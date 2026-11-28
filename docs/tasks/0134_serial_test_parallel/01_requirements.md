@@ -27,7 +27,7 @@
 -   コミット `2d7cc2f5`（`origin/main`）で、`-tags test` でビルドされるトップレベルのテスト（`go test -tags test -list '^Test'` が並べるもの）のうち、関数の本体の頭で `t.Parallel()` を呼ぶものを数えた。
     -   `cmd/yt2column`: 159 のうち並列 11、直列 148。
     -   `internal/mergepr`: 108 のうち並列 26、直列 82。
--   並列にできないテストがある。Go の `testing` パッケージでは、`t.Setenv` か `t.Chdir` を呼ぶテストと、自分か祖先のテストが `t.Parallel()` を呼ぶテストは両立せず、どちらの順で呼んでも panic する（Go 1.27.1 の `src/testing/testing.go` の `T.Parallel` と `denyParallel`、`:1912-1919`・`:1996`）。
+-   並列にできないテストがある。Go の `testing` パッケージでは、1 つのテストが `t.Setenv` か `t.Chdir` と `t.Parallel()` の両方を呼ぶと、どちらの順でも panic する。祖先のテストが `t.Parallel()` を呼んだ後に、子のテストが `t.Setenv` か `t.Chdir` を呼んでも panic する（Go 1.27.1 の `src/testing/testing.go` の `T.Parallel` と `denyParallel`、`:1912-1919`・`:1996`）。
     -   `internal/mergepr` のテストのリポジトリを作る `newGitRepo` は、`t.Setenv("HOME", …)` と `t.Setenv("XDG_CONFIG_HOME", …)` を呼ぶ（`internal/mergepr/test_helpers_git.go:59-60`）。これを使うのは `protocolcheck_test.go`・`corrections_test.go`・`mergemain_test.go` の 10 のテストである。issue は、`protocolcheck_test.go`（17.3 秒）と `corrections_test.go`（8.4 秒）を直列の部分の主なものとして挙げている。製品のプロトコル番号の確認は `newGitRunner` で git を起動し、git はプロセスの環境変数を受け継ぐ（`internal/mergepr/runner.go:20-29`）。
     -   テストの中で `t.Setenv` か `t.Chdir` を直接呼ぶのは、`TestReadRevisionProtocols`（`internal/mergepr/protocolcheck_test.go:255`）、`TestTrailerReadingIgnoresConfig`（`internal/mergepr/corrections_test.go:256`）、`TestNewMergemainIgnoresTheCallersGitEnvironment`（`internal/mergepr/mergemain_test.go:1243-1247`）、`TestMergeStopsAfterTheMergeKnown`（`internal/mergepr/mergepr_test.go:1711`）、`TestOutPathInsideCacheDir`（`cmd/yt2column/outpath_test.go:123`）、`TestRunExecutionPaths` の表の行（`cmd/yt2column/run_test.go:504`）である。
     -   `TestPrepareRemovesWorkDirOnWriteFailure` と `TestPrepareReportsFailedRemovalOfPartialWorkDir` は、パッケージの変数 `writeFile`・`removeAllDir`（`internal/mergepr/mergepr.go:240`・`:244`）を差し替える（`internal/mergepr/mergepr_test.go:772`・`:808-809`）。
@@ -67,7 +67,7 @@
     -   人が選んだ。
     -   ADR: なし。本タスクの中で閉じる。
 -   テストが確かめる範囲を保つことは、`pass` と `skip` になったテストとサブテストの名前の集合が変更前と変更後で同じであることで確かめる（F-002）。安定して通ることは、2 つのパッケージを `-race -count=3` で実行して確かめる（F-003）。
-    -   理由: 前例のタスク 0128 と同じ方法である。並列化はテストを消さず、名前も変えないので、テストが減っていないことは名前の集合で確かめられる。`-race` と複数回の実行は、共有の状態による失敗を見つけるためである。名前の集合は、テストが製品の処理をどう呼ぶかの変化を映さない。そのため、`newGitRepo` の変更で呼び方が変わるテストは、別に扱う（AC-08・AC-09）。
+    -   理由: 前例のタスク 0128 と同じ方法である。並列化はテストを消さず、名前も変えないので、テストが減っていないことは名前の集合で確かめられる。`-race` と複数回の実行は、共有の状態による失敗を見つけるためである。名前の集合は、テストが製品の処理をどう呼ぶかの変化を映さない。そのため、`newGitRepo` の変更で呼び方が変わるテストは、別に扱う（AC-08・AC-09）。AC-08・AC-09 は 3 文書のレビューで足したもので、人には尋ねていない。PR のレビューで確かめてもらう。
     -   採らなかった案: 加えて `make coverage-compare` で関数ごとのカバレッジを比べる案（テストを消さない変更には名前の集合で足りる）。`make test` が通るだけにする案。
     -   人が選んだ。
     -   ADR: なし。本タスクの中で閉じる。
@@ -76,6 +76,11 @@
     -   F-001 に届かなかったときは、その時点で決定の変更として人に相談する。
     -   採らなかった案: 0005 の決定の例外として並列にする案（Linux の CI で時々失敗する危険を受け入れることになる）。テストのヘルパーに、固定のラッパーを通してスクリプトを読ませる仕組みを足す案（新しい仕組みが増える）。
     -   3 文書のレビューで見つかった、0005 の決定との食い違いについて、人が選んだ。
+-   すでに並列のテストが使う、実行ファイルを書いてすぐに起動するヘルパーは、書き込みを `syscall.ForkLock` の読み取りのロックの中で行うよう変える。テストは並列のままにする。
+    -   理由: 本タスクで fork の多いテストが並列に加わると、すでに並列のテストが書いたスタブを起動するときに `ETXTBSY` になる危険が増える。`os/exec` は fork の間 `ForkLock` を書き込みのロックで取る（`$GOROOT/src/syscall/exec_unix.go:19-65`、`forkpipe.go`、`forkpipe2.go`）。書き込みと close の間に読み取りのロックを持てば、同じプロセスの中ではその間に fork が起きず、子プロセスが書き込みの fd を持たない。
+    -   採らなかった案: 危険が増えることをリスクとして記録するだけにする案。それらのテストも直列にする案（重いテストが直列になり、F-001 に届かないおそれがある）。
+    -   3 文書の 2 回目のレビューで見つかり、人が選んだ。
+    -   ADR: なし。本タスクの中で閉じる。
     -   ADR: なし。0005 の決定はタスクの文書の中の決定で、本タスクはそれに従う。
 -   テストのファイルの変更を、並列化に要る形に限る（F-008）。
     -   理由: テストとサブテストの名前の集合（F-002）は、名前を変えずに判定を消す変更を見つけられない。差分の形を限れば、テストの判定が変わっていないことを機械的に確かめられる（`docs/dev/conventions/requirements_process.md` 1 章の、変更の前と後の関係を差分の限定で書く規則）。
@@ -110,7 +115,7 @@
 -   **開発の道具のテストを別のパッケージに分けること。** #1181 の範囲である。
 -   **製品のコードの変更。** F-004 のとおりである。
 -   **新しいテストの追加と、既存のテストの確かめる内容の変更。** issue は求めていない。
--   **すでに並列で、書いた直後の実行ファイルを起動するテストを直列に戻すこと。** `deadcode_test.go:368`・`makefile_test.go:400`・`mergemain_test.go:793` などのテストは、今すでに並列である。本タスクは今直列のテストを並列にするかを決めるだけで、すでに並列のテストは変えない。
+-   **すでに並列で、書いた直後の実行ファイルを起動するテストを直列に戻すこと。** それらのテストが使うヘルパー（`deadcode_test.go:368`・`:423`、`makefile_test.go:400`、`mergemain_test.go:793` など）は、書き込みを `syscall.ForkLock` で守るだけにする（1 章の決定）。偽の `yt-dlp` を書く `internal/transcript/testutil` は本タスクの範囲の外なので変えず、それを起動するテストは直列に残す。
 -   **`t.Parallel()` を呼ばないテストを見つけるリンタ（`paralleltest`・`tparallel` など）の導入。** issue は求めていない。リポジトリ全体の規則になり、本タスクの範囲を超える。
 
 ## 3. 機能要件 (Functional Requirements)
@@ -175,14 +180,15 @@
     -   `t.Parallel()` を呼ぶ行の追加
     -   `// Serial: ` で始まるコメントの行の追加
     -   直列に残すテストが呼ぶヘルパーを呼ぶ行の追加
-    -   `newGitRepo` を使うテストの中の、製品の処理の呼び方の変更（AC-09 の記録が並べるテストの中のもの）と、AC-08 の 3 つのテストがリポジトリを作る呼び出しの変更
+    -   `newGitRepo` を使うテストの中の、製品の処理の呼び方の変更（AC-09 の記録が並べるテストの中のもの）と、直列に残す `newGitRepo` のテストがリポジトリを作る呼び出しの変更
+    -   すでに並列のテストが使う、実行ファイルを書くヘルパーの中の、書き込みを `syscall.ForkLock` で守る変更
 
 ## 4. 非機能要件 (Non-Functional Requirements)
 
 ### 4.1. 性能 (Performance)
 
 -   F-001 のとおりである。
--   本タスクは `CLAUDE.md`「Performance」の、正しさの義務を足す最適化に当たる。義務は 2 つある。1 つは、次の 3 種類のテストを直列に残すことである。プロセス全体の状態に頼るテスト、同じキャッシュのディレクトリのロックを同じテストの中で 2 回以上取るテスト、書いた直後の実行ファイルを起動するテストである。もう 1 つは、`newGitRepo` を使う並列のテストが、製品の処理をそのリポジトリの隔離した環境を通してだけ呼ぶことである。義務は実装のコミットメッセージに書き、テストのコメントにも書く（F-005）。義務を破って並列にしたときにテストが失敗するようにする方法は、設計書で定める。
+-   本タスクは `CLAUDE.md`「Performance」の、正しさの義務を足す最適化に当たる。義務は 2 つある。1 つは、次の 3 種類のテストを直列に残すことである。プロセス全体の状態に頼るテスト、同じキャッシュのディレクトリのロックを同じテストの中で 2 回以上取るテスト、書いた直後の実行ファイルを起動するテストである。もう 1 つは、`newGitRepo` を使う並列のテストが、製品の処理をそのリポジトリの隔離した環境を通してだけ呼ぶことである。義務は実装のコミットメッセージに書き、テストのコメントにも書く（F-005）。1 つめの義務を破って並列にしたときにテストが失敗するようにする方法は、設計書で定める。2 つめの義務は、破ったときにテストが失敗する形で固定できない（設計書 3.3 節）。これは、義務をテストで固定するという `CLAUDE.md`「Performance」の規則の例外である。理由は、並列のテストが製品の処理を利用者の環境のまま呼んでも、利用者の git の設定によっては結果が変わらず、テストの中から見分けられないからである。代わりに、`gitRepo` の doc コメントとコミットメッセージに義務を書き、PR のレビューで読む。この例外は 3 文書のレビューで足したもので、人には尋ねていない。PR のレビューで確かめてもらう。
 
 ### 4.2. セキュリティ (Security)
 
