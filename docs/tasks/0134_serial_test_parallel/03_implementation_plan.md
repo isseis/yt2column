@@ -1,0 +1,237 @@
+# 実装計画書：cmd/yt2column と internal/mergepr の直列のテストを並列にしてテスト全体を速くする
+
+## Document Status
+
+| Item | Value |
+|---|---|
+| Status | `draft` |
+| Created | 2026-11-29 |
+| Review date | - |
+| Reviewer | - |
+| Comments | - |
+
+本計画の F-NNN・AC-NN は [01_requirements.md](01_requirements.md)（以下、要件書）の項番を、節番号は [02_architecture.md](02_architecture.md)（以下、設計書）の節を指す。本タスクに `design_handoff.md` と `implementation_handoff.md` はない。
+
+## 1. 実装の概要 (Implementation Overview)
+
+### 1.1. 目的
+
+`cmd/yt2column` と `internal/mergepr` の独立したトップレベルのテストに `t.Parallel()` を入れ、`go test -tags test -race -count=1 ./...` の実時間の中央値を変更前の 90% 以下にする（F-001）。テストの判定は変えない（F-002）。直列に残すテストには理由のコメントを書く（F-005）。変更前と変更後の比較は、`_checks/compare.sh` で行う（設計書 3.5 節）。
+
+### 1.2. 実装の原則
+
+-   テストの判定と入力の値は変えない（設計書 1 章の設計原則）。変えてよいのは、`t.Parallel()` の呼び出し、`Serial: ` の理由のコメント、直列に残すテストが呼ぶヘルパー、`newGitRepo` の環境の隔離の仕方だけである（設計書 3.2 節・3.3 節）。
+-   製品のコードは変えない（AC-05）。
+-   サブテストに新しく `t.Parallel()` を足さない（設計書 1 章）。
+-   Go のコメント、識別子、文字列リテラルは英語で書く。
+
+### 1.3. 計画の際に決めたこと（2026-11-29）
+
+-   実装の PR は 1 本とする。フェーズは、比較のスクリプト、`internal/mergepr`、`cmd/yt2column`、計測と記録の 4 つに分ける。
+    -   理由: 変更の中心は `t.Parallel()` の機械的な追加で、レビューの観点は「共有の状態を持つテストを並列にしていないか」の 1 つに絞れる。AC-01 の判定は、両方のパッケージを変えた後にしかできない。前例はタスク 0128 である。
+    -   採らなかった案: PR-1 で `cmd/yt2column`、PR-2 で `internal/mergepr` と計測を行う案。
+    -   人が選んだ。
+    -   ADR: なし。本タスクの中で閉じる。
+-   変更前と変更後の比較は、`_checks/compare.sh` が、マージベースと `HEAD` を一時ディレクトリに clone した 2 つの木で、`go test` を交互に 3 回ずつ実行して行う（設計書 3.5 節）。
+    -   理由: 同じ機械で交互に測るので、機械の負荷の揺れが比に入りにくい。実装の前に手で保存した出力と比べると、保存した時点と比べる時点が離れる。
+    -   採らなかった案: 実装の前に変更前の値を手で測って保存し、後で比べる案。
+    -   人が選んだ。
+    -   ADR: なし。本タスクの中で閉じる。
+-   本計画書のステップは、書き方 A（`- [ ] **ステップ N-M**`）で書く。chief が確実に読める書き方だからである（タスク 0113 の要件書 1 章）。
+    -   ADR: なし。本タスクの中で閉じる。
+
+### 1.4. 既存コード調査結果
+
+コミット `2d7cc2f5`（`origin/main`）で確かめた。
+
+-   トップレベルのテストのうち本体の頭で `t.Parallel()` を呼ぶものは、`cmd/yt2column` で 163 のうち 11（直列 152）、`internal/mergepr` で 108 のうち 26（直列 82）である（`awk` で数えた。`TestMain` を除く）。
+-   `t.Setenv`・`t.Chdir` を呼ぶのは、次の箇所である（`grep`）。
+    -   `internal/mergepr/test_helpers_git.go:59-60`（`newGitRepo`）
+    -   `internal/mergepr/protocolcheck_test.go:255`（`TestReadRevisionProtocols` のサブテスト `GIT_DIR`）
+    -   `internal/mergepr/corrections_test.go:256`（`TestTrailerReadingIgnoresConfig`）
+    -   `internal/mergepr/mergemain_test.go:1243-1247`（`TestNewMergemainIgnoresTheCallersGitEnvironment`）
+    -   `internal/mergepr/mergepr_test.go:1711`（`TestMergeStopsAfterTheMergeKnown`）
+    -   `cmd/yt2column/outpath_test.go:123`（`TestOutPathInsideCacheDir`）
+    -   `cmd/yt2column/run_test.go:504`（`executionPathRows` の行。`TestRunExecutionPaths` が `run_test.go:929` で使う）
+    -   `os.Setenv` は `TestMain` の中だけである（`cmd/yt2column/main_test.go:35`）。
+-   `newGitRepo` を使うのは、`TestRangeLines`・`TestMergedLines`・`TestTrailerReading`・`TestTrailerReadingIgnoresConfig`（`corrections_test.go`）、`TestNewMergemainIgnoresTheCallersGitEnvironment`（`mergemain_test.go`）、`TestBaseCommitReadsTheRefItself`・`TestCheckProtocolHistories`・`TestCheckProtocolSummary`・`TestCheckProtocolUnreadable`・`TestReadRevisionProtocols`（`protocolcheck_test.go`）である（`grep`）。
+-   製品の処理の作り方（設計書 3.3 節）:
+    -   `newGitRunner`（`internal/mergepr/runner.go:27-29`）は、`gitEnviron`（`:20-22`、プロセスの環境）で git を起動する。
+    -   `newProtocolCheck`（`internal/mergepr/protocolcheck.go:423-425`）は runner を受け取る。`gitRepo.Check`（`test_helpers_git.go:166-172`）と `readValues`（`protocolcheck_test.go:180-191`）は、`newGitRunner` でこれを作る。
+    -   `newGitCorrectionSource`（`internal/mergepr/corrections.go:76-78`）は、`reader` と `env` のフィールドに `newGitRunner` と `gitEnviron` を入れる。
+    -   `takeInEnv`（`test_helpers_git.go:255-266`）は、`t.Setenv` を使わずに隔離した環境を作る、同じパッケージの前例である。
+-   パッケージの変数を差し替えるのは、`TestPrepareRemovesWorkDirOnWriteFailure`（`mergepr_test.go:771-772`）と `TestPrepareReportsFailedRemovalOfPartialWorkDir`（`mergepr_test.go:805-809`）で、変数は `writeFile`・`removeAllDir`（`internal/mergepr/mergepr.go:240`・`:244`）である（`grep`）。
+-   ロック（設計書 1 章・3.2 節）:
+    -   `cmd/yt2column` のテストは、`runEnv.run`（`run_test.go:203-205`）で CLI を同じプロセスの中で走らせる。CLI は `internal/job/job.go:105` でキャッシュのディレクトリのロックを取る。`run_test.go` には `.run()` の呼び出しが 48 ある（`grep`）。
+    -   `cachelock.Acquire` を直接呼ぶのは、`signal_test.go:224`（`waitForLockFree`）と `:244`（`TestSIGKILLWithoutYtDlp`）である。`TestSIGKILLWhileYtDlpRuns` は、`waitForLockFree` の後に同じディレクトリで CLI を走らせる（`signal_test.go:208-214`）。
+    -   `internal/mergepr` は `internal/cachelock` に依存しない（`go list -deps ./internal/mergepr`）。
+-   `cmd/yt2column` の git のフィクスチャは、子プロセスの環境を自分で作り、プロセスの環境変数を書き換えない（`cmd/yt2column/test_helpers_gitfixture.go:88`）。子プロセスの CLI の環境は、許可リストで作る（`cmd/yt2column/test_helpers.go:71-74`）。
+-   `makeDryRun`（`cmd/yt2column/makefile_test.go`）は、リポジトリのトップレベルで `make -n` を実行する。リポジトリに書かないことは、実装の際に確かめる（設計書 3.4 節）。
+-   新しいテストのヘルパーのファイルは要らない。直列に残すテストが呼ぶヘルパーは、既存の `test_helpers.go` に足す（`docs/dev/conventions/test_organization.md`）。
+
+## 2. 実装のステップ (Implementation Steps)
+
+### フェーズ 1: 比較のスクリプト（設計書 3.5 節、AC-01・AC-03・AC-05・AC-06）
+
+- [ ] **ステップ 1-1**: 比較のスクリプト
+    - 追加するファイル: `docs/tasks/0134_serial_test_parallel/_checks/compare.sh`
+    - 設計書 3.5 節のとおりに書く。判定は、時間の中央値の比（AC-01）、テストの名前の集合と `fail` の有無（AC-03）、変わったファイルの一覧（AC-05）、直列のテストの `Serial: ` のコメント（AC-06）の 4 つである。判定できないときは終了コード 2 を返す
+    - スクリプトをコミットしてから、テストのファイルに変更のない `HEAD` で実行し、AC-01 と AC-06 が通らず、AC-03・AC-05 が通ることを確かめる（設計書 8 章）
+    - 各判定が少なくとも 1 つの壊し方で失敗することを確かめる。結果は 7.1 節の一時スクリプトの記録に書く
+    - 完了の条件: スクリプトがコミットされ、7.1 節に壊し方の記録がある
+
+### フェーズ 2: internal/mergepr の並列化（設計書 3.2〜3.4 節、F-002〜F-005）
+
+- [ ] **ステップ 2-1**: `newGitRepo` の環境の隔離
+    - 変えるファイル: `internal/mergepr/test_helpers_git.go`、`newGitRepo` を使う `_test.go`
+    - 設計書 3.3 節のとおりに、`newGitRepo` から `t.Setenv` をなくし、隔離した環境を `gitRepo` が起動する git と、製品の処理に渡す runner に使う。`gitRepo.Check` と `readValues` などを、その runner を通す形に変える
+    - 直列に残すテスト（`TestReadRevisionProtocols`・`TestTrailerReadingIgnoresConfig`・`TestNewMergemainIgnoresTheCallersGitEnvironment`）は、`t.Setenv` で `HOME` と `XDG_CONFIG_HOME` を `gitRepo` の空の `HOME` に向けてから、製品の処理をプロセスの環境で呼ぶ形を保つ（設計書 3.3 節）
+    - 製品の処理の呼び方を変えたテストを、7.3 節に書く
+    - 完了の条件: `go test -tags test -race ./internal/mergepr` が通る
+- [ ] **ステップ 2-2**: `internal/mergepr` のテストの並列化
+    - 変えるファイル: `internal/mergepr/*_test.go`・`internal/mergepr/test_helpers.go`
+    - ファイルごとに設計書 3.4 節を確かめ、独立したトップレベルのテストに `t.Parallel()` を足す
+    - 直列に残すテストに `Serial: ` の理由のコメントを書く。パッケージの変数を差し替えるテストは、冒頭で `test_helpers.go` に足すヘルパーを呼ぶ（設計書 3.2 節）
+    - ヘルパーを足すコミットのメッセージに、正しさの義務（設計書 1 章・3.2 節）を書く。ヘルパーを呼ぶテストの 1 つに一時に `t.Parallel()` を足し、panic で失敗することを確かめ、そのこともメッセージに書く（`CLAUDE.md`「Performance」「Testing Strategy」）
+    - 直列に残したテストとその理由を、7.3 節に書く
+    - ファイルの組ごとに `go test -tags test -race ./internal/mergepr` を通してからコミットする
+    - 完了の条件: パッケージのテストが通り、7.3 節に記録がある
+
+### フェーズ 3: cmd/yt2column の並列化（設計書 3.2 節・3.4 節、F-002〜F-005）
+
+- [ ] **ステップ 3-1**: `cmd/yt2column` のテストの並列化
+    - 変えるファイル: `cmd/yt2column/*_test.go`・`cmd/yt2column/test_helpers.go`
+    - ファイルごとに設計書 3.4 節を確かめ、独立したトップレベルのテストに `t.Parallel()` を足す。`TestCrossCheckStateCheckBlock` はトップレベルに足すだけで、サブテストに分けない（要件書 1 章）
+    - 同じテストの中でキャッシュのディレクトリのロックを 2 回以上取るテストを探す（1.4 節のロックの項）。当たるテストは直列に残し、冒頭で `test_helpers.go` に足すヘルパーを呼ぶ（設計書 3.2 節）。ヘルパーが置く環境変数が子プロセスの CLI に渡らないことを確かめる
+    - 直列に残すテストに `Serial: ` の理由のコメントを書く
+    - ヘルパーを足すコミットのメッセージに、正しさの義務と、ステップ 2-2 と同じ panic の確かめを書く
+    - 直列に残したテストとその理由を、7.3 節に書く
+    - ファイルの組ごとに `go test -tags test -race ./cmd/yt2column` を通してからコミットする
+    - 完了の条件: パッケージのテストが通り、7.3 節に記録がある
+
+### フェーズ 4: 計測と記録（AC-01〜AC-08）
+
+- [ ] **ステップ 4-1**: 安定性の確かめ
+    - `go test -tags test -race -count=3 ./cmd/yt2column ./internal/mergepr` を実行し、終了コードと実行したコミットを 7.2 節に書く（AC-04）。失敗したテストは、設計書 1 章のとおり直列に戻して理由のコメントを書き、実行し直す。この後に 2 つのパッケージのテストが変わったとき（レビューの直し、`origin/main` の取り込み）は、変えた人が実行し直して 7.2 節を書き直す
+    - 完了の条件: 7.2 節に終了コード 0 の記録がある
+- [ ] **ステップ 4-2**: 計測と記録
+    - 計測の前に、同じ機械でほかのテストやビルドなどの重い処理が走っていないかを人に尋ね、走っていないという答えを得てから計測する（要件書 AC-01）。`/runplan` のセッションからは、ほかの workspace の負荷を確かめられないためである。人の答えを記録に書く
+    - `git fetch origin main` の後に、`compare.sh` を実行する（コマンドの時間制限を 30 分にするか、バックグラウンドで実行する）
+    - 出力と 2 つのコミットを 7.0 節に書き、7.1 節の実行の記録からその場所を指す（`docs/dev/conventions/requirements_process.md`「Temporary script record」）
+    - AC-01 が通らないときは、作業を止めて人に知らせる。サブテストを並列にすることは、設計書 1 章のとおり決定の変更になる
+    - `make fmt`・`make test`・`make lint` を通す（AC-08）
+    - PR の説明に、`compare.sh` の出力（各回の実時間、2 つの中央値、その比、2 つのコミット、直列のテストの一覧）を写す（AC-02・AC-07）
+    - 完了の条件: 7 章の記録があり、`make fmt`・`make test`・`make lint` が通る
+
+### PR-1 作成ポイント: parallel top-level tests of cmd/yt2column and internal/mergepr
+
+**対象ステップ**: 1-1 / 2-1 / 2-2 / 3-1 / 4-1 / 4-2
+
+**推奨タイトル**: `test(0134): cmd/yt2column と internal/mergepr の直列のテストを並列にする`
+
+**レビュー観点**: プロセス全体の状態・パッケージの変数・ロックの 2 回目の取得に頼るテストを並列にしていないか / newGitRepo の変更で git の設定の隔離と製品の処理の確かめる内容が保たれているか / 直列に残すテストの理由のコメントと 7.3 節の一覧が合っているか / compare.sh の記録が AC-01〜AC-07 を満たすか
+
+**実装モデル要件**: standard+high-review
+
+**判定理由**: ステップ 2-2・3-1 は並行性に関わる危険度の高い単独のステップで、ステップ 2-1 は製品の処理の呼び方を変える。高位のロールより軽いモデルがプロセス全体の状態やロックの 2 回目の取得を見落として並列にすると、`-race -count=3` でも見つからないまれな失敗を持ち込む
+
+**自動送信**: auto
+
+- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [ ] PR を作成した
+- [ ] PR がマージされた
+- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+
+## 3. 実装の順序とマイルストーン (Implementation Order and Milestones)
+
+### 3.1 マイルストーン
+
+| マイルストーン | 成果物 |
+|---|---|
+| M1（フェーズ 1） | 比較のスクリプトとその壊し方の記録 |
+| M2（フェーズ 2） | `internal/mergepr` の並列化、`newGitRepo` の変更、直列に残したテストの一覧 |
+| M3（フェーズ 3） | `cmd/yt2column` の並列化、直列に残したテストの一覧 |
+| M4（フェーズ 4） | `-count=3` の記録、計測の記録 |
+
+### 3.2 PR 構成
+
+| PR | 対象ステップ | 主な変更内容 | 実装モデル要件 | 自動送信 |
+|---|---|---|---|---|
+| PR-1 | 1-1 / 2-1 / 2-2 / 3-1 / 4-1 / 4-2 | 比較のスクリプト、2 つのパッケージの並列化、計測と記録 | standard+high-review | auto |
+
+## 4. テスト戦略 (Test Strategy)
+
+-   新しいテストは足さない。既存のテストの判定と入力は変えない（1.2 節）。製品の処理の呼び方を変えたテスト（ステップ 2-1）は 7.3 節に記録し、判定と入力が変わっていないことを PR のレビューで読む（設計書 7 章）。
+-   AC-01・AC-03・AC-05・AC-06 は、`compare.sh` の実行で確かめる。スクリプトの各判定が失敗できることは、ステップ 1-1 の壊し方の確認で確かめる。
+-   AC-04 は、`-race -count=3` の実行で確かめる。
+-   AC-08 は、`make test` と `make lint` で確かめる。
+-   直列に残すテストのヘルパー（設計書 3.2 節）は、並列にすると panic することをステップ 2-2・3-1 で確かめる。
+
+## 5. リスク管理 (Risk Management)
+
+| リスク | 対策 |
+|---|---|
+| 並列のテストが子プロセスを起こす間に、ほかのテストが閉じた flock が残り、そのテストの次のロックの取得が失敗する。まれにしか起きず、`-count=3` では見つからないことがある | 同じテストの中でロックを 2 回以上取るテストを直列に残し、ヘルパーで固定する（設計書 1 章・3.2 節） |
+| `newGitRepo` から `t.Setenv` をなくしたことで、利用者の git の設定が製品の処理に届く | 並列にするテストは隔離した環境の runner で製品の処理を呼び、直列に残すテストは `t.Setenv` で隔離を保つ（設計書 3.3 節） |
+| 製品の処理の呼び方を変えたテストが、`newGitRunner` などの作り方を確かめなくなる | `newGitRunner`・`newGitCorrectionSource`・`gitEnviron` は、直列に残すテストから引き続き呼ばれる（設計書 3.3 節）。呼び方を変えたテストを 7.3 節に記録して PR のレビューで読む |
+| 並列の負荷で、実際の時間で待つテスト（signal のテストなど）が遅れて失敗する | ステップ 4-1 で `-count=3` を実行し、失敗したテストは直列に戻す。判定の時間は変えない（設計書 1 章） |
+| トップレベルの並列化だけでは AC-01 に届かない | ステップ 4-2 で止めて人に知らせる。サブテストの並列化は決定の変更として扱う（設計書 1 章） |
+| 計測の間にほかの重い処理が走り、比が歪む | 計測の前に人に尋ねる（ステップ 4-2）。交互に 3 回ずつ測り、中央値で比べる（設計書 3.5 節） |
+| 並行して、同じテストのファイルを変えるほかのタスク（#1181・#1208 など）の PR が先にマージされる | 衝突は、`origin/main` を取り込んで解く。取り込みで 2 つのパッケージのテストが変わったら、`compare.sh` と `-race -count=3` を実行し直す（7.1 節・7.2 節） |
+
+## 6. 実装チェックリスト (Implementation Checklist)
+
+- [ ] PR-1 マージ済み（対象ステップ: 1-1 / 2-1 / 2-2 / 3-1 / 4-1 / 4-2）
+
+## 7. 受け入れ基準の検証 (Acceptance Criteria Verification)
+
+| AC | 種類 | 検証 |
+|---|---|---|
+| AC-01 | `diff` | `_checks/compare.sh` の時間の中央値の比の判定。出力と 2 つのコミットは 7.0 節に書く |
+| AC-02 | `manual` | PR のレビューで、7.0 節と PR の説明に、各回の実時間、2 つの中央値、その比、2 つのコミット、計測の間の負荷についての確認があることを読む |
+| AC-03 | `diff` | `_checks/compare.sh` の名前の集合と `fail` の有無の判定。出力は 7.0 節に書く |
+| AC-04 | `test` | `go test -tags test -race -count=3 ./cmd/yt2column ./internal/mergepr` の実行。記録は 7.2 節に書く |
+| AC-05 | `diff` | `_checks/compare.sh` の変わったファイルの一覧の判定。出力は 7.0 節に書く |
+| AC-06 | `static` | `_checks/compare.sh` の `Serial: ` のコメントの判定（7.1 節の一時スクリプトの記録）。出力は 7.0 節に書く |
+| AC-07 | `manual` | PR のレビューで、7.3 節の一覧のテストの集合が、7.0 節の `compare.sh` の直列のテストの一覧と同じであることと、各理由を読む |
+| AC-08 | `test` | `make test`・`make lint` |
+
+### 7.0. `compare.sh` の出力（AC-01・AC-03・AC-05・AC-06）
+
+ステップ 4-2 で書く。
+
+### 7.1. 一時スクリプトの記録（`_checks/compare.sh`）
+
+-   **スクリプト:** `docs/tasks/0134_serial_test_parallel/_checks/compare.sh`。変更前（マージベース）と変更後（`HEAD`）の木で `./...` のテストを交互に 3 回ずつ実行して比べ、変更後の木の直列のテストのコメントを確かめる。AC-01・AC-03・AC-05・AC-06 を確かめる。
+-   **判定:**
+    -   時間の中央値の比（AC-01）
+    -   テストの名前の集合と、`fail` の有無（AC-03）
+    -   変わったファイルの一覧（AC-05）
+    -   直列のテストの `Serial: ` のコメント（AC-06）
+-   **壊し方の確認:** 各判定が少なくとも 1 つの壊し方で失敗することを確かめる。壊し方は、コミットした内容の上で入れ、確かめた後に戻す。
+-   **予定の実行:**
+    -   PR を作る前に、`/runplan` が 1 回実行する（ステップ 4-2）。
+    -   その後にスクリプトか 2 つのパッケージのテストが変わったとき（レビューの直し、`origin/main` の取り込み）は、変えた人が実行し直す（`docs/dev/conventions/requirements_process.md`「Temporary script record」の「Rewriting」）。
+-   **テスト:** コミットしない。
+-   **壊し方の記録:** ステップ 1-1 で書く。
+-   **実行の記録:** ステップ 4-2 で書く。
+
+### 7.2. `-race -count=3` の実行の記録
+
+ステップ 4-1 で書く。
+
+### 7.3. 直列に残したテストと、製品の処理の呼び方を変えたテスト
+
+ステップ 2-1・2-2・3-1 で書く。直列に残したテストは、パッケージ、テストの名前、理由（環境変数と作業ディレクトリ、パッケージの変数、ロックの 2 回目の取得、共有のファイル、時間に依存する判定のどれか）を書く。
+
+## 8. 成功基準 (Success Criteria)
+
+-   **機能:** AC-01〜AC-08 の検証が、7 章のとおりに済んでいる。
+-   **品質:** `make test`・`make lint` が通る。テストの名前の集合が変更前と同じである（AC-03）。
+-   **セキュリティ:** N/A（要件書 4.2 節）。
+-   **文書:** 7 章の記録と PR の説明に、計測の結果と直列のテストの一覧がある（AC-02・AC-07）。
+
+## 9. 次のステップ (Next Steps)
+
+-   PR のマージの後、issue #1207 を閉じる（`/runpr` が、タスクの最後の計画の PR の後に提案する）。
+-   #1208（CPU の総量を減らす）は、本タスクの後に着手する（issue #1208 の前提）。
