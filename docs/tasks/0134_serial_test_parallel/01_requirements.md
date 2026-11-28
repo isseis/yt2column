@@ -1,0 +1,180 @@
+# 要件定義書：cmd/yt2column と internal/mergepr の直列のテストを並列にしてテスト全体を速くする
+
+## Document Status
+
+| Item | Value |
+|---|---|
+| Status | `draft` |
+| Process | `simple` |
+| Created | 2026-11-29 |
+| Review date | - |
+| Reviewer | - |
+| Comments | - |
+
+## 1. 概要 (Overview)
+
+**目的:** 本書は、`cmd/yt2column` と `internal/mergepr` の直列のトップレベルのテストを並列に実行できるようにし、テストが確かめる範囲を保ったまま、`go test -tags test -race -count=1 ./...` の実時間を短くする要件を定める。
+
+対応 issue: [#1207](https://github.com/isseis/yt2column/issues/1207)（前提: [#1206](https://github.com/isseis/yt2column/issues/1206)、関連: [#1181](https://github.com/isseis/yt2column/issues/1181)・[#1208](https://github.com/isseis/yt2column/issues/1208)）
+
+**背景:**
+
+-   issue #1207 は、コミット `5bba819a` で `go test -tags test -race -count=1 ./...` を計測した結果を報告している（macOS arm64、12 コア）。
+    -   全体の実時間は約 115〜123 秒である。CPU の時間（user と sys の和）は 946 コア秒で、平均すると 7.7 コアしか使っていない。12 コアで割った下限は約 79 秒である。
+    -   クリティカルパスは `cmd/yt2column` で、全体の実行の中で 110.6 秒かかる（うち直列の部分が 54.4 秒）。単独で実行しても 76 秒かかる。2 番目に遅いのは `internal/mergepr` である（直列の部分が 46.1 秒）。
+    -   直列の部分の多くは CPU をほとんど使わない待ち時間である（issue の表。`cmd/yt2column/makefile_test.go` は実時間 10.2 秒に対して CPU 1.1 秒）。
+-   Go の `testing` パッケージは、`t.Parallel()` を呼んだトップレベルのテストを一時停止させ、直列のトップレベルのテストがすべて終わってから再開する（`go doc testing.T.Parallel`）。このため、直列のテストの時間は、そのままパッケージの時間に加わる。
+-   コミット `2d7cc2f5`（`origin/main`）で、トップレベルのテストの関数の本体の頭で `t.Parallel()` を呼ぶものを数えた（`TestMain` を除く）。
+    -   `cmd/yt2column`: 並列 11、直列 152。
+    -   `internal/mergepr`: 並列 26、直列 82。
+-   並列にできないテストがある。Go では、そのテストか祖先のどれかが `t.Parallel()` を呼んでいると、`t.Setenv` と `t.Chdir` は panic する（`go doc testing.T.Setenv`、`go doc testing.T.Chdir`）。
+    -   `internal/mergepr` のテストのリポジトリを作る `newGitRepo` は、`t.Setenv("HOME", …)` と `t.Setenv("XDG_CONFIG_HOME", …)` を呼ぶ（`internal/mergepr/test_helpers_git.go:59-60`）。これを使うのは `protocolcheck_test.go`・`corrections_test.go`・`mergemain_test.go` の 10 のテストで、issue が直列の部分の主なものとして挙げた `protocolcheck_test.go`（17.3 秒）と `corrections_test.go`（8.4 秒）の多くがこれに当たる。製品のプロトコル番号の確かめは `newGitRunner` で git を起動し、git はプロセスの環境変数を受け継ぐ（`internal/mergepr/runner.go:20-29`）。
+    -   テストの中で `t.Setenv` か `t.Chdir` を直接呼ぶのは、`TestReadRevisionProtocols`（`internal/mergepr/protocolcheck_test.go:255`）、`TestTrailerReadingIgnoresConfig`（`internal/mergepr/corrections_test.go:256`）、`TestNewMergemainIgnoresTheCallersGitEnvironment`（`internal/mergepr/mergemain_test.go:1243-1247`）、`TestMergeStopsAfterTheMergeKnown`（`internal/mergepr/mergepr_test.go:1711`）、`TestOutPathInsideCacheDir`（`cmd/yt2column/outpath_test.go:123`）、`TestRunExecutionPaths` の表の行（`cmd/yt2column/run_test.go:504`）である。
+    -   `TestPrepareRemovesWorkDirOnWriteFailure` と `TestPrepareReportsFailedRemovalOfPartialWorkDir` は、パッケージの変数 `writeFile`・`removeAllDir`（`internal/mergepr/mergepr.go:240`・`:244`）を差し替える（`internal/mergepr/mergepr_test.go:771`・`:805-809`）。
+-   子プロセスは、fork してから exec するまでの間、親プロセスの fd の複製を持つ。タスク 0128 では、並列のテストが子プロセスを起こしている間に、ほかのテストが閉じたはずの flock が残り、次のロックの取得が失敗した（`docs/tasks/0128_chief_test_speedup/03_implementation_plan.md` 7.3 節）。`cmd/yt2column` のテストは CLI を同じプロセスの中で走らせ（`cmd/yt2column/run_test.go:203-205`）、CLI はキャッシュのディレクトリのロックを取る（`internal/job/job.go:105`）。たとえば `TestSIGKILLWhileYtDlpRuns` は、ロックが空いたことを確かめるために取って閉じた直後に、同じディレクトリでもう一度 CLI を走らせる（`cmd/yt2column/signal_test.go:208-214`）。
+-   前提の #1206 は、タスク 0133 で片づいた（`2d7cc2f5`、#1214）。#1181 は始まっていないので、本タスクは今の `cmd/yt2column` のテストを対象にする。
+
+以上の行番号は、コミット `2d7cc2f5`（`origin/main`）で確かめた。
+
+**本書の記述範囲:** 本書は、実時間の目標、テストが確かめる範囲を保つ条件、安定して通る条件、変えてよい範囲、直列に残すテストの扱いを定める。どのテストを並列にするか、`newGitRepo` をどう変えるか、変更前と変更後をどう比べるかは `02_architecture.md` で定める。手順と検証の記録は `03_implementation_plan.md` で定める。
+
+**issue #1207 で決めたこと:**
+
+-   `cmd/yt2column` と `internal/mergepr` の直列のトップレベルのテストに `t.Parallel()` を付ける。
+-   `TestCrossCheckStateCheckBlock`（`cmd/yt2column/cross_check_state_docs_test.go:48`）は、前の状態との比較を積み上げる構造なので、サブテストに分けない。トップレベルに `t.Parallel()` を付けるだけにする。
+-   `t.Setenv` や `t.Chdir` を使うテストは直列のまま残す。
+-   プロセス全体の状態（作業ディレクトリ、環境変数、共有のフィクスチャ）に頼るテストがないかを確かめてから付ける。
+-   範囲の外: メタ検証（`TestFixtureSnapshotsMatchRebuilt`、`internal/mergepr/takein_snapshot_test.go`、`TestMakeDeadcodeScope/isolation`）を既定の実行から外すこと、`-race` を外すこと（理由は 2.3 節）。
+-   変更の前後で `go test -tags test -race -count=1 ./...` の実時間を複数回測って記録する。1 回ごとのぶれが約 8% あるからである。
+-   `make test` と `make lint` が通る。
+
+**要件定義の際に決めたこと（2026-11-29）:**
+
+-   進め方は簡易な進め方（`simple`）とする。
+    -   理由: 変えるのは 2 つのパッケージのテストのコードだけで、製品の振る舞いは変えない（F-004）。既存の ADR の決定を変えず、新しい仕組みも作らない。前例はタスク 0128（`internal/chief` のテストの並列化、`simple`）である。
+    -   除外の判断: 除外される変更に当たらない（`docs/dev/conventions/requirements_process.md`「Simple Process」の「Excluded changes」）。`docs/dev/security.md` の規則と前提を変えず、外部依存も変えない。`internal/mergepr` のテストには触れるが、`mergepr` の判定と、開発の道具の信頼境界（[ADR-0015](../../dev/adr/0015-untrusted-review-threads.md)）は変えない。除外の判断の上書きはない。
+    -   人が選んだ。
+    -   ADR: なし。本タスクの中で閉じる、進め方の選択である。
+-   `newGitRepo` を使うテストは、テストのヘルパーを変えて並列にする。製品のコードは変えない（F-004）。環境変数か作業ディレクトリへの製品の扱いそのものを確かめるテスト（上の背景で `t.Setenv`・`t.Chdir` を直接呼ぶテスト）は、直列に残す。
+    -   理由: issue の書き方どおりに `newGitRepo` を使う 10 のテストを直列に残すと、issue が直列の部分の主なものに挙げた `protocolcheck_test.go` がほとんど縮まない。ヘルパーの中で git に渡す環境を隔離すれば、`t.Setenv` は要らない。
+    -   採らなかった案: 製品のコード（`newGitRunner` など）を変え、環境を受け取れるようにする案（製品の変更になり、レビューの対象が増える）。10 のテストを直列のまま残す案。
+    -   人が選んだ。
+    -   ADR: なし。本タスクの中で閉じる。
+-   実時間の目標は、`go test -tags test -race -count=1 ./...` を変更前の木と変更後の木で 3 回ずつ実行し、変更後の中央値を変更前の中央値の 90% 以下にすることとする（F-001）。計測の間は、同じ機械でほかの重い処理を走らせない。
+    -   理由: issue の見込み（115 秒から 85〜95 秒）は変更前の 74〜83% に当たる。1 回ごとのぶれ（約 8%）を 3 回の中央値で抑え、それでも完了を数値で判定できる。時間の値そのものは機械と負荷で変わるので、同じ機械で測った比で判定する。
+    -   採らなかった案: 数値の基準を置かず記録だけにする案（完了の判定が人に任される）。2 つのパッケージを単独で実行した比で判定する案（issue の目的は全体の実時間である）。
+    -   人が選んだ。
+    -   ADR: なし。本タスクの中で閉じる。
+-   テストが確かめる範囲を保つことは、`pass` と `skip` になったテストとサブテストの名前の集合が変更前と変更後で同じであることで確かめる（F-002）。安定して通ることは、2 つのパッケージを `-race -count=3` で実行して確かめる（F-003）。
+    -   理由: 前例のタスク 0128 と同じ方法である。並列化はテストを消さず、名前も変えないので、名前の集合で確かめられる。`-race` と複数回の実行は、共有の状態による失敗を見つけるためである。
+    -   採らなかった案: 加えて `make coverage-compare` で関数ごとのカバレッジを比べる案（テストを消さない変更には名前の集合で足りる）。`make test` が通るだけにする案。
+    -   人が選んだ。
+    -   ADR: なし。本タスクの中で閉じる。
+-   直列に残すトップレベルのテストには、直列に残す理由をテストのコメントに書く。実装の計画書にもその一覧を載せる（F-005）。
+    -   理由: issue の完了の条件「並列化を見送ったテストにはその理由がある」を満たし、後でテストを読む人がコードの場所で理由を知れるようにするためである。
+    -   採らなかった案: 理由を設計書か計画書だけに書く案。
+    -   人が選んだ。
+    -   ADR: なし。本タスクの中で閉じる。
+
+## 2. 目的とスコープ (Goals and Scope)
+
+### 2.1. 目的 (Goals)
+
+-   `go test -tags test -race -count=1 ./...` の実時間を、変更前の 90% 以下にする。
+-   テストが確かめる範囲を変えない。
+-   並列に実行しても、テストが安定して通るようにする。
+
+### 2.2. スコープ (In Scope)
+
+-   `cmd/yt2column` と `internal/mergepr` のテスト（`_test.go`）と、テストのヘルパー（`//go:build test` の `test_helpers*.go`）の変更。
+-   並列にするのは、トップレベルのテストである。サブテストに新しく `t.Parallel()` を足すことは、F-001 に届かないときに、決定の変更として人に相談する（設計書で定める）。
+-   変更前と変更後の比較に使う一時スクリプト（本タスクの `_checks/`）。
+
+### 2.3. スコープ外 (Out of Scope)
+
+-   **ほかのパッケージのテスト。** issue の対象ではない。
+-   **メタ検証のテストを既定の実行から外すこと。** issue で範囲の外とした。CPU は合わせて約 25 コア秒で効果が小さい。`TestFixtureSnapshotsMatchRebuilt` と `takein_snapshot_test.go` は、`CLAUDE.md`「Performance」が求める、最適化の義務を固定するテストである。`TestMakeDeadcodeScope/isolation` は、`CLAUDE.md`「Testing Strategy」の layered path の規則が求める検証である。
+-   **`-race` を外すこと。** issue で範囲の外とした。コストの大半は子プロセスにあり、外しても約 5% しか縮まない。
+-   **CPU の総量を減らすこと（git と bash の起動を減らすこと）。** #1208 の範囲である。
+-   **開発の道具のテストを別のパッケージに分けること。** #1181 の範囲である。
+-   **製品のコードの変更。** F-004 のとおりである。
+-   **新しいテストの追加と、既存のテストの確かめる内容の変更。** issue は求めていない。
+-   **`t.Parallel()` を呼ばないテストを見つけるリンタ（`paralleltest`・`tparallel` など）の導入。** issue は求めていない。リポジトリ全体の規則になり、本タスクの範囲を超える。
+
+## 3. 機能要件 (Functional Requirements)
+
+### 3.1. 機能一覧
+
+#### F-001: テスト全体の実時間を変更前の 90% 以下にする
+
+**Acceptance Criteria**:
+
+-   **AC-01**: 同じ機械で、`go test -tags test -race -count=1 ./...` を変更前の木と変更後の木（6 章）で、交互に 3 回ずつ実行する。計測の間は、同じ機械でほかのテストやビルドなどの重い処理を走らせない。変更後の 3 回の実時間の中央値が、変更前の 3 回の実時間の中央値の 90% 以下である。
+-   **AC-02**: AC-01 の計測の結果（各回の実時間、2 つの中央値、その比、計測したコミット、計測の間の負荷についての確認）が、実装の計画書の検証の記録と PR の説明に記録されている。
+
+#### F-002: テストが確かめる範囲を保つ
+
+**Acceptance Criteria**:
+
+-   **AC-03**: AC-01 の 6 回の実行のどれにも、`fail` になったテストとサブテストがない。`pass` になったテストとサブテストの名前の集合と、`skip` になったものの名前の集合が、6 回の実行で同じである。
+
+#### F-003: 並列に実行しても安定して通る
+
+**Acceptance Criteria**:
+
+-   **AC-04**: 変更後の木で、`go test -tags test -race -count=3 ./cmd/yt2column ./internal/mergepr` が終了コード 0 で終わる。
+
+#### F-004: 製品のコードを変えない
+
+**Acceptance Criteria**:
+
+-   **AC-05**: マージベースと変更後の木の差分で変わったファイルが、`cmd/yt2column/` と `internal/mergepr/` の直下の `_test.go` のファイルと `test_helpers` で始まる `//go:build test` のファイル、本タスクのディレクトリ（`docs/tasks/0134_serial_test_parallel/`）の下のファイルに限られる。
+
+#### F-005: 直列に残すテストに理由がある
+
+**Acceptance Criteria**:
+
+-   **AC-06**: 変更後の木で、`cmd/yt2column` と `internal/mergepr` のトップレベルのテスト（`TestMain` を除く）のうち `t.Parallel()` を呼ばないものは、どれもそのテストのコメントに、直列に残す理由を持つ。
+-   **AC-07**: 実装の計画書の記録に、AC-06 のテストの一覧が、テストごとの理由とともにある。一覧のテストの集合は、AC-06 のテストの集合と同じである。
+
+#### F-006: 既存の確認が通る
+
+**Acceptance Criteria**:
+
+-   **AC-08**: 変更後の木で、`make test` と `make lint` が通る。
+
+## 4. 非機能要件 (Non-Functional Requirements)
+
+### 4.1. 性能 (Performance)
+
+-   F-001 のとおりである。
+-   本タスクは `CLAUDE.md`「Performance」の、正しさの義務を足す最適化に当たる。義務は「プロセス全体の状態に頼るテストと、同じキャッシュのディレクトリのロックを同じテストの中で 2 回以上取るテストは直列に残す」ことである。義務は実装のコミットメッセージに書き、テストのコメントにも書く（F-005）。並列にすると失敗する形でどう固定するかは、設計書で定める。
+
+### 4.2. セキュリティ (Security)
+
+-   N/A。`docs/dev/security.md` の条件（外部コマンド `yt-dlp` の起動、API キー、キャッシュのディレクトリ、ネットワークへの送信、信頼しないテキストの埋め込み）のどれにも、製品として当たらない。変えるのはテストの実行の仕方だけで、`yt-dlp` とキャッシュのディレクトリを使うテストも、偽の `yt-dlp` と各テストの一時ディレクトリを使う。`newGitRepo` を変えても、利用者と OS の git の設定がテストに届かないことは保つ（設計書で定める）。
+
+### 4.3. 信頼性・可用性 (Reliability/Availability)
+
+-   F-003 のとおりである。
+
+### 4.4. 互換性 (Compatibility)
+
+-   N/A。製品のコードと、テストを実行するコマンド（`make test` などの Makefile のターゲットと CI）を変えない。
+
+### 4.5. 保守性 (Maintainability)
+
+-   テストが本来の理由で失敗できることを変えない。並列化はテストの実行の仕方を変えるだけで、テストの判定を変えない（F-002）。
+
+## 5. 制約条件 (Constraints)
+
+-   `docs/dev/project_overview.md` の「決定済みの方針」「前提・制約」に従う。
+-   `CLAUDE.md`「Testing Strategy」「Performance」と `docs/dev/conventions/test_organization.md` に従う。
+-   一時スクリプトは、`docs/dev/conventions/requirements_process.md`「Temporary scripts (`_checks/`)」に従う。
+
+## 6. 用語集 (Glossary)
+
+-   **変更前の木・変更後の木:** 変更前の木はマージベース（`git merge-base origin/main HEAD`）の木、変更後の木は PR のブランチの `HEAD` の木である。
+-   **実時間:** 処理に実際にかかった時間（`docs/translation_glossary.md`）。本書では、1 回の `go test` のコマンドが始まってから終わるまでの時間である。
+-   **直列に残す:** そのテストも、その祖先のテストも `t.Parallel()` を呼ばないことである。
+-   用語は `docs/translation_glossary.md` と統一する。
