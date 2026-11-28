@@ -973,6 +973,20 @@ See [Test Organization Guide](docs/dev/conventions/test_organization.md) for tes
   requires it, and fails instead of skipping when bash is missing or older.
   The `doc-guard` CI job runs this test too, because `internal/chief` reads
   `_context.md` and the plans' PR markers.
+- On macOS, `make test` needs a real git binary as the first `git` on `PATH`,
+  not `/usr/bin/git`: that file is an xcrun stub that looks up the developer
+  directory's git on every call, and the tests start tens of thousands of git
+  processes, so it makes a local run about 30% slower.
+  `TestGitIsNotXcrunStub` in `cmd/yt2column` fails while the stub is first.
+  A git hook, the pre-commit hook's `go test` included, is not affected:
+  git puts its own exec-path, which holds the real binary, first on `PATH`
+  for a hook.
+  Put `$(xcode-select -p)/usr/bin` before `/usr/bin` on `PATH`; the names that
+  directory shares with `/usr/bin` are xcrun stubs of the same binaries. Do not
+  use a symbolic or hard link to the git binary instead: Apple's git derives
+  its exec-path and templates from the path it was started by, so `git init`
+  skips the template directories and helpers such as `git-remote-https` are
+  not found. `TestGitExecPathExists`, which runs on every OS, fails on that.
 - Secrets (`DEEPSEEK_API_KEY`, `ANTHROPIC_API_KEY`, ...) go in `.envrc` / `.env`,
   which are git-ignored, for the CLI; the browser extension keeps the Anthropic
   API key the user saves on its options page in `chrome.storage.local`, outside
