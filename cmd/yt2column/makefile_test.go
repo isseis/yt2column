@@ -341,8 +341,9 @@ var goTestHookFields = []string{"id", "name", "entry", "language", "types", "pas
 // repository, and fails when that repository or the hook is missing, the hook
 // appears more than once, repeats a field, has no entry, or has a field
 // goTestHookFields does not list or a value of language, types or
-// pass_filenames that changes how the hook runs. The hook's fields end where
-// the next list item of the file begins.
+// pass_filenames that changes how the hook runs. The hook's fields end at the
+// next list item at the hook's own indentation, and a multi-line field value
+// fails rather than being skipped.
 func hookEntry(t *testing.T, name, content, id string) string {
 	t.Helper()
 	lines := strings.Split(content, "\n")
@@ -383,20 +384,29 @@ func hookEntry(t *testing.T, name, content, id string) string {
 	if idLine < 0 {
 		t.Fatalf("%s: the local repository has no hook with id %s", name, id)
 	}
+	// A hook's fields are indented under its "-" item, so the next item at the
+	// item's own indentation ends the hook. Testing for "- " in the trimmed
+	// line instead would end it inside a multi-line value whose line starts
+	// with "- ", and the fields after it would never be checked.
+	itemIndent := len(lines[idLine]) - len(strings.TrimLeft(lines[idLine], " "))
 	fields := map[string]string{}
 	for _, line := range lines[idLine+1 : end] {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
 			continue
 		}
-		if strings.HasPrefix(line, "- ") {
+		if len(line)-len(strings.TrimLeft(line, " ")) <= itemIndent {
 			break // the next hook
 		}
-		key, value, ok := strings.Cut(line, ":")
+		key, value, ok := strings.Cut(trimmed, ":")
 		if !ok {
-			t.Fatalf("%s: hook %s: cannot read the field %q", name, id, line)
+			t.Fatalf("%s: hook %s: cannot read the field %q", name, id, trimmed)
 		}
 		key, value = strings.TrimSpace(key), strings.TrimSpace(value)
+		switch value {
+		case "|", "|-", ">", ">-":
+			t.Fatalf("%s: hook %s: the field %s spans lines, which this guard does not read", name, id, key)
+		}
 		if _, repeated := fields[key]; repeated {
 			t.Fatalf("%s: hook %s has the field %s twice", name, id, key)
 		}
