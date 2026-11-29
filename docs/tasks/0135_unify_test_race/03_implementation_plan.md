@@ -56,7 +56,7 @@
 - **変更対象ファイル:** `cmd/yt2column/makefile_test.go`
 - **作業内容:**
   - [x] `cmd/yt2column/makefile_test.go` に `TestPreCommitGoTestMatchesMakeTest` を追加する（`02_architecture.md` §3.2）。`makeDryRun(t, "test")` と `makeDryRun(t, "test-ci")` を再利用し、テストプロセスから `.pre-commit-config.yaml` を直接読み込む。
-  - [x] 次の 3 点を検証する: (1) `make test` の 1 つ目の `go test` コマンドが `go test -tags test -race -v ./...` であること、(2) `.pre-commit-config.yaml` の `id: go-test` フックが一意に見つかり、その `entry` が `make test` の 1 つ目の `go test` コマンドと完全一致し、フックのフィールドが `id`・`name`・`entry`・`language`・`types`・`pass_filenames` に限られ、`types` が `[go]`、`pass_filenames` が `false` であること（`args` などの、実効のコマンドや実行条件を変えるフィールドを黙って足せないようにするため）、(3) `make test-ci` の `go test` コマンドが `-tags`・`test`・`-race`・`-count=1`・`./...` を含むこと。
+  - [x] 次の 3 点を検証する: (1) `make test` の 1 つ目の `go test` コマンドが `go test -tags test -race -v ./...` であること、(2) `.pre-commit-config.yaml` の `local` リポジトリの `id: go-test` フックが一意に見つかり、その `entry` が `make test` の 1 つ目の `go test` コマンドと完全一致し、フックのフィールドが `id`・`name`・`entry`・`language`・`types`・`pass_filenames` に限られ、`language` が `system`、`types` が `[go]`、`pass_filenames` が `false` であること（`args` など、実効のコマンド・実行環境・実行条件を変えるフィールドを黙って足せないようにするため）、(3) `make test-ci` の `go test` コマンドが `-tags`・`test`・`-race`・`-count=1`・`./...` を含むこと。
   - [x] 壊し確認を行う: 一時的に `.pre-commit-config.yaml` の `go-test` から `-race` を外した場合、`-v` を外した場合、および `Makefile` の `test-ci` から `-race` を外した場合に、`go test -tags test -run '^TestPreCommitGoTestMatchesMakeTest$' ./cmd/yt2column` が失敗することを確認し、元に戻した上でコミットメッセージに記録する。
 - **完了条件:**
   - `go test -tags test -race -count=1 -run '^TestPreCommitGoTestMatchesMakeTest$' ./cmd/yt2column` が通ること。
