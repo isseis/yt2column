@@ -217,12 +217,12 @@
 
 -   **変更するファイル:** `.claude/commands/_lib/cross-check-review.md`、`cmd/yt2column/review_records_test.go`
 -   **作業内容:**
-    -   [ ] 「Inputs and outputs」に設計書 3.1 の PR の種類の表を置き、CROSS_CHECK を COMMAND・TASK_DIR・SELF_REJECTED にする（設計書 3.6.1）。表にない COMMAND は起動せずに止まる、と書く。
-    -   [ ] CROSS_CHECK の値を並べる箇所（`:44-57,297,331`）を COMMAND に改める。KIND で振る舞いを分ける箇所（`:501,524-525`）は、文を変えずに、表から引いた KIND を使う（設計書 3.6.1）。`:524-525` は「The prompt」の節の中にあるので、1 文字も変えない（ステップ 2-4 の制約）。
-    -   [ ] 「The validity decision」の呼び出しの行に `<SIDE>` を足し、判定の失敗を、ほかの結果と見分けて保持することを書く（設計書 3.6.2）。
-    -   [ ] `cross-check` の役割を名指す箇所を、COMMAND から引いた役割に改める（設計書 3.6.3 の一覧と、1.3 の `:421,464`）。起動の入口 step 2 の、起動できない場合の 2 つの分け方を書く（設計書 3.6.3 の表）。
-    -   [ ] `TestReviewRecordsCallSite` の `reviewRecordsRunCrossCheck` を `<SIDE>` 付きの形にする（設計書 7.2）。
-    -   [ ] PR の種類の表の値のガードのテスト `TestCrossCheckKindTable` を `cmd/yt2column/review_records_test.go` に足す（1.4）。表の役割の列の各値が実際の `_context.md` の対応表の `Role` にあることと、側の列の各値を判定のスクリプトの `cross-check` のモードに 4 つ目の引数として渡し、引数の誤りで失敗しないことを確かめる（受け付ける値を、テストに写した文字どおりの値と比べない。`CLAUDE.md` の「Document tests check values ... never prose」）。
+    -   [x] 「Inputs and outputs」に設計書 3.1 の PR の種類の表を置き、CROSS_CHECK を COMMAND・TASK_DIR・SELF_REJECTED にする（設計書 3.6.1）。表にない COMMAND は起動せずに止まる、と書く。
+    -   [x] CROSS_CHECK の値を並べる箇所（`:44-57,297,331`）を COMMAND に改める。KIND で振る舞いを分ける箇所（`:501,524-525`）は、文を変えずに、表から引いた KIND を使う（設計書 3.6.1）。`:524-525` は「The prompt」の節の中にあるので、1 文字も変えない（ステップ 2-4 の制約）。
+    -   [x] 「The validity decision」の呼び出しの行に `<SIDE>` を足し、判定の失敗を、ほかの結果と見分けて保持することを書く（設計書 3.6.2）。
+    -   [x] `cross-check` の役割を名指す箇所を、COMMAND から引いた役割に改める（設計書 3.6.3 の一覧と、1.3 の `:421,464`）。起動の入口 step 2 の、起動できない場合の 2 つの分け方を書く（設計書 3.6.3 の表）。
+    -   [x] `TestReviewRecordsCallSite` の `reviewRecordsRunCrossCheck` を `<SIDE>` 付きの形にする（設計書 7.2）。
+    -   [x] PR の種類の表の値のガードのテスト `TestCrossCheckKindTable` を `cmd/yt2column/review_records_test.go` に足す（1.4）。表の役割の列の各値が実際の `_context.md` の対応表の `Role` にあることと、側の列の各値を判定のスクリプトの `cross-check` のモードに 4 つ目の引数として渡し、引数の誤りで失敗しないことを確かめる（受け付ける値を、テストに写した文字どおりの値と比べない。`CLAUDE.md` の「Document tests check values ... never prose」）。
 -   **完了条件:**
     -   `make test` と `make lint` が通る。
     -   呼び出しの行から `<SIDE>` を外すと `TestReviewRecordsCallSite` が失敗することを確かめる。表の役割の 1 つを対応表にない値に、側の 1 つを `heavy`・`light` 以外に変えると、それぞれ `TestCrossCheckKindTable` が失敗することも確かめる。結果を commit のメッセージに書く。

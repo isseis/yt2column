@@ -1,11 +1,13 @@
 ---
-description: "Internal: shared cross-check partial review, a narrow review of chosen places run on the harness's cross-check role model before a task PR opens (not a command)"
+description: "Internal: shared cross-check partial review, a narrow review of chosen places run on the model of the harness's cross-check role for the PR kind (heavy or light) before a task PR opens (not a command)"
 ---
 
 # Shared procedure: the cross-check partial review
 
-The cross-check partial review has a worker running on the harness's
-`cross-check` role model (`_context.md`, "Harness model mapping") review,
+The cross-check partial review has a worker running on the model of the
+harness's row for the role the PR kind names ("The PR kind": `cross-check`,
+the heavy role, or `cross-check-light`, the light role; `_context.md`,
+"Harness model mapping") review,
 before a task PR opens, only the places of the PR that meet one of four criteria
 ("Scope criteria"), each with a narrow role. Its findings join the triage of
 the local CLI review (`_lib/local-cli-review.md`, "Triage rules"), so the
@@ -29,8 +31,8 @@ unconfirmed confirmable merge commits remain. Neither procedure runs again
 after the fixes of its own triage.
 
 This file and the prompt it builds never name a concrete model ID (one that
-carries a model version). A worker that does not run on the `cross-check`
-model could copy such an ID from its prompt when it reports its own model.
+carries a model version). A worker that does not run on its role's model
+could copy such an ID from its prompt when it reports its own model.
 
 Project-specific values (`<mention-check>` from "Rejected mentions",
 the build checks, and the "Harness model mapping" table) are in
@@ -45,13 +47,41 @@ CROSS_CHECK, the input a caller passes, is these three values:
 
 | Input | Meaning |
 |---|---|
-| KIND | `documents` (a task-document PR) or `implementation` (an implementation PR). It decides how criterion 2 applies ("Scope criteria") |
+| COMMAND | The name of the command whose PR this is: `mkreq`, `mkarch`, `mkplan`, `mkplan2`, or `runplan`. It decides the PR kind ("The PR kind") |
 | TASK_DIR | The task directory. The prior documents and the settled issues are read from it, and PLAN, its `03_implementation_plan.md`, is passed to the validity decision (the path is known even before the plan exists) |
 | SELF_REJECTED | The findings this session rejected in its earlier reviews (the self-review, the subagent reviews), each as its location and a summary in your own words; empty when there are none |
 
-The checkpoint and pre-push entries take CROSS_CHECK (`KIND`, `TASK_DIR`,
+### The PR kind
+
+COMMAND decides the PR kind by this table, the only definition of it: the
+side passed to the validity decision (SIDE), the role of `_context.md`,
+"Harness model mapping", whose row the worker runs on, and KIND, which
+decides how criterion 2 applies ("Scope criteria") and the role of
+`prior-docs` ("The prompt"). A caller passes COMMAND alone, never a side, a
+role, or a KIND.
+
+| COMMAND | SIDE | Role | KIND |
+|---|---|---|---|
+| `mkreq` | `heavy` | `cross-check` | `documents` |
+| `mkarch` | `heavy` | `cross-check` | `documents` |
+| `mkplan` | `light` | `cross-check-light` | `documents` |
+| `mkplan2` | `light` | `cross-check-light` | `documents` |
+| `runplan` | `light` | `cross-check-light` | `implementation` |
+
+`/mkreq` passes `mkreq` in the full and the simple process alike. A COMMAND
+that is not in the table is a mistake in the procedure: launch no worker,
+run no validity decision, write no record, and stop the calling command,
+reporting the value; never read it as either side.
+
+In this file, "the PR kind's role" is the Role of COMMAND's row, and "the
+PR kind's role row" is this harness's row of `_context.md`, "Harness model
+mapping", with that Role.
+
+### What the entries take and return
+
+The checkpoint and pre-push entries take CROSS_CHECK (`COMMAND`, `TASK_DIR`,
 `SELF_REJECTED`) from their caller: `runplan.md` step 5a and step 8 pass
-KIND `implementation`, TASK_DIR = the target task directory, and
+COMMAND `runplan`, TASK_DIR = the target task directory, and
 SELF_REJECTED = the findings steps 7 and 7.5 rejected in this session
 (empty when the session runs the checkpoint alone); `_lib/task-pr-handoff.md`
 Part B passes its caller's CROSS_CHECK.
@@ -75,8 +105,8 @@ as without CROSS_CHECK.
 
 ## Authorization and constraints
 
-The cross-check worker runs as the `pinned-worker` operation with the role
-`cross-check`, and the merge check as `pinned-worker` with the role `high`
+The cross-check worker runs as the `pinned-worker` operation with the PR
+kind's role, and the merge check as `pinned-worker` with the role `high`
 (the models are this harness's rows of `_context.md`, "Harness model
 mapping"); the diff reaches either worker the way it reaches the other review
 subagents, and no outside service other than the harness's own model provider
@@ -101,14 +131,16 @@ outside the work tree:
 ```bash
 git rev-parse --verify 'refs/remotes/origin/main^{commit}'
 git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/review-records.sh > <records-script>
-bash <records-script> cross-check <ENTRY> <HEAD> <PLAN>
+bash <records-script> cross-check <ENTRY> <HEAD> <PLAN> <SIDE>
 ```
 
 `<origin-main-commit>` is the commit ID the first line printed;
 `--no-replace-objects` keeps a replace ref from substituting another script.
 `<ENTRY>` is `launch` for the launch entry and `checkpoint` for the
 checkpoint and pre-push entries; `<HEAD>` is `git rev-parse HEAD`; `<PLAN>`
-is TASK_DIR's `03_implementation_plan.md`, repository-relative. When the
+is TASK_DIR's `03_implementation_plan.md`, repository-relative; `<SIDE>` is
+the SIDE of COMMAND's row of "The PR kind" (at `heavy` only a run record of
+the heavy role's model counts, at `light` one of either role's). When the
 third line exits `0`, the output is one of:
 
 - `VALID` alone (no further lines): the branch's last cross-check record is
@@ -127,7 +159,10 @@ with another status, the first line is of another form, or `MERGE <n>`'s
 line count or commit-ID lines do not match — as `MISSING <merge-base>`, with
 `<merge-base>` = `git merge-base origin/main HEAD` (on the second decision
 of Entry 3 and the final stage of Entry 4, stop and report as those entries
-say).
+say). Keep, with the result read this way, that the decision failed, the
+reason (which line failed, or the exit status), the first line of the
+output, and what the script wrote to standard error: "The handoff stop"
+reports them.
 
 The script carries out the rules below, which "Reading the record lines"
 reads from the cross-check records; when the script and these rules
@@ -190,12 +225,14 @@ neither the merge-base nor a commit of `origin/main..HEAD`.
    `MERGE`, return without launching: the collection entry does nothing
    (unconfirmed merge commits are handled later by the checkpoint or pre-push
    entry's merge check). On `MISSING`, keep RANGE.
-2. When this harness cannot run `pinned-worker` with the role `cross-check`
-   (`_lib/harness.md`, "OpenCode Fallback Rules", or an adapter's rule for a
-   context without its worker launcher; for example `/runplan` running on
-   OpenCode), do not launch: STATUS is `not run agent-cannot-call`, and the
-   collection entry returns it with RANGE, no COST, and the scope list left
-   out.
+2. When this harness cannot run `pinned-worker` with the PR kind's role,
+   do not launch, and tell the two cases apart by the PR kind's role row
+   alone, never by the harness's or the role's name:
+
+   | Case | Handling |
+   |---|---|
+   | This harness has the PR kind's role row, and its `Launch` is `none` (the heavy role on Antigravity) | The handoff: return `HANDOFF` to the caller and write no `not run` record ("The handoff stop"). The exception is this path run by "The merge check" after a git failure, which records `not run agent-cannot-call` as the next row does ("The handoff stop") |
+   | This harness has no row for that role, or the adapter cannot launch its worker in this context (`_lib/harness.md`, "OpenCode Fallback Rules", or an adapter's rule for a context without its worker launcher; for example `/runplan` running on OpenCode, or a nested `invoke_subagent`) | STATUS is `not run agent-cannot-call`, and the collection entry returns it with RANGE, no COST, and the scope list left out |
 3. When this session launched a cross-check worker or a timer in an earlier
    run that may still be running, stop them as the adapter's `pinned-worker`
    and `timer-wait` sections say.
@@ -207,7 +244,7 @@ neither the merge-base nor a commit of `origin/main..HEAD`.
    inputs to the scratchpad before the launch (Antigravity), export them
    before this step, so the export does not change the state taken here.
 7. Launch the cross-check worker in the background with `pinned-worker`,
-   the role `cross-check`, and the prompt of "The prompt", following every
+   the PR kind's role, and the prompt of "The prompt", following every
    launch rule of the adapter's `pinned-worker` section (its model check
    before the launch, its launcher, and its verification of the launched
    model, which on a mismatch makes STATUS `not run wrong-model` after the
@@ -294,7 +331,7 @@ review stops), push nothing and do not open the PR.
 
 ## Entry 3: checkpoint
 
-Takes CROSS_CHECK (`KIND`, `TASK_DIR`, `SELF_REJECTED`) from its caller.
+Takes CROSS_CHECK (`COMMAND`, `TASK_DIR`, `SELF_REJECTED`) from its caller.
 
 1. Record `ENTRY_HEAD` = `git rev-parse HEAD`, and run "The validity
    decision" with `<ENTRY>` = `checkpoint` and `<HEAD>` = `ENTRY_HEAD`.
@@ -328,7 +365,7 @@ Takes CROSS_CHECK (`KIND`, `TASK_DIR`, `SELF_REJECTED`) from its caller.
 
 ## Entry 4: pre-push
 
-Takes CROSS_CHECK (`KIND`, `TASK_DIR`, `SELF_REJECTED`) from its caller
+Takes CROSS_CHECK (`COMMAND`, `TASK_DIR`, `SELF_REJECTED`) from its caller
 (`_lib/task-pr-handoff.md` Part B step 2.6). It runs in two stages; between
 them, the caller runs its re-checks (AFTER_REMEDY, README sync, and CHECKS).
 
@@ -418,7 +455,7 @@ cross-check partial review over the whole PR.
      example `/runplan` running on OpenCode), do not launch: STATUS is
      `not run agent-cannot-call`, with no COST, and skip to step 5.
    - Otherwise follow launch entry steps 3 and 6–8 and collection entry
-     steps 1–4 with the role `high` in place of `cross-check` (the adapter's
+     steps 1–4 with the role `high` in place of the PR kind's role (the adapter's
      `pinned-worker` rules; step 1's `--remerge-diff` output file is the
      export the adapter names, so it is not exported again), the same 30-minute
      timeout, 1 retry on error or usage limit (`not run unavailable`), the
@@ -461,7 +498,7 @@ cross-check partial review over the whole PR.
    Apply "Checking the output" steps 1–3 with three differences:
    - **Model:** verify the model as "Checking the output" step 1 says, with
      this harness's `high` row of `_context.md`, "Harness model mapping", in
-     place of its `cross-check` row. Otherwise STATUS is
+     place of the PR kind's role row. Otherwise STATUS is
      `not run wrong-model`; never substitute another model.
    - **Form:** `No findings.` alone, or four-line blocks with `Criterion` in
      `{resolution, main-reference, exclusion-error}`. Otherwise STATUS is
@@ -587,19 +624,19 @@ it may quote a secret or the mention. Describe a finding only by its
 location and your own words.
 
 1. **The model.** Verify the model as the adapter's `pinned-worker` section
-   says, against this harness's `cross-check` row of `_context.md`,
-   "Harness model mapping": on Claude Code, write the output's first line,
+   says, against the PR kind's role row (this harness's row of
+   `_context.md`, "Harness model mapping", with the Role of "The PR kind"): on Claude Code, write the output's first line,
    alone, to a file in the scratchpad and check it against the row's
    `Verification pattern` (`Model: ` followed by an ID that the pattern
    matches, with no regular-expression or glob evaluation); on Antigravity,
    the launched worker's model in the harness's response must equal the row's
    `Model` byte for byte (checked at the launch). The worker ran on the
-   `cross-check` model only when that check passes. Otherwise (another form,
+   role's model only when that check passes. Otherwise (another form,
    another model, a failed check) STATUS is `not run wrong-model`. An
    unauthorized helper worker the adapter finds stops the calling command as
    a state difference does ("The state check"). That row's
    pattern is the only rule that decides whether a model is the
-   `cross-check` model. MODEL is the model ID that passed the check.
+   role's model. MODEL is the model ID that passed the check.
 2. **The form.** The rest (the output after the model declaration, or the
    whole output when there is none) is `No findings.` alone, or at most 30
    blocks of the four lines of "The prompt", in that order, separated by
@@ -614,7 +651,7 @@ location and your own words.
 On `wrong-model` and `unreadable`, never run the same review on another
 model (the session's, or another role's) instead. On Claude Code this check
 keeps the review's quality but is not a security boundary: a model that is
-not the `cross-check` model can copy its ID from its context, which is why no
+not the role's model can copy its ID from its context, which is why no
 concrete ID is written here. On Antigravity the check reads the harness's own
 response, not the worker's text.
 
@@ -741,7 +778,8 @@ The values of the cross-check lines:
   of quota, or an error or a usage limit, twice), `timeout` (30 minutes
   passed), `wrong-model` (another model, or a model declaration of another
   form), `unreadable` (the rest of the output is of another form),
-  `agent-cannot-call` (this harness cannot run the `cross-check` worker).
+  `agent-cannot-call` (this harness cannot run the worker of the PR kind's
+  role, as the second row of launch entry step 2 says).
 - `<criterion>`: `trust-boundary`, `prior-docs`, `external-claim`,
   `undecided-choice`, `exclusion-error` (a place left out wrongly), or
   `unreadable`. A finding takes the criterion of the scope line whose place
@@ -874,7 +912,8 @@ difference from this file is handled as a decision change:
 - how an error and a usage limit appear in the worker's result;
 - whether a background worker stopped at a permission prompt waits until
   the timeout (it is then recorded as `timeout`);
-- whether the Claude Code `cross-check` launch and its result work the same
+- whether the Claude Code `cross-check` (and, since task 0131,
+  `cross-check-light`) launch and its result work the same
   in a cloud Claude Code session and in a session on the `standard` model;
 - whether `/chief` reads the screen of a session waiting for the
   worker's result as the end of a report.

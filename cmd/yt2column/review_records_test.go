@@ -2778,7 +2778,7 @@ const (
 	reviewRecordsRunCoverage   = "bash <records-script> coverage <LAST_REVIEWED> <HEAD> [<PLAN>]"
 	reviewRecordsRunRemaining  = "bash <records-script> coverage none <HEAD> [<PLAN>]"
 	reviewRecordsRunUnreviewed = "bash <records-script> unreviewed <HEAD> <PLAN>"
-	reviewRecordsRunCrossCheck = "bash <records-script> cross-check <ENTRY> <HEAD> <PLAN>"
+	reviewRecordsRunCrossCheck = "bash <records-script> cross-check <ENTRY> <HEAD> <PLAN> <SIDE>"
 )
 
 // reviewRecordsNames are the code spans that only name the review records
@@ -2801,6 +2801,56 @@ var reviewRecordsNames = []string{
 // consecutive lines, so a renamed form does not pass by matching nothing.
 // A line that names neither the script nor its placeholder, or a block
 // fenced otherwise, is out of its reach.
+// TestCrossCheckKindTable checks the values of the PR kind table of
+// cross-check-review.md against what reads them: each Role must be a Role of
+// the real _context.md's "Harness model mapping" table, so no PR kind names
+// a role no harness has a row for (which the launch entry would record as
+// not run agent-cannot-call, opening every such PR without a review), and
+// each SIDE must be a value the review records script accepts as the
+// cross-check mode's fourth argument. The side is checked by running the
+// script, not against a copy of the accepted values.
+func TestCrossCheckKindTable(t *testing.T) {
+	t.Parallel()
+	section := requireSection(t, "cross-check-review.md", doctestutil.ReadDoc(t, crossCheckReviewPath), "### The PR kind")
+	table := doctestutil.FindTable(section, "SIDE")
+	if table == nil {
+		t.Fatal(`cross-check-review.md "The PR kind" has no table with a SIDE column`)
+	}
+	commandCol, sideCol, roleCol := doctestutil.ColumnIndex(table[0], "COMMAND"), doctestutil.ColumnIndex(table[0], "SIDE"), doctestutil.ColumnIndex(table[0], "Role")
+	if commandCol < 0 || sideCol < 0 || roleCol < 0 || len(table) < 2 {
+		t.Fatalf("the PR kind table has no COMMAND, SIDE, or Role column, or no row: %q", table)
+	}
+	mapping := doctestutil.FindTable(requireSection(t, "_context.md", doctestutil.ReadDoc(t, contextPath), "### Harness model mapping"), "Verification pattern")
+	if mapping == nil {
+		t.Fatal(`_context.md has no "Harness model mapping" table`)
+	}
+	mappingRoleCol := doctestutil.ColumnIndex(mapping[0], "Role")
+	roles := make(map[string]struct{})
+	for _, row := range mapping[1:] {
+		roles[doctestutil.StripBackticks(row[mappingRoleCol])] = struct{}{}
+	}
+	var bash scriptBash
+	for _, b := range scriptBashes(t) {
+		if b.name == "path-bash" {
+			bash = b
+		}
+	}
+	form := seenRangeForm(t)
+	for _, row := range table[1:] {
+		command := doctestutil.StripBackticks(row[commandCol])
+		if _, ok := roles[doctestutil.StripBackticks(row[roleCol])]; !ok {
+			t.Errorf("PR kind %s names the role %s, which no row of _context.md's mapping table has", command, row[roleCol])
+		}
+		side := doctestutil.StripBackticks(row[sideCol])
+		f := newRRFixture(t, form)
+		f.work("c1")
+		run := f.runScript(bash, reviewRecordsPath, []string{"cross-check", "launch", f.head(), rrMarkersPlan, side}, scriptRunOptions{})
+		if run.code != 0 {
+			t.Errorf("PR kind %s names the side %q, which the cross-check mode rejects: %v", command, side, run)
+		}
+	}
+}
+
 func TestReviewRecordsCallSite(t *testing.T) {
 	for _, rel := range doctestutil.CommandDocs(t, repositoryRoot) {
 		blockLines, spans := codeTexts(doctestutil.ReadDoc(t, filepath.Join(repositoryRoot, rel)))
