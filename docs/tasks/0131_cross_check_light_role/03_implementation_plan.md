@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-11-29 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-11-29 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 実装概要 (Implementation Overview)
@@ -464,3 +464,7 @@ AC-33 の実行記録:
     -   誤りが見つかれば、手順の誤りとして別の PR で直す（設計書 7.3）。
 -   **費用の追跡:** 軽い側の部分レビューの記録の `<seconds>s, tokens <tokens>` を、#1105・#1106 の材料にする（要件書 4.1）。
 -   **`chief` による引き継ぎ:** 引き継ぎの印を `chief` が読む案は、別のタスクで扱う（設計書 9 章）。
+
+## 変更履歴
+
+- 2026-11-29 承認（isseis、#1224）
