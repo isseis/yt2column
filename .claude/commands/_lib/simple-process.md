@@ -233,6 +233,11 @@ partial review runs with it, once for the three documents together
 
 ## Resuming a stopped run
 
+This section does not handle a branch that holds a handoff mark
+(`Cross-check review: handoff`): `_lib/task-pr-handoff.md`, "Continuing
+after the handoff", does, and a marked branch that fails its conditions
+stops rather than being resumed here.
+
 A simple-process `/mkreq` run that stopped before it opened the PR leaves a
 branch with some of the three documents. `/mkreq <issue>` run again continues
 it when `mkreq.md` step 1 finds a requirements document that names the issue

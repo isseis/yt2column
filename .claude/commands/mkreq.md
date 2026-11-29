@@ -87,8 +87,17 @@ Work in the following order.
      (`git grep -l '対応 issue: \[#N\]' $(git for-each-ref --format='%(refname)' refs/heads refs/remotes/origin) -- docs/tasks`).
      The branches cover open PRs, a branch pushed by a run that stopped before
      opening its PR, and an unpushed branch in another worktree. If one
-     exists, check the conditions of `_lib/simple-process.md`, "Resuming a
-     stopped run". When every one holds, continue that simple-process run as
+     exists and the current branch holds a handoff mark (a commit of
+     `origin/main..HEAD` with a whole line, from the first column, equal to
+     `Cross-check review: handoff`), the run stopped at the handoff
+     (`_lib/cross-check-review.md`, "The handoff stop"): check the conditions
+     of `_lib/task-pr-handoff.md`, "Continuing after the handoff". When every
+     one holds, TASK_DIR is the found document's task directory: skip step 2
+     (no new task number) and steps 4 to 7, run step 3 (Part A keeps the
+     branch, as its step 3 says), and run step 8 as that section says.
+     Otherwise stop and report each condition that failed. If one exists and
+     the current branch holds no handoff mark, check the conditions of
+     `_lib/simple-process.md`, "Resuming a stopped run". When every one holds, continue that simple-process run as
      that section says: skip step 2 (no new task number), and go on from
      step 3. Otherwise stop and report the document and each condition that
      failed: revising an existing requirements document goes through its PR
@@ -128,7 +137,8 @@ Work in the following order.
    (the requirements document that names it does not exist yet, unless step 1
    continues a stopped run), and the
    task-document values of the other
-   inputs. A new task's branch has sequence number `01`
+   inputs, with COMMAND = `mkreq` in CROSS_CHECK, in the full and the simple
+   process alike. A new task's branch has sequence number `01`
    (e.g. `isseis/0027-remove-context-menu-01`). Then create the task directory
    chosen in step 2 on it. When step 1 continues a stopped run, the branch it
    checked out is the one Part A keeps, and the task directory already

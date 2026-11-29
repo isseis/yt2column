@@ -279,11 +279,11 @@
 
 -   **変更するファイル:** `.claude/commands/mkreq.md`、`.claude/commands/mkarch.md`、`.claude/commands/mkplan.md`、`.claude/commands/mkplan2.md`、`.claude/commands/runplan.md`、`.claude/commands/_lib/simple-process.md`
 -   **作業内容:**
-    -   [ ] `mkreq.md`・`mkarch.md`・`mkplan.md`・`mkplan2.md` の Part A・Part B の入力に、COMMAND として自分の名前を書く（1.3 の「task-document values」の箇所）。`/mkreq` は、簡易プロセスでも `mkreq` を渡す。
-    -   [ ] `mkreq.md` step 1（`:84-95`）と `mkarch.md` step 3（`:51`）に、引き継ぎの印のあるブランチで「Continuing after the handoff」の条件を確かめて続ける場合を、設計書 3.8 のとおりに足す。
-    -   [ ] `runplan.md` の KIND `implementation`（`:109,138,287`）を、COMMAND `runplan` に改める。
-    -   [ ] `simple-process.md` の「Resuming a stopped run」の冒頭に、引き継ぎの印のあるブランチはこの節で扱わないと書く（設計書 3.8）。`mkreq.md` の冒頭の注意（`/mkreq` が使う `mkplan.md` の手順の番号）に触れる変更がないことを確かめる。
-    -   [ ] KIND の値と `CROSS_CHECK` の古い書き方が残っていないことを、`.claude/commands/` と `.agents/skills/` で探して確かめる（5 章の探し直しの一覧）。
+    -   [x] `mkreq.md`・`mkarch.md`・`mkplan.md`・`mkplan2.md` の Part A・Part B の入力に、COMMAND として自分の名前を書く（1.3 の「task-document values」の箇所）。`/mkreq` は、簡易プロセスでも `mkreq` を渡す。
+    -   [x] `mkreq.md` step 1（`:84-95`）と `mkarch.md` step 3（`:51`）に、引き継ぎの印のあるブランチで「Continuing after the handoff」の条件を確かめて続ける場合を、設計書 3.8 のとおりに足す。
+    -   [x] `runplan.md` の KIND `implementation`（`:109,138,287`）を、COMMAND `runplan` に改める。
+    -   [x] `simple-process.md` の「Resuming a stopped run」の冒頭に、引き継ぎの印のあるブランチはこの節で扱わないと書く（設計書 3.8）。`mkreq.md` の冒頭の注意（`/mkreq` が使う `mkplan.md` の手順の番号）に触れる変更がないことを確かめる。
+    -   [x] KIND の値と `CROSS_CHECK` の古い書き方が残っていないことを、`.claude/commands/` と `.agents/skills/` で探して確かめる（5 章の探し直しの一覧）。
 -   **完了条件:** `make test` と `make lint` が通る。
 
 ### フェーズ 4: `/crosscheck` と文書（PR-2）
@@ -382,7 +382,7 @@ PR を 2 つに分けるのは、設計書 8 章の順序の制約（決定 5）
 
 **探し直しの一覧（`make lint` と `make test` が見つけないもの）:**
 
--   [ ] `.claude/commands/` と `.agents/skills/` に、呼び出し元が CROSS_CHECK に KIND の値（`documents`・`implementation`）を書いて渡す書き方が残っていない（ステップ 3-2）。KIND を表から引いて使う箇所は残る。
+-   [x] `.claude/commands/` と `.agents/skills/` に、呼び出し元が CROSS_CHECK に KIND の値（`documents`・`implementation`）を書いて渡す書き方が残っていない（ステップ 3-2）。KIND を表から引いて使う箇所は残る。
 -   [ ] `cross-check-review.md` に、COMMAND から引いた役割に読み替えていない `cross-check` の役割の名指しが残っていない（1.3 の一覧）。
 -   [ ] 用語集の新しい用語（重い側の役割・軽い側の役割・引き継ぎ）と、`CLAUDE.md`・ADR-0050・計画書の用語が一致する（PR のレビューで読む）。
 
