@@ -261,6 +261,8 @@ and every one of these holds:
   before Part B, so the local branch is usually ahead. Stop when the two have
   diverged or `origin` is ahead.
 - No other worktree has the branch checked out (`git worktree list`).
+- No commit of `origin/main..<branch>` holds the handoff mark (a whole line,
+  from the first column, equal to `Cross-check review: handoff`).
 - The working tree is clean. When documents being written are left in it, stop
   with the changes left as they are, list their files, and leave it to the
   human to commit or discard them.

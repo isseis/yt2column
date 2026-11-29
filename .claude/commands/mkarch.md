@@ -49,7 +49,7 @@ Work in the following order.
 
 3. Verify that architecture work is allowed.
 - Check the document status in `01_requirements.md`.
-- If `02_architecture.md` already exists, stop and report: revising it goes through its PR (`/fixpr`, `/runpr`), not this command. The exception is a run again after the handoff: when a commit of `origin/main..HEAD` holds the handoff mark (a whole line, from the first column, equal to `Cross-check review: handoff`; `_lib/cross-check-review.md`, "The handoff stop"), check the conditions of `_lib/task-pr-handoff.md`, "Continuing after the handoff". When every one holds, skip steps 4 to 9 and run step 10 as that section says; Part A of step 1.5 kept the branch, as its step 3 says. Otherwise stop and report each condition that failed.
+- If `02_architecture.md` already exists, stop and report: revising it goes through its PR (`/fixpr`, `/runpr`), not this command. The exception is a run again after the handoff: when a commit of `origin/main..HEAD` holds the handoff mark (a whole line, from the first column, equal to `Cross-check review: handoff`; `_lib/cross-check-review.md`, "The handoff stop"), step 1.5's Part A has already checked the conditions of `_lib/task-pr-handoff.md`, "Continuing after the handoff", and kept the branch (Part A step 3): skip steps 4 to 9 and run step 10 as that section says, reporting in step 11 that this run went on after the handoff and made no document or review of its own.
 - If the status is not `approved`, do not create `02_architecture.md`.
 - In that case, stop and report that architecture work cannot begin until `01_requirements.md` is `approved`.
 

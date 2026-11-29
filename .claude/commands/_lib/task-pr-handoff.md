@@ -111,12 +111,15 @@ lands on, not from a stale checkout.
      `origin/main` into it; or
    - the calling command is `mkreq.md` or `mkarch.md`, run again after the
      handoff, and the branch meets every condition of "Continuing after the
-     handoff" below (the calling command checked them): keep it as it is,
-     without merging `origin/main` into it.
+     handoff" below: keep it as it is, without merging `origin/main` into it.
+     `mkreq.md` step 1 checked the conditions; for `mkarch.md`, whose Part A
+     runs before its step 3, check them here when a commit of
+     `origin/main..HEAD` holds the handoff mark, and when one fails, stop and
+     report each condition that failed.
 
    A convention-named branch for TASK_DIR in any other state (commits beyond
    `origin/main` with a PR, or with no PR when the caller is a task-document
-   command and the case above does not apply) is a reason to stop and report.
+   command and neither case above applies) is a reason to stop and report.
 4. Otherwise create a new branch from `origin/main`:
    - Get the GitHub user name with `gh api user --jq .login`.
    - Choose `NN` one above the highest sequence number this task's branches have
@@ -221,7 +224,9 @@ condition that did not hold:
 
 Whether the `origin` branch of the same name moved past the current commit
 is not a condition: `/mkarch` fetches only `origin/main`, and checking would
-need a network operation no command here approves. The non-force push of
+need a network operation no command here approves; `/mkreq`, which fetches
+`origin`, could check, but does not, so the two commands keep the same
+conditions. The non-force push of
 Part B step 3 is refused then, and the push failure stops the PR.
 
 **How it goes on.**
@@ -346,13 +351,15 @@ Run this after the calling command's last commit, with a clean working tree.
      the first line of the decision output, stderr on failure, the current
      `HEAD`, the commits created, and the commits between `<D>` and `HEAD`.
    - When `HEAD` equals `<D>`, run
-     `git push origin <D>:refs/heads/<current-branch>`,
+     `git push origin <D>:refs/heads/<current-branch>`. When it fails (a
+     refused non-force push included), run no `gh pr create`: stop and
+     report the push's error and `<D>`, and that the `origin` branch differs
+     from the local one, for the user to reconcile them before running the
+     command again. Otherwise run
      `gh pr create --base main --head <current-branch> --title "$(cat "<title-file>")" --body-file <file> --assignee @me <label-flags>`,
      and then `git branch --set-upstream-to=origin/<current-branch>`. When
      `git branch --set-upstream-to` fails, report the PR URL and `<D>` and
-     stop without running AFTER_CREATE. When `git push` fails (a refused
-     non-force push included), run no `gh pr create`: stop and report the
-     push's error and `<D>`.
+     stop without running AFTER_CREATE.
 
    Write the title and the body to files in the scratchpad with the `file-io`
    and `scratchpad` operations of `_lib/harness.md` (`_context.md`, "Passing a

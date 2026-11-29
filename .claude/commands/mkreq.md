@@ -87,16 +87,18 @@ Work in the following order.
      (`git grep -l '対応 issue: \[#N\]' $(git for-each-ref --format='%(refname)' refs/heads refs/remotes/origin) -- docs/tasks`).
      The branches cover open PRs, a branch pushed by a run that stopped before
      opening its PR, and an unpushed branch in another worktree. If one
-     exists and the current branch holds a handoff mark (a commit of
-     `origin/main..HEAD` with a whole line, from the first column, equal to
-     `Cross-check review: handoff`), the run stopped at the handoff
-     (`_lib/cross-check-review.md`, "The handoff stop"): check the conditions
-     of `_lib/task-pr-handoff.md`, "Continuing after the handoff". When every
-     one holds, TASK_DIR is the found document's task directory: skip step 2
-     (no new task number) and steps 4 to 7, run step 3 (Part A keeps the
-     branch, as its step 3 says), and run step 8 as that section says.
-     Otherwise stop and report each condition that failed. If one exists and
-     the current branch holds no handoff mark, check the conditions of
+     exists, first look for a handoff mark on each branch the search found it
+     on: a commit of `origin/main..<found-branch>` with a whole line, from the
+     first column, equal to `Cross-check review: handoff`
+     (`_lib/cross-check-review.md`, "The handoff stop"). When a found branch
+     holds one, the run stopped at the handoff: TASK_DIR is the found
+     document's task directory, and check the conditions of
+     `_lib/task-pr-handoff.md`, "Continuing after the handoff" (one of them
+     is that the current branch is that branch). When every one holds, skip
+     step 2 (no new task number) and steps 4 to 7, run step 3, and run step 8
+     as that section says. Otherwise stop and report each condition that
+     failed: never send a marked branch to the simple-process resume. When
+     no found branch holds a mark, check the conditions of
      `_lib/simple-process.md`, "Resuming a stopped run". When every one holds, continue that simple-process run as
      that section says: skip step 2 (no new task number), and go on from
      step 3. Otherwise stop and report the document and each condition that
@@ -142,7 +144,9 @@ Work in the following order.
    (e.g. `isseis/0027-remove-context-menu-01`). Then create the task directory
    chosen in step 2 on it. When step 1 continues a stopped run, the branch it
    checked out is the one Part A keeps, and the task directory already
-   exists.
+   exists. When step 1 continues after the handoff, TASK_DIR is the one step
+   1 set, Part A keeps the current branch (its step 3), and no directory is
+   created.
 
 4. Read the input material.
    - The requirements process guide, the requirements template
@@ -263,7 +267,9 @@ Work in the following order.
    Part B, with the same inputs as step 3.
 
 9. Report: the PR URL, the task directory, the decisions made in step 5, the
-   review results, and the next action for the reviewer (review the PR, then run
+   review results (after the handoff, say instead that this run went on
+   after the handoff and made no decisions and no reviews of its own), and
+   the next action for the reviewer (review the PR, then run
    `/runpr <PR>`). When a simple-process run stops before it opens the PR (a
    failure or the user stopping it), report why it stopped and what to do next,
    as `_lib/simple-process.md`, "Resuming a stopped run" ("What to report when a
