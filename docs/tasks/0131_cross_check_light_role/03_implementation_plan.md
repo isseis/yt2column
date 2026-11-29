@@ -256,10 +256,10 @@
 
 -   **変更するファイル:** `.claude/commands/_lib/harness.md`、`.claude/commands/_lib/harness-claude.md`、`.claude/commands/_lib/harness-antigravity.md`、`.claude/commands/_lib/local-cli-review.md`
 -   **作業内容:**
-    -   [ ] `harness.md` の `pinned-worker` の目的（`:52`）と、「OpenCode Fallback Rules」の `pinned-worker`（`:92`）を、設計書 3.7 のとおりに直す。
-    -   [ ] `harness-claude.md` の「8. pinned-worker」に、`cross-check-light` の役割と、`Agent` に `effort: high` を渡すことを書く（設計書 3.7）。
-    -   [ ] `harness-antigravity.md` の「8. pinned-worker」に、`cross-check-light` の役割と、`Launch` が `none` の行では `swarm` を呼ばずに呼び出し元に返すこと、重い側を起動しないことを書く（設計書 3.7）。
-    -   [ ] `local-cli-review.md` の CROSS_CHECK の説明（`:60`）を COMMAND に改める。起動の入口が `HANDOFF` を返したときの扱いと、出力の `HANDOFF` を足す（設計書 3.8、`:240-243`）。
+    -   [x] `harness.md` の `pinned-worker` の目的（`:52`）と、「OpenCode Fallback Rules」の `pinned-worker`（`:92`）を、設計書 3.7 のとおりに直す。
+    -   [x] `harness-claude.md` の「8. pinned-worker」に、`cross-check-light` の役割と、`Agent` に `effort: high` を渡すことを書く（設計書 3.7）。
+    -   [x] `harness-antigravity.md` の「8. pinned-worker」に、`cross-check-light` の役割と、`Launch` が `none` の行では `swarm` を呼ばずに呼び出し元に返すこと、重い側を起動しないことを書く（設計書 3.7）。
+    -   [x] `local-cli-review.md` の CROSS_CHECK の説明（`:60`）を COMMAND に改める。起動の入口が `HANDOFF` を返したときの扱いと、出力の `HANDOFF` を足す（設計書 3.8、`:240-243`）。
 -   **完了条件:** `make test` と `make lint` が通る。
 
 ### フェーズ 3: 呼び出し元と再実行の続け方（PR-2）
