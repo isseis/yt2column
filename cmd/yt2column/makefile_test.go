@@ -342,8 +342,8 @@ var goTestHookFields = []string{"id", "name", "entry", "language", "types", "pas
 // appears more than once, repeats a field, has no entry, or has a field
 // goTestHookFields does not list or a value of language, types or
 // pass_filenames that changes how the hook runs. The hook's fields end at the
-// next list item at the hook's own indentation, and a multi-line field value
-// fails rather than being skipped.
+// next list item at the hook's own indentation, so a multi-line value is read
+// as a field, and fails as one, instead of ending the hook.
 func hookEntry(t *testing.T, name, content, id string) string {
 	t.Helper()
 	lines := strings.Split(content, "\n")
@@ -403,10 +403,6 @@ func hookEntry(t *testing.T, name, content, id string) string {
 			t.Fatalf("%s: hook %s: cannot read the field %q", name, id, trimmed)
 		}
 		key, value = strings.TrimSpace(key), strings.TrimSpace(value)
-		switch value {
-		case "|", "|-", ">", ">-":
-			t.Fatalf("%s: hook %s: the field %s spans lines, which this guard does not read", name, id, key)
-		}
 		if _, repeated := fields[key]; repeated {
 			t.Fatalf("%s: hook %s has the field %s twice", name, id, key)
 		}
