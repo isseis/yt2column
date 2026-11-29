@@ -85,13 +85,14 @@ judge() {
   for tree in base head; do
     for i in $(seq "$RUNS"); do
       f="$out/$tree.$i.json"
+      [[ $(<"$out/$tree.$i.rc") == 0 ]] || bad "AC-03 go test exited $(<"$out/$tree.$i.rc") in $tree run $i"
       jq -e -s 'any(.[]; .Test == null and .Package != null and (.Action | IN("pass", "fail", "skip")))' "$f" >/dev/null ||
         undecided "$f holds no package result"
       if jq -e -s 'any(.[]; .Action == "fail")' "$f" >/dev/null; then bad "AC-03 $tree run $i has a failing test or package"; fi
       # Subtest names can hold a temporary directory's random number or a
       # commit ID that differs in every run; mask them before comparing.
       jq -r 'select(.Test != null and (.Action | IN("pass", "skip"))) | "\(.Action) \(.Package) \(.Test)"' "$f" |
-        sed -E 's/[0-9]{6,}/N/g; s/-g[0-9a-f]{12}/-gH/g' | sort -u >"$out/$tree.$i.names"
+        sed -E 's/-g[0-9a-f]{12}/-gH/g; s/[0-9]{6,}/N/g' | sort -u >"$out/$tree.$i.names"
       [[ -s "$out/$tree.$i.names" ]] || undecided "$f holds no test results"
     done
   done
