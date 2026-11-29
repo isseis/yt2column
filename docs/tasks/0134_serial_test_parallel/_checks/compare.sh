@@ -70,6 +70,14 @@ measure() {
 fail=0
 bad() { echo "FAIL: $*"; fail=1; }
 median() { sort -n | awk '{ v[NR] = $1 } END { print v[int((NR + 1) / 2)] }'; }
+# timing_ok FILE...: each file holds exactly one positive number.
+timing_ok() {
+  local f
+  for f in "$@"; do
+    [[ $(wc -l <"$f") -eq 1 && $(<"$f") =~ ^[0-9]+(\.[0-9]+)?$ ]] && awk -v v="$(<"$f")" 'BEGIN { exit !(v > 0) }' ||
+      undecided "$f is not one positive number"
+  done
+}
 
 judge() {
   local out=$1 tree i f
@@ -87,6 +95,7 @@ judge() {
   # AC-01: each package alone is shorter in the head tree than in the base tree.
   # The ./... median ratio is printed for the record and is not judged.
   local bm hm pkg key
+  timing_ok "$out"/base.?.sec "$out"/head.?.sec
   bm=$(cat "$out"/base.?.sec | median)
   hm=$(cat "$out"/head.?.sec | median)
   [[ -n "$bm" && -n "$hm" ]] || undecided "no timings"
@@ -97,6 +106,7 @@ judge() {
     for i in $(seq "$RUNS"); do
       for tree in base head; do [[ -f "$out/pkg.$tree.$key.$i.sec" ]] || undecided "missing $out/pkg.$tree.$key.$i.sec"; done
     done
+    timing_ok "$out"/pkg.base."$key".?.sec "$out"/pkg.head."$key".?.sec
     bm=$(cat "$out"/pkg.base."$key".?.sec | median)
     hm=$(cat "$out"/pkg.head."$key".?.sec | median)
     echo "AC-01 $pkg alone: base [$(cat "$out"/pkg.base."$key".?.sec | tr '\n' ' ')] head [$(cat "$out"/pkg.head."$key".?.sec | tr '\n' ' ')]"
