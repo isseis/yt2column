@@ -96,7 +96,9 @@
 -   **PR-1 のテストの入力:** パターンが重ならないことを前提とする場合は、最後の形の表で走らせる。PR-1 の実際の対応表では、Antigravity の `cross-check` の行が `claude-opus-5-5-medium` のままで、重い側と軽い側のパターンが重なる（設計書 3.2）。そのため、`claude-opus-5-5-medium` の記録を使う場合（AC-08 の「`heavy` で数えない」、AC-09・AC-12 の「`light` と省略で数える」、`review-range` の「`heavy` で最後の `run` が軽い側のモデル」）は、`rrCase.context` に `replaceMappingSection(realContext, mappingValidTable)`（最後の形の表）を渡して走らせる。ステップ 2-1 で実際の表が最後の形になったら、この上書きを外し、同じ場合を実際の表で走らせる（場合を足さない）。
     -   **理由:** PR-1 の実際の表で走らせると、`claude-opus-5-5-medium` の記録は重い側の文字どおりのパターンで数えられる。`heavy` でも数えてしまい、`light` でも軽い側のパターンを通らずに数えられるので、どちらの性質も確かめられない。
     -   **ADR:** ADR なし（テストの入力の選び方であり、タスク内で閉じるため）。
--   **PR の種類の表のガード（設計書 3.1）:** 値を確かめるガードのテストを足さない。どのコマンドがどちらの側かについて、突き合わせられる別の定義がない。側の列（スクリプトが受け付ける `heavy`・`light`）と役割の列（対応表の `Role`）は比べられるが、書き誤りは最初の実行で判定の失敗（`MISSING`）か起動の失敗として止まり、黙って関門を弱めない。費用に見合わないので、表は PR のレビューで読む（`manual`）。判定のスクリプトへの渡し方の形は、`TestReviewRecordsCallSite` が確かめる。
+-   **PR の種類の表のガード（設計書 3.1）:** 値を確かめるガードのテストを足す（ステップ 2-2）。役割の列は実際の対応表の `Role` の値と、側の列は判定のスクリプトが受け付ける `heavy`・`light` と比べる。どのコマンドがどちらの側かは、突き合わせられる別の定義がないので、PR のレビューで読む（`manual`）。人の答え：値のガードを足す（推奨）。
+    -   **理由:** 役割の列の書き誤り（対応表にない役割）は、設計書 3.6.3 の「このハーネスに、その役割の行がない」に当たり、`not run agent-cannot-call` と記録される。`not run` の記録は有効と判定される（AC-10）ので、その役割のすべての PR が、止まらずに部分レビューなしで開く。クロスチェックの部分レビューの指摘で分かった（初めの版は「最初の実行で止まる」として足さないとしていたが、誤りだった）。
+    -   **採らなかった案:** 理由を直してガードを足さない案。黙って関門を弱める誤りを、PR の説明の `not run` の行でしか見つけられない。
     -   **ADR:** ADR なし（検証の範囲であり、タスク内で閉じるため）。
 -   **「The handoff stop」のガード:** 新しい節を `TestRecordCommitsCheckMention` の一覧に足す。引き継ぎの印の commit は、「Record lines」の表にある行を、セッションが書く件名と一緒に commit する。記録の commit を作るほかの節と同じく、節がメンションの確かめを名指すかを確かめる（`CLAUDE.md` の document test の例外「the mention check」）。これはガードであり、AC-14 の検証ではない。
     -   **ADR:** ADR なし（ガードの範囲であり、タスク内で閉じるため）。
@@ -212,9 +214,10 @@
     -   [ ] 「The validity decision」の呼び出しの行に `<SIDE>` を足し、判定の失敗を、ほかの結果と見分けて保持することを書く（設計書 3.6.2）。
     -   [ ] `cross-check` の役割を名指す箇所を、COMMAND から引いた役割に改める（設計書 3.6.3 の一覧と、1.3 の `:421,464`）。起動の入口 step 2 の、起動できない場合の 2 つの分け方を書く（設計書 3.6.3 の表）。
     -   [ ] `TestReviewRecordsCallSite` の `reviewRecordsRunCrossCheck` を `<SIDE>` 付きの形にする（設計書 7.2）。
+    -   [ ] PR の種類の表の値のガードのテスト `TestCrossCheckKindTable` を `cmd/yt2column/review_records_test.go` に足す（1.4）。表の役割の列の各値が実際の `_context.md` の対応表の `Role` にあることと、側の列の各値が `heavy` か `light` であることを確かめる。
 -   **完了条件:**
     -   `make test` と `make lint` が通る。
-    -   呼び出しの行から `<SIDE>` を外すと `TestReviewRecordsCallSite` が失敗することを確かめ、commit のメッセージに書く。
+    -   呼び出しの行から `<SIDE>` を外すと `TestReviewRecordsCallSite` が失敗することを確かめる。表の役割の 1 つを対応表にない値に、側の 1 つを `heavy`・`light` 以外に変えると、それぞれ `TestCrossCheckKindTable` が失敗することも確かめる。結果を commit のメッセージに書く。
 
 #### ステップ 2-3: 引き継ぎの停止と記録の行（設計書 3.6.4・3.6.5・3.6.7、決定 6・7・13）
 
@@ -295,6 +298,7 @@
     -   [ ] `CLAUDE.md` の「Claude Commands」の一覧に `/crosscheck <command> <task>` を足し、部分レビューの段落（`:263-271`）に、2 つの役割の使い分けと Antigravity の引き継ぎを書く（設計書 3.10）。
     -   [ ] `docs/translation_glossary.md` の「クロスチェックの部分レビュー」の行（`:204`）を 2 つの役割を述べる形にし、重い側の役割・軽い側の役割・引き継ぎの行を足す（設計書 3.10）。
     -   [ ] ADR-0050 を、PR-1 と PR-2 の実装と照合する。実装が設計書と違ったところがあれば、ADR を直し、経緯に 1 行を足す。違いがなければ変えない（1.3）。
+    -   [ ] ADR-0050 の「結果」の「Antigravity での Claude 割り当て枠の消費とモデル系統の重なり」（`docs/dev/adr/0050-fable-partial-review.md:203`）の「`high` の消費は 0131 の設計で確かめる」を、設計書 1.4 で測った結果（小さな部分レビュー 1 回で、週の枠の 8.15 ポイント、5 時間の枠の 16.31 ポイント）を述べる形に直す。
 -   **完了条件:** `make test` と `make lint` が通る（`doc-guard` のテストを含む）。
 
 #### ステップ 4-3: AC-33 のスクリプトと PR-2 の確かめ
@@ -304,7 +308,8 @@
     -   [ ] `_checks/check_prompt_diff.sh` を、7 章の一時スクリプトの記録のとおりに書く（シェル）。`requirements_process.md` §4 の「Temporary scripts (`_checks/`)」の 4 つの性質を持たせる。各検査が、少なくとも 1 つの壊し方で失敗することを確かめ、7 章の壊し確認の記録に書く。
     -   [ ] PR-2 のブランチで、スクリプトを 7 章の予定どおりに走らせ、出力と 2 つの commit の ID を 7 章の AC-33 の行に記録する。
     -   [ ] `make fmt`・`make test`・`make lint`・`make deadcode` を走らせ、すべて通ることを確かめる。
--   **完了条件:** 上の 3 つが済み、PR-2 作成ポイントへ進める。PR を開いた後の確かめ（AC-13・AC-03）は、PR のレビューで行う（7 章）。
+    -   [ ] このフェーズグループの部分レビュー（`runplan.md` step 7.7）と、PR-2 作成ポイントの手順（step 5a）に入る前に、PR-2 で変えた手順のファイルを読み直す。対象は `runplan.md`・`_lib/task-pr-handoff.md`・`_lib/local-cli-review.md`・`_lib/cross-check-review.md`・`_lib/harness.md` と、セッションのハーネスのアダプタである。セッションは、`/runplan` を始めたときに読んだ古い手順を持っているためである。読み直した後は、新しい手順（COMMAND `runplan`、側 `light`、役割 `cross-check-light`）で進める。
+-   **完了条件:** 上の 4 つが済み、PR-2 作成ポイントへ進める。PR を開いた後の確かめ（AC-13・AC-03）は、PR のレビューで行う（7 章）。
 
 ### PR-2 作成ポイント: cross-check procedures, handoff, and the crosscheck command
 
@@ -364,7 +369,7 @@ PR を 2 つに分けるのは、設計書 8 章の順序の制約（決定 5）
 | PR-1 と PR-2 の間の表で、重い側と軽い側のパターンが重なる | どの手順も 4 つ目の引数を渡さない間は、判定は変わらない | 重なりの検査を PR-2 で入れる（決定 15）。PR-1 の重い側のテストは、最後の形の表で走らせる（1.4） |
 | `review-range` と `cross-check launch` の判定が食い違う | `/crosscheck` が「要らない」と答えたブランチで、再実行が止まり続ける | 同じ関数で判定し、テストで同じ枝の両方の結果を比べる（ステップ 1-3） |
 | 手順の `cross-check` の役割の名指しが残る | 軽い側の PR が Fable で走る、または起動できない | 1.3 の一覧のすべての箇所を直す。下の探し直しの一覧で確かめる |
-| PR-2 の手順を読むセッションが、途中で古い版と新しい版の手順を混ぜて読む | PR-2 の部分レビューが、古い役割や引数で走る | PR-2 の部分レビューは最後のフェーズグループの step 7.7 とチェックポイントの入口で走る。そのときの作業ツリーは新しい手順である。AC-13 の確かめ（`側: light`）で、混ざっていないことを見る |
+| PR-2 の `/runplan` のセッションが、始めたときに読んだ古い手順のまま、部分レビューと PR の作成を行う | PR-2 の部分レビューが古い役割（Fable）で走るか、判定に側を渡さずに PR が開く | ステップ 4-3 の最後で、変えた手順のファイルを読み直してから step 7.7 と step 5a に入る。PR を開いた後の AC-13 の確かめ（`側: light`）と AC-03 の確かめ（記録の `model`）で、新しい手順で開いたかを見る |
 | Antigravity の引き継ぎを、マージの前に実地で確かめられない | 手順の誤りが、マージの後の最初の実行まで見つからない | 9 章のとおり最初の実行で確かめ、誤りは手順の誤りとして直す（設計書 7.3） |
 
 **探し直しの一覧（`make lint` と `make test` が見つけないもの）:**
@@ -382,8 +387,8 @@ PR を 2 つに分けるのは、設計書 8 章の順序の制約（決定 5）
 
 | AC ID | 検証種別 | 検証対象・方法 | 対応ステップ |
 |---|---|---|---|
-| AC-01 | `manual` | PR-2 のレビューで、共有の手順の PR の種類の表と、`/mkreq`・`/mkarch` が COMMAND を渡す箇所と、3 つの入口が表から役割を引くことを読む（手順の文の内容。1.4 の「PR の種類の表」） | 2-2・3-1・3-2 |
-| AC-02 | `manual` | AC-01 と同じく、`/mkplan`・`/mkplan2`・`/runplan` の箇所を読む | 2-2・3-1・3-2 |
+| AC-01 | `static`・`manual` | `cmd/yt2column/review_records_test.go::TestCrossCheckKindTable`（PR の種類の表の役割と側の値が、対応表の `Role` と `heavy`・`light` にある）（`static`）。PR-2 のレビューで、`/mkreq`・`/mkarch` の行が `heavy`・`cross-check` であることと、`/mkreq`・`/mkarch` が COMMAND を渡す箇所と、3 つの入口が表から役割を引くことを読む（`manual`、1.4 の「PR の種類の表のガード」） | 2-2・3-1・3-2 |
+| AC-02 | `static`・`manual` | AC-01 と同じ `TestCrossCheckKindTable`（`static`）。AC-01 と同じく、`/mkplan`・`/mkplan2`・`/runplan` の行と箇所を読む（`manual`） | 2-2・3-1・3-2 |
 | AC-03 | `test`・`manual` | `cmd/yt2column/review_records_test.go::TestReviewRecordsCrossCheck` の実際の `_context.md` での場合（`claude-fable-…` の記録を `heavy` で数え、`claude-opus-…` の記録を `heavy` で数えず `light` で数える）（`test`）。PR-2 のレビューで、Claude Code のアダプタの `effort: high` の記述を読む。PR-2 を開いた後、その PR の部分レビューの記録の `model` が `claude-opus-` で始まることを確かめる（`manual`、設計書 7.3） | 1-2・2-1・2-5 |
 | AC-04 | `manual` | PR-2 のレビューで、対応表の Antigravity の 2 行と、Antigravity のアダプタの記述を読む。軽い側のモデルが `swarm` で動くことは、設計書 1.4 の実測で確かめた。`claude-opus-5-5-high` の記録は Claude Code の軽い側のパターン `claude-opus-*` にも合うので、判定のテストでは Antigravity の行を確かめられない（重い側で数えないことは AC-08 の場合が確かめる） | 2-1・2-5 |
 | AC-05 | `manual` | PR-2 のレビューで、割り当てが対応表にだけあり、`cross-check-review.md` とそのプロンプトが具体的なモデルの ID を書かないことを読む | 2-2・2-5 |
