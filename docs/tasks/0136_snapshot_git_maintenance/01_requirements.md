@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `simple` |
 | Created | 2026-11-29 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-11-29 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -134,3 +134,7 @@
 -   **共有スナップショット**: `internal/snapshottest` によりテストプロセス内で 1 回だけ構築し、各テストケースの一時ディレクトリへコピーして再利用するディレクトリ状態。
 -   **自動メンテナンス**: `git merge`・`git commit`・`git receive-pack` などの後に git が自動起動する `git maintenance run --auto` および `git gc --auto`。`gc.auto=0` と `maintenance.auto=false` で無効化できる。
 -   **壊し確認**: 確かめの対象を壊して、確かめが失敗することを確かめる手順（`docs/translation_glossary.md`）。
+
+## 変更履歴
+
+- 2026-11-29 承認（isseis、#1220）

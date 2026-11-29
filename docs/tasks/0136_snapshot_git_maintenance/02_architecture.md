@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-11-29 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-11-29 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 設計の全体像
@@ -121,3 +121,7 @@ N/A。5 章のとおりセキュリティ対象外である。
 ## 9. 将来の拡張性
 
 今後、`internal/snapshottest` を使って git リポジトリを共有する新しいテストフィクスチャを追加する場合は、同様に初期化時に `gc.auto=0` と `maintenance.auto=false` をローカル設定に書く必要がある。必要になった時点で共通の初期化ヘルパーへ切り出すことを検討するが、現時点では 2 か所のみであり YAGNI に従い各パッケージの既存ヘルパーに置く。
+
+## 変更履歴
+
+- 2026-11-29 承認（isseis、#1220）
