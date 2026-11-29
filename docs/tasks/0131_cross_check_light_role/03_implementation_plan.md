@@ -78,7 +78,7 @@
 
 **文書:**
 
--   ADR-0050 は、設計書の PR（#1195）で、設計書の決定をすでに反映している（`docs/dev/adr/0050-fable-partial-review.md:67-68,72-74,97,100,116,150-151,174-175,188-191,198-199,219-220`）。PR-2 では、「結果」の `:203`（Antigravity の `high` の消費を 0131 の設計で確かめるという古い記述）を編集上の訂正として設計書 1.4 の実測結果に直し、そのほかは実装が設計書と違ったところだけを直す。
+-   ADR-0050 は、設計書の PR（#1195）で、設計書の決定をすでに反映している（`docs/dev/adr/0050-fable-partial-review.md:67-68,72-74,97,100,116,150-151,174-175,188-191,198-199,219-220`）。PR-2 では、「結果」の `:203`（Antigravity の `high` の消費を 0131 の設計で確かめるという古い記述）を設計書 1.4 の実測結果に直す。この直しは決定の変更として扱い、経緯に 1 行を足す（1.4）。そのほかは実装が設計書と違ったところだけを直す。
 -   `CLAUDE.md` の部分レビューの段落は `:263-271` にある。`docs/translation_glossary.md` の「クロスチェックの部分レビュー」の行は `:204` にある。`docs/dev/project_overview.md`・`docs/dev/security.md`・`docs/dev/guides/`・`docs/dev/conventions/` には、部分レビューの役割の記述がない。
 
 **具体的な型で振り分ける設計:** ない（Go の製品コードを変えない）。
@@ -102,8 +102,12 @@
     -   **ADR:** ADR なし（検証の範囲であり、タスク内で閉じるため）。
 -   **「The handoff stop」のガード:** 新しい節を `TestRecordCommitsCheckMention` の一覧に足す。引き継ぎの印の commit は、「Record lines」の表にある行を、セッションが書く件名と一緒に commit する。記録の commit を作るほかの節と同じく、節がメンションの確かめを名指すかを確かめる（`CLAUDE.md` の document test の例外「the mention check」）。これはガードであり、AC-14 の検証ではない。
     -   **ADR:** ADR なし（ガードの範囲であり、タスク内で閉じるため）。
+-   **ADR-0050 の `:203` の直しの分類:** 決定の変更として扱う。ステップ 4-2 で、「結果」の受け入れる危険を設計書 1.4 の実測結果に直し、経緯に 1 行を足す。人の答え：決定の変更（PR のレビューで分類を問われたため）。
+    -   **理由:** 直しは「`high` の消費は 0131 の設計で確かめる」を、新しく測った数値（週の枠の 8.15 ポイント、5 時間の枠の 16.31 ポイント）とその消費を受け入れる判断に置き換える。`docs/dev/conventions/adr.md` の編集上の訂正は新しい事実を加えないものに限られ、レビューで分類を問われた直しは決定の変更として扱う（「Classifying a change」）。
+    -   **採らなかった案:** 編集上の訂正として、経緯に行を足さず commit のメッセージの `Editorial correction:` の行で記録する案。新しい事実を加える直しであり、4 つの種類のどれにも当たらない。
+    -   **ADR:** ADR-0050 を変える（「結果」の 1 項目と経緯）。
 
-本書の決定に、ADR を作る・変えるものはない。設計書の決定に伴う ADR-0050 の更新は、設計書の PR で済んでいる（1.3）。
+本書の決定のうち、ADR を変えるのは ADR-0050 の `:203` の直しの分類（上）だけである。設計書の決定に伴う ADR-0050 の更新は、設計書の PR で済んでいる（1.3）。
 
 ## 2. 実装ステップ (Implementation Steps)
 
@@ -120,7 +124,7 @@
     -   [ ] `mappingValidTable` を、設計書 3.2 の最後の形の表（`cross-check-light` の 2 行と、`none` の Antigravity の `cross-check` の行）にする（設計書 7.1）。
     -   [ ] `mappingGrammarCases` と `high_review_decision_test.go:468` のすべての手がかりの部分文字列を、新しい表と照合し直す（1.3）。手がかりがなくなる場合は、新しい表で同じ規則を起こす行に合わせる。`:468` は、行の順に頼らないよう `claudeHighRow` を手がかりにする。
     -   [ ] `TestReviewRecordsCrossCheck` の「zero cross-check patterns」「zero high patterns」を、名前を変えずに、調べたい集まりだけが空の表に直し、「zero cross-check-light patterns」の場合を足す（設計書 3.11、1.3 の bash 3.2 の集合）。`high-review-decision.sh` は、軽い側の行のない表を受理する。この性質を確かめる場合を、`TestHighReviewDecision` に足す（設計書 7.1）。
-    -   [ ] `crossCheckCases` の「run record of another model」を、設計書 3.11 のとおり 2 つの場合に分ける。`heavy` の場合はステップ 1-2 で足すので、この commit では、どちらのパターンにも合わない `claude-sonnet-example` の記録で引数なしのまま `MISSING` を期待する場合にする。
+    -   [ ] `crossCheckCases` の「run record of another model」を、設計書 3.11 のとおり 2 つの場合に分ける。`heavy` の場合はステップ 1-2 で足すので、この commit では、どちらのパターンにも合わない `claude-sonnet-example` の記録で引数なしのまま `MISSING` を期待する場合にする。あわせて、軽い側のパターンだけに合う `claude-opus-example` の記録が、引数なしで `VALID` になる場合を足す（実際の表、AC-12）。下の完了条件の壊し確認は、この場合で行う。
     -   [ ] ヘッダの使い方と契約のコメント（`review-records.sh:93-140`、`:282-291`）を、軽い側の集まりを含む形に直す。
 -   **完了条件:**
     -   `make test` と `make lint` が通る。
@@ -128,7 +132,7 @@
         -   軽い側の空の検査を 2 か所とも外すと、「zero cross-check-light patterns」が失敗する。
         -   どちらかのスクリプトの `Role` の値から `cross-check-light` を外すと、そのスクリプトのテスト（実際の表を読む場合）が失敗する。
         -   `high-review-decision.sh` に軽い側の行を求めさせると、軽い側の行のない表を受理する `TestHighReviewDecision` の場合が失敗する。
-        -   省いたときの数え方を重い側の集まりだけに戻すと、軽い側のパターンだけに合う記録の場合が失敗する。
+        -   省いたときの数え方を重い側の集まりだけに戻すと、軽い側のパターンだけに合う `claude-opus-example` の記録の場合が失敗する。
 
 #### ステップ 1-2: `cross-check` のモードの 4 つ目の引数（設計書 3.3、決定 9、AC-08〜AC-12）
 
@@ -218,7 +222,7 @@
     -   [ ] 「The validity decision」の呼び出しの行に `<SIDE>` を足し、判定の失敗を、ほかの結果と見分けて保持することを書く（設計書 3.6.2）。
     -   [ ] `cross-check` の役割を名指す箇所を、COMMAND から引いた役割に改める（設計書 3.6.3 の一覧と、1.3 の `:421,464`）。起動の入口 step 2 の、起動できない場合の 2 つの分け方を書く（設計書 3.6.3 の表）。
     -   [ ] `TestReviewRecordsCallSite` の `reviewRecordsRunCrossCheck` を `<SIDE>` 付きの形にする（設計書 7.2）。
-    -   [ ] PR の種類の表の値のガードのテスト `TestCrossCheckKindTable` を `cmd/yt2column/review_records_test.go` に足す（1.4）。表の役割の列の各値が実際の `_context.md` の対応表の `Role` にあることと、側の列の各値が `heavy` か `light` であることを確かめる。
+    -   [ ] PR の種類の表の値のガードのテスト `TestCrossCheckKindTable` を `cmd/yt2column/review_records_test.go` に足す（1.4）。表の役割の列の各値が実際の `_context.md` の対応表の `Role` にあることと、側の列の各値を判定のスクリプトの `cross-check` のモードに 4 つ目の引数として渡し、引数の誤りで失敗しないことを確かめる（受け付ける値を、テストに写した文字どおりの値と比べない。`CLAUDE.md` の「Document tests check values ... never prose」）。
 -   **完了条件:**
     -   `make test` と `make lint` が通る。
     -   呼び出しの行から `<SIDE>` を外すと `TestReviewRecordsCallSite` が失敗することを確かめる。表の役割の 1 つを対応表にない値に、側の 1 つを `heavy`・`light` 以外に変えると、それぞれ `TestCrossCheckKindTable` が失敗することも確かめる。結果を commit のメッセージに書く。
@@ -233,12 +237,12 @@
     -   [ ] 「Record lines」の表に `Cross-check review: handoff` の行を足し、「Reading the record lines」に、この行は記録ではないと書く（設計書 3.6.7）。
     -   [ ] `TestRecordCommitsCheckMention` の節の一覧に「The handoff stop」を足す（1.4）。
     -   [ ] 引き継ぎの印の行の判定の場合を、`crossCheckCases` の「checkpoint mark alone」（1.3）に並べて足す。印は「Record lines」の表から読む（`crossCheckForms` に引き継ぎの印の項目を足し、`readCrossCheckForms` で読む）。印の行は既存の接頭辞 `Cross-check review:` を使うので、`TestRecordLinePrefixesDistinct` の接頭辞の一覧は変えない（設計書 3.11）。
-        -   印の commit だけの枝は、`launch`・`checkpoint` のどちらでも `MISSING <merge-base>` になる（AC-17）。
+        -   中身のある commit と、その後の引き継ぎの印の commit だけの枝（AC-17 の形。「checkpoint mark alone」と同じく、印の前に中身のある commit を置く）は、`launch`・`checkpoint` のどちらでも `MISSING <merge-base>` になる（AC-17）。中身のない印の commit だけの枝は、印がなくても `MISSING <merge-base>` になる（「no commits」）ので、この場合にしない。
         -   印、`/crosscheck` の直しと記録、チェックポイントの印、その後の直しと続く枝は、`checkpoint` で `VALID` になる（AC-16）。
-        -   `TestReviewRecordsReviewRange` で、印の commit だけの枝は `REVIEW <merge-base>` になる。
+        -   `TestReviewRecordsReviewRange` で、上と同じ枝は `REVIEW <merge-base>` になる。
 -   **完了条件:**
     -   `make test` と `make lint` が通る（`TestRecordLinePrefixesDistinct`・`readCrossCheckForms` を含む）。
-    -   新しい節からメンションの確かめの名指しを外すと `TestRecordCommitsCheckMention` が失敗することを確かめる。判定のスクリプトが印の行を記録として読むように壊すと（記録の正規表現を印の行にも合う形に広げる）、印の場合が失敗することも確かめる。結果を commit のメッセージに書く。
+    -   新しい節からメンションの確かめの名指しを外すと `TestRecordCommitsCheckMention` が失敗することを確かめる。判定のスクリプトが印の行を有効な記録として読むように壊すと（たとえば、印の行を merge-base から印の第 1 親までの `not run` の記録として読む）、印の場合の出力が変わって失敗することも確かめる。結果を commit のメッセージに書く。
 
 #### ステップ 2-4: 「The prompt」の義務と制約（設計書 3.6.6、決定 12、AC-31〜AC-33）
 
@@ -302,7 +306,7 @@
     -   [ ] `CLAUDE.md` の「Claude Commands」の一覧に `/crosscheck <command> <task>` を足し、部分レビューの段落（`:263-271`）に、2 つの役割の使い分けと Antigravity の引き継ぎを書く（設計書 3.10）。
     -   [ ] `docs/translation_glossary.md` の「クロスチェックの部分レビュー」の行（`:204`）を 2 つの役割を述べる形にし、重い側の役割・軽い側の役割・引き継ぎの行を足す（設計書 3.10）。
     -   [ ] ADR-0050 を、PR-1 と PR-2 の実装と照合する。下の `:203` の直し以外に、実装が設計書と違ったところがあれば、決定の変更に当たるものは `runplan.md` step 5 のとおり人に確認してから ADR を直し、経緯に 1 行を足す。違いがなければ、`:203` 以外は変えない（1.3）。
-    -   [ ] ADR-0050 の「結果」の「Antigravity での Claude 割り当て枠の消費とモデル系統の重なり」（`docs/dev/adr/0050-fable-partial-review.md:203`）の「`high` の消費は 0131 の設計で確かめる」を、設計書 1.4 で測った結果（小さな部分レビュー 1 回で、週の枠の 8.15 ポイント、5 時間の枠の 16.31 ポイント）を述べる形に直す。決定を変えない古い記述の直し（編集上の訂正）なので、`docs/dev/conventions/adr.md` と `runplan.md` step 5 に従い、経緯には行を足さず、commit のメッセージに `Editorial correction: docs/dev/adr/0050-fable-partial-review.md: ...; no decision changed` の行を書き、commit の前にメンションの確かめを行う。
+    -   [ ] ADR-0050 の「結果」の「Antigravity での Claude 割り当て枠の消費とモデル系統の重なり」（`docs/dev/adr/0050-fable-partial-review.md:203`）の「`high` の消費は 0131 の設計で確かめる」を、設計書 1.4 で測った結果（小さな部分レビュー 1 回で、週の枠の 8.15 ポイント、5 時間の枠の 16.31 ポイント）を述べ、その消費を受け入れる形に直す。この直しは決定の変更として扱う（1.4）。`docs/dev/conventions/adr.md` の「History entries」の形で、経緯の末尾に 1 行を足す。日付はその行を書く日とし、要旨は「Antigravity の軽い側（`claude-opus-5-5-high`）の Claude 枠の消費を測り、小さな部分レビュー 1 回で週の枠の 8.15 ポイント、5 時間の枠の 16.31 ポイントの消費を受け入れる危険とした」とする。出典は、0131 設計書の「1.4. 実測の結果（H-01）」と本書の「1.4. 計画の際に決めたこと（2026-11-29）」とし、ADR からの相対リンク（`../../tasks/0131_cross_check_light_role/02_architecture.md` と `03_implementation_plan.md`）で示す。commit のメッセージに `Editorial correction:` の行は書かない。
 -   **完了条件:** `make test` と `make lint` が通る（`doc-guard` のテストを含む）。
 
 #### ステップ 4-3: AC-33 のスクリプトと PR-2 の確かめ
@@ -391,7 +395,7 @@ PR を 2 つに分けるのは、設計書 8 章の順序の制約（決定 5）
 
 | AC ID | 検証種別 | 検証対象・方法 | 対応ステップ |
 |---|---|---|---|
-| AC-01 | `static`・`manual` | `cmd/yt2column/review_records_test.go::TestCrossCheckKindTable`（PR の種類の表の役割と側の値が、対応表の `Role` と `heavy`・`light` にある）（`static`）。PR-2 のレビューで、`/mkreq`・`/mkarch` の行が `heavy`・`cross-check` であることと、`/mkreq`・`/mkarch` が COMMAND を渡す箇所と、3 つの入口が表から役割を引くことを読む（`manual`、1.4 の「PR の種類の表のガード」） | 2-2・3-1・3-2 |
+| AC-01 | `static`・`manual` | `cmd/yt2column/review_records_test.go::TestCrossCheckKindTable`（PR の種類の表の役割の値が対応表の `Role` にあり、側の値を判定のスクリプトが受け付ける）（`static`）。PR-2 のレビューで、`/mkreq`・`/mkarch` の行が `heavy`・`cross-check` であることと、`/mkreq`・`/mkarch` が COMMAND を渡す箇所と、3 つの入口が表から役割を引くことを読む（`manual`、1.4 の「PR の種類の表のガード」） | 2-2・3-1・3-2 |
 | AC-02 | `static`・`manual` | AC-01 と同じ `TestCrossCheckKindTable`（`static`）。AC-01 と同じく、`/mkplan`・`/mkplan2`・`/runplan` の行と箇所を読む（`manual`） | 2-2・3-1・3-2 |
 | AC-03 | `test`・`manual` | `cmd/yt2column/review_records_test.go::TestReviewRecordsCrossCheck` の実際の `_context.md` での場合（`claude-fable-…` の記録を `heavy` で数え、`claude-opus-…` の記録を `heavy` で数えず `light` で数える）（`test`）。PR-2 のレビューで、Claude Code のアダプタの `effort: high` の記述を読む。PR-2 を開いた後、その PR の部分レビューの記録の `model` が `claude-opus-` で始まることを確かめる（`manual`、設計書 7.3） | 1-2・2-1・2-5 |
 | AC-04 | `manual` | PR-2 のレビューで、対応表の Antigravity の 2 行と、Antigravity のアダプタの記述を読む。軽い側のモデルが `swarm` で動くことは、設計書 1.4 の実測で確かめた。`claude-opus-5-5-high` の記録は Claude Code の軽い側のパターン `claude-opus-*` にも合うので、判定のテストでは Antigravity の行を確かめられない（重い側で数えないことは AC-08 の場合が確かめる） | 2-1・2-5 |
@@ -407,9 +411,9 @@ PR を 2 つに分けるのは、設計書 8 章の順序の制約（決定 5）
 | AC-14 | `manual` | PR-2 のレビューで、3 つの入口と止まり方を読む。マージの後の最初の Antigravity の実行で確かめる（9 章）。`TestRecordCommitsCheckMention` は、この節のメンションの確かめのガードである（1.4） | 2-3・3-1 |
 | AC-15 | `manual` | PR-2 のレビューで、報告の 4 つを読む | 2-3 |
 | AC-16 | `test`・`manual` | `cmd/yt2column/review_records_test.go::TestReviewRecordsCrossCheck`（引き継ぎの印、`/crosscheck` の記録、チェックポイントの印、その後の直しと続く枝が `checkpoint` で `VALID`）（`test`）。PR-2 のレビューで、「Continuing after the handoff」の続け方を読む。マージの後の最初の Antigravity の実行で確かめる（`manual`、9 章） | 2-3・3-1・3-2 |
-| AC-17 | `test`・`manual` | `cmd/yt2column/review_records_test.go::TestReviewRecordsCrossCheck`（引き継ぎの印だけの枝が `MISSING <merge-base>`）（`test`）。PR-2 のレビューで、チェックポイントの入口が `MISSING` で止まり方に入ることを読む（`manual`） | 2-3 |
-| AC-18 | `manual` | PR-2 のレビューで、`not run` の記録で再実行が PR を開くことを読む | 2-3・3-1 |
-| AC-19 | `manual` | PR-2 のレビューで、続けてよい条件（設計書 3.8.1）と、`mkreq.md` step 1・`mkarch.md` step 3 の分岐を読む | 3-1・3-2 |
+| AC-17 | `test`・`manual` | `cmd/yt2column/review_records_test.go::TestReviewRecordsCrossCheck`（中身のある commit の後に引き継ぎの印だけがある枝が `MISSING <merge-base>`）（`test`）。PR-2 のレビューで、チェックポイントの入口が `MISSING` で止まり方に入ることを読む。マージの後の最初の Antigravity の実行で起きたときに確かめる（`manual`、9 章） | 2-3 |
+| AC-18 | `manual` | PR-2 のレビューで、`not run` の記録で再実行が PR を開くことを読む。マージの後の最初の Antigravity の実行で起きたときに確かめる（9 章） | 2-3・3-1 |
+| AC-19 | `manual` | PR-2 のレビューで、続けてよい条件（設計書 3.8.1）と、`mkreq.md` step 1・`mkarch.md` step 3 の分岐を読む。マージの後の最初の Antigravity の実行で起きたときに確かめる（9 章） | 3-1・3-2 |
 | AC-20 | `manual` | PR-2 のレビューで、起動の入口 step 2 の表（Claude Code の `Launch` が `agent`）を読む | 2-2・2-3 |
 | AC-21 | `static`・`manual` | `cmd/yt2column/skills_docs_test.go::TestSkillsMatchCommands`（`static`）。PR-2 のレビューで、入口が薄いことと、`CLAUDE.md` の一覧に `/crosscheck` があることを読む（`manual`） | 4-1・4-2 |
 | AC-22 | `manual` | PR-2 のレビューで、`crosscheck.md` の引数と止まる条件を読む | 4-1 |
@@ -456,6 +460,7 @@ AC-33 の実行記録:
 -   **F-003 の実地の確かめ（1.4）:** PR-2 のマージの後、最初の実際の Antigravity の `/mkreq` か `/mkarch` で、次を確かめる。
     -   引き継ぎで止まり、報告に 4 つの事項があり、引き継ぎの印が残る（AC-14・AC-15）。
     -   Claude Code の `/crosscheck` の後の再実行が、PR を開く手前から続く（AC-16）。
+    -   その実行で起きた場合は、AC-17〜AC-19 も確かめる。`/crosscheck` を走らせずに再実行すると、もう一度止まる（AC-17）。`/crosscheck` の記録が `not run` なら、再実行が PR を開く（AC-18）。続けてよい条件を満たさなければ、止まって成り立たなかった条件を報告する（AC-19）。起きなかった AC は、確かめなかったと書く。
     -   誤りが見つかれば、手順の誤りとして別の PR で直す（設計書 7.3）。
 -   **費用の追跡:** 軽い側の部分レビューの記録の `<seconds>s, tokens <tokens>` を、#1105・#1106 の材料にする（要件書 4.1）。
 -   **`chief` による引き継ぎ:** 引き継ぎの印を `chief` が読む案は、別のタスクで扱う（設計書 9 章）。
