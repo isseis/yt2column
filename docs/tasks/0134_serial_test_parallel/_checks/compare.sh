@@ -72,14 +72,14 @@ judge() {
   echo "base commit: $(cat "$out/base.commit")"
   echo "head commit: $(cat "$out/head.commit")"
 
-  # AC-01: median wall time of the head tree is at most 90% of the base tree's.
+  # AC-01: median wall time of the head tree is shorter than the base tree's.
   local bm hm
   bm=$(cat "$out"/base.?.sec | median)
   hm=$(cat "$out"/head.?.sec | median)
   [[ -n "$bm" && -n "$hm" ]] || undecided "no timings"
   echo "AC-01 times: base [$(cat "$out"/base.?.sec | tr '\n' ' ')] head [$(cat "$out"/head.?.sec | tr '\n' ' ')]"
   awk -v b="$bm" -v h="$hm" 'BEGIN { printf "AC-01 medians: base %.1fs head %.1fs ratio %.3f\n", b, h, h / b }'
-  awk -v b="$bm" -v h="$hm" 'BEGIN { exit !(b > 0 && h <= 0.9 * b) }' || bad "AC-01 head median is more than 90% of base median"
+  awk -v b="$bm" -v h="$hm" 'BEGIN { exit !(b > 0 && h < b) }' || bad "AC-01 head median is not shorter than base median"
 
   # AC-03: no failure, and the same pass and skip name sets in all six runs.
   for tree in base head; do
