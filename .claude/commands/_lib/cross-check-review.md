@@ -703,6 +703,26 @@ part is a summary:
     no command running in the background.
   - Run git with `GIT_OPTIONAL_LOCKS=0`, so it does not take the index lock
     the parallel local CLI review may need.
+- **Duties.** Within the role of each place's criterion:
+  - judge again whether each place left out meets a criterion, and do not
+    take the session's reason for leaving it out as given;
+  - where the change alters a decision or a value, search the whole range
+    for text that still states the old one;
+  - confirm each claim about how an outside tool, API, or service behaves by
+    a local experiment outside the work tree, within the constraints above
+    (no network, no real service); when a claim cannot be confirmed locally,
+    say so in the finding;
+  - try to build an input that makes a check or a test pass when it should
+    fail;
+  - for each choice the documents do not settle, trace whether a human's
+    answer to it is recorded;
+  - set each finding's severity by how grave its possible consequence is.
+- **Nothing after the range's end.** Read no information later than END of
+  RANGE: not the `origin/main` or `main` ref or another branch's ref, and no
+  commit that is not END or an ancestor of it (a commit before START, such as
+  the merge-base's tree or an earlier commit of the same PR, may be read).
+  Read the prior documents and the ADRs in the work tree, which holds END's
+  content.
 - **Output form.** When the adapter's `pinned-worker` section asks for a
   first-line model declaration (Claude Code), the first line is
   `Model: <model-id>`, copied from the worker's system prompt; when it asks

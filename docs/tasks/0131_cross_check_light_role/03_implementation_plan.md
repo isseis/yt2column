@@ -248,8 +248,8 @@
 
 -   **変更するファイル:** `.claude/commands/_lib/cross-check-review.md`
 -   **作業内容:**
-    -   [ ] 「The prompt」の節に、AC-31 の 6 つの義務の項目と、範囲の終点より後の情報を読まない項目を、「Constraints」の外の独立した 2 つの項目として足す（設計書 3.6.6）。既存の項目の文は変えない。
-    -   [ ] PR-2 のどの commit も（後のレビューの直しを含めて）、「The prompt」の節（`cross-check-review.md:514-577`）の既存の行を変えも消しもしない。AC-33 のスクリプトは、merge-base と HEAD の間の節の差分で、追加の行だけであることを確かめるためである。
+    -   [x] 「The prompt」の節に、AC-31 の 6 つの義務の項目と、範囲の終点より後の情報を読まない項目を、「Constraints」の外の独立した 2 つの項目として足す（設計書 3.6.6）。既存の項目の文は変えない。
+    -   [x] PR-2 のどの commit も（後のレビューの直しを含めて）、「The prompt」の節（`cross-check-review.md:514-577`）の既存の行を変えも消しもしない。AC-33 のスクリプトは、merge-base と HEAD の間の節の差分で、追加の行だけであることを確かめるためである。
 -   **完了条件:** `make test` と `make lint` が通る。
 
 #### ステップ 2-5: アダプタと `local-cli-review.md`（設計書 3.7・3.8、決定 3・8）
