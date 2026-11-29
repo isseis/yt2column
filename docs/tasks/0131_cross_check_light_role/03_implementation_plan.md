@@ -78,7 +78,7 @@
 
 **文書:**
 
--   ADR-0050 は、設計書の PR（#1195）で、設計書の決定をすでに反映している（`docs/dev/adr/0050-fable-partial-review.md:67-68,72-74,97,100,116,150-151,174-175,188-191,198-199,219-220`）。PR-2 では、実装が設計書と違ったところだけを直す。
+-   ADR-0050 は、設計書の PR（#1195）で、設計書の決定をすでに反映している（`docs/dev/adr/0050-fable-partial-review.md:67-68,72-74,97,100,116,150-151,174-175,188-191,198-199,219-220`）。PR-2 では、「結果」の `:203`（Antigravity の `high` の消費を 0131 の設計で確かめるという古い記述）を編集上の訂正として設計書 1.4 の実測結果に直し、そのほかは実装が設計書と違ったところだけを直す。
 -   `CLAUDE.md` の部分レビューの段落は `:263-271` にある。`docs/translation_glossary.md` の「クロスチェックの部分レビュー」の行は `:204` にある。`docs/dev/project_overview.md`・`docs/dev/security.md`・`docs/dev/guides/`・`docs/dev/conventions/` には、部分レビューの役割の記述がない。
 
 **具体的な型で振り分ける設計:** ない（Go の製品コードを変えない）。
@@ -149,7 +149,7 @@
         -   `heavy` でも両方の集まりを使うと、AC-08 の場合が失敗する。
         -   `heavy` で軽い側の集まりだけを使うと、`claude-fable-…` の `VALID` の場合が失敗する。
         -   `light` で重い側の集まりだけを使うと、AC-09 の場合が失敗する。
-        -   Claude Code の軽い側のパターンを文字どおりのパターン（たとえば `claude-opus-5-5-high`）に変えると、AC-09 の `claude-opus-5-5-medium` の場合が失敗する。
+        -   `mappingValidTable` の Claude Code の軽い側のパターンを文字どおりのパターン（たとえば `claude-opus-5-5-high`）に変えると、AC-09 の `claude-opus-5-5-medium` の場合が失敗する（実際の `_context.md` での壊し確認は、上書きを外すステップ 2-1 で行う）。
         -   4 つ目の値の検査を外すと、AC-11 の場合が失敗する。
 
 #### ステップ 1-3: 新しいモード `review-range`（設計書 3.4、決定 11・14、AC-23）
@@ -160,7 +160,11 @@
     -   [ ] `<START>` は、設計書 3.4 の「`<START>` の決め方」の 3 つの場合で merge-base にし、それ以外は最後に数える `run` の記録の END にする。
     -   [ ] 失敗は `FAIL` だけを標準出力に書き、終了コード 1 で終わる（`fail` の分岐、1.3）。
     -   [ ] ヘッダの使い方と契約のコメントに、このモードを書く。
-    -   [ ] 新しいテストの関数 `TestReviewRecordsReviewRange` に、設計書 7.1 の「`review-range`」の場合を足す。bash 3.2 で走らせる場合は、新しい集合 `bash3ReviewRangeSubset` で選ぶ（1.3）。「`heavy` で最後の `run` が軽い側のモデル」の場合は、1.4 のとおり最後の形の表で走らせる。各場合で、同じ枝で `cross-check launch`・`cross-check checkpoint` も走らせ、設計書 7.1 の 2 つの一致を確かめる。引数の誤り（2 つ、4 つ、`<SIDE>` の省略と誤り）と表の検証の失敗の代表の場合で、`FAIL` と終了コード 1 を確かめる。`TestReviewRecordsMode` に、大文字の `Review-range` の場合を足す。
+    -   [ ] 新しいテストの関数 `TestReviewRecordsReviewRange` に、設計書 7.1 の「`review-range`」の場合を足す。bash 3.2 で走らせる場合は、新しい集合 `bash3ReviewRangeSubset` で選ぶ（1.3）。「`heavy` で最後の `run` が軽い側のモデル」の場合は、1.4 のとおり最後の形の表で走らせる。設計書 7.1 の場合に加えて、次を足す。
+        -   数える `run` の記録の後に、`START` がその `run` の `END` でも子孫でもない（`END` の真の祖先である）`not run` の記録があるとき、`REVIEW <merge-base>` になる（`<START>` の 3 つ目の場合。通常の `START == END` の `not run` が `REVIEW <END>` になる場合と分けて置く）。
+        -   数える `run` の記録の後に確認できる merge commit だけがあるとき、`cross-check launch` が `MERGE` で、`review-range` が `SKIP` になる（AC-23 の表の 2 行目）。
+        -   数える `run` の記録の後に merge commit と未確認の commit（または `not run` の記録）があるとき、`REVIEW <merge-base>` になる（`<START>` の 2 つ目の場合）。
+        各場合で、同じ枝で `cross-check launch`・`cross-check checkpoint` も走らせ、設計書 7.1 の 2 つの一致を確かめる。引数の誤り（2 つ、4 つ、`<SIDE>` の省略と誤り）と表の検証の失敗の代表の場合で、`FAIL` と終了コード 1 を確かめる。`TestReviewRecordsMode` に、大文字の `Review-range` の場合を足す。
 -   **完了条件:**
     -   `make test` と `make lint` が通る。
     -   `<START>` の 3 つの場合の分岐をそれぞれ外すと、対応する場合が失敗することを確かめる。`SKIP` の条件から「最後の記録が `run`」を外すと、`not run` の場合が失敗することも確かめる。結果を commit のメッセージに書く。
@@ -203,7 +207,7 @@
     -   [ ] 1.4 の「最後の形の表」で走らせていた場合から上書きを外し、実際の表で走らせる。
 -   **完了条件:**
     -   `make test` と `make lint` が通る。
-    -   3 つの組の判定をそれぞれ外すと、その組の重なる場合が失敗することを確かめる。重なりの判定を広げすぎる（たとえば接頭辞が前方で一致すれば重なるとする）と、重ならない境界の場合が失敗することも確かめる。結果を commit のメッセージに書く。
+    -   3 つの組の判定をそれぞれ外すと、その組の重なる場合が失敗することを確かめる。重なりの判定を広げすぎる（たとえば接頭辞が前方で一致すれば重なるとする）と、重ならない境界の場合が失敗することも確かめる。上書きを外した後、実際の `_context.md` の Claude Code の軽い側のパターンを文字どおりのパターン（たとえば `claude-opus-5-5-high`）に変えると、AC-09 の `claude-opus-5-5-medium` の場合が失敗することも確かめる。結果を commit のメッセージに書く。
 
 #### ステップ 2-2: 共有の手順の PR の種類の表・入力・役割・判定の呼び出し（設計書 3.1・3.6.1〜3.6.3、決定 10）
 
@@ -297,8 +301,8 @@
 -   **作業内容:**
     -   [ ] `CLAUDE.md` の「Claude Commands」の一覧に `/crosscheck <command> <task>` を足し、部分レビューの段落（`:263-271`）に、2 つの役割の使い分けと Antigravity の引き継ぎを書く（設計書 3.10）。
     -   [ ] `docs/translation_glossary.md` の「クロスチェックの部分レビュー」の行（`:204`）を 2 つの役割を述べる形にし、重い側の役割・軽い側の役割・引き継ぎの行を足す（設計書 3.10）。
-    -   [ ] ADR-0050 を、PR-1 と PR-2 の実装と照合する。実装が設計書と違ったところがあれば、ADR を直し、経緯に 1 行を足す。違いがなければ変えない（1.3）。
-    -   [ ] ADR-0050 の「結果」の「Antigravity での Claude 割り当て枠の消費とモデル系統の重なり」（`docs/dev/adr/0050-fable-partial-review.md:203`）の「`high` の消費は 0131 の設計で確かめる」を、設計書 1.4 で測った結果（小さな部分レビュー 1 回で、週の枠の 8.15 ポイント、5 時間の枠の 16.31 ポイント）を述べる形に直す。
+    -   [ ] ADR-0050 を、PR-1 と PR-2 の実装と照合する。下の `:203` の直し以外に、実装が設計書と違ったところがあれば、決定の変更に当たるものは `runplan.md` step 5 のとおり人に確認してから ADR を直し、経緯に 1 行を足す。違いがなければ、`:203` 以外は変えない（1.3）。
+    -   [ ] ADR-0050 の「結果」の「Antigravity での Claude 割り当て枠の消費とモデル系統の重なり」（`docs/dev/adr/0050-fable-partial-review.md:203`）の「`high` の消費は 0131 の設計で確かめる」を、設計書 1.4 で測った結果（小さな部分レビュー 1 回で、週の枠の 8.15 ポイント、5 時間の枠の 16.31 ポイント）を述べる形に直す。決定を変えない古い記述の直し（編集上の訂正）なので、`docs/dev/conventions/adr.md` と `runplan.md` step 5 に従い、経緯には行を足さず、commit のメッセージに `Editorial correction: docs/dev/adr/0050-fable-partial-review.md: ...; no decision changed` の行を書き、commit の前にメンションの確かめを行う。
 -   **完了条件:** `make test` と `make lint` が通る（`doc-guard` のテストを含む）。
 
 #### ステップ 4-3: AC-33 のスクリプトと PR-2 の確かめ
@@ -395,10 +399,10 @@ PR を 2 つに分けるのは、設計書 8 章の順序の制約（決定 5）
 | AC-06 | `test` | `cmd/yt2column/review_records_test.go::TestReviewRecordsCrossCheck`（表の文法の共通の場合、空の集まりの 3 つの場合）、`cmd/yt2column/review_records_test.go::TestReviewRecordsReviewRange`（表の検証の失敗）、`cmd/yt2column/high_review_decision_test.go::TestHighReviewDecision`（新しい役割の行を含む表と、軽い側の行のない表を受理する） | 1-1・1-3 |
 | AC-07 | `test`・`manual` | `cmd/yt2column/review_records_test.go::TestReviewRecordsCrossCheck` の merge の後の確認の既存の場合が、軽い側の行を足した後も通る（`test`）。OpenCode の `not run agent-cannot-call` は、PR-2 のレビューで起動の入口 step 2 の表を読む（`manual`） | 1-2・2-2 |
 | AC-08 | `test` | `cmd/yt2column/review_records_test.go::TestReviewRecordsCrossCheck`（`heavy` で軽い側の記録だけのとき `MISSING <merge-base>`、`claude-opus-5-5-medium`・`claude-opus-5-5-high` を数えない）。PR-1 では最後の形の表で、PR-2 からは実際の表で走らせる（1.4） | 1-2・2-1 |
-| AC-09 | `test` | `cmd/yt2column/review_records_test.go::TestReviewRecordsCrossCheck`（`light` で `claude-fable-…`・`claude-opus-…`・`claude-opus-5-5-medium` の記録が `VALID`。`claude-opus-5-5-medium` の場合は PR-1 では最後の形の表で走らせる） | 1-2 |
+| AC-09 | `test` | `cmd/yt2column/review_records_test.go::TestReviewRecordsCrossCheck`（`light` で `claude-fable-…`・`claude-opus-…`・`claude-opus-5-5-medium` の記録が `VALID`。`claude-opus-5-5-medium` の場合は PR-1 では最後の形の表で、PR-2 からは実際の表で走らせる） | 1-2・2-1 |
 | AC-10 | `test` | `cmd/yt2column/review_records_test.go::TestReviewRecordsCrossCheck`（`heavy`・`light`・省略のどれでも、`not run` の記録が今と同じく扱われる） | 1-2 |
 | AC-11 | `test` | `cmd/yt2column/review_records_test.go::TestReviewRecordsCrossCheck`（空・`Heavy`・`heavy `・`medium`・5 つの引数で `MISSING` と終了コード 1） | 1-2 |
-| AC-12 | `test` | `cmd/yt2column/review_records_test.go::TestReviewRecordsCrossCheck`（引数なしで両方の側の記録を数える。`claude-opus-5-5-medium` の場合は PR-1 では最後の形の表で走らせる） | 1-1・1-2 |
+| AC-12 | `test` | `cmd/yt2column/review_records_test.go::TestReviewRecordsCrossCheck`（引数なしで両方の側の記録を数える。`claude-opus-5-5-medium` の場合は PR-1 では最後の形の表で、PR-2 からは実際の表で走らせる） | 1-1・1-2・2-1 |
 | AC-13 | `static`・`test`・`manual` | `cmd/yt2column/review_records_test.go::TestReviewRecordsCallSite`（PR-1 では手順の呼び出しが 3 つの引数の形のまま、PR-2 では `<SIDE>` 付きの形）（`static`）。PR-2 が PR-1 のスクリプトで判定されることは、AC-09・AC-11 の場合（4 つ目の引数を受け付けて照合する）が支える（`test`）。PR-1 の説明の push の直前の判定の行が側なしの `VALID`、PR-2 の行が `VALID` かつ `側: light` であることを、それぞれの PR を開いた後のレビューで確かめる（`manual`、設計書 7.3） | 1-2・1-4・2-2 |
 | AC-14 | `manual` | PR-2 のレビューで、3 つの入口と止まり方を読む。マージの後の最初の Antigravity の実行で確かめる（9 章）。`TestRecordCommitsCheckMention` は、この節のメンションの確かめのガードである（1.4） | 2-3・3-1 |
 | AC-15 | `manual` | PR-2 のレビューで、報告の 4 つを読む | 2-3 |
@@ -409,7 +413,7 @@ PR を 2 つに分けるのは、設計書 8 章の順序の制約（決定 5）
 | AC-20 | `manual` | PR-2 のレビューで、起動の入口 step 2 の表（Claude Code の `Launch` が `agent`）を読む | 2-2・2-3 |
 | AC-21 | `static`・`manual` | `cmd/yt2column/skills_docs_test.go::TestSkillsMatchCommands`（`static`）。PR-2 のレビューで、入口が薄いことと、`CLAUDE.md` の一覧に `/crosscheck` があることを読む（`manual`） | 4-1・4-2 |
 | AC-22 | `manual` | PR-2 のレビューで、`crosscheck.md` の引数と止まる条件を読む | 4-1 |
-| AC-23 | `test`・`static`・`manual` | `cmd/yt2column/review_records_test.go::TestReviewRecordsReviewRange`（`SKIP`・`REVIEW <START>`・`FAIL` と、`launch` の判定との一致）（`test`）。`cmd/yt2column/review_records_test.go::TestReviewRecordsCallSite`（`crosscheck.md` の `review-range` の 3 行）（`static`）。PR-2 のレビューで、`crosscheck.md` の出力の読み方を読む（`manual`） | 1-3・4-1 |
+| AC-23 | `test`・`static`・`manual` | `cmd/yt2column/review_records_test.go::TestReviewRecordsReviewRange`（`SKIP`・`REVIEW <START>`・`FAIL` と、`launch` の判定との一致）（`test`）。`cmd/yt2column/review_records_test.go::TestReviewRecordsCallSite`（`crosscheck.md` の `review-range` の 3 行）（`static`）。PR-2 のレビューで、`crosscheck.md` の出力の読み方を読む（`manual`） | 1-3・2-1・4-1 |
 | AC-24 | `manual` | PR-2 のレビューで、`REVIEW <START>` のときに「The standalone path」を使うことを読む | 4-1 |
 | AC-25 | `manual` | PR-2 のレビューで、起動できない役割の止まり方と報告を読む | 4-1 |
 | AC-26 | `manual` | PR-2 のレビューで、走らなかったときの `not run` の記録を読む | 4-1 |
