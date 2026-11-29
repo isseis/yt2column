@@ -6,6 +6,7 @@
 #        bash review-records.sh unreviewed <HEAD> [<PLAN>]
 #        bash review-records.sh cross-check <ENTRY> <HEAD> <PLAN> [<SIDE>]
 #        bash review-records.sh fable <ENTRY> <HEAD> <PLAN> [<SIDE>]   # migration alias
+#        bash review-records.sh review-range <HEAD> <PLAN> <SIDE>
 #
 # The first argument chooses the mode; any other mode is a failure.
 #
@@ -119,7 +120,8 @@
 #                    --topo-order
 #
 # Contract:
-#   - Model pattern validation: in cross-check (and alias fable) mode only,
+#   - Model pattern validation: in cross-check (and alias fable) and
+#     review-range modes only,
 #     read origin/main:.claude/commands/_context.md and validate its entire
 #     "### Harness model mapping" table fail-closed before judging records.
 #     Collect all non-"-" Verification patterns for Role == cross-check (the
@@ -206,6 +208,41 @@
 #     other than 0, or a first line of another form, as MISSING from the
 #     merge-base.
 #
+# Mode review-range: whether the standalone cross-check command
+# (.claude/commands/crosscheck.md) is to review the branch, and from where.
+#
+#   HEAD   as for cross-check
+#   PLAN   as for cross-check
+#   SIDE   heavy or light, byte for byte, as for cross-check, but required
+#
+# Output, on standard output:
+#   SKIP             the last record counted is a run record, and the
+#                    cross-check mode at ENTRY launch with the same HEAD,
+#                    PLAN, and SIDE prints VALID or MERGE: no review is
+#                    needed
+#   REVIEW <START>   any other case; the review is to see <START>..HEAD
+#                    (<START> is 40 hexadecimal characters)
+#
+# Contract:
+#   - The records counted, the last record, and the judgment are those of
+#     the cross-check mode at ENTRY launch with SIDE (one function judges
+#     for both modes, so SKIP agrees with that judgment): a commit after a
+#     checkpoint mark invalidates the record as any other commit does.
+#   - START is the END of the last run record counted, except that it is
+#     the merge-base of origin/main and HEAD when there is no run record
+#     counted, when HEAD ^END ^origin/main holds a commit with other than
+#     one parent, or when a not-run record counted after that run record has
+#     a START that is neither END nor a descendant of END. So the range holds
+#     every commit after the last run record, and the range of every not-run
+#     record after it. The START of the cross-check mode's MISSING is not
+#     used, because a range from it can leave out a not-run record's range.
+#   - Inputs, environment, and plumbing are as for cross-check.
+#   - Failure: any failure of the cross-check mode, or an argument of
+#     another form (other than three arguments, SIDE missing or of another
+#     value), prints "FAIL" alone, a diagnostic on standard error, and exits
+#     1. A caller reads a status other than 0, or a first line of another
+#     form, as a failure of the judgment.
+#
 # Where the rules are defined. The command documents define the record
 # lines and what is done with the result, and those definitions win over
 # this file: the seen-range and not-run lines' forms in
@@ -221,7 +258,9 @@
 # on the basis of the design of task 0098
 # (docs/tasks/0098_fable_partial_review/02_architecture.md, 3.6.1), and the
 # two differences of unreviewed on the basis of the design of task 0114
-# (docs/tasks/0114_fable_record_after_merge/02_architecture.md, 3.2); no
+# (docs/tasks/0114_fable_record_after_merge/02_architecture.md, 3.2), and
+# the review-range mode's SKIP and START on the basis of the design of task
+# 0131 (docs/tasks/0131_cross_check_light_role/02_architecture.md, 3.4); no
 # command document restates them. A change to them changes this header
 # and the tests in cmd/yt2column/review_records_test.go together.
 #
@@ -271,6 +310,7 @@ fail() {
 	case $MODE in
 	coverage | unreviewed) printf 'PARTIAL\n' ;;
 	cross-check | fable) printf 'MISSING\n' ;;
+	review-range) printf 'FAIL\n' ;;
 	esac
 	exit 1
 }
@@ -922,9 +962,44 @@ cross_check() {
 	[[ $head =~ $HEX40 ]] || fail "HEAD is not 40 hexadecimal characters"
 	[[ $PLAN =~ $PLAN_RE ]] || fail "PLAN is not docs/tasks/<task-dir>/03_implementation_plan.md"
 
+	judge_cross_check "$entry" "$head" "$side"
+	local c out
+	case $JUDGED in
+	MISSING) printf 'MISSING %s\n' "$JUDGED_START" || exit 1 ;;
+	MERGE)
+		out="MERGE $JUDGED_COUNT"
+		for c in $JUDGED_UNCONFIRMED; do
+			out=$out$'\n'$c
+		done
+		printf '%s\n' "$out" || exit 1
+		;;
+	VALID) printf 'VALID\n' || exit 1 ;;
+	*) fail "unexpected judgment" ;;
+	esac
+}
+
+# judge_cross_check judges the branch at head $2 for ENTRY $1 and SIDE $3
+# (heavy, light, or omitted), by the rules of the cross-check mode's
+# contract, with PLAN set. It prints nothing and sets:
+#   JUDGED              VALID, MISSING, or MERGE
+#   JUDGED_START        the START of MISSING
+#   JUDGED_COUNT        the count of MERGE
+#   JUDGED_UNCONFIRMED  the merge commits of MERGE, one per line
+#   LAST_KIND           run or not-run, the kind of the last record, or none
+#   LAST_RUN_END        the END of the last run record counted, or ""
+#   NOT_RUN_AFTER       the START of each not-run record counted after that
+#                       run record (all of them when there is none), one per
+#                       line
+# The cross-check and review-range modes both judge through it, so the
+# review-range mode's SKIP agrees with the launch judgment.
+judge_cross_check() {
+	local entry=$1 head=$2 side=$3 c line holder msg start12 end12 model_id
+	JUDGED="" JUDGED_START="" JUDGED_COUNT=0 JUDGED_UNCONFIRMED=""
+	LAST_KIND=none LAST_RUN_END="" NOT_RUN_AFTER=""
+
 	load_branch "$head"
 	load_harness_patterns
-	local ordered
+	local ordered kind
 	ordered=$(g rev-list --reverse --topo-order "$head" "^$ORIGIN_MAIN") || fail "git rev-list failed"
 
 	# The last cross-check (or legacy Fable) record whose range and model pass
@@ -944,19 +1019,28 @@ cross_check() {
 					[ "$side" != heavy ] || continue
 					matches_any_pattern "$model_id" "$CROSS_CHECK_LIGHT_PATS" || continue
 				fi
+				kind=run
 			elif [[ $line =~ $CROSS_CHECK_NOT_RUN_RE ]]; then
 				start12=${BASH_REMATCH[2]}
 				end12=${BASH_REMATCH[3]}
+				kind=not-run
 			else
 				continue
 			fi
 			checked_range "$holder" "$start12" "$end12" widen || continue
 			rec_end=$RANGE_END
 			rec_holder=$holder
+			LAST_KIND=$kind
+			if [ "$kind" = run ]; then
+				LAST_RUN_END=$RANGE_END
+				NOT_RUN_AFTER=""
+			else
+				NOT_RUN_AFTER=$NOT_RUN_AFTER$'\n'$RANGE_START
+			fi
 		done < <(printf '%s\n' "$msg")
 	done
 	if [ -z "$rec_holder" ]; then
-		printf 'MISSING %s\n' "$MERGE_BASE" || exit 1
+		JUDGED=MISSING JUDGED_START=$MERGE_BASE
 		return
 	fi
 
@@ -1072,18 +1156,56 @@ cross_check() {
 				start=$MERGE_BASE
 			fi
 		fi
-		printf 'MISSING %s\n' "$start" || exit 1
+		JUDGED=MISSING JUDGED_START=$start
 		return
 	fi
 	if [ "$count" -gt 0 ]; then
-		local out="MERGE $count"
-		for c in $unconfirmed; do
-			out=$out$'\n'$c
-		done
-		printf '%s\n' "$out" || exit 1
+		JUDGED=MERGE JUDGED_COUNT=$count JUDGED_UNCONFIRMED=$unconfirmed
 		return
 	fi
-	printf 'VALID\n' || exit 1
+	JUDGED=VALID
+}
+
+# review_range prints the range the standalone cross-check command
+# (crosscheck.md) is to review, by the review-range mode's contract.
+review_range() {
+	[ "$#" -eq 3 ] || fail "review-range expects 3 arguments, got $#"
+	local head=$1 side=$3 c start after parents
+	PLAN=$2
+	[[ $head =~ $HEX40 ]] || fail "HEAD is not 40 hexadecimal characters"
+	[[ $PLAN =~ $PLAN_RE ]] || fail "PLAN is not docs/tasks/<task-dir>/03_implementation_plan.md"
+	[ "$side" = heavy ] || [ "$side" = light ] || fail "SIDE is neither heavy nor light"
+
+	judge_cross_check launch "$head" "$side"
+	if [ "$LAST_KIND" = run ] && { [ "$JUDGED" = VALID ] || [ "$JUDGED" = MERGE ]; }; then
+		printf 'SKIP\n' || exit 1
+		return
+	fi
+	# START is the END of the last run record counted, unless a commit after
+	# it has other than one parent, or a not-run record after it starts
+	# outside END and its descendants: from END on, the review would miss
+	# what main brought in, or that record's range.
+	start=$LAST_RUN_END
+	if [ -n "$start" ]; then
+		after=$(g rev-list "$head" "^$start" "^$ORIGIN_MAIN") || fail "git rev-list after the run record failed"
+		for c in $after; do
+			parents=$(parent_count "$c") || fail "cannot read a commit"
+			[ "$parents" = 1 ] || {
+				start=""
+				break
+			}
+		done
+	fi
+	if [ -n "$start" ]; then
+		for c in $NOT_RUN_AFTER; do
+			g merge-base --is-ancestor "$start" "$c" || {
+				start=""
+				break
+			}
+		done
+	fi
+	[ -n "$start" ] || start=$MERGE_BASE
+	printf 'REVIEW %s\n' "$start" || exit 1
 }
 
 case $MODE in
@@ -1098,6 +1220,10 @@ unreviewed)
 cross-check | fable)
 	shift
 	cross_check "$@"
+	;;
+review-range)
+	shift
+	review_range "$@"
 	;;
 *)
 	fail "unknown mode: ${MODE:-(none)}"

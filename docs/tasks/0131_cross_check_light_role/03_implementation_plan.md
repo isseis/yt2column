@@ -160,11 +160,11 @@
 
 -   **変更するファイル:** `.claude/commands/_lib/review-records.sh`、`cmd/yt2column/review_records_test.go`
 -   **作業内容:**
-    -   [ ] `review-range <HEAD> <PLAN> <SIDE>` のモードを足す。最後に数える記録の選び方と判定は、`cross_check` の `launch` と同じ関数で行う（設計書 3.4 の「`launch` の判定と `SKIP`」）。そのため、`cross_check` の本体を、判定の結果（最後の記録の種類、`VALID`・`MISSING`・`MERGE`）を返す部分と、出力を書く部分に分ける。`cross-check` のモードの出力は変えない。
-    -   [ ] `<START>` は、設計書 3.4 の「`<START>` の決め方」の 3 つの場合で merge-base にし、それ以外は最後に数える `run` の記録の END にする。
-    -   [ ] 失敗は `FAIL` だけを標準出力に書き、終了コード 1 で終わる（`fail` の分岐、1.3）。
-    -   [ ] ヘッダの使い方と契約のコメントに、このモードを書く。
-    -   [ ] 新しいテストの関数 `TestReviewRecordsReviewRange` に、設計書 7.1 の「`review-range`」の場合を足す。bash 3.2 で走らせる場合は、新しい集合 `bash3ReviewRangeSubset` で選ぶ（1.3）。「`heavy` で最後の `run` が軽い側のモデル」の場合は、1.4 のとおり最後の形の表で走らせる。設計書 7.1 の場合に加えて、次を足す。
+    -   [x] `review-range <HEAD> <PLAN> <SIDE>` のモードを足す。最後に数える記録の選び方と判定は、`cross_check` の `launch` と同じ関数で行う（設計書 3.4 の「`launch` の判定と `SKIP`」）。そのため、`cross_check` の本体を、判定の結果（最後の記録の種類、`VALID`・`MISSING`・`MERGE`）を返す部分と、出力を書く部分に分ける。`cross-check` のモードの出力は変えない。
+    -   [x] `<START>` は、設計書 3.4 の「`<START>` の決め方」の 3 つの場合で merge-base にし、それ以外は最後に数える `run` の記録の END にする。
+    -   [x] 失敗は `FAIL` だけを標準出力に書き、終了コード 1 で終わる（`fail` の分岐、1.3）。
+    -   [x] ヘッダの使い方と契約のコメントに、このモードを書く。
+    -   [x] 新しいテストの関数 `TestReviewRecordsReviewRange` に、設計書 7.1 の「`review-range`」の場合を足す。bash 3.2 で走らせる場合は、新しい集合 `bash3ReviewRangeSubset` で選ぶ（1.3）。「`heavy` で最後の `run` が軽い側のモデル」の場合は、1.4 のとおり最後の形の表で走らせる。設計書 7.1 の場合に加えて、次を足す。
         -   数える `run` の記録の後に、`START` がその `run` の `END` でも子孫でもない（`END` の真の祖先である）`not run` の記録があるとき、`REVIEW <merge-base>` になる（`<START>` の 3 つ目の場合。通常の `START == END` の `not run` が `REVIEW <END>` になる場合と分けて置く）。
         -   数える `run` の記録の後に確認できる merge commit だけがあるとき、`cross-check launch` が `MERGE` で、`review-range` が `SKIP` になる（AC-23 の表の 2 行目）。
         -   数える `run` の記録の後に merge commit と未確認の commit（または `not run` の記録）があるとき、`REVIEW <merge-base>` になる（`<START>` の 2 つ目の場合）。

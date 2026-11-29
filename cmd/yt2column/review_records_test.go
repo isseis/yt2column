@@ -1306,12 +1306,12 @@ func TestReviewRecordsUnreviewed(t *testing.T) {
 }
 
 // TestReviewRecordsMode checks that a mode other than coverage, unreviewed,
-// cross-check, and its compatibility alias fable fails with no output, so a
-// caller reads it as the failure of its mode.
+// cross-check, its compatibility alias fable, and review-range fails with no
+// output, so a caller reads it as the failure of its mode.
 func TestReviewRecordsMode(t *testing.T) {
 	t.Parallel()
 	for _, bash := range scriptBashes(t) {
-		for _, mode := range [][]string{nil, {"Coverage"}, {"Unreviewed"}, {"Cross-check"}, {"Fable"}} {
+		for _, mode := range [][]string{nil, {"Coverage"}, {"Unreviewed"}, {"Cross-check"}, {"Fable"}, {"Review-range"}} {
 			f := newRRFixture(t, "")
 			run := f.runScript(bash, reviewRecordsPath, mode, scriptRunOptions{})
 			if run.code != 1 || run.stdout != "" || run.stderr == "" {
@@ -2436,6 +2436,221 @@ func TestReviewRecordsFableAlias(t *testing.T) {
 			t.Parallel()
 			runRRCases(t, bash, "fable", "MISSING\n", form, forms,
 				filterBash3Cases(t, bash, cases, bash3FableAliasSubset))
+		})
+	}
+}
+
+// rrRangeCase is one review-range case: setup builds the branch and returns
+// the arguments after the mode; lastRun says whether the last record the
+// side counts on that branch is a run record; want is the expected output,
+// nil when the run must fail with FAIL alone and exit 1.
+type rrRangeCase struct {
+	name    string
+	context func(t *testing.T) string
+	setup   func(f *rrFixture) []string
+	lastRun bool
+	want    func(f *rrFixture) []string
+}
+
+// reviewRangeCases are the review-range mode's cases.
+func reviewRangeCases() []rrRangeCase {
+	args := func(f *rrFixture, side string) []string { return []string{f.head(), rrMarkersPlan, side} }
+	review := func(name string) func(f *rrFixture) []string {
+		return func(f *rrFixture) []string { return []string{"REVIEW " + f.rev(name)} }
+	}
+	reviewMB := func(f *rrFixture) []string { return []string{"REVIEW " + f.mb} }
+	// reviewMovedMB is REVIEW from the merge-base after a merge of
+	// origin/main moved it.
+	reviewMovedMB := func(f *rrFixture) []string {
+		return []string{"REVIEW " + strings.TrimSpace(f.git("merge-base", "refs/remotes/origin/main", "HEAD"))}
+	}
+	skip := func(*rrFixture) []string { return []string{"SKIP"} }
+	// run adds a work commit and a run record of start..it by model, and
+	// returns the work commit.
+	run := func(f *rrFixture, start, subject, model string) string {
+		c := f.work(subject)
+		f.record("record", f.crossCheckRun(start, c, model))
+		return c
+	}
+	// notRun adds a work commit and a not-run record of start..it.
+	notRun := func(f *rrFixture, start, subject string) {
+		c := f.work(subject)
+		f.record("record", f.crossCheckNotRun(start, c, "timeout", true))
+	}
+	finalTable := func(t *testing.T) string {
+		return replaceMappingSection(t, doctestutil.ReadDoc(t, contextPath), mappingValidTable)
+	}
+	return []rrRangeCase{
+		{name: "no record", setup: func(f *rrFixture) []string {
+			f.work("c1")
+			return args(f, "light")
+		}, want: reviewMB},
+		{name: "run record and contentless commits after it", setup: func(f *rrFixture) []string {
+			run(f, f.mb, "c1", "claude-opus-example")
+			f.record("empty")
+			return args(f, "light")
+		}, lastRun: true, want: skip},
+		{name: "run record and work after it", setup: func(f *rrFixture) []string {
+			run(f, f.mb, "c1", "claude-fable-example")
+			f.work("c2")
+			return args(f, "heavy")
+		}, lastRun: true, want: review("HEAD~2")},
+		// The not-run record starts at its first parent, a descendant of the
+		// run record's END, so the review starts at that END.
+		{name: "not run record after a run record", setup: func(f *rrFixture) []string {
+			run(f, f.mb, "c1", "claude-opus-example")
+			notRun(f, f.head(), "c2")
+			return args(f, "light")
+		}, want: review("HEAD~3")},
+		{name: "not run record starting at the run record's END", setup: func(f *rrFixture) []string {
+			c1 := run(f, f.mb, "c1", "claude-opus-example")
+			notRun(f, c1, "c2")
+			return args(f, "light")
+		}, want: review("HEAD~3")},
+		// The not-run record starts at a proper ancestor of the run record's
+		// END, so a review from END would leave c1 of its range out.
+		{name: "not run record starting before the run record's END", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			run(f, f.mb, "c2", "claude-opus-example")
+			notRun(f, c1, "c3")
+			return args(f, "light")
+		}, want: reviewMB},
+		{name: "two not run records after a run record", setup: func(f *rrFixture) []string {
+			run(f, f.mb, "c1", "claude-opus-example")
+			notRun(f, f.head(), "c2")
+			notRun(f, f.head(), "c3")
+			return args(f, "light")
+		}, want: review("HEAD~5")},
+		{name: "two not run records alone", setup: func(f *rrFixture) []string {
+			notRun(f, f.mb, "c1")
+			notRun(f, f.head(), "c2")
+			return args(f, "light")
+		}, want: reviewMB},
+		{name: "confirmable merge alone after the run record", setup: func(f *rrFixture) []string {
+			run(f, f.mb, "c1", "claude-fable-example")
+			f.mainMerge("m2")
+			return args(f, "heavy")
+		}, lastRun: true, want: skip},
+		{name: "merge and work after the run record", setup: func(f *rrFixture) []string {
+			run(f, f.mb, "c1", "claude-fable-example")
+			f.mainMerge("m2")
+			f.work("c2")
+			return args(f, "light")
+		}, lastRun: true, want: reviewMovedMB},
+		{name: "merge and a not run record after the run record", setup: func(f *rrFixture) []string {
+			run(f, f.mb, "c1", "claude-fable-example")
+			f.mainMerge("m2")
+			notRun(f, f.head(), "c2")
+			return args(f, "light")
+		}, want: reviewMovedMB},
+		// At heavy the later light run record is not counted, so the heavy
+		// one is the last run record and the work after it is reviewed.
+		{name: "heavy side with a light run record last", context: finalTable, setup: func(f *rrFixture) []string {
+			run(f, f.mb, "c1", "claude-fable-example")
+			run(f, f.head(), "c2", "claude-opus-5-5-medium")
+			return args(f, "heavy")
+		}, lastRun: true, want: review("HEAD~3")},
+		// The commit after the mark invalidates the record at launch, which
+		// review-range judges by, though not at checkpoint.
+		{name: "work after the checkpoint mark", setup: func(f *rrFixture) []string {
+			run(f, f.mb, "c1", "claude-opus-example")
+			f.record("mark", f.forms.checkpoint)
+			f.work("c2")
+			return args(f, "light")
+		}, lastRun: true, want: review("HEAD~3")},
+		// The failures.
+		{name: "SIDE left out", setup: func(f *rrFixture) []string { return []string{f.head(), rrMarkersPlan} }},
+		{name: "four arguments", setup: func(f *rrFixture) []string { return append(args(f, "light"), "extra") }},
+		{name: "SIDE empty", setup: func(f *rrFixture) []string { return args(f, "") }},
+		{name: "SIDE of another value", setup: func(f *rrFixture) []string { return args(f, "Light") }},
+		{name: "missing _context.md", context: func(*testing.T) string { return "" }, setup: func(f *rrFixture) []string {
+			f.work("c1")
+			return args(f, "light")
+		}},
+		{name: "no cross-check-light patterns", context: func(t *testing.T) string {
+			return replaceMappingSection(t, doctestutil.ReadDoc(t, contextPath), mappingValidTableWithout(t, "cross-check-light"))
+		}, setup: func(f *rrFixture) []string {
+			f.work("c1")
+			return args(f, "light")
+		}},
+	}
+}
+
+var bash3ReviewRangeSubset = map[string]struct{}{
+	"no record": {},
+	"run record and contentless commits after it":         {},
+	"not run record starting before the run record's END": {},
+	"confirmable merge alone after the run record":        {},
+	"SIDE left out": {},
+}
+
+// TestReviewRecordsReviewRange runs the review-range mode on fixture
+// repositories. On each branch it also runs the cross-check mode at launch
+// and at checkpoint with the same side, and checks the two agreements
+// review-range relies on: SKIP exactly when the last record counted is a run
+// record and launch prints VALID or MERGE, and checkpoint VALID whenever
+// launch is.
+func TestReviewRecordsReviewRange(t *testing.T) {
+	t.Parallel()
+	form := seenRangeForm(t)
+	forms := readCrossCheckForms(t)
+	cases := reviewRangeCases()
+	for _, bash := range scriptBashes(t) {
+		t.Run(bash.name, func(t *testing.T) {
+			t.Parallel()
+			found := make(map[string]struct{}, len(bash3ReviewRangeSubset))
+			for _, c := range cases {
+				if _, ok := bash3ReviewRangeSubset[c.name]; ok {
+					found[c.name] = struct{}{}
+				}
+			}
+			if len(found) != len(bash3ReviewRangeSubset) {
+				t.Fatalf("bin-bash-3 review-range subset names %d cases, %d of them in cases", len(bash3ReviewRangeSubset), len(found))
+			}
+			for _, c := range cases {
+				if bash.name == "bin-bash-3" && !bash3AllEnabled() {
+					if _, ok := bash3ReviewRangeSubset[c.name]; !ok {
+						continue
+					}
+				}
+				t.Run(c.name, func(t *testing.T) {
+					t.Parallel()
+					contextDoc := doctestutil.ReadDoc(t, contextPath)
+					if c.context != nil {
+						contextDoc = c.context(t)
+					}
+					f := newRRFixtureWithContext(t, form, contextDoc)
+					f.forms, f.bash = forms, bash
+					args := c.setup(f)
+					got := f.runScript(bash, reviewRecordsPath, append([]string{"review-range"}, args...), scriptRunOptions{})
+					if c.want == nil {
+						if got.code != 1 || got.stdout != "FAIL\n" || got.stderr == "" {
+							t.Errorf("got %v, want exit 1, output FAIL alone, and a diagnostic", got)
+						}
+						return
+					}
+					want := strings.Join(c.want(f), "\n") + "\n"
+					if got.code != 0 || got.stdout != want {
+						t.Fatalf("got %v, want output %q and exit 0", got, want)
+					}
+					judge := func(entry string) string {
+						run := f.runScript(bash, reviewRecordsPath, []string{"cross-check", entry, args[0], args[1], args[2]}, scriptRunOptions{})
+						if run.code != 0 {
+							t.Fatalf("cross-check %s: got %v, want exit 0", entry, run)
+						}
+						first, _, _ := strings.Cut(run.stdout, "\n")
+						return first
+					}
+					launch, checkpoint := judge("launch"), judge("checkpoint")
+					covered := launch == "VALID" || strings.HasPrefix(launch, "MERGE ")
+					if (got.stdout == "SKIP\n") != (c.lastRun && covered) {
+						t.Errorf("review-range printed %q, but the last record counted is a run record: %v, and launch printed %q", got.stdout, c.lastRun, launch)
+					}
+					if launch == "VALID" && checkpoint != "VALID" {
+						t.Errorf("launch printed VALID but checkpoint printed %q", checkpoint)
+					}
+				})
+			}
 		})
 	}
 }
