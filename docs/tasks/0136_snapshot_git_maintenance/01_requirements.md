@@ -13,7 +13,7 @@
 
 ## 1. 概要 (Overview)
 
-**目的:** 本書は、共有スナップショット（`internal/snapshottest`）で git リポジトリを共有するテストフィクスチャにおいて、git の自動メンテナンスによるバックグラウンド実行を止め、`CopyTo` 時の `maintenance.lock` 競合によるテストのフレークを防ぐ要件を定める。
+**目的:** 本書は、共有スナップショット（`internal/snapshottest`）で git リポジトリを共有するテストフィクスチャにおいて、git の自動メンテナンスがバックグラウンドで実行されないようにし、`CopyTo` 時の `maintenance.lock` 競合によるテストの間欠的な失敗（フレーク）を防ぐ要件を定める。
 
 対応 issue: [#1218](https://github.com/isseis/yt2column/issues/1218)（関連: [#1207](https://github.com/isseis/yt2column/issues/1207)、[#1216](https://github.com/isseis/yt2column/pull/1216)）
 
@@ -23,16 +23,16 @@
 -   失敗ログは `review_records_test.go:1009: copy the shared rrCase: open state/repo/.git/objects/maintenance.lock: no such file or directory` であった。
 -   `snapshottest.Snapshot.CopyTo` は共有スナップショットのディレクトリを各テストの一時ディレクトリへ `os.CopyFS` でコピーし、失敗すると `t.Fatalf` でテストを落とす（`internal/snapshottest/snapshot.go:273-288`）。
 -   `START not an ancestor of END` のセットアップは `git merge` を実行する（`cmd/yt2column/review_records_test.go:545-553`）。git は `git merge`・`git commit`・`git receive-pack` などの後にバックグラウンドで `git maintenance run --auto` または `git gc --auto` を起動し、`.git/objects/maintenance.lock` を作って消す。スナップショット構築関数の終了後にそのバックグラウンドプロセスが `maintenance.lock` を消すと、`CopyTo` が一覧取得の直後にそのファイルを開こうとして ENOENT で失敗する。
--   `cmd/yt2column` の `gitFixture`（`cmd/yt2column/test_helpers_gitfixture.go:50-60`）と、`internal/mergepr` の `takeIn`（`internal/mergepr/test_helpers_git.go:283-292`）は、どちらも `internal/snapshottest` で git リポジトリを共有するフィクスチャだが、リポジトリに `gc.auto` や `maintenance.auto` の無効化を設定していない。なお、本番の開発ツールが git を呼ぶ `cmdrunner.GitHardening` ではすでに `-c gc.auto=0` と `-c maintenance.auto=false` を指定している（`internal/cmdrunner/git.go:26-27`）。
--   タスク 0134（#1207）の F-008 は `_test.go` の差分の形を並列化に要る形に限っているため、本修正は 0134 とは独立したタスクとして扱う。
+-   `cmd/yt2column` の `gitFixture`（`cmd/yt2column/test_helpers_gitfixture.go:50-60`）と、`internal/mergepr` の `takeIn`（`internal/mergepr/test_helpers_git.go:283-292`）は、どちらも `internal/snapshottest` で git リポジトリを共有するフィクスチャだが、リポジトリで `gc.auto` や `maintenance.auto` を無効化していない。なお、開発ツール本体が git を呼ぶ `cmdrunner.GitHardening` ではすでに `-c gc.auto=0` と `-c maintenance.auto=false` を指定している（`internal/cmdrunner/git.go:26-27`）。
+-   タスク 0134（#1207）の F-008 は `_test.go` の差分を並列化に必要な変更に限っているため、本修正は 0134 とは独立したタスクとして扱う。
 
 以上の行番号は、コミット `694c769f`（`origin/main`）で確かめた。
 
-**本書の記述範囲:** 本書は、対象とするフィクスチャの範囲、自動メンテナンス無効化の観測可能な振る舞い、変更しない範囲、および検証の条件を定める。設定をどの箇所でどのように書くか、検証テストの具体的な構成は `02_architecture.md` と `03_implementation_plan.md` で定める。
+**本書の記述範囲:** 本書は、対象とするフィクスチャの範囲、自動メンテナンス無効化の観測可能な振る舞い、変更しない範囲、および検証の条件を定める。設定の記述箇所・方法や検証テストの具体的な構成は `02_architecture.md` と `03_implementation_plan.md` で定める。
 
 **issue #1218 で決めたこと:**
 
--   テストのコードだけを変え、製品のコードは変えない。
+-   テストコードだけを変え、製品のコードは変えない。
 -   タスク 0134（#1207）の実装 PR には入れず、独立した変更として扱う。
 -   Linux の CI と同じコマンド（`go test -tags test -count=1 ./cmd/yt2column`）で繰り返し実行しても `maintenance.lock` の競合で落ちないことを確かめる。
 -   直し方を壊すと失敗することを確かめる。競合そのものの再現が難しいときは、その旨と確かめた範囲を記録する。
@@ -41,7 +41,7 @@
 **要件定義の際に決めたこと（2026-11-29）:**
 
 -   進め方は簡易な進め方（`simple`）とする。
-    -   理由: 変えるのは 2 つのパッケージのテストのコードだけで、製品の振る舞いは変えない。既存の ADR の決定を変えず、新しい仕組みも作らない。
+    -   理由: 変えるのは 2 つのパッケージのテストコードだけで、製品の振る舞いは変えない。既存の ADR の決定を変えず、新しい仕組みも作らない。
     -   除外の判断: 除外される変更に当たらない（`docs/dev/conventions/requirements_process.md`「Simple Process」の「Excluded changes」）。`docs/dev/security.md` の規則と前提を変えず、外部依存も変えない。`internal/mergepr` のテストヘルパーに触れるが、`mergepr` の判定や開発ツールの信頼境界（[ADR-0015](../../dev/adr/0015-untrusted-review-threads.md)）は変えない。除外の判断の上書きはない。
     -   人が選んだ。
     -   ADR: なし。本タスクの中で閉じる、進め方の選択である。
@@ -53,6 +53,10 @@
 -   作る側の修正の対象範囲は、`cmd/yt2column`（`gitFixture`）と `internal/mergepr`（`takeIn`）の両方とする。
     -   理由: どちらも `internal/snapshottest` で git リポジトリを共有し、スナップショット構築中に `git commit`・`git merge`・`git push` を実行するため、同じ競合の条件を持つ。両方を同時に直すことで同種のフレークを防ぐ。
     -   採らなかった案: 失敗が観測された `cmd/yt2column` のみを対象とする案。
+    -   人が選んだ。
+    -   ADR: なし。本タスクの中で閉じる。
+-   `AC-05`（後述の §3.1）の繰り返し実行の回数は 3 回とし、`AC-01`・`AC-02` はリポジトリのローカル設定（`gc.auto=0`・`maintenance.auto=false`、`02_architecture.md` 1 章）が `git config --get` で読めることを観測可能な条件とする。
+    -   理由: issue #1218 は繰り返し実行の具体的な回数を定めていないため、先行タスク（0134）に合わせて測定可能な基準として 3 回を置いた。また、`git-receive-pack` を含むすべての git 実行に効かせるためローカル設定を採ることを設計確認で人と合意した。
     -   人が選んだ。
     -   ADR: なし。本タスクの中で閉じる。
 
@@ -92,15 +96,16 @@
 本タスクの変更はテストコードに限られ、壊し確認および繰り返し実行で安定性が確かめられること。
 
 **Acceptance Criteria**:
--   **AC-04**: 実装 PR の差分は、`cmd/yt2column` と `internal/mergepr` のテストコード（`*_test.go` および `//go:build test` を持つ `test_helpers_*.go`）と本タスクの実装計画書の記録に限られ、製品のコードおよび `internal/snapshottest` を変更しないこと。
+-   **AC-04**: 実装 PR の差分は、`cmd/yt2column` と `internal/mergepr` のテストコード（`*_test.go` および `//go:build test` を持つ `test_helpers_*.go`）と本タスクのディレクトリ（`docs/tasks/0136_snapshot_git_maintenance/`）に限られ、製品のコードおよび `internal/snapshottest` への変更を含まないこと。
 -   **AC-05**: `go test -tags test -count=1 ./cmd/yt2column ./internal/mergepr` を 3 回繰り返し実行しても、`maintenance.lock` の競合を含むエラーなくすべて通ること。
--   **AC-06**: `make test` および `make lint` が通ること。
+-   **AC-06**: `make test`、`make lint`、および CI の `Documentation guard` ジョブが通ること。
+-   **AC-07**: 自動メンテナンス無効化の設定を 1 つ外す壊し確認を実施し、競合そのものの再現が難しい旨と確かめた範囲を記録すること。
 
 ## 4. 非機能要件 (Non-Functional Requirements)
 
 ### 4.1. 性能 (Performance)
 
--   共有スナップショットの構築コストを実質的に増やさないこと（初期化時にローカル設定を書き込むのみであり、スナップショット単位で 1 回だけ実行される）。
+-   共有スナップショットの構築コストを実質的に増やさないこと。
 
 ### 4.2. セキュリティ (Security)
 
@@ -116,7 +121,7 @@
 
 ### 4.5. 保守性 (Maintainability)
 
--   自動メンテナンスを無効化する設定が外された場合、追加するユニットテストが失敗して検出できること。
+-   自動メンテナンス無効化の設定を共有スナップショットを構築する入口に集約し、設定の欠落を検証できる形に保つこと。
 
 ## 5. 制約条件 (Constraints)
 

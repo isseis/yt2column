@@ -16,7 +16,7 @@
 
 ### 1.1. 目的
 
-`cmd/yt2column` の `gitFixture` と `internal/mergepr` の `takeIn`（`Origin` と `Work`）の初期化時に、`gc.auto=0` と `maintenance.auto=false` をローカル設定に書き込み、共有スナップショットの `CopyTo` と git の自動メンテナンスが競合しないようにする（F-001）。あわせて設定を確かめるユニットテストを追加し、壊し確認・繰り返し実行・グリーンゲートで品質を確かめる（F-002）。
+`cmd/yt2column` の `gitFixture` と `internal/mergepr` の `takeIn`（`Origin` と `Work`）の初期化時に、`gc.auto=0` と `maintenance.auto=false` をローカル設定に書き込み、共有スナップショットの `CopyTo` と git の自動メンテナンスが競合しないようにする（F-001）。あわせて設定を確かめるユニットテストを追加し、壊し確認・繰り返し実行・グリーンゲート（`make test && make lint`）で品質を確かめる（F-002）。
 
 ### 1.2. 実装の原則
 
@@ -47,28 +47,28 @@
 
 ## 2. 実装のステップ (Implementation Steps)
 
-### フェーズ 1: 共有スナップショット用 git フィクスチャの自動メンテナンス無効化と検証（設計書 3 章・7 章、AC-01〜AC-06）
+### フェーズ 1: 共有スナップショット用 git フィクスチャの自動メンテナンス無効化と検証（設計書 3 章・7 章、AC-01〜AC-07）
 
-- [ ] **ステップ 1-1**: `internal/mergepr` の `takeIn` での自動メンテナンス無効化とテスト追加（AC-02・AC-03）
+- [ ] **ステップ 1-1**: `internal/mergepr` の `takeIn` での自動メンテナンス無効化とテスト追加（AC-02・AC-03・AC-07）
     - 変更するファイル: `internal/mergepr/test_helpers_git.go`、`internal/mergepr/takein_snapshot_test.go`
     - 設計書 3.3 節のとおり、`buildTakeInBase` で `k.Origin`（`k.OriginGit`）と `k.Work`（`k.Git`）の両方に `gc.auto=0` と `maintenance.auto=false` をローカル設定として書き込む
     - `internal/mergepr/takein_snapshot_test.go` に `TestTakeInDisablesAutoMaintenance` を追加し、共有スナップショットからコピーした `takeIn` の `Origin` と `Work` の両方で `git config --get gc.auto` が `0`、`git config --get maintenance.auto` が `false` であることを確かめる
-    - 壊し確認: `buildTakeInBase` の `Origin`・`Work` の設定（`gc.auto`・`maintenance.auto`）を一時的に外したときに `TestTakeInDisablesAutoMaintenance` が失敗することを確かめ、壊しを戻してから結果をコミットメッセージに記録する
+    - 壊し確認: `buildTakeInBase` の `Origin`・`Work` の設定（`gc.auto`・`maintenance.auto`）を一時的に外したときに `TestTakeInDisablesAutoMaintenance` が失敗することを確かめ、設定を元に戻してから結果をコミットメッセージに記録する
     - 完了条件: `go test -tags test -race -count=1 ./internal/mergepr` が通り、`TestTakeInDisablesAutoMaintenance` と `TestTakeInSnapshotsMatchRebuilt` が通過する
 
-- [ ] **ステップ 1-2**: `cmd/yt2column` の `gitFixture` での自動メンテナンス無効化とテスト追加（AC-01・AC-03）
+- [ ] **ステップ 1-2**: `cmd/yt2column` の `gitFixture` での自動メンテナンス無効化とテスト追加（AC-01・AC-03・AC-07）
     - 変更するファイル: `cmd/yt2column/test_helpers_gitfixture.go`、`cmd/yt2column/fixture_snapshot_test.go`
     - 設計書 3.2 節のとおり、`newGitFixtureIn` で `git init` の直後に `f.git("config", ...)` で `gc.auto=0` と `maintenance.auto=false` をローカル設定として書き込む
     - `cmd/yt2column/fixture_snapshot_test.go` に `TestGitFixtureDisablesAutoMaintenance` を追加し、共有スナップショットからコピーした `gitFixture` のリポジトリで `git config --get gc.auto` が `0`、`git config --get maintenance.auto` が `false` であることを確かめる
-    - 壊し確認: `newGitFixtureIn` の設定（`gc.auto`・`maintenance.auto`）を一時的に外したときに `TestGitFixtureDisablesAutoMaintenance` が失敗することを確かめ、壊しを戻してから結果をコミットメッセージに記録する
+    - 壊し確認: `newGitFixtureIn` の設定（`gc.auto`・`maintenance.auto`）を一時的に外したときに `TestGitFixtureDisablesAutoMaintenance` が失敗することを確かめ、設定を元に戻してから結果をコミットメッセージに記録する
     - 完了条件: `go test -tags test -race -count=1 ./cmd/yt2column` が通り、`TestGitFixtureDisablesAutoMaintenance` と `TestFixtureSnapshotsMatchRebuilt` が通過する
 
-- [ ] **ステップ 1-3**: 繰り返し実行・差分記録・グリーンゲートの確認（AC-04・AC-05・AC-06）
-    - 変更するファイル: `docs/tasks/0136_snapshot_git_maintenance/03_implementation_plan.md`（§7 の差分記録と実行記録の追記のみ）
+- [ ] **ステップ 1-3**: 変更範囲の一時スクリプト・繰り返し実行・グリーンゲートの確認（AC-04・AC-05・AC-06・AC-07）
+    - 追加・変更するファイル: `docs/tasks/0136_snapshot_git_maintenance/_checks/check_scope.sh`、`docs/tasks/0136_snapshot_git_maintenance/03_implementation_plan.md`（§7 の記録の追記のみ）
+    - `docs/dev/conventions/requirements_process.md` §4「Temporary scripts (`_checks/`)」に従い、`origin/main` とのマージベースから対象コミットまでの変更ファイル一覧が許可範囲（`cmd/yt2column` と `internal/mergepr` のテストコード、および `docs/tasks/0136_snapshot_git_maintenance/`）に収まることを確かめる一時スクリプト `_checks/check_scope.sh` を作成する。作成したスクリプトがコミット済みの内容の上で少なくとも 1 つの壊し方で失敗することを確認し、結果を §7.1 に記録する（テストはコミットしない）
     - `go test -tags test -count=1 ./cmd/yt2column ./internal/mergepr` を 3 回繰り返し実行し、`maintenance.lock` の競合を含むエラーなく通ることを確かめ、結果と「macOS では競合そのものが再現しないため設定の検証テストと繰り返し実行で確かめた」旨を §7.2 に記録する
-    - AC-04 の差分記録（`Diff record (AC-04)`）を `docs/dev/conventions/requirements_process.md` §4「`diff` verification」の固定コマンドで取得し、§7.1 に記録する
     - `make test && make lint`（グリーンゲート）を実行し、すべて通ることを確かめる
-    - 完了条件: グリーンゲートが通り、§7.1・§7.2 の記録がコミットされている
+    - 完了条件: グリーンゲートが通り、`_checks/check_scope.sh` の実行結果・壊し記録（§7.1）および繰り返し実行・再現範囲の記録（§7.2）がコミットされている
 
 ## 3. 実装順序とマイルストーン (Implementation Order and Milestones)
 
@@ -76,7 +76,7 @@
 
 1.  **M1（`internal/mergepr` 完了）**: ステップ 1-1 完了。`takeIn` の `Origin`・`Work` の自動メンテナンス無効化とテスト・壊し確認が完了する。
 2.  **M2（`cmd/yt2column` 完了）**: ステップ 1-2 完了。`gitFixture` の自動メンテナンス無効化とテスト・壊し確認が完了する。
-3.  **M3（検証・PR 作成可能）**: ステップ 1-3 完了。3 回繰り返し実行・差分記録・グリーンゲートが通過する。
+3.  **M3（検証・PR 作成可能）**: ステップ 1-3 完了。変更範囲の確認（`_checks/check_scope.sh`）・3 回繰り返し実行・グリーンゲートが通過し、結果の記録が完了する。
 
 ### 3.2 PR 構成
 
@@ -107,7 +107,7 @@
 
 - [ ] ステップ 1-1: `internal/mergepr` の `takeIn` で自動メンテナンスを無効化し、テストと壊し確認を完了した
 - [ ] ステップ 1-2: `cmd/yt2column` の `gitFixture` で自動メンテナンスを無効化し、テストと壊し確認を完了した
-- [ ] ステップ 1-3: 3 回繰り返し実行・AC-04 差分記録・`make test && make lint` を完了した
+- [ ] ステップ 1-3: `_checks/check_scope.sh` の作成・壊し確認・実行、3 回繰り返し実行、`make test && make lint` を完了した
 
 ## 7. 受け入れ基準の検証 (Acceptance Criteria Verification)
 
@@ -116,19 +116,18 @@
 | AC-01 | `test` | `cmd/yt2column/fixture_snapshot_test.go::TestGitFixtureDisablesAutoMaintenance` | ステップ 1-2 |
 | AC-02 | `test` | `internal/mergepr/takein_snapshot_test.go::TestTakeInDisablesAutoMaintenance` | ステップ 1-1 |
 | AC-03 | `test` | `cmd/yt2column/fixture_snapshot_test.go::TestFixtureSnapshotsMatchRebuilt`、`internal/mergepr/takein_snapshot_test.go::TestTakeInSnapshotsMatchRebuilt` | ステップ 1-1、1-2 |
-| AC-04 | `diff` | 記録された差分読み取り（`Diff record (AC-04)`、下の枠を `/runplan` が埋める。ファイル一覧を含む） | ステップ 1-3 |
+| AC-04 | `diff` | `docs/tasks/0136_snapshot_git_maintenance/_checks/check_scope.sh`（実行結果・壊し記録・両コミット ID は §7.1 に記録） | ステップ 1-3 |
 | AC-05 | `test` | `go test -tags test -count=1 ./cmd/yt2column ./internal/mergepr` の 3 回繰り返し実行（結果を §7.2 に記録） | ステップ 1-3 |
 | AC-06 | `test`, `static` | `make test` および `make lint`（CI の `Documentation guard` は PR 上で確認） | ステップ 1-3 |
+| AC-07 | `test` | ステップ 1-1・1-2 の壊し確認（コミットメッセージに記録）および §7.2 の再現範囲の記録 | ステップ 1-1、1-2、1-3 |
 
-### 7.1. 差分記録
+### 7.1. 一時スクリプトの記録
 
-AC-04 は変更ファイルの範囲が小さく 4 ファイルに限られるため、一時スクリプトではなく記録された差分読み取り（`docs/dev/conventions/requirements_process.md` §4「`diff` verification」）を用いる。変更ファイルの一覧も含めて記録し、対象外のファイルに変更がないことを確かめる。
-
-Diff record (AC-04):
-
-- Compared paths: `cmd/yt2column/test_helpers_gitfixture.go`, `cmd/yt2column/fixture_snapshot_test.go`, `internal/mergepr/test_helpers_git.go`, `internal/mergepr/takein_snapshot_test.go`
-
-（`/runplan` が Merge-base・Compared commit・Path diff・File list をここに記録する）
+-   **Script**: `docs/tasks/0136_snapshot_git_maintenance/_checks/check_scope.sh` — 実装 PR の変更ファイル一覧が許可範囲（`cmd/yt2column`・`internal/mergepr` のテストコードと `docs/tasks/0136_snapshot_git_maintenance/`）に収まり、製品のコードと `internal/snapshottest` に変更がないことを確かめる（AC-04）。
+-   **Checks**: `changed_files_within_scope`（少なくとも 1 つの壊し方で失敗することを確かめる）。
+-   **Planned runs**: PR 作成前に `/runplan` が実行する。
+-   **Breakage record**: （`/runplan` が記録する）
+-   **Run record**: （`/runplan` が両コミット ID と出力を記録する）
 
 ### 7.2. 繰り返し実行と再現範囲の記録
 
@@ -136,7 +135,7 @@ Diff record (AC-04):
 
 ## 8. 成功基準 (Success Criteria)
 
--   AC-01〜AC-06 がすべて満たされている。
+-   AC-01〜AC-07 がすべて満たされている。
 -   壊し確認で、設定を 1 つ外したときに追加テストが失敗することが確かめられ、コミットメッセージに記録されている。
 -   `make test` と `make lint` がエラーなく通る。
 -   PR 上で CI の `Documentation guard` ジョブを含む必須チェックが通る。
