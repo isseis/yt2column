@@ -241,7 +241,8 @@ Strict grammar (validated fail-closed across the whole table by the decision scr
   return and matches `Implementation model:` records only against rows with
   `Role` = `high` and `Launch` = `agent` (self-verifying harnesses).
   `_lib/review-records.sh` validates the whole table in its partial-review
-  mode (`cross-check` and its compatibility alias `fable`), collects non-`-`
+  modes (`cross-check`, its compatibility alias `fable`, and
+  `review-range`), collects non-`-`
   rows for `Role` = `cross-check` and `Role` = `cross-check-light` (for
   partial-review run records) and for `Role` = `high` (for merge check run
   records), and fails closed if any of the three sets is empty.

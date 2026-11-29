@@ -176,8 +176,8 @@
 #### ステップ 1-4: PR-1 の確かめ
 
 -   **作業内容:**
-    -   [ ] `make fmt`・`make test`・`make lint`・`make deadcode` を走らせ、すべて通ることを確かめる。
-    -   [ ] `.claude/commands/` で変えたファイルが、`_context.md` と 2 つの判定のスクリプトだけであることを、`git diff --name-only origin/main...HEAD` で確かめる（AC-13 の PR-1 の前提、決定 5）。`_context.md` で変えたのは、対応表と、その文法と集め方の説明だけである。
+    -   [x] `make fmt`・`make test`・`make lint`・`make deadcode` を走らせ、すべて通ることを確かめる。
+    -   [x] `.claude/commands/` で変えたファイルが、`_context.md` と 2 つの判定のスクリプトだけであることを、`git diff --name-only origin/main...HEAD` で確かめる（AC-13 の PR-1 の前提、決定 5）。`_context.md` で変えたのは、対応表と、その文法と集め方の説明だけである。
 -   **完了条件:** 上の 2 つが済み、PR-1 作成ポイントへ進める。PR を開いた後の確かめ（AC-13）は、PR のレビューで行う（7 章）。
 
 ### PR-1 作成ポイント: decision scripts and mapping table for the light role
