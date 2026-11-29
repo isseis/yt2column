@@ -161,11 +161,13 @@ func TestTakeInDisablesAutoMaintenance(t *testing.T) {
 		{"origin", k.OriginGit},
 		{"work", k.Git},
 	} {
-		if got := repo.git("config", "--get", "gc.auto"); got != "0" {
-			t.Errorf("%s: gc.auto = %q, want 0", repo.name, got)
-		}
-		if got := repo.git("config", "--get", "maintenance.auto"); got != gitFalse {
-			t.Errorf("%s: maintenance.auto = %q, want false", repo.name, got)
+		for _, tc := range []struct{ key, want string }{
+			{"gc.auto", "0"},
+			{"maintenance.auto", "false"},
+		} {
+			if got := repo.git("config", "--get", tc.key); got != tc.want {
+				t.Errorf("%s: %s = %q, want %q", repo.name, tc.key, got, tc.want)
+			}
 		}
 	}
 }
