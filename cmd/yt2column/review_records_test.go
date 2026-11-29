@@ -1403,11 +1403,12 @@ func TestReviewRecordsMode(t *testing.T) {
 
 // crossCheckForms are the record line forms the cross-check mode reads, from
 // the documents that define them: the cross-check records, the checkpoint
-// mark, and the merge check records of cross-check-review.md's "Record
-// lines", and the not-run line of local-cli-review.md step 7. The legacy
-// Fable lines older branches wrote are made from them by legacyFable.
+// mark, the handoff mark, and the merge check records of
+// cross-check-review.md's "Record lines", and the not-run line of
+// local-cli-review.md step 7. The legacy Fable lines older branches wrote are
+// made from them by legacyFable.
 type crossCheckForms struct {
-	run, notRun, checkpoint, localNotRun, mergeRun, mergeNotRun string
+	run, notRun, checkpoint, handoff, localNotRun, mergeRun, mergeNotRun string
 }
 
 func readCrossCheckForms(t *testing.T) crossCheckForms {
@@ -1420,6 +1421,7 @@ func readCrossCheckForms(t *testing.T) crossCheckForms {
 		notRun: recordTableForm(t, where, records, "Cross-check review: not run",
 			"<START12>", "<END12>", "<reason>", "[; <seconds>s, tokens <tokens>]"),
 		checkpoint: recordTableForm(t, where, records, "Cross-check review: checkpoint"),
+		handoff:    recordTableForm(t, where, records, "Cross-check review: handoff"),
 		localNotRun: recordTableForm(t, "local-cli-review.md step 7", localReviewStep7(t), "Local CLI review: not run",
 			"<START12>", "<END12>"),
 		mergeRun: recordTableForm(t, where, records, "Merge check: run",
@@ -1603,6 +1605,31 @@ func crossCheckCases() []rrCase {
 			f.record("mark", f.forms.checkpoint)
 			return rrFable(f, "checkpoint")
 		}, want: func(f *rrFixture) []string { return []string{"MISSING " + f.mb} }},
+		// The handoff mark is not a record: a branch that stopped for the
+		// handoff and was run again without /crosscheck stops again.
+		{name: "handoff mark alone at launch", setup: func(f *rrFixture) []string {
+			f.work("c1")
+			f.record("handoff", f.forms.handoff)
+			return sided(f, "heavy")
+		}, want: func(f *rrFixture) []string { return []string{"MISSING " + f.mb} }},
+		{name: "handoff mark alone at the checkpoint", setup: func(f *rrFixture) []string {
+			f.work("c1")
+			f.record("handoff", f.forms.handoff)
+			return []string{"checkpoint", f.head(), rrMarkersPlan, "heavy"}
+		}, want: func(f *rrFixture) []string { return []string{"MISSING " + f.mb} }},
+		// After /crosscheck: its fix and record commit follow the handoff
+		// mark, the run again leaves the checkpoint mark, and a CHECKS fix
+		// after that mark does not invalidate the record.
+		{name: "handoff, crosscheck, checkpoint mark, and a fix", setup: func(f *rrFixture) []string {
+			f.work("c1")
+			f.record("handoff", f.forms.handoff)
+			mark := f.head()
+			fix := f.work("crosscheck fix")
+			f.record("record", f.crossCheckRun(f.mb, mark, "claude-fable-example"), f.seen(mark, fix, "coderabbit"))
+			f.record("mark", f.forms.checkpoint)
+			f.work("checks fix")
+			return []string{"checkpoint", f.head(), rrMarkersPlan, "heavy"}
+		}, want: rrValid},
 		// A record whose range fails the checks is ignored. START m0 is a
 		// commit origin/main reaches, but the range holds mb, which
 		// origin/main reaches too, so the widened START check fails as well.
@@ -2653,6 +2680,13 @@ func reviewRangeCases() []rrRangeCase {
 			f.work("c2")
 			return args(f, "light")
 		}, lastRun: true, want: review("HEAD~3")},
+		// A branch that stopped for the handoff: the mark is not a record,
+		// so /crosscheck reviews the whole PR.
+		{name: "handoff mark alone", setup: func(f *rrFixture) []string {
+			f.work("c1")
+			f.record("handoff", f.forms.handoff)
+			return args(f, "heavy")
+		}, want: reviewMB},
 		// The failures.
 		{name: "SIDE left out", setup: func(f *rrFixture) []string { return []string{f.head(), rrMarkersPlan} }},
 		{name: "four arguments", setup: func(f *rrFixture) []string { return append(args(f, "light"), "extra") }},
@@ -3034,6 +3068,7 @@ func TestRecordCommitsCheckMention(t *testing.T) {
 		{"cross-check-review.md \"Record lines\"", requireSection(t, "cross-check-review.md", crossCheck, "## Record lines")},
 		{"cross-check-review.md \"The standalone path\"", requireSection(t, "cross-check-review.md", crossCheck, "## The standalone path")},
 		{"cross-check-review.md \"The merge check\"", requireSection(t, "cross-check-review.md", crossCheck, "## The merge check")},
+		{"cross-check-review.md \"The handoff stop\"", requireSection(t, "cross-check-review.md", crossCheck, "## The handoff stop")},
 		{"high-review.md \"Record lines\"", requireSection(t, "high-review.md", doctestutil.ReadDoc(t, highReviewPath), "## Record lines")},
 	} {
 		text := flat(site.text)

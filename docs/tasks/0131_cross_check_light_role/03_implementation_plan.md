@@ -231,12 +231,12 @@
 
 -   **変更するファイル:** `.claude/commands/_lib/cross-check-review.md`、`cmd/yt2column/review_records_test.go`
 -   **作業内容:**
-    -   [ ] 新しい節「The handoff stop」を足す。入る箇所の表、引き継ぎに入らない停止、merge の後の確認の git の失敗、止まり方の 3 段、報告の 4 つ、Claude Code では入らないことを、設計書 3.6.4 のとおりに書く。止まり方の印の commit の前に、`_lib/local-cli-review.md` step 7 の「Mention check」を名指す。
-    -   [ ] 起動の入口・チェックポイントの入口・push の直前の入口の第 1 段から、この節を名指す（設計書 3.6.4 の表）。起動の入口は宣言した値 `HANDOFF` を返す。
-    -   [ ] 引き継ぎの後の再実行の扱い（AC-16〜AC-18 が成り立つ理由と、簡易プロセスとの区別）を、設計書 3.6.5 のとおりに書く。続けてよい条件そのものは、ステップ 3-1 で `task-pr-handoff.md` に置く。
-    -   [ ] 「Record lines」の表に `Cross-check review: handoff` の行を足し、「Reading the record lines」に、この行は記録ではないと書く（設計書 3.6.7）。
-    -   [ ] `TestRecordCommitsCheckMention` の節の一覧に「The handoff stop」を足す（1.4）。
-    -   [ ] 引き継ぎの印の行の判定の場合を、`crossCheckCases` の「checkpoint mark alone」（1.3）に並べて足す。印は「Record lines」の表から読む（`crossCheckForms` に引き継ぎの印の項目を足し、`readCrossCheckForms` で読む）。印の行は既存の接頭辞 `Cross-check review:` を使うので、`TestRecordLinePrefixesDistinct` の接頭辞の一覧は変えない（設計書 3.11）。
+    -   [x] 新しい節「The handoff stop」を足す。入る箇所の表、引き継ぎに入らない停止、merge の後の確認の git の失敗、止まり方の 3 段、報告の 4 つ、Claude Code では入らないことを、設計書 3.6.4 のとおりに書く。止まり方の印の commit の前に、`_lib/local-cli-review.md` step 7 の「Mention check」を名指す。
+    -   [x] 起動の入口・チェックポイントの入口・push の直前の入口の第 1 段から、この節を名指す（設計書 3.6.4 の表）。起動の入口は宣言した値 `HANDOFF` を返す。
+    -   [x] 引き継ぎの後の再実行の扱い（AC-16〜AC-18 が成り立つ理由と、簡易プロセスとの区別）を、設計書 3.6.5 のとおりに書く。続けてよい条件そのものは、ステップ 3-1 で `task-pr-handoff.md` に置く。
+    -   [x] 「Record lines」の表に `Cross-check review: handoff` の行を足し、「Reading the record lines」に、この行は記録ではないと書く（設計書 3.6.7）。
+    -   [x] `TestRecordCommitsCheckMention` の節の一覧に「The handoff stop」を足す（1.4）。
+    -   [x] 引き継ぎの印の行の判定の場合を、`crossCheckCases` の「checkpoint mark alone」（1.3）に並べて足す。印は「Record lines」の表から読む（`crossCheckForms` に引き継ぎの印の項目を足し、`readCrossCheckForms` で読む）。印の行は既存の接頭辞 `Cross-check review:` を使うので、`TestRecordLinePrefixesDistinct` の接頭辞の一覧は変えない（設計書 3.11）。
         -   中身のある commit と、その後の引き継ぎの印の commit だけの枝（AC-17 の形。「checkpoint mark alone」と同じく、印の前に中身のある commit を置く）は、`launch`・`checkpoint` のどちらでも `MISSING <merge-base>` になる（AC-17）。中身のない印の commit だけの枝は、印がなくても `MISSING <merge-base>` になる（「no commits」）ので、この場合にしない。
         -   印、`/crosscheck` の直しと記録、チェックポイントの印、その後の直しと続く枝は、`checkpoint` で `VALID` になる（AC-16）。
         -   `TestReviewRecordsReviewRange` で、上と同じ枝は `REVIEW <merge-base>` になる。

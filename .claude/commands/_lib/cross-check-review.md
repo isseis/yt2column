@@ -19,7 +19,7 @@ This file defines the procedure once. It has four entry points:
 |---|---|---|
 | Launch | `_lib/local-cli-review.md` step 1, when CROSS_CHECK is given, before the first attempt | Decides whether a valid record exists ("The validity decision"); when none does and the decision is not `MERGE`, builds the scope list, takes the state, and launches the cross-check worker in the background, or decides why it does not run |
 | Collection | `_lib/local-cli-review.md`, before the triage of the first attempt (also when the first attempt is `none`) | Waits for the cross-check worker, checks the state, the model, and the output, and returns the findings for the triage |
-| Checkpoint | `runplan.md` step 5a and step 8, before the green gate; `_lib/task-pr-handoff.md` Part B step 1.5, before CHECKS | Decides whether a valid record exists; on `MISSING` or `MERGE`, runs the remedy (the standalone path or the merge check), checks again, and on `VALID` leaves the checkpoint mark |
+| Checkpoint | `runplan.md` step 5a and step 8, before the green gate; `_lib/task-pr-handoff.md` Part B step 1.5, before CHECKS | Decides whether a valid record exists; on `MISSING` or `MERGE`, runs the remedy (the standalone path or the merge check), or stops for the handoff ("The handoff stop"), checks again, and on `VALID` leaves the checkpoint mark |
 | Pre-push | `_lib/task-pr-handoff.md` Part B step 2.6, after CHECKS and step 2.5, right before push | Two stages: the first decides whether a valid record exists (returning `D` on `VALID`, otherwise running the remedy); the final stage, after the caller's re-checks, decides again and returns `D` on `VALID` or stops without pushing |
 
 Two task PRs pass CROSS_CHECK to the local CLI review: a task-document PR
@@ -99,9 +99,9 @@ The collection entry and the standalone path return:
 | SCOPE_LIST | The scope list ("Scope criteria") |
 | OUTPUT_FILE | The scratchpad file that holds the worker's whole output, for the user to look at; it never goes into a commit |
 
-When the launch entry finds a valid record (`VALID`) or `MERGE` and launches
-nothing, the collection entry does nothing, and the local CLI review goes on
-as without CROSS_CHECK.
+When the launch entry finds a valid record (`VALID`) or `MERGE`, or returns
+`HANDOFF` ("The handoff stop"), and launches nothing, the collection entry
+does nothing, and the local CLI review goes on as without CROSS_CHECK.
 
 ## Authorization and constraints
 
@@ -259,8 +259,8 @@ From the launch to the exit of the collection entry, make no commit.
 
 ## Entry 2: collection
 
-When the launch entry found a valid record (`VALID`) or `MERGE` and launched
-nothing, return at once with nothing.
+When the launch entry found a valid record (`VALID`) or `MERGE`, or returned
+`HANDOFF`, and launched nothing, return at once with nothing.
 
 When it decided `not run agent-cannot-call`, return that STATUS with RANGE.
 
@@ -337,6 +337,10 @@ Takes CROSS_CHECK (`COMMAND`, `TASK_DIR`, `SELF_REJECTED`) from its caller.
    decision" with `<ENTRY>` = `checkpoint` and `<HEAD>` = `ENTRY_HEAD`.
 2. When the result is not `VALID`, run the **remedy**:
    - on `MISSING <START>` (including a failure read as `MISSING <merge-base>`),
+     when the PR kind's role row has `Launch` `none` (the first row of launch
+     entry step 2), run no remedy: stop as "The handoff stop" says, and the
+     caller stops without pushing;
+   - on `MISSING <START>` otherwise,
      run the standalone path with RANGE = `<START>..HEAD` and the caller's
      CROSS_CHECK;
    - on `MERGE <n>`, run "The merge check" once for each listed merge commit,
@@ -378,7 +382,9 @@ them, the caller runs its re-checks (AFTER_REMEDY, README sync, and CHECKS).
      which the script was extracted, and `REMEDY` = `none`. Run no remedy
      and make no commit.
   3. Otherwise, run the remedy as Entry 3 step 2 does: on `MISSING <START>`
-     (including a failure read as `MISSING <merge-base>`), run the
+     (including a failure read as `MISSING <merge-base>`) when the PR kind's
+     role row has `Launch` `none`, stop as "The handoff stop" says, and the
+     caller stops without pushing; on `MISSING <START>` otherwise, run the
      standalone path with RANGE = `<START>..HEAD` and the caller's
      CROSS_CHECK; on `MERGE <n>`, run "The merge check" once for each listed
      merge commit, oldest first. When the cross-check worker or the merge
@@ -404,6 +410,107 @@ them, the caller runs its re-checks (AFTER_REMEDY, README sync, and CHECKS).
      the script wrote to standard error when it failed, the current `HEAD`,
      and the commits created since `ENTRY_HEAD`
      (`git log --format='%h %s' <ENTRY_HEAD>..HEAD`).
+
+## The handoff stop
+
+A session whose harness has the PR kind's role row with `Launch` `none` (the
+heavy role on Antigravity, whose model `fable` the harness cannot launch)
+cannot run the cross-check partial review. It stops before the push and
+hands the review to Claude Code: the user runs `/crosscheck` there on the
+same branch, then runs the same command again here, which goes on from
+just before the PR ("Running again after the handoff").
+
+**Where it is entered.** Only these places enter it, and only when the
+validity decision's result is `MISSING <START>` and the PR kind's role row
+has `Launch` `none` (launch entry step 2, its first row):
+
+| Place | What happens |
+|---|---|
+| The launch entry, in the local CLI review of `_lib/task-pr-handoff.md` Part B step 1 | Launch no worker and return `HANDOFF`. The collection entry does nothing, and the local CLI review goes on as without CROSS_CHECK and makes its record commit, which holds no cross-check line. It returns `HANDOFF` to its caller, and Part B step 1 runs "How to stop" below before the README sync |
+| The checkpoint entry (Part B step 1.5) | Run no standalone path; run "How to stop" below |
+| The first stage of the pre-push entry (Part B step 2.6) | The same as the checkpoint entry |
+
+`VALID` and `MERGE` are not a handoff; the merge check of `MERGE` runs, as
+always, on this harness's `high` row. A failure of the validity decision is
+read as `MISSING <merge-base>` and is handed off too, and the report then
+also gives what "The validity decision" kept: that the decision failed, its
+reason, the first line of the output, and what the script wrote to standard
+error, so the user can look at the cause before running `/crosscheck`.
+
+**Stops that are not a handoff.** The final stage of the pre-push entry and
+the decision `_lib/task-pr-handoff.md` Part B step 3 runs again when HEAD is
+not D run no remedy: they stop and report as they say, leave no handoff mark,
+and do not point to `/crosscheck`. On a heavy PR on Antigravity, the final
+stage is reached only after a first stage whose remedy was the merge check,
+since a first stage that reads `MISSING` hands off.
+
+**A git failure of the merge check.** When the merge check's range commands
+fail and it falls back to the standalone path ("The merge check", step 1),
+the standalone path on a heavy PR on Antigravity does not hand off: it
+records `not run agent-cannot-call` and goes on (the exception of launch
+entry step 2's first row). Handing off would loop: `/crosscheck` would find
+the last record a valid run record with only the merge waiting and print
+that no review is needed, and the command run again would stop at the same
+place. Stopping without a handoff is not taken either: task 0114 rejected a
+stop that has no way to go on. The merge commit then reaches the PR seen by
+no model, and the `not run` line in the PR description shows it.
+
+**How to stop.**
+
+1. Confirm `git status --short` is empty. When it is not, commit and discard
+   nothing, stop, and report the files that changed.
+2. When HEAD's message holds no handoff mark (a whole line, from the first
+   column, equal to `Cross-check review: handoff`, read as the checkpoint
+   mark is), make an empty commit (`git commit --allow-empty -F <file>`)
+   whose message holds the mark and a subject line of your own that starts
+   with no record line prefix. Before the commit, run the check of
+   `_lib/local-cli-review.md` step 7, "Mention check", on the message file.
+   When HEAD already holds the mark (the branch stopped here before), make no
+   commit, so marks do not pile up.
+3. Launch no worker, write no cross-check record, push nothing, open no PR,
+   and delete no commit of the branch. Stop the calling command and report
+   as below.
+
+**The report.** It holds these four items, with the real values, and the
+failure of the validity decision when there was one:
+
+- that the cross-check partial review of the heavy role cannot run on this
+  harness;
+- that the user opens Claude Code in the same worktree and, on the same
+  branch, runs `/crosscheck <COMMAND> <task>` (for example
+  `/crosscheck mkarch 0131`);
+- that the user then runs the same command again here, in the same worktree
+  (`/mkreq <issue>` or `/mkarch <task>`);
+- the name of the branch that stopped.
+
+**Claude Code does not enter it.** Its `cross-check` row has `Launch`
+`agent`, so launch entry step 2 does not apply to it.
+
+### Running again after the handoff
+
+Whether the command run again may go on, and how, is defined by
+`_lib/task-pr-handoff.md`, "Continuing after the handoff". This file defines
+only the mark and how the validity decision treats the run again:
+
+- **After `/crosscheck`.** The commits after `/crosscheck`'s record are its
+  own fixes, inside the seen range of its record commit, and that record
+  commit, which is empty. The checkpoint entry of the run again finds the
+  record valid and leaves the checkpoint mark, so the commits made after it
+  (CHECKS fixes and the like) do not invalidate the record and the run does
+  not stop here again.
+- **Without `/crosscheck`.** The checkpoint entry reads `MISSING` and stops
+  again as above, adding no second mark when HEAD holds one.
+- **When `/crosscheck` recorded `not run`.** That record is valid, as every
+  not-run record is at either side, so the run again opens the PR, whose
+  description shows the not-run line with its reason
+  (`_lib/task-pr-handoff.md` Part B step 3).
+- **Not the simple process's resume.** A branch with a handoff mark is
+  handled by "Continuing after the handoff" alone, and
+  `_lib/simple-process.md`, "Resuming a stopped run", handles only a branch
+  without one. A branch with a mark that fails a condition stops; it is not
+  resumed as a stopped simple-process run. A simple-process branch that
+  stopped at the handoff after writing its three documents goes on from
+  Part B without writing them again.
 
 ## The merge check
 
@@ -761,6 +868,7 @@ write a legacy line.
 | `Cross-check scope: out` | `Cross-check scope: out <location> (<reason>)` | each place left out |
 | `Cross-check finding:` | `Cross-check finding: <location> criterion=<criterion> kind=<kind> severity=<severity> local=<local> handling=<handling>[ (<reason>)][: <summary>]` | each cross-check finding, fixed and `invalid` ones included |
 | `Cross-check review: checkpoint` | `Cross-check review: checkpoint` | the checkpoint entry found a valid record ("Entry 3") |
+| `Cross-check review: handoff` | `Cross-check review: handoff` | the session stopped for the handoff ("The handoff stop") |
 | `Merge check: run` | `Merge check: run <MERGE> (model <model-id>; fixed <n>, rejected <n>, deferred <n>, unclear <n>, invalid <n>; <seconds>s, tokens <tokens>)` | the merge check's result went to the triage |
 | `Merge check: not run` | `Merge check: not run <MERGE> (<reason>[; <seconds>s, tokens <tokens>])` | the merge check's result did not go to the triage; the cost only when the subagent was called |
 | `Merge check scope:` | `Merge check scope: <location> (<criterion>)` | each place of the merge check's range list |
@@ -888,6 +996,9 @@ stands for:
   are that record's scope list and findings.
 - A `Cross-check review: checkpoint` line is not a record: it marks where a
   checkpoint found the record valid.
+- A `Cross-check review: handoff` line is not a record either: it marks where
+  a session stopped for the handoff ("The handoff stop"), and it does not
+  change which cross-check record is the last or whether it is valid.
 - A `Merge check: run` or `Merge check: not run` line is a **merge check
   record**, one per merge check. The `Merge check scope:` and `Merge check
   finding:` lines of the same commit are its range list and findings. They
