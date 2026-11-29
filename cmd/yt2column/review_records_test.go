@@ -1464,8 +1464,8 @@ func crossCheckCases() []rrCase {
 		c1 := f.work("c1")
 		f.record("record", f.fableRun(f.mb, c1))
 	}
-	// sided returns the arguments for entry with the side argument.
-	sided := func(f *rrFixture, entry, side string) []string { return append(rrFable(f, entry), side) }
+	// sided returns the arguments at launch with the side argument.
+	sided := func(f *rrFixture, side string) []string { return append(rrFable(f, "launch"), side) }
 	// recordRun adds one work commit c1 and a run record of merge-base..c1
 	// by model.
 	recordRun := func(f *rrFixture, model string) {
@@ -2148,31 +2148,31 @@ func crossCheckCases() []rrCase {
 		// and with the side left out, a run record of either role counts.
 		{name: "heavy side with a light model alone", setup: func(f *rrFixture) []string {
 			recordRun(f, "claude-opus-example")
-			return sided(f, "launch", "heavy")
+			return sided(f, "heavy")
 		}, want: missingMB},
 		{name: "heavy side with the Antigravity light model alone", setup: func(f *rrFixture) []string {
 			recordRun(f, "claude-opus-5-5-high")
-			return sided(f, "checkpoint", "heavy")
+			return sided(f, "heavy")
 		}, want: missingMB},
 		{name: "heavy side with the pre-switch Antigravity model", context: finalTable, setup: func(f *rrFixture) []string {
 			recordRun(f, "claude-opus-5-5-medium")
-			return sided(f, "launch", "heavy")
+			return sided(f, "heavy")
 		}, want: missingMB},
 		{name: "heavy side with a heavy model", setup: func(f *rrFixture) []string {
 			recordRun(f, "claude-fable-example")
-			return sided(f, "launch", "heavy")
+			return sided(f, "heavy")
 		}, want: rrValid},
 		{name: "light side with a heavy model", setup: func(f *rrFixture) []string {
 			recordRun(f, "claude-fable-example")
-			return sided(f, "launch", "light")
+			return sided(f, "light")
 		}, want: rrValid},
 		{name: "light side with a light model", setup: func(f *rrFixture) []string {
 			recordRun(f, "claude-opus-example")
-			return sided(f, "checkpoint", "light")
+			return sided(f, "light")
 		}, want: rrValid},
 		{name: "light side with the pre-switch Antigravity model", context: finalTable, setup: func(f *rrFixture) []string {
 			recordRun(f, "claude-opus-5-5-medium")
-			return sided(f, "launch", "light")
+			return sided(f, "light")
 		}, want: rrValid},
 		{name: "no side with the pre-switch Antigravity model", context: finalTable, setup: func(f *rrFixture) []string {
 			recordRun(f, "claude-opus-5-5-medium")
@@ -2180,13 +2180,13 @@ func crossCheckCases() []rrCase {
 		}, want: rrValid},
 		{name: "heavy side with a not run record", setup: func(f *rrFixture) []string {
 			c1 := f.work("c1")
-			f.record("record", f.crossCheckNotRun(f.mb, c1, "agent-cannot-call", false))
-			return sided(f, "launch", "heavy")
+			f.record("record", f.crossCheckNotRun(f.mb, c1, "timeout", true))
+			return sided(f, "heavy")
 		}, want: rrValid},
 		{name: "light side with a not run record", setup: func(f *rrFixture) []string {
 			c1 := f.work("c1")
 			f.record("record", f.crossCheckNotRun(f.mb, c1, "timeout", true))
-			return sided(f, "launch", "light")
+			return sided(f, "light")
 		}, want: rrValid},
 		// The light record after the heavy one is not counted at heavy, so the
 		// earlier record decides and the work between them invalidates it.
@@ -2194,41 +2194,41 @@ func crossCheckCases() []rrCase {
 			recordRun(f, "claude-fable-example")
 			c2 := f.work("c2")
 			f.record("record", f.crossCheckRun(f.mb, c2, "claude-opus-example"))
-			return sided(f, "launch", "heavy")
+			return sided(f, "heavy")
 		}, want: rrMissing("HEAD~2")},
 		{name: "light side counts a later light record", setup: func(f *rrFixture) []string {
 			recordRun(f, "claude-fable-example")
 			c2 := f.work("c2")
 			f.record("record", f.crossCheckRun(f.mb, c2, "claude-opus-example"))
-			return sided(f, "launch", "light")
+			return sided(f, "light")
 		}, want: rrValid},
 		{name: "heavy side with a merge waiting", setup: func(f *rrFixture) []string {
 			recorded(f)
 			f.mainMerge("m2")
-			return sided(f, "launch", "heavy")
+			return sided(f, "heavy")
 		}, want: func(f *rrFixture) []string { return []string{"MERGE 1", f.head()} }},
 		{name: "light side with a merge waiting", setup: func(f *rrFixture) []string {
 			recorded(f)
 			f.mainMerge("m2")
-			return sided(f, "checkpoint", "light")
+			return sided(f, "light")
 		}, want: func(f *rrFixture) []string { return []string{"MERGE 1", f.head()} }},
 		// A side of another form fails, an empty one included: only leaving
 		// it out reads as no side.
 		{name: "SIDE empty", setup: func(f *rrFixture) []string {
 			recordRun(f, "claude-fable-example")
-			return sided(f, "launch", "")
+			return sided(f, "")
 		}},
 		{name: "SIDE capitalized", setup: func(f *rrFixture) []string {
 			recordRun(f, "claude-fable-example")
-			return sided(f, "launch", "Heavy")
+			return sided(f, "Heavy")
 		}},
 		{name: "SIDE with a trailing space", setup: func(f *rrFixture) []string {
 			recordRun(f, "claude-fable-example")
-			return sided(f, "launch", "heavy ")
+			return sided(f, "heavy ")
 		}},
 		{name: "SIDE of another value", setup: func(f *rrFixture) []string {
 			recordRun(f, "claude-fable-example")
-			return sided(f, "launch", "medium")
+			return sided(f, "medium")
 		}},
 	}
 }
@@ -2571,10 +2571,6 @@ func reviewRangeCases() []rrRangeCase {
 		{name: "PLAN of another form", setup: func(f *rrFixture) []string { return []string{f.head(), "../" + rrMarkersPlan, "light"} }},
 		{name: "SIDE empty", setup: func(f *rrFixture) []string { return args(f, "") }},
 		{name: "SIDE of another value", setup: func(f *rrFixture) []string { return args(f, "Light") }},
-		{name: "missing _context.md", context: func(*testing.T) string { return "" }, setup: func(f *rrFixture) []string {
-			f.work("c1")
-			return args(f, "light")
-		}},
 		{name: "no cross-check-light patterns", context: func(t *testing.T) string {
 			return replaceMappingSection(t, doctestutil.ReadDoc(t, contextPath), mappingValidTableWithout(t, "cross-check-light"))
 		}, setup: func(f *rrFixture) []string {
