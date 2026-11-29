@@ -106,7 +106,7 @@
 
 ## 5. リスク管理 (Risk Management)
 
-- **技術的リスク（pre-commit 環境でのキャッシュ不一致）:** git フック実行時は `PATH` の先頭に `git --exec-path` が追加されるが、`01_requirements.md` §1 の事前確認でキャッシュヒットを確認済みである。実装時のコミットでも pre-commit フックが正常に通過することを確認する。
+- **技術的リスク（pre-commit 環境でのキャッシュ不一致）:** git フック実行時は `PATH` の先頭に `git --exec-path` が追加されるため、`PATH` を参照する 22 パッケージ（`cmd/yt2column`・`internal/fixprguard`・`internal/mergepr` など）は `make test` 直後でもテスト結果キャッシュを外して再実行される（`01_requirements.md` §1 実測 129.95 秒）。ビルドキャッシュは全パッケージで共有され、`PATH` を参照しない 43 パッケージは `(cached)` となる。これは受容するコストとして ADR-0038「結果」に記録済みであり、実装時のコミットで pre-commit フックが正常に通過することを確認する。
 - **スケジュールリスク:** 変更規模が 3 ファイルと小さく、計測も完了済みのためバッファは不要。
 
 ## 6. 実装チェックリスト (Implementation Checklist)

@@ -47,13 +47,14 @@ issue #1217 の手順に従い、`go test -tags test -count=1 ./...` と `go tes
 
 続けて、`make test`（`go test -tags test -race -v ./...` と `make test-parse-norace`）の直後に、`-v` なしと `-v` ありでキャッシュの共有を確認した。
 
-| 手順 | コマンド | real | user / sys | `(cached)` 件数 |
+| 手順 | コマンド | 実時間（real） | user / sys | `(cached)` 件数 |
 |---|---|---:|---:|---:|
 | 2a | `make test` | 91.79s | 233.09s / 488.88s | — |
 | 2b | `go test -tags test -race ./...`（`-v` なし、2a 直後） | 88.16s | 233.52s / 490.91s | 0 / 65 |
-| 2c | `go test -tags test -race -v ./...`（`-v` あり、2b 直後） | 3.52s | 2.37s / 8.50s | 65 / 65 |
+| 2c | `go test -tags test -race -v ./...`（`-v` あり、2b 直後、同一 `PATH`） | 3.52s | 2.37s / 8.50s | 65 / 65 |
+| 2d | `PATH="$(git --exec-path):$PATH" go test -tags test -race -v ./...`（git フック実行時の `PATH` を模擬） | 129.95s | 225.89s / 464.75s | 43 / 65 |
 
-`-v` は Go のテスト結果キャッシュの鍵に入るため、`-race` だけをそろえて `-v` を省くと 1 パッケージもキャッシュが効かない（0 / 65）。`-v` までそろえると全 65 パッケージがキャッシュにヒットし 3.52 秒で完了した。`PATH` の先頭に `git --exec-path` を足した状態（git フック実行時の `PATH` 変化を模擬）でもキャッシュヒット（`internal/secret`・`cmd/chief`・`internal/pipeline` がいずれも `(cached)`）を確認した。
+`-v` は Go のテスト結果キャッシュの鍵に入るため、`-race` だけをそろえて `-v` を省くと 1 パッケージもキャッシュが効かない（0 / 65）。同一 `PATH` で `-v` までそろえると全 65 パッケージがキャッシュにヒットし 3.52 秒で完了した。一方、git フック実行時のように `PATH` の先頭に `git --exec-path` が追加される環境では、ビルドキャッシュは全パッケージで共有されるものの、`PATH` を参照する 22 パッケージ（`cmd/yt2column`・`internal/fixprguard`・`internal/mergepr`・`internal/ytdlpsource`・`internal/chief` など）はテスト結果キャッシュを外して再実行され、残り 43 パッケージのみ `(cached)` となった（実時間 129.95 秒）。
 
 対応 issue: [#1217](https://github.com/isseis/yt2column/issues/1217)（関連: [#1206](https://github.com/isseis/yt2column/issues/1206)・[#1207](https://github.com/isseis/yt2column/issues/1207)・[#1208](https://github.com/isseis/yt2column/issues/1208)）
 
@@ -69,7 +70,7 @@ issue #1217 の手順に従い、`go test -tags test -count=1 ./...` と `go tes
 - **進め方:** 簡易な進め方（`simple`）をとる。変更が `.pre-commit-config.yaml`・ガードテスト・`CLAUDE.md`・ADR にとどまり、新しい仕組みを作らず、ADR-0038 の既存決定（`test-parse-norace` 等）を覆さないためである。人がこの推奨のとおりに選んだ。ADR: なし（進め方の選択はこのタスクの中で閉じる）。
 - **除外の判断:** 簡易な進め方の除外には当たらない。`docs/dev/security.md` の規則と前提、開発ツールの信頼の境界（`fixprguard`・`mergepr`）、外部依存のいずれも変更しないためである。ADR: なし。
 - **計測とキャッシュ確認のタイミング:** 要件定義の時点で先に実行し、実測値に基づいて方針を確定した。実装時までの条件分岐と手戻りを避けるためである。ADR: なし（タスク内の作業順序の選択）。
-- **フラグの統一範囲と内容:** `make test`・pre-commit の `go-test` フック・CI の `Test` ジョブを `-race` 付きにそろえ、pre-commit の `go-test` フックの `entry` を `go test -tags test -race -v ./...` に変更する（`Makefile` は変えない）。実測で `-race` の実時間増が平均 +10.8% に収まり、かつ `-v` をそろえることで `make test` 直後の pre-commit が全 65 パッケージでキャッシュヒット（3.52 秒）するためである。pre-commit は成功時の出力を抑止するため、`-v` を付けても通常時の出力ノイズは増えない。CI の `doc-guard` ジョブ（`.github/workflows/ci.yml:290-291`）は文書のみの PR でも走る軽量チェックであるため対象外とし、`-race` なしのまま残す。ADR: [ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md) を更新する（テスト実行経路ごとの `-race` の扱いは今後のタスクと複数設定ファイルを縛る主要決定であり、既存の `-race` なし例外と同じ ADR で一覧できるため）。
+- **フラグの統一範囲と内容:** `make test`・pre-commit の `go-test` フック・CI の `Test` ジョブを `-race` 付きにそろえ、pre-commit の `go-test` フックの `entry` を `go test -tags test -race -v ./...` に変更する（`Makefile` は変えない）。実測で `-race` の実時間増が平均 +10.8% に収まり、ビルドキャッシュが全パッケージで共有されるほか、同一 `PATH` では全 65 パッケージがテスト結果キャッシュにヒット（3.52 秒）し、git フックで `PATH` が変わる場合も `PATH` を読まない 43 パッケージがキャッシュにヒットするためである。pre-commit は成功時の出力を抑止するため、`-v` を付けても通常時の出力ノイズは増えない。CI の `doc-guard` ジョブ（`.github/workflows/ci.yml:290-291`）は文書のみの PR でも走る軽量チェックであるため対象外とし、`-race` なしのまま残す。ADR: [ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md) を更新する（テスト実行経路ごとの `-race` の扱いは今後のタスクと複数設定ファイルを縛る主要決定であり、既存の `-race` なし例外と同じ ADR で一覧できるため）。
 - **ガードテストの追加:** `.pre-commit-config.yaml` の `go-test` フックと `Makefile` の `test`・`test-ci` のフラグ一致を検証する Go のガードテストを追加する。片方だけの変更でキャッシュ共有や `-race` 検出が黙って壊れるのを防ぐためである。ADR: なし（確認手段の選択はこのタスクの中で閉じる）。
 - **計測結果の記録場所:** 計測結果とキャッシュ確認結果は本書（§1）に表として記録し、[ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md) に決定の根拠となる要約を記す。別ファイル（`04_investigation.md` 等）は作らない。ADR: なし（記録場所はこのタスクの中で閉じる）。
 
@@ -127,7 +128,7 @@ issue #1217 の手順に従い、`go test -tags test -count=1 ./...` と `go tes
 
 ### 4.1. 性能 (Performance)
 
-- `make test` の直後に pre-commit の `go-test` フック（`go test -tags test -race -v ./...`）を実行した場合、Go のビルドキャッシュとテスト結果キャッシュが共有されること（§1 の実測では全 65 パッケージが `(cached)` となり 3.52 秒で終了した）。
+- `make test` と pre-commit の `go-test` フック（`go test -tags test -race -v ./...`）の間で、Go のビルドキャッシュが全パッケージで共有されること。テスト結果キャッシュは、同一 `PATH` では全 65 パッケージ（§1 実測 3.52 秒）、git フック実行時のように `PATH` 先頭に `git --exec-path` が追加される環境では `PATH` を参照しない 43 パッケージで共有され、`PATH` を参照する 22 パッケージは再実行される（§1 実測 129.95 秒）。
 
 ### 4.2. セキュリティ (Security)
 
