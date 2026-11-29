@@ -103,7 +103,7 @@ judge() {
 
   # AC-05: changed files.
   echo "AC-05 changed files:"
-  cat "$out/names.txt" | cat -v | sed 's/^/  /'
+  cat -v "$out/names.txt" | sed 's/^/  /'
   while IFS=$'\t' read -r st path; do
     [[ $st == M || $st == A ]] || { bad "AC-05 status $st for $path"; continue; }
     case $path in
@@ -124,9 +124,9 @@ judge() {
       'diff --git '*) file=${line##* b/} ;;
       '+++'* | '---'* | '@@'*) ;;
       [+-]*)
-        if [[ $line =~ ^\+[[:space:]]*t\.Parallel\(\)[[:space:]]*$ ||
+        if [[ $line == $'+\tt.Parallel()' ||
           $line =~ ^\+[[:space:]]*//\ Serial:\  ||
-          $line =~ ^\+[[:space:]]*requireSerial\(t\)[[:space:]]*$ ]]; then
+          $line == $'+\trequireSerial(t)' ]]; then
           continue
         fi
         case $file in
