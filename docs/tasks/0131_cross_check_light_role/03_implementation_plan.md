@@ -303,10 +303,10 @@
 
 -   **変更するファイル:** `CLAUDE.md`、`docs/translation_glossary.md`、`docs/dev/adr/0050-fable-partial-review.md`
 -   **作業内容:**
-    -   [ ] `CLAUDE.md` の「Claude Commands」の一覧に `/crosscheck <command> <task>` を足し、部分レビューの段落（`:263-271`）に、2 つの役割の使い分けと Antigravity の引き継ぎを書く（設計書 3.10）。
-    -   [ ] `docs/translation_glossary.md` の「クロスチェックの部分レビュー」の行（`:204`）を 2 つの役割を述べる形にし、重い側の役割・軽い側の役割・引き継ぎの行を足す（設計書 3.10）。
-    -   [ ] ADR-0050 を、PR-1 と PR-2 の実装と照合する。下の `:203` の直し以外に、実装が設計書と違ったところがあれば、決定の変更に当たるものは `runplan.md` step 5 のとおり人に確認してから ADR を直し、経緯に 1 行を足す。違いがなければ、`:203` 以外は変えない（1.3）。
-    -   [ ] ADR-0050 の「結果」の「Antigravity での Claude 割り当て枠の消費とモデル系統の重なり」（`docs/dev/adr/0050-fable-partial-review.md:203`）の「`high` の消費は 0131 の設計で確かめる」を、設計書 1.4 で測った結果（小さな部分レビュー 1 回で、週の枠の 8.15 ポイント、5 時間の枠の 16.31 ポイント）を述べ、その消費を受け入れる形に直す。この直しは決定の変更として扱う（1.4）。`docs/dev/conventions/adr.md` の「History entries」の形で、経緯の末尾に 1 行を足す。日付はその行を書く日とし、要旨は「Antigravity の軽い側（`claude-opus-5-5-high`）の Claude 枠の消費を測り、小さな部分レビュー 1 回で週の枠の 8.15 ポイント、5 時間の枠の 16.31 ポイントの消費を受け入れる危険とした」とする。出典は、0131 設計書の「1.4. 実測の結果（H-01）」と本書の「1.4. 計画の際に決めたこと（2026-11-29）」とし、ADR からの相対リンク（`../../tasks/0131_cross_check_light_role/02_architecture.md` と `03_implementation_plan.md`）で示す。commit のメッセージに `Editorial correction:` の行は書かない。
+    -   [x] `CLAUDE.md` の「Claude Commands」の一覧に `/crosscheck <command> <task>` を足し、部分レビューの段落（`:263-271`）に、2 つの役割の使い分けと Antigravity の引き継ぎを書く（設計書 3.10）。
+    -   [x] `docs/translation_glossary.md` の「クロスチェックの部分レビュー」の行（`:204`）を 2 つの役割を述べる形にし、重い側の役割・軽い側の役割・引き継ぎの行を足す（設計書 3.10）。
+    -   [x] ADR-0050 を、PR-1 と PR-2 の実装と照合する。下の `:203` の直し以外に、実装が設計書と違ったところがあれば、決定の変更に当たるものは `runplan.md` step 5 のとおり人に確認してから ADR を直し、経緯に 1 行を足す。違いがなければ、`:203` 以外は変えない（1.3）。
+    -   [x] ADR-0050 の「結果」の「Antigravity での Claude 割り当て枠の消費とモデル系統の重なり」（`docs/dev/adr/0050-fable-partial-review.md:203`）の「`high` の消費は 0131 の設計で確かめる」を、設計書 1.4 で測った結果（小さな部分レビュー 1 回で、週の枠の 8.15 ポイント、5 時間の枠の 16.31 ポイント）を述べ、その消費を受け入れる形に直す。この直しは決定の変更として扱う（1.4）。`docs/dev/conventions/adr.md` の「History entries」の形で、経緯の末尾に 1 行を足す。日付はその行を書く日とし、要旨は「Antigravity の軽い側（`claude-opus-5-5-high`）の Claude 枠の消費を測り、小さな部分レビュー 1 回で週の枠の 8.15 ポイント、5 時間の枠の 16.31 ポイントの消費を受け入れる危険とした」とする。出典は、0131 設計書の「1.4. 実測の結果（H-01）」と本書の「1.4. 計画の際に決めたこと（2026-11-29）」とし、ADR からの相対リンク（`../../tasks/0131_cross_check_light_role/02_architecture.md` と `03_implementation_plan.md`）で示す。commit のメッセージに `Editorial correction:` の行は書かない。
 -   **完了条件:** `make test` と `make lint` が通る（`doc-guard` のテストを含む）。
 
 #### ステップ 4-3: AC-33 のスクリプトと PR-2 の確かめ
