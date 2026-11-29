@@ -58,7 +58,7 @@
 新しい型や公開インターフェースは追加しない。`cmd/yt2column/makefile_test.go` に追加する `TestPreCommitGoTestMatchesMakeTest` は次の 3 点を検証する。
 
 1. **`Makefile` の `test` ターゲットの 1 つ目の `go test` コマンド:** `makeDryRun(t, "test")` の出力から最初の `go test` 行を取り出し、その引数列が `-tags`、`test`、`-race`、`-v`、`./...` を含み、期待するコマンド列 `go test -tags test -race -v ./...` であることを確かめる（AC-01・AC-02）。
-2. **`.pre-commit-config.yaml` の `go-test` フック:** テストプロセスから `.pre-commit-config.yaml` を読み込み、`local` リポジトリの `id: go-test` ブロック内の `entry:` 値を抽出する。フックが見つからない・重複する・`entry:` が欠けている場合は失敗とし、`entry:` の値が `make test` の 1 つ目の `go test` コマンドと完全一致することを確かめる（AC-01・AC-04）。
+2. **`.pre-commit-config.yaml` の `go-test` フック:** テストプロセスから `.pre-commit-config.yaml` を読み込み、`local` リポジトリの `id: go-test` ブロック内のフィールドを取り出す。フックが見つからない・重複する・`entry:` が欠けている場合、フィールドが `id`・`name`・`entry`・`language`・`types`・`pass_filenames` 以外を含む場合、`language` が `system` でない場合、`types` が `[go]` でない場合、`pass_filenames` が `false` でない場合は失敗とし、`entry:` の値が `make test` の 1 つ目の `go test` コマンドと完全一致することを確かめる（AC-01・AC-04）。`args` は `entry` に引数を足し、`pass_filenames: true` はステージしたファイル名を足す。`files`・`exclude`・`stages` はフックが走る対象や時期を変え、`language` は `entry` をどの実行環境で走らせるかを変える。どれも `entry` だけを読む検査をすり抜けるため、フックのフィールド全体を見る。
 3. **`Makefile` の `test-ci` ターゲットの `go test` コマンド:** `makeDryRun(t, "test-ci")` の出力から `go test` 行を取り出し、`-tags`、`test`、`-race`、`-count=1`、`./...` が含まれることを確かめる（AC-02・AC-04）。
 
 ## 4. エラーハンドリング設計 (Error Handling Design)

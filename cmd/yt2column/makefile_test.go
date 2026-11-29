@@ -309,6 +309,160 @@ func TestMakeWasmCheck(t *testing.T) {
 	}
 }
 
+// preCommitGoTest is the id of the pre-commit hook that runs the Go tests when
+// a commit changes a Go file.
+const preCommitGoTest = "go-test"
+
+// firstGoTestArguments returns the arguments of the first `go test` line of a
+// make dry run and fails when the output has none.
+func firstGoTestArguments(t *testing.T, output, target string) []string {
+	t.Helper()
+	for line := range strings.Lines(output) {
+		fields := strings.Fields(line)
+		if len(fields) >= 2 && fields[0] == "go" && fields[1] == "test" {
+			return fields[2:]
+		}
+	}
+	t.Fatalf("make -n %s runs no go test command; output:\n%s", target, output)
+	return nil
+}
+
+// goTestHookFields is the field set the go-test hook may have. pre-commit
+// builds the command from entry plus args and, when pass_filenames is true, the
+// staged file names, so an added field could widen what runs (-count=1, the
+// file names) or narrow when it runs (files, exclude, stages). A field outside
+// this set is a failure, so it cannot be added without the guard's author
+// deciding what it means for the command, and the fields that decide where and
+// how the entry runs (language, types, pass_filenames) are also checked by
+// value.
+var goTestHookFields = []string{"id", "name", "entry", "language", "types", "pass_filenames"}
+
+// hookEntry returns the entry of the go-test hook of the file's `local`
+// repository, and fails when that repository or the hook is missing, the hook
+// appears more than once, repeats a field, has no entry, or has a field
+// goTestHookFields does not list or a value of language, types or
+// pass_filenames that changes how the hook runs. The hook's fields end at the
+// next list item at the hook's own indentation, so a multi-line value is read
+// as a field, and fails as one, instead of ending the hook.
+func hookEntry(t *testing.T, name, content, id string) string {
+	t.Helper()
+	lines := strings.Split(content, "\n")
+	local := -1
+	for i, line := range lines {
+		// A repository is one list item of the file's top-level list:
+		// "-   repo: local".
+		if item := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "-")); item == "repo: local" {
+			if local >= 0 {
+				t.Fatalf("%s: more than one local repository", name)
+			}
+			local = i
+		}
+	}
+	if local < 0 {
+		t.Fatalf("%s: no local repository", name)
+	}
+	// The local repository ends where the next top-level list item begins; its
+	// hooks are indented under it.
+	end := len(lines)
+	for i := local + 1; i < len(lines); i++ {
+		if line := lines[i]; !strings.HasPrefix(line, " ") && strings.HasPrefix(strings.TrimSpace(line), "-") {
+			end = i
+			break
+		}
+	}
+	idLine := -1
+	for i := local + 1; i < end; i++ {
+		// The id is the first key of the hook's list item: "-   id: <id>".
+		if strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(lines[i]), "-")) != "id: "+id {
+			continue
+		}
+		if idLine >= 0 {
+			t.Fatalf("%s: more than one hook with id %s", name, id)
+		}
+		idLine = i
+	}
+	if idLine < 0 {
+		t.Fatalf("%s: the local repository has no hook with id %s", name, id)
+	}
+	// A hook's fields are indented under its "-" item, so the next item at the
+	// item's own indentation ends the hook. Testing for "- " in the trimmed
+	// line instead would end it inside a multi-line value whose line starts
+	// with "- ", and the fields after it would never be checked.
+	itemIndent := len(lines[idLine]) - len(strings.TrimLeft(lines[idLine], " "))
+	fields := map[string]string{}
+	for _, line := range lines[idLine+1 : end] {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		if len(line)-len(strings.TrimLeft(line, " ")) <= itemIndent {
+			break // the next hook
+		}
+		key, value, ok := strings.Cut(trimmed, ":")
+		if !ok {
+			t.Fatalf("%s: hook %s: cannot read the field %q", name, id, trimmed)
+		}
+		key, value = strings.TrimSpace(key), strings.TrimSpace(value)
+		if _, repeated := fields[key]; repeated {
+			t.Fatalf("%s: hook %s has the field %s twice", name, id, key)
+		}
+		fields[key] = value
+	}
+	for key := range fields {
+		if !slices.Contains(goTestHookFields, key) {
+			t.Errorf("%s: hook %s has the field %q, want one of %v", name, id, key, goTestHookFields)
+		}
+	}
+	for key, want := range map[string]string{"language": "system", "types": "[go]", "pass_filenames": "false"} {
+		if got := fields[key]; got != want {
+			t.Errorf("%s: hook %s %s = %q, want %q", name, id, key, got, want)
+		}
+	}
+	entry, ok := fields["entry"]
+	if !ok {
+		t.Fatalf("%s: hook %s has no entry", name, id)
+	}
+	return entry
+}
+
+// TestPreCommitGoTestMatchesMakeTest checks that the pre-commit go-test hook
+// runs make test's first go test command. Go keys its build and test result
+// caches on the flags, so a flag that differs between the two splits the
+// caches and, without -race, drops the data race check from the commit; a
+// flag that differs in make test-ci changes what CI runs. The hook is checked
+// as a whole and only in the local repository: a field that appends to the
+// command (args), adds the staged file names (pass_filenames), or narrows when
+// it runs (files, exclude, stages) fails, as does a language, types, or
+// pass_filenames value that changes how it runs, because the entry alone no
+// longer says what runs. The hook is read
+// from `.pre-commit-config.yaml` in this process, so editing that file alone
+// cannot leave a cached pass behind.
+func TestPreCommitGoTestMatchesMakeTest(t *testing.T) {
+	const wantTest = "go test -tags test -race -v ./..."
+	if got := "go test " + strings.Join(firstGoTestArguments(t, makeDryRun(t, "test"), "test"), " "); got != wantTest {
+		t.Errorf("make test first go test command = %q, want %q", got, wantTest)
+	}
+
+	path := filepath.Join(repositoryRoot, ".pre-commit-config.yaml")
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read .pre-commit-config.yaml: %v", err)
+	}
+	if got := hookEntry(t, ".pre-commit-config.yaml", string(content), preCommitGoTest); got != wantTest {
+		t.Errorf(".pre-commit-config.yaml hook %s entry = %q, want %q", preCommitGoTest, got, wantTest)
+	}
+
+	args := firstGoTestArguments(t, makeDryRun(t, "test-ci"), "test-ci")
+	for _, want := range []string{"-race", "-count=1", "./..."} {
+		if !slices.Contains(args, want) {
+			t.Errorf("make test-ci go test arguments %q do not have %s", args, want)
+		}
+	}
+	if i := slices.Index(args, "-tags"); i < 0 || i+1 >= len(args) || args[i+1] != "test" {
+		t.Errorf("make test-ci go test arguments %q do not have -tags test", args)
+	}
+}
+
 // coverageCompareGoEnv is the go environment the coverage-compare recipes
 // must give go list and go build, so the user's go configuration cannot
 // change the build and nothing is fetched.
