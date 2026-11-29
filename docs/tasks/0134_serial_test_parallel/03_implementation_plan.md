@@ -100,7 +100,7 @@
 
 ### フェーズ 2: internal/mergepr の並列化（設計書 3.2〜3.4 節、F-002〜F-005）
 
-- [ ] **ステップ 2-1**: `newGitRepo` の環境の隔離
+- [x] **ステップ 2-1**: `newGitRepo` の環境の隔離
     - 変えるファイル: `internal/mergepr/test_helpers_git.go`、`newGitRepo` を使う `_test.go`
     - 設計書 3.3 節のとおりに、`newGitRepo` から `t.Setenv` をなくす。代わりに、隔離した環境（`HOME` と `XDG_CONFIG_HOME` の 2 つ）を作り、`gitRepo` が起動する git と、製品の処理に渡す runner の両方に使う。製品の処理の呼び出しのうち、設計書 3.3 節が並べる、並列にするテストの中のものだけを、この runner を通す形に変える。`readValues` と、直列に残すテストの中の呼び出しは変えない
     - 直列に残す `newGitRepo` のテスト（`TestReadRevisionProtocols`・`TestTrailerReadingIgnoresConfig`・`TestNewMergemainIgnoresTheCallersGitEnvironment`・`TestRangeLines`・`TestMergedLines`）のために、今の `newGitRepo` の動きをそのまま残したリポジトリの作り方を足し、これらのテストのリポジトリを作る呼び出しだけをそれに替える（設計書 3.3 節、AC-08・AC-11）
@@ -108,7 +108,7 @@
     - 製品の処理の呼び方を変えたテストを、変更の前と後の呼び方とともに 7.3 節に書く（AC-09）
     - コミットした内容の上で、要件書 AC-08 の 2 つの製品の処理を 1 つずつ一時的に壊し、対応するテストが失敗することを確かめる。壊し方は確かめた後に戻し、コミットしない。結果（確かめたコミット、壊し方、失敗したテスト）を 7.4 節に書く（AC-08）
     - 完了の条件: `go test -tags test -race ./internal/mergepr` が通る
-- [ ] **ステップ 2-2**: `internal/mergepr` のテストの並列化
+- [x] **ステップ 2-2**: `internal/mergepr` のテストの並列化
     - 変えるファイル: `internal/mergepr/*_test.go`・`internal/mergepr/test_helpers.go`
     - ファイルごとに設計書 3.4 節を確かめ、独立したトップレベルのテストに `t.Parallel()` を足す
     - 書いた直後の実行ファイルを起動するテストを探し、直列に残す（設計書 3.2 節・3.4 節）
@@ -121,7 +121,7 @@
 
 ### フェーズ 3: cmd/yt2column の並列化（設計書 3.2 節・3.4 節、F-002〜F-005）
 
-- [ ] **ステップ 3-1**: `cmd/yt2column` のテストの並列化
+- [x] **ステップ 3-1**: `cmd/yt2column` のテストの並列化
     - 変えるファイル: `cmd/yt2column/*_test.go`・`cmd/yt2column/test_helpers.go`
     - ファイルごとに設計書 3.4 節を確かめ、独立したトップレベルのテストに `t.Parallel()` を足す。`TestCrossCheckStateCheckBlock` はトップレベルに足すだけで、サブテストに分けない（要件書 1 章）
     - 同じテストの中でキャッシュのディレクトリのロックを 2 回以上取るテストを探す（1.4 節のロックの項）。当たるテストは直列に残す
@@ -135,10 +135,10 @@
 
 ### フェーズ 4: 計測と記録（AC-01〜AC-11）
 
-- [ ] **ステップ 4-1**: 安定性の確かめ
+- [x] **ステップ 4-1**: 安定性の確かめ
     - `go test -tags test -race -count=3 ./cmd/yt2column ./internal/mergepr` を実行し、終了コードと実行したコミットを 7.2 節に書く（AC-04）。失敗したテストは、設計書 1 章のとおり直列に戻して理由のコメントを書き、実行し直す。この後に 2 つのパッケージのテストが変わったとき（レビューの直し、`origin/main` の取り込み）は、変えた人が実行し直して 7.2 節を書き直す
     - 完了の条件: 7.2 節に終了コード 0 の記録がある
-- [ ] **ステップ 4-2**: 計測と記録
+- [x] **ステップ 4-2**: 計測と記録
     - 計測の前に、同じ機械でほかのテストやビルドなどの重い処理が走っていないかを人に尋ね、走っていないという答えを得てから計測する（要件書 AC-01）。`/runplan` のセッションからは、ほかの workspace の負荷を確かめられないためである。人の答えを記録に書く
     - `git fetch origin main` の後に、`compare.sh` を実行する。実行には 15 分前後かかり、SIGINT・SIGHUP・SIGTERM のどれかが無視された状態で始まると、計測の段は判定できないとして止まる（設計書 3.5 節）。止まったときや、セッションのコマンドの時間制限に収まらないときは、人に端末の前面で実行してもらい、その出力を受け取る
     - どの回かにテストが失敗したときは、設計書 3.5 節の「失敗した実行」のとおりにし、すべての実行を 7.0 節に書く
@@ -231,7 +231,25 @@
 
 ### 7.0. `compare.sh` の出力（AC-01・AC-03・AC-05・AC-06・AC-07・AC-11）
 
-ステップ 4-2 で書く。各回の実時間、2 つの中央値とその比、2 つのコミット、計測の間の負荷についての人の答え、各判定の結果、変わったファイルの一覧（`git diff --name-only` の出力）、直列のテストの一覧、`skip` になったテスト（signal のテストを含む）を書く。
+ステップ 4-2 で書いた。計測は、`137fb346aa2f7a0fdd237ecffe0ffb91c231bff6`（変更後）とマージベース `694c769f54107e489386ddb14405b7cbc880c2a2`（変更前）で、`_checks/compare.sh` の `all` を、クリーンな作業ツリーで、`PATH` の先頭を実の git にして実行した。計測の間の負荷について、人に尋ね、「ほかに重い処理は走っていない（機械は空いている）」という答えを得た（2026-11-29）。
+
+この実行の時点のスクリプトは、AC-01 を「90% 以下」で判定していた（`137fb346` の内容）。比は 0.928 で通らなかったため、人と相談し、AC-01 の基準を「変更前より短い」に変えた（1.3 節）。スクリプトの判定を変え、計測の段の出力はそのままで判定の段を実行し直した（`664199970b47f27b0e3cadc4b317692f6c625286`）。結果は `RESULT: PASS` である。計測の段の出力（各回の実時間）は次のとおり。
+
+```text
+run 1 base: 91.8s (go test exit 0)
+run 1 head: 83.3s (go test exit 0)
+run 2 base: 86.7s (go test exit 0)
+run 2 head: 85.2s (go test exit 0)
+run 3 base: 91.8s (go test exit 0)
+run 3 head: 90.0s (go test exit 0)
+AC-01 medians: base 91.8s head 85.2s ratio 0.928
+AC-03 names per run: 12273 (pass+skip), no fail in the six runs, the name sets are equal
+```
+
+-   AC-03 の `skip` になったテスト（signal のテストは含まない。6 件の signal のテストは `pass` だった）: `cmd/yt2column` の `TestOutPathInsideCacheDirCaseVariant`、`internal/cachelock` の `TestLockInheritedHelperProcess`、`internal/cmdrunner` の `TestEscapedDescendantHelperProcess`、`internal/snapshottest` の `TestChildScenario`、`internal/ytdlpsource` の `TestDetachedDescendantHelperProcess` と `TestExecutorHelperProcess`。
+-   AC-05: 変わったファイルは、`cmd/yt2column/` の `_test.go` 27 ファイルと `test_helpers.go`、`internal/mergepr/` の `_test.go` 5 ファイルと `test_helpers.go`・`test_helpers_git.go`、本タスクのディレクトリの下の 2 ファイル（`03_implementation_plan.md`、`_checks/compare.sh`）である。`git diff --name-only 137fb346 HEAD` は、本タスクのディレクトリの下のファイルだけである。
+-   AC-11: 許す種類のほかに表示した行は、`syscall.ForkLock` で守る 3 つのヘルパー（`cmd/yt2column` の `writeDeadcodeStub`・`writeRecordingMktemp`・`writeStubFile`）と `internal/mergepr` の `preReceive` の書き込み、`newGitRepo` を使う直列の 5 つのテストの `newGitRepo` から `newProcessEnvGitRepo` への替え、`TestTrailerReading` の `newGitCorrectionSource` から `r.CorrectionSource` への替え、`TestBaseCommitReadsTheRefItself` の `newGitRunner` から `r.Runner` への替え、`syscall` の import の追加だけである。`writeScript`（`internal/mergepr/test_helpers.go`）の同じ変更は `test_helpers.go` なので、この判定の対象外である。
+-   AC-06 の直列のテスト（AC-07）は、7.3 節に写した。
 
 ### 7.1. 一時スクリプトの記録（`_checks/compare.sh`）
 
@@ -250,30 +268,46 @@
     -   PR を作る前に、`/runplan` が 1 回実行する（ステップ 4-2）。人が端末で実行したときは、そう書く。
     -   その後にスクリプトか 2 つのパッケージのテストが変わったとき（レビューの直し、`origin/main` の取り込み）は、変えた人が実行し直す（`docs/dev/conventions/requirements_process.md`「Temporary script record」の「Rewriting」）。
 -   **テスト:** コミットしない。
--   **壊し方の記録:** 確かめたコミットは `bf7fd6038357ce3dd92f896652fae7f419906d7d`（`_checks/compare.sh` の内容）である。判定の段の入力は、テストのファイルに変更のない `e45aac8fc33b297fdbd6ce2a88f866e926796f2e` の計測の段の出力（マージベース `694c769f54107e489386ddb14405b7cbc880c2a2`）を複製して壊した。AC-06 だけは、直列のテストにコメントを足した作業ツリーのテストのファイルを壊した（変更前のテストのファイルでは、直列のテストが 232 件あり、判定は元から通らない）。各壊し方は確かめた後に戻し、コミットしていない。
-    -   AC-01: 変更後の 3 回の実時間を 50.0 秒にすると通り（比 0.566）、80.0 秒にすると `FAIL: AC-01`（終了コード 1）。
-    -   AC-03: 変更後の 2 回目の出力に `fail` の行を足すと `FAIL: AC-03`（終了コード 1）。変更後の 3 回目の出力から `TestCrossCheckStateCheckBlock` の行を除くと、名前の集合の差で `FAIL: AC-03`。変更後の 1 回目の出力を空にすると `UNDECIDABLE`（終了コード 2）。
+-   **壊し方の記録:** 確かめたコミットは `664199970b47f27b0e3cadc4b317692f6c625286`（`_checks/compare.sh` の最終の内容）である。レビューの直しと AC-01 の基準の変更でスクリプトを 3 回変えたので、そのたびに壊し方の確認をやり直し、最後の内容で全体を書き直した。判定の段の入力は、計測の段の出力（`137fb346`、マージベース `694c769f`）を複製して壊した。AC-06 だけは、直列のテストにコメントを足した作業ツリーのテストのファイルを壊した。各壊し方は確かめた後に戻し、コミットしていない。壊す前の入力では、`RESULT: PASS`（終了コード 0）になる。
+    -   AC-01: 変更後の 3 回の実時間を 99.0 秒にすると `FAIL: AC-01`（終了コード 1）。
+    -   AC-03: 変更後の 2 回目の出力に `fail` の行を足すと `FAIL: AC-03`。変更後の 3 回目の出力から `TestCrossCheckStateCheckBlock` の行を除くと、名前の集合の差で `FAIL: AC-03`。変更後の 2 回目の `go test` の終了コードを 2 にすると `FAIL: AC-03`。変更後の 1 回目の出力を空にすると `UNDECIDABLE`（終了コード 2）。
     -   AC-05: 変更したファイルの一覧に `M Makefile` を足すと `FAIL: AC-05`。`D cmd/yt2column/run_test.go` を足すと、状態の違反で `FAIL: AC-05`。
-    -   AC-11: 許さない種類の行（`cost_test.go` の `x := 1` から `x := 2` への変更）を足すと `FAIL: AC-11`。`t.Parallel()` と `// Serial: ` の行だけを足した差分では何も表示されない。
-    -   AC-06: `outpath_test.go` から `TestOutPathInsideCacheDir` の `// Serial: ` の行を除くと `FAIL: AC-06`。戻すとその件の失敗が消える。
+    -   AC-11: 許さない種類の行（`cost_test.go` の `x := 1` から `x := 2` への変更）を足すと `FAIL: AC-11`。サブテストの深さの `t.Parallel()`（タブ 2 つ）を足すと `FAIL: AC-11`。
+    -   AC-06: `outpath_test.go` から `TestOutPathInsideCacheDir` の `// Serial: ` の行を除くと `FAIL: AC-06`。
     -   計測の段: SIGINT を無視して始めると `UNDECIDABLE`（終了コード 2）。`/bin/bash`（3.2）で実行すると `UNDECIDABLE`（終了コード 2）。作業ツリーに変更があると `UNDECIDABLE`（終了コード 2）。
-    -   実行の中で、テストの名前の一部に、一時ディレクトリの乱数とコミット ID が入り、実行のたびに違うことが分かった（`TestNewStoreRejectsBadDir`・`TestBaseCommitReadsTheRefItself` のサブテスト）。名前の集合の比べ方の細部として、判定の段が 6 桁以上の数字と `-g` の後の 12 桁の 16 進数を伏せてから比べるようにした（設計書 3.5 節の判定の内容は変えない）。
--   **実行の記録:** ステップ 4-2 で書く。
+    -   テストの名前の一部（`TestNewStoreRejectsBadDir`・`TestBaseCommitReadsTheRefItself` のサブテスト）に、一時ディレクトリの乱数とコミット ID が入り、実行のたびに違うことが分かった。名前の集合の比べ方の細部として、判定の段が `-g` の後の 12 桁の 16 進数と 6 桁以上の数字をこの順に伏せてから比べるようにした（設計書 3.5 節の判定の内容は変えない）。
+-   **実行の記録:** 7.0 節に書いた。変更前の最初の実行（テストのファイルに変更のない `e45aac8f`）は、AC-01 と AC-06 が通らず、AC-03 と AC-05 が通ることを確かめた（比 1.033、AC-06 は 232 件）。PR の前の実行は、7.0 節のとおり `137fb346` の計測の段と `664199970b47` の判定の段である。AC-01 の基準を変えたとき、計測の段を測り直さなかった理由は、スクリプトの変更が判定の段の 1 行だけで、計測の段の出力を使い回せるからである。
 
 ### 7.2. `-race -count=3` の実行の記録
 
-ステップ 4-1 で書く。
+`go test -tags test -race -count=3 ./cmd/yt2column ./internal/mergepr` を、コミット `137fb346aa2f7a0fdd237ecffe0ffb91c231bff6`（テストのファイルは、この後変わっていない）で実行し、2 つのパッケージとも `ok`、終了コード 0 だった（`cmd/yt2column` 139.7 秒、`internal/mergepr` 68.8 秒）。
 
 ### 7.3. 直列に残したテストと、製品の処理の呼び方を変えたテスト
 
-ステップ 2-1・2-2・3-1 で書く。
+ステップ 2-1・2-2・3-1 で書いた。
 
--   直列に残したテストは、7.0 節の一覧を指し、理由の種類（環境変数と作業ディレクトリ、パッケージの変数、ロックの 2 回目の取得、書いた直後の実行ファイルの起動、共有のファイル、時間に依存する判定のどれか）ごとにまとめる。
--   製品の処理の呼び方を変えたテストは、テストの名前と、変更の前と後の呼び方を書く（AC-09）。
+-   直列に残したテスト（16 件。一覧は 7.0 節の `compare.sh` の出力のとおり）を、理由の種類ごとにまとめる。
+    -   環境変数と作業ディレクトリ: `cmd/yt2column` の `TestOutPathInsideCacheDir`・`TestRunExecutionPaths`（`t.Chdir`）。`internal/mergepr` の `TestReadRevisionProtocols`（`t.Setenv` の `GIT_DIR`）、`TestTrailerReadingIgnoresConfig`（`t.Chdir`）、`TestNewMergemainIgnoresTheCallersGitEnvironment`（`t.Chdir`・`t.Setenv`）、`TestMergeStopsAfterTheMergeKnown`（サブテストの `t.Setenv`）。これらは、`t.Parallel()` を足すと Go の `testing` が panic する。
+    -   プロセスの環境で製品の処理を呼ぶ確かめ: `internal/mergepr` の `TestRangeLines`・`TestMergedLines`。`newProcessEnvGitRepo` が `t.Setenv` を呼ぶので、これも `t.Parallel()` で panic する。
+    -   パッケージの変数: `internal/mergepr` の `TestPrepareRemovesWorkDirOnWriteFailure`・`TestPrepareReportsFailedRemovalOfPartialWorkDir`（`requireSerial`）。
+    -   書いた直後の実行ファイルの起動: `cmd/yt2column` の `TestRunEscapesUntrustedText`・`TestRunResumeFetchesTranscript`・`TestRunCostLinesBeforeLLM`・`TestRunTokenLinesBeforeLLM`・`TestSignalDuringYtDlp`・`TestSIGKILLWhileYtDlpRuns`（`requireSerial`）。`TestRunExecutionPaths` も、行が偽の `yt-dlp` を起動する。
+    -   ロックの 2 回目の取得: `TestSIGKILLWhileYtDlpRuns`（`waitForLockFree` の後に同じディレクトリで CLI を走らせる）。
+    -   共有のファイル・時間に依存する判定: 該当するテストはない。signal のテストの残り 5 件は、字幕のある cache で CLI を起動し、tripwire を起動しないので並列にし、`-race -count=3` で通った。
+-   製品の処理の呼び方を変えたテスト（AC-09）。
+    | テスト | 変更の前 | 変更の後 |
+    |---|---|---|
+    | `TestTrailerReading`（`corrections_test.go`） | `newGitCorrectionSource(t.TempDir())` | `r.CorrectionSource(t.TempDir())`（`newGitRepo` の隔離した環境の runner と環境） |
+    | `TestBaseCommitReadsTheRefItself`（`protocolcheck_test.go`） | `gitReader{run: newGitRunner(r.Dir)}` | `gitReader{run: r.Runner(r.Dir)}` |
+    | `TestCheckProtocolHistories`・`TestCheckProtocolSummary`・`TestCheckProtocolUnreadable`（`protocolcheck_test.go`） | `gitRepo.Check` が `newProtocolCheck(newGitRunner(dir))` | `gitRepo.Check` が `newProtocolCheck(r.Runner(dir))` |
+-   直列に残す `newGitRepo` のテスト 5 件（`TestReadRevisionProtocols`・`TestTrailerReadingIgnoresConfig`・`TestNewMergemainIgnoresTheCallersGitEnvironment`・`TestRangeLines`・`TestMergedLines`）は、リポジトリを作る呼び出しだけを `newGitRepo` から `newProcessEnvGitRepo` に替えた。判定と入力は変えていない。
+-   `newGitRepo` を使う並列のテストが製品の処理を直接呼ばないことは、機械では守れない（設計書 3.3 節の義務）。`gitRepo` の doc コメントと `cd46438d` のコミットメッセージに書いた。レビューで読む。
 
 ### 7.4. 製品の処理を壊した確かめの記録（AC-08）
 
-ステップ 2-1 で書く。この後に 3 つのテストか `test_helpers_git.go` が変わったとき（レビューの直し、`origin/main` の取り込み）は、変えた人が確かめ直して書き直す。
+ステップ 2-1 で書いた。確かめたコミットは `664199970b47f27b0e3cadc4b317692f6c625286` である（`cd46438d` で最初に確かめ、その後 `test_helpers_git.go` が変わったので確かめ直した）。壊し方は確かめた後に戻し、コミットしていない。
+
+-   `gitEnviron`（`internal/mergepr/runner.go`）が `cmdrunner.GitEnv(os.Environ())` の代わりに `os.Environ()` を返すようにした: `TestReadRevisionProtocols` と `TestNewMergemainIgnoresTheCallersGitEnvironment` が失敗した。
+-   `newTrailerRunner` が環境を狭めずに `env` をそのまま渡すようにした: `TestTrailerReadingIgnoresConfig` が失敗した（`HOME`・`XDG_CONFIG_HOME`・`repository` のサブテスト）。
 
 ## 8. 成功基準 (Success Criteria)
 
