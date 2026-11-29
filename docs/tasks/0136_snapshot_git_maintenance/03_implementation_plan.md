@@ -109,7 +109,7 @@
 - [x] ステップ 1-2: `cmd/yt2column` の `gitFixture` で自動メンテナンスを無効化し、テストと壊し確認を完了した
 - [x] ステップ 1-3: `_checks/check_scope.sh` の作成・壊し確認・実行、3 回繰り返し実行、`make test && make lint` を完了した
 - [x] PR を作成した: https://github.com/isseis/yt2column/pull/1221
-- [ ] PR がマージされた
+- [x] PR がマージされた
 
 ## 7. 受け入れ基準の検証 (Acceptance Criteria Verification)
 
