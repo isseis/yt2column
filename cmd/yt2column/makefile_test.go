@@ -327,9 +327,19 @@ func firstGoTestArguments(t *testing.T, output, target string) []string {
 	return nil
 }
 
+// goTestHookFields is the field set the go-test hook may have. pre-commit
+// builds the command from entry plus args and, when pass_filenames is true, the
+// staged file names, so an added field could widen what runs (-count=1, the
+// file names) or narrow when it runs (files, exclude, stages). A field outside
+// this set is a failure, so it cannot be added without the guard's author
+// deciding what it means for the command.
+var goTestHookFields = []string{"id", "name", "entry", "language", "types", "pass_filenames"}
+
 // hookEntry returns the entry of the pre-commit hook with the given id and
-// fails when the hook is missing, appears more than once, or has no entry.
-// The hook's fields end where the next list item of the file begins.
+// fails when the hook is missing, appears more than once, repeats a field, has
+// no entry, or has a field goTestHookFields does not list or a value of types
+// or pass_filenames that changes what the hook runs. The hook's fields end
+// where the next list item of the file begins.
 func hookEntry(t *testing.T, name, content, id string) string {
 	t.Helper()
 	lines := strings.Split(content, "\n")
@@ -347,8 +357,7 @@ func hookEntry(t *testing.T, name, content, id string) string {
 	if idLine < 0 {
 		t.Fatalf("%s: no hook with id %s", name, id)
 	}
-	entries := 0
-	entry := ""
+	fields := map[string]string{}
 	for _, line := range lines[idLine+1:] {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
@@ -357,15 +366,30 @@ func hookEntry(t *testing.T, name, content, id string) string {
 		if strings.HasPrefix(line, "- ") {
 			break // the next hook or repository
 		}
-		value, ok := strings.CutPrefix(line, "entry:")
+		key, value, ok := strings.Cut(line, ":")
 		if !ok {
-			continue
+			t.Fatalf("%s: hook %s: cannot read the field %q", name, id, line)
 		}
-		entries++
-		entry = strings.TrimSpace(value)
+		key, value = strings.TrimSpace(key), strings.TrimSpace(value)
+		if _, repeated := fields[key]; repeated {
+			t.Fatalf("%s: hook %s has the field %s twice", name, id, key)
+		}
+		fields[key] = value
 	}
-	if entries != 1 {
-		t.Fatalf("%s: hook %s has %d entry lines, want exactly one", name, id, entries)
+	for key := range fields {
+		if !slices.Contains(goTestHookFields, key) {
+			t.Errorf("%s: hook %s has the field %q, want one of %v", name, id, key, goTestHookFields)
+		}
+	}
+	if got := fields["types"]; got != "[go]" {
+		t.Errorf("%s: hook %s types = %q, want %q", name, id, got, "[go]")
+	}
+	if got := fields["pass_filenames"]; got != "false" {
+		t.Errorf("%s: hook %s pass_filenames = %q, want false", name, id, got)
+	}
+	entry, ok := fields["entry"]
+	if !ok {
+		t.Fatalf("%s: hook %s has no entry", name, id)
 	}
 	return entry
 }
@@ -374,7 +398,10 @@ func hookEntry(t *testing.T, name, content, id string) string {
 // runs make test's first go test command. Go keys its build and test result
 // caches on the flags, so a flag that differs between the two splits the
 // caches and, without -race, drops the data race check from the commit; a
-// flag that differs in make test-ci changes what CI runs. The hook is read
+// flag that differs in make test-ci changes what CI runs. The hook is checked
+// as a whole: a field that appends to the command (args), adds the staged file
+// names (pass_filenames), or narrows when it runs (files, exclude, stages)
+// fails, because the entry alone no longer says what runs. The hook is read
 // from `.pre-commit-config.yaml` in this process, so editing that file alone
 // cannot leave a cached pass behind.
 func TestPreCommitGoTestMatchesMakeTest(t *testing.T) {

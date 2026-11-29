@@ -56,7 +56,7 @@
 - **変更対象ファイル:** `cmd/yt2column/makefile_test.go`
 - **作業内容:**
   - [x] `cmd/yt2column/makefile_test.go` に `TestPreCommitGoTestMatchesMakeTest` を追加する（`02_architecture.md` §3.2）。`makeDryRun(t, "test")` と `makeDryRun(t, "test-ci")` を再利用し、テストプロセスから `.pre-commit-config.yaml` を直接読み込む。
-  - [x] 次の 3 点を検証する: (1) `make test` の 1 つ目の `go test` コマンドが `go test -tags test -race -v ./...` であること、(2) `.pre-commit-config.yaml` の `id: go-test` フックが一意に見つかり、その `entry` が `make test` の 1 つ目の `go test` コマンドと完全一致すること、(3) `make test-ci` の `go test` コマンドが `-tags`・`test`・`-race`・`-count=1`・`./...` を含むこと。
+  - [x] 次の 3 点を検証する: (1) `make test` の 1 つ目の `go test` コマンドが `go test -tags test -race -v ./...` であること、(2) `.pre-commit-config.yaml` の `id: go-test` フックが一意に見つかり、その `entry` が `make test` の 1 つ目の `go test` コマンドと完全一致し、フックのフィールドが `id`・`name`・`entry`・`language`・`types`・`pass_filenames` に限られ、`types` が `[go]`、`pass_filenames` が `false` であること（`args` などの、実効のコマンドや実行条件を変えるフィールドを黙って足せないようにするため）、(3) `make test-ci` の `go test` コマンドが `-tags`・`test`・`-race`・`-count=1`・`./...` を含むこと。
   - [x] 壊し確認を行う: 一時的に `.pre-commit-config.yaml` の `go-test` から `-race` を外した場合、`-v` を外した場合、および `Makefile` の `test-ci` から `-race` を外した場合に、`go test -tags test -run '^TestPreCommitGoTestMatchesMakeTest$' ./cmd/yt2column` が失敗することを確認し、元に戻した上でコミットメッセージに記録する。
 - **完了条件:**
   - `go test -tags test -race -count=1 -run '^TestPreCommitGoTestMatchesMakeTest$' ./cmd/yt2column` が通ること。
@@ -121,7 +121,7 @@
 | AC | 要件の要約 | 種別 | 検証箇所・方法 | 対応ステップ |
 |---|---|---|---|---|
 | AC-01 | `.pre-commit-config.yaml` の `go-test` が `go test -tags test -race -v ./...` で `make test` と一致 | `test` | `cmd/yt2column/makefile_test.go::TestPreCommitGoTestMatchesMakeTest` | 1-1, 1-2 |
-| AC-02 | `make test` と `make test-ci` が `-race` 付き、`test-parse-norace` と `doc-guard` は `-race` なしのまま | `test`, `diff` | `cmd/yt2column/makefile_test.go::TestPreCommitGoTestMatchesMakeTest`、`internal/transcript/makefile_test.go::TestMakeTestParseNorace`、`internal/transcript/makefile_test.go::TestCIRunsParseNorace`、および `Diff record (AC-02)`（`Makefile`・`.github/workflows/ci.yml` の差分が空であることの確認） | 1-2, 1-4 |
+| AC-02 | `make test` と `make test-ci` が `-race` 付き、`test-parse-norace` と `doc-guard` は `-race` なしのまま | `test`, `diff` | `cmd/yt2column/makefile_test.go::TestPreCommitGoTestMatchesMakeTest`、`internal/transcript/makefile_test.go::TestMakeTestParseNorace`、`internal/transcript/makefile_test.go::TestCIRunsParseNorace`、および `Diff record (AC-02)`（`Makefile`・`.github/workflows/ci.yml` の記録済み差分読み取り。差分が空であることの確認） | 1-2, 1-4 |
 | AC-03 | `.pre-commit-config.yaml` の差分が `go-test` の `entry` 行と直近コメントに限られる | `diff` | `Diff record (AC-03)`（`.pre-commit-config.yaml` の記録済み差分読み取り） | 1-1, 1-4 |
 | AC-04 | ガードテストが 3 経路の不一致で失敗し、`make test` と `doc-guard` で実行される | `test` | `cmd/yt2column/makefile_test.go::TestPreCommitGoTestMatchesMakeTest`（壊し確認を含む）、`make test`、および `doc-guard` 相当コマンド | 1-2, 1-4 |
 | AC-05 | `CLAUDE.md` に pre-commit の `-tags test -race -v ./...` とキャッシュ共有が反映されている | `manual` | PR レビューでの目視確認（自然言語の記述のみのため） | 1-3 |
