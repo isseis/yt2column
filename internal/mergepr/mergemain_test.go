@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/isseis/yt2column/internal/cmdrunner"
@@ -790,7 +791,14 @@ func preReceive(t *testing.T, k *takeIn, script string) {
 	if err := os.MkdirAll(dir, testRepoDirMode); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "pre-receive"), []byte("#!/bin/sh\n"+script+"\n"), 0o700); err != nil { //nolint:gosec // the hook must be executable
+	// The write holds syscall.ForkLock for reading, so no other test's fork
+	// can copy the open file descriptor into a child process before the file
+	// is closed; such a copy makes the later exec of the hook fail with
+	// ETXTBSY on Linux. os/exec holds the lock for writing while it forks.
+	syscall.ForkLock.RLock()
+	err := os.WriteFile(filepath.Join(dir, "pre-receive"), []byte("#!/bin/sh\n"+script+"\n"), 0o700) //nolint:gosec // the hook must be executable
+	syscall.ForkLock.RUnlock()
+	if err != nil {
 		t.Fatal(err)
 	}
 }
@@ -1236,6 +1244,7 @@ func TestMergemainPushAfterItLandedAsksNoRestore(t *testing.T) {
 // environment names another one. Every git call drops the GIT_* variables, so
 // a GIT_DIR, GIT_WORK_TREE, or GIT_CONFIG_GLOBAL set by the caller cannot
 // point a take-in check at another repository.
+// Serial: it calls t.Chdir and t.Setenv, and builds its repository with newProcessEnvGitRepo, which changes HOME.
 func TestNewMergemainIgnoresTheCallersGitEnvironment(t *testing.T) {
 	r := newProcessEnvGitRepo(t)
 	head := r.Commit("initial", map[string]string{"a.md": "a\n"})

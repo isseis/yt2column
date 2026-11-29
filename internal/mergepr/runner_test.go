@@ -8,6 +8,7 @@ import (
 )
 
 func TestOSRunnerReturnsOutput(t *testing.T) {
+	t.Parallel()
 	script := writeScript(t, "#!/bin/sh\nprintf 'hello'\n")
 	out, err := NewOSRunner().Run(t.Context(), script)
 	if err != nil {
@@ -19,6 +20,7 @@ func TestOSRunnerReturnsOutput(t *testing.T) {
 }
 
 func TestOSRunnerReportsFailure(t *testing.T) {
+	t.Parallel()
 	script := writeScript(t, "#!/bin/sh\nprintf 'boom' >&2\nexit 3\n")
 	_, err := NewOSRunner().Run(t.Context(), script)
 	if err == nil {
