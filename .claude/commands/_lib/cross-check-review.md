@@ -20,7 +20,7 @@ This file defines the procedure once. It has four entry points:
 | Launch | `_lib/local-cli-review.md` step 1, when CROSS_CHECK is given, before the first attempt | Decides whether a valid record exists ("The validity decision"); when none does and the decision is not `MERGE`, builds the scope list, takes the state, and launches the cross-check worker in the background, or decides why it does not run |
 | Collection | `_lib/local-cli-review.md`, before the triage of the first attempt (also when the first attempt is `none`) | Waits for the cross-check worker, checks the state, the model, and the output, and returns the findings for the triage |
 | Checkpoint | `runplan.md` step 5a and step 8, before the green gate; `_lib/task-pr-handoff.md` Part B step 1.5, before CHECKS | Decides whether a valid record exists; on `MISSING` or `MERGE`, runs the remedy (the standalone path or the merge check), or stops for the handoff ("The handoff stop"), checks again, and on `VALID` leaves the checkpoint mark |
-| Pre-push | `_lib/task-pr-handoff.md` Part B step 2.6, after CHECKS and step 2.5, right before push | Two stages: the first decides whether a valid record exists (returning `D` on `VALID`, otherwise running the remedy); the final stage, after the caller's re-checks, decides again and returns `D` on `VALID` or stops without pushing |
+| Pre-push | `_lib/task-pr-handoff.md` Part B step 2.6, after CHECKS and step 2.5, right before push | Two stages: the first decides whether a valid record exists (returning `D` on `VALID`, otherwise running the remedy or stopping for the handoff); the final stage, after the caller's re-checks, decides again and returns `D` on `VALID` or stops without pushing |
 
 Two task PRs pass CROSS_CHECK to the local CLI review: a task-document PR
 (`_lib/task-pr-handoff.md` Part B step 1) and the last phase group of an
@@ -73,6 +73,9 @@ that is not in the table is a mistake in the procedure: launch no worker,
 run no validity decision, write no record, and stop the calling command,
 reporting the value; never read it as either side.
 
+Every entry looks COMMAND up in this table first, before the validity
+decision, so a COMMAND outside it never reaches the script.
+
 In this file, "the PR kind's role" is the Role of COMMAND's row, and "the
 PR kind's role row" is this harness's row of `_context.md`, "Harness model
 mapping", with that Role.
@@ -86,7 +89,9 @@ SELF_REJECTED = the findings steps 7 and 7.5 rejected in this session
 (empty when the session runs the checkpoint alone); `_lib/task-pr-handoff.md`
 Part B passes its caller's CROSS_CHECK.
 
-The collection entry and the standalone path return:
+The launch entry returns nothing to its caller but `HANDOFF` when it stops
+for the handoff ("The handoff stop"), with no RANGE or STATUS. The
+collection entry and the standalone path return:
 
 | Output | Meaning |
 |---|---|
@@ -231,7 +236,7 @@ neither the merge-base nor a commit of `origin/main..HEAD`.
 
    | Case | Handling |
    |---|---|
-   | This harness has the PR kind's role row, and its `Launch` is `none` (the heavy role on Antigravity) | The handoff: return `HANDOFF` to the caller and write no `not run` record ("The handoff stop"). The exception is this path run by "The merge check" after a git failure, which records `not run agent-cannot-call` as the next row does ("The handoff stop") |
+   | This harness has the PR kind's role row, and its `Launch` is `none` (the heavy role on Antigravity) | The handoff: return `HANDOFF` to the caller and write no `not run` record ("The handoff stop"). The exception is the standalone path run as the fallback of "The merge check" step 1 (its git failure), which records `not run agent-cannot-call` as the next row does ("The handoff stop") |
    | This harness has no row for that role, or the adapter cannot launch its worker in this context (`_lib/harness.md`, "OpenCode Fallback Rules", or an adapter's rule for a context without its worker launcher; for example `/runplan` running on OpenCode, or a nested `invoke_subagent`) | STATUS is `not run agent-cannot-call`, and the collection entry returns it with RANGE, no COST, and the scope list left out |
 3. When this session launched a cross-check worker or a timer in an earlier
    run that may still be running, stop them as the adapter's `pinned-worker`
@@ -427,7 +432,7 @@ has `Launch` `none` (launch entry step 2, its first row):
 | Place | What happens |
 |---|---|
 | The launch entry, in the local CLI review of `_lib/task-pr-handoff.md` Part B step 1 | Launch no worker and return `HANDOFF`. The collection entry does nothing, and the local CLI review goes on as without CROSS_CHECK and makes its record commit, which holds no cross-check line. It returns `HANDOFF` to its caller, and Part B step 1 runs "How to stop" below before the README sync |
-| The checkpoint entry (Part B step 1.5) | Run no standalone path; run "How to stop" below |
+| The checkpoint entry (Part B step 1.5), at its first decision (Entry 3 step 1) | Run no standalone path; run "How to stop" below |
 | The first stage of the pre-push entry (Part B step 2.6) | The same as the checkpoint entry |
 
 `VALID` and `MERGE` are not a handoff; the merge check of `MERGE` runs, as
@@ -437,12 +442,14 @@ also gives what "The validity decision" kept: that the decision failed, its
 reason, the first line of the output, and what the script wrote to standard
 error, so the user can look at the cause before running `/crosscheck`.
 
-**Stops that are not a handoff.** The final stage of the pre-push entry and
-the decision `_lib/task-pr-handoff.md` Part B step 3 runs again when HEAD is
-not D run no remedy: they stop and report as they say, leave no handoff mark,
-and do not point to `/crosscheck`. On a heavy PR on Antigravity, the final
-stage is reached only after a first stage whose remedy was the merge check,
-since a first stage that reads `MISSING` hands off.
+**Stops that are not a handoff.** The second decision of the checkpoint
+entry (after its remedy, Entry 3 step 2), the final stage of the pre-push
+entry, and the decision `_lib/task-pr-handoff.md` Part B step 3 runs again
+when HEAD is not D run no remedy: they stop and report as they say, leave no handoff mark,
+and do not point to `/crosscheck`. On a heavy PR on Antigravity, the checkpoint's
+second decision and the pre-push final stage are reached only after a
+remedy that was the merge check, since a first decision that reads
+`MISSING` hands off.
 
 **A git failure of the merge check.** When the merge check's range commands
 fail and it falls back to the standalone path ("The merge check", step 1),
@@ -709,9 +716,10 @@ part is a summary:
   - where the change alters a decision or a value, search the whole range
     for text that still states the old one;
   - confirm each claim about how an outside tool, API, or service behaves by
-    a local experiment outside the work tree, within the constraints above
-    (no network, no real service); when a claim cannot be confirmed locally,
-    say so in the finding;
+    a local experiment outside the work tree where one is possible, within
+    the constraints above (no network, no real service), and by the role's
+    other sources otherwise; when a claim cannot be confirmed locally, say
+    so in the finding;
   - try to build an input that makes a check or a test pass when it should
     fail;
   - for each choice the documents do not settle, trace whether a human's
@@ -907,7 +915,9 @@ The values of the cross-check lines:
   passed), `wrong-model` (another model, or a model declaration of another
   form), `unreadable` (the rest of the output is of another form),
   `agent-cannot-call` (this harness cannot run the worker of the PR kind's
-  role, as the second row of launch entry step 2 says).
+  role, as the second row of launch entry step 2 says, or the exception of
+  its first row: the standalone path run as the fallback of "The merge
+  check" on a PR whose role row has `Launch` `none`).
 - `<criterion>`: `trust-boundary`, `prior-docs`, `external-claim`,
   `undecided-choice`, `exclusion-error` (a place left out wrongly), or
   `unreadable`. A finding takes the criterion of the scope line whose place

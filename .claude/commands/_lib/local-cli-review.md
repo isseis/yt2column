@@ -243,8 +243,9 @@ convergence rules are in `.claude/commands/_lib/review-subagent-pattern.md`.
    - the fixed, rejected, `deferred`, and `unclear` findings;
    - with CROSS_CHECK, the cross-check partial review's RANGE, STATUS, COST, the counts
      of its findings by handling, OUTPUT_FILE, and the cross-check lines; with no
-     launch, that a valid record covered the branch or `MERGE` deferred the
-     check.
+     launch, that a valid record covered the branch, that `MERGE` deferred
+     the check, or that the launch entry returned `HANDOFF` (the PR kind's
+     role cannot run on this harness);
    - **HANDOFF**, a declared value apart from the text above: `HANDOFF` when
      the launch entry returned it (`_lib/cross-check-review.md`, "The
      handoff stop"), and nothing otherwise. The caller decides whether to

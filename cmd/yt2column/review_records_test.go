@@ -1198,8 +1198,12 @@ func patternOverlapCases(t *testing.T, realContext string) []patternOverlapCase 
 			"| `Antigravity` | `cross-check` | `swarm` | `m` | `"+pattern+"` |")
 	}
 	table := func(s string) string { return replaceMappingSection(t, realContext, s) }
-	literalLight := replaceContextRow(t, heavy("claude-opus-5-5-high"), lightRow,
-		"| `Claude Code` | `cross-check-light` | `agent` | `opus` | `claude-opus-5-5` |")
+	// literal makes every light pattern a literal, so a heavy pattern can
+	// meet one only through the literal checks.
+	literal := func(heavyPattern string) string {
+		return replaceContextRow(t, heavy(heavyPattern), lightRow,
+			"| `Claude Code` | `cross-check-light` | `agent` | `opus` | `claude-opus-5-5` |")
+	}
 	return []patternOverlapCase{
 		{"real _context.md accepted", realContext, false},
 		{"prefix and prefix overlap", table(heavy("claude-opus-x*")), true},
@@ -1208,7 +1212,8 @@ func patternOverlapCases(t *testing.T, realContext string) []patternOverlapCase 
 		{"literal and prefix overlap", table(heavy("claude-opus-5-5-medium")), true},
 		{"literal equal to a prefix's stem accepted", table(heavy("claude-opus-")), false},
 		{"literal with a 49-character suffix accepted", table(heavy("claude-opus-" + strings.Repeat("a", 49))), false},
-		{"literal and literal overlap", table(literalLight), true},
+		{"literal and literal overlap", table(literal("claude-opus-5-5-high")), true},
+		{"prefix and literal overlap", table(literal("claude-opus-5-5-*")), true},
 	}
 }
 
@@ -1619,7 +1624,8 @@ func crossCheckCases() []rrCase {
 		}, want: func(f *rrFixture) []string { return []string{"MISSING " + f.mb} }},
 		// After /crosscheck: its fix and record commit follow the handoff
 		// mark, the run again leaves the checkpoint mark, and a CHECKS fix
-		// after that mark does not invalidate the record.
+		// after that mark does not invalidate the record. It pins the run
+		// again of the handoff on checkpoint rule 3, not the mark itself.
 		{name: "handoff, crosscheck, checkpoint mark, and a fix", setup: func(f *rrFixture) []string {
 			f.work("c1")
 			f.record("handoff", f.forms.handoff)
@@ -2821,20 +2827,6 @@ var reviewRecordsNames = []string{
 	".claude/commands/_lib/review-records.sh", "_lib/review-records.sh", "<records-script>",
 }
 
-// TestReviewRecordsCallSite checks that the command documents run the review
-// records script only as origin/main's copy: every line of a backquote-fenced
-// block that names the script or its placeholder is the write-out or a run,
-// and every code span that names them is the name alone. Running the work
-// tree's copy would let the branch under review change the decision that
-// lets it skip a PR review or a cross-check partial review. The cross-check
-// mode is run only by its own name, never by its compatibility alias fable.
-// task-pr-handoff.md's Part B step 2.5 and step 3, runpr.md's step 3, and
-// cross-check-review.md's
-// validity decision, which the launch, checkpoint, and pre-push entries run,
-// have the reading of the reference, the write-out, and the run on
-// consecutive lines, so a renamed form does not pass by matching nothing.
-// A line that names neither the script nor its placeholder, or a block
-// fenced otherwise, is out of its reach.
 // TestCrossCheckKindTable checks the values of the PR kind table of
 // cross-check-review.md against what reads them: each Role must be a Role of
 // the real _context.md's "Harness model mapping" table, so no PR kind names
@@ -2859,6 +2851,9 @@ func TestCrossCheckKindTable(t *testing.T) {
 		t.Fatal(`_context.md has no "Harness model mapping" table`)
 	}
 	mappingRoleCol := doctestutil.ColumnIndex(mapping[0], "Role")
+	if mappingRoleCol < 0 {
+		t.Fatal(`_context.md's "Harness model mapping" table has no Role column`)
+	}
 	roles := make(map[string]struct{})
 	for _, row := range mapping[1:] {
 		roles[doctestutil.StripBackticks(row[mappingRoleCol])] = struct{}{}
@@ -2868,6 +2863,9 @@ func TestCrossCheckKindTable(t *testing.T) {
 		if b.name == "path-bash" {
 			bash = b
 		}
+	}
+	if bash.name == "" {
+		t.Fatal("scriptBashes returned no path-bash")
 	}
 	form := seenRangeForm(t)
 	for _, row := range table[1:] {
@@ -2885,6 +2883,20 @@ func TestCrossCheckKindTable(t *testing.T) {
 	}
 }
 
+// TestReviewRecordsCallSite checks that the command documents run the review
+// records script only as origin/main's copy: every line of a backquote-fenced
+// block that names the script or its placeholder is the write-out or a run,
+// and every code span that names them is the name alone. Running the work
+// tree's copy would let the branch under review change the decision that
+// lets it skip a PR review or a cross-check partial review. The cross-check
+// mode is run only by its own name, never by its compatibility alias fable.
+// task-pr-handoff.md's Part B step 2.5 and step 3, runpr.md's step 3, and
+// cross-check-review.md's
+// validity decision, which the launch, checkpoint, and pre-push entries run,
+// have the reading of the reference, the write-out, and the run on
+// consecutive lines, so a renamed form does not pass by matching nothing.
+// A line that names neither the script nor its placeholder, or a block
+// fenced otherwise, is out of its reach.
 func TestReviewRecordsCallSite(t *testing.T) {
 	for _, rel := range doctestutil.CommandDocs(t, repositoryRoot) {
 		blockLines, spans := codeTexts(doctestutil.ReadDoc(t, filepath.Join(repositoryRoot, rel)))
