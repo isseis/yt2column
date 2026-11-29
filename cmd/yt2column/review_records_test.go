@@ -1634,9 +1634,9 @@ func crossCheckCases() []rrCase {
 		}, want: func(f *rrFixture) []string { return []string{"MISSING " + f.mb} }},
 		// After /crosscheck: its fix and record commit follow the handoff
 		// mark, the run again leaves the checkpoint mark, and a CHECKS fix
-		// after that mark does not invalidate the record. It is the AC-16
-		// scenario: what it adds to the rule-3 cases is a record whose END is
-		// the handoff mark.
+		// after that mark does not invalidate the record. It is the run
+		// again after the handoff: what it adds to the rule-3 cases is a
+		// record whose END is the handoff mark.
 		{name: "handoff, crosscheck, checkpoint mark, and a fix", setup: func(f *rrFixture) []string {
 			f.work("c1")
 			f.record("handoff", f.forms.handoff)
