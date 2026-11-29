@@ -234,9 +234,13 @@
 #     counted, when HEAD ^END ^origin/main holds a commit with other than
 #     one parent, or when a not-run record counted after that run record has
 #     a START that is neither END nor a descendant of END. So the range holds
-#     every commit after the last run record, and the range of every not-run
-#     record after it. The START of the cross-check mode's MISSING is not
-#     used, because a range from it can leave out a not-run record's range.
+#     every branch commit after the last run record, and every branch commit
+#     of the range of each not-run record after it; after a merge of
+#     origin/main the range starts at the merge-base, as the cross-check
+#     mode's MISSING does, so the whole PR is seen without the changes main
+#     brought in. The START of the cross-check mode's MISSING is not used
+#     otherwise, because a range from it can leave out a not-run record's
+#     range.
 #   - Inputs, environment, and plumbing are as for cross-check.
 #   - Failure: any failure of the cross-check mode, or an argument of
 #     another form (other than three arguments, SIDE missing or of another
@@ -1182,9 +1186,11 @@ review_range() {
 		return
 	fi
 	# START is the END of the last run record counted, unless a commit after
-	# it has other than one parent, or a not-run record after it starts
-	# outside END and its descendants: from END on, the review would miss
-	# what main brought in, or that record's range.
+	# it has other than one parent (after a merge, a range from END would
+	# hold the changes main brought in, so the review sees the whole PR from
+	# the merge-base), or a not-run record after it starts outside END and
+	# its descendants (a range from END would leave part of that record's
+	# range out).
 	start=$LAST_RUN_END
 	if [ -n "$start" ]; then
 		after=$(g rev-list "$head" "^$start" "^$ORIGIN_MAIN") || fail "git rev-list after the run record failed"

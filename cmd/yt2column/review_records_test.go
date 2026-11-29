@@ -2452,6 +2452,9 @@ type rrRangeCase struct {
 	setup   func(f *rrFixture) []string
 	lastRun bool
 	want    func(f *rrFixture) []string
+	// launch, when not "", is the first line the cross-check mode at launch
+	// must print on the branch.
+	launch string
 }
 
 // reviewRangeCases are the review-range mode's cases.
@@ -2536,7 +2539,7 @@ func reviewRangeCases() []rrRangeCase {
 			run(f, f.mb, "c1", "claude-fable-example")
 			f.mainMerge("m2")
 			return args(f, "heavy")
-		}, lastRun: true, want: skip},
+		}, lastRun: true, want: skip, launch: "MERGE 1"},
 		{name: "merge and work after the run record", setup: func(f *rrFixture) []string {
 			run(f, f.mb, "c1", "claude-fable-example")
 			f.mainMerge("m2")
@@ -2653,6 +2656,9 @@ func TestReviewRecordsReviewRange(t *testing.T) {
 						return first
 					}
 					launch, checkpoint := judge("launch"), judge("checkpoint")
+					if c.launch != "" && launch != c.launch {
+						t.Errorf("launch printed %q, want %q", launch, c.launch)
+					}
 					covered := launch == "VALID" || strings.HasPrefix(launch, "MERGE ")
 					if (got.stdout == "SKIP\n") != (c.lastRun && covered) {
 						t.Errorf("review-range printed %q, but the last record counted is a run record: %v, and launch printed %q", got.stdout, c.lastRun, launch)
