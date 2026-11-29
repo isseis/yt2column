@@ -436,6 +436,13 @@ func TestHighReviewDecision(t *testing.T) {
 			{"mixed agent high and swarm high runs", realContext, "claude-opus-4-7, gemini-4-neon-high", "RUN\n"},
 			{"literal pattern with Launch agent satisfies all-high", agAgentContext, "gemini-4-neon-high", "NONE all-high\n"},
 			{"fenced Harness model mapping heading ignored", fencedHeadingContext, "claude-opus-4-7", "NONE all-high\n"},
+			// This script reads only the high agent rows, so a table without
+			// the light role, which review-records.sh rejects, is accepted.
+			{
+				"table without cross-check-light rows accepted",
+				replaceMappingSection(t, realContext, mappingValidTableWithout(t, "cross-check-light")),
+				"claude-opus-4-7", "NONE all-high\n",
+			},
 		}
 		// The pattern cases are shared with TestReviewRecordsCrossCheck.
 		for _, mc := range mappingMatchCases() {
@@ -465,7 +472,8 @@ func TestHighReviewDecision(t *testing.T) {
 		cases := append(mappingGrammarCases(t, realContext),
 			mappingGrammarCase{
 				"high row agent launch with dash pattern",
-				replaceMappingSection(t, realContext, replaceContextRow(t, mappingValidTable, "`claude-opus-*`", "`-`")),
+				replaceMappingSection(t, realContext, replaceContextRow(t, mappingValidTable, claudeHighRow,
+					"| `Claude Code` | `high` | `agent` | `opus` | `-` |")),
 				"cannot have Verification pattern -",
 			},
 			mappingGrammarCase{

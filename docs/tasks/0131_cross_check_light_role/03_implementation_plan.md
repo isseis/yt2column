@@ -117,15 +117,15 @@
 
 -   **変更するファイル:** `.claude/commands/_lib/review-records.sh`、`.claude/commands/_lib/high-review-decision.sh`、`.claude/commands/_context.md`、`cmd/yt2column/harness_mapping_cases_test.go`、`cmd/yt2column/review_records_test.go`、`cmd/yt2column/high_review_decision_test.go`
 -   **作業内容:** 次の変更は、どれか 1 つだけでは `make test` が通らないので、1 つの commit にまとめる。
-    -   [ ] 両スクリプトの `parse_harness_mapping` の `Role` の値に `cross-check-light` を足す（`review-records.sh:379`、`high-review-decision.sh:206`）。2 つの写しを同じ形に直す。
-    -   [ ] `review-records.sh` は、`cross-check-light` の行のパターンを軽い側の集まりとして出力し、`load_harness_patterns` で受け取る。重い側・`high`・軽い側のどれかの集まりが空なら、フェイルクローズで失敗する（設計書 3.3 の「表の読み方」）。空の検査は、今の 2 か所（1.3）の両方に足す。空の集まりを調べる順序を決め、診断の文を集まりごとに分ける。
-    -   [ ] `cross_check` は、`run` の記録を、重い側か軽い側のどちらかの集まりに合えば数える（4 つ目の引数を省いたときの規則。設計書 1.5 の表）。4 つ目の引数そのものは、ステップ 1-2 で足す。
-    -   [ ] `_context.md` の対応表に、設計書 3.2 の表の `cross-check-light` の 2 行を足す。Antigravity の `cross-check` の行は、今の `claude-opus-5-5-medium` のままにする（設計書 8 章）。文法の説明の `Role` の値（`:227`）と、両スクリプトの集め方の説明（`:239-246`）を直す。
-    -   [ ] `mappingValidTable` を、設計書 3.2 の最後の形の表（`cross-check-light` の 2 行と、`none` の Antigravity の `cross-check` の行）にする（設計書 7.1）。
-    -   [ ] `mappingGrammarCases` と `high_review_decision_test.go:468` のすべての手がかりの部分文字列を、新しい表と照合し直す（1.3）。手がかりがなくなる場合は、新しい表で同じ規則を起こす行に合わせる。`:468` は、行の順に頼らないよう `claudeHighRow` を手がかりにする。
-    -   [ ] `TestReviewRecordsCrossCheck` の「zero cross-check patterns」「zero high patterns」を、名前を変えずに、調べたい集まりだけが空の表に直し、「zero cross-check-light patterns」の場合を足す（設計書 3.11、1.3 の bash 3.2 の集合）。`high-review-decision.sh` は、軽い側の行のない表を受理する。この性質を確かめる場合を、`TestHighReviewDecision` に足す（設計書 7.1）。
-    -   [ ] `crossCheckCases` の「run record of another model」を、設計書 3.11 のとおり 2 つの場合に分ける。`heavy` の場合はステップ 1-2 で足すので、この commit では、どちらのパターンにも合わない `claude-sonnet-example` の記録で引数なしのまま `MISSING` を期待する場合にする。あわせて、軽い側のパターンだけに合う `claude-opus-example` の記録が、引数なしで `VALID` になる場合を足す（実際の表、AC-12）。下の完了条件の壊し確認は、この場合で行う。
-    -   [ ] ヘッダの使い方と契約のコメント（`review-records.sh:93-140`、`:282-291`）を、軽い側の集まりを含む形に直す。
+    -   [x] 両スクリプトの `parse_harness_mapping` の `Role` の値に `cross-check-light` を足す（`review-records.sh:379`、`high-review-decision.sh:206`）。2 つの写しを同じ形に直す。
+    -   [x] `review-records.sh` は、`cross-check-light` の行のパターンを軽い側の集まりとして出力し、`load_harness_patterns` で受け取る。重い側・`high`・軽い側のどれかの集まりが空なら、フェイルクローズで失敗する（設計書 3.3 の「表の読み方」）。空の検査は、今の 2 か所（1.3）の両方に足す。空の集まりを調べる順序を決め、診断の文を集まりごとに分ける。
+    -   [x] `cross_check` は、`run` の記録を、重い側か軽い側のどちらかの集まりに合えば数える（4 つ目の引数を省いたときの規則。設計書 1.5 の表）。4 つ目の引数そのものは、ステップ 1-2 で足す。
+    -   [x] `_context.md` の対応表に、設計書 3.2 の表の `cross-check-light` の 2 行を足す。Antigravity の `cross-check` の行は、今の `claude-opus-5-5-medium` のままにする（設計書 8 章）。文法の説明の `Role` の値（`:227`）と、両スクリプトの集め方の説明（`:239-246`）を直す。
+    -   [x] `mappingValidTable` を、設計書 3.2 の最後の形の表（`cross-check-light` の 2 行と、`none` の Antigravity の `cross-check` の行）にする（設計書 7.1）。
+    -   [x] `mappingGrammarCases` と `high_review_decision_test.go:468` のすべての手がかりの部分文字列を、新しい表と照合し直す（1.3）。手がかりがなくなる場合は、新しい表で同じ規則を起こす行に合わせる。`:468` は、行の順に頼らないよう `claudeHighRow` を手がかりにする。
+    -   [x] `TestReviewRecordsCrossCheck` の「zero cross-check patterns」「zero high patterns」を、名前を変えずに、調べたい集まりだけが空の表に直し、「zero cross-check-light patterns」の場合を足す（設計書 3.11、1.3 の bash 3.2 の集合）。`high-review-decision.sh` は、軽い側の行のない表を受理する。この性質を確かめる場合を、`TestHighReviewDecision` に足す（設計書 7.1）。
+    -   [x] `crossCheckCases` の「run record of another model」を、設計書 3.11 のとおり 2 つの場合に分ける。`heavy` の場合はステップ 1-2 で足すので、この commit では、どちらのパターンにも合わない `claude-sonnet-example` の記録で引数なしのまま `MISSING` を期待する場合にする。あわせて、軽い側のパターンだけに合う `claude-opus-example` の記録が、引数なしで `VALID` になる場合を足す（実際の表、AC-12）。下の完了条件の壊し確認は、この場合で行う。
+    -   [x] ヘッダの使い方と契約のコメント（`review-records.sh:93-140`、`:282-291`）を、軽い側の集まりを含む形に直す。
 -   **完了条件:**
     -   `make test` と `make lint` が通る。
     -   空の集まりの各場合が、その集まりの診断で失敗することを確かめる。次の壊し方でそれぞれの場合が失敗することを確かめ、commit のメッセージに書く。
@@ -138,15 +138,15 @@
 
 -   **変更するファイル:** `.claude/commands/_lib/review-records.sh`、`cmd/yt2column/review_records_test.go`
 -   **作業内容:**
-    -   [ ] `cross_check` が 3 つか 4 つの引数を受け付けるようにする。4 つ目は `heavy` か `light` にバイト単位で一致しなければ失敗する（設計書 3.3 の「引数」）。
-    -   [ ] `heavy` のときは重い側の集まりに合う `run` の記録だけを数える。`light` のときは、省略と同じく、どちらかの集まりに合う記録を数える（設計書 1.5 の表）。`not run` の記録の扱いは変えない。
-    -   [ ] 使い方のコメント（`:5-8`）と契約のコメントに、4 つ目の引数を書く。別名 `fable` は同じ関数に渡るので、分岐を作らない（設計書 3.3）。
-    -   [ ] 設計書 7.1 の「照合（`cross-check` のモード）」の場合と、「別名 `fable`」の 1 つの場合を足す。`claude-opus-5-5-medium` を使う場合は、1.4 のとおり最後の形の表を `rrCase.context` で渡す。設計書 7.1 の場合に加えて、次を足す。
+    -   [x] `cross_check` が 3 つか 4 つの引数を受け付けるようにする。4 つ目は `heavy` か `light` にバイト単位で一致しなければ失敗する（設計書 3.3 の「引数」）。
+    -   [x] `heavy` のときは重い側の集まりに合う `run` の記録だけを数える。`light` のときは、省略と同じく、どちらかの集まりに合う記録を数える（設計書 1.5 の表）。`not run` の記録の扱いは変えない。
+    -   [x] 使い方のコメント（`:5-8`）と契約のコメントに、4 つ目の引数を書く。別名 `fable` は同じ関数に渡るので、分岐を作らない（設計書 3.3）。
+    -   [x] 設計書 7.1 の「照合（`cross-check` のモード）」の場合と、「別名 `fable`」の 1 つの場合を足す。`claude-opus-5-5-medium` を使う場合は、1.4 のとおり最後の形の表を `rrCase.context` で渡す。設計書 7.1 の場合に加えて、次を足す。
         -   `heavy` で、`claude-fable-…` の `run` の記録が `VALID` になる（実際の表）。
         -   `heavy` で、先に重い側の記録、後に軽い側の記録があるとき、後の記録を数えず、先の記録で判定する。
         -   merge の後の確認を待つ merge commit があるとき、`heavy`・`light` のどちらでも `MERGE` になる（AC-07 の既存の場合は引数なしで走る）。
-    -   [ ] `crossCheckCases` の引数の誤りの場合（`:2110-2118`）に、4 つ目の値の誤りと 5 つの引数の場合を足し、「too many arguments」を 5 つの引数の場合に直す。
-    -   [ ] AC-07 の merge の後の確認の既存の場合（`crossCheckCases` の `mergeRun` を使う場合）が、そのまま通ることを確かめる。
+    -   [x] `crossCheckCases` の引数の誤りの場合（`:2110-2118`）に、4 つ目の値の誤りと 5 つの引数の場合を足し、「too many arguments」を 5 つの引数の場合に直す。
+    -   [x] AC-07 の merge の後の確認の既存の場合（`crossCheckCases` の `mergeRun` を使う場合）が、そのまま通ることを確かめる。
 -   **完了条件:**
     -   `make test` と `make lint` が通る。
     -   次の壊し方でそれぞれ対応する場合が失敗することを確かめ、結果を commit のメッセージに書く。
@@ -160,11 +160,11 @@
 
 -   **変更するファイル:** `.claude/commands/_lib/review-records.sh`、`cmd/yt2column/review_records_test.go`
 -   **作業内容:**
-    -   [ ] `review-range <HEAD> <PLAN> <SIDE>` のモードを足す。最後に数える記録の選び方と判定は、`cross_check` の `launch` と同じ関数で行う（設計書 3.4 の「`launch` の判定と `SKIP`」）。そのため、`cross_check` の本体を、判定の結果（最後の記録の種類、`VALID`・`MISSING`・`MERGE`）を返す部分と、出力を書く部分に分ける。`cross-check` のモードの出力は変えない。
-    -   [ ] `<START>` は、設計書 3.4 の「`<START>` の決め方」の 3 つの場合で merge-base にし、それ以外は最後に数える `run` の記録の END にする。
-    -   [ ] 失敗は `FAIL` だけを標準出力に書き、終了コード 1 で終わる（`fail` の分岐、1.3）。
-    -   [ ] ヘッダの使い方と契約のコメントに、このモードを書く。
-    -   [ ] 新しいテストの関数 `TestReviewRecordsReviewRange` に、設計書 7.1 の「`review-range`」の場合を足す。bash 3.2 で走らせる場合は、新しい集合 `bash3ReviewRangeSubset` で選ぶ（1.3）。「`heavy` で最後の `run` が軽い側のモデル」の場合は、1.4 のとおり最後の形の表で走らせる。設計書 7.1 の場合に加えて、次を足す。
+    -   [x] `review-range <HEAD> <PLAN> <SIDE>` のモードを足す。最後に数える記録の選び方と判定は、`cross_check` の `launch` と同じ関数で行う（設計書 3.4 の「`launch` の判定と `SKIP`」）。そのため、`cross_check` の本体を、判定の結果（最後の記録の種類、`VALID`・`MISSING`・`MERGE`）を返す部分と、出力を書く部分に分ける。`cross-check` のモードの出力は変えない。
+    -   [x] `<START>` は、設計書 3.4 の「`<START>` の決め方」の 3 つの場合で merge-base にし、それ以外は最後に数える `run` の記録の END にする。
+    -   [x] 失敗は `FAIL` だけを標準出力に書き、終了コード 1 で終わる（`fail` の分岐、1.3）。
+    -   [x] ヘッダの使い方と契約のコメントに、このモードを書く。
+    -   [x] 新しいテストの関数 `TestReviewRecordsReviewRange` に、設計書 7.1 の「`review-range`」の場合を足す。bash 3.2 で走らせる場合は、新しい集合 `bash3ReviewRangeSubset` で選ぶ（1.3）。「`heavy` で最後の `run` が軽い側のモデル」の場合は、1.4 のとおり最後の形の表で走らせる。設計書 7.1 の場合に加えて、次を足す。
         -   数える `run` の記録の後に、`START` がその `run` の `END` でも子孫でもない（`END` の真の祖先である）`not run` の記録があるとき、`REVIEW <merge-base>` になる（`<START>` の 3 つ目の場合。通常の `START == END` の `not run` が `REVIEW <END>` になる場合と分けて置く）。
         -   数える `run` の記録の後に確認できる merge commit だけがあるとき、`cross-check launch` が `MERGE` で、`review-range` が `SKIP` になる（AC-23 の表の 2 行目）。
         -   数える `run` の記録の後に merge commit と未確認の commit（または `not run` の記録）があるとき、`REVIEW <merge-base>` になる（`<START>` の 2 つ目の場合）。
@@ -176,8 +176,8 @@
 #### ステップ 1-4: PR-1 の確かめ
 
 -   **作業内容:**
-    -   [ ] `make fmt`・`make test`・`make lint`・`make deadcode` を走らせ、すべて通ることを確かめる。
-    -   [ ] `.claude/commands/` で変えたファイルが、`_context.md` と 2 つの判定のスクリプトだけであることを、`git diff --name-only origin/main...HEAD` で確かめる（AC-13 の PR-1 の前提、決定 5）。`_context.md` で変えたのは、対応表と、その文法と集め方の説明だけである。
+    -   [x] `make fmt`・`make test`・`make lint`・`make deadcode` を走らせ、すべて通ることを確かめる。
+    -   [x] `.claude/commands/` で変えたファイルが、`_context.md` と 2 つの判定のスクリプトだけであることを、`git diff --name-only origin/main...HEAD` で確かめる（AC-13 の PR-1 の前提、決定 5）。`_context.md` で変えたのは、対応表と、その文法と集め方の説明だけである。
 -   **完了条件:** 上の 2 つが済み、PR-1 作成ポイントへ進める。PR を開いた後の確かめ（AC-13）は、PR のレビューで行う（7 章）。
 
 ### PR-1 作成ポイント: decision scripts and mapping table for the light role
@@ -194,10 +194,10 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1226
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 2: 共有の手順・アダプタ・判定のスクリプトの重なりの検査（PR-2、設計書 8 章の 2）
 
@@ -388,7 +388,7 @@ PR を 2 つに分けるのは、設計書 8 章の順序の制約（決定 5）
 
 ## 6. 実装チェックリスト (Implementation Checklist)
 
-- [ ] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4）
+- [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4）
 - [ ] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4 / 2-5 / 3-1 / 3-2 / 4-1 / 4-2 / 4-3）
 
 ## 7. 受け入れ基準の検証 (Acceptance Criteria Verification)
