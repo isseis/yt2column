@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-11-27 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-11-29 |
+| Reviewer | isseis |
 | Comments | - |
 
 本書は [01_requirements.md](01_requirements.md)（要件定義書。以下、要件書）の設計である。既存のファイルの内容は、commit `ff197333`（`origin/main`）で確かめた。`file:line` の行番号は、この commit での行番号である。F-NNN・AC-NN は要件書の項番を、H-NN は [design_handoff.md](design_handoff.md)（以下、申し送り）の項番を指す。申し送りへの対応は 10 章に、受け入れ基準との対応は付録 A にまとめる。
@@ -927,3 +927,7 @@ PR の境界は計画書が決める。決定 5 から、次の順序の制約�
 | AC-34 | 3.10 | 文書の読み取り（manual） |
 | AC-35 | 3.10 | 文書の読み取り（manual） |
 | AC-36 | 3.7 | 文書の読み取り（manual） |
+
+## 変更履歴
+
+- 2026-11-29 承認（isseis、#1195）
