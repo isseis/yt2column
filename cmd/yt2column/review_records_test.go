@@ -1204,8 +1204,15 @@ func patternOverlapCases(t *testing.T, realContext string) []patternOverlapCase 
 		return replaceContextRow(t, heavy(heavyPattern), lightRow,
 			"| `Claude Code` | `cross-check-light` | `agent` | `opus` | `claude-opus-5-5` |")
 	}
+	// shorterHeavy meets claude-opus-* through a heavy prefix shorter than
+	// the light one; the Antigravity light literal is moved out of its way.
+	shorterHeavy := replaceContextRow(t, heavy("claude-o*"),
+		"| `Antigravity` | `cross-check-light` | `swarm` | `claude-opus-5-5-high` | `claude-opus-5-5-high` |",
+		"| `Antigravity` | `cross-check-light` | `swarm` | `gemini-x` | `gemini-x` |")
 	return []patternOverlapCase{
+		// The plan's explicit control that the real table is accepted.
 		{"real _context.md accepted", realContext, false},
+		{"shorter heavy prefix overlap", table(shorterHeavy), true},
 		{"prefix and prefix overlap", table(heavy("claude-opus-x*")), true},
 		{"prefixes 47 characters apart overlap", table(heavy("claude-opus-" + strings.Repeat("a", 47) + "*")), true},
 		{"prefixes 48 characters apart accepted", table(heavy("claude-opus-" + strings.Repeat("a", 48) + "*")), false},
@@ -1236,11 +1243,14 @@ func filterOverlapCases(t *testing.T, bash scriptBash, cases []patternOverlapCas
 	return kept
 }
 
-// checkOverlapRun checks a run on an overlap case: an overlapping table
-// fails closed with the overlap diagnostic and the mode's failure line, and
-// any other table is judged as usual.
-func checkOverlapRun(t *testing.T, run scriptRun, tc patternOverlapCase, accepted, failed string) {
+// checkOverlapRun checks a cross-check run on an overlap case: an
+// overlapping table fails closed with the overlap diagnostic and MISSING,
+// and any other table is judged as usual. The diagnostic is matched as a
+// substring because every failure prints the same MISSING line, so only
+// stderr tells this check from an earlier one.
+func checkOverlapRun(t *testing.T, run scriptRun, tc patternOverlapCase) {
 	t.Helper()
+	const accepted, failed = "VALID\n", "MISSING\n"
 	if tc.overlap {
 		if run.code != 1 || run.stdout != failed || !strings.Contains(run.stderr, "can match one model ID") {
 			t.Errorf("got %v, want exit 1, stdout %q, stderr naming the overlap", run, failed)
@@ -1624,8 +1634,9 @@ func crossCheckCases() []rrCase {
 		}, want: func(f *rrFixture) []string { return []string{"MISSING " + f.mb} }},
 		// After /crosscheck: its fix and record commit follow the handoff
 		// mark, the run again leaves the checkpoint mark, and a CHECKS fix
-		// after that mark does not invalidate the record. It pins the run
-		// again of the handoff on checkpoint rule 3, not the mark itself.
+		// after that mark does not invalidate the record. It is the AC-16
+		// scenario: what it adds to the rule-3 cases is a record whose END is
+		// the handoff mark.
 		{name: "handoff, crosscheck, checkpoint mark, and a fix", setup: func(f *rrFixture) []string {
 			f.work("c1")
 			f.record("handoff", f.forms.handoff)
@@ -2438,7 +2449,7 @@ func TestReviewRecordsCrossCheck(t *testing.T) {
 						c1 := f.work("c1")
 						f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"))
 						run := f.runScript(bash, reviewRecordsPath, append([]string{"cross-check"}, rrFable(f, "launch")...), scriptRunOptions{})
-						checkOverlapRun(t, run, tc, "VALID\n", "MISSING\n")
+						checkOverlapRun(t, run, tc)
 					})
 				}
 			})
@@ -2574,6 +2585,9 @@ type rrRangeCase struct {
 	// launch, when not "", is the first line the cross-check mode at launch
 	// must print on the branch.
 	launch string
+	// wantStderr, when not "", is a substring the diagnostic of a failure
+	// case must hold, so the case fails for its own check.
+	wantStderr string
 }
 
 // reviewRangeCases are the review-range mode's cases.
@@ -2686,8 +2700,9 @@ func reviewRangeCases() []rrRangeCase {
 			f.work("c2")
 			return args(f, "light")
 		}, lastRun: true, want: review("HEAD~3")},
-		// A branch that stopped for the handoff: the mark is not a record,
-		// so /crosscheck reviews the whole PR.
+		// A branch that stopped for the handoff: /crosscheck reviews the
+		// whole PR. Read as a run record from the merge-base to the commit
+		// before it, the mark would make this SKIP.
 		{name: "handoff mark alone", setup: func(f *rrFixture) []string {
 			f.work("c1")
 			f.record("handoff", f.forms.handoff)
@@ -2714,7 +2729,7 @@ func reviewRangeCases() []rrRangeCase {
 		}, setup: func(f *rrFixture) []string {
 			run(f, f.mb, "c1", "claude-fable-example")
 			return args(f, "light")
-		}},
+		}, wantStderr: "can match one model ID"},
 	}
 }
 
@@ -2773,7 +2788,7 @@ func TestReviewRecordsReviewRange(t *testing.T) {
 					args := c.setup(f)
 					got := f.runScript(bash, reviewRecordsPath, append([]string{"review-range"}, args...), scriptRunOptions{})
 					if c.want == nil {
-						if got.code != 1 || got.stdout != "FAIL\n" || got.stderr == "" {
+						if got.code != 1 || got.stdout != "FAIL\n" || got.stderr == "" || !strings.Contains(got.stderr, c.wantStderr) {
 							t.Errorf("got %v, want exit 1, output FAIL alone, and a diagnostic", got)
 						}
 						return
