@@ -925,6 +925,7 @@ func requireNotLocked(t *testing.T, e *runEnv) {
 // on standard error, and the side effects: no secret and no raw control
 // character anywhere, nothing touched on a usage path, and neither --out
 // created nor the video's cache removed on a failure.
+// Serial: a table row calls t.Chdir, and rows make the CLI run fake yt-dlp scripts written in the test.
 func TestRunExecutionPaths(t *testing.T) {
 	for _, row := range executionPathRows() {
 		t.Run(row.name, func(t *testing.T) {
@@ -1014,6 +1015,7 @@ func TestRunExecutionPaths(t *testing.T) {
 // --out is errOutRequired, not errOutEmpty, an empty one is errOutEmpty, not
 // errOutRequired, and a path passes.
 func TestCheckOut(t *testing.T) {
+	t.Parallel()
 	sentinels := []error{errOutRequired, errOutEmpty}
 	cases := []struct {
 		name string
@@ -1049,6 +1051,7 @@ func TestCheckOut(t *testing.T) {
 // --review-log, the usage goes to standard output only, and it needs no
 // configuration.
 func TestRunHelp(t *testing.T) {
+	t.Parallel()
 	for _, arg := range []string{"-h", "--help"} {
 		t.Run(arg, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
@@ -1096,6 +1099,7 @@ func TestRunHelp(t *testing.T) {
 // TestRunPromptOverrides checks that the --system-prompt and --user-prompt
 // files are what the LLM client receives.
 func TestRunPromptOverrides(t *testing.T) {
+	t.Parallel()
 	e := newRunEnv(t)
 	systemPath := filepath.Join(e.base, "system.tmpl")
 	userPath := filepath.Join(e.base, "user.tmpl")
@@ -1126,7 +1130,9 @@ func TestRunPromptOverrides(t *testing.T) {
 // TestRunEscapesUntrustedText injects an escape sequence and a newline that
 // starts a fake line into each untrusted string that reaches standard error:
 // the model fields on success, yt-dlp's standard error, and an LLM error.
+// Serial: a row makes the CLI run a fake yt-dlp script written in the test.
 func TestRunEscapesUntrustedText(t *testing.T) {
+	requireSerial(t)
 	const injected = "\x1b[2J\nFAKE-LINE the run succeeded"
 	modelArticle := writer.Article{Title: "A title", Body: "The body.\n", SourceURL: runVideoURL, Model: "m" + injected, ModelVersion: "v" + injected}
 	cases := []struct {
@@ -1185,6 +1191,7 @@ func TestRunEscapesUntrustedText(t *testing.T) {
 // exit code; any other GODEBUG gives no warning. The warning is one line,
 // about the API key: the CLI sends nothing but the LLM call.
 func TestRunGODEBUGWarning(t *testing.T) {
+	t.Parallel()
 	const (
 		// anyWarning starts every GODEBUG warning line; warning is the
 		// API-key one.
@@ -1236,6 +1243,7 @@ func TestRunGODEBUGWarning(t *testing.T) {
 // constructor returns a nil interface, not a typed nil, when construction
 // fails, so a caller comparing the result with nil is not misled.
 func TestNewFilePublisherNilOnFailure(t *testing.T) {
+	t.Parallel()
 	p, err := newFilePublisher("")
 	if err == nil {
 		t.Fatal("newFilePublisher(\"\") succeeded, want an error")
@@ -1249,6 +1257,7 @@ func TestNewFilePublisherNilOnFailure(t *testing.T) {
 // each disables exactly its step, and disabling both restores the pre-step
 // output.
 func TestRunStepFlags(t *testing.T) {
+	t.Parallel()
 	t.Run("--no-review does not build or call the review client", func(t *testing.T) {
 		e := newRunEnv(t)
 		e.withSteps = true
@@ -1327,6 +1336,7 @@ func TestRunStepFlags(t *testing.T) {
 // TestRunDefaultSteps checks that the default run calls both steps, builds the
 // review client once, and writes a --out model line per step that ran.
 func TestRunDefaultSteps(t *testing.T) {
+	t.Parallel()
 	e := newRunEnv(t)
 	e.withSteps = true
 	generation := 0
@@ -1372,6 +1382,7 @@ func TestRunDefaultSteps(t *testing.T) {
 // module's writer is also checked against, so the two defaults cannot drift
 // apart.
 func TestRunDefaultWriterOptions(t *testing.T) {
+	t.Parallel()
 	e := newRunEnv(t)
 	e.withSteps = true
 	// A pointer client, so reflect.DeepEqual can match it (a func-typed client
@@ -1397,6 +1408,7 @@ func TestRunDefaultWriterOptions(t *testing.T) {
 // TestRunReviewLog checks --review-log: the list is written after a successful
 // publish, and the summary names it.
 func TestRunReviewLog(t *testing.T) {
+	t.Parallel()
 	t.Run("--out", func(t *testing.T) {
 		e := newRunEnv(t)
 		e.withSteps = true
@@ -1437,6 +1449,7 @@ func TestRunReviewLog(t *testing.T) {
 
 // TestRunTooLongHint checks that ErrTooLong suggests --no-shorten.
 func TestRunTooLongHint(t *testing.T) {
+	t.Parallel()
 	e := newRunEnv(t)
 	e.withSteps = true
 	e.respondWith(longGeneratedText())
@@ -1456,6 +1469,7 @@ func TestRunTooLongHint(t *testing.T) {
 // for a generation or shorten rejection. The review rejection that does show
 // it is the "review step fails" row of executionPathRows.
 func TestRunReviewMalformedHint(t *testing.T) {
+	t.Parallel()
 	t.Run("generation", func(t *testing.T) {
 		e := newRunEnv(t)
 		e.withSteps = true
@@ -1497,6 +1511,7 @@ func TestRunReviewMalformedHint(t *testing.T) {
 // TestRunInvalidStepTemplate checks that a rejected step template override is
 // a usage error before any LLM call, for each of the four flags.
 func TestRunInvalidStepTemplate(t *testing.T) {
+	t.Parallel()
 	badPath := filepath.Join(t.TempDir(), "bad.tmpl")
 	if err := os.WriteFile(badPath, []byte(`{{define "x"}}{{end}}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -1539,6 +1554,7 @@ func TestRunInvalidStepTemplate(t *testing.T) {
 // each rejection on its own line. A nested errors.Join would otherwise render
 // them as one line with an escaped newline.
 func TestRunClaudeConfigurationErrorsOneLineEach(t *testing.T) {
+	t.Parallel()
 	e := newRunEnv(t)
 	// The effort part is rejected, but the provider part still selects
 	// claude, whose missing key is the second rejection.
@@ -1562,6 +1578,7 @@ func TestRunClaudeConfigurationErrorsOneLineEach(t *testing.T) {
 // YT2COLUMN_LLM unset builds its generation client from the claude provider
 // and the default model.
 func TestRunDefaultLLMConfig(t *testing.T) {
+	t.Parallel()
 	e := newRunEnv(t)
 	delete(e.env, "YT2COLUMN_LLM")
 	delete(e.env, "DEEPSEEK_API_KEY")
@@ -1589,6 +1606,7 @@ func TestRunDefaultLLMConfig(t *testing.T) {
 // the provider does not accept stops the run with the usage exit code before
 // any LLM client is built, so the value is never sent as a model ID.
 func TestRunRejectsInvalidEffortPart(t *testing.T) {
+	t.Parallel()
 	e := newRunEnv(t)
 	e.env["YT2COLUMN_LLM"] = "claude/claude-opus-5-5+ultra"
 	delete(e.env, "DEEPSEEK_API_KEY")
@@ -1620,6 +1638,7 @@ func TestRunRejectsInvalidEffortPart(t *testing.T) {
 // steps enabled, a run stops at building the review client with the stub's
 // error.
 func TestTestDepsReviewClientBuildsNothing(t *testing.T) {
+	t.Parallel()
 	for name, depsFor := range map[string]func(e *runEnv) deps{
 		"testDeps":  func(*runEnv) deps { return testDeps(validResponseLLM()) },
 		"newRunEnv": func(e *runEnv) deps { return e.d },
@@ -1722,6 +1741,7 @@ func saveArtifactsOnce(t *testing.T, setup func(*runEnv)) string {
 func shortGeneration(e *runEnv) { e.respondWith(shortGeneratedText()) }
 
 func TestRunArtifactsSavesAllStages(t *testing.T) {
+	t.Parallel()
 	e := newRunEnv(t)
 	e.withSteps = true
 	dir := artifactsPath(t, e.base)
@@ -1740,6 +1760,7 @@ func TestRunArtifactsSavesAllStages(t *testing.T) {
 }
 
 func TestRunAfterGeneration(t *testing.T) {
+	t.Parallel()
 	dir := saveArtifactsOnce(t, shortGeneration)
 	e := newRunEnv(t)
 	e.withSteps = true
@@ -1758,6 +1779,7 @@ func TestRunAfterGeneration(t *testing.T) {
 }
 
 func TestRunAfterShorten(t *testing.T) {
+	t.Parallel()
 	dir := saveArtifactsOnce(t, firstLongThenShort)
 	e := newRunEnv(t)
 	e.withSteps = true
@@ -1776,6 +1798,7 @@ func TestRunAfterShorten(t *testing.T) {
 }
 
 func TestRunAfterShortenOutModelLines(t *testing.T) {
+	t.Parallel()
 	dir := saveArtifactsOnce(t, firstLongThenShort)
 	e := newRunEnv(t)
 	e.withSteps = true
@@ -1797,6 +1820,7 @@ func TestRunAfterShortenOutModelLines(t *testing.T) {
 }
 
 func TestRunAfterReview(t *testing.T) {
+	t.Parallel()
 	dir := saveArtifactsOnce(t, shortGeneration)
 	e := newRunEnv(t)
 	e.withSteps = true
@@ -1819,6 +1843,7 @@ func TestRunAfterReview(t *testing.T) {
 }
 
 func TestRunResumeConfigScoping(t *testing.T) {
+	t.Parallel()
 	// --after review runs no LLM, so its configuration is not required.
 	dir := saveArtifactsOnce(t, shortGeneration)
 	e := newRunEnv(t)
@@ -1833,6 +1858,7 @@ func TestRunResumeConfigScoping(t *testing.T) {
 }
 
 func TestRunResumeSavesExecutedStages(t *testing.T) {
+	t.Parallel()
 	dir := saveArtifactsOnce(t, firstLongThenShort)
 	// Remove the stages the resume will re-run, so their re-creation proves the
 	// resume saved them.
@@ -1852,7 +1878,9 @@ func TestRunResumeSavesExecutedStages(t *testing.T) {
 	requireArtifactStages(t, dir, runVideoID, "shorten", "review")
 }
 
+// Serial: a subtest makes the CLI start the yt-dlp tripwire script that newRunEnv wrote.
 func TestRunResumeFetchesTranscript(t *testing.T) {
+	requireSerial(t)
 	t.Run("reuses the cached transcript", func(t *testing.T) {
 		dir := saveArtifactsOnce(t, shortGeneration)
 		e := newRunEnv(t)
@@ -1882,6 +1910,7 @@ func TestRunResumeFetchesTranscript(t *testing.T) {
 }
 
 func TestRunReviewLogNotInput(t *testing.T) {
+	t.Parallel()
 	// A review log left on disk is never read as the resume's input.
 	e := newRunEnv(t)
 	e.withSteps = true
@@ -1908,6 +1937,7 @@ func TestRunReviewLogNotInput(t *testing.T) {
 }
 
 func TestRunArtifactsInsideCacheDir(t *testing.T) {
+	t.Parallel()
 	e := newRunEnv(t)
 	e.withSteps = true
 	e.args = []string{"--artifacts", e.cacheDir, "--out", e.outPath, runVideoURL}
@@ -1921,6 +1951,7 @@ func TestRunArtifactsInsideCacheDir(t *testing.T) {
 }
 
 func TestRunArtifactsBadDir(t *testing.T) {
+	t.Parallel()
 	e := newRunEnv(t)
 	e.withSteps = true
 	e.args = []string{"--artifacts", filepath.Join(e.base, "no-such-artifacts"), "--out", e.outPath, runVideoURL}
@@ -1931,6 +1962,7 @@ func TestRunArtifactsBadDir(t *testing.T) {
 }
 
 func TestRunAfterRequiresArtifacts(t *testing.T) {
+	t.Parallel()
 	e := newRunEnv(t)
 	e.withSteps = true
 	e.args = []string{"--after", "generation", "--out", e.outPath, runVideoURL}
@@ -1944,6 +1976,7 @@ func TestRunAfterRequiresArtifacts(t *testing.T) {
 }
 
 func TestRunAfterInvalidValue(t *testing.T) {
+	t.Parallel()
 	e := newRunEnv(t)
 	e.withSteps = true
 	dir := artifactsPath(t, e.base)
@@ -1958,6 +1991,7 @@ func TestRunAfterInvalidValue(t *testing.T) {
 }
 
 func TestRunAfterRejectsGenerationFlags(t *testing.T) {
+	t.Parallel()
 	e := newRunEnv(t)
 	e.withSteps = true
 	dir := artifactsPath(t, e.base)
@@ -1976,6 +2010,7 @@ func TestRunAfterRejectsGenerationFlags(t *testing.T) {
 }
 
 func TestRunAfterReviewRejectsReviewLog(t *testing.T) {
+	t.Parallel()
 	e := newRunEnv(t)
 	e.withSteps = true
 	dir := artifactsPath(t, e.base)
@@ -1987,6 +2022,7 @@ func TestRunAfterReviewRejectsReviewLog(t *testing.T) {
 }
 
 func TestRunAfterMissingArtifact(t *testing.T) {
+	t.Parallel()
 	e := newRunEnv(t)
 	e.withSteps = true
 	dir := artifactsPath(t, e.base) // empty: no generation artifact
@@ -2001,6 +2037,7 @@ func TestRunAfterMissingArtifact(t *testing.T) {
 }
 
 func TestRunArtifactExitCodes(t *testing.T) {
+	t.Parallel()
 	validGeneration := func(input string) []byte {
 		record := writer.StageRecord{
 			Stage: writer.StageGeneration, Title: "T", Body: "B.", Model: "m",
@@ -2155,6 +2192,7 @@ func TestRunArtifactExitCodes(t *testing.T) {
 // built outside it would be built from no selection. No combination of these
 // flags is rejected by the argument checks.
 func TestResumeNeed(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		after                      string // "" means no --after
 		noShorten, noReview        bool
@@ -2234,6 +2272,7 @@ func TestResumeNeed(t *testing.T) {
 // when that is unset. The run has no review step; that no load reads the
 // review ones either is TestLoadForIgnoresRetiredVars in internal/config.
 func TestRunIgnoresRetiredLLMVars(t *testing.T) {
+	t.Parallel()
 	towardClaude := map[string]string{
 		"YT2COLUMN_LLM_PROVIDER": "claude", "YT2COLUMN_MODEL": "claude-opus-5-5", "YT2COLUMN_CLAUDE_EFFORT": "low",
 	}
@@ -2298,6 +2337,7 @@ func loadedGeneration(t *testing.T, env map[string]string) config.LLMSelection {
 // buildWriter skips the review client under --no-review), so a change that
 // keeps each layer's test but breaks how they combine still fails here.
 func TestRunNoReviewPaddedReviewModel(t *testing.T) {
+	t.Parallel()
 	e := newRunEnv(t)
 	e.withSteps = true
 	e.env["YT2COLUMN_REVIEW_LLM"] = "deepseek/ fake-model "
@@ -2311,6 +2351,7 @@ func TestRunNoReviewPaddedReviewModel(t *testing.T) {
 // TestRunAfterShortenWritesReviewLog checks that --review-log is accepted on a
 // resume whose review step runs.
 func TestRunAfterShortenWritesReviewLog(t *testing.T) {
+	t.Parallel()
 	dir := saveArtifactsOnce(t, firstLongThenShort)
 	e := newRunEnv(t)
 	e.withSteps = true
@@ -2328,6 +2369,7 @@ func TestRunAfterShortenWritesReviewLog(t *testing.T) {
 // TestRunAfterShortenEmptyModelVersion checks that a reused stage with an empty
 // ModelVersion is written as (none), not omitted.
 func TestRunAfterShortenEmptyModelVersion(t *testing.T) {
+	t.Parallel()
 	dir := saveArtifactsOnce(t, func(e *runEnv) {
 		calls := 0
 		e.client = funcLLM(func(context.Context, llm.GenerateRequest) (llm.GenerateResponse, error) {
@@ -2373,6 +2415,7 @@ func openAIStandardUsage(t *testing.T, counts llm.TokenCounts) llm.Usage {
 // runs, and that an OpenAI stage mixes with a DeepSeek stage in both
 // directions.
 func TestOpenAIConfiguration(t *testing.T) {
+	t.Parallel()
 	const openAIReviewModel = "gpt-6.1-sol"
 	selectOpenAI := func(e *runEnv) {
 		e.env["YT2COLUMN_LLM"] = "openai/" + testOpenAIModel
@@ -2545,6 +2588,7 @@ func TestOpenAIConfiguration(t *testing.T) {
 // raw model-name header is the pre-existing behavior TestRunCostLinesOmitModel
 // documents, which this task does not change.
 func TestOpenAIOutputsOmitSecrets(t *testing.T) {
+	t.Parallel()
 	tail := testOpenAIKey[len(testOpenAIKey)-8:]
 	selectOpenAI := func(e *runEnv) {
 		e.env["YT2COLUMN_LLM"] = "openai/" + testOpenAIModel

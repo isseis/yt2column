@@ -423,6 +423,7 @@ func checkADRIndex(index string, defs adrDefinitions, records []adrRecord) []adr
 // learns which decisions are in effect, so a missing row, a stale status, or a
 // duplicate number would mislead every later design.
 func TestADRRecords(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(repositoryRoot, filepath.FromSlash(adrDir))
 	dirEntries, err := os.ReadDir(dir)
 	if err != nil {
@@ -550,6 +551,7 @@ func adrValidInput() adrInput {
 // TestCheckADRNumbersOrder: duplicates are reported in number order, so the
 // guard's report is the same on every run.
 func TestCheckADRNumbersOrder(t *testing.T) {
+	t.Parallel()
 	records := []adrRecord{
 		{name: "0002-b.md", number: 2},
 		{name: "0002-c.md", number: 2},
@@ -570,6 +572,7 @@ func TestCheckADRNumbersOrder(t *testing.T) {
 // for inputs that agree. Each case breaks one thing, so the set of kinds it
 // reports pins which check reacts to it.
 func TestCheckADRRecords(t *testing.T) {
+	t.Parallel()
 	valid := adrValidInput()
 	withEntries := func(entries ...adrEntry) adrInput {
 		in := valid

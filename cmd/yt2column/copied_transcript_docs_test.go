@@ -17,6 +17,7 @@ const copiedTranscriptReadmePath = repositoryRoot + "/testdata/README.md"
 // committed sample file and its source URL. The sample set is read from
 // testdata/, so a newly saved sample without a record fails this guard.
 func TestCopiedTranscriptSurveyRecords(t *testing.T) {
+	t.Parallel()
 	sampleIDs := copiedTranscriptSampleIDs(t)
 	readmeSection := doctestutil.SectionByHeading(doctestutil.ReadDoc(t, copiedTranscriptReadmePath), "## コピーした字幕（文字起こしパネルからのコピー）")
 	if readmeSection == "" {

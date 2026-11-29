@@ -20,6 +20,7 @@ import (
 // backend's from a lookup that fails when the package is gone, so a rename
 // cannot empty the check.
 func TestNoDevDependency(t *testing.T) {
+	t.Parallel()
 	godepstest.Check(t, "./cmd/yt2column",
 		[]string{reflect.TypeFor[writer.Article]().PkgPath()},
 		[]string{

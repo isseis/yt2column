@@ -83,6 +83,7 @@ func requireTokenLines(t *testing.T, e *runEnv, want []string) {
 }
 
 func TestRunTokenLinesAllStages(t *testing.T) {
+	t.Parallel()
 	e := newRunEnv(t)
 	e.withSteps = true
 	e.client = usageSequence(
@@ -108,6 +109,7 @@ func TestRunTokenLinesAllStages(t *testing.T) {
 }
 
 func TestRunTokenLinesSkippedStages(t *testing.T) {
+	t.Parallel()
 	t.Run("shorten not called", func(t *testing.T) {
 		e := newRunEnv(t)
 		e.withSteps = true
@@ -143,6 +145,7 @@ func TestRunTokenLinesSkippedStages(t *testing.T) {
 }
 
 func TestRunTokenLinesUnknown(t *testing.T) {
+	t.Parallel()
 	e := newRunEnv(t)
 	e.withSteps = true
 	e.args = []string{"--no-review", "--out", e.outPath, runVideoURL}
@@ -159,6 +162,7 @@ func TestRunTokenLinesUnknown(t *testing.T) {
 }
 
 func TestRunTokenLinesReviewFailure(t *testing.T) {
+	t.Parallel()
 	e := newRunEnv(t)
 	e.withSteps = true
 	e.client = usageSequence(
@@ -184,6 +188,7 @@ func TestRunTokenLinesReviewFailure(t *testing.T) {
 }
 
 func TestRunTokenLinesRejectedResponse(t *testing.T) {
+	t.Parallel()
 	// Each of the three sentinels a response can carry with a model and usage
 	// produces the same generation line, whatever the sentinel.
 	for _, sentinel := range []error{llm.ErrTruncated, llm.ErrUnexpectedFinishReason, llm.ErrEmptyResponse} {
@@ -204,6 +209,7 @@ func TestRunTokenLinesRejectedResponse(t *testing.T) {
 }
 
 func TestRunTokenLinesNoUsage(t *testing.T) {
+	t.Parallel()
 	// A failure that reported no usage, whether a timeout or an invalid
 	// response, records the stage as run with a not-read, no-model usage.
 	for _, failure := range []error{context.DeadlineExceeded, errors.New("invalid response")} {
@@ -225,7 +231,9 @@ func TestRunTokenLinesNoUsage(t *testing.T) {
 	}
 }
 
+// Serial: the transcript failure row makes the CLI start the yt-dlp tripwire script that newRunEnv wrote.
 func TestRunTokenLinesBeforeLLM(t *testing.T) {
+	requireSerial(t)
 	t.Run("usage error", func(t *testing.T) {
 		e := newRunEnv(t)
 		// No --out: a usage error before any side effect.
@@ -279,6 +287,7 @@ func requireNoTokenLines(t *testing.T, e *runEnv) {
 }
 
 func TestRunTokenLinesAfterAllCalls(t *testing.T) {
+	t.Parallel()
 	t.Run("file publish failure", func(t *testing.T) {
 		e := newRunEnv(t)
 		e.withSteps = true
@@ -323,6 +332,7 @@ func TestRunTokenLinesAfterAllCalls(t *testing.T) {
 }
 
 func TestRunTokenLineModelName(t *testing.T) {
+	t.Parallel()
 	const model = "m \"quoted\" \\ \\ \u202e end"
 	e := newRunEnv(t)
 	e.withSteps = true
@@ -359,6 +369,7 @@ func requirePublished(t *testing.T, path string) {
 }
 
 func TestRunTokenLinesResume(t *testing.T) {
+	t.Parallel()
 	// Save a run whose generation and shorten usages are known and whose
 	// review usage is not-read (reviewLLM returns none).
 	dir := saveArtifactsOnce(t, func(e *runEnv) {
@@ -456,6 +467,7 @@ func loopbackDeepseekBody(t *testing.T) []byte {
 }
 
 func TestRunTokenLinesLoopbackAdapter(t *testing.T) {
+	t.Parallel()
 	e := newRunEnv(t)
 	e.withSteps = true
 	e.args = []string{"--no-shorten", "--no-review", "--out", e.outPath, runVideoURL}
@@ -483,6 +495,7 @@ func TestRunTokenLinesLoopbackAdapter(t *testing.T) {
 }
 
 func TestRunTokenLinesFileReviewLogFailure(t *testing.T) {
+	t.Parallel()
 	e := newRunEnv(t)
 	e.withSteps = true
 	logPath := filepath.Join(e.base, "review.md")
@@ -509,6 +522,7 @@ func TestRunTokenLinesFileReviewLogFailure(t *testing.T) {
 // the prefix, a count label, reason=, model=, or nomodel is caught even though
 // the other tests build the expected line from the same constants.
 func TestRunTokenLinesGoldenFormat(t *testing.T) {
+	t.Parallel()
 	t.Run("known", func(t *testing.T) {
 		e := newRunEnv(t)
 		e.withSteps = true

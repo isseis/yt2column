@@ -49,6 +49,7 @@ const (
 // test. It makes one Generate call, so the -timeout value must exceed
 // provider.LLMTimeout.
 func TestMakeTestIntegrationCLI(t *testing.T) {
+	t.Parallel()
 	deepseektestutil.CheckChargedTarget(t, deepseektestutil.ChargedTarget{
 		Root:       repositoryRoot,
 		Target:     cliIntegrationOptions.MakeTarget,
@@ -62,6 +63,7 @@ func TestMakeTestIntegrationCLI(t *testing.T) {
 // no opt-in but its own, so running one never arms another's test. That the
 // own opt-in is exported is checked by each target's own test.
 func TestMakeOptInsAreTargetSpecific(t *testing.T) {
+	t.Parallel()
 	optIns := []string{
 		deepseektestutil.DeepSeekOptInEnv,
 		deepseektestutil.CLIOptInEnv,
@@ -121,6 +123,7 @@ func (r *gateRecorder) Fatal(args ...any) {
 // not run, the body that calls run and the LLM client is never reached, and
 // the reason holds neither key nor the last eight characters of either.
 func TestCLIIntegrationSettings(t *testing.T) {
+	t.Parallel()
 	const (
 		testKey       = "sk-integration-TESTKEYVALUE-0123456789-TAIL8TST"
 		productionKey = testAPIKey
@@ -204,6 +207,7 @@ func TestCLIIntegrationSettings(t *testing.T) {
 // integration test, which calls the real DeepSeek API, out of `make test`
 // while `make lint` still compiles it through `go vet -tags integration`.
 func TestCLIIntegrationTestBuildTag(t *testing.T) {
+	t.Parallel()
 	if err := deepseektestutil.FirstLineIs("integration_test.go", "//go:build integration"); err != nil {
 		t.Errorf("integration_test.go must start with %q: %v", "//go:build integration", err)
 	}
@@ -258,6 +262,7 @@ func builtPackages(output string) map[string]string {
 // build and all targets: each builds exactly the CLI. The recipes are read
 // after expansion, since the Makefile names the package through a variable.
 func TestMakeBuildBuildsOnlyTheCLI(t *testing.T) {
+	t.Parallel()
 	want := []string{"./cmd/yt2column"}
 	for _, target := range []string{"build", "all"} {
 		t.Run(target, func(t *testing.T) {
@@ -276,6 +281,7 @@ func TestMakeBuildBuildsOnlyTheCLI(t *testing.T) {
 // exactly the packages with a file only a js build compiles, along with
 // writer and transcript.
 func TestMakeWasmCheck(t *testing.T) {
+	t.Parallel()
 	output := makeDryRun(t, "wasm-check")
 	got := map[string][]string{}
 	for line := range strings.Lines(output) {
@@ -405,7 +411,14 @@ exit "$(cat "$config/%s" 2>/dev/null || echo 0)"
 // writeStubFile writes one of the stub's files.
 func writeStubFile(t *testing.T, path, content string, mode os.FileMode) {
 	t.Helper()
-	if err := os.WriteFile(path, []byte(content), mode); err != nil { //nolint:gosec // a stub file inside the test's temporary directory
+	// The write holds syscall.ForkLock for reading, so no other test's fork can
+	// copy the open file descriptor into a child process before the file is
+	// closed; such a copy makes the later exec of the file fail with ETXTBSY on
+	// Linux. os/exec holds the lock for writing while it forks.
+	syscall.ForkLock.RLock()
+	err := os.WriteFile(path, []byte(content), mode) //nolint:gosec // a stub file inside the test's temporary directory
+	syscall.ForkLock.RUnlock()
+	if err != nil {
 		t.Fatal(err)
 	}
 }
@@ -682,6 +695,7 @@ func TestCoverageCompareRecipes(t *testing.T) {
 // make returns, the tool has exited, its final line is the last line, and the
 // recipe's temporary directory is gone.
 func TestCoverageCompareRecipeForwardsSignal(t *testing.T) {
+	t.Parallel()
 	s := newRecipeStub(t)
 	s.set(t, stubToolWaits, "")
 	cmd := s.command(t, nil, recipeTarget, "BASE=HEAD~1")
@@ -777,6 +791,7 @@ func waitForPath(path string) bool {
 // the whole of CLAUDE.md, so only this test places the ext- target in
 // "Extension Commands".
 func TestCoverageCompareDocumented(t *testing.T) {
+	t.Parallel()
 	claude := doctestutil.ReadDoc(t, claudePath)
 	for _, tc := range []struct {
 		target  string

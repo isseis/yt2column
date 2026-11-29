@@ -33,6 +33,7 @@ var storeListingKeys = []string{"extName", "extNameDev", "extDescription"}
 // refusal each time, so every property of the document that the check
 // promises fails for a document that breaks it.
 func TestStoreListingMatchesMessages(t *testing.T) {
+	t.Parallel()
 	catalogs := readLocaleCatalogs(t)
 	checkStoreListing(t, doctestutil.ReadDoc(t, filepath.FromSlash(storeListingPath)), catalogs)
 

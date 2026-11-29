@@ -74,6 +74,7 @@ func allowsUnvetted(rule string) bool {
 // must turn off its automatic approval of Bash commands explicitly, since
 // that approval would skip the prompt for every command run in it.
 func TestSettingsAllowsOnlyVettedCommands(t *testing.T) {
+	t.Parallel()
 	var settings struct {
 		Permissions struct {
 			Allow       []string `json:"allow"`
@@ -104,6 +105,7 @@ func TestSettingsAllowsOnlyVettedCommands(t *testing.T) {
 // TestAllowsUnvetted: the rules that may run an unvetted command without the
 // prompt are found, and the existing Bash rules are not.
 func TestAllowsUnvetted(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		rule string
 		want bool

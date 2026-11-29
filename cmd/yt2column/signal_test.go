@@ -109,7 +109,9 @@ func requireInterruptedChildOutput(t *testing.T, child *cliChild) {
 // TestSignalDuringYtDlp sends SIGINT and SIGTERM to the production main while
 // yt-dlp runs, and checks the exit code, the output, that --out is not
 // created, and that neither the fake yt-dlp nor its child outlives the CLI.
+// Serial: it starts a fake yt-dlp script written in the test.
 func TestSignalDuringYtDlp(t *testing.T) {
+	requireSerial(t)
 	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} {
 		t.Run(sig.String(), func(t *testing.T) {
 			skipIfIgnored(t, sig)
@@ -145,6 +147,7 @@ func TestSignalDuringYtDlp(t *testing.T) {
 // progress, and checks the exit code, the output, that --out is not created,
 // and that the video's cache is kept.
 func TestSignalDuringGenerate(t *testing.T) {
+	t.Parallel()
 	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} {
 		t.Run(sig.String(), func(t *testing.T) {
 			skipIfIgnored(t, sig)
@@ -171,7 +174,9 @@ func TestSignalDuringGenerate(t *testing.T) {
 // TestSIGKILLWhileYtDlpRuns kills the CLI while yt-dlp runs. The orphaned
 // yt-dlp keeps the inherited lock, so a second run fails fast without touching
 // anything; once yt-dlp exits, the lock is free and a run succeeds.
+// Serial: it starts a fake yt-dlp script written in the test and takes the cache directory's lock twice.
 func TestSIGKILLWhileYtDlpRuns(t *testing.T) {
+	requireSerial(t)
 	stopping := transcripttestutil.NewStopping(t, t.TempDir())
 	setup := newChildSetup(t, stopping.Script, false)
 	child := startCLIChild(t, childModeMain, setup.env, setup.args()...)
@@ -237,6 +242,7 @@ func waitForLockFree(t *testing.T, cacheDir string) {
 // TestSIGKILLWithoutYtDlp kills the CLI while it holds the lock but runs no
 // yt-dlp; the lock dies with it, so the next run succeeds.
 func TestSIGKILLWithoutYtDlp(t *testing.T) {
+	t.Parallel()
 	tripwire, _ := transcripttestutil.NewTripwire(t, t.TempDir())
 	setup := newChildSetup(t, tripwire, true)
 	child := startCLIChild(t, childModeStall, setup.env, setup.args()...)
@@ -264,6 +270,7 @@ func TestSIGKILLWithoutYtDlp(t *testing.T) {
 // after the signal. Only a wrongly subscribed signal could end it within the
 // window, so a slow machine cannot make the test fail.
 func TestIgnoredSignalNotSubscribed(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		trapName string
 		sig      syscall.Signal
@@ -297,6 +304,7 @@ func skipIfIgnored(t *testing.T, sig syscall.Signal) {
 
 // TestSIGHUP sends SIGHUP to a child started with SIGHUP not ignored.
 func TestSIGHUP(t *testing.T) {
+	t.Parallel()
 	skipIfIgnored(t, syscall.SIGHUP)
 	tripwire, _ := transcripttestutil.NewTripwire(t, t.TempDir())
 	setup := newChildSetup(t, tripwire, true)
@@ -315,6 +323,7 @@ func TestSIGHUP(t *testing.T) {
 // process by the default disposition. SIGTERM is used because it is
 // subscribed even when this test process was started with SIGINT ignored.
 func TestSecondSignal(t *testing.T) {
+	t.Parallel()
 	skipIfIgnored(t, syscall.SIGTERM)
 	tripwire, _ := transcripttestutil.NewTripwire(t, t.TempDir())
 	setup := newChildSetup(t, tripwire, true)

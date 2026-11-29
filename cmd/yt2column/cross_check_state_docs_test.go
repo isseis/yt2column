@@ -46,6 +46,7 @@ func crossCheckStateParts(t *testing.T, f *gitFixture, block string) map[string]
 // instruction file another harness reads, and a nested .git entry below
 // .claude/ or .agents/.
 func TestCrossCheckStateCheckBlock(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("shasum"); err != nil {
 		t.Fatalf("shasum is not on PATH: %v", err)
 	}

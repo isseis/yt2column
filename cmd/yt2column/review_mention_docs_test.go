@@ -92,6 +92,7 @@ const (
 // "### PR reviewers" table: a document that wrote one elsewhere could lead a
 // session to post it from the user's account.
 func TestMentionsOnlyInAllowedRows(t *testing.T) {
+	t.Parallel()
 	var paths []string
 	for _, rel := range doctestutil.CommandDocs(t, repositoryRoot) {
 		paths = append(paths, filepath.Join(repositoryRoot, rel))
@@ -164,6 +165,7 @@ func TestMentionsOnlyInAllowedRows(t *testing.T) {
 // grep -qiF with -e per value and --). Whether any posting command comes
 // before the check is TestPostingCommandsInventory's to judge.
 func TestPostingPathsCheckMention(t *testing.T) {
+	t.Parallel()
 	const label = "**Mention check.**"
 	for _, ps := range postingSections {
 		t.Run(ps.name, func(t *testing.T) {
@@ -256,6 +258,7 @@ func isPost(command string) bool {
 // too. A post the documents describe in prose, without a command, is out of
 // its reach.
 func TestPostingCommandsInventory(t *testing.T) {
+	t.Parallel()
 	// span is a posting section's place in its document: where it starts,
 	// where its first mention check starts, and where it ends.
 	type span struct {
@@ -332,6 +335,7 @@ func TestPostingCommandsInventory(t *testing.T) {
 // matchers that stops recognizing one form fails here even while the real
 // documents still hold other posts.
 func TestIsPost(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, doc string
 		want      bool
@@ -366,6 +370,7 @@ func TestIsPost(t *testing.T) {
 // a posting section lists: a command it stopped matching would leave the
 // inventory blind to that post while the other posts keep it passing.
 func TestPostingCommandsMatched(t *testing.T) {
+	t.Parallel()
 	for _, ps := range postingSections {
 		for _, command := range ps.commands {
 			if loc := postingCommand.FindStringIndex(command); loc == nil || loc[0] != 0 {
@@ -428,6 +433,7 @@ func autoReviewDisabled(text string) bool {
 // CodeRabbit's automatic PR review off, and that autoReviewDisabled tells the
 // real file from copies broken in one place.
 func TestCodeRabbitConfigStopsReview(t *testing.T) {
+	t.Parallel()
 	doc := doctestutil.ReadDoc(t, coderabbitPath)
 	// Each broken copy keeps a reviews.auto_review key, so only where
 	// enabled sits decides the result.
@@ -465,6 +471,7 @@ func TestCodeRabbitConfigStopsReview(t *testing.T) {
 // TestAgentsCodeReviewRules checks that AGENTS.md holds exactly one heading of
 // the section CodeRabbit reads its review rules from.
 func TestAgentsCodeReviewRules(t *testing.T) {
+	t.Parallel()
 	doc := doctestutil.ReadDoc(t, agentsPath)
 	const heading = "## Code Review Rules"
 	if n := strings.Count(doc, "\n"+heading+"\n"); n != 1 {

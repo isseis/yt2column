@@ -36,6 +36,7 @@ func gitOnPath(t *testing.T) (onPath, resolved string) {
 // TestGitIsNotXcrunStub fails on macOS when the first git on PATH is the xcrun
 // stub, so a slow local setup is reported instead of only slowing every run.
 func TestGitIsNotXcrunStub(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("the xcrun stub exists only on macOS")
 	}
@@ -55,6 +56,7 @@ func TestGitIsNotXcrunStub(t *testing.T) {
 // init skips the template directories and helper commands such as
 // git-remote-https are not found.
 func TestGitExecPathExists(t *testing.T) {
+	t.Parallel()
 	onPath, _ := gitOnPath(t)
 	cmd := exec.Command(onPath, "--exec-path") //nolint:gosec // the git resolved from PATH
 	// The same PATH the fixtures pass, and no GIT_EXEC_PATH from the caller.

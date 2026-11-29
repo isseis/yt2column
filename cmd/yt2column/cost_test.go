@@ -135,6 +135,7 @@ func useAllStagesCost(e *runEnv) {
 }
 
 func TestRunCostLinesAllStages(t *testing.T) {
+	t.Parallel()
 	e := newRunEnv(t)
 	e.withSteps = true
 	useFixedClock(e, costGenTime, costShortTime, costReviewTime)
@@ -201,6 +202,7 @@ func TestRunCostLinesAllStages(t *testing.T) {
 }
 
 func TestRunCostLinesRateBasis(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		model    string
@@ -263,6 +265,7 @@ func TestRunCostLinesRateBasis(t *testing.T) {
 }
 
 func TestRunCostLinesUnknown(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name       string
 		client     llm.LLMClient
@@ -329,6 +332,7 @@ func TestRunCostLinesUnknown(t *testing.T) {
 }
 
 func TestRunCostLinesSkippedStages(t *testing.T) {
+	t.Parallel()
 	t.Run("shorten not called", func(t *testing.T) {
 		e := newRunEnv(t)
 		e.withSteps = true
@@ -373,6 +377,7 @@ func TestRunCostLinesSkippedStages(t *testing.T) {
 // unknown line, so a change to a prefix, a word, usd=, reason=, or at= is
 // caught even though the other tests build the expected lines from constants.
 func TestRunCostLinesGoldenFormat(t *testing.T) {
+	t.Parallel()
 	t.Run("known", func(t *testing.T) {
 		e := newRunEnv(t)
 		e.withSteps = true
@@ -407,6 +412,7 @@ func TestRunCostLinesGoldenFormat(t *testing.T) {
 }
 
 func TestCostTimeWord(t *testing.T) {
+	t.Parallel()
 	if got := costTimeWord(time.Time{}); got != costNoTime {
 		t.Errorf("costTimeWord(zero) = %q, want %q", got, costNoTime)
 	}
@@ -419,6 +425,7 @@ func TestCostTimeWord(t *testing.T) {
 // and fall back to "invalid" for the zero value and a value outside the
 // enumeration.
 func TestCostWords(t *testing.T) {
+	t.Parallel()
 	basis := []struct {
 		value pricing.RateBasis
 		want  string
@@ -456,6 +463,7 @@ func TestCostWords(t *testing.T) {
 }
 
 func TestRunCostLinesOmitModel(t *testing.T) {
+	t.Parallel()
 	t.Run("unpriced model name stays out of the cost lines", func(t *testing.T) {
 		e := newRunEnv(t)
 		e.withSteps = true
@@ -501,7 +509,9 @@ func TestRunCostLinesOmitModel(t *testing.T) {
 	})
 }
 
+// Serial: the transcript failure row makes the CLI start the yt-dlp tripwire script that newRunEnv wrote.
 func TestRunCostLinesBeforeLLM(t *testing.T) {
+	requireSerial(t)
 	cases := []struct {
 		name    string
 		prepare func(t *testing.T, e *runEnv)
@@ -527,6 +537,7 @@ func TestRunCostLinesBeforeLLM(t *testing.T) {
 }
 
 func TestRunCostLinesFailure(t *testing.T) {
+	t.Parallel()
 	// Each rejected-response sentinel that carries a usage and a model still
 	// records the generation stage's known cost before the failure line.
 	for _, sentinel := range []error{llm.ErrTruncated, llm.ErrUnexpectedFinishReason, llm.ErrEmptyResponse} {
@@ -684,6 +695,7 @@ func TestRunCostLinesFailure(t *testing.T) {
 }
 
 func TestRunCostLinesFileReviewLogFailure(t *testing.T) {
+	t.Parallel()
 	e := newRunEnv(t)
 	e.withSteps = true
 	logPath := filepath.Join(e.base, "review.md")
@@ -728,6 +740,7 @@ func saveCostArtifacts(t *testing.T, setup func(*runEnv)) string {
 }
 
 func TestRunCostLinesResume(t *testing.T) {
+	t.Parallel()
 	// Each subtest saves its own artifacts, so a resume never reads a record a
 	// sibling subtest wrote.
 	save := func(t *testing.T) string {
@@ -828,6 +841,7 @@ func TestRunCostLinesResume(t *testing.T) {
 }
 
 func TestRunCostLinesResumeUnknownStage(t *testing.T) {
+	t.Parallel()
 	// Save a run whose generation usage is unknown, so the reused generation
 	// makes the article total unknown while the run's own stages stay known.
 	dir := saveCostArtifacts(t, func(e *runEnv) {
@@ -858,6 +872,7 @@ func TestRunCostLinesResumeUnknownStage(t *testing.T) {
 }
 
 func TestRunCostLinesResumeUsesSavedTime(t *testing.T) {
+	t.Parallel()
 	dsTokens := llm.KnownUsage(llm.TokenCounts{Input: 100, Output: 10})
 
 	t.Run("a peak save is peak on an off-peak resume", func(t *testing.T) {
@@ -909,6 +924,7 @@ func TestRunCostLinesResumeUsesSavedTime(t *testing.T) {
 // the artifact files store the four categories, the model, and the pricing
 // condition, and a resume reuses those records without changing their bytes.
 func TestRunOpenAIUsageRecords(t *testing.T) {
+	t.Parallel()
 	const (
 		openAIGenModel    = "gpt-6-astra"
 		openAIShortModel  = "gpt-6.1-sol"

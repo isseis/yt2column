@@ -32,6 +32,7 @@ func spellings[T interface{ String() string }](values []T) []string {
 // defaults must also make a scenario ParseScenario accepts, so a default the
 // build would reject fails here rather than in every make ext-build-dev.
 func TestDevelopmentDocsDevBuild(t *testing.T) {
+	t.Parallel()
 	// Which scenario value each Makefile variable sets, and its accepted
 	// spellings. The variables' names are the Makefile's own; the test
 	// fails when the Makefile defines another or loses one.
