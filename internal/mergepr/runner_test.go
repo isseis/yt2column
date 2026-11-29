@@ -7,8 +7,9 @@ import (
 	"testing"
 )
 
+// Serial: it writes a script with writeScript and runs it at once.
 func TestOSRunnerReturnsOutput(t *testing.T) {
-	t.Parallel()
+	requireSerial(t)
 	script := writeScript(t, "#!/bin/sh\nprintf 'hello'\n")
 	out, err := NewOSRunner().Run(t.Context(), script)
 	if err != nil {
@@ -19,8 +20,9 @@ func TestOSRunnerReturnsOutput(t *testing.T) {
 	}
 }
 
+// Serial: it writes a script with writeScript and runs it at once.
 func TestOSRunnerReportsFailure(t *testing.T) {
-	t.Parallel()
+	requireSerial(t)
 	script := writeScript(t, "#!/bin/sh\nprintf 'boom' >&2\nexit 3\n")
 	_, err := NewOSRunner().Run(t.Context(), script)
 	if err == nil {

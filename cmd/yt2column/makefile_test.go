@@ -694,8 +694,9 @@ func TestCoverageCompareRecipes(t *testing.T) {
 // takes a moment to exit, has written its final line and exited. So when
 // make returns, the tool has exited, its final line is the last line, and the
 // recipe's temporary directory is gone.
+// Serial: it writes stub executables with newRecipeStub and has make start them at once.
 func TestCoverageCompareRecipeForwardsSignal(t *testing.T) {
-	t.Parallel()
+	requireSerial(t)
 	s := newRecipeStub(t)
 	s.set(t, stubToolWaits, "")
 	cmd := s.command(t, nil, recipeTarget, "BASE=HEAD~1")

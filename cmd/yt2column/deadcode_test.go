@@ -561,7 +561,6 @@ import (
 )
 
 func TestOnlyTest(t *testing.T) {
-	t.Parallel()
 	lib.OnlyTest()
 }
 `,
@@ -577,7 +576,6 @@ import (
 )
 
 func TestOnlyIntegration(t *testing.T) {
-	t.Parallel()
 	lib.OnlyIntegration()
 }
 `,
@@ -608,7 +606,6 @@ import (
 )
 
 func TestOther(t *testing.T) {
-	t.Parallel()
 	other.Other()
 	helper.Helper()
 }
