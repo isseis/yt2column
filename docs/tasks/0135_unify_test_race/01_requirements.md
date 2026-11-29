@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `simple` |
 | Created | 2026-11-29 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-11-29 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -158,3 +158,7 @@ issue #1217 の手順に従い、`go test -tags test -count=1 ./...` と `go tes
 - 用語は `docs/translation_glossary.md` に統一する。
 - **グリーンゲート:** PR を開く前に通過が必須の検証コマンド（`make test && make lint`、`.claude/commands/_context.md`）。
 - **実時間:** 処理に実際にかかった時間（wall-clock time）。
+
+## 変更履歴
+
+- 2026-11-29 承認（isseis、#1219）

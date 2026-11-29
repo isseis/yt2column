@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-11-29 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-11-29 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 設計の全体像 (Design Overview)
@@ -98,3 +98,7 @@ N/A: 実行時の処理フローを追加・変更せず、静的設定ファイ
 ## 9. 将来の拡張性 (Future Extensibility)
 
 N/A: 本タスクは既存のテスト実行フラグの統一と固定にとどまり、将来の拡張機構を導入しない。
+
+## 変更履歴
+
+- 2026-11-29 承認（isseis、#1219）

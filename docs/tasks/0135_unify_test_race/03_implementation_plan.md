@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-11-29 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-11-29 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 実装の概要 (Implementation Overview)
@@ -146,3 +146,7 @@ Diff record (AC-03):
 
 1. 本 3 文書 PR（`01_requirements.md`・`02_architecture.md`・`03_implementation_plan.md`・ADR-0038 更新）のレビューと承認・マージ（`/runpr`）。
 2. マージ後、`/runplan 0135` でフェーズ 1 を実装し、実装 PR を開く。
+
+## 変更履歴
+
+- 2026-11-29 承認（isseis、#1219）
