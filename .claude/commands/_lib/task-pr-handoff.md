@@ -200,12 +200,12 @@ holding them (a **link sub-issue**), not to ISSUE itself.
 
 A task-document command that stopped at the handoff
 (`_lib/cross-check-review.md`, "The handoff stop") is run again on the same
-branch after the user ran `/crosscheck` in Claude Code. `mkreq.md` step 1
-and `mkarch.md` step 3 send it here when the branch holds a handoff mark.
+branch after the user ran `/crosscheck` in Claude Code. `mkreq.md` step 1,
+and Part A step 3 for `mkarch.md`, check the conditions below when the
+branch holds a handoff mark.
 
-**Conditions.** Go on only when every one holds; otherwise stop as the
-calling command's existing rule says (a requirements document found on
-another branch, an existing `02_architecture.md`), and report each
+**Conditions.** Go on only when every one holds; otherwise stop, as
+`mkreq.md` step 1 or (for `mkarch.md`) Part A step 3 says, and report each
 condition that did not hold:
 
 - the current branch's name follows the feature branch convention
