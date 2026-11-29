@@ -49,7 +49,7 @@
 
 ### フェーズ 1: 共有スナップショット用 git フィクスチャの自動メンテナンス無効化と検証（設計書 3 章・7 章、AC-01〜AC-07）
 
-- [ ] **ステップ 1-1**: `internal/mergepr` の `takeIn` での自動メンテナンス無効化とテスト追加（AC-02・AC-03・AC-07）
+- [x] **ステップ 1-1**: `internal/mergepr` の `takeIn` での自動メンテナンス無効化とテスト追加（AC-02・AC-03・AC-07）
     - 変更するファイル: `internal/mergepr/test_helpers_git.go`、`internal/mergepr/takein_snapshot_test.go`
     - 設計書 3.3 節のとおり、`buildTakeInBase` で `k.Origin`（`k.OriginGit`）と `k.Work`（`k.Git`）の両方に `gc.auto=0` と `maintenance.auto=false` をローカル設定として書き込む
     - `internal/mergepr/takein_snapshot_test.go` に `TestTakeInDisablesAutoMaintenance` を追加し、共有スナップショットからコピーした `takeIn` の `Origin` と `Work` の両方で `git config --get gc.auto` が `0`、`git config --get maintenance.auto` が `false` であることを確かめる
@@ -105,7 +105,7 @@
 
 ## 6. 実装チェックリスト (Implementation Checklist)
 
-- [ ] ステップ 1-1: `internal/mergepr` の `takeIn` で自動メンテナンスを無効化し、テストと壊し確認を完了した
+- [x] ステップ 1-1: `internal/mergepr` の `takeIn` で自動メンテナンスを無効化し、テストと壊し確認を完了した
 - [ ] ステップ 1-2: `cmd/yt2column` の `gitFixture` で自動メンテナンスを無効化し、テストと壊し確認を完了した
 - [ ] ステップ 1-3: `_checks/check_scope.sh` の作成・壊し確認・実行、3 回繰り返し実行、`make test && make lint` を完了した
 
