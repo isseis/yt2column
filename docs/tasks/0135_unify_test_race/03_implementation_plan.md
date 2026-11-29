@@ -74,10 +74,10 @@
 
 - **変更対象ファイル:** `docs/tasks/0135_unify_test_race/03_implementation_plan.md`（差分記録の記入のみ）
 - **作業内容:**
-  - [ ] `make fmt` を実行する。
-  - [ ] `make test` と `make lint`（グリーンゲート）を実行し、両方通ることを確認する。
-  - [ ] CI の `doc-guard` 相当コマンド（`go test -tags test -count=1 ./cmd/yt2column ./cmd/fixprguard ./cmd/chief ./cmd/mergepr ./cmd/numreserve ./internal/pipeline ./internal/chief`）を実行し、通ることを確認する。
-  - [ ] AC-02・AC-03 の差分記録（§7 の `Diff record (AC-02)`・`Diff record (AC-03)`）を `requirements_process.md` §4「`diff` verification」の固定コマンドで取得し、本計画書に記録してコミットする。
+  - [x] `make fmt` を実行する。
+  - [x] `make test` と `make lint`（グリーンゲート）を実行し、両方通ることを確認する。
+  - [x] CI の `doc-guard` 相当コマンド（`go test -tags test -count=1 ./cmd/yt2column ./cmd/fixprguard ./cmd/chief ./cmd/mergepr ./cmd/numreserve ./internal/pipeline ./internal/chief`）を実行し、通ることを確認する。
+  - [x] AC-02・AC-03 の差分記録（§7 の `Diff record (AC-02)`・`Diff record (AC-03)`）を `requirements_process.md` §4「`diff` verification」の固定コマンドで取得し、本計画書に記録してコミットする。
 - **完了条件:**
   - `make test`・`make lint`・`doc-guard` 相当コマンドがすべて通ること。
   - `Diff record (AC-02)` と `Diff record (AC-03)` が本計画書に記録されていること。
@@ -114,7 +114,7 @@
 - [x] ステップ 1-1: `.pre-commit-config.yaml` の `go-test` フック更新
 - [x] ステップ 1-2: `cmd/yt2column/makefile_test.go` へのガードテスト追加と壊し確認
 - [x] ステップ 1-3: `CLAUDE.md` の記述更新
-- [ ] ステップ 1-4: グリーンゲート（`make test && make lint`）・`doc-guard` 相当確認・AC-02 / AC-03 差分記録
+- [x] ステップ 1-4: グリーンゲート（`make test && make lint`）・`doc-guard` 相当確認・AC-02 / AC-03 差分記録
 
 ## 7. 受け入れ基準の検証 (Acceptance Criteria Verification)
 
@@ -130,10 +130,42 @@
 Diff record (AC-02):
 
 - Compared paths: `Makefile` `.github/workflows/ci.yml`
+- Merge-base: `6387be5074cfdb558f4524af27c645a01187b3be`
+- Compared commit: `41df0be4c77dfaef6672a63856b5387b84244748`
+
+Path diff:
+
+```text
+```
 
 Diff record (AC-03):
 
 - Compared paths: `.pre-commit-config.yaml`
+- Merge-base: `6387be5074cfdb558f4524af27c645a01187b3be`
+- Compared commit: `41df0be4c77dfaef6672a63856b5387b84244748`
+
+Path diff:
+
+```text
+diff --git a/.pre-commit-config.yaml b/.pre-commit-config.yaml
+index 8b54b374a804f5f668f8d4b10d0fafcf63ca7dd4..6daa10cac508898b14248a6c83750c06b6bbb4a1 100644
+--- a/.pre-commit-config.yaml
++++ b/.pre-commit-config.yaml
+@@ -1,9 +1,12 @@
+ repos:
+ -   repo: local
+     hooks:
++    # Keep this identical to the first go test line of the Makefile's test
++    # target: Go keys its build and test result caches on the flags, so a flag
++    # that differs here splits them and drops the race detector from commits.
+     -   id: go-test
+         name: go test
+-        entry: go test -tags test ./...
++        entry: go test -tags test -race -v ./...
+         language: system
+         types: [go]
+         pass_filenames: false
+```
 
 ## 8. 完了基準 (Success Criteria)
 
