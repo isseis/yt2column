@@ -46,8 +46,8 @@
 
 - **変更対象ファイル:** `.pre-commit-config.yaml`
 - **作業内容:**
-  - [ ] `.pre-commit-config.yaml` の `id: go-test` フックの `entry` を `go test -tags test ./...` から `go test -tags test -race -v ./...` に変更する（`02_architecture.md` §3.1）。
-  - [ ] 必要に応じて、`Makefile` の `test` ターゲットとフラグをそろえている理由（データ競合検出とビルド・テスト結果キャッシュの共有）を直近のコメントに英語で簡潔に記す。
+  - [x] `.pre-commit-config.yaml` の `id: go-test` フックの `entry` を `go test -tags test ./...` から `go test -tags test -race -v ./...` に変更する（`02_architecture.md` §3.1）。
+  - [x] 必要に応じて、`Makefile` の `test` ターゲットとフラグをそろえている理由（データ競合検出とビルド・テスト結果キャッシュの共有）を直近のコメントに英語で簡潔に記す。
 - **完了条件:**
   - `.pre-commit-config.yaml` の差分が `go-test` フックの `entry` 行（および直近のコメント）に限られること。
 
@@ -55,9 +55,9 @@
 
 - **変更対象ファイル:** `cmd/yt2column/makefile_test.go`
 - **作業内容:**
-  - [ ] `cmd/yt2column/makefile_test.go` に `TestPreCommitGoTestMatchesMakeTest` を追加する（`02_architecture.md` §3.2）。`makeDryRun(t, "test")` と `makeDryRun(t, "test-ci")` を再利用し、テストプロセスから `.pre-commit-config.yaml` を直接読み込む。
-  - [ ] 次の 3 点を検証する: (1) `make test` の 1 つ目の `go test` コマンドが `go test -tags test -race -v ./...` であること、(2) `.pre-commit-config.yaml` の `id: go-test` フックが一意に見つかり、その `entry` が `make test` の 1 つ目の `go test` コマンドと完全一致すること、(3) `make test-ci` の `go test` コマンドが `-tags`・`test`・`-race`・`-count=1`・`./...` を含むこと。
-  - [ ] 壊し確認を行う: 一時的に `.pre-commit-config.yaml` の `go-test` から `-race` を外した場合、`-v` を外した場合、および `Makefile` の `test-ci` から `-race` を外した場合に、`go test -tags test -run '^TestPreCommitGoTestMatchesMakeTest$' ./cmd/yt2column` が失敗することを確認し、元に戻した上でコミットメッセージに記録する。
+  - [x] `cmd/yt2column/makefile_test.go` に `TestPreCommitGoTestMatchesMakeTest` を追加する（`02_architecture.md` §3.2）。`makeDryRun(t, "test")` と `makeDryRun(t, "test-ci")` を再利用し、テストプロセスから `.pre-commit-config.yaml` を直接読み込む。
+  - [x] 次の 3 点を検証する: (1) `make test` の 1 つ目の `go test` コマンドが `go test -tags test -race -v ./...` であること、(2) `.pre-commit-config.yaml` の `id: go-test` フックが一意に見つかり、その `entry` が `make test` の 1 つ目の `go test` コマンドと完全一致すること、(3) `make test-ci` の `go test` コマンドが `-tags`・`test`・`-race`・`-count=1`・`./...` を含むこと。
+  - [x] 壊し確認を行う: 一時的に `.pre-commit-config.yaml` の `go-test` から `-race` を外した場合、`-v` を外した場合、および `Makefile` の `test-ci` から `-race` を外した場合に、`go test -tags test -run '^TestPreCommitGoTestMatchesMakeTest$' ./cmd/yt2column` が失敗することを確認し、元に戻した上でコミットメッセージに記録する。
 - **完了条件:**
   - `go test -tags test -race -count=1 -run '^TestPreCommitGoTestMatchesMakeTest$' ./cmd/yt2column` が通ること。
   - 3 パターンの壊し確認でテストが失敗し、その結果をコミットメッセージに記録したこと。
@@ -66,7 +66,7 @@
 
 - **変更対象ファイル:** `CLAUDE.md`
 - **作業内容:**
-  - [ ] `CLAUDE.md` の「Test Commands」（`CLAUDE.md:217-224`）に pre-commit の `go-test` フックが `make test` と同じ `go test -tags test -race -v ./...` で実行されビルドとテスト結果のキャッシュを共有する旨を英語で追記し、「Development Notes」（`CLAUDE.md:976-989` 付近）の pre-commit `go test` の記述もそれに整合させる（`02_architecture.md` §3.1）。
+  - [x] `CLAUDE.md` の「Test Commands」（`CLAUDE.md:217-224`）に pre-commit の `go-test` フックが `make test` と同じ `go test -tags test -race -v ./...` で実行されビルドとテスト結果のキャッシュを共有する旨を英語で追記し、「Development Notes」（`CLAUDE.md:976-989` 付近）の pre-commit `go test` の記述もそれに整合させる（`02_architecture.md` §3.1）。
 - **完了条件:**
   - `CLAUDE.md` の両セクションの記述が `.pre-commit-config.yaml` および `Makefile` の実態と一致していること。
 
@@ -111,9 +111,9 @@
 
 ## 6. 実装チェックリスト (Implementation Checklist)
 
-- [ ] ステップ 1-1: `.pre-commit-config.yaml` の `go-test` フック更新
-- [ ] ステップ 1-2: `cmd/yt2column/makefile_test.go` へのガードテスト追加と壊し確認
-- [ ] ステップ 1-3: `CLAUDE.md` の記述更新
+- [x] ステップ 1-1: `.pre-commit-config.yaml` の `go-test` フック更新
+- [x] ステップ 1-2: `cmd/yt2column/makefile_test.go` へのガードテスト追加と壊し確認
+- [x] ステップ 1-3: `CLAUDE.md` の記述更新
 - [ ] ステップ 1-4: グリーンゲート（`make test && make lint`）・`doc-guard` 相当確認・AC-02 / AC-03 差分記録
 
 ## 7. 受け入れ基準の検証 (Acceptance Criteria Verification)

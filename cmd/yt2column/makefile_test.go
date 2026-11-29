@@ -309,6 +309,100 @@ func TestMakeWasmCheck(t *testing.T) {
 	}
 }
 
+// preCommitGoTest is the id of the pre-commit hook that runs the Go tests when
+// a commit changes a Go file.
+const preCommitGoTest = "go-test"
+
+// firstGoTestArguments returns the arguments of the first `go test` line of a
+// make dry run and fails when the output has none.
+func firstGoTestArguments(t *testing.T, output, target string) []string {
+	t.Helper()
+	for line := range strings.Lines(output) {
+		fields := strings.Fields(line)
+		if len(fields) >= 2 && fields[0] == "go" && fields[1] == "test" {
+			return fields[2:]
+		}
+	}
+	t.Fatalf("make -n %s runs no go test command; output:\n%s", target, output)
+	return nil
+}
+
+// hookEntry returns the entry of the pre-commit hook with the given id and
+// fails when the hook is missing, appears more than once, or has no entry.
+// The hook's fields end where the next list item of the file begins.
+func hookEntry(t *testing.T, name, content, id string) string {
+	t.Helper()
+	lines := strings.Split(content, "\n")
+	idLine := -1
+	for i, line := range lines {
+		// The id is the first key of the hook's list item: "-   id: <id>".
+		if strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "-")) != "id: "+id {
+			continue
+		}
+		if idLine >= 0 {
+			t.Fatalf("%s: more than one hook with id %s", name, id)
+		}
+		idLine = i
+	}
+	if idLine < 0 {
+		t.Fatalf("%s: no hook with id %s", name, id)
+	}
+	entries := 0
+	entry := ""
+	for _, line := range lines[idLine+1:] {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if strings.HasPrefix(line, "- ") {
+			break // the next hook or repository
+		}
+		value, ok := strings.CutPrefix(line, "entry:")
+		if !ok {
+			continue
+		}
+		entries++
+		entry = strings.TrimSpace(value)
+	}
+	if entries != 1 {
+		t.Fatalf("%s: hook %s has %d entry lines, want exactly one", name, id, entries)
+	}
+	return entry
+}
+
+// TestPreCommitGoTestMatchesMakeTest checks that the pre-commit go-test hook
+// runs make test's first go test command. Go keys its build and test result
+// caches on the flags, so a flag that differs between the two splits the
+// caches and, without -race, drops the data race check from the commit; a
+// flag that differs in make test-ci changes what CI runs. The hook is read
+// from `.pre-commit-config.yaml` in this process, so editing that file alone
+// cannot leave a cached pass behind.
+func TestPreCommitGoTestMatchesMakeTest(t *testing.T) {
+	const wantTest = "go test -tags test -race -v ./..."
+	if got := "go test " + strings.Join(firstGoTestArguments(t, makeDryRun(t, "test"), "test"), " "); got != wantTest {
+		t.Errorf("make test first go test command = %q, want %q", got, wantTest)
+	}
+
+	path := filepath.Join(repositoryRoot, ".pre-commit-config.yaml")
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read .pre-commit-config.yaml: %v", err)
+	}
+	if got := hookEntry(t, ".pre-commit-config.yaml", string(content), preCommitGoTest); got != wantTest {
+		t.Errorf(".pre-commit-config.yaml hook %s entry = %q, want %q", preCommitGoTest, got, wantTest)
+	}
+
+	args := firstGoTestArguments(t, makeDryRun(t, "test-ci"), "test-ci")
+	for _, want := range []string{"-race", "-count=1", "./..."} {
+		if !slices.Contains(args, want) {
+			t.Errorf("make test-ci go test arguments %q do not have %s", args, want)
+		}
+	}
+	if i := slices.Index(args, "-tags"); i < 0 || i+1 >= len(args) || args[i+1] != "test" {
+		t.Errorf("make test-ci go test arguments %q do not have -tags test", args)
+	}
+}
+
 // coverageCompareGoEnv is the go environment the coverage-compare recipes
 // must give go list and go build, so the user's go configuration cannot
 // change the build and nothing is fetched.

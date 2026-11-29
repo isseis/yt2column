@@ -1,9 +1,12 @@
 repos:
 -   repo: local
     hooks:
+    # Keep this identical to the first go test line of the Makefile's test
+    # target: Go keys its build and test result caches on the flags, so a flag
+    # that differs here splits them and drops the race detector from commits.
     -   id: go-test
         name: go test
-        entry: go test -tags test ./...
+        entry: go test -tags test -race -v ./...
         language: system
         types: [go]
         pass_filenames: false
