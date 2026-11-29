@@ -446,6 +446,7 @@ func hookEntry(t *testing.T, name, content, id string) string {
 // from `.pre-commit-config.yaml` in this process, so editing that file alone
 // cannot leave a cached pass behind.
 func TestPreCommitGoTestMatchesMakeTest(t *testing.T) {
+	t.Parallel()
 	const wantTest = "go test -tags test -race -v ./..."
 	if got := "go test " + strings.Join(firstGoTestArguments(t, makeDryRun(t, "test"), "test"), " "); got != wantTest {
 		t.Errorf("make test first go test command = %q, want %q", got, wantTest)
