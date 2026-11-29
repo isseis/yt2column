@@ -27,7 +27,7 @@
 
 ### 2.1. コンポーネント配置と既存コードとの関係
 
-本タスクは本番バイナリおよびブラウザ拡張のパッケージを変更しない。変更と参照の対象は次の 3 箇所である（いずれも `origin/main` `c3f73dbe` で確認）。
+本タスクは本番バイナリおよびブラウザ拡張のパッケージを変更しない。変更と参照の対象は次の 5 箇所（変更 3 ファイル・参照のみ 2 ファイル）である（いずれも `origin/main` `c3f73dbe` で確認）。
 
 | 箇所 | 現状 | 本タスクでの扱い |
 |---|---|---|
@@ -35,7 +35,7 @@
 | `Makefile:94-102` | `test` が `go test -tags test -race -v ./...` の後に `test-parse-norace`、`test-ci` が `go test -tags test -race -count=1 -coverprofile=coverage.out ./...` | 変更しない。ガードテストの照合元として読む（F-001、AC-02） |
 | `.github/workflows/ci.yml:165-169,290-291` | `Test` ジョブが `make test-ci` と `make test-parse-norace`、`doc-guard` ジョブが 7 パッケージの `go test -tags test -count=1` | 変更しない（F-001、AC-02） |
 | `cmd/yt2column/makefile_test.go` | `makeDryRun`（215 行目）で `Makefile` のターゲット展開結果を検証するテスト群がある | 3 経路のフラグ一致を検証するガードテストを追加する（F-002、AC-04） |
-| `CLAUDE.md:217-224,976-989` | `Test Commands` に `make test`、`Development Notes` に pre-commit フックの `go test` の記述がある | pre-commit の `go-test` が `make test` と同じ `-tags test -race -v ./...` で動きキャッシュを共有する旨を追記する（F-003、AC-05） |
+| `CLAUDE.md:217-224,976-989` | `Test Commands` に `make test`、`Development Notes` に pre-commit フックの `go test` の記述がある | pre-commit の `go-test` が `make test` と同じ `-tags test -race -v ./...` で動き、キャッシュを共有する旨を追記する（F-003、AC-05） |
 
 既存テストとの責務の分担は次のとおりで、重複しない。
 

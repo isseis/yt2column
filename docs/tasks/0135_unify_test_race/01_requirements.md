@@ -21,27 +21,27 @@
 
 | 実行経路 | 現在のコマンド | `-race` | 出典 |
 |---|---|---|---|
-| `make test`（手元の確認・グリーンゲート） | `go test -tags test -race -v ./...` の後に `make test-parse-norace` | あり | `Makefile:94-96` |
+| `make test`（手元の確認・グリーンゲート〔§6 参照〕） | `go test -tags test -race -v ./...` の後に `make test-parse-norace` | あり | `Makefile:94-96` |
 | pre-commit の `go-test` フック（Go ファイル変更時） | `go test -tags test ./...` | なし | `.pre-commit-config.yaml:4-9` |
 | CI の `Test` ジョブ | `make test-ci`（`go test -tags test -race -count=1 -coverprofile=coverage.out ./...`）の後に `make test-parse-norace` | あり | `.github/workflows/ci.yml:165-169`、`Makefile:100-101` |
 | CI の `doc-guard` ジョブ（全 PR） | 7 パッケージの `go test -tags test -count=1` | なし | `.github/workflows/ci.yml:290-291` |
 
 pre-commit の `go-test` フックだけ `-race` なしであるため、次の問題がある。
 
-- **ビルドとテスト結果のキャッシュが分断される:** Go は `-race` の有無で別のビルドキャッシュとテスト結果キャッシュを持つ。`make test` を通した直後の pre-commit でも、`-race` なしで全パッケージをビルドし直し、テストを再実行する。
-- **pre-commit でデータ競合を検出できない:** 並列化（[#1207](https://github.com/isseis/yt2column/issues/1207)）を進めるほど、コミット前にデータ競合を検出する価値が高まる。
+- **ビルドとテスト結果キャッシュの分断:** Go は `-race` の有無で別のビルドキャッシュとテスト結果キャッシュを持つ。`make test` を通した直後の pre-commit でも、`-race` なしで全パッケージをビルドし直し、テストを再実行する。
+- **pre-commit でのデータ競合の未検出:** 並列化（[#1207](https://github.com/isseis/yt2column/issues/1207)）を進めるほど、コミット前にデータ競合を検出する価値が高まる。
 
 **計測とキャッシュ確認の結果（`origin/main` `c3f73dbe`、macOS arm64、Go 1.27.1）:**
 
 issue #1217 の手順に従い、`go test -tags test -count=1 ./...` と `go test -tags test -race -count=1 ./...` を交互に 3 回ずつ実行した。
 
-| 回 | `-race` なし real | `-race` あり real | real 増減 | `-race` なし user / sys（計） | `-race` あり user / sys（計） | CPU 計増減 |
+| 回 | `-race` なし実時間（real） | `-race` あり実時間（real） | 実時間増減 | `-race` なし user / sys（計） | `-race` あり user / sys（計） | CPU 計増減 |
 |---|---:|---:|---:|---:|---:|---:|
 | 1 | 85.53s | 88.38s | +3.3% | 149.76s / 310.14s（459.90s） | 230.49s / 447.25s（677.74s） | +47.4% |
 | 2 | 71.28s | 82.94s | +16.4% | 148.07s / 302.46s（450.53s） | 227.49s / 442.77s（670.26s） | +48.8% |
 | 3 | 83.07s | 94.43s | +13.7% | 144.08s / 297.43s（441.51s） | 230.20s / 469.39s（699.59s） | +58.5% |
-| **平均** | **79.96s** | **88.58s** | **+10.8%** | **147.30s / 303.34s（450.65s）** | **229.39s / 453.14s（682.53s）** | **+51.5%** |
-| **中央値** | **83.07s** | **88.38s** | **+6.4%** | **148.07s / 302.46s（450.53s）** | **230.20s / 447.25s（677.74s）** | **+50.4%** |
+| **平均** | 79.96s | 88.58s | +10.8% | 147.30s / 303.34s（450.65s） | 229.39s / 453.14s（682.53s） | +51.5% |
+| **中央値** | 83.07s | 88.38s | +6.4% | 148.07s / 302.46s（450.53s） | 230.20s / 447.25s（677.74s） | +50.4% |
 
 実時間（real）の延びは平均 +10.8%（中央値 +6.4%）であり、issue #1217 の判断目安（30% 以上）を大きく下回った。
 
@@ -113,14 +113,14 @@ issue #1217 の手順に従い、`go test -tags test -count=1 ./...` と `go tes
 `Makefile` と `.pre-commit-config.yaml` のテスト実行フラグが乖離したときに検出する Go のガードテストを追加する。
 
 **Acceptance Criteria**:
-- **AC-04**: Go のガードテストが、`Makefile` の `test` ターゲットの 1 つ目の `go test` コマンド、`.pre-commit-config.yaml` の `go-test` フックの `entry`、`Makefile` の `test-ci` ターゲットの `go test` コマンドを読み取り、`-tags test`・`-race`・`-v`（`test` と `go-test` の一致）および `./...` の条件を満たさない場合に失敗する。このテストは `make test` および CI の `doc-guard` ジョブ（`.github/workflows/ci.yml:291`）の実行対象パッケージに含まれる。
+- **AC-04**: Go のガードテストが、`Makefile` の `test` ターゲットの 1 つ目の `go test` コマンド、`.pre-commit-config.yaml` の `go-test` フックの `entry`、`Makefile` の `test-ci` ターゲットの `go test` コマンドの 3 箇所を読み取り、いずれかが条件を満たさない場合に失敗する。条件は、3 箇所すべてが `-tags test`・`-race`・`./...` を持つこと、`test` と `go-test` が `-v` を含めて一致すること、`test-ci` が `-count=1` を持つことである。このテストは `make test` および CI の `doc-guard` ジョブ（`.github/workflows/ci.yml:291`）の実行対象パッケージに含まれる。
 
 #### F-003: 開発者向け文書を更新する
 
 `CLAUDE.md` に、pre-commit の `go-test` フックが `-race` 付きかつ `make test` と同じフラグで動作することを反映する。
 
 **Acceptance Criteria**:
-- **AC-05**: `CLAUDE.md` の「Test Commands」（`CLAUDE.md:217-224`）または「Development Notes」（`CLAUDE.md:976-989` 付近）の pre-commit `go test` に関する記述が、`-tags test -race -v ./...` で `make test` とそろえて実行されることを反映している。
+- **AC-05**: `CLAUDE.md` の「Test Commands」（`CLAUDE.md:217-224`）に pre-commit の `go-test` フックが `make test` と同じ `-tags test -race -v ./...` で実行されビルドとテスト結果のキャッシュを共有する旨が追記されており、あわせて「Development Notes」（`CLAUDE.md:976-989` 付近）の pre-commit `go test` の記述もそれに整合している。
 - **AC-06**: すべての変更後、`make test`（`make test-parse-norace` を含む）と `make lint` が通る。
 
 ## 4. 非機能要件 (Non-Functional Requirements)

@@ -16,7 +16,7 @@
 
 **実装原則:**
 
-- `02_architecture.md` §3.1 の 3 ファイル（`.pre-commit-config.yaml`・`cmd/yt2column/makefile_test.go`・`CLAUDE.md`）のみを変更する。`Makefile` と `.github/workflows/ci.yml` は変更しない。
+- 本計画書の進捗・差分記録を除き、`02_architecture.md` §3.1 の 3 ファイル（`.pre-commit-config.yaml`・`cmd/yt2column/makefile_test.go`・`CLAUDE.md`）のみを変更する。`Makefile` と `.github/workflows/ci.yml` は変更しない。
 - Go テストのコメント・識別子・文字列リテラルはすべて英語で書く（`CLAUDE.md`「Go Idioms」）。
 - ガードテストの実装後、設定を意図的に壊してテストが失敗する壊し確認を行い、結果をコミットメッセージに記録する（`CLAUDE.md`「Testing Strategy」）。
 
@@ -66,9 +66,9 @@
 
 - **変更対象ファイル:** `CLAUDE.md`
 - **作業内容:**
-  - [ ] `CLAUDE.md` の「Test Commands」（`CLAUDE.md:217-224`）または「Development Notes」（`CLAUDE.md:976-989` 付近）の pre-commit `go test` の記述を更新し、pre-commit の `go-test` フックが `make test` と同じ `go test -tags test -race -v ./...` で実行され、ビルドとテスト結果のキャッシュを共有することを英語で明記する（`02_architecture.md` §3.1）。
+  - [ ] `CLAUDE.md` の「Test Commands」（`CLAUDE.md:217-224`）に pre-commit の `go-test` フックが `make test` と同じ `go test -tags test -race -v ./...` で実行されビルドとテスト結果のキャッシュを共有する旨を英語で追記し、「Development Notes」（`CLAUDE.md:976-989` 付近）の pre-commit `go test` の記述もそれに整合させる（`02_architecture.md` §3.1）。
 - **完了条件:**
-  - `CLAUDE.md` の記述が `.pre-commit-config.yaml` および `Makefile` の実態と一致していること。
+  - `CLAUDE.md` の両セクションの記述が `.pre-commit-config.yaml` および `Makefile` の実態と一致していること。
 
 #### ステップ 1-4: グリーンゲートおよび差分記録の確認
 
@@ -77,16 +77,16 @@
   - [ ] `make fmt` を実行する。
   - [ ] `make test` と `make lint`（グリーンゲート）を実行し、両方通ることを確認する。
   - [ ] CI の `doc-guard` 相当コマンド（`go test -tags test -count=1 ./cmd/yt2column ./cmd/fixprguard ./cmd/chief ./cmd/mergepr ./cmd/numreserve ./internal/pipeline ./internal/chief`）を実行し、通ることを確認する。
-  - [ ] AC-03 の差分記録（§7 の `Diff record (AC-03)`）を `requirements_process.md` §4「`diff` verification」の固定コマンドで取得し、本計画書に記録してコミットする。
+  - [ ] AC-02・AC-03 の差分記録（§7 の `Diff record (AC-02)`・`Diff record (AC-03)`）を `requirements_process.md` §4「`diff` verification」の固定コマンドで取得し、本計画書に記録してコミットする。
 - **完了条件:**
   - `make test`・`make lint`・`doc-guard` 相当コマンドがすべて通ること。
-  - `Diff record (AC-03)` が本計画書に記録されていること。
+  - `Diff record (AC-02)` と `Diff record (AC-03)` が本計画書に記録されていること。
 
 ## 3. 実装順序とマイルストーン (Implementation Order and Milestones)
 
 ### 3.1. マイルストーン
 
-- **M1（フェーズ 1 完了）:** `.pre-commit-config.yaml` の更新、`cmd/yt2column/makefile_test.go` へのガードテスト追加と壊し確認、`CLAUDE.md` の更新、グリーンゲートおよび `doc-guard` 相当コマンドの通過、AC-03 の差分記録の完了。
+- **M1（フェーズ 1 完了）:** `.pre-commit-config.yaml` の更新、`cmd/yt2column/makefile_test.go` へのガードテスト追加と壊し確認、`CLAUDE.md` の更新、グリーンゲートおよび `doc-guard` 相当コマンドの通過、AC-02・AC-03 の差分記録の完了。
 
 ### 3.2 PR 構成
 
@@ -94,7 +94,7 @@
 
 **実装モデル要件**: low
 
-**判定理由**: 高リスク条件・未決手法・複数の Conditional checks のいずれのトリガーにも該当しないため。
+**判定理由**: 高リスク条件・未決手法・複数の Conditional checks のいずれにも該当しないため。
 
 **自動送信**: auto
 
@@ -114,7 +114,7 @@
 - [ ] ステップ 1-1: `.pre-commit-config.yaml` の `go-test` フック更新
 - [ ] ステップ 1-2: `cmd/yt2column/makefile_test.go` へのガードテスト追加と壊し確認
 - [ ] ステップ 1-3: `CLAUDE.md` の記述更新
-- [ ] ステップ 1-4: グリーンゲート（`make test && make lint`）・`doc-guard` 相当確認・AC-03 差分記録
+- [ ] ステップ 1-4: グリーンゲート（`make test && make lint`）・`doc-guard` 相当確認・AC-02 / AC-03 差分記録
 
 ## 7. 受け入れ基準の検証 (Acceptance Criteria Verification)
 
