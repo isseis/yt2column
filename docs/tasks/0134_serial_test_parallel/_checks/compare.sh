@@ -10,6 +10,7 @@
 set -u
 
 PKGS=(cmd/yt2column internal/mergepr)
+tmp=
 TASK_DIR=docs/tasks/0134_serial_test_parallel
 RUNS=3
 
@@ -17,7 +18,7 @@ undecided() { echo "UNDECIDABLE: $*" >&2; exit 2; }
 
 # ---------------------------------------------------------------- measure
 measure() {
-  local out=$1 tmp base head i tree rc t0 t1
+  local out=$1 base head i tree rc t0 t1
   ((BASH_VERSINFO[0] >= 5)) || undecided "bash 5 or later is needed to read inherited signal dispositions"
   [[ -z "$(trap -p SIGINT SIGHUP SIGTERM)" ]] ||
     undecided "SIGINT, SIGHUP or SIGTERM is ignored (background or nohup run); run in a foreground terminal"
@@ -27,7 +28,7 @@ measure() {
   base=$(git merge-base origin/main HEAD) || undecided "no merge-base with origin/main"
   head=$(git rev-parse HEAD) || undecided "no HEAD"
   tmp=$(mktemp -d) || undecided "mktemp failed"
-  trap 'rm -rf "$tmp"' EXIT
+  trap '[[ -z $tmp ]] || rm -rf "$tmp"' EXIT
   git clone -q "$PWD" "$tmp/base" && git -C "$tmp/base" checkout -q --detach "$base" || undecided "clone of base failed"
   git clone -q "$PWD" "$tmp/head" && git -C "$tmp/head" checkout -q --detach "$head" || undecided "clone of head failed"
   echo "$base" >"$out/base.commit"
@@ -87,8 +88,10 @@ judge() {
       jq -e -s 'any(.[]; .Test == null and .Package != null and (.Action | IN("pass", "fail", "skip")))' "$f" >/dev/null ||
         undecided "$f holds no package result"
       if jq -e -s 'any(.[]; .Action == "fail")' "$f" >/dev/null; then bad "AC-03 $tree run $i has a failing test or package"; fi
+      # Subtest names can hold a temporary directory's random number or a
+      # commit ID that differs in every run; mask them before comparing.
       jq -r 'select(.Test != null and (.Action | IN("pass", "skip"))) | "\(.Action) \(.Package) \(.Test)"' "$f" |
-        sort -u >"$out/$tree.$i.names"
+        sed -E 's/[0-9]{6,}/N/g; s/-g[0-9a-f]{12}/-gH/g' | sort -u >"$out/$tree.$i.names"
       [[ -s "$out/$tree.$i.names" ]] || undecided "$f holds no test results"
     done
   done
