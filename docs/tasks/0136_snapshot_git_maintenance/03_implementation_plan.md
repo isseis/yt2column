@@ -49,21 +49,21 @@
 
 ### フェーズ 1: 共有スナップショット用 git フィクスチャの自動メンテナンス無効化と検証（設計書 3 章・7 章、AC-01〜AC-07）
 
-- [ ] **ステップ 1-1**: `internal/mergepr` の `takeIn` での自動メンテナンス無効化とテスト追加（AC-02・AC-03・AC-07）
+- [x] **ステップ 1-1**: `internal/mergepr` の `takeIn` での自動メンテナンス無効化とテスト追加（AC-02・AC-03・AC-07）
     - 変更するファイル: `internal/mergepr/test_helpers_git.go`、`internal/mergepr/takein_snapshot_test.go`
     - 設計書 3.3 節のとおり、`buildTakeInBase` で `k.Origin`（`k.OriginGit`）と `k.Work`（`k.Git`）の両方に `gc.auto=0` と `maintenance.auto=false` をローカル設定として書き込む
     - `internal/mergepr/takein_snapshot_test.go` に `TestTakeInDisablesAutoMaintenance` を追加し、共有スナップショットからコピーした `takeIn` の `Origin` と `Work` の両方で `git config --get gc.auto` が `0`、`git config --get maintenance.auto` が `false` であることを確かめる
     - 壊し確認: `buildTakeInBase` の `Origin`・`Work` それぞれについて `gc.auto` と `maintenance.auto` の設定を 1 つずつ一時的に外し、いずれの場合も `TestTakeInDisablesAutoMaintenance` が失敗することを確かめ、設定を元に戻してから結果をコミットメッセージに記録する
     - 完了条件: `go test -tags test -race -count=1 ./internal/mergepr` が通り、`TestTakeInDisablesAutoMaintenance` と `TestTakeInSnapshotsMatchRebuilt` が通過する
 
-- [ ] **ステップ 1-2**: `cmd/yt2column` の `gitFixture` での自動メンテナンス無効化とテスト追加（AC-01・AC-03・AC-07）
+- [x] **ステップ 1-2**: `cmd/yt2column` の `gitFixture` での自動メンテナンス無効化とテスト追加（AC-01・AC-03・AC-07）
     - 変更するファイル: `cmd/yt2column/test_helpers_gitfixture.go`、`cmd/yt2column/fixture_snapshot_test.go`
     - 設計書 3.2 節のとおり、`newGitFixtureIn` で `git init` の直後に `f.git("config", ...)` で `gc.auto=0` と `maintenance.auto=false` をローカル設定として書き込む
     - `cmd/yt2column/fixture_snapshot_test.go` に `TestGitFixtureDisablesAutoMaintenance` を追加し、共有スナップショットからコピーした `gitFixture` のリポジトリで `git config --get gc.auto` が `0`、`git config --get maintenance.auto` が `false` であることを確かめる
     - 壊し確認: `newGitFixtureIn` の `gc.auto` と `maintenance.auto` の設定を 1 つずつ一時的に外し、いずれの場合も `TestGitFixtureDisablesAutoMaintenance` が失敗することを確かめ、設定を元に戻してから結果をコミットメッセージに記録する
     - 完了条件: `go test -tags test -race -count=1 ./cmd/yt2column` が通り、`TestGitFixtureDisablesAutoMaintenance` と `TestFixtureSnapshotsMatchRebuilt` が通過する
 
-- [ ] **ステップ 1-3**: 変更範囲の一時スクリプト・繰り返し実行・グリーンゲートの確認（AC-04・AC-05・AC-06・AC-07）
+- [x] **ステップ 1-3**: 変更範囲の一時スクリプト・繰り返し実行・グリーンゲートの確認（AC-04・AC-05・AC-06・AC-07）
     - 追加・変更するファイル: `docs/tasks/0136_snapshot_git_maintenance/_checks/check_scope.sh`、`docs/tasks/0136_snapshot_git_maintenance/03_implementation_plan.md`（§7 の記録の追記のみ）
     - `docs/dev/conventions/requirements_process.md` §4「Temporary scripts (`_checks/`)」に従い、`origin/main` とのマージベースから対象コミットまでの変更ファイル一覧が許可範囲（`cmd/yt2column` と `internal/mergepr` のテストコード、および `docs/tasks/0136_snapshot_git_maintenance/`）に収まることを確かめる一時スクリプト `_checks/check_scope.sh` を作成する。作成したスクリプトがコミット済みの内容の上で少なくとも 1 つの壊し方で失敗することを確認し、結果を §7.1 に記録する（テストはコミットしない）
     - `go test -tags test -count=1 ./cmd/yt2column ./internal/mergepr` を 3 回繰り返し実行し、`maintenance.lock` の競合を含むエラーなく通ることを確かめ、結果と「macOS では競合そのものが再現しないため設定の検証テストと繰り返し実行で確かめた」旨を §7.2 に記録する
@@ -105,9 +105,11 @@
 
 ## 6. 実装チェックリスト (Implementation Checklist)
 
-- [ ] ステップ 1-1: `internal/mergepr` の `takeIn` で自動メンテナンスを無効化し、テストと壊し確認を完了した
-- [ ] ステップ 1-2: `cmd/yt2column` の `gitFixture` で自動メンテナンスを無効化し、テストと壊し確認を完了した
-- [ ] ステップ 1-3: `_checks/check_scope.sh` の作成・壊し確認・実行、3 回繰り返し実行、`make test && make lint` を完了した
+- [x] ステップ 1-1: `internal/mergepr` の `takeIn` で自動メンテナンスを無効化し、テストと壊し確認を完了した
+- [x] ステップ 1-2: `cmd/yt2column` の `gitFixture` で自動メンテナンスを無効化し、テストと壊し確認を完了した
+- [x] ステップ 1-3: `_checks/check_scope.sh` の作成・壊し確認・実行、3 回繰り返し実行、`make test && make lint` を完了した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1221
+- [x] PR がマージされた
 
 ## 7. 受け入れ基準の検証 (Acceptance Criteria Verification)
 
@@ -116,22 +118,60 @@
 | AC-01 | `test` | `cmd/yt2column/fixture_snapshot_test.go::TestGitFixtureDisablesAutoMaintenance` | ステップ 1-2 |
 | AC-02 | `test` | `internal/mergepr/takein_snapshot_test.go::TestTakeInDisablesAutoMaintenance` | ステップ 1-1 |
 | AC-03 | `test` | `cmd/yt2column/fixture_snapshot_test.go::TestFixtureSnapshotsMatchRebuilt`、`internal/mergepr/takein_snapshot_test.go::TestTakeInSnapshotsMatchRebuilt` | ステップ 1-1、1-2 |
-| AC-04 | `diff` | `docs/tasks/0136_snapshot_git_maintenance/_checks/check_scope.sh`（実行出力と両コミット ID は本行に記録。壊し記録と一時スクリプトの記録枠は §7.1） | ステップ 1-3 |
+| AC-04 | `diff` | `docs/tasks/0136_snapshot_git_maintenance/_checks/check_scope.sh`（実行出力と両コミット ID は本表の直後の実行記録に置く。壊し記録と一時スクリプトの記録枠は §7.1） | ステップ 1-3 |
 | AC-05 | `test` | `go test -tags test -count=1 ./cmd/yt2column ./internal/mergepr` の 3 回繰り返し実行（結果を §7.2 に記録） | ステップ 1-3 |
 | AC-06 | `test`, `static` | `make test` および `make lint`（CI の `Documentation guard` は PR 上で確認） | ステップ 1-3 |
 | AC-07 | `manual` | ステップ 1-1・1-2 の壊し確認（コミットメッセージの記録を PR レビューで確認）および §7.2 の再現範囲の記録の確認 | ステップ 1-1、1-2、1-3 |
 
+AC-04 の実行記録:
+
+- マージベース: `89993ac950287995616f7e1fecd76f5d74944ac9`
+- 対象コミット: `da17e4c38ee1e645715dee32941e7a6cad8e0043`
+
+実行出力:
+
+```text
+merge-base: 89993ac950287995616f7e1fecd76f5d74944ac9
+commit: da17e4c38ee1e645715dee32941e7a6cad8e0043
+changed files:
+cmd/yt2column/fixture_snapshot_test.go
+cmd/yt2column/test_helpers_gitfixture.go
+docs/tasks/0136_snapshot_git_maintenance/03_implementation_plan.md
+docs/tasks/0136_snapshot_git_maintenance/_checks/check_scope.sh
+internal/mergepr/takein_snapshot_test.go
+internal/mergepr/test_helpers_git.go
+OK: all changed files are within scope
+```
+
 ### 7.1. 一時スクリプトの記録
 
--   **Script**: `docs/tasks/0136_snapshot_git_maintenance/_checks/check_scope.sh` — 実装 PR の変更ファイル一覧が許可範囲（`cmd/yt2column`・`internal/mergepr` のテストコードと `docs/tasks/0136_snapshot_git_maintenance/`）に収まり、製品のコードと `internal/snapshottest` に変更がないことを確かめる（AC-04）。
+-   **Script**: `docs/tasks/0136_snapshot_git_maintenance/_checks/check_scope.sh` — 実装 PR の変更ファイル一覧が許可範囲（`cmd/yt2column`・`internal/mergepr` のテストコードと `docs/tasks/0136_snapshot_git_maintenance/`）に収まり、`test_helpers_*.go` はテスト用のビルドタグを持つ行で始まり、製品のコードと `internal/snapshottest` に変更がないことを確かめる（AC-04）。
 -   **Checks**: `changed_files_within_scope`（少なくとも 1 つの壊し方で失敗することを確かめる）。
 -   **Planned runs**: PR 作成前に `/runplan` が実行する。
--   **Breakage record**: （`/runplan` が記録する）
--   **Run record**: §7 の AC-04 の検証行を参照（`/runplan` が実行出力と両コミット ID を AC-04 の行に記録する）。
+-   **Breakage record**: `da17e4c38ee1` の内容で確かめた。このスクリプトはコミットした内容の差分を読むため、壊し方は一時コミットとして入れ、確かめた後に `git reset --hard` で捨てた。どれも作業ツリーには何も残していない。
+    -   `internal/snapshottest/snapshot.go` に 1 行のコメントを足した: そのパスを `out of scope:` に挙げ、`FAIL: changed files outside the allowed scope` を標準エラーに出して終了コード 1 で失敗した。
+    -   `cmd/yt2column/test_helpers_scope_probe.go` をビルドタグの行なしで足した: `test helper without a test build tag: cmd/yt2column/test_helpers_scope_probe.go` を標準エラーに出して終了コード 1 で失敗した。
+    -   `internal/snapshottest/snapshot.go` を `docs/tasks/0136_snapshot_git_maintenance/` へ移した: 名前変更の検出を切ってあるため移動元のパスも一覧に残り、`out of scope: internal/snapshottest/snapshot.go` を出して終了コード 1 で失敗した。
+    -   読めない入力を合格にしないことは、`$TMPDIR` の使い捨てのリポジトリで変更した `test_helpers_*.go` の blob を消して確かめた: `cannot read the test helper: cmd/yt2column/test_helpers_x.go` を出して終了コード 1 で失敗した。
+-   **Run record**: AC-04 の実行記録（本表の直後）に、実行出力と両コミット ID を置いた。
 
 ### 7.2. 繰り返し実行と再現範囲の記録
 
-（`/runplan` がステップ 1-3 の `go test -tags test -count=1 ./cmd/yt2column ./internal/mergepr` 3 回実行の結果と、競合そのものの再現が難しい旨および確かめた範囲をここに記録する）
+`16c27c1526f0` の内容に対して `go test -tags test -count=1 ./cmd/yt2column ./internal/mergepr` を 3 回続けて実行し、3 回とも 2 パッケージが `ok` で終わり、`maintenance.lock` の競合を含むエラーは出なかった。
+
+```text
+=== run 1
+ok  	github.com/isseis/yt2column/cmd/yt2column	55.029s
+ok  	github.com/isseis/yt2column/internal/mergepr	22.921s
+=== run 2
+ok  	github.com/isseis/yt2column/cmd/yt2column	54.377s
+ok  	github.com/isseis/yt2column/internal/mergepr	23.402s
+=== run 3
+ok  	github.com/isseis/yt2column/cmd/yt2column	54.804s
+ok  	github.com/isseis/yt2column/internal/mergepr	22.705s
+```
+
+macOS では `maintenance.lock` の競合そのものが再現しないため、バックグラウンドのメンテナンスが走らなくなったことは直接には観測していない。代わりに、コピー元の各リポジトリのローカル設定に `gc.auto=0` と `maintenance.auto=false` が残ることを `TestTakeInDisablesAutoMaintenance`・`TestGitFixtureDisablesAutoMaintenance` で確かめた。3 回繰り返したのは macOS のこの環境だけで、Linux では CI の `Test` ジョブ（`make test-ci`、`-race -count=1`、1 回、2 パッケージとも）と `Documentation guard` ジョブ（`go test -tags test -count=1`、1 回、`./cmd/yt2column` のみ）が通ることを PR 上で確かめる範囲とした。
 
 ## 8. 成功基準 (Success Criteria)
 

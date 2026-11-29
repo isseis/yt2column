@@ -56,6 +56,12 @@ func newGitFixtureIn(t *testing.T, dir string) *gitFixture {
 		}
 	}
 	f.gitIn(dir, "init", "-q", "-b", "main", f.repo)
+	// Git starts its automatic maintenance in the background after a commit
+	// or a merge, and stops it with these two settings. Such a run writes into
+	// the shared snapshot while a case copies it, so set them in the
+	// repository's local configuration.
+	f.git("config", "gc.auto", "0")
+	f.git("config", "maintenance.auto", "false")
 	return f
 }
 

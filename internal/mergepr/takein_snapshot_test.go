@@ -147,6 +147,31 @@ func legacySetup(k *takeIn, base, branch, main map[string]string) (baseHead, mai
 	return baseHead, mainOID
 }
 
+// TestTakeInDisablesAutoMaintenance checks that a case's copy of the shared
+// takeIn snapshot has git's automatic maintenance turned off in both the
+// origin and the work tree, so a background run cannot write into the
+// snapshot while the copy is made.
+func TestTakeInDisablesAutoMaintenance(t *testing.T) {
+	t.Parallel()
+	k := newTakeIn(t)
+	for _, repo := range []struct {
+		name string
+		git  func(...string) string
+	}{
+		{"origin", k.OriginGit},
+		{"work", k.Git},
+	} {
+		for _, tc := range []struct{ key, want string }{
+			{"gc.auto", "0"},
+			{"maintenance.auto", "false"},
+		} {
+			if got := repo.git("config", "--get", tc.key); got != tc.want {
+				t.Errorf("%s: %s = %q, want %q", repo.name, tc.key, got, tc.want)
+			}
+		}
+	}
+}
+
 func TestTakeInSnapshotsMatchRebuilt(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
