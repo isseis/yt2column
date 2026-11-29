@@ -120,25 +120,18 @@ func (r *gitRepo) setUpGitRepo() {
 }
 
 // Runner returns the runner the production code reads the repository with,
-// in dir (the repository when empty), with this repository's environment. For
+// in dir, with this repository's environment. For
 // a newProcessEnvGitRepo repository it is newGitRunner, the production
 // constructor, which reads the process's environment.
 func (r *gitRepo) Runner(dir string) Runner {
-	if dir == "" {
-		dir = r.Dir
-	}
 	if r.env == nil {
 		return newGitRunner(dir)
 	}
 	return cmdrunner.NewOS(cmdrunner.Options{Dir: dir, Env: r.env})
 }
 
-// CorrectionSource returns the production correction source reading dir (the
-// repository when empty) with this repository's environment, as Runner does.
+// CorrectionSource returns the production correction source reading dir with this repository's environment, as Runner does.
 func (r *gitRepo) CorrectionSource(dir string) *gitCorrectionSource {
-	if dir == "" {
-		dir = r.Dir
-	}
 	if r.env == nil {
 		return newGitCorrectionSource(dir)
 	}

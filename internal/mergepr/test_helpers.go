@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -318,7 +319,13 @@ func writeStateFileRecording(t *testing.T, dir, workDir string) string {
 func writeScript(t testing.TB, body string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "helper.sh")
-	if err := os.WriteFile(path, []byte(body), 0o700); err != nil { //nolint:gosec // the helper script must be executable
+	// The write holds syscall.ForkLock for reading, so no other test's fork
+	// can copy the open file descriptor into a child process before the file
+	// is closed; such a copy makes the later exec fail with ETXTBSY on Linux.
+	syscall.ForkLock.RLock()
+	err := os.WriteFile(path, []byte(body), 0o700) //nolint:gosec // the helper script must be executable
+	syscall.ForkLock.RUnlock()
+	if err != nil {
 		t.Fatalf("write helper script: %v", err)
 	}
 	return path
