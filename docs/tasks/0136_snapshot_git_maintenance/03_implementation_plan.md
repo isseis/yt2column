@@ -124,13 +124,13 @@
 AC-04 の実行記録:
 
 - マージベース: `89993ac950287995616f7e1fecd76f5d74944ac9`
-- 対象コミット: `fc51cfb64748b8e041f4f99a7255188f5316ffbe`
+- 対象コミット: `da17e4c38ee1e645715dee32941e7a6cad8e0043`
 
 実行出力:
 
 ```text
 merge-base: 89993ac950287995616f7e1fecd76f5d74944ac9
-commit: fc51cfb64748b8e041f4f99a7255188f5316ffbe
+commit: da17e4c38ee1e645715dee32941e7a6cad8e0043
 changed files:
 cmd/yt2column/fixture_snapshot_test.go
 cmd/yt2column/test_helpers_gitfixture.go
@@ -146,9 +146,10 @@ OK: all changed files are within scope
 -   **Script**: `docs/tasks/0136_snapshot_git_maintenance/_checks/check_scope.sh` — 実装 PR の変更ファイル一覧が許可範囲（`cmd/yt2column`・`internal/mergepr` のテストコードと `docs/tasks/0136_snapshot_git_maintenance/`）に収まり、`test_helpers_*.go` はテスト用のビルドタグを持つ行で始まり、製品のコードと `internal/snapshottest` に変更がないことを確かめる（AC-04）。
 -   **Checks**: `changed_files_within_scope`（少なくとも 1 つの壊し方で失敗することを確かめる）。
 -   **Planned runs**: PR 作成前に `/runplan` が実行する。
--   **Breakage record**: `fc51cfb64748` の内容で確かめた。このスクリプトはコミットした内容の差分を読むため、壊し方は一時コミットとして入れ、確かめた後に `git reset --hard` で捨てた。どちらも作業ツリーには何も残していない。
+-   **Breakage record**: `da17e4c38ee1` の内容で確かめた。このスクリプトはコミットした内容の差分を読むため、壊し方は一時コミットとして入れ、確かめた後に `git reset --hard` で捨てた。どれも作業ツリーには何も残していない。
     -   `internal/snapshottest/snapshot.go` に 1 行のコメントを足した: そのパスを `out of scope:` に挙げ、`FAIL: changed files outside the allowed scope` を標準エラーに出して終了コード 1 で失敗した。
     -   `cmd/yt2column/test_helpers_scope_probe.go` をビルドタグの行なしで足した: `test helper without a test build tag: cmd/yt2column/test_helpers_scope_probe.go` を標準エラーに出して終了コード 1 で失敗した。
+    -   `internal/snapshottest/snapshot.go` を `docs/tasks/0136_snapshot_git_maintenance/` へ移した: 名前変更の検出を切ってあるため移動元のパスも一覧に残り、`out of scope: internal/snapshottest/snapshot.go` を出して終了コード 1 で失敗した。
     -   読めない入力を合格にしないことは、`$TMPDIR` の使い捨てのリポジトリで変更した `test_helpers_*.go` の blob を消して確かめた: `cannot read the test helper: cmd/yt2column/test_helpers_x.go` を出して終了コード 1 で失敗した。
 -   **Run record**: AC-04 の実行記録（本表の直後）に、実行出力と両コミット ID を置いた。
 
