@@ -56,7 +56,7 @@
     - 壊し確認: `buildTakeInBase` の `Origin`・`Work` それぞれについて `gc.auto` と `maintenance.auto` の設定を 1 つずつ一時的に外し、いずれの場合も `TestTakeInDisablesAutoMaintenance` が失敗することを確かめ、設定を元に戻してから結果をコミットメッセージに記録する
     - 完了条件: `go test -tags test -race -count=1 ./internal/mergepr` が通り、`TestTakeInDisablesAutoMaintenance` と `TestTakeInSnapshotsMatchRebuilt` が通過する
 
-- [ ] **ステップ 1-2**: `cmd/yt2column` の `gitFixture` での自動メンテナンス無効化とテスト追加（AC-01・AC-03・AC-07）
+- [x] **ステップ 1-2**: `cmd/yt2column` の `gitFixture` での自動メンテナンス無効化とテスト追加（AC-01・AC-03・AC-07）
     - 変更するファイル: `cmd/yt2column/test_helpers_gitfixture.go`、`cmd/yt2column/fixture_snapshot_test.go`
     - 設計書 3.2 節のとおり、`newGitFixtureIn` で `git init` の直後に `f.git("config", ...)` で `gc.auto=0` と `maintenance.auto=false` をローカル設定として書き込む
     - `cmd/yt2column/fixture_snapshot_test.go` に `TestGitFixtureDisablesAutoMaintenance` を追加し、共有スナップショットからコピーした `gitFixture` のリポジトリで `git config --get gc.auto` が `0`、`git config --get maintenance.auto` が `false` であることを確かめる
@@ -106,7 +106,7 @@
 ## 6. 実装チェックリスト (Implementation Checklist)
 
 - [x] ステップ 1-1: `internal/mergepr` の `takeIn` で自動メンテナンスを無効化し、テストと壊し確認を完了した
-- [ ] ステップ 1-2: `cmd/yt2column` の `gitFixture` で自動メンテナンスを無効化し、テストと壊し確認を完了した
+- [x] ステップ 1-2: `cmd/yt2column` の `gitFixture` で自動メンテナンスを無効化し、テストと壊し確認を完了した
 - [ ] ステップ 1-3: `_checks/check_scope.sh` の作成・壊し確認・実行、3 回繰り返し実行、`make test && make lint` を完了した
 
 ## 7. 受け入れ基準の検証 (Acceptance Criteria Verification)
