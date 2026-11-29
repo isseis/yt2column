@@ -184,6 +184,22 @@ func TestFixtureSnapshotsMatchRebuilt(t *testing.T) {
 	}
 }
 
+// TestGitFixtureDisablesAutoMaintenance checks that a case's copy of a shared
+// fixture repository has git's automatic maintenance turned off, so a
+// background run cannot write into the snapshot while the copy is made.
+func TestGitFixtureDisablesAutoMaintenance(t *testing.T) {
+	t.Parallel()
+	f := newGitFixtureFromSnapshot(t, loadRRBase(t, doctestutil.ReadDoc(t, contextPath)))
+	for _, tc := range []struct{ key, want string }{
+		{"gc.auto", "0"},
+		{"maintenance.auto", "false"},
+	} {
+		if got := strings.TrimSpace(f.git("config", "--get", tc.key)); got != tc.want {
+			t.Errorf("%s = %q, want %q", tc.key, got, tc.want)
+		}
+	}
+}
+
 // requireRRCommits fails t unless the fixture's m0 and mb are the commits of
 // main they name: mb is origin/main and m0 is its parent.
 func requireRRCommits(t *testing.T, f *rrFixture) {

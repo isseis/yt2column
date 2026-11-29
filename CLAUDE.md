@@ -216,6 +216,7 @@ change, retire, and withdraw an ADR is in the convention,
 
 ### Test Commands
 - `make test` - Run all tests with race detection, then `make test-parse-norace`, which checks the parse-time deadline and the linear-time ratio without race detection
+- `go test -tags test -race -v ./...` - What the pre-commit `go-test` hook runs when a commit changes a Go file. It is `make test`'s first step, so the two share Go's build cache and, for a package whose Go source and the files its tests read have not changed since the previous run, its test result cache; a git hook puts its own exec-path first on `PATH`, so a package that reads `PATH` reruns even then. `TestPreCommitGoTestMatchesMakeTest` pins the hook's entry and the fields that would change what it runs, and `make test-ci`'s flags, so the three cannot drift apart
 - `make readme-sync-check` - Run `TestReadmeSyncMarker` alone: `README.en.md`'s sync marker names the blob of `README.md` (passes while `README.en.md` does not exist); the pre-commit hook for the READMEs runs it
 - `make coverage-compare BASE=<commit>` - Run the Go test suite at BASE and at HEAD with coverage and compare the product code's coverage function by function; the last line is `coverage-compare: PASS`, `FAIL`, or `STOP <kind>`. For a commit that deletes Go tests, with its parent as BASE
 - `make test-parse-norace` - Run `TestParseCopiedLargeInputs` and `TestNeutralizedDisplayMarkdownLinearTime` alone without race detection; the parse-time deadline and the linear-time time ratio are checked only in builds without race detection, and the ratio only when `YT2COLUMN_TEST_TIMING=1`, which this target sets. The plain `go test` commands below check the deadline but not the ratio, and `make test`'s race run checks neither
@@ -978,9 +979,10 @@ See [Test Organization Guide](docs/dev/conventions/test_organization.md) for tes
   directory's git on every call, and the tests start tens of thousands of git
   processes, so it makes a local run about 30% slower.
   `TestGitIsNotXcrunStub` in `cmd/yt2column` fails while the stub is first.
-  A git hook, the pre-commit hook's `go test` included, is not affected:
-  git puts its own exec-path, which holds the real binary, first on `PATH`
-  for a hook.
+  A git hook, the pre-commit hook's `go test` (the same
+  `go test -tags test -race -v ./...` as `make test`) included, is not
+  affected: git puts its own exec-path, which holds the real binary, first on
+  `PATH` for a hook.
   Put `$(xcode-select -p)/usr/bin` before `/usr/bin` on `PATH`; the names that
   directory shares with `/usr/bin` are xcrun stubs of the same binaries. Do not
   use a symbolic or hard link to the git binary instead: Apple's git derives

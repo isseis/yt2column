@@ -365,6 +365,16 @@ func buildTakeInBase(t *testing.T, dir string) *takeIn {
 	for _, kv := range [][2]string{{"user.name", "Test"}, {"user.email", "test@example.com"}, {"commit.gpgSign", gitFalse}, {"core.ignorecase", gitFalse}} {
 		k.Git("config", kv[0], kv[1])
 	}
+	// Git starts its automatic maintenance in the background after a commit,
+	// a merge, or a push, and stops it with these two settings. Such a run
+	// writes into the shared snapshot while a case copies it, so set them in
+	// both repositories' local configuration; origin is a bare repository,
+	// and the receive-pack a push starts there reads its own configuration,
+	// not the work tree's.
+	for _, git := range []func(...string) string{k.OriginGit, k.Git} {
+		git("config", "gc.auto", "0")
+		git("config", "maintenance.auto", gitFalse)
+	}
 	return k
 }
 
