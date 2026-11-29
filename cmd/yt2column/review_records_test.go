@@ -1445,6 +1445,15 @@ func rrMissing(name string) func(f *rrFixture) []string {
 	return func(f *rrFixture) []string { return []string{"MISSING " + f.rev(name)} }
 }
 
+// finalTable is the real _context.md with the mapping table in its final
+// form. The real table still has claude-opus-5-5-medium as the Antigravity
+// heavy pattern until the procedures pass the side, so the cases of that
+// model run on the final form, in which only the light pattern
+// claude-opus-* matches it.
+func finalTable(t *testing.T) string {
+	return replaceMappingSection(t, doctestutil.ReadDoc(t, contextPath), mappingValidTable)
+}
+
 // crossCheckCases are the cross-check mode's cases; a case whose setup does
 // not pass an entry runs at launch.
 func crossCheckCases() []rrCase {
@@ -1457,20 +1466,13 @@ func crossCheckCases() []rrCase {
 	}
 	// sided returns the arguments for entry with the side argument.
 	sided := func(f *rrFixture, entry, side string) []string { return append(rrFable(f, entry), side) }
-	// light is a branch with one work commit c1 and a run record of
-	// merge-base..c1 by model.
-	light := func(f *rrFixture, model string) {
+	// recordRun adds one work commit c1 and a run record of merge-base..c1
+	// by model.
+	recordRun := func(f *rrFixture, model string) {
 		c1 := f.work("c1")
 		f.record("record", f.crossCheckRun(f.mb, c1, model))
 	}
 	missingMB := func(f *rrFixture) []string { return []string{"MISSING " + f.mb} }
-	// The real table still has claude-opus-5-5-medium as the Antigravity
-	// heavy pattern until the procedures pass the side, so the cases of that
-	// model run on the final form of the table, in which only the light
-	// pattern claude-opus-* matches it.
-	finalTable := func(t *testing.T) string {
-		return replaceMappingSection(t, doctestutil.ReadDoc(t, contextPath), mappingValidTable)
-	}
 	// unseenAfterRecord adds a work commit after a valid record.
 	unseenAfterRecord := func(f *rrFixture) []string {
 		recorded(f)
@@ -2145,35 +2147,35 @@ func crossCheckCases() []rrCase {
 		// The side. At heavy only a heavy role's run record counts; at light
 		// and with the side left out, a run record of either role counts.
 		{name: "heavy side with a light model alone", setup: func(f *rrFixture) []string {
-			light(f, "claude-opus-example")
+			recordRun(f, "claude-opus-example")
 			return sided(f, "launch", "heavy")
 		}, want: missingMB},
 		{name: "heavy side with the Antigravity light model alone", setup: func(f *rrFixture) []string {
-			light(f, "claude-opus-5-5-high")
+			recordRun(f, "claude-opus-5-5-high")
 			return sided(f, "checkpoint", "heavy")
 		}, want: missingMB},
 		{name: "heavy side with the pre-switch Antigravity model", context: finalTable, setup: func(f *rrFixture) []string {
-			light(f, "claude-opus-5-5-medium")
+			recordRun(f, "claude-opus-5-5-medium")
 			return sided(f, "launch", "heavy")
 		}, want: missingMB},
 		{name: "heavy side with a heavy model", setup: func(f *rrFixture) []string {
-			light(f, "claude-fable-example")
+			recordRun(f, "claude-fable-example")
 			return sided(f, "launch", "heavy")
 		}, want: rrValid},
 		{name: "light side with a heavy model", setup: func(f *rrFixture) []string {
-			light(f, "claude-fable-example")
+			recordRun(f, "claude-fable-example")
 			return sided(f, "launch", "light")
 		}, want: rrValid},
 		{name: "light side with a light model", setup: func(f *rrFixture) []string {
-			light(f, "claude-opus-example")
+			recordRun(f, "claude-opus-example")
 			return sided(f, "checkpoint", "light")
 		}, want: rrValid},
 		{name: "light side with the pre-switch Antigravity model", context: finalTable, setup: func(f *rrFixture) []string {
-			light(f, "claude-opus-5-5-medium")
+			recordRun(f, "claude-opus-5-5-medium")
 			return sided(f, "launch", "light")
 		}, want: rrValid},
 		{name: "no side with the pre-switch Antigravity model", context: finalTable, setup: func(f *rrFixture) []string {
-			light(f, "claude-opus-5-5-medium")
+			recordRun(f, "claude-opus-5-5-medium")
 			return launch(f)
 		}, want: rrValid},
 		{name: "heavy side with a not run record", setup: func(f *rrFixture) []string {
@@ -2189,13 +2191,13 @@ func crossCheckCases() []rrCase {
 		// The light record after the heavy one is not counted at heavy, so the
 		// earlier record decides and the work between them invalidates it.
 		{name: "heavy side skips a later light record", setup: func(f *rrFixture) []string {
-			light(f, "claude-fable-example")
+			recordRun(f, "claude-fable-example")
 			c2 := f.work("c2")
 			f.record("record", f.crossCheckRun(f.mb, c2, "claude-opus-example"))
 			return sided(f, "launch", "heavy")
 		}, want: rrMissing("HEAD~2")},
 		{name: "light side counts a later light record", setup: func(f *rrFixture) []string {
-			light(f, "claude-fable-example")
+			recordRun(f, "claude-fable-example")
 			c2 := f.work("c2")
 			f.record("record", f.crossCheckRun(f.mb, c2, "claude-opus-example"))
 			return sided(f, "launch", "light")
@@ -2213,19 +2215,19 @@ func crossCheckCases() []rrCase {
 		// A side of another form fails, an empty one included: only leaving
 		// it out reads as no side.
 		{name: "SIDE empty", setup: func(f *rrFixture) []string {
-			light(f, "claude-fable-example")
+			recordRun(f, "claude-fable-example")
 			return sided(f, "launch", "")
 		}},
 		{name: "SIDE capitalized", setup: func(f *rrFixture) []string {
-			light(f, "claude-fable-example")
+			recordRun(f, "claude-fable-example")
 			return sided(f, "launch", "Heavy")
 		}},
 		{name: "SIDE with a trailing space", setup: func(f *rrFixture) []string {
-			light(f, "claude-fable-example")
+			recordRun(f, "claude-fable-example")
 			return sided(f, "launch", "heavy ")
 		}},
 		{name: "SIDE of another value", setup: func(f *rrFixture) []string {
-			light(f, "claude-fable-example")
+			recordRun(f, "claude-fable-example")
 			return sided(f, "launch", "medium")
 		}},
 	}
@@ -2477,9 +2479,6 @@ func reviewRangeCases() []rrRangeCase {
 		c := f.work(subject)
 		f.record("record", f.crossCheckNotRun(start, c, "timeout", true))
 	}
-	finalTable := func(t *testing.T) string {
-		return replaceMappingSection(t, doctestutil.ReadDoc(t, contextPath), mappingValidTable)
-	}
 	return []rrRangeCase{
 		{name: "no record", setup: func(f *rrFixture) []string {
 			f.work("c1")
@@ -2521,6 +2520,13 @@ func reviewRangeCases() []rrRangeCase {
 			notRun(f, f.head(), "c3")
 			return args(f, "light")
 		}, want: review("HEAD~5")},
+		// A not-run record before the last run record does not move START.
+		{name: "not run record before the run record", setup: func(f *rrFixture) []string {
+			notRun(f, f.mb, "c1")
+			run(f, f.head(), "c2", "claude-opus-example")
+			f.work("c3")
+			return args(f, "light")
+		}, lastRun: true, want: review("HEAD~2")},
 		{name: "two not run records alone", setup: func(f *rrFixture) []string {
 			notRun(f, f.mb, "c1")
 			notRun(f, f.head(), "c2")
@@ -2561,6 +2567,8 @@ func reviewRangeCases() []rrRangeCase {
 		// The failures.
 		{name: "SIDE left out", setup: func(f *rrFixture) []string { return []string{f.head(), rrMarkersPlan} }},
 		{name: "four arguments", setup: func(f *rrFixture) []string { return append(args(f, "light"), "extra") }},
+		{name: "HEAD of another form", setup: func(*rrFixture) []string { return []string{"HEAD", rrMarkersPlan, "light"} }},
+		{name: "PLAN of another form", setup: func(f *rrFixture) []string { return []string{f.head(), "../" + rrMarkersPlan, "light"} }},
 		{name: "SIDE empty", setup: func(f *rrFixture) []string { return args(f, "") }},
 		{name: "SIDE of another value", setup: func(f *rrFixture) []string { return args(f, "Light") }},
 		{name: "missing _context.md", context: func(*testing.T) string { return "" }, setup: func(f *rrFixture) []string {
@@ -2595,6 +2603,13 @@ func TestReviewRecordsReviewRange(t *testing.T) {
 	form := seenRangeForm(t)
 	forms := readCrossCheckForms(t)
 	cases := reviewRangeCases()
+	names := make(map[string]struct{}, len(cases))
+	for _, c := range cases {
+		if _, dup := names[c.name]; dup {
+			t.Fatalf("two cases are named %q", c.name)
+		}
+		names[c.name] = struct{}{}
+	}
 	for _, bash := range scriptBashes(t) {
 		t.Run(bash.name, func(t *testing.T) {
 			t.Parallel()

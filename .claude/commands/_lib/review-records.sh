@@ -143,11 +143,12 @@
 #     ("Cross-check review:") or legacy ("Fable review:") run or not-run form
 #     exactly (accepting both "wrong-model" and legacy "not-fable"), whose
 #     START and END pass the checks of a seen-range line above under the
-#     widened START check; a record that fails them is ignored. A run record counts only when its model ID matches a pattern
-#     the SIDE accepts from origin/main's _context.md: at heavy, a Role ==
-#     cross-check pattern; at light, or with SIDE left out, a Role ==
-#     cross-check or Role == cross-check-light pattern. A run record of
-#     another model is ignored, and a not-run record counts at every SIDE.
+#     widened START check; a record that fails them is ignored. A run record
+#     counts only when its model ID matches a pattern the SIDE accepts from
+#     origin/main's _context.md: at heavy, a Role == cross-check pattern; at
+#     light, or with SIDE left out, a Role == cross-check or Role ==
+#     cross-check-light pattern. A run record of another model is ignored,
+#     and a not-run record counts at every SIDE.
 #     The last record is the last such line of the last commit holding one,
 #     in the order of git rev-list --reverse --topo-order.
 #   - A confirmable merge commit has exactly two parents, the first the
@@ -950,7 +951,7 @@ has_line() {
 
 cross_check() {
 	[ "$#" -eq 3 ] || [ "$#" -eq 4 ] || fail "$MODE expects 3 or 4 arguments, got $#"
-	local entry=$1 head=$2 c line holder msg start12 end12 model_id side=omitted
+	local entry=$1 head=$2 side=omitted c out
 	PLAN=$3
 	[ "$entry" = launch ] || [ "$entry" = checkpoint ] || fail "ENTRY is neither launch nor checkpoint"
 	# SIDE, when given, is heavy or light byte for byte; an empty value is
@@ -963,7 +964,6 @@ cross_check() {
 	[[ $PLAN =~ $PLAN_RE ]] || fail "PLAN is not docs/tasks/<task-dir>/03_implementation_plan.md"
 
 	judge_cross_check "$entry" "$head" "$side"
-	local c out
 	case $JUDGED in
 	MISSING) printf 'MISSING %s\n' "$JUDGED_START" || exit 1 ;;
 	MERGE)
@@ -1197,11 +1197,18 @@ review_range() {
 		done
 	fi
 	if [ -n "$start" ]; then
+		local rc
 		for c in $NOT_RUN_AFTER; do
-			g merge-base --is-ancestor "$start" "$c" || {
+			rc=0
+			g merge-base --is-ancestor "$start" "$c" || rc=$?
+			case $rc in
+			0) ;;
+			1)
 				start=""
 				break
-			}
+				;;
+			*) fail "git merge-base --is-ancestor failed" ;;
+			esac
 		done
 	fi
 	[ -n "$start" ] || start=$MERGE_BASE
