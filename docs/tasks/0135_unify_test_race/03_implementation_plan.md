@@ -115,6 +115,8 @@
 - [x] ステップ 1-2: `cmd/yt2column/makefile_test.go` へのガードテスト追加と壊し確認
 - [x] ステップ 1-3: `CLAUDE.md` の記述更新
 - [x] ステップ 1-4: グリーンゲート（`make test && make lint`）・`doc-guard` 相当確認・AC-02 / AC-03 差分記録
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1223
+- [ ] PR がマージされた
 
 ## 7. 受け入れ基準の検証 (Acceptance Criteria Verification)
 
