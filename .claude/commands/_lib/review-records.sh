@@ -4,8 +4,8 @@
 #
 # Usage: bash review-records.sh coverage <LAST_REVIEWED> <HEAD> [<PLAN>]
 #        bash review-records.sh unreviewed <HEAD> [<PLAN>]
-#        bash review-records.sh cross-check <ENTRY> <HEAD> <PLAN>
-#        bash review-records.sh fable <ENTRY> <HEAD> <PLAN>   # migration alias
+#        bash review-records.sh cross-check <ENTRY> <HEAD> <PLAN> [<SIDE>]
+#        bash review-records.sh fable <ENTRY> <HEAD> <PLAN> [<SIDE>]   # migration alias
 #
 # The first argument chooses the mode; any other mode is a failure.
 #
@@ -100,6 +100,11 @@
 #   HEAD   the branch's head, 40 hexadecimal characters
 #   PLAN   the task's docs/tasks/<task-dir>/03_implementation_plan.md, which
 #          need not exist
+#   SIDE   optional: heavy or light, byte for byte, the side of the PR (the
+#          PR kind of cross-check-review.md); it chooses only which run
+#          records count (below). Leaving it out reads as light, the way the
+#          callers before the side existed are judged; an empty value, any
+#          other value, or a fifth argument is a failure
 #
 # Output, on standard output, the same at either ENTRY:
 #   VALID            the last cross-check record is valid and no merge commit
@@ -134,13 +139,15 @@
 #   - A cross-check record is a whole line, from the first column, of the
 #     message of a commit in origin/main..HEAD, matching the new
 #     ("Cross-check review:") or legacy ("Fable review:") run or not-run form
-#     exactly (accepting both "wrong-model" and legacy "not-fable", and any
-#     model ID matching a Role == cross-check or Role == cross-check-light
-#     pattern from origin/main's _context.md), whose START and END pass the
-#     checks of a seen-range line
-#     above under the widened START check; a record that fails them is
-#     ignored. The last record is the last such line of the last commit
-#     holding one, in the order of git rev-list --reverse --topo-order.
+#     exactly (accepting both "wrong-model" and legacy "not-fable"), whose
+#     START and END pass the checks of a seen-range line above under the
+#     widened START check; a record that fails them is ignored. A run record counts only when its model ID matches a pattern
+#     the SIDE accepts from origin/main's _context.md: at heavy, a Role ==
+#     cross-check pattern; at light, or with SIDE left out, a Role ==
+#     cross-check or Role == cross-check-light pattern. A run record of
+#     another model is ignored, and a not-run record counts at every SIDE.
+#     The last record is the last such line of the last commit holding one,
+#     in the order of git rev-list --reverse --topo-order.
 #   - A confirmable merge commit has exactly two parents, the first the
 #     merge-base or a commit of origin/main..HEAD, the second a commit
 #     origin/main reaches. Any other commit with other than one parent is an
@@ -902,10 +909,16 @@ has_line() {
 }
 
 cross_check() {
-	[ "$#" -eq 3 ] || fail "$MODE expects 3 arguments, got $#"
-	local entry=$1 head=$2 c line holder msg start12 end12 model_id
+	[ "$#" -eq 3 ] || [ "$#" -eq 4 ] || fail "$MODE expects 3 or 4 arguments, got $#"
+	local entry=$1 head=$2 c line holder msg start12 end12 model_id side=omitted
 	PLAN=$3
 	[ "$entry" = launch ] || [ "$entry" = checkpoint ] || fail "ENTRY is neither launch nor checkpoint"
+	# SIDE, when given, is heavy or light byte for byte; an empty value is
+	# given and fails, so only leaving it out reads as omitted.
+	if [ "$#" -eq 4 ]; then
+		side=$4
+		[ "$side" = heavy ] || [ "$side" = light ] || fail "SIDE is neither heavy nor light"
+	fi
 	[[ $head =~ $HEX40 ]] || fail "HEAD is not 40 hexadecimal characters"
 	[[ $PLAN =~ $PLAN_RE ]] || fail "PLAN is not docs/tasks/<task-dir>/03_implementation_plan.md"
 
@@ -915,7 +928,10 @@ cross_check() {
 	ordered=$(g rev-list --reverse --topo-order "$head" "^$ORIGIN_MAIN") || fail "git rev-list failed"
 
 	# The last cross-check (or legacy Fable) record whose range and model pass
-	# the checks.
+	# the checks. A run record counts at the heavy side only when its model
+	# matches a heavy (cross-check) pattern; at the light side, and with the
+	# side omitted, when it matches a heavy or a light (cross-check-light)
+	# pattern. A not-run record counts at every side.
 	local rec_end="" rec_holder=""
 	for holder in $ordered; do
 		msg=$(message "$holder") || fail "cannot read a commit message"
@@ -924,8 +940,10 @@ cross_check() {
 				start12=${BASH_REMATCH[2]}
 				end12=${BASH_REMATCH[3]}
 				model_id=${BASH_REMATCH[4]}
-				matches_any_pattern "$model_id" "$CROSS_CHECK_PATS" ||
+				if ! matches_any_pattern "$model_id" "$CROSS_CHECK_PATS"; then
+					[ "$side" != heavy ] || continue
 					matches_any_pattern "$model_id" "$CROSS_CHECK_LIGHT_PATS" || continue
+				fi
 			elif [[ $line =~ $CROSS_CHECK_NOT_RUN_RE ]]; then
 				start12=${BASH_REMATCH[2]}
 				end12=${BASH_REMATCH[3]}
