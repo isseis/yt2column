@@ -1165,7 +1165,87 @@ var (
 		"VALID with Cross-check record":      {},
 		"fail-closed on missing _context.md": {},
 	}
+
+	bash3OverlapSubset = map[string]struct{}{
+		"literal and prefix overlap":            {},
+		"prefixes 48 characters apart accepted": {},
+	}
 )
+
+// patternOverlapCase is a _context.md whose heavy (cross-check) and light
+// (cross-check-light) patterns either can match one model ID (overlap) or
+// cannot.
+type patternOverlapCase struct {
+	name    string
+	ctx     string
+	overlap bool
+}
+
+// patternOverlapCases returns the real _context.md and tables built from
+// mappingValidTable by changing the heavy Antigravity row into a launched
+// row with a given pattern, so that pattern is the only one that can meet
+// the light patterns claude-opus-* and claude-opus-5-5-high. The literal
+// pair also makes the Claude Code light pattern a literal, so the
+// literal-to-literal check alone can find it. The accepted cases are the
+// bounds of matches_pattern: an empty suffix, a 49-character suffix, and
+// prefixes whose lengths differ by more than 47.
+func patternOverlapCases(t *testing.T, realContext string) []patternOverlapCase {
+	t.Helper()
+	const heavyRow = "| `Antigravity` | `cross-check` | `none` | `fable` | `-` |"
+	const lightRow = "| `Claude Code` | `cross-check-light` | `agent` | `opus` | `claude-opus-*` |"
+	heavy := func(pattern string) string {
+		return replaceContextRow(t, mappingValidTable, heavyRow,
+			"| `Antigravity` | `cross-check` | `swarm` | `m` | `"+pattern+"` |")
+	}
+	table := func(s string) string { return replaceMappingSection(t, realContext, s) }
+	literalLight := replaceContextRow(t, heavy("claude-opus-5-5-high"), lightRow,
+		"| `Claude Code` | `cross-check-light` | `agent` | `opus` | `claude-opus-5-5` |")
+	return []patternOverlapCase{
+		{"real _context.md accepted", realContext, false},
+		{"prefix and prefix overlap", table(heavy("claude-opus-x*")), true},
+		{"prefixes 47 characters apart overlap", table(heavy("claude-opus-" + strings.Repeat("a", 47) + "*")), true},
+		{"prefixes 48 characters apart accepted", table(heavy("claude-opus-" + strings.Repeat("a", 48) + "*")), false},
+		{"literal and prefix overlap", table(heavy("claude-opus-5-5-medium")), true},
+		{"literal equal to a prefix's stem accepted", table(heavy("claude-opus-")), false},
+		{"literal with a 49-character suffix accepted", table(heavy("claude-opus-" + strings.Repeat("a", 49))), false},
+		{"literal and literal overlap", table(literalLight), true},
+	}
+}
+
+// filterOverlapCases keeps bash3OverlapSubset alone for bin-bash-3, as
+// filterBash3Cases does for rrCase.
+func filterOverlapCases(t *testing.T, bash scriptBash, cases []patternOverlapCase) []patternOverlapCase {
+	t.Helper()
+	var kept []patternOverlapCase
+	for _, c := range cases {
+		if _, ok := bash3OverlapSubset[c.name]; ok {
+			kept = append(kept, c)
+		}
+	}
+	if len(kept) != len(bash3OverlapSubset) {
+		t.Fatalf("bin-bash-3 overlap subset names a case that is not in cases")
+	}
+	if bash.name != "bin-bash-3" || bash3AllEnabled() {
+		return cases
+	}
+	return kept
+}
+
+// checkOverlapRun checks a run on an overlap case: an overlapping table
+// fails closed with the overlap diagnostic and the mode's failure line, and
+// any other table is judged as usual.
+func checkOverlapRun(t *testing.T, run scriptRun, tc patternOverlapCase, accepted, failed string) {
+	t.Helper()
+	if tc.overlap {
+		if run.code != 1 || run.stdout != failed || !strings.Contains(run.stderr, "can match one model ID") {
+			t.Errorf("got %v, want exit 1, stdout %q, stderr naming the overlap", run, failed)
+		}
+		return
+	}
+	if run.code != 0 || run.stdout != accepted || run.stderr != "" {
+		t.Errorf("got %v, want exit 0, stdout %q, empty stderr", run, accepted)
+	}
+}
 
 func TestReviewRecordsCoverage(t *testing.T) {
 	t.Parallel()
@@ -1443,15 +1523,6 @@ var rrValid = func(*rrFixture) []string { return []string{"VALID"} }
 // rrMissing returns the output MISSING from the commit name resolves to.
 func rrMissing(name string) func(f *rrFixture) []string {
 	return func(f *rrFixture) []string { return []string{"MISSING " + f.rev(name)} }
-}
-
-// finalTable is the real _context.md with the mapping table in its final
-// form. The real table still has claude-opus-5-5-medium as the Antigravity
-// heavy pattern until the procedures pass the side, so the cases of that
-// model run on the final form, in which only the light pattern
-// claude-opus-* matches it.
-func finalTable(t *testing.T) string {
-	return replaceMappingSection(t, doctestutil.ReadDoc(t, contextPath), mappingValidTable)
 }
 
 // crossCheckCases are the cross-check mode's cases; a case whose setup does
@@ -2154,7 +2225,7 @@ func crossCheckCases() []rrCase {
 			recordRun(f, "claude-opus-5-5-high")
 			return sided(f, "heavy")
 		}, want: missingMB},
-		{name: "heavy side with the pre-switch Antigravity model", context: finalTable, setup: func(f *rrFixture) []string {
+		{name: "heavy side with the pre-switch Antigravity model", setup: func(f *rrFixture) []string {
 			recordRun(f, "claude-opus-5-5-medium")
 			return sided(f, "heavy")
 		}, want: missingMB},
@@ -2170,11 +2241,11 @@ func crossCheckCases() []rrCase {
 			recordRun(f, "claude-opus-example")
 			return sided(f, "light")
 		}, want: rrValid},
-		{name: "light side with the pre-switch Antigravity model", context: finalTable, setup: func(f *rrFixture) []string {
+		{name: "light side with the pre-switch Antigravity model", setup: func(f *rrFixture) []string {
 			recordRun(f, "claude-opus-5-5-medium")
 			return sided(f, "light")
 		}, want: rrValid},
-		{name: "no side with the pre-switch Antigravity model", context: finalTable, setup: func(f *rrFixture) []string {
+		{name: "no side with the pre-switch Antigravity model", setup: func(f *rrFixture) []string {
 			recordRun(f, "claude-opus-5-5-medium")
 			return launch(f)
 		}, want: rrValid},
@@ -2320,6 +2391,21 @@ func TestReviewRecordsCrossCheck(t *testing.T) {
 						if run.code != 0 || run.stdout != want {
 							t.Errorf("got %v, want output %q and exit 0", run, want)
 						}
+					})
+				}
+			})
+
+			t.Run("heavy and light pattern overlap", func(t *testing.T) {
+				t.Parallel()
+				for _, tc := range filterOverlapCases(t, bash, patternOverlapCases(t, realContext)) {
+					t.Run(tc.name, func(t *testing.T) {
+						t.Parallel()
+						f := newRRFixtureWithContext(t, form, tc.ctx)
+						f.forms = forms
+						c1 := f.work("c1")
+						f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"))
+						run := f.runScript(bash, reviewRecordsPath, append([]string{"cross-check"}, rrFable(f, "launch")...), scriptRunOptions{})
+						checkOverlapRun(t, run, tc, "VALID\n", "MISSING\n")
 					})
 				}
 			})
@@ -2554,7 +2640,7 @@ func reviewRangeCases() []rrRangeCase {
 		}, want: reviewMovedMB},
 		// At heavy the later light run record is not counted, so the heavy
 		// one is the last run record and the work after it is reviewed.
-		{name: "heavy side with a light run record last", context: finalTable, setup: func(f *rrFixture) []string {
+		{name: "heavy side with a light run record last", setup: func(f *rrFixture) []string {
 			run(f, f.mb, "c1", "claude-fable-example")
 			run(f, f.head(), "c2", "claude-opus-5-5-medium")
 			return args(f, "heavy")
@@ -2578,6 +2664,15 @@ func reviewRangeCases() []rrRangeCase {
 			return replaceMappingSection(t, doctestutil.ReadDoc(t, contextPath), mappingValidTableWithout(t, "cross-check-light"))
 		}, setup: func(f *rrFixture) []string {
 			f.work("c1")
+			return args(f, "light")
+		}},
+		// The pre-switch Antigravity heavy pattern meets claude-opus-*.
+		{name: "heavy and light patterns overlap", context: func(t *testing.T) string {
+			return replaceMappingSection(t, doctestutil.ReadDoc(t, contextPath), replaceContextRow(t, mappingValidTable,
+				"| `Antigravity` | `cross-check` | `none` | `fable` | `-` |",
+				"| `Antigravity` | `cross-check` | `swarm` | `claude-opus-5-5-medium` | `claude-opus-5-5-medium` |"))
+		}, setup: func(f *rrFixture) []string {
+			run(f, f.mb, "c1", "claude-fable-example")
 			return args(f, "light")
 		}},
 	}
