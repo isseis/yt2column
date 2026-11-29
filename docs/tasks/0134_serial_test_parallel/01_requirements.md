@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `simple` |
 | Created | 2026-11-29 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-11-29 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -218,3 +218,7 @@
 -   **実時間:** 処理に実際にかかった時間（`docs/translation_glossary.md`）。本書では、1 回の `go test` のコマンドが始まってから終わるまでの時間である。
 -   **直列に残す:** そのテストも、その祖先のテストも `t.Parallel()` を呼ばないことである。
 -   用語は `docs/translation_glossary.md` と統一する。
+
+## 変更履歴
+
+- 2026-11-29 承認（isseis、#1216）

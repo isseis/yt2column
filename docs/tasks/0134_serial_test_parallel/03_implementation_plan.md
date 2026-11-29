@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-11-29 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-11-29 |
+| Reviewer | isseis |
 | Comments | - |
 
 本計画の F-NNN・AC-NN は [01_requirements.md](01_requirements.md)（以下、要件書）の項番を、節番号は [02_architecture.md](02_architecture.md)（以下、設計書）の節を指す。本タスクに `design_handoff.md` と `implementation_handoff.md` はない。
@@ -270,3 +270,7 @@
 
 -   PR のマージの後、issue #1207 を閉じる（`/runpr` が、タスクの最後の計画の PR の後に提案する）。
 -   #1208（CPU の総量を減らす）は、本タスクの後に着手する（issue #1208 の前提）。
+
+## 変更履歴
+
+- 2026-11-29 承認（isseis、#1216）
