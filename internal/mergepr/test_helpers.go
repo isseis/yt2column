@@ -38,7 +38,8 @@ var testState = State{
 const serialEnv = "YT2COLUMN_MERGEPR_TEST_SERIAL"
 
 // requireSerial marks the calling test as one that must not run in parallel,
-// for a reason Go cannot see (it replaces a package variable). It sets an
+// for a reason Go cannot see (it replaces a package variable, or it runs a
+// script it just wrote). It sets an
 // environment variable nothing reads with t.Setenv, which panics if the test
 // or any ancestor has called t.Parallel, so a later t.Parallel() added by
 // someone who has not read the test's Serial: comment fails the test instead

@@ -120,20 +120,21 @@ func (r *gitRepo) setUpGitRepo() {
 }
 
 // Runner returns the runner the production code reads the repository with,
-// in dir, with this repository's environment. For
-// a newProcessEnvGitRepo repository it is newGitRunner, the production
-// constructor, which reads the process's environment.
+// in dir, with this repository's isolated environment. It stops the test on a
+// newProcessEnvGitRepo repository: those tests call the production
+// constructor newGitRunner themselves, under the process's environment.
 func (r *gitRepo) Runner(dir string) Runner {
 	if r.env == nil {
-		return newGitRunner(dir)
+		r.t.Fatal("Runner needs a newGitRepo repository; a newProcessEnvGitRepo test calls newGitRunner itself")
 	}
 	return cmdrunner.NewOS(cmdrunner.Options{Dir: dir, Env: r.env})
 }
 
-// CorrectionSource returns the production correction source reading dir with this repository's environment, as Runner does.
+// CorrectionSource returns the production correction source reading dir with
+// this repository's isolated environment, as Runner does.
 func (r *gitRepo) CorrectionSource(dir string) *gitCorrectionSource {
 	if r.env == nil {
-		return newGitCorrectionSource(dir)
+		r.t.Fatal("CorrectionSource needs a newGitRepo repository; a newProcessEnvGitRepo test calls newGitCorrectionSource itself")
 	}
 	return &gitCorrectionSource{reader: gitReader{run: r.Runner(dir)}, env: r.env}
 }

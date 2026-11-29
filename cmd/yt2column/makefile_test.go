@@ -48,8 +48,9 @@ const (
 // TestMakeTestIntegrationCLI checks the target that runs the CLI integration
 // test. It makes one Generate call, so the -timeout value must exceed
 // provider.LLMTimeout.
+// Serial: maketestutil writes a stub executable and make starts it at once.
 func TestMakeTestIntegrationCLI(t *testing.T) {
-	t.Parallel()
+	requireSerial(t)
 	deepseektestutil.CheckChargedTarget(t, deepseektestutil.ChargedTarget{
 		Root:       repositoryRoot,
 		Target:     cliIntegrationOptions.MakeTarget,
@@ -62,8 +63,9 @@ func TestMakeTestIntegrationCLI(t *testing.T) {
 // TestMakeOptInsAreTargetSpecific pins that each integration target exports
 // no opt-in but its own, so running one never arms another's test. That the
 // own opt-in is exported is checked by each target's own test.
+// Serial: maketestutil writes a stub executable and make starts it at once.
 func TestMakeOptInsAreTargetSpecific(t *testing.T) {
-	t.Parallel()
+	requireSerial(t)
 	optIns := []string{
 		deepseektestutil.DeepSeekOptInEnv,
 		deepseektestutil.CLIOptInEnv,
