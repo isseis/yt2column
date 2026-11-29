@@ -36,7 +36,7 @@ func revList(r *gitRepo, head, base string, opts ...string) []string {
 }
 
 func TestRangeLines(t *testing.T) {
-	r := newGitRepo(t)
+	r := newProcessEnvGitRepo(t)
 	m0 := r.RawCommit([]byte("main\n"), 100, nil)
 	// A main commit the branch takes in: its line is not the PR's.
 	mainLine := r.RawCommit([]byte("main fix\n\nEditorial correction: main only\n"), 150, nil, m0)
@@ -152,7 +152,7 @@ func TestRangeLinesStopsMidway(t *testing.T) {
 }
 
 func TestMergedLines(t *testing.T) {
-	origin := newGitRepo(t)
+	origin := newProcessEnvGitRepo(t)
 	// A header line that starts with a space continues the header, so its
 	// empty-looking line " " does not end it.
 	signature := []string{"gpgsig -----BEGIN SSH SIGNATURE-----", " U1NIU0lH", " ", " -----END SSH SIGNATURE-----"}
@@ -163,7 +163,7 @@ func TestMergedLines(t *testing.T) {
 		" Editorial correction: indented\n"+
 		"Co-Authored-By: Test <test@example.com>\n"), 100, signature)
 	origin.Git("update-ref", "refs/heads/"+mainBranch, squash)
-	local := newGitRepo(t)
+	local := newProcessEnvGitRepo(t)
 	local.Git("remote", "add", "origin", "file://"+filepath.ToSlash(origin.Dir))
 	src := newGitCorrectionSource(local.Dir)
 
@@ -215,7 +215,7 @@ func TestTrailerReadingIgnoresConfig(t *testing.T) {
 	// ":=" makes git read "Key=value" as one.
 	message := []byte("subject\n\nbody\n\nKey=value\n")
 	const config = "[trailer]\n\tseparators = :=\n"
-	r := newGitRepo(t)
+	r := newProcessEnvGitRepo(t)
 	tests := []struct {
 		name string
 		// write puts the configuration in place and returns the directory
@@ -633,7 +633,7 @@ func TestCheckCorrections(t *testing.T) {
 
 func TestTrailerReading(t *testing.T) {
 	r := newGitRepo(t)
-	src := newGitCorrectionSource(t.TempDir())
+	src := r.CorrectionSource(t.TempDir())
 	tests := []struct {
 		name    string
 		message string

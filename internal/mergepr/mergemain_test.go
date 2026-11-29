@@ -1237,7 +1237,7 @@ func TestMergemainPushAfterItLandedAsksNoRestore(t *testing.T) {
 // a GIT_DIR, GIT_WORK_TREE, or GIT_CONFIG_GLOBAL set by the caller cannot
 // point a take-in check at another repository.
 func TestNewMergemainIgnoresTheCallersGitEnvironment(t *testing.T) {
-	r := newGitRepo(t)
+	r := newProcessEnvGitRepo(t)
 	head := r.Commit("initial", map[string]string{"a.md": "a\n"})
 	r.Git("update-ref", "refs/heads/"+mainBranch, head)
 	t.Chdir(r.Dir)

@@ -191,7 +191,7 @@ func readValues(t *testing.T, dir, rev string) map[string]protocolValue {
 }
 
 func TestReadRevisionProtocols(t *testing.T) {
-	r := newGitRepo(t)
+	r := newProcessEnvGitRepo(t)
 	const accented = "caf\u00e9"
 	head := r.Commit("tools", map[string]string{
 		toolPath("alpha"):                  protocolSource("1"),
@@ -250,7 +250,7 @@ func TestReadRevisionProtocols(t *testing.T) {
 		}
 	})
 	t.Run("GIT_DIR", func(t *testing.T) {
-		elsewhere := newGitRepo(t)
+		elsewhere := newProcessEnvGitRepo(t)
 		elsewhere.Commit("elsewhere", snapshot(map[string]string{"alpha": "8"}))
 		t.Setenv("GIT_DIR", filepath.Join(elsewhere.Dir, ".git"))
 		if got := readValues(t, r.Dir, head); !maps.Equal(got, want) {
@@ -745,7 +745,7 @@ func TestBaseCommitReadsTheRefItself(t *testing.T) {
 	m0 := r.Commit("main", snapshot(nil))
 	r.SetMain(m0)
 	other := r.Commit("other", snapshot(nil, "a.md", "a\n"), m0)
-	reader := gitReader{run: newGitRunner(r.Dir)}
+	reader := gitReader{run: r.Runner(r.Dir)}
 
 	got, err := reader.baseCommit(t.Context(), mainBranch)
 	if err != nil || got != m0 {
