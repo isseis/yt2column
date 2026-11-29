@@ -268,11 +268,11 @@
 
 -   **変更するファイル:** `.claude/commands/_lib/task-pr-handoff.md`
 -   **作業内容:**
-    -   [ ] 「Inputs」の CROSS_CHECK（`:54-62`）を COMMAND・TASK_DIR・SELF_REJECTED に改め、タスク文書のコマンドは自分の名前を COMMAND として渡す、と書く。
-    -   [ ] 新しい節「Continuing after the handoff」を、設計書 3.8.1 の条件と続け方のとおりに足す。Part A step 3（`:93`）に、この節を名指す場合を足す。
-    -   [ ] Part B step 1 に、ローカルの CLI レビューが `HANDOFF` を返したら README の同期より前に「The handoff stop」の止まり方で止まる、と書く。step 1.5・2.6 に、入口が止まり方で止まったら push せずに止まる、と書く（設計書 3.8）。
-    -   [ ] Part B step 3 の push の直前の判定の行（`:363`）に、判定のスクリプトに渡した側を足す（設計書 3.8、決定 16）。`git push` が失敗したら `gh pr create` を走らせずに止まる、と書く。
-    -   [ ] Part B step 3 の、HEAD が D と違うときの判定のやり直し（`:282-293`、1.3）にも、COMMAND から引いた `<SIDE>` を渡すと書く。書き直す PR の説明の側の値も、この判定に渡した側にする。
+    -   [x] 「Inputs」の CROSS_CHECK（`:54-62`）を COMMAND・TASK_DIR・SELF_REJECTED に改め、タスク文書のコマンドは自分の名前を COMMAND として渡す、と書く。
+    -   [x] 新しい節「Continuing after the handoff」を、設計書 3.8.1 の条件と続け方のとおりに足す。Part A step 3（`:93`）に、この節を名指す場合を足す。
+    -   [x] Part B step 1 に、ローカルの CLI レビューが `HANDOFF` を返したら README の同期より前に「The handoff stop」の止まり方で止まる、と書く。step 1.5・2.6 に、入口が止まり方で止まったら push せずに止まる、と書く（設計書 3.8）。
+    -   [x] Part B step 3 の push の直前の判定の行（`:363`）に、判定のスクリプトに渡した側を足す（設計書 3.8、決定 16）。`git push` が失敗したら `gh pr create` を走らせずに止まる、と書く。
+    -   [x] Part B step 3 の、HEAD が D と違うときの判定のやり直し（`:282-293`、1.3）にも、COMMAND から引いた `<SIDE>` を渡すと書く。書き直す PR の説明の側の値も、この判定に渡した側にする。
 -   **完了条件:** `make test` と `make lint` が通る（`TestReviewRecordsCallSite`・`TestPostingPathsCheckMention` を含む）。
 
 #### ステップ 3-2: 5 つのコマンドと `simple-process.md`（設計書 3.8、AC-01・AC-02・AC-19）

@@ -51,15 +51,18 @@ next command after the merge and never runs it (`runpr.md` steps 2, 4, and 5).
 - **AFTER_CREATE** (optional) — what the calling command does once the PR
   exists (`runplan.md`: mark `PR を作成した` with the
   PR URL, commit, and push).
-- **CROSS_CHECK** — the `KIND`, `TASK_DIR`, and `SELF_REJECTED` passed to
-  `_lib/cross-check-review.md` (Part B steps 1, 1.5, and 2.6): for a task-document
-  command, KIND = `documents`, TASK_DIR, and SELF_REJECTED = the findings the
+- **CROSS_CHECK** — the `COMMAND`, `TASK_DIR`, and `SELF_REJECTED` passed to
+  `_lib/cross-check-review.md` (Part B steps 1, 1.5, and 2.6), whose "The PR
+  kind" table turns COMMAND into the side, the role, and KIND: for a
+  task-document command, COMMAND = its own name (`mkreq`, `mkarch`,
+  `mkplan`, or `mkplan2`), TASK_DIR, and SELF_REJECTED = the findings the
   calling command's self-review (and, in the simple process, its review of
   the three documents) rejected in this session, each as its location and
   your own summary (`_lib/cross-check-review.md`, "Inputs and outputs"); for
-  `runplan.md`, KIND = `implementation`, TASK_DIR, and SELF_REJECTED = the
+  `runplan.md`, COMMAND = `runplan`, TASK_DIR, and SELF_REJECTED = the
   findings steps 7 and 7.5 rejected in this session (empty when the session
-  runs the checkpoint alone).
+  runs the checkpoint alone). A command run again after the handoff passes
+  an empty SELF_REJECTED ("Continuing after the handoff").
 - **CHECKPOINT** — `run` for a task-document command (Part B step 1.5 runs
   Entry 3 of `_lib/cross-check-review.md` to leave the checkpoint mark before
   CHECKS); `done` for `runplan.md`, which already ran Entry 3 in its step 5a
@@ -105,7 +108,11 @@ lands on, not from a stale checkout.
      run on this branch because the branch meets every condition of
      `_lib/simple-process.md`, "Resuming a stopped run" (`mkreq.md` step 1
      checked them and checked it out): keep it as it is, without merging
-     `origin/main` into it.
+     `origin/main` into it; or
+   - the calling command is `mkreq.md` or `mkarch.md`, run again after the
+     handoff, and the branch meets every condition of "Continuing after the
+     handoff" below (the calling command checked them): keep it as it is,
+     without merging `origin/main` into it.
 
    A convention-named branch for TASK_DIR in any other state (commits beyond
    `origin/main` with a PR, or with no PR when the caller is a task-document
@@ -186,6 +193,48 @@ holding them (a **link sub-issue**), not to ISSUE itself.
    `sub_issue_id` is the issue's numeric `id`, not its number. LINK_ISSUE is
    the new issue.
 
+## Continuing after the handoff
+
+A task-document command that stopped at the handoff
+(`_lib/cross-check-review.md`, "The handoff stop") is run again on the same
+branch after the user ran `/crosscheck` in Claude Code. `mkreq.md` step 1
+and `mkarch.md` step 3 send it here when the branch holds a handoff mark.
+
+**Conditions.** Go on only when every one holds; otherwise stop as the
+calling command's existing rule says (a requirements document found on
+another branch, an existing `02_architecture.md`), and report each
+condition that did not hold:
+
+- the current branch's name follows the feature branch convention
+  (`_context.md`) for TASK_DIR;
+- a commit of `origin/main..HEAD` holds the handoff mark (a whole line, from
+  the first column, equal to `Cross-check review: handoff`);
+- the branch has no PR, open or closed
+  (`gh pr list --head <branch> --state all --json number` prints `[]`);
+- `git status --short` is empty;
+- for `/mkreq`: the requirements document that names the issue as its own
+  is not on `origin/main` and is on the current branch only (a local branch
+  and the `origin` branch of the same name count as one), and, when `[task]`
+  was passed, it is in that task's directory;
+- for `/mkarch`: `02_architecture.md` of TASK_DIR is on the current branch
+  and not on `origin/main`.
+
+Whether the `origin` branch of the same name moved past the current commit
+is not a condition: `/mkarch` fetches only `origin/main`, and checking would
+need a network operation no command here approves. The non-force push of
+Part B step 3 is refused then, and the push failure stops the PR.
+
+**How it goes on.**
+
+- Decide no new task number (no `numreserve` call), create no branch, ask
+  no decision again, and write no document again.
+- In Part B step 1, skip the local CLI review and start at its "README
+  sync" paragraph; run step 1.5 and the later steps as written. The local
+  CLI review ran before the stop; `/crosscheck`'s own local CLI review saw
+  its fixes; and step 2.5 checks for any commit still awaiting review.
+- Pass SELF_REJECTED empty: the findings the stopped session rejected are
+  not in this session.
+
 ## Part B — open the PR and hand it over
 
 Run this after the calling command's last commit, with a clean working tree.
@@ -201,6 +250,9 @@ Run this after the calling command's last commit, with a clean working tree.
    the calling command committed the fixes of its self-review and of
    `japrose`. When it stops, stop before step 1.5: nothing is pushed, and the
    cross-check partial review leaves no record, so a run again reviews again.
+   When it returns the declared value `HANDOFF`, run "How to stop" of
+   `_lib/cross-check-review.md`, "The handoff stop", before the README sync
+   below, and stop: nothing is pushed and no PR is opened.
 
    **README sync.** Run this paragraph even when the sentence above does not
    apply (LOCAL_REVIEW is `done`). Run the README sync check as
@@ -212,7 +264,8 @@ Run this after the calling command's last commit, with a clean working tree.
 
 1.5. When CHECKPOINT is `run`, run the checkpoint entry (`Entry 3`) of
    `.claude/commands/_lib/cross-check-review.md` with **CROSS_CHECK** so the checkpoint
-   mark is in place before CHECKS. When it stops, push nothing and stop.
+   mark is in place before CHECKS. When it stops, push nothing and stop;
+   this includes a stop for the handoff ("The handoff stop").
    When it returned `REMEDY` = `done`, run the README sync check of step 1
    again before step 2 (the remedy's fixes may have changed `README.md`; for
    `stopped`, push nothing and stop). When CHECKPOINT is `done`, do nothing
@@ -247,8 +300,8 @@ Run this after the calling command's last commit, with a clean working tree.
    1. Run Entry 4's first stage. On `VALID`, keep the returned `D` (the
       exact commit ID passed as `<HEAD>`) and the `origin/main` commit ID
       from which the script was extracted, and continue to step 3. When it
-      stops, write its stop report in REPORT and stop: push nothing and do
-      not open the PR.
+      stops, a stop for the handoff ("The handoff stop") included, write its
+      stop report in REPORT and stop: push nothing and do not open the PR.
    2. When the first stage ran a remedy (`REMEDY` = `done`), run the
       re-checks in this order (do not re-run step 2.5):
       1. AFTER_REMEDY, if supplied (`runplan.md` redoes the high-model
@@ -282,7 +335,8 @@ Run this after the calling command's last commit, with a clean working tree.
    Right before pushing, confirm `git rev-parse HEAD` equals `<D>`:
    - When `HEAD` differs from `<D>`, do not push. Run step 2's CHECKS, then
      run "The validity decision" of `_lib/cross-check-review.md` once
-     (`<ENTRY>` = `checkpoint`, `<HEAD>` = `git rev-parse HEAD`, no remedy).
+     (`<ENTRY>` = `checkpoint`, `<HEAD>` = `git rev-parse HEAD`, `<SIDE>` =
+     the side of CROSS_CHECK's COMMAND by "The PR kind", no remedy).
      When it prints `VALID`, set `<D>` to that `<HEAD>` (and keep the new
      `origin/main` commit ID), rewrite the title and body files from the new
      `<D>`, re-run the mention check and the label read, and confirm
@@ -296,7 +350,9 @@ Run this after the calling command's last commit, with a clean working tree.
      `gh pr create --base main --head <current-branch> --title "$(cat "<title-file>")" --body-file <file> --assignee @me <label-flags>`,
      and then `git branch --set-upstream-to=origin/<current-branch>`. When
      `git branch --set-upstream-to` fails, report the PR URL and `<D>` and
-     stop without running AFTER_CREATE.
+     stop without running AFTER_CREATE. When `git push` fails (a refused
+     non-force push included), run no `gh pr create`: stop and report the
+     push's error and `<D>`.
 
    Write the title and the body to files in the scratchpad with the `file-io`
    and `scratchpad` operations of `_lib/harness.md` (`_context.md`, "Passing a
@@ -360,9 +416,11 @@ Run this after the calling command's last commit, with a clean working tree.
      seen-range lines do not go into the body):
      - the heading `## クロスチェックの部分レビュー`, and under it, first one line for
        the pre-push validity check:
-       `push の直前の判定: VALID（判定のスクリプト: origin/main <12-hex>、D: <12-hex>）`
+       `push の直前の判定: VALID（判定のスクリプト: origin/main <12-hex>、D: <12-hex>、側: <side>）`
        (using the `origin/main` commit ID from which step 2.6 extracted the
-       script and `<D>`, each cut to 12 hex characters), or
+       script and `<D>`, each cut to 12 hex characters, and `<side>` = the
+       side passed to the validity decision that returned `<D>`, `heavy` or
+       `light`, or `なし` when a procedure passed none), or
        `push の直前の判定: なし` when step 2.6 did not run (such as `runpr.md`
        step 4's return);
      - then, for each cross-check record, whether it ran (`run`, or `not run` with
