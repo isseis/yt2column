@@ -1,4 +1,4 @@
-# 実装計画書：cmd/yt2column と internal/mergepr の直列のテストを並列にしてテスト全体を速くする
+# 実装計画書：cmd/yt2column と internal/mergepr の直列のテストを並列にして 2 つのパッケージのテストを速くする
 
 ## Document Status
 
@@ -42,7 +42,7 @@
 
 **実装の際に決めたこと（2026-11-29）:**
 
--   AC-01 の基準を「`./...` の実時間の中央値が変更前の 90% 以下」から「`cmd/yt2column` と `internal/mergepr` を単独で実行した実時間の中央値が、それぞれ変更前より短い」に変える。`./...` の実時間の中央値の比は記録するが、判定はしない。F-001 の 90% の目標は、このタスクでは達成しない。
+-   AC-01 の基準を「`./...` の実時間の中央値が変更前の 90% 以下」から「`cmd/yt2column` と `internal/mergepr` を単独で実行した実時間の中央値が、それぞれ変更前より短い」に変える。`./...` の実時間の中央値の比は記録するが、判定はしない。当初の F-001 の「`./...` の 90% 以下」の目標は、このタスクでは達成しない。
     -   理由: 実装して `_checks/compare.sh` で測ると、`./...` の中央値の比は、測るたびに 0.928、0.977、0.972 と変わり、同じコードを 2 回測ったときのばらつき（約 3〜7%）の範囲だった。パッケージごとの時間を見ると、変更後の `./...` でも `cmd/yt2column` が全体の実時間を決めている（約 83 秒）が、単独では約 46 秒で終わる。残りの時間は、同時に走るほかのパッケージとの CPU の取り合いによるものと考えられ、全体の実時間は 2 つのパッケージではなく CPU の総量で決まっていると考えられる。一方、2 つのパッケージを単独で実行すると、中央値は `cmd/yt2column` が 61.7 秒から 46.5 秒（比 0.754）、`internal/mergepr` が 25.6 秒から 16.9 秒（比 0.660）に短くなり、ばらつきより十分に大きい。並列化の効果は単独の実行で確かめられるので、それを AC-01 の基準にする。全体の実時間を縮めるには CPU の総量を減らす必要があり、#1208 で検討する。
     -   採らなかった案: `./...` の 90% 以下を保つ案（測定のばらつきと同じ大きさの差で、このタスクの範囲では届かない）。`./...` の中央値が変更前より短いことを基準にする案（ばらつきの範囲で、通っても効果の証拠にならない）。
     -   人が選んだ（パッケージ単独の時間で判定し、PR に `./...` が縮まなかったことを書く）。
@@ -233,7 +233,7 @@
 
 ステップ 4-2 で書いた。`_checks/compare.sh all` を、クリーンな作業ツリーで、`PATH` の先頭を実の git にして、`3239add6f91917f0673ade4eb81f59e9820f1fa8`（変更後。テストのファイルは、この後 7.2 節の確認まで変わっていない）で実行した。変更前はマージベース `694c769f54107e489386ddb14405b7cbc880c2a2` である。計測の間の負荷について、人に尋ね、2 度とも「ほかに重い処理は走っていない」という答えを得た。1 度目の実行は、人が「バックグラウンドで重い処理が走っている」と知らせたので、途中で止めて捨てた。人が「重い処理が終わった」と知らせた後の実行が、次の出力である（2026-11-30。`exit=0`）。
 
-AC-01 の結果: `cmd/yt2column` を単独で実行した中央値は 61.7 秒から 46.5 秒（比 0.754）、`internal/mergepr` は 25.6 秒から 16.9 秒（比 0.660）で、どちらも変更後が短い。`./...` の中央値は 88.1 秒から 85.6 秒（比 0.972）で、同じコードを測り直したときのばらつき（0.928、0.977、0.972）の範囲であり、判定していない（1.3 節）。AC-07 の直列のテストの一覧は、出力の末尾の AC-06 の節（19 件）である。
+AC-01 の結果: `cmd/yt2column` を単独で実行した中央値は 61.7 秒から 46.5 秒（比 0.754）、`internal/mergepr` は 25.6 秒から 16.9 秒（比 0.660）で、どちらも変更後が短い。`./...` の中央値は 88.1 秒から 85.6 秒（比 0.972）で、同じコードを測り直したときのばらつき（0.928、0.977、0.972）の範囲であり、判定していない（1.3 節）。AC-07 の直列のテストの一覧は、この出力の末尾の AC-06 の節（19 件）と、下の補足の一覧（21 件）である。最終の一覧は、補足のものである。
 
 ```text
 run 1 base: 88.1s (go test exit 0)
@@ -390,6 +390,33 @@ AC-06 serial tests (package, test, reason):
 RESULT: PASS
 ```
 
+-   **レビューの後の変更と、実時間の測り直しをしなかった理由（2026-11-30）:** 計測した `3239add6f91917f0673ade4eb81f59e9820f1fa8` の後に、次の変更をした。`compare.sh` の判定の段が、各回の時間のファイルが 1 つの正の数であることを確かめるようにした（コミット `36718266668f22417855fdbdf04849812ee0859b`）。`TestMakeTestIntegrationCLI` と `TestMakeOptInsAreTargetSpecific` を、`maketestutil` が書いたスタブを `make` がすぐ起動するので、直列に戻した。`gitRepo.Runner` と `CorrectionSource` が、`newProcessEnvGitRepo` のリポジトリでは `t.Fatal` するようにした（使われない分岐）。この 2 つのテストの単独の時間は、変更前の測定の出力で、それぞれ 1.3 秒前後だった（`TestMakeTestIntegrationCLI` 1.25 秒、`TestMakeOptInsAreTargetSpecific` 1.34 秒）。直列に戻したことで、`cmd/yt2column` の単独の実時間は、最大でも約 4 秒（2 つの合計に、並列の部分との重なりがなくなる分を足した上限）増えると見積もる。そのため `cmd/yt2column` の変更後の中央値は 46.5 秒から 50 秒以内（比 0.76〜0.81）、`internal/mergepr` は 16.9 秒前後のままと見積もり、どちらも変更前（61.7 秒、25.6 秒）より十分に短い。測定の変動（約 3〜7%）より、この見積もりの幅は小さいので、AC-01 の判定は変わらない。人（レビュアー）の指示で、実時間は測り直さず、この見積もりを記録とする。測り直した場合は、この節を書き直す。時間に左右されない確認（`-race -count=3`、AC-08、`compare.sh` の判定の壊し方の確認）は、`36718266` で実行し直した（7.1・7.2・7.4 節）。最終の直列のテストの一覧（AC-07、21 件）:
+
+```text
+AC-06 serial tests (package, test, reason):
+  cmd/yt2column | TestRunCostLinesBeforeLLM | the transcript failure row makes the CLI start the yt-dlp tripwire script that newRunEnv wrote.
+  cmd/yt2column | TestMakeTestIntegrationCLI | maketestutil writes a stub executable and make starts it at once.
+  cmd/yt2column | TestMakeOptInsAreTargetSpecific | maketestutil writes a stub executable and make starts it at once.
+  cmd/yt2column | TestCoverageCompareRecipeForwardsSignal | it writes stub executables with newRecipeStub and has make start them at once.
+  cmd/yt2column | TestOutPathInsideCacheDir | it calls t.Chdir.
+  cmd/yt2column | TestRunExecutionPaths | a table row calls t.Chdir, and rows make the CLI run fake yt-dlp scripts written in the test.
+  cmd/yt2column | TestRunEscapesUntrustedText | a row makes the CLI run a fake yt-dlp script written in the test.
+  cmd/yt2column | TestRunResumeFetchesTranscript | a subtest makes the CLI start the yt-dlp tripwire script that newRunEnv wrote.
+  cmd/yt2column | TestSignalDuringYtDlp | it starts a fake yt-dlp script written in the test.
+  cmd/yt2column | TestSIGKILLWhileYtDlpRuns | it starts a fake yt-dlp script written in the test and takes the cache directory's lock twice.
+  cmd/yt2column | TestRunTokenLinesBeforeLLM | the transcript failure row makes the CLI start the yt-dlp tripwire script that newRunEnv wrote.
+  internal/mergepr | TestRangeLines | it builds its repository with newProcessEnvGitRepo, which changes HOME, to run newGitCorrectionSource under the process's environment.
+  internal/mergepr | TestMergedLines | it builds its repositories with newProcessEnvGitRepo, which changes HOME, to run newGitCorrectionSource under the process's environment.
+  internal/mergepr | TestTrailerReadingIgnoresConfig | it calls t.Chdir and builds its repository with newProcessEnvGitRepo, which changes HOME.
+  internal/mergepr | TestNewMergemainIgnoresTheCallersGitEnvironment | it calls t.Chdir and t.Setenv, and builds its repository with newProcessEnvGitRepo, which changes HOME.
+  internal/mergepr | TestPrepareRemovesWorkDirOnWriteFailure | it replaces the package variable writeFile.
+  internal/mergepr | TestPrepareReportsFailedRemovalOfPartialWorkDir | it replaces the package variables writeFile and removeAllDir.
+  internal/mergepr | TestMergeStopsAfterTheMergeKnown | a subtest calls t.Setenv (TMPDIR).
+  internal/mergepr | TestReadRevisionProtocols | it calls t.Setenv (GIT_DIR) and builds its repositories with newProcessEnvGitRepo, which changes HOME.
+  internal/mergepr | TestOSRunnerReturnsOutput | it writes a script with writeScript and runs it at once.
+  internal/mergepr | TestOSRunnerReportsFailure | it writes a script with writeScript and runs it at once.
+```
+
 -   AC-05 の補足: `git diff --name-only 3239add6f91917f0673ade4eb81f59e9820f1fa8 HEAD` は、本タスクのディレクトリの下のファイルだけである。
 -   AC-11 の補足: 許す種類のほかに表示した行は、`syscall.ForkLock` で守る 3 つのヘルパー（`cmd/yt2column` の `writeDeadcodeStub`・`writeRecordingMktemp`・`writeStubFile`）と `internal/mergepr` の `preReceive` の書き込み、`newGitRepo` を使う直列の 5 つのテストの `newGitRepo` から `newProcessEnvGitRepo` への替え、`TestTrailerReading` と `TestBaseCommitReadsTheRefItself` の呼び方の替え、`syscall` の import の追加だけである。
 
@@ -406,12 +433,13 @@ RESULT: PASS
 -   **壊し方の確認:** 各判定が少なくとも 1 つの壊し方で失敗することを、判定の段の入力（計測の段が保存した出力と、変更後の木のテストのファイル）を壊して確かめる。計測の段の signal と bash の版の確かめも、少なくとも 1 つの壊し方で失敗することを確かめる。壊し方は、コミットした内容の上で入れ、確かめた後に戻す。
 -   **予定の実行:**
     -   テストのファイルに変更のない `HEAD` で、`/runplan` が 1 回実行する（ステップ 1-1）。
-        -   実行した結果: `e45aac8f` の計測の段と `bf7fd603` の判定の段。`./...` の比は 1.033 で AC-01 は通らず、AC-03（名前の集合は 6 回で同じで、`fail` はない）と AC-05 は通り、AC-06 は 232 件で通らなかった。
+        -   実行した結果: `e45aac8f` の計測の段と `bf7fd603` の判定の段。`./...` の比は 1.033 で（当時の基準である `./...` の比の判定では）AC-01 は通らず、AC-03（名前の集合は 6 回で同じで、`fail` はない）と AC-05 は通り、AC-06 は 232 件で通らなかった。
     -   PR を作る前に、`/runplan` が 1 回実行する（ステップ 4-2）。結果は 7.0 節に書いた。
     -   その後にスクリプトか 2 つのパッケージのテストが変わったとき（レビューの直し、`origin/main` の取り込み）は、変えた人が実行し直す（`docs/dev/conventions/requirements_process.md`「Temporary script record」の「Rewriting」）。
 -   **テスト:** コミットしない。
--   **壊し方の記録:** 確かめたコミットは `3239add6f91917f0673ade4eb81f59e9820f1fa8`（`_checks/compare.sh` の最終の内容）である。判定の段の入力は、7.0 節の計測の段の出力を複製して壊した。AC-06 だけは、直列のテストにコメントを足した作業ツリーのテストのファイルを壊した。各壊し方は確かめた後に戻し、コミットしていない。壊す前の入力では、`RESULT: PASS`（終了コード 0）になる。
+-   **壊し方の記録:** 確かめたコミットは `36718266668f22417855fdbdf04849812ee0859b`（`_checks/compare.sh` の最終の内容）である。判定の段の入力は、7.0 節の計測の段の出力を複製して壊した。AC-06 だけは、直列のテストにコメントを足した作業ツリーのテストのファイルを壊した。各壊し方は確かめた後に戻し、コミットしていない。壊す前の入力では、`RESULT: PASS`（終了コード 0）になる。
     -   AC-01: `cmd/yt2column` の変更後の 3 回を 70.0 秒にすると、`internal/mergepr` の変更後の 3 回を 30.0 秒にすると、それぞれ `FAIL: AC-01`（終了コード 1）。`internal/mergepr` の変更後の 2 回目のファイルを除くと `UNDECIDABLE`（終了コード 2）。`./...` の変更後の 3 回を 200.0 秒にしても `RESULT: PASS` のままである（表示するだけで判定しない設計のとおり）。
+    -   時間のファイル: 変更後の 3 回目の `./...` の時間のファイルを空にする、変更後の `cmd/yt2column` の 1 回目のファイルの内容を `abc` にする、変更後の `internal/mergepr` の 2 回目のファイルを除く、のどれでも `UNDECIDABLE`（終了コード 2）。
     -   AC-03: 変更後の 2 回目の出力に `fail` の行を足すと `FAIL: AC-03`。変更後の 3 回目の出力から `TestCrossCheckStateCheckBlock` の行を除くと、名前の集合の差で `FAIL: AC-03`。変更後の 2 回目の `go test` の終了コードを 2 にすると `FAIL: AC-03`。変更後の 1 回目の出力を空にすると `UNDECIDABLE`。
     -   AC-05: 変更したファイルの一覧に `M Makefile` を足すと `FAIL: AC-05`。`D cmd/yt2column/run_test.go` を足すと `FAIL: AC-05`。
     -   AC-11: 許さない種類の行（`cost_test.go` の `x := 1` から `x := 2` への変更）を足すと `FAIL: AC-11`。サブテストの深さの `t.Parallel()`（タブ 2 つ）を足すと `FAIL: AC-11`。
@@ -422,17 +450,17 @@ RESULT: PASS
 
 ### 7.2. `-race -count=3` の実行の記録
 
-`go test -tags test -race -count=3 ./cmd/yt2column ./internal/mergepr` を、コミット `103e28b8774109f36d971c77fc905412e4e2c680` で実行し、2 つのパッケージとも `ok`、終了コード 0 だった（`cmd/yt2column` 127.7 秒、`internal/mergepr` 70.0 秒）。この後、2 つのパッケージのテストのファイルは変わっていない（`git diff --name-only 103e28b8 HEAD` は、本タスクのディレクトリの下のファイルだけである）。
+`go test -tags test -race -count=3 ./cmd/yt2column ./internal/mergepr` を、コミット `36718266668f22417855fdbdf04849812ee0859b` で実行し、2 つのパッケージとも `ok`、終了コード 0 だった（`cmd/yt2column` 129.5 秒、`internal/mergepr` 67.7 秒）。その前のコミット `103e28b8` でも同じ結果だった。この後に 2 つのパッケージのテストが変わったときは、実行し直す。
 
 ### 7.3. 直列に残したテストと、製品の処理の呼び方を変えたテスト
 
 ステップ 2-1・2-2・3-1 で書いた。
 
--   直列に残したテスト（19 件。一覧は 7.0 節の `compare.sh` の出力のとおり）を、理由の種類ごとにまとめる。
+-   直列に残したテスト（21 件。一覧は 7.0 節の補足のとおり）を、理由の種類ごとにまとめる。
     -   環境変数と作業ディレクトリ: `cmd/yt2column` の `TestOutPathInsideCacheDir`・`TestRunExecutionPaths`（`t.Chdir`）。`internal/mergepr` の `TestReadRevisionProtocols`（`t.Setenv` の `GIT_DIR`）、`TestTrailerReadingIgnoresConfig`（`t.Chdir`）、`TestNewMergemainIgnoresTheCallersGitEnvironment`（`t.Chdir`・`t.Setenv`）、`TestMergeStopsAfterTheMergeKnown`（サブテストの `t.Setenv`）。これらは、`t.Parallel()` を足すと Go の `testing` が panic する。
     -   プロセスの環境で製品の処理を呼ぶ確かめ: `internal/mergepr` の `TestRangeLines`・`TestMergedLines`。`newProcessEnvGitRepo` が `t.Setenv` を呼ぶので、これも `t.Parallel()` で panic する。
     -   パッケージの変数: `internal/mergepr` の `TestPrepareRemovesWorkDirOnWriteFailure`・`TestPrepareReportsFailedRemovalOfPartialWorkDir`（`requireSerial`）。
-    -   書いた直後の実行ファイルの起動: `cmd/yt2column` の `TestRunEscapesUntrustedText`・`TestRunResumeFetchesTranscript`・`TestRunCostLinesBeforeLLM`・`TestRunTokenLinesBeforeLLM`・`TestSignalDuringYtDlp`・`TestSIGKILLWhileYtDlpRuns`（`requireSerial`）。`TestRunExecutionPaths` も、行が偽の `yt-dlp` を起動する。スタブのスクリプトを書いてすぐに起動する `cmd/yt2column` の `TestCoverageCompareRecipeForwardsSignal` と、`internal/mergepr` の `TestOSRunnerReturnsOutput`・`TestOSRunnerReportsFailure`（`requireSerial`）も、設計書 3.2 節のとおり直列に残した（最初は並列にしたが、クロスチェックで指摘され、直列に戻した）。
+    -   書いた直後の実行ファイルの起動: `cmd/yt2column` の `TestRunEscapesUntrustedText`・`TestRunResumeFetchesTranscript`・`TestRunCostLinesBeforeLLM`・`TestRunTokenLinesBeforeLLM`・`TestSignalDuringYtDlp`・`TestSIGKILLWhileYtDlpRuns`（`requireSerial`）。`TestRunExecutionPaths` も、行が偽の `yt-dlp` を起動する。`TestMakeTestIntegrationCLI` と `TestMakeOptInsAreTargetSpecific`（`maketestutil` のスタブを `make` が起動する。CodeRabbit の指摘で、直列に戻した）も同じ理由である。スタブのスクリプトを書いてすぐに起動する `cmd/yt2column` の `TestCoverageCompareRecipeForwardsSignal` と、`internal/mergepr` の `TestOSRunnerReturnsOutput`・`TestOSRunnerReportsFailure`（`requireSerial`）も、設計書 3.2 節のとおり直列に残した（最初は並列にしたが、クロスチェックで指摘され、直列に戻した）。
     -   ロックの 2 回目の取得: `TestSIGKILLWhileYtDlpRuns`（`waitForLockFree` の後に同じディレクトリで CLI を走らせる）。
     -   共有のファイル・時間に依存する判定: 該当するテストはない。signal のテストの残り 5 件は、字幕のある cache で CLI を起動し、tripwire を起動しないので並列にし、`-race -count=3` で通った。
 -   製品の処理の呼び方を変えたテスト（AC-09）。
@@ -446,7 +474,7 @@ RESULT: PASS
 
 ### 7.4. 製品の処理を壊した確かめの記録（AC-08）
 
-ステップ 2-1 で書いた。確かめたコミットは `664199970b47f27b0e3cadc4b317692f6c625286` である（`cd46438d` で最初に確かめ、その後 `test_helpers_git.go` が変わったので確かめ直した）。この後、`test_helpers_git.go` と 3 つのテストは変わっていない。壊し方は確かめた後に戻し、コミットしていない。
+ステップ 2-1 で書いた。確かめたコミットは `36718266668f22417855fdbdf04849812ee0859b` である（`cd46438d` で最初に確かめ、`test_helpers_git.go` が変わるたびに確かめ直した。最後に変わったのは `165cfccb`）。壊し方は確かめた後に戻し、コミットしていない。
 
 -   `gitEnviron`（`internal/mergepr/runner.go`）が `cmdrunner.GitEnv(os.Environ())` の代わりに `os.Environ()` を返すようにした: `TestReadRevisionProtocols` と `TestNewMergemainIgnoresTheCallersGitEnvironment` が失敗した。
 -   `newTrailerRunner` が環境を狭めずに `env` をそのまま渡すようにした: `TestTrailerReadingIgnoresConfig` が失敗した（`HOME`・`XDG_CONFIG_HOME`・`repository` のサブテスト）。
