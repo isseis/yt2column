@@ -14,9 +14,12 @@ readonly task_dir=docs/tasks/0136_snapshot_git_maintenance
 target=${1:-HEAD}
 
 # Read everything before deciding: a failure here must not read as a pass.
+# Rename detection stays off, so a moved file shows as the deletion of its old
+# path and the addition of its new one, and a product file moved into the task
+# directory still fails on its old path.
 base=$(git merge-base origin/main "$target")
 commit=$(git rev-parse --verify "$target^{commit}")
-changed=$(git diff --name-only "$base" "$commit")
+changed=$(git diff --no-renames --name-only "$base" "$commit")
 
 printf 'merge-base: %s\n' "$base"
 printf 'commit: %s\n' "$commit"
