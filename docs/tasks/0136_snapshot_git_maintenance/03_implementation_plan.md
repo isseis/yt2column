@@ -63,7 +63,7 @@
     - 壊し確認: `newGitFixtureIn` の `gc.auto` と `maintenance.auto` の設定を 1 つずつ一時的に外し、いずれの場合も `TestGitFixtureDisablesAutoMaintenance` が失敗することを確かめ、設定を元に戻してから結果をコミットメッセージに記録する
     - 完了条件: `go test -tags test -race -count=1 ./cmd/yt2column` が通り、`TestGitFixtureDisablesAutoMaintenance` と `TestFixtureSnapshotsMatchRebuilt` が通過する
 
-- [ ] **ステップ 1-3**: 変更範囲の一時スクリプト・繰り返し実行・グリーンゲートの確認（AC-04・AC-05・AC-06・AC-07）
+- [x] **ステップ 1-3**: 変更範囲の一時スクリプト・繰り返し実行・グリーンゲートの確認（AC-04・AC-05・AC-06・AC-07）
     - 追加・変更するファイル: `docs/tasks/0136_snapshot_git_maintenance/_checks/check_scope.sh`、`docs/tasks/0136_snapshot_git_maintenance/03_implementation_plan.md`（§7 の記録の追記のみ）
     - `docs/dev/conventions/requirements_process.md` §4「Temporary scripts (`_checks/`)」に従い、`origin/main` とのマージベースから対象コミットまでの変更ファイル一覧が許可範囲（`cmd/yt2column` と `internal/mergepr` のテストコード、および `docs/tasks/0136_snapshot_git_maintenance/`）に収まることを確かめる一時スクリプト `_checks/check_scope.sh` を作成する。作成したスクリプトがコミット済みの内容の上で少なくとも 1 つの壊し方で失敗することを確認し、結果を §7.1 に記録する（テストはコミットしない）
     - `go test -tags test -count=1 ./cmd/yt2column ./internal/mergepr` を 3 回繰り返し実行し、`maintenance.lock` の競合を含むエラーなく通ることを確かめ、結果と「macOS では競合そのものが再現しないため設定の検証テストと繰り返し実行で確かめた」旨を §7.2 に記録する
@@ -107,7 +107,7 @@
 
 - [x] ステップ 1-1: `internal/mergepr` の `takeIn` で自動メンテナンスを無効化し、テストと壊し確認を完了した
 - [x] ステップ 1-2: `cmd/yt2column` の `gitFixture` で自動メンテナンスを無効化し、テストと壊し確認を完了した
-- [ ] ステップ 1-3: `_checks/check_scope.sh` の作成・壊し確認・実行、3 回繰り返し実行、`make test && make lint` を完了した
+- [x] ステップ 1-3: `_checks/check_scope.sh` の作成・壊し確認・実行、3 回繰り返し実行、`make test && make lint` を完了した
 
 ## 7. 受け入れ基準の検証 (Acceptance Criteria Verification)
 
@@ -116,22 +116,56 @@
 | AC-01 | `test` | `cmd/yt2column/fixture_snapshot_test.go::TestGitFixtureDisablesAutoMaintenance` | ステップ 1-2 |
 | AC-02 | `test` | `internal/mergepr/takein_snapshot_test.go::TestTakeInDisablesAutoMaintenance` | ステップ 1-1 |
 | AC-03 | `test` | `cmd/yt2column/fixture_snapshot_test.go::TestFixtureSnapshotsMatchRebuilt`、`internal/mergepr/takein_snapshot_test.go::TestTakeInSnapshotsMatchRebuilt` | ステップ 1-1、1-2 |
-| AC-04 | `diff` | `docs/tasks/0136_snapshot_git_maintenance/_checks/check_scope.sh`（実行出力と両コミット ID は本行に記録。壊し記録と一時スクリプトの記録枠は §7.1） | ステップ 1-3 |
+| AC-04 | `diff` | `docs/tasks/0136_snapshot_git_maintenance/_checks/check_scope.sh`（実行出力と両コミット ID は本表の直後の実行記録に置く。壊し記録と一時スクリプトの記録枠は §7.1） | ステップ 1-3 |
 | AC-05 | `test` | `go test -tags test -count=1 ./cmd/yt2column ./internal/mergepr` の 3 回繰り返し実行（結果を §7.2 に記録） | ステップ 1-3 |
 | AC-06 | `test`, `static` | `make test` および `make lint`（CI の `Documentation guard` は PR 上で確認） | ステップ 1-3 |
 | AC-07 | `manual` | ステップ 1-1・1-2 の壊し確認（コミットメッセージの記録を PR レビューで確認）および §7.2 の再現範囲の記録の確認 | ステップ 1-1、1-2、1-3 |
+
+AC-04 の実行記録:
+
+- マージベース: `89993ac950287995616f7e1fecd76f5d74944ac9`
+- 対象コミット: `16c27c1526f0ea370c48f183154d1a85a3b2b2a5`
+
+実行出力:
+
+```text
+merge-base: 89993ac950287995616f7e1fecd76f5d74944ac9
+commit: 16c27c1526f0ea370c48f183154d1a85a3b2b2a5
+changed files:
+cmd/yt2column/fixture_snapshot_test.go
+cmd/yt2column/test_helpers_gitfixture.go
+docs/tasks/0136_snapshot_git_maintenance/03_implementation_plan.md
+docs/tasks/0136_snapshot_git_maintenance/_checks/check_scope.sh
+internal/mergepr/takein_snapshot_test.go
+internal/mergepr/test_helpers_git.go
+OK: all changed files are within scope
+```
 
 ### 7.1. 一時スクリプトの記録
 
 -   **Script**: `docs/tasks/0136_snapshot_git_maintenance/_checks/check_scope.sh` — 実装 PR の変更ファイル一覧が許可範囲（`cmd/yt2column`・`internal/mergepr` のテストコードと `docs/tasks/0136_snapshot_git_maintenance/`）に収まり、製品のコードと `internal/snapshottest` に変更がないことを確かめる（AC-04）。
 -   **Checks**: `changed_files_within_scope`（少なくとも 1 つの壊し方で失敗することを確かめる）。
 -   **Planned runs**: PR 作成前に `/runplan` が実行する。
--   **Breakage record**: （`/runplan` が記録する）
--   **Run record**: §7 の AC-04 の検証行を参照（`/runplan` が実行出力と両コミット ID を AC-04 の行に記録する）。
+-   **Breakage record**: `16c27c1526f0` の内容で確かめた。このスクリプトはコミットした内容の差分を読むため、壊し方は `internal/snapshottest/snapshot.go` に 1 行のコメントを足す一時コミットとして入れ、それを対象に実行した。`check_scope.sh` はそのパスを `out of scope:` に挙げ、`FAIL: changed files outside the allowed scope` を標準エラーに出して終了コード 1 で失敗した。一時コミットは `git reset --hard` で捨て、作業ツリーには何も残していない。
+-   **Run record**: AC-04 の実行記録（本表の直後）に、実行出力と両コミット ID を置いた。
 
 ### 7.2. 繰り返し実行と再現範囲の記録
 
-（`/runplan` がステップ 1-3 の `go test -tags test -count=1 ./cmd/yt2column ./internal/mergepr` 3 回実行の結果と、競合そのものの再現が難しい旨および確かめた範囲をここに記録する）
+`16c27c1526f0` の内容に対して `go test -tags test -count=1 ./cmd/yt2column ./internal/mergepr` を 3 回続けて実行し、3 回とも 2 パッケージが `ok` で終わり、`maintenance.lock` の競合を含むエラーは出なかった。
+
+```text
+=== run 1
+ok  	github.com/isseis/yt2column/cmd/yt2column	55.029s
+ok  	github.com/isseis/yt2column/internal/mergepr	22.921s
+=== run 2
+ok  	github.com/isseis/yt2column/cmd/yt2column	54.377s
+ok  	github.com/isseis/yt2column/internal/mergepr	23.402s
+=== run 3
+ok  	github.com/isseis/yt2column/cmd/yt2column	54.804s
+ok  	github.com/isseis/yt2column/internal/mergepr	22.705s
+```
+
+macOS では `maintenance.lock` の競合そのものが再現しないため、バックグラウンドのメンテナンスが走らなくなったことは直接には観測していない。代わりに、コピー元の各リポジトリのローカル設定に `gc.auto=0` と `maintenance.auto=false` が残ることを `TestTakeInDisablesAutoMaintenance`・`TestGitFixtureDisablesAutoMaintenance` で確かめ、Linux の CI（`Documentation guard` ジョブ）での 3 回の実行でも確かめる範囲とした。
 
 ## 8. 成功基準 (Success Criteria)
 
