@@ -203,7 +203,7 @@ parse_harness_mapping() {
 				fail("unknown Harness in Harness model mapping: " harness)
 				next
 			}
-			if (role != "high" && role != "standard" && role != "low" && role != "cross-check") {
+			if (role != "high" && role != "standard" && role != "low" && role != "cross-check" && role != "cross-check-light") {
 				fail("unknown Role in Harness model mapping: " role)
 				next
 			}

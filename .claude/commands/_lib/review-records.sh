@@ -117,8 +117,10 @@
 #   - Model pattern validation: in cross-check (and alias fable) mode only,
 #     read origin/main:.claude/commands/_context.md and validate its entire
 #     "### Harness model mapping" table fail-closed before judging records.
-#     Collect all non-"-" Verification patterns for Role == cross-check (for
-#     cross-check run records) and Role == high (for merge check run records).
+#     Collect all non-"-" Verification patterns for Role == cross-check (the
+#     heavy role) and Role == cross-check-light (the light role), both for
+#     cross-check run records, and for Role == high (for merge check run
+#     records); an empty set of any of the three is a failure.
 #     Match model IDs without regex or glob evaluation ("." matches only a
 #     literal "."; a trailing-* pattern matches its literal prefix plus a
 #     1..48-char suffix in [a-z0-9.-]). coverage and unreviewed modes do not
@@ -133,8 +135,9 @@
 #     message of a commit in origin/main..HEAD, matching the new
 #     ("Cross-check review:") or legacy ("Fable review:") run or not-run form
 #     exactly (accepting both "wrong-model" and legacy "not-fable", and any
-#     model ID matching a Role == cross-check pattern from origin/main's
-#     _context.md), whose START and END pass the checks of a seen-range line
+#     model ID matching a Role == cross-check or Role == cross-check-light
+#     pattern from origin/main's _context.md), whose START and END pass the
+#     checks of a seen-range line
 #     above under the widened START check; a record that fails them is
 #     ignored. The last record is the last such line of the last commit
 #     holding one, in the order of git rev-list --reverse --topo-order.
@@ -281,9 +284,10 @@ TAB=$(printf '\t')
 IMPLEMENTATION_PREFIX='Implementation model: '
 
 # parse_harness_mapping validates the entire "### Harness model mapping" table
-# of _context.md fail-closed and emits CC<TAB><pat> for Role == cross-check
-# (excluding "-") and HI<TAB><pat> for Role == high (excluding "-"), or
-# ERR<TAB><msg> on any violation.
+# of _context.md fail-closed and emits CC<TAB><pat> for Role == cross-check,
+# LI<TAB><pat> for Role == cross-check-light, and HI<TAB><pat> for Role ==
+# high (each excluding "-"), or ERR<TAB><msg> on any violation. An empty set
+# fails in that order: cross-check, high, then cross-check-light.
 #
 # This parser and matches_pattern below are copies of the ones in
 # _lib/high-review-decision.sh, kept as copies because each script is run
@@ -376,7 +380,7 @@ parse_harness_mapping() {
 				fail("unknown Harness in Harness model mapping: " harness)
 				next
 			}
-			if (role != "high" && role != "standard" && role != "low" && role != "cross-check") {
+			if (role != "high" && role != "standard" && role != "low" && role != "cross-check" && role != "cross-check-light") {
 				fail("unknown Role in Harness model mapping: " role)
 				next
 			}
@@ -419,6 +423,9 @@ parse_harness_mapping() {
 			if (role == "cross-check" && pat != "-") {
 				cc_pats[++cc_count] = pat
 			}
+			if (role == "cross-check-light" && pat != "-") {
+				light_pats[++light_count] = pat
+			}
 			if (role == "high" && pat != "-") {
 				high_pats[++high_count] = pat
 			}
@@ -433,9 +440,13 @@ parse_harness_mapping() {
 			else if (row_num < 3) fail("missing or empty Harness model mapping table")
 			else if (cc_count == 0) fail("no cross-check verification pattern in Harness model mapping")
 			else if (high_count == 0) fail("no high-role verification pattern in Harness model mapping")
+			else if (light_count == 0) fail("no cross-check-light verification pattern in Harness model mapping")
 			if (failed) exit 0
 			for (i = 1; i <= cc_count; i++) {
 				printf "CC\t%s\n", cc_pats[i]
+			}
+			for (i = 1; i <= light_count; i++) {
+				printf "LI\t%s\n", light_pats[i]
 			}
 			for (i = 1; i <= high_count; i++) {
 				printf "HI\t%s\n", high_pats[i]
@@ -446,10 +457,11 @@ parse_harness_mapping() {
 
 # load_harness_patterns reads origin/main:.claude/commands/_context.md (must
 # be a regular file), validates the entire Harness model mapping table
-# fail-closed, and populates CROSS_CHECK_PATS and HIGH_PATS.
+# fail-closed, and populates CROSS_CHECK_PATS (the heavy role's patterns),
+# CROSS_CHECK_LIGHT_PATS (the light role's), and HIGH_PATS.
 load_harness_patterns() {
 	local entry mode type context_doc mapping_out mline
-	local err_pfx="ERR${TAB}" cc_pfx="CC${TAB}" hi_pfx="HI${TAB}"
+	local err_pfx="ERR${TAB}" cc_pfx="CC${TAB}" li_pfx="LI${TAB}" hi_pfx="HI${TAB}"
 	entry=$(g ls-tree "$ORIGIN_MAIN" -- .claude/commands/_context.md) ||
 		fail "cannot inspect origin/main tree for _context.md"
 	[ -n "$entry" ] || fail "cannot read origin/main:.claude/commands/_context.md"
@@ -466,6 +478,7 @@ load_harness_patterns() {
 	mapping_out=$(printf '%s\n' "$context_doc" | parse_harness_mapping) ||
 		fail "failed to parse Harness model mapping"
 	CROSS_CHECK_PATS=""
+	CROSS_CHECK_LIGHT_PATS=""
 	HIGH_PATS=""
 	while IFS= read -r mline; do
 		case $mline in
@@ -474,6 +487,9 @@ load_harness_patterns() {
 			;;
 		"$cc_pfx"*)
 			CROSS_CHECK_PATS=$CROSS_CHECK_PATS$'\n'${mline#"$cc_pfx"}
+			;;
+		"$li_pfx"*)
+			CROSS_CHECK_LIGHT_PATS=$CROSS_CHECK_LIGHT_PATS$'\n'${mline#"$li_pfx"}
 			;;
 		"$hi_pfx"*)
 			HIGH_PATS=$HIGH_PATS$'\n'${mline#"$hi_pfx"}
@@ -486,6 +502,7 @@ load_harness_patterns() {
 	done < <(printf '%s\n' "$mapping_out")
 	[ -n "$CROSS_CHECK_PATS" ] || fail "no cross-check verification pattern in Harness model mapping"
 	[ -n "$HIGH_PATS" ] || fail "no high-role verification pattern in Harness model mapping"
+	[ -n "$CROSS_CHECK_LIGHT_PATS" ] || fail "no cross-check-light verification pattern in Harness model mapping"
 }
 
 # matches_pattern checks id against a validated literal or trailing-* pattern
@@ -907,7 +924,8 @@ cross_check() {
 				start12=${BASH_REMATCH[2]}
 				end12=${BASH_REMATCH[3]}
 				model_id=${BASH_REMATCH[4]}
-				matches_any_pattern "$model_id" "$CROSS_CHECK_PATS" || continue
+				matches_any_pattern "$model_id" "$CROSS_CHECK_PATS" ||
+					matches_any_pattern "$model_id" "$CROSS_CHECK_LIGHT_PATS" || continue
 			elif [[ $line =~ $CROSS_CHECK_NOT_RUN_RE ]]; then
 				start12=${BASH_REMATCH[2]}
 				end12=${BASH_REMATCH[3]}

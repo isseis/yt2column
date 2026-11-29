@@ -1718,11 +1718,18 @@ func crossCheckCases() []rrCase {
 			f.record("record", strings.Replace(f.fableRun(f.mb, c1), ", invalid 1", "", 1))
 			return launch(f)
 		}, want: func(f *rrFixture) []string { return []string{"MISSING " + f.mb} }},
+		// Without the side, a run record counts when its model matches the
+		// heavy or the light role's patterns of the real table.
 		{name: "run record of another model", setup: func(f *rrFixture) []string {
 			c1 := f.work("c1")
-			f.record("record", strings.Replace(f.fableRun(f.mb, c1), "claude-fable-example", "claude-opus-example", 1))
+			f.record("record", strings.Replace(f.fableRun(f.mb, c1), "claude-fable-example", "claude-sonnet-example", 1))
 			return launch(f)
 		}, want: func(f *rrFixture) []string { return []string{"MISSING " + f.mb} }},
+		{name: "run record of the light model without the side", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckRun(f.mb, c1, "claude-opus-example"))
+			return launch(f)
+		}, want: rrValid},
 		// The checkpoint mark.
 		// The last mark decides: the fix between the two marks is after the
 		// first one only.
@@ -2227,10 +2234,16 @@ func TestReviewRecordsCrossCheck(t *testing.T) {
 				})
 
 				// The grammar cases are shared with TestHighReviewDecision; the
-				// two below hold only for this script, which needs both sets.
+				// three below hold only for this script, which needs all three
+				// sets. Each table empties one set alone, so each case fails
+				// only by the check of that set.
+				without := func(role string) string {
+					return replaceMappingSection(t, realContext, mappingValidTableWithout(t, role))
+				}
 				cases := append(mappingGrammarCases(t, realContext),
-					mappingGrammarCase{"zero cross-check patterns", replaceMappingSection(t, realContext, "### Harness model mapping\n\n| Harness | Role | Launch | Model | Verification pattern |\n|---|---|---|---|---|\n| `Claude Code` | `high` | `agent` | `opus` | `claude-opus-*` |\n\n"), "no cross-check verification pattern"},
-					mappingGrammarCase{"zero high patterns", replaceMappingSection(t, realContext, "### Harness model mapping\n\n| Harness | Role | Launch | Model | Verification pattern |\n|---|---|---|---|---|\n| `Claude Code` | `cross-check` | `agent` | `fable` | `claude-fable-*` |\n\n"), "no high-role verification pattern"},
+					mappingGrammarCase{"zero cross-check patterns", without("cross-check"), "no cross-check verification pattern"},
+					mappingGrammarCase{"zero high patterns", without("high"), "no high-role verification pattern"},
+					mappingGrammarCase{"zero cross-check-light patterns", without("cross-check-light"), "no cross-check-light verification pattern"},
 				)
 				foundGram := make(map[string]struct{}, len(bash3GrammarSubset))
 				for _, tc := range cases {

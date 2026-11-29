@@ -16,15 +16,40 @@ import (
 
 // mappingValidTable is a mapping section both scripts accept: it has a
 // Claude Code high row with Launch agent (high-review-decision.sh needs one)
-// and both cross-check and high patterns (review-records.sh needs both).
+// and cross-check, cross-check-light, and high patterns (review-records.sh
+// needs all three). Its cross-check rows are the final form of the table, in
+// which the Antigravity heavy row is not launched (Launch none) and the heavy
+// and light patterns cannot match one ID.
 const mappingValidTable = "### Harness model mapping\n\n" +
 	"| Harness | Role | Launch | Model | Verification pattern |\n" +
 	"|---|---|---|---|---|\n" +
 	"| `Claude Code` | `high` | `agent` | `opus` | `claude-opus-*` |\n" +
 	"| `Claude Code` | `standard` | `agent` | `sonnet` | `claude-sonnet-*` |\n" +
 	"| `Claude Code` | `cross-check` | `agent` | `fable` | `claude-fable-*` |\n" +
-	"| `Antigravity` | `cross-check` | `swarm` | `claude-opus-5-5-medium` | `claude-opus-5-5-medium` |\n" +
+	"| `Claude Code` | `cross-check-light` | `agent` | `opus` | `claude-opus-*` |\n" +
+	"| `Antigravity` | `cross-check` | `none` | `fable` | `-` |\n" +
+	"| `Antigravity` | `cross-check-light` | `swarm` | `claude-opus-5-5-high` | `claude-opus-5-5-high` |\n" +
 	"| `OpenCode` | `low` | `none` | `DeepSeek` | `-` |\n\n"
+
+// mappingValidTableWithout returns mappingValidTable without its rows of role,
+// failing t when it has none, so a case meant to empty one set of patterns
+// cannot silently keep the table whole.
+func mappingValidTableWithout(t *testing.T, role string) string {
+	t.Helper()
+	cell := " | `" + role + "` | "
+	var kept []string
+	for line := range strings.SplitAfterSeq(mappingValidTable, "\n") {
+		if strings.HasPrefix(line, "| `") && strings.Contains(line, cell) {
+			continue
+		}
+		kept = append(kept, line)
+	}
+	table := strings.Join(kept, "")
+	if table == mappingValidTable {
+		t.Fatalf("mappingValidTable has no %s row", role)
+	}
+	return table
+}
 
 // mappingGrammarCase is a _context.md both scripts must reject, with the
 // diagnostic both must write to standard error.
@@ -64,7 +89,7 @@ func mappingGrammarCases(t *testing.T, realContext string) []mappingGrammarCase 
 		{"duplicate Harness Role", section(strings.TrimSuffix(mappingValidTable, "\n") + "| `Claude Code` | `cross-check` | `agent` | `fable2` | `claude-fable-2-*` |\n\n"), "duplicate (Harness, Role)"},
 		{"none launch with non-dash pattern", table("| `-` |", "| `deepseek` |"), "Launch none row must have Verification pattern -"},
 		{"agent launch with dash pattern", table(crossCheckPattern, "`-`"), "cannot have Verification pattern -"},
-		{"swarm launch with dash pattern", table("| `claude-opus-5-5-medium` | `claude-opus-5-5-medium` |", "| `claude-opus-5-5-medium` | `-` |"), "cannot have Verification pattern -"},
+		{"swarm launch with dash pattern", table("| `claude-opus-5-5-high` | `claude-opus-5-5-high` |", "| `claude-opus-5-5-high` | `-` |"), "cannot have Verification pattern -"},
 		{"65-char literal pattern", table(crossCheckPattern, "`"+strings.Repeat("a", 65)+"`"), "invalid literal Verification pattern"},
 		{"64-char prefix plus star", table(crossCheckPattern, "`"+strings.Repeat("a", 64)+"*`"), "invalid prefix Verification pattern"},
 		{"regex dot-star metacharacter", table(crossCheckPattern, "`.*`"), "invalid prefix Verification pattern"},

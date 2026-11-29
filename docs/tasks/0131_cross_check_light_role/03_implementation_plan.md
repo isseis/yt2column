@@ -117,15 +117,15 @@
 
 -   **変更するファイル:** `.claude/commands/_lib/review-records.sh`、`.claude/commands/_lib/high-review-decision.sh`、`.claude/commands/_context.md`、`cmd/yt2column/harness_mapping_cases_test.go`、`cmd/yt2column/review_records_test.go`、`cmd/yt2column/high_review_decision_test.go`
 -   **作業内容:** 次の変更は、どれか 1 つだけでは `make test` が通らないので、1 つの commit にまとめる。
-    -   [ ] 両スクリプトの `parse_harness_mapping` の `Role` の値に `cross-check-light` を足す（`review-records.sh:379`、`high-review-decision.sh:206`）。2 つの写しを同じ形に直す。
-    -   [ ] `review-records.sh` は、`cross-check-light` の行のパターンを軽い側の集まりとして出力し、`load_harness_patterns` で受け取る。重い側・`high`・軽い側のどれかの集まりが空なら、フェイルクローズで失敗する（設計書 3.3 の「表の読み方」）。空の検査は、今の 2 か所（1.3）の両方に足す。空の集まりを調べる順序を決め、診断の文を集まりごとに分ける。
-    -   [ ] `cross_check` は、`run` の記録を、重い側か軽い側のどちらかの集まりに合えば数える（4 つ目の引数を省いたときの規則。設計書 1.5 の表）。4 つ目の引数そのものは、ステップ 1-2 で足す。
-    -   [ ] `_context.md` の対応表に、設計書 3.2 の表の `cross-check-light` の 2 行を足す。Antigravity の `cross-check` の行は、今の `claude-opus-5-5-medium` のままにする（設計書 8 章）。文法の説明の `Role` の値（`:227`）と、両スクリプトの集め方の説明（`:239-246`）を直す。
-    -   [ ] `mappingValidTable` を、設計書 3.2 の最後の形の表（`cross-check-light` の 2 行と、`none` の Antigravity の `cross-check` の行）にする（設計書 7.1）。
-    -   [ ] `mappingGrammarCases` と `high_review_decision_test.go:468` のすべての手がかりの部分文字列を、新しい表と照合し直す（1.3）。手がかりがなくなる場合は、新しい表で同じ規則を起こす行に合わせる。`:468` は、行の順に頼らないよう `claudeHighRow` を手がかりにする。
-    -   [ ] `TestReviewRecordsCrossCheck` の「zero cross-check patterns」「zero high patterns」を、名前を変えずに、調べたい集まりだけが空の表に直し、「zero cross-check-light patterns」の場合を足す（設計書 3.11、1.3 の bash 3.2 の集合）。`high-review-decision.sh` は、軽い側の行のない表を受理する。この性質を確かめる場合を、`TestHighReviewDecision` に足す（設計書 7.1）。
-    -   [ ] `crossCheckCases` の「run record of another model」を、設計書 3.11 のとおり 2 つの場合に分ける。`heavy` の場合はステップ 1-2 で足すので、この commit では、どちらのパターンにも合わない `claude-sonnet-example` の記録で引数なしのまま `MISSING` を期待する場合にする。あわせて、軽い側のパターンだけに合う `claude-opus-example` の記録が、引数なしで `VALID` になる場合を足す（実際の表、AC-12）。下の完了条件の壊し確認は、この場合で行う。
-    -   [ ] ヘッダの使い方と契約のコメント（`review-records.sh:93-140`、`:282-291`）を、軽い側の集まりを含む形に直す。
+    -   [x] 両スクリプトの `parse_harness_mapping` の `Role` の値に `cross-check-light` を足す（`review-records.sh:379`、`high-review-decision.sh:206`）。2 つの写しを同じ形に直す。
+    -   [x] `review-records.sh` は、`cross-check-light` の行のパターンを軽い側の集まりとして出力し、`load_harness_patterns` で受け取る。重い側・`high`・軽い側のどれかの集まりが空なら、フェイルクローズで失敗する（設計書 3.3 の「表の読み方」）。空の検査は、今の 2 か所（1.3）の両方に足す。空の集まりを調べる順序を決め、診断の文を集まりごとに分ける。
+    -   [x] `cross_check` は、`run` の記録を、重い側か軽い側のどちらかの集まりに合えば数える（4 つ目の引数を省いたときの規則。設計書 1.5 の表）。4 つ目の引数そのものは、ステップ 1-2 で足す。
+    -   [x] `_context.md` の対応表に、設計書 3.2 の表の `cross-check-light` の 2 行を足す。Antigravity の `cross-check` の行は、今の `claude-opus-5-5-medium` のままにする（設計書 8 章）。文法の説明の `Role` の値（`:227`）と、両スクリプトの集め方の説明（`:239-246`）を直す。
+    -   [x] `mappingValidTable` を、設計書 3.2 の最後の形の表（`cross-check-light` の 2 行と、`none` の Antigravity の `cross-check` の行）にする（設計書 7.1）。
+    -   [x] `mappingGrammarCases` と `high_review_decision_test.go:468` のすべての手がかりの部分文字列を、新しい表と照合し直す（1.3）。手がかりがなくなる場合は、新しい表で同じ規則を起こす行に合わせる。`:468` は、行の順に頼らないよう `claudeHighRow` を手がかりにする。
+    -   [x] `TestReviewRecordsCrossCheck` の「zero cross-check patterns」「zero high patterns」を、名前を変えずに、調べたい集まりだけが空の表に直し、「zero cross-check-light patterns」の場合を足す（設計書 3.11、1.3 の bash 3.2 の集合）。`high-review-decision.sh` は、軽い側の行のない表を受理する。この性質を確かめる場合を、`TestHighReviewDecision` に足す（設計書 7.1）。
+    -   [x] `crossCheckCases` の「run record of another model」を、設計書 3.11 のとおり 2 つの場合に分ける。`heavy` の場合はステップ 1-2 で足すので、この commit では、どちらのパターンにも合わない `claude-sonnet-example` の記録で引数なしのまま `MISSING` を期待する場合にする。あわせて、軽い側のパターンだけに合う `claude-opus-example` の記録が、引数なしで `VALID` になる場合を足す（実際の表、AC-12）。下の完了条件の壊し確認は、この場合で行う。
+    -   [x] ヘッダの使い方と契約のコメント（`review-records.sh:93-140`、`:282-291`）を、軽い側の集まりを含む形に直す。
 -   **完了条件:**
     -   `make test` と `make lint` が通る。
     -   空の集まりの各場合が、その集まりの診断で失敗することを確かめる。次の壊し方でそれぞれの場合が失敗することを確かめ、commit のメッセージに書く。
