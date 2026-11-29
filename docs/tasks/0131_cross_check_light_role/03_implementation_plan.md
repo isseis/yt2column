@@ -292,9 +292,9 @@
 
 -   **変更するファイル:** `.claude/commands/crosscheck.md`（新規）、`.agents/skills/crosscheck/SKILL.md`（新規）、`cmd/yt2column/review_records_test.go`
 -   **作業内容:**
-    -   [ ] `crosscheck.md` を、設計書 3.9 の引数・認可・止まる条件・判定・`SKIP` と `REVIEW <START>` の扱い・push しないこと・README の同期・報告のとおりに書く。フロントマター（`description`・`argument-hint`）と冒頭の注意（`_context.md` と `_lib/harness.md` を先に読む）は、ほかのコマンドの形に合わせる。`review-range` の呼び出しは、取り出し・書き出し・実行の 3 行を続けて書く（設計書 7.2）。
-    -   [ ] `.agents/skills/crosscheck/SKILL.md` を、`.agents/skills/weakreview/SKILL.md` と同じ 4 つの手順の薄い入口にする。フロントマターの `description` は `crosscheck.md` のものと同じにする。2 つのファイルは同じ commit で足す（1.3）。
-    -   [ ] `TestReviewRecordsCallSite` の許す呼び出しの形に `review-range` の形を足し、`crosscheck.md` の 3 行が続く箇所を一覧に足す（設計書 7.2）。
+    -   [x] `crosscheck.md` を、設計書 3.9 の引数・認可・止まる条件・判定・`SKIP` と `REVIEW <START>` の扱い・push しないこと・README の同期・報告のとおりに書く。フロントマター（`description`・`argument-hint`）と冒頭の注意（`_context.md` と `_lib/harness.md` を先に読む）は、ほかのコマンドの形に合わせる。`review-range` の呼び出しは、取り出し・書き出し・実行の 3 行を続けて書く（設計書 7.2）。
+    -   [x] `.agents/skills/crosscheck/SKILL.md` を、`.agents/skills/weakreview/SKILL.md` と同じ 4 つの手順の薄い入口にする。フロントマターの `description` は `crosscheck.md` のものと同じにする。2 つのファイルは同じ commit で足す（1.3）。
+    -   [x] `TestReviewRecordsCallSite` の許す呼び出しの形に `review-range` の形を足し、`crosscheck.md` の 3 行が続く箇所を一覧に足す（設計書 7.2）。
 -   **完了条件:**
     -   `make test` と `make lint` が通る（`TestSkillsMatchCommands`・`TestMentionsOnlyInAllowedRows` を含む）。
     -   `crosscheck.md` の `review-range` の 3 行の 1 つを変えると `TestReviewRecordsCallSite` が失敗することを確かめ、commit のメッセージに書く。

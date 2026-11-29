@@ -43,6 +43,10 @@ func rrPlanSample(t *testing.T, name string) string {
 // "Record lines" define the cross-check records the cross-check mode reads.
 const crossCheckReviewPath = "../../.claude/commands/_lib/cross-check-review.md"
 
+// crosscheckPath is the standalone cross-check command, which runs the
+// review-range mode.
+const crosscheckPath = "../../.claude/commands/crosscheck.md"
+
 // recordTableForm returns the form of the record line named line in a
 // record-line table of section: the first code span of the second cell of
 // the row whose first cell is the code span line. It fails t unless the form
@@ -2834,6 +2838,7 @@ const (
 	reviewRecordsRunRemaining  = "bash <records-script> coverage none <HEAD> [<PLAN>]"
 	reviewRecordsRunUnreviewed = "bash <records-script> unreviewed <HEAD> <PLAN>"
 	reviewRecordsRunCrossCheck = "bash <records-script> cross-check <ENTRY> <HEAD> <PLAN> <SIDE>"
+	reviewRecordsRunRange      = "bash <records-script> review-range <HEAD> <PLAN> <SIDE>"
 )
 
 // reviewRecordsNames are the code spans that only name the review records
@@ -2921,7 +2926,7 @@ func TestReviewRecordsCallSite(t *testing.T) {
 			}
 			inBlock := i < len(blockLines)
 			switch {
-			case inBlock && (code == reviewRecordsShow || code == reviewRecordsRunCoverage || code == reviewRecordsRunRemaining || code == reviewRecordsRunUnreviewed || code == reviewRecordsRunCrossCheck):
+			case inBlock && (code == reviewRecordsShow || code == reviewRecordsRunCoverage || code == reviewRecordsRunRemaining || code == reviewRecordsRunUnreviewed || code == reviewRecordsRunCrossCheck || code == reviewRecordsRunRange):
 			case !inBlock && slices.Contains(reviewRecordsNames, code):
 			default:
 				t.Errorf("%s has %q, which neither names the review records script nor writes out or runs origin/main's copy", rel, code)
@@ -2936,6 +2941,7 @@ func TestReviewRecordsCallSite(t *testing.T) {
 		{"handoff step 3", handoffPath, reviewRecordsRunUnreviewed, itemSection("3. Push and create the PR for the current branch.", "\n4. Run AFTER_CREATE")},
 		{"runpr.md's step 3", runprPath, reviewRecordsRunCoverage, headingSection(runprStep3)},
 		{"cross-check-review.md's validity decision", crossCheckReviewPath, reviewRecordsRunCrossCheck, headingSection("## The validity decision")},
+		{"crosscheck.md's decision", crosscheckPath, reviewRecordsRunRange, headingSection("## Procedure")},
 	} {
 		blockLines, _ := codeTexts(site.section(t, doctestutil.ReadDoc(t, site.path)))
 		if i := slices.Index(blockLines, reviewRecordsShow); i < 1 || i+1 >= len(blockLines) ||
