@@ -48,6 +48,18 @@ measure() {
       echo "run $i $tree: $(cat "$out/$tree.$i.sec")s (go test exit $rc)"
     done
   done
+  # Each package alone, alternating base and head (AC-01).
+  for i in $(seq "$RUNS"); do
+    for tree in base head; do
+      for pkg in "${PKGS[@]}"; do
+        t0=$EPOCHREALTIME
+        (cd "$tmp/$tree" && go test -tags test -race -count=1 "./$pkg" >/dev/null 2>&1) || undecided "go test ./$pkg failed in the $tree tree"
+        t1=$EPOCHREALTIME
+        awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.1f\n", b - a }' >"$out/pkg.$tree.${pkg//\//_}.$i.sec"
+        echo "pkg $pkg run $i $tree: $(cat "$out/pkg.$tree.${pkg//\//_}.$i.sec")s"
+      done
+    done
+  done
   (cd "$tmp/head" && go test -tags test -list '^Test' "${PKGS[@]/#/./}") >"$out/list.txt" || undecided "-list failed"
   git diff --name-status --no-renames "$base" "$head" >"$out/names.txt" || undecided "git diff failed"
   git diff -U0 "$base" "$head" -- 'cmd/yt2column/*_test.go' 'internal/mergepr/*_test.go' >"$out/testdiff.txt" ||
@@ -72,14 +84,25 @@ judge() {
   echo "base commit: $(cat "$out/base.commit")"
   echo "head commit: $(cat "$out/head.commit")"
 
-  # AC-01: median wall time of the head tree is shorter than the base tree's.
-  local bm hm
+  # AC-01: each package alone is shorter in the head tree than in the base tree.
+  # The ./... median ratio is printed for the record and is not judged.
+  local bm hm pkg key
   bm=$(cat "$out"/base.?.sec | median)
   hm=$(cat "$out"/head.?.sec | median)
   [[ -n "$bm" && -n "$hm" ]] || undecided "no timings"
-  echo "AC-01 times: base [$(cat "$out"/base.?.sec | tr '\n' ' ')] head [$(cat "$out"/head.?.sec | tr '\n' ' ')]"
-  awk -v b="$bm" -v h="$hm" 'BEGIN { printf "AC-01 medians: base %.1fs head %.1fs ratio %.3f\n", b, h, h / b }'
-  awk -v b="$bm" -v h="$hm" 'BEGIN { exit !(b > 0 && h < b) }' || bad "AC-01 head median is not shorter than base median"
+  echo "AC-01 ./... times: base [$(cat "$out"/base.?.sec | tr '\n' ' ')] head [$(cat "$out"/head.?.sec | tr '\n' ' ')]"
+  awk -v b="$bm" -v h="$hm" 'BEGIN { printf "AC-01 ./... medians (not judged): base %.1fs head %.1fs ratio %.3f\n", b, h, h / b }'
+  for pkg in "${PKGS[@]}"; do
+    key=${pkg//\//_}
+    for i in $(seq "$RUNS"); do
+      for tree in base head; do [[ -f "$out/pkg.$tree.$key.$i.sec" ]] || undecided "missing $out/pkg.$tree.$key.$i.sec"; done
+    done
+    bm=$(cat "$out"/pkg.base."$key".?.sec | median)
+    hm=$(cat "$out"/pkg.head."$key".?.sec | median)
+    echo "AC-01 $pkg alone: base [$(cat "$out"/pkg.base."$key".?.sec | tr '\n' ' ')] head [$(cat "$out"/pkg.head."$key".?.sec | tr '\n' ' ')]"
+    awk -v b="$bm" -v h="$hm" -v p="$pkg" 'BEGIN { printf "AC-01 %s alone medians: base %.1fs head %.1fs ratio %.3f\n", p, b, h, h / b }'
+    awk -v b="$bm" -v h="$hm" 'BEGIN { exit !(b > 0 && h < b) }' || bad "AC-01 $pkg alone: head median is not shorter than base median"
+  done
 
   # AC-03: no failure, and the same pass and skip name sets in all six runs.
   for tree in base head; do
