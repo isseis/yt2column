@@ -124,13 +124,13 @@
 AC-04 の実行記録:
 
 - マージベース: `89993ac950287995616f7e1fecd76f5d74944ac9`
-- 対象コミット: `16c27c1526f0ea370c48f183154d1a85a3b2b2a5`
+- 対象コミット: `17e9e7f81be727cf0f5e35b522c834b8f791a521`
 
 実行出力:
 
 ```text
 merge-base: 89993ac950287995616f7e1fecd76f5d74944ac9
-commit: 16c27c1526f0ea370c48f183154d1a85a3b2b2a5
+commit: 17e9e7f81be727cf0f5e35b522c834b8f791a521
 changed files:
 cmd/yt2column/fixture_snapshot_test.go
 cmd/yt2column/test_helpers_gitfixture.go
@@ -143,10 +143,12 @@ OK: all changed files are within scope
 
 ### 7.1. 一時スクリプトの記録
 
--   **Script**: `docs/tasks/0136_snapshot_git_maintenance/_checks/check_scope.sh` — 実装 PR の変更ファイル一覧が許可範囲（`cmd/yt2column`・`internal/mergepr` のテストコードと `docs/tasks/0136_snapshot_git_maintenance/`）に収まり、製品のコードと `internal/snapshottest` に変更がないことを確かめる（AC-04）。
+-   **Script**: `docs/tasks/0136_snapshot_git_maintenance/_checks/check_scope.sh` — 実装 PR の変更ファイル一覧が許可範囲（`cmd/yt2column`・`internal/mergepr` のテストコードと `docs/tasks/0136_snapshot_git_maintenance/`）に収まり、`test_helpers_*.go` はテスト用のビルドタグを持つ行で始まり、製品のコードと `internal/snapshottest` に変更がないことを確かめる（AC-04）。
 -   **Checks**: `changed_files_within_scope`（少なくとも 1 つの壊し方で失敗することを確かめる）。
 -   **Planned runs**: PR 作成前に `/runplan` が実行する。
--   **Breakage record**: `16c27c1526f0` の内容で確かめた。このスクリプトはコミットした内容の差分を読むため、壊し方は `internal/snapshottest/snapshot.go` に 1 行のコメントを足す一時コミットとして入れ、それを対象に実行した。`check_scope.sh` はそのパスを `out of scope:` に挙げ、`FAIL: changed files outside the allowed scope` を標準エラーに出して終了コード 1 で失敗した。一時コミットは `git reset --hard` で捨て、作業ツリーには何も残していない。
+-   **Breakage record**: `17e9e7f81be7` の内容で確かめた。このスクリプトはコミットした内容の差分を読むため、壊し方は一時コミットとして入れ、確かめた後に `git reset --hard` で捨てた。どちらも作業ツリーには何も残していない。
+    -   `internal/snapshottest/snapshot.go` に 1 行のコメントを足した: そのパスを `out of scope:` に挙げ、`FAIL: changed files outside the allowed scope` を標準エラーに出して終了コード 1 で失敗した。
+    -   `cmd/yt2column/test_helpers_scope_probe.go` をビルドタグの行なしで足した: `test helper without a test build tag: cmd/yt2column/test_helpers_scope_probe.go` を標準エラーに出して終了コード 1 で失敗した。
 -   **Run record**: AC-04 の実行記録（本表の直後）に、実行出力と両コミット ID を置いた。
 
 ### 7.2. 繰り返し実行と再現範囲の記録
@@ -165,7 +167,7 @@ ok  	github.com/isseis/yt2column/cmd/yt2column	54.804s
 ok  	github.com/isseis/yt2column/internal/mergepr	22.705s
 ```
 
-macOS では `maintenance.lock` の競合そのものが再現しないため、バックグラウンドのメンテナンスが走らなくなったことは直接には観測していない。代わりに、コピー元の各リポジトリのローカル設定に `gc.auto=0` と `maintenance.auto=false` が残ることを `TestTakeInDisablesAutoMaintenance`・`TestGitFixtureDisablesAutoMaintenance` で確かめ、Linux の CI（`Documentation guard` ジョブ）での 3 回の実行でも確かめる範囲とした。
+macOS では `maintenance.lock` の競合そのものが再現しないため、バックグラウンドのメンテナンスが走らなくなったことは直接には観測していない。代わりに、コピー元の各リポジトリのローカル設定に `gc.auto=0` と `maintenance.auto=false` が残ることを `TestTakeInDisablesAutoMaintenance`・`TestGitFixtureDisablesAutoMaintenance` で確かめた。3 回繰り返したのは macOS のこの環境だけで、Linux では CI の `Test` ジョブ（`make test-ci`、`-race -count=1`、1 回、2 パッケージとも）と `Documentation guard` ジョブ（`go test -tags test -count=1`、1 回、`./cmd/yt2column` のみ）が通ることを PR 上で確かめる範囲とした。
 
 ## 8. 成功基準 (Success Criteria)
 
