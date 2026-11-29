@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # check_scope.sh checks that the files this task's PR changes stay inside the
 # range its requirements allow: the test code of cmd/yt2column and
-# internal/mergepr (*_test.go, and the test_helpers_*.go files a build tag
-# keeps out of the product) and this task's directory. A file outside that
-# range fails the check, so no change to the product or to
+# internal/mergepr (*_test.go, and the test_helpers_*.go files whose first
+# line keeps them out of the product build) and this task's directory. A file
+# outside that range fails the check, so no change to the product or to
 # internal/snapshottest gets past it.
 #
 # Usage: check_scope.sh [<commit>]   (<commit> defaults to HEAD)
@@ -29,7 +29,20 @@ while IFS= read -r path; do
 	case $path in
 	"$task_dir"/*) ;;
 	cmd/yt2column/*_test.go | internal/mergepr/*_test.go) ;;
-	cmd/yt2column/test_helpers_*.go | internal/mergepr/test_helpers_*.go) ;;
+	cmd/yt2column/test_helpers_*.go | internal/mergepr/test_helpers_*.go)
+		# A test helper is test code only while its first line keeps it out
+		# of the product build. A path the target commit does not have was
+		# deleted there, and its name alone keeps it inside the range.
+		if first=$(git show "$commit:$path" 2>/dev/null | sed -n '1p'); then
+			case $first in
+			"//go:build test" | "//go:build test || integration") ;;
+			*)
+				printf 'test helper without a test build tag: %s\n' "$path" >&2
+				status=1
+				;;
+			esac
+		fi
+		;;
 	*)
 		printf 'out of scope: %s\n' "$path" >&2
 		status=1
