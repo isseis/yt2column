@@ -33,8 +33,13 @@ while IFS= read -r path; do
 		# A test helper is test code only while its first line keeps it out
 		# of the product build. A path the target commit does not have was
 		# deleted there, and its name alone keeps it inside the range.
-		if first=$(git show "$commit:$path" 2>/dev/null | sed -n '1p'); then
-			case $first in
+		if git rev-parse --verify --quiet "$commit:$path" >/dev/null; then
+			if ! content=$(git show "$commit:$path"); then
+				printf 'cannot read the test helper: %s\n' "$path" >&2
+				status=1
+				continue
+			fi
+			case ${content%%$'\n'*} in
 			"//go:build test" | "//go:build test || integration") ;;
 			*)
 				printf 'test helper without a test build tag: %s\n' "$path" >&2
