@@ -435,7 +435,7 @@ var ErrPackageDirs = errors.New("testsplit: malformed package directory list")
     - **パスの書き方:** パスは Go の `%q` の形で書く。制御文字がログの行を壊さず、パスが `::` で始まる GitHub Actions のワークフローのコマンドとして読まれないためである。
     - **`go list` が失敗したとき:** その標準エラーの先頭の最大 4 KiB を `%q` の形で添える。
 - **`testsplit packages product|dev`:** make のターゲット専用である。
-  - そのジョブのパッケージの一覧を、`./` で始まるパターン（例: `./internal/writer`）の形で 1 行に 1 つ、辞書順に書く。
+  - そのジョブのパッケージの一覧を、`./` で始まるパターン（例: `./internal/writer`）の形で 1 行に 1 つ、辞書順に書く。一覧は、走らせるホストの `GOOS` の `go list -tags test ./...` が列挙するパッケージだけに絞る。ほかの OS でだけビルドされるパッケージを渡すと、`go test` がそのホストでビルドできずに失敗するためである。
   - `go list` が失敗したとき、一覧が空のときは、標準出力に何も書かず、標準エラーに `testsplit: ` で始まる 1 行の理由（`go list` の標準エラーの先頭を添える）を書いて、`1` で終わる。
   - 時間の上限は `classify` と同じである。
 
