@@ -345,16 +345,23 @@ func TestDecideLauncherOfflineAndStdlibOnly(t *testing.T) {
 		cloneDir := filepath.Join(t.TempDir(), "clone")
 		origin.git("clone", "-q", "--filter=blob:none", "--no-checkout", "file://"+bare, cloneDir)
 
-		// Keep bare intact so a missing GIT_NO_LAZY_FETCH=1 would lazy-fetch
-		// and succeed, causing this test to fail.
+		// Keep bare intact so a missing GIT_NO_LAZY_FETCH=1 or GIT_ALLOW_PROTOCOL=
+		// would lazy-fetch and succeed, causing this test to fail.
 		cloneFix := &gitFixture{t: t, repo: cloneDir, home: t.TempDir(), tmp: t.TempDir()}
 		res := cloneFix.runLauncher([]string{"--run", "partial-1", origin.commitID, "probe"}, launcherOptions{})
-		if res.code != 2 || res.stdout != "" {
-			t.Errorf("partial clone launcher = %v, want exit 2 and empty stdout", res)
+		if res.code != 2 || res.stdout != "" || !strings.Contains(res.stderr, "git cat-file blob failed for ") {
+			t.Errorf("partial clone launcher = %v, want exit 2, empty stdout, and git cat-file blob failure", res)
 		}
 
-		// Confirm the bare remote was reachable: plain git without
-		// GIT_NO_LAZY_FETCH=1 succeeds in lazy-fetching the blob.
+		// Confirm the missing blobs were not fetched by the launcher before
+		// verifying plain git can lazy-fetch them from the intact bare remote.
+		for _, p := range []string{"cmd/decide/main.go", "go.mod"} {
+			checkMissing := exec.Command("git", "-C", cloneDir, "cat-file", "-e", origin.commitID+":"+p) //nolint:gosec // checks missing partial-clone blob
+			checkMissing.Env = append(os.Environ(), "GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=")
+			if err := checkMissing.Run(); err == nil {
+				t.Fatalf("%s blob was unexpectedly fetched into partial clone by launcher", p)
+			}
+		}
 		if got := origin.git("-C", cloneDir, "cat-file", "blob", origin.commitID+":go.mod"); !strings.Contains(got, "module ") {
 			t.Fatalf("plain git cat-file without GIT_NO_LAZY_FETCH did not lazy-fetch blob: %q", got)
 		}
@@ -662,12 +669,17 @@ func TestDecideLauncherEnvAndCacheIsolation(t *testing.T) {
 		if err := os.WriteFile(unremovableFile, []byte("locked"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		// Make unremovableSub read-only so rm -rf fails while unremovableDir itself
-		// passes the owner-only-writable GC check.
-		t.Cleanup(func() {
-			_ = os.Chmod(unremovableSub, 0o700)
-		})
-		if err := os.Chmod(unremovableSub, 0o500); err != nil {
+		// Wrap rm on PATH so removing unremovable-run deterministically fails
+		// even under Linux CAP_DAC_OVERRIDE / root, while delegating all other
+		// rm invocations to the real rm binary.
+		realRM, err := exec.LookPath("rm")
+		if err != nil {
+			t.Fatalf("lookpath rm: %v", err)
+		}
+		wrapBin := t.TempDir()
+		wrapRM := filepath.Join(wrapBin, "rm")
+		rmScript := fmt.Sprintf("#!/bin/sh\nfor arg in \"$@\"; do\n\tcase \"$arg\" in\n\t*/unremovable-run) echo 'simulated rm failure' >&2; exit 1 ;;\n\tesac\ndone\nexec %q \"$@\"\n", realRM)
+		if err := os.WriteFile(wrapRM, []byte(rmScript), 0o700); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.Chmod(worldDir, 0o777); err != nil {
@@ -695,7 +707,10 @@ func TestDecideLauncherEnvAndCacheIsolation(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		res := f.runLauncher([]string{"--run", "current-run", f.commitID, "probe"}, launcherOptions{tmpDir: tmpDir})
+		res := f.runLauncher([]string{"--run", "current-run", f.commitID, "probe"}, launcherOptions{
+			tmpDir:  tmpDir,
+			pathEnv: wrapBin + ":" + os.Getenv("PATH"),
+		})
 		if res.code != 0 || res.stderr != "" || !strings.Contains(res.stdout, "tag=gc-v1\n") {
 			t.Fatalf("GC run = %v, want exit 0 with tag=gc-v1 and empty stderr", res)
 		}
@@ -724,20 +739,49 @@ func TestDecideLauncherEnvAndCacheIsolation(t *testing.T) {
 		}
 	})
 
-	t.Run("accepts relative TMPDIR outside repo", func(t *testing.T) {
+	t.Run("accepts relative TMPDIR outside repo and relative go PATH entry", func(t *testing.T) {
 		t.Parallel()
 		f := newTinyDecideFixture(t, "reltmp-v1")
 		extTmp := t.TempDir()
 		relTmp, err := filepath.Rel(f.repo, extTmp)
 		if err != nil {
-			t.Fatalf("filepath.Rel: %v", err)
+			t.Fatalf("filepath.Rel(tmp): %v", err)
 		}
 		if filepath.IsAbs(relTmp) {
 			t.Fatalf("expected relative path, got %q", relTmp)
 		}
-		res := f.runLauncher([]string{"--run", "reltmp-1", f.commitID, "probe"}, launcherOptions{tmpDir: relTmp})
+		// Expose go only through a relative PATH entry so the launcher must
+		// resolve go to an absolute path before cd-ing into SRC_DIR.
+		realGo, err := exec.LookPath("go")
+		if err != nil {
+			t.Fatalf("lookpath go: %v", err)
+		}
+		relGoDir := t.TempDir()
+		if err := os.Symlink(realGo, filepath.Join(relGoDir, "go")); err != nil {
+			t.Fatal(err)
+		}
+		relGoEntry, err := filepath.Rel(f.repo, relGoDir)
+		if err != nil {
+			t.Fatalf("filepath.Rel(go): %v", err)
+		}
+		// Build a PATH where go exists only in relGoEntry (not in any later entry).
+		var filteredPath []string
+		filteredPath = append(filteredPath, relGoEntry)
+		for _, p := range filepath.SplitList(os.Getenv("PATH")) {
+			if p == "" {
+				continue
+			}
+			if _, err := os.Stat(filepath.Join(p, "go")); err == nil {
+				continue
+			}
+			filteredPath = append(filteredPath, p)
+		}
+		res := f.runLauncher([]string{"--run", "reltmp-1", f.commitID, "probe"}, launcherOptions{
+			tmpDir:  relTmp,
+			pathEnv: strings.Join(filteredPath, string(os.PathListSeparator)),
+		})
 		if res.code != 0 || res.stderr != "" || !strings.Contains(res.stdout, "tag=reltmp-v1\n") {
-			t.Fatalf("relative TMPDIR launcher = %v, want exit 0 with tag=reltmp-v1", res)
+			t.Fatalf("relative TMPDIR/PATH launcher = %v, want exit 0 with tag=reltmp-v1", res)
 		}
 		assertNoLauncherTempDirLeft(t, extTmp)
 	})
@@ -767,13 +811,14 @@ func TestDecideLauncherExitCodes(t *testing.T) {
 	t.Run("unwritable TMPDIR exits 3 temp-dir", func(t *testing.T) {
 		t.Parallel()
 		f := newTinyDecideFixture(t, "v1")
-		roTmp := filepath.Join(t.TempDir(), "ro")
-		if err := os.Mkdir(roTmp, 0o500); err != nil {
+		// Pass an existing regular file as TMPDIR so temp-dir creation fails
+		// deterministically even under Linux CAP_DAC_OVERRIDE / root.
+		fileTmp := filepath.Join(t.TempDir(), "not-a-dir")
+		if err := os.WriteFile(fileTmp, []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = os.Chmod(roTmp, 0o700) })
-		res := f.runLauncher([]string{"--run", "ro-1", f.commitID, "probe"}, launcherOptions{tmpDir: roTmp})
-		assertLauncherBuildFail(t, "ro TMPDIR", res, "temp-dir")
+		res := f.runLauncher([]string{"--run", "ro-1", f.commitID, "probe"}, launcherOptions{tmpDir: fileTmp})
+		assertLauncherBuildFail(t, "regular-file TMPDIR", res, "temp-dir")
 	})
 
 	t.Run("newer go.mod version exits 3 go-build with go stderr", func(t *testing.T) {

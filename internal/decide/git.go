@@ -46,6 +46,7 @@ func gitEnv(inv Invocation, extra ...string) []string {
 		"GIT_NO_REPLACE_OBJECTS=1",
 		"GIT_GRAFT_FILE=/dev/null",
 		"GIT_NO_LAZY_FETCH=1",
+		"GIT_ALLOW_PROTOCOL=",
 		"LC_ALL=C",
 	}
 	return append(env, extra...)

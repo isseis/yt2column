@@ -13,17 +13,20 @@ import (
 	"github.com/isseis/yt2column/internal/decide"
 )
 
-const minInternalArgs = 3 // program, origin-main commit, subcommand
+const (
+	minInternalArgs = 3 // program, origin-main commit, subcommand
+	exitStartupFail = 2 // startup failure before decide.Run; distinct from subcommand exit 1
+)
 
 func main() {
 	if len(os.Args) < minInternalArgs {
 		_, _ = fmt.Fprintln(os.Stderr, "decide: expected <origin-main-commit> <subcommand> [<argument>...]")
-		os.Exit(1)
+		os.Exit(exitStartupFail)
 	}
 	dir, err := os.Getwd()
 	if err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "decide: cannot determine working directory: %v\n", err)
-		os.Exit(1)
+		os.Exit(exitStartupFail)
 	}
 	inv := decide.Invocation{
 		OriginMain: os.Args[1],

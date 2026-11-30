@@ -119,7 +119,7 @@ func (f *acFixture) run(bash scriptBash, args []acArg, opts scriptRunOptions) sc
 	}
 	scriptRes := f.runScript(bash, adrCandidatesPath, files, opts)
 	decideRes := f.runDecide(files, opts)
-	if decideRes.stdout != scriptRes.stdout || (decideRes.code == 0) != (scriptRes.code == 0) {
+	if decideRes.stdout != scriptRes.stdout || decideRes.code != scriptRes.code {
 		f.t.Fatalf("decide.Run mismatch vs adr-correction-candidates.sh:\n  script: %v\n  decide: %v", scriptRes, decideRes)
 	}
 	if (decideRes.stderr == "") != (scriptRes.stderr == "") {

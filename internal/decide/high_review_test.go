@@ -138,6 +138,10 @@ func TestHighReviewRawBytesCRInvalidUTF8AndLongLine(t *testing.T) {
 		msg.Write([]byte("\n\xff\xfe\n"))
 		msg.WriteString("Implementation model: " + mb[:12] + ".." + c1[:12] + " claude-opus-4-7\n")
 		f.commitBytes(msg.Bytes())
+		// Confirm git preserved raw invalid UTF-8 bytes in the commit object.
+		if raw := f.git("cat-file", "commit", "HEAD"); !strings.Contains(raw, "\xff\xfe") {
+			t.Fatal("commit object did not preserve raw invalid UTF-8 bytes")
+		}
 
 		inv, stdout, stderr := f.inv(mb, "high-review", testPlanPath, "1", mb)
 		code, err := runWithErr(context.Background(), inv)
@@ -173,11 +177,15 @@ func TestHighReviewGitExit128IsContractFailure(t *testing.T) {
 		}
 	})
 
-	t.Run("resolveShortCommit distinguishes exit 0, exit 1, and exit 128", func(t *testing.T) {
+	t.Run("resolveShortCommit distinguishes known, unknown, 12-hex branch ref, and git exit 128", func(t *testing.T) {
 		t.Parallel()
 		f := newRepoFixture(t)
 		f.write("a.txt", []byte("a\n"))
 		c1 := f.commit("c1")
+		// A local branch named with 12 hex digits must not be resolved as a
+		// commit OID prefix.
+		const fakeRefName = "deadbeefcafe"
+		f.git("branch", fakeRefName, c1)
 		inv, _, _ := f.inv(c1)
 		g := newGitClient(f.dir, gitEnv(inv), highReviewGitOverrides)
 
@@ -187,7 +195,10 @@ func TestHighReviewGitExit128IsContractFailure(t *testing.T) {
 		if id, ok, err := resolveShortCommit(context.Background(), g, "000000000000"); id != "" || ok || err != nil {
 			t.Errorf("resolveShortCommit(unknown) = (%q, %v, %v), want (\"\", false, nil)", id, ok, err)
 		}
-		// Running rev-parse inside a non-git directory exits 128, not 1.
+		if id, ok, err := resolveShortCommit(context.Background(), g, fakeRefName); id != "" || ok || err != nil {
+			t.Errorf("resolveShortCommit(12-hex branch ref) = (%q, %v, %v), want (\"\", false, nil)", id, ok, err)
+		}
+		// Running rev-parse inside a non-git directory exits 128.
 		gNonGit := newGitClient(t.TempDir(), gitEnv(inv), highReviewGitOverrides)
 		id, ok, err := resolveShortCommit(context.Background(), gNonGit, c1[:12])
 		exitErr, hasExit := errors.AsType[*cmdrunner.ExitError](err)

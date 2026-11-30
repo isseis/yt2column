@@ -116,7 +116,9 @@ func (f *repoFixture) commitBytes(msg []byte) {
 		f.t.Fatal(err)
 	}
 	f.git("add", "-A")
-	f.git("commit", "-q", "--allow-empty", "--cleanup=verbatim", "-F", msgFile)
+	// Set a non-UTF-8 commitEncoding so git preserves raw invalid-UTF-8 bytes
+	// verbatim in the commit object instead of re-encoding them.
+	f.git("-c", "i18n.commitEncoding=ISO-8859-1", "commit", "-q", "--allow-empty", "--cleanup=verbatim", "-F", msgFile)
 }
 
 func (f *repoFixture) inv(originMain string, args ...string) (Invocation, *bytes.Buffer, *bytes.Buffer) {

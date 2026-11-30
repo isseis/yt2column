@@ -113,6 +113,7 @@ g() {
 		GIT_NO_REPLACE_OBJECTS=1 \
 		GIT_GRAFT_FILE=/dev/null \
 		GIT_NO_LAZY_FETCH=1 \
+		GIT_ALLOW_PROTOCOL= \
 		GIT_TERMINAL_PROMPT=0 \
 		GIT_OPTIONAL_LOCKS=0 \
 		git \
@@ -175,8 +176,20 @@ is_valid_run_id "$RUN_ID" || fail_launch "invalid --run identifier"
 is_hex40 "$COMMIT" || fail_launch "commit must be 40 lowercase hex digits"
 
 # Step 4: verify go is on PATH before running git so environments without Go
-# fail immediately with exit 3 (no-go).
-command -v go >/dev/null 2>&1 || fail_build no-go "go is not on PATH"
+# fail immediately with exit 3 (no-go). Resolve any relative PATH entry to an
+# absolute executable path before cd-ing into SRC_DIR.
+GO_BIN=$(command -v go 2>/dev/null) || fail_build no-go "go is not on PATH"
+case $GO_BIN in
+/*) ;;
+*/*)
+	GO_BIN_DIR=$(cd -- "${GO_BIN%/*}" 2>/dev/null && pwd -P) ||
+		fail_build no-go "cannot resolve go executable directory"
+	GO_BIN="${GO_BIN_DIR}/${GO_BIN##*/}"
+	;;
+*)
+	fail_build no-go "cannot resolve go executable path"
+	;;
+esac
 
 # Step 3b: verify git repository and that <commit> names a commit object.
 TOP=$(g rev-parse --show-toplevel 2>/dev/null) || fail_launch "not inside a git work tree"
@@ -200,12 +213,17 @@ check_outside_repo() {
 	return 0
 }
 
-# Step 5: create temporary directory and prepare per-run build cache.
+# Step 5: validate TMPDIR lies outside the repository before creating any
+# temporary directory, then prepare per-run build cache.
 BASE_TMP=${CALLER_TMPDIR:-/tmp}
-if [ "$BASE_TMP" = "/" ]; then
+BASE_TMP_REAL=$(cd -- "$BASE_TMP" 2>/dev/null && pwd -P) ||
+	fail_build temp-dir "temporary directory base does not exist or is not accessible"
+check_outside_repo "$BASE_TMP_REAL" ||
+	fail_build temp-dir "temporary directory is inside work tree or git directory"
+if [ "$BASE_TMP_REAL" = "/" ]; then
 	BASE_TMP_NORM=""
 else
-	BASE_TMP_NORM=${BASE_TMP%/}
+	BASE_TMP_NORM=${BASE_TMP_REAL%/}
 fi
 
 WORK_DIR=$(mktemp -d "${BASE_TMP_NORM}/decide-launcher.XXXXXX" 2>/dev/null) ||
@@ -382,7 +400,7 @@ BUILD_ERR="$WORK_DIR/build.err"
 		GOPROXY=off \
 		GOWORK=off \
 		CGO_ENABLED=0 \
-		go build -trimpath -buildvcs=false -o "$BIN" ./cmd/decide
+		"$GO_BIN" build -trimpath -buildvcs=false -o "$BIN" ./cmd/decide
 ) </dev/null >"$BUILD_ERR" 2>&1 &
 CHILD_PID=$!
 wait "$CHILD_PID"

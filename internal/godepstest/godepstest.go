@@ -276,9 +276,9 @@ func (d Deps) Forbid(patterns ...string) error {
 }
 
 // CheckNonStandardExact verifies that on every target platform the package's
-// non-standard transitive dependencies match want exactly (order-independent).
-// A Deps with no target platform fails with ErrMissing so it cannot pass
-// vacuously.
+// non-standard transitive dependencies (including the listed package itself
+// when it is non-standard) match want exactly (order-independent). A Deps with
+// no target platform fails with ErrMissing so it cannot pass vacuously.
 func (d Deps) CheckNonStandardExact(want ...string) error {
 	if len(d.targets) == 0 {
 		return fmt.Errorf("%w: %s was listed for no target platform", ErrMissing, d.pkg)
