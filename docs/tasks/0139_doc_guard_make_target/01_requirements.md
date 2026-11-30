@@ -116,7 +116,6 @@ Makefile に、文書ガードの対象パッケージの一覧 `DOC_GUARD_PKGS`
 - **AC-02**: `make doc-guard` の出力と終了コードは次のとおりである。
   - **成功したとき:** `go test` の出力のうち、パッケージごとの結果の行（`ok` で始まる行）だけを出し、テストごとの行（`=== RUN`、`--- PASS` など）を出さない。終了コードは 0 である。
   - **失敗したとき:** `go test` の出力の全体を出す。終了コードは 0 以外である。
-  - **後に残すもの:** 成功したときも失敗したときも、実行のために作った一時ファイルを残さない。中断（`Ctrl-C` など）したときは、この限りでない。
 - **AC-03**: `make doc-guard-ci` は、`go test` を 1 回だけ走らせる。そのフラグは `-tags test` と `-count=1` を持ち、`-race` を持たない。パッケージは `make doc-guard` と同じ `DOC_GUARD_PKGS` の一覧である。出力は `go test` の出力そのままである。
 - **AC-04**: 変更前の `.github/workflows/ci.yml:291` の 7 パッケージ（`./cmd/yt2column ./cmd/fixprguard ./cmd/chief ./cmd/mergepr ./cmd/numreserve ./internal/pipeline ./internal/chief`）が、同じ順で `DOC_GUARD_PKGS` に変わらずにある。
 
@@ -148,7 +147,7 @@ Makefile に、文書ガードの対象パッケージの一覧 `DOC_GUARD_PKGS`
   - `make doc-guard` の `go test` のフラグが、`make test` の 1 つ目の `go test` コマンドのフラグと一致する。
   - `make doc-guard-ci` の `go test` のフラグが `-tags test` と `-count=1` を持ち、`-race` を持たない。
   - 2 つのターゲットのパッケージの一覧が一致し、空でない。
-- **AC-11**: Go のテストは、`make doc-guard` が AC-02 の出力と終了コードと一時ファイルの扱いを満たさないときに失敗する。テストは本物の `go test` を走らせず、成功する場合と失敗する場合の両方を確かめる。
+- **AC-11**: Go のテストは、`make doc-guard` が AC-02 の出力と終了コードを満たさないときと、`make doc-guard-ci` が `go test` の出力をそのまま出さない形（`go test` の後にパイプやリダイレクトが続く形）のときに失敗する。テストは本物の `go test` を走らせず、成功する場合と失敗する場合の両方を確かめる。
 - **AC-12**: Go のテストは、`.github/workflows/ci.yml` の `doc-guard` ジョブが `make doc-guard-ci` を走らせないときと、そのジョブに `-count=1` を持たない `go test` の行があるときに失敗する。
 - **AC-13**: Go のテストは、AC-06 の 3 か所のどれかが文書ガードのコマンドとして `make doc-guard` を書いていないときと、3 か所のどれかが見つからないときに失敗する。
 - **AC-14**: AC-10、AC-11、AC-13 のテストは、`make test` と `make doc-guard-ci`（CI の `doc-guard` ジョブ）が走らせるパッケージにある。AC-12 のテストは `make test` が走らせるパッケージにある。

@@ -22,7 +22,7 @@
 -   **差分が小さい文書の変更では、記録した `git diff` の出力を PR のレビューで読むことも、`diff` の確かめとする。** 「小さい」かどうかは計画を書く者が判断し、レビュアーは異論を述べられる。数の閾値は設けない。差分が数行の変更では、差分そのものを読むほうが、それを確かめるスクリプトを読むより少なく済むためである。この形には壊して失敗を確かめる対象のコードがないので、その手順は要らない。レビュアーが異論を述べたときはスクリプトに替える（[requirements_process.md](../conventions/requirements_process.md) の「4. Acceptance Tests」）。
 -   **前後の関係を述べる受け入れ基準は、「X の差分は Y と Z に限られる」の形で書き、守る部分を並べ挙げない。移動と分割だけは「A の内容が B に変わらずにある」の形で書いてよい。** 並べ挙げた部分の一つ一つを解析するコードが生まれるためである。移動と分割は、差分が限られる形では言い表せない（[requirements_process.md](../conventions/requirements_process.md) の「1. Requirements Document」）。
 -   **文書を読む Go の guard は、`doc-guard` の CI ジョブで、変更の種類にかかわらずすべての PR に実行する。** 文書だけを変える PR でも、文書とコードの食い違いを同じ PR で見つけるためである。文書だけの変更で `make ext-test` を要求しない範囲は、[CLAUDE.md](../../../CLAUDE.md) の「Development Notes」を正本とする。変えるときは、同じ PR で正本とこの ADR をそろえる。
--   **文書の guard の対象のパッケージの一覧は、[Makefile](../../../Makefile) の `DOC_GUARD_PKGS` の 1 か所に置く。** 手元では `make doc-guard`、CI の `doc-guard` ジョブでは `make doc-guard-ci` で走らせ、手順書と CI はコマンドを組み立てずにこのターゲットを呼ぶ。同じコマンドを手順書と CI の両方から呼ぶようになり、それぞれに直書きした写しが、対象のパッケージとフラグで食い違ったためである（[0139 要件定義書](../../tasks/0139_doc_guard_make_target/01_requirements.md)「要件定義の際に決めたこと（2026-11-30）」）。2 つのターゲットのフラグの違いは、[ADR-0038](0038-deadcode-and-race-free-timing.md) が定める。
+-   **文書の guard の対象のパッケージの一覧は、[Makefile](../../../Makefile) の `DOC_GUARD_PKGS` の 1 か所に置く。** 手元では `make doc-guard`、CI の `doc-guard` ジョブでは `make doc-guard-ci` で走らせ、手順書と CI はコマンドを組み立てずにこのターゲットを呼ぶ。同じコマンドを手順書と CI の両方から呼ぶようになり、それぞれに直書きした写しが、対象のパッケージとフラグで食い違ったためである（[0139 要件定義書](../../tasks/0139_doc_guard_make_target/01_requirements.md)「要件定義の際に決めたこと（2026-11-30）」）。2 つのターゲットの `-race` の違いは、[ADR-0038](0038-deadcode-and-race-free-timing.md) が定める。
     -   **食い違い:** 今の Makefile には `DOC_GUARD_PKGS` と 2 つのターゲットがなく、CI の `doc-guard` ジョブ（[.github/workflows/ci.yml](../../../.github/workflows/ci.yml)）は 7 つのパッケージを、手順書（`.claude/commands/_lib/task-pr-handoff.md`、`.claude/commands/_lib/simple-process.md`、[fixprguard_guide.md](../guides/fixprguard_guide.md)）は 3 つのパッケージを、それぞれ直書きしている（https://github.com/isseis/yt2column/issues/1238）。
 
 ## 採らなかった案
@@ -31,7 +31,7 @@
 -   **文書だけの変更を CI で守らず、ローカルの `make test` に委ねる。** 手元でテストを実行しない経路（Web での編集、bot）で guard が壊れると、原因の PR と別の PR で初めて検出される（[0014 要件定義書](../../tasks/0014_doc_guard_ci/01_requirements.md) §1）。
 -   **`doc-guard` で `go test -tags test ./...` を走らせる。** 文書だけの PR でも全パッケージのテストが走り、実行時間が延びる。対象を明示して列挙し、新しい文書の guard を足すときに更新する（[0014 設計書](../../tasks/0014_doc_guard_ci/02_architecture.md) §11）。
 -   **`check-changes` の除外から `.md` と `docs/` を外す。** 文書だけの PR でも race 付きの全テストと lint が走る。実行時間が延び、分類の設計も変わる（[0014 設計書](../../tasks/0014_doc_guard_ci/02_architecture.md) §11）。
--   **対象のパッケージを、手順書と `ci.yml` にそれぞれ直書きする。** 写しが食い違い、手元で通っても CI で落ちることがあった。エージェントが、手順書のパッケージに CI のコマンドのフラグを混ぜて走らせることもあった（[0139 要件定義書](../../tasks/0139_doc_guard_make_target/01_requirements.md) §1）。
+-   **対象のパッケージを、手順書と `ci.yml` にそれぞれ直書きする。** 写しが食い違い、手元で通っても CI で落ちることがある。エージェントが、手順書のパッケージに CI のコマンドのフラグを混ぜて走らせることもあった（[0139 要件定義書](../../tasks/0139_doc_guard_make_target/01_requirements.md) §1）。
 -   **タスクの文書の値をコードと照合する確認を残す。** タスクの文書は、その時点の記録であり、完了の後に変わらない。コードと照合すると、記録をコードに合わせて書き換えることになる（[0038 設計書](../../tasks/0038_doc_test_pruning/02_architecture.md) §1.2）。
 -   **過去の 1 回の変更の性質を確かめるテストを `_checks/` へ移す。** 元のタスクはマージ済みで、`_checks/` はマージの基点と PR の head を比べて 1 回だけ実行するものなので、移しても実行する機会がない（[0052 要件定義書](../../tasks/0052_doc_test_pruning/01_requirements.md) §1）。
 -   **`doctestutil` に同じ処理がある補助を置き換えず、使い手を失った補助を消すだけにする。** レビュアーは、重複する補助を `internal/doctestutil` の関数に置き換えることを選んだ。ただし `cmd/fixprguard` の `cutSection` は置き換えない。`doctestutil` の節を切り出す関数は見出しの全体の一致で探すので、見出しの題を言い換えるだけで複数の guard が落ちるようになる（[0052 設計書](../../tasks/0052_doc_test_pruning/02_architecture.md) §1.2）。
@@ -45,7 +45,7 @@
 ## 結果
 
 -   文書の値や構造を変えると、対応するテストが落ちる。文言だけを変えても、テストは落ちない。
--   文書だけを変える PR も、`doc-guard` のジョブで対象の guard が走る。node と `npm ci` は要らない（対象と例外は CLAUDE.md の「Development Notes」に従う）。
+-   文書だけを変える PR も、`doc-guard` のジョブで対象の guard が走る。node と `npm ci` は要らない（対象は Makefile の `DOC_GUARD_PKGS` に、例外は CLAUDE.md の「Development Notes」に従う）。
 -   文書のテストは、文の意味の誤り（意味を反転させた文など）を見つけられない。それは PR のレビューで読む。
 -   文書を直すときにテストを直す手間は、値・構造・実行できる例に限られる。新しい文書の guard を足すときは、Makefile の `DOC_GUARD_PKGS` にパッケージを足すか、既存のパッケージに置く。
 -   `diff` の確かめは、PR ごとに 1 回だけ手で実行するか、記録した差分を PR のレビューで読む。`make test` と CI は実行しない。

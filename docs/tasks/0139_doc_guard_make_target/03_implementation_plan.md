@@ -81,7 +81,7 @@
 - **変更対象ファイル:** `cmd/yt2column/makefile_test.go`、`cmd/yt2column/doc_guard_docs_test.go`（新しいファイル）、`internal/ciskip/workflow_pin_test.go`
 - **作業内容:**
   - [ ] `cmd/yt2column/makefile_test.go` に、2 つのターゲットのレシピのテストを足す（`02_architecture.md` §3.2）。`makeDryRun` を使い、行の中のどこにある `go test` も数え、その引数をシェルの記号の前で切る（`02_architecture.md` §3.2）。
-  - [ ] `cmd/yt2column/makefile_test.go` に、`make doc-guard` の出力のテストを足す（`02_architecture.md` §3.2）。偽の `go` は `writeStubFile` で書き、`TMPDIR` が空のままかを `recipeStub` と同じ形で確かめる。
+  - [ ] `cmd/yt2column/makefile_test.go` に、`make doc-guard` の出力のテストを足す（`02_architecture.md` §3.2）。偽の `go` は `writeStubFile` で書く。
   - [ ] `cmd/yt2column/doc_guard_docs_test.go` に、手順書の 3 か所を目印で探し、`make doc-guard` のコードスパンを確かめるテストを足す（`02_architecture.md` §3.2 の目印の表）。`handoffPath` を使い、ほかの 2 つのパスの定数を足す。
   - [ ] `TestWorkflowDocGuardDisablesCache` を `TestWorkflowDocGuardRunsMakeTarget` に改名し、「`go test` の行が 1 つ以上ある」の確かめを、「`make doc-guard-ci` を走らせる論理行がある」の確かめに替える。`go test` の行の `-count=1` の確かめは残す。テストの説明のコメントを合わせる。
   - [ ] `02_architecture.md` §7.1 の壊し方のそれぞれで、対応するテストが失敗することを確かめ、元に戻して、結果をコミットメッセージに記録する。
@@ -160,8 +160,8 @@
 | AC | 要件の要約 | 種別 | 検証箇所・方法 | 対応ステップ |
 |---|---|---|---|---|
 | AC-01 | `make doc-guard` のフラグが `make test` の 1 つ目の行と同じで、パッケージが `DOC_GUARD_PKGS` | `test` | `cmd/yt2column/makefile_test.go` のレシピのテスト | 1-1, 1-5 |
-| AC-02 | `make doc-guard` は成功時に `ok` の行だけ、失敗時に全体を出し、終了コードを保ち、一時ファイルを残さない | `test` | `cmd/yt2column/makefile_test.go` の出力のテスト | 1-1, 1-5 |
-| AC-03 | `make doc-guard-ci` が `-tags test -count=1` で `-race` なし、パッケージが `doc-guard` と同じ | `test` | `cmd/yt2column/makefile_test.go` のレシピのテスト | 1-1, 1-5 |
+| AC-02 | `make doc-guard` は成功時に `ok` の行だけ、失敗時に全体を出し、終了コードを保つ | `test` | `cmd/yt2column/makefile_test.go` の出力のテスト | 1-1, 1-5 |
+| AC-03 | `make doc-guard-ci` が `-tags test -count=1` で `-race` なし、パッケージが `doc-guard` と同じで、出力がそのまま | `test` | `cmd/yt2column/makefile_test.go` のレシピのテスト | 1-1, 1-5 |
 | AC-04 | 変更前の `ci.yml` の 7 パッケージが同じ順で `DOC_GUARD_PKGS` にある | `diff` | `_checks/doc_guard_pkgs.sh`（下の一時スクリプトの記録） | 1-6, 1-8 |
 | AC-05 | `doc-guard` ジョブが `make doc-guard-ci` を走らせ、`-count=1` のない `go test` の行がない | `test` | `internal/ciskip/workflow_pin_test.go::TestWorkflowDocGuardRunsMakeTarget` | 1-2, 1-5 |
 | AC-06 | 手順書の 3 か所が `make doc-guard` を書いている | `test` | `cmd/yt2column/doc_guard_docs_test.go` のテスト | 1-3, 1-5 |

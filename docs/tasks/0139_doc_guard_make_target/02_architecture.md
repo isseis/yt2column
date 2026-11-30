@@ -15,7 +15,8 @@
 ### 1.1. 設計原則
 
 - **既存の仕組みと補助の再利用:** Makefile の `GOTEST` を使う。テストの補助は次のものを使い、新しい補助のパッケージや外部のツールを足さない（いずれも `c33f3a53` で確かめた）。
-  - `cmd/yt2column/makefile_test.go`: `makeDryRun`（221 行目）、`firstGoTestArguments`（326 行目。`make test` の行を読むためだけに使う）、`writeStubFile`（569 行目）、`recipeStub` の `command`・`checkTmpEmpty`（591 行目・708 行目）。
+  - `cmd/yt2column/makefile_test.go`: `makeDryRun`（221 行目）、`firstGoTestArguments`（326 行目。`make test` の行を読むためだけに使う）、`writeStubFile`（569 行目）、`recipeStub` の `command`（591 行目）。
+  - `Makefile:125-127`（`readme-sync-check`）: `go test` の出力をシェルの変数に取り、終了コードを取っておいてから出力を出す形。
   - `internal/ciskip/workflow_pin_test.go`: `readWorkflow`（67 行目）、`logicalShellLines`（1254 行目）。
   - `internal/doctestutil/markdown.go`: `SectionByHeading`（90 行目）。
 - **キャッシュの正しさ:** 固定するテストは、Makefile、`ci.yml`、手順書をテストのプロセス自身で読む。Go のテスト結果キャッシュは、テストのプロセスが開いたファイルをキャッシュの鍵に入れるので、そのファイルだけを変えても、古い PASS がキャッシュから返ることはない（`cmd/yt2column/makefile_test.go:221-227` と同じ方針）。
@@ -24,10 +25,10 @@
 
 ### 1.2. 設計の際に決めたこと（2026-11-30）
 
-- **CI の固定を 2 つのテストに分ける:** `internal/ciskip` のワークフローのテストは、`doc-guard` ジョブが `make doc-guard-ci` を走らせることと、ジョブに `-count=1` を持たない `go test` の行がないことだけを確かめる。レシピのフラグとパッケージは、`cmd/yt2column/makefile_test.go` が `makeDryRun` と `firstGoTestArguments` で確かめる。`make -n` を走らせる補助がすでに `cmd/yt2column` にあり、`internal/ciskip` に同じ補助を作らずに済むためである。人がこの推奨のとおりに選んだ。ADR: なし（テストの置き場所はこのタスクの中で閉じる）。
+- **CI の固定を 2 つのテストに分ける:** `internal/ciskip` のワークフローのテストは、`doc-guard` ジョブが `make doc-guard-ci` を走らせることと、ジョブに `-count=1` を持たない `go test` の行がないことだけを確かめる。レシピのフラグとパッケージは、`cmd/yt2column/makefile_test.go` が `makeDryRun` で確かめる（`go test` の引数の読み方は §3.2）。`make -n` を走らせる補助がすでに `cmd/yt2column` にあり、`internal/ciskip` に同じ補助を作らずに済むためである。人がこの推奨のとおりに選んだ。ADR: なし（テストの置き場所はこのタスクの中で閉じる）。
 - **手順書の 3 か所を目印で探す:** 手順書のテストは、3 か所を見出しと項目の頭の語で探し、その範囲に `make doc-guard` のコードスパンがあることを確かめる。`.claude/commands/` の中のすべての `make` のターゲットが Makefile にあることを確かめる形では、文書ガードを呼ぶことを固定できないためである。人がこの推奨のとおりに選んだ。ADR: なし（確かめの形はこのタスクの中で閉じる）。
 - **`CLAUDE.md` はパッケージを並べない:** 「Development Notes」は、パッケージを並べず、`doc-guard` ジョブが `make doc-guard-ci` を走らせ、対象が Makefile の `DOC_GUARD_PKGS` であることだけを書く。一覧を Makefile の 1 か所に置くためである。人がこの推奨のとおりに選んだ。ADR: なし（[ADR-0016](../../dev/adr/0016-document-test-policy.md) が定める正本の置き場所に、文書を合わせるだけである）。
-- **出力の絞り方:** `make doc-guard` のレシピは、`go test` の出力を一時ファイルに書き、終わった後に、成功なら `ok` で始まる行だけを、失敗ならファイルの全体を出す（§3.1）。`go test` のフラグを変えずに出力だけを変えられ、終了コードを `go test` のものから決められるためである。パイプ（`| grep`）で絞る形は、`pipefail` のない `sh` では `go test` の終了コードが失われるので採らない。ADR: なし（要件の AC-02 を満たす手段の選択で、このタスクの中で閉じる）。
+- **出力の絞り方:** `make doc-guard` のレシピは、`readme-sync-check`（`Makefile:125-127`）と同じく、`go test` の出力をシェルの変数に取り、終了コードを取っておいてから、成功なら `ok` で始まる行だけを、失敗なら出力の全体を出す（§3.1）。`go test` のフラグを変えずに出力だけを変えられ、終了コードを `go test` のものから決められ、Makefile にすでにある形だからである。パイプ（`| grep`）で絞る形は、`pipefail` のない `sh` では `go test` の終了コードが失われるので採らない。一時ファイルに書く形は、後片付けが要り、macOS の `mktemp` は型を渡さないと `TMPDIR` を使わないので、テストで後片付けを確かめにくいため採らない。人は「成功したときは結果の行だけ」を選び、この手段は人に問わずに決めた。ADR: なし（要件の AC-02 を満たす手段の選択で、このタスクの中で閉じる）。
 - **手順書のテストを `cmd/yt2column` に 1 つ置く:** 手順書の 3 か所のテストは、`cmd/yt2column/doc_guard_docs_test.go` の 1 つのテストにする。`fixprguard_guide.md` は `cmd/fixprguard/docs_test.go:38` も読むが、そこは `fixprguard` の値を照合するテストであり、文書ガードの呼び出しの 3 か所を 1 つの表で確かめるほうが、目印の追加と変更を 1 か所で済ませられるためである。どちらのパッケージも `DOC_GUARD_PKGS` にある。ADR: なし（テストの置き場所はこのタスクの中で閉じる）。
 
 ## 2. システム構成 (System Structure)
@@ -66,10 +67,9 @@ doc-guard-ci:
 
 - **`doc-guard` のフラグ:** `make test` の 1 つ目の行（`Makefile:95`）と同じ `-tags test -race -v` にする。違うのはパッケージだけである。
 - **`doc-guard` の出力:** レシピは 1 つのシェルで次のことをする。
-  1. `mktemp` で一時ファイルを作る。作れなければ 0 以外で終わる。
-  2. `go test` の標準出力と標準エラーをその一時ファイルに書き、終了コードを取っておく。
-  3. 終了コードが 0 なら `ok` で始まる行だけを出し、0 でなければファイルの全体を出す。
-  4. 一時ファイルを消し、取っておいた終了コードで終わる。
+  1. `go test` の標準出力と標準エラーをシェルの変数に取り、終了コードを取っておく。
+  2. 終了コードが 0 なら `ok` で始まる行だけを出し、0 でなければ出力の全体を出す。
+  3. 取っておいた終了コードで終わる。
 - **`doc-guard-ci`:** `-count=1` は `test-ci`（`Makefile:98-101`）と同じ理由で付け、`-race` は付けない（[ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md)）。出力は絞らない。CI のログは会話の文脈に入らず、失敗を読むために全体が要るためである。
 - 2 つのターゲットの上に、それぞれのフラグと出力の理由を英語のコメントで書く。
 
@@ -77,8 +77,8 @@ doc-guard-ci:
 
 | テスト | 置き場所 | 確かめること | 対応 AC |
 |---|---|---|---|
-| 新しいテスト（2 つのターゲットのレシピ） | `cmd/yt2column/makefile_test.go` | `makeDryRun` で `doc-guard` と `doc-guard-ci` を展開し、どちらも `go test` が 1 回だけであること。`doc-guard` のレシピの行は `go test` で始まらないので、展開した出力の中で `go` と `test` が続く 2 語を、行のどこにあっても数える。`go test` の引数は、その 2 語の後から、最初のシェルの記号（`>`・`;`・`|`・`&` で始まる語）の前までとし、`./` で始まるものをパッケージ、それ以外をフラグとみなす。`doc-guard` のフラグが `make test` の 1 つ目の `go test` の行のフラグと一致すること。`doc-guard-ci` のフラグが `-tags test` と `-count=1` を持ち、`-race` を持たないこと。2 つのパッケージの並びが一致し、空でなく、このテストのパッケージ `./cmd/yt2column` を含むこと | AC-01・AC-03・AC-10・AC-14 |
-| 新しいテスト（`make doc-guard` の出力） | `cmd/yt2column/makefile_test.go` | 偽の `go` を `PATH` の先頭に置き、`TMPDIR` をテストの一時ディレクトリにして `make doc-guard` を走らせる。偽の `go` の `test` は、`-v` の形の決まった出力（`=== RUN` の行、`--- PASS` か `--- FAIL` の行、`ok` か `FAIL` の行）を出し、成功の場合は 0、失敗の場合は 1 で終わる。成功の場合は、出力が `ok` の行だけで、終了コードが 0 であること。失敗の場合は、出力が偽の `go` の出力の全体で、終了コードが 0 でないこと。どちらの場合も、`TMPDIR` が空のままであること | AC-02・AC-11・AC-14 |
+| 新しいテスト（2 つのターゲットのレシピ） | `cmd/yt2column/makefile_test.go` | `makeDryRun` で `doc-guard` と `doc-guard-ci` を展開し、どちらも `go test` が 1 回だけであること。`doc-guard` のレシピの行は `go test` で始まらないので、展開した出力の中で `go` と `test` が続く 2 語を、行のどこにあっても数える。`go test` の引数は、その 2 語の後から、最初のシェルの記号（`>`・`;`・`|`・`&` で始まる語）の前までとし、`./` で始まるものをパッケージ、それ以外をフラグとみなす。`doc-guard` のフラグが `make test` の 1 つ目の `go test` の行のフラグと一致すること。`doc-guard-ci` のフラグが `-tags test` と `-count=1` を持ち、`-race` を持たないこと。`doc-guard-ci` の `go test` の行は、パッケージの後にシェルの記号を持たない（出力をそのまま出す）こと。2 つのパッケージの並びが一致し、空でなく、このテストのパッケージ `./cmd/yt2column` を含むこと | AC-01・AC-03・AC-10・AC-14 |
+| 新しいテスト（`make doc-guard` の出力） | `cmd/yt2column/makefile_test.go` | 偽の `go` を `PATH` の先頭に置いて `make doc-guard` を走らせる。偽の `go` の `test` は、`-v` の形の決まった出力（`=== RUN` の行、`--- PASS` か `--- FAIL` の行、`ok` か `FAIL` の行）を出し、成功の場合は 0、失敗の場合は 1 で終わる。成功の場合は、出力が `ok` の行だけで、終了コードが 0 であること。失敗の場合は、出力が偽の `go` の出力の全体で、終了コードが 0 でないこと | AC-02・AC-11・AC-14 |
 | `TestWorkflowDocGuardRunsMakeTarget`（`TestWorkflowDocGuardDisablesCache` を変えて改名） | `internal/ciskip/workflow_pin_test.go` | `doc-guard` ジョブの `run` の論理行のどれかが、語に分けて `make doc-guard-ci` と一致すること。ジョブの `go test` の行は、今のとおり `-count=1` を持つこと（`go test` の行がないときも通す） | AC-05・AC-12 |
 | 新しいテスト（手順書の 3 か所） | `cmd/yt2column/doc_guard_docs_test.go` | 3 か所を次の目印で探し、見つからないときと、その範囲に `make doc-guard` のコードスパンがないときに失敗すること | AC-06・AC-13 |
 
@@ -102,7 +102,7 @@ doc-guard-ci:
 
 ## 4. エラーハンドリング設計 (Error Handling Design)
 
-- **`make doc-guard`:** 一時ファイルを作れないとき、または `go test` が失敗したときは、0 以外の終了コードで終わる。`go test` が失敗したときは、出力の全体を出す。
+- **`make doc-guard`:** `go test` が失敗したときは、0 以外の終了コードで終わる。`go test` が失敗したときは、出力の全体を出す。
 - **固定するテスト:** ファイルを読めないとき、目印が見つからないとき、値が合わないときに `testing.T` で失敗する。
 - 本番のコードとエラーの型は、足しも変えもしない。
 
@@ -121,7 +121,7 @@ N/A: 本番の実行時の処理の流れを足しも変えもしない。`make 
 - **実行の経路:** `cmd/yt2column` の新しいテストは `make test` と `make doc-guard-ci`（CI の `doc-guard` ジョブ）で走る。`internal/ciskip` のテストは `make test` で走る。
 - **壊して確かめる義務:** 実装の時に、次の変更でそれぞれのテストが失敗することを、実際に壊して確かめ、コミットメッセージに記録する（`CLAUDE.md`「Testing Strategy」）。
   - **2 つのターゲットのレシピ:** `doc-guard` から `-race` を外す。`doc-guard-ci` から `-count=1` を外す。`doc-guard-ci` から `-tags test` を外す。`doc-guard-ci` に `-race` を足す。片方のターゲットのパッケージを変える。2 つのターゲットから `./cmd/yt2column` を外す。片方のターゲットに 2 つ目の `go test` を足す。
-  - **`make doc-guard` の出力:** 成功のときもファイルの全体を出す。失敗のときに `ok` の行だけを出す。終了コードを常に 0 にする。一時ファイルを消さない。
+  - **`make doc-guard` の出力:** 成功のときもファイルの全体を出す。失敗のときに `ok` の行だけを出す。終了コードを常に 0 にする。`doc-guard-ci` の `go test` の後にパイプを足す。
   - **ワークフロー:** `ci.yml` の `run` を元の `go test` に戻す。ジョブに `-count=1` のない `go test` の行を足す。
   - **手順書:** 3 か所のそれぞれで `make doc-guard` を元のコマンドに戻す。3 か所のそれぞれで目印の見出しか項目の頭の語を変える。
 
