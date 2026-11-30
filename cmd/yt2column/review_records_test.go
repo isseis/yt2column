@@ -28,7 +28,9 @@ const reviewRecordsPath = "../../.claude/commands/_lib/review-records.sh"
 // exit with another status, and both write to standard error or neither
 // does, and returns the script's run, so every case of the script's tables
 // checks decide as well. opts.extraEnv reaches the script only; decide reads
-// no environment of its own.
+// no environment of its own, so a case that adds environment checks decide
+// only against a clean run (TestDecideLauncherEnvAndCacheIsolation checks
+// that the caller's environment does not reach it).
 func (f *gitFixture) runReviewRecords(bash scriptBash, args []string, opts scriptRunOptions) scriptRun {
 	f.t.Helper()
 	scriptRes := f.runScript(bash, reviewRecordsPath, args, opts)

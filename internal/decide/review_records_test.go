@@ -37,11 +37,6 @@ func seenLine(start, end string) string {
 	return "Local CLI reviewed: " + start[:12] + ".." + end[:12] + " (coderabbit)"
 }
 
-func runRR(t *testing.T, inv Invocation) (int, error) {
-	t.Helper()
-	return runWithErr(context.Background(), inv)
-}
-
 func TestReviewRecordsOriginMainFixedWhenRefMoves(t *testing.T) {
 	t.Parallel()
 
@@ -54,7 +49,7 @@ func TestReviewRecordsOriginMainFixedWhenRefMoves(t *testing.T) {
 	f.git("update-ref", "refs/remotes/origin/main", c1)
 
 	inv, stdout, stderr := f.inv(mb, "review-records", "coverage", "none", c1)
-	code, err := runRR(t, inv)
+	code, err := runWithErr(context.Background(), inv)
 	if want := "PARTIAL 1\n" + c1[:12] + " step 1\n"; code != exitOK || err != nil || stdout.String() != want {
 		t.Errorf("got code=%d err=%v stdout=%q stderr=%q, want %q", code, err, stdout.String(), stderr.String(), want)
 	}
@@ -76,7 +71,7 @@ func TestReviewRecordsCrossCheckReadsContextFromOriginMain(t *testing.T) {
 	f.git("update-ref", "refs/remotes/origin/main", broken)
 
 	inv, stdout, stderr := f.inv(mb, "review-records", "cross-check", "launch", c1, testPlanPath)
-	code, err := runRR(t, inv)
+	code, err := runWithErr(context.Background(), inv)
 	if want := "MISSING " + mb + "\n"; code != exitOK || err != nil || stdout.String() != want {
 		t.Errorf("got code=%d err=%v stdout=%q stderr=%q, want %q", code, err, stdout.String(), stderr.String(), want)
 	}
@@ -97,7 +92,7 @@ func TestReviewRecordsRawBytes(t *testing.T) {
 		head := strings.TrimSpace(f.git("rev-parse", "HEAD"))
 
 		inv, stdout, stderr := f.inv(mb, "review-records", "coverage", "none", head)
-		code, err := runRR(t, inv)
+		code, err := runWithErr(context.Background(), inv)
 		if want := "PARTIAL 1\n" + c1[:12] + " step 1\n"; code != exitOK || err != nil || stdout.String() != want {
 			t.Errorf("got code=%d err=%v stdout=%q stderr=%q, want %q", code, err, stdout.String(), stderr.String(), want)
 		}
@@ -121,7 +116,7 @@ func TestReviewRecordsRawBytes(t *testing.T) {
 		head := strings.TrimSpace(f.git("rev-parse", "HEAD"))
 
 		inv, stdout, stderr := f.inv(mb, "review-records", "coverage", "none", head)
-		code, err := runRR(t, inv)
+		code, err := runWithErr(context.Background(), inv)
 		if code != exitOK || err != nil || stdout.String() != "ALL\n" {
 			t.Errorf("got code=%d err=%v stdout=%q stderr=%q, want ALL", code, err, stdout.String(), stderr.String())
 		}
@@ -138,7 +133,7 @@ func TestReviewRecordsRawBytes(t *testing.T) {
 		head := f.commit("mark the PR created")
 
 		inv, stdout, stderr := f.inv(mb, "review-records", "coverage", "none", head, testPlanPath)
-		code, err := runRR(t, inv)
+		code, err := runWithErr(context.Background(), inv)
 		if code != exitOK || err != nil || stdout.String() != "ALL\n" {
 			t.Errorf("got code=%d err=%v stdout=%q stderr=%q, want ALL", code, err, stdout.String(), stderr.String())
 		}
@@ -167,7 +162,7 @@ func TestReviewRecordsGitExit128IsContractFailure(t *testing.T) {
 	head := strings.TrimSpace(f.git("rev-parse", "HEAD"))
 
 	inv, stdout, stderr := f.inv(mb, "review-records", "coverage", "none", head)
-	code, err := runRR(t, inv)
+	code, err := runWithErr(context.Background(), inv)
 	if code != exitFail || !errors.Is(err, errGit) || stdout.String() != "PARTIAL\n" || stderr.Len() == 0 {
 		t.Errorf("got code=%d err=%v stdout=%q stderr=%q, want exit 1, PARTIAL alone, errGit", code, err, stdout.String(), stderr.String())
 	}
@@ -190,17 +185,9 @@ func TestReviewRecordsPartialCloneNoFetch(t *testing.T) {
 	clone := filepath.Join(t.TempDir(), "clone")
 	origin.git("clone", "-q", "--filter=blob:none", "--no-checkout", "-b", "feature", "file://"+bare, clone)
 
-	var stdout, stderr bytes.Buffer
-	code, err := runRR(t, Invocation{
-		OriginMain: mb,
-		Args:       []string{"review-records", "coverage", "none", head, testPlanPath},
-		Dir:        clone,
-		Path:       os.Getenv("PATH"),
-		Home:       origin.home,
-		TmpDir:     origin.tmp,
-		Stdout:     &stdout,
-		Stderr:     &stderr,
-	})
+	inv, stdout, stderr := origin.inv(mb, "review-records", "coverage", "none", head, testPlanPath)
+	inv.Dir = clone
+	code, err := runWithErr(context.Background(), inv)
 	if code != exitFail || !errors.Is(err, errGit) || stdout.String() != "PARTIAL\n" || stderr.Len() == 0 {
 		t.Errorf("partial clone without the plan blob: code=%d err=%v stdout=%q stderr=%q, want exit 1, PARTIAL alone, errGit",
 			code, err, stdout.String(), stderr.String())
