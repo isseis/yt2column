@@ -48,7 +48,7 @@
     -   スクリプト名の説明参照: `.claude/commands/_context.md`（`:97`・`:158`・`:170`・`:202`・`:222`・`:240`・`:243`）、`_lib/pr-review-escalation.md:64`、`_lib/local-cli-review.md:332`、`_lib/cross-check-review.md:217`、`_lib/high-review.md:52`、`fixpr.md`（`:693`・`:706`）、`crosscheck.md:29`、`runplan.md`（`:137`・`:173`・`:310`）、`CLAUDE.md`（`:255`・`:313`）。
     -   `bash 4` 要件の記述: `CLAUDE.md:978-983` に加え、`docs/dev/chief_architecture.md:403` にも「`jq` と bash 4 以上を要る」の記述がある。PR-3 で合わせて更新する。
     -   `Rule 6` の参照: `docs/dev/conventions/dev_tools.md:170` と `docs/dev/adr/0014-deterministic-checks-in-go.md:34` のみ（`internal/fixprguard/scope_test.go:100` の `Rule 6` は `fixprguard` の範囲規則であり別物）。
-    -   ADR の参照箇所: `ADR-0014:34` と `ADR-0035:29`（食い違いの記述を PR-3 で削除）、`ADR-0013`（`:56`・`:61`）と `ADR-0050`（`:100`・`:102`・`:113`・`:116`）の決定本文中のスクリプト名・`判定のスクリプト` 表記を PR-3 で編集上の訂正として改める（`ADR-0050:150` は「採らなかった案」の履歴記述のため履歴として残す）。
+    -   ADR の参照箇所: `ADR-0014:34` と `ADR-0035:29`（食い違いの記述を PR-3 で削除）、`ADR-0013`（`:56`・`:61`）と `ADR-0050`（`:100`・`:102`・`:113`・`:116`・`:150`）のスクリプト名・`判定のスクリプト` 表記を PR-3 で編集上の訂正として改める（設計書 3.6.3）。
     -   `internal/ciskip/git_test.go:296` の `.claude/commands/_lib/review-records.sh` は非コードパスの例であり、設計書 3.7 のとおり変更しない。
 
 ### 1.2. 計画の際に決めたこと（2026-11-30）
@@ -64,7 +64,7 @@
 3.  起動スクリプトのテストファイル名は `cmd/yt2column/decide_launcher_test.go` とし、PR-1 で `package_reference.md` に 3 パッケージ（`cmd/decide`・`internal/decide`・`internal/planmarker`）を追加する。
     -   **理由:** 設計書 3.7 のとおり `doc-guard` CI ジョブが実行する `cmd/yt2column` に置き、`TestPackageReferenceListsPackages` の検査を満たすため。
     -   **ADR:** なし（ファイル名選択と既存ガードへの適合）。
-4.  PR-3 で `docs/dev/chief_architecture.md:403` の bash 4 要件と、`CLAUDE.md:255`・`crosscheck.md:29`・`fixpr.md:693`・`_context.md:222`・`ADR-0013:61`・`ADR-0050:100,113,116` の参照も更新する。
+4.  PR-3 で `docs/dev/chief_architecture.md:403` の bash 4 要件と、`CLAUDE.md:255`・`crosscheck.md:29`・`fixpr.md:693`・`_context.md:222`・`ADR-0013:61`・`ADR-0050:100,113,116` の参照も、設計書 3.6.3 の対象（`ADR-0050:150` を含む）に加えて更新する。
     -   **理由:** 既存コード調査で、設計書（`c2348bc3` 時点）の列挙から漏れていた参照箇所（0131 PR-2 で追加された箇所を含む）を確認したため。
     -   **ADR:** なし（既存文書の追随と編集上の訂正）。
 5.  PR-3 の `diff` 検証は、スクリプト撤去と残留確認（AC-01・AC-13・AC-17・AC-18）に一時スクリプト `_checks/check-migration-diff.sh` を用い、文書差分（AC-09・AC-12・AC-19〜AC-23）は記録付き diff 読み取りを用いる。
@@ -172,7 +172,7 @@
 **変更するファイル:** 本計画書（実地確認の記録のみ）
 
 -   [ ] PR-1 マージ後・PR-3 の `/runplan` 開始前に、利用者が 2 ハーネス（Antigravity の標準サンドボックスとサンドボックス有効の Claude Code）で `origin/main` の起動スクリプトを手動実行した結果が、§7「実地確認の記録」に揃っていることを確認する（`自動送信: hold` の前提）。いずれかが未実施または失敗の場合は PR-3 を始めず人に尋ねる（決定 19）。
--   [ ] PR-3 の基点の `origin/main` で 3 つのスクリプト・呼び出し元・テスト入力を再確認し、PR-1・PR-2 の実装と差分がある場合は PR-3 を止め、先に `decide` を同期する先行 PR を `main` にマージしてから PR-3 を始める（AC-16、設計書 3.4）。
+-   [ ] PR-3 の基点の `origin/main` で 3 つのスクリプト・呼び出し元・テスト入力を再確認する。PR-1・PR-2 の実装と差分がある場合は、PR-3 の中で `decide` を変えず（AC-16）PR-3 を止めて人に尋ね、計画の変更として先行する同期 PR を先に `main` にマージするかを決める（設計書 3.4）。
 
 **完了条件:** 2 ハーネスのサンドボックス検証が通り、基点スクリプトとの差分がないことが確認されている。
 
@@ -208,7 +208,7 @@
     -   `CLAUDE.md`（Tool Execution Safety、Development Notes の bash 4 要件撤去、Go Idioms の 2 スクリプト削除と `chief` 項目の `internal/planmarker` 参照への更新、Declare, don't infer 例外追加、`:255`・`:313` の参照更新）。
     -   `AGENTS.md`、`.claude/commands/_lib/harness-antigravity.md`、`docs/translation_glossary.md`、`docs/dev/chief_architecture.md:403`。
     -   `docs/dev/conventions/package_reference.md`（`cmd/decide`・`internal/decide` の行を `dev_tools.md` の main ビルド型ツール節へリンク）。
--   [ ] `ADR-0014:34` と `ADR-0035:29` の食い違い記述を削除する（AC-20）。`ADR-0013`（`:56`・`:61`）と `ADR-0050`（`:100`・`:102`・`:113`・`:116`）の決定本文中のスクリプト名を編集上の訂正として `decide` / 判定のツールに改め、コミットメッセージに `Editorial correction:` 行を、PR-3 の説明に `**編集上の訂正（PR の作成、YYYY-MM-DD）:**` 段落を記録する（設計書 3.6.3、`requirements_process.md` §0）。
+-   [ ] `ADR-0014:34` と `ADR-0035:29` の食い違い記述を削除する（AC-20）。`ADR-0013`（`:56`・`:61`）と `ADR-0050`（`:100`・`:102`・`:113`・`:116`・`:150`）のスクリプト名を編集上の訂正として `decide` / 判定のツールに改め、コミットメッセージに `Editorial correction:` 行を、PR-3 の説明に `**編集上の訂正（PR の作成、YYYY-MM-DD）:**` 段落を記録する（設計書 3.6.3、`requirements_process.md` §0）。
 -   [ ] `docs/tasks/0137_decision_script_language/_checks/check-migration-diff.sh` を作成し、壊し確認と実行結果を §7 の一時スクリプト記録に記録する。あわせて AC-09・AC-19〜AC-23 の記録付き diff 読み取りを §7 に記録する。
 -   [ ] PR-3 の説明に、古いブランチの対処（`origin/main` を取り込む、AC-18）、`main` の `decide` が壊れたときの復旧手順（決定 18）、要件書 4.2 の注記読み替え（決定 17）を記載し、PR-3 の `/runplan` 通し実行を §7「実地確認の記録」に残す（AC-16）。
 
@@ -262,9 +262,9 @@
 
 **レビュー観点**: `internal/chief` の読み取り置き換えで既存テストと振る舞いが変わらないこと / プロトコル番号を変更しないこと / `markers_parity_test.go` 単独削除コミットの `make coverage-compare` 結果と `CLAUDE.md` 例外縮小
 
-**実装モデル要件**: low
+**実装モデル要件**: standard+high-review
 
-**判定理由**: 既存の `internal/planmarker` への置き換えと単独テスト削除であり、`high`・`standard+high-review` のいずれのトリガーにも該当しないため
+**判定理由**: ステップ 4-1・4-2 が `chief` のモデル振り分けと `**自動送信**`（`hold` の関門）を読む実装を置き換えたうえで唯一の一致テストを削除する段階的移行の最終段に当たり、上位モデル未満では `PlaceAbsent`/`PlaceNoSection` の写像を誤って `hold` を `auto` と読み違えるおそれがあるため
 
 **自動送信**: auto
 
@@ -289,7 +289,7 @@
 | PR-1 | 1-1 / 1-2 / 1-3 | `internal/planmarker`、`internal/decide`（`high-review`・`adr-candidates`）、`cmd/decide`、起動スクリプト、一致テスト・起動テスト、`godepstest` 拡張、`package_reference.md`、`CLAUDE.md` 例外追加 | high | auto |
 | PR-2 | 2-1 | `internal/decide` の `review-records`（全 5 モード）と一致テスト | high | auto |
 | PR-3 | 3-1 / 3-2 / 3-3 / 3-4 | サンドボックス実地検証の確認、テスト移行とスクリプトテスト単独削除、呼び出し元 7 箇所の切り替え、`_lib/decide-tool.md` 追加、3 スクリプト削除、`*CallSite` ガード更新、規則・文書・ADR 更新（サンドボックス手動検証を挟むため `hold`） | high | hold |
-| PR-4 | 4-1 / 4-2 | `internal/chief` の `internal/planmarker` 切り替え、`CLAUDE.md` 例外縮小、`markers_parity_test.go` 単独削除 | low | auto |
+| PR-4 | 4-1 / 4-2 | `internal/chief` の `internal/planmarker` 切り替え、`CLAUDE.md` 例外縮小、`markers_parity_test.go` 単独削除 | standard+high-review | auto |
 
 ## 4. テスト戦略 (Test Strategy)
 
@@ -305,7 +305,7 @@
 | リスク | 影響 | 対策 |
 |---|---|---|
 | サンドボックス内で `go build` またはビルド済みバイナリの実行が拒否される | PR-3 切り替え後に手順が止まる | PR-1 マージ後・PR-3 開始前に Antigravity と Claude Code のサンドボックスで手動検証する。失敗時は PR-3 を始めず人に尋ねる（決定 19） |
-| PR-1〜PR-3 の間に `origin/main` の 3 スクリプトが他タスクで更新される | `decide` とスクリプトの契約がずれる | PR-2 開始時と PR-3 開始前に `origin/main` のスクリプト・呼び出し元・テスト入力を再確認し、PR-3 前に差分が見つかった場合は PR-3 を止めて `decide` を同期する先行 PR を先に `main` へマージする（AC-16、設計書 3.4） |
+| PR-1〜PR-3 の間に `origin/main` の 3 スクリプトが他タスクで更新される | `decide` とスクリプトの契約がずれる | PR-2 開始時と PR-3 開始前に `origin/main` のスクリプト・呼び出し元・テスト入力を再確認し、PR-3 前に差分が見つかった場合は PR-3 を止めて人に尋ね、計画の変更として先行する同期 PR を先に `main` へマージするかを決める（AC-16、設計書 3.4） |
 | `internal/chief` と `internal/planmarker` の計画書読み取りに微差がある | PR-4 で `chief` のテストが失敗する | `planmarker` はスクリプト契約に合わせ、PR-4 で食い違いが出たら止めて人に尋ねる（決定 4） |
 | macOS の `/bin/bash`（3.2）で起動スクリプトが bash 4 構文を踏む | macOS 環境で判定がすべて失敗する | `decide-launcher.sh` を bash 3.2 互換で書き、`decide_launcher_test.go` で `/bin/bash` でも実行して検証する |
 
@@ -337,7 +337,7 @@
 | AC-15 | `test` | `cmd/yt2column/decide_launcher_test.go::TestDecideLauncherExitCodes`（`no-go`・`temp-dir`・`go-build`・`exec` の終了コード `3`・空標準出力・標準エラー 1 行目）；3 つの `*CallSite` テスト（終了コード `3` での停止と 4 理由の対処記述） | 1, 3 |
 | AC-16 | `test` / `manual` | `cmd/yt2column/decide_launcher_test.go::TestDecideLauncherRealDecide`（起動スクリプトがコミットから本物の `decide` をビルド・実行すること）；下の「実地確認の記録」で PR-1・PR-2 のマージ後に PR-3 の `/runplan` が `origin/main` のツールで判定した記録を確認 | 1, 2, 3 |
 | AC-17 | `diff` | `docs/tasks/0137_decision_script_language/_checks/check-migration-diff.sh` と下の一時スクリプト記録（3 スクリプト削除と判定を行うシェルスクリプトの残留なし；補助として `cmd/yt2column/docpaths_test.go::TestInstructionDocPaths` でリンク切れがないことを確認） | 3 |
-| AC-18 | `diff` / `manual` | `docs/tasks/0137_decision_script_language/_checks/check-migration-diff.sh`（`deleted-scripts-absent` により旧手順の取り出しが失敗すること）；PR-3 説明と ADR-0014 の古いブランチ対処記述のレビュー | 3 |
+| AC-18 | `diff` / `manual` | `docs/tasks/0137_decision_script_language/_checks/check-migration-diff.sh`（`deleted-scripts-diff` により旧手順の取り出しが失敗すること）；PR-3 説明と ADR-0014 の古いブランチ対処記述のレビュー | 3 |
 | AC-19 | `diff` / `manual` | 下の `Diff record (AC-19)`（`dev_tools.md`・`CLAUDE.md`・`AGENTS.md`・`harness-antigravity.md`・`translation_glossary.md` の差分限定）；PR-3 の文書レビュー | 3 |
 | AC-20 | `diff` | 下の `Diff record (AC-20)`（`ADR-0014`・`ADR-0035` から食い違い記述が除かれたこと） | 3 |
 | AC-21 | `test` / `diff` | `cmd/yt2column/decide_launcher_test.go::TestDecideLauncherBash32` と PR-3 後の `make test`（bash 3.2 環境での実行）；下の `Diff record (AC-21)`（`CLAUDE.md`・`chief_architecture.md` の bash 4 要件撤去） | 1, 3 |
@@ -347,13 +347,13 @@
 
 ### 一時スクリプト記録（`docs/tasks/0137_decision_script_language/_checks/`）
 
--   **Script:** `docs/tasks/0137_decision_script_language/_checks/check-migration-diff.sh` — PR-3 における 3 つの判定のスクリプトの削除と、`.claude/commands/` 配下にスクリプト取り出し・実行手順が残っていないことを検証する（AC-01・AC-13・AC-17・AC-18）。
+-   **Script:** `docs/tasks/0137_decision_script_language/_checks/check-migration-diff.sh` — `<merge-base>` と `<compared-commit>` の 2 コミットを受け取り、PR-3 における 3 つの判定のスクリプトの削除差分と、`.claude/commands/` 配下にスクリプト取り出し・実行手順が残っていないことを検証する（AC-01・AC-13・AC-17・AC-18）。
 -   **Checks:**
-    -   `deleted-scripts-absent`: `.claude/commands/_lib/` から 3 つの判定のスクリプトが削除されていること。
-    -   `no-residual-script-calls`: `.claude/commands/` 配下に 3 つのスクリプト名を取り出す・実行する記述が残っていないこと。
-    -   `no-other-decision-shell`: `.claude/commands/_lib/` 配下のシェルスクリプトが `decide-launcher.sh` のみであること。
+    -   `deleted-scripts-diff`: `<merge-base>` に存在した `.claude/commands/_lib/` の 3 つの判定のスクリプトが `<merge-base>..<compared-commit>` の差分で削除され、`<compared-commit>` に残っていないこと。
+    -   `no-residual-script-calls`: `<compared-commit>` の `.claude/commands/` 配下に 3 つのスクリプト名を取り出す・実行する記述が残っていないこと。
+    -   `no-other-decision-shell`: `<compared-commit>` の `.claude/commands/_lib/` 配下のシェルスクリプトが `decide-launcher.sh` のみであること。
     -   各チェックが対象を少なくとも 1 箇所壊したときに失敗することを、`/runplan` の壊し確認で確かめる。
--   **Planned runs:** PR-3 の実装完了後・PR 作成前に `/runplan` が実行し、結果を下の実行記録に記す。
+-   **Planned runs:** PR-3 の実装完了後・PR 作成前に `/runplan` が実行し、比較した両コミット ID（`<merge-base>`・`<compared-commit>`）と出力全文を下の Run record に記す（AC-01・AC-13・AC-17・AC-18 の検証行はこの記録を参照する）。
 -   **Breakage record:** （PR-3 の `/runplan` が記入）
 -   **Run record:** （PR-3 の `/runplan` が記入）
 
