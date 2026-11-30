@@ -3,12 +3,16 @@
 package main
 
 import (
+	"bytes"
+	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/isseis/yt2column/internal/decide"
 	"github.com/isseis/yt2column/internal/doctestutil"
 	"github.com/isseis/yt2column/internal/snapshottest"
 )
@@ -101,7 +105,48 @@ func (f *hrdFixture) commitAndRev(message string) string {
 
 func (f *hrdFixture) run(plan, target, base string, opts scriptRunOptions) scriptRun {
 	f.t.Helper()
-	return f.runScript(f.bash, highReviewDecisionPath, []string{plan, target, base}, opts)
+	return f.runWithParity([]string{plan, target, base}, opts)
+}
+
+func (f *hrdFixture) runWithParity(args []string, opts scriptRunOptions) scriptRun {
+	f.t.Helper()
+	scriptRes := f.runScript(f.bash, highReviewDecisionPath, args, opts)
+	decideRes := f.runDecide(args, opts)
+	if decideRes.stdout != scriptRes.stdout || (decideRes.code == 0) != (scriptRes.code == 0) {
+		f.t.Fatalf("decide.Run mismatch vs high-review-decision.sh:\n  script: %v\n  decide: %v", scriptRes, decideRes)
+	}
+	if (scriptRes.stderr == "") != (decideRes.stderr == "") {
+		f.t.Fatalf("decide.Run stderr presence mismatch vs high-review-decision.sh:\n  script: %v\n  decide: %v", scriptRes, decideRes)
+	}
+	return scriptRes
+}
+
+func (f *hrdFixture) runDecide(args []string, opts scriptRunOptions) scriptRun {
+	f.t.Helper()
+	om := f.tryRevCommit("refs/remotes/origin/main")
+	var stdout, stderr bytes.Buffer
+	code := decide.Run(context.Background(), decide.Invocation{
+		OriginMain: om,
+		Args:       append([]string{"high-review"}, args...),
+		Dir:        filepath.Join(f.repo, filepath.FromSlash(opts.dir)),
+		Path:       os.Getenv("PATH"),
+		Home:       f.home,
+		TmpDir:     f.tmp,
+		Stdout:     &stdout,
+		Stderr:     &stderr,
+	})
+	return scriptRun{code: code, stdout: stdout.String(), stderr: stderr.String()}
+}
+
+func (f *hrdFixture) tryRevCommit(ref string) string {
+	cmd := exec.Command("git", "--no-replace-objects", "rev-parse", "--verify", "--quiet", ref+"^{commit}")
+	cmd.Dir = f.repo
+	cmd.Env = f.env()
+	out, err := cmd.Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
 }
 
 // markersPlanWith replaces both model-requirement values in the markers.md
@@ -617,7 +662,7 @@ func TestHighReviewDecision(t *testing.T) {
 			f := newHRDFixture(t, bash, realContext, markersPlanWith(t, "low"), "")
 			c1 := f.work("step 1")
 
-			assertFailureRun(t, f.runScript(bash, highReviewDecisionPath, []string{rrMarkersPlan, "1"}, scriptRunOptions{}), "expected 3 arguments")
+			assertFailureRun(t, f.runWithParity([]string{rrMarkersPlan, "1"}, scriptRunOptions{}), "expected 3 arguments")
 			assertFailureRun(t, f.run("README.md", "1", f.mb, scriptRunOptions{}), "PLAN is not")
 			assertFailureRun(t, f.run(rrMarkersPlan, "0", f.mb, scriptRunOptions{}), "TARGET is neither")
 			assertFailureRun(t, f.run(rrMarkersPlan, "1", c1, scriptRunOptions{}), "not the merge-base")

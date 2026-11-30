@@ -1,0 +1,889 @@
+//go:build test
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/isseis/yt2column/internal/doctestutil"
+	"github.com/isseis/yt2column/internal/godepstest"
+)
+
+const decideLauncherPath = "../../.claude/commands/_lib/decide-launcher.sh"
+
+// parseLauncherExtractPaths reads the EXTRACT_PATHS=( ... ) list from
+// decide-launcher.sh so tests fail if the script and ./cmd/decide's
+// dependencies drift apart.
+func parseLauncherExtractPaths(t *testing.T) []string {
+	t.Helper()
+	raw := doctestutil.ReadDoc(t, decideLauncherPath)
+	_, after, ok := strings.Cut(raw, "EXTRACT_PATHS=(\n")
+	if !ok {
+		t.Fatal("decide-launcher.sh has no EXTRACT_PATHS=( declaration")
+	}
+	block, _, ok := strings.Cut(after, "\n)")
+	if !ok {
+		t.Fatal("decide-launcher.sh EXTRACT_PATHS=( is not closed")
+	}
+	var paths []string
+	for line := range strings.Lines(block) {
+		p := strings.TrimSpace(line)
+		if p == "" || strings.HasPrefix(p, "#") {
+			continue
+		}
+		paths = append(paths, p)
+	}
+	if len(paths) == 0 {
+		t.Fatal("decide-launcher.sh EXTRACT_PATHS is empty")
+	}
+	return paths
+}
+
+func tinyDecideSource(tag string) string {
+	return fmt.Sprintf(`package main
+
+import (
+	"fmt"
+	"os"
+	"sort"
+	"strings"
+)
+
+const tag = %q
+
+func main() {
+	fmt.Printf("tag=%%s\n", tag)
+	fmt.Printf("args=%%s\n", strings.Join(os.Args[1:], "|"))
+	env := os.Environ()
+	sort.Strings(env)
+	for _, kv := range env {
+		k, _, _ := strings.Cut(kv, "=")
+		fmt.Printf("env=%%s\n", k)
+	}
+	if len(os.Args) >= 3 && os.Args[2] == "exit1" {
+		os.Exit(1)
+	}
+	if len(os.Args) >= 3 && os.Args[2] == "panic" {
+		panic("forced panic")
+	}
+}
+`, tag)
+}
+
+type launcherFixture struct {
+	*gitFixture
+	commitID string
+}
+
+func newTinyDecideFixture(t *testing.T, tag string) *launcherFixture {
+	t.Helper()
+	f := newGitFixture(t)
+	f.write("go.mod", "module example.invalid/tinydecide\n\ngo 1.21\n")
+	f.write("cmd/decide/main.go", tinyDecideSource(tag))
+	f.commit("init tiny decide")
+	return &launcherFixture{gitFixture: f, commitID: f.rev("HEAD")}
+}
+
+type launcherOptions struct {
+	bash     string
+	dir      string
+	tmpDir   string
+	pathEnv  string
+	extraEnv []string
+}
+
+func (f *gitFixture) runLauncher(args []string, opts launcherOptions) scriptRun {
+	f.t.Helper()
+	abs, err := filepath.Abs(decideLauncherPath)
+	if err != nil {
+		f.t.Fatalf("resolve launcher path: %v", err)
+	}
+	if _, err := os.ReadFile(abs); err != nil { //nolint:gosec // reads repository launcher script to key go test cache
+		f.t.Fatalf("read launcher %s: %v", decideLauncherPath, err)
+	}
+	bashPath := opts.bash
+	if bashPath == "" {
+		onPath, err := exec.LookPath("bash")
+		if err != nil {
+			f.t.Fatalf("bash not on PATH: %v", err)
+		}
+		bashPath = onPath
+	}
+	tmpDir := opts.tmpDir
+	if tmpDir == "" {
+		tmpDir = f.tmp
+	}
+	pathEnv := opts.pathEnv
+	if pathEnv == "" {
+		pathEnv = os.Getenv("PATH")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bashPath, append([]string{abs}, args...)...) //nolint:gosec // runs repository launcher script under test
+	cmd.Dir = filepath.Join(f.repo, filepath.FromSlash(opts.dir))
+	env := []string{
+		"PATH=" + pathEnv,
+		"HOME=" + f.home,
+		"TMPDIR=" + tmpDir,
+		"GIT_CONFIG_NOSYSTEM=1",
+		"GIT_TERMINAL_PROMPT=0",
+		"LC_ALL=C",
+	}
+	env = append(env, opts.extraEnv...)
+	cmd.Env = env
+	var stdout, stderr strings.Builder
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err = cmd.Run()
+	res := scriptRun{stdout: stdout.String(), stderr: stderr.String()}
+	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
+		res.code = exitErr.ExitCode()
+	} else if err != nil {
+		f.t.Fatalf("run launcher: %v", err)
+	}
+	assertNoLauncherTempDirLeft(f.t, tmpDir)
+	return res
+}
+
+func assertNoLauncherTempDirLeft(t *testing.T, tmpDir string) {
+	t.Helper()
+	entries, err := os.ReadDir(tmpDir)
+	if err != nil {
+		// Read-only or non-existent TMPDIR cases cannot list entries.
+		return
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), "decide-launcher.") {
+			t.Errorf("launcher left temporary directory %s in %s", e.Name(), tmpDir)
+		}
+	}
+}
+
+func firstLine(s string) string {
+	line, _, _ := strings.Cut(s, "\n")
+	return line
+}
+
+// copyRealDecideIntoFixture copies go.mod and every non-test Go file under
+// EXTRACT_PATHS from the current repository into f, so the test verifies the
+// work tree's actual decide source without depending on HEAD.
+func copyRealDecideIntoFixture(t *testing.T, f *gitFixture, repoRoot string, extractPaths []string) {
+	t.Helper()
+	for _, rel := range extractPaths {
+		src := filepath.Join(repoRoot, filepath.FromSlash(rel))
+		if rel == "go.mod" {
+			data, err := os.ReadFile(src)
+			if err != nil {
+				t.Fatalf("read %s: %v", src, err)
+			}
+			f.write(rel, string(data))
+			continue
+		}
+		entries, err := os.ReadDir(src)
+		if err != nil {
+			t.Fatalf("readdir %s: %v", src, err)
+		}
+		for _, e := range entries {
+			name := e.Name()
+			if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+				continue
+			}
+			data, err := os.ReadFile(filepath.Join(src, name))
+			if err != nil {
+				t.Fatalf("read %s/%s: %v", rel, name, err)
+			}
+			f.write(rel+"/"+name, string(data))
+		}
+	}
+}
+
+func TestDecideLauncherRealDecide(t *testing.T) {
+	t.Parallel()
+	root, err := godepstest.Root()
+	if err != nil {
+		t.Fatalf("godepstest.Root(): %v", err)
+	}
+	extractPaths := parseLauncherExtractPaths(t)
+
+	f := newGitFixture(t)
+	copyRealDecideIntoFixture(t, f, root, extractPaths)
+	realContext := doctestutil.ReadDoc(t, contextPath)
+	f.write(contextDocRepoPath, realContext)
+	f.write(rrMarkersPlan, markersPlanWith(t, "low"))
+	f.write("docs/dev/adr/0001-alpha.md", "alpha\n")
+	f.commit("init real decide")
+	om := f.rev("HEAD")
+	f.git("update-ref", "refs/remotes/origin/main", om)
+	f.git("switch", "-q", "-c", "feature")
+	f.write("docs/dev/adr/0001-alpha.md", "alpha\nchanged\n")
+
+	res := f.runLauncher([]string{"--run", "real-run-1", om, "high-review", rrMarkersPlan, "1", om}, launcherOptions{})
+	if res.code != 0 || res.stdout != "NONE value-low\n" || res.stderr != "" {
+		t.Fatalf("high-review via launcher = %v, want exit 0 NONE value-low", res)
+	}
+
+	// Second call reuses the same per-run cache for a different subcommand.
+	res2 := f.runLauncher([]string{"--run", "real-run-1", om, "adr-candidates"}, launcherOptions{})
+	if res2.code != 0 || res2.stdout != "docs/dev/adr/0001-alpha.md\n" || res2.stderr != "" {
+		t.Fatalf("adr-candidates via launcher = %v, want exit 0 with 0001-alpha.md", res2)
+	}
+}
+
+func TestDecideLauncherOfflineAndStdlibOnly(t *testing.T) {
+	t.Parallel()
+
+	t.Run("extract paths match godepstest non-standard deps and have no extra files or require", func(t *testing.T) {
+		t.Parallel()
+		root, err := godepstest.Root()
+		if err != nil {
+			t.Fatalf("godepstest.Root(): %v", err)
+		}
+		extractPaths := parseLauncherExtractPaths(t)
+		const modPath = "github.com/isseis/yt2column"
+		var wantDeps []string
+		var pkgPatterns []string
+		for _, p := range extractPaths {
+			if p == "go.mod" {
+				continue
+			}
+			wantDeps = append(wantDeps, modPath+"/"+p)
+			pkgPatterns = append(pkgPatterns, "./"+p)
+		}
+		deps, err := godepstest.List(root, "./cmd/decide")
+		if err != nil {
+			t.Fatalf("godepstest.List: %v", err)
+		}
+		if err := deps.CheckNonStandardExact(wantDeps...); err != nil {
+			t.Errorf("EXTRACT_PATHS mismatch vs ./cmd/decide dependencies: %v", err)
+		}
+
+		// Verify no EmbedFiles, SFiles, CgoFiles, or SysoFiles in extracted packages.
+		cmd := exec.Command("go", append([]string{"list", "-json"}, pkgPatterns...)...) //nolint:gosec // fixed go list inspection of extracted packages
+		cmd.Dir = root
+		cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local", "GOENV=off", "GOFLAGS=", "GOPROXY=off", "GOWORK=off")
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("go list -json: %v", err)
+		}
+		dec := json.NewDecoder(bytes.NewReader(out))
+		type pkgInfo struct {
+			ImportPath string
+			EmbedFiles []string
+			SFiles     []string
+			CgoFiles   []string
+			SysoFiles  []string
+		}
+		seen := 0
+		for dec.More() {
+			var info pkgInfo
+			if err := dec.Decode(&info); err != nil {
+				t.Fatalf("decode go list json: %v", err)
+			}
+			seen++
+			if len(info.EmbedFiles) > 0 || len(info.SFiles) > 0 || len(info.CgoFiles) > 0 || len(info.SysoFiles) > 0 {
+				t.Errorf("%s has non-Go build inputs (embed=%v s=%v cgo=%v syso=%v)",
+					info.ImportPath, info.EmbedFiles, info.SFiles, info.CgoFiles, info.SysoFiles)
+			}
+		}
+		if seen != len(pkgPatterns) {
+			t.Fatalf("go list -json returned %d packages, want %d", seen, len(pkgPatterns))
+		}
+
+		// Verify go.mod has no require directive.
+		goMod, err := os.ReadFile(filepath.Join(root, "go.mod"))
+		if err != nil {
+			t.Fatalf("read go.mod: %v", err)
+		}
+		for line := range strings.Lines(string(goMod)) {
+			trimmed := strings.TrimSpace(line)
+			if strings.HasPrefix(trimmed, "require ") || trimmed == "require (" || strings.HasPrefix(trimmed, "require(") {
+				t.Errorf("go.mod must have no require directive, found %q", trimmed)
+			}
+		}
+	})
+
+	t.Run("partial clone fails offline with exit 2 without lazy fetch", func(t *testing.T) {
+		t.Parallel()
+		origin := newTinyDecideFixture(t, "v1")
+		bare := filepath.Join(t.TempDir(), "origin.git")
+		origin.git("clone", "-q", "--bare", origin.repo, bare)
+		origin.git("-C", bare, "config", "uploadpack.allowFilter", "true")
+
+		cloneDir := filepath.Join(t.TempDir(), "clone")
+		origin.git("clone", "-q", "--filter=blob:none", "--no-checkout", "file://"+bare, cloneDir)
+		if err := os.RemoveAll(bare); err != nil {
+			t.Fatal(err)
+		}
+
+		cloneFix := &gitFixture{t: t, repo: cloneDir, home: t.TempDir(), tmp: t.TempDir()}
+		res := cloneFix.runLauncher([]string{"--run", "partial-1", origin.commitID, "probe"}, launcherOptions{})
+		if res.code != 2 || res.stdout != "" {
+			t.Errorf("partial clone launcher = %v, want exit 2 and empty stdout", res)
+		}
+	})
+}
+
+func TestDecideLauncherTreeIsolation(t *testing.T) {
+	t.Parallel()
+
+	t.Run("ignores info/attributes, core.attributesFile, refs/replace, worktree edits, and works from subdir", func(t *testing.T) {
+		t.Parallel()
+		f := newTinyDecideFixture(t, "committed-v1")
+
+		// Poison .git/info/attributes and core.attributesFile with export-ignore,
+		// export-subst, and a clean/smudge filter.
+		f.write(".git/info/attributes", "cmd/decide/main.go export-ignore export-subst filter=poison\n")
+		extAttr := filepath.Join(t.TempDir(), "attrs")
+		if err := os.WriteFile(extAttr, []byte("*.go export-ignore filter=poison\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		f.git("config", "core.attributesFile", extAttr)
+		f.git("config", "filter.poison.smudge", "echo POISONED")
+		f.git("config", "filter.poison.clean", "echo POISONED")
+
+		// Add a refs/replace replacing cmd/decide/main.go blob with poisoned code.
+		poisonFile := filepath.Join(t.TempDir(), "poison.go")
+		if err := os.WriteFile(poisonFile, []byte(tinyDecideSource("replaced-poison")), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		poisonBlob := strings.TrimSpace(f.git("hash-object", "-w", "--no-filters", poisonFile))
+		origBlob := strings.TrimSpace(f.git("rev-parse", f.commitID+":cmd/decide/main.go"))
+		f.git("update-ref", "refs/replace/"+origBlob, poisonBlob)
+		if !strings.Contains(f.git("cat-file", "blob", f.commitID+":cmd/decide/main.go"), "replaced-poison") {
+			t.Fatal("plain git did not apply refs/replace")
+		}
+
+		// Edit cmd/decide/main.go in the work tree and create a subdirectory.
+		f.write("cmd/decide/main.go", tinyDecideSource("worktree-poison"))
+		f.write("sub/dir/marker.txt", "x\n")
+
+		res := f.runLauncher([]string{"--run", "iso-1", f.commitID, "probe", "arg1"}, launcherOptions{dir: "sub/dir"})
+		if res.code != 0 || res.stderr != "" {
+			t.Fatalf("launcher = %v, want exit 0", res)
+		}
+		if !strings.Contains(res.stdout, "tag=committed-v1\n") {
+			t.Errorf("stdout = %q, want tag=committed-v1", res.stdout)
+		}
+		if !strings.Contains(res.stdout, "args="+f.commitID+"|probe|arg1\n") {
+			t.Errorf("stdout = %q, want args with commit and subcommand", res.stdout)
+		}
+	})
+
+	t.Run("rejects symlink entry in extracted tree", func(t *testing.T) {
+		t.Parallel()
+		f := newTinyDecideFixture(t, "v1")
+		link := filepath.Join(f.repo, "cmd", "decide", "extra.go")
+		if err := os.Symlink("main.go", link); err != nil {
+			t.Fatal(err)
+		}
+		f.commit("add symlink in cmd/decide")
+		badCommit := f.rev("HEAD")
+		res := f.runLauncher([]string{"--run", "sym-1", badCommit, "probe"}, launcherOptions{})
+		if res.code != 2 || res.stdout != "" {
+			t.Errorf("symlink tree entry = %v, want exit 2 and empty stdout", res)
+		}
+	})
+}
+
+func TestDecideLauncherNoWorktreeOrPathWrite(t *testing.T) {
+	t.Parallel()
+	f := newTinyDecideFixture(t, "clean-v1")
+
+	goPathOut, err := exec.Command("go", "env", "GOPATH").Output()
+	if err != nil {
+		t.Fatalf("go env GOPATH: %v", err)
+	}
+	gopathBin := filepath.Join(strings.TrimSpace(string(goPathOut)), "bin")
+	beforeBin := listDirNames(gopathBin)
+	beforeStatus := f.git("status", "--porcelain", "--untracked-files=all")
+
+	res := f.runLauncher([]string{"--run", "clean-1", f.commitID, "probe"}, launcherOptions{})
+	if res.code != 0 || res.stderr != "" {
+		t.Fatalf("launcher = %v, want exit 0", res)
+	}
+	if afterStatus := f.git("status", "--porcelain", "--untracked-files=all"); afterStatus != beforeStatus {
+		t.Errorf("worktree changed: before=%q after=%q", beforeStatus, afterStatus)
+	}
+	if afterBin := listDirNames(gopathBin); !slices.Equal(beforeBin, afterBin) {
+		t.Errorf("GOPATH/bin changed: before=%v after=%v", beforeBin, afterBin)
+	}
+
+	// TMPDIR inside worktree or .git must be rejected with exit 3 (temp-dir).
+	inWorktree := filepath.Join(f.repo, "nested-tmp")
+	if err := os.MkdirAll(inWorktree, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	inGit := filepath.Join(f.repo, ".git", "nested-tmp")
+	if err := os.MkdirAll(inGit, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, badTmp := range map[string]string{"worktree": inWorktree, "git-dir": inGit} {
+		t.Run("rejects TMPDIR inside "+name, func(t *testing.T) {
+			res := f.runLauncher([]string{"--run", "badtmp-1", f.commitID, "probe"}, launcherOptions{tmpDir: badTmp})
+			if res.code != 3 || res.stdout != "" || firstLine(res.stderr) != "decide-launcher: build failed: temp-dir" {
+				t.Errorf("TMPDIR in %s: got %v, want exit 3 temp-dir and empty stdout", name, res)
+			}
+		})
+	}
+}
+
+func listDirNames(dir string) []string {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	names := make([]string, len(entries))
+	for i, e := range entries {
+		names[i] = e.Name()
+	}
+	slices.Sort(names)
+	return names
+}
+
+func TestDecideLauncherEnvAndCacheIsolation(t *testing.T) {
+	t.Parallel()
+
+	t.Run("isolates Go and Git env vars, go.work, caller GOCACHE, and shares per-run cache", func(t *testing.T) {
+		t.Parallel()
+		f := newTinyDecideFixture(t, "v1")
+		// Put a broken go.work in the parent of TMPDIR.
+		parentTmp := t.TempDir()
+		if err := os.WriteFile(filepath.Join(parentTmp, "go.work"), []byte("go 99.0\nuse ./nonexistent\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		tmpDir := filepath.Join(parentTmp, "tmp")
+		if err := os.MkdirAll(tmpDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		callerCache := t.TempDir()
+		badGoEnv := filepath.Join(t.TempDir(), "go.env")
+		if err := os.WriteFile(badGoEnv, []byte("GOFLAGS=-tags=poison\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		poisonEnv := []string{
+			"GOFLAGS=-tags=poison",
+			"GOTOOLCHAIN=go1.99.0",
+			"GOENV=" + badGoEnv,
+			"GOCACHEPROG=/nonexistent/prog",
+			"GOWORK=" + filepath.Join(parentTmp, "go.work"),
+			"GOCACHE=" + callerCache,
+			"GIT_DIR=/nonexistent",
+			"GIT_WORK_TREE=/nonexistent",
+			"GIT_CONFIG_PARAMETERS='core.pager=false'",
+			"GIT_OBJECT_DIRECTORY=/nonexistent",
+			"DECIDE_EXTRA_SECRET=should-not-pass",
+		}
+		res := f.runLauncher([]string{"--run", "env-run-1", f.commitID, "probe"}, launcherOptions{
+			tmpDir:   tmpDir,
+			extraEnv: poisonEnv,
+		})
+		if res.code != 0 || res.stderr != "" {
+			t.Fatalf("launcher with poison env = %v, want exit 0", res)
+		}
+		var envKeys []string
+		for line := range strings.Lines(res.stdout) {
+			if k, ok := strings.CutPrefix(strings.TrimSuffix(line, "\n"), "env="); ok {
+				envKeys = append(envKeys, k)
+			}
+		}
+		slices.Sort(envKeys)
+		wantKeys := []string{"HOME", "PATH", "TMPDIR"}
+		if !slices.Equal(envKeys, wantKeys) {
+			t.Errorf("decide env keys = %v, want %v", envKeys, wantKeys)
+		}
+		if entries, err := os.ReadDir(callerCache); err != nil || len(entries) != 0 {
+			t.Errorf("caller GOCACHE was written: entries=%d err=%v", len(entries), err)
+		}
+		// Caller HOME must remain untouched (telemetry/config isolation).
+		if entries, err := os.ReadDir(f.home); err != nil || len(entries) != 0 {
+			t.Errorf("caller HOME was written: entries=%d err=%v", len(entries), err)
+		}
+
+		// Second commit with same --run must re-extract and reflect new code while
+		// sharing the per-run cache directory.
+		f.write("cmd/decide/main.go", tinyDecideSource("v2"))
+		f.commit("update tiny decide")
+		commit2 := f.rev("HEAD")
+		res2 := f.runLauncher([]string{"--run", "env-run-1", commit2, "probe"}, launcherOptions{tmpDir: tmpDir})
+		if res2.code != 0 || !strings.Contains(res2.stdout, "tag=v2\n") {
+			t.Errorf("second run with shared cache = %v, want tag=v2", res2)
+		}
+
+		cacheRoot := filepath.Join(tmpDir, fmt.Sprintf("decide-launcher-cache-%d", os.Getuid()))
+		runDir := filepath.Join(cacheRoot, "env-run-1")
+		if info, err := os.Stat(runDir); err != nil || !info.IsDir() {
+			t.Errorf("per-run cache directory %s missing after run: err=%v", runDir, err)
+		}
+	})
+
+	t.Run("cache root validation and invalid --run arguments", func(t *testing.T) {
+		t.Parallel()
+		f := newTinyDecideFixture(t, "v1")
+		uid := os.Getuid()
+
+		// Symlink cache root -> exit 3 temp-dir.
+		tmpSym := t.TempDir()
+		targetDir := t.TempDir()
+		symRoot := filepath.Join(tmpSym, fmt.Sprintf("decide-launcher-cache-%d", uid))
+		if err := os.Symlink(targetDir, symRoot); err != nil {
+			t.Fatal(err)
+		}
+		resSym := f.runLauncher([]string{"--run", "r1", f.commitID, "probe"}, launcherOptions{tmpDir: tmpSym})
+		if resSym.code != 3 || resSym.stdout != "" || firstLine(resSym.stderr) != "decide-launcher: build failed: temp-dir" {
+			t.Errorf("symlink cache root = %v, want exit 3 temp-dir", resSym)
+		}
+
+		// World-writable cache root -> exit 3 temp-dir.
+		tmpWorld := t.TempDir()
+		worldRoot := filepath.Join(tmpWorld, fmt.Sprintf("decide-launcher-cache-%d", uid))
+		if err := os.Mkdir(worldRoot, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(worldRoot, 0o777); err != nil {
+			t.Fatal(err)
+		}
+		resWorld := f.runLauncher([]string{"--run", "r1", f.commitID, "probe"}, launcherOptions{tmpDir: tmpWorld})
+		if resWorld.code != 3 || resWorld.stdout != "" || firstLine(resWorld.stderr) != "decide-launcher: build failed: temp-dir" {
+			t.Errorf("world-writable cache root = %v, want exit 3 temp-dir", resWorld)
+		}
+
+		// Bad or missing --run -> exit 2.
+		badArgLists := [][]string{
+			{f.commitID, "probe"},
+			{"--run", ".leading-dot", f.commitID, "probe"},
+			{"--run", "bad/slash", f.commitID, "probe"},
+			{"--run", strings.Repeat("a", 65), f.commitID, "probe"},
+			{"--run", "", f.commitID, "probe"},
+			{"--run", "ok-1", "not-a-hex40", "probe"},
+		}
+		for _, args := range badArgLists {
+			res := f.runLauncher(args, launcherOptions{})
+			if res.code != 2 || res.stdout != "" {
+				t.Errorf("args %v = %v, want exit 2 empty stdout", args, res)
+			}
+		}
+	})
+
+	t.Run("24-hour GC removes only expired safe sibling run dirs", func(t *testing.T) {
+		t.Parallel()
+		f := newTinyDecideFixture(t, "gc-v1")
+		tmpDir := t.TempDir()
+		cacheRoot := filepath.Join(tmpDir, fmt.Sprintf("decide-launcher-cache-%d", os.Getuid()))
+		if err := os.Mkdir(cacheRoot, 0o700); err != nil {
+			t.Fatal(err)
+		}
+
+		oldTime := time.Now().Add(-25 * time.Hour)
+		recentTime := time.Now().Add(-23 * time.Hour)
+
+		expiredDir := filepath.Join(cacheRoot, "expired-run")
+		recentDir := filepath.Join(cacheRoot, "recent-run")
+		ownDir := filepath.Join(cacheRoot, "current-run")
+		badNameDir := filepath.Join(cacheRoot, "bad name")
+		worldDir := filepath.Join(cacheRoot, "world-run")
+		externalTarget := t.TempDir()
+		symlinkEntry := filepath.Join(cacheRoot, "symlink-run")
+
+		for _, d := range []string{expiredDir, recentDir, ownDir, badNameDir, worldDir} {
+			if err := os.Mkdir(d, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.Chmod(worldDir, 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(externalTarget, symlinkEntry); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(externalTarget, "keep.txt"), []byte("keep"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		// Set mtimes: expired/own/badName/world = 25h ago; recent = 23h ago.
+		for _, d := range []string{expiredDir, ownDir, badNameDir, worldDir} {
+			if err := os.Chtimes(d, oldTime, oldTime); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.Chtimes(recentDir, recentTime, recentTime); err != nil {
+			t.Fatal(err)
+		}
+
+		res := f.runLauncher([]string{"--run", "current-run", f.commitID, "probe"}, launcherOptions{tmpDir: tmpDir})
+		if res.code != 0 || res.stderr != "" {
+			t.Fatalf("GC run = %v, want exit 0", res)
+		}
+
+		if _, err := os.Stat(expiredDir); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("expired-run still exists (err=%v), want removed", err)
+		}
+		for name, p := range map[string]string{
+			"recent-run":  recentDir,
+			"current-run": ownDir,
+			"bad name":    badNameDir,
+			"world-run":   worldDir,
+		} {
+			if _, err := os.Stat(p); err != nil {
+				t.Errorf("%s was removed unexpectedly: %v", name, err)
+			}
+		}
+		if _, err := os.Lstat(symlinkEntry); err != nil {
+			t.Errorf("symlink-run was removed unexpectedly: %v", err)
+		}
+		if _, err := os.Stat(filepath.Join(externalTarget, "keep.txt")); err != nil {
+			t.Errorf("symlink target file was removed unexpectedly: %v", err)
+		}
+	})
+}
+
+func TestDecideLauncherExitCodes(t *testing.T) {
+	t.Parallel()
+
+	t.Run("no-go exits 3", func(t *testing.T) {
+		t.Parallel()
+		f := newTinyDecideFixture(t, "v1")
+		// Build a PATH dir containing only env and basic tools, without go.
+		noGoDir := t.TempDir()
+		for _, bin := range []string{"env", "bash", "git"} {
+			p, err := exec.LookPath(bin)
+			if err != nil {
+				t.Fatalf("lookpath %s: %v", bin, err)
+			}
+			if err := os.Symlink(p, filepath.Join(noGoDir, bin)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		res := f.runLauncher([]string{"--run", "nogo-1", f.commitID, "probe"}, launcherOptions{pathEnv: noGoDir})
+		if res.code != 3 || res.stdout != "" || firstLine(res.stderr) != "decide-launcher: build failed: no-go" {
+			t.Errorf("no-go = %v, want exit 3 no-go empty stdout", res)
+		}
+	})
+
+	t.Run("unwritable TMPDIR exits 3 temp-dir", func(t *testing.T) {
+		t.Parallel()
+		f := newTinyDecideFixture(t, "v1")
+		roTmp := filepath.Join(t.TempDir(), "ro")
+		if err := os.Mkdir(roTmp, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(roTmp, 0o700) })
+		res := f.runLauncher([]string{"--run", "ro-1", f.commitID, "probe"}, launcherOptions{tmpDir: roTmp})
+		if res.code != 3 || res.stdout != "" || firstLine(res.stderr) != "decide-launcher: build failed: temp-dir" {
+			t.Errorf("ro TMPDIR = %v, want exit 3 temp-dir empty stdout", res)
+		}
+	})
+
+	t.Run("newer go.mod version exits 3 go-build with go stderr", func(t *testing.T) {
+		t.Parallel()
+		f := newTinyDecideFixture(t, "v1")
+		f.write("go.mod", "module example.invalid/tinydecide\n\ngo 99.0\n")
+		f.commit("require newer go")
+		newer := f.rev("HEAD")
+		res := f.runLauncher([]string{"--run", "gobuild-1", newer, "probe"}, launcherOptions{})
+		if res.code != 3 || res.stdout != "" || firstLine(res.stderr) != "decide-launcher: build failed: go-build" {
+			t.Errorf("newer go.mod = %v, want exit 3 go-build empty stdout", res)
+		}
+		if !strings.Contains(res.stderr, "99.0") {
+			t.Errorf("go-build stderr missing go output: %q", res.stderr)
+		}
+	})
+
+	t.Run("non-executable binary exits 3 exec", func(t *testing.T) {
+		t.Parallel()
+		f := newTinyDecideFixture(t, "v1")
+		fakeBin := t.TempDir()
+		fakeGo := filepath.Join(fakeBin, "go")
+		// Fake go creates a non-executable file at the -o output path.
+		script := `#!/bin/sh
+out=""
+while [ "$#" -gt 0 ]; do
+	if [ "$1" = "-o" ]; then
+		out=$2
+		shift 2
+		continue
+	fi
+	shift
+done
+printf '#!/bin/sh\nexit 0\n' > "$out"
+chmod 0644 "$out"
+exit 0
+`
+		if err := os.WriteFile(fakeGo, []byte(script), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		res := f.runLauncher([]string{"--run", "exec-1", f.commitID, "probe"}, launcherOptions{
+			pathEnv: fakeBin + ":" + os.Getenv("PATH"),
+		})
+		if res.code != 3 || res.stdout != "" || firstLine(res.stderr) != "decide-launcher: build failed: exec" {
+			t.Errorf("non-executable binary = %v, want exit 3 exec empty stdout", res)
+		}
+	})
+
+	t.Run("decide exit 1 passes through and panic normalizes to exit 2", func(t *testing.T) {
+		t.Parallel()
+		f := newTinyDecideFixture(t, "v1")
+		res1 := f.runLauncher([]string{"--run", "rc-1", f.commitID, "exit1"}, launcherOptions{})
+		if res1.code != 1 || !strings.Contains(res1.stdout, "tag=v1\n") {
+			t.Errorf("decide exit 1 = %v, want exit 1 with stdout", res1)
+		}
+		resPanic := f.runLauncher([]string{"--run", "rc-1", f.commitID, "panic"}, launcherOptions{})
+		if resPanic.code != 2 {
+			t.Errorf("decide panic = %v, want exit 2", resPanic)
+		}
+	})
+
+	t.Run("SIGTERM during build exits 2 and cleans up temp dir", func(t *testing.T) {
+		t.Parallel()
+		f := newTinyDecideFixture(t, "v1")
+		fakeBin := t.TempDir()
+		startedFile := filepath.Join(t.TempDir(), "started")
+		fakeGo := filepath.Join(fakeBin, "go")
+		script := fmt.Sprintf("#!/bin/sh\necho started > %q\nsleep 60\n", startedFile)
+		if err := os.WriteFile(fakeGo, []byte(script), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		abs, err := filepath.Abs(decideLauncherPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		bashPath, err := exec.LookPath("bash")
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(bashPath, abs, "--run", "term-1", f.commitID, "probe") //nolint:gosec // runs repository launcher script under test
+		cmd.Dir = f.repo
+		cmd.Env = []string{
+			"PATH=" + fakeBin + ":" + os.Getenv("PATH"),
+			"HOME=" + f.home,
+			"TMPDIR=" + f.tmp,
+			"GIT_CONFIG_NOSYSTEM=1",
+			"GIT_TERMINAL_PROMPT=0",
+			"LC_ALL=C",
+		}
+		if err := cmd.Start(); err != nil {
+			t.Fatalf("start launcher: %v", err)
+		}
+		t.Cleanup(func() {
+			if cmd.Process != nil {
+				_ = cmd.Process.Kill()
+			}
+			_ = cmd.Wait()
+		})
+
+		deadline := time.Now().Add(15 * time.Second)
+		for time.Now().Before(deadline) {
+			if _, err := os.Stat(startedFile); err == nil {
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		if _, err := os.Stat(startedFile); err != nil {
+			t.Fatalf("fake go never started within timeout: %v", err)
+		}
+		if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+			t.Fatalf("send SIGTERM: %v", err)
+		}
+		waitDone := make(chan error, 1)
+		go func() { waitDone <- cmd.Wait() }()
+		var waitErr error
+		select {
+		case waitErr = <-waitDone:
+		case <-time.After(10 * time.Second):
+			t.Fatal("launcher did not exit after SIGTERM")
+		}
+		exitErr, ok := errors.AsType[*exec.ExitError](waitErr)
+		if !ok || exitErr.ExitCode() != 2 {
+			t.Errorf("launcher after SIGTERM waitErr = %v, want exit code 2", waitErr)
+		}
+		assertNoLauncherTempDirLeft(t, f.tmp)
+	})
+}
+
+func TestDecideLauncherBash32(t *testing.T) {
+	t.Parallel()
+	for _, b := range scriptBashes(t) {
+		t.Run(b.name, func(t *testing.T) {
+			t.Parallel()
+			f := newTinyDecideFixture(t, "bash32-v1")
+			res := f.runLauncher([]string{"--run", "bash32-run", f.commitID, "probe"}, launcherOptions{bash: b.path})
+			if res.code != 0 || res.stderr != "" || !strings.Contains(res.stdout, "tag=bash32-v1\n") {
+				t.Errorf("%s (%s): got %v, want exit 0 tag=bash32-v1", b.name, b.path, res)
+			}
+		})
+	}
+}
+
+func TestDecideHasNoProtocolOrInstallTarget(t *testing.T) {
+	t.Parallel()
+	root, err := godepstest.Root()
+	if err != nil {
+		t.Fatalf("godepstest.Root(): %v", err)
+	}
+
+	// Verify no non-test Go file under internal/decide declares Protocol.
+	decideDir := filepath.Join(root, "internal", "decide")
+	entries, err := os.ReadDir(decideDir)
+	if err != nil {
+		t.Fatalf("readdir internal/decide: %v", err)
+	}
+	fset := token.NewFileSet()
+	fileCount := 0
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		fileCount++
+		f, err := parser.ParseFile(fset, filepath.Join(decideDir, name), nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", name, err)
+		}
+		for _, decl := range f.Decls {
+			gd, ok := decl.(*ast.GenDecl)
+			if !ok {
+				continue
+			}
+			for _, spec := range gd.Specs {
+				vs, ok := spec.(*ast.ValueSpec)
+				if !ok {
+					continue
+				}
+				for _, ident := range vs.Names {
+					if ident.Name == "Protocol" {
+						t.Errorf("internal/decide/%s declares Protocol; decide must have no protocol number", name)
+					}
+				}
+			}
+		}
+	}
+	if fileCount == 0 {
+		t.Fatal("found no Go files in internal/decide")
+	}
+
+	// Verify Makefile has no install-decide target.
+	makefile, err := os.ReadFile(filepath.Join(root, "Makefile"))
+	if err != nil {
+		t.Fatalf("read Makefile: %v", err)
+	}
+	targetRe := regexp.MustCompile(`(?m)^install-decide\s*:`)
+	if targetRe.Match(makefile) {
+		t.Error("Makefile declares install-decide target; decide is not an installed tool")
+	}
+}

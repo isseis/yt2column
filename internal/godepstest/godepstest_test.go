@@ -117,6 +117,26 @@ func TestRequireAndForbid(t *testing.T) {
 	}
 }
 
+func TestCheckNonStandardExact(t *testing.T) {
+	deps, err := List(realRoot(t), "./internal/tasknaming")
+	if err != nil {
+		t.Fatalf("List() error = %v", err)
+	}
+	self := module + "/internal/tasknaming"
+	if err := deps.CheckNonStandardExact(self); err != nil {
+		t.Errorf("CheckNonStandardExact(exact) error = %v, want nil", err)
+	}
+	if err := (Deps{}).CheckNonStandardExact(self); !errors.Is(err, ErrMissing) {
+		t.Errorf("CheckNonStandardExact(zero Deps) error = %v, want ErrMissing", err)
+	}
+	if err := deps.CheckNonStandardExact(self, module+"/internal/cmdrunner"); !errors.Is(err, ErrMissing) {
+		t.Errorf("CheckNonStandardExact(extra expected) error = %v, want ErrMissing", err)
+	}
+	if err := deps.CheckNonStandardExact(); !errors.Is(err, ErrUnexpected) {
+		t.Errorf("CheckNonStandardExact(missing actual) error = %v, want ErrUnexpected", err)
+	}
+}
+
 func TestRoot(t *testing.T) {
 	failures := []struct {
 		name  string

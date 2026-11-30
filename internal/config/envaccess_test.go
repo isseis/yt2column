@@ -102,6 +102,10 @@ var allowedEnvRefs = map[string]map[string]int{
 	// captured when a runner is built (gitEnviron); the trailer reading
 	// narrows the same capture further (newTrailerRunner).
 	"internal/mergepr/runner.go": {"call:os.Environ": 1},
+	// The decide tool reads only PATH, HOME, and TMPDIR (the three variables
+	// the launcher keeps) via os.Getenv and passes them to decide.Run;
+	// internal/decide never reads the process environment.
+	"cmd/decide/main.go": {"call:os.Getenv": 3},
 }
 
 // envAccessReport is the result of one scan.

@@ -1,0 +1,73 @@
+// Package decide implements the deterministic decision subcommands run from
+// the resolved origin/main commit by .claude/commands/_lib/decide-launcher.sh.
+//
+// Each subcommand preserves the exact argument, stdout, stderr-prefix, and
+// exit-status contract of the shell script it replaces, operates on raw bytes,
+// never reads os.Environ or standard input, writes no files, and connects to
+// no network.
+package decide
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+)
+
+const (
+	exitOK   = 0
+	exitFail = 1
+)
+
+// Package-internal sentinel errors for unit tests to classify failure kinds
+// with errors.Is. Callers outside the package observe only stdout, stderr, and
+// exit status (0 or 1).
+var (
+	errUsage      = errors.New("decide: arguments of another form")
+	errGit        = errors.New("decide: a git step failed")
+	errContextDoc = errors.New("decide: origin/main's _context.md is missing or malformed")
+	errPlan       = errors.New("decide: the plan cannot be read")
+)
+
+// Invocation is one run of the decision tool, as the launcher starts it.
+type Invocation struct {
+	OriginMain string   // resolved origin/main commit (40 lowercase hex)
+	Args       []string // subcommand and its arguments
+	Dir        string   // working directory the tool was started in
+	Path       string   // caller's PATH
+	Home       string   // caller's HOME
+	TmpDir     string   // caller's TMPDIR
+	Stdout     io.Writer
+	Stderr     io.Writer
+}
+
+// Run runs one subcommand and returns the exit status, 0 or 1. It writes no
+// file, never reads standard input or os.Environ, and connects to no network.
+func Run(ctx context.Context, inv Invocation) int {
+	code, _ := runWithErr(ctx, inv)
+	return code
+}
+
+func runWithErr(ctx context.Context, inv Invocation) (int, error) {
+	if inv.Stdout == nil {
+		inv.Stdout = io.Discard
+	}
+	if inv.Stderr == nil {
+		inv.Stderr = io.Discard
+	}
+	if len(inv.Args) == 0 {
+		err := fmt.Errorf("%w: missing subcommand", errUsage)
+		_, _ = fmt.Fprintf(inv.Stderr, "decide: %v\n", err)
+		return exitFail, err
+	}
+	switch inv.Args[0] {
+	case "high-review":
+		return runHighReview(ctx, inv, inv.Args[1:])
+	case "adr-candidates":
+		return runADRCandidates(ctx, inv, inv.Args[1:])
+	default:
+		err := fmt.Errorf("%w: unknown subcommand %q", errUsage, inv.Args[0])
+		_, _ = fmt.Fprintf(inv.Stderr, "decide: unknown subcommand %q\n", inv.Args[0])
+		return exitFail, err
+	}
+}
