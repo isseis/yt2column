@@ -2656,9 +2656,14 @@ func TestDecideToolCallForm(t *testing.T) {
 		}
 		blockLines, spans := codeTexts(doc)
 		// Every write-out reads the commit the reference line just before it
-		// resolved, and is followed by a run: a write-out after another line
-		// (git rev-parse HEAD, say) would build the branch's own tool.
+		// resolved, and is followed by a run, and every run follows a
+		// write-out: a write-out after another line (git rev-parse HEAD, say)
+		// would build the branch's own tool, and a run alone leaves where its
+		// launcher came from unsaid.
 		for i, code := range blockLines {
+			if slices.Contains(decideRuns, code) && (i < 1 || blockLines[i-1] != decideShow) {
+				t.Errorf("%s runs the launcher without writing it out on the line before: %q", rel, code)
+			}
 			if code != decideShow {
 				continue
 			}
