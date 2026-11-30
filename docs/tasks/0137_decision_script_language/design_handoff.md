@@ -7,7 +7,7 @@
 -   **懸念:** 今の手順は、`git rev-parse --verify 'refs/remotes/origin/main^{commit}'` で解決したコミットから、`git --no-replace-objects show` でスクリプトを 1 つ取り出す（`.claude/commands/_lib/cross-check-review.md:101-104`）。Go のツールをビルドするには、ツールの依存するパッケージと `go.mod` を含むツリーが要る。ビルドの環境も、作業ツリーの `go.work`、利用者の `GOFLAGS`・`GOENV`、`GOTOOLCHAIN` の影響を受けうる。`make coverage-compare` は、`GOTOOLCHAIN=local GOENV=off GOFLAGS= GOPROXY=off GOWORK=off` でこれを抑えている（`Makefile:146-148`）。ただし、`make coverage-compare` がビルドするのは作業ツリーである（`Makefile:180`）。replace ref については、`review-records.sh` と `high-review-decision.sh` の取り出しは `--no-replace-objects` を付けるが、`adr-correction-candidates.sh` の取り出しは付けていない（`.claude/commands/fixpr.md:730`）。
 -   **重要な理由:** 作業ツリーやブランチのファイル、Go の環境、共有のビルドキャッシュがビルドに効くと、審査されるブランチやエージェントが判定を変えられる（AC-02・AC-05）。また、`go` が取得を試みると、ネットワークに接続する（AC-04）。要件では、ビルドキャッシュは呼び出しごとに隔離し、replace ref と graft は 3 つの判定のどれにも効かないと決めた（`01_requirements.md` の「要件定義の際に決めたこと」）。
 -   **候補案:**
-    -   `git --no-replace-objects archive <commit>` で、ツールが要るパスだけを作業ツリーの外の一時ディレクトリに展開し、`make coverage-compare` と同じ環境変数に、一時ディレクトリの中の空の `GOCACHE` を加えてビルドする。graft（`info/grafts`）も効かない形を確かめる。`git archive` は `info/attributes` と `core.attributesFile` の `export-ignore`・`export-subst` にも従うので、属性が取り出すツリーを変えない形（ツリーのオブジェクトから直接取り出すなど）にする。
+    -   `git --no-replace-objects archive <commit>` で、ツールが要るパスだけを作業ツリーの外の一時ディレクトリに展開し、環境変数を、`PATH`・`HOME`・`TMPDIR` と、`make coverage-compare` と同じ値（`GOTOOLCHAIN=local GOENV=off GOFLAGS= GOPROXY=off GOWORK=off`）と、一時ディレクトリの中の空の `GOCACHE` だけから組み立ててビルドする。`make coverage-compare` の値を足すだけでは、呼び出し元の `GOCACHEPROG` や `GOROOT` が残る（AC-05）。graft（`info/grafts`）も効かない形を確かめる。`git archive` は `info/attributes` と `core.attributesFile` の `export-ignore`・`export-subst` にも従うので、属性が取り出すツリーを変えない形（ツリーのオブジェクトから直接取り出すなど）にする。
     -   取り出しからビルドと実行までを 1 つの make のターゲットか小さな起動コマンドにまとめ、手順はそれを呼ぶだけにする。ただし、その起動コマンド自体も `origin/main` から取り出す必要がある。
 -   **関連 F-/AC-:** F-001、AC-02〜AC-05
 
@@ -41,7 +41,7 @@
 
 ## H-06: ビルドの所要時間の実測
 
--   **懸念:** 2026-11-30 に手元で、判定のツールの代わりに `cmd/coveragecompare` をビルドして測った。利用者のビルドキャッシュを使うと 0.05〜0.62 秒、空のビルドキャッシュでは 8.2〜11.0 秒だった（`01_requirements.md` の「要件定義の際に決めたこと」）。要件では呼び出しごとに空のキャッシュでビルドすると決めたので、後者が 1 回の呼び出しの費用になる。判定のツールそのものの時間と、1 回の `/runpr` や PR の作成で呼ぶ回数は、まだ測っていない。
+-   **懸念:** 2026-11-30 に手元で、判定のツールの代わりに `cmd/coveragecompare` をビルドして測った。利用者のビルドキャッシュを使うと 0.05〜0.62 秒、空のビルドキャッシュでは、ほかの重い処理と並んだ状態で 6.7〜11.0 秒（CPU 時間 13.6〜14.7 秒）だった（`01_requirements.md` の「要件定義の際に決めたこと」）。要件では呼び出しごとに空のキャッシュでビルドすると決めたので、後者が 1 回の呼び出しの費用になる。判定のツールそのものの時間と、1 回の `/runpr` や PR の作成で呼ぶ回数は、まだ測っていない。
 -   **重要な理由:** 1 回の時間と呼ぶ回数の積が、手順の所要時間に加わる。要件は上限の数値を決めず、測った値を設計の PR のレビューで人が確かめることにした（`01_requirements.md` 4.1）。
 -   **候補案:** 判定のツールの試作を空のビルドキャッシュでビルドして時間を測り、手順ごとの呼び出しの回数を数えて、設計書に記録する。重い処理が並んで走っていない状態で測る。
 -   **関連 F-/AC-:** 4.1
