@@ -1136,6 +1136,17 @@ Only the conventions a linter does not check are worth stating:
   document instead would make a mistyped label read as no value, which skips
   the review, or as no checkbox, which makes every such commit look unseen.
   Boundary: no other `.claude/commands/` script takes this exception.
+- The same exception covers `internal/planmarker`: a literal that has to equal
+  a heading's text or a fixed part of it, a field label, a value line's prefix,
+  or a checkbox's text in an implementation plan (such as `作成ポイント`,
+  `**実装モデル要件**: `, `PR 構成`, `グリーンゲート`, `PR を作成した`,
+  `PR がマージされた`, and `次のブランチへ切り替えた`), which the package reads
+  to locate a plan's PR markers, implementation model requirement, and PR
+  progress checkboxes. Comments, identifiers, and error messages stay English,
+  and Japanese sample plans for tests live under `testdata/`, not as Go
+  literals. Reason: the plan is a Japanese document, so the literal has to
+  equal its text, as for a guard test. Boundary: `internal/decide` does not
+  carry Japanese literals; all plan-text literals live in `internal/planmarker`.
 - The same exception covers the chief tool's screen readers: a literal in a
   file of `internal/chief` whose name starts with `screen` (its tests
   included) that has to equal the fixed text an agent draws on its pane

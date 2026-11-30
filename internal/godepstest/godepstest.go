@@ -57,13 +57,16 @@ var (
 	ErrMissing = errors.New("required dependency missing")
 	// ErrForbidden reports that a forbidden package is a dependency.
 	ErrForbidden = errors.New("forbidden dependency present")
+	// ErrUnexpected reports a non-standard dependency outside an exact allowlist.
+	ErrUnexpected = errors.New("unexpected non-standard dependency")
 )
 
 // Deps is a package's transitive dependencies on each target platform.
 type Deps struct {
-	pkg      string
-	targets  []target
-	byTarget map[target][]string
+	pkg            string
+	targets        []target
+	byTarget       map[target][]string
+	nonStdByTarget map[target][]string
 }
 
 // childEnv returns the process environment with t's GOOS and GOARCH and
@@ -125,7 +128,12 @@ func List(root, pkg string) (Deps, error) { return list(root, pkg, nativeTargets
 func ListWasm(root, pkg string) (Deps, error) { return list(root, pkg, wasmTargets) }
 
 func list(root, pkg string, targets []target) (Deps, error) {
-	deps := Deps{pkg: pkg, targets: targets, byTarget: map[target][]string{}}
+	deps := Deps{
+		pkg:            pkg,
+		targets:        targets,
+		byTarget:       map[target][]string{},
+		nonStdByTarget: map[target][]string{},
+	}
 	dirs := map[string]struct{}{}
 	for _, t := range targets {
 		out, err := runGo(root, t, "list", "-deps", "-f", listFormat, pkg)
@@ -133,6 +141,7 @@ func list(root, pkg string, targets []target) (Deps, error) {
 			return Deps{}, err
 		}
 		var paths []string
+		var nonStd []string
 		for line := range strings.Lines(string(out)) {
 			path, dir, hasDir := strings.Cut(strings.TrimSuffix(line, "\n"), "\t")
 			if !importPathLine.MatchString(path) || (hasDir && dir == "") {
@@ -140,6 +149,7 @@ func list(root, pkg string, targets []target) (Deps, error) {
 			}
 			paths = append(paths, path)
 			if hasDir {
+				nonStd = append(nonStd, path)
 				dirs[dir] = struct{}{}
 			}
 		}
@@ -147,6 +157,7 @@ func list(root, pkg string, targets []target) (Deps, error) {
 			return Deps{}, fmt.Errorf("%w: go list -deps %s (%s) printed nothing", ErrList, pkg, t)
 		}
 		deps.byTarget[t] = paths
+		deps.nonStdByTarget[t] = nonStd
 	}
 	if err := trackSources(dirs); err != nil {
 		return Deps{}, err
@@ -258,6 +269,31 @@ func (d Deps) Forbid(patterns ...string) error {
 				if matches(pattern, path) {
 					errs = append(errs, fmt.Errorf("%w: %s depends on %s (%s)", ErrForbidden, d.pkg, path, t))
 				}
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// CheckNonStandardExact verifies that on every target platform the package's
+// non-standard transitive dependencies (including the listed package itself
+// when it is non-standard) match want exactly (order-independent). A Deps with
+// no target platform fails with ErrMissing so it cannot pass vacuously.
+func (d Deps) CheckNonStandardExact(want ...string) error {
+	if len(d.targets) == 0 {
+		return fmt.Errorf("%w: %s was listed for no target platform", ErrMissing, d.pkg)
+	}
+	var errs []error
+	for _, t := range d.targets {
+		got := d.nonStdByTarget[t]
+		for _, w := range want {
+			if !slices.Contains(got, w) {
+				errs = append(errs, fmt.Errorf("%w: %s does not depend on %s (%s)", ErrMissing, d.pkg, w, t))
+			}
+		}
+		for _, p := range got {
+			if !slices.Contains(want, p) {
+				errs = append(errs, fmt.Errorf("%w: %s has unexpected non-standard dependency %s (%s)", ErrUnexpected, d.pkg, p, t))
 			}
 		}
 	}

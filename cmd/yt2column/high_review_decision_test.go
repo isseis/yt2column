@@ -3,12 +3,16 @@
 package main
 
 import (
+	"bytes"
+	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/isseis/yt2column/internal/decide"
 	"github.com/isseis/yt2column/internal/doctestutil"
 	"github.com/isseis/yt2column/internal/snapshottest"
 )
@@ -99,9 +103,55 @@ func (f *hrdFixture) commitAndRev(message string) string {
 	return f.head()
 }
 
-func (f *hrdFixture) run(plan, target, base string, opts scriptRunOptions) scriptRun {
+type hrdRun struct {
+	script scriptRun
+	decide scriptRun
+}
+
+func (f *hrdFixture) run(plan, target, base string, opts scriptRunOptions) hrdRun {
 	f.t.Helper()
-	return f.runScript(f.bash, highReviewDecisionPath, []string{plan, target, base}, opts)
+	return f.runWithParity([]string{plan, target, base}, opts)
+}
+
+func (f *hrdFixture) runWithParity(args []string, opts scriptRunOptions) hrdRun {
+	f.t.Helper()
+	scriptRes := f.runScript(f.bash, highReviewDecisionPath, args, opts)
+	decideRes := f.runDecide(args, opts)
+	if decideRes.stdout != scriptRes.stdout || (decideRes.code == 0) != (scriptRes.code == 0) {
+		f.t.Fatalf("decide.Run mismatch vs high-review-decision.sh:\n  script: %v\n  decide: %v", scriptRes, decideRes)
+	}
+	if (scriptRes.stderr == "") != (decideRes.stderr == "") {
+		f.t.Fatalf("decide.Run stderr presence mismatch vs high-review-decision.sh:\n  script: %v\n  decide: %v", scriptRes, decideRes)
+	}
+	return hrdRun{script: scriptRes, decide: decideRes}
+}
+
+func (f *hrdFixture) runDecide(args []string, opts scriptRunOptions) scriptRun {
+	f.t.Helper()
+	om := f.tryRevCommit("refs/remotes/origin/main")
+	var stdout, stderr bytes.Buffer
+	code := decide.Run(context.Background(), decide.Invocation{
+		OriginMain: om,
+		Args:       append([]string{"high-review"}, args...),
+		Dir:        filepath.Join(f.repo, filepath.FromSlash(opts.dir)),
+		Path:       os.Getenv("PATH"),
+		Home:       f.home,
+		TmpDir:     f.tmp,
+		Stdout:     &stdout,
+		Stderr:     &stderr,
+	})
+	return scriptRun{code: code, stdout: stdout.String(), stderr: stderr.String()}
+}
+
+func (f *hrdFixture) tryRevCommit(ref string) string {
+	cmd := exec.Command("git", "--no-replace-objects", "rev-parse", "--verify", "--quiet", ref+"^{commit}")
+	cmd.Dir = f.repo
+	cmd.Env = f.env()
+	out, err := cmd.Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
 }
 
 // markersPlanWith replaces both model-requirement values in the markers.md
@@ -213,24 +263,40 @@ func replaceContextRow(t *testing.T, contextDoc, oldRow, newRow string) string {
 	return updated
 }
 
-func assertRun(t *testing.T, got scriptRun, wantStdout string) {
+func assertRun(t *testing.T, got hrdRun, wantStdout string) {
 	t.Helper()
-	if got.code != 0 || got.stdout != wantStdout || got.stderr != "" {
-		t.Fatalf("got %v, want exit 0, stdout %q, empty stderr", got, wantStdout)
+	for _, pair := range []struct {
+		name string
+		res  scriptRun
+	}{
+		{"script", got.script},
+		{"decide", got.decide},
+	} {
+		if pair.res.code != 0 || pair.res.stdout != wantStdout || pair.res.stderr != "" {
+			t.Fatalf("%s got %v, want exit 0, stdout %q, empty stderr", pair.name, pair.res, wantStdout)
+		}
 	}
 }
 
-// assertFailureRun checks a fail-closed decision failure. Every failure of
-// high-review-decision.sh exits 0 and prints "RUN\n" on stdout, so the stderr
-// diagnostic substring is the only observable contract identifying which
-// validation rule rejected the input.
-func assertFailureRun(t *testing.T, got scriptRun, wantStderrSubstr string) {
+// assertFailureRun checks a fail-closed decision failure for both the shell
+// script and decide.Run. Every failure of high-review exits 0 and prints
+// "RUN\n" on stdout, so the stderr diagnostic substring is the only observable
+// contract identifying which validation rule rejected the input.
+func assertFailureRun(t *testing.T, got hrdRun, wantStderrSubstr string) {
 	t.Helper()
-	if got.code != 0 || got.stdout != "RUN\n" {
-		t.Fatalf("got %v, want exit 0 and stdout %q", got, "RUN\n")
-	}
-	if !strings.Contains(got.stderr, wantStderrSubstr) {
-		t.Fatalf("stderr %q does not contain %q", got.stderr, wantStderrSubstr)
+	for _, pair := range []struct {
+		name string
+		res  scriptRun
+	}{
+		{"script", got.script},
+		{"decide", got.decide},
+	} {
+		if pair.res.code != 0 || pair.res.stdout != "RUN\n" {
+			t.Fatalf("%s got %v, want exit 0 and stdout %q", pair.name, pair.res, "RUN\n")
+		}
+		if !strings.Contains(pair.res.stderr, wantStderrSubstr) {
+			t.Fatalf("%s stderr %q does not contain %q", pair.name, pair.res.stderr, wantStderrSubstr)
+		}
 	}
 }
 
@@ -617,7 +683,7 @@ func TestHighReviewDecision(t *testing.T) {
 			f := newHRDFixture(t, bash, realContext, markersPlanWith(t, "low"), "")
 			c1 := f.work("step 1")
 
-			assertFailureRun(t, f.runScript(bash, highReviewDecisionPath, []string{rrMarkersPlan, "1"}, scriptRunOptions{}), "expected 3 arguments")
+			assertFailureRun(t, f.runWithParity([]string{rrMarkersPlan, "1"}, scriptRunOptions{}), "expected 3 arguments")
 			assertFailureRun(t, f.run("README.md", "1", f.mb, scriptRunOptions{}), "PLAN is not")
 			assertFailureRun(t, f.run(rrMarkersPlan, "0", f.mb, scriptRunOptions{}), "TARGET is neither")
 			assertFailureRun(t, f.run(rrMarkersPlan, "1", c1, scriptRunOptions{}), "not the merge-base")

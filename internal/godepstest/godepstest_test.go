@@ -117,6 +117,39 @@ func TestRequireAndForbid(t *testing.T) {
 	}
 }
 
+func TestCheckNonStandardExact(t *testing.T) {
+	deps, err := List(realRoot(t), "./internal/decide")
+	if err != nil {
+		t.Fatalf("List() error = %v", err)
+	}
+	want := []string{
+		module + "/internal/tasknaming",
+		module + "/internal/decide",
+		module + "/internal/planmarker",
+		module + "/internal/cmdrunner",
+	}
+	// Exact set in non-sorted order must succeed.
+	if err := deps.CheckNonStandardExact(want...); err != nil {
+		t.Errorf("CheckNonStandardExact(exact unsorted) error = %v, want nil", err)
+	}
+	if err := (Deps{}).CheckNonStandardExact(want...); !errors.Is(err, ErrMissing) {
+		t.Errorf("CheckNonStandardExact(zero Deps) error = %v, want ErrMissing", err)
+	}
+	// Extra expected package -> ErrMissing only.
+	if err := deps.CheckNonStandardExact(append(want, module+"/internal/pipeline")...); !errors.Is(err, ErrMissing) || errors.Is(err, ErrUnexpected) {
+		t.Errorf("CheckNonStandardExact(extra expected) error = %v, want ErrMissing only", err)
+	}
+	// Non-empty partial expected set -> ErrUnexpected only.
+	if err := deps.CheckNonStandardExact(want[:2]...); !errors.Is(err, ErrUnexpected) || errors.Is(err, ErrMissing) {
+		t.Errorf("CheckNonStandardExact(partial expected) error = %v, want ErrUnexpected only", err)
+	}
+	// Swapped package -> both ErrMissing and ErrUnexpected.
+	swapped := append([]string{module + "/internal/pipeline"}, want[1:]...)
+	if err := deps.CheckNonStandardExact(swapped...); !errors.Is(err, ErrMissing) || !errors.Is(err, ErrUnexpected) {
+		t.Errorf("CheckNonStandardExact(swapped) error = %v, want both ErrMissing and ErrUnexpected", err)
+	}
+}
+
 func TestRoot(t *testing.T) {
 	failures := []struct {
 		name  string

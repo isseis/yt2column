@@ -81,7 +81,7 @@
     -   **確かめたこと（2026-11-30、手元）:**
         -   `go` は、telemetry のモードが `on` のとき、`HOME` から決まる設定のディレクトリのデータを `https://telemetry.go.dev/` に送る（`go help telemetry`）。
         -   モードは環境変数で変えられない（`go help environment` の「not read from the environment」）。
-        -   `HOME` を一時ディレクトリにすると、設定のファイルがないので、既定のモード `local`（送らない）になる。実際に、telemetry のファイルは一時ディレクトリの `HOME` の下に書かれ、利用者の設定のディレクトリには何も書かれなかった。
+        -   `HOME` を一時ディレクトリにすると利用者の設定ディレクトリには何も書かれない。ただし Go 1.27 では設定ファイルがない既定の `local` モードで初回起動時にデタッチした telemetry 子プロセスが一時 `HOME` へ書き込むため、`rm -rf` 後始末と競合しうる。起動スクリプトは一時 `HOME` 配下の macOS・Linux 双方の telemetry `mode` ファイルへ事前に `off` を書き、子プロセス起動を抑止する。
     -   **理由:** AC-04（ネットワークに接続しない）と AC-05（終わった後に一時ディレクトリが残らない）のためである。AC-05 はビルドに届く呼び出し元の環境変数を `PATH`・`HOME`・`TMPDIR` に限るので、`HOME` を一時ディレクトリに置き換えるのは、その範囲の中である。
     -   **ADR:** 決定 1 の細目なので、ADR はない。
 10. `go build` の失敗は、理由によらずビルドの失敗（終了コード `3`）とし、手順は自動では呼び直さない。
@@ -391,8 +391,8 @@ bash <launcher> --run <run-id> <commit> <subcommand> [<argument>...]
 
 1.  **環境の隔離:** `env -i` で `PATH`・`HOME`・`TMPDIR` だけを残して起動し直す。今のスクリプトと同じ形である（`.claude/commands/_lib/review-records.sh:275-286`）。
     -   `GIT_` の変数を除く。
-    -   取り出しの git には、次の環境変数と `--no-pager --no-replace-objects` を与える。`GIT_CONFIG_NOSYSTEM=1`・`GIT_CONFIG_GLOBAL=/dev/null`・`GIT_ATTR_NOSYSTEM=1`・`GIT_NO_REPLACE_OBJECTS=1`・`GIT_GRAFT_FILE=/dev/null`・`GIT_NO_LAZY_FETCH=1`・`GIT_TERMINAL_PROMPT=0`・`GIT_OPTIONAL_LOCKS=0`。
-    -   `GIT_NO_LAZY_FETCH=1` は、部分クローンで足りないオブジェクトをネットワークから取りに行かないためである（AC-04）。足りないときは、取り出しの失敗になる。
+    -   取り出しの git には、次の環境変数と `--no-pager --no-replace-objects` を与える。`GIT_CONFIG_NOSYSTEM=1`・`GIT_CONFIG_GLOBAL=/dev/null`・`GIT_ATTR_NOSYSTEM=1`・`GIT_NO_REPLACE_OBJECTS=1`・`GIT_GRAFT_FILE=/dev/null`・`GIT_NO_LAZY_FETCH=1`・`GIT_ALLOW_PROTOCOL=`（空）・`GIT_TERMINAL_PROMPT=0`・`GIT_OPTIONAL_LOCKS=0`。
+    -   `GIT_NO_LAZY_FETCH=1` と空の `GIT_ALLOW_PROTOCOL=` は、部分クローンで足りないオブジェクトをネットワークから取りに行かないためである（AC-04。`GIT_NO_LAZY_FETCH` 未対応の古い Git でも transport を抑止する）。足りないときは、取り出しの失敗になる。
     -   取り出しの git にも、`cmdrunner.GitHardening` と同じ `-c` の値（`core.fsmonitor=false` など、`internal/cmdrunner/git.go:19-30`）を与え、エージェントが書ける `.git/config` の設定がコマンドを起動しないようにする。`ls-tree` と `cat-file blob` の出力は、属性と変換の設定に左右されない（決定 8）。
 2.  **終了コードの初期値:** 終了コードを持つ変数を `2` で始める。`decide` の終了を待った結果だけが、これを変える。シグナル（`INT`・`TERM`・`HUP`）で終わる経路も `2` で終わる。`0`・`1` で終わるのは、`decide` が `0`・`1` で終わったときだけである。シグナルを受けたときは、走らせている子（`go build` か `decide`）を止めてから、一時ディレクトリを消す。
 3.  **引数の確かめ:** 最初の 2 つの引数が `--run <run-id>` でないとき、`<run-id>` がその形でないとき、`<commit>` が 40 桁の小文字の 16 進でないとき、commit のオブジェクトでないとき、サブコマンドがないときは、起動の失敗（`2`）にする。
@@ -441,7 +441,7 @@ bash <launcher> --run <run-id> <commit> <subcommand> [<argument>...]
 |---|---|---|
 | `PATH` | 呼び出し元の値 | `go` と、`go` が起動するツールを見つける |
 | `TMPDIR` | 呼び出し元の値 | 一時ディレクトリの親 |
-| `HOME` | `<一時ディレクトリ>/home` | telemetry の設定を読まず、書き込みを残さない（決定 9） |
+| `HOME` | `<一時ディレクトリ>/home`（telemetry `mode` に `off` を事前配置） | 利用者の telemetry 設定を読まず、デタッチ子プロセスの書き込みと後始末の競合も防ぐ（決定 9） |
 | `GOPATH` | `<一時ディレクトリ>/gopath` | 利用者の `GOPATH` に書かない |
 | `GOCACHE` | キャッシュの根の下の `<run-id>` のディレクトリ | コマンドの 1 回の実行の中だけで共有するビルドキャッシュ（決定 21） |
 | `GOTMPDIR` | `<一時ディレクトリ>/work` | `go` の作業用のファイルも、起動スクリプトが消すディレクトリに置く |
@@ -528,10 +528,10 @@ func Run(ctx context.Context, inv Invocation) int
 -   **作業ツリーの頂点:** 各サブコマンドは、今のスクリプトと同じく、`Dir` から `git rev-parse --show-toplevel` で作業ツリーの頂点を求め、そこで git を走らせる（例: `high-review-decision.sh:94-95`）。`adr-candidates` の `<path-file>` の引数は、先に `Dir` を基準に絶対パスにする。
 -   **`origin/main`:** `Invocation.OriginMain` を使う。`refs/remotes/origin/main` を読み直さない（決定 15）。今のスクリプトが ref から読むもの（`_context.md`、merge-base、`origin/main..HEAD` の範囲、`adr-candidates` の `origin-main` の行とツリー）は、すべて C から読む。
 -   **環境:** git の子プロセスの環境は、`Invocation` の `Path`・`Home`・`TmpDir` に、固定の値を足して組み立てる。
-    -   固定の値は、`GIT_CONFIG_NOSYSTEM=1`・`GIT_CONFIG_GLOBAL=/dev/null`・`GIT_ATTR_NOSYSTEM=1`・`GIT_TERMINAL_PROMPT=0`・`GIT_OPTIONAL_LOCKS=0`・`GIT_NO_REPLACE_OBJECTS=1`・`GIT_GRAFT_FILE=/dev/null`・`GIT_NO_LAZY_FETCH=1`・`LC_ALL=C` である。
+    -   固定の値は、`GIT_CONFIG_NOSYSTEM=1`・`GIT_CONFIG_GLOBAL=/dev/null`・`GIT_ATTR_NOSYSTEM=1`・`GIT_TERMINAL_PROMPT=0`・`GIT_OPTIONAL_LOCKS=0`・`GIT_NO_REPLACE_OBJECTS=1`・`GIT_GRAFT_FILE=/dev/null`・`GIT_NO_LAZY_FETCH=1`・`GIT_ALLOW_PROTOCOL=`（空）・`LC_ALL=C` である。
     -   今のスクリプトとの違いは 2 つある。どちらも、要件書の決定（replace ref と graft は効かない）と AC-04 による、意図した変更である。
         -   **`GIT_GRAFT_FILE=/dev/null`:** 今は `review-records.sh` だけが設けている（`:294`）。`high-review-decision.sh:61` と `adr-correction-candidates.sh:90-91` は設けていない。
-        -   **`GIT_NO_LAZY_FETCH=1`:** 今は `high-review-decision.sh` だけが設けている（`:61`）。部分クローンで足りないオブジェクトは、ネットワークから取らずに git の失敗（AC-14）にする。完全なクローンでは、結果は変わらない。
+        -   **`GIT_NO_LAZY_FETCH=1`・`GIT_ALLOW_PROTOCOL=`（空）:** 今は `high-review-decision.sh` だけが `GIT_NO_LAZY_FETCH=1` を設けている（`:61`）。部分クローンで足りないオブジェクトは、古い Git を含めネットワークから取らずに git の失敗（AC-14）にする。完全なクローンでは、結果は変わらない。
 -   **サブコマンドごとの守り:** 今の各スクリプトの守りは、すべて、そのサブコマンドに移す。
     -   `cmdrunner.GitHardening` の大域の選択肢（`--no-replace-objects` を含む）を使う。
     -   各スクリプトの `GIT_OVERRIDES` の `-c` の値（例: `review-records.sh:296-`）を使う。
@@ -915,7 +915,7 @@ flowchart LR
 | キャッシュの根を、ほかの利用者が書けるディレクトリやシンボリックリンクにしておく | 3.1.2 の確かめで拒む（`3`、`temp-dir`） | 決定 21 |
 | 片付けに、根の外のディレクトリを消させる（シンボリックリンクを置く） | 根の直下の、シンボリックリンクでない、実行の名前の形のディレクトリだけを消す | 決定 21 |
 | 一時ディレクトリの親の `go.work` | `GOWORK=off`（2026-11-30 に確かめた） | AC-05、3.1.4 |
-| ビルドや取り出しがネットワークに接続する（モジュール・toolchain・telemetry・部分クローンの取得） | `GOPROXY=off`・`GOTOOLCHAIN=local`・`HOME` を一時ディレクトリに・`GIT_NO_LAZY_FETCH=1` | AC-04、決定 9 |
+| ビルドや取り出しがネットワークに接続する（モジュール・toolchain・telemetry・部分クローンの取得） | `GOPROXY=off`・`GOTOOLCHAIN=local`・`HOME` を一時ディレクトリに（telemetry `mode` に `off` を事前配置）・`GIT_NO_LAZY_FETCH=1`・空の `GIT_ALLOW_PROTOCOL=` | AC-04、決定 9 |
 | `TMPDIR` を作業ツリーの中に向けて、ファイルを作らせる | 作業ツリーか git のディレクトリの中の一時ディレクトリを拒む | AC-03、3.1.2 |
 | `GOROOT` の標準ライブラリのソース・`$GOROOT/go.env`・`PATH` の `go`・`git`・`bash` を書き換える | 断たない。受け入れた危険である（今のスクリプトも `PATH` の `bash`・`git` を信頼している） | 要件書 4.2 |
 

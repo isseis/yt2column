@@ -1,0 +1,287 @@
+package planmarker_test
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/isseis/yt2column/internal/planmarker"
+)
+
+func readTestdata(t *testing.T, name string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", name))
+	if err != nil {
+		t.Fatalf("read testdata/%s: %v", name, err)
+	}
+	return b
+}
+
+func TestLines(t *testing.T) {
+	t.Parallel()
+
+	t.Run("empty document", func(t *testing.T) {
+		t.Parallel()
+		lines, unclosed := planmarker.Lines(nil)
+		if len(lines) != 0 || unclosed {
+			t.Fatalf("Lines(nil) = (%d lines, unclosed=%v), want (0, false)", len(lines), unclosed)
+		}
+	})
+
+	t.Run("fences, indentation, CRLF, invalid UTF-8, and lines over 64 KiB", func(t *testing.T) {
+		t.Parallel()
+		longLine := bytes.Repeat([]byte("a"), 70*1024)
+		invalidUTF8 := []byte("bad-\xff-\xfe-bytes")
+		var doc bytes.Buffer
+		doc.WriteString("plain\r\n")
+		doc.WriteString("   ````markdown\n")
+		doc.WriteString("```\n") // too short to close 4-backtick fence
+		doc.WriteString("~~~~\n")
+		doc.WriteString("```` trailing text\n") // non-blank tail does not close
+		doc.WriteString("   ````` \t\r\n")      // closes 4-backtick fence
+		doc.WriteString("    ```\n")            // 4-space indent is not a fence
+		doc.WriteString("\t```\n")              // tab indent is not a fence
+		doc.Write(invalidUTF8)
+		doc.WriteByte('\n')
+		doc.Write(longLine)
+		doc.WriteByte('\n')
+
+		lines, unclosed := planmarker.Lines(doc.Bytes())
+		if unclosed {
+			t.Fatal("unclosed = true, want false")
+		}
+		if len(lines) != 10 {
+			t.Fatalf("len(lines) = %d, want 10", len(lines))
+		}
+		wantFenced := []bool{false, true, true, true, true, true, false, false, false, false}
+		wantCR := []bool{true, false, false, false, false, true, false, false, false, false}
+		for i, l := range lines {
+			if l.Fenced() != wantFenced[i] {
+				t.Errorf("line %d (%q) Fenced = %v, want %v", i, l.Text(), l.Fenced(), wantFenced[i])
+			}
+			if l.HasCR() != wantCR[i] {
+				t.Errorf("line %d (%q) HasCR = %v, want %v", i, l.Text(), l.HasCR(), wantCR[i])
+			}
+		}
+		if !bytes.Equal(lines[8].Text(), invalidUTF8) {
+			t.Errorf("invalid UTF-8 modified: got %x, want %x", lines[8].Text(), invalidUTF8)
+		}
+		if !bytes.Equal(lines[9].Text(), longLine) {
+			t.Errorf("long line length = %d, want %d", len(lines[9].Text()), len(longLine))
+		}
+	})
+
+	t.Run("unclosed tilde fence", func(t *testing.T) {
+		t.Parallel()
+		_, unclosed := planmarker.Lines([]byte("before\n~~~\ninside\n"))
+		if !unclosed {
+			t.Fatal("unclosed = false, want true")
+		}
+	})
+
+	t.Run("only one trailing CR stripped", func(t *testing.T) {
+		t.Parallel()
+		lines, unclosed := planmarker.Lines([]byte("a\r\r\n"))
+		if unclosed || len(lines) != 1 {
+			t.Fatalf("got (%d, %v), want (1, false)", len(lines), unclosed)
+		}
+		if !lines[0].HasCR() || !bytes.Equal(lines[0].Text(), []byte("a\r")) {
+			t.Errorf("got (%q, hasCR=%v), want (%q, true)", lines[0].Text(), lines[0].HasCR(), "a\r")
+		}
+	})
+}
+
+func TestParseTarget(t *testing.T) {
+	t.Parallel()
+
+	single, err := planmarker.ParseTarget("single")
+	if err != nil || !single.IsSingle() || single.Number() != "" || single.String() != "single" {
+		t.Fatalf("ParseTarget(single) = (%+v, %v)", single, err)
+	}
+
+	huge := "123456789012345678901234567890"
+	num, err := planmarker.ParseTarget(huge)
+	if err != nil || num.IsSingle() || num.Number() != huge || num.String() != huge {
+		t.Fatalf("ParseTarget(%q) = (%+v, %v)", huge, num, err)
+	}
+
+	for _, bad := range []string{"", "0", "01", "-1", "+1", "1a", "single ", " single"} {
+		if _, err := planmarker.ParseTarget(bad); !errors.Is(err, planmarker.ErrInvalidTarget) {
+			t.Errorf("ParseTarget(%q) error = %v, want ErrInvalidTarget", bad, err)
+		}
+	}
+}
+
+func TestParseOldValues(t *testing.T) {
+	t.Parallel()
+
+	doc := []byte(strings.Join([]string{
+		"### Other section",
+		"| `outside` | `low` |",
+		"",
+		"### PR marker conventions  ",
+		"| `opus` | `high` |",
+		"| `sonnet` | `low` |",
+		"| `dup` | `high` |",
+		"| `dup` | `low` |",
+		"| `has space` | `low` |",
+		"| `has\ttab` | `low` |",
+		"| `bad` | `unknown` |",
+		"| ` |",
+		"```markdown",
+		"| `fenced` | `low` |",
+		"```",
+		"### Next section",
+		"| `after` | `high` |",
+		"",
+	}, "\r\n"))
+
+	old := planmarker.ParseOldValues(doc)
+	if v, ok := old.Lookup("opus"); !ok || v != planmarker.ValueHigh {
+		t.Errorf("Lookup(opus) = (%q, %v), want (%q, true)", v, ok, planmarker.ValueHigh)
+	}
+	if v, ok := old.Lookup("sonnet"); !ok || v != planmarker.ValueLow {
+		t.Errorf("Lookup(sonnet) = (%q, %v), want (%q, true)", v, ok, planmarker.ValueLow)
+	}
+	for _, rejected := range []string{"outside", "dup", "has space", "has\ttab", "bad", "fenced", "after"} {
+		if v, ok := old.Lookup(rejected); ok {
+			t.Errorf("Lookup(%q) = (%q, true), want absent", rejected, v)
+		}
+	}
+
+	unclosed := append(bytes.Clone(doc), []byte("\n```text\nunclosed\n")...)
+	if v, ok := planmarker.ParseOldValues(unclosed).Lookup("opus"); ok {
+		t.Errorf("unclosed fence Lookup(opus) = (%q, true), want absent", v)
+	}
+}
+
+func TestLocateFieldAndReadRequirement(t *testing.T) {
+	t.Parallel()
+
+	markers := readTestdata(t, "markers.md")
+	single := readTestdata(t, "single.md")
+	old := planmarker.ParseOldValues([]byte("### PR marker conventions\n| `opus` | `high` |\n"))
+
+	mustTarget := func(s string) planmarker.Target {
+		t.Helper()
+		tgt, err := planmarker.ParseTarget(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tgt
+	}
+
+	t.Run("markers canonical, old value, absent, no section", func(t *testing.T) {
+		t.Parallel()
+		r1 := planmarker.ReadRequirement(markers, mustTarget("1"), old)
+		if v, ok := r1.Value(); r1.Place() != planmarker.PlaceValue || !ok || v != planmarker.ValueHigh || string(r1.Written()) != "high" {
+			t.Errorf("PR-1 reading = (place=%v, val=%q, ok=%v, written=%q)", r1.Place(), v, ok, r1.Written())
+		}
+		r2 := planmarker.ReadRequirement(markers, mustTarget("2"), old)
+		if v, ok := r2.Value(); r2.Place() != planmarker.PlaceValue || !ok || v != planmarker.ValueHigh || string(r2.Written()) != "opus" {
+			t.Errorf("PR-2 reading = (place=%v, val=%q, ok=%v, written=%q)", r2.Place(), v, ok, r2.Written())
+		}
+		r3 := planmarker.ReadRequirement(markers, mustTarget("3"), old)
+		if r3.Place() != planmarker.PlaceAbsent || r3.Written() != nil {
+			t.Errorf("PR-3 reading = (place=%v, written=%q), want PlaceAbsent", r3.Place(), r3.Written())
+		}
+		r9 := planmarker.ReadRequirement(markers, mustTarget("9"), old)
+		if r9.Place() != planmarker.PlaceNoSection {
+			t.Errorf("PR-9 place = %v, want PlaceNoSection", r9.Place())
+		}
+	})
+
+	t.Run("single plan and single target on markers plan", func(t *testing.T) {
+		t.Parallel()
+		rs := planmarker.ReadRequirement(single, mustTarget("single"), old)
+		if v, ok := rs.Value(); rs.Place() != planmarker.PlaceValue || !ok || v != planmarker.ValueStandardHighReview {
+			t.Errorf("single reading = (place=%v, val=%q, ok=%v)", rs.Place(), v, ok)
+		}
+		rm := planmarker.ReadRequirement(markers, mustTarget("single"), old)
+		if rm.Place() != planmarker.PlaceMultiple {
+			t.Errorf("single on markers plan place = %v, want PlaceMultiple", rm.Place())
+		}
+	})
+
+	t.Run("unreadable value and invalid UTF-8 preserved in Written", func(t *testing.T) {
+		t.Parallel()
+		rawVal := []byte("tier-\xff-x")
+		mod := bytes.Replace(markers, []byte(": high"), append([]byte(": "), rawVal...), 1)
+		r := planmarker.ReadRequirement(mod, mustTarget("1"), old)
+		if _, ok := r.Value(); r.Place() != planmarker.PlaceValue || ok || !bytes.Equal(r.Written(), rawVal) {
+			t.Errorf("unreadable reading = (place=%v, ok=%v, written=%x), want (PlaceValue, false, %x)", r.Place(), ok, r.Written(), rawVal)
+		}
+	})
+
+	t.Run("PlaceMultiple cases and zero Target", func(t *testing.T) {
+		t.Parallel()
+		// Zero target and empty field fail closed.
+		if p, _ := planmarker.LocateField(markers, planmarker.Target{}, []byte("x")); p != planmarker.PlaceMultiple {
+			t.Errorf("zero target place = %v, want PlaceMultiple", p)
+		}
+		if p, _ := planmarker.LocateField(markers, mustTarget("1"), nil); p != planmarker.PlaceMultiple {
+			t.Errorf("empty field place = %v, want PlaceMultiple", p)
+		}
+		// Unclosed fence.
+		unclosed := append(bytes.Clone(markers), []byte("\n```text\nunclosed\n")...)
+		if r := planmarker.ReadRequirement(unclosed, mustTarget("1"), old); r.Place() != planmarker.PlaceMultiple {
+			t.Errorf("unclosed fence place = %v, want PlaceMultiple", r.Place())
+		}
+		// Duplicate section.
+		dupSec := append(bytes.Clone(markers), markers...)
+		if r := planmarker.ReadRequirement(dupSec, mustTarget("1"), old); r.Place() != planmarker.PlaceMultiple {
+			t.Errorf("duplicate section place = %v, want PlaceMultiple", r.Place())
+		}
+		// Fenced value line inside target section.
+		var fencedVal bytes.Buffer
+		for line := range bytes.SplitAfterSeq(markers, []byte("\n")) {
+			if bytes.Contains(line, []byte(": high")) {
+				fencedVal.WriteString("```text\n")
+				fencedVal.Write(line)
+				fencedVal.WriteString("```\n")
+				continue
+			}
+			fencedVal.Write(line)
+		}
+		if r := planmarker.ReadRequirement(fencedVal.Bytes(), mustTarget("1"), old); r.Place() != planmarker.PlaceMultiple {
+			t.Errorf("fenced value place = %v, want PlaceMultiple", r.Place())
+		}
+	})
+}
+
+func TestReadCheckbox(t *testing.T) {
+	t.Parallel()
+
+	kindByName := map[string]planmarker.Checkbox{
+		"green":   planmarker.CheckboxGreenGate,
+		"created": planmarker.CheckboxPRCreated,
+		"merged":  planmarker.CheckboxPRMerged,
+		"next":    planmarker.CheckboxNextBranch,
+		"none":    planmarker.CheckboxNone,
+	}
+
+	raw := readTestdata(t, "checkboxes.txt")
+	for i, line := range bytes.Split(bytes.TrimSuffix(raw, []byte("\n")), []byte("\n")) {
+		parts := bytes.SplitN(line, []byte("|"), 3)
+		if len(parts) != 3 {
+			t.Fatalf("checkboxes.txt line %d malformed: %q", i+1, line)
+		}
+		wantKind, exists := kindByName[string(parts[0])]
+		if !exists {
+			t.Fatalf("checkboxes.txt line %d unknown kind %q", i+1, parts[0])
+		}
+		wantOK := wantKind != planmarker.CheckboxNone
+		var wantMark byte
+		if len(parts[1]) == 1 {
+			wantMark = parts[1][0]
+		}
+		gotKind, gotMark, gotOK := planmarker.ReadCheckbox(parts[2])
+		if gotKind != wantKind || gotMark != wantMark || gotOK != wantOK {
+			t.Errorf("line %d (%q): got (%v, %q, %v), want (%v, %q, %v)",
+				i+1, parts[2], gotKind, gotMark, gotOK, wantKind, wantMark, wantOK)
+		}
+	}
+}

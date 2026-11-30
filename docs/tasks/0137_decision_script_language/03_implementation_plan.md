@@ -79,9 +79,9 @@
 
 **変更するファイル:** `internal/planmarker/planmarker.go`（新規）、`internal/planmarker/planmarker_test.go`（新規）、`CLAUDE.md`
 
--   [ ] フェンス追跡の行分割（`Line`・`Lines`）、対象指定（`Target`・`ParseTarget`）、節と欄の探索（`Place`・`LocateField`）、古い値の表（`OldValues`・`ParseOldValues`）、実装モデル要件の読み取り（`Reading`・`ReadRequirement`）、PR 進み具合のチェックボックス行の読み取り（`Checkbox`・`ReadCheckbox`）を実装する（設計書 3.3.1・3.3.2）。標準ライブラリのみに依存させ、日本語リテラルは計画書照合用の定数に限定する。
--   [ ] `CLAUDE.md`「Go Idioms」に `internal/planmarker` の日本語リテラル例外を追加する（2 スクリプトの記述は PR-3 で削除するまで残す）。
--   [ ] 閉じないフェンス、CRLF・不正な UTF-8・64 KiB 超の長い行、古い値の表の重複・空白・他節の無視、`Place` の 4 区分、`ReadCheckbox` の全種別と印の状態を確かめる単体テストを書く（AC-11）。
+-   [x] フェンス追跡の行分割（`Line`・`Lines`）、対象指定（`Target`・`ParseTarget`）、節と欄の探索（`Place`・`LocateField`）、古い値の表（`OldValues`・`ParseOldValues`）、実装モデル要件の読み取り（`Reading`・`ReadRequirement`）、PR 進み具合のチェックボックス行の読み取り（`Checkbox`・`ReadCheckbox`）を実装する（設計書 3.3.1・3.3.2）。標準ライブラリのみに依存させ、日本語リテラルは計画書照合用の定数に限定する。
+-   [x] `CLAUDE.md`「Go Idioms」に `internal/planmarker` の日本語リテラル例外を追加する（2 スクリプトの記述は PR-3 で削除するまで残す）。
+-   [x] 閉じないフェンス、CRLF・不正な UTF-8・64 KiB 超の長い行、古い値の表の重複・空白・他節の無視、`Place` の 4 区分、`ReadCheckbox` の全種別と印の状態を確かめる単体テストを書く（AC-11）。
 
 **完了条件:** `go test -tags test -race ./internal/planmarker` が通る。
 
@@ -89,28 +89,28 @@
 
 **変更するファイル:** `internal/decide/decide.go`（新規）、`internal/decide/git.go`（新規）、`internal/decide/harness_mapping.go`（新規）、`internal/decide/high_review.go`（新規）、`internal/decide/adr_candidates.go`（新規）、`internal/decide/decide_test.go`（新規）、`internal/decide/harness_mapping_test.go`（新規）、`internal/decide/high_review_test.go`（新規）、`internal/decide/adr_candidates_test.go`（新規）
 
--   [ ] `Invocation`・`Run` とパッケージ内の番兵エラー（`errUsage`・`errGit`・`errContextDoc`・`errPlan`）を実装する（設計書 3.2.2・4.2）。`os.Environ` を読まず、`Invocation` の `Path`・`Home`・`TmpDir` と固定環境変数から git 子プロセス環境を組み、`cmdrunner.GitHardening` と `MaxOutput: 0` で実行する（設計書 3.2.3、AC-10・AC-11・AC-14）。
--   [ ] 「Harness model mapping」の表の構文解析と厳格文法検査を `harness_mapping.go` に 1 か所で実装する（設計書 3.2.4）。
--   [ ] `high-review` と `adr-candidates` を実装し、各ソース冒頭に既存スクリプトと同じ契約の注記を置く（設計書 3.2.1、決定 17）。`high-review` は `OriginMain` を使い `refs/remotes/origin/main` を読み直さない（決定 15）。`adr-candidates` は `tasknaming.ParseADRFile` と `GIT_ATTR_SOURCE`・`info/attributes` の守りを移し、可変パスの `os.ReadFile` には理由コメント付きの最小範囲 `//nolint:gosec` を付ける（設計書 3.2.3）。
--   [ ] 単体テストで、未知サブコマンド（`--protocol` を含む。AC-06）の拒否、replace ref・graft 無視、`OriginMain` 固定、部分クローンでの `GIT_NO_LAZY_FETCH=1`（AC-04）、`.gitattributes`・`info/attributes`、不正 UTF-8・CR・64 KiB 超の行、git 終了コード 128 時の契約の失敗を確かめる（設計書 7.1）。
+-   [x] `Invocation`・`Run` とパッケージ内の番兵エラー（`errUsage`・`errGit`・`errContextDoc`・`errPlan`）を実装する（設計書 3.2.2・4.2）。`os.Environ` を読まず、`Invocation` の `Path`・`Home`・`TmpDir` と固定環境変数から git 子プロセス環境を組み、`cmdrunner.GitHardening` と `MaxOutput: 0` で実行する（設計書 3.2.3、AC-10・AC-11・AC-14）。
+-   [x] 「Harness model mapping」の表の構文解析と厳格文法検査を `harness_mapping.go` に 1 か所で実装する（設計書 3.2.4）。
+-   [x] `high-review` と `adr-candidates` を実装し、各ソース冒頭に既存スクリプトと同じ契約の注記を置く（設計書 3.2.1、決定 17）。`high-review` は `OriginMain` を使い `refs/remotes/origin/main` を読み直さない（決定 15）。`adr-candidates` は `tasknaming.ParseADRFile` と `GIT_ATTR_SOURCE`・`info/attributes` の守りを移し、可変パスの `os.ReadFile` には理由コメント付きの最小範囲 `//nolint:gosec` を付ける（設計書 3.2.3）。
+-   [x] 単体テストで、未知サブコマンド（`--protocol` を含む。AC-06）の拒否、replace ref・graft 無視、`OriginMain` 固定、部分クローンでの `GIT_NO_LAZY_FETCH=1`（AC-04）、`.gitattributes`・`info/attributes`、不正 UTF-8・CR・64 KiB 超の行、git 終了コード 128 時の契約の失敗を確かめる（設計書 7.1）。
 
 **完了条件:** `go test -tags test -race ./internal/decide` が通る。
 
 #### ステップ 1-3: `cmd/decide`・起動スクリプト・一致テスト・起動テストの追加（設計書 3.1・3.7・7.1・7.2）
 
-**変更するファイル:** `cmd/decide/main.go`（新規）、`.claude/commands/_lib/decide-launcher.sh`（新規）、`internal/godepstest/godepstest.go`、`internal/godepstest/godepstest_test.go`、`cmd/yt2column/decide_launcher_test.go`（新規）、`cmd/yt2column/high_review_decision_test.go`、`cmd/yt2column/adr_candidates_docs_test.go`、`docs/dev/conventions/package_reference.md`、本計画書
+**変更するファイル:** `cmd/decide/main.go`（新規）、`.claude/commands/_lib/decide-launcher.sh`（新規）、`internal/godepstest/godepstest.go`、`internal/godepstest/godepstest_test.go`、`cmd/yt2column/decide_launcher_test.go`（新規）、`cmd/yt2column/high_review_decision_test.go`、`cmd/yt2column/adr_candidates_docs_test.go`、`internal/config/envaccess_test.go`、`docs/dev/conventions/package_reference.md`、本計画書
 
--   [ ] `cmd/decide/main.go` を作成し、起動スクリプトからの内部引数（解決したコミット C）と `PATH`・`HOME`・`TMPDIR` を `decide.Run` に渡して終了する（設計書 3.2.2）。
--   [ ] `.claude/commands/_lib/decide-launcher.sh` を bash 3.2 互換で作成する（設計書 3.1）。`env -i` での再実行、引数と `--run <run-id>` の検証、`go` の有無確認、一時ディレクトリの作成（作業ツリーと `.git` の外にあることの検証を含む）、キャッシュの根（`${TMPDIR:-/tmp}/decide-launcher-cache-<uid>`）の検証・実行ディレクトリの更新・24 時間超過分の片付けを実装する。続けて `ls-tree --full-tree` と `cat-file blob` による取り出し、隔離環境での `go build`、`decide` の実行、終了コード `0`・`1`・`2`・`3` の正規化と全経路での後始末を実装する。
--   [ ] `internal/godepstest` に非標準依存パッケージ一覧の厳密一致を検証できるメソッドと単体テストを追加する（§1.2 決定 1）。
--   [ ] `cmd/yt2column/high_review_decision_test.go` と `cmd/yt2column/adr_candidates_docs_test.go` に、既存テスト表の各ケースでスクリプトと `decide.Run` の標準出力・終了コード区分の一致を確かめる検証を足す（AC-08）。
--   [ ] `cmd/yt2column/decide_launcher_test.go` を作成し、設計書 7.2 の次の項目を実装する。
+-   [x] `cmd/decide/main.go` を作成し、起動スクリプトからの内部引数（解決したコミット C）と `PATH`・`HOME`・`TMPDIR` を `decide.Run` に渡して終了する（設計書 3.2.2）。あわせて `internal/config/envaccess_test.go` の許可一覧に `cmd/decide/main.go`（`os.Getenv` 3 箇所）を追加する。
+-   [x] `.claude/commands/_lib/decide-launcher.sh` を bash 3.2 互換で作成する（設計書 3.1）。`env -i` での再実行、引数と `--run <run-id>` の検証、`go` の有無確認（相対 `PATH` 解決を含む）、一時ディレクトリの作成前からの作業ツリー・`.git` 外検証、キャッシュの根（`${TMPDIR:-/tmp}/decide-launcher-cache-<uid>`）の検証・実行ディレクトリの更新・24 時間超過分の片付けを実装する。続けて `ls-tree --full-tree` と `cat-file blob` による取り出し（`GIT_NO_LAZY_FETCH=1`・空の `GIT_ALLOW_PROTOCOL=` を含む）、隔離環境（隔離 `HOME` の telemetry `mode=off` 事前配置を含む）での `go build`、`decide` の実行、終了コード `0`・`1`・`2`・`3` の正規化と全経路での後始末を実装する。
+-   [x] `internal/godepstest` に非標準依存パッケージ一覧の厳密一致を検証できるメソッドと単体テストを追加する（§1.2 決定 1）。
+-   [x] `cmd/yt2column/high_review_decision_test.go` と `cmd/yt2column/adr_candidates_docs_test.go` に、既存テスト表の各ケースでスクリプトと `decide.Run` の標準出力・終了コード区分の一致を確かめる検証を足す（AC-08）。
+-   [x] `cmd/yt2column/decide_launcher_test.go` を作成し、設計書 7.2 の次の項目を実装する。
     -   本物の `decide` のビルドと実行、`godepstest` による取り出し一覧と依存・非 Go ファイル・`go.mod` `require` の検査。
     -   小さなモジュールによるツリー隔離（`info/attributes`・`core.attributesFile`・replace ref・作業ツリー変更）、作業ツリーと `PATH` の非汚染、作業ツリー・`.git` 内 `TMPDIR` の拒否。
     -   環境変数（`GOFLAGS`・`GOTOOLCHAIN`・`GOENV`・`GOCACHEPROG`・`GOWORK`・`GOCACHE`・`GIT_*`）・`go.work`・キャッシュの隔離と 24 時間超過キャッシュの片付け、部分クローンでのオフライン動作。
     -   終了コード `0/1/2/3`（`3` のときは標準出力が空）と `TERM` シグナル、bash 3.2 での実行、`internal/decide` に `Protocol` がなく `Makefile` に `install-decide` がないことの静的確認。
--   [ ] `docs/dev/conventions/package_reference.md` に `cmd/decide`・`internal/decide`（Development Tools）と `internal/planmarker`（Shared Parts）の 3 行を追加する。
--   [ ] 設計書 1.4 と同じ条件で `decide` 本体のビルド時間（初回空キャッシュ・2 回目以降キャッシュ共有）を実測し、§7「実地確認の記録」に記録する（設計書 7.5）。あわせて PR-1 の `CLAUDE.md` 差分を §7 の `Diff record (AC-22)` に記録する。
+-   [x] `docs/dev/conventions/package_reference.md` に `cmd/decide`・`internal/decide`（Development Tools）と `internal/planmarker`（Shared Parts）の 3 行を追加する。
+-   [x] 設計書 1.4 と同じ条件で `decide` 本体のビルド時間（初回空キャッシュ・2 回目以降キャッシュ共有）を実測し、§7「実地確認の記録」に記録する（設計書 7.5）。あわせて PR-1 の `CLAUDE.md` 差分を §7 の `Diff record (AC-22)` に記録する。
 
 **完了条件:** `make test && make lint && make deadcode` が通る。手順の文書と既存 3 スクリプトは変更しない。
 
@@ -128,10 +128,10 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1244
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 2: `review-records`（PR-2）
 
@@ -311,7 +311,7 @@
 
 ## 6. 実装チェックリスト (Implementation Checklist)
 
--   [ ] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3）
+-   [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3）
 -   [ ] PR-2 マージ済み（対象ステップ: 2-1）
 -   [ ] PR-3 マージ済み（対象ステップ: 3-1 / 3-2 / 3-3 / 3-4）
 -   [ ] PR-4 マージ済み（対象ステップ: 4-1 / 4-2）
@@ -379,6 +379,36 @@ Diff record (AC-22):
 
 -   PR-1:
     -   Compared paths: `CLAUDE.md`
+    -   Merge-base: `96a8863ac3ffa1b95f18e89f52fc275dd8d5a8e1`
+    -   Compared commit: `43e004ac96c502933ee2433ac22df62d26e7f6cd`
+
+Path diff:
+
+````text
+diff --git a/CLAUDE.md b/CLAUDE.md
+index f2167d06f53226998b39083ab680820b9ffb1180..90e5992d76e193803a6a19212932ce49ba471806 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -1131,6 +1131,17 @@ Only the conventions a linter does not check are worth stating:
+   document instead would make a mistyped label read as no value, which skips
+   the review, or as no checkbox, which makes every such commit look unseen.
+   Boundary: no other `.claude/commands/` script takes this exception.
++- The same exception covers `internal/planmarker`: a literal that has to equal
++  a heading's text or a fixed part of it, a field label, a value line's prefix,
++  or a checkbox's text in an implementation plan (such as `作成ポイント`,
++  `**実装モデル要件**: `, `PR 構成`, `グリーンゲート`, `PR を作成した`,
++  `PR がマージされた`, and `次のブランチへ切り替えた`), which the package reads
++  to locate a plan's PR markers, implementation model requirement, and PR
++  progress checkboxes. Comments, identifiers, and error messages stay English,
++  and Japanese sample plans for tests live under `testdata/`, not as Go
++  literals. Reason: the plan is a Japanese document, so the literal has to
++  equal its text, as for a guard test. Boundary: `internal/decide` does not
++  carry Japanese literals; all plan-text literals live in `internal/planmarker`.
+ - The same exception covers the chief tool's screen readers: a literal in a
+   file of `internal/chief` whose name starts with `screen` (its tests
+   included) that has to equal the fixed text an agent draws on its pane
+````
+
 -   PR-3:
     -   Compared paths: `CLAUDE.md`
 -   PR-4:
@@ -399,7 +429,11 @@ Diff record (AC-23):
     337:- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1235
     338:- [x] PR がマージされた
     ```
--   **PR-1 ビルド時間実測（設計書 7.5）:** （PR-1 の `/runplan` が記入）
+-   **PR-1 ビルド時間実測（設計書 7.5、2026-11-30、Apple シリコン macOS / Go 1.27.1、負荷平均 3.75〜4.02、commit `43e004ac` 相当の作業ツリーから 5 パッケージ + `go.mod` を隔離ビルド）:**
+    -   **空キャッシュ（3 回）:** 1 回目 実時間 2.16 秒（user 6.41 秒、sys 1.43 秒、45 MB）、2 回目 実時間 2.05 秒（user 6.81 秒、sys 1.46 秒、45 MB）、3 回目 実時間 2.68 秒（user 7.90 秒、sys 2.05 秒、45 MB）。
+    -   **キャッシュ共有（4 回）:** 1 回目 実時間 1.78 秒（user 6.33 秒、sys 1.55 秒、45 MB）、2〜4 回目 実時間 0.10〜0.12 秒（user 0.11〜0.12 秒、sys 0.11 秒、45 MB 固定）。
+    -   あわせて PR-1 開始時の基点 `96a8863ac3ff` でもタスク 0131 の PR-1（#1226）・PR-2（#1235）がともにマージ済みであることを再確認した（AC-24）。
+    -   **Go 1.27 telemetry 補足（設計書 決定 9・3.1.4 反映済み）:** Go 1.27 では既定の `local` モードで初回起動時にデタッチした telemetry 子プロセスが一時 `HOME` へ書き込み `rm -rf` 後始末と競合しうるため、隔離 `HOME` 配下の macOS/Linux 双方の telemetry `mode` ファイルへ事前に `off` を書き子プロセス起動を抑止している（AC-04・AC-05 を満たす）。
 -   **PR-3 開始前サンドボックス検証（設計書 7.5、決定 19）:** （PR-1 マージ後・PR-3 開始前に記入）
 -   **AC-16（PR-1・PR-2 マージと PR-3 `/runplan` 通し実行）:** （PR-3 の `/runplan` が PR-1・PR-2 のマージコミットと実行結果を記入）
 

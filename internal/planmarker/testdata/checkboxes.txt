@@ -1,0 +1,21 @@
+green| |- [ ] グリーンゲート（`_context.md` 参照）がパスしていることを確認した
+green|x|- [x] グリーンゲート
+green|-|-   [-]   グリーンゲート（補足）
+created| |- [ ] PR を作成した
+created|x|- [x] PR を作成した: https://github.com/example/repo/pull/42
+created|-|- [-] PR を作成した（スキップ）
+merged| |- [ ] PR がマージされた
+merged|x|-	[x]	PR がマージされた
+merged|-|- [-] PR がマージされた（スキップ）
+next| |- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+next|x|- [x] 次のブランチへ切り替えた
+next|-|- [-] 次のブランチへ切り替えた
+none||  - [ ] PR を作成した
+none||* [ ] PR を作成した
+none||- [X] PR を作成した
+none||- [ ] PR を作成した extra
+none||- [ ] PR がマージされた: extra
+none||- [ ] 別の項目
+none||- [] PR を作成した
+none||-[ ] PR を作成した
+none||- [ ]PR を作成した
