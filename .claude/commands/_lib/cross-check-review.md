@@ -1,11 +1,13 @@
 ---
-description: "Internal: shared cross-check partial review, a narrow review of chosen places run on the harness's cross-check role model before a task PR opens (not a command)"
+description: "Internal: shared cross-check partial review, a narrow review of chosen places run on the model of the harness's cross-check role for the PR kind (heavy or light) before a task PR opens (not a command)"
 ---
 
 # Shared procedure: the cross-check partial review
 
-The cross-check partial review has a worker running on the harness's
-`cross-check` role model (`_context.md`, "Harness model mapping") review,
+The cross-check partial review has a worker running on the model of the
+harness's row for the role the PR kind names ("The PR kind": `cross-check`,
+the heavy role, or `cross-check-light`, the light role; `_context.md`,
+"Harness model mapping") review,
 before a task PR opens, only the places of the PR that meet one of four criteria
 ("Scope criteria"), each with a narrow role. Its findings join the triage of
 the local CLI review (`_lib/local-cli-review.md`, "Triage rules"), so the
@@ -17,8 +19,8 @@ This file defines the procedure once. It has four entry points:
 |---|---|---|
 | Launch | `_lib/local-cli-review.md` step 1, when CROSS_CHECK is given, before the first attempt | Decides whether a valid record exists ("The validity decision"); when none does and the decision is not `MERGE`, builds the scope list, takes the state, and launches the cross-check worker in the background, or decides why it does not run |
 | Collection | `_lib/local-cli-review.md`, before the triage of the first attempt (also when the first attempt is `none`) | Waits for the cross-check worker, checks the state, the model, and the output, and returns the findings for the triage |
-| Checkpoint | `runplan.md` step 5a and step 8, before the green gate; `_lib/task-pr-handoff.md` Part B step 1.5, before CHECKS | Decides whether a valid record exists; on `MISSING` or `MERGE`, runs the remedy (the standalone path or the merge check), checks again, and on `VALID` leaves the checkpoint mark |
-| Pre-push | `_lib/task-pr-handoff.md` Part B step 2.6, after CHECKS and step 2.5, right before push | Two stages: the first decides whether a valid record exists (returning `D` on `VALID`, otherwise running the remedy); the final stage, after the caller's re-checks, decides again and returns `D` on `VALID` or stops without pushing |
+| Checkpoint | `runplan.md` step 5a and step 8, before the green gate; `_lib/task-pr-handoff.md` Part B step 1.5, before CHECKS | Decides whether a valid record exists; on `MISSING` or `MERGE`, runs the remedy (the standalone path or the merge check), or stops for the handoff ("The handoff stop"), checks again, and on `VALID` leaves the checkpoint mark |
+| Pre-push | `_lib/task-pr-handoff.md` Part B step 2.6, after CHECKS and step 2.5, right before push | Two stages: the first decides whether a valid record exists (returning `D` on `VALID`, otherwise running the remedy or stopping for the handoff); the final stage, after the caller's re-checks, decides again and returns `D` on `VALID` or stops without pushing |
 
 Two task PRs pass CROSS_CHECK to the local CLI review: a task-document PR
 (`_lib/task-pr-handoff.md` Part B step 1) and the last phase group of an
@@ -29,8 +31,8 @@ unconfirmed confirmable merge commits remain. Neither procedure runs again
 after the fixes of its own triage.
 
 This file and the prompt it builds never name a concrete model ID (one that
-carries a model version). A worker that does not run on the `cross-check`
-model could copy such an ID from its prompt when it reports its own model.
+carries a model version). A worker that does not run on its role's model
+could copy such an ID from its prompt when it reports its own model.
 
 Project-specific values (`<mention-check>` from "Rejected mentions",
 the build checks, and the "Harness model mapping" table) are in
@@ -45,18 +47,51 @@ CROSS_CHECK, the input a caller passes, is these three values:
 
 | Input | Meaning |
 |---|---|
-| KIND | `documents` (a task-document PR) or `implementation` (an implementation PR). It decides how criterion 2 applies ("Scope criteria") |
+| COMMAND | The name of the command whose PR this is: `mkreq`, `mkarch`, `mkplan`, `mkplan2`, or `runplan`. It decides the PR kind ("The PR kind") |
 | TASK_DIR | The task directory. The prior documents and the settled issues are read from it, and PLAN, its `03_implementation_plan.md`, is passed to the validity decision (the path is known even before the plan exists) |
 | SELF_REJECTED | The findings this session rejected in its earlier reviews (the self-review, the subagent reviews), each as its location and a summary in your own words; empty when there are none |
 
-The checkpoint and pre-push entries take CROSS_CHECK (`KIND`, `TASK_DIR`,
+### The PR kind
+
+COMMAND decides the PR kind by this table, the only definition of it: the
+side passed to the validity decision (SIDE), the role of `_context.md`,
+"Harness model mapping", whose row the worker runs on, and KIND, which
+decides how criterion 2 applies ("Scope criteria") and the role of
+`prior-docs` ("The prompt"). A caller passes COMMAND alone, never a side, a
+role, or a KIND.
+
+| COMMAND | SIDE | Role | KIND |
+|---|---|---|---|
+| `mkreq` | `heavy` | `cross-check` | `documents` |
+| `mkarch` | `heavy` | `cross-check` | `documents` |
+| `mkplan` | `light` | `cross-check-light` | `documents` |
+| `mkplan2` | `light` | `cross-check-light` | `documents` |
+| `runplan` | `light` | `cross-check-light` | `implementation` |
+
+`/mkreq` passes `mkreq` in the full and the simple process alike. A COMMAND
+that is not in the table is a mistake in the procedure: launch no worker,
+run no validity decision, write no record, and stop the calling command,
+reporting the value; never read it as either side.
+
+Every entry looks COMMAND up in this table first, before the validity
+decision, so a COMMAND outside it never reaches the script.
+
+In this file, "the PR kind's role" is the Role of COMMAND's row, and "the
+PR kind's role row" is this harness's row of `_context.md`, "Harness model
+mapping", with that Role.
+
+### What the entries take and return
+
+The checkpoint and pre-push entries take CROSS_CHECK (`COMMAND`, `TASK_DIR`,
 `SELF_REJECTED`) from their caller: `runplan.md` step 5a and step 8 pass
-KIND `implementation`, TASK_DIR = the target task directory, and
+COMMAND `runplan`, TASK_DIR = the target task directory, and
 SELF_REJECTED = the findings steps 7 and 7.5 rejected in this session
 (empty when the session runs the checkpoint alone); `_lib/task-pr-handoff.md`
 Part B passes its caller's CROSS_CHECK.
 
-The collection entry and the standalone path return:
+The launch entry returns nothing to its caller but `HANDOFF` when it stops
+for the handoff ("The handoff stop"), with no RANGE or STATUS. The
+collection entry and the standalone path return:
 
 | Output | Meaning |
 |---|---|
@@ -69,14 +104,14 @@ The collection entry and the standalone path return:
 | SCOPE_LIST | The scope list ("Scope criteria") |
 | OUTPUT_FILE | The scratchpad file that holds the worker's whole output, for the user to look at; it never goes into a commit |
 
-When the launch entry finds a valid record (`VALID`) or `MERGE` and launches
-nothing, the collection entry does nothing, and the local CLI review goes on
-as without CROSS_CHECK.
+When the launch entry finds a valid record (`VALID`) or `MERGE`, or returns
+`HANDOFF` ("The handoff stop"), and launches nothing, the collection entry
+does nothing, and the local CLI review goes on as without CROSS_CHECK.
 
 ## Authorization and constraints
 
-The cross-check worker runs as the `pinned-worker` operation with the role
-`cross-check`, and the merge check as `pinned-worker` with the role `high`
+The cross-check worker runs as the `pinned-worker` operation with the PR
+kind's role, and the merge check as `pinned-worker` with the role `high`
 (the models are this harness's rows of `_context.md`, "Harness model
 mapping"); the diff reaches either worker the way it reaches the other review
 subagents, and no outside service other than the harness's own model provider
@@ -101,14 +136,16 @@ outside the work tree:
 ```bash
 git rev-parse --verify 'refs/remotes/origin/main^{commit}'
 git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/review-records.sh > <records-script>
-bash <records-script> cross-check <ENTRY> <HEAD> <PLAN>
+bash <records-script> cross-check <ENTRY> <HEAD> <PLAN> <SIDE>
 ```
 
 `<origin-main-commit>` is the commit ID the first line printed;
 `--no-replace-objects` keeps a replace ref from substituting another script.
 `<ENTRY>` is `launch` for the launch entry and `checkpoint` for the
 checkpoint and pre-push entries; `<HEAD>` is `git rev-parse HEAD`; `<PLAN>`
-is TASK_DIR's `03_implementation_plan.md`, repository-relative. When the
+is TASK_DIR's `03_implementation_plan.md`, repository-relative; `<SIDE>` is
+the SIDE of COMMAND's row of "The PR kind" (at `heavy` only a run record of
+the heavy role's model counts, at `light` one of either role's). When the
 third line exits `0`, the output is one of:
 
 - `VALID` alone (no further lines): the branch's last cross-check record is
@@ -127,7 +164,10 @@ with another status, the first line is of another form, or `MERGE <n>`'s
 line count or commit-ID lines do not match — as `MISSING <merge-base>`, with
 `<merge-base>` = `git merge-base origin/main HEAD` (on the second decision
 of Entry 3 and the final stage of Entry 4, stop and report as those entries
-say).
+say). Keep, with the result read this way, that the decision failed, the
+reason (which line failed, or the exit status), the first line of the
+output, and what the script wrote to standard error: "The handoff stop"
+reports them.
 
 The script carries out the rules below, which "Reading the record lines"
 reads from the cross-check records; when the script and these rules
@@ -190,12 +230,14 @@ neither the merge-base nor a commit of `origin/main..HEAD`.
    `MERGE`, return without launching: the collection entry does nothing
    (unconfirmed merge commits are handled later by the checkpoint or pre-push
    entry's merge check). On `MISSING`, keep RANGE.
-2. When this harness cannot run `pinned-worker` with the role `cross-check`
-   (`_lib/harness.md`, "OpenCode Fallback Rules", or an adapter's rule for a
-   context without its worker launcher; for example `/runplan` running on
-   OpenCode), do not launch: STATUS is `not run agent-cannot-call`, and the
-   collection entry returns it with RANGE, no COST, and the scope list left
-   out.
+2. When this harness cannot run `pinned-worker` with the PR kind's role,
+   do not launch, and tell the two cases apart by the PR kind's role row
+   alone, never by the harness's or the role's name:
+
+   | Case | Handling |
+   |---|---|
+   | This harness has the PR kind's role row, and its `Launch` is `none` (the heavy role on Antigravity) | The handoff: return `HANDOFF` to the caller and write no `not run` record ("The handoff stop"). The exception is the standalone path run as the fallback of "The merge check" step 1 (its git failure), which records `not run agent-cannot-call` as the next row does ("The handoff stop") |
+   | This harness has no row for that role, or the adapter cannot launch its worker in this context (`_lib/harness.md`, "OpenCode Fallback Rules", or an adapter's rule for a context without its worker launcher; for example `/runplan` running on OpenCode, or a nested `invoke_subagent`) | STATUS is `not run agent-cannot-call`, and the collection entry returns it with RANGE, no COST, and the scope list left out |
 3. When this session launched a cross-check worker or a timer in an earlier
    run that may still be running, stop them as the adapter's `pinned-worker`
    and `timer-wait` sections say.
@@ -207,7 +249,7 @@ neither the merge-base nor a commit of `origin/main..HEAD`.
    inputs to the scratchpad before the launch (Antigravity), export them
    before this step, so the export does not change the state taken here.
 7. Launch the cross-check worker in the background with `pinned-worker`,
-   the role `cross-check`, and the prompt of "The prompt", following every
+   the PR kind's role, and the prompt of "The prompt", following every
    launch rule of the adapter's `pinned-worker` section (its model check
    before the launch, its launcher, and its verification of the launched
    model, which on a mismatch makes STATUS `not run wrong-model` after the
@@ -222,8 +264,8 @@ From the launch to the exit of the collection entry, make no commit.
 
 ## Entry 2: collection
 
-When the launch entry found a valid record (`VALID`) or `MERGE` and launched
-nothing, return at once with nothing.
+When the launch entry found a valid record (`VALID`) or `MERGE`, or returned
+`HANDOFF`, and launched nothing, return at once with nothing.
 
 When it decided `not run agent-cannot-call`, return that STATUS with RANGE.
 
@@ -294,12 +336,16 @@ review stops), push nothing and do not open the PR.
 
 ## Entry 3: checkpoint
 
-Takes CROSS_CHECK (`KIND`, `TASK_DIR`, `SELF_REJECTED`) from its caller.
+Takes CROSS_CHECK (`COMMAND`, `TASK_DIR`, `SELF_REJECTED`) from its caller.
 
 1. Record `ENTRY_HEAD` = `git rev-parse HEAD`, and run "The validity
    decision" with `<ENTRY>` = `checkpoint` and `<HEAD>` = `ENTRY_HEAD`.
 2. When the result is not `VALID`, run the **remedy**:
    - on `MISSING <START>` (including a failure read as `MISSING <merge-base>`),
+     when the PR kind's role row has `Launch` `none` (the first row of launch
+     entry step 2), run no remedy: stop as "The handoff stop" says, and the
+     caller stops without pushing;
+   - on `MISSING <START>` otherwise,
      run the standalone path with RANGE = `<START>..HEAD` and the caller's
      CROSS_CHECK;
    - on `MERGE <n>`, run "The merge check" once for each listed merge commit,
@@ -328,7 +374,7 @@ Takes CROSS_CHECK (`KIND`, `TASK_DIR`, `SELF_REJECTED`) from its caller.
 
 ## Entry 4: pre-push
 
-Takes CROSS_CHECK (`KIND`, `TASK_DIR`, `SELF_REJECTED`) from its caller
+Takes CROSS_CHECK (`COMMAND`, `TASK_DIR`, `SELF_REJECTED`) from its caller
 (`_lib/task-pr-handoff.md` Part B step 2.6). It runs in two stages; between
 them, the caller runs its re-checks (AFTER_REMEDY, README sync, and CHECKS).
 
@@ -341,7 +387,9 @@ them, the caller runs its re-checks (AFTER_REMEDY, README sync, and CHECKS).
      which the script was extracted, and `REMEDY` = `none`. Run no remedy
      and make no commit.
   3. Otherwise, run the remedy as Entry 3 step 2 does: on `MISSING <START>`
-     (including a failure read as `MISSING <merge-base>`), run the
+     (including a failure read as `MISSING <merge-base>`) when the PR kind's
+     role row has `Launch` `none`, stop as "The handoff stop" says, and the
+     caller stops without pushing; on `MISSING <START>` otherwise, run the
      standalone path with RANGE = `<START>..HEAD` and the caller's
      CROSS_CHECK; on `MERGE <n>`, run "The merge check" once for each listed
      merge commit, oldest first. When the cross-check worker or the merge
@@ -367,6 +415,109 @@ them, the caller runs its re-checks (AFTER_REMEDY, README sync, and CHECKS).
      the script wrote to standard error when it failed, the current `HEAD`,
      and the commits created since `ENTRY_HEAD`
      (`git log --format='%h %s' <ENTRY_HEAD>..HEAD`).
+
+## The handoff stop
+
+A session whose harness has the PR kind's role row with `Launch` `none` (the
+heavy role on Antigravity, whose model `fable` the harness cannot launch)
+cannot run the cross-check partial review. It stops before the push and
+hands the review to Claude Code: the user runs `/crosscheck` there on the
+same branch, then runs the same command again here, which goes on from
+just before the PR ("Running again after the handoff").
+
+**Where it is entered.** Only these places enter it, and only when the
+validity decision's result is `MISSING <START>` and the PR kind's role row
+has `Launch` `none` (launch entry step 2, its first row):
+
+| Place | What happens |
+|---|---|
+| The launch entry, in the local CLI review of `_lib/task-pr-handoff.md` Part B step 1 | Launch no worker and return `HANDOFF`. The collection entry does nothing, and the local CLI review goes on as without CROSS_CHECK and makes its record commit, which holds no cross-check line. It returns `HANDOFF` to its caller, and Part B step 1 runs "How to stop" below before the README sync |
+| The checkpoint entry (Part B step 1.5), at its first decision (Entry 3 step 1) | Run no standalone path; run "How to stop" below |
+| The first stage of the pre-push entry (Part B step 2.6) | The same as the checkpoint entry |
+
+`VALID` and `MERGE` are not a handoff; the merge check of `MERGE` runs, as
+always, on this harness's `high` row. A failure of the validity decision is
+read as `MISSING <merge-base>` and is handed off too, and the report then
+also gives what "The validity decision" kept: that the decision failed, its
+reason, the first line of the output, and what the script wrote to standard
+error, so the user can look at the cause before running `/crosscheck`.
+
+**Stops that are not a handoff.** The second decision of the checkpoint
+entry (after its remedy, Entry 3 step 2), the final stage of the pre-push
+entry, and the decision `_lib/task-pr-handoff.md` Part B step 3 runs again
+when HEAD is not D run no remedy: they stop and report as they say, leave no handoff mark,
+and do not point to `/crosscheck`. On a heavy PR on Antigravity, the checkpoint's
+second decision and the pre-push final stage are reached only after a
+remedy that was the merge check, since a first decision that reads
+`MISSING` hands off.
+
+**A git failure of the merge check.** When the merge check's range commands
+fail and it falls back to the standalone path ("The merge check", step 1),
+the standalone path on a heavy PR on Antigravity does not hand off: it
+records `not run agent-cannot-call` and goes on (the exception of launch
+entry step 2's first row). Handing off would loop: `/crosscheck` would find
+the last record a valid run record with only the merge waiting and print
+that no review is needed, and the command run again would stop at the same
+place. Stopping without a handoff is not taken either: task 0114 rejected a
+stop that has no way to go on. The merge commit then reaches the PR seen by
+no model, and the `not run` line in the PR description shows it.
+
+**How to stop.**
+
+1. Confirm `git status --short` is empty. When it is not, commit and discard
+   nothing, stop, and report the files that changed.
+2. When HEAD's message holds no handoff mark (a whole line, from the first
+   column, equal to `Cross-check review: handoff`, read as the checkpoint
+   mark is), make an empty commit (`git commit --allow-empty -F <file>`)
+   whose message holds the mark and a subject line of your own that starts
+   with no record line prefix. Before the commit, run the check of
+   `_lib/local-cli-review.md` step 7, "Mention check", on the message file.
+   When HEAD already holds the mark (the branch stopped here before), make no
+   commit, so marks do not pile up.
+3. Launch no worker, write no cross-check record, push nothing, open no PR,
+   and delete no commit of the branch. Stop the calling command and report
+   as below.
+
+**The report.** It holds these four items, with the real values, and the
+failure of the validity decision when there was one:
+
+- that the cross-check partial review of the heavy role cannot run on this
+  harness;
+- that the user opens Claude Code in the same worktree and, on the same
+  branch, runs `/crosscheck <COMMAND> <task>` (for example
+  `/crosscheck mkarch 0131`);
+- that the user then runs the same command again here, in the same worktree
+  (`/mkreq <issue>` or `/mkarch <task>`);
+- the name of the branch that stopped.
+
+**Claude Code does not enter it.** Its `cross-check` row has `Launch`
+`agent`, so launch entry step 2 does not apply to it.
+
+### Running again after the handoff
+
+Whether the command run again may go on, and how, is defined by
+`_lib/task-pr-handoff.md`, "Continuing after the handoff". This file defines
+only the mark and how the validity decision treats the run again:
+
+- **After `/crosscheck`.** The commits after `/crosscheck`'s record are its
+  own fixes, inside the seen range of its record commit, and that record
+  commit, which is empty. The checkpoint entry of the run again finds the
+  record valid and leaves the checkpoint mark, so the commits made after it
+  (CHECKS fixes and the like) do not invalidate the record and the run does
+  not stop here again.
+- **Without `/crosscheck`.** The checkpoint entry reads `MISSING` and stops
+  again as above, adding no second mark when HEAD holds one.
+- **When `/crosscheck` recorded `not run`.** That record is valid, as every
+  not-run record is at either side, so the run again opens the PR, whose
+  description shows the not-run line with its reason
+  (`_lib/task-pr-handoff.md` Part B step 3).
+- **Not the simple process's resume.** A branch with a handoff mark is
+  handled by "Continuing after the handoff" alone, and
+  `_lib/simple-process.md`, "Resuming a stopped run", handles only a branch
+  without one. A branch with a mark that fails a condition stops; it is not
+  resumed as a stopped simple-process run. A simple-process branch that
+  stopped at the handoff after writing its three documents goes on from
+  Part B without writing them again.
 
 ## The merge check
 
@@ -418,7 +569,7 @@ cross-check partial review over the whole PR.
      example `/runplan` running on OpenCode), do not launch: STATUS is
      `not run agent-cannot-call`, with no COST, and skip to step 5.
    - Otherwise follow launch entry steps 3 and 6–8 and collection entry
-     steps 1–4 with the role `high` in place of `cross-check` (the adapter's
+     steps 1–4 with the role `high` in place of the PR kind's role (the adapter's
      `pinned-worker` rules; step 1's `--remerge-diff` output file is the
      export the adapter names, so it is not exported again), the same 30-minute
      timeout, 1 retry on error or usage limit (`not run unavailable`), the
@@ -461,7 +612,7 @@ cross-check partial review over the whole PR.
    Apply "Checking the output" steps 1–3 with three differences:
    - **Model:** verify the model as "Checking the output" step 1 says, with
      this harness's `high` row of `_context.md`, "Harness model mapping", in
-     place of its `cross-check` row. Otherwise STATUS is
+     place of the PR kind's role row. Otherwise STATUS is
      `not run wrong-model`; never substitute another model.
    - **Form:** `No findings.` alone, or four-line blocks with `Criterion` in
      `{resolution, main-reference, exclusion-error}`. Otherwise STATUS is
@@ -559,6 +710,27 @@ part is a summary:
     no command running in the background.
   - Run git with `GIT_OPTIONAL_LOCKS=0`, so it does not take the index lock
     the parallel local CLI review may need.
+- **Duties.** Within the role of each place's criterion:
+  - judge again whether each place left out meets a criterion, and do not
+    take the session's reason for leaving it out as given;
+  - where the change alters a decision or a value, search the whole range
+    for text that still states the old one;
+  - confirm each claim about how an outside tool, API, or service behaves by
+    a local experiment outside the work tree where one is possible, within
+    the constraints above (no network, no real service), and by the role's
+    other sources otherwise; when a claim cannot be confirmed locally, say
+    so in the finding;
+  - try to build an input that makes a check or a test pass when it should
+    fail;
+  - for each choice the documents do not settle, trace whether a human's
+    answer to it is recorded;
+  - set each finding's severity by how grave its possible consequence is.
+- **Nothing after the range's end.** Read no information later than END of
+  RANGE: not the `origin/main` or `main` ref or another branch's ref, and no
+  commit that is not END or an ancestor of it (a commit before START, such as
+  the merge-base's tree or an earlier commit of the same PR, may be read).
+  Read the prior documents and the ADRs in the work tree, which holds END's
+  content.
 - **Output form.** When the adapter's `pinned-worker` section asks for a
   first-line model declaration (Claude Code), the first line is
   `Model: <model-id>`, copied from the worker's system prompt; when it asks
@@ -587,19 +759,19 @@ it may quote a secret or the mention. Describe a finding only by its
 location and your own words.
 
 1. **The model.** Verify the model as the adapter's `pinned-worker` section
-   says, against this harness's `cross-check` row of `_context.md`,
-   "Harness model mapping": on Claude Code, write the output's first line,
+   says, against the PR kind's role row (this harness's row of
+   `_context.md`, "Harness model mapping", with the Role of "The PR kind"): on Claude Code, write the output's first line,
    alone, to a file in the scratchpad and check it against the row's
    `Verification pattern` (`Model: ` followed by an ID that the pattern
    matches, with no regular-expression or glob evaluation); on Antigravity,
    the launched worker's model in the harness's response must equal the row's
    `Model` byte for byte (checked at the launch). The worker ran on the
-   `cross-check` model only when that check passes. Otherwise (another form,
+   role's model only when that check passes. Otherwise (another form,
    another model, a failed check) STATUS is `not run wrong-model`. An
    unauthorized helper worker the adapter finds stops the calling command as
    a state difference does ("The state check"). That row's
    pattern is the only rule that decides whether a model is the
-   `cross-check` model. MODEL is the model ID that passed the check.
+   role's model. MODEL is the model ID that passed the check.
 2. **The form.** The rest (the output after the model declaration, or the
    whole output when there is none) is `No findings.` alone, or at most 30
    blocks of the four lines of "The prompt", in that order, separated by
@@ -614,7 +786,7 @@ location and your own words.
 On `wrong-model` and `unreadable`, never run the same review on another
 model (the session's, or another role's) instead. On Claude Code this check
 keeps the review's quality but is not a security boundary: a model that is
-not the `cross-check` model can copy its ID from its context, which is why no
+not the role's model can copy its ID from its context, which is why no
 concrete ID is written here. On Antigravity the check reads the harness's own
 response, not the worker's text.
 
@@ -724,6 +896,7 @@ write a legacy line.
 | `Cross-check scope: out` | `Cross-check scope: out <location> (<reason>)` | each place left out |
 | `Cross-check finding:` | `Cross-check finding: <location> criterion=<criterion> kind=<kind> severity=<severity> local=<local> handling=<handling>[ (<reason>)][: <summary>]` | each cross-check finding, fixed and `invalid` ones included |
 | `Cross-check review: checkpoint` | `Cross-check review: checkpoint` | the checkpoint entry found a valid record ("Entry 3") |
+| `Cross-check review: handoff` | `Cross-check review: handoff` | the session stopped for the handoff ("The handoff stop") |
 | `Merge check: run` | `Merge check: run <MERGE> (model <model-id>; fixed <n>, rejected <n>, deferred <n>, unclear <n>, invalid <n>; <seconds>s, tokens <tokens>)` | the merge check's result went to the triage |
 | `Merge check: not run` | `Merge check: not run <MERGE> (<reason>[; <seconds>s, tokens <tokens>])` | the merge check's result did not go to the triage; the cost only when the subagent was called |
 | `Merge check scope:` | `Merge check scope: <location> (<criterion>)` | each place of the merge check's range list |
@@ -741,7 +914,10 @@ The values of the cross-check lines:
   of quota, or an error or a usage limit, twice), `timeout` (30 minutes
   passed), `wrong-model` (another model, or a model declaration of another
   form), `unreadable` (the rest of the output is of another form),
-  `agent-cannot-call` (this harness cannot run the `cross-check` worker).
+  `agent-cannot-call` (this harness cannot run the worker of the PR kind's
+  role, as the second row of launch entry step 2 says, or the exception of
+  its first row: the standalone path run as the fallback of "The merge
+  check" on a PR whose role row has `Launch` `none`).
 - `<criterion>`: `trust-boundary`, `prior-docs`, `external-claim`,
   `undecided-choice`, `exclusion-error` (a place left out wrongly), or
   `unreadable`. A finding takes the criterion of the scope line whose place
@@ -850,6 +1026,9 @@ stands for:
   are that record's scope list and findings.
 - A `Cross-check review: checkpoint` line is not a record: it marks where a
   checkpoint found the record valid.
+- A `Cross-check review: handoff` line is not a record either: it marks where
+  a session stopped for the handoff ("The handoff stop"), and it does not
+  change which cross-check record is the last or whether it is valid.
 - A `Merge check: run` or `Merge check: not run` line is a **merge check
   record**, one per merge check. The `Merge check scope:` and `Merge check
   finding:` lines of the same commit are its range list and findings. They
@@ -874,7 +1053,8 @@ difference from this file is handled as a decision change:
 - how an error and a usage limit appear in the worker's result;
 - whether a background worker stopped at a permission prompt waits until
   the timeout (it is then recorded as `timeout`);
-- whether the Claude Code `cross-check` launch and its result work the same
+- whether the Claude Code `cross-check` (and, since task 0131,
+  `cross-check-light`) launch and its result work the same
   in a cloud Claude Code session and in a session on the `standard` model;
 - whether `/chief` reads the screen of a session waiting for the
   worker's result as the end of a report.

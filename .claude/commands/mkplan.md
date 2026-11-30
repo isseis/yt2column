@@ -45,7 +45,8 @@ Work in the following order.
 
 1.5. Prepare the branch: follow `.claude/commands/_lib/task-pr-handoff.md`, Part A,
    with **TASK_DIR** = the target task directory, **REPORT** = the step 11
-   report, and the task-document values of the other inputs.
+   report, and the task-document values of the other inputs, with COMMAND =
+   `mkplan` in CROSS_CHECK.
 
 2. Read `02_architecture.md` in the target task directory.
 

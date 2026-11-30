@@ -42,13 +42,14 @@ Work in the following order.
 
 1.5. Prepare the branch: follow `.claude/commands/_lib/task-pr-handoff.md`, Part A,
    with **TASK_DIR** = the target task directory, **REPORT** = the step 11
-   report, and the task-document values of the other inputs.
+   report, and the task-document values of the other inputs, with COMMAND =
+   `mkarch` in CROSS_CHECK.
 
 2. Read `01_requirements.md` in the target task directory.
 
 3. Verify that architecture work is allowed.
 - Check the document status in `01_requirements.md`.
-- If `02_architecture.md` already exists, stop and report: revising it goes through its PR (`/fixpr`, `/runpr`), not this command.
+- If `02_architecture.md` already exists, stop and report: revising it goes through its PR (`/fixpr`, `/runpr`), not this command. The exception is a run again after the handoff: when a commit of `origin/main..HEAD` holds the handoff mark (a whole line, from the first column, equal to `Cross-check review: handoff`; `_lib/cross-check-review.md`, "The handoff stop"), step 1.5's Part A has already checked the conditions of `_lib/task-pr-handoff.md`, "Continuing after the handoff", and kept the branch (Part A step 3): skip steps 4 to 9 and run step 10 as that section says, reporting in step 11 that this run went on after the handoff and made no document or review of its own.
 - If the status is not `approved`, do not create `02_architecture.md`.
 - In that case, stop and report that architecture work cannot begin until `01_requirements.md` is `approved`.
 

@@ -127,7 +127,10 @@
 #     Collect all non-"-" Verification patterns for Role == cross-check (the
 #     heavy role) and Role == cross-check-light (the light role), both for
 #     cross-check run records, and for Role == high (for merge check run
-#     records); an empty set of any of the three is a failure.
+#     records); an empty set of any of the three is a failure, and so is a
+#     heavy pattern and a light pattern that some model ID matches both, so
+#     a run record's model always names one role (this check runs whatever
+#     the SIDE, in both modes).
 #     Match model IDs without regex or glob evaluation ("." matches only a
 #     literal "."; a trailing-* pattern matches its literal prefix plus a
 #     1..48-char suffix in [a-z0-9.-]). coverage and unreviewed modes do not
@@ -555,6 +558,52 @@ load_harness_patterns() {
 	[ -n "$CROSS_CHECK_PATS" ] || fail "no cross-check verification pattern in Harness model mapping"
 	[ -n "$HIGH_PATS" ] || fail "no high-role verification pattern in Harness model mapping"
 	[ -n "$CROSS_CHECK_LIGHT_PATS" ] || fail "no cross-check-light verification pattern in Harness model mapping"
+	local hpat lpat
+	while IFS= read -r hpat; do
+		[ -n "$hpat" ] || continue
+		while IFS= read -r lpat; do
+			[ -n "$lpat" ] || continue
+			if patterns_overlap "$hpat" "$lpat"; then
+				fail "cross-check and cross-check-light verification patterns can match one model ID: $hpat, $lpat"
+			fi
+		done < <(printf '%s\n' "$CROSS_CHECK_LIGHT_PATS")
+	done < <(printf '%s\n' "$CROSS_CHECK_PATS")
+}
+
+# patterns_overlap reports whether some model ID matches both validated
+# patterns $1 and $2 under matches_pattern's rules, without regex or glob
+# evaluation. Two literals overlap when they are equal; a literal and a
+# trailing-* pattern when the pattern matches the literal; two trailing-*
+# patterns when one prefix starts with the other and the longer one is at
+# most 47 characters longer, so a suffix of 1 to 48 characters can follow
+# the shorter prefix. Validated patterns hold only [a-z0-9.-] besides the
+# trailing *, so every extra character is a valid suffix character.
+patterns_overlap() {
+	local a=$1 b=$2 pa pb short long
+	case $a in
+	*'*')
+		case $b in
+		*'*')
+			pa=${a%\*}
+			pb=${b%\*}
+			if [ "${#pa}" -le "${#pb}" ]; then
+				short=$pa long=$pb
+			else
+				short=$pb long=$pa
+			fi
+			[ "${long:0:${#short}}" = "$short" ] || return 1
+			[ $((${#long} - ${#short})) -le 47 ]
+			;;
+		*) matches_pattern "$b" "$a" ;;
+		esac
+		;;
+	*)
+		case $b in
+		*'*') matches_pattern "$a" "$b" ;;
+		*) [ "$a" = "$b" ] ;;
+		esac
+		;;
+	esac
 }
 
 # matches_pattern checks id against a validated literal or trailing-* pattern

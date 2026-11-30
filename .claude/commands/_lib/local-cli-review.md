@@ -57,7 +57,7 @@ convergence rules are in `.claude/commands/_lib/review-subagent-pattern.md`.
   caller recorded without running git. GUARD runs from it. With GUARD, run
   no `git rev-parse HEAD` for HEAD3 (step 7): leave that record line to the
   caller, which takes HEAD3 from its own comparison.
-- **CROSS_CHECK** (optional) — the KIND, TASK_DIR, and SELF_REJECTED of
+- **CROSS_CHECK** (optional) — the COMMAND, TASK_DIR, and SELF_REJECTED of
   `_lib/cross-check-review.md`, "Inputs and outputs". With it, step 1 runs that
   file's launch entry before the first attempt, step 4 runs its collection
   entry before the first attempt's triage, and the triage takes the cross-check worker's
@@ -140,7 +140,10 @@ convergence rules are in `.claude/commands/_lib/review-subagent-pattern.md`.
 
 4. **Triage.** On the first attempt with CROSS_CHECK, first run the collection
    entry of `_lib/cross-check-review.md`; when it stops, stop this procedure and
-   the calling command as it says. Then triage, in this session, each
+   the calling command as it says. When the launch entry returned `HANDOFF`
+   (or found `VALID` or `MERGE`), the collection entry returns nothing and
+   this procedure goes on as without CROSS_CHECK, keeping `HANDOFF` for
+   step 8. Then triage, in this session, each
    CodeRabbit finding, and on the first attempt each finding the cross-check
    collection returned, by "Triage rules" below, as one triage.
 
@@ -197,7 +200,8 @@ convergence rules are in `.claude/commands/_lib/review-subagent-pattern.md`.
      list, and the findings), go in the record commit below, with this
      SCOPE's last seen-range and not-run lines, or in SUMMARY when RECORD is
      `return`; never in a fix commit. When the launch entry found a valid
-     record or `MERGE` and launched nothing, there are no cross-check lines.
+     record or `MERGE`, or returned `HANDOFF`, and launched nothing, there
+     are no cross-check lines.
    - **Mention check.** Before committing a message with an `Editorial correction:` line or a
      cross-check or merge check line, write the message to a file and run
      `<mention-check> <file>`. Exit code 1 means it is clear.
@@ -239,8 +243,13 @@ convergence rules are in `.claude/commands/_lib/review-subagent-pattern.md`.
    - the fixed, rejected, `deferred`, and `unclear` findings;
    - with CROSS_CHECK, the cross-check partial review's RANGE, STATUS, COST, the counts
      of its findings by handling, OUTPUT_FILE, and the cross-check lines; with no
-     launch, that a valid record covered the branch or `MERGE` deferred the
-     check.
+     launch, that a valid record covered the branch, that `MERGE` deferred
+     the check, or that the launch entry returned `HANDOFF` (the PR kind's
+     role cannot run on this harness);
+   - **HANDOFF**, a declared value apart from the text above: `HANDOFF` when
+     the launch entry returned it (`_lib/cross-check-review.md`, "The
+     handoff stop"), and nothing otherwise. The caller decides whether to
+     stop from this value, never from SUMMARY's text.
 
 ## Triage rules
 

@@ -43,6 +43,10 @@ func rrPlanSample(t *testing.T, name string) string {
 // "Record lines" define the cross-check records the cross-check mode reads.
 const crossCheckReviewPath = "../../.claude/commands/_lib/cross-check-review.md"
 
+// crosscheckPath is the standalone cross-check command, which runs the
+// review-range mode.
+const crosscheckPath = "../../.claude/commands/crosscheck.md"
+
 // recordTableForm returns the form of the record line named line in a
 // record-line table of section: the first code span of the second cell of
 // the row whose first cell is the code span line. It fails t unless the form
@@ -1165,7 +1169,102 @@ var (
 		"VALID with Cross-check record":      {},
 		"fail-closed on missing _context.md": {},
 	}
+
+	bash3OverlapSubset = map[string]struct{}{
+		"literal and prefix overlap":            {},
+		"prefixes 48 characters apart accepted": {},
+	}
 )
+
+// patternOverlapCase is a _context.md whose heavy (cross-check) and light
+// (cross-check-light) patterns either can match one model ID (overlap) or
+// cannot.
+type patternOverlapCase struct {
+	name    string
+	ctx     string
+	overlap bool
+}
+
+// patternOverlapCases returns the real _context.md and tables built from
+// mappingValidTable by changing the heavy Antigravity row into a launched
+// row with a given pattern, so that pattern is the only one that can meet
+// the light patterns claude-opus-* and claude-opus-5-5-high. The literal
+// pair also makes the Claude Code light pattern a literal, so the
+// literal-to-literal check alone can find it. The accepted cases are the
+// bounds of matches_pattern: an empty suffix, a 49-character suffix, and
+// prefixes whose lengths differ by more than 47.
+func patternOverlapCases(t *testing.T, realContext string) []patternOverlapCase {
+	t.Helper()
+	const heavyRow = "| `Antigravity` | `cross-check` | `none` | `fable` | `-` |"
+	const lightRow = "| `Claude Code` | `cross-check-light` | `agent` | `opus` | `claude-opus-*` |"
+	heavy := func(pattern string) string {
+		return replaceContextRow(t, mappingValidTable, heavyRow,
+			"| `Antigravity` | `cross-check` | `swarm` | `m` | `"+pattern+"` |")
+	}
+	table := func(s string) string { return replaceMappingSection(t, realContext, s) }
+	// literal makes every light pattern a literal, so a heavy pattern can
+	// meet one only through the literal checks.
+	literal := func(heavyPattern string) string {
+		return replaceContextRow(t, heavy(heavyPattern), lightRow,
+			"| `Claude Code` | `cross-check-light` | `agent` | `opus` | `claude-opus-5-5` |")
+	}
+	// shorterHeavy meets claude-opus-* through a heavy prefix shorter than
+	// the light one; the Antigravity light literal is moved out of its way.
+	shorterHeavy := replaceContextRow(t, heavy("claude-o*"),
+		"| `Antigravity` | `cross-check-light` | `swarm` | `claude-opus-5-5-high` | `claude-opus-5-5-high` |",
+		"| `Antigravity` | `cross-check-light` | `swarm` | `gemini-x` | `gemini-x` |")
+	return []patternOverlapCase{
+		// The plan's explicit control that the real table is accepted.
+		{"real _context.md accepted", realContext, false},
+		{"shorter heavy prefix overlap", table(shorterHeavy), true},
+		{"prefix and prefix overlap", table(heavy("claude-opus-x*")), true},
+		{"prefixes 47 characters apart overlap", table(heavy("claude-opus-" + strings.Repeat("a", 47) + "*")), true},
+		{"prefixes 48 characters apart accepted", table(heavy("claude-opus-" + strings.Repeat("a", 48) + "*")), false},
+		{"literal and prefix overlap", table(heavy("claude-opus-5-5-medium")), true},
+		{"literal equal to a prefix's stem accepted", table(heavy("claude-opus-")), false},
+		{"literal with a 49-character suffix accepted", table(heavy("claude-opus-" + strings.Repeat("a", 49))), false},
+		{"literal and literal overlap", table(literal("claude-opus-5-5-high")), true},
+		{"prefix and literal overlap", table(literal("claude-opus-5-5-*")), true},
+	}
+}
+
+// filterOverlapCases keeps bash3OverlapSubset alone for bin-bash-3, as
+// filterBash3Cases does for rrCase.
+func filterOverlapCases(t *testing.T, bash scriptBash, cases []patternOverlapCase) []patternOverlapCase {
+	t.Helper()
+	var kept []patternOverlapCase
+	for _, c := range cases {
+		if _, ok := bash3OverlapSubset[c.name]; ok {
+			kept = append(kept, c)
+		}
+	}
+	if len(kept) != len(bash3OverlapSubset) {
+		t.Fatalf("bin-bash-3 overlap subset names a case that is not in cases")
+	}
+	if bash.name != "bin-bash-3" || bash3AllEnabled() {
+		return cases
+	}
+	return kept
+}
+
+// checkOverlapRun checks a cross-check run on an overlap case: an
+// overlapping table fails closed with the overlap diagnostic and MISSING,
+// and any other table is judged as usual. The diagnostic is matched as a
+// substring because every failure prints the same MISSING line, so only
+// stderr tells this check from an earlier one.
+func checkOverlapRun(t *testing.T, run scriptRun, tc patternOverlapCase) {
+	t.Helper()
+	const accepted, failed = "VALID\n", "MISSING\n"
+	if tc.overlap {
+		if run.code != 1 || run.stdout != failed || !strings.Contains(run.stderr, "can match one model ID") {
+			t.Errorf("got %v, want exit 1, stdout %q, stderr naming the overlap", run, failed)
+		}
+		return
+	}
+	if run.code != 0 || run.stdout != accepted || run.stderr != "" {
+		t.Errorf("got %v, want exit 0, stdout %q, empty stderr", run, accepted)
+	}
+}
 
 func TestReviewRecordsCoverage(t *testing.T) {
 	t.Parallel()
@@ -1323,11 +1422,12 @@ func TestReviewRecordsMode(t *testing.T) {
 
 // crossCheckForms are the record line forms the cross-check mode reads, from
 // the documents that define them: the cross-check records, the checkpoint
-// mark, and the merge check records of cross-check-review.md's "Record
-// lines", and the not-run line of local-cli-review.md step 7. The legacy
-// Fable lines older branches wrote are made from them by legacyFable.
+// mark, the handoff mark, and the merge check records of
+// cross-check-review.md's "Record lines", and the not-run line of
+// local-cli-review.md step 7. The legacy Fable lines older branches wrote are
+// made from them by legacyFable.
 type crossCheckForms struct {
-	run, notRun, checkpoint, localNotRun, mergeRun, mergeNotRun string
+	run, notRun, checkpoint, handoff, localNotRun, mergeRun, mergeNotRun string
 }
 
 func readCrossCheckForms(t *testing.T) crossCheckForms {
@@ -1340,6 +1440,7 @@ func readCrossCheckForms(t *testing.T) crossCheckForms {
 		notRun: recordTableForm(t, where, records, "Cross-check review: not run",
 			"<START12>", "<END12>", "<reason>", "[; <seconds>s, tokens <tokens>]"),
 		checkpoint: recordTableForm(t, where, records, "Cross-check review: checkpoint"),
+		handoff:    recordTableForm(t, where, records, "Cross-check review: handoff"),
 		localNotRun: recordTableForm(t, "local-cli-review.md step 7", localReviewStep7(t), "Local CLI review: not run",
 			"<START12>", "<END12>"),
 		mergeRun: recordTableForm(t, where, records, "Merge check: run",
@@ -1445,15 +1546,6 @@ func rrMissing(name string) func(f *rrFixture) []string {
 	return func(f *rrFixture) []string { return []string{"MISSING " + f.rev(name)} }
 }
 
-// finalTable is the real _context.md with the mapping table in its final
-// form. The real table still has claude-opus-5-5-medium as the Antigravity
-// heavy pattern until the procedures pass the side, so the cases of that
-// model run on the final form, in which only the light pattern
-// claude-opus-* matches it.
-func finalTable(t *testing.T) string {
-	return replaceMappingSection(t, doctestutil.ReadDoc(t, contextPath), mappingValidTable)
-}
-
 // crossCheckCases are the cross-check mode's cases; a case whose setup does
 // not pass an entry runs at launch.
 func crossCheckCases() []rrCase {
@@ -1532,6 +1624,33 @@ func crossCheckCases() []rrCase {
 			f.record("mark", f.forms.checkpoint)
 			return rrFable(f, "checkpoint")
 		}, want: func(f *rrFixture) []string { return []string{"MISSING " + f.mb} }},
+		// The handoff mark is not a record: a branch that stopped for the
+		// handoff and was run again without /crosscheck stops again.
+		{name: "handoff mark alone at launch", setup: func(f *rrFixture) []string {
+			f.work("c1")
+			f.record("handoff", f.forms.handoff)
+			return sided(f, "heavy")
+		}, want: func(f *rrFixture) []string { return []string{"MISSING " + f.mb} }},
+		{name: "handoff mark alone at the checkpoint", setup: func(f *rrFixture) []string {
+			f.work("c1")
+			f.record("handoff", f.forms.handoff)
+			return []string{"checkpoint", f.head(), rrMarkersPlan, "heavy"}
+		}, want: func(f *rrFixture) []string { return []string{"MISSING " + f.mb} }},
+		// After /crosscheck: its fix and record commit follow the handoff
+		// mark, the run again leaves the checkpoint mark, and a CHECKS fix
+		// after that mark does not invalidate the record. It is the run
+		// again after the handoff: what it adds to the rule-3 cases is a
+		// record whose END is the handoff mark.
+		{name: "handoff, crosscheck, checkpoint mark, and a fix", setup: func(f *rrFixture) []string {
+			f.work("c1")
+			f.record("handoff", f.forms.handoff)
+			mark := f.head()
+			fix := f.work("crosscheck fix")
+			f.record("record", f.crossCheckRun(f.mb, mark, "claude-fable-example"), f.seen(mark, fix, "coderabbit"))
+			f.record("mark", f.forms.checkpoint)
+			f.work("checks fix")
+			return []string{"checkpoint", f.head(), rrMarkersPlan, "heavy"}
+		}, want: rrValid},
 		// A record whose range fails the checks is ignored. START m0 is a
 		// commit origin/main reaches, but the range holds mb, which
 		// origin/main reaches too, so the widened START check fails as well.
@@ -2154,7 +2273,7 @@ func crossCheckCases() []rrCase {
 			recordRun(f, "claude-opus-5-5-high")
 			return sided(f, "heavy")
 		}, want: missingMB},
-		{name: "heavy side with the pre-switch Antigravity model", context: finalTable, setup: func(f *rrFixture) []string {
+		{name: "heavy side with the pre-switch Antigravity model", setup: func(f *rrFixture) []string {
 			recordRun(f, "claude-opus-5-5-medium")
 			return sided(f, "heavy")
 		}, want: missingMB},
@@ -2170,11 +2289,11 @@ func crossCheckCases() []rrCase {
 			recordRun(f, "claude-opus-example")
 			return sided(f, "light")
 		}, want: rrValid},
-		{name: "light side with the pre-switch Antigravity model", context: finalTable, setup: func(f *rrFixture) []string {
+		{name: "light side with the pre-switch Antigravity model", setup: func(f *rrFixture) []string {
 			recordRun(f, "claude-opus-5-5-medium")
 			return sided(f, "light")
 		}, want: rrValid},
-		{name: "no side with the pre-switch Antigravity model", context: finalTable, setup: func(f *rrFixture) []string {
+		{name: "no side with the pre-switch Antigravity model", setup: func(f *rrFixture) []string {
 			recordRun(f, "claude-opus-5-5-medium")
 			return launch(f)
 		}, want: rrValid},
@@ -2324,6 +2443,21 @@ func TestReviewRecordsCrossCheck(t *testing.T) {
 				}
 			})
 
+			t.Run("heavy and light pattern overlap", func(t *testing.T) {
+				t.Parallel()
+				for _, tc := range filterOverlapCases(t, bash, patternOverlapCases(t, realContext)) {
+					t.Run(tc.name, func(t *testing.T) {
+						t.Parallel()
+						f := newRRFixtureWithContext(t, form, tc.ctx)
+						f.forms = forms
+						c1 := f.work("c1")
+						f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"))
+						run := f.runScript(bash, reviewRecordsPath, append([]string{"cross-check"}, rrFable(f, "launch")...), scriptRunOptions{})
+						checkOverlapRun(t, run, tc)
+					})
+				}
+			})
+
 			t.Run("fail-closed context validation", func(t *testing.T) {
 				t.Parallel()
 				// Positive control: mappingValidTable itself passes so each
@@ -2455,6 +2589,9 @@ type rrRangeCase struct {
 	// launch, when not "", is the first line the cross-check mode at launch
 	// must print on the branch.
 	launch string
+	// wantStderr, when not "", is a substring the diagnostic of a failure
+	// case must hold, so the case fails for its own check.
+	wantStderr string
 }
 
 // reviewRangeCases are the review-range mode's cases.
@@ -2554,7 +2691,7 @@ func reviewRangeCases() []rrRangeCase {
 		}, want: reviewMovedMB},
 		// At heavy the later light run record is not counted, so the heavy
 		// one is the last run record and the work after it is reviewed.
-		{name: "heavy side with a light run record last", context: finalTable, setup: func(f *rrFixture) []string {
+		{name: "heavy side with a light run record last", setup: func(f *rrFixture) []string {
 			run(f, f.mb, "c1", "claude-fable-example")
 			run(f, f.head(), "c2", "claude-opus-5-5-medium")
 			return args(f, "heavy")
@@ -2567,6 +2704,14 @@ func reviewRangeCases() []rrRangeCase {
 			f.work("c2")
 			return args(f, "light")
 		}, lastRun: true, want: review("HEAD~3")},
+		// A branch that stopped for the handoff: /crosscheck reviews the
+		// whole PR. Read as a run record from the merge-base to the commit
+		// before it, the mark would make this SKIP.
+		{name: "handoff mark alone", setup: func(f *rrFixture) []string {
+			f.work("c1")
+			f.record("handoff", f.forms.handoff)
+			return args(f, "heavy")
+		}, want: reviewMB},
 		// The failures.
 		{name: "SIDE left out", setup: func(f *rrFixture) []string { return []string{f.head(), rrMarkersPlan} }},
 		{name: "four arguments", setup: func(f *rrFixture) []string { return append(args(f, "light"), "extra") }},
@@ -2580,6 +2725,15 @@ func reviewRangeCases() []rrRangeCase {
 			f.work("c1")
 			return args(f, "light")
 		}},
+		// The pre-switch Antigravity heavy pattern meets claude-opus-*.
+		{name: "heavy and light patterns overlap", context: func(t *testing.T) string {
+			return replaceMappingSection(t, doctestutil.ReadDoc(t, contextPath), replaceContextRow(t, mappingValidTable,
+				"| `Antigravity` | `cross-check` | `none` | `fable` | `-` |",
+				"| `Antigravity` | `cross-check` | `swarm` | `claude-opus-5-5-medium` | `claude-opus-5-5-medium` |"))
+		}, setup: func(f *rrFixture) []string {
+			run(f, f.mb, "c1", "claude-fable-example")
+			return args(f, "light")
+		}, wantStderr: "can match one model ID"},
 	}
 }
 
@@ -2638,7 +2792,7 @@ func TestReviewRecordsReviewRange(t *testing.T) {
 					args := c.setup(f)
 					got := f.runScript(bash, reviewRecordsPath, append([]string{"review-range"}, args...), scriptRunOptions{})
 					if c.want == nil {
-						if got.code != 1 || got.stdout != "FAIL\n" || got.stderr == "" {
+						if got.code != 1 || got.stdout != "FAIL\n" || got.stderr == "" || !strings.Contains(got.stderr, c.wantStderr) {
 							t.Errorf("got %v, want exit 1, output FAIL alone, and a diagnostic", got)
 						}
 						return
@@ -2683,13 +2837,70 @@ const (
 	reviewRecordsRunCoverage   = "bash <records-script> coverage <LAST_REVIEWED> <HEAD> [<PLAN>]"
 	reviewRecordsRunRemaining  = "bash <records-script> coverage none <HEAD> [<PLAN>]"
 	reviewRecordsRunUnreviewed = "bash <records-script> unreviewed <HEAD> <PLAN>"
-	reviewRecordsRunCrossCheck = "bash <records-script> cross-check <ENTRY> <HEAD> <PLAN>"
+	reviewRecordsRunCrossCheck = "bash <records-script> cross-check <ENTRY> <HEAD> <PLAN> <SIDE>"
+	reviewRecordsRunRange      = "bash <records-script> review-range <HEAD> <PLAN> <SIDE>"
 )
 
 // reviewRecordsNames are the code spans that only name the review records
 // script or its placeholder.
 var reviewRecordsNames = []string{
 	".claude/commands/_lib/review-records.sh", "_lib/review-records.sh", "<records-script>",
+}
+
+// TestCrossCheckKindTable checks the values of the PR kind table of
+// cross-check-review.md against what reads them: each Role must be a Role of
+// the real _context.md's "Harness model mapping" table, so no PR kind names
+// a role no harness has a row for (which the launch entry would record as
+// not run agent-cannot-call, opening every such PR without a review), and
+// each SIDE must be a value the review records script accepts as the
+// cross-check mode's fourth argument. The side is checked by running the
+// script, not against a copy of the accepted values.
+func TestCrossCheckKindTable(t *testing.T) {
+	t.Parallel()
+	section := requireSection(t, "cross-check-review.md", doctestutil.ReadDoc(t, crossCheckReviewPath), "### The PR kind")
+	table := doctestutil.FindTable(section, "SIDE")
+	if table == nil {
+		t.Fatal(`cross-check-review.md "The PR kind" has no table with a SIDE column`)
+	}
+	commandCol, sideCol, roleCol := doctestutil.ColumnIndex(table[0], "COMMAND"), doctestutil.ColumnIndex(table[0], "SIDE"), doctestutil.ColumnIndex(table[0], "Role")
+	if commandCol < 0 || sideCol < 0 || roleCol < 0 || len(table) < 2 {
+		t.Fatalf("the PR kind table has no COMMAND, SIDE, or Role column, or no row: %q", table)
+	}
+	mapping := doctestutil.FindTable(requireSection(t, "_context.md", doctestutil.ReadDoc(t, contextPath), "### Harness model mapping"), "Verification pattern")
+	if mapping == nil {
+		t.Fatal(`_context.md has no "Harness model mapping" table`)
+	}
+	mappingRoleCol := doctestutil.ColumnIndex(mapping[0], "Role")
+	if mappingRoleCol < 0 {
+		t.Fatal(`_context.md's "Harness model mapping" table has no Role column`)
+	}
+	roles := make(map[string]struct{})
+	for _, row := range mapping[1:] {
+		roles[doctestutil.StripBackticks(row[mappingRoleCol])] = struct{}{}
+	}
+	var bash scriptBash
+	for _, b := range scriptBashes(t) {
+		if b.name == "path-bash" {
+			bash = b
+		}
+	}
+	if bash.name == "" {
+		t.Fatal("scriptBashes returned no path-bash")
+	}
+	form := seenRangeForm(t)
+	for _, row := range table[1:] {
+		command := doctestutil.StripBackticks(row[commandCol])
+		if _, ok := roles[doctestutil.StripBackticks(row[roleCol])]; !ok {
+			t.Errorf("PR kind %s names the role %s, which no row of _context.md's mapping table has", command, row[roleCol])
+		}
+		side := doctestutil.StripBackticks(row[sideCol])
+		f := newRRFixture(t, form)
+		f.work("c1")
+		run := f.runScript(bash, reviewRecordsPath, []string{"cross-check", "launch", f.head(), rrMarkersPlan, side}, scriptRunOptions{})
+		if run.code != 0 {
+			t.Errorf("PR kind %s names the side %q, which the cross-check mode rejects: %v", command, side, run)
+		}
+	}
 }
 
 // TestReviewRecordsCallSite checks that the command documents run the review
@@ -2702,7 +2913,7 @@ var reviewRecordsNames = []string{
 // task-pr-handoff.md's Part B step 2.5 and step 3, runpr.md's step 3, and
 // cross-check-review.md's
 // validity decision, which the launch, checkpoint, and pre-push entries run,
-// have the reading of the reference, the write-out, and the run on
+// and crosscheck.md's decision, which runs the review-range mode, have the reading of the reference, the write-out, and the run on
 // consecutive lines, so a renamed form does not pass by matching nothing.
 // A line that names neither the script nor its placeholder, or a block
 // fenced otherwise, is out of its reach.
@@ -2715,7 +2926,7 @@ func TestReviewRecordsCallSite(t *testing.T) {
 			}
 			inBlock := i < len(blockLines)
 			switch {
-			case inBlock && (code == reviewRecordsShow || code == reviewRecordsRunCoverage || code == reviewRecordsRunRemaining || code == reviewRecordsRunUnreviewed || code == reviewRecordsRunCrossCheck):
+			case inBlock && (code == reviewRecordsShow || code == reviewRecordsRunCoverage || code == reviewRecordsRunRemaining || code == reviewRecordsRunUnreviewed || code == reviewRecordsRunCrossCheck || code == reviewRecordsRunRange):
 			case !inBlock && slices.Contains(reviewRecordsNames, code):
 			default:
 				t.Errorf("%s has %q, which neither names the review records script nor writes out or runs origin/main's copy", rel, code)
@@ -2730,6 +2941,7 @@ func TestReviewRecordsCallSite(t *testing.T) {
 		{"handoff step 3", handoffPath, reviewRecordsRunUnreviewed, itemSection("3. Push and create the PR for the current branch.", "\n4. Run AFTER_CREATE")},
 		{"runpr.md's step 3", runprPath, reviewRecordsRunCoverage, headingSection(runprStep3)},
 		{"cross-check-review.md's validity decision", crossCheckReviewPath, reviewRecordsRunCrossCheck, headingSection("## The validity decision")},
+		{"crosscheck.md's decision", crosscheckPath, reviewRecordsRunRange, headingSection("## Procedure")},
 	} {
 		blockLines, _ := codeTexts(site.section(t, doctestutil.ReadDoc(t, site.path)))
 		if i := slices.Index(blockLines, reviewRecordsShow); i < 1 || i+1 >= len(blockLines) ||
@@ -2889,6 +3101,7 @@ func TestRecordCommitsCheckMention(t *testing.T) {
 		{"cross-check-review.md \"Record lines\"", requireSection(t, "cross-check-review.md", crossCheck, "## Record lines")},
 		{"cross-check-review.md \"The standalone path\"", requireSection(t, "cross-check-review.md", crossCheck, "## The standalone path")},
 		{"cross-check-review.md \"The merge check\"", requireSection(t, "cross-check-review.md", crossCheck, "## The merge check")},
+		{"cross-check-review.md \"The handoff stop\"", requireSection(t, "cross-check-review.md", crossCheck, "## The handoff stop")},
 		{"high-review.md \"Record lines\"", requireSection(t, "high-review.md", doctestutil.ReadDoc(t, highReviewPath), "## Record lines")},
 	} {
 		text := flat(site.text)

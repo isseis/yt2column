@@ -215,7 +215,7 @@ own section outside "PR marker conventions" and "Command routing", with
 | `Antigravity` | `high` | `swarm` | `gemini-4-neon-high` | `gemini-4-neon-high` |
 | `Antigravity` | `standard` | `swarm` | `gemini-4-neon-medium` | `gemini-4-neon-medium` |
 | `Antigravity` | `low` | `swarm` | `gemini-4-hydrogen-medium` | `gemini-4-hydrogen-medium` |
-| `Antigravity` | `cross-check` | `swarm` | `claude-opus-5-5-medium` | `claude-opus-5-5-medium` |
+| `Antigravity` | `cross-check` | `none` | `fable` | `-` |
 | `Antigravity` | `cross-check-light` | `swarm` | `claude-opus-5-5-high` | `claude-opus-5-5-high` |
 | `OpenCode` | `low` | `none` | `DeepSeek V4.1 Flash 1017 OpenCode Go` | `-` |
 
@@ -245,7 +245,9 @@ Strict grammar (validated fail-closed across the whole table by the decision scr
   `review-range`), collects non-`-`
   rows for `Role` = `cross-check` and `Role` = `cross-check-light` (for
   partial-review run records) and for `Role` = `high` (for merge check run
-  records), and fails closed if any of the three sets is empty.
+  records), and fails closed if any of the three sets is empty or if a
+  `cross-check` pattern and a `cross-check-light` pattern can match the same
+  model ID (so a run record's model names one role).
 
 ### PR title and squash subject
 
