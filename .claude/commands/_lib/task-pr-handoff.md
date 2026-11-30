@@ -33,8 +33,7 @@ next command after the merge and never runs it (`runpr.md` steps 2, 4, and 5).
 - **TASK_DIR** — the target task directory under the task root.
 - **REPORT** — where the calling command gives its final report.
 - **CHECKS** — what runs before the push: for a task-document command, the
-  documentation guards
-  (`go test -tags test ./cmd/yt2column ./cmd/fixprguard ./internal/pipeline`);
+  documentation guards (`make doc-guard`);
   for `runplan.md`, the green gate (`_context.md`).
 - **LOCAL_REVIEW** — `run` for a task-document command; `done` for
   `runplan.md`, which reviews each phase group locally (its step 7.7).

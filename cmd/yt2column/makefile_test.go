@@ -472,6 +472,218 @@ func TestPreCommitGoTestMatchesMakeTest(t *testing.T) {
 	}
 }
 
+// goTestCall is one `go test` command of a make dry run.
+type goTestCall struct {
+	args []string
+	// redirected is true when a shell symbol ended the arguments, so the
+	// recipe pipes or redirects go test's output instead of passing it on.
+	redirected bool
+}
+
+// goTestCalls returns every `go test` command of a make dry run, in order.
+// The doc-guard recipe captures go test's output, so its `go test` starts
+// inside a command substitution rather than at the beginning of the line; the
+// arguments run from the two words to the first word that carries a shell
+// symbol. The test looks for the symbols anywhere in the word, so a redirection
+// written with a file descriptor before it, such as 2>&1, also ends the
+// command.
+func goTestCalls(t *testing.T, output, target string) []goTestCall {
+	t.Helper()
+	var calls []goTestCall
+	for line := range strings.Lines(output) {
+		fields := strings.Fields(line)
+		for i := 0; i+1 < len(fields); i++ {
+			if fields[i] != "go" || fields[i+1] != "test" {
+				continue
+			}
+			call := goTestCall{}
+			for _, field := range fields[i+2:] {
+				if strings.ContainsAny(field, ">;|&") {
+					call.redirected = true
+					break
+				}
+				call.args = append(call.args, field)
+			}
+			calls = append(calls, call)
+		}
+	}
+	if len(calls) == 0 {
+		t.Fatalf("make -n %s runs no go test command; output:\n%s", target, output)
+	}
+	return calls
+}
+
+// splitGoTestArgs separates the arguments of a go test command: a package
+// starts with "./", and any other argument is a flag.
+func splitGoTestArgs(args []string) (flags, packages []string) {
+	for _, arg := range args {
+		if strings.HasPrefix(arg, "./") {
+			packages = append(packages, arg)
+			continue
+		}
+		flags = append(flags, arg)
+	}
+	return flags, packages
+}
+
+// TestMakeDocGuardTargets checks the two documentation-guard targets: each
+// runs go test once, doc-guard uses make test's first go test command's flags
+// so a preceding make test shares Go's caches, doc-guard-ci passes its output
+// through unchanged, and both use the same package list.
+func TestMakeDocGuardTargets(t *testing.T) {
+	t.Parallel()
+	calls := map[string]goTestCall{}
+	for _, target := range []string{"doc-guard", "doc-guard-ci"} {
+		got := goTestCalls(t, makeDryRun(t, target), target)
+		if len(got) != 1 {
+			t.Fatalf("make -n %s runs %d go test commands, want one", target, len(got))
+		}
+		calls[target] = got[0]
+	}
+	docGuardFlags, docGuardPackages := splitGoTestArgs(calls["doc-guard"].args)
+	ciFlags, ciPackages := splitGoTestArgs(calls["doc-guard-ci"].args)
+
+	testFlags, _ := splitGoTestArgs(firstGoTestArguments(t, makeDryRun(t, "test"), "test"))
+	if !slices.Equal(docGuardFlags, testFlags) {
+		t.Errorf("make doc-guard go test flags = %q, want make test's first go test flags %q", docGuardFlags, testFlags)
+	}
+	if i := slices.Index(ciFlags, "-tags"); i < 0 || i+1 >= len(ciFlags) || ciFlags[i+1] != "test" {
+		t.Errorf("make doc-guard-ci go test flags %q do not have -tags test", ciFlags)
+	}
+	if !slices.Contains(ciFlags, "-count=1") {
+		t.Errorf("make doc-guard-ci go test flags %q do not have -count=1", ciFlags)
+	}
+	if slices.Contains(ciFlags, "-race") {
+		t.Errorf("make doc-guard-ci go test flags %q have -race", ciFlags)
+	}
+	if len(docGuardPackages) == 0 {
+		t.Error("make doc-guard runs go test with no package")
+	}
+	if !slices.Equal(docGuardPackages, ciPackages) {
+		t.Errorf("make doc-guard go test packages = %q, want doc-guard-ci's %q", docGuardPackages, ciPackages)
+	}
+	if !slices.Contains(docGuardPackages, "./cmd/yt2column") {
+		t.Errorf("make doc-guard go test packages %q do not include ./cmd/yt2column", docGuardPackages)
+	}
+	if calls["doc-guard-ci"].redirected {
+		t.Error("make doc-guard-ci redirects or pipes go test's output, want it passed through unchanged")
+	}
+}
+
+// docGuardStub is a fake go for the doc-guard output test: its go test prints
+// a fixed -v-shaped output and exits 0, or prints a failing output and exits 1
+// when the fail switch file exists. The failing output is split between the
+// two streams, as go writes build errors and race reports to standard error.
+type docGuardStub struct {
+	bin    string // holds the fake go, first on PATH
+	config string // holds the switch file
+}
+
+const (
+	docGuardFailSwitch = "fail"
+
+	docGuardPassLine   = "ok  stub/pkg 0.001s\n"
+	docGuardFailOutput = "=== RUN   TestStub\n--- FAIL: TestStub (0.00s)\nFAIL\nFAIL stub/pkg 0.001s\n"
+)
+
+// newDocGuardStub writes the fake go. The script embeds its config directory
+// in single quotes, so a directory holding one is refused.
+func newDocGuardStub(t *testing.T) docGuardStub {
+	t.Helper()
+	s := docGuardStub{bin: t.TempDir(), config: t.TempDir()}
+	for _, dir := range []string{s.bin, s.config} {
+		if strings.Contains(dir, "'") {
+			t.Fatalf("temporary directory %q holds a single quote", dir)
+		}
+	}
+	script := fmt.Sprintf(`#!/bin/sh
+if [ "$1" != test ]; then
+	exit 1
+fi
+if [ -e '%s/%s' ]; then
+	printf '%%s\n' '=== RUN   TestStub' '--- FAIL: TestStub (0.00s)'
+	printf '%%s\n' 'FAIL' 'FAIL stub/pkg 0.001s' >&2
+	exit 1
+fi
+printf '%%s\n' '=== RUN   TestStub' '--- PASS: TestStub (0.00s)' 'ok  stub/pkg 0.001s'
+`, s.config, docGuardFailSwitch)
+	writeStubFile(t, filepath.Join(s.bin, "go"), script, 0o700)
+	return s
+}
+
+// set turns the fake go's failure on.
+func (s docGuardStub) set(t *testing.T) {
+	t.Helper()
+	writeStubFile(t, filepath.Join(s.config, docGuardFailSwitch), "", 0o600)
+}
+
+// run runs make doc-guard with the fake go first on PATH and returns its
+// standard output, standard error, and exit code.
+func (s docGuardStub) run(t *testing.T) (string, string, int) {
+	t.Helper()
+	// Read the Makefile from this process before running make: a file the test
+	// process opens is part of the test's cache key, so editing the Makefile
+	// alone cannot leave a cached PASS behind.
+	if _, err := os.ReadFile(filepath.Join(repositoryRoot, "Makefile")); err != nil {
+		t.Fatalf("read Makefile: %v", err)
+	}
+	makePath, err := exec.LookPath("make")
+	if err != nil {
+		t.Fatalf("make is not on PATH: %v", err)
+	}
+	cmd := exec.Command(makePath, "doc-guard") //nolint:gosec // make from PATH with a fixed target
+	cmd.Dir = repositoryRoot
+	cmd.Env = []string{
+		"PATH=" + s.bin + string(os.PathListSeparator) + os.Getenv("PATH"),
+		"HOME=" + os.Getenv("HOME"),
+	}
+	var stdout, stderr strings.Builder
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err = cmd.Run()
+	code := 0
+	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
+		code = exitErr.ExitCode()
+	} else if err != nil {
+		t.Fatalf("make doc-guard: %v", err)
+	}
+	return stdout.String(), stderr.String(), code
+}
+
+// TestMakeDocGuardOutput checks the doc-guard recipe's output, error output,
+// and exit code with a fake go: a success prints only the package result lines,
+// writes nothing to standard error, and exits 0, and a failure prints the
+// whole output and exits non-zero.
+func TestMakeDocGuardOutput(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name        string
+		fail        bool
+		wantNonZero bool
+		wantOut     string
+	}{
+		{"pass", false, false, docGuardPassLine},
+		{"fail", true, true, docGuardFailOutput},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s := newDocGuardStub(t)
+			if tc.fail {
+				s.set(t)
+			}
+			stdout, stderr, code := s.run(t)
+			if (code != 0) != tc.wantNonZero {
+				t.Errorf("make doc-guard exit code = %d, want non-zero = %t; output:\n%s", code, tc.wantNonZero, stdout)
+			}
+			if stdout != tc.wantOut {
+				t.Errorf("make doc-guard output = %q, want %q", stdout, tc.wantOut)
+			}
+			if !tc.wantNonZero && stderr != "" {
+				t.Errorf("make doc-guard wrote to standard error on success: %q", stderr)
+			}
+		})
+	}
+}
+
 // coverageCompareGoEnv is the go environment the coverage-compare recipes
 // must give go list and go build, so the user's go configuration cannot
 // change the build and nothing is fetched.
