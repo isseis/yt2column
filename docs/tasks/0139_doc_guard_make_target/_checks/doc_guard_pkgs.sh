@@ -13,8 +13,8 @@ base=$(git merge-base origin/main HEAD)
 head=$(git rev-parse HEAD)
 
 # The packages of the doc-guard job's go test line at the merge base. A missing
-# job or line, or an unreadable file, ends with a non-zero status.
-base_packages=$(git show "$base:.github/workflows/ci.yml" | awk '
+# job or line, or an unreadable file, is reported as a failed check.
+if ! base_packages=$(git show "$base:.github/workflows/ci.yml" | awk '
 	/^  [a-z0-9-]+:$/ { in_job = ($0 == "  doc-guard:"); next }
 	in_job && /^[[:space:]]*run:.*go test/ {
 		found = 1
@@ -25,11 +25,14 @@ base_packages=$(git show "$base:.github/workflows/ci.yml" | awk '
 		exit
 	}
 	END { if (!found) exit 1 }
-')
+'); then
+	printf 'the merge base has no doc-guard go test package list\n' >&2
+	exit 1
+fi
 
 # DOC_GUARD_PKGS at HEAD, joining its backslash continuation lines. A missing
-# assignment ends with a non-zero status.
-head_packages=$(awk '
+# assignment is reported as a failed check.
+if ! head_packages=$(awk '
 	/^DOC_GUARD_PKGS[[:space:]]*:=/ { in_list = 1 }
 	in_list {
 		line = $0
@@ -41,7 +44,10 @@ head_packages=$(awk '
 		if (line !~ /\\[[:space:]]*$/) exit
 	}
 	END { if (!in_list) exit 1 }
-' Makefile)
+' Makefile); then
+	printf 'the Makefile has no DOC_GUARD_PKGS package list\n' >&2
+	exit 1
+fi
 
 if [ -z "$base_packages" ]; then
 	printf 'the merge base has no doc-guard go test package list\n' >&2
