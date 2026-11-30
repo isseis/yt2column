@@ -291,15 +291,15 @@ merge question that decides the bookkeeping (for a document, its
 `approved` status) and the merge with `/mergepr`, and shows the next command
 when there is one; the user runs it, which opens the next PR and stops again.
 
-CodeRabbit reviews a PR only when it is asked (`.coderabbit.yaml` turns its
-automatic review off), while Sourcery AI reviews a PR automatically on push as
-well as when it is asked. Both reviewers are in the `PR reviewers` table of
-`_context.md`, which holds each one's profile, request comment, and accepted
-request texts. `/runpr` waits while a manual request comment is outstanding,
-whether the user chose it in the merge question or wrote it by hand. It also
-waits up to fifteen minutes for an automatic Sourcery AI review running on
-`head`, handles the threads it opens, and shows its state and URL in the merge
-question's summary, but does not count its completion as reviewed. CodeRabbit's
+CodeRabbit and Sourcery AI review a PR only when they are asked: neither runs
+an automatic review (`.coderabbit.yaml` turns CodeRabbit's off, and Sourcery
+AI's review label allowlist keeps its automatic review off). Both reviewers are in the
+`PR reviewers` table of `_context.md`, which holds each one's profile, request
+comment, and accepted request texts. `/runpr` waits while a manual request
+comment is outstanding, whether the user chose it in the merge question or
+wrote it by hand. It never waits for an automatic review or shows one, and
+ignores the `autoReview` member that `fixprguard review-state` still prints
+for Sourcery AI. CodeRabbit's
 allowance is shared across the user's PR reviews. Later changes are reviewed
 with the CodeRabbit CLI, whose allowance is separate from the PR review's.
 `/runpr` never requests a PR review by itself: it turns the escalation's
