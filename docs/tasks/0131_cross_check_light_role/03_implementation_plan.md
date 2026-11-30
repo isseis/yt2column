@@ -313,10 +313,10 @@
 
 -   **変更するファイル:** `docs/tasks/0131_cross_check_light_role/_checks/check_prompt_diff.sh`（新規）、本計画書
 -   **作業内容:**
-    -   [ ] `_checks/check_prompt_diff.sh` を、7 章の一時スクリプトの記録のとおりに書く（シェル）。`requirements_process.md` §4 の「Temporary scripts (`_checks/`)」の 4 つの性質を持たせる。各検査が、少なくとも 1 つの壊し方で失敗することを確かめ、7 章の壊し確認の記録に書く。
-    -   [ ] PR-2 のブランチで、スクリプトを 7 章の予定どおりに走らせ、出力と 2 つの commit の ID を 7 章の AC-33 の行に記録する。
-    -   [ ] `make fmt`・`make test`・`make lint`・`make deadcode` を走らせ、すべて通ることを確かめる。
-    -   [ ] このフェーズグループの部分レビュー（`runplan.md` step 7.7）と、PR-2 作成ポイントの手順（step 5a）に入る前に、PR-2 で変えた手順のファイルを読み直す。対象は `runplan.md`・`_lib/task-pr-handoff.md`・`_lib/local-cli-review.md`・`_lib/cross-check-review.md`・`_lib/harness.md` と、セッションのハーネスのアダプタである。セッションは、`/runplan` を始めたときに読んだ古い手順を持っているためである。読み直した後は、新しい手順（COMMAND `runplan`、側 `light`、役割 `cross-check-light`）で進める。
+    -   [x] `_checks/check_prompt_diff.sh` を、7 章の一時スクリプトの記録のとおりに書く（シェル）。`requirements_process.md` §4 の「Temporary scripts (`_checks/`)」の 4 つの性質を持たせる。各検査が、少なくとも 1 つの壊し方で失敗することを確かめ、7 章の壊し確認の記録に書く。
+    -   [x] PR-2 のブランチで、スクリプトを 7 章の予定どおりに走らせ、出力と 2 つの commit の ID を 7 章の AC-33 の行に記録する。
+    -   [x] `make fmt`・`make test`・`make lint`・`make deadcode` を走らせ、すべて通ることを確かめる。
+    -   [x] このフェーズグループの部分レビュー（`runplan.md` step 7.7）と、PR-2 作成ポイントの手順（step 5a）に入る前に、PR-2 で変えた手順のファイルを読み直す。対象は `runplan.md`・`_lib/task-pr-handoff.md`・`_lib/local-cli-review.md`・`_lib/cross-check-review.md`・`_lib/harness.md` と、セッションのハーネスのアダプタである。セッションは、`/runplan` を始めたときに読んだ古い手順を持っているためである。読み直した後は、新しい手順（COMMAND `runplan`、側 `light`、役割 `cross-check-light`）で進める。
 -   **完了条件:** 上の 4 つが済み、PR-2 作成ポイントへ進める。PR を開いた後の確かめ（AC-13・AC-03）は、PR のレビューで行う（7 章）。
 
 ### PR-2 作成ポイント: cross-check procedures, handoff, and the crosscheck command
@@ -383,7 +383,7 @@ PR を 2 つに分けるのは、設計書 8 章の順序の制約（決定 5）
 **探し直しの一覧（`make lint` と `make test` が見つけないもの）:**
 
 -   [x] `.claude/commands/` と `.agents/skills/` に、呼び出し元が CROSS_CHECK に KIND の値（`documents`・`implementation`）を書いて渡す書き方が残っていない（ステップ 3-2）。KIND を表から引いて使う箇所は残る。
--   [ ] `cross-check-review.md` に、COMMAND から引いた役割に読み替えていない `cross-check` の役割の名指しが残っていない（1.3 の一覧）。
+-   [x] `cross-check-review.md` に、COMMAND から引いた役割に読み替えていない `cross-check` の役割の名指しが残っていない（1.3 の一覧）。
 -   [ ] 用語集の新しい用語（重い側の役割・軽い側の役割・引き継ぎ）と、`CLAUDE.md`・ADR-0050・計画書の用語が一致する（PR のレビューで読む）。
 
 ## 6. 実装チェックリスト (Implementation Checklist)
@@ -441,12 +441,44 @@ PR を 2 つに分けるのは、設計書 8 章の順序の制約（決定 5）
     -   各検査は、少なくとも 1 つの壊し方で失敗する。
 -   **予定の実行:** PR-2 の PR を作る前に、`/runplan` が PR-2 のブランチで 1 回走らせる。比べる commit は、その時点の HEAD とする。その後に「The prompt」の節が変わったら、変えた人が走らせ直す。
 -   **テスト:** commit しない。
--   **壊し確認の記録:** （`/runplan` が書く）
--   **実行の記録:** （`/runplan` が書く。出力は下の「AC-33 の実行記録」に置く）
+-   **壊し確認の記録:** 確かめた内容の commit は `d33a92c50a103b929f87eb4387f34a9e0e8ba034`（スクリプトを足した commit）。壊し方は作業ツリーで作り、`git commit-tree` で比べる commit を作ってから元に戻した。
+    -   `section-present`: 比べる commit の `## The prompt` の見出しを `## The prompt (broken)` に変えた。スクリプトは `FAIL section-present: 0 ...` を出力し、終了コード 1 で失敗した。
+    -   `additions-only`: 比べる commit の「The prompt」の節から、既存の 1 行（「Role」の項目の `Do not give a general correctness review ...` の行）を消した。スクリプトは `FAIL additions-only: removed lines:` とその行を出力し、終了コード 1 で失敗した。
+-   **実行の記録:** PR-2 の PR を作る前の実行（予定の実行）。比べる commit `d33a92c50a103b929f87eb4387f34a9e0e8ba034`（その時点の HEAD）で、結果は合格（終了コード 0）。出力は下の「AC-33 の実行記録」に置く。
 
 AC-33 の実行記録:
 
-（`/runplan` が、スクリプトの出力と、merge-base と比べる commit の ID を書く）
+-   **merge-base:** `4aa6725e2bcd72036ca28930b737bd0c71de85ae`
+-   **比べる commit:** `d33a92c50a103b929f87eb4387f34a9e0e8ba034`
+-   **終了コード:** 0
+-   **出力:**
+
+```text
+OK section-present
+OK additions-only (base 4aa6725e2bcd72036ca28930b737bd0c71de85ae, commit d33a92c50a103b929f87eb4387f34a9e0e8ba034)
+Added lines:
+- **Duties.** Within the role of each place's criterion:
+  - judge again whether each place left out meets a criterion, and do not
+    take the session's reason for leaving it out as given;
+  - where the change alters a decision or a value, search the whole range
+    for text that still states the old one;
+  - confirm each claim about how an outside tool, API, or service behaves by
+    a local experiment outside the work tree where one is possible, within
+    the constraints above (no network, no real service), and by the role's
+    other sources otherwise; when a claim cannot be confirmed locally, say
+    so in the finding;
+  - try to build an input that makes a check or a test pass when it should
+    fail;
+  - for each choice the documents do not settle, trace whether a human's
+    answer to it is recorded;
+  - set each finding's severity by how grave its possible consequence is.
+- **Nothing after the range's end.** Read no information later than END of
+  RANGE: not the `origin/main` or `main` ref or another branch's ref, and no
+  commit that is not END or an ancestor of it (a commit before START, such as
+  the merge-base's tree or an earlier commit of the same PR, may be read).
+  Read the prior documents and the ADRs in the work tree, which holds END's
+  content.
+```
 
 ## 8. 完了基準 (Success Criteria)
 
