@@ -456,7 +456,7 @@ var (
 		{
 			reviewer: "sourcery-ai",
 			profile:  "sourcery",
-			mode:     "auto+manual",
+			mode:     "manual",
 			post:     "@sourcery-ai review",
 			accepted: []string{"@sourcery-ai review", "@sourceryai review"},
 		},
@@ -738,7 +738,7 @@ func TestContextReviewerRowsMalformed(t *testing.T) {
 	listLine := contextLine(t, doc, reviewerListRow)
 	rejectedLine := contextLine(t, doc, rejectedMentionsRow)
 	crRow := "| `coderabbitai` | `coderabbit` | `manual` | `@coderabbitai review` | `@coderabbitai review` |"
-	sourceryRow := "| `sourcery-ai` | `sourcery` | `auto+manual` | `@sourcery-ai review` | `@sourcery-ai review`, `@sourceryai review` |"
+	sourceryRow := "| `sourcery-ai` | `sourcery` | `manual` | `@sourcery-ai review` | `@sourcery-ai review`, `@sourceryai review` |"
 	listRow := func(value string) string { return "| " + reviewerListRow + " | " + value + " |" }
 	rejectedRowLine := func(value string) string { return "| " + rejectedMentionsRow + " | " + value + " |" }
 	const desc = " — the automated reviewers"
@@ -777,11 +777,11 @@ func TestContextReviewerRowsMalformed(t *testing.T) {
 		{"pr_reviewers_heading_missing", "\n" + prReviewersHeading + "\n", "\n### Other table\n", []reviewerRowProblem{problemPRReviewersTable}},
 		{"pr_reviewers_row_missing", sourceryRow + "\n", "", []reviewerRowProblem{problemPRReviewersTable}},
 		{"pr_reviewers_bad_login", crRow, "| `coderabbitai[bot]` | `coderabbit` | `manual` | `@coderabbitai review` | `@coderabbitai review` |", []reviewerRowProblem{problemPRReviewerLogin}},
-		{"pr_reviewers_dup_login", sourceryRow, "| `coderabbitai` | `sourcery` | `auto+manual` | `@sourcery-ai review` | `@sourcery-ai review`, `@sourceryai review` |", []reviewerRowProblem{problemPRReviewerLogin}},
+		{"pr_reviewers_dup_login", sourceryRow, "| `coderabbitai` | `sourcery` | `manual` | `@sourcery-ai review` | `@sourcery-ai review`, `@sourceryai review` |", []reviewerRowProblem{problemPRReviewerLogin}},
 		{"pr_reviewers_bad_profile", crRow, "| `coderabbitai` | `unknown` | `manual` | `@coderabbitai review` | `@coderabbitai review` |", []reviewerRowProblem{problemPRReviewerProfile}},
-		{"pr_reviewers_dup_profile", sourceryRow, "| `sourcery-ai` | `coderabbit` | `auto+manual` | `@sourcery-ai review` | `@sourcery-ai review`, `@sourceryai review` |", []reviewerRowProblem{problemPRReviewerProfile}},
+		{"pr_reviewers_dup_profile", sourceryRow, "| `sourcery-ai` | `coderabbit` | `manual` | `@sourcery-ai review` | `@sourcery-ai review`, `@sourceryai review` |", []reviewerRowProblem{problemPRReviewerProfile}},
 		{"pr_reviewers_bad_mode", crRow, "| `coderabbitai` | `coderabbit` | `auto` | `@coderabbitai review` | `@coderabbitai review` |", []reviewerRowProblem{problemPRReviewerMode}},
-		{"pr_reviewers_post_not_in_accepted", sourceryRow, "| `sourcery-ai` | `sourcery` | `auto+manual` | `@sourcery-ai review` | `@sourceryai review` |", []reviewerRowProblem{problemPRReviewerRequest}},
+		{"pr_reviewers_post_not_in_accepted", sourceryRow, "| `sourcery-ai` | `sourcery` | `manual` | `@sourcery-ai review` | `@sourceryai review` |", []reviewerRowProblem{problemPRReviewerRequest}},
 		{"pr_reviewers_unknown_mention", crRow, "| `coderabbitai` | `coderabbit` | `manual` | `@other-bot review` | `@other-bot review` |", []reviewerRowProblem{problemPRReviewerRequest}},
 		{"pr_reviewers_mention_not_first", crRow, "| `coderabbitai` | `coderabbit` | `manual` | `review @coderabbitai` | `review @coderabbitai` |", []reviewerRowProblem{problemPRReviewerRequest}},
 		{"pr_reviewers_values_changed", crRow, "| `other-bot` | `coderabbit` | `manual` | `@coderabbitai review` | `@coderabbitai review` |", []reviewerRowProblem{problemPRReviewersValues}},
