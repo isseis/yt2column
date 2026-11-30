@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-11-30 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-11-30 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 設計の全体像 (Design Overview)
@@ -127,3 +127,7 @@ N/A（簡易な進め方。新たな実行時処理フローの追加はなく�
 
 - 将来、別タスクで `fixprguard` のプロトコル番号を上げる機会があれば、その際に `review-state` の `autoReview` フィールド・`AutoReview`/`AutoReviewState` 型・依頼 0 件時の CheckRun 読み取りをまとめて整理できる。
 - 万一、Sourcery 側のラベル許可リスト設定の下でラベルなし PR への `@sourcery-ai review` が通らないことが実運用で判明した場合は、後続タスクで Sourcery 側の設定変更または手動依頼時のラベル付与を検討する。
+
+## 変更履歴
+
+- 2026-11-30 承認（isseis、#1236）

@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `simple` |
 | Created | 2026-11-30 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-11-30 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -157,3 +157,7 @@ PR レビュー体制の決定変更を [ADR-0013](../../dev/adr/0013-review-set
 - **手動の PR レビュー（manual PR review）:** 依頼のコメントで始まる CodeRabbit または Sourcery AI の PR レビュー。
 - **完了の印（completion marker）:** 手動の PR レビューがあるコミットまでのレビューを終えたことを示す CheckRun の値（`fixprguard review-state` の `markers`）。
 - **自動の PR レビュー（automatic PR review）:** 依頼のコメントなしに push を契機として行われる PR レビュー。本タスク以降、`/runpr` は待機も表示も行わず、`fixprguard review-state` の `autoReview` 出力は無視する。
+
+## 変更履歴
+
+- 2026-11-30 承認（isseis、#1236）

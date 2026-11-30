@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-11-30 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-11-30 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 実装概要 (Implementation Overview)
@@ -209,3 +209,7 @@ Path diff:
 ## 9. 次のステップ (Next Steps)
 
 - 本 3 文書 PR（`01_requirements.md`・`02_architecture.md`・`03_implementation_plan.md`・`ADR-0013`）のレビューと承認・マージ後、`/runplan 0138` を実行してフェーズ 1 を実装する。
+
+## 変更履歴
+
+- 2026-11-30 承認（isseis、#1236）
