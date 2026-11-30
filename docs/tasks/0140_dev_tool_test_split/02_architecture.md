@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-11-30 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-11-30 |
+| Reviewer | isseis |
 | Comments | - |
 
 本書は [01_requirements.md](01_requirements.md) の設計である。用語（起点、製品側と開発側のパッケージ、製品側だけのパッケージ、開発側だけのパッケージ、共有のパッケージ、テストの補助のパッケージ、スクリプトのテスト、文書ガード）は要件定義書の §6 のとおりに使う。規則 R1〜R7 は要件定義書の F-001 の表を指す。コードの位置は `origin/main`（`4d6e3a00`）で確かめた。
@@ -985,3 +985,7 @@ CI の全体での流れ（2.3 の図）には、次の点が加わる。
 | H-06 | 製品側の手元用のターゲットは、`make test` と同じく `make test-parse-norace` をレシピの中から呼ぶ（1.2・3.8） |
 | H-07 | `go list` で境界を確かめるテストを `internal/testsplit` に置き、`doc-guard` で走らせる（1.2・3.9）。テストのファイルを含めて、製品側のジョブのパッケージが開発側だけのパッケージを、開発側のジョブのパッケージが製品側だけのパッケージを取り込まないことを確かめる |
 | H-08 | 共有のパッケージとテストの補助のパッケージの割り当ての規則と、設計の時点の割り当てを 3.2 に置いた。`internal/cachelock` は製品側のジョブに置く。`cmd/yt2column` の取り込みは移動で、`internal/llm/devfake` の取り込みは `MustPackagePath` で除く（3.2）。`internal/pricing/testutil` は `go list -tags test ./...` が列挙するので、製品側のジョブの一覧に入る |
+
+## 変更履歴
+
+- 2026-11-30 承認（isseis、#1245）
