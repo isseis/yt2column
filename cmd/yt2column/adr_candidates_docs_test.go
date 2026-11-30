@@ -3,8 +3,6 @@
 package main
 
 import (
-	"bytes"
-	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -14,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/isseis/yt2column/internal/decide"
 	"github.com/isseis/yt2column/internal/doctestutil"
 )
 
@@ -130,27 +127,7 @@ func (f *acFixture) run(bash scriptBash, args []acArg, opts scriptRunOptions) sc
 
 func (f *acFixture) runDecide(files []string, opts scriptRunOptions) scriptRun {
 	f.t.Helper()
-	// Resolve refs/remotes/origin/main to an OID if present (even if blob/tree)
-	// so decide.Run exercises its commit verification on non-commit refs as well.
-	cmd := exec.Command("git", "--no-replace-objects", "rev-parse", "--verify", "--quiet", "refs/remotes/origin/main")
-	cmd.Dir = f.repo
-	cmd.Env = f.env()
-	om := ""
-	if out, err := cmd.Output(); err == nil {
-		om = strings.TrimSpace(string(out))
-	}
-	var stdout, stderr bytes.Buffer
-	code := decide.Run(context.Background(), decide.Invocation{
-		OriginMain: om,
-		Args:       append([]string{"adr-candidates"}, files...),
-		Dir:        filepath.Join(f.repo, filepath.FromSlash(opts.dir)),
-		Path:       os.Getenv("PATH"),
-		Home:       f.home,
-		TmpDir:     f.tmp,
-		Stdout:     &stdout,
-		Stderr:     &stderr,
-	})
-	return scriptRun{code: code, stdout: stdout.String(), stderr: stderr.String()}
+	return f.runDecideTool(f.originMainOID(), append([]string{"adr-candidates"}, files...), opts)
 }
 
 // header is the first line of a run with arguments.

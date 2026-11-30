@@ -69,16 +69,16 @@ const (
 
 var adrCandidatesGitOverrides = []string{
 	"-c", "core.untrackedCache=false",
-	"-c", "core.attributesFile=/dev/null",
+	"-c", cfgNoAttributesFile,
 	"-c", "core.autocrlf=false",
 	"-c", "core.eol=lf",
 	"-c", "core.safecrlf=false",
 	"-c", "core.bigFileThreshold=512m",
 	"-c", "core.sparseCheckout=false",
-	"-c", "diff.relative=false",
+	"-c", cfgNoRelativeDiff,
 	"-c", "diff.ignoreSubmodules=none",
 	"-c", "submodule.recurse=false",
-	"-c", "advice.graftFileDeprecated=false",
+	"-c", cfgNoGraftAdvice,
 }
 
 func runADRCandidates(ctx context.Context, inv Invocation, args []string) (int, error) {

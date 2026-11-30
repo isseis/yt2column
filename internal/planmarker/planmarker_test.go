@@ -285,3 +285,45 @@ func TestReadCheckbox(t *testing.T) {
 		}
 	}
 }
+
+func TestIsMarkerHeading(t *testing.T) {
+	t.Parallel()
+
+	raw := readTestdata(t, "marker_headings.txt")
+	for i, line := range bytes.Split(bytes.TrimSuffix(raw, []byte("\n")), []byte("\n")) {
+		want, heading, found := bytes.Cut(line, []byte("|"))
+		if !found || (string(want) != "yes" && string(want) != "no") {
+			t.Fatalf("marker_headings.txt line %d malformed: %q", i+1, line)
+		}
+		if got := planmarker.IsMarkerHeading(heading); got != (string(want) == "yes") {
+			t.Errorf("line %d (%q): IsMarkerHeading = %v, want %s", i+1, heading, got, want)
+		}
+		// Trailing spaces and tabs keep a marker heading one. They are added
+		// here because the repository's hooks strip them from the file.
+		if string(want) == "yes" {
+			padded := append(bytes.Clone(heading), " \t"...)
+			if !planmarker.IsMarkerHeading(padded) {
+				t.Errorf("line %d with trailing white space (%q): IsMarkerHeading = false, want yes", i+1, padded)
+			}
+		}
+	}
+}
+
+// TestCheckboxLabel checks that each kind's label, written as an unchecked
+// checkbox line, reads back as that kind, and that CheckboxNone has no label.
+func TestCheckboxLabel(t *testing.T) {
+	t.Parallel()
+
+	for _, kind := range []planmarker.Checkbox{
+		planmarker.CheckboxGreenGate, planmarker.CheckboxPRCreated,
+		planmarker.CheckboxPRMerged, planmarker.CheckboxNextBranch,
+	} {
+		label := planmarker.CheckboxLabel(kind)
+		if gotKind, gotMark, ok := planmarker.ReadCheckbox(append([]byte("- [ ] "), label...)); gotKind != kind || gotMark != ' ' || !ok {
+			t.Errorf("CheckboxLabel(%v) = %q reads back as (%v, %q, %v)", kind, label, gotKind, gotMark, ok)
+		}
+	}
+	if label := planmarker.CheckboxLabel(planmarker.CheckboxNone); label != nil {
+		t.Errorf("CheckboxLabel(CheckboxNone) = %q, want nil", label)
+	}
+}

@@ -21,6 +21,27 @@ import (
 // concern.
 const reviewRecordsPath = "../../.claude/commands/_lib/review-records.sh"
 
+// runReviewRecords runs the review records script with bash and decide's
+// review-records subcommand on the same arguments, the commit
+// refs/remotes/origin/main names standing for the one the launcher resolves.
+// It fails t unless both print the same standard output, both exit 0 or both
+// exit with another status, and both write to standard error or neither
+// does, and returns the script's run, so every case of the script's tables
+// checks decide as well. opts.extraEnv reaches the script only; decide reads
+// no environment of its own.
+func (f *gitFixture) runReviewRecords(bash scriptBash, args []string, opts scriptRunOptions) scriptRun {
+	f.t.Helper()
+	scriptRes := f.runScript(bash, reviewRecordsPath, args, opts)
+	decideRes := f.runDecideTool(f.originMainOID(), append([]string{"review-records"}, args...), opts)
+	if decideRes.stdout != scriptRes.stdout || (decideRes.code == 0) != (scriptRes.code == 0) {
+		f.t.Fatalf("decide.Run mismatch vs review-records.sh for %q:\n  script: %v\n  decide: %v", args, scriptRes, decideRes)
+	}
+	if (decideRes.stderr == "") != (scriptRes.stderr == "") {
+		f.t.Fatalf("decide.Run stderr presence mismatch vs review-records.sh for %q:\n  script: %v\n  decide: %v", args, scriptRes, decideRes)
+	}
+	return scriptRes
+}
+
 // The fixture's plans: one with PR markers and one without. Their contents
 // are the samples under testdata/review_records/.
 const (
@@ -118,7 +139,7 @@ func (f *rrFixture) probe(build func(s *rrFixture)) string {
 	f.t.Helper()
 	s := f.sibling()
 	build(s)
-	run := s.runScript(s.bash, reviewRecordsPath, append([]string{"cross-check"}, rrFable(s, "launch")...), scriptRunOptions{})
+	run := s.runReviewRecords(s.bash, append([]string{"cross-check"}, rrFable(s, "launch")...), scriptRunOptions{})
 	first, _, _ := strings.Cut(run.stdout, "\n")
 	return first
 }
@@ -937,7 +958,7 @@ func checkConfigScenarios(t *testing.T, name string, bash scriptBash, form strin
 					func(bt *testing.T, dir string) rrBeforeRun {
 						f := rrFixtureOverGroupAt(bt, group, dir, form, forms, contextDoc)
 						args := append([]string{mode}, group.Value().args...)
-						want := f.runScript(bash, reviewRecordsPath, args, scriptRunOptions{})
+						want := f.runReviewRecords(bash, args, scriptRunOptions{})
 						if prefix := base(f); want.code != 0 || !strings.HasPrefix(want.stdout, prefix) {
 							bt.Fatalf("without a setting the script did not print %q, so the scenarios of %s checks nothing: %v", prefix, name, want)
 						}
@@ -958,7 +979,7 @@ func checkConfigScenarios(t *testing.T, name string, bash scriptBash, form strin
 				if after := f.git(s.plain...); after == plainBefore {
 					t.Fatalf("%s does not change plain git's output %q, so the scenario checks nothing", s.name, plainBefore)
 				}
-				if got := f.runScript(bash, reviewRecordsPath, args, scriptRunOptions{}); got != want {
+				if got := f.runReviewRecords(bash, args, scriptRunOptions{}); got != want {
 					t.Errorf("with %s set the script printed %v, without it %v", s.name, got, want)
 				}
 			})
@@ -1021,7 +1042,7 @@ func runRRCases(t *testing.T, bash scriptBash, mode, failOut, form string, forms
 			if c.env != nil {
 				opts.extraEnv = c.env(f)
 			}
-			run := f.runScript(bash, reviewRecordsPath, args, opts)
+			run := f.runReviewRecords(bash, args, opts)
 			if c.want == nil {
 				if run.code != 1 || run.stdout != failOut || run.stderr == "" {
 					t.Errorf("got %v, want exit 1, output %q alone, and a diagnostic", run, failOut)
@@ -1412,7 +1433,7 @@ func TestReviewRecordsMode(t *testing.T) {
 	for _, bash := range scriptBashes(t) {
 		for _, mode := range [][]string{nil, {"Coverage"}, {"Unreviewed"}, {"Cross-check"}, {"Fable"}, {"Review-range"}} {
 			f := newRRFixture(t, "")
-			run := f.runScript(bash, reviewRecordsPath, mode, scriptRunOptions{})
+			run := f.runReviewRecords(bash, mode, scriptRunOptions{})
 			if run.code != 1 || run.stdout != "" || run.stderr == "" {
 				t.Errorf("%s with mode %q: got %v, want exit 1, no output, and a diagnostic", bash.name, mode, run)
 			}
@@ -2431,7 +2452,7 @@ func TestReviewRecordsCrossCheck(t *testing.T) {
 						f.forms = forms
 						c1 := f.work("c1")
 						f.record("record", f.crossCheckRun(f.mb, c1, tc.model))
-						run := f.runScript(bash, reviewRecordsPath, append([]string{"cross-check"}, rrFable(f, "launch")...), scriptRunOptions{})
+						run := f.runReviewRecords(bash, append([]string{"cross-check"}, rrFable(f, "launch")...), scriptRunOptions{})
 						want := "MISSING " + f.mb + "\n"
 						if tc.valid {
 							want = "VALID\n"
@@ -2452,7 +2473,7 @@ func TestReviewRecordsCrossCheck(t *testing.T) {
 						f.forms = forms
 						c1 := f.work("c1")
 						f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"))
-						run := f.runScript(bash, reviewRecordsPath, append([]string{"cross-check"}, rrFable(f, "launch")...), scriptRunOptions{})
+						run := f.runReviewRecords(bash, append([]string{"cross-check"}, rrFable(f, "launch")...), scriptRunOptions{})
 						checkOverlapRun(t, run, tc)
 					})
 				}
@@ -2468,7 +2489,7 @@ func TestReviewRecordsCrossCheck(t *testing.T) {
 					f.forms = forms
 					c1 := f.work("c1")
 					f.record("record", f.crossCheckRun(f.mb, c1, "claude-opus-5-5-medium"))
-					run := f.runScript(bash, reviewRecordsPath, append([]string{"cross-check"}, rrFable(f, "launch")...), scriptRunOptions{})
+					run := f.runReviewRecords(bash, append([]string{"cross-check"}, rrFable(f, "launch")...), scriptRunOptions{})
 					if run.code != 0 || run.stdout != "VALID\n" || run.stderr != "" {
 						t.Errorf("got %v, want exit 0, stdout VALID, empty stderr", run)
 					}
@@ -2513,7 +2534,7 @@ func TestReviewRecordsCrossCheck(t *testing.T) {
 						f.forms = forms
 						c1 := f.work("c1")
 						f.record("record", f.crossCheckRun(f.mb, c1, "claude-opus-5-5-medium"))
-						run := f.runScript(bash, reviewRecordsPath, append([]string{"cross-check"}, rrFable(f, "launch")...), scriptRunOptions{})
+						run := f.runReviewRecords(bash, append([]string{"cross-check"}, rrFable(f, "launch")...), scriptRunOptions{})
 						if run.code != 1 || run.stdout != "MISSING\n" || !strings.Contains(run.stderr, tc.wantStderr) {
 							t.Errorf("got %v, want exit 1, stdout MISSING, stderr containing %q", run, tc.wantStderr)
 						}
@@ -2533,7 +2554,7 @@ func TestReviewRecordsCrossCheck(t *testing.T) {
 					f.commit("add symlinked context")
 					f.mb = f.head()
 					f.git("update-ref", "refs/remotes/origin/main", f.mb)
-					run := f.runScript(bash, reviewRecordsPath, append([]string{"cross-check"}, rrFable(f, "launch")...), scriptRunOptions{})
+					run := f.runReviewRecords(bash, append([]string{"cross-check"}, rrFable(f, "launch")...), scriptRunOptions{})
 					if run.code != 1 || run.stdout != "MISSING\n" || !strings.Contains(run.stderr, "not a regular file") {
 						t.Errorf("got %v, want exit 1, stdout MISSING, stderr containing %q", run, "not a regular file")
 					}
@@ -2790,7 +2811,7 @@ func TestReviewRecordsReviewRange(t *testing.T) {
 					f := newRRFixtureWithContext(t, form, contextDoc)
 					f.forms, f.bash = forms, bash
 					args := c.setup(f)
-					got := f.runScript(bash, reviewRecordsPath, append([]string{"review-range"}, args...), scriptRunOptions{})
+					got := f.runReviewRecords(bash, append([]string{"review-range"}, args...), scriptRunOptions{})
 					if c.want == nil {
 						if got.code != 1 || got.stdout != "FAIL\n" || got.stderr == "" || !strings.Contains(got.stderr, c.wantStderr) {
 							t.Errorf("got %v, want exit 1, output FAIL alone, and a diagnostic", got)
@@ -2802,7 +2823,7 @@ func TestReviewRecordsReviewRange(t *testing.T) {
 						t.Fatalf("got %v, want output %q and exit 0", got, want)
 					}
 					judge := func(entry string) string {
-						run := f.runScript(bash, reviewRecordsPath, []string{"cross-check", entry, args[0], args[1], args[2]}, scriptRunOptions{})
+						run := f.runReviewRecords(bash, []string{"cross-check", entry, args[0], args[1], args[2]}, scriptRunOptions{})
 						if run.code != 0 {
 							t.Fatalf("cross-check %s: got %v, want exit 0", entry, run)
 						}
@@ -2896,7 +2917,7 @@ func TestCrossCheckKindTable(t *testing.T) {
 		side := doctestutil.StripBackticks(row[sideCol])
 		f := newRRFixture(t, form)
 		f.work("c1")
-		run := f.runScript(bash, reviewRecordsPath, []string{"cross-check", "launch", f.head(), rrMarkersPlan, side}, scriptRunOptions{})
+		run := f.runReviewRecords(bash, []string{"cross-check", "launch", f.head(), rrMarkersPlan, side}, scriptRunOptions{})
 		if run.code != 0 {
 			t.Errorf("PR kind %s names the side %q, which the cross-check mode rejects: %v", command, side, run)
 		}

@@ -793,10 +793,10 @@ bash <launcher> --run <run-id> <origin-main-commit> review-records coverage <LAS
 | `.claude/commands/_lib/decide-launcher.sh` | 新規 | 取り出し・環境の隔離・ビルド・実行・後始末と、終了コードの区別（3.1） | PR-1 |
 | `cmd/decide/main.go` | 新規 | 内部の引数と 3 つの環境変数を読み、`internal/decide.Run` を呼んで終わる | PR-1 |
 | `internal/decide/`（入口・git の読み方・表の読み方・3 つの判定のファイル） | 新規 | サブコマンドの振り分けと判定と、契約の本文（3.2、決定 17） | PR-1（`review-records` は PR-2） |
-| `internal/planmarker/` | 新規 | 3.3 の読み方 | PR-1 |
+| `internal/planmarker/` | 新規 | 3.3 の読み方 | PR-1（`review-records` が使う PR マーカーの見出しとチェックボックスのラベルの読み取りは PR-2） |
 | `internal/decide/*_test.go`・`internal/planmarker/*_test.go` | 新規 | 判定と読み方の単体テスト | PR-1・PR-2 |
 | `cmd/yt2column/` の起動スクリプトのテストのファイル（名前は計画で決める） | 新規 | 起動スクリプトのテスト、本物の `decide` のビルドと実行、取り出す一覧と依存の一致（7.2） | PR-1 |
-| `cmd/yt2column/review_records_test.go`・`high_review_decision_test.go`・`adr_candidates_docs_test.go`・`harness_mapping_cases_test.go`・`test_helpers_bash.go` | 変更 | 3.7 のとおり | PR-1〜PR-3 |
+| `cmd/yt2column/review_records_test.go`・`high_review_decision_test.go`・`adr_candidates_docs_test.go`・`harness_mapping_cases_test.go`・`test_helpers_bash.go`・`test_helpers_gitfixture.go` | 変更 | 3.7 のとおり（`test_helpers_gitfixture.go` には、一致の確かめで `decide.Run` を走らせる補助を置く） | PR-1〜PR-3 |
 | `.claude/commands/_lib/review-records.sh`・`high-review-decision.sh`・`adr-correction-candidates.sh` | 削除 | — | PR-3 |
 | `.claude/commands/_lib/decide-tool.md` | 新規 | 判定のツールの呼び出しの 3 行、コマンドの実行の名前（`--run`）の決め方と渡し方、終了コード `3` の読み方（3.5.1、決定 21） | PR-3 |
 | `.claude/commands/_lib/task-pr-handoff.md`・`cross-check-review.md`・`high-review.md`、`.claude/commands/runpr.md`・`fixpr.md`・`crosscheck.md` | 変更 | 呼び出しの形と、ビルドの失敗の扱い（3.5）。スクリプトの注記を指す文（3.2.1） | PR-3 |
