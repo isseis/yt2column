@@ -4,12 +4,12 @@
 
 | Item | Value |
 |---|---|
-| Status | `approved` |
+| Status | `draft` |
 | Process | `full` |
 | Created | 2026-11-30 |
-| Review date | 2026-11-30 |
-| Reviewer | isseis |
-| Comments | - |
+| Review date | - |
+| Reviewer | - |
+| Comments | 決定の変更で draft に戻した：スクリプトのテストに、それが使うフィクスチャを確かめるテストを含めた |
 
 ## 1. 概要 (Overview)
 
@@ -56,6 +56,7 @@
 - **名前を変えたファイルの両方の名前と、制御文字を含むパスをそのまま分類する:** 今の通常の分類（`.github/workflows/ci.yml:40-49`）は名前の変更を 1 つの名前で数え、制御文字を含むパスを引用符で囲んで比べる。本タスクの分類は、拡張のジョブの分類（`.github/workflows/ci.yml:59-72`）と同じく両方の名前で数え、パスをそのまま比べる。フェイルセーフの目的に合い、2 つの分類の扱いがそろうためである。人がこの推奨のとおりに選んだ。ADR: なし（分類の入力の扱いで、ADR-0057 の決定の内側にある）。
 - **スクリプトのテストを振る舞いで定め、実装はタスク 0137 の後に始める:** 承認済みの [0137 要件定義書](../0137_decision_script_language/01_requirements.md) は、`review-records.sh`・`high-review-decision.sh`・`adr-correction-candidates.sh` を `origin/main` からビルドする Go の判定のツールへ移し、それらを走らせる `cmd/yt2column` のテストを、移したツールを確かめるものに改める。0137 が入ると、スクリプトのテストの一部はツールのテストになり、§1 の約 320 コア秒の計測は当たらなくなる。それでも、製品だけの PR でそれらを走らせない理由は変わらない。そこで、スクリプトのテストをファイルの一覧ではなく振る舞い（§6）で定め、0137 の前でも後でも要件が成り立つようにする。実装は 0137 の後に始め、そのときのテストに当てはめる。0137 を待ってから決め直す案は、要件の判断が計測の値に依らないので採らない。人がこの推奨のとおりに選んだ。0137 の設計は、起動スクリプト（`.claude/commands/_lib/decide-launcher.sh`）のテストを、`.claude/` だけを変える PR で `doc-guard` が走らせるように `cmd/yt2column` に置く（[0137 設計書](../0137_decision_script_language/02_architecture.md) §3.7 の「CI の分類」、§7.2）。このテストも `.claude/` の下のスクリプトを走らせるので、本書のスクリプトのテストに当たり、開発側のパッケージへ移る。本書はこの置き場所の決定を置き換える。0137 が置き場所で得ようとした「`.claude/` だけを変える PR で走る」ことは、R2 で開発側のジョブが走るので保たれる。ADR: なし（タスクの順序と語の定め方で、ADR-0057 の決定を変えない）。
 - **呼び出しの箇所のガードは `doc-guard` に残す:** スクリプトのテストのファイルには、判定のスクリプトを `origin/main` の写しとしてだけ走らせることを確かめるガード（`TestReviewRecordsCallSite`・`TestHighReviewDecisionCallSite`・`TestADRCorrectionCandidatesCallSite`）が同居する。これらは `.claude/commands/` と `.agents/skills/` のすべての `.md` を読む（`internal/doctestutil/protocol.go:112-131` の `CommandDocs`）。`.agents/skills/` の `SKILL.md` は R6 の非コードなので、開発側のジョブで走らせると、`SKILL.md` だけを変えた PR でガードが走らない。そこで、これらをスクリプトのテストに含めず、今のとおり `doc-guard` ですべての PR に走らせる。文書を読むだけの軽いテストである。`.agents/` も開発側にする案は、R2 を広げ、ガードを走らせる PR を減らすので採らない。人がこの推奨のとおりに選んだ。ADR: なし（ADR-0016 の決定のとおりで、例外の範囲を狭めるだけである）。
+- **フィクスチャを確かめるテストをスクリプトのテストに含める（設計の際に変えた）:** `fixture_snapshot_test.go` の 2 つのテストは、スクリプトのテストが共有する git のフィクスチャを確かめるが、スクリプトは走らせないので、振る舞いの定め（§6）ではスクリプトのテストに当たらず、AC-26 で `doc-guard` に残すことになっていた。その組み立ては、スクリプトのテストと一緒に `doc-guard` の外へ移る `review_records_test.go` などにあり、残すには組み立てを補助のパッケージへ切り出す大きなリファクタリングが要る。読む文書は `.claude/` の下だけなので、R2 で開発側のジョブが走れば足りる。そこで §6 の定めに加えた。人がこの推奨のとおりに選んだ（2026-11-30、[02_architecture.md](02_architecture.md)「設計の際に決めたこと（2026-11-30）」）。ADR: [ADR-0016](../../dev/adr/0016-document-test-policy.md) を更新する（例外の範囲を広げるため）。
 - **ディレクトリは組み替えず、製品側と開発側の境界は依存の規則で守る:** 開発ツールのパッケージを 1 つのディレクトリ（例えば `dev/`）の下に集め、製品側と開発側をパスで示す案は採らない。この案では、Go の `internal` の規則によって製品が開発ツールを取り込めなくなり、開発側をパスの先頭で選べる。しかし、組み替えても走るテストは変わらないので、CI の時間は減らない。共有のパッケージがあるので、製品側を決めるにはやはり依存のグラフが要る。費用は大きい。開発ツールの Go のファイル 255 個を移し、タスクの文書の外の 192 個のファイルにある 602 か所のパスの参照を直す（2026-11-30 の計測）。プロトコル番号を宣言する場所（`internal/<name>/` の直下。`CLAUDE.md` の「Protocol numbers」）は、`mergepr` のマージの確かめと `/mergemain` の取り込みが読むので、道具の契約も変わる。並行するタスクの PR は、Go のファイルの衝突で取り込みが止まる。組み替えで得たい境界の保証は、依存の規則で得る（`design_handoff.md` の H-07）。将来も組み替えを予定しないが、見直す条件を ADR に置く。人がこの推奨のとおりに選んだ。ADR: [ADR-0057](../../dev/adr/0057-product-dev-test-split.md)。
 
 ## 2. 目的とスコープ (Goals and Scope)
@@ -239,7 +240,7 @@
 - **テストの補助のパッケージ:** `go list -tags test ./...` が列挙するが、どちらの側のパッケージでもないもの（`internal/doctestutil`・`internal/*/testutil` など）。
 - **両方の側に当たるファイル:** F-001 の表の R1・R3・R7 のファイル。共有のパッケージとは別の語である。
 - **非コード:** F-001 の表の R6 のファイル。どちらの側のテストも lint も走らせない。
-- **スクリプトのテスト:** 実装の時点の `cmd/yt2column` のテストのうち、`.claude/` の下のスクリプト、タスク 0137 の判定のツール、または `.claude/` の下の文書の中のシェルのブロックを走らせて、その振る舞いを確かめるもの。`origin/main`（`c33f3a53`）では、`review_records_test.go`・`high_review_decision_test.go`（`harness_mapping_cases_test.go` の表を使う）・`adr_candidates_docs_test.go`・`cross_check_state_docs_test.go` のテストがこれに当たる。同じファイルにある呼び出しの箇所のガード（`TestReviewRecordsCallSite`・`TestHighReviewDecisionCallSite`・`TestADRCorrectionCandidatesCallSite`）、`internal/chief` の `TestMarkerReadingMatchesDecisionScript`、`cmd/yt2column/fixpr_docs_test.go` の `TestFixprPhase6CountFilter` は含まない。
+- **スクリプトのテスト:** 実装の時点の `cmd/yt2column` のテストのうち、`.claude/` の下のスクリプト、タスク 0137 の判定のツール、または `.claude/` の下の文書の中のシェルのブロックを走らせて、その振る舞いを確かめるもの。`origin/main`（`c33f3a53`）では、`review_records_test.go`・`high_review_decision_test.go`（`harness_mapping_cases_test.go` の表を使う）・`adr_candidates_docs_test.go`・`cross_check_state_docs_test.go` のテストがこれに当たる。スクリプトのテストが共有して使うフィクスチャを確かめるテストも、スクリプトを走らせないが、スクリプトのテストに含める（`origin/main`（`c33f3a53`）では `fixture_snapshot_test.go` の `TestFixtureSnapshotsMatchRebuilt`・`TestGitFixtureDisablesAutoMaintenance`）。同じファイルにある呼び出しの箇所のガード（`TestReviewRecordsCallSite`・`TestHighReviewDecisionCallSite`・`TestADRCorrectionCandidatesCallSite`）、`internal/chief` の `TestMarkerReadingMatchesDecisionScript`、`cmd/yt2column/fixpr_docs_test.go` の `TestFixprPhase6CountFilter` は含まない。
 - **文書ガード:** 文書を読み、その値や構造をコードや設定と照合する Go のテスト。`doc-guard` ジョブが走らせる。スクリプトのテストは文書も読むが、[ADR-0016](../../dev/adr/0016-document-test-policy.md) の例外として `doc-guard` の外で走る。
 - **開発側と開発ツール:** 「開発ツール」は `docs/translation_glossary.md` の定義（`cmd/<名前>` と `internal/<名前>` の組で作る Go 製 CLI ツール）のとおりに使い、スクリプトのテストのパッケージを含む広い範囲は「開発側」と呼ぶ。
 - 用語は `docs/translation_glossary.md` と統一する。
@@ -247,3 +248,4 @@
 ## 変更履歴
 
 - 2026-11-30 承認（isseis、#1241）
+- 2026-11-30 draft への戻し：スクリプトのテストに、それが使うフィクスチャを確かめるテストを含めた（#未記入）
