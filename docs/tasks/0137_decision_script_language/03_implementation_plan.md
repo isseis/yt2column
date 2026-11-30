@@ -198,13 +198,13 @@ PR-3 の実装で、次のことを人と決めた（`/runplan` のセッショ�
 
 **変更するファイル:** `.claude/commands/_lib/decide-tool.md`（新規）、`.claude/commands/_lib/task-pr-handoff.md`、`.claude/commands/_lib/cross-check-review.md`、`.claude/commands/_lib/high-review.md`、`.claude/commands/runpr.md`、`.claude/commands/fixpr.md`、`.claude/commands/crosscheck.md`、`.claude/commands/_context.md`、`.claude/commands/_lib/pr-review-escalation.md`、`.claude/commands/_lib/local-cli-review.md`、`.claude/commands/runplan.md`、`.claude/commands/_lib/review-records.sh`（削除）、`.claude/commands/_lib/high-review-decision.sh`（削除）、`.claude/commands/_lib/adr-correction-candidates.sh`（削除）、`cmd/yt2column/review_records_test.go`、`cmd/yt2column/high_review_decision_test.go`、`cmd/yt2column/adr_candidates_docs_test.go`
 
--   [x] `.claude/commands/_lib/decide-tool.md` を作成し、3 行の呼び出し形、`--run <run-id>` の命名と 1 回のコマンド実行内での共有規則、終了コード `3` の停止規則と 4 つの理由（`no-go`・`temp-dir`・`exec`・`go-build`）の対処を記載する（設計書 3.5.1・3.5.2）。
+-   [x] `.claude/commands/_lib/decide-tool.md` を作成し、3 行の呼び出し形、`--run <command-run>` の命名と 1 回のコマンド実行内での共有規則、終了コード `3` の停止規則と 4 つの理由（`no-go`・`temp-dir`・`exec`・`go-build`）の対処を記載する（設計書 3.5.1・3.5.2）。
 -   [x] 7 つの呼び出し元（`task-pr-handoff.md` 2 箇所、`cross-check-review.md`、`high-review.md`、`runpr.md`、`fixpr.md`、`crosscheck.md`）を設計書 3.5.1・3.5.2 のとおり切り替える（差分は AC-09 の 4 種類に限り、`fixpr.md` には `--no-replace-objects` を足す）。
 -   [x] `_context.md`（`:97`・`:158`・`:170`・`:202`・`:222`・`:240`・`:243`）・`pr-review-escalation.md:64`・`local-cli-review.md:332`・`runplan.md`（`:137`・`:173`・`:310`）・`cross-check-review.md:217`・`high-review.md:52`・`fixpr.md`（`:693`・`:706`）・`crosscheck.md:29` のスクリプト名・契約注記の参照先を `decide` サブコマンドと `internal/decide` ソースへ改める（設計書 3.2.1・3.8、§1.2 決定 4）。
 -   [x] `.claude/commands/_lib/review-records.sh` を削除する。
 -   [x] `.claude/commands/_lib/high-review-decision.sh` を削除する。
 -   [x] `.claude/commands/_lib/adr-correction-candidates.sh` を削除する。
--   [x] 同じコミット（または緑を保つ一体の変更）で、`TestReviewRecordsCallSite`・`TestHighReviewDecisionCallSite`・`TestADRCorrectionCandidatesCallSite` を、3 行の起動スクリプト呼び出し形（`--run <run-id>` 含む）、`_lib/decide-tool.md` 参照、終了コード `3` と 4 理由の対処、`/fixpr` の `--no-replace-objects` を検証する形に改める（設計書 7.3）。
+-   [x] 同じコミット（または緑を保つ一体の変更）で、`TestReviewRecordsCallSite`・`TestHighReviewDecisionCallSite`・`TestADRCorrectionCandidatesCallSite` を、3 行の起動スクリプト呼び出し形（`--run <command-run>` 含む）、`_lib/decide-tool.md` 参照、終了コード `3` と 4 理由の対処、`/fixpr` の `--no-replace-objects` を検証する形に改める（設計書 7.3）。
 
 **完了条件:** `make test && make lint && make deadcode` が通り、macOS の `/bin/bash`（3.2）のみが `PATH` にある環境でも `make test` が通る（AC-21）。
 
@@ -217,7 +217,7 @@ PR-3 の実装で、次のことを人と決めた（`/runplan` のセッショ�
     -   `CLAUDE.md`（Tool Execution Safety、Development Notes の bash 4 要件撤去、Go Idioms の 2 スクリプト削除と `chief` 項目の `internal/planmarker` 参照への更新、Declare, don't infer 例外追加、`:255`・`:313` の参照更新）。
     -   `AGENTS.md`、`.claude/commands/_lib/harness-antigravity.md`、`docs/translation_glossary.md`、`docs/dev/chief_architecture.md:403`。
     -   `docs/dev/conventions/package_reference.md`（`cmd/decide`・`internal/decide` の行を `dev_tools.md` の main ビルド型ツール節へリンク）。
--   [x] `ADR-0014:34` と `ADR-0035:29` の食い違い記述を削除する（AC-20）。`ADR-0013`（`:56`・`:61`）と `ADR-0050`（`:100`・`:102`・`:113`・`:116`・`:150`）のスクリプト名を編集上の訂正として `decide` / 判定のツールに改め、コミットメッセージに `Editorial correction:` 行を、PR-3 の説明に `**編集上の訂正（PR の作成、YYYY-MM-DD）:**` 段落を記録する（設計書 3.6.3、`requirements_process.md` §0）。
+-   [x] `ADR-0014:34` と `ADR-0035:29` の食い違い記述を削除する（AC-20）。`ADR-0013`（`:56`・`:61`）と `ADR-0050`（`:100`・`:102`・`:113`・`:116`。`:150` は採らなかった案の当時の理由なので残す）のスクリプト名を編集上の訂正として `decide` / 判定のツールに改め、コミットメッセージに `Editorial correction:` 行を、PR-3 の説明に `**編集上の訂正（PR の作成、YYYY-MM-DD）:**` 段落を記録する（設計書 3.6.3、`requirements_process.md` §0）。
 -   [x] `docs/tasks/0137_decision_script_language/_checks/check-migration-diff.sh` を作成し、壊し確認と実行結果を §7 の一時スクリプト記録に記録する。あわせて AC-09・AC-19〜AC-23 の記録付き diff 読み取りを §7 に記録する。
 -   [ ] PR-3 の説明に、古いブランチの対処（`origin/main` を取り込む、AC-18）、`main` の `decide` が壊れたときの復旧手順（決定 18）、要件書 4.2 の注記読み替え（決定 17）を記載し、PR-3 の `/runplan` 通し実行を §7「実地確認の記録」に残す（AC-16）。
 

@@ -45,11 +45,18 @@ bash <launcher> --run <command-run> <origin-main-commit> <subcommand> <argument>
 ## The run identifier
 
 `<command-run>` names one run of a command (one `/runplan`, one `/runpr`, and so
-on). Before the first call of the run, choose it once from the command's name,
-the current UTC time, and eight random hexadecimal digits (from
-`openssl rand -hex 4`), as `<command>-<YYYYMMDD>T<HHMMSS>Z-<random>` (for
-example `runplan-20261130T120000Z-3f9a0c21`), keep it in the session's
-context, and pass the same value to every call of that run. The next run of a
+on). Before the first call of the run, choose it once: run
+
+```bash
+openssl rand -hex 4
+```
+
+and join the command's name, the current UTC time, and the eight
+hexadecimal digits it printed as `<command>-<YYYYMMDD>T<HHMMSS>Z-<random>`.
+Never write the digits yourself or take them from an example; when the
+command fails, stop and report rather than choose a name without them.
+Keep the name in the session's context, and pass the same value to every
+call of that run. The next run of a
 command chooses a new one. The random part keeps the name of a later run from
 being known in advance, so nothing written during one run can wait for a
 later run under its name. It is at most 64 characters of `A`-`Z`, `a`-`z`,
