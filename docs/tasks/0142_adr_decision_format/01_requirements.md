@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `simple` |
 | Created | 2026-11-30 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-11-30 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -213,3 +213,7 @@ ADR-0039 を新しい形で書き直し、このタスクの決定を反映す�
 -   **旧形式:** 新しい形を規約が定める前の ADR の形。決定を規則の列挙で書くものが多い。
 -   **論点:** 決定のために決める必要があった問い。「背景」の「決めることと選択肢」に挙げ、「決定」と「採らなかった案」を分ける単位になる。
 -   **編集上の訂正・ずれの記述・訂正の行・訂正の段落:** 規約 [adr.md](../../dev/conventions/adr.md) の「Editorial corrections」と [requirements_process.md](../../dev/conventions/requirements_process.md) の「Recording in the PR description」の意味で使う（ADR-0039 の用語と同じ）。
+
+## 変更履歴
+
+- 2026-11-30 承認（isseis、#1247）

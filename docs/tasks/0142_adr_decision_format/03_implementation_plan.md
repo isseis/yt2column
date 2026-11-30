@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-11-30 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-11-30 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 実装概要 (Implementation Overview)
@@ -205,3 +205,7 @@ Diff record (AC-22):
 ## 9. 次のステップ (Next Steps)
 
 - 既存の ADR を新しい形に書き直す作業を、#1053 で始める。
+
+## 変更履歴
+
+- 2026-11-30 承認（isseis、#1247）
