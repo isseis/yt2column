@@ -181,7 +181,7 @@ AC-04 の一時スクリプトの出力:
 
 ```text
 merge-base: d292a2757ccea5f16797e4ffd461cdd505ee172a
-head: 48b72d5fea5feb214a8c90fcc0df0402183c406b
+head: 1b8913dd894b574329e973eb535e02d9db49e0c2
 ./cmd/yt2column
 ./cmd/fixprguard
 ./cmd/chief
@@ -197,17 +197,17 @@ head: 48b72d5fea5feb214a8c90fcc0df0402183c406b
 - **確かめ:** 基点のパッケージの並びを読めること。先端の `DOC_GUARD_PKGS` の並びを読めること。2 つの並びが一致すること。各確かめは、少なくとも 1 つの壊し方で失敗する。
 - **予定する実行:** PR を作る前に 1 回、`/runplan` が走らせる。
 - **テスト:** コミットしない。
-- **壊しの記録:** 確かめた内容: `48b72d5f`（`docs/tasks/0139_doc_guard_make_target/_checks/doc_guard_pkgs.sh`）。各確かめの壊し方と結果:
+- **壊しの記録:** 確かめた内容: `137820b5`（`docs/tasks/0139_doc_guard_make_target/_checks/doc_guard_pkgs.sh`）。各確かめの壊し方と結果:
   - マージの基点の並びを読めること: `git show` のパスを存在しない `.github/workflows/missing.yml` に変えた。`exit 1`。
   - 先端の `DOC_GUARD_PKGS` の並びを読めること: Makefile の `DOC_GUARD_PKGS :=` を `DOC_GUARD_PACKAGES :=` に変えた。`exit 1`。
   - 2 つの並びが一致すること: Makefile の `DOC_GUARD_PKGS` から `./cmd/chief` を外した。`exit 1`。
-- **実行の記録:** 予定する実行（PR を作る前に 1 回）: 確かめたコミット `48b72d5f`、2 つの並びが一致（`exit 0`）。出力と 2 つのコミットの ID は上の AC-04 の出力にある。
+- **実行の記録:** 予定する実行（PR を作る前に 1 回）: 確かめたコミット `1b8913dd`、2 つの並びが一致（`exit 0`）。出力と 2 つのコミットの ID は上の AC-04 の出力にある。
 
 Diff record (AC-07):
 
 - Compared paths: `.claude/commands/_lib/task-pr-handoff.md` `.claude/commands/_lib/simple-process.md` `docs/dev/guides/fixprguard_guide.md`
 - Merge-base: `d292a2757ccea5f16797e4ffd461cdd505ee172a`
-- Compared commit: `9eb0746f48c9a453730a9ecfe75fafd5e7e53d4d`
+- Compared commit: `fda3c7f667adbe0e8d4cf4e35bf5a956ff7187e5`
 
 Path diff:
 
