@@ -216,10 +216,12 @@ change, retire, and withdraw an ADR is in the convention,
 
 ### Test Commands
 - `make test` - Run all tests with race detection, then `make test-parse-norace`, which checks the parse-time deadline and the linear-time ratio without race detection
-- `go test -tags test -race -v ./...` - What the pre-commit `go-test` hook runs when a commit changes a Go file. It is `make test`'s first step, so the two share Go's build cache and, for a package whose Go source and the files its tests read have not changed since the previous run, its test result cache; a git hook puts its own exec-path first on `PATH`, so a package that reads `PATH` reruns even then. `TestPreCommitGoTestMatchesMakeTest` pins the hook's entry and the fields that would change what it runs, and `make test-ci`'s flags, so the three cannot drift apart
+- `go test -tags test -race -v ./...` - What the pre-commit `go-test` hook runs when a commit changes a Go file. It is `make test`'s first step, so the two share Go's build cache and, for a package whose Go source and the files its tests read have not changed since the previous run, its test result cache; a git hook puts its own exec-path first on `PATH`, so a package that reads `PATH` reruns even then. `TestPreCommitGoTestMatchesMakeTest` pins the hook's entry and the fields that would change what it runs, and `make test-ci`'s flags, so the three cannot drift apart; `TestMakeDocGuardTargets` pins `make doc-guard` to the same flags, so it shares the cache as well
 - `make readme-sync-check` - Run `TestReadmeSyncMarker` alone: `README.en.md`'s sync marker names the blob of `README.md` (passes while `README.en.md` does not exist); the pre-commit hook for the READMEs runs it
 - `make coverage-compare BASE=<commit>` - Run the Go test suite at BASE and at HEAD with coverage and compare the product code's coverage function by function; the last line is `coverage-compare: PASS`, `FAIL`, or `STOP <kind>`. For a commit that deletes Go tests, with its parent as BASE
 - `make test-parse-norace` - Run `TestParseCopiedLargeInputs` and `TestNeutralizedDisplayMarkdownLinearTime` alone without race detection; the parse-time deadline and the linear-time time ratio are checked only in builds without race detection, and the ratio only when `YT2COLUMN_TEST_TIMING=1`, which this target sets. The plain `go test` commands below check the deadline but not the ratio, and `make test`'s race run checks neither
+- `make doc-guard` - Run the documentation guards (the document-reading Go tests in the Makefile's `DOC_GUARD_PKGS`) with `make test`'s first `go test` command's flags, so a preceding `make test` shares Go's build cache and test result cache; the task-document commands run it before pushing a PR, and it prints only the package result lines when it passes
+- `make doc-guard-ci` - Run the same documentation guards for CI's `doc-guard` job with `-tags test -count=1` and no `-race`, so every pull request's documentation change is checked without the cost of a race build
 - `go test -tags test -v ./...` - Run all tests directly (the non-race build checks the parse deadline but not the linear-time ratio)
 - `go test -tags test -v ./internal/specific/package` - Run tests for specific package
 
@@ -958,15 +960,18 @@ See [Test Organization Guide](docs/dev/conventions/test_organization.md) for tes
   the configuration block of
   `generation.md`, the values `generation.md`, `cli.md`, and `development.md`
   hold, the
-  `/fixpr` and `/runpr` command documents, `cmd/mergepr`'s checks of the
+  `/fixpr` and `/runpr` command documents, the documentation-guard command in
+  `.claude/commands/_lib/task-pr-handoff.md`,
+  `.claude/commands/_lib/simple-process.md`, and `fixprguard_guide.md`,
+  `cmd/mergepr`'s checks of the
   `mergepr` calls and of the tools with a protocol number, `cmd/numreserve`'s
   checks of its permission rules, its calls, and its guide's values, the ADR guard
   `TestADRRecords`, and `internal/chief`'s readings of the routing table, the
   PR markers, and `runpr.md`'s NEXT line examples) are Go tests included
-  in `make test` and need no node. The `doc-guard` CI job runs these guards
-  (`go test -tags test -count=1 ./cmd/yt2column ./cmd/fixprguard ./cmd/chief ./cmd/mergepr ./cmd/numreserve ./internal/pipeline ./internal/chief`)
-  on every pull request, so a documentation-only change is checked in CI by
-  those guards even though `check-changes` classifies it as non-code.
+  in `make test` and need no node. The `doc-guard` CI job runs `make
+  doc-guard-ci`, whose target list is the Makefile's `DOC_GUARD_PKGS`, on every
+  pull request, so a documentation-only change is checked in CI by those guards
+  even though `check-changes` classifies it as non-code.
 - A change that touches only `.gitignore` can still break the extension's
   ignore-rule check, which stays in its node tests. Run `make ext-test` locally
   before committing such a change.

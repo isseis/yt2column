@@ -25,7 +25,6 @@
     -   **例外（スクリプトのテスト）:** [0140 要件定義書](../../tasks/0140_dev_tool_test_split/01_requirements.md) の「用語集」が定める「スクリプトのテスト」（`.claude/` の下のスクリプト、タスク 0137 の判定のツール、`.claude/` の下の文書の中のシェルのブロックを走らせて振る舞いを確かめるテストで、呼び出しの箇所のガードを含まない）は、`.claude/` の下の文書も読むが、`doc-guard` ではなく開発の側のテストのジョブで走らせる（[ADR-0057](0057-product-dev-test-split.md)）。それらが読む文書はすべて `.claude/` の下にあり（文書のほかに読むのは開発の側のパッケージのソースとビルドの設定のファイルで、その変更でも開発の側のジョブが走る）、`.claude/` を変えた PR では必ず走る。そのため、文書と食い違う変更を同じ PR で見つけられる点は保たれる（0140 要件定義書「要件定義の際に決めたこと（2026-11-30）」）。
     -   **食い違い:** 今のスクリプトのテストは `cmd/yt2column` にあり、`doc-guard` がすべての PR で走らせている（https://github.com/isseis/yt2column/issues/1181）。
 -   **文書の guard の対象のパッケージの一覧は、[Makefile](../../../Makefile) の `DOC_GUARD_PKGS` の 1 か所に置く。** 手元では `make doc-guard`、CI の `doc-guard` ジョブでは `make doc-guard-ci` で走らせ、手順書と CI はコマンドを組み立てずにこのターゲットを呼ぶ。同じコマンドを手順書と CI の両方から呼ぶようになり、それぞれに直書きした写しが、対象のパッケージとフラグで食い違ったためである（[0139 要件定義書](../../tasks/0139_doc_guard_make_target/01_requirements.md)「要件定義の際に決めたこと（2026-11-30）」）。2 つのターゲットの `-race` の違いは、[ADR-0038](0038-deadcode-and-race-free-timing.md) が定める。
-    -   **食い違い:** 今の Makefile には `DOC_GUARD_PKGS` と 2 つのターゲットがなく、CI の `doc-guard` ジョブ（[.github/workflows/ci.yml](../../../.github/workflows/ci.yml)）は 7 つのパッケージを、手順書（`.claude/commands/_lib/task-pr-handoff.md`、`.claude/commands/_lib/simple-process.md`、[fixprguard_guide.md](../guides/fixprguard_guide.md)）は 3 つのパッケージを、それぞれ直書きしている（https://github.com/isseis/yt2column/issues/1238）。
 
 ## 採らなかった案
 
