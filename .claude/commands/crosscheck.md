@@ -56,15 +56,19 @@ Every stop below makes no commit unless it says otherwise, and reports what
 could not be done, why (the failed condition or the decision's first line),
 and what to run next.
 
-1. **Arguments.** Stop when either argument is missing, or when `<command>`
-   is not a COMMAND of "The PR kind" (byte for byte), and report the accepted
-   values. Keep COMMAND's row.
-2. **Task.** Resolve TASK_DIR from `<task>`; stop when no directory matches.
+1. **Arguments.** Stop when there are not exactly two arguments, or when
+   `<command>` is not a COMMAND of "The PR kind" (byte for byte), and report
+   the accepted values. Keep COMMAND's row.
+2. **Task.** Resolve TASK_DIR by applying rule 1 of
+   `docs/dev/conventions/task_identification.md` to `<task>` alone; stop when
+   no directory matches, or when more than one does.
    PLAN is TASK_DIR's `03_implementation_plan.md`, repository-relative (it
    need not exist).
 3. **Branch.** Stop when the current branch's name does not follow the
    feature branch name of `_context.md` for TASK_DIR (another task's branch,
-   or `main`).
+   or `main`). Compare the part after the first `/` (`<slug>-<NN>`) and
+   require some text before that `/`; do not resolve the GitHub user name,
+   which would need `gh`.
 4. **Work tree.** Stop when `git status --short` is not empty, committing and
    discarding nothing, and report the files that changed.
 5. **The role.** Read this harness's row for COMMAND's role in
@@ -74,9 +78,12 @@ and what to run next.
    has `Launch` `agent` or `swarm` (for the heavy role, Claude Code). Write
    no `not run` record: this command did not get as far as the review.
 6. **The decision.** Record `ENTRY_HEAD` = `git rev-parse HEAD`. Run
-   `git fetch origin main`, and stop when `HEAD` is an ancestor of
-   `origin/main` (`git merge-base --is-ancestor HEAD origin/main` exits `0`):
-   the branch has no commit of its own to review. Then run `origin/main`'s
+   `git fetch origin main`; when it fails, stop as on a failure of the
+   decision (below): a stale `origin/main` would give a wrong range. Stop
+   when `HEAD` is an ancestor of `origin/main`
+   (`git merge-base --is-ancestor HEAD origin/main` exits `0`): the branch
+   has no commit of its own to review; an exit status other than `0` or `1`
+   is a failure of the decision too. Then run `origin/main`'s
    copy of the review records script, never the work tree's, as these three
    separate commands, writing the script to a new file in the scratchpad
    (`<records-script>`), outside the work tree:
@@ -106,15 +113,20 @@ and what to run next.
    worker, triages and fixes, has the local CLI review see the fixes, and
    writes the record commit; a review that did not run (`unavailable`,
    `timeout`, `wrong-model`, `unreadable`, `no-target`) gets its
-   `not run <reason>` record commit. When the path stops (the state check,
-   the mention check, or the local CLI review), stop, and report the reason
-   and the commits made since `ENTRY_HEAD`.
+   `not run <reason>` record commit. The caller's summary the path passes on
+   (SUMMARY) is the report of step 9. When the path stops (the state check,
+   the mention check, or the local CLI review), stop: the fix commits made
+   after the triage may be left on the branch, and none is deleted; report
+   the reason and the commits made since `ENTRY_HEAD`.
    Then run the README sync paragraph of `_lib/task-pr-handoff.md` Part B
-   step 1, in case a fix changed `README.md`; for `stopped`, stop and report
-   the commits made.
-9. **Report.** Give the commits this run made
+   step 1, in case a fix changed `README.md` (there is no PR body here: the
+   report of step 9 lists the terms it reports as missing from the
+   glossary); for `stopped`, stop and report the commits made.
+9. **Report.** On `SKIP`, give only that no review is needed and the next
+   step below. Otherwise give the commits this run made
    (`git log --format='%h %s' <ENTRY_HEAD>..HEAD`), the review's STATUS,
-   RANGE, and the counts of its findings by handling, and the next step:
+   RANGE, and the counts of its findings by handling, the terms the README
+   sync reported as missing from the glossary, if any, and the next step:
    - when a commit of `origin/main..HEAD` holds the handoff mark
      (`Cross-check review: handoff`) and no commit after the last such one
      holds the checkpoint mark (`Cross-check review: checkpoint`), the branch

@@ -272,7 +272,7 @@ the PR, and its checkpoint reviews the commits a valid record does not
 cover. `/mkreq` and `/mkarch` use the heavy role (`cross-check`, Fable),
 and `/mkplan`, `/mkplan2`, and `/runplan` the light role
 (`cross-check-light`, Opus at effort `high` on Claude Code); a PR of the
-heavy role counts only a heavy-role record. When that model cannot run, the command records `not run` and goes on.
+heavy role counts only a heavy-role run record (a not-run record counts at either side). When that model cannot run, the command records `not run` and goes on.
 Antigravity cannot launch the heavy role: its `/mkreq` and `/mkarch` stop
 before the push (the handoff), the user runs `/crosscheck` in Claude Code on
 the same branch, and the same command run again opens the PR.

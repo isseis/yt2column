@@ -50,4 +50,4 @@ if grep -q '^<' "$tmp/diff"; then
 fi
 echo "OK additions-only (base $base, commit $commit)"
 echo "Added lines:"
-grep '^>' "$tmp/diff" | cut -c3- | cat -v
+sed -n 's/^> \{0,1\}//p' "$tmp/diff" | cat -v

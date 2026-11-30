@@ -2913,7 +2913,7 @@ func TestCrossCheckKindTable(t *testing.T) {
 // task-pr-handoff.md's Part B step 2.5 and step 3, runpr.md's step 3, and
 // cross-check-review.md's
 // validity decision, which the launch, checkpoint, and pre-push entries run,
-// have the reading of the reference, the write-out, and the run on
+// and crosscheck.md's decision, which runs the review-range mode, have the reading of the reference, the write-out, and the run on
 // consecutive lines, so a renamed form does not pass by matching nothing.
 // A line that names neither the script nor its placeholder, or a block
 // fenced otherwise, is out of its reach.
