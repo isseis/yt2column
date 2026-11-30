@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/isseis/yt2column/internal/cmdrunner"
 )
 
 const testPlanPath = "docs/tasks/0001_sample/03_implementation_plan.md"
@@ -164,19 +166,52 @@ func TestHighReviewGitExit128IsContractFailure(t *testing.T) {
 		if ok, err := g.isAncestor(context.Background(), c2, c1); ok || err != nil {
 			t.Errorf("isAncestor(c2, c1) = (%v, %v), want (false, nil)", ok, err)
 		}
-		if ok, err := g.isAncestor(context.Background(), "0000000000000000000000000000000000000000", c2); ok || !errors.Is(err, errGit) {
-			t.Errorf("isAncestor(missing oid) = (%v, %v), want (false, errGit)", ok, err)
+		ok, err := g.isAncestor(context.Background(), "0000000000000000000000000000000000000000", c2)
+		exitErr, hasExit := errors.AsType[*cmdrunner.ExitError](err)
+		if ok || !errors.Is(err, errGit) || !hasExit || exitErr.Code != 128 {
+			t.Errorf("isAncestor(missing oid) = (%v, %v), want (false, errGit wrapping exit 128)", ok, err)
 		}
 	})
 
-	t.Run("high-review fails closed with errGit on missing commit (git exit 128)", func(t *testing.T) {
+	t.Run("resolveShortCommit distinguishes exit 0, exit 1, and exit 128", func(t *testing.T) {
 		t.Parallel()
 		f := newRepoFixture(t)
-		// Unborn HEAD (no commits yet) causes git rev-parse HEAD^{commit} to fail.
-		inv, stdout, stderr := f.inv("0000000000000000000000000000000000000000", "high-review", testPlanPath, "1", "0000000000000000000000000000000000000000")
+		f.write("a.txt", []byte("a\n"))
+		c1 := f.commit("c1")
+		inv, _, _ := f.inv(c1)
+		g := newGitClient(f.dir, gitEnv(inv), highReviewGitOverrides)
+
+		if id, ok, err := resolveShortCommit(context.Background(), g, c1[:12]); id != c1 || !ok || err != nil {
+			t.Errorf("resolveShortCommit(known) = (%q, %v, %v), want (%q, true, nil)", id, ok, err, c1)
+		}
+		if id, ok, err := resolveShortCommit(context.Background(), g, "000000000000"); id != "" || ok || err != nil {
+			t.Errorf("resolveShortCommit(unknown) = (%q, %v, %v), want (\"\", false, nil)", id, ok, err)
+		}
+		// Running rev-parse inside a non-git directory exits 128, not 1.
+		gNonGit := newGitClient(t.TempDir(), gitEnv(inv), highReviewGitOverrides)
+		id, ok, err := resolveShortCommit(context.Background(), gNonGit, c1[:12])
+		exitErr, hasExit := errors.AsType[*cmdrunner.ExitError](err)
+		if id != "" || ok || !errors.Is(err, errGit) || !hasExit || exitErr.Code != 128 {
+			t.Errorf("resolveShortCommit(non-git) = (%q, %v, %v), want (\"\", false, errGit wrapping exit 128)", id, ok, err)
+		}
+	})
+
+	t.Run("high-review fails closed with errGit outside a git repo (git exit 128)", func(t *testing.T) {
+		t.Parallel()
+		var stdout, stderr bytes.Buffer
+		inv := Invocation{
+			OriginMain: "0000000000000000000000000000000000000000",
+			Args:       []string{"high-review", testPlanPath, "1", "0000000000000000000000000000000000000000"},
+			Dir:        t.TempDir(),
+			Path:       os.Getenv("PATH"),
+			Home:       t.TempDir(),
+			TmpDir:     t.TempDir(),
+			Stdout:     &stdout,
+			Stderr:     &stderr,
+		}
 		code, err := runWithErr(context.Background(), inv)
 		if code != exitOK || stdout.String() != "RUN\n" || !errors.Is(err, errGit) || stderr.Len() == 0 {
-			t.Errorf("missing commit: code=%d stdout=%q err=%v stderr=%q, want exit 0 RUN with errGit",
+			t.Errorf("non-git dir (git exit 128): code=%d stdout=%q err=%v stderr=%q, want exit 0 RUN with errGit",
 				code, stdout.String(), err, stderr.String())
 		}
 	})

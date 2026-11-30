@@ -105,18 +105,23 @@ func TestADRCandidatesIgnoresReplaceRefAndAttributes(t *testing.T) {
 			t.Errorf("with info/attributes: code=%d err=%v stdout=%q stderr=%q", code2, err2, stdout2.String(), stderr2.String())
 		}
 	})
+}
 
-	t.Run("fails closed with errGit on missing OriginMain commit (git exit 128)", func(t *testing.T) {
-		t.Parallel()
-		f, _ := setupADRRepo(t)
-		inv, stdout, stderr := f.inv("0000000000000000000000000000000000000000", "adr-candidates")
-		code, err := runWithErr(context.Background(), inv)
-		// The stderr prefix adrCandidatesStderr is part of the observable CLI contract.
-		if code != exitFail || !errors.Is(err, errGit) || stdout.Len() != 0 || !strings.HasPrefix(stderr.String(), adrCandidatesStderr) {
-			t.Errorf("missing origin/main commit: code=%d err=%v stdout=%q stderr=%q, want exitFail with errGit",
-				code, err, stdout.String(), stderr.String())
-		}
-	})
+func TestADRCandidatesGitExit128IsContractFailure(t *testing.T) {
+	t.Parallel()
+
+	f, om := setupADRRepo(t)
+	// Point HEAD to an unborn branch so verifyCommit(om) succeeds and
+	// "git diff ... HEAD" fails with git exit code 128.
+	f.git("symbolic-ref", "HEAD", "refs/heads/no-such-branch")
+
+	inv, stdout, stderr := f.inv(om, "adr-candidates")
+	code, err := runWithErr(context.Background(), inv)
+	// The stderr prefix adrCandidatesStderr is part of the observable CLI contract.
+	if code != exitFail || !errors.Is(err, errGit) || stdout.Len() != 0 || !strings.HasPrefix(stderr.String(), adrCandidatesStderr) {
+		t.Errorf("unborn HEAD (git diff exit 128): code=%d err=%v stdout=%q stderr=%q, want exitFail with errGit",
+			code, err, stdout.String(), stderr.String())
+	}
 }
 
 func TestADRCandidatesByteExactComparisonAndLongFile(t *testing.T) {
