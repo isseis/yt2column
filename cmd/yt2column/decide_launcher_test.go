@@ -337,33 +337,59 @@ func TestDecideLauncherOfflineAndStdlibOnly(t *testing.T) {
 
 	t.Run("partial clone fails offline with exit 2 without lazy fetch", func(t *testing.T) {
 		t.Parallel()
-		origin := newTinyDecideFixture(t, "v1")
-		bare := filepath.Join(t.TempDir(), "origin.git")
-		origin.git("clone", "-q", "--bare", origin.repo, bare)
-		origin.git("-C", bare, "config", "uploadpack.allowFilter", "true")
-
-		cloneDir := filepath.Join(t.TempDir(), "clone")
-		origin.git("clone", "-q", "--filter=blob:none", "--no-checkout", "file://"+bare, cloneDir)
-
-		// Keep bare intact so a missing GIT_NO_LAZY_FETCH=1 or GIT_ALLOW_PROTOCOL=
-		// would lazy-fetch and succeed, causing this test to fail.
-		cloneFix := &gitFixture{t: t, repo: cloneDir, home: t.TempDir(), tmp: t.TempDir()}
-		res := cloneFix.runLauncher([]string{"--run", "partial-1", origin.commitID, "probe"}, launcherOptions{})
-		if res.code != 2 || res.stdout != "" || !strings.Contains(res.stderr, "git cat-file blob failed for ") {
-			t.Errorf("partial clone launcher = %v, want exit 2, empty stdout, and git cat-file blob failure", res)
+		// Git before 2.44 does not know GIT_NO_LAZY_FETCH, so only the empty
+		// GIT_ALLOW_PROTOCOL= stops the lazy fetch there. A git wrapper that
+		// drops GIT_NO_LAZY_FETCH stands in for such a Git, so the second case
+		// fails when the launcher loses GIT_ALLOW_PROTOCOL=.
+		realGit, err := exec.LookPath("git")
+		if err != nil {
+			t.Fatalf("lookpath git: %v", err)
 		}
-
-		// Confirm the missing blobs were not fetched by the launcher before
-		// verifying plain git can lazy-fetch them from the intact bare remote.
-		for _, p := range []string{"cmd/decide/main.go", "go.mod"} {
-			checkMissing := exec.Command("git", "-C", cloneDir, "cat-file", "-e", origin.commitID+":"+p) //nolint:gosec // checks missing partial-clone blob
-			checkMissing.Env = append(os.Environ(), "GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=")
-			if err := checkMissing.Run(); err == nil {
-				t.Fatalf("%s blob was unexpectedly fetched into partial clone by launcher", p)
-			}
+		oldGitBin := t.TempDir()
+		oldGitScript := fmt.Sprintf("#!/bin/sh\nunset GIT_NO_LAZY_FETCH\nexec %q \"$@\"\n", realGit)
+		if err := os.WriteFile(filepath.Join(oldGitBin, "git"), []byte(oldGitScript), 0o700); err != nil { //nolint:gosec // test-only git wrapper must be executable
+			t.Fatal(err)
 		}
-		if got := origin.git("-C", cloneDir, "cat-file", "blob", origin.commitID+":go.mod"); !strings.Contains(got, "module ") {
-			t.Fatalf("plain git cat-file without GIT_NO_LAZY_FETCH did not lazy-fetch blob: %q", got)
+		cases := []struct {
+			name    string
+			pathEnv string
+		}{
+			{"git honoring GIT_NO_LAZY_FETCH", ""},
+			{"git ignoring GIT_NO_LAZY_FETCH", oldGitBin + string(os.PathListSeparator) + os.Getenv("PATH")},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				origin := newTinyDecideFixture(t, "v1")
+				bare := filepath.Join(t.TempDir(), "origin.git")
+				origin.git("clone", "-q", "--bare", origin.repo, bare)
+				origin.git("-C", bare, "config", "uploadpack.allowFilter", "true")
+
+				cloneDir := filepath.Join(t.TempDir(), "clone")
+				origin.git("clone", "-q", "--filter=blob:none", "--no-checkout", "file://"+bare, cloneDir)
+
+				// Keep bare intact so a lazy fetch would succeed and make
+				// this case fail.
+				cloneFix := &gitFixture{t: t, repo: cloneDir, home: t.TempDir(), tmp: t.TempDir()}
+				res := cloneFix.runLauncher([]string{"--run", "partial-1", origin.commitID, "probe"}, launcherOptions{pathEnv: tc.pathEnv})
+				if res.code != 2 || res.stdout != "" || !strings.Contains(res.stderr, "git cat-file blob failed for ") {
+					t.Errorf("partial clone launcher = %v, want exit 2, empty stdout, and git cat-file blob failure", res)
+				}
+
+				// Confirm the missing blobs were not fetched by the launcher
+				// before verifying plain git can lazy-fetch them from the
+				// intact bare remote.
+				for _, p := range []string{"cmd/decide/main.go", "go.mod"} {
+					checkMissing := exec.Command("git", "-C", cloneDir, "cat-file", "-e", origin.commitID+":"+p) //nolint:gosec // checks missing partial-clone blob
+					checkMissing.Env = append(os.Environ(), "GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=")
+					if err := checkMissing.Run(); err == nil {
+						t.Fatalf("%s blob was unexpectedly fetched into partial clone by launcher", p)
+					}
+				}
+				if got := origin.git("-C", cloneDir, "cat-file", "blob", origin.commitID+":go.mod"); !strings.Contains(got, "module ") {
+					t.Fatalf("plain git cat-file without GIT_NO_LAZY_FETCH did not lazy-fetch blob: %q", got)
+				}
+			})
 		}
 	})
 }
@@ -821,6 +847,30 @@ func TestDecideLauncherExitCodes(t *testing.T) {
 		}
 		res := f.runLauncher([]string{"--run", "ro-1", f.commitID, "probe"}, launcherOptions{tmpDir: fileTmp})
 		assertLauncherBuildFail(t, "regular-file TMPDIR", res, "temp-dir")
+		if want := "decide-launcher: temporary directory base does not exist or is not accessible"; !strings.Contains(res.stderr, want+"\n") {
+			t.Errorf("regular-file TMPDIR stderr = %q, want line %q", res.stderr, want)
+		}
+	})
+
+	t.Run("existing TMPDIR where mktemp -d fails exits 3 temp-dir", func(t *testing.T) {
+		t.Parallel()
+		f := newTinyDecideFixture(t, "v1")
+		// Wrap mktemp on PATH so creating the temporary directory inside an
+		// existing, accessible TMPDIR fails deterministically even under
+		// Linux CAP_DAC_OVERRIDE / root, where a read-only directory would
+		// still be writable.
+		wrapBin := t.TempDir()
+		if err := os.WriteFile(filepath.Join(wrapBin, "mktemp"), []byte("#!/bin/sh\necho 'simulated mktemp failure' >&2\nexit 1\n"), 0o700); err != nil { //nolint:gosec // test-only mktemp wrapper must be executable
+			t.Fatal(err)
+		}
+		res := f.runLauncher([]string{"--run", "mk-1", f.commitID, "probe"}, launcherOptions{
+			tmpDir:  t.TempDir(),
+			pathEnv: wrapBin + string(os.PathListSeparator) + os.Getenv("PATH"),
+		})
+		assertLauncherBuildFail(t, "mktemp failure in existing TMPDIR", res, "temp-dir")
+		if want := "decide-launcher: cannot create temporary directory"; !strings.Contains(res.stderr, want+"\n") {
+			t.Errorf("mktemp failure stderr = %q, want line %q", res.stderr, want)
+		}
 	})
 
 	t.Run("newer go.mod version exits 3 go-build with go stderr", func(t *testing.T) {
