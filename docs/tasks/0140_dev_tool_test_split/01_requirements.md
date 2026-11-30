@@ -46,14 +46,16 @@
 - **進め方:** フルプロセス（`full`）をとる。変更は CI・`internal/ciskip`・Makefile・テスト・文書にまたがり、新しい分類の仕組みを作り、[ADR-0054](../../dev/adr/0054-ci-skip-doc-only-commit.md) の決定を変えるためである。人がこの推奨のとおりに選んだ。ADR: なし（進め方の選択はこのタスクの中で閉じる）。
 - **除外の判断:** シンプルプロセスの除外に当たる疑いがあると判断した。信頼の境界を守るガードのテスト（`fixprguard` の呼び出しの箇所と、メンションの確かめ。`cmd/yt2column/fixpr_docs_test.go`・`cmd/yt2column/review_mention_docs_test.go`）を移すので、それが走る場所と条件が変わり、[ADR-0015](../../dev/adr/0015-untrusted-review-threads.md) の境界に影響しうる。疑いがあるときは除外と判断する規則に従った。CI のジョブは今と同じアクションを同じ版で使い、外部の依存は足さない。ADR: なし。
 - **スクリプトのテストは `.claude/` の変更で開発の側として走らせる:** 移したスクリプトのテストを `doc-guard` に入れず、`.claude/` の下のファイル（`.md` を含む）の変更を開発の側の変更として扱う。`internal/ciskip` も `.claude/` を非コードとしない。スクリプトのテストが読むのは `.claude/` の下のスクリプトと文書なので、その変更で走れば足り、製品だけの PR では約 320 コア秒のスクリプトのテストを省ける。`doc-guard` に入れる案は、ciskip を変えずに済むが、製品だけの PR でもスクリプトのテストが走り、完了の条件の 1 つ目を満たさない。人がこの推奨のとおりに選んだ。ADR: [ADR-0057](../../dev/adr/0057-product-dev-test-split.md) を作り、[ADR-0054](../../dev/adr/0054-ci-skip-doc-only-commit.md) を更新する（ADR-0054 の非コードの規則を変えるため）。
-- **スクリプトのテストを、文書を読むガードをすべての PR で走らせる方針の例外にする:** スクリプトのテストは `.claude/` の下の文書も読む（`cmd/yt2column/review_records_test.go:82` は `local-cli-review.md` を、`cmd/yt2column/high_review_decision_test.go:711` は `high-review.md` を読む）。[ADR-0016](../../dev/adr/0016-document-test-policy.md) は「文書を読む Go の guard は、`doc-guard` の CI ジョブで、変更の種類にかかわらずすべての PR に実行する」と決めており、スクリプトのテストを `doc-guard` から外すのはその例外になる。範囲は §6 で列挙するスクリプトのテストに限る。理由は、それらが読む文書がすべて `.claude/` の下にあり、`.claude/` を変えた PR では必ず走る（AC-02）ためである。文書ガードの定義からスクリプトのテストを外して ADR-0016 を変えない案は、定義の言い換えで例外を隠すことになる。人がこの推奨のとおりに選んだ。ADR: [ADR-0016](../../dev/adr/0016-document-test-policy.md) を更新する（既存の ADR の決定に例外を加えるため）。
+- **スクリプトのテストを、文書を読むガードをすべての PR で走らせる方針の例外にする:** スクリプトのテストは `.claude/` の下の文書も読む（`cmd/yt2column/review_records_test.go:82` は `local-cli-review.md` を、`cmd/yt2column/high_review_decision_test.go:711` は `high-review.md` を読む）。[ADR-0016](../../dev/adr/0016-document-test-policy.md) は「文書を読む Go の guard は、`doc-guard` の CI ジョブで、変更の種類にかかわらずすべての PR に実行する」と決めており、スクリプトのテストを `doc-guard` から外すのはその例外になる。範囲は §6 で定めるスクリプトのテストに限り、呼び出しの箇所のガードは含めない（下の「呼び出しの箇所のガードは `doc-guard` に残す」）。理由は、それらが読む文書がすべて `.claude/` の下にあり、`.claude/` を変えた PR では必ず走る（AC-02）ためである。文書ガードの定義からスクリプトのテストを外して ADR-0016 を変えない案は、定義の言い換えで例外を隠すことになる。人がこの推奨のとおりに選んだ。ADR: [ADR-0016](../../dev/adr/0016-document-test-policy.md) を更新する（既存の ADR の決定に例外を加えるため）。
 - **lint はどちらかの Go の側の変更で走らせる:** lint のジョブ（golangci-lint・`go vet -tags integration`・`make wasm-check`・`go mod tidy` の確かめ）は、製品の側と開発の側のどちらかのテストのジョブが走るときに、1 つのジョブとして全体を走らせる。`extension/` だけの変更と非コードだけの変更では走らせない。golangci-lint はモジュールの全体を 1 回で見るので、側ごとに分けても条件の分岐が増えるだけである。今のまま `extension/` だけの変更でも走らせる案は、完了の条件の趣旨に合わない。人がこの推奨のとおりに選んだ。ADR: [ADR-0057](../../dev/adr/0057-product-dev-test-split.md)。
 - **make のターゲットは手元用と CI 用を足す:** 側ごとに、手元で走らせるターゲットと CI のジョブが走らせるターゲットを足し、CI はそれを呼ぶ。CI はどのみち側ごとのパッケージの一覧が要るので、その一覧を Makefile で手元と CI が共有する。テスト結果キャッシュがあれば手元のターゲットは要らないという見方もあるが（issue #1181 のコメント）、片側だけを手元で確かめられる利点が上回ると判断した。タスク 0139（[#1238](https://github.com/isseis/yt2column/issues/1238)）が文書ガードで採るのと同じ形である。人がこの推奨のとおりに選んだ。ADR: [ADR-0057](../../dev/adr/0057-product-dev-test-split.md)。
 - **パッケージのディレクトリの下のファイルは `.md` でもその側の変更とする:** 拡張子が `.md` でも、Go のパッケージのディレクトリの下にあるファイルは、そのパッケージの変更として扱う。`internal/ciskip` の非コードの規則もそろえる。パッケージのテストが読むテストデータの変更でテストが走らない、今の押し漏れを直すためである。issue はこれを求めていないが、ディレクトリで分類する仕組みでは自然に直り、ciskip の非コードの規則はどのみち `.claude/` のために変えるので、ここで合わせる。人がこの推奨のとおりに選んだ。ADR: [ADR-0057](../../dev/adr/0057-product-dev-test-split.md) と [ADR-0054](../../dev/adr/0054-ci-skip-doc-only-commit.md)。
 - **ADR の扱い:** 分類の規則・フェイルセーフ・開発プロセスのテストの置き場所を新しい [ADR-0057](../../dev/adr/0057-product-dev-test-split.md) に置く。ADR-0054 の主題は、親コミットで CI を通った後の文書だけのコミットでのスキップであり、通常の分類とは主題が違うためである。[ADR-0054](../../dev/adr/0054-ci-skip-doc-only-commit.md) は、非コードの規則と、親コミットで通過を求めるジョブの一覧を変えるので更新する。[ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md) は、`-race` 付きの実行経路の 1 つである CI の `Test` ジョブが側ごとの 2 つのジョブになるので更新する。[ADR-0016](../../dev/adr/0016-document-test-policy.md) は、上のスクリプトのテストの例外を加えるので更新する。人がこの判断のとおりに選んだ（ADR-0016 は、最初は「変えない」と判断したが、スクリプトのテストが文書も読むことが分かったので改めた）。
 - **完了の条件の「開発ツール群のテスト」から `doc-guard` を除く:** 製品だけの PR でも、`doc-guard` は `cmd/chief`・`internal/chief` などの開発ツールの文書ガードを走らせ続ける。issue が `doc-guard` を残して対象を直すとしているうえ、文書を読むガードをすべての PR に走らせる [ADR-0016](../../dev/adr/0016-document-test-policy.md) の決定も、スクリプトのテストの例外のほかは変えないからである。完了の条件は、`doc-guard` の外のジョブ（F-002）と、`doc-guard` がスクリプトのテストを走らせないこと（F-004）で確かめる。`internal/chief` の `TestMarkerReadingMatchesDecisionScript`（`internal/chief/markers_parity_test.go:43`）も `.claude/` のスクリプトを走らせるが、1 件の軽いテストで、本タスクは `cmd/yt2column` のテストだけを移すので、今のまま `doc-guard` に残す。人がこの推奨のとおりに選んだ。ADR: なし（issue の条件の読み方で、決定を変えない）。
-- **移動はテストの対応と `coverage-compare` で確かめる:** 移動の前のテスト（パッケージと名前の組）が、移動の後にもあることと、移動のコミットで `make coverage-compare` が PASS することを確かめる。移動は削除ではないが、`cmd/yt2column` からテストを除くので、`CLAUDE.md` の「Testing Strategy」の「Deleting a test is a claim that must be checked」の確かめを当てはめ、issue の完了の条件の「カバレッジが維持されている」を確かめるためである。`coverage-compare` は製品のコードのカバレッジを比べるので、製品のコードをほとんど通らないスクリプトのテストや文書ガードが移し漏れで消えても見つけられない。それはテストの対応の確かめが見つける。人がこの推奨のとおりに選んだ。ADR: なし（確かめの手段の選択はこのタスクの中で閉じる）。
-- **名前を変えたファイルの両方の名前と、制御文字を含むパスをそのまま分類する:** 今の通常の分類（`.github/workflows/ci.yml:40-49`）は名前の変更を 1 つの名前で数え、制御文字を含むパスを引用符で囲んで比べる。本タスクの分類は、拡張のジョブの分類（`.github/workflows/ci.yml:59-72`）と同じく両方の名前で数え、パスをそのまま比べる。フェイルセーフの目的に合い、2 つの分類の扱いがそろうためである。ADR: なし（分類の入力の扱いで、ADR-0057 の決定の内側にある）。
+- **移動はテストの対応と `coverage-compare` で確かめる:** 移動の前のテスト（パッケージと名前の組）が、移動の後にも同じ中身であることと、移動のコミットで `make coverage-compare` が PASS することを確かめる。移動は削除ではないが、`cmd/yt2column` からテストを除くので、`CLAUDE.md` の「Testing Strategy」の「Deleting a test is a claim that must be checked」の確かめを当てはめ、issue の完了の条件の「カバレッジが維持されている」を確かめるためである。`coverage-compare` は製品のコードのカバレッジを比べるので、製品のコードをほとんど通らないスクリプトのテストや文書ガードが移し漏れで消えても見つけられない。それはテストの対応の確かめが見つける。人がこの推奨のとおりに選んだ。ADR: なし（確かめの手段の選択はこのタスクの中で閉じる）。
+- **名前を変えたファイルの両方の名前と、制御文字を含むパスをそのまま分類する:** 今の通常の分類（`.github/workflows/ci.yml:40-49`）は名前の変更を 1 つの名前で数え、制御文字を含むパスを引用符で囲んで比べる。本タスクの分類は、拡張のジョブの分類（`.github/workflows/ci.yml:59-72`）と同じく両方の名前で数え、パスをそのまま比べる。フェイルセーフの目的に合い、2 つの分類の扱いがそろうためである。人がこの推奨のとおりに選んだ。ADR: なし（分類の入力の扱いで、ADR-0057 の決定の内側にある）。
+- **スクリプトのテストを振る舞いで定め、実装はタスク 0137 の後に始める:** 承認済みの [0137 要件定義書](../0137_decision_script_language/01_requirements.md) は、`review-records.sh`・`high-review-decision.sh`・`adr-correction-candidates.sh` を `origin/main` からビルドする Go の判定のツールへ移し、それらを走らせる `cmd/yt2column` のテストを、移したツールを確かめるものに改める。0137 が入ると、スクリプトのテストの一部はツールのテストになり、§1 の約 320 コア秒の計測は当たらなくなる。それでも、製品だけの PR でそれらを走らせない理由は変わらない。そこで、スクリプトのテストをファイルの一覧ではなく振る舞い（§6）で定め、0137 の前でも後でも要件が成り立つようにする。実装は 0137 の後に始め、そのときのテストに当てはめる。0137 を待ってから決め直す案は、要件の判断が計測の値に依らないので採らない。人がこの推奨のとおりに選んだ。ADR: なし（タスクの順序と語の定め方で、ADR-0057 の決定を変えない）。
+- **呼び出しの箇所のガードは `doc-guard` に残す:** スクリプトのテストのファイルには、判定のスクリプトを `origin/main` の写しとしてだけ走らせることを確かめるガード（`TestReviewRecordsCallSite`・`TestHighReviewDecisionCallSite`・`TestADRCorrectionCandidatesCallSite`）が同居する。これらは `.claude/commands/` と `.agents/skills/` のすべての `.md` を読む（`internal/doctestutil/protocol.go:112-131` の `CommandDocs`）。`.agents/skills/` の `SKILL.md` は R6 の非コードなので、開発の側のジョブで走らせると、`SKILL.md` だけを変えた PR でガードが走らない。そこで、これらをスクリプトのテストに含めず、今のとおり `doc-guard` ですべての PR に走らせる。文書を読むだけの軽いテストである。`.agents/` も開発の側にする案は、R2 を広げ、ガードを走らせる PR を減らすので採らない。人がこの推奨のとおりに選んだ。ADR: なし（ADR-0016 の決定のとおりで、例外の範囲を狭めるだけである）。
 
 ## 2. 目的とスコープ (Goals and Scope)
 
@@ -69,6 +71,7 @@
 - `internal/ciskip` の非コードの規則と、親コミットで通過を求めるジョブの一覧。`cmd/ciskip` とそのガードのテスト（`internal/ciskip/workflow_pin_test.go`）を含む。
 - `cmd/yt2column` の開発プロセスのテストの移動と、`doc-guard` の対象のパッケージの更新。
 - AC-16 と AC-17 を満たすための、側をまたぐテストの取り込みの扱い（`02_architecture.md` で、テストを別のパッケージへ移すか、どのジョブで走らせるかを決める）。
+- AC-25 を満たさない既存のテストの扱い。今わかっているものは、開発の側の Go のファイルも読む `internal/config` の `TestEnvAccessConfined`（`internal/config/envaccess_test.go:405`。[ADR-0024](../../dev/adr/0024-env-access-in-config.md) が名指す確かめ）と、`extension/package.json` を読む `internal/coveragecompare` の `TestExtTestGlobMatchesPackageJSON`（`internal/coveragecompare/run_test.go:870-872`）である。`02_architecture.md` で、走らせるジョブを変えるか、別のパッケージへ移す（`design_handoff.md` の H-01・H-08）。
 - 側ごとの手元用と CI 用の make のターゲット。
 - `CLAUDE.md`・[package_reference.md](../../dev/conventions/package_reference.md) など、テストの置き場所・コマンド・ジョブを書いた文書の更新（AC-35）。
 - [ADR-0057](../../dev/adr/0057-product-dev-test-split.md) の作成、[ADR-0054](../../dev/adr/0054-ci-skip-doc-only-commit.md)・[ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md)・[ADR-0016](../../dev/adr/0016-document-test-policy.md)・[ADR の索引](../../dev/adr/README.md) の更新（本 PR で行う）。
@@ -84,7 +87,7 @@
 - **テストそのものの高速化:** git と bash の起動の削減は [#1208](https://github.com/isseis/yt2column/issues/1208) で別に進める。
 - **`make deadcode` を CI で走らせること:** [ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md) のとおり手元だけのままにする。
 - **`.gitignore` だけの変更で拡張の node のテストが走らないこと:** `CLAUDE.md` の「Development Notes」が述べる既存の制限で、拡張のジョブの条件に属するので扱わない。
-- **AC-24 の性質を、本タスクの後に恒久のテストで守ること:** 本タスクでは実装の時に 1 回確かめる。後でテストを足すときの規則は [ADR-0057](../../dev/adr/0057-product-dev-test-split.md) の「結果」に置く。
+- **AC-25 の性質を、本タスクの後に恒久のテストで守ること:** 本タスクでは実装の時に 1 回確かめる。後でテストを足すときの規則は [ADR-0057](../../dev/adr/0057-product-dev-test-split.md) の「結果」に置く。
 
 ## 3. 機能要件 (Functional Requirements)
 
@@ -99,7 +102,7 @@
 | R1 | 分類を実装するファイル（分類のスクリプトかツール、起点の一覧、`check-changes` が呼ぶスクリプト。今は `extension/scripts/wasm-dep-dirs.sh` と `extension/scripts/has-extension-changes.sh` を含む）と、ビルドの設定のファイル（`go.mod`・`go.sum`・`Makefile`・`.golangci.yml`・`.github/workflows/` の下・`.pre-commit-config.yaml`） | 両方の側 |
 | R2 | `.claude/` の下のファイル（拡張子にかかわらない） | 開発の側 |
 | R3 | 変更の前はパッケージのディレクトリで、HEAD ではそうでなくなったディレクトリの下のファイル（パッケージを消した場合） | 両方の側 |
-| R4 | HEAD の Go のパッケージのディレクトリの下のファイル（拡張子にかかわらない） | そのパッケージを依存に含むテストのジョブ |
+| R4 | HEAD の Go のパッケージのディレクトリの下のファイル（拡張子にかかわらない。`GOOS=js GOARCH=wasm` のビルドでだけビルドされるパッケージを含む） | そのパッケージを依存に含むテストのジョブ。`GOOS=js GOARCH=wasm` でだけビルドされるパッケージでは、製品の側のテストのジョブ |
 | R5 | R1 に当たらない `extension/` の下のファイル | Go のどの側でもない |
 | R6 | 非コード: R1 から R5 に当たらない `*.md`、`docs/` の下のファイル（タスクの `_checks/` の Go のファイルを含む）、リポジトリの直下の `LICENSE` | Go のどの側でもない |
 | R7 | それ以外のファイル（リポジトリの直下の `testdata/` の下の `.md` でないファイル、`tools/` の下のファイルなど） | 両方の側 |
@@ -110,7 +113,7 @@
 - **AC-03**: `internal/publisher/testdata/golden/` の下の `.md` だけを変えた PR では、製品の側のテストのジョブが走る（R4）。
 - **AC-04**: R6 のファイルだけを変えた PR では、どちらの側のテストのジョブも lint のジョブも走らない。変更したファイルが 1 つもない PR も同じである。
 - **AC-05**: R1・R3・R7 のファイルを 1 つでも変えた PR では、両方の側のテストのジョブと lint のジョブが走る。
-- **AC-06**: R5 のファイルだけを変えた PR では、どちらの側のテストのジョブも lint のジョブも走らない。`extension/scripts/has-extension-changes.sh` か `extension/scripts/wasm-dep-dirs.sh` を変えた PR では、R1 のとおり両方の側のテストのジョブが走る（`internal/ciskip` のテストがこの 2 つを走らせる。`internal/ciskip/test_helpers.go:148-157`）。
+- **AC-06**: R5 のファイルだけを変えた PR では、どちらの側のテストのジョブも lint のジョブも走らない。`extension/scripts/has-extension-changes.sh` か `extension/scripts/wasm-dep-dirs.sh` を変えた PR では、R1 のとおり両方の側のテストのジョブが走る（`check-changes` が 2 つを呼び、`internal/ciskip` のテストが `has-extension-changes.sh` を走らせる。`internal/ciskip/test_helpers.go:148-157`）。
 - **AC-07**: 依存の列挙（`go list`）が失敗したとき、ディレクトリを 1 つも返さないとき、リポジトリの外のディレクトリを返したとき、または変更したファイルの一覧を読めないときは、両方の側のテストのジョブと lint のジョブが走る。このとき `check-changes` ジョブは失敗せず、そのログに、両方を走らせた理由を 1 行で出す。
 - **AC-08**: 名前を変えたファイルは、元の名前と新しい名前の両方で分類する。タブや改行などの制御文字を含むパスも、切らず、直さず、そのままのパスとして分類する。
 - **AC-09**: 共有のパッケージのディレクトリ（例えば `internal/strictjson/`）の下のファイルを変えた PR では、両方の側のテストのジョブが走る。
@@ -123,7 +126,7 @@
 **Acceptance Criteria**:
 - **AC-11**: 製品の側のテストのジョブは、そのパッケージの一覧のテストを `-tags test` と `-race` 付き、テスト結果キャッシュを使わず（`-count=1`）に走らせ、続けて `make test-parse-norace` と `make build` を走らせる。
 - **AC-12**: 開発の側のテストのジョブは、そのパッケージの一覧のテストを `-tags test` と `-race` 付き、テスト結果キャッシュを使わず（`-count=1`）に走らせる。
-- **AC-13**: `go list -tags test ./...` が CI のホストで列挙するどのパッケージも、少なくとも一方のテストのジョブのパッケージの一覧にある。`GOOS=js GOARCH=wasm` のビルドでだけビルドされるパッケージ（`cmd/yt2column-wasm`・`internal/extjob/jsmodule` など）は一覧に入れず、分類（AC-01）にだけ使う。
+- **AC-13**: `go list -tags test ./...` が CI のホストで列挙するどのパッケージも、少なくとも一方のテストのジョブのパッケージの一覧にある。`GOOS=js GOARCH=wasm` のビルドでだけビルドされるパッケージ（今は `cmd/yt2column-wasm` と `internal/extjob/jsmodule`）は CI のホストでテストできないので一覧に入れない。そのディレクトリの下のファイルを変えた PR では、R4 のとおり製品の側のテストのジョブと lint のジョブが走る（`internal/extjob` のテストと `make wasm-check` が、それらのビルドを確かめる）。
 - **AC-14**: lint のジョブは、どちらかの側のテストのジョブが走る PR で走り、どちらも走らない PR では走らない。`.github/workflows/ci.yml` の lint のジョブの差分は、そのジョブが走る条件（`if:` と、それが読む `needs`）に限られる。
 - **AC-15**: `extension/src/` の下のファイルだけを変えた PR では、どちらの側のテストのジョブも lint のジョブも走らず、拡張のジョブは走る。
 - **AC-16**: 製品の側だけのパッケージのディレクトリの下のファイルと R6 のファイルだけを変えた PR では、開発の側のテストのジョブは走らない。例えば `internal/writer/`・`internal/transcript/`・`internal/ytdlpsource/` の下だけを変えた PR がこれに当たる。
@@ -149,7 +152,7 @@
 - **AC-24**: 移したテストのパッケージのテストのビルド（`-tags test`）は、製品の側だけのパッケージに依存しない。
 - **AC-25**: `doc-guard` ジョブが走らせるパッケージは、`cmd/yt2column` から移したスクリプトのテストを含まない。`doc-guard` ジョブが走らせないパッケージの Go のテストが、自分の側のパッケージのディレクトリの外で読むか走らせるリポジトリのファイルは、R1・R3・R7 のファイルに限られる。そのパッケージが開発の側だけに属するときは、R2 のファイルも含む。
 - **AC-26**: 変更の前に `doc-guard` ジョブが走らせていたテストのうち、`cmd/yt2column` のスクリプトのテストを除くすべてを、変更の後も `doc-guard` ジョブが走らせる。
-- **AC-27**: 変更の前に `go test -tags test ./...` が走らせていたトップレベルのテストの関数（`Test` で始まる関数と `TestMain`、ビルドタグ `race` と `!race` のファイルのものを含む）の、パッケージと名前の組のそれぞれに、変更の後の同じ名前のテストの関数が 1 つずつ対応する。`cmd/yt2column` にあったものは移した先のパッケージに、ほかのものは同じパッケージにある。
+- **AC-27**: 変更の前に `go test -tags test ./...` が走らせていたトップレベルのテストの関数（`Test` で始まる関数と `TestMain`、ビルドタグ `race` と `!race` のファイルのものを含む）の、パッケージと名前の組のそれぞれに、変更の後の同じ名前のテストの関数が 1 つずつ対応する。パッケージが変わってよいのは、`cmd/yt2column` から移すものと、AC-16・AC-17・AC-25 を満たすために設計が移すと決めたもの（§2.2）だけである。移したテストの関数の中身の差分は、パッケージの宣言、import、補助の関数と変数の名前の参照、読むファイルの相対パスの直しに限られる。
 - **AC-28**: テストを移す各コミットで、その親を BASE とする `make coverage-compare` の最後の行が `coverage-compare: PASS` である。その出力は、`CLAUDE.md` の「Testing Strategy」の「Deleting a test is a claim that must be checked」のとおり、そのコミットのメッセージと PR の説明に残る。
 - **AC-29**: 移動の後、`go test -tags test -race -v ./...` を走らせ、製品の側だけのパッケージのファイルを 1 つ変えて、同じコマンドをもう一度走らせると、移したテストのパッケージはすべてテスト結果キャッシュを使う（`(cached)` と出る）。
 
@@ -158,7 +161,7 @@
 **Acceptance Criteria**:
 - **AC-30**: `Makefile` の `test` のレシピの差分はない。
 - **AC-31**: 製品の側と開発の側のそれぞれに、手元用のターゲットがある。各ターゲットは、その側のテストのジョブと同じパッケージの一覧を、`make test` の 1 つ目の `go test` コマンドと同じフラグで走らせる。依存の列挙が失敗したときは、テストを走らせずに 0 でない終了コードで終わる。
-- **AC-32**: 製品の側と開発の側のそれぞれに、CI 用のターゲットがあり、CI の各側のテストのジョブはそれを呼ぶ。各ターゲットは AC-11 と AC-12 のフラグで走らせる。手元用と CI 用のターゲットは、同じ側では同じパッケージの一覧を使う。
+- **AC-32**: 製品の側と開発の側のそれぞれに、CI 用のターゲットがあり、CI の各側のテストのジョブはそれを呼ぶ。各ターゲットは AC-11 と AC-12 のフラグで走らせる。手元用と CI 用のターゲットは、同じ側では同じパッケージの一覧を使う。今 `make test`・pre-commit の `go-test` フック・`make test-ci` のフラグを Go のテストが固定しているのと同じく（[ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md) の「結果」）、AC-31 と AC-32 のターゲットのフラグも Go のテストで固定する。
 - **AC-33**: `CLAUDE.md` の「Test Commands」に、AC-31 と AC-32 のターゲットの項目がある。各項目は、走らせるパッケージ（どちらの側か）とフラグの選び方と使う場面を述べる。
 
 #### F-006: 文書の更新
@@ -192,16 +195,18 @@
   - **受け入れる形:** NUL で区切ったパスの並びで、最後のパスも NUL で終わる。パスの中の制御文字はそのまま持ち、切らず、直さない（AC-08）。
   - **拒否:** 空のパス（並びの中の長さ 0 の要素）、NUL で終わらない並び、読み取りの失敗は、両方の側を走らせる（AC-07）。`internal/ciskip` では、今のとおりスキップしない `Reason`（`ReasonGitFailed`）に対応させる（`internal/ciskip/git.go:152-187`）。
   - **比べ方:** ディレクトリの境界で比べる（AC-01）。パスを正規化（`..` の解決、大文字と小文字の同一視、Unicode の正規化）してから比べない。
-- **信頼できない入力の境界（`go list` の出力）:** 受け入れる形は、リポジトリのルートの下の絶対パスのディレクトリの、1 行に 1 つの並びである。リポジトリの外のディレクトリ、空の出力、`go list` の失敗は、両方の側を走らせる（AC-07）。
+  - **上限:** 一覧の大きさと件数に上限を設け、超えた一覧は両方の側を走らせる。値は設計で決める。
+- **信頼できない入力の境界（`go list` の出力）:** 受け入れる形は、リポジトリのルートの下の絶対パスのディレクトリの、1 行に 1 つの並びである。リポジトリの外のディレクトリ、空の出力、`go list` の失敗、上限（値は設計で決める）を超えた出力は、両方の側を走らせる（AC-07）。
 - **信頼できない入力の境界（`internal/ciskip` が読むパッケージのディレクトリの一覧、AC-20）:**
   - **受け入れる形:** 普通のファイルで、空でなく、上限の大きさ以下であり、NUL も CR も含まず、各行がリポジトリのルートからの相対のディレクトリで `/` で終わり、同じ行が 2 度出ない。今の `--dep-dirs` の検証（`internal/ciskip/git.go:109-146`）と同じ形に、CR と重複の拒否を加えたものである。上限の値は設計で決める。
   - **拒否:** 受け入れる形でない一覧は、直さずに拒否し、スキップしない（AC-20）。
-- **信頼の境界のガードのテスト:** `fixprguard` の呼び出しの箇所とメンションの確かめのテスト（`CLAUDE.md` の「Testing Strategy」が例外として残す、エージェントが信頼の境界で走らせるコマンドのテスト）は、スクリプトのテストではないので、移した後も `doc-guard` で、すべての PR で走る（AC-26）。
+- **信頼の境界のガードのテスト:** `fixprguard` の呼び出しの箇所とメンションの確かめのテスト（`CLAUDE.md` の「Testing Strategy」が例外として残す、エージェントが信頼の境界で走らせるコマンドのテスト）と、判定のスクリプトの呼び出しの箇所のガード（`TestReviewRecordsCallSite`・`TestHighReviewDecisionCallSite`・`TestADRCorrectionCandidatesCallSite`）は、スクリプトのテストではないので、移した後も `doc-guard` で、すべての PR で走る（AC-26）。
+- **側をまたいで読む既存のガード:** `internal/config` の `TestEnvAccessConfined` は、秘密の環境変数を読む場所が限られていることを、開発ツールを含むモジュールのすべての Go のファイルで確かめる（[ADR-0024](../../dev/adr/0024-env-access-in-config.md)）。製品の側のジョブだけで走ると、開発の側だけを変えた PR で走らない。設計で、変えたファイルを読むジョブで走るようにする（§2.2、AC-25）。
 
 ### 4.3. 信頼性・可用性 (Reliability/Availability)
 
 - 分類の失敗は、CI を止めず、両方の側を走らせる方に倒す（AC-07）。
-- 新しいパッケージを足しても、どれかのジョブのパッケージの一覧に入り（AC-13）、黙って走らないことはない。
+- CI のホストでビルドできる新しいパッケージを足しても、どれかのジョブのパッケージの一覧に入り（AC-13）、黙って走らないことはない。`GOOS=js GOARCH=wasm` でだけビルドされるパッケージは、製品の側のジョブと lint のジョブが確かめる（AC-13）。
 
 ### 4.4. 互換性 (Compatibility)
 
@@ -217,6 +222,7 @@
 
 - `docs/dev/project_overview.md` の「決定済みの方針」「前提・制約」に従う。
 - 外部の依存を足さない。Go のモジュール、CI のアクション、その版を変えない。
+- 実装は、[タスク 0137](../0137_decision_script_language/01_requirements.md)（判定のスクリプトを Go の判定のツールへ移す）の後に始める（「要件定義の際に決めたこと」）。
 - タスク 0139（[#1238](https://github.com/isseis/yt2column/issues/1238)、文書ガードの make のターゲット）と [#1208](https://github.com/isseis/yt2column/issues/1208)（同じテストのファイルに触れる）とは、実装の順序を計画で調整する（`design_handoff.md` の H-04）。
 
 ## 6. 用語集 (Glossary)
@@ -225,12 +231,13 @@
   - **製品の側の起点:** `cmd/yt2column`・`cmd/yt2column-extjob`・`cmd/yt2column-wasm`・`cmd/yt2column-wasm-dev`。`cmd/yt2column-extjob` は開発用のコマンド（`CLAUDE.md` の「Architecture Overview」）だが、記事生成モジュールと同じ `internal/extjob` と製品のパッケージを組み立てるもので、開発ツール（`docs/translation_glossary.md`）ではないので、製品の側に置く。
   - **開発の側の起点:** 開発ツールのコマンド（`cmd/chief`・`cmd/ciskip`・`cmd/coveragecompare`・`cmd/fixprguard`・`cmd/mergepr`・`cmd/numreserve`）と、本タスクで開発プロセスのテストを移すパッケージ。
 - **側のパッケージ:** 起点から、テストのファイルを除くビルドの依存（`-tags test`）でたどれるモジュール内のパッケージ。`cmd/yt2column-wasm` と `cmd/yt2column-wasm-dev` からは `GOOS=js GOARCH=wasm` のビルドでたどる。
-- **製品の側だけのパッケージ / 開発の側だけのパッケージ:** 一方の側のパッケージで、もう一方の側のパッケージでないもの。開発の側だけかを決めるときの開発の側は、開発ツールのコマンドだけを起点にする（移したテストのパッケージの依存で製品のパッケージが開発の側に入ることはない）。
+- **製品の側だけのパッケージ:** 製品の側のパッケージで、開発ツールのコマンドだけを起点にした開発の側のパッケージでないもの。移したテストのパッケージを起点に含めないので、移したパッケージが製品のパッケージを取り込んでも、そのパッケージは製品の側だけのままである（AC-24 はそれを見つける）。
+- **開発の側だけのパッケージ:** 開発の側のパッケージ（移したテストのパッケージを起点に含む）で、製品の側のパッケージでないもの。
 - **共有のパッケージ:** 両方の側のパッケージであるもの。タグなしで求めると `internal/strictjson`・`internal/cachelock`・`internal/signalrun` の 3 つで（§1）、`-tags test` で求めると、`//go:build test` の補助のファイルが取り込む `internal/snapshottest` も入る（2026-11-30）。移動の後の一覧は設計で確かめる（`design_handoff.md` の H-08）。
 - **テストの補助のパッケージ:** `go list -tags test ./...` が列挙するが、どちらの側のパッケージでもないもの（`internal/doctestutil`・`internal/*/testutil` など）。
 - **両方の側に当たるファイル:** F-001 の表の R1・R3・R7 のファイル。共有のパッケージとは別の語である。
 - **非コード:** F-001 の表の R6 のファイル。どちらの側のテストも lint も走らせない。
-- **スクリプトのテスト:** `cmd/yt2column` の次の 4 つのファイルのテスト。`.claude/` の下のスクリプトか、`.claude/` の下の文書の中のシェルのブロックを走らせて振る舞いを確かめる。`review_records_test.go`・`high_review_decision_test.go`（`harness_mapping_cases_test.go` の表を使う）・`adr_candidates_docs_test.go`・`cross_check_state_docs_test.go`。`internal/chief` の `TestMarkerReadingMatchesDecisionScript` と `cmd/yt2column/fixpr_docs_test.go` の `TestFixprPhase6CountFilter` は含まない。
+- **スクリプトのテスト:** 実装の時点の `cmd/yt2column` のテストのうち、`.claude/` の下のスクリプト、タスク 0137 の判定のツール、または `.claude/` の下の文書の中のシェルのブロックを走らせて、その振る舞いを確かめるもの。`origin/main`（`c33f3a53`）では、`review_records_test.go`・`high_review_decision_test.go`（`harness_mapping_cases_test.go` の表を使う）・`adr_candidates_docs_test.go`・`cross_check_state_docs_test.go` のテストがこれに当たる。同じファイルにある呼び出しの箇所のガード（`TestReviewRecordsCallSite`・`TestHighReviewDecisionCallSite`・`TestADRCorrectionCandidatesCallSite`）、`internal/chief` の `TestMarkerReadingMatchesDecisionScript`、`cmd/yt2column/fixpr_docs_test.go` の `TestFixprPhase6CountFilter` は含まない。
 - **文書ガード:** 文書を読み、その値や構造をコードや設定と照合する Go のテスト。`doc-guard` ジョブが走らせる。スクリプトのテストは文書も読むが、[ADR-0016](../../dev/adr/0016-document-test-policy.md) の例外として `doc-guard` の外で走る。
 - **開発の側と開発ツール:** 「開発ツール」は `docs/translation_glossary.md` の定義（`cmd/<名前>` と `internal/<名前>` の組で作る Go 製 CLI ツール）のとおりに使い、スクリプトのテストのパッケージを含む広い範囲は「開発の側」と呼ぶ。
 - 用語は `docs/translation_glossary.md` と統一する。

@@ -66,6 +66,7 @@
 -   `::notice` アノテーションは `GITHUB_TOKEN` + `checks: read` で Checks API から読み戻せることを、PR #1091 の GitHub Actions 実機確認（2026-11-23）で確かめた（読み戻せない場合は安全側で通常実行に倒れる）。
 -   将来 `.github/workflows/ci.yml` に `check-changes` の出力で制御される新しい重いジョブを追加する場合は、同じ PR 内で、親コミットの通過確認対象となるジョブの一覧（`internal/ciskip`）も更新する必要がある。
 -   1 回の push で複数コミットをまとめて積んだ場合や、`README.md`・`README.en.md`・`docs/dev/guides/development.md` を含む文書修正を積んだ場合、および `main` が進んだ場合は、重いジョブはスキップされず、通常どおり実行される。
+-   0140 の後、`.claude/` の下のファイルは非コードでないので、`.claude/` だけを変える追加のコミット（`/fixpr` の手順書の直しなど）は重いジョブをスキップせず、開発の側のテストのジョブと lint のジョブが走る（[0140 要件定義書](../../tasks/0140_dev_tool_test_split/01_requirements.md)「要件定義の際に決めたこと（2026-11-30）」）。
 
 ## 経緯
 

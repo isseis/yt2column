@@ -4,7 +4,7 @@
 
 ## H-01: 各テストの行き先と、各テストが読むファイルの棚卸し
 
-**懸念:** AC-23 から AC-26 を満たすには、`cmd/yt2column` の各テストのファイルを、残す（CLI と製品の文書）、開発の側の文書ガードのパッケージへ移す（`doc-guard` で走る）、開発の側のスクリプトのテストのパッケージへ移す（`doc-guard` の外で走る）のどれかに決める必要がある。境目にあるファイルとして、`makefile_test.go`（製品のターゲットと `coverage-compare` と pre-commit が同居する）、`readme_sync_test.go`（`make readme-sync-check` が `./cmd/yt2column` を名指す）、`git_env_test.go`、`docpaths_test.go`、`fixture_snapshot_test.go`（スクリプトのテストの git のフィクスチャ）、`test_helpers_bash.go`・`test_helpers_gitfixture.go`（補助）がある。AC-25 の後半は `cmd/yt2column` に限らず、`doc-guard` が走らせないモジュールのすべてのパッケージにかかる。例えば `internal/ciskip` のテストは `extension/scripts/has-extension-changes.sh` を走らせる（`internal/ciskip/test_helpers.go:148-157`）。
+**懸念:** AC-23 から AC-26 を満たすには、`cmd/yt2column` の各テストのファイルを、残す（CLI と製品の文書）、開発の側の文書ガードのパッケージへ移す（`doc-guard` で走る）、開発の側のスクリプトのテストのパッケージへ移す（`doc-guard` の外で走る）のどれかに決める必要がある。境目にあるファイルとして、`makefile_test.go`（製品のターゲットと `coverage-compare` と pre-commit が同居する）、`readme_sync_test.go`（`make readme-sync-check` が `./cmd/yt2column` を名指す）、`git_env_test.go`、`docpaths_test.go`、`fixture_snapshot_test.go`（スクリプトのテストの git のフィクスチャ）、`test_helpers_bash.go`・`test_helpers_gitfixture.go`（補助）がある。AC-25 の後半は `cmd/yt2column` に限らず、`doc-guard` が走らせないモジュールのすべてのパッケージにかかる。例えば `internal/ciskip` のテストは `extension/scripts/has-extension-changes.sh` を走らせる（`internal/ciskip/test_helpers.go:148-157`）。 スクリプトのテストのファイルには、`doc-guard` に残す呼び出しの箇所のガード（`TestReviewRecordsCallSite` など 3 件）が同居するので、ファイルを分ける必要もある。`cmd/yt2column` の外にも、AC-25 を満たさない既存のテストがある。`internal/config` の `TestEnvAccessConfined` は開発の側の Go のファイルも読み、`internal/coveragecompare` の `TestExtTestGlobMatchesPackageJSON` は `extension/package.json` を読む。
 **理由:** 文書ガードとスクリプトのテストを同じパッケージに置くと、`doc-guard` がスクリプトのテストも走らせ、AC-25 の前半を満たさない。`doc-guard` の外のテストが R6 のファイル（`docs/` や `AGENTS.md` など）を読むと、その変更で走らなくなる。読むファイルには、テストが起こす子のプロセス（`bash`・`git`・`make`）が読むものと、計算したパスも入るので、機械的に確かめきれない。
 **案:** テストのファイルごとに、行き先と、パッケージのディレクトリの外で読むリポジトリのファイルを表にし、PR のレビューで読む（`manual`）。表はモジュールの全体を対象にする。フィクスチャの一時リポジトリの中のパス（`docs/tasks/0001_markers/...` など）は読むファイルに数えない。
 **関連:** AC-23・AC-24・AC-25・AC-26・AC-35
@@ -23,11 +23,11 @@
 **案:** 設定を読んで、名前に依存する場所を棚卸しする（設定の読み取りはネットワークの操作なので、人の承認を得る）。名前を変えるなら、設定を変える手順と時期を計画に書く。
 **関連:** AC-11・AC-12・AC-21
 
-## H-04: タスク 0139 と #1208 との順序
+## H-04: タスク 0137・0139 と #1208 との順序
 
-**懸念:** タスク 0139（issue #1238）は `doc-guard` の対象のパッケージの一覧を `Makefile` の `DOC_GUARD_PKGS` に移し、`internal/ciskip/workflow_pin_test.go` の `TestWorkflowDocGuardDisablesCache` と [ADR-0016](../../dev/adr/0016-document-test-policy.md)・[ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md) を変える。#1208 は `review_records_test.go` などのスクリプトのテストを変える。
+**懸念:** タスク 0139（issue #1238）は `doc-guard` の対象のパッケージの一覧を `Makefile` の `DOC_GUARD_PKGS` に移し、`internal/ciskip/workflow_pin_test.go` の `TestWorkflowDocGuardDisablesCache` と [ADR-0016](../../dev/adr/0016-document-test-policy.md)・[ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md) を変える。#1208 は `review_records_test.go` などのスクリプトのテストを変える。 承認済みのタスク 0137 は、判定のスクリプトを Go の判定のツールへ移し、スクリプトのテストを改める。
 **理由:** 同じファイルを並行して変えると、取り込みで大きく競合する。
-**案:** 設計の時点で 0139 がマージ済みかを確かめ、その一覧を直す前提で書く。#1208 との順序は計画で決める。テストの移動を複数のコミットに分けるときは、AC-28 をコミットごとに満たす。
+**案:** 実装は 0137 の後に始め（`01_requirements.md` §5）、そのときのテストに「スクリプトのテスト」（§6）を当てはめる。設計の時点で 0139 がマージ済みかを確かめ、その一覧を直す前提で書く。#1208 との順序は計画で決める。テストの移動を複数のコミットに分けるときは、AC-28 をコミットごとに満たす。
 **関連:** AC-28・AC-34・AC-38
 
 ## H-05: `make test-ci` の扱いと、カバレッジのプロファイル
@@ -35,7 +35,7 @@
 **懸念:** CI が側ごとのターゲットを呼ぶと、`make test-ci` を使う場所がなくなりうる。`TestPreCommitGoTestMatchesMakeTest` は `make test-ci` のフラグを固定している（`CLAUDE.md` の「Test Commands」）。`make test-ci` は `coverage.out` を書き、合計のカバレッジを出す。
 **理由:** 使われないターゲットを残すと、記述と固定のテストの維持の費用だけが残る。
 **案:** `make test-ci` を消すか、2 つの CI 用のターゲットを順に呼ぶものにするかを決め、カバレッジのプロファイルを側ごとに分けるかも決める。
-**関連:** AC-11・AC-12・AC-32
+**関連:** AC-11・AC-12・AC-32（フラグを固定するテストも新しいターゲットに合わせる）
 
 ## H-06: 製品の側の手元用のターゲットと `make test-parse-norace`
 
