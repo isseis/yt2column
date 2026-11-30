@@ -1274,28 +1274,31 @@ func logicalShellLines(body string) []string {
 	return out
 }
 
-// TestWorkflowDocGuardDisablesCache verifies that every `go test` invocation
-// in the doc-guard job passes -count=1 so restored Go test caches cannot be
-// reused, and that at least one such invocation exists.
-func TestWorkflowDocGuardDisablesCache(t *testing.T) {
+// TestWorkflowDocGuardRunsMakeTarget verifies that the doc-guard job runs the
+// make target for the documentation guards, and that every `go test`
+// invocation the job keeps passes -count=1 so restored Go test caches cannot
+// be reused.
+func TestWorkflowDocGuardRunsMakeTarget(t *testing.T) {
 	wf := readWorkflow(t)
 	job := wf.jobs["doc-guard"]
 	if job == nil {
 		t.Fatalf("ci.yml is missing job %q", "doc-guard")
 	}
 
-	goTestCount := 0
+	runsMakeTarget := false
 	for _, step := range job.steps {
 		if !step.hasRun {
 			continue
 		}
 		for _, line := range logicalShellLines(step.runBody) {
 			tokens := strings.Fields(line)
+			if slices.Equal(tokens, []string{"make", "doc-guard-ci"}) {
+				runsMakeTarget = true
+			}
 			for i := 0; i+1 < len(tokens); i++ {
 				if tokens[i] != "go" || tokens[i+1] != "test" {
 					continue
 				}
-				goTestCount++
 				hasCount1 := false
 				for j := i + 2; j < len(tokens); j++ {
 					tok := tokens[j]
@@ -1316,7 +1319,7 @@ func TestWorkflowDocGuardDisablesCache(t *testing.T) {
 			}
 		}
 	}
-	if goTestCount == 0 {
-		t.Fatal("doc-guard job has no `go test` command")
+	if !runsMakeTarget {
+		t.Error("doc-guard job does not run `make doc-guard-ci`")
 	}
 }
