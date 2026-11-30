@@ -16,7 +16,7 @@
 
 - **各ジョブのパッケージの一覧:** 製品側と開発側のテストのジョブのそれぞれが走らせるパッケージである（3.2）。
 - **各ジョブを走らせるディレクトリ:** あるファイルを変えたときにそのジョブを走らせる、パッケージのディレクトリの集まりである（3.2）。
-- **製品側と開発側をまたいで読むテスト:** 自分が属する製品側か開発側のパッケージのディレクトリの外で、R1・R3・R7 のファイル以外のファイルを読むか走らせるテストである。開発側だけのパッケージのテストでは、R2 のファイルも除く。AC-25 により、`doc-guard` の外に置けないテストである。
+- **製品側と開発側をまたいで読むテスト:** 自分が属する製品側か開発側のパッケージのディレクトリの外で、R1・R3・R7 のファイル以外のファイルを読むか走らせるテストである。開発側だけのパッケージのテストでは、R2 のファイルも除く。共有のパッケージとテストの補助のパッケージは、3.2 で割り当てたジョブの方（製品側か開発側）に属するものとして、この定めを当てる。そのパッケージのテストは、割り当てたジョブでしか走らないためである。AC-25 は共有のパッケージを製品側と開発側の両方に属するものとして読めるが、本設計はこの厳しい方の定めをとる。AC-25 により、`doc-guard` の外に置けないテストである。
 
 ## 1. 設計の全体像
 
@@ -934,7 +934,7 @@ CI の全体での流れ（2.3 の図）には、次の点が加わる。
 | `internal/extjob` | `TestModuleDependencies` | `go.mod`（R1）、`cmd/yt2column-wasm`・`cmd/yt2column-wasm-dev`・`internal/extjob/jsmodule`・`internal/extjob/claudebackend`・`internal/extjob/devbackend`・`internal/llm/claude` のソース（すべて製品側のディレクトリで、製品側のジョブを走らせる） | 満たす |
 | `internal/extjob/devbackend` | `TestDependencies` | `go.mod`（R1）、自分の依存のソース | 満たす |
 | `internal/llm/devfake` | `TestDependencies` | `go.mod`（R1）、自分の依存のソース、直した後は `internal/privatefile` のパスの引き当て（3.2） | 満たさない。`DOC_GUARD_PKGS` に加える（3.2・3.10） |
-| `internal/godepstest` | 自身のテスト（`internal/godepstest/godepstest_test.go:41`・`:98`） | `go.mod`（R1）、`./internal/writer` とその依存のソース（どれも製品側のディレクトリ） | 満たす。テストの補助のパッケージで、3.2 の割り当てで製品側のジョブに入るので、製品側のディレクトリは自分が属する製品側のディレクトリである |
+| `internal/godepstest` | 自身のテスト（`internal/godepstest/godepstest_test.go:41`・`:98`） | `go.mod`（R1）、`./internal/writer` とその依存のソース（どれも製品側のディレクトリ） | 満たす。テストの補助のパッケージで、3.2 の割り当てで製品側のジョブに入るので、冒頭の定めにより製品側に属するものとして扱い、製品側のディレクトリを読んでよい |
 | `internal/ytdlpsource` | `TestLintTagsIncludeIntegration` | `Makefile`・`.pre-commit-config.yaml`・`.github/workflows/ci.yml`（R1） | 満たす |
 | `internal/llm/claude`・`internal/llm/openai`・`internal/llm/deepseek`・`internal/publisher`・`internal/transcript`・`internal/mergepr` | `Makefile` を読むテスト（`internal/transcript` は `ci.yml` も読む） | `Makefile`・`.github/workflows/ci.yml`（R1） | 満たす |
 | `internal/llm/claude`・`internal/llm/deepseek`・`internal/llm/openai`・`internal/llm/provider`・`internal/transcript`・`internal/writer`・`internal/ytdlpsource` | 直下の `testdata/` の試料を読むテスト | `testdata/` の非 `.md`（R7） | 満たす |
