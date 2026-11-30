@@ -431,8 +431,9 @@ head; a record already made counts as made, never as absent.
 
 Neither reviewer runs an automatic PR review in this workflow: CodeRabbit's
 are turned off (`.coderabbit.yaml`), and Sourcery AI's are kept off by its
-review label allowlist. This command never waits for an automatic PR review or
-shows one: it ignores the `autoReview` member of `fixprguard review-state`'s
+review label allowlist as long as no PR carries the label that allowlist
+names, so never add that label to a PR (ADR-0013). This command never waits for an
+automatic PR review or shows one: it ignores the `autoReview` member of `fixprguard review-state`'s
 output, and reads only `state`, `reason`, `indeterminateReason`, `head`,
 `now`, `request`, `response`, `indeterminateUrls`, and `markers`.
 Changes are reviewed locally with CodeRabbit CLI before the PR opens and in
@@ -1393,7 +1394,7 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
    | `state` | What to report | Next step |
    |---|---|---|
    | `rate-limited` | that the review allowance was exhausted, `request.url`, and `response.url` | wait for the allowance to recover and rerun `/runpr` to choose again, or proceed to merge without a PR review |
-   | `skipped` | that the manual PR review was skipped (for example budget or PR size limit), `request.url`, and `response.url` | check the reviewer on GitHub, wait for recovery or choose the other reviewer in `/runpr`, or proceed to merge without a PR review |
+   | `skipped` | that the manual PR review was skipped (for example budget or PR size limit), `request.url`, and `response.url` | check the reviewer on GitHub, wait for recovery or choose the other reviewer in `/runpr`, or proceed to merge without a PR review; do not add the label of Sourcery AI's review label allowlist to get past the skip, because it starts automatic reviews this command does not wait for |
    | `unrecognized` | that an unrecognized completion was reported, `response.status` and `response.conclusion`, `request.url`, and `response.url` | same as `rate-limited` above |
    | `timed-out` | that no completion marker arrived within 15 minutes, `request.url`, `request.createdAt`, `now`, and when `response` is non-null its `kind` and `url` | if `response.kind` is `running`, rerun `/runpr` later to pick up a late completion marker; otherwise same as above |
    | `indeterminate` | that the response could not be determined, `indeterminateReason` (`edited-request`: the request comment was edited so its request time cannot be fixed; `competing-runs`: every URL in `indeterminateUrls`), and `request.url` | check the reviewer on GitHub, post a new request comment by hand, and rerun `/runpr` (the new request becomes the latest) |
