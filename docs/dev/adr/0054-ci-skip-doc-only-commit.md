@@ -14,15 +14,18 @@
 
 ## 決定
 
-直前の親コミットで必要な重いジョブが通過済みであり、今回の追加コミットが非コードかつ非ブラウザ拡張の変更のみである場合は、`[skip ci]` ではなく `.github/workflows/ci.yml` の `check-changes` ジョブから Go 製の CI 専用ツール（`cmd/ciskip` + `internal/ciskip`）を呼び、重いジョブ（`test`・`lint`・`extension`）だけをスキップする。詳細な要件は [0119 要件定義書](../../tasks/0119_ci_skip_doc_only_commit/01_requirements.md) に、設計は [0119 設計書](../../tasks/0119_ci_skip_doc_only_commit/02_architecture.md) に、ワークフローの仕様は [.github/workflows/ci.yml](../../../.github/workflows/ci.yml) に置く。
+直前の親コミットで必要な重いジョブが通過済みであり、今回の追加コミットが非コードかつ非ブラウザ拡張の変更のみである場合は、`[skip ci]` ではなく `.github/workflows/ci.yml` の `check-changes` ジョブから Go 製の CI 専用ツール（`cmd/ciskip` + `internal/ciskip`）を呼び、重いジョブ（製品の側と開発の側のテストのジョブ・`lint`・`extension`）だけをスキップする。テストのジョブを側ごとに分ける決定は [ADR-0057](0057-product-dev-test-split.md) にある。詳細な要件は [0119 要件定義書](../../tasks/0119_ci_skip_doc_only_commit/01_requirements.md) に、設計は [0119 設計書](../../tasks/0119_ci_skip_doc_only_commit/02_architecture.md) に、ワークフローの仕様は [.github/workflows/ci.yml](../../../.github/workflows/ci.yml) に置く。
 
 ### スキップ方針と安全条件
 
--   **スキップ方式:** `[skip ci]` / `[no ci]` は使わず、スキップ条件を満たすときに `check-changes` ジョブが `has-code-changes=false` および `has-extension-changes=false` を出力して `test`・`lint`・`extension` のみをスキップし、`doc-guard` と `secret-scan` は通常どおり実行する。
+-   **スキップ方式:** `[skip ci]` / `[no ci]` は使わず、スキップ条件を満たすときに `check-changes` ジョブが `has-code-changes=false` および `has-extension-changes=false` を出力して重いジョブのみをスキップし、`doc-guard` と `secret-scan` は通常どおり実行する。
     -   理由：`mergepr` の保証とプロトコル番号を変えず、必須ステータスチェックとも両立し、`doc-guard` と `secret-scan` を引き続き毎回実行するため（[0119 要件定義書](../../tasks/0119_ci_skip_doc_only_commit/01_requirements.md) F-004）。
--   **スキップの単位:** Go 側（`test`・`lint`）とブラウザ拡張側（`extension`）をまとめて判定し、親コミットとの差分が既存の分類規則で非コードかつ非ブラウザ拡張のファイルのみであり、かつ親コミットで 3 ジョブすべてが通過済みのときだけ両出力を `false` にする。
+-   **スキップの単位:** Go 側（2 つのテストのジョブと `lint`）とブラウザ拡張側（`extension`）をまとめて判定し、親コミットとの差分が既存の分類規則で非コードかつ非ブラウザ拡張のファイルのみであり、かつ親コミットで重いジョブすべてが通過済みのときだけ両出力を `false` にする。
     -   理由：系統別に独立判定すると条件分岐と境界ケースが増えるため（[0119 要件定義書](../../tasks/0119_ci_skip_doc_only_commit/01_requirements.md) F-001）。
--   **親コミットの CI 結果の条件:** PR head コミット（PR ブランチの先端コミット）の親がちょうど 1 つ（マージコミットでない）であることを前提とする。そのうえで、親コミットに対する本リポジトリ・同一 PR の `CI` ワークフロー（`pull_request`）の最新実行が完了状態かつ結論が `success` または `failure`（`cancelled` 等ではない）であり、かつ `check-changes` が `success`、`test`・`lint`・`extension` がすべて `success` または `skipped` で完了していることを要求する。
+-   **非コードの規則:** スキップの判定の非コードの規則は、`check-changes` の通常の分類の非コードの規則と同じにする。`.claude/` の下のファイルと、Go のパッケージのディレクトリの下の `.md` は非コードにしない。
+    -   理由：`.claude/` の変更では開発の側のテストを、パッケージのディレクトリの下の `.md` の変更ではそのパッケージのテストを走らせる必要があり、スキップの判定だけが古い規則で非コードとすると、それらのテストを省いてしまうため（[0140 要件定義書](../../tasks/0140_dev_tool_test_split/01_requirements.md)「要件定義の際に決めたこと（2026-11-30）」、F-003）。
+    -   **食い違い:** 今の `internal/ciskip` は、`.claude/` の下のファイルとパッケージのディレクトリの下の `.md` を非コードとし、親コミットで `Test`・`Code Quality & Lint`・`Browser extension` の 3 つのジョブの通過を求める（https://github.com/isseis/yt2column/issues/1181）。
+-   **親コミットの CI 結果の条件:** PR head コミット（PR ブランチの先端コミット）の親がちょうど 1 つ（マージコミットでない）であることを前提とする。そのうえで、親コミットに対する本リポジトリ・同一 PR の `CI` ワークフロー（`pull_request`）の最新実行が完了状態かつ結論が `success` または `failure`（`cancelled` 等ではない）であり、かつ `check-changes` が `success`、重いジョブ（製品の側と開発の側のテストのジョブ・`lint`・`extension`）がすべて `success` または `skipped` で完了していることを要求する。重いジョブのどれか 1 つでもその実行のジョブの一覧にないときはスキップしない。
     -   理由：別 PR の実行との取り違えやジョブ一覧が揃う前の競合、およびワークフローのキャンセルによる未実行ジョブの誤認を防ぎつつ、`doc-guard` や `secret-scan` の失敗を文書修正で直した場合や、文書のみを連続して push した場合でも無駄な再実行を避けるため（[0119 要件定義書](../../tasks/0119_ci_skip_doc_only_commit/01_requirements.md) F-001・F-002）。
 -   **前提条件と安全側フォールバック:** 同一リポジトリ内の `main` 向け PR で、手動再実行（`run_attempt > 1`）ではなく、かつ親コミットの CI 実行後に `main` が進んでいないことを確かめられたときだけスキップする。フォークからの PR、非 `main` ベース、手動再実行、または `main` の更新に該当するときや、判定に必要な情報取得・API 応答の検査・ブラウザ拡張の変更分類に失敗したときは、ジョブを失敗させずに通常分類（`origin/main...HEAD`）へフォールバックする。
     -   理由：未検証のコードや古い `main` との合成結果が誤って CI を通過することを防ぎつつ、手動再実行（「Re-run all jobs」）を強制再実行の逃げ道として残すため（[0119 要件定義書](../../tasks/0119_ci_skip_doc_only_commit/01_requirements.md) F-003）。
@@ -68,3 +71,4 @@
 
 - 2026-11-21 `[skip ci]` を採らず、`.github/workflows/ci.yml` の `check-changes` で、直前コミットで CI 通過済みかつ非コード・非ブラウザ拡張のみの変更時に重いジョブ（`test`・`lint`・`extension`）をまとめてスキップする方針と安全条件（同一 PR 限定・ワークフロー完了確認＋ジョブ単位判定・連続 push の連鎖許可・手動再実行時はスキップしない・フォーク PR 除外・`main` 不変性・安全側フォールバック・最小読み取り権限）を定めた（[0119 要件定義書](../../tasks/0119_ci_skip_doc_only_commit/01_requirements.md)「issue #1073 で決めたこと」「要件定義の際に決めたこと（2026-11-21）」）
 - 2026-11-21 設計で、`main` 不変性の検証方式（`::notice` による `HEAD^1` 記録＋Checks API 読み戻し、`checks: read` 追加）、判定ロジックの配置先（Go 製の CI 専用ツール `cmd/ciskip` + `internal/ciskip`）、および GitHub API 呼び出し方式（`internal/cmdrunner` 経由の `gh api`、リダイレクト拒否不可・HTTP 層サイズ上限なしを制限として受け入れ、呼び出し側の読み込み上限とタイムアウトでメモリ枯渇を防止）を確定した（[0119 設計書](../../tasks/0119_ci_skip_doc_only_commit/02_architecture.md) §1.2）
+- 2026-11-30 Go のテストのジョブを製品の側と開発の側に分けることに合わせ、親コミットで通過を求める重いジョブを 2 つのテストのジョブ・`lint`・`extension` にし、スキップの判定の非コードの規則を通常の分類と同じにして、`.claude/` の下のファイルと Go のパッケージのディレクトリの下の `.md` を非コードから外すことにした（[0140 要件定義書](../../tasks/0140_dev_tool_test_split/01_requirements.md)「要件定義の際に決めたこと（2026-11-30）」）
