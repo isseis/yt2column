@@ -483,8 +483,10 @@ type goTestCall struct {
 // goTestCalls returns every `go test` command of a make dry run, in order.
 // The doc-guard recipe captures go test's output, so its `go test` starts
 // inside a command substitution rather than at the beginning of the line; the
-// arguments run from the two words to the first word that starts with a shell
-// symbol.
+// arguments run from the two words to the first word that carries a shell
+// symbol. The test looks for the symbols anywhere in the word, so a redirection
+// written with a file descriptor before it, such as 2>&1, also ends the
+// command.
 func goTestCalls(t *testing.T, output, target string) []goTestCall {
 	t.Helper()
 	var calls []goTestCall
@@ -496,7 +498,7 @@ func goTestCalls(t *testing.T, output, target string) []goTestCall {
 			}
 			call := goTestCall{}
 			for _, field := range fields[i+2:] {
-				if strings.ContainsAny(field[:1], ">;|&") {
+				if strings.ContainsAny(field, ">;|&") {
 					call.redirected = true
 					break
 				}
@@ -616,8 +618,8 @@ func (s docGuardStub) set(t *testing.T) {
 }
 
 // run runs make doc-guard with the fake go first on PATH and returns its
-// standard output and exit code.
-func (s docGuardStub) run(t *testing.T) (string, int) {
+// standard output, standard error, and exit code.
+func (s docGuardStub) run(t *testing.T) (string, string, int) {
 	t.Helper()
 	// Read the Makefile from this process before running make: a file the test
 	// process opens is part of the test's cache key, so editing the Makefile
@@ -644,36 +646,42 @@ func (s docGuardStub) run(t *testing.T) (string, int) {
 	} else if err != nil {
 		t.Fatalf("make doc-guard: %v", err)
 	}
-	return stdout.String(), code
+	return stdout.String(), stderr.String(), code
 }
 
-// TestMakeDocGuardOutput checks the doc-guard recipe's output and exit code
-// with a fake go: a success prints only the package result lines and exits 0,
-// and a failure prints the whole output and exits non-zero.
+// TestMakeDocGuardOutput checks the doc-guard recipe's output, error output,
+// and exit code with a fake go: a success prints only the package result lines,
+// writes nothing to standard error, and exits 0, and a failure prints the
+// whole output and exits non-zero.
 func TestMakeDocGuardOutput(t *testing.T) {
 	t.Parallel()
-	t.Run("pass", func(t *testing.T) {
-		t.Parallel()
-		stdout, code := newDocGuardStub(t).run(t)
-		if code != 0 {
-			t.Errorf("make doc-guard exit code = %d, want 0; output:\n%s", code, stdout)
-		}
-		if want := docGuardPassLine; stdout != want {
-			t.Errorf("make doc-guard output = %q, want only the package result line %q", stdout, want)
-		}
-	})
-	t.Run("fail", func(t *testing.T) {
-		t.Parallel()
-		s := newDocGuardStub(t)
-		s.set(t)
-		stdout, code := s.run(t)
-		if code == 0 {
-			t.Errorf("make doc-guard exit code = 0, want non-zero; output:\n%s", stdout)
-		}
-		if stdout != docGuardFailOutput {
-			t.Errorf("make doc-guard output = %q, want the whole go test output %q", stdout, docGuardFailOutput)
-		}
-	})
+	for _, tc := range []struct {
+		name        string
+		fail        bool
+		wantNonZero bool
+		wantOut     string
+	}{
+		{"pass", false, false, docGuardPassLine},
+		{"fail", true, true, docGuardFailOutput},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s := newDocGuardStub(t)
+			if tc.fail {
+				s.set(t)
+			}
+			stdout, stderr, code := s.run(t)
+			if (code != 0) != tc.wantNonZero {
+				t.Errorf("make doc-guard exit code = %d, want non-zero = %t; output:\n%s", code, tc.wantNonZero, stdout)
+			}
+			if stdout != tc.wantOut {
+				t.Errorf("make doc-guard output = %q, want %q", stdout, tc.wantOut)
+			}
+			if !tc.wantNonZero && stderr != "" {
+				t.Errorf("make doc-guard wrote to standard error on success: %q", stderr)
+			}
+		})
+	}
 }
 
 // coverageCompareGoEnv is the go environment the coverage-compare recipes
