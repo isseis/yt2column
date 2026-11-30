@@ -118,22 +118,35 @@ func TestRequireAndForbid(t *testing.T) {
 }
 
 func TestCheckNonStandardExact(t *testing.T) {
-	deps, err := List(realRoot(t), "./internal/tasknaming")
+	deps, err := List(realRoot(t), "./internal/decide")
 	if err != nil {
 		t.Fatalf("List() error = %v", err)
 	}
-	self := module + "/internal/tasknaming"
-	if err := deps.CheckNonStandardExact(self); err != nil {
-		t.Errorf("CheckNonStandardExact(exact) error = %v, want nil", err)
+	want := []string{
+		module + "/internal/tasknaming",
+		module + "/internal/decide",
+		module + "/internal/planmarker",
+		module + "/internal/cmdrunner",
 	}
-	if err := (Deps{}).CheckNonStandardExact(self); !errors.Is(err, ErrMissing) {
+	// Exact set in non-sorted order must succeed.
+	if err := deps.CheckNonStandardExact(want...); err != nil {
+		t.Errorf("CheckNonStandardExact(exact unsorted) error = %v, want nil", err)
+	}
+	if err := (Deps{}).CheckNonStandardExact(want...); !errors.Is(err, ErrMissing) {
 		t.Errorf("CheckNonStandardExact(zero Deps) error = %v, want ErrMissing", err)
 	}
-	if err := deps.CheckNonStandardExact(self, module+"/internal/cmdrunner"); !errors.Is(err, ErrMissing) {
-		t.Errorf("CheckNonStandardExact(extra expected) error = %v, want ErrMissing", err)
+	// Extra expected package -> ErrMissing only.
+	if err := deps.CheckNonStandardExact(append(want, module+"/internal/pipeline")...); !errors.Is(err, ErrMissing) || errors.Is(err, ErrUnexpected) {
+		t.Errorf("CheckNonStandardExact(extra expected) error = %v, want ErrMissing only", err)
 	}
-	if err := deps.CheckNonStandardExact(); !errors.Is(err, ErrUnexpected) {
-		t.Errorf("CheckNonStandardExact(missing actual) error = %v, want ErrUnexpected", err)
+	// Non-empty partial expected set -> ErrUnexpected only.
+	if err := deps.CheckNonStandardExact(want[:2]...); !errors.Is(err, ErrUnexpected) || errors.Is(err, ErrMissing) {
+		t.Errorf("CheckNonStandardExact(partial expected) error = %v, want ErrUnexpected only", err)
+	}
+	// Swapped package -> both ErrMissing and ErrUnexpected.
+	swapped := append([]string{module + "/internal/pipeline"}, want[1:]...)
+	if err := deps.CheckNonStandardExact(swapped...); !errors.Is(err, ErrMissing) || !errors.Is(err, ErrUnexpected) {
+		t.Errorf("CheckNonStandardExact(swapped) error = %v, want both ErrMissing and ErrUnexpected", err)
 	}
 }
 

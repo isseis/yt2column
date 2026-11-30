@@ -20,7 +20,7 @@ func TestRunRejectsProtocolFlag(t *testing.T) {
 		{"--protocol alone", []string{"--protocol", "1"}},
 		{"--protocol=1", []string{"--protocol=1"}},
 		{"unknown subcommand", []string{"unknown"}},
-		{"review-records not yet added", []string{"--help"}},
+		{"--help flag", []string{"--help"}},
 	}
 
 	for _, tc := range cases {

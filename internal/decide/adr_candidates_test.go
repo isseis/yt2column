@@ -72,8 +72,9 @@ func TestADRCandidatesIgnoresReplaceRefAndAttributes(t *testing.T) {
 		f.write(testADROwn, []byte("own changed\n"))
 
 		inv, stdout, stderr := f.inv(om, "adr-candidates")
-		if code := Run(context.Background(), inv); code != exitOK || stdout.String() != "" || stderr.Len() != 0 {
-			t.Errorf("got code=%d stdout=%q stderr=%q, want empty list", code, stdout.String(), stderr.String())
+		code, err := runWithErr(context.Background(), inv)
+		if code != exitOK || err != nil || stdout.String() != "" || stderr.Len() != 0 {
+			t.Errorf("got code=%d err=%v stdout=%q stderr=%q, want empty list", code, err, stdout.String(), stderr.String())
 		}
 	})
 
@@ -89,17 +90,31 @@ func TestADRCandidatesIgnoresReplaceRefAndAttributes(t *testing.T) {
 			t.Fatal("worktree .gitattributes did not affect plain git diff")
 		}
 		inv, stdout, stderr := f.inv(om, "adr-candidates")
-		if code := Run(context.Background(), inv); code != exitOK || stdout.String() != "" || stderr.Len() != 0 {
-			t.Errorf("with .gitattributes: code=%d stdout=%q stderr=%q, want empty", code, stdout.String(), stderr.String())
+		code, err := runWithErr(context.Background(), inv)
+		if code != exitOK || err != nil || stdout.String() != "" || stderr.Len() != 0 {
+			t.Errorf("with .gitattributes: code=%d err=%v stdout=%q stderr=%q, want empty", code, err, stdout.String(), stderr.String())
 		}
 
 		// Now add non-empty info/attributes -> must fail closed as errGit.
+		// The stderr prefix adrCandidatesStderr is part of the observable CLI contract.
 		f.write(".git/info/attributes", []byte("*.md working-tree-encoding=UTF-16LE\n"))
 		f.write(testADRAlpha, []byte("changed\n"))
 		inv2, stdout2, stderr2 := f.inv(om, "adr-candidates")
-		code, err := runWithErr(context.Background(), inv2)
-		if code != exitFail || !errors.Is(err, errGit) || stdout2.Len() != 0 || !strings.HasPrefix(stderr2.String(), adrCandidatesStderr) {
-			t.Errorf("with info/attributes: code=%d err=%v stdout=%q stderr=%q", code, err, stdout2.String(), stderr2.String())
+		code2, err2 := runWithErr(context.Background(), inv2)
+		if code2 != exitFail || !errors.Is(err2, errGit) || stdout2.Len() != 0 || !strings.HasPrefix(stderr2.String(), adrCandidatesStderr) {
+			t.Errorf("with info/attributes: code=%d err=%v stdout=%q stderr=%q", code2, err2, stdout2.String(), stderr2.String())
+		}
+	})
+
+	t.Run("fails closed with errGit on missing OriginMain commit (git exit 128)", func(t *testing.T) {
+		t.Parallel()
+		f, _ := setupADRRepo(t)
+		inv, stdout, stderr := f.inv("0000000000000000000000000000000000000000", "adr-candidates")
+		code, err := runWithErr(context.Background(), inv)
+		// The stderr prefix adrCandidatesStderr is part of the observable CLI contract.
+		if code != exitFail || !errors.Is(err, errGit) || stdout.Len() != 0 || !strings.HasPrefix(stderr.String(), adrCandidatesStderr) {
+			t.Errorf("missing origin/main commit: code=%d err=%v stdout=%q stderr=%q, want exitFail with errGit",
+				code, err, stdout.String(), stderr.String())
 		}
 	})
 }

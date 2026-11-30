@@ -103,12 +103,17 @@ func (f *hrdFixture) commitAndRev(message string) string {
 	return f.head()
 }
 
-func (f *hrdFixture) run(plan, target, base string, opts scriptRunOptions) scriptRun {
+type hrdRun struct {
+	script scriptRun
+	decide scriptRun
+}
+
+func (f *hrdFixture) run(plan, target, base string, opts scriptRunOptions) hrdRun {
 	f.t.Helper()
 	return f.runWithParity([]string{plan, target, base}, opts)
 }
 
-func (f *hrdFixture) runWithParity(args []string, opts scriptRunOptions) scriptRun {
+func (f *hrdFixture) runWithParity(args []string, opts scriptRunOptions) hrdRun {
 	f.t.Helper()
 	scriptRes := f.runScript(f.bash, highReviewDecisionPath, args, opts)
 	decideRes := f.runDecide(args, opts)
@@ -118,7 +123,7 @@ func (f *hrdFixture) runWithParity(args []string, opts scriptRunOptions) scriptR
 	if (scriptRes.stderr == "") != (decideRes.stderr == "") {
 		f.t.Fatalf("decide.Run stderr presence mismatch vs high-review-decision.sh:\n  script: %v\n  decide: %v", scriptRes, decideRes)
 	}
-	return scriptRes
+	return hrdRun{script: scriptRes, decide: decideRes}
 }
 
 func (f *hrdFixture) runDecide(args []string, opts scriptRunOptions) scriptRun {
@@ -258,24 +263,40 @@ func replaceContextRow(t *testing.T, contextDoc, oldRow, newRow string) string {
 	return updated
 }
 
-func assertRun(t *testing.T, got scriptRun, wantStdout string) {
+func assertRun(t *testing.T, got hrdRun, wantStdout string) {
 	t.Helper()
-	if got.code != 0 || got.stdout != wantStdout || got.stderr != "" {
-		t.Fatalf("got %v, want exit 0, stdout %q, empty stderr", got, wantStdout)
+	for _, pair := range []struct {
+		name string
+		res  scriptRun
+	}{
+		{"script", got.script},
+		{"decide", got.decide},
+	} {
+		if pair.res.code != 0 || pair.res.stdout != wantStdout || pair.res.stderr != "" {
+			t.Fatalf("%s got %v, want exit 0, stdout %q, empty stderr", pair.name, pair.res, wantStdout)
+		}
 	}
 }
 
-// assertFailureRun checks a fail-closed decision failure. Every failure of
-// high-review-decision.sh exits 0 and prints "RUN\n" on stdout, so the stderr
-// diagnostic substring is the only observable contract identifying which
-// validation rule rejected the input.
-func assertFailureRun(t *testing.T, got scriptRun, wantStderrSubstr string) {
+// assertFailureRun checks a fail-closed decision failure for both the shell
+// script and decide.Run. Every failure of high-review exits 0 and prints
+// "RUN\n" on stdout, so the stderr diagnostic substring is the only observable
+// contract identifying which validation rule rejected the input.
+func assertFailureRun(t *testing.T, got hrdRun, wantStderrSubstr string) {
 	t.Helper()
-	if got.code != 0 || got.stdout != "RUN\n" {
-		t.Fatalf("got %v, want exit 0 and stdout %q", got, "RUN\n")
-	}
-	if !strings.Contains(got.stderr, wantStderrSubstr) {
-		t.Fatalf("stderr %q does not contain %q", got.stderr, wantStderrSubstr)
+	for _, pair := range []struct {
+		name string
+		res  scriptRun
+	}{
+		{"script", got.script},
+		{"decide", got.decide},
+	} {
+		if pair.res.code != 0 || pair.res.stdout != "RUN\n" {
+			t.Fatalf("%s got %v, want exit 0 and stdout %q", pair.name, pair.res, "RUN\n")
+		}
+		if !strings.Contains(pair.res.stderr, wantStderrSubstr) {
+			t.Fatalf("%s stderr %q does not contain %q", pair.name, pair.res.stderr, wantStderrSubstr)
+		}
 	}
 }
 

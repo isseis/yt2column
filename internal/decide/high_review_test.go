@@ -70,8 +70,9 @@ func TestHighReviewIgnoresReplaceRefAndGraft(t *testing.T) {
 		}
 
 		inv, stdout, stderr := f.inv(mb, "high-review", testPlanPath, "1", mb)
-		if code := Run(context.Background(), inv); code != exitOK || stdout.String() != "RUN\n" || stderr.Len() != 0 {
-			t.Errorf("got code=%d stdout=%q stderr=%q, want exit 0 RUN", code, stdout.String(), stderr.String())
+		code, err := runWithErr(context.Background(), inv)
+		if code != exitOK || err != nil || stdout.String() != "RUN\n" || stderr.Len() != 0 {
+			t.Errorf("got code=%d err=%v stdout=%q stderr=%q, want exit 0 nil-err RUN", code, err, stdout.String(), stderr.String())
 		}
 	})
 
@@ -94,8 +95,9 @@ func TestHighReviewIgnoresReplaceRefAndGraft(t *testing.T) {
 		}
 
 		inv, stdout, stderr := f.inv(mb, "high-review", testPlanPath, "1", mb)
-		if code := Run(context.Background(), inv); code != exitOK || stdout.String() != "RUN\n" || stderr.Len() != 0 {
-			t.Errorf("got code=%d stdout=%q stderr=%q, want exit 0 RUN (graft must be ignored)", code, stdout.String(), stderr.String())
+		code, err := runWithErr(context.Background(), inv)
+		if code != exitOK || err != nil || stdout.String() != "RUN\n" || stderr.Len() != 0 {
+			t.Errorf("got code=%d err=%v stdout=%q stderr=%q, want exit 0 nil-err RUN (graft must be ignored)", code, err, stdout.String(), stderr.String())
 		}
 	})
 }
@@ -111,9 +113,10 @@ func TestHighReviewRawBytesCRInvalidUTF8AndLongLine(t *testing.T) {
 		// Record line ending with \r must not match raw-byte record grammar.
 		f.commitBytes([]byte("record\n\nImplementation model: " + mb[:12] + ".." + c1[:12] + " claude-opus-4-7\r\n"))
 
-		inv, stdout, _ := f.inv(mb, "high-review", testPlanPath, "1", mb)
-		if code := Run(context.Background(), inv); code != exitOK || stdout.String() != "RUN\n" {
-			t.Errorf("got code=%d stdout=%q, want RUN", code, stdout.String())
+		inv, stdout, stderr := f.inv(mb, "high-review", testPlanPath, "1", mb)
+		code, err := runWithErr(context.Background(), inv)
+		if code != exitOK || err != nil || stdout.String() != "RUN\n" || stderr.Len() != 0 {
+			t.Errorf("got code=%d err=%v stdout=%q stderr=%q, want exit 0 nil-err RUN", code, err, stdout.String(), stderr.String())
 		}
 	})
 
@@ -135,8 +138,9 @@ func TestHighReviewRawBytesCRInvalidUTF8AndLongLine(t *testing.T) {
 		f.commitBytes(msg.Bytes())
 
 		inv, stdout, stderr := f.inv(mb, "high-review", testPlanPath, "1", mb)
-		if code := Run(context.Background(), inv); code != exitOK || stdout.String() != "NONE all-high\n" || stderr.Len() != 0 {
-			t.Errorf("got code=%d stdout=%q stderr=%q, want NONE all-high", code, stdout.String(), stderr.String())
+		code, err := runWithErr(context.Background(), inv)
+		if code != exitOK || err != nil || stdout.String() != "NONE all-high\n" || stderr.Len() != 0 {
+			t.Errorf("got code=%d err=%v stdout=%q stderr=%q, want NONE all-high", code, err, stdout.String(), stderr.String())
 		}
 	})
 }
@@ -144,15 +148,38 @@ func TestHighReviewRawBytesCRInvalidUTF8AndLongLine(t *testing.T) {
 func TestHighReviewGitExit128IsContractFailure(t *testing.T) {
 	t.Parallel()
 
-	// Verify gitClient.isAncestor treats exit code 128 as errGit, never false.
-	f, mb := setupHighReviewRepo(t, readTestdata(t, "markers_high.md"))
-	inv, _, _ := f.inv(mb)
-	g := newGitClient(f.dir, gitEnv(inv), highReviewGitOverrides)
+	t.Run("isAncestor distinguishes exit 0, exit 1, and exit 128", func(t *testing.T) {
+		t.Parallel()
+		f := newRepoFixture(t)
+		f.write("a.txt", []byte("a\n"))
+		c1 := f.commit("c1")
+		f.write("a.txt", []byte("b\n"))
+		c2 := f.commit("c2")
+		inv, _, _ := f.inv(c1)
+		g := newGitClient(f.dir, gitEnv(inv), highReviewGitOverrides)
 
-	ok, err := g.isAncestor(context.Background(), "0000000000000000000000000000000000000000", mb)
-	if ok || !errors.Is(err, errGit) {
-		t.Errorf("isAncestor(missing oid) = (%v, %v), want (false, errGit)", ok, err)
-	}
+		if ok, err := g.isAncestor(context.Background(), c1, c2); !ok || err != nil {
+			t.Errorf("isAncestor(c1, c2) = (%v, %v), want (true, nil)", ok, err)
+		}
+		if ok, err := g.isAncestor(context.Background(), c2, c1); ok || err != nil {
+			t.Errorf("isAncestor(c2, c1) = (%v, %v), want (false, nil)", ok, err)
+		}
+		if ok, err := g.isAncestor(context.Background(), "0000000000000000000000000000000000000000", c2); ok || !errors.Is(err, errGit) {
+			t.Errorf("isAncestor(missing oid) = (%v, %v), want (false, errGit)", ok, err)
+		}
+	})
+
+	t.Run("high-review fails closed with errGit on missing commit (git exit 128)", func(t *testing.T) {
+		t.Parallel()
+		f := newRepoFixture(t)
+		// Unborn HEAD (no commits yet) causes git rev-parse HEAD^{commit} to fail.
+		inv, stdout, stderr := f.inv("0000000000000000000000000000000000000000", "high-review", testPlanPath, "1", "0000000000000000000000000000000000000000")
+		code, err := runWithErr(context.Background(), inv)
+		if code != exitOK || stdout.String() != "RUN\n" || !errors.Is(err, errGit) || stderr.Len() == 0 {
+			t.Errorf("missing commit: code=%d stdout=%q err=%v stderr=%q, want exit 0 RUN with errGit",
+				code, stdout.String(), err, stderr.String())
+		}
+	})
 }
 
 func TestHighReviewPartialCloneNoLazyFetch(t *testing.T) {
@@ -188,8 +215,8 @@ func TestHighReviewPartialCloneNoLazyFetch(t *testing.T) {
 		Stderr:     &stderr,
 	}
 	code, err := runWithErr(context.Background(), inv)
-	if code != exitOK || stdout.String() != "RUN\n" || err == nil {
-		t.Errorf("partial clone without blob: code=%d stdout=%q err=%v stderr=%q, want exit 0 RUN with error",
+	if code != exitOK || stdout.String() != "RUN\n" || !errors.Is(err, errContextDoc) || stderr.Len() == 0 {
+		t.Errorf("partial clone without blob: code=%d stdout=%q err=%v stderr=%q, want exit 0 RUN with errContextDoc",
 			code, stdout.String(), err, stderr.String())
 	}
 
@@ -205,8 +232,12 @@ func TestHighReviewOverlappingPlanPathRejected(t *testing.T) {
 
 	// "docs/tasks/03_implementation_plan.md" overlaps planPathPrefix and
 	// planPathSuffix on '/'; it must be rejected cleanly without panicking.
-	f, mb := setupHighReviewRepo(t, readTestdata(t, "markers_low.md"))
-	inv, stdout, stderr := f.inv(mb, "high-review", "docs/tasks/03_implementation_plan.md", "1", mb)
+	var stdout, stderr bytes.Buffer
+	inv := Invocation{
+		Args:   []string{"high-review", "docs/tasks/03_implementation_plan.md", "1", "0000000000000000000000000000000000000000"},
+		Stdout: &stdout,
+		Stderr: &stderr,
+	}
 	code, err := runWithErr(context.Background(), inv)
 	if code != exitOK || stdout.String() != "RUN\n" || !errors.Is(err, errUsage) || stderr.Len() == 0 {
 		t.Errorf("overlapping plan path: code=%d stdout=%q err=%v stderr=%q, want exit 0 RUN with errUsage",

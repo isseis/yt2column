@@ -80,11 +80,25 @@ func main() {
 	if len(os.Args) >= 3 && os.Args[2] == "exit1" {
 		os.Exit(1)
 	}
+	if len(os.Args) >= 3 && os.Args[2] == "exit3" {
+		os.Exit(3)
+	}
 	if len(os.Args) >= 3 && os.Args[2] == "panic" {
 		panic("forced panic")
 	}
 }
 `, tag)
+}
+
+// assertLauncherBuildFail checks the observable launcher build-failure contract:
+// exit code 3, empty stdout, and stderr line 1 equal to
+// "decide-launcher: build failed: <reason>".
+func assertLauncherBuildFail(t *testing.T, label string, res scriptRun, reason string) {
+	t.Helper()
+	wantLine1 := "decide-launcher: build failed: " + reason
+	if res.code != 3 || res.stdout != "" || firstLine(res.stderr) != wantLine1 {
+		t.Errorf("%s = %v, want exit 3, empty stdout, stderr line 1 %q", label, res, wantLine1)
+	}
 }
 
 type launcherFixture struct {
@@ -445,23 +459,28 @@ func TestDecideLauncherNoWorktreeOrPathWrite(t *testing.T) {
 	t.Parallel()
 	f := newTinyDecideFixture(t, "clean-v1")
 
-	goPathOut, err := exec.Command("go", "env", "GOPATH").Output()
-	if err != nil {
-		t.Fatalf("go env GOPATH: %v", err)
+	callerGoPath := t.TempDir()
+	callerGoBin := filepath.Join(callerGoPath, "bin")
+	if err := os.MkdirAll(callerGoBin, 0o700); err != nil {
+		t.Fatal(err)
 	}
-	gopathBin := filepath.Join(strings.TrimSpace(string(goPathOut)), "bin")
-	beforeBin := listDirNames(gopathBin)
 	beforeStatus := f.git("status", "--porcelain", "--untracked-files=all")
 
-	res := f.runLauncher([]string{"--run", "clean-1", f.commitID, "probe"}, launcherOptions{})
+	res := f.runLauncher([]string{"--run", "clean-1", f.commitID, "probe"}, launcherOptions{
+		pathEnv:  callerGoBin + ":" + os.Getenv("PATH"),
+		extraEnv: []string{"GOPATH=" + callerGoPath},
+	})
 	if res.code != 0 || res.stderr != "" {
 		t.Fatalf("launcher = %v, want exit 0", res)
 	}
 	if afterStatus := f.git("status", "--porcelain", "--untracked-files=all"); afterStatus != beforeStatus {
 		t.Errorf("worktree changed: before=%q after=%q", beforeStatus, afterStatus)
 	}
-	if afterBin := listDirNames(gopathBin); !slices.Equal(beforeBin, afterBin) {
-		t.Errorf("GOPATH/bin changed: before=%v after=%v", beforeBin, afterBin)
+	if entries, err := os.ReadDir(callerGoBin); err != nil || len(entries) != 0 {
+		t.Errorf("caller GOPATH/bin changed: entries=%d err=%v", len(entries), err)
+	}
+	if entries, err := os.ReadDir(filepath.Join(f.home, "go", "bin")); !errors.Is(err, fs.ErrNotExist) && (err != nil || len(entries) != 0) {
+		t.Errorf("caller HOME/go/bin written: entries=%d err=%v", len(entries), err)
 	}
 
 	// TMPDIR inside worktree or .git must be rejected with exit 3 (temp-dir).
@@ -476,24 +495,9 @@ func TestDecideLauncherNoWorktreeOrPathWrite(t *testing.T) {
 	for name, badTmp := range map[string]string{"worktree": inWorktree, "git-dir": inGit} {
 		t.Run("rejects TMPDIR inside "+name, func(t *testing.T) {
 			res := f.runLauncher([]string{"--run", "badtmp-1", f.commitID, "probe"}, launcherOptions{tmpDir: badTmp})
-			if res.code != 3 || res.stdout != "" || firstLine(res.stderr) != "decide-launcher: build failed: temp-dir" {
-				t.Errorf("TMPDIR in %s: got %v, want exit 3 temp-dir and empty stdout", name, res)
-			}
+			assertLauncherBuildFail(t, "TMPDIR in "+name, res, "temp-dir")
 		})
 	}
-}
-
-func listDirNames(dir string) []string {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil
-	}
-	names := make([]string, len(entries))
-	for i, e := range entries {
-		names[i] = e.Name()
-	}
-	slices.Sort(names)
-	return names
 }
 
 func TestDecideLauncherEnvAndCacheIsolation(t *testing.T) {
@@ -502,6 +506,12 @@ func TestDecideLauncherEnvAndCacheIsolation(t *testing.T) {
 	t.Run("isolates Go and Git env vars, go.work, caller GOCACHE, and shares per-run cache", func(t *testing.T) {
 		t.Parallel()
 		f := newTinyDecideFixture(t, "v1")
+		// Add a poison-tagged file that fails compilation whenever -tags=poison
+		// reaches go build (via GOENV or GOFLAGS).
+		f.write("cmd/decide/poison_tag.go", "//go:build poison\n\npackage main\n\nconst _ = undefinedSymbolToFailPoisonBuild\n")
+		f.commit("add poison build tag file")
+		f.commitID = f.rev("HEAD")
+
 		// Put a broken go.work in the parent of TMPDIR.
 		parentTmp := t.TempDir()
 		if err := os.WriteFile(filepath.Join(parentTmp, "go.work"), []byte("go 99.0\nuse ./nonexistent\n"), 0o600); err != nil {
@@ -517,8 +527,9 @@ func TestDecideLauncherEnvAndCacheIsolation(t *testing.T) {
 			t.Fatal(err)
 		}
 
+		// Test GOENV independently (without GOFLAGS in env shadowing it), along
+		// with other Go/Git poison variables.
 		poisonEnv := []string{
-			"GOFLAGS=-tags=poison",
 			"GOTOOLCHAIN=go1.99.0",
 			"GOENV=" + badGoEnv,
 			"GOCACHEPROG=/nonexistent/prog",
@@ -526,7 +537,7 @@ func TestDecideLauncherEnvAndCacheIsolation(t *testing.T) {
 			"GOCACHE=" + callerCache,
 			"GIT_DIR=/nonexistent",
 			"GIT_WORK_TREE=/nonexistent",
-			"GIT_CONFIG_PARAMETERS='core.pager=false'",
+			"GIT_CONFIG_PARAMETERS='core.bare=true'",
 			"GIT_OBJECT_DIRECTORY=/nonexistent",
 			"DECIDE_EXTRA_SECRET=should-not-pass",
 		}
@@ -535,7 +546,7 @@ func TestDecideLauncherEnvAndCacheIsolation(t *testing.T) {
 			extraEnv: poisonEnv,
 		})
 		if res.code != 0 || res.stderr != "" {
-			t.Fatalf("launcher with poison env = %v, want exit 0", res)
+			t.Fatalf("launcher with poison env (GOENV) = %v, want exit 0", res)
 		}
 		var envKeys []string
 		for line := range strings.Lines(res.stdout) {
@@ -556,20 +567,23 @@ func TestDecideLauncherEnvAndCacheIsolation(t *testing.T) {
 			t.Errorf("caller HOME was written: entries=%d err=%v", len(entries), err)
 		}
 
-		// Second commit with same --run must re-extract and reflect new code while
-		// sharing the per-run cache directory.
+		// Test GOFLAGS=-tags=poison directly (without GOENV) while updating the
+		// commit and sharing the per-run cache directory.
 		f.write("cmd/decide/main.go", tinyDecideSource("v2"))
 		f.commit("update tiny decide")
 		commit2 := f.rev("HEAD")
-		res2 := f.runLauncher([]string{"--run", "env-run-1", commit2, "probe"}, launcherOptions{tmpDir: tmpDir})
-		if res2.code != 0 || !strings.Contains(res2.stdout, "tag=v2\n") {
-			t.Errorf("second run with shared cache = %v, want tag=v2", res2)
+		res2 := f.runLauncher([]string{"--run", "env-run-1", commit2, "probe"}, launcherOptions{
+			tmpDir:   tmpDir,
+			extraEnv: []string{"GOFLAGS=-tags=poison"},
+		})
+		if res2.code != 0 || res2.stderr != "" || !strings.Contains(res2.stdout, "tag=v2\n") {
+			t.Errorf("second run with shared cache and GOFLAGS = %v, want exit 0 tag=v2", res2)
 		}
 
 		cacheRoot := filepath.Join(tmpDir, fmt.Sprintf("decide-launcher-cache-%d", os.Getuid()))
 		runDir := filepath.Join(cacheRoot, "env-run-1")
-		if info, err := os.Stat(runDir); err != nil || !info.IsDir() {
-			t.Errorf("per-run cache directory %s missing after run: err=%v", runDir, err)
+		if entries, err := os.ReadDir(runDir); err != nil || len(entries) == 0 {
+			t.Errorf("per-run cache directory %s was not populated: entries=%d err=%v", runDir, len(entries), err)
 		}
 	})
 
@@ -586,9 +600,7 @@ func TestDecideLauncherEnvAndCacheIsolation(t *testing.T) {
 			t.Fatal(err)
 		}
 		resSym := f.runLauncher([]string{"--run", "r1", f.commitID, "probe"}, launcherOptions{tmpDir: tmpSym})
-		if resSym.code != 3 || resSym.stdout != "" || firstLine(resSym.stderr) != "decide-launcher: build failed: temp-dir" {
-			t.Errorf("symlink cache root = %v, want exit 3 temp-dir", resSym)
-		}
+		assertLauncherBuildFail(t, "symlink cache root", resSym, "temp-dir")
 
 		// World-writable cache root -> exit 3 temp-dir.
 		tmpWorld := t.TempDir()
@@ -600,9 +612,7 @@ func TestDecideLauncherEnvAndCacheIsolation(t *testing.T) {
 			t.Fatal(err)
 		}
 		resWorld := f.runLauncher([]string{"--run", "r1", f.commitID, "probe"}, launcherOptions{tmpDir: tmpWorld})
-		if resWorld.code != 3 || resWorld.stdout != "" || firstLine(resWorld.stderr) != "decide-launcher: build failed: temp-dir" {
-			t.Errorf("world-writable cache root = %v, want exit 3 temp-dir", resWorld)
-		}
+		assertLauncherBuildFail(t, "world-writable cache root", resWorld, "temp-dir")
 
 		// Bad or missing --run -> exit 2.
 		badArgLists := [][]string{
@@ -670,11 +680,16 @@ func TestDecideLauncherEnvAndCacheIsolation(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		// Set mtimes: expired/unremovable/own/badName/world = 25h ago; recent = 23h ago.
-		for _, d := range []string{expiredDir, unremovableDir, ownDir, badNameDir, worldDir} {
+		// Set mtimes: expired/unremovable/own/badName/world/externalTarget/symlink = 25h ago;
+		// recent = 23h ago. Backdating both symlinkEntry and externalTarget ensures
+		// only the symlink check — not the 24-hour age threshold — protects them.
+		for _, d := range []string{expiredDir, unremovableDir, ownDir, badNameDir, worldDir, externalTarget} {
 			if err := os.Chtimes(d, oldTime, oldTime); err != nil {
 				t.Fatal(err)
 			}
+		}
+		if out, err := exec.Command("touch", "-h", "-t", oldTime.Format("200601021504.05"), symlinkEntry).CombinedOutput(); err != nil { //nolint:gosec // backdates test symlink mtime
+			t.Fatalf("touch -h symlinkEntry: %v (%s)", err, out)
 		}
 		if err := os.Chtimes(recentDir, recentTime, recentTime); err != nil {
 			t.Fatal(err)
@@ -724,11 +739,7 @@ func TestDecideLauncherEnvAndCacheIsolation(t *testing.T) {
 		if res.code != 0 || res.stderr != "" || !strings.Contains(res.stdout, "tag=reltmp-v1\n") {
 			t.Fatalf("relative TMPDIR launcher = %v, want exit 0 with tag=reltmp-v1", res)
 		}
-		for _, entry := range listDirNames(extTmp) {
-			if strings.HasPrefix(entry, "decide-launcher.") {
-				t.Errorf("temporary directory %q was not cleaned up under relative TMPDIR", entry)
-			}
-		}
+		assertNoLauncherTempDirLeft(t, extTmp)
 	})
 }
 
@@ -750,9 +761,7 @@ func TestDecideLauncherExitCodes(t *testing.T) {
 			}
 		}
 		res := f.runLauncher([]string{"--run", "nogo-1", f.commitID, "probe"}, launcherOptions{pathEnv: noGoDir})
-		if res.code != 3 || res.stdout != "" || firstLine(res.stderr) != "decide-launcher: build failed: no-go" {
-			t.Errorf("no-go = %v, want exit 3 no-go empty stdout", res)
-		}
+		assertLauncherBuildFail(t, "no-go", res, "no-go")
 	})
 
 	t.Run("unwritable TMPDIR exits 3 temp-dir", func(t *testing.T) {
@@ -764,9 +773,7 @@ func TestDecideLauncherExitCodes(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = os.Chmod(roTmp, 0o700) })
 		res := f.runLauncher([]string{"--run", "ro-1", f.commitID, "probe"}, launcherOptions{tmpDir: roTmp})
-		if res.code != 3 || res.stdout != "" || firstLine(res.stderr) != "decide-launcher: build failed: temp-dir" {
-			t.Errorf("ro TMPDIR = %v, want exit 3 temp-dir empty stdout", res)
-		}
+		assertLauncherBuildFail(t, "ro TMPDIR", res, "temp-dir")
 	})
 
 	t.Run("newer go.mod version exits 3 go-build with go stderr", func(t *testing.T) {
@@ -776,9 +783,7 @@ func TestDecideLauncherExitCodes(t *testing.T) {
 		f.commit("require newer go")
 		newer := f.rev("HEAD")
 		res := f.runLauncher([]string{"--run", "gobuild-1", newer, "probe"}, launcherOptions{})
-		if res.code != 3 || res.stdout != "" || firstLine(res.stderr) != "decide-launcher: build failed: go-build" {
-			t.Errorf("newer go.mod = %v, want exit 3 go-build empty stdout", res)
-		}
+		assertLauncherBuildFail(t, "newer go.mod", res, "go-build")
 		if !strings.Contains(res.stderr, "99.0") {
 			t.Errorf("go-build stderr missing go output: %q", res.stderr)
 		}
@@ -810,21 +815,30 @@ exit 0
 		res := f.runLauncher([]string{"--run", "exec-1", f.commitID, "probe"}, launcherOptions{
 			pathEnv: fakeBin + ":" + os.Getenv("PATH"),
 		})
-		if res.code != 3 || res.stdout != "" || firstLine(res.stderr) != "decide-launcher: build failed: exec" {
-			t.Errorf("non-executable binary = %v, want exit 3 exec empty stdout", res)
-		}
+		assertLauncherBuildFail(t, "non-executable binary", res, "exec")
 	})
 
-	t.Run("decide exit 1 passes through and panic normalizes to exit 2", func(t *testing.T) {
+	t.Run("decide exit 1 passes through and abnormal exits normalize to exit 2", func(t *testing.T) {
 		t.Parallel()
 		f := newTinyDecideFixture(t, "v1")
 		res1 := f.runLauncher([]string{"--run", "rc-1", f.commitID, "exit1"}, launcherOptions{})
 		if res1.code != 1 || !strings.Contains(res1.stdout, "tag=v1\n") {
 			t.Errorf("decide exit 1 = %v, want exit 1 with stdout", res1)
 		}
-		resPanic := f.runLauncher([]string{"--run", "rc-1", f.commitID, "panic"}, launcherOptions{})
-		if resPanic.code != 2 {
-			t.Errorf("decide panic = %v, want exit 2", resPanic)
+		// Both exit 3 (non-2 exit code that would spoof a build failure if not
+		// normalized) and panic must normalize to exit 2 with the observable
+		// abnormal-exit diagnostic prefix on stderr line 1.
+		for _, tc := range []struct {
+			arg  string
+			want string
+		}{
+			{"exit3", "decide-launcher: decide exited abnormally (3)"},
+			{"panic", "decide-launcher: decide exited abnormally (2)"},
+		} {
+			res := f.runLauncher([]string{"--run", "rc-1", f.commitID, tc.arg}, launcherOptions{})
+			if res.code != 2 || firstLine(res.stderr) != tc.want {
+				t.Errorf("decide %s = %v, want exit 2 and stderr line 1 %q", tc.arg, res, tc.want)
+			}
 		}
 	})
 
@@ -834,7 +848,7 @@ exit 0
 		fakeBin := t.TempDir()
 		startedFile := filepath.Join(t.TempDir(), "started")
 		fakeGo := filepath.Join(fakeBin, "go")
-		script := fmt.Sprintf("#!/bin/sh\necho started > %q\nsleep 60\n", startedFile)
+		script := fmt.Sprintf("#!/bin/sh\necho started > %q\nexec sleep 60\n", startedFile)
 		if err := os.WriteFile(fakeGo, []byte(script), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -859,11 +873,19 @@ exit 0
 		if err := cmd.Start(); err != nil {
 			t.Fatalf("start launcher: %v", err)
 		}
+		waitDone := make(chan struct{})
+		var waitErr error
+		go func() {
+			waitErr = cmd.Wait()
+			close(waitDone)
+		}()
 		t.Cleanup(func() {
-			if cmd.Process != nil {
+			select {
+			case <-waitDone:
+			default:
 				_ = cmd.Process.Kill()
+				<-waitDone
 			}
-			_ = cmd.Wait()
 		})
 
 		deadline := time.Now().Add(15 * time.Second)
@@ -879,11 +901,8 @@ exit 0
 		if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 			t.Fatalf("send SIGTERM: %v", err)
 		}
-		waitDone := make(chan error, 1)
-		go func() { waitDone <- cmd.Wait() }()
-		var waitErr error
 		select {
-		case waitErr = <-waitDone:
+		case <-waitDone:
 		case <-time.After(10 * time.Second):
 			t.Fatal("launcher did not exit after SIGTERM")
 		}

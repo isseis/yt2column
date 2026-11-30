@@ -19,15 +19,20 @@ func TestParseHarnessMapping(t *testing.T) {
 	if err != nil {
 		t.Fatalf("highAgentPatterns() error = %v", err)
 	}
-	if len(pats) != 1 || pats[0].raw != "claude-opus-*" {
-		t.Fatalf("highAgentPatterns() = %+v, want [claude-opus-*]", pats)
+	if len(pats) != 1 || !pats[0].matches("claude-opus-4-7") || pats[0].matches("claude-sonnet-4-6") {
+		t.Fatalf("highAgentPatterns() = %+v, want pattern matching claude-opus-4-7 only", pats)
 	}
 
 	t.Run("CRLF and trailing fence ignored", func(t *testing.T) {
 		t.Parallel()
 		crlf := strings.ReplaceAll(minimalValidContext, "\n", "\r\n") + "```markdown\r\n### Harness model mapping\r\n```\r\n"
-		if _, err := parseHarnessMapping([]byte(crlf)); err != nil {
+		parsed, err := parseHarnessMapping([]byte(crlf))
+		if err != nil {
 			t.Fatalf("parseHarnessMapping(CRLF) error = %v", err)
+		}
+		gotPats, err := parsed.highAgentPatterns()
+		if err != nil || len(gotPats) != 1 || !gotPats[0].matches("claude-opus-4-7") || gotPats[0].matches("claude-sonnet-4-6") {
+			t.Fatalf("CRLF highAgentPatterns() = (%+v, %v), want claude-opus-* match", gotPats, err)
 		}
 	})
 
