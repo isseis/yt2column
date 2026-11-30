@@ -570,7 +570,7 @@ func TestHighReviewDecision(t *testing.T) {
 		}
 	})
 
-	t.Run("environment isolation and failures", func(t *testing.T) {
+	t.Run("readings and failures", func(t *testing.T) {
 		t.Parallel()
 		t.Run("fenced old-value row in _context.md is ignored", func(t *testing.T) {
 			t.Parallel()
