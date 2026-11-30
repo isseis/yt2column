@@ -764,21 +764,23 @@ func TestDecideLauncherEnvAndCacheIsolation(t *testing.T) {
 		if err != nil {
 			t.Fatalf("filepath.Rel(go): %v", err)
 		}
-		// Build a PATH where go exists only in relGoEntry (not in any later entry).
-		var filteredPath []string
-		filteredPath = append(filteredPath, relGoEntry)
-		for _, p := range filepath.SplitList(os.Getenv("PATH")) {
-			if p == "" {
-				continue
+		// Build a PATH where go exists only in relGoEntry, with the launcher's
+		// required non-go utilities symlinked into a separate directory so
+		// environments where go lives in /usr/bin (e.g. Ubuntu CI) still have
+		// env, git, and coreutils on PATH.
+		sysDir := t.TempDir()
+		for _, bin := range []string{"env", "bash", "git", "mktemp", "mkdir", "rm", "find", "touch", "id", "cat", "ls"} {
+			p, err := exec.LookPath(bin)
+			if err != nil {
+				t.Fatalf("lookpath %s: %v", bin, err)
 			}
-			if _, err := os.Stat(filepath.Join(p, "go")); err == nil {
-				continue
+			if err := os.Symlink(p, filepath.Join(sysDir, bin)); err != nil {
+				t.Fatal(err)
 			}
-			filteredPath = append(filteredPath, p)
 		}
 		res := f.runLauncher([]string{"--run", "reltmp-1", f.commitID, "probe"}, launcherOptions{
 			tmpDir:  relTmp,
-			pathEnv: strings.Join(filteredPath, string(os.PathListSeparator)),
+			pathEnv: strings.Join([]string{relGoEntry, sysDir}, string(os.PathListSeparator)),
 		})
 		if res.code != 0 || res.stderr != "" || !strings.Contains(res.stdout, "tag=reltmp-v1\n") {
 			t.Fatalf("relative TMPDIR/PATH launcher = %v, want exit 0 with tag=reltmp-v1", res)
