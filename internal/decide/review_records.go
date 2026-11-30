@@ -561,10 +561,26 @@ func rrReviewRange(ctx context.Context, inv Invocation, args []string) (string, 
 	return "REVIEW " + start + "\n", nil
 }
 
-// rrCommit is one commit object as the subcommand reads it.
+// rrCommit is one commit object as the subcommand reads it: parents are the
+// parents git reads (<id>^1, <id>^2), and parentLines counts every "parent"
+// header line, the count the commit's kind (one parent or a merge) is judged
+// by; see readCommitObject.
 type rrCommit struct {
-	parents []string
-	lines   [][]byte
+	parents     []string
+	parentLines int
+	lines       [][]byte
+}
+
+// single reports whether the commit has one parent, and returns it; a
+// commit with one parent line that git reads no parent of fails.
+func (c rrCommit) single() (string, bool, error) {
+	if c.parentLines != 1 {
+		return "", false, nil
+	}
+	if len(c.parents) != 1 {
+		return "", false, fmt.Errorf("%w: cannot read a parent", errGit)
+	}
+	return c.parents[0], true, nil
 }
 
 // rrState is the branch a mode judges: origin/main, HEAD, their merge-base,
@@ -651,11 +667,11 @@ func (s *rrState) commit(ctx context.Context, id string) (rrCommit, error) {
 	if c, ok := s.commits[id]; ok {
 		return c, nil
 	}
-	parents, lines, err := s.g.readCommitObject(ctx, id)
+	parents, parentLines, lines, err := s.g.readCommitObject(ctx, id)
 	if err != nil {
 		return rrCommit{}, fmt.Errorf("%w: cannot read a commit message", errGit)
 	}
-	c := rrCommit{parents: parents, lines: lines}
+	c := rrCommit{parents: parents, parentLines: parentLines, lines: lines}
 	s.commits[id] = c
 	return c, nil
 }
@@ -760,32 +776,9 @@ func (s *rrState) rangeCommits(ctx context.Context, start, end string) ([]string
 // first. widen chooses the two points where unreviewed differs: the widened
 // START check, and a merge commit inside a seen range is seen.
 func (s *rrState) judgeSeen(ctx context.Context, judged []string, widen bool) (string, error) {
-	seen := map[string]struct{}{}
-	for _, holder := range s.branchList {
-		c, err := s.commit(ctx, holder)
-		if err != nil {
-			return "", err
-		}
-		for _, line := range c.lines {
-			start12, end12, ok := parseSeenLine(line)
-			if !ok {
-				continue
-			}
-			start, end, ok, err := s.checkedRange(ctx, holder, start12, end12, widen)
-			if err != nil {
-				return "", err
-			}
-			if !ok {
-				continue
-			}
-			ids, err := s.rangeCommits(ctx, start, end)
-			if err != nil {
-				return "", err
-			}
-			for _, id := range ids {
-				seen[id] = struct{}{}
-			}
-		}
+	seen, err := s.seenCommits(ctx, widen)
+	if err != nil {
+		return "", err
 	}
 
 	var unseen []string
@@ -794,11 +787,15 @@ func (s *rrState) judgeSeen(ctx context.Context, judged []string, widen bool) (s
 		if err != nil {
 			return "", err
 		}
-		if _, isSeen := seen[id]; isSeen && (widen || len(c.parents) == 1) {
+		parent, single, err := c.single()
+		if err != nil {
+			return "", err
+		}
+		if _, isSeen := seen[id]; isSeen && (widen || single) {
 			continue
 		}
-		if len(c.parents) == 1 {
-			known, err := s.knownSeenSingle(ctx, id, c.parents[0])
+		if single {
+			known, err := s.knownSeenSingle(ctx, id, parent)
 			if err != nil {
 				return "", err
 			}
@@ -823,6 +820,40 @@ func (s *rrState) judgeSeen(ctx context.Context, judged []string, widen bool) (s
 		out.WriteByte('\n')
 	}
 	return out.String(), nil
+}
+
+// seenCommits returns every commit inside the range of a seen-range line of
+// a branch commit that passes the checks (widen: under the widened START
+// check).
+func (s *rrState) seenCommits(ctx context.Context, widen bool) (map[string]struct{}, error) {
+	seen := map[string]struct{}{}
+	for _, holder := range s.branchList {
+		c, err := s.commit(ctx, holder)
+		if err != nil {
+			return nil, err
+		}
+		for _, line := range c.lines {
+			start12, end12, ok := parseSeenLine(line)
+			if !ok {
+				continue
+			}
+			start, end, ok, err := s.checkedRange(ctx, holder, start12, end12, widen)
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				continue
+			}
+			ids, err := s.rangeCommits(ctx, start, end)
+			if err != nil {
+				return nil, err
+			}
+			for _, id := range ids {
+				seen[id] = struct{}{}
+			}
+		}
+	}
+	return seen, nil
 }
 
 // knownSeenSingle reports whether a commit with the one parent is empty or a
@@ -1543,7 +1574,7 @@ func (s *rrState) confirmable(ctx context.Context, id string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if len(c.parents) != mergeParentCount {
+	if c.parentLines != mergeParentCount || len(c.parents) != mergeParentCount {
 		return false, nil
 	}
 	first, second := c.parents[0], c.parents[1]
@@ -1569,8 +1600,12 @@ func (j *crossCheckJudgment) judgeAfterRecord(ctx context.Context, recEnd string
 		if err != nil {
 			return err
 		}
-		if len(c.parents) == 1 {
-			ok, err := s.coveredSingle(ctx, id, c.parents[0], covered)
+		parent, single, err := c.single()
+		if err != nil {
+			return err
+		}
+		if single {
+			ok, err := s.coveredSingle(ctx, id, parent, covered)
 			if err != nil {
 				return err
 			}
@@ -1645,7 +1680,7 @@ func (j *crossCheckJudgment) reviewStart(ctx context.Context) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if len(c.parents) != 1 {
+		if c.parentLines != 1 {
 			return s.mergeBase, nil
 		}
 	}

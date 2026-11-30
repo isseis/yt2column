@@ -187,32 +187,49 @@ func (g gitClient) catFileBlob(ctx context.Context, rev, path string) ([]byte, e
 // formatting or signature configuration alters it, returning its parent count
 // and raw body lines (preserving CR bytes and invalid UTF-8 verbatim).
 func (g gitClient) readCommit(ctx context.Context, id string) (parents int, bodyLines [][]byte, err error) {
-	parentIDs, bodyLines, err := g.readCommitObject(ctx, id)
-	return len(parentIDs), bodyLines, err
+	_, parents, bodyLines, err = g.readCommitObject(ctx, id)
+	return parents, bodyLines, err
 }
 
 // readCommitObject reads the raw commit object via cat-file, as readCommit
-// does, and returns the text after "parent " of each parent header line, in
-// order (the first parent first), with the raw body lines.
-func (g gitClient) readCommitObject(ctx context.Context, id string) (parents []string, bodyLines [][]byte, err error) {
+// does, and returns two readings of its parents with the raw body lines:
+//   - parents: the parents git itself reads (<id>^1, <id>^2, ...), the text
+//     after "parent " of each header line in the block right after the
+//     "tree" line, first parent first;
+//   - parentLines: the count of every header line starting "parent ",
+//     wherever it stands, which is what the shell scripts counted.
+//
+// The two differ only for a crafted object holding a "parent" line after
+// another header line; git sees fewer parents than parentLines then.
+func (g gitClient) readCommitObject(ctx context.Context, id string) (parents []string, parentLines int, bodyLines [][]byte, err error) {
 	raw, err := g.run(ctx, "cat-file", objectCommit, id)
 	if err != nil {
-		return nil, nil, fmt.Errorf("%w: cat-file commit %s: %w", errGit, id, err)
+		return nil, 0, nil, fmt.Errorf("%w: cat-file commit %s: %w", errGit, id, err)
 	}
 	header, body, hasBody := splitCommitHeaderBody(raw)
 	if len(header) > 0 {
-		for line := range bytes.SplitSeq(header, []byte("\n")) {
-			if p, ok := bytes.CutPrefix(line, []byte("parent ")); ok {
+		leading := false
+		for i, line := range slices.Collect(bytes.SplitSeq(header, []byte("\n"))) {
+			p, isParent := bytes.CutPrefix(line, []byte("parent "))
+			if isParent {
+				parentLines++
+			}
+			switch {
+			case i == 0:
+				leading = bytes.HasPrefix(line, []byte("tree "))
+			case leading && isParent:
 				parents = append(parents, string(p))
+			default:
+				leading = false
 			}
 		}
 	}
 	if !hasBody || len(body) == 0 {
-		return parents, nil, nil
+		return parents, parentLines, nil, nil
 	}
 	body = bytes.TrimSuffix(body, []byte("\n"))
 	lines := slices.Collect(bytes.SplitSeq(body, []byte("\n")))
-	return parents, lines, nil
+	return parents, parentLines, lines, nil
 }
 
 func splitCommitHeaderBody(raw []byte) (header, body []byte, hasBody bool) {

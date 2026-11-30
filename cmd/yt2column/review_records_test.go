@@ -2276,6 +2276,32 @@ func crossCheckCases() []rrCase {
 			}
 			return launch(f)
 		}, want: func(f *rrFixture) []string { return []string{"MISSING " + f.mb} }},
+		// A commit object whose second "parent" line stands after the
+		// committer: git reads one parent, so it is a commit with content, not
+		// a confirmable merge, though its header holds two parent lines.
+		{name: "parent line after the committer making a commit look confirmable", setup: func(f *rrFixture) []string {
+			recorded(f)
+			r := f.head()
+			old := f.rev("refs/remotes/origin/main")
+			next := strings.TrimSpace(f.git("commit-tree", f.rev(old+"^{tree}"), "-p", old, "-m", "main moves on"))
+			f.git("update-ref", "refs/remotes/origin/main", next)
+			f.write("crafted.txt", "crafted\n")
+			f.git("add", "crafted.txt")
+			tree := strings.TrimSpace(f.git("write-tree"))
+			object := "tree " + tree + "\nparent " + r +
+				"\nauthor Octo User <octo@example.invalid> 0 +0000\ncommitter Octo User <octo@example.invalid> 0 +0000\nparent " + next + "\n\ncrafted\n"
+			file := filepath.Join(f.t.TempDir(), "crafted")
+			if err := os.WriteFile(file, []byte(object), 0o600); err != nil {
+				f.t.Fatalf("write the crafted commit: %v", err)
+			}
+			crafted := strings.TrimSpace(f.git("hash-object", "-t", "commit", "-w", "--literally", file))
+			f.git("reset", "-q", "--hard", crafted)
+			f.record("check", f.mergeRun(crafted))
+			if parents := strings.Fields(f.git("rev-list", "--parents", "-n", "1", crafted)); len(parents) != 2 {
+				f.t.Fatalf("git reads %d parents of the crafted commit, not one, so the case checks nothing", len(parents)-1)
+			}
+			return launch(f)
+		}, want: func(f *rrFixture) []string { return []string{"MISSING " + f.mb} }},
 		// The inputs and the failures.
 		{name: "ENTRY of another form", setup: func(f *rrFixture) []string { return rrFable(f, "Launch") }},
 		{name: "HEAD of another form", setup: func(*rrFixture) []string {
