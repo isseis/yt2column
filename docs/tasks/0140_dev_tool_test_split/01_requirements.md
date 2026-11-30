@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-11-30 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-11-30 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -243,3 +243,7 @@
 - **文書ガード:** 文書を読み、その値や構造をコードや設定と照合する Go のテスト。`doc-guard` ジョブが走らせる。スクリプトのテストは文書も読むが、[ADR-0016](../../dev/adr/0016-document-test-policy.md) の例外として `doc-guard` の外で走る。
 - **開発側と開発ツール:** 「開発ツール」は `docs/translation_glossary.md` の定義（`cmd/<名前>` と `internal/<名前>` の組で作る Go 製 CLI ツール）のとおりに使い、スクリプトのテストのパッケージを含む広い範囲は「開発側」と呼ぶ。
 - 用語は `docs/translation_glossary.md` と統一する。
+
+## 変更履歴
+
+- 2026-11-30 承認（isseis、#1241）
