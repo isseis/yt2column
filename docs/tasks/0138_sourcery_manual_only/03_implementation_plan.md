@@ -141,7 +141,7 @@
 
 - [x] フェーズ 1 完了（ステップ 1-1〜1-4）
 - [x] `make test && make lint` が通ること
-- [ ] AC-01・AC-06・AC-08 の Diff record 記入・再確認済み
+- [x] AC-01・AC-06・AC-08 の Diff record 記入・再確認済み
 
 ## 7. 受入条件の検証 (Acceptance Criteria Verification)
 
@@ -196,7 +196,7 @@ Diff record (AC-06):
 
 - Compared paths: `internal/fixprguard`, `cmd/fixprguard`
 - Merge-base: `c33f3a53694b6203c19faf48b9883d3dc527b664`
-- Compared commit: `d459c0577b8dcaeba39e73a28647a0515cbeeffd`
+- Compared commit: `8032f315417ca1a1be5806b9afaf1d06022a883b`
 
 Path diff:
 
@@ -214,6 +214,7 @@ CLAUDE.md
 cmd/yt2column/fixpr_docs_test.go
 docs/dev/adr/0042-implementation-model-tiers.md
 docs/dev/guides/fixprguard_guide.md
+docs/tasks/0138_sourcery_manual_only/03_implementation_plan.md
 docs/translation_glossary.md
 ````
 
