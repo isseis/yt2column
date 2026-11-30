@@ -915,7 +915,7 @@ flowchart LR
 | キャッシュの根を、ほかの利用者が書けるディレクトリやシンボリックリンクにしておく | 3.1.2 の確かめで拒む（`3`、`temp-dir`） | 決定 21 |
 | 片付けに、根の外のディレクトリを消させる（シンボリックリンクを置く） | 根の直下の、シンボリックリンクでない、実行の名前の形のディレクトリだけを消す | 決定 21 |
 | 一時ディレクトリの親の `go.work` | `GOWORK=off`（2026-11-30 に確かめた） | AC-05、3.1.4 |
-| ビルドや取り出しがネットワークに接続する（モジュール・toolchain・telemetry・部分クローンの取得） | `GOPROXY=off`・`GOTOOLCHAIN=local`・`HOME` を一時ディレクトリに・`GIT_NO_LAZY_FETCH=1` | AC-04、決定 9 |
+| ビルドや取り出しがネットワークに接続する（モジュール・toolchain・telemetry・部分クローンの取得） | `GOPROXY=off`・`GOTOOLCHAIN=local`・`HOME` を一時ディレクトリに（telemetry `mode` に `off` を事前配置）・`GIT_NO_LAZY_FETCH=1`・空の `GIT_ALLOW_PROTOCOL=` | AC-04、決定 9 |
 | `TMPDIR` を作業ツリーの中に向けて、ファイルを作らせる | 作業ツリーか git のディレクトリの中の一時ディレクトリを拒む | AC-03、3.1.2 |
 | `GOROOT` の標準ライブラリのソース・`$GOROOT/go.env`・`PATH` の `go`・`git`・`bash` を書き換える | 断たない。受け入れた危険である（今のスクリプトも `PATH` の `bash`・`git` を信頼している） | 要件書 4.2 |
 
