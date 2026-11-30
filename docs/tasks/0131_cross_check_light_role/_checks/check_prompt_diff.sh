@@ -43,7 +43,10 @@ echo "OK section-present"
 diff "$tmp/base" "$tmp/head" >"$tmp/diff"
 status=$?
 [ "$status" -le 1 ] || fail "diff failed"
-if grep -q '^<' "$tmp/diff"; then
+grep -q '^<' "$tmp/diff"
+status=$?
+[ "$status" -le 1 ] || fail "cannot read the diff"
+if [ "$status" -eq 0 ]; then
 	echo "FAIL additions-only: removed lines:"
 	grep '^<' "$tmp/diff" | cat -v
 	exit 1
