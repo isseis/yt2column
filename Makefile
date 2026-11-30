@@ -50,7 +50,7 @@ define format_files_from_list
 	fi
 endef
 
-.PHONY: all build clean test test-ci test-parse-norace readme-sync-check test-integration test-integration-deepseek test-integration-claude test-integration-openai test-integration-cli lint wasm-check fmt fmt-all deadcode tidy install-mergepr install-fixprguard install-chief install-numreserve ext-preflight ext-install ext-typecheck ext-lint ext-fmt-check ext-fmt ext-test ext-build ext-build-dev ext-check coverage-compare ext-coverage-compare
+.PHONY: all build clean test test-ci test-parse-norace readme-sync-check doc-guard doc-guard-ci test-integration test-integration-deepseek test-integration-claude test-integration-openai test-integration-cli lint wasm-check fmt fmt-all deadcode tidy install-mergepr install-fixprguard install-chief install-numreserve ext-preflight ext-install ext-typecheck ext-lint ext-fmt-check ext-fmt ext-test ext-build ext-build-dev ext-check coverage-compare ext-coverage-compare
 
 all: build
 
@@ -125,6 +125,33 @@ readme-sync-check:
 	@out=$$($(GOTEST) -tags test -count=1 -v -run '^TestReadmeSyncMarker$$' ./cmd/yt2column 2>&1); status=$$?; \
 	printf '%s\n' "$$out"; \
 	[ $$status -eq 0 ] && printf '%s\n' "$$out" | grep -Eq -- '--- (PASS|SKIP): TestReadmeSyncMarker'
+
+# Documentation guards: the Go tests that read documents and check their values
+# against code and configuration, on the packages listed in DOC_GUARD_PKGS.
+# The list lives here once so the procedures and CI call a target instead of
+# assembling the command. doc-guard runs with make test's first go test
+# command's flags, so a preceding make test shares Go's build cache and test
+# result cache. It prints only the package result lines on success, so a
+# procedure's log stays readable, and the whole output on failure so the failing
+# tests can be read.
+DOC_GUARD_PKGS := ./cmd/yt2column ./cmd/fixprguard ./cmd/chief ./cmd/mergepr \
+                  ./cmd/numreserve ./internal/pipeline ./internal/chief
+
+doc-guard:
+	@out=$$( { $(GOTEST) -tags test -race -v $(DOC_GUARD_PKGS) ; } 2>&1 ); status=$$?; \
+	if [ $$status -eq 0 ]; then \
+		printf '%s\n' "$$out" | grep '^ok'; \
+	else \
+		printf '%s\n' "$$out"; \
+	fi; \
+	exit $$status
+
+# CI variant: -count=1 keeps a rerun on the same commit from reusing a test
+# result cache restored by actions/setup-go, and no -race keeps this job, which
+# runs on every pull request, cheap. The output is not filtered: CI logs are
+# read to find what failed.
+doc-guard-ci:
+	$(GOTEST) -tags test -count=1 $(DOC_GUARD_PKGS)
 
 # The coverage comparison tool (cmd/coveragecompare), run when a change
 # deletes tests: `make coverage-compare BASE=<commit>` for the Go tests and
