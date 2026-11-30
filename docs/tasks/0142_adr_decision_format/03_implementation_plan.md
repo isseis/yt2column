@@ -173,7 +173,7 @@ Diff record (AC-08):
 
 - Compared paths: `docs/dev/conventions/adr.md`
 - Merge-base: `79b45f4dec94dcd4198504929d80cac7db861669`
-- Compared commit: `8299943e1b5d071e1425b1556cecae8174209a75`
+- Compared commit: `d718d5a48b111bb73b549b9b02e40823b825a39c`
 
 Path diff:
 
@@ -394,7 +394,7 @@ Diff record (AC-10):
 
 - Compared paths: `CLAUDE.md`
 - Merge-base: `79b45f4dec94dcd4198504929d80cac7db861669`
-- Compared commit: `8299943e1b5d071e1425b1556cecae8174209a75`
+- Compared commit: `d718d5a48b111bb73b549b9b02e40823b825a39c`
 
 Path diff:
 
@@ -429,7 +429,7 @@ Diff record (AC-12):
 
 - Compared paths: `docs/dev/adr/0050-fable-partial-review.md`
 - Merge-base: `79b45f4dec94dcd4198504929d80cac7db861669`
-- Compared commit: `8299943e1b5d071e1425b1556cecae8174209a75`
+- Compared commit: `d718d5a48b111bb73b549b9b02e40823b825a39c`
 
 Path diff:
 
@@ -461,7 +461,7 @@ Diff record (AC-19):
 
 - Compared paths: `cmd/yt2column`
 - Merge-base: `79b45f4dec94dcd4198504929d80cac7db861669`
-- Compared commit: `8299943e1b5d071e1425b1556cecae8174209a75`
+- Compared commit: `d718d5a48b111bb73b549b9b02e40823b825a39c`
 
 Path diff:
 
@@ -484,7 +484,7 @@ Diff record (AC-20):
 
 - Compared paths: `docs/dev/conventions/requirements_process.md` `docs/dev/adr/README.md`
 - Merge-base: `79b45f4dec94dcd4198504929d80cac7db861669`
-- Compared commit: `8299943e1b5d071e1425b1556cecae8174209a75`
+- Compared commit: `d718d5a48b111bb73b549b9b02e40823b825a39c`
 
 Path diff:
 
@@ -522,23 +522,24 @@ Diff record (AC-21):
 
 - Compared paths: `docs/dev/conventions/document_formatting.md`
 - Merge-base: `79b45f4dec94dcd4198504929d80cac7db861669`
-- Compared commit: `8299943e1b5d071e1425b1556cecae8174209a75`
+- Compared commit: `d718d5a48b111bb73b549b9b02e40823b825a39c`
 
 Path diff:
 
 ```text
 diff --git a/docs/dev/conventions/document_formatting.md b/docs/dev/conventions/document_formatting.md
-index f12da8e12f607497c64e2eb75f9147dff2836807..2cef54a7b53a37dc46c62eb5025dd193f406aad2 100644
+index f12da8e12f607497c64e2eb75f9147dff2836807..262bed33602f13a4fac6dea555eb1d035023b77a 100644
 --- a/docs/dev/conventions/document_formatting.md
 +++ b/docs/dev/conventions/document_formatting.md
-@@ -31,6 +31,11 @@ statement, or corrects a typo does not start this. Such a change is an editorial
+@@ -31,6 +31,12 @@ statement, or corrects a typo does not start this. Such a change is an editorial
  correction, and the section does not have to be rewritten for it. Do not rewrite
  a section the change does not touch.
 
 +The exception in "Writing an ADR", its "Format" paragraph, of [adr.md](adr.md)
 +applies before these rules: a PR that changes the decision of an ADR written
 +before the ADR writing criteria adds the parts that paragraph names and does
-+not rewrite the rest of the touched section.
++not have to rewrite the rest of the touched section, while a PR may still
++rewrite the ADR as a whole as an editorial correction.
 +
  ## Bold
 
@@ -548,7 +549,7 @@ Diff record (AC-22):
 
 - Compared paths: `docs/dev/adr/0039-adr-writing-criteria.md`
 - Merge-base: `79b45f4dec94dcd4198504929d80cac7db861669`
-- Compared commit: `8299943e1b5d071e1425b1556cecae8174209a75`
+- Compared commit: `d718d5a48b111bb73b549b9b02e40823b825a39c`
 
 Path diff:
 
