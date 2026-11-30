@@ -780,6 +780,9 @@ func TestContextReviewerRowsMalformed(t *testing.T) {
 		{"pr_reviewers_dup_login", sourceryRow, "| `coderabbitai` | `sourcery` | `manual` | `@sourcery-ai review` | `@sourcery-ai review`, `@sourceryai review` |", []reviewerRowProblem{problemPRReviewerLogin}},
 		{"pr_reviewers_bad_profile", crRow, "| `coderabbitai` | `unknown` | `manual` | `@coderabbitai review` | `@coderabbitai review` |", []reviewerRowProblem{problemPRReviewerProfile}},
 		{"pr_reviewers_dup_profile", sourceryRow, "| `sourcery-ai` | `coderabbit` | `manual` | `@sourcery-ai review` | `@sourcery-ai review`, `@sourceryai review` |", []reviewerRowProblem{problemPRReviewerProfile}},
+		// auto+manual is a declared mode the grammar accepts, so only the
+		// value check against wantPRReviewers rejects it.
+		{"pr_reviewers_mode_auto_manual", sourceryRow, "| `sourcery-ai` | `sourcery` | `auto+manual` | `@sourcery-ai review` | `@sourcery-ai review`, `@sourceryai review` |", []reviewerRowProblem{problemPRReviewersValues}},
 		{"pr_reviewers_bad_mode", crRow, "| `coderabbitai` | `coderabbit` | `auto` | `@coderabbitai review` | `@coderabbitai review` |", []reviewerRowProblem{problemPRReviewerMode}},
 		{"pr_reviewers_post_not_in_accepted", sourceryRow, "| `sourcery-ai` | `sourcery` | `manual` | `@sourcery-ai review` | `@sourceryai review` |", []reviewerRowProblem{problemPRReviewerRequest}},
 		{"pr_reviewers_unknown_mention", crRow, "| `coderabbitai` | `coderabbit` | `manual` | `@other-bot review` | `@other-bot review` |", []reviewerRowProblem{problemPRReviewerRequest}},
