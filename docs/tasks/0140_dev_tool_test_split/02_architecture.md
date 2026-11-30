@@ -842,7 +842,7 @@ CI の全体での流れ（2.3 の図）には、次の点が加わる。
 
 - **テストの対応（AC-27）:** 計画で一時的なスクリプトとして確かめる。移動の前と後で、トップレベルのテストの関数を、パッケージと名前の組で比べる。ビルドタグ `race`・`!race`・`integration` のファイルも含める。
 - **カバレッジ（AC-28）:** テストを移す各コミットで `make coverage-compare` を走らせる。
-- **キャッシュ（AC-29）:** 移動の後に 1 回、製品側だけのパッケージの Go のファイルを変えて確かめ、結果を計画に記録する。`internal/devguard` の `TestInstructionDocPaths` は、指示の文書のリンク先を `os.Stat` で確かめるので、リンク先の製品側のファイル（今は `prompts/README.md`・`prompts/system.tmpl`・`internal/pipeline/pipeline_test.go`）を変えたときは、そのパッケージはテスト結果キャッシュを使わない（AC-29 の制限）。確かめに使うファイルは、この制限に当たらないよう、指示の文書がリンクしないものを選ぶ。
+- **キャッシュ（AC-29）:** 移動の後に 1 回、製品側だけのパッケージの Go のファイルを変えて確かめ、結果を計画に記録する。`internal/devguard` の `TestInstructionDocPaths` は、指示の文書のリンク先を `os.Stat` で確かめるので、リンク先の製品側のファイル（今は `prompts/README.md`・`prompts/system.tmpl`・`internal/pipeline/pipeline_test.go`）を変え、その大きさか更新時刻が変わったときは、そのパッケージはテスト結果キャッシュを使わない（AC-29 の制限。Go が `os.Stat` の結果の大きさと更新時刻をテスト結果キャッシュの鍵にするため）。大きさと更新時刻を保ったまま中身だけを変えたときは、キャッシュを使う。確かめに使うファイルは、この制限に当たらないよう、指示の文書がリンクしないものを選ぶ。
 - **AC-25 の確かめ:** 付録 A の棚卸しを、実装の時点のテストで作り直し、PR のレビューで読む（`manual`。H-01）。
 - **CI での確かめ（AC-02〜AC-06・AC-15）:** 実装の PR で、`.claude/` だけ、`extension/src/` だけ、製品のパッケージだけを変えた確かめの PR を作るかどうかは、計画で決める。
 - **すべての変更の後（AC-40）:** `make test`・`make lint`・`make deadcode`・`make ext-check` を走らせる。
