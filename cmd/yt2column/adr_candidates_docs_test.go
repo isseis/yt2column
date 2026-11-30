@@ -15,11 +15,6 @@ import (
 	"github.com/isseis/yt2column/internal/doctestutil"
 )
 
-// adrCandidatesPath is the work tree's copy of the candidates script. The
-// tests run it directly to check its behavior; that /fixpr runs only
-// origin/main's copy is TestADRCorrectionCandidatesCallSite's concern.
-const adrCandidatesPath = "../../.claude/commands/_lib/adr-correction-candidates.sh"
-
 // ADR paths of the fixture's main. Each case changes the ones it needs, so
 // only the property it checks keeps a path off the list.
 const (
@@ -101,9 +96,9 @@ type acArg struct {
 }
 
 // run writes each argument to its own file outside the repository, as /fixpr
-// writes each path, runs the script with bash and decide.Run on the same
-// files, fails unless both agree, and returns decide's run.
-func (f *acFixture) run(bash scriptBash, args []acArg, opts scriptRunOptions) scriptRun {
+// writes each path, runs decide's adr-candidates subcommand on the files, and
+// returns its run.
+func (f *acFixture) run(args []acArg, opts scriptRunOptions) scriptRun {
 	f.t.Helper()
 	files := make([]string, len(args))
 	for i, arg := range args {
@@ -115,19 +110,6 @@ func (f *acFixture) run(bash scriptBash, args []acArg, opts scriptRunOptions) sc
 			f.t.Fatalf("write an argument file: %v", err)
 		}
 	}
-	scriptRes := f.runScript(bash, adrCandidatesPath, files, opts)
-	decideRes := f.runDecide(files, opts)
-	if decideRes.stdout != scriptRes.stdout || decideRes.code != scriptRes.code {
-		f.t.Fatalf("decide.Run mismatch vs adr-correction-candidates.sh:\n  script: %v\n  decide: %v", scriptRes, decideRes)
-	}
-	if (decideRes.stderr == "") != (scriptRes.stderr == "") {
-		f.t.Fatalf("decide.Run stderr presence mismatch vs adr-correction-candidates.sh:\n  script: %v\n  decide: %v", scriptRes, decideRes)
-	}
-	return decideRes
-}
-
-func (f *acFixture) runDecide(files []string, opts scriptRunOptions) scriptRun {
-	f.t.Helper()
 	return f.runDecideTool(f.originMainOID(), append([]string{"adr-candidates"}, files...), opts)
 }
 
@@ -195,7 +177,7 @@ func adrCandidatesCases() []acCase {
 			}
 		}, want: acLines()},
 		// git never reports a rename as M, with rename detection on or off,
-		// so this case cannot tell that the script turns detection off.
+		// so this case cannot tell that decide turns detection off.
 		{name: "renamed", setup: func(f *acFixture) {
 			f.git("mv", acZeta, "docs/dev/adr/0006-zeta-renamed.md")
 		}, want: acLines()},
@@ -275,17 +257,17 @@ func adrCandidatesCases() []acCase {
 			f.git("symbolic-ref", "HEAD", "refs/heads/no-such-branch")
 			f.change(acAlpha)
 		}},
-		// The inputs and the environment. GIT_DIR and GIT_WORK_TREE name a
-		// second repository whose only change is to acBeta, so a script that
+		// The inputs and the environment, neither of which reaches decide
+		// (runDecideTool). GIT_DIR and GIT_WORK_TREE name a second
+		// repository whose only change is to acBeta, so a reading that
 		// honored them would list it; standard input is carried only as an
 		// input.
 		{
 			name: "standard input and GIT_ variables", setup: changeAlpha,
 			opts: scriptRunOptions{stdin: acBeta + "\n"}, env: acOtherRepo, want: acLines(acAlpha),
 		},
-		// A caller that presets the variable the script runs again under,
-		// with the value the earlier form of the marker had, does not skip
-		// env -i, and the script also drops the GIT_ variables.
+		// A caller that presets the variable a bash reading ran again under,
+		// with the value the earlier form of the marker had.
 		{
 			name: "clean environment variable preset", setup: changeAlpha,
 			env: func(f *acFixture) []string {
@@ -304,9 +286,8 @@ func adrCandidatesCases() []acCase {
 				}
 			}, want: acNoMatch,
 		},
-		// The functions a BASH_ENV file defines are gone when the script
-		// runs again under env -i. (What such a file prints would still reach
-		// the output, a risk the contract states.)
+		// The functions a BASH_ENV file defines would replace git, cmp, and
+		// printf in a bash reading.
 		{
 			name: "BASH_ENV", setup: changeAlpha, args: []acArg{acExact(acBeta)},
 			env: func(f *acFixture) []string {
@@ -318,10 +299,8 @@ func adrCandidatesCases() []acCase {
 				return []string{"BASH_ENV=" + bashEnv}
 			}, want: acNoMatch,
 		},
-		// No locale this platform offers widens a bracket expression the
-		// script could have written, and the script lists each character
-		// and runs under LC_ALL=C anyway, so the locale and the shell
-		// options below are carried only as inputs.
+		// The locale and the shell options below are carried only as
+		// inputs.
 		{
 			name: "locale", setup: changeAlpha,
 			env:  func(*acFixture) []string { return []string{"LC_ALL=en_US.UTF-8", "LANG=en_US.UTF-8"} },
@@ -364,20 +343,17 @@ func acConfigScenarios() []acConfigScenario {
 	}
 }
 
-// TestADRCorrectionCandidates runs the candidates script /fixpr runs on
-// fixture repositories: the list, the comparison of argument files with it,
-// the failures, and that the caller's input, environment, and git
-// configuration change nothing. Each case changes only what the property it
-// checks keeps off the list, and runs with each bash scriptBashes returns.
+// TestADRCorrectionCandidates runs decide's adr-candidates subcommand, which
+// /fixpr runs, on fixture repositories: the list, the comparison of argument
+// files with it, the failures, and that the caller's input, environment, and
+// git configuration change nothing. Each case changes only what the property
+// it checks keeps off the list.
 //
-// Some guards of the script back each other, so breaking one alone fails no
-// case: the env -i run (the script also drops the GIT_ variables and the
-// functions), turning off diff.relative (the script runs at the top of the
-// work tree, where a relative diff names the same paths), the ^ anchor and
-// the exclusion of / from the form (git ls-tree lists only the entries
-// directly under docs/dev/adr/), the explicit character lists of the form
-// (the script also runs under LC_ALL=C), and rename detection (git never
-// reports a rename as M).
+// Some guards back each other, so breaking one alone fails no case: turning
+// off diff.relative (decide runs git at the top of the work tree, where a
+// relative diff names the same paths), the exclusion of / from the form (git
+// ls-tree lists only the entries directly under docs/dev/adr/), and rename
+// detection (git never reports a rename as M).
 func TestADRCorrectionCandidates(t *testing.T) {
 	t.Parallel()
 	for _, tool := range []string{"git", "cmp"} {
@@ -385,50 +361,45 @@ func TestADRCorrectionCandidates(t *testing.T) {
 			t.Fatalf("%s is not on PATH: %v", tool, err)
 		}
 	}
-	for _, bash := range scriptBashes(t) {
-		t.Run(bash.name, func(t *testing.T) {
+	for _, c := range adrCandidatesCases() {
+		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			for _, c := range adrCandidatesCases() {
-				t.Run(c.name, func(t *testing.T) {
-					t.Parallel()
-					f := newACFixture(t)
-					c.setup(f)
-					opts := c.opts
-					if c.env != nil {
-						opts.extraEnv = c.env(f)
-					}
-					run := f.run(bash, c.args, opts)
-					if c.want == nil {
-						if run.code != 1 || run.stdout != "" || run.stderr == "" {
-							t.Errorf("got %v, want exit 1, no output, and a diagnostic", run)
-						}
-						return
-					}
-					want := ""
-					for _, line := range c.want(f) {
-						want += line + "\n"
-					}
-					if run.code != 0 || run.stdout != want {
-						t.Errorf("got %v, want output %q and exit 0", run, want)
-					}
-				})
+			f := newACFixture(t)
+			c.setup(f)
+			opts := c.opts
+			if c.env != nil {
+				opts.extraEnv = c.env(f)
 			}
-			for _, scope := range []string{"repository", "global"} {
-				for _, s := range acConfigScenarios() {
-					t.Run("git config/"+scope+"/"+s.name, func(t *testing.T) {
-						t.Parallel()
-						checkACIgnoresGitConfig(t, bash, scope, s)
-					})
+			run := f.run(c.args, opts)
+			if c.want == nil {
+				if run.code != 1 || run.stdout != "" || run.stderr == "" {
+					t.Errorf("got %v, want exit 1, no output, and a diagnostic", run)
 				}
+				return
+			}
+			want := ""
+			for _, line := range c.want(f) {
+				want += line + "\n"
+			}
+			if run.code != 0 || run.stdout != want {
+				t.Errorf("got %v, want output %q and exit 0", run, want)
 			}
 		})
+	}
+	for _, scope := range []string{"repository", "global"} {
+		for _, s := range acConfigScenarios() {
+			t.Run("git config/"+scope+"/"+s.name, func(t *testing.T) {
+				t.Parallel()
+				checkACIgnoresGitConfig(t, scope, s)
+			})
+		}
 	}
 }
 
 // checkACIgnoresGitConfig sets s's setting in scope, after checking that it
-// changes plain git's output for s's change; the script must print the same
-// as without it.
-func checkACIgnoresGitConfig(t *testing.T, bash scriptBash, scope string, s acConfigScenario) {
+// changes plain git's output for s's change; decide must print the same as
+// without it.
+func checkACIgnoresGitConfig(t *testing.T, scope string, s acConfigScenario) {
 	t.Helper()
 	f := newACFixture(t)
 	s.setup(f)
@@ -436,9 +407,9 @@ func checkACIgnoresGitConfig(t *testing.T, bash scriptBash, scope string, s acCo
 	plain := func() string { return f.gitIn(dir, "diff", "--name-only", "HEAD") }
 	before := plain()
 	opts := scriptRunOptions{dir: s.dir}
-	want := f.run(bash, nil, opts)
+	want := f.run(nil, opts)
 	if want.code != 0 || want.stdout == "" {
-		t.Fatalf("without %s the script printed nothing or failed, so the scenario checks nothing: %v", s.name, want)
+		t.Fatalf("without %s decide printed nothing or failed, so the scenario checks nothing: %v", s.name, want)
 	}
 	file := filepath.Join(f.repo, ".git", "config")
 	if scope == "global" {
@@ -448,8 +419,8 @@ func checkACIgnoresGitConfig(t *testing.T, bash scriptBash, scope string, s acCo
 	if after := plain(); after == before {
 		t.Fatalf("%s does not change plain git's output %q, so the scenario checks nothing", s.name, before)
 	}
-	if got := f.run(bash, nil, opts); got != want {
-		t.Errorf("with %s set the script printed %v, without it %v", s.name, got, want)
+	if got := f.run(nil, opts); got != want {
+		t.Errorf("with %s set decide printed %v, without it %v", s.name, got, want)
 	}
 }
 
