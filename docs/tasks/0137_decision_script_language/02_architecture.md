@@ -37,7 +37,7 @@
 
 ### 1.2. 設計の際に決めたこと（2026-11-30）
 
-人に尋ねて決めた項目（決定 1〜6・15）と、設計の際に、要件・申し送り・レビューを踏まえて決めた項目（決定 7〜14・16〜20）を挙げる。
+人に尋ねて決めた項目（決定 1〜6・15・21）と、設計の際に、要件・申し送り・レビューを踏まえて決めた項目（決定 7〜14・16〜20）を挙げる。
 
 1.  取り出し・ビルド・実行は、`origin/main` から取り出す起動スクリプトが行う（人が選んだ）。
     -   **形:** 呼び出し元は、今と同じ 3 行（コミットの解決・起動スクリプトの取り出し・`bash` での実行）を書く（3.5）。
@@ -82,7 +82,7 @@
         -   `go` は、telemetry のモードが `on` のとき、`HOME` から決まる設定のディレクトリのデータを `https://telemetry.go.dev/` に送る（`go help telemetry`）。
         -   モードは環境変数で変えられない（`go help environment` の「not read from the environment」）。
         -   `HOME` を一時ディレクトリにすると、設定のファイルがないので、既定のモード `local`（送らない）になる。実際に、telemetry のファイルは一時ディレクトリの `HOME` の下に書かれ、利用者の設定のディレクトリには何も書かれなかった。
-    -   **理由:** AC-04（ネットワークに接続しない）と AC-05（終わった後に何も残らない）のためである。AC-05 はビルドに届く呼び出し元の環境変数を `PATH`・`HOME`・`TMPDIR` に限るので、`HOME` を一時ディレクトリに置き換えるのは、その範囲の中である。
+    -   **理由:** AC-04（ネットワークに接続しない）と AC-05（終わった後に一時ディレクトリが残らない）のためである。AC-05 はビルドに届く呼び出し元の環境変数を `PATH`・`HOME`・`TMPDIR` に限るので、`HOME` を一時ディレクトリに置き換えるのは、その範囲の中である。
     -   **ADR:** 決定 1 の細目なので、ADR はない。
 10. `go build` の失敗は、理由によらずビルドの失敗（終了コード `3`）とし、手順は自動では呼び直さない。
     -   **区別しないもの:** 手元の Go が古いとき（`GOTOOLCHAIN=local` では `go: go.mod requires go >= … (running go …; GOTOOLCHAIN=local)` を出して終了コード 1。2026-11-30 に手元で確かめた）、書き込みを拒まれたとき、`origin/main` のコードがビルドできないとき。
@@ -133,6 +133,18 @@
     -   **ずれ:** `internal/planmarker` を変えると、`decide` には次の呼び出しから効くが、`chief` には利用者が入れ直すまで効かない。
     -   **受け入れる理由:** `chief` の読み方の版は、今も利用者が最後に入れた版であり、共有によってこの性質は変わらない。写しを 2 つ持つと、版のずれに加えて中身のずれも起こりうる。
     -   **ADR:** 決定 4 の結果なので、ADR はない。
+21. **ビルドキャッシュは、コマンドの 1 回の実行の中だけで共有する（人が選んだ）。**
+    -   **形:** コマンド（`/mkarch`・`/runpr` など）の 1 回の実行の最初の判定の呼び出しの前に、手順がスクラッチパッドに、自分だけが書ける（モード `0700` の）新しいディレクトリを作り、同じ実行のすべての呼び出しで、それを起動スクリプトに渡す（3.1.1・3.5.1）。起動スクリプトは、それを `GOCACHE` にしてビルドする。ソースは今までどおり、呼び出しのたびに解決したコミットから取り出す。
+    -   **理由:** 呼び出しごとに空のキャッシュにすると、1 回に実時間で 4〜11 秒、CPU 時間で 14〜21 秒ほどかかり、タスクの PR を開く手順では判定を 5〜10 回呼ぶ（1.4）。キャッシュを共有すると、2 回目以降は 0.2 秒ほどになる。Go のビルドキャッシュは中身の値で引くので、`origin/main` が進んでも、古いエントリーが新しいビルドに使われることはない。
+    -   **受け入れた窓:** コマンドの実行の間に、作業ツリーの外に書けるエージェント（`/fixpr` の Fix エージェント、クロスチェックの作業者など）がキャッシュを書き換えうる。今の手順がスクラッチパッドに書き出したスクリプトのコピーや、`.claude/commands/` の手順の文書を書き換えうるのと同じ種類の危険で、人が受け入れた。範囲をセッション全体にすると、窓が長くなるので採らない。
+    -   **後始末:** スクラッチパッドのキャッシュは、今のスクリプトのコピーと同じく、手順では消さない。片付けはハーネスに任せる。
+    -   **要件の変更:** 承認済みの要件の決定（呼び出しごとに空のキャッシュ）と AC-05 を変えたので、要件書を `draft` に戻した。
+    -   **採らない案:**
+        -   **利用者の共有のキャッシュを使う案:** エージェントが書き換えたものを、コマンドの実行をまたいで、いつまでも使いうる。
+        -   **呼び出しごとに空のキャッシュにする案:** 上の理由のとおり、時間がかかる。
+        -   **セッション全体で共有する案:** 書き換えの窓が、複数のコマンドにまたがって長くなる。
+        -   **作業中のブランチのコードをそのまま使う案:** 審査されるブランチと、信頼できない本文を読んだエージェントが、判定を変えられるようになる（要件書 2.1 の目的に反する）。
+    -   **ADR:** ADR-0014 を更新する（本 PR。決定 1 の「ビルドは呼び出しごとに空のビルドキャッシュで行う」を改める）。
 
 ### 1.3. なぜ今の仕組みでは足りないか
 
@@ -158,7 +170,9 @@
 | 2 | 3.73 秒 | 17.37 秒 | 3.87 秒 | 115 MB |
 | 3 | 3.74 秒 | 17.09 秒 | 4.22 秒 | 115 MB |
 
-1 回の呼び出しに、負荷のない状態で、実時間で 4 秒ほど、CPU 時間で 21 秒ほどが加わる。要件書の実測（負荷の平均 21 の状態）では、実時間で 6.7〜11.0 秒だった。一時ディレクトリには、呼び出しの間だけ 115 MB ほどが書かれ、終わると消える。
+1 回の呼び出しに、負荷のない状態で、実時間で 4 秒ほど、CPU 時間で 21 秒ほどが加わる。要件書の実測（負荷の平均 21 の状態）では、実時間で 6.7〜11.0 秒だった。
+
+**キャッシュを共有したときの時間（決定 21）。** 同じ日に、同じ環境で 1 つのビルドキャッシュを共有し、呼び出しのたびにソースを取り出し直して 4 回ビルドした（負荷の平均 1.3〜2.5）。1 回目は実時間 3.96 秒、2〜4 回目は実時間 0.20〜0.21 秒（user 0.23〜0.25 秒、sys 0.42〜0.46 秒）だった。キャッシュの大きさは 115 MB で、2 回目以降は増えなかった。
 
 **手順ごとの呼び出しの回数。** 次の表は、`c2348bc3` の手順の文書と、タスク 0131 の PR-2 が足す `/crosscheck`（[0131 実装計画書](../0131_cross_check_light_role/03_implementation_plan.md) のステップ 4-1）から数えた。
 
@@ -170,10 +184,11 @@
 | `/fixpr` の 1 回の修正 | 0 | 1 | ADR の項目があるときの照合（`.claude/commands/fixpr.md:729-731`） |
 | `/crosscheck`（0131 の PR-2 で加わる） | 1 | 1 | `review-range` |
 
-タスクの文書の PR を開く通常の手順（5 回）では、次の時間が加わる。この値が受け入れられるかは、本書の PR のレビューで人が確かめる（要件書 4.1）。
+キャッシュは 1 回のコマンドの中で共有するので（決定 21）、1 回のコマンドで加わる時間は、最初の 1 回のビルドと、残りの呼び出しの 0.2 秒ほどの和になる。この値が受け入れられるかは、本書の PR のレビューで人が確かめる（要件書 4.1）。
 
--   **負荷のない状態:** 実時間で 20 秒ほど、CPU 時間で 1 分 45 秒ほど。
--   **負荷の高い状態（要件書の実測の範囲）:** 実時間で 35〜55 秒ほど。`/runplan` の最大の 10 回では、110 秒ほどになる。
+-   **タスクの文書の PR を開く通常の手順（5 回）:** 負荷のない状態で実時間 5 秒ほど、負荷の高い状態で 8〜12 秒ほど。
+-   **`/runplan` の最大（10 回）:** 負荷のない状態で実時間 6 秒ほど。
+-   **`/runpr` の 1 回:** 1 回の待ち受けで 1 回呼ぶので、待ち受けのたびに最初のビルド（4 秒ほど）がかかる。
 
 ### 1.5. 概念モデル
 
@@ -233,6 +248,7 @@ flowchart TD
     ODB[("git のオブジェクトデータベース")]
     LAUNCH["起動スクリプト<br>decide-launcher.sh"]
     TMP[("一時ディレクトリ")]
+    CACHE[("コマンドの実行のビルドキャッシュ<br>(スクラッチパッド)")]
     GOCMD["PATH の go"]
     BIN["decide のバイナリ"]
     GITCMD["PATH の git"]
@@ -244,13 +260,14 @@ flowchart TD
     LAUNCH -->|"ls-tree・cat-file"| ODB
     LAUNCH -->|"ソースを書く"| TMP
     LAUNCH -->|"go build を起動"| GOCMD
-    GOCMD -->|"キャッシュとバイナリを書く"| TMP
+    GOCMD -->|"バイナリを書く"| TMP
+    GOCMD -->|"読み書き"| CACHE
     LAUNCH -->|"C を渡して起動"| BIN
     BIN -->|"起動"| GITCMD
     GITCMD -->|"読む"| ODB
     BIN -->|"adr-candidates だけ読む"| WT
 
-    class REF,ODB,TMP,WT data
+    class REF,ODB,TMP,CACHE,WT data
     class DOCS enhanced
     class GOCMD,GITCMD process
     class LAUNCH,BIN newpkg
@@ -325,7 +342,7 @@ sequenceDiagram
     G-->>A: 解決したコミット C
     A->>G: --no-replace-objects show C:.claude/commands/_lib/decide-launcher.sh
     G-->>A: 起動スクリプト（スクラッチパッドに書く）
-    A->>L: bash 起動スクリプト C review-records coverage 引数
+    A->>L: bash 起動スクリプト（キャッシュのディレクトリと C）review-records coverage 引数
     L->>L: env -i で起動し直す・go の有無と一時ディレクトリを確かめる
     alt go がない・一時ディレクトリに書けない
         L-->>A: 終了コード 3、標準エラーに理由
@@ -359,8 +376,10 @@ sequenceDiagram
 置き場所は `.claude/commands/_lib/decide-launcher.sh` である。今のスクリプトと同じく、手順が解決したコミットから `git --no-replace-objects show` で取り出し、作業ツリーの外のスクラッチパッドに書いて走らせる。
 
 ```text
-bash <launcher> <commit> <subcommand> [<argument>...]
+bash <launcher> --cache <cache-dir> <commit> <subcommand> [<argument>...]
 ```
+
+-   **`--cache <cache-dir>`:** コマンドの実行のビルドキャッシュのディレクトリ（決定 21）。手順が、コマンドの 1 回の実行ごとにスクラッチパッドに新しく作り、同じ実行の呼び出しのすべてに同じ値を渡す（3.5.1）。起動スクリプトは、これを `GOCACHE` にする。
 
 -   **`<commit>`:** 解決したコミットの 40 桁の小文字の 16 進である。起動スクリプトは、これが commit のオブジェクトであることを確かめ、このコミットのツリーだけを取り出す。`refs/remotes/origin/main` を自分では読み直さない。手順が起動スクリプトを取り出したコミットと、ビルドするコミットと、`decide` が判定に使うコミットを、同じにするためである（AC-02、決定 15）。
 -   **`<subcommand>` とその後の引数:** そのまま `decide` に渡す。起動スクリプトは、サブコマンドの名前を確かめない。モードを知らないままにして、判定の契約を変えるとき（#1228）に、起動スクリプトを変えずに済むようにするためである。
@@ -374,12 +393,13 @@ bash <launcher> <commit> <subcommand> [<argument>...]
     -   `GIT_NO_LAZY_FETCH=1` は、部分クローンで足りないオブジェクトをネットワークから取りに行かないためである（AC-04）。足りないときは、取り出しの失敗になる。
     -   取り出しの git にも、`cmdrunner.GitHardening` と同じ `-c` の値（`core.fsmonitor=false` など、`internal/cmdrunner/git.go:19-30`）を与え、エージェントが書ける `.git/config` の設定がコマンドを起動しないようにする。`ls-tree` と `cat-file blob` の出力は、属性と変換の設定に左右されない（決定 8）。
 2.  **終了コードの初期値:** 終了コードを持つ変数を `2` で始める。`decide` の終了を待った結果だけが、これを変える。シグナル（`INT`・`TERM`・`HUP`）で終わる経路も `2` で終わる。`0`・`1` で終わるのは、`decide` が `0`・`1` で終わったときだけである。シグナルを受けたときは、走らせている子（`go build` か `decide`）を止めてから、一時ディレクトリを消す。
-3.  **引数の確かめ:** `<commit>` が 40 桁の小文字の 16 進でないとき、commit のオブジェクトでないとき、サブコマンドがないときは、起動の失敗（`2`）にする。
+3.  **引数の確かめ:** 最初の 2 つの引数が `--cache <cache-dir>` でないとき、`<commit>` が 40 桁の小文字の 16 進でないとき、commit のオブジェクトでないとき、サブコマンドがないときは、起動の失敗（`2`）にする。`--cache` のディレクトリの中身の確かめ（ビルドの失敗）は、手順 5 で行う。
 4.  **`go` の有無:** `go` が `PATH` にないときは、ビルドの失敗（`3`、理由 `no-go`）にする。取り出しより前に確かめ、Go のない環境で git を起動しないようにする。
 5.  **一時ディレクトリ:** 呼び出し元の `TMPDIR`（なければ `/tmp`）の下に、`mktemp -d` で作る。
     -   作れないとき、または作ったディレクトリに書けないとき（試しにファイルを 1 つ書いて確かめる）は、ビルドの失敗（`3`、理由 `temp-dir`）にする。サンドボックスがディレクトリの作成を許して、ファイルの書き込みを拒む場合を含む（AC-15）。
     -   作ったディレクトリが作業ツリーか git のディレクトリの中にあるときも、`3`（理由 `temp-dir`）にする。作業ツリーにファイルを作らないためである（AC-03）。
     -   すべての経路（正常の終わり、失敗、シグナル）で消す。`SIGKILL` で殺されたときは残る。これは受け入れ、起動スクリプトはほかのディレクトリを掃除しない。ほかの呼び出しが使っているディレクトリを消すおそれがあるためである。
+    -   **キャッシュのディレクトリ:** `--cache` のディレクトリが、絶対パスで、存在し、利用者のもので、ほかの利用者が書けず、作業ツリーと git のディレクトリの外にあることを確かめる。満たさないとき、書けないときは、ビルドの失敗（`3`、理由 `temp-dir`）にする。キャッシュのディレクトリは消さない（決定 21）。同じ実行の 2 つの呼び出しが同時にキャッシュを使っても、Go のビルドキャッシュは並行して使えるので、起動スクリプトは排他をしない。
 6.  **取り出し:** 3.1.3 のとおりに行う。失敗は、次の 2 つに分ける。
     -   git が失敗したとき、受け付けない項目があったときは、起動の失敗（`2`）にする（AC-12 の「取り出しの失敗」）。
     -   ファイルかディレクトリを書けなかったときは、ビルドの失敗（`3`、理由 `temp-dir`）にする（AC-15）。
@@ -411,7 +431,7 @@ bash <launcher> <commit> <subcommand> [<argument>...]
 | `TMPDIR` | 呼び出し元の値 | 一時ディレクトリの親 |
 | `HOME` | `<一時ディレクトリ>/home` | telemetry の設定を読まず、書き込みを残さない（決定 9） |
 | `GOPATH` | `<一時ディレクトリ>/gopath` | 利用者の `GOPATH` に書かない |
-| `GOCACHE` | `<一時ディレクトリ>/cache` | 呼び出しごとに空のビルドキャッシュ |
+| `GOCACHE` | `--cache` のディレクトリ | コマンドの 1 回の実行の中だけで共有するビルドキャッシュ（決定 21） |
 | `GOTMPDIR` | `<一時ディレクトリ>/work` | `go` の作業用のファイルも、起動スクリプトが消すディレクトリに置く |
 | `GOTOOLCHAIN` | `local` | toolchain を取得しない |
 | `GOENV` | `off` | 利用者の Go の環境の設定ファイルを読まない |
@@ -441,7 +461,7 @@ bash <launcher> <commit> <subcommand> [<argument>...]
 #### 3.1.6. 起動スクリプトがしないこと
 
 -   判定をしない。モード・記録の行・計画書・`_context.md` を読まない。
--   作業ツリーにファイルを作らず、変えない（AC-03）。書くのは一時ディレクトリの中だけで、ビルドしたバイナリも、`PATH` が見つける場所には置かない。
+-   作業ツリーにファイルを作らず、変えない（AC-03）。書くのは一時ディレクトリと `--cache` のディレクトリの中だけで、ビルドしたバイナリも、`PATH` が見つける場所には置かない。
 -   ネットワークに接続しない（AC-04）。
 -   `refs/remotes/origin/main` を読み直さない（3.1.1）。`/fixpr` が Fix エージェントの後で ref を読み直して比べる確かめは、今と同じく手順が行う（AC-02、`.claude/commands/fixpr.md:718-724`）。
 
@@ -621,22 +641,23 @@ PR-1 と PR-3 の計画では、それぞれの基点の `origin/main` の 3 つ
 ```bash
 git rev-parse --verify 'refs/remotes/origin/main^{commit}'
 git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
-bash <launcher> <origin-main-commit> review-records coverage <LAST_REVIEWED> <HEAD> [<PLAN>]
+bash <launcher> --cache <cache-dir> <origin-main-commit> review-records coverage <LAST_REVIEWED> <HEAD> [<PLAN>]
 ```
 
 -   `<origin-main-commit>` は、1 行目が出した ID である。2 行目と 3 行目の両方に、同じ値を書く。
+-   `<cache-dir>` は、コマンドの実行のビルドキャッシュのディレクトリである。コマンドの 1 回の実行の最初の判定の呼び出しの前に、`scratchpad` の操作（`_lib/harness.md`）で、スクラッチパッドの下に新しいディレクトリをモード `0700` で作り（例えば `mkdir -m 700`）、その実行の間はセッションの文脈に持って、同じ値を渡す。前の実行のディレクトリは使わない（決定 21）。この規則と 3 行の形、終了コード `3` の読み方は、新しい共有の文書 `.claude/commands/_lib/decide-tool.md` に 1 度だけ書き、各呼び出し元はそれを指す。
 -   `/fixpr` の ADR の照合では、2 行目に `--no-replace-objects` を足す（決定 13）。`2> <error-file>` で標準エラーを残す形は変えない。
 -   今の呼び出し元と、切り替えた後の 3 行目は、次のとおりである。
 
 | 呼び出し元（`c2348bc3`） | 切り替えた後の 3 行目 |
 |---|---|
-| `.claude/commands/_lib/task-pr-handoff.md:229-231`（Part B step 2.5） | `bash <launcher> <origin-main-commit> review-records coverage none <HEAD> [<PLAN>]` |
-| `.claude/commands/_lib/task-pr-handoff.md:341-343`（Part B step 3） | `bash <launcher> <origin-main-commit> review-records unreviewed <HEAD> <PLAN>` |
-| `.claude/commands/_lib/cross-check-review.md:102-104`（「The validity decision」） | `bash <launcher> <origin-main-commit> review-records cross-check <ENTRY> <HEAD> <PLAN> <SIDE>`（`<SIDE>` は 0131 の PR-2 の後の形） |
-| `.claude/commands/_lib/high-review.md:201-203`（「Running the decision」） | `bash <launcher> <origin-main-commit> high-review <PLAN> <TARGET> <BASE>` |
-| `.claude/commands/runpr.md:620-622`（step 3 の COVERAGE） | `bash <launcher> <origin-main-commit> review-records coverage <LAST_REVIEWED> <HEAD> [<PLAN>]` |
-| `.claude/commands/fixpr.md:729-731`（Phase 3 の ADR の項目） | `bash <launcher> <origin-main-commit> adr-candidates <path-file>... 2> <error-file>` |
-| `.claude/commands/crosscheck.md`（0131 の PR-2 で加わる） | `bash <launcher> <origin-main-commit> review-records review-range <HEAD> <PLAN> <SIDE>` |
+| `.claude/commands/_lib/task-pr-handoff.md:229-231`（Part B step 2.5） | `bash <launcher> --cache <cache-dir> <origin-main-commit> review-records coverage none <HEAD> [<PLAN>]` |
+| `.claude/commands/_lib/task-pr-handoff.md:341-343`（Part B step 3） | `bash <launcher> --cache <cache-dir> <origin-main-commit> review-records unreviewed <HEAD> <PLAN>` |
+| `.claude/commands/_lib/cross-check-review.md:102-104`（「The validity decision」） | `bash <launcher> --cache <cache-dir> <origin-main-commit> review-records cross-check <ENTRY> <HEAD> <PLAN> <SIDE>`（`<SIDE>` は 0131 の PR-2 の後の形） |
+| `.claude/commands/_lib/high-review.md:201-203`（「Running the decision」） | `bash <launcher> --cache <cache-dir> <origin-main-commit> high-review <PLAN> <TARGET> <BASE>` |
+| `.claude/commands/runpr.md:620-622`（step 3 の COVERAGE） | `bash <launcher> --cache <cache-dir> <origin-main-commit> review-records coverage <LAST_REVIEWED> <HEAD> [<PLAN>]` |
+| `.claude/commands/fixpr.md:729-731`（Phase 3 の ADR の項目） | `bash <launcher> --cache <cache-dir> <origin-main-commit> adr-candidates <path-file>... 2> <error-file>` |
+| `.claude/commands/crosscheck.md`（0131 の PR-2 で加わる） | `bash <launcher> --cache <cache-dir> <origin-main-commit> review-records review-range <HEAD> <PLAN> <SIDE>` |
 
 #### 3.5.2. 結果の読み方（AC-09・AC-12・AC-15）
 
@@ -661,7 +682,7 @@ bash <launcher> <origin-main-commit> review-records coverage <LAST_REVIEWED> <HE
 
 -   **報告:** 止まるときは、起動スクリプトの標準エラーの初めの行を示し、続けて対処の候補を示す（AC-15）。
     -   `no-go`: 「`origin/main` の `go.mod` の版以上の Go を入れる」。
-    -   `temp-dir`: 「書ける一時ディレクトリ（`TMPDIR`）を使う。ディスクの空きを確かめる」。
+    -   `temp-dir`: 「書ける一時ディレクトリ（`TMPDIR`）を使う。ディスクの空きを確かめる。`--cache` のディレクトリが条件（絶対パス、自分だけが書ける、作業ツリーの外）を満たすかも確かめる」。
     -   `exec`: 「一時ディレクトリ（`TMPDIR`）が実行を許す場所か、サンドボックスが実行を拒んでいないかを確かめる」。
     -   `go-build`: 「`go` の標準エラーが版の不足を示すときは、Go を `go.mod` の版に上げる。版の管理のシム（`asdf`・`mise` など）を使っているときは、`PATH` の初めに Go の本体を置く。ほかの理由のときは、その標準エラーに従う」。
 -   **走らせ直し:** 原因を除いた後に、利用者が同じコマンドを走らせ直す。Part B の途中で止まったときの続け方は、今の Part B のほかの止まり方（例えば Entry 4 の最後の段の停止）と同じである（決定 10）。
@@ -765,6 +786,7 @@ bash <launcher> <origin-main-commit> review-records coverage <LAST_REVIEWED> <HE
 | `cmd/yt2column/` の起動スクリプトのテストのファイル（名前は計画で決める） | 新規 | 起動スクリプトのテスト、本物の `decide` のビルドと実行、取り出す一覧と依存の一致（7.2） | PR-1 |
 | `cmd/yt2column/review_records_test.go`・`high_review_decision_test.go`・`adr_candidates_docs_test.go`・`harness_mapping_cases_test.go`・`test_helpers_bash.go` | 変更 | 3.7 のとおり | PR-1〜PR-3 |
 | `.claude/commands/_lib/review-records.sh`・`high-review-decision.sh`・`adr-correction-candidates.sh` | 削除 | — | PR-3 |
+| `.claude/commands/_lib/decide-tool.md` | 新規 | 判定のツールの呼び出しの 3 行、コマンドの実行のビルドキャッシュの作り方と渡し方、終了コード `3` の読み方（3.5.1、決定 21） | PR-3 |
 | `.claude/commands/_lib/task-pr-handoff.md`・`cross-check-review.md`・`high-review.md`、`.claude/commands/runpr.md`・`fixpr.md`・`crosscheck.md` | 変更 | 呼び出しの形と、ビルドの失敗の扱い（3.5）。スクリプトの注記を指す文（3.2.1） | PR-3 |
 | `.claude/commands/_context.md`（`:97`・`:158`・`:170`・`:202`・`:240-247`）・`_lib/pr-review-escalation.md:65`・`_lib/local-cli-review.md:323`・`runplan.md`（`:137`・`:173`・`:310`） | 変更 | スクリプトの名前を `decide` のサブコマンドの名前に改める | PR-3 |
 | `.claude/commands/_lib/harness-antigravity.md` | 変更 | 3.6.2 のとおり | PR-3 |
@@ -830,6 +852,7 @@ flowchart LR
     REFM[("refs/remotes/origin/main")]
     ENV[("呼び出し元の環境変数")]
     UCACHE[("利用者のビルドキャッシュ")]
+    RCACHE[("コマンドの実行のビルドキャッシュ")]
     GOROOTS[("GOROOT・PATH の go・git・bash")]
     REC[("記録の行・計画書<br>引数のファイル・ADR のファイル")]
     L["起動スクリプト"]
@@ -839,18 +862,20 @@ flowchart LR
     AG --> CFG
     AG --> REFM
     AG --> UCACHE
+    AG -.-> RCACHE
     AG --> GOROOTS
     BR --> REC
     WTF -->|"ビルドに使わない"| L
     CFG -->|"cat-file・no-replace・GIT_GRAFT_FILE"| L
     REFM -->|"C だけを使う・/fixpr の読み直し"| L
     ENV -->|"env -i と固定の値"| L
-    UCACHE -->|"空のキャッシュ"| L
+    UCACHE -->|"使わない"| L
+    RCACHE -.->|"実行の間の書き換えは受け入れた窓"| L
     GOROOTS -.->|"受け入れた危険"| L
     REC -->|"今の契約どおりに読む"| D
     L --> D
 
-    class WTF,CFG,REFM,ENV,UCACHE,GOROOTS,REC data
+    class WTF,CFG,REFM,ENV,UCACHE,RCACHE,GOROOTS,REC data
     class BR,AG problem
     class L,D newpkg
 
@@ -873,14 +898,16 @@ flowchart LR
 | 作業ツリーの `.gitattributes` で、`adr-candidates` の差分を変える | `GIT_ATTR_SOURCE` と `info/attributes` の守りを、そのまま移す | 3.2.3 |
 | `refs/remotes/origin/main` を動かして、別のコミットのツールや入力を選ばせる | 解決したコミット C だけを使う。`/fixpr` は Fix エージェントの後で ref を読み直して比べる（今と同じ） | AC-02、決定 15、`.claude/commands/fixpr.md:718-724` |
 | 呼び出し元の環境変数（`GOFLAGS`・`GOTOOLCHAIN`・`GOCACHEPROG`・`GOROOT`・`GIT_DIR` など） | 起動スクリプトの `env -i` と 3.1.4 の固定の値。`decide` は 3 つの値だけを受け取る | AC-05・AC-10、決定 12 |
-| 共有のビルドキャッシュに置いたもの | 呼び出しごとの空のビルドキャッシュ | AC-05 |
+| 利用者のビルドキャッシュに置いたもの | 利用者のキャッシュを使わず、コマンドの実行ごとに新しいキャッシュを使う | AC-05、決定 21 |
+| コマンドの実行の間に、そのキャッシュを書き換える | 断たない。受け入れた窓である | 決定 21 |
+| `--cache` に、作業ツリーの中や、ほかの利用者が書けるディレクトリを渡させる | 3.1.2 の確かめで拒む（`3`、`temp-dir`） | 決定 21 |
 | 一時ディレクトリの親の `go.work` | `GOWORK=off`（2026-11-30 に確かめた） | AC-05、3.1.4 |
 | ビルドや取り出しがネットワークに接続する（モジュール・toolchain・telemetry・部分クローンの取得） | `GOPROXY=off`・`GOTOOLCHAIN=local`・`HOME` を一時ディレクトリに・`GIT_NO_LAZY_FETCH=1` | AC-04、決定 9 |
 | `TMPDIR` を作業ツリーの中に向けて、ファイルを作らせる | 作業ツリーか git のディレクトリの中の一時ディレクトリを拒む | AC-03、3.1.2 |
 | `GOROOT` の標準ライブラリのソース・`$GOROOT/go.env`・`PATH` の `go`・`git`・`bash` を書き換える | 断たない。受け入れた危険である（今のスクリプトも `PATH` の `bash`・`git` を信頼している） | 要件書 4.2 |
 
 -   **信頼できない入力:** `decide` は、記録の行・計画書・引数のファイル・作業ツリーの ADR のファイルを、今のスクリプトの契約どおりに読む（AC-07・AC-10・AC-11、要件書 4.2）。受け付けない形の入力は、ツールの失敗か、今の契約の安全側の結果にする（AC-23 の境界）。引数のファイルの中身は、今と同じく、コマンドの引数に渡さず、バイト列として比べるだけにする（`adr-correction-candidates.sh:9-11`）。
--   **一時ディレクトリ:** 一時ディレクトリには、取り出したソースとビルドしたバイナリがある。起動スクリプトが消すまでの間に、ほかのプロセスがそれを書き換えうる。これは、作業ツリーの外に書けるエージェントの危険の一部で、要件書 4.2 が受け入れた危険の範囲である。`mktemp -d` は、作ったディレクトリを利用者だけが書ける権限にする。
+-   **一時ディレクトリ:** 一時ディレクトリには、取り出したソースとビルドしたバイナリがある（ビルドキャッシュは `--cache` のディレクトリにあり、残る）。起動スクリプトが消すまでの間に、ほかのプロセスがそれを書き換えうる。これは、作業ツリーの外に書けるエージェントの危険の一部で、要件書 4.2 が受け入れた危険の範囲である。`mktemp -d` は、作ったディレクトリを利用者だけが書ける権限にする。
 
 ## 6. 処理フローの詳細 (Processing Flow Details)
 
@@ -969,13 +996,14 @@ flowchart TD
         -   `decide` がパニックするコミット: `2`。
         -   `decide` が `1` で終わるコミット: `1`。
         -   ビルドの途中の `TERM`: `2`。
-    -   **後始末（AC-05）:** 正常の終わりと、各失敗の終わりで、`TMPDIR` に起動スクリプトのディレクトリが残らない。
+    -   **後始末（AC-05）:** 正常の終わりと、各失敗の終わりで、`TMPDIR` に起動スクリプトのディレクトリが残らない。`--cache` のディレクトリは残る。
+    -   **キャッシュ（決定 21）:** 同じ `--cache` で 2 回走らせると、2 回目もソースを取り出し直してビルドし、同じ出力になる。`--cache` が相対パス、ないディレクトリ、ほかの利用者が書けるディレクトリ、作業ツリーの中のとき、`3`（`temp-dir`）になる。`--cache` を渡さないときは、`2` になる。
     -   **bash 3.2:** `/bin/bash` が 3.2 の環境（macOS）では、それでも走らせる。
 
 ### 7.3. 文書のガードのテスト
 
 -   **呼び出しの形:** `TestReviewRecordsCallSite`・`TestHighReviewDecisionCallSite`・`TestADRCorrectionCandidatesCallSite` を、PR-3 で次を確かめる形に改める。
-    -   3.5.1 の 3 行の形。
+    -   3.5.1 の 3 行の形（`--cache <cache-dir>` を含む）と、各呼び出し元が `_lib/decide-tool.md` を指していること。`decide-tool.md` が、キャッシュのディレクトリをモード `0700` で作ると書いていること。
     -   ビルドの失敗の文と、4 つの理由のそれぞれの対処。
     -   `/fixpr` の取り出しに `--no-replace-objects` があること。
 -   **代わりの判定がないこと（AC-01・AC-13）:** `.claude/commands/` の文書に、3 つのスクリプトの取り出し（`git … show …:…/review-records.sh` など）が残らないことは、PR-3 の `diff` の確かめで一度だけ確かめる。消した名前がないことを確かめる永続のテストは置かない（`CLAUDE.md` の「Testing Strategy」の「Document tests」）。
@@ -1016,7 +1044,7 @@ flowchart TD
 
 -   **判定の契約の見直し（#1228）:** 契約を Go に合わせて見直すときは、Rule 4 の例外（3.6.1）のとおり、`decide` を先に `main` に入れ、開いているブランチの古い呼び出しの形を受け付け続けるか、安全側で失敗させる。起動スクリプトはサブコマンドの名前を知らない（3.1.1）ので、見直しで起動スクリプトを変える必要はない。
 -   **判定の追加:** 新しい副作用のない判定は、`decide` のサブコマンドとして足す。新しい依存のパッケージを足すときは、起動スクリプトの取り出す一覧も変える。一覧と依存の一致のテスト（7.2）が、変え忘れを CI で止める。
--   **ビルドの費用:** 1 回の呼び出しの費用は、実時間で 4 秒ほどである（1.4）。この費用が問題になったら、ビルドの結果を信頼できる形で共有する方法を、別のタスクで検討する。例えば、解決したコミットごとに、利用者だけが書けるディレクトリに置き、内容のハッシュで確かめる方法である。要件書は共有のビルドキャッシュを使わないと決めたので、本タスクでは扱わない。
+-   **ビルドの費用:** コマンドの 1 回の実行の最初の呼び出しは、実時間で 4 秒ほどかかる（1.4）。この費用が問題になったら、コマンドの実行をまたいでビルドの結果を信頼できる形で共有する方法を、別のタスクで検討する。例えば、解決したコミットごとに、利用者だけが書けるディレクトリに置き、内容のハッシュで確かめる方法である。要件書は利用者の共有のビルドキャッシュを使わず、キャッシュの共有をコマンドの 1 回の実行に限ると決めたので、本タスクでは扱わない。
 
 ## 10. 設計への申し送りの扱い (Design Handoff)
 
