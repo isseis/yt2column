@@ -101,7 +101,8 @@ type acArg struct {
 }
 
 // run writes each argument to its own file outside the repository, as /fixpr
-// writes each path, and runs the script with bash.
+// writes each path, runs the script with bash and decide.Run on the same
+// files, fails unless both agree, and returns decide's run.
 func (f *acFixture) run(bash scriptBash, args []acArg, opts scriptRunOptions) scriptRun {
 	f.t.Helper()
 	files := make([]string, len(args))
@@ -122,7 +123,7 @@ func (f *acFixture) run(bash scriptBash, args []acArg, opts scriptRunOptions) sc
 	if (decideRes.stderr == "") != (scriptRes.stderr == "") {
 		f.t.Fatalf("decide.Run stderr presence mismatch vs adr-correction-candidates.sh:\n  script: %v\n  decide: %v", scriptRes, decideRes)
 	}
-	return scriptRes
+	return decideRes
 }
 
 func (f *acFixture) runDecide(files []string, opts scriptRunOptions) scriptRun {

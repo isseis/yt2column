@@ -778,7 +778,7 @@ bash <launcher> --run <run-id> <origin-main-commit> review-records coverage <LAS
 | `cmd/yt2column/test_helpers_bash.go` | bash 3.2 と bash 4 で走らせる補助（`scriptBash`・`scriptBashes`・`requireBash4` など） | PR-3 で、`requireBash4` と、消すスクリプトに固有の部分だけを除く。`scriptBash` と bash 3.2 で走らせる仕組みは、起動スクリプトのテスト（7.2）と `cross_check_state_docs_test.go` のために残す |
 | `cmd/yt2column/test_helpers_gitfixture.go`（`runScript`、`:169`） | 試験用のリポジトリでスクリプトを走らせる補助 | 残す。起動スクリプトのテストと `cross_check_state_docs_test.go`（`:22`・`:149`）が使う |
 | `cmd/yt2column/cross_check_state_docs_test.go` | 状態の確かめのスクリプトの例 | 変えない（上の 2 つの補助を残すため） |
-| `internal/chief/markers_parity_test.go`（`TestMarkerReadingMatchesDecisionScript`） | `chief` の読み方と `high-review-decision.sh` の区分の一致 | PR-3 で、比べる相手を `internal/planmarker` の `ReadRequirement` に改める（Go どうしで、bash は要らない）。PR-4 で、`chief` が `planmarker` を使うようになったら消す |
+| `internal/chief/markers_parity_test.go`（`TestMarkerReadingMatchesDecisionScript`） | `chief` の読み方と `high-review-decision.sh` の区分の一致 | PR-3 で、比べる相手を `internal/planmarker` の `ReadRequirement` に改め（Go どうしで、bash は要らない）、名前を `TestMarkerReadingMatchesDecisionTool` に改める。PR-4 で、`chief` が `planmarker` を使うようになったら消す |
 | `internal/chief/test_helpers.go:32` | コメントが `high-review-decision.sh` を名指す | PR-3 で改める |
 | `internal/chief/task.go` のコメント（`:23`・`:184`・`:273`・`:280`・`:332`・`:363`） | スクリプトの名前を名指す | PR-3 で、`internal/planmarker` を名指す形に改める（PR-4 で、その多くは `planmarker` に移る） |
 | `internal/ciskip/git_test.go:296` | `.claude/commands/_lib/review-records.sh` を非コードのパスとする例（`want: true`） | 変えない。`.claude/` の下はすべて非コードのパスであり（`internal/ciskip/git.go:196-201`）、この例はパスの規則の例で、ファイルの有無には依らない |

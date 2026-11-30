@@ -180,7 +180,7 @@
 
 **変更するファイル:** `cmd/yt2column/review_records_test.go`、`cmd/yt2column/high_review_decision_test.go`、`cmd/yt2column/adr_candidates_docs_test.go`、`cmd/yt2column/harness_mapping_cases_test.go`（削除）、`internal/decide/harness_mapping_test.go`、`cmd/yt2column/test_helpers_bash.go`、`internal/chief/markers_parity_test.go`、`internal/chief/test_helpers.go`、`internal/chief/task.go`
 
--   [ ] 3 つのシェルスクリプトが残っている状態で、`cmd/yt2column/harness_mapping_cases_test.go` の表テストケースを `internal/decide/harness_mapping_test.go` へ移し、`internal/chief/markers_parity_test.go` の比較対象を `internal/planmarker.ReadRequirement` へ改める（bash 4 検査を除去）。あわせて `internal/chief/test_helpers.go` から不要になる `testBash` と `testTools` 内の未使用ユーティリティを削除し、`internal/chief/test_helpers.go:32` と `internal/chief/task.go` のコメントを `internal/planmarker` 参照に改めてコミットする（設計書 3.7）。
+-   [ ] 3 つのシェルスクリプトが残っている状態で、`cmd/yt2column/harness_mapping_cases_test.go` の表テストケースを `internal/decide/harness_mapping_test.go` へ移し、`internal/chief/markers_parity_test.go` の比較対象を `internal/planmarker.ReadRequirement` へ改め、テストの名前を `TestMarkerReadingMatchesDecisionTool` に改める（bash 4 検査を除去）。あわせて `internal/chief/test_helpers.go` から不要になる `testBash` と `testTools` 内の未使用ユーティリティを削除し、`internal/chief/test_helpers.go:32` と `internal/chief/task.go` のコメントを `internal/planmarker` 参照に改めてコミットする（設計書 3.7）。
 -   [ ] **単独のテスト削除コミット:** 上のコミットを親（`BASE` で全テスト通過）として、3 つのテスト（`review_records_test.go`（`TestCrossCheckKindTable` を含む）・`high_review_decision_test.go`・`adr_candidates_docs_test.go`）のスクリプト実行側、`cmd/yt2column/test_helpers_bash.go` の `requireBash4`・`bash3AllEnabled` とスクリプト固有補助、および `cmd/yt2column/harness_mapping_cases_test.go` を単独コミットで削除する。続けて `make coverage-compare BASE=<親のコミット>` を実行し、結果をコミットメッセージと PR 説明に記録する（設計書 7.4）。
 
 **完了条件:** `make coverage-compare` でカバレッジ低下がなく、`make test && make lint && make deadcode` が通る。
@@ -248,7 +248,7 @@
 
 **変更するファイル:** `internal/chief/markers_parity_test.go`（削除）、本計画書（AC-22 の diff 記録）
 
--   [ ] **単独のテスト削除コミット:** `internal/chief/markers_parity_test.go`（`TestMarkerReadingMatchesDecisionScript`）を単独コミットで削除し、`make coverage-compare BASE=<親のコミット>` の結果をコミットメッセージと PR 説明に記録する（設計書 7.4）。
+-   [ ] **単独のテスト削除コミット:** `internal/chief/markers_parity_test.go`（PR-3 で `TestMarkerReadingMatchesDecisionScript` から改名した `TestMarkerReadingMatchesDecisionTool`）を単独コミットで削除し、`make coverage-compare BASE=<親のコミット>` の結果をコミットメッセージと PR 説明に記録する（設計書 7.4）。
 -   [ ] PR-4 の AC-22 に関する `CLAUDE.md` の記録付き diff 読み取りを §7 に追記する。
 -   [ ] マージ後の案内として、利用者に `make install-chief` の再実行を依頼する旨を PR 説明と最終報告に記載する（設計書 3.3.3）。
 

@@ -36,32 +36,6 @@ func TestParseHarnessMapping(t *testing.T) {
 		}
 	})
 
-	t.Run("errors classify as errContextDoc", func(t *testing.T) {
-		t.Parallel()
-		badCases := []struct {
-			name string
-			doc  string
-		}{
-			{"missing section", "### Other\n"},
-			{"duplicate section", minimalValidContext + "\n" + minimalValidContext},
-			{"unclosed fence", minimalValidContext + "\n```text\nunclosed\n"},
-			{"indented row", strings.Replace(minimalValidContext, "| Harness |", " | Harness |", 1)},
-			{"multiple tables", minimalValidContext + "\nprose\n\n| Harness | Role | Launch | Model | Verification pattern |\n"},
-			{"unknown harness", strings.Replace(minimalValidContext, "`OpenCode`", "`Other`", 1)},
-			{"whitespace model", strings.Replace(minimalValidContext, "`DeepSeek`", "`   `", 1)},
-			{"regex dot-star", strings.Replace(minimalValidContext, "`claude-opus-*`", "`.*`", 1)},
-			{"overlapping row delimiters", minimalValidContext + "| |\n"},
-		}
-		for _, tc := range badCases {
-			t.Run(tc.name, func(t *testing.T) {
-				t.Parallel()
-				if _, err := parseHarnessMapping([]byte(tc.doc)); !errors.Is(err, errContextDoc) {
-					t.Errorf("parseHarnessMapping error = %v, want errContextDoc", err)
-				}
-			})
-		}
-	})
-
 	t.Run("no high agent pattern fails", func(t *testing.T) {
 		t.Parallel()
 		noHighAgent := strings.Replace(minimalValidContext, "| `Claude Code` | `high` | `agent` |", "| `Claude Code` | `high` | `swarm` |", 1)
@@ -84,7 +58,6 @@ func TestModelPatternMatches(t *testing.T) {
 		id    string
 		match bool
 	}{
-		{"exact literal match", "v1.0", "v1.0", true},
 		{"dot is literal not wildcard", "v1.0", "v1X0", false},
 		{"prefix wildcard match", "v1.0-*", "v1.0-abc.1", true},
 		{"prefix dot literal", "v1.0-*", "v1X0-abc", false},
@@ -92,12 +65,119 @@ func TestModelPatternMatches(t *testing.T) {
 		{"48-char suffix accepted", "m-*", "m-" + strings.Repeat("a", 48), true},
 		{"49-char suffix rejected", "m-*", "m-" + strings.Repeat("a", 49), false},
 		{"uppercase suffix rejected", "m-*", "m-A", false},
+		{"unregistered model rejected", "m-*", "other-m-4", false},
+		{"exact dot literal matches", "v1.0", "v1.0", true},
+		{"64-char literal pattern accepted", strings.Repeat("a", 64), strings.Repeat("a", 64), true},
+		{"63-char prefix plus star accepted", strings.Repeat("b", 63) + "*", strings.Repeat("b", 63) + "x", true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			if got := newModelPattern(tc.pat).matches(tc.id); got != tc.match {
 				t.Errorf("modelPattern(%q).matches(%q) = %v, want %v", tc.pat, tc.id, got, tc.match)
+			}
+		})
+	}
+}
+
+// grammarValidTable is a mapping section parseHarnessMapping accepts. Each
+// case of TestParseHarnessMappingGrammar changes one part of it, so a case
+// fails only by the rule it names.
+const grammarValidTable = "### Harness model mapping\n\n" +
+	"| Harness | Role | Launch | Model | Verification pattern |\n" +
+	"|---|---|---|---|---|\n" +
+	"| `Claude Code` | `high` | `agent` | `opus` | `claude-opus-*` |\n" +
+	"| `Claude Code` | `standard` | `agent` | `sonnet` | `claude-sonnet-*` |\n" +
+	"| `Claude Code` | `cross-check` | `agent` | `fable` | `claude-fable-*` |\n" +
+	"| `Claude Code` | `cross-check-light` | `agent` | `opus` | `claude-opus-*` |\n" +
+	"| `Antigravity` | `cross-check` | `none` | `fable` | `-` |\n" +
+	"| `Antigravity` | `cross-check-light` | `swarm` | `claude-opus-5-5-high` | `claude-opus-5-5-high` |\n" +
+	"| `OpenCode` | `low` | `none` | `DeepSeek` | `-` |\n\n"
+
+// grammarContext places section in a _context.md between two other sections,
+// as the real one holds the table.
+func grammarContext(section string) string {
+	return "# Project Context\n\n### Command routing\n\nprose\n\n" + section + "### PR title and squash subject\n\nprose\n"
+}
+
+func TestParseHarnessMappingGrammar(t *testing.T) {
+	t.Parallel()
+
+	// Positive control: the unchanged table parses, so each case below fails
+	// by its own change.
+	if _, err := parseHarnessMapping([]byte(grammarContext(grammarValidTable))); err != nil {
+		t.Fatalf("parseHarnessMapping(valid table) error = %v", err)
+	}
+
+	table := func(t *testing.T, oldText, newText string) string {
+		t.Helper()
+		changed := strings.Replace(grammarValidTable, oldText, newText, 1)
+		if changed == grammarValidTable {
+			t.Fatalf("grammarValidTable does not contain %q", oldText)
+		}
+		return grammarContext(changed)
+	}
+	const header = "| Harness | Role | Launch | Model | Verification pattern |\n"
+	const separator = "|---|---|---|---|---|\n"
+	const crossCheckPattern = "`claude-fable-*`"
+	cases := []struct {
+		name string
+		doc  func(t *testing.T) string
+		want string
+	}{
+		{"missing mapping section", func(*testing.T) string { return grammarContext("") }, "missing Harness model mapping section"},
+		{"duplicate mapping section", func(*testing.T) string { return grammarContext(grammarValidTable + grammarValidTable) }, "duplicate Harness model mapping section"},
+		{"unclosed fence", func(*testing.T) string { return grammarContext(grammarValidTable) + "\n```text\nunclosed\n" }, "unclosed code fence in _context.md"},
+		{"empty table with zero data rows", func(*testing.T) string {
+			return grammarContext("### Harness model mapping\n\n" + header + separator + "\n")
+		}, "missing or empty Harness model mapping table"},
+		{"wrong header", func(t *testing.T) string { return table(t, header, "| Harness | Role | Launch | Model | Pattern |\n") }, "invalid Harness model mapping header"},
+		{"wrong separator", func(t *testing.T) string { return table(t, separator, "|---|---|---|---|\n") }, "invalid Harness model mapping separator"},
+		{"wrong column count", func(t *testing.T) string {
+			return table(t, "| `OpenCode` | `low` | `none` | `DeepSeek` | `-` |", "| `OpenCode` | `low` | `none` | `DeepSeek` |")
+		}, "must have 5 columns"},
+		{"indented table row", func(t *testing.T) string { return table(t, header, " "+header) }, "indented table row"},
+		{"unquoted cell", func(t *testing.T) string { return table(t, "`fable`", "fable") }, "single code span"},
+		{"multiple tables", func(*testing.T) string { return grammarContext(grammarValidTable + "prose\n\n" + header + "\n") }, "multiple tables"},
+		{"unknown Harness", func(t *testing.T) string { return table(t, "`OpenCode`", "`OtherHarness`") }, "unknown Harness"},
+		{"unknown Role", func(t *testing.T) string { return table(t, "`low`", "`ultra`") }, "unknown Role"},
+		{"unknown Launch", func(t *testing.T) string { return table(t, "`none`", "`cli`") }, "unknown Launch"},
+		{"whitespace-only Model", func(t *testing.T) string { return table(t, "`DeepSeek`", "`   `") }, "invalid Model"},
+		{"duplicate Harness Role", func(*testing.T) string {
+			return grammarContext(strings.TrimSuffix(grammarValidTable, "\n") + "| `Claude Code` | `cross-check` | `agent` | `fable2` | `claude-fable-2-*` |\n\n")
+		}, "duplicate (Harness, Role)"},
+		{"none launch with non-dash pattern", func(t *testing.T) string { return table(t, "| `-` |", "| `deepseek` |") }, "Launch none row must have Verification pattern -"},
+		{"agent launch with dash pattern", func(t *testing.T) string { return table(t, crossCheckPattern, "`-`") }, "cannot have Verification pattern -"},
+		{"swarm launch with dash pattern", func(t *testing.T) string {
+			return table(t, "| `claude-opus-5-5-high` | `claude-opus-5-5-high` |", "| `claude-opus-5-5-high` | `-` |")
+		}, "cannot have Verification pattern -"},
+		{"65-char literal pattern", func(t *testing.T) string { return table(t, crossCheckPattern, "`"+strings.Repeat("a", 65)+"`") }, "invalid literal Verification pattern"},
+		{"64-char prefix plus star", func(t *testing.T) string { return table(t, crossCheckPattern, "`"+strings.Repeat("a", 64)+"*`") }, "invalid prefix Verification pattern"},
+		{"regex dot-star metacharacter", func(t *testing.T) string { return table(t, crossCheckPattern, "`.*`") }, "invalid prefix Verification pattern"},
+		{"regex char class metacharacter", func(t *testing.T) string { return table(t, crossCheckPattern, "`claude-[a-z]+`") }, "invalid literal Verification pattern"},
+		{"regex alternation pipe forbidden", func(t *testing.T) string { return table(t, crossCheckPattern, "`claude-(a|b)`") }, "forbidden character"},
+		{"regex anchors metacharacter", func(t *testing.T) string { return table(t, crossCheckPattern, "`^claude-fable$`") }, "invalid literal Verification pattern"},
+		{"mid-wildcard", func(t *testing.T) string { return table(t, crossCheckPattern, "`claude*fable`") }, "invalid literal Verification pattern"},
+		{"broken uncollected role row fails whole table", func(t *testing.T) string {
+			return table(t, "`claude-sonnet-*`", "`claude-[0-9]+`")
+		}, "invalid literal Verification pattern"},
+		{"overlapping row delimiters", func(*testing.T) string {
+			return grammarContext(strings.TrimSuffix(grammarValidTable, "\n") + "| |\n\n")
+		}, "malformed Harness model mapping row"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := parseHarnessMapping([]byte(tc.doc(t)))
+			if !errors.Is(err, errContextDoc) {
+				t.Fatalf("parseHarnessMapping error = %v, want errContextDoc", err)
+			}
+			// Every rejection is errContextDoc, and its text is the reason
+			// the decision writes to standard error (the subcommands'
+			// contract), so the text is the only way to tell that the case
+			// failed by the rule it names and not by an earlier one.
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("parseHarnessMapping error = %q, want it to contain %q", err, tc.want)
 			}
 		})
 	}
