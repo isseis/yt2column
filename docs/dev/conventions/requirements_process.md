@@ -137,8 +137,9 @@ reason. The PR description holds what that PR's reviewer reads once, such as an
 editorial correction. The commit message holds the correction line the PR
 description is written from; when the PR is squash-merged with `/mergepr`,
 the line also stays in the squash commit's body on `main`. An ADR under `docs/dev/adr/` holds a major
-decision across tasks: its current form, its reasons, the alternatives not
-taken, and its history; the task document that makes or changes the decision
+decision across tasks: the problem it answers and the options it chose among,
+the current decision and its reasons, the alternatives not taken, and its
+history; the task document that makes or changes the decision
 records it in its `…で決めたこと` section as well and links to the ADR
 ([adr.md](adr.md), and `CLAUDE.md`, "Design decisions (ADR)").
 The `Process` row of `01_requirements.md` is a value of the status table, like

@@ -1,8 +1,9 @@
 # Architecture Decision Records (ADR)
 
-An ADR records one subject of major decisions: the decision in effect now, why
-it was made, the alternatives that were not taken, and how the decision changed
-across tasks. ADRs are living documents. When a decision changes, the same ADR
+An ADR records one subject of major decisions: the problem the decision answers
+and the options it chose among, the decision in effect now and why it was made,
+the alternatives that were not taken, and how the decision changed across
+tasks. ADRs are living documents. When a decision changes, the same ADR
 is rewritten to the current decision and the change is added to its history; a
 new ADR does not replace an old one. The task documents stay as the unchanging
 record of what each task decided and why.
@@ -49,7 +50,8 @@ and fails when it cannot read them.
 ## Template
 
 An ADR has exactly these `##` sections, in this order. Under them, `###`
-subheadings may be added; no other `##` heading may be.
+subheadings may be added; no other `##` heading may be. This skeleton is the
+shape that "Writing an ADR" describes.
 
 ```markdown
 # ADR-NNNN: <題名>
@@ -62,9 +64,32 @@ subheadings may be added; no other `##` heading may be.
 
 ## 背景
 
+**問題：** <決定が答える問題>
+
+**実績・根拠：** <決定の根拠になった事実（あるときだけ）>
+
+**制約：** <決定を縛る前提（あるときだけ）>
+
+**決めることと選択肢：** <この問題に対して、次の N つを決める必要があった。>
+
+1.  **<論点>：** <選択肢、または `選択肢は記録されていない`>
+
 ## 決定
 
+<決定の全体を短くまとめた段落>
+
+<正本の文書へのリンクの段落（あるときだけ）>
+
+### 1. <選んだものの要旨>（論点 1）
+
+-   **選んだもの：** <選んだもの>
+-   **理由：** <理由>
+
 ## 採らなかった案
+
+### <論点の名前>（決定 1）
+
+-   **<採らなかった案>。** <採らなかった理由>
 
 ## 結果
 
@@ -128,16 +153,22 @@ is not major. The human may correct the judgement together with the decision
 ## Writing an ADR
 
 - **状態:** the `状態` row, as "Status" says.
-- **背景:** only the problem the decision answers and the assumptions that
-  bind it ("What 背景 holds" below).
-- **決定:** only the decision in effect now; past decisions go in 経緯. When a
+- **背景:** the four items in a fixed order, beginning with the problem and the
+  options the decision chose among ("What 背景 holds" below).
+- **決定:** a paragraph that summarizes the decision, then one subheading for
+  each decision it summarizes, each holding the thing chosen and its reasons
+  ("What 決定 holds" below). Only the decision in effect now goes here; past
+  decisions go in 経緯. When a
   document holds the current specification of the subject (for example
   `docs/dev/security.md` for the threat model, `docs/dev/production_profile.md`
   for the production profile, `CLAUDE.md` and `.claude/commands/_context.md`
   for the development process), summarize the decision and link to that
   document instead of restating the specification: the specification has one
-  source. The ADR holds the reasons, the alternatives, and the history.
-- **採らなかった案:** each alternative with the reason it was not taken. When
+  source. The ADR holds the problem the decision answers and the options it
+  chose among, the decision in effect now and its reasons, the alternatives not
+  taken, and the history.
+- **採らなかった案:** each alternative with the reason it was not taken, under
+  the same issues as 決定 ("What 採らなかった案 holds" below). When
   the source document gives no reason, write that no reason is recorded
   (`理由は記録されていない`); do not supply one.
 - **結果:** the constraints the decision puts on later tasks and components,
@@ -151,41 +182,83 @@ split between the ADRs, the task documents, `docs/dev/project_overview.md`, and
 
 **Who 背景 and 決定 are for.** A later developer reads an ADR to learn the
 decision on a subject they are about to change, and why it was made. Write
-背景 and 決定 for that reader, as the next two paragraphs say.
+背景 and 決定 for that reader, as the following paragraphs say.
 
-**What 背景 holds.** Write only the problem the decision answers and the
-assumptions that bind it. Do not write the content of an earlier rule, the
-figures of an investigation, or where a rule came from, unless it is itself a
-ground of the decision: an earlier decision goes in 経緯, and a rejected form
-in 採らなかった案. A figure the decision rests on stays in 背景, such as a
-measured slowdown that decides which build checks a time limit.
+**What 背景 holds.** Write the four items in this order, with these fixed
+labels: `問題`, `実績・根拠`, `制約`, and `決めることと選択肢`. Write 問題 and
+決めることと選択肢 always; write 実績・根拠 and 制約 only when there is
+something to write, and leave the item out otherwise. Under each item, a
+bulleted list of nested labels may follow. In 決めることと選択肢, write each
+issue that had to be decided and the options for it. When the source document
+records no option for an issue, write `選択肢は記録されていない` and do not
+supply one: restating an issue from an existing decision adds no new fact.
 
-**What 決定 holds.** Write one item for each rule a later change must keep.
-Give each item a short reason and the place of its specification: a document
-and the heading of its section, or a package or a file, without line numbers
-("Links" below). When the source document gives no reason for an item, write
-`理由は記録されていない`; do not supply one. Do not copy into 決定 a list that
-the document holding the specification has (a list of syntax, a list of
-exceptions), and do not write implementation details that go stale while the
-decision stays the same (the order of function calls, a list of call sites,
-the details of a procedure). When the decision, the document holding its
-specification, and the code disagree with one another, keep in 決定 a
-statement of the discrepancy (a discrepancy statement), linked to the issue
+Do not write the content of an earlier rule, the figures of an investigation,
+or where a rule came from, unless it is itself a ground of the decision: an
+earlier decision goes in 経緯, and a rejected form in 採らなかった案. A figure
+the decision rests on stays in 実績・根拠, such as a measured slowdown that
+decides which build checks a time limit.
+
+**What 決定 holds.** Write a paragraph that summarizes the whole decision, and,
+when a document holds the specification of the subject, a paragraph after it
+that links to that document. Then write one subheading for each decision the
+paragraph summarizes, each with the thing chosen and its reasons; a further
+item with a bold label may be added where the decision needs it. One subheading
+may answer several issues. Number the subheadings in order (`### 1.`,
+`### 2.`, ...). Give each subheading, at its end, the numbers of the issues it
+answers, as `（論点 N）` (or `（論点 N・M）`), and make every issue of
+決めることと選択肢 answered by one of the subheadings. An ADR with a single
+issue may leave the subheadings out and put the thing chosen and its reasons
+right after the summary paragraph.
+
+In a subheading or a linking paragraph, give the place of the specification of
+the subject: a document and the heading of its section, or a package or a file,
+without line numbers ("Links" below). When the source document gives no reason
+for an item, write `理由は記録されていない`; do not supply one. Do not copy
+into 決定 a list that the document holding the specification has (a list of
+syntax, a list of exceptions), and do not write implementation details that go
+stale while the decision stays the same (the order of function calls, a list of
+call sites, the details of a procedure). When the decision, the document
+holding its specification, and the code disagree with one another, keep in 決定
+a statement of the discrepancy (a discrepancy statement), linked to the issue
 that handles it by the issue's full URL. "Editorial corrections", its
 "Discrepancy statements" paragraph, says who adds and removes one.
+
+**What 採らなかった案 holds.** Write each alternative that was not taken with
+the reason it was not taken, grouped under the same issues as 決定. Give each
+subheading, at its end, the numbers of the decisions it answers, as
+`（決定 N）` (or `（決定 1・2）`), where N is the number of a 決定 subheading. An
+ADR with a single issue may write the
+alternatives as one bulleted list without subheadings. When the source document
+gives no reason for an alternative, write `理由は記録されていない`; do not
+supply one.
+
+**Example.** The example of this shape is
+[ADR-0050](../adr/0050-fable-partial-review.md). At the time these criteria
+were written, its 決定 subheadings did not yet carry the issue numbers; the
+rewrite in [#1053](https://github.com/isseis/yt2column/issues/1053) adds them.
 
 **Format.** An ADR follows the bold and many-item-section rules of the
 Japanese document formatting convention
 ([document_formatting.md](document_formatting.md)). The sections that tend to
 hold many items are 決定, 採らなかった案, and 結果; a short section may stay a
-bullet list, as the convention says. The formatting applies to the whole
-section, while the content criteria for what each section holds keep their
-current scope: a PR that changes the decision of an ADR written before these
-criteria brings only the part it changes to the content criteria; the formatting
-still applies to the whole section. Rewriting an existing ADR to the formatting
-convention is not required, but any PR may do it as the first kind of editorial
-correction ("Editorial corrections" below), a rewrite to the criteria, which now
-include this formatting convention.
+bullet list, as the convention says. The content criteria of this section and
+the formatting apply to a whole 背景, 決定, or 採らなかった案, with two
+exceptions. A change that only fixes a link, a name, or a heading, removes a
+discrepancy statement, or corrects a typo does not start this ("Where the rules
+apply" of the formatting convention). A PR that changes the decision of an ADR
+written before these criteria brings only the part it changes to the content
+criteria, and in such an ADR it adds a 決めることと選択肢 item at the end of
+背景 when the ADR has none, the issue it changes as an item in it, its
+subheading after the existing text of 決定, and its `（決定 N）` subheading
+after the existing text of 採らなかった案. This is the exception to "Where the
+rules apply" of the formatting convention, and its reason is to keep the
+decision that a PR changes only the part it changes: the old text of the
+touched sections is brought to neither the content criteria nor the formatting,
+and the issues the PR adds follow both. Rewriting an existing ADR as a whole is
+not required, but any PR may do it as the first kind of editorial correction
+("Editorial corrections" below), a rewrite to the criteria, which now include
+this formatting convention.
 
 **Links.** When an ADR states how the code behaves or what a document
 specifies, it links to the document that holds the specification, or to the
@@ -353,7 +426,8 @@ added to an ADR, and is not yet on `main`, is not an editorial correction.
   (`.claude/commands/_lib/settle-decisions.md`): in the task document, or in
   the PR description when the PR has no task document ("History entries").
 - A PR that changes the decision of an ADR written before these criteria
-  brings only the part it changes to the criteria.
+  brings only the part it changes to the criteria; "Writing an ADR", its
+  "Format" paragraph, says how it adds the part it changes.
 
 **Discrepancy statements.**
 

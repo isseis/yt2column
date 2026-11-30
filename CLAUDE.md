@@ -9,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - [Production Profile](docs/dev/production_profile.md) - The production profile (the template, provider, model, and effort of each step), the quality target and the results behind it, and the product limitations of this profile (Japanese)
 - [Security Considerations](docs/dev/security.md) - yt-dlp invocation, secrets, network, cache, untrusted text
 - [Cache Consistency](docs/dev/cache_consistency.md) - What the transcript cache guarantees across failures and power loss, and why (Japanese). Check its checklist before changing cache code.
-- [ADR Index](docs/dev/adr/README.md) - The major design decisions in effect now, each with its reasons, the alternatives not taken, and its history across tasks (Japanese). Look here for the current decisions and their reasons before designing.
+- [ADR Index](docs/dev/adr/README.md) - The major design decisions: for each, the problem it answers and the options it chose among, the decision in effect now with its reasons, the alternatives not taken, and its history across tasks (Japanese). Look here for the current decisions and their reasons before designing.
 - [ADR Convention](docs/dev/conventions/adr.md) - How to write, change, and retire an ADR
 
 **Development Guides:**
@@ -169,8 +169,9 @@ change, retire, and withdraw an ADR is in the convention,
     and links to the ADR of each major one. The link is required of task
     documents written after this rule reached `main`; existing task documents
     are not changed to add one.
-  - An ADR holds the summary of the decision in effect, its reasons, the
-    alternatives not taken, and its history across tasks.
+  - An ADR holds the problem the decision answers and the options it chose
+    among, the decision in effect now with its reasons, the alternatives not
+    taken, and its history across tasks.
   - A document that holds the current specification of a subject (such as
     `docs/dev/security.md` or `docs/dev/production_profile.md`) keeps that
     specification; the ADR summarizes it and links to it.
