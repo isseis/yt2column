@@ -49,9 +49,10 @@ column, in one of the forms below. A line that is indented, or that mentions
 a form inside a sentence, is not a record line. Never start a line of a
 commit message's prose with one of these prefixes. Only a line in the full
 form is read; a line that starts with a prefix but does not match its form is
-read as no record. `_lib/high-review-decision.sh` is the executable form that
-reads the implementation and done records ("Entry 1"); when it and this
-section disagree, this section is right and the script is fixed.
+read as no record. The `high-review` subcommand of the decision tool
+(`_lib/decide-tool.md`) is the executable form that reads the implementation
+and done records ("Entry 1"); when it and this section disagree, this
+section is right and the tool is fixed.
 
 In the forms below, `<START12>..<END12>` is a commit range given by the first
 12 hexadecimal characters of each commit ID; a commit is inside it when it is
@@ -171,7 +172,7 @@ copy a subagent's text into a commit message, fix commits included.
 ## Entry 1: whether the review runs
 
 Only `runplan.md` uses this entry, before it opens a PR. The session that is
-about to be reviewed does not decide by reading prose: a fixed script decides,
+about to be reviewed does not decide by reading prose: a fixed tool decides,
 and the session only reads its output.
 
 ### Inputs the calling command must supply
@@ -192,32 +193,33 @@ and the session only reads its output.
 
 ### Running the decision
 
-Run `origin/main`'s copy of the script, never the work tree's, so a change
-made on the branch under review does not change the decision. Run these
-three lines as separate commands, writing the script to a new file in the
-scratchpad (`<decision-script>`), outside the work tree:
+Run the decision tool through `origin/main`'s copy of the launcher, which
+builds the tool from that commit (`_lib/decide-tool.md`), never the work
+tree's, so a change made on the branch under review does not change the
+decision. Run these three lines as separate commands, writing the launcher
+to a new file in the scratchpad (`<launcher>`), outside the work tree:
 
 ```bash
 git rev-parse --verify 'refs/remotes/origin/main^{commit}'
-git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/high-review-decision.sh > <decision-script>
-bash <decision-script> <PLAN> <TARGET> <BASE>
+git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
+bash <launcher> --run <run-id> <origin-main-commit> high-review <PLAN> <TARGET> <BASE>
 ```
 
 `<origin-main-commit>` is the commit ID the first line printed;
-`--no-replace-objects` keeps a replace ref from substituting another script.
-Read the output's first line. The output is `RUN` whenever the first or second
-line fails, the third exits with a status other than `0`, or the first line is
-not exactly `RUN`, `NONE value-low`, `NONE value-absent`, `NONE all-high`, or
-`SKIP ` followed by a done record (`High review: done ...` or legacy
-`Opus review: done ...`). Before the script exists on `origin/main`,
-the second line fails, so the output is `RUN`. When the output is `RUN`, also
-show what the script wrote to standard error: a failure (for example a `bash`
-older than 4, which the script requires) reads as `RUN` too, and its reason
-is only there.
+`--no-replace-objects` keeps a replace ref from substituting another launcher.
+When the third line exits `3` (a build failure), run no high-model review,
+do not open the PR, and stop, reporting as `_lib/decide-tool.md`, "A build
+failure", says. Otherwise read the output's first line. The output is `RUN`
+whenever the first or second line fails, the third exits with a status other
+than `0` or `3`, or the first line is not exactly `RUN`, `NONE value-low`,
+`NONE value-absent`, `NONE all-high`, or `SKIP ` followed by a done record
+(`High review: done ...` or legacy `Opus review: done ...`). When the output
+is `RUN`, also show what the third line wrote to standard error: a failure
+reads as `RUN` too, and its reason is only there.
 
-### What the script decides
+### What the tool decides
 
-The script carries out these rules; this list is their definition.
+The tool carries out these rules; this list is their definition.
 
 1. **The value.** Validate `origin/main`'s `_context.md` and its entire
    `### Harness model mapping` table first, then read PLAN from both

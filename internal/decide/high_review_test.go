@@ -183,7 +183,7 @@ func TestHighReviewGitExit128IsContractFailure(t *testing.T) {
 		f.write("a.txt", []byte("a\n"))
 		c1 := f.commit("c1")
 		// A local branch named with 12 hex digits resolves to the commit it
-		// points to, as high-review-decision.sh's resolve12 resolves it.
+		// points to, as rev-parse --verify <id>^{commit} resolves it.
 		const fakeRefName = "deadbeefcafe"
 		f.git("branch", fakeRefName, c1)
 		inv, _, _ := f.inv(c1)

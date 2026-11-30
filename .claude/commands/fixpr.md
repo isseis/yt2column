@@ -690,7 +690,7 @@ and the third:
   its status is `approved` both at `HEAD` (`git show HEAD:<path>`) and in the
   work tree (a document this round returned to `draft` has no editorial
   correction);
-- it is an ADR item, and the candidates script below printed
+- it is an ADR item, and the `adr-candidates` check below printed
   `match <listed path>` for it; Phase 4 uses that listed path, never the
   item's `path`;
 - its `description` is one line of at most 300 characters with no `@`, `<`,
@@ -702,43 +702,50 @@ and the third:
 Phase 4 writes the remaining items as correction lines.
 
 **ADR items.** When the items taken above include an ADR item, after the Migration check
-and before Phase 3.5, check them with `origin/main`'s copy of
-`.claude/commands/_lib/adr-correction-candidates.sh`, never the work tree's:
-the Fix agent can change the work tree. The script lists the ADR files that
+and before Phase 3.5, check them with the decision tool's `adr-candidates`
+subcommand, built by `origin/main`'s copy of the launcher from that commit
+(`_lib/decide-tool.md`), never the work tree's:
+the Fix agent can change the work tree. The tool lists the ADR files that
 the work tree changed in content, that have the ADR file name form, and that
 `refs/remotes/origin/main` has, and compares each file it is given with that
 list byte for byte. An item's `path` never reaches a command: write each ADR
 item's `path` with the `file-io` operation (`_lib/harness.md`) into its own file in this session's
 scratchpad (a `<path-file>`), holding exactly the path's characters with no
-newline added, then write out the script into the scratchpad and run it with
+newline added, then write out the launcher into the scratchpad and run it with
 the `<path-file>`s in the order of the items, keeping its standard error in
 `<error-file>`. Use new file names in each round, such as a new directory in
 the scratchpad, since a file left from an earlier round may not be
-overwritten. The script is trusted only while `refs/remotes/origin/main` is
+overwritten. The tool is trusted only while `refs/remotes/origin/main` is
 where it was before the Fix agent ran: the agent is told not to write under
-`.git`, but nothing else stops it from moving the ref to a commit whose script
+`.git`, but nothing else stops it from moving the ref to a commit whose tool
 says what the agent wants. So the first line below reads the ref again, and
 what it prints must equal the round's `origin/main` commit; the second line
-writes out the script from that recorded commit ID (`<origin-main-commit>`),
+writes out the launcher from that recorded commit ID (`<origin-main-commit>`),
 not from the ref, so a ref moved after the first line does not choose the
-script either. Run the three lines as separate commands, so each one's exit
+tool either, and `--no-replace-objects` keeps a replace ref from substituting
+another launcher. Run the three lines as separate commands, so each one's exit
 status is seen:
 
 ```bash
 git rev-parse --verify 'refs/remotes/origin/main^{commit}'
-git show <origin-main-commit>:.claude/commands/_lib/adr-correction-candidates.sh > <candidates-script>
-bash <candidates-script> <path-file>... 2> <error-file>
+git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
+bash <launcher> --run <run-id> <origin-main-commit> adr-candidates <path-file>... 2> <error-file>
 ```
 
-The output is what the script prints on standard output. Its first line is
+When the third line exits `3` (a build failure), do not go on to Phase 3.5:
+run no build checks, make no commit, push nothing, post no reply, and resolve
+no thread; leave the fixes in the work tree and stop, reporting as
+`_lib/decide-tool.md`, "A build failure", says. Otherwise the output is what
+the tool prints on standard output. Its first line is
 `origin-main <commit>`, the commit whose tree was read; then there is one line
 per `<path-file>`, in order. An item whose line
 is `match <listed path>` passes the second bullet with that listed path; an
 item whose line is `no-match`, or has any other form, fails it. Drop every
 ADR item instead when no round's `origin/main` commit was recorded, when the
 `git rev-parse` fails or prints anything other than that commit (then do not
-run the other two lines), when the `git show` or the script exits with a
-status other than 0 (even when it printed `match` lines), when the first line
+run the other two lines), when the `git show` exits with a status other
+than 0, or the third line with a status other than 0 and 3 (even when it
+printed `match` lines), when the first line
 does not have the form above or names a commit other than the round's
 `origin/main` commit, or when the output does not have exactly one line more
 than the number of `<path-file>`s. Do not run `git fetch` for this check.
@@ -752,7 +759,7 @@ task-document item):
   the Fix agent may have written under `.git`, so the user examines the
   repository before trusting the round; the reviewer may add the correction
   by hand after that.
-- **The script could not be written out, failed, or printed output that
+- **The launcher could not be written out, the tool failed, or it printed output that
   could not be read**, including when it is not on `origin/main` yet; the
   reviewer may add the correction by hand.
 - **Not in the list** (its line is `no-match` or has another form), with the

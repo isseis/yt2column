@@ -424,61 +424,48 @@ func checkACIgnoresGitConfig(t *testing.T, scope string, s acConfigScenario) {
 	}
 }
 
-// The code block lines a command document may write the candidates script
-// in: the reading of origin/main's commit, by its full reference so a
-// local branch named origin/main cannot stand in; the write-out of that
-// commit's copy to <candidates-script>, by the commit ID recorded before the
-// Fix agent ran (<origin-main-commit>), not by the reference, so an agent
-// that moves the reference cannot choose the script that judges its items;
-// and the run of that copy on the <path-file>s. fixpr.md records the commit
-// with adrCandidatesRef before the Fix agent runs and reads it again with
-// the same line just before the write-out.
-const (
-	adrCandidatesRef  = "git rev-parse --verify 'refs/remotes/origin/main^{commit}'"
-	adrCandidatesShow = "git show <origin-main-commit>:.claude/commands/_lib/adr-correction-candidates.sh > <candidates-script>"
-	adrCandidatesRun  = "bash <candidates-script> <path-file>... 2> <error-file>"
-)
+// adrCandidatesRun is the run of the adr-candidates subcommand on the
+// <path-file>s. fixpr.md records origin/main's commit with decideRef before
+// the Fix agent runs and reads it again with the same line just before the
+// write-out, which writes out the launcher by the recorded commit ID
+// (<origin-main-commit>), not by the reference, so an agent that moves the
+// reference cannot choose the tool that judges its items.
+const adrCandidatesRun = decideRunPrefix + "adr-candidates <path-file>... 2> <error-file>"
 
-// adrCandidatesNames are the code spans that only name the candidates script
-// or its placeholders.
-var adrCandidatesNames = []string{".claude/commands/_lib/adr-correction-candidates.sh", "<path-file>", "<error-file>"}
+// adrCandidatesNames are the code spans that only name the placeholders of
+// the adr-candidates run.
+var adrCandidatesNames = []string{"<path-file>", "<error-file>"}
 
-// TestADRCorrectionCandidatesCallSite checks that the command documents run
-// the candidates script only as origin/main's copy and pass it only the
-// <path-file>s: every line of a backquote-fenced block that names the script
-// or a placeholder is the write-out or the run, and every code span that
-// names them is the name alone. Running the work tree's copy would let the
-// Fix agent change the check, and a path written into the run line would put
-// the agent's value on a command line. fixpr.md's Phase 3 has the reading
-// of the reference, the write-out, and the run on consecutive lines, and
-// names the reading in a code span too (the record before the Fix agent), so
-// a renamed form does not pass by matching nothing. A line that names neither the script nor a placeholder, or a
-// block fenced otherwise, is out of its reach.
+// TestADRCorrectionCandidatesCallSite checks that the command documents pass
+// the adr-candidates subcommand only the <path-file>s: every line of a
+// backquote-fenced block that names a placeholder is the run, and every code
+// span that names one is the name alone, since a path written into the run
+// line would put the Fix agent's value on a command line. fixpr.md's Phase 3
+// has the reading of the reference, the write-out of origin/main's launcher
+// (without replace refs, so a replace ref cannot substitute another
+// launcher), and the run on consecutive lines, names the reading in a code
+// span too (the record before the Fix agent), and names _lib/decide-tool.md. A line that names
+// no placeholder, or a block fenced otherwise, is out of its reach.
 func TestADRCorrectionCandidatesCallSite(t *testing.T) {
 	t.Parallel()
 	for _, rel := range doctestutil.CommandDocs(t, repositoryRoot) {
 		blockLines, spans := codeTexts(doctestutil.ReadDoc(t, filepath.Join(repositoryRoot, rel)))
 		for i, code := range slices.Concat(blockLines, spans) {
-			if !strings.Contains(code, "adr-correction-candidates") && !strings.Contains(code, "<candidates-script>") &&
-				!strings.Contains(code, "<path-file>") && !strings.Contains(code, "<error-file>") {
+			if !strings.Contains(code, "<path-file>") && !strings.Contains(code, "<error-file>") {
 				continue
 			}
 			inBlock := i < len(blockLines)
 			switch {
-			case inBlock && (code == adrCandidatesShow || code == adrCandidatesRun):
+			case inBlock && code == adrCandidatesRun:
 			case !inBlock && slices.Contains(adrCandidatesNames, code):
 			default:
-				t.Errorf("%s has %q, which neither names the candidates script nor writes out or runs origin/main's copy", rel, code)
+				t.Errorf("%s has %q, which neither names a placeholder nor runs the adr-candidates subcommand", rel, code)
 			}
 		}
 	}
 	phase3 := requireSection(t, "fixpr.md", doctestutil.ReadDoc(t, fixprPath), fixprPhase3)
-	blockLines, spans := codeTexts(phase3)
-	if i := slices.Index(blockLines, adrCandidatesShow); i < 1 || i+1 >= len(blockLines) ||
-		blockLines[i-1] != adrCandidatesRef || blockLines[i+1] != adrCandidatesRun {
-		t.Errorf("fixpr.md's Phase 3 has no code block lines %q, %q, %q in this order", adrCandidatesRef, adrCandidatesShow, adrCandidatesRun)
-	}
-	if !slices.Contains(spans, adrCandidatesRef) {
-		t.Errorf("fixpr.md's Phase 3 has no code span %q recording the reference before the Fix agent", adrCandidatesRef)
+	checkDecideCallSite(t, "fixpr.md's Phase 3", phase3, adrCandidatesRun)
+	if _, spans := codeTexts(phase3); !slices.Contains(spans, decideRef) {
+		t.Errorf("fixpr.md's Phase 3 has no code span %q recording the reference before the Fix agent", decideRef)
 	}
 }

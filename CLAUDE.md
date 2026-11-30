@@ -312,8 +312,8 @@ reviewer's request comment
 ([pr-review-escalation.md](.claude/commands/_lib/pr-review-escalation.md)).
 For a change that falls only under the escalation's other criteria, the
 local review stands in when the branch's records show it saw every commit
-since the last completed review (`_lib/review-records.sh`, run from
-`origin/main`); otherwise the merge question recommends the PR review.
+since the last completed review (the `review-records` subcommand of the
+decision tool, built from `origin/main`: `_lib/decide-tool.md`); otherwise the merge question recommends the PR review.
 
 ### Extension Commands
 

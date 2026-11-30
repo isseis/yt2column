@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -428,7 +429,7 @@ func coverageCases() []rrCase {
 				trailing,
 			}, "\n") + "\n"
 			// Use --cleanup=verbatim so git does not strip the trailing space
-			// from the commit object before review-records.sh reads it.
+			// from the commit object before decide reads it.
 			f.git("commit", "-q", "--allow-empty", "--cleanup=verbatim", "-m", msg)
 			if !strings.Contains(f.git("cat-file", "commit", f.head()), trailing+"\n") {
 				f.t.Fatal("trailing space was stripped from commit object, so the case checks nothing")
@@ -2631,25 +2632,91 @@ func TestReviewRecordsReviewRange(t *testing.T) {
 	}
 }
 
-// The code block lines a command document may write the review records
-// script in: the reading of origin/main's commit, by its full reference so a
-// local branch named origin/main cannot stand in; the write-out of that
-// commit's copy to <records-script>, by the commit ID the reading printed;
-// and the run of that copy.
+// The code block lines a command document may write a call of the decision
+// tool in (_lib/decide-tool.md): the reading of origin/main's commit, by its
+// full reference so a local branch named origin/main cannot stand in; the
+// write-out of that commit's launcher to <launcher>, by the commit ID the
+// reading printed and without replace refs; and the run of that copy, which
+// builds decide from the same commit.
 const (
-	reviewRecordsRef           = "git rev-parse --verify 'refs/remotes/origin/main^{commit}'"
-	reviewRecordsShow          = "git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/review-records.sh > <records-script>"
-	reviewRecordsRunCoverage   = "bash <records-script> coverage <LAST_REVIEWED> <HEAD> [<PLAN>]"
-	reviewRecordsRunRemaining  = "bash <records-script> coverage none <HEAD> [<PLAN>]"
-	reviewRecordsRunUnreviewed = "bash <records-script> unreviewed <HEAD> <PLAN>"
-	reviewRecordsRunCrossCheck = "bash <records-script> cross-check <ENTRY> <HEAD> <PLAN> <SIDE>"
-	reviewRecordsRunRange      = "bash <records-script> review-range <HEAD> <PLAN> <SIDE>"
+	decideRef       = "git rev-parse --verify 'refs/remotes/origin/main^{commit}'"
+	decideShow      = "git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>"
+	decideRunPrefix = "bash <launcher> --run <run-id> <origin-main-commit> "
+	decideRunForm   = decideRunPrefix + "<subcommand> <argument>..."
+	decideToolPath  = "../../.claude/commands/_lib/decide-tool.md"
+	decideToolRef   = "_lib/decide-tool.md"
+	launcherPath    = "../../.claude/commands/_lib/decide-launcher.sh"
 )
 
-// reviewRecordsNames are the code spans that only name the review records
-// script or its placeholder.
-var reviewRecordsNames = []string{
-	".claude/commands/_lib/review-records.sh", "_lib/review-records.sh", "<records-script>",
+// The runs of the review-records subcommand the command documents make.
+const (
+	reviewRecordsRunCoverage   = decideRunPrefix + "review-records coverage <LAST_REVIEWED> <HEAD> [<PLAN>]"
+	reviewRecordsRunRemaining  = decideRunPrefix + "review-records coverage none <HEAD> [<PLAN>]"
+	reviewRecordsRunUnreviewed = decideRunPrefix + "review-records unreviewed <HEAD> <PLAN>"
+	reviewRecordsRunCrossCheck = decideRunPrefix + "review-records cross-check <ENTRY> <HEAD> <PLAN> <SIDE>"
+	reviewRecordsRunRange      = decideRunPrefix + "review-records review-range <HEAD> <PLAN> <SIDE>"
+)
+
+// decideRuns are every run line a command document may write: the runs of
+// the three subcommands, and the general form _lib/decide-tool.md gives.
+var decideRuns = []string{
+	reviewRecordsRunCoverage, reviewRecordsRunRemaining, reviewRecordsRunUnreviewed,
+	reviewRecordsRunCrossCheck, reviewRecordsRunRange,
+	highReviewDecisionRun, adrCandidatesRun, decideRunForm,
+}
+
+// buildFailureReason matches a launcher line that reports a build failure,
+// through its fail_build function or by printing the line itself, and
+// captures the reason.
+var buildFailureReason = regexp.MustCompile(`\bfail_build ([a-z-]+)|'decide-launcher: build failed: ([a-z-]+)\\n'`)
+
+// TestDecideToolCallForm checks that the command documents build and run the
+// decision tool only through origin/main's launcher: every line of a
+// backquote-fenced block that names the launcher, its placeholder, or the
+// tool's command directory is the write-out or an approved run. Building or
+// running the work tree's decide would let the branch under review change the
+// decision. _lib/decide-tool.md gives the three lines on consecutive lines,
+// and its build-failure list gives a remedy for exactly the reasons the
+// launcher reports, so a reason the launcher adds is not left without one.
+func TestDecideToolCallForm(t *testing.T) {
+	t.Parallel()
+	for _, rel := range doctestutil.CommandDocs(t, repositoryRoot) {
+		blockLines, _ := codeTexts(doctestutil.ReadDoc(t, filepath.Join(repositoryRoot, rel)))
+		for _, code := range blockLines {
+			if !strings.Contains(code, "<launcher>") && !strings.Contains(code, "decide-launcher") && !strings.Contains(code, "cmd/decide") {
+				continue
+			}
+			if code != decideShow && !slices.Contains(decideRuns, code) {
+				t.Errorf("%s has %q, which neither writes out nor runs origin/main's launcher in an approved form", rel, code)
+			}
+		}
+	}
+
+	doc := doctestutil.ReadDoc(t, decideToolPath)
+	blockLines, _ := codeTexts(headingSection("## The call")(t, doc))
+	if i := slices.Index(blockLines, decideShow); i < 1 || i+1 >= len(blockLines) ||
+		blockLines[i-1] != decideRef || blockLines[i+1] != decideRunForm {
+		t.Errorf("decide-tool.md's The call has no code block lines %q, %q, %q in this order", decideRef, decideShow, decideRunForm)
+	}
+
+	var want []string
+	for _, m := range buildFailureReason.FindAllStringSubmatch(doctestutil.ReadDoc(t, launcherPath), -1) {
+		reason := m[1] + m[2]
+		if !slices.Contains(want, reason) {
+			want = append(want, reason)
+		}
+	}
+	var got []string
+	for line := range strings.SplitSeq(headingSection("## A build failure")(t, doc), "\n") {
+		if reason, _, ok := strings.Cut(strings.TrimPrefix(line, "- `"), "`: "); ok && strings.HasPrefix(line, "- `") {
+			got = append(got, reason)
+		}
+	}
+	slices.Sort(want)
+	slices.Sort(got)
+	if len(want) == 0 || !slices.Equal(got, want) {
+		t.Errorf("decide-tool.md's A build failure gives remedies for %q, but the launcher reports %q", got, want)
+	}
 }
 
 // TestCrossCheckKindTable checks the values of the PR kind table of
@@ -2699,37 +2766,18 @@ func TestCrossCheckKindTable(t *testing.T) {
 	}
 }
 
-// TestReviewRecordsCallSite checks that the command documents run the review
-// records script only as origin/main's copy: every line of a backquote-fenced
-// block that names the script or its placeholder is the write-out or a run,
-// and every code span that names them is the name alone. Running the work
-// tree's copy would let the branch under review change the decision that
-// lets it skip a PR review or a cross-check partial review. The cross-check
-// mode is run only by its own name, never by its compatibility alias fable.
-// task-pr-handoff.md's Part B step 2.5 and step 3, runpr.md's step 3, and
-// cross-check-review.md's
-// validity decision, which the launch, checkpoint, and pre-push entries run,
-// and crosscheck.md's decision, which runs the review-range mode, have the reading of the reference, the write-out, and the run on
-// consecutive lines, so a renamed form does not pass by matching nothing.
-// A line that names neither the script nor its placeholder, or a block
-// fenced otherwise, is out of its reach.
+// TestReviewRecordsCallSite checks that each place that decides from the
+// review records runs the review-records subcommand through origin/main's
+// launcher: task-pr-handoff.md's Part B step 2.5 and step 3, runpr.md's step
+// 3, cross-check-review.md's validity decision, which the launch,
+// checkpoint, and pre-push entries run, and crosscheck.md's decision have the
+// reading of the reference, the write-out, and the run on consecutive lines,
+// so a renamed form does not pass by matching nothing, and each names
+// _lib/decide-tool.md, which gives the reading of a build failure.
+// The cross-check mode is run only by its own name, never by its
+// compatibility alias fable: TestDecideToolCallForm accepts no other run.
 func TestReviewRecordsCallSite(t *testing.T) {
 	t.Parallel()
-	for _, rel := range doctestutil.CommandDocs(t, repositoryRoot) {
-		blockLines, spans := codeTexts(doctestutil.ReadDoc(t, filepath.Join(repositoryRoot, rel)))
-		for i, code := range slices.Concat(blockLines, spans) {
-			if !strings.Contains(code, "review-records") && !strings.Contains(code, "<records-script>") {
-				continue
-			}
-			inBlock := i < len(blockLines)
-			switch {
-			case inBlock && (code == reviewRecordsShow || code == reviewRecordsRunCoverage || code == reviewRecordsRunRemaining || code == reviewRecordsRunUnreviewed || code == reviewRecordsRunCrossCheck || code == reviewRecordsRunRange):
-			case !inBlock && slices.Contains(reviewRecordsNames, code):
-			default:
-				t.Errorf("%s has %q, which neither names the review records script nor writes out or runs origin/main's copy", rel, code)
-			}
-		}
-	}
 	for _, site := range []struct {
 		name, path, run string
 		section         func(*testing.T, string) string
@@ -2740,12 +2788,22 @@ func TestReviewRecordsCallSite(t *testing.T) {
 		{"cross-check-review.md's validity decision", crossCheckReviewPath, reviewRecordsRunCrossCheck, headingSection("## The validity decision")},
 		{"crosscheck.md's decision", crosscheckPath, reviewRecordsRunRange, headingSection("## Procedure")},
 	} {
-		blockLines, _ := codeTexts(site.section(t, doctestutil.ReadDoc(t, site.path)))
-		if i := slices.Index(blockLines, reviewRecordsShow); i < 1 || i+1 >= len(blockLines) ||
-			blockLines[i-1] != reviewRecordsRef || blockLines[i+1] != site.run {
-			t.Errorf("%s has no code block lines %q, %q, %q in this order",
-				site.name, reviewRecordsRef, reviewRecordsShow, site.run)
-		}
+		checkDecideCallSite(t, site.name, site.section(t, doctestutil.ReadDoc(t, site.path)), site.run)
+	}
+}
+
+// checkDecideCallSite checks that section has the three lines of the call
+// with run as the third, on consecutive lines of a code block, and a code
+// span naming _lib/decide-tool.md.
+func checkDecideCallSite(t *testing.T, name, section, run string) {
+	t.Helper()
+	blockLines, spans := codeTexts(section)
+	if i := slices.Index(blockLines, decideShow); i < 1 || i+1 >= len(blockLines) ||
+		blockLines[i-1] != decideRef || blockLines[i+1] != run {
+		t.Errorf("%s has no code block lines %q, %q, %q in this order", name, decideRef, decideShow, run)
+	}
+	if !slices.Contains(spans, decideToolRef) {
+		t.Errorf("%s has no code span %q", name, decideToolRef)
 	}
 }
 
@@ -2800,8 +2858,8 @@ func tableLinePrefixes(t *testing.T, where, section string) []string {
 // equals an existing one or another new one, and neither starts with the
 // other. The existing prefixes are those of local-cli-review.md step 7's
 // table (the seen-range line aside), of the code blocks of high-review.md's
-// "Record lines", which _lib/high-review-decision.sh and the local CLI
-// review's readers read, and the legacy prefixes the readers still accept
+// "Record lines", which the decision tool's high-review subcommand and the
+// local CLI review's readers read, and the legacy prefixes the readers still accept
 // (legacyRecordPrefixes); the new ones are those of cross-check-review.md's
 // "Record lines" table and the seen-range line.
 func TestRecordLinePrefixesDistinct(t *testing.T) {
@@ -2867,8 +2925,8 @@ func TestRecordLinePrefixesDistinct(t *testing.T) {
 // line (high-review.md's and cross-check-review.md's "Record lines"). A new
 // prefix that overlaps one of them would be read as the legacy line. The
 // list is kept by hand: it follows the legacy forms the "Record lines"
-// sections name and _lib/review-records.sh and _lib/high-review-decision.sh
-// accept, and changes with them.
+// sections name and the decision tool's review-records and high-review
+// subcommands accept, and changes with them.
 var legacyRecordPrefixes = []string{"Opus review:", "Fable review:", "Fable scope:", "Fable finding:"}
 
 // mergeCheckFamily starts the prefix of every merge check line in

@@ -751,49 +751,26 @@ func TestHighReviewDecision(t *testing.T) {
 	})
 }
 
+// highReviewDecisionRun is the run of the high-review subcommand, which only
+// highReviewDecisionCaller writes.
 const (
-	highReviewDecisionShow = "git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/high-review-decision.sh > <decision-script>"
-	highReviewDecisionRun  = "bash <decision-script> <PLAN> <TARGET> <BASE>"
+	highReviewDecisionRun    = decideRunPrefix + "high-review <PLAN> <TARGET> <BASE>"
+	highReviewDecisionCaller = ".claude/commands/_lib/high-review.md"
 )
 
-var highReviewDecisionNames = []string{
-	".claude/commands/_lib/high-review-decision.sh",
-	"_lib/high-review-decision.sh",
-	"<decision-script>",
-}
-
-var highReviewDecisionCallers = []string{
-	".claude/commands/_lib/high-review.md",
-}
-
-// TestHighReviewDecisionCallSite checks that every command document runs
-// high-review-decision.sh only from origin/main via --no-replace-objects, and
-// only from the allowed caller documents.
+// TestHighReviewDecisionCallSite checks that only high-review.md runs the
+// high-review subcommand, and that its Running the decision has the reading
+// of the reference, the write-out of origin/main's launcher, and the run on
+// consecutive lines and names _lib/decide-tool.md. TestDecideToolCallForm checks that no other
+// form builds or runs the tool.
 func TestHighReviewDecisionCallSite(t *testing.T) {
 	t.Parallel()
 	for _, rel := range doctestutil.CommandDocs(t, repositoryRoot) {
-		blockLines, spans := codeTexts(doctestutil.ReadDoc(t, filepath.Join(repositoryRoot, rel)))
-		for i, code := range slices.Concat(blockLines, spans) {
-			if !strings.Contains(code, "high-review-decision") &&
-				!strings.Contains(code, "<decision-script>") {
-				continue
-			}
-			inBlock := i < len(blockLines)
-			switch {
-			case inBlock && slices.Contains(highReviewDecisionCallers, rel) &&
-				(code == highReviewDecisionShow || code == highReviewDecisionRun):
-			case !inBlock && slices.Contains(highReviewDecisionNames, code):
-			default:
-				t.Errorf("%s has %q, which is neither an approved name nor an approved origin/main call of high-review-decision.sh", rel, code)
-			}
+		blockLines, _ := codeTexts(doctestutil.ReadDoc(t, filepath.Join(repositoryRoot, rel)))
+		if rel != highReviewDecisionCaller && slices.Contains(blockLines, highReviewDecisionRun) {
+			t.Errorf("%s runs the high-review subcommand; only %s may", rel, highReviewDecisionCaller)
 		}
 	}
-
 	section := headingSection("### Running the decision")(t, doctestutil.ReadDoc(t, highReviewPath))
-	blockLines, _ := codeTexts(section)
-	if i := slices.Index(blockLines, highReviewDecisionShow); i < 1 || i+1 >= len(blockLines) ||
-		blockLines[i-1] != reviewRecordsRef || blockLines[i+1] != highReviewDecisionRun {
-		t.Errorf("high-review.md's Running the decision has no code block lines %q, %q, %q in this order",
-			reviewRecordsRef, highReviewDecisionShow, highReviewDecisionRun)
-	}
+	checkDecideCallSite(t, "high-review.md's Running the decision", section, highReviewDecisionRun)
 }
