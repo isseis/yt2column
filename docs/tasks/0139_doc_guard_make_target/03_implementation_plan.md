@@ -153,7 +153,8 @@
 - [x] ステップ 1-7: ADR の食い違いの文の削除
 - [x] ステップ 1-8: グリーンゲートと記録
 - [x] PR を作成した: https://github.com/isseis/yt2column/pull/1243
-- [ ] PR がマージされた
+- [x] PR がマージされた
+- [-] 次のブランチへ切り替えた（最終の PR のため）
 
 ## 7. 受け入れ基準の検証 (Acceptance Criteria Verification)
 
