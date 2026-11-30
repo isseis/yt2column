@@ -41,11 +41,11 @@ N/A（簡易な進め方。変更は規約・`CLAUDE.md`・ADR などの文書�
 
 このタスクは Go と拡張のコードを変えない。変える文書は次のとおりである。
 
-- **規約:** `docs/dev/conventions/adr.md`、`docs/dev/conventions/requirements_process.md`（英語）。
+- **規約:** `docs/dev/conventions/adr.md`、`docs/dev/conventions/requirements_process.md`、`docs/dev/conventions/document_formatting.md`（英語）。
 - **エージェントの指示:** `CLAUDE.md`（英語）。
 - **ADR:** `docs/dev/adr/0039-adr-writing-criteria.md`、`docs/dev/adr/0050-fable-partial-review.md`、索引 `docs/dev/adr/README.md`（日本語）。
 
-ADR-0039 と索引の ADR-0039 の行は、要件定義書・設計書・実装計画書をまとめて出すこの PR（以下「3 文書の PR」）ですでに改めた（`01_requirements.md` の F-004）。実装の PR は、それ以外を変える。
+ADR-0039 と索引の ADR-0039 の行は、要件定義書・設計書・実装計画書をまとめて出すこの PR（以下「3 文書の PR」）ですでに改めた（`01_requirements.md` の F-004）。この PR は、ADR-0039 の「決定」に、規約とのずれの記述も置く。実装の PR は、それ以外を変え、規約を改めるのと同じ PR で ADR-0039 のずれの記述を消す。
 
 ## 3. コンポーネント設計 (Component Design)
 
@@ -62,7 +62,9 @@ N/A（型もインターフェースも追加・変更しない）。
 | `docs/dev/adr/README.md` | 冒頭の段落で ADR が持つものを述べる文を改める（3.5 節） | F-002（AC-09・AC-20） |
 | `docs/dev/conventions/requirements_process.md` | 「Document Status Format」で ADR を述べる文を改める（3.5 節） | F-002（AC-09・AC-20） |
 | `docs/dev/adr/0050-fable-partial-review.md` | 「背景」のラベル `実績` を `実績・根拠` に改め、`費用と役割（0131）` の段落を「実績・根拠」の下の箇条に移す（3.6 節） | F-003（AC-11〜AC-13） |
-| `docs/dev/adr/0039-adr-writing-criteria.md` / 索引の ADR-0039 の行 | この 3 文書の PR で改めた。実装の PR では変えない | F-004（AC-14〜AC-17） |
+| `docs/dev/conventions/document_formatting.md` | 「Where the rules apply」に、ADR の決定を変える PR の例外を指す 1 文を足す（3.7 節） | F-001（AC-21） |
+| `docs/dev/adr/0039-adr-writing-criteria.md` | この 3 文書の PR で改めた。実装の PR では、規約とのずれの記述を消す（3.8 節） | F-004（AC-14〜AC-16・AC-22） |
+| 索引の ADR-0039 の行 | この 3 文書の PR で改めた。実装の PR では変えない | F-004（AC-17） |
 
 **変更しないもの:**
 
@@ -130,21 +132,23 @@ N/A（型もインターフェースも追加・変更しない）。
   - 調査の数字は、決定の根拠になるものだけを `実績・根拠` に書くこと（今の規則を新しい形の中に置き直す）。
   - 元になった文書に選択肢の記録がないときは、`選択肢は記録されていない` と書くこと。
   - 論点を既存の決定から言い直しても、新しい事実を足したことにはならないこと。
-  - 前の決定は経緯へ、退けた形は採らなかった案へ置き、背景に重ねないこと（今の規則）。
+  - 前の決定は経緯へ、退けた形は採らなかった案へ置き、背景に重ねないこと。前の規則の中身とその出どころも、それ自体が決定の根拠でない限り書かないこと（どちらも今の規則）。
 - **「What 決定 holds」:** 「後の変更が守る規則を 1 項目ずつ書く」という文を、次に置き換える（AC-03・AC-07）。
   - まとめの段落と、あるときだけ置く正本へのリンクの段落。
   - 論点ごとの小見出しと「選んだもの」「理由」。必要なら補足の太字のラベルの項目を足せること。
   - 1 つの小見出しが複数の論点に答えてよく、答える論点の番号を見出しの末尾に `（論点 N）` の形で書くこと。どの論点にも、いずれかの小見出しが答えること。
   - 論点が 1 つだけの ADR は小見出しを省けること。
+  - 小見出しかリンクの段落で、仕様の正本の場所（文書と節の見出し、またはパッケージかファイル）を、行番号なしで示すこと（今の「Give each item … the place of its specification」の規則を、新しい形の中に置き直す）。
 
   正本の一覧や腐りやすい細部を書き写さない規則、`理由は記録されていない` の規則、ずれの記述の規則は、そのまま残す。
-- **採らなかった案の段落（新設）:** 決定と同じ論点に分け、小見出しの末尾に `（決定 N）` を付けること、論点が 1 つだけの ADR は 1 つの箇条書きでよいことを述べる（AC-04）。今の「採らなかった案」の箇条にある `理由は記録されていない` の規則は残す。
+- **採らなかった案の段落（新設）:** 決定と同じ論点に分け、小見出しの末尾に `（決定 N）`（複数の決定に答えるときは `（決定 1・2）`）を付けること、論点が 1 つだけの ADR は 1 つの箇条書きでよいことを述べる（AC-04）。今の「採らなかった案」の箇条にある `理由は記録されていない` の規則は残す。
 - **例:** 新しい形の例として ADR-0050 へ相対リンクする（AC-05）。ADR-0050 の決定の小見出しには論点の番号がまだないことも 1 文で述べる。
-- **「Format」:** 「決定を変える PR は変える部分だけを基準に合わせる」という今の文に、次を足す（AC-06）。
+- **「Format」:** 「The formatting applies to the whole section」と「the formatting still applies to the whole section」の 2 つの文を、下の例外を除くと述べる文に改め、「決定を変える PR は変える部分だけを基準に合わせる」という今の文に、次を足す（AC-06）。
   - 旧形式の ADR では、変える論点を、背景の末尾の `決めることと選択肢` の項目、決定の既存の記述の後の小見出し、採らなかった案の既存の記述の後の `（決定 N）` の小見出しとして足すこと。
   - この足し方が [document_formatting.md](../../dev/conventions/document_formatting.md)「Where the rules apply」の例外であることと、その理由（変える部分だけを合わせる決定を保つため）。
+  - 例外の範囲: PR が変えない旧形式の記述は、内容の基準にも書式の規約にも合わせ直さなくてよく、PR が足す論点は新しい形と書式の規約に従うこと。
   - 全体の書き直しは、編集上の訂正の 1 つ目の種類として行えること。
-- **分担の文:** 「決定」の箇条にある「The ADR holds the reasons, the alternatives, and the history.」を、決定が答える問題と選択肢、理由、採らなかった案、経緯を挙げる文に改める（AC-09）。
+- **分担の文:** 「決定」の箇条にある「The ADR holds the reasons, the alternatives, and the history.」を、決定が答える問題と選択肢、今の決定とその理由、採らなかった案、経緯を挙げる文に改める（AC-09）。
 - **「Classifying a change」:** 「A PR that changes the decision of an ADR written before these criteria brings only the part it changes to the criteria.」の項目を、「Writing an ADR」の「Format」を指す文に改め、2 か所で規則が食い違わないようにする（AC-06・AC-08）。
 
 ### 3.5. ADR が持つものを述べるほかの文の改め方
@@ -163,6 +167,14 @@ N/A（型もインターフェースも追加・変更しない）。
 - `**費用と役割（0131）：**` の段落を、「実績・根拠」の下の箇条（`**効いた条件：**`・`**弱点：**`）の後に、同じ深さの箇条 `-   **費用と役割（0131）：** …` として移す。文は変えない。
 - これは編集上の訂正の 1 つ目の種類（基準に合わせる書き直し）で、新しい事実を足さず、同じ節の中で段落を移すだけである。コミットのメッセージに訂正の行を書き、PR の説明に訂正の段落を書く（AC-13）。
 
+### 3.7. 書式の規約の改め方
+
+`document_formatting.md` の「Where the rules apply」の、触れた節の全体を規則に合わせるという段落の後に、1 文を足す。ADR の決定を変える PR が旧形式の ADR に論点を足すときは、`adr.md` の「Writing an ADR」の「Format」が定める例外に従う、という文である。ほかの文は変えない（AC-21）。
+
+### 3.8. ADR-0039 のずれの記述
+
+この 3 文書の PR は、ADR-0039 の「決定」の論点 1 の小見出しに、規約とのずれの記述を 1 項目置く。新しい形と例外が、まだ `adr.md` と `document_formatting.md` に書かれておらず、規約が今も規則を 1 項目ずつ書く形を定めていることを述べ、issue #1052 へ完全な URL でリンクする。実装の PR は、3.3 節〜3.5 節と 3.7 節の変更と同じ PR でこの項目を消し、訂正の行に記録する（AC-22）。
+
 ## 4. エラーハンドリング設計 (Error Handling Design)
 
 N/A（実行時の処理がなく、エラーを扱わないため）。
@@ -178,14 +190,14 @@ N/A（実行時の処理フローがないため、Mermaid 図は省く）。
 ## 7. テスト戦略 (Test Strategy)
 
 - **文書のガード（`make doc-guard`）:** `TestADRRecords` が、変更後の規約の「Template」から 6 つの `##` 見出しを読み、すべての ADR と索引を照合して通ることを確かめる（AC-01 の `##` 見出しの部分、AC-17、AC-18）。`TestInstructionDocPaths` が、規約と ADR に足した相対リンクの先があることを確かめる。
-- **`diff` による確かめ（記録した差分の読み取り）:** `adr.md`・`CLAUDE.md`・ADR-0050・`requirements_process.md`・索引の `origin/main` からの差分の範囲を確かめる（AC-08・AC-10・AC-12・AC-20）。Go のファイルを加えも変えもしないことは、差分全体のファイルの一覧で確かめる（AC-19）。
+- **`diff` による確かめ（記録した差分の読み取り）:** `adr.md`・`CLAUDE.md`・ADR-0050・`requirements_process.md`・索引・`document_formatting.md`・ADR-0039 の `origin/main` からの差分の範囲を確かめる（AC-08・AC-10・AC-12・AC-20〜AC-22）。Go のファイルを加えも変えもしないことは、差分全体のファイルの一覧で確かめる（AC-19）。
 - **PR のレビューで読む（`manual`）:** 規約の文の中身（AC-01〜AC-07・AC-09）、ADR-0050 の直しの記録（AC-13）、ADR-0039 の形と中身（AC-14〜AC-16）は、文の意味の問題なので、PR のレビューで読んで確かめる。AC-15 は書き直しの前後の関係を述べるが、全体の書き直しは差分の範囲を限る形では表せないので、書き直しの前の版と読み比べて確かめる。
 
 ## 8. 実装の優先順位 (Implementation Priorities)
 
 変更はどれも小さな文書の変更なので、1 つのフェーズにまとめる。
 
-1. **フェーズ 1:** 規約・`CLAUDE.md`・索引・`requirements_process.md` の改訂、ADR-0050 の編集上の訂正、文書のガードと差分の確かめ。
+1. **フェーズ 1:** 規約・`CLAUDE.md`・索引・`requirements_process.md`・`document_formatting.md` の改訂、ADR-0050 と ADR-0039 の編集上の訂正、文書のガードと差分の確かめ。
 
 ## 9. 将来の拡張性 (Future Extensibility)
 

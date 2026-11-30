@@ -14,14 +14,14 @@
 
 ### 1.1. 目的
 
-`01_requirements.md`（F-001〜F-005・AC-01〜AC-20）と `02_architecture.md` に基づき、ADR の規約に新しい形を定め、ADR が持つものを述べる文をそろえ、例とする ADR-0050 の背景のラベルを直す。
+`01_requirements.md`（F-001〜F-005・AC-01〜AC-22）と `02_architecture.md` に基づき、ADR の規約に新しい形を定め、ADR が持つものを述べる文をそろえ、例とする ADR-0050 の背景のラベルを直す。
 
 ### 1.2. 実装方針
 
 - 規約 `docs/dev/conventions/adr.md` は英語で、`02_architecture.md` の 3.3 節〜3.5 節のとおりに改める。改めるのは、冒頭の段落、「Template」、「Writing an ADR」、および「Classifying a change」のうち旧形式の ADR の項目だけである。
 - `CLAUDE.md`・索引・`requirements_process.md` は、ADR が持つものを述べる文だけを改める（`02_architecture.md` の 3.5 節）。
 - ADR-0050 の直しは編集上の訂正として行い、そのコミットのメッセージに訂正の行を書く（[adr.md](../../dev/conventions/adr.md)「Editorial corrections」、[requirements_process.md](../../dev/conventions/requirements_process.md)「Recording in the PR description」）。PR の説明には訂正の段落を書く。
-- ADR-0039 と索引の ADR-0039 の行は、要件・設計・計画の 3 文書をまとめて出す PR（以下「3 文書の PR」）で改めたので、実装の PR では変えない。
+- ADR-0039 と索引の ADR-0039 の行は、要件・設計・計画の 3 文書をまとめて出す PR（以下「3 文書の PR」）で改めたので、実装の PR では、ADR-0039 に 3 文書の PR が置いた規約とのずれの記述を消すことだけを行う（`02_architecture.md` の 3.8 節）。
 - テストのコードは変えない（`01_requirements.md` の AC-19）。
 
 ### 1.3. 既存コード調査結果
@@ -43,7 +43,7 @@
 
 設計書（`02_architecture.md`）から、人が判断すべき計画上の分岐は生じなかった。
 
-- 変更は既存の 5 つの文書に閉じ、どれも小さいので、1 つのフェーズ・1 つの PR にする。
+- 変更は既存の 7 つの文書に閉じ、どれも小さいので、1 つのフェーズ・1 つの PR にする。ADR-0039 のずれの記述は、規約を改めるのと同じ PR で消す必要があるので、分けない。
   - ADR の判断: なし（実装の分け方は、このタスクで閉じるため）。
 
 ## 2. 実装ステップ (Implementation Steps)
@@ -68,18 +68,22 @@
   - `CLAUDE.md`
   - `docs/dev/adr/README.md`
   - `docs/dev/conventions/requirements_process.md`
+  - `docs/dev/conventions/document_formatting.md`
 - **作業内容:**
   - [ ] `CLAUDE.md` の「Quick Links」の ADR Index の行と、「Who holds what」で ADR が持つものを述べる項目を、`02_architecture.md` の 3.5 節のとおりに改める。
   - [ ] 索引の冒頭の段落と、`requirements_process.md` の「Document Status Format」で ADR を述べる文を、`02_architecture.md` の 3.5 節のとおりに改める。
   - [ ] 6 か所の文が同じものを挙げることを、読み比べて確かめる。
+  - [ ] `docs/dev/conventions/document_formatting.md` の「Where the rules apply」に、`02_architecture.md` の 3.7 節の 1 文を足す。
 - **完了基準:**
   - `make doc-guard` が通ること。
 
-#### ステップ 1-3: ADR-0050 の背景のラベルの編集上の訂正（F-003）
+#### ステップ 1-3: ADR-0050 と ADR-0039 の編集上の訂正（F-003・F-004）
 
 - **変更対象ファイル:**
   - `docs/dev/adr/0050-fable-partial-review.md`
+  - `docs/dev/adr/0039-adr-writing-criteria.md`
 - **作業内容:**
+  - [ ] ステップ 1-1 と 1-2 を終えてから、ADR-0039 の「決定」にある規約とのずれの記述（issue #1052 へリンクする項目）を消す（`02_architecture.md` の 3.8 節）。そのコミットのメッセージに、訂正の行を 1 行書く。例: `Editorial correction: docs/dev/adr/0039-adr-writing-criteria.md: remove the discrepancy statement about the convention, fixed by this PR; no decision changed`。
   - [ ] `02_architecture.md` の 3.6 節のとおりに、`**実績：**` を `**実績・根拠：**` に改め、`**費用と役割（0131）：**` の段落を「実績・根拠」の下の箇条に移す。文は変えない。
   - [ ] このステップのコミットのメッセージに、訂正の行を 1 行書く。例: `Editorial correction: docs/dev/adr/0050-fable-partial-review.md: rename the background label 実績 to 実績・根拠 and move the 費用と役割（0131） paragraph under it; no decision changed`。
 - **完了基準:**
@@ -91,9 +95,9 @@
   - `docs/tasks/0142_adr_decision_format/03_implementation_plan.md`（7 章の差分の記録）
 - **作業内容:**
   - [ ] グリーンゲート（`make test && make lint`）を走らせ、通ることを確かめる。
-  - [ ] [requirements_process.md](../../dev/conventions/requirements_process.md) の「Fixed commands」のコマンドで、AC-08・AC-10・AC-12・AC-19・AC-20 の差分を取り、7 章の差分の記録に書く。
+  - [ ] [requirements_process.md](../../dev/conventions/requirements_process.md) の「Fixed commands」のコマンドで、AC-08・AC-10・AC-12・AC-19〜AC-22 の差分を取り、7 章の差分の記録に書く。
 - **完了基準:**
-  - グリーンゲートが通り、AC-08・AC-10・AC-12・AC-19・AC-20 の差分の記録が書かれていること。
+  - グリーンゲートが通り、AC-08・AC-10・AC-12・AC-19〜AC-22 の差分の記録が書かれていること。
 
 ## 3. 実装順序とマイルストーン (Implementation Order and Milestones)
 
@@ -116,7 +120,7 @@
 - **文書のガード（`make doc-guard`、`make test` にも含まれる）:**
   - `cmd/yt2column/adr_test.go` の `TestADRRecords` が、変更後の規約の「Template」から 6 つの `##` 見出しを読み、すべての ADR と索引を照合する（AC-01 の `##` 見出しの部分、AC-17、AC-18）。
   - `TestInstructionDocPaths` が、規約と ADR の相対リンクの先があることを確かめる。
-- **`diff` による確かめ:** AC-08・AC-10・AC-12・AC-19・AC-20 は、記録した差分の読み取りで確かめる（7 章）。
+- **`diff` による確かめ:** AC-08・AC-10・AC-12・AC-19〜AC-22 は、記録した差分の読み取りで確かめる（7 章）。
 - **PR のレビューで読む（`manual`）:** 文の中身を述べる AC は、PR のレビューで読んで確かめる（7 章）。
 - **新しいテスト:** 足さない（AC-19）。テストを消すこともない。
 
@@ -132,7 +136,7 @@
 
 - [ ] フェーズ 1 の完了（ステップ 1-1〜1-4）
 - [ ] `make test && make lint` が通ること
-- [ ] AC-08・AC-10・AC-12・AC-19・AC-20 の差分の記録を書き、確かめ直したこと
+- [ ] AC-08・AC-10・AC-12・AC-19〜AC-22 の差分の記録を書き、確かめ直したこと
 - [ ] PR を作成した
 - [ ] PR がマージされた
 
@@ -160,8 +164,10 @@
 | AC-18 | `test` | `make doc-guard` が通ること | 1-4 |
 | AC-19 | `diff` | 記録した差分の読み取り（下の Diff record (AC-19)）。AC-19 はファイルの変更を限る AC なので、記録に差分全体のファイルの一覧（File list）を含め、そこに `.go` のファイルがないことを読む | 1-4 |
 | AC-20 | `diff` | 記録した差分の読み取り（下の Diff record (AC-20)） | 1-4 |
+| AC-21 | `diff`、`manual` | 記録した差分の読み取り（下の Diff record (AC-21)）。足した文の中身は PR のレビューで読む | 1-2、1-4 |
+| AC-22 | `diff`、`manual` | 実装の PR の ADR-0039 の差分を、記録した差分の読み取りで確かめる（下の Diff record (AC-22)）。この 3 文書の PR のずれの記述と、訂正の行・訂正の段落は PR のレビューで読む | （3 文書の PR）、1-3、1-4 |
 
-AC-08・AC-10・AC-12・AC-19・AC-20 は、差分が小さい文書の変更なので、スクリプトを書かず、記録した差分の読み取りで確かめる。
+AC-08・AC-10・AC-12・AC-19〜AC-22 は、差分が小さい文書の変更なので、スクリプトを書かず、記録した差分の読み取りで確かめる。
 
 Diff record (AC-08):
 
@@ -182,6 +188,14 @@ Diff record (AC-19):
 Diff record (AC-20):
 
 - Compared paths: `docs/dev/conventions/requirements_process.md` `docs/dev/adr/README.md`
+
+Diff record (AC-21):
+
+- Compared paths: `docs/dev/conventions/document_formatting.md`
+
+Diff record (AC-22):
+
+- Compared paths: `docs/dev/adr/0039-adr-writing-criteria.md`
 
 ## 8. 成功基準 (Success Criteria)
 
