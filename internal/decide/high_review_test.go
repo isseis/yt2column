@@ -177,13 +177,13 @@ func TestHighReviewGitExit128IsContractFailure(t *testing.T) {
 		}
 	})
 
-	t.Run("resolveShortCommit distinguishes known, unknown, 12-hex branch ref, and git exit 128", func(t *testing.T) {
+	t.Run("resolveShortCommit matches resolve12 for known, unknown, 12-hex branch ref, and git exit 128", func(t *testing.T) {
 		t.Parallel()
 		f := newRepoFixture(t)
 		f.write("a.txt", []byte("a\n"))
 		c1 := f.commit("c1")
-		// A local branch named with 12 hex digits must not be resolved as a
-		// commit OID prefix.
+		// A local branch named with 12 hex digits resolves to the commit it
+		// points to, as high-review-decision.sh's resolve12 resolves it.
 		const fakeRefName = "deadbeefcafe"
 		f.git("branch", fakeRefName, c1)
 		inv, _, _ := f.inv(c1)
@@ -195,8 +195,8 @@ func TestHighReviewGitExit128IsContractFailure(t *testing.T) {
 		if id, ok, err := resolveShortCommit(context.Background(), g, "000000000000"); id != "" || ok || err != nil {
 			t.Errorf("resolveShortCommit(unknown) = (%q, %v, %v), want (\"\", false, nil)", id, ok, err)
 		}
-		if id, ok, err := resolveShortCommit(context.Background(), g, fakeRefName); id != "" || ok || err != nil {
-			t.Errorf("resolveShortCommit(12-hex branch ref) = (%q, %v, %v), want (\"\", false, nil)", id, ok, err)
+		if id, ok, err := resolveShortCommit(context.Background(), g, fakeRefName); id != c1 || !ok || err != nil {
+			t.Errorf("resolveShortCommit(12-hex branch ref) = (%q, %v, %v), want (%q, true, nil)", id, ok, err, c1)
 		}
 		// Running rev-parse inside a non-git directory exits 128.
 		gNonGit := newGitClient(t.TempDir(), gitEnv(inv), highReviewGitOverrides)

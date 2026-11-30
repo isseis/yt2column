@@ -46,6 +46,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/isseis/yt2column/internal/cmdrunner"
 	"github.com/isseis/yt2column/internal/planmarker"
 )
 
@@ -423,40 +424,27 @@ func checkAllHighCoverage(ctx context.Context, g gitClient, commits []string, pl
 	return "NONE all-high\n", nil
 }
 
-// resolveShortCommit resolves a 12-hex commit OID prefix via --disambiguate
-// so a local branch or tag sharing a 12-hex name cannot hijack a record. An
-// unknown or ambiguous commit prefix returns ("", false, nil) so a stale record
-// line is ignored, while any git failure fails closed as errGit.
+// resolveShortCommit resolves a 12-hex record ID the way
+// high-review-decision.sh's resolve12 does (rev-parse --verify --quiet
+// <id>^{commit}), so decide reads the same commit the script reads (AC-07,
+// AC-10). An unknown or ambiguous ID (exit status 1) returns ("", false, nil)
+// so a stale record line is ignored, while any other git failure (such as
+// exit 128 or context cancellation) fails closed as errGit.
 func resolveShortCommit(ctx context.Context, g gitClient, prefix string) (string, bool, error) {
-	out, err := g.run(ctx, "rev-parse", "--disambiguate="+prefix)
+	out, err := g.run(ctx, "rev-parse", "--verify", "--quiet", prefix+"^{commit}")
 	if err != nil {
-		return "", false, fmt.Errorf("%w: rev-parse --disambiguate=%s: %w", errGit, prefix, err)
+		if ctx.Err() == nil {
+			if exitErr, ok := errors.AsType[*cmdrunner.ExitError](err); ok && exitErr.Code == 1 {
+				return "", false, nil
+			}
+		}
+		return "", false, fmt.Errorf("%w: rev-parse %s: %w", errGit, prefix, err)
 	}
-	var commitID string
-	for line := range bytes.SplitSeq(bytes.TrimSuffix(out, []byte("\n")), []byte("\n")) {
-		if len(line) == 0 {
-			continue
-		}
-		cand := string(line)
-		if !isHex40(cand) {
-			return "", false, fmt.Errorf("%w: unexpected rev-parse --disambiguate output %q", errGit, cand)
-		}
-		typ, err := g.run(ctx, "cat-file", "-t", cand)
-		if err != nil {
-			return "", false, fmt.Errorf("%w: cat-file -t %s: %w", errGit, cand, err)
-		}
-		if string(bytes.TrimSuffix(typ, []byte("\n"))) != "commit" {
-			continue
-		}
-		if commitID != "" {
-			return "", false, nil
-		}
-		commitID = cand
-	}
-	if commitID == "" {
+	id := strings.TrimSuffix(string(out), "\n")
+	if !isHex40(id) {
 		return "", false, nil
 	}
-	return commitID, true, nil
+	return id, true, nil
 }
 
 func isExcludableCommit(ctx context.Context, g gitClient, commitID, planPath string) (bool, error) {
