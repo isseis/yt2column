@@ -171,8 +171,8 @@
 
 **変更するファイル:** 本計画書（実地確認の記録のみ）
 
--   [ ] PR-1 マージ後・PR-3 の `/runplan` 開始前に、利用者が 2 ハーネス（Antigravity の標準サンドボックスとサンドボックス有効の Claude Code）で `origin/main` の起動スクリプトを手動実行した結果が、§7「実地確認の記録」に揃っていることを確認する（`自動送信: hold` の前提）。いずれかが未実施または失敗の場合は PR-3 を始めず人に尋ねる（決定 19）。
--   [ ] PR-3 の基点の `origin/main` で 3 つのスクリプト・呼び出し元・テスト入力を再確認する。PR-1・PR-2 の実装と差分がある場合は、PR-3 の中で `decide` を変えず（AC-16）PR-3 を止めて人に尋ね、計画の変更として先行する同期 PR を先に `main` にマージするかを決める（設計書 3.4）。
+-   [x] PR-1 マージ後・PR-3 の `/runplan` 開始前に、利用者が 2 ハーネス（Antigravity の標準サンドボックスとサンドボックス有効の Claude Code）で `origin/main` の起動スクリプトを手動実行した結果が、§7「実地確認の記録」に揃っていることを確認する（`自動送信: hold` の前提）。いずれかが未実施または失敗の場合は PR-3 を始めず人に尋ねる（決定 19）。
+-   [x] PR-3 の基点の `origin/main` で 3 つのスクリプト・呼び出し元・テスト入力を再確認する。PR-1・PR-2 の実装と差分がある場合は、PR-3 の中で `decide` を変えず（AC-16）PR-3 を止めて人に尋ね、計画の変更として先行する同期 PR を先に `main` にマージするかを決める（設計書 3.4）。基点 `5d784a7d` で確かめた結果、3 つのスクリプトとスクリプトを走らせる 4 つのテストのファイルは、PR-1 の基点 `96a8863a` の後には本タスクの PR-1・PR-2 でしか変わっておらず、スクリプトは変わっていない。呼び出し元の文書の変更は、タスク 0139（#1243）の `make doc-guard` の 2 行だけで、判定の呼び出しには及ばない。
 
 **完了条件:** 2 ハーネスのサンドボックス検証が通り、基点スクリプトとの差分がないことが確認されている。
 
@@ -434,7 +434,11 @@ Diff record (AC-23):
     -   **キャッシュ共有（4 回）:** 1 回目 実時間 1.78 秒（user 6.33 秒、sys 1.55 秒、45 MB）、2〜4 回目 実時間 0.10〜0.12 秒（user 0.11〜0.12 秒、sys 0.11 秒、45 MB 固定）。
     -   あわせて PR-1 開始時の基点 `96a8863ac3ff` でもタスク 0131 の PR-1（#1226）・PR-2（#1235）がともにマージ済みであることを再確認した（AC-24）。
     -   **Go 1.27 telemetry 補足（設計書 決定 9・3.1.4 反映済み）:** Go 1.27 では既定の `local` モードで初回起動時にデタッチした telemetry 子プロセスが一時 `HOME` へ書き込み `rm -rf` 後始末と競合しうるため、隔離 `HOME` 配下の macOS/Linux 双方の telemetry `mode` ファイルへ事前に `off` を書き子プロセス起動を抑止している（AC-04・AC-05 を満たす）。
--   **PR-3 開始前サンドボックス検証（設計書 7.5、決定 19）:** （PR-1 マージ後・PR-3 開始前に記入）
+-   **PR-3 開始前サンドボックス検証（設計書 7.5、決定 19、2026-11-30、`origin/main` = `5d784a7ddb81f2d5446399e7402f09c4ebc21f4e`）:** 利用者が 2 つのハーネスで、サンドボックスを外さずに、呼び出しの 3 行（`git rev-parse --verify 'refs/remotes/origin/main^{commit}'`、`git --no-replace-objects show <commit>:.claude/commands/_lib/decide-launcher.sh > <file>`、`bash <file> --run sandboxcheck-<UTC 時刻> <commit> high-review <PLAN> <TARGET> <BASE>`）を 1 つずつ走らせた。どちらでも、起動スクリプトが `decide` を一時ディレクトリにビルドし、ビルドしたバイナリを走らせた（終了コード `3` にならなかった）。
+    -   **Claude Code v2.1.332（サンドボックス有効、`dangerouslyDisableSandbox` なし、ワークツリー `issue-1227`）:** 3 行とも終了コード `0`、標準エラーは空。3 行目（`--run sandboxcheck-20261130T134448Z`、PLAN = 本計画書、TARGET = `3`、BASE = `5d784a7d…`）の標準出力は `NONE all-high`。
+    -   **Antigravity CLI 1.5.20（標準のサンドボックス、`BypassSandbox: false`、一時ディレクトリは `/tmp`）:**
+        -   **1 回目（ワークツリー `issue-1227`）:** 1 行目と 2 行目が終了コード `128`（`fatal: not a git repository: /Users/issei/git/yt2column/.git/worktrees/issue-1227`、サンドボックスのエラーあり）で、起動スクリプトの検証にならなかった。ワークツリーの git の管理領域が作業ディレクトリの外にあり、標準のサンドボックスが読めないためで、起動スクリプトに限らず、今のスクリプトの取り出しの行も同じところで失敗する。3 行目は、2 行目が作った空のファイルを走らせて終了コード `0` になっただけである。
+        -   **2 回目（本体のチェックアウト `/Users/issei/git/yt2column`、`HEAD` = `c3f73dbe`）:** 1 行目と 2 行目は終了コード `0`。3 行目（`--run sandboxcheck-20261130T135210Z`、PLAN = 本計画書、TARGET = `3`、BASE = `5d784a7d…`）は終了コード `0` で、出力（標準出力と標準エラーをまとめたもの）は `RUN` と `high-review-decision: BASE is not the merge-base of origin/main and HEAD` だった。この標準エラーの文は `decide` が書くもの（`internal/decide/high_review.go:176`）で、BASE がその `HEAD` との merge-base でないための契約の失敗（安全側の `RUN`）である。`decide` がビルドされ、走ったことを示す。
 -   **AC-16（PR-1・PR-2 マージと PR-3 `/runplan` 通し実行）:** （PR-3 の `/runplan` が PR-1・PR-2 のマージコミットと実行結果を記入）
 
 ## 8. 成功基準 (Success Criteria)
