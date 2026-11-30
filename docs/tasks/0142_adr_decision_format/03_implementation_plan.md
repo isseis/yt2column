@@ -55,10 +55,10 @@
 - **変更対象ファイル:**
   - `docs/dev/conventions/adr.md`
 - **作業内容:**
-  - [ ] 「Template」のコードブロックを、`02_architecture.md` の 3.3 節の骨組みに改め、骨組みの意味は「Writing an ADR」にあるという 1 文をコードブロックの前に足す。
-  - [ ] 「Writing an ADR」の冒頭の節ごとの箇条、「Who 背景 and 決定 are for」「What 背景 holds」「What 決定 holds」「Format」の段落、分担の文を、`02_architecture.md` の 3.4 節のとおりに改め、採らなかった案の段落を足し、ADR-0050 へのリンクを置く。
-  - [ ] 「Editorial corrections」の「Classifying a change」の旧形式の ADR の項目を、`02_architecture.md` の 3.4 節のとおりに改める。
-  - [ ] 冒頭の段落で ADR が持つものを述べる文を、`02_architecture.md` の 3.5 節のとおりに改める。
+  - [x] 「Template」のコードブロックを、`02_architecture.md` の 3.3 節の骨組みに改め、骨組みの意味は「Writing an ADR」にあるという 1 文をコードブロックの前に足す。
+  - [x] 「Writing an ADR」の冒頭の節ごとの箇条、「Who 背景 and 決定 are for」「What 背景 holds」「What 決定 holds」「Format」の段落、分担の文を、`02_architecture.md` の 3.4 節のとおりに改め、採らなかった案の段落を足し、ADR-0050 へのリンクを置く。
+  - [x] 「Editorial corrections」の「Classifying a change」の旧形式の ADR の項目を、`02_architecture.md` の 3.4 節のとおりに改める。
+  - [x] 冒頭の段落で ADR が持つものを述べる文を、`02_architecture.md` の 3.5 節のとおりに改める。
 - **完了基準:**
   - `make doc-guard` が通ること。
 
@@ -70,10 +70,10 @@
   - `docs/dev/conventions/requirements_process.md`
   - `docs/dev/conventions/document_formatting.md`
 - **作業内容:**
-  - [ ] `CLAUDE.md` の「Quick Links」の ADR Index の行と、「Who holds what」で ADR が持つものを述べる項目を、`02_architecture.md` の 3.5 節のとおりに改める。
-  - [ ] 索引の冒頭の段落と、`requirements_process.md` の「Document Status Format」で ADR を述べる文を、`02_architecture.md` の 3.5 節のとおりに改める。
-  - [ ] 6 か所の文が同じものを挙げることを、読み比べて確かめる。
-  - [ ] `docs/dev/conventions/document_formatting.md` の「Where the rules apply」に、`02_architecture.md` の 3.7 節の 1 文を足す。
+  - [x] `CLAUDE.md` の「Quick Links」の ADR Index の行と、「Who holds what」で ADR が持つものを述べる項目を、`02_architecture.md` の 3.5 節のとおりに改める。
+  - [x] 索引の冒頭の段落と、`requirements_process.md` の「Document Status Format」で ADR を述べる文を、`02_architecture.md` の 3.5 節のとおりに改める。
+  - [x] 6 か所の文が同じものを挙げることを、読み比べて確かめる。
+  - [x] `docs/dev/conventions/document_formatting.md` の「Where the rules apply」に、`02_architecture.md` の 3.7 節の 1 文を足す。
 - **完了基準:**
   - `make doc-guard` が通ること。
 
@@ -83,9 +83,9 @@
   - `docs/dev/adr/0050-fable-partial-review.md`
   - `docs/dev/adr/0039-adr-writing-criteria.md`
 - **作業内容:**
-  - [ ] ステップ 1-1 と 1-2 を終えてから、ADR-0039 の「決定」にある規約とのずれの記述（issue #1052 へリンクする項目）を消す（`02_architecture.md` の 3.8 節）。そのコミットのメッセージに、訂正の行を 1 行書く。例: `Editorial correction: docs/dev/adr/0039-adr-writing-criteria.md: remove the discrepancy statement about the convention, fixed by this PR; no decision changed`。
-  - [ ] `02_architecture.md` の 3.6 節のとおりに、`**実績：**` を `**実績・根拠：**` に改め、`**費用と役割（0131）：**` の段落を「実績・根拠」の下の箇条に移す。文は変えない。
-  - [ ] このステップのコミットのメッセージに、訂正の行を 1 行書く。例: `Editorial correction: docs/dev/adr/0050-fable-partial-review.md: rename the background label 実績 to 実績・根拠 and move the 費用と役割（0131） paragraph under it; no decision changed`。
+  - [x] ステップ 1-1 と 1-2 を終えてから、ADR-0039 の「決定」にある規約とのずれの記述（issue #1052 へリンクする項目）を消す（`02_architecture.md` の 3.8 節）。そのコミットのメッセージに、訂正の行を 1 行書く。例: `Editorial correction: docs/dev/adr/0039-adr-writing-criteria.md: remove the discrepancy statement about the convention, fixed by this PR; no decision changed`。
+  - [x] `02_architecture.md` の 3.6 節のとおりに、`**実績：**` を `**実績・根拠：**` に改め、`**費用と役割（0131）：**` の段落を「実績・根拠」の下の箇条に移す。文は変えない。
+  - [x] このステップのコミットのメッセージに、訂正の行を 1 行書く。例: `Editorial correction: docs/dev/adr/0050-fable-partial-review.md: rename the background label 実績 to 実績・根拠 and move the 費用と役割（0131） paragraph under it; no decision changed`。
 - **完了基準:**
   - `make doc-guard` が通ること。
 
@@ -94,7 +94,7 @@
 - **変更対象ファイル:**
   - `docs/tasks/0142_adr_decision_format/03_implementation_plan.md`（7 章の差分の記録）
 - **作業内容:**
-  - [ ] グリーンゲート（`make test && make lint`）を走らせ、通ることを確かめる。
+  - [x] グリーンゲート（`make test && make lint`）を走らせ、通ることを確かめる。
   - [ ] [requirements_process.md](../../dev/conventions/requirements_process.md) の「Fixed commands」のコマンドで、AC-08・AC-10・AC-12・AC-19〜AC-22 の差分を取り、7 章の差分の記録に書く。
 - **完了基準:**
   - グリーンゲートが通り、AC-08・AC-10・AC-12・AC-19〜AC-22 の差分の記録が書かれていること。
