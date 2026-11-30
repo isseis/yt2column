@@ -25,7 +25,7 @@
 - **ジョブを走らせる条件は、コンパイルの依存から求める:** 各テストのジョブを走らせるディレクトリは、そのジョブのパッケージのテストのビルドの依存（`go list -deps -test -tags test`）から毎回求める。そのため、パッケージの取り込みによる依存については、製品側と開発側の境界が崩れても、テストの押し漏れは生じない。片側だけを走らせられる PR が減るだけである。境界は別のテストで守る（3.9）。取り込みでなく実行時にファイルを読む依存は、コンパイルの依存に現れない。これは「側の外を読むテスト」の規則（下）で扱う。
 - **判定はテストのある Go に置く:** 規則の表、上限、失敗の扱いを、テストのある Go の 1 か所（`internal/testsplit`）に置く（[ADR-0014](../../dev/adr/0014-deterministic-checks-in-go.md)）。CI の分類、make のターゲット、`internal/ciskip` の非コードの規則は、どれもここを使う。
 - **判定できないときは両方を走らせる:** 入力が読めない、形が違う、上限を超える、`go list` が失敗する、時間の上限を超えるときは、`check-changes` を失敗させずに、両方の側のテストのジョブと lint のジョブを走らせる（AC-07）。
-- **起点と共有のパッケージは宣言する:** 製品側の起点と、共有のパッケージになってよいものを、Go のコードで宣言する。開発側の起点は、「`cmd/` の下の製品側の起点でないすべてのコマンド」と、宣言した開発側のテストのパッケージである。求めた共有のパッケージが宣言と食い違えば、境界のテストが失敗する（3.9）。
+- **起点と共有のパッケージは宣言する:** 製品側と開発側の起点と、共有のパッケージになってよいものを、Go のコードで宣言する。`cmd/` の下のコマンドが宣言にないとき、また依存から求めた共有のパッケージが宣言と食い違うときは、境界のテストが失敗する（3.9）。
 - **側の外を読むテストは `doc-guard` で走らせる:** `doc-guard` はすべての PR で走るので、読むファイルがどの変更で変わっても、そのテストは走る（AC-25）。
 
 ### 1.2. 設計の際に決めたこと（2026-11-30）
@@ -235,7 +235,7 @@ flowchart LR
 - **`internal/` の直下に置く理由:** `cmd/yt2column` と同じ深さなので、移すテストが読む `../../` で始まる相対パスを直さずに済む。
 - **`_test.go` だけを持つ理由:** `//go:build test` の `_test.go` でないファイル（例えば `test_helpers.go`）は、側を求めるビルドの依存に入る（要件定義書 §6）。そうしたファイルが `internal/doctestutil` を取り込むと、`internal/doctestutil` が開発側のパッケージになり、`cmd/yt2column` のテストが開発側だけのパッケージを取り込むことになる。
 - **`_test.go` だけのパッケージが動くこと:** 設計の時点に一時的なパッケージを作って確かめた。`go list -tags test`・`go build ./...`・`go vet -tags test`・`go test -tags test` がどれも通った。今の `cmd/yt2column/test_helpers_bash.go` と `test_helpers_gitfixture.go` は、移すときに `_test.go` のファイルにする。AC-27 は関数の中身を限るが、ファイルの名前は限らない。
-- **起点として宣言する理由:** `internal/devguard` と `internal/devscripts` は `_test.go` だけを持つので、起点にしても、側のパッケージに加わるのはそれ自身だけである。それでも起点として宣言する。宣言しないと、どちらの側のパッケージでもないテストの補助のパッケージとして扱われ、3.2 の割り当てでは製品側のジョブに入る。
+- **起点として宣言する理由:** `internal/devguard` と `internal/devscripts` は `_test.go` だけを持つので、起点にしても、側のパッケージに加わるのはそれ自身だけである。それでも起点として宣言する。宣言しないと、どちらの側のパッケージでもないテストの補助のパッケージとして扱われ、どちらのジョブに入るかが、テストの取り込む補助のパッケージで変わる（3.2 の割り当て）。
 
 ### 2.3. データの流れ
 
@@ -253,7 +253,7 @@ sequenceDiagram
     W->>T: classify（変更の前の rev、結果と 2 つの一覧の出力先）
     T->>G: merge-base、ツリーの比較、diff -z --no-renames --name-only
     T->>G: ls-tree -r -z（変更の前のツリー）
-    T->>L: go list（HEAD のパッケージ、各側、各ジョブの依存、分類のツールの依存）
+    T->>L: go list（HEAD のパッケージ、各側、各ジョブの依存）
     T-->>W: 2 つの一覧、結果のファイル（最後に書く）、ログ
     W->>E: wasm-dep-dirs.sh、has-extension-changes.sh（今のまま）
     W->>C: --pkg-dirs、--deleted-pkg-dirs、--pkg-dirs-ok ほか
@@ -277,20 +277,23 @@ func ProductWasmRoots() []string // "./cmd/yt2column-wasm", "./cmd/yt2column-was
 // DevTestPackages returns the development-process test packages.
 func DevTestPackages() []string // "./internal/devguard", "./internal/devscripts"
 
+// DevCommands returns the developer tool commands.
+func DevCommands() []string // "./cmd/chief", "./cmd/ciskip", ...
+
 // ClassifierDirs returns the package directories of the classifier tools and
 // of every module package they depend on (rule R1).
 func ClassifierDirs() []string
 ```
 
-- **開発側の起点:** 開発側の起点は、宣言した `DevTestPackages` と、次の手順で求めるコマンドである。
-  - ホストと `GOOS=js GOARCH=wasm` の 2 つの `go list ./cmd/...` の和をとる。
-  - そこから、`ProductRoots` と `ProductWasmRoots` を除く。
-  - 開発ツールのコマンドを足すときは、宣言を変えずに開発側に入る。タスク 0137 の `cmd/decide` も同じである。
-- **製品のコマンドを足すとき:** `ProductRoots` か `ProductWasmRoots` に加える。加え忘れると、そのコマンドが開発側の起点になり、それが取り込む製品のパッケージが共有のパッケージになる。求めた共有のパッケージが宣言と食い違うので、境界のテストが失敗して気付ける（3.9、H-02）。
+- **開発側の起点:** 宣言した `DevCommands` と `DevTestPackages` である。要件定義書 §6 の「`cmd/` の下の、製品側の起点でないすべてのコマンド」と一致することは、境界のテスト（3.9）が確かめる。
+- **コマンドを足すとき:** 製品のコマンドは `ProductRoots` か `ProductWasmRoots` に、開発ツールのコマンド（タスク 0137 の `cmd/decide` を含む）は `DevCommands` に加える。
+  - 加え忘れは、境界のテストが見つける。ホストと `GOOS=js GOARCH=wasm` の 2 つの `go list ./cmd/...` の和の各コマンドが、3 つの宣言のどれかちょうど 1 つにあることを確かめるためである（H-02）。
+  - 依存から加え忘れを推し量らないのは、標準ライブラリか共有のパッケージだけを使うコマンドでは、共有のパッケージが変わらず、気付けないためである。
+  - `testsplit classify` は、宣言にないコマンドがあると、両方の側を走らせる（理由 `undeclared_command`）。
 - **共有のパッケージの宣言:** 共有のパッケージになってよいものは、境界のテスト（3.9）だけが使うので、`internal/testsplit` のテストのファイルに置き、公開しない。
   - 設計の時点に求めた値は、`internal/cachelock`・`internal/signalrun`・`internal/snapshottest`・`internal/strictjson` の 4 つである（`go list -tags test -deps`、`4d6e3a00`）。
-  - 移動の後に `internal/devscripts` が `internal/snapshottest` を取り込んでも、`internal/snapshottest` はすでに共有のパッケージなので、値は変わらない。
-  - 移動の後の値は、実装で求め直して宣言と一致させる。
+  - 値は移動で変わる。例えば、製品側で `internal/snapshottest` を取り込む `_test.go` でないファイルは `cmd/yt2column/test_helpers_gitfixture.go` だけで、これを `internal/devscripts` の `_test.go` にすると、`internal/snapshottest` は開発側だけのパッケージになる。
+  - 移動の後の値は、実装で求め直して宣言と一致させる。下の 3.2 の割り当ての表も、移動の前の値である。
 - **分類のツールのディレクトリ（`ClassifierDirs`）:** `cmd/testsplit`・`cmd/ciskip` と、それらのテストでないコードが依存するモジュールのパッケージのディレクトリである。今の `cmd/ciskip` の依存は `internal/ciskip`・`internal/cmdrunner`・`internal/strictjson`・`internal/signalrun` で（`go list -deps ./cmd/ciskip`、`4d6e3a00`）、これに `cmd/testsplit` と `internal/testsplit` を加える。
   - 分類のツールは PR の木のコードで走る。そのため、依存のパッケージだけを変えた PR も、R1 として両方の側を走らせる。例えば `internal/cmdrunner` が git の出力を空にして返す誤りを入れた PR を考える。この PR は、自分で壊した分類のツールで「変更なし」と分類されうる。R1 に入れておけば、それでも両方の側を走らせる。
   - 宣言は静的な一覧で、境界のテスト（3.9）が、実際の依存がすべて一覧に含まれることを確かめる。分類のときに依存を `go list` で求めないのは、その `go list` 自身が壊れた依存で走りうるためである。
@@ -304,7 +307,7 @@ func ClassifierDirs() []string
 - **失敗の扱い:** どの `go list` も `-e` を付けず、失敗をそのまま失敗として返す。`extension/scripts/wasm-dep-dirs.sh` と同じ理由である。
 - **環境:** 子の `go` には、`internal/godepstest` と `make coverage-compare` と同じ環境の値（`GOTOOLCHAIN=local GOENV=off GOFLAGS= GOPROXY=off GOWORK=off`）を渡す。利用者の go の設定と `go.work` に結果を左右されず、toolchain とモジュールを取りに行かないためである。
 - **ディレクトリの比べ方:** リポジトリのルートを、シンボリックリンクを解決した絶対パスにし（`wasm-dep-dirs.sh` の `pwd -P` と同じ）、`go list` の出力のディレクトリも解決してから比べる。
-- **ホストのビルドの構成:** `GOOS` を `linux` と `darwin`（ホストの `GOARCH`）の 2 つにし、それぞれ `race` のタグのあるものとないもので求めて、和をとる。`internal/godepstest` と同じく、OS ごとのファイルが足す依存を CI のホストと手元のどちらでも同じに見るためである。`race` を含めるのは、CI のテストのジョブが `-race` で走り、`//go:build race` のファイルがありうるためである。
+- **ホストのビルドの構成:** `GOOS` を `linux` と `darwin`（ホストの `GOARCH`）の 2 つにし、それぞれ `race` のタグのあるもの（`-tags test,race`）とないもので求めて、和をとる。`-race` のフラグは使わない。`-race` は cgo を要するので、ホストと違う `GOOS` の一覧（CI では `darwin`、手元の macOS では `linux`）が必ず失敗するためである（`GOOS=linux go list -race` は `-race requires cgo` で終わる。macOS の go 1.27.1 で確かめた）。`internal/godepstest` と同じく、OS ごとのファイルが足す依存を CI のホストと手元のどちらでも同じに見るためである。`race` を含めるのは、CI のテストのジョブが `-race` で走り、`//go:build race` のファイルがありうるためである。
 - **`js/wasm` のビルドの構成:** `GOOS=js GOARCH=wasm` で、`race` なしで求める。`js/wasm` は `-race` でビルドできないためである。
 
 **手順:**
@@ -316,7 +319,7 @@ func ClassifierDirs() []string
    - 製品側だけのパッケージは製品側のジョブに入れる。開発側だけのパッケージは開発側のジョブに入れる。
    - 共有のパッケージとテストの補助のパッケージは、テストのビルドの依存（`go list -tags test -deps -test <P>`）で決める。製品側だけのパッケージを含めば製品側のジョブに入れる。含まず、開発側だけのパッケージを含めば開発側のジョブに入れる。どちらも含まなければ製品側のジョブに入れる。
    - 両方を含むパッケージも製品側のジョブに入れる。この場合も分類は正しい（下の「割り当てと正しさ」）が、境界のテスト（3.9）が失敗する。
-5. **各ジョブを走らせるディレクトリ:** 各ジョブのパッケージの一覧について、`go list -tags test -deps -test`（ホストの構成）の結果のうち、モジュールのパッケージのディレクトリを集める。製品側のジョブには、`GOOS=js GOARCH=wasm` でだけビルドされるパッケージのディレクトリも加える（R4）。
+5. **各ジョブを走らせるディレクトリ:** ホストの構成の 1 つずつについて、各ジョブのパッケージの一覧のうち、その構成の `go list -tags test ./...` が列挙するものだけを `go list -tags test -deps -test` に渡し、モジュールのパッケージのディレクトリを集めて、構成の間の和をとる。一方の OS でだけビルドされるパッケージを、ほかの OS の `go list` に渡すと失敗するためである。製品側のジョブには、`GOOS=js GOARCH=wasm` でだけビルドされるパッケージのディレクトリも加える（R4）。
 
 **割り当てと正しさ:** どのパッケージも、自分のジョブのテストのビルドの依存に入る。そのため、各ジョブを走らせるディレクトリは、そのジョブのテストのビルドが依存するパッケージのディレクトリを過不足なく含む。割り当ての規則は、どのジョブがどれだけ走るかを変えるだけで、AC-01 の正しさを変えない。
 
@@ -338,7 +341,7 @@ func ClassifierDirs() []string
   どれも `internal/devguard` へ移すテストなので、移動で解消する。
 - **`internal/llm/devfake`:** `deps_test.go:12` が `internal/privatefile` を取り込む。禁止の依存のパッケージのパスを、型（`reflect.TypeFor[privatefile.UnsafeError]().PkgPath()`、`deps_test.go:32`）から得るためだけである。
   - **直し方:** テストを移さずに、既存の `godepstest.MustPackagePath(t, "./internal/privatefile")`（`internal/godepstest/godepstest.go:182-220`）でパスを得て、取り込みを除く。`MustPackagePath` は、改名で消えたパスでは失敗するので、禁止の対象が何も指さない、空の確かめになることを防ぐ。`cmd/yt2column/devdeps_test.go:30` と `internal/extjob/deps_test.go:23-25` も同じ目的でこれを使う。
-  - **AC-25 との関係:** `MustPackagePath` は、開発側だけの `internal/privatefile` のディレクトリを `go list` で引くので、製品側のテストが側の外を読むことになる。それでも許すのは、結果が変わるのが、そのディレクトリの改名か削除のときだけだからである。改名か削除をした PR では、R3 によって両方の側が走る。ディレクトリの中身を変えても、結果は変わらない。
+  - **AC-25 との関係:** `MustPackagePath` は、開発側だけの `internal/privatefile` のディレクトリを `go list` で引くので、このテストは側の外を読むテストになる。例外は設けず、規則（1.1）のとおり `internal/llm/devfake` を `DOC_GUARD_PKGS` に加える（3.10）。
 
 ### 3.3. 変更の分類
 
@@ -405,7 +408,7 @@ var ErrPackageDirs = errors.New("testsplit: malformed package directory list")
 - **ジョブの決め方:**
   - R1・R3・R7 は両方の側である。
   - R2 は開発側である。
-  - R4 は、パスが属するパッケージのディレクトリを、走らせるディレクトリに持つジョブである（両方のこともある）。
+  - R4 は、パスが属するパッケージのディレクトリを、走らせるディレクトリに持つジョブである（両方のこともある）。どのジョブもそのディレクトリを持たないとき（例えば、`-tags integration` でだけ列挙されるパッケージ）は、両方の側である。
   - R5・R6 はどちらでもない。
   - lint のジョブは、どちらかの側が走るときに走る。
 - **ciskip が使うもの:** ciskip が使うのは、`ParsePackageDirs` と `PackageDirs.Rule` だけである。`Rule` が `RuleNonCode` のパスだけを非コードとする。`Triggers` は使わない。
@@ -414,18 +417,17 @@ var ErrPackageDirs = errors.New("testsplit: malformed package directory list")
 
 `cmd/testsplit` は 2 つのサブコマンドを持つ。終了コードは、どちらも、引数を読めないとき `2`、そのほかの失敗のとき `1` である。
 
-- **`testsplit classify --base <rev> --result-file <path> --pkg-dirs <path> --deleted-pkg-dirs <path> [--force-both]`:** `check-changes` 専用である。
+- **`testsplit classify --base <rev> --result-file <path> --pkg-dirs <path> --deleted-pkg-dirs <path>`:** `check-changes` 専用である。
   - **入力:**
     - `git merge-base <rev> HEAD` を変更の前とし、`git -c core.quotePath=false diff -z --no-renames --name-only <merge-base> HEAD --` で変更したファイルの一覧を読む。今の通常の分類の `origin/main...HEAD` と同じ範囲である。
     - 一覧が空のときは、`<merge-base>^{tree}` と `HEAD^{tree}` を比べる。違えば、差分の読み取りの失敗として両方を走らせる。同じなら、変更したファイルのない PR として、どちらも走らせない（AC-04）。
     - git は `internal/cmdrunner` の `GitHardening` を付けて起動する。
   - **時間の上限:** git と `go list` の 1 回の呼び出しは 60 秒まで、`classify` の全体は 5 分までとする。超えたときは両方を走らせる。`check-changes` の `timeout-minutes: 10` に達してジョブそのものが失敗し、後のジョブがすべて走らなくなることを防ぐためである。
-  - **`--force-both`:** 分類をせずに両方を走らせる（理由 `forced`）。ワークフローは、手動の再実行（`github.run_attempt` が 2 以上）のときにこれを渡す（3.5）。分類が押し漏れを起こしたと疑うときに、ファイルを変えずに両方を走らせる手段である。
   - **出力のファイル:**
     - **書く順序:** `--pkg-dirs` に HEAD の一覧、`--deleted-pkg-dirs` に消した一覧、最後に `--result-file` の結果を書く。どれも、同じディレクトリの一時ファイルに書いてから名前を変える。結果のファイルを最後に書くので、結果のファイルが正しい形なら、2 つの一覧は書き終わっている。
     - **結果:** `product=<true|false>\ndev=<true|false>\nreason=<理由>\n` の 3 行である。理由の値は §4 のとおりである。
     - **一覧:** リポジトリのルートからの相対のディレクトリを `/` で終え、1 行に 1 つずつ、辞書順に並べる（`PackageDirs.MarshalHead` と `MarshalDeleted`）。同じ入力に同じ出力を返すためである。
-    - **失敗のとき:** 理由が `none` と `forced` のどちらでもないときは、2 つの一覧を空にする。
+    - **失敗のとき:** 理由が `none` でないときは、2 つの一覧を空にする。
   - **ログ（標準出力）:**
     - **1 行目:** 結果と理由を書く（例: `testsplit: product=true dev=false reason=none`）。
     - **2 行目と 3 行目:** 各ジョブを `true` にした最初のパスを、それぞれ 1 行で書く（例: `testsplit: product first set by "internal/writer/prompt.go" rule=R4 dir=internal/writer/`）。
@@ -443,9 +445,9 @@ var ErrPackageDirs = errors.New("testsplit: malformed package directory list")
 
 - **`check-changes` の「Classify changed files」の手順:**
   - 今の `grep` による分類（`.github/workflows/ci.yml:40-57`）を、`go run ./cmd/testsplit classify` に置き換える。手順の環境に `GOTOOLCHAIN: local` を置く。
-  - `github.run_attempt` が 2 以上のときは、`--force-both` を渡す。ciskip が手動の再実行でスキップしないのと同じ考えである（`ReasonManualRerun`）。
+  - **分類のツールの外での確かめ:** 手順のシェルは、`testsplit` とは別に、`git diff -z --no-renames --name-only` で変更したファイルを読む。R1 のパス（`ClassifierDirs` の各ディレクトリと、ビルドの設定のファイル）の固定の一覧に 1 つでも当たれば、`testsplit` の結果にかかわらず両方を `true` にする（`has-extension-changes.sh` と同じく、`case` のパターンで比べる）。分類のツールの誤りが、自分のパスを変更の一覧から落とす場合にも、R1 を働かせるためである。シェルの一覧が `ClassifierDirs` とビルドの設定のファイルに一致することは、`internal/testsplit` のテストが `ci.yml` を読んで確かめる。
   - `go run` が `0` 以外で終わったとき、結果のファイルが 3 行の形でないときは、両方を `true` にし、`testsplit: fallback to both sides (<理由>)` の形で 1 行を出す（AC-07）。
-  - `pkg-dirs-ok` を `true` にするのは、`go run` が `0` で終わり、結果のファイルが正しい形で、理由が `none` か `forced` のときだけである。それ以外は `false` にする。
+  - `pkg-dirs-ok` を `true` にするのは、`go run` が `0` で終わり、結果のファイルが正しい形で、理由が `none` のときだけである。それ以外は `false` にする。
   - 拡張の分類の部分（`.github/workflows/ci.yml:59-80`）は変えない。
 - **出力:** `has-code-changes` をやめ、`has-product-changes` と `has-dev-changes` を出す。`has-extension-changes` は今のままである。
 - **「Finalize change classification」の手順:**
@@ -551,6 +553,7 @@ var ErrPackageDirs = errors.New("testsplit: malformed package directory list")
   - そのうえで `testsplit packages <側>` の出力を、シェルの変数に受けてから `go test` に渡す。
   - ビルドかコマンドが `0` 以外で終わったら、`go test` を走らせずに `0` 以外で終わる（AC-31）。
   - `go test … $$(…)` のように 1 行で渡すと、失敗したときに空の一覧になり、`go test` が今のディレクトリを走らせるので、この形にはしない。
+  - `test-product` の `$(MAKE) test-parse-norace` は、`make test` と同じく、レシピの別の行に置く。GNU make は、`$(MAKE)` を含むレシピの行を `-n` でも実行するので、ビルドと `go test` と同じ行にすると、下のフラグの固定のテストが `make -n` で本物のビルドとテストを走らせる。
 - **`make test`:** レシピを変えない（AC-30）。
 - **`make test-ci`:** 残す（1.2）。`CLAUDE.md` の記述を「CI と同じフラグとカバレッジで全体を走らせる手元のターゲット」に改める。
 - **フラグの固定（AC-32）:** `internal/devguard` に新しいテストの関数を置き、4 つのターゲットについて次を確かめる。
@@ -558,7 +561,7 @@ var ErrPackageDirs = errors.New("testsplit: malformed package directory list")
   - 手元用は `make test` の 1 つ目の `go test` のフラグと同じであること
   - パッケージの一覧に `testsplit packages <側>` の出力を使うこと
 
-  `make -n` はレシピを表示するだけで、ビルドも `go test` も走らせない。今の `TestPreCommitGoTestMatchesMakeTest` は、移した後も中身を変えない。
+  `$(MAKE)` を含む行を別にしてあれば、`make -n` はレシピを表示するだけで、ビルドも `go test` も走らせない。今の `TestPreCommitGoTestMatchesMakeTest` は、移した後も中身を変えない。
 
 ### 3.9. 境界のテスト（H-07）
 
@@ -571,14 +574,15 @@ var ErrPackageDirs = errors.New("testsplit: malformed package directory list")
 - **宣言との一致（H-02）:**
   - 求めた共有のパッケージが宣言と一致する。
   - 宣言した起点がどれも存在する。
-  - `cmd/` の下のコマンド（ホストと `js/wasm` の和）が、製品側の起点か開発側の起点のどちらかちょうど一方にある。
+  - `cmd/` の下のコマンド（ホストと `js/wasm` の和）が、`ProductRoots`・`ProductWasmRoots`・`DevCommands` のどれかちょうど 1 つにある。
+  - `ci.yml` の「Classify changed files」の手順の、R1 のパスの固定の一覧（3.5）が、`ClassifierDirs` とビルドの設定のファイルに一致する。
   - `ClassifierDirs` が、`cmd/testsplit` と `cmd/ciskip` のテストでないコードの実際の依存（ホストの構成）をすべて含む。
 - **AC-16・AC-17 の例:**
   - `internal/writer`・`internal/transcript`・`internal/ytdlpsource` のディレクトリが、開発側のジョブを走らせるディレクトリにない。
   - `internal/chief`・`internal/privatefile` のディレクトリが、製品側のジョブを走らせるディレクトリにない。
 - **コンパイルの依存に現れない読み取り:**
   - パッケージのディレクトリの下に、シンボリックリンク（`git ls-files -s` のモード `120000`）がない。
-  - 各パッケージの `EmbedFiles` と `TestEmbedFiles` が、そのパッケージ自身を最も深いパッケージとするパスだけを指す。
+  - 各パッケージの `EmbedFiles`・`TestEmbedFiles`・`XTestEmbedFiles` が、そのパッケージ自身を最も深いパッケージとするパスだけを指す。
 
   どちらも今はない（`4d6e3a00` で確かめた）。あれば、R4 の「最も深いパッケージ」の割り当てが、ファイルを読むテストのジョブを外しうる。
 
@@ -588,7 +592,7 @@ var ErrPackageDirs = errors.New("testsplit: malformed package directory list")
 
 `Makefile` の `DOC_GUARD_PKGS` を、次のとおりにする。
 
-- **加える:** `./internal/devguard`・`./internal/testsplit`・`./internal/config`・`./internal/coveragecompare`
+- **加える:** `./internal/devguard`・`./internal/testsplit`・`./internal/config`・`./internal/coveragecompare`・`./internal/llm/devfake`
 - **残す:** `./cmd/yt2column`（製品の文書ガードを持つため）
 - **加えない:** `./internal/devscripts`（AC-25）
 
@@ -650,7 +654,6 @@ type Reason string
 const (
 	ReasonUnspecified    Reason = ""
 	ReasonNone           Reason = "none"              // classified from the paths
-	ReasonForced         Reason = "forced"            // --force-both (a manual re-run)
 	ReasonDiffFailed     Reason = "diff_failed"       // git merge-base or diff failed, its output is malformed, or the diff is empty while the trees differ
 	ReasonDiffTooLarge   Reason = "diff_too_large"    // the changed-path list exceeds the size or count limit
 	ReasonTreeFailed     Reason = "tree_failed"       // git ls-tree of the base failed, is malformed, or exceeds the limit
@@ -658,13 +661,14 @@ const (
 	ReasonGoListOutside  Reason = "go_list_outside"   // go list printed a directory outside the repository
 	ReasonGoListTooLarge Reason = "go_list_too_large" // a go list output exceeds the size or line limit
 	ReasonTimeout        Reason = "timeout"           // a command or the whole run exceeded its time limit
+	ReasonUndeclaredCmd  Reason = "undeclared_command" // a command under cmd/ is in no declaration
 )
 ```
 
 - **理由と出力の関係:**
   - `ReasonNone` 以外のとき、結果は必ず両方 `true` である。
   - `ReasonNone` で両方 `true` のときは、規則で両方になったことを表す。その根拠は、ログの 2 行目と 3 行目（各ジョブを `true` にした最初のパス）に出る。
-- **一覧のファイル:** `ReasonNone` と `ReasonForced` 以外のときは、2 つの一覧を空にする。ciskip は、`--pkg-dirs-ok` が `true` でなく、HEAD の一覧も空なので、スキップしない（AC-20）。`ReasonForced` のときも、一覧は求めて書く。ただし、ciskip は手動の再実行をそれ自身で拒否する。
+- **一覧のファイル:** `ReasonNone` 以外のときは、2 つの一覧を空にする。ciskip は、`--pkg-dirs-ok` が `true` でなく、HEAD の一覧も空なので、スキップしない（AC-20）。
 - **`testsplit packages` の失敗:** 3.4 のとおり、標準エラーに理由を書いて `1` で終わり、make のターゲットはそこで止まる。
 - **ワークフローの側の失敗:** `go run` の失敗と、結果のファイルの形の誤りのときは、ワークフローのシェルが両方 `true` にして、`testsplit: fallback to both sides (<理由>)` の形で 1 行を出す。
 
@@ -830,7 +834,7 @@ CI の全体での流れ（2.3 の図）には、次の点が加わる。
   - 一時的なディレクトリはシンボリックリンクを含みうるので（macOS の `/var` と `/private/var`）、ルートの解決（3.2）もここで確かめる。
 - **ワークフローの手順（AC-07・AC-14・AC-15）:**
   - `internal/ciskip/workflow_pin_test.go` の、偽の `go` と `git` で手順のシェルを走らせる仕組み（`TestCIWorkflowCheckStepExecution`）を使う。
-  - `go run` の失敗、結果のファイルの形の誤り、手動の再実行、ciskip の `skip=true` のそれぞれで、出力と `pkg-dirs-ok` が期待どおりになることを確かめる。
+  - `go run` の失敗、結果のファイルの形の誤り、R1 のパスの固定の一覧に当たる変更、ciskip の `skip=true` のそれぞれで、出力と `pkg-dirs-ok` が期待どおりになることを確かめる。
   - lint のジョブの `if:` が、2 つの出力の和であることを確かめる。
 - **make のターゲット（AC-31・AC-32）:** 3.8 のフラグの固定に加え、偽の `go` で `testsplit` のビルドか `packages` を失敗させ、`go test` が走らずに `0` 以外で終わることを確かめる。
 
@@ -838,7 +842,7 @@ CI の全体での流れ（2.3 の図）には、次の点が加わる。
 
 - **テストの対応（AC-27）:** 計画で一時的なスクリプトとして確かめる。移動の前と後で、トップレベルのテストの関数を、パッケージと名前の組で比べる。ビルドタグ `race`・`!race`・`integration` のファイルも含める。
 - **カバレッジ（AC-28）:** テストを移す各コミットで `make coverage-compare` を走らせる。
-- **キャッシュ（AC-29）:** 移動の後に 1 回、製品側だけのパッケージのファイルを変えて確かめ、結果を計画に記録する。
+- **キャッシュ（AC-29）:** 移動の後に 1 回、製品側だけのパッケージの Go のファイルを変えて確かめ、結果を計画に記録する。`internal/devguard` の `TestInstructionDocPaths` は、指示の文書のリンク先を `os.Stat` で確かめるので、リンク先の製品側のファイル（今は `prompts/README.md`・`prompts/system.tmpl`・`internal/pipeline/pipeline_test.go`）を変えたときは、テスト結果キャッシュを使わない。これは文書ガードがリンク先を確かめる性質によるもので、確かめに使うファイルは、指示の文書がリンクしないものを選ぶ。
 - **AC-25 の確かめ:** 付録 A の棚卸しを、実装の時点のテストで作り直し、PR のレビューで読む（`manual`。H-01）。
 - **CI での確かめ（AC-02〜AC-06・AC-15）:** 実装の PR で、`.claude/` だけ、`extension/src/` だけ、製品のパッケージだけを変えた確かめの PR を作るかどうかは、計画で決める。
 - **すべての変更の後（AC-40）:** `make test`・`make lint`・`make deadcode`・`make ext-check` を走らせる。
@@ -860,17 +864,18 @@ CI の全体での流れ（2.3 の図）には、次の点が加わる。
 
 **順序:**
 
-1. **`internal/testsplit` と `cmd/testsplit`:** 起点の宣言、側とジョブの一覧、規則、一覧の読み書き、2 つのサブコマンド、境界のテストを、テストとともに作る。CI からはまだ呼ばない。`DevTestPackages` には、そのパッケージを作る手順（3 と 5）で加える。宣言した起点が存在することを境界のテストが確かめるためである。
+1. **`internal/testsplit` と `cmd/testsplit`:** 起点の宣言、側とジョブの一覧、規則、一覧の読み書き、2 つのサブコマンドを、テストとともに作る。CI からはまだ呼ばない。`DevTestPackages` には、そのパッケージを作る手順（3 と 5）で加える。
 2. **`internal/llm/devfake`:** 製品側から開発側だけのパッケージへの取り込みを除く（3.2）。
 3. **文書ガードの移動:** `internal/devguard` へ、コミットごとに `make coverage-compare` で確かめながら移す（AC-28）。`DOC_GUARD_PKGS` を直す。
 4. **make のターゲット:** 4 つのターゲットを足し、フラグの固定のテストを足す。
 5. **CI・ciskip とスクリプトのテストの移動:** ワークフローのジョブと分類、`internal/ciskip` の変更、`internal/devscripts` への移動を入れる。
-6. **文書と ADR:** 3.11 のとおりに直し、ADR の食い違いの文を消す。
+6. **境界のテスト:** 3.9 のテストを足し、共有のパッケージの宣言を移動の後の値にして、`internal/testsplit` を `DOC_GUARD_PKGS` に加える。手順 2・3・5 の前は、`cmd/yt2column` と `internal/llm/devfake` が開発側だけのパッケージを取り込んでいて、境界のテストが通らないためである。
+7. **文書と ADR:** 3.11 のとおりに直し、ADR の食い違いの文を消す。
 
 ## 9. 将来の拡張性
 
-- **製品のコマンドを足すとき:** `ProductRoots` か `ProductWasmRoots` に加える。忘れると、境界のテストが共有のパッケージの食い違いで失敗する（3.9）。
-- **開発ツールのコマンドを足すとき:** 宣言を変えずに開発側の起点になる。分類のツールの依存を増やすときは、`ClassifierDirs` に加える。忘れると、境界のテストが失敗する。
+- **コマンドを足すとき:** 製品のコマンドは `ProductRoots` か `ProductWasmRoots` に、開発ツールのコマンドは `DevCommands` に加える。忘れると、境界のテストが失敗する（3.9）。
+- **分類のツールの依存を増やすとき:** `ClassifierDirs` と、`ci.yml` の R1 のパスの固定の一覧に加える。忘れると、境界のテストが失敗する。
 - **共有のパッケージを足すとき:** 宣言に加える。加えることがレビューの対象になるので、境界が気付かれずに広がることを防げる。
 - **ディレクトリの組み替えや `go.mod` の分割:** 行わない。見直す条件は [ADR-0057](../../dev/adr/0057-product-dev-test-split.md) の「採らなかった案」にある。分類は実際の依存から求めるので、組み替えても `internal/testsplit` の宣言を直すだけで済む。
 - **パッケージごとの細かさでテストを選ぶ:** 各ジョブを走らせるディレクトリは、パッケージごとにも求められる。将来、ジョブの中でパッケージを選ぶ場合も、同じ計算を使える（本タスクの範囲の外）。
@@ -928,7 +933,9 @@ CI の全体での流れ（2.3 の図）には、次の点が加わる。
 | `internal/ghci` | `TestWorkflowTriggersKeepSingleHeadWorkflow` | `.github/workflows/`（R1） | 満たす |
 | `internal/extjob` | `TestModuleDependencies` | `go.mod`（R1）、`cmd/yt2column-wasm`・`cmd/yt2column-wasm-dev`・`internal/extjob/jsmodule`・`internal/extjob/claudebackend`・`internal/extjob/devbackend`・`internal/llm/claude` のソース（すべて製品側のディレクトリで、製品側のジョブを走らせる） | 満たす |
 | `internal/extjob/devbackend` | `TestDependencies` | `go.mod`（R1）、自分の依存のソース | 満たす |
-| `internal/llm/devfake` | `TestDependencies` | `go.mod`（R1）、自分の依存のソース、直した後は `internal/privatefile` のパスの引き当て（3.2） | 3.2 の理由で許す |
+| `internal/llm/devfake` | `TestDependencies` | `go.mod`（R1）、自分の依存のソース、直した後は `internal/privatefile` のパスの引き当て（3.2） | 満たさない。`DOC_GUARD_PKGS` に加える（3.2・3.10） |
+| `internal/godepstest` | 自身のテスト（`internal/godepstest/godepstest_test.go:41`・`:98`） | `go.mod`（R1）、`./internal/writer` とその依存のソース（どれも製品側のディレクトリ） | 満たす。テストの補助のパッケージで、3.2 の割り当てで製品側のジョブに入るので、製品側のディレクトリは自分の側である |
+| `internal/ytdlpsource` | `TestLintTagsIncludeIntegration` | `Makefile`・`.pre-commit-config.yaml`・`.github/workflows/ci.yml`（R1） | 満たす |
 | `internal/llm/claude`・`internal/llm/openai`・`internal/llm/deepseek`・`internal/publisher`・`internal/transcript`・`internal/mergepr` | `Makefile` を読むテスト（`internal/transcript` は `ci.yml` も読む） | `Makefile`・`.github/workflows/ci.yml`（R1） | 満たす |
 | `internal/llm/claude`・`internal/llm/deepseek`・`internal/llm/openai`・`internal/llm/provider`・`internal/transcript`・`internal/writer`・`internal/ytdlpsource` | 直下の `testdata/` の試料を読むテスト | `testdata/` の非 `.md`（R7） | 満たす |
 
@@ -971,7 +978,7 @@ CI の全体での流れ（2.3 の図）には、次の点が加わる。
 | 項目 | 扱い |
 |---|---|
 | H-01 | 付録 A に、テストの関数ごとの行き先と外で読むファイルの表を、モジュールの全体で置いた。スクリプトのテストのファイルに同居する呼び出しの箇所のガードと、文書だけを読む 2 つのテストは、`internal/devguard` へ分ける（3.7）。`internal/config` と `internal/coveragecompare` は `DOC_GUARD_PKGS` に加える（1.2）。実装の時点に作り直し、PR のレビューで読む（7.3） |
-| H-02 | 分類は `internal/testsplit` に置き、起点と分類のツールのディレクトリをそこに宣言する（3.1）。R1 の具体的な一覧は 3.3 にある。`cmd/` の下のコマンドは、宣言しなくても開発側の起点になる。製品のコマンドの加え忘れは、境界のテストが共有のパッケージの食い違いとして見つける（3.9）。AC-13 は、境界のテストの分割の確かめで見る |
+| H-02 | 分類は `internal/testsplit` に置き、起点と分類のツールのディレクトリをそこに宣言する（3.1）。R1 の具体的な一覧は 3.3 にある。`cmd/` の下のコマンドは、製品側か開発側のどちらかに宣言し、加え忘れは境界のテストが見つける（3.9）。AC-13 は、境界のテストの分割の確かめで見る |
 | H-03 | 必須のステータスチェックの設定を読み、ないことを確かめた（1.2）。名前に依存する場所は `internal/ciskip` の一覧とそのテストだけで、同じ PR で変える（3.5・8）。ジョブを分ける前から開いていた PR は、1 回だけ重いジョブが走る（3.5） |
 | H-04 | 0139 はマージ済みで、`DOC_GUARD_PKGS` を直す前提で書いた（3.10）。0137 の後に始め、そのときのテストに当てはめる（3.7）。#1208 との順序は計画で決める。移動と CI の変更の順序の制約は 8 にある |
 | H-05 | `make test-ci` は残し、記述を改める（1.2・3.8）。カバレッジのプロファイルは `make test-ci` だけが出す。新しいターゲットのフラグは、新しいテストの関数で固定する |
