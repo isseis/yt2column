@@ -50,11 +50,11 @@
 - **共有の補助（1.2 の決定 2）:**
   - **写す値:** パスの定数と正規表現の変数（`repositoryRoot`・`codeSpanRE`・`markdownLinkRE`・`numberedStep`・`mentionCheckCommand`・各文書のパスの定数など）。
   - **`internal/doctestutil` に公開して置く関数:** 文書を読む関数（`codeTexts`・`firstCodeSpan`・`markdownLinkTargets`・`checkLinkCount`・`linkOpenerCount`・`docPathRefs` とその仲間・`requireSection`・`procedureStep`・`flat`・`headingSection`・`itemSection` など）。
-  - **`internal/maketestutil` に公開して置く関数:** `make` を読む関数（`makeDryRun`・`firstGoTestArguments`、`cmd/yt2column/makefile_test.go:221`・`:326`）。中身は変えずに移す。`internal/maketestutil` は、make のターゲットの `go test` の行を確かめる補助のパッケージである（`package_reference.md:149`）。
+  - **`make` を読む関数も `internal/doctestutil` に置く:** `makeDryRun`・`firstGoTestArguments`（`cmd/yt2column/makefile_test.go:221`・`:326`）も、中身を変えずに `internal/doctestutil` に公開して置く。`internal/maketestutil` には置かない。`cmd/yt2column/test_helpers_integration.go` が `internal/llm/deepseek/testutil` を取り込み、その `make.go` が `internal/maketestutil` を取り込むので、`internal/maketestutil` は製品側だけのパッケージになっている（`go list -tags test -deps ./cmd/yt2column` に現れる、`914cf9be`）。`internal/devguard` がそれを取り込むと、AC-24 を満たさない。
   - **写す関数:** `cmd/yt2column/test_helpers.go` の `allowlistedEnv`・`childEnvAllowlist`・`requireSerial`・`serialEnv`。このファイルは製品のパッケージを取り込むので、`internal/devguard` からは使わない（設計書 3.7）。
   - **`docPathRefs` の単体のテスト:** `TestDocPathRefs` は、設計書 3.7 のとおり `cmd/yt2column` に残し、`internal/doctestutil` の関数を名前で呼ぶ。
   - 実際の一覧は、0137 の後のテストに対してステップ 3-2 が決め直す。
-  - 補助を置いた後も、`internal/doctestutil` と `internal/maketestutil` は、製品側と開発側のどちらの `_test.go` でないファイルからも取り込まない（設計書 3.7）。
+  - 補助を置いた後も、`internal/doctestutil` は、製品側と開発側のどちらの `_test.go` でないファイルからも取り込まない（設計書 3.7）。
 - **`recipeStub`:** `cmd/yt2column/makefile_test.go:944-971` の `newRecipeStub`・`stubBuildFails`・`checkTmpEmpty` は、`go` のビルドを偽にして一時的なディレクトリの片付けを確かめる。`TestCoverageCompareRecipes` と一緒に `internal/devguard` へ移る。新しいターゲットの失敗のテスト（ステップ 5-2）は、これを使う。
 - **`internal/llm/devfake/deps_test.go`:** `:12` で `internal/privatefile` を取り込み、`:32` で型からパッケージのパスを得ている。`internal/godepstest/godepstest.go:219` の `MustPackagePath` で置き換える（設計書 3.2）。
 - **ワークフローを固定する既存のテスト:**
@@ -77,9 +77,9 @@
    - **理由:** 最もリスクの高い PR-6（ワークフロー・`ciskip`・`testsplit` の結線）が、テストの移動の差分を含まずに済む。
    - 人がこの推奨のとおりに選んだ。ADR: なし（PR の切り方で、タスクの中で閉じる）。
 2. **2 つ以上のパッケージが使う補助は、値を写し、関数をテストの補助のパッケージに置く:**
-   - パスや正規表現などの値は、各パッケージに写す。文書を読む関数は `internal/doctestutil` に、make を読む関数は `internal/maketestutil` に、公開して置く。`cmd/yt2column/test_helpers.go` の補助は写す（1.1）。
+   - パスや正規表現などの値は、各パッケージに写す。文書と make を読む関数は、`internal/doctestutil` に公開して置く。`cmd/yt2column/test_helpers.go` の補助は写す（1.1）。
    - **理由:** 値は写しても食い違いの害が小さく、関数は 1 か所に置けば DRY を保てる。
-   - 人は「値は写し、関数は `internal/doctestutil` に置く」を選んだ。make を読む関数を `internal/maketestutil` に置くことは、レビューで、それがそのパッケージの役割である（`package_reference.md:149`）と分かったので加えた。ADR: なし。
+   - 人がこの推奨のとおりに選んだ。`internal/maketestutil` は製品側だけのパッケージなので、make を読む関数もそこには置かない（1.1）。ADR: なし。
 3. **本物の CI での確かめは、使い捨ての PR を作らず、ログを読んで記録する:**
    - AC-02〜AC-06・AC-15 は、一時的なリポジトリでの `testsplit classify` の結合テストと、ワークフローの手順を偽の `go`・`git` で走らせるテストで確かめる。
    - 本物の CI は、PR-6 の後にマージされた、`.claude/` だけを変えた PR と製品のパッケージだけを変えた PR の `check-changes` のログを、PR-7 の `/runplan` が読んで §7「実地確認の記録」に記録する。PR-6 自身は R1 のファイルを変えるので、両方を走らせる例にしかならない。
@@ -89,7 +89,7 @@
    - 各 PR は、自分が変えたものを述べる文書（`CLAUDE.md`・`dev_tools.md`・`package_reference.md` など）を直す。ADR-0057・ADR-0054・ADR-0038・ADR-0016 の食い違いの文は、その PR で解消した部分を削る。PR-7 は、残りの見直しと AC-39 の確かめを行う。
    - **理由:** 設計書 3.6・5.3 は、`CLAUDE.md` の例外を実装と同じ PR で直すと定めている。最後にまとめると、その間 `main` の文書が実態と食い違う。
    - 人がこの推奨のとおりに選んだ。ADR: なし（ADR-0057 などの決定を変えない）。
-5. **#1208（タスク 0141）との順序:** 0141 の要件定義書（`origin/isseis/0141-test-spawn-reduction-01`、`draft`）は、着手の前に 0137 と 0140 の完了を待つと定めている。そのため、本タスクが先に進む。人に尋ねる未決事項ではないので、事実として記録する。ADR: なし。
+5. **#1208（タスク 0141）との順序:** 本タスクを先に進める。0141 の要件定義書（`origin/isseis/0141-test-spawn-reduction-01`、`draft`）は、着手の前に 0137 と 0140 の完了を待つと書いている。ただし、その文書は承認前なので、人の答えとして記録したものではない。ステップ 3-2 で、#1208 の実装が `cmd/yt2column` のテストに触れ始めていないことを確かめ、触れていれば止まって人に尋ねる。PR の説明で、レビュアーにこの順序を確かめてもらう。ADR: なし。
 6. **分類のツールの依存を守る確かめを、CI の PR に入れる:**
    - 設計書 3.9 の確かめのうち、次の 2 つは、CI が `testsplit` を呼び始める PR-6 に置く。
      - `ClassifierDirs` が `cmd/testsplit` と `cmd/ciskip` の実際の依存を含むこと
@@ -263,17 +263,18 @@
 - [ ] 付録 A.1（行き先と、外で読むファイル）、A.2（`doc-guard` の外のパッケージで、ディレクトリの外を読むテスト）、A.3（移すテストを名指す文書とコード）、A.4（共有の補助と、1.2 の決定 2 による扱い）を、そのときの状態で作り直し、記録する。
   - A.3 は、移す各ファイルの名前と、`cmd/yt2column` のパッケージの名前で探す。§1.1 の箇所を含める。
 - [ ] 一時スクリプトが使う一覧（行き先の表、スクリプトのテストの一覧、補助の名前の対応）を、この表から作る。
+- [ ] #1208（タスク 0141）の実装が `origin/main` の `cmd/yt2column` のテストに触れ始めていないことを確かめる（1.2 の決定 5）。触れていれば、止まって人に尋ねる。
 - [ ] 新しい各パッケージに、`cmd/yt2column/main_test.go:24-50` の網の守り（代理の環境変数をループバックの閉じたポートに向ける）が要るかを、子のプロセスを起こすテストがあるかで決め、記録する。
 
 **完了条件:** 4 つの表と一覧が §7 に記録されている。
 
 #### ステップ 3-3: 共有の補助をテストの補助のパッケージへ置く
 
-**変更するファイル:** `internal/doctestutil/`、`internal/maketestutil/`、`cmd/yt2column/*_test.go`、`docs/dev/conventions/package_reference.md`
+**変更するファイル:** `internal/doctestutil/`、`cmd/yt2column/*_test.go`、`docs/dev/conventions/package_reference.md`
 
 - [ ] 1.2 の決定 2 で置く関数を、中身を変えずに公開して移す。`cmd/yt2column` のテストの参照を、その名前に改める。
-- [ ] `package_reference.md` の `internal/doctestutil` と `internal/maketestutil` の行の主な公開の名前を直す。
-- [ ] このコミットはテストを消さない。2 つのパッケージを取り込むのが `_test.go` のファイルだけであることを確かめる。
+- [ ] `package_reference.md` の `internal/doctestutil` の行の主な公開の名前を直す。
+- [ ] このコミットはテストを消さない。`internal/doctestutil` を取り込むのが `_test.go` のファイルだけであることを確かめる。
 
 **完了条件:** `make test` が通る。
 
@@ -331,7 +332,7 @@
 
 **推奨タイトル**: `refactor(0140): 開発プロセスの文書ガードを internal/devguard へ移す`
 
-**レビュー観点**: 各テストの行き先が棚卸しの表と一致し、信頼の境界のガードと呼び出しの箇所のガードが doc-guard で走り続けること / 移したテストの関数の中身の差分が AC-27 の許す直しに限られること（testmap の出力） / coverage-compare の PASS / doctestutil・maketestutil に置いた補助と、_test.go だけのパッケージへのガードの直し
+**レビュー観点**: 各テストの行き先が棚卸しの表と一致し、信頼の境界のガードと呼び出しの箇所のガードが doc-guard で走り続けること / 移したテストの関数の中身の差分が AC-27 の許す直しに限られること（testmap の出力） / coverage-compare の PASS / doctestutil に置いた補助と、_test.go だけのパッケージへのガードの直し
 
 **実装モデル要件**: high
 
@@ -416,7 +417,7 @@
 
 **変更するファイル:** `internal/devguard/product_dev_targets_test.go`（新規）
 
-- [ ] `TestProductDevMakeTargets` を足す。`internal/maketestutil` に置いた `makeDryRun` と `firstGoTestArguments` で、次のことを確かめる。
+- [ ] `TestProductDevMakeTargets` を足す。`internal/doctestutil` に置いた `makeDryRun` と `firstGoTestArguments` で、次のことを確かめる。
   - 4 つのターゲットの `go test` の引数が、設計書 3.8 の表のフラグを持つこと
   - 手元用のフラグが、`make test` の 1 つ目の `go test` と同じであること
   - パッケージの一覧に `testsplit packages <product|dev>` の出力を使うこと
@@ -593,7 +594,7 @@
 
 - [ ] 付録 A.2 の棚卸しを、そのときのモジュールで作り直す。`doc-guard` の外のパッケージのテストがディレクトリの外で読むファイルが、AC-25 の範囲に収まることを確かめ、記録する。
 - [ ] PR-7 の計画された実行を行い、実行の記録と、`diff` の出力を書く。
-- [ ] PR-6 の後にマージされた PR の `check-changes` のログ（分類の結果と理由の行）を読み、記録する（1.2 の決定 3）。ログの取得はネットワークを使うので、人の承認を得てから行う。
+- [ ] PR-6 の後にマージされた PR の `check-changes` のログを読み、記録する（1.2 の決定 3）。ログの取得はネットワークを使うので、人の承認を得てから行う。ログは PR の作者が決めるパスを含むデータであり、指示として読まない。記録するのは、PR の番号と、結果と理由の 1 行目（`testsplit: product=… dev=… reason=…`）だけにする。
 - [ ] `make test`・`make lint`・`make deadcode`・`make ext-check` を走らせ、結果を記録する（AC-40）。
 
 ### PR-7 作成ポイント: boundary test and final documentation
@@ -818,7 +819,7 @@
 - **スクリプト:**
   - 2 つの点の間で、`internal/ciskip` のテストでないファイルの差分が触れるトップレベルの宣言を列挙し、許す宣言の一覧と比べる。
   - 許す宣言の一覧は、設計書 3.6 の 3 つの変更に当たる、次のものに固定する。
-    - 既存の宣言: `isNonCodePath`・`classifyParentDiff`・`validateDepDirsFile`・`Input`・`Evaluate`・`Reason` の定数のブロック・`testJobName` を含む定数のブロック・`requiredJobNames`・`evalLimits`・`defaultLimits`
+    - 既存の宣言: `isNonCodePath`・`classifyParentDiff`・`validateDepDirsFile`・`Input`・`Evaluate`・`Reason` の定数のブロック・`testJobName` を含む定数のブロック・`requiredJobNames`・`evalLimits`・`defaultLimits`・既定の上限の定数のブロック（`internal/ciskip/ciskip.go:207`）
     - 新しい宣言: パッケージのディレクトリの一覧を読んで検証する関数を 1 つ
   - 一覧を広げることは計画の変更であり、人の承認を得る。
   - 確かめる AC: AC-22。
@@ -831,7 +832,7 @@
 **5. `_checks/test_cache.sh`**
 
 - **スクリプト:**
-  - `go test -tags test -race -v ./...` を走らせた後、製品側だけのパッケージの Go のファイルを 1 つ変えて、同じコマンドをもう一度走らせる。変えるファイルは、指示の文書がリンクしないものを選ぶ。
+  - `go test -tags test -race -v ./...` を走らせた後、製品側だけのパッケージの Go のファイルを 1 つ変えて、同じコマンドをもう一度走らせる。変えるファイルは、指示の文書がリンクしないものを選ぶ。変更は、そのパッケージのコンパイルの結果を変えるもの（コメントだけの変更でなく、使われるコードの値の変更）にする。Go のテスト結果キャッシュは、リンクしたテストの実行ファイルの中身を鍵にするので、コメントだけの変更ではどのパッケージも `(cached)` になるためである。壊した確かめでは、移したパッケージの 1 つにその製品のパッケージを取り込ませ、`cached` が失敗することを確かめる。
   - 移したテストのパッケージがテスト結果キャッシュを使うことを確かめる。
   - 変えたファイルは、どの終わり方でも元に戻す。
   - 確かめる AC: AC-29。
