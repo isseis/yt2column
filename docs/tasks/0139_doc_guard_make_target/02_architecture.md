@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-11-30 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-11-30 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 設計の全体像 (Design Overview)
@@ -142,3 +142,7 @@ N/A: 本番の実行時の処理の流れを足しも変えもしない。`make 
 ## 9. 将来の拡張性 (Future Extensibility)
 
 - 文書ガードの対象を足すときは、Makefile の `DOC_GUARD_PKGS` にパッケージを足す。手順書と CI と `CLAUDE.md` は変えなくてよい。
+
+## 変更履歴
+
+- 2026-11-30 承認（isseis、#1240）

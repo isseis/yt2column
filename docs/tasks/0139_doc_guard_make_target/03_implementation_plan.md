@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-11-30 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-11-30 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 実装の概要 (Implementation Overview)
@@ -201,3 +201,7 @@ Diff record (AC-07):
 
 1. 本 PR（3 つの文書と ADR-0016・ADR-0038 の更新）をレビューし、`/runpr` で承認してマージする。
 2. マージの後、`/runplan 0139` でフェーズ 1 を実装し、実装の PR を開く。
+
+## 変更履歴
+
+- 2026-11-30 承認（isseis、#1240）

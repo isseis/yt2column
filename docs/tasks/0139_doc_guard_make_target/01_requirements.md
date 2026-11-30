@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `simple` |
 | Created | 2026-11-30 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-11-30 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -195,3 +195,7 @@ Makefile に、文書ガードの対象パッケージの一覧 `DOC_GUARD_PKGS`
 - **文書ガード:** 文書を読み、その値や構造をコードや設定と照合する Go のテスト（documentation guard）。CI の `doc-guard` ジョブが走らせる。
 - **ビルドキャッシュ・テスト結果キャッシュ:** Go のツールチェーンが `GOCACHE` に持つキャッシュ。用語集の「キャッシュ」（字幕の保存）とは別のものである。
 - **実時間:** 処理に実際にかかった時間（wall-clock time）。
+
+## 変更履歴
+
+- 2026-11-30 承認（isseis、#1240）
