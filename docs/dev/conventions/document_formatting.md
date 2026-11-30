@@ -34,7 +34,8 @@ a section the change does not touch.
 The exception in "Writing an ADR", its "Format" paragraph, of [adr.md](adr.md)
 applies before these rules: a PR that changes the decision of an ADR written
 before the ADR writing criteria adds the parts that paragraph names and does
-not rewrite the rest of the touched section.
+not have to rewrite the rest of the touched section, while a PR may still
+rewrite the ADR as a whole as an editorial correction.
 
 ## Bold
 
