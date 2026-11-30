@@ -212,6 +212,7 @@ WORK_DIR=$(mktemp -d "${BASE_TMP_NORM}/decide-launcher.XXXXXX" 2>/dev/null) ||
 	fail_build temp-dir "cannot create temporary directory"
 WORK_DIR_REAL=$(cd -- "$WORK_DIR" 2>/dev/null && pwd -P) ||
 	fail_build temp-dir "cannot resolve temporary directory"
+WORK_DIR=$WORK_DIR_REAL
 check_outside_repo "$WORK_DIR_REAL" ||
 	fail_build temp-dir "temporary directory is inside work tree or git directory"
 if ! ( : >"$WORK_DIR/.write-check" ) 2>/dev/null || ! rm -f -- "$WORK_DIR/.write-check" 2>/dev/null; then

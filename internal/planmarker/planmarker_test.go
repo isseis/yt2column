@@ -130,6 +130,7 @@ func TestParseOldValues(t *testing.T) {
 		"| `has space` | `low` |",
 		"| `has\ttab` | `low` |",
 		"| `bad` | `unknown` |",
+		"| ` |",
 		"```markdown",
 		"| `fenced` | `low` |",
 		"```",

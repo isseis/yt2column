@@ -273,15 +273,8 @@ func TestDecideLauncherOfflineAndStdlibOnly(t *testing.T) {
 			t.Errorf("EXTRACT_PATHS mismatch vs ./cmd/decide dependencies: %v", err)
 		}
 
-		// Verify no EmbedFiles, SFiles, CgoFiles, or SysoFiles in extracted packages.
-		cmd := exec.Command("go", append([]string{"list", "-json"}, pkgPatterns...)...) //nolint:gosec // fixed go list inspection of extracted packages
-		cmd.Dir = root
-		cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local", "GOENV=off", "GOFLAGS=", "GOPROXY=off", "GOWORK=off")
-		out, err := cmd.Output()
-		if err != nil {
-			t.Fatalf("go list -json: %v", err)
-		}
-		dec := json.NewDecoder(bytes.NewReader(out))
+		// Verify no EmbedFiles, SFiles, CgoFiles, or SysoFiles in extracted packages
+		// for both darwin and linux targets.
 		type pkgInfo struct {
 			ImportPath string
 			EmbedFiles []string
@@ -289,20 +282,30 @@ func TestDecideLauncherOfflineAndStdlibOnly(t *testing.T) {
 			CgoFiles   []string
 			SysoFiles  []string
 		}
-		seen := 0
-		for dec.More() {
-			var info pkgInfo
-			if err := dec.Decode(&info); err != nil {
-				t.Fatalf("decode go list json: %v", err)
+		for _, goos := range []string{"darwin", "linux"} {
+			cmd := exec.Command("go", append([]string{"list", "-json"}, pkgPatterns...)...) //nolint:gosec // fixed go list inspection of extracted packages
+			cmd.Dir = root
+			cmd.Env = append(os.Environ(), "GOOS="+goos, "GOTOOLCHAIN=local", "GOENV=off", "GOFLAGS=", "GOPROXY=off", "GOWORK=off")
+			out, err := cmd.Output()
+			if err != nil {
+				t.Fatalf("go list -json (GOOS=%s): %v", goos, err)
 			}
-			seen++
-			if len(info.EmbedFiles) > 0 || len(info.SFiles) > 0 || len(info.CgoFiles) > 0 || len(info.SysoFiles) > 0 {
-				t.Errorf("%s has non-Go build inputs (embed=%v s=%v cgo=%v syso=%v)",
-					info.ImportPath, info.EmbedFiles, info.SFiles, info.CgoFiles, info.SysoFiles)
+			dec := json.NewDecoder(bytes.NewReader(out))
+			seen := 0
+			for dec.More() {
+				var info pkgInfo
+				if err := dec.Decode(&info); err != nil {
+					t.Fatalf("decode go list json (GOOS=%s): %v", goos, err)
+				}
+				seen++
+				if len(info.EmbedFiles) > 0 || len(info.SFiles) > 0 || len(info.CgoFiles) > 0 || len(info.SysoFiles) > 0 {
+					t.Errorf("%s (GOOS=%s) has non-Go build inputs (embed=%v s=%v cgo=%v syso=%v)",
+						info.ImportPath, goos, info.EmbedFiles, info.SFiles, info.CgoFiles, info.SysoFiles)
+				}
 			}
-		}
-		if seen != len(pkgPatterns) {
-			t.Fatalf("go list -json returned %d packages, want %d", seen, len(pkgPatterns))
+			if seen != len(pkgPatterns) {
+				t.Fatalf("go list -json (GOOS=%s) returned %d packages, want %d", goos, seen, len(pkgPatterns))
+			}
 		}
 
 		// Verify go.mod has no require directive.
@@ -311,9 +314,9 @@ func TestDecideLauncherOfflineAndStdlibOnly(t *testing.T) {
 			t.Fatalf("read go.mod: %v", err)
 		}
 		for line := range strings.Lines(string(goMod)) {
-			trimmed := strings.TrimSpace(line)
-			if strings.HasPrefix(trimmed, "require ") || trimmed == "require (" || strings.HasPrefix(trimmed, "require(") {
-				t.Errorf("go.mod must have no require directive, found %q", trimmed)
+			fields := strings.Fields(line)
+			if len(fields) > 0 && (fields[0] == "require" || strings.HasPrefix(fields[0], "require(")) {
+				t.Errorf("go.mod must have no require directive, found %q", strings.TrimSpace(line))
 			}
 		}
 	})
@@ -327,14 +330,19 @@ func TestDecideLauncherOfflineAndStdlibOnly(t *testing.T) {
 
 		cloneDir := filepath.Join(t.TempDir(), "clone")
 		origin.git("clone", "-q", "--filter=blob:none", "--no-checkout", "file://"+bare, cloneDir)
-		if err := os.RemoveAll(bare); err != nil {
-			t.Fatal(err)
-		}
 
+		// Keep bare intact so a missing GIT_NO_LAZY_FETCH=1 would lazy-fetch
+		// and succeed, causing this test to fail.
 		cloneFix := &gitFixture{t: t, repo: cloneDir, home: t.TempDir(), tmp: t.TempDir()}
 		res := cloneFix.runLauncher([]string{"--run", "partial-1", origin.commitID, "probe"}, launcherOptions{})
 		if res.code != 2 || res.stdout != "" {
 			t.Errorf("partial clone launcher = %v, want exit 2 and empty stdout", res)
+		}
+
+		// Confirm the bare remote was reachable: plain git without
+		// GIT_NO_LAZY_FETCH=1 succeeds in lazy-fetching the blob.
+		if got := origin.git("-C", cloneDir, "cat-file", "blob", origin.commitID+":go.mod"); !strings.Contains(got, "module ") {
+			t.Fatalf("plain git cat-file without GIT_NO_LAZY_FETCH did not lazy-fetch blob: %q", got)
 		}
 	})
 }
@@ -385,18 +393,50 @@ func TestDecideLauncherTreeIsolation(t *testing.T) {
 		}
 	})
 
-	t.Run("rejects symlink entry in extracted tree", func(t *testing.T) {
+	t.Run("rejects unsafe or incomplete extracted tree", func(t *testing.T) {
 		t.Parallel()
-		f := newTinyDecideFixture(t, "v1")
-		link := filepath.Join(f.repo, "cmd", "decide", "extra.go")
-		if err := os.Symlink("main.go", link); err != nil {
-			t.Fatal(err)
+		cases := []struct {
+			name  string
+			setup func(t *testing.T, f *launcherFixture)
+		}{
+			{
+				name: "symlink entry",
+				setup: func(t *testing.T, f *launcherFixture) {
+					t.Helper()
+					if err := os.Symlink("main.go", filepath.Join(f.repo, "cmd", "decide", "extra.go")); err != nil {
+						t.Fatal(err)
+					}
+					f.commit("add symlink in cmd/decide")
+				},
+			},
+			{
+				name: "forbidden filename character",
+				setup: func(t *testing.T, f *launcherFixture) {
+					t.Helper()
+					f.write("cmd/decide/bad name.go", "package main\n")
+					f.commit("add filename with space in cmd/decide")
+				},
+			},
+			{
+				name: "missing go.mod",
+				setup: func(t *testing.T, f *launcherFixture) {
+					t.Helper()
+					f.git("rm", "-q", "go.mod")
+					f.commit("remove go.mod")
+				},
+			},
 		}
-		f.commit("add symlink in cmd/decide")
-		badCommit := f.rev("HEAD")
-		res := f.runLauncher([]string{"--run", "sym-1", badCommit, "probe"}, launcherOptions{})
-		if res.code != 2 || res.stdout != "" {
-			t.Errorf("symlink tree entry = %v, want exit 2 and empty stdout", res)
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				f := newTinyDecideFixture(t, "v1")
+				tc.setup(t, f)
+				badCommit := f.rev("HEAD")
+				res := f.runLauncher([]string{"--run", "reject-1", badCommit, "probe"}, launcherOptions{})
+				if res.code != 2 || res.stdout != "" {
+					t.Errorf("%s = %v, want exit 2 and empty stdout", tc.name, res)
+				}
+			})
 		}
 	})
 }
@@ -594,6 +634,9 @@ func TestDecideLauncherEnvAndCacheIsolation(t *testing.T) {
 		recentTime := time.Now().Add(-23 * time.Hour)
 
 		expiredDir := filepath.Join(cacheRoot, "expired-run")
+		unremovableDir := filepath.Join(cacheRoot, "unremovable-run")
+		unremovableSub := filepath.Join(unremovableDir, "sub")
+		unremovableFile := filepath.Join(unremovableSub, "locked.txt")
 		recentDir := filepath.Join(cacheRoot, "recent-run")
 		ownDir := filepath.Join(cacheRoot, "current-run")
 		badNameDir := filepath.Join(cacheRoot, "bad name")
@@ -601,10 +644,21 @@ func TestDecideLauncherEnvAndCacheIsolation(t *testing.T) {
 		externalTarget := t.TempDir()
 		symlinkEntry := filepath.Join(cacheRoot, "symlink-run")
 
-		for _, d := range []string{expiredDir, recentDir, ownDir, badNameDir, worldDir} {
+		for _, d := range []string{expiredDir, unremovableDir, unremovableSub, recentDir, ownDir, badNameDir, worldDir} {
 			if err := os.Mkdir(d, 0o700); err != nil {
 				t.Fatal(err)
 			}
+		}
+		if err := os.WriteFile(unremovableFile, []byte("locked"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		// Make unremovableSub read-only so rm -rf fails while unremovableDir itself
+		// passes the owner-only-writable GC check.
+		t.Cleanup(func() {
+			_ = os.Chmod(unremovableSub, 0o700)
+		})
+		if err := os.Chmod(unremovableSub, 0o500); err != nil {
+			t.Fatal(err)
 		}
 		if err := os.Chmod(worldDir, 0o777); err != nil {
 			t.Fatal(err)
@@ -616,8 +670,8 @@ func TestDecideLauncherEnvAndCacheIsolation(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		// Set mtimes: expired/own/badName/world = 25h ago; recent = 23h ago.
-		for _, d := range []string{expiredDir, ownDir, badNameDir, worldDir} {
+		// Set mtimes: expired/unremovable/own/badName/world = 25h ago; recent = 23h ago.
+		for _, d := range []string{expiredDir, unremovableDir, ownDir, badNameDir, worldDir} {
 			if err := os.Chtimes(d, oldTime, oldTime); err != nil {
 				t.Fatal(err)
 			}
@@ -627,12 +681,15 @@ func TestDecideLauncherEnvAndCacheIsolation(t *testing.T) {
 		}
 
 		res := f.runLauncher([]string{"--run", "current-run", f.commitID, "probe"}, launcherOptions{tmpDir: tmpDir})
-		if res.code != 0 || res.stderr != "" {
-			t.Fatalf("GC run = %v, want exit 0", res)
+		if res.code != 0 || res.stderr != "" || !strings.Contains(res.stdout, "tag=gc-v1\n") {
+			t.Fatalf("GC run = %v, want exit 0 with tag=gc-v1 and empty stderr", res)
 		}
 
 		if _, err := os.Stat(expiredDir); !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("expired-run still exists (err=%v), want removed", err)
+		}
+		if _, err := os.Stat(unremovableFile); err != nil {
+			t.Errorf("unremovable-run/sub/locked.txt should still exist after failed rm -rf: %v", err)
 		}
 		for name, p := range map[string]string{
 			"recent-run":  recentDir,
@@ -649,6 +706,28 @@ func TestDecideLauncherEnvAndCacheIsolation(t *testing.T) {
 		}
 		if _, err := os.Stat(filepath.Join(externalTarget, "keep.txt")); err != nil {
 			t.Errorf("symlink target file was removed unexpectedly: %v", err)
+		}
+	})
+
+	t.Run("accepts relative TMPDIR outside repo", func(t *testing.T) {
+		t.Parallel()
+		f := newTinyDecideFixture(t, "reltmp-v1")
+		extTmp := t.TempDir()
+		relTmp, err := filepath.Rel(f.repo, extTmp)
+		if err != nil {
+			t.Fatalf("filepath.Rel: %v", err)
+		}
+		if filepath.IsAbs(relTmp) {
+			t.Fatalf("expected relative path, got %q", relTmp)
+		}
+		res := f.runLauncher([]string{"--run", "reltmp-1", f.commitID, "probe"}, launcherOptions{tmpDir: relTmp})
+		if res.code != 0 || res.stderr != "" || !strings.Contains(res.stdout, "tag=reltmp-v1\n") {
+			t.Fatalf("relative TMPDIR launcher = %v, want exit 0 with tag=reltmp-v1", res)
+		}
+		for _, entry := range listDirNames(extTmp) {
+			if strings.HasPrefix(entry, "decide-launcher.") {
+				t.Errorf("temporary directory %q was not cleaned up under relative TMPDIR", entry)
+			}
 		}
 	})
 }

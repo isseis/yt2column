@@ -462,10 +462,14 @@ func ParseOldValues(contextDoc []byte) OldValues {
 
 func parseOldValueRow(line []byte) (oldVal, newVal string, ok bool) {
 	trimmed := trimSpacesTabs(line)
-	if !bytes.HasPrefix(trimmed, oldRowPrefix) || !bytes.HasSuffix(trimmed, oldRowSuffix) {
+	rest, ok := bytes.CutPrefix(trimmed, oldRowPrefix)
+	if !ok {
 		return "", "", false
 	}
-	inner := trimmed[len(oldRowPrefix) : len(trimmed)-len(oldRowSuffix)]
+	inner, ok := bytes.CutSuffix(rest, oldRowSuffix)
+	if !ok {
+		return "", "", false
+	}
 	oldBytes, newBytes, found := bytes.Cut(inner, oldRowSep)
 	if !found || len(oldBytes) == 0 {
 		return "", "", false

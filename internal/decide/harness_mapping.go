@@ -180,10 +180,14 @@ func parseMappingRow(rowNum int, text []byte, seenPairs map[string]struct{}) (ha
 		}
 		return harnessRow{}, false, nil
 	}
-	if !bytes.HasPrefix(text, mappingRowPrefix) || !bytes.HasSuffix(text, mappingRowSuffix) {
+	rest, ok := bytes.CutPrefix(text, mappingRowPrefix)
+	if !ok {
 		return harnessRow{}, false, fmt.Errorf("%w: malformed Harness model mapping row", errContextDoc)
 	}
-	inner := text[len(mappingRowPrefix) : len(text)-len(mappingRowSuffix)]
+	inner, ok := bytes.CutSuffix(rest, mappingRowSuffix)
+	if !ok {
+		return harnessRow{}, false, fmt.Errorf("%w: malformed Harness model mapping row", errContextDoc)
+	}
 	cells := bytes.Split(inner, mappingCellSep)
 	if len(cells) != mappingColumnCount {
 		return harnessRow{}, false, fmt.Errorf("%w: Harness model mapping row must have 5 columns", errContextDoc)

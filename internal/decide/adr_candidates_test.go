@@ -56,7 +56,7 @@ func TestADRCandidatesOriginMainFixedWhenRefMoves(t *testing.T) {
 	}
 }
 
-func TestADRCandidatesIgnoresReplaceRefAndGraft(t *testing.T) {
+func TestADRCandidatesIgnoresReplaceRefAndAttributes(t *testing.T) {
 	t.Parallel()
 
 	t.Run("ignores refs/replace on origin/main tree", func(t *testing.T) {

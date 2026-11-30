@@ -57,7 +57,7 @@ func runWithErr(ctx context.Context, inv Invocation) (int, error) {
 	}
 	if len(inv.Args) == 0 {
 		err := fmt.Errorf("%w: missing subcommand", errUsage)
-		_, _ = fmt.Fprintf(inv.Stderr, "decide: %v\n", err)
+		_, _ = fmt.Fprintln(inv.Stderr, "decide: missing subcommand")
 		return exitFail, err
 	}
 	switch inv.Args[0] {

@@ -122,8 +122,8 @@ func (f *acFixture) run(bash scriptBash, args []acArg, opts scriptRunOptions) sc
 	if decideRes.stdout != scriptRes.stdout || (decideRes.code == 0) != (scriptRes.code == 0) {
 		f.t.Fatalf("decide.Run mismatch vs adr-correction-candidates.sh:\n  script: %v\n  decide: %v", scriptRes, decideRes)
 	}
-	if scriptRes.code != 0 && decideRes.stderr == "" {
-		f.t.Fatalf("decide.Run failed without diagnostic stderr: %v", decideRes)
+	if (decideRes.stderr == "") != (scriptRes.stderr == "") {
+		f.t.Fatalf("decide.Run stderr presence mismatch vs adr-correction-candidates.sh:\n  script: %v\n  decide: %v", scriptRes, decideRes)
 	}
 	return scriptRes
 }

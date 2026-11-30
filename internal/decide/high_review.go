@@ -343,21 +343,23 @@ func formatSkipOutput(ctx context.Context, g gitClient, doneLine []byte, after [
 	return out.String(), true, nil
 }
 
-func collectImplCoverage(ctx context.Context, g gitClient, commits []string, highPatterns []modelPattern) (covered, tainted map[string]struct{}, err error) {
+func collectImplCoverage(ctx context.Context, g gitClient, commits []string, highPatterns []modelPattern) (covered, tainted map[string]struct{}, parentCounts map[string]int, err error) {
 	covered = map[string]struct{}{}
 	tainted = map[string]struct{}{}
+	parentCounts = make(map[string]int, len(commits))
 	for _, c := range commits {
-		_, lines, readErr := g.readCommit(ctx, c)
+		parents, lines, readErr := g.readCommit(ctx, c)
 		if readErr != nil {
-			return nil, nil, fmt.Errorf("%w: cannot read commit %s", errGit, c)
+			return nil, nil, nil, fmt.Errorf("%w: cannot read commit %s", errGit, c)
 		}
+		parentCounts[c] = parents
 		for _, line := range lines {
 			if err := recordImplLine(ctx, g, line, highPatterns, covered, tainted); err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
 		}
 	}
-	return covered, tainted, nil
+	return covered, tainted, parentCounts, nil
 }
 
 func recordImplLine(ctx context.Context, g gitClient, line []byte, highPatterns []modelPattern, covered, tainted map[string]struct{}) error {
@@ -395,19 +397,15 @@ func recordImplLine(ctx context.Context, g gitClient, line []byte, highPatterns 
 }
 
 func checkAllHighCoverage(ctx context.Context, g gitClient, commits []string, planPath string, highPatterns []modelPattern) (string, error) {
-	covered, tainted, err := collectImplCoverage(ctx, g, commits, highPatterns)
+	covered, tainted, parentCounts, err := collectImplCoverage(ctx, g, commits, highPatterns)
 	if err != nil {
 		return "", err
 	}
 	for _, c := range commits {
-		parents, _, err := g.readCommit(ctx, c)
-		if err != nil {
-			return "", fmt.Errorf("%w: cannot read commit %s", errGit, c)
-		}
-		if parents != 1 {
+		if parentCounts[c] != 1 {
 			return highReviewRunOut, nil
 		}
-		excl, err := isExcludableCommit(ctx, g, c, planPath)
+		excl, err := commitOnlyTouchesPlanOrReadme(ctx, g, c, planPath)
 		if err != nil {
 			return "", err
 		}
@@ -431,8 +429,10 @@ func checkAllHighCoverage(ctx context.Context, g gitClient, commits []string, pl
 func resolveShortCommit(ctx context.Context, g gitClient, prefix string) (string, bool, error) {
 	out, err := g.run(ctx, "rev-parse", "--verify", "--quiet", prefix+"^{commit}")
 	if err != nil {
-		if exitErr, ok := errors.AsType[*cmdrunner.ExitError](err); ok && exitErr.Code == 1 {
-			return "", false, nil
+		if ctx.Err() == nil {
+			if exitErr, ok := errors.AsType[*cmdrunner.ExitError](err); ok && exitErr.Code == 1 {
+				return "", false, nil
+			}
 		}
 		return "", false, fmt.Errorf("%w: rev-parse %s: %w", errGit, prefix, err)
 	}
@@ -451,6 +451,10 @@ func isExcludableCommit(ctx context.Context, g gitClient, commitID, planPath str
 	if parents != 1 {
 		return false, nil
 	}
+	return commitOnlyTouchesPlanOrReadme(ctx, g, commitID, planPath)
+}
+
+func commitOnlyTouchesPlanOrReadme(ctx context.Context, g gitClient, commitID, planPath string) (bool, error) {
 	out, err := g.run(ctx, "diff-tree", "-z", "--no-commit-id", "--name-only", "-r", "--no-renames", commitID)
 	if err != nil {
 		return false, fmt.Errorf("%w: git diff-tree failed for %s", errGit, commitID)
@@ -464,10 +468,14 @@ func isExcludableCommit(ctx context.Context, g gitClient, commitID, planPath str
 }
 
 func isPlanPath(p string) bool {
-	if !strings.HasPrefix(p, planPathPrefix) || !strings.HasSuffix(p, planPathSuffix) {
+	rest, ok := strings.CutPrefix(p, planPathPrefix)
+	if !ok {
 		return false
 	}
-	mid := p[len(planPathPrefix) : len(p)-len(planPathSuffix)]
+	mid, ok := strings.CutSuffix(rest, planPathSuffix)
+	if !ok {
+		return false
+	}
 	return len(mid) > 0 && !strings.Contains(mid, "/")
 }
 

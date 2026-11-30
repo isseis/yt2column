@@ -158,8 +158,9 @@ func TestHighReviewGitExit128IsContractFailure(t *testing.T) {
 func TestHighReviewPartialCloneNoLazyFetch(t *testing.T) {
 	t.Parallel()
 
-	// Create a bare remote repo, clone it with --filter=blob:none, then delete
-	// the remote so any lazy fetch attempt must fail.
+	// Create a bare remote repo and clone it with --filter=blob:none while
+	// keeping the bare remote intact. Without GIT_NO_LAZY_FETCH=1, git would
+	// fetch the missing blobs and high-review would return NONE value-low.
 	origin := newRepoFixture(t)
 	origin.write(contextDocRepoPath, []byte(minimalValidContext))
 	origin.write(testPlanPath, readTestdata(t, "markers_low.md"))
@@ -175,12 +176,6 @@ func TestHighReviewPartialCloneNoLazyFetch(t *testing.T) {
 	// Use origin's helper to run git clone --filter=blob:none --no-checkout.
 	origin.git("clone", "-q", "--filter=blob:none", "--no-checkout", "file://"+bare, cloneDir)
 
-	// Remove the bare remote so any fetch fails, and ensure GIT_NO_LAZY_FETCH=1
-	// stops before trying to reach it.
-	if err := os.RemoveAll(bare); err != nil {
-		t.Fatal(err)
-	}
-
 	var stdout, stderr bytes.Buffer
 	inv := Invocation{
 		OriginMain: mb,
@@ -195,6 +190,26 @@ func TestHighReviewPartialCloneNoLazyFetch(t *testing.T) {
 	code, err := runWithErr(context.Background(), inv)
 	if code != exitOK || stdout.String() != "RUN\n" || err == nil {
 		t.Errorf("partial clone without blob: code=%d stdout=%q err=%v stderr=%q, want exit 0 RUN with error",
+			code, stdout.String(), err, stderr.String())
+	}
+
+	// Confirm the bare remote was reachable: without GIT_NO_LAZY_FETCH=1,
+	// plain git succeeds in lazy-fetching the blob.
+	if got := origin.git("-C", cloneDir, "cat-file", "blob", mb+":"+testPlanPath); !strings.Contains(got, ": low") {
+		t.Fatalf("plain git cat-file without GIT_NO_LAZY_FETCH did not lazy-fetch blob: %q", got)
+	}
+}
+
+func TestHighReviewOverlappingPlanPathRejected(t *testing.T) {
+	t.Parallel()
+
+	// "docs/tasks/03_implementation_plan.md" overlaps planPathPrefix and
+	// planPathSuffix on '/'; it must be rejected cleanly without panicking.
+	f, mb := setupHighReviewRepo(t, readTestdata(t, "markers_low.md"))
+	inv, stdout, stderr := f.inv(mb, "high-review", "docs/tasks/03_implementation_plan.md", "1", mb)
+	code, err := runWithErr(context.Background(), inv)
+	if code != exitOK || stdout.String() != "RUN\n" || !errors.Is(err, errUsage) || stderr.Len() == 0 {
+		t.Errorf("overlapping plan path: code=%d stdout=%q err=%v stderr=%q, want exit 0 RUN with errUsage",
 			code, stdout.String(), err, stderr.String())
 	}
 }

@@ -45,6 +45,7 @@ func TestParseHarnessMapping(t *testing.T) {
 			{"unknown harness", strings.Replace(minimalValidContext, "`OpenCode`", "`Other`", 1)},
 			{"whitespace model", strings.Replace(minimalValidContext, "`DeepSeek`", "`   `", 1)},
 			{"regex dot-star", strings.Replace(minimalValidContext, "`claude-opus-*`", "`.*`", 1)},
+			{"overlapping row delimiters", minimalValidContext + "| |\n"},
 		}
 		for _, tc := range badCases {
 			t.Run(tc.name, func(t *testing.T) {

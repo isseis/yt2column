@@ -92,8 +92,10 @@ func (g gitClient) isAncestor(ctx context.Context, ancestor, descendant string) 
 	if err == nil {
 		return true, nil
 	}
-	if exitErr, ok := errors.AsType[*cmdrunner.ExitError](err); ok && exitErr.Code == 1 {
-		return false, nil
+	if ctx.Err() == nil {
+		if exitErr, ok := errors.AsType[*cmdrunner.ExitError](err); ok && exitErr.Code == 1 {
+			return false, nil
+		}
 	}
 	return false, fmt.Errorf("%w: merge-base --is-ancestor: %w", errGit, err)
 }
