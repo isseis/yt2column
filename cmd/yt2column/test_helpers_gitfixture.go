@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/isseis/yt2column/internal/decide"
 	"github.com/isseis/yt2column/internal/snapshottest"
 )
 
@@ -200,4 +201,40 @@ func (f *gitFixture) runScript(bash scriptBash, script string, args []string, op
 		f.t.Errorf("the script left TMPDIR with %d entries (error %v)", len(entries), err)
 	}
 	return run
+}
+
+// originMainOID returns the object refs/remotes/origin/main names, without
+// peeling it to a commit, or "" when the ref does not exist, so decide.Run
+// checks for itself that origin/main names a commit.
+func (f *gitFixture) originMainOID() string {
+	f.t.Helper()
+	cmd := exec.Command("git", "--no-replace-objects", "rev-parse", "--verify", "--quiet", "refs/remotes/origin/main") //nolint:gosec // git with the test's own arguments
+	cmd.Dir = f.repo
+	cmd.Env = f.env()
+	out, err := cmd.Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// runDecideTool runs decide.Run in this process on the fixture's repository,
+// with originMain as the commit the launcher would resolve and args as the
+// subcommand and its arguments, in opts.dir, with the fixture's PATH, HOME,
+// and TMPDIR. opts.extraEnv and opts.stdin do not reach it: decide reads
+// neither its environment nor standard input.
+func (f *gitFixture) runDecideTool(originMain string, args []string, opts scriptRunOptions) scriptRun {
+	f.t.Helper()
+	var stdout, stderr strings.Builder
+	code := decide.Run(context.Background(), decide.Invocation{
+		OriginMain: originMain,
+		Args:       args,
+		Dir:        filepath.Join(f.repo, filepath.FromSlash(opts.dir)),
+		Path:       os.Getenv("PATH"),
+		Home:       f.home,
+		TmpDir:     f.tmp,
+		Stdout:     &stdout,
+		Stderr:     &stderr,
+	})
+	return scriptRun{code: code, stdout: stdout.String(), stderr: stderr.String()}
 }

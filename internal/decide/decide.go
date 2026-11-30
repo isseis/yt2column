@@ -65,6 +65,8 @@ func runWithErr(ctx context.Context, inv Invocation) (int, error) {
 		return runHighReview(ctx, inv, inv.Args[1:])
 	case "adr-candidates":
 		return runADRCandidates(ctx, inv, inv.Args[1:])
+	case "review-records":
+		return runReviewRecords(ctx, inv, inv.Args[1:])
 	default:
 		err := fmt.Errorf("%w: unknown subcommand %q", errUsage, inv.Args[0])
 		_, _ = fmt.Fprintf(inv.Stderr, "decide: unknown subcommand %q\n", inv.Args[0])

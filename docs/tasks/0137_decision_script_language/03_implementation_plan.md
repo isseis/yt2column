@@ -137,12 +137,12 @@
 
 #### ステップ 2-1: `internal/decide` の `review-records` 実装と一致テスト（設計書 3.2・7.1）
 
-**変更するファイル:** `internal/decide/decide.go`、`internal/decide/review_records.go`（新規）、`internal/decide/review_records_test.go`（新規）、`cmd/yt2column/review_records_test.go`
+**変更するファイル:** `internal/decide/decide.go`、`internal/decide/git.go`、`internal/decide/review_records.go`（新規）、`internal/decide/review_records_test.go`（新規）、`internal/decide/testdata/markers_high_created.md`（新規）、`internal/planmarker/planmarker.go`、`internal/planmarker/planmarker_test.go`、`internal/planmarker/testdata/marker_headings.txt`（新規）、`cmd/yt2column/review_records_test.go`、`cmd/yt2column/test_helpers_gitfixture.go`、`cmd/yt2column/high_review_decision_test.go`、`cmd/yt2column/adr_candidates_docs_test.go`
 
--   [ ] 実装開始時の `origin/main` の `.claude/commands/_lib/review-records.sh` の全モード・規則を確認し、設計書記載との差分があれば本計画に記録する（設計書 3.4）。
--   [ ] `internal/decide/review_records.go` に `coverage`・`unreviewed`・`cross-check`・`fable`（別名）・`review-range` の 5 モードを実装し、冒頭に契約の注記を置く（設計書 3.2.1、決定 17）。`decide.Run` から振り分け、`OriginMain` 固定・replace ref/graft 無視・バイト列比較・git 失敗時の契約エラー（`merge-base --is-ancestor` 終了コード 128 を含む）を守る（AC-10・AC-11・AC-14）。
--   [ ] `internal/decide/review_records_test.go` に境界値・バイト列（不正 UTF-8・CR・64 KiB 超）・部分クローン `GIT_NO_LAZY_FETCH=1`・git 128 失敗・`OriginMain` 固定の単体テストを追加する（設計書 7.1）。
--   [ ] `cmd/yt2column/review_records_test.go` の既存テスト表（`TestReviewRecordsCoverage`・`…Unreviewed`・`…Mode`・`…CrossCheck`・`…FableAlias`・`…ReviewRange`・`TestCrossCheckKindTable`）の各ケースで、`review-records.sh` と `decide.Run` の標準出力・終了コード区分の一致を確かめる検証を足す（AC-08）。
+-   [x] 実装開始時の `origin/main` の `.claude/commands/_lib/review-records.sh` の全モード・規則を確認し、設計書記載との差分があれば本計画に記録する（設計書 3.4）。
+-   [x] `internal/decide/review_records.go` に `coverage`・`unreviewed`・`cross-check`・`fable`（別名）・`review-range` の 5 モードを実装し、冒頭に契約の注記を置く（設計書 3.2.1、決定 17）。`decide.Run` から振り分け、計画書のチェックボックスの印の照合に使う PR マーカーの見出しとチェックボックスのラベルは `internal/planmarker`（`IsMarkerHeading`・`CheckboxLabel`）から読み、`OriginMain` 固定・replace ref/graft 無視・バイト列比較・git 失敗時の契約エラー（`merge-base --is-ancestor` 終了コード 128 を含む）を守る（AC-10・AC-11・AC-14）。
+-   [x] `internal/decide/review_records_test.go` に境界値・バイト列（不正 UTF-8・CR・64 KiB 超）・部分クローン `GIT_NO_LAZY_FETCH=1`・git 128 失敗・`OriginMain` 固定の単体テストを追加する（設計書 7.1）。
+-   [x] `cmd/yt2column/review_records_test.go` の既存テスト表（`TestReviewRecordsCoverage`・`…Unreviewed`・`…Mode`・`…CrossCheck`・`…FableAlias`・`…ReviewRange`・`TestCrossCheckKindTable`）の各ケースで、`review-records.sh` と `decide.Run` の標準出力・終了コード区分の一致を確かめる検証を足す（AC-08）。`decide.Run` を走らせる補助は `cmd/yt2column/test_helpers_gitfixture.go` に 1 つにまとめ、PR-1 の `high_review_decision_test.go`・`adr_candidates_docs_test.go` もそれを使う。
 
 **完了条件:** `make test && make lint && make deadcode` が通る。手順の文書と既存 3 スクリプトは変更しない。
 
@@ -160,10 +160,10 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1246
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 3: 呼び出し元の切り替え・スクリプト削除・規則と文書の更新（PR-3）
 
@@ -312,7 +312,7 @@
 ## 6. 実装チェックリスト (Implementation Checklist)
 
 -   [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3）
--   [ ] PR-2 マージ済み（対象ステップ: 2-1）
+-   [x] PR-2 マージ済み（対象ステップ: 2-1）
 -   [ ] PR-3 マージ済み（対象ステップ: 3-1 / 3-2 / 3-3 / 3-4）
 -   [ ] PR-4 マージ済み（対象ステップ: 4-1 / 4-2）
 
@@ -329,7 +329,7 @@
 | AC-07 | `test` | `cmd/yt2column/high_review_decision_test.go::TestHighReviewDecision`・`adr_candidates_docs_test.go::TestADRCorrectionCandidates`・`review_records_test.go::TestReviewRecords*`（全モードの引数・出力・終了コード契約） | 1, 2, 3 |
 | AC-08 | `test` | PR-1・PR-2 の `cmd/yt2column/high_review_decision_test.go::TestHighReviewDecision`・`adr_candidates_docs_test.go::TestADRCorrectionCandidates`・`review_records_test.go::TestReviewRecords*`・`TestCrossCheckKindTable` 内のスクリプトと `decide.Run` の一致検査 | 1, 2 |
 | AC-09 | `diff` | 下の `Diff record (AC-09)`（呼び出し元 6 文書の差分が 4 種類に限られること） | 3 |
-| AC-10 | `test` | `cmd/yt2column/decide_launcher_test.go::TestDecideLauncherEnvAndCacheIsolation`（`GIT_*` 環境変数隔離）；`internal/decide/high_review_test.go`・`adr_candidates_test.go`・`review_records_test.go`（replace ref・graft・`.gitattributes`・`info/attributes`・`OriginMain` 固定） | 1, 2 |
+| AC-10 | `test` | `cmd/yt2column/decide_launcher_test.go::TestDecideLauncherEnvAndCacheIsolation`（`GIT_*` 環境変数隔離）；`internal/decide/high_review_test.go`・`adr_candidates_test.go`・`review_records_test.go`（replace ref・graft・`.gitattributes`・`info/attributes`・`OriginMain` 固定。`review-records` の replace ref・graft は `cmd/yt2column/review_records_test.go` のスクリプトとの一致の表が確かめる） | 1, 2 |
 | AC-11 | `test` | `internal/planmarker/planmarker_test.go`・`internal/decide/high_review_test.go`・`adr_candidates_test.go`・`review_records_test.go`（不正 UTF-8・CR 行末・64 KiB 超の長い行のバイト列比較） | 1, 2 |
 | AC-12 | `test` / `diff` | `cmd/yt2column/decide_launcher_test.go::TestDecideLauncherExitCodes`（起動/実行失敗・パニック・シグナルの終了コード `2` 正規化）；下の `Diff record (AC-09)` と PR-3 レビュー（呼び出し元での安全側の判定と標準エラー報告の維持） | 1, 3 |
 | AC-13 | `diff` / `manual` | `docs/tasks/0137_decision_script_language/_checks/check-migration-diff.sh` と下の `Diff record (AC-09)`（作業ツリー代替実行やスクリプト残留がないこと）；PR-3 の `dev_tools.md` レビュー | 3 |

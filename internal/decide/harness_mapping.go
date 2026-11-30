@@ -21,6 +21,16 @@ const (
 	asciiPrintableMax      = 0x7E
 )
 
+// The Role and Launch values of the Harness model mapping table the
+// subcommands select rows by.
+const (
+	roleHigh            = "high"
+	roleCrossCheck      = "cross-check"
+	roleCrossCheckLight = "cross-check-light"
+	launchAgent         = "agent"
+	launchNone          = "none"
+)
+
 type mappingTableState int
 
 const (
@@ -223,12 +233,12 @@ func validateMappingRow(row harnessRow, seenPairs map[string]struct{}) error {
 		return fmt.Errorf("%w: unknown Harness in Harness model mapping: %s", errContextDoc, row.harness)
 	}
 	switch row.role {
-	case "high", "standard", "low", "cross-check", "cross-check-light":
+	case roleHigh, "standard", "low", roleCrossCheck, roleCrossCheckLight:
 	default:
 		return fmt.Errorf("%w: unknown Role in Harness model mapping: %s", errContextDoc, row.role)
 	}
 	switch row.launch {
-	case "agent", "swarm", "none":
+	case launchAgent, "swarm", launchNone:
 	default:
 		return fmt.Errorf("%w: unknown Launch in Harness model mapping: %s", errContextDoc, row.launch)
 	}
@@ -244,7 +254,7 @@ func validateMappingRow(row harnessRow, seenPairs map[string]struct{}) error {
 }
 
 func validateMappingPattern(launch, pat string) error {
-	if launch == "none" {
+	if launch == launchNone {
 		if pat != "-" {
 			return fmt.Errorf("%w: Launch none row must have Verification pattern -", errContextDoc)
 		}
@@ -270,7 +280,7 @@ func validateMappingPattern(launch, pat string) error {
 func (m harnessMapping) highAgentPatterns() ([]modelPattern, error) {
 	var pats []modelPattern
 	for _, r := range m.rows {
-		if r.role == "high" && r.launch == "agent" {
+		if r.role == roleHigh && r.launch == launchAgent {
 			pats = append(pats, newModelPattern(r.pattern))
 		}
 	}

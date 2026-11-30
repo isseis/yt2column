@@ -62,12 +62,12 @@ const (
 )
 
 var highReviewGitOverrides = []string{
-	"-c", "core.attributesFile=/dev/null",
+	"-c", cfgNoAttributesFile,
 	"-c", "core.quotePath=true",
-	"-c", "diff.relative=false",
+	"-c", cfgNoRelativeDiff,
 	"-c", "diff.noprefix=false",
 	"-c", "log.showSignature=false",
-	"-c", "advice.graftFileDeprecated=false",
+	"-c", cfgNoGraftAdvice,
 	"-c", "i18n.logOutputEncoding=UTF-8",
 }
 

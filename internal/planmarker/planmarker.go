@@ -338,7 +338,32 @@ func matchesMarkerHeading(line []byte, num string) bool {
 	if !bytes.HasPrefix(rest, []byte(num)) {
 		return false
 	}
-	rest = rest[len(num):]
+	return isMarkerHeadingTail(rest[len(num):])
+}
+
+// IsMarkerHeading reports whether line is the heading of a PR marker of any
+// number: "### PR-", one or more ASCII digits, the marker heading suffix
+// (a space and the plan's "PR checkpoint" word), then ':' or only spaces and
+// tabs to the end of the line.
+//
+// Contract: matches raw bytes exactly (the caller strips a trailing CR); a
+// heading of another level, a number without digits, or other text after the
+// suffix is not a marker heading.
+func IsMarkerHeading(line []byte) bool {
+	rest, ok := bytes.CutPrefix(line, markerHeadingPrefix)
+	if !ok {
+		return false
+	}
+	n := 0
+	for n < len(rest) && rest[n] >= '0' && rest[n] <= '9' {
+		n++
+	}
+	return n > 0 && isMarkerHeadingTail(rest[n:])
+}
+
+// isMarkerHeadingTail reports whether rest, the text after a marker heading's
+// number, is the suffix followed by ':' or only spaces and tabs.
+func isMarkerHeadingTail(rest []byte) bool {
 	if !bytes.HasPrefix(rest, markerHeadingSuffix) {
 		return false
 	}
@@ -558,6 +583,26 @@ func ReadCheckbox(line []byte) (kind Checkbox, mark byte, ok bool) {
 		return CheckboxNone, 0, false
 	}
 	return kind, mark, true
+}
+
+// CheckboxLabel returns a copy of the label text of a PR progress checkbox of
+// kind, the text that follows the checkbox's mark in a plan (for
+// CheckboxPRCreated, the text before ": <PR URL>"), so a caller can compare a
+// line with the label without holding the plan's text itself. It returns nil
+// for CheckboxNone or a value of another kind.
+func CheckboxLabel(kind Checkbox) []byte {
+	switch kind {
+	case CheckboxGreenGate:
+		return bytes.Clone(checkboxGreenGate)
+	case CheckboxPRCreated:
+		return bytes.Clone(checkboxPRCreated)
+	case CheckboxPRMerged:
+		return bytes.Clone(checkboxPRMerged)
+	case CheckboxNextBranch:
+		return bytes.Clone(checkboxNextBranch)
+	default:
+		return nil
+	}
 }
 
 func parseCheckboxPrefix(line []byte) (mark byte, label []byte, ok bool) {

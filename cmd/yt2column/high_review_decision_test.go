@@ -3,8 +3,6 @@
 package main
 
 import (
-	"bytes"
-	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/isseis/yt2column/internal/decide"
 	"github.com/isseis/yt2column/internal/doctestutil"
 	"github.com/isseis/yt2column/internal/snapshottest"
 )
@@ -128,19 +125,7 @@ func (f *hrdFixture) runWithParity(args []string, opts scriptRunOptions) hrdRun 
 
 func (f *hrdFixture) runDecide(args []string, opts scriptRunOptions) scriptRun {
 	f.t.Helper()
-	om := f.tryRevCommit("refs/remotes/origin/main")
-	var stdout, stderr bytes.Buffer
-	code := decide.Run(context.Background(), decide.Invocation{
-		OriginMain: om,
-		Args:       append([]string{"high-review"}, args...),
-		Dir:        filepath.Join(f.repo, filepath.FromSlash(opts.dir)),
-		Path:       os.Getenv("PATH"),
-		Home:       f.home,
-		TmpDir:     f.tmp,
-		Stdout:     &stdout,
-		Stderr:     &stderr,
-	})
-	return scriptRun{code: code, stdout: stdout.String(), stderr: stderr.String()}
+	return f.runDecideTool(f.tryRevCommit("refs/remotes/origin/main"), append([]string{"high-review"}, args...), opts)
 }
 
 func (f *hrdFixture) tryRevCommit(ref string) string {

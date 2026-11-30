@@ -1,0 +1,1870 @@
+// Subcommand review-records reads the review record lines of a branch's
+// commit messages and decides, by fixed rules, what a review gate needs to
+// know.
+//
+// Usage: decide review-records coverage <LAST_REVIEWED> <HEAD> [<PLAN>]
+//        decide review-records unreviewed <HEAD> [<PLAN>]
+//        decide review-records cross-check <ENTRY> <HEAD> <PLAN> [<SIDE>]
+//        decide review-records fable <ENTRY> <HEAD> <PLAN> [<SIDE>]   # migration alias
+//        decide review-records review-range <HEAD> <PLAN> <SIDE>
+//
+// The first argument chooses the mode; any other mode is a failure, which
+// prints nothing on standard output.
+//
+// Mode coverage: whether the local CLI review saw every commit after the last
+// completed manual PR review (.claude/commands/runpr.md, step 3, and
+// .claude/commands/_lib/local-cli-review.md, "Reading the record lines").
+//
+//   Before a PR opens, task-pr-handoff.md Part B step 2.5 calls coverage
+//   with "none" to include the entire branch.
+//
+//   LAST_REVIEWED  the commit of the last completed manual PR review, 40
+//                  hexadecimal characters, or "none" when there is none
+//   HEAD           the PR's head, 40 hexadecimal characters
+//   PLAN           optional: for an implementation PR, the task's
+//                  docs/tasks/<task-dir>/03_implementation_plan.md; an empty
+//                  value reads as no PLAN
+//
+// Output, on standard output:
+//   ALL            every commit judged is known to be seen
+//   PARTIAL <n>    <n> commits are not known to be seen; one line
+//                  "<12-hex-id> <subject>" follows for each, oldest first
+//
+// Contract:
+//   - The commits judged are those of LAST_REVIEWED..HEAD that origin/main
+//     does not reach (origin/main..HEAD when LAST_REVIEWED is "none").
+//     origin/main is Invocation.OriginMain, the commit the launcher resolved;
+//     refs/remotes/origin/main is not read again. A LAST_REVIEWED that is not
+//     an ancestor of HEAD (the history was rewritten, or HEAD went back
+//     behind it) is a failure: the range cannot be judged.
+//   - A commit judged is known to be seen when it is any of:
+//       * empty: one parent, and no difference from it;
+//       * a plan checkbox commit: one parent, changing only PLAN, a regular
+//         file before and after, by marking the PR progress checkboxes (the
+//         "green gate confirmed", "PR created", "PR merged", and "switched to
+//         the next branch" lines) of a PR marker's section, or of the
+//         single-PR record of a plan without markers, the way /runplan and
+//         /runpr mark them (see planMarked below), with the line end (LF or
+//         CRLF) of every kept line unchanged; never with PLAN absent;
+//       * inside the range of a seen-range line ("Local CLI reviewed:") that
+//         passes every check below.
+//     Any other commit, a merge commit included, is not known to be seen.
+//     The "not run" lines neither cancel a seen range nor add to one, so the
+//     mode does not read them.
+//   - A seen-range line counts only when it is a whole line, from the first
+//     column, of the message of a commit in origin/main..HEAD, matching the
+//     form exactly, and when: START and END each resolve to exactly one
+//     commit by its ID prefix and name no ref (refs/heads, refs/tags,
+//     refs/remotes); START is an ancestor of END; END is a proper ancestor
+//     of the commit holding the line; START is the merge-base of origin/main
+//     and HEAD or a commit of origin/main..HEAD; and END is a commit of
+//     origin/main..HEAD. A line that fails a check is ignored; a git step
+//     that fails while checking it is a failure of the mode, never a failed
+//     check.
+//   - Inputs: git's object database and the arguments only; no work tree
+//     file and nothing on standard input. Of the caller's environment only
+//     Invocation's PATH, HOME, and TMPDIR reach git; the caller's GIT_
+//     variables and the global and system git configuration and attributes
+//     change nothing. Commits and blobs are read with plumbing commands
+//     (cat-file, diff-tree --raw, rev-list), so no diff driver, text
+//     conversion, or attribute applies. A submodule's change always counts
+//     (--ignore-submodules=none, so neither .gitmodules nor the
+//     configuration hides one), neither replace refs nor a grafts file are
+//     followed (GIT_NO_REPLACE_OBJECTS, and GIT_GRAFT_FILE set to /dev/null),
+//     and a partial clone's missing object fails instead of being fetched
+//     (GIT_NO_LAZY_FETCH).
+//   - Failure: any failed git step, an argument of another form, or an
+//     origin/main that names no commit prints "PARTIAL" alone (no count), a
+//     diagnostic on standard error, and exits 1. A caller reads a status
+//     other than 0, or a first line of another form, as PARTIAL.
+//   - It uses no network and writes no file.
+//
+// Mode unreviewed: the commits of a PR the local CLI review did not review,
+// for the PR description (.claude/commands/_lib/task-pr-handoff.md, Part B
+// step 3).
+//
+//   HEAD   the commit to be pushed, 40 hexadecimal characters
+//   PLAN   optional, as for coverage
+//
+// unreviewed <HEAD> [<PLAN>] is coverage none <HEAD> [<PLAN>] with two
+// differences, and every other rule, output, and failure as for coverage:
+//   - a seen-range line's START also passes under the widened START check
+//     (the cross-check mode's contract below), so a line read before a merge
+//     of origin/main moved the merge-base still counts;
+//   - a merge commit inside the range of a seen-range line that passes the
+//     checks is known to be seen.
+//
+// Mode cross-check (alias: fable): whether the branch's last cross-check
+// partial review record still covers the branch
+// (.claude/commands/_lib/cross-check-review.md, "The validity decision").
+//
+//   ENTRY  launch (the launch entry) or checkpoint (the checkpoint and the
+//          pre-push entries); it chooses only whether the rule of the
+//          commits after the checkpoint mark applies
+//   HEAD   the branch's head, 40 hexadecimal characters
+//   PLAN   the task's docs/tasks/<task-dir>/03_implementation_plan.md, which
+//          need not exist
+//   SIDE   optional: heavy or light, byte for byte, the side of the PR (the
+//          PR kind of cross-check-review.md); it chooses only which run
+//          records count (below). Leaving it out reads as light, the way the
+//          callers before the side existed are judged; an empty value, any
+//          other value, or a fifth argument is a failure
+//
+// Output, on standard output, the same at either ENTRY:
+//   VALID            the last cross-check record is valid and no merge commit
+//                    after it waits for the merge check
+//   MISSING <START>  it is not, or there is none; the cross-check partial
+//                    review is to see <START>..HEAD (<START> is 40
+//                    hexadecimal characters)
+//   MERGE <n>        the record is valid but for <n> confirmable merge
+//                    commits no merge check record names; one line of the
+//                    merge commit's 40 hexadecimal characters follows for
+//                    each, in the order of git rev-list --reverse
+//                    --topo-order
+//
+// Contract:
+//   - Model pattern validation: in cross-check (and alias fable) and
+//     review-range modes only, read origin/main:.claude/commands/_context.md
+//     and validate its entire "### Harness model mapping" table fail-closed
+//     before judging records. Collect all non-"-" Verification patterns for
+//     Role == cross-check (the heavy role) and Role == cross-check-light (the
+//     light role), both for cross-check run records, and for Role == high
+//     (for merge check run records); an empty set of any of the three is a
+//     failure, and so is a heavy pattern and a light pattern that some model
+//     ID matches both, so a run record's model always names one role (this
+//     check runs whatever the SIDE, in both modes). Match model IDs without
+//     regex or glob evaluation ("." matches only a literal "."; a trailing-*
+//     pattern matches its literal prefix plus a 1..48-char suffix in
+//     [a-z0-9.-]). coverage and unreviewed modes do not read _context.md.
+//   - The widened START check: a range line's START passes it when START is
+//     the merge-base of origin/main and HEAD, a commit of origin/main..HEAD,
+//     or a commit origin/main reaches such that origin/main reaches no
+//     commit of END ^START. Every other check of a seen-range line above
+//     stays. A line read before a merge of origin/main thus keeps counting,
+//     while a range that holds a commit of origin/main is still ignored.
+//   - A cross-check record is a whole line, from the first column, of the
+//     message of a commit in origin/main..HEAD, matching the new
+//     ("Cross-check review:") or legacy ("Fable review:") run or not-run form
+//     exactly (accepting both "wrong-model" and legacy "not-fable"), whose
+//     START and END pass the checks of a seen-range line above under the
+//     widened START check; a record that fails them is ignored. A run record
+//     counts only when its model ID matches a pattern the SIDE accepts from
+//     origin/main's _context.md: at heavy, a Role == cross-check pattern; at
+//     light, or with SIDE left out, a Role == cross-check or Role ==
+//     cross-check-light pattern. A run record of another model is ignored,
+//     and a not-run record counts at every SIDE. The last record is the last
+//     such line of the last commit holding one, in the order of git rev-list
+//     --reverse --topo-order.
+//   - A confirmable merge commit has exactly two parents, the first the
+//     merge-base or a commit of origin/main..HEAD, the second a commit
+//     origin/main reaches. Any other commit with other than one parent is an
+//     unconfirmable merge commit.
+//   - A merge check record is a whole line, from the first column, of the
+//     message of a commit Q in origin/main..HEAD, matching the run (any model
+//     ID matching a Role == high pattern from origin/main's _context.md) or
+//     the not-run form (accepting both "wrong-model" and legacy "not-opus")
+//     exactly. It names the merge commit M of its 40 hexadecimal characters
+//     only when M is a commit of origin/main..HEAD, a confirmable merge
+//     commit, and a proper ancestor of Q; a line naming anything else (no
+//     object, an object that is not a commit, another commit) names nothing
+//     and is not a failure. Every such line of the branch is read, not only
+//     the last.
+//   - The last record, with END and the commit H holding it, is judged on
+//     every commit of HEAD ^END that origin/main does not reach. A commit
+//     with one parent is covered when it is any of:
+//       1. without content: it changes nothing, or only README.en.md (a
+//          regular file before and after), or only PLAN by marking its
+//          checkboxes as a plan checkbox commit does above, or those two
+//          together;
+//       2. a fix of the same run: an ancestor of H (H included) inside the
+//          range of a seen-range line or of a not-run line ("Local CLI
+//          review: not run <START12>..<END12> (...)") of H's message, the
+//          line passing the checks of a seen-range line above, under the
+//          widened START check, with H as the commit holding it;
+//       3. at ENTRY checkpoint only: a commit after the last commit K of
+//          origin/main..HEAD whose message holds the line "Cross-check
+//          review: checkpoint" or legacy "Fable review: checkpoint", unless
+//          a commit of HEAD ^K ^origin/main holds a line starting
+//          "Implementation model: " (any such line counts, so reading more
+//          lines only turns the rule off);
+//       4. a fix of a merge check: for a commit Q whose merge check record
+//          names M, a descendant of M (M excluded) and an ancestor of Q (Q
+//          included) inside the range of a seen-range line of Q's message
+//          that passes the checks under the widened START check; a not-run
+//          line's range does not count.
+//     A confirmable merge commit is confirmed when a merge check record
+//     names it, and otherwise waits for the merge check. Every other commit,
+//     a commit with one parent no rule covers or an unconfirmable merge
+//     commit, invalidates the record.
+//   - The result: MISSING <START> when a commit invalidates the record; else
+//     MERGE <n> when a confirmable merge commit waits for the merge check;
+//     else VALID.
+//   - START of MISSING is the merge-base of origin/main and HEAD when there
+//     is no record, or when HEAD ^END ^origin/main holds a commit with other
+//     than one parent (a confirmed one included). Otherwise it is the first
+//     parent of the first commit, in git rev-list --reverse --topo-order,
+//     that invalidates the record; when that parent is neither the
+//     merge-base nor a commit of origin/main..HEAD, START is the merge-base.
+//   - Inputs, environment, and plumbing are as for coverage.
+//   - Failure: any failed git step, an argument of another form, an
+//     origin/main that names no commit, or a missing or malformed
+//     origin/main:.claude/commands/_context.md prints "MISSING" alone, a
+//     diagnostic on standard error, and exits 1. A caller reads a status
+//     other than 0, or a first line of another form, as MISSING from the
+//     merge-base.
+//
+// Mode review-range: whether the standalone cross-check command
+// (.claude/commands/crosscheck.md) is to review the branch, and from where.
+//
+//   HEAD   as for cross-check
+//   PLAN   as for cross-check
+//   SIDE   heavy or light, byte for byte, as for cross-check, but required
+//
+// Output, on standard output:
+//   SKIP             the last record counted is a run record, and the
+//                    cross-check mode at ENTRY launch with the same HEAD,
+//                    PLAN, and SIDE prints VALID or MERGE: no review is
+//                    needed
+//   REVIEW <START>   any other case; the review is to see <START>..HEAD
+//                    (<START> is 40 hexadecimal characters)
+//
+// Contract:
+//   - The records counted, the last record, and the judgment are those of
+//     the cross-check mode at ENTRY launch with SIDE (one function judges
+//     for both modes, so SKIP agrees with that judgment): a commit after a
+//     checkpoint mark invalidates the record as any other commit does.
+//   - START is the END of the last run record counted, except that it is
+//     the merge-base of origin/main and HEAD when there is no run record
+//     counted, when HEAD ^END ^origin/main holds a commit with other than
+//     one parent, or when a not-run record counted after that run record has
+//     a START that is neither END nor a descendant of END. So the range holds
+//     every branch commit after the last run record, and every branch commit
+//     of the range of each not-run record after it; after a merge of
+//     origin/main the range starts at the merge-base, as the cross-check
+//     mode's MISSING does, so the whole PR is seen without the changes main
+//     brought in. The START of the cross-check mode's MISSING is not used
+//     otherwise, because a range from it can leave out a not-run record's
+//     range.
+//   - Inputs, environment, and plumbing are as for cross-check.
+//   - Failure: any failure of the cross-check mode, or an argument of
+//     another form (other than three arguments, SIDE missing or of another
+//     value), prints "FAIL" alone, a diagnostic on standard error, and exits
+//     1. A caller reads a status other than 0, or a first line of another
+//     form, as a failure of the judgment.
+//
+// Where the rules are defined. The command documents define the record
+// lines and what is done with the result, and those definitions win over
+// this file: the seen-range and not-run lines' forms in
+// .claude/commands/_lib/local-cli-review.md, step 7, the cross-check
+// records', the checkpoint mark's, and the merge check records' forms and
+// the validity rules in .claude/commands/_lib/cross-check-review.md ("Record
+// lines" and "The validity decision"), the form of the "PR created" line in
+// .claude/commands/runplan.md, step 5a (AFTER_CREATE), and the rules that
+// turn the coverage result into a decision in .claude/commands/runpr.md,
+// step 3. When they disagree, this subcommand is fixed. The coverage judging
+// rules themselves (which commits are judged, which count as seen, and the
+// checks on a seen-range line's START and END) are defined by this header,
+// on the basis of the design of task 0098
+// (docs/tasks/0098_fable_partial_review/02_architecture.md, 3.6.1), the two
+// differences of unreviewed on the basis of the design of task 0114
+// (docs/tasks/0114_fable_record_after_merge/02_architecture.md, 3.2), and
+// the review-range mode's SKIP and START on the basis of the design of task
+// 0131 (docs/tasks/0131_cross_check_light_role/02_architecture.md, 3.4); no
+// command document restates them. A change to them changes this header and
+// the tests in internal/decide and cmd/yt2column/review_records_test.go
+// together.
+//
+// Plan text: the heading and checkbox texts the plan checkbox rule compares
+// with come from internal/planmarker, which holds the plan's Japanese
+// literals (CLAUDE.md, "Go Idioms").
+
+package decide
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/isseis/yt2column/internal/planmarker"
+)
+
+const (
+	reviewRecordsStderrPrefix = "review-records: "
+	modeCrossCheck            = "cross-check"
+	lastReviewedNone          = "none"
+	coverageMinArgs           = 2
+	coverageMaxArgs           = 3
+	unreviewedMinArgs         = 1
+	unreviewedMaxArgs         = 2
+	crossCheckMinArgs         = 3
+	crossCheckMaxArgs         = 4
+	reviewRangeArgs           = 3
+	// maxOverlapLenDiff is the largest difference between the lengths of two
+	// trailing-* prefixes for which a suffix of 1 to 48 characters after the
+	// shorter one can still reach past the longer one.
+	maxOverlapLenDiff = maxSuffixLen - 1
+	mergeParentCount  = 2
+)
+
+var reviewRecordsGitOverrides = []string{
+	"-c", cfgNoAttributesFile,
+	"-c", "core.quotePath=true",
+	"-c", cfgNoRelativeDiff,
+	"-c", "diff.noprefix=false",
+	"-c", "color.ui=false",
+	"-c", "log.showSignature=false",
+	"-c", cfgNoGraftAdvice,
+	"-c", "i18n.logOutputEncoding=UTF-8",
+}
+
+// The record-line forms the subcommand reads (the command documents named in
+// the header define them).
+var (
+	seenPrefix              = []byte("Local CLI reviewed: ")
+	seenSuffix              = []byte(" (coderabbit)")
+	localNotRunPrefix       = []byte("Local CLI review: not run ")
+	crossCheckRunPrefixes   = [][]byte{[]byte("Cross-check review: run "), []byte("Fable review: run ")}
+	crossCheckNotRunPrefix  = [][]byte{[]byte("Cross-check review: not run "), []byte("Fable review: not run ")}
+	crossCheckNotRunReasons = []string{"no-target", "unavailable", "timeout", "wrong-model", "not-fable", "unreadable", "agent-cannot-call"}
+	mergeRunPrefix          = []byte("Merge check: run ")
+	mergeNotRunPrefix       = []byte("Merge check: not run ")
+	mergeNotRunReasons      = []string{"unavailable", "timeout", "wrong-model", "not-opus", "unreadable", "agent-cannot-call"}
+	checkpointLine          = []byte("Cross-check review: checkpoint")
+	legacyCheckpointLine    = []byte("Fable review: checkpoint")
+	implementationPrefix    = []byte("Implementation model: ")
+	modifiedRegularMeta     = []byte(":100644 100644 ")
+	readmeEnPathBytes       = []byte(readmeEnPath)
+	chapterSixPrefix        = []byte("## 6")
+	prURLPrefix             = []byte("https://github.com/")
+	prURLPull               = []byte("/pull/")
+)
+
+// rrFailOut is the fail-closed output of each mode; a mode of another form
+// prints nothing.
+func rrFailOut(mode string) string {
+	switch mode {
+	case "coverage", "unreviewed":
+		return "PARTIAL\n"
+	case modeCrossCheck, "fable":
+		return "MISSING\n"
+	case "review-range":
+		return "FAIL\n"
+	default:
+		return ""
+	}
+}
+
+func runReviewRecords(ctx context.Context, inv Invocation, args []string) (int, error) {
+	mode := ""
+	if len(args) > 0 {
+		mode = args[0]
+	}
+	out, err := evalReviewRecords(ctx, inv, mode, args)
+	if err != nil {
+		_, _ = fmt.Fprintf(inv.Stderr, "%s%s\n", reviewRecordsStderrPrefix, errMsg(err))
+		_, _ = fmt.Fprint(inv.Stdout, rrFailOut(mode))
+		return exitFail, err
+	}
+	_, _ = fmt.Fprint(inv.Stdout, out)
+	return exitOK, nil
+}
+
+func evalReviewRecords(ctx context.Context, inv Invocation, mode string, args []string) (string, error) {
+	switch mode {
+	case "coverage":
+		return rrCoverage(ctx, inv, args[1:])
+	case "unreviewed":
+		return rrUnreviewed(ctx, inv, args[1:])
+	case modeCrossCheck, "fable":
+		return rrCrossCheck(ctx, inv, mode, args[1:])
+	case "review-range":
+		return rrReviewRange(ctx, inv, args[1:])
+	default:
+		name := mode
+		if name == "" {
+			name = "(none)"
+		}
+		return "", fmt.Errorf("%w: unknown mode: %s", errUsage, name)
+	}
+}
+
+// validateOptionalPlan checks PLAN when it is not empty.
+func validateOptionalPlan(plan string) error {
+	if plan != "" && !isPlanPath(plan) {
+		return fmt.Errorf("%w: PLAN is not docs/tasks/<task-dir>/03_implementation_plan.md", errUsage)
+	}
+	return nil
+}
+
+func rrCoverage(ctx context.Context, inv Invocation, args []string) (string, error) {
+	if len(args) != coverageMinArgs && len(args) != coverageMaxArgs {
+		return "", fmt.Errorf("%w: coverage expects 2 or 3 arguments, got %d", errUsage, len(args))
+	}
+	last, head := args[0], args[1]
+	plan := ""
+	if len(args) == coverageMaxArgs {
+		plan = args[2]
+	}
+	if last != lastReviewedNone && !isHex40(last) {
+		return "", fmt.Errorf("%w: LAST_REVIEWED is neither none nor 40 hexadecimal characters", errUsage)
+	}
+	if !isHex40(head) {
+		return "", fmt.Errorf("%w: HEAD is not 40 hexadecimal characters", errUsage)
+	}
+	if err := validateOptionalPlan(plan); err != nil {
+		return "", err
+	}
+	s, err := loadBranch(ctx, inv, head, plan)
+	if err != nil {
+		return "", err
+	}
+	excluded := []string{"^" + s.originMain}
+	if last != lastReviewedNone {
+		t, err := s.objectType(ctx, last)
+		if err != nil || t != objectCommit {
+			return "", fmt.Errorf("%w: LAST_REVIEWED names no commit", errUsage)
+		}
+		anc, err := s.g.isAncestor(ctx, last, head)
+		if err != nil {
+			return "", err
+		}
+		if !anc {
+			return "", fmt.Errorf("%w: LAST_REVIEWED is not an ancestor of HEAD", errUsage)
+		}
+		excluded = append(excluded, "^"+last)
+	}
+	judged, err := s.g.revList(ctx, append([]string{"--reverse", head}, excluded...)...)
+	if err != nil {
+		return "", err
+	}
+	return s.judgeSeen(ctx, judged, false)
+}
+
+func rrUnreviewed(ctx context.Context, inv Invocation, args []string) (string, error) {
+	if len(args) != unreviewedMinArgs && len(args) != unreviewedMaxArgs {
+		return "", fmt.Errorf("%w: unreviewed expects 1 or 2 arguments, got %d", errUsage, len(args))
+	}
+	head := args[0]
+	plan := ""
+	if len(args) == unreviewedMaxArgs {
+		plan = args[1]
+	}
+	if !isHex40(head) {
+		return "", fmt.Errorf("%w: HEAD is not 40 hexadecimal characters", errUsage)
+	}
+	if err := validateOptionalPlan(plan); err != nil {
+		return "", err
+	}
+	s, err := loadBranch(ctx, inv, head, plan)
+	if err != nil {
+		return "", err
+	}
+	judged, err := s.g.revList(ctx, "--reverse", head, "^"+s.originMain)
+	if err != nil {
+		return "", err
+	}
+	return s.judgeSeen(ctx, judged, true)
+}
+
+// side is the PR's side for the cross-check run records: which roles' model
+// IDs a run record may name. sideOmitted reads as sideLight.
+type side int
+
+const (
+	sideOmitted side = iota
+	sideHeavy
+	sideLight
+)
+
+func parseSide(s string) (side, bool) {
+	switch s {
+	case "heavy":
+		return sideHeavy, true
+	case "light":
+		return sideLight, true
+	default:
+		return sideOmitted, false
+	}
+}
+
+func rrCrossCheck(ctx context.Context, inv Invocation, mode string, args []string) (string, error) {
+	if len(args) != crossCheckMinArgs && len(args) != crossCheckMaxArgs {
+		return "", fmt.Errorf("%w: %s expects 3 or 4 arguments, got %d", errUsage, mode, len(args))
+	}
+	entry, head, plan := args[0], args[1], args[2]
+	if entry != "launch" && entry != "checkpoint" {
+		return "", fmt.Errorf("%w: ENTRY is neither launch nor checkpoint", errUsage)
+	}
+	sd := sideOmitted
+	if len(args) == crossCheckMaxArgs {
+		var ok bool
+		if sd, ok = parseSide(args[3]); !ok {
+			return "", fmt.Errorf("%w: SIDE is neither heavy nor light", errUsage)
+		}
+	}
+	if !isHex40(head) {
+		return "", fmt.Errorf("%w: HEAD is not 40 hexadecimal characters", errUsage)
+	}
+	if !isPlanPath(plan) {
+		return "", fmt.Errorf("%w: PLAN is not docs/tasks/<task-dir>/03_implementation_plan.md", errUsage)
+	}
+	j, err := judgeCrossCheck(ctx, inv, entry == "checkpoint", head, plan, sd)
+	if err != nil {
+		return "", err
+	}
+	switch j.result {
+	case judgedMissing:
+		return "MISSING " + j.start + "\n", nil
+	case judgedMerge:
+		var out strings.Builder
+		out.WriteString("MERGE " + strconv.Itoa(len(j.unconfirmed)) + "\n")
+		for _, c := range j.unconfirmed {
+			out.WriteString(c + "\n")
+		}
+		return out.String(), nil
+	case judgedValid:
+		return "VALID\n", nil
+	default:
+		return "", fmt.Errorf("%w: unexpected judgment", errUsage)
+	}
+}
+
+func rrReviewRange(ctx context.Context, inv Invocation, args []string) (string, error) {
+	if len(args) != reviewRangeArgs {
+		return "", fmt.Errorf("%w: review-range expects 3 arguments, got %d", errUsage, len(args))
+	}
+	head, plan := args[0], args[1]
+	if !isHex40(head) {
+		return "", fmt.Errorf("%w: HEAD is not 40 hexadecimal characters", errUsage)
+	}
+	if !isPlanPath(plan) {
+		return "", fmt.Errorf("%w: PLAN is not docs/tasks/<task-dir>/03_implementation_plan.md", errUsage)
+	}
+	sd, ok := parseSide(args[2])
+	if !ok {
+		return "", fmt.Errorf("%w: SIDE is neither heavy nor light", errUsage)
+	}
+	j, err := judgeCrossCheck(ctx, inv, false, head, plan, sd)
+	if err != nil {
+		return "", err
+	}
+	if j.lastKind == recordRun && (j.result == judgedValid || j.result == judgedMerge) {
+		return "SKIP\n", nil
+	}
+	start, err := j.reviewStart(ctx)
+	if err != nil {
+		return "", err
+	}
+	return "REVIEW " + start + "\n", nil
+}
+
+// rrCommit is one commit object as the subcommand reads it: parents are the
+// parents git reads (<id>^1, <id>^2), and parentLines counts every "parent"
+// header line, the count the commit's kind (one parent or a merge) is judged
+// by; see readCommitObject.
+type rrCommit struct {
+	parents     []string
+	parentLines int
+	lines       [][]byte
+}
+
+// single reports whether the commit has one parent, and returns it; a
+// commit with one parent line that git reads no parent of fails.
+func (c rrCommit) single() (string, bool, error) {
+	if c.parentLines != 1 {
+		return "", false, nil
+	}
+	if len(c.parents) != 1 {
+		return "", false, fmt.Errorf("%w: cannot read a parent", errGit)
+	}
+	return c.parents[0], true, nil
+}
+
+// rrState is the branch a mode judges: origin/main, HEAD, their merge-base,
+// the commits of origin/main..HEAD, and every ref name (so a record line's
+// ID prefix that names a ref is rejected).
+type rrState struct {
+	g          gitClient
+	originMain string
+	head       string
+	mergeBase  string
+	plan       string
+	refs       map[string]struct{}
+	branch     map[string]struct{}
+	branchList []string
+	commits    map[string]rrCommit
+}
+
+// loadBranch enters the top of the work tree from inv.Dir and reads, for
+// head, the branch the modes judge.
+func loadBranch(ctx context.Context, inv Invocation, head, plan string) (*rrState, error) {
+	env := gitEnv(inv)
+	probe := newGitClient(inv.Dir, env, reviewRecordsGitOverrides)
+	top, err := probe.topLevel(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("%w: not inside a git work tree", errGit)
+	}
+	s := &rrState{
+		g:       newGitClient(top, env, reviewRecordsGitOverrides),
+		head:    head,
+		plan:    plan,
+		commits: map[string]rrCommit{},
+	}
+	if !isHex40(inv.OriginMain) {
+		return nil, fmt.Errorf("%w: origin/main does not name a commit", errGit)
+	}
+	if s.originMain, err = s.g.verifyCommit(ctx, inv.OriginMain); err != nil {
+		return nil, fmt.Errorf("%w: origin/main does not name a commit", errGit)
+	}
+	if t, err := s.objectType(ctx, head); err != nil || t != objectCommit {
+		return nil, fmt.Errorf("%w: HEAD names no commit", errGit)
+	}
+	refsOut, err := s.g.run(ctx, "for-each-ref", "--format=%(refname)")
+	if err != nil {
+		return nil, fmt.Errorf("%w: git for-each-ref failed", errGit)
+	}
+	s.refs = map[string]struct{}{}
+	for ref := range bytes.SplitSeq(bytes.TrimSuffix(refsOut, []byte("\n")), []byte("\n")) {
+		s.refs[string(ref)] = struct{}{}
+	}
+	if s.mergeBase, err = s.g.mergeBase(ctx, s.originMain, head); err != nil {
+		return nil, fmt.Errorf("%w: origin/main and HEAD have no merge-base", errGit)
+	}
+	if s.branchList, err = s.g.revList(ctx, head, "^"+s.originMain); err != nil {
+		return nil, fmt.Errorf("%w: git rev-list of the branch failed", errGit)
+	}
+	s.branch = toSet(s.branchList)
+	return s, nil
+}
+
+func toSet(ids []string) map[string]struct{} {
+	set := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		set[id] = struct{}{}
+	}
+	return set
+}
+
+func (s *rrState) inBranch(id string) bool {
+	_, ok := s.branch[id]
+	return ok
+}
+
+// objectType returns the type git cat-file -t prints for name.
+func (s *rrState) objectType(ctx context.Context, name string) (string, error) {
+	out, err := s.g.run(ctx, "cat-file", "-t", name)
+	if err != nil {
+		return "", fmt.Errorf("%w: cat-file -t %s: %w", errGit, name, err)
+	}
+	return strings.TrimSuffix(string(out), "\n"), nil
+}
+
+// commit reads (once) the commit object id.
+func (s *rrState) commit(ctx context.Context, id string) (rrCommit, error) {
+	if c, ok := s.commits[id]; ok {
+		return c, nil
+	}
+	parents, parentLines, lines, err := s.g.readCommitObject(ctx, id)
+	if err != nil {
+		return rrCommit{}, fmt.Errorf("%w: cannot read a commit message", errGit)
+	}
+	c := rrCommit{parents: parents, parentLines: parentLines, lines: lines}
+	s.commits[id] = c
+	return c, nil
+}
+
+// resolve12 returns the one commit whose ID starts with prefix, which must
+// name no ref; ok is false otherwise. The prefix is never resolved as a name,
+// so a ref whose name looks like an ID cannot stand in for the commit.
+func (s *rrState) resolve12(ctx context.Context, prefix string) (string, bool, error) {
+	for _, ref := range []string{"refs/heads/" + prefix, "refs/tags/" + prefix, "refs/remotes/" + prefix, "refs/" + prefix} {
+		if _, named := s.refs[ref]; named {
+			return "", false, nil
+		}
+	}
+	out, err := s.g.run(ctx, "rev-parse", "--disambiguate="+prefix)
+	if err != nil {
+		return "", false, fmt.Errorf("%w: rev-parse --disambiguate: %w", errGit, err)
+	}
+	found := ""
+	for object := range strings.FieldsSeq(string(out)) {
+		t, err := s.objectType(ctx, object)
+		if err != nil {
+			return "", false, err
+		}
+		if t != objectCommit {
+			continue
+		}
+		if found != "" {
+			return "", false, nil
+		}
+		found = object
+	}
+	return found, found != "", nil
+}
+
+// checkedRange returns the commits the 12-hex prefixes start12 and end12 of a
+// line in the message of commit holder name, and whether the line passes the
+// checks of a seen-range line; with widen, START passes the widened START
+// check instead (the cross-check mode's contract).
+func (s *rrState) checkedRange(ctx context.Context, holder, start12, end12 string, widen bool) (start, end string, ok bool, err error) {
+	if start, ok, err = s.resolve12(ctx, start12); err != nil || !ok {
+		return "", "", false, err
+	}
+	if end, ok, err = s.resolve12(ctx, end12); err != nil || !ok {
+		return "", "", false, err
+	}
+	if ok, err = s.g.isAncestor(ctx, start, end); err != nil || !ok {
+		return "", "", false, err
+	}
+	if end == holder {
+		return "", "", false, nil
+	}
+	if ok, err = s.g.isAncestor(ctx, end, holder); err != nil || !ok {
+		return "", "", false, err
+	}
+	if !s.inBranch(end) {
+		return "", "", false, nil
+	}
+	if start == s.mergeBase || s.inBranch(start) {
+		return start, end, true, nil
+	}
+	// Widened: a START behind a merge of origin/main passes only when the
+	// range holds no commit origin/main reaches, so a range made after the
+	// merge, which holds main's commits, is still ignored.
+	if !widen {
+		return "", "", false, nil
+	}
+	if ok, err = s.g.isAncestor(ctx, start, s.originMain); err != nil || !ok {
+		return "", "", false, err
+	}
+	all, err := s.revCount(ctx, end, "^"+start)
+	if err != nil {
+		return "", "", false, err
+	}
+	inside, err := s.revCount(ctx, end, "^"+start, "^"+s.originMain)
+	if err != nil {
+		return "", "", false, err
+	}
+	if all != inside {
+		return "", "", false, nil
+	}
+	return start, end, true, nil
+}
+
+func (s *rrState) revCount(ctx context.Context, args ...string) (string, error) {
+	out, err := s.g.run(ctx, append([]string{"rev-list", "--count"}, args...)...)
+	if err != nil {
+		return "", fmt.Errorf("%w: git rev-list --count: %w", errGit, err)
+	}
+	return strings.TrimSuffix(string(out), "\n"), nil
+}
+
+// rangeCommits returns the commits of end ^start.
+func (s *rrState) rangeCommits(ctx context.Context, start, end string) ([]string, error) {
+	ids, err := s.g.revList(ctx, end, "^"+start)
+	if err != nil {
+		return nil, fmt.Errorf("%w: git rev-list of a range failed", errGit)
+	}
+	return ids, nil
+}
+
+// judgeSeen prints the result of coverage for the commits judged, oldest
+// first. widen chooses the two points where unreviewed differs: the widened
+// START check, and a merge commit inside a seen range is seen.
+func (s *rrState) judgeSeen(ctx context.Context, judged []string, widen bool) (string, error) {
+	seen, err := s.seenCommits(ctx, widen)
+	if err != nil {
+		return "", err
+	}
+
+	var unseen []string
+	for _, id := range judged {
+		c, err := s.commit(ctx, id)
+		if err != nil {
+			return "", err
+		}
+		parent, single, err := c.single()
+		if err != nil {
+			return "", err
+		}
+		if _, isSeen := seen[id]; isSeen && (widen || single) {
+			continue
+		}
+		if single {
+			known, err := s.knownSeenSingle(ctx, id, parent)
+			if err != nil {
+				return "", err
+			}
+			if known {
+				continue
+			}
+		}
+		unseen = append(unseen, id)
+	}
+
+	if len(unseen) == 0 {
+		return "ALL\n", nil
+	}
+	var out strings.Builder
+	out.WriteString("PARTIAL " + strconv.Itoa(len(unseen)) + "\n")
+	for _, id := range unseen {
+		line, err := s.g.run(ctx, "log", "-1", "--no-show-signature", "--format=%h %s", "--abbrev=12", id)
+		if err != nil {
+			return "", fmt.Errorf("%w: git log failed", errGit)
+		}
+		out.Write(bytes.TrimRight(line, "\n"))
+		out.WriteByte('\n')
+	}
+	return out.String(), nil
+}
+
+// seenCommits returns every commit inside the range of a seen-range line of
+// a branch commit that passes the checks (widen: under the widened START
+// check).
+func (s *rrState) seenCommits(ctx context.Context, widen bool) (map[string]struct{}, error) {
+	seen := map[string]struct{}{}
+	for _, holder := range s.branchList {
+		c, err := s.commit(ctx, holder)
+		if err != nil {
+			return nil, err
+		}
+		for _, line := range c.lines {
+			start12, end12, ok := parseSeenLine(line)
+			if !ok {
+				continue
+			}
+			start, end, ok, err := s.checkedRange(ctx, holder, start12, end12, widen)
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				continue
+			}
+			ids, err := s.rangeCommits(ctx, start, end)
+			if err != nil {
+				return nil, err
+			}
+			for _, id := range ids {
+				seen[id] = struct{}{}
+			}
+		}
+	}
+	return seen, nil
+}
+
+// knownSeenSingle reports whether a commit with the one parent is empty or a
+// plan checkbox commit.
+func (s *rrState) knownSeenSingle(ctx context.Context, id, parent string) (bool, error) {
+	empty, err := s.emptyCommit(ctx, id, parent)
+	if err != nil || empty {
+		return empty, err
+	}
+	return s.checkboxOnly(ctx, id, parent)
+}
+
+// diffTreeArgs are the options every diff-tree the subcommand runs shares.
+var diffTreeArgs = []string{"diff-tree", "-r", "--raw", "--no-renames", "--ignore-submodules=none", "--no-commit-id"}
+
+// emptyCommit reports whether commit id has no difference from its parent.
+func (s *rrState) emptyCommit(ctx context.Context, id, parent string) (bool, error) {
+	out, err := s.g.run(ctx, append(append([]string{}, diffTreeArgs...), "-z", parent, id)...)
+	if err != nil {
+		return false, fmt.Errorf("%w: git diff-tree failed", errGit)
+	}
+	return len(out) == 0, nil
+}
+
+// checkboxOnly reports whether commit id, with parent, changes PLAN only by
+// the markings planMarked describes: its only difference is PLAN, a regular
+// file (mode 100644) before and after, modified in place.
+func (s *rrState) checkboxOnly(ctx context.Context, id, parent string) (bool, error) {
+	if s.plan == "" {
+		return false, nil
+	}
+	out, err := s.g.run(ctx, append(append([]string{}, diffTreeArgs...), "-z", "--no-abbrev", parent, id)...)
+	if err != nil {
+		return false, fmt.Errorf("%w: git diff-tree failed", errGit)
+	}
+	entries := splitNullTerminated(out)
+	if len(entries) != 2 || !isModifiedRegularMeta(entries[0]) || string(entries[1]) != s.plan {
+		return false, nil
+	}
+	return s.planMarked(ctx, id, parent)
+}
+
+// contentless reports whether commit id, with parent, has no content for
+// the cross-check record: it changes nothing, or only README.en.md, or only
+// PLAN by the markings planMarked describes, or those two, each a regular
+// file modified in place. The raw diff is read without -z, so git quotes a
+// path holding a tab, a newline, or a byte core.quotePath quotes, and such a
+// path matches neither name.
+func (s *rrState) contentless(ctx context.Context, id, parent string) (bool, error) {
+	out, err := s.g.run(ctx, append(append([]string{}, diffTreeArgs...), "--no-abbrev", parent, id)...)
+	if err != nil {
+		return false, fmt.Errorf("%w: git diff-tree failed", errGit)
+	}
+	planChanged := false
+	for line := range bytes.SplitSeq(out, []byte("\n")) {
+		if len(line) == 0 {
+			continue
+		}
+		meta, path, _ := bytes.Cut(line, []byte("\t"))
+		if !isModifiedRegularMeta(meta) {
+			return false, nil
+		}
+		switch {
+		case bytes.Equal(path, readmeEnPathBytes):
+		case s.plan != "" && string(path) == s.plan:
+			planChanged = true
+		default:
+			return false, nil
+		}
+	}
+	if !planChanged {
+		return true, nil
+	}
+	return s.planMarked(ctx, id, parent)
+}
+
+// isModifiedRegularMeta reports whether meta is the raw diff header of a
+// regular file (mode 100644) modified in place:
+// ":100644 100644 <40-hex> <40-hex> M".
+func isModifiedRegularMeta(meta []byte) bool {
+	rest, ok := bytes.CutPrefix(meta, modifiedRegularMeta)
+	if !ok || len(rest) != hex40Len+1+hex40Len+2 {
+		return false
+	}
+	return isHex40(string(rest[:hex40Len])) && rest[hex40Len] == ' ' &&
+		isHex40(string(rest[hex40Len+1:2*hex40Len+1])) && string(rest[2*hex40Len+1:]) == " M"
+}
+
+// planRegion is where a plan line lies for the PR progress checkboxes.
+type planRegion int
+
+const (
+	// regionOther is any line outside a PR marker's section and the
+	// checklist chapter, a line inside a fenced code block, and every
+	// heading and fence line.
+	regionOther planRegion = iota
+	// regionMarker is a line of a PR marker's section.
+	regionMarker
+	// regionChecklist is a line of the checklist chapter (## 6) of a plan
+	// without PR markers.
+	regionChecklist
+)
+
+// planLine is one line of a plan as planMarked compares it.
+type planLine struct {
+	region planRegion
+	cr     bool
+	text   []byte
+}
+
+func (a planLine) equal(b planLine) bool {
+	return a.region == b.region && a.cr == b.cr && bytes.Equal(a.text, b.text)
+}
+
+// readPlanLines reads the plan blob at rev:PLAN line by line. A section runs
+// from its heading to the next heading of any level
+// (.claude/commands/_context.md, "PR marker conventions", part 2). An
+// unclosed fence returns ok false.
+func (s *rrState) readPlanLines(ctx context.Context, rev string) (lines []planLine, ok bool, err error) {
+	blob, err := s.g.catFileBlob(ctx, rev, s.plan)
+	if err != nil {
+		return nil, false, err
+	}
+	doc, unclosed := planmarker.Lines(blob)
+	if unclosed {
+		return nil, false, nil
+	}
+	region := regionOther
+	markers := 0
+	lines = make([]planLine, len(doc))
+	for i, l := range doc {
+		text := l.Text()
+		lines[i] = planLine{region: regionOther, cr: l.HasCR(), text: text}
+		if l.Fenced() {
+			continue
+		}
+		if isHeadingLine(text) {
+			region = regionOther
+			switch {
+			case planmarker.IsMarkerHeading(text):
+				region = regionMarker
+				markers++
+			case isChapterSix(text):
+				region = regionChecklist
+			}
+			continue
+		}
+		lines[i].region = region
+	}
+	if markers > 0 {
+		for i := range lines {
+			if lines[i].region == regionChecklist {
+				lines[i].region = regionOther
+			}
+		}
+	}
+	return lines, true, nil
+}
+
+// isChapterSix reports whether a heading line is "## 6" followed by '.', a
+// space, or a tab.
+func isChapterSix(line []byte) bool {
+	rest, ok := bytes.CutPrefix(line, chapterSixPrefix)
+	return ok && len(rest) > 0 && (rest[0] == '.' || rest[0] == ' ' || rest[0] == '\t')
+}
+
+// planMarked reports whether PLAN, a regular file in commit id and in its
+// parent, changes only by marking its PR progress checkboxes:
+//   - in place, in a PR marker's section or the single-PR record, with the
+//     same list prefix before and after (see markedLine);
+//   - or by adding, in the checklist chapter of a plan without PR markers,
+//     a checked "PR created" line with its URL followed by an unchecked "PR
+//     merged" line (runplan.md step 8).
+//
+// Every line kept, the marked ones included, keeps its line end, so a commit
+// that also rewrites line ends is not one.
+func (s *rrState) planMarked(ctx context.Context, id, parent string) (bool, error) {
+	before, ok, err := s.readPlanLines(ctx, parent)
+	if err != nil || !ok {
+		return false, err
+	}
+	after, ok, err := s.readPlanLines(ctx, id)
+	if err != nil || !ok {
+		return false, err
+	}
+	return linesMarked(before, after), nil
+}
+
+// linesMarked compares the lines of the plan before and after a commit by
+// planMarked's rule.
+func linesMarked(before, after []planLine) bool {
+	if len(after) == len(before) {
+		changed := 0
+		for i := range before {
+			a, b := before[i], after[i]
+			if a.region != b.region || a.cr != b.cr {
+				return false
+			}
+			if bytes.Equal(a.text, b.text) {
+				continue
+			}
+			if a.region == regionOther || !markedLine(a.text, b.text) {
+				return false
+			}
+			changed++
+		}
+		return changed > 0
+	}
+	if len(after) != len(before)+2 {
+		return false
+	}
+	k := 0
+	for k < len(before) && before[k].equal(after[k]) {
+		k++
+	}
+	if after[k].region != regionChecklist || after[k+1].region != regionChecklist {
+		return false
+	}
+	if !isCreatedRecordLine(after[k].text) || !isMergedUncheckedLine(after[k+1].text) {
+		return false
+	}
+	for i := k; i < len(before); i++ {
+		if !before[i].equal(after[i+2]) {
+			return false
+		}
+	}
+	return true
+}
+
+// markedLine reports whether the old line a becomes the new line b by a
+// marking, keeping the list prefix ("-" and one or more spaces) and exactly
+// one space after the checkbox:
+//   - the "green gate confirmed" box from "[ ]" to "[x]", the rest of the
+//     line unchanged (runplan.md step 5a);
+//   - the "PR created" box from "[ ]" to "[x]" with ": <PR URL>" appended
+//     (runplan.md step 5a);
+//   - the "PR merged" box from "[ ]" to "[x]" (runpr.md);
+//   - the "switched to the next branch" box from "[ ]" to "[x]" or "[-]",
+//     the rest of the line unchanged (runpr.md).
+func markedLine(a, b []byte) bool {
+	if len(a) == 0 || a[0] != '-' {
+		return false
+	}
+	i := 1
+	for i < len(a) && a[i] == ' ' {
+		i++
+	}
+	if i == 1 || !bytes.HasPrefix(a[i:], []byte("[ ] ")) || !bytes.HasPrefix(b, a[:i]) {
+		return false
+	}
+	ta, tb := a[i:], b[i:]
+	label := ta[len("[ ] "):]
+	rest := ta[len("[ ]"):]
+	switch {
+	case bytes.HasPrefix(label, planmarker.CheckboxLabel(planmarker.CheckboxGreenGate)):
+		return bytes.Equal(tb, concat([]byte("[x]"), rest))
+	case bytes.Equal(label, planmarker.CheckboxLabel(planmarker.CheckboxPRCreated)):
+		url, ok := bytes.CutPrefix(tb, concat([]byte("[x] "), label, []byte(": ")))
+		return ok && isPRURL(url)
+	case bytes.Equal(label, planmarker.CheckboxLabel(planmarker.CheckboxPRMerged)):
+		return bytes.Equal(tb, concat([]byte("[x] "), label))
+	case bytes.HasPrefix(label, planmarker.CheckboxLabel(planmarker.CheckboxNextBranch)):
+		return bytes.Equal(tb, concat([]byte("[x]"), rest)) || bytes.Equal(tb, concat([]byte("[-]"), rest))
+	default:
+		return false
+	}
+}
+
+// isCreatedRecordLine reports whether line is the checked "PR created" line
+// of a single-PR record: "- [x] ", the label, ": ", and the PR URL.
+func isCreatedRecordLine(line []byte) bool {
+	url, ok := bytes.CutPrefix(line, concat([]byte("- [x] "), planmarker.CheckboxLabel(planmarker.CheckboxPRCreated), []byte(": ")))
+	return ok && isPRURL(url)
+}
+
+// isMergedUncheckedLine reports whether line is the unchecked "PR merged"
+// line of a single-PR record.
+func isMergedUncheckedLine(line []byte) bool {
+	return bytes.Equal(line, concat([]byte("- [ ] "), planmarker.CheckboxLabel(planmarker.CheckboxPRMerged)))
+}
+
+// isPRURL reports whether url is
+// https://github.com/<owner>/<repo>/pull/<number>, the owner and the repository
+// each one or more of [A-Za-z0-9_.-] and the number one or more ASCII digits.
+func isPRURL(url []byte) bool {
+	rest, ok := bytes.CutPrefix(url, prURLPrefix)
+	if !ok {
+		return false
+	}
+	for range 2 {
+		n := 0
+		for n < len(rest) && isRepoNameChar(rest[n]) {
+			n++
+		}
+		if n == 0 || n == len(rest) || rest[n] != '/' {
+			return false
+		}
+		rest = rest[n+1:]
+	}
+	digits, ok := bytes.CutPrefix(rest, prURLPull[1:])
+	if !ok {
+		return false
+	}
+	tail, ok := consumeDigits(digits)
+	return ok && len(tail) == 0
+}
+
+func isRepoNameChar(c byte) bool {
+	return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '-'
+}
+
+// concat joins parts into a new slice.
+func concat(parts ...[]byte) []byte {
+	return bytes.Join(parts, nil)
+}
+
+// recordKind is the kind of the last cross-check record counted.
+type recordKind int
+
+const (
+	recordNone recordKind = iota
+	recordRun
+	recordNotRun
+)
+
+// judgment is the cross-check mode's result.
+type judgment int
+
+const (
+	judgedMissing judgment = iota
+	judgedMerge
+	judgedValid
+)
+
+// crossCheckJudgment is what judgeCrossCheck decides for a branch; the
+// cross-check and review-range modes both read it, so the review-range
+// mode's SKIP agrees with the launch judgment.
+type crossCheckJudgment struct {
+	s           *rrState
+	result      judgment
+	start       string   // the START of MISSING
+	unconfirmed []string // the merge commits of MERGE
+	lastKind    recordKind
+	lastRunEnd  string   // the END of the last run record counted, or ""
+	notRunAfter []string // the START of each not-run record counted after that run record
+}
+
+// rrPatterns are the Verification patterns of origin/main's Harness model
+// mapping table the cross-check records are judged with.
+type rrPatterns struct {
+	heavy, light, high []modelPattern
+}
+
+// loadHarnessPatterns reads origin/main:.claude/commands/_context.md (a
+// regular file), validates its entire Harness model mapping table
+// fail-closed, and collects the heavy (cross-check), light
+// (cross-check-light), and high patterns.
+func (s *rrState) loadHarnessPatterns(ctx context.Context) (rrPatterns, error) {
+	exists, mode, err := s.g.checkRegularFile(ctx, s.originMain, contextDocRepoPath)
+	switch {
+	case err != nil && exists:
+		return rrPatterns{}, fmt.Errorf("%w: origin/main:%s is not a regular file (mode %s)", errContextDoc, contextDocRepoPath, mode)
+	case err != nil:
+		return rrPatterns{}, fmt.Errorf("%w: cannot inspect origin/main tree for _context.md", errContextDoc)
+	case !exists:
+		return rrPatterns{}, fmt.Errorf("%w: cannot read origin/main:%s", errContextDoc, contextDocRepoPath)
+	}
+	contextDoc, err := s.g.catFileBlob(ctx, s.originMain, contextDocRepoPath)
+	if err != nil {
+		return rrPatterns{}, fmt.Errorf("%w: cannot read origin/main:%s", errContextDoc, contextDocRepoPath)
+	}
+	mapping, err := parseHarnessMapping(contextDoc)
+	if err != nil {
+		return rrPatterns{}, err
+	}
+	var p rrPatterns
+	var heavyRaw, lightRaw []string
+	for _, r := range mapping.rows {
+		if r.pattern == "-" {
+			continue
+		}
+		switch r.role {
+		case roleCrossCheck:
+			p.heavy = append(p.heavy, newModelPattern(r.pattern))
+			heavyRaw = append(heavyRaw, r.pattern)
+		case roleCrossCheckLight:
+			p.light = append(p.light, newModelPattern(r.pattern))
+			lightRaw = append(lightRaw, r.pattern)
+		case roleHigh:
+			p.high = append(p.high, newModelPattern(r.pattern))
+		}
+	}
+	switch {
+	case len(p.heavy) == 0:
+		return rrPatterns{}, fmt.Errorf("%w: no cross-check verification pattern in Harness model mapping", errContextDoc)
+	case len(p.high) == 0:
+		return rrPatterns{}, fmt.Errorf("%w: no high-role verification pattern in Harness model mapping", errContextDoc)
+	case len(p.light) == 0:
+		return rrPatterns{}, fmt.Errorf("%w: no cross-check-light verification pattern in Harness model mapping", errContextDoc)
+	}
+	for _, h := range heavyRaw {
+		for _, l := range lightRaw {
+			if patternsOverlap(h, l) {
+				return rrPatterns{}, fmt.Errorf("%w: cross-check and cross-check-light verification patterns can match one model ID: %s, %s", errContextDoc, h, l)
+			}
+		}
+	}
+	return p, nil
+}
+
+// patternsOverlap reports whether some model ID matches both validated
+// patterns a and b under modelPattern.matches' rules, without regex or glob
+// evaluation. Two literals overlap when they are equal; a literal and a
+// trailing-* pattern when the pattern matches the literal; two trailing-*
+// patterns when one prefix starts with the other and the longer one is at
+// most 47 characters longer, so a suffix of 1 to 48 characters can follow
+// the shorter prefix. Validated patterns hold only [a-z0-9.-] besides the
+// trailing *, so every extra character is a valid suffix character.
+func patternsOverlap(a, b string) bool {
+	pa, pb := newModelPattern(a), newModelPattern(b)
+	switch {
+	case pa.isWild && pb.isWild:
+		short, long := pa.prefix, pb.prefix
+		if len(short) > len(long) {
+			short, long = long, short
+		}
+		return strings.HasPrefix(long, short) && len(long)-len(short) <= maxOverlapLenDiff
+	case pa.isWild:
+		return pa.matches(b)
+	case pb.isWild:
+		return pb.matches(a)
+	default:
+		return a == b
+	}
+}
+
+// runRecordAccepted reports whether a cross-check run record's model ID
+// counts at sd: at heavy, a heavy pattern; at light or omitted, a heavy or a
+// light pattern.
+func (p rrPatterns) runRecordAccepted(model string, sd side) bool {
+	if matchesAnyPattern(model, p.heavy) {
+		return true
+	}
+	return sd != sideHeavy && matchesAnyPattern(model, p.light)
+}
+
+// judgeCrossCheck judges the branch at head by the rules of the cross-check
+// mode's contract; checkpoint chooses the rule of the commits after the
+// checkpoint mark.
+func judgeCrossCheck(ctx context.Context, inv Invocation, checkpoint bool, head, plan string, sd side) (*crossCheckJudgment, error) {
+	s, err := loadBranch(ctx, inv, head, plan)
+	if err != nil {
+		return nil, err
+	}
+	pats, err := s.loadHarnessPatterns(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ordered, err := s.g.revList(ctx, "--reverse", "--topo-order", head, "^"+s.originMain)
+	if err != nil {
+		return nil, err
+	}
+	j := &crossCheckJudgment{s: s}
+	recEnd, recHolder, err := j.lastRecord(ctx, ordered, pats, sd)
+	if err != nil {
+		return nil, err
+	}
+	if recHolder == "" {
+		j.result, j.start = judgedMissing, s.mergeBase
+		return j, nil
+	}
+	covered, err := s.fixesOfRecord(ctx, recHolder)
+	if err != nil {
+		return nil, err
+	}
+	if checkpoint {
+		afterMark, err := s.afterCheckpointMark(ctx, ordered)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range afterMark {
+			covered[c] = struct{}{}
+		}
+	}
+	confirmed, err := s.mergeChecks(ctx, ordered, pats, covered)
+	if err != nil {
+		return nil, err
+	}
+	return j, j.judgeAfterRecord(ctx, recEnd, covered, confirmed)
+}
+
+// lastRecord finds the last cross-check (or legacy Fable) record whose range
+// and model pass the checks, and returns its END and the commit holding it
+// ("" when there is none). It also sets the last kind, the END of the last
+// run record, and the START of each not-run record after it.
+func (j *crossCheckJudgment) lastRecord(ctx context.Context, ordered []string, pats rrPatterns, sd side) (recEnd, recHolder string, err error) {
+	s := j.s
+	for _, holder := range ordered {
+		c, err := s.commit(ctx, holder)
+		if err != nil {
+			return "", "", err
+		}
+		for _, line := range c.lines {
+			start12, end12, kind, ok := parseCrossCheckRecord(line, pats, sd)
+			if !ok {
+				continue
+			}
+			start, end, ok, err := s.checkedRange(ctx, holder, start12, end12, true)
+			if err != nil {
+				return "", "", err
+			}
+			if !ok {
+				continue
+			}
+			recEnd, recHolder, j.lastKind = end, holder, kind
+			if kind == recordRun {
+				j.lastRunEnd, j.notRunAfter = end, nil
+			} else {
+				j.notRunAfter = append(j.notRunAfter, start)
+			}
+		}
+	}
+	return recEnd, recHolder, nil
+}
+
+// fixesOfRecord returns every commit inside a seen-range or not-run line of
+// the record's own commit holder (rule 2).
+func (s *rrState) fixesOfRecord(ctx context.Context, holder string) (map[string]struct{}, error) {
+	fixes := map[string]struct{}{}
+	c, err := s.commit(ctx, holder)
+	if err != nil {
+		return nil, err
+	}
+	for _, line := range c.lines {
+		start12, end12, ok := parseSeenLine(line)
+		if !ok {
+			start12, end12, ok = parseLocalNotRunLine(line)
+		}
+		if !ok {
+			continue
+		}
+		start, end, ok, err := s.checkedRange(ctx, holder, start12, end12, true)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			continue
+		}
+		ids, err := s.rangeCommits(ctx, start, end)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range ids {
+			fixes[id] = struct{}{}
+		}
+	}
+	return fixes, nil
+}
+
+// afterCheckpointMark returns the commits after the last checkpoint mark
+// (rule 3), or none when there is no mark or one of them holds an
+// implementation record.
+func (s *rrState) afterCheckpointMark(ctx context.Context, ordered []string) ([]string, error) {
+	mark := ""
+	for _, holder := range ordered {
+		c, err := s.commit(ctx, holder)
+		if err != nil {
+			return nil, err
+		}
+		if slices.ContainsFunc(c.lines, func(l []byte) bool {
+			return bytes.Equal(l, checkpointLine) || bytes.Equal(l, legacyCheckpointLine)
+		}) {
+			mark = holder
+		}
+	}
+	if mark == "" {
+		return nil, nil
+	}
+	after, err := s.g.revList(ctx, s.head, "^"+mark, "^"+s.originMain)
+	if err != nil {
+		return nil, fmt.Errorf("%w: git rev-list after the mark failed", errGit)
+	}
+	for _, id := range after {
+		c, err := s.commit(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if slices.ContainsFunc(c.lines, func(l []byte) bool { return bytes.HasPrefix(l, implementationPrefix) }) {
+			return nil, nil
+		}
+	}
+	return after, nil
+}
+
+// mergeChecks returns every merge commit a merge check record names, and adds
+// to covered every commit rule 4 covers.
+func (s *rrState) mergeChecks(ctx context.Context, ordered []string, pats rrPatterns, covered map[string]struct{}) (map[string]struct{}, error) {
+	confirmed := map[string]struct{}{}
+	for _, holder := range ordered {
+		named, err := s.namedMerges(ctx, holder, pats)
+		if err != nil {
+			return nil, err
+		}
+		if len(named) == 0 {
+			continue
+		}
+		for _, m := range named {
+			confirmed[m] = struct{}{}
+		}
+		if err := s.mergeFixes(ctx, holder, named, covered); err != nil {
+			return nil, err
+		}
+	}
+	return confirmed, nil
+}
+
+// namedMerges returns the merge commits the merge check records of holder's
+// message name, in the order of the lines.
+func (s *rrState) namedMerges(ctx context.Context, holder string, pats rrPatterns) ([]string, error) {
+	c, err := s.commit(ctx, holder)
+	if err != nil {
+		return nil, err
+	}
+	var named []string
+	for _, line := range c.lines {
+		m, ok := parseMergeCheckRecord(line, pats)
+		// Only a branch commit can be named. The branch lists commits only,
+		// so a name of no object, or of another object, names nothing;
+		// testing it before any lookup keeps a name the repository lacks
+		// from making git fetch it (a partial clone's lazy fetch).
+		if !ok || !s.inBranch(m) || m == holder {
+			continue
+		}
+		anc, err := s.g.isAncestor(ctx, m, holder)
+		if err != nil {
+			return nil, err
+		}
+		if !anc {
+			continue
+		}
+		conf, err := s.confirmable(ctx, m)
+		if err != nil {
+			return nil, err
+		}
+		if conf {
+			named = append(named, m)
+		}
+	}
+	return named, nil
+}
+
+// mergeFixes adds to covered every commit inside a seen-range line of
+// holder's message that descends from a merge commit of named and is an
+// ancestor of holder (rule 4). The merge commit itself is inside its own
+// descendants' test, but it has two parents, which no rule of one-parent
+// commits covers.
+func (s *rrState) mergeFixes(ctx context.Context, holder string, named []string, covered map[string]struct{}) error {
+	c, err := s.commit(ctx, holder)
+	if err != nil {
+		return err
+	}
+	for _, line := range c.lines {
+		start12, end12, ok := parseSeenLine(line)
+		if !ok {
+			continue
+		}
+		start, end, ok, err := s.checkedRange(ctx, holder, start12, end12, true)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			continue
+		}
+		ids, err := s.rangeCommits(ctx, start, end)
+		if err != nil {
+			return err
+		}
+		for _, id := range ids {
+			fix, err := s.descendsFromNamed(ctx, id, holder, named)
+			if err != nil {
+				return err
+			}
+			if fix {
+				covered[id] = struct{}{}
+			}
+		}
+	}
+	return nil
+}
+
+func (s *rrState) descendsFromNamed(ctx context.Context, id, holder string, named []string) (bool, error) {
+	for _, m := range named {
+		fromM, err := s.g.isAncestor(ctx, m, id)
+		if err != nil {
+			return false, err
+		}
+		if !fromM {
+			continue
+		}
+		toHolder, err := s.g.isAncestor(ctx, id, holder)
+		if err != nil {
+			return false, err
+		}
+		if toHolder {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// confirmable reports whether commit id is a confirmable merge commit:
+// exactly two parents, the first the merge-base or a branch commit, the
+// second a commit origin/main reaches. Only for such a merge commit can the
+// merge check take the changes made by hand and the changes main brought in;
+// any other is judged like a commit with content.
+func (s *rrState) confirmable(ctx context.Context, id string) (bool, error) {
+	c, err := s.commit(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	if c.parentLines != mergeParentCount || len(c.parents) != mergeParentCount {
+		return false, nil
+	}
+	first, second := c.parents[0], c.parents[1]
+	if first != s.mergeBase && !s.inBranch(first) {
+		return false, nil
+	}
+	return s.g.isAncestor(ctx, second, s.originMain)
+}
+
+// judgeAfterRecord judges every commit of HEAD ^END that origin/main does
+// not reach and sets the result.
+func (j *crossCheckJudgment) judgeAfterRecord(ctx context.Context, recEnd string, covered, confirmed map[string]struct{}) error {
+	s := j.s
+	judged, err := s.g.revList(ctx, "--reverse", "--topo-order", s.head, "^"+recEnd, "^"+s.originMain)
+	if err != nil {
+		return err
+	}
+	invalid := ""
+	invalidParents := []string(nil)
+	merged := false
+	for _, id := range judged {
+		c, err := s.commit(ctx, id)
+		if err != nil {
+			return err
+		}
+		parent, single, err := c.single()
+		if err != nil {
+			return err
+		}
+		if single {
+			ok, err := s.coveredSingle(ctx, id, parent, covered)
+			if err != nil {
+				return err
+			}
+			if ok {
+				continue
+			}
+		} else {
+			merged = true
+			conf, err := s.confirmable(ctx, id)
+			if err != nil {
+				return err
+			}
+			if conf {
+				if _, ok := confirmed[id]; !ok {
+					j.unconfirmed = append(j.unconfirmed, id)
+				}
+				continue
+			}
+		}
+		if invalid == "" {
+			invalid, invalidParents = id, c.parents
+		}
+	}
+
+	switch {
+	case invalid != "":
+		j.result = judgedMissing
+		// After a merge, a range from the record would hold the changes main
+		// brought in, so the cross-check partial review sees the whole PR.
+		j.start = s.mergeBase
+		if !merged && len(invalidParents) > 0 {
+			// With no merge commit after END, the commits after it form one
+			// line of single parents down to END, so this parent is END or a
+			// commit after it, both branch commits; the check is defensive.
+			if p := invalidParents[0]; p == s.mergeBase || s.inBranch(p) {
+				j.start = p
+			}
+		}
+	case len(j.unconfirmed) > 0:
+		j.result = judgedMerge
+	default:
+		j.result = judgedValid
+	}
+	return nil
+}
+
+// coveredSingle reports whether a commit with the one parent is covered by
+// rule 1 (without content) or by a commit set of rules 2 to 4.
+func (s *rrState) coveredSingle(ctx context.Context, id, parent string, covered map[string]struct{}) (bool, error) {
+	if _, ok := covered[id]; ok {
+		return true, nil
+	}
+	return s.contentless(ctx, id, parent)
+}
+
+// reviewStart returns the START of the review-range mode's REVIEW: the END
+// of the last run record counted, unless a commit after it has other than
+// one parent, or a not-run record after it starts outside END and its
+// descendants; the merge-base otherwise.
+func (j *crossCheckJudgment) reviewStart(ctx context.Context) (string, error) {
+	s := j.s
+	start := j.lastRunEnd
+	if start == "" {
+		return s.mergeBase, nil
+	}
+	after, err := s.g.revList(ctx, s.head, "^"+start, "^"+s.originMain)
+	if err != nil {
+		return "", fmt.Errorf("%w: git rev-list after the run record failed", errGit)
+	}
+	for _, id := range after {
+		c, err := s.commit(ctx, id)
+		if err != nil {
+			return "", err
+		}
+		if c.parentLines != 1 {
+			return s.mergeBase, nil
+		}
+	}
+	for _, notRunStart := range j.notRunAfter {
+		anc, err := s.g.isAncestor(ctx, start, notRunStart)
+		if err != nil {
+			return "", fmt.Errorf("%w: git merge-base --is-ancestor failed", errGit)
+		}
+		if !anc {
+			return s.mergeBase, nil
+		}
+	}
+	return start, nil
+}
+
+// lineReader consumes a record line from its start, byte for byte.
+type lineReader struct{ rest []byte }
+
+func (r *lineReader) lit(s []byte) bool {
+	rest, ok := bytes.CutPrefix(r.rest, s)
+	if ok {
+		r.rest = rest
+	}
+	return ok
+}
+
+func (r *lineReader) str(s string) bool { return r.lit([]byte(s)) }
+
+// hex reads n lowercase hexadecimal characters.
+func (r *lineReader) hex(n int) (string, bool) {
+	if len(r.rest) < n {
+		return "", false
+	}
+	for _, c := range r.rest[:n] {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return "", false
+		}
+	}
+	h := string(r.rest[:n])
+	r.rest = r.rest[n:]
+	return h, true
+}
+
+// rangeIDs reads "<12-hex>..<12-hex>".
+func (r *lineReader) rangeIDs() (start12, end12 string, ok bool) {
+	if start12, ok = r.hex(shortCommitLen); !ok || !r.str("..") {
+		return "", "", false
+	}
+	end12, ok = r.hex(shortCommitLen)
+	return start12, end12, ok
+}
+
+func (r *lineReader) digits() bool {
+	rest, ok := consumeDigits(r.rest)
+	r.rest = rest
+	return ok
+}
+
+// oneOf reads one of words.
+func (r *lineReader) oneOf(words []string) bool {
+	return slices.ContainsFunc(words, r.str)
+}
+
+// untilSemicolon reads one or more bytes other than ';'.
+func (r *lineReader) untilSemicolon() ([]byte, bool) {
+	n := bytes.IndexByte(r.rest, ';')
+	if n < 0 {
+		n = len(r.rest)
+	}
+	if n == 0 {
+		return nil, false
+	}
+	v := r.rest[:n]
+	r.rest = r.rest[n:]
+	return v, true
+}
+
+func (r *lineReader) end() bool { return len(r.rest) == 0 }
+
+// runTail reads the tail of a run record after its model ID:
+// "; fixed N, rejected N, deferred N, unclear N, invalid N; Ns, tokens (N|unknown))".
+func (r *lineReader) runTail() bool {
+	for _, field := range []string{"; fixed ", ", rejected ", ", deferred ", ", unclear ", ", invalid "} {
+		if !r.str(field) || !r.digits() {
+			return false
+		}
+	}
+	return r.str("; ") && r.cost() && r.str(")") && r.end()
+}
+
+// cost reads "Ns, tokens (N|unknown)".
+func (r *lineReader) cost() bool {
+	if !r.digits() || !r.str("s, tokens ") {
+		return false
+	}
+	return r.str("unknown") || r.digits()
+}
+
+// notRunTail reads the tail of a not-run record after its reason:
+// an optional "; Ns, tokens (N|unknown)", then ")".
+func (r *lineReader) notRunTail() bool {
+	if r.str("; ") && !r.cost() {
+		return false
+	}
+	return r.str(")") && r.end()
+}
+
+// parseSeenLine parses "Local CLI reviewed: <START12>..<END12> (coderabbit)".
+func parseSeenLine(line []byte) (start12, end12 string, ok bool) {
+	r := lineReader{line}
+	if !r.lit(seenPrefix) {
+		return "", "", false
+	}
+	if start12, end12, ok = r.rangeIDs(); !ok || !r.lit(seenSuffix) || !r.end() {
+		return "", "", false
+	}
+	return start12, end12, true
+}
+
+// parseLocalNotRunLine parses
+// "Local CLI review: not run <START12>..<END12> (<anything>)".
+func parseLocalNotRunLine(line []byte) (start12, end12 string, ok bool) {
+	r := lineReader{line}
+	if !r.lit(localNotRunPrefix) {
+		return "", "", false
+	}
+	if start12, end12, ok = r.rangeIDs(); !ok || !r.str(" (") || len(r.rest) == 0 || r.rest[len(r.rest)-1] != ')' {
+		return "", "", false
+	}
+	return start12, end12, true
+}
+
+// parseCrossCheckRecord parses a cross-check (or legacy Fable) run record
+// whose model sd accepts, or a not-run record.
+func parseCrossCheckRecord(line []byte, pats rrPatterns, sd side) (start12, end12 string, kind recordKind, ok bool) {
+	for _, prefix := range crossCheckRunPrefixes {
+		r := lineReader{line}
+		if !r.lit(prefix) {
+			continue
+		}
+		if start12, end12, ok = r.rangeIDs(); !ok || !r.str(" (model ") {
+			return "", "", recordNone, false
+		}
+		model, ok := r.untilSemicolon()
+		if !ok || !r.runTail() || !pats.runRecordAccepted(string(model), sd) {
+			return "", "", recordNone, false
+		}
+		return start12, end12, recordRun, true
+	}
+	for _, prefix := range crossCheckNotRunPrefix {
+		r := lineReader{line}
+		if !r.lit(prefix) {
+			continue
+		}
+		if start12, end12, ok = r.rangeIDs(); !ok || !r.str(" (") || !r.oneOf(crossCheckNotRunReasons) || !r.notRunTail() {
+			return "", "", recordNone, false
+		}
+		return start12, end12, recordNotRun, true
+	}
+	return "", "", recordNone, false
+}
+
+// parseMergeCheckRecord parses a merge check run record whose model matches a
+// high pattern, or a not-run record, and returns the merge commit it names.
+func parseMergeCheckRecord(line []byte, pats rrPatterns) (string, bool) {
+	r := lineReader{line}
+	switch {
+	case r.lit(mergeRunPrefix):
+		m, ok := r.hex(hex40Len)
+		if !ok || !r.str(" (model ") {
+			return "", false
+		}
+		model, ok := r.untilSemicolon()
+		if !ok || !r.runTail() || !matchesAnyPattern(string(model), pats.high) {
+			return "", false
+		}
+		return m, true
+	case r.lit(mergeNotRunPrefix):
+		m, ok := r.hex(hex40Len)
+		if !ok || !r.str(" (") || !r.oneOf(mergeNotRunReasons) || !r.notRunTail() {
+			return "", false
+		}
+		return m, true
+	default:
+		return "", false
+	}
+}
