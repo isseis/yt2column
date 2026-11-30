@@ -354,15 +354,16 @@
     -   `no-other-decision-shell`: `<compared-commit>` の `.claude/commands/_lib/` 配下のシェルスクリプトが `decide-launcher.sh` のみであること。
     -   各チェックが対象を少なくとも 1 箇所壊したときに失敗することを、`/runplan` の壊し確認で確かめる。
 -   **Planned runs:** PR-3 の実装完了後・PR 作成前に `/runplan` が実行し、比較した両コミット ID（`<merge-base>`・`<compared-commit>`）と出力全文を下の Run record に記す（AC-01・AC-13・AC-17・AC-18 の検証行はこの記録を参照する）。
--   **Breakage record:** 確かめた内容: `e8eaf4ca`（`docs/tasks/0137_decision_script_language/_checks/check-migration-diff.sh`）。壊したものは、`HEAD` のツリーを一時的なインデックス（`GIT_INDEX_FILE`）に読んで 1 か所を変え、`git commit-tree` で作った比べるコミットで、作業ツリーとブランチは変えていない。各確かめの壊し方と結果:
-    -   `deleted-scripts-diff`: 比べるコミットに、基点の `.claude/commands/_lib/high-review-decision.sh` を戻した。`FAIL deleted-scripts-diff: the diff does not delete .claude/commands/_lib/high-review-decision.sh`（ほかの 2 つの確かめも失敗）。
-    -   `no-residual-script-calls`: 比べるコミットに、`git show X:.claude/commands/_lib/review-records.sh > s` の 1 行だけの `.claude/commands/_lib/note.md` を足した。`FAIL no-residual-script-calls: review-records.sh is named: …note.md:1:…`（ほかの 2 つは `PASS`）。
+-   **Breakage record:** 確かめた内容: `d0938230`（`docs/tasks/0137_decision_script_language/_checks/check-migration-diff.sh`。`e8eaf4ca` の後、`d19347a9` で `no-residual-script-calls` が `git grep` の失敗を一致なしと読まないようにし、`d0938230` で作業ツリーの最上位から走るようにしたので、壊し確認をすべてやり直した）。壊した比べるコミットは、`HEAD` のツリーを一時的なインデックス（`GIT_INDEX_FILE`）に読んで 1 か所を変え、`git commit-tree` で作ったもので、作業ツリーとブランチは変えていない。各確かめの壊し方と結果:
+    -   `deleted-scripts-diff`: 比べるコミットに、基点の `.claude/commands/_lib/high-review-decision.sh` を戻した。`FAIL deleted-scripts-diff: the diff does not delete .claude/commands/_lib/high-review-decision.sh`、`exit 1`（ほかの 2 つの確かめも失敗）。
+    -   `no-residual-script-calls`（作業ツリーの名前の一致）: 比べるコミットに、`git show X:.claude/commands/_lib/review-records.sh > s` の 1 行だけの `.claude/commands/_lib/note.md` を足し、`internal/decide` から走らせた。`FAIL no-residual-script-calls: review-records.sh is named: …note.md:1:…`、`exit 1`（ほかの 2 つは `PASS`）。
+    -   `no-residual-script-calls`（`git grep` の失敗）: `grep` のときだけ終了コード `2` で終わる `git` の包みを `PATH` の先頭に置き、比べるコミットを `HEAD` にして走らせた。`FAIL no-residual-script-calls: git grep for adr-correction-candidates.sh failed with exit status 2`、`exit 1`（ほかの 2 つは `PASS`）。
     -   `no-other-decision-shell`: 比べるコミットに、`#!/bin/sh` の 1 行だけの `.claude/commands/_lib/state-check.sh` を足した。`FAIL no-other-decision-shell: the shell scripts are: .claude/commands/_lib/decide-launcher.sh .claude/commands/_lib/state-check.sh`、`exit 1`（ほかの 2 つは `PASS`）。
--   **Run record:** 予定する実行（PR を作る前）: スクリプト `e8eaf4ca`、`<merge-base>` = `5d784a7ddb81f2d5446399e7402f09c4ebc21f4e`、`<compared-commit>` = `e8eaf4ca826dba3479e92f473f6c6e5ca022a712`、`exit 0`。出力の全文:
+-   **Run record:** 予定する実行（PR を作る前）: スクリプト `d0938230`、`<merge-base>` = `5d784a7ddb81f2d5446399e7402f09c4ebc21f4e`、`<compared-commit>` = `11f937c2529d57bbb1228d5f0fe889fda13197ea`、`exit 0`（`e8eaf4ca` での前の実行は、スクリプトの変更の前なので数えない）。出力の全文:
 
     ```text
     merge-base 5d784a7ddb81f2d5446399e7402f09c4ebc21f4e
-    compared   e8eaf4ca826dba3479e92f473f6c6e5ca022a712
+    compared   11f937c2529d57bbb1228d5f0fe889fda13197ea
     PASS deleted-scripts-diff
     PASS no-residual-script-calls
     PASS no-other-decision-shell
@@ -374,13 +375,13 @@ Diff record (AC-09):
 
 -   Compared paths: `.claude/commands/_lib/task-pr-handoff.md` `.claude/commands/_lib/cross-check-review.md` `.claude/commands/_lib/high-review.md` `.claude/commands/runpr.md` `.claude/commands/fixpr.md` `.claude/commands/crosscheck.md`
 -   Merge-base: `5d784a7ddb81f2d5446399e7402f09c4ebc21f4e`
--   Compared commit: `e8eaf4ca826dba3479e92f473f6c6e5ca022a712`
+-   Compared commit: `11f937c2529d57bbb1228d5f0fe889fda13197ea`
 
 Path diff:
 
 ````text
 diff --git a/.claude/commands/_lib/cross-check-review.md b/.claude/commands/_lib/cross-check-review.md
-index ef80ad3ea8f0149e955ed8a85d2a6d8dbc88e306..6acfed51c0b77de838839b5b61275efac1acc23c 100644
+index ef80ad3ea8f0149e955ed8a85d2a6d8dbc88e306..aefdba89b17f2cade82e5927b8302cec493bb2e9 100644
 --- a/.claude/commands/_lib/cross-check-review.md
 +++ b/.claude/commands/_lib/cross-check-review.md
 @@ -74,7 +74,7 @@ run no validity decision, write no record, and stop the calling command,
@@ -433,7 +434,7 @@ index ef80ad3ea8f0149e955ed8a85d2a6d8dbc88e306..6acfed51c0b77de838839b5b61275efa
 +
  Read any other outcome — the first or second line fails, the third exits
 -with another status, the first line is of another form, or `MERGE <n>`'s
-+with another status than `0` or `3`, the first line is of another form, or `MERGE <n>`'s
++with a status other than `0` or `3`, the first line is of another form, or `MERGE <n>`'s
  line count or commit-ID lines do not match — as `MISSING <merge-base>`, with
  `<merge-base>` = `git merge-base origin/main HEAD` (on the second decision
  of Entry 3 and the final stage of Entry 4, stop and report as those entries
@@ -462,12 +463,13 @@ index ef80ad3ea8f0149e955ed8a85d2a6d8dbc88e306..6acfed51c0b77de838839b5b61275efa
  applies also to the ranges of rules 2 and 4: START passes when it is a
  commit `origin/main` reaches and the range holds no commit `origin/main`
  reaches, so a record made before a merge of `origin/main` still counts. With
-@@ -356,10 +363,10 @@ Takes CROSS_CHECK (`COMMAND`, `TASK_DIR`, `SELF_REJECTED`) from its caller.
+@@ -356,10 +363,11 @@ Takes CROSS_CHECK (`COMMAND`, `TASK_DIR`, `SELF_REJECTED`) from its caller.
     `ENTRY_HEAD` (`git log --format='%h %s' <ENTRY_HEAD>..HEAD`).
     Then run "The validity decision" again with `<ENTRY>` = `checkpoint`.
     When it prints `VALID`, go on. Otherwise (`MISSING`, `MERGE`, or a
 -   failure: a command failed, the script exited with another status, or the
-+   failure: a command failed, the third line exited with another status, or the
++   failure: a command failed, the third line exited with a status other than
++   `0` or `3`, or the
     output was of another form), push nothing, do not open the PR, and stop
     and report: the stop reason, the first line of the decision output, what
 -   the script wrote to standard error when it failed, the current `HEAD`,
@@ -475,7 +477,7 @@ index ef80ad3ea8f0149e955ed8a85d2a6d8dbc88e306..6acfed51c0b77de838839b5b61275efa
     and the commits created since `ENTRY_HEAD`
     (`git log --format='%h %s' <ENTRY_HEAD>..HEAD`).
  3. On `VALID`, make an empty commit whose message holds the checkpoint mark
-@@ -383,8 +390,8 @@ them, the caller runs its re-checks (AFTER_REMEDY, README sync, and CHECKS).
+@@ -383,8 +391,8 @@ them, the caller runs its re-checks (AFTER_REMEDY, README sync, and CHECKS).
       and run "The validity decision" with `<ENTRY>` = `checkpoint` and
       `<HEAD>` = `ENTRY_HEAD`.
    2. On `VALID`, return `D` = `ENTRY_HEAD` (the exact `<HEAD>` passed to the
@@ -486,7 +488,7 @@ index ef80ad3ea8f0149e955ed8a85d2a6d8dbc88e306..6acfed51c0b77de838839b5b61275efa
       and make no commit.
    3. Otherwise, run the remedy as Entry 3 step 2 does: on `MISSING <START>`
       (including a failure read as `MISSING <merge-base>`) when the PR kind's
-@@ -407,12 +414,12 @@ them, the caller runs its re-checks (AFTER_REMEDY, README sync, and CHECKS).
+@@ -407,12 +415,13 @@ them, the caller runs its re-checks (AFTER_REMEDY, README sync, and CHECKS).
       and run "The validity decision" with `<ENTRY>` = `checkpoint` and
       `<HEAD>` = `FINAL_HEAD`.
    2. On `VALID`, return `D` = `FINAL_HEAD` and the `origin/main` commit ID
@@ -494,7 +496,8 @@ index ef80ad3ea8f0149e955ed8a85d2a6d8dbc88e306..6acfed51c0b77de838839b5b61275efa
 +     from which the launcher was extracted.
    3. Otherwise (`MISSING`, `MERGE`, or a failure: a command failed, the
 -     script exited with another status, or the output was of another form),
-+     third line exited with another status, or the output was of another form),
++     third line exited with a status other than `0` or `3`, or the output was
++     of another form),
       run no second remedy, push nothing, do not open the PR, and stop and
       report: the stop reason, the first line of the decision output, what
 -     the script wrote to standard error when it failed, the current `HEAD`,
@@ -502,7 +505,7 @@ index ef80ad3ea8f0149e955ed8a85d2a6d8dbc88e306..6acfed51c0b77de838839b5b61275efa
       and the commits created since `ENTRY_HEAD`
       (`git log --format='%h %s' <ENTRY_HEAD>..HEAD`).
 
-@@ -439,7 +446,7 @@ has `Launch` `none` (launch entry step 2, its first row):
+@@ -439,7 +448,7 @@ has `Launch` `none` (launch entry step 2, its first row):
  always, on this harness's `high` row. A failure of the validity decision is
  read as `MISSING <merge-base>` and is handed off too, and the report then
  also gives what "The validity decision" kept: that the decision failed, its
@@ -511,7 +514,7 @@ index ef80ad3ea8f0149e955ed8a85d2a6d8dbc88e306..6acfed51c0b77de838839b5b61275efa
  error, so the user can look at the cause before running `/crosscheck`.
 
  **Stops that are not a handoff.** The second decision of the checkpoint
-@@ -880,7 +887,7 @@ a form inside a sentence, is not one. Never start a line of a commit
+@@ -880,7 +889,7 @@ a form inside a sentence, is not one. Never start a line of a commit
  message's prose with one of these prefixes.
 
  The table gives the forms this procedure writes. Every reader (the review
@@ -520,7 +523,7 @@ index ef80ad3ea8f0149e955ed8a85d2a6d8dbc88e306..6acfed51c0b77de838839b5b61275efa
  legacy lines older branches wrote with the same meaning: `Fable review:` in
  place of `Cross-check review:`, `Fable scope:` in place of `Cross-check
  scope:`, `Fable finding:` in place of `Cross-check finding:`, the reason
-@@ -1040,8 +1047,8 @@ stands for:
+@@ -1040,8 +1049,8 @@ stands for:
    `git --no-replace-objects log --reverse origin/main..<D>` (or
    `origin/main..HEAD` when no `D` is set), so a replace ref cannot show
    another message.
@@ -613,7 +616,7 @@ index 7a6bef2c58bb6c57a1be810b82c84055800bdfab..38842e35e7d302e80945583b1548f0bd
  1. **The value.** Validate `origin/main`'s `_context.md` and its entire
     `### Harness model mapping` table first, then read PLAN from both
 diff --git a/.claude/commands/_lib/task-pr-handoff.md b/.claude/commands/_lib/task-pr-handoff.md
-index a50d8ac06262634b8351085021250c7e07a09a7d..a0998ce5bc7a388434b139b1379371c5d7fa54e9 100644
+index a50d8ac06262634b8351085021250c7e07a09a7d..a393cafc06239b9bae5b93ece6c4f256dd120161 100644
 --- a/.claude/commands/_lib/task-pr-handoff.md
 +++ b/.claude/commands/_lib/task-pr-handoff.md
 @@ -278,20 +278,24 @@ Run this after the calling command's last commit, with a clean working tree.
@@ -692,17 +695,20 @@ index a50d8ac06262634b8351085021250c7e07a09a7d..a0998ce5bc7a388434b139b1379371c5
       count, or a line of another form), list every commit of
       `origin/main..<D>` and state that the unreviewed list could not be
       determined;
-@@ -422,7 +430,7 @@ Run this after the calling command's last commit, with a clean working tree.
+@@ -422,9 +430,9 @@ Run this after the calling command's last commit, with a clean working tree.
       seen-range lines do not go into the body):
       - the heading `## クロスチェックの部分レビュー`, and under it, first one line for
         the pre-push validity check:
 -       `push の直前の判定: VALID（判定のスクリプト: origin/main <12-hex>、D: <12-hex>、側: <side>）`
 +       `push の直前の判定: VALID（判定のツール: origin/main <12-hex>、D: <12-hex>、側: <side>）`
         (using the `origin/main` commit ID from which step 2.6 extracted the
-        script and `<D>`, each cut to 12 hex characters, and `<side>` = the
+-       script and `<D>`, each cut to 12 hex characters, and `<side>` = the
++       launcher and `<D>`, each cut to 12 hex characters, and `<side>` = the
         side passed to the validity decision that returned `<D>`, `heavy` or
+        `light`, or `なし` when a procedure passed none), or
+        `push の直前の判定: なし` when step 2.6 did not run (such as `runpr.md`
 diff --git a/.claude/commands/crosscheck.md b/.claude/commands/crosscheck.md
-index dd7ad57ae71ac2bc2eec2328c8e108b368412d18..d0dcf7b6dd82ef643990f4afeb2f0fb60faa8377 100644
+index dd7ad57ae71ac2bc2eec2328c8e108b368412d18..5d25584c2f2ef2404c5f6334b328d9c681b53ee6 100644
 --- a/.claude/commands/crosscheck.md
 +++ b/.claude/commands/crosscheck.md
 @@ -26,8 +26,8 @@ Use it on a branch where the cross-check partial review did not run: a
@@ -745,7 +751,8 @@ index dd7ad57ae71ac2bc2eec2328c8e108b368412d18..d0dcf7b6dd82ef643990f4afeb2f0fb6
 +   as `_lib/decide-tool.md`, "A build failure", says. Otherwise the output is
     read only when the third line exits `0` and prints exactly one line,
     either `SKIP` or `REVIEW <START>` (`<START>` 40 lowercase hex
-    characters). Any other outcome (a line that fails, another exit status,
+-   characters). Any other outcome (a line that fails, another exit status,
++   characters). Any other outcome (a line that fails, an exit status other than `0` or `3`,
     `FAIL`, another form, or more lines) is a failure of the decision: stop,
 -   and report the first line and what the script wrote to standard error.
 +   and report the first line and what the third line wrote to standard error.
@@ -753,7 +760,7 @@ index dd7ad57ae71ac2bc2eec2328c8e108b368412d18..d0dcf7b6dd82ef643990f4afeb2f0fb6
     after it may still wait for the merge check, which the command run again
     does at its checkpoint). Make no review and no commit, and report that
 diff --git a/.claude/commands/fixpr.md b/.claude/commands/fixpr.md
-index dbd1e714804328525a72fc35272ea0e9cc180a5a..f94fbae6b9876e9592119acd015705a8be7a9a2d 100644
+index dbd1e714804328525a72fc35272ea0e9cc180a5a..cd118c0b087164e21edd6c1be596efd0d042acd5 100644
 --- a/.claude/commands/fixpr.md
 +++ b/.claude/commands/fixpr.md
 @@ -690,7 +690,7 @@ and the third:
@@ -829,15 +836,17 @@ index dbd1e714804328525a72fc35272ea0e9cc180a5a..f94fbae6b9876e9592119acd015705a8
  does not have the form above or names a commit other than the round's
  `origin/main` commit, or when the output does not have exactly one line more
  than the number of `<path-file>`s. Do not run `git fetch` for this check.
-@@ -752,7 +759,7 @@ task-document item):
+@@ -752,8 +759,8 @@ task-document item):
    the Fix agent may have written under `.git`, so the user examines the
    repository before trusting the round; the reviewer may add the correction
    by hand after that.
 -- **The script could not be written out, failed, or printed output that
+-  could not be read**, including when it is not on `origin/main` yet; the
 +- **The launcher could not be written out, the tool failed, or it printed output that
-   could not be read**, including when it is not on `origin/main` yet; the
++  could not be read**; the
    reviewer may add the correction by hand.
  - **Not in the list** (its line is `no-match` or has another form), with the
+   commit of the first line: the item names an
 diff --git a/.claude/commands/runpr.md b/.claude/commands/runpr.md
 index e2d8d60dafe134c2d5cb64903860e5c50ddfc2fe..ae7dc62810185a468069354faff98ab2a6d16c26 100644
 --- a/.claude/commands/runpr.md
@@ -918,13 +927,13 @@ Diff record (AC-19):
 
 -   Compared paths: `docs/dev/conventions/dev_tools.md` `CLAUDE.md` `AGENTS.md` `.claude/commands/_lib/harness-antigravity.md` `docs/translation_glossary.md`
 -   Merge-base: `5d784a7ddb81f2d5446399e7402f09c4ebc21f4e`
--   Compared commit: `e8eaf4ca826dba3479e92f473f6c6e5ca022a712`
+-   Compared commit: `11f937c2529d57bbb1228d5f0fe889fda13197ea`
 
 Path diff:
 
 ```text
 diff --git a/.claude/commands/_lib/harness-antigravity.md b/.claude/commands/_lib/harness-antigravity.md
-index 2fd80e6772219c7434dc838455244845740f9a84..47e00e8bcb8de3d4eb352b702079bd39b8d48c44 100644
+index 2fd80e6772219c7434dc838455244845740f9a84..7b6ae4dd3d2c7bfb63795b939df2474ab98dbf44 100644
 --- a/.claude/commands/_lib/harness-antigravity.md
 +++ b/.claude/commands/_lib/harness-antigravity.md
 @@ -55,7 +55,8 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
@@ -932,8 +941,8 @@ index 2fd80e6772219c7434dc838455244845740f9a84..47e00e8bcb8de3d4eb352b702079bd39
     directly while all other kinds remain `BypassSandbox: false`.
  3. **One command per elevation:** a single repository decision or state-check
 -   script invoked as `bash <script>` counts as one command. Never chain file
-+   script invoked as `bash <script>` counts as one command; the decision
-+   tool's launcher (`bash <launcher> ...`, `_lib/decide-tool.md`) is one too. Never chain file
++   script invoked as `bash <script>` counts as one command; a run of the
++   decision tool's launcher (`_lib/decide-tool.md`) is one too. Never chain file
     edits, builds, or tests onto an elevated command with `&&` or `;`.
  4. **Prefix-matchable shapes and `toolSummary` consistency:** when retrying a
     command with `BypassSandbox: true`, keep `toolSummary` identical to the
@@ -1067,7 +1076,7 @@ index 958a95bf3a858617ffee64304a2e681066e8c9e5..efdc1d97c1724658a8c27a14f70a5fae
    `refs/tags/task-number/` or `refs/tags/adr-number/`) other than through the
    two calls above, by `git push`, `gh api`, or any other means, requires the
 diff --git a/docs/dev/conventions/dev_tools.md b/docs/dev/conventions/dev_tools.md
-index 0d14825974a2155a9d7627d21dd07381774fbad0..8581368e259884807dff5827ce6b1593411a6841 100644
+index 0d14825974a2155a9d7627d21dd07381774fbad0..ec8627dc02376d0926ff52fef459879cb75a5aab 100644
 --- a/docs/dev/conventions/dev_tools.md
 +++ b/docs/dev/conventions/dev_tools.md
 @@ -27,6 +27,13 @@ the checked-out tree with `go run`, not one a user installs. The only one today
@@ -1111,7 +1120,7 @@ index 0d14825974a2155a9d7627d21dd07381774fbad0..8581368e259884807dff5827ce6b1593
 
  ## Rule 5: Install tools from main; agents never install or build them
 
-@@ -143,6 +162,38 @@ procedure, not by this document.
+@@ -143,6 +162,39 @@ procedure, not by this document.
 
  A per-run tool is not subject to this section.
 
@@ -1119,7 +1128,8 @@ index 0d14825974a2155a9d7627d21dd07381774fbad0..8581368e259884807dff5827ce6b1593
 +
 +A main-built tool is not subject to the rules above for installed tools. No
 +user installs it, and it carries no `--protocol` number: the procedure builds
-+it from the same commit whose documents it trusts.
++it, at every call, from the resolved `origin/main` commit, so there is no
++installed copy whose version could differ.
 +
 +An agent builds and runs a main-built tool inside a procedure only through
 +its launcher script, as
@@ -1150,7 +1160,7 @@ index 0d14825974a2155a9d7627d21dd07381774fbad0..8581368e259884807dff5827ce6b1593
  ### CI-only tools
 
  A CI-only tool is not subject to this section. A GitHub Actions workflow runs
-@@ -159,30 +210,16 @@ match). It also covers `go install` of an outside Go tool.
+@@ -159,30 +211,16 @@ match). It also covers `go install` of an outside Go tool.
 
  ### Cloud sessions
 
