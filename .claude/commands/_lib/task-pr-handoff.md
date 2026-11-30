@@ -353,9 +353,9 @@ Run this after the calling command's last commit, with a clean working tree.
    - When `HEAD` equals `<D>`, run
      `git push origin <D>:refs/heads/<current-branch>`. When it fails (a
      refused non-force push included), run no `gh pr create`: stop and
-     report the push's error and `<D>`, and that the `origin` branch differs
-     from the local one, for the user to reconcile them before running the
-     command again. Otherwise run
+     report the push's error and `<D>`; when git reports a refused push,
+     add that the `origin` branch may have moved past the local one, for the
+     user to reconcile them before running the command again. Otherwise run
      `gh pr create --base main --head <current-branch> --title "$(cat "<title-file>")" --body-file <file> --assignee @me <label-flags>`,
      and then `git branch --set-upstream-to=origin/<current-branch>`. When
      `git branch --set-upstream-to` fails, report the PR URL and `<D>` and
