@@ -94,13 +94,13 @@
 #### ステップ 1-4: 全体検証と差分記録（F-003, F-004）
 
 - **変更対象ファイル:**
-  - `docs/tasks/0138_sourcery_manual_only/03_implementation_plan.md`（AC-06 の Diff record 記入）
+  - `docs/tasks/0138_sourcery_manual_only/03_implementation_plan.md`（AC-01・AC-06・AC-08 の Diff record 記入）
 - **作業内容:**
   - [ ] `make test && make lint`（グリーンゲート）を実行してすべて通ることを確認する。
-  - [ ] `requirements_process.md` §4「Fixed commands」のコマンドで AC-06 の Path diff と File list を取得し、§7 の `Diff record (AC-06)` に記録する。
+  - [ ] `requirements_process.md` §4「Fixed commands」のコマンドで AC-01（`.claude/commands/_context.md`）・AC-06（`internal/fixprguard`・`cmd/fixprguard` と全変更 File list）・AC-08（`docs/dev/guides/fixprguard_guide.md`）の Path diff と File list を取得し、§7 の各 Diff record に記録する。
   - [ ] `git diff --name-only` に `internal/fixprguard/`・`cmd/fixprguard/` 配下のファイルが含まれないことを確認する。
 - **完了基準:**
-  - グリーンゲートが通り、AC-06 の Diff record が記録されていること。
+  - グリーンゲートが通り、AC-01・AC-06・AC-08 の Diff record が記録されていること。
 
 ## 3. 実装順序とマイルストーン (Implementation Order and Milestones)
 
@@ -141,21 +141,33 @@
 
 - [ ] フェーズ 1 完了（ステップ 1-1〜1-4）
 - [ ] `make test && make lint` が通ること
-- [ ] AC-06 の Diff record 記入・再確認済み
+- [ ] AC-01・AC-06・AC-08 の Diff record 記入・再確認済み
 
 ## 7. 受入条件の検証 (Acceptance Criteria Verification)
 
 | AC | 種別 | 検証対象・方法 | 対応ステップ |
 |---|---|---|---|
-| AC-01 | `static` | `cmd/yt2column/fixpr_docs_test.go::TestContextAndCommandsAgree`（`_context.md` の `sourcery-ai` 行 `Mode` が `` `manual` `` であること） | 1-1 |
+| AC-01 | `static`, `diff` | `cmd/yt2column/fixpr_docs_test.go::TestContextAndCommandsAgree` および記録した差分の読み取り（下の `Diff record (AC-01)` で `### PR reviewers` 表の差分が `sourcery-ai` 行の `Mode` 列のみに限られることを確認） | 1-1, 1-4 |
 | AC-02 | `test` | `cmd/yt2column/fixpr_docs_test.go::TestContextAndCommandsAgree`, `TestContextReviewerRowsMalformed`（`go test -tags test ./cmd/yt2column`） | 1-1 |
 | AC-03 | `manual`, `static` | PR レビューでの `.claude/commands/runpr.md`（フロントマター・冒頭説明・step 3・step 4）の自然言語手順の確認（`autoReview` 無視・`TIMED_OUT_AUTO`/`FIRST_SEEN_AUTO` 削除・自動の PR レビュー待機/差し戻し/詳細ファイル/重複防止分岐の削除）、および `cmd/fixprguard/docs_test.go::TestDocumentedInvocationsParse`, `TestDocumentedProtocolMatches` | 1-2 |
 | AC-04 | `manual` | PR レビューでの `.claude/commands/runpr.md` のマージの質問の要約（kind 16 の最新依頼 `state` 起点化および `autoReview` のみ非 null 時の非表示）・`LAST_REVIEWED` 和集合・依頼先選択の確認 | 1-2 |
 | AC-05 | `manual` | PR レビューでの `.claude/commands/fixpr.md`・`.claude/commands/_lib/pr-review-escalation.md` の自然言語記述の確認 | 1-2 |
 | AC-06 | `diff` | 記録した差分の読み取り（recorded diff reading：下の `Diff record (AC-06)` で `internal/fixprguard`・`cmd/fixprguard` に差分がないことと全変更ファイル一覧を確認） | 1-4 |
 | AC-07 | `manual` | PR レビューでの `CLAUDE.md`・`.claude/commands/_context.md`・`docs/dev/guides/fixprguard_guide.md`・`docs/translation_glossary.md`・`docs/dev/adr/0042-implementation-model-tiers.md` の自然言語整合の確認 | 1-1, 1-3 |
-| AC-08 | `static` | `cmd/fixprguard/docs_test.go::TestGuideListsReviewStateValues`, `TestDocumentedProtocolMatches`（`go test -tags test ./cmd/fixprguard`） | 1-3 |
+| AC-08 | `static`, `diff` | `cmd/fixprguard/docs_test.go::TestGuideListsReviewStateValues`, `TestDocumentedProtocolMatches`（`go test -tags test ./cmd/fixprguard`）および記録した差分の読み取り（下の `Diff record (AC-08)` で `review-state` の各値表に変更が入っていないことを確認） | 1-3, 1-4 |
 | AC-09 | `static`, `manual` | `cmd/yt2column/adr_test.go::TestADRRecords` および本 3 文書 PR での `docs/dev/adr/0013-review-setup.md`・`docs/dev/adr/README.md` の確認 | 本 3 文書 PR で実施済み |
+
+Diff record (AC-01):
+
+- Compared paths: `.claude/commands/_context.md`
+- Merge-base: `<runplan が記入>`
+- Compared commit: `<runplan が記入>`
+
+Path diff:
+
+````text
+<runplan が記入>
+````
 
 Diff record (AC-06):
 
@@ -170,6 +182,18 @@ Path diff:
 ````
 
 File list (only for an AC that limits which files change):
+
+````text
+<runplan が記入>
+````
+
+Diff record (AC-08):
+
+- Compared paths: `docs/dev/guides/fixprguard_guide.md`
+- Merge-base: `<runplan が記入>`
+- Compared commit: `<runplan が記入>`
+
+Path diff:
 
 ````text
 <runplan が記入>
