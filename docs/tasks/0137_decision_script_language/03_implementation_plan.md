@@ -219,7 +219,7 @@ PR-3 の実装で、次のことを人と決めた（`/runplan` のセッショ�
     -   `docs/dev/conventions/package_reference.md`（`cmd/decide`・`internal/decide` の行を `dev_tools.md` の main ビルド型ツール節へリンク）。
 -   [x] `ADR-0014:34` と `ADR-0035:29` の食い違い記述を削除する（AC-20）。`ADR-0013`（`:56`・`:61`）と `ADR-0050`（`:100`・`:102`・`:113`・`:116`。`:150` は採らなかった案の当時の理由なので残す）のスクリプト名を編集上の訂正として `decide` / 判定のツールに改め、コミットメッセージに `Editorial correction:` 行を、PR-3 の説明に `**編集上の訂正（PR の作成、YYYY-MM-DD）:**` 段落を記録する（設計書 3.6.3、`requirements_process.md` §0）。
 -   [x] `docs/tasks/0137_decision_script_language/_checks/check-migration-diff.sh` を作成し、壊し確認と実行結果を §7 の一時スクリプト記録に記録する。あわせて AC-09・AC-19〜AC-23 の記録付き diff 読み取りを §7 に記録する。
--   [ ] PR-3 の説明に、古いブランチの対処（`origin/main` を取り込む、AC-18）、`main` の `decide` が壊れたときの復旧手順（決定 18）、要件書 4.2 の注記読み替え（決定 17）を記載し、PR-3 の `/runplan` 通し実行を §7「実地確認の記録」に残す（AC-16）。
+-   [x] PR-3 の説明に、古いブランチの対処（`origin/main` を取り込む、AC-18）、`main` の `decide` が壊れたときの復旧手順（決定 18）、要件書 4.2 の注記読み替え（決定 17）を記載し、PR-3 の `/runplan` 通し実行を §7「実地確認の記録」に残す（AC-16）。
 
 **完了条件:** `make test && make lint && make deadcode` が通り、§7 の一時スクリプト記録と diff 記録が揃っている。
 
@@ -238,7 +238,7 @@ PR-3 の実装で、次のことを人と決めた（`/runplan` のセッショ�
 **自動送信**: hold
 
 - [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1251
 - [ ] PR がマージされた
 - [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
