@@ -423,11 +423,15 @@ func rrCoverage(ctx context.Context, inv Invocation, args []string) (string, err
 	}
 	excluded := []string{"^" + s.originMain}
 	if last != lastReviewedNone {
-		if t, err := s.objectType(ctx, last); err != nil || t != objectCommit {
+		t, err := s.objectType(ctx, last)
+		if err != nil || t != objectCommit {
 			return "", fmt.Errorf("%w: LAST_REVIEWED names no commit", errUsage)
 		}
 		anc, err := s.g.isAncestor(ctx, last, head)
-		if err != nil || !anc {
+		if err != nil {
+			return "", err
+		}
+		if !anc {
 			return "", fmt.Errorf("%w: LAST_REVIEWED is not an ancestor of HEAD", errUsage)
 		}
 		excluded = append(excluded, "^"+last)

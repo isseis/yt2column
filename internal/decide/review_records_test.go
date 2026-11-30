@@ -60,6 +60,28 @@ func TestReviewRecordsOriginMainFixedWhenRefMoves(t *testing.T) {
 	}
 }
 
+// TestReviewRecordsCrossCheckReadsContextFromOriginMain checks that the
+// cross-check mode reads _context.md from OriginMain: the ref is moved to a
+// commit of main whose _context.md is removed, which would fail the mode if
+// the ref were read again.
+func TestReviewRecordsCrossCheckReadsContextFromOriginMain(t *testing.T) {
+	t.Parallel()
+	f, mb := setupReviewRecordsRepo(t, readTestdata(t, "markers_high.md"))
+	f.write("work.txt", []byte("step 1\n"))
+	c1 := f.commit("step 1")
+	f.git("switch", "-q", "--detach", mb)
+	f.git("rm", "-q", contextDocRepoPath)
+	broken := f.commit("drop _context.md")
+	f.git("switch", "-q", "feature")
+	f.git("update-ref", "refs/remotes/origin/main", broken)
+
+	inv, stdout, stderr := f.inv(mb, "review-records", "cross-check", "launch", c1, testPlanPath)
+	code, err := runRR(t, inv)
+	if want := "MISSING " + mb + "\n"; code != exitOK || err != nil || stdout.String() != want {
+		t.Errorf("got code=%d err=%v stdout=%q stderr=%q, want %q", code, err, stdout.String(), stderr.String(), want)
+	}
+}
+
 func TestReviewRecordsRawBytes(t *testing.T) {
 	t.Parallel()
 
@@ -151,11 +173,12 @@ func TestReviewRecordsGitExit128IsContractFailure(t *testing.T) {
 	}
 }
 
-// TestReviewRecordsPartialCloneNoLazyFetch checks that a blob a partial clone
+// TestReviewRecordsPartialCloneNoFetch checks that a blob a partial clone
 // lacks is not fetched: the plan of a checkbox commit cannot be read, so the
 // mode fails closed, while plain git fetches the blob from the reachable
-// remote.
-func TestReviewRecordsPartialCloneNoLazyFetch(t *testing.T) {
+// remote. GIT_NO_LAZY_FETCH=1 and the empty GIT_ALLOW_PROTOCOL= each block
+// the fetch, so the test fails only when both are dropped.
+func TestReviewRecordsPartialCloneNoFetch(t *testing.T) {
 	t.Parallel()
 	origin, mb := setupReviewRecordsRepo(t, readTestdata(t, "markers_high.md"))
 	origin.write(testPlanPath, readTestdata(t, "markers_high_created.md"))
