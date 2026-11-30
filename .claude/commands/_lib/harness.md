@@ -49,7 +49,7 @@ with identical numbers and names.
 | 5 | `web-lookup` | Look up external specifications or documentation (report explicitly if unavailable rather than silently skipping). |
 | 6 | `subagent-inherit` | Spawn a general subagent that inherits the session's model (self-review, panel review, `/fixpr` Triage/Fix, `runplan` code and test reviews, `mktrans` translation check). |
 | 7 | `subagent-role` | Spawn a role-tiered general subagent (`standard` or `low` from `_context.md` "Harness model mapping", used by `japrose`, `fixpr` Phase 6, and verification passes). |
-| 8 | `pinned-worker` | Spawn a strictly model-pinned and model-verified worker (`high` or `cross-check` from `_context.md` "Harness model mapping", used by the high-model review, cross-check partial review, post-merge check, and PR-review escalation). |
+| 8 | `pinned-worker` | Spawn a strictly model-pinned and model-verified worker (`high`, `cross-check`, or `cross-check-light` from `_context.md` "Harness model mapping", used by the high-model review, cross-check partial review, post-merge check, and PR-review escalation). |
 | 9 | `timer-wait` | Supervise a 30-minute (1,800-second) timeout and cancel timers on every exit path. |
 | 10 | `notify-user` | Notify the user when long-running work finishes or opens a PR (falls back to the final report when no push-notification tool exists, per `_context.md` "Reviewer ping"). |
 
@@ -89,12 +89,17 @@ following rules for the 10 operations:
 6. `subagent-inherit`: use OpenCode's default subagent mechanism (for example,
    `/fixpr` Triage and Fix phases).
 7. `subagent-role`: use OpenCode's default subagent mechanism.
-8. `pinned-worker`: unavailable (`Launch` is `none` in `_context.md`). Never
+8. `pinned-worker`: unavailable (OpenCode's row in `_context.md` has
+   `Launch` `none`, and it has no row for the other roles). Never
    substitute the session's model; follow each gate's safe contract:
    - **High-model review**: Fail-Closed stop (open no PR, push nothing, make no
      fix commits, report unavailability).
    - **Cross-check partial review**: Fail-Open `not run` with reason
-     `agent-cannot-call`.
+     `agent-cannot-call` (OpenCode has no row for either cross-check role).
+     This is not the `Launch` `none` of a cross-check role's own row on a
+     harness (the heavy role on Antigravity): that row means the handoff of
+     `_lib/cross-check-review.md`, "The handoff stop", which the shared
+     procedure decides from the row.
    - **Post-merge check**: Fail-Open `not run` with reason `agent-cannot-call`.
    - **PR-review escalation**: Fail-Safe `ask` (recommend requesting a manual
      PR review in the merge question).

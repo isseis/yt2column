@@ -159,7 +159,19 @@ subagents via `swarm` (`workspace: "inherit"`), using the `Model` from
 ## 8. pinned-worker
 
 Look up `Model` and `Verification pattern` in `.claude/commands/_context.md`
-("Harness model mapping", `Antigravity` row for `high` or `cross-check`).
+("Harness model mapping", `Antigravity` row for `high`, `cross-check`, or
+`cross-check-light`).
+
+- **A row with `Launch` `none`:** when the role's row has `Launch` `none`,
+  call no `swarm` action and launch nothing: return to the calling procedure
+  before step 1 below, which decides from the row what follows (for the
+  cross-check partial review, the handoff of `_lib/cross-check-review.md`,
+  "The handoff stop", or `not run agent-cannot-call`).
+- **The heavy role is never launched here:** the `cross-check` role (the
+  heavy role) has `Launch` `none` on Antigravity, because its model `fable`
+  is not a `swarm` model, so this harness never launches it. The
+  `cross-check-light` role (the light role) is launched as below, and step 3
+  checks its row's `Model`.
 
 - **Never use `invoke_subagent`** (including `Model: "pro"`) for any
   `pinned-worker` call.

@@ -211,10 +211,12 @@ own section outside "PR marker conventions" and "Command routing", with
 | `Claude Code` | `standard` | `agent` | `sonnet` | `claude-sonnet-*` |
 | `Claude Code` | `low` | `agent` | `haiku` | `claude-haiku-*` |
 | `Claude Code` | `cross-check` | `agent` | `fable` | `claude-fable-*` |
+| `Claude Code` | `cross-check-light` | `agent` | `opus` | `claude-opus-*` |
 | `Antigravity` | `high` | `swarm` | `gemini-4-neon-high` | `gemini-4-neon-high` |
 | `Antigravity` | `standard` | `swarm` | `gemini-4-neon-medium` | `gemini-4-neon-medium` |
 | `Antigravity` | `low` | `swarm` | `gemini-4-hydrogen-medium` | `gemini-4-hydrogen-medium` |
-| `Antigravity` | `cross-check` | `swarm` | `claude-opus-5-5-medium` | `claude-opus-5-5-medium` |
+| `Antigravity` | `cross-check` | `none` | `fable` | `-` |
+| `Antigravity` | `cross-check-light` | `swarm` | `claude-opus-5-5-high` | `claude-opus-5-5-high` |
 | `OpenCode` | `low` | `none` | `DeepSeek V4.1 Flash 1017 OpenCode Go` | `-` |
 
 Strict grammar (validated fail-closed across the whole table by the decision scripts):
@@ -224,7 +226,7 @@ Strict grammar (validated fail-closed across the whole table by the decision scr
   and separator `|---|---|---|---|---|`, and every data cell wrapped in a
   single code span (no embedded backquote or `|`).
 - **Harness**: `Claude Code`, `Antigravity`, or `OpenCode`.
-- **Role**: `high`, `standard`, `low`, or `cross-check`.
+- **Role**: `high`, `standard`, `low`, `cross-check`, or `cross-check-light`.
 - **Launch**: `agent`, `swarm`, or `none`.
 - **Model**: non-empty printable ASCII string (not whitespace-only).
 - **Verification pattern**: `-` (only when `Launch` is `none`); otherwise
@@ -239,10 +241,13 @@ Strict grammar (validated fail-closed across the whole table by the decision scr
   return and matches `Implementation model:` records only against rows with
   `Role` = `high` and `Launch` = `agent` (self-verifying harnesses).
   `_lib/review-records.sh` validates the whole table in its partial-review
-  mode (`cross-check` and its compatibility alias `fable`), collects non-`-`
-  rows for both `Role` = `cross-check` (for partial-review run records) and
-  `Role` = `high` (for merge check run records), and fails closed if either
-  set is empty.
+  modes (`cross-check`, its compatibility alias `fable`, and
+  `review-range`), collects non-`-`
+  rows for `Role` = `cross-check` and `Role` = `cross-check-light` (for
+  partial-review run records) and for `Role` = `high` (for merge check run
+  records), and fails closed if any of the three sets is empty or if a
+  `cross-check` pattern and a `cross-check-light` pattern can match the same
+  model ID (so a run record's model names one role).
 
 ### PR title and squash subject
 

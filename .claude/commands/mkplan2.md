@@ -26,7 +26,8 @@ Work in the following order.
 
 1.5. Prepare the branch: follow `.claude/commands/_lib/task-pr-handoff.md`, Part A,
    with **TASK_DIR** = the target task directory, **REPORT** = the step 12
-   report, and the task-document values of the other inputs.
+   report, and the task-document values of the other inputs, with COMMAND =
+   `mkplan2` in CROSS_CHECK.
 
 2. Read `03_implementation_plan.md` in the target task directory.
    - If the document status is not `approved`, stop and report. PR boundary design requires an approved plan.

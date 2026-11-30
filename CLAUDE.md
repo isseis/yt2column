@@ -252,6 +252,7 @@ prohibitions of this file and `AGENTS.md`, and copies no procedure.
 - `/weakreview [range | PR] [--no-fix | --fix]` - High-model review of a commit range: a correctness review and a weak-model failure review run on the harness's high-role model in one pass; by default it fixes the Critical and Major findings and commits the fixes on the current branch without pushing, and `--no-fix` only reports
 - `/fixpr [PR]` - Resolve unresolved PR review threads
 - `/mergepr [PR]` - Squash-merge a PR with a generated commit message and clean up its branch
+- `/crosscheck <command> <task>` - Run the cross-check partial review alone on the current task branch, for the PR kind `<command>` names (`mkreq`, `mkarch`, `mkplan`, `mkplan2`, `runplan`): origin/main's review records script decides whether it is needed and over which range, and the run triages, fixes, has the local CLI review see the fixes, and commits the record without pushing. It is how a branch Antigravity left at the handoff gets its heavy-role review
 - `/mergemain <PR>` - Merge `origin/main` into a PR's branch through `mergepr`, resolve allowed conflicts (`.md` files and protocol-number declarations), apply take-in rules, run checks, and push to the PR's head branch (or restore and report on stop)
 - `/japrose <file>` - Japanese prose-quality pass
 - `/mktrans README.md` - Carry `README.md` changes into `README.en.md` (the only translation pair)
@@ -263,12 +264,18 @@ feature branch, reviews its work (subagent review, `japrose` for documents,
 the local CodeRabbit CLI review),
 opens the PR, pings the reviewer, and stops. Before it opens the PR, it also
 runs the cross-check partial review (`_lib/cross-check-review.md`): a worker on
-the harness's cross-check-role model (Fable on Claude Code) reviews only the places that meet its scope criteria (a trust boundary, the
+the model of the harness's role for the PR kind reviews only the places that meet its scope criteria (a trust boundary, the
 prior documents, a claim about outside behavior, a choice made without
 asking), in parallel with the local CLI review, whose triage takes its
 findings; `/runplan` runs it once per PR, with the last phase group before
 the PR, and its checkpoint reviews the commits a valid record does not
-cover. When that model cannot run, the command records `not run` and goes on.
+cover. `/mkreq` and `/mkarch` use the heavy role (`cross-check`, Fable),
+and `/mkplan`, `/mkplan2`, and `/runplan` the light role
+(`cross-check-light`, Opus at effort `high` on Claude Code); a PR of the
+heavy role counts only a heavy-role run record (a not-run record counts at either side). When that model cannot run, the command records `not run` and goes on.
+Antigravity cannot launch the heavy role: its `/mkreq` and `/mkarch` stop
+before the push (the handoff), the user runs `/crosscheck` in Claude Code on
+the same branch, and the same command run again opens the PR.
 `/mkreq`,
 `/mkarch`, and `/mkplan` first ask the human about the decisions their input
 leaves open; `/runplan` asks when implementation meets a decision change.

@@ -233,6 +233,11 @@ partial review runs with it, once for the three documents together
 
 ## Resuming a stopped run
 
+This section does not handle a branch that holds a handoff mark
+(`Cross-check review: handoff`): `_lib/task-pr-handoff.md`, "Continuing
+after the handoff", does, and a marked branch that fails its conditions
+stops rather than being resumed here.
+
 A simple-process `/mkreq` run that stopped before it opened the PR leaves a
 branch with some of the three documents. `/mkreq <issue>` run again continues
 it when `mkreq.md` step 1 finds a requirements document that names the issue
@@ -256,6 +261,8 @@ and every one of these holds:
   before Part B, so the local branch is usually ahead. Stop when the two have
   diverged or `origin` is ahead.
 - No other worktree has the branch checked out (`git worktree list`).
+- No commit of `origin/main..<branch>` holds the handoff mark (a whole line,
+  from the first column, equal to `Cross-check review: handoff`).
 - The working tree is clean. When documents being written are left in it, stop
   with the changes left as they are, list their files, and leave it to the
   human to commit or discard them.

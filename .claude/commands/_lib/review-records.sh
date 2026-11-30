@@ -4,8 +4,9 @@
 #
 # Usage: bash review-records.sh coverage <LAST_REVIEWED> <HEAD> [<PLAN>]
 #        bash review-records.sh unreviewed <HEAD> [<PLAN>]
-#        bash review-records.sh cross-check <ENTRY> <HEAD> <PLAN>
-#        bash review-records.sh fable <ENTRY> <HEAD> <PLAN>   # migration alias
+#        bash review-records.sh cross-check <ENTRY> <HEAD> <PLAN> [<SIDE>]
+#        bash review-records.sh fable <ENTRY> <HEAD> <PLAN> [<SIDE>]   # migration alias
+#        bash review-records.sh review-range <HEAD> <PLAN> <SIDE>
 #
 # The first argument chooses the mode; any other mode is a failure.
 #
@@ -100,6 +101,11 @@
 #   HEAD   the branch's head, 40 hexadecimal characters
 #   PLAN   the task's docs/tasks/<task-dir>/03_implementation_plan.md, which
 #          need not exist
+#   SIDE   optional: heavy or light, byte for byte, the side of the PR (the
+#          PR kind of cross-check-review.md); it chooses only which run
+#          records count (below). Leaving it out reads as light, the way the
+#          callers before the side existed are judged; an empty value, any
+#          other value, or a fifth argument is a failure
 #
 # Output, on standard output, the same at either ENTRY:
 #   VALID            the last cross-check record is valid and no merge commit
@@ -114,11 +120,17 @@
 #                    --topo-order
 #
 # Contract:
-#   - Model pattern validation: in cross-check (and alias fable) mode only,
+#   - Model pattern validation: in cross-check (and alias fable) and
+#     review-range modes only,
 #     read origin/main:.claude/commands/_context.md and validate its entire
 #     "### Harness model mapping" table fail-closed before judging records.
-#     Collect all non-"-" Verification patterns for Role == cross-check (for
-#     cross-check run records) and Role == high (for merge check run records).
+#     Collect all non-"-" Verification patterns for Role == cross-check (the
+#     heavy role) and Role == cross-check-light (the light role), both for
+#     cross-check run records, and for Role == high (for merge check run
+#     records); an empty set of any of the three is a failure, and so is a
+#     heavy pattern and a light pattern that some model ID matches both, so
+#     a run record's model always names one role (this check runs whatever
+#     the SIDE, in both modes).
 #     Match model IDs without regex or glob evaluation ("." matches only a
 #     literal "."; a trailing-* pattern matches its literal prefix plus a
 #     1..48-char suffix in [a-z0-9.-]). coverage and unreviewed modes do not
@@ -132,12 +144,16 @@
 #   - A cross-check record is a whole line, from the first column, of the
 #     message of a commit in origin/main..HEAD, matching the new
 #     ("Cross-check review:") or legacy ("Fable review:") run or not-run form
-#     exactly (accepting both "wrong-model" and legacy "not-fable", and any
-#     model ID matching a Role == cross-check pattern from origin/main's
-#     _context.md), whose START and END pass the checks of a seen-range line
-#     above under the widened START check; a record that fails them is
-#     ignored. The last record is the last such line of the last commit
-#     holding one, in the order of git rev-list --reverse --topo-order.
+#     exactly (accepting both "wrong-model" and legacy "not-fable"), whose
+#     START and END pass the checks of a seen-range line above under the
+#     widened START check; a record that fails them is ignored. A run record
+#     counts only when its model ID matches a pattern the SIDE accepts from
+#     origin/main's _context.md: at heavy, a Role == cross-check pattern; at
+#     light, or with SIDE left out, a Role == cross-check or Role ==
+#     cross-check-light pattern. A run record of another model is ignored,
+#     and a not-run record counts at every SIDE.
+#     The last record is the last such line of the last commit holding one,
+#     in the order of git rev-list --reverse --topo-order.
 #   - A confirmable merge commit has exactly two parents, the first the
 #     merge-base or a commit of origin/main..HEAD, the second a commit
 #     origin/main reaches. Any other commit with other than one parent is an
@@ -196,6 +212,45 @@
 #     other than 0, or a first line of another form, as MISSING from the
 #     merge-base.
 #
+# Mode review-range: whether the standalone cross-check command
+# (.claude/commands/crosscheck.md) is to review the branch, and from where.
+#
+#   HEAD   as for cross-check
+#   PLAN   as for cross-check
+#   SIDE   heavy or light, byte for byte, as for cross-check, but required
+#
+# Output, on standard output:
+#   SKIP             the last record counted is a run record, and the
+#                    cross-check mode at ENTRY launch with the same HEAD,
+#                    PLAN, and SIDE prints VALID or MERGE: no review is
+#                    needed
+#   REVIEW <START>   any other case; the review is to see <START>..HEAD
+#                    (<START> is 40 hexadecimal characters)
+#
+# Contract:
+#   - The records counted, the last record, and the judgment are those of
+#     the cross-check mode at ENTRY launch with SIDE (one function judges
+#     for both modes, so SKIP agrees with that judgment): a commit after a
+#     checkpoint mark invalidates the record as any other commit does.
+#   - START is the END of the last run record counted, except that it is
+#     the merge-base of origin/main and HEAD when there is no run record
+#     counted, when HEAD ^END ^origin/main holds a commit with other than
+#     one parent, or when a not-run record counted after that run record has
+#     a START that is neither END nor a descendant of END. So the range holds
+#     every branch commit after the last run record, and every branch commit
+#     of the range of each not-run record after it; after a merge of
+#     origin/main the range starts at the merge-base, as the cross-check
+#     mode's MISSING does, so the whole PR is seen without the changes main
+#     brought in. The START of the cross-check mode's MISSING is not used
+#     otherwise, because a range from it can leave out a not-run record's
+#     range.
+#   - Inputs, environment, and plumbing are as for cross-check.
+#   - Failure: any failure of the cross-check mode, or an argument of
+#     another form (other than three arguments, SIDE missing or of another
+#     value), prints "FAIL" alone, a diagnostic on standard error, and exits
+#     1. A caller reads a status other than 0, or a first line of another
+#     form, as a failure of the judgment.
+#
 # Where the rules are defined. The command documents define the record
 # lines and what is done with the result, and those definitions win over
 # this file: the seen-range and not-run lines' forms in
@@ -211,7 +266,9 @@
 # on the basis of the design of task 0098
 # (docs/tasks/0098_fable_partial_review/02_architecture.md, 3.6.1), and the
 # two differences of unreviewed on the basis of the design of task 0114
-# (docs/tasks/0114_fable_record_after_merge/02_architecture.md, 3.2); no
+# (docs/tasks/0114_fable_record_after_merge/02_architecture.md, 3.2), and
+# the review-range mode's SKIP and START on the basis of the design of task
+# 0131 (docs/tasks/0131_cross_check_light_role/02_architecture.md, 3.4); no
 # command document restates them. A change to them changes this header
 # and the tests in cmd/yt2column/review_records_test.go together.
 #
@@ -261,6 +318,7 @@ fail() {
 	case $MODE in
 	coverage | unreviewed) printf 'PARTIAL\n' ;;
 	cross-check | fable) printf 'MISSING\n' ;;
+	review-range) printf 'FAIL\n' ;;
 	esac
 	exit 1
 }
@@ -281,9 +339,10 @@ TAB=$(printf '\t')
 IMPLEMENTATION_PREFIX='Implementation model: '
 
 # parse_harness_mapping validates the entire "### Harness model mapping" table
-# of _context.md fail-closed and emits CC<TAB><pat> for Role == cross-check
-# (excluding "-") and HI<TAB><pat> for Role == high (excluding "-"), or
-# ERR<TAB><msg> on any violation.
+# of _context.md fail-closed and emits CC<TAB><pat> for Role == cross-check,
+# LI<TAB><pat> for Role == cross-check-light, and HI<TAB><pat> for Role ==
+# high (each excluding "-"), or ERR<TAB><msg> on any violation. An empty set
+# fails in that order: cross-check, high, then cross-check-light.
 #
 # This parser and matches_pattern below are copies of the ones in
 # _lib/high-review-decision.sh, kept as copies because each script is run
@@ -376,7 +435,7 @@ parse_harness_mapping() {
 				fail("unknown Harness in Harness model mapping: " harness)
 				next
 			}
-			if (role != "high" && role != "standard" && role != "low" && role != "cross-check") {
+			if (role != "high" && role != "standard" && role != "low" && role != "cross-check" && role != "cross-check-light") {
 				fail("unknown Role in Harness model mapping: " role)
 				next
 			}
@@ -419,6 +478,9 @@ parse_harness_mapping() {
 			if (role == "cross-check" && pat != "-") {
 				cc_pats[++cc_count] = pat
 			}
+			if (role == "cross-check-light" && pat != "-") {
+				light_pats[++light_count] = pat
+			}
 			if (role == "high" && pat != "-") {
 				high_pats[++high_count] = pat
 			}
@@ -433,9 +495,13 @@ parse_harness_mapping() {
 			else if (row_num < 3) fail("missing or empty Harness model mapping table")
 			else if (cc_count == 0) fail("no cross-check verification pattern in Harness model mapping")
 			else if (high_count == 0) fail("no high-role verification pattern in Harness model mapping")
+			else if (light_count == 0) fail("no cross-check-light verification pattern in Harness model mapping")
 			if (failed) exit 0
 			for (i = 1; i <= cc_count; i++) {
 				printf "CC\t%s\n", cc_pats[i]
+			}
+			for (i = 1; i <= light_count; i++) {
+				printf "LI\t%s\n", light_pats[i]
 			}
 			for (i = 1; i <= high_count; i++) {
 				printf "HI\t%s\n", high_pats[i]
@@ -446,10 +512,11 @@ parse_harness_mapping() {
 
 # load_harness_patterns reads origin/main:.claude/commands/_context.md (must
 # be a regular file), validates the entire Harness model mapping table
-# fail-closed, and populates CROSS_CHECK_PATS and HIGH_PATS.
+# fail-closed, and populates CROSS_CHECK_PATS (the heavy role's patterns),
+# CROSS_CHECK_LIGHT_PATS (the light role's), and HIGH_PATS.
 load_harness_patterns() {
 	local entry mode type context_doc mapping_out mline
-	local err_pfx="ERR${TAB}" cc_pfx="CC${TAB}" hi_pfx="HI${TAB}"
+	local err_pfx="ERR${TAB}" cc_pfx="CC${TAB}" li_pfx="LI${TAB}" hi_pfx="HI${TAB}"
 	entry=$(g ls-tree "$ORIGIN_MAIN" -- .claude/commands/_context.md) ||
 		fail "cannot inspect origin/main tree for _context.md"
 	[ -n "$entry" ] || fail "cannot read origin/main:.claude/commands/_context.md"
@@ -466,6 +533,7 @@ load_harness_patterns() {
 	mapping_out=$(printf '%s\n' "$context_doc" | parse_harness_mapping) ||
 		fail "failed to parse Harness model mapping"
 	CROSS_CHECK_PATS=""
+	CROSS_CHECK_LIGHT_PATS=""
 	HIGH_PATS=""
 	while IFS= read -r mline; do
 		case $mline in
@@ -474,6 +542,9 @@ load_harness_patterns() {
 			;;
 		"$cc_pfx"*)
 			CROSS_CHECK_PATS=$CROSS_CHECK_PATS$'\n'${mline#"$cc_pfx"}
+			;;
+		"$li_pfx"*)
+			CROSS_CHECK_LIGHT_PATS=$CROSS_CHECK_LIGHT_PATS$'\n'${mline#"$li_pfx"}
 			;;
 		"$hi_pfx"*)
 			HIGH_PATS=$HIGH_PATS$'\n'${mline#"$hi_pfx"}
@@ -486,6 +557,53 @@ load_harness_patterns() {
 	done < <(printf '%s\n' "$mapping_out")
 	[ -n "$CROSS_CHECK_PATS" ] || fail "no cross-check verification pattern in Harness model mapping"
 	[ -n "$HIGH_PATS" ] || fail "no high-role verification pattern in Harness model mapping"
+	[ -n "$CROSS_CHECK_LIGHT_PATS" ] || fail "no cross-check-light verification pattern in Harness model mapping"
+	local hpat lpat
+	while IFS= read -r hpat; do
+		[ -n "$hpat" ] || continue
+		while IFS= read -r lpat; do
+			[ -n "$lpat" ] || continue
+			if patterns_overlap "$hpat" "$lpat"; then
+				fail "cross-check and cross-check-light verification patterns can match one model ID: $hpat, $lpat"
+			fi
+		done < <(printf '%s\n' "$CROSS_CHECK_LIGHT_PATS")
+	done < <(printf '%s\n' "$CROSS_CHECK_PATS")
+}
+
+# patterns_overlap reports whether some model ID matches both validated
+# patterns $1 and $2 under matches_pattern's rules, without regex or glob
+# evaluation. Two literals overlap when they are equal; a literal and a
+# trailing-* pattern when the pattern matches the literal; two trailing-*
+# patterns when one prefix starts with the other and the longer one is at
+# most 47 characters longer, so a suffix of 1 to 48 characters can follow
+# the shorter prefix. Validated patterns hold only [a-z0-9.-] besides the
+# trailing *, so every extra character is a valid suffix character.
+patterns_overlap() {
+	local a=$1 b=$2 pa pb short long
+	case $a in
+	*'*')
+		case $b in
+		*'*')
+			pa=${a%\*}
+			pb=${b%\*}
+			if [ "${#pa}" -le "${#pb}" ]; then
+				short=$pa long=$pb
+			else
+				short=$pb long=$pa
+			fi
+			[ "${long:0:${#short}}" = "$short" ] || return 1
+			[ $((${#long} - ${#short})) -le 47 ]
+			;;
+		*) matches_pattern "$b" "$a" ;;
+		esac
+		;;
+	*)
+		case $b in
+		*'*') matches_pattern "$a" "$b" ;;
+		*) [ "$a" = "$b" ] ;;
+		esac
+		;;
+	esac
 }
 
 # matches_pattern checks id against a validated literal or trailing-* pattern
@@ -885,20 +1003,63 @@ has_line() {
 }
 
 cross_check() {
-	[ "$#" -eq 3 ] || fail "$MODE expects 3 arguments, got $#"
-	local entry=$1 head=$2 c line holder msg start12 end12 model_id
+	[ "$#" -eq 3 ] || [ "$#" -eq 4 ] || fail "$MODE expects 3 or 4 arguments, got $#"
+	local entry=$1 head=$2 side=omitted c out
 	PLAN=$3
 	[ "$entry" = launch ] || [ "$entry" = checkpoint ] || fail "ENTRY is neither launch nor checkpoint"
+	# SIDE, when given, is heavy or light byte for byte; an empty value is
+	# given and fails, so only leaving it out reads as omitted.
+	if [ "$#" -eq 4 ]; then
+		side=$4
+		[ "$side" = heavy ] || [ "$side" = light ] || fail "SIDE is neither heavy nor light"
+	fi
 	[[ $head =~ $HEX40 ]] || fail "HEAD is not 40 hexadecimal characters"
 	[[ $PLAN =~ $PLAN_RE ]] || fail "PLAN is not docs/tasks/<task-dir>/03_implementation_plan.md"
 
+	judge_cross_check "$entry" "$head" "$side"
+	case $JUDGED in
+	MISSING) printf 'MISSING %s\n' "$JUDGED_START" || exit 1 ;;
+	MERGE)
+		out="MERGE $JUDGED_COUNT"
+		for c in $JUDGED_UNCONFIRMED; do
+			out=$out$'\n'$c
+		done
+		printf '%s\n' "$out" || exit 1
+		;;
+	VALID) printf 'VALID\n' || exit 1 ;;
+	*) fail "unexpected judgment" ;;
+	esac
+}
+
+# judge_cross_check judges the branch at head $2 for ENTRY $1 and SIDE $3
+# (heavy, light, or omitted), by the rules of the cross-check mode's
+# contract, with PLAN set. It prints nothing and sets:
+#   JUDGED              VALID, MISSING, or MERGE
+#   JUDGED_START        the START of MISSING
+#   JUDGED_COUNT        the count of MERGE
+#   JUDGED_UNCONFIRMED  the merge commits of MERGE, one per line
+#   LAST_KIND           run or not-run, the kind of the last record, or none
+#   LAST_RUN_END        the END of the last run record counted, or ""
+#   NOT_RUN_AFTER       the START of each not-run record counted after that
+#                       run record (all of them when there is none), one per
+#                       line
+# The cross-check and review-range modes both judge through it, so the
+# review-range mode's SKIP agrees with the launch judgment.
+judge_cross_check() {
+	local entry=$1 head=$2 side=$3 c line holder msg start12 end12 model_id
+	JUDGED="" JUDGED_START="" JUDGED_COUNT=0 JUDGED_UNCONFIRMED=""
+	LAST_KIND=none LAST_RUN_END="" NOT_RUN_AFTER=""
+
 	load_branch "$head"
 	load_harness_patterns
-	local ordered
+	local ordered kind
 	ordered=$(g rev-list --reverse --topo-order "$head" "^$ORIGIN_MAIN") || fail "git rev-list failed"
 
 	# The last cross-check (or legacy Fable) record whose range and model pass
-	# the checks.
+	# the checks. A run record counts at the heavy side only when its model
+	# matches a heavy (cross-check) pattern; at the light side, and with the
+	# side omitted, when it matches a heavy or a light (cross-check-light)
+	# pattern. A not-run record counts at every side.
 	local rec_end="" rec_holder=""
 	for holder in $ordered; do
 		msg=$(message "$holder") || fail "cannot read a commit message"
@@ -907,20 +1068,32 @@ cross_check() {
 				start12=${BASH_REMATCH[2]}
 				end12=${BASH_REMATCH[3]}
 				model_id=${BASH_REMATCH[4]}
-				matches_any_pattern "$model_id" "$CROSS_CHECK_PATS" || continue
+				if ! matches_any_pattern "$model_id" "$CROSS_CHECK_PATS"; then
+					[ "$side" != heavy ] || continue
+					matches_any_pattern "$model_id" "$CROSS_CHECK_LIGHT_PATS" || continue
+				fi
+				kind=run
 			elif [[ $line =~ $CROSS_CHECK_NOT_RUN_RE ]]; then
 				start12=${BASH_REMATCH[2]}
 				end12=${BASH_REMATCH[3]}
+				kind=not-run
 			else
 				continue
 			fi
 			checked_range "$holder" "$start12" "$end12" widen || continue
 			rec_end=$RANGE_END
 			rec_holder=$holder
+			LAST_KIND=$kind
+			if [ "$kind" = run ]; then
+				LAST_RUN_END=$RANGE_END
+				NOT_RUN_AFTER=""
+			else
+				NOT_RUN_AFTER=$NOT_RUN_AFTER$'\n'$RANGE_START
+			fi
 		done < <(printf '%s\n' "$msg")
 	done
 	if [ -z "$rec_holder" ]; then
-		printf 'MISSING %s\n' "$MERGE_BASE" || exit 1
+		JUDGED=MISSING JUDGED_START=$MERGE_BASE
 		return
 	fi
 
@@ -1036,18 +1209,65 @@ cross_check() {
 				start=$MERGE_BASE
 			fi
 		fi
-		printf 'MISSING %s\n' "$start" || exit 1
+		JUDGED=MISSING JUDGED_START=$start
 		return
 	fi
 	if [ "$count" -gt 0 ]; then
-		local out="MERGE $count"
-		for c in $unconfirmed; do
-			out=$out$'\n'$c
-		done
-		printf '%s\n' "$out" || exit 1
+		JUDGED=MERGE JUDGED_COUNT=$count JUDGED_UNCONFIRMED=$unconfirmed
 		return
 	fi
-	printf 'VALID\n' || exit 1
+	JUDGED=VALID
+}
+
+# review_range prints the range the standalone cross-check command
+# (crosscheck.md) is to review, by the review-range mode's contract.
+review_range() {
+	[ "$#" -eq 3 ] || fail "review-range expects 3 arguments, got $#"
+	local head=$1 side=$3 c start after parents
+	PLAN=$2
+	[[ $head =~ $HEX40 ]] || fail "HEAD is not 40 hexadecimal characters"
+	[[ $PLAN =~ $PLAN_RE ]] || fail "PLAN is not docs/tasks/<task-dir>/03_implementation_plan.md"
+	[ "$side" = heavy ] || [ "$side" = light ] || fail "SIDE is neither heavy nor light"
+
+	judge_cross_check launch "$head" "$side"
+	if [ "$LAST_KIND" = run ] && { [ "$JUDGED" = VALID ] || [ "$JUDGED" = MERGE ]; }; then
+		printf 'SKIP\n' || exit 1
+		return
+	fi
+	# START is the END of the last run record counted, unless a commit after
+	# it has other than one parent (after a merge, a range from END would
+	# hold the changes main brought in, so the review sees the whole PR from
+	# the merge-base), or a not-run record after it starts outside END and
+	# its descendants (a range from END would leave part of that record's
+	# range out).
+	start=$LAST_RUN_END
+	if [ -n "$start" ]; then
+		after=$(g rev-list "$head" "^$start" "^$ORIGIN_MAIN") || fail "git rev-list after the run record failed"
+		for c in $after; do
+			parents=$(parent_count "$c") || fail "cannot read a commit"
+			[ "$parents" = 1 ] || {
+				start=""
+				break
+			}
+		done
+	fi
+	if [ -n "$start" ]; then
+		local rc
+		for c in $NOT_RUN_AFTER; do
+			rc=0
+			g merge-base --is-ancestor "$start" "$c" || rc=$?
+			case $rc in
+			0) ;;
+			1)
+				start=""
+				break
+				;;
+			*) fail "git merge-base --is-ancestor failed" ;;
+			esac
+		done
+	fi
+	[ -n "$start" ] || start=$MERGE_BASE
+	printf 'REVIEW %s\n' "$start" || exit 1
 }
 
 case $MODE in
@@ -1062,6 +1282,10 @@ unreviewed)
 cross-check | fable)
 	shift
 	cross_check "$@"
+	;;
+review-range)
+	shift
+	review_range "$@"
 	;;
 *)
 	fail "unknown mode: ${MODE:-(none)}"

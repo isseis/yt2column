@@ -71,11 +71,19 @@ Look up `Model` in `.claude/commands/_context.md` ("Harness model mapping",
 ## 8. pinned-worker
 
 Look up `Model` and `Verification pattern` in `.claude/commands/_context.md`
-("Harness model mapping", `Claude Code` row for `high` or `cross-check`).
+("Harness model mapping", `Claude Code` row for `high`, `cross-check`, or
+`cross-check-light`).
 
 - **Launch:** call `Agent` with `subagent_type` set to `general-purpose` and
   `model` set to `<Model>`. Never use `fork`. Never write a concrete versioned
   model ID into the prompt.
+- **Effort of the light role:** for the `cross-check-light` role, also pass
+  `effort` set to `high`; this sentence is the instruction that sets the
+  worker's effort. Pass no `effort` for any other role. The effort does not
+  appear in the model ID, so the record cannot show it.
+- **Verification by the role's row:** verify the model (below) with the
+  `Verification pattern` of the row of the role the worker was launched
+  with.
 - **First-line model declaration and verification:** instruct the subagent to
   print `Model: <model-id>` as its very first output line, copied from its own
   system prompt, and begin the structured findings (or `No findings.` / JSON)
