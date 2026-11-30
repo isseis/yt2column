@@ -98,15 +98,14 @@ func (f *hrdFixture) commitAndRev(message string) string {
 // run runs decide's high-review subcommand with PLAN, TARGET, and BASE.
 func (f *hrdFixture) run(plan, target, base string) scriptRun {
 	f.t.Helper()
-	return f.runDecide([]string{plan, target, base}, scriptRunOptions{})
+	return f.runDecide([]string{plan, target, base})
 }
 
 // runDecide runs decide's high-review subcommand with args, the commit
 // refs/remotes/origin/main names standing for the one the launcher resolves.
-// opts.extraEnv does not reach it: decide reads no environment of its own.
-func (f *hrdFixture) runDecide(args []string, opts scriptRunOptions) scriptRun {
+func (f *hrdFixture) runDecide(args []string) scriptRun {
 	f.t.Helper()
-	return f.runDecideTool(f.tryRevCommit("refs/remotes/origin/main"), append([]string{"high-review"}, args...), opts)
+	return f.runDecideTool(f.tryRevCommit("refs/remotes/origin/main"), append([]string{"high-review"}, args...), scriptRunOptions{})
 }
 
 func (f *hrdFixture) tryRevCommit(ref string) string {
@@ -637,7 +636,7 @@ func TestHighReviewDecision(t *testing.T) {
 			f := loadHRDFixture(t, realContext, markersPlanWith(t, "low"), "")
 			c1 := f.work("step 1")
 
-			assertFailureRun(t, f.runDecide([]string{rrMarkersPlan, "1"}, scriptRunOptions{}), "expected 3 arguments")
+			assertFailureRun(t, f.runDecide([]string{rrMarkersPlan, "1"}), "expected 3 arguments")
 			assertFailureRun(t, f.run("README.md", "1", f.mb), "PLAN is not")
 			assertFailureRun(t, f.run(rrMarkersPlan, "0", f.mb), "TARGET is neither")
 			assertFailureRun(t, f.run(rrMarkersPlan, "1", c1), "not the merge-base")

@@ -177,7 +177,7 @@ func TestHighReviewGitExit128IsContractFailure(t *testing.T) {
 		}
 	})
 
-	t.Run("resolveShortCommit matches resolve12 for known, unknown, 12-hex branch ref, and git exit 128", func(t *testing.T) {
+	t.Run("resolveShortCommit resolves known, unknown, 12-hex branch ref, and git exit 128", func(t *testing.T) {
 		t.Parallel()
 		f := newRepoFixture(t)
 		f.write("a.txt", []byte("a\n"))

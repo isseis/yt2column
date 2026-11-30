@@ -22,6 +22,7 @@ set -eu
 	printf 'usage: %s <merge-base> <compared-commit>\n' "$0" >&2
 	exit 2
 }
+cd "$(git rev-parse --show-toplevel)"
 base=$(git rev-parse --verify "$1^{commit}")
 head=$(git rev-parse --verify "$2^{commit}")
 printf 'merge-base %s\ncompared   %s\n' "$base" "$head"

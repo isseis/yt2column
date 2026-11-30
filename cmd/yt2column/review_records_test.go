@@ -1081,8 +1081,9 @@ func checkOverlapRun(t *testing.T, run scriptRun, tc patternOverlapCase) {
 
 // TestReviewRecordsCoverage runs decide's review-records coverage mode on
 // fixture repositories: the commits judged, the checks of a seen-range line,
-// the plan checkbox commits, the failures, and that the caller's environment
-// and git configuration change nothing.
+// the plan checkbox commits, the failures, and that the caller's git
+// configuration changes nothing (TestDecideLauncherEnvAndCacheIsolation
+// checks that the caller's environment does not reach decide).
 //
 // Some guards back each other, so breaking one alone fails no case: reading
 // lines only
@@ -1100,10 +1101,8 @@ func checkOverlapRun(t *testing.T, run scriptRun, tc patternOverlapCase) {
 // log for the listed subjects).
 func TestReviewRecordsCoverage(t *testing.T) {
 	t.Parallel()
-	for _, tool := range []string{"git", "awk", "tr"} {
-		if _, err := exec.LookPath(tool); err != nil {
-			t.Fatalf("%s is not on PATH: %v", tool, err)
-		}
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Fatalf("git is not on PATH: %v", err)
 	}
 	form := seenRangeForm(t)
 	runRRCases(t, "coverage", "PARTIAL\n", form, crossCheckForms{}, coverageCases())
@@ -1171,9 +1170,9 @@ func unreviewedCases() []rrCase {
 // TestReviewRecordsUnreviewed runs decide's review-records unreviewed mode.
 // It reuses the small set of coverage cases that exercise unreviewed's
 // own differences and argument checks (dropping the leading "none" argument),
-// plus unreviewedCases for the unreviewed-specific behaviors. Shared judge_seen,
-// load_branch, environment, and git-config guarantees are verified by
-// TestReviewRecordsCoverage.
+// plus unreviewedCases for the unreviewed-specific behaviors. The shared
+// reading of the seen-range lines and of the branch, and the git-config
+// guarantees, are verified by TestReviewRecordsCoverage.
 func TestReviewRecordsUnreviewed(t *testing.T) {
 	t.Parallel()
 	form := seenRangeForm(t)
@@ -2199,9 +2198,8 @@ func crossCheckCases() []rrCase {
 // Fable prefixes), the fixes of the same run, the commits without content, the
 // checkpoint mark, the merge commits and the merge check records, the
 // overlap of the heavy and light patterns, the _context.md checks only
-// review-records makes, and the mode-specific input failures. Shared environment isolation, branch-loading
-// failures, and git configuration scenarios are verified by
-// TestReviewRecordsCoverage.
+// review-records makes, and the mode-specific input failures. Shared branch-loading failures and git
+// configuration scenarios are verified by TestReviewRecordsCoverage.
 //
 // Some conditions are backed by others, so breaking one alone fails no case:
 // that a widened START is a commit origin/main reaches (START must be an
@@ -2662,7 +2660,9 @@ func namesDecideTool(code string) bool {
 
 // buildFailureReason matches a launcher line that reports a build failure,
 // through its fail_build function or by printing the line itself, and
-// captures the reason.
+// captures the reason. A reason the launcher reports in a third way would be
+// missed here; TestDecideLauncherExitCodes runs each reason the launcher
+// has.
 var buildFailureReason = regexp.MustCompile(`\bfail_build ([a-z-]+)|'decide-launcher: build failed: ([a-z-]+)\\n'`)
 
 // TestDecideToolCallForm checks that the command documents build and run the

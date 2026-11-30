@@ -282,8 +282,9 @@ func acConfigScenarios() []acConfigScenario {
 
 // TestADRCorrectionCandidates runs decide's adr-candidates subcommand, which
 // /fixpr runs, on fixture repositories: the list, the comparison of argument
-// files with it, the failures, and that the caller's input, environment, and
-// git configuration change nothing. Each case changes only what the property
+// files with it, the failures, and that the caller's git configuration
+// changes nothing (TestDecideLauncherEnvAndCacheIsolation checks that the
+// caller's environment does not reach decide). Each case changes only what the property
 // it checks keeps off the list.
 //
 // Some guards back each other, so breaking one alone fails no case: turning
@@ -293,10 +294,8 @@ func acConfigScenarios() []acConfigScenario {
 // detection (git never reports a rename as M).
 func TestADRCorrectionCandidates(t *testing.T) {
 	t.Parallel()
-	for _, tool := range []string{"git", "cmp"} {
-		if _, err := exec.LookPath(tool); err != nil {
-			t.Fatalf("%s is not on PATH: %v", tool, err)
-		}
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Fatalf("git is not on PATH: %v", err)
 	}
 	for _, c := range adrCandidatesCases() {
 		t.Run(c.name, func(t *testing.T) {
