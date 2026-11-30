@@ -422,11 +422,13 @@ Run this after the calling command's last commit, with a clean working tree.
      seen-range lines do not go into the body):
      - the heading `## クロスチェックの部分レビュー`, and under it, first one line for
        the pre-push validity check:
-       `push の直前の判定: VALID（判定のスクリプト: origin/main <12-hex>、D: <12-hex>、側: <side>）`
+       `push の直前の判定: VALID（判定のスクリプト: origin/main <12-hex>、D: <12-hex>、役割: <role>）`
        (using the `origin/main` commit ID from which step 2.6 extracted the
-       script and `<D>`, each cut to 12 hex characters, and `<side>` = the
-       side passed to the validity decision that returned `<D>`, `heavy` or
-       `light`, or `なし` when a procedure passed none), or
+       script and `<D>`, each cut to 12 hex characters, and `<role>` = the
+       side passed to the validity decision that returned `<D>`, written
+       with the translation glossary's terms: `` 重い側（`cross-check`） `` for
+       `heavy`, `` 軽い側（`cross-check-light`） `` for `light`, or `なし` when a
+       procedure passed none), or
        `push の直前の判定: なし` when step 2.6 did not run (such as `runpr.md`
        step 4's return);
      - then, for each cross-check record, whether it ran (`run`, or `not run` with
