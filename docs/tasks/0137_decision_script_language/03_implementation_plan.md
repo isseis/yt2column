@@ -237,7 +237,7 @@ PR-3 の実装で、次のことを人と決めた（`/runplan` のセッショ�
 
 **自動送信**: hold
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
 - [ ] PR を作成した
 - [ ] PR がマージされた
 - [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
@@ -1684,8 +1684,13 @@ index 958a95bf3a858617ffee64304a2e681066e8c9e5..efdc1d97c1724658a8c27a14f70a5fae
         -   **1 回目（ワークツリー `issue-1227`）:** 1 行目と 2 行目が終了コード `128`（`fatal: not a git repository: /Users/issei/git/yt2column/.git/worktrees/issue-1227`、サンドボックスのエラーあり）で、起動スクリプトの検証にならなかった。ワークツリーの git の管理領域が作業ディレクトリの外にあり、標準のサンドボックスが読めないためで、起動スクリプトに限らず、今のスクリプトの取り出しの行も同じところで失敗する。3 行目は、2 行目が作った空のファイルを走らせて終了コード `0` になっただけである。
         -   **2 回目（本体のチェックアウト `/Users/issei/git/yt2column`、`HEAD` = `c3f73dbe`）:** 1 行目と 2 行目は終了コード `0`。3 行目（`--run sandboxcheck-20261130T135210Z`、PLAN = 本計画書、TARGET = `3`、BASE = `5d784a7d…`）は終了コード `0` で、出力（標準出力と標準エラーをまとめたもの）は `RUN` と `high-review-decision: BASE is not the merge-base of origin/main and HEAD` だった。この標準エラーの文は `decide` が書くもの（`internal/decide/high_review.go:176`）で、BASE がその `HEAD` との merge-base でないための契約の失敗（安全側の `RUN`）である。`decide` がビルドされ、走ったことを示す。
     -   **ワークツリーでの扱い（2026-12-01、設計書 1.6 の決定 3）:** Antigravity のワークツリーでは、起動スクリプトの呼び出しを「external git worktree `.git` access」の種類として昇格して走らせることを、人が受け入れた。
--   **AC-21（PR-3 の `make test` を bash 3.2 で、2026-11-30、commit `2f728d94`）:** スクラッチパッドのディレクトリに `/bin/bash`（`3.2.57(1)-release`）へのシンボリックリンク `bash` を置き、それを `PATH` の先頭にして `make test` を走らせた（`PATH=<dir>:$PATH make test`、`command -v bash` がそのリンクを返すことを確かめた）。終了コード `0`。`cmd/yt2column`（121.6 秒）・`internal/chief`（85.5 秒）・`internal/decide`（7.3 秒）はキャッシュを使わずに走った。
--   **AC-16（PR-1・PR-2 マージと PR-3 `/runplan` 通し実行）:** （PR-3 の `/runplan` が PR-1・PR-2 のマージコミットと実行結果を記入）
+-   **AC-21（PR-3 の `make test` を bash 3.2 で、2026-11-30、commit `2f728d94`。2026-12-01 に PR-3 のテストを直した後の `ba3ec5b1` でも同じ方法で走らせ、終了コード `0`）:** スクラッチパッドのディレクトリに `/bin/bash`（`3.2.57(1)-release`）へのシンボリックリンク `bash` を置き、それを `PATH` の先頭にして `make test` を走らせた（`PATH=<dir>:$PATH make test`、`command -v bash` がそのリンクを返すことを確かめた）。終了コード `0`。`cmd/yt2column`（121.6 秒）・`internal/chief`（85.5 秒）・`internal/decide`（7.3 秒）はキャッシュを使わずに走った。
+-   **AC-16（PR-1・PR-2 マージと PR-3 `/runplan` 通し実行）:** PR-1（#1244）はマージコミット `d7ba32c4`、PR-2（#1246）は `5d784a7d` で `main` に入った。PR-3 の `/runplan` は、判定をすべて `origin/main` の起動スクリプトがビルドした `decide` で得た（実行の名前 `runplan-20261130T152930Z`）。
+    -   **上位モデルのレビューの見込み（ステップ 4.2、`origin/main` = `5d784a7d`）:** `high-review` が `NONE all-high`。
+    -   **クロスチェックの起動の入口（`origin/main` = `a6ddad14`）:** `review-records cross-check launch` が `MISSING 5d784a7d…`。
+    -   **チェックポイントの入口（`origin/main` = `c4d54fce`）:** 1 回目は `MISSING eb3858dd…`（単独の経路を走らせた）、2 回目は `VALID`。
+    -   **「Before the PR」B2（`origin/main` = `c4d54fce`）:** `high-review` が `RUN`。
+    -   どの呼び出しも終了コード `0` で、ビルドの失敗（終了コード `3`）はなかった。
 
 ## 8. 成功基準 (Success Criteria)
 
