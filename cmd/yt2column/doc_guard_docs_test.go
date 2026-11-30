@@ -22,7 +22,10 @@ const docGuardCommand = "`make doc-guard`"
 
 // blockFrom returns the lines of section from the first line whose start is
 // prefix, up to the first later line where end reports true. It returns false
-// when section has no such line.
+// when section has no such line. The package's itemSection helper cannot
+// express these markers: it matches at any character rather than at a line
+// start, fails the test instead of reporting a missing place, and cannot end
+// an item at a line matching a predicate.
 func blockFrom(section, prefix string, end func(line string) bool) (string, bool) {
 	lines := strings.Split(section, "\n")
 	start := -1

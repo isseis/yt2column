@@ -570,7 +570,8 @@ func TestMakeDocGuardTargets(t *testing.T) {
 
 // docGuardStub is a fake go for the doc-guard output test: its go test prints
 // a fixed -v-shaped output and exits 0, or prints a failing output and exits 1
-// when the fail switch file exists.
+// when the fail switch file exists. The failing output is split between the
+// two streams, as go writes build errors and race reports to standard error.
 type docGuardStub struct {
 	bin    string // holds the fake go, first on PATH
 	config string // holds the switch file
@@ -598,7 +599,8 @@ if [ "$1" != test ]; then
 	exit 1
 fi
 if [ -e '%s/%s' ]; then
-	printf '%%s\n' '=== RUN   TestStub' '--- FAIL: TestStub (0.00s)' 'FAIL' 'FAIL stub/pkg 0.001s'
+	printf '%%s\n' '=== RUN   TestStub' '--- FAIL: TestStub (0.00s)'
+	printf '%%s\n' 'FAIL' 'FAIL stub/pkg 0.001s' >&2
 	exit 1
 fi
 printf '%%s\n' '=== RUN   TestStub' '--- PASS: TestStub (0.00s)' 'ok  stub/pkg 0.001s'
