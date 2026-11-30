@@ -760,7 +760,7 @@ task-document item):
   repository before trusting the round; the reviewer may add the correction
   by hand after that.
 - **The launcher could not be written out, the tool failed, or it printed output that
-  could not be read**, including when it is not on `origin/main` yet; the
+  could not be read**; the
   reviewer may add the correction by hand.
 - **Not in the list** (its line is `no-match` or has another form), with the
   commit of the first line: the item names an

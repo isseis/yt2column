@@ -53,9 +53,13 @@ result deleted-scripts-diff "$problem"
 
 problem=ok
 for name in $scripts; do
-	if hits=$(git grep -n -F -e "$name" "$head" -- .claude/commands); then
-		problem="$name is named: $(printf '%s' "$hits" | tr '\n' ' ')"
-	fi
+	status=0
+	hits=$(git grep -n -F -e "$name" "$head" -- .claude/commands) || status=$?
+	case $status in
+	0) problem="$name is named: $(printf '%s' "$hits" | tr '\n' ' ')" ;;
+	1) ;;
+	*) problem="git grep for $name failed with exit status $status" ;;
+	esac
 done
 result no-residual-script-calls "$problem"
 

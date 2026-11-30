@@ -101,7 +101,7 @@ and what to run next.
    as `_lib/decide-tool.md`, "A build failure", says. Otherwise the output is
    read only when the third line exits `0` and prints exactly one line,
    either `SKIP` or `REVIEW <START>` (`<START>` 40 lowercase hex
-   characters). Any other outcome (a line that fails, another exit status,
+   characters). Any other outcome (a line that fails, an exit status other than `0` or `3`,
    `FAIL`, another form, or more lines) is a failure of the decision: stop,
    and report the first line and what the third line wrote to standard error.
 7. **`SKIP`.** The last record counted is a valid run record (a merge commit

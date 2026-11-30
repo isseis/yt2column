@@ -109,6 +109,18 @@ func TestParseHarnessMappingGrammar(t *testing.T) {
 		t.Fatalf("parseHarnessMapping(valid table) error = %v", err)
 	}
 
+	// The longest patterns the grammar accepts parse too, so a limit lowered
+	// by one fails here and the rejections below at one more character.
+	for name, pattern := range map[string]string{
+		"64-char literal pattern":  strings.Repeat("a", 64),
+		"63-char prefix plus star": strings.Repeat("a", 63) + "*",
+	} {
+		accepted := strings.Replace(grammarValidTable, "`claude-fable-*`", "`"+pattern+"`", 1)
+		if _, err := parseHarnessMapping([]byte(grammarContext(accepted))); err != nil {
+			t.Errorf("parseHarnessMapping(%s) error = %v, want nil", name, err)
+		}
+	}
+
 	table := func(t *testing.T, oldText, newText string) string {
 		t.Helper()
 		changed := strings.Replace(grammarValidTable, oldText, newText, 1)
@@ -172,10 +184,11 @@ func TestParseHarnessMappingGrammar(t *testing.T) {
 			if !errors.Is(err, errContextDoc) {
 				t.Fatalf("parseHarnessMapping error = %v, want errContextDoc", err)
 			}
-			// Every rejection is errContextDoc, and its text is the reason
-			// the decision writes to standard error (the subcommands'
-			// contract), so the text is the only way to tell that the case
-			// failed by the rule it names and not by an earlier one.
+			// Every rejection is errContextDoc, so the reason in its text,
+			// which the subcommands write to standard error, is the only
+			// way to tell that the case failed by the rule it names and not
+			// by an earlier one. The wording is not a contract; a reworded
+			// reason only needs this table's want updated.
 			if !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("parseHarnessMapping error = %q, want it to contain %q", err, tc.want)
 			}

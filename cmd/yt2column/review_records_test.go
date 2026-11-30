@@ -2665,6 +2665,36 @@ var decideRuns = []string{
 	highReviewDecisionRun, adrCandidatesRun, decideRunForm,
 }
 
+// decideToolNames are the code spans that only name the decision tool, its
+// launcher, its subcommands, or its files: a span that names one of them
+// some other way could show a reader another way to build or run it.
+var decideToolNames = []string{
+	"decide", "<launcher>", "_lib/decide-launcher.sh", ".claude/commands/_lib/decide-launcher.sh",
+	"cmd/decide", "internal/decide", "internal/decide/review_records.go",
+	"internal/decide/high_review.go", "internal/decide/adr_candidates.go",
+	"${TMPDIR:-/tmp}/decide-launcher-cache-<uid>", "${TMPDIR:-/tmp}/decide-launcher-cache-<uid>/<run-id>",
+	"decide-launcher: build failed: <reason>",
+	"review-records", "high-review", "adr-candidates",
+}
+
+// namesDecideTool reports whether code names the decision tool: its
+// launcher or the launcher's placeholder, its source directories, a
+// subcommand as a word of its own, or a decide command as the first word.
+func namesDecideTool(code string) bool {
+	for _, part := range []string{"<launcher>", "decide-launcher", "cmd/decide", "internal/decide"} {
+		if strings.Contains(code, part) {
+			return true
+		}
+	}
+	words := strings.Fields(code)
+	if len(words) > 0 && (words[0] == "decide" || strings.HasSuffix(words[0], "/decide")) {
+		return true
+	}
+	return slices.ContainsFunc(words, func(w string) bool {
+		return w == "review-records" || w == "high-review" || w == "adr-candidates"
+	})
+}
+
 // buildFailureReason matches a launcher line that reports a build failure,
 // through its fail_build function or by printing the line itself, and
 // captures the reason.
@@ -2672,22 +2702,27 @@ var buildFailureReason = regexp.MustCompile(`\bfail_build ([a-z-]+)|'decide-laun
 
 // TestDecideToolCallForm checks that the command documents build and run the
 // decision tool only through origin/main's launcher: every line of a
-// backquote-fenced block that names the launcher, its placeholder, or the
-// tool's command directory is the write-out or an approved run. Building or
-// running the work tree's decide would let the branch under review change the
-// decision. _lib/decide-tool.md gives the three lines on consecutive lines,
+// backquote-fenced block that names the tool (namesDecideTool) is the
+// write-out or an approved run, and every code span that names it is a name
+// alone. Building or running the work tree's decide, or a decide on PATH,
+// would let the branch under review change the decision, and an argument
+// written into a run would put a value on the command line. _lib/decide-tool.md gives the three lines on consecutive lines,
 // and its build-failure list gives a remedy for exactly the reasons the
 // launcher reports, so a reason the launcher adds is not left without one.
 func TestDecideToolCallForm(t *testing.T) {
 	t.Parallel()
 	for _, rel := range doctestutil.CommandDocs(t, repositoryRoot) {
-		blockLines, _ := codeTexts(doctestutil.ReadDoc(t, filepath.Join(repositoryRoot, rel)))
-		for _, code := range blockLines {
-			if !strings.Contains(code, "<launcher>") && !strings.Contains(code, "decide-launcher") && !strings.Contains(code, "cmd/decide") {
+		blockLines, spans := codeTexts(doctestutil.ReadDoc(t, filepath.Join(repositoryRoot, rel)))
+		for i, code := range slices.Concat(blockLines, spans) {
+			if !namesDecideTool(code) {
 				continue
 			}
-			if code != decideShow && !slices.Contains(decideRuns, code) {
-				t.Errorf("%s has %q, which neither writes out nor runs origin/main's launcher in an approved form", rel, code)
+			inBlock := i < len(blockLines)
+			switch {
+			case inBlock && (code == decideShow || slices.Contains(decideRuns, code)):
+			case !inBlock && slices.Contains(decideToolNames, code):
+			default:
+				t.Errorf("%s has %q, which neither names the decision tool nor writes out or runs origin/main's launcher in an approved form", rel, code)
 			}
 		}
 	}

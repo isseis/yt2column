@@ -22,8 +22,9 @@ func decisionClass(r Requirement) string {
 	}
 }
 
-// planmarkerClass is the class internal/decide's high-review subcommand
-// gives the reading of HEAD's plan when no commit is covered by an
+// planmarkerClass mirrors the class internal/decide's high-review subcommand
+// (readPlanClass in high_review.go, which is unexported) gives the reading
+// of HEAD's plan when no commit is covered by an
 // implementation record: a numbered target without its PR marker and two
 // places for the value are unreadable, a section or field that is not there
 // is no value, and a value is low, or high or standard+high-review, or

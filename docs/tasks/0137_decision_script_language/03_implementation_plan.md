@@ -334,7 +334,7 @@
 | AC-12 | `test` / `diff` | `cmd/yt2column/decide_launcher_test.go::TestDecideLauncherExitCodes`（起動/実行失敗・パニック・シグナルの終了コード `2` 正規化）；下の `Diff record (AC-09)` と PR-3 レビュー（呼び出し元での安全側の判定と標準エラー報告の維持） | 1, 3 |
 | AC-13 | `diff` / `manual` | `docs/tasks/0137_decision_script_language/_checks/check-migration-diff.sh` と下の `Diff record (AC-09)`（作業ツリー代替実行やスクリプト残留がないこと）；PR-3 の `dev_tools.md` レビュー | 3 |
 | AC-14 | `test` | `internal/decide/high_review_test.go`・`adr_candidates_test.go`・`review_records_test.go`（git 終了コード 128 時に判定値へ流用せず契約の失敗で終えること） | 1, 2 |
-| AC-15 | `test` | `cmd/yt2column/decide_launcher_test.go::TestDecideLauncherExitCodes`（`no-go`・`temp-dir`・`go-build`・`exec` の終了コード `3`・空標準出力・標準エラー 1 行目）；3 つの `*CallSite` テスト（終了コード `3` での停止と 4 理由の対処記述） | 1, 3 |
+| AC-15 | `test` | `cmd/yt2column/decide_launcher_test.go::TestDecideLauncherExitCodes`（`no-go`・`temp-dir`・`go-build`・`exec` の終了コード `3`・空標準出力・標準エラー 1 行目）；3 つの `*CallSite` テスト（各呼び出し元の 3 行と `_lib/decide-tool.md` の参照）と `review_records_test.go::TestDecideToolCallForm`（`_lib/decide-tool.md` の 4 理由の対処が起動スクリプトの理由と一致すること）；呼び出し元の終了コード `3` での停止の文は `Diff record (AC-09)` と PR-3 レビュー | 1, 3 |
 | AC-16 | `test` / `manual` | `cmd/yt2column/decide_launcher_test.go::TestDecideLauncherRealDecide`（起動スクリプトがコミットから本物の `decide` をビルド・実行すること）；下の「実地確認の記録」で PR-1・PR-2 のマージ後に PR-3 の `/runplan` が `origin/main` のツールで判定した記録を確認 | 1, 2, 3 |
 | AC-17 | `diff` | `docs/tasks/0137_decision_script_language/_checks/check-migration-diff.sh` と下の一時スクリプト記録（3 スクリプト削除と判定を行うシェルスクリプトの残留なし；補助として `cmd/yt2column/docpaths_test.go::TestInstructionDocPaths` でリンク切れがないことを確認） | 3 |
 | AC-18 | `diff` / `manual` | `docs/tasks/0137_decision_script_language/_checks/check-migration-diff.sh`（`deleted-scripts-diff` により旧手順の取り出しが失敗すること）；PR-3 説明と ADR-0014 の古いブランチ対処記述のレビュー | 3 |
@@ -1664,6 +1664,7 @@ index 958a95bf3a858617ffee64304a2e681066e8c9e5..efdc1d97c1724658a8c27a14f70a5fae
     -   **Antigravity CLI 1.5.20（標準のサンドボックス、`BypassSandbox: false`、一時ディレクトリは `/tmp`）:**
         -   **1 回目（ワークツリー `issue-1227`）:** 1 行目と 2 行目が終了コード `128`（`fatal: not a git repository: /Users/issei/git/yt2column/.git/worktrees/issue-1227`、サンドボックスのエラーあり）で、起動スクリプトの検証にならなかった。ワークツリーの git の管理領域が作業ディレクトリの外にあり、標準のサンドボックスが読めないためで、起動スクリプトに限らず、今のスクリプトの取り出しの行も同じところで失敗する。3 行目は、2 行目が作った空のファイルを走らせて終了コード `0` になっただけである。
         -   **2 回目（本体のチェックアウト `/Users/issei/git/yt2column`、`HEAD` = `c3f73dbe`）:** 1 行目と 2 行目は終了コード `0`。3 行目（`--run sandboxcheck-20261130T135210Z`、PLAN = 本計画書、TARGET = `3`、BASE = `5d784a7d…`）は終了コード `0` で、出力（標準出力と標準エラーをまとめたもの）は `RUN` と `high-review-decision: BASE is not the merge-base of origin/main and HEAD` だった。この標準エラーの文は `decide` が書くもの（`internal/decide/high_review.go:176`）で、BASE がその `HEAD` との merge-base でないための契約の失敗（安全側の `RUN`）である。`decide` がビルドされ、走ったことを示す。
+-   **AC-21（PR-3 の `make test` を bash 3.2 で、2026-11-30、commit `2f728d94`）:** スクラッチパッドのディレクトリに `/bin/bash`（`3.2.57(1)-release`）へのシンボリックリンク `bash` を置き、それを `PATH` の先頭にして `make test` を走らせた（`PATH=<dir>:$PATH make test`、`command -v bash` がそのリンクを返すことを確かめた）。終了コード `0`。`cmd/yt2column`（121.6 秒）・`internal/chief`（85.5 秒）・`internal/decide`（7.3 秒）はキャッシュを使わずに走った。
 -   **AC-16（PR-1・PR-2 マージと PR-3 `/runplan` 通し実行）:** （PR-3 の `/runplan` が PR-1・PR-2 のマージコミットと実行結果を記入）
 
 ## 8. 成功基準 (Success Criteria)

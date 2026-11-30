@@ -166,7 +166,8 @@ A per-run tool is not subject to this section.
 
 A main-built tool is not subject to the rules above for installed tools. No
 user installs it, and it carries no `--protocol` number: the procedure builds
-it from the same commit whose documents it trusts.
+it, at every call, from the resolved `origin/main` commit, so there is no
+installed copy whose version could differ.
 
 An agent builds and runs a main-built tool inside a procedure only through
 its launcher script, as

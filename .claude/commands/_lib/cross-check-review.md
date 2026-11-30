@@ -166,7 +166,7 @@ the PR, and report as `_lib/decide-tool.md`, "A build failure", says. It is
 not read as `MISSING` and is not a handoff.
 
 Read any other outcome — the first or second line fails, the third exits
-with another status than `0` or `3`, the first line is of another form, or `MERGE <n>`'s
+with a status other than `0` or `3`, the first line is of another form, or `MERGE <n>`'s
 line count or commit-ID lines do not match — as `MISSING <merge-base>`, with
 `<merge-base>` = `git merge-base origin/main HEAD` (on the second decision
 of Entry 3 and the final stage of Entry 4, stop and report as those entries
@@ -363,7 +363,8 @@ Takes CROSS_CHECK (`COMMAND`, `TASK_DIR`, `SELF_REJECTED`) from its caller.
    `ENTRY_HEAD` (`git log --format='%h %s' <ENTRY_HEAD>..HEAD`).
    Then run "The validity decision" again with `<ENTRY>` = `checkpoint`.
    When it prints `VALID`, go on. Otherwise (`MISSING`, `MERGE`, or a
-   failure: a command failed, the third line exited with another status, or the
+   failure: a command failed, the third line exited with a status other than
+   `0` or `3`, or the
    output was of another form), push nothing, do not open the PR, and stop
    and report: the stop reason, the first line of the decision output, what
    the third line wrote to standard error when it failed, the current `HEAD`,
@@ -416,7 +417,8 @@ them, the caller runs its re-checks (AFTER_REMEDY, README sync, and CHECKS).
   2. On `VALID`, return `D` = `FINAL_HEAD` and the `origin/main` commit ID
      from which the launcher was extracted.
   3. Otherwise (`MISSING`, `MERGE`, or a failure: a command failed, the
-     third line exited with another status, or the output was of another form),
+     third line exited with a status other than `0` or `3`, or the output was
+     of another form),
      run no second remedy, push nothing, do not open the PR, and stop and
      report: the stop reason, the first line of the decision output, what
      the third line wrote to standard error when it failed, the current `HEAD`,

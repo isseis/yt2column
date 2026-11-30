@@ -432,7 +432,7 @@ Run this after the calling command's last commit, with a clean working tree.
        the pre-push validity check:
        `push の直前の判定: VALID（判定のツール: origin/main <12-hex>、D: <12-hex>、側: <side>）`
        (using the `origin/main` commit ID from which step 2.6 extracted the
-       script and `<D>`, each cut to 12 hex characters, and `<side>` = the
+       launcher and `<D>`, each cut to 12 hex characters, and `<side>` = the
        side passed to the validity decision that returned `<D>`, `heavy` or
        `light`, or `なし` when a procedure passed none), or
        `push の直前の判定: なし` when step 2.6 did not run (such as `runpr.md`

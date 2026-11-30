@@ -55,8 +55,8 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
    subsequent single commands of that kind may set `BypassSandbox: true`
    directly while all other kinds remain `BypassSandbox: false`.
 3. **One command per elevation:** a single repository decision or state-check
-   script invoked as `bash <script>` counts as one command; the decision
-   tool's launcher (`bash <launcher> ...`, `_lib/decide-tool.md`) is one too. Never chain file
+   script invoked as `bash <script>` counts as one command; a run of the
+   decision tool's launcher (`_lib/decide-tool.md`) is one too. Never chain file
    edits, builds, or tests onto an elevated command with `&&` or `;`.
 4. **Prefix-matchable shapes and `toolSummary` consistency:** when retrying a
    command with `BypassSandbox: true`, keep `toolSummary` identical to the
