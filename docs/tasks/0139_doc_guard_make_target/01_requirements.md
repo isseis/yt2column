@@ -140,8 +140,8 @@ Makefile に、文書ガードの対象パッケージの一覧 `DOC_GUARD_PKGS`
 #### F-006: ADR の更新
 
 **Acceptance Criteria**:
-- **AC-14**: [ADR-0016](../../dev/adr/0016-document-test-policy.md) の決定は、文書ガードの対象パッケージの正本を Makefile の `DOC_GUARD_PKGS` とし、手元と CI がそれぞれ `make doc-guard` と `make doc-guard-ci` で走らせることを述べる。Makefile にターゲットを置く案は採らなかった案から外れ、経緯に本タスクの項目がある。
-- **AC-15**: [ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md) の決定は、手元の `make doc-guard` が `make test` と同じフラグで `-race` 付き、CI の `make doc-guard-ci` が `-race` なしであることを述べ、経緯に本タスクの項目がある。
+- **AC-14**: [ADR-0016](../../dev/adr/0016-document-test-policy.md) の決定は、文書ガードの対象パッケージの正本を Makefile の `DOC_GUARD_PKGS` とし、手元と CI がそれぞれ `make doc-guard` と `make doc-guard-ci` で走らせることを述べる。Makefile にターゲットを置く案は採らなかった案から外れ、経緯に本タスクの項目がある。実装を終えた後、その決定の下に、#1238 を指す食い違いの文は残っていない。
+- **AC-15**: [ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md) の決定は、手元の `make doc-guard` が `make test` と同じフラグで `-race` 付き、CI の `make doc-guard-ci` が `-race` なしであることを述べ、経緯に本タスクの項目がある。実装を終えた後、その決定の下に、#1238 を指す食い違いの文は残っていない。
 - **AC-16**: すべての変更の後、`make test` と `make lint` が通る。
 
 ## 4. 非機能要件 (Non-Functional Requirements)
