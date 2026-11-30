@@ -2571,9 +2571,10 @@ func TestReviewRecordsReviewRange(t *testing.T) {
 const (
 	decideRef       = "git rev-parse --verify 'refs/remotes/origin/main^{commit}'"
 	decideShow      = "git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>"
-	decideRunPrefix = "bash <launcher> --run <run-id> <origin-main-commit> "
+	decideRunPrefix = "bash <launcher> --run <command-run> <origin-main-commit> "
 	decideRunForm   = decideRunPrefix + "<subcommand> <argument>..."
 	decideToolPath  = "../../.claude/commands/_lib/decide-tool.md"
+	decideToolRel   = ".claude/commands/_lib/decide-tool.md"
 	decideToolRef   = "_lib/decide-tool.md"
 	launcherPath    = "../../.claude/commands/_lib/decide-launcher.sh"
 )
@@ -2588,11 +2589,12 @@ const (
 )
 
 // decideRuns are every run line a command document may write: the runs of
-// the three subcommands, and the general form _lib/decide-tool.md gives.
+// the three subcommands. The general form is approved only in
+// _lib/decide-tool.md, which binds no subcommand or argument to it.
 var decideRuns = []string{
 	reviewRecordsRunCoverage, reviewRecordsRunRemaining, reviewRecordsRunUnreviewed,
 	reviewRecordsRunCrossCheck, reviewRecordsRunRange,
-	highReviewDecisionRun, adrCandidatesRun, decideRunForm,
+	highReviewDecisionRun, adrCandidatesRun,
 }
 
 // decideToolNames are the code spans that only name the decision tool, its
@@ -2602,7 +2604,7 @@ var decideToolNames = []string{
 	"decide", "<launcher>", "_lib/decide-launcher.sh", ".claude/commands/_lib/decide-launcher.sh",
 	"cmd/decide", "internal/decide", "internal/decide/review_records.go",
 	"internal/decide/high_review.go", "internal/decide/adr_candidates.go",
-	"${TMPDIR:-/tmp}/decide-launcher-cache-<uid>", "${TMPDIR:-/tmp}/decide-launcher-cache-<uid>/<run-id>",
+	"${TMPDIR:-/tmp}/decide-launcher-cache-<uid>", "${TMPDIR:-/tmp}/decide-launcher-cache-<uid>/<command-run>",
 	"decide-launcher: build failed: <reason>",
 	"review-records", "high-review", "adr-candidates",
 }
@@ -2644,14 +2646,23 @@ var buildFailureReason = regexp.MustCompile(`\bfail_build ([a-z-]+)|'decide-laun
 func TestDecideToolCallForm(t *testing.T) {
 	t.Parallel()
 	for _, rel := range doctestutil.CommandDocs(t, repositoryRoot) {
-		blockLines, spans := codeTexts(doctestutil.ReadDoc(t, filepath.Join(repositoryRoot, rel)))
+		doc := doctestutil.ReadDoc(t, filepath.Join(repositoryRoot, rel))
+		// codeTexts reads only backquote fences, so a tilde fence would hide
+		// its lines from this check; no command document uses one.
+		for line := range strings.SplitSeq(doc, "\n") {
+			if strings.HasPrefix(strings.TrimLeft(line, " \t"), "~~~") {
+				t.Errorf("%s has a tilde-fenced code block, which this check cannot read: %q", rel, line)
+			}
+		}
+		blockLines, spans := codeTexts(doc)
 		for i, code := range slices.Concat(blockLines, spans) {
 			if !namesDecideTool(code) {
 				continue
 			}
 			inBlock := i < len(blockLines)
+			isRun := slices.Contains(decideRuns, code) || (code == decideRunForm && rel == decideToolRel)
 			switch {
-			case inBlock && (code == decideShow || slices.Contains(decideRuns, code)):
+			case inBlock && (code == decideShow || isRun):
 			case !inBlock && slices.Contains(decideToolNames, code):
 			default:
 				t.Errorf("%s has %q, which neither names the decision tool nor writes out or runs origin/main's launcher in an approved form", rel, code)

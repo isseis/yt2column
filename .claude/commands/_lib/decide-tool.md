@@ -26,7 +26,7 @@ seen:
 ```bash
 git rev-parse --verify 'refs/remotes/origin/main^{commit}'
 git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
-bash <launcher> --run <run-id> <origin-main-commit> <subcommand> <argument>...
+bash <launcher> --run <command-run> <origin-main-commit> <subcommand> <argument>...
 ```
 
 - `<origin-main-commit>` is the full commit ID the first line printed; the
@@ -44,16 +44,20 @@ bash <launcher> --run <run-id> <origin-main-commit> <subcommand> <argument>...
 
 ## The run identifier
 
-`<run-id>` names one run of a command (one `/runplan`, one `/runpr`, and so
-on). Before the first call of the run, choose it once from the command's name
-and the current UTC time, as `<command>-<YYYYMMDD>T<HHMMSS>Z` (for example
-`runplan-20261130T120000Z`), keep it in the session's context, and pass the
-same value to every call of that run. The next run of a command chooses a new
-one. It is at most 64 characters of `A`-`Z`, `a`-`z`, `0`-`9`, `.`, `_`, and
-`-`, not starting with `.`.
+`<command-run>` names one run of a command (one `/runplan`, one `/runpr`, and so
+on). Before the first call of the run, choose it once from the command's name,
+the current UTC time, and eight random hexadecimal digits (from
+`openssl rand -hex 4`), as `<command>-<YYYYMMDD>T<HHMMSS>Z-<random>` (for
+example `runplan-20261130T120000Z-3f9a0c21`), keep it in the session's
+context, and pass the same value to every call of that run. The next run of a
+command chooses a new one. The random part keeps the name of a later run from
+being known in advance, so nothing written during one run can wait for a
+later run under its name. It is at most 64 characters of `A`-`Z`, `a`-`z`,
+`0`-`9`, `.`, `_`, and `-`, not starting with `.`. It is not the `<run-id>`
+prefix of the Antigravity adapter's exported files.
 
 The launcher keeps the run's Go build cache under
-`${TMPDIR:-/tmp}/decide-launcher-cache-<uid>/<run-id>` (`<uid>` is the value
+`${TMPDIR:-/tmp}/decide-launcher-cache-<uid>/<command-run>` (`<uid>` is the value
 of `id -u`), so the calls after the first in one run reuse the build. It
 creates that directory and, at every call, removes the other runs'
 directories unused for 24 hours. A procedure creates and removes nothing

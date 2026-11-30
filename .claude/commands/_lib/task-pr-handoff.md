@@ -286,7 +286,7 @@ Run this after the calling command's last commit, with a clean working tree.
    ```bash
    git rev-parse --verify 'refs/remotes/origin/main^{commit}'
    git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
-   bash <launcher> --run <run-id> <origin-main-commit> review-records coverage none <HEAD> [<PLAN>]
+   bash <launcher> --run <command-run> <origin-main-commit> review-records coverage none <HEAD> [<PLAN>]
    ```
 
    When the third command exits `3` (a build failure), stop before step 2.6
@@ -407,7 +407,7 @@ Run this after the calling command's last commit, with a clean working tree.
      ```bash
      git rev-parse --verify 'refs/remotes/origin/main^{commit}'
      git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
-     bash <launcher> --run <run-id> <origin-main-commit> review-records unreviewed <HEAD> <PLAN>
+     bash <launcher> --run <command-run> <origin-main-commit> review-records unreviewed <HEAD> <PLAN>
      ```
 
      When the third command exits `3` (a build failure), stop while writing

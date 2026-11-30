@@ -137,7 +137,7 @@ commands, writing the launcher to a new file in the scratchpad
 ```bash
 git rev-parse --verify 'refs/remotes/origin/main^{commit}'
 git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
-bash <launcher> --run <run-id> <origin-main-commit> review-records cross-check <ENTRY> <HEAD> <PLAN> <SIDE>
+bash <launcher> --run <command-run> <origin-main-commit> review-records cross-check <ENTRY> <HEAD> <PLAN> <SIDE>
 ```
 
 `<origin-main-commit>` is the commit ID the first line printed;

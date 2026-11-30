@@ -729,7 +729,7 @@ status is seen:
 ```bash
 git rev-parse --verify 'refs/remotes/origin/main^{commit}'
 git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
-bash <launcher> --run <run-id> <origin-main-commit> adr-candidates <path-file>... 2> <error-file>
+bash <launcher> --run <command-run> <origin-main-commit> adr-candidates <path-file>... 2> <error-file>
 ```
 
 When the third line exits `3` (a build failure), do not go on to Phase 3.5:

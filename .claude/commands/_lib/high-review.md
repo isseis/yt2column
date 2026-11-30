@@ -202,7 +202,7 @@ to a new file in the scratchpad (`<launcher>`), outside the work tree:
 ```bash
 git rev-parse --verify 'refs/remotes/origin/main^{commit}'
 git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
-bash <launcher> --run <run-id> <origin-main-commit> high-review <PLAN> <TARGET> <BASE>
+bash <launcher> --run <command-run> <origin-main-commit> high-review <PLAN> <TARGET> <BASE>
 ```
 
 `<origin-main-commit>` is the commit ID the first line printed;

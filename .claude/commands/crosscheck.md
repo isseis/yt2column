@@ -92,7 +92,7 @@ and what to run next.
    ```bash
    git rev-parse --verify 'refs/remotes/origin/main^{commit}'
    git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
-   bash <launcher> --run <run-id> <origin-main-commit> review-records review-range <HEAD> <PLAN> <SIDE>
+   bash <launcher> --run <command-run> <origin-main-commit> review-records review-range <HEAD> <PLAN> <SIDE>
    ```
 
    `<origin-main-commit>` is the commit ID the first line printed, `<HEAD>`

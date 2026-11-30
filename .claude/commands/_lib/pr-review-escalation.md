@@ -61,11 +61,11 @@ criteria only, `runpr.md` decides from the local CLI review's records
    the `### PR reviewers` table of `_context.md`, whose accepted request texts
    decide which comments count as requests and whose reviewer and profile
    values decide which posts the mention check excludes;
-   the `review-records` subcommand of the decision tool, with everything the
-   launcher builds it from (`_lib/decide-launcher.sh` and the paths it
-   extracts: `go.mod`, `cmd/decide`, `internal/decide`, `internal/planmarker`,
-   `internal/cmdrunner`, and `internal/tasknaming`), and `_lib/decide-tool.md`
-   and the way the command documents run it from `origin/main`; the steps of `_lib/local-cli-review.md` that decide an
+   the `review-records` subcommand of the decision tool (`internal/decide`,
+   `cmd/decide`, and `internal/planmarker`, which reads the plan's PR markers
+   and progress checkboxes for it), its launcher `_lib/decide-launcher.sh`,
+   and `_lib/decide-tool.md`, and the way the command documents run it from
+   `origin/main`; the steps of `_lib/local-cli-review.md` that decide an
    attempt's result and the ranges it covers (steps 2 and 6); the sections that
    define the forms of the review record lines and how they are read; and
    `fixprguard` (`review-state`, `mentions`, and `ci-checks` included). A change to another part of a

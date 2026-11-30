@@ -71,6 +71,15 @@
     -   **理由:** `.claude/commands/` 全体の残留参照と 3 スクリプト削除の確認は機械検査が簡潔であり、各規約・コマンド文書の限定差分は小規模で PR レビューでの直接確認が適切なため（`requirements_process.md` §4）。
     -   **ADR:** なし（検証手段の選択）。
 
+### 1.3. 実装の際に決めたこと（2026-12-01）
+
+PR-3 の実装で、次のことを人と決めた（`/runplan` のセッションで尋ね、答えを得た）。設計書 1.6 の決定 1〜3（テストのケースの削除、実行の名前の乱数、Antigravity のワークツリーでの昇格）も同じ日に決め、本計画のステップ 3-2・3-3 と §7 はそれに従う。
+
+1.  **レビューの関門の一覧（`pr-review-escalation.md` の基準 4）に入れる判定のツールの範囲を、判定に効く部分に絞る。**
+    -   **決めたこと:** 基準 4 の一覧は、`review-records` サブコマンド（`internal/decide`・`cmd/decide`、計画書の PR マーカーと進み具合のチェックボックスを読む `internal/planmarker`）、起動スクリプト、`_lib/decide-tool.md` とする。起動スクリプトが取り出す `go.mod`・`internal/cmdrunner`・`internal/tasknaming` は入れない。
+    -   **理由:** スクリプトの名前を置き換えるだけでは、スクリプトが自分で持っていた計画書の読み取りが一覧から抜ける。一方、ほかのツールと共有するパッケージまで入れると、それらを変える後の PR がすべて手動の PR レビューの推奨になり、共有のレビューの枠を使う。
+    -   **ADR:** なし（ADR-0013 の「判定のツールとその呼び方」の範囲の中）。
+
 ## 2. 実装ステップ (Implementation Steps)
 
 ### フェーズ 1: 起動スクリプト・共有の読み取り・`high-review`・`adr-candidates`（PR-1）
@@ -1674,6 +1683,7 @@ index 958a95bf3a858617ffee64304a2e681066e8c9e5..efdc1d97c1724658a8c27a14f70a5fae
     -   **Antigravity CLI 1.5.20（標準のサンドボックス、`BypassSandbox: false`、一時ディレクトリは `/tmp`）:**
         -   **1 回目（ワークツリー `issue-1227`）:** 1 行目と 2 行目が終了コード `128`（`fatal: not a git repository: /Users/issei/git/yt2column/.git/worktrees/issue-1227`、サンドボックスのエラーあり）で、起動スクリプトの検証にならなかった。ワークツリーの git の管理領域が作業ディレクトリの外にあり、標準のサンドボックスが読めないためで、起動スクリプトに限らず、今のスクリプトの取り出しの行も同じところで失敗する。3 行目は、2 行目が作った空のファイルを走らせて終了コード `0` になっただけである。
         -   **2 回目（本体のチェックアウト `/Users/issei/git/yt2column`、`HEAD` = `c3f73dbe`）:** 1 行目と 2 行目は終了コード `0`。3 行目（`--run sandboxcheck-20261130T135210Z`、PLAN = 本計画書、TARGET = `3`、BASE = `5d784a7d…`）は終了コード `0` で、出力（標準出力と標準エラーをまとめたもの）は `RUN` と `high-review-decision: BASE is not the merge-base of origin/main and HEAD` だった。この標準エラーの文は `decide` が書くもの（`internal/decide/high_review.go:176`）で、BASE がその `HEAD` との merge-base でないための契約の失敗（安全側の `RUN`）である。`decide` がビルドされ、走ったことを示す。
+    -   **ワークツリーでの扱い（2026-12-01、設計書 1.6 の決定 3）:** Antigravity のワークツリーでは、起動スクリプトの呼び出しを「external git worktree `.git` access」の種類として昇格して走らせることを、人が受け入れた。
 -   **AC-21（PR-3 の `make test` を bash 3.2 で、2026-11-30、commit `2f728d94`）:** スクラッチパッドのディレクトリに `/bin/bash`（`3.2.57(1)-release`）へのシンボリックリンク `bash` を置き、それを `PATH` の先頭にして `make test` を走らせた（`PATH=<dir>:$PATH make test`、`command -v bash` がそのリンクを返すことを確かめた）。終了コード `0`。`cmd/yt2column`（121.6 秒）・`internal/chief`（85.5 秒）・`internal/decide`（7.3 秒）はキャッシュを使わずに走った。
 -   **AC-16（PR-1・PR-2 マージと PR-3 `/runplan` 通し実行）:** （PR-3 の `/runplan` が PR-1・PR-2 のマージコミットと実行結果を記入）
 
@@ -1694,3 +1704,4 @@ index 958a95bf3a858617ffee64304a2e681066e8c9e5..efdc1d97c1724658a8c27a14f70a5fae
 ## 変更履歴
 
 - 2026-11-30 承認（isseis、#1242）
+- 2026-12-01 セッション中の再承認：レビューの関門の一覧に入れる判定のツールの範囲を、判定に効く部分に絞ることを決めた（isseis、#未記入）
