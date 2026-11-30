@@ -68,7 +68,7 @@ doc-guard-ci:
 
 | テスト | 置き場所 | 確かめること | 対応 AC |
 |---|---|---|---|
-| 新しいテスト（2 つのターゲット） | `cmd/yt2column/makefile_test.go` | `makeDryRun` で `doc-guard` と `doc-guard-ci` を展開し、どちらも `go test` の行が 1 つだけであること。`doc-guard` のフラグ（`./` で始まらない引数）が `make test` の 1 つ目の `go test` の行のフラグと一致すること。`doc-guard-ci` のフラグが `-tags test` と `-count=1` を持ち、`-race` を持たないこと。2 つのパッケージ（`./` で始まる引数）の並びが一致し、空でないこと | AC-01・AC-02・AC-10 |
+| 新しいテスト（2 つのターゲット） | `cmd/yt2column/makefile_test.go` | `makeDryRun` で `doc-guard` と `doc-guard-ci` を展開し、どちらも `go test` の行が 1 つだけであること。`doc-guard` のフラグ（`./` で始まらない引数）が `make test` の 1 つ目の `go test` の行のフラグと一致すること。`doc-guard-ci` のフラグが `-tags test` と `-count=1` を持ち、`-race` を持たないこと。2 つのパッケージ（`./` で始まる引数）の並びが一致し、空でなく、このテストのパッケージ `./cmd/yt2column` を含むこと | AC-01・AC-02・AC-10・AC-13 |
 | `TestWorkflowDocGuardDisablesCache`（変更） | `internal/ciskip/workflow_pin_test.go` | `doc-guard` ジョブの `run` の論理行のどれかが、語に分けて `make doc-guard-ci` と一致すること。ジョブの `go test` の行は、今のとおり `-count=1` を持つこと（`go test` の行が 0 のときも通す） | AC-04・AC-11 |
 | 新しいテスト（手順書の 3 か所） | `cmd/yt2column` の文書ガードのテストのファイル（計画で決める） | 3 か所を次の目印で探し、見つからないときと、その範囲に `make doc-guard` のコードスパンがないときに失敗すること | AC-06・AC-12 |
 
