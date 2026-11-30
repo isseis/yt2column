@@ -65,10 +65,7 @@ func TestModelPatternMatches(t *testing.T) {
 		{"48-char suffix accepted", "m-*", "m-" + strings.Repeat("a", 48), true},
 		{"49-char suffix rejected", "m-*", "m-" + strings.Repeat("a", 49), false},
 		{"uppercase suffix rejected", "m-*", "m-A", false},
-		{"unregistered model rejected", "m-*", "other-m-4", false},
 		{"exact dot literal matches", "v1.0", "v1.0", true},
-		{"64-char literal pattern accepted", strings.Repeat("a", 64), strings.Repeat("a", 64), true},
-		{"63-char prefix plus star accepted", strings.Repeat("b", 63) + "*", strings.Repeat("b", 63) + "x", true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

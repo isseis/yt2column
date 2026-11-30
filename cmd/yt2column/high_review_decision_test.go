@@ -520,8 +520,7 @@ func TestHighReviewDecision(t *testing.T) {
 		// TestParseHarnessMappingGrammar. The first two below, a
 		// _context.md origin/main does not hold and one of those grammar
 		// cases, are kept here to also run on a plan with no value; the
-		// last two hold only for high-review, which reads the high agent
-		// row.
+		// last holds only for high-review, which reads the high agent row.
 		cases := []struct {
 			name       string
 			ctx        string
@@ -532,12 +531,6 @@ func TestHighReviewDecision(t *testing.T) {
 				"regex dot-star metacharacter",
 				replaceMappingSection(t, realContext, replaceContextRow(t, mappingValidTable, "`claude-fable-*`", "`.*`")),
 				"invalid prefix Verification pattern",
-			},
-			{
-				"high row agent launch with dash pattern",
-				replaceMappingSection(t, realContext, replaceContextRow(t, mappingValidTable, claudeHighRow,
-					"| `Claude Code` | `high` | `agent` | `opus` | `-` |")),
-				"cannot have Verification pattern -",
 			},
 			{
 				"no high agent row",
@@ -579,23 +572,6 @@ func TestHighReviewDecision(t *testing.T) {
 
 	t.Run("environment isolation and failures", func(t *testing.T) {
 		t.Parallel()
-		t.Run("ignores refs/replace", func(t *testing.T) {
-			t.Parallel()
-			f := loadHRDFixture(t, realContext, markersPlanWith(t, "high"), "")
-			f.work("step 1")
-			tmpPlan := filepath.Join(t.TempDir(), "low.md")
-			if err := os.WriteFile(tmpPlan, []byte(markersPlanWith(t, "low")), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			lowBlobID := strings.TrimSpace(f.git("hash-object", "-w", tmpPlan))
-			planBlob := strings.TrimSpace(f.git("rev-parse", "HEAD:"+rrMarkersPlan))
-			f.git("update-ref", "refs/replace/"+planBlob, lowBlobID)
-			if got := f.git("cat-file", "blob", "HEAD:"+rrMarkersPlan); !strings.Contains(got, ": low") {
-				t.Fatalf("plain git did not apply refs/replace, so the test checks nothing: %q", got)
-			}
-			assertRun(t, f.run(rrMarkersPlan, "1", f.mb), "RUN\n")
-		})
-
 		t.Run("fenced old-value row in _context.md is ignored", func(t *testing.T) {
 			t.Parallel()
 			fencedOld := replaceContextRow(

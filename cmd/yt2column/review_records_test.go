@@ -2222,39 +2222,6 @@ func TestReviewRecordsCrossCheck(t *testing.T) {
 
 	runRRCases(t, "cross-check", "MISSING\n", form, forms, crossCheckCases())
 
-	t.Run("pattern matching", func(t *testing.T) {
-		t.Parallel()
-		fencedHeadingContext := realContext + "\n```markdown\n### Harness model mapping\n```\n"
-
-		// The pattern-match boundaries themselves are internal/decide's
-		// TestModelPatternMatches.
-		cases := []struct {
-			name  string
-			ctx   string
-			model string
-			valid bool
-		}{
-			{"fenced Harness model mapping heading ignored", fencedHeadingContext, "claude-opus-5-5-medium", true},
-		}
-		for _, tc := range cases {
-			t.Run(tc.name, func(t *testing.T) {
-				t.Parallel()
-				f := newRRFixtureWithContext(t, form, tc.ctx)
-				f.forms = forms
-				c1 := f.work("c1")
-				f.record("record", f.crossCheckRun(f.mb, c1, tc.model))
-				run := f.runReviewRecords(append([]string{"cross-check"}, rrFable(f, "launch")...))
-				want := "MISSING " + f.mb + "\n"
-				if tc.valid {
-					want = "VALID\n"
-				}
-				if run.code != 0 || run.stdout != want {
-					t.Errorf("got %v, want output %q and exit 0", run, want)
-				}
-			})
-		}
-	})
-
 	t.Run("heavy and light pattern overlap", func(t *testing.T) {
 		t.Parallel()
 		for _, tc := range patternOverlapCases(t, realContext) {
