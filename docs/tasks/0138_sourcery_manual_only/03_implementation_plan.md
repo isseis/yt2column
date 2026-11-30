@@ -1,0 +1,187 @@
+# 実装計画書：Sourcery AI の自動 PR レビューを切り、手動依頼のみの運用に揃える
+
+## Document Status
+
+| Item | Value |
+|---|---|
+| Status | `draft` |
+| Created | 2026-11-30 |
+| Review date | - |
+| Reviewer | - |
+| Comments | - |
+
+## 1. 実装概要 (Implementation Overview)
+
+### 1.1. 目的
+
+`01_requirements.md`（F-001〜F-004・AC-01〜AC-09）および `02_architecture.md` に基づき、Sourcery AI の PR レビュー運用を手動依頼のみに揃え、コマンド定義・関連文書・文書ガードテストを更新する。
+
+### 1.2. 実装方針
+
+- `internal/fixprguard/` および `cmd/fixprguard/` には手を加えず、プロトコル番号 `9` と既存の JSON/CLI 契約を維持する（`02_architecture.md` §1.1）。
+- `.claude/commands/_context.md` と `cmd/yt2column/fixpr_docs_test.go` は同じ PR で更新し、グリーンゲート（`make test && make lint`）を通す。
+- `docs/dev/adr/0042-implementation-model-tiers.md` の背景文修正は編集上の訂正としてコミットメッセージに `Editorial correction:` 行を記録する（`docs/dev/conventions/adr.md`「Editorial corrections」）。
+- `docs/dev/adr/0013-review-setup.md` および `docs/dev/adr/README.md` は本 3 文書 PR で改訂済みのため、実装 PR では追加変更しない。
+
+### 1.3. 既存コード調査結果
+
+コミット `4aa6725e2bcd` 時点の調査結果は以下のとおり。
+
+- `.claude/commands/_context.md:372, 376, 381`: `Guard tool` 行が `read manual and automatic PR review state (review-state)` と記述し、`### PR reviewers` 表の `sourcery-ai` 行の `Mode` 列が `` `auto+manual` `` になっている。
+- `cmd/yt2column/fixpr_docs_test.go:452-457, 612, 734, 773, 775, 777`: `wantPRReviewers` の `sourcery-ai` の `mode` が `"auto+manual"`、`TestContextReviewerRowsMalformed` の `sourceryRow` および一部テストケースが `` `auto+manual` `` を参照している。`checkPRReviewers`（612 行）は `"manual"` と `"auto+manual"` を宣言済みモードとして受理する。
+- `.claude/commands/runpr.md:2, 17, 71-73, 433-450, 529-557, 586-588, 779-797, 1094-1095, 1152, 1169-1171, 1214-1237, 1374-1400`: `TIMED_OUT_AUTO`・`FIRST_SEEN_AUTO` の状態変数、自動 PR レビューの待機条件・変化検知・詳細ファイル記載・要約 kind 16 の優先順 2〜3・手動依頼時の `autoReview` 重複防止分岐が存在する。
+- `.claude/commands/fixpr.md:142-146` および `.claude/commands/_lib/pr-review-escalation.md:7-10, 22-25`: Sourcery AI の push 時自動 PR レビューを前提とする記述がある。
+- `CLAUDE.md:286-295`: `Sourcery AI reviews a PR automatically on push` と自動レビュー待機・要約表示を説明する段落がある。
+- `docs/dev/guides/fixprguard_guide.md:313, 319, 326, 358, 376`: `review-state` の `autoReview` 仕様と値表がある。`cmd/fixprguard/docs_test.go:152-164`（`TestGuideListsReviewStateValues`）が `**自動の PR レビューの状態。**` の表を `fixprguard.AutoReviewStates()` と照合するため、表は維持し `/runpr` が無視する旨のみ注記する。
+- `docs/translation_glossary.md:119-121`: `手動の PR レビュー`・`完了の印`・`自動の PR レビュー` に Sourcery AI 自動レビュー運用の記述がある。
+- `docs/dev/adr/0042-implementation-model-tiers.md:13`: 背景に「CodeRabbit に手動で頼む」とあり、Sourcery AI が抜けている。
+- `internal/fixprguard/types.go:21`: `const Protocol = 9`。変更不要。
+- 新規のテストヘルパー（`testutil/` や `test_helpers.go`）は不要である。
+
+### 1.4. 計画の際に決めたこと（2026-11-30）
+
+設計書（`02_architecture.md`）から追加で人が判断すべき実装計画上の分岐は生じなかった。
+
+- 変更対象がコマンド定義・関連文書・文書ガードテストに閉じ、`_context.md` と `cmd/yt2column/fixpr_docs_test.go` を同時に更新する必要があるため、単一フェーズ・単一 PR の構成とする。
+  - ADR の判断: なし（実装の分割はタスク内に閉じるため）。
+
+## 2. 実装ステップ (Implementation Steps)
+
+### フェーズ 1: Sourcery AI 手動依頼のみ運用への移行
+
+#### ステップ 1-1: `_context.md` とガードテストの更新（F-001）
+
+- **変更対象ファイル:**
+  - `.claude/commands/_context.md`
+  - `cmd/yt2column/fixpr_docs_test.go`
+- **作業内容:**
+  - [ ] `.claude/commands/_context.md` の `### PR reviewers` 表で `sourcery-ai` 行の `Mode` を `` `auto+manual` `` から `` `manual` `` に変更し、表の説明文と `Guard tool` 行の説明を手動 PR レビュー状態に揃える（`02_architecture.md` §3.2）。
+  - [ ] `cmd/yt2column/fixpr_docs_test.go` の `wantPRReviewers` の `sourcery-ai` の `mode` を `"manual"` に変更する。
+  - [ ] `cmd/yt2column/fixpr_docs_test.go` の `TestContextReviewerRowsMalformed` で `sourceryRow` および関連テストケースの `Mode` 列を `` `manual` `` に更新する。
+  - [ ] `_context.md` の `sourcery-ai` 行を一時的に `` `auto+manual` `` へ戻したときに `go test -tags test -run 'TestContextReviewers|TestContextReviewerRowsMalformed' ./cmd/yt2column` が失敗することを確認し、元に戻す。
+- **完了基準:**
+  - `go test -tags test ./cmd/yt2column` が通ること。
+
+#### ステップ 1-2: `/runpr`・`/fixpr`・エスカレーション手順の更新（F-002）
+
+- **変更対象ファイル:**
+  - `.claude/commands/runpr.md`
+  - `.claude/commands/fixpr.md`
+  - `.claude/commands/_lib/pr-review-escalation.md`
+- **作業内容:**
+  - [ ] `.claude/commands/runpr.md` の frontmatter・冒頭説明・step 3・step 4 から、`TIMED_OUT_AUTO`・`FIRST_SEEN_AUTO`・自動 PR レビューの待機条件・`autoReview` 変化での差し戻し・詳細ファイルと要約 kind 16 での `autoReview` 表示・手動依頼時の `autoReview` 重複防止分岐を削除し、`fixprguard review-state` の `autoReview` は無視する旨を明記する（`02_architecture.md` §3.3）。
+  - [ ] `.claude/commands/runpr.md` の手動依頼の異常終了（`skipped` を含む）・`LAST_REVIEWED` 和集合・マージ質問の依頼先選択が維持されていることを確認する。
+  - [ ] `.claude/commands/fixpr.md` の「Convergence policy」から Sourcery AI 自動 PR レビュー前提の記述を外す。
+  - [ ] `.claude/commands/_lib/pr-review-escalation.md` の冒頭と `LAST_REVIEWED` 説明から Sourcery AI 自動 PR レビュー前提の記述を外す。
+- **完了基準:**
+  - `go test -tags test ./cmd/fixprguard ./cmd/yt2column` が通り、`runpr.md`・`fixpr.md` の `fixprguard` 呼び出し構文とプロトコル番号 `9` の検証がすべて通ること。
+
+#### ステップ 1-3: 関連文書・ガイド・用語集・ADR-0042 の整合（F-003）
+
+- **変更対象ファイル:**
+  - `CLAUDE.md`
+  - `docs/dev/guides/fixprguard_guide.md`
+  - `docs/translation_glossary.md`
+  - `docs/dev/adr/0042-implementation-model-tiers.md`
+- **作業内容:**
+  - [ ] `CLAUDE.md` の PR レビュー運用の段落を、CodeRabbit・Sourcery AI とも手動依頼のみである記述に更新する。
+  - [ ] `docs/dev/guides/fixprguard_guide.md` の `review-state` の節に、`/runpr` が Sourcery AI を手動のみ運用として `autoReview` を無視する旨を注記する（既存の値表と `AutoReviewStates` の表は変更しない）。
+  - [ ] `docs/translation_glossary.md` の `手動の PR レビュー`・`完了の印`・`自動の PR レビュー` の説明を新運用に揃える。
+  - [ ] `docs/dev/adr/0042-implementation-model-tiers.md` の背景（13 行目付近）の「CodeRabbit に手動で頼む」を「CodeRabbit または Sourcery AI に手動で頼む」に改め、そのコミットのメッセージに `Editorial correction: docs/dev/adr/0042-implementation-model-tiers.md: update background mention of manual PR reviewer from CodeRabbit to CodeRabbit or Sourcery AI; no decision changed` を記録する。
+- **完了基準:**
+  - `go test -tags test ./cmd/fixprguard ./cmd/yt2column ./internal/pipeline` がすべて通ること。
+
+#### ステップ 1-4: 全体検証と差分記録（F-003, F-004）
+
+- **変更対象ファイル:**
+  - `docs/tasks/0138_sourcery_manual_only/03_implementation_plan.md`（AC-06 の Diff record 記入）
+- **作業内容:**
+  - [ ] `make test && make lint`（グリーンゲート）を実行してすべて通ることを確認する。
+  - [ ] `requirements_process.md` §4「Fixed commands」のコマンドで AC-06 の Path diff と File list を取得し、§7 の `Diff record (AC-06)` に記録する。
+  - [ ] `git diff --name-only` に `internal/fixprguard/`・`cmd/fixprguard/` 配下のファイルが含まれないことを確認する。
+- **完了基準:**
+  - グリーンゲートが通り、AC-06 の Diff record が記録されていること。
+
+## 3. 実装順序とマイルストーン (Implementation Order and Milestones)
+
+### 3.1. マイルストーン
+
+- **M1（フェーズ 1 完了）:** 全ファイル更新・ガードテスト・グリーンゲート・AC-06 の Diff record 記入が完了し、PR を作成できる状態。
+
+### 3.2 PR 構成
+
+本計画は単一フェーズのため、PR 境界マーカーは設けず、フェーズ 1 の完了時に 1 本の PR を作成する。
+
+**実装モデル要件**: high
+
+**判定理由**: ステップ 1-1・1-2 がレビュー関門（`_context.md` の `PR reviewers` 表と `runpr.md` の `review-state` 評価）を変更するため security-gate の契機に該当し、上位役割より軽いモデルでは手動依頼の `skipped` 停止や `LAST_REVIEWED` 判定・メンション検査の契約を誤って削るおそれがある。
+
+**自動送信**: auto
+
+## 4. テスト戦略 (Test Strategy)
+
+- **文書ガードテスト（`make test` に含まれる）:**
+  - `cmd/yt2column/fixpr_docs_test.go`（`TestContextReviewers`・`TestContextReviewerRowsMalformed`）で `_context.md` の `PR reviewers` 表を検証する。
+  - `cmd/fixprguard/docs_test.go`（`TestDocumentedInvocationsParse`・`TestDocumentedProtocolMatches`・`TestGuideListsReviewStateValues` 等）でコマンド文書と `fixprguard_guide.md` の整合を検証する。
+  - `cmd/yt2column/adr_test.go`（`TestADRRecords`）で ADR-0013・ADR-0042 と索引の整合を検証する。
+- **差分検証（`diff`）:**
+  - AC-06 について recorded diff reading（`internal/fixprguard`・`cmd/fixprguard` の Path diff と全変更 File list）を §7 に記録する。
+- **後方互換性・統合テスト:**
+  - `fixprguard` のプロトコル番号 `9` とバイナリを変更しないことで既存ツールとの後方互換性を保つ。統合テストは対象外（Go 本番コード変更なし）。
+
+## 5. リスク管理 (Risk Management)
+
+- **技術的リスク 1（`runpr.md` の手動 `skipped` 処理の誤削除）:** `autoReview` 削除時に手動依頼の `state == "skipped"` 停止や `kind 16` の `スキップ` 表示まで消してしまうおそれがある。
+  - 緩和策: ステップ 1-2 で手動依頼の `skipped` 維持を明示的に確認し、上位モデルのレビューと PR レビューで照合する。
+- **技術的リスク 2（Sourcery 側のラベル許可リスト下での手動依頼失敗）:** ラベルのない PR への `@sourcery-ai review` が `⏭️ Skipped` になる可能性がある。
+  - 緩和策: `fixprguard review-state` の `state: "skipped"` 停止経路を維持しているため誤ってレビュー済みにはならない。実運用で発生した場合は後続タスクで対処する。
+- **スケジュールリスク:** 単一 PR で完結するため特段のバッファは不要。
+
+## 6. 実装チェックリスト (Implementation Checklist)
+
+- [ ] フェーズ 1 完了（ステップ 1-1〜1-4）
+- [ ] `make test && make lint` パス
+- [ ] AC-06 の Diff record 記入・再確認済み
+
+## 7. 受入条件の検証 (Acceptance Criteria Verification)
+
+| AC | 種別 | 検証対象・方法 | 対応ステップ |
+|---|---|---|---|
+| AC-01 | `static` | `cmd/yt2column/fixpr_docs_test.go::TestContextReviewers`（`_context.md` の `sourcery-ai` 行 `Mode` が `` `manual` `` であること、ほかの列と `coderabbitai` 行が変わらないこと） | 1-1 |
+| AC-02 | `test` | `cmd/yt2column/fixpr_docs_test.go::TestContextReviewers`, `TestContextReviewerRowsMalformed`（`go test -tags test ./cmd/yt2column`） | 1-1 |
+| AC-03 | `manual`, `static` | PR レビューでの `.claude/commands/runpr.md` の自然言語手順の確認（`autoReview` 無視・`TIMED_OUT_AUTO`/`FIRST_SEEN_AUTO` 削除・自動レビュー待機/差し戻し/詳細ファイル/重複防止分岐の削除）、および `cmd/fixprguard/docs_test.go::TestDocumentedInvocationsParse`, `TestDocumentedProtocolMatches` | 1-2 |
+| AC-04 | `manual` | PR レビューでの `.claude/commands/runpr.md` のマージ質問要約（kind 16）・`LAST_REVIEWED` 和集合・依頼先選択の確認 | 1-2 |
+| AC-05 | `manual` | PR レビューでの `.claude/commands/fixpr.md`・`.claude/commands/_lib/pr-review-escalation.md` の自然言語記述の確認 | 1-2 |
+| AC-06 | `diff` | recorded diff reading（下の `Diff record (AC-06)` で `internal/fixprguard`・`cmd/fixprguard` に差分がないことと全変更ファイル一覧を確認） | 1-4 |
+| AC-07 | `manual` | PR レビューでの `CLAUDE.md`・`.claude/commands/_context.md`・`docs/dev/guides/fixprguard_guide.md`・`docs/translation_glossary.md`・`docs/dev/adr/0042-implementation-model-tiers.md` の自然言語整合の確認 | 1-1, 1-3 |
+| AC-08 | `static` | `cmd/fixprguard/docs_test.go::TestGuideListsReviewStateValues`, `TestDocumentedProtocolMatches`（`go test -tags test ./cmd/fixprguard`） | 1-3 |
+| AC-09 | `static`, `manual` | `cmd/yt2column/adr_test.go::TestADRRecords` および本 3 文書 PR での `docs/dev/adr/0013-review-setup.md`・`docs/dev/adr/README.md` の確認 | 本 3 文書 PR で実施済み |
+
+Diff record (AC-06):
+
+- Compared paths: `internal/fixprguard`, `cmd/fixprguard`
+- Merge-base: `<runplan が記入>`
+- Compared commit: `<runplan が記入>`
+
+Path diff:
+
+````text
+<runplan が記入>
+````
+
+File list (only for an AC that limits which files change):
+
+````text
+<runplan が記入>
+````
+
+## 8. 成功基準 (Success Criteria)
+
+- すべての受入条件（AC-01〜AC-09）が §7 の検証方法で確認されていること。
+- `make test && make lint` がエラーなく通ること。
+- `internal/fixprguard/` および `cmd/fixprguard/` に変更が入っていないこと。
+- `docs/dev/adr/0042-implementation-model-tiers.md` の編集上の訂正がコミットメッセージの `Editorial correction:` 行に記録されていること。
+
+## 9. 次のステップ (Next Steps)
+
+- 本 3 文書 PR（`01_requirements.md`・`02_architecture.md`・`03_implementation_plan.md`・`ADR-0013`）のレビューと承認・マージ後、`/runplan 0138` を実行してフェーズ 1 を実装する。
