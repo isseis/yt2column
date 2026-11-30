@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-11-30 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-11-30 |
+| Reviewer | isseis |
 | Comments | - |
 
 本書は [01_requirements.md](01_requirements.md)（要件定義書）と [02_architecture.md](02_architecture.md)（アーキテクチャ設計書。以下、設計書）に基づく実装計画である。用語は両書に従う。
@@ -416,3 +416,7 @@ Diff record (AC-23):
 2.  承認後、`/runplan 0137` で PR-1（フェーズ 1）の実装から順に進める。
 3.  PR-1 マージ後、PR-3 を始める前に Antigravity と Claude Code のサンドボックスで起動スクリプトを手動検証する（設計書 7.5、決定 19）。
 4.  PR-4 マージ後、利用者が `make install-chief` で `chief` を再インストールする（設計書 3.3.3）。
+
+## 変更履歴
+
+- 2026-11-30 承認（isseis、#1242）
