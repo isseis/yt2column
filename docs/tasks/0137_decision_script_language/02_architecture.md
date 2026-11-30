@@ -127,8 +127,8 @@
     -   **ADR:** 運用の細目なので、ADR はない。
 19. サンドボックスの中のビルドは、PR-3 の前に確かめ、PR-3 の条件にする。
     -   **確かめること:** Antigravity と、サンドボックスを有効にした Claude Code で、`go build` が一時ディレクトリに書けるか、ビルドしたバイナリを走らせられるかは、確かめていない。PR-1 のマージの後、`main` の起動スクリプトを手で走らせて確かめ、結果を PR-3 の計画に記録する。
-    -   **Antigravity での昇格:** サンドボックスの中で `3` が返ったときは、`BypassSandbox: true` で 1 回だけ、1 つのコマンドとして走らせ直してよい（「Sandbox Elevation Rules」の 2・3）。それでも `3` なら止まる。
-    -   **ADR:** ハーネスの運用の細目なので、ADR はない。
+    -   **昇格はしない:** サンドボックスの中で `3` が返ったときも、AC-15 のとおりその呼び出しで止まる。`BypassSandbox: true` で走らせ直すことは許さない。昇格してよいコマンドの種類は ADR-0055 の決定 3 が限っており（`docs/dev/adr/0055-harness-independent-commands.md:43`）、起動スクリプトを加えるとその決定を変えることになるためである。確かめた結果、サンドボックスの中でビルドできないと分かったときは、PR-3 を始めずに人に尋ね、ADR-0055 の変更を含めて別に扱う。
+    -   **ADR:** 今の ADR の決定の範囲の中なので、ADR はない。
 20. 共有の読み取りの版のずれを受け入れる。
     -   **ずれ:** `internal/planmarker` を変えると、`decide` には次の呼び出しから効くが、`chief` には利用者が入れ直すまで効かない。
     -   **受け入れる理由:** `chief` の読み方の版は、今も利用者が最後に入れた版であり、共有によってこの性質は変わらない。写しを 2 つ持つと、版のずれに加えて中身のずれも起こりうる。
@@ -384,7 +384,7 @@ bash <launcher> <commit> <subcommand> [<argument>...]
     -   git が失敗したとき、受け付けない項目があったときは、起動の失敗（`2`）にする（AC-12 の「取り出しの失敗」）。
     -   ファイルかディレクトリを書けなかったときは、ビルドの失敗（`3`、理由 `temp-dir`）にする（AC-15）。
 7.  **ビルド:** 3.1.4 の環境で `go build` を走らせる。失敗は、ビルドの失敗（`3`、理由 `go-build`）にする（決定 10）。
-8.  **実行:** `decide` を、C を内部の引数に置いて走らせる（決定 15）。
+8.  **実行:** `decide` を、C を内部の引数に置いて走らせる（決定 15）。ビルドしたバイナリを起動できないとき（シェルの終了コード `126`・`127`。一時ディレクトリが `noexec` のとき、サンドボックスが実行を拒むときなど）は、ビルドの失敗（`3`、理由 `exec`）にする。`decide` は `126`・`127` で終わらないので、起動できなかったことと区別できる。
     -   環境: `env -i` で `PATH`・`HOME`・`TMPDIR`（呼び出し元の値）だけを渡す。
     -   標準入力: `/dev/null`。
     -   作業ディレクトリ: 呼び出し元の作業ディレクトリ。
@@ -422,9 +422,9 @@ bash <launcher> <commit> <subcommand> [<argument>...]
 
 -   **選択肢:** `go build -trimpath -buildvcs=false -o <一時ディレクトリ>/decide ./cmd/decide` で走らせる。`-buildvcs=false` は、ビルドが git を起動しないようにするためである。
 -   **届かない変数:** `GOROOT`・`GOCACHEPROG`・`GOEXPERIMENT`・`GODEBUG` などの呼び出し元の値は、`env -i` で届かない（AC-05）。
--   **`$GOROOT/go.env`:** `GOENV=off` でも、`go` は `$GOROOT/go.env` を読む。例えば Homebrew の Go のこのファイルは、`GOTOOLCHAIN` と `GOPROXY` を設ける。表の値は環境変数なので、このファイルの同じ変数より優先する。表にない変数をこのファイルが設けることは、`GOROOT` を信頼するという、要件書 4.2 が受け入れた危険の範囲に含める。
+-   **`$GOROOT/go.env`:** `GOENV=off` でも、`go` は `$GOROOT/go.env` を読む。例えば Homebrew の Go のこのファイルは、`GOTOOLCHAIN` と `GOPROXY` を設ける。表の空でない値は環境変数なので、このファイルの同じ変数より優先する。ただし、`go` は空の環境変数を設けていないものとして扱うので、空の値（`GOFLAGS`）は、このファイルの `GOFLAGS` を打ち消さない（2026-11-30 に、`go.env` が `GOFLAGS` を設ける `GOROOT` の写しで確かめた）。このファイルが `GOFLAGS` や表にない変数を設けることは、`GOROOT` を信頼するという、要件書 4.2 が受け入れた危険の範囲に含める。
 -   **`go.work`:** 2026-11-30 に手元で、一時ディレクトリの親に `go.work` を置いて確かめた。`GOWORK=off` を付けないと `go env GOWORK` はその `go.work` を指し、付けると読まない。
--   **版の管理のシム:** `asdf`・`mise`・`goenv` などの `PATH` のシムは、`HOME` の下の設定で Go の版を選ぶ。`HOME` を置き換えると、シムは失敗するか、違う版を選ぶ。どちらの場合も、ビルドの失敗（`3`）で止まり、安全である。報告の対処に、このことを書く（3.5.2）。
+-   **版の管理のシム:** `asdf`・`mise`・`goenv` などの `PATH` のシムは、`HOME` の下の設定で Go の版を選ぶ。`HOME` を置き換えると、シムは失敗するか、違う版を選びうる。失敗すればビルドの失敗（`3`）で止まる。違う版が `go.mod` の版以上ならビルドは成功し、判定は変わらない。古ければ `go-build` で止まる。この振る舞いは、シムを入れた環境では確かめていないので、報告の対処に「シムを使っているときは、`PATH` の初めに Go の本体を置く」と書く（3.5.2）。
 
 #### 3.1.5. 終了コードと標準エラー（AC-12・AC-15、決定 7）
 
@@ -432,9 +432,9 @@ bash <launcher> <commit> <subcommand> [<argument>...]
 |---|---|---|---|
 | `0`・`1` | `decide` が終えた | `decide` の出力 | 今のスクリプトの終了コードとして読む（AC-07） |
 | `2` | 起動か実行の失敗（引数の誤り、git の失敗、受け付けない項目、`decide` が `0`・`1` 以外で終わった、シグナル） | 何もないか、`decide` が途中まで書いたもの | 今のスクリプトの失敗と同じ安全側の判定（AC-12） |
-| `3` | ビルドの失敗（`go` がない、一時ディレクトリに書けない、`go build` の失敗） | 何も書かない | その呼び出しで止まり、対処を報告する（AC-15） |
+| `3` | ビルドの失敗（`go` がない、一時ディレクトリに書けない、`go build` の失敗、ビルドしたバイナリを起動できない） | 何も書かない | その呼び出しで止まり、対処を報告する（AC-15） |
 
--   **ビルドの失敗の標準エラー:** 1 行目は `decide-launcher: build failed: <理由>` である。`<理由>` は `no-go`・`temp-dir`・`go-build` のどれかで、`go-build` のときは、その後に `go` の標準エラーをそのまま続ける。
+-   **ビルドの失敗の標準エラー:** 1 行目は `decide-launcher: build failed: <理由>` である。`<理由>` は `no-go`・`temp-dir`・`go-build`・`exec` のどれかで、`go-build` のときは、その後に `go` の標準エラーをそのまま続ける。
 -   **起動か実行の失敗の標準エラー:** 1 行目は `decide-launcher: ` で始まり、理由の文が続く。
 -   **混ざらないこと:** どの呼び出し元も、今は `0` 以外を失敗として読む（3.5.2）。そのため、`2` は今の読み方のまま安全側になる。`decide` が契約として返すのは `0` か `1` だけで、それ以外は起動スクリプトが `2` に正規化するので、起動スクリプトの `3` は `decide` の終了コードと混ざらない。
 
@@ -455,7 +455,7 @@ bash <launcher> <commit> <subcommand> [<argument>...]
 | `high-review` | `high-review-decision.sh` | `<PLAN> <TARGET> <BASE>` | `high-review-decision.sh` の冒頭の注記（`:1-40`）と `.claude/commands/_lib/high-review.md` の「Entry 1」 |
 | `adr-candidates` | `adr-correction-candidates.sh` | `[<path-file>...]` | `adr-correction-candidates.sh` の冒頭の注記（`:1-66`）と `.claude/commands/fixpr.md:705-746` |
 
--   **対象のモード:** 実装の最初の PR の基点の `origin/main` にあるすべてのモードである（AC-01・AC-24）。上の表の引数は `c2348bc3` の形で、`cross-check` の 4 つ目の引数 `<SIDE>` と `review-range` は、タスク 0131 の PR-1 がすでに足した。0131 の PR-2 は、呼び出し元に `<SIDE>` を足し、パターンの重なりの検査を足す（3.4）。
+-   **対象のモード:** それぞれのスクリプトを消す PR（PR-3）の基点の `origin/main` にあるすべてのモードである（AC-01・AC-08）。PR-1・PR-2 は、その PR の基点のモードを移し、PR-3 の計画で、基点のスクリプトとテストの入力をもう一度比べて、差があれば PR-3 の前に `decide` に移す（3.4）。上の表の引数は `c2348bc3` の形で、`cross-check` の 4 つ目の引数 `<SIDE>` と `review-range` は、タスク 0131 の PR-1 がすでに足した。0131 の PR-2 は、呼び出し元に `<SIDE>` を足し、パターンの重なりの検査を足す（3.4）。
 -   **出力と終了コード:** 各モードの標準出力の行の形と、終了コードの意味は、今のスクリプトと同じである（AC-07）。失敗の形も同じである。例えば、`review-records` の `coverage` は `PARTIAL` だけを書いて `1` で終わり、`high-review` は `RUN` を書いて `0` で終わり、標準エラーに理由を書く（`.claude/commands/_lib/high-review-decision.sh:23-27`）。引数の誤りも、各モードの契約の失敗にする。`high-review` は、引数の誤りでも `RUN` を書いて `0` で終わる。そのため、Go の `flag` パッケージの既定の使い方の誤りの処理（終了コード 2 で終わる）は使わない。
 -   **終了コードの範囲:** `decide` が契約として返すのは `0` か `1` だけである。知らないサブコマンドは、標準エラーに理由を書いて `1` で終わる。呼び出し元は決まったサブコマンドしか渡さないので、手順の中では起きない。
 -   **ファイルの書き込み:** `decide` はファイルを書かない。今のスクリプトの契約（「writes no file」）と同じである。
@@ -610,7 +610,7 @@ func ReadCheckbox(line []byte) (kind Checkbox, mark byte, ok bool)
 -   `cross-check-review.md` の「The validity decision」の呼び出しへの `<SIDE>` の追加（ステップ 2-2）と、`task-pr-handoff.md` Part B step 3 のやり直しへの `<SIDE>` の追加（ステップ 3-2）。
 -   新しいコマンド `.claude/commands/crosscheck.md` の、`review-range` の呼び出し（ステップ 4-1）。
 
-PR-1 の計画では、基点の `origin/main` の 3 つのスクリプトとその呼び出し元を、もう一度数え直す。本書の数（1.4・3.5）と違うときは、計画書に記録して、基点のものに従う。
+PR-1 と PR-3 の計画では、それぞれの基点の `origin/main` の 3 つのスクリプトとその呼び出し元とテストの入力を、もう一度数え直す。本書の数（1.4・3.5）と違うときは、計画書に記録して、基点のものに従う。
 
 ### 3.5. 呼び出し元の手順（F-003・F-004、AC-09・AC-12・AC-13・AC-15・AC-16・AC-18、決定 1・7・13・16・18）
 
@@ -662,6 +662,7 @@ bash <launcher> <origin-main-commit> review-records coverage <LAST_REVIEWED> <HE
 -   **報告:** 止まるときは、起動スクリプトの標準エラーの初めの行を示し、続けて対処の候補を示す（AC-15）。
     -   `no-go`: 「`origin/main` の `go.mod` の版以上の Go を入れる」。
     -   `temp-dir`: 「書ける一時ディレクトリ（`TMPDIR`）を使う。ディスクの空きを確かめる」。
+    -   `exec`: 「一時ディレクトリ（`TMPDIR`）が実行を許す場所か、サンドボックスが実行を拒んでいないかを確かめる」。
     -   `go-build`: 「`go` の標準エラーが版の不足を示すときは、Go を `go.mod` の版に上げる。版の管理のシム（`asdf`・`mise` など）を使っているときは、`PATH` の初めに Go の本体を置く。ほかの理由のときは、その標準エラーに従う」。
 -   **走らせ直し:** 原因を除いた後に、利用者が同じコマンドを走らせ直す。Part B の途中で止まったときの続け方は、今の Part B のほかの止まり方（例えば Entry 4 の最後の段の停止）と同じである（決定 10）。
 -   **`2` の扱い:** 終了コード `2` は、今のスクリプトの失敗と同じく、安全側の結果として読み、それ以上の報告は足さない。報告を足すと、AC-09 が限る差分の外に出るためである。起動スクリプトの全体の故障は、CI のテスト（7.2）が `main` に入る前に止める。
@@ -703,7 +704,7 @@ bash <launcher> <origin-main-commit> review-records coverage <LAST_REVIEWED> <HE
 -   **`.claude/commands/_lib/harness-antigravity.md`:**
     -   「Prohibited Commands」の 1（`:77-79`）に、main ビルド型ツールを起動スクリプトで走らせることは、この禁止に当たらないと足す。
     -   「Sandbox Elevation Rules」の 3（`:57-59`）に、起動スクリプトの実行も「a single repository decision … script invoked as `bash <script>`」に当たることを書く。
-    -   同じ節の 2 に、サンドボックスの中で終了コード `3` が返ったときは 1 回だけ昇格して走らせ直してよいことを書く（決定 19）。
+    -   同じ節の 2（昇格してよい種類）は変えない。サンドボックスの中の `3` も止まる（決定 19）。
 -   **`CLAUDE.md` の「Development Notes」（`:971-975`）:** bash 4 の要件の項目を除く（AC-21）。PR-3 の後、bash 4 を要するテストは残らない。2026-11-30 に確かめたところ、bash 4 の機能（`BASH_VERSINFO` の確かめ・`declare -A` など）に触れるのは、次のものだけである。
     -   `high-review-decision.sh`
     -   `cmd/yt2column/test_helpers_bash.go`・`review_records_test.go`・`high_review_decision_test.go`
@@ -780,7 +781,7 @@ bash <launcher> <origin-main-commit> review-records coverage <LAST_REVIEWED> <HE
 |---|---|---|---|
 | 取り出しの失敗 | 手順の 1 行目・2 行目 | ref が commit を指さない、起動スクリプトが `origin/main` にない | 今のスクリプトの失敗と同じ安全側の判定（3.5.2） |
 | 起動の失敗 | 起動スクリプト（終了コード `2`） | 引数の誤り、git の失敗、受け付けない項目 | 同上 |
-| ビルドの失敗 | 起動スクリプト（終了コード `3`） | `go` がない、Go が古い、一時ディレクトリかビルドキャッシュに書けない | その呼び出しで止まり、対処を報告する（AC-15） |
+| ビルドの失敗 | 起動スクリプト（終了コード `3`） | `go` がない、Go が古い、一時ディレクトリかビルドキャッシュに書けない、ビルドしたバイナリを起動できない | その呼び出しで止まり、対処を報告する（AC-15） |
 | 実行の失敗 | 起動スクリプト（終了コード `2`） | `decide` のパニック、シグナル | 今のスクリプトの失敗と同じ安全側の判定 |
 | 判定の中の失敗 | `decide`（終了コード `0`・`1`） | git の失敗、読めない計画書、表の文法の誤り | そのモードの契約が定める失敗の出力（AC-14） |
 
@@ -802,7 +803,7 @@ var (
 ### 4.3. 標準エラーの文
 
 -   **`decide` の文:** 診断の文は、今のスクリプトと同じ接頭辞（`review-records: `・`high-review-decision: `・`adr-correction-candidates: `）で始める。呼び出し元が標準エラーの内容を報告に出すとき（例: `.claude/commands/_lib/high-review.md:211-213`）に、どの判定の文かが分かるようにするためである（AC-12）。文の言い回しは契約ではない。
--   **起動スクリプトの文:** `decide-launcher: ` で始める（3.1.5）。ビルドの失敗の 1 行目の `<理由>` の 3 つの値は、手順が対処を選ぶのに使うので、契約に含める。手順の文書が 3 つの値のそれぞれに対処を書いていることは、ガードのテスト（7.3）で確かめる。
+-   **起動スクリプトの文:** `decide-launcher: ` で始める（3.1.5）。ビルドの失敗の 1 行目の `<理由>` の 4 つの値は、手順が対処を選ぶのに使うので、契約に含める。手順の文書が 4 つの値のそれぞれに対処を書いていることは、ガードのテスト（7.3）で確かめる。
 
 ## 5. セキュリティ考慮事項 (Security Considerations)
 
@@ -919,7 +920,7 @@ flowchart TD
     BLD -->|"いいえ"| CLEAN
     BLD -->|"はい"| RUNDEC --> ST --> CLEAN
     CLEAN -->|"git の失敗・受け付けない項目・decide が 0・1 以外で終わった"| E2
-    CLEAN -->|"書けない・書き込みの失敗・ビルドの失敗"| E3
+    CLEAN -->|"書けない・書き込みの失敗・ビルドの失敗・decide を起動できない"| E3
     CLEAN -->|"decide が 0 か 1"| E01
 
     class S,ENVI,ARG,HASGO,MK,EXT,BLD,RUNDEC,ST,CLEAN,E01,E2,E3 newpkg
@@ -964,6 +965,7 @@ flowchart TD
         -   `go` のない `PATH`: `3`、理由 `no-go`。
         -   `go.mod` の版が手元より新しいコミット: `3`、理由 `go-build`。
         -   書けない `TMPDIR`: `3`、理由 `temp-dir`。
+        -   実行の権限のないバイナリ（起動スクリプトのテストのための差し替えで作る）: `3`、理由 `exec`。
         -   `decide` がパニックするコミット: `2`。
         -   `decide` が `1` で終わるコミット: `1`。
         -   ビルドの途中の `TERM`: `2`。
@@ -974,7 +976,7 @@ flowchart TD
 
 -   **呼び出しの形:** `TestReviewRecordsCallSite`・`TestHighReviewDecisionCallSite`・`TestADRCorrectionCandidatesCallSite` を、PR-3 で次を確かめる形に改める。
     -   3.5.1 の 3 行の形。
-    -   ビルドの失敗の文と、3 つの理由のそれぞれの対処。
+    -   ビルドの失敗の文と、4 つの理由のそれぞれの対処。
     -   `/fixpr` の取り出しに `--no-replace-objects` があること。
 -   **代わりの判定がないこと（AC-01・AC-13）:** `.claude/commands/` の文書に、3 つのスクリプトの取り出し（`git … show …:…/review-records.sh` など）が残らないことは、PR-3 の `diff` の確かめで一度だけ確かめる。消した名前がないことを確かめる永続のテストは置かない（`CLAUDE.md` の「Testing Strategy」の「Document tests」）。
 
