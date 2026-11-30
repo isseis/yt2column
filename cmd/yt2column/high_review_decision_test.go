@@ -96,9 +96,9 @@ func (f *hrdFixture) commitAndRev(message string) string {
 }
 
 // run runs decide's high-review subcommand with PLAN, TARGET, and BASE.
-func (f *hrdFixture) run(plan, target, base string, opts scriptRunOptions) scriptRun {
+func (f *hrdFixture) run(plan, target, base string) scriptRun {
 	f.t.Helper()
-	return f.runDecide([]string{plan, target, base}, opts)
+	return f.runDecide([]string{plan, target, base}, scriptRunOptions{})
 }
 
 // runDecide runs decide's high-review subcommand with args, the commit
@@ -332,7 +332,7 @@ func TestHighReviewDecision(t *testing.T) {
 				}
 				f := loadHRDFixture(t, realContext, markers, single)
 				f.work("change")
-				assertRun(t, f.run(planPath, target, f.mb, scriptRunOptions{}), tc.want)
+				assertRun(t, f.run(planPath, target, f.mb), tc.want)
 			})
 		}
 	})
@@ -351,7 +351,7 @@ func TestHighReviewDecision(t *testing.T) {
 			f.write("README.en.md", "updated\n")
 			f.commit("readme only")
 			f.record("empty only")
-			assertRun(t, f.run(rrMarkersPlan, "1", f.mb, scriptRunOptions{}), "NONE all-high\n")
+			assertRun(t, f.run(rrMarkersPlan, "1", f.mb), "NONE all-high\n")
 		})
 
 		t.Run("standard+high-review covered by high agent", func(t *testing.T) {
@@ -359,7 +359,7 @@ func TestHighReviewDecision(t *testing.T) {
 			f := loadHRDFixture(t, realContext, markersPlanWith(t, "standard+high-review"), "")
 			c1 := f.work("step 1")
 			f.record("record", "Implementation model: "+f.mb[:12]+".."+c1[:12]+" claude-opus-4-7")
-			assertRun(t, f.run(rrMarkersPlan, "1", f.mb, scriptRunOptions{}), "NONE all-high\n")
+			assertRun(t, f.run(rrMarkersPlan, "1", f.mb), "NONE all-high\n")
 		})
 
 		t.Run("commit covered by both high and non-high records is tainted", func(t *testing.T) {
@@ -368,7 +368,7 @@ func TestHighReviewDecision(t *testing.T) {
 			c1 := f.work("step 1")
 			f.record("sonnet record", "Implementation model: "+f.mb[:12]+".."+c1[:12]+" claude-sonnet-4-6")
 			f.record("opus record", "Implementation model: "+f.mb[:12]+".."+c1[:12]+" claude-opus-4-7")
-			assertRun(t, f.run(rrMarkersPlan, "1", f.mb, scriptRunOptions{}), "RUN\n")
+			assertRun(t, f.run(rrMarkersPlan, "1", f.mb), "RUN\n")
 		})
 
 		t.Run("uncovered commit runs", func(t *testing.T) {
@@ -377,7 +377,7 @@ func TestHighReviewDecision(t *testing.T) {
 			c1 := f.work("step 1")
 			f.record("record", "Implementation model: "+f.mb[:12]+".."+c1[:12]+" claude-opus-4-7")
 			f.work("step 2 uncovered")
-			assertRun(t, f.run(rrMarkersPlan, "1", f.mb, scriptRunOptions{}), "RUN\n")
+			assertRun(t, f.run(rrMarkersPlan, "1", f.mb), "RUN\n")
 		})
 
 		t.Run("merge commit runs", func(t *testing.T) {
@@ -391,7 +391,7 @@ func TestHighReviewDecision(t *testing.T) {
 			f.git("merge", "-q", "--no-ff", "--no-edit", "side")
 			m := f.head()
 			f.record("record", "Implementation model: "+f.mb[:12]+".."+m[:12]+" claude-opus-4-7")
-			assertRun(t, f.run(rrMarkersPlan, "1", f.mb, scriptRunOptions{}), "RUN\n")
+			assertRun(t, f.run(rrMarkersPlan, "1", f.mb), "RUN\n")
 		})
 	})
 
@@ -411,7 +411,7 @@ func TestHighReviewDecision(t *testing.T) {
 				rec[:12] + " record high review\n" +
 				readme[:12] + " update readme\n" +
 				planCommit[:12] + " update plan\n"
-			assertRun(t, f.run(rrMarkersPlan, "1", f.mb, scriptRunOptions{}), want)
+			assertRun(t, f.run(rrMarkersPlan, "1", f.mb), want)
 		})
 
 		t.Run("legacy Opus review done skips", func(t *testing.T) {
@@ -421,7 +421,7 @@ func TestHighReviewDecision(t *testing.T) {
 			doneLine := "Opus review: done " + f.mb[:12] + ".." + c1[:12] + " (critical 0, major 1, minor 0)"
 			rec := f.record("record opus review", doneLine)
 			want := "SKIP " + doneLine + "\n" + rec[:12] + " record opus review\n"
-			assertRun(t, f.run(rrMarkersPlan, "1", f.mb, scriptRunOptions{}), want)
+			assertRun(t, f.run(rrMarkersPlan, "1", f.mb), want)
 		})
 
 		t.Run("non-excludable commit after END runs", func(t *testing.T) {
@@ -430,7 +430,7 @@ func TestHighReviewDecision(t *testing.T) {
 			c1 := f.work("step 1")
 			f.record("record high review", "High review: done "+f.mb[:12]+".."+c1[:12]+" (critical 0, major 0, minor 0)")
 			f.work("step 2")
-			assertRun(t, f.run(rrMarkersPlan, "1", f.mb, scriptRunOptions{}), "RUN\n")
+			assertRun(t, f.run(rrMarkersPlan, "1", f.mb), "RUN\n")
 		})
 
 		t.Run("filename containing newline after END is not excludable", func(t *testing.T) {
@@ -440,7 +440,7 @@ func TestHighReviewDecision(t *testing.T) {
 			f.record("record high review", "High review: done "+f.mb[:12]+".."+c1[:12]+" (critical 0, major 0, minor 0)")
 			f.write("README.en.md\nREADME.en.md", "sneaky\n")
 			f.commit("add filename with newline")
-			assertRun(t, f.run(rrMarkersPlan, "1", f.mb, scriptRunOptions{}), "RUN\n")
+			assertRun(t, f.run(rrMarkersPlan, "1", f.mb), "RUN\n")
 		})
 
 		t.Run("indented and malformed done lines ignored", func(t *testing.T) {
@@ -451,7 +451,7 @@ func TestHighReviewDecision(t *testing.T) {
 				"  High review: done "+f.mb[:12]+".."+c1[:12]+" (critical 0, major 0, minor 0)",
 				"High review: done "+f.mb[:12]+".."+c1[:12]+" (critical 0, major 0)",
 			)
-			assertRun(t, f.run(rrMarkersPlan, "1", f.mb, scriptRunOptions{}), "RUN\n")
+			assertRun(t, f.run(rrMarkersPlan, "1", f.mb), "RUN\n")
 		})
 
 		t.Run("done record starting after BASE ignored", func(t *testing.T) {
@@ -460,7 +460,7 @@ func TestHighReviewDecision(t *testing.T) {
 			c1 := f.work("step 1")
 			c2 := f.work("step 2")
 			f.record("narrow done", "High review: done "+c1[:12]+".."+c2[:12]+" (critical 0, major 0, minor 0)")
-			assertRun(t, f.run(rrMarkersPlan, "1", f.mb, scriptRunOptions{}), "RUN\n")
+			assertRun(t, f.run(rrMarkersPlan, "1", f.mb), "RUN\n")
 		})
 
 		t.Run("multiple done records in one commit uses last matching line", func(t *testing.T) {
@@ -472,7 +472,7 @@ func TestHighReviewDecision(t *testing.T) {
 			lastDone := "High review: done " + f.mb[:12] + ".." + c2[:12] + " (critical 0, major 0, minor 1)"
 			rec := f.record("two done lines", firstDone, lastDone)
 			want := "SKIP " + lastDone + "\n" + rec[:12] + " two done lines\n"
-			assertRun(t, f.run(rrMarkersPlan, "1", f.mb, scriptRunOptions{}), want)
+			assertRun(t, f.run(rrMarkersPlan, "1", f.mb), want)
 		})
 	})
 
@@ -510,7 +510,7 @@ func TestHighReviewDecision(t *testing.T) {
 				f := loadHRDFixture(t, tc.ctx, markersPlanWith(t, "high"), "")
 				c1 := f.work("step 1")
 				f.record("record", "Implementation model: "+f.mb[:12]+".."+c1[:12]+" "+tc.models)
-				assertRun(t, f.run(rrMarkersPlan, "1", f.mb, scriptRunOptions{}), tc.want)
+				assertRun(t, f.run(rrMarkersPlan, "1", f.mb), tc.want)
 			})
 		}
 	})
@@ -566,13 +566,13 @@ func TestHighReviewDecision(t *testing.T) {
 			t.Run("low-plan/"+tc.name, func(t *testing.T) {
 				t.Parallel()
 				f := loadHRDFixture(t, tc.ctx, markersPlanWith(t, "low"), "")
-				assertFailureRun(t, f.run(rrMarkersPlan, "1", f.mb, scriptRunOptions{}), tc.wantStderr)
+				assertFailureRun(t, f.run(rrMarkersPlan, "1", f.mb), tc.wantStderr)
 			})
 			if _, ok := alsoAbsent[tc.name]; ok {
 				t.Run("absent-plan/"+tc.name, func(t *testing.T) {
 					t.Parallel()
 					f := loadHRDFixture(t, tc.ctx, markersPlanWith(t, ""), "")
-					assertFailureRun(t, f.run(rrMarkersPlan, "1", f.mb, scriptRunOptions{}), tc.wantStderr)
+					assertFailureRun(t, f.run(rrMarkersPlan, "1", f.mb), tc.wantStderr)
 				})
 			}
 		}
@@ -580,50 +580,6 @@ func TestHighReviewDecision(t *testing.T) {
 
 	t.Run("environment isolation and failures", func(t *testing.T) {
 		t.Parallel()
-		t.Run("ignores GIT_DIR and GIT_WORK_TREE", func(t *testing.T) {
-			t.Parallel()
-			f := loadHRDFixture(t, realContext, markersPlanWith(t, "high"), "")
-			c1 := f.work("step 1")
-			f.record("record", "Implementation model: "+f.mb[:12]+".."+c1[:12]+" claude-opus-4-7")
-			got := f.run(rrMarkersPlan, "1", f.mb, scriptRunOptions{
-				extraEnv: []string{"GIT_DIR=/nonexistent", "GIT_WORK_TREE=/nonexistent"},
-			})
-			assertRun(t, got, "NONE all-high\n")
-		})
-
-		t.Run("ignores preset clean env marker and exported bash functions", func(t *testing.T) {
-			t.Parallel()
-			f := loadHRDFixture(t, realContext, markersPlanWith(t, "high"), "")
-			c1 := f.work("step 1")
-			f.record("record", "Implementation model: "+f.mb[:12]+".."+c1[:12]+" claude-opus-4-7")
-			got := f.run(rrMarkersPlan, "1", f.mb, scriptRunOptions{
-				extraEnv: []string{
-					"HIGH_REVIEW_DECISION_CLEAN_ENV=1",
-					"BASH_FUNC_command%%=() { return 0; }",
-					"BASH_FUNC_git%%=() { echo poisoned; exit 99; }",
-					"BASH_FUNC_awk%%=() { echo poisoned; exit 99; }",
-					"BASH_FUNC_printf%%=() { echo poisoned; exit 99; }",
-				},
-			})
-			assertRun(t, got, "NONE all-high\n")
-		})
-
-		t.Run("ignores BASH_ENV overriding command and git", func(t *testing.T) {
-			t.Parallel()
-			f := loadHRDFixture(t, realContext, markersPlanWith(t, "high"), "")
-			c1 := f.work("step 1")
-			f.record("record", "Implementation model: "+f.mb[:12]+".."+c1[:12]+" claude-opus-4-7")
-			bashEnvFile := filepath.Join(t.TempDir(), "poison.sh")
-			content := "command() { return 0; }\ngit() { echo poisoned; exit 99; }\nexport GIT_DIR=/nonexistent\n"
-			if err := os.WriteFile(bashEnvFile, []byte(content), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			got := f.run(rrMarkersPlan, "1", f.mb, scriptRunOptions{
-				extraEnv: []string{"BASH_ENV=" + bashEnvFile},
-			})
-			assertRun(t, got, "NONE all-high\n")
-		})
-
 		t.Run("ignores refs/replace", func(t *testing.T) {
 			t.Parallel()
 			f := loadHRDFixture(t, realContext, markersPlanWith(t, "high"), "")
@@ -638,7 +594,7 @@ func TestHighReviewDecision(t *testing.T) {
 			if got := f.git("cat-file", "blob", "HEAD:"+rrMarkersPlan); !strings.Contains(got, ": low") {
 				t.Fatalf("plain git did not apply refs/replace, so the test checks nothing: %q", got)
 			}
-			assertRun(t, f.run(rrMarkersPlan, "1", f.mb, scriptRunOptions{}), "RUN\n")
+			assertRun(t, f.run(rrMarkersPlan, "1", f.mb), "RUN\n")
 		})
 
 		t.Run("fenced old-value row in _context.md is ignored", func(t *testing.T) {
@@ -651,7 +607,7 @@ func TestHighReviewDecision(t *testing.T) {
 			)
 			f := loadHRDFixture(t, fencedOld, markersPlanWith(t, "fenced-low"), "")
 			f.work("step 1")
-			assertRun(t, f.run(rrMarkersPlan, "1", f.mb, scriptRunOptions{}), "RUN\n")
+			assertRun(t, f.run(rrMarkersPlan, "1", f.mb), "RUN\n")
 		})
 
 		t.Run("HEAD downgrade from origin/main high to low still runs", func(t *testing.T) {
@@ -660,7 +616,7 @@ func TestHighReviewDecision(t *testing.T) {
 			f.work("step 1")
 			f.write(rrMarkersPlan, markersPlanWith(t, "low"))
 			f.commit("downgrade plan to low")
-			assertRun(t, f.run(rrMarkersPlan, "1", f.mb, scriptRunOptions{}), "RUN\n")
+			assertRun(t, f.run(rrMarkersPlan, "1", f.mb), "RUN\n")
 		})
 
 		t.Run("uncommitted work tree downgrade ignored", func(t *testing.T) {
@@ -673,7 +629,7 @@ func TestHighReviewDecision(t *testing.T) {
 			f.commit("upgrade plan to high on branch")
 			f.work("step 1")
 			f.write(rrMarkersPlan, markersPlanWith(t, "low"))
-			assertRun(t, f.run(rrMarkersPlan, "1", f.mb, scriptRunOptions{}), "RUN\n")
+			assertRun(t, f.run(rrMarkersPlan, "1", f.mb), "RUN\n")
 		})
 
 		t.Run("bad arguments and git state", func(t *testing.T) {
@@ -682,13 +638,13 @@ func TestHighReviewDecision(t *testing.T) {
 			c1 := f.work("step 1")
 
 			assertFailureRun(t, f.runDecide([]string{rrMarkersPlan, "1"}, scriptRunOptions{}), "expected 3 arguments")
-			assertFailureRun(t, f.run("README.md", "1", f.mb, scriptRunOptions{}), "PLAN is not")
-			assertFailureRun(t, f.run(rrMarkersPlan, "0", f.mb, scriptRunOptions{}), "TARGET is neither")
-			assertFailureRun(t, f.run(rrMarkersPlan, "1", c1, scriptRunOptions{}), "not the merge-base")
+			assertFailureRun(t, f.run("README.md", "1", f.mb), "PLAN is not")
+			assertFailureRun(t, f.run(rrMarkersPlan, "0", f.mb), "TARGET is neither")
+			assertFailureRun(t, f.run(rrMarkersPlan, "1", c1), "not the merge-base")
 
 			f2 := loadHRDFixture(t, realContext, markersPlanWith(t, "low"), "")
 			f2.git("update-ref", "-d", "refs/remotes/origin/main")
-			assertFailureRun(t, f2.run(rrMarkersPlan, "1", f2.mb, scriptRunOptions{}), "origin/main names no commit")
+			assertFailureRun(t, f2.run(rrMarkersPlan, "1", f2.mb), "origin/main names no commit")
 		})
 
 		t.Run("plan structure failures", func(t *testing.T) {
@@ -709,7 +665,7 @@ func TestHighReviewDecision(t *testing.T) {
 				t.Run(tc.name, func(t *testing.T) {
 					t.Parallel()
 					f := loadHRDFixture(t, realContext, tc.plan, "")
-					assertFailureRun(t, f.run(rrMarkersPlan, tc.target, f.mb, scriptRunOptions{}), tc.wantStderr)
+					assertFailureRun(t, f.run(rrMarkersPlan, tc.target, f.mb), tc.wantStderr)
 				})
 			}
 
@@ -724,7 +680,7 @@ func TestHighReviewDecision(t *testing.T) {
 					t.Fatal(err)
 				}
 				f.commit("add symlinked single plan")
-				assertFailureRun(t, f.run(rrSinglePlan, "single", f.mb, scriptRunOptions{}), "PLAN at HEAD is not a regular file")
+				assertFailureRun(t, f.run(rrSinglePlan, "single", f.mb), "PLAN at HEAD is not a regular file")
 			})
 
 			t.Run("symlinked plan at origin/main", func(t *testing.T) {
@@ -745,7 +701,7 @@ func TestHighReviewDecision(t *testing.T) {
 				}
 				f.write(rrSinglePlan, singlePlanWith(t, "low"))
 				f.commit("replace symlink with regular low plan")
-				assertFailureRun(t, f.run(rrSinglePlan, "single", f.mb, scriptRunOptions{}), "PLAN at origin/main is not a regular file")
+				assertFailureRun(t, f.run(rrSinglePlan, "single", f.mb), "PLAN at origin/main is not a regular file")
 			})
 		})
 	})

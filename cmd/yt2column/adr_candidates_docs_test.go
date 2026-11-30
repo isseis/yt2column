@@ -122,27 +122,18 @@ func (f *acFixture) header() string {
 func acExact(path string) acArg { return acArg{content: path} }
 
 // acCase is one fixture case: what it does to the branch, the arguments, the
-// options, the environment it adds, and the output it expects (nil when the
+// options, and the output it expects (nil when the
 // run must fail with a status other than 0).
 type acCase struct {
 	name  string
 	setup func(f *acFixture)
 	args  []acArg
 	opts  scriptRunOptions
-	env   func(f *acFixture) []string
 	want  func(f *acFixture) []string
 }
 
 // acNoMatch is the output of one argument that matches nothing.
 func acNoMatch(f *acFixture) []string { return []string{f.header(), "no-match"} }
-
-// acOtherRepo returns GIT_DIR and GIT_WORK_TREE naming a second fixture whose
-// only change is to acBeta.
-func acOtherRepo(f *acFixture) []string {
-	other := newACFixture(f.t)
-	other.change(acBeta)
-	return []string{"GIT_DIR=" + filepath.Join(other.repo, ".git"), "GIT_WORK_TREE=" + other.repo}
-}
 
 // acLines returns want as a case expectation that ignores the fixture.
 func acLines(want ...string) func(*acFixture) []string {
@@ -257,60 +248,6 @@ func adrCandidatesCases() []acCase {
 			f.git("symbolic-ref", "HEAD", "refs/heads/no-such-branch")
 			f.change(acAlpha)
 		}},
-		// The inputs and the environment, neither of which reaches decide
-		// (runDecideTool). GIT_DIR and GIT_WORK_TREE name a second
-		// repository whose only change is to acBeta, so a reading that
-		// honored them would list it; standard input is carried only as an
-		// input.
-		{
-			name: "standard input and GIT_ variables", setup: changeAlpha,
-			opts: scriptRunOptions{stdin: acBeta + "\n"}, env: acOtherRepo, want: acLines(acAlpha),
-		},
-		// A caller that presets the variable a bash reading ran again under,
-		// with the value the earlier form of the marker had.
-		{
-			name: "clean environment variable preset", setup: changeAlpha,
-			env: func(f *acFixture) []string {
-				return append(acOtherRepo(f), "ADR_CANDIDATES_CLEAN_ENV=1", "BASH_FUNC_command%%=() { return 0; }")
-			}, want: acLines(acAlpha),
-		},
-		// Exported functions that replace git, cmp (always equal), and
-		// printf would change the output.
-		{
-			name: "exported functions", setup: changeAlpha, args: []acArg{acExact(acBeta)},
-			env: func(*acFixture) []string {
-				return []string{
-					"BASH_FUNC_git%%=() { return 0; }",
-					"BASH_FUNC_cmp%%=() { return 0; }",
-					"BASH_FUNC_printf%%=() { builtin printf 'fake\\n'; }",
-				}
-			}, want: acNoMatch,
-		},
-		// The functions a BASH_ENV file defines would replace git, cmp, and
-		// printf in a bash reading.
-		{
-			name: "BASH_ENV", setup: changeAlpha, args: []acArg{acExact(acBeta)},
-			env: func(f *acFixture) []string {
-				bashEnv := filepath.Join(f.outside, "bash-env")
-				fake := "git() { return 0; }\ncmp() { return 0; }\nprintf() { builtin printf 'fake\\n'; }\n"
-				if err := os.WriteFile(bashEnv, []byte(fake), 0o600); err != nil {
-					f.t.Fatalf("write BASH_ENV: %v", err)
-				}
-				return []string{"BASH_ENV=" + bashEnv}
-			}, want: acNoMatch,
-		},
-		// The locale and the shell options below are carried only as
-		// inputs.
-		{
-			name: "locale", setup: changeAlpha,
-			env:  func(*acFixture) []string { return []string{"LC_ALL=en_US.UTF-8", "LANG=en_US.UTF-8"} },
-			want: acLines(acAlpha),
-		},
-		{
-			name: "SHELLOPTS", setup: changeAlpha,
-			env:  func(*acFixture) []string { return []string{"SHELLOPTS=errexit:noglob"} },
-			want: acLines(acAlpha),
-		},
 	}
 }
 
@@ -366,11 +303,7 @@ func TestADRCorrectionCandidates(t *testing.T) {
 			t.Parallel()
 			f := newACFixture(t)
 			c.setup(f)
-			opts := c.opts
-			if c.env != nil {
-				opts.extraEnv = c.env(f)
-			}
-			run := f.run(c.args, opts)
+			run := f.run(c.args, c.opts)
 			if c.want == nil {
 				if run.code != 1 || run.stdout != "" || run.stderr == "" {
 					t.Errorf("got %v, want exit 1, no output, and a diagnostic", run)
