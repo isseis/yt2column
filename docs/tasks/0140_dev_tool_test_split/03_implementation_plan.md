@@ -790,7 +790,7 @@
 **2. `_checks/doc_guard_tests.sh`**
 
 - **スクリプト:**
-  - 2 つの点のそれぞれで、`DOC_GUARD_PKGS` のパッケージのテストの関数を `go test -list` で列挙して比べる。
+  - 2 つの点のそれぞれで、`DOC_GUARD_PKGS` のパッケージのテストの関数を、`doc-guard` と同じビルドタグで `go test -tags test -list` で列挙して比べる。
   - スクリプトのテストの一覧は、ステップ 3-2 で作ったものを使う。
   - 確かめる AC: AC-25 の前半・AC-26・AC-34。
 - **確かめ:**
