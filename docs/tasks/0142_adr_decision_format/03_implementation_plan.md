@@ -173,13 +173,13 @@ Diff record (AC-08):
 
 - Compared paths: `docs/dev/conventions/adr.md`
 - Merge-base: `79b45f4dec94dcd4198504929d80cac7db861669`
-- Compared commit: `b94288f935d87da0d5e057451e2f99a06b051a4f`
+- Compared commit: `8299943e1b5d071e1425b1556cecae8174209a75`
 
 Path diff:
 
 ````text
 diff --git a/docs/dev/conventions/adr.md b/docs/dev/conventions/adr.md
-index b448c7fbe6ea424a962117194824fcaa86b31447..9bd4c49f241860b4bbab5987a5010a1afaabfcad 100644
+index b448c7fbe6ea424a962117194824fcaa86b31447..e5b0ee14a8a52c99eba1ee99314dce2c6f05a851 100644
 --- a/docs/dev/conventions/adr.md
 +++ b/docs/dev/conventions/adr.md
 @@ -1,8 +1,9 @@
@@ -239,7 +239,7 @@ index b448c7fbe6ea424a962117194824fcaa86b31447..9bd4c49f241860b4bbab5987a5010a1a
  ## 結果
 
  ## 経緯
-@@ -128,16 +153,21 @@ is not major. The human may correct the judgement together with the decision
+@@ -128,16 +153,22 @@ is not major. The human may correct the judgement together with the decision
  ## Writing an ADR
 
  - **状態:** the `状態` row, as "Status" says.
@@ -249,8 +249,9 @@ index b448c7fbe6ea424a962117194824fcaa86b31447..9bd4c49f241860b4bbab5987a5010a1a
 +- **背景:** the four items in a fixed order, beginning with the problem and the
 +  options the decision chose among ("What 背景 holds" below).
 +- **決定:** a paragraph that summarizes the decision, then one subheading for
-+  each issue, each holding the thing chosen and its reasons ("What 決定 holds"
-+  below). When a
++  each decision it summarizes, each holding the thing chosen and its reasons
++  ("What 決定 holds" below). Only the decision in effect now goes here; past
++  decisions go in 経緯. When a
    document holds the current specification of the subject (for example
    `docs/dev/security.md` for the threat model, `docs/dev/production_profile.md`
    for the production profile, `CLAUDE.md` and `.claude/commands/_context.md`
@@ -258,15 +259,15 @@ index b448c7fbe6ea424a962117194824fcaa86b31447..9bd4c49f241860b4bbab5987a5010a1a
    document instead of restating the specification: the specification has one
 -  source. The ADR holds the reasons, the alternatives, and the history.
 -- **採らなかった案:** each alternative with the reason it was not taken. When
-+  source. The ADR holds the problem and the options the decision answers, the
-+  decision in effect now and its reasons, the alternatives not taken, and the
-+  history.
++  source. The ADR holds the problem the decision answers and the options it
++  chose among, the decision in effect now and its reasons, the alternatives not
++  taken, and the history.
 +- **採らなかった案:** each alternative with the reason it was not taken, under
 +  the same issues as 決定 ("What 採らなかった案 holds" below). When
    the source document gives no reason, write that no reason is recorded
    (`理由は記録されていない`); do not supply one.
  - **結果:** the constraints the decision puts on later tasks and components,
-@@ -151,41 +181,78 @@ split between the ADRs, the task documents, `docs/dev/project_overview.md`, and
+@@ -151,41 +182,83 @@ split between the ADRs, the task documents, `docs/dev/project_overview.md`, and
 
  **Who 背景 and 決定 are for.** A later developer reads an ADR to learn the
  decision on a subject they are about to change, and why it was made. Write
@@ -309,14 +310,15 @@ index b448c7fbe6ea424a962117194824fcaa86b31447..9bd4c49f241860b4bbab5987a5010a1a
 +
 +**What 決定 holds.** Write a paragraph that summarizes the whole decision, and,
 +when a document holds the specification of the subject, a paragraph after it
-+that links to that document. Then write one subheading for each issue, each
-+with the thing chosen and its reasons; a further item with a bold label may be
-+added where the decision needs it. Give each subheading, at its end, the
-+numbers of the issues it answers, as `（論点 N）` (or `（論点 N・M）`), and make
-+every issue of 決めることと選択肢 answered by one of the subheadings: one
-+subheading may answer several issues. An ADR with a single issue may leave the
-+subheadings out and put the thing chosen and its reasons right after the
-+summary paragraph.
++that links to that document. Then write one subheading for each decision the
++paragraph summarizes, each with the thing chosen and its reasons; a further
++item with a bold label may be added where the decision needs it. One subheading
++may answer several issues. Number the subheadings in order (`### 1.`,
++`### 2.`, ...). Give each subheading, at its end, the numbers of the issues it
++answers, as `（論点 N）` (or `（論点 N・M）`), and make every issue of
++決めることと選択肢 answered by one of the subheadings. An ADR with a single
++issue may leave the subheadings out and put the thing chosen and its reasons
++right after the summary paragraph.
 +
 +In a subheading or a linking paragraph, give the place of the specification of
 +the subject: a document and the heading of its section, or a package or a file,
@@ -334,15 +336,16 @@ index b448c7fbe6ea424a962117194824fcaa86b31447..9bd4c49f241860b4bbab5987a5010a1a
 +**What 採らなかった案 holds.** Write each alternative that was not taken with
 +the reason it was not taken, grouped under the same issues as 決定. Give each
 +subheading, at its end, the numbers of the decisions it answers, as
-+`（決定 N）` (or `（決定 1・2）`). An ADR with a single issue may write the
++`（決定 N）` (or `（決定 1・2）`), where N is the number of a 決定 subheading. An
++ADR with a single issue may write the
 +alternatives as one bulleted list without subheadings. When the source document
 +gives no reason for an alternative, write `理由は記録されていない`; do not
 +supply one.
 +
 +**Example.** The example of this shape is
-+[ADR-0050](../adr/0050-fable-partial-review.md). Its 決定 subheadings do not
-+yet carry the issue numbers; the rewrite in
-+[#1053](https://github.com/isseis/yt2column/issues/1053) adds them.
++[ADR-0050](../adr/0050-fable-partial-review.md). At the time these criteria
++were written, its 決定 subheadings did not yet carry the issue numbers; the
++rewrite in [#1053](https://github.com/isseis/yt2column/issues/1053) adds them.
 +
  **Format.** An ADR follows the bold and many-item-section rules of the
  Japanese document formatting convention
@@ -357,11 +360,14 @@ index b448c7fbe6ea424a962117194824fcaa86b31447..9bd4c49f241860b4bbab5987a5010a1a
 -correction ("Editorial corrections" below), a rewrite to the criteria, which now
 -include this formatting convention.
 +bullet list, as the convention says. The content criteria of this section and
-+the formatting apply to a whole 背景, 決定, or 採らなかった案, with one
-+exception: a PR that changes the decision of an ADR written before these
-+criteria brings only the part it changes to the content criteria, and in such
-+an ADR it adds the issue it changes as an item at the end of 決めることと選択肢,
-+its subheading after the existing text of 決定, and its `（決定 N）` subheading
++the formatting apply to a whole 背景, 決定, or 採らなかった案, with two
++exceptions. A change that only fixes a link, a name, or a heading, removes a
++discrepancy statement, or corrects a typo does not start this ("Where the rules
++apply" of the formatting convention). A PR that changes the decision of an ADR
++written before these criteria brings only the part it changes to the content
++criteria, and in such an ADR it adds a 決めることと選択肢 item at the end of
++背景 when the ADR has none, the issue it changes as an item in it, its
++subheading after the existing text of 決定, and its `（決定 N）` subheading
 +after the existing text of 採らなかった案. This is the exception to "Where the
 +rules apply" of the formatting convention, and its reason is to keep the
 +decision that a PR changes only the part it changes: the old text of the
@@ -373,7 +379,7 @@ index b448c7fbe6ea424a962117194824fcaa86b31447..9bd4c49f241860b4bbab5987a5010a1a
 
  **Links.** When an ADR states how the code behaves or what a document
  specifies, it links to the document that holds the specification, or to the
-@@ -353,7 +420,8 @@ added to an ADR, and is not yet on `main`, is not an editorial correction.
+@@ -353,7 +426,8 @@ added to an ADR, and is not yet on `main`, is not an editorial correction.
    (`.claude/commands/_lib/settle-decisions.md`): in the task document, or in
    the PR description when the PR has no task document ("History entries").
  - A PR that changes the decision of an ADR written before these criteria
@@ -384,13 +390,11 @@ index b448c7fbe6ea424a962117194824fcaa86b31447..9bd4c49f241860b4bbab5987a5010a1a
  **Discrepancy statements.**
 
 ````
-
-
 Diff record (AC-10):
 
 - Compared paths: `CLAUDE.md`
 - Merge-base: `79b45f4dec94dcd4198504929d80cac7db861669`
-- Compared commit: `b94288f935d87da0d5e057451e2f99a06b051a4f`
+- Compared commit: `8299943e1b5d071e1425b1556cecae8174209a75`
 
 Path diff:
 
@@ -421,13 +425,11 @@ index 958a95bf3a858617ffee64304a2e681066e8c9e5..9e596e4a6a5af62bb02f04ebb2f05d7f
      `docs/dev/security.md` or `docs/dev/production_profile.md`) keeps that
      specification; the ADR summarizes it and links to it.
 ```
-
-
 Diff record (AC-12):
 
 - Compared paths: `docs/dev/adr/0050-fable-partial-review.md`
 - Merge-base: `79b45f4dec94dcd4198504929d80cac7db861669`
-- Compared commit: `b94288f935d87da0d5e057451e2f99a06b051a4f`
+- Compared commit: `8299943e1b5d071e1425b1556cecae8174209a75`
 
 Path diff:
 
@@ -455,13 +457,11 @@ index d2d7baba5ccb291ff6d1b745fde4dc4e7ce817cd..b1355e3471d443060c85475f36d822f6
 
  1.  **いつ見せるか：** PR を作った後（これまでの手作業の形）か、PR を開く前か。
 ```
-
-
 Diff record (AC-19):
 
 - Compared paths: `cmd/yt2column`
 - Merge-base: `79b45f4dec94dcd4198504929d80cac7db861669`
-- Compared commit: `b94288f935d87da0d5e057451e2f99a06b051a4f`
+- Compared commit: `8299943e1b5d071e1425b1556cecae8174209a75`
 
 Path diff:
 
@@ -480,26 +480,24 @@ docs/dev/conventions/document_formatting.md
 docs/dev/conventions/requirements_process.md
 docs/tasks/0142_adr_decision_format/03_implementation_plan.md
 ```
-
-
 Diff record (AC-20):
 
 - Compared paths: `docs/dev/conventions/requirements_process.md` `docs/dev/adr/README.md`
 - Merge-base: `79b45f4dec94dcd4198504929d80cac7db861669`
-- Compared commit: `b94288f935d87da0d5e057451e2f99a06b051a4f`
+- Compared commit: `8299943e1b5d071e1425b1556cecae8174209a75`
 
 Path diff:
 
 ```text
 diff --git a/docs/dev/adr/README.md b/docs/dev/adr/README.md
-index c1fbb324830c32753c42b8e0af117c50e91b33a3..aa3394d153663250551304395805ce5913374282 100644
+index c1fbb324830c32753c42b8e0af117c50e91b33a3..5cdf4462406732f499ce6e575fb57147cf67b517 100644
 --- a/docs/dev/adr/README.md
 +++ b/docs/dev/adr/README.md
 @@ -1,6 +1,6 @@
  # ADR の索引
 
 -この索引は、主要な設計の決定を記録した ADR（Architecture Decision Record）をすべて挙げ、今どの決定が効いているかを示す。各 ADR は、主題ごとに、今効いている決定、その理由、採らなかった案、タスクをまたぐ経緯を持つ。設計を始める前に、ここから関係する ADR を探して読む。
-+この索引は、主要な設計の決定を記録した ADR（Architecture Decision Record）をすべて挙げ、今どの決定が効いているかを示す。各 ADR は、主題ごとに、決定が答える問題とその選択肢、今効いている決定とその理由、採らなかった案、タスクをまたぐ経緯を持つ。設計を始める前に、ここから関係する ADR を探して読む。
++この索引は、主要な設計の決定を記録した ADR（Architecture Decision Record）をすべて挙げ、今どの決定が効いているかを示す。各 ADR は、主題ごとに、決定が答える問題とその選択肢、今効いている決定とその理由、採らなかった案、タスクをまたぐ経緯を持つ。旧形式の ADR は、#1053 で書き直すまで、決定が答える問題と選択肢の項目を持たない。設計を始める前に、ここから関係する ADR を探して読む。
 
  状態が `有効` の ADR が、今効いている決定である。`廃止` の ADR は、主題が終わった決定の記録として残す。ADR の書き方、番号の付け方、状態の意味、どの決定を主要とするかは、規約 [docs/dev/conventions/adr.md](../conventions/adr.md) にある。ADR を足すか状態を変える PR は、同じ PR でこの表を直す。
 
@@ -520,41 +518,37 @@ index 8a99d96c23c3134aa872a2ddf21581eb7f31f4bc..38a013b6b77fada6e8d35d13d1099dc3
  ([adr.md](adr.md), and `CLAUDE.md`, "Design decisions (ADR)").
  The `Process` row of `01_requirements.md` is a value of the status table, like
 ```
-
-
 Diff record (AC-21):
 
 - Compared paths: `docs/dev/conventions/document_formatting.md`
 - Merge-base: `79b45f4dec94dcd4198504929d80cac7db861669`
-- Compared commit: `b94288f935d87da0d5e057451e2f99a06b051a4f`
+- Compared commit: `8299943e1b5d071e1425b1556cecae8174209a75`
 
 Path diff:
 
 ```text
 diff --git a/docs/dev/conventions/document_formatting.md b/docs/dev/conventions/document_formatting.md
-index f12da8e12f607497c64e2eb75f9147dff2836807..7a19ec602effe8a88e861b0c688a68ec811f7db9 100644
+index f12da8e12f607497c64e2eb75f9147dff2836807..2cef54a7b53a37dc46c62eb5025dd193f406aad2 100644
 --- a/docs/dev/conventions/document_formatting.md
 +++ b/docs/dev/conventions/document_formatting.md
 @@ -31,6 +31,11 @@ statement, or corrects a typo does not start this. Such a change is an editorial
  correction, and the section does not have to be rewritten for it. Do not rewrite
  a section the change does not touch.
 
-+A PR that changes the decision of an ADR written before the ADR writing
-+criteria adds the issue it changes to the three places "Writing an ADR", its
-+"Format" paragraph, of [adr.md](adr.md) names; that exception applies before
-+these rules.
++The exception in "Writing an ADR", its "Format" paragraph, of [adr.md](adr.md)
++applies before these rules: a PR that changes the decision of an ADR written
++before the ADR writing criteria adds the parts that paragraph names and does
++not rewrite the rest of the touched section.
 +
  ## Bold
 
  Use bold for only two purposes:
 ```
-
-
 Diff record (AC-22):
 
 - Compared paths: `docs/dev/adr/0039-adr-writing-criteria.md`
 - Merge-base: `79b45f4dec94dcd4198504929d80cac7db861669`
-- Compared commit: `b94288f935d87da0d5e057451e2f99a06b051a4f`
+- Compared commit: `8299943e1b5d071e1425b1556cecae8174209a75`
 
 Path diff:
 
@@ -572,8 +566,6 @@ index f03d4b096a4dca0050fc8a0bdfe3329e74694d88..df2ea5d5ad38661eb4a039326707b643
  -   **選択肢の記録がない決定：** 元の文書に選択肢の記録がないときは、論点を書き、選択肢に `選択肢は記録されていない` と書く。論点を既存の決定から言い直すことは、新しい事実を足すことに当たらない。旧形式の ADR を編集上の訂正で書き直すとき、新しい事実を足さずに書けるようにするためである（同上）。
  -   **調査の数字：** 調査の数字は、決定の根拠になるものだけを `実績・根拠` に書く。前の基準の「決定の根拠そのものである数字は残す」を、新しい形の中に置き直したものである（[0070 要件定義書](../../tasks/0070_adr_writing_criteria/01_requirements.md)「issue #728 で決めたこと」、0142 要件定義書「要件定義の際に決めたこと（2026-11-30）」）。
 ```
-
-
 ## 8. 成功基準 (Success Criteria)
 
 - 7 章のすべての AC の検証が済んでいること。
