@@ -441,21 +441,21 @@ PR を 2 つに分けるのは、設計書 8 章の順序の制約（決定 5）
     -   各検査は、少なくとも 1 つの壊し方で失敗する。
 -   **予定の実行:** PR-2 の PR を作る前に、`/runplan` が PR-2 のブランチで 1 回走らせる。比べる commit は、その時点の HEAD とする。その後に「The prompt」の節が変わったら、変えた人が走らせ直す。
 -   **テスト:** commit しない。
--   **壊し確認の記録:** 確かめた内容の commit は `d33a92c50a103b929f87eb4387f34a9e0e8ba034`（スクリプトを足した commit）。壊し方は作業ツリーで作り、`git commit-tree` で比べる commit を作ってから元に戻した。
+-   **壊し確認の記録:** 確かめた内容の commit は `8e19878291a8868a577e1a3419c91748c3fd8298`（レビューの直しで出力の書き方を変えた後の commit。変える前の `d33a92c50a103b929f87eb4387f34a9e0e8ba034` での壊し確認を、この commit でやり直した）。壊し方は作業ツリーで作り、`git commit-tree` で比べる commit を作ってから元に戻した。
     -   `section-present`: 比べる commit の `## The prompt` の見出しを `## The prompt (broken)` に変えた。スクリプトは `FAIL section-present: 0 ...` を出力し、終了コード 1 で失敗した。
     -   `additions-only`: 比べる commit の「The prompt」の節から、既存の 1 行（「Role」の項目の `Do not give a general correctness review ...` の行）を消した。スクリプトは `FAIL additions-only: removed lines:` とその行を出力し、終了コード 1 で失敗した。
--   **実行の記録:** PR-2 の PR を作る前の実行（予定の実行）。比べる commit `d33a92c50a103b929f87eb4387f34a9e0e8ba034`（その時点の HEAD）で、結果は合格（終了コード 0）。出力は下の「AC-33 の実行記録」に置く。
+-   **実行の記録:** PR-2 の PR を作る前の実行（予定の実行）。スクリプトを変えた後にやり直した。比べる commit `8e19878291a8868a577e1a3419c91748c3fd8298`（その時点の HEAD）で、結果は合格（終了コード 0）。出力は下の「AC-33 の実行記録」に置く。
 
 AC-33 の実行記録:
 
 -   **merge-base:** `4aa6725e2bcd72036ca28930b737bd0c71de85ae`
--   **比べる commit:** `d33a92c50a103b929f87eb4387f34a9e0e8ba034`
+-   **比べる commit:** `8e19878291a8868a577e1a3419c91748c3fd8298`
 -   **終了コード:** 0
 -   **出力:**
 
 ```text
 OK section-present
-OK additions-only (base 4aa6725e2bcd72036ca28930b737bd0c71de85ae, commit d33a92c50a103b929f87eb4387f34a9e0e8ba034)
+OK additions-only (base 4aa6725e2bcd72036ca28930b737bd0c71de85ae, commit 8e19878291a8868a577e1a3419c91748c3fd8298)
 Added lines:
 - **Duties.** Within the role of each place's criterion:
   - judge again whether each place left out meets a criterion, and do not
