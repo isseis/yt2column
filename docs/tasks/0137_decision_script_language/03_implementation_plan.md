@@ -368,11 +368,11 @@ PR-3 の実装で、次のことを人と決めた（`/runplan` のセッショ�
     -   `no-residual-script-calls`（作業ツリーの名前の一致）: 比べるコミットに、`git show X:.claude/commands/_lib/review-records.sh > s` の 1 行だけの `.claude/commands/_lib/note.md` を足し、`internal/decide` から走らせた。`FAIL no-residual-script-calls: review-records.sh is named: …note.md:1:…`、`exit 1`（ほかの 2 つは `PASS`）。
     -   `no-residual-script-calls`（`git grep` の失敗）: `grep` のときだけ終了コード `2` で終わる `git` の包みを `PATH` の先頭に置き、比べるコミットを `HEAD` にして走らせた。`FAIL no-residual-script-calls: git grep for adr-correction-candidates.sh failed with exit status 2`、`exit 1`（ほかの 2 つは `PASS`）。
     -   `no-other-decision-shell`: 比べるコミットに、`#!/bin/sh` の 1 行だけの `.claude/commands/_lib/state-check.sh` を足した。`FAIL no-other-decision-shell: the shell scripts are: .claude/commands/_lib/decide-launcher.sh .claude/commands/_lib/state-check.sh`、`exit 1`（ほかの 2 つは `PASS`）。
--   **Run record:** 予定する実行（PR を作る前）: スクリプト `d0938230`、`<merge-base>` = `5d784a7ddb81f2d5446399e7402f09c4ebc21f4e`、`<compared-commit>` = `11f937c2529d57bbb1228d5f0fe889fda13197ea`、`exit 0`（`e8eaf4ca` での前の実行は、スクリプトの変更の前なので数えない）。出力の全文:
+-   **Run record:** 予定する実行（PR を作る前）: スクリプト `d0938230`、`<merge-base>` = `5d784a7ddb81f2d5446399e7402f09c4ebc21f4e`、`<compared-commit>` = `1088667b7d745688c479418a04c7a8329d3e8122`（PR-3 のチェックポイントの印のコミット）、`exit 0`（`e8eaf4ca` での実行はスクリプトの変更の前なので数えない。`11f937c2` での実行の後に手順の文書が変わったので、走らせ直した）。出力の全文:
 
     ```text
     merge-base 5d784a7ddb81f2d5446399e7402f09c4ebc21f4e
-    compared   11f937c2529d57bbb1228d5f0fe889fda13197ea
+    compared   1088667b7d745688c479418a04c7a8329d3e8122
     PASS deleted-scripts-diff
     PASS no-residual-script-calls
     PASS no-other-decision-shell
@@ -384,13 +384,13 @@ Diff record (AC-09):
 
 -   Compared paths: `.claude/commands/_lib/task-pr-handoff.md` `.claude/commands/_lib/cross-check-review.md` `.claude/commands/_lib/high-review.md` `.claude/commands/runpr.md` `.claude/commands/fixpr.md` `.claude/commands/crosscheck.md`
 -   Merge-base: `5d784a7ddb81f2d5446399e7402f09c4ebc21f4e`
--   Compared commit: `11f937c2529d57bbb1228d5f0fe889fda13197ea`
+-   Compared commit: `1088667b7d745688c479418a04c7a8329d3e8122`
 
 Path diff:
 
 ````text
 diff --git a/.claude/commands/_lib/cross-check-review.md b/.claude/commands/_lib/cross-check-review.md
-index ef80ad3ea8f0149e955ed8a85d2a6d8dbc88e306..aefdba89b17f2cade82e5927b8302cec493bb2e9 100644
+index ef80ad3ea8f0149e955ed8a85d2a6d8dbc88e306..750da73c82cd9ab7053c656bff8c19316d791692 100644
 --- a/.claude/commands/_lib/cross-check-review.md
 +++ b/.claude/commands/_lib/cross-check-review.md
 @@ -74,7 +74,7 @@ run no validity decision, write no record, and stop the calling command,
@@ -423,7 +423,7 @@ index ef80ad3ea8f0149e955ed8a85d2a6d8dbc88e306..aefdba89b17f2cade82e5927b8302cec
 -git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/review-records.sh > <records-script>
 -bash <records-script> cross-check <ENTRY> <HEAD> <PLAN> <SIDE>
 +git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
-+bash <launcher> --run <run-id> <origin-main-commit> review-records cross-check <ENTRY> <HEAD> <PLAN> <SIDE>
++bash <launcher> --run <command-run> <origin-main-commit> review-records cross-check <ENTRY> <HEAD> <PLAN> <SIDE>
  ```
 
  `<origin-main-commit>` is the commit ID the first line printed;
@@ -544,7 +544,7 @@ index ef80ad3ea8f0149e955ed8a85d2a6d8dbc88e306..aefdba89b17f2cade82e5927b8302cec
  ## Unconfirmed behavior
 
 diff --git a/.claude/commands/_lib/high-review.md b/.claude/commands/_lib/high-review.md
-index 7a6bef2c58bb6c57a1be810b82c84055800bdfab..38842e35e7d302e80945583b1548f0bd36daa875 100644
+index 7a6bef2c58bb6c57a1be810b82c84055800bdfab..2f7ef75d1d5b9cfc8bdb2952defd21e526f901da 100644
 --- a/.claude/commands/_lib/high-review.md
 +++ b/.claude/commands/_lib/high-review.md
 @@ -49,9 +49,10 @@ column, in one of the forms below. A line that is indented, or that mentions
@@ -589,7 +589,7 @@ index 7a6bef2c58bb6c57a1be810b82c84055800bdfab..38842e35e7d302e80945583b1548f0bd
 -git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/high-review-decision.sh > <decision-script>
 -bash <decision-script> <PLAN> <TARGET> <BASE>
 +git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
-+bash <launcher> --run <run-id> <origin-main-commit> high-review <PLAN> <TARGET> <BASE>
++bash <launcher> --run <command-run> <origin-main-commit> high-review <PLAN> <TARGET> <BASE>
  ```
 
  `<origin-main-commit>` is the commit ID the first line printed;
@@ -625,7 +625,7 @@ index 7a6bef2c58bb6c57a1be810b82c84055800bdfab..38842e35e7d302e80945583b1548f0bd
  1. **The value.** Validate `origin/main`'s `_context.md` and its entire
     `### Harness model mapping` table first, then read PLAN from both
 diff --git a/.claude/commands/_lib/task-pr-handoff.md b/.claude/commands/_lib/task-pr-handoff.md
-index a50d8ac06262634b8351085021250c7e07a09a7d..a393cafc06239b9bae5b93ece6c4f256dd120161 100644
+index a50d8ac06262634b8351085021250c7e07a09a7d..7ac12e5a17bff9b69fc82e7f8d8781dcdac8817c 100644
 --- a/.claude/commands/_lib/task-pr-handoff.md
 +++ b/.claude/commands/_lib/task-pr-handoff.md
 @@ -278,20 +278,24 @@ Run this after the calling command's last commit, with a clean working tree.
@@ -645,7 +645,7 @@ index a50d8ac06262634b8351085021250c7e07a09a7d..a393cafc06239b9bae5b93ece6c4f256
 -   git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/review-records.sh > <records-script>
 -   bash <records-script> coverage none <HEAD> [<PLAN>]
 +   git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
-+   bash <launcher> --run <run-id> <origin-main-commit> review-records coverage none <HEAD> [<PLAN>]
++   bash <launcher> --run <command-run> <origin-main-commit> review-records coverage none <HEAD> [<PLAN>]
     ```
 
 -   On success with `ALL`, continue to step 2.6. For `PARTIAL <n>`, take
@@ -689,7 +689,7 @@ index a50d8ac06262634b8351085021250c7e07a09a7d..a393cafc06239b9bae5b93ece6c4f256
 -     git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/review-records.sh > <records-script>
 -     bash <records-script> unreviewed <HEAD> <PLAN>
 +     git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
-+     bash <launcher> --run <run-id> <origin-main-commit> review-records unreviewed <HEAD> <PLAN>
++     bash <launcher> --run <command-run> <origin-main-commit> review-records unreviewed <HEAD> <PLAN>
       ```
 
 -     On exit `0` with `ALL` alone, no commit is unreviewed. On exit `0` with
@@ -717,7 +717,7 @@ index a50d8ac06262634b8351085021250c7e07a09a7d..a393cafc06239b9bae5b93ece6c4f256
         `light`, or `なし` when a procedure passed none), or
         `push の直前の判定: なし` when step 2.6 did not run (such as `runpr.md`
 diff --git a/.claude/commands/crosscheck.md b/.claude/commands/crosscheck.md
-index dd7ad57ae71ac2bc2eec2328c8e108b368412d18..5d25584c2f2ef2404c5f6334b328d9c681b53ee6 100644
+index dd7ad57ae71ac2bc2eec2328c8e108b368412d18..16d3e3645398ba57777d0344b3ff369ee452fdda 100644
 --- a/.claude/commands/crosscheck.md
 +++ b/.claude/commands/crosscheck.md
 @@ -26,8 +26,8 @@ Use it on a branch where the cross-check partial review did not run: a
@@ -750,7 +750,7 @@ index dd7ad57ae71ac2bc2eec2328c8e108b368412d18..5d25584c2f2ef2404c5f6334b328d9c6
 -   git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/review-records.sh > <records-script>
 -   bash <records-script> review-range <HEAD> <PLAN> <SIDE>
 +   git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
-+   bash <launcher> --run <run-id> <origin-main-commit> review-records review-range <HEAD> <PLAN> <SIDE>
++   bash <launcher> --run <command-run> <origin-main-commit> review-records review-range <HEAD> <PLAN> <SIDE>
     ```
 
     `<origin-main-commit>` is the commit ID the first line printed, `<HEAD>`
@@ -769,7 +769,7 @@ index dd7ad57ae71ac2bc2eec2328c8e108b368412d18..5d25584c2f2ef2404c5f6334b328d9c6
     after it may still wait for the merge check, which the command run again
     does at its checkpoint). Make no review and no commit, and report that
 diff --git a/.claude/commands/fixpr.md b/.claude/commands/fixpr.md
-index dbd1e714804328525a72fc35272ea0e9cc180a5a..cd118c0b087164e21edd6c1be596efd0d042acd5 100644
+index dbd1e714804328525a72fc35272ea0e9cc180a5a..601c15b95b266cdc7702fceae4496c7f97d799bb 100644
 --- a/.claude/commands/fixpr.md
 +++ b/.claude/commands/fixpr.md
 @@ -690,7 +690,7 @@ and the third:
@@ -822,7 +822,7 @@ index dbd1e714804328525a72fc35272ea0e9cc180a5a..cd118c0b087164e21edd6c1be596efd0
 -git show <origin-main-commit>:.claude/commands/_lib/adr-correction-candidates.sh > <candidates-script>
 -bash <candidates-script> <path-file>... 2> <error-file>
 +git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
-+bash <launcher> --run <run-id> <origin-main-commit> adr-candidates <path-file>... 2> <error-file>
++bash <launcher> --run <command-run> <origin-main-commit> adr-candidates <path-file>... 2> <error-file>
  ```
 
 -The output is what the script prints on standard output. Its first line is
@@ -857,7 +857,7 @@ index dbd1e714804328525a72fc35272ea0e9cc180a5a..cd118c0b087164e21edd6c1be596efd0
  - **Not in the list** (its line is `no-match` or has another form), with the
    commit of the first line: the item names an
 diff --git a/.claude/commands/runpr.md b/.claude/commands/runpr.md
-index e2d8d60dafe134c2d5cb64903860e5c50ddfc2fe..ae7dc62810185a468069354faff98ab2a6d16c26 100644
+index e2d8d60dafe134c2d5cb64903860e5c50ddfc2fe..5d83eb161f5860b0e61a5856cb3aed339546641e 100644
 --- a/.claude/commands/runpr.md
 +++ b/.claude/commands/runpr.md
 @@ -591,28 +591,32 @@ posts a PR review request on its own.
@@ -881,7 +881,7 @@ index e2d8d60dafe134c2d5cb64903860e5c50ddfc2fe..ae7dc62810185a468069354faff98ab2
 -    git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/review-records.sh > <records-script>
 -    bash <records-script> coverage <LAST_REVIEWED> <HEAD> [<PLAN>]
 +    git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
-+    bash <launcher> --run <run-id> <origin-main-commit> review-records coverage <LAST_REVIEWED> <HEAD> [<PLAN>]
++    bash <launcher> --run <command-run> <origin-main-commit> review-records coverage <LAST_REVIEWED> <HEAD> [<PLAN>]
      ```
 
      `<origin-main-commit>` is the commit ID the first line printed.
