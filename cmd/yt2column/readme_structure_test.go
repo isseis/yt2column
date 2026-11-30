@@ -16,6 +16,7 @@ import (
 // rejects fails naming that version. The doc-guard CI job runs this package,
 // so a pull request that changes only a README is checked too.
 func TestReadmeVersionsShareStructure(t *testing.T) {
+	t.Parallel()
 	versions := twoReadmeVersions(t)
 	structures := make([]doctestutil.Structure, len(versions))
 	for i, v := range versions {

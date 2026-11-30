@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -365,7 +366,14 @@ func writeDeadcodeStub(t *testing.T, dir, stdout, stderr string, status int) *de
 		"cat " + shellQuote(stdoutPath) + "\n" +
 		"cat " + shellQuote(stderrPath) + " >&2\n" +
 		"exit " + strconv.Itoa(status) + "\n"
-	if err := os.WriteFile(stub.path, []byte(script), 0o755); err != nil {
+	// The write holds syscall.ForkLock for reading, so no other test's fork can
+	// copy the open file descriptor into a child process before the file is
+	// closed; such a copy makes the later exec of the file fail with ETXTBSY on
+	// Linux. os/exec holds the lock for writing while it forks.
+	syscall.ForkLock.RLock()
+	err := os.WriteFile(stub.path, []byte(script), 0o755) //nolint:gosec // the stub must be executable
+	syscall.ForkLock.RUnlock()
+	if err != nil {
 		t.Fatalf("write the stub: %v", err)
 	}
 	return stub
@@ -420,7 +428,14 @@ func writeRecordingMktemp(t *testing.T, dir, realMktemp string, failAt int) *rec
 		"path=$(" + shellQuote(realMktemp) + " \"$@\") || exit $?\n" +
 		"printf '%s\\n' \"$path\" >> " + shellQuote(recorder.recordPath) + "\n" +
 		"printf '%s\\n' \"$path\"\n"
-	if err := os.WriteFile(filepath.Join(dir, "mktemp"), []byte(script), 0o755); err != nil {
+	// The write holds syscall.ForkLock for reading, so no other test's fork can
+	// copy the open file descriptor into a child process before the file is
+	// closed; such a copy makes the later exec of the file fail with ETXTBSY on
+	// Linux. os/exec holds the lock for writing while it forks.
+	syscall.ForkLock.RLock()
+	err := os.WriteFile(filepath.Join(dir, "mktemp"), []byte(script), 0o755) //nolint:gosec // the wrapper must be executable
+	syscall.ForkLock.RUnlock()
+	if err != nil {
 		t.Fatalf("write the mktemp wrapper: %v", err)
 	}
 	return recorder

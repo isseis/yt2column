@@ -89,6 +89,7 @@ func firstCodeBlockAfter(doc, heading string) (string, bool) {
 // TestOutputLayoutDocsContract checks that the --out example equals the real
 // output for the fixed article.
 func TestOutputLayoutDocsContract(t *testing.T) {
+	t.Parallel()
 	article := outputLayoutArticle()
 
 	// The --out example is what FilePublisher writes.
@@ -123,6 +124,7 @@ func checkDocExample(t *testing.T, name, doc, heading, want string) {
 // TestFirstCodeBlockAfter checks the helper on input where a '#' line inside
 // the block and a second block follow the heading.
 func TestFirstCodeBlockAfter(t *testing.T) {
+	t.Parallel()
 	const doc = "intro\n### Label\ntext\n```text\n# inside\nbody\n```\n```text\nsecond\n```\n"
 	got, ok := firstCodeBlockAfter(doc, "### Label")
 	if !ok || got != "# inside\nbody\n" {

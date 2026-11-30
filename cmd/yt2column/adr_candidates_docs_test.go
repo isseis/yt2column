@@ -365,6 +365,7 @@ func acConfigScenarios() []acConfigScenario {
 // (the script also runs under LC_ALL=C), and rename detection (git never
 // reports a rename as M).
 func TestADRCorrectionCandidates(t *testing.T) {
+	t.Parallel()
 	for _, tool := range []string{"git", "cmp"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Fatalf("%s is not on PATH: %v", tool, err)
@@ -469,6 +470,7 @@ var adrCandidatesNames = []string{".claude/commands/_lib/adr-correction-candidat
 // a renamed form does not pass by matching nothing. A line that names neither the script nor a placeholder, or a
 // block fenced otherwise, is out of its reach.
 func TestADRCorrectionCandidatesCallSite(t *testing.T) {
+	t.Parallel()
 	for _, rel := range doctestutil.CommandDocs(t, repositoryRoot) {
 		blockLines, spans := codeTexts(doctestutil.ReadDoc(t, filepath.Join(repositoryRoot, rel)))
 		for i, code := range slices.Concat(blockLines, spans) {

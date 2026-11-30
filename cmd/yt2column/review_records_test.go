@@ -2918,6 +2918,7 @@ func TestCrossCheckKindTable(t *testing.T) {
 // A line that names neither the script nor its placeholder, or a block
 // fenced otherwise, is out of its reach.
 func TestReviewRecordsCallSite(t *testing.T) {
+	t.Parallel()
 	for _, rel := range doctestutil.CommandDocs(t, repositoryRoot) {
 		blockLines, spans := codeTexts(doctestutil.ReadDoc(t, filepath.Join(repositoryRoot, rel)))
 		for i, code := range slices.Concat(blockLines, spans) {
@@ -3008,6 +3009,7 @@ func tableLinePrefixes(t *testing.T, where, section string) []string {
 // (legacyRecordPrefixes); the new ones are those of cross-check-review.md's
 // "Record lines" table and the seen-range line.
 func TestRecordLinePrefixesDistinct(t *testing.T) {
+	t.Parallel()
 	const seenPrefix = "Local CLI reviewed:"
 	existing := map[string]struct{}{}
 	var added []string
@@ -3087,6 +3089,7 @@ const mentionCheckReference = "`_lib/local-cli-review.md` step 7, \"Mention chec
 // local-cli-review.md step 7's "Mention check". Such a line carries the
 // session's summaries of findings, which may hold the mention.
 func TestRecordCommitsCheckMention(t *testing.T) {
+	t.Parallel()
 	runplan := doctestutil.ReadDoc(t, runplanPath)
 	var step78 string
 	for line := range strings.Lines(runplan) {

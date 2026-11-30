@@ -114,6 +114,7 @@ func headingAnchors(t *testing.T, docName, doc string) map[string]struct{} {
 // from a list kept here, so a new or removed flag fails this test until
 // cli.md follows.
 func TestREADMEDocumentsFlags(t *testing.T) {
+	t.Parallel()
 	doc := doctestutil.ReadDoc(t, cliDocPath)
 	table := doctestutil.FindTable(doc, doctestutil.CLIFlagColumn)
 	if table == nil {
@@ -164,6 +165,7 @@ func requireMentions(t *testing.T, docName, text string, values []string) {
 // Claude provider: the integration test's environment variables. They come
 // from the claude test package's exported constants, not from the documents.
 func TestClaudeDocsContract(t *testing.T) {
+	t.Parallel()
 	values := []string{
 		claudetestutil.APIKeyEnv,
 		claudetestutil.WorkspaceIDEnv,
@@ -188,6 +190,7 @@ func TestClaudeDocsContract(t *testing.T) {
 // project_overview.md state. The values come from the openai packages'
 // exported constants and the make target constant, not from the documents.
 func TestOpenAIDocsContract(t *testing.T) {
+	t.Parallel()
 	limit := groupThousands(openai.DefaultMaxOutputTokensForTest())
 	// The number must stand alone, so a longer number that ends in it (such as
 	// 16,080) does not satisfy the check.
@@ -228,6 +231,7 @@ func TestOpenAIDocsContract(t *testing.T) {
 // behind by a rename fails. The values come from the deepseek test package's
 // exported constants, not from the document.
 func TestDeepSeekDocsContract(t *testing.T) {
+	t.Parallel()
 	development := doctestutil.ReadDoc(t, developmentDocPath)
 	for _, section := range []struct {
 		name    string
@@ -264,6 +268,7 @@ func TestDeepSeekDocsContract(t *testing.T) {
 // value written as a code span in front of the new one fails; prose in front
 // of it, and the rest of the cell, are not checked here but read in review.
 func TestLLMDefaultsDocsContract(t *testing.T) {
+	t.Parallel()
 	want := []struct{ name, value string }{
 		{config.LLMEnvForTest(), config.DefaultLLMValueForTest()},
 		{config.ReviewLLMEnvForTest(), ""}, // presence only
@@ -313,6 +318,7 @@ func TestLLMDefaultsDocsContract(t *testing.T) {
 // provider has a code default (claude, openai), the effort sent when the value
 // has none, starts with the code's default effort.
 func TestEffortValuesDocsContract(t *testing.T) {
+	t.Parallel()
 	docs := []struct {
 		name, path, providerHeader, valuesHeader string
 	}{
@@ -675,6 +681,7 @@ func checkProfileTable(t *testing.T, section string, defaults config.LLMConfig) 
 // the code's default profile, and the shared
 // document's table names the same profile for each stage.
 func TestProductionProfileDocsContract(t *testing.T) {
+	t.Parallel()
 	want := productionProfileVars()
 
 	doc := doctestutil.ReadDoc(t, productionProfilePath)
@@ -705,6 +712,7 @@ func TestProductionProfileDocsContract(t *testing.T) {
 // code span must exist too, as TestInstructionDocPaths checks for the other
 // documents under docs/dev/.
 func TestReadmeLinks(t *testing.T) {
+	t.Parallel()
 	targetAnchors := map[string]map[string]struct{}{}
 	anchorsOf := func(t *testing.T, path string) map[string]struct{} {
 		t.Helper()
@@ -808,6 +816,7 @@ func checkExampleLines(t *testing.T, section, prefix string, allowed map[string]
 // spellings come from internal/artifact, so the test does not spell them; the
 // format itself is pinned by internal/artifact's tests.
 func TestPricingContextDocsContract(t *testing.T) {
+	t.Parallel()
 	cli := doctestutil.SectionByHeading(doctestutil.ReadDoc(t, cliDocPath), doctestutil.CLIUsageHeading)
 	if cli == "" {
 		t.Fatal("cli.md has no Token usage section")
@@ -827,6 +836,7 @@ func TestPricingContextDocsContract(t *testing.T) {
 // the usage validation by the adapters' TestGenerateUsageUnknown and
 // internal/artifact's TestParseRecordRejectsUsage.
 func TestTokenUsageDocsContract(t *testing.T) {
+	t.Parallel()
 	cli := doctestutil.ReadDoc(t, cliDocPath)
 	section := doctestutil.SectionByHeading(cli, doctestutil.CLIUsageHeading)
 	if section == "" {
@@ -885,6 +895,7 @@ func TestTokenUsageDocsContract(t *testing.T) {
 // The behavior these words describe is pinned by running tests, not by this
 // test: the line format by cmd/yt2column's TestRunCostLinesGoldenFormat.
 func TestCostDocsContract(t *testing.T) {
+	t.Parallel()
 	cli := doctestutil.ReadDoc(t, cliDocPath)
 	section := doctestutil.SectionByHeading(cli, doctestutil.CLIEstimatedCostHeading)
 	if section == "" {

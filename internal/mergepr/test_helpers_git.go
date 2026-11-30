@@ -38,6 +38,15 @@ const testRepoDirMode = 0o750
 // commit-tree, so a test states every file of every commit and can give a
 // commit any parents, a merge commit or a root commit included.
 //
+// Obligation for a parallel test that uses newGitRepo: call the production
+// code that runs git only through Runner and CorrectionSource, never through
+// newGitRunner, newGitCorrectionSource or gitEnviron. Those read the
+// process's environment, which newGitRepo no longer isolates, so a direct call
+// lets the user's git configuration reach the test. Nothing enforces this
+// mechanically; the review reads it. A test that must call the production
+// code with the process's environment uses newProcessEnvGitRepo and stays
+// serial.
+//
 // The helper never writes Go source of its own: the snapshots, declaration
 // lines included, are built in the _test.go files, because the check reads
 // this file as part of internal/mergepr.
@@ -45,25 +54,89 @@ type gitRepo struct {
 	t    *testing.T
 	Dir  string
 	Home string
+	// env is the environment git runs with for this repository, set by
+	// newGitRepo. It is nil for a newProcessEnvGitRepo repository, whose git
+	// runs with the process's environment, as the test changed it.
+	env []string
 }
 
-// newGitRepo creates an empty repository on branch main. Tests that use it
-// change HOME and cannot run in parallel.
+// newGitRepo creates an empty repository on branch main without changing the
+// process's environment, so a test that uses it may run in parallel. Its git,
+// and the runner Runner returns, run with HOME and XDG_CONFIG_HOME pointed at
+// an empty directory (gitEnv).
 func newGitRepo(t *testing.T) *gitRepo {
+	t.Helper()
+	r := initGitRepo(t)
+	r.env = gitEnv(r.Home)
+	r.setUpGitRepo()
+	return r
+}
+
+// newProcessEnvGitRepo creates the same repository as newGitRepo but points
+// the process's HOME and XDG_CONFIG_HOME at the empty directory with
+// t.Setenv, and runs git with the process's environment at each call. For the
+// serial tests that check how the production code treats the process's
+// environment; they cannot run in parallel.
+func newProcessEnvGitRepo(t *testing.T) *gitRepo {
+	t.Helper()
+	r := initGitRepo(t)
+	t.Setenv("HOME", r.Home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(r.Home, ".config"))
+	r.setUpGitRepo()
+	return r
+}
+
+// gitEnv returns the environment of git in a repository whose HOME is home:
+// the process's environment without its GIT_* variables (cmdrunner.GitEnv),
+// with HOME and XDG_CONFIG_HOME replaced. Unlike takeInEnv it does not add
+// GIT_CONFIG_NOSYSTEM, so the production code runs git as it does today.
+func gitEnv(home string) []string {
+	env := slices.DeleteFunc(cmdrunner.GitEnv(os.Environ()), func(entry string) bool {
+		return strings.HasPrefix(entry, "HOME=") || strings.HasPrefix(entry, "XDG_CONFIG_HOME=")
+	})
+	return append(env, "HOME="+home, "XDG_CONFIG_HOME="+filepath.Join(home, ".config"))
+}
+
+// initGitRepo makes the empty home directory and returns the repository value
+// with its directories chosen, before any git runs.
+func initGitRepo(t *testing.T) *gitRepo {
 	t.Helper()
 	root := t.TempDir()
 	r := &gitRepo{t: t, Dir: filepath.Join(root, "repo"), Home: filepath.Join(root, "home")}
 	if err := os.MkdirAll(r.Home, 0o700); err != nil {
 		t.Fatalf("create home: %v", err)
 	}
-	t.Setenv("HOME", r.Home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(r.Home, ".config"))
-	r.gitIn(root, "init", "-q", "--template=", "-b", mainBranch, r.Dir)
+	return r
+}
+
+// setUpGitRepo runs git init and the configuration every test repository has.
+func (r *gitRepo) setUpGitRepo() {
+	r.t.Helper()
+	r.gitIn(filepath.Dir(r.Dir), "init", "-q", "--template=", "-b", mainBranch, r.Dir)
 	r.Git("config", "user.name", "Test")
 	r.Git("config", "user.email", "test@example.com")
 	r.Git("config", "commit.gpgSign", "false")
 	r.Git("config", "core.ignorecase", "false")
-	return r
+}
+
+// Runner returns the runner the production code reads the repository with,
+// in dir, with this repository's isolated environment. It stops the test on a
+// newProcessEnvGitRepo repository: those tests call the production
+// constructor newGitRunner themselves, under the process's environment.
+func (r *gitRepo) Runner(dir string) Runner {
+	if r.env == nil {
+		r.t.Fatal("Runner needs a newGitRepo repository; a newProcessEnvGitRepo test calls newGitRunner itself")
+	}
+	return cmdrunner.NewOS(cmdrunner.Options{Dir: dir, Env: r.env})
+}
+
+// CorrectionSource returns the production correction source reading dir with
+// this repository's isolated environment, as Runner does.
+func (r *gitRepo) CorrectionSource(dir string) *gitCorrectionSource {
+	if r.env == nil {
+		r.t.Fatal("CorrectionSource needs a newGitRepo repository; a newProcessEnvGitRepo test calls newGitCorrectionSource itself")
+	}
+	return &gitCorrectionSource{reader: gitReader{run: r.Runner(dir)}, env: r.env}
 }
 
 // Git runs git in the repository for the test's own setup, outside the check,
@@ -86,7 +159,11 @@ func (r *gitRepo) gitInput(dir string, stdin []byte, args ...string) string {
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
 	}
-	cmd.Env = cmdrunner.GitEnv(os.Environ())
+	if r.env != nil {
+		cmd.Env = r.env
+	} else {
+		cmd.Env = cmdrunner.GitEnv(os.Environ())
+	}
 	out, err := cmd.Output()
 	if err != nil {
 		stderr := ""
@@ -168,7 +245,7 @@ func (r *gitRepo) Check(dir, head, base string) (protocolSummary, error) {
 	if dir == "" {
 		dir = r.Dir
 	}
-	return newProtocolCheck(newGitRunner(dir)).check(r.t.Context(), head, base)
+	return newProtocolCheck(r.Runner(dir)).check(r.t.Context(), head, base)
 }
 
 // RemoveObject deletes the loose object file of oid, so reading it fails.

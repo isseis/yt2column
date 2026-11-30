@@ -19,6 +19,7 @@ func joinRaw(base string, parts ...string) string {
 // TestOutPathInsideCacheDir verifies the containment check across an existing
 // and a missing cache directory, symbolic links and aliases, ".." components,
 // non-directory components, and an unsearchable directory on the way to --out.
+// Serial: it calls t.Chdir.
 func TestOutPathInsideCacheDir(t *testing.T) {
 	t.Run("existing cache directory", func(t *testing.T) {
 		base := t.TempDir()
@@ -159,6 +160,7 @@ func TestOutPathInsideCacheDir(t *testing.T) {
 // TestOutPathInsideCacheDirCaseVariant verifies that an existing case variant
 // of the missing cache tail is recognized on a case-sensitive filesystem.
 func TestOutPathInsideCacheDirCaseVariant(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	cache := filepath.Join(base, "cache")
 	variant := filepath.Join(base, "Cache")
@@ -179,6 +181,7 @@ func TestOutPathInsideCacheDirCaseVariant(t *testing.T) {
 // directories by file identity, so a descendant reached through an alias such
 // as a symbolic link is still recognized.
 func TestIsAncestorFollowsAliases(t *testing.T) {
+	t.Parallel()
 	base := t.TempDir()
 	cache := filepath.Join(base, "cache")
 	if err := os.MkdirAll(filepath.Join(cache, "sub"), 0o700); err != nil {

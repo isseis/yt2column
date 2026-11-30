@@ -133,6 +133,7 @@ func commitSubjectTemplate(t *testing.T) string {
 // states: the Convergence policy and Phase 4 write the subject finish commits
 // with, and Phase 3.5 names the stop a dirty work tree causes.
 func TestFixprDocContract(t *testing.T) {
+	t.Parallel()
 	doc := doctestutil.ReadDoc(t, fixprPath)
 
 	t.Run("round_counting", func(t *testing.T) {
@@ -154,6 +155,7 @@ func TestFixprDocContract(t *testing.T) {
 // pr checkout, the document never queries review threads itself, step 3 names
 // the stops fixpr reports, and step 3 runs no unchecked gh api call.
 func TestRunprDocContract(t *testing.T) {
+	t.Parallel()
 	doc := doctestutil.ReadDoc(t, runprPath)
 	step3 := requireSection(t, "runpr.md", doc, runprStep3)
 
@@ -253,6 +255,7 @@ func runJQ(t *testing.T, jq, filter string, input any) string {
 // TestFixprguardCallSites checks that each fixprguard subcommand is called in
 // the part of the command documents that the design assigns it to.
 func TestFixprguardCallSites(t *testing.T) {
+	t.Parallel()
 	fixpr := doctestutil.ReadDoc(t, fixprPath)
 	runpr := doctestutil.ReadDoc(t, runprPath)
 	for _, tc := range []struct {
@@ -305,6 +308,7 @@ const correctionOpener = "**編集上の訂正（"
 // never the body, so the description does not enter the session. jq must be installed: a
 // missing jq fails the test instead of skipping it.
 func TestFixprPhase6CountFilter(t *testing.T) {
+	t.Parallel()
 	jq, err := exec.LookPath("jq")
 	if err != nil {
 		t.Fatal("unsupported test environment: jq is not installed")
@@ -358,6 +362,7 @@ func TestFixprPhase6CountFilter(t *testing.T) {
 // _context.md state are the make targets finish runs, in the same order: the
 // tool holds them as fixed values, so a change to one side alone fails here.
 func TestFixprBuildChecksMatchTool(t *testing.T) {
+	t.Parallel()
 	makeTarget := regexp.MustCompile(`make ([a-z-]+)`)
 	targets := func(text string) []string {
 		var out []string
@@ -693,6 +698,7 @@ func (c *contextReviewers) checkRejected(value string) {
 // fixprguard, and fixpr.md, runpr.md, mkreq.md, and _lib/task-pr-handoff.md
 // never write any reviewer's login.
 func TestContextAndCommandsAgree(t *testing.T) {
+	t.Parallel()
 	got := checkContextReviewers(doctestutil.ReadDoc(t, contextPath))
 	if len(got.problems) > 0 {
 		t.Fatalf("_context.md reviewer rows have problems %v", got.problems)
@@ -727,6 +733,7 @@ func TestContextAndCommandsAgree(t *testing.T) {
 // real _context.md with one line edited, and that it reads the expected names
 // from a description holding backquoted code and a second separator.
 func TestContextReviewerRowsMalformed(t *testing.T) {
+	t.Parallel()
 	doc := doctestutil.ReadDoc(t, contextPath)
 	listLine := contextLine(t, doc, reviewerListRow)
 	rejectedLine := contextLine(t, doc, rejectedMentionsRow)
@@ -818,6 +825,7 @@ func contextLine(t *testing.T, doc, name string) string {
 // and pushing by hand, fetching thread comments itself, and passing a PR title
 // inline.
 func TestRemovedCommandLiterals(t *testing.T) {
+	t.Parallel()
 	fixpr := doctestutil.ReadDoc(t, fixprPath)
 	for _, literal := range []string{"git add -A", "git commit -m", "comments(first:", "reviewThreads"} {
 		if strings.Contains(fixpr, literal) {
@@ -866,6 +874,7 @@ var numberedStep = regexp.MustCompile(`^[0-9]+\. \*\*`)
 // one step holds is read in review), and fixpr.md Phase 4.5 passes
 // fixprguard check as GUARD.
 func TestLocalReviewGuard(t *testing.T) {
+	t.Parallel()
 	review := doctestutil.ReadDoc(t, localReviewPath)
 	inputs := requireSection(t, "local-cli-review.md", review, "## Inputs the calling command must supply")
 	if !strings.Contains("\n"+inputs, "\n- **GUARD**") {
@@ -1059,6 +1068,7 @@ func ghDebugDisabled(assignments string) bool {
 // gh ... --json ... body invocation directly to a scratchpad file with zero
 // stdout output to the main conversation.
 func TestHarnessAntigravityPhase6Redirect(t *testing.T) {
+	t.Parallel()
 	doc := doctestutil.ReadDoc(t, harnessAntigravityPath)
 	count, unsafe := checkHarnessAntigravityPhase6Redirect(doc)
 	if count == 0 {

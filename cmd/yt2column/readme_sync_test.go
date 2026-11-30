@@ -77,6 +77,7 @@ func checkReadmeSync(readme []byte, en string) error {
 // README.en.md does not exist (before the README becomes bilingual) it skips;
 // once it exists, the README structure test fails when it is missing.
 func TestReadmeSyncMarker(t *testing.T) {
+	t.Parallel()
 	readme := []byte(doctestutil.ReadDoc(t, readmePath))
 	en, err := os.ReadFile(readmeEnPath)
 	if errors.Is(err, os.ErrNotExist) {
@@ -93,6 +94,7 @@ func TestReadmeSyncMarker(t *testing.T) {
 // TestCheckReadmeSync covers the marker forms and the comparison with the
 // blob of README.md.
 func TestCheckReadmeSync(t *testing.T) {
+	t.Parallel()
 	readme := []byte("# 見出し\n\n本文\n")
 	id := gitBlobID(readme)
 	body := "\n# Heading\n\nText\n"
@@ -138,6 +140,7 @@ func TestCheckReadmeSync(t *testing.T) {
 // TestGitBlobIDMatchesGit pins gitBlobID to the IDs git hash-object prints
 // for known contents.
 func TestGitBlobIDMatchesGit(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct{ content, want string }{
 		{"", "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"},
 		{"hello\n", "ce013625030ba8dba906f756967f9e9ca394464a"},

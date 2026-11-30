@@ -135,6 +135,7 @@ func instructionDocs(t *testing.T) []string {
 // TestInstructionDocsIncludeSkills: the Antigravity skill entries are
 // instruction documents, so TestInstructionDocPaths checks their links.
 func TestInstructionDocsIncludeSkills(t *testing.T) {
+	t.Parallel()
 	var skills int
 	for _, rel := range instructionDocs(t) {
 		if strings.HasPrefix(rel, ".agents/skills/") {
@@ -154,6 +155,7 @@ func TestInstructionDocsIncludeSkills(t *testing.T) {
 // unchecked. A branch created before the paths moved would otherwise keep
 // pointing the agent at a document that no longer exists.
 func TestInstructionDocPaths(t *testing.T) {
+	t.Parallel()
 	for _, rel := range instructionDocs(t) {
 		t.Run(rel, func(t *testing.T) {
 			path := filepath.Join(repositoryRoot, rel)
@@ -177,6 +179,7 @@ func TestInstructionDocPaths(t *testing.T) {
 // TestDocPathRefs: the extraction keeps the paths a document must resolve and
 // drops the forms that are not references to a file.
 func TestDocPathRefs(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		doc  string

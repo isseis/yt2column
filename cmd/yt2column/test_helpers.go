@@ -380,6 +380,21 @@ func requireNonRoot(t *testing.T) {
 	}
 }
 
+// serialEnv is the environment variable requireSerial sets. Nothing reads it:
+// setting it with t.Setenv is what makes the test refuse to run in parallel.
+const serialEnv = "YT2COLUMN_CMD_TEST_SERIAL"
+
+// requireSerial marks the calling test as one that must not run in parallel,
+// for a reason Go cannot see (it starts an executable the test wrote, or takes
+// the same lock twice). It sets an environment variable nothing reads with
+// t.Setenv, which panics if the test or any ancestor has called t.Parallel,
+// so a later t.Parallel() added by someone who has not read the test's
+// Serial: comment fails the test instead of racing. Call it first in the test.
+func requireSerial(t *testing.T) {
+	t.Helper()
+	t.Setenv(serialEnv, "1")
+}
+
 // chmodForTest changes path's mode and restores the original mode at cleanup,
 // so the test temp directory can be removed afterwards.
 func chmodForTest(t *testing.T, path string, mode os.FileMode) {

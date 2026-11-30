@@ -48,6 +48,7 @@ type extensionManifest struct {
 // ext- target list, and the requested permissions. Each document is read once
 // and shared by the subtests. None of these checks invokes node or npm.
 func TestExtensionDocumentation(t *testing.T) {
+	t.Parallel()
 	manifest := readExtensionManifest(t)
 	extensionID, err := extensionIDFromManifestKey(manifest.Key)
 	if err != nil {
@@ -115,6 +116,7 @@ func TestExtensionDocumentation(t *testing.T) {
 // is not a DER public key is rejected. It uses no fixed key value, so it does
 // not pin the derivation's output; the recorded ID in the documents does that.
 func TestExtensionIDFromManifestKeyRejectsUnparseableKey(t *testing.T) {
+	t.Parallel()
 	notAKey := base64.StdEncoding.EncodeToString([]byte("this is not a public key"))
 	for _, key := range []string{"", "not base64!!", notAKey} {
 		if _, err := extensionIDFromManifestKey(key); err == nil {
@@ -129,6 +131,7 @@ func TestExtensionIDFromManifestKeyRejectsUnparseableKey(t *testing.T) {
 // so a later bullet's code span is not captured, and reports not-ok when the
 // bullet or its list is missing.
 func TestDeclaredPermissions(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		section string

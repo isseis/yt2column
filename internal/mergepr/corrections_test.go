@@ -35,8 +35,9 @@ func revList(r *gitRepo, head, base string, opts ...string) []string {
 	return strings.Split(r.Git(args...), "\n")
 }
 
+// Serial: it builds its repository with newProcessEnvGitRepo, which changes HOME, to run newGitCorrectionSource under the process's environment.
 func TestRangeLines(t *testing.T) {
-	r := newGitRepo(t)
+	r := newProcessEnvGitRepo(t)
 	m0 := r.RawCommit([]byte("main\n"), 100, nil)
 	// A main commit the branch takes in: its line is not the PR's.
 	mainLine := r.RawCommit([]byte("main fix\n\nEditorial correction: main only\n"), 150, nil, m0)
@@ -110,6 +111,7 @@ func TestRangeLines(t *testing.T) {
 }
 
 func TestRangeLinesStopsMidway(t *testing.T) {
+	t.Parallel()
 	const (
 		base = "1111111111111111111111111111111111111111"
 		c1   = "5555555555555555555555555555555555555555"
@@ -151,8 +153,9 @@ func TestRangeLinesStopsMidway(t *testing.T) {
 	}
 }
 
+// Serial: it builds its repositories with newProcessEnvGitRepo, which changes HOME, to run newGitCorrectionSource under the process's environment.
 func TestMergedLines(t *testing.T) {
-	origin := newGitRepo(t)
+	origin := newProcessEnvGitRepo(t)
 	// A header line that starts with a space continues the header, so its
 	// empty-looking line " " does not end it.
 	signature := []string{"gpgsig -----BEGIN SSH SIGNATURE-----", " U1NIU0lH", " ", " -----END SSH SIGNATURE-----"}
@@ -163,7 +166,7 @@ func TestMergedLines(t *testing.T) {
 		" Editorial correction: indented\n"+
 		"Co-Authored-By: Test <test@example.com>\n"), 100, signature)
 	origin.Git("update-ref", "refs/heads/"+mainBranch, squash)
-	local := newGitRepo(t)
+	local := newProcessEnvGitRepo(t)
 	local.Git("remote", "add", "origin", "file://"+filepath.ToSlash(origin.Dir))
 	src := newGitCorrectionSource(local.Dir)
 
@@ -182,6 +185,7 @@ func TestMergedLines(t *testing.T) {
 }
 
 func TestMergedLinesRejectsInvalidMergeID(t *testing.T) {
+	t.Parallel()
 	// The scripted runner has no step, so the ID is refused before any git.
 	runner := &fakeRunner{t: t}
 	src := &gitCorrectionSource{reader: gitReader{run: runner}}
@@ -191,6 +195,7 @@ func TestMergedLinesRejectsInvalidMergeID(t *testing.T) {
 }
 
 func TestMergedLinesRejectsInvalidNames(t *testing.T) {
+	t.Parallel()
 	for _, name := range invalidBaseNames {
 		t.Run(name, func(t *testing.T) {
 			// The scripted runner fails on any command after the name check,
@@ -210,12 +215,13 @@ func TestMergedLinesRejectsInvalidNames(t *testing.T) {
 	}
 }
 
+// Serial: it calls t.Chdir and builds its repository with newProcessEnvGitRepo, which changes HOME.
 func TestTrailerReadingIgnoresConfig(t *testing.T) {
 	// The default configuration reads no trailer here; trailer.separators
 	// ":=" makes git read "Key=value" as one.
 	message := []byte("subject\n\nbody\n\nKey=value\n")
 	const config = "[trailer]\n\tseparators = :=\n"
-	r := newGitRepo(t)
+	r := newProcessEnvGitRepo(t)
 	tests := []struct {
 		name string
 		// write puts the configuration in place and returns the directory
@@ -289,6 +295,7 @@ const (
 )
 
 func TestClassifyCorrectionLines(t *testing.T) {
+	t.Parallel()
 	// Each row puts one character between "x" and "y" of a correction line.
 	inv, bad := []RejectKind{RejectInvisible}, []RejectKind{RejectInvalidUTF8}
 	tests := []struct {
@@ -358,6 +365,7 @@ func TestClassifyCorrectionLines(t *testing.T) {
 }
 
 func TestShownForm(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		text     string
@@ -399,6 +407,7 @@ func dropped(disputed, reverted, rejected int) string {
 }
 
 func TestCorrectionBlock(t *testing.T) {
+	t.Parallel()
 	abc := []correctionLine{lineOf(commitA, 3, lineA), lineOf(commitA, 4, lineB), lineOf(commitB, 1, lineC)}
 	withRejected := []correctionLine{lineOf(commitA, 3, lineA), lineOf(commitB, 3, lineReject)}
 	tests := []struct {
@@ -462,6 +471,7 @@ func TestCorrectionBlock(t *testing.T) {
 }
 
 func TestParseDrop(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]Drop{"1:disputed": {1, DropDisputed}, "12:reverted": {12, DropReverted}} {
 		if got, err := ParseDrop(in); err != nil || got != want {
 			t.Errorf("ParseDrop(%q) = %+v, %v; want %+v", in, got, err, want)
@@ -478,6 +488,7 @@ func TestParseDrop(t *testing.T) {
 }
 
 func TestParseRejectedDrop(t *testing.T) {
+	t.Parallel()
 	if got, err := ParseRejectedDrop(commitB + ":3"); err != nil || got != rejectedAt {
 		t.Errorf("ParseRejectedDrop = %+v, %v; want %+v", got, err, rejectedAt)
 	}
@@ -508,6 +519,7 @@ func bodyOf(paragraphs ...[]string) []byte {
 }
 
 func TestCheckCorrections(t *testing.T) {
+	t.Parallel()
 	ab := []correctionLine{lineOf(commitA, 3, lineA), lineOf(commitA, 4, lineB)}
 	withRejected := append(slices.Clone(ab), lineOf(commitB, 3, lineReject))
 	summary, trailer := []string{testSummary2}, []string{testTrailer}
@@ -632,8 +644,9 @@ func TestCheckCorrections(t *testing.T) {
 }
 
 func TestTrailerReading(t *testing.T) {
+	t.Parallel()
 	r := newGitRepo(t)
-	src := newGitCorrectionSource(t.TempDir())
+	src := r.CorrectionSource(t.TempDir())
 	tests := []struct {
 		name    string
 		message string
@@ -664,6 +677,7 @@ func TestTrailerReading(t *testing.T) {
 }
 
 func TestCompareMergedLines(t *testing.T) {
+	t.Parallel()
 	subject := []byte(testSubject)
 	body := bodyOf([]string{testSummary2}, []string{lineA, dropped(1, 0, 0)}, []string{testTrailer})
 	sent := [][]byte{[]byte(lineA), []byte(dropped(1, 0, 0))}
@@ -707,6 +721,7 @@ func TestCompareMergedLines(t *testing.T) {
 // The words and prefixes below are what the reports print and the command
 // documents match, so the text is the contract.
 func TestReportWords(t *testing.T) {
+	t.Parallel()
 	words := map[RejectKind]string{RejectInvisible: "invisible", RejectInvalidUTF8: "invalid-utf8", RejectAt: "at", RejectLessThan: "lt"}
 	for k, want := range words {
 		if got := k.String(); got != want {
@@ -729,6 +744,7 @@ func isExitError(err error) bool {
 }
 
 func TestTrailerReadingRefusesUnlistableParent(t *testing.T) {
+	t.Parallel()
 	// A parent holding the list separator would be split into two
 	// GIT_CEILING_DIRECTORIES entries, so the reading stops instead.
 	parent := filepath.Join(t.TempDir(), "a"+string(filepath.ListSeparator)+"b")

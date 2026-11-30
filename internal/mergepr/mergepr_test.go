@@ -45,6 +45,7 @@ func readFile(t *testing.T, path string) string {
 }
 
 func TestPrepare(t *testing.T) {
+	t.Parallel()
 	workRoot := t.TempDir()
 	gitDir := filepath.Join(workRoot, ".git")
 	if err := os.Mkdir(gitDir, 0o700); err != nil {
@@ -97,6 +98,7 @@ func TestPrepare(t *testing.T) {
 }
 
 func TestPrepareCurrentBranch(t *testing.T) {
+	t.Parallel()
 	workRoot := t.TempDir()
 	gitDir := filepath.Join(workRoot, ".git")
 	if err := os.Mkdir(gitDir, 0o700); err != nil {
@@ -118,6 +120,7 @@ func TestPrepareCurrentBranch(t *testing.T) {
 // inside the active worktree even when the git directory lives in the primary
 // checkout, as `git rev-parse --absolute-git-dir` reports for a linked worktree.
 func TestPrepareInLinkedWorktree(t *testing.T) {
+	t.Parallel()
 	workRoot := t.TempDir()
 	gitDir := filepath.Join(t.TempDir(), "primary", ".git", "worktrees", "wt")
 	if err := os.MkdirAll(gitDir, 0o700); err != nil {
@@ -143,6 +146,7 @@ func TestPrepareInLinkedWorktree(t *testing.T) {
 // path whose last component ends in a space is used as git reports it. Trimming
 // the reported path would name a sibling directory that does not exist.
 func TestPreparePreservesTrailingWhitespaceInWorktreePath(t *testing.T) {
+	t.Parallel()
 	workRoot := filepath.Join(t.TempDir(), "repo ")
 	if err := os.Mkdir(workRoot, 0o700); err != nil {
 		t.Fatalf("create worktree root: %v", err)
@@ -172,6 +176,7 @@ func TestPreparePreservesTrailingWhitespaceInWorktreePath(t *testing.T) {
 // output records could not report it unambiguously. Git's single LF terminator
 // is still stripped first, so the break is part of the value.
 func TestPrepareRejectsTrailingNewlineInWorktreePath(t *testing.T) {
+	t.Parallel()
 	workRoot := filepath.Join(t.TempDir(), "repo\n")
 	if err := os.Mkdir(workRoot, 0o700); err != nil {
 		t.Fatalf("create worktree root: %v", err)
@@ -202,6 +207,7 @@ func TestPrepareRejectsTrailingNewlineInWorktreePath(t *testing.T) {
 // output records could not report it unambiguously. Git's single LF terminator
 // is still stripped first, so the break is part of the value.
 func TestPrepareRejectsTrailingCarriageReturnInWorktreePath(t *testing.T) {
+	t.Parallel()
 	workRoot := filepath.Join(t.TempDir(), "repo\r")
 	if err := os.Mkdir(workRoot, 0o700); err != nil {
 		t.Fatalf("create worktree root: %v", err)
@@ -231,6 +237,7 @@ func TestPrepareRejectsTrailingCarriageReturnInWorktreePath(t *testing.T) {
 // command's own record terminator, so a value that ends in whitespace or a
 // carriage return survives.
 func TestOutputLineStripsOneTerminator(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		in   string
@@ -253,6 +260,7 @@ func TestOutputLineStripsOneTerminator(t *testing.T) {
 }
 
 func TestPrepareRejectsClosedPR(t *testing.T) {
+	t.Parallel()
 	closed := `{"number":42,"state":"CLOSED","headRefName":"feature/foo","headRefOid":"` + testHeadOID + `","baseRefName":"main"}`
 	tool, runner := newTool(t, ghStep(closed, "pr", "view", "42", "--json", prViewFields))
 
@@ -310,6 +318,7 @@ var ciStops = []struct {
 }
 
 func TestPrepareRejectsFailedChecks(t *testing.T) {
+	t.Parallel()
 	for _, stop := range ciStops {
 		t.Run(stop.name, func(t *testing.T) {
 			tool, runner := newTool(t,
@@ -339,6 +348,7 @@ func TestPrepareRejectsFailedChecks(t *testing.T) {
 // TestWaitChecksRefusesEmptyHead verifies that the head pin cannot be switched
 // off by an empty head: no gh call is made.
 func TestWaitChecksRefusesEmptyHead(t *testing.T) {
+	t.Parallel()
 	tool, _ := newTool(t)
 	ci := newFakeCI(t)
 	tool.ci = ci
@@ -356,6 +366,7 @@ func TestWaitChecksRefusesEmptyHead(t *testing.T) {
 // app (Sourcery's own failing check suite) does not stop Prepare while the
 // GitHub Actions checks pass, and that a pending check is waited for.
 func TestPrepareIgnoresReviewerChecks(t *testing.T) {
+	t.Parallel()
 	workRoot := t.TempDir()
 	gitDir := filepath.Join(workRoot, ".git")
 	if err := os.Mkdir(gitDir, 0o700); err != nil {
@@ -439,6 +450,7 @@ func mergeFiles(t *testing.T) (dir, statePath, subjectPath, bodyPath string) {
 }
 
 func TestMerge(t *testing.T) {
+	t.Parallel()
 	dir, statePath, subjectPath, bodyPath := mergeFiles(t)
 	steps := []commandStep{viewStep(openState, "main"), fetchMainStep(), mergeStep()}
 	tool, runner := newTool(t, append(steps, cleanupSteps(testHeadOID)...)...)
@@ -458,6 +470,7 @@ func TestMerge(t *testing.T) {
 }
 
 func TestMergeRejectsLivePR(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		view commandStep
@@ -480,6 +493,7 @@ func TestMergeRejectsLivePR(t *testing.T) {
 }
 
 func TestMergeRejectsInvalidSubject(t *testing.T) {
+	t.Parallel()
 	for _, subject := range []string{"", "\n", "line one\nline two\n"} {
 		_, statePath, _, bodyPath := mergeFiles(t)
 		subjectPath := writeTempFile(t, t.TempDir(), "subject.txt", subject)
@@ -493,6 +507,7 @@ func TestMergeRejectsInvalidSubject(t *testing.T) {
 }
 
 func TestCleanupKeepsMovedLocalBranch(t *testing.T) {
+	t.Parallel()
 	statePath := writeStateFile(t, t.TempDir())
 	tool, runner := newTool(t, cleanupSteps(testOtherOID)...)
 
@@ -507,6 +522,7 @@ func TestCleanupKeepsMovedLocalBranch(t *testing.T) {
 }
 
 func TestCleanupWithoutLocalBranch(t *testing.T) {
+	t.Parallel()
 	statePath := writeStateFile(t, t.TempDir())
 	tool, runner := newTool(t, cleanupSteps("")...)
 
@@ -522,6 +538,7 @@ func TestCleanupWithoutLocalBranch(t *testing.T) {
 }
 
 func TestCleanupRejectsUnmergedPR(t *testing.T) {
+	t.Parallel()
 	statePath := writeStateFile(t, t.TempDir())
 	tool, runner := newTool(t, viewStep(openState, "main"))
 
@@ -532,6 +549,7 @@ func TestCleanupRejectsUnmergedPR(t *testing.T) {
 }
 
 func TestCleanupRejectsMergedHeadMoved(t *testing.T) {
+	t.Parallel()
 	statePath := writeStateFile(t, t.TempDir())
 	tool, runner := newTool(t, viewHeadStep(mergedState, "main", testOtherOID))
 
@@ -546,6 +564,7 @@ func TestCleanupRejectsMergedHeadMoved(t *testing.T) {
 }
 
 func TestCleanupOnBaseBranchSkipsSwitch(t *testing.T) {
+	t.Parallel()
 	statePath := writeStateFile(t, t.TempDir())
 	tool, runner := newTool(t,
 		viewStep(mergedState, "main"),
@@ -563,6 +582,7 @@ func TestCleanupOnBaseBranchSkipsSwitch(t *testing.T) {
 }
 
 func TestCleanupLeavesBaseInAnotherWorktree(t *testing.T) {
+	t.Parallel()
 	statePath := writeStateFile(t, t.TempDir())
 	tool, runner := newTool(t,
 		viewStep(mergedState, "main"),
@@ -582,6 +602,7 @@ func TestCleanupLeavesBaseInAnotherWorktree(t *testing.T) {
 }
 
 func TestCleanupRemovesWorkDirectory(t *testing.T) {
+	t.Parallel()
 	workDir, err := os.MkdirTemp(t.TempDir(), workDirPrefix)
 	if err != nil {
 		t.Fatalf("create work directory: %v", err)
@@ -606,6 +627,7 @@ func TestCleanupRemovesWorkDirectory(t *testing.T) {
 // or copied into an unrelated directory that merely shares the work-dir prefix
 // records a different work directory, so that directory and its files survive.
 func TestCleanupKeepsUnrelatedFilesInWorkDirectory(t *testing.T) {
+	t.Parallel()
 	workDir, err := os.MkdirTemp(t.TempDir(), workDirPrefix)
 	if err != nil {
 		t.Fatalf("create work directory: %v", err)
@@ -627,6 +649,7 @@ func TestCleanupKeepsUnrelatedFilesInWorkDirectory(t *testing.T) {
 }
 
 func TestCleanupKeepsWorkDirectoryOnError(t *testing.T) {
+	t.Parallel()
 	workDir, err := os.MkdirTemp(t.TempDir(), workDirPrefix)
 	if err != nil {
 		t.Fatalf("create work directory: %v", err)
@@ -644,6 +667,7 @@ func TestCleanupKeepsWorkDirectoryOnError(t *testing.T) {
 }
 
 func TestDiscardRemovesWorkDirectory(t *testing.T) {
+	t.Parallel()
 	workDir, err := os.MkdirTemp(t.TempDir(), workDirPrefix)
 	if err != nil {
 		t.Fatalf("create work directory: %v", err)
@@ -663,6 +687,7 @@ func TestDiscardRemovesWorkDirectory(t *testing.T) {
 // unrelated directory that merely shares the work-dir prefix records a
 // different directory, so Discard refuses and that directory survives.
 func TestDiscardKeepsUnrelatedDirectory(t *testing.T) {
+	t.Parallel()
 	workDir, err := os.MkdirTemp(t.TempDir(), workDirPrefix)
 	if err != nil {
 		t.Fatalf("create work directory: %v", err)
@@ -685,6 +710,7 @@ func TestDiscardKeepsUnrelatedDirectory(t *testing.T) {
 // workDir equals its own directory is still refused when that directory is not
 // of the generated mergepr- shape, so a forged state cannot delete a checkout.
 func TestDiscardKeepsForgedParentDirectory(t *testing.T) {
+	t.Parallel()
 	repo := filepath.Join(t.TempDir(), "repo")
 	if err := os.Mkdir(repo, 0o700); err != nil {
 		t.Fatalf("create repo: %v", err)
@@ -705,6 +731,7 @@ func TestDiscardKeepsForgedParentDirectory(t *testing.T) {
 // file Prepare writes is missing or holds different content, so a forged state
 // file cannot delete a same-shaped checkout or another valuable directory.
 func TestDiscardKeepsForgedWorkDirectoryWithoutMarker(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		marker    string
@@ -745,6 +772,7 @@ func TestDiscardKeepsForgedWorkDirectoryWithoutMarker(t *testing.T) {
 }
 
 func TestDiscardRejectsInvalidState(t *testing.T) {
+	t.Parallel()
 	path := writeTempFile(t, t.TempDir(), "state.json", `{"number":42}`)
 	if err := Discard(path); !errors.Is(err, errInvalidState) {
 		t.Fatalf("Discard error = %v, want errInvalidState", err)
@@ -752,6 +780,7 @@ func TestDiscardRejectsInvalidState(t *testing.T) {
 }
 
 func TestLoadStateRejectsIncompleteState(t *testing.T) {
+	t.Parallel()
 	path := writeTempFile(t, t.TempDir(), "state.json", `{"number":42}`)
 	if _, err := loadState(path); !errors.Is(err, errInvalidState) {
 		t.Fatalf("loadState error = %v, want errInvalidState", err)
@@ -760,7 +789,9 @@ func TestLoadStateRejectsIncompleteState(t *testing.T) {
 
 // TestPrepareRemovesWorkDirOnWriteFailure verifies that a failed write after the
 // work directory was allocated does not leave the directory behind.
+// Serial: it replaces the package variable writeFile.
 func TestPrepareRemovesWorkDirOnWriteFailure(t *testing.T) {
+	requireSerial(t)
 	workRoot := t.TempDir()
 	gitDir := filepath.Join(workRoot, ".git")
 	if err := os.Mkdir(gitDir, 0o700); err != nil {
@@ -792,7 +823,9 @@ func TestPrepareRemovesWorkDirOnWriteFailure(t *testing.T) {
 // fails and the removal of the partial work directory also fails, the returned
 // error joins both failures and names the directory left behind, so the
 // operator can locate and discard the partial preparation.
+// Serial: it replaces the package variables writeFile and removeAllDir.
 func TestPrepareReportsFailedRemovalOfPartialWorkDir(t *testing.T) {
+	requireSerial(t)
 	workRoot := t.TempDir()
 	gitDir := filepath.Join(workRoot, ".git")
 	if err := os.Mkdir(gitDir, 0o700); err != nil {
@@ -847,6 +880,7 @@ var stopErrors = []struct {
 // any later command, the git calls that locate the work directory included,
 // so no work directory can be created.
 func TestPrepareRunsProtocolCheck(t *testing.T) {
+	t.Parallel()
 	const otherHead = "5555555555555555555555555555555555555555"
 	pr := strings.ReplaceAll(strings.ReplaceAll(testPRJSON, testHeadOID, otherHead), `"baseRefName":"main"`, `"baseRefName":"release"`)
 	lead := []commandStep{
@@ -904,6 +938,7 @@ func TestPrepareRunsProtocolCheck(t *testing.T) {
 // reports another head, which must not be checked), and that a stop calls
 // nothing after it, gh pr merge included.
 func TestMergeRunsProtocolCheck(t *testing.T) {
+	t.Parallel()
 	lead := []commandStep{viewHeadStep(openState, "main", testOtherOID), fetchMainStep()}
 	wantCall := []checkCall{{head: testHeadOID, base: "main", index: len(lead)}}
 	for _, stop := range stopErrors {
@@ -937,6 +972,7 @@ func TestMergeRunsProtocolCheck(t *testing.T) {
 // Prepare and Merge as unreadable without running the check or any later
 // command.
 func TestProtocolFetchFailureStops(t *testing.T) {
+	t.Parallel()
 	failedFetch := fetchMainStep()
 	failedFetch.err = errors.New("exit status 128")
 	t.Run("prepare", func(t *testing.T) {
@@ -983,6 +1019,7 @@ func assertFetchUnreadable(t *testing.T, err error) {
 // TestMergeKeepsSummaryWhenMergeFails verifies that a merge refused after the
 // protocol check passed still reports the check's summary.
 func TestMergeKeepsSummaryWhenMergeFails(t *testing.T) {
+	t.Parallel()
 	_, statePath, subjectPath, bodyPath := mergeFiles(t)
 	refused := mergeStep()
 	refused.err = errors.New("exit status 1")
@@ -1032,6 +1069,7 @@ func assertNumberStop(t *testing.T, err error, issues []numreserve.AddedNumberIs
 // happens before the work directory is located: the scripted runner fails
 // the test on any later command. A PR into another base is not checked.
 func TestPrepareNumberCheck(t *testing.T) {
+	t.Parallel()
 	lead := []commandStep{
 		ghStep(testPRJSON, "pr", "view", "42", "--json", prViewFields),
 		gitStep("", "fetch", "origin"),
@@ -1107,6 +1145,7 @@ func TestPrepareNumberCheck(t *testing.T) {
 // and that a stop runs nothing after it, keeps the work directory, and shows
 // the discard command.
 func TestMergeNumberCheck(t *testing.T) {
+	t.Parallel()
 	lead := []commandStep{viewHeadStep(openState, "main", testOtherOID), fetchMainStep()}
 	wantCall := []numberCall{{head: testHeadOID, branch: "feature/foo", index: len(lead)}}
 	t.Run("pass", func(t *testing.T) {
@@ -1201,6 +1240,7 @@ func sourceOf(t *testing.T, tool *Tool) *fakeCorrectionSource {
 // byte sequence once) to corrections.txt, returns the rejected lines without
 // stopping, and that a range it cannot read stops it with nothing created.
 func TestPrepareWritesCorrections(t *testing.T) {
+	t.Parallel()
 	newGitDir := func(t *testing.T) (string, string) {
 		workRoot := t.TempDir()
 		gitDir := filepath.Join(workRoot, ".git")
@@ -1275,6 +1315,7 @@ func TestPrepareWritesCorrections(t *testing.T) {
 // applied into the work directory, without running any command, and that a
 // rejected line no drop declares stops it before it writes.
 func TestParagraph(t *testing.T) {
+	t.Parallel()
 	lines := []correctionLine{
 		{Commit: testCommitA, Line: 3, Text: []byte(testCorrection)},
 		{Commit: testCommitA, Line: 4, Text: []byte("Editorial correction: <tag>")},
@@ -1340,6 +1381,7 @@ func TestParagraph(t *testing.T) {
 // without the generated shape, without the marker, or that records another
 // directory gets errWorkDirMismatch, and no paragraph.txt appears.
 func TestParagraphKeepsForgedWorkDirectory(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		setup func(t *testing.T) (dir, statePath string)
@@ -1389,6 +1431,7 @@ func TestParagraphKeepsForgedWorkDirectory(t *testing.T) {
 // TestCheckBody verifies that CheckBody passes a body that carries the
 // block, stops one that does not, and runs no command either way.
 func TestCheckBody(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		subject   string
@@ -1461,6 +1504,7 @@ func seeBodyFile(t *testing.T, seen *bodyFileSeen, rewrite string) func([]string
 // 0600 outside the work directory, and that the file is gone when Merge
 // returns, after a merge and after a refused one.
 func TestMergePassesCheckedBody(t *testing.T) {
+	t.Parallel()
 	for _, refused := range []bool{false, true} {
 		t.Run(fmt.Sprintf("refused=%t", refused), func(t *testing.T) {
 			dir, statePath, subjectPath, bodyPath := mergeFiles(t)
@@ -1508,6 +1552,7 @@ func TestMergePassesCheckedBody(t *testing.T) {
 // gh pr merge and keeps the work directory, and that it shows the discard
 // command for a mismatch and the same merge again for an unreadable range.
 func TestMergeStopsOnCorrectionCheck(t *testing.T) {
+	t.Parallel()
 	lead := []commandStep{viewStep(openState, "main"), fetchMainStep()}
 	accepted := correctionLine{Commit: testCommitA, Line: 3, Text: []byte(testCorrection)}
 	tests := []struct {
@@ -1574,6 +1619,7 @@ func TestMergeStopsOnCorrectionCheck(t *testing.T) {
 // that a difference is a CorrectionsNotCarriedError after the cleanup's own
 // error, and that the work directory goes once the cleanup succeeded.
 func TestMergePostMergeCheck(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		merged      []string
@@ -1636,6 +1682,7 @@ func TestMergePostMergeCheck(t *testing.T) {
 // TestCleanupPostMergeCheck verifies that Cleanup runs the post-merge
 // comparison only with a body file, and reports "not verified" without one.
 func TestCleanupPostMergeCheck(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		withBody    bool
@@ -1679,6 +1726,7 @@ func TestCleanupPostMergeCheck(t *testing.T) {
 // whose cleanup could not read the PR reports the merge as done but not
 // verified; and a body file that cannot be made stops before gh pr merge
 // with the preparation kept for the same merge again.
+// Serial: a subtest calls t.Setenv (TMPDIR).
 func TestMergeStopsAfterTheMergeKnown(t *testing.T) {
 	t.Run("refused", func(t *testing.T) {
 		_, statePath, subjectPath, bodyPath := mergeFiles(t)
@@ -1728,6 +1776,7 @@ func TestMergeStopsAfterTheMergeKnown(t *testing.T) {
 // TestCleanupUnreadableBodyFile verifies that Cleanup with a body file it
 // cannot read stops before it touches anything.
 func TestCleanupUnreadableBodyFile(t *testing.T) {
+	t.Parallel()
 	_, statePath, _, _ := mergeFiles(t)
 	tool, runner := newTool(t)
 	if _, err := tool.Cleanup(t.Context(), statePath, filepath.Join(t.TempDir(), "missing.txt")); !errors.Is(err, os.ErrNotExist) {

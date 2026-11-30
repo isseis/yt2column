@@ -52,6 +52,7 @@ type wantReading struct {
 }
 
 func TestClassifyProtocolLines(t *testing.T) {
+	t.Parallel()
 	one := func(text string) []protocolLine { return []protocolLine{{Path: "internal/alpha/alpha.go", Text: text}} }
 	val := func(n int) map[string]wantReading { return map[string]wantReading{"alpha": {value: present(n)}} }
 	bad := map[string]wantReading{"alpha": {value: unreadable, kind: unreadableValue}}
@@ -123,6 +124,7 @@ func TestClassifyProtocolLines(t *testing.T) {
 }
 
 func TestClassifyProtocolLinesRejectsOtherPaths(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{"internal/alpha/sub/s.go", "internal/alpha/alpha_test.go", "cmd/alpha/main.go", "internal/alpha.go", "internal/alpha/README.md"} {
 		t.Run(path, func(t *testing.T) {
 			_, err := classifyProtocolLines([]protocolLine{{Path: path, Text: "const Protocol = 1"}})
@@ -134,6 +136,7 @@ func TestClassifyProtocolLinesRejectsOtherPaths(t *testing.T) {
 }
 
 func TestMismatchRemedy(t *testing.T) {
+	t.Parallel()
 	makefile, err := os.ReadFile(filepath.Join("..", "..", "Makefile"))
 	if err != nil {
 		t.Fatalf("read Makefile: %v", err)
@@ -190,8 +193,9 @@ func readValues(t *testing.T, dir, rev string) map[string]protocolValue {
 	return values
 }
 
+// Serial: it calls t.Setenv (GIT_DIR) and builds its repositories with newProcessEnvGitRepo, which changes HOME.
 func TestReadRevisionProtocols(t *testing.T) {
-	r := newGitRepo(t)
+	r := newProcessEnvGitRepo(t)
 	const accented = "caf\u00e9"
 	head := r.Commit("tools", map[string]string{
 		toolPath("alpha"):                  protocolSource("1"),
@@ -250,7 +254,7 @@ func TestReadRevisionProtocols(t *testing.T) {
 		}
 	})
 	t.Run("GIT_DIR", func(t *testing.T) {
-		elsewhere := newGitRepo(t)
+		elsewhere := newProcessEnvGitRepo(t)
 		elsewhere.Commit("elsewhere", snapshot(map[string]string{"alpha": "8"}))
 		t.Setenv("GIT_DIR", filepath.Join(elsewhere.Dir, ".git"))
 		if got := readValues(t, r.Dir, head); !maps.Equal(got, want) {
@@ -286,6 +290,7 @@ type historyWant struct {
 }
 
 func TestCheckProtocolHistories(t *testing.T) {
+	t.Parallel()
 	baseTools := map[string]string{"alpha": "1", "beta": "6"}
 	// start makes origin/main a commit with alpha 1 and beta 6.
 	start := func(r *gitRepo) string {
@@ -494,6 +499,7 @@ func TestCheckProtocolHistories(t *testing.T) {
 }
 
 func TestCheckProtocolSummary(t *testing.T) {
+	t.Parallel()
 	r := newGitRepo(t)
 	m0 := r.Commit("main", snapshot(map[string]string{"alpha": "1", "beta": "6"}))
 	r.SetMain(m0)
@@ -519,6 +525,7 @@ func TestCheckProtocolSummary(t *testing.T) {
 }
 
 func TestCheckProtocolUnreadable(t *testing.T) {
+	t.Parallel()
 	baseTools := map[string]string{"alpha": "1"}
 	tests := []struct {
 		name string
@@ -616,6 +623,7 @@ const (
 )
 
 func TestParseGrepOutputRejectsMalformed(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		out  string
@@ -635,6 +643,7 @@ func TestParseGrepOutputRejectsMalformed(t *testing.T) {
 }
 
 func TestParseRevList(t *testing.T) {
+	t.Parallel()
 	good := parseRev + " " + parseParent + "\x00subject\n" + parseParent + " \x00\n"
 	got, err := parseRevList([]byte(good))
 	want := []prCommit{{oid: parseRev, parents: []string{parseParent}, subject: "subject"}, {oid: parseParent, parents: []string{}}}
@@ -668,6 +677,7 @@ type runnerFunc func() ([]byte, error)
 func (f runnerFunc) Run(context.Context, string, ...string) ([]byte, error) { return f() }
 
 func TestReadRevisionExitStatus(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		err     error
@@ -696,6 +706,7 @@ func TestReadRevisionExitStatus(t *testing.T) {
 }
 
 func TestBaseRefRejectsInvalidNames(t *testing.T) {
+	t.Parallel()
 	for _, name := range invalidBaseNames {
 		t.Run(name, func(t *testing.T) {
 			// Real git rejects the name, so the scripted failure below is
@@ -721,6 +732,7 @@ func TestBaseRefRejectsInvalidNames(t *testing.T) {
 }
 
 func TestBaseRefRejectsHead(t *testing.T) {
+	t.Parallel()
 	// refs/remotes/origin/HEAD passes check-ref-format, so the name itself
 	// is refused, before any git runs.
 	// A case variant opens the same file on a case-insensitive file system.
@@ -733,6 +745,7 @@ func TestBaseRefRejectsHead(t *testing.T) {
 }
 
 func TestListPRCommitsRejectsZeroOrder(t *testing.T) {
+	t.Parallel()
 	// The scripted runner has no step, so an order never chosen lists nothing.
 	runner := &fakeRunner{t: t}
 	if _, err := (gitReader{run: runner}).listPRCommits(t.Context(), testHeadOID, testOtherOID, rangeOrder(0)); !errors.Is(err, errInvalidRangeOrder) {
@@ -741,11 +754,12 @@ func TestListPRCommitsRejectsZeroOrder(t *testing.T) {
 }
 
 func TestBaseCommitReadsTheRefItself(t *testing.T) {
+	t.Parallel()
 	r := newGitRepo(t)
 	m0 := r.Commit("main", snapshot(nil))
 	r.SetMain(m0)
 	other := r.Commit("other", snapshot(nil, "a.md", "a\n"), m0)
-	reader := gitReader{run: newGitRunner(r.Dir)}
+	reader := gitReader{run: r.Runner(r.Dir)}
 
 	got, err := reader.baseCommit(t.Context(), mainBranch)
 	if err != nil || got != m0 {
@@ -780,6 +794,7 @@ func TestBaseCommitReadsTheRefItself(t *testing.T) {
 }
 
 func TestUnreadableKindDescriptions(t *testing.T) {
+	t.Parallel()
 	// The kinds run from 1 to unreadableNoTools, the last one declared; each
 	// needs a description of its own, distinct from the invalid zero kind's.
 	seen := map[string]unreadableKind{unreadableKind(0).String(): 0}
@@ -796,6 +811,7 @@ func TestUnreadableKindDescriptions(t *testing.T) {
 // without a declaration is not a tool, and an unreadable declaration makes
 // its tool both a tool and unreadable.
 func TestWorktreeProtocolTools(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	files := map[string]string{
 		"internal/alpha/alpha.go":       protocolSource("1"),

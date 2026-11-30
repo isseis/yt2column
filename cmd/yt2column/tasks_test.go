@@ -35,6 +35,7 @@ func malformedTaskEntries(entries []taskEntry) []string {
 }
 
 func TestMalformedTaskEntries(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		entries []taskEntry
@@ -59,6 +60,7 @@ func TestMalformedTaskEntries(t *testing.T) {
 // merged without mergepr's check would stop every later number decision. Like
 // TestADRRecords, it reads the work tree, untracked entries included.
 func TestTaskDirectoryForms(t *testing.T) {
+	t.Parallel()
 	dirEntries, err := os.ReadDir(filepath.Join(repositoryRoot, filepath.FromSlash(tasksDir)))
 	if err != nil {
 		t.Fatalf("read %s: %v", tasksDir, err)

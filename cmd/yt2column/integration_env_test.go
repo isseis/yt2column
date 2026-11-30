@@ -28,6 +28,7 @@ const (
 // a recording LookupFunc, so the test also proves that no Anthropic variable is
 // read. No LLM client is built.
 func TestIntegrationRunProviderSelection(t *testing.T) {
+	t.Parallel()
 	key, err := secret.New(integrationEnvTestKey)
 	if err != nil {
 		t.Fatalf("secret.New: %v", err)

@@ -94,6 +94,7 @@ func parseSkillFrontMatter(doc string) (name, description string, err error) {
 // valid bare and double-quoted strings pass, while unescaped inner quotes,
 // unbalanced quotes, duplicate or unknown keys, and missing fences fail.
 func TestSkillFrontMatter(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name     string
 		doc      string
@@ -198,6 +199,7 @@ func TestSkillFrontMatter(t *testing.T) {
 // the shared context, the harness entry and Antigravity adapter, and the
 // prohibition documents.
 func TestSkillsMatchCommands(t *testing.T) {
+	t.Parallel()
 	want := skillCommands(t)
 	entries, err := os.ReadDir(filepath.Join(repositoryRoot, skillsDir))
 	if err != nil {
