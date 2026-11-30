@@ -55,10 +55,10 @@
   - `.claude/commands/_context.md`
   - `cmd/yt2column/fixpr_docs_test.go`
 - **作業内容:**
-  - [ ] `.claude/commands/_context.md` の `### PR reviewers` 表で `sourcery-ai` 行の `Mode` を `` `auto+manual` `` から `` `manual` `` に変更し、表の説明文と `Guard tool` 行の説明を手動の PR レビュー状態に揃える（`02_architecture.md` §3.2）。
-  - [ ] `cmd/yt2column/fixpr_docs_test.go` の `wantPRReviewers` の `sourcery-ai` の `mode` を `"manual"` に変更する。
-  - [ ] `cmd/yt2column/fixpr_docs_test.go` の `TestContextReviewerRowsMalformed` で `sourceryRow` および関連テストケースの `Mode` 列を `` `manual` `` に更新する。
-  - [ ] `_context.md` の `sourcery-ai` 行を一時的に `` `auto+manual` `` へ戻したときに `go test -tags test -run 'TestContextAndCommandsAgree|TestContextReviewerRowsMalformed' ./cmd/yt2column` が失敗することを確認し、元に戻す。
+  - [x] `.claude/commands/_context.md` の `### PR reviewers` 表で `sourcery-ai` 行の `Mode` を `` `auto+manual` `` から `` `manual` `` に変更し、表の説明文と `Guard tool` 行の説明を手動の PR レビュー状態に揃える（`02_architecture.md` §3.2）。
+  - [x] `cmd/yt2column/fixpr_docs_test.go` の `wantPRReviewers` の `sourcery-ai` の `mode` を `"manual"` に変更する。
+  - [x] `cmd/yt2column/fixpr_docs_test.go` の `TestContextReviewerRowsMalformed` で `sourceryRow` および関連テストケースの `Mode` 列を `` `manual` `` に更新する。
+  - [x] `_context.md` の `sourcery-ai` 行を一時的に `` `auto+manual` `` へ戻したときに `go test -tags test -run 'TestContextAndCommandsAgree|TestContextReviewerRowsMalformed' ./cmd/yt2column` が失敗することを確認し、元に戻す。
 - **完了基準:**
   - `go test -tags test ./cmd/yt2column` が通ること。
 
@@ -69,10 +69,10 @@
   - `.claude/commands/fixpr.md`
   - `.claude/commands/_lib/pr-review-escalation.md`
 - **作業内容:**
-  - [ ] `.claude/commands/runpr.md` のフロントマター・冒頭説明・step 3・step 4 から、`TIMED_OUT_AUTO`・`FIRST_SEEN_AUTO`・自動の PR レビューの待機条件・`autoReview` 変化での差し戻し・詳細ファイルと要約 kind 16 での `autoReview` 表示・手動依頼時の `autoReview` 重複防止分岐（および 1376-1377 行の括弧内理由）を削除し、`fixprguard review-state` の `autoReview` は無視する旨を明記する（`02_architecture.md` §3.3）。
-  - [ ] `.claude/commands/runpr.md` の要約 kind 16 を kind 15 と対称な最新依頼の `state` 起点の構成に揃え（`autoReview` のみ非 null のときは行自体を表示しない）、手動依頼の異常終了（`skipped` を含む）・直近のレビュー済みコミット（`LAST_REVIEWED`）和集合・マージの質問の依頼先選択が維持されていることを確認する（`02_architecture.md` §3.3）。
-  - [ ] `.claude/commands/fixpr.md` の「Convergence policy」から Sourcery AI の自動の PR レビュー前提の記述を外す（`02_architecture.md` §3.2）。
-  - [ ] `.claude/commands/_lib/pr-review-escalation.md` の冒頭と `LAST_REVIEWED` 説明から Sourcery AI の自動の PR レビュー前提の記述を外す（`02_architecture.md` §3.2）。
+  - [x] `.claude/commands/runpr.md` のフロントマター・冒頭説明・step 3・step 4 から、`TIMED_OUT_AUTO`・`FIRST_SEEN_AUTO`・自動の PR レビューの待機条件・`autoReview` 変化での差し戻し・詳細ファイルと要約 kind 16 での `autoReview` 表示・手動依頼時の `autoReview` 重複防止分岐（および 1376-1377 行の括弧内理由）を削除し、`fixprguard review-state` の `autoReview` は無視する旨を明記する（`02_architecture.md` §3.3）。
+  - [x] `.claude/commands/runpr.md` の要約 kind 16 を kind 15 と対称な最新依頼の `state` 起点の構成に揃え（`autoReview` のみ非 null のときは行自体を表示しない）、手動依頼の異常終了（`skipped` を含む）・直近のレビュー済みコミット（`LAST_REVIEWED`）和集合・マージの質問の依頼先選択が維持されていることを確認する（`02_architecture.md` §3.3）。
+  - [x] `.claude/commands/fixpr.md` の「Convergence policy」から Sourcery AI の自動の PR レビュー前提の記述を外す（`02_architecture.md` §3.2）。
+  - [x] `.claude/commands/_lib/pr-review-escalation.md` の冒頭と `LAST_REVIEWED` 説明から Sourcery AI の自動の PR レビュー前提の記述を外す（`02_architecture.md` §3.2）。
 - **完了基準:**
   - `go test -tags test ./cmd/fixprguard ./cmd/yt2column` が通り、`runpr.md`・`fixpr.md` の `fixprguard` 呼び出し構文とプロトコル番号 `9` の検証がすべて通ること。
 
@@ -84,10 +84,10 @@
   - `docs/translation_glossary.md`
   - `docs/dev/adr/0042-implementation-model-tiers.md`
 - **作業内容:**
-  - [ ] `CLAUDE.md` の PR レビュー運用の段落を、CodeRabbit・Sourcery AI とも手動依頼のみである記述に更新する（`02_architecture.md` §3.2）。
-  - [ ] `docs/dev/guides/fixprguard_guide.md` の `review-state` の節に、`/runpr` が Sourcery AI を手動依頼のみ運用として `autoReview` を無視する旨を注記する（既存の値表と `AutoReviewStates` の表は変更しない、`02_architecture.md` §3.2）。
-  - [ ] `docs/translation_glossary.md` の `手動の PR レビュー`・`完了の印`・`自動の PR レビュー` の説明を新運用に揃える（`02_architecture.md` §3.2）。
-  - [ ] `docs/dev/adr/0042-implementation-model-tiers.md` の背景（13 行目付近）の「CodeRabbit に手動で頼む」を「CodeRabbit または Sourcery AI に手動で頼む」に改め、そのコミットのメッセージに `Editorial correction: docs/dev/adr/0042-implementation-model-tiers.md: update background mention of manual PR reviewer from CodeRabbit to CodeRabbit or Sourcery AI; no decision changed` を記録する（`02_architecture.md` §3.2）。
+  - [x] `CLAUDE.md` の PR レビュー運用の段落を、CodeRabbit・Sourcery AI とも手動依頼のみである記述に更新する（`02_architecture.md` §3.2）。
+  - [x] `docs/dev/guides/fixprguard_guide.md` の `review-state` の節に、`/runpr` が Sourcery AI を手動依頼のみ運用として `autoReview` を無視する旨を注記する（既存の値表と `AutoReviewStates` の表は変更しない、`02_architecture.md` §3.2）。
+  - [x] `docs/translation_glossary.md` の `手動の PR レビュー`・`完了の印`・`自動の PR レビュー` の説明を新運用に揃える（`02_architecture.md` §3.2）。
+  - [x] `docs/dev/adr/0042-implementation-model-tiers.md` の背景（13 行目付近）の「CodeRabbit に手動で頼む」を「CodeRabbit または Sourcery AI に手動で頼む」に改め、そのコミットのメッセージに `Editorial correction: docs/dev/adr/0042-implementation-model-tiers.md: update background mention of manual PR reviewer from CodeRabbit to CodeRabbit or Sourcery AI; no decision changed` を記録する（`02_architecture.md` §3.2）。
 - **完了基準:**
   - `go test -tags test ./cmd/fixprguard ./cmd/yt2column ./internal/pipeline` がすべて通ること。
 
@@ -96,9 +96,9 @@
 - **変更対象ファイル:**
   - `docs/tasks/0138_sourcery_manual_only/03_implementation_plan.md`（AC-01・AC-06・AC-08 の Diff record 記入）
 - **作業内容:**
-  - [ ] `make test && make lint`（グリーンゲート）を実行してすべて通ることを確認する。
-  - [ ] `requirements_process.md` §4「Fixed commands」のコマンドで AC-01（`.claude/commands/_context.md`）・AC-06（`internal/fixprguard`・`cmd/fixprguard` と全変更 File list）・AC-08（`docs/dev/guides/fixprguard_guide.md`）の Path diff と File list を取得し、§7 の各 Diff record に記録する。
-  - [ ] `git diff --name-only` に `internal/fixprguard/`・`cmd/fixprguard/` 配下のファイルが含まれないことを確認する。
+  - [x] `make test && make lint`（グリーンゲート）を実行してすべて通ることを確認する。
+  - [x] `requirements_process.md` §4「Fixed commands」のコマンドで AC-01（`.claude/commands/_context.md`）・AC-06（`internal/fixprguard`・`cmd/fixprguard` と全変更 File list）・AC-08（`docs/dev/guides/fixprguard_guide.md`）の Path diff と File list を取得し、§7 の各 Diff record に記録する。
+  - [x] `git diff --name-only` に `internal/fixprguard/`・`cmd/fixprguard/` 配下のファイルが含まれないことを確認する。
 - **完了基準:**
   - グリーンゲートが通り、AC-01・AC-06・AC-08 の Diff record が記録されていること。
 
@@ -139,9 +139,11 @@
 
 ## 6. 実装チェックリスト (Implementation Checklist)
 
-- [ ] フェーズ 1 完了（ステップ 1-1〜1-4）
-- [ ] `make test && make lint` が通ること
-- [ ] AC-01・AC-06・AC-08 の Diff record 記入・再確認済み
+- [x] フェーズ 1 完了（ステップ 1-1〜1-4）
+- [x] `make test && make lint` が通ること
+- [x] AC-01・AC-06・AC-08 の Diff record 記入・再確認済み
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1239
+- [x] PR がマージされた
 
 ## 7. 受入条件の検証 (Acceptance Criteria Verification)
 
@@ -160,43 +162,86 @@
 Diff record (AC-01):
 
 - Compared paths: `.claude/commands/_context.md`
-- Merge-base: `<runplan が記入>`
-- Compared commit: `<runplan が記入>`
+- Merge-base: `c33f3a53694b6203c19faf48b9883d3dc527b664`
+- Compared commit: `d459c0577b8dcaeba39e73a28647a0515cbeeffd`
 
 Path diff:
 
 ````text
-<runplan が記入>
+diff --git a/.claude/commands/_context.md b/.claude/commands/_context.md
+index 44d0f5cb92e4b8429b127401cbf5c99d5ae5d6dd..8aef3e26d993de7805014b7b89663b07fa61d037 100644
+--- a/.claude/commands/_context.md
++++ b/.claude/commands/_context.md
+@@ -374,16 +374,16 @@ kind") use this definition.
+ | Target client environments | Mattermost (pasting the Markdown copied in the Viewer). Slack is best effort and not a verification target |
+ | Automated reviewer list | `coderabbitai`, `sourcery-ai` — the automated reviewers (CodeRabbit and Sourcery AI), in the GraphQL `author.login` form (without `[bot]`). `fixpr.md` and `runpr.md` pass every name on this list to `fixprguard`, each as its own `--reviewer`. A Bot's review-thread comments are trusted when its login is any name on this list |
+ | Rejected mentions | `@codex`, `@coderabbitai`, `@sourcery-ai`, `@sourceryai` — mentions forbidden in any text a command posts from the user's account other than `Post request` in the `### PR reviewers` table below, compared case-insensitively in ASCII; Sourcery AI answers both of its forms, so both are listed; to name a reviewer, write `Codex`, `CodeRabbit`, or `Sourcery AI` without the `@`. The reason: a mention posted from the user's account can trigger an automated reviewer. One placeholder is built from this row's values (never repeat the literals elsewhere): `<mention-check>` expands to `grep -qiF` with one `-e '<mention>'` per value in this row followed by `--` (so `<mention-check> <file>` exits `1` only when clear) |
+-| Guard tool | `fixprguard`, installed with `make install-fixprguard` ([fixprguard_guide.md](../../docs/dev/guides/fixprguard_guide.md)). `fixpr.md` and `runpr.md` call it for every author judgment, review-thread fetch, scope and git-state check, the fix round's commit and push, and every write to a review thread or the PR description; `runpr.md` also calls it to read the repository's interaction limits, scan PR mentions (`mentions`), read manual and automatic PR review state (`review-state`), and check GitHub Actions CI (`ci-checks`). In `fixpr.md` Phase 4.5 (the local CLI review of the fix), `check` compares the git state with the baseline at each point the phase names before it runs git, and `push-review` pushes the phase's commits; those commits get no scope check |
++| Guard tool | `fixprguard`, installed with `make install-fixprguard` ([fixprguard_guide.md](../../docs/dev/guides/fixprguard_guide.md)). `fixpr.md` and `runpr.md` call it for every author judgment, review-thread fetch, scope and git-state check, the fix round's commit and push, and every write to a review thread or the PR description; `runpr.md` also calls it to read the repository's interaction limits, scan PR mentions (`mentions`), read the manual PR review state (`review-state`, whose `autoReview` member `runpr.md` ignores), and check GitHub Actions CI (`ci-checks`). In `fixpr.md` Phase 4.5 (the local CLI review of the fix), `check` compares the git state with the baseline at each point the phase names before it runs git, and `push-review` pushes the phase's commits; those commits get no scope check |
+
+ ### PR reviewers
+
+-Automated PR reviewers awaited or requested by `runpr.md` (steps 3 and 4). `Reviewer` is the GraphQL `author.login` and `checkSuite.app.slug` form (without `[bot]`); `Post request` is the sole comment body `runpr.md` step 4 may post without passing `<mention-check>`.
++Automated PR reviewers that `runpr.md` requests only when the user chooses it in the merge question, and whose manual PR reviews it awaits (steps 3 and 4); neither reviewer's automatic PR review is awaited or shown. `Reviewer` is the GraphQL `author.login` and `checkSuite.app.slug` form (without `[bot]`); `Post request` is the sole comment body `runpr.md` step 4 may post without passing `<mention-check>`.
+
+ | Reviewer | Profile | Mode | Post request | Accepted requests |
+ |---|---|---|---|---|
+ | `coderabbitai` | `coderabbit` | `manual` | `@coderabbitai review` | `@coderabbitai review` |
+-| `sourcery-ai` | `sourcery` | `auto+manual` | `@sourcery-ai review` | `@sourcery-ai review`, `@sourceryai review` |
++| `sourcery-ai` | `sourcery` | `manual` | `@sourcery-ai review` | `@sourcery-ai review`, `@sourceryai review` |
+
+ ### Domain examples referenced by commands
+
 ````
 
 Diff record (AC-06):
 
 - Compared paths: `internal/fixprguard`, `cmd/fixprguard`
-- Merge-base: `<runplan が記入>`
-- Compared commit: `<runplan が記入>`
+- Merge-base: `c33f3a53694b6203c19faf48b9883d3dc527b664`
+- Compared commit: `8032f315417ca1a1be5806b9afaf1d06022a883b`
 
 Path diff:
 
 ````text
-<runplan が記入>
 ````
 
 File list (only for an AC that limits which files change):
 
 ````text
-<runplan が記入>
+.claude/commands/_context.md
+.claude/commands/_lib/pr-review-escalation.md
+.claude/commands/fixpr.md
+.claude/commands/runpr.md
+CLAUDE.md
+cmd/yt2column/fixpr_docs_test.go
+docs/dev/adr/0042-implementation-model-tiers.md
+docs/dev/guides/fixprguard_guide.md
+docs/tasks/0138_sourcery_manual_only/03_implementation_plan.md
+docs/translation_glossary.md
 ````
 
 Diff record (AC-08):
 
 - Compared paths: `docs/dev/guides/fixprguard_guide.md`
-- Merge-base: `<runplan が記入>`
-- Compared commit: `<runplan が記入>`
+- Merge-base: `c33f3a53694b6203c19faf48b9883d3dc527b664`
+- Compared commit: `d459c0577b8dcaeba39e73a28647a0515cbeeffd`
 
 Path diff:
 
 ````text
-<runplan が記入>
+diff --git a/docs/dev/guides/fixprguard_guide.md b/docs/dev/guides/fixprguard_guide.md
+index 48fb9080af22b4266b702390c20ec352aa76633c..2f3fad155c2970d0f09b97bb9f8439b1e890d073 100644
+--- a/docs/dev/guides/fixprguard_guide.md
++++ b/docs/dev/guides/fixprguard_guide.md
+@@ -318,6 +318,8 @@ fixprguard review-state --protocol 9 --profile coderabbit --reviewer coderabbita
+
+ 読む順は、リポジトリの名前（`gh repo view`）、PR の head（`pulls/<n>` の `head.sha`）、利用者の login（`gh api user`）、会話のコメント（`issues/<n>/comments`、100 件ずつ全ページ）、PR の commit の一覧と CheckRun（GraphQL）、レビュアーの PR レビュー（`pulls/<n>/reviews`、100 件ずつ全ページ）である。REST は `gh api --include` で読み、最後に読んだ REST の応答の `Date` ヘッダを GitHub の時刻とする。`coderabbit` では依頼のコメントがなければ `none` を返して、その後の読み取りをしない。`sourcery` では依頼のコメントが 0 件でも CheckRun を読み取って `autoReview` を構築する（依頼が 0 件なら `markers` は空であり、`pulls/<n>/reviews` は読まない）。
+
++**`/runpr` での扱い。** `fixprguard` は `sourcery` で `autoReview` の出力を保持するが、現在の `/runpr` の運用では Sourcery AI を手動依頼のみとして扱い、`autoReview` を無視する（待たず、マージの質問の要約にも示さない。[ADR-0013](../adr/0013-review-setup.md)）。下の表の `autoReview` に関する記述は、バイナリの出力の仕様である。
++
+ **プロファイル。**
+
+ | `profile` | 対象 CheckRun の `name` | 特徴 |
 ````
 
 ## 8. 成功基準 (Success Criteria)

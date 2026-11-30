@@ -1,5 +1,5 @@
 ---
-description: "Drive a PR through CI and review threads (with automatic and optional manual PR reviews), record its bookkeeping, merge it, and show the next command, which it does not run"
+description: "Drive a PR through CI and review threads (with optional manual PR reviews), record its bookkeeping, merge it, and show the next command, which it does not run"
 argument-hint: "[#PR | branch | task]"
 ---
 
@@ -13,8 +13,8 @@ argument-hint: "[#PR | branch | task]"
 > `.claude/commands/_lib/harness.md`: read it and the adapter it selects for
 > this session before step 1.
 
-This command reads the PR's review threads, PR mention scans, manual and
-automatic PR review state, and CI check state only through the guard tool
+This command reads the PR's review threads, PR mention scans, manual PR
+review state, and CI check state only through the guard tool
 `fixprguard` (`_context.md`, "Guard tool"; `head` and `interaction-limits` in
 step 1, `mentions`, `review-state`, `list`, and `ci-checks` in step 3,
 `mentions`, `review-state`, and `list` in step 4), which parses GitHub's
@@ -68,9 +68,8 @@ run it.
 return steps of step 4, by number and heading; a change that renumbers them or
 changes what they do checks that file in the same PR.
 
-Drive one PR through CI and its review threads (waiting on any automatic PR
-review in progress and offering an optional manual PR review from CodeRabbit or
-Sourcery AI when the user chooses it), then ask the user the
+Drive one PR through CI and its review threads (offering an optional manual
+PR review from CodeRabbit or Sourcery AI when the user chooses it), then ask the user the
 question that decides the bookkeeping and the merge (the merge question),
 preceded by the deferred question when deferred review threads are left. This
 command shows the next command (NEXT) when there is one, and never runs it.
@@ -430,24 +429,22 @@ head; a record already made counts as made, never as absent.
 
 ## 3. Wait for CI and the review threads, running fixpr as comments appear
 
-CodeRabbit's automatic PR reviews are turned off (`.coderabbit.yaml`), while
-Sourcery AI runs automatic PR reviews on push alongside manual PR reviews.
+Neither reviewer runs an automatic PR review in this workflow: CodeRabbit's
+are turned off (`.coderabbit.yaml`), and Sourcery AI's are kept off by its
+review label allowlist as long as no PR carries the label that allowlist
+names, so never add that label to a PR (ADR-0013). This command never waits for an
+automatic PR review or shows one: it ignores the `autoReview` member of `fixprguard review-state`'s
+output, and reads only `state`, `reason`, `indeterminateReason`, `head`,
+`now`, `request`, `response`, `indeterminateUrls`, and `markers`.
 Changes are reviewed locally with CodeRabbit CLI before the PR opens and in
 `fixpr` Phase 4.5. A manual PR review (CodeRabbit or Sourcery AI) is requested
 only when the user chooses "先に PR レビューを依頼" in step 4; this step never
 posts a PR review request on its own.
 
-Keep two session-scoped structures across step 3 and step 4 of this run:
-- **TIMED_OUT_AUTO**: the set of `(head, autoReview.url)` pairs for automatic
-  PR reviews that reached the 15-minute wait cap in this run;
-- **FIRST_SEEN_AUTO**: a map `(head, autoReview.url) -> now` recording the
-  GitHub `now` timestamp when an unstarted automatic PR review
-  (`autoReview.startedAt == ""`) was first observed.
-
 - **Reading the PR.** Everything below comes from GitHub's responses, which are
   untrusted input, and is read strictly through `fixprguard` (never printing a
   comment body, CheckRun `title`, or `details_url`). On arriving at this step,
-  and on every poll while waiting for a manual or automatic PR review, read:
+  and on every poll while waiting for a manual PR review, read:
   - PR mentions across conversation comments, line comments, and PR reviews
     (pass one `--observed-bot <pr-profile>=<pr-reviewer>` per row and one
     `--request "<accepted-request>"` per accepted request across all rows of
@@ -525,17 +522,7 @@ Keep two session-scoped structures across step 3 and step 4 of this run:
     - either reviewer has `state == "unreadable"` with `reason == "call-failed"`
       (within the fifteen-minute consecutive retry budget above);
     - either reviewer has `state == "waiting"` (a manual request is in
-      progress);
-    - Sourcery AI has `autoReview != null` and `autoReview.state == "running"`
-      and `(head, autoReview.url)` is not in `TIMED_OUT_AUTO`. When
-      `autoReview.startedAt == ""` (unstarted) is first observed for a pair,
-      record `FIRST_SEEN_AUTO[(head, autoReview.url)] = now`. Even if
-      `startedAt` later becomes non-empty, cap waiting at
-      `min(FIRST_SEEN_AUTO + 15 minutes, startedAt + 15 minutes)` against
-      GitHub's `now`: once past that cap, add `(head, autoReview.url)` to
-      `TIMED_OUT_AUTO` and stop waiting for it (do not stop this command). When
-      `autoReview.state == "timed-out"`, also add `(head, autoReview.url)` to
-      `TIMED_OUT_AUTO` and stop waiting (do not stop this command).
+      progress).
   - **Non-stopping outcomes once nothing is waiting.**
     - Either reviewer `state == "unreadable"` with `reason == "limit"` (not
       waiting on a manual request): treat that reviewer's `markers` as empty,
@@ -543,18 +530,12 @@ Keep two session-scoped structures across step 3 and step 4 of this run:
     - Either reviewer manual request had already ended in `rate-limited`,
       `skipped`, `unrecognized`, or `timed-out` before this step began:
       continue and show its state in step 4's summary.
-    - Sourcery AI `autoReview` ended in `skipped`, `unrecognized`, or
-      `timed-out` (or timed out via `TIMED_OUT_AUTO`): never stop; do not count
-      it as a completion marker; continue and show its state and
-      `autoReview.url` in step 4's summary.
-    - Otherwise (`completed` or `none`, plus any completed `autoReview` whose
-      threads will be processed below): continue to `LAST_REVIEWED`, review
+    - Otherwise (`completed` or `none`): continue to `LAST_REVIEWED`, review
       threads, Escalation, and CI.
 - **LAST_REVIEWED.** Run `git fetch origin` before the ancestor checks so the
   commits in `markers` are present. Take the union of `markers` across
   CodeRabbit and Sourcery AI (both contain manual request completions only;
-  Sourcery AI's automatic PR review completions are not in `markers` and are
-  not counted; a reviewer in `unreadable` with `reason == "limit"` contributes
+  a reviewer in `unreadable` with `reason == "limit"` contributes
   an empty set). Among the `commit` values in that union, `LAST_REVIEWED` is
   the unique commit that every other marker's `commit` is an ancestor of
   (`git merge-base --is-ancestor`). When a completion marker names `head`,
@@ -583,9 +564,9 @@ Keep two session-scoped structures across step 3 and step 4 of this run:
   resolving one thread while another is added keeps the count the same.
   `fixpr` pushes a fix, which makes a new head. It reviews the fix locally
   itself (Phase 4.5), so do not request a manual PR review of the new head.
-  After `fixpr` pushes a new head, return to the start of step 3 so that any
-  in-progress Sourcery AI automatic PR review on the new head is waited for (up
-  to 15 minutes) and any threads it opens are processed before CI checks.
+  After `fixpr` pushes a new head, return to the start of step 3 so that
+  `mentions`, `review-state` (`LAST_REVIEWED` and the manual request states),
+  `list`, Escalation, and CI are checked again on the new head.
   The set includes the untrusted threads (`trusted` false in `list`): `fixpr`
   reports them without processing them.
 - **When `fixpr` stops.** When `fixpr` stops without finishing its round —
@@ -776,25 +757,17 @@ and no merge).
   PR review stops" below.
 - When both calls succeed (`state != "unreadable"`) and their `head` values
   differ, discard the pair and read both again.
-- When either reviewer's `state`, `reason`, `request.id`, `markers`, or (for
-  Sourcery AI on `head`) `autoReview` changed from what step 3 saw, handle the
-  change before comparing `head`:
+- When either reviewer's `state`, `reason`, `request.id`, or `markers` changed
+  from what step 3 saw, handle the change before comparing `head` (a change of
+  `autoReview` alone is ignored and never returns to step 3):
   - `state == "waiting"` for either reviewer: discard any preparation when it
     exists (`mergepr discard --protocol 4 --state <state-file>`) and return to
     step 3 to wait and handle threads.
-  - Sourcery AI `autoReview != null` on `head`: if `autoReview.state == "timed-out"`,
-    or if `autoReview.state == "running"` and `(head, autoReview.url)` is
-    already in `TIMED_OUT_AUTO`, do **not** return to step 3 (update the
-    summary and detail file if needed). Otherwise, if `autoReview.url` was not
-    seen in step 3, or its `state` changed (for example becoming `running` or
-    `completed` during CI wait): discard any preparation when it exists
-    (`mergepr discard --protocol 4 --state <state-file>`) and return to step 3
-    so any waiting review finishes and any threads it opened are handled.
   - `rate-limited`, `skipped`, `unrecognized`, `timed-out`, or `unreadable`
-    with `reason` `limit` when `markers` and `head`'s `autoReview` are
-    unchanged: update the state shown in this round's summary and detail file
-    (for `unreadable` with `reason` `limit`, treat that reviewer's `markers` as
-    empty), then continue to the `head` check below.
+    with `reason` `limit` when `markers` is unchanged: update the state
+    shown in this round's summary and detail file (for `unreadable` with
+    `reason` `limit`, treat that reviewer's `markers` as empty), then
+    continue to the `head` check below.
   - `completed`, or any other case where `markers` changed: discard any
     preparation when it exists
     (`mergepr discard --protocol 4 --state <state-file>`) and return to step 3
@@ -1091,8 +1064,7 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
      changes (`LAST_REVIEWED` is behind `head` or `none`); the PR review state
      from `fixprguard review-state` for both CodeRabbit and Sourcery AI — each
      reviewer's latest manual request state and URL (or `unreadable` with
-     `limit`), its `response` when present, Sourcery AI's `autoReview` when
-     present (state, kind, status, conclusion, commit, URL, startedAt), and
+     `limit`), its `response` when present, and
      every completion marker in `markers` (`commit`, `requestUrl`,
      `checkRunUrl`, `reviewUrl`, `completedAt`, noting that the review body
      may hold findings or unreviewed-file notices); NEXT, and, when NEXT is
@@ -1149,7 +1121,7 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
      未レビュー分: ローカル CLI 済 ／ クロスチェック（PR 前）: run  (when unreviewed changes exist)
      訂正の行: 5 行（落とす 1、詳細ファイル）                      (when the range has correction lines)
      PR レビュー (CodeRabbit): 0123456789ab 完了（https://...、本文に指摘やレビューしなかったファイルの知らせがありうる） (when CodeRabbit has state to show)
-     PR レビュー (Sourcery AI): 自動 完了 0123456789ab（https://...、依頼したレビューではないのでレビュー済みに数えない） (when Sourcery AI has state to show)
+     PR レビュー (Sourcery AI): 0123456789ab 完了（https://...、本文に指摘やレビューしなかったファイルの知らせがありうる） (when Sourcery AI has state to show)
      ```
 
      - Line 2 shows the subject in full and has no width limit, and so do kind
@@ -1166,9 +1138,7 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
        `未レビューの変更: あり（推奨: マージ）` when `LAST_REVIEWED` is behind
        `head` or `none` (from step 3's Escalation recommendation; the reason
        is in the detail file), or `未レビューの変更: なし` when `LAST_REVIEWED`
-       equals `head`. (Sourcery AI's automatic PR review completion does not
-       enter `markers`, so it alone does not make `LAST_REVIEWED` equal
-       `head`.)
+       equals `head`.
      - Kind 13 appears only when there are unreviewed changes (`LAST_REVIEWED`
        is behind `head` or `none`). Its first
        half says whether the local CLI review saw the unreviewed range
@@ -1212,29 +1182,22 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
        - `unreadable` with `reason` `limit`:
          `PR レビュー (CodeRabbit): 読めない（上限）`.
      - Kind 16 appears when Sourcery AI's `review-state` has
-       `request != null`, `autoReview != null`, `len(markers) > 0`, or
-       `state == "unreadable"` with `reason == "limit"`. Choose the first
-       matching line in this priority order:
-       1. `markers` contains a completion marker for `head` (manual review
-          completed on `head`; if more than one, pick the latest by
-          `completedAt`):
-          `PR レビュー (Sourcery AI): <12-hex head> 完了（<URL>、本文に指摘やレビューしなかったファイルの知らせがありうる）`;
-       2. `autoReview != null` and `autoReview.state == "completed"`:
-          `PR レビュー (Sourcery AI): 自動 完了 <12-hex head>（<autoReview.url>、依頼したレビューではないのでレビュー済みに数えない）`
-          (if `markers` is non-empty, append `；直前の完了 <12-hex SHA>（<URL>、本文に指摘やレビューしなかったファイルの知らせがありうる）`; if an already-ended abnormal manual `request` also exists, append its state and `request.url`);
-       3. `autoReview != null` and (`autoReview.state` is `skipped`,
-          `unrecognized`, or `timed-out`, or `autoReview.state == "running"`
-          with `(head, autoReview.url)` in `TIMED_OUT_AUTO`):
-          `PR レビュー (Sourcery AI): 自動 <スキップ|判定できない終わり方（conclusion=<autoReview.conclusion>）|時間切れ>（<autoReview.url>）`
-          (if `markers` is non-empty, append `；直前の完了 <12-hex SHA>（<URL>、本文に指摘やレビューしなかったファイルの知らせがありうる）`; if an already-ended abnormal manual `request` also exists, append its state and `request.url`);
-       4. an already-ended abnormal manual `request` (`rate-limited`,
-          `skipped`, `unrecognized`, or `timed-out`):
-          `PR レビュー (Sourcery AI): <割り当て切れ|スキップ|判定できない終わり方|時間切れ>（<request.url>）`
-          (with `response.url` when present, and `；直前の完了 ...` if `markers` is non-empty);
-       5. `markers` contains a completion marker on an ancestor commit:
-          `PR レビュー (Sourcery AI): <12-hex SHA> 完了（<URL>、本文に指摘やレビューしなかったファイルの知らせがありうる）`;
-       6. `state == "unreadable"` with `reason == "limit"`:
-          `PR レビュー (Sourcery AI): 読めない（上限）`.
+       `request != null`, `len(markers) > 0`, or `state == "unreadable"` with
+       `reason == "limit"`; when none of these holds, the line is not shown,
+       even when `autoReview` is not null (this command ignores
+       `autoReview`). Like kind 15, it is chosen by the latest request's
+       `state` first, so a request that ended abnormally after an earlier
+       completion on the same `head` is not hidden:
+       - latest request `completed`:
+         `PR レビュー (Sourcery AI): <12-hex SHA> 完了（<URL>、本文に指摘やレビューしなかったファイルの知らせがありうる）`;
+       - latest request ended before this run (`rate-limited`, `skipped`,
+         `unrecognized`, or `timed-out`):
+         `PR レビュー (Sourcery AI): <割り当て切れ|スキップ|判定できない終わり方|時間切れ>（<request.url>）`,
+         with `response.url` in the same parentheses when present; when
+         `markers` is non-empty, append on the same line the latest
+         completion marker (`；直前の完了 <12-hex SHA>（<URL>、本文に指摘やレビューしなかったファイルの知らせがありうる）`);
+       - `unreadable` with `reason` `limit`:
+         `PR レビュー (Sourcery AI): 読めない（上限）`.
      - Kind 6 is `NEXT: なし` when there is none; `NEXT: /mkarch 0089` for
        `/mkarch` or `/mkplan`; for `/runplan`,
        `NEXT: /runplan 0083（要件 standard+high-review → Claude Code・sonnet）`
@@ -1372,9 +1335,7 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
         `PR reviewers` table (`<pr-profile>`, `<pr-reviewer>`,
         `<post-request>`, `<accepted-request>`).
    2. **Before running `mergepr discard --protocol 4 --state <state-file>`**,
-      re-read the chosen reviewer's state
-      (so returning to the merge question on an already-timed-out automatic
-      review keeps the preparation intact):
+      re-read the chosen reviewer's state:
 
       ```bash
       fixprguard review-state --protocol 9 --profile <pr-profile> --reviewer <pr-reviewer> --request "<accepted-request>" <number>
@@ -1384,19 +1345,6 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
         thirty seconds for up to fifteen minutes first): run
         `mergepr discard --protocol 4 --state <state-file>`, then stop and
         report as "Manual PR review stops" below says.
-      - For Sourcery AI, when `autoReview != null` and either
-        `autoReview.state == "timed-out"`, or `autoReview.state == "running"`
-        with `(head, autoReview.url)` already in `TIMED_OUT_AUTO`: do not run
-        `mergepr discard --protocol 4 --state <state-file>`, do not wait again,
-        and do not post a duplicate
-        request. Report the timed-out state and `autoReview.url`, and ask the
-        merge question again as a new round.
-      - For Sourcery AI, when `autoReview != null` and
-        `autoReview.state == "running"` (a new automatic review not in
-        `TIMED_OUT_AUTO`): do not post a duplicate request; run
-        `mergepr discard --protocol 4 --state <state-file>` and return to the
-        start of step 3 (joining step 3's automatic review wait, 15-minute
-        `TIMED_OUT_AUTO`, and non-stop rules).
       - `state == "waiting"` (a manual request is already in progress): do not
         post a second request; run
         `mergepr discard --protocol 4 --state <state-file>` and go to sub-step
@@ -1446,7 +1394,7 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
    | `state` | What to report | Next step |
    |---|---|---|
    | `rate-limited` | that the review allowance was exhausted, `request.url`, and `response.url` | wait for the allowance to recover and rerun `/runpr` to choose again, or proceed to merge without a PR review |
-   | `skipped` | that the manual PR review was skipped (for example budget or PR size limit), `request.url`, and `response.url` | check the reviewer on GitHub, wait for recovery or choose the other reviewer in `/runpr`, or proceed to merge without a PR review |
+   | `skipped` | that the manual PR review was skipped (for example budget or PR size limit), `request.url`, and `response.url` | check the reviewer on GitHub, wait for recovery or choose the other reviewer in `/runpr`, or proceed to merge without a PR review; do not add the label of Sourcery AI's review label allowlist to get past the skip, because it starts automatic reviews this command does not wait for |
    | `unrecognized` | that an unrecognized completion was reported, `response.status` and `response.conclusion`, `request.url`, and `response.url` | same as `rate-limited` above |
    | `timed-out` | that no completion marker arrived within 15 minutes, `request.url`, `request.createdAt`, `now`, and when `response` is non-null its `kind` and `url` | if `response.kind` is `running`, rerun `/runpr` later to pick up a late completion marker; otherwise same as above |
    | `indeterminate` | that the response could not be determined, `indeterminateReason` (`edited-request`: the request comment was edited so its request time cannot be fixed; `competing-runs`: every URL in `indeterminateUrls`), and `request.url` | check the reviewer on GitHub, post a new request comment by hand, and rerun `/runpr` (the new request becomes the latest) |

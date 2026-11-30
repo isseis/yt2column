@@ -4,10 +4,10 @@ description: "Internal: whether to recommend a manual PR review in runpr's merge
 
 # Shared pattern: PR review escalation
 
-CodeRabbit's automatic PR reviews are turned off (`.coderabbit.yaml`), while
-Sourcery AI runs automatic PR reviews on push alongside manual PR reviews.
-A manual PR review (CodeRabbit or Sourcery AI) is requested only when the user
-chooses it in `runpr.md` step 4. Changes are reviewed locally with the local
+Neither reviewer runs an automatic PR review in this workflow: CodeRabbit's
+are turned off (`.coderabbit.yaml`), and Sourcery AI's are kept off by its
+review label allowlist. A manual PR review (CodeRabbit or Sourcery AI) is
+requested only when the user chooses it in `runpr.md` step 4. Changes are reviewed locally with the local
 CLI review (CodeRabbit CLI; `_lib/local-cli-review.md`).
 
 This file judges whether unreviewed changes since LAST_REVIEWED (or since the
@@ -20,8 +20,7 @@ merge question in step 4 recommends "先に PR レビューを依頼" or merging
 
 - **PR** — the PR number.
 - **LAST_REVIEWED** — the commit of the last completed manual PR review (the
-  union of CodeRabbit and Sourcery AI manual completion markers; Sourcery AI's
-  automatic PR review completions are not counted), as `runpr.md` step 3,
+  union of CodeRabbit and Sourcery AI manual completion markers), as `runpr.md` step 3,
   "LAST_REVIEWED", defines it, or `none` when there is none.
   When it is `none`, the range to judge starts at `$(git merge-base origin/main HEAD)`.
 - **HEAD** — the PR's current head commit.

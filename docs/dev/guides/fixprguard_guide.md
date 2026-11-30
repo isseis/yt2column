@@ -318,6 +318,8 @@ fixprguard review-state --protocol 9 --profile coderabbit --reviewer coderabbita
 
 読む順は、リポジトリの名前（`gh repo view`）、PR の head（`pulls/<n>` の `head.sha`）、利用者の login（`gh api user`）、会話のコメント（`issues/<n>/comments`、100 件ずつ全ページ）、PR の commit の一覧と CheckRun（GraphQL）、レビュアーの PR レビュー（`pulls/<n>/reviews`、100 件ずつ全ページ）である。REST は `gh api --include` で読み、最後に読んだ REST の応答の `Date` ヘッダを GitHub の時刻とする。`coderabbit` では依頼のコメントがなければ `none` を返して、その後の読み取りをしない。`sourcery` では依頼のコメントが 0 件でも CheckRun を読み取って `autoReview` を構築する（依頼が 0 件なら `markers` は空であり、`pulls/<n>/reviews` は読まない）。
 
+**`/runpr` での扱い。** `fixprguard` は `sourcery` で `autoReview` の出力を保持するが、現在の `/runpr` の運用では Sourcery AI を手動依頼のみとして扱い、`autoReview` を無視する（待たず、マージの質問の要約にも示さない。[ADR-0013](../adr/0013-review-setup.md)）。下の表の `autoReview` に関する記述は、バイナリの出力の仕様である。
+
 **プロファイル。**
 
 | `profile` | 対象 CheckRun の `name` | 特徴 |
