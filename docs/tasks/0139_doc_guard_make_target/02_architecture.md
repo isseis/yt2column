@@ -18,7 +18,7 @@
   - `cmd/yt2column/makefile_test.go`: `makeDryRun`（221 行目）、`firstGoTestArguments`（326 行目。`make test` の行を読むためだけに使う）、`writeStubFile`（569 行目）、`recipeStub` の `command`・`checkTmpEmpty`（591 行目・708 行目）。
   - `internal/ciskip/workflow_pin_test.go`: `readWorkflow`（67 行目）、`logicalShellLines`（1254 行目）。
   - `internal/doctestutil/markdown.go`: `SectionByHeading`（90 行目）。
-- **キャッシュの正しさ:** 固定するテストは、Makefile、`ci.yml`、手順書をテストのプロセス自身で読む。Go のテスト結果キャッシュは、テストのプロセスが開いたファイルをキャッシュの鍵に入れるので、そのファイルだけを変えても、キャッシュされた PASS は残らない（`cmd/yt2column/makefile_test.go:221-227` と同じ方針）。
+- **キャッシュの正しさ:** 固定するテストは、Makefile、`ci.yml`、手順書をテストのプロセス自身で読む。Go のテスト結果キャッシュは、テストのプロセスが開いたファイルをキャッシュの鍵に入れるので、そのファイルだけを変えても、古い PASS がキャッシュから返ることはない（`cmd/yt2column/makefile_test.go:221-227` と同じ方針）。
 - **文書のテストの規則:** 手順書を読むテストは、決まった目印で探した場所に、コマンドの値 `make doc-guard` があるかだけを確かめる。古いコマンドがないことは確かめない（`CLAUDE.md`「Testing Strategy」）。
 - **図の省略（シンプルプロセス）:** 本タスクは、Makefile のターゲットの追加と、それを呼ぶ場所とテストと文書の変更だけで、構成要素の間の実行時のデータの流れを持たない。そのため Mermaid の図を省く。
 
@@ -77,7 +77,7 @@ doc-guard-ci:
 
 | テスト | 置き場所 | 確かめること | 対応 AC |
 |---|---|---|---|
-| 新しいテスト（2 つのターゲットのレシピ） | `cmd/yt2column/makefile_test.go` | `makeDryRun` で `doc-guard` と `doc-guard-ci` を展開し、どちらも `go test` が 1 回だけであること。`doc-guard` のレシピの行は `go test` で始まらないので、展開した出力の中の `go` と `test` の続く 2 語を、行の中のどこにあっても数える。`go test` の引数は、その 2 語の後から、最初のシェルの記号（`>`・`;`・`|`・`&` で始まる語）の前までとし、`./` で始まるものをパッケージ、それ以外をフラグとみなす。`doc-guard` のフラグが `make test` の 1 つ目の `go test` の行のフラグと一致すること。`doc-guard-ci` のフラグが `-tags test` と `-count=1` を持ち、`-race` を持たないこと。2 つのパッケージの並びが一致し、空でなく、このテストのパッケージ `./cmd/yt2column` を含むこと | AC-01・AC-03・AC-10・AC-14 |
+| 新しいテスト（2 つのターゲットのレシピ） | `cmd/yt2column/makefile_test.go` | `makeDryRun` で `doc-guard` と `doc-guard-ci` を展開し、どちらも `go test` が 1 回だけであること。`doc-guard` のレシピの行は `go test` で始まらないので、展開した出力の中で `go` と `test` が続く 2 語を、行のどこにあっても数える。`go test` の引数は、その 2 語の後から、最初のシェルの記号（`>`・`;`・`|`・`&` で始まる語）の前までとし、`./` で始まるものをパッケージ、それ以外をフラグとみなす。`doc-guard` のフラグが `make test` の 1 つ目の `go test` の行のフラグと一致すること。`doc-guard-ci` のフラグが `-tags test` と `-count=1` を持ち、`-race` を持たないこと。2 つのパッケージの並びが一致し、空でなく、このテストのパッケージ `./cmd/yt2column` を含むこと | AC-01・AC-03・AC-10・AC-14 |
 | 新しいテスト（`make doc-guard` の出力） | `cmd/yt2column/makefile_test.go` | 偽の `go` を `PATH` の先頭に置き、`TMPDIR` をテストの一時ディレクトリにして `make doc-guard` を走らせる。偽の `go` の `test` は、`-v` の形の決まった出力（`=== RUN` の行、`--- PASS` か `--- FAIL` の行、`ok` か `FAIL` の行）を出し、成功の場合は 0、失敗の場合は 1 で終わる。成功の場合は、出力が `ok` の行だけで、終了コードが 0 であること。失敗の場合は、出力が偽の `go` の出力の全体で、終了コードが 0 でないこと。どちらの場合も、`TMPDIR` が空のままであること | AC-02・AC-11・AC-14 |
 | `TestWorkflowDocGuardRunsMakeTarget`（`TestWorkflowDocGuardDisablesCache` を変えて改名） | `internal/ciskip/workflow_pin_test.go` | `doc-guard` ジョブの `run` の論理行のどれかが、語に分けて `make doc-guard-ci` と一致すること。ジョブの `go test` の行は、今のとおり `-count=1` を持つこと（`go test` の行がないときも通す） | AC-05・AC-12 |
 | 新しいテスト（手順書の 3 か所） | `cmd/yt2column/doc_guard_docs_test.go` | 3 か所を次の目印で探し、見つからないときと、その範囲に `make doc-guard` のコードスパンがないときに失敗すること | AC-06・AC-13 |
@@ -135,7 +135,7 @@ N/A: 本番の実行時の処理の流れを足しも変えもしない。`make 
 
 ## 8. 実装優先順位 (Implementation Priorities)
 
-変更は小さく、Makefile のターゲットとその呼び出しとテストが互いに依る（ターゲットがないと呼び出しのテストが通らない）ので、1 つのフェーズで行う。
+変更は小さく、Makefile のターゲットとその呼び出しとテストが互いに依存する（ターゲットがないと呼び出しのテストが通らない）ので、1 つのフェーズで行う。
 
 1. **フェーズ 1:** Makefile のターゲット、`ci.yml`、手順書の 3 か所、`CLAUDE.md`、固定するテスト、AC-04 の一時スクリプト、ADR の食い違いの文の削除。
 
