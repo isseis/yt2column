@@ -31,10 +31,10 @@ statement, or corrects a typo does not start this. Such a change is an editorial
 correction, and the section does not have to be rewritten for it. Do not rewrite
 a section the change does not touch.
 
-A PR that changes the decision of an ADR written before the ADR writing
-criteria adds the issue it changes to the three places "Writing an ADR", its
-"Format" paragraph, of [adr.md](adr.md) names; that exception applies before
-these rules.
+The exception in "Writing an ADR", its "Format" paragraph, of [adr.md](adr.md)
+applies before these rules: a PR that changes the decision of an ADR written
+before the ADR writing criteria adds the parts that paragraph names and does
+not rewrite the rest of the touched section.
 
 ## Bold
 

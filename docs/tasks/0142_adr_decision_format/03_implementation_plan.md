@@ -466,7 +466,6 @@ Diff record (AC-19):
 Path diff:
 
 ```text
-
 ```
 
 File list (only for an AC that limits which files change):

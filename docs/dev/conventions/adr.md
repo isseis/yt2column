@@ -156,16 +156,17 @@ is not major. The human may correct the judgement together with the decision
 - **背景:** the four items in a fixed order, beginning with the problem and the
   options the decision chose among ("What 背景 holds" below).
 - **決定:** a paragraph that summarizes the decision, then one subheading for
-  each issue, each holding the thing chosen and its reasons ("What 決定 holds"
-  below). When a
+  each decision it summarizes, each holding the thing chosen and its reasons
+  ("What 決定 holds" below). Only the decision in effect now goes here; past
+  decisions go in 経緯. When a
   document holds the current specification of the subject (for example
   `docs/dev/security.md` for the threat model, `docs/dev/production_profile.md`
   for the production profile, `CLAUDE.md` and `.claude/commands/_context.md`
   for the development process), summarize the decision and link to that
   document instead of restating the specification: the specification has one
-  source. The ADR holds the problem and the options the decision answers, the
-  decision in effect now and its reasons, the alternatives not taken, and the
-  history.
+  source. The ADR holds the problem the decision answers and the options it
+  chose among, the decision in effect now and its reasons, the alternatives not
+  taken, and the history.
 - **採らなかった案:** each alternative with the reason it was not taken, under
   the same issues as 決定 ("What 採らなかった案 holds" below). When
   the source document gives no reason, write that no reason is recorded
@@ -200,14 +201,15 @@ decides which build checks a time limit.
 
 **What 決定 holds.** Write a paragraph that summarizes the whole decision, and,
 when a document holds the specification of the subject, a paragraph after it
-that links to that document. Then write one subheading for each issue, each
-with the thing chosen and its reasons; a further item with a bold label may be
-added where the decision needs it. Give each subheading, at its end, the
-numbers of the issues it answers, as `（論点 N）` (or `（論点 N・M）`), and make
-every issue of 決めることと選択肢 answered by one of the subheadings: one
-subheading may answer several issues. An ADR with a single issue may leave the
-subheadings out and put the thing chosen and its reasons right after the
-summary paragraph.
+that links to that document. Then write one subheading for each decision the
+paragraph summarizes, each with the thing chosen and its reasons; a further
+item with a bold label may be added where the decision needs it. One subheading
+may answer several issues. Number the subheadings in order (`### 1.`,
+`### 2.`, ...). Give each subheading, at its end, the numbers of the issues it
+answers, as `（論点 N）` (or `（論点 N・M）`), and make every issue of
+決めることと選択肢 answered by one of the subheadings. An ADR with a single
+issue may leave the subheadings out and put the thing chosen and its reasons
+right after the summary paragraph.
 
 In a subheading or a linking paragraph, give the place of the specification of
 the subject: a document and the heading of its section, or a package or a file,
@@ -225,26 +227,30 @@ that handles it by the issue's full URL. "Editorial corrections", its
 **What 採らなかった案 holds.** Write each alternative that was not taken with
 the reason it was not taken, grouped under the same issues as 決定. Give each
 subheading, at its end, the numbers of the decisions it answers, as
-`（決定 N）` (or `（決定 1・2）`). An ADR with a single issue may write the
+`（決定 N）` (or `（決定 1・2）`), where N is the number of a 決定 subheading. An
+ADR with a single issue may write the
 alternatives as one bulleted list without subheadings. When the source document
 gives no reason for an alternative, write `理由は記録されていない`; do not
 supply one.
 
 **Example.** The example of this shape is
-[ADR-0050](../adr/0050-fable-partial-review.md). Its 決定 subheadings do not
-yet carry the issue numbers; the rewrite in
-[#1053](https://github.com/isseis/yt2column/issues/1053) adds them.
+[ADR-0050](../adr/0050-fable-partial-review.md). At the time these criteria
+were written, its 決定 subheadings did not yet carry the issue numbers; the
+rewrite in [#1053](https://github.com/isseis/yt2column/issues/1053) adds them.
 
 **Format.** An ADR follows the bold and many-item-section rules of the
 Japanese document formatting convention
 ([document_formatting.md](document_formatting.md)). The sections that tend to
 hold many items are 決定, 採らなかった案, and 結果; a short section may stay a
 bullet list, as the convention says. The content criteria of this section and
-the formatting apply to a whole 背景, 決定, or 採らなかった案, with one
-exception: a PR that changes the decision of an ADR written before these
-criteria brings only the part it changes to the content criteria, and in such
-an ADR it adds the issue it changes as an item at the end of 決めることと選択肢,
-its subheading after the existing text of 決定, and its `（決定 N）` subheading
+the formatting apply to a whole 背景, 決定, or 採らなかった案, with two
+exceptions. A change that only fixes a link, a name, or a heading, removes a
+discrepancy statement, or corrects a typo does not start this ("Where the rules
+apply" of the formatting convention). A PR that changes the decision of an ADR
+written before these criteria brings only the part it changes to the content
+criteria, and in such an ADR it adds a 決めることと選択肢 item at the end of
+背景 when the ADR has none, the issue it changes as an item in it, its
+subheading after the existing text of 決定, and its `（決定 N）` subheading
 after the existing text of 採らなかった案. This is the exception to "Where the
 rules apply" of the formatting convention, and its reason is to keep the
 decision that a PR changes only the part it changes: the old text of the
