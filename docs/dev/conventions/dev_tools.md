@@ -27,6 +27,13 @@ the checked-out tree with `go run`, not one a user installs. The only one today
 is `ciskip`, a CI-only tool for the `check-changes` job of
 `.github/workflows/ci.yml`.
 
+A **main-built tool** is a developer tool that a procedure builds and runs at
+every call through a launcher script it extracts from the resolved
+`origin/main` commit, which builds the tool from the same commit's tree. The
+only one today is `decide`, the decision tool, with its launcher script
+`.claude/commands/_lib/decide-launcher.sh`; how a procedure calls it is in
+[decide-tool.md](../../../.claude/commands/_lib/decide-tool.md).
+
 ## Rule 1: Write a tool in Go, with tests
 
 Write a tool that makes a decision and has a side effect in Go, with tests.
@@ -63,13 +70,25 @@ tool, the documents that call it, and the guards in the same PR. Change the
 documents and the tool in an order that keeps both working while the PR is
 open ([fixprguard_guide.md](../guides/fixprguard_guide.md), chapter 9).
 
+A main-built tool is the exception to changing the tool and the documents in
+the same PR. The procedures read the branch's documents, but the tool is
+built from `origin/main`, so a PR that changes both cannot get a decision in
+its own procedure. Merge the tool's change into `main` first, in a PR whose
+tool keeps accepting the old form of the call that open branches still
+write, or fails it on the safe side; change the documents in a later PR. The
+reason is in [ADR-0014](../adr/0014-deterministic-checks-in-go.md).
+
 The contract is written in `CLAUDE.md` ("Build Commands", "Test Commands",
 "Development Notes"), in the "Guard tool" row of
 [_context.md](../../../.claude/commands/_context.md), and in the guides of the
 installed tools: [fixprguard_guide.md](../guides/fixprguard_guide.md),
 [mergepr_guide.md](../guides/mergepr_guide.md),
 [chief_architecture.md](../chief_architecture.md), and
-[numreserve_guide.md](../guides/numreserve_guide.md).
+[numreserve_guide.md](../guides/numreserve_guide.md). A main-built tool's
+contract is in the comment at the top of the source of each subcommand
+(`internal/decide/review_records.go`, `internal/decide/high_review.go`, and
+`internal/decide/adr_candidates.go`) and at the top of its launcher script
+(`.claude/commands/_lib/decide-launcher.sh`).
 
 ## Rule 5: Install tools from main; agents never install or build them
 
@@ -143,6 +162,38 @@ procedure, not by this document.
 
 A per-run tool is not subject to this section.
 
+### Main-built tools
+
+A main-built tool is not subject to the rules above for installed tools. No
+user installs it, and it carries no `--protocol` number: the procedure builds
+it from the same commit whose documents it trusts.
+
+An agent builds and runs a main-built tool inside a procedure only through
+its launcher script, as
+[decide-tool.md](../../../.claude/commands/_lib/decide-tool.md) says: the
+launcher is extracted from the resolved `origin/main` commit and run outside
+the work tree. For a procedure, the agent never builds the tool from the work
+tree, the branch, or another commit, and never runs another tool or script in
+place of a failed call.
+
+A launcher script meets five conditions:
+
+1. It makes no decision.
+2. It is extracted from the `origin/main` commit and runs outside the work
+   tree.
+3. It tells a build failure apart from the other failures.
+4. Its other failures are the safe verdict.
+5. A permanent Go test verifies these conditions, and the test is confirmed
+   to fail when the launcher is broken.
+
+To develop a main-built tool, or to investigate one, an agent may build the
+work tree's copy and run it on tests or on local input, under the conditions
+of the development exception above.
+
+When `origin/main`'s tool cannot be built or is broken, every call fails the
+same way, and no procedure can get a decision. The user fixes it by hand in a
+PR and merges it with `/mergepr`.
+
 ### CI-only tools
 
 A CI-only tool is not subject to this section. A GitHub Actions workflow runs
@@ -159,29 +210,15 @@ match). It also covers `go install` of an outside Go tool.
 
 ### Cloud sessions
 
-In a cloud session an agent also installs or builds nothing. It stops and
-asks the user, and the user runs the command in a local clone.
+In a cloud session an agent also installs or builds no installed tool. It
+stops and asks the user, and the user runs the command in a local clone. A
+main-built tool is built through its launcher there too; in a session with no
+Go, the first call stops with a build failure.
 
 ### Links
 
 - [CLAUDE.md](../../../CLAUDE.md), "Tool Execution Safety"
 - [CLAUDE.md](../../../CLAUDE.md), "Protocol numbers"
-
-## Rule 6: Exception: a side-effect-free record check may be a shell script
-
-A decision that only reads record lines and has no side effect may be a shell
-script independent of the command definitions, under four conditions:
-
-1. It is placed under `.claude/commands/_lib/`.
-2. The procedure that calls it fetches it from an `origin/main` commit and runs
-   it from outside the work tree.
-3. A failure is the safe verdict.
-4. The whole of the rule is verified by a permanent Go test, and the test is
-   confirmed to fail when the rule is broken.
-
-Condition 4 applies to scripts added after this exception existed. The
-treatment of the scripts that existed before it is in
-[ADR-0014](../adr/0014-deterministic-checks-in-go.md).
 
 ## Not covered here
 

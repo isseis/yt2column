@@ -138,6 +138,8 @@
 | 開発ツール | developer tool | `cmd/<名前>` と `internal/<名前>` の組で作る、開発手順のための Go 製 CLI ツール（実行コマンド・バイナリ）。製品のバイナリには入らない（`docs/dev/conventions/dev_tools.md`）。旧称: 開発の道具（ADR の経緯と終わったタスクの文書には、旧称が記録として残る） |
 | インストール型ツール | installed tool | 開発ツールのうち、利用者が `make install-<名前>` で `main` からローカルにインストールして使う CLI ツール。旧称: 入れる道具（ADR の経緯と終わったタスクの文書には、旧称が記録として残る） |
 | 都度ビルド型ツール | per-run tool | 開発ツールのうち、make のターゲットが実行のたびに一時ディレクトリへビルドして使う CLI ツール。旧称: そのつどビルドする道具（ADR の経緯と終わったタスクの文書には、旧称が記録として残る） |
+| main ビルド型ツール | main-built tool | 開発ツールのうち、手順が呼び出しのたびに、解決した `origin/main` のコミットから取り出した起動スクリプトで、同じコミットのツリーからビルドして走らせる CLI ツール（例: 判定のツール `decide`）。利用者はインストールせず、プロトコル番号を持たない（`docs/dev/conventions/dev_tools.md`） |
+| 起動スクリプト | launcher script | main ビルド型ツールを、解決した `origin/main` のコミットから取り出してビルドし、走らせるシェルスクリプト（`.claude/commands/_lib/decide-launcher.sh`）。判定はしない |
 | CI 専用ツール | CI tool | 開発ツールのうち、GitHub Actions ワークフロー内から `go run` で直接実行する CLI ツール（例: `ciskip`）。ローカルへのインストール（`make install-*`）やプロトコル番号の対象外 |
 | 区切りのブロック | fenced block | 信頼できないテキストを、実行ごとの乱数（nonce）を含む `BEGIN-UNTRUSTED-<nonce>` と `END-UNTRUSTED-<nonce>` の行で囲んだもの |
 | 指紋 | fingerprint | スレッドの ID と、コメントの ID・著者・時刻、コメントの数、続きのページの有無から作る識別子。コメントの追加・編集・削除で変わる |

@@ -55,7 +55,8 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
    subsequent single commands of that kind may set `BypassSandbox: true`
    directly while all other kinds remain `BypassSandbox: false`.
 3. **One command per elevation:** a single repository decision or state-check
-   script invoked as `bash <script>` counts as one command. Never chain file
+   script invoked as `bash <script>` counts as one command; the decision
+   tool's launcher (`bash <launcher> ...`, `_lib/decide-tool.md`) is one too. Never chain file
    edits, builds, or tests onto an elevated command with `&&` or `;`.
 4. **Prefix-matchable shapes and `toolSummary` consistency:** when retrying a
    command with `BypassSandbox: true`, keep `toolSummary` identical to the
@@ -77,6 +78,8 @@ accepted per `docs/dev/adr/0055-harness-independent-commands.md` and
 1. **No installing or building installed developer tools:** never install or
    build `fixprguard`, `mergepr`, `chief`, or `numreserve`, except under the
    development exception in `docs/dev/conventions/dev_tools.md` Rule 5.
+   Running the main-built decision tool through `origin/main`'s launcher, as
+   `_lib/decide-tool.md` says, is not such a build.
 2. **No mutating workspace/worktree operations:** never run mutating, writing,
    creating, or deleting `herdr` subcommands, and never add, remove, or move
    git worktrees (see the full list in `docs/dev/guides/chief_guide.md`
