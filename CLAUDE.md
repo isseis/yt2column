@@ -293,7 +293,7 @@ when there is one; the user runs it, which opens the next PR and stops again.
 
 CodeRabbit and Sourcery AI review a PR only when they are asked: neither runs
 an automatic review (`.coderabbit.yaml` turns CodeRabbit's off, and Sourcery
-AI's review label allowlist keeps its off). Both reviewers are in the
+AI's review label allowlist keeps its automatic review off). Both reviewers are in the
 `PR reviewers` table of `_context.md`, which holds each one's profile, request
 comment, and accepted request texts. `/runpr` waits while a manual request
 comment is outstanding, whether the user chose it in the merge question or

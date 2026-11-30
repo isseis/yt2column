@@ -6,8 +6,8 @@ description: "Internal: whether to recommend a manual PR review in runpr's merge
 
 Neither reviewer runs an automatic PR review in this workflow: CodeRabbit's
 are turned off (`.coderabbit.yaml`), and Sourcery AI's are kept off by its
-review label allowlist. A manual PR review (CodeRabbit or Sourcery AI) is requested only when the user
-chooses it in `runpr.md` step 4. Changes are reviewed locally with the local
+review label allowlist. A manual PR review (CodeRabbit or Sourcery AI) is
+requested only when the user chooses it in `runpr.md` step 4. Changes are reviewed locally with the local
 CLI review (CodeRabbit CLI; `_lib/local-cli-review.md`).
 
 This file judges whether unreviewed changes since LAST_REVIEWED (or since the

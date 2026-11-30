@@ -763,9 +763,10 @@ and no merge).
     exists (`mergepr discard --protocol 4 --state <state-file>`) and return to
     step 3 to wait and handle threads.
   - `rate-limited`, `skipped`, `unrecognized`, `timed-out`, or `unreadable`
-    with `reason` `limit` when `markers` is unchanged: update the state shown in this round's summary and detail file
-    (for `unreadable` with `reason` `limit`, treat that reviewer's `markers` as
-    empty), then continue to the `head` check below.
+    with `reason` `limit` when `markers` is unchanged: update the state
+    shown in this round's summary and detail file (for `unreadable` with
+    `reason` `limit`, treat that reviewer's `markers` as empty), then
+    continue to the `head` check below.
   - `completed`, or any other case where `markers` changed: discard any
     preparation when it exists
     (`mergepr discard --protocol 4 --state <state-file>`) and return to step 3
