@@ -101,7 +101,7 @@
 **変更するファイル:** `cmd/decide/main.go`（新規）、`.claude/commands/_lib/decide-launcher.sh`（新規）、`internal/godepstest/godepstest.go`、`internal/godepstest/godepstest_test.go`、`cmd/yt2column/decide_launcher_test.go`（新規）、`cmd/yt2column/high_review_decision_test.go`、`cmd/yt2column/adr_candidates_docs_test.go`、`internal/config/envaccess_test.go`、`docs/dev/conventions/package_reference.md`、本計画書
 
 -   [x] `cmd/decide/main.go` を作成し、起動スクリプトからの内部引数（解決したコミット C）と `PATH`・`HOME`・`TMPDIR` を `decide.Run` に渡して終了する（設計書 3.2.2）。あわせて `internal/config/envaccess_test.go` の許可一覧に `cmd/decide/main.go`（`os.Getenv` 3 箇所）を追加する。
--   [x] `.claude/commands/_lib/decide-launcher.sh` を bash 3.2 互換で作成する（設計書 3.1）。`env -i` での再実行、引数と `--run <run-id>` の検証、`go` の有無確認、一時ディレクトリの作成（作業ツリーと `.git` の外にあることの検証を含む）、キャッシュの根（`${TMPDIR:-/tmp}/decide-launcher-cache-<uid>`）の検証・実行ディレクトリの更新・24 時間超過分の片付けを実装する。続けて `ls-tree --full-tree` と `cat-file blob` による取り出し、隔離環境での `go build`、`decide` の実行、終了コード `0`・`1`・`2`・`3` の正規化と全経路での後始末を実装する。
+-   [x] `.claude/commands/_lib/decide-launcher.sh` を bash 3.2 互換で作成する（設計書 3.1）。`env -i` での再実行、引数と `--run <run-id>` の検証、`go` の有無確認（相対 `PATH` 解決を含む）、一時ディレクトリの作成前からの作業ツリー・`.git` 外検証、キャッシュの根（`${TMPDIR:-/tmp}/decide-launcher-cache-<uid>`）の検証・実行ディレクトリの更新・24 時間超過分の片付けを実装する。続けて `ls-tree --full-tree` と `cat-file blob` による取り出し（`GIT_NO_LAZY_FETCH=1`・空の `GIT_ALLOW_PROTOCOL=` を含む）、隔離環境（隔離 `HOME` の telemetry `mode=off` 事前配置を含む）での `go build`、`decide` の実行、終了コード `0`・`1`・`2`・`3` の正規化と全経路での後始末を実装する。
 -   [x] `internal/godepstest` に非標準依存パッケージ一覧の厳密一致を検証できるメソッドと単体テストを追加する（§1.2 決定 1）。
 -   [x] `cmd/yt2column/high_review_decision_test.go` と `cmd/yt2column/adr_candidates_docs_test.go` に、既存テスト表の各ケースでスクリプトと `decide.Run` の標準出力・終了コード区分の一致を確かめる検証を足す（AC-08）。
 -   [x] `cmd/yt2column/decide_launcher_test.go` を作成し、設計書 7.2 の次の項目を実装する。
@@ -433,7 +433,7 @@ Diff record (AC-23):
     -   **空キャッシュ（3 回）:** 1 回目 実時間 2.16 秒（user 6.41 秒、sys 1.43 秒、45 MB）、2 回目 実時間 2.05 秒（user 6.81 秒、sys 1.46 秒、45 MB）、3 回目 実時間 2.68 秒（user 7.90 秒、sys 2.05 秒、45 MB）。
     -   **キャッシュ共有（4 回）:** 1 回目 実時間 1.78 秒（user 6.33 秒、sys 1.55 秒、45 MB）、2〜4 回目 実時間 0.10〜0.12 秒（user 0.11〜0.12 秒、sys 0.11 秒、45 MB 固定）。
     -   あわせて PR-1 開始時の基点 `96a8863ac3ff` でもタスク 0131 の PR-1（#1226）・PR-2（#1235）がともにマージ済みであることを再確認した（AC-24）。
-    -   **Go 1.27 telemetry の実装メモ（設計書 決定 9・3.1.4 との差分）:** 設計書決定 9 は隔離 `HOME` で telemetry を既定の `local` モードのままにする想定だったが、Go 1.27 では初回起動時にデタッチした telemetry 子プロセスが一時 `HOME` へ書き込むため、`rm -rf` 後始末と競合し AC-05 に反することが実装時に判明した。そのため起動スクリプトは隔離 `HOME` 配下の macOS/Linux 双方の telemetry `mode` ファイルへ事前に `off` を書き、子プロセス起動を抑止している（AC-04・AC-05 を満たす）。
+    -   **Go 1.27 telemetry 補足（設計書 決定 9・3.1.4 反映済み）:** Go 1.27 では既定の `local` モードで初回起動時にデタッチした telemetry 子プロセスが一時 `HOME` へ書き込み `rm -rf` 後始末と競合しうるため、隔離 `HOME` 配下の macOS/Linux 双方の telemetry `mode` ファイルへ事前に `off` を書き子プロセス起動を抑止している（AC-04・AC-05 を満たす）。
 -   **PR-3 開始前サンドボックス検証（設計書 7.5、決定 19）:** （PR-1 マージ後・PR-3 開始前に記入）
 -   **AC-16（PR-1・PR-2 マージと PR-3 `/runplan` 通し実行）:** （PR-3 の `/runplan` が PR-1・PR-2 のマージコミットと実行結果を記入）
 
