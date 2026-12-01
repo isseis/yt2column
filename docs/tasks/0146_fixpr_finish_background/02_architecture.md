@@ -95,9 +95,9 @@
 |---|---|---|---|
 | 版 | 2.1.333 | v2.4.2 | 1.5.21 |
 | 1. 前景の制限時間の既定値と最大値 | 既定 2 分、最大 10 分（Bash ツールの説明）。`sleep 130` は 120 秒でバックグラウンドに移った（C1） | 既定 2 分（O1）。最大値の制限は見つからなかった。`timeout` に 15 分を指定した `sleep 700` は前景のまま終わった（O2） | 前景で待ち続ける実行はない。`run_command` は `WaitMsBeforeAsync`（必須、500〜10000 ms）だけ待ち、終わらなければバックグラウンドの task に移す（A1） |
-| 2. バックグラウンド実行と、その制限時間 | `run_in_background` で実行できる。制限時間は掛からない（C2）【PENDING-C2】 | `background: true` で実行できる。`timeout` を省くと制限時間は掛からない（O4）【PENDING-O4】。`timeout` を指定すると、その時間で止める（O3） | `WaitMsBeforeAsync` を過ぎたコマンドは、バックグラウンドの task になる。制限時間は掛からない（A2b）【PENDING-A2b】 |
+| 2. バックグラウンド実行と、その制限時間 | `run_in_background` で実行できる。制限時間は掛からない（C2） | `background: true` で実行できる。`timeout` を省くと制限時間は掛からない（O4）。`timeout` を指定すると、その時間で止める（O3） | `WaitMsBeforeAsync` を過ぎたコマンドは、バックグラウンドの task になる。制限時間は掛からない（A2b） |
 | 3. 制限時間に達したとき | 前景はバックグラウンドに移す（止めない） | 前景はバックグラウンドに移す（O1）。バックグラウンドは SIGTERM で止める（終了コード 143、O3） | 止める制限時間はない。`NotificationTimeoutSeconds` は「まだ動いている」と知らせるだけで、止めない（本体の説明文） |
-| 4. 終わった・止められた・移されたことの知り方 | 終わると、終了コードを添えた task の通知が届く（C1・C2）。移されたときは、ツールの結果がバックグラウンドの task の ID を示す（C1）。止める手段はセッション自身の `TaskStop` だけである | 移されたときは、結果が `Command moved to the background` と `did not finish within its timeout of 120 seconds and was moved to the background` を示す（O1）。終わると `<background-result kind="shell" ... state="completed">` の通知が届く（O1）。制限時間で止められたときも `state="completed"` で、本文に `Command timed out after 20 seconds` と `Exit code: 143 (SIGTERM)` が書かれる（O3） | 移されたときは、結果が `Tool is running as a background task with task id: <ID>` を示す（A4）。状態は `manage_task` の `status`（`RUNNING`・`CANCELED` など）で読める。`manage_task` の `kill` で止めると `CANCELED` になり、`was canceled` のシステムメッセージが届く（A4）。終わったときの通知は A2b で確かめた【PENDING-A2b-notice】 |
+| 4. 終わった・止められた・移されたことの知り方 | 終わると、終了コードを添えた task の通知が届く（C1・C2）。移されたときは、ツールの結果がバックグラウンドの task の ID を示す（C1）。止める手段はセッション自身の `TaskStop` だけである | 移されたときは、結果が `Command moved to the background` と `did not finish within its timeout of 120 seconds and was moved to the background` を示す（O1）。終わると `<background-result kind="shell" ... state="completed">` の通知が届く（O1）。制限時間で止められたときも `state="completed"` で、本文に `Command timed out after 20 seconds` と `Exit code: 143 (SIGTERM)` が書かれる（O3） | 移されたときは、結果が `Tool is running as a background task with task id: <ID>` を示す（A4）。状態は `manage_task` の `status`（`RUNNING`・`CANCELED` など）で読める。`manage_task` の `kill` で止めると `CANCELED` になり、`was canceled` のシステムメッセージが届く（A4）。終わると、`Task id "<ID>" finished with result:` と `Command exited with code 0.` を含むシステムメッセージが届く（A2b）。待つ間、30 分ごとに `The conversation has been idle for 30m with background tasks or subagents still running.` の通知が届くが、コマンドは止めない（A2b） |
 | 5. AC-01 と AC-02 のどちらか | AC-01 | AC-01 | AC-01 |
 
 **試験の方法:** どの試験も、コマンドの行そのものが開始と終了の時刻（`date +%s`）をスクラッチパッドのファイルに書く形にした。止められたときは終了の時刻のファイルが書かれないので、ハーネスの表示によらず止められたかが分かる。OpenCode と Antigravity は、このセッションから非対話のモードで試験ごとに 1 つのセッションを起動し、ハーネスの生の出力（`opencode run --format json`・`agy --output-format stream-json` の出来事の列）を保存した。
@@ -105,21 +105,26 @@
 | 試験 | ハーネス | 実行したもの | 結果 |
 |---|---|---|---|
 | C1 | Claude Code | 前景・制限時間の指定なしで `sleep 130` | 120 秒でバックグラウンドに移り、130 秒で終了コード `0` の通知が届いた（要件書の背景） |
-| C2 | Claude Code | `run_in_background` で `sleep 7500` | 【PENDING-C2-row】 |
+| C2 | Claude Code | `run_in_background` で `sleep 7500` | 止められずに 7500 秒で終わり、終了の時刻のファイルが書かれた。終了コード `0` の task の通知が届き、エージェントの応答が再開した。待つ間、エージェントの応答は終わっていた |
 | O1 | OpenCode | 前景・`timeout` なしで `sleep 150` | 120 秒でバックグラウンドに移り、150 秒で終わって通知が届いた |
 | O2 | OpenCode | 前景・`timeout` 900000 で `sleep 700` | 前景のまま 700 秒で終わり、結果に終了コード `0` が含まれた |
 | O3 | OpenCode | `background: true`・`timeout` 20000 で `sleep 60` | 20 秒で SIGTERM で止められ、`state="completed"` の通知に `Command timed out after 20 seconds` と終了コード 143 が書かれた。終了の時刻のファイルは書かれなかった |
-| O4 | OpenCode | `background: true`・`timeout` なしで `sleep 7500` | 【PENDING-O4-row】 |
-| O5 | OpenCode | `background: true`・`timeout` 1800000 で `sleep 700` | 【PENDING-O5-row】 |
+| O4 | OpenCode | `background: true`・`timeout` なしで `sleep 7500` | 止められずに 7500 秒で終わり、終了の時刻のファイルが書かれた。終わると通知でエージェントの応答が再開した |
+| O5 | OpenCode | `background: true`・`timeout` 1800000 で `sleep 700` | 止められずに 700 秒で終わり、終了の時刻のファイルが書かれた。終わると通知でエージェントの応答が再開した |
 | A1 | Antigravity | `Blocking` を指定した `run_command` | 実行されなかった。エージェントが、`run_command` には `Blocking` の引数がなく、`WaitMsBeforeAsync`（500〜10000）が必須であると答えた |
-| A2b | Antigravity | `WaitMsBeforeAsync` 500 で `sleep 7500`、終わりの通知を待つ | 【PENDING-A2b-row】 |
+| A2b | Antigravity | `WaitMsBeforeAsync` 500 で `sleep 7500`、終わりの通知を待つ | すぐにバックグラウンドの task に移り、止められずに 7500 秒で終わった。終了の時刻のファイルが書かれ、終了コード `0` を示す終わりの通知でエージェントの応答が再開した。待つ間に 30 分ごとの通知が 4 回届き、エージェントはそのたびに待ち続けた |
 | A4 | Antigravity | `WaitMsBeforeAsync` 500 で `sleep 300`、`manage_task` の `kill` で止める | `kill` の後に状態が `CANCELED` になり、`sleep` のプロセスも消えた。終了の時刻のファイルは書かれなかった |
 
 試験の途中で、端末の操作による SIGINT で非対話のセッションが止まったことがある。そのときの観測は次のとおりで、上の表には入れていない。OpenCode は、セッションが止まると、そのセッションのバックグラウンドのシェルも止めた。Antigravity は、セッションが止まっても、バックグラウンドの task のプロセスが動き続けた。どちらも、待つ間にセッションが止まった場合の振る舞い（5 章の残余リスク）の参考である。
 
 **非対話のモードで確かめられる範囲:** OpenCode の非対話のモードは、バックグラウンドのコマンドが終わるまで待ち（出来事の列に `background_wait` が出る）、通知でエージェントの応答を再開した。Antigravity の非対話のモードも、`waiting for 1 background task(s) to finish` と表示して待った。対話のモードでは、エージェントの応答が終わった後に通知で再開する（Claude Code は C1 で確かめた）。OpenCode と Antigravity の対話のモードでの再開は確かめていない。両者のツールの結果の文言（OpenCode の `If you have nothing else to do, end your response; you will be resumed automatically`）は、対話のモードでも通知で再開することを示している。
 
-**待つ間の Herdr の表示（H-06）:** 【PENDING-HERDR】
+**待つ間の Herdr の表示（H-06）:** この設計書を書いた Claude Code のセッションの pane を、`herdr agent list` で 30 秒ごとに読んだ。
+
+- サブエージェントが動いている間: `working` と示した。
+- 応答を終え、バックグラウンドのシェル（C2 の `sleep 7500` など）だけが動いている間: 応答を終えた直後から約 15 分は `done`、その後は `idle` と示した。コマンドが動いていることは表示に出なかった。
+
+したがって、`long-run` で待っている pane は、`chief` から見ると、作業を終えて待機している pane と区別できない。`chief` の対応は、「設計の際に決めたこと」のとおり別の issue にする。
 
 ### 1.3. 概念モデル
 
@@ -292,7 +297,7 @@ GUARD と同じ形の任意の入力として、次を足す。
 | 契約の部分 | Claude Code（`harness-claude.md`） | OpenCode（Fallback Rules） | Antigravity（`harness-antigravity.md`） |
 |---|---|---|---|
 | 起動（規則 2） | `Bash` を `run_in_background` で起動する | シェルのツールを `background: true` で起動する。CAP が `none` なら `timeout` を渡さない | `run_command` を `WaitMsBeforeAsync` 500 で起動する |
-| 終わりの知り方 | task の終わりの通知を待つ。通知までは応答を終えてよい | `<background-result kind="shell">` の通知を待つ。通知までは応答を終えてよい | task の終わりの通知を待つ。結果に task の ID がなければ、その場で終わっている（規則 4）。状態は `manage_task` の `status` で読める（読み取りだけ） |
+| 終わりの知り方 | task の終わりの通知を待つ。通知までは応答を終えてよい | `<background-result kind="shell">` の通知を待つ。通知までは応答を終えてよい | task の終わりの通知を待つ。結果に task の ID がなければ、その場で終わっている（規則 4）。状態は `manage_task` の `status` で読める（読み取りだけ）。30 分ごとに届く `idle for 30m` の通知は終わりの通知ではなく、受けても待ち続ける（A2b） |
 | CAP の掛け方（規則 8、規則 9 の 1） | `timer-wait`（操作 9）で 30 分のタイマーを並べて起動する。タイマーが先に終わり、`status` がなければ、コマンドを `TaskStop` で止める。どちらで終わってもタイマーを止める | `timeout` に 1800000 を渡す。ハーネスが止めると、通知の本文に `Command timed out` が書かれる。CAP を渡したときだけ、これを規則 9 の 1 に当てる | `timer-wait`（`schedule`）で 30 分のタイマーを起動する。タイマーが先に終わり、`status` がなければ、`manage_task` の `kill` で止める |
 | 利用者が自分で止める方法（規則 7） | Claude Code の画面でバックグラウンドの task を止める | OpenCode のセッションを止める（そのセッションのバックグラウンドのシェルも止まる。1.2 節の観測） | `manage_task` の `kill` に当たる画面の操作か、セッションを止める（セッションを止めても task のプロセスは止まらない。1.2 節の観測） |
 | 当たる AC | AC-01 | AC-01 | AC-01 |
@@ -300,7 +305,7 @@ GUARD と同じ形の任意の入力として、次を足す。
 - **Antigravity のサンドボックス:** `/fixpr` は、Herdr の worktree のように `.git` が作業ツリーの外にある worktree で動くことが多い。その場合、Phase 1 の `begin` がすでに「外部の worktree の `.git` へのアクセス」の種類でサンドボックスに拒まれ、昇格している（`harness-antigravity.md:46-56` の規則 1・2）。`long-run` で実行する `finish` と Phase 4.5 の `git commit`・ビルドチェックも同じ種類なので、規則 2 のとおり最初から昇格して起動する。サンドボックスの中で `finish` を起動すると、`make` を終えた後に stage か commit で拒まれ、`git-failed` で止まるので、その試みを避ける。`.git` が作業ツリーの中にあり、`begin` がサンドボックスの中で通ったときは、規則 1 のとおりサンドボックスの中で起動する。
 - **Antigravity の規則 4 の例外:** 規則 1 の振り分けと `status` の書き込みは、COMMAND の後ろに付くので、前方一致の承認の対象になる先頭は COMMAND のままである。ただし `status` に終了コードを書く部分はシェルの変数（`$?`）を使い、規則 4 の「シェルの変数の展開を避ける」に当たる。`harness-antigravity.md` の規則 4 に、この部分だけを例外として書く。理由は、終了コードを受け取るほかの手段では、止められたかを規則 9 のようにハーネスによらず決められないからである。
 - **Claude Code の `TaskStop`:** `TaskStop` は遅延読み込みのツールなので、`timer-wait` と同じく、最初に使う前に `ToolSearch` で読み込む（`harness-claude.md:126-128`）。
-- **OpenCode の 30 分の `timeout`:** `timeout` に 1800000 を渡したバックグラウンドの実行が、短く切り詰められずに終わることを確かめた（1.2 節の O5）【PENDING-O5】。
+- **OpenCode の 30 分の `timeout`:** `timeout` に 1800000 を渡したバックグラウンドの実行が、短く切り詰められずに終わることを確かめた（1.2 節の O5）。
 - **AC-11:** 3 つのハーネスとも AC-01 に当たるので、AC-02 に当たるハーネスはない。AC-11 が求める記述は要らない。ハーネスの版が変わって AC-02 に当たるようになったときは、9 章のとおり試験をやり直し、AC-11 の記述を足す。
 
 ### 3.5. 既存のテストとの関係
