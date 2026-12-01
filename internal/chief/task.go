@@ -380,6 +380,9 @@ func ParsePlan(doc []byte, old planmarker.OldValues) (Plan, error) {
 	next, hasNext := progress.NextUncreated()
 	sections := markerSections(lines)
 	prs := progress.PRs()
+	// markerSections and planmarker find the sections by the same heading
+	// rules, so the counts agree for every plan ParseProgress accepts; this
+	// guards against the two drifting apart rather than indexing past them.
 	if progress.HasMarkers() && len(sections) != len(prs) {
 		return Plan{}, fmt.Errorf("%w: %d marker sections for %d PRs", errTaskDocument, len(sections), len(prs))
 	}

@@ -775,7 +775,7 @@ func (p Progress) PRs() []PRProgress { return append([]PRProgress(nil), p.prs...
 // it is the reading the routing decision of /fixpr uses: any created line, even
 // an unchecked one, means the plan's single PR was created. NextUncreated
 // keeps chief's /runpr reading instead, which differs only for a record whose
-// created box is unchecked, a record /runplan never writes.
+// created box is unchecked.
 func (p Progress) CreatedLines() int { return p.createdLines }
 
 // NextUncreated returns the target of the first PR whose created checkbox is
