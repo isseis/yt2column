@@ -14,11 +14,17 @@ PR を開いたときの PR レビューはなく、PR レビューは利用者�
 
 過去の Claude Code での `/runplan` のセッション 123 件を Opus 5.5 の単価で換算すると、1 セッションの中央値は約 $13 だった。上位モデルのレビュー（2 つのレビューと確認のレビュー）は約 $1.5〜4 と見込むが、PR のすべての commit を範囲とするので、これより大きくなりうる。Sonnet が使うトークンが Opus の約 1.4〜1.8 倍（上位モデルのレビューの費用によって変わる）を超えなければ、Sonnet で実装して上位モデルのレビューを足しても安くなる。この倍率は測っていない（[0081 要件定義書](../../tasks/0081_implementation_model_choice/01_requirements.md) の「費用の目安」）。
 
+**決めることと選択肢：** PR を開いた後の人のレビューの指摘は、`/runpr` の中で走る `/fixpr` が、PR の実装モデル要件にかかわらず `/runpr` のモデル（OpenCode の DeepSeek V4.1 Flash）で直していた。0143 では、実装モデル要件の段を指摘の直しにも当てはめるために、次の 3 つを決める必要があった。それより前の決定の論点は、この形では記録していない。
+
+1.  **直しのモデル：** `/fixpr` を PR の種類にかかわらず `/runpr` のモデルで走らせ続けるか、実装モデル要件の段に合わせるか。合わせるとき、`standard+high-review` の PR を標準役割のモデルで直すか、上位役割のモデルで直すか。
+2.  **直しへの上位モデルのレビュー：** `standard+high-review` と `high` の PR で、`/fixpr` の直しに上位モデルのレビューをかけるか。
+3.  **推奨と合わないモデルで直すときの扱い：** `/fixpr` を推奨と合わないモデルのセッションで実行したとき、何もしないか、推奨を案内するか、止めるか。
+
 ## 決定
 
-実装モデル要件の値をモデル固有名から役割名（`high`・`standard+high-review`・`low`）へ改め、ハーネスごとの実モデルとの対応を `_context.md` に集約し、上位モデルで実装した記録がない commit を含む `high`・`standard+high-review` の PR では開く前にハーネスの `high` 役割モデルで上位モデルのレビューを行う。
+実装モデル要件の値をモデル固有名から役割名（`high`・`standard+high-review`・`low`）へ改め、ハーネスごとの実モデルとの対応を `_context.md` に集約し、上位モデルで実装した記録がない commit を含む `high`・`standard+high-review` の PR では開く前にハーネスの `high` 役割モデルで上位モデルのレビューを行う。PR を開いた後のレビューの指摘の直しも、実装モデル要件の段に合わせたモデルで行い、直しには上位モデルのレビューをかけない。
 
-仕様は [0081 要件定義書](../../tasks/0081_implementation_model_choice/01_requirements.md)、[0081 設計書](../../tasks/0081_implementation_model_choice/02_architecture.md)、[0120 要件定義書](../../tasks/0120_harness_independent_commands/01_requirements.md) の F-003・F-004・F-008、および値・読み替え・ハーネス別のモデル対応表を定める [_context.md](../../../.claude/commands/_context.md) が持つ。手順はコマンドの定義（`mkplan2.md`・`mkplan.md`・`runplan.md`・`runpr.md`・`weakreview.md`）と `.claude/commands/_lib/` の上位モデルのレビューの共有手順（[_lib/high-review.md](../../../.claude/commands/_lib/high-review.md)）およびハーネスのアダプタ（[ADR-0055](0055-harness-independent-commands.md)）が持つ。
+仕様は [0081 要件定義書](../../tasks/0081_implementation_model_choice/01_requirements.md)、[0081 設計書](../../tasks/0081_implementation_model_choice/02_architecture.md)、[0120 要件定義書](../../tasks/0120_harness_independent_commands/01_requirements.md) の F-003・F-004・F-008、[0143 要件定義書](../../tasks/0143_fixpr_routing/01_requirements.md) の F-001・F-005・F-006、および値・読み替え・ハーネス別のモデル対応表を定める [_context.md](../../../.claude/commands/_context.md) が持つ。手順はコマンドの定義（`mkplan2.md`・`mkplan.md`・`runplan.md`・`runpr.md`・`weakreview.md`・`fixpr.md`）と `.claude/commands/_lib/` の上位モデルのレビューの共有手順（[_lib/high-review.md](../../../.claude/commands/_lib/high-review.md)）およびハーネスのアダプタ（[ADR-0055](0055-harness-independent-commands.md)）が持つ。
 
 ### 1. 実装モデル要件の値と読み替え
 
@@ -52,6 +58,13 @@ PR を開いたときの PR レビューはなく、PR レビューは利用者�
     -   **例外:** push の直前の判定（`_lib/task-pr-handoff.md` Part B の `step 2.6`）が救済を走らせた後に、`AFTER_REMEDY` が上位モデルのレビューをやり直してできた直しの commit は、このローカルの CLI レビューにかけ直さず、PR の説明の未レビュー一覧に挙げる。[ADR-0013](0013-review-setup.md) の「例外（push の直前の判定の再チェック）」と同じ扱いである。
     -   **理由:** このローカルの CLI レビューを 1 回だけ置く形を保つためと、`origin/main` の merge の後に走らせ直すと、merge の前の commit まで再レビューの範囲に入るためである（[0114 設計書](../../tasks/0114_fable_record_after_merge/02_architecture.md) の 1.2.2）。
 
+### 3. レビュー指摘の直しは実装モデル要件の段に合わせ、上位モデルのレビューをかけない（論点 1・2・3）
+
+-   **選んだもの：** 人のレビューの指摘を直す `/fixpr` は、PR の実装モデル要件に合わせたモデルで走らせる。`high` と `standard+high-review` の PR は上位役割（`high`）のモデルで、`low` の PR は軽量役割のモデル（chief の送り先では OpenCode の DeepSeek V4.1 Flash）で直す。値が読めない PR と値がない PR も、上位役割のモデルで直す。どの PR でも、`/fixpr` の直しに上位モデルのレビューはかけない。具体的な送り先は `_context.md` の送り先の表が持ち、chief がそれに従って `/fixpr` を送る（[ADR-0046](0046-chief-of-staff.md)）。
+-   **理由：** 指摘の判断と直しは、`/fixpr` を走らせるセッションのモデルで行われる。決定の変更として文書を `draft` に戻すか、指摘を `deferred` にするかの判定も同じである。これらを PR の段に見合うモデルで行うためである。`standard+high-review` の PR を上位役割のモデルで直すのは、次の理由による。上位モデルのレビューは PR のすべての commit を範囲とするので、直しのラウンドごとに PR の全体を見直すことになる。`/fixpr` の中に、記録と走らせられないときに止まる仕組みも新しく要る。直しのラウンドは実装より小さいので、上位役割のモデルで直すほうが安く単純である（[0143 要件定義書](../../tasks/0143_fixpr_routing/01_requirements.md)「要件定義の際に決めたこと（2026-12-01）」）。
+-   **手で実行したときの案内：** `/fixpr` を直接実行したときは、PR の区分と推奨のエージェントとモデルを示し、Claude Code ではセッションのモデルが合っているかも示して、止めずに続ける。`/runpr` の中で走るときは示さない。
+    -   **理由：** 止めないのは、`/runplan` を合わないモデルで実行しても止めない（決定 1）のと同じく、止めると人がセッションを開き直す手間が増えるためである。`/runpr` の中で示さないのは、`/runpr` のマージ専用化（[#1231](https://github.com/isseis/yt2column/issues/1231)）までは、`/runpr` の中の `/fixpr` が Flash で走る形が意図されたものであり、示しても毎回合わないと言うだけになるためである（同上）。
+
 ## 採らなかった案
 
 以下は、3 段階の構成、値の名前、レビューの時点・条件・モデル検証、および記録の扱いについて比べて採らなかった案と理由である。
@@ -83,6 +96,16 @@ PR を開いたときの PR レビューはなく、PR レビューは利用者�
 -   **実装の記録をステップ ID で書く案:** 記録の後の commit と phase group の外の commit を見落とす（同上）。
 -   **DeepSeek V4.1 Flash など Claude 以外のモデルを 0081 の時点で上位・中間の候補にする案:** 0081 時点では未検証だったため別タスクへ切り出した（0081 要件定義書「要件定義の際に決めたこと（2026-11-10）」）。
 
+### レビュー指摘の直しのモデル（決定 3）
+
+-   **`/fixpr` を PR の種類にかかわらず `/runpr` のモデル（DeepSeek V4.1 Flash）で走らせ続ける案。** 上位役割のモデルが書いた文書や `high` の PR への指摘を、軽量役割のモデルが判断して直すことになる（[0143 要件定義書](../../tasks/0143_fixpr_routing/01_requirements.md)「issue #1232 で決めたこと」）。
+-   **PR を作ったコマンドに、既存の PR の指摘に対応するモードを足す案。** `/fixpr` を振り分けるほうが単純である（同上）。
+-   **`standard+high-review` の PR を標準役割のモデルで直し、直しに上位モデルのレビューをかける案。** 直しのラウンドごとに PR の全体を見直す費用がかかり、`/fixpr` に新しい仕組みが要る（同上「要件定義の際に決めたこと（2026-12-01）」）。
+-   **`standard+high-review` の PR を標準役割のモデルで直し、上位モデルのレビューをかけない案。** 標準役割のモデルの成果物は上位モデルのレビューを受けるという `standard+high-review` の前提を崩す（同上）。
+-   **`/fixpr` 自身はモデルを確かめない案。** 手で実行したときに、合わないモデルで直していることに気づけない（同上）。
+-   **推奨と合わないモデルで直接実行したときに止める案。** 人がセッションを開き直す手間が増える（同上）。
+-   **`/runpr` の中で走るときにも案内を示す案。** `/runpr` の中の `/fixpr` は Flash が意図された形なので、毎回合わないと言うだけになる（同上）。
+
 ## 結果
 
 本決定により、計画書の値とレビュー関門を複数ハーネスで共有できる一方、次の制約と費用が生じる。
@@ -92,6 +115,9 @@ PR を開いたときの PR レビューはなく、PR レビューは利用者�
 -   **上位モデル利用不可時の停止:** そのハーネスの `high` 役割モデルを使えない間（OpenCode で `high` や `standard+high-review` のチェックポイントを走らせた場合を含む）は、上位モデルのレビューを要する PR を開けない。
 -   **旧値と記録行の両読み保守:** 計画書を書くコマンドは新しい 3 値だけを書き、読むコマンドとスクリプトは旧値の表と新旧両方の記録行を読む。旧値の表は、PR がまだ作られていない PR マーカーに旧値を持つ計画書がなくなれば消してよい。
 -   **`low` の PR の品質関門:** `low` の PR は上位モデルのレビューを受けないので、実装の誤りは `/runplan` の中のレビューとローカルの CLI レビューで見つける（[ADR-0013](0013-review-setup.md)）。chief の送り先で OpenCode の DeepSeek V4.1 Flash を使う場合、リポジトリのコードは DeepSeek のサービスへ送られる（[ADR-0046](0046-chief-of-staff.md)）。
+-   **直しの費用:** `high` と `standard+high-review` の PR のレビューの指摘は上位役割のモデルで直すので、Flash で直していたときより費用がかかる。
+-   **送り先の表の直しの行:** 送り先の表の `standard+high-review` の `/fixpr` の行を上位役割でないモデルに変えると、その直しは上位モデルのレビューを受けないまま PR に入る。変えるときは、この決定を見直す。
+-   **`/runpr` の中の `/fixpr`:** `/runpr` のマージ専用化までは、`/runpr` の中で走る `/fixpr` は今のとおり `/runpr` のモデル（Flash）で直す。人が chief で `/fixpr` を送らずに `/runpr` を実行したときは、`high` の PR の指摘も Flash が直す。
 
 ## 経緯
 
@@ -102,3 +128,4 @@ PR を開いたときの PR レビューはなく、PR レビューは利用者�
 - 2026-11-20 PR を開く前の、まだ見ていない commit のローカルの CLI レビューを、Opus のレビューの後、PR を開く直前に 1 回だけ置き、このレビューの直しの commit は Opus のレビューが見ないことにした（[0118 設計書](../../tasks/0118_codex_removal/02_architecture.md)「設計の際に決めたこと（2026-11-20）」）
 - 2026-11-21 実装モデル要件の値を役割名 `high`・`standard+high-review`・`low` に改め、旧値（`opus`・`sonnet+opus-review`・`sonnet` を含む）とハーネス別のモデル対応表を `_context.md` に置いて判定スクリプトが参照することにした。自身のモデルの ID を検証できない Antigravity では `Implementation model:` を書かず、`high` でも `swarm` のモデル固定と返却 JSON 検証で上位モデルのレビューを走らせる。記録行の接頭辞も役割名に改め、新旧両方を読むことにした（[0120 要件定義書](../../tasks/0120_harness_independent_commands/01_requirements.md)「issue #1072 で決めたこと」「要件定義の際に決めたこと（2026-11-21）」）
 - 2026-11-24 push の直前の判定（`step 2.6`）の救済の後に、`AFTER_REMEDY` が上位モデルのレビューをやり直してできた直しの commit は、PR を開く前のローカルの CLI レビューにかけ直さない例外を足した（[0114 設計書](../../tasks/0114_fable_record_after_merge/02_architecture.md)「実装の際に決めたこと（2026-11-24）」、[ADR-0013](0013-review-setup.md)）
+- 2026-12-01 人のレビューの指摘の直し（`/fixpr`）を、実装モデル要件の段に合わせたモデルで行うことにした。`high`・`standard+high-review`・読めない値・値がない PR は上位役割、`low` は軽量役割のモデルで直し、直しに上位モデルのレビューはかけない。`/fixpr` を直接実行したときは推奨のモデルを案内し、止めない（[0143 要件定義書](../../tasks/0143_fixpr_routing/01_requirements.md)「要件定義の際に決めたこと（2026-12-01）」）
