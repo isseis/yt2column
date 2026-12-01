@@ -275,6 +275,25 @@ func print(fset *token.FileSet, n ast.Node) string {
 
 // normalize returns the merge-base body of f with the allowed changes applied.
 func normalize(f *fn) string {
+	fields := fieldRenames[f.name]
+	// renameIdents renames a plain identifier by renames, and a selector's
+	// name by fields; it is an ast.Inspect visitor for the subtrees below.
+	var renameIdents func(n ast.Node) bool
+	renameIdents = func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.Ident:
+			if to, ok := renames[n.Name]; ok {
+				n.Name = to
+			}
+		case *ast.SelectorExpr:
+			if to, ok := fields[n.Sel.Name]; ok {
+				n.Sel.Name = to
+			}
+			ast.Inspect(n.X, renameIdents)
+			return false
+		}
+		return true
+	}
 	ast.Inspect(f.decl.Body, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.CallExpr:
@@ -284,14 +303,14 @@ func normalize(f *fn) string {
 				}
 			}
 		case *ast.SelectorExpr:
-			if to, ok := fieldRenames[n.Sel.Name]; ok {
+			if to, ok := fields[n.Sel.Name]; ok {
 				n.Sel.Name = to
 			}
 			ast.Inspect(n.X, renameIdents)
 			return false
 		case *ast.KeyValueExpr:
 			if id, ok := n.Key.(*ast.Ident); ok {
-				if to, ok := fieldRenames[id.Name]; ok {
+				if to, ok := fields[id.Name]; ok {
 					id.Name = to
 				}
 			} else {
@@ -311,24 +330,6 @@ func normalize(f *fn) string {
 		return true
 	})
 	return print(f.fset, f.decl.Body)
-}
-
-// renameIdents renames a plain identifier by renames; it is an ast.Inspect
-// visitor for the subtrees normalize hands it.
-func renameIdents(n ast.Node) bool {
-	switch n := n.(type) {
-	case *ast.Ident:
-		if to, ok := renames[n.Name]; ok {
-			n.Name = to
-		}
-	case *ast.SelectorExpr:
-		if to, ok := fieldRenames[n.Sel.Name]; ok {
-			n.Sel.Name = to
-		}
-		ast.Inspect(n.X, renameIdents)
-		return false
-	}
-	return true
 }
 
 // lineDiff prints the lines of want and got that are not in the other, in a

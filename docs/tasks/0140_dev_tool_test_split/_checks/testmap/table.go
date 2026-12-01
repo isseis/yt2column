@@ -61,12 +61,12 @@ var renames = map[string]string{
 	"makeDryRun":             "doctestutil.MakeDryRun",
 }
 
-// fieldRenames maps a field name of a moved helper type (docRef) to its name
-// after the move. It applies only to a selector's name and a composite
-// literal's key, never to a plain identifier such as a local variable.
-var fieldRenames = map[string]string{
-	"path":     "Path",
-	"relative": "Relative",
+// fieldRenames maps, for each moved function that reads the fields of a moved
+// helper type (docRef), a field name to its name after the move. It applies
+// only to a selector's name and a composite literal's key in that function,
+// never to a plain identifier such as a local variable.
+var fieldRenames = map[string]map[string]string{
+	"TestInstructionDocPaths": {"path": "Path", "relative": "Relative"},
 }
 
 // rootArgument names the calls that take the repository root as a new second
