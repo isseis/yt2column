@@ -14,6 +14,12 @@
 
 拡張の実行時に読み込むコードは、本リポジトリで書いたものだけとする。npm の依存パッケージは開発用（ビルド・型検査・lint・テスト）に限る。これは、Go のモジュールについての CLAUDE.md「Dependencies」の考え方を拡張にも当てはめたものである（[0007 要件定義書](../../tasks/0007_browser_extension_skeleton/01_requirements.md) F-001）。記事を作る処理は Go のコアを WebAssembly にしたもので共有し、その読み込みには Go のツールチェーンの `wasm_exec.js` が要る（[ADR-0049](0049-wasm-core-sharing.md)）。
 
+**決めることと選択肢：** 0147 で、次の 1 つを決める必要があった。
+
+1.  **開発用のビルドを、ツールバーの上でどう公開用と見分けるか：** 公開用のビルドと開発用のビルドを同じブラウザに読み込むと、どちらもブラウザの既定のアイコンで出て、ツールバーの上で見分けられない（[0147 要件定義書](../../tasks/0147_extension_icons/01_requirements.md) の「背景」）。選択肢は次のとおりである。
+    -   開発用のビルドに、公開用と形と色の違うアイコンを付けるか、名前の印だけで見分けるか。
+    -   開発用のアイコンを、開発用のビルドの成果物にだけ入れるか、両方の成果物に入れて開発用の manifest からだけ参照するか。
+
 ## 決定
 
 -   **ブラウザ拡張は TypeScript で書き、Manifest V3 の拡張とする。** ソース・設定・テストは `extension/` に置く。バックグラウンドの処理は、モジュールとして読む Service Worker で行う。理由は記録されていない。規則は [0007 設計書](../../tasks/0007_browser_extension_skeleton/02_architecture.md) §1.1「設計原則」・§3.8「開発環境」と [CLAUDE.md](../../../CLAUDE.md) の「Extension Commands」にある。
@@ -26,12 +32,25 @@
 
 拡張が要求する Chrome の最小の版は [ADR-0030](0030-minimum-chrome-version.md) が、拡張の表示の言語は [ADR-0029](0029-extension-ui-languages.md) が定める。拡張の権限と、拡張が保存するものは [ADR-0010](0010-extension-stores-nothing.md) が、起動の経路は [ADR-0008](0008-launch-path.md) が、脅威モデルは [ADR-0006](0006-threat-model.md) が定める。
 
+### 1. 開発用のビルドに公開用と形と色の違うアイコンを付け、開発用の成果物にだけ入れる（論点 1）
+
+-   **選んだもの：** 開発用のビルドのアイコンは、公開用（角丸のスクエアの UI Blue 系）と違う、角を面取りした八角形の Amber 系とする。開発用のアイコンは開発用のビルドの成果物（`extension/dist-dev/`）にだけ入れ、公開用のビルドの成果物（`extension/dist/`）には入れない。開発用のアイコンを開発用のビルドにだけ入れる仕組みは、0147 の設計で決める。
+-   **理由：** 両方を同じブラウザに読み込んだとき、ツールバーの上で色に頼らずに見分けるためである。公開用の成果物に開発用のアイコンを入れないことは、issue #1161 が決めた（[0147 要件定義書](../../tasks/0147_extension_icons/01_requirements.md) の「issue #1161 で決めたこと」）。
+-   **食い違い：** 今のビルド（`extension/scripts/build.ts`）、成果物の検査（`extension/scripts/check-dist.ts`）、[development.md](../guides/development.md) の「開発用のビルド」の節は、どちらのビルドにもアイコンを持たない。決定に合わせるのは [#1161](https://github.com/isseis/yt2column/issues/1161) である。
+
 ## 採らなかった案
 
 -   **バンドラ（esbuild・Vite など）を使う。** 実行時に読み込む依存パッケージがないので、まとめる対象がなく、`tsc` の 1 対 1 の出力で足りる（[0007 設計書](../../tasks/0007_browser_extension_skeleton/02_architecture.md) §3.8）。また、esbuild などはインストール時にバイナリを取得する。依存パッケージのインストール時のスクリプトを実行しない方針に合わないことも、使わない理由の 1 つである（[0007 設計書](../../tasks/0007_browser_extension_skeleton/02_architecture.md) §5.2）。
 -   **Chrome と Brave 以外のブラウザ（Firefox・Safari・Edge など）も対象にする。** [0007 要件定義書](../../tasks/0007_browser_extension_skeleton/01_requirements.md) §2.3 は、Edge は Chromium 系なので動作する可能性があるが確認しない、と述べる。ほかの理由は記録されていない。Firefox は Manifest V3 の Service Worker の扱いが異なるので、対応するにはエントリポイントと manifest を分ける必要がある（[0007 設計書](../../tasks/0007_browser_extension_skeleton/02_architecture.md) §9）。
 -   **ホストの manifest の置き場所を任意に指定する手段（`--manifest-dir`）を設け、Chrome と Brave 以外の Chromium 系のブラウザ（Beta・Canary・Chromium・Edge など）でもホストを使えるようにする。** 手動で確認していないブラウザ向けの手段を、確かめないまま提供しないためである（[0026 設計書](../../tasks/0026_native_messaging_relay/02_architecture.md) §3.6）。
 -   **manifest の `key` を除く。** 読み込んだディレクトリごとに ID が変わり、ワークツリーを替えるたびに API キーを入れ直すことになる（[0090 設計書](../../tasks/0090_extension_only_architecture/02_architecture.md)「設計の際に決めたこと（2026-11-12）」）。
+
+### 開発用のビルドのアイコン（決定 1）
+
+以下の出典は、いずれも [0147 要件定義書](../../tasks/0147_extension_icons/01_requirements.md) の「背景」と「issue #1161 で決めたこと」である。
+
+-   **名前の印だけで見分ける：** ツールバーの上では、どちらも同じアイコンで出て、見分けられない。
+-   **両方の成果物に入れ、開発用の manifest からだけ参照する：** 理由は記録されていない。
 
 ## 結果
 
