@@ -1131,4 +1131,4 @@ flowchart TD
 
 - 2026-11-30 承認（isseis、#1237）
 - 2026-12-01 セッション中の再承認：PR-3 で失敗しえなくなったテストと重なるテストのケースを消すこと、実行の名前に乱数を足すこと、Antigravity のワークツリーで起動スクリプトを昇格して走らせることを決めた（isseis、#1251）
-- 2026-12-01 セッション中の再承認：PR-4 で、`chief` の `Requirement`・`RequirementReading` を `planmarker` の型に置き換えず、モデルの振り分けの分類として残すことを決めた（isseis、#未記入）
+- 2026-12-01 セッション中の再承認：PR-4 で、`chief` の `Requirement`・`RequirementReading` を `planmarker` の型に置き換えず、モデルの振り分けの分類として残すことを決めた（isseis、#1259）
