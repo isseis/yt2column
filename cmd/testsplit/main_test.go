@@ -87,7 +87,7 @@ func TestRunUsage(t *testing.T) {
 }
 
 func TestRunClassify(t *testing.T) {
-	t.Run("writes_outputs_then_logs", func(t *testing.T) {
+	t.Run("writes_outputs_and_log", func(t *testing.T) {
 		dir := t.TempDir()
 		f := &fakeRepo{result: testsplit.Result{Jobs: testsplit.Jobs{Dev: true}, Reason: testsplit.ReasonNone}}
 		code, stdout, stderr := runTool(classifyArgs(dir), f)
@@ -103,6 +103,29 @@ func TestRunClassify(t *testing.T) {
 		}
 		if want := "testsplit: product=false dev=true reason=none\n"; len(stdout) < len(want) || stdout[:len(want)] != want {
 			t.Errorf("log = %q, want it to start with %q", stdout, want)
+		}
+	})
+
+	t.Run("classified_failure_exits_zero", func(t *testing.T) {
+		dir := t.TempDir()
+		code, _, stderr := runTool(classifyArgs(dir), &fakeRepo{result: testsplit.Result{Reason: testsplit.ReasonTimeout}})
+		data, err := os.ReadFile(filepath.Join(dir, "result"))
+		if code != exitOK || stderr != "" || err != nil || string(data) != "product=true\ndev=true\nreason=timeout\n" {
+			t.Errorf("run = %d, %q, result %q, %v; want 0 and both jobs", code, stderr, data, err)
+		}
+	})
+
+	t.Run("old_result_not_removable", func(t *testing.T) {
+		// A non-empty directory at the result path cannot be removed; the
+		// repository must not be asked.
+		dir := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(dir, "result", "keep"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		f := &fakeRepo{result: testsplit.Result{Reason: testsplit.ReasonNone}}
+		code, stdout, stderr := runTool(classifyArgs(dir), f)
+		if code != exitFailure || stdout != "" || stderr != "testsplit: the output files could not be written\n" || len(f.bases) != 0 {
+			t.Errorf("run = %d, %q, %q, Classify calls %d; want %d, the write failure line, and no call", code, stdout, stderr, len(f.bases), exitFailure)
 		}
 	})
 

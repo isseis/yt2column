@@ -251,6 +251,8 @@ func TestClassifyTempRepo(t *testing.T) {
 		})
 	}
 
+	// The plan asks for the log line of a path git really wrote with a
+	// control character, end to end; TestClassifyLog pins the form.
 	t.Run("log_quotes_control_characters", func(t *testing.T) {
 		base := r.commit(r.root, nil)
 		head := r.commit(base, map[string]*string{"internal/do/x\ny.txt": new("y")})

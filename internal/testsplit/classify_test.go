@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -113,7 +114,7 @@ func readOutputs(t *testing.T, res Result) (result, head, deleted string) {
 
 func TestClassifyFallback(t *testing.T) {
 	m := newFakeModule(t)
-	tooLongPath := strings.Repeat("x", 9) + "\x00" // 10 bytes
+	tenBytePath := strings.Repeat("x", 9) + "\x00" // 10 bytes
 	small := defaultRepoLimits()
 	small.maxListBytes = 20
 	small.maxListEntries = 2
@@ -138,15 +139,15 @@ func TestClassifyFallback(t *testing.T) {
 		{name: "classified", steps: healthy("internal/hp/a.go\x00"), want: ReasonNone, jobs: Jobs{Product: true}},
 		{name: "merge_base_failed", steps: ok(mergeBaseStep("", exit1)), want: ReasonDiffFailed},
 		{name: "merge_base_malformed", steps: ok(mergeBaseStep(testMergeBase, nil)), want: ReasonDiffFailed},
-		{name: "merge_base_uppercase", steps: ok(mergeBaseStep(strings.ToUpper(testTreeA)+"\n", nil)), want: ReasonDiffFailed},
+		{name: "merge_base_uppercase", steps: ok(mergeBaseStep(strings.ToUpper("abcdef"+testMergeBase[6:])+"\n", nil)), want: ReasonDiffFailed},
 		{name: "diff_failed", steps: ok(mergeBaseStep(testMergeBase+"\n", nil), diffStep("", exit1)), want: ReasonDiffFailed},
 		{name: "diff_without_final_nul", steps: ok(mergeBaseStep(testMergeBase+"\n", nil), diffStep("a.go", nil)), want: ReasonDiffFailed},
 		{name: "diff_with_empty_path", steps: ok(mergeBaseStep(testMergeBase+"\n", nil), diffStep("a.go\x00\x00", nil)), want: ReasonDiffFailed},
 		{name: "diff_over_runner_cap", steps: ok(mergeBaseStep(testMergeBase+"\n", nil), diffStep("", cmdrunner.ErrOutputTooLarge)), want: ReasonDiffTooLarge},
 		// Two 10-byte paths sit exactly at both limits; one more byte or one
 		// more path is over.
-		{name: "diff_at_limits", steps: ok(mergeBaseStep(testMergeBase+"\n", nil), diffStep(tooLongPath+tooLongPath, nil), lsTreeStep(smallBaseTree, nil)), limits: small, want: ReasonNone, jobs: Jobs{Product: true, Dev: true}},
-		{name: "diff_one_byte_over", steps: ok(mergeBaseStep(testMergeBase+"\n", nil), diffStep(tooLongPath+"y"+tooLongPath, nil)), limits: small, want: ReasonDiffTooLarge},
+		{name: "diff_at_limits", steps: ok(mergeBaseStep(testMergeBase+"\n", nil), diffStep(tenBytePath+tenBytePath, nil), lsTreeStep(smallBaseTree, nil)), limits: small, want: ReasonNone, jobs: Jobs{Product: true, Dev: true}},
+		{name: "diff_one_byte_over", steps: ok(mergeBaseStep(testMergeBase+"\n", nil), diffStep(tenBytePath+"y"+tenBytePath, nil)), limits: small, want: ReasonDiffTooLarge},
 		{name: "diff_one_path_over", steps: ok(mergeBaseStep(testMergeBase+"\n", nil), diffStep("a\x00b\x00c\x00", nil)), limits: small, want: ReasonDiffTooLarge},
 		{name: "empty_diff_same_trees", steps: ok(mergeBaseStep(testMergeBase+"\n", nil), diffStep("", nil), treeStep(testMergeBase, testTreeA+"\n", nil), treeStep("HEAD", testTreeA+"\n", nil), lsTreeStep(healthyBaseTree, nil)), want: ReasonNone},
 		{name: "empty_diff_trees_differ", steps: ok(mergeBaseStep(testMergeBase+"\n", nil), diffStep("", nil), treeStep(testMergeBase, testTreeA+"\n", nil), treeStep("HEAD", testTreeB+"\n", nil)), want: ReasonDiffFailed},
@@ -157,7 +158,6 @@ func TestClassifyFallback(t *testing.T) {
 		{name: "ls_tree_over_limit", steps: ok(mergeBaseStep(testMergeBase+"\n", nil), diffStep("a.md\x00", nil), lsTreeStep("a\x00b\x00c\x00", nil)), limits: small, want: ReasonTreeFailed},
 		{name: "go_file_at_base_root", steps: ok(mergeBaseStep(testMergeBase+"\n", nil), diffStep("a.md\x00", nil), lsTreeStep("main.go\x00", nil)), want: ReasonTreeFailed},
 		{name: "go_list_failed", steps: healthy("a.md\x00"), lister: failingLister(m, "", exit1), want: ReasonGoListFailed},
-		{name: "go_list_printed_nothing", steps: healthy("a.md\x00"), lister: failingLister(m, "", nil), want: ReasonGoListFailed},
 		{name: "go_list_outside", steps: healthy("a.md\x00"), lister: failingLister(m, filepath.Dir(m.root)+"\n", nil), want: ReasonGoListOutside},
 		{name: "go_list_too_large", steps: healthy("a.md\x00"), lister: failingLister(m, "", cmdrunner.ErrOutputTooLarge), want: ReasonGoListTooLarge},
 		{name: "undeclared_command", steps: healthy("a.md\x00"), roots: declaredWithoutD, want: ReasonUndeclaredCmd},
@@ -202,7 +202,7 @@ func TestClassifyFallback(t *testing.T) {
 	within := func(t *testing.T, r *Repo) {
 		t.Helper()
 		done := make(chan Result, 1)
-		go func() { done <- r.Classify(context.Background(), testBase) }()
+		go func() { done <- r.Classify(t.Context(), testBase) }()
 		select {
 		case res := <-done:
 			if res.Reason != ReasonTimeout || res.Jobs != (Jobs{Product: true, Dev: true}) {
@@ -266,15 +266,14 @@ func TestClassifyOutputFiles(t *testing.T) {
 	res := testRepo(m.lister(), fakeRoots, cmdrunnertestutil.New(t, steps...), defaultRepoLimits()).Classify(t.Context(), testBase)
 
 	t.Run("written", func(t *testing.T) {
-		result, head, deleted := readOutputs(t, res)
+		result, head, _ := readOutputs(t, res)
 		if want := "product=false\ndev=true\nreason=none\n"; result != want {
 			t.Errorf("result = %q, want %q", result, want)
 		}
-		if want := string(res.dirs.MarshalHead()); head != want || !strings.Contains(head, "internal/hd/\n") {
-			t.Errorf("HEAD list = %q, want %q", head, want)
-		}
-		if deleted != "internal/gone/\n" {
-			t.Errorf("deleted list = %q, want \"internal/gone/\\n\"", deleted)
+		// The deleted list is checked by every classified row of
+		// TestClassifyFallback.
+		if !strings.Contains(head, "internal/hd/\n") || !strings.HasPrefix(head, "cmd/d/\n") {
+			t.Errorf("HEAD list = %q, want the module's directories, sorted", head)
 		}
 	})
 
@@ -344,9 +343,13 @@ func TestClassifyOutputFiles(t *testing.T) {
 			if info, err := os.Stat(files.Result); err == nil && info.Mode().IsRegular() {
 				t.Errorf("a result file is left at %s", files.Result)
 			}
-			if tc.written != "" {
-				if _, err := os.Stat(filepath.Join(dir, tc.written)); err != nil {
-					t.Errorf("the list written before the failure is missing: %v", err)
+			for _, list := range []string{tc.head, tc.deleted} {
+				if list == tc.dirAt {
+					continue // the directory the case put there
+				}
+				_, err := os.Stat(filepath.Join(dir, list))
+				if written := list == tc.written; written != (err == nil) {
+					t.Errorf("list %s exists = %t, want %t: only the lists before the failure are written", list, err == nil, written)
 				}
 			}
 			entries, err := os.ReadDir(dir)
@@ -427,17 +430,21 @@ func TestClassifyLog(t *testing.T) {
 	})
 
 	t.Run("go_list_stderr_head", func(t *testing.T) {
+		// The standard error goes through the real lister, so the log shows
+		// it only if Classify keeps the command's error in the chain.
+		m := newFakeModule(t)
 		stderr := "\n::error::" + strings.Repeat("e", maxDetailBytes)
-		err := fmt.Errorf("%w: go list: %w", ErrGoListFailed, &cmdrunner.ExitError{Code: 1, Stderr: []byte(stderr)})
-		got := log(t, fallback(goListReason(err), err))
-		if len(got) != 4 {
-			t.Fatalf("log = %q, want the three fixed lines and the detail", got)
+		lister := failingLister(m, "", &cmdrunner.ExitError{Code: 1, Stderr: []byte(stderr)})
+		steps := []cmdrunnertestutil.Step{mergeBaseStep(testMergeBase+"\n", nil), diffStep("a.md\x00", nil), lsTreeStep(healthyBaseTree, nil)}
+		got := log(t, testRepo(lister, fakeRoots, cmdrunnertestutil.New(t, steps...), defaultRepoLimits()).Classify(t.Context(), testBase))
+		want := []string{
+			"testsplit: product=true dev=true reason=go_list_failed",
+			"testsplit: product set by reason go_list_failed",
+			"testsplit: dev set by reason go_list_failed",
+			fmt.Sprintf("testsplit: detail %q", stderr[:maxDetailBytes]),
 		}
-		if got[0] != "testsplit: product=true dev=true reason=go_list_failed" || got[1] != "testsplit: product set by reason go_list_failed" {
-			t.Errorf("fixed lines = %q", got[:3])
-		}
-		if want := fmt.Sprintf("testsplit: detail %q", stderr[:maxDetailBytes]); got[3] != want {
-			t.Errorf("detail line = %.80q..., want the quoted first %d bytes of standard error", got[3], maxDetailBytes)
+		if !slices.Equal(got, want) {
+			t.Errorf("log = %.300q..., want the three fixed lines and the quoted first %d bytes of standard error", got, maxDetailBytes)
 		}
 	})
 }

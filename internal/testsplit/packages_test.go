@@ -56,6 +56,7 @@ func TestPackagesCommand(t *testing.T) {
 			if !errors.Is(err, ErrEmptyPackageList) || got != nil {
 				t.Errorf("Packages(%v, %s) = %q, %v, want ErrEmptyPackageList", tc.side, tc.goos, got, err)
 			}
+			// The wording is the standard-error contract of the make targets.
 			if line := PackagesFailureLine(err); line != "testsplit: the job's package list is empty" {
 				t.Errorf("failure line = %q", line)
 			}
