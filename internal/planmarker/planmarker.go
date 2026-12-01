@@ -720,10 +720,10 @@ func ClassifyRequirement(r Reading) RequirementKind {
 
 // progressLike is any checkbox line with the label of the created or the
 // merged checkbox, its spaces loosened (a quote, a numbered list, a
-// full-width blank). Where a PR's progress is read, such a line that
-// ReadCheckbox does not read makes the plan unreadable rather than read as no
-// checkbox.
-var progressLike = regexp.MustCompile(`^[ \t>]*(?:[-*+]|[0-9]+[.)])[ \t\x{3000}]*\[[^\]]*\][ \t\x{3000}]*(?:` +
+// full-width blank, before the bullet included). Where a PR's progress is
+// read, such a line that ReadCheckbox does not read makes the plan unreadable
+// rather than read as no checkbox.
+var progressLike = regexp.MustCompile(`^[ \t>\x{3000}]*(?:[-*+]|[0-9]+[.)])[ \t\x{3000}]*\[[^\]]*\][ \t\x{3000}]*(?:` +
 	looseLabel(checkboxPRCreated) + `|` + looseLabel(checkboxPRMerged) + `)`)
 
 // looseLabel returns label as a regular expression in which each space
@@ -771,18 +771,14 @@ func (p Progress) PRs() []PRProgress { return append([]PRProgress(nil), p.prs...
 
 // CreatedLines returns the number of created checkboxes the progress was read
 // from: for a plan without markers, 0 until its single-PR record exists and 1
-// after; for a plan with markers, one per marker. For a plan without markers
-// it is the reading the routing decision of /fixpr uses: any created line, even
-// an unchecked one, means the plan's single PR was created. NextUncreated
-// keeps chief's /runpr reading instead, which differs only for a record whose
-// created box is unchecked.
+// after; for a plan with markers, one per marker.
 func (p Progress) CreatedLines() int { return p.createdLines }
 
 // NextUncreated returns the target of the first PR whose created checkbox is
 // neither checked nor skipped: the next PR marker, or, for a plan without
-// markers, single while its single-PR record is absent or unchecked (see
-// CreatedLines for the reading that counts lines instead). ok is false when
-// every PR is created.
+// markers, single while its single-PR record is absent or its created box is
+// unchecked (a plan written with the record's unchecked lines in its
+// checklist). ok is false when every PR is created.
 func (p Progress) NextUncreated() (Target, bool) {
 	for _, pr := range p.prs {
 		if !pr.created {

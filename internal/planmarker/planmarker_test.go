@@ -436,8 +436,8 @@ func TestPlanFormRejects(t *testing.T) {
 
 	plans := rejectedPlans(t)
 	// Guards the "%%%" split: a lost or merged case changes the count.
-	if len(plans) != 10 {
-		t.Fatalf("progress_rejects.txt has %d cases, want 10", len(plans))
+	if len(plans) != 12 {
+		t.Fatalf("progress_rejects.txt has %d cases, want 12", len(plans))
 	}
 	for name, plan := range plans {
 		t.Run(name, func(t *testing.T) {

@@ -57,3 +57,14 @@
 
 1. [x] PR を作成した: https://github.com/example/repo/pull/41
 1. [ ] PR がマージされた
+%%% look-alike checkbox indented by a full-width space in a marker
+### PR-1 作成ポイント: a
+
+- [ ] PR を作成した
+- [ ] PR がマージされた
+　- [x] PR を作成した: https://github.com/example/repo/pull/41
+%%% look-alike checkbox indented by a full-width space in a plan without markers
+## 6. 実装チェックリスト
+
+　- [x] PR を作成した: https://github.com/example/repo/pull/41
+　- [ ] PR がマージされた
