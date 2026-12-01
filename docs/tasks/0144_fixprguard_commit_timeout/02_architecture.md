@@ -210,10 +210,10 @@ func (w *Worktree) gitWithin(ctx context.Context, timeout time.Duration, rule st
 - **`finish` の節（ガイド 166-184 行目）:** 次を書く（AC-06）。
   1. `make fmt`・`make test`・`make lint` の各ターゲットの制限時間は 30 分である。`git commit` は pre-commit フック（テストと lint）を実行するので、専用の 30 分の制限時間で実行する。
   2. `git commit` 以外の `git` 呼び出しの制限時間は 2 分である。
-  3. `git commit` が時間切れになったときの扱い。git の状態が基準値と一致し `git reset` が成功すれば、`git-failed`（標準エラーの診断は `commit timed out`）で止まり、stage を取り消して作業ツリーの変更を残す。`git reset` が失敗した場合も `git-failed` で止まる。基準値と一致しない場合（`git-state-changed`）と、比較そのものが失敗した場合（`git-failed`）は、stage を取り消さない。
+  3. `git commit` が時間切れになったときの扱い。git の状態が基準値と一致し `git reset` が成功すれば、`git-failed`（標準エラーの診断は `commit timed out`）で止まり、stage を取り消して作業ツリーの変更を残す。`git reset` が失敗した場合も `git-failed` で止まる。基準値と一致しない場合（`git-state-changed`）と、比較そのものが失敗した場合（`git-failed`）は、stage を取り消さない。ただし、post-commit フックが止まった場合などには、`git` が commit を作り `HEAD` を進めた後で時間切れにより止められることがある。この比較は `HEAD` を比べないので、`git reset` は残った commit に対して成功し、作業ツリーは変更のない状態に見える。そのため、`commit timed out` で止まった後も、5 項と同じ方法で commit が残っていないことを確かめ、残っていれば同じく取り消す。
   4. 時間切れで止めるのは `git` だけで、フックが起動したプロセスは動き続けることがある。作業ツリーを確かめたり片付けたりする前に、フックのプロセスが残っていないことを確かめる（5 章の残余リスク）。
   5. `finish` が外から止められた場合（呼び出し元の制限時間など）は、`git commit` とフックのプロセスが残って動き続け、後から commit を作ることがある。まず、それらのプロセスが終わったことを確かめる。そのうえで、stage が残っていないことと、`finish` が commit を作っていないことを確かめる。commit を作ったかどうかは、`/fixpr` が停止の後にするのと同じく（`.claude/commands/fixpr.md:877-880`）、`HEAD` を基準値の commit と比べ、最新の commit の件名をラウンドの件名と比べて見分ける。リモートのブランチより先に進んだ commit の数では見分けない。上流のブランチがないと数が出ず、push していない正当な commit も数に入るからである。残っていれば、作業ツリーの変更を残したまま取り消してからやり直す。取り消しの具体的なコマンドは実装計画で決める（4 章、5 章）。
-- **8 章の表の `git-failed` の行（ガイド 685 行目）:** 対処に、`commit timed out` で止まった後は変更が作業ツリーに残っており、次の `begin` が `dirty-work-tree` で止まることと、その片付け方を足す。本タスクのきっかけの事故（要件書の背景）で、利用者が手で片付けた状況にあたる。
+- **8 章の表の `git-failed` の行（ガイド 685 行目）:** 対処に、`commit timed out` で止まった後は、ふつうは変更が作業ツリーに残っており、次の `begin` が `dirty-work-tree` で止まることと、その片付け方を足す。本タスクのきっかけの事故（要件書の背景）で、利用者が手で片付けた状況にあたる。あわせて、`git` が commit を作った後で止められた場合は作業ツリーに変更が残らず、次の `begin` が止まらずにその検証されていない commit を基準値に取り込むことと、そのため `finish` の節の 3 項と 5 項の方法で commit が残っていないことを確かめることを足す。
 - `build-checks-failed` の行には制限時間を書き足さない。`finish` の節に 30 分を書けば足り、行の条件（どのターゲットが失敗したか）は変わらないからである。
 
 ## 4. エラーハンドリング設計
@@ -229,6 +229,7 @@ func (w *Worktree) gitWithin(ctx context.Context, timeout time.Duration, rule st
 | 30 分以内にフックが失敗した（今と同じ） | `ErrGitFailed`（`commit failed`。出力が 64 MiB を超えたときは `commit output over the cap`） | 上の 4 行と同じ分岐 | 上の 4 行と同じ |
 | `finish` のプロセスが外から止められた | なし（`fixprguard` は何も出力しない） | なし | 残ることがある。`git` のプロセスが残って commit を作ることもあり、その commit は `checkCommit` を通っていない |
 
+- 表の時間切れの行の「stage」の列は index の扱いである。`git` が commit を作り `HEAD` を進めた後で時間切れにより止められた場合も、`undoStage` の `CheckState` は `HEAD` を比べないので（`worktree.go:447-453`）、1 行目の経路で `git reset` が成功し、残った commit は取り消されない。その commit は `checkCommit` を通っておらず、作業ツリーが変更のない状態に見えるので、次の `begin` が基準値に取り込む。`undoStage` は変えず（AC-04）、ガイドに確かめ方と片付け方を書く（3.4 節）。
 - 停止の種類は `StopKind`（`internal/fixprguard/errors.go:114`）が決める。`ErrGitStateChanged` を `ErrGitFailed` より先に調べるので（`errors.go:124-125,142-143`）、2 行目は `git-state-changed` になる。CLI は標準エラーにエラーの文字列を書き、終了コード `1` で止まる（`cmd/fixprguard/main.go:347-359`）。`errors.Join` で結んだエラーの文字列は改行で区切られるので、表の 2 行目と 4 行目の診断は 2 行になる。
 - `gitFailure` は `git` の標準エラーを捨てる（`gitstate.go:463-471`）。そのため、フックが失敗したときの診断は `commit failed` だけで、どのフックかは分からない。これは今と同じである。制限時間が延びると、フックの失敗が時間切れより先に起きやすくなり、この診断を見る機会が増える。
 - 表の最後の行（`finish` が外から止められる場合）の状況は今も起こりうるが、起こりうる時間が長くなる。
@@ -249,6 +250,7 @@ func (w *Worktree) gitWithin(ctx context.Context, timeout time.Duration, rule st
   - フックがハングしたとき、`finish` が `git-failed` で止まるまでの最大の待ち時間が 2 分から 30 分に延びる（`make` の各ターゲットと同じ上限）。
   - 時間切れで止めるのは直接の子プロセスの `git` だけである（`git` 用の runner はプロセスグループを使わない。`cmd/fixprguard/main.go:208`、`internal/cmdrunner/runner.go:143-156` の `runDirect` は直接の子だけを止める）。フックが起動した子孫のプロセス（後に続くフックを含む）は、止めた後も動き続けうる。それらは `undoStage` の比較の後に作業ツリーを書き換えたり、`git reset` と競合して失敗させたりしうる。これは 2 分の今も同じであり、本タスクでは変えない（要件書 4.2 節）。ガイドで、片付けの前にフックのプロセスが残っていないことを確かめるよう書く（3.4 節）。
   - commit の途中で `finish` が外から止められると、stage が残ったり、検証されていない commit がローカルに残ったりしうる（4 章の最後の行）。利用者が片付けずに次のラウンドに進むと、その commit は次のラウンドの push に含まれうる。ガイドで片付け方を書く（3.4 節）。
+  - `git commit` が commit を作った後で時間切れにより止められると、`undoStage` は `HEAD` を比べないので、`git-failed` で止まっても検証されていない commit がローカルに残りうる（4 章の注記）。これは 2 分の今も同じである。`undoStage` に `HEAD` の比較を足すことは、時間切れの振る舞いを現行のまま保つ AC-04 の範囲を超えるので、本タスクでは行わない。ガイドで、`commit timed out` で止まった後も commit が残っていないことを確かめるよう書く（3.4 節）。
   - 脅威の構成は変わらないので、脅威モデルの図は省く。
 
 ## 6. 処理フロー詳細
