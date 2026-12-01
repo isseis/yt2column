@@ -44,21 +44,27 @@
   - `cmd/fixprguard/docs_test.go` の `TestDocumentedInvocationsParse`（`:345`）は `fixpr.md` 内の `fixprguard` 呼び出し集合を `want` で明示し、`checkDocumentedReviewer`（`:291-306`）が `mentions` のプレースホルダー形（`--observed-bot <observed-bot> --request "<accepted-request>"`）を検査する。
   - `cmd/yt2column/fixpr_docs_test.go` の `TestFixprguardCallSites`（`:257-289`）は各フェーズ見出し配下の `fixprguard` 呼び出しを検査し、`TestRemovedCommandLiterals`（`:843`）は各フェーズ見出し配下の `git push` 禁止を検査する。PR-3 で `fixprPhase0` を追加し、Phase 0 の `interaction-limits`・`mentions` 呼び出し箇所と `git push` 禁止を両テストへ登録する。
 - **`chief` の既存構造とテスト:**
-  - `internal/chief/records.go:29` の `Protocol` は現在 `10`。PR-6 で `main` の値 + 1 に引き上げ、`chief.md` のすべての `--protocol` と `docs/dev/guides/chief_guide.md` の 2 章の表を同じ値にそろえる（`cmd/chief/docs_test.go` の `TestGuideProtocolMatchesTool`・`TestDocumentedProtocolMatches` が照合する）。PR-4（単体テスト付きの内部ヘルパ追加）および PR-5（表示側のみの `/fixpr` 認識追加で、条件側 `LaterInput` は従来の未認識時と同一挙動）は約束も副作用の条件も変えないため、`docs/dev/chief_architecture.md` §4.4 に従いプロトコル番号は上げない。
+  - `internal/chief/records.go:29` の `Protocol` は現在 `10`。PR-6 で `main` の値 + 1 に引き上げ、`chief.md` のすべての `--protocol` と `docs/dev/guides/chief_guide.md` の 2 章の表を同じ値にそろえる（`cmd/chief/docs_test.go` の `TestGuideProtocolMatchesTool`・`TestDocumentedProtocolMatches` が照合する）。PR-4（単体テスト付きの内部ヘルパ追加）および PR-5（表示側のみの `/fixpr` 認識追加。`LaterInput` に加えて `conflictSender.anyMergemainRunning`（`internal/chief/conflict.go:506-523`）も条件側のコマンドを読むため、自動送信とリセットの条件は従来と同一挙動を保つ）は約束も副作用の条件も変えないため、`docs/dev/chief_architecture.md` §4.4 に従いプロトコル番号は上げない。
   - `internal/chief/runner.go:91-128` の `Commands.run` は `MaxOutput: commandMaxOutput`（`4 << 20`）を固定で使っているため、PR-4（ステップ 3-1）で `fixprroute.GitRunner` の呼び出しごとの `maxOutput` を渡せる git 実行経路を追加する。`Makefile:10,395` の `golangci-lint` と `deadcode` はどちらも `-tags test,integration`（`deadcode` は `-test` 付き）で実行されるため、PR-4 の単体テストから新設関数を呼び出すことで独立してグリーンゲートを通過できる。
   - `internal/chief/detail.go:29` の `prViewFields` に現在 `baseRefName` は含まれない。`internal/chief/testdata/gh/pr-view-*.json` にも `baseRefName` はないが、すべてのテストが `internal/chief/detail_test.go:31-46` の `viewOf` 経由で読み込んでいるため、`viewOf` で `baseRefName`（既定 `"main"`）を設定すれば実サンプルファイル自体は変更せずに済む。
   - `internal/chief/records.go:782-789,925-931` の `SendRecord` は `PR` / `Head` を `Kind == "mergemain"` 専用として検証している。`/fixpr` の送信根拠（設計書 §3.7.3）は `SendRecord` に専用の省略可能フィールド（`Fixpr *FixprSendRecord`, `json:"fixpr,omitempty"`）として追加し、`Kind == "fixpr"` のときだけ必須とする形にすれば、`/mergemain` の `PR` / `Head` の不変条件と削除除外規則（`ClearRecords` や終了済み送信記録の片付け（`sendKeepAge = 25 分`、`internal/chief/records.go:1019-1026`））に影響しない。
   - `internal/chief/test_helpers.go` の `recordingRunner.Run`（`:490-497`）は `git` 引数の先頭から `cmdrunner.GitHardening()`（`--no-replace-objects` を含む、`internal/cmdrunner/git.go:22`）を 1 回だけ剥がして `readOnlyCommands`（`:240`）と `isReadOnly`（`:531-546`）に照合する。`isReadOnly` は `git grep` の緩いプレフィックスを禁じている。PR-4（ステップ 3-1）で、`fixprroute` の git 呼び出し（先頭の `--no-replace-objects` 重複回避または明示的な一致、`git grep -F` の固定形、`merge-base --all`、`diff --name-status -z --no-renames` など）、`chief` 自身の worktree 検査（`git ls-files -v -z`）、および GraphQL スレッド問い合わせ（`internal/chief/issue_test.go:407` の `TestRecorderPassesOnlyTheFixedIssueRead` と同形の固定形検証）を登録する。
   - `internal/chief/autosend.go:177` のマージ後自動送信は `TaskNextKind` のみ、`internal/chief/conflict.go:537-542` のコンフリクト自動送信は `CommandMergemain` のみを作る。
-  - `internal/chief/running.go:174-185,229-230,280-286` の `paneRunning` は現在 1 つの `input LaterInput` フィールドを表示側と条件側の両方で共用しており、`readRunningCommand` のテストは `internal/chief/screen_test.go:866,908` にある。
+  - `internal/chief/running.go:174-185,229-230,280-286` の `paneRunning` は現在 1 つの `input LaterInput` フィールドと 1 組の `(cmd, why)` を表示側と条件側（`conflictSender.anyMergemainRunning`、`internal/chief/conflict.go:506-523` を含む）の両方で共用しており、`readRunningCommand` のテストは `internal/chief/screen_test.go:866,908` にある。
   - `internal/chief/construction_test.go:20-35` は非コンストラクタ生成を防ぐ `guardedTypes` を検査する。PR-2（ステップ 1-3）で新設する `internal/fixprroute` の具象型（`CommitID`・`PRFacts`・`Classification`）については同一パッケージ内コンストラクタ強制ガード（`construction_test.go`）を新設する。フェーズ 3 では `internal/chief` にディスパッチ用の新しい具象値型は増やさない（既存の `CommitID` と `paneinput.Command` / `RouteKey` を再利用し、`FixprOutput`・`FixprSendRecord` は直列化専用の構造体である）ため、`internal/chief/construction_test.go` の `guardedTypes` への追加は不要である。
 - **`_context.md` の他パーサとの非干渉（申し送り H-01）:** `internal/planmarker/planmarker.go:462-466` の `ParseOldValues` は `### PR marker conventions` 内の 2 列の行だけを読み、`internal/decide/harness_mapping.go:108-227` の `parseHarnessMapping` は `### Harness model mapping` 内の 5 列の固定表だけを読む。PR-6（ステップ 3-3）で `### PR marker conventions` の 5 の表に `/fixpr` 列（計 4 列）を足し、`### Command routing` を 12 行に増やしても干渉しないことを、本物の `_context.md` を読む既存テスト（`internal/chief/task_test.go::TestParseOldValues`、`cmd/yt2column/decide_launcher_test.go::TestDecideLauncherRealDecide`、`cmd/yt2column/review_records_test.go`）で確認する。
 
 ### 1.4 計画の際に決めたこと
 
-アーキテクチャ設計書（[02_architecture.md](02_architecture.md)）で主要な方針・フェーズ順序が確定しており、実装計画段階で利害の分かれる未決定事項はなかった。設計書が計画に委ねた細部（シンボル名、`decide fixpr-route` の出力行、`FixprOutput` の JSON 構造、`SendRecord.Fixpr` フィールド、`internal/fixprroute/construction_test.go` の導入、およびフェーズ 1・フェーズ 3 の PR 分割）は本書 §2・§3 で固定する。
+アーキテクチャ設計書（[02_architecture.md](02_architecture.md)）で主要な方針・フェーズ順序が確定しており、実装計画段階で利害の分かれる未決定事項はなかった。本書では次の 2 種類を §2・§3 で固定する。
 
-**ADR の判断:** ADR なし（本計画で固定した細部はすべて承認済み設計書の範囲内の実装詳細であり、`CLAUDE.md`「Design decisions (ADR)」の大きな決定に当たらない。AC-39・AC-40・AC-40a に係る ADR-0042・ADR-0046・ADR-0015・ADR-0014 の更新は PR #1254 および #1260 で `origin/main` に記録済みである）。
+- **設計書が計画へ委ねた細部:** `internal/fixprroute` のシンボル名（設計書 §3.1.1）、`decide fixpr-route` の標準出力の行順と綴り（§3.3.1）、`FixprOutput` の JSON 項目名と型（§3.6.5）。
+- **計画段階で決めた実装構成と PR 分割:**
+  - `SendRecord` の `/fixpr` 根拠を専用の `Fixpr *FixprSendRecord` フィールドに収め、`internal/fixprroute/construction_test.go` で同一パッケージ内コンストラクタ強制を検査する。
+  - `conflictSender.anyMergemainRunning`（`internal/chief/conflict.go:506-523`）も条件側のコマンド（既存 6 種のみ）を参照するよう分離し、`/fixpr` 実行中にコンフリクト自動送信の挙動が変わらないようにする。
+  - 設計書 §8 が示した 3 フェーズ・3 PR の構成から、レビュー規模とリスク分離のためにフェーズ 1 を PR-1・PR-2 に、フェーズ 3 を PR-4・PR-5・PR-6 に細分化した（計 6 PR）。設計書 §8 の不変条件（フェーズ順序、PR-3 のガードが PR-6 の送信切替より先に `main` に入ること、`_context.md` の 12 行拡張と `routing.go` の同時切替、PR-6 での 1 回のプロトコル番号引き上げ、および PR-5 の `/fixpr` transcript 読み取りと同期した `CLAUDE.md`・`chief_guide.md` §3.1 更新）はすべて維持する。
+
+**ADR の判断:** ADR なし（本計画で固定した細部と PR 細分化はいずれも承認済み設計書の範囲内の実装詳細であり、`CLAUDE.md`「Design decisions (ADR)」の大きな決定に当たらない。AC-39・AC-40・AC-40a に係る ADR-0042・ADR-0046・ADR-0015・ADR-0014 の更新は PR #1254 および #1260 で `origin/main` に記録済みである）。
 
 ---
 
@@ -89,9 +95,9 @@
 
 **レビュー観点**: `internal/tasknaming.BranchMatchesTaskDir` が `chief/task.go` の既存照合規則と完全一致すること / `internal/planmarker` の 3 読み取り関数と拒む形（フェンス・重複番号・`[-]` 扱い） / `internal/chief/task.go` の `ParsePlan`・`NextPR`・`readRequirement` の振る舞い不変
 
-**実装モデル要件**: low
+**実装モデル要件**: high
 
-**判定理由**: 既存の `chief/task.go` の読み取り規則の抽出と、既存プリミティブ上に組む小さな URL 一致補助関数（`FindCreatedURLMatches`）の追加だけであり、上位モデルの判定トリガーに該当しない。
+**判定理由**: ステップ 1-2 がブランチ側の未信頼計画書（`H` の木）に対する URL 一致判定（フェンス除外・`.../pull/41` と `.../pull/410` の区別）および偽の重複 PR マーカー見出しの拒否（AC-10・AC-11 の信頼の境界）を実装し、さらに `chief` のマージ後自動送信を支える `ParsePlan`・`NextPR`・`readRequirement` を組み替えるため（セキュリティゲート要件に該当）。軽いモデルではフェンスや見出しの境界条件・`[-]` 扱いの抜け漏れにより、区分偽装や自動送信の誤動作を招きやすい。
 
 **自動送信**: auto
 
@@ -221,9 +227,10 @@
 
 - [ ] **ステップ 3-2: 作業中のコマンドの読み分け（`CommandFixpr`・表示側と条件側の分離）**
   - `internal/chief/paneinput/paneinput.go` に `CommandFixpr`（`Name() == "fixpr"`）と、条件のタスクのコマンドかを返す `IsConditionTaskCommand() bool`（既存 6 種のみ true）を追加する（`RouteKeys()` と `NewFixpr` は PR-6 で `_context.md` 12 行拡張と同時に追加する）。
-  - `internal/chief/screen_transcript.go` の `readRunningCommand` を、1 回の走査から「表示側（7 コマンド全体 + 後の入力）」と「条件側（`IsConditionTaskCommand()` の 6 コマンド + `/fixpr` を含む後の入力 `LaterInput`）」の 2 つを返す形に更新する（設計書 §3.8.2、AC-24・AC-25）。
-  - `internal/chief/running.go` の `paneRunning`・`runningOfPane`・`runningOf` を表示側の後の入力と条件側の `LaterInput` を分けて保持・参照するよう更新し、`validRunningArg` に `CommandFixpr` の PR 番号検証を追加する。`internal/chief/position.go` の `progressOf` に `CommandFixpr` → `ProgressRunning` を追加する。
-  - `internal/chief/paneinput/paneinput_test.go`・`internal/chief/screen_test.go`・`internal/chief/running_test.go`・`internal/chief/position_test.go`・`internal/chief/conflict_test.go`・`internal/chief/conflict_manual_test.go`・`internal/chief/reset_test.go`・`internal/chief/resetoffer_test.go` を更新・追加し、表示側での `/fixpr <PR>` 表示と、条件側での自動送信・リセット非干渉を検証する。
+  - `internal/chief/screen_transcript.go` の `readRunningCommand` を、1 回の走査から「表示側（7 コマンド全体 + 理由 + 後の入力）」と「条件側（`IsConditionTaskCommand()` の 6 コマンド + 理由 + `/fixpr` を含む後の入力 `LaterInput`）」の 2 組を返す形に更新する（設計書 §3.8.2、AC-24・AC-25）。
+  - `internal/chief/running.go` の `paneRunning`・`runningOfPane`・`runningOf` を表示側と条件側の `(cmd, why, later)` を分けて保持・参照するよう更新し、`validRunningArg` に `CommandFixpr` の PR 番号検証を追加する。`internal/chief/conflict.go` の `conflictSender.anyMergemainRunning`（`:506-523`）は条件側の `(condCmd, condWhy)` を参照するよう更新し、`/fixpr` 実行中や `/mergemain` 後の `/fixpr` でコンフリクト自動送信の抑止条件が変わらないようにする。`internal/chief/position.go` の `progressOf` に `CommandFixpr` → `ProgressRunning` を追加する。
+  - `CLAUDE.md` の chief の transcript 例外への `/fixpr` 表示追記（設計書 §3.8.2）と、`docs/dev/guides/chief_guide.md` の `## 3.1` の作業中のコマンド一覧への `/fixpr` 追記を同じ PR で行い、コードと文書の乖離を防ぐ。
+  - `internal/chief/paneinput/paneinput_test.go`・`internal/chief/screen_test.go`・`internal/chief/running_test.go`・`internal/chief/position_test.go`・`internal/chief/conflict_test.go`（`anyMergemainRunning` の `/fixpr` 単独および `/mergemain` 後 `/fixpr` のケースを含む）・`internal/chief/conflict_manual_test.go`・`internal/chief/reset_test.go`・`internal/chief/resetoffer_test.go` を更新・追加し、表示側での `/fixpr <PR>` 表示と、条件側での自動送信・リセット非干渉を検証する。
 
 ### PR-5 作成ポイント: chief running command display and condition split
 
@@ -231,7 +238,7 @@
 
 **推奨タイトル**: `feat(0143): chief の作業中コマンド読み取りで /fixpr の表示側と条件側を分離する`
 
-**レビュー観点**: `IsConditionTaskCommand()` が既存 6 コマンドのみに限定されていること / `readRunningCommand` と `paneRunning` が表示側の `＋指示`・モデル表示と条件側の `LaterInput` を混同しないこと / `/fixpr` 後の pane で `/mergemain` 自動送信・自動リセット・見送りリセット提示が止まること
+**レビュー観点**: `IsConditionTaskCommand()` が既存 6 コマンドのみに限定されていること / `readRunningCommand`・`paneRunning`・`anyMergemainRunning` が表示側と条件側（`LaterInput`・`condCmd`/`condWhy`）を混同しないこと / `/fixpr` 後の pane で `/mergemain` 自動送信・自動リセット・見送りリセット提示が止まること、`CLAUDE.md`・`chief_guide.md` §3.1 の同期更新
 
 **実装モデル要件**: standard+high-review
 
@@ -269,8 +276,8 @@
   - `.claude/commands/chief.md`：PR 詳細の表示項目（区分・読んだ値・送り先・未解決のスレッドの数・読めない項目・`head_mismatch` / `base_not_main` / `definition_differs` / `definition_missing` の場合ごとの対処）、レビュー待ちの 4 択（「`/fixpr` を送る」追加、Claude Code の `conversation_lost` 警告の添え方）、`chief send --workspace <workspace> --command fixpr --item <id>` の呼び出し、`chief detail` の実行時間上限（fetch 120 秒 + スレッド 60 秒 + 他読み取りの和より長い上限）を更新する（設計書 §3.6.1・§3.6.2・§3.11）。
   - 次の 3 文書を更新する（AC-41・AC-42）。
     - `docs/dev/chief_architecture.md`: 信頼する入力、§3.5 判定表、§4.5 当てはめの例、§5.1 `send` 行、§5.4.6 `NextOutput`、§5.4.20 `DetailOutput`、新節 `FixprOutput`、§6.4 送信記録。
-    - `docs/dev/guides/chief_guide.md`: `## 2. インストール` の 12 行移行案内とプロトコル番号、`## 3.1` の作業中のコマンド一覧、レビュー待ちの流れ、`## 5.1` ネットワーク操作一覧、および `## 8. 既知の制限`（または新設する対処の節）における送り先の表の知らない行・`head_mismatch`・`definition_differs`・`definition_missing` の対処。
-    - `CLAUDE.md`: `/chief` の読み取り専用承認への GraphQL 問い合わせ追加、chief の transcript 例外への `/fixpr` 表示追記。
+    - `docs/dev/guides/chief_guide.md`: `## 2. インストール` の 12 行移行案内とプロトコル番号、レビュー待ちの流れ、`## 5.1` ネットワーク操作一覧、および `## 8. 既知の制限`（または新設する対処の節）における送り先の表の知らない行・`head_mismatch`・`definition_differs`・`definition_missing` の対処（`## 3.1` の作業中のコマンド一覧は PR-5 で更新済み）。
+    - `CLAUDE.md`: `/chief` の読み取り専用承認への GraphQL 問い合わせ追加（chief の transcript 例外への `/fixpr` 表示追記は PR-5 で更新済み）。
   - `cmd/chief/docs_test.go`・`make doc-guard`・`make test`・`make lint` をすべて通す。
 
 ### PR-6 作成ポイント: chief fixpr routing, detail, send, and protocol bump
@@ -323,11 +330,11 @@ flowchart LR
 
 | PR | 対象ステップ | 主な変更内容 | 実装モデル要件 | 自動送信 |
 |---|---|---|---|---|
-| PR-1 | 1-1 / 1-2 | `internal/tasknaming`・`internal/planmarker` への共有読み取り抽出と `chief/task.go` の組み替え | low | auto |
+| PR-1 | 1-1 / 1-2 | `internal/tasknaming`・`internal/planmarker` への共有読み取り抽出と `chief/task.go` の組み替え | high | auto |
 | PR-2 | 1-3 / 1-4 / 1-5 | `internal/fixprroute` 新設と `construction_test.go`、`decide fixpr-route`、起動スクリプト・文書ガード更新 | high | auto |
 | PR-3 | 2-1 / 2-2 / 2-3 | `runpr.md` の `/runpr` 宣言、`fixpr.md` Phase 0 ガード・Phase 1 案内・承認、関連ガイド・文書ガード更新と差分記録 | high | auto |
 | PR-4 | 3-1 | `internal/chief/threads.go`（GraphQL スレッド読み取り）、`runner.go` 上限ヘルパ、`fixpr_git.go`、`isReadOnly` 登録と単体テスト | high | auto |
-| PR-5 | 3-2 | `paneinput.CommandFixpr`・`IsConditionTaskCommand`、作業中コマンドの表示側/条件側の読み分けと非干渉テスト | standard+high-review | auto |
+| PR-5 | 3-2 | `paneinput.CommandFixpr`・`IsConditionTaskCommand`、作業中コマンドの表示側/条件側（`anyMergemainRunning` 含む）の読み分け、`CLAUDE.md`・`chief_guide.md` §3.1 更新と非干渉テスト | standard+high-review | auto |
 | PR-6 | 3-3 / 3-4 / 3-5 / 3-6 | `_context.md` 12 行拡張、`routing`・定義の一致・`detail`/`send --command fixpr`・`SendRecord.Fixpr`・プロトコル番号引き上げ・文書更新 | high | auto |
 
 ### 3.3 マイルストーン
@@ -439,7 +446,7 @@ flowchart LR
 | AC-22 | `test` | PR-6 | `internal/chief/autosend_test.go::TestAutoSendNeverCreatesFixpr` および `internal/chief/conflict_test.go::TestConflictAutoSendNeverCreatesFixpr` で、2 つの自動送信経路が `CommandFixpr` を作らないことを確かめる |
 | AC-23 | `test` | PR-6 | `internal/chief/send_test.go::TestSendFixprRoutesFromContextTable` で、送信時の送り先が `C` の `_context.md` の F-001 各行から決まること（`low` → OpenCode、`standard+high-review` → Claude Code `opus`、他区分、および `C` の行編集による送り先切替）を確かめる |
 | AC-24 | `test` | PR-5 | `internal/chief/screen_test.go`・`internal/chief/running_test.go::TestRunningFixprClaudeAndOpenCode`・`internal/chief/position_test.go::TestProgressFixpr` で、Claude Code の transcript と OpenCode の送信記録の両方から `/fixpr <PR>` が作業中のコマンドとして表示され、`ProgressRunning` になることを確かめる |
-| AC-25 | `test` | PR-5 | `internal/chief/running_test.go::TestFixprIsLaterInputForConditions`・`conflict_test.go::TestConflictAutoSendStopsAfterFixpr`・`conflict_manual_test.go::TestConflictManualWarnsAfterFixpr`・`reset_test.go::TestResetSkipsPaneAfterFixpr`・`resetoffer_test.go::TestResetOfferSkipsPaneAfterFixpr` で、`/fixpr` が条件側では人の入力として扱われ、リセット（自動・見送り提示とも）とコンフリクト自動送信が止まることを確かめる |
+| AC-25 | `test` | PR-5 | `internal/chief/running_test.go::TestFixprIsLaterInputForConditions`・`conflict_test.go::TestConflictAutoSendStopsAfterFixpr`・`conflict_test.go::TestAnyMergemainRunningUsesConditionSide`・`conflict_manual_test.go::TestConflictManualWarnsAfterFixpr`・`reset_test.go::TestResetSkipsPaneAfterFixpr`・`resetoffer_test.go::TestResetOfferSkipsPaneAfterFixpr` で、`/fixpr` が条件側では人の入力として扱われ、`anyMergemainRunning`・リセット（自動・見送り提示とも）・コンフリクト自動送信の条件が維持されることを確かめる |
 | AC-26 | `test` | PR-4 | `internal/chief/threads_test.go::TestThreadsQueryRequestsOnlyIsResolved` で、GraphQL クエリが `isResolved` と `pageInfo` のみを求め、本文・著者・パス・URL を要求しないことを確かめる |
 | AC-27 | `test` | PR-4・PR-6 | `internal/chief/threads_test.go::TestThreadsOutputContainsOnlyCountAndError`（PR-4）および `internal/chief/detail_test.go::TestDetailOmitsThreadContent`（PR-6）で、出力 JSON にスレッド本文・著者・URL が入らないことを確かめる |
 | AC-28 | `test` | PR-4 | `internal/chief/threads_test.go::TestParseThreadsPageRejects` で、不正 UTF-8・対のないサロゲート・末尾データ・要素の重複・欠落・未知要素・型違い・`null`（`hasNextPage: true` 時の `null`/空 `endCursor` 含む）・`errors`・64 KiB 超過・100 件超過をすべて `errGHOutput` で拒むことを確かめる |
@@ -458,8 +465,8 @@ flowchart LR
 | AC-39 | `manual` | 完了済み（#1254） | `docs/dev/adr/0042-implementation-model-tiers.md` の決定 3 が `origin/main` に記録済みであることを確認する |
 | AC-40 | `manual` | 完了済み（#1254・#1260） | `docs/dev/adr/0046-chief-of-staff.md`（決定 3・4 を含む）および `docs/dev/adr/0014-deterministic-checks-in-go.md`（決定 5）が `origin/main` に記録済みであることを確認する |
 | AC-40a | `manual` | 完了済み（#1254） | `docs/dev/adr/0015-untrusted-review-threads.md` の決定 1 が `origin/main` に記録済みであることを確認する |
-| AC-41 | `test` + `manual` | PR-2・PR-6 | `internal/chief/network_test.go::TestDetailAndSendRunOnlyReadsInTheRightPlaces`（PR-6）で `chief` のネットワーク操作範囲を検証し、`CLAUDE.md` の `/chief` 承認一覧・「Declare, don't infer」例外（PR-2・PR-6）および `chief_guide.md` のネットワーク操作一覧（PR-6）を PR レビュー（`manual`）で確かめる |
-| AC-42 | `test` + `manual` | PR-3・PR-6 | `cmd/chief/docs_test.go`（`TestArchitectureValuesMatchTool`・`TestGuideProtocolMatchesTool`・`TestDocumentedInvocationsParse`・`TestDocumentedProtocolMatches`）で `chief.md`・`chief_architecture.md`・`chief_guide.md` の値と呼び出し形を検証し、3 文書（PR-6）および `fixprguard_guide.md` 7.2.6（PR-3）の記述内容を PR レビュー（`manual`）で確かめる |
+| AC-41 | `test` + `manual` | PR-2・PR-5・PR-6 | `internal/chief/network_test.go::TestDetailAndSendRunOnlyReadsInTheRightPlaces`（PR-6）で `chief` のネットワーク操作範囲を検証し、`CLAUDE.md` の `/chief` 承認一覧（PR-6）・「Declare, don't infer」例外（PR-2・PR-5）および `chief_guide.md` のネットワーク操作一覧（PR-6）を PR レビュー（`manual`）で確かめる |
+| AC-42 | `test` + `manual` | PR-3・PR-5・PR-6 | `cmd/chief/docs_test.go`（`TestArchitectureValuesMatchTool`・`TestGuideProtocolMatchesTool`・`TestDocumentedInvocationsParse`・`TestDocumentedProtocolMatches`）で `chief.md`・`chief_architecture.md`・`chief_guide.md` の値と呼び出し形を検証し、3 文書（PR-5 で `chief_guide.md` §3.1、PR-6 で残り）および `fixprguard_guide.md` 7.2.6（PR-3）の記述内容を PR レビュー（`manual`）で確かめる |
 | AC-43 | `test` + `manual` | PR-6 | `internal/chief/routing_test.go`・`internal/chief/task_test.go::TestParseOldValues`・`cmd/yt2column/decide_launcher_test.go::TestDecideLauncherRealDecide`・`cmd/yt2column/review_records_test.go` で本物の `_context.md` の構文と非干渉を検証し、`_context.md` の説明更新（送り先の表・PR marker conventions・Plan PR・Harness model mapping）を PR-6 レビュー（`manual`）で確かめる |
 
 ### 差分記録の枠（PR-3 で記入）
