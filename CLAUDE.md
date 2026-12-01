@@ -745,6 +745,23 @@ its security rules in `docs/dev/security.md` §8.
   every input is validated strictly without trimming or normalization, and any
   unmatched, malformed, missing, duplicate, or oversized value maps to a non-skip
   `Reason` (`Decision.Skip() == false`, falling back safely to a normal CI run).
+  Exception: `internal/testsplit` chooses behavior by inspecting the content of
+  the changed file paths of a pull request, the directories `go list` prints,
+  the paths `git ls-tree` prints, and the lines of the package directory list
+  files it writes and reads. Scope: a changed path's prefix, compared at a
+  directory boundary, against the rules R1 to R7 of the product and
+  development test split (the classifier directories and build configuration
+  files, `.claude/`, the deleted and HEAD package directories, `extension/`,
+  `docs/`), its `.md` suffix, and whether it is the root `LICENSE`; a
+  directory `go list` prints, resolved and compared with the repository root;
+  a base-tree path's `.go` suffix and whether an element of its directory
+  starts with `.` or `_` or is `testdata`; and the form of a list file line;
+  this is the only place their content selects which Go test jobs a change
+  runs. Reason: these are values written by `git`, `go`, and `testsplit`
+  itself, external values the tool cannot express in a type, and classifying
+  paths is the tool's purpose. Boundary: a path is compared as bytes and never
+  normalized; an input not in the accepted form is never repaired: the
+  classification runs both jobs, and `ParsePackageDirs` rejects the list.
   Exception: `internal/ghci` chooses behavior by inspecting the content of
   `gh`'s output for a pull request's CI checks (`internal/ghci/ghci.go`).
   Scope: a check suite's `app.slug` (only `github-actions` is evaluated); the
