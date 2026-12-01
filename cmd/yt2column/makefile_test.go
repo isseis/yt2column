@@ -321,6 +321,12 @@ func TestMakeWasmCheck(t *testing.T) {
 // a commit changes a Go file.
 const preCommitGoTest = "go-test"
 
+// preCommitPathWrapper is the script the go-test hook runs its go test through.
+// It takes away the exec-path git puts at the front of PATH for a hook, so the
+// tests that read PATH see the value make test saw and the hook can reuse
+// make test's cached results.
+const preCommitPathWrapper = "tools/without-git-exec-path.sh"
+
 // firstGoTestArguments returns the arguments of the first `go test` line of a
 // make dry run and fails when the output has none.
 func firstGoTestArguments(t *testing.T, output, target string) []string {
@@ -436,7 +442,9 @@ func hookEntry(t *testing.T, name, content, id string) string {
 // TestPreCommitGoTestMatchesMakeTest checks that the pre-commit go-test hook
 // runs make test's first go test command. Go keys its build and test result
 // caches on the flags, so a flag that differs between the two splits the
-// caches and, without -race, drops the data race check from the commit; a
+// caches and, without -race, drops the data race check from the commit; the
+// hook runs it through preCommitPathWrapper, whose behavior
+// TestWithoutGitExecPath checks; a
 // flag that differs in make test-ci changes what CI runs. The hook is checked
 // as a whole and only in the local repository: a field that appends to the
 // command (args), adds the staged file names (pass_filenames), or narrows when
@@ -457,8 +465,8 @@ func TestPreCommitGoTestMatchesMakeTest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read .pre-commit-config.yaml: %v", err)
 	}
-	if got := hookEntry(t, ".pre-commit-config.yaml", string(content), preCommitGoTest); got != wantTest {
-		t.Errorf(".pre-commit-config.yaml hook %s entry = %q, want %q", preCommitGoTest, got, wantTest)
+	if got, want := hookEntry(t, ".pre-commit-config.yaml", string(content), preCommitGoTest), preCommitPathWrapper+" "+wantTest; got != want {
+		t.Errorf(".pre-commit-config.yaml hook %s entry = %q, want %q", preCommitGoTest, got, want)
 	}
 
 	args := firstGoTestArguments(t, makeDryRun(t, "test-ci"), "test-ci")

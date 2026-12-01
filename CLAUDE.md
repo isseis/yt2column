@@ -992,10 +992,13 @@ See [Test Organization Guide](docs/dev/conventions/test_organization.md) for tes
   directory's git on every call, and the tests start tens of thousands of git
   processes, so it makes a local run about 30% slower.
   `TestGitIsNotXcrunStub` in `cmd/yt2column` fails while the stub is first.
-  A git hook, the pre-commit hook's `go test` (the same
-  `go test -tags test -race -v ./...` as `make test`) included, is not
-  affected: git puts its own exec-path, which holds the real binary, first on
-  `PATH` for a hook.
+  The pre-commit hook's `go test` (the same
+  `go test -tags test -race -v ./...` as `make test`) needs it too: git puts
+  its own exec-path first on `PATH` for a hook, but the hook runs `go test`
+  through `tools/without-git-exec-path.sh`, which takes that entry away, so
+  the tests see the `PATH` of the shell that ran `git commit` and the hook
+  reuses the test results `make test` cached in that shell (Go's test result
+  cache keys on `PATH`, which the tests that look up a command read).
   Put `$(xcode-select -p)/usr/bin` before `/usr/bin` on `PATH`; the names that
   directory shares with `/usr/bin` are xcrun stubs of the same binaries. Do not
   use a symbolic or hard link to the git binary instead: Apple's git derives
