@@ -20,6 +20,12 @@ func TestWithoutGitExecPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Read the script from this process before running sh: a file the test
+	// process opens is part of the test's cache key, so editing the script
+	// alone cannot leave a cached PASS behind.
+	if _, err := os.ReadFile(script); err != nil { //nolint:gosec // the test reads the repository's own hook wrapper
+		t.Fatalf("read %s: %v", preCommitPathWrapper, err)
+	}
 	shell, err := exec.LookPath("sh")
 	if err != nil {
 		t.Fatalf("look up sh: %v", err)
