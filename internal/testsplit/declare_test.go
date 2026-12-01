@@ -17,8 +17,6 @@ func TestDeclarations(t *testing.T) {
 		"ClassifierDirs":   ClassifierDirs,
 	}
 
-	// DevTestPackages is empty until its packages exist, so this check has
-	// nothing to edit for it until then.
 	t.Run("each_call_returns_a_new_slice", func(t *testing.T) {
 		for name, fn := range declared {
 			first := fn()

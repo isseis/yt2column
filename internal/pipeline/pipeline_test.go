@@ -626,9 +626,9 @@ func firstLineOf(t *testing.T, path string) string {
 }
 
 // TestPackageReferenceListsPackages checks that package_reference.md lists every
-// package with any non-test source under cmd/ and internal/ (including a
-// package that holds only test-only sources, such as internal/loopbacktest),
-// every testutil package, and prompts.
+// package with any Go source under cmd/ and internal/ (including a package that
+// holds only test-only sources, such as internal/loopbacktest, and a package
+// that holds only _test.go files, such as internal/devguard) and prompts.
 func TestPackageReferenceListsPackages(t *testing.T) {
 	const root = "../.."
 	found := map[string]bool{}
@@ -637,13 +637,10 @@ func TestPackageReferenceListsPackages(t *testing.T) {
 		t.Fatalf("scan %s: %v", root, err)
 	}
 	for _, src := range sources {
-		if !strings.HasSuffix(src.path, "_test.go") ||
-			slices.Contains(strings.Split(src.pkg, "/"), "testutil") {
-			found[src.pkg] = true
-		}
+		found[src.pkg] = true
 	}
 	if len(found) == 0 {
-		t.Fatal("found no packages with production code")
+		t.Fatal("found no packages with Go sources")
 	}
 	found["prompts"] = true
 
@@ -666,7 +663,7 @@ func TestPackageReferenceListsPackages(t *testing.T) {
 	}
 	if len(stale) > 0 {
 		slices.Sort(stale)
-		t.Errorf("package_reference.md lists packages that have no production code: %v", stale)
+		t.Errorf("package_reference.md lists packages that have no Go sources: %v", stale)
 	}
 }
 

@@ -126,16 +126,21 @@ readme-sync-check:
 	printf '%s\n' "$$out"; \
 	[ $$status -eq 0 ] && printf '%s\n' "$$out" | grep -Eq -- '--- (PASS|SKIP): TestReadmeSyncMarker'
 
-# Documentation guards: the Go tests that read documents and check their values
-# against code and configuration, on the packages listed in DOC_GUARD_PKGS.
-# The list lives here once so the procedures and CI call a target instead of
-# assembling the command. doc-guard runs with make test's first go test
-# command's flags, so a preceding make test shares Go's build cache and test
-# result cache. It prints only the package result lines on success, so a
-# procedure's log stays readable, and the whole output on failure so the failing
-# tests can be read.
+# The guards every pull request runs, on the packages listed in DOC_GUARD_PKGS:
+# the documentation guards (the Go tests that read documents and check their
+# values against code and configuration) and the tests that read files across
+# the product and development sides (a test that reads or runs a repository
+# file outside its own side's package directories, so a change to that file
+# alone would not run the test's job). The list lives here once so the
+# procedures and CI call a target instead of assembling the command. doc-guard
+# runs with make test's first go test command's flags, so a preceding make test
+# shares Go's build cache and test result cache. It prints only the package
+# result lines on success, so a procedure's log stays readable, and the whole
+# output on failure so the failing tests can be read.
 DOC_GUARD_PKGS := ./cmd/yt2column ./cmd/fixprguard ./cmd/chief ./cmd/mergepr \
-                  ./cmd/numreserve ./internal/pipeline ./internal/chief
+                  ./cmd/numreserve ./internal/pipeline ./internal/chief \
+                  ./internal/devguard ./internal/config ./internal/coveragecompare \
+                  ./internal/llm/devfake
 
 doc-guard:
 	@out=$$( { $(GOTEST) -tags test -race -v $(DOC_GUARD_PKGS) ; } 2>&1 ); status=$$?; \

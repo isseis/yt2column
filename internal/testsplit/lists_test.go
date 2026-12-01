@@ -285,8 +285,8 @@ func TestComputeLists(t *testing.T) {
 }
 
 func TestComputeListsSkipsEmptyRootGroup(t *testing.T) {
-	// An empty group (as DevTestPackages is before its packages exist) is not
-	// listed; the fake fails a listing that has no pattern.
+	// An empty group is not listed; the fake fails a listing that has no
+	// pattern.
 	roots := fakeRoots
 	roots.DevTestPackages = nil
 	roots.ProductWasm = nil
