@@ -379,7 +379,6 @@ func TestParseProgress(t *testing.T) {
 		plan    []byte
 		markers bool
 		prs     []pr
-		lines   int    // CreatedLines, read for plans without markers only
 		next    string // "" when every PR is created
 	}{
 		// A skipped box counts as checked; lines in a code fence and lines
@@ -399,10 +398,12 @@ func TestParseProgress(t *testing.T) {
 			prs:  []pr{{"1", true, true}, {"2", true, true}, {"3", false, false}, {"4", false, false}},
 			next: "3",
 		},
-		"single created":     {plan: single, prs: []pr{{"single", true, false}}, lines: 1},
-		"single no record":   {plan: noRecord, prs: []pr{{"single", false, false}}, next: "single"},
-		"single unchecked":   {plan: bytes.Replace(single, []byte("- [x] PR"), []byte("- [ ] PR"), 1), prs: []pr{{"single", false, false}}, lines: 1, next: "single"},
-		"single real record": {plan: bytes.Replace(single, []byte("- [ ] PR"), []byte("- [x] PR"), 1), prs: []pr{{"single", true, true}}, lines: 1},
+		"single created":   {plan: single, prs: []pr{{"single", true, false}}},
+		"single no record": {plan: noRecord, prs: []pr{{"single", false, false}}, next: "single"},
+		// A plan is written with its unchecked record in the checklist before
+		// its PR exists: the PR is still to be created.
+		"single unchecked":   {plan: bytes.Replace(single, []byte("- [x] PR"), []byte("- [ ] PR"), 1), prs: []pr{{"single", false, false}}, next: "single"},
+		"single real record": {plan: bytes.Replace(single, []byte("- [ ] PR"), []byte("- [x] PR"), 1), prs: []pr{{"single", true, true}}},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -415,11 +416,8 @@ func TestParseProgress(t *testing.T) {
 			for _, x := range p.PRs() {
 				got = append(got, pr{x.Target().String(), x.Created(), x.Merged()})
 			}
-			// CreatedLines is asserted for plans without markers, where it is
-			// the reading that differs from NextUncreated; with markers it is
-			// one per PR by the form ParseProgress requires.
-			if p.HasMarkers() != c.markers || !slices.Equal(got, c.prs) || (!c.markers && p.CreatedLines() != c.lines) {
-				t.Errorf("ParseProgress = (markers=%v, %v, lines=%d), want (%v, %v, %d)", p.HasMarkers(), got, p.CreatedLines(), c.markers, c.prs, c.lines)
+			if p.HasMarkers() != c.markers || !slices.Equal(got, c.prs) {
+				t.Errorf("ParseProgress = (markers=%v, %v), want (%v, %v)", p.HasMarkers(), got, c.markers, c.prs)
 			}
 			next, ok := p.NextUncreated()
 			if next.String() != c.next || ok != (c.next != "") {

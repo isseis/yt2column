@@ -757,9 +757,8 @@ func (p PRProgress) Merged() bool { return p.merged }
 
 // Progress is what a plan's PR markers and PR progress checkboxes say.
 type Progress struct {
-	markers      bool
-	prs          []PRProgress
-	createdLines int
+	markers bool
+	prs     []PRProgress
 }
 
 // HasMarkers reports whether the plan has PR markers.
@@ -768,11 +767,6 @@ func (p Progress) HasMarkers() bool { return p.markers }
 // PRs returns the plan's PRs in the order of the plan: one per PR marker, or
 // the single PR of a plan without markers.
 func (p Progress) PRs() []PRProgress { return append([]PRProgress(nil), p.prs...) }
-
-// CreatedLines returns the number of created checkboxes the progress was read
-// from: for a plan without markers, 0 until its single-PR record exists and 1
-// after; for a plan with markers, one per marker.
-func (p Progress) CreatedLines() int { return p.createdLines }
 
 // NextUncreated returns the target of the first PR whose created checkbox is
 // neither checked nor skipped: the next PR marker, or, for a plan without
@@ -934,7 +928,7 @@ func scanPlan(plan []byte) (planScan, error) {
 		if err != nil {
 			return planScan{}, err
 		}
-		sc.progress = Progress{prs: []PRProgress{pr}, createdLines: len(single.created)}
+		sc.progress = Progress{prs: []PRProgress{pr}}
 		return sc, nil
 	}
 	sc.progress = Progress{markers: true}
@@ -944,7 +938,6 @@ func scanPlan(plan []byte) (planScan, error) {
 			return planScan{}, fmt.Errorf("PR-%s: %w", target, err)
 		}
 		sc.progress.prs = append(sc.progress.prs, pr)
-		sc.progress.createdLines += len(marks[i].created)
 	}
 	return sc, nil
 }
