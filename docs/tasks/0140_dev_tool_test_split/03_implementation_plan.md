@@ -770,7 +770,7 @@
     ```
 - **AC-22（`_checks/ciskipdecl/`）:** （`/runplan` が記入）
 - **AC-23・AC-27（`_checks/testmap/`）:**
-  - **PR-3:** `go run ./docs/tasks/0140_dev_tool_test_split/_checks/testmap 3 <merge-base> <head>`、merge-base `845ca6625032f81cf2661040cbb0044a458ca9eb`、head `19c363fc02a57fe874901c22a62fc8c48abfe676`、終了コード `0`。
+  - **PR-3:** `go run ./docs/tasks/0140_dev_tool_test_split/_checks/testmap 3 <merge-base> <head>`、merge-base `845ca6625032f81cf2661040cbb0044a458ca9eb`、head `5bbfe26f9c551d80885140faf1c1855c6ff73748`、終了コード `0`。
 
     ```text
     functions: 1946 at the merge-base, 1946 at the head, 47 moved
@@ -806,11 +806,11 @@
   - `names`: 変更の前の各組が、変更の後に 1 つずつ対応する。移さない組は同じ組に、移す組はステップ 3-2 の行き先の表のうちその PR の分に従う組に対応する。変更の後に足された組は、失敗にせず一覧に出す。
   - `bodies`: 移した各関数の構文木を、許す直しだけを正規化して比べる。許す直しは、パッケージの修飾、ステップ 3-2 の補助の名前の対応による名前の置き換え、ステップ 3-2 の一覧にある相対パスの文字列である。残る違いがあれば失敗にし、その違いだけを出す。
 - **計画された実行:** PR-3・PR-4・PR-6 の作成の前に、`/runplan` が走らせる。PR-6 では、移すものがなく、どの組も消えないことを確かめる。
-- **壊した記録:** `7c538fb3`（スクリプトの最後の変更は `33b46a07`）で確かめた。壊した head は、HEAD の木の 1 つのファイルだけを替えたコミットのオブジェクトで、ブランチにも作業ツリーにも置かない。
+- **壊した記録:** `5bbfe26f`（スクリプトの最後の変更）で確かめた。壊した head は、HEAD の木の 1 つのファイルだけを替えたコミットのオブジェクトで、ブランチにも作業ツリーにも置かない。
   - `names`: `internal/devguard/makefile_test.go` の `TestMakeDocGuardOutput` の名前を変えた head。`names: cmd/yt2column TestMakeDocGuardOutput has no counterpart internal/devguard TestMakeDocGuardOutput`、`FAIL names`、終了コード `1`。
   - `bodies`: `internal/devguard/docpaths_test.go` の `TestInstructionDocsIncludeSkills` のエラーの文を変えた head。`bodies: cmd/yt2column TestInstructionDocsIncludeSkills -> internal/devguard differs after the allowed changes`、`FAIL bodies`、終了コード `1`。
 - **実行の記録:**
-  - **PR-3:** `19c363fc02a57fe874901c22a62fc8c48abfe676` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-23・AC-27 にある。
+  - **PR-3:** `5bbfe26f9c551d80885140faf1c1855c6ff73748` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-23・AC-27 にある。
 
 **2. `_checks/doc_guard_tests.sh`**
 
