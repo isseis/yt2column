@@ -99,6 +99,10 @@
    - `internal/testsplit` を `DOC_GUARD_PKGS` に加えるのは PR-7 である。PR-6 から PR-7 の間は、2 つのテストはテストのジョブでだけ走る。分類のツールのディレクトリと `ci.yml` は R1 の対象なので、これらを変えた PR では両方のジョブが走り、2 つのテストも走る。
    - レビューの指摘を受けて決めた。設計書 §8 の順序（境界のテストは手順 6）は変えず、手順 5 の前提を同じフェーズに置くものである。ADR: なし。
 
+### 1.3. 実装の際に決めたこと（2026-12-01）
+
+- **`doc-guard` が `internal/devguard` などを走らせることを、恒久のテストで守る:** 信頼の境界のガード（`fixprguard` の呼び出しの箇所、メンションの確かめ、判定のツールの呼び出しの形、ADR の記録）は `internal/devguard` へ移った。今の `TestMakeDocGuardTargets` は `DOC_GUARD_PKGS` に `./cmd/yt2column` があることだけを確かめるので、`./internal/devguard` などを `DOC_GUARD_PKGS` から外しても、どのテストも失敗しない。AC-34 の確かめは一度きりの `_checks/doc_guard_tests.sh` だけである。そこで、`internal/devguard` に新しいテストの関数 `TestDocGuardRunsDevGuards` を足し、`make -n doc-guard-ci` の `go test` のパッケージが `./internal/devguard`・`./internal/config`・`./internal/coveragecompare`・`./internal/llm/devfake` を含むことを確かめる。`TestMakeDocGuardTargets` の中身は変えない（AC-27）。PR-3 のレビューの指摘を受け、人がこの推奨のとおりに選んだ。ADR: なし（テストの置き方で、このタスクの中で閉じる）。
+
 ## 2. 実装ステップ (Implementation Steps)
 
 各ステップの新しいテストは、確かめるものを壊すと失敗することを確かめ、そのことをコミットのメッセージに書く（`CLAUDE.md` の「Testing Strategy」）。
@@ -308,6 +312,7 @@
 - [x] `Makefile:129` の `doc-guard` の前のコメントを、設計書 3.10 の定め（文書ガードと、製品側と開発側をまたいで読むテスト）に改める。
 - [x] `testsplit.DevTestPackages` に `./internal/devguard` を加える。
 - [x] `TestPackageReferenceListsPackages` を、`_test.go` だけのパッケージも行が要るパッケージとして数えるように改め、`internal/devguard` の行を足す。
+- [x] `internal/devguard` に `TestDocGuardRunsDevGuards` を足し、`doc-guard` が `./internal/devguard`・`./internal/config`・`./internal/coveragecompare`・`./internal/llm/devfake` を走らせることを確かめる（1.3）。
 
 **完了条件:** `make test`・`make lint`・`make doc-guard` が通る。
 
@@ -743,7 +748,7 @@
 | AC-31 | `TestProductDevMakeTargets`、`internal/devguard/product_dev_targets_test.go::TestProductDevMakeTargetsStopOnFailure` | test | ステップ 5-1 |
 | AC-32 | `TestProductDevMakeTargets`、`TestCIWorkflowGoTestJobs`、`TestCIRunsParseNorace` | test | ステップ 5-2・6-3 |
 | AC-33 | `TestProductDevMakeTargets`（4 つの項目があること）、項目の記述の PR のレビューでの読み取り | test・manual | ステップ 5-3 |
-| AC-34 | `_checks/doc_guard_tests.sh` の `kept` | static | ステップ 3-6・4-2・7-1 |
+| AC-34 | `_checks/doc_guard_tests.sh` の `kept`、`internal/devguard/makefile_test.go::TestDocGuardRunsDevGuards`（PR-3 で足したパッケージ） | static・test | ステップ 3-6・4-2・7-1 |
 | AC-35 | `internal/pipeline/pipeline_test.go::TestPackageReferenceListsPackages`（新しいパッケージの行）、名指す箇所の PR のレビューでの読み取り | test・manual | ステップ 1-5・2-4・3-6・3-7・4-2・7-2 |
 | AC-36 | `CLAUDE.md` の CI の説明の PR のレビューでの読み取り | manual | ステップ 6-5 |
 | AC-37 | `TestADRRecords`（ADR の状態と索引。PR-3 で `cmd/yt2column/adr_test.go` から `internal/devguard` へ移る）、決定の記述の PR のレビューでの読み取り | test・manual | 要件の PR で済み |
@@ -940,7 +945,7 @@
 
   **#1208（タスク 0141）:** `origin/main` にあるのは 0141 の要件定義書だけで、`cmd/yt2column` のテストに触れるコミットはない（`git log origin/main -- cmd/yt2column/`）。
 
-  **網の守り:** `internal/devguard` には要らない。`cmd/yt2column/main_test.go` の守りは、本物の DeepSeek のクライアントに届いたテストを網に出さずに失敗させるものである。`internal/devguard` のテストは LLM のクライアントを取り込まず、起こす子のプロセス（`git`・`make`・`jq`・`deadcode`・`sh`）も HTTP の代理を使わない。`internal/devscripts` も同じく、起こすのは `git`・`bash`・`go` だけで、LLM のクライアントを取り込まないので要らない。
+  **網の守り:** `internal/devguard` には要らない。移したテストの子のプロセスには、`cmd/yt2column` の `TestMain` が閉じたループバックに向けた代理の変数が渡っていたが、`internal/devguard` では開発者の環境の値が渡る。その子のうち `go` を起こすもの（`make deadcode` の `go list` など）が読むのは、外のモジュールを要しないモジュール（このリポジトリの `go.mod` と一時的なフィクスチャ）か、偽のコマンドなので、閉じた代理は網を止める役を負っていなかった。`cmd/yt2column/main_test.go` の守りは、本物の DeepSeek のクライアントに届いたテストを網に出さずに失敗させるものである。`internal/devguard` のテストは LLM のクライアントを取り込まず、起こす子のプロセス（`git`・`make`・`jq`・`deadcode`・`sh`）も HTTP の代理を使わない。`internal/devscripts` も同じく、起こすのは `git`・`bash`・`go` だけで、LLM のクライアントを取り込まないので要らない。
 - **ステップ 3-8・4-3（AC-24 の途中の確かめ）:**
   - **ステップ 3-8（`0d1a29d2`）:** 製品側だけのパッケージを、製品側の起点（`ProductRoots` をホストで、`ProductWasmRoots` を `GOOS=js GOARCH=wasm` で）の `go list -tags test -deps` から、開発側の起点（`DevCommands` と `./internal/devguard`）の `go list -tags test -deps` を除いて求めた（37 個）。`go list -tags test -deps -test ./internal/devguard` のモジュールの中のパッケージ（`internal/cmdrunner`・`internal/cmdrunner/testutil`・`internal/doctestutil`・`internal/fixprguard`・`internal/fixprguard/fixprguardtest`・`internal/ghci`・`internal/godepstest`・`internal/strictjson`・`internal/tasknaming` と自身）との共通部分は空だった。
 - **ステップ 7-1（共有のパッケージの値）:** （`/runplan` が記入）
@@ -964,3 +969,4 @@
 ## 変更履歴
 
 - 2026-12-01 承認（isseis、#1250）
+- 2026-12-01 セッション中の再承認：doc-guard が internal/devguard などを走らせることを、新しいテスト TestDocGuardRunsDevGuards で守ることにした（isseis、#未記入）

@@ -72,6 +72,7 @@
 
 - **ログは、R3 と R4 で選んだディレクトリも `%q` の形で書く:** 3.4 の「パスの書き方」は、もとはパスだけを `%q` の形で書き、ディレクトリは引用符なしで書く例だった。消したパッケージのディレクトリは変更の前のツリーのパスから求めるので、PR の作者がタブや改行を含む名前にでき、引用符なしではログの行を壊すか、`::` で始まるワークフローのコマンドとして読まれうる。そこで、パスと同じ理由でディレクトリも `%q` の形で書く。人がこの推奨のとおりに選んだ（PR-2 の実装の際）。ADR: なし（ログの行の形で、このタスクの中で閉じる）。
 - **`testsplit packages` は、`race` のタグ付きの一覧で絞る:** 3.4 は、もとは `go list -tags test ./...`（`race` のタグなし）で絞るとしていた。しかし、この一覧を受ける 3.8 の 4 つのターゲットは、どれも `go test -race` で走る。`//go:build !race` のファイルだけを持つパッケージがあると、タグなしの一覧には載るが `-race` ではビルドできず、ターゲットが失敗する。そこで、`go test -race` がビルドするものと一致する `go list -tags test,race ./...` で絞る。`make test`（`go test -race ./...`）が走らせるパッケージとも一致する。今そのようなパッケージはない。PR-2 のレビューの指摘を受け、人がこの推奨のとおりに選んだ。ADR: なし（一覧の絞り方で、このタスクの中で閉じる）。
+- **`doc-guard` が `internal/devguard` などを走らせることを、恒久のテストで守る:** 信頼の境界のガード（`fixprguard` の呼び出しの箇所、メンションの確かめ、判定のツールの呼び出しの形、ADR の記録）は `internal/devguard` へ移った。今の `TestMakeDocGuardTargets` は `DOC_GUARD_PKGS` に `./cmd/yt2column` があることだけを確かめるので、`./internal/devguard` などを `DOC_GUARD_PKGS` から外しても、どのテストも失敗しない。AC-34 の確かめは一度きりの `_checks/doc_guard_tests.sh` だけである。そこで、`internal/devguard` に新しいテストの関数 `TestDocGuardRunsDevGuards` を足し、`make -n doc-guard-ci` の `go test` のパッケージが `./internal/devguard`・`./internal/config`・`./internal/coveragecompare`・`./internal/llm/devfake` を含むことを確かめる。`TestMakeDocGuardTargets` の中身は変えない（AC-27）。PR-3 のレビューの指摘を受け、人がこの推奨のとおりに選んだ。ADR: なし（テストの置き方で、このタスクの中で閉じる）。
 
 ### 1.3. 概念モデル
 
@@ -601,7 +602,7 @@ var ErrPackageDirs = errors.New("testsplit: malformed package directory list")
 - **残す:** `./cmd/yt2column`（製品の文書ガードを持つため）
 - **加えない:** `./internal/devscripts`（AC-25）
 
-今 `doc-guard` が走らせるテストのうち、スクリプトのテストでないものは、`cmd/yt2column` に残るか `internal/devguard` に移るので、すべて走り続ける（AC-26）。今の `TestMakeDocGuardTargets` は、一覧に `./cmd/yt2column` が含まれることだけを確かめるので（`cmd/yt2column/makefile_test.go:563-565`）、変えずに通る。
+今 `doc-guard` が走らせるテストのうち、スクリプトのテストでないものは、`cmd/yt2column` に残るか `internal/devguard` に移るので、すべて走り続ける（AC-26）。今の `TestMakeDocGuardTargets` は、一覧に `./cmd/yt2column` が含まれることだけを確かめるので（`cmd/yt2column/makefile_test.go:563-565`）、変えずに通る。`DOC_GUARD_PKGS` が `./internal/devguard` と、製品側と開発側をまたいで読むテストのパッケージを含むことは、`internal/devguard` の新しいテスト `TestDocGuardRunsDevGuards` が確かめる（1.2.1）。
 
 これで `doc-guard` は、文書を読むテストのほかに、製品側と開発側をまたいで読むテストも走らせる。そこで、`doc-guard` を「すべての PR で走らせるガード（文書ガードと、製品側と開発側をまたいで読むテスト）」と定める。これを述べる箇所は 3 つあり、同じ PR で直す。
 
@@ -998,3 +999,4 @@ CI の全体での流れ（2.3 の図）には、次の点が加わる。
 - 2026-11-30 承認（isseis、#1245）
 - 2026-12-01 セッション中の再承認：ログで R3 と R4 のディレクトリも %q の形で書くことにした（isseis、#1266）
 - 2026-12-01 セッション中の再承認：testsplit packages の絞り込みを race のタグ付きの一覧にした（isseis、#1266）
+- 2026-12-01 セッション中の再承認：doc-guard が internal/devguard などを走らせることを、新しいテスト TestDocGuardRunsDevGuards で守ることにした（isseis、#未記入）

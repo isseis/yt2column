@@ -61,6 +61,27 @@ func TestPreCommitGoTestMatchesMakeTest(t *testing.T) {
 	}
 }
 
+// TestDocGuardRunsDevGuards checks that make doc-guard-ci, which CI runs on
+// every pull request, runs the packages whose tests must run on every pull
+// request: this package, which holds the trust-boundary guards (the
+// fixprguard call sites, the mention checks, the decision tool's call form,
+// the ADR records), and the packages whose tests read files across the
+// product and development sides. TestMakeDocGuardTargets checks that
+// doc-guard runs the same packages.
+func TestDocGuardRunsDevGuards(t *testing.T) {
+	t.Parallel()
+	calls := goTestCalls(t, doctestutil.MakeDryRun(t, repositoryRoot, "doc-guard-ci"), "doc-guard-ci")
+	if len(calls) != 1 {
+		t.Fatalf("make -n doc-guard-ci runs %d go test commands, want one", len(calls))
+	}
+	_, packages := splitGoTestArgs(calls[0].args)
+	for _, want := range []string{"./internal/devguard", "./internal/config", "./internal/coveragecompare", "./internal/llm/devfake"} {
+		if !slices.Contains(packages, want) {
+			t.Errorf("make doc-guard-ci go test packages %q do not include %s", packages, want)
+		}
+	}
+}
+
 // TestMakeDocGuardTargets checks the two documentation-guard targets: each
 // runs go test once, doc-guard uses make test's first go test command's flags
 // so a preceding make test shares Go's caches, doc-guard-ci passes its output
