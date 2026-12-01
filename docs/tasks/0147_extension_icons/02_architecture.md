@@ -658,8 +658,8 @@ var (
 	// ErrUsage: a missing, empty, or relative --root or --chrome.
 	ErrUsage = errors.New("usage")
 	// ErrPrepare: reading a source SVG or making the temporary directory
-	// failed, or the icon directories hold an .svg or .png file the tool
-	// does not write.
+	// failed, or the icon directories hold an .svg or .png file other than
+	// the eight PNGs the tool writes and the two source SVGs.
 	ErrPrepare = errors.New("prepare failed")
 	// ErrChrome: Chrome could not start, exited unsuccessfully, or timed out.
 	ErrChrome = errors.New("chrome failed")
@@ -842,7 +842,7 @@ sequenceDiagram
     - 上限を超える大きさの出力、IEND の後にバイトがある出力
     - 外形の地の色の違う出力
   - `context` を取り消したとき、一時のディレクトリと一時のファイルが残らないこと。
-  - 置き場所に、ツールが書かない `.png` か `.svg` があるとき、Chrome を起動せず、そのファイルを示して `ErrPrepare` で終わり、何も書かず、そのファイルも消さないこと。
+  - 置き場所に、ツールが書く 8 つの PNG と元の SVG 2 つのほかの `.png` か `.svg` があるとき、Chrome を起動せず、そのファイルを示して `ErrPrepare` で終わり、何も書かず、そのファイルも消さないこと。
   - 記録の行の形と並び。記録の SVG のハッシュが、描かせたページに埋め込んだバイトと同じ読み込みから作られること。
   - 引数の誤りで、終了コード 2 になること。
 - **`make icons` のレシピ（`cmd/yt2column/makefile_test.go`）:** 3.3 節のとおり。
