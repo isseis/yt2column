@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-12-01 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-01 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -144,3 +144,7 @@ N/A（本タスクは既存の `fixprguard` の内部呼び出しの制限時間
 - **基準値（baseline）:** `fixprguard begin` が出力する git の状態の識別子の組。
 - **壊し確認:** テストが主張する理由で失敗することを、対応する実装を壊して確かめる手順（`CLAUDE.md`「Testing Strategy」）。
 - 用語は [translation_glossary.md](../../translation_glossary.md) と統一する。
+
+## 変更履歴
+
+- 2026-12-01 承認（isseis、#1256）
