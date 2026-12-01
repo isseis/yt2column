@@ -650,9 +650,10 @@ query($owner: String!, $repo: String!, $n: Int!, $after: String) {
 
 -   区分が決まらないときも、未解決のスレッドの数と、読めなかったものを示す。どれか 1 つの条件を満たさないときに、ほかの項目の読み取りをやめない（今の詳細と同じく、読めた項目は示す）。
 -   区分と送り先は、提案を送れないときにも示す（AC-13）。人が送り先の正しさを確かめられるようにするためである。
--   **対処を示す理由:** `head_mismatch`（worktree が PR の head に追いついていない。たとえば GitHub の画面で提案を取り込んだ後）、`definition_differs`（ブランチが `fixpr.md` か `runpr.md` を変えたか、`main` を取り込んでいない）、`base_not_main`（ベースが `main` でない PR）では、`chief.md` が人に対処を示す。`head_mismatch` では worktree を PR の head に合わせること、`base_not_main` では `chief` から送れないことを示す。`definition_differs` と `definition_missing` では、次の 2 つを場合に分けて示す。どちらに当たるかは、人が PR の差分で確かめる。
-    -   PR 自身が `fixpr.md` と `runpr.md` を変えも消しもしていないとき（ブランチが `main` の変更を取り込んでいないとき）は、`main` を取り込むこと。取り込めば定義が一致し、`chief` から送れるようになる。
-    -   PR 自身が `fixpr.md` か `runpr.md` を変えるか消しているときは、`main` を取り込んでも定義は一致しないので、この PR には `chief` から `/fixpr` を送れないこと。この PR の指摘は、今のとおり `/runpr` で直す。そのとき `/runpr` は PR のブランチの `runpr.md` と `fixpr.md` を読むので、人はその差分を読んでから `/runpr` を実行する（5.5）。
+-   **対処を示す理由:** `head_mismatch`（worktree が PR の head に追いついていない。たとえば GitHub の画面で提案を取り込んだ後）、`definition_differs`（ブランチが `fixpr.md` か `runpr.md` を変えたか、`main` を取り込んでいない）、`base_not_main`（ベースが `main` でない PR）では、`chief.md` が人に対処を示す。`head_mismatch` では worktree を PR の head に合わせること、`base_not_main` では `chief` から送れないことを示す。`definition_differs` と `definition_missing` では、次の 3 つを場合に分けて示す。どれに当たるかは、人が PR の差分で確かめる。
+    -   PR 自身が `fixpr.md` と `runpr.md` を変えも消しもしていないとき（ブランチが `main` の変更を取り込んでいないとき）は、`main` を取り込むこと。取り込めば定義が一致し、`chief` から送れるようになる。ただし、`main` を取り込んだ後も `definition_missing` が続くときは、ファイルを読めなかったおそれがあるので、`main` の取り込みでは解けない。読めなかったパスと git の状態を人が確かめる。
+    -   PR 自身が `fixpr.md` か `runpr.md` を変えているときは、`main` を取り込んでも定義は一致しないので、この PR には `chief` から `/fixpr` を送れないこと。この PR の指摘は、今のとおり `/runpr` で直す。そのとき `/runpr` は PR のブランチの `runpr.md` と `fixpr.md` を読むので、人はその差分を読んでから `/runpr` を実行する（5.5）。
+    -   PR 自身が `fixpr.md` か `runpr.md` を消しているときは、そのブランチでは `/runpr` も `/fixpr` も走らないので、`chief` からも `/runpr` でも直せないこと。指摘は人が扱う。
 -   **pane で打てることの添え方:** `head_mismatch` と `base_not_main` では、pane で `/fixpr` を打てることも添える。`definition_differs` と `definition_missing` では添えない。ブランチの `fixpr.md` がガードを持たないおそれがあり、`chief` が送らないのと同じ理由で、pane で打つと、ガードのない `/fixpr` が走りうるためである（3.11、5.5）。
 
 #### 3.6.3. 定義の一致（決定 6）
@@ -809,7 +810,7 @@ query($owner: String!, $repo: String!, $n: Int!, $after: String) {
 | `CLAUDE.md` の「Claude Commands」 | `/fixpr` の行に、直接実行のガードと案内を加える |
 | `docs/dev/chief_architecture.md` | 信頼する入力の段落（PR の head の木を信頼できない入力として読むこと、選べる値は C の次の PR マーカーの値だけであること、定義の一致、残る危険）、3.5 の判定の表（`/fixpr` の提案と送信、区分の規則の変更は副作用の条件）、4.5 の当てはめの例、5.1 の `send` の行、5.4.6・5.4.20 と新しい `FixprOutput`（AC-42） |
 | `.claude/commands/chief.md` | 詳細の示し方（区分・値・送り先・未解決のスレッドの数・読めなかったもの・対処）、レビュー待ちの項目の選択肢に「`/fixpr` を送る」（4 つの選択肢）、`chief send --command fixpr --item` の呼び方、`chief detail` の時間の上限、`--protocol` |
-| `docs/dev/guides/chief_guide.md` | レビュー待ちの項目の流れ、作業中のコマンドの一覧に `/fixpr`、ネットワークの操作の一覧（AC-41・AC-42）、2 章の値の表、困ったときの項（送り先の表の知らない行、`head_mismatch`、`definition_differs` の 2 つの場合の対処。3.6.2） |
+| `docs/dev/guides/chief_guide.md` | レビュー待ちの項目の流れ、作業中のコマンドの一覧に `/fixpr`、ネットワークの操作の一覧（AC-41・AC-42）、2 章の値の表、困ったときの項（送り先の表の知らない行、`head_mismatch`、`definition_differs` と `definition_missing` の場合ごとの対処。3.6.2） |
 | `docs/dev/guides/fixprguard_guide.md` | 7.2.6 の「`/fixpr` を単独で実行したときは止まらず」を、直接実行の `/fixpr` も止まることに改める（AC-42） |
 | `.claude/commands/_context.md` | 送り先の表の 5 行と説明。「PR marker conventions」の 1（値を読むものに `internal/fixprroute`）と 5（読み方ごとの `/fixpr` の行の列。対応の持ち主は `fixprroute.Class.RoutingRow` で、表はそれを説明する）。「Plan PR」（区分の判定が使う木：worktree の `HEAD` が PR の head と一致するときの H）。「Harness model mapping」の読み手の一覧に `fixpr.md` の案内（AC-43） |
 | `.claude/commands/_lib/decide-tool.md` | 3.3.3 |
