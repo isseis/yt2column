@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-01 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-02 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 設計の全体像
@@ -910,3 +910,7 @@ sequenceDiagram
 - **ストアの掲載用の画像:** プロモーション用のタイルなどを足すときは、`iconpng` の描かせ方（ページの寸法と余白）を広げられる。今は対象外である（要件書 §2.3）。
 - **ビルドの種類が増えたとき:** `iconReplacements` は種類ごとの上書きを返す。種類を足すときは、`build-variant.ts` の `switch` に足す。
 - **テーマ別のアイコン:** manifest の `icons` は 1 組しか持てない。ライトとダークで別のアイコンを出し分けるには、実行時の `chrome.action.setIcon` が要る。今は対象外である（要件書 §2.3）。
+
+## 変更履歴
+
+- 2026-12-02 承認（isseis、#1274）
