@@ -4,9 +4,12 @@ repos:
     # Keep this identical to the first go test line of the Makefile's test
     # target: Go keys its build and test result caches on the flags, so a flag
     # that differs here splits them and drops the race detector from commits.
+    # The wrapper takes away the exec-path git puts at the front of PATH for a
+    # hook: the test result cache also keys on PATH, which the tests that look
+    # up a command read, so without it those packages run again after make test.
     -   id: go-test
         name: go test
-        entry: go test -tags test -race -v ./...
+        entry: tools/without-git-exec-path.sh go test -tags test -race -v ./...
         language: system
         types: [go]
         pass_filenames: false
