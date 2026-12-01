@@ -221,8 +221,8 @@ change, retire, and withdraw an ADR is in the convention,
 - `make readme-sync-check` - Run `TestReadmeSyncMarker` alone: `README.en.md`'s sync marker names the blob of `README.md` (passes while `README.en.md` does not exist); the pre-commit hook for the READMEs runs it
 - `make coverage-compare BASE=<commit>` - Run the Go test suite at BASE and at HEAD with coverage and compare the product code's coverage function by function; the last line is `coverage-compare: PASS`, `FAIL`, or `STOP <kind>`. For a commit that deletes Go tests, with its parent as BASE
 - `make test-parse-norace` - Run `TestParseCopiedLargeInputs` and `TestNeutralizedDisplayMarkdownLinearTime` alone without race detection; the parse-time deadline and the linear-time time ratio are checked only in builds without race detection, and the ratio only when `YT2COLUMN_TEST_TIMING=1`, which this target sets. The plain `go test` commands below check the deadline but not the ratio, and `make test`'s race run checks neither
-- `make doc-guard` - Run the documentation guards (the document-reading Go tests in the Makefile's `DOC_GUARD_PKGS`) with `make test`'s first `go test` command's flags, so a preceding `make test` shares Go's build cache and test result cache; the task-document commands run it before pushing a PR, and it prints only the package result lines when it passes
-- `make doc-guard-ci` - Run the same documentation guards for CI's `doc-guard` job with `-tags test -count=1` and no `-race`, so every pull request's documentation change is checked without the cost of a race build
+- `make doc-guard` - Run the guards every pull request runs (the Makefile's `DOC_GUARD_PKGS`: the documentation guards, which read documents, and the tests that read files across the product and development sides) with `make test`'s first `go test` command's flags, so a preceding `make test` shares Go's build cache and test result cache; the task-document commands run it before pushing a PR, and it prints only the package result lines when it passes
+- `make doc-guard-ci` - Run the same guards for CI's `doc-guard` job with `-tags test -count=1` and no `-race`, so every pull request's documentation change is checked without the cost of a race build
 - `go test -tags test -v ./...` - Run all tests directly (the non-race build checks the parse deadline but not the linear-time ratio)
 - `go test -tags test -v ./internal/specific/package` - Run tests for specific package
 
@@ -1028,7 +1028,7 @@ See [Test Organization Guide](docs/dev/conventions/test_organization.md) for tes
   not `/usr/bin/git`: that file is an xcrun stub that looks up the developer
   directory's git on every call, and the tests start tens of thousands of git
   processes, so it makes a local run about 30% slower.
-  `TestGitIsNotXcrunStub` in `cmd/yt2column` fails while the stub is first.
+  `TestGitIsNotXcrunStub` in `internal/devguard` fails while the stub is first.
   The pre-commit hook's `go test` (the same
   `go test -tags test -race -v ./...` as `make test`) needs it too: git puts
   its own exec-path first on `PATH` for a hook, but the hook runs `go test`

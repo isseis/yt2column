@@ -396,7 +396,7 @@ chief は人の代わりに判断せず、人が選んだ答えと決まった�
 -   止まって戻すときに、`/mergemain` が入れた `extension/node_modules` を消す。
     -   理由：`mergemain-restore` が行わない削除が要る。git が無視するファイルなので、戻した後の追跡しているファイルには影響しない（同上）。
 -   `.claude/settings.json` の `allow` に `Bash(make ext-install)` を足し、確認なしに走らせる。
-    -   理由：`allow` の Bash の規則が確認なしに許すのは、渡されたコマンドを走らせないと確かめた語だけである（`cmd/yt2column/settings_test.go` の `unpromptedWords`）。`make` は作業ツリーの `Makefile` を走らせるので、この前提に反する。規則はリポジトリのすべてのセッションに当たるので、ほかのセッションで書き換えた `Makefile` も確認なしに走りうる（[0130 設計書](../../tasks/0130_mergemain_ext_install/02_architecture.md)「設計の際に決めたこと（2026-11-27）」）。
+    -   理由：`allow` の Bash の規則が確認なしに許すのは、渡されたコマンドを走らせないと確かめた語だけである（`internal/devguard/settings_test.go` の `unpromptedWords`）。`make` は作業ツリーの `Makefile` を走らせるので、この前提に反する。規則はリポジトリのすべてのセッションに当たるので、ほかのセッションで書き換えた `Makefile` も確認なしに走りうる（[0130 設計書](../../tasks/0130_mergemain_ext_install/02_architecture.md)「設計の際に決めたこと（2026-11-27）」）。
 
 ### 記録
 
