@@ -80,6 +80,13 @@ PR-3 の実装で、次のことを人と決めた（`/runplan` のセッショ�
     -   **理由:** スクリプトの名前を置き換えるだけでは、スクリプトが自分で持っていた計画書の読み取りが一覧から抜ける。一方、ほかのツールと共有するパッケージまで入れると、それらを変える後の PR がすべて手動の PR レビューの推奨になり、共有のレビューの枠を使う。
     -   **ADR:** なし（ADR-0013 の「判定のツールとその呼び方」の範囲の中）。
 
+PR-4 の実装で、次のことを人と決めた（`/runplan` のセッションで尋ね、答えを得た）。
+
+2.  **`chief` の `Requirement`・`RequirementReading` は、`planmarker` の型に置き換えず、`chief` の分類として残す。**
+    -   **決めたこと:** ステップ 4-1 で置き換えるのは読み取りの型（古い値の表など）とし、`chief` がモデルの振り分けに使う 5 区分の `Requirement` と `RequirementReading` は残して、`planmarker.ReadRequirement` の `Reading` から作る（設計書 1.6 の決定 4）。
+    -   **理由:** `Reading` は振り分けが使う 5 区分を持たず、型を置き換えると、場所から値なし・読めないへの写像を振り分けの側へ移す変更が広がるため。
+    -   **ADR:** なし（`chief` の内部の型の形）。
+
 ## 2. 実装ステップ (Implementation Steps)
 
 ### フェーズ 1: 起動スクリプト・共有の読み取り・`high-review`・`adr-candidates`（PR-1）
@@ -246,10 +253,10 @@ PR-3 の実装で、次のことを人と決めた（`/runplan` のセッショ�
 
 #### ステップ 4-1: `internal/chief` の計画書読み取りを `internal/planmarker` へ切り替え（設計書 3.3.3・3.7）
 
-**変更するファイル:** `internal/chief/task.go`、`internal/chief/routing.go`、`internal/chief/snapshot.go`、`internal/chief/task_test.go`、`internal/chief/test_helpers.go`（必要に応じ `internal/chief/request.go`・`resetoffer.go`）、`CLAUDE.md`
+**変更するファイル:** `internal/chief/task.go`、`internal/chief/routing.go`、`internal/chief/snapshot.go`、`internal/chief/task_test.go`、`internal/chief/test_helpers.go`、`internal/chief/markers_parity_test.go`、`cmd/chief/docs_test.go`、`internal/planmarker/planmarker.go`・`planmarker_test.go`・`testdata/marker_headings.txt`（`LooksLikeMarkerHeading` の追加）、`.claude/commands/_context.md`、`docs/dev/conventions/package_reference.md`、`CLAUDE.md`
 
--   [ ] `internal/chief/task.go` と `internal/chief/routing.go` のフェンス行読み取り・古い値の表・節と欄の探索・実装モデル要件読み取り・チェックボックス判定を `internal/planmarker` 呼び出しに置き換え、`snapshot.go` と `test_helpers.go`（`testOldValues`）を `planmarker.OldValues` / `planmarker.Reading` に合わせる（設計書 3.3.1）。既存の `chief` テストが通らない食い違いが出た場合は止めて人に尋ねる（決定 4）。
--   [ ] `CLAUDE.md` の「Go Idioms」における `internal/chief/task.go` の日本語リテラル例外を、`chief` に残るリテラルのみに狭める（設計書 3.3.3、AC-22）。
+-   [x] `internal/chief/task.go` と `internal/chief/routing.go` のフェンス行読み取り・古い値の表・節と欄の探索・PR マーカーの見出しの判定・実装モデル要件読み取り・チェックボックス判定を `internal/planmarker` 呼び出しに置き換え、`snapshot.go` と `test_helpers.go`（`testOldValues`）を `planmarker.OldValues` に合わせる（設計書 3.3.1）。`chief` の `Requirement`・`RequirementReading` はモデルの振り分けに使う分類として残し、`planmarker.ReadRequirement` の `Reading` から作る（§1.3 の決定 2）。`chief` から `作成ポイント` のリテラルを除くため、見出しが PR マーカーの見出しに見えるかの判定を `planmarker.LooksLikeMarkerHeading` として公開する。既存の `chief` テストが通らない食い違いが出た場合は止めて人に尋ねる（決定 4）。
+-   [x] `CLAUDE.md` の「Go Idioms」における `internal/chief/task.go` の日本語リテラル例外を、`chief` に残るリテラルのみに狭める（設計書 3.3.3、AC-22）。
 
 **完了条件:** `go test -tags test -race ./internal/chief ./cmd/chief` が通る。`chief` のプロトコル番号は変更しない。
 
@@ -257,9 +264,9 @@ PR-3 の実装で、次のことを人と決めた（`/runplan` のセッショ�
 
 **変更するファイル:** `internal/chief/markers_parity_test.go`（削除）、本計画書（AC-22 の diff 記録）
 
--   [ ] **単独のテスト削除コミット:** `internal/chief/markers_parity_test.go`（PR-3 で `TestMarkerReadingMatchesDecisionScript` から改名した `TestMarkerReadingMatchesDecisionTool`）を単独コミットで削除し、`make coverage-compare BASE=<親のコミット>` の結果をコミットメッセージと PR 説明に記録する（設計書 7.4）。
--   [ ] PR-4 の AC-22 に関する `CLAUDE.md` の記録付き diff 読み取りを §7 に追記する。
--   [ ] マージ後の案内として、利用者に `make install-chief` の再実行を依頼する旨を PR 説明と最終報告に記載する（設計書 3.3.3）。
+-   [x] **単独のテスト削除コミット:** `internal/chief/markers_parity_test.go`（PR-3 で `TestMarkerReadingMatchesDecisionScript` から改名した `TestMarkerReadingMatchesDecisionTool`）を単独コミットで削除し、`make coverage-compare BASE=<親のコミット>` の結果をコミットメッセージと PR 説明に記録する（設計書 7.4）。
+-   [x] PR-4 の AC-22 に関する `CLAUDE.md` の記録付き diff 読み取りを §7 に追記する。
+-   [x] マージ後の案内として、利用者に `make install-chief` の再実行を依頼する旨を PR 説明と最終報告に記載する（設計書 3.3.3）。
 
 **完了条件:** `make test && make lint && make deadcode` が通る。
 
@@ -277,10 +284,10 @@ PR-3 の実装で、次のことを人と決めた（`/runplan` のセッショ�
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1259
+- [x] PR がマージされた
+- [-] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ## 3. 実装順序とマイルストーン (Implementation Order and Milestones)
 
@@ -323,7 +330,7 @@ PR-3 の実装で、次のことを人と決めた（`/runplan` のセッショ�
 -   [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3）
 -   [x] PR-2 マージ済み（対象ステップ: 2-1）
 -   [x] PR-3 マージ済み（対象ステップ: 3-1 / 3-2 / 3-3 / 3-4）
--   [ ] PR-4 マージ済み（対象ステップ: 4-1 / 4-2）
+-   [x] PR-4 マージ済み（対象ステップ: 4-1 / 4-2）
 
 ## 7. 受け入れ基準の検証 (Acceptance Criteria Verification)
 
@@ -1542,6 +1549,66 @@ index 958a95bf3a858617ffee64304a2e681066e8c9e5..efdc1d97c1724658a8c27a14f70a5fae
 
 -   PR-4:
     -   Compared paths: `CLAUDE.md`
+    -   Merge-base: `fde12bd38e526afa5f9194725d914011dc8dc619`
+    -   Compared commit: `7e7d0895205597da36309c4ebe23330c332c845d`
+
+Path diff:
+
+````text
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 78110faaa908b15d53470187f5adf9543e69f5b2..b8980fa9e6689598d55440f9fff36ea46371bea2 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -1147,7 +1147,9 @@ Only the conventions a linter does not check are worth stating:
+   and Japanese sample plans for tests live under `testdata/`, not as Go
+   literals. Reason: the plan is a Japanese document, so the literal has to
+   equal its text, as for a guard test. Boundary: `internal/decide` does not
+-  carry Japanese literals; all plan-text literals live in `internal/planmarker`.
++  carry Japanese literals; the plan-text literals of the shared reading live in
++  `internal/planmarker`, and those only `chief` reads stay under the task
++  reader's exception below.
+ - The same exception covers the chief tool's screen readers: a literal in a
+   file of `internal/chief` whose name starts with `screen` (its tests
+   included) that has to equal the fixed text an agent draws on its pane
+@@ -1160,16 +1162,18 @@ Only the conventions a linter does not check are worth stating:
+   Reason: the screen is drawn in that text, so the literal has to equal it,
+   as for a guard test.
+ - The same exception covers the chief tool's task reader,
+-  `internal/chief/task.go`: a literal that has to equal a heading's text or a
+-  fixed part of it, a field label, a value line's prefix, the start of a
+-  step's bold line, or a checkbox's text in an implementation plan (such as
+-  `作成ポイント`, `**実装モデル要件**: `, `**自動送信**: `, `PR 構成`,
+-  `PR を作成した`, and `ステップ`), which it reads to find a plan's PRs,
+-  their values and progress, and its steps and their progress; and the
+-  start of the line of a requirements document that names its issue
+-  (`対応 issue: `) with the full-width parenthesis (`（`) that ends the part
+-  of the line it reads, which it reads to find the task that answers an
+-  issue. Comments,
++  `internal/chief/task.go`: a literal that has to equal a field label only
++  the tool reads in an implementation plan (`**自動送信**: ` and
++  `**対象ステップ**: `), or a fixed part of a step's heading, bold line, or
++  checkbox (`ステップ` and the full-width colon `：` after a step ID), which
++  it reads to find a PR's auto-send value and target steps and the plan's
++  steps and their progress; and the start of the line of a requirements
++  document that names its issue (`対応 issue: `) with the full-width
++  parenthesis (`（`) that ends the part of the line it reads, which it reads
++  to find the task that answers an issue. The plan's PR marker headings,
++  its implementation model requirement and the section that holds it, and
++  its PR progress checkboxes are read through `internal/planmarker`, whose
++  exception above holds their literals. Comments,
+   identifiers, and the text the tool prints, other than the status table's
+   fixed words (the status table exception below), stay English, and the
+   plans and
+@@ -1177,7 +1181,7 @@ Only the conventions a linter does not check are worth stating:
+   `internal/chief/testdata/plans/` and `internal/chief/testdata/requirements/`,
+   not Go literals. Reason: the plan and the requirements document are
+   Japanese documents, so the literal has to equal their text, as for
+-  `internal/planmarker`, whose reading the tool's must match for a plan.
++  `internal/planmarker`.
+ - The second exception, the status table exception: the chief tool prints
+   its status table in Japanese, so the table's fixed words are Japanese
+   literals. Scope: the literals of `internal/chief/table.go` that are the
+````
 
 Diff record (AC-23):
 
@@ -1710,3 +1777,4 @@ index 958a95bf3a858617ffee64304a2e681066e8c9e5..efdc1d97c1724658a8c27a14f70a5fae
 
 - 2026-11-30 承認（isseis、#1242）
 - 2026-12-01 セッション中の再承認：レビューの関門の一覧に入れる判定のツールの範囲を、判定に効く部分に絞ることを決めた（isseis、#1251）
+- 2026-12-01 セッション中の再承認：PR-4 で、`chief` の `Requirement`・`RequirementReading` を `planmarker` の型に置き換えず、モデルの振り分けの分類として残すことを決めた（isseis、#1259）

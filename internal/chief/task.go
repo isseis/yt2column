@@ -1,7 +1,6 @@
 package chief
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -12,16 +11,21 @@ import (
 
 	"github.com/isseis/yt2column/internal/chief/paneinput"
 	"github.com/isseis/yt2column/internal/cmdrunner"
+	"github.com/isseis/yt2column/internal/planmarker"
 	"github.com/isseis/yt2column/internal/tasknaming"
 )
 
 // This file reads a task's documents by the grammar the repository defines
 // for them: the status table ("Cell text" in
 // docs/dev/conventions/requirements_process.md) and the PR markers
-// (_context.md, "PR marker conventions", parts 2 to 4). The Japanese literals
-// below must equal the headings, labels, and line prefixes of the Japanese
-// plans. The marker reading is the one internal/planmarker implements for the
-// decision tool; the parity test runs both on the same plans.
+// (_context.md, "PR marker conventions", parts 2 to 4). The lines, the PR
+// marker headings, the field lines of a PR's section, the implementation model
+// requirement, the old-value table, and the PR progress checkboxes are read by
+// internal/planmarker, the reading the decision tool uses, so the two read a
+// plan the same way. The Japanese literals below are the ones only this tool
+// reads (the auto-send and target-step fields, the steps, and the issue line
+// of a requirements document) and must equal the labels and line prefixes of
+// the Japanese documents.
 
 // errTaskDocument reports a task document the tool cannot read by that
 // grammar. The caller treats the task as unreadable and never guesses.
@@ -88,7 +92,7 @@ const statusHeading = "## Document Status"
 // Status heading. A row's cell text is the bytes between its leading
 // "| <Item> | " and its trailing " |".
 func statusCells(doc []byte) (map[string][]string, error) {
-	lines := docLines(doc)
+	lines, _ := docLines(doc)
 	start := -1
 	for i, l := range lines {
 		if !l.fenced && l.text == statusHeading {
@@ -180,53 +184,16 @@ type docLine struct {
 	fenced bool
 }
 
-// docLines splits doc into lines and marks the fenced ones by the fence rule
-// of internal/planmarker: a fence marker is a run of three or more ` or ~
-// indented by at most three spaces; a fence closes only on a run of the same
-// character at least as long, with nothing but blanks after it; a fence-like
-// line inside a fence is content. unclosed is true when a fence never closes.
-func docLines(doc []byte) []docLine {
-	lines, _ := fencedLines(doc)
-	return lines
-}
-
-func fencedLines(doc []byte) (lines []docLine, unclosed bool) {
-	inFence := false
-	var fenceChar byte
-	fenceLen := 0
-	for raw := range bytes.SplitSeq(doc, []byte("\n")) {
-		text := strings.TrimSuffix(string(raw), "\r")
-		marker, char, run, rest := fenceMarker(text)
-		switch {
-		case marker && !inFence:
-			inFence, fenceChar, fenceLen = true, char, run
-			lines = append(lines, docLine{text: text, fenced: true})
-		case marker && char == fenceChar && run >= fenceLen && strings.Trim(rest, " \t") == "":
-			inFence = false
-			lines = append(lines, docLine{text: text, fenced: true})
-		default:
-			lines = append(lines, docLine{text: text, fenced: inFence})
-		}
+// docLines splits doc into lines and marks the fenced ones by
+// internal/planmarker's fence rule. unclosed is true when a fence never
+// closes.
+func docLines(doc []byte) (lines []docLine, unclosed bool) {
+	marked, unclosed := planmarker.Lines(doc)
+	lines = make([]docLine, len(marked))
+	for i, l := range marked {
+		lines[i] = docLine{text: string(l.Text()), fenced: l.Fenced()}
 	}
-	return lines, inFence
-}
-
-// fenceMarker reports whether text starts a fence run after at most three
-// spaces, with the run's character and length and the text after the run.
-func fenceMarker(text string) (ok bool, char byte, run int, rest string) {
-	t := ""
-	indent := len(text) - len(strings.TrimLeft(text, " "))
-	if text == "" || (indent <= 3 && indent < len(text) && text[indent] != '\t') {
-		t = text[indent:]
-	}
-	if !strings.HasPrefix(t, "```") && !strings.HasPrefix(t, "~~~") {
-		return false, 0, 0, ""
-	}
-	char = t[0]
-	for run < len(t) && t[run] == char {
-		run++
-	}
-	return true, char, run, t[run:]
+	return lines, unclosed
 }
 
 // Requirement is the reading of a plan PR's implementation model requirement.
@@ -247,11 +214,11 @@ const (
 	RequirementLow
 )
 
-// requirementValues maps the three values.
+// requirementValues maps the three values planmarker reads.
 var requirementValues = map[string]Requirement{
-	"high":                 RequirementHigh,
-	"standard+high-review": RequirementStandardReview,
-	"low":                  RequirementLow,
+	planmarker.ValueHigh:               RequirementHigh,
+	planmarker.ValueStandardHighReview: RequirementStandardReview,
+	planmarker.ValueLow:                RequirementLow,
 }
 
 // RequirementReading is a requirement with the text as written: for an old
@@ -261,191 +228,56 @@ type RequirementReading struct {
 	Text  string
 }
 
-// OldValues is the old-value table of _context.md, "PR marker conventions",
-// part 4: an old value and the value it is read as.
-type OldValues map[string]Requirement
-
-// contextMarkerSection is the heading of the section the old-value table is
-// read from.
-const contextMarkerSection = "### PR marker conventions"
-
-// oldValueRow is a two-cell row whose second cell is one of the three values,
-// the form internal/planmarker reads as an old-value row.
-var oldValueRow = regexp.MustCompile("^[ \t]*\\| `([^`]+)` \\| `(high|standard\\+high-review|low)` \\|[ \t]*$")
+// The field labels of a PR's section that only this tool reads: the
+// auto-send field and the target-step list of a PR marker.
+const (
+	autoSendField = "**自動送信**: "
+	stepsField    = "**対象ステップ**: "
+)
 
 // anyHeading matches a Markdown heading of any level.
 var anyHeading = regexp.MustCompile(`^#+[ \t]`)
 
-// ParseOldValues reads the old-value table from _context.md as
-// internal/planmarker does: every unfenced matching row inside the
-// "PR marker conventions" section (with trailing CR stripped), with an old
-// value that has two rows dropped so it reads as unreadable, and an empty map
-// when _context.md leaves a code fence unclosed.
-func ParseOldValues(contextDoc []byte) OldValues {
-	lines, unclosed := fencedLines(contextDoc)
-	if unclosed {
-		return OldValues{}
-	}
-	counts := map[string]int{}
-	values := OldValues{}
-	inSection := false
-	for _, l := range lines {
-		if l.fenced {
-			continue
-		}
-		if anyHeading.MatchString(l.text) {
-			inSection = strings.TrimRight(l.text, " \t") == contextMarkerSection
-			continue
-		}
-		if !inSection {
-			continue
-		}
-		if m := oldValueRow.FindStringSubmatch(l.text); m != nil {
-			if strings.ContainsAny(m[1], " \t") {
-				// The script splits an old value on blanks, so it never
-				// matches one that holds a blank; neither does the tool.
-				continue
-			}
-			counts[m[1]]++
-			values[m[1]] = requirementValues[m[2]]
-		}
-	}
-	for old, n := range counts {
-		if n != 1 {
-			delete(values, old)
-		}
-	}
-	return values
-}
-
-// The field labels of a PR marker and of the PR structure section of chapter
-// 3, and that section's heading text.
-const (
-	requirementField = "**実装モデル要件**: "
-	autoSendField    = "**自動送信**: "
-	stepsField       = "**対象ステップ**: "
-	prStructure      = "PR 構成"
-)
-
-var (
-	// markerHeadingLoose matches any PR marker heading, the form
-	// internal/planmarker counts to tell a plan with markers.
-	markerHeadingLoose = regexp.MustCompile(`^### PR-[0-9]+ 作成ポイント`)
-	// markerHeading matches a PR marker heading with a target number the
-	// decision tool accepts, followed by ":" or nothing.
-	markerHeading = regexp.MustCompile(`^### PR-([1-9][0-9]*) 作成ポイント(?::|[ \t]*$)`)
-	// sectionNumber is the leading number of a heading text.
-	sectionNumber = regexp.MustCompile(`^[0-9]+(?:[.][0-9]+)*[.]?[ \t]+`)
-	// chapterThree matches the heading of chapter 3.
-	chapterThree = regexp.MustCompile(`^## 3(?:[.]|[ \t])`)
-)
-
-// fieldPlace is what locating a field gives: the value, or why there is none.
-type fieldPlace int
-
-const (
-	// placeMultiple is more than one place, an unclosed fence, a value line
-	// inside a fence of the section, or (for a plan without markers) a marker
-	// heading: a failure.
-	placeMultiple fieldPlace = iota
-	// placeNoSection is no section for the target.
-	placeNoSection
-	// placeAbsent is a section without the field.
-	placeAbsent
-	// placeValue is one value.
-	placeValue
-)
+// markerNumber matches the start of a PR marker heading through its number.
+var markerNumber = regexp.MustCompile(`^### PR-([0-9]+)`)
 
 // singleTarget is the target of a plan without PR markers.
 const singleTarget = "single"
 
-// locateField finds the field line of target ("N" of a marker, or
-// singleTarget) by the rules of internal/planmarker's LocateField, which
-// _context.md, "PR marker conventions", parts 2 and 3, define.
-func locateField(doc []byte, target, field string) (fieldPlace, string) {
-	lines, unclosed := fencedLines(doc)
-	markers, sections, values, fencedValues := 0, 0, 0, 0
-	scan := sectionScan{target: target}
-	value := ""
-	for _, l := range lines {
-		if l.fenced {
-			if scan.inSection && strings.HasPrefix(l.text, field) {
-				fencedValues++
-			}
-			continue
-		}
-		if target == singleTarget && markerHeadingLoose.MatchString(l.text) {
-			markers++
-		}
-		if anyHeading.MatchString(l.text) {
-			if scan.heading(l.text) {
-				sections++
-			}
-			continue
-		}
-		if scan.inSection && strings.HasPrefix(l.text, field) {
-			values++
-			value = strings.Trim(l.text[len(field):], " \t\r")
-		}
-	}
-	switch {
-	case unclosed || markers > 0 || fencedValues > 0:
-		return placeMultiple, ""
-	case sections == 0:
-		return placeNoSection, ""
-	case sections > 1 || values > 1:
-		return placeMultiple, ""
-	case values == 0:
-		return placeAbsent, ""
-	default:
-		return placeValue, value
-	}
-}
-
 // chapterLevel is the deepest heading level that starts a chapter.
 const chapterLevel = 2
 
-// sectionScan tracks, heading by heading, whether the lines read are inside
-// the section that holds target's fields.
-type sectionScan struct {
-	target     string
-	inSection  bool
-	inChapter3 bool
+// locateField finds the line of field for target ("N" of a marker, or
+// singleTarget) by planmarker.LocateField. A target planmarker does not
+// accept is placeMultiple, a failure.
+func locateField(doc []byte, target, field string) (planmarker.Place, string) {
+	t, err := planmarker.ParseTarget(target)
+	if err != nil {
+		return planmarker.PlaceMultiple, ""
+	}
+	place, value := planmarker.LocateField(doc, t, []byte(field))
+	return place, string(value)
 }
 
-// heading moves the scan past a heading line and reports whether the
-// heading starts a section of target. For a plan without markers, a chapter
-// heading only sets whether chapter 3 begins; a deeper heading starts the
-// section when its text without its number is prStructure inside chapter 3.
-func (s *sectionScan) heading(text string) bool {
-	if s.target != singleTarget {
-		m := markerHeading.FindStringSubmatch(text)
-		s.inSection = m != nil && m[1] == s.target
-		return s.inSection
+// readRequirement reads the implementation model requirement of target by
+// planmarker.ReadRequirement. Contract: a missing section or field is no
+// value, as _context.md, "PR marker conventions", part 3, defines for this
+// reading; every other place that is not one value is unreadable.
+func readRequirement(doc []byte, target string, old planmarker.OldValues) RequirementReading {
+	t, err := planmarker.ParseTarget(target)
+	if err != nil {
+		return RequirementReading{Value: RequirementUnreadable}
 	}
-	if headingLevel(text) <= chapterLevel {
-		s.inChapter3 = chapterThree.MatchString(text)
-		s.inSection = false
-		return false
-	}
-	name := strings.TrimLeft(strings.TrimLeft(text, "#"), " \t")
-	name = sectionNumber.ReplaceAllString(name, "")
-	s.inSection = s.inChapter3 && strings.Trim(name, " \t\r") == prStructure
-	return s.inSection
-}
-
-// readRequirement reads the implementation model requirement of target.
-func readRequirement(doc []byte, target string, old OldValues) RequirementReading {
-	place, text := locateField(doc, target, requirementField)
-	switch place {
-	case placeNoSection, placeAbsent:
+	r := planmarker.ReadRequirement(doc, t, old)
+	switch r.Place() {
+	case planmarker.PlaceNoSection, planmarker.PlaceAbsent:
 		return RequirementReading{Value: RequirementAbsent}
-	case placeValue:
-		if v, ok := requirementValues[text]; ok {
-			return RequirementReading{Value: v, Text: text}
-		}
-		if v, ok := old[text]; ok {
-			return RequirementReading{Value: v, Text: text}
+	case planmarker.PlaceValue:
+		text := string(r.Written())
+		if v, ok := r.Value(); ok {
+			if req, known := requirementValues[v]; known {
+				return RequirementReading{Value: req, Text: text}
+			}
 		}
 		return RequirementReading{Value: RequirementUnreadable, Text: text}
 	default:
@@ -474,9 +306,9 @@ const (
 func readAutoSend(doc []byte, target string) AutoSend {
 	place, text := locateField(doc, target, autoSendField)
 	switch place {
-	case placeNoSection, placeAbsent:
+	case planmarker.PlaceNoSection, planmarker.PlaceAbsent:
 		return AutoSendAuto
-	case placeValue:
+	case planmarker.PlaceValue:
 		switch text {
 		case "auto":
 			return AutoSendAuto
@@ -495,7 +327,7 @@ type PlanPR struct {
 	Requirement RequirementReading
 	AutoSend    AutoSend
 	// Created and Merged are the PR's created and merged checkboxes
-	// (createdBox, mergedBox); for a plan without markers, its single-PR
+	// (planmarker.ReadCheckbox); for a plan without markers, its single-PR
 	// record.
 	Created bool
 	Merged  bool
@@ -521,16 +353,12 @@ type Plan struct {
 }
 
 var (
-	// createdBox and mergedBox are a PR's two progress checkboxes in the
-	// forms the plans on main use: not started, done, or skipped, with any
-	// list indent, and the label alone or followed by ": " (the PR's URL) or
-	// a note in full-width parentheses.
-	createdBox = regexp.MustCompile(`^-[ \t]+\[([ x-])\][ \t]+PR を作成した(?:$|: |（)`)
-	mergedBox  = regexp.MustCompile(`^-[ \t]+\[([ x-])\][ \t]+PR がマージされた(?:$|（)`)
-	// progressLike is any checkbox line with a progress label; one that is
-	// not in a form above makes the plan unreadable rather than read as no
+	// progressLike is any checkbox line with the label of the created or the
+	// merged checkbox, its spaces loosened; one that planmarker.ReadCheckbox
+	// does not read makes the plan unreadable rather than read as no
 	// checkbox.
-	progressLike = regexp.MustCompile(`^[ \t>]*(?:[-*+]|[0-9]+[.)])[ \t\x{3000}]*\[[^\]]*\][ \t\x{3000}]*PR[ \t\x{3000}]*(?:を作成した|がマージされた)`)
+	progressLike = regexp.MustCompile(`^[ \t>]*(?:[-*+]|[0-9]+[.)])[ \t\x{3000}]*\[[^\]]*\][ \t\x{3000}]*(?:` +
+		looseLabel(planmarker.CheckboxPRCreated) + `|` + looseLabel(planmarker.CheckboxPRMerged) + `)`)
 	// stepBox is a form-A step: a checkbox line, done, skipped, or not
 	// started, read anywhere in the document.
 	stepBox = regexp.MustCompile(`^-[ \t]+\[([ x-])\][ \t]+\*\*ステップ ([0-9]+-[0-9]+)\*\*`)
@@ -538,17 +366,42 @@ var (
 	stepID = regexp.MustCompile(`^[0-9]+-[0-9]+$`)
 )
 
+// looseLabel returns the label of a progress checkbox of kind as a regular
+// expression in which each space of the label matches any run of blanks,
+// none included.
+func looseLabel(kind planmarker.Checkbox) string {
+	words := strings.Split(string(planmarker.CheckboxLabel(kind)), " ")
+	for i, w := range words {
+		words[i] = regexp.QuoteMeta(w)
+	}
+	return strings.Join(words, `[ \t\x{3000}]*`)
+}
+
+// markerTarget reads a heading that looks like a PR marker heading
+// (planmarker.LooksLikeMarkerHeading) as the target it names. ok is false
+// when it is not a marker heading of a target planmarker accepts.
+func markerTarget(text string) (target string, ok bool) {
+	m := markerNumber.FindStringSubmatch(text)
+	if m == nil || !planmarker.IsMarkerHeading([]byte(text)) {
+		return "", false
+	}
+	if _, err := planmarker.ParseTarget(m[1]); err != nil {
+		return "", false
+	}
+	return m[1], true
+}
+
 // ParsePlan reads a plan: its Status, its PRs in order with their values and
 // progress, and its step checkboxes. Contract: a plan whose PRs cannot be told
-// apart (a repeated marker number, a marker heading the script does not
+// apart (a repeated marker number, a marker heading planmarker does not
 // accept, a progress checkbox missing or repeated) is rejected, never read
 // in part.
-func ParsePlan(doc []byte, old OldValues) (Plan, error) {
+func ParsePlan(doc []byte, old planmarker.OldValues) (Plan, error) {
 	info, err := readDocInfo(doc, false)
 	if err != nil {
 		return Plan{}, err
 	}
-	lines, unclosed := fencedLines(doc)
+	lines, unclosed := docLines(doc)
 	if unclosed {
 		return Plan{}, fmt.Errorf("%w: unclosed code fence", errTaskDocument)
 	}
@@ -567,15 +420,15 @@ func ParsePlan(doc []byte, old OldValues) (Plan, error) {
 				sections = append(sections, current)
 			}
 			inMarker = false
-			if markerHeadingLoose.MatchString(l.text) {
-				m := markerHeading.FindStringSubmatch(l.text)
-				if m == nil {
+			if planmarker.LooksLikeMarkerHeading([]byte(l.text)) {
+				target, ok := markerTarget(l.text)
+				if !ok {
 					return Plan{}, fmt.Errorf("%w: marker heading %q", errTaskDocument, l.text)
 				}
-				if slices.Contains(targets, m[1]) {
-					return Plan{}, fmt.Errorf("%w: PR-%s twice", errTaskDocument, m[1])
+				if slices.Contains(targets, target) {
+					return Plan{}, fmt.Errorf("%w: PR-%s twice", errTaskDocument, target)
 				}
-				targets = append(targets, m[1])
+				targets = append(targets, target)
 				inMarker, current = true, nil
 			}
 			continue
@@ -613,7 +466,7 @@ func ParsePlan(doc []byte, old OldValues) (Plan, error) {
 // singlePR reads the PR of a plan without markers: its values from the PR
 // structure section, and its progress from the single-PR record, which is absent
 // until the PR is created.
-func singlePR(doc []byte, lines []docLine, old OldValues) (PlanPR, error) {
+func singlePR(doc []byte, lines []docLine, old planmarker.OldValues) (PlanPR, error) {
 	pr := PlanPR{
 		Target:      singleTarget,
 		Requirement: readRequirement(doc, singleTarget, old),
@@ -628,16 +481,18 @@ func singlePR(doc []byte, lines []docLine, old OldValues) (PlanPR, error) {
 // must appear once; a single-PR record may be absent, before the PR exists.
 // Created and merged are true for a done or a skipped box.
 func progress(lines []docLine, marker bool) (created, merged bool, err error) {
-	var createdRows, mergedRows []string
+	var createdRows, mergedRows []byte
 	for _, l := range lines {
 		if l.fenced {
 			continue
 		}
-		if m := createdBox.FindStringSubmatch(l.text); m != nil {
-			createdRows = append(createdRows, m[1])
-		} else if m := mergedBox.FindStringSubmatch(l.text); m != nil {
-			mergedRows = append(mergedRows, m[1])
-		} else if progressLike.MatchString(l.text) {
+		kind, mark, _ := planmarker.ReadCheckbox([]byte(l.text))
+		switch {
+		case kind == planmarker.CheckboxPRCreated:
+			createdRows = append(createdRows, mark)
+		case kind == planmarker.CheckboxPRMerged:
+			mergedRows = append(mergedRows, mark)
+		case progressLike.MatchString(l.text):
 			return false, false, fmt.Errorf("%w: progress checkbox %q", errTaskDocument, l.text)
 		}
 	}
@@ -649,7 +504,7 @@ func progress(lines []docLine, marker bool) (created, merged bool, err error) {
 	}
 	// A skipped box ("-") is settled like a done one: the PR is not to be
 	// created, so it is never the next PR.
-	return createdRows[0] != " ", mergedRows[0] != " ", nil
+	return createdRows[0] != ' ', mergedRows[0] != ' ', nil
 }
 
 // markerSteps reads a marker's target steps: one line, the step IDs
@@ -889,7 +744,7 @@ func (t Tasks) readDocuments(ctx context.Context, worktree string, docs TaskDocs
 			if err != nil {
 				return err
 			}
-			plan, err := ParsePlan(b, ParseOldValues(contextDoc))
+			plan, err := ParsePlan(b, planmarker.ParseOldValues(contextDoc))
 			docs.Plan = &plan
 			return err
 		}},
@@ -1035,7 +890,7 @@ func (ix IssueIndex) Tasks(issue paneinput.IssueNumber) ([]string, error) {
 
 // BranchPlan reads the plan at HEAD of worktree, for the check that the
 // steps of the next PR are done. old is the old-value table of origin/main.
-func (t Tasks) BranchPlan(ctx context.Context, worktree string, docs TaskDocs, old OldValues) (Plan, error) {
+func (t Tasks) BranchPlan(ctx context.Context, worktree string, docs TaskDocs, old planmarker.OldValues) (Plan, error) {
 	if docs.Dir == "" {
 		return Plan{}, fmt.Errorf("%w: no task directory", errTaskDocument)
 	}

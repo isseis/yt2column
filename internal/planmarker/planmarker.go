@@ -26,7 +26,8 @@ const (
 var ErrInvalidTarget = errors.New("planmarker: invalid target")
 
 // Plan-text literals matching the Japanese implementation plans (CLAUDE.md,
-// "Go Idioms"). All Japanese literals for plan parsing live in this package.
+// "Go Idioms"). The plan-text literals of the shared reading live in this
+// package; the ones only internal/chief reads stay under its own exception.
 var (
 	markerHeadingSuffix = []byte(" 作成ポイント")
 	prStructureHeading  = []byte("PR 構成")
@@ -314,6 +315,17 @@ func isChapterThree(line []byte) bool {
 	next := line[len(chapterThreePrefix)]
 	return next == '.' || next == ' ' || next == '\t'
 }
+
+// LooksLikeMarkerHeading reports whether line starts like the heading of a
+// PR marker: "### PR-", one or more ASCII digits, and the marker heading
+// suffix, followed by anything. Every marker heading (IsMarkerHeading) looks
+// like one; what a reader does with a line that looks like one but is not a
+// marker heading is its own rule (internal/chief rejects the plan).
+//
+// Contract: matches raw bytes exactly (the caller strips a trailing CR); it is
+// the rule by which LocateField finds a plan with markers for the single
+// target.
+func LooksLikeMarkerHeading(line []byte) bool { return isLooseMarkerHeading(line) }
 
 func isLooseMarkerHeading(line []byte) bool {
 	if !bytes.HasPrefix(line, markerHeadingPrefix) {

@@ -16,17 +16,8 @@ import (
 
 	"github.com/isseis/yt2column/internal/chief/paneinput"
 	"github.com/isseis/yt2column/internal/cmdrunner"
+	"github.com/isseis/yt2column/internal/planmarker"
 )
-
-// testContext is a _context.md holding only an old-value table, the part of
-// it that TestTasksRead's plan reading uses.
-const testContext = "### PR marker conventions\n\n" +
-	"| `opus` | `high` |\n" +
-	"| `sonnet+opus-review` | `standard+high-review` |\n" +
-	"| `sonnet` | `low` |\n" +
-	"| `frontier-required` | `high` |\n" +
-	"| `frontier-recommended` | `standard+high-review` |\n" +
-	"| `standard` | `low` |\n"
 
 // repoContext returns the repository's current _context.md.
 func repoContext(t *testing.T) []byte {
@@ -38,32 +29,39 @@ func repoContext(t *testing.T) []byte {
 	return data
 }
 
-// TestParseOldValues reads an old-value table as the script does: rows of
-// the section only, an old value with two rows or a blank dropped, and the
+// TestParseOldValues reads an old-value table with planmarker.ParseOldValues,
+// the reading the tool uses (readDocuments, readOldValues): rows of the
+// section only, an old value with two rows or a blank dropped, and the
 // repository's real _context.md yields all six old values unaffected by
 // Harness model mapping.
 func TestParseOldValues(t *testing.T) {
 	t.Parallel()
 	doubled := []byte("### PR marker conventions\n\n| `a` | `high` |\n| `a` | `low` |\n| `b` | `low` |\n| `d e` | `high` |\n\n```markdown\n| `fenced-low` | `low` |\n```\n\n### Next\n\n| `c` | `high` |\n")
-	if got := ParseOldValues(doubled); len(got) != 1 || got["b"] != RequirementLow {
-		t.Errorf("ParseOldValues(doubled) = %v, want only b (a twice, d e with a blank, fenced-low in fence, c outside)", got)
+	got := planmarker.ParseOldValues(doubled)
+	if v, ok := got.Lookup("b"); !ok || v != planmarker.ValueLow {
+		t.Errorf("Lookup(b) = (%q, %v), want (%q, true)", v, ok, planmarker.ValueLow)
+	}
+	for _, dropped := range []string{"a", "d e", "fenced-low", "c"} {
+		if v, ok := got.Lookup(dropped); ok {
+			t.Errorf("Lookup(%q) = (%q, true), want absent (a twice, d e with a blank, fenced-low in fence, c outside)", dropped, v)
+		}
 	}
 	t.Run("CRLF line endings", func(t *testing.T) {
 		crlf := strings.ReplaceAll(testContext, "\n", "\r\n")
-		if got := ParseOldValues([]byte(crlf)); !maps.Equal(got, testOldValues) {
-			t.Errorf("ParseOldValues(CRLF) = %v, want %v", got, testOldValues)
-		}
+		checkTestOldValues(t, planmarker.ParseOldValues([]byte(crlf)))
 	})
 	t.Run("unclosed fence fails closed", func(t *testing.T) {
 		unclosed := testContext + "\n```markdown\n| `extra` | `low` |\n"
-		if got := ParseOldValues([]byte(unclosed)); len(got) != 0 {
-			t.Errorf("ParseOldValues(unclosed) = %v, want empty", got)
+		if v, ok := planmarker.ParseOldValues([]byte(unclosed)).Lookup("opus"); ok {
+			t.Errorf("ParseOldValues(unclosed).Lookup(opus) = (%q, true), want absent", v)
 		}
 	})
 	t.Run("repository _context.md", func(t *testing.T) {
 		doc := repoContext(t)
-		got := ParseOldValues(doc)
-		if !maps.Equal(got, testOldValues) {
+		got := planmarker.ParseOldValues(doc)
+		// OldValues exposes no length, so DeepEqual is what shows that the
+		// repository's table has no old value beyond testOldValues' six.
+		if !reflect.DeepEqual(got, testOldValues) {
 			t.Errorf("ParseOldValues(repoContext) = %v, want %v", got, testOldValues)
 		}
 		// Editing the Harness model mapping section must not affect ParseOldValues.
@@ -71,15 +69,36 @@ func TestParseOldValues(t *testing.T) {
 		if edited == string(doc) {
 			t.Fatal("_context.md has no Harness model mapping heading")
 		}
-		if gotEdited := ParseOldValues([]byte(edited)); !maps.Equal(gotEdited, testOldValues) {
+		if gotEdited := planmarker.ParseOldValues([]byte(edited)); !reflect.DeepEqual(gotEdited, testOldValues) {
 			t.Errorf("ParseOldValues after editing Harness model mapping = %v, want %v", gotEdited, testOldValues)
 		}
 	})
+	t.Run("testOldValues", func(t *testing.T) {
+		checkTestOldValues(t, testOldValues)
+	})
+}
+
+// checkTestOldValues checks that old holds the six old values of
+// testContext, each read as its value, so a table read as empty fails.
+func checkTestOldValues(t *testing.T, old planmarker.OldValues) {
+	t.Helper()
+	for written, want := range map[string]string{
+		"opus":                 planmarker.ValueHigh,
+		"sonnet+opus-review":   planmarker.ValueStandardHighReview,
+		"sonnet":               planmarker.ValueLow,
+		"frontier-required":    planmarker.ValueHigh,
+		"frontier-recommended": planmarker.ValueStandardHighReview,
+		"standard":             planmarker.ValueLow,
+	} {
+		if got, ok := old.Lookup(written); !ok || got != want {
+			t.Errorf("Lookup(%q) = (%q, %v), want (%q, true)", written, got, ok, want)
+		}
+	}
 }
 
 // TestReadModelRequirement reads the requirement of each plan sample's next
 // PR (PR-2, or the plan itself without markers), so high and
-// standard+high-review are told apart here, which the parity test cannot do.
+// standard+high-review are told apart here.
 func TestReadModelRequirement(t *testing.T) {
 	t.Parallel()
 	old := testOldValues
@@ -210,22 +229,25 @@ func TestParsePlanRejects(t *testing.T) {
 	t.Parallel()
 	base := string(planSample(t, "marker-opus.md"))
 	cases := map[string]string{
-		"duplicate marker":     string(planSample(t, "marker-duplicate.md")),
-		"marker number 0":      strings.Replace(base, "### PR-3 ", "### PR-03 ", 1),
-		"merged box missing":   string(planSample(t, "marker-no-merged-box.md")),
-		"near-miss checkbox":   string(planSample(t, "single-near-miss.md")),
-		"quoted checkbox":      string(planSample(t, "single-near-miss-quoted.md")),
-		"numbered checkbox":    string(planSample(t, "single-near-miss-numbered.md")),
-		"full-width blank":     string(planSample(t, "single-near-miss-wide-blank.md")),
-		"unclosed fence":       base + "\n```\n",
-		"Status without a row": strings.Replace(base, "| Status | `approved` |\n", "", 1),
+		"duplicate marker": string(planSample(t, "marker-duplicate.md")),
+		"marker number 0":  strings.Replace(base, "### PR-3 ", "### PR-03 ", 1),
+		// Text between the marker heading's suffix and its colon makes a
+		// heading that only looks like a marker heading.
+		"marker heading with text after the suffix": strings.Replace(base, ": third\n", "x: third\n", 1),
+		"merged box missing":                        string(planSample(t, "marker-no-merged-box.md")),
+		"near-miss checkbox":                        string(planSample(t, "single-near-miss.md")),
+		"quoted checkbox":                           string(planSample(t, "single-near-miss-quoted.md")),
+		"numbered checkbox":                         string(planSample(t, "single-near-miss-numbered.md")),
+		"full-width blank":                          string(planSample(t, "single-near-miss-wide-blank.md")),
+		"unclosed fence":                            base + "\n```\n",
+		"Status without a row":                      strings.Replace(base, "| Status | `approved` |\n", "", 1),
 	}
 	for name, doc := range cases {
 		t.Run(name, func(t *testing.T) {
 			if doc == base {
 				t.Fatal("the edit did not apply")
 			}
-			if _, err := ParsePlan([]byte(doc), nil); !errors.Is(err, errTaskDocument) {
+			if _, err := ParsePlan([]byte(doc), planmarker.OldValues{}); !errors.Is(err, errTaskDocument) {
 				t.Errorf("error = %v, want errTaskDocument", err)
 			}
 		})
@@ -247,7 +269,7 @@ func TestBranchPlanStepsDone(t *testing.T) {
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			plan, err := ParsePlan(planSample(t, c.file), nil)
+			plan, err := ParsePlan(planSample(t, c.file), planmarker.OldValues{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -259,7 +281,7 @@ func TestBranchPlanStepsDone(t *testing.T) {
 	}
 	t.Run("an unreadable target step list", func(t *testing.T) {
 		doc := strings.Replace(string(planSample(t, "marker-opus.md")), "2-1 / 2-2", "2-1, 2-2", 1)
-		plan, err := ParsePlan([]byte(doc), nil)
+		plan, err := ParsePlan([]byte(doc), planmarker.OldValues{})
 		if err != nil {
 			t.Fatalf("the plan was rejected for its step list: %v", err)
 		}
@@ -269,7 +291,7 @@ func TestBranchPlanStepsDone(t *testing.T) {
 	})
 	t.Run("a target step without a checkbox", func(t *testing.T) {
 		doc := strings.Replace(string(planSample(t, "marker-opus.md")), "2-1 / 2-2", "2-1 / 2-9", 1)
-		plan, err := ParsePlan([]byte(doc), nil)
+		plan, err := ParsePlan([]byte(doc), planmarker.OldValues{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -392,14 +414,14 @@ func TestTasksRead(t *testing.T) {
 		rec := newRecorder(t)
 		rec.reply("git show HEAD:docs/tasks/0001_test_task/03_implementation_plan.md", planSample(t, "marker-opus.md"))
 		tasks := NewTasks(rec.commands(nil))
-		plan, err := tasks.BranchPlan(context.Background(), wt, TaskDocs{Dir: "docs/tasks/0001_test_task"}, nil)
+		plan, err := tasks.BranchPlan(context.Background(), wt, TaskDocs{Dir: "docs/tasks/0001_test_task"}, planmarker.OldValues{})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if done, err := plan.StepsDone("2"); err != nil || !done {
 			t.Errorf("StepsDone = %v, %v", done, err)
 		}
-		if _, err := tasks.BranchPlan(context.Background(), wt, TaskDocs{}, nil); !errors.Is(err, errTaskDocument) {
+		if _, err := tasks.BranchPlan(context.Background(), wt, TaskDocs{}, planmarker.OldValues{}); !errors.Is(err, errTaskDocument) {
 			t.Errorf("BranchPlan without a directory: %v", err)
 		}
 	})

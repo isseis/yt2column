@@ -14,6 +14,7 @@ import (
 
 	"github.com/isseis/yt2column/internal/chief"
 	"github.com/isseis/yt2column/internal/doctestutil"
+	"github.com/isseis/yt2column/internal/planmarker"
 )
 
 // repoRoot is the repository root relative to this package's directory.
@@ -39,7 +40,7 @@ var numberedHeading = regexp.MustCompile(`^### [0-9]+\.`)
 // plan reader.
 func autoSendOf(t *testing.T, plan string) chief.AutoSend {
 	t.Helper()
-	p, err := chief.ParsePlan([]byte(statusTable+plan), nil)
+	p, err := chief.ParsePlan([]byte(statusTable+plan), planmarker.OldValues{})
 	if err != nil {
 		t.Fatalf("the tool cannot read the plan: %v\n%s", err, plan)
 	}
@@ -143,7 +144,7 @@ var requirementValues = map[string]chief.Requirement{
 // first PR with the tool's plan reader.
 func requirementOf(t *testing.T, plan string) chief.Requirement {
 	t.Helper()
-	p, err := chief.ParsePlan([]byte(statusTable+plan), nil)
+	p, err := chief.ParsePlan([]byte(statusTable+plan), planmarker.OldValues{})
 	if err != nil {
 		t.Fatalf("the tool cannot read the plan: %v\n%s", err, plan)
 	}

@@ -252,6 +252,13 @@ PR-3 の実装で、次のことを人と決めた（`/runplan` のセッショ�
     -   **理由:** 今のスクリプトの取り出しの行も同じ所で失敗し、「ワークスペースの外の `.git` worktree の参照」で拒まれるコマンドの昇格は、ADR-0055 の決定 3 がすでに認めている。昇格してよい種類は変わらない。
     -   **ADR:** なし（ADR-0055 の決定 3 の種類の中に収まる）。
 
+PR-4 の実装で、次のことを人と決めた（`/runplan` のセッションで尋ね、答えを得た）。
+
+4.  **`chief` の `Requirement`・`RequirementReading` は、`planmarker` の型に置き換えず、`chief` の分類として残す。**
+    -   **決めたこと:** 3.3.2 の「PR-4 で、`chief` の型を `planmarker` の型に置き換える」のうち、置き換えるのは読み取りの型（古い値の表など）とする。`chief` がモデルの振り分けに使う `Requirement`（高・標準＋上位レビュー・低・値なし・読めないの 5 区分）と `RequirementReading` は残し、`planmarker.ReadRequirement` の `Reading` から作る。節や欄がない場所を値なしと読む写像は、`internal/chief/task.go` の `readRequirement` に置く。
+    -   **理由:** `Reading` は場所と値の組を返すだけで、`chief` の振り分け（`internal/chief/state.go`）と `cmd/chief` のテストが使う 5 区分を持たない。型を置き換えると、場所から値なし・読めないへの写像を振り分けの側へ移すことになり、`hold` と `auto`、値なしと読めないの読み違えを招く変更が広がる。読み方そのものは `planmarker` で共有するので、決定 4 の目的は満たす。
+    -   **ADR:** なし（`chief` の内部の型の形で、ほかのコンポーネントに及ばない）。
+
 ## 2. システム構成 (System Structure)
 
 ### 2.1. 全体構成
@@ -645,7 +652,7 @@ func ReadCheckbox(line []byte) (kind Checkbox, mark byte, ok bool)
 ```
 
 -   **4 つの場所:** `Place` の 4 つの値は、`high-review-decision.sh` が分ける 4 つの結果である（`:466-486`）。値の行がない節を、HEAD の計画書では失敗とし、`origin/main` の計画書では値なしと読むのは、呼び出し側（`decide`）の判定である。
--   **名前:** `Reading` は、`chief` の今の `Requirement`（`internal/chief/task.go:235`）・`RequirementReading`（`:259`）と名前が重ならないようにした。PR-4 で、`chief` の型を `planmarker` の型に置き換える。
+-   **名前:** `Reading` は、`chief` の今の `Requirement`（`internal/chief/task.go:235`）・`RequirementReading`（`:259`）と名前が重ならないようにした。PR-4 で、`chief` の読み取りの型（古い値の表など）を `planmarker` の型に置き換える。`chief` の `Requirement`・`RequirementReading` は、`chief` がモデルの振り分けに使う分類として残し、`planmarker` の `Reading` から作る（1.6 の決定 4）。
 -   **`ParseOldValues`:** 今のスクリプトの `old_value_table` と同じく、失敗を返さない。読めない `_context.md` を失敗にするのは、表の読み方（3.2.4）の側である。
 
 #### 3.3.3. `chief` への影響
@@ -1124,3 +1131,4 @@ flowchart TD
 
 - 2026-11-30 承認（isseis、#1237）
 - 2026-12-01 セッション中の再承認：PR-3 で失敗しえなくなったテストと重なるテストのケースを消すこと、実行の名前に乱数を足すこと、Antigravity のワークツリーで起動スクリプトを昇格して走らせることを決めた（isseis、#1251）
+- 2026-12-01 セッション中の再承認：PR-4 で、`chief` の `Requirement`・`RequirementReading` を `planmarker` の型に置き換えず、モデルの振り分けの分類として残すことを決めた（isseis、#1259）
