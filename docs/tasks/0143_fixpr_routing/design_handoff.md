@@ -15,6 +15,8 @@
 -   head の木の PR マーカーと `origin/main` の未チェックの最初の PR マーカーを、同じものと見なす規則（`### PR-N 作成ポイント` の番号で対応づけるか、見出しの全体で対応づけるか、PR マーカーのない計画書ではどうするか）。
 -   PR の head のブランチの名前からタスクを決める規則を、`chief` の今の規則（`internal/chief/task.go` の `branchTask`）と同じにする方法。
 -   head の木の計画書を読むときの大きさの上限の要否。
+-   PR マーカーのない計画書で、`origin/main` の計画書に `PR を作成した` の行がないことと、head の木の行の位置（`runplan.md` はチェックリストの節に書く）を確かめる方法（AC-06）。
+-   `origin/main` を取り直せていないことを、`chief detail` と `chief send` が知る方法（AC-11）。今の `chief` は、待ち受けのラウンドの `git fetch origin main` の失敗を要確認として扱う。
 
 **理由:** 決定的な判定はエージェントに任せず、テストのある Go の開発ツールに置く（[ADR-0014](../../dev/adr/0014-deterministic-checks-in-go.md)）。案内と `chief` の区分が食い違うと、人が案内を見て選んだセッションと `chief` の送り先が変わる。
 **案:** 判定を Go の 1 か所に置き、`chief` と `/fixpr` の案内の両方がそれを使う。たとえば、`origin/main` から build する判定のツール `decide`（`internal/decide`、タスク 0137）にサブコマンドを足し、`chief` は同じパッケージの関数を呼ぶ。計画書の値と PR マーカーの読み方は、`internal/planmarker` と `internal/chief/task.go` の今の読み方（`readRequirement`・`ParsePlan`・`Plan.NextPR`）を使い回す。計画書の文字を照らす日本語のリテラルは、`CLAUDE.md` の「Go Idioms」のとおり `internal/planmarker` に置き、`internal/decide` には置かない。
@@ -25,7 +27,7 @@
 **懸念:** `gh pr view` の JSON はスレッドの解決済みかどうかを返さないので、`gh api graphql` で PR の `reviewThreads` の `isResolved` とページの情報を読む問い合わせを足すことになる。次を決める必要がある。
 -   問い合わせの形と 1 ページの件数。
 -   1 回の応答の大きさの上限とページの数の上限（AC-28・AC-29）。
--   `internal/strictjson` での読み方と、受け付ける要素の一覧（AC-28）。
+-   `internal/strictjson` での読み方と、受け付ける要素の一覧（AC-28）。続きのページの位置の文字列も、対になっていないサロゲートのエスケープを拒否する読み方で読む。
 -   読む回数（詳細を示すときと送る直前だけか、待ち受けのたびにも読むか。4.1）。
 -   `chief` が呼ぶネットワークの操作を固定するテスト（`internal/chief/network_test.go` など）と、`CLAUDE.md`・`chief_guide.md` の一覧（AC-41）の直し方。
 
@@ -51,7 +53,9 @@
 
 **懸念:** `chief` は、pane で走っているコマンドの表示（`internal/chief/running.go`）と、人が最後に入力したタスクのコマンドの読み取り（`internal/chief/screen_transcript.go` など）を、今のタスクのコマンドについて持つ。これらに `/fixpr` を加える（AC-24・AC-25）。次の点を確かめる必要がある。
 -   transcript の読み取りのサンプル（`internal/chief/testdata/transcript/`）に、`/fixpr` を人の入力として記録した行の形があるか。ない場合は、実際の transcript から採る。
--   `/fixpr` を走らせた pane で、後のリセットとその選択肢が `other_input` として見送られること（AC-25）を、今のリセットの判定がそのまま満たすか。
+-   作業中のコマンドの表示では `/fixpr` をコマンドとして読み、自動送信とリセットの条件（`LaterInput` など。`internal/chief/conflict.go` の `conflictRecordConditions`）では人の入力として読む、という 2 つの読み方を、1 つの読み取り（`readRunningCommand`）から分ける方法（AC-24・AC-25）。
+-   `/fixpr` を送る前に pane の報告の控えを作る処理を、人が選んで送る `/mergemain` のもの（`keepPaneReport`）と共有できるか（AC-19）。
+-   `/fixpr` を走らせた pane で、後のリセットとその選択肢が `other_input` として見送られ、マージコンフリクトの解消の自動送信が止まること（AC-25）を、今の判定がそのまま満たすか。
 -   人が選んで送る `/mergemain` の `conversation_lost`（`docs/dev/chief_architecture.md:629`）と同じ判定を、`/fixpr` の選択肢に使えるか（AC-20）。
 
 **理由:** 読み取りに `/fixpr` を加えないと、`/fixpr` を走らせた pane が作業中に見えない。読み取りの形を増やすときは、実画面のサンプルで確かめた形だけを受け付けるという規則に従う必要がある。
@@ -64,3 +68,15 @@
 **理由:** 人は詳細を見て `/fixpr` と `/runpr` のどちらを送るかを選ぶので、区分と送り先が詳細から読めないと、送り先が正しいかを人が確かめられない（AC-13）。
 **案:** `/runpr` の `Next`（`internal/chief/detail.go:465-468`）と同じ形の `Fixpr` の項目を加え、送れないときの `problem` に AC-15・AC-16 の理由を入れる。
 **関連:** AC-13〜AC-17・AC-20・AC-24・AC-42
+
+## H-08: `/fixpr` を直接実行したときのガードの呼び方
+
+**懸念:** AC-30a は、`/fixpr` を直接実行したときに、`/runpr` の step 1 と step 3 と同じ確かめを求める。次を決める必要がある。
+-   `fixprguard mentions` に渡す `--observed-bot` と `--request`（`_context.md` の「PR reviewers」の表から作る）の作り方を、`runpr.md` と共有する方法。
+-   `/runpr` は `mentions` を待ち受けのたびに読み、`call-failed` を 15 分ほど再試行するが、`/fixpr` では 1 回だけ読むのか、同じく再試行するのか。
+-   `fixpr.md` の「Authorization」に、2 つの読み取りを加える書き方。
+-   `fixprguard` のプロトコル番号を上げる必要がないこと（呼び方だけを足し、道具は変えない）の確かめ。
+
+**理由:** `/runpr` と `/fixpr` で確かめの結果の扱いが食い違うと、同じ PR で片方だけが止まる。
+**案:** `runpr.md` の step 1 と step 3 の該当箇所を、`fixpr.md` から名前で参照し、手順を写さない。`/fixpr` では、メンションを 1 回だけ読み、`call-failed` は止まって報告する（待ち受けの繰り返しがないため）。
+**関連:** AC-30a・AC-30b・AC-37・AC-38・AC-42
