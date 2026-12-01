@@ -26,23 +26,23 @@
 
 ### 1.3. 既存コード調査結果
 
-コミット `f62b651d` 時点の調査結果は次のとおりである。
+コミット `83312137` 時点の調査結果は次のとおりである。
 
 -   `docs/dev/guides/review_system.md` はない。`docs/dev/guides/` には、`chief_guide.md`・`claude_output_limit.md`・`cli.md`・`development.md`・`fixprguard_guide.md`・`generation.md`・`mergepr_guide.md`・`numreserve_guide.md`・`openai_output_limit.md`・`pricing_update.md`・`tools_guide.md` がある。
--   `CLAUDE.md` の Quick Links の「Development Guides」は 15 行目から始まり、最後の行は `numreserve Guide` の行（26 行目）である。どの行も `- [<名前>](<パス>) - <説明>` の形である。
--   `cmd/yt2column/docpaths_test.go:108-132` の `instructionDocs` は、`CLAUDE.md`・`AGENTS.md`・`.claude/commands/`・`.agents/skills/`・`docs/dev/` の下の `.md` を、`readmeGuides`（`generation.md`・`cli.md`・`development.md`、同 `:94`）を除いて集める。`TestInstructionDocPaths`（同 `:157`）は、それらの相対リンクと、コードスパンに書いた `docs/dev/` の下の `.md` のパスの実在を確かめる。新しいガイドも `CLAUDE.md` も対象になる。
+-   `CLAUDE.md` の Quick Links の「Development Guides」は 15 行目から始まり、最後の行は `Developer Tools` の行（27 行目）である。18〜27 行目は `- [<名前>](<パス>) - <説明>` の形で、16〜17 行目は `- <名前>: [<ファイル名>](<パス>) - <説明>` の形である。
+-   `internal/devguard/docpaths_test.go:65-89` の `instructionDocs` は、`CLAUDE.md`・`AGENTS.md`・`.claude/commands/`・`.agents/skills/`・`docs/dev/` の下の `.md` を、`readmeGuides`（`generation.md`・`cli.md`・`development.md`、`internal/devguard/helpers_test.go:49`）を除いて集める。`TestInstructionDocPaths`（`internal/devguard/docpaths_test.go:38`）は、それらの相対リンクと、コードスパンに書いた `docs/dev/` の下の `.md` のパスの実在を確かめる。新しいガイドも `CLAUDE.md` も対象になる。
 -   ADR-0013 の決定 2（本 PR で足す）は、ガイドを `docs/dev/guides/` の下の名前 `review_system.md` として書き、ガイドがまだないことの食い違いの記述を持つ。
 -   ガイドの表と対応表が述べる中身の出典は、`02_architecture.md` の 3.4 節と 3.5 節に挙げた。
 -   新しいテストのヘルパーは要らない。
 
 ### 1.4. 計画の際に決めたこと（2026-12-02）
 
--   **実装モデル要件を `high` にする。**
+-   実装モデル要件を `high` にする。
     -   理由: ガイドは、`.claude/commands/` の約 1 万行の手順を、走る条件・役割・系統を取り違えずに要約する作業である。正本の細部を書き写す、条件を言い換えて意味を変える、といった失敗が起きやすい。
     -   採らなかった案: `low`（`mkplan2.md` step 4 の引き金を字面どおりに当てた値。取り違えを防ぐレビューがない）、`standard+high-review`（PR を開く前に上位モデルのレビューで食い違いを見る案）。
     -   人の答え: `high`。
     -   ADR: なし（値の選択はこのタスクの中で閉じるため）。
--   **1 つのフェーズ・1 つの PR にする。** ガイド、`CLAUDE.md` の行、ADR-0013 のリンクは、同時に足さないと `TestInstructionDocPaths` が落ちるか、ADR-0013 の食い違いの記述が残る（`02_architecture.md` の 2.2 節）。
+-   1 つのフェーズ・1 つの PR にする。ガイド、`CLAUDE.md` の行、ADR-0013 のリンクは、同時に足さないと `TestInstructionDocPaths` が落ちるか、ADR-0013 の食い違いの記述が残る（`02_architecture.md` の 2.2 節）。
     -   ADR: なし（実装の分け方は、このタスクの中で閉じるため）。
 
 ## 2. 実装ステップ (Implementation Steps)
@@ -67,7 +67,7 @@
 -   **作業内容:**
     -   [ ] 2 章に、`02_architecture.md` の 3.4 節の 5 つの表を、7 つの列で書く。
     -   [ ] 2 章に、`02_architecture.md` の 3.5 節の対応表を書き、表の下で `_context.md` の「Harness model mapping」と「Command routing」へリンクする。対応表の中身は、実装の時点の `origin/main` の `_context.md`・`_lib/harness.md`・各アダプタで確かめ直す。
-    -   [ ] 各行の走る条件・系統・割り当てを、行の出典の正本と照らして確かめる。
+    -   [ ] 各行の走る条件・系統・使う枠を、行の出典の正本と照らして確かめる。
 -   **完了基準:**
     -   `make doc-guard` が通ること。
 
@@ -108,7 +108,8 @@
 
 ### 3.1. マイルストーン
 
--   **M1（フェーズ 1 の完了）:** ガイド、`CLAUDE.md` の行、ADR-0013 のリンクがそろい、グリーンゲートが通り、差分の記録を書き、PR を作れる状態。
+-   **M1（フェーズ 1 の完了）:** ガイド、`CLAUDE.md` の行、ADR-0013 のリンクがそろい、グリーンゲートが通り、差分の記録が書かれ、PR を作れる状態。
+
 
 ### 3.2 PR 構成
 
@@ -132,7 +133,8 @@
 -   **技術的リスク 1（中身の食い違い）:** 表の走る条件や対応表の系統が、正本と食い違うおそれがある。
     -   緩和策: ステップ 1-1〜1-3 で、行ごとに出典の正本を読んで確かめ、各行から正本へリンクする。PR のレビューでも照らして読む。
 -   **技術的リスク 2（進行中のタスクとの衝突）:** 実装の間に、レビューの手順を変える PR がマージされうる。
-    -   緩和策: PR を開く前に `origin/main` を取り込み、その時点の正本と照らし直す。保守の決まりは、ガイドがマージされた後に効くので、ガイドの PR より先にマージされた変更は、ガイドの PR が取り込む。
+    -   緩和策: PR を開く前に `origin/main` を取り込み、その時点の正本と照らし直す。保守の決まりはガイドがマージされた後に効くので、ガイドの PR より先にマージされた変更は、ガイドの PR が取り込む。取り込みはマージで行う。そのマージコミットには、`/runplan` のチェックポイントと push の直前の確かめが merge check を走らせる（`.claude/commands/runplan.md:109`）。
+
 -   **スケジュールリスク:** 1 つの PR で終わるので、特別な余裕は要らない。
 
 ## 6. 実装チェックリスト (Implementation Checklist)
@@ -157,7 +159,7 @@
 | AC-08 | `manual` | 2 章の 5 つの表が、挙げたコマンドと手順のすべてのレビューを行に持つことを、正本と照らして PR のレビューで読む | 1-2 |
 | AC-09 | `manual` | 各表の 7 つの列を PR のレビューで読む | 1-2 |
 | AC-10 | `manual` | 系統の列の書き方を PR のレビューで読む | 1-2 |
-| AC-11 | `manual` | 割り当ての列の書き方を PR のレビューで読む | 1-2 |
+| AC-11 | `manual` | 使う枠の列の書き方を PR のレビューで読む | 1-2 |
 | AC-12 | `manual` | 対応表と、その下のリンクを PR のレビューで読む。リンクの先は `TestInstructionDocPaths` が確かめる | 1-2 |
 | AC-13 | `manual` | 表と対応表の各行を、実装の時点の `origin/main` の正本と照らして PR のレビューで読む | 1-2 |
 | AC-14 | `manual` | 3 章の 8 つの節を PR のレビューで読む | 1-3 |
@@ -174,6 +176,14 @@
 
 AC-23 と AC-24 は、差分が小さい文書の変更なので、スクリプトを書かず、記録した差分の読み取りで確かめる。
 
+Diff record (AC-23):
+
+- Compared paths: `CLAUDE.md`
+
+Diff record (AC-24):
+
+- Compared paths: `docs/dev/adr/0013-review-setup.md`
+
 ## 8. 成功基準 (Success Criteria)
 
 -   7 章のすべての AC の検証が済んでいること。
@@ -181,4 +191,4 @@ AC-23 と AC-24 は、差分が小さい文書の変更なので、スクリプ�
 
 ## 9. 次のステップ (Next Steps)
 
--   #1106 で、ガイドのコマンド別の表の系統と割り当ての列を材料に、PR を開く前のレビューの偏りを見る。
+-   #1106 で、ガイドのコマンド別の表の系統と使う枠の列を材料に、PR を開く前のレビューの偏りを見る。
