@@ -109,8 +109,8 @@
 
 **変更するファイル:** 本計画書（§7「実地確認の記録」）
 
-- [ ] `origin/main` で、タスク 0137 の最後の PR（PR-4）がマージ済みであることを、0137 の計画書の `PR がマージされた` で確かめる。`origin/main` の取得は、`/runplan` の手順の `git fetch origin main` で行う。済んでいなければ、何も変えずに止まり、人に報告する。
-- [ ] そのときの `cmd/` の下のコマンドを、ホストと `GOOS=js GOARCH=wasm` の `go list ./cmd/...` で列挙し、§1.1 の一覧との違いを記録する。
+- [x] `origin/main` で、タスク 0137 の最後の PR（PR-4）がマージ済みであることを、0137 の計画書の `PR がマージされた` で確かめる。`origin/main` の取得は、`/runplan` の手順の `git fetch origin main` で行う。済んでいなければ、何も変えずに止まり、人に報告する。
+- [x] そのときの `cmd/` の下のコマンドを、ホストと `GOOS=js GOARCH=wasm` の `go list ./cmd/...` で列挙し、§1.1 の一覧との違いを記録する。
 
 **完了条件:** 0137 の完了とコマンドの一覧が §7 に記録されている。
 
@@ -118,10 +118,10 @@
 
 **変更するファイル:** `internal/testsplit/`（新規）
 
-- [ ] 設計書 3.1 の宣言の関数を置く。`DevTestPackages` は、ステップ 3-6 と 4-2 で加えるまで空にする。
-- [ ] 分類と一覧の計算の中心の処理は、宣言を値として受け取る。実際の宣言を渡すのは、`cmd/testsplit` と境界のテストだけにする。一時的なリポジトリでのテスト（ステップ 2-3）が、そのリポジトリの起点を渡せるようにするためである。
-- [ ] `go list` の呼び出しを 1 か所にまとめ、設計書 3.2 の「`go list` の共通の条件」のとおりにする。`internal/cmdrunner` の `Runner` で起動し、テストでは偽の `Runner` に替えられるようにする。
-- [ ] 製品側と開発側のパッケージ、すべてのパッケージ、ジョブへの割り当て、各ジョブを走らせるディレクトリを、設計書 3.2 の手順 1〜5 のとおりに求める。
+- [x] 設計書 3.1 の宣言の関数を置く。`DevTestPackages` は、ステップ 3-6 と 4-2 で加えるまで空にする。
+- [x] 分類と一覧の計算の中心の処理は、宣言を値として受け取る。実際の宣言を渡すのは、`cmd/testsplit` と境界のテストだけにする。一時的なリポジトリでのテスト（ステップ 2-3）が、そのリポジトリの起点を渡せるようにするためである。
+- [x] `go list` の呼び出しを 1 か所にまとめ、設計書 3.2 の「`go list` の共通の条件」のとおりにする。`internal/cmdrunner` の `Runner` で起動し、テストでは偽の `Runner` に替えられるようにする。
+- [x] 製品側と開発側のパッケージ、すべてのパッケージ、ジョブへの割り当て、各ジョブを走らせるディレクトリを、設計書 3.2 の手順 1〜5 のとおりに求める。
 
 **完了条件:** ステップ 1-4 のテストが通る。
 
@@ -129,21 +129,22 @@
 
 **変更するファイル:** `internal/testsplit/`
 
-- [ ] 設計書 3.3 の型と関数（`Rule`・`PackageDirs`・`Triggers`・`Jobs`・`Decision`・`ErrPackageDirs`）を置く。`PackageDirs` と `Triggers` は、パッケージの中でも構築の関数だけで作る。
-- [ ] HEAD のパッケージのディレクトリと、消したパッケージのディレクトリを、設計書 3.3 の定義のとおりに求める。
-- [ ] `ParsePackageDirs` の検証の規則を、設計書 3.6 の「検証の規則」のとおりに置く。上限の値は、テストで替えられる構造体に置く（`internal/ciskip/ciskip.go:194` の `evalLimits` と同じ形）。
+- [x] 設計書 3.3 の型と関数（`Rule`・`PackageDirs`・`Triggers`・`Jobs`・`Decision`・`ErrPackageDirs`）を置く。`PackageDirs` と `Triggers` は、パッケージの中でも構築の関数だけで作る。
+- [x] HEAD のパッケージのディレクトリと、消したパッケージのディレクトリを、設計書 3.3 の定義のとおりに求める。
+- [x] `ParsePackageDirs` の検証の規則を、設計書 3.6 の「検証の規則」のとおりに置く。上限の値は、テストで替えられる構造体に置く（`internal/ciskip/ciskip.go:194` の `evalLimits` と同じ形）。
 
 **完了条件:** ステップ 1-4 のテストが通る。
 
 #### ステップ 1-4: ライブラリのテスト（設計書 7.1）
 
-**変更するファイル:** `internal/testsplit/rule_test.go`・`pkgdirs_test.go`・`lists_test.go`（新規）
+**変更するファイル:** `internal/testsplit/rule_test.go`・`pkgdirs_test.go`・`lists_test.go`・`golist_test.go`（新規）
 
-- [ ] `TestPackageDirsRule` と `TestTriggersJobs` を、合成した `PackageDirs` と `Triggers` で書く。
+- [x] `TestPackageDirsRule` と `TestTriggersJobs` を、合成した `PackageDirs` と `Triggers` で書く。
   - 各規則は、より下の規則にも当たる入力で確かめる。下の規則だけでは別の結果になることを先に確かめたうえで、その規則を確かめる（`CLAUDE.md` の「A layered path needs inputs only one layer can handle」）。
   - 設計書 7.1 の入力の場合を含める。
-- [ ] `TestPackageDirsRoundTrip` と `TestParsePackageDirsRejects` を書く。各拒否の規則ごとに 1 つ以上の場合を入れる。上限は、ちょうど上限で受け入れる場合と、上限を 1 超えて拒否する場合の組で確かめる。
-- [ ] 偽の `Runner` で、一覧の計算（ビルドの構成の和、`js/wasm` だけのパッケージの扱い、ジョブへの割り当て）を確かめる（`TestComputeLists`）。
+- [x] `TestPackageDirsRoundTrip` と `TestParsePackageDirsRejects` を書く。各拒否の規則ごとに 1 つ以上の場合を入れる。上限は、ちょうど上限で受け入れる場合と、上限を 1 超えて拒否する場合の組で確かめる。
+- [x] 偽の `Runner` で、一覧の計算（ビルドの構成の和、`js/wasm` だけのパッケージの扱い、ジョブへの割り当て）を確かめる（`TestComputeLists`）。
+- [x] `go list` の出力の検証（上限、ルートの外、失敗、時間の上限）と、ルートのシンボリックリンクの解決と、子の環境を確かめる（`golist_test.go` の `TestListDirs`・`TestNewLister`・`TestChildEnv`）。
 
 **完了条件:** `go test -tags test -race ./internal/testsplit` が通る。
 
@@ -151,8 +152,8 @@
 
 **変更するファイル:** `CLAUDE.md`、`docs/dev/conventions/package_reference.md`
 
-- [ ] `CLAUDE.md` の「Declare, don't infer」に、`internal/testsplit` の例外（範囲・理由・境界）を、設計書 5.3 のとおりに足す。
-- [ ] `package_reference.md` に `internal/testsplit` の行を足す（`TestPackageReferenceListsPackages` が求める）。
+- [x] `CLAUDE.md` の「Declare, don't infer」に、`internal/testsplit` の例外（範囲・理由・境界）を、設計書 5.3 のとおりに足す。
+- [x] `package_reference.md` に `internal/testsplit` の行を足す（`TestPackageReferenceListsPackages` が求める）。
 
 **完了条件:** `make test` と `make lint` が通る。
 
@@ -170,10 +171,10 @@
 
 **自動送信**: hold
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1261
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 2: `cmd/testsplit` のサブコマンド（PR-2、設計書 §8 の 1）
 
@@ -690,7 +691,7 @@
 
 ## 6. 実装チェックリスト (Implementation Checklist)
 
-- [ ] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4 / 1-5）
+- [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4 / 1-5）
 - [ ] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4）
 - [ ] PR-3 マージ済み（対象ステップ: 3-1 / 3-2 / 3-3 / 3-4 / 3-5 / 3-6 / 3-7 / 3-8）
 - [ ] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3）
@@ -845,7 +846,26 @@
 
 `/runplan` が、ステップ 1-1・3-2・3-8・4-3・7-1・7-3 の結果を書く。各 PR の一時スクリプトの実行（ステップ 3-8・4-3・5-4・6-6・7-3）の記録は、上の「`diff` の記録」と一時スクリプト記録に書く。コマンドの出力はコードブロックに入れる。
 
-- **ステップ 1-1（着手の前の確かめ）:** （`/runplan` が記入）
+- **ステップ 1-1（着手の前の確かめ）:** `origin/main`（`5d35bd61`）で確かめた（2026-12-01）。
+  - **0137 の完了:** 0137 の計画書の 4 つの `PR がマージされた` がすべて `[x]` である（PR-1 #1244・PR-2 #1246・PR-3 #1251・PR-4 #1259）。
+  - **コマンドの一覧:** ホストの一覧と `js/wasm` の一覧の和は 11 個で、§1.1 の一覧と違いはない。ホストの一覧は `cmd/yt2column-wasm` を含まず、`js/wasm` の一覧はすべてを含む。`js/wasm` の `go list ./cmd/...` は、`-tags test` を付けないと、`cmd/chief` が取り込む `internal/cachelock` と `internal/privatefile` が `js/wasm` でビルドされないため、終了コード `1` で終わる。境界のテスト（ステップ 7-1）は、`-tags test` を付けて列挙する。
+
+    ```text
+    $ go list ./cmd/...                                   # darwin/arm64, go1.27.1, exit 0
+    github.com/isseis/yt2column/cmd/chief
+    github.com/isseis/yt2column/cmd/ciskip
+    github.com/isseis/yt2column/cmd/coveragecompare
+    github.com/isseis/yt2column/cmd/decide
+    github.com/isseis/yt2column/cmd/fixprguard
+    github.com/isseis/yt2column/cmd/mergepr
+    github.com/isseis/yt2column/cmd/numreserve
+    github.com/isseis/yt2column/cmd/yt2column
+    github.com/isseis/yt2column/cmd/yt2column-extjob
+    github.com/isseis/yt2column/cmd/yt2column-wasm-dev
+    $ GOOS=js GOARCH=wasm go list -tags test ./cmd/...    # exit 0
+    （上の 10 個と github.com/isseis/yt2column/cmd/yt2column-wasm）
+    $ GOOS=js GOARCH=wasm go list ./cmd/...               # exit 1
+    ```
 - **ステップ 3-2（棚卸し）:** （`/runplan` が記入）
 - **ステップ 3-8・4-3（AC-24 の途中の確かめ）:** （`/runplan` が記入）
 - **ステップ 7-1（共有のパッケージの値）:** （`/runplan` が記入）
