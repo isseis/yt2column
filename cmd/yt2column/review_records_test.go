@@ -2638,9 +2638,11 @@ var buildFailureReason = regexp.MustCompile(`\bfail_build ([a-z-]+)|'decide-laun
 // decision tool only through origin/main's launcher: every line of a
 // backquote-fenced block that names the tool (namesDecideTool) is the
 // write-out or an approved run, and every code span that names it is a name
-// alone. Building or running the work tree's decide, or a decide on PATH,
-// would let the branch under review change the decision, and an argument
-// written into a run would put a value on the command line. _lib/decide-tool.md gives the three lines on consecutive lines,
+// alone. A tilde fence or a fence of four or more backquotes, which
+// codeTexts cannot read, is an error. Building or running the work tree's
+// decide, or a decide on PATH, would let the branch under review change the
+// decision, and an argument written into a run would put a value on the
+// command line. _lib/decide-tool.md gives the three lines on consecutive lines,
 // and its build-failure list gives a remedy for exactly the reasons the
 // launcher reports, so a reason the launcher adds is not left without one.
 func TestDecideToolCallForm(t *testing.T) {
@@ -2648,20 +2650,32 @@ func TestDecideToolCallForm(t *testing.T) {
 	for _, rel := range doctestutil.CommandDocs(t, repositoryRoot) {
 		doc := doctestutil.ReadDoc(t, filepath.Join(repositoryRoot, rel))
 		// codeTexts reads only backquote fences, so a tilde fence would hide
-		// its lines from this check; no command document uses one.
+		// its lines from this check, and it closes a block opened with four
+		// or more backquotes at an inner three-backquote line, so the lines
+		// after that one would be read as prose; no command document uses
+		// either.
 		for line := range strings.SplitSeq(doc, "\n") {
-			if strings.HasPrefix(strings.TrimLeft(line, " \t"), "~~~") {
+			trimmed := strings.TrimLeft(line, " \t")
+			if strings.HasPrefix(trimmed, "~~~") {
 				t.Errorf("%s has a tilde-fenced code block, which this check cannot read: %q", rel, line)
+			}
+			if strings.HasPrefix(trimmed, "````") {
+				t.Errorf("%s has a code block fenced with four or more backquotes, which this check cannot read: %q", rel, line)
 			}
 		}
 		blockLines, spans := codeTexts(doc)
+		// isRun is the one reading of a run line both checks below use: an
+		// approved run, or the general form in _lib/decide-tool.md.
+		isRun := func(code string) bool {
+			return slices.Contains(decideRuns, code) || (code == decideRunForm && rel == decideToolRel)
+		}
 		// Every write-out reads the commit the reference line just before it
 		// resolved, and is followed by a run, and every run follows a
 		// write-out: a write-out after another line (git rev-parse HEAD, say)
 		// would build the branch's own tool, and a run alone leaves where its
 		// launcher came from unsaid.
 		for i, code := range blockLines {
-			if slices.Contains(decideRuns, code) && (i < 1 || blockLines[i-1] != decideShow) {
+			if isRun(code) && (i < 1 || blockLines[i-1] != decideShow) {
 				t.Errorf("%s runs the launcher without writing it out on the line before: %q", rel, code)
 			}
 			if code != decideShow {
@@ -2679,9 +2693,8 @@ func TestDecideToolCallForm(t *testing.T) {
 				continue
 			}
 			inBlock := i < len(blockLines)
-			isRun := slices.Contains(decideRuns, code) || (code == decideRunForm && rel == decideToolRel)
 			switch {
-			case inBlock && (code == decideShow || isRun):
+			case inBlock && (code == decideShow || isRun(code)):
 			case !inBlock && slices.Contains(decideToolNames, code):
 			default:
 				t.Errorf("%s has %q, which neither names the decision tool nor writes out or runs origin/main's launcher in an approved form", rel, code)
