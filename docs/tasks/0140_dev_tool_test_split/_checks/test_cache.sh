@@ -35,10 +35,10 @@ cp -p "$probe" "$tmp/probe.orig" || exit 2
 trap 'cp -p "$tmp/probe.orig" "$probe"; rm -rf "$tmp"' EXIT
 trap 'exit 2' INT TERM HUP
 
-writer=$(go list ./internal/writer) || exit 2
+writer=$(go list -tags test ./internal/writer) || exit 2
 paths=()
 for p in "$@"; do
-	path=$(go list "$p") || { echo "ERROR: go list $p failed" >&2; exit 2; }
+	path=$(go list -tags test "$p") || { echo "ERROR: go list $p failed" >&2; exit 2; }
 	paths+=("$path")
 done
 
