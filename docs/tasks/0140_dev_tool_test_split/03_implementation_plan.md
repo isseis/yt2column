@@ -866,7 +866,43 @@
     （上の 10 個と github.com/isseis/yt2column/cmd/yt2column-wasm）
     $ GOOS=js GOARCH=wasm go list ./cmd/...               # exit 1
     ```
-- **ステップ 3-2（棚卸し）:** （`/runplan` が記入）
+- **ステップ 3-2（棚卸し）:** `origin/main`（`845ca662`）で作り直した（2026-12-01）。設計書 付録 A（`4d6e3a00`）との違いは、0137 などがその後に足した次のテストである。どれも、要件定義書 §6 と設計書 3.7 の定めで行き先を決めた。
+  - `decide_launcher_test.go`（0137）: 起動スクリプトを走らせる 7 つは、スクリプトのテストとして `internal/devscripts` へ移す（設計書 3.7 の「タスク 0137 の後の当てはめ」）。スクリプトを走らせない `TestDecideHasNoProtocolOrInstallTarget`（`internal/decide` のソースと `Makefile` を読む）は、`doc-guard` に残すために `internal/devguard` へ移す（AC-26）。
+  - `review_records_test.go` の `TestDecideToolCallForm`（0137）: 判定のツールの呼び出しの形を確かめる文書ガードで、スクリプトを走らせないので、`internal/devguard` へ移す（AC-26）。
+  - `precommit_path_test.go` の `TestWithoutGitExecPath`（#1253）: `tools/` の pre-commit のフックの補助を走らせる。`.claude/` の下のスクリプトでないので、要件定義書 §6 のスクリプトのテストに当たらない。開発プロセスのテストなので、`internal/devguard` へ移す（AC-23・AC-26）。
+  - `harness_mapping_cases_test.go` は 0137 が消したので、もうない。
+
+  **A.1（行き先と、外で読むファイル）:** 表にないテストの関数は `cmd/yt2column` に残る。残るものと、移すファイルが外で読むファイルは、設計書 付録 A.1 のとおりである。下の表は、付録 A.1 との違いを含めた行き先の一覧である。
+
+  | 行き先 | ファイル（テストの関数） | 外で読むファイル（付録 A.1 にないもの） |
+  |---|---|---|
+  | `internal/devguard`（PR-3） | ファイルごと: `adr_test.go`・`tasks_test.go`・`settings_test.go`・`skills_docs_test.go`・`doc_guard_docs_test.go`・`fixpr_docs_test.go`・`review_mention_docs_test.go`・`git_env_test.go`・`deadcode_test.go`・`precommit_path_test.go` | `tools/without-git-exec-path.sh`（`TestWithoutGitExecPath`、R1） |
+  | `internal/devguard`（PR-3） | 関数ごと: `docpaths_test.go` の `TestInstructionDocsIncludeSkills`・`TestInstructionDocPaths`、`makefile_test.go` の 6 つ（設計書 3.7）、`review_records_test.go` の `TestReviewRecordsCallSite`・`TestRecordLinePrefixesDistinct`・`TestRecordCommitsCheckMention`・`TestDecideToolCallForm`、`high_review_decision_test.go` の `TestHighReviewDecisionCallSite`、`adr_candidates_docs_test.go` の `TestADRCorrectionCandidatesCallSite`、`decide_launcher_test.go` の `TestDecideHasNoProtocolOrInstallTarget` | `.claude/commands/_lib/decide-launcher.sh`・`decide-tool.md`（`TestDecideToolCallForm`）、`internal/decide` のソースと `Makefile`（`TestDecideHasNoProtocolOrInstallTarget`） |
+  | `internal/devscripts`（PR-4） | `review_records_test.go` の残りの 7 つ（`TestReviewRecordsCoverage`・`…Unreviewed`・`…Mode`・`…CrossCheck`・`…FableAlias`・`…ReviewRange`・`TestCrossCheckKindTable`）、`high_review_decision_test.go` の `TestHighReviewDecision`、`adr_candidates_docs_test.go` の `TestADRCorrectionCandidates`、`cross_check_state_docs_test.go` の `TestCrossCheckStateCheckBlock`、`fixture_snapshot_test.go` の 2 つ、`decide_launcher_test.go` の残りの 7 つ（`TestDecideLauncherRealDecide`・`…OfflineAndStdlibOnly`・`…TreeIsolation`・`…NoWorktreeOrPathWrite`・`…EnvAndCacheIsolation`・`…ExitCodes`・`…Bash32`）、`test_helpers_bash.go`・`test_helpers_gitfixture.go`、`testdata/review_records/`、`TestMain` のフィクスチャの写しの部分 | `.claude/commands/_lib/decide-launcher.sh`、`go.mod`・`cmd/decide`・`internal/decide` などの起動スクリプトが取り出すソース（すべて開発側のディレクトリか R1） |
+
+  **A.2（`doc-guard` の外のパッケージで、パッケージのディレクトリの外を読むテスト）:** 設計書 付録 A.2 と変わりはない。`go list -tags test ./...` の各パッケージ（今の `DOC_GUARD_PKGS` と `internal/devguard` を除く）のテストのファイルと `test_helpers*.go` で、`"../`・`godepstest` のルートと一覧・`--show-toplevel`・`filepath.Join("..", …)` を探し、当たったものを読んで確かめた。付録 A.2 の表にない当たりは、どれも外のファイルを読まない（`internal/fixprguard`・`internal/artifact` のテストの入力の文字列、`internal/mergepr`・`internal/numreserve` の偽の git の出力）か、付録 A.2 の行の範囲（`internal/transcript`・`internal/writer`・`internal/ytdlpsource` がルートの `testdata/` の非 `.md` を読む。R7）にある。
+
+  **A.3（移したテストを名指す文書とコード）:** 設計書 付録 A.3 と §1.1 の箇所に加え、次がある。PR-3 で直すのは、`internal/devguard` へ移したテストを名指す箇所である。
+  - `CLAUDE.md` の「Development Notes」: `TestGitIsNotXcrunStub` in `cmd/yt2column`（PR-3）。パッケージを書かずにテストの名前を挙げる箇所（`TestCoverageCompareDocumented`・`TestADRRecords`・`TestFixprPhase6CountFilter`・`TestGitExecPathExists`）は直さなくても誤りにならない。
+  - `docs/dev/conventions/adr.md:18`（`cmd/yt2column/adr_test.go`、PR-3）
+  - `docs/dev/guides/fixprguard_guide.md:784`（`cmd/yt2column/fixpr_docs_test.go`、PR-3）
+  - ADR-0046:399（`cmd/yt2column/settings_test.go`、PR-3）、ADR-0038:72（`make test-ci` のフラグなどを確かめるガードの場所、PR-3）
+  - `.claude/commands/_lib/decide-launcher.sh:48`（`cmd/yt2column/decide_launcher_test.go`、PR-4）
+  - `internal/decide/review_records.go:274`・`internal/decide/review_records_test.go:15`（`cmd/yt2column/review_records_test.go`、PR-4）
+  - `docs/dev/guides/tools_guide.md:66` は `TestGitIsNotXcrunStub` をパッケージなしで名指すので、直さない。ADR-0037:30 は移すテストを名指さないので、直さない。
+  - `.claude/commands/_lib/` の判定のスクリプト（`high-review-decision.sh` など）は 0137 で消えたので、ない。
+
+  **A.4（2 つ以上のパッケージが使う補助と、1.2 の決定 2 による扱い）:** PR-3 の時点では、スクリプトのテストが `cmd/yt2column` に残るので、`cmd/yt2column` と `internal/devguard` の両方が使うものを数えた。
+  - **`internal/doctestutil` に公開して置く関数（ステップ 3-3）:** `CodeTexts`・`FirstCodeSpan`（`codeTexts`・`firstCodeSpan`）、`MarkdownLinkTargets`・`CheckLinkCount`（`markdownLinkTargets`・`checkLinkCount`、`linkOpenerCount` は非公開のまま一緒に移す）、`DocPathRefs`・`DocRef`（`docPathRefs`・`docRef`。フィールドは `Path`・`Relative` として公開する）、`TableRowsWithFirstCell`、`RequireSection`・`ProcedureStep`（`requireSection`・`procedureStep`、`numberedStep` は非公開のまま一緒に移す）、`MakeDryRun`・`FirstGoTestArguments`（`makeDryRun`・`firstGoTestArguments`）。`MakeDryRun` は、パッケージの `repositoryRoot` の代わりに、リポジトリのルートを引数で受け取る（`CommandDocs` と同じ形）。
+  - **写す値:** `repositoryRoot`・`claudePath`・`codeSpanRE`・`crossCheckReviewPath`・`readmeGuides` と 3 つの手引きのパス（`internal/devguard` へ）、`contextPath`・`localReviewPath`（ファイルごと移った `fixpr_docs_test.go` から、`cmd/yt2column` へ）。
+  - **写す関数:** `test_helpers.go` の `allowlistedEnv`・`childEnvAllowlist`・`requireSerial`・`serialEnv`（`internal/devguard` へ）。`localReviewStep7`（`internal/devguard` へ）。中身は、`doctestutil.RequireSection` と `doctestutil.ProcedureStep` に文書のパスと手順の番号を渡すだけの 3 行で、手順を読む処理は `internal/doctestutil` にある。
+  - 写したものは `internal/devguard/helpers_test.go` に置いた。
+
+  **一時スクリプトが使う一覧:** 行き先の表は `_checks/testmap/table.go` の `moves`、スクリプトのテストの一覧は `_checks/doc_guard_tests.sh` の `scriptTests`、補助の名前の対応は `_checks/testmap/table.go` の `renames`・`fieldRenames`・`rootArgument` にある。相対パスの文字列の対応（`relativePaths`）は空である。新しいパッケージは `cmd/yt2column` と同じ深さにあるためである。
+
+  **#1208（タスク 0141）:** `origin/main` にあるのは 0141 の要件定義書だけで、`cmd/yt2column` のテストに触れるコミットはない（`git log origin/main -- cmd/yt2column/`）。
+
+  **網の守り:** `internal/devguard` には要らない。`cmd/yt2column/main_test.go` の守りは、本物の DeepSeek のクライアントに届いたテストを網に出さずに失敗させるものである。`internal/devguard` のテストは LLM のクライアントを取り込まず、起こす子のプロセス（`git`・`make`・`jq`・`deadcode`・`sh`）も HTTP の代理を使わない。`internal/devscripts` も同じく、起こすのは `git`・`bash`・`go` だけで、LLM のクライアントを取り込まないので要らない。
 - **ステップ 3-8・4-3（AC-24 の途中の確かめ）:** （`/runplan` が記入）
 - **ステップ 7-1（共有のパッケージの値）:** （`/runplan` が記入）
 - **ステップ 7-3（付録 A.2、CI のログ、AC-40）:** （`/runplan` が記入）
