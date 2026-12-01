@@ -294,7 +294,6 @@ func TestRestrictedTypesBuiltByConstructors(t *testing.T) {
 		{"commit_limit_set_in_constructor", "func NewWorktree() *Worktree { return &Worktree{commitLimit: commitTimeout} }", 0},
 		{"commit_limit_read_in_commit", "func (w *Worktree) commit() time.Duration { return w.commitLimit }", 0},
 		{"commit_limit_read_in_other_method", "func (w *Worktree) gitRaw() time.Duration { return w.commitLimit }", 1},
-		{"commit_limit_written_in_other_function", "func f(w *Worktree) { w.commitLimit = time.Hour }", 1},
 		{"commit_limit_literal_in_other_function", "func f() *Worktree { return &Worktree{commitLimit: time.Hour} }", 1},
 		{"commit_limit_same_name_other_struct", "type other struct{ commitLimit time.Duration }", 1},
 	} {

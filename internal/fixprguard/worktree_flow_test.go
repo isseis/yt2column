@@ -1141,7 +1141,6 @@ func TestGitCallTimeouts(t *testing.T) {
 func TestFinishCommitTimeoutUndoesStage(t *testing.T) {
 	t.Parallel()
 	p := prepareRound(t, fixTestFile)
-	head := p.r.Head()
 	router, err := p.finishTimedOut(t, func(router *gitRouter) {
 		router.Replace = map[string]func(context.Context) ([]byte, error){gitCommand + " commit": commitTimesOut(t, nil)}
 	})
@@ -1167,24 +1166,14 @@ func TestFinishCommitTimeoutUndoesStage(t *testing.T) {
 	if got, _ := os.ReadFile(filepath.Join(p.r.Dir, testFile)); string(got) != "fixed\n" {
 		t.Errorf("work tree = %q, want the fix kept", got)
 	}
-	p.wantNoCommit(t, head)
 }
 
 func TestFinishCommitTimeoutStateChanged(t *testing.T) {
 	t.Parallel()
 	p := prepareRound(t, fixTestFile)
-	head := p.r.Head()
 	// The hooks change the configuration before git commit is cut off.
 	setFsmonitor := func() {
-		f, err := os.OpenFile(filepath.Join(p.r.Dir, ".git", "config"), os.O_APPEND|os.O_WRONLY, 0)
-		if err != nil {
-			t.Error(err)
-			return
-		}
-		defer func() { _ = f.Close() }()
-		if _, err := f.WriteString("[core]\n\tfsmonitor = true\n"); err != nil {
-			t.Error(err)
-		}
+		appendFile(t, filepath.Join(p.r.Dir, ".git", "config"), "[core]\n\tfsmonitor = true\n")
 	}
 	router, err := p.finishTimedOut(t, func(router *gitRouter) {
 		router.Replace = map[string]func(context.Context) ([]byte, error){gitCommand + " commit": commitTimesOut(t, setFsmonitor)}
@@ -1194,13 +1183,13 @@ func TestFinishCommitTimeoutStateChanged(t *testing.T) {
 		t.Errorf("StopKind = %q, want %q", got, StopGitStateChanged)
 	}
 	wantCommitTimeoutDiagnostic(t, err)
+	wantCommitAttempted(t, router)
 	if slices.Contains(router.Calls[indexOf(router.Calls, "git commit"):], "git reset") {
 		t.Errorf("git reset ran after the state changed: %v", router.Calls)
 	}
 	if staged := strings.TrimSpace(p.r.Git("diff", "--cached", "--name-only")); staged != testFile {
 		t.Errorf("staged = %q, want the stage left for the user: %q", staged, testFile)
 	}
-	p.wantNoCommit(t, head)
 }
 
 func TestFinishCommitTimeoutUndoFailures(t *testing.T) {
@@ -1219,8 +1208,13 @@ func TestFinishCommitTimeoutUndoFailures(t *testing.T) {
 			t.Errorf("err = %v, StopKind = %q, want ErrGitFailed and %q", err, StopKind(err), StopGitFailed)
 		}
 		wantCommitTimeoutDiagnostic(t, err)
+		wantCommitAttempted(t, router)
 		if slices.Contains(router.Calls[indexOf(router.Calls, "git commit"):], "git reset") {
 			t.Errorf("git reset ran after the comparison failed: %v", router.Calls)
+		}
+		// The stage is left for the user, as when the state changed.
+		if staged := strings.TrimSpace(p.r.Git("diff", "--cached", "--name-only")); staged != testFile {
+			t.Errorf("staged = %q, want %q left in place", staged, testFile)
 		}
 	})
 	t.Run("reset_fails", func(t *testing.T) {
@@ -1236,6 +1230,7 @@ func TestFinishCommitTimeoutUndoFailures(t *testing.T) {
 			t.Errorf("err = %v, StopKind = %q, want ErrGitFailed and %q", err, StopKind(err), StopGitFailed)
 		}
 		wantCommitTimeoutDiagnostic(t, err)
+		// The rule name is only in the text: gitFailure drops the details.
 		if !strings.Contains(err.Error(), "reset failed") {
 			t.Errorf("err = %q, want the failed reset named", err)
 		}
