@@ -66,8 +66,8 @@ const (
 	integrationTag = "integration"
 )
 
-// dirFormat prints the directory of a package of the main module and an
-// empty line for any other package.
+// dirFormat prints the directory of a package of the main module; go list
+// prints no line for any other package, whose template output is empty.
 const dirFormat = "{{if and .Module .Module.Main}}{{.Dir}}{{end}}"
 
 // childGoEnv turns off the toolchain download and the user's go settings in
@@ -200,6 +200,7 @@ func (l *Lister) listDirs(ctx context.Context, cfg buildConfig, flags, patterns 
 	dirs := make(map[string]struct{})
 	for _, line := range lines {
 		if line == "" {
+			// go list prints no empty line today; one would carry no package.
 			continue
 		}
 		dir, err := l.relDir(line)

@@ -48,8 +48,7 @@ func (f fakeRunnerFunc) Run(ctx context.Context, name string, args ...string) ([
 }
 
 // answer parses "list -tags T [-deps] [-test] -f F patterns..." and prints
-// the matching directories, with an empty line standing for a standard
-// library package as dirFormat prints it.
+// the matching directories, one per line, as go list prints dirFormat.
 func (m *fakeModule) answer(p platform, name string, args []string) ([]byte, error) {
 	m.t.Helper()
 	if name != "go" || len(args) < 3 || args[0] != "list" || args[1] != "-tags" {
@@ -109,7 +108,6 @@ func (m *fakeModule) answer(p platform, name string, args []string) ([]byte, err
 		}
 	}
 	var b strings.Builder
-	b.WriteString("\n") // a standard library package
 	for _, pkg := range slices.Sorted(maps.Keys(out)) {
 		b.WriteString(filepath.Join(m.root, filepath.FromSlash(pkg)) + "\n")
 	}

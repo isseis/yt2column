@@ -56,8 +56,8 @@ func TestListDirs(t *testing.T) {
 	cfg := buildConfig{platform: platform{GOOS: "linux", GOARCH: "amd64"}, tags: testTag}
 
 	t.Run("accepts_and_deduplicates", func(t *testing.T) {
-		// The empty lines stand for standard library packages; a repeated
-		// directory is a test variant of the same package.
+		// A repeated directory is a test variant of the same package. go list
+		// prints no empty line, but one is skipped all the same.
 		l := stubLister(root, "\n"+bc+"\n"+a+"\n\n"+a+"\n", nil, defaultListLimits())
 		got, err := l.listDirs(t.Context(), cfg, nil, []string{"./..."})
 		if err != nil {
