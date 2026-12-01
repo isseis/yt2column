@@ -783,11 +783,11 @@
     PASS bodies
     ```
 - **AC-26（`_checks/doc_guard_tests.sh`）:**
-  - **PR-3:** `kept`、merge-base `845ca6625032f81cf2661040cbb0044a458ca9eb`、head `19c363fc02a57fe874901c22a62fc8c48abfe676`、終了コード `0`。
+  - **PR-3:** `kept`、merge-base `845ca6625032f81cf2661040cbb0044a458ca9eb`、head `58e8e7b3a971dde52e10395ac0fdb5f1389e7d30`、終了コード `0`。
 
     ```text
     PASS kept
-    doc-guard tests: 742 at the merge-base, 842 at the head
+    doc-guard tests: 742 at the merge-base, 843 at the head
     ```
 
 ### 一時スクリプト記録（`docs/tasks/0140_dev_tool_test_split/_checks/`）
@@ -829,11 +829,11 @@
 - **計画された実行:**
   - PR-3・PR-4・PR-5 の作成の前に、`kept` だけを `/runplan` が走らせる。PR-4 から PR-6 の間は `internal/devscripts` が `doc-guard` に入るためである。
   - PR-6・PR-7 の作成の前に、両方を `/runplan` が走らせる。
-- **壊した記録:** `940f2a5a` で確かめた。
+- **壊した記録:** `58e8e7b3`（スクリプトの最後の変更）で確かめた。
   - `kept`: `Makefile` の `DOC_GUARD_PKGS` から `./internal/chief` を除いた head（ブランチに置かないコミットのオブジェクト）。`missing:` の行が 423 行、`FAIL kept`、終了コード `1`。
-  - `no_scripts`: `940f2a5a` 自身を head にした。`DOC_GUARD_PKGS` の `./cmd/yt2column` にまだスクリプトのテストがあるので、19 個の `script test in doc-guard:` の行、`FAIL no_scripts`、終了コード `1`。
+  - `no_scripts`: `58e8e7b3` 自身を head にした。`DOC_GUARD_PKGS` の `./cmd/yt2column` にまだスクリプトのテストがあるので、19 個の `script test in doc-guard:` の行、`FAIL no_scripts`、終了コード `1`。
 - **実行の記録:**
-  - **PR-3:** `kept` を `19c363fc02a57fe874901c22a62fc8c48abfe676` で走らせ、通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-26 にある。
+  - **PR-3:** `kept` を `58e8e7b3a971dde52e10395ac0fdb5f1389e7d30` で走らせ、通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-26 にある。
 
 **3. `_checks/unchanged.sh`**
 
