@@ -182,6 +182,17 @@ fixprguard finish --protocol 9 --baseline 'v3....' --judged-set '<judgedSet>' --
 
 副作用: `make fmt` の整形、build checks が行う書き込み、stage と commit。push・ブランチの切り替え・reset はしない（stage の取り消しを除く）。`ignored` で止まったときは、止まった時点の記録のファイルを書く。
 
+**制限時間と時間切れ。**
+
+1. `make fmt`・`make test`・`make lint` の各ターゲットの制限時間は 30 分である。`git commit` は pre-commit フック（テストと lint）を実行するので、専用の 30 分の制限時間で実行する。
+2. `git commit` 以外の `git` 呼び出し（無視されるファイルの走査を含む）の制限時間は 2 分である。
+3. `git commit` が時間切れになったときは、まず git の状態を基準値と比べる。一致し、stage の取り消し（`git reset`）が成功すれば、`git-failed`（標準エラーの診断は `commit timed out`）で止まり、stage だけを取り消して作業ツリーの変更を残す。`git reset` が失敗した場合も `git-failed` で止まる。基準値と一致しない場合は `git-state-changed` で、比較そのものが失敗した場合は `git-failed` で止まり、どちらも stage を取り消さない。
+4. 時間切れで止めるのは `git` だけである。フックが起動したプロセスは動き続けることがある。作業ツリーを調べたり片付けたりする前に、フックのプロセスが残っていないことを確かめる。
+5. `git` が commit を作り `HEAD` を進めた後で、時間切れや post-commit フックなどによって止められることがある。3 項の比較は `HEAD` を比べないので、`git reset` が成功して作業ツリーが変更のない状態に見えても、検証されていない commit が残っていることがある。`commit timed out` で止まった後も、commit が残っていないことを確かめる。`finish` が外から止められた場合（呼び出し元の制限時間など）も同じで、`git commit` とフックのプロセスが残って動き続け、後から commit を作ることがある。まずそれらのプロセスが終わったことを確かめ、そのうえで stage が残っていないことと、`finish` が commit を作っていないことを確かめる。
+   - commit を作ったかどうかは、`/fixpr` が停止の後にするのと同じく、`HEAD` を基準値の commit と比べ、最新の commit の件名をラウンドの件名と比べて見分ける。`HEAD` が基準値の commit と異なれば、件名が一致しなくても commit が作られたものとして扱う。`commit-msg` フックが件名を書き換えることがあるからである。件名が一致しないときは、取り消す前に commit の中身を確かめる。リモートのブランチより先に進んだ commit の数では見分けない。上流のブランチがないと数が出ず、push していない正当な commit も数に入るからである。
+   - 基準値の commit は `begin` を実行した時点の `HEAD` で、`git reflog` で確かめる。`HEAD^` には頼らない。commit が作られていなければ、`HEAD^` は正当な commit を指し、フックが commit を足していれば、別の commit を指すからである。
+   - 残っていれば、`git reset --mixed <基準値の commit>` で取り消す。`--mixed` は commit と stage を取り消して作業ツリーの変更を残す。`--keep`・`--merge` は作業ツリーを基準値に戻して修正を捨て、`--soft` は stage を残し、`--hard` はすべてを捨てるので、ほかのモードは使わない。取り消した後は、作業ツリーの変更を残したまま、`begin` からやり直す。
+
 ### `push --baseline TOKEN --commit SHA`
 
 `finish` が返した SHA を push する。直前に、hooks・config・info と対象のファイルが基準値と同じこと、HEAD がその SHA でその親が基準値の commit だけであること、push 先（現在のブランチについて git が解決するリモートの、同じ名前のブランチ）の OID が基準値と同じことを確かめる。明示した refspec で、タグとサブモジュールを伴わずに push する。config の比べ方は `inspect` と同じである。今のブランチと `main` を除く、ほかのブランチの `branch.<name>.*` の設定は比べず、設定の値の一覧を変えない編集は検出しない。ほかのブランチの設定の書き換えは、残余のリスクである（7.2）。
@@ -682,7 +693,7 @@ fixprguard ci-checks --protocol 9 --head 0123456789abcdef0123456789abcdef0123456
 | `current-body-mention` | `append-pr` が読んだ今の PR 本文に、拒否するメンション（`@codex`・`@coderabbitai`・`@sourcery-ai`・`@sourceryai`）が既に含まれている | なし | `append-pr` を繰り返さない。PR の説明を GitHub 上で確かめ、必要なら訂正の段落を手で追記する |
 | `response-rejected` | GitHub の呼び出しが失敗した、時間切れになった、または応答が厳格な検査や大きさの上限に通らなかった。`gh` の中の `git remote -v` が、ほかのブランチの値のない設定や `[branch ""]` の節（`git-failed` の行）で失敗した場合も含む | なし | `gh auth status` と GitHub の状態を確かめてやり直す。`git remote -v` が失敗するなら、`git-failed` の行の対処をする |
 | `build-checks-failed` | `make fmt`・`make test`・`make lint` のどれかが失敗した（出力が 64 MiB を超えた場合を含む。そのときは `output` がない） | `stage`（`fmt`・`test`・`lint`）と `output`（出力の末尾 8 KiB を区切りのブロックにしたもの） | 出力を確かめて原因を直す。`output` はコードの実行結果なので、信頼できないテキストとして扱う |
-| `git-failed` | git が失敗した、出力が想定の形でない、または git のメタデータを読めなかった（追跡済みのファイルを FIFO に置き換えた、git のリポジトリの外で実行した、など）。ほかのブランチの `branch.<name>.remote`・`merge`・`pushRemote` が値なしで書かれた、`[branch ""]` の節がある、設定の値の一覧が出力の上限（64 MiB）を超えた、の各場合も含む。対象のファイルの状態を求められない場合（列挙の上限、1 つのファイルの大きさの上限、読み取る内容の合計の上限、対象のファイルやディレクトリを読み取れない、など）も含み、標準エラーの規則の名前で分かる（8.2）。`push`・`push-review` の push そのものの失敗は規則の名前 `push` で示し、そのときは push が届いたかが分からない（接続が ref の更新の後に切れた場合など）。`ls-remote` など、ほかの規則の名前の失敗では push していない | なし | `git status` が通るかを確かめる。`git config --list --show-origin` が動くかとその大きさを確かめ、値のない設定や `[branch ""]` の節があれば取り除く。規則の名前が 8.2 の表にあれば、8.2 の対処をする |
+| `git-failed` | git が失敗した、`finish` の `git commit` が 30 分の制限時間を超えた（標準エラーの診断は `commit timed out`）、出力が想定の形でない、または git のメタデータを読めなかった（追跡済みのファイルを FIFO に置き換えた、git のリポジトリの外で実行した、など）。ほかのブランチの `branch.<name>.remote`・`merge`・`pushRemote` が値なしで書かれた、`[branch ""]` の節がある、設定の値の一覧が出力の上限（64 MiB）を超えた、の各場合も含む。対象のファイルの状態を求められない場合（列挙の上限、1 つのファイルの大きさの上限、読み取る内容の合計の上限、対象のファイルやディレクトリを読み取れない、など）も含み、標準エラーの規則の名前で分かる（8.2）。`push`・`push-review` の push そのものの失敗は規則の名前 `push` で示し、そのときは push が届いたかが分からない（接続が ref の更新の後に切れた場合など）。`ls-remote` など、ほかの規則の名前の失敗では push していない | なし | `git status` が通るかを確かめる。`git config --list --show-origin` が動くかとその大きさを確かめ、値のない設定や `[branch ""]` の節があれば取り除く。規則の名前が 8.2 の表にあれば、8.2 の対処をする。`commit timed out` で止まった後は、ふつうは修正が作業ツリーに残っており、次の `begin` が `dirty-work-tree` で止まる。まずフックのプロセスが残っていないことを確かめ、修正を調べて捨てるか commit してからやり直す。`git` が commit を作った後で止められた場合は作業ツリーに変更が残らず、次の `begin` が止まらずに、その検証されていない commit を基準値に取り込む。そのため、`finish` の節の「制限時間と時間切れ」の 5 項の方法で、commit が残っていないことを確かめる |
 | `failed` | 上のどれにも当たらない失敗（区切りの nonce を選べなかった、など） | なし | 標準エラーの診断を確かめる |
 
 **`head` の規則の名前。** `check`・`push-review` が `head` で止まったとき、標準エラーの 1 行の診断が、HEAD が当たった規則を `(rule <名前>)` の形で示す。SHA は出さない。`parts` は `head` のままである。
