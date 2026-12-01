@@ -285,7 +285,7 @@ PR-4 の実装で、次のことを人と決めた（`/runplan` のセッショ�
 **自動送信**: auto
 
 - [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1259
 - [ ] PR がマージされた
 - [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
