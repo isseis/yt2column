@@ -171,7 +171,6 @@
 | AC-19 | `test` | `TestInstructionDocPaths` が、ガイドの相対リンクの先があることを確かめる（`make doc-guard`） | 1-5 |
 | AC-20 | `manual` | ガイドの全体を PR のレビューで読む | 1-3 |
 | AC-21 | `diff`、`test`、`manual` | 行があることは、AC-23 の差分の記録で読む。`TestInstructionDocPaths` は、行のリンクの先があることを確かめる。行の説明は PR のレビューで読む | 1-4、1-5 |
-
 | AC-22 | `manual` | ガイドの冒頭と `CLAUDE.md` の行の保守の決まりを PR のレビューで読む | 1-1、1-4 |
 | AC-23 | `diff` | 記録した差分の読み取り。比べるパスは `CLAUDE.md`。差分が 1 行の追加に限られることを読む | 1-5 |
 | AC-24 | `diff`、`manual` | 実装の PR の ADR-0013 の差分を、記録した差分の読み取りで確かめる。比べるパスは `docs/dev/adr/0013-review-setup.md`。本 PR（3 文書の PR）の決定 2 と食い違いの記述は、この PR のレビューで読む | （3 文書の PR）、1-4、1-5 |
