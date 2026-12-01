@@ -368,8 +368,11 @@ type Classification struct{ /* unexported */ }
 func (c Classification) Class() Class
 func (c Classification) Other() OtherReason
 func (c Classification) Undecided() UndecidedReason
-// Plan returns, for a plan PR, its task, the marker target (N or single),
-// the plan's path, and the requirement as read from C; ok is false otherwise.
+// Plan returns, once the URL line is bound to origin/main's next marker
+// (a plan PR, and ClassOther with OtherValueUnreadable or OtherValueAbsent),
+// its task, the marker target (N or single), the plan's path, and the
+// requirement as read from C, the text of an unreadable value included; ok
+// is false otherwise.
 func (c Classification) Plan() (task tasknaming.Number, target planmarker.Target, path string, value planmarker.Reading, ok bool)
 
 // Undecided returns a classification the caller decided before Classify
@@ -637,6 +640,7 @@ query($owner: String!, $repo: String!, $n: Int!, $after: String) {
 |---|---|
 | 区分と送り先が決まる | 区分を決めない理由（4.1）、または送り先の表を読めない |
 | 定義の一致を満たす | `definition_differs` か `definition_missing`（3.6.3） |
+| workspace の worktree に、コミットしていない変更（追跡しているファイルの変更、ステージした変更、追跡していないファイル）がない | `work_tree_dirty`（3.6.3） |
 | スレッドの状態を読める | スレッドの状態を読めない |
 | 未解決のスレッドが 1 つ以上ある | 未解決のスレッドがない |
 | 行がレビュー待ちである | 行の状態（作業中・質問で停止・コンフリクトなど） |
@@ -651,6 +655,7 @@ query($owner: String!, $repo: String!, $n: Int!, $after: String) {
 
 -   **確かめること:** H の `.claude/commands/fixpr.md` と `.claude/commands/runpr.md` を、それぞれ C の同じパスのファイルとバイト列で比べる。どちらかが違えば `definition_differs`、どちらかが H か C にないか読めなければ `definition_missing` とし、提案を送れないものにする。理由の名前は、人が選んで送る `/mergemain` の定義の確かめ（`internal/chief/conflict.go:159-160,608-618`）と同じにする。読み方も同じく、git の木から読み、作業ツリーのファイルは読まない。区分の判定と同じく、replace ref を使わずに読む（3.1.4）。
 -   **比べるファイルを 2 つにする理由:** ガードの手順は `fixpr.md` の Phase 0 にあり、Phase 0 は `runpr.md` の step 1 と step 3 の該当箇所を名前で参照する（3.9.2）。この 2 つが C と同じなら、pane のエージェントが読むガードの手順は `main` のものである。
+-   **作業ツリーに変更がないこと:** pane のエージェントは、git の木ではなく worktree のファイルの `fixpr.md` を読む。H と C の木が同じでも、worktree の `fixpr.md` にコミットしていない変更があれば、変えた手順が走りうる。そこで、workspace の worktree の `git status` が空のとき（追跡しないファイルも含めて変更がないとき）だけ送る。人が選んで送る `/mergemain` の条件（「ブランチと HEAD が PR と一致し変更なし」）と同じ形で、`/fixpr` の `begin` も作業ツリーに変更があれば止まるので、送れる場面は減らない。理由の名前は `work_tree_dirty` とする。
 -   **`_context.md` を比べない理由:** Phase 0 が `_context.md` から読む表（「PR reviewers」）は、`git show <C>:.claude/commands/_context.md` で C から読む（3.9.2）。そのため、ブランチの `_context.md` は Phase 0 の確かめの値を変えない。ただし、`fixpr.md` の今の手順が作業ツリーの `_context.md` から作る値（`begin` に渡す「Automated reviewer list」と、`<mention-check>` の「Rejected mentions」）は、ブランチの値のままである（5.5）。`_context.md` を条件に含めると、`_context.md` を変える PR では `chief` から `/fixpr` を送れなくなる。
 -   **ほかの参照先:** `fixpr.md` が読むほかのファイル（`_lib/harness*.md` など）は比べない。ガードの判定（止まるか）はこれらにはなく、`fixprguard` の出力と `fixpr.md` の Phase 0 の規則で決まるためである。残る危険は 5.5 にある。
 
@@ -690,7 +695,7 @@ query($owner: String!, $repo: String!, $n: Int!, $after: String) {
 2.  行を作り直し、行がレビュー待ちで、開いている PR があることを確かめる。PR が開いていない（閉じられたかマージされた）ときは送らない。
 3.  `gh pr view` を読み直し、PR の事実を作る。
 4.  `fixprroute.Classify` で区分を決め直し、送り先を引く。
-5.  定義の一致を確かめ直す（3.6.3）。
+5.  定義の一致と、worktree に変更がないことを確かめ直す（3.6.3）。
 6.  スレッドの状態を読み直す。未解決のスレッドがない、または読めないときは送らない。数が 1 つ以上のまま変わっただけでは止めない。
 7.  workspace の pane と送信の停止を読み直す（AC-14 の条件）。
 8.  2〜7 から提案を作り直し、その ID が人の選んだ ID と同じことを確かめる。PR の head のコミット、区分、送り先、送り先の pane、会話が消えるかのどれかが変わっていれば、ID が変わるので送らない。
