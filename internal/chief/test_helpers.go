@@ -20,6 +20,7 @@ import (
 
 	"github.com/isseis/yt2column/internal/chief/paneinput"
 	"github.com/isseis/yt2column/internal/cmdrunner"
+	"github.com/isseis/yt2column/internal/planmarker"
 )
 
 // The tests run inside a Herdr pane, where a real herdr, a real gh, and a
@@ -575,16 +576,19 @@ func planSampleLine(t *testing.T, name string, n int) string {
 	return lines[n-1]
 }
 
+// testContext is a _context.md holding only an old-value table, the part of
+// it that the plan reading uses.
+const testContext = "### PR marker conventions\n\n" +
+	"| `opus` | `high` |\n" +
+	"| `sonnet+opus-review` | `standard+high-review` |\n" +
+	"| `sonnet` | `low` |\n" +
+	"| `frontier-required` | `high` |\n" +
+	"| `frontier-recommended` | `standard+high-review` |\n" +
+	"| `standard` | `low` |\n"
+
 // testOldValues is an old-value table for the tests that read plans, so they
 // do not depend on the old values _context.md still lists.
-var testOldValues = OldValues{
-	"opus":                 RequirementHigh,
-	"sonnet+opus-review":   RequirementStandardReview,
-	"sonnet":               RequirementLow,
-	"frontier-required":    RequirementHigh,
-	"frontier-recommended": RequirementStandardReview,
-	"standard":             RequirementLow,
-}
+var testOldValues = planmarker.ParseOldValues([]byte(testContext))
 
 // mustPlan returns the plan the testdata sample name holds.
 func mustPlan(t *testing.T, name string) *Plan {

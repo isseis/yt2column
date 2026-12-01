@@ -286,17 +286,24 @@ func TestReadCheckbox(t *testing.T) {
 	}
 }
 
+// TestIsMarkerHeading reads marker_headings.txt, whose lines are "yes" (a
+// marker heading), "loose" (one that only looks like a marker heading), or
+// "no", then "|" and the line, with both IsMarkerHeading and
+// LooksLikeMarkerHeading.
 func TestIsMarkerHeading(t *testing.T) {
 	t.Parallel()
 
 	raw := readTestdata(t, "marker_headings.txt")
 	for i, line := range bytes.Split(bytes.TrimSuffix(raw, []byte("\n")), []byte("\n")) {
 		want, heading, found := bytes.Cut(line, []byte("|"))
-		if !found || (string(want) != "yes" && string(want) != "no") {
+		if !found || (string(want) != "yes" && string(want) != "loose" && string(want) != "no") {
 			t.Fatalf("marker_headings.txt line %d malformed: %q", i+1, line)
 		}
 		if got := planmarker.IsMarkerHeading(heading); got != (string(want) == "yes") {
 			t.Errorf("line %d (%q): IsMarkerHeading = %v, want %s", i+1, heading, got, want)
+		}
+		if got := planmarker.LooksLikeMarkerHeading(heading); got != (string(want) != "no") {
+			t.Errorf("line %d (%q): LooksLikeMarkerHeading = %v, want %s", i+1, heading, got, want)
 		}
 		// Trailing spaces and tabs keep a marker heading one. They are added
 		// here because the repository's hooks strip them from the file.

@@ -55,7 +55,7 @@ func (r Routing) Route(key paneinput.RouteKey) (paneinput.Route, error) {
 // every agent and model must be one of the fixed sets; anything else rejects
 // the whole table, so no command is sent by a table read in part.
 func ParseRouting(contextDoc []byte) (Routing, error) {
-	lines := docLines(contextDoc)
+	lines, _ := docLines(contextDoc)
 	start := -1
 	for i, l := range lines {
 		if l.fenced || l.text != routingHeading {

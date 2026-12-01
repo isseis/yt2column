@@ -315,6 +315,17 @@ func isChapterThree(line []byte) bool {
 	return next == '.' || next == ' ' || next == '\t'
 }
 
+// LooksLikeMarkerHeading reports whether line starts like the heading of a
+// PR marker: "### PR-", one or more ASCII digits, and the marker heading
+// suffix, followed by anything. Every marker heading (IsMarkerHeading) looks
+// like one; a line that looks like one but is not a marker heading is one a
+// reader of a plan's PR markers rejects rather than skips.
+//
+// Contract: matches raw bytes exactly (the caller strips a trailing CR); it is
+// the rule by which LocateField finds a plan with markers for the single
+// target.
+func LooksLikeMarkerHeading(line []byte) bool { return isLooseMarkerHeading(line) }
+
 func isLooseMarkerHeading(line []byte) bool {
 	if !bytes.HasPrefix(line, markerHeadingPrefix) {
 		return false

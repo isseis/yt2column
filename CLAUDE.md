@@ -1160,16 +1160,18 @@ Only the conventions a linter does not check are worth stating:
   Reason: the screen is drawn in that text, so the literal has to equal it,
   as for a guard test.
 - The same exception covers the chief tool's task reader,
-  `internal/chief/task.go`: a literal that has to equal a heading's text or a
-  fixed part of it, a field label, a value line's prefix, the start of a
-  step's bold line, or a checkbox's text in an implementation plan (such as
-  `作成ポイント`, `**実装モデル要件**: `, `**自動送信**: `, `PR 構成`,
-  `PR を作成した`, and `ステップ`), which it reads to find a plan's PRs,
-  their values and progress, and its steps and their progress; and the
-  start of the line of a requirements document that names its issue
-  (`対応 issue: `) with the full-width parenthesis (`（`) that ends the part
-  of the line it reads, which it reads to find the task that answers an
-  issue. Comments,
+  `internal/chief/task.go`: a literal that has to equal a field label only
+  the tool reads in an implementation plan (`**自動送信**: ` and
+  `**対象ステップ**: `), or a fixed part of a step's heading, bold line, or
+  checkbox (`ステップ` and the full-width colon `：` after a step ID), which
+  it reads to find a PR's auto-send value and target steps and the plan's
+  steps and their progress; and the start of the line of a requirements
+  document that names its issue (`対応 issue: `) with the full-width
+  parenthesis (`（`) that ends the part of the line it reads, which it reads
+  to find the task that answers an issue. The plan's PR marker headings,
+  its implementation model requirement and the section that holds it, and
+  its PR progress checkboxes are read through `internal/planmarker`, whose
+  exception above holds their literals. Comments,
   identifiers, and the text the tool prints, other than the status table's
   fixed words (the status table exception below), stay English, and the
   plans and
@@ -1177,7 +1179,7 @@ Only the conventions a linter does not check are worth stating:
   `internal/chief/testdata/plans/` and `internal/chief/testdata/requirements/`,
   not Go literals. Reason: the plan and the requirements document are
   Japanese documents, so the literal has to equal their text, as for
-  `internal/planmarker`, whose reading the tool's must match for a plan.
+  `internal/planmarker`.
 - The second exception, the status table exception: the chief tool prints
   its status table in Japanese, so the table's fixed words are Japanese
   literals. Scope: the literals of `internal/chief/table.go` that are the

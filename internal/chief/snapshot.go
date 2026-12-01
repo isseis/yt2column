@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/isseis/yt2column/internal/planmarker"
 )
 
 // Deps is what a subcommand runs with. The entry point builds it from the
@@ -75,7 +77,7 @@ type roundView struct {
 	rows        []Row
 	routing     Routing
 	routingErr  error
-	old         OldValues
+	old         planmarker.OldValues
 	oldErr      error
 	fetchFailed bool
 	problems    []string
@@ -373,12 +375,12 @@ func addResets(store Store, w TaskWorkspace, row *Row, routing Routing) []string
 }
 
 // readOldValues reads the old-value table of origin/main's _context.md.
-func readOldValues(ctx context.Context, tasks Tasks, tree string) (OldValues, error) {
+func readOldValues(ctx context.Context, tasks Tasks, tree string) (planmarker.OldValues, error) {
 	doc, err := tasks.show(ctx, tree, originMain, contextPath)
 	if err != nil {
-		return nil, err
+		return planmarker.OldValues{}, err
 	}
-	return ParseOldValues(doc), nil
+	return planmarker.ParseOldValues(doc), nil
 }
 
 // readAgentFacts reads the visible screen of each agent; a screen that
@@ -444,7 +446,7 @@ func readWorkspace(ctx context.Context, herdr Herdr, git GitReader, tasks Tasks,
 // classifyWorkspace reads what the takeover proposal needs when its other
 // conditions hold, then classifies. The reads wait for those conditions so
 // the common workspace costs no extra command.
-func classifyWorkspace(ctx context.Context, git GitReader, tasks Tasks, f workspaceFacts, old OldValues, oldErr error) Row {
+func classifyWorkspace(ctx context.Context, git GitReader, tasks Tasks, f workspaceFacts, old planmarker.OldValues, oldErr error) Row {
 	if next, _, _ := decideNext(f); needsTakeoverCheck(f, next) && f.Docs != nil && f.Docs.Plan != nil {
 		ahead, err := git.Ahead(ctx, f.Workspace)
 		pr, ok := f.Docs.Plan.NextPR()

@@ -98,9 +98,8 @@ PR boundary markers embedded in the implementation plan use these labels:
      `high-review` subcommand of the decision tool (`_lib/decide-tool.md`)
      uses for entry 1 of `_lib/high-review.md`; the tool reads part 4 and
      "Harness model mapping" from `origin/main`'s copy of this file. The
-     `chief` tool reads parts 2 to 4 in Go (`internal/chief/task.go`), also
-     with part 4 from `origin/main`, and a test runs both readings on the same
-     plans.
+     `chief` tool reads parts 2 to 4 through the same package
+     (`internal/chief/task.go`), also with part 4 from `origin/main`.
   4. **Old values.** Plans written before these values existed carry the
      old values, which are read as follows. This table is the only place
      that maps them. It may be removed once no plan has an old value in a PR

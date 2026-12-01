@@ -246,10 +246,10 @@ PR-3 の実装で、次のことを人と決めた（`/runplan` のセッショ�
 
 #### ステップ 4-1: `internal/chief` の計画書読み取りを `internal/planmarker` へ切り替え（設計書 3.3.3・3.7）
 
-**変更するファイル:** `internal/chief/task.go`、`internal/chief/routing.go`、`internal/chief/snapshot.go`、`internal/chief/task_test.go`、`internal/chief/test_helpers.go`（必要に応じ `internal/chief/request.go`・`resetoffer.go`）、`CLAUDE.md`
+**変更するファイル:** `internal/chief/task.go`、`internal/chief/routing.go`、`internal/chief/snapshot.go`、`internal/chief/task_test.go`、`internal/chief/test_helpers.go`、`internal/chief/markers_parity_test.go`、`cmd/chief/docs_test.go`、`internal/planmarker/planmarker.go`・`planmarker_test.go`・`testdata/marker_headings.txt`（`LooksLikeMarkerHeading` の追加）、`.claude/commands/_context.md`、`docs/dev/conventions/package_reference.md`、`CLAUDE.md`
 
--   [ ] `internal/chief/task.go` と `internal/chief/routing.go` のフェンス行読み取り・古い値の表・節と欄の探索・実装モデル要件読み取り・チェックボックス判定を `internal/planmarker` 呼び出しに置き換え、`snapshot.go` と `test_helpers.go`（`testOldValues`）を `planmarker.OldValues` / `planmarker.Reading` に合わせる（設計書 3.3.1）。既存の `chief` テストが通らない食い違いが出た場合は止めて人に尋ねる（決定 4）。
--   [ ] `CLAUDE.md` の「Go Idioms」における `internal/chief/task.go` の日本語リテラル例外を、`chief` に残るリテラルのみに狭める（設計書 3.3.3、AC-22）。
+-   [x] `internal/chief/task.go` と `internal/chief/routing.go` のフェンス行読み取り・古い値の表・節と欄の探索・PR マーカーの見出しの判定・実装モデル要件読み取り・チェックボックス判定を `internal/planmarker` 呼び出しに置き換え、`snapshot.go` と `test_helpers.go`（`testOldValues`）を `planmarker.OldValues` に合わせる（設計書 3.3.1）。`chief` の `Requirement`・`RequirementReading` はモデルの振り分けに使う分類として残し、`planmarker.ReadRequirement` の `Reading` から作る。`chief` から `作成ポイント` のリテラルを除くため、見出しが PR マーカーの見出しに見えるかの判定を `planmarker.LooksLikeMarkerHeading` として公開する。既存の `chief` テストが通らない食い違いが出た場合は止めて人に尋ねる（決定 4）。
+-   [x] `CLAUDE.md` の「Go Idioms」における `internal/chief/task.go` の日本語リテラル例外を、`chief` に残るリテラルのみに狭める（設計書 3.3.3、AC-22）。
 
 **完了条件:** `go test -tags test -race ./internal/chief ./cmd/chief` が通る。`chief` のプロトコル番号は変更しない。
 

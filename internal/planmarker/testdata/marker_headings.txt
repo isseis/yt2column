@@ -2,10 +2,12 @@ yes|### PR-1 作成ポイント: launcher script
 yes|### PR-12 作成ポイント
 yes|### PR-3 作成ポイント
 yes|### PR-4 作成ポイント:
+yes|### PR-01 作成ポイント: leading zero
 no|### PR- 作成ポイント: no number
-no|### PR-1 作成ポイントです
+loose|### PR-1 作成ポイントです
 no|### PR-1  作成ポイント: two spaces
 no|#### PR-1 作成ポイント: level four
 no|## PR-1 作成ポイント: level two
 no|### PR-1a 作成ポイント: letter
-no|### PR-1 作成ポイント x
+loose|### PR-1 作成ポイント x
+no|### PR-1 checkpoint

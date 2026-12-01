@@ -56,8 +56,7 @@ func planmarkerClass(r planmarker.Reading, target planmarker.Target) string {
 func TestMarkerReadingMatchesDecisionTool(t *testing.T) {
 	t.Parallel()
 	contextDoc := repoContext(t)
-	old := ParseOldValues(contextDoc)
-	markerOld := planmarker.ParseOldValues(contextDoc)
+	old := planmarker.ParseOldValues(contextDoc)
 	cases := []struct{ file, target string }{
 		{"marker-high.md", "2"},
 		{"marker-standard-review.md", "2"},
@@ -91,7 +90,7 @@ func TestMarkerReadingMatchesDecisionTool(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ParseTarget(%q): %v", c.target, err)
 			}
-			got := planmarkerClass(planmarker.ReadRequirement(doc, target, markerOld), target)
+			got := planmarkerClass(planmarker.ReadRequirement(doc, target, old), target)
 			want := decisionClass(readRequirement(doc, c.target, old).Value)
 			if got != want {
 				t.Errorf("planmarker reads as %q, tool reads as %q", got, want)

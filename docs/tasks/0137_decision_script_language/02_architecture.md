@@ -645,7 +645,7 @@ func ReadCheckbox(line []byte) (kind Checkbox, mark byte, ok bool)
 ```
 
 -   **4 つの場所:** `Place` の 4 つの値は、`high-review-decision.sh` が分ける 4 つの結果である（`:466-486`）。値の行がない節を、HEAD の計画書では失敗とし、`origin/main` の計画書では値なしと読むのは、呼び出し側（`decide`）の判定である。
--   **名前:** `Reading` は、`chief` の今の `Requirement`（`internal/chief/task.go:235`）・`RequirementReading`（`:259`）と名前が重ならないようにした。PR-4 で、`chief` の型を `planmarker` の型に置き換える。
+-   **名前:** `Reading` は、`chief` の今の `Requirement`（`internal/chief/task.go:235`）・`RequirementReading`（`:259`）と名前が重ならないようにした。PR-4 で、`chief` の読み取りの型（古い値の表など）を `planmarker` の型に置き換える。`chief` の `Requirement`・`RequirementReading` は、`chief` がモデルの振り分けに使う分類として残し、`planmarker` の `Reading` から作る。
 -   **`ParseOldValues`:** 今のスクリプトの `old_value_table` と同じく、失敗を返さない。読めない `_context.md` を失敗にするのは、表の読み方（3.2.4）の側である。
 
 #### 3.3.3. `chief` への影響
