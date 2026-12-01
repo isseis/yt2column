@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-12-01 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-01 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -303,3 +303,7 @@ N/A。理由: このタスクが読むのは、リポジトリにコミットし
 - **外形・外形の地:** アイコンの外側の形（角丸のスクエアか八角形）と、その塗りの色。`chrome.action` のバッジとは別のものである。
 - **元の SVG:** アイコンの PNG を作る元にする SVG のファイル。リポジトリで管理し、成果物には入れない。
 - **ハッシュの記録:** 元の SVG とアイコンの PNG の SHA-256 を書いた、リポジトリの中の記録。
+
+## 変更履歴
+
+- 2026-12-01 承認（isseis、#1268）
