@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-12-01 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-01 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -362,3 +362,7 @@ PR の差分と計画書の記録から、PR の振り分けの区分を 1 つ�
 -   **未解決のスレッド:** PR のレビューのスレッドのうち、解決済みでないもの（F-004）。
 -   **プランの PR・想定外の著者のスレッド:** `docs/translation_glossary.md` の定義に従う。プランの PR の判定の規則は `.claude/commands/_context.md` の「Plan PR」にある。
 -   **3 文書の PR:** `docs/dev/conventions/requirements_process.md` の「Simple Process」の定義に従う。
+
+## 変更履歴
+
+- 2026-12-01 承認（isseis、#1254）
