@@ -41,11 +41,13 @@ job() {
 }
 
 # recipe prints the Makefile rule of target $2 in $1: its "<target>:" line and
-# the tab-indented lines after it, or exits 2 when there is none.
+# the tab-indented lines after it, read past blank and comment lines, which
+# make allows inside a recipe, or exits 2 when there is none.
 recipe() {
 	awk -v t="$2:" '
 		$0 == t { in_rule = 1; found = 1; print; next }
 		in_rule && /^\t/ { print; next }
+		in_rule && /^[[:space:]]*(#.*)?$/ { print; next }
 		in_rule { exit }
 		END { if (!found) exit 2 }' "$1"
 }

@@ -58,7 +58,6 @@ var renames = map[string]string{
 	"requireSection":         "doctestutil.RequireSection",
 	"procedureStep":          "doctestutil.ProcedureStep",
 	"firstGoTestArguments":   "doctestutil.FirstGoTestArguments",
-	"makeDryRun":             "doctestutil.MakeDryRun",
 }
 
 // fieldRenames maps, for each moved function that reads the fields of a moved
@@ -67,12 +66,6 @@ var renames = map[string]string{
 // never to a plain identifier such as a local variable.
 var fieldRenames = map[string]map[string]string{
 	"TestInstructionDocPaths": {"path": "Path", "relative": "Relative"},
-}
-
-// rootArgument names the calls that take the repository root as a new second
-// argument after the move, with the name of the value passed.
-var rootArgument = map[string]string{
-	"makeDryRun": "repositoryRoot",
 }
 
 // relativePaths maps a string literal holding a relative path a moved

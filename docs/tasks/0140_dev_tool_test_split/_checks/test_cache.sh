@@ -61,7 +61,8 @@ go test -tags test -race -v ./... >"$tmp/run2.log" 2>&1
 line=$(result "$tmp/run2.log" "$writer")
 case $line in
 *"(cached)"*) echo "ERROR: $writer is cached in the second run, so the change did not reach the compiled code" >&2; exit 2 ;;
-"") echo "ERROR: the second run has no result line for $writer" >&2; exit 2 ;;
+ok*) ;;
+*) echo "ERROR: the second run has no passing result for $writer: $line" | cat -v >&2; exit 2 ;;
 esac
 
 status=0

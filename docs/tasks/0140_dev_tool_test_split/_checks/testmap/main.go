@@ -17,8 +17,8 @@
 //	        failed.
 //	bodies  the body of each moved function at the head equals its body at
 //	        the merge-base after the allowed changes are applied to the latter:
-//	        the helper renames, the field renames, the root argument added to a
-//	        call, and the relative path literals of table.go. Any difference
+//	        the helper renames, the field renames, and the relative path
+//	        literals of table.go. Any difference
 //	        left is printed and fails.
 //
 // Exit status: 0 when both checks pass, 1 when one fails, 2 when an input
@@ -296,12 +296,6 @@ func normalize(f *fn) string {
 	}
 	ast.Inspect(f.decl.Body, func(n ast.Node) bool {
 		switch n := n.(type) {
-		case *ast.CallExpr:
-			if id, ok := n.Fun.(*ast.Ident); ok {
-				if arg, ok := rootArgument[id.Name]; ok && len(n.Args) >= 1 {
-					n.Args = append([]ast.Expr{n.Args[0], ast.NewIdent(arg)}, n.Args[1:]...)
-				}
-			}
 		case *ast.SelectorExpr:
 			if to, ok := fields[n.Sel.Name]; ok {
 				n.Sel.Name = to

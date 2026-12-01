@@ -102,6 +102,7 @@
 ### 1.3. 実装の際に決めたこと（2026-12-01）
 
 - **`doc-guard` が `internal/devguard` などを走らせることを、恒久のテストで守る:** 信頼の境界のガード（`fixprguard` の呼び出しの箇所、メンションの確かめ、判定のツールの呼び出しの形、ADR の記録）は `internal/devguard` へ移った。今の `TestMakeDocGuardTargets` は `DOC_GUARD_PKGS` に `./cmd/yt2column` があることだけを確かめるので、`./internal/devguard` などを `DOC_GUARD_PKGS` から外しても、どのテストも失敗しない。AC-34 の確かめは一度きりの `_checks/doc_guard_tests.sh` だけである。そこで、`internal/devguard` に新しいテストの関数 `TestDocGuardRunsDevGuards` を足し、`make -n doc-guard-ci` の `go test` のパッケージが `./internal/devguard`・`./internal/config`・`./internal/coveragecompare`・`./internal/llm/devfake` を含むことを確かめる。`TestMakeDocGuardTargets` の中身は変えない（AC-27）。PR-3 のレビューの指摘を受け、人がこの推奨のとおりに選んだ。ADR: なし（テストの置き方で、このタスクの中で閉じる）。
+- **一時スクリプトは、チェックアウトした木が要るときだけ `git archive` で取り出す:** 承認した共通の定めは、merge-base の木を一時的な worktree に取り出すとしていた。しかし、エージェントの設定が `git worktree` を拒むので、チェックアウトした木が要るスクリプト（`doc_guard_tests.sh`）は、その木を `git archive` で一時的なディレクトリに取り出し、終わり方にかかわらず消す。git の読み取りだけで足りるスクリプト（`testmap`・`unchanged.sh`）は、木を取り出さない。取り出せないときに通ったと報告しないことは変わらない。PR-3 のクロスチェックの指摘を受け、人が決定の変更として承認した。ADR: なし（一時スクリプトの作り方で、このタスクの中で閉じる）。
 
 ## 2. 実装ステップ (Implementation Steps)
 
@@ -936,7 +937,7 @@
   - `.claude/commands/_lib/` の判定のスクリプト（`high-review-decision.sh` など）は 0137 で消えたので、ない。
 
   **A.4（2 つ以上のパッケージが使う補助と、1.2 の決定 2 による扱い）:** PR-3 の時点では、スクリプトのテストが `cmd/yt2column` に残るので、`cmd/yt2column` と `internal/devguard` の両方が使うものを数えた。
-  - **`internal/doctestutil` に公開して置く関数（ステップ 3-3）:** `CodeTexts`・`FirstCodeSpan`（`codeTexts`・`firstCodeSpan`）、`MarkdownLinkTargets`・`CheckLinkCount`（`markdownLinkTargets`・`checkLinkCount`、`linkOpenerCount` は非公開のまま一緒に移す）、`DocPathRefs`・`DocRef`（`docPathRefs`・`docRef`。フィールドは `Path`・`Relative` として公開する）、`TableRowsWithFirstCell`、`RequireSection`・`ProcedureStep`（`requireSection`・`procedureStep`、`numberedStep` は非公開のまま一緒に移す）、`MakeDryRun`・`FirstGoTestArguments`（`makeDryRun`・`firstGoTestArguments`）。`MakeDryRun` は、パッケージの `repositoryRoot` の代わりに、リポジトリのルートを引数で受け取る（`CommandDocs` と同じ形）。
+  - **`internal/doctestutil` に公開して置く関数（ステップ 3-3）:** `CodeTexts`・`FirstCodeSpan`（`codeTexts`・`firstCodeSpan`）、`MarkdownLinkTargets`・`CheckLinkCount`（`markdownLinkTargets`・`checkLinkCount`、`linkOpenerCount` は非公開のまま一緒に移す）、`DocPathRefs`・`DocRef`（`docPathRefs`・`docRef`。フィールドは `Path`・`Relative` として公開する）、`TableRowsWithFirstCell`、`RequireSection`・`ProcedureStep`（`requireSection`・`procedureStep`、`numberedStep` は非公開のまま一緒に移す）、`MakeDryRun`・`FirstGoTestArguments`（`makeDryRun`・`firstGoTestArguments`）。`MakeDryRun` は、パッケージの `repositoryRoot` の代わりに、リポジトリのルートを引数で受け取る（`CommandDocs` と同じ形）。移したテストの関数の中身を名前の置き換えだけに保つため、`internal/devguard` には `repositoryRoot` を渡す 1 行の `makeDryRun` を置き、移した呼び出しはそれを呼ぶ。
   - **写す値:** `repositoryRoot`・`claudePath`・`codeSpanRE`・`crossCheckReviewPath`・`readmeGuides` と 3 つの手引きのパス（`internal/devguard` へ）、`contextPath`・`localReviewPath`（ファイルごと移った `fixpr_docs_test.go` から、`cmd/yt2column` へ）。
   - **写す関数:** `test_helpers.go` の `allowlistedEnv`・`childEnvAllowlist`・`requireSerial`・`serialEnv`（`internal/devguard` へ）。`localReviewStep7`（`internal/devguard` へ）。中身は、`doctestutil.RequireSection` と `doctestutil.ProcedureStep` に文書のパスと手順の番号を渡すだけの 3 行で、手順を読む処理は `internal/doctestutil` にある。
   - 写したものは `internal/devguard/helpers_test.go` に置いた。
@@ -970,3 +971,4 @@
 
 - 2026-12-01 承認（isseis、#1250）
 - 2026-12-01 セッション中の再承認：doc-guard が internal/devguard などを走らせることを、新しいテスト TestDocGuardRunsDevGuards で守ることにした（isseis、#未記入）
+- 2026-12-01 セッション中の再承認：一時スクリプトは、チェックアウトした木が要るときだけ git archive で取り出すことにした（isseis、#未記入）
