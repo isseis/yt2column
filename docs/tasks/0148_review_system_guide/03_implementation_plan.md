@@ -42,7 +42,8 @@
     -   採らなかった案: `low`（`mkplan2.md` step 4 の引き金を字面どおりに当てた値。取り違えを防ぐレビューがない）、`standard+high-review`（PR を開く前に上位モデルのレビューで食い違いを見る案）。
     -   人の答え: `high`。
     -   ADR: なし（値の選択はこのタスクの中で閉じるため）。
--   1 つのフェーズ・1 つの PR にする。ガイド、`CLAUDE.md` の行、ADR-0013 のリンクは、同時に足さないと `TestInstructionDocPaths` が落ちるか、ADR-0013 の食い違いの記述が残る（`02_architecture.md` の 2.2 節）。
+-   1 つのフェーズ・1 つの PR にする。ガイド、`CLAUDE.md` の行、ADR-0013 のリンクは、同時に足さないと `TestInstructionDocPaths` が落ちるか、ADR-0013 の食い違いの記述が残る（`02_architecture.md` の 2.2 節）。ガイドの中身を 2 つの PR に分けることもしない。保守の決まりはガイドを作る PR のマージから効くので、章の欠けたガイドが決まりのもとに置かれ、2 本目の PR まで、決まりが直させる記述が足りない。
+    -   人には問わなかった。PR のレビューで、この分け方を確かめる。
     -   ADR: なし（実装の分け方は、このタスクの中で閉じるため）。
 
 ## 2. 実装ステップ (Implementation Steps)
@@ -149,7 +150,7 @@
 
 | AC | 種別 | 検証の対象と方法 | 対応ステップ |
 |---|---|---|---|
-| AC-01 | `test`、`manual` | `TestInstructionDocPaths` が、`CLAUDE.md` からガイドへのリンクの先があることを確かめる。日本語の常体で書かれていることは PR のレビューで読む | 1-1、1-4 |
+| AC-01 | `diff`、`test`、`manual` | ガイドがあり `CLAUDE.md` からリンクされていることは、AC-23 の差分の記録（`CLAUDE.md` に足した行）で読む。`TestInstructionDocPaths` は、そのリンクの先があることを確かめる。日本語の常体で書かれていることは PR のレビューで読む | 1-1、1-4、1-5 |
 | AC-02 | `manual` | 冒頭の範囲の文を PR のレビューで読む | 1-1 |
 | AC-03 | `manual` | 冒頭の正本との関係の文を PR のレビューで読む | 1-1 |
 | AC-04 | `manual` | 冒頭の扱わないものの 2 行を PR のレビューで読む。機械的な検査の正本へのリンクの先は `TestInstructionDocPaths` が確かめる | 1-1 |
@@ -169,7 +170,8 @@
 | AC-18 | `manual` | 5 章の一覧を PR のレビューで読む。リンクの先は `TestInstructionDocPaths` が確かめる | 1-3 |
 | AC-19 | `test` | `TestInstructionDocPaths` が、ガイドの相対リンクの先があることを確かめる（`make doc-guard`） | 1-5 |
 | AC-20 | `manual` | ガイドの全体を PR のレビューで読む | 1-3 |
-| AC-21 | `test`、`manual` | `TestInstructionDocPaths` が、`CLAUDE.md` の行のリンクの先があることを確かめる。行の説明は PR のレビューで読む | 1-4 |
+| AC-21 | `diff`、`test`、`manual` | 行があることは、AC-23 の差分の記録で読む。`TestInstructionDocPaths` は、行のリンクの先があることを確かめる。行の説明は PR のレビューで読む | 1-4、1-5 |
+
 | AC-22 | `manual` | ガイドの冒頭と `CLAUDE.md` の行の保守の決まりを PR のレビューで読む | 1-1、1-4 |
 | AC-23 | `diff` | 記録した差分の読み取り。比べるパスは `CLAUDE.md`。差分が 1 行の追加に限られることを読む | 1-5 |
 | AC-24 | `diff`、`manual` | 実装の PR の ADR-0013 の差分を、記録した差分の読み取りで確かめる。比べるパスは `docs/dev/adr/0013-review-setup.md`。本 PR（3 文書の PR）の決定 2 と食い違いの記述は、この PR のレビューで読む | （3 文書の PR）、1-4、1-5 |

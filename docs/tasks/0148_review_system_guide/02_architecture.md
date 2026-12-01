@@ -15,7 +15,8 @@
 ### 1.1. 設計原則
 
 -   **正本は動かさない:** 手順の正本は `.claude/commands/` の各コマンドの定義と `_lib/` の共通の手順、役割とモデルの対応の正本は `.claude/commands/_context.md` の「Harness model mapping」、決定の理由の正本は各 ADR である。ガイドはそれらを解説し、リンクするだけで、どれも変えない（`01_requirements.md` の F-006）。
--   **全体像の粒度で書く:** ガイドが持つのは、レビューが走る段階・順序・条件、実施者と役割、系統、使う枠である。この粒度は、保守の決まりの「全体像の水準の事実」（`01_requirements.md` の「要件定義の際に決めたこと」）と同じにする。そのため、手順の細部を変える PR はガイドを直さずに済み、全体像の水準の事実を変える PR だけがガイドを直す。
+-   **全体像の粒度で書く:** ガイドが持つのは、レビューが走る段階・順序・条件、実施者と役割、系統、使う枠、記録行の種類と `decide` が決めること、正本の置き場所である。
+この粒度は、保守の決まりの「全体像の水準の事実」（`01_requirements.md` の「要件定義の際に決めたこと」）と同じにする。そのため、手順の細部を変える PR はガイドを直さずに済み、全体像の水準の事実を変える PR だけがガイドを直す。
 -   **モデルは役割で書く:** 具体的なモデルの名前と ID は書かない。系統（Anthropic、Gemini など）は、役割とハーネスの組から引く 1 つの対応表に集める（`01_requirements.md` の AC-10・AC-12）。
 -   **既存の検査に任せる:** ガイドの相対リンクは、既存の `TestInstructionDocPaths`（`internal/devguard/docpaths_test.go:38`（`83312137` 時点））が確かめる。新しいガードテストは足さない（`01_requirements.md` の「要件定義の際に決めたこと」）。
 
@@ -108,7 +109,7 @@ N/A（文書だけの変更で、型もインターフェースもないため�
 各図が示すものは次のとおりである。
 
 1.  **文書の PR:** 次の順に示す。
-    1.  作成コマンドのセルフレビュー。`/mkreq` は単体、`/mkarch` はパネル、`/mkplan` は既定が単体で条件によってパネルである。`/mkplan` はさらに PR の境界のレビューを行い、`/mkplan2` は PR の境界のレビューだけを行う。簡易な進め方では 3 文書をまとめてレビューし、危険が高いときは文書ごとのレビュー（`/mkarch` の部分はパネル）に切り替える。この切り替えは同じ図の分岐で示す。
+    1.  作成コマンドのセルフレビュー。`/mkreq` は単体、`/mkarch` はパネル、`/mkplan` は既定が単体で条件によってパネルである。`/mkplan` は、計画のフェーズが 2 つ以上のときだけ、さらに PR の境界のレビューを行い、`/mkplan2` は PR の境界のレビューだけを行う。簡易な進め方では 3 文書をまとめてレビューし、危険が高いときは文書ごとのレビュー（`/mkarch` の部分はパネル）に切り替える。この切り替えは同じ図の分岐で示す。
     2.  `japrose`。
     3.  共通の引き渡し（Part B）。ブランチ全体のローカルの CLI レビューとクロスチェックの部分レビューを並行させる。次に、チェックポイントで記録を確かめ（記録がなければ救済のレビュー）、文書のガード、まだレビューされていないコミットのローカルの CLI レビュー、push の直前の記録の確かめの順に進む。
     4.  PR の作成。
@@ -118,7 +119,7 @@ N/A（文書だけの変更で、型もインターフェースもないため�
     3.  グリーンゲート。
     4.  PR の前の手順。ブランチ全体のローカルの CLI レビュー（条件付き）、上位モデルのレビュー（条件付き）の順である。
     5.  共通の引き渡しへの合流。ブランチ全体のローカルの CLI レビューと、それと並行して走るクロスチェックは `/runplan` では走らず、まだレビューされていないコミットのローカルの CLI レビューと、push の直前の記録の確かめだけを通る。
-3.  **PR 作成からマージまで（`/runpr`・`/fixpr`）:** 人のレビュー、`/fixpr` の各ラウンドのローカルの CLI レビュー、エスカレーションの判定、マージの質問、利用者が選んだときだけの手動の PR レビュー（CodeRabbit か Sourcery AI）、マージ。PR のない単独の変更では、`/runpr` が PR を作る前に、ブランチ全体のローカルの CLI レビューと、まだレビューされていないコミットのローカルの CLI レビューを走らせる。簡易な進め方から通常の進め方へ戻すときは、戻すコミットの後をローカルの CLI レビューが見る。これらを分岐で示す。
+3.  **PR 作成からマージまで（`/runpr`・`/fixpr`）:** 人のレビュー、`/fixpr` の各ラウンドのローカルの CLI レビュー、エスカレーションの判定、マージの質問、利用者が選んだときだけの手動の PR レビュー（CodeRabbit か Sourcery AI）、マージ。PR のない単独の変更では、`/runpr` が PR を作る前に、ブランチ全体のローカルの CLI レビューと、まだレビューされていないコミットのローカルの CLI レビューを走らせる。簡易な進め方から通常の進め方へ戻すときは、戻すコミットをローカルの CLI レビューが見る。これらを分岐で示す。
 4.  **Antigravity での引き継ぎ:** Antigravity の `/mkreq`・`/mkarch` が重い側に達して push の前に止まること、利用者が Claude Code で `/crosscheck` を走らせること、Antigravity で同じコマンドを走らせ直して PR を開くこと。
 
 ### 3.4. コマンド別の表
@@ -129,7 +130,7 @@ N/A（文書だけの変更で、型もインターフェースもないため�
 |---|---|---|
 | 文書のコマンド（`/mkreq`・`/mkarch`・`/mkplan`・`/mkplan2`、簡易な進め方） | セルフレビュー（単体・パネル、セルフレビューの確かめ直し）、PR の境界のレビュー、簡易な進め方の 3 文書のレビューと危険が高いときの文書ごとのレビュー、`japrose` | 各コマンドの定義、`_lib/review-subagent-pattern.md`、`_lib/simple-process.md`、`japrose.md` |
 | `/runplan` | コードのレビュー、テストのレビュー、ローカルの CLI レビュー、軽い側のクロスチェックの部分レビュー、チェックポイントの単独の部分レビューと merge check、PR の前のブランチ全体のローカルの CLI レビュー（条件付き）、上位モデルのレビュー | `runplan.md`、`_lib/local-cli-review.md`、`_lib/cross-check-review.md`、`_lib/high-review.md` |
-| 共通の引き渡し（Part B） | ブランチ全体のローカルの CLI レビューと並行するクロスチェックの部分レビュー（重い側か軽い側。文書のコマンドだけ）、チェックポイントと push の直前の記録の確かめが走らせる救済のレビュー（単独の部分レビューか merge check）、まだレビューされていないコミットのローカルの CLI レビュー | `_lib/task-pr-handoff.md`、`_lib/cross-check-review.md` |
+| 共通の引き渡し（Part B） | ブランチ全体のローカルの CLI レビューと、それと並行するクロスチェックの部分レビュー（重い側か軽い側。どちらも文書のコマンドだけ）、チェックポイントと push の直前の記録の確かめが走らせる救済のレビュー（単独の部分レビューか merge check）とその修正を見るローカルの CLI レビュー、まだレビューされていないコミットのローカルの CLI レビュー、`README.md` が変わったときの README の同期の翻訳のレビュー | `_lib/task-pr-handoff.md`、`_lib/cross-check-review.md` |
 | `/runpr`（`/fixpr` を含む） | `/fixpr` の各ラウンドのローカルの CLI レビュー、単独の変更の PR を作る前のローカルの CLI レビュー、通常の進め方へ戻すときのローカルの CLI レビュー、エスカレーションの判定、手動の PR レビュー、人のレビュー | `runpr.md`、`fixpr.md`、`_lib/pr-review-escalation.md` |
 | 単独のコマンド | `/crosscheck`（引数のコマンドが示す側のクロスチェックの部分レビュー。重い側を起動できるのは Claude Code だけ）、`/weakreview`（上位モデルのレビュー） | `crosscheck.md`、`weakreview.md` |
 
@@ -137,7 +138,7 @@ N/A（文書だけの変更で、型もインターフェースもないため�
 
 -   **走る条件:** 条件は、全体像の水準で 1 行に書く（例: 「実装モデル要件が `high`・`standard+high-review`・読めない値で、上位モデルで実装した記録のないコミットがあるとき」）。条件の判定の手順は、正本へのリンクに任せる。
 -   **系統:** `01_requirements.md` の「要件定義の際に決めたこと」のとおり、役割か系統を書く。CodeRabbit CLI と CodeRabbit の PR レビューの系統は「CodeRabbit」、Sourcery AI の PR レビューは「Sourcery AI」、人のレビューは「人」と書く。
--   **使う枠:** 「ローカル」か「PR 作成後」と、使う枠（ハーネスの利用枠、CodeRabbit CLI の割り当て、CodeRabbit の PR レビューの割り当て（利用者の PR レビュー全体で共有）、Sourcery AI の割り当て、枠なし（人））を書く。
+-   **使う枠:** 「ローカル」か「PR 作成後」と、使う枠（ハーネスの利用枠、CodeRabbit CLI の割り当て、CodeRabbit の PR レビューの割り当て（利用者の PR レビュー全体で共有）、Sourcery AI の割り当て、枠なし（人））を書く。Antigravity の利用枠は、Gemini の枠と Claude の枠（軽い側のクロスチェックが使う）を分けて書く（[ADR-0050](../../dev/adr/0050-fable-partial-review.md) の結果）。
 
 ### 3.5. 役割とハーネスと系統の対応表
 
@@ -145,14 +146,14 @@ N/A（文書だけの変更で、型もインターフェースもないため�
 
 | 役割 | Claude Code | Antigravity | OpenCode |
 |---|---|---|---|
-| セッションのモデル（セッション自身と `subagent-inherit`） | Anthropic | セッションで選んだモデルの系統 | DeepSeek |
+| セッションのモデル（セッション自身と `subagent-inherit`） | Anthropic | セッションで選んだモデルの系統（`/runplan` と `/runpr` が勧めるのは Gemini） | セッション自身は「Command routing」が定めるモデル（今は DeepSeek）。`subagent-inherit` は OpenCode の既定のサブエージェントの仕組み（モデルは OpenCode の設定による） |
 | `standard`・`low`（`subagent-role`） | Anthropic | Gemini | OpenCode の既定のサブエージェントの仕組み（モデルは OpenCode の設定による） |
 | `high`（`pinned-worker`） | Anthropic | Gemini | 起動できない。上位モデルのレビューは止まり、エスカレーションの判定は PR レビューを勧め、merge check は走らずに記録だけ残す |
 | 重い側（`cross-check`） | Anthropic | 起動できない。引き継ぎで Claude Code に渡す | 起動できない。走らずに記録だけ残す |
 | 軽い側（`cross-check-light`） | Anthropic | Anthropic | 起動できない。走らずに記録だけ残す |
 
--   **出典:** Claude Code と Antigravity の役割は `.claude/commands/_context.md:210-221`。Antigravity の `subagent-inherit` は `.claude/commands/_lib/harness-antigravity.md:99-102`、`subagent-role` は同 `:121-127`。OpenCode の扱いは `.claude/commands/_lib/harness.md:89-105`。OpenCode で走るコマンドとそのモデルは `.claude/commands/_context.md:177`・`:179`。
--   **Antigravity のセッションのモデル:** 「Command routing」には Antigravity の行がない（`.claude/commands/_context.md:125-127`）ので、ガイドは系統を決めつけず、セッションで選んだモデルの系統と書く。
+-   **出典:** Claude Code と Antigravity の役割は `.claude/commands/_context.md:210-221`。Antigravity の `subagent-inherit` は `.claude/commands/_lib/harness-antigravity.md:99-102`、`subagent-role` は同 `:121-127`。OpenCode の扱いは `.claude/commands/_lib/harness.md:89-105`。OpenCode で走るコマンドとそのモデルは `.claude/commands/_context.md:177`・`:179`、OpenCode の `low` の行は同 `:221`。
+-   **Antigravity のセッションのモデル:** 「Command routing」には Antigravity の行がない（`.claude/commands/_context.md:125-127`）ので、ガイドは系統を決めつけず、セッションで選んだモデルの系統と書く。ただし、`/runplan` と `/runpr` は Antigravity の行の Gemini のモデルを勧める（同 `:127-130`）ので、そのことを添える。
 -   **OpenCode のサブエージェント:** 手順は「OpenCode の既定のサブエージェントの仕組み」と書くだけで、そのモデルを定めない（`.claude/commands/_lib/harness.md:89-105`）。ガイドも系統を決めつけない。
 -   **ガイドの表には書かないもの:** 具体的なモデルの名前と ID。表の下で「Harness model mapping」と「Command routing」へリンクする。
 
