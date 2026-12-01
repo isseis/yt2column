@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-12-01 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-01 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -332,3 +332,7 @@ CodeRabbit の依頼の応答を、依頼から 15 分以内の候補に限る�
 -   **`linked_issues` のコメント:** Sourcery AI がレビューの実行のたびに作成または編集する会話コメント。1 行目と、レビューしたコミットを示す行の形は AC-05 と AC-07 にある。
 -   **予算超過のコメント:** Sourcery AI が 7 日間の予算を使い切ったときに投稿する会話コメント。1 行目の形は AC-14 にある。
 -   ほかの用語は `docs/translation_glossary.md` と統一する。
+
+## 変更履歴
+
+- 2026-12-01 承認（isseis、#1258）
