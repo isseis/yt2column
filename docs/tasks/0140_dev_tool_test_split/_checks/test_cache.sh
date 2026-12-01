@@ -1,0 +1,76 @@
+#!/bin/bash
+# test_cache.sh checks that the packages the task moved tests into keep using
+# Go's test result cache when a product-only package changes:
+#
+#   bash docs/tasks/0140_dev_tool_test_split/_checks/test_cache.sh <package>...
+#
+# with the moved packages as arguments (such as ./internal/devguard). It runs
+# `go test -tags test -race -v ./...`, changes the message of a package-level
+# error of internal/writer (a product-only package whose file no instruction
+# document links to; the value is initialized at package load, so it is in
+# every binary that links the package), runs the same command again, and
+# restores the file, with its modification time, on every exit.
+#
+# Check:
+#   cached  in the second run, the result line of each named package is
+#           "(cached)", and internal/writer's is not (so the change reached
+#           the compiled code)
+#
+# Exit status: 0 when the check passes, 1 when it fails, 2 when it cannot be
+# decided (never a pass).
+set -u
+
+[ $# -ge 1 ] || { echo "usage: $0 <package>..." >&2; exit 2; }
+top=$(git rev-parse --show-toplevel) || exit 2
+cd "$top" || exit 2
+
+probe=internal/writer/errors.go
+old='ErrMissingCallTime = errors.New("artifact record has no call time")'
+new='ErrMissingCallTime = errors.New("artifact record has no call time (test_cache probe)")'
+git diff --quiet HEAD -- "$probe" || { echo "ERROR: $probe has uncommitted changes" >&2; exit 2; }
+[ "$(grep -cF -- "$old" "$probe")" = 1 ] || { echo "ERROR: $probe does not hold the probe line once" >&2; exit 2; }
+
+tmp=$(mktemp -d) || exit 2
+cp -p "$probe" "$tmp/probe.orig" || exit 2
+trap 'cp -p "$tmp/probe.orig" "$probe"; rm -rf "$tmp"' EXIT
+trap 'exit 2' INT TERM HUP
+
+writer=$(go list ./internal/writer) || exit 2
+paths=()
+for p in "$@"; do
+	path=$(go list "$p") || { echo "ERROR: go list $p failed" >&2; exit 2; }
+	paths+=("$path")
+done
+
+# result <log> <import path> prints the package's result line of the log.
+result() { grep -E "^(ok|FAIL|---)[[:space:]]+$2([[:space:]]|$)" "$1" | grep -v '^---' | tail -1; }
+
+go test -tags test -race -v ./... >"$tmp/run1.log" 2>&1
+for path in "${paths[@]}"; do
+	line=$(result "$tmp/run1.log" "$path")
+	case $line in ok*) ;; *) echo "ERROR: the first run has no passing result for $path: $line" | cat -v >&2; exit 2 ;; esac
+done
+
+f=$(sed "s|$old|$new|" "$probe") || exit 2
+printf '%s\n' "$f" >"$probe" || exit 2
+[ "$(grep -cF -- "$new" "$probe")" = 1 ] || { echo "ERROR: the probe change did not apply" >&2; exit 2; }
+
+go test -tags test -race -v ./... >"$tmp/run2.log" 2>&1
+line=$(result "$tmp/run2.log" "$writer")
+case $line in
+*"(cached)"*) echo "ERROR: $writer is cached in the second run, so the change did not reach the compiled code" >&2; exit 2 ;;
+"") echo "ERROR: the second run has no result line for $writer" >&2; exit 2 ;;
+esac
+
+status=0
+for path in "${paths[@]}"; do
+	line=$(result "$tmp/run2.log" "$path")
+	printf '%s\n' "$line" | cat -v
+	case $line in
+	ok*"(cached)"*) ;;
+	"") echo "ERROR: the second run has no result line for $path" >&2; exit 2 ;;
+	*) status=1 ;;
+	esac
+done
+if [ $status -eq 0 ]; then echo "PASS cached"; else echo "FAIL cached"; fi
+exit $status
