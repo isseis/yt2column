@@ -28,7 +28,7 @@
 - **ハーネスの抽象操作:** コマンドの定義は、ハーネスに固有のツールを直接呼ばず、`.claude/commands/_lib/harness.md` の 10 の抽象操作で書く（[ADR-0055](../../dev/adr/0055-harness-independent-commands.md)）。シェルの実行は `shell-run`（操作 4）である。Claude Code のアダプタは、`shell-run` を `Bash` に対応させ、制限時間の扱いは書いていない（`.claude/commands/_lib/harness-claude.md:35-48`）。Antigravity のアダプタも、`shell-run` を `run_command` に対応させ、制限時間と非同期の扱いは書いていない（`.claude/commands/_lib/harness-antigravity.md:38-92`）。`timer-wait`（操作 9）は 30 分のタイマーで、Claude Code ではバックグラウンドの `sleep`（`harness-claude.md:122-128`）、Antigravity では `schedule`（`harness-antigravity.md:335-339`）を使う。
 - **Phase 4:** `/fixpr` のセッションが `fixprguard finish` を 1 回実行する（`.claude/commands/fixpr.md:860-861`）。実行の方法（前景かバックグラウンドか、制限時間）は書かれていない。`finish` は標準出力に JSON を 1 つ書き、終了コード `0`・`1`・`2` で結果を示す（`fixpr.md:72-78`）。止まったときは、`git log -1` の件名と HEAD を基準値の commit と比べて、commit ができたかを見分ける（`fixpr.md:877-880`）。
 - **Phase 4.5:** `/fixpr` のセッションが、ローカルの CLI のレビューの手順（`.claude/commands/_lib/local-cli-review.md`）を GUARD と ROOT を渡して実行する（`fixpr.md:948-955`）。手順の中で、CodeRabbit CLI（`local-cli-review.md:120-121`）、ビルドチェックと修正の commit（`local-cli-review.md:151`）、記録の commit（`local-cli-review.md:223-235`）を実行する。README の同期の commit は `fixpr.md` 自身が実行する（`fixpr.md:961-966`）。どれも制限時間は書かれていない。時間切れかシグナルで終わった `git commit` は、commit の数を「少なくとも」と数える（`fixpr.md:944-946`）。CodeRabbit CLI の失敗は、その試みを `none` と記録して手順を続ける（`local-cli-review.md:132-139`）。
-- **`fixprguard` の内部の制限時間と子のプロセス:** `make` の各ターゲットは 30 分（`internal/fixprguard/worktree.go:25`）、`git` の呼び出しは 2 分（`internal/fixprguard/gitstate.go:26`）で、0144 の後は `finish` の `git commit` だけが 30 分である（[0144 の 02_architecture.md](../0144_fixprguard_commit_timeout/02_architecture.md) の 1 章）。そのため、`finish` は外から止められなければいずれ自分で終わる。`fixprguard` は `make` と `git` を、それぞれ自分のプロセスグループで起動する（`internal/cmdrunner/runner.go:190` の `Setpgid: true`）。
+- **`fixprguard` の内部の制限時間と子のプロセス:** `make` の各ターゲットは 30 分（`internal/fixprguard/worktree.go:25`）、`git` の呼び出しは 2 分（`internal/fixprguard/gitstate.go:26`）で、0144 の後は `finish` の `git commit` だけが 30 分である（[0144 の 02_architecture.md](../0144_fixprguard_commit_timeout/02_architecture.md) の 1 章）。そのため、`finish` は外から止められなければいずれ自分で終わる。`fixprguard` は `make` と `git` を、プロセスグループを分けずに起動する（`cmd/fixprguard/main.go:207-210` の runner は `ProcessGroup` を指定しないので、`internal/cmdrunner/runner.go` の `runDirect` で起動する）。そのため、`finish` を外から止めたときにそれらも止まるかは、ハーネスが `finish` のプロセスだけを止めるか、プロセスグループごと止めるかによる。これは測っていない。
 
 **設計原則:**
 
@@ -69,17 +69,19 @@
 - **`interrupted` の後に commit の有無を比べない:** `long-run` が `finish` について `interrupted` を返したとき（AC-07）、`/fixpr` は、今の停止の規則にある `git log -1` と HEAD の比べ方（`fixpr.md:877-880`）を行わない。代わりに、ガイドの確かめ方を案内する（4.1 節）。
   - 理由: 外から止められた後は、`finish` が起動した `make`・`git` とフックのプロセスがまだ動いていることがある。その間に比べると、「commit はできていない」と報告した直後に commit が現れうる（H-04）。AC-08 も、止まった後に `/fixpr` が自分で片付けないことを求めている。
   - 採らなかった案: 比べたうえで、結果を参考として示す案（参考の値を確かめ方の代わりに使われる危険が残る）。
+  - 人が選んだ。
   - ADR: なし。`/fixpr` の手順の中で閉じる。
 - **待つ間に利用者がコマンドを止めるよう求めたとき:** `/fixpr` は自分ではコマンドを止めない。まだ動いていることと、利用者が自分で止める方法（3.4 節の表）と、止めたときは止まった後の確かめ方に従う必要があることを答え、待ち続ける。利用者が止めた結果は `interrupted` になり、セッションが残っていれば AC-07 の案内を出す。
   - 理由: AC-04 と AC-06 は、`finish` が終わるか外から止められるまで、待つこと以外に何もしないことを求めている。要件書は、移されたコマンドを止める案を、commit の途中で止めると 0144 の危険をそのまま起こすとして採らなかった。エージェントが止めると、この危険をエージェントの判断で起こすことになる。
-  - 採らなかった案: 利用者が求めたら、エージェントがハーネスの停止の手段で止める案。
+  - 採らなかった案: 利用者が求めたら、エージェントがハーネスの停止の手段で止める案。`make` と CodeRabbit CLI だけをエージェントが止める案。
+  - 人が選んだ。
   - ADR: なし。`/fixpr` の手順の中で閉じる。
 
 ### 1.1. 申し送りへの対応
 
 | 項目 | 採った方法 |
 |---|---|
-| H-01（ハーネスの振る舞いの実測の方法） | 試験ごとに 1 つのセッションを起動し、`date +%s` の開始と終了の記録をコマンド自身にファイルへ書かせた。ハーネスの生の出力（OpenCode と Antigravity は JSON の出来事の列）も保存した。2 時間を超える `sleep 7500` で、バックグラウンドの実行が `finish` の最悪の時間以上止められないことを確かめた。結果と版と方法は 1.2 節に記録する |
+| H-01（ハーネスの振る舞いの実測の方法） | 試験ごとに 1 つのセッションを起動し、`date +%s` の開始と終了の記録をコマンド自身にファイルへ書かせた。ハーネスの生の出力（OpenCode と Antigravity は JSON の出来事の列）も保存した。2 時間を超える `sleep 7500` で、バックグラウンドの実行が 125 分の間止められないことを確かめた。`finish` の最悪の時間（`git commit` の 120 分に、ほかの `git` の呼び出しの 2 分ずつを足したもの）はこれより長い。それでも足りるとするのは、どのハーネスにもバックグラウンドの実行を時間で止める仕組みが見つからず（1.2 節の項目 2・3）、125 分を過ぎてから止める理由がないためである。結果と版と方法は 1.2 節に記録する |
 | H-02（抽象操作を足すか、`shell-run` を広げるか） | 11 番目の操作 `long-run` を足す（「設計の際に決めたこと」、3.2 節）。ほかのコマンド（`/runplan` の `make test` など）への適用は、本タスクでは行わない（9 章） |
 | H-03（出力の受け取り方） | `long-run` は、実行ごとに `mktemp -d` で作業ツリーの外（セッションのスクラッチパッド）に新しいディレクトリを作り、コマンドの行に、標準出力・標準エラー・終了コードをそのディレクトリのファイルに書く部分を足す。結果はそのディレクトリのファイルからだけ読み、前の実行のファイルを読まない（3.2 節） |
 | H-04（止められたことの見分け方と最終報告の文面） | 見分け方は `long-run` の結果の 3 つの種類で宣言し、種類を決める順を契約に定める（3.2 節）。ハーネスごとの違いはアダプタが吸収する（3.4 節）。最終報告の要素は 4 章に定める。ガイドの示す先の節の番号と見出しと、停止の名前の英語の文言は、実装計画で決める。Phase 4.5 の `git commit` は、上の「設計の際に決めたこと」のとおり `/fixpr` の報告で示す。`interrupted` の後に commit の有無を比べることはしない |
@@ -97,7 +99,7 @@
 | 1. 前景の制限時間の既定値と最大値 | 既定 2 分、最大 10 分（Bash ツールの説明）。`sleep 130` は 120 秒でバックグラウンドに移った（C1） | 既定 2 分（O1）。最大値の制限は見つからなかった。`timeout` に 15 分を指定した `sleep 700` は前景のまま終わった（O2） | 前景で待ち続ける実行はない。`run_command` は `WaitMsBeforeAsync`（必須、500〜10000 ms）だけ待ち、終わらなければバックグラウンドの task に移す（A1） |
 | 2. バックグラウンド実行と、その制限時間 | `run_in_background` で実行できる。制限時間は掛からない（C2） | `background: true` で実行できる。`timeout` を省くと制限時間は掛からない（O4）。`timeout` を指定すると、その時間で止める（O3） | `WaitMsBeforeAsync` を過ぎたコマンドは、バックグラウンドの task になる。制限時間は掛からない（A2b） |
 | 3. 制限時間に達したとき | 前景はバックグラウンドに移す（止めない） | 前景はバックグラウンドに移す（O1）。バックグラウンドは SIGTERM で止める（終了コード 143、O3） | 止める制限時間はない。`NotificationTimeoutSeconds` は「まだ動いている」と知らせるだけで、止めない（本体の説明文） |
-| 4. 終わった・止められた・移されたことの知り方 | 終わると、終了コードを添えた task の通知が届く（C1・C2）。移されたときは、ツールの結果がバックグラウンドの task の ID を示す（C1）。止める手段はセッション自身の `TaskStop` だけである | 移されたときは、結果が `Command moved to the background` と `did not finish within its timeout of 120 seconds and was moved to the background` を示す（O1）。終わると `<background-result kind="shell" ... state="completed">` の通知が届く（O1）。制限時間で止められたときも `state="completed"` で、本文に `Command timed out after 20 seconds` と `Exit code: 143 (SIGTERM)` が書かれる（O3） | 移されたときは、結果が `Tool is running as a background task with task id: <ID>` を示す（A4）。状態は `manage_task` の `status`（`RUNNING`・`CANCELED` など）で読める。`manage_task` の `kill` で止めると `CANCELED` になり、`was canceled` のシステムメッセージが届く（A4）。終わると、`Task id "<ID>" finished with result:` と `Command exited with code 0.` を含むシステムメッセージが届く（A2b）。待つ間、30 分ごとに `The conversation has been idle for 30m with background tasks or subagents still running.` の通知が届くが、コマンドは止めない（A2b） |
+| 4. 終わった・止められた・移されたことの知り方 | 終わると、終了コードを添えた task の通知が届く（C1・C2）。移されたときは、ツールの結果がバックグラウンドの task の ID を示す（C1）。セッションが止める手段は `TaskStop` で、利用者は画面から止められる。止めたときにセッションが受け取る知らせは測っていない（8 章の 1 で確かめる） | 移されたときは、結果が `Command moved to the background` と `did not finish within its timeout of 120 seconds and was moved to the background` を示す（O1）。終わると `<background-result kind="shell" ... state="completed">` の通知が届く（O1）。制限時間で止められたときも `state="completed"` で、本文に `Command timed out after 20 seconds` と `Exit code: 143 (SIGTERM)` が書かれる（O3） | 移されたときは、結果が `Tool is running as a background task with task id: <ID>` を示す（A4）。状態は `manage_task` の `status`（`RUNNING`・`CANCELED` など）で読める。`manage_task` の `kill` で止めると `CANCELED` になり、`was canceled` のシステムメッセージが届く（A4）。終わると、`Task id "<ID>" finished with result:` と `Command exited with code 0.` を含むシステムメッセージが届く（A2b）。待つ間、30 分ごとに `The conversation has been idle for 30m with background tasks or subagents still running.` の通知が届くが、コマンドは止めない（A2b） |
 | 5. AC-01 と AC-02 のどちらか | AC-01 | AC-01 | AC-01 |
 
 **試験の方法:** どの試験も、コマンドの行そのものが開始と終了の時刻（`date +%s`）をスクラッチパッドのファイルに書く形にした。止められたときは終了の時刻のファイルが書かれないので、ハーネスの表示によらず止められたかが分かる。OpenCode と Antigravity は、このセッションから非対話のモードで試験ごとに 1 つのセッションを起動し、ハーネスの生の出力（`opencode run --format json`・`agy --output-format stream-json` の出来事の列）を保存した。
@@ -218,9 +220,9 @@ sequenceDiagram
 
 | ファイル | 変更 | 関係する要件 |
 |---|---|---|
-| `.claude/commands/_lib/harness.md` | 「Abstract Operation Catalog」に 11 番目の `long-run` を足し、その契約（3.2 節）を書く。「10」と書いた箇所（9・38・75 行目）を「11」にする。OpenCode Fallback Rules に 11 項を足す | AC-01〜AC-04、AC-06、AC-12、4.5 節 |
+| `.claude/commands/_lib/harness.md` | 「Abstract Operation Catalog」に 11 番目の `long-run` を足し、その契約（3.2 節）を書く。「10」と書いた箇所（9・38・40・75 行目）を「11」にする。OpenCode Fallback Rules に 11 項を足す | AC-01〜AC-04、AC-06、AC-12、4.5 節 |
 | `.claude/commands/_lib/harness-claude.md` | `## 11. long-run` を足す。説明（2・7 行目）の「10」を「11」にする | 同上 |
-| `.claude/commands/_lib/harness-antigravity.md` | `## 11. long-run` を足す。説明（2・7 行目）の「10」を「11」にする。「Sandbox Elevation Rules」の規則 4 に、`long-run` が足す部分の例外を書く（3.4 節） | 同上 |
+| `.claude/commands/_lib/harness-antigravity.md` | `## 11. long-run` を足す。説明（2・7 行目）の「10」を「11」にする。「Sandbox Elevation Rules」の規則 3 と 4 に、`long-run` が足す部分の例外を書く（3.4 節） | 同上 |
 | `.claude/commands/fixpr.md` | Phase 4 の 1 項で `finish` を `long-run`（上限なし）で実行し、結果の種類で分岐する（4.1 節）。Phase 4.5 の 2 項で LONG_RUN_CAP を渡し、4 項の README の同期の commit を `long-run`（30 分）で実行する。「Stops」と最終報告に、上限を超えたコマンドと止められたコマンドの扱いを足し、「少なくとも」の数え方を手順から返された値に当てはめる（4.2 節）。Final report の 1 項に停止の名前を足す | AC-01〜AC-09、AC-12〜AC-14 |
 | `.claude/commands/_lib/local-cli-review.md` | 入力 LONG_RUN_CAP を足す。渡されたとき、step 2 の CodeRabbit CLI、step 5 のビルドチェックの各ターゲットと修正の commit、step 7 の記録の commit を `long-run` で実行し、`capped`・`interrupted` を手順の停止として返す（3.3 節） | AC-12〜AC-14 |
 | `docs/dev/guides/chief_guide.md` | 待っている `/fixpr` の pane を待機中と示すことがあり、人が送信を選ぶと待っている会話が消えることを書く（5 章） | 4.2 節、H-06 |
@@ -251,8 +253,8 @@ sequenceDiagram
 
 1. **実行ごとのディレクトリ:** 起動の前に、作業ツリーの外（`scratchpad` 操作の場所）に `mktemp -d` で新しいディレクトリを作る。前の実行のディレクトリを使わない。結果はこのディレクトリのファイルからだけ読む。
    - 足す部分: `long-run` は、COMMAND の後ろに、標準出力・標準エラーをそのディレクトリの `stdout`・`stderr` に送る振り分けと、COMMAND の終了コードを `status` に書く部分を足して起動する。呼び出し元の文書は、この部分を書かない。
-   - 規則の例外: 足す部分は、`fixpr.md` の「`fixprguard` の呼び出しはそれだけで 1 回のシェルの実行にする」規則のただ 1 つの例外として、`harness.md` に書く。足すのは、出力の振り分けと、COMMAND の後に `;` でつなぐ終了コードの書き込み（`echo $?` を `status` に送るもの）だけで、ほかのコマンドはつながない。
-   - 許可の規則: Claude Code の許可の規則が、足した部分を含む行をどう判定するかは、実装の際に `.claude/settings.json` で確かめる。
+   - 規則の例外: 足す部分は、`finish` の呼び出しを書かれたとおりに実行する `fixpr.md` の規則（`fixpr.md:53`）の例外として、`harness.md` に書く。例外は `long-run` で実行する COMMAND に限り、`check`・`push-review`・GUARD をそれぞれ 1 回の呼び出しとして実行する規則（`fixpr.md:931-933`、`local-cli-review.md:48-49`）には及ばない。足すのは、出力の振り分けと、COMMAND の後に `;` でつなぐ終了コードの書き込み（`echo $?` を `status` に送るもの）だけで、ほかのコマンドはつながない。
+   - 許可の規則: Claude Code の許可の規則が、足した部分を含む行をどう判定するかは、実装の際に `.claude/settings.json` で確かめる。規則を変える必要があるときは、信頼の境界の変更なので実装計画で人に確かめ、許可の範囲を `long-run` の形に限る。`echo` と出力の振り分けを広く許す規則は足さない。変えるときは 3.1 節の表に `.claude/settings.json` を足す。
    - 後始末: ディレクトリは消さず、止まったときの最終報告に場所を示す（要件書 4.2 節、H-03）。
 2. **呼び出し元の制限時間なしで起動する:** ハーネスの、制限時間を掛けない実行の方法で起動する（AC-01）。そのような方法がないハーネスでは、そのハーネスで使える最も長い制限時間で起動する（AC-02）。具体的な方法はアダプタに書く。
 3. **二重に起動しない:** 同じ COMMAND を、前の起動が終わったことを確かめる前に起動し直さない。ハーネスのサンドボックスに拒まれて起動し直す場合も、最初の起動が終わったことを確かめてからにする（要件書 4.3 節）。
@@ -260,7 +262,7 @@ sequenceDiagram
 5. **移されても待つ:** ハーネスが「バックグラウンドに移した」と示しても、それは終わりではない。終わりの通知を待つ（AC-03）。
 6. **待つ間にすること:** ハーネスの状態の読み取り（終わったかどうか）と、利用者への表示だけをする。作業ツリー・git の状態・GitHub を変える操作をせず、呼び出し元の手順の次に進まず、コマンドを止めない（AC-04、AC-06、AC-12）。CAP による停止だけが例外である（規則 8）。待ち始めに、実行中のコマンド、実行ごとのディレクトリ、終わるまで作業ツリーに触れずセッションを終えずほかのコマンドを打たないことを利用者に示す（H-06）。
 7. **待つ間の利用者の入力:** 待っていることと、実行中のコマンドを答えるだけで、ほかの操作をしない。利用者がコマンドを止めるよう求めても、自分では止めない。利用者が自分で止める方法と、止めた後は止まった後の確かめ方に従う必要があることを答えて、待ち続ける（「設計の際に決めたこと」）。待つ間に新しいコマンド（`/fixpr` など）が打たれた場合の振る舞いは定めない。打たないよう、規則 6 の表示で知らせる。
-8. **上限は CAP だけ:** CAP が `none` のとき、`long-run` は自分で上限を持たず、終わるか外から止められるまで待つ（AC-06）。CAP が 30 分のときは、30 分を超えたらコマンドを止める（AC-13）。止める直前に `status` に終了コードがあれば止めない（コマンドが先に終わった）。止める操作が失敗したとき、または止めた後に `status` に終了コードが現れたときは、止めなかったものとして扱う。`status` を読み直し、規則 9 の 2 以降で種類を決める。
+8. **上限は CAP だけ:** CAP が `none` のとき、`long-run` は自分で上限を持たず、終わるか外から止められるまで待つ（AC-06）。CAP が 30 分のときは、30 分を超えたらコマンドを止める（AC-13）。止める直前に `status` に終了コードがあれば止めない（コマンドが先に終わった）。止める操作が失敗したとき、または止めた後に `status` に終了コードが現れたときは、止めなかったものとして扱う。`status` を読み直し、規則 9 の 2 以降で種類を決める。タイマーは、その実行（実行ごとのディレクトリと、起動したコマンド）に結びつける。コマンドが先に終わったら、次の `long-run` を始める前にタイマーを止める。終わった実行のタイマーが後から終わっても、何も止めない。タイマーが止めてよいのは、自分の実行のコマンドだけである。
 9. **種類の決め方:** 次の順に調べ、最初に当たった種類にする。
    1. 規則 8 で `long-run` がコマンドを止めた、またはハーネスが CAP（30 分）に達してコマンドを止めたと示した → `capped`。
    2. `status` がない → `interrupted`（終了コードを得られない）。
@@ -298,12 +300,12 @@ GUARD と同じ形の任意の入力として、次を足す。
 |---|---|---|---|
 | 起動（規則 2） | `Bash` を `run_in_background` で起動する | シェルのツールを `background: true` で起動する。CAP が `none` なら `timeout` を渡さない | `run_command` を `WaitMsBeforeAsync` 500 で起動する |
 | 終わりの知り方 | task の終わりの通知を待つ。通知までは応答を終えてよい | `<background-result kind="shell">` の通知を待つ。通知までは応答を終えてよい | task の終わりの通知を待つ。結果に task の ID がなければ、その場で終わっている（規則 4）。状態は `manage_task` の `status` で読める（読み取りだけ）。30 分ごとに届く `idle for 30m` の通知は終わりの通知ではなく、受けても待ち続ける（A2b） |
-| CAP の掛け方（規則 8、規則 9 の 1） | `timer-wait`（操作 9）で 30 分のタイマーを並べて起動する。タイマーが先に終わり、`status` がなければ、コマンドを `TaskStop` で止める。どちらで終わってもタイマーを止める | `timeout` に 1800000 を渡す。ハーネスが止めると、通知の本文に `Command timed out` が書かれる。CAP を渡したときだけ、これを規則 9 の 1 に当てる | `timer-wait`（`schedule`）で 30 分のタイマーを起動する。タイマーが先に終わり、`status` がなければ、`manage_task` の `kill` で止める |
-| 利用者が自分で止める方法（規則 7） | Claude Code の画面でバックグラウンドの task を止める | OpenCode のセッションを止める（そのセッションのバックグラウンドのシェルも止まる。1.2 節の観測） | `manage_task` の `kill` に当たる画面の操作か、セッションを止める（セッションを止めても task のプロセスは止まらない。1.2 節の観測） |
+| CAP の掛け方（規則 8、規則 9 の 1） | `timer-wait`（操作 9）で 30 分のタイマーを並べて起動する。タイマーが先に終わり、`status` がなければ、コマンドを `TaskStop` で止める。どちらで終わってもタイマーを止める | `timeout` に 1800000 を渡す。ハーネスが止めると、通知の本文に `Command timed out` が書かれる。CAP を渡したときだけ、これを規則 9 の 1 に当てる | `timer-wait`（`schedule`）で 30 分のタイマーを起動する。タイマーが先に終わり、`status` がなければ、`manage_task` の `kill` で止める。どちらで終わってもタイマーを止める |
+| 利用者が自分で止める方法（規則 7） | Claude Code の画面でバックグラウンドの task を止める | OpenCode のセッションを止める（そのセッションのバックグラウンドのシェルも止まる。1.2 節の観測）。シェルを 1 つだけ止める画面の操作があるかは 8 章の 1 で確かめる | `manage_task` の `kill` に当たる画面の操作（あるかは 8 章の 1 で確かめる）。セッションを止めても task のプロセスは止まらないので、止める方法として示さない（1.2 節の観測） |
 | 当たる AC | AC-01 | AC-01 | AC-01 |
 
-- **Antigravity のサンドボックス:** `/fixpr` は、Herdr の worktree のように `.git` が作業ツリーの外にある worktree で動くことが多い。その場合、Phase 1 の `begin` がすでに「外部の worktree の `.git` へのアクセス」の種類でサンドボックスに拒まれ、昇格している（`harness-antigravity.md:46-56` の規則 1・2）。`long-run` で実行する `finish` と Phase 4.5 の `git commit`・ビルドチェックも同じ種類なので、規則 2 のとおり最初から昇格して起動する。サンドボックスの中で `finish` を起動すると、`make` を終えた後に stage か commit で拒まれ、`git-failed` で止まるので、その試みを避ける。`.git` が作業ツリーの中にあり、`begin` がサンドボックスの中で通ったときは、規則 1 のとおりサンドボックスの中で起動する。
-- **Antigravity の規則 4 の例外:** 規則 1 の振り分けと `status` の書き込みは、COMMAND の後ろに付くので、前方一致の承認の対象になる先頭は COMMAND のままである。ただし `status` に終了コードを書く部分はシェルの変数（`$?`）を使い、規則 4 の「シェルの変数の展開を避ける」に当たる。`harness-antigravity.md` の規則 4 に、この部分だけを例外として書く。理由は、終了コードを受け取るほかの手段では、止められたかを規則 9 のようにハーネスによらず決められないからである。
+- **Antigravity のサンドボックス:** `/fixpr` は、Herdr の worktree のように `.git` が作業ツリーの外にある worktree で動くことが多い。その場合、Phase 1 の `begin` がすでに「外部の worktree の `.git` へのアクセス」の種類でサンドボックスに拒まれ、昇格している（`harness-antigravity.md:46-56` の規則 1・2）。`long-run` で実行する `finish` と Phase 4.5 の `git commit` も同じ種類なので、規則 2 のとおり最初から昇格して起動する。ビルドチェック（`make fmt`・`make test`・`make lint`）は外部の `.git` への書き込みを要するとは限らないので、規則 1 のとおりサンドボックスの中で先に試し、拒まれた種類だけを昇格する。CodeRabbit CLI はネットワークを使うので、規則 2 のとおり昇格する。サンドボックスの中で `finish` を起動すると、`make` を終えた後に stage か commit で拒まれ、`git-failed` で止まるので、その試みを避ける。`.git` が作業ツリーの中にあり、`begin` がサンドボックスの中で通ったときは、規則 1 のとおりサンドボックスの中で起動する。
+- **Antigravity の規則 3・4 の例外:** 規則 1 の振り分けと `status` の書き込みは、COMMAND の後ろに付くので、前方一致の承認の対象になる先頭は COMMAND のままである。ただし、昇格したコマンドに `;` で `status` の書き込みをつなぐので、規則 3 の「昇格したコマンドに `&&` や `;` でつながない」に当たる。また、終了コードを書く部分はシェルの変数（`$?`）を使うので、規則 4 の「シェルの変数の展開を避ける」に当たる。`harness-antigravity.md` の規則 3 と 4 に、`long-run` が足すこの部分だけを例外として書き、ADR-0055 の決定 4 にも書く。理由は、終了コードを受け取るほかの手段では、止められたかを規則 9 のようにハーネスによらず決められないからである。
 - **Claude Code の `TaskStop`:** `TaskStop` は遅延読み込みのツールなので、`timer-wait` と同じく、最初に使う前に `ToolSearch` で読み込む（`harness-claude.md:126-128`）。
 - **OpenCode の 30 分の `timeout`:** `timeout` に 1800000 を渡したバックグラウンドの実行が、短く切り詰められずに終わることを確かめた（1.2 節の O5）。
 - **AC-11:** 3 つのハーネスとも AC-01 に当たるので、AC-02 に当たるハーネスはない。AC-11 が求める記述は要らない。ハーネスの版が変わって AC-02 に当たるようになったときは、9 章のとおり試験をやり直し、AC-11 の記述を足す。
@@ -339,7 +341,7 @@ GUARD と同じ形の任意の入力として、次を足す。
 **最終報告（日本語）の要素:**
 
 1. 停止の名前（Final report の 1 項に足す）と、当たった条件（`interrupted` のどれか、読めなかった出力、または終了コード）。
-2. どの場合も: `finish` が起動した `make`・`git` のプロセスと、`git commit` のフックのプロセスが残っている可能性があり、それらが後から stage や commit を作りうること。`fixprguard` は `make` と `git` を自分のプロセスグループで起動するので、`finish` が止められても、それらは止まらないことがある（`internal/cmdrunner/runner.go:190`）。
+2. どの場合も: `finish` が起動した `make`・`git` のプロセスと、`git commit` のフックのプロセスが残っている可能性があり、それらが後から stage や commit を作りうること。ハーネスが `finish` のプロセスだけを止めたときは、それらは止まらない（1 章の「`fixprguard` の内部の制限時間と子のプロセス」）。
 3. 次に `/fixpr` を実行する前に、ガイドの止められた後の確かめ方と片付け方に従って確かめ、片付けること。報告は、その箇所の節の番号と見出しを示す。節の番号と見出しは、0144 のガイドの変更（0144 の 02_architecture.md の 3.4 節。`finish` の節の 5 項と、8 章の表の `git-failed` の行）が `main` に入った後に実装計画で決める（要件書の「0144 との順序」）。
 4. 基準値（`baseline`）の commit。利用者が確かめ方で比べるのに使う。
 5. 実行ごとのディレクトリ。`finish` の標準エラーの診断が残っていれば、止まった時点を調べるのに使える。
@@ -362,7 +364,7 @@ GUARD と同じ形の任意の入力として、次を足す。
    - 最後に通った `check` の `head` と、その後にこのフェーズで作った commit の数（「少なくとも」）を示す。
    - フックのプロセスが残っている可能性があることと、次に `/fixpr` を実行する前に、それらが終わったことを確かめること。確かめ方は、ガイドの止められた後の確かめ方（4.1 節の 3 項と同じ箇所）のうち、プロセスの確かめ方を示す。
    - プロセスが終わった後に `git log <head>..HEAD` を見て、示した数より多い commit があれば、それは検証されていない commit なので取り消すこと。
-3. 止まったのがビルドチェックのとき: 作業ツリーに、修正のほかに、止められたターゲットが途中まで書いた変更（`make fmt` の整形など）が残りうること。今の「A fix left uncommitted」の報告（`fixpr.md:1003-1006`）に足す。
+3. 止まったのがビルドチェックのとき: 作業ツリーに、修正のほかに、止められたターゲットが途中まで書いた変更（`make fmt` の整形など）が残りうること。今の「A fix left uncommitted」の報告（`fixpr.md:1003-1006`）に足す。あわせて、止められたターゲットが起動した子孫のプロセスが残り、後からファイルを書きうることと、次に `/fixpr` を実行する前にそれらが終わったことを確かめることを示す（どのプロセスが残るかは確かめていない。5 章）。
 4. `long-run` を使うのは最初の `check` が通った後なので、最初の `check` より前に止まることはない。
 
 **`git commit` を数え直さない理由:** commit の数を `/fixpr` が止まった後に git で数え直すと、今の「Stops」の「Report without running git」（`fixpr.md:984-986`）に反する。hooks や config が書き換えられているかもしれない状態で git を実行しないためで、本設計もこれに従う。
@@ -377,12 +379,12 @@ GUARD と同じ形の任意の入力として、次を足す。
   - 前の実行のファイルを読まない（3.2 節の規則 1）。止められた `finish` の結果を、前の実行が残した成功の出力と読み違えることを防ぐ。
   - push は今までどおり `fixprguard push` と `push-review` だけで行う。
 - **残余リスク:**
-  - **外から止められた後に残るプロセス:** `finish` が `interrupted` になったとき、`finish` が自分のプロセスグループで起動した `make`・`git` と、`git commit` のフックのプロセスは動き続けうる。後から stage や commit を作り、その commit は `fixprguard` の commit の検証を通っていない。最終報告で知らせ、ガイドの確かめ方と片付け方へ案内する（4.1 節）。Phase 4.5 で `capped` か `interrupted` になったときも、止めるのはハーネスの停止の手段が届くプロセスだけで、子孫のプロセスは残りうる（4.2 節）。どのプロセスが残るかは、ハーネスごとには確かめていない。
+  - **外から止められた後に残るプロセス:** `finish` が `interrupted` になったとき、`finish` が起動した `make`・`git` と、`git commit` のフックのプロセスは動き続けうる。後から stage や commit を作り、その commit は `fixprguard` の commit の検証を通っていない。最終報告で知らせ、ガイドの確かめ方と片付け方へ案内する（4.1 節）。Phase 4.5 で `capped` か `interrupted` になったときも、止めるのはハーネスの停止の手段が届くプロセスだけで、子孫のプロセスは残りうる（4.2 節）。どのプロセスが残るかは、ハーネスごとには確かめていない。
   - **`finish` が自分の制限時間で止まったとき:** 0144 の後、`finish` が `git commit` の 30 分で自分から止まり、終了コード `1`（`git-failed`）を返したときも、フックのプロセスが残りうる。この経路は AC-05 で今の規則のまま読むので、`git log -1` と HEAD の比べ方（`fixpr.md:877-880`）をすぐに行い、`interrupted` の場合と同じ競合が残る。0144 がガイドに書く確かめ方（0144 の 02_architecture.md の 3.4 節の 3 項）がこの場合を扱う。
   - **待つ間のセッションの終わり:** 待つ間にエージェントの応答が終わると、利用者がセッションを終えたり会話を消したり（`/clear` など）しうる。そのとき、コマンドが止められるか、結果を受け取る側がなくなり、`/fixpr` は AC-07 の案内を出せない。OpenCode では、セッションを止めると、そのセッションのバックグラウンドのシェルも止まる（1.2 節）。利用者がこれで止めたときは、案内なしにガイドの確かめ方に従う必要がある。待ち始めの表示で知らせる（3.2 節の規則 6）が、防ぎきれない。
   - **`chief` の送信:** `chief` は、待っている pane を待機中と示しうる（1.2 節の Herdr の記録）。そう示すと、人が選ぶ送信（`/runpr`、0143 の後は `/fixpr`）のほかに、自動の送信もありうる。`chief` は、PR がコンフリクトしており、全エージェント待機中で、ブランチと HEAD が PR と一致し変更がないなどの条件がそろうと、`/clear`・`/model`・`/mergemain` を自動で送る（`docs/dev/guides/chief_guide.md:135`）。
-    - 条件がそろう場面: Phase 4.5 で CodeRabbit CLI や `make test` を待つ間は、作業ツリーに変更がなく HEAD が push 済みの PR の head と一致するので、この条件がそろいうる。
-    - 起きうること: 待っている会話が消え、`git commit` や `make` が動いている間に `/mergemain` の merge と push が走りうる。
+    - 条件がそろう場面: Phase 4.5 で、修正の前に CodeRabbit CLI を待つ間と、修正がなかったときの空の記録の commit の間は、作業ツリーに変更がなく HEAD が push 済みの PR の head と一致するので、この条件がそろいうる。ビルドチェックと修正の commit の間は、作業ツリーに変更があるか HEAD が PR の head より先にあるので、そろわない。
+    - 起きうること: 待っている会話と記録の行が消える。空の記録の commit の間に送られたときは、`git commit` が動いている間に `/mergemain` の merge と push が走りうる。
     - 対応: `chief_guide.md` の注意は人が選ぶ送信にしか効かないので、別の issue で、自動の送信も含めて `chief` が待っている pane に送らないようにする（「設計の際に決めたこと」）。
   - 脅威の構成は変わらないので、脅威モデルの図は省く。
 
@@ -459,9 +461,9 @@ Go のコードを変えないので、新しいユニットテストはない�
 
 本タスクの実装は、0144 がガイドに止められた後の確かめ方と片付け方を足し、それが `main` に入った後に行う（要件書 5 章）。実装は 1 つの PR とする。変更は文書だけで、互いに参照し合うからである。
 
-1. **前提の確かめ:** OpenCode と Antigravity の対話のモード（pane）で、2 分を超えるバックグラウンドのコマンドを実行し、エージェントの応答が終わった後に、終わりの通知で応答が再開することを確かめる。あわせて、待つ間の Herdr の表示を記録する。再開しないハーネスがあれば、実装を止め、本書をそのハーネスについて設計し直す（1.2 節の「非対話のモードで確かめられる範囲」）。バックグラウンドの実行に有限の制限時間があると分かったハーネスも同じく、AC-02 に当たるものとして設計し直し、AC-11 の記述を足す。
+1. **前提の確かめ:** OpenCode と Antigravity の対話のモード（pane）で、2 分を超えるバックグラウンドのコマンドを実行し、エージェントの応答が終わった後に、終わりの通知で応答が再開することを確かめる。あわせて、待つ間の Herdr の表示を記録する。再開しないハーネスがあれば、実装を止め、本書をそのハーネスについて設計し直す（1.2 節の「非対話のモードで確かめられる範囲」）。バックグラウンドの実行に有限の制限時間があると分かったハーネスも同じく、AC-02 に当たるものとして設計し直し、AC-11 の記述を足す。あわせて、各ハーネスで、利用者がバックグラウンドのコマンドを 1 つだけ止める画面の操作と、止めたときにセッションが受け取る知らせを確かめ、3.4 節の表の「利用者が自分で止める方法」を直す。そうした操作のないハーネスでは、規則 7 の答えに、止める方法がないことを書く。
 2. `chief` の対応の issue を作る（「設計の際に決めたこと」）。
-3. `harness.md` に `long-run` の契約と OpenCode Fallback Rules の 11 項を足し、`harness-claude.md`・`harness-antigravity.md` に `11. long-run` と規則 4 の例外を足す。
+3. `harness.md` に `long-run` の契約と OpenCode Fallback Rules の 11 項を足し、`harness-claude.md`・`harness-antigravity.md` に `11. long-run` と規則 3・4 の例外を足す。
 4. `local-cli-review.md` に LONG_RUN_CAP を足す。
 5. `fixpr.md` の Phase 4・Phase 4.5・Final report を変える。ガイドの示す先の節を、0144 が足した見出しで書く。
 6. `chief_guide.md` に注意を書く（ADR-0055 は本 PR で更新済み）。
