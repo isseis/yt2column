@@ -32,6 +32,13 @@ func localReviewStep7(t *testing.T) string {
 	return doctestutil.ProcedureStep(procedure, 7)
 }
 
+// makeDryRun returns what `make -n target` prints, run in the repository
+// root; doctestutil.MakeDryRun holds the reading.
+func makeDryRun(t *testing.T, target string) string {
+	t.Helper()
+	return doctestutil.MakeDryRun(t, repositoryRoot, target)
+}
+
 // codeSpanRE matches one Markdown code span and captures its content. These
 // documents do not nest code spans.
 var codeSpanRE = regexp.MustCompile("`([^`]*)`")

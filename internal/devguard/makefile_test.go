@@ -37,7 +37,7 @@ import (
 func TestPreCommitGoTestMatchesMakeTest(t *testing.T) {
 	t.Parallel()
 	const wantTest = "go test -tags test -race -v ./..."
-	if got := "go test " + strings.Join(doctestutil.FirstGoTestArguments(t, doctestutil.MakeDryRun(t, repositoryRoot, "test"), "test"), " "); got != wantTest {
+	if got := "go test " + strings.Join(doctestutil.FirstGoTestArguments(t, makeDryRun(t, "test"), "test"), " "); got != wantTest {
 		t.Errorf("make test first go test command = %q, want %q", got, wantTest)
 	}
 
@@ -50,7 +50,7 @@ func TestPreCommitGoTestMatchesMakeTest(t *testing.T) {
 		t.Errorf(".pre-commit-config.yaml hook %s entry = %q, want %q", preCommitGoTest, got, want)
 	}
 
-	args := doctestutil.FirstGoTestArguments(t, doctestutil.MakeDryRun(t, repositoryRoot, "test-ci"), "test-ci")
+	args := doctestutil.FirstGoTestArguments(t, makeDryRun(t, "test-ci"), "test-ci")
 	for _, want := range []string{"-race", "-count=1", "./..."} {
 		if !slices.Contains(args, want) {
 			t.Errorf("make test-ci go test arguments %q do not have %s", args, want)
@@ -70,7 +70,7 @@ func TestPreCommitGoTestMatchesMakeTest(t *testing.T) {
 // doc-guard runs the same packages.
 func TestDocGuardRunsDevGuards(t *testing.T) {
 	t.Parallel()
-	calls := goTestCalls(t, doctestutil.MakeDryRun(t, repositoryRoot, "doc-guard-ci"), "doc-guard-ci")
+	calls := goTestCalls(t, makeDryRun(t, "doc-guard-ci"), "doc-guard-ci")
 	if len(calls) != 1 {
 		t.Fatalf("make -n doc-guard-ci runs %d go test commands, want one", len(calls))
 	}
@@ -90,7 +90,7 @@ func TestMakeDocGuardTargets(t *testing.T) {
 	t.Parallel()
 	calls := map[string]goTestCall{}
 	for _, target := range []string{"doc-guard", "doc-guard-ci"} {
-		got := goTestCalls(t, doctestutil.MakeDryRun(t, repositoryRoot, target), target)
+		got := goTestCalls(t, makeDryRun(t, target), target)
 		if len(got) != 1 {
 			t.Fatalf("make -n %s runs %d go test commands, want one", target, len(got))
 		}
@@ -99,7 +99,7 @@ func TestMakeDocGuardTargets(t *testing.T) {
 	docGuardFlags, docGuardPackages := splitGoTestArgs(calls["doc-guard"].args)
 	ciFlags, ciPackages := splitGoTestArgs(calls["doc-guard-ci"].args)
 
-	testFlags, _ := splitGoTestArgs(doctestutil.FirstGoTestArguments(t, doctestutil.MakeDryRun(t, repositoryRoot, "test"), "test"))
+	testFlags, _ := splitGoTestArgs(doctestutil.FirstGoTestArguments(t, makeDryRun(t, "test"), "test"))
 	if !slices.Equal(docGuardFlags, testFlags) {
 		t.Errorf("make doc-guard go test flags = %q, want make test's first go test flags %q", docGuardFlags, testFlags)
 	}
