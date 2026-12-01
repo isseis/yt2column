@@ -155,6 +155,7 @@ func TestComputePackageDirs(t *testing.T) {
 		{name: "root_go_file", head: head, baseTree: []string{"main.go"}},
 		{name: "newline_in_directory", head: head, baseTree: []string{"internal/a\nb/x.go"}},
 		{name: "malformed_head", head: []string{"internal/writer"}},
+		{name: "empty_head", head: nil, baseTree: []string{"internal/gone/a.go"}},
 	}
 	for _, tc := range rejected {
 		t.Run(tc.name, func(t *testing.T) {

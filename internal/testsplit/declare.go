@@ -82,11 +82,3 @@ func DeclaredRoots() Roots {
 		DevTestPackages: DevTestPackages(),
 	}
 }
-
-// dev returns the roots of the development side: the developer tool commands
-// and the development-process test packages.
-func (r Roots) dev() []string {
-	out := make([]string, 0, len(r.DevCommands)+len(r.DevTestPackages))
-	out = append(out, r.DevCommands...)
-	return append(out, r.DevTestPackages...)
-}

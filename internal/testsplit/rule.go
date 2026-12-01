@@ -69,9 +69,14 @@ func isNonCodePath(path string) bool {
 // to the repository root and ending in "/". It can be made only by
 // ComputePackageDirs or by ParsePackageDirs, which validate the lists, so a
 // PackageDirs value always holds lists in the accepted form.
+//
+// The zero value, and the value a failed constructor returns, holds no list:
+// its Rule returns RuleOther for every path, so a caller that keeps it by
+// mistake runs both jobs and never treats a file as non-code.
 type PackageDirs struct {
 	head    map[string]struct{}
 	deleted map[string]struct{}
+	valid   bool
 }
 
 // Rule returns the rule path matches. A path is compared as bytes, never
@@ -89,6 +94,9 @@ func (d PackageDirs) Rule(path string) Rule {
 // .claude/ is R2 even when it ends in .md, and a .md file under a package
 // directory is R4, not R6.
 func (d PackageDirs) classify(path string) (Rule, string) {
+	if !d.valid {
+		return RuleOther, ""
+	}
 	if isClassifierPath(path) {
 		return RuleClassifier, ""
 	}

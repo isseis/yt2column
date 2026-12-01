@@ -33,8 +33,10 @@ type Lists struct {
 // Contract: the product side is the union of the host configurations'
 // dependencies of roots.Product and the js/wasm dependencies of
 // roots.ProductWasm; the development side is the union of the host
-// configurations' dependencies of the development roots. A package of one
-// side only goes to that side's job. A package of both sides or of neither
+// configurations' dependencies of the development roots. A product-only
+// package is one the developer tool commands do not reach (the development
+// test packages are not counted), and a development-only package one the
+// product roots do not reach; each goes to its side's job. A package of both sides or of neither
 // goes by its test build's dependencies: to the product job when they include
 // a product-only package, else to the development job when they include a
 // development-only package, else to the product job. A job's trigger
@@ -82,6 +84,11 @@ var (
 // sides is what the listings before the job assignment found.
 type sides struct {
 	product, dev, all, head, wasm map[string]struct{}
+	// devCommands is the development side reached from the developer tool
+	// commands alone. A product package only the development test packages
+	// reach is still product-only: they are not roots for that purpose, so
+	// the boundary check can find a moved test that imports product code.
+	devCommands map[string]struct{}
 	// listed holds, per host configuration in hostConfigs order, the
 	// packages its listing holds.
 	listed []map[string]struct{}
@@ -93,12 +100,13 @@ func (l *Lister) listSides(ctx context.Context, roots Roots) (sides, error) {
 	host := hostConfigs(testTag)
 	integration := hostConfigs(integrationTag)
 	s := sides{
-		product: map[string]struct{}{},
-		dev:     map[string]struct{}{},
-		all:     map[string]struct{}{},
-		head:    map[string]struct{}{},
-		wasm:    map[string]struct{}{},
-		listed:  make([]map[string]struct{}, len(host)),
+		product:     map[string]struct{}{},
+		dev:         map[string]struct{}{},
+		devCommands: map[string]struct{}{},
+		all:         map[string]struct{}{},
+		head:        map[string]struct{}{},
+		wasm:        map[string]struct{}{},
+		listed:      make([]map[string]struct{}, len(host)),
 	}
 	for i, cfg := range host {
 		s.listed[i] = map[string]struct{}{}
@@ -109,18 +117,26 @@ func (l *Lister) listSides(ctx context.Context, roots Roots) (sides, error) {
 			patterns []string
 		}{
 			{s.product, cfg, depsFlags, roots.Product},
-			{s.dev, cfg, depsFlags, roots.dev()},
+			{s.devCommands, cfg, depsFlags, roots.DevCommands},
+			{s.dev, cfg, depsFlags, roots.DevTestPackages},
 			{s.listed[i], cfg, nil, everyPackage},
 			{s.head, integration[i], nil, everyPackage},
 		} {
+			if len(run.patterns) == 0 {
+				// go list with no pattern lists the current directory.
+				continue
+			}
 			if err := l.addDirs(ctx, run.set, run.cfg, run.flags, run.patterns); err != nil {
 				return sides{}, err
 			}
 		}
 		maps.Copy(s.all, s.listed[i])
 	}
-	if err := l.addDirs(ctx, s.product, wasmConfig, depsFlags, roots.ProductWasm); err != nil {
-		return sides{}, err
+	maps.Copy(s.dev, s.devCommands)
+	if len(roots.ProductWasm) > 0 {
+		if err := l.addDirs(ctx, s.product, wasmConfig, depsFlags, roots.ProductWasm); err != nil {
+			return sides{}, err
+		}
 	}
 	if err := l.addDirs(ctx, s.wasm, wasmConfig, nil, everyPackage); err != nil {
 		return sides{}, err
@@ -132,7 +148,7 @@ func (l *Lister) listSides(ctx context.Context, roots Roots) (sides, error) {
 
 // assignJobs splits every package between the two jobs.
 func (l *Lister) assignJobs(ctx context.Context, s sides) (productJob, devJob map[string]struct{}, err error) {
-	productOnly := difference(s.product, s.dev)
+	productOnly := difference(s.product, s.devCommands)
 	devOnly := difference(s.dev, s.product)
 	productJob = map[string]struct{}{}
 	devJob = map[string]struct{}{}

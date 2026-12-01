@@ -33,7 +33,7 @@ type fakeModule struct {
 }
 
 // runnerFor returns a runner that answers as fakeModule for one platform.
-func (m *fakeModule) runnerFor(p Platform) cmdrunner.Runner {
+func (m *fakeModule) runnerFor(p platform) cmdrunner.Runner {
 	return fakeRunnerFunc(func(_ context.Context, name string, args ...string) ([]byte, error) {
 		return m.answer(p, name, args)
 	})
@@ -48,7 +48,7 @@ func (f fakeRunnerFunc) Run(ctx context.Context, name string, args ...string) ([
 // answer parses "list -tags T [-deps] [-test] -f F patterns..." and prints
 // the matching directories, with an empty line standing for a standard
 // library package as dirFormat prints it.
-func (m *fakeModule) answer(p Platform, name string, args []string) ([]byte, error) {
+func (m *fakeModule) answer(p platform, name string, args []string) ([]byte, error) {
 	m.t.Helper()
 	if name != "go" || len(args) < 3 || args[0] != "list" || args[1] != "-tags" {
 		m.t.Fatalf("unexpected command %s %q", name, args)
@@ -132,20 +132,25 @@ func newFakeModule(t *testing.T) *fakeModule {
 	// development-only package, and nothing of either side; internal/hb's
 	// test imports one of each. internal/lx, internal/lxdep, and the helper
 	// internal/lxh exist on linux only, internal/wo on js/wasm only, and
-	// internal/integ in the integration listing only.
+	// internal/integ in the integration listing only. internal/dt is a
+	// development test package whose test-tagged helper imports the
+	// product-only internal/po. internal/rdep exists only with the race tag,
+	// and internal/s's test imports it there.
 	base := []string{
-		"cmd/d/", "cmd/p/", "internal/do/", "internal/hb/", "internal/hd/", "internal/hn/",
+		"cmd/d/", "cmd/p/", "internal/do/", "internal/dt/", "internal/hb/", "internal/hd/", "internal/hn/",
 		"internal/hp/", "internal/po/", "internal/s/",
 	}
 	linux := append(slices.Clone(base), "internal/lx/", "internal/lxdep/", "internal/lxh/")
+	linuxRace := append(slices.Clone(linux), "internal/rdep/")
+	darwinRace := append(slices.Clone(base), "internal/rdep/")
 	m := &fakeModule{
 		t:    t,
 		root: root,
 		listed: map[string][]string{
 			"linux test":              linux,
-			"linux test,race":         linux,
+			"linux test,race":         linuxRace,
 			"darwin test":             base,
-			"darwin test,race":        base,
+			"darwin test,race":        darwinRace,
 			"linux integration":       append(slices.Clone(linux), "internal/integ/"),
 			"linux integration,race":  linux,
 			"darwin integration":      base,
@@ -153,13 +158,15 @@ func newFakeModule(t *testing.T) *fakeModule {
 			"js test":                 {"cmd/p/", "cmd/w/", "internal/po/", "internal/s/", "internal/wo/"},
 		},
 		deps: map[string][]string{
-			"cmd/p/": {"cmd/p/", "internal/po/", "internal/s/"},
-			"cmd/w/": {"cmd/w/", "internal/wo/", "internal/s/"},
-			"cmd/d/": {"cmd/d/", "internal/do/", "internal/s/"},
+			"cmd/p/":       {"cmd/p/", "internal/po/", "internal/s/"},
+			"cmd/w/":       {"cmd/w/", "internal/wo/", "internal/s/"},
+			"cmd/d/":       {"cmd/d/", "internal/do/", "internal/s/"},
+			"internal/dt/": {"internal/dt/", "internal/po/"},
 		},
 		testDeps: map[string][]string{
 			"cmd/d/":          {"cmd/d/", "internal/do/", "internal/s/"},
 			"cmd/p/":          {"cmd/p/", "internal/po/", "internal/s/"},
+			"internal/dt/":    {"internal/dt/", "internal/po/"},
 			"internal/do/":    {"internal/do/"},
 			"internal/hb/":    {"internal/hb/", "internal/do/", "internal/po/"},
 			"internal/hd/":    {"internal/hd/", "internal/do/"},
@@ -169,7 +176,8 @@ func newFakeModule(t *testing.T) *fakeModule {
 			"internal/lxdep/": {"internal/lxdep/"},
 			"internal/lxh/":   {"internal/lxh/"},
 			"internal/po/":    {"internal/po/"},
-			"internal/s/":     {"internal/s/"},
+			"internal/rdep/":  {"internal/rdep/"},
+			"internal/s/":     {"internal/s/", "internal/rdep/"},
 		},
 	}
 	// cmd/d reaches internal/lx on linux only.
@@ -196,7 +204,12 @@ func (m *fakeModule) lister() *Lister {
 	return &Lister{root: m.root, runner: m.runnerFor, limits: defaultListLimits()}
 }
 
-var fakeRoots = Roots{Product: []string{"./cmd/p"}, ProductWasm: []string{"./cmd/w"}, DevCommands: []string{"./cmd/d"}}
+var fakeRoots = Roots{
+	Product:         []string{"./cmd/p"},
+	ProductWasm:     []string{"./cmd/w"},
+	DevCommands:     []string{"./cmd/d"},
+	DevTestPackages: []string{"./internal/dt"},
+}
 
 func TestComputeLists(t *testing.T) {
 	m := newFakeModule(t)
@@ -210,15 +223,18 @@ func TestComputeLists(t *testing.T) {
 		got, want []string
 	}{
 		{"Product", lists.Product, []string{"cmd/p/", "cmd/w/", "internal/po/", "internal/s/", "internal/wo/"}},
-		{"Dev", lists.Dev, []string{"cmd/d/", "internal/do/", "internal/lx/", "internal/lxdep/", "internal/s/"}},
-		{"All", lists.All, []string{"cmd/d/", "cmd/p/", "internal/do/", "internal/hb/", "internal/hd/", "internal/hn/", "internal/hp/", "internal/lx/", "internal/lxdep/", "internal/lxh/", "internal/po/", "internal/s/"}},
+		// internal/dt's helper reaches internal/po, which stays product-only
+		// because the development test packages do not count for it.
+		{"Dev", lists.Dev, []string{"cmd/d/", "internal/do/", "internal/dt/", "internal/lx/", "internal/lxdep/", "internal/po/", "internal/s/"}},
+		{"All", lists.All, []string{"cmd/d/", "cmd/p/", "internal/do/", "internal/dt/", "internal/hb/", "internal/hd/", "internal/hn/", "internal/hp/", "internal/lx/", "internal/lxdep/", "internal/lxh/", "internal/po/", "internal/rdep/", "internal/s/"}},
 		// internal/s is shared and internal/hn imports neither side: both go
 		// to the product job. internal/hp's test imports a product-only
 		// package, internal/hd's a development-only one, and internal/hb's
-		// both, which goes to the product job.
-		{"ProductJob", lists.ProductJob, []string{"cmd/p/", "internal/hb/", "internal/hn/", "internal/hp/", "internal/lxh/", "internal/po/", "internal/s/"}},
-		{"DevJob", lists.DevJob, []string{"cmd/d/", "internal/do/", "internal/hd/", "internal/lx/", "internal/lxdep/"}},
-		{"Head", lists.Head, []string{"cmd/d/", "cmd/p/", "cmd/w/", "internal/do/", "internal/hb/", "internal/hd/", "internal/hn/", "internal/hp/", "internal/integ/", "internal/lx/", "internal/lxdep/", "internal/lxh/", "internal/po/", "internal/s/", "internal/wo/"}},
+		// both, which goes to the product job. The race-only internal/rdep
+		// belongs to neither side.
+		{"ProductJob", lists.ProductJob, []string{"cmd/p/", "internal/hb/", "internal/hn/", "internal/hp/", "internal/lxh/", "internal/po/", "internal/rdep/", "internal/s/"}},
+		{"DevJob", lists.DevJob, []string{"cmd/d/", "internal/do/", "internal/dt/", "internal/hd/", "internal/lx/", "internal/lxdep/"}},
+		{"Head", lists.Head, []string{"cmd/d/", "cmd/p/", "cmd/w/", "internal/do/", "internal/dt/", "internal/hb/", "internal/hd/", "internal/hn/", "internal/hp/", "internal/integ/", "internal/lx/", "internal/lxdep/", "internal/lxh/", "internal/po/", "internal/rdep/", "internal/s/", "internal/wo/"}},
 	}
 	for _, c := range checks {
 		if !slices.Equal(c.got, c.want) {
@@ -235,11 +251,15 @@ func TestComputeLists(t *testing.T) {
 	}
 	both := Jobs{Product: true, Dev: true}
 	for path, want := range map[string]Jobs{
-		"internal/s/a.go":  both,
-		"internal/po/a.go": {Product: true},
-		"internal/wo/a.go": {Product: true},
-		"cmd/w/a.go":       {Product: true},
-		"internal/hp/a.go": {Product: true},
+		"internal/s/a.go": both,
+		// internal/dt, in the development job, tests with internal/po.
+		"internal/po/a.go": both,
+		"internal/dt/a.go": {Dev: true},
+		// Only internal/s's race build imports internal/rdep.
+		"internal/rdep/a.go": {Product: true},
+		"internal/wo/a.go":   {Product: true},
+		"cmd/w/a.go":         {Product: true},
+		"internal/hp/a.go":   {Product: true},
 		// internal/hb, in the product job, tests with internal/do.
 		"internal/do/a.go":    both,
 		"internal/lxdep/a.go": {Dev: true},

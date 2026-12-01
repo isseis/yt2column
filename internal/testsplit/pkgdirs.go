@@ -32,8 +32,9 @@ func defaultPkgDirsLimits() pkgDirsLimits {
 // MarshalDeleted write, head for the HEAD package directories and deleted for
 // the deleted ones, and returns them as a PackageDirs.
 //
-// Contract: a list is accepted only in the exact form the marshal functions
-// write; anything else is rejected, never repaired. Each list is at most
+// Contract: a list that breaks a rule below is rejected, never repaired; the
+// lines need not be sorted, and a directory in both lists is read as deleted
+// (rule R3 comes first). Each list is at most
 // 64 KiB, holds no NUL and no CR, is empty or ends in a newline, and has one
 // directory per line: relative to the repository root, ending in "/", with no
 // empty, ".", or ".." element, and never twice. The HEAD list is not empty;
@@ -83,7 +84,7 @@ func newPackageDirs(head, deleted []string) (PackageDirs, error) {
 	if err != nil {
 		return PackageDirs{}, err
 	}
-	return PackageDirs{head: headSet, deleted: deletedSet}, nil
+	return PackageDirs{head: headSet, deleted: deletedSet, valid: true}, nil
 }
 
 // dirSet checks each directory's form and that none repeats.
@@ -146,9 +147,13 @@ func marshalDirs(dirs map[string]struct{}) []byte {
 // base tree, no element of it starts with "." or "_" or is "testdata" (Go
 // never builds such a directory as a package), and it is not a HEAD package
 // directory. This can count a directory that never was a package, which only
-// runs both jobs for its files. A .go file at the repository root fails,
+// runs both jobs for its files. An empty HEAD list fails, as ParsePackageDirs
+// would reject it. A .go file at the repository root fails,
 // because the root cannot be written as a directory line.
 func ComputePackageDirs(head, baseTree []string) (PackageDirs, error) {
+	if len(head) == 0 {
+		return PackageDirs{}, fmt.Errorf("%w: no HEAD package directory", ErrPackageDirs)
+	}
 	headSet := toSet(head)
 	deleted := make(map[string]struct{})
 	for _, file := range baseTree {

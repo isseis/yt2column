@@ -24,7 +24,7 @@ func stubLister(root string, out string, err error, limits listLimits) *Lister {
 		}
 		return []byte(out), nil
 	})
-	return &Lister{root: root, runner: func(Platform) cmdrunner.Runner { return runner }, limits: limits}
+	return &Lister{root: root, runner: func(platform) cmdrunner.Runner { return runner }, limits: limits}
 }
 
 func TestListDirs(t *testing.T) {
@@ -51,7 +51,7 @@ func TestListDirs(t *testing.T) {
 	}
 	a := filepath.Join(root, "a")
 	bc := filepath.Join(root, "b", "c")
-	cfg := buildConfig{platform: Platform{GOOS: "linux", GOARCH: "amd64"}, tags: testTag}
+	cfg := buildConfig{platform: platform{GOOS: "linux", GOARCH: "amd64"}, tags: testTag}
 
 	t.Run("accepts_and_deduplicates", func(t *testing.T) {
 		// The empty lines stand for standard library packages; a repeated
@@ -89,7 +89,7 @@ func TestListDirs(t *testing.T) {
 		{name: "empty_output", out: "", limits: defaultListLimits(), want: ErrGoListFailed},
 		{name: "relative_directory", out: "a\n", limits: defaultListLimits(), want: ErrGoListFailed},
 		{name: "missing_directory", out: filepath.Join(root, "missing") + "\n", limits: defaultListLimits(), want: ErrGoListFailed},
-		{name: "the_root_itself", out: root + "\n", limits: defaultListLimits(), want: ErrGoListOutside},
+		{name: "the_root_itself", out: root + "\n", limits: defaultListLimits(), want: ErrGoListFailed},
 		{name: "outside_the_root", out: other + "\n", limits: defaultListLimits(), want: ErrGoListOutside},
 		{name: "sibling_with_root_prefix", out: root + "-x\n", limits: defaultListLimits(), want: ErrGoListOutside},
 		{name: "link_leading_outside", out: filepath.Join(root, "link-out") + "\n", limits: defaultListLimits(), want: ErrGoListOutside},
@@ -111,7 +111,7 @@ func TestListDirs(t *testing.T) {
 		})
 		l := &Lister{
 			root:   root,
-			runner: func(Platform) cmdrunner.Runner { return runner },
+			runner: func(platform) cmdrunner.Runner { return runner },
 			limits: listLimits{maxOutput: 1 << 20, maxLines: 10, commandTimeout: time.Millisecond},
 		}
 		if _, err := l.listDirs(t.Context(), cfg, nil, nil); !errors.Is(err, ErrTimeout) {
@@ -124,7 +124,7 @@ func TestComputeListsStopsOnFailure(t *testing.T) {
 	m := newFakeModule(t)
 	l := m.lister()
 	healthy := l.runner
-	l.runner = func(p Platform) cmdrunner.Runner {
+	l.runner = func(p platform) cmdrunner.Runner {
 		if p.GOOS == "js" {
 			return fakeRunnerFunc(func(context.Context, string, ...string) ([]byte, error) {
 				return nil, errors.New("exit status 1")
@@ -170,7 +170,7 @@ func TestNewLister(t *testing.T) {
 
 func TestChildEnv(t *testing.T) {
 	environ := []string{"HOME=/h", "GOOS=windows", "GOFLAGS=-mod=mod", "GOTOOLCHAIN=auto", "GOWORKX=keep", "PATH=/bin"}
-	got := childEnv(environ, Platform{GOOS: "js", GOARCH: "wasm"})
+	got := childEnv(environ, platform{GOOS: "js", GOARCH: "wasm"})
 	want := []string{
 		"HOME=/h", "GOWORKX=keep", "PATH=/bin",
 		"GOTOOLCHAIN=local", "GOENV=off", "GOFLAGS=", "GOPROXY=off", "GOWORK=off", "GOOS=js", "GOARCH=wasm",
@@ -180,5 +180,22 @@ func TestChildEnv(t *testing.T) {
 	}
 	if strings.Join(environ, " ") != "HOME=/h GOOS=windows GOFLAGS=-mod=mod GOTOOLCHAIN=auto GOWORKX=keep PATH=/bin" {
 		t.Errorf("childEnv changed its input: %q", environ)
+	}
+}
+
+func TestComputeListsSkipsEmptyRootGroup(t *testing.T) {
+	// go list with no pattern would list the current directory, so an empty
+	// group (as DevTestPackages is before its packages exist) is not listed.
+	roots := fakeRoots
+	roots.DevTestPackages = nil
+	roots.ProductWasm = nil
+	m := newFakeModule(t)
+	if _, err := ComputeLists(t.Context(), m.lister(), roots); err != nil {
+		t.Fatalf("ComputeLists with empty root groups: %v", err)
+	}
+	for _, call := range m.calls {
+		if strings.HasSuffix(call, " ") {
+			t.Errorf("a listing ran with no pattern: %q", call)
+		}
 	}
 }

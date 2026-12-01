@@ -10,13 +10,14 @@ import (
 
 // testPackageDirs returns the synthetic package directories the rule tests
 // share. internal/testsplit/ is both a classifier directory and a HEAD
-// package directory, extension/gopkg/ is a package under extension/, and
-// internal/gone/kept/ is a HEAD package inside a deleted one.
+// package directory, extension/gopkg/ is a package under extension/,
+// internal/gone/kept/ is a HEAD package inside a deleted one, and
+// internal/llm/old/ is a deleted package inside a HEAD one.
 func testPackageDirs(t *testing.T) PackageDirs {
 	t.Helper()
 	head := "cmd/yt2column-wasm/\nextension/gopkg/\ninternal/chief/\ninternal/gone/kept/\n" +
 		"internal/integ/\ninternal/llm/\ninternal/llm/claude/\ninternal/testsplit/\ninternal/writer/\n"
-	dirs, err := ParsePackageDirs([]byte(head), []byte("internal/gone/\n"))
+	dirs, err := ParsePackageDirs([]byte(head), []byte("internal/gone/\ninternal/llm/old/\n"))
 	if err != nil {
 		t.Fatalf("ParsePackageDirs: %v", err)
 	}
@@ -73,6 +74,7 @@ func TestPackageDirsRule(t *testing.T) {
 		{name: "claude_markdown_over_noncode", path: ".claude/commands/runplan.md", want: RuleClaude, lower: RuleNonCode},
 		{name: "claude_json_over_other", path: ".claude/settings.json", want: RuleClaude, lower: RuleOther},
 		{name: "deleted_over_package", path: "internal/gone/kept/a.go", want: RuleDeletedPkg, wantDir: "internal/gone/", lower: RulePackage},
+		{name: "deleted_subpackage_over_package", path: "internal/llm/old/a.go", want: RuleDeletedPkg, wantDir: "internal/llm/old/", lower: RulePackage},
 		{name: "deleted_markdown_over_noncode", path: "internal/gone/README.md", want: RuleDeletedPkg, wantDir: "internal/gone/", lower: RuleNonCode},
 		{name: "package_over_extension", path: "extension/gopkg/a.go", want: RulePackage, wantDir: "extension/gopkg/", lower: RuleExtension},
 		{name: "package_testdata_markdown_over_noncode", path: "internal/writer/testdata/golden/a.md", want: RulePackage, wantDir: "internal/writer/", lower: RuleNonCode},
@@ -84,6 +86,14 @@ func TestPackageDirsRule(t *testing.T) {
 		{name: "docs_go_file", path: "docs/tasks/0140_dev_tool_test_split/_checks/testmap/main.go", want: RuleNonCode, lower: RuleOther},
 		{name: "license", path: "LICENSE", want: RuleNonCode, lower: RuleOther},
 		{name: "directory_boundary", path: "internal/llmx/a.go", want: RuleOther},
+		{name: "dotdot_not_resolved", path: "internal/writer/../chief/a.go", want: RulePackage, wantDir: "internal/writer/", lower: RuleOther},
+		{name: "case_not_folded", path: "Internal/Writer/a.go", want: RuleOther},
+		{name: "unlisted_directory_markdown", path: "internal/new/README.md", want: RuleNonCode, lower: RuleOther},
+		{name: "nested_go_mod", path: "tools/go.mod", want: RuleOther},
+		{name: "makefile_suffix", path: "Makefile.bak", want: RuleOther},
+		{name: "workflows_prefix_boundary", path: ".github/workflowsx/a.yml", want: RuleOther},
+		{name: "claude_prefix_boundary", path: ".claudex/a", want: RuleOther},
+		{name: "docs_prefix_boundary", path: "docsx/a.txt", want: RuleOther},
 		{name: "unlisted_go_directory", path: "internal/new/a.go", want: RuleOther},
 		{name: "nested_license", path: "tools/LICENSE", want: RuleOther},
 		{name: "root_testdata", path: "testdata/sample.json", want: RuleOther},
@@ -101,6 +111,15 @@ func TestPackageDirsRule(t *testing.T) {
 				t.Errorf("classify(%q) dir = %q, want %q", tc.path, gotDir, tc.wantDir)
 			}
 		})
+	}
+}
+
+func TestZeroPackageDirsRunsBoth(t *testing.T) {
+	var zero PackageDirs
+	for _, path := range []string{"internal/writer/README.md", "extension/src/a.ts", "README.md", ".claude/x.md", "go.mod"} {
+		if got := zero.Rule(path); got != RuleOther {
+			t.Errorf("zero PackageDirs Rule(%q) = %v, want %v", path, got, RuleOther)
+		}
 	}
 }
 

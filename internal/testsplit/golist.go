@@ -28,18 +28,18 @@ var (
 	ErrTimeout = errors.New("testsplit: command timed out")
 )
 
-// Platform is the GOOS and GOARCH a go list run builds for.
-type Platform struct {
+// platform is the GOOS and GOARCH a go list run builds for.
+type platform struct {
 	GOOS   string
 	GOARCH string
 }
 
 // String returns the platform as GOOS/GOARCH.
-func (p Platform) String() string { return p.GOOS + "/" + p.GOARCH }
+func (p platform) String() string { return p.GOOS + "/" + p.GOARCH }
 
 // buildConfig is one build configuration: a platform and the build tags.
 type buildConfig struct {
-	platform Platform
+	platform platform
 	tags     string
 }
 
@@ -51,7 +51,7 @@ type buildConfig struct {
 func hostConfigs(tags string) []buildConfig {
 	var configs []buildConfig
 	for _, goos := range []string{"linux", "darwin"} {
-		p := Platform{GOOS: goos, GOARCH: runtime.GOARCH}
+		p := platform{GOOS: goos, GOARCH: runtime.GOARCH}
 		configs = append(configs, buildConfig{platform: p, tags: tags}, buildConfig{platform: p, tags: tags + ",race"})
 	}
 	return configs
@@ -59,7 +59,7 @@ func hostConfigs(tags string) []buildConfig {
 
 // wasmConfig is the js/wasm build configuration, without race: js/wasm cannot
 // be built with the race detector.
-var wasmConfig = buildConfig{platform: Platform{GOOS: "js", GOARCH: "wasm"}, tags: testTag}
+var wasmConfig = buildConfig{platform: platform{GOOS: "js", GOARCH: "wasm"}, tags: testTag}
 
 const (
 	testTag        = "test"
@@ -72,7 +72,9 @@ const dirFormat = "{{if and .Module .Module.Main}}{{.Dir}}{{end}}"
 
 // childGoEnv turns off the toolchain download and the user's go settings in
 // the child go command, as make coverage-compare and internal/godepstest do,
-// so a listing uses the local toolchain and this module only.
+// so a listing uses the local toolchain and this module only. It copies
+// internal/godepstest's list, which a test-only package cannot share; change
+// both together.
 var childGoEnv = []string{"GOTOOLCHAIN=local", "GOENV=off", "GOFLAGS=", "GOPROXY=off", "GOWORK=off"}
 
 // listLimits bounds each go list run. Tests replace them to reach a bound
@@ -103,7 +105,7 @@ func defaultListLimits() listLimits {
 // starts go.
 type Lister struct {
 	root   string
-	runner func(Platform) cmdrunner.Runner
+	runner func(platform) cmdrunner.Runner
 	limits listLimits
 }
 
@@ -121,7 +123,7 @@ func NewLister(root string, environ []string) (*Lister, error) {
 		return nil, err
 	}
 	limits := defaultListLimits()
-	runner := func(p Platform) cmdrunner.Runner {
+	runner := func(p platform) cmdrunner.Runner {
 		return cmdrunner.NewOS(cmdrunner.Options{
 			MaxOutput:      limits.maxOutput,
 			WaitDelay:      listWaitDelay,
@@ -149,7 +151,7 @@ func resolveRoot(root string) (string, error) {
 
 // childEnv returns environ with the platform's GOOS and GOARCH and
 // childGoEnv in place of any value environ already has for those names.
-func childEnv(environ []string, p Platform) []string {
+func childEnv(environ []string, p platform) []string {
 	override := append(slices.Clone(childGoEnv), "GOOS="+p.GOOS, "GOARCH="+p.GOARCH)
 	names := make(map[string]struct{}, len(override))
 	for _, kv := range override {
@@ -222,8 +224,12 @@ func (l *Lister) relDir(line string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%w: %q: %w", ErrGoListFailed, line, err)
 	}
+	if resolved == l.root {
+		// A package at the root cannot be written as a directory line.
+		return "", fmt.Errorf("%w: %q is a package at the repository root", ErrGoListFailed, line)
+	}
 	rel, ok := strings.CutPrefix(resolved, l.root+string(filepath.Separator))
-	if !ok || rel == "" {
+	if !ok {
 		return "", fmt.Errorf("%w: %q", ErrGoListOutside, line)
 	}
 	dir := filepath.ToSlash(rel) + "/"

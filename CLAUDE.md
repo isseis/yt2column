@@ -748,11 +748,13 @@ its security rules in `docs/dev/security.md` §8.
   Exception: `internal/testsplit` chooses behavior by inspecting the content of
   the changed file paths of a pull request, the directories `go list` prints,
   the paths `git ls-tree` prints, and the lines of the package directory list
-  files it writes and reads. Scope: a changed path's prefix, compared at a
-  directory boundary, against the rules R1 to R7 of the product and
-  development test split (the classifier directories and build configuration
-  files, `.claude/`, the deleted and HEAD package directories, `extension/`,
-  `docs/`), its `.md` suffix, and whether it is the root `LICENSE`; a
+  files it writes and reads. Scope: a changed path compared with the rules R1
+  to R7 of the product and development test split: whole-path equality with
+  the build configuration files and the two `extension/scripts` scripts
+  `check-changes` runs, and a prefix compared at a directory boundary with the
+  classifier directories, `.github/workflows/`, `.claude/`, the deleted and
+  HEAD package directories, `extension/`, and `docs/`; its `.md` suffix; and
+  whether it is the root `LICENSE`; a
   directory `go list` prints, resolved and compared with the repository root;
   a base-tree path's `.go` suffix and whether an element of its directory
   starts with `.` or `_` or is `testdata`; and the form of a list file line;
