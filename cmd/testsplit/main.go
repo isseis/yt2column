@@ -20,7 +20,10 @@
 // Contract: the exit code is 2 when the command line cannot be read and 1 for
 // any other failure (classify: an output file it cannot write; packages: a go
 // list failure or an empty list, with nothing on standard output). Standard
-// error then holds one line that starts with "testsplit: ".
+// error then holds one line that starts with "testsplit: ". classify removes
+// an old result file before anything else it can fail at but reading the
+// command line, so a caller that reads a result file only after exit 0 never
+// reads an earlier run's.
 package main
 
 import (
@@ -56,8 +59,9 @@ type repo interface {
 func main() {
 	// The children get the environment minus GIT_* (which could point git at
 	// another repository, index, or configuration), with git's optional locks
-	// and terminal prompts off; go additionally gets its toolchain, proxy,
-	// workspace, GOOS, and GOARCH replaced (testsplit.NewLister).
+	// and terminal prompts off; go additionally gets GOTOOLCHAIN, GOENV,
+	// GOFLAGS, GOPROXY, GOWORK, GOOS, and GOARCH replaced
+	// (testsplit.NewLister).
 	environ := cmdrunner.GitEnv(os.Environ())
 	open := func() (repo, error) {
 		return testsplit.NewRepo(".", environ, testsplit.DeclaredRoots())
@@ -90,6 +94,12 @@ func runClassify(ctx context.Context, args []string, open func() (repo, error), 
 	if !ok {
 		_, _ = fmt.Fprintln(stderr, usage)
 		return exitUsage
+	}
+	// The old result file goes first, so no later failure leaves it to be
+	// read as this run's.
+	if err := testsplit.RemoveResult(files.Result); err != nil {
+		_, _ = fmt.Fprintln(stderr, "testsplit: the output files could not be written")
+		return exitFailure
 	}
 	r, err := open()
 	if err != nil {

@@ -115,11 +115,19 @@ func TestRunClassify(t *testing.T) {
 	})
 
 	t.Run("root_unresolved", func(t *testing.T) {
+		// An old result file from an earlier run must not outlive the failure.
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "result"), []byte("product=false\ndev=false\nreason=none\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 		var out, errOut bytes.Buffer
 		open := func() (repo, error) { return nil, errors.New("no root") }
-		code := run(context.Background(), classifyArgs(t.TempDir()), open, &out, &errOut)
+		code := run(context.Background(), classifyArgs(dir), open, &out, &errOut)
 		if code != exitFailure || out.String() != "" || errOut.String() != "testsplit: the repository root could not be resolved\n" {
 			t.Errorf("run = %d, %q, %q", code, out.String(), errOut.String())
+		}
+		if _, err := os.Stat(filepath.Join(dir, "result")); err == nil {
+			t.Error("the old result file is left after the failure")
 		}
 	})
 }

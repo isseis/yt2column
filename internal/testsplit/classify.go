@@ -197,7 +197,7 @@ func (r *Repo) runGit(ctx context.Context, args ...string) ([]byte, error) {
 	defer cancel()
 	out, err := r.git.Run(cmdCtx, "git", append(cmdrunner.GitHardening(), args...)...)
 	if err != nil && cmdCtx.Err() != nil {
-		return nil, fmt.Errorf("%w: git %s: %w", ErrTimeout, args[0], err)
+		return nil, fmt.Errorf("%w: git %s: %w", ErrTimeout, strings.Join(args, " "), err)
 	}
 	return out, err
 }

@@ -151,6 +151,7 @@ func TestClassifyFallback(t *testing.T) {
 		{name: "empty_diff_same_trees", steps: ok(mergeBaseStep(testMergeBase+"\n", nil), diffStep("", nil), treeStep(testMergeBase, testTreeA+"\n", nil), treeStep("HEAD", testTreeA+"\n", nil), lsTreeStep(healthyBaseTree, nil)), want: ReasonNone},
 		{name: "empty_diff_trees_differ", steps: ok(mergeBaseStep(testMergeBase+"\n", nil), diffStep("", nil), treeStep(testMergeBase, testTreeA+"\n", nil), treeStep("HEAD", testTreeB+"\n", nil)), want: ReasonDiffFailed},
 		{name: "empty_diff_tree_unreadable", steps: ok(mergeBaseStep(testMergeBase+"\n", nil), diffStep("", nil), treeStep(testMergeBase, "", exit1)), want: ReasonDiffFailed},
+		{name: "ls_tree_over_runner_cap", steps: ok(mergeBaseStep(testMergeBase+"\n", nil), diffStep("a.md\x00", nil), lsTreeStep("", cmdrunner.ErrOutputTooLarge)), want: ReasonTreeFailed},
 		{name: "ls_tree_failed", steps: ok(mergeBaseStep(testMergeBase+"\n", nil), diffStep("a.md\x00", nil), lsTreeStep("", exit1)), want: ReasonTreeFailed},
 		{name: "ls_tree_malformed", steps: ok(mergeBaseStep(testMergeBase+"\n", nil), diffStep("a.md\x00", nil), lsTreeStep("a.go", nil)), want: ReasonTreeFailed},
 		{name: "ls_tree_over_limit", steps: ok(mergeBaseStep(testMergeBase+"\n", nil), diffStep("a.md\x00", nil), lsTreeStep("a\x00b\x00c\x00", nil)), limits: small, want: ReasonTreeFailed},
@@ -194,36 +195,68 @@ func TestClassifyFallback(t *testing.T) {
 		})
 	}
 
-	t.Run("git_command_timeout", func(t *testing.T) {
-		limits := defaultRepoLimits()
-		limits.commandTimeout = time.Millisecond
-		res := testRepo(m.lister(), fakeRoots, blockingRunner, limits).Classify(t.Context(), testBase)
-		if res.Reason != ReasonTimeout || res.Jobs != (Jobs{Product: true, Dev: true}) {
-			t.Errorf("Classify = %q %+v, want timeout and both jobs", res.Reason, res.Jobs)
-		}
-	})
-
-	t.Run("total_timeout", func(t *testing.T) {
-		// Each go list may take an hour, but the whole run only a moment, so
-		// only the total limit can end the hanging go list in time.
-		l := m.lister()
-		l.runner = func(platform) cmdrunner.Runner { return blockingRunner }
-		l.limits.commandTimeout = time.Hour
-		limits := defaultRepoLimits()
-		limits.totalTimeout = 10 * time.Millisecond
-		steps := healthy("a.md\x00")
+	// Each subtest lets only the bound it checks end the hanging command in
+	// time: the other bound is an hour. Classify runs in its own goroutine,
+	// so its git runner is a plain function, never the fake that calls
+	// t.Fatalf.
+	within := func(t *testing.T, r *Repo) {
+		t.Helper()
 		done := make(chan Result, 1)
-		go func() {
-			done <- testRepo(l, fakeRoots, cmdrunnertestutil.New(t, steps...), limits).Classify(t.Context(), testBase)
-		}()
+		go func() { done <- r.Classify(context.Background(), testBase) }()
 		select {
 		case res := <-done:
 			if res.Reason != ReasonTimeout || res.Jobs != (Jobs{Product: true, Dev: true}) {
 				t.Errorf("Classify = %q %+v, want timeout and both jobs", res.Reason, res.Jobs)
 			}
 		case <-time.After(30 * time.Second):
-			t.Fatal("Classify did not stop at its total time limit")
+			t.Fatal("Classify did not stop at its time limit")
 		}
+	}
+
+	t.Run("git_command_timeout", func(t *testing.T) {
+		limits := defaultRepoLimits()
+		limits.commandTimeout = time.Millisecond
+		limits.totalTimeout = time.Hour
+		within(t, testRepo(m.lister(), fakeRoots, blockingRunner, limits))
+	})
+
+	t.Run("tree_comparison_timeout", func(t *testing.T) {
+		// An empty diff leads to the tree comparison, whose git hangs.
+		git := fakeRunnerFunc(func(ctx context.Context, _ string, args ...string) ([]byte, error) {
+			switch args[len(cmdrunner.GitHardening())] {
+			case "merge-base":
+				return []byte(testMergeBase + "\n"), nil
+			case "rev-parse":
+				<-ctx.Done()
+				return nil, ctx.Err()
+			default:
+				return nil, nil
+			}
+		})
+		limits := defaultRepoLimits()
+		limits.commandTimeout = time.Millisecond
+		limits.totalTimeout = time.Hour
+		within(t, testRepo(m.lister(), fakeRoots, git, limits))
+	})
+
+	t.Run("total_timeout", func(t *testing.T) {
+		l := m.lister()
+		l.runner = func(platform) cmdrunner.Runner { return blockingRunner }
+		l.limits.commandTimeout = time.Hour
+		limits := defaultRepoLimits()
+		limits.totalTimeout = 10 * time.Millisecond
+		// git answers at once; go list hangs.
+		git := fakeRunnerFunc(func(_ context.Context, _ string, args ...string) ([]byte, error) {
+			switch args[len(cmdrunner.GitHardening())] {
+			case "merge-base":
+				return []byte(testMergeBase + "\n"), nil
+			case "ls-tree":
+				return []byte(healthyBaseTree), nil
+			default:
+				return []byte("a.md\x00"), nil
+			}
+		})
+		within(t, testRepo(l, fakeRoots, git, limits))
 	})
 }
 
@@ -242,6 +275,28 @@ func TestClassifyOutputFiles(t *testing.T) {
 		}
 		if deleted != "internal/gone/\n" {
 			t.Errorf("deleted list = %q, want \"internal/gone/\\n\"", deleted)
+		}
+	})
+
+	t.Run("failure_always_runs_both", func(t *testing.T) {
+		// A failure that says it runs no job is still written as both.
+		result, _, _ := readOutputs(t, Result{Reason: ReasonTimeout})
+		if want := "product=true\ndev=true\nreason=timeout\n"; result != want {
+			t.Errorf("result = %q, want %q", result, want)
+		}
+	})
+
+	t.Run("no_reason_refused", func(t *testing.T) {
+		dir := t.TempDir()
+		files := OutputFiles{Result: filepath.Join(dir, "result"), PkgDirs: filepath.Join(dir, "h"), DeletedPkgDirs: filepath.Join(dir, "d")}
+		if err := os.WriteFile(files.Result, []byte("product=false\ndev=false\nreason=none\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := WriteOutputs(files, Result{}); !errors.Is(err, errNoReason) {
+			t.Fatalf("WriteOutputs of a zero Result = %v, want errNoReason", err)
+		}
+		if _, err := os.Stat(files.Result); err == nil {
+			t.Error("a result file is left after a zero Result")
 		}
 	})
 

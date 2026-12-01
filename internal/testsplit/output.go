@@ -27,8 +27,11 @@ type OutputFiles struct {
 // are empty unless res.Reason is ReasonNone, since a failed Classify keeps no
 // package directories.
 func WriteOutputs(files OutputFiles, res Result) error {
-	if err := os.Remove(files.Result); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("testsplit: remove the old result file: %w", err)
+	if err := RemoveResult(files.Result); err != nil {
+		return err
+	}
+	if res.Reason == ReasonUnspecified {
+		return errNoReason
 	}
 	for _, f := range []struct {
 		path string
@@ -45,10 +48,31 @@ func WriteOutputs(files OutputFiles, res Result) error {
 	return nil
 }
 
-// resultContent is the three-line result file.
-func resultContent(res Result) []byte {
-	return fmt.Appendf(nil, "product=%t\ndev=%t\nreason=%s\n", res.Jobs.Product, res.Jobs.Dev, res.Reason)
+// RemoveResult removes the result file at path, if any, so a failure that
+// follows can leave no result file of an earlier run to be read.
+func RemoveResult(path string) error {
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("testsplit: remove the old result file: %w", err)
+	}
+	return nil
 }
+
+// resultContent is the three-line result file.
+//
+// Contract: a result that is not ReasonNone runs both jobs whatever its Jobs
+// say, so a Result built by mistake can never run fewer jobs than its reason
+// allows. WriteOutputs refuses a result with no reason before this runs.
+func resultContent(res Result) []byte {
+	jobs := res.Jobs
+	if res.Reason != ReasonNone {
+		jobs = Jobs{Product: true, Dev: true}
+	}
+	return fmt.Appendf(nil, "product=%t\ndev=%t\nreason=%s\n", jobs.Product, jobs.Dev, res.Reason)
+}
+
+// errNoReason reports a Result that carries no reason, which Classify never
+// returns.
+var errNoReason = errors.New("testsplit: the result has no reason")
 
 // writeFileAtomic writes data to a new temporary file in path's directory
 // and renames it to path; on failure the temporary file is removed.
