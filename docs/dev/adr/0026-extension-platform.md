@@ -61,7 +61,7 @@
 
 ## 結果
 
--   アイコンの PNG を元の SVG から作り直すには、開発者の手元に Chrome が要る。PNG はビルドの外で作ってコミットするので、拡張のビルドとテストには Chrome は要らない（[0147 設計書](../../tasks/0147_extension_icons/02_architecture.md)）。
+-   アイコンの PNG を元の SVG から作り直すには、開発者の手元に Chrome for Testing の `chrome-headless-shell` が要る。PNG はビルドの外で作ってコミットするので、拡張のビルドとテストには Chrome は要らない（[0147 設計書](../../tasks/0147_extension_icons/02_architecture.md)）。
 -   拡張の開発には Node.js と npm が要る。版は `extension/.node-version` と `package.json` の `packageManager` で固定し、`ext-` のターゲットは版が合わなければ動かない。Go の `make test`・`make lint`・`make build` は Node.js を要しない。拡張のビルドは Go も要する。
 -   成果物に依存パッケージのコードが入る経路は、`dist/` の余分なファイル、シンボリックリンク、相対パスでないモジュールの指定だけで、どれもビルドの検査で失敗する（[0007 設計書](../../tasks/0007_browser_extension_skeleton/02_architecture.md) §3.9）。実行時に npm のパッケージを使うには、この決定を変える必要がある。本リポジトリで書いていないコードで成果物に入るのは、`wasm_exec.js` だけである。
 -   Service Worker を含むすべてのモジュールは、相対パスの静的な `import` だけで読む。拡張の Service Worker は動的な `import()` を受け付けないので、ソースでも使わない（[0007 設計書](../../tasks/0007_browser_extension_skeleton/02_architecture.md) §3.9）。
