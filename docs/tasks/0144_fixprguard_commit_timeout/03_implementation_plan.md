@@ -134,21 +134,21 @@
 
 - **変更対象ファイル:** `docs/dev/guides/fixprguard_guide.md`
 - **作業内容:**
-  - [ ] `finish` の節（166-184 行目）に、設計書 3.4 節の 1〜5 項を書く。5 項の取り消しのコマンドは `git reset --mixed <基準値の commit>` とし、ほかのモードを使わないことも書く。`--mixed` は commit と stage を取り消して作業ツリーの変更を残すが、`--keep`・`--merge` は作業ツリーを基準値に戻して修正を捨て、`--soft` は stage を残し、`--hard` はすべてを捨てるからである。
-  - [ ] 同じ節に、基準値の commit の確かめ方を書く。基準値の commit は `begin` を実行した時点の HEAD であり、`git reflog` で確かめられる。`HEAD^` には頼らない。commit が作られていなければ正当な commit を、フックが commit を足していれば別の commit を指すからである。commit を作ったかどうかの見分け方は `.claude/commands/fixpr.md:877-880` と合わせる。
-  - [ ] 8 章の表の `git-failed` の行（685 行目）の対処に、設計書 3.4 節の「8 章の表の `git-failed` の行」の箇条の内容（`dirty-work-tree` で止まったときの片付け方と、検証されていない commit を次の `begin` が取り込むこと）を足す。
-  - [ ] `build-checks-failed` の行は変えない（設計書 3.4 節）。
+  - [x] `finish` の節（166-184 行目）に、設計書 3.4 節の 1〜5 項を書く。5 項の取り消しのコマンドは `git reset --mixed <基準値の commit>` とし、ほかのモードを使わないことも書く。`--mixed` は commit と stage を取り消して作業ツリーの変更を残すが、`--keep`・`--merge` は作業ツリーを基準値に戻して修正を捨て、`--soft` は stage を残し、`--hard` はすべてを捨てるからである。
+  - [x] 同じ節に、基準値の commit の確かめ方を書く。基準値の commit は `begin` を実行した時点の HEAD であり、`git reflog` で確かめられる。`HEAD^` には頼らない。commit が作られていなければ正当な commit を、フックが commit を足していれば別の commit を指すからである。commit を作ったかどうかの見分け方は `.claude/commands/fixpr.md:877-880` と合わせる。
+  - [x] 8 章の表の `git-failed` の行（685 行目）の対処に、設計書 3.4 節の「8 章の表の `git-failed` の行」の箇条の内容（`dirty-work-tree` で止まったときの片付け方と、検証されていない commit を次の `begin` が取り込むこと）を足す。
+  - [x] `build-checks-failed` の行は変えない（設計書 3.4 節）。
 - **完了条件:** AC-06 の 3 点が書かれており、書いた制限時間と停止の扱いが、`gitstate.go`・`worktree.go` の実装と一致する。
 
 #### ステップ 2-2: グリーンゲートと記録
 
 - **変更対象ファイル:** `docs/tasks/0144_fixprguard_commit_timeout/03_implementation_plan.md`（記録だけ）
 - **作業内容:**
-  - [ ] `make fmt` を走らせる。
-  - [ ] `make test` と `make lint` を走らせ、どちらも通ることを確かめる。
-  - [ ] `make doc-guard` を走らせ、通ることを確かめる。
-  - [ ] 7 章の `Diff record (AC-05)` を、`requirements_process.md` §4「`diff` verification」の決まったコマンドで取り、本計画書に記録する。
-  - [ ] 記録をコミットする。
+  - [x] `make fmt` を走らせる。
+  - [x] `make test` と `make lint` を走らせ、どちらも通ることを確かめる。
+  - [x] `make doc-guard` を走らせ、通ることを確かめる。
+  - [x] 7 章の `Diff record (AC-05)` を、`requirements_process.md` §4「`diff` verification」の決まったコマンドで取り、本計画書に記録する。
+  - [x] 記録をコミットする。
 - **完了条件:** グリーンゲートと `make doc-guard` が通り、差分の記録がある。
 
 ### PR-1 作成ポイント: finish commit timeout and guide
@@ -219,7 +219,14 @@
 
 Diff record (AC-05):
 
-- Compared paths: `.claude/commands/fixpr.md` `.claude/commands/runpr.md` `internal/fixprguard/types.go`
+- Compared paths: `.claude/commands/fixpr.md`, `.claude/commands/runpr.md`, `internal/fixprguard/types.go`
+- Merge-base: `181d1c1e20b83cbdda9cffcad52e89a3bbb5b62e`
+- Compared commit: `56fd014c54566a312fca7f03b469e38673257bf9`
+
+Path diff:
+
+````text
+````
 
 期待する結果は、3 つのパスの差分が空であることである。`Protocol` を宣言する `internal/fixprguard/types.go` を比べるパスに含め、番号が変わっていないことを直接読めるようにする。
 
