@@ -31,8 +31,8 @@ const (
 // like one of those checkboxes but is not one.
 var ErrPlanForm = errors.New("planmarker: plan not in its fixed form")
 
-// ErrInvalidURL reports an empty URL given to FindCreatedURLMatches.
-var ErrInvalidURL = errors.New("planmarker: empty URL")
+// ErrEmptyURL reports an empty URL given to FindCreatedURLMatches.
+var ErrEmptyURL = errors.New("planmarker: empty URL")
 
 // ErrInvalidTarget reports a target string that is neither "single" nor a
 // positive decimal PR number without a leading zero.
@@ -771,13 +771,18 @@ func (p Progress) PRs() []PRProgress { return append([]PRProgress(nil), p.prs...
 
 // CreatedLines returns the number of created checkboxes the progress was read
 // from: for a plan without markers, 0 until its single-PR record exists and 1
-// after; for a plan with markers, one per marker.
+// after; for a plan with markers, one per marker. For a plan without markers
+// it is the reading the routing decision of /fixpr uses: any created line, even
+// an unchecked one, means the plan's single PR was created. NextUncreated
+// keeps chief's /runpr reading instead, which differs only for a record whose
+// created box is unchecked, a record /runplan never writes.
 func (p Progress) CreatedLines() int { return p.createdLines }
 
 // NextUncreated returns the target of the first PR whose created checkbox is
 // neither checked nor skipped: the next PR marker, or, for a plan without
-// markers, single while its single-PR record is absent or unchecked. ok is
-// false when every PR is created.
+// markers, single while its single-PR record is absent or unchecked (see
+// CreatedLines for the reading that counts lines instead). ok is false when
+// every PR is created.
 func (p Progress) NextUncreated() (Target, bool) {
 	for _, pr := range p.prs {
 		if !pr.created {
@@ -821,10 +826,11 @@ func (m CreatedURLMatch) Marker() (Target, bool) { return m.marker, m.marker.val
 //
 // Contract: the plan is read in the same fixed form as ParseProgress, and a
 // plan it rejects is rejected here (ErrPlanForm) rather than searched in part;
-// an empty url is ErrInvalidURL.
+// an empty url is ErrEmptyURL. The caller passes a URL it validated (a PR URL);
+// this function checks nothing else about it.
 func FindCreatedURLMatches(plan []byte, url string) ([]CreatedURLMatch, error) {
 	if url == "" {
-		return nil, ErrInvalidURL
+		return nil, ErrEmptyURL
 	}
 	sc, err := scanPlan(plan)
 	if err != nil {

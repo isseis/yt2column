@@ -338,9 +338,10 @@ type PlanPR struct {
 type Plan struct {
 	Status DocStatus
 	PRs    []PlanPR
-	// next is the target of the next PR to create, planmarker's
-	// Progress.NextUncreated, or "" when every PR is created.
-	next string
+	// next is one more than the index in PRs of the next PR to create,
+	// planmarker's Progress.NextUncreated, or 0 when there is none (also
+	// for a Plan ParsePlan did not make).
+	next int
 	// steps maps each step's ID to whether its checkbox is done or skipped.
 	// It is meaningless when stepsErr is set.
 	steps map[string]bool
@@ -376,11 +377,16 @@ func ParsePlan(doc []byte, old planmarker.OldValues) (Plan, error) {
 	lines := docLines(doc)
 	plan := Plan{Status: info.Status}
 	plan.steps, plan.stepsErr = readSteps(lines)
-	if next, ok := progress.NextUncreated(); ok {
-		plan.next = next.String()
-	}
+	next, hasNext := progress.NextUncreated()
 	sections := markerSections(lines)
-	for i, p := range progress.PRs() {
+	prs := progress.PRs()
+	if progress.HasMarkers() && len(sections) != len(prs) {
+		return Plan{}, fmt.Errorf("%w: %d marker sections for %d PRs", errTaskDocument, len(sections), len(prs))
+	}
+	for i, p := range prs {
+		if hasNext && p.Target() == next {
+			plan.next = i + 1
+		}
 		target := p.Target().String()
 		pr := PlanPR{
 			Target:      target,
@@ -451,14 +457,10 @@ func markerSteps(lines []docLine) ([]string, error) {
 // checkbox is not checked, or, for a plan without markers, the plan itself
 // until its single-PR record exists.
 func (p Plan) NextPR() (PlanPR, bool) {
-	if p.next == "" {
+	if p.next < 1 || p.next > len(p.PRs) {
 		return PlanPR{}, false
 	}
-	i := slices.IndexFunc(p.PRs, func(pr PlanPR) bool { return pr.Target == p.next })
-	if i < 0 {
-		return PlanPR{}, false
-	}
-	return p.PRs[i], true
+	return p.PRs[p.next-1], true
 }
 
 // StepsLeft reports whether some step of the plan is not started. It returns

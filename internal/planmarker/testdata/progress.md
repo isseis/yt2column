@@ -3,6 +3,7 @@
 ## 2. 実装のステップ
 
 - [x] PR を作成した: https://github.com/example/repo/pull/43
+- [x] PR を作成した: https://github.com/example/repo/pull/46
 -   [x] PR　を作成した: https://github.com/example/repo/pull/44
 
 ### PR-1 作成ポイント: done
@@ -29,9 +30,10 @@
 
 ### PR-4 作成ポイント: later
 
-- [ ] PR を作成した
+- [ ] PR を作成した: https://github.com/example/repo/pull/4500 と https://github.com/example/repo/pull/45
 - [ ] PR がマージされた
 
 ## 6. 実装チェックリスト
 
 - [x] PR を作成した: https://github.com/example/repo/pull/42 （https://github.com/example/repo/pull/4100 の前）
+- [x] PR を作成した: https://github.com/example/repo/pull/46

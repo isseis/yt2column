@@ -3,6 +3,7 @@ package planmarker_test
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -398,6 +399,11 @@ func TestParseProgress(t *testing.T) {
 			prs:   []pr{{"1", true, true}, {"2", true, true}, {"3", true, true}, {"4", true, true}},
 			lines: 4,
 		},
+		"markers crlf": {
+			plan: bytes.ReplaceAll(readTestdata(t, "progress.md"), []byte("\n"), []byte("\r\n")), markers: true,
+			prs:   []pr{{"1", true, true}, {"2", true, true}, {"3", false, false}, {"4", false, false}},
+			lines: 4, next: "3",
+		},
 		"single created":     {plan: single, prs: []pr{{"single", true, false}}, lines: 1},
 		"single no record":   {plan: noRecord, prs: []pr{{"single", false, false}}, next: "single"},
 		"single unchecked":   {plan: bytes.Replace(single, []byte("- [x] PR"), []byte("- [ ] PR"), 1), prs: []pr{{"single", false, false}}, lines: 1, next: "single"},
@@ -469,31 +475,49 @@ func TestFindCreatedURLMatches(t *testing.T) {
 		{"progress.md", repo + "44", nil},
 		// Every occurrence is followed by a digit.
 		{"progress.md", repo + "4", nil},
+		// A line whose first occurrence is followed by a digit and a later
+		// one is not.
+		{"progress.md", repo + "45", []string{"4"}},
+		// Two lines, in the order of the plan.
+		{"progress.md", repo + "46", []string{"", ""}},
 		{"single.md", repo + "1", []string{""}},
 		{"single.md", repo + "2", nil},
 	}
 	for _, c := range cases {
-		t.Run(c.plan+" "+c.url, func(t *testing.T) {
-			t.Parallel()
-			matches, err := planmarker.FindCreatedURLMatches(readTestdata(t, c.plan), c.url)
-			if err != nil {
-				t.Fatalf("FindCreatedURLMatches: %v", err)
-			}
-			var got []string
-			for _, m := range matches {
-				target, ok := m.Marker()
-				if ok != (target.String() != "") {
-					t.Errorf("Marker = %q, %v", target, ok)
+		for _, crlf := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s %s crlf=%v", c.plan, c.url, crlf), func(t *testing.T) {
+				t.Parallel()
+				plan := readTestdata(t, c.plan)
+				if crlf {
+					// A URL at the end of a CRLF line is followed by the end
+					// of the line, not by the CR.
+					plan = bytes.ReplaceAll(plan, []byte("\n"), []byte("\r\n"))
 				}
-				got = append(got, target.String())
-			}
-			if !slices.Equal(got, c.markers) {
-				t.Errorf("markers = %q, want %q", got, c.markers)
-			}
-		})
+				checkURLMatches(t, plan, c.url, c.markers)
+			})
+		}
 	}
-	if _, err := planmarker.FindCreatedURLMatches(readTestdata(t, "single.md"), ""); !errors.Is(err, planmarker.ErrInvalidURL) {
-		t.Errorf("empty URL error = %v, want ErrInvalidURL", err)
+	if _, err := planmarker.FindCreatedURLMatches(readTestdata(t, "single.md"), ""); !errors.Is(err, planmarker.ErrEmptyURL) {
+		t.Errorf("empty URL error = %v, want ErrEmptyURL", err)
+	}
+}
+
+func checkURLMatches(t *testing.T, plan []byte, url string, want []string) {
+	t.Helper()
+	matches, err := planmarker.FindCreatedURLMatches(plan, url)
+	if err != nil {
+		t.Fatalf("FindCreatedURLMatches: %v", err)
+	}
+	var got []string
+	for _, m := range matches {
+		target, ok := m.Marker()
+		if ok != (target.String() != "") {
+			t.Errorf("Marker = %q, %v", target, ok)
+		}
+		got = append(got, target.String())
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("markers = %q, want %q", got, want)
 	}
 }
 
