@@ -5,6 +5,8 @@ package testsplit
 import (
 	"context"
 	"errors"
+	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -83,7 +85,8 @@ func TestListDirs(t *testing.T) {
 	}{
 		{name: "command_failed", err: errors.New("exit status 1"), limits: defaultListLimits(), want: ErrGoListFailed},
 		{name: "runner_output_too_large", err: cmdrunner.ErrOutputTooLarge, limits: defaultListLimits(), want: ErrGoListTooLarge},
-		{name: "one_byte_over_size", out: a + "\n" + bc + "\n\n", limits: small, want: ErrGoListTooLarge},
+		// Three lines stay under the line limit, so only the size limit acts.
+		{name: "one_byte_over_size", out: a + "\n" + bc + "\n\n", limits: listLimits{maxOutput: len(a + "\n" + bc + "\n"), maxLines: 3, commandTimeout: time.Minute}, want: ErrGoListTooLarge},
 		{name: "one_line_over_count", out: a + "\n\n" + a + "\n", limits: listLimits{maxOutput: 1 << 20, maxLines: 2, commandTimeout: time.Minute}, want: ErrGoListTooLarge},
 		{name: "no_directory", out: "\n\n", limits: defaultListLimits(), want: ErrGoListFailed},
 		{name: "empty_output", out: "", limits: defaultListLimits(), want: ErrGoListFailed},
@@ -163,39 +166,28 @@ func TestNewLister(t *testing.T) {
 		}
 	}
 
-	if _, err := NewLister(filepath.Join(target, "missing"), nil); err == nil {
-		t.Error("NewLister of a missing root succeeded, want an error")
+	if _, err := NewLister(filepath.Join(target, "missing"), nil); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("NewLister of a missing root = %v, want fs.ErrNotExist", err)
 	}
 }
 
 func TestChildEnv(t *testing.T) {
 	environ := []string{"HOME=/h", "GOOS=windows", "GOFLAGS=-mod=mod", "GOTOOLCHAIN=auto", "GOWORKX=keep", "PATH=/bin"}
-	got := childEnv(environ, platform{GOOS: "js", GOARCH: "wasm"})
-	want := []string{
-		"HOME=/h", "GOWORKX=keep", "PATH=/bin",
-		"GOTOOLCHAIN=local", "GOENV=off", "GOFLAGS=", "GOPROXY=off", "GOWORK=off", "GOOS=js", "GOARCH=wasm",
+	before := slices.Clone(environ)
+	got := map[string][]string{}
+	for _, kv := range childEnv(environ, platform{GOOS: "js", GOARCH: "wasm"}) {
+		name, value, _ := strings.Cut(kv, "=")
+		got[name] = append(got[name], value)
 	}
-	if !slices.Equal(got, want) {
-		t.Errorf("childEnv = %q, want %q", got, want)
+	want := map[string][]string{
+		"HOME": {"/h"}, "GOWORKX": {"keep"}, "PATH": {"/bin"},
+		"GOTOOLCHAIN": {"local"}, "GOENV": {"off"}, "GOFLAGS": {""}, "GOPROXY": {"off"}, "GOWORK": {"off"},
+		"GOOS": {"js"}, "GOARCH": {"wasm"},
 	}
-	if strings.Join(environ, " ") != "HOME=/h GOOS=windows GOFLAGS=-mod=mod GOTOOLCHAIN=auto GOWORKX=keep PATH=/bin" {
+	if !maps.EqualFunc(got, want, slices.Equal) {
+		t.Errorf("childEnv = %q, want each name once as %q", got, want)
+	}
+	if !slices.Equal(environ, before) {
 		t.Errorf("childEnv changed its input: %q", environ)
-	}
-}
-
-func TestComputeListsSkipsEmptyRootGroup(t *testing.T) {
-	// go list with no pattern would list the current directory, so an empty
-	// group (as DevTestPackages is before its packages exist) is not listed.
-	roots := fakeRoots
-	roots.DevTestPackages = nil
-	roots.ProductWasm = nil
-	m := newFakeModule(t)
-	if _, err := ComputeLists(t.Context(), m.lister(), roots); err != nil {
-		t.Fatalf("ComputeLists with empty root groups: %v", err)
-	}
-	for _, call := range m.calls {
-		if strings.HasSuffix(call, " ") {
-			t.Errorf("a listing ran with no pattern: %q", call)
-		}
 	}
 }

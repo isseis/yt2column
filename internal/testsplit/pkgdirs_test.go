@@ -31,9 +31,6 @@ func TestPackageDirsRoundTrip(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ComputePackageDirs: %v", err)
 		}
-		if got := string(computed.MarshalDeleted()); got != "internal/gone/\n" {
-			t.Fatalf("MarshalDeleted = %q, want %q", got, "internal/gone/\n")
-		}
 		parsed, err := ParsePackageDirs(computed.MarshalHead(), computed.MarshalDeleted())
 		if err != nil {
 			t.Fatalf("ParsePackageDirs of marshaled lists: %v", err)

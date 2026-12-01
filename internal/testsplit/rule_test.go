@@ -12,12 +12,13 @@ import (
 // share. internal/testsplit/ is both a classifier directory and a HEAD
 // package directory, extension/gopkg/ is a package under extension/,
 // internal/gone/kept/ is a HEAD package inside a deleted one, and
-// internal/llm/old/ is a deleted package inside a HEAD one.
+// internal/llm/old/ is a deleted package inside a HEAD one, and
+// internal/dual/ is in both lists.
 func testPackageDirs(t *testing.T) PackageDirs {
 	t.Helper()
 	head := "cmd/yt2column-wasm/\nextension/gopkg/\ninternal/chief/\ninternal/gone/kept/\n" +
-		"internal/integ/\ninternal/llm/\ninternal/llm/claude/\ninternal/testsplit/\ninternal/writer/\n"
-	dirs, err := ParsePackageDirs([]byte(head), []byte("internal/gone/\ninternal/llm/old/\n"))
+		"internal/dual/\ninternal/integ/\ninternal/llm/\ninternal/llm/claude/\ninternal/testsplit/\ninternal/writer/\n"
+	dirs, err := ParsePackageDirs([]byte(head), []byte("internal/dual/\ninternal/gone/\ninternal/llm/old/\n"))
 	if err != nil {
 		t.Fatalf("ParsePackageDirs: %v", err)
 	}
@@ -26,7 +27,9 @@ func testPackageDirs(t *testing.T) PackageDirs {
 
 // matchesAlone reports whether path meets rule's own condition, ignoring the
 // rules above it. It lets a case show that a lower rule would also match, so
-// the case proves the order and not only the rule.
+// the case proves the order and not only the rule. It reuses the package's own
+// predicates, so it checks only that a row overlaps a lower rule; the
+// boundary rows check the predicates themselves.
 func matchesAlone(d PackageDirs, rule Rule, path string) bool {
 	switch rule {
 	case RuleClassifier:
@@ -43,8 +46,6 @@ func matchesAlone(d PackageDirs, rule Rule, path string) bool {
 		return strings.HasPrefix(path, extensionDir)
 	case RuleNonCode:
 		return isNonCodePath(path)
-	case RuleOther:
-		return true
 	default:
 		return false
 	}
@@ -57,38 +58,39 @@ func TestPackageDirsRule(t *testing.T) {
 		path    string
 		want    Rule
 		wantDir string
-		// lower is a rule below want that path also meets; RuleUnset when
-		// only the fall-through rule R7 is below.
+		// lower is a rule from R2 to R6 below want that path also meets;
+		// RuleUnset when only the fall-through rule R7 is below.
 		lower Rule
 	}{
 		{name: "classifier_dir_over_package", path: "internal/testsplit/rule.go", want: RuleClassifier, lower: RulePackage},
-		{name: "classifier_dependency_over_other", path: "internal/cmdrunner/runner.go", want: RuleClassifier, lower: RuleOther},
-		{name: "go_mod", path: "go.mod", want: RuleClassifier, lower: RuleOther},
-		{name: "go_sum", path: "go.sum", want: RuleClassifier, lower: RuleOther},
-		{name: "makefile", path: "Makefile", want: RuleClassifier, lower: RuleOther},
-		{name: "golangci", path: ".golangci.yml", want: RuleClassifier, lower: RuleOther},
-		{name: "pre_commit", path: ".pre-commit-config.yaml", want: RuleClassifier, lower: RuleOther},
+		{name: "classifier_dependency_over_other", path: "internal/cmdrunner/runner.go", want: RuleClassifier},
+		{name: "go_mod", path: "go.mod", want: RuleClassifier},
+		{name: "go_sum", path: "go.sum", want: RuleClassifier},
+		{name: "makefile", path: "Makefile", want: RuleClassifier},
+		{name: "golangci", path: ".golangci.yml", want: RuleClassifier},
+		{name: "pre_commit", path: ".pre-commit-config.yaml", want: RuleClassifier},
 		{name: "workflow_markdown", path: ".github/workflows/README.md", want: RuleClassifier, lower: RuleNonCode},
 		{name: "extension_script_over_extension", path: "extension/scripts/has-extension-changes.sh", want: RuleClassifier, lower: RuleExtension},
 		{name: "wasm_dep_dirs_over_extension", path: "extension/scripts/wasm-dep-dirs.sh", want: RuleClassifier, lower: RuleExtension},
 		{name: "claude_markdown_over_noncode", path: ".claude/commands/runplan.md", want: RuleClaude, lower: RuleNonCode},
-		{name: "claude_json_over_other", path: ".claude/settings.json", want: RuleClaude, lower: RuleOther},
+		{name: "claude_json_over_other", path: ".claude/settings.json", want: RuleClaude},
 		{name: "deleted_over_package", path: "internal/gone/kept/a.go", want: RuleDeletedPkg, wantDir: "internal/gone/", lower: RulePackage},
 		{name: "deleted_subpackage_over_package", path: "internal/llm/old/a.go", want: RuleDeletedPkg, wantDir: "internal/llm/old/", lower: RulePackage},
+		{name: "dir_in_both_lists_reads_as_deleted", path: "internal/dual/a.go", want: RuleDeletedPkg, wantDir: "internal/dual/", lower: RulePackage},
 		{name: "deleted_markdown_over_noncode", path: "internal/gone/README.md", want: RuleDeletedPkg, wantDir: "internal/gone/", lower: RuleNonCode},
 		{name: "package_over_extension", path: "extension/gopkg/a.go", want: RulePackage, wantDir: "extension/gopkg/", lower: RuleExtension},
 		{name: "package_testdata_markdown_over_noncode", path: "internal/writer/testdata/golden/a.md", want: RulePackage, wantDir: "internal/writer/", lower: RuleNonCode},
-		{name: "deepest_package", path: "internal/llm/claude/client.go", want: RulePackage, wantDir: "internal/llm/claude/", lower: RuleOther},
+		{name: "deepest_package", path: "internal/llm/claude/client.go", want: RulePackage, wantDir: "internal/llm/claude/"},
 		{name: "wasm_only_package_markdown", path: "cmd/yt2column-wasm/notes.md", want: RulePackage, wantDir: "cmd/yt2column-wasm/", lower: RuleNonCode},
-		{name: "control_characters_kept", path: "internal/writer/a\tb\nc.go", want: RulePackage, wantDir: "internal/writer/", lower: RuleOther},
+		{name: "control_characters_kept", path: "internal/writer/a\tb\nc.go", want: RulePackage, wantDir: "internal/writer/"},
 		{name: "extension_markdown_over_noncode", path: "extension/README.md", want: RuleExtension, lower: RuleNonCode},
-		{name: "root_markdown", path: "README.md", want: RuleNonCode, lower: RuleOther},
-		{name: "docs_go_file", path: "docs/tasks/0140_dev_tool_test_split/_checks/testmap/main.go", want: RuleNonCode, lower: RuleOther},
-		{name: "license", path: "LICENSE", want: RuleNonCode, lower: RuleOther},
+		{name: "root_markdown", path: "README.md", want: RuleNonCode},
+		{name: "docs_go_file", path: "docs/tasks/0140_dev_tool_test_split/_checks/testmap/main.go", want: RuleNonCode},
+		{name: "license", path: "LICENSE", want: RuleNonCode},
 		{name: "directory_boundary", path: "internal/llmx/a.go", want: RuleOther},
-		{name: "dotdot_not_resolved", path: "internal/writer/../chief/a.go", want: RulePackage, wantDir: "internal/writer/", lower: RuleOther},
+		{name: "dotdot_not_resolved", path: "internal/writer/../chief/a.go", want: RulePackage, wantDir: "internal/writer/"},
 		{name: "case_not_folded", path: "Internal/Writer/a.go", want: RuleOther},
-		{name: "unlisted_directory_markdown", path: "internal/new/README.md", want: RuleNonCode, lower: RuleOther},
+		{name: "unlisted_directory_markdown", path: "internal/new/README.md", want: RuleNonCode},
 		{name: "nested_go_mod", path: "tools/go.mod", want: RuleOther},
 		{name: "makefile_suffix", path: "Makefile.bak", want: RuleOther},
 		{name: "workflows_prefix_boundary", path: ".github/workflowsx/a.yml", want: RuleOther},

@@ -28,6 +28,8 @@ type fakeModule struct {
 	// every configuration that lists the package.
 	deps     map[string][]string
 	testDeps map[string][]string
+	// raceTestDeps are added to testDeps with the race tag.
+	raceTestDeps map[string][]string
 	// calls records every call as "GOOS tags flags patterns".
 	calls []string
 }
@@ -67,6 +69,9 @@ func (m *fakeModule) answer(p platform, name string, args []string) ([]byte, err
 		}
 		rest = rest[1:]
 	}
+	if len(rest) == 2 && rest[1] == dirFormat {
+		m.t.Fatalf("a listing ran with no pattern, which lists the current directory: %q", args)
+	}
 	if len(rest) < 3 || rest[1] != dirFormat {
 		m.t.Fatalf("missing -f %q in %q", dirFormat, args)
 	}
@@ -87,12 +92,16 @@ func (m *fakeModule) answer(p platform, name string, args []string) ([]byte, err
 		}
 		pkg := strings.TrimPrefix(pat, "./") + "/"
 		if !slices.Contains(listed, pkg) {
-			// The go command fails on a package the configuration excludes.
+			// The go command fails on a package the configuration excludes;
+			// this failure is what checks that only listed packages are passed.
 			return nil, fmt.Errorf("build constraints exclude all Go files in %s", pkg)
 		}
 		switch {
 		case deps && test:
 			addListed(out, m.testDeps[pkg], listed)
+			if strings.HasSuffix(tags, ",race") {
+				addListed(out, m.raceTestDeps[pkg], listed)
+			}
 		case deps:
 			addListed(out, m.deps[pkg], listed)
 		default:
@@ -135,9 +144,11 @@ func newFakeModule(t *testing.T) *fakeModule {
 	// internal/integ in the integration listing only. internal/dt is a
 	// development test package whose test-tagged helper imports the
 	// product-only internal/po. internal/rdep exists only with the race tag,
-	// and internal/s's test imports it there.
+	// and internal/s's test imports it there. internal/hr belongs to neither
+	// side; its test imports the development-only internal/do, and with the
+	// race tag also the product-only internal/po.
 	base := []string{
-		"cmd/d/", "cmd/p/", "internal/do/", "internal/dt/", "internal/hb/", "internal/hd/", "internal/hn/",
+		"cmd/d/", "cmd/p/", "internal/do/", "internal/dt/", "internal/hb/", "internal/hd/", "internal/hn/", "internal/hr/",
 		"internal/hp/", "internal/po/", "internal/s/",
 	}
 	linux := append(slices.Clone(base), "internal/lx/", "internal/lxdep/", "internal/lxh/")
@@ -170,6 +181,7 @@ func newFakeModule(t *testing.T) *fakeModule {
 			"internal/do/":    {"internal/do/"},
 			"internal/hb/":    {"internal/hb/", "internal/do/", "internal/po/"},
 			"internal/hd/":    {"internal/hd/", "internal/do/"},
+			"internal/hr/":    {"internal/hr/", "internal/do/"},
 			"internal/hn/":    {"internal/hn/", "internal/s/"},
 			"internal/hp/":    {"internal/hp/", "internal/po/"},
 			"internal/lx/":    {"internal/lx/", "internal/lxdep/"},
@@ -180,6 +192,7 @@ func newFakeModule(t *testing.T) *fakeModule {
 			"internal/s/":     {"internal/s/", "internal/rdep/"},
 		},
 	}
+	m.raceTestDeps = map[string][]string{"internal/hr/": {"internal/po/"}}
 	// cmd/d reaches internal/lx on linux only.
 	m.deps["cmd/d/"] = append(m.deps["cmd/d/"], "internal/lx/", "internal/lxdep/")
 	for pkg := range m.allDirs() {
@@ -226,15 +239,16 @@ func TestComputeLists(t *testing.T) {
 		// internal/dt's helper reaches internal/po, which stays product-only
 		// because the development test packages do not count for it.
 		{"Dev", lists.Dev, []string{"cmd/d/", "internal/do/", "internal/dt/", "internal/lx/", "internal/lxdep/", "internal/po/", "internal/s/"}},
-		{"All", lists.All, []string{"cmd/d/", "cmd/p/", "internal/do/", "internal/dt/", "internal/hb/", "internal/hd/", "internal/hn/", "internal/hp/", "internal/lx/", "internal/lxdep/", "internal/lxh/", "internal/po/", "internal/rdep/", "internal/s/"}},
+		{"All", lists.All, []string{"cmd/d/", "cmd/p/", "internal/do/", "internal/dt/", "internal/hb/", "internal/hd/", "internal/hn/", "internal/hp/", "internal/hr/", "internal/lx/", "internal/lxdep/", "internal/lxh/", "internal/po/", "internal/rdep/", "internal/s/"}},
 		// internal/s is shared and internal/hn imports neither side: both go
 		// to the product job. internal/hp's test imports a product-only
 		// package, internal/hd's a development-only one, and internal/hb's
 		// both, which goes to the product job. The race-only internal/rdep
-		// belongs to neither side.
-		{"ProductJob", lists.ProductJob, []string{"cmd/p/", "internal/hb/", "internal/hn/", "internal/hp/", "internal/lxh/", "internal/po/", "internal/rdep/", "internal/s/"}},
+		// belongs to neither side. internal/hr's race build imports a
+		// product-only package, which every host configuration's union sees.
+		{"ProductJob", lists.ProductJob, []string{"cmd/p/", "internal/hb/", "internal/hn/", "internal/hp/", "internal/hr/", "internal/lxh/", "internal/po/", "internal/rdep/", "internal/s/"}},
 		{"DevJob", lists.DevJob, []string{"cmd/d/", "internal/do/", "internal/dt/", "internal/hd/", "internal/lx/", "internal/lxdep/"}},
-		{"Head", lists.Head, []string{"cmd/d/", "cmd/p/", "cmd/w/", "internal/do/", "internal/dt/", "internal/hb/", "internal/hd/", "internal/hn/", "internal/hp/", "internal/integ/", "internal/lx/", "internal/lxdep/", "internal/lxh/", "internal/po/", "internal/rdep/", "internal/s/", "internal/wo/"}},
+		{"Head", lists.Head, []string{"cmd/d/", "cmd/p/", "cmd/w/", "internal/do/", "internal/dt/", "internal/hb/", "internal/hd/", "internal/hn/", "internal/hp/", "internal/hr/", "internal/integ/", "internal/lx/", "internal/lxdep/", "internal/lxh/", "internal/po/", "internal/rdep/", "internal/s/", "internal/wo/"}},
 	}
 	for _, c := range checks {
 		if !slices.Equal(c.got, c.want) {
@@ -270,21 +284,15 @@ func TestComputeLists(t *testing.T) {
 			t.Errorf("Jobs(%q) = %+v, want %+v", path, got, want)
 		}
 	}
+}
 
-	// Only the packages a configuration lists are passed to it: darwin never
-	// gets the linux-only packages, and the assignment of internal/s lists
-	// its test dependencies in every host configuration.
-	for _, call := range m.calls {
-		if strings.HasPrefix(call, "darwin ") && strings.Contains(call, "./internal/lx") {
-			t.Errorf("darwin was asked for a linux-only package: %q", call)
-		}
-	}
-	for _, want := range []string{
-		"linux test true true ./internal/s", "linux test,race true true ./internal/s",
-		"darwin test true true ./internal/s", "darwin test,race true true ./internal/s",
-	} {
-		if !slices.Contains(m.calls, want) {
-			t.Errorf("no call %q in %q", want, m.calls)
-		}
+func TestComputeListsSkipsEmptyRootGroup(t *testing.T) {
+	// An empty group (as DevTestPackages is before its packages exist) is not
+	// listed; the fake fails a listing that has no pattern.
+	roots := fakeRoots
+	roots.DevTestPackages = nil
+	roots.ProductWasm = nil
+	if _, err := ComputeLists(t.Context(), newFakeModule(t).lister(), roots); err != nil {
+		t.Fatalf("ComputeLists with empty root groups: %v", err)
 	}
 }
