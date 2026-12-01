@@ -36,7 +36,7 @@ func mergeBaseStep(out string, err error) cmdrunnertestutil.Step {
 }
 
 func diffStep(out string, err error) cmdrunnertestutil.Step {
-	return gitStep(out, err, "-c", "core.quotePath=false", "diff", "-z", "--no-renames", "--name-only", testMergeBase, "HEAD", "--")
+	return gitStep(out, err, "-c", "core.quotePath=false", "diff", "-z", "--no-renames", "--ignore-submodules=none", "--name-only", testMergeBase, "HEAD", "--")
 }
 
 func treeStep(rev, out string, err error) cmdrunnertestutil.Step {
@@ -282,6 +282,33 @@ func TestClassifyOutputFiles(t *testing.T) {
 		result, _, _ := readOutputs(t, Result{Reason: ReasonTimeout})
 		if want := "product=true\ndev=true\nreason=timeout\n"; result != want {
 			t.Errorf("result = %q, want %q", result, want)
+		}
+	})
+
+	t.Run("same_file_refused", func(t *testing.T) {
+		dir := t.TempDir()
+		existing := filepath.Join(dir, "lists")
+		if err := os.WriteFile(existing, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(existing, filepath.Join(dir, "link")); err != nil {
+			t.Fatal(err)
+		}
+		for name, files := range map[string]OutputFiles{
+			"same_spelling":  {Result: filepath.Join(dir, "result"), PkgDirs: filepath.Join(dir, "h"), DeletedPkgDirs: filepath.Join(dir, "h")},
+			"other_spelling": {Result: filepath.Join(dir, "result"), PkgDirs: filepath.Join(dir, "h"), DeletedPkgDirs: dir + "/./x/../h"}, // not cleaned, and h does not exist
+			"symbolic_link":  {Result: filepath.Join(dir, "result"), PkgDirs: existing, DeletedPkgDirs: filepath.Join(dir, "link")},
+			"result_as_list": {Result: filepath.Join(dir, "result"), PkgDirs: filepath.Join(dir, "result"), DeletedPkgDirs: filepath.Join(dir, "d")},
+		} {
+			if err := WriteOutputs(files, res); !errors.Is(err, errSamePath) {
+				t.Errorf("%s: WriteOutputs = %v, want errSamePath", name, err)
+			}
+			if _, err := os.Stat(files.Result); err == nil {
+				t.Errorf("%s: a result file is written", name)
+			}
+		}
+		if data, err := os.ReadFile(existing); err != nil || len(data) != 0 {
+			t.Errorf("the existing list was written: %q, %v", data, err)
 		}
 	})
 

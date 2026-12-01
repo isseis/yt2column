@@ -747,8 +747,9 @@ its security rules in `docs/dev/security.md` §8.
   `Reason` (`Decision.Skip() == false`, falling back safely to a normal CI run).
   Exception: `internal/testsplit` chooses behavior by inspecting the content of
   the changed file paths of a pull request, the directories `go list` prints,
-  the paths `git ls-tree` prints, and the lines of the package directory list
-  files it writes and reads. Scope: a changed path compared with the rules R1
+  the paths `git ls-tree` prints, the commit IDs `git merge-base` and
+  `git rev-parse` print, and the lines of the package directory list files it
+  writes and reads. Scope: a changed path compared with the rules R1
   to R7 of the product and development test split: whole-path equality with
   the build configuration files and the two `extension/scripts` scripts
   `check-changes` runs, and a prefix compared at a directory boundary with the
@@ -757,13 +758,17 @@ its security rules in `docs/dev/security.md` §8.
   whether it is the root `LICENSE`; a
   directory `go list` prints, resolved and compared with the repository root;
   a base-tree path's `.go` suffix and whether an element of its directory
-  starts with `.` or `_` or is `testdata`; and the form of a list file line;
+  starts with `.` or `_` or is `testdata`; the form of a list file line; the
+  one line of `git merge-base` and of `git rev-parse --verify` (one commit
+  ID, else the diff is unreadable) and whether the two tree IDs are equal;
+  and whether a HEAD package directory under `cmd/` is a declared root;
   this is the only place their content selects which Go test jobs a change
   runs. Reason: these are values written by `git`, `go`, and `testsplit`
   itself, external values the tool cannot express in a type, and classifying
   paths is the tool's purpose. Boundary: a path is compared as bytes and never
   normalized; an input not in the accepted form is never repaired: the
-  classification runs both jobs, and `ParsePackageDirs` rejects the list.
+  classification runs both jobs, and `ParsePackageDirs` rejects the list; a
+  command under `cmd/` that no declaration names runs both jobs too.
   Exception: `internal/ghci` chooses behavior by inspecting the content of
   `gh`'s output for a pull request's CI checks (`internal/ghci/ghci.go`).
   Scope: a check suite's `app.slug` (only `github-actions` is evaluated); the

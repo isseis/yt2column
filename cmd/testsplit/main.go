@@ -17,10 +17,12 @@
 // directory and run it from the repository root. It prints the job's
 // packages that the host builds, one "./"-prefixed pattern per line, sorted.
 //
-// Contract: the exit code is 2 when the command line cannot be read and 1 for
-// any other failure (classify: an output file it cannot write; packages: a go
-// list failure or an empty list, with nothing on standard output). Standard
-// error then holds one line that starts with "testsplit: ". classify removes
+// Contract: the exit code is 2 when the command line cannot be read (standard
+// error then holds the usage) and 1 for any other failure (classify: an
+// output file it cannot write or two output paths that name one file;
+// packages: a go list failure or an empty list, with nothing on standard
+// output; standard error then holds one line that starts with "testsplit: ").
+// A crash also exits non-zero. classify removes
 // an old result file before anything else it can fail at but reading the
 // command line, so a caller that reads a result file only after exit 0 never
 // reads an earlier run's.

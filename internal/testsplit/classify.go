@@ -235,9 +235,10 @@ func isCommitID(s string) bool {
 }
 
 // changedPaths returns the paths that differ between mergeBase and HEAD,
-// both names of a rename included, unquoted.
+// both names of a rename included, unquoted. --ignore-submodules=none keeps a
+// .gitmodules "ignore" setting the change may add from hiding a gitlink.
 func (r *Repo) changedPaths(ctx context.Context, mergeBase string) ([]string, Reason, error) {
-	out, err := r.runGit(ctx, "-c", "core.quotePath=false", "diff", "-z", "--no-renames", "--name-only", mergeBase, "HEAD", "--")
+	out, err := r.runGit(ctx, "-c", "core.quotePath=false", "diff", "-z", "--no-renames", "--ignore-submodules=none", "--name-only", mergeBase, "HEAD", "--")
 	if errors.Is(err, cmdrunner.ErrOutputTooLarge) {
 		return nil, ReasonDiffTooLarge, err
 	}

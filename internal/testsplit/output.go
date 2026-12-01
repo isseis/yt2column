@@ -23,7 +23,8 @@ type OutputFiles struct {
 // Contract: the result file is removed first and written last, each file
 // through a temporary file in its own directory that is renamed into place,
 // so a well-formed result file means both lists were written in full. Any
-// failure returns an error and leaves no result file of this run. The lists
+// failure returns an error and leaves no result file of this run, and two
+// files that name the same file are refused before anything is written. The lists
 // are empty unless res.Reason is ReasonNone, since a failed Classify keeps no
 // package directories.
 func WriteOutputs(files OutputFiles, res Result) error {
@@ -32,6 +33,9 @@ func WriteOutputs(files OutputFiles, res Result) error {
 	}
 	if res.Reason == ReasonUnspecified {
 		return errNoReason
+	}
+	if err := distinctPaths(files); err != nil {
+		return err
 	}
 	for _, f := range []struct {
 		path string
@@ -68,6 +72,35 @@ func resultContent(res Result) []byte {
 		jobs = Jobs{Product: true, Dev: true}
 	}
 	return fmt.Appendf(nil, "product=%t\ndev=%t\nreason=%s\n", jobs.Product, jobs.Dev, res.Reason)
+}
+
+// errSamePath reports two of the three output files at one path.
+var errSamePath = errors.New("testsplit: two output files name the same file")
+
+// distinctPaths fails when two of the three files are the same: one list
+// would overwrite the other, and the run would still end well-formed. Paths
+// are compared made absolute and clean, and, for files that exist, by
+// os.SameFile, so another spelling of one file is caught too.
+func distinctPaths(files OutputFiles) error {
+	paths := []string{files.Result, files.PkgDirs, files.DeletedPkgDirs}
+	for i := range paths {
+		for j := i + 1; j < len(paths); j++ {
+			a, errA := filepath.Abs(paths[i])
+			b, errB := filepath.Abs(paths[j])
+			if errA != nil || errB != nil {
+				return fmt.Errorf("testsplit: output path: %w", errors.Join(errA, errB))
+			}
+			if a == b {
+				return errSamePath
+			}
+			infoA, errA := os.Stat(a)
+			infoB, errB := os.Stat(b)
+			if errA == nil && errB == nil && os.SameFile(infoA, infoB) {
+				return errSamePath
+			}
+		}
+	}
+	return nil
 }
 
 // errNoReason reports a Result that carries no reason, which Classify never

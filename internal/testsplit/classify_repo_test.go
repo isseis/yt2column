@@ -50,6 +50,9 @@ func tempRepoFiles(goLine string) map[string]string {
 	}
 }
 
+// ignoredSubmodule declares the submodule lib with ignore = all.
+const ignoredSubmodule = "[submodule \"lib\"]\n\tpath = lib\n\turl = ./lib\n\tignore = all\n"
+
 var tempRepoRoots = Roots{
 	Product:     []string{"./cmd/p"},
 	ProductWasm: []string{"./cmd/w"},
@@ -118,8 +121,12 @@ func (r *tempRepo) gitInput(extraEnv []string, stdin []byte, args ...string) str
 	return strings.TrimSpace(string(out))
 }
 
+// gitlinkPrefix marks a change's content as a submodule commit: the rest is
+// the commit ID the gitlink records.
+const gitlinkPrefix = "gitlink:"
+
 // commit commits the working tree's tree with changes applied (a nil content
-// removes the path) on top of parent, and returns the commit. Paths are given
+// removes the path, and a content starting with gitlinkPrefix makes a gitlink) on top of parent, and returns the commit. Paths are given
 // to git NUL-terminated, so any byte but NUL may be in a name.
 func (r *tempRepo) commit(parent string, changes map[string]*string) string {
 	r.t.Helper()
@@ -129,6 +136,10 @@ func (r *tempRepo) commit(parent string, changes map[string]*string) string {
 	for path, content := range changes {
 		if content == nil {
 			info.WriteString("0 0000000000000000000000000000000000000000\t" + path + "\x00")
+			continue
+		}
+		if id, ok := strings.CutPrefix(*content, gitlinkPrefix); ok {
+			info.WriteString("160000 " + id + "\t" + path + "\x00")
 			continue
 		}
 		blob := r.gitInput(nil, []byte(*content), "hash-object", "-w", "--stdin")
@@ -226,6 +237,15 @@ func TestClassifyTempRepo(t *testing.T) {
 		{
 			name: "rename_counts_both_names", base: map[string]*string{"docs/notes.md": new("same\n")}, head: map[string]*string{"internal/po/notes.md": new("same\n")}, want: product,
 			rules: map[string]Rule{"docs/notes.md": RuleNonCode, "internal/po/notes.md": RulePackage},
+		},
+		// A .gitmodules that tells git to ignore the submodule must not hide
+		// its bump, which runs both jobs.
+		{
+			name:  "ignored_submodule_bump",
+			base:  map[string]*string{".gitmodules": new(ignoredSubmodule), "lib": new(gitlinkPrefix + strings.Repeat("1", 40))},
+			head:  map[string]*string{".gitmodules": new(ignoredSubmodule), "lib": new(gitlinkPrefix + strings.Repeat("2", 40)), "README.md": new("r")},
+			want:  both,
+			rules: map[string]Rule{"lib": RuleOther, "README.md": RuleNonCode},
 		},
 	}
 	for _, tc := range cases {
