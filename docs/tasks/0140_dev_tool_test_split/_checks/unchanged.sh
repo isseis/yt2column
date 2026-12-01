@@ -63,7 +63,8 @@ report() { # report <check> <0|1|2>
 
 # compare <check> <base-file> <head-file>: 0 equal, 1 different (diff shown).
 compare() {
-	if cmp -s "$2" "$3"; then return 0; fi
+	cmp -s "$2" "$3"
+	case $? in 0) return 0 ;; 1) ;; *) return 2 ;; esac
 	diff "$2" "$3" | cat -v
 	return 1
 }
@@ -75,7 +76,7 @@ check_ext() {
 		job "$tmp/$s.ci.yml" extension >"$tmp/$s.ext" || return 2
 		grep '^    if:' "$tmp/$s.ext" >"$tmp/$s.ext.if" || return 2
 	done
-	compare ext_job "$tmp/base.ext.if" "$tmp/head.ext.if" || return 1
+	compare ext_job "$tmp/base.ext.if" "$tmp/head.ext.if" || return $?
 	git diff --quiet "$base" "$head" -- extension/scripts/has-extension-changes.sh extension/scripts/wasm-dep-dirs.sh
 	case $? in 0) return 0 ;; 1) git diff --stat "$base" "$head" -- extension/scripts/ | cat -v; return 1 ;; *) return 2 ;; esac
 }
@@ -87,6 +88,7 @@ check_lint() {
 	for s in base head; do
 		job "$tmp/$s.ci.yml" lint >"$tmp/$s.lint" || return 2
 		grep -v '^    if:' "$tmp/$s.lint" >"$tmp/$s.lint.rest"
+		[ $? -le 1 ] || return 2
 	done
 	compare lint_job "$tmp/base.lint.rest" "$tmp/head.lint.rest"
 }
@@ -99,7 +101,8 @@ check_always() {
 		for s in base head; do
 			job "$tmp/$s.ci.yml" "$j" >"$tmp/$s.$j" || return 2
 		done
-		compare always_jobs "$tmp/base.$j" "$tmp/head.$j" || r=1
+		compare always_jobs "$tmp/base.$j" "$tmp/head.$j"
+		case $? in 0) ;; 1) r=1 ;; *) return 2 ;; esac
 	done
 	return $r
 }

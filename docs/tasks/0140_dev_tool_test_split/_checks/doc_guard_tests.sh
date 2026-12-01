@@ -56,7 +56,7 @@ list() {
 	while read -r pkg; do
 		out=$(cd "$dir" && go test -tags test -list '.*' "$pkg") || { printf '%s\n' "$out" | cat -v >&2; return 2; }
 		printf '%s\n' "$out" | grep -q '^ok ' || return 2
-		printf '%s\n' "$out" | grep '^Test' | sed "s|^|$pkg |" >>"$tmp/$side.tests"
+		printf '%s\n' "$out" | awk -v pkg="$pkg" '/^Test/ { print pkg " " $0 }' >>"$tmp/$side.tests" || return 2
 	done <"$tmp/$side.pkgs"
 	[ -s "$tmp/$side.tests" ] || return 2
 }

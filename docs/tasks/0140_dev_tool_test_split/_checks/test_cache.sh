@@ -34,7 +34,7 @@ git diff --quiet HEAD -- "$probe" || { echo "ERROR: $probe has uncommitted chang
 
 tmp=$(mktemp -d) || exit 2
 cp -p "$probe" "$tmp/probe.orig" || exit 2
-trap 'cp -p "$tmp/probe.orig" "$probe"; rm -rf "$tmp"' EXIT
+trap 'if cp -p "$tmp/probe.orig" "$probe"; then rm -rf "$tmp"; else echo "ERROR: could not restore $probe; its original is $tmp/probe.orig" >&2; exit 2; fi' EXIT
 trap 'exit 2' INT TERM HUP
 
 writer=$(go list -tags test ./internal/writer) || exit 2
