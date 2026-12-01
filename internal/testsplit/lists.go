@@ -26,6 +26,9 @@ type Lists struct {
 	Head []string
 	// Triggers holds the directories that run each job.
 	Triggers Triggers
+	// listedByGOOS is, per host GOOS, the packages its race listing
+	// (-tags test,race) holds: the packages go test -race builds there.
+	listedByGOOS map[string]map[string]struct{}
 }
 
 // ComputeLists computes the lists for roots with go list.
@@ -56,7 +59,13 @@ func ComputeLists(ctx context.Context, l *Lister, roots Roots) (Lists, error) {
 	}
 	productTriggers := difference(sides.wasm, sides.all)
 	devTriggers := make(map[string]struct{})
+	listedByGOOS := make(map[string]map[string]struct{})
 	for i, cfg := range hostConfigs(testTag) {
+		if cfg.tags == raceTestTags {
+			// The make targets run go test -race, which builds what the race
+			// listing holds: a package of !race files only is not built.
+			listedByGOOS[cfg.platform.GOOS] = sides.listed[i]
+		}
 		if err := l.addJobTriggers(ctx, productTriggers, cfg, productJob, sides.listed[i]); err != nil {
 			return Lists{}, err
 		}
@@ -72,7 +81,48 @@ func ComputeLists(ctx context.Context, l *Lister, roots Roots) (Lists, error) {
 		DevJob:     sorted(devJob),
 		Head:       sorted(sides.head),
 		Triggers:   newTriggers(sorted(productTriggers), sorted(devTriggers)),
+
+		listedByGOOS: listedByGOOS,
 	}, nil
+}
+
+// Side names one of the two Go test jobs.
+type Side int
+
+// The sides. SideUnset is the zero value and names no job.
+const (
+	SideUnset Side = iota
+	SideProduct
+	SideDev
+)
+
+// JobPatterns returns the packages of side's job that goos builds, as
+// package patterns ("./internal/writer"), sorted.
+//
+// Contract: only the packages a listing for goos holds are returned, so go
+// test on a goos host is never given a package only another OS builds. A
+// goos with no listing, and SideUnset, return nothing.
+func (l Lists) JobPatterns(side Side, goos string) []string {
+	var job []string
+	switch side {
+	case SideProduct:
+		job = l.ProductJob
+	case SideDev:
+		job = l.DevJob
+	default:
+		return nil
+	}
+	listed := l.listedByGOOS[goos]
+	var patterns []string
+	for _, pkg := range job {
+		if _, ok := listed[pkg]; ok {
+			patterns = append(patterns, pattern(pkg))
+		}
+	}
+	// Dropping the trailing "/" can change the order ("a-b/" sorts before
+	// "a/", "./a" before "./a-b"), so the patterns are sorted again.
+	slices.Sort(patterns)
+	return patterns
 }
 
 var (

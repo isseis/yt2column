@@ -64,6 +64,8 @@ var wasmConfig = buildConfig{platform: platform{GOOS: "js", GOARCH: "wasm"}, tag
 const (
 	testTag        = "test"
 	integrationTag = "integration"
+	// raceTestTags are the tags of the host configuration with race.
+	raceTestTags = testTag + ",race"
 )
 
 // dirFormat prints the directory of a package of the main module; go list

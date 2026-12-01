@@ -68,6 +68,11 @@
   - この近似は、パッケージでなかったディレクトリも含めうるが、含めた分は製品側と開発側の両方を走らせる方へ倒れるので、テストの押し漏れは生まない。
   - ADR: なし（R3 の求め方で、ADR-0057 の決定の内側にある）。
 
+### 1.2.1. 実装の際に決めたこと（2026-12-01）
+
+- **ログは、R3 と R4 で選んだディレクトリも `%q` の形で書く:** 3.4 の「パスの書き方」は、もとはパスだけを `%q` の形で書き、ディレクトリは引用符なしで書く例だった。消したパッケージのディレクトリは変更の前のツリーのパスから求めるので、PR の作者がタブや改行を含む名前にでき、引用符なしではログの行を壊すか、`::` で始まるワークフローのコマンドとして読まれうる。そこで、パスと同じ理由でディレクトリも `%q` の形で書く。人がこの推奨のとおりに選んだ（PR-2 の実装の際）。ADR: なし（ログの行の形で、このタスクの中で閉じる）。
+- **`testsplit packages` は、`race` のタグ付きの一覧で絞る:** 3.4 は、もとは `go list -tags test ./...`（`race` のタグなし）で絞るとしていた。しかし、この一覧を受ける 3.8 の 4 つのターゲットは、どれも `go test -race` で走る。`//go:build !race` のファイルだけを持つパッケージがあると、タグなしの一覧には載るが `-race` ではビルドできず、ターゲットが失敗する。そこで、`go test -race` がビルドするものと一致する `go list -tags test,race ./...` で絞る。`make test`（`go test -race ./...`）が走らせるパッケージとも一致する。今そのようなパッケージはない。PR-2 のレビューの指摘を受け、人がこの推奨のとおりに選んだ。ADR: なし（一覧の絞り方で、このタスクの中で閉じる）。
+
 ### 1.3. 概念モデル
 
 矢印 A → B は「A から B を求める」を表す。
@@ -419,7 +424,7 @@ var ErrPackageDirs = errors.New("testsplit: malformed package directory list")
 
 - **`testsplit classify --base <rev> --result-file <path> --pkg-dirs <path> --deleted-pkg-dirs <path>`:** `check-changes` 専用である。
   - **入力:**
-    - `git merge-base <rev> HEAD` を変更の前とし、`git -c core.quotePath=false diff -z --no-renames --name-only <merge-base> HEAD --` で変更したファイルの一覧を読む。今の通常の分類の `origin/main...HEAD` と同じ範囲である。
+    - `git merge-base <rev> HEAD` を変更の前とし、`git -c core.quotePath=false diff -z --no-renames --ignore-submodules=none --name-only <merge-base> HEAD --` で変更したファイルの一覧を読む。`--ignore-submodules=none` は、変更が足す `.gitmodules` の `ignore` の設定が gitlink の変更を一覧から隠さないためである。今の通常の分類の `origin/main...HEAD` と同じ範囲である。
     - 一覧が空のときは、`<merge-base>^{tree}` と `HEAD^{tree}` を比べる。違えば、差分の読み取りの失敗として両方を走らせる。同じなら、変更したファイルのない PR として、どちらも走らせない（AC-04）。
     - git は `internal/cmdrunner` の `GitHardening` を付けて起動する。
   - **時間の上限:** git と `go list` の 1 回の呼び出しは 60 秒まで、`classify` の全体は 5 分までとする。超えたときは両方を走らせる。`check-changes` の `timeout-minutes: 10` に達してジョブそのものが失敗し、後のジョブがすべて走らなくなることを防ぐためである。
@@ -430,12 +435,12 @@ var ErrPackageDirs = errors.New("testsplit: malformed package directory list")
     - **失敗のとき:** 理由が `none` でないときは、2 つの一覧を空にする。
   - **ログ（標準出力）:**
     - **1 行目:** 結果と理由を書く（例: `testsplit: product=true dev=false reason=none`）。
-    - **2 行目と 3 行目:** 各ジョブを `true` にした最初のパスを、それぞれ 1 行で書く（例: `testsplit: product first set by "internal/writer/prompt.go" rule=R4 dir=internal/writer/`）。
+    - **2 行目と 3 行目:** 各ジョブを `true` にした最初のパスを、それぞれ 1 行で書く（例: `testsplit: product first set by "internal/writer/prompt.go" rule=R4 dir="internal/writer/"`）。
     - **続く行:** パスごとに、規則、R3 と R4 で選んだディレクトリ、走らせたジョブを 1 行で書く。行の数には上限（1,000 行）を設け、超えた分は件数だけを書く。上の 2 行は上限の外なので、どのジョブがなぜ走ったかは、常にログから分かる。
-    - **パスの書き方:** パスは Go の `%q` の形で書く。制御文字がログの行を壊さず、パスが `::` で始まる GitHub Actions のワークフローのコマンドとして読まれないためである。
+    - **パスの書き方:** パスと、R3 と R4 で選んだディレクトリは Go の `%q` の形で書く。制御文字がログの行を壊さず、パスが `::` で始まる GitHub Actions のワークフローのコマンドとして読まれないためである。
     - **`go list` が失敗したとき:** その標準エラーの先頭の最大 4 KiB を `%q` の形で添える。
 - **`testsplit packages product|dev`:** make のターゲット専用である。
-  - そのジョブのパッケージの一覧を、`./` で始まるパターン（例: `./internal/writer`）の形で 1 行に 1 つ、辞書順に書く。一覧は、走らせるホストの `GOOS` の `go list -tags test ./...` が列挙するパッケージだけに絞る。ほかの OS でだけビルドされるパッケージを渡すと、`go test` がそのホストでビルドできずに失敗するためである。
+  - そのジョブのパッケージの一覧を、`./` で始まるパターン（例: `./internal/writer`）の形で 1 行に 1 つ、辞書順に書く。一覧は、走らせるホストの `GOOS` の `go list -tags test,race ./...` が列挙するパッケージだけに絞る。ほかの OS でだけビルドされるパッケージや、`race` のタグでビルドされないパッケージを渡すと、`go test -race`（3.8 の 4 つのターゲット）がそのホストでビルドできずに失敗するためである。
   - `go list` が失敗したとき、一覧が空のときは、標準出力に何も書かず、標準エラーに `testsplit: ` で始まる 1 行の理由（`go list` の標準エラーの先頭を添える）を書いて、`1` で終わる。
   - 時間の上限は `classify` と同じである。
 
@@ -445,7 +450,7 @@ var ErrPackageDirs = errors.New("testsplit: malformed package directory list")
 
 - **`check-changes` の「Classify changed files」の手順:**
   - 今の `grep` による分類（`.github/workflows/ci.yml:40-57`）を、`go run ./cmd/testsplit classify` に置き換える。手順の環境に `GOTOOLCHAIN: local` を置く。
-  - **分類のツールの外での確かめ:** 手順のシェルは、`testsplit` とは別に、`git diff -z --no-renames --name-only` で変更したファイルを読む。R1 のパス（`ClassifierDirs` の各ディレクトリと、ビルドの設定のファイル）の固定の一覧に 1 つでも当たれば、`testsplit` の結果にかかわらず両方を `true` にする（`has-extension-changes.sh` と同じく、`case` のパターンで比べる）。分類のツールの誤りが、自分のパスを変更の一覧から落とす場合にも、R1 を働かせるためである。シェルの一覧が `ClassifierDirs` とビルドの設定のファイルに一致することは、`internal/testsplit` のテストが `ci.yml` を読んで確かめる。
+  - **分類のツールの外での確かめ:** 手順のシェルは、`testsplit` とは別に、`git diff -z --no-renames --ignore-submodules=none --name-only` で変更したファイルを読む。R1 のパス（`ClassifierDirs` の各ディレクトリと、ビルドの設定のファイル）の固定の一覧に 1 つでも当たれば、`testsplit` の結果にかかわらず両方を `true` にする（`has-extension-changes.sh` と同じく、`case` のパターンで比べる）。分類のツールの誤りが、自分のパスを変更の一覧から落とす場合にも、R1 を働かせるためである。シェルの一覧が `ClassifierDirs` とビルドの設定のファイルに一致することは、`internal/testsplit` のテストが `ci.yml` を読んで確かめる。
   - `go run` が `0` 以外で終わったとき、結果のファイルが 3 行の形でないときは、両方を `true` にし、`testsplit: fallback to both sides (<理由>)` の形で 1 行を出す（AC-07）。
   - `pkg-dirs-ok` を `true` にするのは、`go run` が `0` で終わり、結果のファイルが正しい形で、理由が `none` のときだけである。それ以外は `false` にする。
   - 拡張の分類の部分（`.github/workflows/ci.yml:59-80`）は変えない。
@@ -751,6 +756,8 @@ flowchart LR
   - 変更したファイルのパス（R1〜R7 の前方一致と、`.md` の拡張子）
   - `go list` の出力のディレクトリ
   - `git ls-tree` の出力のパス
+  - `git merge-base` と `git rev-parse --verify` が出すコミットの ID の行と、2 つのツリーの ID が同じかどうか
+  - HEAD のパッケージのディレクトリのうち `cmd/` の下のものが、宣言した起点かどうか
   - パッケージのディレクトリの一覧のファイルの行
 - **理由:** これらは git と `go` と testsplit 自身が書く値で、型で表せない。また、パスで分類することがツールの目的である。
 - **境界:** 受け入れる形でない入力は、直さずに両方を走らせるか（`classify`）、拒否する（`ParsePackageDirs`）。
@@ -989,3 +996,5 @@ CI の全体での流れ（2.3 の図）には、次の点が加わる。
 ## 変更履歴
 
 - 2026-11-30 承認（isseis、#1245）
+- 2026-12-01 セッション中の再承認：ログで R3 と R4 のディレクトリも %q の形で書くことにした（isseis、#1266）
+- 2026-12-01 セッション中の再承認：testsplit packages の絞り込みを race のタグ付きの一覧にした（isseis、#1266）
