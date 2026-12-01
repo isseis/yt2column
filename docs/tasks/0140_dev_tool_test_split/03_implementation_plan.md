@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-01 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-01 |
+| Reviewer | isseis |
 | Comments | - |
 
 本書は [01_requirements.md](01_requirements.md)（要件定義書）と [02_architecture.md](02_architecture.md)（設計書）に基づく実装計画である。用語（起点、製品側と開発側のパッケージ、共有のパッケージ、テストの補助のパッケージ、スクリプトのテスト、文書ガード、各ジョブのパッケージの一覧、各ジョブを走らせるディレクトリ、製品側と開発側をまたいで読むテスト）と規則 R1〜R7 は、両書のとおりに使う。
@@ -865,3 +865,7 @@
 - PR-7 のマージの後、`/runpr` がタスクの issue（#1181）を閉じる。
 - タスク 0141（#1208）は、本タスクの完了を待って始める。
 - 本タスクの後も、`check-changes` のログで、走るジョブが規則のとおりであることを見る。違えば issue にする。
+
+## 変更履歴
+
+- 2026-12-01 承認（isseis、#1250）
