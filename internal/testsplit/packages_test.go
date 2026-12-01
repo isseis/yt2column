@@ -5,9 +5,12 @@ package testsplit
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/isseis/yt2column/internal/cmdrunner"
 )
@@ -33,6 +36,52 @@ func TestPackagesCommand(t *testing.T) {
 			if err != nil || !slices.Equal(got, tc.want) {
 				t.Errorf("Packages(%v, %s) = %q, %v, want %q", tc.side, tc.goos, got, err, tc.want)
 			}
+		}
+	})
+
+	t.Run("not_race_only_package_left_out", func(t *testing.T) {
+		// internal/nr builds only without race, so go test -race on the host
+		// cannot build it; the race-only internal/rdep it does build.
+		m := newFakeModule(t)
+		for _, key := range []string{"linux test", "darwin test"} {
+			m.listed[key] = append(m.listed[key], "internal/nr/")
+		}
+		m.testDeps["internal/nr/"] = []string{"internal/nr/"}
+		if err := os.MkdirAll(filepath.Join(m.root, "internal", "nr"), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		got, err := testRepo(m.lister(), fakeRoots, nil, defaultRepoLimits()).Packages(t.Context(), SideProduct, "darwin")
+		if err != nil || slices.Contains(got, "./internal/nr") || !slices.Contains(got, "./internal/rdep") {
+			t.Errorf("Packages = %q, %v, want ./internal/rdep and no ./internal/nr", got, err)
+		}
+	})
+
+	t.Run("total_timeout", func(t *testing.T) {
+		// Each go list may take an hour; only the total limit ends it.
+		l := m.lister()
+		l.runner = func(platform) cmdrunner.Runner { return blockingRunner }
+		l.limits.commandTimeout = time.Hour
+		limits := defaultRepoLimits()
+		limits.totalTimeout = 10 * time.Millisecond
+		type answer struct {
+			got []string
+			err error
+		}
+		done := make(chan answer, 1)
+		go func() {
+			got, err := testRepo(l, fakeRoots, nil, limits).Packages(t.Context(), SideProduct, "linux")
+			done <- answer{got, err}
+		}()
+		select {
+		case a := <-done:
+			if !errors.Is(a.err, ErrTimeout) || a.got != nil {
+				t.Fatalf("Packages = %q, %v, want ErrTimeout", a.got, a.err)
+			}
+			if line := PackagesFailureLine(a.err); !strings.HasPrefix(line, "testsplit: timeout: ") {
+				t.Errorf("failure line = %q, want the timeout reason", line)
+			}
+		case <-time.After(30 * time.Second):
+			t.Fatal("Packages did not stop at its total time limit")
 		}
 	})
 

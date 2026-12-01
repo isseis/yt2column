@@ -151,6 +151,10 @@ func TestClassifyFallback(t *testing.T) {
 		{name: "diff_one_path_over", steps: ok(mergeBaseStep(testMergeBase+"\n", nil), diffStep("a\x00b\x00c\x00", nil)), limits: small, want: ReasonDiffTooLarge},
 		{name: "empty_diff_same_trees", steps: ok(mergeBaseStep(testMergeBase+"\n", nil), diffStep("", nil), treeStep(testMergeBase, testTreeA+"\n", nil), treeStep("HEAD", testTreeA+"\n", nil), lsTreeStep(healthyBaseTree, nil)), want: ReasonNone},
 		{name: "empty_diff_trees_differ", steps: ok(mergeBaseStep(testMergeBase+"\n", nil), diffStep("", nil), treeStep(testMergeBase, testTreeA+"\n", nil), treeStep("HEAD", testTreeB+"\n", nil)), want: ReasonDiffFailed},
+		// Two equal but malformed tree lines must not read as "no change".
+		{name: "empty_diff_trees_malformed", steps: ok(mergeBaseStep(testMergeBase+"\n", nil), diffStep("", nil), treeStep(testMergeBase, "\n", nil)), want: ReasonDiffFailed},
+		{name: "empty_diff_head_tree_unreadable", steps: ok(mergeBaseStep(testMergeBase+"\n", nil), diffStep("", nil), treeStep(testMergeBase, testTreeA+"\n", nil), treeStep("HEAD", "", exit1)), want: ReasonDiffFailed},
+		{name: "empty_diff_head_tree_malformed", steps: ok(mergeBaseStep(testMergeBase+"\n", nil), diffStep("", nil), treeStep(testMergeBase, testTreeA+"\n", nil), treeStep("HEAD", testTreeA, nil)), want: ReasonDiffFailed},
 		{name: "empty_diff_tree_unreadable", steps: ok(mergeBaseStep(testMergeBase+"\n", nil), diffStep("", nil), treeStep(testMergeBase, "", exit1)), want: ReasonDiffFailed},
 		{name: "ls_tree_over_runner_cap", steps: ok(mergeBaseStep(testMergeBase+"\n", nil), diffStep("a.md\x00", nil), lsTreeStep("", cmdrunner.ErrOutputTooLarge)), want: ReasonTreeFailed},
 		{name: "ls_tree_failed", steps: ok(mergeBaseStep(testMergeBase+"\n", nil), diffStep("a.md\x00", nil), lsTreeStep("", exit1)), want: ReasonTreeFailed},
@@ -286,29 +290,66 @@ func TestClassifyOutputFiles(t *testing.T) {
 	})
 
 	t.Run("same_file_refused", func(t *testing.T) {
-		dir := t.TempDir()
-		existing := filepath.Join(dir, "lists")
-		if err := os.WriteFile(existing, nil, 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Symlink(existing, filepath.Join(dir, "link")); err != nil {
-			t.Fatal(err)
-		}
-		for name, files := range map[string]OutputFiles{
-			"same_spelling":  {Result: filepath.Join(dir, "result"), PkgDirs: filepath.Join(dir, "h"), DeletedPkgDirs: filepath.Join(dir, "h")},
-			"other_spelling": {Result: filepath.Join(dir, "result"), PkgDirs: filepath.Join(dir, "h"), DeletedPkgDirs: dir + "/./x/../h"}, // not cleaned, and h does not exist
-			"symbolic_link":  {Result: filepath.Join(dir, "result"), PkgDirs: existing, DeletedPkgDirs: filepath.Join(dir, "link")},
-			"result_as_list": {Result: filepath.Join(dir, "result"), PkgDirs: filepath.Join(dir, "result"), DeletedPkgDirs: filepath.Join(dir, "d")},
-		} {
-			if err := WriteOutputs(files, res); !errors.Is(err, errSamePath) {
-				t.Errorf("%s: WriteOutputs = %v, want errSamePath", name, err)
+		// Each case returns the three paths under its own directory; the
+		// files the case makes exist, the others are written fresh.
+		file := func(t *testing.T, path string) string {
+			t.Helper()
+			if err := os.WriteFile(path, nil, 0o600); err != nil {
+				t.Fatal(err)
 			}
-			if _, err := os.Stat(files.Result); err == nil {
-				t.Errorf("%s: a result file is written", name)
-			}
+			return path
 		}
-		if data, err := os.ReadFile(existing); err != nil || len(data) != 0 {
-			t.Errorf("the existing list was written: %q, %v", data, err)
+		link := func(t *testing.T, target, path string) string {
+			t.Helper()
+			if err := os.Symlink(target, path); err != nil {
+				t.Fatal(err)
+			}
+			return path
+		}
+		cases := map[string]func(t *testing.T, dir string) OutputFiles{
+			"same_spelling": func(_ *testing.T, dir string) OutputFiles {
+				return OutputFiles{Result: dir + "/result", PkgDirs: dir + "/h", DeletedPkgDirs: dir + "/h"}
+			},
+			"unclean_spelling": func(_ *testing.T, dir string) OutputFiles {
+				return OutputFiles{Result: dir + "/result", PkgDirs: dir + "/h", DeletedPkgDirs: dir + "/./x/../h"}
+			},
+			"relative_and_absolute": func(t *testing.T, dir string) OutputFiles {
+				t.Chdir(dir)
+				return OutputFiles{Result: dir + "/result", PkgDirs: "h", DeletedPkgDirs: dir + "/h"}
+			},
+			"linked_directory_new_file": func(t *testing.T, dir string) OutputFiles {
+				if err := os.Mkdir(dir+"/real", 0o700); err != nil {
+					t.Fatal(err)
+				}
+				link(t, dir+"/real", dir+"/linked")
+				return OutputFiles{Result: dir + "/result", PkgDirs: dir + "/linked/lists", DeletedPkgDirs: dir + "/real/lists"}
+			},
+			"linked_file": func(t *testing.T, dir string) OutputFiles {
+				return OutputFiles{Result: dir + "/result", PkgDirs: file(t, dir+"/lists"), DeletedPkgDirs: link(t, dir+"/lists", dir+"/link")}
+			},
+			"list_linked_to_old_result": func(t *testing.T, dir string) OutputFiles {
+				return OutputFiles{Result: file(t, dir+"/result"), PkgDirs: link(t, dir+"/result", dir+"/link"), DeletedPkgDirs: dir + "/d"}
+			},
+			"result_as_list": func(_ *testing.T, dir string) OutputFiles {
+				return OutputFiles{Result: dir + "/result", PkgDirs: dir + "/result", DeletedPkgDirs: dir + "/d"}
+			},
+		}
+		for name, setup := range cases {
+			t.Run(name, func(t *testing.T) {
+				dir, err := filepath.EvalSymlinks(t.TempDir())
+				if err != nil {
+					t.Fatal(err)
+				}
+				files := setup(t, dir)
+				if err := WriteOutputs(files, res); !errors.Is(err, errSamePath) {
+					t.Fatalf("WriteOutputs = %v, want errSamePath", err)
+				}
+				for _, p := range []string{files.Result, files.PkgDirs, files.DeletedPkgDirs} {
+					if data, err := os.ReadFile(p); err == nil && len(data) != 0 {
+						t.Errorf("%s was written: %q", p, data)
+					}
+				}
+			})
 		}
 	})
 
@@ -342,7 +383,9 @@ func TestClassifyOutputFiles(t *testing.T) {
 		written string
 	}{
 		{name: "head_list_not_created", result: "result", head: "missing/h", deleted: "d"},
-		{name: "deleted_list_not_created", result: "result", head: "h", deleted: "missing/d", written: "h"},
+		// A missing directory is found before anything is written.
+		{name: "deleted_list_dir_missing", result: "result", head: "h", deleted: "missing/d"},
+		{name: "deleted_list_rename_fails", result: "result", head: "h", deleted: "d", dirAt: "d", written: "h"},
 		{name: "head_list_rename_fails", result: "result", head: "h", deleted: "d", dirAt: "h"},
 		{name: "old_result_not_removed", result: "result", head: "h", deleted: "d", dirAt: "result"},
 	}
@@ -428,6 +471,14 @@ func TestClassifyLog(t *testing.T) {
 		}
 		if got := log(t, res); strings.Join(got, "\n") != strings.Join(want, "\n") {
 			t.Errorf("log =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+	})
+
+	t.Run("failure_line_one_runs_both", func(t *testing.T) {
+		// A failure says it runs both jobs on line 1 too, whatever its Jobs.
+		got := log(t, Result{Reason: ReasonTimeout})
+		if got[0] != "testsplit: product=true dev=true reason=timeout" {
+			t.Errorf("line 1 = %q, want both jobs", got[0])
 		}
 	})
 

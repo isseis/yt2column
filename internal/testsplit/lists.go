@@ -26,8 +26,8 @@ type Lists struct {
 	Head []string
 	// Triggers holds the directories that run each job.
 	Triggers Triggers
-	// listedByGOOS is, per host GOOS, the packages its listings hold, with
-	// and without the race tag.
+	// listedByGOOS is, per host GOOS, the packages its race listing
+	// (-tags test,race) holds: the packages go test -race builds there.
 	listedByGOOS map[string]map[string]struct{}
 }
 
@@ -61,10 +61,11 @@ func ComputeLists(ctx context.Context, l *Lister, roots Roots) (Lists, error) {
 	devTriggers := make(map[string]struct{})
 	listedByGOOS := make(map[string]map[string]struct{})
 	for i, cfg := range hostConfigs(testTag) {
-		if listedByGOOS[cfg.platform.GOOS] == nil {
-			listedByGOOS[cfg.platform.GOOS] = make(map[string]struct{})
+		if cfg.tags == raceTestTags {
+			// The make targets run go test -race, which builds what the race
+			// listing holds: a package of !race files only is not built.
+			listedByGOOS[cfg.platform.GOOS] = sides.listed[i]
 		}
-		maps.Copy(listedByGOOS[cfg.platform.GOOS], sides.listed[i])
 		if err := l.addJobTriggers(ctx, productTriggers, cfg, productJob, sides.listed[i]); err != nil {
 			return Lists{}, err
 		}

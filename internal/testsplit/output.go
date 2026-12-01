@@ -28,14 +28,20 @@ type OutputFiles struct {
 // are empty unless res.Reason is ReasonNone, since a failed Classify keeps no
 // package directories.
 func WriteOutputs(files OutputFiles, res Result) error {
+	// The files are compared before the old result is removed, so a list
+	// path that is a link to, or another name of, that result still counts.
+	same, err := samePaths(files)
 	if err := RemoveResult(files.Result); err != nil {
 		return err
 	}
+	if err != nil {
+		return err
+	}
+	if same {
+		return errSamePath
+	}
 	if res.Reason == ReasonUnspecified {
 		return errNoReason
-	}
-	if err := distinctPaths(files); err != nil {
-		return err
 	}
 	for _, f := range []struct {
 		path string
@@ -67,40 +73,68 @@ func RemoveResult(path string) error {
 // say, so a Result built by mistake can never run fewer jobs than its reason
 // allows. WriteOutputs refuses a result with no reason before this runs.
 func resultContent(res Result) []byte {
-	jobs := res.Jobs
-	if res.Reason != ReasonNone {
-		jobs = Jobs{Product: true, Dev: true}
-	}
+	jobs := effectiveJobs(res)
 	return fmt.Appendf(nil, "product=%t\ndev=%t\nreason=%s\n", jobs.Product, jobs.Dev, res.Reason)
+}
+
+// effectiveJobs returns the jobs res runs: both for any reason other than
+// ReasonNone, whatever its Jobs say. The result file and the log both use it,
+// so they never disagree.
+func effectiveJobs(res Result) Jobs {
+	if res.Reason != ReasonNone {
+		return Jobs{Product: true, Dev: true}
+	}
+	return res.Jobs
 }
 
 // errSamePath reports two of the three output files at one path.
 var errSamePath = errors.New("testsplit: two output files name the same file")
 
-// distinctPaths fails when two of the three files are the same: one list
-// would overwrite the other, and the run would still end well-formed. Paths
-// are compared made absolute and clean, and, for files that exist, by
-// os.SameFile, so another spelling of one file is caught too.
-func distinctPaths(files OutputFiles) error {
+// samePaths reports whether two of the three files are the same: one list
+// would overwrite the other, and the run would still end well-formed.
+//
+// Contract: each path is made absolute and its directory resolved through
+// symbolic links, so another spelling or a linked directory is caught; for
+// files that exist, os.SameFile also catches a linked file and a hard link. A
+// path whose directory cannot be resolved is an error.
+func samePaths(files OutputFiles) (bool, error) {
 	paths := []string{files.Result, files.PkgDirs, files.DeletedPkgDirs}
+	names := make([]string, len(paths))
+	infos := make([]os.FileInfo, len(paths))
+	for i, p := range paths {
+		name, err := canonicalPath(p)
+		if err != nil {
+			return false, err
+		}
+		names[i] = name
+		if info, err := os.Stat(name); err == nil {
+			infos[i] = info
+		}
+	}
 	for i := range paths {
 		for j := i + 1; j < len(paths); j++ {
-			a, errA := filepath.Abs(paths[i])
-			b, errB := filepath.Abs(paths[j])
-			if errA != nil || errB != nil {
-				return fmt.Errorf("testsplit: output path: %w", errors.Join(errA, errB))
-			}
-			if a == b {
-				return errSamePath
-			}
-			infoA, errA := os.Stat(a)
-			infoB, errB := os.Stat(b)
-			if errA == nil && errB == nil && os.SameFile(infoA, infoB) {
-				return errSamePath
+			if names[i] == names[j] || (infos[i] != nil && infos[j] != nil && os.SameFile(infos[i], infos[j])) {
+				return true, nil
 			}
 		}
 	}
-	return nil
+	return false, nil
+}
+
+// canonicalPath returns path made absolute, with the symbolic links of its
+// directory resolved. A link in the last element is left to os.SameFile: a
+// link to an existing file is caught there, and a rename over a dangling link
+// replaces the link, not its target.
+func canonicalPath(path string) (string, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", fmt.Errorf("testsplit: output path: %w", err)
+	}
+	dir, err := filepath.EvalSymlinks(filepath.Dir(abs))
+	if err != nil {
+		return "", fmt.Errorf("testsplit: output path: %w", err)
+	}
+	return filepath.Join(dir, filepath.Base(abs)), nil
 }
 
 // errNoReason reports a Result that carries no reason, which Classify never
@@ -145,8 +179,9 @@ const maxLogPaths = 1000
 // written with %q, so a control byte cannot break a line and a path cannot
 // start a line with "::" (a GitHub Actions workflow command).
 func WriteLog(w io.Writer, res Result) error {
+	jobs := effectiveJobs(res)
 	lines := []string{
-		fmt.Sprintf("testsplit: product=%t dev=%t reason=%s", res.Jobs.Product, res.Jobs.Dev, res.Reason),
+		fmt.Sprintf("testsplit: product=%t dev=%t reason=%s", jobs.Product, jobs.Dev, res.Reason),
 		firstSetLine(res, "product", func(j Jobs) bool { return j.Product }),
 		firstSetLine(res, "dev", func(j Jobs) bool { return j.Dev }),
 	}

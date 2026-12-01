@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/isseis/yt2column/internal/testsplit"
@@ -108,10 +109,13 @@ func TestRunClassify(t *testing.T) {
 
 	t.Run("classified_failure_exits_zero", func(t *testing.T) {
 		dir := t.TempDir()
-		code, _, stderr := runTool(classifyArgs(dir), &fakeRepo{result: testsplit.Result{Reason: testsplit.ReasonTimeout}})
+		code, stdout, stderr := runTool(classifyArgs(dir), &fakeRepo{result: testsplit.Result{Reason: testsplit.ReasonTimeout}})
 		data, err := os.ReadFile(filepath.Join(dir, "result"))
 		if code != exitOK || stderr != "" || err != nil || string(data) != "product=true\ndev=true\nreason=timeout\n" {
 			t.Errorf("run = %d, %q, result %q, %v; want 0 and both jobs", code, stderr, data, err)
+		}
+		if first, _, _ := strings.Cut(stdout, "\n"); first != "testsplit: product=true dev=true reason=timeout" {
+			t.Errorf("log line 1 = %q, want both jobs as the result file says", first)
 		}
 	})
 

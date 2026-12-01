@@ -218,11 +218,7 @@ func (r *Repo) mergeBase(ctx context.Context, base string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	id, ok := strings.CutSuffix(string(out), "\n")
-	if !ok || !isCommitID(id) {
-		return "", fmt.Errorf("%w: git merge-base printed %q", errGitOutput, out)
-	}
-	return id, nil
+	return oneID("merge-base", out)
 }
 
 // isCommitID reports whether s is a full SHA-1 or SHA-256 object ID in
@@ -271,7 +267,7 @@ func (r *Repo) sameTrees(ctx context.Context, mergeBase string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	baseTree, err := oneID(out)
+	baseTree, err := oneID("rev-parse", out)
 	if err != nil {
 		return false, err
 	}
@@ -279,18 +275,20 @@ func (r *Repo) sameTrees(ctx context.Context, mergeBase string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	headTree, err := oneID(out)
+	headTree, err := oneID("rev-parse", out)
 	if err != nil {
 		return false, err
 	}
 	return baseTree == headTree, nil
 }
 
-// oneID reads the one object ID line git rev-parse --verify prints.
-func oneID(out []byte) (string, error) {
+// oneID reads the one object ID line git merge-base and git rev-parse
+// --verify print; any other output is an error, so two malformed outputs can
+// never compare equal.
+func oneID(command string, out []byte) (string, error) {
 	id, ok := strings.CutSuffix(string(out), "\n")
 	if !ok || !isCommitID(id) {
-		return "", fmt.Errorf("%w: git rev-parse printed %q", errGitOutput, out)
+		return "", fmt.Errorf("%w: git %s printed %q", errGitOutput, command, out)
 	}
 	return id, nil
 }
