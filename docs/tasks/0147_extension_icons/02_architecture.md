@@ -369,8 +369,11 @@ iconpng --root <リポジトリのルート> --chrome <chrome-headless-shell の
 - **引数:** `--root` と `--chrome` は必須で、どちらも絶対パスとする。相対パスや空の値は受け入れない（`PATH` から探さない）。
   - フラグの構文の誤りは `cmd/iconpng` が、絶対パスでないことは `internal/iconpng` が報告する。どちらも `ErrUsage` で、終了コードは `2` である。
 - **元の SVG の読み方:** `<root>/extension/icons/release.svg` と `dev.svg` を、それぞれ 1 回だけ読む。描かせるページに埋め込む SVG と、記録に書く SVG のハッシュは、どちらもこの 1 回で読んだバイトから作る。走らせている間に開発者が SVG を保存し直しても、記録と PNG は同じバイトに対応する。
+- **置き場所の事前の確かめ:** Chrome を起動する前に、置き場所（`extension/icons/` と `extension/static/icons/` の下）の `.svg` と `.png` のファイルを並べる。ツールが書く 8 つの PNG と元の SVG 2 つのほかに 1 つでもあれば、それを全部示し、消してから走らせ直すよう求めて `ErrPrepare` で終わる。何も書かない。
+  - 理由: 強制終了（`SIGKILL` など、ツールが後始末できない終わり方）で残った一時のファイルがあると、ツールが成功しても記録のテスト（AC-17）が失敗し、要件書 AC-24 の「成功の後は AC-17 が通る」が守れない。
+  - ツールは、残ったファイルを自分で消さない。名前の形だけでは、ツールの一時のファイルと開発者が置いたファイルを確実には見分けられないためである（「Reject, don't normalize」）。
 - **書き込み:** 8 つの PNG を全部作って確かめ終えるまで、置き場所にもハッシュの記録にも書かない。どれか 1 つでも失敗すれば、置き場所の PNG と記録は走らせる前のまま残る（要件書 AC-24）。
-  - 各ファイルは、同じディレクトリの一時のファイルに書いてから名前を変える。PNG を先に書き、記録を最後に書く。一時のファイルの名前は `.png` で終える（記録は `.tmp` で終える）。止められて残った PNG の一時のファイルは、記録にない `.png` として記録のテストが捉える（3.6 節）。
+  - 各ファイルは、同じディレクトリの一時のファイルに書いてから名前を変える。PNG を先に書き、記録を最後に書く。一時のファイルの名前は `.png` で終える（記録は `.tmp` で終える）。止められて残った PNG の一時のファイルは、記録にない `.png` として記録のテストが捉え（3.6 節）、次の実行では上の事前の確かめが捉える。
   - PNG のハッシュは、書いたバイトから求める。
   - 失敗とシグナルで終わるときは、作った一時のファイルを消す。
 - **終了コード:** 成功が `0`、失敗が `1`、引数の誤りが `2` である。
@@ -433,7 +436,7 @@ func Run(ctx context.Context, opts Options) error
 | バックグラウンドの通信・部品の更新・クラッシュの報告を止める | Chrome 自身の通信を減らす |
 | macOS のキーチェーンを使わない（模擬のキーチェーンにする） | 開発者の資格情報の保管庫に触れず、確認の画面で止まらないようにする |
 
-**出力の確かめ:** Chrome が書いた PNG を Go の `image/png` で読み、次を確かめる。合わなければ `ErrRender` とし、何も書かない。
+**出力の確かめ:** Chrome が書いた PNG を Go の `image/png` で読み、次を確かめる。合わなければ `ErrRender` とし、何も書かない。これが要件書 §3.2 の受け入れる形・大きさの上限・拒否と、AC-24 の区別できる種類の失敗に当たる。
 
 - ファイルの大きさが上限（そのサイズの RGBA の画像の生のデータの大きさに、余裕を足した値）以下であること。上限を超えるファイルは読まずに `ErrRender` とする。
 - PNG のチャンクの並びが、IEND で終わり、その後にバイトがないこと。`image/png` は IEND で読むのを止めるので、チャンクの並びは別に確かめる。成果物の検査（AC-12）で後から失敗するファイルを、書く前に捉えるためである。
@@ -596,7 +599,7 @@ export function readPngSize(bytes: Uint8Array): PngSize;
 
 - 行が上の形でない。
 - 同じパスの行が 2 つ以上ある。
-- 置き場所（`extension/icons/` と `extension/static/icons/` の下）に、記録にない `.svg` か `.png` のファイルがある（AC-17）。ツールが止められて残した PNG の一時のファイルも `.png` で終わるので、ここで捉える（3.3 節）。
+- 置き場所（`extension/icons/` と `extension/static/icons/` の下）に、記録にない `.svg` か `.png` のファイルがある（AC-17）。ツールが止められて残した PNG の一時のファイルも `.png` で終わるので、ここで捉える。ツールも、同じ集合で走らせる前に確かめる（3.3 節）。
 - 記録のパスのファイルがない。
 - ハッシュが今のファイルと違う。
 
@@ -654,7 +657,9 @@ export function readPngSize(bytes: Uint8Array): PngSize;
 var (
 	// ErrUsage: a missing, empty, or relative --root or --chrome.
 	ErrUsage = errors.New("usage")
-	// ErrPrepare: reading a source SVG or making the temporary directory failed.
+	// ErrPrepare: reading a source SVG or making the temporary directory
+	// failed, or the icon directories hold an .svg or .png file the tool
+	// does not write.
 	ErrPrepare = errors.New("prepare failed")
 	// ErrChrome: Chrome could not start, exited unsuccessfully, or timed out.
 	ErrChrome = errors.New("chrome failed")
@@ -837,6 +842,7 @@ sequenceDiagram
     - 上限を超える大きさの出力、IEND の後にバイトがある出力
     - 外形の地の色の違う出力
   - `context` を取り消したとき、一時のディレクトリと一時のファイルが残らないこと。
+  - 置き場所に、ツールが書かない `.png` か `.svg` があるとき、Chrome を起動せず、そのファイルを示して `ErrPrepare` で終わり、何も書かず、そのファイルも消さないこと。
   - 記録の行の形と並び。記録の SVG のハッシュが、描かせたページに埋め込んだバイトと同じ読み込みから作られること。
   - 引数の誤りで、終了コード 2 になること。
 - **`make icons` のレシピ（`cmd/yt2column/makefile_test.go`）:** 3.3 節のとおり。
