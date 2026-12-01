@@ -3,25 +3,14 @@
 package chief
 
 import (
-	"os"
-	"os/exec"
-	"path/filepath"
-	"regexp"
-	"strconv"
-	"strings"
 	"testing"
+
+	"github.com/isseis/yt2column/internal/planmarker"
 )
 
-// decisionScript is the repository's executable form of the PR marker
-// reading.
-var decisionScript = filepath.Join("..", "..", ".claude", "commands", "_lib", "high-review-decision.sh")
-
-// bashMajor matches the major version in `bash --version`.
-var bashMajor = regexp.MustCompile(`version ([0-9]+)\.`)
-
-// decisionClass is what high-review-decision.sh can tell apart about a value
-// when no commit is covered by an implementation record: low, no value,
-// and everything else.
+// decisionClass is what the high-model review decision can tell apart about
+// a value when no commit is covered by an implementation record: low, no
+// value, and everything else.
 func decisionClass(r Requirement) string {
 	switch r {
 	case RequirementLow:
@@ -33,47 +22,42 @@ func decisionClass(r Requirement) string {
 	}
 }
 
-// TestMarkerReadingMatchesDecisionScript runs the tool's reading and
-// high-review-decision.sh on the same plans and checks that they fall in the
-// same class. The repository is shaped so the script decides by the value
-// alone: origin/main and HEAD hold the same plan, HEAD is one commit ahead
-// and changes a file other than the plan, and no commit holds a record line.
-// origin/main's _context.md is the repository's current file, so the routing
-// table and the other tables in it are checked not to read as old values.
-func TestMarkerReadingMatchesDecisionScript(t *testing.T) {
-	// This parent stays serial on purpose; only its subtests are parallel, and
-	// they run alone, before the parallel top-level tests are released. The
-	// subtests start git and bash processes, and a child process holds a copy
-	// of every open file descriptor between fork and exec: a flock another
-	// parallel test took through cachelock would then stay held for a moment
-	// after that test closed it, and its next Acquire would report busy.
-	if testBash == "" {
-		t.Fatal("bash is not on PATH; the parity test needs bash 4 or later")
+// planmarkerClass mirrors the class internal/decide's high-review subcommand
+// (readPlanClass in high_review.go, which is unexported) gives the reading
+// of HEAD's plan when no commit is covered by an
+// implementation record: a numbered target without its PR marker and two
+// places for the value are unreadable, a section or field that is not there
+// is no value, and a value is low, or high or standard+high-review, or
+// unreadable.
+func planmarkerClass(r planmarker.Reading, target planmarker.Target) string {
+	switch r.Place() {
+	case planmarker.PlaceNoSection:
+		if target.IsSingle() {
+			return "NONE value-absent"
+		}
+		return "RUN"
+	case planmarker.PlaceAbsent:
+		return "NONE value-absent"
+	case planmarker.PlaceValue:
+		if v, ok := r.Value(); ok && v == planmarker.ValueLow {
+			return "NONE value-low"
+		}
+		return "RUN"
+	default:
+		return "RUN"
 	}
-	out, err := runBashVersion()
-	if err != nil {
-		t.Fatalf("bash --version: %v", err)
-	}
-	m := bashMajor.FindStringSubmatch(out)
-	if m == nil {
-		t.Fatalf("cannot read the version of %s: %q", testBash, out)
-	}
-	if major, _ := strconv.Atoi(m[1]); major < 4 {
-		t.Fatalf("the bash on PATH (%s) is older than 4: %q", testBash, out)
-	}
-	script, err := filepath.Abs(decisionScript)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Read the script from this process before running bash: a file the test
-	// process opens is part of the test's cache key, so editing the script
-	// alone cannot leave a cached PASS behind.
-	if _, err := os.ReadFile(script); err != nil { //nolint:gosec // test reads the fixed repository script path
-		t.Fatalf("read %s: %v", decisionScript, err)
-	}
+}
+
+// TestMarkerReadingMatchesDecisionTool reads the same plans with the tool's
+// reading and with internal/planmarker, which the decision tool reads them
+// with, and checks that they fall in the same class. The old values are read
+// from the repository's current _context.md, so the routing table and the
+// other tables in it are checked not to read as old values.
+func TestMarkerReadingMatchesDecisionTool(t *testing.T) {
+	t.Parallel()
 	contextDoc := repoContext(t)
 	old := ParseOldValues(contextDoc)
-	const plan = "docs/tasks/0001_parity/03_implementation_plan.md"
+	markerOld := planmarker.ParseOldValues(contextDoc)
 	cases := []struct{ file, target string }{
 		{"marker-high.md", "2"},
 		{"marker-standard-review.md", "2"},
@@ -103,27 +87,15 @@ func TestMarkerReadingMatchesDecisionScript(t *testing.T) {
 		t.Run(c.file+" "+c.target, func(t *testing.T) {
 			t.Parallel()
 			doc := planSample(t, c.file)
-			repo := newTestRepo(t)
-			repo.Write(plan, string(doc))
-			repo.Write(".claude/commands/_context.md", string(contextDoc))
-			base := repo.CommitAll("plan")
-			repo.Git("update-ref", "refs/remotes/origin/main", base)
-			repo.Write("other.txt", "change\n")
-			repo.CommitAll("change")
-			got, _, _ := strings.Cut(repo.Run(testBash, script, plan, c.target, base), "\n")
+			target, err := planmarker.ParseTarget(c.target)
+			if err != nil {
+				t.Fatalf("ParseTarget(%q): %v", c.target, err)
+			}
+			got := planmarkerClass(planmarker.ReadRequirement(doc, target, markerOld), target)
 			want := decisionClass(readRequirement(doc, c.target, old).Value)
 			if got != want {
-				t.Errorf("script = %q, tool reads as %q", got, want)
+				t.Errorf("planmarker reads as %q, tool reads as %q", got, want)
 			}
 		})
 	}
-}
-
-// runBashVersion returns the output of `bash --version`, run with the test
-// environment.
-func runBashVersion() (string, error) {
-	cmd := exec.Command(testBash, "--version") //nolint:gosec // runs the bash resolved at start
-	cmd.Env = testEnv(os.TempDir())
-	out, err := cmd.Output()
-	return string(out), err
 }

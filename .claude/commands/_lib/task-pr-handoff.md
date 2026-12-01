@@ -278,20 +278,24 @@ Run this after the calling command's last commit, with a clean working tree.
 2. Run CHECKS. If they fail, fix, commit, and run them again; do not go on to
    the push until they pass.
 2.5. Check the commits still awaiting local CLI review. Resolve HEAD and the
-   merge-base with origin/main. Run these commands separately, using a new
-   scratchpad file outside the work tree and the full ID from the first
-   command. Supply PLAN only for runplan.
+   merge-base with origin/main. Run these commands separately, as
+   `_lib/decide-tool.md` says, writing the launcher to a new scratchpad file
+   outside the work tree and using the full ID from the first command.
+   Supply PLAN only for runplan.
 
    ```bash
    git rev-parse --verify 'refs/remotes/origin/main^{commit}'
-   git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/review-records.sh > <records-script>
-   bash <records-script> coverage none <HEAD> [<PLAN>]
+   git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
+   bash <launcher> --run <command-run> <origin-main-commit> review-records coverage none <HEAD> [<PLAN>]
    ```
 
-   On success with `ALL`, continue to step 2.6. For `PARTIAL <n>`, take
+   When the third command exits `3` (a build failure), stop before step 2.6
+   and push nothing, reporting as `_lib/decide-tool.md`, "A build failure",
+   says. On success with `ALL`, continue to step 2.6. For `PARTIAL <n>`, take
    BASE as the first parent of the oldest listed commit if that parent
    belongs to origin/main..HEAD, otherwise use the merge-base. If any
-   command fails or its result is unreadable, use the merge-base.
+   other command fails, the third exits with a status other than `0` or
+   `3`, or its result is unreadable, use the merge-base.
    Run `_lib/local-cli-review.md` once with this BASE, SCOPE = commits
    awaiting review before the PR, SUMMARY = REPORT and RECORD = commit.
    Pass no CROSS_CHECK. Its two-attempt cap applies. When `_lib/local-cli-review.md`
@@ -303,7 +307,7 @@ Run this after the calling command's last commit, with a clean working tree.
    (`Entry 4`) of `.claude/commands/_lib/cross-check-review.md` with **CROSS_CHECK**.
    1. Run Entry 4's first stage. On `VALID`, keep the returned `D` (the
       exact commit ID passed as `<HEAD>`) and the `origin/main` commit ID
-      from which the script was extracted, and continue to step 3. When it
+      from which the launcher was extracted, and continue to step 3. When it
       stops, a stop for the handoff ("The handoff stop") included, write its
       stop report in REPORT and stop: push nothing and do not open the PR.
    2. When the first stage ran a remedy (`REMEDY` = `done`), run the
@@ -392,23 +396,27 @@ Run this after the calling command's last commit, with a clean working tree.
      your own summary, as the record line does, never with the
      cross-check worker's text;
    - names the commits of this PR that the local CLI did not review, if any,
-     by running `origin/main`'s review records script in `unreviewed` mode
+     by running the decision tool built from `origin/main`'s launcher
+     (`_lib/decide-tool.md`) in the `unreviewed` mode of `review-records`
      with `<HEAD>` = `<D>` and `<PLAN>` = `TASK_DIR`'s
      `03_implementation_plan.md` (repository-relative, even when the plan
      does not exist yet). Run these three commands separately, writing the
-     script to a new scratchpad file outside the work tree and using the full
-     commit ID from the first command:
+     launcher to a new scratchpad file outside the work tree and using the
+     full commit ID from the first command:
 
      ```bash
      git rev-parse --verify 'refs/remotes/origin/main^{commit}'
-     git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/review-records.sh > <records-script>
-     bash <records-script> unreviewed <HEAD> <PLAN>
+     git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
+     bash <launcher> --run <command-run> <origin-main-commit> review-records unreviewed <HEAD> <PLAN>
      ```
 
-     On exit `0` with `ALL` alone, no commit is unreviewed. On exit `0` with
+     When the third command exits `3` (a build failure), stop while writing
+     the body: push nothing and create no PR, and report as
+     `_lib/decide-tool.md`, "A build failure", says. On exit `0` with `ALL`
+     alone, no commit is unreviewed. On exit `0` with
      `PARTIAL <n>` followed by exactly `<n>` lines each of the form
      `<12-hex-id> <subject>`, list those commits. On any other outcome
-     (command failure, non-zero exit, unexpected first line, mismatched line
+     (command failure, a non-zero exit other than `3`, unexpected first line, mismatched line
      count, or a line of another form), list every commit of
      `origin/main..<D>` and state that the unreviewed list could not be
      determined;
@@ -422,9 +430,9 @@ Run this after the calling command's last commit, with a clean working tree.
      seen-range lines do not go into the body):
      - the heading `## クロスチェックの部分レビュー`, and under it, first one line for
        the pre-push validity check:
-       `push の直前の判定: VALID（判定のスクリプト: origin/main <12-hex>、D: <12-hex>、側: <side>）`
+       `push の直前の判定: VALID（判定のツール: origin/main <12-hex>、D: <12-hex>、側: <side>）`
        (using the `origin/main` commit ID from which step 2.6 extracted the
-       script and `<D>`, each cut to 12 hex characters, and `<side>` = the
+       launcher and `<D>`, each cut to 12 hex characters, and `<side>` = the
        side passed to the validity decision that returned `<D>`, `heavy` or
        `light`, or `なし` when a procedure passed none), or
        `push の直前の判定: なし` when step 2.6 did not run (such as `runpr.md`

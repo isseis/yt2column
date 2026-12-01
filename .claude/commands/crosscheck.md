@@ -26,8 +26,8 @@ Use it on a branch where the cross-check partial review did not run: a
 branch an Antigravity `/mkreq` or `/mkarch` left at the handoff
 (`_lib/cross-check-review.md`, "The handoff stop"), or a branch whose last
 record is `not run`. Whether the review is needed, and over which range, is
-decided only by `origin/main`'s review records script, never by reading the
-record lines.
+decided only by the decision tool built from `origin/main`
+(`_lib/decide-tool.md`), never by reading the record lines.
 
 ## Arguments
 
@@ -83,24 +83,27 @@ and what to run next.
    when `HEAD` is an ancestor of `origin/main`
    (`git merge-base --is-ancestor HEAD origin/main` exits `0`): the branch
    has no commit of its own to review; an exit status other than `0` or `1`
-   is a failure of the decision too. Then run `origin/main`'s
-   copy of the review records script, never the work tree's, as these three
-   separate commands, writing the script to a new file in the scratchpad
-   (`<records-script>`), outside the work tree:
+   is a failure of the decision too. Then run the decision tool through
+   `origin/main`'s copy of the launcher, which builds the tool from that
+   commit (`_lib/decide-tool.md`), never the work tree's, as these three
+   separate commands, writing the launcher to a new file in the scratchpad
+   (`<launcher>`), outside the work tree:
 
    ```bash
    git rev-parse --verify 'refs/remotes/origin/main^{commit}'
-   git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/review-records.sh > <records-script>
-   bash <records-script> review-range <HEAD> <PLAN> <SIDE>
+   git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
+   bash <launcher> --run <command-run> <origin-main-commit> review-records review-range <HEAD> <PLAN> <SIDE>
    ```
 
    `<origin-main-commit>` is the commit ID the first line printed, `<HEAD>`
-   is `ENTRY_HEAD`, and `<SIDE>` is the SIDE of COMMAND's row. The output is
+   is `ENTRY_HEAD`, and `<SIDE>` is the SIDE of COMMAND's row. When the
+   third line exits `3` (a build failure), run no review and stop, reporting
+   as `_lib/decide-tool.md`, "A build failure", says. Otherwise the output is
    read only when the third line exits `0` and prints exactly one line,
    either `SKIP` or `REVIEW <START>` (`<START>` 40 lowercase hex
-   characters). Any other outcome (a line that fails, another exit status,
+   characters). Any other outcome (a line that fails, an exit status other than `0` or `3`,
    `FAIL`, another form, or more lines) is a failure of the decision: stop,
-   and report the first line and what the script wrote to standard error.
+   and report the first line and what the third line wrote to standard error.
 7. **`SKIP`.** The last record counted is a valid run record (a merge commit
    after it may still wait for the merge check, which the command run again
    does at its checkpoint). Make no review and no commit, and report that

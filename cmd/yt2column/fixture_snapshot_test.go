@@ -161,7 +161,7 @@ func TestFixtureSnapshotsMatchRebuilt(t *testing.T) {
 		{
 			name: "hrd_fixture",
 			copied: func(t *testing.T) (*gitFixture, string) {
-				f := newHRDFixture(t, scriptBash{}, realContext, markers, single)
+				f := loadHRDFixture(t, realContext, markers, single)
 				return f.gitFixture, f.mb
 			},
 			rebuilt: func(t *testing.T) *gitFixture {

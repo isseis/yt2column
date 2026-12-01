@@ -424,9 +424,9 @@ func checkAllHighCoverage(ctx context.Context, g gitClient, commits []string, pl
 	return "NONE all-high\n", nil
 }
 
-// resolveShortCommit resolves a 12-hex record ID the way
-// high-review-decision.sh's resolve12 does (rev-parse --verify --quiet
-// <id>^{commit}), so decide reads the same commit the script reads. An
+// resolveShortCommit resolves a 12-hex record ID with rev-parse --verify
+// --quiet <id>^{commit}, so a record line names the commit git resolves its
+// ID to. An
 // unknown or ambiguous ID (exit status 1) returns ("", false, nil) so a stale
 // record line is ignored, while any other git failure (such as exit 128 or
 // context cancellation) fails closed as errGit.

@@ -20,8 +20,8 @@ import (
 // docs/dev/conventions/requirements_process.md) and the PR markers
 // (_context.md, "PR marker conventions", parts 2 to 4). The Japanese literals
 // below must equal the headings, labels, and line prefixes of the Japanese
-// plans. The marker reading is the one high-review-decision.sh executes; the
-// parity test runs both on the same plans.
+// plans. The marker reading is the one internal/planmarker implements for the
+// decision tool; the parity test runs both on the same plans.
 
 // errTaskDocument reports a task document the tool cannot read by that
 // grammar. The caller treats the task as unreadable and never guesses.
@@ -181,7 +181,7 @@ type docLine struct {
 }
 
 // docLines splits doc into lines and marks the fenced ones by the fence rule
-// of high-review-decision.sh: a fence marker is a run of three or more ` or ~
+// of internal/planmarker: a fence marker is a run of three or more ` or ~
 // indented by at most three spaces; a fence closes only on a run of the same
 // character at least as long, with nothing but blanks after it; a fence-like
 // line inside a fence is content. unclosed is true when a fence never closes.
@@ -270,14 +270,14 @@ type OldValues map[string]Requirement
 const contextMarkerSection = "### PR marker conventions"
 
 // oldValueRow is a two-cell row whose second cell is one of the three values,
-// the form high-review-decision.sh reads as an old-value row.
+// the form internal/planmarker reads as an old-value row.
 var oldValueRow = regexp.MustCompile("^[ \t]*\\| `([^`]+)` \\| `(high|standard\\+high-review|low)` \\|[ \t]*$")
 
 // anyHeading matches a Markdown heading of any level.
 var anyHeading = regexp.MustCompile(`^#+[ \t]`)
 
 // ParseOldValues reads the old-value table from _context.md as
-// high-review-decision.sh does: every unfenced matching row inside the
+// internal/planmarker does: every unfenced matching row inside the
 // "PR marker conventions" section (with trailing CR stripped), with an old
 // value that has two rows dropped so it reads as unreadable, and an empty map
 // when _context.md leaves a code fence unclosed.
@@ -329,10 +329,10 @@ const (
 
 var (
 	// markerHeadingLoose matches any PR marker heading, the form
-	// high-review-decision.sh counts to tell a plan with markers.
+	// internal/planmarker counts to tell a plan with markers.
 	markerHeadingLoose = regexp.MustCompile(`^### PR-[0-9]+ 作成ポイント`)
 	// markerHeading matches a PR marker heading with a target number the
-	// script accepts, followed by ":" or nothing.
+	// decision tool accepts, followed by ":" or nothing.
 	markerHeading = regexp.MustCompile(`^### PR-([1-9][0-9]*) 作成ポイント(?::|[ \t]*$)`)
 	// sectionNumber is the leading number of a heading text.
 	sectionNumber = regexp.MustCompile(`^[0-9]+(?:[.][0-9]+)*[.]?[ \t]+`)
@@ -360,7 +360,7 @@ const (
 const singleTarget = "single"
 
 // locateField finds the field line of target ("N" of a marker, or
-// singleTarget) by the rules of high-review-decision.sh's locate_value, which
+// singleTarget) by the rules of internal/planmarker's LocateField, which
 // _context.md, "PR marker conventions", parts 2 and 3, define.
 func locateField(doc []byte, target, field string) (fieldPlace, string) {
 	lines, unclosed := fencedLines(doc)
