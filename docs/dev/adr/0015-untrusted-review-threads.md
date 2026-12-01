@@ -12,6 +12,10 @@
 
 GitHub App として入っている自動レビュアー（CodeRabbit・Sourcery AI）は、書き込み権限を持つ Bot として振る舞う。書き込み権限のない人は、PR や issue のコメントで自動レビュアーに依頼し、自動レビュアーの名義のスレッドに自分の指示を入れられる。自動レビュアー自身も、PR のブランチに push しうる。
 
+**決めることと選択肢：** 0143 では、chief が `/fixpr` を単独で送るようになるので、次の 1 つを決める必要があった。それより前の決定の論点は、この形では記録していない。
+
+1.  **単独で実行した `/fixpr` のガード：** `/runpr` が行う interaction limits とメンションの確かめを、`/fixpr` を直接実行したときにも行うか、行わずに残る危険として書くか。
+
 ## 決定
 
 公開リポジトリのレビュースレッドと Bot への依頼は信頼せず、本文の分離・著者の制限・変更範囲の確認・ガードツール経由の書き込み・`interaction limits` の 5 つの層で守る。
@@ -55,6 +59,11 @@ GitHub App として入っている自動レビュアー（CodeRabbit・Sourcery
     -   理由: `gh api --jq` は重複した項目を黙って後勝ちにするため厳密に検査できず、ローカルの時計では時計のずれがそのまま判定のずれになるためである。
     -   正本: [fixprguard_guide.md](../guides/fixprguard_guide.md) の 5 章 `interaction-limits`・10 章「GitHub の設定」、[0057 設計書](../../tasks/0057_reviewer_relay_guard/02_architecture.md) §1.2。
 
+### 1. `/fixpr` を直接実行したときも interaction limits とメンションを確かめる（論点 1）
+
+-   **選んだもの：** `/fixpr` を直接実行したときは、スレッドを読む前に、`/runpr` と同じく `fixprguard interaction-limits` で interaction limits の状態を、`fixprguard mentions` でほかのアカウントのメンションを確かめる。`/runpr` が止まる結果のときは、何も直さず、返信もせずに止まる。`/runpr` の中で走るときは、`/runpr` が確かめているので行わない。
+-   **理由：** chief がレビューの指摘への対応として `/fixpr` を単独で送るようになり（[ADR-0046](0046-chief-of-staff.md)）、確かめを足さないと、interaction limits が外れている間に外部の人が自動レビュアーを通して届けた指示を、`/runpr` なら止まる状態のまま直して push しうるためである。確かめを `/fixpr` 自身に置けば、人が手で実行したときの穴もふさがる（[0143 要件定義書](../../tasks/0143_fixpr_routing/01_requirements.md)「要件定義の際に決めたこと（2026-12-01）」）。
+
 ## 採らなかった案
 
 採らなかった案は、プロンプト任せや部分的な処理で守りを弱める案、日常運用の確認負担を過度に増やす案、および厳密な判定を欠く案である。
@@ -89,6 +98,11 @@ GitHub App として入っている自動レビュアー（CodeRabbit・Sourcery
 -   `sourcery-ai[bot]` の 7 日間予算超過通知コメントをメンション検査から除外せず、予算超過のたびに `/runpr` を止める。実際の PR の観測（#1097・#1098・#1100・#1101）では 7 日間予算を超過するたびに `sourcery-ai[bot]` が定型コメントに `` `@sourcery-ai review` `` を含めて投稿するため、除外しないと予算超過状態の PR ごとに誤検知で止まる。1 行目を固定文面と厳密に照合して除外すれば、想定外のコメントを通してしまう危険を抑えつつ誤検知を防げる（[0122 設計書](../../tasks/0122_sourcery_trusted_reviewer/02_architecture.md)「設計の際に決めたこと（2026-11-24）」）。
 -   `/runpr` のメンション検査を `gh api --paginate --jq` のまま残し、Sourcery AI の除外条件を `jq` に書き足す。`jq` は JSON の重複キーを黙って後勝ちにするため [ADR-0014](0014-deterministic-checks-in-go.md) の原則に対する例外が残り、除外条件と依頼コメントの分類も `fixprguard` の Go コードと二重管理になる（同上）。
 
+### `/fixpr` を直接実行したときのガード（決定 1）
+
+-   確かめを足さず、残る危険として書く。
+    -   理由：chief が送る `/fixpr` が、ガードのない経路になる（[0143 要件定義書](../../tasks/0143_fixpr_routing/01_requirements.md)「要件定義の際に決めたこと（2026-12-01）」）。
+
 ## 結果
 
 本決定により、想定外の著者のスレッドの遮断と書き込み・変更範囲の多層防御を維持しつつ、CodeRabbit と Sourcery AI のスレッドを安全に自動処理できる。
@@ -113,3 +127,4 @@ GitHub App として入っている自動レビュアー（CodeRabbit・Sourcery
 - 2026-11-20 利用者のアカウントからの投稿で拒否するメンションと、`/runpr` が確かめる利用者以外のメンションを、`@codex` と `@coderabbitai` の 2 つにした。手動の PR レビューの依頼 `@coderabbitai review` だけがメンションを含む。信頼する自動レビュアーの一覧から `chatgpt-codex-connector` を外した（[0118 要件定義書](../../tasks/0118_codex_removal/01_requirements.md)「要件定義の際に決めたこと（2026-11-20）」）
 - 2026-11-23 信頼する自動レビュアーの一覧に `sourcery-ai` を加え、拒否するメンションと `/runpr` が確かめるメンションに `@sourcery-ai` と `@sourceryai` を加えて 4 つにし、`/runpr` のメンション検査から `sourcery-ai[bot]` の観測済みレビューガイドコメントを除外することにした（[0122 要件定義書](../../tasks/0122_sourcery_trusted_reviewer/01_requirements.md)「要件定義の際に決めたこと（2026-11-23）」）
 - 2026-11-24 `/runpr` のメンション検査を `gh api --paginate --jq` から厳格な JSON 検査を行う Go のサブコマンド `fixprguard mentions` へ移し、実際の PR の観測で新たに確認された `sourcery-ai[bot]` の 7 日間予算超過通知コメントも、1 行目の厳密な一致を条件に除外対象に加えることにした（[0122 設計書](../../tasks/0122_sourcery_trusted_reviewer/02_architecture.md)「設計の際に決めたこと（2026-11-24）」）
+- 2026-12-01 `/fixpr` を直接実行したときにも、`/runpr` と同じく interaction limits とメンションを確かめ、止まる結果のときは直さずに止まることにした。chief が `/fixpr` を単独で送るようになるためである（[0143 要件定義書](../../tasks/0143_fixpr_routing/01_requirements.md)「要件定義の際に決めたこと（2026-12-01）」）

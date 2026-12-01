@@ -255,7 +255,7 @@ prohibitions of this file and `AGENTS.md`, and copies no procedure.
 - `/weakreview [range | PR] [--no-fix | --fix]` - High-model review of a commit range: a correctness review and a weak-model failure review run on the harness's high-role model in one pass; by default it fixes the Critical and Major findings and commits the fixes on the current branch without pushing, and `--no-fix` only reports
 - `/fixpr [PR]` - Resolve unresolved PR review threads
 - `/mergepr [PR]` - Squash-merge a PR with a generated commit message and clean up its branch
-- `/crosscheck <command> <task>` - Run the cross-check partial review alone on the current task branch, for the PR kind `<command>` names (`mkreq`, `mkarch`, `mkplan`, `mkplan2`, `runplan`): origin/main's review records script decides whether it is needed and over which range, and the run triages, fixes, has the local CLI review see the fixes, and commits the record without pushing. It is how a branch Antigravity left at the handoff gets its heavy-role review
+- `/crosscheck <command> <task>` - Run the cross-check partial review alone on the current task branch, for the PR kind `<command>` names (`mkreq`, `mkarch`, `mkplan`, `mkplan2`, `runplan`): the decision tool built from origin/main decides whether it is needed and over which range, and the run triages, fixes, has the local CLI review see the fixes, and commits the record without pushing. It is how a branch Antigravity left at the handoff gets its heavy-role review
 - `/mergemain <PR>` - Merge `origin/main` into a PR's branch through `mergepr`, resolve allowed conflicts (`.md` files and protocol-number declarations), apply take-in rules, run checks, and push to the PR's head branch (or restore and report on stop)
 - `/japrose <file>` - Japanese prose-quality pass
 - `/mktrans README.md` - Carry `README.md` changes into `README.en.md` (the only translation pair)
@@ -313,8 +313,8 @@ reviewer's request comment
 ([pr-review-escalation.md](.claude/commands/_lib/pr-review-escalation.md)).
 For a change that falls only under the escalation's other criteria, the
 local review stands in when the branch's records show it saw every commit
-since the last completed review (`_lib/review-records.sh`, run from
-`origin/main`); otherwise the merge question recommends the PR review.
+since the last completed review (the `review-records` subcommand of the
+decision tool, built from `origin/main`: `_lib/decide-tool.md`); otherwise the merge question recommends the PR review.
 
 ### Extension Commands
 
@@ -766,6 +766,25 @@ its security rules in `docs/dev/security.md` §8.
   its `app` is read; a GraphQL failure is permanent only when every error
   matches the allowlists, and any other stays `call-failed`; standard error
   and an error's `message` are never read.
+  Exception: the decision tool (`internal/decide`, with the plan reading of
+  `internal/planmarker`) chooses behavior by inspecting the content of
+  commit messages, implementation plans, `_context.md`, git's output, the
+  argument files of `adr-candidates`, and ADR file names. Scope: the record
+  lines of the commit messages (the forms of `_lib/local-cli-review.md`,
+  `_lib/cross-check-review.md`, and `_lib/high-review.md`, "Record lines"),
+  the PR markers, implementation model requirement, and PR progress
+  checkboxes of a plan (`_context.md`, "PR marker conventions"), the
+  old-value table and the "Harness model mapping" table of `_context.md`,
+  the output of the git commands the subcommands run (`rev-list`,
+  `diff-tree`, `ls-files`, `ls-tree`, `cat-file`, and the like), the paths
+  `/fixpr` writes into the argument files, and the names of the ADR files;
+  this is the only place their content selects behavior, and a procedure
+  receives only the subcommand's output. Reason: these are values agents,
+  git, and humans write, external values the tool cannot express in a type,
+  and reading them is the decision itself. Boundary: an input of a form the
+  tool does not accept is a failure of the tool or the safe-side result its
+  contract defines (the comment at the top of each subcommand's source),
+  compared as bytes and never repaired.
 - **Enforce invariants with the type, not with convention**: if a value must pass
   validation before use (e.g. a video ID), make the compiler the thing that
   guarantees it — unexported fields plus a mandatory constructor — rather than
@@ -981,21 +1000,18 @@ See [Test Organization Guide](docs/dev/conventions/test_organization.md) for tes
 - `make test` needs `jq` on `PATH`: `TestFixprPhase6CountFilter` runs the
   `--jq` filter of `fixpr.md` Phase 6 with it, and fails instead of skipping
   when it is missing. The `doc-guard` CI job runs this test too.
-- `make test` needs bash 4 or later as the first `bash` on `PATH` (macOS's
-  `/bin/bash` is 3.2): `TestMarkerReadingMatchesDecisionScript` in
-  `internal/chief` runs `.claude/commands/_lib/high-review-decision.sh`, which
-  requires it, and fails instead of skipping when bash is missing or older.
-  The `doc-guard` CI job runs this test too, because `internal/chief` reads
-  `_context.md` and the plans' PR markers.
 - On macOS, `make test` needs a real git binary as the first `git` on `PATH`,
   not `/usr/bin/git`: that file is an xcrun stub that looks up the developer
   directory's git on every call, and the tests start tens of thousands of git
   processes, so it makes a local run about 30% slower.
   `TestGitIsNotXcrunStub` in `cmd/yt2column` fails while the stub is first.
-  A git hook, the pre-commit hook's `go test` (the same
-  `go test -tags test -race -v ./...` as `make test`) included, is not
-  affected: git puts its own exec-path, which holds the real binary, first on
-  `PATH` for a hook.
+  The pre-commit hook's `go test` (the same
+  `go test -tags test -race -v ./...` as `make test`) needs it too: git puts
+  its own exec-path first on `PATH` for a hook, but the hook runs `go test`
+  through `tools/without-git-exec-path.sh`, which takes that entry away, so
+  the tests see the `PATH` of the shell that ran `git commit` and the hook
+  reuses the test results `make test` cached in that shell (Go's test result
+  cache keys on `PATH`, which the tests that look up a command read).
   Put `$(xcode-select -p)/usr/bin` before `/usr/bin` on `PATH`; the names that
   directory shares with `/usr/bin` are xcrun stubs of the same binaries. Do not
   use a symbolic or hard link to the git binary instead: Apple's git derives
@@ -1121,22 +1137,6 @@ Only the conventions a linter does not check are worth stating:
   there, the kinds are not limited, because a task's check has to compare
   words, fragments, and sentences of a document, and limiting the kinds would
   keep the `data.json` file this extension exists to remove.
-- The same exception covers two scripts outside the guard tests and
-  `_checks/`: the high-model review's decision script
-  `.claude/commands/_lib/high-review-decision.sh` and the review records
-  script `.claude/commands/_lib/review-records.sh`. Scope: a literal that has
-  to equal a heading's text or a fixed part of it, a field label, a value
-  line's prefix, or a checkbox's text in an implementation plan (such as
-  `作成ポイント`, `**実装モデル要件**: `, `PR 構成`, and `PR を作成した`),
-  which the decision script reads to find the plan's implementation model
-  requirement and the records script reads to tell a commit that only marks
-  the plan's PR progress checkboxes. Comments, identifiers, the scripts'
-  arguments, and the literals of the lines they print stay English.
-  Reason: the plan is a Japanese document, so the literal has to equal its
-  text, as for a guard test; passing the labels in from an English command
-  document instead would make a mistyped label read as no value, which skips
-  the review, or as no checkbox, which makes every such commit look unseen.
-  Boundary: no other `.claude/commands/` script takes this exception.
 - The same exception covers `internal/planmarker`: a literal that has to equal
   a heading's text or a fixed part of it, a field label, a value line's prefix,
   or a checkbox's text in an implementation plan (such as `作成ポイント`,
@@ -1177,7 +1177,7 @@ Only the conventions a linter does not check are worth stating:
   `internal/chief/testdata/plans/` and `internal/chief/testdata/requirements/`,
   not Go literals. Reason: the plan and the requirements document are
   Japanese documents, so the literal has to equal their text, as for
-  `high-review-decision.sh`, whose reading the tool's must match for a plan.
+  `internal/planmarker`, whose reading the tool's must match for a plan.
 - The second exception, the status table exception: the chief tool prints
   its status table in Japanese, so the table's fixed words are Japanese
   literals. Scope: the literals of `internal/chief/table.go` that are the
@@ -1288,7 +1288,10 @@ for the agents that read it, and the Antigravity skill entries point here.
   up-to-date `main` checkout; ask the user to reinstall from the PR's branch
   only when that PR raises the tool's protocol number. The development exception and
   the details are in [Developer Tools](docs/dev/conventions/dev_tools.md),
-  Rule 5
+  Rule 5. A main-built tool (today `decide`) is not under this prohibition: a
+  procedure builds and runs it at every call through `origin/main`'s launcher
+  script, as `.claude/commands/_lib/decide-tool.md` says, and never from the
+  work tree
 - Creating, changing, or deleting a record tag (a ref under
   `refs/tags/task-number/` or `refs/tags/adr-number/`) other than through the
   two calls above, by `git push`, `gh api`, or any other means, requires the

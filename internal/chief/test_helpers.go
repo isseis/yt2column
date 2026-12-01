@@ -28,15 +28,13 @@ import (
 // by mistake finds nothing. The programs the tests run on purpose are
 // resolved first and reached only through testToolsDir.
 var (
-	// testToolsDir holds links to the programs a test runs on purpose (git
-	// and the utilities high-review-decision.sh uses), never herdr or gh.
+	// testToolsDir holds links to the programs a test runs on purpose (git),
+	// never herdr or gh.
 	testToolsDir string
-	// testBash is the bash found on PATH when the package started, or "".
-	testBash string
 )
 
 // testTools are the programs linked into testToolsDir.
-var testTools = []string{gitProgram, "env", "awk", "grep", "tr", "tail"}
+var testTools = []string{gitProgram}
 
 // isolateTestPath resolves the test programs, links them into a new
 // directory, and points PATH at another, empty directory. It returns the
@@ -59,9 +57,6 @@ func isolateTestPath() ([]string, error) {
 		if err := os.Symlink(path, filepath.Join(tools, name)); err != nil {
 			return dirs, err
 		}
-	}
-	if path, err := exec.LookPath("bash"); err == nil {
-		testBash = path
 	}
 	testToolsDir = tools
 	if err := os.Setenv("PATH", empty); err != nil {

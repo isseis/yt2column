@@ -591,28 +591,32 @@ posts a PR review request on its own.
   - **COVERAGE.** Run `git fetch origin main`. Read the PR's head with
     `gh pr view <number> --json headRefOid --jq .headRefOid` and compare it
     with `git rev-parse HEAD`. When they differ, COVERAGE is `PARTIAL`, and
-    the script below is not run. Otherwise run `origin/main`'s copy of the
-    review records script, never the work tree's, so a change on the branch
-    under review cannot change the decision. Run these three lines as
-    separate commands, writing the script to a new file in the scratchpad
-    (`<records-script>`), outside the work tree:
+    the decision tool below is not run. Otherwise run the decision tool
+    through `origin/main`'s copy of the launcher, which builds the tool from
+    that commit (`_lib/decide-tool.md`), never the work tree's, so a change
+    on the branch under review cannot change the decision. Run these three
+    lines as separate commands, writing the launcher to a new file in the
+    scratchpad (`<launcher>`), outside the work tree:
 
     ```bash
     git rev-parse --verify 'refs/remotes/origin/main^{commit}'
-    git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/review-records.sh > <records-script>
-    bash <records-script> coverage <LAST_REVIEWED> <HEAD> [<PLAN>]
+    git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
+    bash <launcher> --run <command-run> <origin-main-commit> review-records coverage <LAST_REVIEWED> <HEAD> [<PLAN>]
     ```
 
     `<origin-main-commit>` is the commit ID the first line printed.
     `<LAST_REVIEWED>` is LAST_REVIEWED's full ID, or `none`; `<HEAD>` is the
     head's full ID; `<PLAN>` is, for a plan PR (step 2), the task's
-    `03_implementation_plan.md`, and is left out for any other PR. COVERAGE is
+    `03_implementation_plan.md`, and is left out for any other PR. When the
+    third line exits `3` (a build failure), do not go on to the merge
+    question: stop, reporting as `_lib/decide-tool.md`, "A build failure",
+    says. Otherwise COVERAGE is
     the output's first line when the third line exits `0` and that line is
     `ALL` or `PARTIAL <n>`; it is `PARTIAL` (no count) when the first or
-    second line fails, the third exits with another status, or the first line
-    is of another form. Keep the output's first line, or that it failed, for
+    second line fails, the third exits with another status than `0` or `3`,
+    or the first line is of another form. Keep the output's first line, or that it failed, for
     step 4's summary, and for `PARTIAL <n>` the `<n>` lines after it, the
-    commits not known to be seen, for the report below. The script carries out
+    commits not known to be seen, for the report below. The tool carries out
     the reading of the seen-range lines (`_lib/local-cli-review.md`, "Reading
     the record lines").
   - **The recommendation.** Follow `.claude/commands/_lib/pr-review-escalation.md`
@@ -644,12 +648,12 @@ posts a PR review request on its own.
 
   Report the escalation file's reason, COVERAGE, the rule that decided, and the
   resulting recommendation (`PR レビュー` or `マージ`). When COVERAGE is
-  `PARTIAL <n>`, also report each commit the script listed, oldest first: its
-  ID and subject as the script printed them, the files it changes
+  `PARTIAL <n>`, also report each commit the tool listed, oldest first: its
+  ID and subject as the tool printed them, the files it changes
   (`git --no-replace-objects diff --ignore-submodules=none --stat <id>^1 <id>`),
   and one line, in your own words, of what it changes, read from
   `git --no-replace-objects diff --ignore-submodules=none <id>^1 <id>`, so
-  that, as in the script, no replace ref or submodule setting hides a change;
+  that, as in the tool, no replace ref or submodule setting hides a change;
   for a merge commit, say what the merged side brings in. The user reads these
   before answering the merge question, which shows only their count. Never post
   a PR review request here: carry the recommendation and its reason into step 4.
@@ -1147,7 +1151,7 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
        round's head, with the fetch and the `headRefOid` comparison:
        `ローカル CLI 済` for `ALL`, `ローカル CLI 未 <n> 件` for
        `PARTIAL <n>`, and `ローカル CLI 不明` for `PARTIAL` with no count
-       (the script failed, or the PR's head is not the local one). Its second
+       (the decision failed, or the PR's head is not the local one). Its second
        half is the record of the cross-check partial review made before the
        PR opened (`PR 前`: it did not see the changes after the PR opened),
        from the cross-check records (`Cross-check review:` lines and legacy

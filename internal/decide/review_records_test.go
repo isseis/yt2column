@@ -12,11 +12,9 @@ import (
 	"testing"
 )
 
-// The review-records cases the shell script's tables do not reach: the
-// tables of cmd/yt2column/review_records_test.go run every mode on both
-// review-records.sh and decide and compare their outputs, so these cases
-// cover only what the script does differently or what its tables hold no
-// input for.
+// The review-records cases the tables of cmd/yt2column/review_records_test.go
+// do not reach: those tables run every mode through decide.Run, so these
+// cases cover only what they hold no input for.
 
 // setupReviewRecordsRepo commits the plan and _context.md on main, points
 // refs/remotes/origin/main at it, and switches to the branch feature.
@@ -143,8 +141,8 @@ func TestReviewRecordsRawBytes(t *testing.T) {
 // TestReviewRecordsGitExit128IsContractFailure checks that a git step that
 // fails while a record line is checked fails the mode instead of reading as
 // a failed check. A seen line whose END is a commit with a missing parent
-// makes git merge-base --is-ancestor exit 128; review-records.sh ignores the
-// line and lists the commit as unseen, while decide fails closed.
+// makes git merge-base --is-ancestor exit 128, and decide fails closed instead
+// of ignoring the line and listing the commit as unseen.
 func TestReviewRecordsGitExit128IsContractFailure(t *testing.T) {
 	t.Parallel()
 	f, mb := setupReviewRecordsRepo(t, readTestdata(t, "markers_high.md"))

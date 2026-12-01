@@ -400,7 +400,7 @@ flowchart TD
 
 `TestArchitectureValuesMatchTool` は、3 つの値をそれぞれ見出しの節の中で探す。ほかの表や節にある同じ名前は読まない。`TestGuideProtocolMatchesTool` は、今と同じく chief_guide の全体から値の表を探す。出力の JSON の項目とフラグを照らすテストは置かない。それらの値は、本書を直す PR のレビューで読んで確かめる。
 
-**`make test` に要るもの。** chief のテストは、[CLAUDE.md](../../CLAUDE.md) の「Development Notes」に挙げた `jq` と bash 4 以上を要る。要るものそのものは、そこが持つ。
+**`make test` に要るもの。** chief のテストは、[CLAUDE.md](../../CLAUDE.md) の「Development Notes」に挙げた `jq` を要る。要るものそのものは、そこが持つ。
 
 ---
 

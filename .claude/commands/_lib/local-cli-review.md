@@ -328,9 +328,10 @@ of these prefixes.
   reads it.
 - A `Local CLI reviewed: <START12>..<END12> (coderabbit)` line names a seen range.
   It is neither a finding line nor an unreviewed range, and it does not
-  cancel a `not run` line. `runpr.md` step 3 reads it through
-  `.claude/commands/_lib/review-records.sh`, which decides whether the local
+  cancel a `not run` line. `runpr.md` step 3 reads it through the
+  `review-records` subcommand of the decision tool (`_lib/decide-tool.md`),
+  which decides whether the local
   CLI review saw every commit after the last completed manual PR review (or on
-  the branch before a PR opens); that script is
+  the branch before a PR opens); that subcommand is
   the executable form of this line's reading, and when they disagree, this
-  file is right and the script is fixed.
+  file is right and the tool is fixed.

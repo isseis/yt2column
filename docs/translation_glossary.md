@@ -138,6 +138,8 @@
 | 開発ツール | developer tool | `cmd/<名前>` と `internal/<名前>` の組で作る、開発手順のための Go 製 CLI ツール（実行コマンド・バイナリ）。製品のバイナリには入らない（`docs/dev/conventions/dev_tools.md`）。旧称: 開発の道具（ADR の経緯と終わったタスクの文書には、旧称が記録として残る） |
 | インストール型ツール | installed tool | 開発ツールのうち、利用者が `make install-<名前>` で `main` からローカルにインストールして使う CLI ツール。旧称: 入れる道具（ADR の経緯と終わったタスクの文書には、旧称が記録として残る） |
 | 都度ビルド型ツール | per-run tool | 開発ツールのうち、make のターゲットが実行のたびに一時ディレクトリへビルドして使う CLI ツール。旧称: そのつどビルドする道具（ADR の経緯と終わったタスクの文書には、旧称が記録として残る） |
+| main ビルド型ツール | main-built tool | 開発ツールのうち、手順が呼び出しのたびに、解決した `origin/main` のコミットから取り出した起動スクリプトで、同じコミットのツリーからビルドして走らせる CLI ツール（例: 判定のツール `decide`）。利用者はインストールせず、プロトコル番号を持たない（`docs/dev/conventions/dev_tools.md`） |
+| 起動スクリプト | launcher script | main ビルド型ツールを、解決した `origin/main` のコミットから取り出してビルドし、走らせるシェルスクリプト（`.claude/commands/_lib/decide-launcher.sh`）。判定はしない |
 | CI 専用ツール | CI tool | 開発ツールのうち、GitHub Actions ワークフロー内から `go run` で直接実行する CLI ツール（例: `ciskip`）。ローカルへのインストール（`make install-*`）やプロトコル番号の対象外 |
 | 区切りのブロック | fenced block | 信頼できないテキストを、実行ごとの乱数（nonce）を含む `BEGIN-UNTRUSTED-<nonce>` と `END-UNTRUSTED-<nonce>` の行で囲んだもの |
 | 指紋 | fingerprint | スレッドの ID と、コメントの ID・著者・時刻、コメントの数、続きのページの有無から作る識別子。コメントの追加・編集・削除で変わる |
@@ -200,6 +202,7 @@
 | 専用のタブ | dedicated tab | 一般の利用者向けの README で、ビューアのタブを指す言い方。「ビューア」の用語は README に出さない |
 | ハーネス | harness | 開発コマンドを実行するエージェント実行環境。本リポジトリでは Claude Code、Antigravity CLI（`agy`）、OpenCode を指す（0120 要件定義書 3.1） |
 | ハーネスのアダプタ | harness adapter | ハーネスごとの組み込みツール、モデルの固定と検証、スクラッチパッドの場所、シェル実行、サンドボックスと権限の規則の差分を定義する手順文書（`.claude/commands/_lib/harness-claude.md`・`harness-antigravity.md`）。入口は `_lib/harness.md` |
+| 実装モデル要件の区分 | implementation model tier | 計画書の `**実装モデル要件**` の値（`high`・`standard+high-review`・`low`）が表す、PR を実装し、そのレビューの指摘を直すモデルの区分（ADR-0042）。「段」とは書かない。`/fixpr` の送り先を決める PR の「振り分けの区分」（タスク 0143）とは別のものである |
 | 上位モデルのレビュー | high-model review | ハーネスの `high` 役割のモデルで行う、正しさのレビューと弱いモデルの失敗のレビューの組（`_lib/high-review.md`）。旧称: Opus のレビュー |
 | クロスチェックの部分レビュー | cross-check partial review | タスクの PR を開く前に、4 つの基準に当たる箇所に絞って行う部分レビュー（`_lib/cross-check-review.md`）。PR の種類に応じて、重い側の役割か軽い側の役割のモデルで行う。旧称: Fable の部分レビュー |
 | 重い側の役割（重い側） | heavy role | 要件・設計・3 文書の PR（`/mkreq`・`/mkarch`）のクロスチェックの部分レビューに使う役割 `cross-check`。Claude Code・Antigravity とも `fable` を割り当て、Antigravity からは起動しない（タスク 0131） |
