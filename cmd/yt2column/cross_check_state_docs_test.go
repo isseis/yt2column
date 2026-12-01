@@ -50,8 +50,8 @@ func TestCrossCheckStateCheckBlock(t *testing.T) {
 	if _, err := exec.LookPath("shasum"); err != nil {
 		t.Fatalf("shasum is not on PATH: %v", err)
 	}
-	section := requireSection(t, "cross-check-review.md", doctestutil.ReadDoc(t, crossCheckReviewPath), "## The state check")
-	blockLines, _ := codeTexts(section)
+	section := doctestutil.RequireSection(t, "cross-check-review.md", doctestutil.ReadDoc(t, crossCheckReviewPath), "## The state check")
+	blockLines, _ := doctestutil.CodeTexts(section)
 	script := filepath.Join(t.TempDir(), "state.sh")
 	if err := os.WriteFile(script, []byte(strings.Join(blockLines, "\n")+"\n"), 0o600); err != nil {
 		t.Fatal(err)

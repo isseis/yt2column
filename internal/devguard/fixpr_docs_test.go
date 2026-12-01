@@ -1,11 +1,10 @@
 //go:build test
 
-package main
+package devguard
 
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"os/exec"
 	"regexp"
 	"slices"
@@ -16,7 +15,7 @@ import (
 	"github.com/isseis/yt2column/internal/fixprguard"
 )
 
-// Paths from cmd/yt2column to the command documents these tests check.
+// Paths from this package to the command documents these tests check.
 const (
 	fixprPath              = "../../.claude/commands/fixpr.md"
 	runprPath              = "../../.claude/commands/runpr.md"
@@ -90,17 +89,6 @@ func contextRow(t *testing.T, name string) []string {
 	return nil
 }
 
-// requireSection returns the section of doc under heading, failing the test
-// when it is missing or empty.
-func requireSection(t *testing.T, name, doc, heading string) string {
-	t.Helper()
-	section := doctestutil.SectionByHeading(doc, heading)
-	if strings.TrimSpace(section) == "" {
-		t.Fatalf("%s has no section %q", name, heading)
-	}
-	return section
-}
-
 // requirePhrases fails t for each phrase the text does not contain, comparing
 // with whitespace runs folded.
 func requirePhrases(t *testing.T, where, text string, phrases ...string) {
@@ -139,12 +127,12 @@ func TestFixprDocContract(t *testing.T) {
 	t.Run("round_counting", func(t *testing.T) {
 		subject := "`" + commitSubjectTemplate(t) + "`"
 		for _, heading := range []string{fixprConvergence, fixprPhase4} {
-			requirePhrases(t, "fixpr.md "+heading, requireSection(t, "fixpr.md", doc, heading), subject)
+			requirePhrases(t, "fixpr.md "+heading, doctestutil.RequireSection(t, "fixpr.md", doc, heading), subject)
 		}
 	})
 
 	t.Run("out_of_scope_stop", func(t *testing.T) {
-		requirePhrases(t, "fixpr.md Phase 3.5", requireSection(t, "fixpr.md", doc, fixprPhase35),
+		requirePhrases(t, "fixpr.md Phase 3.5", doctestutil.RequireSection(t, "fixpr.md", doc, fixprPhase35),
 			"`"+fixprguard.StopDirtyWorkTree+"`",
 		)
 	})
@@ -157,10 +145,10 @@ func TestFixprDocContract(t *testing.T) {
 func TestRunprDocContract(t *testing.T) {
 	t.Parallel()
 	doc := doctestutil.ReadDoc(t, runprPath)
-	step3 := requireSection(t, "runpr.md", doc, runprStep3)
+	step3 := doctestutil.RequireSection(t, "runpr.md", doc, runprStep3)
 
 	t.Run("head_before_checkout", func(t *testing.T) {
-		step1 := requireSection(t, "runpr.md", doc, runprStep1)
+		step1 := doctestutil.RequireSection(t, "runpr.md", doc, runprStep1)
 		head := strings.Index(step1, "fixprguard head ")
 		limits := strings.Index(step1, "fixprguard interaction-limits ")
 		checkout := strings.Index(step1, "gh pr checkout")
@@ -282,7 +270,7 @@ func TestFixprguardCallSites(t *testing.T) {
 		{"runpr.md", runpr, runprStep4, "fixprguard reply "},
 		{"runpr.md", runpr, runprStep4, "fixprguard edit-pr "},
 	} {
-		if !strings.Contains(requireSection(t, tc.name, tc.doc, tc.heading), tc.call) {
+		if !strings.Contains(doctestutil.RequireSection(t, tc.name, tc.doc, tc.heading), tc.call) {
 			t.Errorf("%s %q does not call %q", tc.name, tc.heading, strings.TrimSpace(tc.call))
 		}
 	}
@@ -314,7 +302,7 @@ func TestFixprPhase6CountFilter(t *testing.T) {
 		t.Fatal("unsupported test environment: jq is not installed")
 	}
 	doc := doctestutil.ReadDoc(t, fixprPath)
-	section := requireSection(t, "fixpr.md", doc, fixprPhase6)
+	section := doctestutil.RequireSection(t, "fixpr.md", doc, fixprPhase6)
 	var filters []string
 	reads := 0
 	for line := range strings.Lines(doc) {
@@ -497,7 +485,7 @@ func checkContextReviewers(doc string) contextReviewers {
 			continue
 		}
 		for _, name := range []string{reviewerListRow, awaitedRow, requestRow, rejectedMentionsRow, oldReviewerRow} {
-			count[name] = append(count[name], tableRowsWithFirstCell(table, name)...)
+			count[name] = append(count[name], doctestutil.TableRowsWithFirstCell(table, name)...)
 		}
 	}
 	if len(count[reviewerListRow]) != 1 || len(count[rejectedMentionsRow]) != 1 ||
@@ -841,35 +829,11 @@ func TestRemovedCommandLiterals(t *testing.T) {
 		}
 	}
 	for _, heading := range []string{fixprPhase1, fixprPhase2, fixprPhase3, fixprPhase35, fixprPhase4, fixprPhase45, fixprPhase5, fixprPhase6} {
-		if strings.Contains(requireSection(t, "fixpr.md", fixpr, heading), "git push") {
+		if strings.Contains(doctestutil.RequireSection(t, "fixpr.md", fixpr, heading), "git push") {
 			t.Errorf("fixpr.md %q pushes with git push instead of fixprguard push or push-review", heading)
 		}
 	}
 }
-
-// procedureStep returns step n of a numbered procedure: from the line that
-// starts "<n>. **" up to the next line that starts a numbered bold step, or ""
-// when there is no such line.
-func procedureStep(doc string, n int) string {
-	start := fmt.Sprintf("%d. **", n)
-	var b strings.Builder
-	in := false
-	for line := range strings.Lines(doc) {
-		if numberedStep.MatchString(line) {
-			if in {
-				break
-			}
-			in = strings.HasPrefix(line, start)
-		}
-		if in {
-			b.WriteString(line)
-		}
-	}
-	return b.String()
-}
-
-// numberedStep matches the first line of a numbered bold step at column 0.
-var numberedStep = regexp.MustCompile(`^[0-9]+\. \*\*`)
 
 // TestLocalReviewGuard: the guard call at the trust boundary of fixpr.md
 // Phase 4.5 is wired in. local-cli-review.md declares a GUARD input, steps 1,
@@ -879,20 +843,20 @@ var numberedStep = regexp.MustCompile(`^[0-9]+\. \*\*`)
 func TestLocalReviewGuard(t *testing.T) {
 	t.Parallel()
 	review := doctestutil.ReadDoc(t, localReviewPath)
-	inputs := requireSection(t, "local-cli-review.md", review, "## Inputs the calling command must supply")
+	inputs := doctestutil.RequireSection(t, "local-cli-review.md", review, "## Inputs the calling command must supply")
 	if !strings.Contains("\n"+inputs, "\n- **GUARD**") {
 		t.Error("local-cli-review.md declares no **GUARD** input")
 	}
-	procedure := requireSection(t, "local-cli-review.md", review, "## Procedure")
+	procedure := doctestutil.RequireSection(t, "local-cli-review.md", review, "## Procedure")
 	for _, n := range []int{1, 5, 6, 7} {
-		step := procedureStep(procedure, n)
+		step := doctestutil.ProcedureStep(procedure, n)
 		if step == "" {
 			t.Errorf("local-cli-review.md has no step %d", n)
 		} else if !strings.Contains(step, "GUARD") {
 			t.Errorf("local-cli-review.md step %d does not run GUARD", n)
 		}
 	}
-	phase := flat(requireSection(t, "fixpr.md", doctestutil.ReadDoc(t, fixprPath), fixprPhase45))
+	phase := flat(doctestutil.RequireSection(t, "fixpr.md", doctestutil.ReadDoc(t, fixprPath), fixprPhase45))
 	// The value passed runs to the next bold input name.
 	_, after, ok := strings.Cut(phase, "**GUARD** = ")
 	value, _, _ := strings.Cut(after, "**")

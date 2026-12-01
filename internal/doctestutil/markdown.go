@@ -3,8 +3,11 @@
 package doctestutil
 
 import (
+	"fmt"
+	"regexp"
 	"slices"
 	"strings"
+	"testing"
 	"unicode"
 )
 
@@ -182,3 +185,38 @@ func FencedBlocks(doc string) []FencedBlock {
 	}
 	return blocks
 }
+
+// RequireSection returns the section of doc under heading, failing the test
+// when it is missing or empty.
+func RequireSection(t testing.TB, name, doc, heading string) string {
+	t.Helper()
+	section := SectionByHeading(doc, heading)
+	if strings.TrimSpace(section) == "" {
+		t.Fatalf("%s has no section %q", name, heading)
+	}
+	return section
+}
+
+// ProcedureStep returns step n of a numbered procedure: from the line that
+// starts "<n>. **" up to the next line that starts a numbered bold step, or ""
+// when there is no such line.
+func ProcedureStep(doc string, n int) string {
+	start := fmt.Sprintf("%d. **", n)
+	var b strings.Builder
+	in := false
+	for line := range strings.Lines(doc) {
+		if numberedStep.MatchString(line) {
+			if in {
+				break
+			}
+			in = strings.HasPrefix(line, start)
+		}
+		if in {
+			b.WriteString(line)
+		}
+	}
+	return b.String()
+}
+
+// numberedStep matches the first line of a numbered bold step at column 0.
+var numberedStep = regexp.MustCompile(`^[0-9]+\. \*\*`)

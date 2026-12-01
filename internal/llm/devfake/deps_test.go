@@ -9,7 +9,6 @@ import (
 
 	"github.com/isseis/yt2column/internal/godepstest"
 	"github.com/isseis/yt2column/internal/llm"
-	"github.com/isseis/yt2column/internal/privatefile"
 )
 
 // TestDependencies checks that the fake depends on no binary, not on
@@ -23,13 +22,14 @@ func TestDependencies(t *testing.T) {
 	if !ok {
 		t.Fatalf("llm package path %q does not end in /internal/llm; the cmd pattern below would name no package", llmPath)
 	}
-	// The package path comes from its type, so a rename cannot leave a
-	// pattern that names no package. This test package's imports are not
-	// in the listing: go list -deps runs without -test.
+	// The llm path comes from its type and the privatefile path from go
+	// list, so a rename cannot leave a pattern that names no package. This
+	// test package's imports are not in the listing: go list -deps runs
+	// without -test.
 	godepstest.Check(t, "./internal/llm/devfake",
 		[]string{llmPath},
 		[]string{
-			reflect.TypeFor[privatefile.UnsafeError]().PkgPath(),
+			godepstest.MustPackagePath(t, "./internal/privatefile"),
 			module + "/cmd/...",
 			"net",
 			"os/exec",

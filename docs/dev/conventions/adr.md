@@ -15,7 +15,7 @@ principle (a)); this convention is in English because agents follow it
 makes a PR write an ADR, and refers here for how. The index is
 [docs/dev/adr/README.md](../adr/README.md).
 
-`TestADRRecords` (`cmd/yt2column/adr_test.go`) reads the definitions in the
+`TestADRRecords` (`internal/devguard/adr_test.go`) reads the definitions in the
 "Template", "Status", and "Index" sections below and checks every ADR and the
 index against them. Keep each of those sections to the one code block or the
 one table it has, and keep their headings: the test looks them up by heading

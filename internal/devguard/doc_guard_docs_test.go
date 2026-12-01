@@ -1,6 +1,6 @@
 //go:build test
 
-package main
+package devguard
 
 import (
 	"strings"
@@ -9,7 +9,7 @@ import (
 	"github.com/isseis/yt2column/internal/doctestutil"
 )
 
-// Paths from cmd/yt2column to the procedure documents whose documentation
+// Paths from this package to the procedure documents whose documentation
 // guard command this task routes through the make target.
 const (
 	simpleProcessPath   = "../../.claude/commands/_lib/simple-process.md"
