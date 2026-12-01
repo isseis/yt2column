@@ -17,10 +17,11 @@
 -   head の木の計画書を読むときの大きさの上限の要否。
 -   PR マーカーのない計画書で、`origin/main` の計画書に `PR を作成した` の行がないことと、head の木の行の位置（`runplan.md` はチェックリストの節に書く）を確かめる方法（AC-06）。
 -   `origin/main` を取り直せていないことを、`chief detail` と `chief send` が知る方法（AC-11）。今の `chief` は、待ち受けのラウンドの `git fetch origin main` の失敗を要確認として扱う。
+-   1 回の区分と送り先の判定で読む `origin/main` の版をそろえる方法。計画書の値・PR マーカー・送り先の表を読む間に、ほかの fetch で `origin/main` が進むと、ある版の計画書の値と別の版の送り先の表の行を組み合わせた送り先を示すか送りうる。
 
-**理由:** 決定的な判定はエージェントに任せず、テストのある Go の開発ツールに置く（[ADR-0014](../../dev/adr/0014-deterministic-checks-in-go.md)）。案内と `chief` の区分が食い違うと、人が案内を見て選んだセッションと `chief` の送り先が変わる。
-**案:** 判定を Go の 1 か所に置き、`chief` と `/fixpr` の案内の両方がそれを使う。たとえば、`origin/main` から build する判定のツール `decide`（`internal/decide`、タスク 0137）にサブコマンドを足し、`chief` は同じパッケージの関数を呼ぶ。計画書の値と PR マーカーの読み方は、`internal/planmarker` と `internal/chief/task.go` の今の読み方（`readRequirement`・`ParsePlan`・`Plan.NextPR`）を使い回す。計画書の文字を照らす日本語のリテラルは、`CLAUDE.md` の「Go Idioms」のとおり `internal/planmarker` に置き、`internal/decide` には置かない。
-**関連:** AC-05〜AC-12・AC-30・AC-32
+**理由:** 決定的な判定はエージェントに任せず、テストのある Go の開発ツールに置く（[ADR-0014](../../dev/adr/0014-deterministic-checks-in-go.md)）。案内と `chief` の区分が食い違うと、人が案内を見て選んだセッションと `chief` の送り先が変わる。1 回の判定が `origin/main` の 2 つの版にまたがると、計画書と送り先の表のどの版にも当たらない送り先になりうる。
+**案:** 判定を Go の 1 か所に置き、`chief` と `/fixpr` の案内の両方がそれを使う。たとえば、`origin/main` から build する判定のツール `decide`（`internal/decide`、タスク 0137）にサブコマンドを足し、`chief` は同じパッケージの関数を呼ぶ。計画書の値と PR マーカーの読み方は、`internal/planmarker` と `internal/chief/task.go` の今の読み方（`readRequirement`・`ParsePlan`・`Plan.NextPR`）を使い回す。計画書の文字を照らす日本語のリテラルは、`CLAUDE.md` の「Go Idioms」のとおり `internal/planmarker` に置き、`internal/decide` には置かない。1 回の判定の初めに `origin/main` を 1 つのコミット ID に解決し、その判定で読む計画書・PR マーカー・送り先の表は、すべてそのコミットから読む。
+**関連:** AC-03・AC-05〜AC-12・AC-30・AC-32
 
 ## H-03: スレッドの状態を読む問い合わせと、その境界の実装
 
@@ -39,7 +40,7 @@
 
 **懸念:** AC-34 は、`/runpr` の中で走る `/fixpr` で案内を示さないことを求める。`/fixpr` が、自分が直接実行されたか `/runpr` から呼ばれたかを知る方法を決める必要がある。
 **理由:** 案内を示すかどうかで、`/fixpr` の動作を変えてはならない（AC-33）。呼び出し元の判定を誤ると、案内だけでなく AC-30a のガードも省かれうる。直接実行を `/runpr` の中の実行と誤って読まない形にする必要がある（ガードは、`/runpr` から呼ばれたという指示があるときだけ省き、指示がなければ行う）。省く指示が効くのは、その `/runpr` が走らせる 1 回の `/fixpr` だけで、同じセッションで後から直接実行した `/fixpr` には残らないようにする（AC-30b）。
-**案:** `/fixpr` の今の「Caller override」と同じく、`runpr.md` が `/fixpr` を走らせるときに、このセッションの指示として「`/runpr` から呼んでいる」ことを伝える。`/fixpr` の引数（PR 番号）は変えない。
+**案:** `/fixpr` の今の「Caller override」と同じく、`runpr.md` が `/fixpr` を走らせるときに、「`/runpr` から呼んでいる」ことを伝える指示を添える。ただし、この指示はその 1 回の `/fixpr` の呼び出しにだけ添え、その `/fixpr` が終わると効力を失うものとする（セッションの中に残る指示にはしない）。この指示を受け取っていない `/fixpr` は、同じセッションで前に `/runpr` が走っていても直接実行として扱い、AC-30a のガードを行い、案内を示す。`/fixpr` の引数（PR 番号）は変えない。
 **関連:** AC-30a・AC-30b・AC-33・AC-34・AC-37・AC-38
 
 ## H-05: `chief` のプロトコル番号
