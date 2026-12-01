@@ -74,8 +74,9 @@
     -   **採らなかった案:** `/runpr` と同じく約 30 秒ごとに約 15 分まで読み直す案。一時的な失敗で止まりにくくなるが、`chief` が送った pane が最大 15 分止まったままになり、手順も長くなる。
     -   **ADR の判断:** ADR なし。[ADR-0015](../../dev/adr/0015-untrusted-review-threads.md) の決定 1 は「`/runpr` が止まる結果のときは止まる」を持ち、読めないときに止まることはそれに含まれる。読み直すかどうかはタスクの中で閉じる。
 -   **決定 6. `chief` が送る `/fixpr` の定義の一致（設計のレビューの指摘の後に決めた）:**
-    -   **決定と理由:** `chief` は、定義の一致（H の `fixpr.md` と `runpr.md` が C と同じ）を満たすときだけ `/fixpr` を示し、送る直前にも確かめ直す。ガードの Phase 0 が使う `_context.md` の表（「PR reviewers」と「Rejected mentions」）は、C から読む。これは、pane のエージェントが worktree（PR のブランチ）の `fixpr.md` を読んで実行するので、ガードを足す前のブランチや、`fixpr.md` か `runpr.md` を書き換えたブランチに送ると、`chief` が送る `/fixpr` がガードのない経路になるためである。人が選んで送る `/mergemain` が、ブランチの `mergemain.md` が `origin/main` と同じときだけ送るのと同じ形である（`internal/chief/conflict.go:608-618`）。`_context.md` を条件に含めず、表を C から読むのは、`_context.md` を変える PR でも `chief` から送れるようにするためである。あわせて、ガードを足す PR を、`chief` が `/fixpr` を送る PR より先にマージする（8 章）。
+    -   **決定と理由:** `chief` は、定義の一致（H の `fixpr.md` と `runpr.md` が C と同じ）を満たすときだけ `/fixpr` を示し、送る直前にも確かめ直す。ガードの Phase 0 が使う `_context.md` の表（「PR reviewers」）は、C から読む。これは、pane のエージェントが worktree（PR のブランチ）の `fixpr.md` を読んで実行するので、ガードを足す前のブランチや、`fixpr.md` か `runpr.md` を書き換えたブランチに送ると、`chief` が送る `/fixpr` がガードのない経路になるためである。人が選んで送る `/mergemain` が、ブランチの `mergemain.md` が `origin/main` と同じときだけ送るのと同じ形である（`internal/chief/conflict.go:608-618`）。`_context.md` を条件に含めず、表を C から読むのは、`_context.md` を変える PR でも `chief` から送れるようにするためである。あわせて、ガードを足す PR を、`chief` が `/fixpr` を送る PR より先にマージする（8 章）。
     -   **採らなかった案:** `_context.md` の一致も条件にする案（`_context.md` を変える PR では `chief` から送れなくなる）。条件を足さずに危険を受け入れる案（要件書が退けた、ガードのない経路が残る）。
+    -   **残る危険（クロスチェックの指摘の後に決めた）:** 比べない `CLAUDE.md` や skill のファイルをブランチで書き換えてガードを外す経路は、`/mergemain` と同じく受け入れる。比べる範囲を `CLAUDE.md` と `.claude/`・`.agents/` の全体に広げる案は、開発ツールのタスクの PR の多くに `chief` から送れなくするので採らない（5.5）。
     -   **ADR の判断:** ADR-0046 を更新する（決定 4「chief が送る `/fixpr` は、PR の head の `fixpr.md` と `runpr.md` が `origin/main` と同じときだけ示して送る」）。`chief` が送る条件と、開発ツールの信頼の境界の前提を変えるためである。
 
 ### 1.3. なぜ今の仕組みでは足りないか
@@ -480,10 +481,10 @@ flowchart LR
 
 `internal/fixprroute` は、すべての git の呼び出しの引数と上限を自分で決め、`GitRunner` に渡す。結果が利用者の git の設定に左右されないように、引数で振る舞いを固定する。
 
--   **引数で固定するもの:** rename の検出を切る（`--no-renames`）、外部の diff と変換を使わない（`--no-ext-diff`・`--no-textconv`）、パスを NUL で区切る（`-z`）、パスの指定を glob として読む（`:(glob)`）、検索を固定文字列にする（`git grep -F`）、相対パスにしない（`--no-relative`）。`chief` と `decide` の口の環境が違っても（`decide` は利用者の大域の設定を切り、`chief` は切らない）、これらの振る舞いは同じになる。
+-   **引数で固定するもの:** replace ref を使わない（大域の選択肢 `--no-replace-objects`）、rename の検出を切る（`--no-renames`）、外部の diff と変換を使わない（`--no-ext-diff`・`--no-textconv`）、パスを NUL で区切る（`-z`）、パスの指定を glob として読む（`:(glob)`）、検索を固定文字列にする（`git grep -F`）、相対パスにしない（`--no-relative`）。`chief` と `decide` の口の環境が違っても（`decide` は利用者の大域の設定を切り、`chief` は切らない）、これらの振る舞いは同じになる。
 -   **読む量の上限:** 上限を超えた読み取りは読み切らずに、区分を決めない（`UndecidedTooLarge`）。上限で切った結果で判定しない。
-    -   計画書 1 つ: 1 MiB。`main` の最も大きい計画書は約 160 KB である（`docs/tasks/0065_adr_remaining/03_implementation_plan.md`、`fde12bd3`）。H の計画書はブランチで書き換えられる信頼できない入力なので、上限を置く。C の計画書にも同じ上限を当てる。
-    -   `_context.md`: 1 MiB。
+    -   計画書 1 つ: 1 MiB。`main` の最も大きい計画書は約 167 KB である（`docs/tasks/0137_decision_script_language/03_implementation_plan.md`、`fde12bd3`）。H の計画書はブランチで書き換えられる信頼できない入力なので、上限を置く。C の計画書にも同じ上限を当てる。
+    -   `_context.md`: 1 MiB。`fde12bd3` で約 30 KB であり、計画書と同じ上限で足りる。
     -   変更の一覧と、URL を含む計画書の一覧: 4 MiB。件数では切らない（AC-05 の「件数で切った一覧を使わない」）。4 MiB は、`chief` の今の外部コマンドの出力の上限（`internal/chief/runner.go:52`）と同じで、NUL で区切ったパスで数万件に当たる。
 -   **時間の上限:** 1 回の git の呼び出しの時間の上限は、口の実装が持つ。`chief` は今の上限（`internal/chief/runner.go:39`）を使い、`decide` は 0137 の起動スクリプトの守りの中で走る。時間切れは `UndecidedGit` になる。
 
@@ -597,6 +598,7 @@ query($owner: String!, $repo: String!, $n: Int!, $after: String) {
 
 -   **ページの数の上限:** 20 ページ（2000 スレッド）とする。`fixprguard list` の上限（`internal/fixprguard/threads.go:17-24` の `maxListThreads`）と同じで、それより多いスレッドの PR では、`/fixpr` も `/runpr` もすべてを処理できないためである。上限までに `hasNextPage` が偽にならなければ、読めないものとする。
 -   **同じカーソル:** 前のページと同じ `endCursor` が返ったときは、読めないものとする（同じページを読み続けないため）。
+-   **全体の時間:** すべてのページを読む時間に、全体で 60 秒の上限を置き、超えたら読めないものとする。1 ページごとの上限（`gh` の呼び出しの今の上限）だけでは、20 ページで 10 分になり、`chief detail` を走らせる時間の上限（3.6.1）に収まらず、`chief send` では workspace の排他を持ったまま待つことになるためである。
 -   **数え方:** すべてのページを読み終えてから、`isResolved` が偽のものを数える。途中のページで読めなくなったら、それまでの数を使わない。
 -   **出力:** スレッドの状態から出力に含めるのは、未解決のスレッドの数と、読めたかどうか（読めないときは理由の種類）だけである（AC-27）。
 
@@ -624,7 +626,7 @@ query($owner: String!, $repo: String!, $n: Int!, $after: String) {
 10. Claude Code の送り先では、会話が消えるかを、コンフリクトの項目と同じ判定（3.8 の条件の側の `LaterInput` が `LaterInputAfter` か `LaterInputNoTaskInput`。`internal/chief/conflict.go:406`）で決める。
 11. 以上から `/fixpr` の提案を作る。
 
--   **時間:** `chief detail` は fetch・`gh pr view`・`gh pr checks`・スレッドの状態のページを順に読むので、今より長くかかる。fetch は今の上限（`internal/chief/runner.go:41` の `gitFetchTimeout`）で切れ、ほかの読み取りも今の上限で切れる。`chief.md` は、`chief detail` を、これらの上限の和より長い時間の上限で走らせる（今は上限を指定していない。`.claude/commands/chief.md:355`）。
+-   **時間:** `chief detail` は fetch・`gh pr view`・`gh pr checks`・スレッドの状態のページを順に読むので、今より長くかかる。fetch は今の上限（`internal/chief/runner.go:41` の `gitFetchTimeout`）で切れ、ほかの読み取りも今の上限で切れる。`chief.md` は、`chief detail` を、これらの上限の和（fetch の 120 秒、スレッドの状態の全体の 60 秒、ほかの読み取りの上限）より長い時間の上限で走らせる。この和は、前景のコマンドの時間の上限の最大（10 分）に収まる（今は上限を指定していない。`.claude/commands/chief.md:355`）。
 -   **fetch の重なり:** 待ち受けの `tick` や別の `send` と fetch が重なり、ref の lock で失敗したときは、`fetch_failed` で区分を決めない。人は、項目をもう一度選び直せばよい。理由を分けて示すことはしない（失敗の原因は fetch の標準エラーにしかなく、それを読んで振る舞いを選ばないため）。
 
 #### 3.6.2. 提案を示す条件
@@ -643,13 +645,13 @@ query($owner: String!, $repo: String!, $n: Int!, $after: String) {
 
 -   区分が決まらないときも、未解決のスレッドの数と、読めなかったものを示す。どれか 1 つの条件を満たさないときに、ほかの項目の読み取りをやめない（今の詳細と同じく、読めた項目は示す）。
 -   区分と送り先は、提案を送れないときにも示す（AC-13）。人が送り先の正しさを確かめられるようにするためである。
--   **対処を示す理由:** `head_mismatch`（worktree が PR の head に追いついていない。たとえば GitHub の画面で提案を取り込んだ後）、`definition_differs`（ブランチが `fixpr.md` か `runpr.md` を変えたか、`main` を取り込んでいない）、`base_not_main`（ベースが `main` でない PR）では、`chief.md` が人に対処を示す。`head_mismatch` では worktree を PR の head に合わせること、`definition_differs` では `main` を取り込むこと、`base_not_main` では `chief` から送れないことを示し、どの場合も pane で `/fixpr` を打てることを添える（3.11）。
+-   **対処を示す理由:** `head_mismatch`（worktree が PR の head に追いついていない。たとえば GitHub の画面で提案を取り込んだ後）、`definition_differs`（ブランチが `fixpr.md` か `runpr.md` を変えたか、`main` を取り込んでいない）、`base_not_main`（ベースが `main` でない PR）では、`chief.md` が人に対処を示す。`head_mismatch` では worktree を PR の head に合わせること、`definition_differs` と `definition_missing` では `main` を取り込むこと、`base_not_main` では `chief` から送れないことを示す。`head_mismatch` と `base_not_main` では、pane で `/fixpr` を打てることも添える。`definition_differs` と `definition_missing` では添えない。ブランチの `fixpr.md` がガードを持たないおそれがあり、`chief` が送らないのと同じ理由で、`main` を取り込む前に打つと、ガードのない `/fixpr` が走りうるためである（3.11）。
 
 #### 3.6.3. 定義の一致（決定 6）
 
--   **確かめること:** H の `.claude/commands/fixpr.md` と `.claude/commands/runpr.md` を、それぞれ C の同じパスのファイルとバイト列で比べる。どちらかが違えば `definition_differs`、どちらかが H か C にないか読めなければ `definition_missing` とし、提案を送れないものにする。理由の名前は、人が選んで送る `/mergemain` の定義の確かめ（`internal/chief/conflict.go:159-160,608-618`）と同じにする。読み方も同じく、git の木から読み、作業ツリーのファイルは読まない。
+-   **確かめること:** H の `.claude/commands/fixpr.md` と `.claude/commands/runpr.md` を、それぞれ C の同じパスのファイルとバイト列で比べる。どちらかが違えば `definition_differs`、どちらかが H か C にないか読めなければ `definition_missing` とし、提案を送れないものにする。理由の名前は、人が選んで送る `/mergemain` の定義の確かめ（`internal/chief/conflict.go:159-160,608-618`）と同じにする。読み方も同じく、git の木から読み、作業ツリーのファイルは読まない。区分の判定と同じく、replace ref を使わずに読む（3.1.4）。
 -   **比べるファイルを 2 つにする理由:** ガードの手順は `fixpr.md` の Phase 0 にあり、Phase 0 は `runpr.md` の step 1 と step 3 の該当箇所を名前で参照する（3.9.2）。この 2 つが C と同じなら、pane のエージェントが読むガードの手順は `main` のものである。
--   **`_context.md` を比べない理由:** Phase 0 が `_context.md` から読む表（「PR reviewers」と「Rejected mentions」）は、`git show <C>:.claude/commands/_context.md` で C から読む（3.9.2）。そのため、ブランチの `_context.md` はガードの値を変えない。`_context.md` を条件に含めると、`_context.md` を変える PR では `chief` から `/fixpr` を送れなくなる。
+-   **`_context.md` を比べない理由:** Phase 0 が `_context.md` から読む表（「PR reviewers」）は、`git show <C>:.claude/commands/_context.md` で C から読む（3.9.2）。そのため、ブランチの `_context.md` は Phase 0 の確かめの値を変えない。ただし、`fixpr.md` の今の手順が作業ツリーの `_context.md` から作る値（`begin` に渡す「Automated reviewer list」と、`<mention-check>` の「Rejected mentions」）は、ブランチの値のままである（5.5）。`_context.md` を条件に含めると、`_context.md` を変える PR では `chief` から `/fixpr` を送れなくなる。
 -   **ほかの参照先:** `fixpr.md` が読むほかのファイル（`_lib/harness*.md` など）は比べない。ガードの判定（止まるか）はこれらにはなく、`fixprguard` の出力と `fixpr.md` の Phase 0 の規則で決まるためである。残る危険は 5.5 にある。
 
 #### 3.6.4. 項目の ID
@@ -750,12 +752,12 @@ query($owner: String!, $repo: String!, $n: Int!, $after: String) {
 | 位置 | 何をするか | 止まるか |
 |---|---|---|
 | Phase 0（新、Phase 1 の前） | PR を 1 回だけ解き、`git fetch origin main` の後に C を解き、ガードの 2 つの確かめを行う | ガードが止まる結果なら止まる |
-| Phase 1（今のまま） | `git fetch origin main`、`fixprguard begin`、PR の種類 | 今のまま |
+| Phase 1 | `git fetch origin main`、`fixprguard begin`、PR の種類。直接実行では、Phase 0 が解いた番号を `begin` に明示して渡し、ほかは今のまま | 今のまま |
 | Phase 1 の案内（新、PR の種類を決めた後、`processCount` を見る前） | 案内を示す | 止まらない |
 | Phase 1 の残りと Phase 2 以後 | 今のまま | 今のまま |
 
 -   **Phase 0 の順:**
-    1.  `gh pr view [<引数の番号>] --json number,url,headRefOid,headRefName,baseRefName` を、スクラッチパッドのファイルに書く。引数がないときは、今の `begin` と同じく今のブランチの PR を解く。番号は、そのファイルから読む（`gh` を呼び直さない）。読めなければ止まる（ガードを確かめられないため）。以後、`fixprguard interaction-limits`・`fixprguard mentions`・`fixprguard begin` に、この番号を明示して渡す。3 つが別々に PR を解いて、違う PR を確かめることを防ぐためである。
+    1.  引数があるときは、今の Phase 1 と同じ規則で確かめ、10 進の PR 番号でなければ（URL やブランチ）「No PR found」と報告して、`gh` を呼ばずに止まる。`gh pr view [<引数の番号>] --json number,url,headRefOid,headRefName,baseRefName` を、スクラッチパッドのファイルに書く。引数がないときは、今の `begin` と同じく今のブランチの PR を解く。番号は、そのファイルから読む（`gh` を呼び直さない）。読めなければ止まる（ガードを確かめられないため）。以後、`fixprguard interaction-limits`・`fixprguard mentions`・`fixprguard begin` に、この番号を明示して渡す。3 つが別々に PR を解いて、違う PR を確かめることを防ぐためである。
     2.  `fixprguard interaction-limits --protocol 9 <番号>` を 1 回読む。結果の扱いは `runpr.md` の step 1 の表（`.claude/commands/runpr.md:244-266`）と同じで、`fixpr.md` は表を写さず、その表を名前で参照する。`/runpr` が止まる状態（制限なし・弱い・確かめられない・制限より前の PR）では止まる。
     3.  `fixprguard mentions --protocol 9 --observed-bot … --request … <番号>` を 1 回読む。`--observed-bot` と `--request` は、C の `_context.md`（`git show <C>:.claude/commands/_context.md`。C は、5 の fetch の後に `git rev-parse --verify 'refs/remotes/origin/main^{commit}'` で得る）の「PR reviewers」の表から作る。`byUser`・`byBot` の扱いは `runpr.md` の step 3 の「Reading the PR」と「Mentions by other accounts」（`.claude/commands/runpr.md:444-496`）を名前で参照する。違うのは、`call-failed` を読み直さずに止まること（決定 5）だけである。利用者以外の人のメンションがあれば、`url` だけを示して止まる。`byBot` のメンションは、`/runpr` と同じく `select-question` で続けるかを尋ねる。
     4.  止まるときは、スレッドを読まず（`begin` を呼ばず）、何も直さず、返信もせず、理由を示す（AC-30a）。
@@ -766,6 +768,7 @@ query($owner: String!, $repo: String!, $n: Int!, $after: String) {
     3.  プランの PR では、読んだ値を示す。区分を決めないときは、理由を示す。`decide` の呼び出しが失敗したとき（終了コード `1`・`2`・`3`）は、判定できないことを示す。終了コード `3` では、`decide-tool.md` の対処の行も示す（3.3.2）。
     4.  セッションのモデルとの照らし合わせ（AC-31）は次のとおりである。
         -   **Claude Code:** 推奨のモデルと、セッションのモデルの ID を比べ、合っているかを示す。比べる照合パターンは、C の `_context.md` の「Harness model mapping」の `(Claude Code, <役割>)` の行のものである。役割は、推奨のモデルが `opus` のとき `high`、`sonnet` のとき `standard` とする（表の一意な鍵は Harness と Role の組で、`opus` は `high` と `cross-check-light` の 2 行にあるため）。照合のしかたは `harness-claude.md` の「pinned-worker」の照合と同じ（正規表現にしない）である。
+        -   **推奨のエージェントが違うとき:** 推奨の行のエージェントがセッションのハーネスと違う（たとえば Claude Code のセッションで、推奨が `fixpr-low` の OpenCode）ときは、モデルを比べず、推奨のエージェントとモデルが違うことを示す。
         -   **OpenCode:** 確かめられないことを示す。
         -   **Antigravity:** 送り先の表に行がないので、「Harness model mapping」の `Antigravity` の行のモデルを推奨として示す。区分が `low` のときは `low` の役割、ほかの区分のときは `high` の役割の行である（`/runplan` の案内と同じ。`.claude/commands/_context.md` の「PR marker conventions」の 5）。確かめられないことも示す。
     5.  どの結果でも止まらず、Phase 1 の残り（`processCount` の確かめ）へ進む。処理するスレッド・トリアージ・修正・push・返信は、案内がないときと同じである（AC-33）。
@@ -1007,7 +1010,8 @@ flowchart LR
 ### 5.5. 残る危険
 
 -   **偽の `PR を作成した` の行（受け入れる）:** 文書の PR やその他の PR になるはずの PR が、C の次の PR マーカーの下に偽の行を足したとき、または同じタスクで後の PR が行を次の PR マーカーへ移したとき、区分は C の次の PR マーカーの値（たとえば `low`）になりうる。そのとき直しは軽いモデルで行われ、送り先が Anthropic のサービスから OpenCode を通した DeepSeek のサービスに変わる。ブランチに書き込める者が偽の記録を書いたときだけ起こり、害は今の `/runpr` がすべての PR の直しで行っていることと同じである（要件書 4.2、ADR-0046 の「結果」の「モデルと送り先」）。起きたときは、送信の記録の根拠（3.7.3）から、どの行で区分が決まったかを確かめられる。
--   **定義の一致の外のファイル:** 定義の一致は `fixpr.md` と `runpr.md` だけを比べる。`fixpr.md` が読むほかのファイル（`_lib/harness*.md` など）をブランチで書き換えても、ガードの判定は変わらないが、たとえば `select-question` の実装の書き換えで `byBot` のメンションの問いを人に見せずに進めることはありうる。ブランチに書き込める者だけが起こせ、今の `/runpr` も同じファイルをブランチから読むので、受け入れる。
+-   **定義の一致の外のファイル（受け入れる）:** 定義の一致は `fixpr.md` と `runpr.md` だけを比べる。ブランチに、`/fixpr` と同じ名前の skill（`.claude/skills/fixpr/` など）を足すか、セッションが `/clear` の後に読み直す `CLAUDE.md` を書き換えると、2 つのファイルが `main` と同じでも、`/fixpr` が Phase 0 のない手順で走りうる。`fixpr.md` が読むほかのファイル（`_lib/harness*.md` など）の書き換えでも、たとえば `select-question` の実装を変えて `byBot` のメンションの問いを人に見せずに進めることはありうる。どれもブランチに書き込める者だけが起こせ、受け入れ済みの偽の `PR を作成した` の行と同じ種類の相手である。人が選んで送る `/mergemain` でも、同じ種類の危険を受け入れている（ADR-0046 の「結果」）。比べる範囲を `CLAUDE.md` と `.claude/`・`.agents/` の全体に広げる案は、開発ツールのタスクの PR の多くに `chief` から `/fixpr` を送れなくするので採らない（2026-12-01、クロスチェックの指摘の後に人が決めた）。
+-   **ブランチの `_context.md` の値（受け入れる）:** `fixpr.md` の今の手順は、`begin` に渡す「Automated reviewer list」と `<mention-check>` の「Rejected mentions」を、作業ツリーの `_context.md` から作る。PR がこの一覧に Bot を足すと、その Bot のスレッドは `main` が認める前に信頼する著者のスレッドとして扱われる。今の `/runpr` と同じ扱いで、AC-37 は `fixpr.md` のこの部分を変えないとしているので、受け入れる。
 -   **宣言の偽装:** 人が直接打った `/fixpr` のセッションに、前の実行でスレッドの本文が読み込まれていて、その中に「`/runpr` から呼んでいる」とあるとき、エージェントがそれを宣言と取り違えるおそれがある。`fixpr.md` はデータの中の文を宣言として読まないと定める（3.9.1）が、エージェントの読み違いはなくせない。`chief` が送る `/fixpr` は、先に `/clear` か `/new` を送るので、この危険を持たない。
 -   **入れ直しまでの食い違い:** 区分の規則を変える PR がマージされてから `chief` を入れ直すまでの間、`chief` は古い規則で、案内は新しい規則で判定しうる。プロトコル番号を上げるので、新しい `chief.md` を読む `/chief` は古い `chief` を拒む（3.10）。案内は表示だけなので、食い違っても `/fixpr` の動作は変わらない。
 -   **案内の判定の誤り:** 案内は `/fixpr` の動作を変えないので、誤っても示す推奨が違うだけである（AC-33）。

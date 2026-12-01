@@ -283,7 +283,7 @@ chief は人の代わりに判断せず、人が選んだ答えと決まった�
 
 ### 4. chief が送る `/fixpr` は、PR の head の `fixpr.md` と `runpr.md` が `origin/main` と同じときだけ示して送る（論点 9）
 
--   **選んだもの：** chief は、PR の head のコミットの `.claude/commands/fixpr.md` と `.claude/commands/runpr.md` が、それぞれ `origin/main` の同じパスのファイルとバイト列まで一致するときだけ `/fixpr` を示し、送る直前にも確かめ直す。違うか読めなければ、人に理由と対処を示して送らない。`/fixpr` のガードが読む `_context.md` の表（PR reviewers と Rejected mentions）は、ブランチではなく `origin/main` から読むので、`_context.md` は比べない。ガードを足す PR は、chief が `/fixpr` を送る PR より先にマージする。仕様は [0143 設計書](../../tasks/0143_fixpr_routing/02_architecture.md) の 3.6.3 と 3.9.2 にある。
+-   **選んだもの：** chief は、PR の head のコミットの `.claude/commands/fixpr.md` と `.claude/commands/runpr.md` が、それぞれ `origin/main` の同じパスのファイルとバイト列まで一致するときだけ `/fixpr` を示し、送る直前にも確かめ直す。違うか読めなければ、人に理由と対処を示して送らない。`/fixpr` のガードが読む `_context.md` の表（PR reviewers）は、ブランチではなく `origin/main` から読むので、`_context.md` は比べない。ガードを足す PR は、chief が `/fixpr` を送る PR より先にマージする。仕様は [0143 設計書](../../tasks/0143_fixpr_routing/02_architecture.md) の 3.6.3 と 3.9.2 にある。
 -   **理由：** pane のエージェントは worktree（PR のブランチ）の `fixpr.md` を読んで実行するので、ガードを足す前のブランチや、`fixpr.md` か、それが参照する `runpr.md` の確かめの手順を書き換えたブランチに送ると、chief が送る `/fixpr` がガードのない経路になるためである。人が選んで送る `/mergemain` が、ブランチの `mergemain.md` が `origin/main` と同じときだけ送るのと同じ形である。`_context.md` を比べないのは、`_context.md` を変える PR でも chief から送れるようにするためである（[0143 設計書](../../tasks/0143_fixpr_routing/02_architecture.md)「設計の際に決めたこと（2026-12-01）」）。
 
 ## 採らなかった案
@@ -631,6 +631,9 @@ chief は人の代わりに判断せず、人が選んだ答えと決まった�
 
 -   リポジトリのコードとレビューのスレッドが DeepSeek のサービスへ送られる。`low`（旧 `sonnet`）の PR は上位モデルのレビューを受けないので、Flash の実装の誤りは、`/runplan` の中のレビューとローカルの CLI レビュー（および利用者が選んだときの手動の PR レビュー。[ADR-0013](0013-review-setup.md)）で見つける。
 -   偽の `PR を作成した` の行を足すか移した PR は、区分が `origin/main` の次の PR マーカーの値になりうる。そのとき、直しは軽いモデルで行われうる。ブランチに書き込める者（エージェントか、書き込み権限のある人）が、誤ってか意図して偽の記録を書いたときだけ起こる。害は、直しが軽いモデルで行われ、リポジトリのコードとレビューのスレッドの送り先が Anthropic のサービスから OpenCode を通した DeepSeek のサービスに変わることに限られる。これは、今の `/runpr` がすべての PR の直しで行っていることと同じである（決定 1）。
+-   PR の head の `fixpr.md` か `runpr.md` が `origin/main` と違うブランチには、`main` を取り込むまで chief から `/fixpr` を送れない。`main` でどちらかのファイルが変わると、開いているすべてのブランチがそうなり、どちらかを変える PR もそうなる（決定 4）。
+-   定義の一致で比べないファイル（`/fixpr` と同じ名前の skill、`CLAUDE.md`、`fixpr.md` が読むほかの手順の文書）をブランチで書き換えると、chief が送る `/fixpr` がガードのない手順で走りうる。ブランチに書き込める者だけが起こせ、`/mergemain` と同じ種類の危険として受け入れる。比べる範囲を広げると、開発ツールのタスクの PR の多くに chief から送れなくなる（[0143 設計書](../../tasks/0143_fixpr_routing/02_architecture.md) の 5.5）。
+-   区分の規則（`internal/fixprroute`）を変える後の PR は、chief のプロトコル番号を上げる。入れ直すまでの間、chief と案内の区分は食い違いうる（決定 3）。
 -   `low` の PR への `/fixpr` も、リポジトリのコードとレビューのスレッドを DeepSeek のサービスへ送る。ほかの区分の `/fixpr` は Claude Code を通して Anthropic のサービスへ送る。chief は、レビューのスレッドの状態を読むために、GitHub の API の読み取りを 1 つ増やす。
 
 ### 外の道具の形への依存
