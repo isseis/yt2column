@@ -13,8 +13,10 @@
 //
 //	names   each pair of the merge-base matches exactly one pair of the head:
 //	        a function the table moves, the same name in its new directory;
-//	        any other, the same pair. Pairs the head adds are listed, not
-//	        failed.
+//	        any other, the same pair. The paired functions also have the same
+//	        build constraint (their files' //go:build expressions) and the
+//	        same signature, so the head runs them as the merge-base did.
+//	        Pairs the head adds are listed, not failed.
 //	bodies  the body of each moved function at the head equals its body at
 //	        the merge-base after the allowed changes are applied to the latter:
 //	        the helper renames, the field renames, and the relative path
@@ -46,6 +48,8 @@ import (
 
 type fn struct {
 	dir, name string
+	build     string // the file's //go:build expression, "" when it has none
+	signature string // the printed function type
 	body      string // the printed body, comments left out
 	decl      *ast.FuncDecl
 	fset      *token.FileSet
@@ -100,6 +104,10 @@ func main() {
 		}
 		a := byKey[key][0]
 		byKey[key] = byKey[key][1:]
+		if a.build != b.build || a.signature != b.signature {
+			fmt.Printf("names: %s %s -> %s runs differently: build %q -> %q, signature %q -> %q\n", b.dir, b.name, dir, b.build, a.build, b.signature, a.signature)
+			namesOK = false
+		}
 		if dir == b.dir {
 			continue
 		}
@@ -195,17 +203,26 @@ func listFuncs(rev string) ([]*fn, error) {
 		if err != nil {
 			return nil, err
 		}
-		if include, err := included(af); err != nil {
+		expr, err := buildExpr(af)
+		if err != nil {
 			return nil, fmt.Errorf("%s: %w", f.path, err)
-		} else if !include {
+		}
+		if !included(expr) {
 			continue
+		}
+		build := ""
+		if expr != nil {
+			build = expr.String()
 		}
 		for _, d := range af.Decls {
 			fd, ok := d.(*ast.FuncDecl)
 			if !ok || fd.Recv != nil || !strings.HasPrefix(fd.Name.Name, "Test") {
 				continue
 			}
-			funcs = append(funcs, &fn{dir: path.Dir(f.path), name: fd.Name.Name, body: print(fset, fd.Body), decl: fd, fset: fset})
+			funcs = append(funcs, &fn{
+				dir: path.Dir(f.path), name: fd.Name.Name, build: build,
+				signature: strings.TrimSuffix(print(fset, fd.Type), "\n"), body: print(fset, fd.Body), decl: fd, fset: fset,
+			})
 		}
 	}
 	return funcs, nil
@@ -222,10 +239,8 @@ func ignored(p string) bool {
 	return false
 }
 
-// included reports whether the file's //go:build line is satisfied by some
-// combination of the tags test, race, and integration on darwin, linux, or
-// js/wasm.
-func included(f *ast.File) (bool, error) {
+// buildExpr returns the file's //go:build expression, or nil when it has none.
+func buildExpr(f *ast.File) (constraint.Expr, error) {
 	var expr constraint.Expr
 	for _, cg := range f.Comments {
 		if cg.Pos() > f.Package {
@@ -235,14 +250,21 @@ func included(f *ast.File) (bool, error) {
 			if constraint.IsGoBuild(c.Text) {
 				e, err := constraint.Parse(c.Text)
 				if err != nil {
-					return false, err
+					return nil, err
 				}
 				expr = e
 			}
 		}
 	}
+	return expr, nil
+}
+
+// included reports whether the build expression (nil for none) is satisfied
+// by some combination of the tags test, race, and integration on darwin,
+// linux, or js/wasm.
+func included(expr constraint.Expr) bool {
 	if expr == nil {
-		return true, nil
+		return true
 	}
 	for _, goos := range []string{"darwin", "linux", "js"} {
 		for mask := 0; mask < 8; mask++ {
@@ -258,11 +280,11 @@ func included(f *ast.File) (bool, error) {
 				}
 			}
 			if expr.Eval(func(tag string) bool { return tags[tag] }) {
-				return true, nil
+				return true
 			}
 		}
 	}
-	return false, nil
+	return false
 }
 
 func print(fset *token.FileSet, n ast.Node) string {
@@ -274,33 +296,20 @@ func print(fset *token.FileSet, n ast.Node) string {
 }
 
 // normalize returns the merge-base body of f with the allowed changes applied.
+// One visitor handles every depth: a plain identifier is renamed by renames, a
+// selector's name and a composite literal's identifier key by the function's
+// fieldRenames (never a plain identifier), and a string literal by
+// relativePaths.
 func normalize(f *fn) string {
 	fields := fieldRenames[f.name]
-	// renameIdents renames a plain identifier by renames, and a selector's
-	// name by fields; it is an ast.Inspect visitor for the subtrees below.
-	var renameIdents func(n ast.Node) bool
-	renameIdents = func(n ast.Node) bool {
-		switch n := n.(type) {
-		case *ast.Ident:
-			if to, ok := renames[n.Name]; ok {
-				n.Name = to
-			}
-		case *ast.SelectorExpr:
-			if to, ok := fields[n.Sel.Name]; ok {
-				n.Sel.Name = to
-			}
-			ast.Inspect(n.X, renameIdents)
-			return false
-		}
-		return true
-	}
-	ast.Inspect(f.decl.Body, func(n ast.Node) bool {
+	var visit func(n ast.Node) bool
+	visit = func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.SelectorExpr:
 			if to, ok := fields[n.Sel.Name]; ok {
 				n.Sel.Name = to
 			}
-			ast.Inspect(n.X, renameIdents)
+			ast.Inspect(n.X, visit)
 			return false
 		case *ast.KeyValueExpr:
 			if id, ok := n.Key.(*ast.Ident); ok {
@@ -308,9 +317,9 @@ func normalize(f *fn) string {
 					id.Name = to
 				}
 			} else {
-				ast.Inspect(n.Key, renameIdents)
+				ast.Inspect(n.Key, visit)
 			}
-			ast.Inspect(n.Value, renameIdents)
+			ast.Inspect(n.Value, visit)
 			return false
 		case *ast.BasicLit:
 			if n.Kind == token.STRING {
@@ -319,10 +328,13 @@ func normalize(f *fn) string {
 				}
 			}
 		case *ast.Ident:
-			renameIdents(n)
+			if to, ok := renames[n.Name]; ok {
+				n.Name = to
+			}
 		}
 		return true
-	})
+	}
+	ast.Inspect(f.decl.Body, visit)
 	return print(f.fset, f.decl.Body)
 }
 

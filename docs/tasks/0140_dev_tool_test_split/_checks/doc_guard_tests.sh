@@ -12,7 +12,8 @@
 # Checks (name them as arguments):
 #   kept        every test doc-guard ran at the merge-base, except the script
 #               tests of cmd/yt2column (scriptTests below), is a test of some
-#               package of the head's DOC_GUARD_PKGS
+#               package of the head's DOC_GUARD_PKGS; a name several packages
+#               share has at least as many tests of that name at the head
 #   no_scripts  the head's DOC_GUARD_PKGS does not hold ./internal/devscripts,
 #               and none of its packages holds a script test
 #
@@ -71,13 +72,24 @@ for c in "$@"; do
 	failed=0
 	case $c in
 	kept)
+		# Names are compared across packages (a test may move), so a name
+		# several packages share must keep at least as many occurrences.
+		: >"$tmp/base.kept" || exit 2
 		while read -r pkg name; do
 			if [ "$pkg" = ./cmd/yt2column ] && isScript "$name"; then continue; fi
-			if ! awk -v n="$name" '$2 == n { found = 1 } END { exit !found }' "$tmp/head.tests"; then
-				echo "missing: $pkg $name"
-				failed=1
-			fi
+			printf '%s %s\n' "$pkg" "$name" >>"$tmp/base.kept" || exit 2
 		done <"$tmp/base.tests"
+		awk '
+			FNR == NR { head[$2]++; next }
+			{ base[$2]++; where[$2] = where[$2] " " $1 }
+			END {
+				for (n in base) if (head[n] + 0 < base[n]) {
+					printf "missing: %s (%d at the merge-base:%s; %d at the head)\n", n, base[n], where[n], head[n] + 0
+					bad = 1
+				}
+				exit bad
+			}' "$tmp/head.tests" "$tmp/base.kept" | sort
+		case ${PIPESTATUS[0]} in 0) ;; 1) failed=1 ;; *) exit 2 ;; esac
 		;;
 	no_scripts)
 		if grep -qx './internal/devscripts' "$tmp/head.pkgs"; then

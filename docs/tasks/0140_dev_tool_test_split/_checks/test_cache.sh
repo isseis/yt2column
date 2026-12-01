@@ -37,15 +37,28 @@ cp -p "$probe" "$tmp/probe.orig" || exit 2
 trap 'if cp -p "$tmp/probe.orig" "$probe"; then rm -rf "$tmp"; else echo "ERROR: could not restore $probe; its original is $tmp/probe.orig" >&2; exit 2; fi' EXIT
 trap 'exit 2' INT TERM HUP
 
-writer=$(go list -tags test ./internal/writer) || exit 2
+# one <package> prints the import path of the one package the argument names,
+# or fails when it names none or more than one (a pattern such as ./x/...).
+one() {
+	local out
+	out=$(go list -tags test "$1" 2>/dev/null) || { echo "ERROR: go list $1 failed" >&2; return 2; }
+	case $out in
+	"" | *$'\n'* | *[[:space:]]*) echo "ERROR: $1 does not name exactly one package" | cat -v >&2; return 2 ;;
+	esac
+	printf '%s\n' "$out"
+}
+
+writer=$(one ./internal/writer) || exit 2
 paths=()
 for p in "$@"; do
-	path=$(go list -tags test "$p") || { echo "ERROR: go list $p failed" >&2; exit 2; }
+	path=$(one "$p") || exit 2
 	paths+=("$path")
 done
 
-# result <log> <import path> prints the package's result line of the log.
-result() { grep -E "^(ok|FAIL|---)[[:space:]]+$2([[:space:]]|$)" "$1" | grep -v '^---' | tail -1; }
+# result <log> <import path> prints the package's last result line of the log:
+# an "ok" or "FAIL" line whose second field is the import path, compared as a
+# fixed string.
+result() { awk -v p="$2" '($1 == "ok" || $1 == "FAIL") && $2 == p { line = $0 } END { if (line != "") print line }' "$1"; }
 
 go test -tags test -race -v ./... >"$tmp/run1.log" 2>&1
 for path in "${paths[@]}"; do

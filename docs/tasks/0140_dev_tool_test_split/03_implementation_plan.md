@@ -943,7 +943,7 @@
   - **写す関数:** `test_helpers.go` の `allowlistedEnv`・`childEnvAllowlist`・`requireSerial`・`serialEnv`（`internal/devguard` へ）。`localReviewStep7`（`internal/devguard` へ）。中身は、`doctestutil.RequireSection` と `doctestutil.ProcedureStep` に文書のパスと手順の番号を渡すだけの 3 行で、手順を読む処理は `internal/doctestutil` にある。
   - 写したものは `internal/devguard/helpers_test.go` に置いた。
 
-  **一時スクリプトが使う一覧:** 行き先の表は `_checks/testmap/table.go` の `moves`、スクリプトのテストの一覧は `_checks/doc_guard_tests.sh` の `scriptTests`、補助の名前の対応は `_checks/testmap/table.go` の `renames`・`fieldRenames`・`rootArgument` にある。相対パスの文字列の対応（`relativePaths`）は空である。新しいパッケージは `cmd/yt2column` と同じ深さにあるためである。
+  **一時スクリプトが使う一覧:** 行き先の表は `_checks/testmap/table.go` の `moves`、スクリプトのテストの一覧は `_checks/doc_guard_tests.sh` の `scriptTests`、補助の名前の対応は `_checks/testmap/table.go` の `renames`・`fieldRenames` にある。相対パスの文字列の対応（`relativePaths`）は空である。新しいパッケージは `cmd/yt2column` と同じ深さにあるためである。
 
   **#1208（タスク 0141）:** `origin/main` にあるのは 0141 の要件定義書だけで、`cmd/yt2column` のテストに触れるコミットはない（`git log origin/main -- cmd/yt2column/`）。
 
