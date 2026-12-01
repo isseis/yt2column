@@ -401,7 +401,7 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
 - [ ] PR を作成した
 - [ ] PR がマージされた
 - [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
@@ -774,7 +774,7 @@
     PASS always_jobs
     PASS make_test
     ```
-  - **PR-4:** merge-base `8331213751b3a7bf5c8b529a45b698dbc4ede6e6`、head `523b4589b342d70de53dbd6f8a7f261b9bbb46f8`、終了コード `0`。
+  - **PR-4:** merge-base `8331213751b3a7bf5c8b529a45b698dbc4ede6e6`、head `012ff10ad5f4b776fc145f33193e8fda174580d8`、終了コード `0`。
 
     ```text
     PASS ext_job
@@ -792,7 +792,7 @@
     PASS names
     PASS bodies
     ```
-  - **PR-4:** `go run ./docs/tasks/0140_dev_tool_test_split/_checks/testmap 4 <merge-base> <head>`、merge-base `8331213751b3a7bf5c8b529a45b698dbc4ede6e6`、head `523b4589b342d70de53dbd6f8a7f261b9bbb46f8`、終了コード `0`。`added:` の行は、PR-4 で足した `internal/devscripts` の `TestMain` である（設計書 3.7 の `TestMain` の項）。
+  - **PR-4:** `go run ./docs/tasks/0140_dev_tool_test_split/_checks/testmap 4 <merge-base> <head>`、merge-base `8331213751b3a7bf5c8b529a45b698dbc4ede6e6`、head `012ff10ad5f4b776fc145f33193e8fda174580d8`、終了コード `0`。`added:` の行は、PR-4 で足した `internal/devscripts` の `TestMain` である（設計書 3.7 の `TestMain` の項）。
 
     ```text
     added: internal/devscripts TestMain
@@ -807,7 +807,7 @@
     PASS kept
     doc-guard tests: 742 at the merge-base, 843 at the head
     ```
-  - **PR-4:** `kept`、merge-base `8331213751b3a7bf5c8b529a45b698dbc4ede6e6`、head `523b4589b342d70de53dbd6f8a7f261b9bbb46f8`、終了コード `0`。
+  - **PR-4:** `kept`、merge-base `8331213751b3a7bf5c8b529a45b698dbc4ede6e6`、head `012ff10ad5f4b776fc145f33193e8fda174580d8`、終了コード `0`。
 
     ```text
     PASS kept
@@ -842,7 +842,7 @@
   - `bodies`: `internal/devguard/docpaths_test.go` の `TestInstructionDocsIncludeSkills` のエラーの文を変えた head。`bodies: cmd/yt2column TestInstructionDocsIncludeSkills -> internal/devguard differs after the allowed changes`、`FAIL bodies`、終了コード `1`。
 - **実行の記録:**
   - **PR-3:** `535eb6dd1d29afa6c02d03f0424b155275f1d69d` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-23・AC-27 にある。
-  - **PR-4:** `523b4589b342d70de53dbd6f8a7f261b9bbb46f8` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-23・AC-27 にある。
+  - **PR-4:** `012ff10ad5f4b776fc145f33193e8fda174580d8` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-23・AC-27 にある。
 
 **2. `_checks/doc_guard_tests.sh`**
 
@@ -862,7 +862,7 @@
   - `no_scripts`: `535eb6dd` 自身を head にした。`DOC_GUARD_PKGS` の `./cmd/yt2column` にまだスクリプトのテストがあるので、19 個の `script test in doc-guard:` の行、`FAIL no_scripts`、終了コード `1`。
 - **実行の記録:**
   - **PR-3:** `kept` を `535eb6dd1d29afa6c02d03f0424b155275f1d69d` で走らせ、通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-26 にある。
-  - **PR-4:** `kept` を `523b4589b342d70de53dbd6f8a7f261b9bbb46f8` で走らせ、通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-26 にある。
+  - **PR-4:** `kept` を `012ff10ad5f4b776fc145f33193e8fda174580d8` で走らせ、通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-26 にある。
 
 **3. `_checks/unchanged.sh`**
 
@@ -880,7 +880,7 @@
   - `make_test`: `test` のレシピの `-race` を除いた `Makefile`。`FAIL make_test`、終了コード `1`。レシピの最後に空行とコマンドを 1 つ足した `Makefile` でも `FAIL make_test`、終了コード `1`。次のターゲット `test-ci` の前のコメントだけを変えた `Makefile` では、4 つとも `PASS`、終了コード `0`。
 - **実行の記録:**
   - **PR-3:** `535eb6dd1d29afa6c02d03f0424b155275f1d69d` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-10・AC-14・AC-18・AC-30 にある。
-  - **PR-4:** `523b4589b342d70de53dbd6f8a7f261b9bbb46f8` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-10・AC-14・AC-18・AC-30 にある。
+  - **PR-4:** `012ff10ad5f4b776fc145f33193e8fda174580d8` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-10・AC-14・AC-18・AC-30 にある。
 
 **4. `_checks/ciskipdecl/main.go`**
 
@@ -914,7 +914,7 @@
     ok  	github.com/isseis/yt2column/internal/devguard	(cached)
     PASS cached
     ```
-  - **PR-4:** `523b4589b342d70de53dbd6f8a7f261b9bbb46f8` で `test_cache.sh ./internal/devscripts` を走らせ、通った（終了コード `0`。作業ツリーはきれいに戻った）。
+  - **PR-4:** `012ff10ad5f4b776fc145f33193e8fda174580d8` で `test_cache.sh ./internal/devscripts` を走らせ、通った（終了コード `0`。作業ツリーはきれいに戻った）。
 
     ```text
     ok  	github.com/isseis/yt2column/internal/devscripts	(cached)
@@ -984,7 +984,7 @@
   **網の守り:** `internal/devguard` には要らない。移したテストの子のプロセスには、`cmd/yt2column` の `TestMain` が閉じたループバックに向けた代理の変数が渡っていたが、`internal/devguard` では開発者の環境の値が渡る。その子のうち `go` を起こすもの（`make deadcode` の `go list` など）が読むのは、外のモジュールを要しないモジュール（このリポジトリの `go.mod` と一時的なフィクスチャ）か、偽のコマンドなので、閉じた代理は網を止める役を負っていなかった。`cmd/yt2column/main_test.go` の守りは、本物の DeepSeek のクライアントに届いたテストを網に出さずに失敗させるものである。`internal/devguard` のテストは LLM のクライアントを取り込まず、起こす子のプロセス（`git`・`make`・`jq`・`deadcode`・`sh`）も HTTP の代理を使わない。`internal/devscripts` も同じく、起こすのは `git`・`bash`・`go` だけで、LLM のクライアントを取り込まないので要らない。
 - **ステップ 3-8・4-3（AC-24 の途中の確かめ）:**
   - **ステップ 3-8（`2d68d3fc`）:** 製品側だけのパッケージを、製品側の起点（`ProductRoots` をホストで、`ProductWasmRoots` を `GOOS=js GOARCH=wasm` で）の `go list -tags test -deps` から、開発側の起点（`DevCommands` と `./internal/devguard`）の `go list -tags test -deps` を除いて求めた（37 個）。`go list -tags test -deps -test ./internal/devguard` のモジュールの中のパッケージ（`internal/cmdrunner`・`internal/cmdrunner/testutil`・`internal/doctestutil`・`internal/fixprguard`・`internal/fixprguard/fixprguardtest`・`internal/ghci`・`internal/godepstest`・`internal/strictjson`・`internal/tasknaming` と自身）との共通部分は空だった。
-  - **ステップ 4-3（`523b4589`）:** 同じ方法で、製品側だけのパッケージ 37 個を求めた（起点は `DevCommands` と `./internal/devguard`・`./internal/devscripts`）。`go list -tags test -deps -test ./internal/devscripts` のモジュールの中のパッケージ（`internal/cmdrunner`・`internal/decide`・`internal/doctestutil`・`internal/godepstest`・`internal/planmarker`・`internal/snapshottest`・`internal/tasknaming` と自身）との共通部分は空だった。
+  - **ステップ 4-3（`012ff10a`）:** 同じ方法で、製品側だけのパッケージ 37 個を求めた（起点は `DevCommands` と `./internal/devguard`・`./internal/devscripts`）。`go list -tags test -deps -test ./internal/devscripts` のモジュールの中のパッケージ（`internal/cmdrunner`・`internal/decide`・`internal/doctestutil`・`internal/godepstest`・`internal/planmarker`・`internal/snapshottest`・`internal/tasknaming` と自身）との共通部分は空だった。
 - **ステップ 7-1（共有のパッケージの値）:** （`/runplan` が記入）
 - **ステップ 7-3（付録 A.2、CI のログ、AC-40）:** （`/runplan` が記入）
 
