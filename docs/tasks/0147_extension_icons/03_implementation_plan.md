@@ -46,15 +46,15 @@
   - `internal/pipeline/pipeline_test.go:632-671` の `TestPackageReferenceListsPackages` と `docs/dev/conventions/package_reference.md:5-6` は、新しいパッケージを追加するコミットと同じコミットで `package_reference.md` に行を足すことを求める。
   - `docs/dev/conventions/dev_tools.md:20-23`（「Kinds of tools」の `per-run tool` 段落）が都度ビルド型ツールの一覧であり、Rule 5 の `### Per-run tools`（`161-163`）は一覧を持たない。
   - `cmd/yt2column/devbuild_docs_test.go`・`extension/test/jobCodes.test.ts`・`extension/test/manifest.test.ts:141-151` が `docs/dev/guides/development.md` の変数表・ジョブ記録の表・最小 Chrome 版を読む。これらは変更しない。
-- **Chrome の起動スイッチ（外部前提の検証元: Chromium ソース `headless/app/headless_shell_switches.cc` および Chrome for Testing 公式文書）:**
-  - 設計書 3.3 節の 6 つの性質に対応するスイッチは次の組とする。`chrome-headless-shell` は `--headless` をエラーなく受理する。
+- **Chrome の起動スイッチ（外部前提: Chromium ソースの `headless/app/headless_shell_switches.cc` およびブラウザ層スイッチ定義・Chrome for Testing 文書に基づく候補。手元の `chrome-headless-shell` での受理・挙動と `file://` URL 復号は未実測であり、ステップ 1-1 の実装前ゲートで確かめる）:**
+  - 設計書 3.3 節の 6 つの性質に対応するスイッチは次の組とする（ステップ 1-1 で `chrome-headless-shell` の実際の受理と副作用なしを確認する）。
     - ヘッドレス・倍率・寸法・出力: `--headless`、`--force-device-scale-factor=1`、`--window-size=<N>,<N>`、`--screenshot=<出力パス>`
     - 透明背景・スクロールバー非表示: `--default-background-color=00000000`、`--hide-scrollbars`
     - 色プロファイル固定: `--force-color-profile=srgb`
     - 一時プロファイル・初回画面・拡張・同期の抑止: `--user-data-dir=<一時プロファイル>`、`--no-first-run`、`--no-default-browser-check`、`--disable-extensions`、`--disable-sync`
     - バックグラウンド通信・更新・クラッシュ報告の抑止: `--disable-background-networking`、`--disable-component-update`、`--disable-crash-reporter`
-    - macOS キーチェーン抑止: `--use-mock-keychain`、`--password-store=basic`
-  - 末尾の位置引数には、`url.URL{Scheme: "file", Path: <一時 HTML の絶対パス>}` で組み立てた `file://` URL を渡す（空白や `#`・`?`・`%` を含む一時ディレクトリでも壊れないようにするため）。
+    - OS のキーチェーン・秘密ストア抑止: `--use-mock-keychain`（macOS）、`--password-store=basic`（Linux）
+  - 末尾の位置引数には、`url.URL{Scheme: "file", Path: <一時 HTML の絶対パス>}` で組み立てた `file://` URL を渡す（Go の `url.URL` が空白や `#`・`?`・`%` をパーセント符号化することを前提とし、Chrome での読み込みもステップ 1-1 で確かめる）。
 - **元の SVG の幾何値と外形の地の色の検証点（issue #1161 の合意したプロトタイプ SVG、設計書 3.3 節・3.4 節）:**
   - `viewBox="0 0 128 128" width="128" height="128"` とし、外形（`id="ground"`）はプロトタイプを中心 `(64, 64)` から 120/112 倍に拡大して `stroke="#FFFFFF" stroke-width="8"` を付ける。
     - 公開用（`release.svg`）: `<rect id="ground" x="4" y="4" width="120" height="120" rx="25.7143" .../>`（`rx` は `24 × 120 / 112 = 180 / 7`）
@@ -85,8 +85,8 @@
   - 理由: 設計書 3.3 節の「点の位置は計画で決め、`viewBox` の座標で宣言する」に従い、16×16 を含む全サイズで他要素や縁取りのアンチエイリアシングに掛からない点を数値で確定するため。あわせて中の 10 要素の幾何属性も 1.1 節に転記し、フェーズ 2 の実装時にネットワークアクセスを不要にした。
   - 人が選んだ。ADR の判断: なし（本タスク内で閉じる検査定数の決め方のため）。
 - **`diff` 検証（AC-03・AC-18・AC-23）の方式:** 3 つとも「記録した差分の読み取り（recorded diff reading）」にする。
-  - 理由: AC-03 は約 12 行の追加、AC-18 は空差分、AC-23 は `development.md` の 1 箇所周辺への 40〜60 行程度の変更見込みであり、`_checks/` スクリプトより変更規模に見合うため（[ADR-0056](../../dev/adr/0056-checks-script-proportion.md)）。実装時に `development.md` の差分が想定を超えて大きいときは、`requirements_process.md` §4 に従いスクリプトへ切り替える。
-  - 人が選んだ。ADR の判断: なし（既存の規約と ADR-0056 の枠内での選択のため）。
+  - 理由: AC-03 は約 12 行の追加、AC-18 は空差分、AC-23 は `development.md` の 1 箇所周辺への 40〜60 行程度の変更見込みであり、`_checks/` スクリプトより変更規模に見合うため（[ADR-0016](../../dev/adr/0016-document-test-policy.md)）。`requirements_process.md` §4「Recorded diff reading」は文書の小さな差分を想定した記載だが、AC-03（`manifest.json`）と AC-18（依存定義 4 ファイル）は差分が極めて小さいため本タスクでは記録した差分の読み取りを選ぶ。PR レビューで異議がある場合、または実装時に `development.md` の差分が想定を超えて大きいときは、`requirements_process.md` §4 に従い `_checks/` スクリプトへ切り替える。
+  - 人が選んだ。ADR の判断: なし（本タスク限りの検証方式の選択であり、規約自体は変更しないため）。
 - **実装 PR の分割構成:** 4 PR 構成（フェーズ 1 を PR-1、フェーズ 2 を部品・SVG の PR-2 と PNG の生成とビルド・成果物の検査への組み込みの PR-3 に分割、フェーズ 3 を PR-4）とする。
   - 理由: フェーズ 2 に新規 PNG パーサ（`png.ts`）・SVG 検証テストと、`make icons` の実行とビルド・成果物の検査への組み込みが同居して規模が大きくなるため、前半（`chrome-headless-shell` 不要、`自動送信: auto`）と後半（`make icons` 実行が必要、`自動送信: hold`）に分けてレビュー負荷を下げる。どの PR も単独でグリーンゲート（`_context.md` の "Green gate" 参照）と `make ext-check` を通せる。
   - 人が選んだ。ADR の判断: なし（本タスク内の実装分割順であり、他タスクを縛らないため）。
@@ -133,7 +133,7 @@
 - **変更するファイル:** `Makefile`、`cmd/yt2column/makefile_test.go`、`CLAUDE.md`、`docs/dev/conventions/dev_tools.md`
 - **作業内容:**
   - [ ] `Makefile` の `.PHONY` に `icons` を加え、`icons` ターゲットを実装する（`CHROME` を環境変数・コマンド行のどちらでも受け取り、未設定または空なら案内を出して失敗させ、値をレシピ文字列に展開せず引用して渡し、`COVERAGE_COMPARE_GOENV` 相当の環境で一時ディレクトリへビルド・実行し、シグナル転送と終了時の一時ディレクトリ削除を行う。設計書 3.3 節）。
-  - [ ] `cmd/yt2column/makefile_test.go` に `TestIconsRecipe` と `TestIconsRecipeForwardsSignal` を追加し、偽 `go` を使って `CHROME` 未設定・空文字列の拒否、環境変数・コマンド行の両経路、値渡し（シェル構文展開の抑止と `make -n` に値が出ないこと）、ビルド環境、シグナル転送、一時ディレクトリ削除を確かめる（`TestIconsRecipeForwardsSignal` では子プロセス・待機スタブの起動直後に `t.Cleanup` で停止を登録する）。あわせて `doctestutil` で `CLAUDE.md` の `### Extension Commands` への記載を確かめる `TestIconsDocumented` を追加する。
+  - [ ] `cmd/yt2column/makefile_test.go` に `TestIconsRecipe` と `TestIconsRecipeForwardsSignal` を追加し、偽 `go` を使って `CHROME` 未設定・空文字列の拒否、環境変数・コマンド行の両経路、値渡し（シェル構文展開の抑止と `make -n` に値が出ないこと）、ビルド環境、シグナル転送、一時ディレクトリ削除を確かめる（`TestIconsRecipeForwardsSignal` では子プロセス・待機スタブの起動直後に `t.Cleanup` で停止を登録する）。
   - [ ] `CLAUDE.md` の `### Extension Commands` に `make icons CHROME=<path>`（エージェントは利用者の承認を得て実行する旨を含む）を、`docs/dev/conventions/dev_tools.md:20-23`（「Kinds of tools」の `per-run tool` 段落）に `make icons` を追加する（AC-25）。
   - [ ] AC-18 の差分記録（PR-1 分）を §7 に記入し、壊し確認の結果をコミットメッセージに記録する。
 - **完了条件:** `make test`・`make lint`・`make deadcode`・`make doc-guard` がすべて通ること。
@@ -220,7 +220,7 @@
 - **作業内容:**
   - [ ] PR-3 の `/runplan 0147` は対話セッションで開始する（`make icons` の実行には利用者の承認と手元の `chrome-headless-shell` のパスが要るため、`自動送信: hold` とする）。利用者の承認を得て（または事前に利用者が手元で実行して）`make icons CHROME=<chrome-headless-shell の絶対パス>` により公開用・開発用の PNG 計 8 枚と `extension/icons/SHA256SUMS` を生成する（AC-24）。
   - [ ] `extension/test/iconRecord.test.ts` を作成し、設計書 3.6 節の全条件（書式・重複パス禁止・置き場所の未記録 `.svg`/`.png` 検出・欠損検出・SHA-256 照合・`build-variant.ts` とのパス集合一致）を確かめる（AC-15・AC-17）。壊した記録・欠損・余剰ファイルに対する失敗も一時ツリーまたは関数単位で確かめる。
-  - [ ] 8 枚の PNG、`SHA256SUMS`、`iconRecord.test.ts` を同一コミットに入れる（設計書 8 章）。
+  - [ ] ここではまだコミットせず、ステップ 2-6 の変更とまとめて同一コミットに入れる（設計書 8 章の同じコミットに入れる組をそのまま守るため）。
 - **完了条件:** `make ext-check`（`iconRecord.test.ts` を含む）が通ること。
 
 #### ステップ 2-6: manifest・ビルド・成果物の検査の更新、既存テスト更新、および ADR-0026 の部分更新
@@ -231,8 +231,8 @@
   - [ ] `extension/scripts/build.ts` の開発用のビルド分岐（`build.ts:270-281`）で、`iconReplacements("dev")` の各ファイルを上書きコピーする。
   - [ ] `extension/scripts/check-dist.ts` に設計書 3.5 節・4 章の検査（`actual.has("manifest.json")` で守った `iconReferenceViolations`、`iconReplacementViolations`、成果物内の `.svg` 禁止、`staticCopyViolations` での開発用上書きアイコンの除外）を実装する（AC-05〜AC-07、AC-10〜AC-14、AC-16）。
   - [ ] 設計書 3.7 節・7.1 節と 1.1 節の調査結果に従い、既存テストを更新する。`manifest.test.ts` には `icons`・`action.default_icon` の検証を追加する。`checkDist.test.ts` では `beforeEach`・`writeManifest`・`writeManifestWithKey`・`makeDevTree` をアイコン対応にしつつ `accepts a tree without static/` と `reports only the set violation...` の前提を維持し、AC-05〜AC-07・AC-10〜AC-14・AC-16 と元ファイル欠損の受理・拒否ケースを追加する。`build.test.ts` には開発用のアイコン上書きと公開用の非上書きの検証を追加する。
-  - [ ] 上記の `manifest.json`・`build.ts`・`check-dist.ts`・テスト更新を同一コミットに入れる（設計書 8 章）。
-  - [ ] `docs/dev/adr/0026-extension-platform.md` の「食い違い」からコード側の記述を除き、`development.md` の残りだけを述べる形に改め（`docs/dev/conventions/adr.md`「Discrepancy statements」）、コミットメッセージに `Editorial correction:` 行を記録する。
+  - [ ] ステップ 2-5 の生成物・`SHA256SUMS`・`iconRecord.test.ts` と、本ステップの `manifest.json`・`build.ts`・`check-dist.ts`・テスト更新を同一コミットに入れる（設計書 8 章）。
+  - [ ] 続けて別コミットで、`docs/dev/adr/0026-extension-platform.md` の「食い違い」からコード側の記述を除き、`development.md` の残りだけを述べる形に改め（`docs/dev/conventions/adr.md`「Discrepancy statements」）、コミットメッセージに `Editorial correction:` 行を記録する。
   - [ ] AC-03 と AC-18（PR-3 分）の差分記録を §7 に記入し、壊し確認の結果をコミットメッセージに記録する。
 - **完了条件:** `make ext-check`・`make test && make lint`・`make deadcode`・`make doc-guard` がすべて通ること。
 
@@ -264,7 +264,7 @@
 - **対象:** 利用者の手元の Chrome と Brave（ライトテーマ・ダークテーマのツールバーおよび拡張機能の管理画面）
 - **作業内容:**
   - [ ] PR-3 のマージ後（PR-4 の `/runplan` 着手前）に、利用者が公開用のビルド（`extension/dist/`）と開発用のビルド（`extension/dist-dev/`）を Chrome と Brave に並べて読み込み、ライト・ダーク両テーマのツールバーおよび拡張機能の管理画面で形と色が見分けられることを目で確かめる（設計書 7.2 節。AC の検証には含めない）。
-  - [ ] `/runplan 0147` はステップ 3-2 を始める前に利用者から確認結果を受け取って本ステップに印を付け、PR-4 の説明に結果を記録する。
+  - [ ] `/runplan 0147` はステップ 3-2 を始める前に、利用者から実機見え方確認の結果と、`development.md` に記載する `chrome-headless-shell` の取得方法・OS ごとの実行ファイルの場所（ステップ 1-1・2-5 の実測で確かめた手順）を受け取って本ステップに印を付け、PR-4 の説明に結果を記録する。
 - **完了条件:** Chrome と Brave の両方で視認・区別できることを利用者が確認済みであること。
 
 #### ステップ 3-2: `development.md` の更新と ADR-0026 の「食い違い」削除
@@ -273,7 +273,7 @@
 - **作業内容:**
   - [ ] `docs/dev/guides/development.md:116-120` の開発用のビルドの見分け方一覧にアイコンの項目（開発用のビルドは八角形の Amber 系、公開用は角丸のスクエアの UI Blue 系で形で見分けられること）を追加する（AC-19）。
   - [ ] `docs/dev/guides/development.md:122` の成果物の検査の説明を、開発用のビルドが公開用のアイコンを開発用のアイコンで上書きする構成とアイコンの検査を含む記述に更新する（AC-20）。
-  - [ ] `docs/dev/guides/development.md` に、元の SVG・公開用/開発用 PNG・`SHA256SUMS` の置き場所、`chrome-headless-shell` の取得方法と OS ごとの実行ファイルの場所、元の SVG を直したときだけ `make icons CHROME=<path>` で作り直し `make ext-check` で確かめてコミットする手順、および Chrome の版や OS 差でバイトが変わる注意を追加する（AC-20、設計書 3.3 節・8 章）。記載したこれらのパス・コマンド例・取得手順は、`build-variant.ts`・`Makefile`・Chrome for Testing の公式文書・ステップ 1-1 とステップ 2-5 の実測結果と照合して一次情報と一致させる。
+  - [ ] `docs/dev/guides/development.md` に、元の SVG・公開用/開発用 PNG・`SHA256SUMS` の置き場所、`chrome-headless-shell` の取得方法と OS ごとの実行ファイルの場所、元の SVG を直したときだけ `make icons CHROME=<path>` で作り直し `make ext-check` で確かめてコミットする手順、および Chrome の版や OS 差でバイトが変わる注意を追加する（AC-20、設計書 3.3 節・8 章）。記載したこれらのパス・コマンド例・取得手順は、`build-variant.ts`・`Makefile` およびステップ 1-1・2-5・3-1 で利用者が確認・提供した実測手順と照合し、利用者の明示承認なしに外部 Web 検索を行わない。
   - [ ] `docs/dev/adr/0026-extension-platform.md` から「食い違い」の項目を削除し、コミットメッセージに `Editorial correction:` 行を記録する。
   - [ ] AC-23 と AC-18（PR-4 分）の差分記録を §7 に記入する。
 - **完了条件:** `make doc-guard`・`make ext-check`・`make test && make lint`・`make deadcode` がすべて通り、AC-23 の差分が AC-19・AC-20 の範囲に限られていること。
@@ -284,7 +284,7 @@
 
 **推奨タイトル**: `docs(0147): 開発の手順にアイコンの記述を加え ADR-0026 の食い違いを除く`
 
-**レビュー観点**: Chrome と Brave での実機見え方確認の結果 / `development.md` の差分が AC-19・AC-20 の範囲に限られること（AC-23） / `chrome-headless-shell` 取得手順・パス・`make icons` コマンド例と一次情報の一致 / ADR-0026 の「食い違い」削除と編集上の訂正記録
+**レビュー観点**: Chrome と Brave での実機見え方確認の結果 / `development.md` の差分が AC-19・AC-20 の範囲に限られること（AC-23） / `chrome-headless-shell` 取得手順・パス・`make icons` コマンド例と `build-variant.ts`・`Makefile`・実測手順の一致 / ADR-0026 の「食い違い」削除と編集上の訂正記録
 
 **実装モデル要件**: low
 
@@ -339,7 +339,7 @@
 | `chrome-headless-shell` が 1.1 節のスイッチ・allowlist 環境で透過 PNG を描けない、またはアップデータ/キーチェーンに触れる | 開発ツール `iconpng` の設計前提が崩れる | ステップ 1-1 を実装前の手動ゲートとして最初に検証し、問題があればコードを書く前に設計を戻す |
 | OS や Chrome の版差により `make icons` の出力 PNG バイトが変わる | 不要な差分や環境依存の失敗が起きる | `make icons` は元の SVG を変えたときだけ実行する運用とし、CI ではハッシュ照合（`iconRecord.test.ts`）のみ行う。`development.md` にも注意を書く |
 | `extension/eslint.config.js:273` の `DOMParser` 禁止に抵触する | `make ext-lint` が失敗する | `iconSvg.test.ts` では `DOMParser` を使わず `new JSDOM(svg, { contentType: "image/svg+xml" })` を使う |
-| コミット間で `manifest.json`・PNG・`check-dist.ts`・`SHA256SUMS` の整合が崩れる | `make ext-build` / `make ext-test` が途中で失敗する | 設計書 8 章で定めた同じコミットに入れる組に従い、ステップ 2-5 とステップ 2-6 でそれぞれ整合する単位でコミットする |
+| コミット間で `manifest.json`・PNG・`check-dist.ts`・`SHA256SUMS` の整合が崩れる | `make ext-build` / `make ext-test` が途中で失敗する | 設計書 8 章で定めた同じコミットに入れる組に従い、ステップ 2-5 とステップ 2-6 の変更を 1 つのコミットにまとめる |
 | `development.md` の変更が既存の文書ガード（`devbuild_docs_test.go`・`jobCodes.test.ts`・`manifest.test.ts`）に抵触する | `make doc-guard` または `make ext-test` が失敗する | 変数表・ジョブ記録表・最小 Chrome 版の記述には触れず、変更後に `make doc-guard` と `make ext-check` を実行する |
 | Go の新しい `cmd/iconpng`・`internal/iconpng` が `envaccess_test.go`・`testsplit`・`package_reference.md` のガードに抵触する | `make test`・`make doc-guard` が失敗する | ステップ 1-2 とステップ 1-3 のそれぞれのコミットで、対応するガード・一覧を同時に更新する |
 
@@ -375,12 +375,12 @@
 | AC-17 | 2-5 | `test` | `extension/test/iconRecord.test.ts` | `SHA256SUMS` の書式・重複なし・未記録 `.svg`/`.png` なし・欠損なし・全 10 ファイルの SHA-256 一致・`build-variant.ts` 宣言との集合一致を確認 |
 | AC-18 | 1-4, 2-4, 2-6, 3-2 | `diff` | 下の `Diff record (AC-18)`（記録した差分の読み取り、PR-1〜PR-4 の各 PR で記録） | `extension/package.json`・`extension/package-lock.json`・`go.mod`・`go.sum` に差分がないことを確認 |
 | AC-19 | 3-2 | `manual` | PR レビューでの確認（`docs/dev/guides/development.md`） | 開発用のビルドの見分け方一覧にアイコン項目（八角形の Amber 系と角丸のスクエアの UI Blue 系の形による区別）があることを確認（自然言語の記述のみを定める AC） |
-| AC-20 | 3-2 | `manual` | PR レビューでの確認（`docs/dev/guides/development.md`） | アイコン関連ファイルの置き場所、`make icons` による再生成とハッシュの記録の更新手順、成果物の検査の説明の更新内容を確認（自然言語の記述のみを定める AC。パス・コマンド・`chrome-headless-shell` 取得手順は一次情報と照合） |
+| AC-20 | 3-2 | `manual` | PR レビューでの確認（`docs/dev/guides/development.md`） | アイコン関連ファイルの置き場所、`make icons` による再生成とハッシュの記録の更新手順、成果物の検査の説明の更新内容を確認（自然言語の記述のみを定める AC。パス・コマンド・`chrome-headless-shell` 取得手順は `build-variant.ts`・`Makefile` および利用者の実測手順と照合） |
 | AC-21 | 2-3 | `test` | `extension/test/iconSvg.test.ts` | 両 SVG の外周色・縁取り色・縁取り太さ下限（`stroke-width >= 8`）が、設計書 3.4 節の Chrome/Brave ライト・ダークツールバー色に対し AC-21 の条件（3:1 以上）を満たすことを確認 |
 | AC-22 | 2-3 | `test` | `extension/test/iconSvg.test.ts` | 両 SVG の内部要素間の全 5 組のコントラスト比が WCAG 1.4.11 の 3:1 以上であることを確認 |
 | AC-23 | 3-2 | `diff` | 下の `Diff record (AC-23)`（記録した差分の読み取り） | `docs/dev/guides/development.md` の差分が AC-19 の項目追加と AC-20 の置き場所・作り直し手順追加・成果物の検査の説明変更に限られることを確認 |
 | AC-24 | 1-2, 1-3, 1-4, 2-5 | `test` | `internal/iconpng/iconpng_test.go`、`cmd/iconpng/main_test.go`、`cmd/yt2column/makefile_test.go::TestIconsRecipe`、`cmd/yt2column/makefile_test.go::TestIconsRecipeForwardsSignal`、およびステップ 2-5 での `make icons` の手元での実行と `make ext-test` | 正常時の 8 PNG・`SHA256SUMS` 生成と AC-13/AC-17 通過、異常時（Chrome 起動不可・失敗・不正出力）の非ゼロ終了と置き場所を変更しないこと、`ErrRender` と `ErrChrome` の区別・SVG/サイズ明示を確認 |
-| AC-25 | 1-2, 1-3, 1-4 | `test`・`manual` | `internal/pipeline/pipeline_test.go::TestPackageReferenceListsPackages`、`cmd/yt2column/makefile_test.go::TestIconsDocumented`（`test`）、PR レビュー（`manual`: `docs/dev/conventions/dev_tools.md`） | `package_reference.md` の `cmd/iconpng`・`internal/iconpng` 行、`CLAUDE.md` の `make icons` 記載、`dev_tools.md` の都度ビルド型ツール一覧記載を確認 |
+| AC-25 | 1-2, 1-3, 1-4 | `test`・`manual` | `internal/pipeline/pipeline_test.go::TestPackageReferenceListsPackages`（`test`）、PR レビュー（`manual`: `CLAUDE.md`・`docs/dev/conventions/dev_tools.md`） | `package_reference.md` の `cmd/iconpng`・`internal/iconpng` 行、`CLAUDE.md` の `make icons` 記載、`dev_tools.md` の都度ビルド型ツール一覧記載を確認 |
 
 #### 記録した差分の読み取り（枠）
 
