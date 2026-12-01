@@ -92,6 +92,11 @@ var allowedEnvRefs = map[string]map[string]int{
 	// GH_TOKEN, GITHUB_TOKEN, and CISKIP_*, and gh all of it minus the host,
 	// repository, color, prompt, debug, pager, GIT_*, and CISKIP_* variables.
 	"cmd/ciskip/main.go": {"call:os.Environ": 1},
+	// The testsplit developer tool passes its environment minus GIT_* to
+	// testsplit.NewRepo, which gives git all of it and go all of it with
+	// GOTOOLCHAIN, GOENV, GOFLAGS, GOPROXY, GOWORK, GOOS, and GOARCH
+	// replaced.
+	"cmd/testsplit/main.go": {"call:os.Environ": 1},
 	// The mergepr developer tool passes its environment to numreserve.New for
 	// the pre-merge number check, which narrows it as for cmd/numreserve, and
 	// passes os.LookupEnv to the take-in tool, which looks up GH_REPO only to

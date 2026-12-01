@@ -430,9 +430,9 @@ var ErrPackageDirs = errors.New("testsplit: malformed package directory list")
     - **失敗のとき:** 理由が `none` でないときは、2 つの一覧を空にする。
   - **ログ（標準出力）:**
     - **1 行目:** 結果と理由を書く（例: `testsplit: product=true dev=false reason=none`）。
-    - **2 行目と 3 行目:** 各ジョブを `true` にした最初のパスを、それぞれ 1 行で書く（例: `testsplit: product first set by "internal/writer/prompt.go" rule=R4 dir=internal/writer/`）。
+    - **2 行目と 3 行目:** 各ジョブを `true` にした最初のパスを、それぞれ 1 行で書く（例: `testsplit: product first set by "internal/writer/prompt.go" rule=R4 dir="internal/writer/"`）。
     - **続く行:** パスごとに、規則、R3 と R4 で選んだディレクトリ、走らせたジョブを 1 行で書く。行の数には上限（1,000 行）を設け、超えた分は件数だけを書く。上の 2 行は上限の外なので、どのジョブがなぜ走ったかは、常にログから分かる。
-    - **パスの書き方:** パスは Go の `%q` の形で書く。制御文字がログの行を壊さず、パスが `::` で始まる GitHub Actions のワークフローのコマンドとして読まれないためである。
+    - **パスの書き方:** パスと、R3 と R4 で選んだディレクトリは Go の `%q` の形で書く。制御文字がログの行を壊さず、パスが `::` で始まる GitHub Actions のワークフローのコマンドとして読まれないためである。
     - **`go list` が失敗したとき:** その標準エラーの先頭の最大 4 KiB を `%q` の形で添える。
 - **`testsplit packages product|dev`:** make のターゲット専用である。
   - そのジョブのパッケージの一覧を、`./` で始まるパターン（例: `./internal/writer`）の形で 1 行に 1 つ、辞書順に書く。一覧は、走らせるホストの `GOOS` の `go list -tags test ./...` が列挙するパッケージだけに絞る。ほかの OS でだけビルドされるパッケージを渡すと、`go test` がそのホストでビルドできずに失敗するためである。

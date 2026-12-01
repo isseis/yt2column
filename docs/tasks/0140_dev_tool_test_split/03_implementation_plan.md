@@ -182,10 +182,10 @@
 
 **変更するファイル:** `cmd/testsplit/main.go`（新規）、`internal/testsplit/`、`internal/config/envaccess_test.go`
 
-- [ ] `classify` と `packages` を、設計書 3.4 の契約（入力、時間の上限、出力のファイルと書く順序、ログ、終了コード）のとおりに作る。
-- [ ] 入力の上限と拒否と `Reason` の値を、設計書 §4・5.2 のとおりに置く。時間の上限と大きさの上限は、テストで替えられる値に置く。
-- [ ] 宣言にないコマンドがあるときは、`undeclared_command` で両方を走らせる。
-- [ ] 環境は `cmd/testsplit/main.go` だけで読み、`internal/testsplit` に値として渡す（`cmd/ciskip` と同じ形）。`internal/config/envaccess_test.go` の許可の一覧に `cmd/testsplit/main.go` を加え、子に渡す前に除くものをコメントに書く。
+- [x] `classify` と `packages` を、設計書 3.4 の契約（入力、時間の上限、出力のファイルと書く順序、ログ、終了コード）のとおりに作る。
+- [x] 入力の上限と拒否と `Reason` の値を、設計書 §4・5.2 のとおりに置く。時間の上限と大きさの上限は、テストで替えられる値に置く。
+- [x] 宣言にないコマンドがあるときは、`undeclared_command` で両方を走らせる。
+- [x] 環境は `cmd/testsplit/main.go` だけで読み、`internal/testsplit` に値として渡す（`cmd/ciskip` と同じ形）。`internal/config/envaccess_test.go` の許可の一覧に `cmd/testsplit/main.go` を加え、子に渡す前に除くものをコメントに書く。
 
 **完了条件:** ステップ 2-2・2-3 のテストが通る。
 
@@ -193,27 +193,27 @@
 
 **変更するファイル:** `internal/testsplit/classify_test.go`・`packages_test.go`、`cmd/testsplit/main_test.go`（新規）
 
-- [ ] `TestClassifyFallback` を書く。偽の `Runner`（`internal/cmdrunner` の既存の偽の仕組み）と、替えた上限・時間の上限で確かめる。
+- [x] `TestClassifyFallback` を書く。偽の `Runner`（`internal/cmdrunner` の既存の偽の仕組み）と、替えた上限・時間の上限で確かめる。
   - 設計書 §4 の `ReasonNone` 以外の各値に 1 つ以上の場合を入れる。
   - 上限は、ちょうど上限で受け入れる場合と、1 超えて拒否する場合の組で確かめる。
   - 空の差分は、ツリーが同じとき（どちらも走らせない）と違うとき（両方）の両方を確かめる。
   - 理由のある失敗では、一覧のファイルが空になることを確かめる。
-- [ ] `TestClassifyOutputFiles` を書く。結果のファイルを最後に書くこと、書き込みか名前の変更に失敗したときに正しい形の結果のファイルが残らないことを確かめる。
-- [ ] `TestClassifyLog` を書く。1〜3 行目、`%q` の形（制御文字と、`::` で始まるパス）、1,000 行の上限、`go list` の標準エラーの 4 KiB の上限を確かめる。
-- [ ] `TestPackagesCommand` を書く。ホストの `GOOS` で絞ること（`js/wasm` だけのパッケージを出さない）、1 行に 1 つの `./` で始まるパターンを辞書順に出すこと、`go list` の失敗と空の一覧で標準出力が空になり `1` で終わることを確かめる。
-- [ ] `cmd/testsplit` の引数と終了コード（`2` と `1`）を確かめる。
+- [x] `TestClassifyOutputFiles` を書く。結果のファイルを最後に書くこと、書き込みか名前の変更に失敗したときに正しい形の結果のファイルが残らないことを確かめる。
+- [x] `TestClassifyLog` を書く。1〜3 行目、`%q` の形（制御文字と、`::` で始まるパス）、1,000 行の上限、`go list` の標準エラーの 4 KiB の上限を確かめる。
+- [x] `TestPackagesCommand` を書く。ホストの `GOOS` で絞ること（`js/wasm` だけのパッケージを出さない）、1 行に 1 つの `./` で始まるパターンを辞書順に出すこと、`go list` の失敗と空の一覧で標準出力が空になり `1` で終わることを確かめる。
+- [x] `cmd/testsplit` の引数と終了コード（`2` と `1`）を確かめる。
 
 #### ステップ 2-3: 一時的なリポジトリでの結合のテスト（設計書 7.2）
 
 **変更するファイル:** `internal/testsplit/classify_repo_test.go`（新規）
 
-- [ ] `TestClassifyTempRepo` を書く。
+- [x] `TestClassifyTempRepo` を書く。
   - 一時的なリポジトリは、製品側の起点・開発側の起点・共有のパッケージ・テストの補助のパッケージを持つ。`go.mod` の `go` の行は、リポジトリの `go.mod` と同じにする（`GOTOOLCHAIN=local` で走らせるため）。
   - そのリポジトリの起点を宣言として渡す。
   - AC-02〜AC-06・AC-09・AC-15〜AC-17 の代表の変更と、R3（変更の前のコミットにだけあるパッケージ）を確かめる。
   - タブと改行を名前に含むファイルをコミットし、その規則と `%q` のログの行を確かめる（AC-08）。名前の変更も確かめる。
   - リポジトリへのシンボリックリンクを `os.Symlink` で作り、その経路から走らせて、ルートの解決を確かめる。macOS でも Linux でも、この経路を通るようにするためである。
-- [ ] 起動する子のプロセスの数を抑えるため、HEAD の一覧はリポジトリの状態ごとに 1 回だけ求め、いくつかの差分に使う。
+- [x] 起動する子のプロセスの数を抑えるため、HEAD の一覧はリポジトリの状態ごとに 1 回だけ求め、いくつかの差分に使う。
 
 **完了条件:** `go test -tags test -race ./internal/testsplit ./cmd/testsplit` が通る。
 
@@ -221,8 +221,8 @@
 
 **変更するファイル:** `docs/dev/conventions/package_reference.md`、`docs/dev/adr/0057-product-dev-test-split.md`
 
-- [ ] `package_reference.md` に `cmd/testsplit` の行を足す。
-- [ ] ADR-0057 の食い違いの文の「分類のツール `testsplit` …はまだない」を、「CI はまだ呼ばない」に改める。
+- [x] `package_reference.md` に `cmd/testsplit` の行を足す。
+- [x] ADR-0057 の食い違いの文の「分類のツール `testsplit` …はまだない」を、「CI はまだ呼ばない」に改める。
 
 **完了条件:** `make test` と `make lint` が通る。
 
