@@ -456,7 +456,7 @@ func TestFindCreatedURLMatches(t *testing.T) {
 	t.Parallel()
 
 	const repo = "https://github.com/example/repo/pull/"
-	// marker is the number of the marker holding each match, "" for none.
+	// markers holds the number of the marker holding each match, "" for none.
 	cases := []struct {
 		plan    string
 		url     string
@@ -464,19 +464,23 @@ func TestFindCreatedURLMatches(t *testing.T) {
 	}{
 		// Not the fenced line, nor the lines holding .../pull/410 or 4100.
 		{"progress.md", repo + "41", []string{"1"}},
+		// Followed by a full-width parenthesis, a byte above '9'.
 		{"progress.md", repo + "410", []string{"2"}},
 		// A line outside every marker of a plan with markers.
 		{"progress.md", repo + "42", []string{""}},
 		{"progress.md", repo + "43", []string{""}},
 		// A look-alike checkbox is not a created checkbox.
 		{"progress.md", repo + "44", nil},
+		// Only on a merged and a next-branch checkbox, not a created one.
+		{"progress.md", repo + "47", nil},
 		// Every occurrence is followed by a digit.
 		{"progress.md", repo + "4", nil},
 		// A line whose first occurrence is followed by a digit and a later
 		// one is not.
 		{"progress.md", repo + "45", []string{"4"}},
-		// Two lines, in the order of the plan.
-		{"progress.md", repo + "46", []string{"", ""}},
+		// Two lines, in the order of the plan: one outside every marker, then
+		// one in a marker section.
+		{"progress.md", repo + "46", []string{"", "2"}},
 		{"single.md", repo + "1", []string{""}},
 	}
 	for _, c := range cases {
@@ -498,7 +502,10 @@ func checkURLMatches(t *testing.T, plan []byte, url string, want []string) {
 	}
 	var got []string
 	for _, m := range matches {
-		target, _ := m.Marker()
+		target, ok := m.Marker()
+		if ok != (target.String() != "") {
+			t.Errorf("Marker() = %q, %v: the boolean does not match the marker", target, ok)
+		}
 		got = append(got, target.String())
 	}
 	if !slices.Equal(got, want) {
