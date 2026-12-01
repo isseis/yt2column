@@ -6,87 +6,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/isseis/yt2column/internal/doctestutil"
 )
-
-// docRef is one path a document must resolve: a relative Markdown link
-// target, or a repository path written in a code span. relative tells the
-// caller which directory the path is written from.
-type docRef struct {
-	path     string
-	relative bool
-}
-
-// repoDocPathRE matches a repository path in a code span, with an optional
-// line or line-range suffix.
-var repoDocPathRE = regexp.MustCompile(`^docs/dev/[A-Za-z0-9_./-]+\.md(?::[0-9]+(?:-[0-9]+)?)?$`)
-
-// lineSuffixRE matches a line or line-range suffix on a repository path.
-var lineSuffixRE = regexp.MustCompile(`:[0-9]+(?:-[0-9]+)?$`)
-
-// docPathRefs returns the paths outside fenced code blocks that doc must
-// resolve: the target of each relative Markdown link, without its anchor, and
-// each path under docs/dev/ written in a code span. A link to an external URL,
-// a mailto: link, an anchor in the same document, a <...> placeholder, and a
-// link or path written inside a code span or a code block are examples, not
-// references.
-func docPathRefs(doc string) []docRef {
-	var refs []docRef
-	for _, line := range doctestutil.ScanDocLines(slices.Collect(strings.Lines(doc))) {
-		if line.Block {
-			continue
-		}
-		spans := codeSpanRE.FindAllStringSubmatchIndex(line.Text, -1)
-		for _, match := range markdownLinkRE.FindAllStringSubmatchIndex(line.Text, -1) {
-			if inCodeSpan(spans, match[0]) {
-				continue
-			}
-			target := line.Text[match[4]:match[5]]
-			if !isRelativeLinkTarget(target) {
-				continue
-			}
-			file, _, _ := strings.Cut(target, "#")
-			refs = append(refs, docRef{path: file, relative: true})
-		}
-		for _, span := range spans {
-			content := strings.TrimSpace(line.Text[span[0]+1 : span[1]-1])
-			if !repoDocPathRE.MatchString(content) {
-				continue
-			}
-			refs = append(refs, docRef{path: lineSuffixRE.ReplaceAllString(content, "")})
-		}
-	}
-	return refs
-}
-
-// isRelativeLinkTarget reports whether target is a link to a path relative to
-// the linking document.
-func isRelativeLinkTarget(target string) bool {
-	switch {
-	case strings.HasPrefix(target, "#"),
-		strings.HasPrefix(target, "<"),
-		strings.HasPrefix(target, "mailto:"),
-		strings.Contains(target, "://"):
-		return false
-	}
-	return true
-}
-
-// inCodeSpan reports whether offset lies inside one of spans, the index
-// pairs FindAllStringSubmatchIndex returns for the code spans of a line.
-func inCodeSpan(spans [][]int, offset int) bool {
-	for _, span := range spans {
-		if offset >= span[0] && offset < span[1] {
-			return true
-		}
-	}
-	return false
-}
 
 // readmeGuides are the developer guides split out of the README. TestReadmeLinks
 // checks their links, anchors included, and their code-span paths, so
@@ -160,16 +85,16 @@ func TestInstructionDocPaths(t *testing.T) {
 		t.Run(rel, func(t *testing.T) {
 			path := filepath.Join(repositoryRoot, rel)
 			doc := doctestutil.ReadDoc(t, path)
-			checkLinkCount(t, rel, doc, len(markdownLinkTargets(doc)))
-			for _, ref := range docPathRefs(doc) {
+			doctestutil.CheckLinkCount(t, rel, doc, len(doctestutil.MarkdownLinkTargets(doc)))
+			for _, ref := range doctestutil.DocPathRefs(doc) {
 				base := repositoryRoot
 				verb := "names"
-				if ref.relative {
+				if ref.Relative {
 					base = filepath.Dir(path)
 					verb = "links to"
 				}
-				if _, err := os.Stat(filepath.Join(base, filepath.FromSlash(ref.path))); err != nil {
-					t.Errorf("%s %s %q, which does not exist", rel, verb, ref.path)
+				if _, err := os.Stat(filepath.Join(base, filepath.FromSlash(ref.Path))); err != nil {
+					t.Errorf("%s %s %q, which does not exist", rel, verb, ref.Path)
 				}
 			}
 		})
@@ -183,17 +108,17 @@ func TestDocPathRefs(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		doc  string
-		want []docRef
+		want []doctestutil.DocRef
 	}{
 		{
 			name: "relative link",
 			doc:  "[a](docs/dev/security.md)",
-			want: []docRef{{path: "docs/dev/security.md", relative: true}},
+			want: []doctestutil.DocRef{{Path: "docs/dev/security.md", Relative: true}},
 		},
 		{
 			name: "link with an anchor",
 			doc:  "[a](../project_overview.md#top)",
-			want: []docRef{{path: "../project_overview.md", relative: true}},
+			want: []doctestutil.DocRef{{Path: "../project_overview.md", Relative: true}},
 		},
 		{
 			name: "external URL, mailto, anchor and placeholder",
@@ -210,14 +135,14 @@ func TestDocPathRefs(t *testing.T) {
 		{
 			name: "repository path in a code span",
 			doc:  "`docs/dev/security.md`",
-			want: []docRef{{path: "docs/dev/security.md"}},
+			want: []doctestutil.DocRef{{Path: "docs/dev/security.md"}},
 		},
 		{
 			name: "repository path with a line or a line range",
 			doc:  "`docs/dev/conventions/requirements_process.md:12` `docs/dev/guides/cli.md:3-5`",
-			want: []docRef{
-				{path: "docs/dev/conventions/requirements_process.md"},
-				{path: "docs/dev/guides/cli.md"},
+			want: []doctestutil.DocRef{
+				{Path: "docs/dev/conventions/requirements_process.md"},
+				{Path: "docs/dev/guides/cli.md"},
 			},
 		},
 		{
@@ -226,26 +151,26 @@ func TestDocPathRefs(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := docPathRefs(tc.doc)
+			got := doctestutil.DocPathRefs(tc.doc)
 			slices.SortFunc(got, compareDocRef)
 			want := slices.Clone(tc.want)
 			slices.SortFunc(want, compareDocRef)
 			if !slices.Equal(got, want) {
-				t.Errorf("docPathRefs = %v, want %v", got, tc.want)
+				t.Errorf("doctestutil.DocPathRefs = %v, want %v", got, tc.want)
 			}
 		})
 	}
 }
 
 // compareDocRef orders refs by path, then by whether the path is relative.
-func compareDocRef(a, b docRef) int {
-	if c := strings.Compare(a.path, b.path); c != 0 {
+func compareDocRef(a, b doctestutil.DocRef) int {
+	if c := strings.Compare(a.Path, b.Path); c != 0 {
 		return c
 	}
 	switch {
-	case a.relative == b.relative:
+	case a.Relative == b.Relative:
 		return 0
-	case a.relative:
+	case a.Relative:
 		return -1
 	default:
 		return 1

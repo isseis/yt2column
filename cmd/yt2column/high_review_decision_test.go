@@ -697,7 +697,7 @@ const (
 func TestHighReviewDecisionCallSite(t *testing.T) {
 	t.Parallel()
 	for _, rel := range doctestutil.CommandDocs(t, repositoryRoot) {
-		blockLines, _ := codeTexts(doctestutil.ReadDoc(t, filepath.Join(repositoryRoot, rel)))
+		blockLines, _ := doctestutil.CodeTexts(doctestutil.ReadDoc(t, filepath.Join(repositoryRoot, rel)))
 		if rel != highReviewDecisionCaller && slices.Contains(blockLines, highReviewDecisionRun) {
 			t.Errorf("%s runs the high-review subcommand; only %s may", rel, highReviewDecisionCaller)
 		}

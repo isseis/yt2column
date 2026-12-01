@@ -33,7 +33,7 @@ type postingSection struct {
 func headingSection(heading string) func(t *testing.T, doc string) string {
 	return func(t *testing.T, doc string) string {
 		t.Helper()
-		return requireSection(t, heading, doc, heading)
+		return doctestutil.RequireSection(t, heading, doc, heading)
 	}
 }
 
@@ -278,7 +278,7 @@ func TestPostingCommandsInventory(t *testing.T) {
 		sections[key] = append(sections[key], span{at, at + check, at + len(section), ps.commands})
 	}
 	runprDoc := doctestutil.ReadDoc(t, runprPath)
-	step4 := requireSection(t, "runpr.md", runprDoc, runprStep4)
+	step4 := doctestutil.RequireSection(t, "runpr.md", runprDoc, runprStep4)
 	step4Start := strings.Index(runprDoc, step4)
 	step4End := step4Start + len(step4)
 	runprKey := filepath.Clean(runprPath)

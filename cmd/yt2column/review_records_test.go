@@ -65,7 +65,7 @@ func recordTableForm(t *testing.T, where, section, line string, placeholders ...
 		if len(cells) < 2 || cells[0] != "| `"+line+"`" {
 			continue
 		}
-		form, ok := firstCodeSpan(cells[1])
+		form, ok := doctestutil.FirstCodeSpan(cells[1])
 		if !ok {
 			break
 		}
@@ -84,8 +84,8 @@ func recordTableForm(t *testing.T, where, section, line string, placeholders ...
 // table defines the local CLI review's record lines.
 func localReviewStep7(t *testing.T) string {
 	t.Helper()
-	procedure := requireSection(t, "local-cli-review.md", doctestutil.ReadDoc(t, localReviewPath), "## Procedure")
-	return procedureStep(procedure, 7)
+	procedure := doctestutil.RequireSection(t, "local-cli-review.md", doctestutil.ReadDoc(t, localReviewPath), "## Procedure")
+	return doctestutil.ProcedureStep(procedure, 7)
 }
 
 // seenRangeForm reads the form of the seen-range line from the table of
@@ -1247,7 +1247,7 @@ type crossCheckForms struct {
 
 func readCrossCheckForms(t *testing.T) crossCheckForms {
 	t.Helper()
-	records := requireSection(t, "cross-check-review.md", doctestutil.ReadDoc(t, crossCheckReviewPath), "## Record lines")
+	records := doctestutil.RequireSection(t, "cross-check-review.md", doctestutil.ReadDoc(t, crossCheckReviewPath), "## Record lines")
 	where := "cross-check-review.md \"Record lines\""
 	return crossCheckForms{
 		run: recordTableForm(t, where, records, "Cross-check review: run",
@@ -2639,7 +2639,7 @@ var buildFailureReason = regexp.MustCompile(`\bfail_build ([a-z-]+)|'decide-laun
 // backquote-fenced block that names the tool (namesDecideTool) is the
 // write-out or an approved run, and every code span that names it is a name
 // alone. A tilde fence or a fence of four or more backquotes, which
-// codeTexts cannot read, is an error. Building or running the work tree's
+// doctestutil.CodeTexts cannot read, is an error. Building or running the work tree's
 // decide, or a decide on PATH, would let the branch under review change the
 // decision, and an argument written into a run would put a value on the
 // command line. _lib/decide-tool.md gives the three lines on consecutive lines,
@@ -2649,7 +2649,7 @@ func TestDecideToolCallForm(t *testing.T) {
 	t.Parallel()
 	for _, rel := range doctestutil.CommandDocs(t, repositoryRoot) {
 		doc := doctestutil.ReadDoc(t, filepath.Join(repositoryRoot, rel))
-		// codeTexts reads only backquote fences, so a tilde fence would hide
+		// doctestutil.CodeTexts reads only backquote fences, so a tilde fence would hide
 		// its lines from this check, and it closes a block opened with four
 		// or more backquotes at an inner three-backquote line, so the lines
 		// after that one would be read as prose; no command document uses
@@ -2663,7 +2663,7 @@ func TestDecideToolCallForm(t *testing.T) {
 				t.Errorf("%s has a code block fenced with four or more backquotes, which this check cannot read: %q", rel, line)
 			}
 		}
-		blockLines, spans := codeTexts(doc)
+		blockLines, spans := doctestutil.CodeTexts(doc)
 		// isRun is the one reading of a run line both checks below use: an
 		// approved run, or the general form in _lib/decide-tool.md.
 		isRun := func(code string) bool {
@@ -2703,7 +2703,7 @@ func TestDecideToolCallForm(t *testing.T) {
 	}
 
 	doc := doctestutil.ReadDoc(t, decideToolPath)
-	blockLines, _ := codeTexts(headingSection("## The call")(t, doc))
+	blockLines, _ := doctestutil.CodeTexts(headingSection("## The call")(t, doc))
 	if i := slices.Index(blockLines, decideShow); i < 1 || i+1 >= len(blockLines) ||
 		blockLines[i-1] != decideRef || blockLines[i+1] != decideRunForm {
 		t.Errorf("decide-tool.md's The call has no code block lines %q, %q, %q in this order", decideRef, decideShow, decideRunForm)
@@ -2739,7 +2739,7 @@ func TestDecideToolCallForm(t *testing.T) {
 // not against a copy of the accepted values.
 func TestCrossCheckKindTable(t *testing.T) {
 	t.Parallel()
-	section := requireSection(t, "cross-check-review.md", doctestutil.ReadDoc(t, crossCheckReviewPath), "### The PR kind")
+	section := doctestutil.RequireSection(t, "cross-check-review.md", doctestutil.ReadDoc(t, crossCheckReviewPath), "### The PR kind")
 	table := doctestutil.FindTable(section, "SIDE")
 	if table == nil {
 		t.Fatal(`cross-check-review.md "The PR kind" has no table with a SIDE column`)
@@ -2748,7 +2748,7 @@ func TestCrossCheckKindTable(t *testing.T) {
 	if commandCol < 0 || sideCol < 0 || roleCol < 0 || len(table) < 2 {
 		t.Fatalf("the PR kind table has no COMMAND, SIDE, or Role column, or no row: %q", table)
 	}
-	mapping := doctestutil.FindTable(requireSection(t, "_context.md", doctestutil.ReadDoc(t, contextPath), "### Harness model mapping"), "Verification pattern")
+	mapping := doctestutil.FindTable(doctestutil.RequireSection(t, "_context.md", doctestutil.ReadDoc(t, contextPath), "### Harness model mapping"), "Verification pattern")
 	if mapping == nil {
 		t.Fatal(`_context.md has no "Harness model mapping" table`)
 	}
@@ -2807,7 +2807,7 @@ func TestReviewRecordsCallSite(t *testing.T) {
 // span naming _lib/decide-tool.md.
 func checkDecideCallSite(t *testing.T, name, section, run string) {
 	t.Helper()
-	blockLines, spans := codeTexts(section)
+	blockLines, spans := doctestutil.CodeTexts(section)
 	if i := slices.Index(blockLines, decideShow); i < 1 || i+1 >= len(blockLines) ||
 		blockLines[i-1] != decideRef || blockLines[i+1] != run {
 		t.Errorf("%s has no code block lines %q, %q, %q in this order", name, decideRef, decideShow, run)
@@ -2855,7 +2855,7 @@ func tableLinePrefixes(t *testing.T, where, section string) []string {
 		if !inTable || !ok || !strings.HasPrefix(first, "`") {
 			continue
 		}
-		if line, found := firstCodeSpan(first); found {
+		if line, found := doctestutil.FirstCodeSpan(first); found {
 			prefixes = append(prefixes, recordPrefix(t, where, line))
 		}
 	}
@@ -2885,8 +2885,8 @@ func TestRecordLinePrefixesDistinct(t *testing.T) {
 		existing[prefix] = struct{}{}
 	}
 	localCount := len(existing)
-	high := requireSection(t, "high-review.md", doctestutil.ReadDoc(t, highReviewPath), "## Record lines")
-	blockLines, _ := codeTexts(high)
+	high := doctestutil.RequireSection(t, "high-review.md", doctestutil.ReadDoc(t, highReviewPath), "## Record lines")
+	blockLines, _ := doctestutil.CodeTexts(high)
 	for _, line := range blockLines {
 		existing[recordPrefix(t, "high-review.md \"Record lines\"", line)] = struct{}{}
 	}
@@ -2894,7 +2894,7 @@ func TestRecordLinePrefixesDistinct(t *testing.T) {
 	for _, prefix := range legacyRecordPrefixes {
 		existing[prefix] = struct{}{}
 	}
-	crossCheck := requireSection(t, "cross-check-review.md", doctestutil.ReadDoc(t, crossCheckReviewPath), "## Record lines")
+	crossCheck := doctestutil.RequireSection(t, "cross-check-review.md", doctestutil.ReadDoc(t, crossCheckReviewPath), "## Record lines")
 	// The table's rows are of two families, the cross-check lines and the
 	// merge check lines. The rows of one family may share a prefix (three
 	// rows are "Cross-check review:"), so each distinct prefix is compared
@@ -2965,11 +2965,11 @@ func TestRecordCommitsCheckMention(t *testing.T) {
 	for _, site := range []struct{ name, text string }{
 		{"local-cli-review.md step 7", localReviewStep7(t)},
 		{"runplan.md step 7.8", step78},
-		{"cross-check-review.md \"Record lines\"", requireSection(t, "cross-check-review.md", crossCheck, "## Record lines")},
-		{"cross-check-review.md \"The standalone path\"", requireSection(t, "cross-check-review.md", crossCheck, "## The standalone path")},
-		{"cross-check-review.md \"The merge check\"", requireSection(t, "cross-check-review.md", crossCheck, "## The merge check")},
-		{"cross-check-review.md \"The handoff stop\"", requireSection(t, "cross-check-review.md", crossCheck, "## The handoff stop")},
-		{"high-review.md \"Record lines\"", requireSection(t, "high-review.md", doctestutil.ReadDoc(t, highReviewPath), "## Record lines")},
+		{"cross-check-review.md \"Record lines\"", doctestutil.RequireSection(t, "cross-check-review.md", crossCheck, "## Record lines")},
+		{"cross-check-review.md \"The standalone path\"", doctestutil.RequireSection(t, "cross-check-review.md", crossCheck, "## The standalone path")},
+		{"cross-check-review.md \"The merge check\"", doctestutil.RequireSection(t, "cross-check-review.md", crossCheck, "## The merge check")},
+		{"cross-check-review.md \"The handoff stop\"", doctestutil.RequireSection(t, "cross-check-review.md", crossCheck, "## The handoff stop")},
+		{"high-review.md \"Record lines\"", doctestutil.RequireSection(t, "high-review.md", doctestutil.ReadDoc(t, highReviewPath), "## Record lines")},
 	} {
 		text := flat(site.text)
 		if text == "" {

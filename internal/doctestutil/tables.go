@@ -100,3 +100,16 @@ func TableRow(table [][]string, first string) []string {
 func StripBackticks(s string) string {
 	return strings.Trim(s, "`")
 }
+
+// TableRowsWithFirstCell returns every body row whose first cell equals first,
+// ignoring backticks. It is TableRow for a table that can hold more than one
+// row per key, such as the review-log item table.
+func TableRowsWithFirstCell(table [][]string, first string) [][]string {
+	var rows [][]string
+	for _, row := range table[1:] {
+		if len(row) > 0 && StripBackticks(row[0]) == first {
+			rows = append(rows, row)
+		}
+	}
+	return rows
+}

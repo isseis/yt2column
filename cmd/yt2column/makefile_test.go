@@ -215,31 +215,6 @@ func TestCLIIntegrationTestBuildTag(t *testing.T) {
 	}
 }
 
-// makeDryRun returns what `make -n target` prints, run in the repository root
-// with only PATH and HOME, so the outer make's MAKEFLAGS and variables do not
-// change the expansion.
-func makeDryRun(t *testing.T, target string) string {
-	t.Helper()
-	// Read the Makefile from this process before running make: a file the test
-	// process opens is part of the test's cache key, so editing the Makefile
-	// alone cannot leave a cached PASS behind.
-	if _, err := os.ReadFile(filepath.Join(repositoryRoot, "Makefile")); err != nil {
-		t.Fatalf("read Makefile: %v", err)
-	}
-	makePath, err := exec.LookPath("make")
-	if err != nil {
-		t.Fatalf("make is not on PATH: %v", err)
-	}
-	cmd := exec.Command(makePath, "-n", target) //nolint:gosec // make from PATH with a fixed target
-	cmd.Dir = repositoryRoot
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME")}
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("make -n %s error = %v, output:\n%s", target, err, output)
-	}
-	return string(output)
-}
-
 // builtPackages returns the packages and output files of the `go build` lines
 // of a dry run: package to the -o value of its line.
 func builtPackages(output string) map[string]string {
@@ -268,7 +243,7 @@ func TestMakeBuildBuildsOnlyTheCLI(t *testing.T) {
 	want := []string{"./cmd/yt2column"}
 	for _, target := range []string{"build", "all"} {
 		t.Run(target, func(t *testing.T) {
-			output := makeDryRun(t, target)
+			output := doctestutil.MakeDryRun(t, repositoryRoot, target)
 			got := slices.Sorted(maps.Keys(builtPackages(output)))
 			if !slices.Equal(got, want) {
 				t.Errorf("make -n %s builds %v, want exactly %v; output:\n%s", target, got, want, output)
@@ -284,7 +259,7 @@ func TestMakeBuildBuildsOnlyTheCLI(t *testing.T) {
 // writer and transcript.
 func TestMakeWasmCheck(t *testing.T) {
 	t.Parallel()
-	output := makeDryRun(t, "wasm-check")
+	output := doctestutil.MakeDryRun(t, repositoryRoot, "wasm-check")
 	got := map[string][]string{}
 	for line := range strings.Lines(output) {
 		fields := strings.Fields(line)
@@ -326,20 +301,6 @@ const preCommitGoTest = "go-test"
 // tests that read PATH see the value make test saw and the hook can reuse
 // make test's cached results.
 const preCommitPathWrapper = "tools/without-git-exec-path.sh"
-
-// firstGoTestArguments returns the arguments of the first `go test` line of a
-// make dry run and fails when the output has none.
-func firstGoTestArguments(t *testing.T, output, target string) []string {
-	t.Helper()
-	for line := range strings.Lines(output) {
-		fields := strings.Fields(line)
-		if len(fields) >= 2 && fields[0] == "go" && fields[1] == "test" {
-			return fields[2:]
-		}
-	}
-	t.Fatalf("make -n %s runs no go test command; output:\n%s", target, output)
-	return nil
-}
 
 // goTestHookFields is the field set the go-test hook may have. pre-commit
 // builds the command from entry plus args and, when pass_filenames is true, the
@@ -456,7 +417,7 @@ func hookEntry(t *testing.T, name, content, id string) string {
 func TestPreCommitGoTestMatchesMakeTest(t *testing.T) {
 	t.Parallel()
 	const wantTest = "go test -tags test -race -v ./..."
-	if got := "go test " + strings.Join(firstGoTestArguments(t, makeDryRun(t, "test"), "test"), " "); got != wantTest {
+	if got := "go test " + strings.Join(doctestutil.FirstGoTestArguments(t, doctestutil.MakeDryRun(t, repositoryRoot, "test"), "test"), " "); got != wantTest {
 		t.Errorf("make test first go test command = %q, want %q", got, wantTest)
 	}
 
@@ -469,7 +430,7 @@ func TestPreCommitGoTestMatchesMakeTest(t *testing.T) {
 		t.Errorf(".pre-commit-config.yaml hook %s entry = %q, want %q", preCommitGoTest, got, want)
 	}
 
-	args := firstGoTestArguments(t, makeDryRun(t, "test-ci"), "test-ci")
+	args := doctestutil.FirstGoTestArguments(t, doctestutil.MakeDryRun(t, repositoryRoot, "test-ci"), "test-ci")
 	for _, want := range []string{"-race", "-count=1", "./..."} {
 		if !slices.Contains(args, want) {
 			t.Errorf("make test-ci go test arguments %q do not have %s", args, want)
@@ -542,7 +503,7 @@ func TestMakeDocGuardTargets(t *testing.T) {
 	t.Parallel()
 	calls := map[string]goTestCall{}
 	for _, target := range []string{"doc-guard", "doc-guard-ci"} {
-		got := goTestCalls(t, makeDryRun(t, target), target)
+		got := goTestCalls(t, doctestutil.MakeDryRun(t, repositoryRoot, target), target)
 		if len(got) != 1 {
 			t.Fatalf("make -n %s runs %d go test commands, want one", target, len(got))
 		}
@@ -551,7 +512,7 @@ func TestMakeDocGuardTargets(t *testing.T) {
 	docGuardFlags, docGuardPackages := splitGoTestArgs(calls["doc-guard"].args)
 	ciFlags, ciPackages := splitGoTestArgs(calls["doc-guard-ci"].args)
 
-	testFlags, _ := splitGoTestArgs(firstGoTestArguments(t, makeDryRun(t, "test"), "test"))
+	testFlags, _ := splitGoTestArgs(doctestutil.FirstGoTestArguments(t, doctestutil.MakeDryRun(t, repositoryRoot, "test"), "test"))
 	if !slices.Equal(docGuardFlags, testFlags) {
 		t.Errorf("make doc-guard go test flags = %q, want make test's first go test flags %q", docGuardFlags, testFlags)
 	}

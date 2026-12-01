@@ -46,50 +46,6 @@ const productionProfileSection = "## 本番の構成"
 // table, by which checkProfileTable finds the table.
 const profileTableColumn = "工程"
 
-// markdownLinkRE matches an inline Markdown link and captures its text and
-// target. These documents use no reference links, and a link text or target
-// holds no nested bracket or closing parenthesis.
-var markdownLinkRE = regexp.MustCompile(`\[([^\]]*)\]\(([^)\s]+)\)`)
-
-// markdownLinkTargets returns the target of every inline Markdown link outside
-// a fenced code block in text, in order. A link-like string inside an example
-// is not a link.
-func markdownLinkTargets(text string) []string {
-	var targets []string
-	for _, line := range doctestutil.ScanDocLines(slices.Collect(strings.Lines(text))) {
-		if line.Block {
-			continue
-		}
-		for _, match := range markdownLinkRE.FindAllStringSubmatch(line.Text, -1) {
-			targets = append(targets, match[2])
-		}
-	}
-	return targets
-}
-
-// linkOpenerCount returns how many Markdown link openers doc has outside
-// fenced code blocks. A link form the extraction drops would leave the count
-// above the number of targets it found.
-func linkOpenerCount(doc string) int {
-	openers := 0
-	for _, line := range doctestutil.ScanDocLines(slices.Collect(strings.Lines(doc))) {
-		if !line.Block {
-			openers += strings.Count(line.Text, "](")
-		}
-	}
-	return openers
-}
-
-// checkLinkCount checks that the number of Markdown link openers outside code
-// blocks in doc equals the number of targets the extraction found, so a link
-// form it drops cannot go unchecked.
-func checkLinkCount(t *testing.T, name, doc string, targets int) {
-	t.Helper()
-	if openers := linkOpenerCount(doc); openers != targets {
-		t.Errorf("%s has %d link openers outside code blocks but the extraction found %d targets; a link form it drops would go unchecked", name, openers, targets)
-	}
-}
-
 // headingAnchors returns the set of anchors the heading lines of doc outside
 // code blocks produce. It fails the test when two headings share an anchor:
 // the suffix GitHub adds to a repeated heading is not modelled.
@@ -292,7 +248,7 @@ func TestLLMDefaultsDocsContract(t *testing.T) {
 			for _, v := range want {
 				// A second row for the same variable would go unchecked, so
 				// exactly one is required.
-				rows := tableRowsWithFirstCell(table, v.name)
+				rows := doctestutil.TableRowsWithFirstCell(table, v.name)
 				if len(rows) != 1 || len(rows[0]) <= column {
 					t.Errorf("%s: %d rows for %s, want exactly one with a %q cell", doc.name, len(rows), v.name, doc.unsetHeader)
 					continue
@@ -301,7 +257,7 @@ func TestLLMDefaultsDocsContract(t *testing.T) {
 					continue
 				}
 				cell := rows[0][column]
-				value, ok := firstCodeSpan(cell)
+				value, ok := doctestutil.FirstCodeSpan(cell)
 				if !ok || value != v.value {
 					t.Errorf("%s: %s %q cell = %q, want its first code span to be %q", doc.name, v.name, doc.unsetHeader, cell, v.value)
 				}
@@ -373,7 +329,7 @@ func TestEffortValuesDocsContract(t *testing.T) {
 						t.Errorf("%s: the %s row has no cell after the accepted values", doc.name, provider)
 						continue
 					}
-					if first, ok := firstCodeSpan(row[valuesColumn+1]); !ok || first != defaultEffort {
+					if first, ok := doctestutil.FirstCodeSpan(row[valuesColumn+1]); !ok || first != defaultEffort {
 						t.Errorf("%s: the %s row's omitted-effort cell starts with %q, want the default %q",
 							doc.name, provider, first, defaultEffort)
 					}
@@ -386,19 +342,6 @@ func TestEffortValuesDocsContract(t *testing.T) {
 			}
 		})
 	}
-}
-
-// tableRowsWithFirstCell returns every body row whose first cell equals first,
-// ignoring backticks. It is doctestutil.TableRow for a table that can hold more
-// than one row per key, such as the review-log item table.
-func tableRowsWithFirstCell(table [][]string, first string) [][]string {
-	var rows [][]string
-	for _, row := range table[1:] {
-		if len(row) > 0 && doctestutil.StripBackticks(row[0]) == first {
-			rows = append(rows, row)
-		}
-	}
-	return rows
 }
 
 // tableFlagContains reports whether the flags table documents want, a flag name
@@ -423,35 +366,6 @@ func tableFlagContains(table [][]string, want string) bool {
 // codeSpanRE matches one Markdown code span and captures its content. These
 // documents do not nest code spans.
 var codeSpanRE = regexp.MustCompile("`([^`]*)`")
-
-// codeTexts returns the code of doc: the lines inside fenced code blocks,
-// fences left out, and the contents of the code spans outside the blocks.
-func codeTexts(doc string) (blockLines, spans []string) {
-	var prose strings.Builder
-	for _, line := range doctestutil.ScanDocLines(slices.Collect(strings.Lines(doc))) {
-		switch {
-		case line.Fence:
-		case line.Block:
-			blockLines = append(blockLines, strings.TrimSpace(line.Text))
-		default:
-			prose.WriteString(line.Text)
-			prose.WriteString("\n")
-		}
-	}
-	for _, m := range codeSpanRE.FindAllStringSubmatch(prose.String(), -1) {
-		spans = append(spans, strings.TrimSpace(m[1]))
-	}
-	return blockLines, spans
-}
-
-// firstCodeSpan returns the content of the first code span in cell.
-func firstCodeSpan(cell string) (string, bool) {
-	match := codeSpanRE.FindStringSubmatch(cell)
-	if match == nil {
-		return "", false
-	}
-	return match[1], true
-}
 
 // configBlockInfo is the info string of the fenced block that holds the
 // CLI's environment variable settings in a profile section.
@@ -633,7 +547,7 @@ func checkProfileTable(t *testing.T, section string, defaults config.LLMConfig) 
 		}
 	}
 	for _, stage := range profileStages {
-		rows := tableRowsWithFirstCell(table, stage)
+		rows := doctestutil.TableRowsWithFirstCell(table, stage)
 		if len(rows) != 1 {
 			t.Errorf("production_profile.md: the profile table has %d rows for %q, want exactly one", len(rows), stage)
 			continue
@@ -646,7 +560,7 @@ func checkProfileTable(t *testing.T, section string, defaults config.LLMConfig) 
 				complete = false
 				continue
 			}
-			value, ok := firstCodeSpan(rows[0][columns[i]])
+			value, ok := doctestutil.FirstCodeSpan(rows[0][columns[i]])
 			if !ok {
 				t.Errorf("production_profile.md: the %q row's %s cell has no code span", stage, name)
 				complete = false
@@ -735,8 +649,8 @@ func TestReadmeLinks(t *testing.T) {
 		t.Run(doc.name, func(t *testing.T) {
 			text := doctestutil.ReadDoc(t, doc.path)
 			anchors := anchorsOf(t, filepath.Clean(doc.path))
-			targets := markdownLinkTargets(text)
-			checkLinkCount(t, doc.name, text, len(targets))
+			targets := doctestutil.MarkdownLinkTargets(text)
+			doctestutil.CheckLinkCount(t, doc.name, text, len(targets))
 			for _, target := range targets {
 				if strings.Contains(target, "://") || strings.HasPrefix(target, "mailto:") {
 					continue
@@ -758,12 +672,12 @@ func TestReadmeLinks(t *testing.T) {
 					t.Errorf("%s links to %q, which the anchor helper does not produce", doc.name, target)
 				}
 			}
-			for _, ref := range docPathRefs(text) {
-				if ref.relative {
+			for _, ref := range doctestutil.DocPathRefs(text) {
+				if ref.Relative {
 					continue
 				}
-				if _, err := os.Stat(filepath.Join(repositoryRoot, filepath.FromSlash(ref.path))); err != nil {
-					t.Errorf("%s names %q, which does not exist", doc.name, ref.path)
+				if _, err := os.Stat(filepath.Join(repositoryRoot, filepath.FromSlash(ref.Path))); err != nil {
+					t.Errorf("%s names %q, which does not exist", doc.name, ref.Path)
 				}
 			}
 		})

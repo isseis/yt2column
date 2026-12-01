@@ -238,7 +238,7 @@ func TestSkillsMatchCommands(t *testing.T) {
 			if name != cmd {
 				t.Errorf("%s: name = %q, want %q", rel, name, cmd)
 			}
-			links := markdownLinkTargets(doc)
+			links := doctestutil.MarkdownLinkTargets(doc)
 			for _, target := range []string{
 				commandsDir + "/_context.md",
 				commandsDir + "/_lib/harness.md",

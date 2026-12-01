@@ -381,7 +381,7 @@ var adrCandidatesNames = []string{"<path-file>", "<error-file>"}
 func TestADRCorrectionCandidatesCallSite(t *testing.T) {
 	t.Parallel()
 	for _, rel := range doctestutil.CommandDocs(t, repositoryRoot) {
-		blockLines, spans := codeTexts(doctestutil.ReadDoc(t, filepath.Join(repositoryRoot, rel)))
+		blockLines, spans := doctestutil.CodeTexts(doctestutil.ReadDoc(t, filepath.Join(repositoryRoot, rel)))
 		for i, code := range slices.Concat(blockLines, spans) {
 			if !strings.Contains(code, "<path-file>") && !strings.Contains(code, "<error-file>") {
 				continue
@@ -395,9 +395,9 @@ func TestADRCorrectionCandidatesCallSite(t *testing.T) {
 			}
 		}
 	}
-	phase3 := requireSection(t, "fixpr.md", doctestutil.ReadDoc(t, fixprPath), fixprPhase3)
+	phase3 := doctestutil.RequireSection(t, "fixpr.md", doctestutil.ReadDoc(t, fixprPath), fixprPhase3)
 	checkDecideCallSite(t, "fixpr.md's Phase 3", phase3, adrCandidatesRun)
-	if _, spans := codeTexts(phase3); !slices.Contains(spans, decideRef) {
+	if _, spans := doctestutil.CodeTexts(phase3); !slices.Contains(spans, decideRef) {
 		t.Errorf("fixpr.md's Phase 3 has no code span %q recording the reference before the Fix agent", decideRef)
 	}
 }
