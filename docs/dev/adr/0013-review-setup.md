@@ -12,6 +12,13 @@
 
 レビューには 2 つの経路がある。1 つは PR そのものに対するレビュー（PR レビュー）で、GitHub の PR に投稿される。もう 1 つは、PR を開いたブランチの手元で行うローカルの CLI レビューで、変更のたびに実行できる（[.claude/commands/_lib/local-cli-review.md](../../../.claude/commands/_lib/local-cli-review.md)）。どちらも外部のサービスの割り当て（利用できる回数）を使う。割り当てはサービスの契約ごとに別で、量は公表されていないものもある。
 
+**決めることと選択肢：** 0145 で、次の 1 つを決める必要があった。
+
+1.  **手動の依頼の応答を何から選び、いつまでのものに限るか：** push のたびに `Sourcery review` CheckRun ができるので、既存の CheckRun があるコミットへの Sourcery AI の手動の依頼には新しい CheckRun が付かず、CheckRun だけを応答とすると PR レビューが届いても時間切れになる（PR #1254 の観測）。CodeRabbit の最新の依頼の応答には開始の上限がなく、時間切れの後に始まった CheckRun を応答に数えうる（[#1131](https://github.com/isseis/yt2column/issues/1131)）。選択肢は次のとおりである。
+    -   Sourcery AI の応答: 決まった形の会話コメントと PR レビューから選ぶか、新しい CheckRun も数えるか。指摘のない完了を示す値として、`linked_issues` のコメントの本文の行を読むか、読まずに時間切れとするか。
+    -   予算超過のコメント: 割り当て切れの応答とするか、読まずに時間切れとするか。
+    -   CodeRabbit の応答: 依頼から 15 分の開始の上限を設けるか、設けないか。
+
 ## 決定
 
 PR レビューは CodeRabbit と Sourcery AI を手動で併用し、PR を開いた後の変更はローカルの CLI レビュー（CodeRabbit CLI）で見る。エスカレーションの判定は、マージの質問で PR レビューを推奨にするかだけを決める。「レビュー済み」は、利用者の依頼に応じた PR レビュー（CodeRabbit と Sourcery AI の手動の PR レビュー）の完了の印（和集合）と CI で判定する。
@@ -65,14 +72,15 @@ PR レビューは CodeRabbit と Sourcery AI を手動で併用し、PR を開�
 ### レビュー済みの判定
 
 -   PR レビューの「レビュー済み」（`LAST_REVIEWED`）は、CodeRabbit と Sourcery AI それぞれの手動の PR レビューの完了の印の和集合と CI で判定する。
-    -   **CodeRabbit の完了の印:** CodeRabbit の GitHub App（slug が `coderabbitai`）が作る CheckRun `CodeRabbit` のうち、依頼のコメントの後に始まり、`completed`・`success`・`output.title` が `Finished` のもの。示すコミットはその CheckRun の `head_sha` である。`neutral` で `Review rate limited` のものを割り当ての知らせとし、push のときの知らせ（`skipped` で `Review skipped: automatic reviews are disabled`）は数えず、それ以外の終わり方はエラーの知らせとする。
-    -   **Sourcery AI の完了の印と `autoReview` の扱い:** Sourcery AI の GitHub App（slug が `sourcery-ai`）が作る CheckRun `Sourcery review` のうち、手動の依頼に応答し、観測で確定した成功完了の形（`COMPLETED`・`SUCCESS`・`title` が `✅ Completed successfully`）に一致するものを完了の印とする。`fixprguard review-state` のバイナリおよびプロトコル番号は変更せず `autoReview` 出力を残すが、`/runpr` は `autoReview` を無視し、自動の PR レビューの待機もマージの質問の要約表示も行わない。`/runpr`（`fixprguard ci-checks`）および `/mergepr`・`/runpr` step 4（`mergepr prepare`）の CI 待機では、共有パッケージ `internal/ghci` を使い、リポジトリの CI チェック（`app.slug == "github-actions"`）のみを成否判定の対象とする。`Sourcery review` や `CodeRabbit` など外部レビュアーの CheckRun が失敗・未完了でも、CI 失敗とみなして処理は止めない。外部レビュアーの状態で `/runpr` が停止するのは、手動の依頼が割り当て切れ・スキップ・失敗・時間切れになったとき（`/runpr` の再実行時点で既に終わっていた依頼であれば、要約に示して進む）と、手動の依頼の有無にかかわらず `indeterminate` または `unreadable`（`rejected`、および 15 分連続の `call-failed`）になったときである。
+    -   **CodeRabbit の完了の印:** CodeRabbit の GitHub App（slug が `coderabbitai`）が作る CheckRun `CodeRabbit` のうち、依頼のコメントの後、依頼から 15 分以内に始まり、`completed`・`success`・`output.title` が `Finished` のもの。示すコミットはその CheckRun の `head_sha` である。`neutral` で `Review rate limited` のものを割り当ての知らせとし、push のときの知らせ（`skipped` で `Review skipped: automatic reviews are disabled`）は数えず、それ以外の終わり方はエラーの知らせとする。
+    -   **Sourcery AI の完了の印と `autoReview` の扱い:** Sourcery AI の手動の依頼の応答は、`sourcery-ai[bot]` の `linked_issues` のコメント、PR レビュー、予算超過の会話コメントから選び、応答の `linked_issues` のコメントまたは PR レビューを完了の印とし、それが示すコミットまでをレビュー済みとする（下の「1.」）。`/runpr` は `autoReview` を無視し、自動の PR レビューの待機もマージの質問の要約表示も行わない。`/runpr`（`fixprguard ci-checks`）および `/mergepr`・`/runpr` step 4（`mergepr prepare`）の CI 待機では、共有パッケージ `internal/ghci` を使い、リポジトリの CI チェック（`app.slug == "github-actions"`）のみを成否判定の対象とする。`Sourcery review` や `CodeRabbit` など外部レビュアーの CheckRun が失敗・未完了でも、CI 失敗とみなして処理は止めない。外部レビュアーの状態で `/runpr` が停止するのは、手動の依頼が割り当て切れ・スキップ（CodeRabbit だけ）・失敗・時間切れになったとき（`/runpr` の再実行時点で既に終わっていた依頼であれば、要約に示して進む）と、手動の依頼の有無にかかわらず `indeterminate` または `unreadable`（`rejected`、および 15 分連続の `call-failed`）になったときである。
+    -   **食い違い:** 今のコード（`internal/fixprguard/review_state.go`）とその仕様を書く文書（`docs/dev/guides/fixprguard_guide.md`、`.claude/commands/runpr.md`、`docs/translation_glossary.md` の「完了の印」、`CLAUDE.md` の「Declare, don't infer」の例外）は、Sourcery AI の応答を CheckRun `Sourcery review` から選び、CodeRabbit の最新の依頼の応答に開始の上限を設けていない。決定に合わせるのは [#1255](https://github.com/isseis/yt2column/issues/1255) である。
     -   **判定の場所:** `fixprguard` のサブコマンド `review-state` が、GitHub の応答を厳密な JSON として検査し、状態・SHA・URL・時刻だけを出す。
-    -   **本文だけの指摘と、レビューしなかったファイル:** 本文を読まずに分からないものは分からないものとして扱い、完了した PR レビューの要約ではレビューの URL と、本文に指摘やレビューしなかったファイルの知らせがありうることを示す。本文の英語の文言でしか分からず、文言で分岐すると、文言が変わったときに黙って見落とすためである。
-    -   理由: 観測では完了・割り当て切れ・レビューしたコミットを本文なしに示すのは CheckRun だけで、CheckRun を作れるのはその GitHub App だけである。要約コメントの「between」の行は割り当て切れのときも書かれ、依頼への返信はコミットを示さないので、どちらも完了の印に使わない。`output.title` を読むのは、エラーも `neutral` で終わりうるためである。手動の依頼が割り当て切れ・エラー・時間切れで終わったときに止まるのは、レビューされていない変更をレビュー済みとしないためである。判定を Go に置くのは `gh api --jq` の重複後勝ちを避けテストで検証するためである（[ADR-0014](0014-deterministic-checks-in-go.md) の 1、[ADR-0015](0015-untrusted-review-threads.md)）。どちらか 1 社の手動の PR レビューの完了で `LAST_REVIEWED` とするのは、日常の PR 運用で両社への依頼を必須にしないためである。`fixprguard` を変更せず `/runpr` 側で `autoReview` を無視するのは、プロトコル番号の引き上げとツール再インストールを避けて変更をコマンド定義と文書に閉じるためである（[0138 要件定義書](../../tasks/0138_sourcery_manual_only/01_requirements.md)「要件定義の際に決めたこと（2026-11-30）」）。`mergepr prepare` 側も `internal/ghci` で CI 待機を外部レビュアーの CheckRun から分離するのは、`/runpr` step 4 で `mergepr prepare` を呼ぶ際に `gh pr checks --watch --fail-fast` が `Sourcery review` の失敗で停止し、未完了では完了まで待ち続けてしまうためである（[0122 設計書](../../tasks/0122_sourcery_trusted_reviewer/02_architecture.md)「設計の際に決めたこと（2026-11-24）」）。
-    -   正本: [0118 設計書](../../tasks/0118_codex_removal/02_architecture.md) の 1.3・3.3、[0118 の観測の記録](../../tasks/0118_codex_removal/observations.md)、[0122 要件定義書](../../tasks/0122_sourcery_trusted_reviewer/01_requirements.md) の F-001・F-004、[0122 設計書](../../tasks/0122_sourcery_trusted_reviewer/02_architecture.md) の 1.3・1.4・3.2.2・3.2.4、[0138 要件定義書](../../tasks/0138_sourcery_manual_only/01_requirements.md) の F-002・F-003。
+    -   **本文だけの指摘と、レビューしなかったファイル:** 本文を読まずに分からないものは分からないものとして扱い、完了した PR レビューの要約ではレビューの URL と、本文に指摘やレビューしなかったファイルの知らせがありうることを示す。本文の英語の文言でしか分からず、文言で分岐すると、文言が変わったときに黙って見落とすためである。Sourcery AI の予算超過の会話コメントの 1 行目と、`linked_issues` のコメントの 1 行目およびコミットを示す英語の行（下の「1.」）は、この例外である。決まった形とバイト単位で比べ、合わないときは完了や割り当て切れとせずに止まるか時間切れになる。そのため、文言が変わっても黙って見落とすことはない。
+    -   理由: CodeRabbit の観測では完了・割り当て切れ・レビューしたコミットを本文なしに示すのは CheckRun だけで、CheckRun を作れるのはその GitHub App だけである。要約コメントの「between」の行は割り当て切れのときも書かれ、依頼への返信はコミットを示さないので、どちらも完了の印に使わない。`output.title` を読むのは、エラーも `neutral` で終わりうるためである。手動の依頼が割り当て切れ・エラー・時間切れで終わったときに止まるのは、レビューされていない変更をレビュー済みとしないためである。判定を Go に置くのは `gh api --jq` の重複後勝ちを避けテストで検証するためである（[ADR-0014](0014-deterministic-checks-in-go.md) の 1、[ADR-0015](0015-untrusted-review-threads.md)）。どちらか 1 社の手動の PR レビューの完了で `LAST_REVIEWED` とするのは、日常の PR 運用で両社への依頼を必須にしないためである。`/runpr` 側で `autoReview` を無視するのは、0138 で変更をコマンド定義と文書に閉じるためであった（[0138 要件定義書](../../tasks/0138_sourcery_manual_only/01_requirements.md)「要件定義の際に決めたこと（2026-11-30）」）。0145 は `fixprguard` を変えてプロトコル番号を上げるので、`autoReview` を残すかは 0145 の設計で決める。`mergepr prepare` 側も `internal/ghci` で CI 待機を外部レビュアーの CheckRun から分離するのは、`/runpr` step 4 で `mergepr prepare` を呼ぶ際に `gh pr checks --watch --fail-fast` が `Sourcery review` の失敗で停止し、未完了では完了まで待ち続けてしまうためである（[0122 設計書](../../tasks/0122_sourcery_trusted_reviewer/02_architecture.md)「設計の際に決めたこと（2026-11-24）」）。
+    -   正本: [0145 要件定義書](../../tasks/0145_sourcery_review_completion/01_requirements.md) の F-002〜F-005、[0118 設計書](../../tasks/0118_codex_removal/02_architecture.md) の 1.3・3.3、[0118 の観測の記録](../../tasks/0118_codex_removal/observations.md)、[0122 要件定義書](../../tasks/0122_sourcery_trusted_reviewer/01_requirements.md) の F-001・F-004、[0122 設計書](../../tasks/0122_sourcery_trusted_reviewer/02_architecture.md) の 1.3・1.4・3.2.2・3.2.4、[0138 要件定義書](../../tasks/0138_sourcery_manual_only/01_requirements.md) の F-002・F-003。
 -   自動レビュアーの投稿は信頼しない入力として読む。
-    -   内容: 完了の印は、GitHub App の slug が対象レビュアー（`coderabbitai`・`sourcery-ai`）の CheckRun だけを数え、それが示すコミットとその祖先だけをレビュー済みにする。手動の依頼のコメントは著者の種類が `User` で著者名が利用者のものだけを数える。CodeRabbit では、依頼の応答は、その依頼の後、次の依頼より前に始まった最初の CheckRun とし、それより後の CheckRun は数えない。最初のものを選べないとき（同じ秒に始まった、または実行が重なった）と、観測した形に合わないときは、完了とせずに止まる。Sourcery AI の応答の選び方と重なりの扱いは [0122 設計書](../../tasks/0122_sourcery_trusted_reviewer/02_architecture.md) の 3.2.2 が持つ。CheckRun は PR のコミット一覧にあるコミットのものだけを読み、読み取りの途中で head が変わったときは一覧を捨てて読み直すので、示すコミットはかならず出力する head かその祖先である。
+    -   内容: 完了の印は、CodeRabbit では GitHub App の slug が `coderabbitai` の CheckRun だけを、Sourcery AI では著者が `sourcery-ai[bot]`（著者の種類が `Bot`）の `linked_issues` のコメントと本文の空でない PR レビューだけを数える。同じ著者の予算超過の会話コメントは応答の候補になるが、完了の印にはならない。どちらも、完了の印が示すコミットとその祖先だけをレビュー済みにする。手動の依頼のコメントは著者の種類が `User` で著者名が利用者のものだけを数える。CodeRabbit では、依頼の応答は、その依頼の後、依頼から 15 分以内、かつ次の依頼より前に始まった最初の CheckRun とし、それより後の CheckRun は数えない。最初のものを選べないとき（同じ秒に始まった、または実行が重なった）と、観測した形に合わないときは、完了とせずに止まる。Sourcery AI の応答の選び方は下の「1.」による。CheckRun は PR のコミット一覧にあるコミットのものだけを読み、読み取りの途中で head が変わったときは一覧を捨てて読み直すので、示すコミットはかならず出力する head かその祖先である。
     -   理由: 形を直したり読み替えたりして完了とすると、レビューされていない変更をレビュー済みとしうるためである。
     -   正本: [0118 要件定義書](../../tasks/0118_codex_removal/01_requirements.md) の F-004、[0122 要件定義書](../../tasks/0122_sourcery_trusted_reviewer/01_requirements.md) の F-004、[0122 設計書](../../tasks/0122_sourcery_trusted_reviewer/02_architecture.md) の 1.3・3.2.2。
 -   PR レビューのコメントの本文は、セッションに出さない。
@@ -83,6 +91,14 @@ PR レビューは CodeRabbit と Sourcery AI を手動で併用し、PR を開�
     -   内容: 一覧は [.claude/commands/_context.md](../../../.claude/commands/_context.md) の「Automated reviewer list」に 1 か所だけ置き、各名前は GraphQL の `author.login` の形（`[bot]` を付けない）で持つ。PR レビューの待機・依頼の対象と依頼文面は `_context.md` の別項目で定め、REST の `user.login` の形はその名前に `[bot]` を付けて作る。一覧は「誰のスレッドを処理するか」（[ADR-0015](0015-untrusted-review-threads.md)）を決め、PR レビューの待機・依頼の対象は「何をもってレビュー済みとし、誰に手動の依頼をするか」を決める。
     -   理由: 名前を一覧にすると、どの名前に `[bot]` を付け、どの依頼文面で誰を待つかが一覧だけでは決まらないためである。
     -   正本: [0033 要件定義書](../../tasks/0033_multiple_trusted_reviewers/01_requirements.md) の「自動レビュアーの一覧と完了を待つ PR レビュアーを分ける」、[0122 要件定義書](../../tasks/0122_sourcery_trusted_reviewer/01_requirements.md) の F-004。
+
+### 1. 手動の依頼の応答は依頼から 15 分以内の最初のものとし、Sourcery AI では決まった形の会話コメントと PR レビューから選ぶ（論点 1）
+
+-   **選んだもの：** Sourcery AI の応答は、`sourcery-ai[bot]` の `linked_issues` のコメント（作成か編集）、本文の空でない PR レビュー、予算超過の会話コメントのうち、依頼の後、依頼から 15 分以内、かつ次の依頼より前の最初のものとする。CheckRun は応答に数えない。`linked_issues` のコメントでは、本文の決まった形の英語の行が示すコミットを、PR レビューでは `commit_id` を完了の印のコミットとする。予算超過の会話コメントは割り当て切れとする。形の合わないもの、PR のコミット一覧にないコミットを示すものは、完了とせずに止まる。
+-   **理由：** 既存の CheckRun があるコミットへの手動の依頼には新しい CheckRun が付かず、PR レビューが届くためである（PR #1254 の観測）。指摘のない完了は PR レビューを残さないが、`linked_issues` のコメントは指摘の有無によらず実行のたびに作成・編集され、レビューしたコミットを示す行を持っていた（[0145 の観測の記録](../../tasks/0145_sourcery_review_completion/observations.md) の 1 章）。CodeRabbit の CheckRun の規則と同じ形にすると規則が 1 つで済み、Codex を戻すとき（[#1107](https://github.com/isseis/yt2column/issues/1107)）にも使える。本文の空の PR レビューを外すのは、スレッドへの返信が本文の空の PR レビューとして記録され、本物のレビューより先に応答に選ばれうるためである。予算超過を割り当て切れとするのは、割り当て切れと分かるまで 15 分待たずに済むためである。
+-   **確かめ：** `linked_issues` のコメントが手動の依頼で編集されることは、設計の前に観測して確かめる。
+-   **CodeRabbit の応答の開始の上限：** 依頼から 15 分を過ぎて始まった CheckRun は、その依頼の応答に数えない。時間切れになった依頼の後に、依頼によらない CheckRun が完了すると、それを応答として完了の印にしてしまうためである（#1131）。応答の選び方を作り直すのと同時に行うのは、プロトコル番号の引き上げを 1 回で済ませるためである。
+-   正本: [0145 要件定義書](../../tasks/0145_sourcery_review_completion/01_requirements.md) の F-001〜F-004 と「要件定義の際に決めたこと（2026-12-01）」。
 
 ## 採らなかった案
 
@@ -213,9 +229,22 @@ PR レビューは CodeRabbit と Sourcery AI を手動で併用し、PR を開�
 以下の出典は、いずれも [0138 要件定義書](../../tasks/0138_sourcery_manual_only/01_requirements.md) の「要件定義の際に決めたこと（2026-11-30）」である。
 
 -   `fixprguard review-state` から `autoReview` フィールド・`AutoReview`/`AutoReviewState` 型・依頼 0 件時の CheckRun 読み取りを撤去し、プロトコル番号を上げる。
-    -   理由: 変更をコマンド定義と文書に閉じ、`fixprguard` のプロトコル番号引き上げと再インストールを避けるためである。
+    -   理由: 変更をコマンド定義と文書に閉じ、`fixprguard` のプロトコル番号引き上げと再インストールを避けるためである（0138 の時点の判断。0145 はプロトコル番号を上げ、`autoReview` の扱いは 0145 の設計で決める）。
 -   ラベルなし PR への `@sourcery-ai review` の手動の依頼を先に実 PR で観測してから進める、または Sourcery 側のラベル許可リスト設定を外して自動の PR レビューを無効化する。
     -   理由: 現行のラベル許可リスト（`['sourcery-ai']`）が自動の PR レビューを抑止する手段になっており、観測を待たずに手動の依頼が通る前提で進めることを利用者が選んだためである。
+
+### 手動の依頼の応答（決定 1）
+
+以下の出典は、いずれも [0145 要件定義書](../../tasks/0145_sourcery_review_completion/01_requirements.md) の「要件定義の際に決めたこと（2026-12-01）」である。
+
+-   **新しい CheckRun も数える：** push のときの CheckRun が依頼の後に始まると、それが先に応答に選ばれ、応答が CheckRun と PR レビューのどちらになるかが入力の時刻で変わる。
+-   **予算超過のコメントを読まない：** 割り当て切れと分かるまで 15 分待つことになる。
+-   **本文の 1 行目より後を読まず、指摘のない完了を時間切れとする：** 指摘のない手動の依頼が、いつも時間切れになる。
+-   **観測せずに過去の PR の調べだけで採る、要件定義の前か実装の前に観測する：** 理由は記録されていない。
+-   **本文の空の PR レビューも数え、危険として受け入れる：** スレッドへの返信が完了の印になり、レビューされていない head がレビュー済みになる。
+-   **Sourcery AI の届いた時刻に上限を設けない：** 理由は記録されていない。
+-   **誤ってラベルが付いた PR の自動のレビューを見分けて止める：** 理由は記録されていない。
+-   **#1131 を別のタスクに残す：** 同じ関数を 2 度変え、プロトコル番号も 2 回上げることになる。
 
 ## 結果
 
@@ -224,16 +253,16 @@ PR レビューは CodeRabbit と Sourcery AI を手動で併用し、PR を開�
 ### レビューの回数と送るもの
 
 -   コマンドから PR を開いたときの PR レビュー依頼はなく、CodeRabbit・Sourcery AI のいずれも push 時の自動の PR レビューを運用対象にしない。手動の PR レビューは、利用者がマージの質問から選んだときだけ CodeRabbit または Sourcery AI に頼む。
--   CodeRabbit の PR レビューの割り当ては時間あたりの回数で決まり、手動の依頼も数える。手動の依頼が割り当てを使い切ったとき、または Sourcery AI の手動の依頼がスキップ・失敗・時間切れになったときはレビュー済みとせず、`/runpr` が止まる。
+-   CodeRabbit の PR レビューの割り当ては時間あたりの回数で決まり、手動の依頼も数える。手動の依頼が割り当てを使い切ったとき、または Sourcery AI の手動の依頼が割り当て切れ・判定できない終わり方・時間切れになったときはレビュー済みとせず、`/runpr` が止まる。
 -   ローカルの CLI レビューの対象の差分は、CodeRabbit のサービスへ送られる。OpenAI のサービスへは送らない。
 
 ### 費用と依存
 
 -   見た範囲を記録のコミットでブランチに残すので、`/fixpr` の回ごとに記録のコミットを push し、CI がもう 1 回走る。この費用は受け入れる（[0098 設計書](../../tasks/0098_fable_partial_review/02_architecture.md) 1.2 の決定 21）。
 -   PR レビューの「レビュー済み」の判定は、CodeRabbit と Sourcery AI の投稿・CheckRun の形に依存する。形が変わったときは、手動の依頼では `/runpr` が止まるので、判定を直す。
--   `fixprguard review-state` はバイナリ無変更のため、依頼コメントが 0 件でも `sourcery` プロファイルでは GraphQL で CheckRun を読み取り `autoReview` を出力し続けるが、`/runpr` はそれを無視する。
+-   `fixprguard review-state` は、0145 の設計で変えるまで、依頼コメントが 0 件でも `sourcery` プロファイルでは GraphQL で CheckRun を読み取り `autoReview` を出力し続けるが、`/runpr` はそれを無視する。
 -   完了した手動の PR レビューがない PR では、エスカレーションの判定は PR の全体を見る。
--   Sourcery 側のラベル許可リスト（`['sourcery-ai']`）を維持したままラベルなし PR への `@sourcery-ai review` が通るかは未観測であり、通らず `⏭️ Skipped` で終わる場合は `/runpr` の `skipped` 停止で検知し、後続タスクで対処する。
+-   Sourcery 側のラベル許可リスト（`['sourcery-ai']`）を維持したまま、ラベルなし PR への `@sourcery-ai review` は PR #1254 で通った。通らないときは、0145 の実装後は応答が見つからず時間切れで止まる（[0145 要件定義書](../../tasks/0145_sourcery_review_completion/01_requirements.md) の 2.3）。
 
 ### 受け入れた危険
 
@@ -245,7 +274,8 @@ PR レビューは CodeRabbit と Sourcery AI を手動で併用し、PR を開�
 -   見たかどうかは、ローカルの CLI レビューがその範囲をレビューしたかどうかだけで決める。次の 2 つの危険は、どちらも受け入れる（[0098 設計書](../../tasks/0098_fable_partial_review/02_architecture.md) 1.2 の決定 14、5.2）。
     -   `unclear`（要確認）や `deferred`（先送り）の指摘が残っていても、ほかの基準にだけ当たる変更では PR レビューを推奨しないことがある。
     -   見た範囲の記録の行はレビューを受ける側のセッションが書くので、レビューしていない範囲を形の正しい行で書けば、推奨されずに済んでしまう。
--   通常の PR に誤って `sourcery-ai` ラベルが付いた場合や Sourcery 側の外部設定がずれた場合、`/runpr` は `autoReview` を待機も表示もしないため、`PRE_MERGE` コミットがない PR では step 3 の `fixprguard list` 後に自動の PR レビューが開いたスレッドを拾わずにマージへ進みうる（また、進行中の自動の PR レビューと手動の依頼が重なると `competing-runs` で停止する）。通常 PR に `sourcery-ai` ラベルを付けない運用前提でこの危険を受け入れる（[0138 設計書](../../tasks/0138_sourcery_manual_only/02_architecture.md) §5）。
+-   通常の PR に誤って `sourcery-ai` ラベルが付いた場合や Sourcery 側の外部設定がずれた場合、`/runpr` は `autoReview` を待機も表示もしないため、`PRE_MERGE` コミットがない PR では step 3 の `fixprguard list` 後に自動の PR レビューが開いたスレッドを拾わずにマージへ進みうる。0145 の後は、自動のレビューが依頼から 15 分以内に `linked_issues` のコメントを編集するか PR レビューを投稿すると、手動の依頼の完了と区別できずに完了の印になる（[0145 要件定義書](../../tasks/0145_sourcery_review_completion/01_requirements.md) の 2.3）。通常 PR に `sourcery-ai` ラベルを付けない運用前提でこの危険を受け入れる（[0138 設計書](../../tasks/0138_sourcery_manual_only/02_architecture.md) §5）。
+-   Sourcery AI の予算超過の会話コメントは PR ごとに 1 件しか投稿されなかったので、コメントが依頼より前に出ていた PR では、手動の依頼が割り当て切れではなく時間切れで止まりうる。また、依頼から 15 分を過ぎて届いた候補は数えず、依頼し直すと割り当てをもう一度使う。issue を参照しない PR で `linked_issues` のコメントが作られなければ、指摘のない完了は時間切れになる。これらの危険を受け入れる（[0145 要件定義書](../../tasks/0145_sourcery_review_completion/01_requirements.md) の 2.3）。
 
 ## 経緯
 
@@ -265,3 +295,4 @@ PR レビューは CodeRabbit と Sourcery AI を手動で併用し、PR を開�
 - 2026-11-24 `_lib/task-pr-handoff.md` Part B の `step 2.5` の後にできる commit（push の直前の判定（`step 2.6`）の救済の後の再チェックと、`step 3` の `CHECKS` の直し）は、ローカルの CLI レビューにかけ直さない例外を足した（[0114 設計書](../../tasks/0114_fable_record_after_merge/02_architecture.md)「実装の際に決めたこと（2026-11-24）」）
 - 2026-11-25 Sourcery AI の自動の PR レビューの完了を `LAST_REVIEWED` に数えないことにした。`LAST_REVIEWED` は CodeRabbit と Sourcery AI の手動の PR レビューの完了の印だけから決め、自動の PR レビューは待機とスレッドの処理と要約の表示だけにする。あわせて、2026-11-23 の書き換えで経緯なしに落ちた、CodeRabbit の依頼の応答の選び方（依頼の後、次の依頼より前に始まった最初の CheckRun）と選べないときに止まる規則、および `output.title` を読む理由、「between」の行を使わない理由、止まる理由、本文の文言で分岐しない理由を決定に戻した。これらの規則は 0118 から変わっていない。採らなかった案のうち、Sourcery AI の自動の PR レビューの無効化と、両方が完了したコミットだけを数える案の理由を、自動の完了を数えないことに合わせて改めた（[0122 要件定義書](../../tasks/0122_sourcery_trusted_reviewer/01_requirements.md)「issue #1140 で決めたこと（2026-11-25）」）
 - 2026-11-30 Sourcery AI 側のラベル許可リスト設定（`['sourcery-ai']`）により直近の PR（#1204〜#1229）で自動の PR レビューが動いていない実態を確認し、Sourcery AI を CodeRabbit と同じく手動依頼のみの運用に揃えることにした。`fixprguard` のコードとプロトコル番号は変更せず、`/runpr` 側で `autoReview` を無視して自動の PR レビューの待機とマージの質問の要約表示を外す。Sourcery 側はラベル許可リスト設定を維持し、ラベルなし PR への `@sourcery-ai review` の手動の依頼が通る前提で進める（[0138 要件定義書](../../tasks/0138_sourcery_manual_only/01_requirements.md)「issue #1230 で決めたこと」「要件定義の際に決めたこと（2026-11-30）」）
+- 2026-12-01 Sourcery AI の手動の依頼の応答を、CheckRun ではなく、依頼の後 15 分以内の最初の `sourcery-ai[bot]` の `linked_issues` のコメント、本文の空でない PR レビュー、予算超過の会話コメントから選ぶことにした。`linked_issues` のコメントは本文の決まった形の英語の行でコミットを示し、手動の依頼で編集されることは設計の前に観測して確かめる。予算超過は割り当て切れとする。CodeRabbit の応答にも依頼から 15 分の開始の上限を設け、`fixprguard` のプロトコル番号を上げる。なお、ラベルのない PR で push のときにできる CheckRun を 0138 は `skipped` としていたが、PR #1254 では `success`・`✅ Completed successfully` だった（[0145 要件定義書](../../tasks/0145_sourcery_review_completion/01_requirements.md)「issue #1255 で決めたこと」「要件定義の際に決めたこと（2026-12-01）」）
