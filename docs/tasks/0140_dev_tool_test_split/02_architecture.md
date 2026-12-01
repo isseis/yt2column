@@ -999,5 +999,5 @@ CI の全体での流れ（2.3 の図）には、次の点が加わる。
 - 2026-11-30 承認（isseis、#1245）
 - 2026-12-01 セッション中の再承認：ログで R3 と R4 のディレクトリも %q の形で書くことにした（isseis、#1266）
 - 2026-12-01 セッション中の再承認：testsplit packages の絞り込みを race のタグ付きの一覧にした（isseis、#1266）
-- 2026-12-01 セッション中の再承認：doc-guard が internal/devguard などを走らせることを、新しいテスト TestDocGuardRunsDevGuards で守ることにした（isseis、#未記入）
-- 2026-12-02 セッション中の再承認：TestDocGuardRunsDevGuards が確かめるパッケージを internal/devguard だけに絞った（isseis、#未記入）
+- 2026-12-01 セッション中の再承認：doc-guard が internal/devguard などを走らせることを、新しいテスト TestDocGuardRunsDevGuards で守ることにした（isseis、#1272）
+- 2026-12-02 セッション中の再承認：TestDocGuardRunsDevGuards が確かめるパッケージを internal/devguard だけに絞った（isseis、#1272）
