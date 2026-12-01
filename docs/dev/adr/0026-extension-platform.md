@@ -14,17 +14,27 @@
 
 拡張の実行時に読み込むコードは、本リポジトリで書いたものだけとする。npm の依存パッケージは開発用（ビルド・型検査・lint・テスト）に限る。これは、Go のモジュールについての CLAUDE.md「Dependencies」の考え方を拡張にも当てはめたものである（[0007 要件定義書](../../tasks/0007_browser_extension_skeleton/01_requirements.md) F-001）。記事を作る処理は Go のコアを WebAssembly にしたもので共有し、その読み込みには Go のツールチェーンの `wasm_exec.js` が要る（[ADR-0049](0049-wasm-core-sharing.md)）。
 
+**決めることと選択肢：** 0147 で、次の 1 つを決める必要があった。
+
+1.  **開発用のビルドを、ツールバーの上でどう公開用と見分けるか：** 公開用のビルドと開発用のビルドを同じブラウザに読み込むと、どちらもブラウザの既定のアイコンで出て、ツールバーの上で見分けられない（[0147 要件定義書](../../tasks/0147_extension_icons/01_requirements.md) の「背景」）。選択肢は記録されていない。
+
 ## 決定
 
 -   **ブラウザ拡張は TypeScript で書き、Manifest V3 の拡張とする。** ソース・設定・テストは `extension/` に置く。バックグラウンドの処理は、モジュールとして読む Service Worker で行う。理由は記録されていない。規則は [0007 設計書](../../tasks/0007_browser_extension_skeleton/02_architecture.md) §1.1「設計原則」・§3.8「開発環境」と [CLAUDE.md](../../../CLAUDE.md) の「Extension Commands」にある。
 -   **型検査は `strict` を含む厳格な設定で行い、`src/core/` は `chrome` の型も DOM の型も含まない設定で別に型検査する。** ブラウザに依存しない部分を分けるためである。規則は [0007 設計書](../../tasks/0007_browser_extension_skeleton/02_architecture.md) §1.1・§3.8 にある。
 -   **Go の手順は拡張のディレクトリを含まず、Node.js を呼ばない。拡張のビルド（`make ext-build`）は Go を呼んで記事生成モジュールをビルドする。** Go の手順の結果を変えないためである。拡張のビルドが Go を呼ぶのは、成果物に記事生成モジュールを入れるためである（ADR-0049）。規則は [0007 設計書](../../tasks/0007_browser_extension_skeleton/02_architecture.md) §1.1・§3.10「既存のファイルの変更と、Go の手順への影響」と、[0090 設計書](../../tasks/0090_extension_only_architecture/02_architecture.md) の「ビルドと成果物」にある。
--   **バンドラを使わず、`tsc` だけで TypeScript をビルドする。** ビルドは `tsc` の出力、`static/` の写し、記事生成モジュール、Go のツールチェーンの `wasm_exec.js` だけを成果物とし、ほかのものが成果物に入らないことを検査する。`wasm_exec.js` は本リポジトリで書いたコードでないので、成果物の検査の例外として宣言し、`go.mod` が定める Go の版のものと中身が一致することを検査する。実行時に読み込む npm のパッケージがなく、まとめる対象がないためである。`wasm_exec.js` を例外にするのは、Go の WASM を読み込むのに要るためである。規則は [0007 設計書](../../tasks/0007_browser_extension_skeleton/02_architecture.md) §3.8・§3.9「成果物の検査」と、0090 設計書の「ビルドと成果物」「方針の例外」にある。
+-   **バンドラを使わず、`tsc` だけで TypeScript をビルドする。** ビルドは `tsc` の出力、`static/` の写し、記事生成モジュール、Go のツールチェーンの `wasm_exec.js` だけを成果物とし、ほかのものが成果物に入らないことを検査する。開発用のビルドの成果物は、これに加えて開発用のアイコンを含み、公開用のビルドの成果物は含まない。`wasm_exec.js` は本リポジトリで書いたコードでないので、成果物の検査の例外として宣言し、`go.mod` が定める Go の版のものと中身が一致することを検査する。実行時に読み込む npm のパッケージがなく、まとめる対象がないためである。`wasm_exec.js` を例外にするのは、Go の WASM を読み込むのに要るためである。規則は [0007 設計書](../../tasks/0007_browser_extension_skeleton/02_architecture.md) §3.8・§3.9「成果物の検査」と、0090 設計書の「ビルドと成果物」「方針の例外」にある。
 -   **拡張の ID を manifest の `key` で固定し、Web Store の項目を作るときに Web Store の公開鍵に置き換える。** 今の `key` は RSA 2048 ビットの公開鍵で、ID は `clfmbbcdpnjcefbdihdoahomaifbabkk` になる。ID を固定するのは、開発用に読み込んだ拡張の ID を、読み込んだディレクトリやワークツリーによらず同じにし、保存した API キーを引き継ぐためである。Web Store の公開鍵に置き換えるのは、開発用の拡張と Web Store から導入した拡張の ID を同じにするためである。置き換えは、Web Store の申請を扱う issue の作業にする。鍵の組を作った直後に秘密鍵を削除し、リポジトリに含めない。`key` は公開情報なので、ID は秘密ではない。規則は [0007 設計書](../../tasks/0007_browser_extension_skeleton/02_architecture.md) §3.1「manifest」と、0090 設計書の「ID と対象のブラウザ」「構成を縛る外部の条件（要件書 AC-20）」にある。
--   **成果物の WASM は、公開用の記事生成モジュール（`cmd/yt2column-wasm`）からビルドしたものに限る。開発用のビルド（`make ext-build-dev`）は、manifest に `key` を持たず、名前に開発用の印を付けて、別の場所（`extension/dist-dev/`）に置く。** 成果物の検査は、記事生成モジュールを Node で読み込んで `buildInfo` を呼び、それが返す main のパッケージのパスと Go の版で、WASM の出どころを確かめる。公開用の記事生成モジュールが fake の LLM を含まないことは、この検査でなく、ADR-0045 の `go list -deps` の検査で確かめる。開発用のビルドの ID を公開用と別にするのは、開発用のビルドで保存したダミーの値が本物の API キーを上書きしないためであり、fake の LLM を含む WASM が公開用の成果物に入らないためである（[ADR-0045](0045-dev-fake-llm.md)）。成果物の WASM の出どころを `go version -m` でなく `buildInfo` で確かめるのは、`go version -m` が WASM のビルドの情報を読めないためである（[0091 設計書](../../tasks/0091_extension_only_migration/02_architecture.md) の「設計の際に決めたこと（2026-11-15）」）。規則は 0090 設計書の「料金をかけずに拡張を動かす方法」にある。
+-   **成果物の WASM は、公開用の記事生成モジュール（`cmd/yt2column-wasm`）からビルドしたものに限る。開発用のビルド（`make ext-build-dev`）は、manifest に `key` を持たず、名前に開発用の印を付け、公開用と形も色も違うアイコンを持たせて、別の場所（`extension/dist-dev/`）に置く。** 成果物の検査は、記事生成モジュールを Node で読み込んで `buildInfo` を呼び、それが返す main のパッケージのパスと Go の版で、WASM の出どころを確かめる。公開用の記事生成モジュールが fake の LLM を含まないことは、この検査でなく、ADR-0045 の `go list -deps` の検査で確かめる。開発用のビルドの ID を公開用と別にするのは、開発用のビルドで保存したダミーの値が本物の API キーを上書きしないためであり、fake の LLM を含む WASM が公開用の成果物に入らないためである（[ADR-0045](0045-dev-fake-llm.md)）。開発用のアイコンの形と色を公開用と変えるのは、両方を同じブラウザに読み込んだとき、ツールバー上で色に頼らずに見分けるためである（[0147 要件定義書](../../tasks/0147_extension_icons/01_requirements.md) の「issue #1161 で決めたこと」）。成果物の WASM の出どころを `go version -m` でなく `buildInfo` で確かめるのは、`go version -m` が WASM のビルドの情報を読めないためである（[0091 設計書](../../tasks/0091_extension_only_migration/02_architecture.md) の「設計の際に決めたこと（2026-11-15）」）。規則は 0090 設計書の「料金をかけずに拡張を動かす方法」にある。
 -   **対象のブラウザは Chrome と Brave だけにする。** 手動で確認していないブラウザを、確かめないまま対象にしないためである。Brave は、Chrome Web Store の Manifest V3 の拡張が Chrome と同じに動くとしている。規則は [0007 要件定義書](../../tasks/0007_browser_extension_skeleton/01_requirements.md) §1・§2.3 と、0090 設計書の「ID と対象のブラウザ」にある。
 
 拡張が要求する Chrome の最小の版は [ADR-0030](0030-minimum-chrome-version.md) が、拡張の表示の言語は [ADR-0029](0029-extension-ui-languages.md) が定める。拡張の権限と、拡張が保存するものは [ADR-0010](0010-extension-stores-nothing.md) が、起動の経路は [ADR-0008](0008-launch-path.md) が、脅威モデルは [ADR-0006](0006-threat-model.md) が定める。
+
+### 1. 開発用のビルドに公開用と形と色の違うアイコンを付け、開発用の成果物にだけ入れる（論点 1）
+
+-   **選んだもの：** 開発用のビルドのアイコンは、公開用（角丸のスクエアの UI Blue 系）と違う、角を面取りした八角形の Amber 系とする。開発用のアイコンは開発用のビルドの成果物（`extension/dist-dev/`）にだけ入れ、公開用のビルドの成果物（`extension/dist/`）には入れない。開発用のアイコンを開発用のビルドにだけ入れる仕組みは、0147 の設計で決める。
+-   **理由：** 開発用のアイコンの形と色を変えるのは、両方を同じブラウザに読み込んだとき、色覚の多様性と全色盲のどちらでも、色に頼らずに形で見分けるためである（[0147 要件定義書](../../tasks/0147_extension_icons/01_requirements.md) の「issue #1161 で決めたこと」の「開発用のビルドの意匠」）。公開用の成果物に開発用のアイコンを入れないことは、issue #1161 の「やること」が求め、0147 要件定義書の「目的」と AC-07 が定める。その理由は記録されていない。
+-   **食い違い：** 今のコード（`extension/static/manifest.json`、`extension/scripts/build.ts`、`extension/scripts/build-variant.ts`、`extension/scripts/check-dist.ts`）は、どちらのビルドにもアイコンを入れない。[development.md](../guides/development.md) の「開発用の拡張のビルド」の節は、開発用のビルドの見分け方にアイコンを挙げていない。決定に合わせるのは [#1161](https://github.com/isseis/yt2column/issues/1161) である。
 
 ## 採らなかった案
 
@@ -32,6 +42,10 @@
 -   **Chrome と Brave 以外のブラウザ（Firefox・Safari・Edge など）も対象にする。** [0007 要件定義書](../../tasks/0007_browser_extension_skeleton/01_requirements.md) §2.3 は、Edge は Chromium 系なので動作する可能性があるが確認しない、と述べる。ほかの理由は記録されていない。Firefox は Manifest V3 の Service Worker の扱いが異なるので、対応するにはエントリポイントと manifest を分ける必要がある（[0007 設計書](../../tasks/0007_browser_extension_skeleton/02_architecture.md) §9）。
 -   **ホストの manifest の置き場所を任意に指定する手段（`--manifest-dir`）を設け、Chrome と Brave 以外の Chromium 系のブラウザ（Beta・Canary・Chromium・Edge など）でもホストを使えるようにする。** 手動で確認していないブラウザ向けの手段を、確かめないまま提供しないためである（[0026 設計書](../../tasks/0026_native_messaging_relay/02_architecture.md) §3.6）。
 -   **manifest の `key` を除く。** 読み込んだディレクトリごとに ID が変わり、ワークツリーを替えるたびに API キーを入れ直すことになる（[0090 設計書](../../tasks/0090_extension_only_architecture/02_architecture.md)「設計の際に決めたこと（2026-11-12）」）。
+
+### 開発用のビルドのアイコン（決定 1）
+
+-   採らなかった案は記録されていない。
 
 ## 結果
 
@@ -52,3 +66,4 @@
 - 2026-11-01 Service Worker とビューアを加えるときも、バンドラを加えず、`tsc` が出力する ES のモジュールを Service Worker が読む形にした（[0050 設計書](../../tasks/0050_viewer_tab/02_architecture.md) §3.15）
 - 2026-11-12 拡張のビルドが Go を呼んで記事生成モジュールと `wasm_exec.js` を成果物に入れ、`wasm_exec.js` を成果物の検査の例外として宣言することにした。`key` を残す理由を、保存した値の持ち主の ID を固定することに改め、Web Store の項目を作るときに Web Store の公開鍵に置き換えることにした。対象のブラウザを Chrome と Brave に限る理由から、ホストの manifest の登録を除いた（[0090 設計書](../../tasks/0090_extension_only_architecture/02_architecture.md)「設計の際に決めたこと（2026-11-12）」）
 - 2026-11-15 成果物の WASM の出どころを、`go version -m` でなく、記事生成モジュールの `buildInfo` が返す main のパッケージのパスで確かめることにした。`go version -m` は WASM を読めない（[0091 設計書](../../tasks/0091_extension_only_migration/02_architecture.md)「設計の際に決めたこと（2026-11-15）」）
+- 2026-12-01 開発用のビルドに、公開用と形と色の違うアイコンを付け、このアイコンは開発用のビルドの成果物にだけ入れ、公開用のビルドの成果物には入れないことにした（[0147 要件定義書](../../tasks/0147_extension_icons/01_requirements.md)「要件定義の際に決めたこと（2026-12-01）」）
