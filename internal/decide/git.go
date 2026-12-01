@@ -197,7 +197,7 @@ func (g gitClient) readCommit(ctx context.Context, id string) (parents int, body
 //     after "parent " of each header line in the block right after the
 //     "tree" line, first parent first;
 //   - parentLines: the count of every header line starting "parent ",
-//     wherever it stands, which is what the shell scripts counted.
+//     wherever it stands.
 //
 // The two differ only for a crafted object holding a "parent" line after
 // another header line; git sees fewer parents than parentLines then.

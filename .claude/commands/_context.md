@@ -94,8 +94,9 @@ PR boundary markers embedded in the implementation plan use these labels:
      - when there is no such line (including a single-phase plan with no
        `PR 構成` section), there is **no value**.
 
-     `_lib/high-review-decision.sh` is the executable form of parts 2 to 4
-     for entry 1 of `_lib/high-review.md`; it reads part 4 and
+     `internal/planmarker` is the executable form of parts 2 to 4, which the
+     `high-review` subcommand of the decision tool (`_lib/decide-tool.md`)
+     uses for entry 1 of `_lib/high-review.md`; the tool reads part 4 and
      "Harness model mapping" from `origin/main`'s copy of this file. The
      `chief` tool reads parts 2 to 4 in Go (`internal/chief/task.go`), also
      with part 4 from `origin/main`, and a test runs both readings on the same
@@ -155,7 +156,7 @@ PR boundary markers embedded in the implementation plan use these labels:
   hold the field, a value line inside a fenced code block of the place, or
   a code fence the plan never closes is unreadable, and `chief` sends nothing by itself for that PR; there are
   no old values. Only `chief` reads the field (`internal/chief/task.go`);
-  `_lib/high-review-decision.sh` does not.
+  the decision tool does not.
 
 ### Command routing
 
@@ -167,7 +168,7 @@ this file to choose the pane and the model it sends a command to. To move a
 command to another agent or model, edit its row here; nothing else changes.
 
 This section stays outside "PR marker conventions", whose two-cell rows
-`_lib/high-review-decision.sh` reads as old values.
+the decision tool reads as old values.
 
 | Row | Command | Agent | Model |
 |---|---|---|---|
@@ -199,8 +200,9 @@ This section stays outside "PR marker conventions", whose two-cell rows
 
 The concrete model, launch mechanism, and model-ID verification pattern for
 each harness and role. This table is the single source of truth read by
-`_lib/high-review-decision.sh` and `_lib/review-records.sh` (from
-`origin/main`'s copy of this file) and by the harness adapters. It sits in its
+the `high-review` and `review-records` subcommands of the decision tool
+(`_lib/decide-tool.md`, from `origin/main`'s copy of this file) and by the
+harness adapters. It sits in its
 own section outside "PR marker conventions" and "Command routing", with
 `Harness` as its first column header, so `ParseOldValues`, `ParseRouting`, and
 `contextRow` do not scan it.
@@ -219,7 +221,7 @@ own section outside "PR marker conventions" and "Command routing", with
 | `Antigravity` | `cross-check-light` | `swarm` | `claude-opus-5-5-high` | `claude-opus-5-5-high` |
 | `OpenCode` | `low` | `none` | `DeepSeek V4.1 Flash 1017 OpenCode Go` | `-` |
 
-Strict grammar (validated fail-closed across the whole table by the decision scripts):
+Strict grammar (validated fail-closed across the whole table by the decision tool):
 
 - Exactly one unfenced `### Harness model mapping` heading in this file, with
   the fixed five-column header `| Harness | Role | Launch | Model | Verification pattern |`
@@ -237,10 +239,10 @@ Strict grammar (validated fail-closed across the whole table by the decision scr
   or unquoted globs (`.` matches only a literal `.`). A literal pattern
   matches by exact byte equality; a trailing `*` pattern strips the literal
   prefix and matches the remaining suffix against `^[a-z0-9.-]{1,48}$`.
-- `_lib/high-review-decision.sh` validates the whole table before any early
+- The `high-review` subcommand validates the whole table before any early
   return and matches `Implementation model:` records only against rows with
   `Role` = `high` and `Launch` = `agent` (self-verifying harnesses).
-  `_lib/review-records.sh` validates the whole table in its partial-review
+  The `review-records` subcommand validates the whole table in its partial-review
   modes (`cross-check`, its compatibility alias `fable`, and
   `review-range`), collects non-`-`
   rows for `Role` = `cross-check` and `Role` = `cross-check-light` (for

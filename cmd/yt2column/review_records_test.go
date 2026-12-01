@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,33 +16,14 @@ import (
 	"github.com/isseis/yt2column/internal/snapshottest"
 )
 
-// reviewRecordsPath is the work tree's copy of the review records script.
-// The tests run it directly to check its behavior; that the command
-// documents run only origin/main's copy is TestReviewRecordsCallSite's
-// concern.
-const reviewRecordsPath = "../../.claude/commands/_lib/review-records.sh"
-
-// runReviewRecords runs the review records script with bash and decide's
-// review-records subcommand on the same arguments, the commit
-// refs/remotes/origin/main names standing for the one the launcher resolves.
-// It fails t unless both print the same standard output, both exit 0 or both
-// exit with another status, and both write to standard error or neither
-// does, and returns the script's run, so every case of the script's tables
-// checks decide as well. opts.extraEnv reaches the script only; decide reads
-// no environment of its own, so a case that adds environment checks decide
-// only against a clean run (TestDecideLauncherEnvAndCacheIsolation checks
-// that the caller's environment does not reach it).
-func (f *gitFixture) runReviewRecords(bash scriptBash, args []string, opts scriptRunOptions) scriptRun {
+// runReviewRecords runs decide's review-records subcommand with args, the
+// commit refs/remotes/origin/main names standing for the one the launcher
+// resolves, and returns its run. decide reads no environment of its own;
+// TestDecideLauncherEnvAndCacheIsolation checks that the caller's environment
+// does not reach the launcher.
+func (f *gitFixture) runReviewRecords(args []string) scriptRun {
 	f.t.Helper()
-	scriptRes := f.runScript(bash, reviewRecordsPath, args, opts)
-	decideRes := f.runDecideTool(f.originMainOID(), append([]string{"review-records"}, args...), opts)
-	if decideRes.stdout != scriptRes.stdout || (decideRes.code == 0) != (scriptRes.code == 0) {
-		f.t.Fatalf("decide.Run mismatch vs review-records.sh for %q:\n  script: %v\n  decide: %v", args, scriptRes, decideRes)
-	}
-	if (decideRes.stderr == "") != (scriptRes.stderr == "") {
-		f.t.Fatalf("decide.Run stderr presence mismatch vs review-records.sh for %q:\n  script: %v\n  decide: %v", args, scriptRes, decideRes)
-	}
-	return scriptRes
+	return f.runDecideTool(f.originMainOID(), append([]string{"review-records"}, args...), scriptRunOptions{})
 }
 
 // The fixture's plans: one with PR markers and one without. Their contents
@@ -74,7 +56,7 @@ const crosscheckPath = "../../.claude/commands/crosscheck.md"
 // record-line table of section: the first code span of the second cell of
 // the row whose first cell is the code span line. It fails t unless the form
 // holds each of placeholders once. The fixtures write their lines from the
-// forms, so a form a document changes and the script does not follow fails
+// forms, so a form a document changes and decide does not follow fails
 // the tests.
 func recordTableForm(t *testing.T, where, section, line string, placeholders ...string) string {
 	t.Helper()
@@ -120,18 +102,16 @@ type rrFixture struct {
 	*gitFixture
 	form       string
 	forms      crossCheckForms
-	bash       scriptBash
 	contextDoc string
 	m0, mb     string
 }
 
-// sibling returns a new fixture with f's forms, bash, and contextDoc, for a
-// setup that checks first that another layout changes the output.
+// sibling returns a new fixture with f's forms and contextDoc, for a setup
+// that checks first that another layout changes the output.
 func (f *rrFixture) sibling() *rrFixture {
 	f.t.Helper()
 	s := newRRFixtureWithContext(f.t, f.form, f.contextDoc)
-	s.forms, s.bash = f.forms, f.bash
-	s.noScripts = f.noScripts
+	s.forms = f.forms
 	return s
 }
 
@@ -141,7 +121,7 @@ func (f *rrFixture) probe(build func(s *rrFixture)) string {
 	f.t.Helper()
 	s := f.sibling()
 	build(s)
-	run := s.runReviewRecords(s.bash, append([]string{"cross-check"}, rrFable(s, "launch")...), scriptRunOptions{})
+	run := s.runReviewRecords(append([]string{"cross-check"}, rrFable(s, "launch")...))
 	first, _, _ := strings.Cut(run.stdout, "\n")
 	return first
 }
@@ -352,23 +332,22 @@ type rrCase struct {
 	name    string
 	context func(t *testing.T) string
 	setup   func(f *rrFixture) []string
-	env     func(f *rrFixture) []string
 	want    func(f *rrFixture) []string
 	prep    rrPrep
 }
 
 // rrPrep says how a case's setup runs. The zero value shares it: setup makes
-// only git commits, so it is built once per test function, mode, and case,
-// and each bash copies the result; a setup that runs the script (a probe)
-// fails the case instead of running in an arbitrary bash.
+// only git commits, so it is built once per test function, mode, and case as
+// a snapshot and the case runs on a copy; a setup that runs decide (a probe)
+// runs in the case's own fixture instead.
 type rrPrep int
 
 const (
-	// rrPrepShared builds the setup once and copies it for each bash.
+	// rrPrepShared builds the setup once as a snapshot and copies it.
 	rrPrepShared rrPrep = iota
-	// rrPrepPerBash runs the setup in each bash's case: it runs the script
-	// (requireProbe), so its result depends on the bash.
-	rrPrepPerBash
+	// rrPrepInCase runs the setup in the case's own fixture: it runs decide
+	// (requireProbe), which a snapshot build does not.
+	rrPrepInCase
 )
 
 var rrAll = func(*rrFixture) []string { return []string{"ALL"} }
@@ -448,7 +427,7 @@ func coverageCases() []rrCase {
 				trailing,
 			}, "\n") + "\n"
 			// Use --cleanup=verbatim so git does not strip the trailing space
-			// from the commit object before review-records.sh reads it.
+			// from the commit object before decide reads it.
 			f.git("commit", "-q", "--allow-empty", "--cleanup=verbatim", "-m", msg)
 			if !strings.Contains(f.git("cat-file", "commit", f.head()), trailing+"\n") {
 				f.t.Fatal("trailing space was stripped from commit object, so the case checks nothing")
@@ -700,7 +679,7 @@ func coverageCases() []rrCase {
 			return rrNone(f, rrMarkersPlan)
 		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD")) }},
 		// A plan with CRLF line ends is read like one with LF ends, as the
-		// Opus review's decision script reads it.
+		// Opus review's decision reads it.
 		{name: "CRLF plan", setup: func(f *rrFixture) []string {
 			crlf := func(sample string) string {
 				return strings.ReplaceAll(rrPlanSample(f.t, sample), "\n", "\r\n")
@@ -750,7 +729,7 @@ func coverageCases() []rrCase {
 			return rrNone(f, rrSinglePlan)
 		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD")) }},
 		// A plan the branch marks binary, or gives a diff driver, is read the
-		// same: the script reads blobs, not diffs.
+		// same: decide reads blobs, not diffs.
 		{name: "attributes of the branch", setup: func(f *rrFixture) []string {
 			f.write(".gitattributes", "*.md binary\n")
 			f.commit("attributes")
@@ -792,37 +771,6 @@ func coverageCases() []rrCase {
 			f.git("update-ref", "refs/remotes/origin/main", f.rev(f.mb+"^{tree}"))
 			return rrNone(f, "")
 		}},
-		// The environment. GIT_DIR and GIT_WORK_TREE name a second fixture,
-		// which has no HEAD commit of this one, so a script that honored
-		// them would fail.
-		{name: "GIT_ variables", setup: unseenAfterSeen, env: func(f *rrFixture) []string {
-			other := newRRFixture(f.t, f.form)
-			return []string{"GIT_DIR=" + filepath.Join(other.repo, ".git"), "GIT_WORK_TREE=" + other.repo}
-		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD")) }},
-		// A function named command, which only env -i drops, would stop every
-		// git the script runs.
-		{name: "clean environment variable preset", setup: unseenAfterSeen, env: func(*rrFixture) []string {
-			return []string{
-				"REVIEW_RECORDS_CLEAN_ENV=1", "BASH_FUNC_command%%=() { return 0; }",
-			}
-		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD")) }},
-		{name: "exported functions", setup: unseenAfterSeen, env: func(*rrFixture) []string {
-			return []string{
-				"BASH_FUNC_git%%=() { return 0; }",
-				"BASH_FUNC_awk%%=() { return 0; }",
-				"BASH_FUNC_printf%%=() { builtin printf 'ALL\\n'; }",
-			}
-		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD")) }},
-		{name: "BASH_ENV", setup: unseenAfterSeen, env: func(f *rrFixture) []string {
-			bashEnv := filepath.Join(f.home, "bash-env")
-			// command is not one of the functions the script unsets, so
-			// only env -i (which drops BASH_ENV) keeps it out.
-			fake := "command() { return 0; }\n"
-			if err := os.WriteFile(bashEnv, []byte(fake), 0o600); err != nil {
-				f.t.Fatalf("write BASH_ENV: %v", err)
-			}
-			return []string{"BASH_ENV=" + bashEnv}
-		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD")) }},
 	}
 }
 
@@ -874,24 +822,16 @@ type rrConfigGroup struct {
 	m0, mb string
 }
 
-// rrConfigGroupKind is the kind of the group branches. A group's branch does
-// not depend on the bash, so both bashes of a test share it. The scripts are
-// not run while it is built (the build only makes commits).
+// rrConfigGroupKind is the kind of the group branches. Decide is not run
+// while one is built (the build only makes commits).
 var rrConfigGroupKind = snapshottest.NewKind("rrConfigBranch", func(g rrConfigGroup) rrConfigGroup {
 	g.args = slices.Clone(g.args)
 	return g
 })
 
-// rrBeforeRun is the shared result of the script run without any setting, in
-// one bash: which bash ran it, and what it printed and returned.
-type rrBeforeRun struct {
-	bashPath string
-	run      scriptRun
-}
-
-// rrBeforeRunKind is the kind of the runs without a setting. Its key holds
-// the bash's name, so each bash runs the script itself once per group.
-var rrBeforeRunKind = snapshottest.NewKind[rrBeforeRun]("rrConfigBeforeRun", nil)
+// rrBeforeRunKind is the kind of the runs without a setting: what decide
+// printed and returned on a group's branch, run once per group.
+var rrBeforeRunKind = snapshottest.NewKind[scriptRun]("rrConfigBeforeRun", nil)
 
 // loadRRConfigGroup returns the shared branch of the group groupKey names,
 // built by build over a copy of the rrFixture state with contextDoc.
@@ -908,7 +848,7 @@ func loadRRConfigGroup(t *testing.T, groupKey []string, form string, forms cross
 
 // newRRBuildFixture returns the fixture a shared state is built on: a copy of
 // the rrFixture state with contextDoc under "state" of dir, with the builder's
-// own HOME and TMPDIR, and marked so that it cannot run a script.
+// own HOME and TMPDIR.
 func newRRBuildFixture(bt *testing.T, dir, form string, forms crossCheckForms, contextDoc string) *rrFixture {
 	bt.Helper()
 	bs := loadRRBase(bt, contextDoc)
@@ -916,7 +856,7 @@ func newRRBuildFixture(bt *testing.T, dir, form string, forms crossCheckForms, c
 	bs.CopyTo(bt, stateDir)
 	b := bs.Value()
 	return &rrFixture{
-		gitFixture: &gitFixture{t: bt, home: bt.TempDir(), tmp: bt.TempDir(), repo: filepath.Join(stateDir, "repo"), noScripts: true},
+		gitFixture: &gitFixture{t: bt, home: bt.TempDir(), tmp: bt.TempDir(), repo: filepath.Join(stateDir, "repo")},
 		form:       form, forms: forms, contextDoc: contextDoc, m0: b.m0, mb: b.mb,
 	}
 }
@@ -934,15 +874,15 @@ func rrFixtureOverGroup(t *testing.T, sn snapshottest.Snapshot[rrConfigGroup], f
 // checkConfigScenarios runs mode on the branch build makes, in a fixture
 // started from the real _context.md, without and with each git configuration
 // scenario in each scope, and checks that the setting changes plain git's
-// output but not the script's. base is the start of the output without the
-// setting; a branch on which the script prints another output fails the
+// output but not decide's. base is the start of the output without the
+// setting; a branch on which decide prints another output fails the
 // scenario, so a branch that no longer exercises the reading does not pass
 // with nothing compared.
 //
 // The branch is built once per group and copied into each scenario. The run
-// without a setting is made once per group and bash, in that bash, on a copy
-// of the branch; each scenario compares its own run in its own bash with it.
-func checkConfigScenarios(t *testing.T, name string, bash scriptBash, form string, forms crossCheckForms,
+// without a setting is made once per group on a copy of the branch; each
+// scenario compares its own run with it.
+func checkConfigScenarios(t *testing.T, name string, form string, forms crossCheckForms,
 	mode string, build func(*rrFixture) []string, base func(*rrFixture) string,
 ) {
 	t.Helper()
@@ -956,22 +896,18 @@ func checkConfigScenarios(t *testing.T, name string, bash scriptBash, form strin
 		for _, s := range rrConfigScenarios() {
 			t.Run(name+"/"+scope+"/"+s.name, func(t *testing.T) {
 				t.Parallel()
-				before := snapshottest.Load(t, snapshotStore, rrBeforeRunKind, append(slices.Clone(groupKey), bash.name),
-					func(bt *testing.T, dir string) rrBeforeRun {
+				want := snapshottest.Load(t, snapshotStore, rrBeforeRunKind, groupKey,
+					func(bt *testing.T, dir string) scriptRun {
 						f := rrFixtureOverGroupAt(bt, group, dir, form, forms, contextDoc)
 						args := append([]string{mode}, group.Value().args...)
-						want := f.runReviewRecords(bash, args, scriptRunOptions{})
+						want := f.runReviewRecords(args)
 						if prefix := base(f); want.code != 0 || !strings.HasPrefix(want.stdout, prefix) {
-							bt.Fatalf("without a setting the script did not print %q, so the scenarios of %s checks nothing: %v", prefix, name, want)
+							bt.Fatalf("without a setting decide did not print %q, so the scenarios of %s checks nothing: %v", prefix, name, want)
 						}
-						return rrBeforeRun{bashPath: bash.path, run: want}
+						return want
 					}).Value()
-				if before.bashPath != bash.path {
-					t.Fatalf("the run without a setting used %s, not this scenario's %s", before.bashPath, bash.path)
-				}
 				f := rrFixtureOverGroup(t, group, form, forms, contextDoc)
 				args := append([]string{mode}, group.Value().args...)
-				want := before.run
 				plainBefore := f.git(s.plain...)
 				file := filepath.Join(f.repo, ".git", "config")
 				if scope == "global" {
@@ -981,8 +917,8 @@ func checkConfigScenarios(t *testing.T, name string, bash scriptBash, form strin
 				if after := f.git(s.plain...); after == plainBefore {
 					t.Fatalf("%s does not change plain git's output %q, so the scenario checks nothing", s.name, plainBefore)
 				}
-				if got := f.runReviewRecords(bash, args, scriptRunOptions{}); got != want {
-					t.Errorf("with %s set the script printed %v, without it %v", s.name, got, want)
+				if got := f.runReviewRecords(args); got != want {
+					t.Errorf("with %s set decide printed %v, without it %v", s.name, got, want)
 				}
 			})
 		}
@@ -1002,10 +938,10 @@ func rrFixtureOverGroupAt(bt *testing.T, sn snapshottest.Snapshot[rrConfigGroup]
 	}
 }
 
-// runRRCases executes every case in cases under mode and bash, checking
+// runRRCases executes every case in cases under mode, checking
 // fail-closed output failOut (exit 1 with diagnostic) when want is nil and
 // exact stdout (exit 0) otherwise.
-func runRRCases(t *testing.T, bash scriptBash, mode, failOut, form string, forms crossCheckForms, cases []rrCase) {
+func runRRCases(t *testing.T, mode, failOut, form string, forms crossCheckForms, cases []rrCase) {
 	t.Helper()
 	seen := make(map[string]struct{}, len(cases))
 	for _, c := range cases {
@@ -1027,24 +963,19 @@ func runRRCases(t *testing.T, bash scriptBash, mode, failOut, form string, forms
 			var f *rrFixture
 			var setupArgs []string
 			switch c.prep {
-			case rrPrepPerBash:
+			case rrPrepInCase:
 				f = newRRFixtureWithContext(t, form, contextDoc)
-				f.forms, f.bash = forms, bash
+				f.forms = forms
 				setupArgs = c.setup(f)
 			case rrPrepShared:
 				sn := loadRRCase(t, []string{top, mode, c.name, contextDoc}, c, form, forms, contextDoc)
 				f = rrFixtureOverGroup(t, sn, form, forms, contextDoc)
-				f.bash = bash
 				setupArgs = sn.Value().args
 			default:
 				t.Fatalf("case %q has an unknown preparation kind %d", c.name, c.prep)
 			}
 			args := append([]string{mode}, setupArgs...)
-			var opts scriptRunOptions
-			if c.env != nil {
-				opts.extraEnv = c.env(f)
-			}
-			run := f.runReviewRecords(bash, args, opts)
+			run := f.runReviewRecords(args)
 			if c.want == nil {
 				if run.code != 1 || run.stdout != failOut || run.stderr == "" {
 					t.Errorf("got %v, want exit 1, output %q alone, and a diagnostic", run, failOut)
@@ -1076,128 +1007,6 @@ var rrCaseKind = snapshottest.NewKind("rrCase", func(g rrConfigGroup) rrConfigGr
 	g.args = slices.Clone(g.args)
 	return g
 })
-
-// TestReviewRecordsCoverage runs the coverage mode of the review records
-// script on fixture repositories: the commits judged, the checks of a
-// seen-range line, the plan checkbox commits, the failures, and that the
-// caller's environment and git configuration change nothing. Each case runs
-// with each bash scriptBashes returns.
-//
-// Some guards back each other, so breaking one alone fails no case:
-// unsetting the GIT_ variables (env -i drops them too), reading lines only
-// from origin/main..HEAD (END must be a branch commit and an ancestor of
-// the line's commit), the check that END is a branch commit (a range whose
-// END origin/main reaches covers no branch commit), resolving a prefix only
-// as an ID (the ref check rejects a prefix a ref is named after), the check
-// that PLAN is given (the changed path must equal it), and the check that
-// END is not the line's own commit (a message cannot name its own commit).
-//
-// Most configuration scenarios and the attributes case guard the reading
-// through plumbing commands, which no such setting reaches today: they fail
-// only when the script starts reading through a porcelain diff. Only
-// core.abbrev and i18n.logOutputEncoding reach a command the script runs
-// (git log for the listed subjects).
-// filterBash3Cases returns cases unchanged for path-bash or when bash3AllEnabled()
-// is set; for bin-bash-3 by default, it returns only the representative cases in
-// keep. It always checks that every name in keep exists in cases so renamed or
-// removed cases fail immediately on every platform.
-func filterBash3Cases(t *testing.T, bash scriptBash, cases []rrCase, keep map[string]struct{}) []rrCase {
-	t.Helper()
-	found := make(map[string]struct{}, len(keep))
-	var filtered []rrCase
-	for _, c := range cases {
-		if _, ok := keep[c.name]; ok {
-			found[c.name] = struct{}{}
-			filtered = append(filtered, c)
-		}
-	}
-	for name := range keep {
-		if _, ok := found[name]; !ok {
-			t.Fatalf("bin-bash-3 subset names %q, which is not in cases", name)
-		}
-	}
-	if bash.name != "bin-bash-3" || bash3AllEnabled() {
-		return cases
-	}
-	return filtered
-}
-
-var (
-	bash3CoverageSubset = map[string]struct{}{
-		"seen by coderabbit":                            {},
-		"commit after the seen range":                   {},
-		"PR created in a marker section":                {},
-		"PR merged and next branch in a marker section": {},
-		"CRLF plan": {},
-		"abbreviation that is also a branch name":  {},
-		"LAST_REVIEWED limits the commits judged":  {},
-		"LAST_REVIEWED is not an ancestor of HEAD": {},
-		"HEAD of another form":                     {},
-		"PLAN of another form":                     {},
-		"no origin/main":                           {},
-		"START outside the branch":                 {},
-		"GIT_ variables":                           {},
-		"clean environment variable preset":        {},
-		"exported functions":                       {},
-		"BASH_ENV":                                 {},
-	}
-
-	bash3UnreviewedSubset = map[string]struct{}{
-		"merge commit inside a seen range":                  {},
-		"seen range from the old merge-base before a merge": {},
-		"README.en.md and a CHECKS fix after the record":    {},
-		"HEAD of another form":                              {},
-	}
-
-	bash3CrossCheckSubset = map[string]struct{}{
-		"no record":               {},
-		"legacy Fable run record": {},
-		"new Cross-check run record with Antigravity model":                      {},
-		"not run record with its cost":                                           {},
-		"not run record without a cost":                                          {},
-		"work after the record":                                                  {},
-		"README.en.md after the record":                                          {},
-		"plan checkbox after the record":                                         {},
-		"fix inside a not-run line of the record's commit":                       {},
-		"work after the Cross-check mark at the checkpoint":                      {},
-		"implementation record after the mark":                                   {},
-		"merge check after the merge":                                            {},
-		"not run merge check with wrong-model and legacy not-opus":               {},
-		"fix of the merge check seen by a CLI":                                   {},
-		"record from a merge-base origin/main moved past":                        {},
-		"parent of the first missing commit behind the merge-base":               {},
-		"merge check naming a merge whose first parent is behind the merge-base": {},
-		"ENTRY of another form":                                                  {},
-		"heavy side with a light model alone":                                    {},
-		"heavy side skips a later light record":                                  {},
-		"SIDE empty":                                                             {},
-	}
-
-	bash3PatternSubset = map[string]struct{}{
-		"48-char suffix accepted":          {},
-		"49-char suffix rejected":          {},
-		"empty suffix rejected":            {},
-		"uppercase suffix rejected":        {},
-		"prefix dot is not regex wildcard": {},
-		"exact dot literal matches":        {},
-	}
-
-	bash3GrammarSubset = map[string]struct{}{
-		"wrong header":        {},
-		"missing _context.md": {},
-		"zero high patterns":  {},
-	}
-
-	bash3FableAliasSubset = map[string]struct{}{
-		"VALID with Cross-check record":      {},
-		"fail-closed on missing _context.md": {},
-	}
-
-	bash3OverlapSubset = map[string]struct{}{
-		"literal and prefix overlap":            {},
-		"prefixes 48 characters apart accepted": {},
-	}
-)
 
 // patternOverlapCase is a _context.md whose heavy (cross-check) and light
 // (cross-check-light) patterns either can match one model ID (overlap) or
@@ -1251,25 +1060,6 @@ func patternOverlapCases(t *testing.T, realContext string) []patternOverlapCase 
 	}
 }
 
-// filterOverlapCases keeps bash3OverlapSubset alone for bin-bash-3, as
-// filterBash3Cases does for rrCase.
-func filterOverlapCases(t *testing.T, bash scriptBash, cases []patternOverlapCase) []patternOverlapCase {
-	t.Helper()
-	var kept []patternOverlapCase
-	for _, c := range cases {
-		if _, ok := bash3OverlapSubset[c.name]; ok {
-			kept = append(kept, c)
-		}
-	}
-	if len(kept) != len(bash3OverlapSubset) {
-		t.Fatalf("bin-bash-3 overlap subset names a case that is not in cases")
-	}
-	if bash.name != "bin-bash-3" || bash3AllEnabled() {
-		return cases
-	}
-	return kept
-}
-
 // checkOverlapRun checks a cross-check run on an overlap case: an
 // overlapping table fails closed with the overlap diagnostic and MISSING,
 // and any other table is judged as usual. The diagnostic is matched as a
@@ -1289,25 +1079,35 @@ func checkOverlapRun(t *testing.T, run scriptRun, tc patternOverlapCase) {
 	}
 }
 
+// TestReviewRecordsCoverage runs decide's review-records coverage mode on
+// fixture repositories: the commits judged, the checks of a seen-range line,
+// the plan checkbox commits, the failures, and that the caller's git
+// configuration changes nothing (TestDecideLauncherEnvAndCacheIsolation
+// checks that the caller's environment does not reach decide).
+//
+// Some guards back each other, so breaking one alone fails no case: reading
+// lines only
+// from origin/main..HEAD (END must be a branch commit and an ancestor of
+// the line's commit), the check that END is a branch commit (a range whose
+// END origin/main reaches covers no branch commit), resolving a prefix only
+// as an ID (the ref check rejects a prefix a ref is named after), the check
+// that PLAN is given (the changed path must equal it), and the check that
+// END is not the line's own commit (a message cannot name its own commit).
+//
+// Most configuration scenarios and the attributes case guard the reading
+// through plumbing commands, which no such setting reaches today: they fail
+// only when decide starts reading through a porcelain diff. Only
+// core.abbrev and i18n.logOutputEncoding reach a command decide runs (git
+// log for the listed subjects).
 func TestReviewRecordsCoverage(t *testing.T) {
 	t.Parallel()
-	for _, tool := range []string{"git", "awk", "tr"} {
-		if _, err := exec.LookPath(tool); err != nil {
-			t.Fatalf("%s is not on PATH: %v", tool, err)
-		}
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Fatalf("git is not on PATH: %v", err)
 	}
 	form := seenRangeForm(t)
-	for _, bash := range scriptBashes(t) {
-		t.Run(bash.name, func(t *testing.T) {
-			t.Parallel()
-			runRRCases(t, bash, "coverage", "PARTIAL\n", form, crossCheckForms{},
-				filterBash3Cases(t, bash, coverageCases(), bash3CoverageSubset))
-			if bash.name != "bin-bash-3" || bash3AllEnabled() {
-				checkConfigScenarios(t, "git config", bash, form, crossCheckForms{},
-					"coverage", rrConfigBranch, func(*rrFixture) string { return "PARTIAL 1\n" })
-			}
-		})
-	}
+	runRRCases(t, "coverage", "PARTIAL\n", form, crossCheckForms{}, coverageCases())
+	checkConfigScenarios(t, "git config", form, crossCheckForms{},
+		"coverage", rrConfigBranch, func(*rrFixture) string { return "PARTIAL 1\n" })
 }
 
 // unreviewedOverrides are the outputs of the coverage cases that the two
@@ -1367,12 +1167,12 @@ func unreviewedCases() []rrCase {
 	}
 }
 
-// TestReviewRecordsUnreviewed runs the unreviewed mode of the review records
-// script. It reuses the small set of coverage cases that exercise unreviewed's
+// TestReviewRecordsUnreviewed runs decide's review-records unreviewed mode.
+// It reuses the small set of coverage cases that exercise unreviewed's
 // own differences and argument checks (dropping the leading "none" argument),
-// plus unreviewedCases for the unreviewed-specific behaviors. Shared judge_seen,
-// load_branch, environment, and git-config guarantees are verified by
-// TestReviewRecordsCoverage. Each case runs with each bash scriptBashes returns.
+// plus unreviewedCases for the unreviewed-specific behaviors. The shared
+// reading of the seen-range lines and of the branch, and the git-config
+// guarantees, are verified by TestReviewRecordsCoverage.
 func TestReviewRecordsUnreviewed(t *testing.T) {
 	t.Parallel()
 	form := seenRangeForm(t)
@@ -1418,13 +1218,7 @@ func TestReviewRecordsUnreviewed(t *testing.T) {
 		}
 	}
 	cases = append(cases, unreviewedCases()...)
-	for _, bash := range scriptBashes(t) {
-		t.Run(bash.name, func(t *testing.T) {
-			t.Parallel()
-			runRRCases(t, bash, "unreviewed", "PARTIAL\n", form, forms,
-				filterBash3Cases(t, bash, cases, bash3UnreviewedSubset))
-		})
-	}
+	runRRCases(t, "unreviewed", "PARTIAL\n", form, forms, cases)
 }
 
 // TestReviewRecordsMode checks that a mode other than coverage, unreviewed,
@@ -1432,13 +1226,11 @@ func TestReviewRecordsUnreviewed(t *testing.T) {
 // output, so a caller reads it as the failure of its mode.
 func TestReviewRecordsMode(t *testing.T) {
 	t.Parallel()
-	for _, bash := range scriptBashes(t) {
-		for _, mode := range [][]string{nil, {"Coverage"}, {"Unreviewed"}, {"Cross-check"}, {"Fable"}, {"Review-range"}} {
-			f := newRRFixture(t, "")
-			run := f.runReviewRecords(bash, mode, scriptRunOptions{})
-			if run.code != 1 || run.stdout != "" || run.stderr == "" {
-				t.Errorf("%s with mode %q: got %v, want exit 1, no output, and a diagnostic", bash.name, mode, run)
-			}
+	for _, mode := range [][]string{nil, {"Coverage"}, {"Unreviewed"}, {"Cross-check"}, {"Fable"}, {"Review-range"}} {
+		f := newRRFixture(t, "")
+		run := f.runReviewRecords(mode)
+		if run.code != 1 || run.stdout != "" || run.stderr == "" {
+			t.Errorf("mode %q: got %v, want exit 1, no output, and a diagnostic", mode, run)
 		}
 	}
 }
@@ -2085,7 +1877,7 @@ func crossCheckCases() []rrCase {
 		// Fable then sees the whole PR from the new merge-base, whether the
 		// record started at the old merge-base or at a branch commit. Without
 		// x the same layout waits for the merge check, so the record is read.
-		{name: "work then merge after a record from the merge-base", prep: rrPrepPerBash, setup: func(f *rrFixture) []string {
+		{name: "work then merge after a record from the merge-base", prep: rrPrepInCase, setup: func(f *rrFixture) []string {
 			f.requireProbe("MERGE 1", func(s *rrFixture) {
 				recorded(s)
 				s.mainMerge("m2")
@@ -2095,7 +1887,7 @@ func crossCheckCases() []rrCase {
 			f.mainMerge("m2")
 			return launch(f)
 		}, want: rrMissing("refs/remotes/origin/main")},
-		{name: "work then merge after a record from a branch commit", prep: rrPrepPerBash, setup: func(f *rrFixture) []string {
+		{name: "work then merge after a record from a branch commit", prep: rrPrepInCase, setup: func(f *rrFixture) []string {
 			build := func(s *rrFixture, x bool) {
 				c0 := s.work("c0")
 				c1 := s.work("c1")
@@ -2112,7 +1904,7 @@ func crossCheckCases() []rrCase {
 		// A record from the old merge-base whose END is after the merge
 		// holds main's commits, so it is not read; the same record from the
 		// new merge-base is.
-		{name: "record from the old merge-base ending after the merge", prep: rrPrepPerBash, setup: func(f *rrFixture) []string {
+		{name: "record from the old merge-base ending after the merge", prep: rrPrepInCase, setup: func(f *rrFixture) []string {
 			f.requireProbe("VALID", func(s *rrFixture) {
 				s.work("c1")
 				merge := s.mainMerge("m2")
@@ -2126,7 +1918,7 @@ func crossCheckCases() []rrCase {
 		// The names of a merge check record. N is not a merge commit: were
 		// the name counted, rule 4 would cover x, as it does when N is a
 		// confirmable merge commit.
-		{name: "merge check naming a commit that is not a merge", prep: rrPrepPerBash, setup: func(f *rrFixture) []string {
+		{name: "merge check naming a commit that is not a merge", prep: rrPrepInCase, setup: func(f *rrFixture) []string {
 			build := func(s *rrFixture, n func() string) {
 				recorded(s)
 				named := n()
@@ -2156,7 +1948,7 @@ func crossCheckCases() []rrCase {
 		// would cover x by rule 4, as naming the branch's merge does. mm's
 		// first parent is not the merge-base either, so the case holds the
 		// branch condition and the first-parent condition together.
-		{name: "merge check naming a merge outside the branch", prep: rrPrepPerBash, setup: func(f *rrFixture) []string {
+		{name: "merge check naming a merge outside the branch", prep: rrPrepInCase, setup: func(f *rrFixture) []string {
 			build := func(s *rrFixture, outside bool) {
 				tree := s.rev(s.mb + "^{tree}")
 				m2 := strings.TrimSpace(s.git("commit-tree", tree, "-p", s.mb, "-m", "m2"))
@@ -2180,7 +1972,7 @@ func crossCheckCases() []rrCase {
 		// is origin/main, but its first is behind the merge-base B. Named
 		// with a seen range over x, it would cover x by rule 4, as a merge
 		// whose first parent is a branch commit does.
-		{name: "merge check naming a merge whose first parent is behind the merge-base", prep: rrPrepPerBash, setup: func(f *rrFixture) []string {
+		{name: "merge check naming a merge whose first parent is behind the merge-base", prep: rrPrepInCase, setup: func(f *rrFixture) []string {
 			build := func(s *rrFixture, branchFirst bool) {
 				tree := s.rev(s.mb + "^{tree}")
 				b := strings.TrimSpace(s.git("commit-tree", tree, "-p", s.mb, "-m", "B"))
@@ -2401,15 +2193,13 @@ func crossCheckCases() []rrCase {
 	}
 }
 
-// TestReviewRecordsCrossCheck runs the cross-check mode of the review records
-// script on fixture repositories: the last record (both Cross-check and legacy
+// TestReviewRecordsCrossCheck runs decide's review-records cross-check mode
+// on fixture repositories: the last record (both Cross-check and legacy
 // Fable prefixes), the fixes of the same run, the commits without content, the
-// checkpoint mark, the merge commits and the merge check records, model
-// pattern matching boundaries, fail-closed _context.md validation, and the
-// mode-specific input failures. Shared environment isolation, branch-loading
-// failures, and git configuration scenarios are verified by
-// TestReviewRecordsCoverage. Each case runs with each bash scriptBashes
-// returns (bash 3.2 and bash 4+).
+// checkpoint mark, the merge commits and the merge check records, the
+// overlap of the heavy and light patterns, the _context.md checks only
+// review-records makes, and the mode-specific input failures. Shared branch-loading failures and git
+// configuration scenarios are verified by TestReviewRecordsCoverage.
 //
 // Some conditions are backed by others, so breaking one alone fails no case:
 // that a widened START is a commit origin/main reaches (START must be an
@@ -2430,172 +2220,102 @@ func TestReviewRecordsCrossCheck(t *testing.T) {
 	forms := readCrossCheckForms(t)
 	realContext := doctestutil.ReadDoc(t, contextPath)
 
-	const claudeCrossCheckRow = "| `Claude Code` | `cross-check` | `agent` | `fable` | `claude-fable-*` |"
+	runRRCases(t, "cross-check", "MISSING\n", form, forms, crossCheckCases())
 
-	for _, bash := range scriptBashes(t) {
-		t.Run(bash.name, func(t *testing.T) {
+	t.Run("heavy and light pattern overlap", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range patternOverlapCases(t, realContext) {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				f := newRRFixtureWithContext(t, form, tc.ctx)
+				f.forms = forms
+				c1 := f.work("c1")
+				f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"))
+				run := f.runReviewRecords(append([]string{"cross-check"}, rrFable(f, "launch")...))
+				checkOverlapRun(t, run, tc)
+			})
+		}
+	})
+
+	t.Run("fail-closed context validation", func(t *testing.T) {
+		t.Parallel()
+		// Positive control: mappingValidTable itself passes so each
+		// mutation below proves its single change caused the failure.
+		t.Run("valid mapping table control", func(t *testing.T) {
 			t.Parallel()
-			runRRCases(t, bash, "cross-check", "MISSING\n", form, forms,
-				filterBash3Cases(t, bash, crossCheckCases(), bash3CrossCheckSubset))
-
-			t.Run("pattern matching", func(t *testing.T) {
-				t.Parallel()
-				fencedHeadingContext := realContext + "\n```markdown\n### Harness model mapping\n```\n"
-
-				type matchCase struct {
-					name  string
-					ctx   string
-					model string
-					valid bool
-				}
-				cases := []matchCase{
-					{"fenced Harness model mapping heading ignored", fencedHeadingContext, "claude-opus-5-5-medium", true},
-				}
-				// The pattern cases are shared with TestHighReviewDecision.
-				for _, mc := range mappingMatchCases() {
-					ctx := replaceContextRow(t, realContext, claudeCrossCheckRow,
-						"| `Claude Code` | `cross-check` | `agent` | `fable` | `"+mc.pattern+"` |")
-					cases = append(cases, matchCase{mc.name, ctx, mc.model, mc.match})
-				}
-				foundPat := make(map[string]struct{}, len(bash3PatternSubset))
-				for _, tc := range cases {
-					if _, ok := bash3PatternSubset[tc.name]; ok {
-						foundPat[tc.name] = struct{}{}
-					}
-				}
-				for name := range bash3PatternSubset {
-					if _, ok := foundPat[name]; !ok {
-						t.Fatalf("bin-bash-3 pattern subset names %q, which is not in cases", name)
-					}
-				}
-				for _, tc := range cases {
-					if bash.name == "bin-bash-3" && !bash3AllEnabled() {
-						if _, ok := bash3PatternSubset[tc.name]; !ok {
-							continue
-						}
-					}
-					t.Run(tc.name, func(t *testing.T) {
-						t.Parallel()
-						f := newRRFixtureWithContext(t, form, tc.ctx)
-						f.forms = forms
-						c1 := f.work("c1")
-						f.record("record", f.crossCheckRun(f.mb, c1, tc.model))
-						run := f.runReviewRecords(bash, append([]string{"cross-check"}, rrFable(f, "launch")...), scriptRunOptions{})
-						want := "MISSING " + f.mb + "\n"
-						if tc.valid {
-							want = "VALID\n"
-						}
-						if run.code != 0 || run.stdout != want {
-							t.Errorf("got %v, want output %q and exit 0", run, want)
-						}
-					})
-				}
-			})
-
-			t.Run("heavy and light pattern overlap", func(t *testing.T) {
-				t.Parallel()
-				for _, tc := range filterOverlapCases(t, bash, patternOverlapCases(t, realContext)) {
-					t.Run(tc.name, func(t *testing.T) {
-						t.Parallel()
-						f := newRRFixtureWithContext(t, form, tc.ctx)
-						f.forms = forms
-						c1 := f.work("c1")
-						f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"))
-						run := f.runReviewRecords(bash, append([]string{"cross-check"}, rrFable(f, "launch")...), scriptRunOptions{})
-						checkOverlapRun(t, run, tc)
-					})
-				}
-			})
-
-			t.Run("fail-closed context validation", func(t *testing.T) {
-				t.Parallel()
-				// Positive control: mappingValidTable itself passes so each
-				// mutation below proves its single change caused the failure.
-				t.Run("valid mapping table control", func(t *testing.T) {
-					t.Parallel()
-					f := newRRFixtureWithContext(t, form, replaceMappingSection(t, realContext, mappingValidTable))
-					f.forms = forms
-					c1 := f.work("c1")
-					f.record("record", f.crossCheckRun(f.mb, c1, "claude-opus-5-5-medium"))
-					run := f.runReviewRecords(bash, append([]string{"cross-check"}, rrFable(f, "launch")...), scriptRunOptions{})
-					if run.code != 0 || run.stdout != "VALID\n" || run.stderr != "" {
-						t.Errorf("got %v, want exit 0, stdout VALID, empty stderr", run)
-					}
-				})
-
-				// The grammar cases are shared with TestHighReviewDecision; the
-				// three below hold only for this script, which needs all three
-				// sets. Each table empties one set alone, so each case fails
-				// only by the check of that set.
-				without := func(role string) string {
-					return replaceMappingSection(t, realContext, mappingValidTableWithout(t, role))
-				}
-				cases := append(mappingGrammarCases(t, realContext),
-					mappingGrammarCase{"zero cross-check patterns", without("cross-check"), "no cross-check verification pattern"},
-					mappingGrammarCase{"zero high patterns", without("high"), "no high-role verification pattern"},
-					mappingGrammarCase{"zero cross-check-light patterns", without("cross-check-light"), "no cross-check-light verification pattern"},
-				)
-				foundGram := make(map[string]struct{}, len(bash3GrammarSubset))
-				for _, tc := range cases {
-					if _, ok := bash3GrammarSubset[tc.name]; ok {
-						foundGram[tc.name] = struct{}{}
-					}
-				}
-				for name := range bash3GrammarSubset {
-					if _, ok := foundGram[name]; !ok {
-						t.Fatalf("bin-bash-3 grammar subset names %q, which is not in cases", name)
-					}
-				}
-				// Every fail-closed rejection exits 1 with "MISSING\n" on
-				// stdout, so matching the stderr diagnostic substring is the
-				// only way to verify that each malformed fixture triggered the
-				// specific validation rule under test rather than an earlier one.
-				for _, tc := range cases {
-					if bash.name == "bin-bash-3" && !bash3AllEnabled() {
-						if _, ok := bash3GrammarSubset[tc.name]; !ok {
-							continue
-						}
-					}
-					t.Run(tc.name, func(t *testing.T) {
-						t.Parallel()
-						f := newRRFixtureWithContext(t, form, tc.ctx)
-						f.forms = forms
-						c1 := f.work("c1")
-						f.record("record", f.crossCheckRun(f.mb, c1, "claude-opus-5-5-medium"))
-						run := f.runReviewRecords(bash, append([]string{"cross-check"}, rrFable(f, "launch")...), scriptRunOptions{})
-						if run.code != 1 || run.stdout != "MISSING\n" || !strings.Contains(run.stderr, tc.wantStderr) {
-							t.Errorf("got %v, want exit 1, stdout MISSING, stderr containing %q", run, tc.wantStderr)
-						}
-					})
-				}
-
-				t.Run("symlinked _context.md on origin/main", func(t *testing.T) {
-					t.Parallel()
-					f := newRRFixtureWithContext(t, form, "")
-					linkPath := filepath.Join(f.repo, filepath.FromSlash(contextDocRepoPath))
-					if err := os.MkdirAll(filepath.Dir(linkPath), 0o755); err != nil {
-						t.Fatal(err)
-					}
-					if err := os.Symlink("target.md", linkPath); err != nil {
-						t.Fatal(err)
-					}
-					f.commit("add symlinked context")
-					f.mb = f.head()
-					f.git("update-ref", "refs/remotes/origin/main", f.mb)
-					run := f.runReviewRecords(bash, append([]string{"cross-check"}, rrFable(f, "launch")...), scriptRunOptions{})
-					if run.code != 1 || run.stdout != "MISSING\n" || !strings.Contains(run.stderr, "not a regular file") {
-						t.Errorf("got %v, want exit 1, stdout MISSING, stderr containing %q", run, "not a regular file")
-					}
-				})
-			})
+			f := newRRFixtureWithContext(t, form, replaceMappingSection(t, realContext, mappingValidTable))
+			f.forms = forms
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckRun(f.mb, c1, "claude-opus-5-5-medium"))
+			run := f.runReviewRecords(append([]string{"cross-check"}, rrFable(f, "launch")...))
+			if run.code != 0 || run.stdout != "VALID\n" || run.stderr != "" {
+				t.Errorf("got %v, want exit 0, stdout VALID, empty stderr", run)
+			}
 		})
-	}
+
+		// The table grammar cases are internal/decide's
+		// TestParseHarnessMappingGrammar, which parses a table it is given;
+		// a _context.md origin/main does not hold is read here, and one
+		// grammar case shows that review-records fails closed on a table
+		// the parser rejects. The three after it hold only for
+		// review-records, which needs all three sets. Each table empties one set alone, so each case fails only by
+		// the check of that set.
+		without := func(role string) string {
+			return replaceMappingSection(t, realContext, mappingValidTableWithout(t, role))
+		}
+		cases := []struct {
+			name       string
+			ctx        string
+			wantStderr string
+		}{
+			{"missing _context.md", "", "cannot read origin/main:.claude/commands/_context.md"},
+			{"regex dot-star metacharacter", replaceMappingSection(t, realContext, replaceContextRow(t, mappingValidTable, "`claude-fable-*`", "`.*`")), "invalid prefix Verification pattern"},
+			{"zero cross-check patterns", without("cross-check"), "no cross-check verification pattern"},
+			{"zero high patterns", without("high"), "no high-role verification pattern"},
+			{"zero cross-check-light patterns", without("cross-check-light"), "no cross-check-light verification pattern"},
+		}
+		// Every fail-closed rejection exits 1 with "MISSING\n" on
+		// stdout, so matching the stderr diagnostic substring is the
+		// only way to verify that each malformed fixture triggered the
+		// specific validation rule under test rather than an earlier one.
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				f := newRRFixtureWithContext(t, form, tc.ctx)
+				f.forms = forms
+				c1 := f.work("c1")
+				f.record("record", f.crossCheckRun(f.mb, c1, "claude-opus-5-5-medium"))
+				run := f.runReviewRecords(append([]string{"cross-check"}, rrFable(f, "launch")...))
+				if run.code != 1 || run.stdout != "MISSING\n" || !strings.Contains(run.stderr, tc.wantStderr) {
+					t.Errorf("got %v, want exit 1, stdout MISSING, stderr containing %q", run, tc.wantStderr)
+				}
+			})
+		}
+
+		t.Run("symlinked _context.md on origin/main", func(t *testing.T) {
+			t.Parallel()
+			f := newRRFixtureWithContext(t, form, "")
+			linkPath := filepath.Join(f.repo, filepath.FromSlash(contextDocRepoPath))
+			if err := os.MkdirAll(filepath.Dir(linkPath), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink("target.md", linkPath); err != nil {
+				t.Fatal(err)
+			}
+			f.commit("add symlinked context")
+			f.mb = f.head()
+			f.git("update-ref", "refs/remotes/origin/main", f.mb)
+			run := f.runReviewRecords(append([]string{"cross-check"}, rrFable(f, "launch")...))
+			if run.code != 1 || run.stdout != "MISSING\n" || !strings.Contains(run.stderr, "not a regular file") {
+				t.Errorf("got %v, want exit 1, stdout MISSING, stderr containing %q", run, "not a regular file")
+			}
+		})
+	})
 }
 
 // TestReviewRecordsFableAlias checks that the migration compatibility alias
 // mode "fable" dispatches to the same cross-check logic and fail-closed output
-// across both bash 3.2 and bash 4+ (representative VALID and fail-closed
-// cases).
+// (representative VALID and fail-closed cases).
 func TestReviewRecordsFableAlias(t *testing.T) {
 	t.Parallel()
 	form := seenRangeForm(t)
@@ -2616,13 +2336,7 @@ func TestReviewRecordsFableAlias(t *testing.T) {
 			return rrFable(f, "launch")
 		}},
 	}
-	for _, bash := range scriptBashes(t) {
-		t.Run(bash.name, func(t *testing.T) {
-			t.Parallel()
-			runRRCases(t, bash, "fable", "MISSING\n", form, forms,
-				filterBash3Cases(t, bash, cases, bash3FableAliasSubset))
-		})
-	}
+	runRRCases(t, "fable", "MISSING\n", form, forms, cases)
 }
 
 // rrRangeCase is one review-range case: setup builds the branch and returns
@@ -2786,14 +2500,6 @@ func reviewRangeCases() []rrRangeCase {
 	}
 }
 
-var bash3ReviewRangeSubset = map[string]struct{}{
-	"no record": {},
-	"run record and contentless commits after it":         {},
-	"not run record starting before the run record's END": {},
-	"confirmable merge alone after the run record":        {},
-	"SIDE left out": {},
-}
-
 // TestReviewRecordsReviewRange runs the review-range mode on fixture
 // repositories. On each branch it also runs the cross-check mode at launch
 // and at checkpoint with the same side, and checks the two agreements
@@ -2812,88 +2518,215 @@ func TestReviewRecordsReviewRange(t *testing.T) {
 		}
 		names[c.name] = struct{}{}
 	}
-	for _, bash := range scriptBashes(t) {
-		t.Run(bash.name, func(t *testing.T) {
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			found := make(map[string]struct{}, len(bash3ReviewRangeSubset))
-			for _, c := range cases {
-				if _, ok := bash3ReviewRangeSubset[c.name]; ok {
-					found[c.name] = struct{}{}
-				}
+			contextDoc := doctestutil.ReadDoc(t, contextPath)
+			if c.context != nil {
+				contextDoc = c.context(t)
 			}
-			if len(found) != len(bash3ReviewRangeSubset) {
-				t.Fatalf("bin-bash-3 review-range subset names %d cases, %d of them in cases", len(bash3ReviewRangeSubset), len(found))
-			}
-			for _, c := range cases {
-				if bash.name == "bin-bash-3" && !bash3AllEnabled() {
-					if _, ok := bash3ReviewRangeSubset[c.name]; !ok {
-						continue
-					}
+			f := newRRFixtureWithContext(t, form, contextDoc)
+			f.forms = forms
+			args := c.setup(f)
+			got := f.runReviewRecords(append([]string{"review-range"}, args...))
+			if c.want == nil {
+				if got.code != 1 || got.stdout != "FAIL\n" || got.stderr == "" || !strings.Contains(got.stderr, c.wantStderr) {
+					t.Errorf("got %v, want exit 1, output FAIL alone, and a diagnostic", got)
 				}
-				t.Run(c.name, func(t *testing.T) {
-					t.Parallel()
-					contextDoc := doctestutil.ReadDoc(t, contextPath)
-					if c.context != nil {
-						contextDoc = c.context(t)
-					}
-					f := newRRFixtureWithContext(t, form, contextDoc)
-					f.forms, f.bash = forms, bash
-					args := c.setup(f)
-					got := f.runReviewRecords(bash, append([]string{"review-range"}, args...), scriptRunOptions{})
-					if c.want == nil {
-						if got.code != 1 || got.stdout != "FAIL\n" || got.stderr == "" || !strings.Contains(got.stderr, c.wantStderr) {
-							t.Errorf("got %v, want exit 1, output FAIL alone, and a diagnostic", got)
-						}
-						return
-					}
-					want := strings.Join(c.want(f), "\n") + "\n"
-					if got.code != 0 || got.stdout != want {
-						t.Fatalf("got %v, want output %q and exit 0", got, want)
-					}
-					judge := func(entry string) string {
-						run := f.runReviewRecords(bash, []string{"cross-check", entry, args[0], args[1], args[2]}, scriptRunOptions{})
-						if run.code != 0 {
-							t.Fatalf("cross-check %s: got %v, want exit 0", entry, run)
-						}
-						first, _, _ := strings.Cut(run.stdout, "\n")
-						return first
-					}
-					launch, checkpoint := judge("launch"), judge("checkpoint")
-					if c.launch != "" && launch != c.launch {
-						t.Errorf("launch printed %q, want %q", launch, c.launch)
-					}
-					covered := launch == "VALID" || strings.HasPrefix(launch, "MERGE ")
-					if (got.stdout == "SKIP\n") != (c.lastRun && covered) {
-						t.Errorf("review-range printed %q, but the last record counted is a run record: %v, and launch printed %q", got.stdout, c.lastRun, launch)
-					}
-					if launch == "VALID" && checkpoint != "VALID" {
-						t.Errorf("launch printed VALID but checkpoint printed %q", checkpoint)
-					}
-				})
+				return
+			}
+			want := strings.Join(c.want(f), "\n") + "\n"
+			if got.code != 0 || got.stdout != want {
+				t.Fatalf("got %v, want output %q and exit 0", got, want)
+			}
+			judge := func(entry string) string {
+				run := f.runReviewRecords([]string{"cross-check", entry, args[0], args[1], args[2]})
+				if run.code != 0 {
+					t.Fatalf("cross-check %s: got %v, want exit 0", entry, run)
+				}
+				first, _, _ := strings.Cut(run.stdout, "\n")
+				return first
+			}
+			launch, checkpoint := judge("launch"), judge("checkpoint")
+			if c.launch != "" && launch != c.launch {
+				t.Errorf("launch printed %q, want %q", launch, c.launch)
+			}
+			covered := launch == "VALID" || strings.HasPrefix(launch, "MERGE ")
+			if (got.stdout == "SKIP\n") != (c.lastRun && covered) {
+				t.Errorf("review-range printed %q, but the last record counted is a run record: %v, and launch printed %q", got.stdout, c.lastRun, launch)
+			}
+			if launch == "VALID" && checkpoint != "VALID" {
+				t.Errorf("launch printed VALID but checkpoint printed %q", checkpoint)
 			}
 		})
 	}
 }
 
-// The code block lines a command document may write the review records
-// script in: the reading of origin/main's commit, by its full reference so a
-// local branch named origin/main cannot stand in; the write-out of that
-// commit's copy to <records-script>, by the commit ID the reading printed;
-// and the run of that copy.
+// The code block lines a command document may write a call of the decision
+// tool in (_lib/decide-tool.md): the reading of origin/main's commit, by its
+// full reference so a local branch named origin/main cannot stand in; the
+// write-out of that commit's launcher to <launcher>, by the commit ID the
+// reading printed and without replace refs; and the run of that copy, which
+// builds decide from the same commit.
 const (
-	reviewRecordsRef           = "git rev-parse --verify 'refs/remotes/origin/main^{commit}'"
-	reviewRecordsShow          = "git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/review-records.sh > <records-script>"
-	reviewRecordsRunCoverage   = "bash <records-script> coverage <LAST_REVIEWED> <HEAD> [<PLAN>]"
-	reviewRecordsRunRemaining  = "bash <records-script> coverage none <HEAD> [<PLAN>]"
-	reviewRecordsRunUnreviewed = "bash <records-script> unreviewed <HEAD> <PLAN>"
-	reviewRecordsRunCrossCheck = "bash <records-script> cross-check <ENTRY> <HEAD> <PLAN> <SIDE>"
-	reviewRecordsRunRange      = "bash <records-script> review-range <HEAD> <PLAN> <SIDE>"
+	decideRef       = "git rev-parse --verify 'refs/remotes/origin/main^{commit}'"
+	decideShow      = "git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>"
+	decideRunPrefix = "bash <launcher> --run <command-run> <origin-main-commit> "
+	decideRunForm   = decideRunPrefix + "<subcommand> <argument>..."
+	decideToolPath  = "../../.claude/commands/_lib/decide-tool.md"
+	decideToolRel   = ".claude/commands/_lib/decide-tool.md"
+	decideToolRef   = "_lib/decide-tool.md"
+	launcherPath    = "../../.claude/commands/_lib/decide-launcher.sh"
 )
 
-// reviewRecordsNames are the code spans that only name the review records
-// script or its placeholder.
-var reviewRecordsNames = []string{
-	".claude/commands/_lib/review-records.sh", "_lib/review-records.sh", "<records-script>",
+// The runs of the review-records subcommand the command documents make.
+const (
+	reviewRecordsRunCoverage   = decideRunPrefix + "review-records coverage <LAST_REVIEWED> <HEAD> [<PLAN>]"
+	reviewRecordsRunRemaining  = decideRunPrefix + "review-records coverage none <HEAD> [<PLAN>]"
+	reviewRecordsRunUnreviewed = decideRunPrefix + "review-records unreviewed <HEAD> <PLAN>"
+	reviewRecordsRunCrossCheck = decideRunPrefix + "review-records cross-check <ENTRY> <HEAD> <PLAN> <SIDE>"
+	reviewRecordsRunRange      = decideRunPrefix + "review-records review-range <HEAD> <PLAN> <SIDE>"
+)
+
+// decideRuns are every run line a command document may write: the runs of
+// the three subcommands. The general form is approved only in
+// _lib/decide-tool.md, which binds no subcommand or argument to it.
+var decideRuns = []string{
+	reviewRecordsRunCoverage, reviewRecordsRunRemaining, reviewRecordsRunUnreviewed,
+	reviewRecordsRunCrossCheck, reviewRecordsRunRange,
+	highReviewDecisionRun, adrCandidatesRun,
+}
+
+// decideToolNames are the code spans that only name the decision tool, its
+// launcher, its subcommands, or its files: a span that names one of them
+// some other way could show a reader another way to build or run it.
+var decideToolNames = []string{
+	"decide", "<launcher>", "_lib/decide-launcher.sh", ".claude/commands/_lib/decide-launcher.sh",
+	"cmd/decide", "internal/decide", "internal/decide/review_records.go",
+	"internal/decide/high_review.go", "internal/decide/adr_candidates.go",
+	"${TMPDIR:-/tmp}/decide-launcher-cache-<uid>", "${TMPDIR:-/tmp}/decide-launcher-cache-<uid>/<command-run>",
+	"decide-launcher: build failed: <reason>",
+	"review-records", "high-review", "adr-candidates",
+}
+
+// namesDecideTool reports whether code names the decision tool: its
+// launcher or the launcher's placeholder, its source directories, a
+// subcommand as a word of its own, or a decide command as the first word.
+func namesDecideTool(code string) bool {
+	for _, part := range []string{"<launcher>", "decide-launcher", "cmd/decide", "internal/decide"} {
+		if strings.Contains(code, part) {
+			return true
+		}
+	}
+	words := strings.Fields(code)
+	if len(words) > 0 && (words[0] == "decide" || strings.HasSuffix(words[0], "/decide")) {
+		return true
+	}
+	return slices.ContainsFunc(words, func(w string) bool {
+		return w == "review-records" || w == "high-review" || w == "adr-candidates"
+	})
+}
+
+// buildFailureReason matches a launcher line that reports a build failure,
+// through its fail_build function or by printing the line itself, and
+// captures the reason. A reason the launcher reports in a third way would be
+// missed here; TestDecideLauncherExitCodes runs each reason the launcher
+// has.
+var buildFailureReason = regexp.MustCompile(`\bfail_build ([a-z-]+)|'decide-launcher: build failed: ([a-z-]+)\\n'`)
+
+// TestDecideToolCallForm checks that the command documents build and run the
+// decision tool only through origin/main's launcher: every line of a
+// backquote-fenced block that names the tool (namesDecideTool) is the
+// write-out or an approved run, and every code span that names it is a name
+// alone. A tilde fence or a fence of four or more backquotes, which
+// codeTexts cannot read, is an error. Building or running the work tree's
+// decide, or a decide on PATH, would let the branch under review change the
+// decision, and an argument written into a run would put a value on the
+// command line. _lib/decide-tool.md gives the three lines on consecutive lines,
+// and its build-failure list gives a remedy for exactly the reasons the
+// launcher reports, so a reason the launcher adds is not left without one.
+func TestDecideToolCallForm(t *testing.T) {
+	t.Parallel()
+	for _, rel := range doctestutil.CommandDocs(t, repositoryRoot) {
+		doc := doctestutil.ReadDoc(t, filepath.Join(repositoryRoot, rel))
+		// codeTexts reads only backquote fences, so a tilde fence would hide
+		// its lines from this check, and it closes a block opened with four
+		// or more backquotes at an inner three-backquote line, so the lines
+		// after that one would be read as prose; no command document uses
+		// either.
+		for line := range strings.SplitSeq(doc, "\n") {
+			trimmed := strings.TrimLeft(line, " \t")
+			if strings.HasPrefix(trimmed, "~~~") {
+				t.Errorf("%s has a tilde-fenced code block, which this check cannot read: %q", rel, line)
+			}
+			if strings.HasPrefix(trimmed, "````") {
+				t.Errorf("%s has a code block fenced with four or more backquotes, which this check cannot read: %q", rel, line)
+			}
+		}
+		blockLines, spans := codeTexts(doc)
+		// isRun is the one reading of a run line both checks below use: an
+		// approved run, or the general form in _lib/decide-tool.md.
+		isRun := func(code string) bool {
+			return slices.Contains(decideRuns, code) || (code == decideRunForm && rel == decideToolRel)
+		}
+		// Every write-out reads the commit the reference line just before it
+		// resolved, and is followed by a run, and every run follows a
+		// write-out: a write-out after another line (git rev-parse HEAD, say)
+		// would build the branch's own tool, and a run alone leaves where its
+		// launcher came from unsaid.
+		for i, code := range blockLines {
+			if isRun(code) && (i < 1 || blockLines[i-1] != decideShow) {
+				t.Errorf("%s runs the launcher without writing it out on the line before: %q", rel, code)
+			}
+			if code != decideShow {
+				continue
+			}
+			if i < 1 || blockLines[i-1] != decideRef {
+				t.Errorf("%s writes out the launcher without %q on the line before it", rel, decideRef)
+			}
+			if i+1 >= len(blockLines) || !slices.Contains(append(slices.Clone(decideRuns), decideRunForm), blockLines[i+1]) {
+				t.Errorf("%s writes out the launcher without a run of it on the line after it", rel)
+			}
+		}
+		for i, code := range slices.Concat(blockLines, spans) {
+			if !namesDecideTool(code) {
+				continue
+			}
+			inBlock := i < len(blockLines)
+			switch {
+			case inBlock && (code == decideShow || isRun(code)):
+			case !inBlock && slices.Contains(decideToolNames, code):
+			default:
+				t.Errorf("%s has %q, which neither names the decision tool nor writes out or runs origin/main's launcher in an approved form", rel, code)
+			}
+		}
+	}
+
+	doc := doctestutil.ReadDoc(t, decideToolPath)
+	blockLines, _ := codeTexts(headingSection("## The call")(t, doc))
+	if i := slices.Index(blockLines, decideShow); i < 1 || i+1 >= len(blockLines) ||
+		blockLines[i-1] != decideRef || blockLines[i+1] != decideRunForm {
+		t.Errorf("decide-tool.md's The call has no code block lines %q, %q, %q in this order", decideRef, decideShow, decideRunForm)
+	}
+
+	var want []string
+	for _, m := range buildFailureReason.FindAllStringSubmatch(doctestutil.ReadDoc(t, launcherPath), -1) {
+		reason := m[1] + m[2]
+		if !slices.Contains(want, reason) {
+			want = append(want, reason)
+		}
+	}
+	var got []string
+	for line := range strings.SplitSeq(headingSection("## A build failure")(t, doc), "\n") {
+		if reason, _, ok := strings.Cut(strings.TrimPrefix(line, "- `"), "`: "); ok && strings.HasPrefix(line, "- `") {
+			got = append(got, reason)
+		}
+	}
+	slices.Sort(want)
+	slices.Sort(got)
+	if len(want) == 0 || !slices.Equal(got, want) {
+		t.Errorf("decide-tool.md's A build failure gives remedies for %q, but the launcher reports %q", got, want)
+	}
 }
 
 // TestCrossCheckKindTable checks the values of the PR kind table of
@@ -2901,9 +2734,9 @@ var reviewRecordsNames = []string{
 // the real _context.md's "Harness model mapping" table, so no PR kind names
 // a role no harness has a row for (which the launch entry would record as
 // not run agent-cannot-call, opening every such PR without a review), and
-// each SIDE must be a value the review records script accepts as the
-// cross-check mode's fourth argument. The side is checked by running the
-// script, not against a copy of the accepted values.
+// each SIDE must be a value decide's review-records accepts as the
+// cross-check mode's fourth argument. The side is checked by running decide,
+// not against a copy of the accepted values.
 func TestCrossCheckKindTable(t *testing.T) {
 	t.Parallel()
 	section := requireSection(t, "cross-check-review.md", doctestutil.ReadDoc(t, crossCheckReviewPath), "### The PR kind")
@@ -2927,15 +2760,6 @@ func TestCrossCheckKindTable(t *testing.T) {
 	for _, row := range mapping[1:] {
 		roles[doctestutil.StripBackticks(row[mappingRoleCol])] = struct{}{}
 	}
-	var bash scriptBash
-	for _, b := range scriptBashes(t) {
-		if b.name == "path-bash" {
-			bash = b
-		}
-	}
-	if bash.name == "" {
-		t.Fatal("scriptBashes returned no path-bash")
-	}
 	form := seenRangeForm(t)
 	for _, row := range table[1:] {
 		command := doctestutil.StripBackticks(row[commandCol])
@@ -2945,44 +2769,25 @@ func TestCrossCheckKindTable(t *testing.T) {
 		side := doctestutil.StripBackticks(row[sideCol])
 		f := newRRFixture(t, form)
 		f.work("c1")
-		run := f.runReviewRecords(bash, []string{"cross-check", "launch", f.head(), rrMarkersPlan, side}, scriptRunOptions{})
+		run := f.runReviewRecords([]string{"cross-check", "launch", f.head(), rrMarkersPlan, side})
 		if run.code != 0 {
 			t.Errorf("PR kind %s names the side %q, which the cross-check mode rejects: %v", command, side, run)
 		}
 	}
 }
 
-// TestReviewRecordsCallSite checks that the command documents run the review
-// records script only as origin/main's copy: every line of a backquote-fenced
-// block that names the script or its placeholder is the write-out or a run,
-// and every code span that names them is the name alone. Running the work
-// tree's copy would let the branch under review change the decision that
-// lets it skip a PR review or a cross-check partial review. The cross-check
-// mode is run only by its own name, never by its compatibility alias fable.
-// task-pr-handoff.md's Part B step 2.5 and step 3, runpr.md's step 3, and
-// cross-check-review.md's
-// validity decision, which the launch, checkpoint, and pre-push entries run,
-// and crosscheck.md's decision, which runs the review-range mode, have the reading of the reference, the write-out, and the run on
-// consecutive lines, so a renamed form does not pass by matching nothing.
-// A line that names neither the script nor its placeholder, or a block
-// fenced otherwise, is out of its reach.
+// TestReviewRecordsCallSite checks that each place that decides from the
+// review records runs the review-records subcommand through origin/main's
+// launcher: task-pr-handoff.md's Part B step 2.5 and step 3, runpr.md's step
+// 3, cross-check-review.md's validity decision, which the launch,
+// checkpoint, and pre-push entries run, and crosscheck.md's decision have the
+// reading of the reference, the write-out, and the run on consecutive lines,
+// so a renamed form does not pass by matching nothing, and each names
+// _lib/decide-tool.md, which gives the reading of a build failure.
+// The cross-check mode is run only by its own name, never by its
+// compatibility alias fable: TestDecideToolCallForm accepts no other run.
 func TestReviewRecordsCallSite(t *testing.T) {
 	t.Parallel()
-	for _, rel := range doctestutil.CommandDocs(t, repositoryRoot) {
-		blockLines, spans := codeTexts(doctestutil.ReadDoc(t, filepath.Join(repositoryRoot, rel)))
-		for i, code := range slices.Concat(blockLines, spans) {
-			if !strings.Contains(code, "review-records") && !strings.Contains(code, "<records-script>") {
-				continue
-			}
-			inBlock := i < len(blockLines)
-			switch {
-			case inBlock && (code == reviewRecordsShow || code == reviewRecordsRunCoverage || code == reviewRecordsRunRemaining || code == reviewRecordsRunUnreviewed || code == reviewRecordsRunCrossCheck || code == reviewRecordsRunRange):
-			case !inBlock && slices.Contains(reviewRecordsNames, code):
-			default:
-				t.Errorf("%s has %q, which neither names the review records script nor writes out or runs origin/main's copy", rel, code)
-			}
-		}
-	}
 	for _, site := range []struct {
 		name, path, run string
 		section         func(*testing.T, string) string
@@ -2993,12 +2798,22 @@ func TestReviewRecordsCallSite(t *testing.T) {
 		{"cross-check-review.md's validity decision", crossCheckReviewPath, reviewRecordsRunCrossCheck, headingSection("## The validity decision")},
 		{"crosscheck.md's decision", crosscheckPath, reviewRecordsRunRange, headingSection("## Procedure")},
 	} {
-		blockLines, _ := codeTexts(site.section(t, doctestutil.ReadDoc(t, site.path)))
-		if i := slices.Index(blockLines, reviewRecordsShow); i < 1 || i+1 >= len(blockLines) ||
-			blockLines[i-1] != reviewRecordsRef || blockLines[i+1] != site.run {
-			t.Errorf("%s has no code block lines %q, %q, %q in this order",
-				site.name, reviewRecordsRef, reviewRecordsShow, site.run)
-		}
+		checkDecideCallSite(t, site.name, site.section(t, doctestutil.ReadDoc(t, site.path)), site.run)
+	}
+}
+
+// checkDecideCallSite checks that section has the three lines of the call
+// with run as the third, on consecutive lines of a code block, and a code
+// span naming _lib/decide-tool.md.
+func checkDecideCallSite(t *testing.T, name, section, run string) {
+	t.Helper()
+	blockLines, spans := codeTexts(section)
+	if i := slices.Index(blockLines, decideShow); i < 1 || i+1 >= len(blockLines) ||
+		blockLines[i-1] != decideRef || blockLines[i+1] != run {
+		t.Errorf("%s has no code block lines %q, %q, %q in this order", name, decideRef, decideShow, run)
+	}
+	if !slices.Contains(spans, decideToolRef) {
+		t.Errorf("%s has no code span %q", name, decideToolRef)
 	}
 }
 
@@ -3053,8 +2868,8 @@ func tableLinePrefixes(t *testing.T, where, section string) []string {
 // equals an existing one or another new one, and neither starts with the
 // other. The existing prefixes are those of local-cli-review.md step 7's
 // table (the seen-range line aside), of the code blocks of high-review.md's
-// "Record lines", which _lib/high-review-decision.sh and the local CLI
-// review's readers read, and the legacy prefixes the readers still accept
+// "Record lines", which the decision tool's high-review subcommand and the
+// local CLI review's readers read, and the legacy prefixes the readers still accept
 // (legacyRecordPrefixes); the new ones are those of cross-check-review.md's
 // "Record lines" table and the seen-range line.
 func TestRecordLinePrefixesDistinct(t *testing.T) {
@@ -3120,8 +2935,8 @@ func TestRecordLinePrefixesDistinct(t *testing.T) {
 // line (high-review.md's and cross-check-review.md's "Record lines"). A new
 // prefix that overlaps one of them would be read as the legacy line. The
 // list is kept by hand: it follows the legacy forms the "Record lines"
-// sections name and _lib/review-records.sh and _lib/high-review-decision.sh
-// accept, and changes with them.
+// sections name and the decision tool's review-records and high-review
+// subcommands accept, and changes with them.
 var legacyRecordPrefixes = []string{"Opus review:", "Fable review:", "Fable scope:", "Fable finding:"}
 
 // mergeCheckFamily starts the prefix of every merge check line in

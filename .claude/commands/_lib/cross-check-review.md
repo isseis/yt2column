@@ -74,7 +74,7 @@ run no validity decision, write no record, and stop the calling command,
 reporting the value; never read it as either side.
 
 Every entry looks COMMAND up in this table first, before the validity
-decision, so a COMMAND outside it never reaches the script.
+decision, so a COMMAND outside it never reaches the decision tool.
 
 In this file, "the PR kind's role" is the Role of COMMAND's row, and "the
 PR kind's role row" is this harness's row of `_context.md`, "Harness model
@@ -127,20 +127,21 @@ state check" finds one after the fact and stops.
 ## The validity decision
 
 The launch, checkpoint, and pre-push entries decide whether the branch has a
-valid record. `git fetch origin main` first. Run `origin/main`'s copy of the
-review records script, never the work tree's, so a change on the branch under
-review cannot change the decision. Run these three lines as separate commands,
-writing the script to a new file in the scratchpad (`<records-script>`),
-outside the work tree:
+valid record. `git fetch origin main` first. Run the decision tool through
+`origin/main`'s copy of the launcher, which builds the tool from that commit
+(`_lib/decide-tool.md`), never the work tree's, so a change on the branch
+under review cannot change the decision. Run these three lines as separate
+commands, writing the launcher to a new file in the scratchpad
+(`<launcher>`), outside the work tree:
 
 ```bash
 git rev-parse --verify 'refs/remotes/origin/main^{commit}'
-git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/review-records.sh > <records-script>
-bash <records-script> cross-check <ENTRY> <HEAD> <PLAN> <SIDE>
+git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
+bash <launcher> --run <command-run> <origin-main-commit> review-records cross-check <ENTRY> <HEAD> <PLAN> <SIDE>
 ```
 
 `<origin-main-commit>` is the commit ID the first line printed;
-`--no-replace-objects` keeps a replace ref from substituting another script.
+`--no-replace-objects` keeps a replace ref from substituting another launcher.
 `<ENTRY>` is `launch` for the launch entry and `checkpoint` for the
 checkpoint and pre-push entries; `<HEAD>` is `git rev-parse HEAD`; `<PLAN>`
 is TASK_DIR's `03_implementation_plan.md`, repository-relative; `<SIDE>` is
@@ -159,19 +160,24 @@ third line exits `0`, the output is one of:
   confirmable merge commits, listed oldest first
   (`git rev-list --reverse --topo-order`).
 
+When the third line exits `3` (a build failure), stop at whichever entry
+ran the decision: run no remedy, make no commit, push nothing, do not open
+the PR, and report as `_lib/decide-tool.md`, "A build failure", says. It is
+not read as `MISSING` and is not a handoff.
+
 Read any other outcome — the first or second line fails, the third exits
-with another status, the first line is of another form, or `MERGE <n>`'s
+with a status other than `0` or `3`, the first line is of another form, or `MERGE <n>`'s
 line count or commit-ID lines do not match — as `MISSING <merge-base>`, with
 `<merge-base>` = `git merge-base origin/main HEAD` (on the second decision
 of Entry 3 and the final stage of Entry 4, stop and report as those entries
 say). Keep, with the result read this way, that the decision failed, the
 reason (which line failed, or the exit status), the first line of the
-output, and what the script wrote to standard error: "The handoff stop"
+output, and what the third line wrote to standard error: "The handoff stop"
 reports them.
 
-The script carries out the rules below, which "Reading the record lines"
-reads from the cross-check records; when the script and these rules
-disagree, this file is right and the script is fixed. The last cross-check
+The tool carries out the rules below, which "Reading the record lines"
+reads from the cross-check records; when the tool and these rules
+disagree, this file is right and the tool is fixed. The last cross-check
 record of
 `origin/main..HEAD` is valid when every commit after its END that
 `origin/main` does not reach is one of:
@@ -214,7 +220,8 @@ confirmable merge commit no record names is left, the record waits for the
 merge check (`MERGE`, the commits listed); otherwise it is valid.
 
 A record whose START and END do not pass the checks of a seen-range line
-(`_lib/review-records.sh`, its header) is ignored, with one widening, which
+(the `review-records` subcommand of the decision tool, the comment at the top
+of `internal/decide/review_records.go`) is ignored, with one widening, which
 applies also to the ranges of rules 2 and 4: START passes when it is a
 commit `origin/main` reaches and the range holds no commit `origin/main`
 reaches, so a record made before a merge of `origin/main` still counts. With
@@ -356,10 +363,11 @@ Takes CROSS_CHECK (`COMMAND`, `TASK_DIR`, `SELF_REJECTED`) from its caller.
    `ENTRY_HEAD` (`git log --format='%h %s' <ENTRY_HEAD>..HEAD`).
    Then run "The validity decision" again with `<ENTRY>` = `checkpoint`.
    When it prints `VALID`, go on. Otherwise (`MISSING`, `MERGE`, or a
-   failure: a command failed, the script exited with another status, or the
+   failure: a command failed, the third line exited with a status other than
+   `0` or `3`, or the
    output was of another form), push nothing, do not open the PR, and stop
    and report: the stop reason, the first line of the decision output, what
-   the script wrote to standard error when it failed, the current `HEAD`,
+   the third line wrote to standard error when it failed, the current `HEAD`,
    and the commits created since `ENTRY_HEAD`
    (`git log --format='%h %s' <ENTRY_HEAD>..HEAD`).
 3. On `VALID`, make an empty commit whose message holds the checkpoint mark
@@ -383,8 +391,8 @@ them, the caller runs its re-checks (AFTER_REMEDY, README sync, and CHECKS).
      and run "The validity decision" with `<ENTRY>` = `checkpoint` and
      `<HEAD>` = `ENTRY_HEAD`.
   2. On `VALID`, return `D` = `ENTRY_HEAD` (the exact `<HEAD>` passed to the
-     script, never re-read afterwards), the `origin/main` commit ID from
-     which the script was extracted, and `REMEDY` = `none`. Run no remedy
+     tool, never re-read afterwards), the `origin/main` commit ID from
+     which the launcher was extracted, and `REMEDY` = `none`. Run no remedy
      and make no commit.
   3. Otherwise, run the remedy as Entry 3 step 2 does: on `MISSING <START>`
      (including a failure read as `MISSING <merge-base>`) when the PR kind's
@@ -407,12 +415,13 @@ them, the caller runs its re-checks (AFTER_REMEDY, README sync, and CHECKS).
      and run "The validity decision" with `<ENTRY>` = `checkpoint` and
      `<HEAD>` = `FINAL_HEAD`.
   2. On `VALID`, return `D` = `FINAL_HEAD` and the `origin/main` commit ID
-     from which the script was extracted.
+     from which the launcher was extracted.
   3. Otherwise (`MISSING`, `MERGE`, or a failure: a command failed, the
-     script exited with another status, or the output was of another form),
+     third line exited with a status other than `0` or `3`, or the output was
+     of another form),
      run no second remedy, push nothing, do not open the PR, and stop and
      report: the stop reason, the first line of the decision output, what
-     the script wrote to standard error when it failed, the current `HEAD`,
+     the third line wrote to standard error when it failed, the current `HEAD`,
      and the commits created since `ENTRY_HEAD`
      (`git log --format='%h %s' <ENTRY_HEAD>..HEAD`).
 
@@ -439,7 +448,7 @@ has `Launch` `none` (launch entry step 2, its first row):
 always, on this harness's `high` row. A failure of the validity decision is
 read as `MISSING <merge-base>` and is handed off too, and the report then
 also gives what "The validity decision" kept: that the decision failed, its
-reason, the first line of the output, and what the script wrote to standard
+reason, the first line of the output, and what the third line wrote to standard
 error, so the user can look at the cause before running `/crosscheck`.
 
 **Stops that are not a handoff.** The second decision of the checkpoint
@@ -880,7 +889,7 @@ a form inside a sentence, is not one. Never start a line of a commit
 message's prose with one of these prefixes.
 
 The table gives the forms this procedure writes. Every reader (the review
-records script, `_lib/task-pr-handoff.md`, and `runpr.md`) also reads the
+records subcommand of the decision tool, `_lib/task-pr-handoff.md`, and `runpr.md`) also reads the
 legacy lines older branches wrote with the same meaning: `Fable review:` in
 place of `Cross-check review:`, `Fable scope:` in place of `Cross-check
 scope:`, `Fable finding:` in place of `Cross-check finding:`, the reason
@@ -1040,8 +1049,8 @@ stands for:
   `git --no-replace-objects log --reverse origin/main..<D>` (or
   `origin/main..HEAD` when no `D` is set), so a replace ref cannot show
   another message.
-- Whether the last record is valid is decided only by the review records
-  script ("The validity decision"), never by reading these lines.
+- Whether the last record is valid is decided only by the decision tool
+  ("The validity decision"), never by reading these lines.
 
 ## Unconfirmed behavior
 

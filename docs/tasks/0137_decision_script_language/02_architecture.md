@@ -134,7 +134,7 @@
     -   **受け入れる理由:** `chief` の読み方の版は、今も利用者が最後に入れた版であり、共有によってこの性質は変わらない。写しを 2 つ持つと、版のずれに加えて中身のずれも起こりうる。
     -   **ADR:** 決定 4 の結果なので、ADR はない。
 21. **ビルドキャッシュは、コマンドの 1 回の実行の中だけで共有する（人が選んだ）。**
-    -   **形:** 手順は、コマンド（`/mkarch`・`/runpr` など）の 1 回の実行の最初の判定の呼び出しの前に、実行の名前（例: `mkarch-20261130T120000Z`）を 1 度決め、同じ実行のすべての呼び出しで、それを起動スクリプトに `--run` で渡す（3.1.1・3.5.1）。起動スクリプトは、利用者ごとのキャッシュの根 `${TMPDIR:-/tmp}/decide-launcher-cache-<uid>`（`<uid>` は `id -u` の値） の下の、その名前のディレクトリを `GOCACHE` にしてビルドする。ソースは今までどおり、呼び出しのたびに解決したコミットから取り出す。
+    -   **形:** 手順は、コマンド（`/mkarch`・`/runpr` など）の 1 回の実行の最初の判定の呼び出しの前に、実行の名前（例: `mkarch-20261130T120000Z-3f9a0c21`。乱数の部分は 1.6 の決定 2）を 1 度決め、同じ実行のすべての呼び出しで、それを起動スクリプトに `--run` で渡す（3.1.1・3.5.1）。起動スクリプトは、利用者ごとのキャッシュの根 `${TMPDIR:-/tmp}/decide-launcher-cache-<uid>`（`<uid>` は `id -u` の値） の下の、その名前のディレクトリを `GOCACHE` にしてビルドする。ソースは今までどおり、呼び出しのたびに解決したコミットから取り出す。
     -   **理由:** 呼び出しごとに空のキャッシュにすると、1 回に実時間で 4〜11 秒、CPU 時間で 14〜21 秒ほどかかり、タスクの PR を開く手順では判定を 5〜10 回呼ぶ（1.4）。キャッシュを共有すると、2 回目以降は 0.2 秒ほどになる。Go のビルドキャッシュは中身の値で引くので、`origin/main` が進んでも、古いエントリーが新しいビルドに使われることはない。
     -   **受け入れた窓:** コマンドの実行の間に、作業ツリーの外に書けるエージェント（`/fixpr` の Fix エージェント、クロスチェックの作業者など）がキャッシュを書き換えうる。今の手順がスクラッチパッドに書き出したスクリプトのコピーや、`.claude/commands/` の手順の文書を書き換えうるのと同じ種類の危険で、人が受け入れた。範囲をセッション全体にすると、窓が長くなるので採らない。
     -   **後始末（人が選んだ）:** 起動スクリプトは、呼ばれるたびに、24 時間使われていないほかの実行のディレクトリを、キャッシュの根の下から消す（3.1.2）。手順は消す段を持たない。途中で止まった実行の分も、前のセッションの分も、次の呼び出しで片付く。置き場所をセッションのスクラッチパッドにしないのは、Claude Code のスクラッチパッドがセッションの後も再起動まで残り、セッションの中で片付けても、前のセッションの分が残るためである。
@@ -231,6 +231,26 @@ flowchart LR
     class L2 enhanced
     class L3 newpkg
 ```
+
+### 1.6. 実装の際に決めたこと（2026-12-01）
+
+PR-3 の実装で、次のことを人と決めた（`/runplan` のセッションで尋ね、答えを得た）。
+
+1.  **PR-3 で、失敗しえなくなったテストと重なるテストのケースを消す。**
+    -   **決めたこと:** 7.1 の「表のケースは減らさない」の例外として、次のケースを、それぞれ単独のコミットで、`make coverage-compare` を通して消す。
+        -   `decide` に届かない、呼び出し元の環境変数（`GIT_` の変数・`BASH_ENV`・エクスポートした関数・ロケール・シェルのオプション）と標準入力のケース 13 件。
+        -   ほかのテストと同じものを確かめるケース 6 件（パターンの長さの照合 2 件・同じ分岐の照合 1 件・すべての役割に当たる文法のケース 1 件・replace ref のケース 1 件・1 行だけの表 1 件）。
+    -   **理由:** スクリプトの側を除いた後、前者は `decide.Run` に何も渡らないので失敗しえず、`CLAUDE.md` の「Every test must be able to fail for its stated reason」に反する。`decide` に届く呼び出し元の環境変数が `PATH`・`HOME`・`TMPDIR` だけであることは、起動スクリプトのテスト（`TestDecideLauncherEnvAndCacheIsolation`）が確かめる。消したケースが守っていた bash の関数や `BASH_ENV` などは、スクリプトそのものを守るためのもので、`decide` には意味を持たない。後者は、別のテストが同じ入力を同じ経路で確かめる。どちらの削除も、`make coverage-compare` で関数のカバレッジが下がらないことを確かめた。
+    -   **ADR:** なし（このタスクのテストの整理）。
+2.  **実行の名前に乱数を足す。**
+    -   **決めたこと:** 3.5.1 の実行の名前を、コマンドの名前と UTC の時刻に 16 進 8 桁の乱数を足した `<command>-<YYYYMMDD>T<HHMMSS>Z-<random>`（例: `mkarch-20261130T120000Z-3f9a0c21`）にする。起動スクリプトは変えない。
+    -   **理由:** 時刻だけの名前は、後の実行の名前を前もって知ることができる。作業ツリーの外に書けるエージェントが、1 回の実行の間に後の実行の名前のキャッシュのディレクトリを作っておくと、後の実行がそれを使う。決定 21 が受け入れた窓は 1 回の実行の間だけなので、名前を前もって知れないようにして、窓をそこに戻す。
+    -   **ADR:** なし（ADR-0014 の「実行ごとのキャッシュ」の決定は変わらない）。
+3.  **Antigravity のワークツリーでは、起動スクリプトを昇格して走らせることを受け入れる。**
+    -   **決めたこと:** 決定 19 の確かめで、Antigravity の標準のサンドボックスは、作業ディレクトリの外にあるワークツリーの git の管理領域を読めず、ワークツリーの中では取り出しの行から失敗した。本体のチェックアウトでは、サンドボックスの中でビルドと実行が通った。ワークツリーで作業するブランチでは、起動スクリプトの呼び出しを、アダプタが今も認める「external git worktree `.git` access」の種類として昇格して走らせることを受け入れ、PR-3 を進める。
+    -   **決定 19 との関係:** 昇格するのは、ワークツリーの `.git` を読めずに失敗した呼び出し（取り出しの 2 行目、または起動スクリプトの git が失敗した終了コード `2`）だけである。サンドボックスの中のビルドの失敗（終了コード `3`）は、決定 19 のとおり昇格して走らせ直さず、その呼び出しで止まる。決定 19 が退けたのは、ビルドの失敗のために起動スクリプトを昇格してよい種類に加えることであり、それはしない。
+    -   **理由:** 今のスクリプトの取り出しの行も同じ所で失敗し、「ワークスペースの外の `.git` worktree の参照」で拒まれるコマンドの昇格は、ADR-0055 の決定 3 がすでに認めている。昇格してよい種類は変わらない。
+    -   **ADR:** なし（ADR-0055 の決定 3 の種類の中に収まる）。
 
 ## 2. システム構成 (System Structure)
 
@@ -653,23 +673,23 @@ PR-1 と PR-3 の計画では、それぞれの基点の `origin/main` の 3 つ
 ```bash
 git rev-parse --verify 'refs/remotes/origin/main^{commit}'
 git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
-bash <launcher> --run <run-id> <origin-main-commit> review-records coverage <LAST_REVIEWED> <HEAD> [<PLAN>]
+bash <launcher> --run <command-run> <origin-main-commit> review-records coverage <LAST_REVIEWED> <HEAD> [<PLAN>]
 ```
 
 -   `<origin-main-commit>` は、1 行目が出した ID である。2 行目と 3 行目の両方に、同じ値を書く。
--   `<run-id>` は、コマンドの実行の名前である。コマンドの 1 回の実行の最初の判定の呼び出しの前に、コマンドの名前と UTC の時刻から 1 度決め（例: `mkarch-20261130T120000Z`）、その実行の間はセッションの文脈に持って、同じ値を渡す。次の実行では、新しい名前を決める（決定 21）。キャッシュのディレクトリを作るのも片付けるのも起動スクリプトなので、手順はディレクトリを作らない。この規則と 3 行の形、終了コード `3` の読み方は、新しい共有の文書 `.claude/commands/_lib/decide-tool.md` に 1 度だけ書き、各呼び出し元はそれを指す。
+-   `<command-run>` は、コマンドの実行の名前である（起動スクリプトの注記が `<run-id>` と呼ぶ引数。手順の文書では、Antigravity のアダプタが書き出すファイルの接頭辞 `<run-id>` と区別するために、この名前で書く）。コマンドの 1 回の実行の最初の判定の呼び出しの前に、コマンドの名前と UTC の時刻と 16 進 8 桁の乱数から 1 度決め（例: `mkarch-20261130T120000Z-3f9a0c21`。1.6 の決定 2）、その実行の間はセッションの文脈に持って、同じ値を渡す。次の実行では、新しい名前を決める（決定 21）。キャッシュのディレクトリを作るのも片付けるのも起動スクリプトなので、手順はディレクトリを作らない。この規則と 3 行の形、終了コード `3` の読み方は、新しい共有の文書 `.claude/commands/_lib/decide-tool.md` に 1 度だけ書き、各呼び出し元はそれを指す。
 -   `/fixpr` の ADR の照合では、2 行目に `--no-replace-objects` を足す（決定 13）。`2> <error-file>` で標準エラーを残す形は変えない。
 -   今の呼び出し元と、切り替えた後の 3 行目は、次のとおりである。
 
 | 呼び出し元（`c2348bc3`） | 切り替えた後の 3 行目 |
 |---|---|
-| `.claude/commands/_lib/task-pr-handoff.md:229-231`（Part B step 2.5） | `bash <launcher> --run <run-id> <origin-main-commit> review-records coverage none <HEAD> [<PLAN>]` |
-| `.claude/commands/_lib/task-pr-handoff.md:341-343`（Part B step 3） | `bash <launcher> --run <run-id> <origin-main-commit> review-records unreviewed <HEAD> <PLAN>` |
-| `.claude/commands/_lib/cross-check-review.md:102-104`（「The validity decision」） | `bash <launcher> --run <run-id> <origin-main-commit> review-records cross-check <ENTRY> <HEAD> <PLAN> <SIDE>`（`<SIDE>` は 0131 の PR-2 の後の形） |
-| `.claude/commands/_lib/high-review.md:201-203`（「Running the decision」） | `bash <launcher> --run <run-id> <origin-main-commit> high-review <PLAN> <TARGET> <BASE>` |
-| `.claude/commands/runpr.md:620-622`（step 3 の COVERAGE） | `bash <launcher> --run <run-id> <origin-main-commit> review-records coverage <LAST_REVIEWED> <HEAD> [<PLAN>]` |
-| `.claude/commands/fixpr.md:729-731`（Phase 3 の ADR の項目） | `bash <launcher> --run <run-id> <origin-main-commit> adr-candidates <path-file>... 2> <error-file>` |
-| `.claude/commands/crosscheck.md`（0131 の PR-2 で加わる） | `bash <launcher> --run <run-id> <origin-main-commit> review-records review-range <HEAD> <PLAN> <SIDE>` |
+| `.claude/commands/_lib/task-pr-handoff.md:229-231`（Part B step 2.5） | `bash <launcher> --run <command-run> <origin-main-commit> review-records coverage none <HEAD> [<PLAN>]` |
+| `.claude/commands/_lib/task-pr-handoff.md:341-343`（Part B step 3） | `bash <launcher> --run <command-run> <origin-main-commit> review-records unreviewed <HEAD> <PLAN>` |
+| `.claude/commands/_lib/cross-check-review.md:102-104`（「The validity decision」） | `bash <launcher> --run <command-run> <origin-main-commit> review-records cross-check <ENTRY> <HEAD> <PLAN> <SIDE>`（`<SIDE>` は 0131 の PR-2 の後の形） |
+| `.claude/commands/_lib/high-review.md:201-203`（「Running the decision」） | `bash <launcher> --run <command-run> <origin-main-commit> high-review <PLAN> <TARGET> <BASE>` |
+| `.claude/commands/runpr.md:620-622`（step 3 の COVERAGE） | `bash <launcher> --run <command-run> <origin-main-commit> review-records coverage <LAST_REVIEWED> <HEAD> [<PLAN>]` |
+| `.claude/commands/fixpr.md:729-731`（Phase 3 の ADR の項目） | `bash <launcher> --run <command-run> <origin-main-commit> adr-candidates <path-file>... 2> <error-file>` |
+| `.claude/commands/crosscheck.md`（0131 の PR-2 で加わる） | `bash <launcher> --run <command-run> <origin-main-commit> review-records review-range <HEAD> <PLAN> <SIDE>` |
 
 #### 3.5.2. 結果の読み方（AC-09・AC-12・AC-15）
 
@@ -764,7 +784,7 @@ bash <launcher> --run <run-id> <origin-main-commit> review-records coverage <LAS
 -   **ADR-0035:** 要件の PR（#1229）で更新済みで、本 PR では変えない。
     -   決定（日本語のリテラルを置いてよい場所を、例外として限る）は変わらない。例外の一覧と範囲は `CLAUDE.md` の「Go Idioms」に置くと ADR-0035 自身が定めており、リテラルが `internal/planmarker` に置かれることは、その一覧の変更（3.6.2）で扱う。
     -   食い違いの記述（「この 2 つの判定はまだ … シェルスクリプト」）は、PR-3 で除く（AC-20）。
--   **ADR-0013・ADR-0050:** 決定は変わらない（要件書 5 章）。スクリプトの名前（ADR-0013 の `:59`、ADR-0050 の `:102`・`:150`）は、PR-3 で、古くなった参照の訂正として改める。
+-   **ADR-0013・ADR-0050:** 決定は変わらない（要件書 5 章）。スクリプトの名前（ADR-0013 の `:59`、ADR-0050 の `:102`・`:150`）は、PR-3 で、古くなった参照の訂正として改める。ただし ADR-0050 の `:150` は、採らなかった案の当時の理由（2 つのスクリプトにあった表の文法の写し）なので、名前を残す。
 
 ### 3.7. 既存のテストへの影響
 
@@ -778,7 +798,7 @@ bash <launcher> --run <run-id> <origin-main-commit> review-records coverage <LAS
 | `cmd/yt2column/test_helpers_bash.go` | bash 3.2 と bash 4 で走らせる補助（`scriptBash`・`scriptBashes`・`requireBash4` など） | PR-3 で、`requireBash4` と、消すスクリプトに固有の部分だけを除く。`scriptBash` と bash 3.2 で走らせる仕組みは、起動スクリプトのテスト（7.2）と `cross_check_state_docs_test.go` のために残す |
 | `cmd/yt2column/test_helpers_gitfixture.go`（`runScript`、`:169`） | 試験用のリポジトリでスクリプトを走らせる補助 | 残す。起動スクリプトのテストと `cross_check_state_docs_test.go`（`:22`・`:149`）が使う |
 | `cmd/yt2column/cross_check_state_docs_test.go` | 状態の確かめのスクリプトの例 | 変えない（上の 2 つの補助を残すため） |
-| `internal/chief/markers_parity_test.go`（`TestMarkerReadingMatchesDecisionScript`） | `chief` の読み方と `high-review-decision.sh` の区分の一致 | PR-3 で、比べる相手を `internal/planmarker` の `ReadRequirement` に改める（Go どうしで、bash は要らない）。PR-4 で、`chief` が `planmarker` を使うようになったら消す |
+| `internal/chief/markers_parity_test.go`（`TestMarkerReadingMatchesDecisionScript`） | `chief` の読み方と `high-review-decision.sh` の区分の一致 | PR-3 で、比べる相手を `internal/planmarker` の `ReadRequirement` に改め（Go どうしで、bash は要らない）、名前を `TestMarkerReadingMatchesDecisionTool` に改める。PR-4 で、`chief` が `planmarker` を使うようになったら消す |
 | `internal/chief/test_helpers.go:32` | コメントが `high-review-decision.sh` を名指す | PR-3 で改める |
 | `internal/chief/task.go` のコメント（`:23`・`:184`・`:273`・`:280`・`:332`・`:363`） | スクリプトの名前を名指す | PR-3 で、`internal/planmarker` を名指す形に改める（PR-4 で、その多くは `planmarker` に移る） |
 | `internal/ciskip/git_test.go:296` | `.claude/commands/_lib/review-records.sh` を非コードのパスとする例（`want: true`） | 変えない。`.claude/` の下はすべて非コードのパスであり（`internal/ciskip/git.go:196-201`）、この例はパスの規則の例で、ファイルの有無には依らない |
@@ -982,7 +1002,7 @@ flowchart TD
 ### 7.1. 判定の契約のテスト（申し送り H-05、AC-07・AC-08・AC-10・AC-11・AC-14）
 
 -   **一致の確かめ（PR-1・PR-2）:** 今のスクリプトのテストの表（`review_records_test.go` などのケースの一覧と、試験用のリポジトリを作る補助）を、そのまま `decide` にも使う。各ケースで、スクリプトの結果と `decide.Run` の結果を並べ、標準出力が同じであることと、終了コードの区分（`0` か `0` 以外か）が同じであることを確かめる（AC-08）。今の期待値の確かめも残す。
--   **スクリプトを消した後（PR-3）:** スクリプトを走らせる部分を除き、同じ表を `decide.Run` の期待値のテストとして残す。表のケースは減らさない。
+-   **スクリプトを消した後（PR-3）:** スクリプトを走らせる部分を除き、同じ表を `decide.Run` の期待値のテストとして残す。表のケースは減らさない（例外は 1.6 の決定 1）。
 -   **環境（AC-10）:** `decide` が 3 つの値だけを受け取ることは、型で決まる（決定 12）。起動スクリプトのテスト（7.2）で、呼び出し元に `GIT_DIR`・`GIT_CONFIG_PARAMETERS`・`GIT_OBJECT_DIRECTORY` を置いても出力が変わらないことを確かめる。試験用のリポジトリに replace ref と graft を置き、判定が変わらないことを確かめる（`high-review`・`adr-candidates` では、新しく加わる性質である）。
 -   **属性（`adr-candidates`）:** 作業ツリーに `working-tree-encoding` や `filter` を書いた `.gitattributes` を置いても ADR のファイルの判定が変わらないことと、空でない `info/attributes` で契約の失敗になることを確かめる。
 -   **`origin/main`（決定 15）:** `OriginMain` と `refs/remotes/origin/main` が違うコミットを指す試験用のリポジトリで、判定が `OriginMain` に従うことを確かめる。
@@ -1017,7 +1037,7 @@ flowchart TD
 ### 7.3. 文書のガードのテスト
 
 -   **呼び出しの形:** `TestReviewRecordsCallSite`・`TestHighReviewDecisionCallSite`・`TestADRCorrectionCandidatesCallSite` を、PR-3 で次を確かめる形に改める。
-    -   3.5.1 の 3 行の形（`--run <run-id>` を含む）と、各呼び出し元が `_lib/decide-tool.md` を指していること。
+    -   3.5.1 の 3 行の形（`--run <command-run>` を含む）と、各呼び出し元が `_lib/decide-tool.md` を指していること。
     -   ビルドの失敗の文と、4 つの理由のそれぞれの対処。
     -   `/fixpr` の取り出しに `--no-replace-objects` があること。
 -   **代わりの判定がないこと（AC-01・AC-13）:** `.claude/commands/` の文書に、3 つのスクリプトの取り出し（`git … show …:…/review-records.sh` など）が残らないことは、PR-3 の `diff` の確かめで一度だけ確かめる。消した名前がないことを確かめる永続のテストは置かない（`CLAUDE.md` の「Testing Strategy」の「Document tests」）。
@@ -1033,7 +1053,7 @@ flowchart TD
 ### 7.5. 実地の確かめ
 
 -   **時間（要件書 4.1）:** PR-1 で、`decide` そのものを 1.4 と同じ条件でビルドし、実時間と CPU 時間を計画書に記録する。
--   **サンドボックス（決定 19）:** PR-1 のマージの後、Antigravity と、サンドボックスを有効にした Claude Code で、`main` の起動スクリプトを手で走らせる。結果を PR-3 の計画に記録し、PR-3 を始める条件にする。
+-   **サンドボックス（決定 19）:** PR-1 のマージの後、Antigravity と、サンドボックスを有効にした Claude Code で、`main` の起動スクリプトを手で走らせる。結果を PR-3 の計画に記録し、PR-3 を始める条件にする。Antigravity のワークツリーでの扱いは 1.6 の決定 3 による。
 -   **手順の通し（PR-3）:** PR-3 自身の手順（`/runplan` が PR を開く手順）が、`origin/main` の起動スクリプトと `decide` で判定することが、通しの確かめになる（AC-16）。
 
 ## 8. 実装の優先順位 (Implementation Priorities)
@@ -1103,3 +1123,4 @@ flowchart TD
 ## 変更履歴
 
 - 2026-11-30 承認（isseis、#1237）
+- 2026-12-01 セッション中の再承認：PR-3 で失敗しえなくなったテストと重なるテストのケースを消すこと、実行の名前に乱数を足すこと、Antigravity のワークツリーで起動スクリプトを昇格して走らせることを決めた（isseis、#1251）

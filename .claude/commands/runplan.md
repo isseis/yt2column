@@ -133,8 +133,8 @@ Work in order.
   - **LOCAL_REVIEW** = `done`: step 7.7 reviewed each phase group of this PR,
     and "Before the PR", B1, reviewed the whole branch when a phase group
     was left unreviewed; Part B step 3 determines the unreviewed commits
-    from the branch's review records with the `unreviewed` mode of
-    `_lib/review-records.sh`;
+    from the branch's review records with the `unreviewed` mode of the
+    decision tool's `review-records` subcommand (`_lib/decide-tool.md`);
   - **CROSS_CHECK** = COMMAND `runplan`, TASK_DIR = the target task directory,
     and SELF_REJECTED = the findings steps 7 and 7.5 rejected in this
     session (empty when this session runs only the checkpoint);
@@ -170,7 +170,7 @@ Work in order.
     ("Before the PR", B5).
   - **AFTER_CREATE** = mark the second checkbox (`PR を作成した`) as `[x]` and
     append the PR URL to that line as `: <PR URL>` (the line becomes
-    `- [x] PR を作成した: <PR URL>`; `_lib/review-records.sh` counts the commit
+    `- [x] PR を作成した: <PR URL>`; the decision tool's `review-records` subcommand counts the commit
     as seen only in this form), commit, and `git push`, so the update is in
     the PR before it is merged.
 - Then stop. Do not wait for the merge: the reviewer runs `/runpr <PR>`, which
@@ -307,7 +307,8 @@ B1. **Branch review.** Skip this item when `git log origin/main..HEAD` holds a
    `$(git merge-base origin/main HEAD)`: an earlier run got past the review,
    and so past this item, and a fix commit made now would only reopen the
    decision (Part B step 3 lists any unreviewed commits from the branch's
-   review records with the `unreviewed` mode of `_lib/review-records.sh`). Step 7.7 reviewed each phase group of this PR. A phase
+   review records with the `unreviewed` mode of the decision tool's
+   `review-records` subcommand). Step 7.7 reviewed each phase group of this PR. A phase
    group the CLI did not review is recorded by a `Local CLI review: not run`
    line in a commit message after it (step 7.7); an earlier session recorded
    it as `CodeRabbit local review: not run`. Read the lines as

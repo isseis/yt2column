@@ -28,7 +28,7 @@ the repository and scratchpad.
 ## 3. scratchpad
 
 Write temporary files (PR titles, PR bodies, commit message drafts for mention
-checks, extracted `origin/main` scripts, review outputs) into the Claude Code
+checks, the launcher extracted from `origin/main`, review outputs) into the Claude Code
 session's scratchpad directory outside the git work tree. Never place
 scratchpad files inside the tracked repository tree or stage them in git.
 
