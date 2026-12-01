@@ -1,6 +1,6 @@
 //go:build test
 
-package main
+package devguard
 
 import (
 	"bytes"
@@ -15,7 +15,7 @@ import (
 	"github.com/isseis/yt2column/internal/fixprguard"
 )
 
-// Paths from cmd/yt2column to the command documents these tests check.
+// Paths from this package to the command documents these tests check.
 const (
 	fixprPath              = "../../.claude/commands/fixpr.md"
 	runprPath              = "../../.claude/commands/runpr.md"
