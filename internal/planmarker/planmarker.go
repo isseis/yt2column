@@ -11,6 +11,9 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"regexp"
+	"slices"
+	"strings"
 )
 
 // Canonical implementation model requirement values defined in
@@ -20,6 +23,16 @@ const (
 	ValueStandardHighReview = "standard+high-review"
 	ValueLow                = "low"
 )
+
+// ErrPlanForm reports a plan whose PR markers or PR progress checkboxes cannot
+// be read in their fixed form: an unclosed code fence, a heading that looks
+// like a PR marker heading but is not one, a repeated PR marker number, a
+// PR's created or merged checkbox missing or repeated, or a line that looks
+// like one of those checkboxes but is not one.
+var ErrPlanForm = errors.New("planmarker: plan not in its fixed form")
+
+// ErrEmptyURL reports an empty URL given to FindCreatedURLMatches.
+var ErrEmptyURL = errors.New("planmarker: empty URL")
 
 // ErrInvalidTarget reports a target string that is neither "single" nor a
 // positive decimal PR number without a leading zero.
@@ -662,4 +675,318 @@ func classifyCheckboxLabel(label []byte) Checkbox {
 		return CheckboxNextBranch
 	}
 	return CheckboxNone
+}
+
+// RequirementKind is the kind of a Reading, the distinction a reader of the
+// implementation model requirement needs. The zero value is
+// RequirementUnreadable (fail-closed).
+type RequirementKind int
+
+const (
+	// RequirementUnreadable is a value that is neither a value nor an old
+	// value, or more than one place that could hold one (PlaceMultiple).
+	RequirementUnreadable RequirementKind = iota
+	// RequirementCanonical is one of the three values, as written.
+	RequirementCanonical
+	// RequirementOld is an old value the old-value table maps to a value.
+	RequirementOld
+	// RequirementAbsent is no value: no section for the target
+	// (PlaceNoSection) or a section without the field line (PlaceAbsent).
+	RequirementAbsent
+)
+
+// ClassifyRequirement returns the kind of r.
+//
+// Contract: a value line is canonical only when its written text is one of the
+// three values, old only when the old-value table mapped it, and unreadable
+// otherwise; every place other than one value line or no value is unreadable.
+func ClassifyRequirement(r Reading) RequirementKind {
+	switch r.place {
+	case PlaceNoSection, PlaceAbsent:
+		return RequirementAbsent
+	case PlaceValue:
+		switch {
+		case !r.ok:
+			return RequirementUnreadable
+		case isCanonicalValue(string(r.written)):
+			return RequirementCanonical
+		default:
+			return RequirementOld
+		}
+	default:
+		return RequirementUnreadable
+	}
+}
+
+// progressLike is any checkbox line with the label of the created or the
+// merged checkbox, its spaces loosened (a quote, a numbered list, a
+// full-width blank, before the bullet included). Where a PR's progress is
+// read, such a line that ReadCheckbox does not read makes the plan unreadable
+// rather than read as no checkbox.
+var progressLike = regexp.MustCompile(`^[ \t>\x{3000}]*(?:[-*+]|[0-9]+[.)])[ \t\x{3000}]*\[[^\]]*\][ \t\x{3000}]*(?:` +
+	looseLabel(checkboxPRCreated) + `|` + looseLabel(checkboxPRMerged) + `)`)
+
+// looseLabel returns label as a regular expression in which each space
+// matches any run of blanks, none included.
+func looseLabel(label []byte) string {
+	words := strings.Split(string(label), " ")
+	for i, w := range words {
+		words[i] = regexp.QuoteMeta(w)
+	}
+	return strings.Join(words, `[ \t\x{3000}]*`)
+}
+
+// PRProgress is the progress of one PR of a plan: a PR marker, or the plan
+// itself when it has no markers.
+type PRProgress struct {
+	target  Target
+	created bool
+	merged  bool
+}
+
+// Target returns the PR marker's number, or single for a plan without markers.
+func (p PRProgress) Target() Target { return p.target }
+
+// Created reports whether the PR's created checkbox is checked or skipped
+// ("[x]" or "[-]"); for a plan without markers, false while its single-PR
+// record is absent.
+func (p PRProgress) Created() bool { return p.created }
+
+// Merged reports whether the PR's merged checkbox is checked or skipped.
+func (p PRProgress) Merged() bool { return p.merged }
+
+// Progress is what a plan's PR markers and PR progress checkboxes say.
+type Progress struct {
+	markers bool
+	prs     []PRProgress
+}
+
+// HasMarkers reports whether the plan has PR markers.
+func (p Progress) HasMarkers() bool { return p.markers }
+
+// PRs returns the plan's PRs in the order of the plan: one per PR marker, or
+// the single PR of a plan without markers.
+func (p Progress) PRs() []PRProgress { return append([]PRProgress(nil), p.prs...) }
+
+// NextUncreated returns the target of the first PR whose created checkbox is
+// neither checked nor skipped: the next PR marker, or, for a plan without
+// markers, single while its single-PR record is absent or its created box is
+// unchecked (a plan written with the record's unchecked lines in its
+// checklist). ok is false when every PR is created.
+func (p Progress) NextUncreated() (Target, bool) {
+	for _, pr := range p.prs {
+		if !pr.created {
+			return pr.target, true
+		}
+	}
+	return Target{}, false
+}
+
+// ParseProgress reads a plan's PRs and their progress checkboxes.
+//
+// Contract: a plan that cannot be read in the fixed form (ErrPlanForm) is
+// rejected, never read in part. In a PR marker's section (its heading to the
+// next heading of any level) the created and the merged checkbox each appear
+// exactly once; in a plan without markers the single-PR record is either
+// absent or one of each, anywhere outside a code fence. Lines inside a code
+// fence are never read.
+func ParseProgress(plan []byte) (Progress, error) {
+	sc, err := scanPlan(plan)
+	if err != nil {
+		return Progress{}, err
+	}
+	return sc.progress, nil
+}
+
+// CreatedURLMatch is a created checkbox line that holds a PR's URL, with the
+// PR marker whose section holds it.
+type CreatedURLMatch struct {
+	marker Target
+}
+
+// Marker returns the number of the PR marker whose section holds the line, and
+// false when no marker section holds it (a plan without markers, or a line
+// outside every marker's section).
+func (m CreatedURLMatch) Marker() (Target, bool) { return m.marker, m.marker.valid() }
+
+// FindCreatedURLMatches returns, in the order of the plan, the created
+// checkbox lines outside a code fence that hold url whole: some occurrence of
+// url in the line is not followed by an ASCII digit, so .../pull/41 does not
+// match a line that only holds .../pull/410.
+//
+// Contract: the plan is read in the same fixed form as ParseProgress, and a
+// plan it rejects is rejected here (ErrPlanForm) rather than searched in part;
+// an empty url is ErrEmptyURL. The caller passes a URL it validated (a PR URL);
+// this function checks nothing else about it.
+func FindCreatedURLMatches(plan []byte, url string) ([]CreatedURLMatch, error) {
+	if url == "" {
+		return nil, ErrEmptyURL
+	}
+	sc, err := scanPlan(plan)
+	if err != nil {
+		return nil, err
+	}
+	var matches []CreatedURLMatch
+	for i, l := range sc.lines {
+		if l.fenced {
+			continue
+		}
+		if kind, _, ok := ReadCheckbox(l.text); !ok || kind != CheckboxPRCreated || !holdsWhole(l.text, []byte(url)) {
+			continue
+		}
+		m := CreatedURLMatch{}
+		if owner := sc.owner[i]; owner >= 0 {
+			m.marker = sc.progress.prs[owner].target
+		}
+		matches = append(matches, m)
+	}
+	return matches, nil
+}
+
+// holdsWhole reports whether some occurrence of url in line is not followed
+// by an ASCII digit.
+func holdsWhole(line, url []byte) bool {
+	for start := 0; ; {
+		i := bytes.Index(line[start:], url)
+		if i < 0 {
+			return false
+		}
+		end := start + i + len(url)
+		if end == len(line) || line[end] < '0' || line[end] > '9' {
+			return true
+		}
+		start += i + 1
+	}
+}
+
+// planScan is a plan read in its fixed form: its lines, the index in
+// progress.prs of the marker whose section holds each line (-1 for none), and
+// the progress.
+type planScan struct {
+	lines    []Line
+	owner    []int
+	progress Progress
+}
+
+// prMarks collects the marks of a PR's created and merged checkboxes.
+type prMarks struct {
+	created []byte
+	merged  []byte
+}
+
+func scanPlan(plan []byte) (planScan, error) {
+	lines, unclosed := Lines(plan)
+	if unclosed {
+		return planScan{}, fmt.Errorf("%w: unclosed code fence", ErrPlanForm)
+	}
+	sc := planScan{lines: lines, owner: make([]int, len(lines))}
+	var targets []Target
+	var marks []prMarks
+	var single prMarks
+	// singleErr is the first line outside every marker's section that only
+	// looks like a progress checkbox. It rejects only a plan without markers,
+	// whose progress those lines are: a plan with markers reads its progress
+	// from the markers' sections alone.
+	var singleErr error
+	current := -1
+	for i, l := range lines {
+		sc.owner[i] = -1
+		if l.fenced {
+			continue
+		}
+		if isAnyHeading(l.text) {
+			current = -1
+			if !isLooseMarkerHeading(l.text) {
+				continue
+			}
+			target, ok := markerHeadingTarget(l.text)
+			if !ok {
+				return planScan{}, fmt.Errorf("%w: marker heading %q", ErrPlanForm, l.text)
+			}
+			if slices.Contains(targets, target) {
+				return planScan{}, fmt.Errorf("%w: PR-%s twice", ErrPlanForm, target)
+			}
+			targets = append(targets, target)
+			marks = append(marks, prMarks{})
+			current = len(targets) - 1
+			continue
+		}
+		sc.owner[i] = current
+		if current >= 0 {
+			if err := marks[current].read(l.text); err != nil {
+				return planScan{}, err
+			}
+		} else if err := single.read(l.text); err != nil && singleErr == nil {
+			singleErr = err
+		}
+	}
+	if len(targets) == 0 {
+		if singleErr != nil {
+			return planScan{}, singleErr
+		}
+		pr, err := single.settle(Target{single: true}, false)
+		if err != nil {
+			return planScan{}, err
+		}
+		sc.progress = Progress{prs: []PRProgress{pr}}
+		return sc, nil
+	}
+	sc.progress = Progress{markers: true}
+	for i, target := range targets {
+		pr, err := marks[i].settle(target, true)
+		if err != nil {
+			return planScan{}, fmt.Errorf("PR-%s: %w", target, err)
+		}
+		sc.progress.prs = append(sc.progress.prs, pr)
+	}
+	return sc, nil
+}
+
+// read records line's mark when it is a created or a merged checkbox, and
+// rejects a line that only looks like one.
+func (m *prMarks) read(line []byte) error {
+	kind, mark, _ := ReadCheckbox(line)
+	switch {
+	case kind == CheckboxPRCreated:
+		m.created = append(m.created, mark)
+	case kind == CheckboxPRMerged:
+		m.merged = append(m.merged, mark)
+	case progressLike.Match(line):
+		return fmt.Errorf("%w: progress checkbox %q", ErrPlanForm, line)
+	}
+	return nil
+}
+
+// settle turns the marks into the PR's progress. In a marker both checkboxes
+// must appear once; a single-PR record may be absent, before the PR exists. A
+// skipped box ("-") is settled like a done one: the PR is not to be created,
+// so it is never the next PR.
+func (m prMarks) settle(target Target, marker bool) (PRProgress, error) {
+	if !marker && len(m.created) == 0 && len(m.merged) == 0 {
+		return PRProgress{target: target}, nil
+	}
+	if len(m.created) != 1 || len(m.merged) != 1 {
+		return PRProgress{}, fmt.Errorf("%w: %d created and %d merged checkboxes", ErrPlanForm, len(m.created), len(m.merged))
+	}
+	return PRProgress{target: target, created: m.created[0] != ' ', merged: m.merged[0] != ' '}, nil
+}
+
+// markerHeadingTarget reads a heading that looks like a PR marker heading as
+// the target it names. ok is false when it is not a marker heading
+// (IsMarkerHeading) or its number is not a target ParseTarget accepts (a
+// leading zero).
+func markerHeadingTarget(line []byte) (Target, bool) {
+	if !IsMarkerHeading(line) {
+		return Target{}, false
+	}
+	rest := line[len(markerHeadingPrefix):]
+	n := 0
+	for n < len(rest) && rest[n] >= '0' && rest[n] <= '9' {
+		n++
+	}
+	target, err := ParseTarget(string(rest[:n]))
+	if err != nil {
+		return Target{}, false
+	}
+	return target, true
 }

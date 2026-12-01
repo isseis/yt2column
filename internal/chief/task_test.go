@@ -344,16 +344,16 @@ func TestReadDocInfo(t *testing.T) {
 	}
 }
 
-// TestBranchTask reads the task of a feature branch name.
-func TestBranchTask(t *testing.T) {
+// TestTaskOfBranch reads the task of a feature branch name.
+func TestTaskOfBranch(t *testing.T) {
 	t.Parallel()
-	task, slug, ok := branchTask("isseis/0088-chief-of-staff-06")
-	if !ok || task != taskID(t, "0088") || slug != "0088-chief-of-staff" {
-		t.Errorf("branchTask = %v %q %v", task, slug, ok)
+	task, ok := taskOfBranch("isseis/0088-chief-of-staff-06")
+	if !ok || task != taskID(t, "0088") {
+		t.Errorf("taskOfBranch = %v %v", task, ok)
 	}
 	for _, branch := range []string{"main", "0088-chief-of-staff-06", "isseis/0088-chief-of-staff", "isseis/0088-chief-of-staff-6", "isseis/088-chief-06", "isseis/0088-Chief-06", "a/b/0088-x-01", "-x/0088-x-01"} {
-		if _, _, ok := branchTask(branch); ok {
-			t.Errorf("branchTask(%q) read a task", branch)
+		if _, ok := taskOfBranch(branch); ok {
+			t.Errorf("taskOfBranch(%q) read a task", branch)
 		}
 	}
 }

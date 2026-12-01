@@ -66,6 +66,15 @@
 
 **ADR の判断:** ADR なし（本計画で固定した細部と PR 細分化はいずれも承認済み設計書の範囲内の実装詳細であり、`CLAUDE.md`「Design decisions (ADR)」の大きな決定に当たらない。AC-39・AC-40・AC-40a に係る ADR-0042・ADR-0046・ADR-0015・ADR-0014 の更新は PR #1254 および #1260 で `origin/main` に記録済みである）。
 
+### 1.5 実装の際に決めたこと（2026-12-01）
+
+以下をレビュアーとセッション中に確認して決めた。
+
+-   **PR マーカーのない計画書の次の PR の読み方（F-002 の AC-06、PR #1271 の実装の際に決めた）:**
+    -   **決定と理由:** PR マーカーのない計画書では、ただ 1 つの PR の記録がないか、その `PR を作成した` が未チェックのとき、ただ 1 つの PR はまだ作られていないと読む。`origin/main` の計画書がこの状態のときだけ、URL の行を計画書のどこにあってもよいものとして結びつける。チェック済み（`- [x]`・`- [-]`）なら、ほかの PR マーカーの中の行と同じく、次の PR でない行として扱う。これは `chief` が `/runplan` を送る次の PR の読み方と同じであり、両者は `internal/planmarker` の 1 つの関数（`Progress.NextUncreated`）から決まる。承認した時点の文書は「`PR を作成した` の行が 1 つもない」ことを条件にしていた。しかし、PR マーカーのない計画書は、作成時からチェックリストの節に未チェックの `- [ ] PR を作成した` を置いて書かれることがある（タスク 0111 の計画書、`internal/chief/testdata/plans/real-0111.md`）。行の数で読むと、まだ PR のない計画書を作成済みと読み、`chief` が `/runplan` を送れなくなり、区分の判定もそのプランの PR をその他の PR にしてしまう。
+    -   **採らなかった案:** 行の数で読む案（承認した時点の規則）。上の理由で、未チェックの記録を置いた計画書を読み違える。
+    -   **ADR の判断:** ADR なし（区分の判定の読み方の細部であり、タスクの中で閉じるため）。
+
 ---
 
 ## 2. 実装ステップ
@@ -76,13 +85,13 @@
 
 設計書 §3.1・§3.2・§3.3・§4・§5.4 に従い、まず既存の計画書・ブランチ照合の読み取りを共有パッケージへ抽出し（PR-1）、その上に区分判定パッケージと `decide fixpr-route` を実装する（PR-2）。
 
-- [ ] **ステップ 1-1: `internal/tasknaming` へのブランチ・ディレクトリ照合の移設**
+- [x] **ステップ 1-1: `internal/tasknaming` へのブランチ・ディレクトリ照合の移設**
   - `internal/tasknaming/tasknaming.go` に、ブランチ名とタスクディレクトリ名の照合関数（`BranchMatchesTaskDir(branch, dirName string) (Number, bool)`：`ParseBranch` で得たタスク番号とスラグに対し、ディレクトリの番号一致かつ `_`→`-` 置換のスラグ一致を判定）を追加する（設計書 §3.1.3 の 5.1）。
   - `internal/chief/task.go` の `branchTask`・`taskDirMatches`（`:616-639`）をこの関数に寄せ、`internal/chief/task_test.go` と `internal/tasknaming/tasknaming_test.go` で振る舞いが変わらないことを確かめる。
-- [ ] **ステップ 1-2: `internal/planmarker` の読み取り関数追加と `chief` の組み替え**
+- [x] **ステップ 1-2: `internal/planmarker` の読み取り関数追加と `chief` の組み替え**
   - `internal/planmarker/planmarker.go` に設計書 §3.2 の 3 つの読み方を追加する（既存の `Lines`・`IsMarkerHeading`・`ReadCheckbox`・`ReadRequirement` の上に構築し、日本語リテラルをこのパッケージに閉じる）。
     1. `FindCreatedURLMatches(plan []byte, url string) ([]CreatedURLMatch, error)`: コードフェンス外の `PR を作成した` チェックボックス行のうち `url` を完全に含む行（直後が ASCII 数字でない）と、各行を囲む PR マーカー番号（またはマーカー外）を返す。
-    2. `ParseProgress(plan []byte) (Progress, error)` および `(Progress) NextUncreated() (Target, bool)`: PR マーカーの有無、各マーカーの `Created`/`Merged`（`[-]` はチェック済み扱い）、最初の `PR を作成した` 未チェックのターゲット（マーカーなし計画書では `PR を作成した` の行数）を返す。
+    2. `ParseProgress(plan []byte) (Progress, error)` および `(Progress) NextUncreated() (Target, bool)`: PR マーカーの有無、各マーカーの `Created`/`Merged`（`[-]` はチェック済み扱い）、最初の `PR を作成した` 未チェックのターゲット（マーカーなし計画書では、ただ 1 つの PR の記録がないか、その `PR を作成した` が未チェックのとき `single`。§1.5）を返す。
     3. `ClassifyRequirement(r Reading) RequirementKind`: `ReadRequirement` の結果を `RequirementCanonical`・`RequirementOld`・`RequirementUnreadable`・`RequirementAbsent` の 4 種に分類する。
   - 拒む形（閉じていないコードフェンス、不正な PR マーカー見出し、PR マーカー番号の重複、マーカー内の作成/マージチェックボックスの欠落・重複、不正な形の進み具合チェックボックス）はエラーを返す。
   - `internal/chief/task.go` の `ParsePlan` の PR マーカー・進み具合の読み取り、`NextPR`、`readRequirement` を上の関数に組み替え、`internal/planmarker/planmarker_test.go` と `internal/chief/task_test.go` で検証する。
@@ -101,10 +110,10 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1271
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 - [ ] **ステップ 1-3: `internal/fixprroute` パッケージの新設とコンストラクタ強制ガード**
   - `internal/fixprroute/` を新設し、設計書 §3.1.1・§4.1・§4.2 の型・定数・番兵エラー・関数を実装する。
@@ -407,7 +416,7 @@ flowchart LR
 
 ## 6. 実装チェックリスト
 
-- [ ] PR-1 マージ済み（対象ステップ: 1-1 / 1-2）
+- [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2）
 - [ ] PR-2 マージ済み（対象ステップ: 1-3 / 1-4 / 1-5）
 - [ ] PR-3 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3）
 - [ ] PR-4 マージ済み（対象ステップ: 3-1）
@@ -427,7 +436,7 @@ flowchart LR
 | AC-03 | `test` | PR-6 | `internal/chief/routing_test.go::TestReadRoutingAtReadsCommit` および `internal/chief/detail_test.go` / `send_test.go` で、送り先が `C`（`origin/main`）の `_context.md` から読まれ、PR ブランチ側（`H` や作業ツリー）の `_context.md` 編集では変わらないことを確かめる |
 | AC-04 | `test` | PR-6 | `internal/chief/routing_test.go::TestRoutingRejects`（5 行それぞれの欠落・重複・不正エージェント/モデル）および `internal/chief/detail_test.go` / `send_test.go` / `snapshot_test.go` で、読めない 12 行の表を全体として拒みどのコマンドも送らないことを確かめる |
 | AC-05 | `test` | PR-2 | `internal/fixprroute/fixprroute_test.go::TestClassifyBaseAndHeadAndDiffScope` で、`baseRefName != "main"`・`HEAD != headRefOid` の区分を決めない結果、未コミット作業ツリー変更の無視、および `git diff --name-status -z --no-renames` が全変更を読み `gh` の件数上限に依存しないことを確かめる |
-| AC-06 | `test` | PR-1・PR-2 | `internal/fixprroute/fixprroute_test.go::TestClassifyPlanPR`・`internal/planmarker/planmarker_test.go::TestNextUncreatedMatchesChief`・`internal/tasknaming/tasknaming_test.go` で、URL 一致・タスク一致・`C` の次の PR マーカー（マーカーなし計画書含む）・旧値読み替えで区分が決まることを確かめる |
+| AC-06 | `test` | PR-1・PR-2 | `internal/fixprroute/fixprroute_test.go::TestClassifyPlanPR`・`internal/planmarker/planmarker_test.go::TestParseProgress`・`TestFindCreatedURLMatches`・`internal/tasknaming/tasknaming_test.go` で、URL 一致・タスク一致・`C` の次の PR マーカー（マーカーなし計画書含む）・旧値読み替えで区分が決まることを確かめる |
 | AC-07 | `test` | PR-2 | `internal/fixprroute/fixprroute_test.go::TestClassifyOtherReasons` で、別タスク・`C` に計画書なし・次の PR マーカー外・読めない値・値なしの各ケースが `ClassOther` と対応する `OtherReason` になることを確かめる |
 | AC-08 | `test` | PR-2 | `internal/fixprroute/fixprroute_test.go::TestClassifyDocumentsPR` で、URL 行がなく 3 文書（`01_requirements.md`・`02_architecture.md`・`03_implementation_plan.md`）のいずれかを追加・変更（`A`/`M`/`T`）する PR が `ClassDocuments` になることを確かめる |
 | AC-09 | `test` | PR-2 | `internal/fixprroute/fixprroute_test.go::TestClassifyStandaloneAndDeletedDoc` で、URL 行もタスク文書の追加・変更もない PR（削除 `D` のみを含む）が `ClassOther`（`OtherNoPlanLine`）になることを確かめる |
@@ -502,3 +511,4 @@ Diff record (AC-38):
 ## 変更履歴
 
 - 2026-12-01 承認（isseis、#1269）
+- 2026-12-01 セッション中の再承認：PR マーカーのない計画書の次の PR を、`PR を作成した` の行の数ではなくチェックで読む（isseis、#1271）

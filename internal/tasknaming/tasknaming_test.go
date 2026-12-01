@@ -77,6 +77,26 @@ func TestParseBranch(t *testing.T) {
 	}
 }
 
+// TestBranchMatchesTaskDir checks that a branch matches only the directory
+// whose number and "_"-to-"-" name give the branch's slug.
+func TestBranchMatchesTaskDir(t *testing.T) {
+	n, ok := tasknaming.BranchMatchesTaskDir("isseis/0088-chief-of-staff-06", "0088_chief_of_staff")
+	if !ok || n.String() != "0088" {
+		t.Errorf("BranchMatchesTaskDir = %q, %v; want 0088, true", n.String(), ok)
+	}
+	for _, tc := range []struct{ branch, dir string }{
+		{"main", "0088_chief_of_staff"},                          // not a feature branch
+		{"isseis/0088-chief-of-staff-06", "0088-chief-of-staff"}, // not a task directory name
+		{"isseis/0088-chief-of-staff-06", "0089_chief_of_staff"}, // another number
+		{"isseis/0088-chief-of-staff-06", "0088_chief_staff"},    // another slug
+		{"isseis/0088-chief-of-staff-06", "0088_chief_of"},       // a prefix of the slug
+	} {
+		if n, ok := tasknaming.BranchMatchesTaskDir(tc.branch, tc.dir); ok || n.String() != "" {
+			t.Errorf("BranchMatchesTaskDir(%q, %q) = %q, %v; want no number and false", tc.branch, tc.dir, n.String(), ok)
+		}
+	}
+}
+
 // TestParseTaskDir reads the number of a task directory name and rejects
 // every other form, 0000_template included in the accepted ones.
 func TestParseTaskDir(t *testing.T) {

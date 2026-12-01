@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -163,32 +164,23 @@ func TestLocateFieldAndReadRequirement(t *testing.T) {
 
 	markers := readTestdata(t, "markers.md")
 	single := readTestdata(t, "single.md")
-	old := planmarker.ParseOldValues([]byte("### PR marker conventions\n| `opus` | `high` |\n"))
-
-	mustTarget := func(s string) planmarker.Target {
-		t.Helper()
-		tgt, err := planmarker.ParseTarget(s)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return tgt
-	}
+	old := opusOldValues()
 
 	t.Run("markers canonical, old value, absent, no section", func(t *testing.T) {
 		t.Parallel()
-		r1 := planmarker.ReadRequirement(markers, mustTarget("1"), old)
+		r1 := planmarker.ReadRequirement(markers, mustTarget(t, "1"), old)
 		if v, ok := r1.Value(); r1.Place() != planmarker.PlaceValue || !ok || v != planmarker.ValueHigh || string(r1.Written()) != "high" {
 			t.Errorf("PR-1 reading = (place=%v, val=%q, ok=%v, written=%q)", r1.Place(), v, ok, r1.Written())
 		}
-		r2 := planmarker.ReadRequirement(markers, mustTarget("2"), old)
+		r2 := planmarker.ReadRequirement(markers, mustTarget(t, "2"), old)
 		if v, ok := r2.Value(); r2.Place() != planmarker.PlaceValue || !ok || v != planmarker.ValueHigh || string(r2.Written()) != "opus" {
 			t.Errorf("PR-2 reading = (place=%v, val=%q, ok=%v, written=%q)", r2.Place(), v, ok, r2.Written())
 		}
-		r3 := planmarker.ReadRequirement(markers, mustTarget("3"), old)
+		r3 := planmarker.ReadRequirement(markers, mustTarget(t, "3"), old)
 		if r3.Place() != planmarker.PlaceAbsent || r3.Written() != nil {
 			t.Errorf("PR-3 reading = (place=%v, written=%q), want PlaceAbsent", r3.Place(), r3.Written())
 		}
-		r9 := planmarker.ReadRequirement(markers, mustTarget("9"), old)
+		r9 := planmarker.ReadRequirement(markers, mustTarget(t, "9"), old)
 		if r9.Place() != planmarker.PlaceNoSection {
 			t.Errorf("PR-9 place = %v, want PlaceNoSection", r9.Place())
 		}
@@ -196,11 +188,11 @@ func TestLocateFieldAndReadRequirement(t *testing.T) {
 
 	t.Run("single plan and single target on markers plan", func(t *testing.T) {
 		t.Parallel()
-		rs := planmarker.ReadRequirement(single, mustTarget("single"), old)
+		rs := planmarker.ReadRequirement(single, mustTarget(t, "single"), old)
 		if v, ok := rs.Value(); rs.Place() != planmarker.PlaceValue || !ok || v != planmarker.ValueStandardHighReview {
 			t.Errorf("single reading = (place=%v, val=%q, ok=%v)", rs.Place(), v, ok)
 		}
-		rm := planmarker.ReadRequirement(markers, mustTarget("single"), old)
+		rm := planmarker.ReadRequirement(markers, mustTarget(t, "single"), old)
 		if rm.Place() != planmarker.PlaceMultiple {
 			t.Errorf("single on markers plan place = %v, want PlaceMultiple", rm.Place())
 		}
@@ -210,7 +202,7 @@ func TestLocateFieldAndReadRequirement(t *testing.T) {
 		t.Parallel()
 		rawVal := []byte("tier-\xff-x")
 		mod := bytes.Replace(markers, []byte(": high"), append([]byte(": "), rawVal...), 1)
-		r := planmarker.ReadRequirement(mod, mustTarget("1"), old)
+		r := planmarker.ReadRequirement(mod, mustTarget(t, "1"), old)
 		if _, ok := r.Value(); r.Place() != planmarker.PlaceValue || ok || !bytes.Equal(r.Written(), rawVal) {
 			t.Errorf("unreadable reading = (place=%v, ok=%v, written=%x), want (PlaceValue, false, %x)", r.Place(), ok, r.Written(), rawVal)
 		}
@@ -222,17 +214,17 @@ func TestLocateFieldAndReadRequirement(t *testing.T) {
 		if p, _ := planmarker.LocateField(markers, planmarker.Target{}, []byte("x")); p != planmarker.PlaceMultiple {
 			t.Errorf("zero target place = %v, want PlaceMultiple", p)
 		}
-		if p, _ := planmarker.LocateField(markers, mustTarget("1"), nil); p != planmarker.PlaceMultiple {
+		if p, _ := planmarker.LocateField(markers, mustTarget(t, "1"), nil); p != planmarker.PlaceMultiple {
 			t.Errorf("empty field place = %v, want PlaceMultiple", p)
 		}
 		// Unclosed fence.
 		unclosed := append(bytes.Clone(markers), []byte("\n```text\nunclosed\n")...)
-		if r := planmarker.ReadRequirement(unclosed, mustTarget("1"), old); r.Place() != planmarker.PlaceMultiple {
+		if r := planmarker.ReadRequirement(unclosed, mustTarget(t, "1"), old); r.Place() != planmarker.PlaceMultiple {
 			t.Errorf("unclosed fence place = %v, want PlaceMultiple", r.Place())
 		}
 		// Duplicate section.
 		dupSec := append(bytes.Clone(markers), markers...)
-		if r := planmarker.ReadRequirement(dupSec, mustTarget("1"), old); r.Place() != planmarker.PlaceMultiple {
+		if r := planmarker.ReadRequirement(dupSec, mustTarget(t, "1"), old); r.Place() != planmarker.PlaceMultiple {
 			t.Errorf("duplicate section place = %v, want PlaceMultiple", r.Place())
 		}
 		// Fenced value line inside target section.
@@ -246,7 +238,7 @@ func TestLocateFieldAndReadRequirement(t *testing.T) {
 			}
 			fencedVal.Write(line)
 		}
-		if r := planmarker.ReadRequirement(fencedVal.Bytes(), mustTarget("1"), old); r.Place() != planmarker.PlaceMultiple {
+		if r := planmarker.ReadRequirement(fencedVal.Bytes(), mustTarget(t, "1"), old); r.Place() != planmarker.PlaceMultiple {
 			t.Errorf("fenced value place = %v, want PlaceMultiple", r.Place())
 		}
 	})
@@ -332,5 +324,219 @@ func TestCheckboxLabel(t *testing.T) {
 	}
 	if label := planmarker.CheckboxLabel(planmarker.CheckboxNone); label != nil {
 		t.Errorf("CheckboxLabel(CheckboxNone) = %q, want nil", label)
+	}
+}
+
+// opusOldValues is an old-value table that maps the old value in markers.md.
+func opusOldValues() planmarker.OldValues {
+	return planmarker.ParseOldValues([]byte("### PR marker conventions\n| `opus` | `high` |\n"))
+}
+
+func mustTarget(t *testing.T, s string) planmarker.Target {
+	t.Helper()
+	tgt, err := planmarker.ParseTarget(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tgt
+}
+
+// rejectedPlans reads progress_rejects.txt: plans that each break the fixed
+// form in one way, each after a "%%% <name>" line.
+func rejectedPlans(t *testing.T) map[string][]byte {
+	t.Helper()
+	plans := map[string][]byte{}
+	var name string
+	for line := range bytes.SplitAfterSeq(readTestdata(t, "progress_rejects.txt"), []byte("\n")) {
+		if rest, ok := bytes.CutPrefix(line, []byte("%%% ")); ok {
+			name = string(bytes.TrimSuffix(rest, []byte("\n")))
+			plans[name] = nil
+			continue
+		}
+		if name == "" {
+			t.Fatalf("progress_rejects.txt: text before the first case: %q", line)
+		}
+		plans[name] = append(plans[name], line...)
+	}
+	return plans
+}
+
+// TestParseProgress checks the PRs, their progress, and the next PR of plans
+// with and without markers.
+func TestParseProgress(t *testing.T) {
+	t.Parallel()
+
+	type pr struct {
+		target          string
+		created, merged bool
+	}
+	single := readTestdata(t, "single.md")
+	noRecord, _, found := bytes.Cut(single, []byte("## 6."))
+	if !found {
+		t.Fatal("single.md has no chapter 6")
+	}
+	cases := map[string]struct {
+		plan    []byte
+		markers bool
+		prs     []pr
+		next    string // "" when every PR is created
+	}{
+		// A skipped box counts as checked; lines in a code fence and lines
+		// outside every marker (a look-alike checkbox included) are not read.
+		"markers": {
+			plan: readTestdata(t, "progress.md"), markers: true,
+			prs:  []pr{{"1", true, true}, {"2", true, true}, {"3", false, false}, {"4", false, false}},
+			next: "3",
+		},
+		"markers all created": {
+			plan: bytes.ReplaceAll(readTestdata(t, "progress.md"), []byte("- [ ] PR"), []byte("- [x] PR")), markers: true,
+			prs: []pr{{"1", true, true}, {"2", true, true}, {"3", true, true}, {"4", true, true}},
+		},
+		// The CR of a CRLF line is not part of a checkbox's label.
+		"markers crlf": {
+			plan: bytes.ReplaceAll(readTestdata(t, "progress.md"), []byte("\n"), []byte("\r\n")), markers: true,
+			prs:  []pr{{"1", true, true}, {"2", true, true}, {"3", false, false}, {"4", false, false}},
+			next: "3",
+		},
+		"single created":   {plan: single, prs: []pr{{"single", true, false}}},
+		"single no record": {plan: noRecord, prs: []pr{{"single", false, false}}, next: "single"},
+		// A plan is written with its unchecked record in the checklist before
+		// its PR exists: the PR is still to be created.
+		"single unchecked":   {plan: bytes.Replace(single, []byte("- [x] PR"), []byte("- [ ] PR"), 1), prs: []pr{{"single", false, false}}, next: "single"},
+		"single real record": {plan: bytes.Replace(single, []byte("- [ ] PR"), []byte("- [x] PR"), 1), prs: []pr{{"single", true, true}}},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p, err := planmarker.ParseProgress(c.plan)
+			if err != nil {
+				t.Fatalf("ParseProgress: %v", err)
+			}
+			var got []pr
+			for _, x := range p.PRs() {
+				got = append(got, pr{x.Target().String(), x.Created(), x.Merged()})
+			}
+			if p.HasMarkers() != c.markers || !slices.Equal(got, c.prs) {
+				t.Errorf("ParseProgress = (markers=%v, %v), want (%v, %v)", p.HasMarkers(), got, c.markers, c.prs)
+			}
+			next, ok := p.NextUncreated()
+			if next.String() != c.next || ok != (c.next != "") {
+				t.Errorf("NextUncreated = %q, %v; want %q", next, ok, c.next)
+			}
+		})
+	}
+}
+
+// TestPlanFormRejects checks that every plan of progress_rejects.txt is
+// rejected by both readers of the fixed form.
+func TestPlanFormRejects(t *testing.T) {
+	t.Parallel()
+
+	plans := rejectedPlans(t)
+	// Guards the "%%%" split: a lost or merged case changes the count.
+	if len(plans) != 12 {
+		t.Fatalf("progress_rejects.txt has %d cases, want 12", len(plans))
+	}
+	for name, plan := range plans {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if _, err := planmarker.ParseProgress(plan); !errors.Is(err, planmarker.ErrPlanForm) {
+				t.Errorf("ParseProgress error = %v, want ErrPlanForm", err)
+			}
+			if _, err := planmarker.FindCreatedURLMatches(plan, "https://github.com/example/repo/pull/41"); !errors.Is(err, planmarker.ErrPlanForm) {
+				t.Errorf("FindCreatedURLMatches error = %v, want ErrPlanForm", err)
+			}
+		})
+	}
+}
+
+// TestFindCreatedURLMatches checks which created checkbox lines hold a URL
+// whole and the marker that holds each.
+func TestFindCreatedURLMatches(t *testing.T) {
+	t.Parallel()
+
+	const repo = "https://github.com/example/repo/pull/"
+	// markers holds the number of the marker holding each match, "" for none.
+	cases := []struct {
+		plan    string
+		url     string
+		markers []string
+	}{
+		// Not the fenced line, nor the lines holding .../pull/410 or 4100.
+		{"progress.md", repo + "41", []string{"1"}},
+		// Followed by a full-width parenthesis, a byte above '9'.
+		{"progress.md", repo + "410", []string{"2"}},
+		// A line outside every marker of a plan with markers.
+		{"progress.md", repo + "42", []string{""}},
+		{"progress.md", repo + "43", []string{""}},
+		// A look-alike checkbox is not a created checkbox.
+		{"progress.md", repo + "44", nil},
+		// Only on a merged and a next-branch checkbox, not a created one.
+		{"progress.md", repo + "47", nil},
+		// Every occurrence is followed by a digit.
+		{"progress.md", repo + "4", nil},
+		// A line whose first occurrence is followed by a digit and a later
+		// one is not.
+		{"progress.md", repo + "45", []string{"4"}},
+		// Two lines, in the order of the plan: one outside every marker, then
+		// one in a marker section.
+		{"progress.md", repo + "46", []string{"", "2"}},
+		{"single.md", repo + "1", []string{""}},
+	}
+	for _, c := range cases {
+		t.Run(c.plan+" "+c.url, func(t *testing.T) {
+			t.Parallel()
+			checkURLMatches(t, readTestdata(t, c.plan), c.url, c.markers)
+		})
+	}
+	if _, err := planmarker.FindCreatedURLMatches(readTestdata(t, "single.md"), ""); !errors.Is(err, planmarker.ErrEmptyURL) {
+		t.Errorf("empty URL error = %v, want ErrEmptyURL", err)
+	}
+}
+
+func checkURLMatches(t *testing.T, plan []byte, url string, want []string) {
+	t.Helper()
+	matches, err := planmarker.FindCreatedURLMatches(plan, url)
+	if err != nil {
+		t.Fatalf("FindCreatedURLMatches: %v", err)
+	}
+	var got []string
+	for _, m := range matches {
+		target, ok := m.Marker()
+		if ok != (target.String() != "") {
+			t.Errorf("Marker() = %q, %v: the boolean does not match the marker", target, ok)
+		}
+		got = append(got, target.String())
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("markers = %q, want %q", got, want)
+	}
+}
+
+// TestClassifyRequirement checks the kind of each reading.
+func TestClassifyRequirement(t *testing.T) {
+	t.Parallel()
+
+	markers := readTestdata(t, "markers.md")
+	old := opusOldValues()
+	cases := map[string]struct {
+		reading planmarker.Reading
+		want    planmarker.RequirementKind
+	}{
+		"canonical":              {planmarker.ReadRequirement(markers, mustTarget(t, "1"), old), planmarker.RequirementCanonical},
+		"old value":              {planmarker.ReadRequirement(markers, mustTarget(t, "2"), old), planmarker.RequirementOld},
+		"old value not in table": {planmarker.ReadRequirement(markers, mustTarget(t, "2"), planmarker.OldValues{}), planmarker.RequirementUnreadable},
+		"no field line":          {planmarker.ReadRequirement(markers, mustTarget(t, "3"), old), planmarker.RequirementAbsent},
+		"no section":             {planmarker.ReadRequirement(markers, mustTarget(t, "9"), old), planmarker.RequirementAbsent},
+		"several places":         {planmarker.ReadRequirement(markers, mustTarget(t, "single"), old), planmarker.RequirementUnreadable},
+		"zero reading":           {planmarker.Reading{}, planmarker.RequirementUnreadable},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := planmarker.ClassifyRequirement(c.reading); got != c.want {
+				t.Errorf("ClassifyRequirement = %d, want %d", got, c.want)
+			}
+		})
 	}
 }
