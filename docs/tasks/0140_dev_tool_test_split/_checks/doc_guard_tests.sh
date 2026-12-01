@@ -7,7 +7,7 @@
 # Each commit's tree is extracted with git archive into a temporary
 # directory, its DOC_GUARD_PKGS is read from its Makefile, and the top-level
 # tests of each of those packages are listed with `go test -tags test -list`,
-# doc-guard's build tags.
+# the build tags of make doc-guard-ci, which CI runs.
 #
 # Checks (name them as arguments):
 #   kept        every test doc-guard ran at the merge-base, except the script
@@ -22,7 +22,7 @@
 set -u
 
 # scriptTests are the script tests of cmd/yt2column at the start of the task's
-# implementation (plan §7, step 3-2).
+# implementation (plan section 7, step 3-2).
 scriptTests="TestReviewRecordsCoverage TestReviewRecordsUnreviewed TestReviewRecordsMode
 TestReviewRecordsCrossCheck TestReviewRecordsFableAlias TestReviewRecordsReviewRange
 TestCrossCheckKindTable TestHighReviewDecision TestADRCorrectionCandidates
