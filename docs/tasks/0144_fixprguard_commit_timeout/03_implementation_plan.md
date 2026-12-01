@@ -135,7 +135,7 @@
 - **変更対象ファイル:** `docs/dev/guides/fixprguard_guide.md`
 - **作業内容:**
   - [x] `finish` の節（166-184 行目）に、設計書 3.4 節の 1〜5 項を書く。5 項の取り消しのコマンドは `git reset --mixed <基準値の commit>` とし、ほかのモードを使わないことも書く。`--mixed` は commit と stage を取り消して作業ツリーの変更を残すが、`--keep`・`--merge` は作業ツリーを基準値に戻して修正を捨て、`--soft` は stage を残し、`--hard` はすべてを捨てるからである。
-  - [x] 同じ節に、基準値の commit の確かめ方を書く。基準値の commit は `begin` を実行した時点の HEAD であり、`git reflog` で確かめられる。`HEAD^` には頼らない。commit が作られていなければ正当な commit を、フックが commit を足していれば別の commit を指すからである。commit を作ったかどうかの見分け方は `.claude/commands/fixpr.md:877-880` と合わせる。
+  - [x] 同じ節に、基準値の commit の確かめ方を書く。基準値の commit は `begin` を実行した時点の HEAD であり、`begin` が出力した `baseline` の `.` で分けた 2 番目の欄から取る。`git reflog` では推測しない（前のラウンドの commit や `git reset` のエントリと見分けがつかなくなるため。`baseline` が手元にないときだけ `git reflog --date=iso` を代わりに使う）。`HEAD^` には頼らない。commit が作られていなければ正当な commit を、フックが commit を足していれば別の commit を指すからである。commit を作ったかどうかの見分け方は `.claude/commands/fixpr.md:877-880` と合わせる。
   - [x] 8 章の表の `git-failed` の行（685 行目）の対処に、設計書 3.4 節の「8 章の表の `git-failed` の行」の箇条の内容（`dirty-work-tree` で止まったときの片付け方と、検証されていない commit を次の `begin` が取り込むこと）を足す。
   - [x] `build-checks-failed` の行は変えない（設計書 3.4 節）。
 - **完了条件:** AC-06 の 3 点が書かれており、書いた制限時間と停止の扱いが、`gitstate.go`・`worktree.go` の実装と一致する。

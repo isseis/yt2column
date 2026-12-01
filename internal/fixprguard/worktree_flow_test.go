@@ -1187,7 +1187,7 @@ func TestFinishCommitTimeoutStateChanged(t *testing.T) {
 	if slices.Contains(router.Calls[indexOf(router.Calls, "git commit"):], "git reset") {
 		t.Errorf("git reset ran after the state changed: %v", router.Calls)
 	}
-	if staged := strings.TrimSpace(p.r.Git("diff", "--cached", "--name-only")); staged != testFile {
+	if staged := strings.TrimSpace(p.r.Git("-c", "core.fsmonitor=false", "diff", "--cached", "--name-only")); staged != testFile {
 		t.Errorf("staged = %q, want the stage left for the user: %q", staged, testFile)
 	}
 }
