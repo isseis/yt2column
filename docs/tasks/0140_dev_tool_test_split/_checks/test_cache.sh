@@ -7,9 +7,9 @@
 # with the moved packages as arguments (such as ./internal/devguard). It runs
 # `go test -tags test -race -v ./...`, changes the message of a package-level
 # error of internal/writer (a product-only package whose file no instruction
-# document links to; the value is initialized at package load, so it is in
-# every binary that links the package), runs the same command again, and
-# restores the file, with its modification time, on every exit.
+# document links to) to a message new on every run, so no result an earlier
+# run cached matches it, runs the same command again, and restores the file,
+# with its modification time, on every exit.
 #
 # Check:
 #   cached  in the second run, the result line of each named package is
@@ -26,7 +26,9 @@ cd "$top" || exit 2
 
 probe=internal/writer/errors.go
 old='ErrMissingCallTime = errors.New("artifact record has no call time")'
-new='ErrMissingCallTime = errors.New("artifact record has no call time (test_cache probe)")'
+token=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n') || exit 2
+[ ${#token} = 16 ] || { echo "ERROR: cannot make a probe token" >&2; exit 2; }
+new="ErrMissingCallTime = errors.New(\"artifact record has no call time (test_cache probe $token)\")"
 git diff --quiet HEAD -- "$probe" || { echo "ERROR: $probe has uncommitted changes" >&2; exit 2; }
 [ "$(grep -cF -- "$old" "$probe")" = 1 ] || { echo "ERROR: $probe does not hold the probe line once" >&2; exit 2; }
 
