@@ -2,7 +2,7 @@ package main
 
 // moves maps, for each PR of the task that moves tests, a top-level test
 // function of the merge-base ("<dir> <name>") to the directory it moves to
-// (plan §7, step 3-2, table A.1). A function not listed stays in its directory.
+// (plan section 7, step 3-2, table A.1). A function not listed stays in its directory.
 var moves = map[string]map[string]string{
 	"3": prefixed("cmd/yt2column", "internal/devguard",
 		// Whole files.
@@ -46,7 +46,7 @@ var moves = map[string]map[string]string{
 }
 
 // renames maps a helper name a moved function's body used at the merge-base to
-// the name it uses after the move (plan §7, step 3-2, table A.4).
+// the name it uses after the move (plan section 7, step 3-2, table A.4).
 var renames = map[string]string{
 	"codeTexts":              "doctestutil.CodeTexts",
 	"firstCodeSpan":          "doctestutil.FirstCodeSpan",
