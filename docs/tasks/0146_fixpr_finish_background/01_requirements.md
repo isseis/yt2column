@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-12-01 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-01 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -271,3 +271,7 @@ N/A。理由: 本タスクは、新しい外部入力の境界を足さず、既
 - **バックグラウンドに移される:** ハーネスが、制限時間に達した前景のコマンドを止めずに、バックグラウンドで動かし続けること。
 - **ハーネス:** 開発コマンドを実行するエージェントの実行環境。Claude Code・OpenCode・Antigravity（[ADR-0055](../../dev/adr/0055-harness-independent-commands.md)）。
 - 用語は [translation_glossary.md](../../translation_glossary.md) と統一する。
+
+## 変更履歴
+
+- 2026-12-01 承認（isseis、#1264）
