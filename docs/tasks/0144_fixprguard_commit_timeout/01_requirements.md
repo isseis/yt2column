@@ -118,7 +118,7 @@ N/A（本タスクは既存の `fixprguard` の内部呼び出しの制限時間
 
 ### 4.3. 信頼性・可用性 (Reliability/Availability)
 
-- `finish` の `git commit` が時間切れになった後の `undoStage`（`CheckState` と `git reset`）は、`git commit` の時間切れに巻き込まれず独立した 2 分の制限時間で実行され、git 状態に変化がなければステージを確実に取り消す（現行の `internal/fixprguard/gitstate.go:457-461`・`worktree.go:315-317,447-453` の挙動を維持する）。
+- `finish` の `git commit` が時間切れになった後の `undoStage`（`CheckState` と `git reset`）は、`git commit` の時間切れに巻き込まれず独立した 2 分の制限時間で実行され、状態比較で基準値と一致し `git reset` が成功した場合にステージを取り消す（状態比較または `git reset` が失敗した場合は `git-failed` で停止するなど、分岐ごとの停止とステージの扱いは AC-04 および現行の `internal/fixprguard/gitstate.go:457-461`・`worktree.go:315-317,447-453` に従う）。
 
 ### 4.4. 互換性 (Compatibility)
 
