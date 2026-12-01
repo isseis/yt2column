@@ -59,7 +59,8 @@ func TestParseOldValues(t *testing.T) {
 	t.Run("repository _context.md", func(t *testing.T) {
 		doc := repoContext(t)
 		got := planmarker.ParseOldValues(doc)
-		checkTestOldValues(t, got)
+		// OldValues exposes no length, so DeepEqual is what shows that the
+		// repository's table has no old value beyond testOldValues' six.
 		if !reflect.DeepEqual(got, testOldValues) {
 			t.Errorf("ParseOldValues(repoContext) = %v, want %v", got, testOldValues)
 		}

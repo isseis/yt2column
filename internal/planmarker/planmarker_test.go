@@ -286,11 +286,11 @@ func TestReadCheckbox(t *testing.T) {
 	}
 }
 
-// TestIsMarkerHeading reads marker_headings.txt, whose lines are "yes" (a
+// TestMarkerHeadingRules reads marker_headings.txt, whose lines are "yes" (a
 // marker heading), "loose" (one that only looks like a marker heading), or
 // "no", then "|" and the line, with both IsMarkerHeading and
 // LooksLikeMarkerHeading.
-func TestIsMarkerHeading(t *testing.T) {
+func TestMarkerHeadingRules(t *testing.T) {
 	t.Parallel()
 
 	raw := readTestdata(t, "marker_headings.txt")
