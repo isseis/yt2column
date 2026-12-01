@@ -230,15 +230,10 @@ func (w *world) addTree(ws fakeWorkspace) string {
 	}
 	if ws.Docs != nil {
 		w.docs(tree, *ws.Docs)
-	} else if _, _, ok := branchTask0(ws.Branch); ok {
+	} else if _, ok := taskOfBranch(ws.Branch); ok {
 		w.rec.replyIn(tree, "git ls-tree -z --name-only refs/remotes/origin/main -- docs/tasks/", nil)
 	}
 	return tree
-}
-
-func branchTask0(branch string) (string, string, bool) {
-	task, slug, ok := branchTask(branch)
-	return task.String(), slug, ok
 }
 
 // docs sets the replies of the task document reads in tree.

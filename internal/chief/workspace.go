@@ -13,6 +13,7 @@ import (
 	"github.com/isseis/yt2column/internal/chief/paneinput"
 	"github.com/isseis/yt2column/internal/cmdrunner"
 	"github.com/isseis/yt2column/internal/strictjson"
+	"github.com/isseis/yt2column/internal/tasknaming"
 )
 
 // Mergeable is GitHub's mergeable value of an open PR. The zero value is
@@ -359,10 +360,19 @@ func FindTaskWorkspaces(ctx context.Context, git GitReader, cmds Commands, agent
 }
 
 // taskOfBranch returns the task a branch names and whether it follows the
-// feature-branch convention.
+// feature-branch convention. A branch follows the convention only when the
+// task's directory gives its slug, which Tasks.Read checks against the
+// directory it finds (branchNamesDir).
 func taskOfBranch(branch string) (paneinput.TaskID, bool) {
-	task, _, ok := branchTask(branch)
-	return task, ok
+	number, _, ok := tasknaming.ParseBranch(branch)
+	if !ok {
+		return paneinput.TaskID{}, false
+	}
+	task, err := paneinput.ParseTaskID(number.String())
+	if err != nil {
+		return paneinput.TaskID{}, false
+	}
+	return task, true
 }
 
 // Clean reports whether worktree has no uncommitted change and no untracked

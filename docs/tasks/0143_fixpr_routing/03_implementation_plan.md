@@ -76,10 +76,10 @@
 
 設計書 §3.1・§3.2・§3.3・§4・§5.4 に従い、まず既存の計画書・ブランチ照合の読み取りを共有パッケージへ抽出し（PR-1）、その上に区分判定パッケージと `decide fixpr-route` を実装する（PR-2）。
 
-- [ ] **ステップ 1-1: `internal/tasknaming` へのブランチ・ディレクトリ照合の移設**
+- [x] **ステップ 1-1: `internal/tasknaming` へのブランチ・ディレクトリ照合の移設**
   - `internal/tasknaming/tasknaming.go` に、ブランチ名とタスクディレクトリ名の照合関数（`BranchMatchesTaskDir(branch, dirName string) (Number, bool)`：`ParseBranch` で得たタスク番号とスラグに対し、ディレクトリの番号一致かつ `_`→`-` 置換のスラグ一致を判定）を追加する（設計書 §3.1.3 の 5.1）。
   - `internal/chief/task.go` の `branchTask`・`taskDirMatches`（`:616-639`）をこの関数に寄せ、`internal/chief/task_test.go` と `internal/tasknaming/tasknaming_test.go` で振る舞いが変わらないことを確かめる。
-- [ ] **ステップ 1-2: `internal/planmarker` の読み取り関数追加と `chief` の組み替え**
+- [x] **ステップ 1-2: `internal/planmarker` の読み取り関数追加と `chief` の組み替え**
   - `internal/planmarker/planmarker.go` に設計書 §3.2 の 3 つの読み方を追加する（既存の `Lines`・`IsMarkerHeading`・`ReadCheckbox`・`ReadRequirement` の上に構築し、日本語リテラルをこのパッケージに閉じる）。
     1. `FindCreatedURLMatches(plan []byte, url string) ([]CreatedURLMatch, error)`: コードフェンス外の `PR を作成した` チェックボックス行のうち `url` を完全に含む行（直後が ASCII 数字でない）と、各行を囲む PR マーカー番号（またはマーカー外）を返す。
     2. `ParseProgress(plan []byte) (Progress, error)` および `(Progress) NextUncreated() (Target, bool)`: PR マーカーの有無、各マーカーの `Created`/`Merged`（`[-]` はチェック済み扱い）、最初の `PR を作成した` 未チェックのターゲット（マーカーなし計画書では `PR を作成した` の行数）を返す。

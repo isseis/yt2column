@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"regexp"
 	"strconv"
+	"strings"
 )
 
 // ErrInvalid reports a value that is not exactly four ASCII digits.
@@ -89,6 +90,24 @@ func ParseTaskDir(name string) (Number, bool) {
 	// The form guarantees four ASCII digits, so ParseNumber cannot fail.
 	n, _ := ParseNumber(m[1])
 	return n, true
+}
+
+// BranchMatchesTaskDir reports whether dirName is the directory of the task
+// the feature branch names, and returns the task's number. Contract: true only
+// when the branch has the feature branch form, dirName has the task directory
+// form, the two numbers are equal, and dirName with each "_" replaced by "-" is
+// the branch's slug; any other pair is false with no number, never a guess.
+func BranchMatchesTaskDir(branch, dirName string) (Number, bool) {
+	number, slug, ok := ParseBranch(branch)
+	if !ok {
+		return Number{}, false
+	}
+	// The slug starts with the branch's number, so a directory that gives the
+	// slug has the same number.
+	if _, ok := ParseTaskDir(dirName); !ok || strings.ReplaceAll(dirName, "_", "-") != slug {
+		return Number{}, false
+	}
+	return number, true
 }
 
 // ParseADRFile returns the number of an ADR file name, and false for any

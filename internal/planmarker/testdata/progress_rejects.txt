@@ -1,0 +1,59 @@
+%%% unclosed code fence
+### PR-1 作成ポイント: a
+
+- [ ] PR を作成した
+- [ ] PR がマージされた
+
+```text
+%%% marker number with a leading zero
+### PR-01 作成ポイント: a
+
+- [ ] PR を作成した
+- [ ] PR がマージされた
+%%% text between the marker suffix and its colon
+### PR-1 作成ポイントx: a
+
+- [ ] PR を作成した
+- [ ] PR がマージされた
+%%% repeated marker number
+### PR-1 作成ポイント: a
+
+- [x] PR を作成した: https://github.com/example/repo/pull/41
+- [x] PR がマージされた
+
+### PR-1 作成ポイント: b
+
+- [ ] PR を作成した
+- [ ] PR がマージされた
+%%% created checkbox missing in a marker
+### PR-1 作成ポイント: a
+
+- [ ] PR がマージされた
+%%% merged checkbox repeated in a marker
+### PR-1 作成ポイント: a
+
+- [ ] PR を作成した
+- [ ] PR がマージされた
+- [ ] PR がマージされた
+%%% look-alike checkbox in a marker
+### PR-1 作成ポイント: a
+
+- [ ] PR を作成した
+- [ ] PR がマージされた
+* [x] PR を作成した: https://github.com/example/repo/pull/41
+%%% single-PR record without its merged checkbox
+## 6. 実装チェックリスト
+
+- [x] PR を作成した: https://github.com/example/repo/pull/41
+%%% single-PR record twice
+## 6. 実装チェックリスト
+
+- [x] PR を作成した: https://github.com/example/repo/pull/41
+- [ ] PR がマージされた
+- [x] PR を作成した: https://github.com/example/repo/pull/41
+- [ ] PR がマージされた
+%%% look-alike checkbox in a plan without markers
+## 6. 実装チェックリスト
+
+1. [x] PR を作成した: https://github.com/example/repo/pull/41
+1. [ ] PR がマージされた
