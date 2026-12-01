@@ -59,6 +59,17 @@ var restrictedFields = map[string]restrictedField{
 			"WorktreeDir.relName":         {},
 		},
 	},
+	// commitLimit is the bound of finish's git commit: NewWorktree sets it
+	// and Worktree.commit reads it, so no other production code refers to
+	// the field. Passing another duration to gitWithin is not detected; the
+	// flow test of the git call bounds covers the calls it runs.
+	"commitLimit": {
+		typeName: "Worktree",
+		accessors: map[string]struct{}{
+			"NewWorktree":     {},
+			"Worktree.commit": {},
+		},
+	},
 }
 
 // restrictedFieldOwners names the types whose declarations own a field in
@@ -66,6 +77,7 @@ var restrictedFields = map[string]restrictedField{
 var restrictedFieldOwners = map[string]struct{}{
 	"Reviewers":   {},
 	"WorktreeDir": {},
+	"Worktree":    {},
 }
 
 func constructorAllowed(typeName, owner string) bool {
@@ -277,6 +289,14 @@ func TestRestrictedTypesBuiltByConstructors(t *testing.T) {
 		// Reviewers.logins.
 		{"worktree_dir_field_in_reviewers_accessor", "func ParseReviewers(d WorktreeDir) string { return d.rootDir }", 1},
 		{"reviewers_field_in_worktree_dir_accessor", "func CurrentDir(r Reviewers) int { return len(r.logins) }", 1},
+		// commitLimit may be set by NewWorktree and read by Worktree.commit
+		// only.
+		{"commit_limit_declaration", "type Worktree struct{ commitLimit time.Duration }", 0},
+		{"commit_limit_set_in_constructor", "func NewWorktree() *Worktree { return &Worktree{commitLimit: commitTimeout} }", 0},
+		{"commit_limit_read_in_commit", "func (w *Worktree) commit() time.Duration { return w.commitLimit }", 0},
+		{"commit_limit_read_in_other_method", "func (w *Worktree) gitRaw() time.Duration { return w.commitLimit }", 1},
+		{"commit_limit_literal_in_other_function", "func f() *Worktree { return &Worktree{commitLimit: time.Hour} }", 1},
+		{"commit_limit_same_name_other_struct", "type other struct{ commitLimit time.Duration }", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

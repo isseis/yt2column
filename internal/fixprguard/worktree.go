@@ -23,6 +23,10 @@ const (
 	makeCommand = "make"
 	// makeTimeout bounds each make target.
 	makeTimeout = 30 * time.Minute
+	// commitTimeout is the default bound of finish's git commit, which runs
+	// the pre-commit hooks (tests and lint). It is its own constant rather
+	// than an alias of makeTimeout, so the two can change apart.
+	commitTimeout = 30 * time.Minute
 	// maxBuildOutputTail is how much of a failed target's output finish
 	// returns.
 	maxBuildOutputTail = 8 << 10
@@ -61,6 +65,9 @@ type Worktree struct {
 	listRun cmdrunner.Runner
 	makeRun cmdrunner.Runner
 	rand    io.Reader
+	// commitLimit bounds git commit; NewWorktree sets it to commitTimeout,
+	// and only tests in this package set another value.
+	commitLimit time.Duration
 }
 
 // NewWorktree returns a Worktree that guards the work tree at dir. gitRun,
@@ -71,7 +78,7 @@ func NewWorktree(dir WorktreeDir, gitRun, listRun, makeRun cmdrunner.Runner) *Wo
 	if !dir.usable() {
 		panic("fixprguard: WorktreeDir is not set")
 	}
-	return &Worktree{dir: dir, gitRun: gitRun, listRun: listRun, makeRun: makeRun, rand: rand.Reader}
+	return &Worktree{dir: dir, gitRun: gitRun, listRun: listRun, makeRun: makeRun, rand: rand.Reader, commitLimit: commitTimeout}
 }
 
 // CheckClean fails with ErrDirtyWorkTree when there is any uncommitted change,
@@ -312,7 +319,7 @@ func (w *Worktree) commit(ctx context.Context, base Baseline, staged []change, p
 	if message.pinned {
 		args = []string{gitCommit, "-q", "--cleanup=verbatim", "-m", message.text}
 	}
-	if _, err := w.git(ctx, "commit", args...); err != nil {
+	if _, err := w.gitWithin(ctx, w.commitLimit, "commit", args...); err != nil {
 		return "", w.undoStage(ctx, base, err)
 	}
 	return w.checkCommit(ctx, base, staged, message)
