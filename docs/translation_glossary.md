@@ -200,6 +200,7 @@
 | 専用のタブ | dedicated tab | 一般の利用者向けの README で、ビューアのタブを指す言い方。「ビューア」の用語は README に出さない |
 | ハーネス | harness | 開発コマンドを実行するエージェント実行環境。本リポジトリでは Claude Code、Antigravity CLI（`agy`）、OpenCode を指す（0120 要件定義書 3.1） |
 | ハーネスのアダプタ | harness adapter | ハーネスごとの組み込みツール、モデルの固定と検証、スクラッチパッドの場所、シェル実行、サンドボックスと権限の規則の差分を定義する手順文書（`.claude/commands/_lib/harness-claude.md`・`harness-antigravity.md`）。入口は `_lib/harness.md` |
+| 実装モデル要件の区分 | implementation model tier | 計画書の `**実装モデル要件**` の値（`high`・`standard+high-review`・`low`）が表す、PR を実装し、そのレビューの指摘を直すモデルの区分（ADR-0042）。「段」とは書かない。`/fixpr` の送り先を決める PR の「振り分けの区分」（タスク 0143）とは別のものである |
 | 上位モデルのレビュー | high-model review | ハーネスの `high` 役割のモデルで行う、正しさのレビューと弱いモデルの失敗のレビューの組（`_lib/high-review.md`）。旧称: Opus のレビュー |
 | クロスチェックの部分レビュー | cross-check partial review | タスクの PR を開く前に、4 つの基準に当たる箇所に絞って行う部分レビュー（`_lib/cross-check-review.md`）。PR の種類に応じて、重い側の役割か軽い側の役割のモデルで行う。旧称: Fable の部分レビュー |
 | 重い側の役割（重い側） | heavy role | 要件・設計・3 文書の PR（`/mkreq`・`/mkarch`）のクロスチェックの部分レビューに使う役割 `cross-check`。Claude Code・Antigravity とも `fable` を割り当て、Antigravity からは起動しない（タスク 0131） |
