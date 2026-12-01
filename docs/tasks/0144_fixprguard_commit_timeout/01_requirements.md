@@ -25,7 +25,7 @@ PR #1251（タスク 0137 の PR-3）の `/fixpr` の Phase 4 で、`fixprguard 
 - 一方、`make` ターゲットには別の `makeTimeout = 30 * time.Minute`（`internal/fixprguard/worktree.go:24-25`、`Worktree.runMake` の `371-374`）がある。
 - `finish` の commit（`Worktree.commit`、`internal/fixprguard/worktree.go:310-319`）は 315 行目で `w.git(ctx, "commit", args...)` を呼ぶため、2 分の制限時間が適用される。
 - `git commit` は pre-commit フックを実行する。Go ファイルを変更した commit では、`.pre-commit-config.yaml:7-12` の `go-test` フック（`go test -tags test -race -v ./...`）、`30-38` の `golangci-lint` フック、`42-47` の `go-vet-integration` フックが走る。
-- `finish` は直前に `make test` を実行する（`internal/fixprguard/worktree.go:276`）ため通常はテスト結果キャッシュが使われるが、git フックは自身の exec-path を `PATH` の先頭に置くため、`PATH` を参照するパッケージはフック内で再実行される（`CLAUDE.md:220`）。`cmd/yt2column` がこれに該当し、issue #1252 の報告では手元の実測で 1 回に 87〜122 秒かかる。そのため、Go の変更を含む `/fixpr` の `finish` がフックだけで 2 分を超えやすい。
+- `finish` は直前に `make test` を実行する（`internal/fixprguard/worktree.go:276`）ため通常はテスト結果キャッシュが使われるが、git フックは自身の exec-path を `PATH` の先頭に置くため、`PATH` を参照するパッケージはフック内で再実行される（`CLAUDE.md:220`）。テストがコマンドを名前で起動するパッケージ（`exec.Command` の実行ファイル探索が `PATH` を読む）もこれに当たり、`cmd/yt2column` はその一つで、issue #1252 の報告では手元の実測で 1 回に 87〜122 秒かかる。そのため、Go の変更を含む `/fixpr` の `finish` がフックだけで 2 分を超えやすい。
 - 2 分の制限時間は `ls-remote`・`push`・`config --list`・状態の読み取りなど短時間で終わる `git` 呼び出しには妥当だが、テストと lint を含む pre-commit フックを実行する `finish` の `git commit` には短い。
 
 対応 issue: [#1252](https://github.com/isseis/yt2column/issues/1252)（関連: [#1251](https://github.com/isseis/yt2column/pull/1251)）
@@ -37,13 +37,13 @@ PR #1251（タスク 0137 の PR-3）の `/fixpr` の Phase 4 で、`fixprguard 
 - **対象の範囲（`finish` の `git commit` のみ）:** `finish` の `git commit` にだけ専用の長い制限時間を設け、`ls-remote`・`push`・状態の読み取りなどほかの `git` 呼び出しは 2 分のまま変えない。理由: 2 分という上限は短時間で終わる `git` 呼び出しのガードとして妥当であり、長い実行時間が必要なのは pre-commit フックを伴う `finish` の `git commit` だけであるため。
 - **pre-commit フックの維持:** `--no-verify` 等で pre-commit フックを省略する案は採らない。理由: フックはガードの一部であり、飛ばすと守りが減るため。
 - **時間切れ時の扱いの維持:** 制限時間を超えたときの停止（`git-failed`、ステージの取り消し、作業ツリーの変更の維持）は現行と同じにする。理由: 呼び出し元（`/fixpr`）と利用者の対処手順を変えずに済むため。
-- **pre-commit フックの高速化（対象外）:** `go-test` フックが `PATH` により `cmd/yt2column` を再実行する点の高速化は本タスクでは扱わない。理由: 問題の切り分けのため。
+- **pre-commit フックの高速化（対象外）:** `go-test` フックが `PATH` により `cmd/yt2column` などのパッケージを再実行する点の高速化は本タスクでは扱わない。理由: 問題の切り分けのため。
 - **利用ガイドの更新:** [fixprguard_guide.md](../../dev/guides/fixprguard_guide.md) の制限時間の記述を実装に合わせる。理由: ガイドと実装の食い違いによる誤解を防ぐため。
 
 **要件定義の際に決めたこと（2026-12-01）:**
 
 - **進め方:** 通常の進め方（`full`）で進める。本タスクの内容を [requirements_process.md](../../dev/conventions/requirements_process.md)（「Simple Process」→「Excluded changes」）の「開発ツールの信頼の境界（[ADR-0015](../../dev/adr/0015-untrusted-review-threads.md)）を変える変更：`fixprguard` の変更…迷うときは除外とする」と照合し、`internal/fixprguard` の実装コードに手を加えて `finish` の `git commit` の実行時間上限を延ばす内容であるため、除外対象と判定した。利用者はこの判定どおり通常の進め方を選んだ。ADR の判断: なし（本タスク内の進め方の選択であり、他のタスクや構成要素を縛らないため）。
-- **`finish` の `git commit` の制限時間:** 30 分（`makeTimeout` と同じ値）にする。理由: pre-commit フックは `go test -tags test -race -v ./...`・`golangci-lint`・`go vet -tags integration ./...` を実行するため、`make` の 1 ターゲットと同じ 30 分（`internal/fixprguard/worktree.go:25`）にそろえるのが自然である。これにより、キャッシュが空の状態や高負荷時でも時間切れになりにくく、ハング時も 30 分で確実に打ち切られる。5 分・10 分の案は、複数パッケージの再実行や高負荷環境で時間切れが再発する余地が残るため採らなかった。ADR の判断: なし（`fixprguard` 内部の 1 定数の値であり、他の構成要素やタスクを縛らないため、`CLAUDE.md`「Design decisions (ADR)」の主要決定に当たらない）。
+- **`finish` の `git commit` の制限時間:** 30 分（`makeTimeout` と同じ値）にする。理由: pre-commit フックは `go test -tags test -race -v ./...`・`golangci-lint`・`go vet -tags integration ./...` を実行するため、`make` の 1 ターゲットと同じ 30 分（`internal/fixprguard/worktree.go:25`）にそろえるのが自然である。これにより、キャッシュが空の状態や高負荷時でも時間切れになりにくく、ハング時も 30 分で `git` が打ち切られる（打ち切られるのは直接の子プロセスの `git` であり、フックが起動した子孫プロセスの扱いは現行の 2 分の場合と同じである。§4.2 の残余リスク参照）。5 分・10 分の案は、複数パッケージの再実行や高負荷環境で時間切れが再発する余地が残るため採らなかった。ADR の判断: なし（`fixprguard` 内部の 1 定数の値であり、他の構成要素やタスクを縛らないため、`CLAUDE.md`「Design decisions (ADR)」の主要決定に当たらない）。
 - **プロトコル番号（`Protocol`）の扱い:** 上げず、`origin/main` の値（作成時点で `internal/fixprguard/types.go:21` の `9`）を維持する。理由: サブコマンド・フラグ・JSON 出力・終了コード・範囲の規則（[fixprguard_guide.md](../../dev/guides/fixprguard_guide.md) 6 章）のいずれも変更せず、`fixprguard_guide.md:774` の引き上げ基準に当たらないため。利用者は実装 PR のマージ後に最新の `main` から `make install-fixprguard` で再インストールする（`fixprguard_guide.md:48`、`docs/dev/conventions/dev_tools.md` Rule 5）。プロトコル番号を上げる案は、契約の変更がないにもかかわらずコマンド文書・ガイド・ガードテストの更新と先行再インストールを要するため採らなかった。ADR の判断: なし（既存のプロトコル番号規則をそのまま適用する判断のため）。
 
 ## 2. 目的とスコープ (Goals and Scope)
@@ -62,7 +62,7 @@ PR #1251（タスク 0137 の PR-3）の `/fixpr` の Phase 4 で、`fixprguard 
 
 ### 2.3. スコープ外 (Out of Scope)
 
-- **pre-commit フックの中身の高速化:** `go-test` フックが `PATH` の変化により `cmd/yt2column` を再実行する挙動の改善は、問題の切り分けのため本タスクでは扱わない。
+- **pre-commit フックの中身の高速化:** `go-test` フックが `PATH` の変化により `cmd/yt2column` などのパッケージを再実行する挙動の改善は、問題の切り分けのため本タスクでは扱わない。
 - **pre-commit フックの無効化:** `git commit` に `--no-verify` 等を付けてフックを飛ばすことは、フックによる守りを減らすため行わない。
 - **`fixprguard` のプロトコル番号の変更:** 引数・出力・終了コード・範囲の規則を変えないため、`Protocol` は `origin/main` の値（作成時点で `9`）を維持し、`.claude/commands/fixpr.md`・`.claude/commands/runpr.md` も変更しない。
 - **ほかの制限時間の変更:** 短時間で終わる呼び出しの上限を広げないため、`finish` の `git commit` 以外の `git` 呼び出し（`add`・`reset`・`push`・`ls-remote`・`config --list`・`diff`・`status`・`cat-file`・無視されるファイルの走査など。現行 2 分、`internal/fixprguard/gitstate.go:26`・`internal/fixprguard/ignored.go:195`）、`gh` 呼び出し（現行 2 分、`internal/fixprguard/github.go:23`）、および `make` ターゲット（現行 30 分、`internal/fixprguard/worktree.go:25`）の制限時間は変更しない。
@@ -114,7 +114,7 @@ N/A（本タスクは既存の `fixprguard` の内部呼び出しの制限時間
   - `--no-verify` 等で pre-commit フックを飛ばさない（AC-03）。
   - `finish` の `git commit` 以外の `git` 呼び出しの制限時間は 2 分のまま保ち、`git config --list` の FIFO による時間切れ（`fixprguard_guide.md:616`）や無視されるファイルの走査の時間切れ（`fixprguard_guide.md:753`）などの上限を広げない（AC-02）。
   - `git commit` の前後に行う git 状態の比較（`CheckState`、`internal/fixprguard/gitstate.go:569`・`internal/fixprguard/worktree.go:407`）、失敗時のステージ取り消し前の状態比較（`undoStage`、`internal/fixprguard/worktree.go:447-453`）、commit 後のツリー・メッセージ検証（`checkCommit`、`internal/fixprguard/worktree.go:465-509`）のいずれも弱めない（AC-04）。
-- **残余リスク:** `finish` の `git commit` の制限時間を 2 分から 30 分に延ばすことで、pre-commit 等のフックがハングした場合に `fixprguard finish` が `git-failed` で止まるまでの最大待ち時間も 30 分になる（`make` の各ターゲットと同じ上限）。無制限にはせず、30 分で確実に打ち切る。
+- **残余リスク:** `finish` の `git commit` の制限時間を 2 分から 30 分に延ばすことで、pre-commit 等のフックがハングした場合に `fixprguard finish` が `git-failed` で止まるまでの最大待ち時間も 30 分になる（`make` の各ターゲットと同じ上限）。無制限にはせず、30 分で `git` を打ち切る。ただし、時間切れで停止されるのは直接の子プロセスの `git` だけである（`cmd/fixprguard/main.go:208` の `git` 用 runner はプロセスグループを使わず、`internal/cmdrunner/runner.go:143-156` の `runDirect` は直接の子だけを止める）。フックが起動した子孫プロセスは打ち切り後も動き続けうるため、`undoStage` の状態比較の後に作業ツリー等を書き換える余地が残る。これは現行の 2 分でも同じであり、本タスクでは変えない。
 
 ### 4.3. 信頼性・可用性 (Reliability/Availability)
 
