@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-01 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-01 |
+| Reviewer | isseis |
 | Comments | - |
 
 ---
@@ -498,3 +498,7 @@ Diff record (AC-38):
 2. `/runpr <PR番号>` で本実装計画書を承認（`approved`）し、`main` へマージする。
 3. `/runplan 0143` を実行し、PR-1 → PR-2 → PR-3 → PR-4 → PR-5 → PR-6 の順に実装とレビューを進める。
 4. PR-6 のマージ後（およびプロトコル番号引き上げに伴う実地の確かめの前）、利用者が `make install-chief` で `chief` を入れ直し、`/chief` を再起動する。
+
+## 変更履歴
+
+- 2026-12-01 承認（isseis、#1269）
