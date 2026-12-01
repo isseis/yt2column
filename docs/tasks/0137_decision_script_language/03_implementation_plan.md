@@ -257,9 +257,9 @@ PR-3 の実装で、次のことを人と決めた（`/runplan` のセッショ�
 
 **変更するファイル:** `internal/chief/markers_parity_test.go`（削除）、本計画書（AC-22 の diff 記録）
 
--   [ ] **単独のテスト削除コミット:** `internal/chief/markers_parity_test.go`（PR-3 で `TestMarkerReadingMatchesDecisionScript` から改名した `TestMarkerReadingMatchesDecisionTool`）を単独コミットで削除し、`make coverage-compare BASE=<親のコミット>` の結果をコミットメッセージと PR 説明に記録する（設計書 7.4）。
--   [ ] PR-4 の AC-22 に関する `CLAUDE.md` の記録付き diff 読み取りを §7 に追記する。
--   [ ] マージ後の案内として、利用者に `make install-chief` の再実行を依頼する旨を PR 説明と最終報告に記載する（設計書 3.3.3）。
+-   [x] **単独のテスト削除コミット:** `internal/chief/markers_parity_test.go`（PR-3 で `TestMarkerReadingMatchesDecisionScript` から改名した `TestMarkerReadingMatchesDecisionTool`）を単独コミットで削除し、`make coverage-compare BASE=<親のコミット>` の結果をコミットメッセージと PR 説明に記録する（設計書 7.4）。
+-   [x] PR-4 の AC-22 に関する `CLAUDE.md` の記録付き diff 読み取りを §7 に追記する。
+-   [x] マージ後の案内として、利用者に `make install-chief` の再実行を依頼する旨を PR 説明と最終報告に記載する（設計書 3.3.3）。
 
 **完了条件:** `make test && make lint && make deadcode` が通る。
 
@@ -1542,6 +1542,55 @@ index 958a95bf3a858617ffee64304a2e681066e8c9e5..efdc1d97c1724658a8c27a14f70a5fae
 
 -   PR-4:
     -   Compared paths: `CLAUDE.md`
+    -   Merge-base: `fde12bd38e526afa5f9194725d914011dc8dc619`
+    -   Compared commit: `8c8944ddbd8b6addbcdc496f4807d5c8d2580708`
+
+Path diff:
+
+````text
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 78110faaa908b15d53470187f5adf9543e69f5b2..06d228c0f828983a209003a42350780409e049a1 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -1160,16 +1160,18 @@ Only the conventions a linter does not check are worth stating:
+   Reason: the screen is drawn in that text, so the literal has to equal it,
+   as for a guard test.
+ - The same exception covers the chief tool's task reader,
+-  `internal/chief/task.go`: a literal that has to equal a heading's text or a
+-  fixed part of it, a field label, a value line's prefix, the start of a
+-  step's bold line, or a checkbox's text in an implementation plan (such as
+-  `作成ポイント`, `**実装モデル要件**: `, `**自動送信**: `, `PR 構成`,
+-  `PR を作成した`, and `ステップ`), which it reads to find a plan's PRs,
+-  their values and progress, and its steps and their progress; and the
+-  start of the line of a requirements document that names its issue
+-  (`対応 issue: `) with the full-width parenthesis (`（`) that ends the part
+-  of the line it reads, which it reads to find the task that answers an
+-  issue. Comments,
++  `internal/chief/task.go`: a literal that has to equal a field label only
++  the tool reads in an implementation plan (`**自動送信**: ` and
++  `**対象ステップ**: `), or a fixed part of a step's heading, bold line, or
++  checkbox (`ステップ` and the full-width colon `：` after a step ID), which
++  it reads to find a PR's auto-send value and target steps and the plan's
++  steps and their progress; and the start of the line of a requirements
++  document that names its issue (`対応 issue: `) with the full-width
++  parenthesis (`（`) that ends the part of the line it reads, which it reads
++  to find the task that answers an issue. The plan's PR marker headings,
++  its implementation model requirement and the section that holds it, and
++  its PR progress checkboxes are read through `internal/planmarker`, whose
++  exception above holds their literals. Comments,
+   identifiers, and the text the tool prints, other than the status table's
+   fixed words (the status table exception below), stay English, and the
+   plans and
+@@ -1177,7 +1179,7 @@ Only the conventions a linter does not check are worth stating:
+   `internal/chief/testdata/plans/` and `internal/chief/testdata/requirements/`,
+   not Go literals. Reason: the plan and the requirements document are
+   Japanese documents, so the literal has to equal their text, as for
+-  `internal/planmarker`, whose reading the tool's must match for a plan.
++  `internal/planmarker`.
+ - The second exception, the status table exception: the chief tool prints
+   its status table in Japanese, so the table's fixed words are Japanese
+   literals. Scope: the literals of `internal/chief/table.go` that are the
+````
 
 Diff record (AC-23):
 
