@@ -44,6 +44,12 @@
   - 採らなかった案: 定数を参照できるようにして `docs_test.go` で照合する案。
   - 人が選んだ。
   - ADR: なし。本タスクの検証方法の選択で、ほかのタスクを縛らない。
+- **commit の途中で `finish` が外から止められる危険の扱い:** 受け入れる。`fixprguard` にシグナルの処理は足さず、`/fixpr` のコマンドの定義も変えない。ガイドに、止められた後の確かめ方と片付け方を書く（3.4 節、4 章）。
+  - 理由: 要件書 2.3 節はコマンドの定義を変えないと決めており、シグナルの処理を足すと要件書の決定を変えることになる。危険は、利用者が手順に従えば片付けられる。
+  - 採らなかった案: `fixprguard` がシグナルを受けたら `undoStage` を実行する案（範囲が広がり、要件書の変更が要る）。要件書を `draft` に戻して残余リスクを足す案。
+  - `/fixpr` が `finish` を十分に長い制限時間で実行するようにする変更は、本タスクの外で扱う。
+  - 人が選んだ。
+  - ADR: なし。`fixprguard` と本タスクの中で閉じる判断である。
 
 ### 1.1. 申し送りへの対応
 
@@ -206,7 +212,7 @@ func (w *Worktree) gitWithin(ctx context.Context, timeout time.Duration, rule st
   2. `git commit` 以外の `git` 呼び出しの制限時間は 2 分である。
   3. `git commit` が時間切れになったときの扱い。git の状態が基準値と一致し `git reset` が成功すれば、`git-failed`（標準エラーの診断は `commit timed out`）で止まり、stage を取り消して作業ツリーの変更を残す。`git reset` が失敗した場合も `git-failed` で止まる。基準値と一致しない場合（`git-state-changed`）と、比較そのものが失敗した場合（`git-failed`）は、stage を取り消さない。
   4. 時間切れで止めるのは `git` だけで、フックが起動したプロセスは動き続けることがある。作業ツリーを確かめたり片付けたりする前に、フックのプロセスが残っていないことを確かめる（5 章の残余リスク）。
-  5. `finish` が外から止められた場合（呼び出し元の制限時間など）は、stage が残ったり、検証されていない commit が作られたりすることがある。次のラウンドの前に、`git status` で stage と、リモートのブランチより先に進んだ commit（`ahead`）がないことを確かめ、残っていれば取り消してからやり直す（4 章、5 章）。取り消しの具体的なコマンドは実装計画で決める。
+  5. `finish` が外から止められた場合（呼び出し元の制限時間など）は、`git commit` とフックのプロセスが残って動き続け、後から commit を作ることがある。まず、それらのプロセスが終わったことを確かめる。そのうえで、stage が残っていないことと、`finish` が commit を作っていないことを確かめる。commit を作ったかどうかは、`/fixpr` が停止の後にするのと同じく（`.claude/commands/fixpr.md:877-880`）、`HEAD` を基準値の commit と比べ、最新の commit の件名をラウンドの件名と比べて見分ける。リモートのブランチより先に進んだ commit の数では見分けない。上流のブランチがないと数が出ず、push していない正当な commit も数に入るからである。残っていれば、作業ツリーの変更を残したまま取り消してからやり直す。取り消しの具体的なコマンドは実装計画で決める（4 章、5 章）。
 - **8 章の表の `git-failed` の行（ガイド 685 行目）:** 対処に、`commit timed out` で止まった後は変更が作業ツリーに残っており、次の `begin` が `dirty-work-tree` で止まることと、その片付け方を足す。本タスクのきっかけの事故（要件書の背景）で、利用者が手で片付けた状況にあたる。
 - `build-checks-failed` の行には制限時間を書き足さない。`finish` の節に 30 分を書けば足り、行の条件（どのターゲットが失敗したか）は変わらないからである。
 
@@ -223,13 +229,13 @@ func (w *Worktree) gitWithin(ctx context.Context, timeout time.Duration, rule st
 | 30 分以内にフックが失敗した（今と同じ） | `ErrGitFailed`（`commit failed`。出力が 64 MiB を超えたときは `commit output over the cap`） | 上の 4 行と同じ分岐 | 上の 4 行と同じ |
 | `finish` のプロセスが外から止められた | なし（`fixprguard` は何も出力しない） | なし | 残ることがある。`git` のプロセスが残って commit を作ることもあり、その commit は `checkCommit` を通っていない |
 
-- 停止の種類は `StopKind`（`internal/fixprguard/errors.go:114`）が決める。`ErrGitStateChanged` を `ErrGitFailed` より先に調べるので（`errors.go:124-125,142-143`）、2 行目は `git-state-changed` になる。CLI は標準エラーに 1 行の診断を書き、終了コード `1` で止まる（`cmd/fixprguard/main.go:347-359`）。
+- 停止の種類は `StopKind`（`internal/fixprguard/errors.go:114`）が決める。`ErrGitStateChanged` を `ErrGitFailed` より先に調べるので（`errors.go:124-125,142-143`）、2 行目は `git-state-changed` になる。CLI は標準エラーにエラーの文字列を書き、終了コード `1` で止まる（`cmd/fixprguard/main.go:347-359`）。`errors.Join` で結んだエラーの文字列は改行で区切られるので、表の 2 行目と 4 行目の診断は 2 行になる。
 - `gitFailure` は `git` の標準エラーを捨てる（`gitstate.go:463-471`）。そのため、フックが失敗したときの診断は `commit failed` だけで、どのフックかは分からない。これは今と同じである。制限時間が延びると、フックの失敗が時間切れより先に起きやすくなり、この診断を見る機会が増える。
 - 表の最後の行（`finish` が外から止められる場合）の状況は今も起こりうるが、起こりうる時間が長くなる。
   - 今は、フックがハングしても `fixprguard` が 2 分で自分から止まり、`undoStage` が後片付けをする。
   - 30 分にすると、`finish` 全体（`make` の 3 つのターゲットと commit）の時間が呼び出し元の制限時間を超えやすくなり、commit の途中で外から止められることがありうる。`make` の途中で止められた場合は stage が残らないが、commit の途中では残りうる。
   - `main` はシグナルを扱わない（`cmd/fixprguard/main.go:194`）。`/fixpr` が `finish` を実行するときの制限時間は、コマンドの定義に書かれていない（`.claude/commands/fixpr.md:860-861`）。コマンドの定義は本タスクで変えない（要件書 2.3 節）ので、ガイドに確かめ方と片付け方を書く（3.4 節）。
-  - `finish` は止められたときに commit の SHA を返さない。しかし、止められた後に `git` が commit を作り終えると、作業ツリーは変更のない状態になり、次のラウンドの `begin` がその commit を基準値に取り込む。そのラウンドの commit を push すると、検証されていない commit も一緒に push される。そのため、片付けでは stage だけでなく、リモートのブランチより先に進んだ commit がないことも確かめる（3.4 節）。
+  - `finish` は止められたときに commit の SHA を返さない。しかし、止められた後に `git` が commit を作り終えると、作業ツリーは変更のない状態になり、次のラウンドの `begin` がその commit を基準値に取り込む。そのラウンドの commit を push すると、検証されていない commit も一緒に push される。そのため、片付けでは stage だけでなく、`finish` が commit を作っていないことも確かめる（3.4 節）。
 
 ## 5. セキュリティ考慮事項
 
@@ -307,14 +313,14 @@ flowchart TD
 
 | テスト | 確かめること | AC |
 |---|---|---|
-| 制限時間の範囲 | 実際の `git` で成功する `Finish` を実行し、`git commit` の残り時間が `commitTimeout` 以下で、かつ `commitTimeout` から 1 分を引いた値より大きいことを確かめる（下限は、`gitTimeout` や 5 分・10 分の制限時間を受け付けない値にする）。ほかのすべての `git` 呼び出し（無視されるファイルの走査を含む）の残り時間が `gitTimeout` 以下で、かつ `gitTimeout` から 1 分を引いた値より大きいことを確かめる。`Inspect` と `Push` の呼び出し（`ls-remote`・`push`・`symbolic-ref` など）も、残り時間が同じ `gitTimeout` の範囲にあることを確かめる | AC-01、AC-02 |
-| 時間切れで stage を取り消す | `commitLimit` を短くした `Worktree` で、`git commit` を上の差し替え関数にする（フックのハングにあたる）。`Finish` が `ErrGitFailed` を返して `*GitStateError` を含まず、`StopKind` が `git-failed` であること、`git reset` が実行されて stage が取り消され、作業ツリーの変更（修正したファイルの内容）が残っていることを確かめる。`git commit` より後の `git` 呼び出し（`CheckState` の `config --list` など）と `git reset` の残り時間が、上と同じく `gitTimeout` の範囲にあることも確かめる。CLI が標準エラーに書く診断（エラーの文字列）が `commit timed out` を含むことも確かめる | AC-02、AC-04、要件書 4.3 |
+| 制限時間の範囲 | 実際の `git` で成功する `Finish` を実行し、`git commit` の残り時間が 30 分以下で、かつ 29 分より大きいことを確かめる。ほかのすべての `git` 呼び出し（無視されるファイルの走査を含む）の残り時間が 2 分以下で、かつ 1 分より大きいことを確かめる。期待する範囲は、実装の定数ではなく AC-01・AC-02 の値（30 分・2 分）から決める。定数の値を誤って変えたときに、期待する範囲が一緒に動かないようにするためである。`Begin`（`git status` を実行する `CheckClean` を含む）・`Inspect`・`Push`・`PushReviewed` の呼び出し（`status`・`ls-remote`・`push`・`symbolic-ref` など）も、残り時間が同じ 2 分の範囲にあることを確かめる | AC-01、AC-02 |
+| 時間切れで stage を取り消す | `commitLimit` を短くした `Worktree` で、`git commit` を上の差し替え関数にする（フックのハングにあたる）。`Finish` が `ErrGitFailed` を返して `*GitStateError` を含まず、`StopKind` が `git-failed` であること、`git reset` が実行されて stage が取り消され、作業ツリーの変更（修正したファイルの内容）が残っていることを確かめる。`git commit` より後の `git` 呼び出し（`CheckState` の `config --list` など）と `git reset` の残り時間が、上と同じく 2 分の範囲にあることも確かめる。CLI が標準エラーに書く診断（エラーの文字列）が `commit timed out` を含むことも確かめる | AC-02、AC-04、要件書 4.3 |
 | 時間切れの間に状態が変わる | 上と同じ差し替えで、関数が戻る前に `.git/config` を書き換える（フックによる設定の変更にあたる）。`*GitStateError` の `Parts` が `config` を含み、`StopKind` が `git-state-changed` で、`git reset` が実行されず、stage が残ることを確かめる。エラーの文字列が `commit timed out` を含むことも確かめる | AC-04 |
 | 時間切れの後の比較・`git reset` の失敗 | 上と同じ差し替えに加え、次の 2 つの場合を確かめる。(1) 差し替え関数が戻る前に `ConfigList` を設定し、commit より後の `git config --list` だけを、`cmdrunner.ErrOutputTooLarge` を包むエラーにする。(2) `git reset` を失敗に差し替える。どちらも `StopKind` が `git-failed` になることと、(1) では `git reset` が実行されないことを確かめる | AC-04 |
 
 - **差し替える理由:** 本物の pre-commit フックで `sleep` すると、時間切れで `git` を止めても子孫の `sleep` が出力のパイプを持ち続け、テストの実行が `sleep` の終わるまで待たされる（5 章の残余リスクと同じ理由。テスト用の runner には `WaitDelay` がない、`test_helpers_git.go:353`）。そのため、時間切れの経路は `git commit` を差し替えて確かめる。フックが実行されることは、本物のフックを使う既存のテストが確かめる（3.3 節）。
 - **`ctx` の独立性（要件書 4.3）:** 2 つ目のテストで commit の `ctx` は実際に期限切れになる。このテストは、`undoStage` が `git reset` まで進み、`git-failed` で止まることを確かめる。commit の `ctx` が `undoStage` に渡る誤りでは、`CheckState` が `git-state-changed`（`config`）で止まり、`git reset` は実行されない（6 章）。テストがこの誤りを見つけることは、7.5 節の壊し確認で確かめる。`undoStage` の呼び出しの残り時間が 2 分以内であることだけを見る方法は採らない。commit の `ctx` から作った `ctx` も 2 分以内の期限を持つからである（[design_handoff.md](design_handoff.md) H-02）。
-- **エラーの確かめ方:** エラーの種類は `errors.Is`・`errors.AsType` と `StopKind` で確かめる（`CLAUDE.md`「Testing Strategy」）。診断の文言 `commit timed out` は、CLI が標準エラーに書く出力の契約（ガイド 8 章）であり、エラーの種類を選ぶための照合ではない。そのため、CLI の診断の語を確かめる既存のテスト（`cmd/fixprguard/main_test.go:137-213`）と同じく、文言に語が含まれるかを確かめる。CLI はエラーの文字列をそのまま 1 行で書く（`cmd/fixprguard/main.go:348`）ので、`Finish` のエラーの文字列で確かめれば足りる。
+- **エラーの確かめ方:** エラーの種類は `errors.Is`・`errors.AsType` と `StopKind` で確かめる（`CLAUDE.md`「Testing Strategy」）。診断の文言 `commit timed out` は、CLI が標準エラーに書く出力の契約（ガイド 8 章）であり、エラーの種類を選ぶための照合ではない。そのため、CLI の診断の語を確かめる既存のテスト（`cmd/fixprguard/main_test.go:137-213`）と同じく、文言に語が含まれるかを確かめる。CLI はエラーの文字列をそのまま標準エラーに書く（`cmd/fixprguard/main.go:348`）ので、`Finish` のエラーの文字列で確かめれば足りる。
 
 ### 7.2. 統合テスト戦略
 
@@ -333,7 +339,7 @@ N/A。CLI の契約（`cmd/fixprguard`）と、停止の種類から出力と終
 | AC-02 | ユニットテスト（7.1 節「制限時間の範囲」「時間切れで stage を取り消す」） |
 | AC-03 | 既存のユニットテスト（3.3 節）。グリーンゲートで通ることを確かめる |
 | AC-04 | ユニットテスト（7.1 節の時間切れの 3 つ） |
-| AC-05 | `diff` 検証（記録した diff を読む）。比べるパスは `internal/fixprguard/types.go`・`.claude/commands/fixpr.md`・`.claude/commands/runpr.md` で、パスの diff が空であることを確かめる。`types.go` は Go のファイルだが、期待する diff が空なので、読む量は文書の小さな変更と変わらない。要件書 5 章は一時スクリプトを求めないので、スクリプトにはしない |
+| AC-05 | `diff` 検証（記録した diff を読む）と既存の文書テスト。比べるパスは `.claude/commands/fixpr.md`・`.claude/commands/runpr.md` で、パスの diff が空であることを確かめる。プロトコル番号は、既存の `TestDocumentedProtocolMatches`（`cmd/fixprguard/docs_test.go:506`）が、これらの文書の `--protocol` と `Protocol` の一致を確かめる。文書が変わらずにこのテストが通れば、`Protocol` も変わっていない |
 | AC-06 | 手動確認（PR レビューでガイドの記述を読む） |
 
 ### 7.5. 壊し確認
@@ -342,6 +348,7 @@ N/A。CLI の契約（`cmd/fixprguard`）と、停止の種類から出力と終
 
 - `Worktree.commit` が `gitTimeout` を使う（確かめるテスト: 「制限時間の範囲」と時間切れの 3 つ）。
 - `gitRaw` または `git` が `commitLimit` や `commitTimeout` を使う（確かめるテスト: 「制限時間の範囲」）。
+- 定数 `commitTimeout` を 10 分にする（確かめるテスト: 「制限時間の範囲」）。
 - `Worktree.commit` が commit 用の `ctx` を `undoStage` に渡す（確かめるテスト: 「時間切れで stage を取り消す」）。
 - `undoStage` の `CheckState` を飛ばす（確かめるテスト: 「時間切れの間に状態が変わる」）。
 
