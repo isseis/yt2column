@@ -22,7 +22,9 @@ import (
 
 const (
 	gitCommand = "git"
-	// gitTimeout bounds every git call, including ls-remote and push.
+	// gitTimeout bounds every git call, including ls-remote and push, except
+	// finish's git commit, which runs the pre-commit hooks and is bounded by
+	// Worktree.commitLimit instead.
 	gitTimeout = 2 * time.Minute
 
 	// baselineVersion prefixes the baseline token, so a token of another
@@ -437,7 +439,13 @@ func digestString(fields ...string) string {
 // failure becomes ErrGitFailed naming the rule only; the command's arguments
 // and standard error are dropped.
 func (w *Worktree) git(ctx context.Context, rule string, args ...string) ([]byte, error) {
-	out, err := w.gitRaw(ctx, args...)
+	return w.gitWithin(ctx, gitTimeout, rule, args...)
+}
+
+// gitWithin is git under timeout. Only Worktree.commit passes a bound other
+// than gitTimeout, so every other call keeps the short bound by default.
+func (w *Worktree) gitWithin(ctx context.Context, timeout time.Duration, rule string, args ...string) ([]byte, error) {
+	out, err := w.gitRawWithin(ctx, timeout, args...)
 	if err != nil {
 		return nil, gitFailure(rule, err)
 	}
@@ -455,7 +463,13 @@ func (w *Worktree) git(ctx context.Context, rule string, args ...string) ([]byte
 // rev-parse --git-path, ls-files -v, cat-file, diff-tree, push
 // --no-follow-tags) exist by git 2.12, the version GitHardening requires.
 func (w *Worktree) gitRaw(ctx context.Context, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
+	return w.gitRawWithin(ctx, gitTimeout, args...)
+}
+
+// gitRawWithin is gitRaw under timeout. The bounded context is made here and
+// cancelled before returning, so a caller's ctx never carries it.
+func (w *Worktree) gitRawWithin(ctx context.Context, timeout time.Duration, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	return w.gitRun.Run(ctx, gitCommand, append(cmdrunner.GitHardening(), args...)...)
 }

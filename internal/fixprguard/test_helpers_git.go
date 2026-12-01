@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/isseis/yt2column/internal/cmdrunner"
 	"github.com/isseis/yt2column/internal/cmdrunner/testutil"
@@ -50,6 +51,63 @@ type gitRouter struct {
 	// repository between two calls of the code under test. It runs before
 	// every matching call and covers the git runner only, not ListRunner.
 	Before map[string]func()
+	// Deadlines records, for every git call in order, how long its context
+	// had left when the call started (the git runner and ListRunner both
+	// record). make and gh calls are not recorded.
+	Deadlines []gitDeadline
+	// Replace answers a git call, keyed as Calls records it, with a function
+	// instead of running git; the call is still recorded. It covers the git
+	// runner only, not ListRunner, and runs after Before.
+	Replace map[string]func(ctx context.Context) ([]byte, error)
+}
+
+// gitDeadline is the time a git call's context had left when the call started.
+// HasDeadline is false for a context without a deadline.
+type gitDeadline struct {
+	Call        string
+	Listing     bool
+	HasDeadline bool
+	Left        time.Duration
+}
+
+func (r *gitRouter) recordDeadline(ctx context.Context, call string, listing bool) {
+	d := gitDeadline{Call: call, Listing: listing}
+	if deadline, ok := ctx.Deadline(); ok {
+		d.HasDeadline = true
+		d.Left = time.Until(deadline)
+	}
+	r.Deadlines = append(r.Deadlines, d)
+}
+
+// The bounds of the acceptance criteria, each with a one-minute margin below
+// for the time a call's context has already used when it starts. They are
+// literals, not the implementation's constants, on purpose.
+const (
+	wantShortLow   = time.Minute
+	wantShortHigh  = 2 * time.Minute
+	wantCommitLow  = 29 * time.Minute
+	wantCommitHigh = 30 * time.Minute
+)
+
+// wantGitDeadlines fails the test unless every recorded git call from index
+// from on had the bound the acceptance criteria give: finish's git commit
+// 30 minutes, every other call, listings included, 2 minutes. The ranges are
+// written from those values, not from the implementation's constants, so a
+// changed constant does not move them. It returns the number of git commit
+// calls it saw.
+func wantGitDeadlines(t *testing.T, deadlines []gitDeadline, from int) (commits int) {
+	t.Helper()
+	for _, d := range deadlines[from:] {
+		low, high := wantShortLow, wantShortHigh
+		if d.Call == gitCommand+" commit" {
+			low, high = wantCommitLow, wantCommitHigh
+			commits++
+		}
+		if !d.HasDeadline || d.Left <= low || d.Left > high {
+			t.Errorf("%s (listing %v): deadline %v, left %v, want in (%v, %v]", d.Call, d.Listing, d.HasDeadline, d.Left, low, high)
+		}
+	}
+	return commits
 }
 
 // ListRunner returns the runner a Worktree lists ignored files with: it
@@ -60,7 +118,9 @@ func (r *gitRouter) ListRunner() cmdrunner.Runner { return listRoute{r} }
 type listRoute struct{ r *gitRouter }
 
 func (l listRoute) Run(ctx context.Context, name string, args ...string) ([]byte, error) {
-	l.r.Calls = append(l.r.Calls, name+" "+gitSubcommand(args))
+	call := name + " " + gitSubcommand(args)
+	l.r.Calls = append(l.r.Calls, call)
+	l.r.recordDeadline(ctx, call, true)
 	return l.r.List.Run(ctx, name, args...)
 }
 
@@ -71,8 +131,12 @@ func (r *gitRouter) Run(ctx context.Context, name string, args ...string) ([]byt
 	}
 	call := gitCommand + " " + gitSubcommand(args)
 	r.Calls = append(r.Calls, call)
+	r.recordDeadline(ctx, call, false)
 	if f := r.Before[call]; f != nil {
 		f()
+	}
+	if f := r.Replace[call]; f != nil {
+		return f(ctx)
 	}
 	if r.ConfigList != nil && call == gitConfigList {
 		return r.ConfigList.Out, r.ConfigList.Err

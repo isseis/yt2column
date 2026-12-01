@@ -3,12 +3,15 @@
 package fixprguard
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/isseis/yt2column/internal/cmdrunner"
 	"github.com/isseis/yt2column/internal/cmdrunner/testutil"
@@ -1010,4 +1013,234 @@ func TestWorktreeIgnoresProcessDir(t *testing.T) {
 			t.Errorf("B .git/%s exists or unexpected stat error: %v", record, err)
 		}
 	}
+}
+
+// timedCommitLimit is the short commitLimit the time-out tests use, so the
+// context their stand-in for git commit sees expires within a moment.
+const timedCommitLimit = 200 * time.Millisecond
+
+// commitTimesOut stands in for a git commit whose hooks hang: it fails the
+// test when the context does not carry the short commitLimit (so a wrong
+// bound never makes the test wait), then waits for the context to expire,
+// runs after (when set), and returns the context's error. A test-side cap
+// bounds the wait whatever the implementation does.
+func commitTimesOut(t *testing.T, after func()) func(ctx context.Context) ([]byte, error) {
+	t.Helper()
+	return func(ctx context.Context) ([]byte, error) {
+		deadline, ok := ctx.Deadline()
+		if !ok || time.Until(deadline) > timedCommitLimit {
+			t.Errorf("git commit context: deadline %v, want at most %v", deadline, timedCommitLimit)
+			return nil, errors.New("git commit bound missing")
+		}
+		timer := time.NewTimer(10 * time.Second)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+			if after != nil {
+				after()
+			}
+			return nil, ctx.Err()
+		case <-timer.C:
+			t.Error("git commit was not cut off by its context")
+			return nil, errors.New("git commit not cut off")
+		}
+	}
+}
+
+// finishTimedOut finishes with a Worktree whose commitLimit is
+// timedCommitLimit; setup configures the router (the stand-in for git commit
+// and what follows it) before Finish runs.
+func (p prepared) finishTimedOut(t *testing.T, setup func(router *gitRouter)) (*gitRouter, error) {
+	t.Helper()
+	w, router := newTestWorktree(t, p.r.Dir, p.r.Home, buildCheckSteps()...)
+	w.commitLimit = timedCommitLimit
+	setup(router)
+	_, err := w.Finish(t.Context(), p.base, p.judged, FinishRequest{PR: mustPR(t)})
+	return router, err
+}
+
+// wantCommitAttempted returns the index in router.Deadlines of the git commit
+// call and fails when there is none.
+func wantCommitAttempted(t *testing.T, router *gitRouter) int {
+	t.Helper()
+	i := slices.IndexFunc(router.Deadlines, func(d gitDeadline) bool { return d.Call == gitCommand+" commit" })
+	if i < 0 {
+		t.Fatalf("no git commit was made: %v", router.Calls)
+	}
+	return i
+}
+
+// wantCommitTimeoutDiagnostic fails unless err's text names the time-out of
+// commit, the diagnostic the CLI writes to standard error.
+func wantCommitTimeoutDiagnostic(t *testing.T, err error) {
+	t.Helper()
+	if !strings.Contains(err.Error(), "commit timed out") {
+		t.Errorf("err = %q, want the diagnostic %q", err, "commit timed out")
+	}
+}
+
+func TestGitCallTimeouts(t *testing.T) {
+	t.Parallel()
+	t.Run("begin_inspect_finish_push", func(t *testing.T) {
+		t.Parallel()
+		r := newTestRepo(t)
+		w, router := newTestWorktree(t, r.Dir, r.Home)
+		base, err := w.Begin(t.Context())
+		if err != nil {
+			t.Fatalf("Begin: %v", err)
+		}
+		if n := wantGitDeadlines(t, router.Deadlines, 0); n != 0 || len(router.Deadlines) == 0 {
+			t.Errorf("Begin made %d git commit calls among %d git calls, want none among some", n, len(router.Deadlines))
+		}
+
+		fixTestFile(r)
+		w, router = newTestWorktree(t, r.Dir, r.Home)
+		inspection, err := w.Inspect(t.Context(), base, threadAt(testFile))
+		if err != nil {
+			t.Fatalf("Inspect: %v", err)
+		}
+		if n := wantGitDeadlines(t, router.Deadlines, 0); n != 0 || len(router.Deadlines) == 0 {
+			t.Errorf("Inspect made %d git commit calls among %d git calls, want none among some", n, len(router.Deadlines))
+		}
+
+		w, router = newTestWorktree(t, r.Dir, r.Home, buildCheckSteps()...)
+		result, err := w.Finish(t.Context(), base, inspection.JudgedSet, FinishRequest{PR: mustPR(t)})
+		if err != nil || !result.Committed {
+			t.Fatalf("Finish = %+v, %v", result, err)
+		}
+		if n := wantGitDeadlines(t, router.Deadlines, 0); n != 1 {
+			t.Errorf("Finish made %d git commit calls, want 1", n)
+		}
+		// The listing of ignored files is bounded apart from the git runner;
+		// it must be among the calls checked above.
+		if !slices.ContainsFunc(router.Deadlines, func(d gitDeadline) bool { return d.Listing }) {
+			t.Errorf("Finish made no listing of ignored files: %v", router.Calls)
+		}
+
+		w, router = newTestWorktree(t, r.Dir, r.Home)
+		if _, err := w.Push(t.Context(), base, result.Commit); err != nil {
+			t.Fatalf("Push: %v", err)
+		}
+		if n := wantGitDeadlines(t, router.Deadlines, 0); n != 0 || indexOf(router.Calls, "git push") < 0 {
+			t.Errorf("Push made %d git commit calls and calls %v, want a push and no commit", n, router.Calls)
+		}
+	})
+	t.Run("push_reviewed", func(t *testing.T) {
+		t.Parallel()
+		p := newReviewRound(t, newTestRepo(t), 1)
+		w, router := newTestWorktree(t, p.r.Dir, p.r.Home)
+		if _, err := w.PushReviewed(t.Context(), p.base, p.phase4); err != nil {
+			t.Fatalf("PushReviewed: %v", err)
+		}
+		if n := wantGitDeadlines(t, router.Deadlines, 0); n != 0 || indexOf(router.Calls, "git push") < 0 {
+			t.Errorf("PushReviewed made %d git commit calls and calls %v, want a push and no commit", n, router.Calls)
+		}
+	})
+}
+
+func TestFinishCommitTimeoutUndoesStage(t *testing.T) {
+	t.Parallel()
+	p := prepareRound(t, fixTestFile)
+	head := p.r.Head()
+	router, err := p.finishTimedOut(t, func(router *gitRouter) {
+		router.Replace = map[string]func(context.Context) ([]byte, error){gitCommand + " commit": commitTimesOut(t, nil)}
+	})
+	if !errors.Is(err, ErrGitFailed) {
+		t.Fatalf("err = %v, want ErrGitFailed", err)
+	}
+	if _, ok := errors.AsType[*GitStateError](err); ok {
+		t.Errorf("err = %v, want no *GitStateError: the undo must not run under the expired commit context", err)
+	}
+	if got := StopKind(err); got != StopGitFailed {
+		t.Errorf("StopKind = %q, want %q", got, StopGitFailed)
+	}
+	wantCommitTimeoutDiagnostic(t, err)
+	commit := wantCommitAttempted(t, router)
+	if !slices.Contains(router.Calls[indexOf(router.Calls, "git commit"):], "git reset") {
+		t.Errorf("git reset did not run after the commit: %v", router.Calls)
+	}
+	// Everything after the commit, the undo included, has the short bound.
+	wantGitDeadlines(t, router.Deadlines, commit+1)
+	if staged := p.r.Git("diff", "--cached", "--name-only"); staged != "" {
+		t.Errorf("staged after the undo: %q", staged)
+	}
+	if got, _ := os.ReadFile(filepath.Join(p.r.Dir, testFile)); string(got) != "fixed\n" {
+		t.Errorf("work tree = %q, want the fix kept", got)
+	}
+	p.wantNoCommit(t, head)
+}
+
+func TestFinishCommitTimeoutStateChanged(t *testing.T) {
+	t.Parallel()
+	p := prepareRound(t, fixTestFile)
+	head := p.r.Head()
+	// The hooks change the configuration before git commit is cut off.
+	setFsmonitor := func() {
+		f, err := os.OpenFile(filepath.Join(p.r.Dir, ".git", "config"), os.O_APPEND|os.O_WRONLY, 0)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer func() { _ = f.Close() }()
+		if _, err := f.WriteString("[core]\n\tfsmonitor = true\n"); err != nil {
+			t.Error(err)
+		}
+	}
+	router, err := p.finishTimedOut(t, func(router *gitRouter) {
+		router.Replace = map[string]func(context.Context) ([]byte, error){gitCommand + " commit": commitTimesOut(t, setFsmonitor)}
+	})
+	wantStateParts(t, err, PartConfig)
+	if got := StopKind(err); got != StopGitStateChanged {
+		t.Errorf("StopKind = %q, want %q", got, StopGitStateChanged)
+	}
+	wantCommitTimeoutDiagnostic(t, err)
+	if slices.Contains(router.Calls[indexOf(router.Calls, "git commit"):], "git reset") {
+		t.Errorf("git reset ran after the state changed: %v", router.Calls)
+	}
+	if staged := strings.TrimSpace(p.r.Git("diff", "--cached", "--name-only")); staged != testFile {
+		t.Errorf("staged = %q, want the stage left for the user: %q", staged, testFile)
+	}
+	p.wantNoCommit(t, head)
+}
+
+func TestFinishCommitTimeoutUndoFailures(t *testing.T) {
+	t.Parallel()
+	t.Run("comparison_fails", func(t *testing.T) {
+		t.Parallel()
+		p := prepareRound(t, fixTestFile)
+		router, err := p.finishTimedOut(t, func(router *gitRouter) {
+			// The comparison after the commit cannot read git config --list.
+			after := func() {
+				router.ConfigList = &configListResult{Err: fmt.Errorf("list: %w", cmdrunner.ErrOutputTooLarge)}
+			}
+			router.Replace = map[string]func(context.Context) ([]byte, error){gitCommand + " commit": commitTimesOut(t, after)}
+		})
+		if !errors.Is(err, ErrGitFailed) || StopKind(err) != StopGitFailed {
+			t.Errorf("err = %v, StopKind = %q, want ErrGitFailed and %q", err, StopKind(err), StopGitFailed)
+		}
+		wantCommitTimeoutDiagnostic(t, err)
+		if slices.Contains(router.Calls[indexOf(router.Calls, "git commit"):], "git reset") {
+			t.Errorf("git reset ran after the comparison failed: %v", router.Calls)
+		}
+	})
+	t.Run("reset_fails", func(t *testing.T) {
+		t.Parallel()
+		p := prepareRound(t, fixTestFile)
+		router, err := p.finishTimedOut(t, func(router *gitRouter) {
+			router.Replace = map[string]func(context.Context) ([]byte, error){
+				gitCommand + " commit": commitTimesOut(t, nil),
+				gitCommand + " reset":  func(context.Context) ([]byte, error) { return nil, errors.New("reset refused") },
+			}
+		})
+		if !errors.Is(err, ErrGitFailed) || StopKind(err) != StopGitFailed {
+			t.Errorf("err = %v, StopKind = %q, want ErrGitFailed and %q", err, StopKind(err), StopGitFailed)
+		}
+		wantCommitTimeoutDiagnostic(t, err)
+		if !strings.Contains(err.Error(), "reset failed") {
+			t.Errorf("err = %q, want the failed reset named", err)
+		}
+		if indexOf(router.Calls, "git reset") < 0 {
+			t.Errorf("git reset was not tried: %v", router.Calls)
+		}
+	})
 }

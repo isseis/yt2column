@@ -75,39 +75,39 @@
 
 - **変更対象ファイル:** `internal/fixprguard/test_helpers_git.go`
 - **作業内容:**
-  - [ ] `gitRouter` に、`git` の各呼び出しの始まりに受け取った `ctx` の期限までの残り時間を記録する仕組みを足す。記録には、`Calls` と同じ名前と、どちらの runner を通ったか（`gitRouter.Run` の `git` の経路か、`listRoute.Run` か）を持たせる。名前だけでは走査の記録を見分けられないからである（1.1 節）。期限がない呼び出しは、期限なしと分かる値で記録する。`make`・`gh` の呼び出しは記録しない（設計書 7.1 節）。
-  - [ ] 呼び出しの名前で指定した `git` 呼び出しを、本物の `git` ではなくテストの関数に処理させる仕組みを足す。その関数は `ctx` を受け取り、出力とエラーを返す。既存の `Before`・`ConfigList` は残し、それらを使う既存のテストは変えない（設計書 7.1 節）。
-  - [ ] 記録した残り時間を調べる補助を足す。`git` の記録のうち、`git commit` は 30 分の範囲、それ以外（`listRoute.Run` の記録を含む）は 2 分の範囲にあることを確かめる。期待する範囲は AC-01・AC-02 の値（30 分・2 分）から書き、実装の定数を参照しない（設計書 7.1 節「制限時間の範囲」）。
+  - [x] `gitRouter` に、`git` の各呼び出しの始まりに受け取った `ctx` の期限までの残り時間を記録する仕組みを足す。記録には、`Calls` と同じ名前と、どちらの runner を通ったか（`gitRouter.Run` の `git` の経路か、`listRoute.Run` か）を持たせる。名前だけでは走査の記録を見分けられないからである（1.1 節）。期限がない呼び出しは、期限なしと分かる値で記録する。`make`・`gh` の呼び出しは記録しない（設計書 7.1 節）。
+  - [x] 呼び出しの名前で指定した `git` 呼び出しを、本物の `git` ではなくテストの関数に処理させる仕組みを足す。その関数は `ctx` を受け取り、出力とエラーを返す。既存の `Before`・`ConfigList` は残し、それらを使う既存のテストは変えない（設計書 7.1 節）。
+  - [x] 記録した残り時間を調べる補助を足す。`git` の記録のうち、`git commit` は 30 分の範囲、それ以外（`listRoute.Run` の記録を含む）は 2 分の範囲にあることを確かめる。期待する範囲は AC-01・AC-02 の値（30 分・2 分）から書き、実装の定数を参照しない（設計書 7.1 節「制限時間の範囲」）。
 - **完了条件:** 既存のテストが変更なしで通る。
 
 #### ステップ 1-2: 制限時間の分離
 
 - **変更対象ファイル:** `internal/fixprguard/gitstate.go`、`internal/fixprguard/worktree.go`
 - **作業内容:**
-  - [ ] `gitstate.go` に `gitRawWithin`・`gitWithin` を足し、`gitRaw` の本体を `gitRawWithin(ctx, gitTimeout, args...)` に、`git` の本体を `gitWithin(ctx, gitTimeout, rule, args...)` にする。制限時間を掛けた `ctx` は `gitRawWithin` の中で作り、戻る前に `cancel` する（設計書 3.2 節）。
-  - [ ] `gitstate.go:25` の `gitTimeout` のコメント（今は「すべての `git` 呼び出し」を限ると書く）を、`finish` の `git commit` を除くこと、その制限時間は `commitLimit` であることが分かるように直す。
-  - [ ] `worktree.go` の定数の組に `commitTimeout = 30 * time.Minute` を足す。コメントは、pre-commit フック（テストと lint）を実行する `finish` の `git commit` の既定の制限時間であることを書く。`makeTimeout` の別名にしない（設計書 1.1 節 H-01）。
-  - [ ] `Worktree` に非公開フィールド `commitLimit time.Duration` を足し、`NewWorktree` が `commitTimeout` を設定する。フィールドのコメントは、`NewWorktree` が設定し、別の値を設定するのはこのパッケージのテストだけであることを書く。
-  - [ ] `Worktree.commit` の `w.git(ctx, "commit", args...)` を、`w.gitWithin(ctx, w.commitLimit, "commit", args...)` にする。失敗はこれまでどおり、受け取った `ctx` で `undoStage(ctx, base, err)` に渡す。`git commit` の引数は変えない（AC-03）。
+  - [x] `gitstate.go` に `gitRawWithin`・`gitWithin` を足し、`gitRaw` の本体を `gitRawWithin(ctx, gitTimeout, args...)` に、`git` の本体を `gitWithin(ctx, gitTimeout, rule, args...)` にする。制限時間を掛けた `ctx` は `gitRawWithin` の中で作り、戻る前に `cancel` する（設計書 3.2 節）。
+  - [x] `gitstate.go:25` の `gitTimeout` のコメント（今は「すべての `git` 呼び出し」を限ると書く）を、`finish` の `git commit` を除くこと、その制限時間は `commitLimit` であることが分かるように直す。
+  - [x] `worktree.go` の定数の組に `commitTimeout = 30 * time.Minute` を足す。コメントは、pre-commit フック（テストと lint）を実行する `finish` の `git commit` の既定の制限時間であることを書く。`makeTimeout` の別名にしない（設計書 1.1 節 H-01）。
+  - [x] `Worktree` に非公開フィールド `commitLimit time.Duration` を足し、`NewWorktree` が `commitTimeout` を設定する。フィールドのコメントは、`NewWorktree` が設定し、別の値を設定するのはこのパッケージのテストだけであることを書く。
+  - [x] `Worktree.commit` の `w.git(ctx, "commit", args...)` を、`w.gitWithin(ctx, w.commitLimit, "commit", args...)` にする。失敗はこれまでどおり、受け取った `ctx` で `undoStage(ctx, base, err)` に渡す。`git commit` の引数は変えない（AC-03）。
 - **完了条件:** `make test` が通る。`git`・`gitRaw`・`gitFailure`・`undoStage` のシグネチャは変わっていない。
 
 #### ステップ 1-3: 構築のガード
 
 - **変更対象ファイル:** `internal/fixprguard/construction_test.go`
 - **作業内容:**
-  - [ ] `restrictedFields` に `commitLimit` を足す。所有する型は `Worktree`、参照してよいのは `NewWorktree` と `Worktree.commit` である（1.2 節）。
-  - [ ] `restrictedFieldOwners` に `Worktree` を足す。足さないと、`Worktree` の宣言の中の `commitLimit` そのものが検出される（1.1 節）。
-  - [ ] `TestRestrictedTypesBuiltByConstructors` の表に、`commitLimit` の行を足す。許す形（`Worktree` の宣言、`NewWorktree` の中の設定、`Worktree.commit` の中の読み取り）と、検出する形（ほかのメソッドでの読み取り、ほかの関数での書き込み、同じ名前のフィールドを持つ別の構造体）をそれぞれ少なくとも 1 行置く。
+  - [x] `restrictedFields` に `commitLimit` を足す。所有する型は `Worktree`、参照してよいのは `NewWorktree` と `Worktree.commit` である（1.2 節）。
+  - [x] `restrictedFieldOwners` に `Worktree` を足す。足さないと、`Worktree` の宣言の中の `commitLimit` そのものが検出される（1.1 節）。
+  - [x] `TestRestrictedTypesBuiltByConstructors` の表に、`commitLimit` の行を足す。許す形（`Worktree` の宣言、`NewWorktree` の中の設定、`Worktree.commit` の中の読み取り）と、検出する形（ほかのメソッドでの読み取り、ほかの関数での書き込み、同じ名前のフィールドを持つ別の構造体）をそれぞれ少なくとも 1 行置く。
 - **完了条件:** `package` という名前のサブテストが本番のファイルで通り、足した行がすべて通る。
 
 #### ステップ 1-4: 制限時間と時間切れのテスト
 
 - **変更対象ファイル:** `internal/fixprguard/worktree_flow_test.go`（`Push`・`PushReviewed` の範囲を確かめる部分は、準備を持つ `review_test.go` に分けてもよい。分けたときは、7 章の表に両方のテストを書く）
 - **作業内容:** 設計書 7.1 節の 4 つのテストを足す。エラーの種類は `errors.Is`・`errors.AsType` と `StopKind` で確かめ、`commit timed out` はエラーの文字列に含まれるかで確かめる（設計書 7.1 節「エラーの確かめ方」）。
-  - [ ] 制限時間の範囲（例: `TestGitCallTimeouts`）: 本物の `git` で成功する `Finish` の各呼び出しの残り時間を、ステップ 1-1 の補助で確かめる。`Begin`・`Inspect` は、`mustBaseline`・`mustInspect` を使わず、テストが自分で `newTestWorktree` で作った `Worktree` から呼び、同じ記録を確かめる。`Push`・`PushReviewed` も同じく確かめる。`CheckReviewState`・`WriteBeginRecord`・`Baseline` は、同じ `gitRaw` と走査の経路を通るので挙げない。記録した `git commit` がちょうど 1 回あること、`listRoute.Run` を通った記録が少なくとも 1 つあり 2 分の範囲にあることも確かめる。
-  - [ ] 時間切れで stage を取り消す（例: `TestFinishCommitTimeoutUndoesStage`）: `commitLimit` を短くした `Worktree` で、`git commit` を時間切れを起こす差し替え関数にする。差し替え関数の振る舞い（期限が長すぎれば待たずに失敗する、テスト側の上限で打ち切る）は設計書 7.1 節に従う。`ErrGitFailed` を返して `*GitStateError` を含まないこと、`StopKind` が `git-failed` であること、`git reset` が実行されて stage が取り消され、修正したファイルの内容が作業ツリーに残ること、`git commit` より後の呼び出しの残り時間が 2 分の範囲にあること、エラーの文字列が `commit timed out` を含むことを確かめる。
-  - [ ] 時間切れの間に状態が変わる（例: `TestFinishCommitTimeoutStateChanged`）: 差し替え関数が戻る前に `.git/config` を書き換える。`Parts` が `config` を含むこと、`StopKind` が `git-state-changed` であること、`git reset` が実行されず stage が残ること、エラーの文字列が `commit timed out` を含むことを確かめる。
-  - [ ] 時間切れの後の比較・`git reset` の失敗（例: `TestFinishCommitTimeoutUndoFailures`）: (1) commit より後の `git config --list` だけを `cmdrunner.ErrOutputTooLarge` を包むエラーにする場合、(2) `git reset` を失敗に差し替える場合の 2 つを、サブテストで確かめる。どちらも `StopKind` が `git-failed` であること、(1) では `git reset` が実行されないこと、(2) では `git reset` の失敗がエラーに含まれることを確かめる。
+  - [x] 制限時間の範囲（例: `TestGitCallTimeouts`）: 本物の `git` で成功する `Finish` の各呼び出しの残り時間を、ステップ 1-1 の補助で確かめる。`Begin`・`Inspect` は、`mustBaseline`・`mustInspect` を使わず、テストが自分で `newTestWorktree` で作った `Worktree` から呼び、同じ記録を確かめる。`Push`・`PushReviewed` も同じく確かめる。`CheckReviewState`・`WriteBeginRecord`・`Baseline` は、同じ `gitRaw` と走査の経路を通るので挙げない。記録した `git commit` がちょうど 1 回あること、`listRoute.Run` を通った記録が少なくとも 1 つあり 2 分の範囲にあることも確かめる。
+  - [x] 時間切れで stage を取り消す（例: `TestFinishCommitTimeoutUndoesStage`）: `commitLimit` を短くした `Worktree` で、`git commit` を時間切れを起こす差し替え関数にする。差し替え関数の振る舞い（期限が長すぎれば待たずに失敗する、テスト側の上限で打ち切る）は設計書 7.1 節に従う。`ErrGitFailed` を返して `*GitStateError` を含まないこと、`StopKind` が `git-failed` であること、`git reset` が実行されて stage が取り消され、修正したファイルの内容が作業ツリーに残ること、`git commit` より後の呼び出しの残り時間が 2 分の範囲にあること、エラーの文字列が `commit timed out` を含むことを確かめる。
+  - [x] 時間切れの間に状態が変わる（例: `TestFinishCommitTimeoutStateChanged`）: 差し替え関数が戻る前に `.git/config` を書き換える。`Parts` が `config` を含むこと、`StopKind` が `git-state-changed` であること、`git reset` が実行されず stage が残ること、エラーの文字列が `commit timed out` を含むことを確かめる。
+  - [x] 時間切れの後の比較・`git reset` の失敗（例: `TestFinishCommitTimeoutUndoFailures`）: (1) commit より後の `git config --list` だけを `cmdrunner.ErrOutputTooLarge` を包むエラーにする場合、(2) `git reset` を失敗に差し替える場合の 2 つを、サブテストで確かめる。どちらも `StopKind` が `git-failed` であること、(1) では `git reset` が実行されないこと、(2) では `git reset` の失敗がエラーに含まれることを確かめる。
 - AC-04 の診断が 1 行であることと終了コード `1` は、停止を出力に対応づける `cmd/fixprguard` の既存の処理（変えない）に任せ、既存の `cmd/fixprguard` のテストがグリーンゲートで確かめる（設計書 7.2 節）。
 - **完了条件:** 4 つのテストが通り、実時間で長く待たない（`go test -run` で数秒で終わる）。
 
@@ -115,15 +115,15 @@
 
 - **変更対象ファイル:** なし（一時的に壊して戻す）
 - **作業内容:**
-  - [ ] 設計書 7.5 節の 5 つの壊し方を 1 つずつ入れ、括弧内のテストが失敗することを確かめて戻す。
-  - [ ] 設計書 7.5 節が挙げていない次の壊し方も 1 つずつ入れ、名前を挙げたテストが失敗することを確かめて戻す。どう壊すかは実装の際に決める。
+  - [x] 設計書 7.5 節の 5 つの壊し方を 1 つずつ入れ、括弧内のテストが失敗することを確かめて戻す。
+  - [x] 設計書 7.5 節が挙げていない次の壊し方も 1 つずつ入れ、名前を挙げたテストが失敗することを確かめて戻す。どう壊すかは実装の際に決める。
     - 無視されるファイルの走査の制限時間が 2 分でなくなる（`TestGitCallTimeouts`）。
     - `undoStage` が、`CheckState` の `ErrGitFailed` の後も `git reset` に進む（`TestFinishCommitTimeoutUndoFailures` の (1)）。
     - `undoStage` が `git reset` の失敗を捨てる（`TestFinishCommitTimeoutUndoFailures` の (2)）。
     - stage の取り消しが作業ツリーの変更も捨てる（`TestFinishCommitTimeoutUndoesStage`）。
     - 時間切れの診断が `commit timed out` でなくなる（`TestFinishCommitTimeoutUndoesStage`・`TestFinishCommitTimeoutStateChanged`）。
     - `gitRaw` などほかのメソッドが `w.commitLimit` を読む（`TestRestrictedTypesBuiltByConstructors`）。
-  - [ ] 結果を、そのテストを足すコミットのメッセージに記録する。
+  - [x] 結果を、そのテストを足すコミットのメッセージに記録する。
 - **完了条件:** すべての壊し方で、名前を挙げたテストが失敗した記録がある。
 
 ### フェーズ 2: ガイドの更新
