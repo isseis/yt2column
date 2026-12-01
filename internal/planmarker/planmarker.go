@@ -26,7 +26,8 @@ const (
 var ErrInvalidTarget = errors.New("planmarker: invalid target")
 
 // Plan-text literals matching the Japanese implementation plans (CLAUDE.md,
-// "Go Idioms"). All Japanese literals for plan parsing live in this package.
+// "Go Idioms"). The plan-text literals of the shared reading live in this
+// package; the ones only internal/chief reads stay under its own exception.
 var (
 	markerHeadingSuffix = []byte(" 作成ポイント")
 	prStructureHeading  = []byte("PR 構成")

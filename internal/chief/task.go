@@ -23,8 +23,9 @@ import (
 // requirement, the old-value table, and the PR progress checkboxes are read by
 // internal/planmarker, the reading the decision tool uses, so the two read a
 // plan the same way. The Japanese literals below are the ones only this tool
-// reads (the auto-send and target-step fields and the steps) and must equal
-// the labels and line prefixes of the Japanese plans.
+// reads (the auto-send and target-step fields, the steps, and the issue line
+// of a requirements document) and must equal the labels and line prefixes of
+// the Japanese documents.
 
 // errTaskDocument reports a task document the tool cannot read by that
 // grammar. The caller treats the task as unreadable and never guesses.
@@ -326,7 +327,7 @@ type PlanPR struct {
 	Requirement RequirementReading
 	AutoSend    AutoSend
 	// Created and Merged are the PR's created and merged checkboxes
-	// (createdBox, mergedBox); for a plan without markers, its single-PR
+	// (planmarker.ReadCheckbox); for a plan without markers, its single-PR
 	// record.
 	Created bool
 	Merged  bool
@@ -392,7 +393,7 @@ func markerTarget(text string) (target string, ok bool) {
 
 // ParsePlan reads a plan: its Status, its PRs in order with their values and
 // progress, and its step checkboxes. Contract: a plan whose PRs cannot be told
-// apart (a repeated marker number, a marker heading the script does not
+// apart (a repeated marker number, a marker heading planmarker does not
 // accept, a progress checkbox missing or repeated) is rejected, never read
 // in part.
 func ParsePlan(doc []byte, old planmarker.OldValues) (Plan, error) {

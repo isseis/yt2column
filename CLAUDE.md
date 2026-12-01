@@ -1147,7 +1147,9 @@ Only the conventions a linter does not check are worth stating:
   and Japanese sample plans for tests live under `testdata/`, not as Go
   literals. Reason: the plan is a Japanese document, so the literal has to
   equal its text, as for a guard test. Boundary: `internal/decide` does not
-  carry Japanese literals; all plan-text literals live in `internal/planmarker`.
+  carry Japanese literals; the plan-text literals of the shared reading live in
+  `internal/planmarker`, and those only `chief` reads stay under the task
+  reader's exception below.
 - The same exception covers the chief tool's screen readers: a literal in a
   file of `internal/chief` whose name starts with `screen` (its tests
   included) that has to equal the fixed text an agent draws on its pane

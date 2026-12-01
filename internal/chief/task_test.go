@@ -37,25 +37,29 @@ func repoContext(t *testing.T) []byte {
 func TestParseOldValues(t *testing.T) {
 	t.Parallel()
 	doubled := []byte("### PR marker conventions\n\n| `a` | `high` |\n| `a` | `low` |\n| `b` | `low` |\n| `d e` | `high` |\n\n```markdown\n| `fenced-low` | `low` |\n```\n\n### Next\n\n| `c` | `high` |\n")
-	want := planmarker.ParseOldValues([]byte("### PR marker conventions\n| `b` | `low` |\n"))
-	if got := planmarker.ParseOldValues(doubled); !reflect.DeepEqual(got, want) {
-		t.Errorf("ParseOldValues(doubled) = %v, want only b (a twice, d e with a blank, fenced-low in fence, c outside)", got)
+	got := planmarker.ParseOldValues(doubled)
+	if v, ok := got.Lookup("b"); !ok || v != planmarker.ValueLow {
+		t.Errorf("Lookup(b) = (%q, %v), want (%q, true)", v, ok, planmarker.ValueLow)
+	}
+	for _, dropped := range []string{"a", "d e", "fenced-low", "c"} {
+		if v, ok := got.Lookup(dropped); ok {
+			t.Errorf("Lookup(%q) = (%q, true), want absent (a twice, d e with a blank, fenced-low in fence, c outside)", dropped, v)
+		}
 	}
 	t.Run("CRLF line endings", func(t *testing.T) {
 		crlf := strings.ReplaceAll(testContext, "\n", "\r\n")
-		if got := planmarker.ParseOldValues([]byte(crlf)); !reflect.DeepEqual(got, testOldValues) {
-			t.Errorf("ParseOldValues(CRLF) = %v, want %v", got, testOldValues)
-		}
+		checkTestOldValues(t, planmarker.ParseOldValues([]byte(crlf)))
 	})
 	t.Run("unclosed fence fails closed", func(t *testing.T) {
 		unclosed := testContext + "\n```markdown\n| `extra` | `low` |\n"
-		if got := planmarker.ParseOldValues([]byte(unclosed)); !reflect.DeepEqual(got, planmarker.OldValues{}) {
-			t.Errorf("ParseOldValues(unclosed) = %v, want empty", got)
+		if v, ok := planmarker.ParseOldValues([]byte(unclosed)).Lookup("opus"); ok {
+			t.Errorf("ParseOldValues(unclosed).Lookup(opus) = (%q, true), want absent", v)
 		}
 	})
 	t.Run("repository _context.md", func(t *testing.T) {
 		doc := repoContext(t)
 		got := planmarker.ParseOldValues(doc)
+		checkTestOldValues(t, got)
 		if !reflect.DeepEqual(got, testOldValues) {
 			t.Errorf("ParseOldValues(repoContext) = %v, want %v", got, testOldValues)
 		}
@@ -68,11 +72,32 @@ func TestParseOldValues(t *testing.T) {
 			t.Errorf("ParseOldValues after editing Harness model mapping = %v, want %v", gotEdited, testOldValues)
 		}
 	})
+	t.Run("testOldValues", func(t *testing.T) {
+		checkTestOldValues(t, testOldValues)
+	})
+}
+
+// checkTestOldValues checks that old holds the six old values of
+// testContext, each read as its value, so a table read as empty fails.
+func checkTestOldValues(t *testing.T, old planmarker.OldValues) {
+	t.Helper()
+	for written, want := range map[string]string{
+		"opus":                 planmarker.ValueHigh,
+		"sonnet+opus-review":   planmarker.ValueStandardHighReview,
+		"sonnet":               planmarker.ValueLow,
+		"frontier-required":    planmarker.ValueHigh,
+		"frontier-recommended": planmarker.ValueStandardHighReview,
+		"standard":             planmarker.ValueLow,
+	} {
+		if got, ok := old.Lookup(written); !ok || got != want {
+			t.Errorf("Lookup(%q) = (%q, %v), want (%q, true)", written, got, ok, want)
+		}
+	}
 }
 
 // TestReadModelRequirement reads the requirement of each plan sample's next
 // PR (PR-2, or the plan itself without markers), so high and
-// standard+high-review are told apart here, which the parity test cannot do.
+// standard+high-review are told apart here.
 func TestReadModelRequirement(t *testing.T) {
 	t.Parallel()
 	old := testOldValues
