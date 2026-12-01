@@ -101,7 +101,7 @@
 
 ### 1.3. 実装の際に決めたこと（2026-12-01）
 
-- **`doc-guard` が `internal/devguard` などを走らせることを、恒久のテストで守る:** 信頼の境界のガード（`fixprguard` の呼び出しの箇所、メンションの確かめ、判定のツールの呼び出しの形、ADR の記録）は `internal/devguard` へ移った。今の `TestMakeDocGuardTargets` は `DOC_GUARD_PKGS` に `./cmd/yt2column` があることだけを確かめるので、`./internal/devguard` などを `DOC_GUARD_PKGS` から外しても、どのテストも失敗しない。AC-34 の確かめは一度きりの `_checks/doc_guard_tests.sh` だけである。そこで、`internal/devguard` に新しいテストの関数 `TestDocGuardRunsDevGuards` を足し、`make -n doc-guard-ci` の `go test` のパッケージが `./internal/devguard`・`./internal/config`・`./internal/coveragecompare`・`./internal/llm/devfake` を含むことを確かめる。`TestMakeDocGuardTargets` の中身は変えない（AC-27）。PR-3 のレビューの指摘を受け、人がこの推奨のとおりに選んだ。ADR: なし（テストの置き方で、このタスクの中で閉じる）。
+- **`doc-guard` が `internal/devguard` などを走らせることを、恒久のテストで守る:** 信頼の境界のガード（`fixprguard` の呼び出しの箇所、メンションの確かめ、判定のツールの呼び出しの形、ADR の記録）は `internal/devguard` へ移った。今の `TestMakeDocGuardTargets` は `DOC_GUARD_PKGS` に `./cmd/yt2column` があることだけを確かめるので、`./internal/devguard` などを `DOC_GUARD_PKGS` から外しても、どのテストも失敗しない。AC-34 の確かめは一度きりの `_checks/doc_guard_tests.sh` だけである。そこで、`internal/devguard` に新しいテストの関数 `TestDocGuardRunsDevGuards` を足し、`make -n doc-guard-ci` の `go test` のパッケージが `./internal/devguard` を含むことを確かめる。`TestMakeDocGuardTargets` の中身は変えない（AC-27）。PR-3 のレビューの指摘を受け、人がこの推奨のとおりに選んだ。確かめるパッケージは、後に `./internal/devguard` だけに絞った。製品側と開発側をまたいで読むテストのパッケージ（`./internal/config`・`./internal/coveragecompare`・`./internal/llm/devfake`）を一覧に書いても、防げるのはその行を消すことだけで、それは `Makefile` の差分としてレビューで見える。起こりうる誤り（またいで読むテストを新しく書き、一覧に足し忘れる）は見つけられず、中身は PR-3 で足した一覧の写しになる。信頼の境界のガードを持つ `./internal/devguard` は、外れると文書だけの PR でガードが黙って止まるので、恒久のテストで守る。3 つのパッケージは、一度きりの `_checks/doc_guard_tests.sh` の `kept` が確かめる。人がこの推奨のとおりに選んだ。ADR: なし（テストの置き方で、このタスクの中で閉じる）。
 - **一時スクリプトは、チェックアウトした木が要るときだけ `git archive` で取り出す:** 承認した共通の定めは、merge-base の木を一時的な worktree に取り出すとしていた。しかし、エージェントの設定が `git worktree` を拒むので、チェックアウトした木が要るスクリプト（`doc_guard_tests.sh`）は、その木を `git archive` で一時的なディレクトリに取り出し、終わり方にかかわらず消す。git の読み取りだけで足りるスクリプト（`testmap`・`unchanged.sh`）は、木を取り出さない。取り出せないときに通ったと報告しないことは変わらない。PR-3 のクロスチェックの指摘を受け、人が決定の変更として承認した。ADR: なし（一時スクリプトの作り方で、このタスクの中で閉じる）。
 
 ## 2. 実装ステップ (Implementation Steps)
@@ -313,7 +313,7 @@
 - [x] `Makefile:129` の `doc-guard` の前のコメントを、設計書 3.10 の定め（文書ガードと、製品側と開発側をまたいで読むテスト）に改める。
 - [x] `testsplit.DevTestPackages` に `./internal/devguard` を加える。
 - [x] `TestPackageReferenceListsPackages` を、`_test.go` だけのパッケージも行が要るパッケージとして数えるように改め、`internal/devguard` の行を足す。
-- [x] `internal/devguard` に `TestDocGuardRunsDevGuards` を足し、`doc-guard` が `./internal/devguard`・`./internal/config`・`./internal/coveragecompare`・`./internal/llm/devfake` を走らせることを確かめる（1.3）。
+- [x] `internal/devguard` に `TestDocGuardRunsDevGuards` を足し、`doc-guard` が `./internal/devguard` を走らせることを確かめる（1.3）。
 
 **完了条件:** `make test`・`make lint`・`make doc-guard` が通る。
 
@@ -749,7 +749,7 @@
 | AC-31 | `TestProductDevMakeTargets`、`internal/devguard/product_dev_targets_test.go::TestProductDevMakeTargetsStopOnFailure` | test | ステップ 5-1 |
 | AC-32 | `TestProductDevMakeTargets`、`TestCIWorkflowGoTestJobs`、`TestCIRunsParseNorace` | test | ステップ 5-2・6-3 |
 | AC-33 | `TestProductDevMakeTargets`（4 つの項目があること）、項目の記述の PR のレビューでの読み取り | test・manual | ステップ 5-3 |
-| AC-34 | `_checks/doc_guard_tests.sh` の `kept`、`internal/devguard/makefile_test.go::TestDocGuardRunsDevGuards`（PR-3 で足したパッケージ） | static・test | ステップ 3-6・4-2・7-1 |
+| AC-34 | `_checks/doc_guard_tests.sh` の `kept`、`internal/devguard/makefile_test.go::TestDocGuardRunsDevGuards`（`./internal/devguard`） | static・test | ステップ 3-6・4-2・7-1 |
 | AC-35 | `internal/pipeline/pipeline_test.go::TestPackageReferenceListsPackages`（新しいパッケージの行）、名指す箇所の PR のレビューでの読み取り | test・manual | ステップ 1-5・2-4・3-6・3-7・4-2・7-2 |
 | AC-36 | `CLAUDE.md` の CI の説明の PR のレビューでの読み取り | manual | ステップ 6-5 |
 | AC-37 | `TestADRRecords`（ADR の状態と索引。PR-3 で `cmd/yt2column/adr_test.go` から `internal/devguard` へ移る）、決定の記述の PR のレビューでの読み取り | test・manual | 要件の PR で済み |
@@ -976,3 +976,4 @@
 - 2026-12-01 承認（isseis、#1250）
 - 2026-12-01 セッション中の再承認：doc-guard が internal/devguard などを走らせることを、新しいテスト TestDocGuardRunsDevGuards で守ることにした（isseis、#未記入）
 - 2026-12-01 セッション中の再承認：一時スクリプトは、チェックアウトした木が要るときだけ git archive で取り出すことにした（isseis、#未記入）
+- 2026-12-02 セッション中の再承認：TestDocGuardRunsDevGuards が確かめるパッケージを internal/devguard だけに絞った（isseis、#未記入）

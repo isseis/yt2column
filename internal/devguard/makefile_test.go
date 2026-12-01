@@ -62,23 +62,19 @@ func TestPreCommitGoTestMatchesMakeTest(t *testing.T) {
 }
 
 // TestDocGuardRunsDevGuards checks that make doc-guard-ci, which CI runs on
-// every pull request, runs the packages whose tests must run on every pull
-// request: this package, which holds the trust-boundary guards (the
-// fixprguard call sites, the mention checks, the decision tool's call form,
-// the ADR records), and the packages whose tests read files across the
-// product and development sides. TestMakeDocGuardTargets checks that
-// doc-guard runs the same packages.
+// every pull request, runs this package, which holds the trust-boundary
+// guards (the fixprguard call sites, the mention checks, the decision tool's
+// call form, the ADR records): without it, a pull request that changes only
+// documents would run none of them, and nothing would fail.
+// TestMakeDocGuardTargets checks that doc-guard runs the same packages.
 func TestDocGuardRunsDevGuards(t *testing.T) {
 	t.Parallel()
 	calls := goTestCalls(t, makeDryRun(t, "doc-guard-ci"), "doc-guard-ci")
 	if len(calls) != 1 {
 		t.Fatalf("make -n doc-guard-ci runs %d go test commands, want one", len(calls))
 	}
-	_, packages := splitGoTestArgs(calls[0].args)
-	for _, want := range []string{"./internal/devguard", "./internal/config", "./internal/coveragecompare", "./internal/llm/devfake"} {
-		if !slices.Contains(packages, want) {
-			t.Errorf("make doc-guard-ci go test packages %q do not include %s", packages, want)
-		}
+	if _, packages := splitGoTestArgs(calls[0].args); !slices.Contains(packages, "./internal/devguard") {
+		t.Errorf("make doc-guard-ci go test packages %q do not include ./internal/devguard", packages)
 	}
 }
 
