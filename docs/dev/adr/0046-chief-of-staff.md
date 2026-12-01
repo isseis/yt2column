@@ -16,7 +16,7 @@
 
 Herdr はリポジトリの外の道具で、chief はその CLI の出力に依る。OpenCode はコマンドでモデルを切り替えられず、質問を示しても Herdr に `blocked` と報告されない。
 
-**決めることと選択肢：** 0143 では、chief が人のレビューの指摘への対応（`/fixpr`）も送るために、次の 8 つを決める必要があった。それより前の決定の論点は、この形では記録していない。
+**決めることと選択肢：** 0143 では、chief が人のレビューの指摘への対応（`/fixpr`）も送るために、次の 9 つを決める必要があった。それより前の決定の論点は、この形では記録していない。
 
 1.  **振り分けの形：** `/fixpr` を PR の区分で振り分けて送るか、PR を作ったコマンドに既存の PR の指摘に対応するモードを足すか。
 2.  **区分を読む場所：** 区分を PR の差分と計画書の記録から読むか、PR のタイトルや説明から読むか。実装モデル要件の値を `origin/main` の計画書から読むか、PR の head の計画書から読むか。どの PR マーカーの値を読むかを PR の head の木に任せるか、`origin/main` の次の PR マーカーに限るか。PR の head の木を手元の worktree から読むか、head のブランチを fetch して読むか。
@@ -26,6 +26,7 @@ Herdr はリポジトリの外の道具で、chief はその CLI の出力に依
 6.  **Claude Code の pane に送るとき：** 人が選んで送る `/mergemain` と同じく `/clear` してから送るか、会話を残したまま送るか。
 7.  **送った後の読み取り：** 作業中のコマンドの読み取りに `/fixpr` を加えるか。`/fixpr` の報告も読むか。
 8.  **区分の判定の置き場所：** 区分の判定を、chief と `/fixpr` の案内が共有する Go のパッケージ 1 か所に置くか、chief の中に置き、`/fixpr` の案内は手順の文書に書いてエージェントにたどらせるか。
+9.  **送る `/fixpr` のガードを定める手順の文書：** pane のエージェントは PR のブランチの `fixpr.md` を読んで実行する。chief が送る `/fixpr` のガードを、そのブランチの定義に任せるか、ブランチの定義が `origin/main` と同じときだけ送るか。同じときだけ送るなら、どのファイルを比べるか。
 
 ## 決定
 
@@ -277,8 +278,13 @@ chief は人の代わりに判断せず、人が選んだ答えと決まった�
 
 ### 3. 区分の判定を、chief と判定のツールが共有する Go のパッケージ 1 か所に置く（論点 8）
 
--   **選んだもの：** PR の振り分けの区分を決める規則は、Go のパッケージ `internal/fixprroute` だけが持つ。chief はこれを直接呼ぶ。`/fixpr` を直接実行したときの案内（[ADR-0042](0042-implementation-model-tiers.md) の決定 3）は、`origin/main` から呼び出しのたびに build する判定のツール `decide` のサブコマンドとしてこれを呼び、区分と送り先の表の行の名前を受け取って、その行のエージェントとモデルを示す。1 回の判定は、判定の初めに解いた worktree の `HEAD` と `origin/main` の 2 つのコミット ID の上で行い、その判定で読む計画書・旧値の表・送り先の表は、同じ `origin/main` のコミットから読む。仕様は [0143 設計書](../../tasks/0143_fixpr_routing/02_architecture.md) の 3.1 と 3.3 にある。
--   **理由：** chief の区分と案内の区分が食い違うと、人が案内を見て選んだセッションと、chief の送り先が変わる。決定的な判定をテストのある Go の道具の 1 か所に置けば（[ADR-0014](0014-deterministic-checks-in-go.md)）、両者が同じ規則で判定することをテストで守れる。`decide` を通すのは、`decide` が `origin/main` から build されるので、`/fixpr` を走らせるブランチの版によらず `main` の規則で判定できるためである。1 回の判定を 2 つのコミット ID の上で閉じるのは、判定の途中で `origin/main` が進んだときに、ある版の計画書と別の版の送り先の表を組み合わせないためである（[0143 設計書](../../tasks/0143_fixpr_routing/02_architecture.md)「設計の際に決めたこと（2026-12-01）」）。
+-   **選んだもの：** PR の振り分けの区分を決める規則と、そのための git の読み取りは、Go のパッケージ `internal/fixprroute` だけが持つ。chief はこれを直接呼ぶ。`/fixpr` を直接実行したときの案内（[ADR-0042](0042-implementation-model-tiers.md) の決定 3）は、`origin/main` から呼び出しのたびにビルドする判定のツール `decide` のサブコマンドとしてこれを呼び、区分と送り先の表の行の名前を受け取って、その行のエージェントとモデルを示す。1 回の判定は、判定の初めに解いた worktree の `HEAD` と `origin/main` の 2 つのコミット ID の上で行い、その判定で読む計画書・旧値の表・送り先の表は、同じ `origin/main` のコミットから読む。仕様は [0143 設計書](../../tasks/0143_fixpr_routing/02_architecture.md) の 3.1 と 3.3 にある。
+-   **理由：** chief の区分と案内の区分が食い違うと、案内を見て人が選んだセッションと、chief の送り先が一致しなくなる。決定的な判定をテストのある Go の道具の 1 か所に置けば（[ADR-0014](0014-deterministic-checks-in-go.md)）、同じコミットの chief と案内が同じ規則で判定することをテストで守れる。インストール済みの chief が古いと、`origin/main` からビルドする案内と規則が食い違いうるので、区分の規則を変える PR は chief のプロトコル番号を上げ、古い chief を新しい定義の呼び出しで拒ませる。`decide` を通すのは、`decide` が `origin/main` からビルドされるので、`/fixpr` を走らせるブランチの版によらず `main` の規則で判定できるためである。1 回の判定を 2 つのコミット ID の上で閉じるのは、判定の途中で `origin/main` が進んだときに、ある版の計画書と別の版の送り先の表を組み合わせないためである（[0143 設計書](../../tasks/0143_fixpr_routing/02_architecture.md)「設計の際に決めたこと（2026-12-01）」）。
+
+### 4. chief が送る `/fixpr` は、PR の head の `fixpr.md` と `runpr.md` が `origin/main` と同じときだけ示して送る（論点 9）
+
+-   **選んだもの：** chief は、PR の head のコミットの `.claude/commands/fixpr.md` と `.claude/commands/runpr.md` が、それぞれ `origin/main` の同じパスのファイルとバイト列まで一致するときだけ `/fixpr` を示し、送る直前にも確かめ直す。違うか読めなければ、人に理由と対処を示して送らない。`/fixpr` のガードが読む `_context.md` の表（PR reviewers と Rejected mentions）は、ブランチではなく `origin/main` から読むので、`_context.md` は比べない。ガードを足す PR は、chief が `/fixpr` を送る PR より先にマージする。仕様は [0143 設計書](../../tasks/0143_fixpr_routing/02_architecture.md) の 3.6.3 と 3.9.2 にある。
+-   **理由：** pane のエージェントは worktree（PR のブランチ）の `fixpr.md` を読んで実行するので、ガードを足す前のブランチや、`fixpr.md` か、それが参照する `runpr.md` の確かめの手順を書き換えたブランチに送ると、chief が送る `/fixpr` がガードのない経路になるためである。人が選んで送る `/mergemain` が、ブランチの `mergemain.md` が `origin/main` と同じときだけ送るのと同じ形である。`_context.md` を比べないのは、`_context.md` を変える PR でも chief から送れるようにするためである（[0143 設計書](../../tasks/0143_fixpr_routing/02_architecture.md)「設計の際に決めたこと（2026-12-01）」）。
 
 ## 採らなかった案
 
@@ -587,6 +593,13 @@ chief は人の代わりに判断せず、人が選んだ答えと決まった�
 -   chief の中だけで区分を判定し、`/fixpr` の案内は `fixpr.md` に書いた手順をエージェントにたどらせる。
     -   理由：作る量は少ないが、2 つの判定が食い違いうるうえ、決定的な判定をエージェントに任せることになる（[0143 設計書](../../tasks/0143_fixpr_routing/02_architecture.md)「設計の際に決めたこと（2026-12-01）」）。
 
+### 送る `/fixpr` のガードの定義（決定 4）
+
+-   `fixpr.md` と `runpr.md` に加えて、`_context.md` も `origin/main` と同じことを条件にする。
+    -   理由：`_context.md` を変える PR では chief から `/fixpr` を送れなくなる。ガードが読む表は `origin/main` から読めば足りる（[0143 設計書](../../tasks/0143_fixpr_routing/02_architecture.md)「設計の際に決めたこと（2026-12-01）」）。
+-   定義を比べず、ブランチの定義でガードが外れる危険を受け入れる。
+    -   理由：要件書が退けた、ガードのない経路が残る（同上）。
+
 ## 結果
 
 自動の進行は chief のセッションの間だけで、chief は Herdr・Claude Code・OpenCode の出力の形に依るので、それらが変わると直すかサンプルを採り直すまで止まる。同じ利用者のプロセスが書ける記録が偽られる危険は、人の選択と確かめ直しを条件に受け入れる。
@@ -690,4 +703,4 @@ chief は人の代わりに判断せず、人が選んだ答えと決まった�
 - 2026-11-27 `/mergemain` の `make ext-install` を確認なしに走らせるために `.claude/settings.json` の規則を足さず、chief が送る pane の auto mode の判定に任せることにした。拒まれたときと失敗したときは、別の道で依存を入れずに戻して止まる。判定が許すことは実装の PR で実地に確かめる（[0130 設計書](../../tasks/0130_mergemain_ext_install/02_architecture.md)「設計の際に決めたこと（2026-11-27）」）
 - 2026-11-28 `/mergemain` の `make ext-install` を auto mode の判定が確認なしに許すことを、実装の PR で実地に確かめた。新しい auto mode の pane で 1 回試み、確認なしに走って `make ext-check` まで通った。default のモードで人が確認を断ると、エージェントの番が終わり、次の入力の後に戻して「検査の準備がない」で止まった（[0130 実装計画書](../../tasks/0130_mergemain_ext_install/03_implementation_plan.md)「9.2. 記録」）
 - 2026-12-01 chief が送る入力に `/fixpr` を加え、その送り先を PR の振り分けの区分ごとに送り先の表に置くことにした。区分は、手元の worktree にある PR の差分と、計画書の記録から決め、実装モデル要件の値と PR マーカーは `origin/main` から読む。値が読めない PR、値がない PR、PR マーカーとの結びつけが合わない PR、タスクに属さない PR は Opus に送る。`/fixpr` は、未解決のスレッドがあるレビュー待ちの PR に限って人に示し、人が選んだときだけ送る。そのために、レビューのスレッドが解決済みかどうかだけを読む。Claude Code の pane には `/clear` してから送り、作業中のコマンドの読み取りに `/fixpr` を加える（[0143 要件定義書](../../tasks/0143_fixpr_routing/01_requirements.md)「要件定義の際に決めたこと（2026-12-01）」）
-- 2026-12-01 `/fixpr` の区分の判定を、chief と判定のツール `decide` が共有する Go のパッケージ `internal/fixprroute` 1 か所に置き、`/fixpr` を直接実行したときの案内は `decide` のサブコマンドとしてそれを呼ぶことにした。1 回の判定は、worktree の `HEAD` と `origin/main` の 2 つのコミット ID の上で行う（[0143 設計書](../../tasks/0143_fixpr_routing/02_architecture.md)「設計の際に決めたこと（2026-12-01）」）
+- 2026-12-01 `/fixpr` の区分の判定を、chief と判定のツール `decide` が共有する Go のパッケージ `internal/fixprroute` 1 か所に置き、`/fixpr` を直接実行したときの案内は `decide` のサブコマンドとしてそれを呼ぶことにした。1 回の判定は、worktree の `HEAD` と `origin/main` の 2 つのコミット ID の上で行う。chief が送る `/fixpr` は、PR の head の `fixpr.md` と `runpr.md` が `origin/main` と同じときだけ示して送り、ガードが読む `_context.md` の表は `origin/main` から読むことにした（[0143 設計書](../../tasks/0143_fixpr_routing/02_architecture.md)「設計の際に決めたこと（2026-12-01）」）
