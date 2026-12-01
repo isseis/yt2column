@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-11-30 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-01 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -385,3 +385,7 @@ issue #1208 は、`5bba819a` で `go test -tags test -race -count=1 ./...` を�
 -   **ケースの前提の検査:** ケースが何も確かめていない状態（準備が期待した状態にない、など）を失敗にする検査。今のテストでは、メッセージに `checks nothing` を含む `t.Fatal`・`t.Fatalf`・`t.Error`・`t.Errorf` の呼び出しが当たる。
 -   **BASE・AFTER:** F-002 の「比べる組」で定める、比べる 2 つのコミット。
 -   (用語は `docs/translation_glossary.md` と統一する)
+
+## 変更履歴
+
+- 2026-12-01 承認（isseis、#1248）
