@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-01 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-01 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 実装の概要 (Implementation Overview)
@@ -235,3 +235,7 @@ Diff record (AC-05):
 1. 本計画書の PR をレビューし、`/runpr` で承認してマージする。
 2. マージの後、`/runplan 0144` でフェーズ 1・2 を実装し、実装の PR を開く。
 3. 実装の PR のマージの後、利用者が最新の `main` から `make install-fixprguard` で再インストールする（設計書 8 章）。
+
+## 変更履歴
+
+- 2026-12-01 承認（isseis、#1267）
