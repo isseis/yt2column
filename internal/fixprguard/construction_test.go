@@ -60,8 +60,9 @@ var restrictedFields = map[string]restrictedField{
 		},
 	},
 	// commitLimit is the bound of finish's git commit: NewWorktree sets it
-	// and Worktree.commit reads it, so no other production code can pick the
-	// long bound for another git call.
+	// and Worktree.commit reads it, so no other production code refers to
+	// the field. Passing another duration to gitWithin is not detected; the
+	// flow test of the git call bounds covers the calls it runs.
 	"commitLimit": {
 		typeName: "Worktree",
 		accessors: map[string]struct{}{
