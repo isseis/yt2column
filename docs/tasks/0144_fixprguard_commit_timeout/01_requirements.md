@@ -94,7 +94,7 @@ PR #1251（タスク 0137 の PR-3）の `/fixpr` の Phase 4 で、`fixprguard 
 - **AC-06**: [fixprguard_guide.md](../../dev/guides/fixprguard_guide.md) の `finish` の節および関連する説明に、次の 3 点が実装と一致する形で記載されている。
   1. `finish` が実行する `make` の各ターゲットと `git commit` の制限時間が、それぞれ 30 分であること（`git commit` は pre-commit フックを実行するため専用の 30 分であること）。
   2. `finish` の `git commit` 以外の `git` 呼び出しの制限時間が 2 分であること。
-  3. `finish` の `git commit` が制限時間を超えたときの扱い。git の状態が基準値と一致していれば `git-failed`（標準エラーの診断は `commit timed out`）で止まってステージを取り消し、作業ツリーの変更を残すこと。一方、基準値との比較で一致しなかった場合（`git-state-changed`）や比較自体が失敗した場合（`git-failed`）は、ステージを取り消さないこと。
+  3. `finish` の `git commit` が制限時間を超えたときの扱い。git の状態が基準値と一致し `git reset` が成功すれば `git-failed`（標準エラーの診断は `commit timed out`）で止まってステージを取り消し、作業ツリーの変更を残すこと（`git reset` が失敗した場合も `git-failed` で止まること）。一方、基準値との比較で一致しなかった場合（`git-state-changed`）や比較自体が失敗した場合（`git-failed`）は、ステージを取り消さないこと。
 
 ### 3.2. 信頼できない入力の境界 (Untrusted Input Boundaries)
 
