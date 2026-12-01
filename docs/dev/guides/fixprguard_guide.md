@@ -191,7 +191,7 @@ fixprguard finish --protocol 9 --baseline 'v3....' --judged-set '<judgedSet>' --
 5. `git` が commit を作り `HEAD` を進めた後で、時間切れや post-commit フックなどによって止められることがある。3 項の比較は `HEAD` を比べないので、`git reset` が成功して作業ツリーが変更のない状態に見えても、検証されていない commit が残っていることがある。`commit timed out` で止まった後も、commit が残っていないことを確かめる。`finish` が外から止められた場合（呼び出し元の制限時間など）も同じで、`git commit` とフックのプロセスが残って動き続け、後から commit を作ることがある。まずそれらのプロセスが終わったことを確かめ、そのうえで stage が残っていないことと、`finish` が commit を作っていないことを確かめる。
    - commit を作ったかどうかは、`/fixpr` が停止の後にするのと同じく、`HEAD` を基準値の commit と比べ、最新の commit の件名をラウンドの件名と比べて見分ける。`HEAD` が基準値の commit と異なれば、件名が一致しなくても commit が作られたものとして扱う。`commit-msg` フックが件名を書き換えることがあるからである。件名が一致しないときは、取り消す前に commit の中身を確かめる。リモートのブランチより先に進んだ commit の数では見分けない。上流のブランチがないと数が出ず、push していない正当な commit も数に入るからである。
    - 基準値の commit は `begin` を実行した時点の `HEAD` で、`git reflog` で確かめる。`HEAD^` には頼らない。commit が作られていなければ、`HEAD^` は正当な commit を指し、フックが commit を足していれば、別の commit を指すからである。
-   - 残っていれば、`git reset --mixed <基準値の commit>` で取り消す。`--mixed` は commit と stage を取り消して作業ツリーの変更を残す。`--keep`・`--merge` は作業ツリーを基準値に戻して修正を捨て、`--soft` は stage を残し、`--hard` はすべてを捨てるので、ほかのモードは使わない。取り消した後は、作業ツリーの変更を残したまま、`begin` からやり直す。
+   - 残っていれば、`git reset --mixed <基準値の commit>` で取り消す。`--mixed` は commit と stage を取り消して作業ツリーの変更を残す。`--keep`・`--merge` は作業ツリーを基準値に戻して修正を捨て、`--soft` は stage を残し、`--hard` はすべてを捨てるので、ほかのモードは使わない。取り消した後は、修正が作業ツリーに残り、次の `begin` は `dirty-work-tree` で止まる。修正を調べて捨てるか commit してからやり直す（8 章の `git-failed` の行と同じ）。
 
 ### `push --baseline TOKEN --commit SHA`
 
