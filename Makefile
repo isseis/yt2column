@@ -106,7 +106,7 @@ test-ci:
 # with make test's first go test command's flags, so they share Go's build
 # cache and test result cache, and the CI targets run with the flags of the CI
 # jobs of the same side. The list of a side is the one the CI job of that side
-# runs, so a local run covers what CI covers. make test and make test-ci are
+# is to run, so a local run covers what that job covers. make test and make test-ci are
 # unchanged and run every package.
 #
 # Usage: $(call run_side_tests,product|dev,<go test flags>)
