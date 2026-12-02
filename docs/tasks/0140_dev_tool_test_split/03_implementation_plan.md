@@ -782,7 +782,7 @@
     PASS always_jobs
     PASS make_test
     ```
-  - **PR-5:** merge-base `892c07672bed947274e7377ac360e99ebe1f3131`、head `e61a970e9eba999bac88731fa60d7a50c3d48805`、終了コード `0`。
+  - **PR-5:** merge-base `892c07672bed947274e7377ac360e99ebe1f3131`、head `5d767e66fcf61e8cf7467cfec0745b239347e1db`、終了コード `0`。
 
     ```text
     PASS ext_job
@@ -821,11 +821,11 @@
     PASS kept
     doc-guard tests: 843 at the merge-base, 843 at the head
     ```
-  - **PR-5:** `kept`、merge-base `892c07672bed947274e7377ac360e99ebe1f3131`、head `e61a970e9eba999bac88731fa60d7a50c3d48805`、終了コード `0`。
+  - **PR-5:** `kept`、merge-base `892c07672bed947274e7377ac360e99ebe1f3131`、head `5d767e66fcf61e8cf7467cfec0745b239347e1db`、終了コード `0`。
 
     ```text
     PASS kept
-    doc-guard tests: 843 at the merge-base, 850 at the head
+    doc-guard tests: 843 at the merge-base, 847 at the head
     ```
 
 ### 一時スクリプト記録（`docs/tasks/0140_dev_tool_test_split/_checks/`）
@@ -877,7 +877,7 @@
 - **実行の記録:**
   - **PR-3:** `kept` を `535eb6dd1d29afa6c02d03f0424b155275f1d69d` で走らせ、通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-26 にある。
   - **PR-4:** `kept` を `012ff10ad5f4b776fc145f33193e8fda174580d8` で走らせ、通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-26 にある。
-  - **PR-5:** `kept` を `e61a970e9eba999bac88731fa60d7a50c3d48805` で走らせ、通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-26 にある。
+  - **PR-5:** `kept` を `5d767e66fcf61e8cf7467cfec0745b239347e1db` で走らせ、通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-26 にある。
 
 **3. `_checks/unchanged.sh`**
 
@@ -896,7 +896,7 @@
 - **実行の記録:**
   - **PR-3:** `535eb6dd1d29afa6c02d03f0424b155275f1d69d` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-10・AC-14・AC-18・AC-30 にある。
   - **PR-4:** `012ff10ad5f4b776fc145f33193e8fda174580d8` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-10・AC-14・AC-18・AC-30 にある。
-  - **PR-5:** `e61a970e9eba999bac88731fa60d7a50c3d48805` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-10・AC-14・AC-18・AC-30 にある。
+  - **PR-5:** `5d767e66fcf61e8cf7467cfec0745b239347e1db` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-10・AC-14・AC-18・AC-30 にある。
 
 **4. `_checks/ciskipdecl/main.go`**
 
