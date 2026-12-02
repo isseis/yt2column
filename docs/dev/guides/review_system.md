@@ -89,15 +89,15 @@ flowchart TD
     README -->|"はい"| TR
     README -->|"いいえ"| CP
     TR --> CP
-    CP -->|"ない"| REM1
-    CP -->|"ある"| GUARD
+    CP -->|"ないか、未確認の<br>マージコミットがある"| REM1
+    CP -->|"あり、未確認の<br>マージコミットもない"| GUARD
     REM1 -->|"README の同期を確かめ直す"| GUARD
     GUARD --> UNREV
     UNREV -->|"ある"| CLI2
     UNREV -->|"ない"| PP
     CLI2 --> PP
-    PP -->|"ない"| REM2
-    PP -->|"ある"| PR
+    PP -->|"ないか、未確認の<br>マージコミットがある"| REM2
+    PP -->|"あり、未確認の<br>マージコミットもない"| PR
     REM2 --> RECHK["README の同期・文書のガード・<br>記録の最後の確かめ"]
     RECHK --> PR
 
@@ -170,8 +170,8 @@ flowchart TD
     REC --> NEXT
     NEXT -->|"同じ PR のフェーズグループ"| START
     NEXT -->|"PR のチェックポイント"| CP
-    CP -->|"ない"| REM1
-    CP -->|"ある"| GG
+    CP -->|"ないか、未確認の<br>マージコミットがある"| REM1
+    CP -->|"あり、未確認の<br>マージコミットもない"| GG
     REM1 --> GG
     GG --> B1
     B1 -->|"ある"| BCLI
@@ -189,8 +189,8 @@ flowchart TD
     UNREV -->|"ある"| CLI3
     UNREV -->|"ない"| PP
     CLI3 --> PP
-    PP -->|"ない"| REM2
-    PP -->|"ある"| PR
+    PP -->|"ないか、未確認の<br>マージコミットがある"| REM2
+    PP -->|"あり、未確認の<br>マージコミットもない"| PR
     REM2 -->|"救済のレビューの後"| REDO2["上位モデルのレビューを<br>決め直し、要れば走らせる"]
     REDO2 --> RECHK["README の同期・グリーンゲート・<br>記録の最後の確かめ"]
     RECHK --> PR
@@ -380,13 +380,13 @@ flowchart TD
 | チェックポイントと push の直前（[cross-check-review.md](../../../.claude/commands/_lib/cross-check-review.md)） | 確かめていないマージコミット | 上位モデルのワーカー（merge check） | マージで入った食い違いや古い参照 | 記録は有効で、確かめていないマージコミットだけが残るとき | `high` | ローカル。ハーネスの利用枠（Antigravity では Gemini の利用枠。OpenCode ではなし（役割が走らない）） |
 | 救済のレビューが何かを直した後（[local-cli-review.md](../../../.claude/commands/_lib/local-cli-review.md)） | 救済のレビューの修正 | CodeRabbit CLI | CodeRabbit の観点 | 救済のレビューが修正のコミットを作ったとき | CodeRabbit | ローカル。CodeRabbit CLI の割り当て |
 | 文書のガードかグリーンゲートの後、push の直前の確かめの前（[task-pr-handoff.md](../../../.claude/commands/_lib/task-pr-handoff.md)） | ローカルの CLI が見ていないコミット | CodeRabbit CLI | CodeRabbit の観点 | 判定のツールが、見ていないコミットがあるとしたとき | CodeRabbit | ローカル。CodeRabbit CLI の割り当て |
-| `README.md` の同期で英語版を訳した後（[mktrans.md](../../../.claude/commands/mktrans.md)） | `README.en.md` の訳 | サブエージェント | 抜け、原文にない付け足し、誤訳、用語の不統一、読みやすさ | `README.md` が変わり、同期の確かめが落ちたとき。共通の引き渡しのほか、`/runplan`・`/runpr`（単独の変更）・`/fixpr`・`/crosscheck` も同じ下位の手順として走らせる | セッションのモデル | ローカル。ハーネスの利用枠（Antigravity では、セッションで選んだモデルの提供元の利用枠） |
+| `README.md` の同期で英語版を訳した後（[mktrans.md](../../../.claude/commands/mktrans.md)） | `README.en.md` の訳 | サブエージェント | 抜け、原文にない付け足し、誤訳、用語の不統一、読みやすさ | `README.md` が変わり、同期の確かめが落ちたとき。共通の引き渡しのほか、`/runplan`・`/runpr`（単独の変更）・`/fixpr`・`/crosscheck` も同じ下位の手順として走らせる | セッションのモデル | ローカル（`/runpr`・`/fixpr` の中で走るときは PR 作成後）。ハーネスの利用枠（Antigravity では、セッションで選んだモデルの提供元の利用枠） |
 
 ### 2.4. `/runpr`（`/fixpr` を含む）
 
 | タイミング | 対象 | 実施者 | 観点 | 走る条件 | 系統 | 消費する利用枠 |
 |---|---|---|---|---|---|---|
-| PR を開いた後、`/runpr` を走らせる前と、マージの質問（[runpr.md](../../../.claude/commands/runpr.md)） | PR 全体 | 人 | 中身の判断、文書の承認、マージの可否、手動の PR レビューを頼むか | 毎 PR | 人 | PR 作成後。なし（人） |
+| 作成コマンドが開いた PR では `/runpr` を走らせる前、どの PR でもマージの質問（[runpr.md](../../../.claude/commands/runpr.md)） | PR 全体 | 人 | 中身の判断、文書の承認、マージの可否、手動の PR レビューを頼むか | 毎 PR | 人 | PR 作成後。なし（人） |
 | `/runpr` が PR を作る前（[runpr.md](../../../.claude/commands/runpr.md)） | ブランチ全体 | CodeRabbit CLI | CodeRabbit の観点 | PR のない単独の変更で、チェックアウトしているブランチのとき | CodeRabbit | ローカル。CodeRabbit CLI の割り当て |
 | 上のレビューの後、PR を作る前（[task-pr-handoff.md](../../../.claude/commands/_lib/task-pr-handoff.md)） | ローカルの CLI が見ていないコミット | CodeRabbit CLI | CodeRabbit の観点 | 上と同じ単独の変更で、判定のツールが、見ていないコミットがあるとしたとき | CodeRabbit | ローカル。CodeRabbit CLI の割り当て |
 | `/fixpr` のラウンドが修正を push した後（[fixpr.md](../../../.claude/commands/fixpr.md)） | そのラウンドの修正のコミット | CodeRabbit CLI | CodeRabbit の観点 | ラウンドがコミットを作ったとき | CodeRabbit | PR 作成後。CodeRabbit CLI の割り当て |
