@@ -412,11 +412,11 @@
 
 **変更するファイル:** `Makefile`
 
-- [ ] `test-product`・`test-dev`・`test-product-ci`・`test-dev-ci` を、設計書 3.8 のとおりに足す。
-  - `testsplit` のビルドは、`make coverage-compare` と同じ形（`COVERAGE_COMPARE_GOENV`、一時的なディレクトリ、どの終わり方でも片付ける）で行う。
-  - `go` は `$(GOCMD)` と `$(GOTEST)` で呼ぶ。テストが偽のコマンドに替えられるようにするためである。
-- [ ] 一覧を受けた変数が空のときも、`go test` を走らせずに `0` 以外で終わる。
-- [ ] `test` と `test-ci` のレシピは変えない（AC-30）。
+- [x] `test-product`・`test-dev`・`test-product-ci`・`test-dev-ci` を、設計書 3.8 のとおりに足す。
+  - 4 つのレシピは、どれも次の 2 行で始まる。`testsplit` を `build/testsplit` へビルドする行（`COVERAGE_COMPARE_GOENV`）と、`build/testsplit run <side> -- <フラグ>` を走らせる行である。`test-product` だけは、その後に `$(MAKE) test-parse-norace` の行がある。
+  - `go` のビルドは `$(GOCMD)` で呼ぶ。テストが偽のコマンドに替えられるようにするためである。出力先は、`TESTSPLIT` の変数で替えられる。
+- [x] `testsplit run` を、設計書 3.4 のとおりに `cmd/testsplit` に足す。一覧の取得と空の一覧の拒否、シグナルの後の拒否、`go test` への置き換え（環境は加工しない）を行う。
+- [x] `test` と `test-ci` のレシピは変えない（AC-30）。
 
 **完了条件:** ステップ 5-2 のテストが通る。
 
@@ -424,15 +424,15 @@
 
 **変更するファイル:** `internal/devguard/product_dev_targets_test.go`（新規）
 
-- [ ] `TestProductDevMakeTargets` を足す。`internal/doctestutil` に置いた `makeDryRun` と `firstGoTestArguments` で、次のことを確かめる。
-  - 4 つのターゲットの `go test` の引数が、設計書 3.8 の表のフラグを持つこと
-  - 手元用のフラグが、`make test` の 1 つ目の `go test` と同じであること
-  - パッケージの一覧に `testsplit packages <product|dev>` の出力を使うこと
-  - `CLAUDE.md` の「Test Commands」に、4 つのターゲットの項目があること
-- [ ] `TestProductDevMakeTargetsStopOnFailure` を足す。`recipeStub`（ステップ 3-5 で移したもの）で、次の 3 つのそれぞれで `go test` が走らずに `0` 以外で終わり、一時的なディレクトリが残らないことを確かめる。
-  - `testsplit` のビルドが失敗する
-  - `packages` が `1` で終わる
-  - `packages` が何も出さずに `0` で終わる
+- [x] `TestProductDevMakeTargets` を足す。`CLAUDE.md` の「Test Commands」に、4 つのターゲットの項目があることを確かめる。
+- [x] `TestProductDevMakeTargetsRunTestsplit` を足す。偽の `go` と代わりの `testsplit` で 4 つのターゲットを走らせ、`testsplit` に `run <product|dev> -- <フラグ>` を渡すこと（フラグは設計書 3.8 の表のとおりで、手元用は `make test` の 1 つ目の `go test` と同じ）、ビルドが固定した環境で `./cmd/testsplit` を `TESTSPLIT` へ出すこと、`go test` の回数（`test-product` の `make test-parse-norace` の 1 回だけ）を確かめる。出力先を一時的なディレクトリへ替えるのは、`build/` に偽のツールを置くと、次の本物のビルドが断るためである。
+- [x] `TestProductDevMakeTargetsStopOnFailure` を足す。ビルドの失敗と、`testsplit` が `1` で終わる場合のそれぞれで、ターゲットが `0` 以外で終わり、`go test` が走らないことを確かめる。
+- [x] `TestProductDevMakeTargetsDryRunRunsNothing` を足す。`make -n` で、ビルドも `testsplit` も走らないことを確かめる。
+- [x] `cmd/testsplit` の単体のテストを足す（設計書 3.4・7.2）。
+  - `TestRunGoTest`: `go test` に渡す引数が、フラグ、一覧のパッケージの順であること、側ごとの一覧であること
+  - `TestRunGoTestStopsBeforeGoTest`: 一覧の取得の失敗、空の一覧、シグナルの後、起動の失敗、使い方の誤りのそれぞれで、`go test` が起動されないこと
+  - `TestExecGoTestReplacesProcess`: 偽の `go` を `PATH` の先頭に置いた子のプロセスで、`go test` の引数、`GOFLAGS` と `GIT_*` を含む環境がそのまま渡ること、`go test` の終了コードが返ることを確かめる
+- [x] キャッシュの共有を実測した。`make test-dev` の後、同じフラグの `go test -tags test -race -v` を手で走らせると、結果が `(cached)` になった。
 
 **完了条件:** `go test -tags test -race ./internal/devguard` が通る。
 
@@ -440,9 +440,9 @@
 
 **変更するファイル:** `CLAUDE.md`、`docs/dev/conventions/dev_tools.md`、`docs/dev/adr/0057-product-dev-test-split.md`・`0038-deadcode-and-race-free-timing.md`
 
-- [ ] `CLAUDE.md` の「Test Commands」に、4 つのターゲットの項目を足す。`make test-ci` の項は、「CI と同じフラグとカバレッジで全体を走らせる手元のターゲット」に改める（AC-33、設計書 3.8）。
-- [ ] `dev_tools.md` の「Kinds of tools」の都度ビルド型ツールに、`testsplit` を加える。
-- [ ] ADR-0057 と ADR-0038 の食い違いの文から、make のターゲットがないことを述べる部分を削る。
+- [x] `CLAUDE.md` の「Test Commands」に、4 つのターゲットの項目を足す。`make test-ci` の項は、「CI と同じフラグとカバレッジで全体を走らせる手元のターゲット」に改める（AC-33、設計書 3.8）。
+- [x] `dev_tools.md` の「Kinds of tools」の都度ビルド型ツールに、`testsplit` を加える。
+- [x] ADR-0057 と ADR-0038 の食い違いの文から、make のターゲットがないことを述べる部分を削る。
 
 **完了条件:** `make test` と `make lint` が通る。
 
@@ -450,7 +450,7 @@
 
 **変更するファイル:** 本計画書（§7）
 
-- [ ] PR-5 の計画された実行（`_checks/unchanged.sh`、`_checks/doc_guard_tests.sh` の `kept`）を行い、実行の記録と、`diff` の出力を書く。
+- [x] PR-5 の計画された実行（`_checks/unchanged.sh`、`_checks/doc_guard_tests.sh` の `kept`）を行い、実行の記録と、`diff` の出力を書く。
 
 **完了条件:** 実行の記録と `diff` の出力が §7 にある。
 
@@ -460,7 +460,7 @@
 
 **推奨タイトル**: `build(0140): 製品側と開発側のテストの make のターゲットを追加`
 
-**レビュー観点**: 一覧の取得の失敗と空の一覧で go test が走らないこと / 一時的なディレクトリの片付け / 4 つのターゲットのフラグと、make test・make test-ci が変わらないこと
+**レビュー観点**: 一覧の取得の失敗と空の一覧で go test が走らないこと / `go test` への置き換えで環境を変えないこと / 4 つのターゲットのフラグと、make test・make test-ci が変わらないこと
 
 **実装モデル要件**: standard+high-review
 
@@ -468,10 +468,10 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1281
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 6: CI と `internal/ciskip`（PR-6、設計書 §8 の 5）
 
@@ -668,7 +668,7 @@
 - **結合のテスト:** 次の 4 つを確かめる。境界のテストは `doc-guard` で走る。
   - 一時的なリポジトリでの `testsplit classify`（ステップ 2-3）
   - 偽の `go`・`git` でのワークフローの手順（ステップ 6-3）
-  - 偽の `go` での make のターゲットの失敗（ステップ 5-2）
+  - 偽の `go` での make のターゲットの失敗と、`testsplit run` の単体のテスト（ステップ 5-1・5-2）
   - 実際のモジュールでの分類のツールの依存と境界（ステップ 6-3・7-1）
 - **移動の確かめ:** 次の 4 つで確かめる。
   - テストの関数の対応と中身（`_checks/testmap/`）
@@ -701,7 +701,7 @@
 - [x] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4）
 - [x] PR-3 マージ済み（対象ステップ: 3-1 / 3-2 / 3-3 / 3-4 / 3-5 / 3-6 / 3-7 / 3-8）
 - [x] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3）
-- [ ] PR-5 マージ済み（対象ステップ: 5-1 / 5-2 / 5-3 / 5-4）
+- [x] PR-5 マージ済み（対象ステップ: 5-1 / 5-2 / 5-3 / 5-4）
 - [ ] PR-6 マージ済み（対象ステップ: 6-1 / 6-2 / 6-3 / 6-4 / 6-5 / 6-6）
 - [ ] PR-7 マージ済み（対象ステップ: 7-1 / 7-2 / 7-3）
 
@@ -726,8 +726,8 @@
 | AC-08 | `TestClassifyTempRepo`（制御文字を含む名前のファイル、名前の変更）、`TestPackageDirsRule` | test | ステップ 1-3・2-3 |
 | AC-09 | `TestClassifyTempRepo`（共有のパッケージ） | test | ステップ 1-2・2-3 |
 | AC-10 | `_checks/unchanged.sh` の `ext_job` | diff | ステップ 6-2 |
-| AC-11 | `TestCIRunsParseNorace`・`internal/ciskip/workflow_pin_test.go::TestCIWorkflowGoTestJobs`、`internal/devguard/product_dev_targets_test.go::TestProductDevMakeTargets` | test | ステップ 5-2・6-3 |
-| AC-12 | `TestCIWorkflowGoTestJobs`、`TestProductDevMakeTargets` | test | ステップ 5-2・6-3 |
+| AC-11 | `TestCIRunsParseNorace`・`internal/ciskip/workflow_pin_test.go::TestCIWorkflowGoTestJobs`、`internal/devguard/product_dev_targets_test.go::TestProductDevMakeTargetsRunTestsplit` | test | ステップ 5-2・6-3 |
+| AC-12 | `TestCIWorkflowGoTestJobs`、`TestProductDevMakeTargetsRunTestsplit` | test | ステップ 5-2・6-3 |
 | AC-13 | `internal/testsplit/boundary_test.go`（分割の確かめ）、`TestClassifyTempRepo`（`js/wasm` だけのパッケージ） | test | ステップ 1-2・7-1 |
 | AC-14 | `TestCIWorkflowCheckChangesPin`（`heavyWant`）、`_checks/unchanged.sh` の `lint_job` | test・diff | ステップ 6-2・6-3 |
 | AC-15 | `TestClassifyTempRepo`（`extension/src/` だけ）、拡張のジョブの条件は AC-10 | test | ステップ 1-3・2-3 |
@@ -746,8 +746,8 @@
 | AC-28 | 移動の各コミットの `make coverage-compare BASE=<親>`。出力をコミットのメッセージと PR の説明に残す | test | ステップ 3-5・4-1 |
 | AC-29 | `_checks/test_cache.sh` の `cached` | test | ステップ 3-5・4-1 |
 | AC-30 | `_checks/unchanged.sh` の `make_test` | diff | ステップ 5-1・5-4 |
-| AC-31 | `TestProductDevMakeTargets`、`internal/devguard/product_dev_targets_test.go::TestProductDevMakeTargetsStopOnFailure` | test | ステップ 5-1 |
-| AC-32 | `TestProductDevMakeTargets`、`TestCIWorkflowGoTestJobs`、`TestCIRunsParseNorace` | test | ステップ 5-2・6-3 |
+| AC-31 | `internal/devguard/product_dev_targets_test.go::TestProductDevMakeTargetsRunTestsplit`、`TestProductDevMakeTargetsStopOnFailure`、`TestProductDevMakeTargetsDryRunRunsNothing`、`cmd/testsplit/main_test.go::TestRunGoTestStopsBeforeGoTest` | test | ステップ 5-1 |
+| AC-32 | `TestProductDevMakeTargetsRunTestsplit`、`TestCIWorkflowGoTestJobs`、`TestCIRunsParseNorace` | test | ステップ 5-2・6-3 |
 | AC-33 | `TestProductDevMakeTargets`（4 つの項目があること）、項目の記述の PR のレビューでの読み取り | test・manual | ステップ 5-3 |
 | AC-34 | `_checks/doc_guard_tests.sh` の `kept`、`internal/devguard/makefile_test.go::TestDocGuardRunsDevGuards`（`./internal/devguard`） | static・test | ステップ 3-6・4-2・7-1 |
 | AC-35 | `internal/pipeline/pipeline_test.go::TestPackageReferenceListsPackages`（新しいパッケージの行）、名指す箇所の PR のレビューでの読み取り | test・manual | ステップ 1-5・2-4・3-6・3-7・4-2・7-2 |
@@ -775,6 +775,14 @@
     PASS make_test
     ```
   - **PR-4:** merge-base `8331213751b3a7bf5c8b529a45b698dbc4ede6e6`、head `012ff10ad5f4b776fc145f33193e8fda174580d8`、終了コード `0`。
+
+    ```text
+    PASS ext_job
+    PASS lint_job
+    PASS always_jobs
+    PASS make_test
+    ```
+  - **PR-5:** merge-base `892c07672bed947274e7377ac360e99ebe1f3131`、head `5d767e66fcf61e8cf7467cfec0745b239347e1db`、終了コード `0`。
 
     ```text
     PASS ext_job
@@ -812,6 +820,12 @@
     ```text
     PASS kept
     doc-guard tests: 843 at the merge-base, 843 at the head
+    ```
+  - **PR-5:** `kept`、merge-base `892c07672bed947274e7377ac360e99ebe1f3131`、head `5d767e66fcf61e8cf7467cfec0745b239347e1db`、終了コード `0`。
+
+    ```text
+    PASS kept
+    doc-guard tests: 843 at the merge-base, 847 at the head
     ```
 
 ### 一時スクリプト記録（`docs/tasks/0140_dev_tool_test_split/_checks/`）
@@ -863,6 +877,7 @@
 - **実行の記録:**
   - **PR-3:** `kept` を `535eb6dd1d29afa6c02d03f0424b155275f1d69d` で走らせ、通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-26 にある。
   - **PR-4:** `kept` を `012ff10ad5f4b776fc145f33193e8fda174580d8` で走らせ、通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-26 にある。
+  - **PR-5:** `kept` を `5d767e66fcf61e8cf7467cfec0745b239347e1db` で走らせ、通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-26 にある。
 
 **3. `_checks/unchanged.sh`**
 
@@ -881,6 +896,7 @@
 - **実行の記録:**
   - **PR-3:** `535eb6dd1d29afa6c02d03f0424b155275f1d69d` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-10・AC-14・AC-18・AC-30 にある。
   - **PR-4:** `012ff10ad5f4b776fc145f33193e8fda174580d8` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-10・AC-14・AC-18・AC-30 にある。
+  - **PR-5:** `5d767e66fcf61e8cf7467cfec0745b239347e1db` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-10・AC-14・AC-18・AC-30 にある。
 
 **4. `_checks/ciskipdecl/main.go`**
 
@@ -1009,3 +1025,4 @@
 - 2026-12-01 セッション中の再承認：doc-guard が internal/devguard などを走らせることを、新しいテスト TestDocGuardRunsDevGuards で守ることにした（isseis、#1272）
 - 2026-12-01 セッション中の再承認：一時スクリプトは、チェックアウトした木が要るときだけ git archive で取り出すことにした（isseis、#1272）
 - 2026-12-02 セッション中の再承認：TestDocGuardRunsDevGuards が確かめるパッケージを internal/devguard だけに絞った（isseis、#1272）
+- 2026-12-02 セッション中の再承認：ステップ 5-1・5-2 を、`testsplit run`（Go）と `build/` へのビルドに合わせて改めた（isseis、#1281）
