@@ -182,7 +182,7 @@ readme-sync-check:
 DOC_GUARD_PKGS := ./cmd/yt2column ./cmd/fixprguard ./cmd/chief ./cmd/mergepr \
                   ./cmd/numreserve ./internal/pipeline ./internal/chief \
                   ./internal/devguard ./internal/config ./internal/coveragecompare \
-                  ./internal/llm/devfake
+                  ./internal/llm/devfake ./internal/testsplit
 
 doc-guard:
 	@out=$$( { $(GOTEST) -tags test -race -v $(DOC_GUARD_PKGS) ; } 2>&1 ); status=$$?; \

@@ -119,7 +119,7 @@ const listFormat = "{{.ImportPath}}{{if not .Standard}}\t{{.Dir}}{{end}}"
 // List lists the transitive dependencies of pkg, a package pattern resolved
 // in root (such as ./cmd/yt2column), on each native target platform, and
 // reads the sources of every dependency outside the standard library
-// (trackSources). Empty output, or a line that is not an import path, is an
+// (TrackSources). Empty output, or a line that is not an import path, is an
 // error.
 func List(root, pkg string) (Deps, error) { return list(root, pkg, nativeTargets) }
 
@@ -159,20 +159,22 @@ func list(root, pkg string, targets []target) (Deps, error) {
 		deps.byTarget[t] = paths
 		deps.nonStdByTarget[t] = nonStd
 	}
-	if err := trackSources(dirs); err != nil {
+	if err := TrackSources(dirs); err != nil {
 		return Deps{}, err
 	}
 	return deps, nil
 }
 
-// trackSources reads each directory and every Go file in it from the test
-// process itself. go test reuses a cached result while the test binary and
+// TrackSources reads each directory and every Go file in it from the test
+// process itself. A test that reads packages through a child go list calls it
+// with the directories it listed, so go test's result cache is keyed on them.
+// go test reuses a cached result while the test binary and
 // the files the test process opened are unchanged; the files the child go
 // list reads are not among them, and a file for another target OS is not in
 // the binary, so without this a forbidden import added to such a file would
 // pass on the cached result. Reading them makes a change to any of them, or
 // a file added to or removed from one of the directories, invalidate it.
-func trackSources(dirs map[string]struct{}) error {
+func TrackSources(dirs map[string]struct{}) error {
 	for dir := range dirs {
 		entries, err := os.ReadDir(dir)
 		if err != nil {
@@ -208,7 +210,7 @@ func PackagePath(root, pkg string) (string, error) {
 	// Read the package's directory from the test process, as List does, so
 	// go test's result cache is keyed on it: renaming or deleting the package
 	// invalidates a cached pass that holds the old path.
-	if err := trackSources(map[string]struct{}{dir: {}}); err != nil {
+	if err := TrackSources(map[string]struct{}{dir: {}}); err != nil {
 		return "", err
 	}
 	return path, nil
