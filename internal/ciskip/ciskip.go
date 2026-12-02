@@ -5,9 +5,10 @@
 // External-content inspection boundary ("Declare, don't infer" exception):
 // this package inspects the content of external inputs that carry no typed
 // envelope: GitHub Actions context strings (repository names, base ref, head
-// SHA, PR number, run attempt, wasm-dep-dirs flag), git command output
+// SHA, PR number, run attempt, wasm-dep-dirs flag, pkg-dirs-ok flag), git command output
 // (rev-list parent lines, rev-parse commit OIDs, NUL-delimited diff paths),
-// wasm-dep-dirs file lines, non-code file paths, has-extension-changes.sh
+// wasm-dep-dirs and package-directory list file lines, changed file paths
+// classified by the testsplit rules (only rule R6 is non-code), has-extension-changes.sh
 // output, and (for parent-CI verification) gh api -i HTTP status lines, Link
 // headers, and ci-base-sha check-run annotation values. Every unmatched,
 // malformed, or oversized input is rejected without normalization and maps to
