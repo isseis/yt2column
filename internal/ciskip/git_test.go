@@ -301,11 +301,11 @@ func TestValidateDepDirsFile(t *testing.T) {
 	}
 }
 
-// TestClassifyParentDiffPathRules pins which parent-diff paths ciskip treats
+// TestIsNonCodePath pins which parent-diff paths ciskip treats
 // as non-code: only rule R6 of the package directory lists. The rule table
 // itself is tested in internal/testsplit; here the lists are real files, so the
 // test also shows that ciskip asks the lists and not a path pattern of its own.
-func TestClassifyParentDiffPathRules(t *testing.T) {
+func TestIsNonCodePath(t *testing.T) {
 	depFile := writeTempFile(t, "wasm-dep-dirs", []byte("internal/llm/devfake/\n"))
 	// internal/wasmonly/ stands for a package only the js/wasm build lists:
 	// the lists carry it like any other package directory.
@@ -351,6 +351,9 @@ func TestClassifyParentDiffPathRules(t *testing.T) {
 		{path: "sub/LICENSE"},
 		{path: "sub/docs/a.go"},
 		{path: "docs"},
+		{path: ".claude"},
+		{path: "sub/.claude/a.sh"},
+		{path: "extension/scripts/wasm-dep-dirs.sh"},
 		{path: "foo.md.go"},
 		{path: "foo.MD"},
 		{path: "internal/foo.md\na.go"},

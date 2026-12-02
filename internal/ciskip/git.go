@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -151,13 +152,13 @@ func validateDepDirsFile(path string, maxBytes int, allowEmpty bool) ([]byte, Re
 
 // loadPackageDirs reads the two package directory lists testsplit classify
 // wrote and validates them with testsplit.ParsePackageDirs.
-// Invariant: pkgDirsOK must be exactly pkgDirsOKValue, "true" (testsplit finished its
+// Invariant: pkgDirsOK must be exactly "true" (testsplit finished its
 // classification; a shape check alone cannot tell a list cut at a line
 // boundary from a complete one). Anything else, an unreadable file, or a list
 // the parser rejects returns ReasonPkgDirsFailed, so the commit is never
 // skipped on a list that was not read in full.
 func loadPackageDirs(pkgDirsOK, headPath, deletedPath string, maxBytes int) (testsplit.PackageDirs, Reason, bool) {
-	if pkgDirsOK != pkgDirsOKValue {
+	if pkgDirsOK != strconv.FormatBool(true) {
 		return testsplit.PackageDirs{}, ReasonPkgDirsFailed, false
 	}
 	head, _, ok := validateDepDirsFile(headPath, maxBytes, false)

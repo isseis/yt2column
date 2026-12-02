@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -227,7 +228,7 @@ func validEvalInput(t *testing.T, depFile string) Input {
 
 		PkgDirsFile:        head,
 		DeletedPkgDirsFile: deleted,
-		PkgDirsOK:          pkgDirsOKValue,
+		PkgDirsOK:          strconv.FormatBool(true),
 	}
 }
 

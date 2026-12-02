@@ -96,8 +96,9 @@ test:
 	$(GOTEST) -tags test -race -v ./...
 	@$(MAKE) --no-print-directory test-parse-norace
 
-# CI variant: same tests plus a coverage profile. -count=1 keeps a rerun on the
-# same commit from reusing a cached result restored by actions/setup-go.
+# Whole-module run with the flags CI used before its test job was split, plus a
+# coverage profile (CI now calls test-product-ci and test-dev-ci). -count=1
+# keeps a rerun from reusing a cached result.
 test-ci:
 	$(GOTEST) -tags test -race -count=1 -coverprofile=coverage.out ./...
 	@$(GOCMD) tool cover -func=coverage.out | tail -1

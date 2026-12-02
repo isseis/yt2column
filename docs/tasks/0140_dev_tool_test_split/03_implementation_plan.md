@@ -501,7 +501,7 @@
 **変更するファイル:** `internal/ciskip/workflow_pin_test.go`、`internal/testsplit/workflow_test.go`（新規）、`internal/transcript/makefile_test.go`、`internal/ghci/workflows_test.go`（必要なとき）、`extension/test/repository.test.ts`
 
 - [x] `TestCIWorkflowCheckChangesPin` の `heavyWant` を、`test-product`・`test-dev` とそれぞれの `if:`、lint の 2 つの出力の和の `if:` に改める（AC-14）。
-- [x] `TestCIWorkflowCheckStepExecution` を新しい手順に合わせ、偽の `go` と `git` で次の場合の出力と `pkg-dirs-ok` を確かめる。
+- [x] `TestCIWorkflowCheckChangesPin` の `normal_step_testsplit_classification` で、偽の `go` と `git` により次の場合の出力と `pkg-dirs-ok` を確かめる（`TestCIWorkflowCheckStepExecution` は `Finalize` の手順を新しい環境変数に合わせる）。
   - `go run` の失敗
   - 結果のファイルの形の誤り
   - `go run` が `0` で終わり、理由が `none` でないとき
@@ -720,9 +720,9 @@
 | AC-02 | `TestClassifyTempRepo`（`.claude/` だけの変更）、`TestTriggersJobs` | test | ステップ 1-3・2-3 |
 | AC-03 | `TestClassifyTempRepo`（パッケージの `testdata/` の `.md`）、`TestPackageDirsRule` | test | ステップ 1-3・2-3 |
 | AC-04 | `TestClassifyTempRepo`（R6 だけの変更）、`internal/testsplit/classify_test.go::TestClassifyFallback`（空の差分でツリーが同じとき） | test | ステップ 2-1 |
-| AC-05 | `TestClassifyTempRepo`（R1・R3・R7）、`internal/ciskip/workflow_pin_test.go::TestCIWorkflowCheckStepExecution`（R1 の固定の一覧） | test | ステップ 1-3・2-3・6-3 |
+| AC-05 | `TestClassifyTempRepo`（R1・R3・R7）、`internal/ciskip/workflow_pin_test.go::TestCIWorkflowCheckChangesPin/normal_step_testsplit_classification`（R1 の固定の一覧） | test | ステップ 1-3・2-3・6-3 |
 | AC-06 | `TestClassifyTempRepo`（`extension/` だけ、`extension/scripts/` の 2 つ） | test | ステップ 1-3・2-3 |
-| AC-07 | `TestClassifyFallback`、`internal/testsplit/classify_test.go::TestClassifyLog`、`TestCIWorkflowCheckStepExecution`（`go run` の失敗、結果のファイルの形の誤り） | test | ステップ 2-1・2-2・6-3 |
+| AC-07 | `TestClassifyFallback`、`internal/testsplit/classify_test.go::TestClassifyLog`、`internal/ciskip/workflow_pin_test.go::TestCIWorkflowCheckChangesPin/normal_step_testsplit_classification`（`go run` の失敗、結果のファイルの形の誤り） | test | ステップ 2-1・2-2・6-3 |
 | AC-08 | `TestClassifyTempRepo`（制御文字を含む名前のファイル、名前の変更）、`TestPackageDirsRule` | test | ステップ 1-3・2-3 |
 | AC-09 | `TestClassifyTempRepo`（共有のパッケージ） | test | ステップ 1-2・2-3 |
 | AC-10 | `_checks/unchanged.sh` の `ext_job` | diff | ステップ 6-2 |
@@ -734,9 +734,9 @@
 | AC-16 | `boundary_test.go`（境界と例）、`TestClassifyTempRepo` | test | ステップ 3-5・4-1・7-1 |
 | AC-17 | `boundary_test.go`（境界と例）、`TestClassifyTempRepo` | test | ステップ 3-1・3-5・7-1 |
 | AC-18 | `TestCIWorkflowCheckChangesPin`（`doc-guard` と `secret-scan` の条件）、`_checks/unchanged.sh` の `always_jobs` | test・diff | ステップ 6-2・6-3 |
-| AC-19 | `internal/ciskip/git_test.go` の非コードの表のテスト | test | ステップ 6-1 |
-| AC-20 | `internal/ciskip/ciskip_test.go`・`cmd/ciskip/main_test.go`（3 つの引数と各拒否）、`internal/testsplit/pkgdirs_test.go::TestParsePackageDirsRejects`・`::TestPackageDirsRoundTrip` | test | ステップ 1-3・6-1 |
-| AC-21 | `internal/ciskip/github_test.go`（ジョブの一覧） | test | ステップ 6-1 |
+| AC-19 | `internal/ciskip/git_test.go::TestIsNonCodePath`、`::TestClassifyDiffWithRealGitAndScript` | test | ステップ 6-1 |
+| AC-20 | `internal/ciskip/ciskip_test.go::TestEvaluatePackageDirsReject`（各拒否）、`cmd/ciskip/main_test.go::TestRunMapsFlagsToInput`（3 つの引数の写し）、`internal/testsplit/pkgdirs_test.go::TestParsePackageDirsRejects`・`::TestPackageDirsRoundTrip` | test | ステップ 1-3・6-1 |
+| AC-21 | `internal/ciskip/github_test.go`（`verifyParentJobs` の表のテスト） | test | ステップ 6-1 |
 | AC-22 | `_checks/ciskipdecl/` の `scope` | diff | ステップ 6-1 |
 | AC-23 | `_checks/testmap/` の `names`（行き先の表との一致） | diff | ステップ 3-5・4-1 |
 | AC-24 | `boundary_test.go`（開発側のジョブのパッケージの依存）、ステップ 3-8・4-3 の途中の記録 | test | ステップ 3-5・4-1・7-1 |
@@ -944,6 +944,7 @@
     - 既存の宣言: `isNonCodePath`・`classifyParentDiff`・`validateDepDirsFile`・`Input`・`Evaluate`・`Reason` の定数のブロック・`testJobName` を含む定数のブロック・`requiredJobNames`・`evalLimits`・`defaultLimits`・既定の上限の定数のブロック（`internal/ciskip/ciskip.go:207`）
     - 新しい宣言: パッケージのディレクトリの一覧を読んで検証する関数を 1 つ
   - 一覧を広げることは計画の変更であり、人の承認を得る。
+  - 定数と変数のブロックは、ブロックの最初の名前で 1 つの宣言として数える。ブロックの中に足した宣言は、新しい宣言として数えない（既知の限界。型のブロックは各型を別々に数える）。
   - 確かめる AC: AC-22。
 - **言語:** Go。差分の行をトップレベルの宣言に対応させるには `go/parser` が要り、シェルでは確実に対応させられないためである。
 - **確かめ:** `scope`（差分が触れる宣言が、すべて許す宣言の一覧にある）

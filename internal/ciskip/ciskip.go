@@ -232,8 +232,6 @@ const (
 	maxDecimalDigits = 10
 	hexSHALen        = 40
 	mainBaseRef      = "main"
-	// pkgDirsOKValue is the only value of --pkg-dirs-ok that trusts the lists.
-	pkgDirsOKValue = "true"
 )
 
 // defaultLimits returns the production operational bounds.
