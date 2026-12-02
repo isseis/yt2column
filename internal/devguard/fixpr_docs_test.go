@@ -277,6 +277,10 @@ func TestFixprguardCallSites(t *testing.T) {
 			t.Errorf("%s %q does not call %q", tc.name, tc.heading, strings.TrimSpace(tc.call))
 		}
 	}
+	// The direct-run guard must run before begin reads any thread.
+	if strings.Index(fixpr, "\n"+fixprPhase0+"\n") > strings.Index(fixpr, "\n"+fixprPhase1+"\n") {
+		t.Errorf("fixpr.md %q comes after %q", fixprPhase0, fixprPhase1)
+	}
 }
 
 // bodyRead matches a gh --json field list that asks for the body.

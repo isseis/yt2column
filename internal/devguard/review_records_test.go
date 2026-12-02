@@ -281,7 +281,7 @@ var decideRuns = []string{
 const fixprRouteRun = decideRunPrefix + "fixpr-route <pr-facts-file>"
 
 // TestFixprRouteCallSite checks that only fixpr.md runs the fixpr-route
-// subcommand, and that its Phase 1, where the routing guidance is, has the
+// subcommand, and only once, and that its Phase 1, where the routing guidance is, has the
 // reading of the reference, the write-out of origin/main's launcher, and the
 // run on consecutive lines, and names _lib/decide-tool.md, which gives the
 // reading of a build failure the guidance does not stop on.
@@ -294,7 +294,18 @@ func TestFixprRouteCallSite(t *testing.T) {
 			t.Errorf("%s runs the fixpr-route subcommand; only %s may", rel, caller)
 		}
 	}
-	phase1 := doctestutil.RequireSection(t, "fixpr.md", doctestutil.ReadDoc(t, fixprPath), fixprPhase1)
+	fixpr := doctestutil.ReadDoc(t, fixprPath)
+	blockLines, _ := doctestutil.CodeTexts(fixpr)
+	runs := 0
+	for _, code := range blockLines {
+		if code == fixprRouteRun {
+			runs++
+		}
+	}
+	if runs != 1 {
+		t.Errorf("fixpr.md runs the fixpr-route subcommand %d times, want once", runs)
+	}
+	phase1 := doctestutil.RequireSection(t, "fixpr.md", fixpr, fixprPhase1)
 	checkDecideCallSite(t, "fixpr.md's Phase 1", phase1, fixprRouteRun)
 }
 
