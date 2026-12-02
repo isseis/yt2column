@@ -412,11 +412,11 @@
 
 **変更するファイル:** `Makefile`
 
-- [ ] `test-product`・`test-dev`・`test-product-ci`・`test-dev-ci` を、設計書 3.8 のとおりに足す。
+- [x] `test-product`・`test-dev`・`test-product-ci`・`test-dev-ci` を、設計書 3.8 のとおりに足す。
   - `testsplit` のビルドは、`make coverage-compare` と同じ形（`COVERAGE_COMPARE_GOENV`、一時的なディレクトリ、どの終わり方でも片付ける）で行う。
   - `go` は `$(GOCMD)` と `$(GOTEST)` で呼ぶ。テストが偽のコマンドに替えられるようにするためである。
-- [ ] 一覧を受けた変数が空のときも、`go test` を走らせずに `0` 以外で終わる。
-- [ ] `test` と `test-ci` のレシピは変えない（AC-30）。
+- [x] 一覧を受けた変数が空のときも、`go test` を走らせずに `0` 以外で終わる。
+- [x] `test` と `test-ci` のレシピは変えない（AC-30）。
 
 **完了条件:** ステップ 5-2 のテストが通る。
 
@@ -424,12 +424,12 @@
 
 **変更するファイル:** `internal/devguard/product_dev_targets_test.go`（新規）
 
-- [ ] `TestProductDevMakeTargets` を足す。`internal/doctestutil` に置いた `makeDryRun` と `firstGoTestArguments` で、次のことを確かめる。
+- [x] `TestProductDevMakeTargets` を足す。`internal/doctestutil` に置いた `makeDryRun` と `firstGoTestArguments` で、次のことを確かめる。
   - 4 つのターゲットの `go test` の引数が、設計書 3.8 の表のフラグを持つこと
   - 手元用のフラグが、`make test` の 1 つ目の `go test` と同じであること
   - パッケージの一覧に `testsplit packages <product|dev>` の出力を使うこと
   - `CLAUDE.md` の「Test Commands」に、4 つのターゲットの項目があること
-- [ ] `TestProductDevMakeTargetsStopOnFailure` を足す。`recipeStub`（ステップ 3-5 で移したもの）で、次の 3 つのそれぞれで `go test` が走らずに `0` 以外で終わり、一時的なディレクトリが残らないことを確かめる。
+- [x] `TestProductDevMakeTargetsStopOnFailure` を足す。`recipeStub`（ステップ 3-5 で移したもの）で、次の 3 つのそれぞれで `go test` が走らずに `0` 以外で終わり、一時的なディレクトリが残らないことを確かめる。
   - `testsplit` のビルドが失敗する
   - `packages` が `1` で終わる
   - `packages` が何も出さずに `0` で終わる
@@ -440,9 +440,9 @@
 
 **変更するファイル:** `CLAUDE.md`、`docs/dev/conventions/dev_tools.md`、`docs/dev/adr/0057-product-dev-test-split.md`・`0038-deadcode-and-race-free-timing.md`
 
-- [ ] `CLAUDE.md` の「Test Commands」に、4 つのターゲットの項目を足す。`make test-ci` の項は、「CI と同じフラグとカバレッジで全体を走らせる手元のターゲット」に改める（AC-33、設計書 3.8）。
-- [ ] `dev_tools.md` の「Kinds of tools」の都度ビルド型ツールに、`testsplit` を加える。
-- [ ] ADR-0057 と ADR-0038 の食い違いの文から、make のターゲットがないことを述べる部分を削る。
+- [x] `CLAUDE.md` の「Test Commands」に、4 つのターゲットの項目を足す。`make test-ci` の項は、「CI と同じフラグとカバレッジで全体を走らせる手元のターゲット」に改める（AC-33、設計書 3.8）。
+- [x] `dev_tools.md` の「Kinds of tools」の都度ビルド型ツールに、`testsplit` を加える。
+- [x] ADR-0057 と ADR-0038 の食い違いの文から、make のターゲットがないことを述べる部分を削る。
 
 **完了条件:** `make test` と `make lint` が通る。
 

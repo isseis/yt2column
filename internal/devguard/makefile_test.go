@@ -591,6 +591,7 @@ const (
 	stubBuildFails = "build-fails" // go build exits 1
 	stubToolExit   = "tool-exit"   // the substitute tool's exit code
 	stubToolWaits  = "tool-waits"  // the substitute tool waits for SIGTERM
+	stubToolOutput = "tool-output" // the substitute tool writes this file's content in place of its final line
 )
 
 // substituteFinalLine is what the substitute tool writes before it exits, in
@@ -629,6 +630,8 @@ build)
 	done
 	cp "$config/tool" "$out" && chmod +x "$out"
 	exit ;;
+test)
+	exit 0 ;;
 esac
 exit 1
 `)
@@ -641,9 +644,9 @@ if [ -e "$config/%s" ]; then
 	echo $$ > "$record/tool-ready"
 	while :; do sleep 0.05; done
 fi
-echo %q
+if [ -e "$config/%s" ]; then cat "$config/%s"; else echo %q; fi
 exit "$(cat "$config/%s" 2>/dev/null || echo 0)"
-`, s.config, s.record, stubToolWaits, substituteFinalLine, substituteFinalLine, stubToolExit)
+`, s.config, s.record, stubToolWaits, substituteFinalLine, stubToolOutput, stubToolOutput, substituteFinalLine, stubToolExit)
 	writeStubFile(t, filepath.Join(s.bin, "go"), goScript.String(), 0o700)
 	writeStubFile(t, filepath.Join(s.config, "tool"), tool, 0o700)
 	return s

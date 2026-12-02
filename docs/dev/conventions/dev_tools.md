@@ -20,7 +20,10 @@ commands is in `CLAUDE.md`, "Build Commands".
 A **per-run tool** is a developer tool that a make target builds into a
 temporary directory each time it runs it. The list is in `CLAUDE.md`:
 `make coverage-compare` under "Test Commands" and `make ext-coverage-compare`
-under "Extension Commands".
+under "Extension Commands". `testsplit` is a per-run tool too: the four
+product and development test targets (`make test-product`, `make test-dev`,
+`make test-product-ci`, and `make test-dev-ci`, under "Test Commands") build
+it each time to read the package list of a side.
 
 A **CI-only tool** is a developer tool that a GitHub Actions workflow runs from
 the checked-out tree with `go run`, not one a user installs. The only one today
