@@ -267,12 +267,46 @@ const (
 )
 
 // decideRuns are every run line a command document may write: the runs of
-// the three subcommands. The general form is approved only in
+// the four subcommands. The general form is approved only in
 // _lib/decide-tool.md, which binds no subcommand or argument to it.
 var decideRuns = []string{
 	reviewRecordsRunCoverage, reviewRecordsRunRemaining, reviewRecordsRunUnreviewed,
 	reviewRecordsRunCrossCheck, reviewRecordsRunRange,
-	highReviewDecisionRun, adrCandidatesRun,
+	highReviewDecisionRun, adrCandidatesRun, fixprRouteRun,
+}
+
+// fixprRouteRun is the run of the fixpr-route subcommand on the PR facts file
+// fixpr.md's Phase 0 wrote. The facts reach the tool only through that file,
+// never on the command line.
+const fixprRouteRun = decideRunPrefix + "fixpr-route <pr-facts-file>"
+
+// TestFixprRouteCallSite checks that only fixpr.md runs the fixpr-route
+// subcommand, and only once, and that its Phase 1, where the routing guidance is, has the
+// reading of the reference, the write-out of origin/main's launcher, and the
+// run on consecutive lines, and names _lib/decide-tool.md, which gives the
+// reading of a build failure the guidance does not stop on.
+func TestFixprRouteCallSite(t *testing.T) {
+	t.Parallel()
+	const caller = ".claude/commands/fixpr.md"
+	for _, rel := range doctestutil.CommandDocs(t, repositoryRoot) {
+		blockLines, _ := doctestutil.CodeTexts(doctestutil.ReadDoc(t, filepath.Join(repositoryRoot, rel)))
+		if rel != caller && slices.Contains(blockLines, fixprRouteRun) {
+			t.Errorf("%s runs the fixpr-route subcommand; only %s may", rel, caller)
+		}
+	}
+	fixpr := doctestutil.ReadDoc(t, fixprPath)
+	blockLines, _ := doctestutil.CodeTexts(fixpr)
+	runs := 0
+	for _, code := range blockLines {
+		if code == fixprRouteRun {
+			runs++
+		}
+	}
+	if runs != 1 {
+		t.Errorf("fixpr.md runs the fixpr-route subcommand %d times, want once", runs)
+	}
+	phase1 := doctestutil.RequireSection(t, "fixpr.md", fixpr, fixprPhase1)
+	checkDecideCallSite(t, "fixpr.md's Phase 1", phase1, fixprRouteRun)
 }
 
 // decideToolNames are the code spans that only name the decision tool, its
