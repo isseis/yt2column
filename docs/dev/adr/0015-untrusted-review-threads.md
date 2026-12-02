@@ -12,10 +12,10 @@
 
 GitHub App として入っている自動レビュアー（CodeRabbit・Sourcery AI）は、書き込み権限を持つ Bot として振る舞う。書き込み権限のない人は、PR や issue のコメントで自動レビュアーに依頼し、自動レビュアーの名義のスレッドに自分の指示を入れられる。自動レビュアー自身も、PR のブランチに push しうる。
 
-**決めることと選択肢：** 0143 では、chief が `/fixpr` を単独で送るようになるので、次の 1 つを決める必要があった。それより前の決定の論点は、この形では記録していない。0151 では、さらに 2 を決める必要があった。
+**決めることと選択肢：** 0143 では、chief が `/fixpr` を単独で送るようになるので、次の 1 つを決める必要があった。それより前の決定の論点は、この形では記録していない。0151 では、さらに次の論点 2 を決める必要があった。
 
 1.  **単独で実行した `/fixpr` のガード：** `/runpr` が行う interaction limits とメンションの確かめを、`/fixpr` を直接実行したときにも行うか、行わずに残る危険として書くか。
-2.  **マージの前のクロスチェックの守り：** `/fixpr` の Phase 4.5 のローカルの CLI レビューをやめ、`/runpr` がマージの質問の前にクロスチェックの部分レビューで修正を見るようになる（[ADR-0050](0050-fable-partial-review.md) の決定 8）。その修正の commit と push を、Phase 4.5 と同じ守りの下で行うか、守りなしで `git push` するか。
+2.  **マージの前のクロスチェックの守り：** `/fixpr` の Phase 4.5 のローカルの CLI レビューをやめ、代わりに `/runpr` がマージの質問の前にクロスチェックの部分レビューを行い、その中で修正もする（[ADR-0050](0050-fable-partial-review.md) の決定 8）。この修正の commit と push を、Phase 4.5 と同じ守りの下で行うか、守りなしで `git push` するか。Phase 4.5 の守りとは、手順が定める git の起動と push の前に、開始時に記録した基準値と git の状態を比べ、push はガードツールが行うことである。
 
 ## 決定
 
@@ -44,9 +44,9 @@ GitHub App として入っている自動レビュアー（CodeRabbit・Sourcery
 -   **ガードツール経由の書き込みとメンション拒否:** GitHub のレビュースレッドへの返信・スレッドの解決・PR の説明の更新はガードツールの `reply`・`edit-pr`・`append-pr` で行い（シェルを介さず標準入力で本文を渡す）、`push` もガードツール、PR 作成は `gh`、マージは `mergepr` が行う。`@codex`・`@coderabbitai`・`@sourcery-ai`・`@sourceryai` のいずれかを含む文面は、返信・PR のタイトルと説明の更新・コミットを作成する `finish` のコミット本文では書き込み前に拒否する。コマンドが投稿する文面は、手動の PR レビューを頼む依頼コメント（`@coderabbitai review`・`@sourcery-ai review`）だけがメンションを含み、ほかは投稿前に 4 つのメンションのいずれもないことを確かめる（[ADR-0014](0014-deterministic-checks-in-go.md)）。
     -   理由: 本文を読んだエージェントが書く文面をシェルに渡すとコマンドとして実行されうるほか、利用者アカウントの投稿が自動レビュアー（CodeRabbit・Sourcery AI。Sourcery AI は `@sourcery-ai` と `@sourceryai` の両方に反応する）を動かすのを防ぐためである。`@codex` を残すのは費用がほとんどないためである（[0118 要件定義書](../../tasks/0118_codex_removal/01_requirements.md) の F-009、[0122 要件定義書](../../tasks/0122_sourcery_trusted_reviewer/01_requirements.md) の F-003）。
     -   正本: [fixprguard_guide.md](../guides/fixprguard_guide.md) の 5 章「サブコマンド」・7.1「保証すること」、[.claude/commands/_context.md](../../../.claude/commands/_context.md) の「Rejected mentions」の行、[CLAUDE.md](../../../CLAUDE.md) の「Tool Execution Safety」。
--   **fix round の push と Phase 4.5 の状態比較:** fix round の push はすべてガードツールが行う。0151 で Phase 4.5 のローカルの CLI レビューをやめ、その守りはマージの前のクロスチェックに移した（決定 2）。それまでの Phase 4.5 では手順が定める git 起動と push の前に git の状態を開始時（`begin`）に記録した基準値と比べ（範囲検査と判定した集合との一致確認は行わない）、違えば止める。基準値を持たない呼び出し元は基準値の入力を渡さない。修正を確定する Phase 4 のコミットでは、セッションからの引数を信じずガードツールが git の状態から対象を求める。
-    -   理由: Phase 4 の後に書き換えられた hooks や config を実行させないためである。Phase 4.5 にはスレッドの `path` も、セッションとは別に変更対象を判定する仕組みもなく、セッション自身も信頼できないテキストの影響を受けうる。
-    -   正本: [fixprguard_guide.md](../guides/fixprguard_guide.md) の 5 章 `check`・`push-review`・7.1「保証すること」、[local-cli-review.md](../../../.claude/commands/_lib/local-cli-review.md)、[0076 要件定義書](../../tasks/0076_fixpr_local_review_guard/01_requirements.md) §3、[0076 設計書](../../tasks/0076_fixpr_local_review_guard/02_architecture.md) §3。
+-   **fix round の push:** fix round の push はすべてガードツールが行う。修正を確定する Phase 4 のコミットでは、セッションからの引数を信じずガードツールが git の状態から対象を求める。Phase 4 の後に修正を足す処理（マージの前のクロスチェック）は、決定 2 の守りの下で走る。
+    -   理由: Phase 4 の後に書き換えられた hooks や config を実行させないためである。
+    -   正本: [fixprguard_guide.md](../guides/fixprguard_guide.md) の 5 章・7.1「保証すること」、[0076 要件定義書](../../tasks/0076_fixpr_local_review_guard/01_requirements.md) §3、[0076 設計書](../../tasks/0076_fixpr_local_review_guard/02_architecture.md) §3。
 -   **fork の PR の拒否:** fork の PR では、`/fixpr` と `/runpr` は何もせずに止まる。
     -   理由: head を外部の人が管理すると、チェックアウトした `CLAUDE.md` や `.claude/commands/` そのものが攻撃者のものになり、本 ADR のどの守りも働かないためである。
     -   正本: [.claude/commands/runpr.md](../../../.claude/commands/runpr.md) の step 1、[fixprguard_guide.md](../guides/fixprguard_guide.md) の 5 章 `head`・`begin`。
@@ -67,8 +67,8 @@ GitHub App として入っている自動レビュアー（CodeRabbit・Sourcery
 
 ### 2. マージの前のクロスチェックは、Phase 4.5 と同じ守りの下で走らせる（論点 2）
 
--   **選んだもの：** `/runpr` がマージの質問の前に走らせるクロスチェックの部分レビューは、それを始める前に記録した基準と git の状態を、手順が定める git の起動と push の前に比べ、違えば止める。修正の commit と記録の commit の push は、ガードツールが行う。
--   **理由：** クロスチェックの修正にも、スレッドの `path` も、セッションとは別に変更対象を判定する仕組みもなく、セッション自身も信頼できないテキスト（ワーカーの出力）の影響を受けうる。Phase 4.5 で守っていたものを緩めないためである（[0151 要件定義書](../../tasks/0151_local_cli_review_per_pr/01_requirements.md)「要件定義の際に決めたこと（2026-12-02）」）。
+-   **選んだもの：** `/runpr` がマージの質問の前に走らせるクロスチェックの部分レビューでは、始める前に基準値を記録しておき、手順が定める git の起動と push の前に、その基準値と今の git の状態を比べ、違えば止める。修正の commit と、レビューの記録を残す commit の push は、ガードツールが行う。
+-   **理由：** クロスチェックの修正には、スレッドの `path` も、セッションとは別に変更対象を判定する仕組みもなく、セッション自身も信頼できないテキスト（クロスチェックのワーカーの出力）の影響を受けうる。そのため、Phase 4.5 の守りを緩めず、同じ守りの下に置く（[0151 要件定義書](../../tasks/0151_local_cli_review_per_pr/01_requirements.md)「要件定義の際に決めたこと（2026-12-02）」）。
 
 ## 採らなかった案
 
@@ -111,7 +111,8 @@ GitHub App として入っている自動レビュアー（CodeRabbit・Sourcery
 
 ### マージの前のクロスチェックの守り（決定 2）
 
--   **守りなしで `/runpr` の中で走らせ、`git push` で push する案。** Phase 4.5 の守りを緩める（[0151 要件定義書](../../tasks/0151_local_cli_review_per_pr/01_requirements.md)「要件定義の際に決めたこと（2026-12-02）」）。
+-   守りなしで `/runpr` の中で走らせ、`git push` で push する。
+    -   理由：Phase 4.5 の守りを緩めることになる（[0151 要件定義書](../../tasks/0151_local_cli_review_per_pr/01_requirements.md)「要件定義の際に決めたこと（2026-12-02）」）。
 
 ## 結果
 
@@ -121,7 +122,7 @@ GitHub App として入っている自動レビュアー（CodeRabbit・Sourcery
 -   **多層防御:** 信頼する著者のスレッドでも、本文を読んだエージェントが指示に従うことは保証できないため、範囲の確認とガードツール経由の書き込みを別の守りとして重ねる。修正フェーズの範囲外の変更は、コードを実行する build checks の前に利用者の確認に回る。
 -   **`interaction limits` の運用:** アカウント全体に効き、ほかの公開リポジトリにも及ぶ。期限は最長 6 か月で切れる前に利用者が更新する。`/runpr` は 4 つの設定のうち `interaction limits` だけを読み、制限がない・弱い・確かめられない・PR が設定より前に作られたときはマージしない。PR・issue 作成の制限とブランチへの push の制限は利用者が設定画面で確かめる。
 -   **自動レビュアーの一覧とメンション拒否:** 信頼する自動レビュアーの一覧は CodeRabbit と Sourcery AI の 2 つになり、両者のスレッドを `/fixpr` と `/runpr` が自動処理できる。拒否するメンション 4 つ（`@codex`・`@coderabbitai`・`@sourcery-ai`・`@sourceryai`）は、コマンド文書と `CLAUDE.md` で許可された行以外には書けない。また、`/runpr` は `fixprguard mentions` による厳格な JSON 検査で、両者の観測済み定型コメント（CodeRabbit の定型コメント 2 種と、`sourcery-ai[bot]` のレビューガイドコメント・7 日間予算超過通知コメント）だけをメンション検査から除外する。
--   **マージの前のクロスチェックの残余リスク:** マージの前のクロスチェックの修正は（0151 より前は Phase 4.5 のローカルの CLI レビューの修正は）、範囲外のファイルを変えても利用者の確認に回らず、比較が検出するのは git の状態（hooks・config・info・対象のファイル・ブランチ・HEAD の系列）の書き換えだけである。
+-   **マージの前のクロスチェックの残余リスク:** この修正は、範囲外のファイルを変えても利用者の確認に回らず、比較が検出するのは git の状態（hooks・config・info・対象のファイル・ブランチ・HEAD の系列）の書き換えだけである。
 
 ## 経緯
 
@@ -138,4 +139,4 @@ GitHub App として入っている自動レビュアー（CodeRabbit・Sourcery
 - 2026-11-23 信頼する自動レビュアーの一覧に `sourcery-ai` を加え、拒否するメンションと `/runpr` が確かめるメンションに `@sourcery-ai` と `@sourceryai` を加えて 4 つにし、`/runpr` のメンション検査から `sourcery-ai[bot]` の観測済みレビューガイドコメントを除外することにした（[0122 要件定義書](../../tasks/0122_sourcery_trusted_reviewer/01_requirements.md)「要件定義の際に決めたこと（2026-11-23）」）
 - 2026-11-24 `/runpr` のメンション検査を `gh api --paginate --jq` から厳格な JSON 検査を行う Go のサブコマンド `fixprguard mentions` へ移し、実際の PR の観測で新たに確認された `sourcery-ai[bot]` の 7 日間予算超過通知コメントも、1 行目の厳密な一致を条件に除外対象に加えることにした（[0122 設計書](../../tasks/0122_sourcery_trusted_reviewer/02_architecture.md)「設計の際に決めたこと（2026-11-24）」）
 - 2026-12-01 `/fixpr` を直接実行したときにも、`/runpr` と同じく interaction limits とメンションを確かめ、止まる結果のときは直さずに止まることにした。chief が `/fixpr` を単独で送るようになるためである（[0143 要件定義書](../../tasks/0143_fixpr_routing/01_requirements.md)「要件定義の際に決めたこと（2026-12-01）」）
-- 2026-12-02 `/fixpr` の Phase 4.5 のローカルの CLI レビューをやめ、`/runpr` がマージの質問の前に走らせるクロスチェックの部分レビューを、Phase 4.5 と同じ守り（git の状態の比較とガードツールによる push）の下で走らせることにした（[0151 要件定義書](../../tasks/0151_local_cli_review_per_pr/01_requirements.md)「要件定義の際に決めたこと（2026-12-02）」）
+- 2026-12-02 `/fixpr` の Phase 4.5 のローカルの CLI レビューをやめ、代わりに `/runpr` がマージの質問の前に行うクロスチェックの部分レビューを、Phase 4.5 と同じ守り（git の状態の比較とガードツールによる push）の下で行うことにした（[0151 要件定義書](../../tasks/0151_local_cli_review_per_pr/01_requirements.md)「要件定義の際に決めたこと（2026-12-02）」）
