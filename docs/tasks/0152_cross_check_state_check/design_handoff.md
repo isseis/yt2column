@@ -4,20 +4,54 @@
 
 ## H-01: 起動スクリプトが渡す環境と、git が読む設定の食い違い
 
-起動スクリプトは、`PATH`・`HOME`・`TMPDIR` だけを残して環境を空にし、`GIT_` で始まる変数を消す（`.claude/commands/_lib/decide-launcher.sh` の冒頭）。シェル版のブロックは、セッションの環境のまま `git config --list` を走らせていた。そのため、`XDG_CONFIG_HOME` や `GIT_CONFIG_GLOBAL` などで読む設定のファイルが、セッションの後の git とツールとで食い違いうる。`config` パートが、セッションの git が読む設定を表すようにする方法を決める。例えば、必要な変数だけを起動スクリプトが通す案や、違いを受け入れる危険として記録する案がある。関連: AC-03・AC-29。
+起動スクリプトは、`PATH`・`HOME`・`TMPDIR` だけを残して環境を空にし、`GIT_` で始まる変数を消す（`.claude/commands/_lib/decide-launcher.sh` の冒頭）。また、`decide` の判定のサブコマンドは、`GIT_CONFIG_NOSYSTEM=1`・`GIT_CONFIG_GLOBAL=/dev/null`・`GIT_ATTR_NOSYSTEM=1`・`GIT_GRAFT_FILE=/dev/null`・`GIT_NO_REPLACE_OBJECTS=1` を付けて git を走らせる（`internal/decide/git.go:46` の `gitEnv`）。この環境のままでは、AC-14・AC-15 を満たせない。例えば、`--git-path info/grafts` は `/dev/null` を返す。
+
+-   状態チェックのサブコマンドが、セッションの git と同じ設定のスコープで git を走らせる方法を決める。
+-   起動スクリプトが渡さない変数（`XDG_CONFIG_HOME`・`GIT_CONFIG_GLOBAL` など）で、セッションの git とツールの読む設定がずれる場合の扱いを決める。必要な変数だけを通す案と、受け入れる危険として記録する案がある。通す案は、起動スクリプトの変更と、ADR-0014 の決定 1（ビルドに届く環境変数を `PATH`・`HOME`・`TMPDIR` だけにすること）の更新が要る。
+
+関連: AC-14・AC-15・AC-35。
 
 ## H-02: `index` パートを、インデックスを書かずに求める方法
 
-シェル版は、インデックスの写しを一時ファイルに作り、`GIT_INDEX_FILE` でそれを指して `git write-tree` を走らせていた。`decide` は「ファイルを書かない」と約束している（`internal/decide/decide.go` の冒頭のコメント）。キャッシュされたツリーを含めて比べる方法を決める。例えば、インデックスのファイルのバイトを直接ハッシュする案や、一時ファイルを `decide` の約束の例外とする案がある。関連: AC-03・AC-13。
+シェル版は、インデックスの写しを一時ファイルに作り、`GIT_INDEX_FILE` でそれを指して `git write-tree` を走らせていた。`decide` は「ファイルを書かない」と約束している（`internal/decide/decide.go:9`）。キャッシュされたツリーを含めて比べる方法を決める。
+
+-   インデックスのファイルのバイトを直接ハッシュする案は、AC-02 と AC-03 に反する。
+    -   `git status` などによる stat の情報の更新で変わる。
+    -   skip-worktree の印で `index` も変わり、`flags` の行の変更が `index` に及ぶ。
+-   一時ファイルを `decide` の約束の例外とする案もある。
+-   インデックスのエントリからツリーを作る方法は、オブジェクトを足しうる。AC-18 はこれを許すが、足したオブジェクトがどのパートも変えないことを確かめる。
+
+関連: AC-02・AC-03・AC-18。
 
 ## H-03: 共有のパッケージの置き場所と、`fixprguard` が git を使わずに読む場所
 
-`fixprguard` は、git ディレクトリの場所をファイルだけから求め（`internal/fixprguard/gitstate.go` の `locateGitDirs`）、`info` のファイルを git を走らせずに読む。設定を基準値と比べる前に git を走らせないためである（同 `CheckState` のコメント）。`info` の 4 つのファイルを `--git-path` の場所で読むとき、この順序を保つ方法を決める（`sparse-checkout` は worktree ごとの git ディレクトリにあり、ほかの 3 つは共有の git ディレクトリにある）。共有のパッケージの名前と置き場所、起動スクリプトの `EXTRACT_PATHS` に足すパスも決める。関連: AC-19・AC-22。
+`fixprguard` は、git ディレクトリの場所をファイルだけから求める（`internal/fixprguard/gitstate.go:189` の `locateGitDirs`）。`info` のファイルも、git を走らせずに読む。
 
-## H-04: 状態チェックのサブコマンドが、hook と filesystem monitor を起動しない仕組み
+-   `info` の 4 つのファイルの場所を、git が `--git-path` で示すのと同じ場所として、git を走らせずに求める方法を決める（AC-24・AC-25）。`core.worktree` などの設定で場所が変わる場合の扱いも含める。
+-   共有のパッケージの名前と置き場所、起動スクリプトの `EXTRACT_PATHS` に足すパスを決める。
 
-シェル版は、`settings`・`info`・hooks を git より先に読み、git は `core.fsmonitor=false` で走らせていた。`fixprguard` は `cmdrunner.GitHardening` を使う。状態チェックのサブコマンドが、どの手段で AC-11・AC-12 を満たすかを決める。`decide` がすでに使う git の起動の仕方（`internal/decide/git.go`）との関係も決める。
+## H-04: hook と filesystem monitor を起動しない仕組み
 
-## H-05: ビルドの時間の測定
+シェル版は、`settings`・`info`・hooks を git より先に読み、git は `core.fsmonitor=false` で走らせていた。`fixprguard` は `cmdrunner.GitHardening` を使う。
 
-起動スクリプトは、コマンドの実行ごとのビルドキャッシュを使う。1 回のレビューの実行での呼び出しの回数（起動の前、出口、commit の直前ごと）と、キャッシュのない最初のビルド・ある場合のビルドの時間を測り、記録する。関連: 4.1。
+-   状態チェックのサブコマンドが、どの手段で AC-16・AC-17 を満たすかを決める。H-01 の、設定のスコープを無効にしないことと両立させる。
+
+## H-05: git の標準エラーの扱い
+
+AC-20 は、git が標準エラーに出力したときを失敗とし、状態に関わらない助言は除くと定める。
+
+-   除く助言の一覧と、除き方を決める。例えば、`advice.graftFileDeprecated=false` のように、ツールが助言を無効にして呼ぶ方法がある。
+-   助言を出す設定をワーカーが変えても、失敗の判定が緩まないようにする。
+
+## H-06: ビルドの時間の測定
+
+起動スクリプトは、コマンドの実行ごとのビルドキャッシュを使う。
+
+-   1 回のレビューの実行での呼び出しの回数（起動の前、出口、commit の直前ごと）を数える。
+-   キャッシュのない最初のビルドと、キャッシュのある場合のビルドの時間を測り、記録する。
+
+関連: 4.1。
+
+## H-07: エスカレーションの基準 4 のレビューの関門の一覧
+
+`pr-review-escalation.md` の基準 4 は、レビューの関門として `decide` の `review-records` と `fixprguard` を挙げる。新しいサブコマンドと共有のパッケージも、3 つのレビューの手順を守るので、この一覧に加えるかを決める。
