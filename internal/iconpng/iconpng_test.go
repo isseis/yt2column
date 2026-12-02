@@ -402,8 +402,10 @@ func TestPageHTML(t *testing.T) {
 		if !strings.Contains(page, want) {
 			t.Errorf("size %d: page lacks %q", size, want)
 		}
-		if !strings.Contains(page, "default-src 'none'") || !strings.Contains(page, string(svg)) {
-			t.Errorf("size %d: page lacks the policy or the SVG: %s", size, page)
+		for _, want := range []string{"default-src 'none'", "base-uri 'none'", "form-action 'none'", string(svg)} {
+			if !strings.Contains(page, want) {
+				t.Errorf("size %d: page lacks %q: %s", size, want, page)
+			}
 		}
 	}
 }
@@ -595,6 +597,7 @@ func TestRunCancelBeforeWriting(t *testing.T) {
 func TestRunStrayFilesStopBeforeChrome(t *testing.T) {
 	for _, stray := range []string{
 		"extension/static/icons/icon-64.png",
+		"extension/static/icons/ICON-64.PNG", // the extension check ignores letter case
 		"extension/icons/dev/old.png",
 		"extension/icons/extra.svg",
 		"extension/static/icons/.iconpng-12345.png", // the tool's own leftover
