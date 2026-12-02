@@ -159,9 +159,10 @@ before `begin`, for the PR kind), and `git fetch --prune` (Phase
 4, run by this session). On a direct run, Phase 0 also makes three reads:
 `gh pr view` (run by this session, reading only the PR's number, URL, head
 commit, head branch, and base branch), and the reads `fixprguard` makes for
-`interaction-limits` and `mentions` (among them `gh api --include`, all
-`GET`: the interaction limits, the conversation comments, the line comments,
-and the PR reviews). `coderabbit review` (Phase 4.5) has standing approval in `CLAUDE.md`. Invoking this command also approves
+`interaction-limits` and `mentions` (`gh repo view`, `gh pr view` for the
+PR's creation time, `gh api user` for the authenticated user's login, and
+`gh api --include`, all `GET`: the interaction limits, the conversation
+comments, the line comments, and the PR reviews). `coderabbit review` (Phase 4.5) has standing approval in `CLAUDE.md`. Invoking this command also approves
 the commit of `README.en.md` that Phase 4.5 makes after its README sync; that commit is
 pushed by Phase 4.5's `push-review`.
 
@@ -436,10 +437,12 @@ pushed.
    tree's, and expand the placeholders from its "PR reviewers" table as
    `runpr.md` does (its paragraph that expands the "PR reviewers"
    placeholders). When that `git show` fails or the table cannot be read,
-   report it and stop:
-   `<observed-bot>` is `<pr-profile>=<pr-reviewer>` for a row, one per row,
-   and `<accepted-request>` is each value of the rows' `Accepted requests`
-   column, one per value. Run, once:
+   report it and stop. `<observed-bot>` is `<pr-profile>=<pr-reviewer>` for
+   a row, and `<accepted-request>` is a value of the rows' `Accepted requests`
+   column. As in `runpr.md`, the block below writes each repeatable flag
+   once: pass one `--observed-bot <observed-bot>` for every row and one
+   `--request "<accepted-request>"` for every accepted request across all
+   rows. Run, once:
 
    ```bash
    fixprguard mentions --protocol 9 --observed-bot <observed-bot> --request "<accepted-request>" <number>
@@ -528,8 +531,8 @@ push, and the replies are the same as without it.
 
    This is the one call of the decision tool that does not stop on a build
    failure (`_lib/decide-tool.md`, "A build failure"). Read it so:
-   - when the first or second line fails, or the third exits `1` or `2`, or
-     exits `0` with output of a form the contract does not give (the comment
+   - when the first or second line fails, or the third exits with a status
+     other than `0` and `3`, or exits `0` with output of a form the contract does not give (the comment
      at the top of `internal/decide/fixpr_route.go` on `origin/main`), the
      class could not be decided: say so, with the exit status;
    - when the third exits `3`, the class could not be decided either: say so,

@@ -16,7 +16,7 @@
 
 | 担当 | 内容 |
 |---|---|
-| `fixprguard` バイナリ（`cmd/fixprguard`、`internal/fixprguard`） | 判定、取得、比較、commit・push、GitHub への書き込み。これに加えて、3 つの守りの層の外の役目として、リポジトリの interaction limits の状態を読んで 6 つの状態に分類し（`/runpr` がステップ 1 で 1 回だけ使う。5 章・10 章）、PR レビューの状態（`review-state`）・他のアカウントのメンション（`mentions`）・リポジトリの CI のチェック（`ci-checks`）を判定する（`/runpr` がステップ 3 で `mentions`・`review-state`・`ci-checks` を、ステップ 4 で `mentions`・`review-state` を使う。5 章） |
+| `fixprguard` バイナリ（`cmd/fixprguard`、`internal/fixprguard`） | 判定、取得、比較、commit・push、GitHub への書き込み。これに加えて、3 つの守りの層の外の役目として、リポジトリの interaction limits の状態を読んで 6 つの状態に分類し（`/runpr` がステップ 1 で 1 回だけ使い、直接実行した `/fixpr` も Phase 0 で 1 回使う。5 章・10 章）、PR レビューの状態（`review-state`）・他のアカウントのメンション（`mentions`）・リポジトリの CI のチェック（`ci-checks`）を判定する（`/runpr` がステップ 3 で `mentions`・`review-state`・`ci-checks` を、ステップ 4 で `mentions`・`review-state` を使い、直接実行した `/fixpr` も Phase 0 で `mentions` を使う。5 章） |
 | `/fixpr`・`/runpr` コマンド（`.claude/commands/`） | サブコマンドを呼ぶ順序、利用者への確認、エージェントの起動 |
 | 開発者 | 範囲外の変更や想定外の著者のスレッドについての判断、ツールが止まったときの対処 |
 
@@ -265,7 +265,7 @@ fixprguard append-pr --protocol 9 --body-file /path/to/corrections.md 42
 
 ### `interaction-limits PR`
 
-リポジトリの interaction limits（10 章）と PR の作成の時刻を読み、同じ応答の `Date` ヘッダが示す GitHub の時刻と比べて、6 つの状態のどれかに分類する。`/runpr` は、ステップ 1 で `head` が通った直後、`gh pr checkout` の前に、1 回だけこれを実行する。スレッドを判定しないので、`--reviewer` は渡せない。PR 番号は省略できない。
+リポジトリの interaction limits（10 章）と PR の作成の時刻を読み、同じ応答の `Date` ヘッダが示す GitHub の時刻と比べて、6 つの状態のどれかに分類する。`/runpr` は、ステップ 1 で `head` が通った直後、`gh pr checkout` の前に、1 回だけこれを実行する。直接実行した `/fixpr` も、Phase 0 でスレッドを読む前に 1 回だけ実行し、同じ状態で止まる。スレッドを判定しないので、`--reviewer` は渡せない。PR 番号は省略できない。
 
 ```sh
 fixprguard interaction-limits --protocol 9 42
@@ -848,6 +848,8 @@ push の制限（ruleset `26400325`）の `bypass_actors` は Repository Admin �
 | 利用者以外の人が書いたメンション | PR を作り直す。メンションのコメントが残る限り、以後の `/runpr` もそのたびに止まる |
 
 Bot が書いたメンションだけのときは、`/runpr` は URL を示して、続けるかを問う。
+
+直接実行した `/fixpr` も、Phase 0 で同じ状態とメンションのときに、スレッドを読む前に止まる（`.claude/commands/fixpr.md` の Phase 0）。利用者が行うことは上の表と同じで、直し終えたら `/fixpr` を実行し直す。違うのは、メンションの読み取りが `call-failed` のとき、読み直さずにすぐ止まることだけである。
 
 `unverifiable` のときは、`reason` で原因の見当をつける。
 

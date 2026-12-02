@@ -267,7 +267,7 @@ const (
 )
 
 // decideRuns are every run line a command document may write: the runs of
-// the three subcommands. The general form is approved only in
+// the four subcommands. The general form is approved only in
 // _lib/decide-tool.md, which binds no subcommand or argument to it.
 var decideRuns = []string{
 	reviewRecordsRunCoverage, reviewRecordsRunRemaining, reviewRecordsRunUnreviewed,

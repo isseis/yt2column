@@ -278,8 +278,10 @@ func TestFixprguardCallSites(t *testing.T) {
 		}
 	}
 	// The direct-run guard must run before begin reads any thread.
-	if strings.Index(fixpr, "\n"+fixprPhase0+"\n") > strings.Index(fixpr, "\n"+fixprPhase1+"\n") {
-		t.Errorf("fixpr.md %q comes after %q", fixprPhase0, fixprPhase1)
+	phase0 := strings.Index(fixpr, "\n"+fixprPhase0+"\n")
+	phase1 := strings.Index(fixpr, "\n"+fixprPhase1+"\n")
+	if phase0 < 0 || phase1 < 0 || phase0 > phase1 {
+		t.Errorf("fixpr.md %q does not come before %q, each on a line of its own", fixprPhase0, fixprPhase1)
 	}
 }
 
