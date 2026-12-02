@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { crc32, deflateSync } from "node:zlib";
+import {
+  constants as zlibConstants,
+  crc32,
+  createDeflate,
+  deflateSync,
+} from "node:zlib";
 
 import { PngFormatError, readPngSize } from "../scripts/png.ts";
 
@@ -645,4 +650,28 @@ describe("readPngSize", () => {
       assert.throws(() => readPngSize(tc.png()), isPngFormatError);
     });
   }
+
+  it("rejects IHDR width exceeding 2^31 - 1", async () => {
+    // 2^31 x 1 1-bit greyscale has 1 filter byte + 2^28 pixel bytes, so the
+    // IDAT stream is completely valid and only the 31-bit IHDR bound rejects it.
+    const idatData = await new Promise<Buffer>((resolve, reject) => {
+      const chunks: Buffer[] = [];
+      const deflate = createDeflate({ level: zlibConstants.Z_BEST_SPEED });
+      deflate.on("data", (chunk: Buffer) => chunks.push(chunk));
+      deflate.on("error", reject);
+      deflate.on("end", () => {
+        resolve(Buffer.concat(chunks));
+      });
+      const oneMiB = Buffer.alloc(1024 * 1024);
+      for (let i = 0; i < 256; i++) {
+        deflate.write(oneMiB);
+      }
+      deflate.end(Buffer.alloc(1));
+    });
+    const png = buildPng(
+      { width: 0x8000_0000, height: 1, bitDepth: 1, colorType: 0 },
+      { idatData },
+    );
+    assert.throws(() => readPngSize(png), isPngFormatError);
+  });
 });

@@ -196,6 +196,10 @@ const VARIANTS: readonly VariantSpec[] = [
 
 const NUMERIC_RE = /^-?\d+(?:\.\d+)?$/;
 
+/** SVG 1.1 whitespace (SP, HTAB, CR, LF); excludes U+00A0 and other JS \s characters. */
+const SVG_WSP_TRIM_RE = /^[ \t\r\n]+|[ \t\r\n]+$/g;
+const SVG_WSP_SPLIT_RE = /[ \t\r\n]+/;
+
 /** Reads a required finite decimal number attribute, rejecting any non-numeric text. */
 function readNumberAttr(element: Element, name: string): number {
   const raw = element.getAttribute(name);
@@ -208,8 +212,9 @@ function readNumberAttr(element: Element, name: string): number {
 
 /** Parses an SVG points attribute ("x1,y1 x2,y2 ...") into coordinate pairs. */
 function parsePoints(raw: string, label: string): Point[] {
-  const tokens = raw.trim().split(/\s+/);
-  assert.ok(tokens.length > 0 && raw.trim() !== "", `${label} empty points`);
+  const trimmed = raw.replace(SVG_WSP_TRIM_RE, "");
+  assert.ok(trimmed !== "", `${label} empty points`);
+  const tokens = trimmed.split(SVG_WSP_SPLIT_RE);
   return tokens.map((token) => {
     const parts = token.split(",");
     assert.equal(parts.length, 2, `${label} point "${token}"`);
@@ -218,6 +223,41 @@ function parsePoints(raw: string, label: string): Point[] {
     assert.match(xs, NUMERIC_RE, `${label} point x "${xs}"`);
     assert.match(ys, NUMERIC_RE, `${label} point y "${ys}"`);
     return { x: Number(xs), y: Number(ys) };
+  });
+}
+
+/** Returns the bounding-box corner points of every inner motif element. */
+function innerMotifCorners(): readonly {
+  readonly id: Exclude<ElementId, "ground">;
+  readonly corners: readonly Point[];
+}[] {
+  return (
+    Object.entries(INNER_SPECS) as [Exclude<ElementId, "ground">, InnerSpec][]
+  ).map(([id, spec]) => {
+    switch (spec.tag) {
+      case "circle":
+        return {
+          id,
+          corners: [
+            { x: spec.cx - spec.r, y: spec.cy - spec.r },
+            { x: spec.cx + spec.r, y: spec.cy - spec.r },
+            { x: spec.cx + spec.r, y: spec.cy + spec.r },
+            { x: spec.cx - spec.r, y: spec.cy + spec.r },
+          ],
+        };
+      case "rect":
+        return {
+          id,
+          corners: [
+            { x: spec.x, y: spec.y },
+            { x: spec.x + spec.width, y: spec.y },
+            { x: spec.x + spec.width, y: spec.y + spec.height },
+            { x: spec.x, y: spec.y + spec.height },
+          ],
+        };
+      case "polygon":
+        return { id, corners: spec.points };
+    }
   });
 }
 
@@ -391,6 +431,14 @@ for (const variant of VARIANTS) {
           y + height + half <= vb.minY + vb.height + 1e-6,
           "bottom stroke outside viewBox",
         );
+        for (const { id, corners } of innerMotifCorners()) {
+          for (const pt of corners) {
+            assert.ok(
+              pt.x >= x && pt.x <= x + width && pt.y >= y && pt.y <= y + height,
+              `${id} point (${String(pt.x)}, ${String(pt.y)}) lies outside ground rect`,
+            );
+          }
+        }
       } else {
         const pointsRaw = ground.getAttribute("points");
         assert.ok(pointsRaw !== null, "ground polygon missing points");
@@ -442,6 +490,24 @@ for (const variant of VARIANTS) {
               outer.y <= vb.minY + vb.height + 1e-6,
             `stroked corner ${String(i)} (${outer.x.toFixed(3)}, ${outer.y.toFixed(3)}) outside viewBox`,
           );
+        }
+
+        // Every inner motif corner must lie inside the clockwise convex ground octagon.
+        for (const { id, corners } of innerMotifCorners()) {
+          for (const pt of corners) {
+            for (let i = 0; i < points.length; i++) {
+              const curr = points[i];
+              const next = points[(i + 1) % points.length];
+              assert.ok(curr !== undefined && next !== undefined);
+              const cross =
+                (next.x - curr.x) * (pt.y - curr.y) -
+                (next.y - curr.y) * (pt.x - curr.x);
+              assert.ok(
+                cross >= -1e-6,
+                `${id} point (${String(pt.x)}, ${String(pt.y)}) lies outside ground polygon edge ${String(i)}`,
+              );
+            }
+          }
         }
       }
     });
