@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -168,11 +167,25 @@ func TestBoundaryJobDependencies(t *testing.T) {
 	}
 	ctx := context.Background()
 	for _, check := range checks {
-		for _, goos := range []string{"linux", "darwin"} {
-			cfg := buildConfig{platform: platform{GOOS: goos, GOARCH: runtime.GOARCH}, tags: raceTestTags}
-			patterns := m.lists.JobPatterns(check.side, goos)
+		job := m.lists.ProductJob
+		if check.side == SideDev {
+			job = m.lists.DevJob
+		}
+		// Every host configuration, with and without the race tag: a file
+		// tagged !race adds dependencies only to the build without it.
+		for _, cfg := range hostConfigs(testTag) {
+			goos := cfg.platform.GOOS + " " + cfg.tags
+			listed, err := m.lister.listDirs(ctx, cfg, nil, everyPackage)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var patterns []string
+			for pkg := range intersection(toSet(job), toSet(listed)) {
+				patterns = append(patterns, pattern(pkg))
+			}
+			slices.Sort(patterns)
 			if len(patterns) == 0 {
-				t.Fatalf("the %s has no package on %s", check.name, goos)
+				t.Fatalf("the %s has no package in the %s build", check.name, goos)
 			}
 			deps, err := m.lister.listDirs(ctx, cfg, testDepsFlags, patterns)
 			if err != nil {
@@ -214,8 +227,8 @@ func TestBoundaryEveryPackageInOneJob(t *testing.T) {
 		}
 	}
 
-	files := trackedGoFiles(t, m.root)
-	// A directory with a tracked Go file that go does not ignore is a HEAD
+	files := workTreeGoFiles(t, m.root)
+	// A directory with a Go file that go does not ignore is a HEAD
 	// package directory (ComputePackageDirs lists what the base tree holds
 	// that HEAD does not as deleted), and the converse.
 	dirs, err := ComputePackageDirs(m.lists.Head, files)
@@ -233,7 +246,7 @@ func TestBoundaryEveryPackageInOneJob(t *testing.T) {
 	}
 	for _, dir := range m.lists.Head {
 		if _, ok := withFile[dir]; !ok {
-			t.Errorf("%s is a package directory in the listing but holds no tracked Go file", dir)
+			t.Errorf("%s is a package directory in the listing but holds no Go file", dir)
 		}
 	}
 }
@@ -287,8 +300,8 @@ func TestBoundaryDeclarations(t *testing.T) {
 // obvious product and development packages runs: a product package's
 // directory does not run the development job, and the reverse.
 //
-// The directory names are the examples of AC-16 and AC-17; when one of these
-// packages is renamed or removed, update the lists below.
+// The directory names are examples chosen in the requirements; when one of
+// these packages is renamed or removed, update the lists below.
 func TestBoundaryExampleDirectories(t *testing.T) {
 	m := loadRealModule(t)
 	triggers := m.lists.Triggers
@@ -366,20 +379,26 @@ func TestBoundaryNoHiddenReads(t *testing.T) {
 	}
 }
 
-// trackedGoFiles returns the Go files in the work tree that git does not
+// workTreeGoFiles returns the Go files in the work tree that git does not
 // ignore (tracked, staged, or new), relative to root: the set go list sees
-// in CI's checkout, and in a local run before the new files are added.
-func trackedGoFiles(t *testing.T, root string) []string {
+// in CI's checkout, and in a local run before the new files are added. A path
+// git still lists but the work tree no longer holds (a deletion not yet
+// staged) is left out.
+func workTreeGoFiles(t *testing.T, root string) []string {
 	t.Helper()
 	out := runGit(t, root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.go")
 	var files []string
 	for file := range bytes.SplitSeq(out, []byte{0}) {
-		if len(file) > 0 {
-			files = append(files, string(file))
+		if len(file) == 0 {
+			continue
 		}
+		if _, err := os.Lstat(filepath.Join(root, string(file))); errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		files = append(files, string(file))
 	}
 	if len(files) == 0 {
-		t.Fatal("git tracks no Go file")
+		t.Fatal("the work tree holds no Go file")
 	}
 	return files
 }

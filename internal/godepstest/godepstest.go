@@ -172,8 +172,9 @@ func list(root, pkg string, targets []target) (Deps, error) {
 // the files the test process opened are unchanged; the files the child go
 // list reads are not among them, and a file for another target OS is not in
 // the binary, so without this a forbidden import added to such a file would
-// pass on the cached result. Reading them makes a change to any of them, or
-// a file added to or removed from one of the directories, invalidate it.
+// pass on the cached result. Reading them makes a change to the size or
+// modification time of any of them, or a file added to or removed from one of
+// the directories, invalidate it.
 func TrackSources(dirs map[string]struct{}) error {
 	for dir := range dirs {
 		entries, err := os.ReadDir(dir)
