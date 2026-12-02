@@ -119,14 +119,19 @@ test-ci:
 # temporary directory ends the recipe with a non-zero status and runs no go
 # test. The temporary directory is removed whatever the ending: the EXIT trap
 # removes it, and the INT, TERM, and HUP traps exit through it, because dash
-# does not run an EXIT trap when a signal ends the shell. One shell,
-# joined with backslashes, since make 3.81 has no .ONESHELL.
+# does not run an EXIT trap when a signal ends the shell. The directory is
+# also removed as soon as the list is read, and go test then replaces the
+# shell (exec), so a signal sent to make during the long go test reaches go
+# test itself and no directory exists to leak. Every word of the list must be
+# a ./ pattern: a word that starts with - would be read by go test as a flag.
+# One shell, joined with backslashes, since make 3.81 has no .ONESHELL.
 define run_side_tests
 	@tmp=; \
 	trap '[ -z "$$tmp" ] || rm -rf "$$tmp"' EXIT; \
 	trap 'exit 130' INT; \
-	trap 'exit 143' TERM HUP; \
-	tmp=$$(mktemp -d "$${TMPDIR:-/tmp}/testsplit.XXXXXX") || { \
+	trap 'exit 143' TERM; \
+	trap 'exit 129' HUP; \
+	tmp=$$(mktemp -d -- "$${TMPDIR:-/tmp}/testsplit.XXXXXX") || { \
 		tmp=; \
 		printf '%s\n' 'testsplit: creating the temporary directory failed' >&2; \
 		exit 1; \
@@ -139,11 +144,19 @@ define run_side_tests
 		printf '%s\n' 'testsplit: listing the $(1) packages failed' >&2; \
 		exit 1; \
 	}; \
-	if [ -z "$$packages" ]; then \
+	set -f; set -- $$packages; \
+	if [ $$# -eq 0 ]; then \
 		printf '%s\n' 'testsplit: the list of $(1) packages is empty' >&2; \
 		exit 1; \
 	fi; \
-	$(GOTEST) $(2) $$packages
+	for pkg in "$$@"; do \
+		case $$pkg in \
+		./*) ;; \
+		*) printf '%s\n' 'testsplit: the list of $(1) packages holds a word that is not a ./ pattern' >&2; exit 1 ;; \
+		esac; \
+	done; \
+	rm -rf "$$tmp"; tmp=; \
+	exec $(GOTEST) $(2) "$$@"
 endef
 
 # The test-parse-norace call is a separate recipe line, as in make test: GNU

@@ -558,6 +558,8 @@ var ErrPackageDirs = errors.New("testsplit: malformed package directory list")
   - 各レシピは、`make coverage-compare` と同じ形で `testsplit` を一時的なディレクトリへビルドする（`Makefile:194-215` の `coverage_compare`）。同じ go の環境（`COVERAGE_COMPARE_GOENV`）を使う。
   - そのうえで `testsplit packages <product|dev>` の出力を、シェルの変数に受けてから `go test` に渡す。
   - ビルドかコマンドが `0` 以外で終わったら、`go test` を走らせずに `0` 以外で終わる（AC-31）。
+  - 一覧は、空白で語に分け（パス名の展開はしない）、語が 1 つもないか、`./` で始まらない語があれば、`go test` を走らせずに `0` 以外で終わる。`-` で始まる語を `go test` がフラグとして読むのを避けるためである。
+  - 一覧を読んだら、一時的なディレクトリをすぐ消し、`go test` は `exec` でシェルと置き換える。長い `go test` の間に make へ送られたシグナルが `go test` に届き、消し忘れるディレクトリもない。
   - `go test … $$(…)` のように 1 行で渡すと、失敗したときに空の一覧になり、`go test` が今のディレクトリを走らせるので、この形にはしない。
   - `test-product` の `$(MAKE) test-parse-norace` は、`make test` と同じく、レシピの別の行に置く。GNU make は、`$(MAKE)` を含むレシピの行を `-n` でも実行するので、ビルドと `go test` と同じ行にすると、`make -n` で本物のビルドとテストが走る。下のフラグの固定のテストが、`make -n` で何も走らないことも確かめる。
 - **`make test`:** レシピを変えない（AC-30）。

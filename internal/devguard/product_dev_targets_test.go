@@ -4,10 +4,13 @@ package devguard
 
 import (
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/isseis/yt2column/internal/doctestutil"
 )
@@ -79,6 +82,12 @@ var productDevFailures = []struct {
 		s.set(t, stubToolOutput, "./internal/stub\n")
 	}, ""},
 	{"packages_empty", func(t *testing.T, s recipeStub) { s.set(t, stubToolOutput, "") }, ""},
+	// A list of blanks has no word, so go test would get no package.
+	{"packages_blank", func(t *testing.T, s recipeStub) { s.set(t, stubToolOutput, " \n") }, "is empty"},
+	// go test would read the first word as a flag, not a package.
+	{"packages_flag_word", func(t *testing.T, s recipeStub) {
+		s.set(t, stubToolOutput, "-run=^$\n./internal/one\n")
+	}, "not a ./ pattern"},
 }
 
 // recordedGoTests returns the calls of the fake go that are go test.
@@ -142,8 +151,15 @@ func TestProductDevMakeTargetsRunListedPackages(t *testing.T) {
 			if want := []string{"packages", tc.side}; !slices.Equal(run.toolArgs, want) {
 				t.Errorf("testsplit arguments = %q, want %q", run.toolArgs, want)
 			}
-			if len(run.goCalls) == 0 || run.goCalls[0].args[0] != "build" || !maps.Equal(run.goCalls[0].env, coverageCompareGoEnv) {
-				t.Errorf("first go call = %+v, want go build with the coverage-compare go environment %v", run.goCalls[0], coverageCompareGoEnv)
+			if len(run.goCalls) == 0 {
+				t.Fatalf("make %s ran no go command", tc.target)
+			}
+			build := run.goCalls[0]
+			if len(build.args) == 0 || build.args[0] != "build" || build.args[len(build.args)-1] != "./cmd/testsplit" || !maps.Equal(build.env, coverageCompareGoEnv) {
+				t.Errorf("first go call = %+v, want go build of ./cmd/testsplit with the coverage-compare go environment %v", build, coverageCompareGoEnv)
+			}
+			if i := slices.Index(build.args, "-o"); i < 0 || i+1 >= len(build.args) || !strings.HasPrefix(build.args[i+1], s.tmp+string(filepath.Separator)) {
+				t.Errorf("go build arguments = %q, want -o with a path inside TMPDIR %q", build.args, s.tmp)
 			}
 			tests := recordedGoTests(run)
 			wantTests := 1
@@ -217,6 +233,78 @@ func TestProductDevMakeTargetsDryRunRunsNothing(t *testing.T) {
 			if len(run.goCalls) != 0 || run.toolArgs != nil {
 				t.Errorf("make -n %s ran go %d times and the tool %t, want neither", tc.target, len(run.goCalls), run.toolArgs != nil)
 			}
+		})
+	}
+}
+
+// TestProductDevMakeTargetsGoTestFailure makes go test exit 1: each target must
+// exit non-zero, test-product must not go on to make test-parse-norace, and
+// TMPDIR must be empty.
+func TestProductDevMakeTargetsGoTestFailure(t *testing.T) {
+	t.Parallel()
+	for _, tc := range productDevTargets {
+		t.Run(tc.target, func(t *testing.T) {
+			t.Parallel()
+			s := newRecipeStub(t)
+			s.set(t, stubToolOutput, "./internal/one\n")
+			s.set(t, stubTestFails, "")
+			run := s.run(t, nil, tc.target)
+			if run.code == 0 {
+				t.Errorf("make %s exit 0 although go test failed (%s)", tc.target, run)
+			}
+			if tests := recordedGoTests(run); len(tests) != 1 {
+				t.Errorf("make %s ran go test %d times, want 1: %+v", tc.target, len(tests), tests)
+			}
+			s.checkTmpEmpty(t)
+		})
+	}
+}
+
+// TestProductDevMakeTargetsSignalDuringList sends SIGTERM to make while the
+// substitute tool is still answering, with dash as the recipe's shell when it
+// exists: dash does not run an EXIT trap when a signal ends the shell, so
+// only the recipe's own signal traps remove the temporary directory. The
+// target must end non-zero, run no go test, and leave TMPDIR empty.
+// Serial: it writes stub executables with newRecipeStub and has make start them at once.
+func TestProductDevMakeTargetsSignalDuringList(t *testing.T) {
+	requireSerial(t)
+	shell := "/bin/sh"
+	if _, err := os.Stat("/bin/dash"); err == nil {
+		shell = "/bin/dash"
+	}
+	for _, tc := range productDevTargets {
+		t.Run(tc.target, func(t *testing.T) {
+			s := newRecipeStub(t)
+			s.set(t, stubToolSleeps, "")
+			s.set(t, stubToolOutput, "./internal/one\n")
+			cmd := s.command(t, nil, tc.target, "SHELL="+shell)
+			stdoutPath, stderrPath := filepath.Join(s.record, "make-stdout"), filepath.Join(s.record, "make-stderr")
+			cmd.Stdout, cmd.Stderr = createFile(t, stdoutPath), createFile(t, stderrPath)
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = cmd.Process.Kill() })
+			if !waitForPath(filepath.Join(s.record, "tool-ready")) {
+				t.Fatal("the substitute tool did not start")
+			}
+			if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() { done <- cmd.Wait() }()
+			var err error
+			select {
+			case err = <-done:
+			case <-time.After(30 * time.Second):
+				t.Fatal("make did not exit after SIGTERM")
+			}
+			if err == nil {
+				t.Errorf("make %s exit 0 after SIGTERM, want non-zero", tc.target)
+			}
+			if tests := recordedGoTests(recipeRun{goCalls: s.goCalls(t)}); len(tests) != 0 {
+				t.Errorf("make %s ran go test after SIGTERM: %+v", tc.target, tests)
+			}
+			s.checkTmpEmpty(t)
 		})
 	}
 }
