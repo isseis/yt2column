@@ -55,9 +55,9 @@
 -   **変更対象ファイル:**
     -   `docs/dev/guides/review_system.md`（新規）
 -   **作業内容:**
-    -   [ ] 冒頭に、範囲、正本との関係、扱わないもの（試行中の手順、機械的な検査とその正本へのリンク）、保守の決まりを書く（`02_architecture.md` の 3.2 節）。
-    -   [ ] 1 章に、4 枚のフロー図を `02_architecture.md` の 3.3 節のとおりに描き、各図に短い説明を添える。
-    -   [ ] 図の各レビューと順序・並行・条件が、実装の時点の `origin/main` のコマンドの定義と `_lib/` の手順と食い違わないことを、正本を読んで確かめる。
+    -   [x] 冒頭に、範囲、正本との関係、扱わないもの（試行中の手順、機械的な検査とその正本へのリンク）、保守の決まりを書く（`02_architecture.md` の 3.2 節）。
+    -   [x] 1 章に、4 枚のフロー図を `02_architecture.md` の 3.3 節のとおりに描き、各図に短い説明を添える。
+    -   [x] 図の各レビューと順序・並行・条件が、実装の時点の `origin/main` のコマンドの定義と `_lib/` の手順と食い違わないことを、正本を読んで確かめる。
 -   **完了基準:**
     -   `make doc-guard` が通ること。
 
@@ -66,9 +66,9 @@
 -   **変更対象ファイル:**
     -   `docs/dev/guides/review_system.md`
 -   **作業内容:**
-    -   [ ] 2 章に、`02_architecture.md` の 3.4 節の 5 つの表を、7 つの列で書く。
-    -   [ ] 2 章に、`02_architecture.md` の 3.5 節の対応表を書き、表の下で `_context.md` の「Harness model mapping」と「Command routing」へリンクする。対応表の中身は、実装の時点の `origin/main` の `_context.md`・`_lib/harness.md`・各アダプタで確かめ直す。
-    -   [ ] 各行の走る条件・系統・消費する利用枠を、行の出典の正本と照合して確かめる。
+    -   [x] 2 章に、`02_architecture.md` の 3.4 節の 5 つの表を、7 つの列で書く。
+    -   [x] 2 章に、`02_architecture.md` の 3.5 節の対応表を書き、表の下で `_context.md` の「Harness model mapping」と「Command routing」へリンクする。対応表の中身は、実装の時点の `origin/main` の `_context.md`・`_lib/harness.md`・各アダプタで確かめ直す。
+    -   [x] 各行の走る条件・系統・消費する利用枠を、行の出典の正本と照合して確かめる。
 -   **完了基準:**
     -   `make doc-guard` が通ること。
 
@@ -77,10 +77,10 @@
 -   **変更対象ファイル:**
     -   `docs/dev/guides/review_system.md`
 -   **作業内容:**
-    -   [ ] 3 章に、9 種類のレビューのそれぞれの節を、`02_architecture.md` の 3.6 節のとおりに書く。
-    -   [ ] 4 章に、記録行の種類と判定のツール `decide` の役割を、`02_architecture.md` の 3.7 節のとおりに書く。記録行の文法は書かない。
-    -   [ ] 5 章に、手順の正本と 7 つの ADR と `requirements_process.md` の 2 つの節を、`02_architecture.md` の 3.8 節のとおりに一覧にする。
-    -   [ ] ガイドの全体を読み、手順のチェックリストの項目の写し、記録行の文法、具体的なモデルの名前と ID がないことを確かめる。
+    -   [x] 3 章に、9 種類のレビューのそれぞれの節を、`02_architecture.md` の 3.6 節のとおりに書く。
+    -   [x] 4 章に、記録行の種類と判定のツール `decide` の役割を、`02_architecture.md` の 3.7 節のとおりに書く。記録行の文法は書かない。
+    -   [x] 5 章に、手順の正本と 7 つの ADR と `requirements_process.md` の 2 つの節を、`02_architecture.md` の 3.8 節のとおりに一覧にする。
+    -   [x] ガイドの全体を読み、手順のチェックリストの項目の写し、記録行の文法、具体的なモデルの名前と ID がないことを確かめる。
 -   **完了基準:**
     -   `make doc-guard` が通ること。
 
@@ -90,8 +90,8 @@
     -   `CLAUDE.md`
     -   `docs/dev/adr/0013-review-setup.md`
 -   **作業内容:**
-    -   [ ] `CLAUDE.md` の Quick Links の「Development Guides」の末尾に、`02_architecture.md` の 3.9 節の 1 行を英語で足す。
-    -   [ ] ADR-0013 の決定 2 から、ガイドがまだないことの食い違いの記述を消し、ガイドの名前をガイドへの相対リンクにする。このコミットのメッセージに、訂正の行を 1 行書く（[adr.md](../../dev/conventions/adr.md)「Editorial corrections」）。
+    -   [x] `CLAUDE.md` の Quick Links の「Development Guides」の末尾に、`02_architecture.md` の 3.9 節の 1 行を英語で足す。
+    -   [x] ADR-0013 の決定 2 から、ガイドがまだないことの食い違いの記述を消し、ガイドの名前をガイドへの相対リンクにする。このコミットのメッセージに、訂正の行を 1 行書く（[adr.md](../../dev/conventions/adr.md)「Editorial corrections」）。
 -   **完了基準:**
     -   `make doc-guard` が通ること。
 
@@ -100,8 +100,8 @@
 -   **変更対象ファイル:**
     -   `docs/tasks/0148_review_system_guide/03_implementation_plan.md`（7 章の差分の記録）
 -   **作業内容:**
-    -   [ ] グリーンゲート（`make test && make lint`）を走らせ、通ることを確かめる。
-    -   [ ] [requirements_process.md](../../dev/conventions/requirements_process.md) の「Fixed commands」のコマンドで、AC-23 と AC-24 の差分を取り、7 章の差分の記録に書く。
+    -   [x] グリーンゲート（`make test && make lint`）を走らせ、通ることを確かめる。
+    -   [x] [requirements_process.md](../../dev/conventions/requirements_process.md) の「Fixed commands」のコマンドで、AC-23 と AC-24 の差分を取り、7 章の差分の記録に書く。
 -   **完了基準:**
     -   グリーンゲートが通り、AC-23 と AC-24 の差分の記録が書かれていること。
 
@@ -140,11 +140,11 @@
 
 ## 6. 実装チェックリスト (Implementation Checklist)
 
--   [ ] フェーズ 1 の完了（ステップ 1-1〜1-5）
--   [ ] `make test && make lint` が通ること
--   [ ] AC-23 と AC-24 の差分の記録を書き、確かめ直したこと
--   [ ] PR を作成した
--   [ ] PR がマージされた
+-   [x] フェーズ 1 の完了（ステップ 1-1〜1-5）
+-   [x] `make test && make lint` が通ること
+-   [x] AC-23 と AC-24 の差分の記録を書き、確かめ直したこと
+-   [x] PR を作成した: https://github.com/isseis/yt2column/pull/1282
+-   [x] PR がマージされた
 
 ## 7. 受け入れ基準の検証 (Acceptance Criteria Verification)
 
@@ -158,9 +158,9 @@
 | AC-06 | `manual` | 各図の順序・並行・条件を、正本と照合して PR のレビューで読む | 1-1 |
 | AC-07 | `manual` | 各図が Mermaid の決まりに従うことを PR のレビューで読む | 1-1 |
 | AC-08 | `manual` | 2 章の 5 つの表が、挙げたコマンドと手順のすべてのレビューを行に持つことを、正本と照合して PR のレビューで読む | 1-2 |
-| AC-09 | `manual` | 各表の 7 つの列を PR のレビューで読む | 1-2 |
+| AC-09 | `manual` | 各表の 8 つの列を PR のレビューで読む | 1-2 |
 | AC-10 | `manual` | 系統の列の書き方を PR のレビューで読む | 1-2 |
-| AC-11 | `manual` | 消費する利用枠の列の書き方を PR のレビューで読む | 1-2 |
+| AC-11 | `manual` | 時点の列と消費する利用枠の列の書き方を PR のレビューで読む | 1-2 |
 | AC-12 | `manual` | 対応表と、その下のリンクを PR のレビューで読む | 1-2 |
 | AC-13 | `manual` | 表と対応表の各行を、実装の時点の `origin/main` の正本と照合して PR のレビューで読む | 1-2 |
 | AC-14 | `manual` | 3 章の 9 つの節を PR のレビューで読む | 1-3 |
@@ -180,10 +180,51 @@ AC-23 と AC-24 は、差分が小さい文書の変更なので、スクリプ�
 Diff record (AC-23):
 
 - Compared paths: `CLAUDE.md`
+- Merge-base: `041d1cc33f10e27994f868aba1a67da2d47ecb45`
+- Compared commit: `70c9539fa17c7bb0e5231717855142bd02ebd0dc`
+
+Path diff:
+
+````text
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 99aea19e81fa141b4d53574884057e38f98de14b..9f01ab10767a122a18ec199ffdec7b5a3edb9214 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -25,6 +25,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
+ - [tools Guide](docs/dev/guides/tools_guide.md) - Purpose and usage of the developer scripts under `tools/`: the low-cost `/chief` launcher and the scripts that estimate `/chief`'s token cost
+ - [numreserve Guide](docs/dev/guides/numreserve_guide.md) - Installation, invocation, stop reasons and what to do next, the record ruleset and removing a wrong record tag, and the cloud-session limits of the `numreserve` tool that decides task and ADR numbers
+ - [Developer Tools](docs/dev/conventions/dev_tools.md) - Rules for adding or changing a developer tool: write it in Go with tests, install installed tools from `main` (the user installs them; agents never install or build them), and keep its arguments, output, and exit codes as a contract
++- [Review System](docs/dev/guides/review_system.md) - Overview of the reviews in the development flow (Japanese): at which stage each review runs, what it covers, which model family runs it, and which usage limit it consumes. A PR that changes an overview-level fact, as listed at the top of the guide, updates the guide in the same PR
+
+ ## Documents
+
+````
 
 Diff record (AC-24):
 
 - Compared paths: `docs/dev/adr/0013-review-setup.md`
+- Merge-base: `041d1cc33f10e27994f868aba1a67da2d47ecb45`
+- Compared commit: `70c9539fa17c7bb0e5231717855142bd02ebd0dc`
+
+Path diff:
+
+````text
+diff --git a/docs/dev/adr/0013-review-setup.md b/docs/dev/adr/0013-review-setup.md
+index 322be4706290906ce517ea8136a9cdc8091f382e..c81d49ffcd0f07adb6f3875b1f072003957f1ea6 100644
+--- a/docs/dev/adr/0013-review-setup.md
++++ b/docs/dev/adr/0013-review-setup.md
+@@ -105,9 +105,8 @@ PR レビューは CodeRabbit と Sourcery AI を手動で併用し、PR を開
+
+ ### 2. 全体像の水準の事実を変える PR は、同じ PR でレビュー体制のガイドを直す（論点 2）
+
+--   **選んだもの：** レビュー体制の全体像は、`docs/dev/guides/` のガイド `review_system.md` で解説する。レビューが走る段階や条件、役割、系統など、ガイドが述べる全体像の水準の事実を変える PR は、同じ PR でガイドを直す。何が全体像の水準の事実にあたるかは、ガイドの冒頭が定める。決まりは、ガイドを作る実装の PR がマージされた時から効く。
++-   **選んだもの：** レビュー体制の全体像は、`docs/dev/guides/` のガイド [review_system.md](../guides/review_system.md) で解説する。レビューが走る段階や条件、役割、系統など、ガイドが述べる全体像の水準の事実を変える PR は、同じ PR でガイドを直す。何が全体像の水準の事実にあたるかは、ガイドの冒頭が定める。決まりは、ガイドを作る実装の PR がマージされた時から効く。
+ -   **理由：** レビュー体制の再編（[#1104](https://github.com/isseis/yt2column/issues/1104)）のタスクが、続けてレビューの手順を変える。決まりがなければ、再編の土台であるガイドがすぐ古くなる。ガイドは全体像の粒度で書くので、直す手間は小さい。
+--   **食い違い：** ガイドはまだない。作るのは [#1099](https://github.com/isseis/yt2column/issues/1099) の実装の PR である。
+ -   正本: [0148 要件定義書](../../tasks/0148_review_system_guide/01_requirements.md) の F-007 と「要件定義の際に決めたこと（2026-12-02）」。
+
+ ## 採らなかった案
+````
 
 ## 8. 成功基準 (Success Criteria)
 
@@ -197,3 +238,5 @@ Diff record (AC-24):
 ## 変更履歴
 
 - 2026-12-02 承認（isseis、#1275）
+- 2026-12-02 draft への戻し：`01_requirements.md`・`02_architecture.md` の決定の変更に伴う（#1282）
+- 2026-12-02 承認（isseis、#1282）
