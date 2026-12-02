@@ -27,10 +27,11 @@ Herdr はリポジトリの外の道具で、chief はその CLI の出力に依
 7.  **送った後の読み取り：** 作業中のコマンドの読み取りに `/fixpr` を加えるか。`/fixpr` の報告も読むか。
 8.  **区分の判定の置き場所：** 区分の判定を、chief と `/fixpr` の案内が共有する Go のパッケージ 1 か所に置くか、chief の中に置き、`/fixpr` の案内は手順の文書に書いてエージェントにたどらせるか。
 9.  **送る `/fixpr` のガードを定める手順の文書：** pane のエージェントは PR のブランチの `fixpr.md` を読んで実行する。chief が送る `/fixpr` のガードを、そのブランチの定義に任せるか、ブランチの定義が `origin/main` と同じときだけ送るか。同じときだけ送るなら、どのファイルを比べるか。
+10. **staff と pane を取り合わない決まり（0149 で決めた論点）：** workspace の中で staff（[ADR-0058](0058-staff-workflow.md)）がワーカーへ依頼を送る間、chief はその workspace に送らないか、staff の workspace を chief の管理の外に置くか、仕組みを作らず運用で避けるか。staff のワークフローでマージした後に、chief は今のとおり次のコマンドを自動で送るか、提案にするか。
 
 ## 決定
 
-chief は人の代わりに判断せず、人が選んだ答えと決まった範囲の入力だけを、Go の道具 `chief` が確かめてからほかのエージェントへ送る。レビューの指摘への対応（`/fixpr`）は、PR の区分ごとの送り先へ、人が選んだときだけ送る。マージの後の次のコマンドと、マージコンフリクトになった PR の解消のコマンドは、GitHub と git の状態を引き金に自動で送り、タスクの workspace は issue から作って、完了を確かめてから人の確認で消す。
+chief は人の代わりに判断せず、人が選んだ答えと決まった範囲の入力だけを、Go の道具 `chief` が確かめてからほかのエージェントへ送る。レビューの指摘への対応（`/fixpr`）は、PR の区分ごとの送り先へ、人が選んだときだけ送る。マージの後の次のコマンドと、マージコンフリクトになった PR の解消のコマンドは、GitHub と git の状態を引き金に自動で送り、タスクの workspace は issue から作って、完了を確かめてから人の確認で消す。staff（[ADR-0058](0058-staff-workflow.md)）がワークフローを進めている workspace には、何も送らない。
 
 以下の決定の仕様は [chief_architecture.md](../chief_architecture.md) が持ち、決定の出典は [0088 要件定義書](../../tasks/0088_chief_of_staff/01_requirements.md) の機能要件である（以下、番号だけで書いた F-NNN は、その機能要件を指す）。
 
@@ -285,6 +286,11 @@ chief は人の代わりに判断せず、人が選んだ答えと決まった�
 
 -   **選んだもの：** chief は、PR の head のコミットの `.claude/commands/fixpr.md` と `.claude/commands/runpr.md` が、それぞれ `origin/main` の同じパスのファイルとバイト列まで一致するときだけ `/fixpr` を示し、送る直前にも確かめ直す。違うか読めなければ、人に理由と対処を示して送らない。`/fixpr` のガードが読む `_context.md` の表（PR reviewers）は、ブランチではなく `origin/main` から読むので、`_context.md` は比べない。ガードを足す PR は、chief が `/fixpr` を送る PR より先にマージする。仕様は [0143 設計書](../../tasks/0143_fixpr_routing/02_architecture.md) の 3.6.3 と 3.9.2 にある。
 -   **理由：** pane のエージェントは worktree（PR のブランチ）の `fixpr.md` を読んで実行するので、ガードを足す前のブランチや、`fixpr.md` か、それが参照する `runpr.md` の確かめの手順を書き換えたブランチに送ると、chief が送る `/fixpr` がガードのない経路になるためである。人が選んで送る `/mergemain` が、ブランチの `mergemain.md` が `origin/main` と同じときだけ送るのと同じ形である。`_context.md` を比べないのは、`_context.md` を変える PR でも chief から送れるようにするためである（[0143 設計書](../../tasks/0143_fixpr_routing/02_architecture.md)「設計の際に決めたこと（2026-12-01）」）。
+
+### 5. staff 稼働中の workspace には何も送らず、staff が終えた後は今のとおり送る（論点 10）
+
+-   **選んだもの：** staff（[ADR-0058](0058-staff-workflow.md)）がワークフローを進めている workspace（staff 稼働中の workspace）には、chief は何も送らない。止めるのは、マージの後の自動送信、マージコンフリクトの解消の自動送信、人が選んで送るすべてのコマンドとリセットと質問の答えである。状況の表には、その workspace が staff 稼働中であることを示し、送る選択肢を示さない。staff 稼働中であることが読めないときも、送らずに行を要確認にする。staff 稼働中が解かれた後は今のとおり振る舞い、待ち受けの中で PR が `MERGED` になったのを見ていれば、条件を満たすときにマージの後の自動送信を行う。仕様は [0149 要件定義書](../../tasks/0149_staff_workflow/01_requirements.md) の F-008 にある。
+-   **理由：** chief と staff が同じ pane へ送ってぶつからないようにし、chief の表から workspace を消さずに状況を見せ続けるためである。マージの後に人の手なしに次へ進む今の流れを保つためでもある（[0149 要件定義書](../../tasks/0149_staff_workflow/01_requirements.md)「要件定義の際に決めたこと（2026-12-02）」）。
 
 ## 採らなかった案
 
@@ -600,6 +606,12 @@ chief は人の代わりに判断せず、人が選んだ答えと決まった�
 -   定義を比べず、ブランチの定義でガードが外れる危険を受け入れる。
     -   理由：要件書が退けた、ガードのない経路が残る（同上）。
 
+### staff と pane を取り合わない決まり（決定 5）
+
+-   **staff の workspace を chief の管理の外に置く案。** chief の表から消え、状況が見えなくなる（[0149 要件定義書](../../tasks/0149_staff_workflow/01_requirements.md)「要件定義の際に決めたこと（2026-12-02）」）。
+-   **仕組みを作らず運用で避ける案。** 自動送信がぶつかる危険が残る（同上）。
+-   **staff のワークフローでマージした後は自動送信せず、提案にする案。** マージの後に人の手なしに次へ進む今の流れを崩す（同上）。
+
 ## 結果
 
 自動の進行は chief のセッションの間だけで、chief は Herdr・Claude Code・OpenCode の出力の形に依るので、それらが変わると直すかサンプルを採り直すまで止まる。同じ利用者のプロセスが書ける記録が偽られる危険は、人の選択と確かめ直しを条件に受け入れる。
@@ -612,6 +624,7 @@ chief は人の代わりに判断せず、人が選んだ答えと決まった�
 -   `/mergemain` の定義だけを `origin/main` と比べるので、ブランチが `mktrans.md`・`adr.md`・CLAUDE.md・settings を変えていたり、同じ名前の skill を足していたりすれば、`/mergemain` は `main` でレビューされていない規則で動く。`/clear` の直後で transcript のファイルがまだない pane には自動では送らないので、人が選んで送る。
 -   一覧の呼び出し（`gh pr list`）で GitHub が `mergeable` を計算するかは、設計の時点で開いている PR がなく確かめられていない。`UNKNOWN` が続くと、コンフリクトに気づくのがさらに遅れる。`UNKNOWN` では送らないので、誤って送ることはない。自動で送った `/mergemain` が止まって作業ツリーを戻すときは、許可の確認で止まり、人がその pane で答える。
 -   `mergepr` のプロトコル番号を上げるので、`/mergemain` を使うには `main` から `mergepr` を入れ直す必要がある。入れた `mergepr` が古いと、`/mergemain` は前提が合わないとして止まる。`mergemain-` のサブコマンドを変えるたびに `mergepr` の番号が上がり、入れ直すまでマージも止まる。確認なしに許すサブコマンドが、取り消せない `merge` と同じバイナリに入る。
+-   staff 稼働中の workspace には chief から何も送れず、人が選ぶ選択肢も示されない。staff 稼働中であることを読まない古い chief は送りうるので、staff を使う前に入れ直す。staff のセッションが落ちて staff 稼働中が残ると、人が解くまで、その workspace には送らない（決定 5）。
 -   送り先の表に行を足す PR のマージの後は、入れ直す前の古い chief が表を拒み、`make install-chief` で入れ直すまで、マージの後の自動送信も含めて何も送らない。
 -   `/mergemain` は、拡張の検査が要る取り込みでは、PR のブランチが `extension/package.json`・ロックファイル・`extension/.npmrc`・`check-lockfile`・`Makefile` を変えていても `make ext-install` を走らせるので、レビューされていない規則で依存を取得しうる。ブランチが `Makefile` か `extension/package.json` のスクリプトを変えれば、`--ignore-scripts` の守りも外れうる。取得したパッケージのコードは `make ext-check` が走らせる。今の `make test` と `make ext-check` も merge の後のツリーのコードを利用者の権限で走らせており、増えるのは、ブランチが選んだリポジトリの外のパッケージの取得と実行なので、この危険を受け入れる。`npm ci` は `/mergemain` を始める前からある `extension/node_modules` を作り直し、止まって戻した後もそれを残す。そのため、残した依存は、元の状態に戻したブランチのロックファイルと食い違いうる。人は報告を読んで入れ直す（0130 要件定義書「要件定義の際に決めたこと（2026-11-26）」）。
 -   `make ext-install` を確認なしに走らせられるかは、auto mode の判定が許すかどうかにかかっている。この前提は、2026-11-28 に 0130 の実装の PR で確かめた。新しい auto mode の pane で人が `/mergemain` だけを打つと、判定は 1 回の試みで `make ext-install` を確認なしに許し、`make ext-check` まで通った（[0130 実装計画書](../../tasks/0130_mergemain_ext_install/03_implementation_plan.md)「9.2. 記録」）。判定はモデルによるので、確かめた時点で許していても、後で拒みうる。拒まれると、`/mergemain` は「検査の準備がない」で止まる。止まる向きに倒れるので、依存が入らないまま検査が通ることはない。chief が送る pane を auto mode で動かさない利用者のもとでは確認が出て、人がその pane で答える。人が確認を断ると、Claude Code はエージェントの番を終える。`/mergemain` は戻さずに止まって人の次の入力を待ち、その入力を受けてから、依存を別の道で入れずに戻して「検査の準備がない」で止まる。このことは同じ日の default のモードの pane で確かめた。戻しの `mergepr mergemain-restore` は `.claude/settings.json` の `ask` の規則により確認を出し、人が許すと戻る。また、規則を足さなくても、auto mode で動くほかのセッションは、CLAUDE.md の承認を根拠に `make ext-install` を確認なしに走らせうる。`npm ci` などをじかに走らせることは `mergemain.md` の禁止だけで止め、`deny` の規則は足さない（[0130 設計書](../../tasks/0130_mergemain_ext_install/02_architecture.md)「設計の際に決めたこと（2026-11-27）」）。
@@ -707,3 +720,4 @@ chief は人の代わりに判断せず、人が選んだ答えと決まった�
 - 2026-11-28 `/mergemain` の `make ext-install` を auto mode の判定が確認なしに許すことを、実装の PR で実地に確かめた。新しい auto mode の pane で 1 回試み、確認なしに走って `make ext-check` まで通った。default のモードで人が確認を断ると、エージェントの番が終わり、次の入力の後に戻して「検査の準備がない」で止まった（[0130 実装計画書](../../tasks/0130_mergemain_ext_install/03_implementation_plan.md)「9.2. 記録」）
 - 2026-12-01 chief が送る入力に `/fixpr` を加え、その送り先を PR の振り分けの区分ごとに送り先の表に置くことにした。区分は、手元の worktree にある PR の差分と、計画書の記録から決め、実装モデル要件の値と PR マーカーは `origin/main` から読む。値が読めない PR、値がない PR、PR マーカーとの結びつけが合わない PR、タスクに属さない PR は Opus に送る。`/fixpr` は、未解決のスレッドがあるレビュー待ちの PR に限って人に示し、人が選んだときだけ送る。そのために、レビューのスレッドが解決済みかどうかだけを読む。Claude Code の pane には `/clear` してから送り、作業中のコマンドの読み取りに `/fixpr` を加える（[0143 要件定義書](../../tasks/0143_fixpr_routing/01_requirements.md)「要件定義の際に決めたこと（2026-12-01）」）
 - 2026-12-01 `/fixpr` の区分の判定を、chief と判定のツール `decide` が共有する Go のパッケージ `internal/fixprroute` 1 か所に置き、`/fixpr` を直接実行したときの案内は `decide` のサブコマンドとしてそれを呼ぶことにした。1 回の判定は、worktree の `HEAD` と `origin/main` の 2 つのコミット ID の上で行う。chief が送る `/fixpr` は、PR の head の `fixpr.md` と `runpr.md` が `origin/main` と同じときだけ示して送り、ガードが読む `_context.md` の表は `origin/main` から読むことにした（[0143 設計書](../../tasks/0143_fixpr_routing/02_architecture.md)「設計の際に決めたこと（2026-12-01）」）
+- 2026-12-02 staff（ADR-0058）がワークフローを進めている workspace には、chief は自動送信も人が選んだ送信もせず、状況の表にその旨を示すことにした。staff 稼働中であることが読めないときも送らず、staff 稼働中が解かれた後は、マージの後の自動送信を今のとおり行う（[0149 要件定義書](../../tasks/0149_staff_workflow/01_requirements.md)「要件定義の際に決めたこと（2026-12-02）」）
