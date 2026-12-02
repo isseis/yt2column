@@ -269,13 +269,10 @@ function parseSvg(filePath: string): {
   readonly root: Element;
 } {
   const text = readFileSync(filePath, "utf8");
+  // jsdom throws a SyntaxError on malformed XML (it returns no <parsererror>
+  // document), so a parse error fails the test by that throw.
   const dom = new JSDOM(text, { contentType: "image/svg+xml" });
   const doc = dom.window.document;
-  assert.equal(
-    doc.querySelector("parsererror"),
-    null,
-    `XML parse error in ${filePath}`,
-  );
   const root = doc.documentElement;
   assert.ok(root !== null, `empty SVG ${filePath}`);
   assert.equal(root.tagName, "svg", `root element in ${filePath}`);
