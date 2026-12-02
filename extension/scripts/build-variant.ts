@@ -1,7 +1,8 @@
-// What the release build and the development build differ in: the output
-// directory, the article generation module's main package, the manifest, and
-// the build kind module. The build (scripts/build.ts) writes these and the
-// output check (scripts/check-dist.ts) expects them, from this one place.
+// What the release build and the development build differ in -- the output
+// directory, the article generation module's main package, the manifest, the
+// build kind module, and the development icon replacements -- together with the
+// shared icon sizes and output paths. The build (scripts/build.ts) writes these
+// and the output check (scripts/check-dist.ts) expects them, from this one place.
 import type { BuildKind } from "../src/buildKind.d.ts";
 import { wasmModuleFile } from "../src/core/workerCalls.ts";
 
@@ -91,4 +92,55 @@ export function devManifest(text: string): string {
   delete manifest["key"];
   manifest["name"] = devNameMessage;
   return `${JSON.stringify(manifest, null, 2)}\n`;
+}
+
+/** The sizes the manifest declares an icon for, in pixels. */
+export type IconSize = 16 | 32 | 48 | 128;
+
+/** Every manifest icon size, smallest first. */
+export const iconSizes: readonly IconSize[] = [16, 32, 48, 128];
+
+/**
+ * The path of the icon of size in static/ and in the output directory.
+ * Contract: relative slash-separated path under icons/ with no leading slash.
+ */
+export function iconFile(size: IconSize): string {
+  return `icons/icon-${String(size)}.png`;
+}
+
+/** A file a build writes over its static/ copy, and where it comes from. */
+export interface Replacement {
+  /** The path in the output directory. */
+  readonly output: string;
+  /** The source, relative to the extension directory. */
+  readonly source: string;
+}
+
+/**
+ * The icons a build of kind writes over its static/ copies: none for release.
+ * Contract: every entry maps a development source under icons/dev/ onto its
+ * matching iconFile(size) output path; unknown kinds fail closed.
+ */
+export function iconReplacements(kind: BuildKind): readonly Replacement[] {
+  switch (kind) {
+    case "release":
+      return [];
+    case "dev":
+      return iconSizes.map((size) => ({
+        output: iconFile(size),
+        source: `icons/dev/icon-${String(size)}.png`,
+      }));
+    default: {
+      const unknown: never = kind;
+      throw new Error(`unknown build kind "${String(unknown)}"`);
+    }
+  }
+}
+
+/**
+ * The development icons' sources, which no release output may contain.
+ * Contract: equals the source paths of iconReplacements("dev") in the same order.
+ */
+export function devIconSources(): readonly string[] {
+  return iconReplacements("dev").map((entry) => entry.source);
 }
