@@ -413,7 +413,7 @@
 **変更するファイル:** `Makefile`
 
 - [x] `test-product`・`test-dev`・`test-product-ci`・`test-dev-ci` を、設計書 3.8 のとおりに足す。
-  - レシピは 2 行である。`testsplit` を `build/testsplit` へビルドする行（`COVERAGE_COMPARE_GOENV`）と、`build/testsplit run <side> -- <フラグ>` を走らせる行である。
+  - 4 つのレシピは、どれも次の 2 行で始まる。`testsplit` を `build/testsplit` へビルドする行（`COVERAGE_COMPARE_GOENV`）と、`build/testsplit run <side> -- <フラグ>` を走らせる行である。`test-product` だけは、その後に `$(MAKE) test-parse-norace` の行がある。
   - `go` のビルドは `$(GOCMD)` で呼ぶ。テストが偽のコマンドに替えられるようにするためである。出力先は、`TESTSPLIT` の変数で替えられる。
 - [x] `testsplit run` を、設計書 3.4 のとおりに `cmd/testsplit` に足す。一覧の取得と空の一覧の拒否、シグナルの後の拒否、`go test` への置き換え（環境は加工しない）を行う。
 - [x] `test` と `test-ci` のレシピは変えない（AC-30）。
@@ -726,8 +726,8 @@
 | AC-08 | `TestClassifyTempRepo`（制御文字を含む名前のファイル、名前の変更）、`TestPackageDirsRule` | test | ステップ 1-3・2-3 |
 | AC-09 | `TestClassifyTempRepo`（共有のパッケージ） | test | ステップ 1-2・2-3 |
 | AC-10 | `_checks/unchanged.sh` の `ext_job` | diff | ステップ 6-2 |
-| AC-11 | `TestCIRunsParseNorace`・`internal/ciskip/workflow_pin_test.go::TestCIWorkflowGoTestJobs`、`internal/devguard/product_dev_targets_test.go::TestProductDevMakeTargetsRunListedPackages` | test | ステップ 5-2・6-3 |
-| AC-12 | `TestCIWorkflowGoTestJobs`、`TestProductDevMakeTargetsRunListedPackages` | test | ステップ 5-2・6-3 |
+| AC-11 | `TestCIRunsParseNorace`・`internal/ciskip/workflow_pin_test.go::TestCIWorkflowGoTestJobs`、`internal/devguard/product_dev_targets_test.go::TestProductDevMakeTargetsRunTestsplit` | test | ステップ 5-2・6-3 |
+| AC-12 | `TestCIWorkflowGoTestJobs`、`TestProductDevMakeTargetsRunTestsplit` | test | ステップ 5-2・6-3 |
 | AC-13 | `internal/testsplit/boundary_test.go`（分割の確かめ）、`TestClassifyTempRepo`（`js/wasm` だけのパッケージ） | test | ステップ 1-2・7-1 |
 | AC-14 | `TestCIWorkflowCheckChangesPin`（`heavyWant`）、`_checks/unchanged.sh` の `lint_job` | test・diff | ステップ 6-2・6-3 |
 | AC-15 | `TestClassifyTempRepo`（`extension/src/` だけ）、拡張のジョブの条件は AC-10 | test | ステップ 1-3・2-3 |
@@ -746,8 +746,8 @@
 | AC-28 | 移動の各コミットの `make coverage-compare BASE=<親>`。出力をコミットのメッセージと PR の説明に残す | test | ステップ 3-5・4-1 |
 | AC-29 | `_checks/test_cache.sh` の `cached` | test | ステップ 3-5・4-1 |
 | AC-30 | `_checks/unchanged.sh` の `make_test` | diff | ステップ 5-1・5-4 |
-| AC-31 | `internal/devguard/product_dev_targets_test.go::TestProductDevMakeTargetsRunListedPackages`、`TestProductDevMakeTargetsStopOnFailure`、`TestProductDevMakeTargetsMktempFailure`、`TestProductDevMakeTargetsDryRunRunsNothing` | test | ステップ 5-1 |
-| AC-32 | `TestProductDevMakeTargetsRunListedPackages`、`TestCIWorkflowGoTestJobs`、`TestCIRunsParseNorace` | test | ステップ 5-2・6-3 |
+| AC-31 | `internal/devguard/product_dev_targets_test.go::TestProductDevMakeTargetsRunTestsplit`、`TestProductDevMakeTargetsStopOnFailure`、`TestProductDevMakeTargetsDryRunRunsNothing`、`cmd/testsplit/main_test.go::TestRunGoTestStopsBeforeGoTest` | test | ステップ 5-1 |
+| AC-32 | `TestProductDevMakeTargetsRunTestsplit`、`TestCIWorkflowGoTestJobs`、`TestCIRunsParseNorace` | test | ステップ 5-2・6-3 |
 | AC-33 | `TestProductDevMakeTargets`（4 つの項目があること）、項目の記述の PR のレビューでの読み取り | test・manual | ステップ 5-3 |
 | AC-34 | `_checks/doc_guard_tests.sh` の `kept`、`internal/devguard/makefile_test.go::TestDocGuardRunsDevGuards`（`./internal/devguard`） | static・test | ステップ 3-6・4-2・7-1 |
 | AC-35 | `internal/pipeline/pipeline_test.go::TestPackageReferenceListsPackages`（新しいパッケージの行）、名指す箇所の PR のレビューでの読み取り | test・manual | ステップ 1-5・2-4・3-6・3-7・4-2・7-2 |

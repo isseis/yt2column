@@ -560,7 +560,7 @@ var ErrPackageDirs = errors.New("testsplit: malformed package directory list")
 | `test-product-ci` | CI の製品側のジョブ | `testsplit run product` | `-tags test -race -count=1` | なし（`test-parse-norace` と `build` は CI の別の手順） |
 | `test-dev-ci` | CI の開発側のジョブ | `testsplit run dev` | `-tags test -race -count=1` | なし |
 
-- **レシピ:** 2 行である。
+- **レシピ:** 4 つとも、次の 2 行で始まる。`test-product` だけは、その後に `$(MAKE) test-parse-norace` の行がある。
   - 1 行目は、`make coverage-compare` と同じ go の環境（`COVERAGE_COMPARE_GOENV`）で `testsplit` を `build/testsplit` へビルドする。ユーザーの go の設定が、このビルドを変えないようにするためである。`build/` は `make build` と `make clean` が扱う場所で、一時的なディレクトリではないので、後始末の `trap` は要らない。再ビルドは、ソースが変わらなければ go のビルドキャッシュで終わる。ビルドが失敗したときは、make が 2 行目の前で止まる（AC-31）。
   - 2 行目は、`build/testsplit run <product|dev> -- <表のフラグ>` を走らせる。一覧の取得、空の一覧の拒否、`go test` の起動は、`testsplit run` が Go で行う（3.4）。失敗の扱いは、そこの単体のテストで確かめる（7.2）。
   - ビルドは固定した go の環境で行い、実行は呼び出した側の環境で行う。2 つを分けるので、`go test` の環境が `make test` と同じになり、結果キャッシュが共有される。`go run` では、固定した環境が `go test` にも渡るので、この形にしない。
