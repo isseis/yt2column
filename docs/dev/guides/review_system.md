@@ -56,7 +56,7 @@ flowchart TD
     CLI["ブランチ全体の<br>ローカルの CLI レビュー"]
     XC["クロスチェックの部分レビュー<br>（/mkreq・/mkarch は重い側、<br>/mkplan・/mkplan2 は軽い側）"]
     TRI["指摘のトリアージと修正"]
-    README{"README.md が<br>変わったか"}
+    README{"README の同期の確かめが<br>落ちたか"}
     TR["README の同期の<br>翻訳のレビュー"]
     CP{"チェックポイント:<br>有効な記録があるか"}
     REM1["救済のレビュー<br>（単独の部分レビューか merge check）<br>と、その修正のローカルの CLI レビュー"]
@@ -143,7 +143,7 @@ flowchart TD
     BCLI["ブランチ全体の<br>ローカルの CLI レビュー"]
     B2{"上位モデルのレビューが要るか<br>（実装モデル要件と実装の記録）"}
     HIGH["上位モデルのレビュー"]
-    README{"README.md が<br>変わったか"}
+    README{"README の同期の確かめが<br>落ちたか"}
     TR["README の同期の<br>翻訳のレビュー"]
     GG2["グリーンゲート"]
     UNREV{"ローカルの CLI が<br>見ていないコミットがあるか"}
