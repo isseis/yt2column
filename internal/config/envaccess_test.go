@@ -111,6 +111,9 @@ var allowedEnvRefs = map[string]map[string]int{
 	// the launcher keeps) via os.Getenv and passes them to decide.Run;
 	// internal/decide never reads the process environment.
 	"cmd/decide/main.go": {"call:os.Getenv": 3},
+	// The iconpng developer tool passes its environment to iconpng.Run, which
+	// gives the Chrome it starts only HOME and TMPDIR.
+	"cmd/iconpng/main.go": {"call:os.Environ": 1},
 }
 
 // envAccessReport is the result of one scan.

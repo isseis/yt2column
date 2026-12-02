@@ -122,11 +122,11 @@
 
 - **変更・作成するファイル:** `cmd/iconpng/main.go`、`cmd/iconpng/main_test.go`、`internal/config/envaccess_test.go`、`internal/testsplit/declare.go`、`docs/dev/conventions/package_reference.md`
 - **作業内容:**
-  - [ ] `cmd/iconpng/main.go` を作成し、`--root`・`--chrome` の引数解析、通常の `signalrun.Run` 下での `iconpng.Run` 呼び出し（`ParentEnv: os.Environ()`、`cmdrunner.NewOS` のアダプタ渡し）、および終了コード（成功 0・一般失敗 1・`ErrUsage` 2）を実装する（設計書 3.3 節・4 章）。
-  - [ ] `cmd/iconpng/main_test.go` を作成し、正常系・`ErrUsage`（終了コード 2）・他エラー（終了コード 1）・シグナル取り消しを偽実行関数でテストする。
-  - [ ] `internal/config/envaccess_test.go:65-114` の `allowedEnvRefs` に `cmd/iconpng/main.go`（`call:os.Environ`: 1）を追加する。
-  - [ ] `internal/testsplit/declare.go:36-47` の `DevCommands` に `./cmd/iconpng` を追加する。
-  - [ ] `docs/dev/conventions/package_reference.md` の「Development Tools」に `cmd/iconpng` の行を同じコミットで追加する（AC-25）。
+  - [x] `cmd/iconpng/main.go` を作成し、`--root`・`--chrome` の引数解析、通常の `signalrun.Run` 下での `iconpng.Run` 呼び出し（`ParentEnv: os.Environ()`、`cmdrunner.NewOS` のアダプタ渡し）、および終了コード（成功 0・一般失敗 1・`ErrUsage` 2）を実装する（設計書 3.3 節・4 章）。
+  - [x] `cmd/iconpng/main_test.go` を作成し、正常系・`ErrUsage`（終了コード 2）・他エラー（終了コード 1）・シグナル取り消しを偽実行関数でテストする。
+  - [x] `internal/config/envaccess_test.go:65-114` の `allowedEnvRefs` に `cmd/iconpng/main.go`（`call:os.Environ`: 1）を追加する。
+  - [x] `internal/testsplit/declare.go:36-47` の `DevCommands` に `./cmd/iconpng` を追加する。
+  - [x] `docs/dev/conventions/package_reference.md` の「Development Tools」に `cmd/iconpng` の行を同じコミットで追加する（AC-25）。
 - **完了条件:** `make test`・`make lint`・`make deadcode`・`make doc-guard` がすべて通ること。
 
 #### ステップ 1-4: `Makefile` の `icons` ターゲット・テスト、および `CLAUDE.md`・`dev_tools.md` の更新
