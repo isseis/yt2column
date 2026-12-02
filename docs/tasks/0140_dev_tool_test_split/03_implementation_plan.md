@@ -799,7 +799,7 @@
     PASS make_test
     ```
 - **AC-22（`_checks/ciskipdecl/`）:**
-  - **PR-6:** `go run ./docs/tasks/0140_dev_tool_test_split/_checks/ciskipdecl <merge-base> <head>`、merge-base `79d162cbcc4a7f8244beb9feba221d4fecf05cc7`、head `f843190a1ce95eb4d04eb0b1cb0d70a52534cbe7`、終了コード `0`。
+  - **PR-6:** `go run ./docs/tasks/0140_dev_tool_test_split/_checks/ciskipdecl <merge-base> <head>`、merge-base `79d162cbcc4a7f8244beb9feba221d4fecf05cc7`、head `0a7817dee33dea6d49b07e700f754d8d6be18c28`、終了コード `0`。
 
     ```text
     touched: const ReasonUnspecified (ok)
@@ -948,12 +948,13 @@
 - **言語:** Go。差分の行をトップレベルの宣言に対応させるには `go/parser` が要り、シェルでは確実に対応させられないためである。
 - **確かめ:** `scope`（差分が触れる宣言が、すべて許す宣言の一覧にある）
 - **計画された実行:** PR-6 の作成の前に、`/runplan` が走らせる。
-- **壊した記録:** head `9be2d7209e1dea3a9ab6aaa390bf618553f83959` から作った、1 つのファイルだけを替えたコミットのオブジェクト（ブランチに置かない）を head にして走らせた。
-  - `internal/ciskip/ciskip.go` の末尾に `func secondNew() {}` を足した head `2ab5c095fb4703f3502f07348a323c22dd943bc9`: `added: func secondNew (NOT ALLOWED)`、`added: 2 declarations, want exactly 1`、`FAIL scope`、終了コード `1`。
-  - `internal/ciskip/github.go` の末尾に `var statusLinePattern2 = 1` を足した head `347eecbfca3c139bb579b9f7b29d30f2cc34f529`: `added: var statusLinePattern2 (NOT ALLOWED)`、`FAIL scope`、終了コード `1`。
-  - `internal/ciskip/github.go` の `httpHeader` に項目を 1 つ足した head `b329aef9e50be1e1a38d4e37a37062833303789e`（許す一覧にない宣言の変更）: `touched: type httpHeader (NOT ALLOWED)`、`FAIL scope`、終了コード `1`。
+- **壊した記録:** head `0a7817dee33dea6d49b07e700f754d8d6be18c28` から作った、1 つのファイルだけを替えたコミットのオブジェクト（ブランチに置かない）を head にして走らせた。どれも終了コード `1`、`FAIL scope`。
+  - `internal/ciskip/ciskip.go` の末尾に `func secondNew() {}` を足した head `d30a8a88240ba6113aee49da59982c081a3caa9c`: `added: func secondNew (NOT ALLOWED)`、`added: 2 declarations, want exactly 1`。
+  - `internal/ciskip/github.go` の末尾に `var statusLinePattern2 = 1` を足した head `cc95d82431a08a2d564383d2c78773a2f1755d73`: `added: var statusLinePattern2 (NOT ALLOWED)`。
+  - `internal/ciskip/github.go` の `httpHeader` に項目を 1 つ足した head `1ada0a6411ab89ca020dd26e40e234fca8ea2f2b`（許す一覧にない宣言の変更）: `touched: type httpHeader (NOT ALLOWED)`。
+  - `internal/ciskip/ciskip.go` に、型を 2 つ持つ `type ( ... )` のブロックを足した head `2d932f144e68a81fa5fc387f5c464c8f34ad093d`: `added: type extraType (NOT ALLOWED)`、`added: 3 declarations, want exactly 1`。型のブロックの各型を別々に数えることの確かめである。
 - **実行の記録:**
-  - **PR-6:** merge-base `79d162cbcc4a7f8244beb9feba221d4fecf05cc7`、head `f843190a1ce95eb4d04eb0b1cb0d70a52534cbe7` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-22 にある。
+  - **PR-6:** merge-base `79d162cbcc4a7f8244beb9feba221d4fecf05cc7`、head `0a7817dee33dea6d49b07e700f754d8d6be18c28` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-22 にある。
 
 **5. `_checks/test_cache.sh`**
 
