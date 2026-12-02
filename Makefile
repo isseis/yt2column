@@ -51,7 +51,7 @@ define format_files_from_list
 	fi
 endef
 
-.PHONY: all build clean test test-ci test-product test-dev test-product-ci test-dev-ci test-parse-norace readme-sync-check doc-guard doc-guard-ci test-integration test-integration-deepseek test-integration-claude test-integration-openai test-integration-cli lint wasm-check fmt fmt-all deadcode tidy install-mergepr install-fixprguard install-chief install-numreserve ext-preflight ext-install ext-typecheck ext-lint ext-fmt-check ext-fmt ext-test ext-build ext-build-dev ext-check coverage-compare ext-coverage-compare
+.PHONY: all build clean test test-ci test-product test-dev test-product-ci test-dev-ci test-parse-norace readme-sync-check doc-guard doc-guard-ci test-integration test-integration-deepseek test-integration-claude test-integration-openai test-integration-cli lint wasm-check fmt fmt-all deadcode tidy install-mergepr install-fixprguard install-chief install-numreserve ext-preflight ext-install ext-typecheck ext-lint ext-fmt-check ext-fmt ext-test ext-build ext-build-dev ext-check coverage-compare ext-coverage-compare icons
 
 all: build
 
@@ -278,6 +278,60 @@ endef
 
 coverage-compare:
 	$(call coverage_compare,go)
+
+# The icon rendering tool (cmd/iconpng): `make icons CHROME=<absolute path of
+# chrome-headless-shell>` renders the extension's icon PNGs from the two
+# source SVGs and rewrites extension/icons/SHA256SUMS. Run it only after
+# changing a source SVG. It starts a headless Chrome that may still make
+# background network requests (some of its flags may be ignored by
+# chrome-headless-shell), so an agent runs it only with the user's approval.
+#
+# Contract: CHROME has no default. It may come from make's command line or
+# the environment; when it is unset or empty the recipe starts nothing and
+# fails. The value reaches the tool through exported variables, quoted by the
+# recipe's shell, and never as recipe text, so quotes and shell
+# metacharacters in it are not shell syntax. $(value ...) keeps make from
+# expanding a $ in it, so $(shell ...) in an ambient CHROME is not run.
+# CHROME itself is not exported: make would expand its $ when it builds the
+# recipe's environment.
+unexport CHROME
+icons: export ICONS_CHROME := $(value CHROME)
+icons: export ICONS_ROOT := $(value CURDIR)
+
+# The recipe builds the tool into a temporary directory under the go
+# environment of coverage-compare, runs it, and waits for it.
+#
+# Contract: the temporary directory is removed whatever the ending, and a
+# SIGINT, SIGTERM, or SIGHUP the recipe's shell receives is forwarded to the
+# tool as SIGTERM while the shell keeps waiting until the tool has exited, so
+# the tool stops Chrome and removes its own files before make returns. A
+# signal that arrives before the tool starts stops the recipe before it
+# starts. make fails exactly when the tool does. One shell, joined with backslashes,
+# since make 3.81 has no .ONESHELL.
+icons:
+	@if [ -z "$$ICONS_CHROME" ]; then \
+		printf '%s\n' 'icons: CHROME is not set; give the absolute path of chrome-headless-shell, as make icons CHROME=<path>' >&2; \
+		exit 1; \
+	fi; \
+	tmp=; pid=; signaled=; \
+	trap '[ -z "$$tmp" ] || rm -rf "$$tmp"' EXIT; \
+	trap 'signaled=1; [ -z "$$pid" ] || kill -TERM "$$pid" 2>/dev/null' INT TERM HUP; \
+	tmp=$$(mktemp -d "$${TMPDIR:-/tmp}/iconpng.XXXXXX") || { tmp=; printf '%s\n' 'icons: creating the temporary directory failed' >&2; exit 1; }; \
+	if ! $(COVERAGE_COMPARE_GOENV) $(GOCMD) build -o "$$tmp/iconpng" ./cmd/iconpng; then \
+		printf '%s\n' 'icons: building the tool failed' >&2; \
+		exit 1; \
+	fi; \
+	if [ -n "$$signaled" ]; then \
+		printf '%s\n' 'icons: interrupted before the tool started' >&2; \
+		exit 1; \
+	fi; \
+	"$$tmp/iconpng" --root "$$ICONS_ROOT" --chrome "$$ICONS_CHROME" & pid=$$!; \
+	[ -z "$$signaled" ] || kill -TERM "$$pid" 2>/dev/null; \
+	while :; do \
+		wait "$$pid"; status=$$?; \
+		kill -0 "$$pid" 2>/dev/null || break; \
+	done; \
+	exit $$status
 
 # Integration test. Runs the real yt-dlp against the network, so it is kept
 # out of `make test` by the `integration` build tag. The video defaults below

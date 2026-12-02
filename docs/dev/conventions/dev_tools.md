@@ -19,8 +19,8 @@ commands is in `CLAUDE.md`, "Build Commands".
 
 A **per-run tool** is a developer tool that a make target builds each time it
 runs it, into a temporary directory or, for `testsplit`, into `build/`. The list is in `CLAUDE.md`:
-`make coverage-compare` under "Test Commands" and `make ext-coverage-compare`
-under "Extension Commands". `testsplit` is a per-run tool too: the four
+`make coverage-compare` under "Test Commands", and `make ext-coverage-compare`
+and `make icons` under "Extension Commands". `testsplit` is a per-run tool too: the four
 product and development test targets (`make test-product`, `make test-dev`,
 `make test-product-ci`, and `make test-dev-ci`, under "Test Commands") build
 it into `build/` each time and run `testsplit run`, which lists the packages

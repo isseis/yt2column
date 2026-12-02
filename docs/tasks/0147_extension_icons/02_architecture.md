@@ -31,7 +31,7 @@
   - manifest の 3 つの参照（`action.default_popup`・`background.service_worker`・`options_ui.page`）が成果物の中にあること。値が文字列でないときは黙って飛ばす（`referenceViolations`、`check-dist.ts:218-241`）。
 - 開発ツールが外部のコマンドを起動するときは、`internal/cmdrunner` を使う。`cmdrunner.NewOS(opts Options)` が、子プロセスの環境（`Env`）、作業ディレクトリ（`Dir`）、プロセスグループごとの停止（`ProcessGroup`）、出力の上限（`MaxOutput`）を決めた `Runner` を作る（`internal/cmdrunner/runner.go:21-61`、`96`）。
 - 開発ツールの `main` は、`internal/signalrun` の `Run` で走らせると、SIGINT・SIGTERM・SIGHUP を受けたときに `context` を取り消せる（`internal/signalrun/signalrun.go:42`）。
-- 都度ビルド型ツールの make のターゲットは、今は `coverage-compare` と `ext-coverage-compare` だけである（`Makefile:156-230`）。そのレシピは `cmd/yt2column/makefile_test.go` のテストが確かめている。
+- 都度ビルド型ツールの make のターゲットは、今は `coverage-compare` と `ext-coverage-compare` だけである（`Makefile:156-230`）。そのレシピは `internal/devguard/makefile_test.go` のテストが確かめている。
 
 **設計原則:**
 
@@ -190,6 +190,13 @@ flowchart LR
     class L3 newpkg
 ```
 
+### 1.3. 実装の際に決めたこと（2026-12-02）
+
+- **`cmd/iconpng` はシグナルを保持する:** `cmd/coveragecompare/main.go` の `heldSignals` と同じく、SIGTERM・SIGINT・SIGHUP を `signalrun.Run` の外で購読し続け、2 回目のシグナルでプロセスが即死しないようにする。以前の「通常の `signalrun.Run` を使う」という決定を改める。
+  - 理由: `make icons` のレシピは受けたシグナルを tool へ転送する。端末を閉じたときや `timeout make icons` のようにプロセスグループへシグナルが送られると、tool には直接の 1 回とレシピの転送の 1 回で SIGTERM が 2 回届く。通常の `signalrun.Run` は 2 回目で即死するため、Chrome（別のプロセスグループ）が上限なしの孤児で残り、一時ディレクトリと途中のファイルも残る。クロスチェックの指摘で、GNU make 3.81 で再現を確かめた。保持すれば、Chrome の停止は `GroupStopGrace` で時間の上限があり、停止しないときは強制終了される。
+  - 採らなかった案: レシピで tool を別のプロセスグループに置く案（ジョブ制御の副作用の確認が要る）、既知の制限として残す案（孤児の Chrome が残りうる）。
+  - 人が選んだ（`/runplan` のセッション内の質問）。ADR の判断: なし（開発ツール 1 つの終了処理であり、他タスクを縛らないため）。
+
 ## 2. システム構成
 
 ### 2.1. 全体構成
@@ -263,7 +270,7 @@ flowchart TD
   - PNG の確かめは、`png.ts` に新しく置く。`png.ts` は、成果物の検査と拡張のテストの両方が使う。
 - **アイコンのファイル:** 公開用のアイコンは `extension/static/icons/` に置く。元の SVG・開発用のアイコン・ハッシュの記録は `extension/icons/` に置く（3.2 節）。
 - **開発ツール（Go）:**
-  - `cmd/iconpng`: 引数を読み、`signalrun.Run` の下で `internal/iconpng` を呼び、終了コードを決める。
+  - `cmd/iconpng`: 引数を読み、シグナルを保持して `signalrun.Run` の下で `internal/iconpng` を呼び、終了コードを決める。
   - `internal/iconpng`: 描かせ方、Chrome の起動の設定（環境変数の allowlist を含む）、出力の確かめ、書き込みを持つ。
   - 外部のコマンドの起動は `internal/cmdrunner` を使い、新しく書かない。
 - **拡張のテスト:**
@@ -299,12 +306,12 @@ flowchart TD
 | `extension/test/iconRecord.test.ts` | 新規 | ハッシュの記録と今のファイルの照合（AC-17）、記録のパスと `build-variant.ts` の宣言の照合 |
 | `extension/test/helpers/contrast.ts` | 新規 | WCAG の相対輝度とコントラスト比。`style.test.ts:222-235` から移す |
 | `extension/test/style.test.ts` | 変更 | コントラスト比の計算を `helpers/contrast.ts` から読む |
-| `cmd/iconpng/main.go` | 新規 | 引数を読み、`signalrun.Run` の下で `iconpng.Run` を呼び、終了コードを決める |
+| `cmd/iconpng/main.go` | 新規 | 引数を読み、シグナルを保持して `signalrun.Run` の下で `iconpng.Run` を呼び、終了コードを決める |
 | `internal/iconpng/` と、その `_test.go` | 新規 | Chrome に描かせるページの用意、起動の設定、出力の確かめ、PNG と記録の書き込み（3.3 節） |
 | `internal/config/envaccess_test.go` | 変更 | `allowedEnvRefs` に `cmd/iconpng/main.go` を足す。`cmd/iconpng` が `os.Environ()` を読むためで、[ADR-0024](../../dev/adr/0024-env-access-in-config.md) は、`internal/config` の外でプロセスの環境を読む場所をこのテストの一覧に限っている |
 | `internal/testsplit/declare.go` | 変更 | `DevCommands` に `./cmd/iconpng` を足す（`internal/testsplit/declare.go:36-47`）。宣言のない `cmd/` のコマンドは、両方のテストのジョブを走らせるためである（`CLAUDE.md` の `internal/testsplit` の例外） |
 | `Makefile` | 変更 | `icons` ターゲットを足す（3.3 節） |
-| `cmd/yt2column/makefile_test.go` | 変更 | `icons` のレシピのテストを足す（3.3 節） |
+| `internal/devguard/makefile_test.go` | 変更 | `icons` のレシピのテストを足す（3.3 節） |
 | `CLAUDE.md` | 変更 | 「Extension Commands」に `make icons` を足す（AC-25） |
 | `docs/dev/conventions/dev_tools.md` | 変更 | 都度ビルド型ツールの一覧の説明に `make icons` を足す（AC-25） |
 | `docs/dev/conventions/package_reference.md` | 変更 | `cmd/iconpng` と `internal/iconpng` の行を足す（AC-25）。`TestPackageReferenceListsPackages`（`internal/pipeline/pipeline_test.go:632`）が求める |
@@ -369,7 +376,7 @@ iconpng --root <リポジトリのルート> --chrome <chrome-headless-shell の
   - ツールチェーンと設定の影響を受けない環境で、一時のディレクトリへビルドする（`COVERAGE_COMPARE_GOENV` と同じ値、`Makefile:175`）。
   - ツールを走らせ、どの終わり方でも一時のディレクトリを消す。
   - レシピのシェルが受けたシグナルは、ツールに送ってツールが終わるまで待つ。ツールは Chrome を止め、自分の一時のディレクトリを消してから終わる。
-  - このレシピの性質（一時のディレクトリを消すこと、`CHROME` を値として渡すこと）は、`cmd/yt2column/makefile_test.go` のテストで確かめる。`coverage-compare` のレシピのテストと同じ形にする。
+  - このレシピの性質（一時のディレクトリを消すこと、`CHROME` を値として渡すこと）は、`internal/devguard/makefile_test.go` のテストで確かめる。`coverage-compare` のレシピのテストと同じ形にする。
 - **エージェントが走らせてよいか:** Chrome のバックグラウンドの通信は起動の指定で止めるが、全くないことまでは保証できない。そのため、エージェントは `make icons` を利用者の承認を得てから走らせる（要件書 §4.2、`CLAUDE.md` の「Tool Execution Safety」）。`CLAUDE.md` の `make icons` の行にこれを書く。
 
 **ツールの契約:**
@@ -402,7 +409,7 @@ package iconpng
 type Options struct {
 	Root      string
 	Chrome    string
-	Environ   []string
+	ParentEnv []string
 	NewRunner func(cmdrunner.Options) cmdrunner.Runner
 }
 
@@ -412,7 +419,7 @@ type Options struct {
 func Run(ctx context.Context, opts Options) error
 ```
 
-`cmd/iconpng` は、`Environ` に `os.Environ()` を渡す。`NewRunner` には、`cmdrunner.NewOS` を呼んで `cmdrunner.Runner` として返す 1 行の関数を渡す（`NewOS` は `InputRunner` を返すので、そのままでは型が合わない）。テストは、`NewRunner` に偽物を渡して、受け取った `cmdrunner.Options` と起動の引数を記録する。
+`cmd/iconpng` は、`ParentEnv` に `os.Environ()` を渡す。`NewRunner` には、`cmdrunner.NewOS` を呼んで `cmdrunner.Runner` として返す 1 行の関数を渡す（`NewOS` は `InputRunner` を返すので、そのままでは型が合わない）。テストは、`NewRunner` に偽物を渡して、受け取った `cmdrunner.Options` と起動の引数を記録する。
 
 **Chrome の起動の設定（`docs/dev/security.md` §1 に従う）:** `internal/iconpng` が、次の値の `cmdrunner.Options` を作る。
 
@@ -854,7 +861,7 @@ sequenceDiagram
   - 置き場所に、ツールが書く 8 つの PNG と元の SVG 2 つのほかの `.png` か `.svg` があるとき、Chrome を起動せず、そのファイルを示して `ErrPrepare` で終わり、何も書かず、そのファイルも消さないこと。
   - 記録の行の形と並び。記録の SVG のハッシュが、描かせたページに埋め込んだバイトと同じ読み込みから作られること。
   - 引数の誤りで、終了コード 2 になること。
-- **`make icons` のレシピ（`cmd/yt2column/makefile_test.go`）:** 3.3 節のとおり。
+- **`make icons` のレシピ（`internal/devguard/makefile_test.go`）:** 3.3 節のとおり。
 
 ### 7.2. 統合テスト戦略
 
@@ -925,3 +932,4 @@ sequenceDiagram
 - 2026-12-02 承認（isseis、#1274）
 - 2026-12-02 draft への戻し：縁取りの色を、白から各ビルドの明るい色（公開用 `#4285F4`、開発用 `#D4700A`）に変えた。要件書の AC-21 を厳格な形に戻したためである（#1276）
 - 2026-12-02 承認（isseis、#1276）
+- 2026-12-02 セッション中の再承認：`cmd/iconpng` がシグナルを保持する（通常の `signalrun.Run` をやめる）（isseis、#1283）
