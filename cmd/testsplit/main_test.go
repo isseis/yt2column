@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -38,11 +39,15 @@ func (f *fakeRepo) Packages(_ context.Context, side testsplit.Side, goos string)
 	return f.patterns, f.err
 }
 
+// noGoTest is a go test launcher for the subcommands that must not start go
+// test: reaching it fails the test through the panic.
+func noGoTest([]string) error { panic("go test started") }
+
 // runTool runs the command with f as the repository.
 func runTool(args []string, f *fakeRepo) (code int, stdout, stderr string) {
 	var out, errOut bytes.Buffer
 	open := func() (repo, error) { return f, nil }
-	code = run(context.Background(), args, open, &out, &errOut)
+	code = run(context.Background(), args, open, noGoTest, &out, &errOut)
 	return code, out.String(), errOut.String()
 }
 
@@ -149,7 +154,7 @@ func TestRunClassify(t *testing.T) {
 		}
 		var out, errOut bytes.Buffer
 		open := func() (repo, error) { return nil, errors.New("no root") }
-		code := run(context.Background(), classifyArgs(dir), open, &out, &errOut)
+		code := run(context.Background(), classifyArgs(dir), open, noGoTest, &out, &errOut)
 		if code != exitFailure || out.String() != "" || errOut.String() != "testsplit: the repository root could not be resolved\n" {
 			t.Errorf("run = %d, %q, %q", code, out.String(), errOut.String())
 		}
@@ -183,4 +188,136 @@ func TestRunPackages(t *testing.T) {
 			t.Errorf("run = %d, %q, %q, want %d, no output, and the failure line", code, stdout, stderr, exitFailure)
 		}
 	})
+}
+
+// runGoTestTool runs the run subcommand with f as the repository and a fake go
+// test launcher that records its arguments in *launched and returns launchErr.
+func runGoTestTool(ctx context.Context, args []string, f *fakeRepo, launched *[][]string, launchErr error) (code int, stderr string) {
+	var out, errOut bytes.Buffer
+	open := func() (repo, error) { return f, nil }
+	goTest := func(a []string) error {
+		*launched = append(*launched, slices.Clone(a))
+		return launchErr
+	}
+	code = run(ctx, args, open, goTest, &out, &errOut)
+	if out.Len() != 0 {
+		panic("run wrote to standard output: " + out.String())
+	}
+	return code, errOut.String()
+}
+
+// TestRunGoTest checks what run hands to go test: the flags as given, then
+// the side's packages, for each side.
+func TestRunGoTest(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		side string
+		want testsplit.Side
+	}{{"product", testsplit.SideProduct}, {"dev", testsplit.SideDev}} {
+		t.Run(tc.side, func(t *testing.T) {
+			t.Parallel()
+			f := &fakeRepo{patterns: []string{"./internal/one", "./internal/two"}}
+			var launched [][]string
+			code, stderr := runGoTestTool(context.Background(), []string{"run", tc.side, "--", "-tags", "test", "-race", "-count=1"}, f, &launched, nil)
+			if code != exitOK || stderr != "" {
+				t.Fatalf("exit %d, stderr %q, want 0 and none", code, stderr)
+			}
+			want := [][]string{{"-tags", "test", "-race", "-count=1", "./internal/one", "./internal/two"}}
+			if !slices.EqualFunc(launched, want, slices.Equal) {
+				t.Errorf("go test arguments = %q, want %q", launched, want)
+			}
+			if !slices.Equal(f.sides, []testsplit.Side{tc.want}) || !slices.Equal(f.gooss, []string{runtime.GOOS}) {
+				t.Errorf("asked sides %v on %v, want %v on %s", f.sides, f.gooss, tc.want, runtime.GOOS)
+			}
+		})
+	}
+}
+
+// TestRunGoTestStopsBeforeGoTest checks every way run must end without
+// starting go test: go test would take an empty list for the current
+// directory.
+func TestRunGoTestStopsBeforeGoTest(t *testing.T) {
+	t.Parallel()
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	args := []string{"run", "product", "--", "-race"}
+	for _, tc := range []struct {
+		name       string
+		ctx        context.Context
+		args       []string
+		repo       *fakeRepo
+		launchErr  error
+		wantCode   int
+		wantStderr string
+	}{
+		{"listing_fails", context.Background(), args, &fakeRepo{err: errors.New("boom"), patterns: []string{"./internal/one"}}, nil, exitFailure, "testsplit: "},
+		{"list_empty", context.Background(), args, &fakeRepo{err: testsplit.ErrEmptyPackageList}, nil, exitFailure, "is empty"},
+		{"canceled_before_start", canceled, args, &fakeRepo{patterns: []string{"./internal/one"}}, nil, exitFailure, "stopped before go test started"},
+		{"go_test_cannot_start", context.Background(), args, &fakeRepo{patterns: []string{"./internal/one"}}, errors.New("no go"), exitFailure, "could not be started"},
+		{"no_flags", context.Background(), []string{"run", "product", "--"}, &fakeRepo{patterns: []string{"./internal/one"}}, nil, exitUsage, "usage:"},
+		{"no_separator", context.Background(), []string{"run", "product", "-race"}, &fakeRepo{patterns: []string{"./internal/one"}}, nil, exitUsage, "usage:"},
+		{"unknown_side", context.Background(), []string{"run", "both", "--", "-race"}, &fakeRepo{patterns: []string{"./internal/one"}}, nil, exitUsage, "usage:"},
+		{"no_side", context.Background(), []string{"run"}, &fakeRepo{patterns: []string{"./internal/one"}}, nil, exitUsage, "usage:"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var launched [][]string
+			code, stderr := runGoTestTool(tc.ctx, tc.args, tc.repo, &launched, tc.launchErr)
+			if code != tc.wantCode {
+				t.Errorf("exit %d, want %d", code, tc.wantCode)
+			}
+			if !strings.Contains(stderr, tc.wantStderr) {
+				t.Errorf("stderr %q does not contain %q", stderr, tc.wantStderr)
+			}
+			// Only the launch failure reaches the launcher.
+			if tc.name != "go_test_cannot_start" && len(launched) != 0 {
+				t.Errorf("go test was started: %q", launched)
+			}
+		})
+	}
+}
+
+// TestExecGoTestWithoutGo checks that execGoTest, which would replace the test
+// process, reports a missing go command as an error instead.
+func TestExecGoTestWithoutGo(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	if err := execGoTest(os.Environ(), []string{"-race"}); !errors.Is(err, exec.ErrNotFound) {
+		t.Errorf("execGoTest error = %v, want %v", err, exec.ErrNotFound)
+	}
+}
+
+// execHelperEnv makes the test binary run execGoTest instead of the tests.
+const execHelperEnv = "TESTSPLIT_EXEC_HELPER"
+
+// TestExecGoTestReplacesProcess runs execGoTest in a child (the test binary
+// itself) with a fake go first on PATH: the fake go must be started as
+// "go test" plus the arguments, and must see the caller's environment as it
+// is, GIT_* and GOFLAGS included, which the other subcommands filter or replace
+// for their children. The child's exit status is the fake go's.
+func TestExecGoTestReplacesProcess(t *testing.T) {
+	if os.Getenv(execHelperEnv) != "" {
+		_ = execGoTest(os.Environ(), []string{"-race", "./internal/one"})
+		os.Exit(99) // execGoTest returned: the exec failed
+	}
+	dir := t.TempDir()
+	record := filepath.Join(dir, "record")
+	script := "#!/bin/sh\n{ echo \"argv0=$0\"; for a in \"$@\"; do echo \"arg=$a\"; done; echo \"goflags=$GOFLAGS\"; echo \"gitdir=$GIT_DIR\"; } > '" + record + "'\nexit 7\n"
+	if err := os.WriteFile(filepath.Join(dir, "go"), []byte(script), 0o700); err != nil { //nolint:gosec // a fake command the test runs
+		t.Fatal(err)
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestExecGoTestReplacesProcess$") //nolint:gosec // the test binary itself
+	cmd.Env = append(os.Environ(), execHelperEnv+"=1", "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"), "GOFLAGS=-mod=mod", "GIT_DIR=/nonexistent")
+	err := cmd.Run()
+	if exitErr, ok := errors.AsType[*exec.ExitError](err); !ok || exitErr.ExitCode() != 7 {
+		t.Fatalf("child ended with %v, want exit status 7 of the fake go", err)
+	}
+	data, readErr := os.ReadFile(record) //nolint:gosec // a file the test wrote
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	for _, want := range []string{"arg=test\n", "arg=-race\n", "arg=./internal/one\n", "goflags=-mod=mod\n", "gitdir=/nonexistent\n"} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("the fake go recorded %q, want it to contain %q", data, want)
+		}
+	}
 }

@@ -15,6 +15,7 @@ GOFUMPTCMD=gofumpt
 DEADCODECMD=deadcode
 
 BINARY=build/yt2column
+TESTSPLIT=build/testsplit
 MAIN_PKG=./cmd/yt2column
 
 # Common gofumpt check and error message
@@ -111,52 +112,15 @@ test-ci:
 #
 # Usage: $(call run_side_tests,product|dev,<go test flags>)
 #
-# Contract: go test runs only on a complete, non-empty list. The list is read
-# into a shell variable, never spliced into the go test line as a command
-# substitution, because a failed substitution there would leave go test with no
-# package, and go test then runs the current directory. A build failure, a
-# failing `testsplit packages`, an empty list, or a failure to create the
-# temporary directory ends the recipe with a non-zero status and runs no go
-# test. The temporary directory is removed whatever the ending: the EXIT trap
-# removes it, and the INT, TERM, and HUP traps exit through it, because dash
-# does not run an EXIT trap when a signal ends the shell. The directory is
-# also removed as soon as the list is read, and go test then replaces the
-# shell (exec), so a signal sent to make during the long go test reaches go
-# test itself and no directory exists to leak. Every word of the list must be
-# a ./ pattern: a word that starts with - would be read by go test as a flag.
-# One shell, joined with backslashes, since make 3.81 has no .ONESHELL.
+# The recipe builds testsplit into build/ under the fixed go environment of
+# coverage-compare, so the user's go configuration cannot change that build,
+# and runs `testsplit run`, which lists the packages, stops on a failed,
+# empty, or odd list, and replaces itself with go test under the caller's
+# environment (cmd/testsplit). A build failure ends the recipe before the run.
+# No temporary directory exists, so no signal can leak one.
 define run_side_tests
-	@tmp=; \
-	trap '[ -z "$$tmp" ] || rm -rf "$$tmp"' EXIT; \
-	trap 'exit 130' INT; \
-	trap 'exit 143' TERM; \
-	trap 'exit 129' HUP; \
-	tmp=$$(mktemp -d -- "$${TMPDIR:-/tmp}/testsplit.XXXXXX") || { \
-		tmp=; \
-		printf '%s\n' 'testsplit: creating the temporary directory failed' >&2; \
-		exit 1; \
-	}; \
-	if ! $(COVERAGE_COMPARE_GOENV) $(GOCMD) build -o "$$tmp/testsplit" ./cmd/testsplit; then \
-		printf '%s\n' 'testsplit: building the tool failed' >&2; \
-		exit 1; \
-	fi; \
-	packages=$$("$$tmp/testsplit" packages $(1)) || { \
-		printf '%s\n' 'testsplit: listing the $(1) packages failed' >&2; \
-		exit 1; \
-	}; \
-	set -f; set -- $$packages; \
-	if [ $$# -eq 0 ]; then \
-		printf '%s\n' 'testsplit: the list of $(1) packages is empty' >&2; \
-		exit 1; \
-	fi; \
-	for pkg in "$$@"; do \
-		case $$pkg in \
-		./*) ;; \
-		*) printf '%s\n' 'testsplit: the list of $(1) packages holds a word that is not a ./ pattern' >&2; exit 1 ;; \
-		esac; \
-	done; \
-	rm -rf "$$tmp"; tmp=; \
-	exec $(GOTEST) $(2) "$$@"
+	@$(COVERAGE_COMPARE_GOENV) $(GOCMD) build -o $(TESTSPLIT) ./cmd/testsplit
+	@$(TESTSPLIT) run $(1) -- $(2)
 endef
 
 # The test-parse-norace call is a separate recipe line, as in make test: GNU
