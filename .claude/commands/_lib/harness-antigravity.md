@@ -51,7 +51,11 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
    command. "Try sandboxed first" and the retry of section 11 do not work
    when a refusal is hidden, so a `long-run` whose hidden refusal could let
    the procedure go on is elevated from the start (`BypassSandbox: true`),
-   by where `.git` is:
+   by where `.git` is (read it as the next paragraph says):
+
+   Read where `.git` is once, in a `shell-run` before the calling command's
+   first GUARD call, and keep the result; never run that git command between
+   a GUARD call and the command it guards.
 
    | Where `.git` is | `long-run` runs elevated from the start | `long-run` runs started in the sandbox |
    |---|---|---|

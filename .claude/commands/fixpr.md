@@ -1031,7 +1031,9 @@ been rewritten. Build the values for the Final report from what you kept:
   comparison (`git-state-changed`, or a `git-failed` of another rule such as
   `ls-remote`) pushed nothing.
 - **Range the CLI did not review:** in the form of the procedure's
-  `Local CLI review: not run` line. When the range ends at a commit made after
+  `Local CLI review: not run` line (for a `capped` or `interrupted` CodeRabbit
+  CLI, with the kind `capped` or `interrupted`, as `_lib/local-cli-review.md`
+  says). When the range ends at a commit made after
   the last passing `check`, whose SHA you do not know, end it at that
   `check`'s `head` and add the number of commits made after it.
 - **A `capped` or `interrupted` command:** name the stop

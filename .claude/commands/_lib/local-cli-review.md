@@ -77,8 +77,11 @@ convergence rules are in `.claude/commands/_lib/review-subagent-pattern.md`.
   the rules as written (a CodeRabbit CLI that is `finished` with an exit
   status other than 0 is still a failure recorded as `none`). On `capped` or
   `interrupted`, stop this procedure and the calling command at once and run
-  no further git, whatever the command was; the CodeRabbit CLI is no
-  exception to the rule of step 2 that every failure is `none`. Count no
+  no further git, whatever the command was. For the CodeRabbit CLI this overrides the rule of
+  step 2 that every failure is recorded as `none`: only a `finished` run with a
+  nonzero exit status is still `none`. A `capped` or `interrupted` run has no
+  exit status or error line, so its kind in a `Local CLI review: not run` line
+  is `capped` or `interrupted`. Count no
   commit: the caller counts them. Return the command (the target's name for a
   build check), the kind, the per-run directory, and, for `capped`, whether
   the stop operation failed, in SUMMARY (step 8). GUARD still runs, where
