@@ -38,6 +38,9 @@ const (
 	contextPath  = ".claude/commands/_context.md"
 	planPathspec = ":(top,glob)" + tasksDir + "*/" + planName
 	objectBlob   = "blob"
+	// modeRegular and modeExecutable are the tree modes of a regular file.
+	modeRegular    = "100644"
+	modeExecutable = "100755"
 )
 
 var taskDocumentNames = []string{"01_requirements.md", "02_architecture.md", planName}
@@ -235,6 +238,11 @@ func (r reader) withLine(pr PRFacts, originMain CommitID, path string, match pla
 	if !exists {
 		return undecided(UndecidedPlanUnreadable)
 	}
+	// ParseOldValues reads a _context.md with an unclosed fence as no table;
+	// such a file is not read in its fixed form, so no class is decided.
+	if _, unclosed := planmarker.Lines(contextDoc); unclosed {
+		return undecided(UndecidedPlanUnreadable)
+	}
 	reading := planmarker.ReadRequirement(plan, next, planmarker.ParseOldValues(contextDoc))
 	b := &binding{task: task, target: next, path: path, value: reading}
 	switch planmarker.ClassifyRequirement(reading) {
@@ -358,7 +366,8 @@ func (r reader) blob(commit CommitID, path string, maxOutput int) ([]byte, Undec
 
 // blobIfExists reads the file at path of commit, telling a missing path from a
 // failure: git ls-tree lists nothing for a missing path. An entry that is not
-// a blob is a plan of another form (UndecidedPlanUnreadable).
+// a regular file (a symbolic link, a submodule, a directory) is a plan of
+// another form (UndecidedPlanUnreadable).
 func (r reader) blobIfExists(commit CommitID, path string, maxOutput int) ([]byte, bool, UndecidedReason) {
 	out, exit, reason := r.run([]string{"ls-tree", "--full-tree", "-z", commit.String(), "--", path}, lsTreeMaxOutput)
 	switch {
@@ -379,7 +388,7 @@ func (r reader) blobIfExists(commit CommitID, path string, maxOutput int) ([]byt
 	if !ok || entryPath != path || len(fields) != 3 {
 		return nil, false, UndecidedGit
 	}
-	if fields[1] != objectBlob {
+	if (fields[0] != modeRegular && fields[0] != modeExecutable) || fields[1] != objectBlob {
 		return nil, false, UndecidedPlanUnreadable
 	}
 	if !isObjectID(fields[2]) {

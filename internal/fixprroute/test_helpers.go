@@ -205,6 +205,21 @@ func (r *repo) write(rel, data string) {
 	}
 }
 
+// symlink replaces the file at rel with a symbolic link to target.
+func (r *repo) symlink(target, rel string) {
+	r.t.Helper()
+	full := filepath.Join(r.dir, filepath.FromSlash(rel))
+	if err := os.Remove(full); err != nil && !errors.Is(err, os.ErrNotExist) {
+		r.t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(full), repoDirMode); err != nil {
+		r.t.Fatal(err)
+	}
+	if err := os.Symlink(target, full); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
 func (r *repo) remove(rel string) {
 	r.t.Helper()
 	if err := os.Remove(filepath.Join(r.dir, filepath.FromSlash(rel))); err != nil {

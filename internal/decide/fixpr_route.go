@@ -266,7 +266,8 @@ func (g fixprRouteGit) Git(ctx context.Context, args []string, maxOutput int) ([
 		MaxOutput: maxOutput,
 		WaitDelay: fixprRouteWaitDelay,
 	})
-	full := append(cmdrunner.GitHardening(), args...)
+	full := append(cmdrunner.GitHardening(), "-c", cfgNoGraftAdvice)
+	full = append(full, args...)
 	out, err := runner.Run(ctx, "git", full...)
 	switch {
 	case err == nil:
@@ -276,7 +277,8 @@ func (g fixprRouteGit) Git(ctx context.Context, args []string, maxOutput int) ([
 	case errors.Is(err, cmdrunner.ErrOutputTooLarge):
 		return nil, 0, fmt.Errorf("%w: %w", fixprroute.ErrOutputTooLarge, err)
 	}
-	if exitErr, ok := errors.AsType[*cmdrunner.ExitError](err); ok {
+	// A git killed by a signal has no exit status (code -1): a failure.
+	if exitErr, ok := errors.AsType[*cmdrunner.ExitError](err); ok && exitErr.Code >= 0 {
 		return exitErr.Stdout, exitErr.Code, nil
 	}
 	return nil, 0, err

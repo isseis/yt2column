@@ -375,8 +375,19 @@ func TestClassifyUndecidedReasons(t *testing.T) {
 			r.write("other.txt", "x\n")
 			return git, pr, h, r.commit("unrelated root")
 		}, UndecidedMergeBases},
-		{"two merge bases", scenario{cPlan: cPlan, hPlan: cPlan}, func(_ *repo, git GitRunner, pr PRFacts, h, c CommitID) (GitRunner, PRFacts, CommitID, CommitID) {
-			return failingGit{inner: git, sub: "merge-base", out: []byte(h.String() + "\n" + c.String() + "\n")}, pr, h, c
+		{"two merge bases", scenario{cPlan: cPlan, hPlan: cPlan}, func(r *repo, git GitRunner, pr PRFacts, h, _ CommitID) (GitRunner, PRFacts, CommitID, CommitID) {
+			// A criss-cross merge: main and the branch each merge the
+			// other's commit, so both commits are merge bases.
+			r.git("switch", "-q", "main")
+			r.write("main.txt", "x\n")
+			x := r.commit("main side")
+			r.git("merge", "-q", "--no-ff", "-m", "take the branch", h.String())
+			c2 := r.head()
+			r.git("switch", "-q", testBranch)
+			r.git("merge", "-q", "--no-ff", "-m", "take main", x.String())
+			h2 := r.head()
+			p, _ := NewPRFacts(pr.Number(), pr.URL(), h2, pr.HeadRef(), "main")
+			return git, p, h2, c2
 		}, UndecidedMergeBases},
 		{"plan of C over the cap", scenario{cPlan: append(append([]byte{}, cPlan...), strings.Repeat("x\n", planMaxOutput/2)...), hPlan: hPlan}, nil, UndecidedTooLarge},
 		{"_context.md of C not a file", scenario{cPlan: cPlan, hPlan: hPlan}, func(r *repo, git GitRunner, pr PRFacts, h, _ CommitID) (GitRunner, PRFacts, CommitID, CommitID) {
@@ -391,6 +402,23 @@ func TestClassifyUndecidedReasons(t *testing.T) {
 		}}, nil, UndecidedSeveralLines},
 		{"plan of H with an unclosed fence", scenario{cPlan: cPlan, hPlan: append(append([]byte{}, hPlan...), "```\n"...)}, nil, UndecidedPlanUnreadable},
 		{"plan of C with an unclosed fence", scenario{cPlan: append(append([]byte{}, cPlan...), "```\n"...), hPlan: hPlan}, nil, UndecidedPlanUnreadable},
+		{"plan of C a symbolic link", scenario{cPlan: cPlan, hPlan: hPlan}, func(r *repo, git GitRunner, pr PRFacts, h, _ CommitID) (GitRunner, PRFacts, CommitID, CommitID) {
+			r.git("switch", "-q", "main")
+			r.write("plan.md", string(cPlan))
+			r.symlink("../../../plan.md", testPlan)
+			return git, pr, h, r.commit("plan as a link")
+		}, UndecidedPlanUnreadable},
+		{"_context.md of C a symbolic link", scenario{cPlan: cPlan, hPlan: hPlan}, func(r *repo, git GitRunner, pr PRFacts, h, _ CommitID) (GitRunner, PRFacts, CommitID, CommitID) {
+			r.git("switch", "-q", "main")
+			r.write("context.md", testContext)
+			r.symlink("../../context.md", contextPath)
+			return git, pr, h, r.commit("context as a link")
+		}, UndecidedPlanUnreadable},
+		{"_context.md of C with an unclosed fence", scenario{cPlan: cPlan, hPlan: hPlan}, func(r *repo, git GitRunner, pr PRFacts, h, _ CommitID) (GitRunner, PRFacts, CommitID, CommitID) {
+			r.git("switch", "-q", "main")
+			r.write(contextPath, testContext+"```\n")
+			return git, pr, h, r.commit("context with an open fence")
+		}, UndecidedPlanUnreadable},
 		{"_context.md missing on C", scenario{cPlan: cPlan, hPlan: hPlan}, func(r *repo, git GitRunner, pr PRFacts, h, _ CommitID) (GitRunner, PRFacts, CommitID, CommitID) {
 			r.git("switch", "-q", "main")
 			r.remove(contextPath)
@@ -457,6 +485,8 @@ func TestClassifyIgnoresGitConfiguration(t *testing.T) {
 			{"diff.ignoreSubmodules", "all"},
 			{"grep.patternType", "perl"},
 			{"grep.fullName", "false"},
+			{"color.grep", "always"},
+			{"color.diff", "always"},
 		} {
 			r.git("config", kv[0], kv[1])
 		}

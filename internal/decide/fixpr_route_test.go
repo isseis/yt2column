@@ -211,12 +211,19 @@ func TestRunFixprRouteUndecidedAndError(t *testing.T) {
 	})
 	t.Run("a relative facts file", func(t *testing.T) {
 		t.Parallel()
-		inv, stdout, _ := f.inv(c, "fixpr-route", "pr.json")
-		inv.Dir = filepath.Dir(good)
-		// The facts directory is not a repository, so HEAD cannot be
-		// resolved: the file was read, and the decision gives no class.
-		if code, err := runWithErr(context.Background(), inv); code != exitOK || err != nil || stdout.String() != "UNDECIDED git_failed\n" {
-			t.Fatalf("code=%d err=%v stdout=%q", code, err, stdout)
+		// The same file named by an absolute path and by a path relative
+		// to the repository gives the same decided class.
+		abs, absOut, _ := f.inv(c, "fixpr-route", good)
+		if code, err := runWithErr(context.Background(), abs); code != exitOK || err != nil || !strings.HasPrefix(absOut.String(), "CLASS ") {
+			t.Fatalf("absolute: code=%d err=%v stdout=%q", code, err, absOut)
+		}
+		rel, err := filepath.Rel(f.dir, good)
+		if err != nil || filepath.IsAbs(rel) {
+			t.Fatalf("relative path of %s: %q, %v", good, rel, err)
+		}
+		inv, stdout, _ := f.inv(c, "fixpr-route", rel)
+		if code, err := runWithErr(context.Background(), inv); code != exitOK || err != nil || stdout.String() != absOut.String() {
+			t.Fatalf("relative: code=%d err=%v stdout=%q, want %q", code, err, stdout, absOut)
 		}
 	})
 }
@@ -311,11 +318,60 @@ func TestFixprRouteGitMapsFailures(t *testing.T) {
 	if _, _, err := git.Git(ctx, []string{"rev-parse", "HEAD"}, 0); !errors.Is(err, errGit) {
 		t.Fatalf("no cap: err = %v, want errGit", err)
 	}
-	// A call past its time limit fails, so the decision gives no class.
-	slow := fixprRouteGit{inv: inv, timeout: time.Nanosecond}
-	if _, _, err := slow.Git(ctx, []string{"rev-parse", "HEAD"}, 64); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("past the time limit: err = %v, want context.DeadlineExceeded", err)
+	// git's graft-file notice does not take up the cap of a commit read.
+	if out, _, err := git.Git(ctx, []string{"rev-parse", "--verify", "--quiet", "HEAD^{commit}"}, 64); err != nil || strings.TrimSpace(string(out)) != h {
+		t.Fatalf("rev-parse HEAD^{commit} under a 64-byte cap = (%q, %v)", out, err)
 	}
+}
+
+// TestFixprRouteGitStoppedGit fails a git that the time limit, its caller,
+// or a signal stopped, and never reads one stopped after it went past the cap
+// as an over-cap output.
+// It puts a fake git first on PATH, which exec looks the command up in, so it
+// does not run in parallel.
+func TestFixprRouteGitStoppedGit(t *testing.T) {
+	bin := t.TempDir()
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	fake := func(t *testing.T, script string, timeout time.Duration) fixprRouteGit {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\n"+script+"\n"), 0o700); err != nil { //nolint:gosec // an executable test script
+			t.Fatal(err)
+		}
+		dir := t.TempDir()
+		return fixprRouteGit{inv: Invocation{Dir: dir, Path: os.Getenv("PATH"), Home: dir, TmpDir: dir}, timeout: timeout}
+	}
+	ctx := context.Background()
+	t.Run("past the time limit", func(t *testing.T) {
+		if _, _, err := fake(t, "exec /bin/sleep 10", 300*time.Millisecond).Git(ctx, []string{"rev-parse", "HEAD"}, 64); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("err = %v, want context.DeadlineExceeded", err)
+		}
+	})
+	t.Run("past the cap and then stopped", func(t *testing.T) {
+		// The fake writes past the cap and then marks itself ready; only
+		// then is its run stopped, so the output is past the cap first.
+		git := fake(t, "/usr/bin/head -c 100 /dev/zero; : > ready; exec /bin/sleep 30", time.Minute)
+		ready := filepath.Join(git.inv.Dir, "ready")
+		stopped, stop := context.WithCancel(ctx)
+		defer stop()
+		go func() {
+			for {
+				if _, err := os.Stat(ready); err == nil {
+					time.Sleep(200 * time.Millisecond)
+					stop()
+					return
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+		}()
+		if _, _, err := git.Git(stopped, []string{"rev-parse", "HEAD"}, 8); err == nil || errors.Is(err, fixprroute.ErrOutputTooLarge) {
+			t.Fatalf("err = %v, want a failure that is not fixprroute.ErrOutputTooLarge", err)
+		}
+	})
+	t.Run("killed by a signal", func(t *testing.T) {
+		if _, exit, err := fake(t, "kill -9 $$", time.Minute).Git(ctx, []string{"rev-parse", "HEAD"}, 64); err == nil {
+			t.Fatalf("exit = %d with no error, want a failure", exit)
+		}
+	})
 }
 
 // TestEscapeValue keeps a written value on one line and tells each escaped
