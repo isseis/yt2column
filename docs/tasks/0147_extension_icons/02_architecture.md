@@ -31,7 +31,7 @@
   - manifest の 3 つの参照（`action.default_popup`・`background.service_worker`・`options_ui.page`）が成果物の中にあること。値が文字列でないときは黙って飛ばす（`referenceViolations`、`check-dist.ts:218-241`）。
 - 開発ツールが外部のコマンドを起動するときは、`internal/cmdrunner` を使う。`cmdrunner.NewOS(opts Options)` が、子プロセスの環境（`Env`）、作業ディレクトリ（`Dir`）、プロセスグループごとの停止（`ProcessGroup`）、出力の上限（`MaxOutput`）を決めた `Runner` を作る（`internal/cmdrunner/runner.go:21-61`、`96`）。
 - 開発ツールの `main` は、`internal/signalrun` の `Run` で走らせると、SIGINT・SIGTERM・SIGHUP を受けたときに `context` を取り消せる（`internal/signalrun/signalrun.go:42`）。
-- 都度ビルド型ツールの make のターゲットは、今は `coverage-compare` と `ext-coverage-compare` だけである（`Makefile:156-230`）。そのレシピは `cmd/yt2column/makefile_test.go` のテストが確かめている。
+- 都度ビルド型ツールの make のターゲットは、今は `coverage-compare` と `ext-coverage-compare` だけである（`Makefile:156-230`）。そのレシピは `internal/devguard/makefile_test.go` のテストが確かめている。
 
 **設計原則:**
 
@@ -304,7 +304,7 @@ flowchart TD
 | `internal/config/envaccess_test.go` | 変更 | `allowedEnvRefs` に `cmd/iconpng/main.go` を足す。`cmd/iconpng` が `os.Environ()` を読むためで、[ADR-0024](../../dev/adr/0024-env-access-in-config.md) は、`internal/config` の外でプロセスの環境を読む場所をこのテストの一覧に限っている |
 | `internal/testsplit/declare.go` | 変更 | `DevCommands` に `./cmd/iconpng` を足す（`internal/testsplit/declare.go:36-47`）。宣言のない `cmd/` のコマンドは、両方のテストのジョブを走らせるためである（`CLAUDE.md` の `internal/testsplit` の例外） |
 | `Makefile` | 変更 | `icons` ターゲットを足す（3.3 節） |
-| `cmd/yt2column/makefile_test.go` | 変更 | `icons` のレシピのテストを足す（3.3 節） |
+| `internal/devguard/makefile_test.go` | 変更 | `icons` のレシピのテストを足す（3.3 節） |
 | `CLAUDE.md` | 変更 | 「Extension Commands」に `make icons` を足す（AC-25） |
 | `docs/dev/conventions/dev_tools.md` | 変更 | 都度ビルド型ツールの一覧の説明に `make icons` を足す（AC-25） |
 | `docs/dev/conventions/package_reference.md` | 変更 | `cmd/iconpng` と `internal/iconpng` の行を足す（AC-25）。`TestPackageReferenceListsPackages`（`internal/pipeline/pipeline_test.go:632`）が求める |
@@ -369,7 +369,7 @@ iconpng --root <リポジトリのルート> --chrome <chrome-headless-shell の
   - ツールチェーンと設定の影響を受けない環境で、一時のディレクトリへビルドする（`COVERAGE_COMPARE_GOENV` と同じ値、`Makefile:175`）。
   - ツールを走らせ、どの終わり方でも一時のディレクトリを消す。
   - レシピのシェルが受けたシグナルは、ツールに送ってツールが終わるまで待つ。ツールは Chrome を止め、自分の一時のディレクトリを消してから終わる。
-  - このレシピの性質（一時のディレクトリを消すこと、`CHROME` を値として渡すこと）は、`cmd/yt2column/makefile_test.go` のテストで確かめる。`coverage-compare` のレシピのテストと同じ形にする。
+  - このレシピの性質（一時のディレクトリを消すこと、`CHROME` を値として渡すこと）は、`internal/devguard/makefile_test.go` のテストで確かめる。`coverage-compare` のレシピのテストと同じ形にする。
 - **エージェントが走らせてよいか:** Chrome のバックグラウンドの通信は起動の指定で止めるが、全くないことまでは保証できない。そのため、エージェントは `make icons` を利用者の承認を得てから走らせる（要件書 §4.2、`CLAUDE.md` の「Tool Execution Safety」）。`CLAUDE.md` の `make icons` の行にこれを書く。
 
 **ツールの契約:**
@@ -854,7 +854,7 @@ sequenceDiagram
   - 置き場所に、ツールが書く 8 つの PNG と元の SVG 2 つのほかの `.png` か `.svg` があるとき、Chrome を起動せず、そのファイルを示して `ErrPrepare` で終わり、何も書かず、そのファイルも消さないこと。
   - 記録の行の形と並び。記録の SVG のハッシュが、描かせたページに埋め込んだバイトと同じ読み込みから作られること。
   - 引数の誤りで、終了コード 2 になること。
-- **`make icons` のレシピ（`cmd/yt2column/makefile_test.go`）:** 3.3 節のとおり。
+- **`make icons` のレシピ（`internal/devguard/makefile_test.go`）:** 3.3 節のとおり。
 
 ### 7.2. 統合テスト戦略
 

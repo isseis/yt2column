@@ -332,6 +332,7 @@ refuses to run when `node --version` does not match.
 - `make ext-build-dev` - Build the development extension into `extension/dist-dev/` and check the output: the development article generation module (`cmd/yt2column-wasm-dev`) on the fake LLM, with the scenario chosen by `FAKE_ARTICLE`, `FAKE_FAILURE`, `FAKE_FAIL_AT`, `FAKE_DELAY`, and `FAKE_SETTINGS_CHECK` (defaults in `Makefile`), and a manifest without `key`; see [development.md](docs/dev/guides/development.md)
 - `make ext-check` - Run the checks CI runs after `ext-install`: typecheck, lint, fmt-check, test, build, build-dev
 - `make ext-coverage-compare BASE=<commit>` - Run the extension test suite at BASE and at HEAD with coverage and compare, function by function, whether each product function that ran still runs; the last line is `coverage-compare: PASS`, `FAIL`, or `STOP <kind>`. For a commit that deletes extension tests, with its parent as BASE
+- `make icons CHROME=<absolute path of chrome-headless-shell>` - Render the extension's icon PNGs from the two source SVGs under `extension/icons/` with a headless Chrome and rewrite `extension/icons/SHA256SUMS` (the per-run `cmd/iconpng` tool, built into a temporary directory). Run it only after changing a source SVG. `CHROME` has no default. It starts a Chrome whose background network traffic its flags limit but do not rule out, so an agent runs it only with the user's approval
 
 ## Architecture Overview
 

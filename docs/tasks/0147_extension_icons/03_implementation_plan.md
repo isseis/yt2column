@@ -39,7 +39,7 @@
   - Node.js v24.21.0 で `node:zlib` の `crc32` 関数と `inflateSync(buf, { info: true }).engine.bytesWritten` による zlib ストリーム末尾の余剰バイト検出が動作することを手元で確かめた（外部前提の検証元: Node.js v24.21.0 実測）。
 - **Go 開発ツール・Makefile・ガードテスト:**
   - `internal/cmdrunner/runner.go:25-60,96` の `cmdrunner.NewOS`（`ProcessGroup`・`GroupStopGrace`・`WaitDelay`・`MaxOutput`・`Env`・`Dir`）と `internal/signalrun/signalrun.go:42` の `signalrun.Run` をそのまま再利用する。`cmd/iconpng` は `cmd/coveragecompare/main.go:65-72` の `heldSignals` は使わず、通常の `signalrun.Run` を使う（`ProcessGroup` と `GroupStopGrace` で Chrome の停止に時間の上限があり、2 回目のシグナルで強制終了できる挙動を残すため）。
-  - `Makefile:175,194-226` と `cmd/yt2column/makefile_test.go:695-1192` が都度ビルド型ツールのレシピとテストの既存パターンである。
+  - `Makefile:175,194-226` と `internal/devguard/makefile_test.go:167-390` が都度ビルド型ツールのレシピとテストの既存パターンである。
   - `cmd/yt2column/extension_docs_test.go:31,37` の `extTargetRE`・`claudeExtTargetRE` は `ext-` で始まるターゲットだけを対象とするため、`make icons` の追加と衝突しない。
   - `internal/config/envaccess_test.go:65-114` の `allowedEnvRefs` に `cmd/iconpng/main.go`（`call:os.Environ`: 1）を足す必要がある。
   - `internal/testsplit/declare.go:36-47` の `DevCommands` に `./cmd/iconpng` を足す必要がある。
@@ -131,10 +131,10 @@
 
 #### ステップ 1-4: `Makefile` の `icons` ターゲット・テスト、および `CLAUDE.md`・`dev_tools.md` の更新
 
-- **変更するファイル:** `Makefile`、`cmd/yt2column/makefile_test.go`、`CLAUDE.md`、`docs/dev/conventions/dev_tools.md`
+- **変更するファイル:** `Makefile`、`internal/devguard/makefile_test.go`、`CLAUDE.md`、`docs/dev/conventions/dev_tools.md`
 - **作業内容:**
   - [ ] `Makefile` の `.PHONY` に `icons` を加え、`icons` ターゲットを実装する（`CHROME` を環境変数・コマンド行のどちらでも受け取り、未設定または空なら案内を出して失敗させ、値をレシピ文字列に展開せず引用して渡し、`COVERAGE_COMPARE_GOENV` 相当の環境で一時ディレクトリへビルド・実行し、シグナル転送と終了時の一時ディレクトリ削除を行う。設計書 3.3 節）。
-  - [ ] `cmd/yt2column/makefile_test.go` に `TestIconsRecipe` と `TestIconsRecipeForwardsSignal` を追加し、偽 `go` を使って `CHROME` 未設定・空文字列の拒否、環境変数・コマンド行の両経路、値渡し（シェル構文展開の抑止と `make -n` に値が出ないこと）、ビルド環境、シグナル転送、一時ディレクトリ削除を確かめる（`TestIconsRecipeForwardsSignal` では子プロセス・待機スタブの起動直後に `t.Cleanup` で停止を登録する）。
+  - [ ] `internal/devguard/makefile_test.go` に `TestIconsRecipe` と `TestIconsRecipeForwardsSignal` を追加し、偽 `go` を使って `CHROME` 未設定・空文字列の拒否、環境変数・コマンド行の両経路、値渡し（シェル構文展開の抑止と `make -n` に値が出ないこと）、ビルド環境、シグナル転送、一時ディレクトリ削除を確かめる（`TestIconsRecipeForwardsSignal` では子プロセス・待機スタブの起動直後に `t.Cleanup` で停止を登録する）。
   - [ ] `CLAUDE.md` の `### Extension Commands` に `make icons CHROME=<path>`（エージェントは利用者の承認を得て実行する旨を含む）を、`docs/dev/conventions/dev_tools.md:20-23`（「Kinds of tools」の `per-run tool` 段落）に `make icons` を追加する（AC-25）。
   - [ ] AC-18 の差分記録（PR-1 分）を §7 に記入し、壊し確認の結果をコミットメッセージに記録する。
 - **完了条件:** `make test`・`make lint`・`make deadcode`・`make doc-guard` がすべて通ること。
@@ -319,7 +319,7 @@
 ## 4. テスト戦略
 
 - **ユニットテスト:**
-  - Go（`internal/iconpng`・`cmd/iconpng`・`cmd/yt2column/makefile_test.go`）: 偽 `cmdrunner.Runner`・偽実行関数・偽 `go` を使い、Chrome を起動せずに全エラー種別・境界条件・シグナル後始末・Makefile レシピ契約を検証する（設計書 7.1 節）。
+  - Go（`internal/iconpng`・`cmd/iconpng`・`internal/devguard/makefile_test.go`）: 偽 `cmdrunner.Runner`・偽実行関数・偽 `go` を使い、Chrome を起動せずに全エラー種別・境界条件・シグナル後始末・Makefile レシピ契約を検証する（設計書 7.1 節）。
   - 拡張（`png.test.ts`・`iconSvg.test.ts`・`iconRecord.test.ts`・`buildVariant.test.ts`・`manifest.test.ts`・`checkDist.test.ts`・`build.test.ts`）: 正常系に加えて形式違反・寸法不一致・欠損・混入・`.svg` 混入・SVG の不正要素/属性/配置/コントラストを網羅する（設計書 7.1 節）。
 - **統合テスト:**
   - `make ext-check`（`ext-typecheck`・`ext-lint`・`ext-fmt-check`・`ext-test`・`ext-build`・`ext-build-dev`）で公開用・開発用の両ビルドと成果物の検査を通す（AC-14）。
@@ -380,7 +380,7 @@
 | AC-21 | 2-3 | `test` | `extension/test/iconSvg.test.ts` | 両 SVG の外形の境界の色（縁取り色）・縁取り太さ下限（`stroke-width >= 8`）が、設計書 3.4 節の Chrome/Brave ライト・ダークツールバー色に対し AC-21 の条件（3:1 以上）を満たすことを確認 |
 | AC-22 | 2-3 | `test` | `extension/test/iconSvg.test.ts` | 両 SVG の内部要素間の全 5 組のコントラスト比が WCAG 1.4.11 の 3:1 以上であることを確認 |
 | AC-23 | 3-2 | `diff` | 下の `Diff record (AC-23)`（記録した差分の読み取り） | `docs/dev/guides/development.md` の差分が AC-19 の項目追加と AC-20 の置き場所・作り直し手順追加・成果物の検査の説明変更に限られることを確認 |
-| AC-24 | 1-2, 1-3, 1-4, 2-5 | `test` | `internal/iconpng/iconpng_test.go`、`cmd/iconpng/main_test.go`、`cmd/yt2column/makefile_test.go::TestIconsRecipe`、`cmd/yt2column/makefile_test.go::TestIconsRecipeForwardsSignal`、およびステップ 2-5 での `make icons` の手元での実行と `make ext-test` | 正常時の 8 PNG・`SHA256SUMS` 生成と AC-13/AC-17 通過、異常時（Chrome 起動不可・失敗・不正出力）の非ゼロ終了と置き場所を変更しないこと、`ErrRender` と `ErrChrome` の区別・SVG/サイズ明示を確認 |
+| AC-24 | 1-2, 1-3, 1-4, 2-5 | `test` | `internal/iconpng/iconpng_test.go`、`cmd/iconpng/main_test.go`、`internal/devguard/makefile_test.go::TestIconsRecipe`、`internal/devguard/makefile_test.go::TestIconsRecipeForwardsSignal`、およびステップ 2-5 での `make icons` の手元での実行と `make ext-test` | 正常時の 8 PNG・`SHA256SUMS` 生成と AC-13/AC-17 通過、異常時（Chrome 起動不可・失敗・不正出力）の非ゼロ終了と置き場所を変更しないこと、`ErrRender` と `ErrChrome` の区別・SVG/サイズ明示を確認 |
 | AC-25 | 1-2, 1-3, 1-4 | `test`・`manual` | `internal/pipeline/pipeline_test.go::TestPackageReferenceListsPackages`（`test`）、PR レビュー（`manual`: `CLAUDE.md`・`docs/dev/conventions/dev_tools.md`） | `package_reference.md` の `cmd/iconpng`・`internal/iconpng` 行、`CLAUDE.md` の `make icons` 記載、`dev_tools.md` の都度ビルド型ツール一覧記載を確認 |
 
 #### 記録した差分の読み取り（枠）

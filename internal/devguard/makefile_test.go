@@ -372,6 +372,175 @@ func TestCoverageCompareDocumented(t *testing.T) {
 	}
 }
 
+// iconsChrome is a Chrome path given to the icons recipe; the stub tool never
+// starts it.
+const iconsChrome = "/opt/chrome-headless-shell/chrome-headless-shell"
+
+// TestIconsRecipe runs the icons recipe with a fake go first on PATH, whose go
+// build writes a substitute tool. It checks that a missing or empty CHROME
+// starts nothing, that CHROME reaches the tool as one argument from either
+// make's command line or the environment and never as shell syntax, the go
+// environment of the build, the tool's failure, and that every ending leaves
+// TMPDIR empty.
+func TestIconsRecipe(t *testing.T) {
+	t.Parallel()
+	// repositoryRoot is relative to this package; the recipe passes make's
+	// absolute CURDIR.
+	absRoot, err := filepath.Abs(repositoryRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := filepath.EvalSymlinks(absRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, missing := range []struct {
+		name  string
+		extra []string
+		args  []string
+	}{
+		{"unset", nil, nil},
+		{"empty_on_command_line", nil, []string{"CHROME="}},
+		{"empty_in_environment", []string{"CHROME="}, nil},
+	} {
+		t.Run(missing.name, func(t *testing.T) {
+			t.Parallel()
+			s := newRecipeStub(t)
+			run := s.run(t, missing.extra, append([]string{"icons"}, missing.args...)...)
+			if run.code == 0 {
+				t.Errorf("make succeeded without CHROME (%s)", run)
+			}
+			if len(run.goCalls) != 0 || run.toolArgs != nil {
+				t.Errorf("go ran %d times and the tool ran %t; want neither", len(run.goCalls), run.toolArgs != nil)
+			}
+			// The message names the variable to set: its wording is what the
+			// developer reads.
+			if !strings.Contains(run.stderr, "CHROME") {
+				t.Errorf("standard error does not name CHROME: %s", run)
+			}
+			s.checkTmpEmpty(t)
+		})
+	}
+	for _, route := range []string{"command_line", "environment"} {
+		t.Run("chrome_from_"+route, func(t *testing.T) {
+			t.Parallel()
+			s := newRecipeStub(t)
+			marker := filepath.Join(s.record, "injected")
+			chrome := `/c" ; touch ` + marker + ` ; echo "` + "`touch " + marker + "`" + ` ' ; touch ` + marker + ` ; echo ' d`
+			var extra, args []string
+			if route == "command_line" {
+				args = []string{"CHROME=" + chrome}
+			} else {
+				extra = []string{"CHROME=" + chrome}
+			}
+			run := s.run(t, extra, append([]string{"icons"}, args...)...)
+			if run.code != 0 {
+				t.Fatalf("exit %d, %s; want 0", run.code, run)
+			}
+			if want := []string{"--root", root, "--chrome", chrome}; !slices.Equal(run.toolArgs, want) {
+				t.Errorf("tool arguments = %q, want %q", run.toolArgs, want)
+			}
+			if _, err := os.Stat(marker); err == nil {
+				t.Error("a command inside CHROME ran")
+			}
+			if len(run.goCalls) != 1 || run.goCalls[0].args[0] != "build" || !slices.Contains(run.goCalls[0].args, "./cmd/iconpng") {
+				t.Fatalf("go calls = %+v, want one go build of ./cmd/iconpng", run.goCalls)
+			}
+			if !maps.Equal(run.goCalls[0].env, coverageCompareGoEnv) {
+				t.Errorf("go build environment = %v, want %v", run.goCalls[0].env, coverageCompareGoEnv)
+			}
+			s.checkTmpEmpty(t)
+
+			dry := s.command(t, extra, append([]string{"-n", "icons"}, args...)...)
+			output, err := dry.CombinedOutput()
+			if err != nil {
+				t.Fatalf("make -n: %v\n%s", err, output)
+			}
+			if strings.Contains(string(output), chrome) {
+				t.Errorf("make -n output holds CHROME as recipe text:\n%s", output)
+			}
+		})
+	}
+	t.Run("build_fails", func(t *testing.T) {
+		t.Parallel()
+		s := newRecipeStub(t)
+		s.set(t, stubBuildFails, "")
+		run := s.run(t, nil, "icons", "CHROME="+iconsChrome)
+		if run.code == 0 || run.toolArgs != nil {
+			t.Errorf("exit %d, tool ran %t (%s); want a failure and no tool", run.code, run.toolArgs != nil, run)
+		}
+		s.checkTmpEmpty(t)
+	})
+	for _, exit := range []string{"0", "1", "2"} {
+		t.Run("tool_exits_"+exit, func(t *testing.T) {
+			t.Parallel()
+			s := newRecipeStub(t)
+			s.set(t, stubToolExit, exit)
+			run := s.run(t, nil, "icons", "CHROME="+iconsChrome)
+			if (run.code == 0) != (exit == "0") {
+				t.Errorf("make exit %d for tool exit %s (%s)", run.code, exit, run)
+			}
+			s.checkTmpEmpty(t)
+		})
+	}
+}
+
+// TestIconsRecipeForwardsSignal starts the icons recipe with a substitute tool
+// that waits, and sends SIGTERM to the make process alone: the recipe's shell
+// forwards it to the tool and waits until the tool, which takes a moment to
+// exit, has exited. So when make returns, the tool has exited and the recipe's
+// temporary directory is gone.
+// Serial: it writes stub executables with newRecipeStub and has make start them at once.
+func TestIconsRecipeForwardsSignal(t *testing.T) {
+	requireSerial(t)
+	s := newRecipeStub(t)
+	s.set(t, stubToolWaits, "")
+	cmd := s.command(t, nil, "icons", "CHROME="+iconsChrome)
+	// Files, not pipes: Wait would wait for a pipe to close, which the tool
+	// holds open, so it would wait for the tool even when make had returned
+	// before it.
+	cmd.Stdout, cmd.Stderr = createFile(t, filepath.Join(s.record, "make-stdout")), createFile(t, filepath.Join(s.record, "make-stderr"))
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cmd.Process.Kill() })
+	ready := filepath.Join(s.record, "tool-ready")
+	if !waitForPath(ready) {
+		t.Fatal("the substitute tool did not start")
+	}
+	// A recipe that does not forward the signal leaves the waiting tool
+	// running; stop it once the test is over.
+	if data, err := os.ReadFile(ready); err == nil { //nolint:gosec // a path inside the test's temporary directory
+		if pid, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil {
+			t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+		}
+	}
+	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	var err error
+	select {
+	case err = <-done:
+	case <-time.After(30 * time.Second):
+		t.Fatal("make did not exit after SIGTERM")
+	}
+	// Checked before reading anything else, so a tool still running has no
+	// time to finish.
+	_, exitedErr := os.Stat(filepath.Join(s.record, "tool-exited"))
+	if exitedErr != nil {
+		t.Error("make returned before the substitute tool exited")
+	}
+	if _, ok := errors.AsType[*exec.ExitError](err); !ok {
+		t.Errorf("make ended with %v, want a non-zero exit", err)
+	}
+	if _, statErr := os.Stat(filepath.Join(s.record, "tool-term")); statErr != nil {
+		t.Error("the substitute tool did not receive SIGTERM")
+	}
+	s.checkTmpEmpty(t)
+}
+
 // preCommitGoTest is the id of the pre-commit hook that runs the Go tests when
 // a commit changes a Go file.
 const preCommitGoTest = "go-test"
