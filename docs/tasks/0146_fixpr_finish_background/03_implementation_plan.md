@@ -119,9 +119,9 @@
 
 - **変更対象ファイル:** `.claude/commands/_lib/local-cli-review.md`
 - **作業内容:**
-  - [ ] 「Inputs the calling command must supply」に任意の入力 `**LONG_RUN_CAP**` を追加する（既存の `**GUARD**` の宣言と順序を崩さない）。
-  - [ ] 設計書 3.3 節のとおり、`LONG_RUN_CAP` が渡された場合の実行手順を次の各ステップに追記する。step 2 では CodeRabbit CLI から `> "<scratchpad>/coderabbit-<BASE>.txt"` の振り分けを除いて `long-run` で実行し、`capped`/`interrupted` のみ例外として停止する（`finished` で終了コードが非 0 の場合は現行規則どおり `none` で継続する）。step 5 ではビルドチェックの 3 ターゲットを 1 つずつ `long-run` で実行し、修正の `git commit` は `git add` を前の別 `shell-run` に分離したうえで `git commit -F <file>` を `long-run` で実行する。step 7 では記録の `git commit --allow-empty -F <file>` を `long-run` で実行する。`finished` 時は実行ごとのディレクトリの `stdout`・`stderr` から出力を読んで現行規則を適用し、steps 1・5・6・7 の `GUARD` 実行および `GUARD` から commit までの規則は維持する。`LONG_RUN_CAP` を渡さない呼び出し元の振る舞いは変えない。
-  - [ ] `capped`・`interrupted` で停止したときは手順と呼び出し元を直ちに止めて以後の git を実行せず、commit の数は数えないこと（呼び出し元が数える）、および step 8（`SUMMARY`）にコマンド名（ビルドチェックはターゲット名を含む）・種類・実行ごとのディレクトリ・止める操作の成否を返すことを記述する。
+  - [x] 「Inputs the calling command must supply」に任意の入力 `**LONG_RUN_CAP**` を追加する（既存の `**GUARD**` の宣言と順序を崩さない）。
+  - [x] 設計書 3.3 節のとおり、`LONG_RUN_CAP` が渡された場合の実行手順を次の各ステップに追記する。step 2 では CodeRabbit CLI から `> "<scratchpad>/coderabbit-<BASE>.txt"` の振り分けを除いて `long-run` で実行し、`capped`/`interrupted` のみ例外として停止する（`finished` で終了コードが非 0 の場合は現行規則どおり `none` で継続する）。step 5 ではビルドチェックの 3 ターゲットを 1 つずつ `long-run` で実行し、修正の `git commit` は `git add` を前の別 `shell-run` に分離したうえで `git commit -F <file>` を `long-run` で実行する。step 7 では記録の `git commit --allow-empty -F <file>` を `long-run` で実行する。`finished` 時は実行ごとのディレクトリの `stdout`・`stderr` から出力を読んで現行規則を適用し、steps 1・5・6・7 の `GUARD` 実行および `GUARD` から commit までの規則は維持する。`LONG_RUN_CAP` を渡さない呼び出し元の振る舞いは変えない。
+  - [x] `capped`・`interrupted` で停止したときは手順と呼び出し元を直ちに止めて以後の git を実行せず、commit の数は数えないこと（呼び出し元が数える）、および step 8（`SUMMARY`）にコマンド名（ビルドチェックはターゲット名を含む）・種類・実行ごとのディレクトリ・止める操作の成否を返すことを記述する。
 - **完了条件:** 設計書 3.3 節の内容が step 2・5・7・8 と入力一覧に反映され、`TestLocalReviewGuard` を含む `make doc-guard` が通ること。
 
 #### ステップ 2-3: `fixpr.md` の Phase 4・Phase 4.5・Final report の更新
