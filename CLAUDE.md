@@ -222,7 +222,7 @@ change, retire, and withdraw an ADR is in the convention,
 - `make test-dev` - Run the development side's tests only: the packages `testsplit run dev` runs `go test` on (the packages the development side's CI test job is to run), with `make test`'s first `go test` command's flags. Use it while working on the developer tools or the script tests; the document guards that sit in product-side packages run under `make doc-guard`. It stops without running `go test` when the list cannot be read or is empty
 - `make test-product-ci` - Run the product side's tests for the product side's CI test job to call: the same packages, with `-tags test -race -count=1`, which reuses no cached result. It runs neither `make test-parse-norace` nor `make build`, which are to be separate steps of that CI job
 - `make test-dev-ci` - Run the development side's tests for the development side's CI test job to call: the same packages, with `-tags test -race -count=1`
-- `make test-ci` - Run every package with the flags and the coverage profile CI uses (`-tags test -race -count=1 -coverprofile=coverage.out`), the target CI calls today and a local target for running the whole module the way CI does
+- `make test-ci` - Run every package with the flags and the coverage profile CI uses (`-tags test -race -count=1 -coverprofile=coverage.out`), a local target for running the whole module the way CI did before its test job was split; CI now calls `make test-product-ci` and `make test-dev-ci`
 - `go test -tags test -race -v ./...` - What the pre-commit `go-test` hook runs when a commit changes a Go file. It is `make test`'s first step, so the two share Go's build cache and, for a package whose Go source and the files its tests read have not changed since the previous run, its test result cache; a git hook puts its own exec-path first on `PATH`, so a package that reads `PATH` reruns even then. `TestPreCommitGoTestMatchesMakeTest` pins the hook's entry and the fields that would change what it runs, and `make test-ci`'s flags, so the three cannot drift apart; `TestMakeDocGuardTargets` pins `make doc-guard` to the same flags, so it shares the cache as well
 - `make readme-sync-check` - Run `TestReadmeSyncMarker` alone: `README.en.md`'s sync marker names the blob of `README.md` (passes while `README.en.md` does not exist); the pre-commit hook for the READMEs runs it
 - `make coverage-compare BASE=<commit>` - Run the Go test suite at BASE and at HEAD with coverage and compare the product code's coverage function by function; the last line is `coverage-compare: PASS`, `FAIL`, or `STOP <kind>`. For a commit that deletes Go tests, with its parent as BASE
@@ -741,7 +741,9 @@ its security rules in `docs/dev/security.md` §8.
   `extension/scripts/has-extension-changes.sh`, and `gh api -i`. Scope: GitHub
   Actions context strings (repository allowlist, base ref, head SHA, PR number,
   run attempt, `wasm-dep-dirs` flag), `git rev-list --parents` and `git rev-parse`
-  commit OIDs, NUL-delimited `git diff -z` file paths and the non-code path rule,
+  commit OIDs, NUL-delimited `git diff -z` file paths classified by the
+  `internal/testsplit` rules (only R6 is non-code) over the package directory
+  lists `classify` wrote,
   `wasm-dep-dirs` file lines, `has-extension-changes.sh` output, and `gh api -i`
   HTTP status lines, RFC 8288 `Link` headers, and `ci-base-sha` check-run
   annotation values; this is the only place their content selects behavior.

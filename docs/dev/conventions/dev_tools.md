@@ -27,9 +27,11 @@ it into `build/` each time and run `testsplit run`, which lists the packages
 of a side and replaces itself with `go test` on them.
 
 A **CI-only tool** is a developer tool that a GitHub Actions workflow runs from
-the checked-out tree with `go run`, not one a user installs. The only one today
-is `ciskip`, a CI-only tool for the `check-changes` job of
-`.github/workflows/ci.yml`.
+the checked-out tree with `go run`, not one a user installs. There are two
+today: `ciskip` and `testsplit`'s `classify` subcommand, both for the
+`check-changes` job of `.github/workflows/ci.yml`. (`testsplit` is also built
+by the make targets `test-product` and `test-dev`; that use is described
+above.)
 
 A **main-built tool** is a developer tool that a procedure builds and runs at
 every call through a launcher script it extracts from the resolved
