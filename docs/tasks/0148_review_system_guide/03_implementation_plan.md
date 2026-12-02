@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-02 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-02 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 実装概要 (Implementation Overview)
@@ -193,3 +193,7 @@ Diff record (AC-24):
 ## 9. 次のステップ (Next Steps)
 
 -   #1106 で、ガイドのコマンド別の表の系統と消費する利用枠の列を材料に、PR を開く前のレビューの偏りを見る。
+
+## 変更履歴
+
+- 2026-12-02 承認（isseis、#1275）

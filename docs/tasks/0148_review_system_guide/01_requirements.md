@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `simple` |
 | Created | 2026-12-02 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-02 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -301,3 +301,7 @@
 
 -   **レビュー体制:** 開発フローに組み込まれたレビューの全体。どの段階で、誰が、何を見るかの組。
 -   **消費する利用枠:** コマンド別の表の列の名前。そのレビューがどの利用枠を消費するかを示す。人のレビューは利用枠を消費しない。
+
+## 変更履歴
+
+- 2026-12-02 承認（isseis、#1275）
