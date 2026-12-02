@@ -200,8 +200,8 @@
 
 - [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
 - [x] PR を作成した: https://github.com/isseis/yt2column/pull/1289
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 3: `chief`
 
@@ -418,7 +418,7 @@ flowchart LR
 
 - [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2）
 - [x] PR-2 マージ済み（対象ステップ: 1-3 / 1-4 / 1-5）
-- [ ] PR-3 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3）
+- [x] PR-3 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3）
 - [ ] PR-4 マージ済み（対象ステップ: 3-1）
 - [ ] PR-5 マージ済み（対象ステップ: 3-2）
 - [ ] PR-6 マージ済み（対象ステップ: 3-3 / 3-4 / 3-5 / 3-6）
@@ -484,13 +484,13 @@ Diff record (AC-37):
 
 - Compared paths: `.claude/commands/fixpr.md`
 - Merge-base: `720142acc54ce4605130164a00a7444febe3140a`
-- Compared commit: `2f711429897b2e8a5b435cb7132a3c01a35c18f0`
+- Compared commit: `9fbfd4de854039897c043c234997d8c6e9ca2ff3`
 
 Path diff:
 
 ````text
 diff --git a/.claude/commands/fixpr.md b/.claude/commands/fixpr.md
-index 601c15b95b266cdc7702fceae4496c7f97d799bb..e01f5654c6f40ecd4bec7abff6144e492e5b8bdf 100644
+index 601c15b95b266cdc7702fceae4496c7f97d799bb..3ff8985ff7ed9dfca4505b94b0f9dde8c9b4aa09 100644
 --- a/.claude/commands/fixpr.md
 +++ b/.claude/commands/fixpr.md
 @@ -19,7 +19,7 @@ Run the phases below **yourself**, sequentially, without a workflow or
@@ -643,7 +643,7 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..e01f5654c6f40ecd4bec7abff6144e49
 +   stop, and report as that bullet says, with this command in place of
 +   `/runpr` where it says what the user does.
 +4. **The mentions.** Read `<guard-commit>`'s copy of `_context.md`
-+   (`git show <guard-commit>:.claude/commands/_context.md`), never the work
++   (`git --no-replace-objects show <guard-commit>:.claude/commands/_context.md`), never the work
 +   tree's, and expand the placeholders from its "PR reviewers" table as
 +   `runpr.md` does (its paragraph that expands the "PR reviewers"
 +   placeholders). When that `git show` fails or the table cannot be read,
@@ -726,7 +726,7 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..e01f5654c6f40ecd4bec7abff6144e49
 +     read from, the unreadable text as written, or that there is no value.
 +2. **The recommendation.** With a class, read the routing table ("Command
 +   routing") of `<origin-main-commit>`'s `_context.md`
-+   (`git show <origin-main-commit>:.claude/commands/_context.md`), never the
++   (`git --no-replace-objects show <origin-main-commit>:.claude/commands/_context.md`), never the
 +   work tree's, and take the row whose `Row` cell is the `ROW` value. Show its
 +   agent and model. When the table has no such row, has it more than once, or
 +   cannot be read, say so.
