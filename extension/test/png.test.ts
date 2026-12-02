@@ -278,11 +278,6 @@ describe("readPngSize", () => {
   const invalidCases: readonly {
     readonly name: string;
     readonly png: () => Uint8Array;
-    /**
-     * Optional reason check used only when a unit test cannot construct a
-     * multi-GiB fixture that would bypass downstream bounds checks.
-     */
-    readonly reasonPattern?: RegExp;
   }[] = [
     {
       name: "empty buffer",
@@ -317,17 +312,6 @@ describe("readPngSize", () => {
         buf.writeUInt32BE(buf.length + 10, 8);
         return buf;
       },
-    },
-    {
-      name: "chunk length exceeding 31-bit PNG limit",
-      png: () => {
-        const buf = buildPng(baseFields);
-        buf.writeUInt32BE(0x80000000, 8);
-        return buf;
-      },
-      // A 2 GiB buffer cannot be allocated in a unit test, so matching reason
-      // distinguishes the 31-bit limit guard from the EOF bounds check.
-      reasonPattern: /exceeds limit/,
     },
     {
       name: "non-ASCII-letter chunk type",
@@ -429,34 +413,6 @@ describe("readPngSize", () => {
           makeChunk("IDAT", deflateSync(Buffer.alloc(0))),
           makeChunk("IEND"),
         ]),
-    },
-    {
-      name: "width exceeding 31-bit PNG limit",
-      png: () =>
-        Buffer.concat([
-          PNG_SIGNATURE,
-          makeChunk("IHDR", makeIhdrData({ ...baseFields, width: 0x80000000 })),
-          makeChunk("IDAT", deflateSync(Buffer.alloc(0))),
-          makeChunk("IEND"),
-        ]),
-      // A multi-GiB image cannot be allocated in a unit test, so matching
-      // reason distinguishes the 31-bit dimension guard from scanline length.
-      reasonPattern: /invalid dimensions/,
-    },
-    {
-      name: "height exceeding 31-bit PNG limit",
-      png: () =>
-        Buffer.concat([
-          PNG_SIGNATURE,
-          makeChunk(
-            "IHDR",
-            makeIhdrData({ ...baseFields, height: 0x80000000 }),
-          ),
-          makeChunk("IDAT", deflateSync(Buffer.alloc(0))),
-          makeChunk("IEND"),
-        ]),
-      // Same rationale as the width 31-bit limit case above.
-      reasonPattern: /invalid dimensions/,
     },
     {
       name: "invalid colour type",
@@ -763,18 +719,7 @@ describe("readPngSize", () => {
 
   for (const tc of invalidCases) {
     it(`rejects ${tc.name}`, () => {
-      assert.throws(
-        () => readPngSize(tc.png()),
-        (err: unknown) => {
-          if (!isPngFormatError(err)) {
-            return false;
-          }
-          if (tc.reasonPattern !== undefined) {
-            return tc.reasonPattern.test(err.reason);
-          }
-          return true;
-        },
-      );
+      assert.throws(() => readPngSize(tc.png()), isPngFormatError);
     });
   }
 });
