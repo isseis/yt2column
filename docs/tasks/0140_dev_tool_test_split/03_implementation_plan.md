@@ -413,9 +413,9 @@
 **変更するファイル:** `Makefile`
 
 - [x] `test-product`・`test-dev`・`test-product-ci`・`test-dev-ci` を、設計書 3.8 のとおりに足す。
-  - `testsplit` のビルドは、`make coverage-compare` と同じ形（`COVERAGE_COMPARE_GOENV`、一時的なディレクトリ、どの終わり方でも片付ける）で行う。
-  - `go` は `$(GOCMD)` と `$(GOTEST)` で呼ぶ。テストが偽のコマンドに替えられるようにするためである。
-- [x] 一覧を受けた変数が空のときも、`go test` を走らせずに `0` 以外で終わる。
+  - レシピは 2 行である。`testsplit` を `build/testsplit` へビルドする行（`COVERAGE_COMPARE_GOENV`）と、`build/testsplit run <side> -- <フラグ>` を走らせる行である。
+  - `go` のビルドは `$(GOCMD)` で呼ぶ。テストが偽のコマンドに替えられるようにするためである。出力先は、`TESTSPLIT` の変数で替えられる。
+- [x] `testsplit run` を、設計書 3.4 のとおりに `cmd/testsplit` に足す。一覧の取得と空の一覧の拒否、シグナルの後の拒否、`go test` への置き換え（環境は加工しない）を行う。
 - [x] `test` と `test-ci` のレシピは変えない（AC-30）。
 
 **完了条件:** ステップ 5-2 のテストが通る。
@@ -425,11 +425,14 @@
 **変更するファイル:** `internal/devguard/product_dev_targets_test.go`（新規）
 
 - [x] `TestProductDevMakeTargets` を足す。`CLAUDE.md` の「Test Commands」に、4 つのターゲットの項目があることを確かめる。
-- [x] `TestProductDevMakeTargetsRunListedPackages` を足す。偽の `go` と代わりの `testsplit` で 4 つのターゲットを走らせ、`go test` の引数が設計書 3.8 の表のフラグ（手元用は `make test` の 1 つ目の `go test` と同じ）と一覧のパッケージであること、`testsplit` に `packages <product|dev>` を渡すこと、`go test` の回数を確かめる。`make -n` の出力ではなく実際の呼び出しで確かめるのは、一覧を変数で受ける形（設計書 3.8）の失敗の扱いと同じ仕組みで確かめられ、文言の写しにならないためである。
-- [x] `TestProductDevMakeTargetsStopOnFailure` を足す。`recipeStub`（ステップ 3-5 で移したもの）で、次の 3 つのそれぞれで `go test` が走らずに `0` 以外で終わり、一時的なディレクトリが残らないことを確かめる。
-  - `testsplit` のビルドが失敗する
-  - `packages` が `1` で終わる
-  - `packages` が何も出さずに `0` で終わる
+- [x] `TestProductDevMakeTargetsRunTestsplit` を足す。偽の `go` と代わりの `testsplit` で 4 つのターゲットを走らせ、`testsplit` に `run <product|dev> -- <フラグ>` を渡すこと（フラグは設計書 3.8 の表のとおりで、手元用は `make test` の 1 つ目の `go test` と同じ）、ビルドが固定した環境で `./cmd/testsplit` を `TESTSPLIT` へ出すこと、`go test` の回数（`test-product` の `make test-parse-norace` の 1 回だけ）を確かめる。出力先を一時的なディレクトリへ替えるのは、`build/` に偽のツールを置くと、次の本物のビルドが断るためである。
+- [x] `TestProductDevMakeTargetsStopOnFailure` を足す。ビルドの失敗と、`testsplit` が `1` で終わる場合のそれぞれで、ターゲットが `0` 以外で終わり、`go test` が走らないことを確かめる。
+- [x] `TestProductDevMakeTargetsDryRunRunsNothing` を足す。`make -n` で、ビルドも `testsplit` も走らないことを確かめる。
+- [x] `cmd/testsplit` の単体のテストを足す（設計書 3.4・7.2）。
+  - `TestRunGoTest`: `go test` に渡す引数が、フラグ、一覧のパッケージの順であること、側ごとの一覧であること
+  - `TestRunGoTestStopsBeforeGoTest`: 一覧の取得の失敗、空の一覧、シグナルの後、起動の失敗、使い方の誤りのそれぞれで、`go test` が起動されないこと
+  - `TestExecGoTestReplacesProcess`: 偽の `go` を `PATH` の先頭に置いた子のプロセスで、`go test` の引数、`GOFLAGS` と `GIT_*` を含む環境がそのまま渡ること、`go test` の終了コードが返ることを確かめる
+- [x] キャッシュの共有を実測した。`make test-dev` の後、同じフラグの `go test -tags test -race -v` を手で走らせると、結果が `(cached)` になった。
 
 **完了条件:** `go test -tags test -race ./internal/devguard` が通る。
 
@@ -457,7 +460,7 @@
 
 **推奨タイトル**: `build(0140): 製品側と開発側のテストの make のターゲットを追加`
 
-**レビュー観点**: 一覧の取得の失敗と空の一覧で go test が走らないこと / 一時的なディレクトリの片付け / 4 つのターゲットのフラグと、make test・make test-ci が変わらないこと
+**レビュー観点**: 一覧の取得の失敗と空の一覧で go test が走らないこと / `go test` への置き換えで環境を変えないこと / 4 つのターゲットのフラグと、make test・make test-ci が変わらないこと
 
 **実装モデル要件**: standard+high-review
 
@@ -665,7 +668,7 @@
 - **結合のテスト:** 次の 4 つを確かめる。境界のテストは `doc-guard` で走る。
   - 一時的なリポジトリでの `testsplit classify`（ステップ 2-3）
   - 偽の `go`・`git` でのワークフローの手順（ステップ 6-3）
-  - 偽の `go` での make のターゲットの失敗（ステップ 5-2）
+  - 偽の `go` での make のターゲットの失敗と、`testsplit run` の単体のテスト（ステップ 5-1・5-2）
   - 実際のモジュールでの分類のツールの依存と境界（ステップ 6-3・7-1）
 - **移動の確かめ:** 次の 4 つで確かめる。
   - テストの関数の対応と中身（`_checks/testmap/`）
@@ -1022,3 +1025,4 @@
 - 2026-12-01 セッション中の再承認：doc-guard が internal/devguard などを走らせることを、新しいテスト TestDocGuardRunsDevGuards で守ることにした（isseis、#1272）
 - 2026-12-01 セッション中の再承認：一時スクリプトは、チェックアウトした木が要るときだけ git archive で取り出すことにした（isseis、#1272）
 - 2026-12-02 セッション中の再承認：TestDocGuardRunsDevGuards が確かめるパッケージを internal/devguard だけに絞った（isseis、#1272）
+- 2026-12-02 セッション中の再承認：ステップ 5-1・5-2 を、`testsplit run`（Go）と `build/` へのビルドに合わせて改めた（isseis、#1281）
