@@ -38,13 +38,13 @@ GitHub App として入っている自動レビュアー（CodeRabbit・Sourcery
 
 ### 変更範囲と書き込みの制限
 
--   **修正の範囲:** スレッドの `path` そのもの（許可リストは当てない）に加え、同じディレクトリおよびその `path` が属するタスクディレクトリ内で許可リスト（`*.md`・`*.txt`・`testdata/` 以下のファイル・`.go` の規則に該当するファイル）に該当するファイルに限る。ただし実行関連ファイルは、スレッドの著者と `path` にかかわらず範囲外とする。範囲外の変更が出たら build checks・commit・push の前に利用者に一覧を示して確かめ、commit は判定したパスだけを stage する。ローカルの CLI レビューの修正は対象外とする。
+-   **修正の範囲:** スレッドの `path` そのもの（許可リストは当てない）に加え、同じディレクトリおよびその `path` が属するタスクディレクトリ内で許可リスト（`*.md`・`*.txt`・`testdata/` 以下のファイル・`.go` の規則に該当するファイル）に該当するファイルに限る。ただし実行関連ファイルは、スレッドの著者と `path` にかかわらず範囲外とする。範囲外の変更が出たら build checks・commit・push の前に利用者に一覧を示して確かめ、commit は判定したパスだけを stage する。マージの前のクロスチェックの修正は対象外とする（決定 2 の守りの下で走る）。
     -   理由: `path` そのものに許可リストを当てると `.ts` や `.sh` の修正のたびに確認が入る一方、信頼する著者のスレッドを経ても指示は届きうるので、著者の確認とは別の守りを残し、コードを実行する build checks の前に確認するためである。
     -   正本: [fixprguard_guide.md](../guides/fixprguard_guide.md) の 6 章・7.1「保証すること」、[.claude/commands/fixpr.md](../../../.claude/commands/fixpr.md) の Phase 3.5・Phase 4。
 -   **ガードツール経由の書き込みとメンション拒否:** GitHub のレビュースレッドへの返信・スレッドの解決・PR の説明の更新はガードツールの `reply`・`edit-pr`・`append-pr` で行い（シェルを介さず標準入力で本文を渡す）、`push` もガードツール、PR 作成は `gh`、マージは `mergepr` が行う。`@codex`・`@coderabbitai`・`@sourcery-ai`・`@sourceryai` のいずれかを含む文面は、返信・PR のタイトルと説明の更新・コミットを作成する `finish` のコミット本文では書き込み前に拒否する。コマンドが投稿する文面は、手動の PR レビューを頼む依頼コメント（`@coderabbitai review`・`@sourcery-ai review`）だけがメンションを含み、ほかは投稿前に 4 つのメンションのいずれもないことを確かめる（[ADR-0014](0014-deterministic-checks-in-go.md)）。
     -   理由: 本文を読んだエージェントが書く文面をシェルに渡すとコマンドとして実行されうるほか、利用者アカウントの投稿が自動レビュアー（CodeRabbit・Sourcery AI。Sourcery AI は `@sourcery-ai` と `@sourceryai` の両方に反応する）を動かすのを防ぐためである。`@codex` を残すのは費用がほとんどないためである（[0118 要件定義書](../../tasks/0118_codex_removal/01_requirements.md) の F-009、[0122 要件定義書](../../tasks/0122_sourcery_trusted_reviewer/01_requirements.md) の F-003）。
     -   正本: [fixprguard_guide.md](../guides/fixprguard_guide.md) の 5 章「サブコマンド」・7.1「保証すること」、[.claude/commands/_context.md](../../../.claude/commands/_context.md) の「Rejected mentions」の行、[CLAUDE.md](../../../CLAUDE.md) の「Tool Execution Safety」。
--   **fix round の push:** fix round の push はすべてガードツールが行う。修正を確定する Phase 4 のコミットでは、セッションからの引数を信じずガードツールが git の状態から対象を求める。Phase 4 の後に修正を足す処理（マージの前のクロスチェック）は、決定 2 の守りの下で走る。
+-   **fix round の push:** fix round の push はすべてガードツールが行う。修正を確定する Phase 4 のコミットでは、セッションからの引数を信じずガードツールが git の状態から対象を求める。`/runpr` がマージの質問の前に走らせるマージの前のクロスチェック（fix round のない PR でも走る）は、決定 2 の守りの下で走る。
     -   理由: Phase 4 の後に書き換えられた hooks や config を実行させないためである。
     -   正本: [fixprguard_guide.md](../guides/fixprguard_guide.md) の 5 章・7.1「保証すること」、[0076 要件定義書](../../tasks/0076_fixpr_local_review_guard/01_requirements.md) §3、[0076 設計書](../../tasks/0076_fixpr_local_review_guard/02_architecture.md) §3。
 -   **fork の PR の拒否:** fork の PR では、`/fixpr` と `/runpr` は何もせずに止まる。
