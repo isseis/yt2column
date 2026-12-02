@@ -141,7 +141,7 @@ function buildPng(
   return Buffer.concat([PNG_SIGNATURE, ...chunks]);
 }
 
-function isPngFormatError(err: unknown): boolean {
+function isPngFormatError(err: unknown): err is PngFormatError {
   return err instanceof PngFormatError;
 }
 
@@ -193,6 +193,15 @@ describe("readPngSize", () => {
         buildPng(
           { width: 8, height: 8, bitDepth: 8, colorType: 2 },
           { splitIdatAt: 4 },
+        ),
+    },
+    {
+      name: "RGBA PNG with optional suggested PLTE before IDAT",
+      fields: { width: 4, height: 4, bitDepth: 8, colorType: 6 },
+      png: () =>
+        buildPng(
+          { width: 4, height: 4, bitDepth: 8, colorType: 6 },
+          { includePlte: true },
         ),
     },
     {
@@ -269,6 +278,11 @@ describe("readPngSize", () => {
   const invalidCases: readonly {
     readonly name: string;
     readonly png: () => Uint8Array;
+    /**
+     * Optional reason check used only when a unit test cannot construct a
+     * multi-GiB fixture that would bypass downstream bounds checks.
+     */
+    readonly reasonPattern?: RegExp;
   }[] = [
     {
       name: "empty buffer",
@@ -311,17 +325,26 @@ describe("readPngSize", () => {
         buf.writeUInt32BE(0x80000000, 8);
         return buf;
       },
+      // A 2 GiB buffer cannot be allocated in a unit test, so matching reason
+      // distinguishes the 31-bit limit guard from the EOF bounds check.
+      reasonPattern: /exceeds limit/,
     },
     {
       name: "non-ASCII-letter chunk type",
       png: () => {
+        // Place "1234" (bit 5 of 0x31 is 1, ancillary-shaped) inside an
+        // otherwise valid PNG so only the ASCII-letter check rejects it.
         const badType = Buffer.from([0x31, 0x32, 0x33, 0x34]);
         const chunk = Buffer.alloc(12);
         chunk.writeUInt32BE(0, 0);
         badType.copy(chunk, 4);
         chunk.writeUInt32BE(crc32(badType) >>> 0, 8);
-        return Buffer.concat([PNG_SIGNATURE, chunk]);
+        return buildPng(baseFields, { extraBeforeIdat: [chunk] });
       },
+    },
+    {
+      name: "unknown critical chunk",
+      png: () => buildPng(baseFields, { extraBeforeIdat: [makeChunk("ABCD")] }),
     },
     {
       name: "IHDR not first chunk",
@@ -339,7 +362,10 @@ describe("readPngSize", () => {
       png: () =>
         Buffer.concat([
           PNG_SIGNATURE,
-          makeChunk("IHDR", Buffer.alloc(12)),
+          makeChunk(
+            "IHDR",
+            Buffer.concat([makeIhdrData(baseFields), Buffer.from([0x00])]),
+          ),
           makeChunk("IDAT", deflateSync(makeRawImage(baseFields))),
           makeChunk("IEND"),
         ]),
@@ -413,6 +439,24 @@ describe("readPngSize", () => {
           makeChunk("IDAT", deflateSync(Buffer.alloc(0))),
           makeChunk("IEND"),
         ]),
+      // A multi-GiB image cannot be allocated in a unit test, so matching
+      // reason distinguishes the 31-bit dimension guard from scanline length.
+      reasonPattern: /invalid dimensions/,
+    },
+    {
+      name: "height exceeding 31-bit PNG limit",
+      png: () =>
+        Buffer.concat([
+          PNG_SIGNATURE,
+          makeChunk(
+            "IHDR",
+            makeIhdrData({ ...baseFields, height: 0x80000000 }),
+          ),
+          makeChunk("IDAT", deflateSync(Buffer.alloc(0))),
+          makeChunk("IEND"),
+        ]),
+      // Same rationale as the width 31-bit limit case above.
+      reasonPattern: /invalid dimensions/,
     },
     {
       name: "invalid colour type",
@@ -430,7 +474,9 @@ describe("readPngSize", () => {
         Buffer.concat([
           PNG_SIGNATURE,
           makeChunk("IHDR", makeIhdrData({ ...baseFields, bitDepth: 4 })),
-          makeChunk("IDAT", deflateSync(Buffer.alloc(1))),
+          // 4x4 at 4*4=16 bpp -> 4 rows of (1 filter + 8 data) = 36 bytes, so
+          // only samplesPerPixel rejects this PNG.
+          makeChunk("IDAT", deflateSync(Buffer.alloc(36))),
           makeChunk("IEND"),
         ]),
     },
@@ -444,7 +490,9 @@ describe("readPngSize", () => {
             makeIhdrData({ ...baseFields, colorType: 3, bitDepth: 16 }),
           ),
           makeChunk("PLTE", Buffer.from([0, 0, 0])),
-          makeChunk("IDAT", deflateSync(Buffer.alloc(1))),
+          // 4x4 at 1*16=16 bpp -> 4 rows of (1 filter + 8 data) = 36 bytes, so
+          // only samplesPerPixel rejects this PNG.
+          makeChunk("IDAT", deflateSync(Buffer.alloc(36))),
           makeChunk("IEND"),
         ]),
     },
@@ -587,7 +635,25 @@ describe("readPngSize", () => {
         ),
     },
     {
-      name: "palette PNG with PLTE after IDAT",
+      name: "truecolour PNG with PLTE after IDAT",
+      png: () => {
+        const fields: IhdrFields = {
+          width: 4,
+          height: 4,
+          bitDepth: 8,
+          colorType: 2,
+        };
+        return Buffer.concat([
+          PNG_SIGNATURE,
+          makeChunk("IHDR", makeIhdrData(fields)),
+          makeChunk("IDAT", deflateSync(makeRawImage(fields))),
+          makeChunk("PLTE", Buffer.from([0, 0, 0])),
+          makeChunk("IEND"),
+        ]);
+      },
+    },
+    {
+      name: "duplicate PLTE chunk",
       png: () => {
         const fields: IhdrFields = {
           width: 4,
@@ -598,8 +664,27 @@ describe("readPngSize", () => {
         return Buffer.concat([
           PNG_SIGNATURE,
           makeChunk("IHDR", makeIhdrData(fields)),
-          makeChunk("IDAT", deflateSync(makeRawImage(fields))),
           makeChunk("PLTE", Buffer.from([0, 0, 0])),
+          makeChunk("PLTE", Buffer.from([0, 0, 0])),
+          makeChunk("IDAT", deflateSync(makeRawImage(fields))),
+          makeChunk("IEND"),
+        ]);
+      },
+    },
+    {
+      name: "zero-length PLTE chunk",
+      png: () => {
+        const fields: IhdrFields = {
+          width: 4,
+          height: 4,
+          bitDepth: 8,
+          colorType: 3,
+        };
+        return Buffer.concat([
+          PNG_SIGNATURE,
+          makeChunk("IHDR", makeIhdrData(fields)),
+          makeChunk("PLTE", Buffer.alloc(0)),
+          makeChunk("IDAT", deflateSync(makeRawImage(fields))),
           makeChunk("IEND"),
         ]);
       },
@@ -617,6 +702,24 @@ describe("readPngSize", () => {
           PNG_SIGNATURE,
           makeChunk("IHDR", makeIhdrData(fields)),
           makeChunk("PLTE", Buffer.from([0, 0, 0, 0])),
+          makeChunk("IDAT", deflateSync(makeRawImage(fields))),
+          makeChunk("IEND"),
+        ]);
+      },
+    },
+    {
+      name: "PLTE exceeding 768 bytes on truecolour PNG",
+      png: () => {
+        const fields: IhdrFields = {
+          width: 4,
+          height: 4,
+          bitDepth: 8,
+          colorType: 2,
+        };
+        return Buffer.concat([
+          PNG_SIGNATURE,
+          makeChunk("IHDR", makeIhdrData(fields)),
+          makeChunk("PLTE", Buffer.alloc(771)),
           makeChunk("IDAT", deflateSync(makeRawImage(fields))),
           makeChunk("IEND"),
         ]);
@@ -648,11 +751,30 @@ describe("readPngSize", () => {
           { includePlte: true },
         ),
     },
+    {
+      name: "PLTE present in greyscale with alpha PNG",
+      png: () =>
+        buildPng(
+          { width: 4, height: 4, bitDepth: 8, colorType: 4 },
+          { includePlte: true },
+        ),
+    },
   ];
 
   for (const tc of invalidCases) {
     it(`rejects ${tc.name}`, () => {
-      assert.throws(() => readPngSize(tc.png()), isPngFormatError);
+      assert.throws(
+        () => readPngSize(tc.png()),
+        (err: unknown) => {
+          if (!isPngFormatError(err)) {
+            return false;
+          }
+          if (tc.reasonPattern !== undefined) {
+            return tc.reasonPattern.test(err.reason);
+          }
+          return true;
+        },
+      );
     });
   }
 });

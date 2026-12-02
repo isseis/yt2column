@@ -280,23 +280,11 @@ export function readPngSize(bytes: Uint8Array): PngSize {
           `invalid dimensions ${String(width)}x${String(height)}`,
         );
       }
-      const rawBitDepth = bytes[dataStart + 8];
-      const rawColorType = bytes[dataStart + 9];
-      const compression = bytes[dataStart + 10];
-      const filterMethod = bytes[dataStart + 11];
-      const rawInterlace = bytes[dataStart + 12];
-      if (
-        rawBitDepth === undefined ||
-        rawColorType === undefined ||
-        compression === undefined ||
-        filterMethod === undefined ||
-        rawInterlace === undefined
-      ) {
-        throw new PngFormatError("truncated IHDR chunk");
-      }
-      bitDepth = rawBitDepth;
-      colorType = rawColorType;
-      interlace = rawInterlace;
+      bitDepth = view.getUint8(dataStart + 8);
+      colorType = view.getUint8(dataStart + 9);
+      const compression = view.getUint8(dataStart + 10);
+      const filterMethod = view.getUint8(dataStart + 11);
+      interlace = view.getUint8(dataStart + 12);
       const samples = samplesPerPixel(colorType, bitDepth);
       bitsPerPixel = samples * bitDepth;
       if (compression !== 0) {
@@ -356,8 +344,14 @@ export function readPngSize(bytes: Uint8Array): PngSize {
       }
       seenIend = true;
       break;
-    } else if (seenIdat) {
-      idatEnded = true;
+    } else {
+      // Bit 5 of the first type byte is 0 for critical chunks (ISO/IEC 15948 section 5.4.1).
+      if ((type.charCodeAt(0) & 0x20) === 0) {
+        throw new PngFormatError(`unknown critical chunk ${type}`);
+      }
+      if (seenIdat) {
+        idatEnded = true;
+      }
     }
 
     offset = dataEnd + 4;

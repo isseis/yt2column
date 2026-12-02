@@ -221,32 +221,13 @@ function parsePoints(raw: string, label: string): Point[] {
   });
 }
 
-/** Parses a four-number SVG viewBox attribute. */
-function parseViewBox(raw: string): {
-  readonly minX: number;
-  readonly minY: number;
-  readonly width: number;
-  readonly height: number;
-} {
-  const parts = raw.trim().split(/\s+/);
-  assert.equal(parts.length, 4, `viewBox "${raw}"`);
-  const nums = parts.map((part) => {
-    assert.match(part, NUMERIC_RE, `viewBox number "${part}"`);
-    return Number(part);
-  });
-  const [minX, minY, width, height] = nums;
-  assert.ok(
-    minX !== undefined &&
-      minY !== undefined &&
-      width !== undefined &&
-      height !== undefined,
-  );
-  assert.ok(width > 0 && height > 0, `viewBox dimensions "${raw}"`);
-  return { minX, minY, width, height };
-}
+const VIEW_BOX = { minX: 0, minY: 0, width: 128, height: 128 } as const;
 
-/** Parses an SVG file with jsdom's XML parser and returns its root <svg> element. */
-function parseSvg(filePath: string): Element {
+/** Parses an SVG file with jsdom's XML parser and returns its document and root <svg> element. */
+function parseSvg(filePath: string): {
+  readonly doc: Document;
+  readonly root: Element;
+} {
   const text = readFileSync(filePath, "utf8");
   const dom = new JSDOM(text, { contentType: "image/svg+xml" });
   const doc = dom.window.document;
@@ -259,7 +240,7 @@ function parseSvg(filePath: string): Element {
   assert.ok(root !== null, `empty SVG ${filePath}`);
   assert.equal(root.tagName, "svg", `root element in ${filePath}`);
   assert.equal(root.namespaceURI, SVG_NS, `SVG namespace in ${filePath}`);
-  return root;
+  return { doc, root };
 }
 
 /**
@@ -296,7 +277,7 @@ function outerMiterPoint(
 
 for (const variant of VARIANTS) {
   describe(`source SVG (${variant.name})`, () => {
-    const root = parseSvg(variant.file);
+    const { doc, root } = parseSvg(variant.file);
 
     /** Returns the map of the 11 expected elements keyed by id. */
     function elementMap(): Map<ElementId, Element> {
@@ -314,6 +295,10 @@ for (const variant of VARIANTS) {
     }
 
     it("uses only the allowed SVG elements, attributes, and clean node structure", () => {
+      // Document level must contain only the root <svg> (no processing instructions or doctypes).
+      assert.equal(doc.childNodes.length, 1, "unexpected document-level nodes");
+      assert.equal(doc.childNodes[0], root);
+
       // Every node directly under <svg> must be an element or whitespace text.
       for (const node of root.childNodes) {
         if (node.nodeType === 1) {
@@ -369,11 +354,10 @@ for (const variant of VARIANTS) {
     });
 
     it("scales and translates the prototype outline cleanly within the viewBox", () => {
-      const viewBoxRaw = root.getAttribute("viewBox");
-      assert.equal(viewBoxRaw, "0 0 128 128");
+      assert.equal(root.getAttribute("viewBox"), "0 0 128 128");
       assert.equal(root.getAttribute("width"), "128");
       assert.equal(root.getAttribute("height"), "128");
-      const vb = parseViewBox(viewBoxRaw);
+      const vb = VIEW_BOX;
 
       const elements = elementMap();
       const ground = elements.get("ground");
@@ -510,23 +494,20 @@ for (const variant of VARIANTS) {
 
     it("uses only the variant palette fills and applies the outline stroke only to ground", () => {
       const elements = elementMap();
-      const allowedColours = new Set([
-        ...Object.values(variant.fills),
-        variant.strokeColour,
-      ]);
 
       for (const id of EXPECTED_ORDER) {
         const element = elements.get(id);
         assert.ok(element !== undefined);
-        const fill = element.getAttribute("fill");
-        assert.equal(fill, variant.fills[id], `${id} fill`);
-        assert.ok(fill !== null && allowedColours.has(fill));
+        assert.equal(
+          element.getAttribute("fill"),
+          variant.fills[id],
+          `${id} fill`,
+        );
 
         const stroke = element.getAttribute("stroke");
         const strokeWidth = element.getAttribute("stroke-width");
         if (id === "ground") {
           assert.equal(stroke, variant.strokeColour, "ground stroke");
-          assert.ok(stroke !== null && allowedColours.has(stroke));
           assert.ok(strokeWidth !== null, "ground stroke-width");
         } else {
           assert.equal(stroke, null, `${id} must not have stroke`);
