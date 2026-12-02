@@ -241,9 +241,9 @@ coverage-compare:
 # The icon rendering tool (cmd/iconpng): `make icons CHROME=<absolute path of
 # chrome-headless-shell>` renders the extension's icon PNGs from the two
 # source SVGs and rewrites extension/icons/SHA256SUMS. Run it only after
-# changing a source SVG. It starts a headless Chrome, whose background
-# network traffic is limited by its flags but not ruled out, so an agent runs
-# it only with the user's approval.
+# changing a source SVG. It starts a headless Chrome that may still make
+# background network requests (some of its flags may be ignored by
+# chrome-headless-shell), so an agent runs it only with the user's approval.
 #
 # Contract: CHROME has no default. It may come from make's command line or
 # the environment; when it is unset or empty the recipe starts nothing and

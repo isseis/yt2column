@@ -146,7 +146,10 @@ func pageHTML(svg []byte, size int) []byte {
 // picture; a transparent background without scrollbars; the sRGB colour
 // profile; a throwaway profile with no first-run screens, default-browser
 // check, extensions, or sync; no background networking, component updates, or
-// crash reporting; and no use of the OS credential store.
+// crash reporting; and no use of the OS credential store. chrome-headless-shell
+// links only part of the browser layer, so it may ignore some of these
+// switches (the browser-layer ones); they are harmless there, and the absence
+// of an updater is a property of the binary, not of the switches.
 func chromeArgs(goos, tmp string, size int, out, page string) []string {
 	args := []string{
 		"--headless",

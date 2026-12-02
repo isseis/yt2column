@@ -38,7 +38,7 @@
   - `extension/scripts/has-extension-changes.sh:47` は `extension/*` と `Makefile` と `docs/dev/guides/development.md` をすでに拾うので、CI の変更判定スクリプトの変更は不要である。
   - Node.js v24.21.0 で `node:zlib` の `crc32` 関数と `inflateSync(buf, { info: true }).engine.bytesWritten` による zlib ストリーム末尾の余剰バイト検出が動作することを手元で確かめた（外部前提の検証元: Node.js v24.21.0 実測）。
 - **Go 開発ツール・Makefile・ガードテスト:**
-  - `internal/cmdrunner/runner.go:25-60,96` の `cmdrunner.NewOS`（`ProcessGroup`・`GroupStopGrace`・`WaitDelay`・`MaxOutput`・`Env`・`Dir`）と `internal/signalrun/signalrun.go:42` の `signalrun.Run` をそのまま再利用する。`cmd/iconpng` は `cmd/coveragecompare/main.go:65-72` の `heldSignals` は使わず、通常の `signalrun.Run` を使う（`ProcessGroup` と `GroupStopGrace` で Chrome の停止に時間の上限があり、2 回目のシグナルで強制終了できる挙動を残すため）。
+  - `internal/cmdrunner/runner.go:25-60,96` の `cmdrunner.NewOS`（`ProcessGroup`・`GroupStopGrace`・`WaitDelay`・`MaxOutput`・`Env`・`Dir`）と `internal/signalrun/signalrun.go:42` の `signalrun.Run` をそのまま再利用する。`cmd/iconpng` は `cmd/coveragecompare/main.go:65-72` の `heldSignals` と同じくシグナルを保持する（1.3 節。`make icons` のレシピの転送で 2 回目のシグナルが届いても、Chrome の停止と一時ファイルの削除の前にプロセスが死なないため）。
   - `Makefile:175,194-226` と `internal/devguard/makefile_test.go:167-390` が都度ビルド型ツールのレシピとテストの既存パターンである。
   - `cmd/yt2column/extension_docs_test.go:31,37` の `extTargetRE`・`claudeExtTargetRE` は `ext-` で始まるターゲットだけを対象とするため、`make icons` の追加と衝突しない。
   - `internal/config/envaccess_test.go:65-114` の `allowedEnvRefs` に `cmd/iconpng/main.go`（`call:os.Environ`: 1）を足す必要がある。
@@ -91,6 +91,13 @@
   - 理由: フェーズ 2 に新規 PNG パーサ（`png.ts`）・SVG 検証テストと、`make icons` の実行とビルド・成果物の検査への組み込みが同居して規模が大きくなるため、前半（`chrome-headless-shell` 不要、`自動送信: auto`）と後半（`make icons` 実行が必要、`自動送信: hold`）に分けてレビュー負荷を下げる。どの PR も単独でグリーンゲート（`_context.md` の "Green gate" 参照）と `make ext-check` を通せる。
   - 人が選んだ。ADR の判断: なし（本タスク内の実装分割順であり、他タスクを縛らないため）。
 
+### 1.3. 実装の際に決めたこと（2026-12-02）
+
+- **`cmd/iconpng` はシグナルを保持する:** `cmd/coveragecompare/main.go` の `heldSignals` と同じく、SIGTERM・SIGINT・SIGHUP を `signalrun.Run` の外で購読し続け、2 回目のシグナルでプロセスが即死しないようにする。以前の「通常の `signalrun.Run` を使う」という決定を改める。
+  - 理由: `make icons` のレシピは受けたシグナルを tool へ転送する。端末を閉じたときや `timeout make icons` のようにプロセスグループへシグナルが送られると、tool には直接の 1 回とレシピの転送の 1 回で SIGTERM が 2 回届く。通常の `signalrun.Run` は 2 回目で即死するため、Chrome（別のプロセスグループ）が上限なしの孤児で残り、一時ディレクトリと途中のファイルも残る。クロスチェックの指摘で、GNU make 3.81 で再現を確かめた。保持すれば、Chrome の停止は `GroupStopGrace` で時間の上限があり、停止しないときは強制終了される。
+  - 採らなかった案: レシピで tool を別のプロセスグループに置く案（ジョブ制御の副作用の確認が要る）、既知の制限として残す案（孤児の Chrome が残りうる）。
+  - 人が選んだ（`/runplan` のセッション内の質問）。ADR の判断: なし（開発ツール 1 つの終了処理であり、他タスクを縛らないため）。
+
 ## 2. 実装ステップ
 
 ### フェーズ 1: 開発ツール
@@ -122,7 +129,7 @@
 
 - **変更・作成するファイル:** `cmd/iconpng/main.go`、`cmd/iconpng/main_test.go`、`internal/config/envaccess_test.go`、`internal/testsplit/declare.go`、`docs/dev/conventions/package_reference.md`
 - **作業内容:**
-  - [x] `cmd/iconpng/main.go` を作成し、`--root`・`--chrome` の引数解析、通常の `signalrun.Run` 下での `iconpng.Run` 呼び出し（`ParentEnv: os.Environ()`、`cmdrunner.NewOS` のアダプタ渡し）、および終了コード（成功 0・一般失敗 1・`ErrUsage` 2）を実装する（設計書 3.3 節・4 章）。
+  - [x] `cmd/iconpng/main.go` を作成し、`--root`・`--chrome` の引数解析、シグナルを保持した `signalrun.Run` 下での `iconpng.Run` 呼び出し（`ParentEnv: os.Environ()`、`cmdrunner.NewOS` のアダプタ渡し）、および終了コード（成功 0・一般失敗 1・`ErrUsage` 2）を実装する（設計書 3.3 節・4 章）。
   - [x] `cmd/iconpng/main_test.go` を作成し、正常系・`ErrUsage`（終了コード 2）・他エラー（終了コード 1）・シグナル取り消しを偽実行関数でテストする。
   - [x] `internal/config/envaccess_test.go:65-114` の `allowedEnvRefs` に `cmd/iconpng/main.go`（`call:os.Environ`: 1）を追加する。
   - [x] `internal/testsplit/declare.go:36-47` の `DevCommands` に `./cmd/iconpng` を追加する。
@@ -442,3 +449,4 @@ Diff record (AC-18):
 ## 変更履歴
 
 - 2026-12-02 承認（isseis、#1276）
+- 2026-12-02 セッション中の再承認：`cmd/iconpng` がシグナルを保持する（通常の `signalrun.Run` をやめる）（isseis、#未記入）

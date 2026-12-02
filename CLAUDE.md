@@ -332,7 +332,7 @@ refuses to run when `node --version` does not match.
 - `make ext-build-dev` - Build the development extension into `extension/dist-dev/` and check the output: the development article generation module (`cmd/yt2column-wasm-dev`) on the fake LLM, with the scenario chosen by `FAKE_ARTICLE`, `FAKE_FAILURE`, `FAKE_FAIL_AT`, `FAKE_DELAY`, and `FAKE_SETTINGS_CHECK` (defaults in `Makefile`), and a manifest without `key`; see [development.md](docs/dev/guides/development.md)
 - `make ext-check` - Run the checks CI runs after `ext-install`: typecheck, lint, fmt-check, test, build, build-dev
 - `make ext-coverage-compare BASE=<commit>` - Run the extension test suite at BASE and at HEAD with coverage and compare, function by function, whether each product function that ran still runs; the last line is `coverage-compare: PASS`, `FAIL`, or `STOP <kind>`. For a commit that deletes extension tests, with its parent as BASE
-- `make icons CHROME=<absolute path of chrome-headless-shell>` - Render the extension's icon PNGs from the two source SVGs under `extension/icons/` with a headless Chrome and rewrite `extension/icons/SHA256SUMS` (the per-run `cmd/iconpng` tool, built into a temporary directory). Run it only after changing a source SVG. `CHROME` has no default. It starts a Chrome whose background network traffic its flags limit but do not rule out, so an agent runs it only with the user's approval
+- `make icons CHROME=<absolute path of chrome-headless-shell>` - Render the extension's icon PNGs from the two source SVGs under `extension/icons/` with a headless Chrome and rewrite `extension/icons/SHA256SUMS` (the per-run `cmd/iconpng` tool, built into a temporary directory). Run it only after changing a source SVG. `CHROME` has no default. It starts a Chrome that may still make background network requests (some of its flags may be ignored by `chrome-headless-shell`), so an agent runs it only with the user's approval
 
 ## Architecture Overview
 
@@ -770,6 +770,18 @@ its security rules in `docs/dev/security.md` §8.
   normalized; an input not in the accepted form is never repaired: the
   classification runs both jobs, and `ParsePackageDirs` rejects the list; a
   command under `cmd/` that no declaration names runs both jobs too.
+  Exception: `internal/iconpng` chooses behavior by inspecting the names of
+  directory entries and the chunk types of the PNG files Chrome writes.
+  Scope: the placement check sorts the entries below the two icon
+  directories (`extension/icons/` and `extension/static/icons/`) into
+  expected files and stray ones by their lower-cased `.svg` and `.png`
+  suffixes; the chunk walk of the PNG check ends on the chunk type string
+  `IEND`; this is the only place their content selects behavior. Reason: the
+  entry names are written by developers and git, and the PNG bytes by Chrome,
+  external values the tool cannot express in a type. Boundary: an entry that
+  matches no expected name is stray and stops the run, and a PNG whose chunks
+  do not end exactly at `IEND`, or that fails any other check, is rejected and
+  nothing is written; neither is repaired or read more widely.
   Exception: `internal/ghci` chooses behavior by inspecting the content of
   `gh`'s output for a pull request's CI checks (`internal/ghci/ghci.go`).
   Scope: a check suite's `app.slug` (only `github-actions` is evaluated); the

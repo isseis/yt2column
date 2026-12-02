@@ -3,9 +3,15 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/isseis/yt2column/internal/iconpng"
 )
@@ -70,5 +76,76 @@ func TestRunPassesContext(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	if code := run(ctx, []string{"--root", "/r", "--chrome", "/c"}, nil, &stdout, &stderr, render); code != 1 {
 		t.Errorf("exit code = %d, want 1", code)
+	}
+}
+
+// childDirEnv, when set, makes the test binary run runMain with the slow
+// render below instead of the tests. Its value is the directory the render
+// writes its marker files to.
+const childDirEnv = "ICONPNG_TEST_CHILD_DIR"
+
+// returnDelay is how long the child's render takes to return after the
+// cancellation: long enough for a second signal to arrive while it runs.
+const returnDelay = time.Second
+
+func TestMain(m *testing.M) {
+	if dir, ok := os.LookupEnv(childDirEnv); ok {
+		os.Exit(runMain(func(ctx context.Context, _ iconpng.Options) error {
+			mark(dir, "started")
+			<-ctx.Done()
+			time.Sleep(returnDelay)
+			mark(dir, "returned")
+			return fmt.Errorf("canceled: %w", iconpng.ErrChrome)
+		}))
+	}
+	os.Exit(m.Run())
+}
+
+// mark creates the named empty file in dir.
+func mark(dir, name string) {
+	_ = os.WriteFile(filepath.Join(dir, name), nil, 0o600) //nolint:gosec // a file in the test's temporary directory
+}
+
+// TestSignalWaitsForRender sends the tool SIGTERM once or twice (the second
+// one is what the recipe's forwarding adds to a signal sent to the whole
+// process group): either way the tool exits only after render has returned.
+func TestSignalWaitsForRender(t *testing.T) {
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, signals := range []int{1, 2} {
+		t.Run(fmt.Sprintf("%d_signals", signals), func(t *testing.T) {
+			dir := t.TempDir()
+			cmd := exec.Command(executable, "--root", "/r", "--chrome", "/c") //nolint:gosec // the test binary itself
+			cmd.Env = append(os.Environ(), childDirEnv+"="+dir)
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = cmd.Process.Kill() })
+			deadline := time.Now().Add(10 * time.Second)
+			for {
+				if _, err := os.Stat(filepath.Join(dir, "started")); err == nil {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("the child did not start")
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			for range signals {
+				if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+					t.Fatal(err)
+				}
+				time.Sleep(100 * time.Millisecond)
+			}
+			err := cmd.Wait()
+			if _, statErr := os.Stat(filepath.Join(dir, "returned")); statErr != nil {
+				t.Error("the tool exited before render returned")
+			}
+			if ee, ok := errors.AsType[*exec.ExitError](err); !ok || ee.ExitCode() != exitFailure {
+				t.Errorf("wait = %v, want exit code %d", err, exitFailure)
+			}
+		})
 	}
 }

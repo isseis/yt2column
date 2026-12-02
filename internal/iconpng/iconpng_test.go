@@ -625,6 +625,32 @@ func TestRunStrayFilesStopBeforeChrome(t *testing.T) {
 	}
 }
 
+func TestRunRefusesLinkedIconDirectory(t *testing.T) {
+	for _, dir := range []string{"extension/static/icons", "extension/icons/dev"} {
+		t.Run(dir, func(t *testing.T) {
+			r := newRepo(t)
+			outside := t.TempDir()
+			link := filepath.Join(r.root, filepath.FromSlash(dir))
+			if err := os.MkdirAll(filepath.Dir(link), 0o750); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(outside, link); err != nil {
+				t.Skipf("symbolic links are not available: %v", err)
+			}
+			f := &fakeRunner{render: goodRender(t)}
+			if err := r.run(t.Context(), f, nil); !errors.Is(err, ErrPrepare) {
+				t.Fatalf("err = %v, want ErrPrepare", err)
+			}
+			if len(f.calls) != 0 {
+				t.Errorf("Chrome launched %d times", len(f.calls))
+			}
+			if entries, _ := os.ReadDir(outside); len(entries) != 0 {
+				t.Errorf("the tool wrote %d entries through the link", len(entries))
+			}
+		})
+	}
+}
+
 func TestRunStagingFailureReplacesNothing(t *testing.T) {
 	if os.Geteuid() == 0 || runtime.GOOS == "windows" {
 		t.Skip("directory permissions do not stop root")

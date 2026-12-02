@@ -15,6 +15,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/isseis/yt2column/internal/cmdrunner"
 	"github.com/isseis/yt2column/internal/iconpng"
@@ -32,10 +34,34 @@ const (
 // another, so they never start Chrome.
 type runFunc func(context.Context, iconpng.Options) error
 
+// heldSignals are the signals main keeps subscribed for the whole run.
+var heldSignals = []os.Signal{syscall.SIGTERM, os.Interrupt, syscall.SIGHUP}
+
 func main() {
-	os.Exit(signalrun.Run(func(ctx context.Context) int {
-		return run(ctx, os.Args[1:], os.Environ(), os.Stdout, os.Stderr, iconpng.Run)
-	}))
+	os.Exit(runMain(iconpng.Run))
+}
+
+// runMain runs the tool under signalrun.Run, whose first signal cancels the
+// run, and returns the exit code.
+//
+// Contract: no signal ends the process before render has returned, so Chrome
+// is stopped and the temporary files are removed whatever signal comes. The
+// recipe of `make icons` forwards a signal it receives to the tool, so a
+// signal sent to the whole process group reaches the tool twice;
+// signalrun lets a second signal terminate the process by default, and
+// holding the signals subscribed for the whole run keeps them from ending
+// it. A SIGKILL is not covered.
+func runMain(render runFunc) int {
+	held := make(chan os.Signal, 1)
+	for _, sig := range heldSignals {
+		// An ignored signal stays ignored, as signalrun leaves it.
+		if !signal.Ignored(sig) {
+			signal.Notify(held, sig)
+		}
+	}
+	return signalrun.Run(func(ctx context.Context) int {
+		return run(ctx, os.Args[1:], os.Environ(), os.Stdout, os.Stderr, render)
+	})
 }
 
 // run parses args, calls render with the process environment as the parent

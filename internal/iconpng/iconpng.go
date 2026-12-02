@@ -193,6 +193,20 @@ func checkPlacement(extDir string) error {
 			known[v.pngPath(size)] = struct{}{}
 		}
 	}
+	// The directories the tool scans and writes must be real directories: a
+	// symbolic link would let the writes land outside the repository.
+	for _, dir := range append(slices.Clone(scanDirs), "icons/dev") {
+		info, err := os.Lstat(filepath.Join(extDir, filepath.FromSlash(dir)))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("%w: checking %s: %w", ErrPrepare, dir, err)
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("%w: %s must be a real directory, not a link or a file", ErrPrepare, dir)
+		}
+	}
 	var stray []string
 	for _, dir := range scanDirs {
 		root := filepath.Join(extDir, filepath.FromSlash(dir))
