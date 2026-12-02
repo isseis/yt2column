@@ -26,7 +26,8 @@ import (
 // caches and, without -race, drops the data race check from the commit; the
 // hook runs it through preCommitPathWrapper, whose behavior
 // TestWithoutGitExecPath checks; a
-// flag that differs in make test-ci changes what CI runs. The hook is checked
+// flag that differs in make test-ci changes the whole-module run that target
+// stands for (CI itself calls test-product-ci and test-dev-ci). The hook is checked
 // as a whole and only in the local repository: a field that appends to the
 // command (args), adds the staged file names (pass_filenames), or narrows when
 // it runs (files, exclude, stages) fails, as does a language, types, or
