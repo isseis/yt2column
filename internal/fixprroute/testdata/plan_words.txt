@@ -1,0 +1,5 @@
+marker= 作成ポイント
+requirement=**実装モデル要件**
+created=PR を作成した
+merged=PR がマージされた
+structure=PR 構成
