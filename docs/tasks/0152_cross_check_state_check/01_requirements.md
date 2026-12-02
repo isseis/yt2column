@@ -167,7 +167,7 @@ PR #1291 では、これらの影響を判定して却下した（git の動作�
   | 無視されない、追跡していないファイルを作業ツリーに足す | `status` |
   | 作業ツリーとインデックスを変えずに、今のブランチの ref を別のコミットに向ける | `head` |
   | 追跡しているファイルに skip-worktree の印を付ける | `flags` |
-  | `.claude/` 配下に、git が無視するファイルを足す | `watched` |
+  | `.claude/` 配下（`.claude/worktrees/` の下を除く）に、git が無視するファイルを足す | `watched` |
   | `.claude/settings.local.json` を書き換える | `settings` |
 - **AC-04**: 今のブランチの `branch.<name>.*` と `branch.main.*` の設定を変えると、`config` の行が変わる。
 - **AC-05**: ほかの worktree と共有する状態を変えても、どの行も変わらない。対象は次のとおりである。
