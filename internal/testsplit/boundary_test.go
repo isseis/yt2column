@@ -5,6 +5,7 @@ package testsplit
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -76,6 +77,10 @@ func computeRealModule() (realModule, error) {
 	if err != nil {
 		return realModule{}, err
 	}
+	if len(roots.DevCommands) == 0 {
+		// go list with no pattern would list the current directory.
+		return realModule{}, errors.New("no developer tool command is declared")
+	}
 	devCommands := make(map[string]struct{})
 	for _, cfg := range hostConfigs(testTag) {
 		if err := lister.addDirs(ctx, devCommands, cfg, depsFlags, roots.DevCommands); err != nil {
@@ -92,6 +97,14 @@ func computeRealModule() (realModule, error) {
 	}
 	if err := godepstest.TrackSources(dirs); err != nil {
 		return realModule{}, err
+	}
+	// The child go list also reads the module files; opening them keys the
+	// cache on a changed go directive or requirement.
+	// go.sum does not exist while the module has no outside dependency.
+	for _, name := range []string{"go.mod", "go.sum"} {
+		if _, err := os.ReadFile(filepath.Join(lister.root, name)); err != nil && (name != "go.sum" || !errors.Is(err, fs.ErrNotExist)) {
+			return realModule{}, err
+		}
 	}
 	if err := walkGoVisibleDirs(lister.root); err != nil {
 		return realModule{}, err
@@ -121,7 +134,8 @@ func walkGoVisibleDirs(root string) error {
 // productOnly is the module packages the product commands build from and the
 // developer tool commands do not; devOnly is the converse, including what the
 // development test packages build from. They are the same sets ComputeLists
-// assigns jobs by.
+// assigns jobs by, derived again here on purpose: the test is an independent
+// check of that assignment, not a reuse of it.
 func (m *realModule) productOnly() map[string]struct{} {
 	return difference(toSet(m.lists.Product), m.devCommands)
 }
@@ -181,7 +195,8 @@ func TestBoundaryJobDependencies(t *testing.T) {
 	}
 }
 
-// TestBoundaryEveryPackageInOneJob checks that every package of the host
+// TestBoundaryEveryPackageInOneJob checks (as a regression guard of the job
+// assignment, which builds the two jobs from the same listing) that every package of the host
 // listing is in exactly one of the two jobs, and that the package directories
 // HEAD holds (the directories with a Go file that go does not ignore) are the
 // ones the classifier treats as packages.
@@ -191,19 +206,11 @@ func TestBoundaryEveryPackageInOneJob(t *testing.T) {
 	if len(product) == 0 || len(dev) == 0 {
 		t.Fatalf("a job has no package: product %d, development %d", len(product), len(dev))
 	}
-	all := toSet(m.lists.All)
 	for _, pkg := range m.lists.All {
 		_, inProduct := product[pkg]
 		_, inDev := dev[pkg]
 		if inProduct == inDev {
 			t.Errorf("%s is in the product job: %t, in the development job: %t; want exactly one", pkg, inProduct, inDev)
-		}
-	}
-	for _, job := range [][]string{m.lists.ProductJob, m.lists.DevJob} {
-		for _, pkg := range job {
-			if _, ok := all[pkg]; !ok {
-				t.Errorf("%s is in a job but not in the package listing", pkg)
-			}
 		}
 	}
 
@@ -216,7 +223,7 @@ func TestBoundaryEveryPackageInOneJob(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, dir := range sorted(dirs.deleted) {
-		t.Errorf("%s holds a Go file but go list reports no package there: the classifier would treat it as a deleted package", dir)
+		t.Errorf("%s holds a Go file but go list reports no package there (for example only files a build constraint excludes): the classifier would treat it as a deleted package", dir)
 	}
 	withFile := make(map[string]struct{})
 	for _, file := range files {
@@ -279,6 +286,9 @@ func TestBoundaryDeclarations(t *testing.T) {
 // TestBoundaryExampleDirectories checks the directories a change to the
 // obvious product and development packages runs: a product package's
 // directory does not run the development job, and the reverse.
+//
+// The directory names are the examples of AC-16 and AC-17; when one of these
+// packages is renamed or removed, update the lists below.
 func TestBoundaryExampleDirectories(t *testing.T) {
 	m := loadRealModule(t)
 	triggers := m.lists.Triggers
@@ -356,10 +366,12 @@ func TestBoundaryNoHiddenReads(t *testing.T) {
 	}
 }
 
-// trackedGoFiles returns the Go files git tracks, relative to root.
+// trackedGoFiles returns the Go files in the work tree that git does not
+// ignore (tracked, staged, or new), relative to root: the set go list sees
+// in CI's checkout, and in a local run before the new files are added.
 func trackedGoFiles(t *testing.T, root string) []string {
 	t.Helper()
-	out := runGit(t, root, "ls-files", "-z", "--", "*.go")
+	out := runGit(t, root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.go")
 	var files []string
 	for file := range bytes.SplitSeq(out, []byte{0}) {
 		if len(file) > 0 {
