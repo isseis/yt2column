@@ -258,6 +258,16 @@ func (g overCapRevParse) Git(ctx context.Context, args []string, maxOutput int) 
 	return g.inner.Git(ctx, args, maxOutput)
 }
 
+// failingRevParse makes every rev-parse exit 128.
+type failingRevParse struct{ inner fixprroute.GitRunner }
+
+func (g failingRevParse) Git(ctx context.Context, args []string, maxOutput int) ([]byte, int, error) {
+	if slices.Contains(args, "rev-parse") {
+		return nil, 128, nil
+	}
+	return g.inner.Git(ctx, args, maxOutput)
+}
+
 // TestClassifyHeadTooLarge decides too_large when the rev-parse of HEAD goes
 // past its cap, and git_failed when it fails otherwise.
 func TestClassifyHeadTooLarge(t *testing.T) {
@@ -273,9 +283,8 @@ func TestClassifyHeadTooLarge(t *testing.T) {
 	if got := formatFixprRoute(classifyHead(context.Background(), overCapRevParse{inner: fixprRouteGit{inv: inv}}, pr, cID)); got != "UNDECIDED too_large\n" {
 		t.Errorf("over-cap rev-parse = %q, want UNDECIDED too_large", got)
 	}
-	inv.Dir = t.TempDir()
-	if got := formatFixprRoute(classifyHead(context.Background(), fixprRouteGit{inv: inv}, pr, cID)); got != "UNDECIDED git_failed\n" {
-		t.Errorf("no repository = %q, want UNDECIDED git_failed", got)
+	if got := formatFixprRoute(classifyHead(context.Background(), failingRevParse{inner: fixprRouteGit{inv: inv}}, pr, cID)); got != "UNDECIDED git_failed\n" {
+		t.Errorf("failing rev-parse = %q, want UNDECIDED git_failed", got)
 	}
 }
 

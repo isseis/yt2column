@@ -440,9 +440,10 @@ func TestClassifyReadsCommittedTreeAndEveryChange(t *testing.T) {
 
 // TestClassifyIgnoresGitConfiguration decides the same classes when the
 // repository's configuration turns on rename and copy detection, relative
-// diffs, and short grep paths, and git runs in a subdirectory. The pinned
-// grep -F is not shown here: a regular-expression reading of the URL only
-// finds more plans, and the plan reading drops each line without the URL.
+// diffs, short grep paths, and Perl patterns, and git runs in a
+// subdirectory. Without grep -F, the Perl pattern would also find a plan
+// holding the URL with another character for each ".", and that plan, over
+// its cap, would decide no class.
 func TestClassifyIgnoresGitConfiguration(t *testing.T) {
 	t.Parallel()
 	w := readPlanWords(t)
@@ -450,6 +451,7 @@ func TestClassifyIgnoresGitConfiguration(t *testing.T) {
 		for _, kv := range [][2]string{
 			{"diff.renames", "copies"},
 			{"diff.relative", "true"},
+			{"grep.patternType", "perl"},
 			{"grep.fullName", "false"},
 		} {
 			r.git("config", kv[0], kv[1])
@@ -458,7 +460,11 @@ func TestClassifyIgnoresGitConfiguration(t *testing.T) {
 	}
 	t.Run("plan PR", func(t *testing.T) {
 		t.Parallel()
-		r, h, c := scenario{cPlan: threeMarkers(w, "low", "", ""), hPlan: threeMarkers(w, "low", testURL, ""), edit: configure}.build(t)
+		r, h, c := scenario{cPlan: threeMarkers(w, "low", "", ""), hPlan: threeMarkers(w, "low", testURL, ""), edit: func(r *repo) {
+			configure(r)
+			near := strings.ReplaceAll(testURL, ".", "x")
+			r.write(otherPlan, string(threeMarkers(w, "low", near, ""))+strings.Repeat("x\n", planMaxOutput/2))
+		}}.build(t)
 		wantClass(t, Classify(context.Background(), r.runner(r.dir+"/sub"), facts(t, h), h, c), ClassLow, OtherNone)
 	})
 	t.Run("a renamed task document is still added", func(t *testing.T) {
