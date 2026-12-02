@@ -214,7 +214,7 @@ func TestRunnerOptions(t *testing.T) {
 		"GIT_DIR=/elsewhere",
 		"GIT_CONFIG_PARAMETERS=bad",
 		"CISKIP_REPO=isseis/yt2column",
-		"CISKIP_NORMAL_CODE=true",
+		"CISKIP_NORMAL_PRODUCT=true",
 		"CLICOLOR_FORCE=1",
 		"GH_FORCE_TTY=1",
 		"NO_COLOR=0",
@@ -262,7 +262,7 @@ func TestRunnerOptions(t *testing.T) {
 			"GIT_DIR=/elsewhere",
 			"GIT_CONFIG_PARAMETERS=bad",
 			"CISKIP_REPO=isseis/yt2column",
-			"CISKIP_NORMAL_CODE=true",
+			"CISKIP_NORMAL_PRODUCT=true",
 		} {
 			if slices.Contains(check.env, forbidden) {
 				t.Errorf("%s env still contains %q: %v", check.name, forbidden, check.env)
