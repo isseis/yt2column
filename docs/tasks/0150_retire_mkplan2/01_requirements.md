@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-12-02 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-02 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -221,3 +221,7 @@
 -   用語は `docs/translation_glossary.md` と統一する。
 -   **PR の境界:** 実装計画書を PR に分ける区切り。計画書では `### PR-N 作成ポイント` の節（PR マーカー）、`### 3.2 PR 構成` の表、§6 の PR ごとの一覧で表す。
 -   **共有手順:** `.claude/commands/_lib/` に置き、複数のコマンドが名前で参照する手順の文書。本書では、PR の境界を設計する手順を移す先を指す。
+
+## 変更履歴
+
+- 2026-12-02 承認（isseis、#1287）
