@@ -354,9 +354,9 @@ func TestRunRunnerOptions(t *testing.T) {
 					}
 				}
 			}
-			outs := map[string]bool{}
+			outs := map[string]struct{}{}
 			for _, c := range f.calls {
-				outs[argValue(c.args, "--screenshot=")] = true
+				outs[argValue(c.args, "--screenshot=")] = struct{}{}
 			}
 			if len(outs) != 8 {
 				t.Errorf("%d distinct screenshot paths, want 8", len(outs))
@@ -482,6 +482,15 @@ func TestRunFailuresWriteNothing(t *testing.T) {
 				x, y := groundPixel(size)
 				img.SetNRGBA(x, y, color.NRGBA{})
 			})
+		}, ErrRender},
+		{"translucent ground sample of the right colour", func(t *testing.T) func(int, launch) ([]byte, error) {
+			return func(_ int, l launch) ([]byte, error) {
+				img := goodPNG(l.size, groundFor(l.variant))
+				g := groundFor(l.variant)
+				x, y := groundPixel(l.size)
+				img.SetNRGBA(x, y, color.NRGBA{g[0], g[1], g[2], 254})
+				return encode(t, img), nil
+			}
 		}, ErrRender},
 		{"wrong ground colour", func(t *testing.T) func(int, launch) ([]byte, error) {
 			return mutated(t, func(img *image.NRGBA, size int) {
@@ -626,14 +635,22 @@ func TestRunStrayFilesStopBeforeChrome(t *testing.T) {
 }
 
 func TestRunRefusesLinkedIconDirectory(t *testing.T) {
-	for _, dir := range []string{"extension/static/icons", "extension/icons/dev"} {
+	for _, dir := range []string{"extension", "extension/static", "extension/icons", "extension/static/icons", "extension/icons/dev"} {
 		t.Run(dir, func(t *testing.T) {
 			r := newRepo(t)
 			outside := t.TempDir()
 			link := filepath.Join(r.root, filepath.FromSlash(dir))
-			if err := os.MkdirAll(filepath.Dir(link), 0o750); err != nil {
+			if _, err := os.Lstat(link); err == nil {
+				// A directory the repository already has moves outside and
+				// is linked back, so the source SVGs stay readable.
+				if err := os.Rename(link, filepath.Join(outside, "moved")); err != nil {
+					t.Fatal(err)
+				}
+				outside = filepath.Join(outside, "moved")
+			} else if err := os.MkdirAll(filepath.Dir(link), 0o750); err != nil {
 				t.Fatal(err)
 			}
+			before, _ := os.ReadDir(outside)
 			if err := os.Symlink(outside, link); err != nil {
 				t.Skipf("symbolic links are not available: %v", err)
 			}
@@ -644,8 +661,8 @@ func TestRunRefusesLinkedIconDirectory(t *testing.T) {
 			if len(f.calls) != 0 {
 				t.Errorf("Chrome launched %d times", len(f.calls))
 			}
-			if entries, _ := os.ReadDir(outside); len(entries) != 0 {
-				t.Errorf("the tool wrote %d entries through the link", len(entries))
+			if after, _ := os.ReadDir(outside); len(after) != len(before) {
+				t.Errorf("the tool changed the linked directory: %d entries, was %d", len(after), len(before))
 			}
 		})
 	}
@@ -730,6 +747,9 @@ func TestVerifyRenderingSamplePixel(t *testing.T) {
 	off := func(d uint8) color.NRGBA {
 		return color.NRGBA{releaseGround[0] + d, releaseGround[1], releaseGround[2], 255}
 	}
+	below := func(d uint8) color.NRGBA {
+		return color.NRGBA{releaseGround[0] - d, releaseGround[1], releaseGround[2], 255}
+	}
 	for name, tc := range map[string]struct {
 		data   []byte
 		wantOK bool
@@ -738,6 +758,8 @@ func TestVerifyRenderingSamplePixel(t *testing.T) {
 		"wrong beside the sample":    {paint(px+1, py, color.NRGBA{0, 0, 0, 255}), true},
 		"3 off is within tolerance":  {paint(px, py, off(3)), true},
 		"4 off is outside tolerance": {paint(px, py, off(4)), false},
+		"3 below is within":          {paint(px, py, below(3)), true},
+		"4 below is outside":         {paint(px, py, below(4)), false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := verifyRendering(tc.data, size, releaseGround)
@@ -745,5 +767,84 @@ func TestVerifyRenderingSamplePixel(t *testing.T) {
 				t.Errorf("verifyRendering error = %v, want success %v", err, tc.wantOK)
 			}
 		})
+	}
+}
+
+// A relative TMPDIR makes MkdirTemp return a relative path; Chrome would
+// resolve it against its working directory, the same directory, again.
+func TestRunUsesAbsoluteTemporaryPaths(t *testing.T) {
+	r := newRepo(t)
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir("rel", 0o750); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", "rel")
+	f := &fakeRunner{render: goodRender(t)}
+	if err := r.run(t.Context(), f, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !filepath.IsAbs(f.opts.Dir) {
+		t.Errorf("Dir = %q, want an absolute path", f.opts.Dir)
+	}
+	for _, c := range f.calls {
+		for _, prefix := range []string{"--user-data-dir=", "--screenshot="} {
+			if p := argValue(c.args, prefix); !filepath.IsAbs(p) {
+				t.Errorf("%s%s is not absolute", prefix, p)
+			}
+		}
+		if u := c.args[len(c.args)-1]; !strings.HasPrefix(u, "file:///") {
+			t.Errorf("page URL %q does not name a local path", u)
+		}
+	}
+}
+
+// A timeout and the output cap keep their sentinel, so they can be told from
+// a Chrome that could not start.
+func TestRunChromeFailureKeepsCause(t *testing.T) {
+	for name, tc := range map[string]struct {
+		cause error
+		other error
+	}{
+		"timeout":    {context.DeadlineExceeded, cmdrunner.ErrOutputTooLarge},
+		"output cap": {cmdrunner.ErrOutputTooLarge, context.DeadlineExceeded},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := &fakeRunner{render: func(int, launch) ([]byte, error) { return nil, tc.cause }}
+			err := newRepo(t).run(t.Context(), f, nil)
+			if !errors.Is(err, ErrChrome) || !errors.Is(err, tc.cause) || errors.Is(err, tc.other) {
+				t.Errorf("err = %v, want ErrChrome carrying only %v", err, tc.cause)
+			}
+		})
+	}
+	f := &fakeRunner{render: func(int, launch) ([]byte, error) { return nil, fs.ErrNotExist }}
+	err := newRepo(t).run(t.Context(), f, nil)
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, cmdrunner.ErrOutputTooLarge) {
+		t.Errorf("a failed start is reported as a timeout or the output cap: %v", err)
+	}
+}
+
+// readRendering refuses what is not a regular file at the path, so a link
+// cannot make the tool read a file elsewhere.
+func TestReadRenderingRefusesLink(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target.png")
+	if err := os.WriteFile(target, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "out.png")
+	if err := os.WriteFile(out, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readRendering(out, 16); err != nil {
+		t.Fatalf("a regular file is refused: %v", err)
+	}
+	if err := os.Remove(out); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, out); err != nil {
+		t.Skipf("symbolic links are not available: %v", err)
+	}
+	if _, err := readRendering(out, 16); !errors.Is(err, errCheck) {
+		t.Errorf("err = %v, want errCheck for a link", err)
 	}
 }

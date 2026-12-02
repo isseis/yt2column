@@ -28,8 +28,10 @@ var (
 	// ErrUsage reports a missing, empty, or relative --root or --chrome.
 	ErrUsage = errors.New("usage")
 	// ErrPrepare reports that reading a source SVG or making the temporary
-	// directory failed, or that the icon directories hold an .svg or .png
-	// file other than the eight PNGs the tool writes and the two source SVGs.
+	// directory failed, that the icon directories hold an .svg or .png file
+	// other than the eight PNGs the tool writes and the two source SVGs, or
+	// that the extension directory, its static directory, or an icon
+	// directory is a link or a file instead of a real directory.
 	ErrPrepare = errors.New("prepare failed")
 	// ErrChrome reports that Chrome could not start, exited unsuccessfully,
 	// or timed out.
@@ -140,6 +142,11 @@ func Run(ctx context.Context, opts Options) error {
 		return fmt.Errorf("%w: making the temporary directory: %w", ErrPrepare, err)
 	}
 	defer os.RemoveAll(tmp) //nolint:errcheck // best-effort cleanup of the tool's own directory
+	// A relative TMPDIR gives a relative path, which Chrome would resolve
+	// against its working directory (the same directory) a second time.
+	if tmp, err = filepath.Abs(tmp); err != nil {
+		return fmt.Errorf("%w: making the temporary directory absolute: %w", ErrPrepare, err)
+	}
 
 	runner := opts.NewRunner(cmdrunner.Options{
 		MaxOutput:      maxChromeOutput,
@@ -195,7 +202,9 @@ func checkPlacement(extDir string) error {
 	}
 	// The directories the tool scans and writes must be real directories: a
 	// symbolic link would let the writes land outside the repository.
-	for _, dir := range append(slices.Clone(scanDirs), "icons/dev") {
+	// Every directory on the way counts too: Lstat follows a link in a parent
+	// component, so a linked "static" would hide the real target of "static/icons".
+	for _, dir := range append(slices.Clone(scanDirs), "icons/dev", ".", "static") {
 		info, err := os.Lstat(filepath.Join(extDir, filepath.FromSlash(dir)))
 		if errors.Is(err, fs.ErrNotExist) {
 			continue

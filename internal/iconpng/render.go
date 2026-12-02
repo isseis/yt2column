@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -63,13 +64,19 @@ func renderOne(ctx context.Context, runner cmdrunner.Runner, chrome, tmp string,
 // the first line and the tail of Chrome's standard error after it.
 func chromeFailure(ctx context.Context, chrome string, j job, err error) error {
 	var reason string
+	// cause is the sentinel behind the reason, kept so a caller can tell a
+	// timeout and the output cap from a failed start. The error itself is not
+	// joined: for an exit it repeats the whole standard error.
+	var cause error
 	switch {
 	case ctx.Err() != nil:
 		reason = "canceled"
 	case errors.Is(err, context.DeadlineExceeded):
 		reason = fmt.Sprintf("timed out after %s", chromeTimeout)
+		cause = context.DeadlineExceeded
 	case errors.Is(err, cmdrunner.ErrOutputTooLarge):
 		reason = "output exceeded the cap"
+		cause = cmdrunner.ErrOutputTooLarge
 	default:
 		reason = "could not run"
 		if exitErr, ok := errors.AsType[*cmdrunner.ExitError](err); ok {
@@ -86,7 +93,7 @@ func chromeFailure(ctx context.Context, chrome string, j job, err error) error {
 	if ctx.Err() != nil {
 		return errors.Join(msg, ctx.Err())
 	}
-	return msg
+	return errors.Join(msg, cause)
 }
 
 // tailOf returns the last stderrTail bytes of b, trimmed.
@@ -100,16 +107,30 @@ func tailOf(b []byte) string {
 // readRendering reads Chrome's output file, refusing a file that does not
 // exist or is larger than the raw RGBA data of the picture plus a margin.
 func readRendering(path string, size int) ([]byte, error) {
-	info, err := os.Stat(path)
+	info, err := os.Lstat(path)
 	if err != nil {
 		return nil, fmt.Errorf("chrome wrote no screenshot: %w", err)
 	}
-	if limit := int64(size)*int64(size)*rawBytesPerPixel + sizeMargin; info.Size() > limit {
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%w: the screenshot is not a regular file", errCheck)
+	}
+	limit := int64(size)*int64(size)*rawBytesPerPixel + sizeMargin
+	if info.Size() > limit {
 		return nil, fmt.Errorf("%w: screenshot is %d bytes, over the limit %d", errCheck, info.Size(), limit)
 	}
-	data, err := os.ReadFile(path) //nolint:gosec // a path the tool itself chose inside its temporary directory
+	f, err := os.Open(path) //nolint:gosec // a path the tool itself chose inside its temporary directory
 	if err != nil {
 		return nil, fmt.Errorf("reading the screenshot: %w", err)
+	}
+	defer f.Close() //nolint:errcheck // read-only file
+	// Read one byte past the limit, so a file that grew after the check is
+	// refused instead of read whole.
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return nil, fmt.Errorf("reading the screenshot: %w", err)
+	}
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("%w: screenshot is over the limit %d", errCheck, limit)
 	}
 	return data, nil
 }

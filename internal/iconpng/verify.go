@@ -2,12 +2,14 @@ package iconpng
 
 import (
 	"bytes"
+	"compress/zlib"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
 	"image/color"
 	"image/png"
+	"io"
 )
 
 // pngSignature opens every PNG file.
@@ -47,8 +49,9 @@ func verifyRendering(data []byte, size int, ground [3]uint8) error {
 	if cfg.Width != size || cfg.Height != size {
 		return fmt.Errorf("%w: image is %dx%d, want %dx%d", errCheck, cfg.Width, cfg.Height, size, size)
 	}
-	if cfg.ColorModel != color.NRGBAModel && cfg.ColorModel != color.NRGBA64Model {
-		return fmt.Errorf("%w: pixel format has no alpha channel", errCheck)
+	// Only the 8-bit format Chrome writes: the checks below read 8-bit alpha.
+	if cfg.ColorModel != color.NRGBAModel {
+		return fmt.Errorf("%w: pixel format is not 8-bit RGBA with alpha", errCheck)
 	}
 	img, err := png.Decode(bytes.NewReader(data))
 	if err != nil {
@@ -131,6 +134,7 @@ func checkChunks(data []byte) error {
 		return fmt.Errorf("%w: missing PNG signature", errCheck)
 	}
 	rest := data[len(pngSignature):]
+	var idat []byte
 	for {
 		const header, crc = 8, 4
 		if len(rest) < header {
@@ -141,12 +145,40 @@ func checkChunks(data []byte) error {
 		if int64(len(rest)) < header+length+crc {
 			return fmt.Errorf("%w: chunk %q runs past the end of the file", errCheck, kind)
 		}
+		if kind == "IDAT" {
+			idat = append(idat, rest[header:header+length]...)
+		}
 		rest = rest[header+length+crc:]
 		if kind == "IEND" {
 			if len(rest) != 0 {
 				return fmt.Errorf("%w: %d bytes after IEND", errCheck, len(rest))
 			}
-			return nil
+			return checkZlibEnd(idat)
 		}
 	}
+}
+
+// checkZlibEnd requires the zlib stream of the joined IDAT data to end at
+// the last byte: image/png stops at the end of the stream and ignores what
+// follows it inside the IDAT chunks, which the later dist check rejects.
+func checkZlibEnd(idat []byte) error {
+	r := bytes.NewReader(idat)
+	z, err := zlib.NewReader(r)
+	if err != nil {
+		return fmt.Errorf("%w: image data is not a zlib stream: %w", errCheck, err)
+	}
+	// No picture of the sizes the tool writes decompresses to more than this
+	// (filter bytes and raw pixels of the largest, plus a margin).
+	const maxRaw = paddedSize*(paddedSize*rawBytesPerPixel+1) + sizeMargin
+	n, err := io.Copy(io.Discard, io.LimitReader(z, maxRaw+1))
+	if err != nil {
+		return fmt.Errorf("%w: image data does not decompress: %w", errCheck, err)
+	}
+	if n > maxRaw {
+		return fmt.Errorf("%w: image data decompresses to more than %d bytes", errCheck, maxRaw)
+	}
+	if r.Len() != 0 {
+		return fmt.Errorf("%w: %d bytes after the zlib stream in the image data", errCheck, r.Len())
+	}
+	return nil
 }

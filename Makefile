@@ -249,10 +249,13 @@ coverage-compare:
 # the environment; when it is unset or empty the recipe starts nothing and
 # fails. The value reaches the tool through exported variables, quoted by the
 # recipe's shell, and never as recipe text, so quotes and shell
-# metacharacters in it are not shell syntax. (make itself still expands a $
-# in it.)
-icons: export ICONS_CHROME := $(CHROME)
-icons: export ICONS_ROOT := $(CURDIR)
+# metacharacters in it are not shell syntax. $(value ...) keeps make from
+# expanding a $ in it, so $(shell ...) in an ambient CHROME is not run.
+# CHROME itself is not exported: make would expand its $ when it builds the
+# recipe's environment.
+unexport CHROME
+icons: export ICONS_CHROME := $(value CHROME)
+icons: export ICONS_ROOT := $(value CURDIR)
 
 # The recipe builds the tool into a temporary directory under the go
 # environment of coverage-compare, runs it, and waits for it.

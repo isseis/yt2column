@@ -114,8 +114,12 @@ func TestSignalWaitsForRender(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, signals := range []int{1, 2} {
-		t.Run(fmt.Sprintf("%d_signals", signals), func(t *testing.T) {
+	for _, tc := range []struct {
+		sig     syscall.Signal
+		signals int
+	}{{syscall.SIGTERM, 1}, {syscall.SIGTERM, 2}, {syscall.SIGINT, 2}, {syscall.SIGHUP, 2}} {
+		signals := tc.signals
+		t.Run(fmt.Sprintf("%v_%d_signals", tc.sig, signals), func(t *testing.T) {
 			dir := t.TempDir()
 			cmd := exec.Command(executable, "--root", "/r", "--chrome", "/c") //nolint:gosec // the test binary itself
 			cmd.Env = append(os.Environ(), childDirEnv+"="+dir)
@@ -134,7 +138,7 @@ func TestSignalWaitsForRender(t *testing.T) {
 				time.Sleep(10 * time.Millisecond)
 			}
 			for range signals {
-				if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+				if err := cmd.Process.Signal(tc.sig); err != nil {
 					t.Fatal(err)
 				}
 				time.Sleep(100 * time.Millisecond)

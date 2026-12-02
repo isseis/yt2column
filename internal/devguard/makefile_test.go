@@ -426,7 +426,9 @@ func TestIconsRecipe(t *testing.T) {
 			t.Parallel()
 			s := newRecipeStub(t)
 			marker := filepath.Join(s.record, "injected")
-			chrome := `/c" ; touch ` + marker + ` ; echo "` + "`touch " + marker + "`" + ` ' ; touch ` + marker + ` ; echo ' d`
+			chrome := `/c" ; touch ` + marker + ` ; echo "` + "`touch " + marker + "`" + ` ' ; touch ` + marker + ` ; echo ' d` +
+				// make's own syntax must reach the tool untouched, and must not run.
+				`$(shell touch ` + marker + `)$1$$x`
 			var extra, args []string
 			if route == "command_line" {
 				args = []string{"CHROME=" + chrome}
