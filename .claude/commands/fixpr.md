@@ -433,7 +433,7 @@ pushed.
    stop, and report as that bullet says, with this command in place of
    `/runpr` where it says what the user does.
 4. **The mentions.** Read `<guard-commit>`'s copy of `_context.md`
-   (`git show <guard-commit>:.claude/commands/_context.md`), never the work
+   (`git --no-replace-objects show <guard-commit>:.claude/commands/_context.md`), never the work
    tree's, and expand the placeholders from its "PR reviewers" table as
    `runpr.md` does (its paragraph that expands the "PR reviewers"
    placeholders). When that `git show` fails or the table cannot be read,
@@ -547,7 +547,7 @@ push, and the replies are the same as without it.
      read from, the unreadable text as written, or that there is no value.
 2. **The recommendation.** With a class, read the routing table ("Command
    routing") of `<origin-main-commit>`'s `_context.md`
-   (`git show <origin-main-commit>:.claude/commands/_context.md`), never the
+   (`git --no-replace-objects show <origin-main-commit>:.claude/commands/_context.md`), never the
    work tree's, and take the row whose `Row` cell is the `ROW` value. Show its
    agent and model. When the table has no such row, has it more than once, or
    cannot be read, say so.
