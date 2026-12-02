@@ -790,7 +790,7 @@
     PASS always_jobs
     PASS make_test
     ```
-  - **PR-6:** merge-base `79d162cbcc4a7f8244beb9feba221d4fecf05cc7`、head `f843190a1ce95eb4d04eb0b1cb0d70a52534cbe7`、終了コード `0`。
+  - **PR-6:** merge-base `79d162cbcc4a7f8244beb9feba221d4fecf05cc7`、head `febf6dc2b2a2931c9b08fe4277fd63ed14a2a43d`、終了コード `0`。
 
     ```text
     PASS ext_job
@@ -799,11 +799,10 @@
     PASS make_test
     ```
 - **AC-22（`_checks/ciskipdecl/`）:**
-  - **PR-6:** `go run ./docs/tasks/0140_dev_tool_test_split/_checks/ciskipdecl <merge-base> <head>`、merge-base `79d162cbcc4a7f8244beb9feba221d4fecf05cc7`、head `0a7817dee33dea6d49b07e700f754d8d6be18c28`、終了コード `0`。
+  - **PR-6:** `go run ./docs/tasks/0140_dev_tool_test_split/_checks/ciskipdecl <merge-base> <head>`、merge-base `79d162cbcc4a7f8244beb9feba221d4fecf05cc7`、head `febf6dc2b2a2931c9b08fe4277fd63ed14a2a43d`、終了コード `0`。
 
     ```text
     touched: const ReasonUnspecified (ok)
-    touched: const defaultGitMaxOutput (ok)
     touched: const ghHostname (ok)
     touched: func Evaluator.Evaluate (ok)
     touched: func classifyParentDiff (ok)
@@ -831,6 +830,15 @@
     PASS names
     PASS bodies
     ```
+  - **PR-6:** `go run ./docs/tasks/0140_dev_tool_test_split/_checks/testmap 6 <merge-base> <head>`、merge-base `79d162cbcc4a7f8244beb9feba221d4fecf05cc7`、head `febf6dc2b2a2931c9b08fe4277fd63ed14a2a43d`、終了コード `0`。PR-6 は移すものがなく、どの組も消えない。
+
+    ```text
+    added: internal/testsplit TestCIWorkflowClassifierPaths
+    added: internal/testsplit TestClassifierDirsCoverDeps
+    functions: 1965 at the merge-base, 1969 at the head, 0 moved
+    PASS names
+    PASS bodies
+    ```
 - **AC-26（`_checks/doc_guard_tests.sh`）:**
   - **PR-3:** `kept`、merge-base `845ca6625032f81cf2661040cbb0044a458ca9eb`、head `535eb6dd1d29afa6c02d03f0424b155275f1d69d`、終了コード `0`。
 
@@ -850,7 +858,7 @@
     PASS kept
     doc-guard tests: 843 at the merge-base, 847 at the head
     ```
-  - **PR-6:** `kept` と `no_scripts`、merge-base `79d162cbcc4a7f8244beb9feba221d4fecf05cc7`、head `f843190a1ce95eb4d04eb0b1cb0d70a52534cbe7`、終了コード `0`。
+  - **PR-6:** `kept` と `no_scripts`、merge-base `79d162cbcc4a7f8244beb9feba221d4fecf05cc7`、head `febf6dc2b2a2931c9b08fe4277fd63ed14a2a43d`、終了コード `0`。
 
     ```text
     PASS kept
@@ -934,7 +942,7 @@
   - **PR-3:** `535eb6dd1d29afa6c02d03f0424b155275f1d69d` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-10・AC-14・AC-18・AC-30 にある。
   - **PR-4:** `012ff10ad5f4b776fc145f33193e8fda174580d8` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-10・AC-14・AC-18・AC-30 にある。
   - **PR-5:** `5d767e66fcf61e8cf7467cfec0745b239347e1db` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-10・AC-14・AC-18・AC-30 にある。
-  - **PR-6:** `f843190a1ce95eb4d04eb0b1cb0d70a52534cbe7` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-10・AC-14・AC-18・AC-30 にある。
+  - **PR-6:** `febf6dc2b2a2931c9b08fe4277fd63ed14a2a43d` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-10・AC-14・AC-18・AC-30 にある。
 
 **4. `_checks/ciskipdecl/main.go`**
 
