@@ -72,9 +72,10 @@ func checkTransparent(img image.Image, size int) error {
 	if size != paddedSize {
 		return nil
 	}
+	drawn, offset := layout(size)
 	for y := range size {
 		for x := range size {
-			inBand := x < framePad || x >= size-framePad || y < framePad || y >= size-framePad
+			inBand := x < offset || x >= offset+drawn || y < offset || y >= offset+drawn
 			if inBand && alphaAt(img, x, y) != 0 {
 				return fmt.Errorf("%w: padding pixel (%d,%d) is not transparent", errCheck, x, y)
 			}
@@ -103,10 +104,7 @@ func checkGround(img image.Image, size int, ground [3]uint8) error {
 // groundPixel maps the viewBox point to the pixel of a picture of the given
 // size. The 128x128 icon draws the SVG at 96x96 inside its padding.
 func groundPixel(size int) (int, int) {
-	drawn, offset := size, 0
-	if size == paddedSize {
-		drawn, offset = paddedSize-padSides*framePad, framePad
-	}
+	drawn, offset := layout(size)
 	return offset + groundX*drawn/viewBox, offset + groundY*drawn/viewBox
 }
 

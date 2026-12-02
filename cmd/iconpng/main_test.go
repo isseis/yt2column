@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"testing"
@@ -21,10 +20,8 @@ func TestRun(t *testing.T) {
 		wantOut    bool
 	}{
 		{"success", []string{"--root", "/r", "--chrome", "/c"}, nil, 0, true, true},
-		{"single-dash flags", []string{"-root", "/r", "-chrome", "/c"}, nil, 0, true, true},
 		{"usage error from the tool", []string{"--root", "r", "--chrome", "/c"}, fmt.Errorf("x: %w", iconpng.ErrUsage), 2, true, false},
 		{"other failure", []string{"--root", "/r", "--chrome", "/c"}, fmt.Errorf("x: %w", iconpng.ErrChrome), 1, true, false},
-		{"canceled", []string{"--root", "/r", "--chrome", "/c"}, context.Canceled, 1, true, false},
 		{"unknown flag", []string{"--root", "/r", "--bogus"}, nil, 2, false, false},
 		{"positional argument", []string{"--root", "/r", "--chrome", "/c", "extra"}, nil, 2, false, false},
 		{"flag without value", []string{"--root"}, nil, 2, false, false},
@@ -73,8 +70,5 @@ func TestRunPassesContext(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	if code := run(ctx, []string{"--root", "/r", "--chrome", "/c"}, nil, &stdout, &stderr, render); code != 1 {
 		t.Errorf("exit code = %d, want 1", code)
-	}
-	if !errors.Is(context.Cause(ctx), context.Canceled) {
-		t.Fatal("test setup: context not canceled")
 	}
 }

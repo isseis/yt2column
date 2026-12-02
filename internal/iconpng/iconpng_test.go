@@ -674,3 +674,47 @@ func TestRunRenameFailureReportsReplacedFiles(t *testing.T) {
 	}
 	assertNoTemp(t)
 }
+
+// The sample pixel is pinned by literal coordinates, not by groundPixel, so a
+// wrong mapping cannot agree with itself: the viewBox point (76, 28) at each
+// size, with the 128x128 icon drawn 96x96 at offset 16.
+func TestGroundPixelCoordinates(t *testing.T) {
+	for size, want := range map[int][2]int{16: {9, 3}, 32: {19, 7}, 48: {28, 10}, 128: {73, 37}} {
+		x, y := groundPixel(size)
+		if x != want[0] || y != want[1] {
+			t.Errorf("size %d: pixel (%d,%d), want (%d,%d)", size, x, y, want[0], want[1])
+		}
+	}
+}
+
+// Only the pixel at the sample point decides: a picture right everywhere but
+// there is refused, and a picture wrong only next to it is accepted. The
+// colour tolerance is 3 per channel.
+func TestVerifyRenderingSamplePixel(t *testing.T) {
+	const size = 16
+	px, py := groundPixel(size)
+	paint := func(x, y int, c color.NRGBA) []byte {
+		img := goodPNG(size, releaseGround)
+		img.SetNRGBA(x, y, c)
+		return encode(t, img)
+	}
+	off := func(d uint8) color.NRGBA {
+		return color.NRGBA{releaseGround[0] + d, releaseGround[1], releaseGround[2], 255}
+	}
+	for name, tc := range map[string]struct {
+		data   []byte
+		wantOK bool
+	}{
+		"wrong at the sample":        {paint(px, py, color.NRGBA{0, 0, 0, 255}), false},
+		"wrong beside the sample":    {paint(px+1, py, color.NRGBA{0, 0, 0, 255}), true},
+		"3 off is within tolerance":  {paint(px, py, off(3)), true},
+		"4 off is outside tolerance": {paint(px, py, off(4)), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := verifyRendering(tc.data, size, releaseGround)
+			if (err == nil) != tc.wantOK {
+				t.Errorf("verifyRendering error = %v, want success %v", err, tc.wantOK)
+			}
+		})
+	}
+}

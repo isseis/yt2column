@@ -17,7 +17,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -116,7 +116,9 @@ func (j job) String() string { return fmt.Sprintf("%s %dx%d", j.v.name, j.size, 
 // Contract: nothing in the work tree changes unless all eight renderings
 // passed; the temporary directory and every temporary file are removed
 // whatever the ending; the source SVGs are read once, and the page Chrome
-// draws and the hash in the record come from those same bytes.
+// draws and the hash in the record come from those same bytes. A cancellation
+// is honored until the writing starts; once the nine files are staged, the
+// renames finish so the tree holds a consistent set.
 func Run(ctx context.Context, opts Options) error {
 	if err := validate(opts); err != nil {
 		return err
@@ -204,7 +206,7 @@ func checkPlacement(extDir string) error {
 			if d.IsDir() {
 				return nil
 			}
-			if ext := filepath.Ext(path); ext != ".svg" && ext != ".png" {
+			if ext := strings.ToLower(filepath.Ext(path)); ext != ".svg" && ext != ".png" {
 				return nil
 			}
 			rel, relErr := filepath.Rel(extDir, path)
@@ -221,7 +223,7 @@ func checkPlacement(extDir string) error {
 		}
 	}
 	if len(stray) > 0 {
-		sort.Strings(stray)
+		slices.Sort(stray)
 		return fmt.Errorf("%w: unexpected files under extension/icons or extension/static/icons (remove them and run again): %s",
 			ErrPrepare, strings.Join(stray, ", "))
 	}

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -33,7 +33,7 @@ func writeAll(extDir string, svgs map[string][]byte, pngs map[string][]byte) err
 	for rel := range pngs {
 		paths = append(paths, rel)
 	}
-	sort.Strings(paths)
+	slices.Sort(paths)
 
 	record := recordBytes(svgs, pngs)
 	var files []staged
@@ -55,6 +55,9 @@ func writeAll(extDir string, svgs map[string][]byte, pngs map[string][]byte) err
 		tmp := f.Name()
 		files = append(files, staged{tmp: tmp, dest: dest, rel: rel})
 		_, werr := f.Write(data)
+		if werr == nil {
+			werr = f.Sync()
+		}
 		cerr := f.Close()
 		if werr != nil {
 			return werr
@@ -116,7 +119,7 @@ func recordBytes(svgs map[string][]byte, pngs map[string][]byte) []byte {
 	for rel := range hashes {
 		paths = append(paths, rel)
 	}
-	sort.Strings(paths)
+	slices.Sort(paths)
 	var b strings.Builder
 	for _, rel := range paths {
 		fmt.Fprintf(&b, "%s  %s\n", hashes[rel], rel)

@@ -114,18 +114,25 @@ func readRendering(path string, size int) ([]byte, error) {
 	return data, nil
 }
 
+// layout returns the side of the square the SVG is drawn in and its offset
+// from the top and left edges: the 128x128 icon is drawn 96x96 inside its
+// padding, every other size fills the whole picture.
+func layout(size int) (drawn, offset int) {
+	if size == paddedSize {
+		return paddedSize - padSides*framePad, framePad
+	}
+	return size, 0
+}
+
 // pageHTML builds the page Chrome draws: the SVG inline, on a transparent
 // background, under a policy that allows neither scripts nor external loads
 // (only the page's own inline style). The 128x128 icon is drawn 96x96 at an
 // offset of framePad; every other size fills the whole picture.
 func pageHTML(svg []byte, size int) []byte {
-	drawn, offset := size, 0
-	if size == paddedSize {
-		drawn, offset = paddedSize-padSides*framePad, framePad
-	}
+	drawn, offset := layout(size)
 	var b bytes.Buffer
 	fmt.Fprintf(&b, `<!doctype html><html><head><meta charset="utf-8">`+
-		`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">`+
+		`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">`+
 		`<style>html,body{margin:0;padding:0;background:transparent;overflow:hidden}`+
 		`svg{position:absolute;left:%dpx;top:%dpx;width:%dpx;height:%dpx}</style></head><body>`,
 		offset, offset, drawn, drawn)

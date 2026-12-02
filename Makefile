@@ -251,9 +251,8 @@ coverage-compare:
 # recipe's shell, and never as recipe text, so quotes and shell
 # metacharacters in it are not shell syntax. (make itself still expands a $
 # in it.)
-override ICONS_CHROME := $(CHROME)
-override ICONS_ROOT := $(CURDIR)
-export ICONS_CHROME ICONS_ROOT
+icons: export ICONS_CHROME := $(CHROME)
+icons: export ICONS_ROOT := $(CURDIR)
 
 # The recipe builds the tool into a temporary directory under the go
 # environment of coverage-compare, runs it, and waits for it.

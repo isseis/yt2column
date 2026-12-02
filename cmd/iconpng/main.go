@@ -60,7 +60,7 @@ func run(ctx context.Context, args, environ []string, stdout, stderr io.Writer, 
 	})
 	switch {
 	case err == nil:
-		_, _ = fmt.Fprintln(stdout, "iconpng: wrote 8 PNGs and extension/icons/SHA256SUMS")
+		_, _ = fmt.Fprintln(stdout, "iconpng: wrote the icon PNGs and extension/icons/SHA256SUMS")
 		return exitOK
 	case errors.Is(err, iconpng.ErrUsage):
 		_, _ = fmt.Fprintf(stderr, "iconpng: %v\n", err)
