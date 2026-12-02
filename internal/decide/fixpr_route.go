@@ -51,8 +51,8 @@
 //     resolving HEAD is UNDECIDED git_failed, or too_large when git's output
 //     went past its cap.
 //   - It sets no time limit of its own: the command time limit of the agent
-//     that runs it bounds it. git's standard error counts against the same
-//     cap as its standard output.
+//     that runs it bounds it. git's standard error has a cap of the same
+//     size as its standard output, and going past it is too_large too.
 //   - Failure (an argument count other than one, a file that cannot be read,
 //     is not a regular file, or is larger than 64 KiB, PR facts of another
 //     form, an Invocation.OriginMain that is not a full commit ID): nothing on
@@ -119,21 +119,26 @@ func runFixprRoute(ctx context.Context, inv Invocation, args []string) (int, err
 	if err != nil {
 		return fail(err)
 	}
-	git := fixprRouteGit{inv: inv}
-	var c fixprroute.Classification
-	switch head, err := fixprroute.ResolveHead(ctx, git); {
-	case errors.Is(err, fixprroute.ErrOutputTooLarge):
-		c = fixprroute.Undecided(fixprroute.UndecidedTooLarge)
-	case err != nil:
-		c = fixprroute.Undecided(fixprroute.UndecidedGit)
-	default:
-		c = fixprroute.Classify(ctx, git, pr, head, originMain)
-	}
+	c := classifyHead(ctx, fixprRouteGit{inv: inv}, pr, originMain)
 	if _, err := io.WriteString(inv.Stdout, formatFixprRoute(c)); err != nil {
 		_, _ = fmt.Fprintf(inv.Stderr, "%swrite the result: %v\n", fixprRouteStderrPrefix, err)
 		return exitFail, err
 	}
 	return exitOK, nil
+}
+
+// classifyHead resolves HEAD once and classifies the PR at it: a failure to
+// resolve HEAD is too_large when git's output went past its cap, and
+// git_failed otherwise.
+func classifyHead(ctx context.Context, git fixprroute.GitRunner, pr fixprroute.PRFacts, originMain fixprroute.CommitID) fixprroute.Classification {
+	head, err := fixprroute.ResolveHead(ctx, git)
+	switch {
+	case errors.Is(err, fixprroute.ErrOutputTooLarge):
+		return fixprroute.Undecided(fixprroute.UndecidedTooLarge)
+	case err != nil:
+		return fixprroute.Undecided(fixprroute.UndecidedGit)
+	}
+	return fixprroute.Classify(ctx, git, pr, head, originMain)
 }
 
 // readFactsFile reads the PR facts file at path, relative to dir when it is

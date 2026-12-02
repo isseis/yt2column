@@ -151,11 +151,14 @@ func TestConstructionGuardFindsViolations(t *testing.T) {
 type CommitID struct{ hex string }
 type PRFacts struct{ number int }
 type Classification struct{ undecided int }
+type verdict struct{ class int }
 
 func ParseCommitID(s string) (CommitID, error) { return CommitID{hex: s}, nil }
 func NewPRFacts(n int) (PRFacts, error)          { return PRFacts{number: n}, nil }
 func Classify() Classification                    { return Classification{} }
 func Undecided(r int) Classification              { return Classification{undecided: r} }
+func decided(c int) verdict                        { return verdict{class: c} }
+func viaVerdict() verdict                          { return verdict{} }
 
 func viaLiteral() Classification       { return Classification{undecided: 1} }
 func viaZero() PRFacts                 { return PRFacts{} }
@@ -187,12 +190,13 @@ func (holder) Classify() Classification { return Classification{undecided: 2} }
 		"Classification built in viaClosure at",
 		"CommitID built in a package-level declaration at",
 		"Classification built in Classify at",
+		"verdict built in viaVerdict at",
 	} {
 		if !slices.ContainsFunc(got, func(v string) bool { return strings.HasPrefix(v, want) }) {
 			t.Errorf("no violation %q found: %v", want, got)
 		}
 	}
-	if len(got) != 9 {
-		t.Errorf("want exactly the 9 violations, the constructors' literals not among them, got %d: %v", len(got), got)
+	if len(got) != 10 {
+		t.Errorf("want exactly the 10 violations, the constructors' literals not among them, got %d: %v", len(got), got)
 	}
 }

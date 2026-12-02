@@ -5,8 +5,11 @@ package decide
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -72,8 +75,9 @@ func factsFile(t *testing.T, head, base string) string {
 
 // TestRunFixprRoute runs the subcommand on each kind of result and checks its
 // lines and its exit status, and that they name the class, reason, and value
-// fixprroute.Classify decides for the same input. The chief tool's side of the
-// agreement is checked where chief calls Classify.
+// fixprroute.Classify decides for the same input through a plain git runner,
+// not the subcommand's adapter: a caller with another GitRunner, as the chief
+// tool has, gets the same class.
 func TestRunFixprRoute(t *testing.T) {
 	t.Parallel()
 	bound := func(value string) func(f *repoFixture) {
@@ -135,8 +139,8 @@ func TestRunFixprRoute(t *testing.T) {
 			}
 			hID, _ := fixprroute.ParseCommitID(h)
 			cID, _ := fixprroute.ParseCommitID(c)
-			if got := formatFixprRoute(fixprroute.Classify(context.Background(), fixprRouteGit{inv: inv}, pr, hID, cID)); got != tt.want {
-				t.Fatalf("Classify gives %q, the subcommand %q", got, tt.want)
+			if got := formatFixprRoute(fixprroute.Classify(context.Background(), plainGit{dir: inv.Dir, env: gitEnv(inv)}, pr, hID, cID)); got != tt.want {
+				t.Fatalf("Classify through a plain runner gives %q, the subcommand %q", got, tt.want)
 			}
 		})
 	}
@@ -198,10 +202,10 @@ func TestRunFixprRouteUndecidedAndError(t *testing.T) {
 	})
 	t.Run("standard output fails", func(t *testing.T) {
 		t.Parallel()
-		inv, _, _ := f.inv(c, "fixpr-route", good)
+		inv, _, stderr := f.inv(c, "fixpr-route", good)
 		inv.Stdout = failingWriter{}
-		if code, err := runWithErr(context.Background(), inv); code != exitFail || err == nil {
-			t.Fatalf("code=%d err=%v, want exit 1", code, err)
+		if code, err := runWithErr(context.Background(), inv); code != exitFail || !errors.Is(err, errClosed) || !strings.HasPrefix(stderr.String(), fixprRouteStderrPrefix) {
+			t.Fatalf("code=%d err=%v stderr=%q, want exit 1 with a prefixed reason", code, err, stderr)
 		}
 	})
 	t.Run("a relative facts file", func(t *testing.T) {
@@ -216,10 +220,64 @@ func TestRunFixprRouteUndecidedAndError(t *testing.T) {
 	})
 }
 
+// errClosed is the error of failingWriter.
+var errClosed = errors.New("closed")
+
 // failingWriter fails every write.
 type failingWriter struct{}
 
-func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("closed") }
+func (failingWriter) Write([]byte) (int, error) { return 0, errClosed }
+
+// plainGit runs git with os/exec, reading its whole standard output, and
+// reports an output past maxOutput as fixprroute.ErrOutputTooLarge.
+type plainGit struct {
+	dir string
+	env []string
+}
+
+func (g plainGit) Git(ctx context.Context, args []string, maxOutput int) ([]byte, int, error) {
+	cmd := exec.CommandContext(ctx, "git", args...) //nolint:gosec // fixprroute's fixed arguments
+	cmd.Dir, cmd.Env = g.dir, g.env
+	out, err := cmd.Output()
+	if len(out) > maxOutput {
+		return nil, 0, fixprroute.ErrOutputTooLarge
+	}
+	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
+		return out, exitErr.ExitCode(), nil
+	}
+	return out, 0, err
+}
+
+// overCapRevParse makes every rev-parse go past its cap.
+type overCapRevParse struct{ inner fixprroute.GitRunner }
+
+func (g overCapRevParse) Git(ctx context.Context, args []string, maxOutput int) ([]byte, int, error) {
+	if slices.Contains(args, "rev-parse") {
+		return nil, 0, fmt.Errorf("rev-parse: %w", fixprroute.ErrOutputTooLarge)
+	}
+	return g.inner.Git(ctx, args, maxOutput)
+}
+
+// TestClassifyHeadTooLarge decides too_large when the rev-parse of HEAD goes
+// past its cap, and git_failed when it fails otherwise.
+func TestClassifyHeadTooLarge(t *testing.T) {
+	t.Parallel()
+	f, h, c := fixprRouteCase(t, "high", func(f *repoFixture) { f.write("x.go", []byte("package x\n")) })
+	inv, _, _ := f.inv(c)
+	hID, _ := fixprroute.ParseCommitID(h)
+	cID, _ := fixprroute.ParseCommitID(c)
+	pr, err := fixprroute.NewPRFacts(41, fixprRouteURL, hID, fixprRouteBranch, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := formatFixprRoute(classifyHead(context.Background(), overCapRevParse{inner: fixprRouteGit{inv: inv}}, pr, cID)); got != "UNDECIDED too_large\n" {
+		t.Errorf("over-cap rev-parse = %q, want UNDECIDED too_large", got)
+	}
+	inv.Dir = t.TempDir()
+	if got := formatFixprRoute(classifyHead(context.Background(), fixprRouteGit{inv: inv}, pr, cID)); got != "UNDECIDED git_failed\n" {
+		t.Errorf("no repository = %q, want UNDECIDED git_failed", got)
+	}
+}
 
 // TestFixprRouteGitMapsFailures maps an output past the cap to
 // fixprroute.ErrOutputTooLarge, a failing exit to its status with no error,

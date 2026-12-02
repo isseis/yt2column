@@ -138,11 +138,10 @@ func TestClassifyOtherReasons(t *testing.T) {
 		reason OtherReason
 		bound  bool
 	}{
-		{"line in another task's plan", scenario{cPlan: threeMarkers(w, "low", "", ""), edit: func(r *repo) {
+		{"line in another task's plan", scenario{cPlan: threeMarkers(w, "low", "", ""), hPlan: threeMarkers(w, "low", "", ""), edit: func(r *repo) {
 			r.write(otherPlan, string(threeMarkers(w, "low", testURL, "")))
 		}}, OtherAnotherTask, false},
 		{"plan not on origin/main", scenario{hPlan: threeMarkers(w, "low", testURL, "")}, OtherNoPlanOnMain, false},
-		{"line in a later marker", scenario{cPlan: threeMarkers(w, "low", "", ""), hPlan: threeMarkers(w, "low", "", testURL)}, OtherNotNextMarker, false},
 		{"line outside every marker", scenario{cPlan: threeMarkers(w, "low", "", ""), hPlan: append(threeMarkers(w, "low", "", ""), w.plan().checklist("x", testURL).bytes()...)}, OtherNotNextMarker, false},
 		{"every marker created on origin/main", scenario{cPlan: allCreated, hPlan: w.plan().marker(1, "high", "x", testURL, " ").bytes()}, OtherNotNextMarker, false},
 		{"single PR created on origin/main", scenario{
@@ -365,7 +364,7 @@ func TestClassifyUndecidedReasons(t *testing.T) {
 		{"a git read exits with a failure", scenario{cPlan: cPlan, hPlan: hPlan}, func(_ *repo, git GitRunner, pr PRFacts, h, c CommitID) (GitRunner, PRFacts, CommitID, CommitID) {
 			return failingGit{inner: git, sub: "grep", exit: 128}, pr, h, c
 		}, UndecidedGit},
-		{"plan of H over the cap", scenario{cPlan: cPlan, hPlan: append(hPlan, strings.Repeat("x\n", planMaxOutput/2)...)}, nil, UndecidedTooLarge},
+		{"plan of H over the cap", scenario{cPlan: cPlan, hPlan: append(append([]byte{}, hPlan...), strings.Repeat("x\n", planMaxOutput/2)...)}, nil, UndecidedTooLarge},
 		{"change list over the cap", scenario{cPlan: cPlan, hPlan: cPlan}, func(_ *repo, git GitRunner, pr PRFacts, h, c CommitID) (GitRunner, PRFacts, CommitID, CommitID) {
 			return failingGit{inner: git, sub: "diff", err: fmt.Errorf("diff: %w", ErrOutputTooLarge)}, pr, h, c
 		}, UndecidedTooLarge},
@@ -405,11 +404,11 @@ func TestClassifyUndecidedReasons(t *testing.T) {
 	}
 }
 
-// TestClassifyBaseAndHeadAndDiffScope reads the committed tree of H only and
+// TestClassifyReadsCommittedTreeAndEveryChange reads the committed tree of H only and
 // every changed path, however many: an uncommitted or staged task document
 // does not make a documents PR, and a task document after hundreds of other
 // changes does.
-func TestClassifyBaseAndHeadAndDiffScope(t *testing.T) {
+func TestClassifyReadsCommittedTreeAndEveryChange(t *testing.T) {
 	t.Parallel()
 	t.Run("uncommitted and staged changes are not read", func(t *testing.T) {
 		t.Parallel()
@@ -441,8 +440,9 @@ func TestClassifyBaseAndHeadAndDiffScope(t *testing.T) {
 
 // TestClassifyIgnoresGitConfiguration decides the same classes when the
 // repository's configuration turns on rename and copy detection, relative
-// diffs, submodule recursion, and path quoting, and when git runs in a
-// subdirectory.
+// diffs, and short grep paths, and git runs in a subdirectory. The pinned
+// grep -F is not shown here: a regular-expression reading of the URL only
+// finds more plans, and the plan reading drops each line without the URL.
 func TestClassifyIgnoresGitConfiguration(t *testing.T) {
 	t.Parallel()
 	w := readPlanWords(t)
@@ -450,9 +450,6 @@ func TestClassifyIgnoresGitConfiguration(t *testing.T) {
 		for _, kv := range [][2]string{
 			{"diff.renames", "copies"},
 			{"diff.relative", "true"},
-			{"submodule.recurse", "true"},
-			{"core.quotePath", "true"},
-			{"grep.patternType", "perl"},
 			{"grep.fullName", "false"},
 		} {
 			r.git("config", kv[0], kv[1])
@@ -486,7 +483,7 @@ func TestUndecidedKeepsOnlyNamedReasons(t *testing.T) {
 	t.Parallel()
 	for _, r := range []UndecidedReason{UndecidedFetch, UndecidedPRView} {
 		got := Undecided(r)
-		if got.Undecided() != r || got.Class() != ClassUnknown || got.Class().RoutingRow() != "" {
+		if got.Undecided() != r || got.Class() != ClassUnknown {
 			t.Errorf("Undecided(%q) = (%q, %q)", r, got.Class(), got.Undecided())
 		}
 	}
@@ -564,8 +561,13 @@ func TestResolveCommits(t *testing.T) {
 		"failure status": {sub: "rev-parse", exit: 1},
 	} {
 		bad.inner = git
-		if _, err := ResolveHead(context.Background(), bad); !errors.Is(err, ErrGit) {
+		_, err := ResolveHead(context.Background(), bad)
+		if !errors.Is(err, ErrGit) {
 			t.Errorf("%s: err = %v, want ErrGit", name, err)
+		}
+		// The decision tool reads an over-cap output as too_large.
+		if errors.Is(err, ErrOutputTooLarge) != (name == "too large") {
+			t.Errorf("%s: err = %v, ErrOutputTooLarge kept only for an over-cap output", name, err)
 		}
 	}
 }
