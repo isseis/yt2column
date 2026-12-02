@@ -86,8 +86,9 @@ installed tools: [fixprguard_guide.md](../guides/fixprguard_guide.md),
 [chief_architecture.md](../chief_architecture.md), and
 [numreserve_guide.md](../guides/numreserve_guide.md). A main-built tool's
 contract is in the comment at the top of the source of each subcommand
-(`internal/decide/review_records.go`, `internal/decide/high_review.go`, and
-`internal/decide/adr_candidates.go`) and at the top of its launcher script
+(`internal/decide/review_records.go`, `internal/decide/high_review.go`,
+`internal/decide/adr_candidates.go`, and `internal/decide/fixpr_route.go`)
+and at the top of its launcher script
 (`.claude/commands/_lib/decide-launcher.sh`).
 
 ## Rule 5: Install tools from main; agents never install or build them

@@ -115,15 +115,15 @@
 - [x] PR がマージされた
 - [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
-- [ ] **ステップ 1-3: `internal/fixprroute` パッケージの新設とコンストラクタ強制ガード**
+- [x] **ステップ 1-3: `internal/fixprroute` パッケージの新設とコンストラクタ強制ガード**
   - `internal/fixprroute/` を新設し、設計書 §3.1.1・§4.1・§4.2 の型・定数・番兵エラー・関数を実装する。
     - 型と入口：`CommitID`（`ParseCommitID`・`String`・`IsZero`）、`Class`（`ClassUnknown`・`ClassDocuments`・`ClassHigh`・`ClassStandardHighReview`・`ClassLow`・`ClassOther`、`String`、`RoutingRow`）、`OtherReason`（6 理由 + `OtherNone`、`String`）、`UndecidedReason`（9 理由 + `UndecidedNone`、`String`）、`PRFacts`（`NewPRFacts`・`ParsePRView`・各 getter）、`GitRunner` インタフェース、`ResolveHead`、`ResolveOriginMain`、`Classification`（`Class`・`Other`・`Undecided`・`Plan`）、`Undecided`、`Classify`。
     - 番兵エラー：`ErrPRFacts`、`ErrCommitID`、`ErrOutputTooLarge`、`ErrGit`。
     - `ParsePRView` は `internal/strictjson` を使い、`number`・`url`・`headRefOid`・`headRefName`・`baseRefName` の 5 要素だけ（`CollectOnly`）を厳格に受け付け、`title`・`body`・`reviews` などの余分な要素や重複・型違い・URL 形式不一致を `ErrPRFacts` で拒む。
-    - `Classify` は設計書 §3.1.3 の順序と §3.1.4 の git 引数固定（`--no-replace-objects`、`--no-renames`、`--no-ext-diff`、`--no-textconv`、`-z`、`:(glob)`、`git grep -F`、`--no-relative`）および読み取り上限（計画書 1 MiB、`_context.md` 1 MiB、変更一覧・URL 検索結果 4 MiB）を守る。
+    - `Classify` は設計書 §3.1.3 の順序と §3.1.4 の git 引数固定（`--no-replace-objects`、`--no-renames`、`--no-ext-diff`、`--no-textconv`、`-z`、`:(top,glob)`、`git grep -F`、`--no-relative`）および読み取り上限（計画書 1 MiB、`_context.md` 1 MiB、変更一覧・URL 検索結果 4 MiB）を守る。
   - `internal/fixprroute/construction_test.go` を追加し、`CommitID`・`PRFacts`・`Classification` に対する同一パッケージ内の非コンストラクタ生成・変更の全形式（複合リテラル、ゼロ値リテラル、省略要素リテラル、ポインタリテラル、直接/ポインタ経由のフィールド代入、パッケージ変数宣言、メソッド、クロージャ）を `internal/chief/construction_test.go:152-194,238-274` と同じ方式で検査し、各形式の負のテスト（変異検出テスト）を含める。
   - `internal/fixprroute/fixprroute_test.go`（補助が必要なら `//go:build test` 先頭行の `internal/fixprroute/test_helpers.go`）で、実 git リポジトリに対する全区分・全 `OtherReason`・`Classify` が返す 7 つの `UndecidedReason`（各理由だけが働く入力）・未コミット作業ツリー変更の無視・上限超過・git 設定耐性・偽の行/見出し・`ParsePRView` 厳格検証（AC-05〜AC-12）を網羅する。
-- [ ] **ステップ 1-4: `decide fixpr-route` サブコマンドと起動スクリプトの更新**
+- [x] **ステップ 1-4: `decide fixpr-route` サブコマンドと起動スクリプトの更新**
   - `internal/decide/fixpr_route.go` を追加し、`internal/decide/decide.go` のディスパッチとパッケージ注記（移設 3 サブコマンドと新規判定 `fixpr-route` の区別）を更新する。
   - `internal/decide` 用の `fixprroute.GitRunner` アダプタを実装し、`cmdrunner.Options{MaxOutput: maxOutput, WaitDelay: ...}`（既存の `newGitClient` の `MaxOutput: 0` は使わない）で呼び出しごとの上限を適用し、`cmdrunner.ErrOutputTooLarge` を `fixprroute.ErrOutputTooLarge` に、`*cmdrunner.ExitError` を終了コードに変換する。
   - 契約（設計書 §3.3.1）：引数 `fixpr-route <PR-facts-file>` を受け取り、ファイル読み取り・`fixprroute.ParsePRView`・`ResolveHead`・`Classify` を実行する（`Invocation.OriginMain` を `C` として使い、`refs/remotes/origin/main` を読み直さない。ネットワークには接続しない）。契約違反時は stdout を空にして stderr に `fixpr-route: <reason>` を出力し、終了コード `1` で終了する。判定結果（区分を決めた場合・区分を決めない場合のいずれも）は終了コード `0` で、次の行形式を stdout に出力する。
@@ -131,9 +131,9 @@
     - 区分を決めないとき：1 行のみ `UNDECIDED <undecided_reason>`。
   - `.claude/commands/_lib/decide-launcher.sh` の `EXTRACT_PATHS` に `internal/fixprroute` と `internal/strictjson` を追加する。
   - `internal/decide/fixpr_route_test.go`（契約・出力形式・`fixprroute.Classify` との同一入力一致テスト）と `cmd/yt2column/decide_launcher_test.go`（`fixpr-route` の起動スクリプト経由の実行を含む）を更新する。実装時に `EXTRACT_PATHS` から `internal/fixprroute` を一時的に外して `TestDecideLauncherOfflineAndStdlibOnly` と `TestDecideLauncherRealDecide` が失敗することを壊し確認し、元に戻す（設計書 §7.2）。
-- [ ] **ステップ 1-5: フェーズ 1 の文書・ガードテスト更新**
+- [x] **ステップ 1-5: フェーズ 1 の文書・ガードテスト更新**
   - `.claude/commands/_lib/decide-tool.md`：冒頭一覧と「The contract」に `fixpr-route` を追加し、「A build failure」に「結果を表示にだけ使い止まらない呼び出し元（`fixpr.md` の案内）」の例外段落を追加する（既存の `- \`<reason>\`: ` 箇条書き検査を壊さない段落形式にする）。
-  - `cmd/yt2column/review_records_test.go`：`decideToolNames`・`namesDecideTool` に `fixpr-route` と `internal/decide/fixpr_route.go` を追加する。
+  - `internal/devguard/review_records_test.go`：`decideToolNames`・`namesDecideTool` に `fixpr-route` と `internal/decide/fixpr_route.go` を追加する。
   - `CLAUDE.md`：「Declare, don't infer」に `internal/fixprroute` の例外（範囲・理由・境界、設計書 §5.4）を追加し、`internal/decide` の例外に `fixpr-route` の PR の事実ファイルを加える。
   - `docs/dev/conventions/package_reference.md`（`internal/fixprroute` 行追加、`internal/decide`・`internal/planmarker` 行更新）と `docs/dev/conventions/dev_tools.md`（Rule 4 に `fixpr-route` 追加）を更新する。
 
