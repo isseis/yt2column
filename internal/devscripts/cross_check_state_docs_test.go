@@ -99,6 +99,28 @@ func TestCrossCheckStateCheckBlock(t *testing.T) {
 		}
 	}
 
+	// The info part covers the files below info/ that git reads, and not
+	// info/refs, which an automatic git gc in any worktree rewrites.
+	f.write(".git/info/refs", "0000000000000000000000000000000000000000\trefs/heads/other\n")
+	if crossCheckStateParts(t, f, script)["info"] != afterMerge["info"] {
+		t.Error("the info part changed with info/refs, which git does not read here")
+	}
+	// git reads info/grafts and prints a deprecation hint on stderr, which
+	// the helper rejects; the hint is turned off, and only info is compared.
+	f.git("config", "advice.graftFileDeprecated", "false")
+	prevInfo := afterMerge["info"]
+	for _, name := range []string{"exclude", "attributes", "sparse-checkout", "grafts"} {
+		f.write(".git/info/"+name, "# "+name+"\n")
+		got := crossCheckStateParts(t, f, script)["info"]
+		if got == prevInfo {
+			t.Errorf("the info part did not change with info/%s", name)
+		}
+		prevInfo = got
+	}
+	if err := os.Remove(filepath.Join(f.repo, ".git", "info", "grafts")); err != nil {
+		t.Fatal(err)
+	}
+
 	// Ignored files git status does not show: a skill below .agents/, each
 	// instruction file another harness reads, and a nested .git entry below
 	// .claude/ and .agents/. Each must change the watched part while git
