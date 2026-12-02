@@ -56,7 +56,7 @@
     - OS のキーチェーン・秘密ストア抑止: `--use-mock-keychain`（macOS）、`--password-store=basic`（Linux）
   - 末尾の位置引数には、`url.URL{Scheme: "file", Path: <一時 HTML の絶対パス>}` で組み立てた `file://` URL を渡す（Go の `url.URL` が空白や `#`・`?`・`%` をパーセント符号化することを前提とし、Chrome での読み込みもステップ 1-1 で確かめる）。
 - **元の SVG の幾何値と外形の地の色の検証点（issue #1161 の合意したプロトタイプ SVG、設計書 3.3 節・3.4 節）:**
-  - `viewBox="0 0 128 128" width="128" height="128"` とし、外形（`id="ground"`）はプロトタイプを中心 `(64, 64)` から 120/112 倍に拡大して `stroke="#FFFFFF" stroke-width="8"` を付ける。
+  - `viewBox="0 0 128 128" width="128" height="128"` とし、外形（`id="ground"`）はプロトタイプを中心 `(64, 64)` から 120/112 倍に拡大して、縁取りの色の `stroke`（公開用は `#4285F4`、開発用は `#D4700A`、設計書 3.4 節）と `stroke-width="8"` を付ける。
     - 公開用（`release.svg`）: `<rect id="ground" x="4" y="4" width="120" height="120" rx="25.7143" .../>`（`rx` は `24 × 120 / 112 = 180 / 7`）
     - 開発用（`dev.svg`）: `<polygon id="ground" points="34,4 94,4 124,34 124,94 94,124 34,124 4,94 4,34" .../>`
   - 中の 10 要素の描く順・タグ・幾何属性（両 SVG 共通。塗りの色は要件書 F-001・F-002 の表による）:
@@ -376,7 +376,7 @@
 | AC-18 | 1-4, 2-4, 2-6, 3-2 | `diff` | 下の `Diff record (AC-18)`（記録した差分の読み取り、PR-1〜PR-4 の各 PR で記録） | `extension/package.json`・`extension/package-lock.json`・`go.mod`・`go.sum` に差分がないことを確認 |
 | AC-19 | 3-2 | `manual` | PR レビューでの確認（`docs/dev/guides/development.md`） | 開発用のビルドの見分け方一覧にアイコン項目（八角形の Amber 系と角丸のスクエアの UI Blue 系の形による区別）があることを確認（自然言語の記述のみを定める AC） |
 | AC-20 | 3-2 | `manual` | PR レビューでの確認（`docs/dev/guides/development.md`） | アイコン関連ファイルの置き場所、`make icons` による再生成とハッシュの記録の更新手順、成果物の検査の説明の更新内容を確認（自然言語の記述のみを定める AC。パス・コマンド・`chrome-headless-shell` 取得手順は `build-variant.ts`・`Makefile` および利用者の実測手順と照合） |
-| AC-21 | 2-3 | `test` | `extension/test/iconSvg.test.ts` | 両 SVG の外周色・縁取り色・縁取り太さ下限（`stroke-width >= 8`）が、設計書 3.4 節の Chrome/Brave ライト・ダークツールバー色に対し AC-21 の条件（3:1 以上）を満たすことを確認 |
+| AC-21 | 2-3 | `test` | `extension/test/iconSvg.test.ts` | 両 SVG の外形の境界の色（縁取り色）・縁取り太さ下限（`stroke-width >= 8`）が、設計書 3.4 節の Chrome/Brave ライト・ダークツールバー色に対し AC-21 の条件（3:1 以上）を満たすことを確認 |
 | AC-22 | 2-3 | `test` | `extension/test/iconSvg.test.ts` | 両 SVG の内部要素間の全 5 組のコントラスト比が WCAG 1.4.11 の 3:1 以上であることを確認 |
 | AC-23 | 3-2 | `diff` | 下の `Diff record (AC-23)`（記録した差分の読み取り） | `docs/dev/guides/development.md` の差分が AC-19 の項目追加と AC-20 の置き場所・作り直し手順追加・成果物の検査の説明変更に限られることを確認 |
 | AC-24 | 1-2, 1-3, 1-4, 2-5 | `test` | `internal/iconpng/iconpng_test.go`、`cmd/iconpng/main_test.go`、`cmd/yt2column/makefile_test.go::TestIconsRecipe`、`cmd/yt2column/makefile_test.go::TestIconsRecipeForwardsSignal`、およびステップ 2-5 での `make icons` の手元での実行と `make ext-test` | 正常時の 8 PNG・`SHA256SUMS` 生成と AC-13/AC-17 通過、異常時（Chrome 起動不可・失敗・不正出力）の非ゼロ終了と置き場所を変更しないこと、`ErrRender` と `ErrChrome` の区別・SVG/サイズ明示を確認 |
