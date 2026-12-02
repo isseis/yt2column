@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-01 |
-| Review date | - |
-| Reviewer | - |
-| Comments | 決定の変更で draft に戻した：縁取りの色を、白から各ビルドの明るい色（公開用 `#4285F4`、開発用 `#D4700A`）に変えた（要件書の AC-21 を厳格な形に戻したため） |
+| Review date | 2026-12-02 |
+| Reviewer | isseis |
+| Comments | - |
 
 ## 1. 設計の全体像
 
@@ -924,3 +924,4 @@ sequenceDiagram
 
 - 2026-12-02 承認（isseis、#1274）
 - 2026-12-02 draft への戻し：縁取りの色を、白から各ビルドの明るい色（公開用 `#4285F4`、開発用 `#D4700A`）に変えた。要件書の AC-21 を厳格な形に戻したためである（#1276）
+- 2026-12-02 承認（isseis、#1276）

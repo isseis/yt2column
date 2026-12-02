@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-02 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-02 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 実装の概要
@@ -430,3 +430,7 @@ Diff record (AC-18):
 1. 本実装計画書の PR を作成し、人間のレビューを受ける。
 2. レビュー後、`/runpr <PR>` で本計画書を `approved` にしてマージする。
 3. マージ後、ステップ 1-1（`chrome-headless-shell` の動作の事前確認）を手元で行った上で `/runplan 0147` により実装を進める。
+
+## 変更履歴
+
+- 2026-12-02 承認（isseis、#1276）
