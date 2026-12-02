@@ -271,7 +271,7 @@
 // the review-range mode's SKIP and START on the basis of the design of task
 // 0131 (docs/tasks/0131_cross_check_light_role/02_architecture.md, 3.4); no
 // command document restates them. A change to them changes this header and
-// the tests in internal/decide and cmd/yt2column/review_records_test.go
+// the tests in internal/decide and internal/devscripts/review_records_test.go
 // together.
 //
 // Plan text: the heading and checkbox texts the plan checkbox rule compares
