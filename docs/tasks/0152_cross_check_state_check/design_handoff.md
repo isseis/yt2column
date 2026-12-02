@@ -32,7 +32,7 @@
 
 ## H-04: hook と filesystem monitor を起動しない仕組み
 
-シェル版は、`settings`・`info`・hooks を git より先に読み、git は `core.fsmonitor=false` で走らせていた。`fixprguard` は `cmdrunner.GitHardening` を使う。
+シェル版は、hook や filesystem monitor を起動しうる git の前に、git の設定（`config`）・`info`・hooks を比べ、git は `core.fsmonitor=false` で走らせていた（`cross-check-review.md:836`〜`:839`）。`fixprguard` は `cmdrunner.GitHardening` を使う。
 
 -   状態チェックのサブコマンドが、どの手段で AC-16・AC-17 を満たすかを決める。H-01 の、設定のスコープを無効にしないことと両立させる。
 
