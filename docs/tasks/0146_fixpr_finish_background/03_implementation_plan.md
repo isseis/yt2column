@@ -236,16 +236,27 @@ Diff record (AC-05):
 - Compared paths: `.claude/commands/fixpr.md`
 
 - Merge-base: `041d1cc33f10e27994f868aba1a67da2d47ecb45`
-- Compared commit: `1a2f411702d91d5b4f27c23edbcbe60e2db8a020`
+- Compared commit: `77e9e76f5c95ba78b048108edb92b03a1e93d2f6`
 
 Path diff:
 
 ````text
 diff --git a/.claude/commands/fixpr.md b/.claude/commands/fixpr.md
-index 601c15b95b266cdc7702fceae4496c7f97d799bb..ead6986338b117de6bb554930d76bbc912208597 100644
+index 601c15b95b266cdc7702fceae4496c7f97d799bb..4e4c88c06dd6b4c50dd10dd4f138288b47ba0366 100644
 --- a/.claude/commands/fixpr.md
 +++ b/.claude/commands/fixpr.md
-@@ -853,6 +853,13 @@ on the remote branch (not the pre-fix revision).
+@@ -50,7 +50,9 @@ GitHub. Its subcommands, outputs, and stop kinds are in
+ - Before Phase 1, check `command -v fixprguard`. If it finds nothing, stop and
+   tell the user to run `make install-fixprguard` from an up-to-date `main`; do
+   not continue without the tool.
+-- Run every `fixprguard` call yourself, as written below. Never replace one with
++- Run every `fixprguard` call yourself, as written below (the `long-run`
++  operation adds only its output redirection and exit-status write to a
++  `finish` call: `_lib/harness.md`, "The `long-run` contract", rule 1). Never replace one with
+   a `gh` or `git` command, and never fetch review-thread comments any other way:
+   no `gh api graphql` query of review threads, no `gh pr view --comments`, no
+   opening a thread URL.
+@@ -853,6 +855,13 @@ on the remote branch (not the pre-fix revision).
     report, and run `finish` without `--body-file`. With no item left, there is
     no file to check: skip the check.
 
@@ -259,7 +270,7 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..ead6986338b117de6bb554930d76bbc9
     Run the build checks and commit, without `--body-file` when there is no
     body file:
 
-@@ -890,6 +897,27 @@ on the remote branch (not the pre-fix revision).
+@@ -890,6 +899,27 @@ on the remote branch (not the pre-fix revision).
       without `--body-file`, so one rejected correction does not stop the
       round's fixes. An exit code `2` of a call without `--body-file` is a
       stop.
@@ -287,7 +298,7 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..ead6986338b117de6bb554930d76bbc9
  2. Only if a commit was made, push it:
 
     ```
-@@ -942,13 +970,14 @@ and `commits` (the commits after `commitSha`). Keep the output of the last
+@@ -942,13 +972,14 @@ and `commits` (the commits after `commitSha`). Keep the output of the last
  `check` that passed, the procedure's GUARD runs included. Keep two counts of
  the `git commit` calls you make in this phase that succeed: the total since
  step 1, and the number since the last passing `check`. A `git commit` that
@@ -305,7 +316,7 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..ead6986338b117de6bb554930d76bbc9
     procedure commits what it fixes; those commits keep their own messages,
     not the Phase 4 subject, so the round count in the Convergence policy is
     unaffected.
-@@ -961,9 +990,13 @@ as "at least".
+@@ -961,9 +992,13 @@ as "at least".
  4. Run the README sync check of Phase 3 again, and act on its result the same
     way. For `translated`, run `check` once more, then stage and commit
     `README.en.md` alone, as the procedure commits its fixes, with a message
@@ -322,7 +333,7 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..ead6986338b117de6bb554930d76bbc9
  5. Run `check` once more, with the count check of step 3, then run
     `push-review`, running nothing in between. On exit code `0`, go to
     Phase 5. The replies in Phase 5 name Phase 4's `commitSha`; they stay
-@@ -971,7 +1004,9 @@ as "at least".
+@@ -971,7 +1006,9 @@ as "at least".
 
  **Stops.** A stop of `check`, of the GUARD, or of `push-review` (exit code
  `1`, `2`, or anything else, as "The guard tool" says), a stop of the
@@ -333,7 +344,7 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..ead6986338b117de6bb554930d76bbc9
  run no further git (no build checks, staging, commit, or push) and no Phase 5
  or 6, and leave the work tree and the commits as they are. For a stop on the
  ignored files, also follow "Stops on the ignored files" under "The guard
-@@ -997,6 +1032,32 @@ been rewritten. Build the values for the Final report from what you kept:
+@@ -997,6 +1034,32 @@ been rewritten. Build the values for the Final report from what you kept:
    `Local CLI review: not run` line. When the range ends at a commit made after
    the last passing `check`, whose SHA you do not know, end it at that
    `check`'s `head` and add the number of commits made after it.
@@ -366,7 +377,7 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..ead6986338b117de6bb554930d76bbc9
  - **The point that stopped:** Phase 4.5 step 1, 3, 4, or 5, or the
    procedure's step and the point in it (before the attempt, before the build checks, the README sync check, staging, or
    `findings --clear`), or `push-review`.
-@@ -1179,7 +1240,11 @@ the user with **all** of the following — bare counts alone are not enough:
+@@ -1179,7 +1242,11 @@ the user with **all** of the following — bare counts alone are not enough:
     that could not be copied when there are any),
     "stopped: the git state differs from the baseline" (`git-state-changed`,
     with its `parts`), "stopped: the README sync stopped", "stopped: the local
@@ -379,7 +390,7 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..ead6986338b117de6bb554930d76bbc9
     stopped" (a stop of `check`, the GUARD, or `push-review`, or a failed
     count check; in Phase 4.5 this label is used instead of the
     `git-state-changed` one, with the `parts` added), "stopped: the process
-@@ -1245,7 +1310,13 @@ the user with **all** of the following — bare counts alone are not enough:
+@@ -1245,7 +1312,13 @@ the user with **all** of the following — bare counts alone are not enough:
     under "Naming an untrusted thread" or "Overriding an exclusion" and the IDs
     in `acceptNotFound`.
 
@@ -394,7 +405,7 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..ead6986338b117de6bb554930d76bbc9
     list (Phase 3.5). For every stop that leaves changes in the work tree (the
     Phase 3 migration check and the Phase 3.5 and Phase 4 stops), say that the next `/fixpr` stops with
     `dirty-work-tree` until the user examines the changes and discards or
-@@ -1301,5 +1372,7 @@ the user with **all** of the following — bare counts alone are not enough:
+@@ -1301,5 +1374,7 @@ the user with **all** of the following — bare counts alone are not enough:
     `_lib/local-cli-review.md`: each attempt's result with any CodeRabbit
     failure kind, the findings, and every
     range the CLI did not review (its `Local CLI review: not run` line). When
