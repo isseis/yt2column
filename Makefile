@@ -108,8 +108,8 @@ test-ci:
 # with make test's first go test command's flags, so they share Go's build
 # cache and test result cache, and the CI targets run with the flags of the CI
 # jobs of the same side. The list of a side is the one the CI job of that side
-# is to run, so a local run covers what that job covers. make test and make test-ci are
-# unchanged and run every package.
+# runs, so a local run covers what that job covers. make test and make test-ci
+# are unchanged and run every package.
 #
 # Usage: $(call run_side_tests,product|dev,<go test flags>)
 #
@@ -135,8 +135,8 @@ test-dev:
 	$(call run_side_tests,dev,-tags test -race -v)
 
 # CI variants: -count=1 keeps a rerun on the same commit from reusing a cached
-# result restored by actions/setup-go. test-parse-norace and make build are to
-# be separate steps of the product job.
+# result restored by actions/setup-go. test-parse-norace and make build are
+# separate steps of the product job.
 test-product-ci:
 	$(call run_side_tests,product,-tags test -race -count=1)
 

@@ -26,6 +26,7 @@ func TestDecisionSkip(t *testing.T) {
 		ReasonNonMainBase,
 		ReasonManualRerun,
 		ReasonWasmDepDirsFailed,
+		ReasonPkgDirsFailed,
 		ReasonMergeCommitMismatch,
 		ReasonMainMovedAtCheckout,
 		ReasonNotSingleParent,

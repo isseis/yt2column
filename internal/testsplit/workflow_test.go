@@ -42,10 +42,16 @@ func TestClassifierDirsCoverDeps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	host := buildConfig{platform: platform{GOOS: runtime.GOOS, GOARCH: runtime.GOARCH}}
-	dirs, err := lister.listDirs(context.Background(), host, []string{"-deps"}, commands)
-	if err != nil {
-		t.Fatal(err)
+	// Both host operating systems, so a dependency added in a file only one of
+	// them builds is covered whichever machine runs the test.
+	var dirs []string
+	for _, goos := range []string{"linux", "darwin"} {
+		host := buildConfig{platform: platform{GOOS: goos, GOARCH: runtime.GOARCH}}
+		got, err := lister.listDirs(context.Background(), host, []string{"-deps"}, commands)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dirs = append(dirs, got...)
 	}
 	for _, want := range []string{"cmd/testsplit/", "cmd/ciskip/", "internal/testsplit/", "internal/ciskip/"} {
 		if !slices.Contains(dirs, want) {

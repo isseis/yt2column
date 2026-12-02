@@ -599,6 +599,12 @@ func TestCIWorkflowCheckChangesPin(t *testing.T) {
 			t.Errorf("check step env = %v, want %v", check.env, wantEnv)
 		}
 
+		// go run ./cmd/testsplit must not fetch a toolchain over the network.
+		normal := findStepByID(t, checkJob, "normal")
+		if want := map[string]string{"GOTOOLCHAIN": "local"}; !maps.Equal(normal.env, want) {
+			t.Errorf("normal step env = %v, want %v", normal.env, want)
+		}
+
 		wfFlags := extractWorkflowCLIFlags(t, check.runBody)
 		cliFlags := extractCLIFlagsFromMain(t)
 		if !slices.Equal(wfFlags, cliFlags) {
@@ -804,6 +810,13 @@ func TestCIWorkflowCheckChangesPin(t *testing.T) {
 				if !slices.Equal(res.goArgs, wantArgs) {
 					t.Errorf("go args = %v, want %v", res.goArgs, wantArgs)
 				}
+				// The step's own diff of rule R1 paths: unquoted paths, no
+				// rename detection (the old path of a rename counts), and the
+				// whole branch range.
+				wantDiff := "-c core.quotePath=false diff -z --no-renames --ignore-submodules=none --name-only origin/main...HEAD"
+				if !slices.Contains(res.gitArgs, wantDiff) {
+					t.Errorf("git calls = %q, want one equal to %q", res.gitArgs, wantDiff)
+				}
 			})
 		}
 	})
@@ -843,6 +856,7 @@ type classifyStepResult struct {
 	outputs    map[string]string
 	stdout     string
 	goArgs     []string
+	gitArgs    []string // one line per fake git call, arguments joined by a space
 	runnerTemp string
 }
 
@@ -856,6 +870,7 @@ func runClassifyStep(t *testing.T, body string, setup classifyStepSetup) classif
 	runnerTemp := filepath.Join(root, "runner-temp")
 	ghOutput := filepath.Join(root, "github-output")
 	goArgsFile := filepath.Join(root, "go-args.log")
+	gitArgsFile := filepath.Join(root, "git-args.log")
 	for _, d := range []string{binDir, scriptsDir, runnerTemp} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatalf("mkdir %s: %v", d, err)
@@ -878,6 +893,7 @@ func runClassifyStep(t *testing.T, body string, setup classifyStepSetup) classif
 			"done\n" +
 			"exit \"$FAKE_GO_EXIT\"\n",
 		filepath.Join(binDir, "git"): "#!/usr/bin/env bash\n" +
+			"printf '%s\\n' \"$*\" >> \"$FAKE_GIT_ARGS\"\n" +
 			"case \" $* \" in\n" +
 			"  *--ignore-submodules=none*) [ -z \"${FAKE_R1_DIFF_FAILS:-}\" ] || exit 1 ;;\n" +
 			"esac\n" +
@@ -896,6 +912,7 @@ func runClassifyStep(t *testing.T, body string, setup classifyStepSetup) classif
 		"RUNNER_TEMP=" + runnerTemp,
 		"GITHUB_OUTPUT=" + ghOutput,
 		"FAKE_GO_ARGS=" + goArgsFile,
+		"FAKE_GIT_ARGS=" + gitArgsFile,
 		"FAKE_GO_EXIT=" + strconv.Itoa(setup.splitExit),
 		"FAKE_SPLIT_RESULT=" + setup.splitResult,
 		"FAKE_CHANGED_PATH=" + setup.changedPath,
@@ -920,10 +937,15 @@ func runClassifyStep(t *testing.T, body string, setup classifyStepSetup) classif
 	if data, err := os.ReadFile(goArgsFile); err == nil {
 		goArgs = strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
 	}
+	var gitArgs []string
+	if data, err := os.ReadFile(gitArgsFile); err == nil {
+		gitArgs = strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	}
 	return classifyStepResult{
 		outputs:    readGitHubOutputs(t, ghOutput),
 		stdout:     out.String(),
 		goArgs:     goArgs,
+		gitArgs:    gitArgs,
 		runnerTemp: runnerTemp,
 	}
 }

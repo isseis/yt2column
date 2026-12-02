@@ -313,6 +313,9 @@ func TestRunDoesNotEchoFlagValues(t *testing.T) {
 		{"run-attempt", "canaryattempt"},
 		{"dep-dirs", "canarydepdirs"},
 		{"wasm-dep-dirs-ok", "canarywasm"},
+		{"pkg-dirs", "canarypkgdirs"},
+		{"deleted-pkg-dirs", "canarydeletedpkgdirs"},
+		{"pkg-dirs-ok", "canarypkgok"},
 	}
 	resultFile := resultPath(t)
 	args := make([]string, 0, len(flagValues)+1)

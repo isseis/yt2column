@@ -908,7 +908,7 @@
   - **PR-3:** `kept` を `535eb6dd1d29afa6c02d03f0424b155275f1d69d` で走らせ、通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-26 にある。
   - **PR-4:** `kept` を `012ff10ad5f4b776fc145f33193e8fda174580d8` で走らせ、通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-26 にある。
   - **PR-5:** `kept` を `5d767e66fcf61e8cf7467cfec0745b239347e1db` で走らせ、通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-26 にある。
-- **PR-6 でのスクリプトの変更:** PR-4 でスクリプトのテストが `internal/devscripts` に移った後、`kept` は、merge-base でそこにあるスクリプトのテストを「失われた」と数えた（PR-6 の最初の走らせで、19 個の `missing:`、`FAIL kept`）。そこで `kept` が飛ばすスクリプトのテストを、`./cmd/yt2column` のものに加えて `./internal/devscripts` のものにも広げた（`f843190a` の前のコミット）。広げた後に、壊した記録を取り直し、PR-3・PR-4・PR-5 の走らせを繰り返した。
+- **PR-6 でのスクリプトの変更:** PR-4 でスクリプトのテストが `internal/devscripts` に移った後、`kept` は、merge-base でそこにあるスクリプトのテストを「失われた」と数えた（PR-6 の最初の走らせで、19 個の `missing:`、`FAIL kept`）。そこで `kept` が飛ばすスクリプトのテストを、`./cmd/yt2column` のものに加えて `./internal/devscripts` のものにも広げた（`f843190a` のコミット）。広げた後に、壊した記録を取り直し、PR-3・PR-4・PR-5 の走らせを繰り返した。
   - **壊した記録（PR-6、head `f843190a1ce95eb4d04eb0b1cb0d70a52534cbe7` から作った壊した head、HEAD の木の 1 つのファイルだけを替えたコミットのオブジェクト）:**
     - `kept`: `Makefile` の `DOC_GUARD_PKGS` から `./internal/chief` を除いた head `a6d1028e972a54c48e67588ffcfaea61ac5bfa86`。`missing:` の行があり、`FAIL kept`、終了コード `1`。
     - `kept`: `TestSettingsAllowsTool` を `testSettingsAllowsTool` にした head `0a777b45514dd66190c02ef8756817e6a4c0395b`。`missing: TestSettingsAllowsTool (2 at the merge-base: ./cmd/chief ./cmd/numreserve; 1 at the head)`、`FAIL kept`、終了コード `1`。

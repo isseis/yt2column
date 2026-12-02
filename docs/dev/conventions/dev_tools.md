@@ -30,7 +30,8 @@ A **CI-only tool** is a developer tool that a GitHub Actions workflow runs from
 the checked-out tree with `go run`, not one a user installs. There are two
 today: `ciskip` and `testsplit`'s `classify` subcommand, both for the
 `check-changes` job of `.github/workflows/ci.yml`. (`testsplit` is also built
-by the make targets `test-product` and `test-dev`; that use is described
+by the make targets `test-product`, `test-dev`, `test-product-ci`, and
+`test-dev-ci`; that use is described
 above.)
 
 A **main-built tool** is a developer tool that a procedure builds and runs at
