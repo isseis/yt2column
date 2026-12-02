@@ -34,8 +34,8 @@
     -   **人（緑、太枠）:** 人が決める、または人がレビューする。
     -   **エージェント（橙）:** ハーネスのモデルが行う。動作に揺れがある。ラベルの括弧の中は、モデルを決める役割（2.0 と 2.6）。
     -   **外部のサービス（桃）:** CodeRabbit CLI や手動の PR レビューなど、手元で制御できないモデルが行う。動作に揺れがあり、割り当てが切れると走らない。
-    -   **決定的な処理（青）:** スクリプト、判定のツール `decide`、`fixprguard`、`make` の検査など。同じ入力には同じ結果を返す。
--   **形（何をするか）:** 四角はレビュー、角の丸い四角はレビューでない手順（判断、コミット、待つことなど）、菱形は条件である。円は流れの始まり、二重丸は終わりで、実施者を示さないので灰色にする。条件の中身は短く書き、細部は 2 章の表の「走る条件」の列に任せる。
+    -   **ツール（青）:** スクリプト、判定のツール `decide`、`fixprguard`、`make` の検査など、モデルを使わないプログラムが行う。同じ入力には同じ結果を返す。
+-   **形（何をするか）:** 四角はレビュー、角の丸い四角はレビューでない手順（判断、コミット、待つことなど）、菱形は条件である。条件の色は、誰が決めるかを示す。青の条件は判定のツールや検査が決め、橙の条件はセッションのモデルが計画や記録を読んで決める。円は流れの始まり、二重丸は終わりで、実施者を示さないので灰色にする。条件の中身は短く書き、細部は 2 章の表の「走る条件」の列に任せる。
 -   **辺:**
     -   **並行して走るもの:** 1 つのノードから「並行」の 2 本の辺で分け、合流するノードで受ける。
     -   **点線:** レビューが走れなかったときの経路である。「走らなかった」を記録して先へ進むか、勧めを安全な側に倒す。
@@ -139,13 +139,13 @@ flowchart TD
     class START,PR neutral
     class ASK human
     class STOP1,STOP2,STOP3,STOP4 stopnode
-    class WRITE,SELF,PRB,THREE,PERDOC,JA,XC,TRI,TR,REM1,REM2,PHASES,RISK agent
+    class WRITE,SELF,PRB,THREE,PERDOC,JA,XC,TRI,TR,REM1,REM2,SIMPLE,PHASES,RISK agent
     class CLI,CLI2,REM1C,REM2C external
-    class SIMPLE,COMMIT,XCQ,README,CP,GUARD,UNREV,PP,RECHK determ
+    class COMMIT,XCQ,README,CP,GUARD,UNREV,PP,RECHK determ
 
     subgraph LegendActor["Legend: 誰が行うか（色）"]
         direction TB
-        L1["人"] ~~~ L2["エージェント"] ~~~ L3["外部のサービス"] ~~~ L4["決定的な処理"]
+        L1["人"] ~~~ L2["エージェント"] ~~~ L3["外部のサービス"] ~~~ L4["ツール"]
     end
     subgraph LegendKind["Legend: 何をするか（形）"]
         direction TB
@@ -288,7 +288,7 @@ flowchart TD
 
     subgraph LegendActor["Legend: 誰が行うか（色）"]
         direction TB
-        L1["人"] ~~~ L2["エージェント"] ~~~ L3["外部のサービス"] ~~~ L4["決定的な処理"]
+        L1["人"] ~~~ L2["エージェント"] ~~~ L3["外部のサービス"] ~~~ L4["ツール"]
     end
     subgraph LegendKind["Legend: 何をするか（形）"]
         direction TB
@@ -310,7 +310,7 @@ flowchart TD
 
 ### 1.3. PR を作成してからマージするまで（`/runpr`・`/fixpr`）
 
-人が PR をレビューしてから `/runpr` を走らせる。`/runpr` は CI とレビューのスレッドを待ち、スレッドを `/fixpr` で片付ける。`/fixpr` の各ラウンドの修正は、ローカルの CLI レビューが見る。未レビューの変更が残っていれば、エスカレーションの判定がマージの質問の勧めを決める。手動の PR レビューは、利用者がマージの質問で選んだときだけ走る。
+人が PR をレビューしてから `/runpr` を走らせる。PR のない単独の変更では、`/runpr` が、ブランチ全体のローカルの CLI レビューと README の同期を経て、その後のコミットを CLI が見たことを確かめてから PR を作る。`/runpr` は CI とレビューのスレッドを待ち、スレッドを `/fixpr` で片付ける。`/fixpr` の各ラウンドの修正は、ローカルの CLI レビューが見る。未レビューの変更が残っていれば、エスカレーションの判定がマージの質問の勧めを決める。手動の PR レビューは、利用者がマージの質問で選んだときだけ走る。
 
 ```mermaid
 flowchart TD
@@ -325,6 +325,8 @@ flowchart TD
     HAS{"PR があるか"}
     COQ{"チェックアウトした<br>ブランチか"}
     SCLI["ブランチ全体の<br>ローカルの CLI レビュー"]
+    README{"英語版の README が<br>README.md とずれているか"}
+    TR["README の同期の<br>翻訳のレビュー<br>（セッションのモデル）"]
     SUNREV{"ローカルの CLI が<br>見ていないコミットがあるか"}
     SCLI2["そのコミットの<br>ローカルの CLI レビュー"]
     MKPR("PR の作成")
@@ -342,12 +344,18 @@ flowchart TD
     MERGE((("マージ")))
     STOP1((("止まる")))
     STOP2((("止まる")))
+    STOP3((("止まる")))
+    STOP4((("止まる")))
 
     START --> HAS
     HAS -->|"ない（単独の変更）"| COQ
     COQ -->|"はい"| SCLI
     COQ -->|"いいえ"| MKPR
-    SCLI --> SUNREV
+    SCLI --> README
+    SCLI -.->|"走れなければ<br>not run を記録"| README
+    README -->|"はい"| TR
+    README -->|"いいえ"| SUNREV
+    TR --> SUNREV
     SUNREV -->|"ある"| SCLI2
     SUNREV -->|"ない"| MKPR
     SCLI2 --> MKPR
@@ -372,17 +380,19 @@ flowchart TD
     MQ -->|"マージ"| MERGE
     WAIT --> STOP1
     FIX --> STOP2
+    SCLI --> STOP3
+    TR --> STOP4
 
     class START,MERGE neutral
     class HUMAN,MQ human
-    class STOP1,STOP2 stopnode
-    class FIX,ESC agent
+    class STOP1,STOP2,STOP3,STOP4 stopnode
+    class MKPR,FIX,ESC,TR agent
     class SCLI,SCLI2,FCLI,MAN,RET external
-    class HAS,COQ,SUNREV,MKPR,WAIT,THR,FCQ,UNR determ
+    class HAS,COQ,README,SUNREV,WAIT,THR,FCQ,UNR determ
 
     subgraph LegendActor["Legend: 誰が行うか（色）"]
         direction TB
-        L1["人"] ~~~ L2["エージェント"] ~~~ L3["外部のサービス"] ~~~ L4["決定的な処理"]
+        L1["人"] ~~~ L2["エージェント"] ~~~ L3["外部のサービス"] ~~~ L4["ツール"]
     end
     subgraph LegendKind["Legend: 何をするか（形）"]
         direction TB
@@ -393,7 +403,7 @@ flowchart TD
     class L3 external
     class L4 determ
     class L5,L6,L7 neutral
-    linkStyle 27,28 stroke:#bbbbbb,stroke-width:1px;
+    linkStyle 31,32,33,34 stroke:#bbbbbb,stroke-width:1px;
 ```
 
 -   **人の判断:** マージの質問に答えるのは人である。マージ、文書の承認、手動の PR レビューの依頼、簡易な進め方から通常の進め方へ戻すことは、この答えで決まる。通常の進め方へ戻すことは、マージの質問の前の、後回しのスレッドの問いでも選べる。
@@ -402,7 +412,7 @@ flowchart TD
 
 ### 1.4. Antigravity での引き継ぎ
 
-Antigravity は重い側の役割を起動できない。そのため、Antigravity の `/mkreq`・`/mkarch` は、重い側のクロスチェックが要るところで push の前に止まり、Claude Code に引き継ぐ。利用者は、同じ作業ツリーの同じブランチで、Claude Code の `/crosscheck` を走らせ、その後で Antigravity の同じコマンドを走らせ直す。
+Antigravity は重い側の役割を起動できない。そのため、Antigravity の `/mkreq`・`/mkarch` は、重い側のクロスチェックが要るところで push の前に止まり、Claude Code に引き継ぐ。利用者は、同じ作業ツリーの同じブランチで、Claude Code の `/crosscheck` を走らせ、その後で Antigravity の同じコマンドを走らせ直す。軽い側のクロスチェック（`/mkplan`・`/runplan`）は、Antigravity でも Claude の利用枠で走る。利用枠が尽きていれば止まらず、「走らなかった」を記録して先へ進む（1.1・1.2 の点線）。
 
 ```mermaid
 flowchart TD
@@ -464,7 +474,7 @@ flowchart TD
 
     subgraph LegendActor["Legend: 誰が行うか（色）"]
         direction TB
-        L1["人"] ~~~ L2["エージェント"] ~~~ L3["外部のサービス"] ~~~ L4["決定的な処理"]
+        L1["人"] ~~~ L2["エージェント"] ~~~ L3["外部のサービス"] ~~~ L4["ツール"]
     end
     subgraph LegendKind["Legend: 何をするか（形）"]
         direction TB
@@ -488,7 +498,7 @@ flowchart TD
 ### 2.0. 列の読み方
 
 -   **タイミング:** レビューが走る時点と、その手順の正本へのリンク。
--   **実施者:** 誰がレビューするか。1 章の図の色の区分に、次のように当たる。表はレビューだけを挙げるので、決定的な処理（判定のツールや `make` の検査）は実施者に出てこない。
+-   **実施者:** 誰がレビューするか。1 章の図の色の区分に、次のように当たる。表はレビューだけを挙げるので、ツール（判定のツールや `make` の検査）は実施者に出てこない。
     -   **人:** 人。
     -   **エージェント:** サブエージェント（ハーネスのモデルで走る、レビュー用の下位のエージェント）、クロスチェックのワーカー、上位モデルのワーカー（`high` の役割に固定し、モデルを確かめて走らせるワーカー）。モデルは「系統」の列で引く。
     -   **外部のサービス:** CodeRabbit CLI、手動の PR レビュー（CodeRabbit か Sourcery AI）。
