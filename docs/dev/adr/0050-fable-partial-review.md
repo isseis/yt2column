@@ -38,10 +38,10 @@ PR を開く前に、ハーネスごとに `_context.md` が定めるクロス�
 
 ### 1. PR を開く前に、1 つの PR につき 1 回行う
 
--   **選んだもの：** タスクの PR を開くコマンド（`/mkreq`・`/mkarch`・`/mkplan`・`/mkplan2`・`/runplan`）は、PR を開く前に、ローカルの CLI レビューと並列にクロスチェックの部分レビューを行う。
+-   **選んだもの：** タスクの PR を開くコマンド（`/mkreq`・`/mkarch`・`/mkplan`・`/runplan`）は、PR を開く前に、ローカルの CLI レビューと並列にクロスチェックの部分レビューを行う。
 -   **理由：** PR を開く前に直せば、直しがローカルの CLI レビューを通り、人のレビューは直した後の PR から始まるためである。PR を開いたときの PR レビューはない（[ADR-0013](0013-review-setup.md)）。この理由は [0118 要件定義書](../../tasks/0118_codex_removal/01_requirements.md) で改めたもので、それまでは Codex の最初の PR レビューが修正を見ることを理由にしていた。
 -   **回数：** `/runplan` でも phase group ごとではなく、PR につき 1 回とする。費用が phase group の数だけ増えるためである。
--   **`/mkplan2` も含める：** PR の境界などを人に問わずに決めるためであり、共有の手順に置けば例外が要らないためでもある（0098 要件定義書の F-001）。
+-   **食い違い:** 今のコマンドの定義（`_lib/cross-check-review.md` の「The PR kind」の表、`/crosscheck` の引数、`_lib/task-pr-handoff.md`、`runpr.md`）と `CLAUDE.md` は、廃止を決めた `/mkplan2`（[ADR-0059](0059-pr-boundary-design-in-plan-writing.md)）を、まだ PR の種類の 1 つとして扱う。決定に合わせるのは https://github.com/isseis/yt2column/issues/1284 である。
 
 ### 2. 見る箇所を 4 つの基準に絞る
 
@@ -63,7 +63,7 @@ PR を開く前に、ハーネスごとに `_context.md` が定めるクロス�
 
 -   **選んだもの：** 担当モデルは `_context.md` の対応表に、役割とハーネスごとに定める。
     -   **重い側（`/mkreq`・`/mkarch` の PR）：** Claude Code・Antigravity とも `fable`。
-    -   **軽い側（`/mkplan`・`/mkplan2`・`/runplan` の PR）：** Claude Code は `opus`（effort `high`）、Antigravity は `claude-opus-5-5-high`。
+    -   **軽い側（`/mkplan`・`/runplan` の PR）：** Claude Code は `opus`（effort `high`）、Antigravity は `claude-opus-5-5-high`。
     -   **役割の名前と表の形：** 重い側は今の役割 `cross-check` のまま残し、軽い側に役割 `cross-check-light` を足す。Antigravity の重い側の行は、`Launch` を `none`、検証パターンを `-` にする（起動しない形）。Claude Code の軽い側の effort `high` は表に列を足さず、Claude Code のアダプタの `pinned-worker` の節が `Agent` の `effort` で渡す。どのコマンドの PR が、どちらの側・役割・KIND を使うかは、共有の手順の 1 つの表が決め、呼び出し元はコマンドの名前だけを渡す（[0131 設計書](../../tasks/0131_cross_check_light_role/02_architecture.md)「設計の際に決めたこと（2026-11-27）」の決定 2・3・8・10）。
 
     基準に当たる箇所がない、エラーや利用上限に達した、走ったモデルが指定モデルでない、エージェントがクロスチェックモデルを呼べない、のどれかのときは、止めずに `not run` とその理由を記録して進む（0098 要件定義書の F-005、0120 要件定義書の F-005）。役割とモデルの割り当ては 0131 要件定義書の F-001 が持つ。
@@ -121,7 +121,7 @@ PR を開く前に、ハーネスごとに `_context.md` が定めるクロス�
 ### いつ・何を見せるか（決定 1・2）
 
 -   **PR を作った後のレビュー：** PR を作った後に部分レビューを行う（これまでの手作業の形）。人のレビューが始まった後に修正が入る（0098 要件定義書の「issue #924 で決めたこと」）。
--   **`/mkplan2` の除外：** `/mkplan2` を対象から外す。共有の手順に例外が要り、`/mkplan2` が人に問わずに決めたことが見られない（0098 要件定義書「要件定義の際に決めたこと（2026-11-17）」）。
+-   **`/mkplan2` の除外：** `/mkplan2` を対象から外す。共有の手順に例外が要り、`/mkplan2` が人に問わずに決めたことが見られない（0098 要件定義書「要件定義の際に決めたこと（2026-11-17）」）。`/mkplan2` は廃止された（[ADR-0059](0059-pr-boundary-design-in-plan-writing.md)）。後継の、承認済みの計画書に境界を入れる経路の PR は、この部分レビューの対象にならない。この案が退けた欠点は、その経路では費用として受け入れた（ADR-0059 の決定 3）。
 -   **上位モデルのレビューとの排他：** `/runplan` では、上位モデルのレビューが走る PR で部分レビューを走らせない。信頼の境界と技術的な主張は、上位モデルのレビューのチェックリストの役目と違う（同上）。
 -   **`/runplan` での字面どおりの照合：** `/runplan` で、先行文書との照合を字面どおりに当てはめる。実装の全体が毎回範囲に入る（同上）。
 -   **文書ごとの実行：** 3 文書の PR で、文書ごとに 3 回走らせる。費用が 3 倍になる（同上）。
@@ -218,3 +218,4 @@ PR を開く前に、ハーネスごとに `_context.md` が定めるクロス�
 - 2026-11-26 部分レビューの役割を、要件・設計・3 文書の PR の重い側（Claude Code・Antigravity とも `fable`）と、計画書だけの PR と実装の PR の軽い側（Claude Code は `opus` の effort `high`、Antigravity は `claude-opus-5-5-high`）に分けた。Antigravity は重い側を起動せずに PR を開く前に止まり、利用者が Claude Code で単独実行のコマンド `/crosscheck` を走らせてから再開する。重い側の PR では重い側の `run` の記録だけを有効とし、共通のプロンプトに 6 つの義務と範囲の終点より後の情報を読まない制約を加えた（[0131 要件定義書](../../tasks/0131_cross_check_light_role/01_requirements.md)「issue #1057 で決めたこと」「要件定義の際に決めたこと（2026-11-26）」）
 - 2026-11-27 役割の名前を `cross-check`（重い側）と `cross-check-light`（軽い側）にし、Antigravity の重い側の行を起動しない形にした。軽い側の effort はアダプタで渡す。PR の種類は呼び出し元がコマンドの名前で宣言し、判定のスクリプトには 4 つ目の引数で渡す。Antigravity はローカルの CLI レビューの後に止まって引き継ぎの印を残し、再実行は印を条件に PR を開く手前から続ける。`/crosscheck` は `<command> <task>` の引数をとり、範囲を新しいモードで決める。判定の失敗でも引き継ぎ、報告に診断を足す。Antigravity の重い側の PR で merge の後の確認の範囲を求める git が失敗したときは、引き継がずに `not run` と記録して進む（[0131 設計書](../../tasks/0131_cross_check_light_role/02_architecture.md)「設計の際に決めたこと（2026-11-27）」）
 - 2026-11-30 Antigravity の軽い側（`claude-opus-5-5-high`）の Claude 枠の消費を測り、小さな部分レビュー 1 回で週の枠の 8.15 ポイント、5 時間の枠の 16.31 ポイントの消費を受け入れる危険とした（[0131 設計書](../../tasks/0131_cross_check_light_role/02_architecture.md)「1.4. 実測の結果（H-01）」、[0131 実装計画書](../../tasks/0131_cross_check_light_role/03_implementation_plan.md)「1.4. 計画の際に決めたこと（2026-11-29）」）
+- 2026-12-02 `/mkplan2` の廃止（[ADR-0059](0059-pr-boundary-design-in-plan-writing.md)）に伴い、部分レビューを行うコマンドと軽い側の PR から `/mkplan2` を外した。後継の、承認済みの計画書に境界を入れる経路の PR は、部分レビューの対象にならない。それまでは、PR の境界などを人に問わずに決めるため、`/mkplan2` も対象に含めていた（[0150 要件定義書](../../tasks/0150_retire_mkplan2/01_requirements.md)「要件定義の際に決めたこと（2026-12-02）」）
