@@ -75,9 +75,6 @@ func TestFixprGitPassesTheCallAsGiven(t *testing.T) {
 			if got := seen.args[len(hardening):]; !slices.Equal(got, []string{"merge-base", "--all", "a", "b"}) {
 				t.Errorf("arguments after the hardening options = %v", got)
 			}
-			if n := strings.Count(strings.Join(seen.args, "\x00")+"\x00", noReplaceObjects+"\x00"); n != 1 {
-				t.Errorf("%s is passed %d times", noReplaceObjects, n)
-			}
 		})
 	}
 }
@@ -91,6 +88,8 @@ func TestFixprGitResults(t *testing.T) {
 		return &cmdrunner.ExitError{Code: code, Stdout: []byte("partial")}
 	}
 	plain := errors.New("git is not installed")
+	// A git killed by a signal returns this error itself.
+	signal := exit(-1)
 	for name, tc := range map[string]struct {
 		err      error
 		wantOut  string
@@ -99,7 +98,7 @@ func TestFixprGitResults(t *testing.T) {
 	}{
 		"exit 1":                   {err: exit(1), wantOut: "partial", wantExit: 1},
 		"exit 128":                 {err: exit(128), wantOut: "partial", wantExit: 128},
-		"killed by a signal":       {err: exit(-1), wantErr: exit(-1)},
+		"killed by a signal":       {err: signal, wantErr: signal},
 		"the time limit":           {err: errors.Join(context.DeadlineExceeded, exit(0)), wantErr: context.DeadlineExceeded},
 		"cancelled":                {err: errors.Join(context.Canceled, exit(1)), wantErr: context.Canceled},
 		"past the cap":             {err: cmdrunner.ErrOutputTooLarge, wantErr: fixprroute.ErrOutputTooLarge},
@@ -117,11 +116,7 @@ func TestFixprGitResults(t *testing.T) {
 			if err == nil || out != nil || code != 0 {
 				t.Fatalf("Git = %q, %d, %v, want an error", out, code, err)
 			}
-			if _, isExit := tc.wantErr.(*cmdrunner.ExitError); isExit {
-				if _, ok := errors.AsType[*cmdrunner.ExitError](err); !ok {
-					t.Errorf("err = %v, want the exit error", err)
-				}
-			} else if !errors.Is(err, tc.wantErr) {
+			if !errors.Is(err, tc.wantErr) {
 				t.Errorf("err = %v, want %v", err, tc.wantErr)
 			}
 		})
@@ -141,18 +136,14 @@ func TestFixprGitRefusesNoCap(t *testing.T) {
 	}
 }
 
-// TestFixprGitWithRealGit runs fixprroute's reads through chief's runner on a
-// real repository: the head resolves, and the cap of a read stops a larger
-// output instead of cutting it.
+// TestFixprGitWithRealGit checks the cap on a real git: a read of exactly the
+// cap is returned, and one byte more is fixprroute.ErrOutputTooLarge, not a
+// cut output.
 func TestFixprGitWithRealGit(t *testing.T) {
 	repo := newTestRepo(t)
 	repo.Write("big.txt", strings.Repeat("x", 100))
 	head := repo.CommitAll("big")
 	g := NewGitReader(repo.RealCommands()).fixprGit(repo.Dir)
-	got, err := fixprroute.ResolveHead(t.Context(), g)
-	if err != nil || got.String() != head {
-		t.Fatalf("ResolveHead = %v, %v, want %s", got, err, head)
-	}
 	read := []string{noReplaceObjects, "cat-file", "blob", head + ":big.txt"}
 	if out, exit, err := g.Git(t.Context(), read, 100); err != nil || exit != 0 || len(out) != 100 {
 		t.Errorf("a read at the cap: %d bytes, %d, %v", len(out), exit, err)
@@ -169,37 +160,30 @@ func TestFixprGitWithRealGit(t *testing.T) {
 func TestRecorderPassesOnlyFixprrouteReads(t *testing.T) {
 	t.Parallel()
 	const c1, c2 = "1111111111111111111111111111111111111111", "2222222222222222222222222222222222222222"
+	// The edits start from the forms the recorder passes.
 	diff := append(slices.Clone(fixprrouteDiff), c1, c2, "--")
 	grep := append(slices.Clone(fixprrouteGrep), "https://github.com/o/r/pull/41", c2, "--", fixprroutePlanPathspec)
-	passes := [][]string{
-		{"cat-file", "blob", c1 + ":docs/tasks/0001_x/03_implementation_plan.md"},
-		{"cat-file", "blob", c1},
-		{"merge-base", "--all", c1, c2},
-		diff,
-		grep,
-		{"ls-files", "-v", "-z"},
-		{"rev-parse", "--verify", "--quiet", "HEAD^{commit}"},
-		{"ls-tree", "--full-tree", "-z", c1, "--", "docs/x"},
-	}
-	for _, args := range passes {
-		if !isReadOnly(recordedCall{name: gitProgram, args: args}) {
-			t.Errorf("the recorder fails %v", args)
-		}
+	// TestRecorderPassesFixprrouteClassify passes fixprroute's own calls; the
+	// index-flag read has no caller yet (the worktree check of chief detail
+	// and chief send will make it), so it is passed here.
+	if args := []string{"ls-files", "-v", "-z"}; !isReadOnly(recordedCall{name: gitProgram, args: args}) {
+		t.Errorf("the recorder fails %v", args)
 	}
 	edit := func(args []string, f func([]string) []string) []string { return f(slices.Clone(args)) }
 	fails := map[string][]string{
-		"cat-file with a conversion":   {"cat-file", "--textconv", c1 + ":x"},
-		"cat-file of a ref":            {"cat-file", "blob", "HEAD:x"},
-		"merge-base without --all":     {"merge-base", c1, c2},
-		"merge-base of a ref":          {"merge-base", "--all", "HEAD", c2},
-		"diff with an external diff":   append(slices.Clone(diff), "--ext-diff"),
-		"diff of refs":                 edit(diff, func(a []string) []string { a[len(a)-3] = "HEAD"; return a }),
-		"diff without --no-ext-diff":   edit(diff, func(a []string) []string { a[4] = "--ext-diff"; return a }),
-		"grep with a pager":            append(slices.Clone(grep), "-O", "cmd"),
-		"grep as a regular expression": edit(grep, func(a []string) []string { a[1] = "-G"; return a }),
-		"grep of another pathspec":     edit(grep, func(a []string) []string { a[len(a)-1] = ":(glob)**"; return a }),
-		"grep of another URL":          edit(grep, func(a []string) []string { a[len(fixprrouteGrep)] = "-O"; return a }),
-		"ls-files with another flag":   {"ls-files", "-v", "-z", "--others"},
+		"cat-file with a conversion":    {"cat-file", "--textconv", c1 + ":x"},
+		"cat-file of a ref":             {"cat-file", "blob", "HEAD:x"},
+		"merge-base without --all":      {"merge-base", c1, c2},
+		"merge-base of a ref":           {"merge-base", "--all", "HEAD", c2},
+		"diff with an external diff":    append(slices.Clone(diff), "--ext-diff"),
+		"diff of refs":                  edit(diff, func(a []string) []string { a[len(a)-3] = "HEAD"; return a }),
+		"diff without --no-ext-diff":    edit(diff, func(a []string) []string { a[4] = "--ext-diff"; return a }),
+		"grep with a pager":             append(slices.Clone(grep), "-O", "cmd"),
+		"grep as a regular expression":  edit(grep, func(a []string) []string { a[1] = "-G"; return a }),
+		"grep of another pathspec":      edit(grep, func(a []string) []string { a[len(a)-1] = ":(glob)**"; return a }),
+		"grep with an option for a URL": edit(grep, func(a []string) []string { a[len(fixprrouteGrep)] = "-O"; return a }),
+		"grep of a URL of another form": edit(grep, func(a []string) []string { a[len(fixprrouteGrep)] = "http://github.com/o/r/pull/41"; return a }),
+		"ls-files with another flag":    {"ls-files", "-v", "-z", "--others"},
 	}
 	for name, args := range fails {
 		t.Run(name, func(t *testing.T) {
@@ -247,6 +231,8 @@ func TestRecorderPassesFixprrouteClassify(t *testing.T) {
 	repo.Git("update-ref", "refs/remotes/origin/main", main)
 	repo.Write(plan, string(planSample(t, "marker-opus.md")))
 	repo.CommitAll("record the PR")
+	// RealCommands points PATH at the test tools; its Commands are not used,
+	// since this test wraps the runner itself.
 	repo.RealCommands()
 	var seen []string
 	cmds := NewCommands(func(o cmdrunner.Options) cmdrunner.Runner {

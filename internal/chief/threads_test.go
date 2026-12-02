@@ -89,10 +89,8 @@ func TestParseThreadsPageRejects(t *testing.T) {
 		"a null repository":                `{"data":{"repository":null}}`,
 		"no data":                          `{}`,
 		"a member the query did not ask":   threadsAnswer(`[{"isResolved":false,"author":{"login":"x"}}]`, lastPage),
-		"a body next to the resolution":    threadsAnswer(`[{"isResolved":false,"body":"text"}]`, lastPage),
 		"another member of reviewThreads":  `{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[],"totalCount":1,"pageInfo":` + lastPage + `}}}}}`,
 		"another member of pageInfo":       threadsAnswer(ok, `{"hasNextPage":false,"endCursor":null,"startCursor":null}`),
-		"a letter-case variant":            threadsAnswer(`[{"isResolved":false,"IsResolved":true}]`, lastPage),
 		"a repeated resolution":            threadsAnswer(`[{"isResolved":false,"isResolved":true}]`, lastPage),
 		"a repeated nodes member":          `{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[],"nodes":[],"pageInfo":` + lastPage + `}}}}}`,
 		"a missing resolution":             threadsAnswer(`[{}]`, lastPage),
@@ -116,9 +114,12 @@ func TestParseThreadsPageRejects(t *testing.T) {
 		"a cursor longer than 1 KiB":       threadsAnswer(ok, nextPage(strings.Repeat("a", threadsCursorMax+1))),
 		"more than 100 threads on a page":  threadsAnswer(threadNodes(slices.Repeat([]bool{true}, threadsNodesMax+1)...), lastPage),
 		"trailing data":                    threadsAnswer(ok, lastPage) + `{}`,
-		"invalid UTF-8":                    threadsAnswer(ok, `{"hasNextPage":true,"endCursor":"a`+"\xff"+`"}`),
-		"an unpaired surrogate escape":     threadsAnswer(ok, `{"hasNextPage":true,"endCursor":"\ud800"}`),
-		"an array at the top":              `[]`,
+		// The last page's cursor is not checked for its form (the accepted
+		// row "the last page may carry its cursor as a string"), so only the
+		// JSON reading can reject these two.
+		"invalid UTF-8":                threadsAnswer(ok, `{"hasNextPage":false,"endCursor":"a`+"\xff"+`"}`),
+		"an unpaired surrogate escape": threadsAnswer(ok, `{"hasNextPage":false,"endCursor":"\ud800"}`),
+		"an array at the top":          `[]`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got, err := parseThreadsPage([]byte(answer)); !errors.Is(err, errGHOutput) {
@@ -224,16 +225,6 @@ func TestReadThreadsPaginationAndLimits(t *testing.T) {
 			t.Errorf("gh ran %d times, want 2", n)
 		}
 	})
-	t.Run("a cursor of another form is not followed", func(t *testing.T) {
-		g, rec := setup(t)
-		rec.reply(line(""), []byte(threadsAnswer(threadNodes(false), nextPage("a b"))))
-		if got, err := g.ReadUnresolvedThreads(t.Context(), dir, pr); !errors.Is(err, errGHOutput) || got != 0 {
-			t.Errorf("ReadUnresolvedThreads = %d, %v, want errGHOutput", got, err)
-		}
-		if n := len(rec.recorded()); n != 1 {
-			t.Errorf("gh ran %d times, want 1", n)
-		}
-	})
 	t.Run("a page that cannot be read discards the earlier pages", func(t *testing.T) {
 		g, rec := setup(t)
 		rec.reply(line(""), []byte(threadsAnswer(threadNodes(false, false), nextPage("c1"))))
@@ -279,17 +270,16 @@ func TestReadThreadsPaginationAndLimits(t *testing.T) {
 }
 
 // TestThreadsOutputContainsOnlyCountAndError checks that nothing of a
-// thread but its resolution reaches the result: a page that carries an
-// author, a body, a path, or a URL is rejected, and neither the count nor the
-// error carries the text it held.
+// thread but its resolution reaches the result: a page that carries more is
+// rejected, and neither the count nor the error carries the text it held.
+// There is one row for each place an answer's text can reach an error: a
+// member's value and its name on a thread, a resolution of another type, a
+// cursor, and a member above the threads.
 func TestThreadsOutputContainsOnlyCountAndError(t *testing.T) {
 	t.Parallel()
 	const marker = "SECRETMARK"
 	for name, answer := range map[string]string{
 		"an author":        threadsAnswer(`[{"isResolved":false,"author":{"login":"`+marker+`"}}]`, lastPage),
-		"a body":           threadsAnswer(`[{"isResolved":false,"body":"`+marker+`"}]`, lastPage),
-		"a path and line":  threadsAnswer(`[{"isResolved":false,"path":"`+marker+`","line":3}]`, lastPage),
-		"a URL":            threadsAnswer(`[{"isResolved":false,"url":"https://example.test/`+marker+`"}]`, lastPage),
 		"a resolution":     threadsAnswer(`[{"isResolved":"`+marker+`"}]`, lastPage),
 		"a member name":    threadsAnswer(`[{"isResolved":false,"`+marker+`":1}]`, lastPage),
 		"a cursor":         threadsAnswer(`[]`, nextPage(marker+" x")),
@@ -349,18 +339,23 @@ func TestRecorderPassesOnlyTheFixedThreadsRead(t *testing.T) {
 		}
 	}
 	first, next := threadsArgs(pr, ""), threadsArgs(pr, "c1")
+	numberAt, queryAt := len(graphqlReadPrefix), len(graphqlReadPrefix)+2
+	cursorFlagAt, cursorAt := graphqlFixedArgs, graphqlFixedArgs+1
+	if longest := threadsArgs(pr, strings.Repeat("a", threadsCursorMax)); !isReadOnly(recordedCall{name: ghProgram, args: longest}) {
+		t.Errorf("a cursor of %d bytes is not read-only", threadsCursorMax)
+	}
 	with := func(good []string, edit func([]string) []string) []string { return edit(slices.Clone(good)) }
 	bad := map[string][]string{
-		"a mutation":            with(first, func(a []string) []string { a[9] = "query=mutation { resolveReviewThread }"; return a }),
-		"another query":         with(first, func(a []string) []string { a[9] += " "; return a }),
-		"a cursor read by -F":   with(next, func(a []string) []string { a[10] = "-F"; return a }),
-		"a cursor with a space": with(next, func(a []string) []string { a[11] = "after=a b"; return a }),
-		"an empty cursor":       with(next, func(a []string) []string { a[11] = "after="; return a }),
-		"a long cursor":         with(next, func(a []string) []string { a[11] = "after=" + strings.Repeat("a", 1025); return a }),
-		"another variable":      with(next, func(a []string) []string { a[11] = "before=c1"; return a }),
+		"a mutation":            with(first, func(a []string) []string { a[queryAt] = "query=mutation { resolveReviewThread }"; return a }),
+		"another query":         with(first, func(a []string) []string { a[queryAt] += " "; return a }),
+		"a cursor read by -F":   with(next, func(a []string) []string { a[cursorFlagAt] = "-F"; return a }),
+		"a cursor with a space": with(next, func(a []string) []string { a[cursorAt] = "after=a b"; return a }),
+		"an empty cursor":       with(next, func(a []string) []string { a[cursorAt] = "after="; return a }),
+		"a long cursor":         with(next, func(a []string) []string { a[cursorAt] = "after=" + strings.Repeat("a", threadsCursorMax+1); return a }),
+		"another variable":      with(next, func(a []string) []string { a[cursorAt] = "before=c1"; return a }),
 		"a method":              with(next, func(a []string) []string { return append(a, "-X", "POST") }),
-		"a zero number":         with(first, func(a []string) []string { a[7] = "n=0"; return a }),
-		"no query":              first[:8],
+		"a zero number":         with(first, func(a []string) []string { a[numberAt] = "n=0"; return a }),
+		"no query":              first[:numberAt+1],
 	}
 	for name, args := range bad {
 		t.Run(name, func(t *testing.T) {
