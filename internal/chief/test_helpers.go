@@ -244,18 +244,98 @@ var readOnlyCommands = map[string][][]string{
 }
 
 // issueNumberField is the one value `gh api graphql` may be given for the
-// number: -F reads it as a number.
+// number (an issue's or a PR's): -F reads it as a number.
 var issueNumberField = regexp.MustCompile(`^n=[1-9][0-9]{0,8}$`)
 
+// threadsCursorField is the form of the one value the thread read may pass
+// for the page cursor: printable ASCII without a space. Its length, which a
+// regular expression cannot bound at 1 KiB, is checked by isThreadsRead.
+var threadsCursorField = regexp.MustCompile(`^after=[!-~]+$`)
+
+// graphqlReadPrefix is the start every `gh api graphql` call chief makes
+// shares, up to the number field.
+var graphqlReadPrefix = []string{"api", "graphql", "-F", "owner={owner}", "-F", "repo={repo}", "-F"}
+
+// graphqlFixedArgs is how many arguments a call of graphqlArgs has.
+var graphqlFixedArgs = len(graphqlReadPrefix) + 3
+
+// isGraphQLRead reports whether args start with graphqlArgs's form for query:
+// the owner and repo fields, a number field, and query itself.
+func isGraphQLRead(args []string, query string) bool {
+	n := len(graphqlReadPrefix)
+	return len(args) >= graphqlFixedArgs &&
+		slices.Equal(args[:n], graphqlReadPrefix) &&
+		issueNumberField.MatchString(args[n]) &&
+		args[n+1] == "-f" && args[n+2] == "query="+query
+}
+
 // isIssueRead reports whether args are the one `gh api graphql` call chief
-// makes: the fixed question and the owner, repo, and number fields, and
-// nothing else. `gh api graphql` can also send a mutation and take any
-// method, so it is not a read-only prefix: only this exact shape passes.
+// makes about an issue: the fixed question and the owner, repo, and number
+// fields, and nothing else. `gh api graphql` can also send a mutation and
+// take any method, so it is not a read-only prefix: only this exact shape
+// passes.
 func isIssueRead(args []string) bool {
-	return len(args) == 10 &&
-		slices.Equal(args[:7], []string{"api", "graphql", "-F", "owner={owner}", "-F", "repo={repo}", "-F"}) &&
-		issueNumberField.MatchString(args[7]) &&
-		args[8] == "-f" && args[9] == "query="+issueQuery
+	return len(args) == graphqlFixedArgs && isGraphQLRead(args, issueQuery)
+}
+
+// isThreadsRead reports whether args are the thread read's `gh api graphql`
+// call: the fixed question, the owner, repo, and number fields, and, after
+// the first page, the cursor as a string (-f), and nothing else.
+func isThreadsRead(args []string) bool {
+	if !isGraphQLRead(args, threadsQuery) {
+		return false
+	}
+	cursor := args[graphqlFixedArgs:]
+	switch len(cursor) {
+	case 0:
+		return true
+	case len([]string{"-f", "after="}):
+		return cursor[0] == "-f" && threadsCursorField.MatchString(cursor[1]) && len(cursor[1]) <= len("after=")+threadsCursorMax
+	default:
+		return false
+	}
+}
+
+// commitArg is the form of a commit ID argument of a fixprroute read.
+var commitArg = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
+// blobArg is the object argument of fixprroute's cat-file: a commit ID with
+// a path, or a blob ID.
+var blobArg = regexp.MustCompile(`^[0-9a-f]{40}(:[^\x00]+)?$`)
+
+// prURLArg is the PR URL fixprroute searches the plans for.
+var prURLArg = regexp.MustCompile(`^https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/pull/[1-9][0-9]*$`)
+
+// The fixed parts of fixprroute's diff and grep. Both commands can start
+// another program (an external diff, a text conversion, a pager), so only
+// these exact forms pass, never a prefix.
+var (
+	fixprrouteDiff = []string{"diff", "--name-status", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-relative", "--ignore-submodules=none", "-O/dev/null"}
+	fixprrouteGrep = []string{"grep", "-F", "-l", "-z", "--full-name", "--no-color", "--no-textconv", "--no-recurse-submodules", "-e"}
+)
+
+// fixprroutePlanPathspec is the pathspec of the plans fixprroute searches.
+const fixprroutePlanPathspec = ":(top,glob)docs/tasks/*/03_implementation_plan.md"
+
+// isFixprrouteRead reports whether args (after the hardening options) are
+// one of the git reads fixprroute makes through fixprGit that no read-only
+// prefix covers, in its exact form, or the worktree's index-flag read.
+// rev-parse and ls-tree are covered by readOnlyCommands.
+func isFixprrouteRead(args []string) bool {
+	switch {
+	case len(args) == 3 && args[0] == "cat-file" && args[1] == "blob":
+		return blobArg.MatchString(args[2])
+	case len(args) == 4 && args[0] == "merge-base" && args[1] == "--all":
+		return commitArg.MatchString(args[2]) && commitArg.MatchString(args[3])
+	case len(args) == len(fixprrouteDiff)+3 && slices.Equal(args[:len(fixprrouteDiff)], fixprrouteDiff):
+		rest := args[len(fixprrouteDiff):]
+		return commitArg.MatchString(rest[0]) && commitArg.MatchString(rest[1]) && rest[2] == "--"
+	case len(args) == len(fixprrouteGrep)+4 && slices.Equal(args[:len(fixprrouteGrep)], fixprrouteGrep):
+		rest := args[len(fixprrouteGrep):]
+		return prURLArg.MatchString(rest[0]) && commitArg.MatchString(rest[1]) && rest[2] == "--" && rest[3] == fixprroutePlanPathspec
+	default:
+		return slices.Equal(args, []string{"ls-files", "-v", "-z"})
+	}
 }
 
 // recorder is a RunnerFactory that starts no process: it records each
@@ -529,7 +609,10 @@ func (rr recordingRunner) Run(ctx context.Context, name string, args ...string) 
 }
 
 func isReadOnly(c recordedCall) bool {
-	if c.name == ghProgram && isIssueRead(c.args) {
+	if c.name == ghProgram && (isIssueRead(c.args) || isThreadsRead(c.args)) {
+		return true
+	}
+	if c.name == gitProgram && isFixprrouteRead(c.args) {
 		return true
 	}
 	// git grep can open files in a pager program, so only the one search the

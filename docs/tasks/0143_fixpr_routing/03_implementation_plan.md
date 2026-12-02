@@ -207,7 +207,7 @@
 
 設計書 §3.4〜§3.8・§3.10・§3.11 に従い、リスクの高い 3 つの関心事を分離して段階的に実装する。PR-3 がマージされた後に着手する。まず GraphQL によるスレッド状態の読み取りと `GitRunner` を独立して入れ（PR-4）、次に作業中のコマンドの表示側/条件側の読み分けを独立して入れ（PR-5）、最後に `_context.md` の 12 行拡張・`detail`/`send --command fixpr`・プロトコル番号引き上げ・文書更新を一括で切り替える（PR-6）。
 
-- [ ] **ステップ 3-1: スレッド状態の読み取り（`internal/chief/threads.go`）と `GitRunner` 実装**
+- [x] **ステップ 3-1: スレッド状態の読み取り（`internal/chief/threads.go`）と `GitRunner` 実装**
   - `internal/chief/threads.go`（新規）に設計書 §3.5 のスレッド状態の読み取りを実装する（AC-26〜AC-29）。
     - GraphQL 問い合わせは `reviewThreads(first: 100, after: $after)` の `nodes { isResolved }` と `pageInfo { hasNextPage endCursor }` のみとし、カーソルは `-f` で渡す（印字可能 ASCII・空白なし・1 KiB 以下に限定）。
     - 応答は `strictjson` の `CollectOnly` で厳格に検証する（1 ページ 64 KiB・`nodes` 100 件を上限とし、`errors`・null の `pullRequest`・重複・欠落・型違い・不正 UTF-8・対のないサロゲートを拒否）。

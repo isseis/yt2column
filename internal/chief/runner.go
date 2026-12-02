@@ -71,6 +71,9 @@ var ghTargetVariables = []string{"GH_REPO", "GH_HOST"}
 // would depend on chief's own working directory.
 var errRelativeDir = errors.New("command directory is not absolute")
 
+// errNoOutputCap reports a capped git call without a positive cap.
+var errNoOutputCap = errors.New("no output cap")
+
 // herdr runs herdr with args and returns its standard output.
 func (c Commands) herdr(ctx context.Context, args ...string) ([]byte, error) {
 	return c.herdrLimit(ctx, herdrTimeout, args...)
@@ -94,11 +97,22 @@ func (c Commands) git(ctx context.Context, dir string, args ...string) ([]byte, 
 
 // gitLimit is git with a time limit of its own.
 func (c Commands) gitLimit(ctx context.Context, limit time.Duration, dir string, args ...string) ([]byte, error) {
+	return c.gitCapped(ctx, limit, commandMaxOutput, dir, args...)
+}
+
+// gitCapped is git with a time limit and an output cap of its own, for a
+// caller that sets the cap of each read (fixprGit). Contract: the same as
+// git's, and each of standard output and standard error is capped at
+// maxOutput, which must be positive (a zero cap would mean no cap).
+func (c Commands) gitCapped(ctx context.Context, limit time.Duration, maxOutput int, dir string, args ...string) ([]byte, error) {
 	if !filepath.IsAbs(dir) {
 		return nil, fmt.Errorf("git in %q: %w", dir, errRelativeDir)
 	}
+	if maxOutput <= 0 {
+		return nil, fmt.Errorf("git in %q: %w", dir, errNoOutputCap)
+	}
 	full := append(cmdrunner.GitHardening(), args...)
-	return c.run(ctx, limit, dir, cmdrunner.GitEnv(c.environ), gitProgram, full)
+	return c.runCapped(ctx, limit, maxOutput, dir, cmdrunner.GitEnv(c.environ), gitProgram, full)
 }
 
 // gh runs gh in dir and returns its standard output. Contract: gh never runs
@@ -116,10 +130,14 @@ func (c Commands) gh(ctx context.Context, dir string, args ...string) ([]byte, e
 }
 
 func (c Commands) run(ctx context.Context, limit time.Duration, dir string, env []string, name string, args []string) ([]byte, error) {
+	return c.runCapped(ctx, limit, commandMaxOutput, dir, env, name, args)
+}
+
+func (c Commands) runCapped(ctx context.Context, limit time.Duration, maxOutput int, dir string, env []string, name string, args []string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	runner := c.newRunner(cmdrunner.Options{
-		MaxOutput: commandMaxOutput,
+		MaxOutput: maxOutput,
 		WaitDelay: commandWaitDelay,
 		Dir:       dir,
 		Env:       env,
