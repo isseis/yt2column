@@ -85,7 +85,7 @@
 | H-02（抽象操作を足すか、`shell-run` を広げるか） | 11 番目の操作 `long-run` を足す（「設計の際に決めたこと」、3.2 節）。ほかのコマンド（`/runplan` の `make test` など）への適用は、本タスクでは行わない（9 章） |
 | H-03（出力の受け取り方） | `long-run` は、実行ごとに `mktemp -d` で作業ツリーの外（セッションのスクラッチパッド）に新しいディレクトリを作り、コマンドの行に、標準出力・標準エラー・終了コードをそのディレクトリのファイルに書く部分を足す。結果はそのディレクトリのファイルからだけ読み、前の実行のファイルを読まない（3.2 節） |
 | H-04（止められたことの見分け方と最終報告の文面） | 見分け方は `long-run` の結果の 3 つの種類で宣言し、種類を決める順を契約に定める（3.2 節）。ハーネスごとの違いはアダプタが吸収する（3.4 節）。最終報告の要素は 4 章に定める。ガイドの示す先の節の番号と見出しと、停止の名前の英語の文言は、実装計画で決める。Phase 4.5 の `git commit` は、上の「設計の際に決めたこと」のとおり `/fixpr` の報告で示す。`interrupted` の後に commit の有無を比べることはしない |
-| H-05（呼び出し箇所のガードテストと検証の方法） | `fixpr.md` の Phase 4 には、今と同じ `fixprguard finish ...` の行が残り、`TestFixprguardCallSites`（`cmd/yt2column/fixpr_docs_test.go:255-289`）がそのまま確かめる。AC-05 は記録した差分の読み取り（`diff`）、AC-10 は本書の記録の読み取り、ほかの手順の文言は PR レビュー（`manual`）で確かめる。`long-run` の種類の決め方は、実装の後に各ハーネスで `sleep` を使って実際に確かめる（7 章） |
+| H-05（呼び出し箇所のガードテストと検証の方法） | `fixpr.md` の Phase 4 には、今と同じ `fixprguard finish ...` の行が残り、`TestFixprguardCallSites`（`internal/devguard/fixpr_docs_test.go:245-277`）がそのまま確かめる。AC-05 は記録した差分の読み取り（`diff`）、AC-10 は本書の記録の読み取り、ほかの手順の文言は PR レビュー（`manual`）で確かめる。`long-run` の種類の決め方は、実装の後に各ハーネスで `sleep` を使って実際に確かめる（7 章） |
 | H-06（待つ間の表示と入力、`chief` の見え方） | 待ち始めに、実行中のコマンド、実行ごとのディレクトリ、終わるまで作業ツリーに触れずセッションを終えずほかのコマンドを打たないことを利用者に示す。待つ間の利用者の入力には、待っていることを答えるだけで、ほかの操作をしない（3.2 節）。Herdr の表示は 1.2 節に記録し、`chief_guide.md` に注意を書き、`chief` の対応は別の issue にする（「設計の際に決めたこと」） |
 | H-07（Phase 4.5 の 30 分の上限の掛け方） | `local-cli-review.md` の任意の入力 LONG_RUN_CAP で、コマンドごと・ターゲットごとに 30 分を掛ける（3.3 節）。止め方は `long-run` の上限（CAP）で、アダプタがハーネスの手段に対応させる（3.4 節）。`timeout` などのコマンドで包む方法は採らない。要件書 4.4 節は macOS と Linux の両方で動くことを求めるが、macOS の標準の環境には `timeout` のコマンドがない（本書を書いたセッションで `command -v timeout` が何も返さないことを確かめた）。ハーネスには、どれも上限を掛ける手段がある |
 
@@ -330,10 +330,10 @@ GUARD と同じ形の任意の入力として、次を足す。
 
 ### 3.5. 既存のテストとの関係
 
-- `TestFixprguardCallSites`（`cmd/yt2column/fixpr_docs_test.go:255-289`）は、Phase 4 に `fixprguard finish ` が、Phase 4.5 に `fixprguard check `・`fixprguard push-review ` があることを確かめる。本設計は呼び出しの行を変えず、振り分けを足すのは `long-run` なので（3.2 節の規則 1）、そのまま通る。
-- `local-cli-review.md` の GUARD の配線を確かめるテスト（`fixpr_docs_test.go:875-895`）は、入力の一覧に `**GUARD**` があることと、steps 1・5・6・7 が GUARD を実行することを確かめる。LONG_RUN_CAP を足しても GUARD の文は変えないので、そのまま通る。
-- `TestRemovedCommandLiterals`（`fixpr_docs_test.go:830-848`）は、`fixpr.md` に `git commit -m` などの書き方がないことを確かめる。4 項の README の同期の commit を `long-run` で実行すると書くときも、この書き方を使わない。
-- `cmd/yt2column/skills_docs_test.go:199-245` は、Antigravity のスキルの入口が `harness.md` と `harness-antigravity.md` を指すことを確かめる。ファイルの名前は変えないので、そのまま通る。
+- `TestFixprguardCallSites`（`internal/devguard/fixpr_docs_test.go:245-277`）は、Phase 4 に `fixprguard finish ` が、Phase 4.5 に `fixprguard check `・`fixprguard push-review ` があることを確かめる。本設計は呼び出しの行を変えず、振り分けを足すのは `long-run` なので（3.2 節の規則 1）、そのまま通る。
+- `local-cli-review.md` の GUARD の配線を確かめるテスト（`internal/devguard/fixpr_docs_test.go:843-866`の `TestLocalReviewGuard`）は、入力の一覧に `**GUARD**` があることと、steps 1・5・6・7 が GUARD を実行することを確かめる。LONG_RUN_CAP を足しても GUARD の文は変えないので、そのまま通る。
+- `TestRemovedCommandLiterals`（`internal/devguard/fixpr_docs_test.go:818-836`）は、`fixpr.md` に `git commit -m` などの書き方がないことを確かめる。4 項の README の同期の commit を `long-run` で実行すると書くときも、この書き方を使わない。
+- `internal/devguard/skills_docs_test.go:201-256`（`TestSkillsMatchCommands`） は、Antigravity のスキルの入口が `harness.md` と `harness-antigravity.md` を指すことを確かめる。ファイルの名前は変えないので、そのまま通る。
 - 抽象操作の数（10）を確かめるテストはない（`*_test.go` を `harness.md`・`Abstract Operation` で検索して確かめた。当たるのは `skills_docs_test.go` のパスの参照だけである）。
 
 ## 4. エラーハンドリング設計
