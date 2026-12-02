@@ -1,10 +1,12 @@
 // Package decide implements the deterministic decision subcommands run from
 // the resolved origin/main commit by .claude/commands/_lib/decide-launcher.sh.
 //
-// Each subcommand preserves the exact argument, stdout, stderr-prefix, and
-// exit-status contract of the shell script it replaces, operates on raw bytes,
-// never reads os.Environ or standard input, writes no files, and connects to
-// no network.
+// Three subcommands (high-review, review-records, adr-candidates) moved shell
+// scripts into Go: each preserves the exact argument, stdout, stderr-prefix,
+// and exit-status contract of the script it replaces. fixpr-route is a new
+// decision with no script before it; its contract is the comment at the top
+// of fixpr_route.go. Every subcommand operates on raw bytes, never reads
+// os.Environ or standard input, writes no files, and connects to no network.
 package decide
 
 import (
@@ -67,6 +69,8 @@ func runWithErr(ctx context.Context, inv Invocation) (int, error) {
 		return runADRCandidates(ctx, inv, inv.Args[1:])
 	case "review-records":
 		return runReviewRecords(ctx, inv, inv.Args[1:])
+	case "fixpr-route":
+		return runFixprRoute(ctx, inv, inv.Args[1:])
 	default:
 		err := fmt.Errorf("%w: unknown subcommand %q", errUsage, inv.Args[0])
 		_, _ = fmt.Fprintf(inv.Stderr, "decide: unknown subcommand %q\n", inv.Args[0])

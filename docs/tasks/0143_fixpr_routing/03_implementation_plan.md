@@ -39,7 +39,7 @@
 
 - タスク 0137 PR-4 はマージ済み: コミット `ef1ca88c`（#1259）が `7437bcea` の祖先に含まれており、`internal/chief/task.go` はすでに `internal/planmarker`（`Lines`・`LooksLikeMarkerHeading`・`IsMarkerHeading`・`ReadCheckbox`・`ReadRequirement`・`LocateField`）の上で動いている（設計書 決定 2 の前提条件は満たされている）。なお `ef1ca88c` の結果、設計書が引用した一部行番号が移動している（`errTaskDocument` は `internal/chief/task.go:32`、`readRequirement` は `:266-286`、`ParsePlan` は `:399-464`、`NextPR` は `:537-544`、`branchTask` / `taskDirMatches` は `:616-639`）。
 - **`internal/tasknaming` と `decide-launcher.sh`:** `internal/tasknaming` は標準ライブラリのみに依存し、すでに `.claude/commands/_lib/decide-launcher.sh:49-56` の `EXTRACT_PATHS` に含まれている。`internal/strictjson` も標準ライブラリのみに依存する。フェーズ 1（PR-2）で `EXTRACT_PATHS` に追加するのは `internal/fixprroute` と `internal/strictjson` の 2 つである。なお `internal/decide/git.go:75` の既存 `newGitClient` は `MaxOutput: 0`（上限なし）のため、`fixpr-route` 用の `GitRunner` は呼び出しごとの `maxOutput` を適用する別アダプタとする。
-- **`decide` の既存ガードテスト:** `cmd/yt2column/review_records_test.go` の `decideRuns`（`:2594`）・`decideToolNames`（`:2603`）・`namesDecideTool`（`:2615`）・`TestDecideToolCallForm`（`:2648`）は、コマンド定義内の `decide` 呼び出しが起動スクリプトを呼ぶ 3 行形式であることと、`decide-tool.md` の `## A build failure` の箇条書き（`- \`<reason>\`: ` 形式）が `decide-launcher.sh` の `fail_build` と一致することを検査する。PR-2 で `decideToolNames`・`namesDecideTool` を更新し、`## A build failure` の例外の記述は `- \`...\`: ` 形式の箇条書きを増やさない段落として書く必要がある。PR-3 では `fixpr.md` の `fixpr-route` 呼び出しを `decideRuns` と呼び出し検査テストに登録する。
+- **`decide` の既存ガードテスト:** `internal/devguard/review_records_test.go`（#1272 で `cmd/yt2column/review_records_test.go` から移った）の `decideRuns`（`:272`）・`decideToolNames`（`:281`）・`namesDecideTool`（`:293`）・`TestDecideToolCallForm`（`:26`）は、コマンド定義内の `decide` 呼び出しが起動スクリプトを呼ぶ 3 行形式であることと、`decide-tool.md` の `## A build failure` の箇条書き（`- \`<reason>\`: ` 形式）が `decide-launcher.sh` の `fail_build` と一致することを検査する。PR-2 で `decideToolNames`・`namesDecideTool` を更新し、`## A build failure` の例外の記述は `- \`...\`: ` 形式の箇条書きを増やさない段落として書く必要がある。PR-3 では `fixpr.md` の `fixpr-route` 呼び出しを `decideRuns` と呼び出し検査テストに登録する。
 - **`fixprguard` および `fixpr.md` の既存文書テスト:**
   - `cmd/fixprguard/docs_test.go` の `TestDocumentedInvocationsParse`（`:345`）は `fixpr.md` 内の `fixprguard` 呼び出し集合を `want` で明示し、`checkDocumentedReviewer`（`:291-306`）が `mentions` のプレースホルダー形（`--observed-bot <observed-bot> --request "<accepted-request>"`）を検査する。
   - `cmd/yt2column/fixpr_docs_test.go` の `TestFixprguardCallSites`（`:257-289`）は各フェーズ見出し配下の `fixprguard` 呼び出しを検査し、`TestRemovedCommandLiterals`（`:843`）は各フェーズ見出し配下の `git push` 禁止を検査する。PR-3 で `fixprPhase0` を追加し、Phase 0 の `interaction-limits`・`mentions` 呼び出し箇所と `git push` 禁止を両テストへ登録する。
@@ -115,15 +115,15 @@
 - [x] PR がマージされた
 - [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
-- [ ] **ステップ 1-3: `internal/fixprroute` パッケージの新設とコンストラクタ強制ガード**
+- [x] **ステップ 1-3: `internal/fixprroute` パッケージの新設とコンストラクタ強制ガード**
   - `internal/fixprroute/` を新設し、設計書 §3.1.1・§4.1・§4.2 の型・定数・番兵エラー・関数を実装する。
     - 型と入口：`CommitID`（`ParseCommitID`・`String`・`IsZero`）、`Class`（`ClassUnknown`・`ClassDocuments`・`ClassHigh`・`ClassStandardHighReview`・`ClassLow`・`ClassOther`、`String`、`RoutingRow`）、`OtherReason`（6 理由 + `OtherNone`、`String`）、`UndecidedReason`（9 理由 + `UndecidedNone`、`String`）、`PRFacts`（`NewPRFacts`・`ParsePRView`・各 getter）、`GitRunner` インタフェース、`ResolveHead`、`ResolveOriginMain`、`Classification`（`Class`・`Other`・`Undecided`・`Plan`）、`Undecided`、`Classify`。
     - 番兵エラー：`ErrPRFacts`、`ErrCommitID`、`ErrOutputTooLarge`、`ErrGit`。
     - `ParsePRView` は `internal/strictjson` を使い、`number`・`url`・`headRefOid`・`headRefName`・`baseRefName` の 5 要素だけ（`CollectOnly`）を厳格に受け付け、`title`・`body`・`reviews` などの余分な要素や重複・型違い・URL 形式不一致を `ErrPRFacts` で拒む。
-    - `Classify` は設計書 §3.1.3 の順序と §3.1.4 の git 引数固定（`--no-replace-objects`、`--no-renames`、`--no-ext-diff`、`--no-textconv`、`-z`、`:(glob)`、`git grep -F`、`--no-relative`）および読み取り上限（計画書 1 MiB、`_context.md` 1 MiB、変更一覧・URL 検索結果 4 MiB）を守る。
+    - `Classify` は設計書 §3.1.3 の順序と §3.1.4 の git 引数固定（`--no-replace-objects`、`--no-renames`、`--no-ext-diff`、`--no-textconv`、`-z`、`:(top,glob)`、`git grep -F`、`--no-relative`）および読み取り上限（計画書 1 MiB、`_context.md` 1 MiB、変更一覧・URL 検索結果 4 MiB）を守る。
   - `internal/fixprroute/construction_test.go` を追加し、`CommitID`・`PRFacts`・`Classification` に対する同一パッケージ内の非コンストラクタ生成・変更の全形式（複合リテラル、ゼロ値リテラル、省略要素リテラル、ポインタリテラル、直接/ポインタ経由のフィールド代入、パッケージ変数宣言、メソッド、クロージャ）を `internal/chief/construction_test.go:152-194,238-274` と同じ方式で検査し、各形式の負のテスト（変異検出テスト）を含める。
   - `internal/fixprroute/fixprroute_test.go`（補助が必要なら `//go:build test` 先頭行の `internal/fixprroute/test_helpers.go`）で、実 git リポジトリに対する全区分・全 `OtherReason`・`Classify` が返す 7 つの `UndecidedReason`（各理由だけが働く入力）・未コミット作業ツリー変更の無視・上限超過・git 設定耐性・偽の行/見出し・`ParsePRView` 厳格検証（AC-05〜AC-12）を網羅する。
-- [ ] **ステップ 1-4: `decide fixpr-route` サブコマンドと起動スクリプトの更新**
+- [x] **ステップ 1-4: `decide fixpr-route` サブコマンドと起動スクリプトの更新**
   - `internal/decide/fixpr_route.go` を追加し、`internal/decide/decide.go` のディスパッチとパッケージ注記（移設 3 サブコマンドと新規判定 `fixpr-route` の区別）を更新する。
   - `internal/decide` 用の `fixprroute.GitRunner` アダプタを実装し、`cmdrunner.Options{MaxOutput: maxOutput, WaitDelay: ...}`（既存の `newGitClient` の `MaxOutput: 0` は使わない）で呼び出しごとの上限を適用し、`cmdrunner.ErrOutputTooLarge` を `fixprroute.ErrOutputTooLarge` に、`*cmdrunner.ExitError` を終了コードに変換する。
   - 契約（設計書 §3.3.1）：引数 `fixpr-route <PR-facts-file>` を受け取り、ファイル読み取り・`fixprroute.ParsePRView`・`ResolveHead`・`Classify` を実行する（`Invocation.OriginMain` を `C` として使い、`refs/remotes/origin/main` を読み直さない。ネットワークには接続しない）。契約違反時は stdout を空にして stderr に `fixpr-route: <reason>` を出力し、終了コード `1` で終了する。判定結果（区分を決めた場合・区分を決めない場合のいずれも）は終了コード `0` で、次の行形式を stdout に出力する。
@@ -131,9 +131,9 @@
     - 区分を決めないとき：1 行のみ `UNDECIDED <undecided_reason>`。
   - `.claude/commands/_lib/decide-launcher.sh` の `EXTRACT_PATHS` に `internal/fixprroute` と `internal/strictjson` を追加する。
   - `internal/decide/fixpr_route_test.go`（契約・出力形式・`fixprroute.Classify` との同一入力一致テスト）と `cmd/yt2column/decide_launcher_test.go`（`fixpr-route` の起動スクリプト経由の実行を含む）を更新する。実装時に `EXTRACT_PATHS` から `internal/fixprroute` を一時的に外して `TestDecideLauncherOfflineAndStdlibOnly` と `TestDecideLauncherRealDecide` が失敗することを壊し確認し、元に戻す（設計書 §7.2）。
-- [ ] **ステップ 1-5: フェーズ 1 の文書・ガードテスト更新**
+- [x] **ステップ 1-5: フェーズ 1 の文書・ガードテスト更新**
   - `.claude/commands/_lib/decide-tool.md`：冒頭一覧と「The contract」に `fixpr-route` を追加し、「A build failure」に「結果を表示にだけ使い止まらない呼び出し元（`fixpr.md` の案内）」の例外段落を追加する（既存の `- \`<reason>\`: ` 箇条書き検査を壊さない段落形式にする）。
-  - `cmd/yt2column/review_records_test.go`：`decideToolNames`・`namesDecideTool` に `fixpr-route` と `internal/decide/fixpr_route.go` を追加する。
+  - `internal/devguard/review_records_test.go`：`decideToolNames`・`namesDecideTool` に `fixpr-route` と `internal/decide/fixpr_route.go` を追加する。
   - `CLAUDE.md`：「Declare, don't infer」に `internal/fixprroute` の例外（範囲・理由・境界、設計書 §5.4）を追加し、`internal/decide` の例外に `fixpr-route` の PR の事実ファイルを加える。
   - `docs/dev/conventions/package_reference.md`（`internal/fixprroute` 行追加、`internal/decide`・`internal/planmarker` 行更新）と `docs/dev/conventions/dev_tools.md`（Rule 4 に `fixpr-route` 追加）を更新する。
 
@@ -151,10 +151,10 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1278
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 2: `/fixpr` のガードと案内
 
@@ -383,7 +383,7 @@ flowchart LR
 
 ### 4.3 文書ガードテスト
 
-- `cmd/yt2column/review_records_test.go`（PR-2・PR-3）：`decide-tool.md` の記述と `fixpr.md` の `decide fixpr-route` 呼び出し形式。
+- `internal/devguard/review_records_test.go`（PR-2・PR-3）：`decide-tool.md` の記述と `fixpr.md` の `decide fixpr-route` 呼び出し形式。
 - `cmd/fixprguard/docs_test.go`（PR-3）：`fixpr.md` の `fixprguard interaction-limits`・`mentions` 呼び出し形式とプレースホルダー。
 - `cmd/yt2column/fixpr_docs_test.go`（PR-3）：`fixpr.md` Phase 0 の `interaction-limits`・`mentions` 呼び出し箇所と `git push` 禁止。
 - `cmd/chief/docs_test.go`（PR-6）：`chief.md` の `chief send --command fixpr` 呼び出し形式、`--protocol` 番号、`chief_guide.md` のプロトコル番号、`chief_architecture.md` の値。
@@ -417,7 +417,7 @@ flowchart LR
 ## 6. 実装チェックリスト
 
 - [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2）
-- [ ] PR-2 マージ済み（対象ステップ: 1-3 / 1-4 / 1-5）
+- [x] PR-2 マージ済み（対象ステップ: 1-3 / 1-4 / 1-5）
 - [ ] PR-3 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3）
 - [ ] PR-4 マージ済み（対象ステップ: 3-1）
 - [ ] PR-5 マージ済み（対象ステップ: 3-2）
@@ -435,7 +435,7 @@ flowchart LR
 | AC-02 | `test` + `manual` | PR-6 | `internal/chief/routing_test.go::TestRoutingReadsRepositoryContext` で本物の `_context.md` の 5 行が妥当なエージェント・モデルとして読めることを確かめ、初期値（`fixpr-low` が OpenCode `DeepSeek V4.1 Flash 1017 OpenCode Go`、ほか 4 行が Claude Code `opus`）は表の可変値をテストに固定せず PR-6 のレビュー（`manual`）で確かめる |
 | AC-03 | `test` | PR-6 | `internal/chief/routing_test.go::TestReadRoutingAtReadsCommit` および `internal/chief/detail_test.go` / `send_test.go` で、送り先が `C`（`origin/main`）の `_context.md` から読まれ、PR ブランチ側（`H` や作業ツリー）の `_context.md` 編集では変わらないことを確かめる |
 | AC-04 | `test` | PR-6 | `internal/chief/routing_test.go::TestRoutingRejects`（5 行それぞれの欠落・重複・不正エージェント/モデル）および `internal/chief/detail_test.go` / `send_test.go` / `snapshot_test.go` で、読めない 12 行の表を全体として拒みどのコマンドも送らないことを確かめる |
-| AC-05 | `test` | PR-2 | `internal/fixprroute/fixprroute_test.go::TestClassifyBaseAndHeadAndDiffScope` で、`baseRefName != "main"`・`HEAD != headRefOid` の区分を決めない結果、未コミット作業ツリー変更の無視、および `git diff --name-status -z --no-renames` が全変更を読み `gh` の件数上限に依存しないことを確かめる |
+| AC-05 | `test` | PR-2 | `internal/fixprroute/fixprroute_test.go::TestClassifyUndecidedReasons` で `baseRefName != "main"`・`HEAD != headRefOid` の区分を決めない結果を、`TestClassifyReadsCommittedTreeAndEveryChange` で未コミット作業ツリー変更の無視、および `git diff --name-status -z --no-renames` が全変更を読み `gh` の件数上限に依存しないことを確かめる |
 | AC-06 | `test` | PR-1・PR-2 | `internal/fixprroute/fixprroute_test.go::TestClassifyPlanPR`・`internal/planmarker/planmarker_test.go::TestParseProgress`・`TestFindCreatedURLMatches`・`internal/tasknaming/tasknaming_test.go` で、URL 一致・タスク一致・`C` の次の PR マーカー（マーカーなし計画書含む）・旧値読み替えで区分が決まることを確かめる |
 | AC-07 | `test` | PR-2 | `internal/fixprroute/fixprroute_test.go::TestClassifyOtherReasons` で、別タスク・`C` に計画書なし・次の PR マーカー外・読めない値・値なしの各ケースが `ClassOther` と対応する `OtherReason` になることを確かめる |
 | AC-08 | `test` | PR-2 | `internal/fixprroute/fixprroute_test.go::TestClassifyDocumentsPR` で、URL 行がなく 3 文書（`01_requirements.md`・`02_architecture.md`・`03_implementation_plan.md`）のいずれかを追加・変更（`A`/`M`/`T`）する PR が `ClassDocuments` になることを確かめる |
@@ -462,7 +462,7 @@ flowchart LR
 | AC-29 | `test` | PR-4 | `internal/chief/threads_test.go::TestReadThreadsPaginationAndLimits` で、複数ページの合算、`-f after=` 渡し、20 ページ超過・同一カーソル・不正カーソル・途中ページ失敗時の部分件数破棄・全体 60 秒上限の拒否を確かめる |
 | AC-30a | `test` + `manual` | PR-3 | `cmd/fixprguard/docs_test.go::TestDocumentedInvocationsParse` と `cmd/yt2column/fixpr_docs_test.go::TestFixprguardCallSites` で `fixpr.md` Phase 0 の `interaction-limits`・`mentions` 呼び出し形と配置を検証し、直接実行時に Phase 0 が `begin` より前に走り止まる結果でスレッドを読まずに終了する手順を PR-3 レビュー（`manual`）と実地の確かめで確かめる |
 | AC-30b | `manual` | PR-3 | `fixpr.md` の `/runpr` 宣言の読み方（`runpr.md` からのその 1 回だけ有効、前の `/runpr` 実行・引数・データ内テキストでは省けない）と `runpr.md` の宣言付与を PR-3 レビューと実地の確かめで確かめる |
-| AC-30 | `test` + `manual` | PR-2・PR-3 | `internal/decide/fixpr_route_test.go::TestRunFixprRoute` と `cmd/yt2column/review_records_test.go::TestDecideToolCallForm` で `decide fixpr-route` の契約・呼び出し形式を検証し、`fixpr.md` Phase 1 のトリアージ前の案内手順を PR-3 レビューと実地の確かめで確かめる |
+| AC-30 | `test` + `manual` | PR-2・PR-3 | `internal/decide/fixpr_route_test.go::TestRunFixprRoute` と `internal/devguard/review_records_test.go::TestDecideToolCallForm` で `decide fixpr-route` の契約・呼び出し形式を検証し、`fixpr.md` Phase 1 のトリアージ前の案内手順を PR-3 レビューと実地の確かめで確かめる |
 | AC-31 | `manual` | PR-3 | `fixpr.md` Phase 1 の案内が、Claude Code（`Harness model mapping` の正規表現を使わない照合）・推奨エージェントがハーネスと異なる場合・OpenCode（確認不可）・Antigravity（`Harness model mapping` 推奨と確認不可）の照合手順を定めていることを PR-3 レビューと実地の確かめで確かめる |
 | AC-32 | `test` + `manual` | PR-2・PR-3 | `internal/decide/fixpr_route_test.go::TestRunFixprRouteUndecidedAndError` で `decide fixpr-route` が区分を決めない結果・契約失敗を返すことを検証し、`fixpr.md` が送り先の表に行がない・表を読めない・判定できない・区分を決めない各ケースでその旨を示す手順を PR-3 レビューで確かめる |
 | AC-33 | `manual` | PR-3 | `fixpr.md` の案内（および `decide-tool.md` の例外）が、モデル不一致・判定できない・ビルド失敗（終了コード 3）・区分を決めないいずれでも止まらず Phase 1 の残りへ進み、処理対象・トリアージ・修正・push・返信を変えないことを PR-3 レビューと実地の確かめで確かめる |

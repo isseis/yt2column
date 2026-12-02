@@ -281,10 +281,10 @@ var decideRuns = []string{
 var decideToolNames = []string{
 	"decide", "<launcher>", "_lib/decide-launcher.sh", ".claude/commands/_lib/decide-launcher.sh",
 	"cmd/decide", "internal/decide", "internal/decide/review_records.go",
-	"internal/decide/high_review.go", "internal/decide/adr_candidates.go",
+	"internal/decide/high_review.go", "internal/decide/adr_candidates.go", "internal/decide/fixpr_route.go",
 	"${TMPDIR:-/tmp}/decide-launcher-cache-<uid>", "${TMPDIR:-/tmp}/decide-launcher-cache-<uid>/<command-run>",
 	"decide-launcher: build failed: <reason>",
-	"review-records", "high-review", "adr-candidates",
+	"review-records", "high-review", "adr-candidates", "fixpr-route",
 }
 
 // namesDecideTool reports whether code names the decision tool: its
@@ -301,7 +301,7 @@ func namesDecideTool(code string) bool {
 		return true
 	}
 	return slices.ContainsFunc(words, func(w string) bool {
-		return w == "review-records" || w == "high-review" || w == "adr-candidates"
+		return w == "review-records" || w == "high-review" || w == "adr-candidates" || w == "fixpr-route"
 	})
 }
 

@@ -807,7 +807,9 @@ its security rules in `docs/dev/security.md` §8.
   old-value table and the "Harness model mapping" table of `_context.md`,
   the output of the git commands the subcommands run (`rev-list`,
   `diff-tree`, `ls-files`, `ls-tree`, `cat-file`, and the like), the paths
-  `/fixpr` writes into the argument files, and the names of the ADR files;
+  `/fixpr` writes into the argument files, the PR facts file of
+  `fixpr-route` (read by `internal/fixprroute`'s `ParsePRView`), and the
+  names of the ADR files;
   this is the only place their content selects behavior, and a procedure
   receives only the subcommand's output. Reason: these are values agents,
   git, and humans write, external values the tool cannot express in a type,
@@ -815,6 +817,33 @@ its security rules in `docs/dev/security.md` §8.
   tool does not accept is a failure of the tool or the safe-side result its
   contract defines (the comment at the top of each subcommand's source),
   compared as bytes and never repaired.
+  Exception: `internal/fixprroute` chooses behavior by inspecting the
+  content of a PR's diff, of implementation plans, of git's output, and of
+  the PR's head branch name, to decide the routing class `/fixpr`'s
+  guidance and the chief tool use. Scope: the paths and states of the PR's
+  diff (whether a path is one of the three task document names directly
+  under `docs/tasks/<task-dir>/`, and whether its state is `A`, `M`, or
+  `T`); the lines of the plans of the head commit and of the resolved
+  `origin/main` commit (code fences, the PR marker headings and their
+  numbers, and the `PR を作成した` checkboxes with the PR URL in them); the
+  output of `git grep`, `git ls-tree`, `git merge-base`, `git diff`, and
+  `git rev-parse`; and the head branch name in the form of
+  `internal/tasknaming`. This is the only place their content selects the
+  class: the `GitRunner` implementations of the chief tool and of the
+  decision tool do not read git's output, the reading that matches a plan's
+  text is `internal/planmarker`'s, and `internal/fixprroute` holds no
+  Japanese literal. Reason: the diff, the plans, and git's output are
+  values written by whoever can write to the branch and by git, external
+  values the package cannot express in a type, and deciding the class is
+  reading them. Boundary: the implementation model requirement is read
+  only from the `origin/main` commit, never from the head commit, whose
+  line counts only when it binds to the `origin/main` plan's next uncreated
+  PR marker; a plan that is not read in the fixed form, two or more lines,
+  a `HEAD` that is not the PR's head, a merge base that is not one commit,
+  and a read past its cap decide no class instead of a guess; the PR's
+  title, description, and thread bodies are never read; and the result is
+  only the class and reason types and, for a bound line, the plan's path,
+  its target, and the reading of `origin/main`'s requirement.
 - **Enforce invariants with the type, not with convention**: if a value must pass
   validation before use (e.g. a video ID), make the compiler the thing that
   guarantees it — unexported fields plus a mandatory constructor — rather than
