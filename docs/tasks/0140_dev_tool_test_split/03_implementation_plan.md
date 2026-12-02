@@ -447,7 +447,7 @@
 
 **変更するファイル:** 本計画書（§7）
 
-- [ ] PR-5 の計画された実行（`_checks/unchanged.sh`、`_checks/doc_guard_tests.sh` の `kept`）を行い、実行の記録と、`diff` の出力を書く。
+- [x] PR-5 の計画された実行（`_checks/unchanged.sh`、`_checks/doc_guard_tests.sh` の `kept`）を行い、実行の記録と、`diff` の出力を書く。
 
 **完了条件:** 実行の記録と `diff` の出力が §7 にある。
 
@@ -779,6 +779,14 @@
     PASS always_jobs
     PASS make_test
     ```
+  - **PR-5:** merge-base `892c07672bed947274e7377ac360e99ebe1f3131`、head `84c112cee95593fb71eda23133a25c2d72577a71`、終了コード `0`。
+
+    ```text
+    PASS ext_job
+    PASS lint_job
+    PASS always_jobs
+    PASS make_test
+    ```
 - **AC-22（`_checks/ciskipdecl/`）:** （`/runplan` が記入）
 - **AC-23・AC-27（`_checks/testmap/`）:**
   - **PR-3:** `go run ./docs/tasks/0140_dev_tool_test_split/_checks/testmap 3 <merge-base> <head>`、merge-base `845ca6625032f81cf2661040cbb0044a458ca9eb`、head `535eb6dd1d29afa6c02d03f0424b155275f1d69d`、終了コード `0`。`added:` の行は、PR-3 で足した新しいテストである。
@@ -809,6 +817,12 @@
     ```text
     PASS kept
     doc-guard tests: 843 at the merge-base, 843 at the head
+    ```
+  - **PR-5:** `kept`、merge-base `892c07672bed947274e7377ac360e99ebe1f3131`、head `84c112cee95593fb71eda23133a25c2d72577a71`、終了コード `0`。
+
+    ```text
+    PASS kept
+    doc-guard tests: 843 at the merge-base, 848 at the head
     ```
 
 ### 一時スクリプト記録（`docs/tasks/0140_dev_tool_test_split/_checks/`）
@@ -860,6 +874,7 @@
 - **実行の記録:**
   - **PR-3:** `kept` を `535eb6dd1d29afa6c02d03f0424b155275f1d69d` で走らせ、通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-26 にある。
   - **PR-4:** `kept` を `012ff10ad5f4b776fc145f33193e8fda174580d8` で走らせ、通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-26 にある。
+  - **PR-5:** `kept` を `84c112cee95593fb71eda23133a25c2d72577a71` で走らせ、通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-26 にある。
 
 **3. `_checks/unchanged.sh`**
 
@@ -878,6 +893,7 @@
 - **実行の記録:**
   - **PR-3:** `535eb6dd1d29afa6c02d03f0424b155275f1d69d` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-10・AC-14・AC-18・AC-30 にある。
   - **PR-4:** `012ff10ad5f4b776fc145f33193e8fda174580d8` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-10・AC-14・AC-18・AC-30 にある。
+  - **PR-5:** `84c112cee95593fb71eda23133a25c2d72577a71` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-10・AC-14・AC-18・AC-30 にある。
 
 **4. `_checks/ciskipdecl/main.go`**
 
