@@ -253,6 +253,18 @@ func TestDecideLauncherRealDecide(t *testing.T) {
 	if res2.code != 0 || res2.stdout != "docs/dev/adr/0001-alpha.md\n" || res2.stderr != "" {
 		t.Fatalf("adr-candidates via launcher = %v, want exit 0 with 0001-alpha.md", res2)
 	}
+
+	// fixpr-route builds with internal/fixprroute and internal/strictjson
+	// and decides a PR with no task document change as another PR.
+	facts := filepath.Join(t.TempDir(), "pr.json")
+	view := `{"number":41,"url":"https://github.com/example/repo/pull/41","headRefOid":"` + om + `","headRefName":"feature","baseRefName":"main"}`
+	if err := os.WriteFile(facts, []byte(view), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res3 := f.runLauncher([]string{"--run", "real-run-1", om, "fixpr-route", facts}, launcherOptions{})
+	if res3.code != 0 || res3.stdout != "CLASS other\nROW fixpr-other\nOTHER no_plan_line\n" || res3.stderr != "" {
+		t.Fatalf("fixpr-route via launcher = %v, want exit 0 with CLASS other", res3)
+	}
 }
 
 func TestDecideLauncherOfflineAndStdlibOnly(t *testing.T) {
