@@ -31,11 +31,6 @@ var productDevTargets = []struct {
 	{target: "test-dev-ci", side: "dev", flags: []string{"-tags", "test", "-race", "-count=1"}},
 }
 
-// packagesVariable is how the recipes pass the list to go test: the shell
-// variable that holds the list, never a command substitution inside the go
-// test line, whose failure would leave go test with no package.
-const packagesVariable = "$packages"
-
 // wantGoTestFlags returns the flags target's side-test go test command must
 // have.
 func wantGoTestFlags(t *testing.T, local bool, flags []string) []string {
@@ -47,12 +42,10 @@ func wantGoTestFlags(t *testing.T, local bool, flags []string) []string {
 	return got
 }
 
-// TestProductDevMakeTargets checks the four product and development make
-// targets from `make -n`: each runs go test with the flags of its use, on the
-// list `testsplit packages <side>` prints and the recipe holds in a shell
-// variable, and CLAUDE.md lists each in its "Test Commands" section. The local
-// targets use make test's first go test flags so they share Go's caches with
-// it. Only the product local target goes on to make test-parse-norace.
+// TestProductDevMakeTargets checks that CLAUDE.md lists each of the four
+// product and development make targets in its "Test Commands" section. What
+// the targets run is checked by TestProductDevMakeTargetsRunListedPackages,
+// which runs them, and the failure cases by the tests after it.
 func TestProductDevMakeTargets(t *testing.T) {
 	t.Parallel()
 	claude := doctestutil.ReadDoc(t, claudePath)
@@ -61,39 +54,10 @@ func TestProductDevMakeTargets(t *testing.T) {
 		t.Fatal(`CLAUDE.md has no "### Test Commands" section`)
 	}
 	for _, tc := range productDevTargets {
-		t.Run(tc.target, func(t *testing.T) {
-			t.Parallel()
-			output := makeDryRun(t, tc.target)
-			calls := goTestCalls(t, output, tc.target)
-			wantCalls := 1
-			if tc.parseNoRace {
-				wantCalls = 2
-			}
-			if len(calls) != wantCalls {
-				t.Fatalf("make -n %s runs %d go test commands, want %d; output:\n%s", tc.target, len(calls), wantCalls, output)
-			}
-			args := calls[0].args
-			if len(args) == 0 || args[len(args)-1] != packagesVariable {
-				t.Fatalf("make -n %s go test arguments %q do not end with %s", tc.target, args, packagesVariable)
-			}
-			if got, want := args[:len(args)-1], wantGoTestFlags(t, tc.local, tc.flags); !slices.Equal(got, want) {
-				t.Errorf("make -n %s go test flags = %q, want %q", tc.target, got, want)
-			}
-			if calls[0].redirected {
-				t.Errorf("make -n %s redirects or pipes go test's output, want it passed through unchanged", tc.target)
-			}
-			if want := `testsplit" packages ` + tc.side + ")"; !strings.Contains(output, want) {
-				t.Errorf("make -n %s does not read the packages with %q; output:\n%s", tc.target, want, output)
-			}
-			if tc.parseNoRace && !slices.Contains(calls[1].args, "-p") {
-				t.Errorf("make -n %s second go test arguments %q are not make test-parse-norace's", tc.target, calls[1].args)
-			}
-
-			bullet := "- `make " + tc.target + "`"
-			if !slices.ContainsFunc(strings.Split(section, "\n"), func(line string) bool { return strings.HasPrefix(line, bullet) }) {
-				t.Errorf(`CLAUDE.md "### Test Commands" does not list %s`, bullet)
-			}
-		})
+		bullet := "- `make " + tc.target + "`"
+		if !slices.ContainsFunc(strings.Split(section, "\n"), func(line string) bool { return strings.HasPrefix(line, bullet) }) {
+			t.Errorf(`CLAUDE.md "### Test Commands" does not list %s`, bullet)
+		}
 	}
 }
 
@@ -101,19 +65,23 @@ func TestProductDevMakeTargets(t *testing.T) {
 var productDevFailures = []struct {
 	name    string
 	prepare func(t *testing.T, s recipeStub)
+	// wantStderr, when set, is the recipe's own message that tells the guard
+	// apart from the later ones: without the build guard, the missing tool
+	// would still make the listing fail and stop the recipe.
+	wantStderr string
 }{
-	{"build_fails", func(t *testing.T, s recipeStub) { s.set(t, stubBuildFails, "") }},
+	{"build_fails", func(t *testing.T, s recipeStub) { s.set(t, stubBuildFails, "") }, "building the tool failed"},
 	{"packages_exits_1", func(t *testing.T, s recipeStub) {
 		// The substitute tool still prints a line, so a recipe that ignored the
 		// exit status would pass go test a list.
 		s.set(t, stubToolExit, "1")
 		s.set(t, stubToolOutput, "./internal/stub\n")
-	}},
-	{"packages_empty", func(t *testing.T, s recipeStub) { s.set(t, stubToolOutput, "") }},
+	}, ""},
+	{"packages_empty", func(t *testing.T, s recipeStub) { s.set(t, stubToolOutput, "") }, ""},
 }
 
-// goTestRuns returns the calls of the fake go that are go test.
-func goTestRuns(run recipeRun) []recipeGoCall {
+// recordedGoTests returns the calls of the fake go that are go test.
+func recordedGoTests(run recipeRun) []recipeGoCall {
 	var tests []recipeGoCall
 	for _, call := range run.goCalls {
 		if len(call.args) > 0 && call.args[0] == "test" {
@@ -141,7 +109,10 @@ func TestProductDevMakeTargetsStopOnFailure(t *testing.T) {
 				if run.code == 0 {
 					t.Errorf("make %s exit 0, want non-zero (%s)", tc.target, run)
 				}
-				if tests := goTestRuns(run); len(tests) != 0 {
+				if failure.wantStderr != "" && !strings.Contains(run.stderr, failure.wantStderr) {
+					t.Errorf("make %s standard error = %q, want it to contain %q", tc.target, run.stderr, failure.wantStderr)
+				}
+				if tests := recordedGoTests(run); len(tests) != 0 {
 					t.Errorf("make %s ran go test %d times, want none: %+v", tc.target, len(tests), tests)
 				}
 				s.checkTmpEmpty(t)
@@ -170,13 +141,16 @@ func TestProductDevMakeTargetsRunListedPackages(t *testing.T) {
 			if want := []string{"packages", tc.side}; !slices.Equal(run.toolArgs, want) {
 				t.Errorf("testsplit arguments = %q, want %q", run.toolArgs, want)
 			}
-			tests := goTestRuns(run)
+			tests := recordedGoTests(run)
 			wantTests := 1
 			if tc.parseNoRace {
 				wantTests = 2
 			}
 			if len(tests) != wantTests {
 				t.Fatalf("make %s ran go test %d times, want %d: %+v", tc.target, len(tests), wantTests, tests)
+			}
+			if tc.parseNoRace && !slices.Contains(tests[1].args, "-run") {
+				t.Errorf("second go test arguments %q are not make test-parse-norace's", tests[1].args)
 			}
 			want := append(slices.Clone(wantGoTestFlags(t, tc.local, tc.flags)), "./internal/one", "./internal/two")
 			if got := tests[0].args[1:]; !slices.Equal(got, want) {
