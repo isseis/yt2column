@@ -37,24 +37,24 @@
 -   **クロスチェックの PR の種類:** `_lib/cross-check-review.md` の COMMAND の値と「The PR kind」の表（`.claude/commands/_lib/cross-check-review.md:50`、`.claude/commands/_lib/cross-check-review.md:68`）、`/crosscheck` の引数（`.claude/commands/crosscheck.md:36-39`）。
 -   **PR の引き渡し:** `_lib/task-pr-handoff.md` の呼び出し元の一覧・CROSS_CHECK の入力・Part A step 3（`.claude/commands/_lib/task-pr-handoff.md:8`、`.claude/commands/_lib/task-pr-handoff.md:57`、`.claude/commands/_lib/task-pr-handoff.md:103`）、`runpr.md` の呼び出し元の一覧（`.claude/commands/runpr.md:78`）。
 -   **`_context.md`:** Reviewer ping の行、「PR marker conventions」の値の定義の所在、Auto-send の値の定義の所在、PR タイトルの節の前文と「Task-document PR title」の行（`.claude/commands/_context.md:52`、`.claude/commands/_context.md:66`、`.claude/commands/_context.md:147`、`.claude/commands/_context.md:261`、`.claude/commands/_context.md:267`）。PR タイトルの節の前文は、`推奨タイトル` の形を書き出す唯一の例外として、`mkplan2.md` が挿入する PR マーカーのひな形を挙げる。
--   **`/runplan` と `/mkplan`:** `/runplan` は、PR マーカーのない複数フェーズの計画書で止まり、`/mkplan2` を走らせるよう案内する（`.claude/commands/runplan.md:52-55`）。`/mkplan` は、計画書がすでにあるときの止まり方の文（step 3）で `/mkplan2` を挙げ、フェーズが 1 つのときのチェックリストの項目で `mkplan2.md` の step 4 と step 9 を参照する（`.claude/commands/mkplan.md:55`、`.claude/commands/mkplan.md:185`）。
+-   **`/runplan` と `/mkplan`:** `/runplan` は、PR マーカーのない複数フェーズの計画書で止まり、`/mkplan2` を走らせるよう案内する（`.claude/commands/runplan.md:53-55`）。`/mkplan` は、計画書がすでにあるときの止まり方の文（step 3）で `/mkplan2` を挙げ、フェーズが 1 つのときのチェックリストの項目で `mkplan2.md` の step 4 と step 9 を参照し、step 8.5 のフェーズが 1 つのときの `PR 構成` の節の書き方で step 4 を参照する（`.claude/commands/mkplan.md:55`、`.claude/commands/mkplan.md:185`、`.claude/commands/mkplan.md:220`）。
 -   **`_lib/simple-process.md`:** 使うほかのコマンドの手順の一覧、3 文書を書く手順、3 文書のレビューのチェックリストと危険が高いときのレビューで、`mkplan2.md` を参照する（`.claude/commands/_lib/simple-process.md:21`、`.claude/commands/_lib/simple-process.md:160-165`、`.claude/commands/_lib/simple-process.md:206`、`.claude/commands/_lib/simple-process.md:223-224`）。
 -   **Antigravity の入口:** `.agents/skills/mkplan2/SKILL.md`。
 -   **`CLAUDE.md`:** コマンドの一覧と、タスクの PR を作るコマンドとクロスチェックの役割の段落（`CLAUDE.md:258`、`CLAUDE.md:264`、`CLAUDE.md:271`、`CLAUDE.md:282`）。
 -   **規約・ガイド・用語集:** `docs/dev/conventions/requirements_process.md`（`docs/dev/conventions/requirements_process.md:89`、`docs/dev/conventions/requirements_process.md:291`）、`docs/dev/guides/review_system.md`（`docs/dev/guides/review_system.md:47`、`docs/dev/guides/review_system.md:516`、`docs/dev/guides/review_system.md:523`、`docs/dev/guides/review_system.md:547`、`docs/dev/guides/review_system.md:600`、`docs/dev/guides/review_system.md:686`）、`docs/translation_glossary.md` の「軽い側の役割」の行（`docs/translation_glossary.md:212`）。
 -   **ADR:** ADR-0050 の決定 1・4（`origin/main` の `docs/dev/adr/0050-fable-partial-review.md:41`、`:44`、`:66`。本 PR がこれらから `/mkplan2` を除く）、ADR-0042 の仕様の所在（`docs/dev/adr/0042-implementation-model-tiers.md:27`）、ADR-0055 の背景（`docs/dev/adr/0055-harness-independent-commands.md:11`）。
--   **Go のコードとテスト:** `cmd/chief/docs_test.go` は、`mkplan2.md` の step 6 から PR マーカーの形を読み、`chief` の計画書の読み方で読めることを確かめる（`cmd/chief/docs_test.go:59-99`、`cmd/chief/docs_test.go:157-175`）。`internal/chief/reset.go` は、コメントで `/mkplan2` の PR に触れる（`internal/chief/reset.go:24-26`）。
+-   **Go のコードとテスト:** `cmd/chief/docs_test.go` は、`mkplan2.md` の step 6 から PR マーカーの形を読み、`chief` の計画書の読み方で読めることを確かめる（`cmd/chief/docs_test.go:58-100`、`cmd/chief/docs_test.go:158-177`）。`internal/chief/reset.go` は、コメントで `/mkplan2` の PR に触れる（`internal/chief/reset.go:24-26`）。
 
 `decide` ツールと `chief` の振る舞いは、`mkplan2` という値を扱わない。
 
--   **`decide` ツール:** 受け取るのはクロスチェックの側（`heavy` か `light`）だけで、コマンドの名前は受け取らない（`internal/decide/review_records.go:482-488`）。コマンドの名前から側を引く表は、`_lib/cross-check-review.md` の「The PR kind」にしかない。
+-   **`decide` ツール:** 受け取るのはクロスチェックの側（`heavy` か `light`）だけで、コマンドの名前は受け取らない（`internal/decide/review_records.go:482-491`）。コマンドの名前から側を引く表は、`_lib/cross-check-review.md` の「The PR kind」にしかない。
 -   **`chief`:** 次のコマンドとして読むのは `/mkarch`・`/mkplan`・`/runplan` だけで（`internal/chief/screen_report.go:59`）、`/mkplan2` を送ることも読むこともない。
 
 `mkplan2` という語は、過去の記録にも残っている。過去のタスク文書（`docs/tasks/` の 79 ファイル）と、`chief` のテストの入力にした実物の写し（`internal/chief/testdata/plans/real-0098.md:82`、`internal/chief/testdata/plans/real-0102.md:117`、`internal/chief/testdata/plans/real-0111.md:40`、`internal/chief/testdata/gh/pr-view-866-merged.json`）である。
 
 **本書の記述範囲:** 本書は、移す手順の範囲と移したときに変えてよいもの、廃止するものとその後の振る舞い、直す参照の範囲、残す記録、ADR の扱いを定める。次の事項は `02_architecture.md` で決める。
 
--   共有手順のファイル名と、`mkplan.md` に取り込む部分と `_lib/` に置く部分の分け方。
+-   共有手順のファイル名と、フェーズが 1 つのときの `PR 構成` の節の書き方を `mkplan.md` の step 8.5 に残すか共有手順に移すか（AC-03）。
 -   参照の書き換えの具体的な文と、`/runplan` の止まるときの案内の文。
 -   `cmd/chief/docs_test.go` が新しい置き場所から形を読む方法。
 
@@ -77,7 +77,7 @@
 
     除外の判断: 除外に当たらない。`docs/dev/security.md` の規則と前提、開発ツールの信頼の境界（`fixprguard`・`mergepr`、レビューのスレッドと Bot への依頼の扱い）、外部の依存のどれも変えないためである。ADR: 進め方の選択はこのタスクの中で閉じるので、ADR はない。
 -   `/runplan` は、PR マーカーのない複数フェーズの計画書で今と同じく止まり、案内だけを差し替える。案内の先は、共有手順の「承認済みの計画書に境界を入れる」節（3 つ目の決定）に従って PR の境界を入れ（計画書を `draft` に戻すのは節の手順である）、計画書の PR で承認を受ける経路とする。止まる判定を消すと、手で書いた計画書や古い形の計画書が境界なしで 1 本の PR として走ってしまうためである。人が推奨のとおり選んだ。ADR: [ADR-0059](../../dev/adr/0059-pr-boundary-design-in-plan-writing.md) を作る（本 PR）。
--   承認済みの計画書に境界を入れる経路の手順を、共有手順の節として移す（セルフレビューの指摘を受けて人に尋ねた）。`mkplan2.md` のうち独立したコマンドとして走るときの手順である、冒頭の読み込み（`_context.md`、`_lib/harness.md` とそれが選ぶアダプタ）、前提の確かめ（step 2）、先行文書の読み込み（step 3）、`draft` に戻して変更履歴を書きコミットする手順（step 8.5）、境界のレビュー（step 9）、`japrose`（step 9.5）と直しのコミット（step 10）を、共有手順の「承認済みの計画書に境界を入れる」節に移す。ブランチの準備と PR の作成（steps 1.5・11）は移さない。この経路の PR は、`/runpr` の作成の経路で開く。そのため、クロスチェックの部分レビューは走らず、ローカルの CLI レビューだけが走る。今は対象が 0 件で、使う見込みが低いので、この差を受け入れる。人が推奨のとおり選んだ。ADR: [ADR-0059](../../dev/adr/0059-pr-boundary-design-in-plan-writing.md) の決定 3 と「結果」に書く（本 PR）。
+-   承認済みの計画書に境界を入れる経路の手順を、共有手順の節として移す（セルフレビューの指摘を受けて人に尋ねた）。`mkplan2.md` のうち独立したコマンドとして走るときの手順である、冒頭の読み込み（`_context.md`、`_lib/harness.md` とそれが選ぶアダプタ）、前提の確かめ（step 2）、先行文書の読み込み（step 3）、`draft` に戻して変更履歴を書きコミットする手順（step 8.5）、境界のレビュー（step 9）、`japrose`（step 9.5）と直しのコミット（step 10）を、共有手順の「承認済みの計画書に境界を入れる」節に移す。ブランチの準備と PR の作成（steps 1.5・11。`_lib/task-pr-handoff.md` の Part A と Part B）は移さない。節を走らせるブランチの用意は設計で決める（AC-11）。この経路の PR は、`/runpr` の作成の経路で開く。そのため、クロスチェックの部分レビューは走らず、ローカルの CLI レビューだけが走る。今は対象が 0 件で、使う見込みが低いので、この差を受け入れる。人が推奨のとおり選んだ。ADR: [ADR-0059](../../dev/adr/0059-pr-boundary-design-in-plan-writing.md) の決定 3 と「結果」に書く（本 PR）。
 -   過去の記録に残る `mkplan2` はそのまま残す。対象は `docs/tasks/` の過去のタスク文書と、`internal/chief/testdata/` の実物の写しである。前者はタスクの記録である。後者は実物の写しなので、書き換えるとテストの入力が実物でなくなる。`mkplan2` を消す範囲は、今の手順・規約・ガイド・用語集・ADR の今の決定・コードに限る（F-005）。人が推奨のとおり選んだ。ADR: 廃止の範囲なので、ADR-0059 の「結果」に書く。
 -   ADR: 新しい ADR（ADR-0059）を作る。「PR の境界は原則として計画書を書くときに設計し、その手順を共有手順に置いて、後から入れる専用のコマンドを持たない」という、開発プロセスとツールの方針の決定である。ADR-0050 の主題はクロスチェックの部分レビューなので、この決定の置き場所としてはずれる。ADR-0050 は、決定 1・4 の一覧から `/mkplan2` を外し、経緯に 1 行足す（本 PR）。ADR-0042 の仕様の所在の `mkplan2.md` は、共有手順ができる実装の PR で、編集上の訂正として直す。ADR-0055 の背景のコマンドの一覧は当時の記録なので直さない。人が推奨のとおり選んだ。ADR-0059 と ADR-0050 の食い違いの記述は issue #1284 にリンクするので、issue の本文に ADR-0059 の名前を足すことも、人が認めた（`docs/dev/conventions/adr.md` の「Discrepancy statements」）。ADR: [ADR-0059](../../dev/adr/0059-pr-boundary-design-in-plan-writing.md) を作り、[ADR-0050](../../dev/adr/0050-fable-partial-review.md) を更新する（本 PR。どちらも実装までの食い違いを書く）。
 -   `chief` のプロトコル番号は上げない（調べて確かめた）。`chief` は `/mkplan2` を送らず、次のコマンドとしても読まない（背景）。変わるのは `internal/chief/reset.go` のコメントと `cmd/chief/docs_test.go` が形を読む場所だけで、`chief` の引数・出力・終了コードの契約は変わらない。人に示したが、明示の承認はない（異論なし）。ADR: 契約を変えないので、ADR はない。
@@ -92,7 +92,7 @@
 
 ### 2.2. スコープ (In Scope)
 
--   `mkplan2.md` の steps 4〜9 の内容を共有手順に移すこと（F-001）。
+-   `mkplan2.md` の steps 4〜9（step 8.5 を除く）の内容を共有手順に移すこと（F-001）。
 -   `/mkplan`・簡易な進め方の `/mkreq`・`_context.md`・規約の参照を共有手順に替えること（F-001、F-003）。
 -   `/mkplan2` のコマンドの定義と Antigravity の入口を削除し、PR の種類から外すこと（F-002）。
 -   承認済みの計画書に境界を入れる手順を共有手順の節として移すことと、`/runplan` の止まるときの案内（F-003）。
@@ -116,16 +116,16 @@
 
 #### F-001: PR の境界を設計する手順を共有手順に移す
 
-`mkplan2.md` の steps 4〜9 を、`.claude/commands/_lib/` の共有手順（名前は設計で決める）に移す。`/mkplan` と簡易な進め方の `/mkreq` は、移した手順を使う。移した後も、両者が計画書に境界を作る手順と、境界のレビューで使うチェックリストは変わらない。
+`mkplan2.md` の steps 4〜9（step 8.5 を除く）を、`.claude/commands/_lib/` の共有手順（名前は設計で決める）に移す。`/mkplan` と簡易な進め方の `/mkreq` は、移した手順を使う。移した後も、両者が計画書に境界を作る手順と、境界のレビューで使うチェックリストは変わらない。
 
 **Acceptance Criteria**:
 - **AC-01**: `mkplan2.md` の steps 4・5・6・7・8・9（step 8.5 を除く）と、PR の境界のレビューのチェックリストの内容が、共有手順に変わらずにある。移す前の文との違いは、参照の書き換え（手順の番号、ファイルの名前、「this command」などコマンドとしての自分を指す語を、新しい置き場所に合わせて書き換えたもの）に限る。
 - **AC-02**: 実装モデル要件の値（`high`・`standard+high-review`・`low`）の意味と判定の条件、`**判定理由**` の書き方、自動送信の値（`auto`・`hold`）を当てる条件を定める場所は、共有手順だけである。`_context.md` の「PR marker conventions」（part 1 の Values と「Auto-send field」）と「PR title and squash subject」の前文は、定義の所在と PR マーカーのひな形の所在として共有手順を挙げ、`mkplan2.md` を挙げない。
-- **AC-03**: `/mkplan` の step 8.5 は、計画書の `### フェーズ` の見出しが 2 つ以上のとき、共有手順の設計・挿入・レビュー（移す前の steps 4〜9 に当たる部分）を走らせる。フェーズが 1 つのときに書く `PR 構成` の節の形は変わらない。`mkplan.md` の差分は、次のものに限る。
+- **AC-03**: `/mkplan` の step 8.5 は、計画書の `### フェーズ` の見出しが 2 つ以上のとき、共有手順の設計・挿入・レビュー（AC-01 の範囲。移す前の steps 4〜9 のうち step 8.5 を除く部分）を走らせる。フェーズが 1 つのときに書く `PR 構成` の節の形は変わらない。`mkplan.md` の差分は、次のものに限る。
     -   `mkplan2.md` を指す参照（step 8 のチェックリストの単一フェーズの項目を含む）を、共有手順に替えたもの。
     -   step 3 の止まり方の文（AC-10）。
     -   設計で決めた場合に限り、step 8.5 のうちフェーズが 1 つのときの `PR 構成` の節の書き方を、内容を変えずに共有手順に移したもの。
-- **AC-04**: 簡易な進め方の `/mkreq` は、フェーズが 2 つ以上の計画書で、共有手順の設計と挿入の部分（移す前の steps 4〜8 に当たる部分）を走らせ、境界のレビューのチェックリストを 3 文書のレビューに渡す。`_lib/simple-process.md` の差分は、`mkplan2.md` を指す参照を共有手順に替えたものと、その参照を挙げる段落の見出しの語の直し（「ほかのコマンドの手順」に共有手順を含める直し）に限る。
+- **AC-04**: 簡易な進め方の `/mkreq` は、フェーズが 2 つ以上の計画書で、共有手順の設計と挿入の部分（移す前の steps 4〜8 に当たる部分）を走らせ、境界のレビューのチェックリストを 3 文書のレビューに渡す。危険が高いときは、計画書に PR マーカーがあれば、共有手順の境界のレビューを走らせる（`.claude/commands/_lib/simple-process.md:223-224`）。`_lib/simple-process.md` の差分は、`mkplan2.md` を指す参照を共有手順に替えたものと、その参照を挙げる段落の見出しの語の直し（「ほかのコマンドの手順」に共有手順を含める直し）に限る。設計で AC-03 の 3 つ目のもの（フェーズが 1 つのときの書き方を共有手順に移すこと）を選んだときは、その書き方を指す `mkplan.md` の step 8.5 への参照を共有手順に替えたものも、この差分に含む。
 - **AC-05**: `cmd/chief/docs_test.go` は、PR マーカーの形を共有手順から読み、フェーズが 1 つのときの `PR 構成` の節の形を、その書き方を持つ文書（`mkplan.md` の step 8.5 か共有手順）から読む。`mkplan2.md` を読まず、通る。
 
 #### F-002: `/mkplan2` を廃止し、PR の種類から外す
@@ -151,7 +151,7 @@
     -   計画書を `draft` に戻し、変更履歴を書き、境界の最初の版をコミットする（step 8.5）。
     -   境界のレビュー（step 9）、`japrose`（step 9.5）、直しのコミット（step 10）。
 
-    節は PR を開かない。節は、PR を `/runpr` の作成の経路で開くこと、この経路の PR ではクロスチェックの部分レビューが走らないことを述べる。ブランチの作り方と、PR が計画書の承認を受ける形は設計で決める（design_handoff.md の H-03）。
+    節は、`main` や detached `HEAD` の上ではコミットしない（`/runpr` は、`main` と detached `HEAD` からは PR を作らない。`.claude/commands/runpr.md:152-153`）。節は PR を開かない。節は、PR を `/runpr` の作成の経路で開くこと、この経路の PR ではクロスチェックの部分レビューが走らないことを述べる。ブランチの作り方と、PR が計画書の承認を受ける形は設計で決める（design_handoff.md の H-03）。
 - **AC-12**: `/runplan` は、計画書の `### フェーズ` の見出しが 2 つ以上あって `### PR-` の見出しがないとき、今と同じく実装に進まずに止まり、報告する。報告は、PR の境界がないことと、AC-11 の節に従って境界を入れ、計画書の PR の承認を受けてから `/runplan` を走らせ直すことを示す。報告は `/mkplan2` を挙げない。`/runplan` は、自分で境界を入れない。
 - **AC-13**: `docs/dev/conventions/requirements_process.md` の「Review Flow」は、`/mkplan2` の代わりに、承認済みの計画書に PR の境界を入れるときの経路（AC-11 の節）を述べる。同じ文書の変更履歴の PR 番号の項目で、PR より前に行を書く例の一覧は `/mkplan2` を挙げない。
 
@@ -161,7 +161,7 @@
 
 **Acceptance Criteria**:
 - **AC-14**: `CLAUDE.md` のコマンドの一覧に `/mkplan2` の行がなく、`/crosscheck` の行が挙げるコマンド、タスクの PR を作るコマンドの段落、クロスチェックの軽い側のコマンドの一覧が `/mkplan2` を挙げない。
-- **AC-15**: `docs/dev/guides/review_system.md` は、`/mkplan2` と `mkplan2.md` を挙げない。PR の境界のレビューの行は、そのレビューを持つ共有手順を正本として挙げ、走る条件を「`/mkplan` で計画のフェーズが 2 つ以上のとき」と「承認済みの計画書に境界を入れるとき（AC-11 の節）」とする。簡易な進め方では、境界のチェックリストを 3 文書のレビューに渡すことを、今の記述（`docs/dev/guides/review_system.md:524`）のとおり述べる。フロー図の前の、`/mkplan2` を「廃止の予定」として図から外すと述べた文は、廃止の後の状態を述べる文に変わる。
+- **AC-15**: `docs/dev/guides/review_system.md` は、`/mkplan2` と `mkplan2.md` を挙げない。PR の境界のレビューの行は、そのレビューを持つ共有手順を正本として挙げ、走る条件を「`/mkplan` で計画のフェーズが 2 つ以上のとき」と「承認済みの計画書に境界を入れるとき（AC-11 の節）」とする。簡易な進め方では、境界のチェックリストを 3 文書のレビューに渡すことを、今の記述（`docs/dev/guides/review_system.md:524`）のとおり述べる。§3.1 の正本の一覧と §5.1「手順の正本」の表は、PR の境界のレビューの正本として共有手順を挙げる（`docs/dev/guides/review_system.md:600`、`docs/dev/guides/review_system.md:686`）。フロー図の前の、`/mkplan2` を「廃止の予定」として図から外すと述べた文は、廃止の後の状態を述べる文に変わる。
 - **AC-16**: `docs/translation_glossary.md` の「軽い側の役割」の行が挙げるコマンドは、`/mkplan`・`/runplan` である。
 - **AC-17**: `internal/chief/reset.go` のコメントは、次のコマンドが決まらない PR の例に `/mkplan2` を挙げない。`internal/chief` の Go のコード（`_test.go` と `testdata/` を除く）の差分は、コメントに限る。`chief` のプロトコル番号は変わらない。`internal/decide` に差分がない。
 
@@ -175,15 +175,15 @@
     -   `internal/chief/testdata/` の下（実物の写し）。
     -   ADR-0050 の「採らなかった案」の「`/mkplan2` の除外」の項目と「経緯」、ADR-0055 の「背景」、ADR-0059 の全体。
 
-    この確かめは、一時スクリプトか、記録を残す 1 回の `git grep` の読み取りで行う。古い名前がないことを確かめる恒久的なテストは足さない（`CLAUDE.md` の「Testing Strategy」）。
+    この確かめは、一時スクリプト（`docs/dev/conventions/requirements_process.md` の「Temporary scripts (`_checks/`)」）で行う。古い名前がないことを確かめる恒久的なテストは足さない（`CLAUDE.md` の「Testing Strategy」）。
 
 #### F-006: ADR
 
 廃止の決定を ADR-0059 に記録し、関係する ADR をそろえる。
 
 **Acceptance Criteria**:
-- **AC-19**: [ADR-0059](../../dev/adr/0059-pr-boundary-design-in-plan-writing.md) があり、ADR の索引に行がある。決定は、PR の境界は原則として計画書を書くとき（`/mkplan` と簡易な進め方の `/mkreq`）に設計し、その手順を共有手順に置き、後から入れる専用のコマンドを持たず、境界のない計画書では `/runplan` が止まって AC-11 の節の経路を示す、である。実装の前は、今の `mkplan2.md` が残っていることを食い違いとして決定に書き、このタスクの最後の実装の PR がその記述を除き、仕様の所在に共有手順を足す。issue #1284 の本文は ADR-0059 の名前を挙げる。
-- **AC-20**: ADR-0050 の決定 1 と決定 4 の一覧は `/mkplan2` を挙げず、決定 1 の「`/mkplan2` も含める」の項目がない。「採らなかった案」の「`/mkplan2` の除外」の項目は、`/mkplan2` が廃止されたことと、後継の承認済みの計画書に境界を入れる経路の PR が部分レビューの対象にならないこと（ADR-0059 の決定 3）を述べる。経緯に、`/mkplan2` の廃止で PR の種類から外したことと、後継の経路の PR が対象にならないことの 1 行がある。ADR-0050 の差分は、これらの項目と食い違いの記述に限り、ほかの決定は変わらない。実装の前は、コマンドの定義と `CLAUDE.md` が `/mkplan2` を PR の種類として扱っていることを食い違いとして決定に書き、このタスクの最後の実装の PR がその記述を除く。
+- **AC-19**: [ADR-0059](../../dev/adr/0059-pr-boundary-design-in-plan-writing.md) があり、ADR の索引に行がある。決定は、PR の境界は原則として計画書を書くとき（`/mkplan` と簡易な進め方の `/mkreq`）に設計し、その手順を共有手順に置き、後から入れる専用のコマンドを持たず、境界のない計画書では `/runplan` が止まって AC-11 の節の経路を示す、である。実装の前は、今の `mkplan2.md` が残っていることを食い違いとして決定に書き、このタスクの最後の実装の PR がその記述を除き、仕様の所在に共有手順を足す。この 2 つの直しは編集上の訂正として行い、コミットメッセージと PR の説明に訂正の行を残す（`docs/dev/conventions/adr.md` の「Editorial corrections」）。issue #1284 の本文は ADR-0059 の名前を挙げる。
+- **AC-20**: ADR-0050 の決定 1 と決定 4 の一覧は `/mkplan2` を挙げず、決定 1 の「`/mkplan2` も含める」の項目がない。「採らなかった案」の「`/mkplan2` の除外」の項目は、`/mkplan2` が廃止されたことと、後継の承認済みの計画書に境界を入れる経路の PR が部分レビューの対象にならないこと（ADR-0059 の決定 3）を述べる。経緯に、`/mkplan2` の廃止で PR の種類から外したことと、後継の経路の PR が対象にならないことの 1 行がある。ADR-0050 の差分は、これらの項目と食い違いの記述に限り、ほかの決定は変わらない。実装の前は、コマンドの定義と `CLAUDE.md` が `/mkplan2` を PR の種類として扱っていることを食い違いとして決定に書き、このタスクの最後の実装の PR がその記述を除く。この直しは編集上の訂正として行い、コミットメッセージと PR の説明に訂正の行を残す（`docs/dev/conventions/adr.md` の「Editorial corrections」）。
 - **AC-21**: 実装の後、ADR-0042 の「決定」が挙げる手順の所在は、`mkplan2.md` の代わりに共有手順を挙げる。この直しは編集上の訂正として行い、コミットメッセージと PR の説明に訂正の行を残す（`docs/dev/conventions/adr.md` の「Editorial corrections」）。ADR-0055 の背景は変わらない。
 
 ## 4. 非機能要件 (Non-Functional Requirements)
