@@ -173,34 +173,34 @@
 
 - **作成・変更するファイル:** `extension/test/helpers/contrast.ts`、`extension/test/style.test.ts`
 - **作業内容:**
-  - [ ] `extension/test/style.test.ts:212-236` の WCAG 相対輝度・コントラスト比の計算を `extension/test/helpers/contrast.ts` に移して公開する。
-  - [ ] `extension/test/style.test.ts` が `helpers/contrast.ts` から読み込むように変更する（既存の検証内容は変えない）。
+  - [x] `extension/test/style.test.ts:212-236` の WCAG 相対輝度・コントラスト比の計算を `extension/test/helpers/contrast.ts` に移して公開する。
+  - [x] `extension/test/style.test.ts` が `helpers/contrast.ts` から読み込むように変更する（既存の検証内容は変えない）。
 - **完了条件:** `make ext-check` が通ること。
 
 #### ステップ 2-2: `extension/scripts/build-variant.ts` の拡張とテスト更新
 
 - **変更するファイル:** `extension/scripts/build-variant.ts`、`extension/test/buildVariant.test.ts`
 - **作業内容:**
-  - [ ] `extension/scripts/build-variant.ts` に設計書 3.2 節の `IconSize`・`iconSizes`・`iconFile`・`Replacement`・`iconReplacements`・`devIconSources` を追加し、冒頭コメントに共有するアイコンのパスの宣言を追記する。
-  - [ ] `extension/test/buildVariant.test.ts` に `iconReplacements("release")`・`iconReplacements("dev")`・`devIconSources()` の検証と、`devManifest` が `icons` と `action.default_icon` をそのまま保持する検証（AC-08）を追加する。
+  - [x] `extension/scripts/build-variant.ts` に設計書 3.2 節の `IconSize`・`iconSizes`・`iconFile`・`Replacement`・`iconReplacements`・`devIconSources` を追加し、冒頭コメントに共有するアイコンのパスの宣言を追記する。
+  - [x] `extension/test/buildVariant.test.ts` に `iconReplacements("release")`・`iconReplacements("dev")`・`devIconSources()` の検証と、`devManifest` が `icons` と `action.default_icon` をそのまま保持する検証（AC-08）を追加する。
 - **完了条件:** `make ext-check` が通ること。
 
 #### ステップ 2-3: 元の SVG・`.gitattributes`・`extension/test/iconSvg.test.ts` の作成
 
 - **作成・変更するファイル:** `extension/icons/release.svg`、`extension/icons/dev.svg`、`.gitattributes`、`extension/test/iconSvg.test.ts`
 - **作業内容:**
-  - [ ] 1.1 節の幾何値と設計書 3.4 節に従い、`extension/icons/release.svg` と `extension/icons/dev.svg` を作成する。
-  - [ ] `.gitattributes` に設計書 3.6 節の 3 規則（`extension/icons/*.svg text eol=lf`、`extension/icons/SHA256SUMS text eol=lf`、`extension/icons/dev/*.png -text`・`extension/static/icons/*.png -text`）を追加する。
-  - [ ] `extension/test/iconSvg.test.ts` を作成し、`new JSDOM(svg, { contentType: "image/svg+xml" })` と `helpers/contrast.ts` を使って設計書 7.1 節の全条件（許可要素・許可属性の制限、11 要素の描く順、外形の拡大縮小・平行移動、`viewBox` 内収まり、中の 10 要素の幾何値、F-001/F-002 の配色、縁取りの色と太さ下限、AC-21 のツールバー背景コントラスト、AC-22 の要素間コントラスト）を確かめる。
+  - [x] 1.1 節の幾何値と設計書 3.4 節に従い、`extension/icons/release.svg` と `extension/icons/dev.svg` を作成する。
+  - [x] `.gitattributes` に設計書 3.6 節の 3 規則（`extension/icons/*.svg text eol=lf`、`extension/icons/SHA256SUMS text eol=lf`、`extension/icons/dev/*.png -text`・`extension/static/icons/*.png -text`）を追加する。
+  - [x] `extension/test/iconSvg.test.ts` を作成し、`new JSDOM(svg, { contentType: "image/svg+xml" })` と `helpers/contrast.ts` を使って設計書 7.1 節の全条件（許可要素・許可属性の制限、11 要素の描く順、外形の拡大縮小・平行移動、`viewBox` 内収まり、中の 10 要素の幾何値、F-001/F-002 の配色、縁取りの色と太さ下限、AC-21 のツールバー背景コントラスト、AC-22 の要素間コントラスト）を確かめる。
 - **完了条件:** `make ext-check` が通ること。
 
 #### ステップ 2-4: `extension/scripts/png.ts` とユニットテストの作成
 
 - **作成するファイル:** `extension/scripts/png.ts`、`extension/test/png.test.ts`
 - **作業内容:**
-  - [ ] 設計書 3.5 節の `PngSize`・`PngFormatError`・`readPngSize(bytes)` を `node:zlib`（`crc32` と `inflateSync(..., { info: true })`）だけで実装する。AC-12 の全条件（シグネチャ、チャンク長と CRC、IHDR と IEND の位置と IEND の後の余剰バイトなし、IHDR のカラータイプ・ビット深度・圧縮・フィルタ・インターレース・パレット PLTE の妥当性、IDAT の存在と完全展開と余剰バイトなし、Adam7 の 7 パスを含む走査線長の一致、フィルタ種別 0〜4）を確かめる。
-  - [ ] `extension/test/png.test.ts` を作成し、`node:zlib` で組み立てた正常 PNG（非インターレース・Adam7 インターレース・透過あり）の受理と、設計書 7.1 節が挙げる全異常ケースの `PngFormatError` 拒否を確かめる。
-  - [ ] AC-18 の差分記録（PR-2 分）を §7 に記入し、壊し確認の結果をコミットメッセージに記録する。
+  - [x] 設計書 3.5 節の `PngSize`・`PngFormatError`・`readPngSize(bytes)` を `node:zlib`（`crc32` と `inflateSync(..., { info: true })`）だけで実装する。AC-12 の全条件（シグネチャ、チャンク長と CRC、IHDR と IEND の位置と IEND の後の余剰バイトなし、IHDR のカラータイプ・ビット深度・圧縮・フィルタ・インターレース・パレット PLTE の妥当性、IDAT の存在と完全展開と余剰バイトなし、Adam7 の 7 パスを含む走査線長の一致、フィルタ種別 0〜4）を確かめる。
+  - [x] `extension/test/png.test.ts` を作成し、`node:zlib` で組み立てた正常 PNG（非インターレース・Adam7 インターレース・透過あり）の受理と、設計書 7.1 節が挙げる全異常ケースの `PngFormatError` 拒否を確かめる。
+  - [x] AC-18 の差分記録（PR-2 分）を §7 に記入し、壊し確認の結果をコミットメッセージに記録する。
 - **完了条件:** `make ext-check`・`make test && make lint`・`make deadcode`・`make doc-guard` がすべて通ること。
 
 ### PR-2 作成ポイント: variant declarations, source SVGs, and PNG validator
@@ -412,6 +412,13 @@ PR-2:
 Diff record (AC-18):
 
 - Compared paths: `extension/package.json`, `extension/package-lock.json`, `go.mod`, `go.sum`
+- Merge-base: `720142acc54ce4605130164a00a7444febe3140a`
+- Compared commit: `31c3be7eb34eab0d5a5e1a43f9e07b9904dc4422`
+
+Path diff:
+
+````text
+````
 
 PR-3:
 
