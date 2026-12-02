@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/isseis/yt2column/internal/fixprroute"
@@ -71,8 +72,8 @@ func factsFile(t *testing.T, head, base string) string {
 
 // TestRunFixprRoute runs the subcommand on each kind of result and checks its
 // lines and its exit status, and that they name the class, reason, and value
-// fixprroute.Classify decides for the same input, so the guidance and the
-// chief tool, which calls Classify, agree.
+// fixprroute.Classify decides for the same input. The chief tool's side of the
+// agreement is checked where chief calls Classify.
 func TestRunFixprRoute(t *testing.T) {
 	t.Parallel()
 	bound := func(value string) func(f *repoFixture) {
@@ -184,6 +185,25 @@ func TestRunFixprRouteUndecidedAndError(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a FIFO", func(t *testing.T) {
+		t.Parallel()
+		fifo := filepath.Join(t.TempDir(), "pr.json")
+		if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+			t.Skipf("mkfifo: %v", err)
+		}
+		inv, stdout, _ := f.inv(c, "fixpr-route", fifo)
+		if code, err := runWithErr(context.Background(), inv); code != exitFail || !errors.Is(err, errFixprRouteFacts) || stdout.Len() != 0 {
+			t.Fatalf("code=%d err=%v stdout=%q", code, err, stdout)
+		}
+	})
+	t.Run("standard output fails", func(t *testing.T) {
+		t.Parallel()
+		inv, _, _ := f.inv(c, "fixpr-route", good)
+		inv.Stdout = failingWriter{}
+		if code, err := runWithErr(context.Background(), inv); code != exitFail || err == nil {
+			t.Fatalf("code=%d err=%v, want exit 1", code, err)
+		}
+	})
 	t.Run("a relative facts file", func(t *testing.T) {
 		t.Parallel()
 		inv, stdout, _ := f.inv(c, "fixpr-route", "pr.json")
@@ -195,6 +215,11 @@ func TestRunFixprRouteUndecidedAndError(t *testing.T) {
 		}
 	})
 }
+
+// failingWriter fails every write.
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("closed") }
 
 // TestFixprRouteGitMapsFailures maps an output past the cap to
 // fixprroute.ErrOutputTooLarge, a failing exit to its status with no error,

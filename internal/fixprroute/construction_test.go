@@ -21,6 +21,7 @@ var guardedTypes = map[string][]string{
 	"CommitID":       {"ParseCommitID"},
 	"PRFacts":        {"NewPRFacts"},
 	"Classification": {"Classify", "Undecided"},
+	"verdict":        {"undecided", "decided"},
 }
 
 // emptyImporter gives every import an empty package, so type checking of this

@@ -494,11 +494,11 @@ flowchart LR
 `internal/fixprroute` は、すべての git の呼び出しの引数と上限を自分で決め、`GitRunner` に渡す。結果が利用者の git の設定に左右されないように、引数で振る舞いを固定する。
 
 -   **引数で固定するもの:** replace ref を使わない（大域の選択肢 `--no-replace-objects`）、rename の検出を切る（`--no-renames`）、外部の diff と変換を使わない（`--no-ext-diff`・`--no-textconv`）、パスを NUL で区切る（`-z`）、パスの指定を glob としてリポジトリの最上位から読む（`:(top,glob)`）、検索を固定文字列にする（`git grep -F`）、相対パスにしない（`--no-relative`）。`chief` と `decide` の口の環境が違っても（`decide` は利用者の大域の設定を切り、`chief` は切らない）、これらの振る舞いは同じになる。
--   **読む量の上限:** 上限を超えた読み取りは読み切らずに、区分を決めない（`UndecidedTooLarge`）。上限で切った結果で判定しない。
+-   **読む量の上限:** 上限を超えた読み取りは、上限を超えた分を捨てて、区分を決めない（`UndecidedTooLarge`）。上限で切った結果で判定しない。
     -   計画書 1 つ: 1 MiB。`main` の最も大きい計画書は約 167 KB である（`docs/tasks/0137_decision_script_language/03_implementation_plan.md`、`fde12bd3`）。H の計画書はブランチで書き換えられる信頼できない入力なので、上限を置く。C の計画書にも同じ上限を当てる。
     -   `_context.md`: 1 MiB。`fde12bd3` で約 30 KB であり、計画書と同じ上限で足りる。
     -   変更の一覧と、URL を含む計画書の一覧: 4 MiB。件数では切らない（AC-05 の「件数で切った一覧を使わない」）。4 MiB は、`chief` の今の外部コマンドの出力の上限（`internal/chief/runner.go:52`）と同じで、NUL で区切ったパスで数万件に当たる。
--   **時間の上限:** 1 回の git の呼び出しの時間の上限は、口の実装が持つ。`chief` は今の上限（`internal/chief/runner.go:39`）を使い、`decide` は 0137 の起動スクリプトの守りの中で走る。時間切れは `UndecidedGit` になる。
+-   **時間の上限:** 1 回の git の呼び出しの時間の上限は、口の実装が持つ。`chief` は今の上限（`internal/chief/runner.go:39`）を使い、`decide` は自分の上限を持たず、それを走らせるエージェントのコマンドの時間の上限が縛る。時間切れは `UndecidedGit` になる。
 
 #### 3.1.5. 日本語のリテラル
 

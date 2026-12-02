@@ -836,7 +836,8 @@ its security rules in `docs/dev/security.md` §8.
   a `HEAD` that is not the PR's head, a merge base that is not one commit,
   and a read past its cap decide no class instead of a guess; the PR's
   title, description, and thread bodies are never read; and the result is
-  only the class and reason types.
+  only the class and reason types and, for a bound line, the plan's path,
+  its target, and the reading of `origin/main`'s requirement.
 - **Enforce invariants with the type, not with convention**: if a value must pass
   validation before use (e.g. a video ID), make the compiler the thing that
   guarantees it — unexported fields plus a mandatory constructor — rather than

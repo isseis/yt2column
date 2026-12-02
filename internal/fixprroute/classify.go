@@ -92,7 +92,8 @@ func Undecided(r UndecidedReason) Classification {
 }
 
 // verdict is one outcome of the steps of Classify, before Classify turns it
-// into the Classification it returns.
+// into the Classification it returns. Only undecided and decided build one,
+// so a decided class never comes with an undecided reason.
 type verdict struct {
 	class     Class
 	other     OtherReason
@@ -100,9 +101,20 @@ type verdict struct {
 	bound     *binding
 }
 
+// undecided is the verdict of no class with reason r.
 func undecided(r UndecidedReason) verdict { return verdict{undecided: r} }
 
-func other(r OtherReason) verdict { return verdict{class: ClassOther, other: r} }
+// decided is the verdict of class c, with reason o when c is ClassOther and
+// the bound line b, if any. A class that is not decided (ClassUnknown), and
+// another reason given for a class other than ClassOther, decide no class.
+func decided(c Class, o OtherReason, b *binding) verdict {
+	if c == ClassUnknown || (c == ClassOther) != (o != OtherNone) {
+		return verdict{undecided: UndecidedGit}
+	}
+	return verdict{class: c, other: o, bound: b}
+}
+
+func other(r OtherReason) verdict { return decided(ClassOther, r, nil) }
 
 // Classify decides the routing class of pr at head with originMain as C. It
 // reads only through git, by commit ID, never a ref and never the network.
@@ -179,7 +191,7 @@ func (r reader) withoutLine(head, originMain CommitID) verdict {
 	}
 	for _, c := range changes {
 		if c.status != 'D' && isTaskDocument(c.path) {
-			return verdict{class: ClassDocuments}
+			return decided(ClassDocuments, OtherNone, nil)
 		}
 	}
 	return other(OtherNoPlanLine)
@@ -224,26 +236,25 @@ func (r reader) withLine(pr PRFacts, originMain CommitID, path string, match pla
 		return undecided(UndecidedPlanUnreadable)
 	}
 	reading := planmarker.ReadRequirement(plan, next, planmarker.ParseOldValues(contextDoc))
-	v := verdict{bound: &binding{task: task, target: next, path: path, value: reading}}
+	b := &binding{task: task, target: next, path: path, value: reading}
 	switch planmarker.ClassifyRequirement(reading) {
 	case planmarker.RequirementCanonical, planmarker.RequirementOld:
 		value, _ := reading.Value()
 		switch value {
 		case planmarker.ValueHigh:
-			v.class = ClassHigh
+			return decided(ClassHigh, OtherNone, b)
 		case planmarker.ValueStandardHighReview:
-			v.class = ClassStandardHighReview
+			return decided(ClassStandardHighReview, OtherNone, b)
 		case planmarker.ValueLow:
-			v.class = ClassLow
+			return decided(ClassLow, OtherNone, b)
 		default:
-			v.class, v.other = ClassOther, OtherValueUnreadable
+			return decided(ClassOther, OtherValueUnreadable, b)
 		}
 	case planmarker.RequirementAbsent:
-		v.class, v.other = ClassOther, OtherValueAbsent
+		return decided(ClassOther, OtherValueAbsent, b)
 	default:
-		v.class, v.other = ClassOther, OtherValueUnreadable
+		return decided(ClassOther, OtherValueUnreadable, b)
 	}
-	return v
 }
 
 // taskDirOf returns the task directory name of a plan path

@@ -47,13 +47,18 @@
 //   - Every git argument and read cap is internal/fixprroute's; this file only
 //     runs git and maps its failures (an output past the cap to
 //     fixprroute.ErrOutputTooLarge, an exit status to the status).
-//   - No class decided is a result, not a failure: it exits 0. A git failure
-//     resolving HEAD is UNDECIDED git_failed.
+//   - No class decided is a result, not a failure: it exits 0. A failure
+//     resolving HEAD is UNDECIDED git_failed, or too_large when git's output
+//     went past its cap.
+//   - It sets no time limit of its own: the command time limit of the agent
+//     that runs it bounds it. git's standard error counts against the same
+//     cap as its standard output.
 //   - Failure (an argument count other than one, a file that cannot be read,
 //     is not a regular file, or is larger than 64 KiB, PR facts of another
 //     form, an Invocation.OriginMain that is not a full commit ID): nothing on
 //     standard output, the reason prefixed with "fixpr-route: " on standard
-//     error, and exit status 1.
+//     error, and exit status 1. A failure writing standard output exits 1
+//     too.
 //   - It uses no network and writes no file.
 //
 // This subcommand moves no shell script: its contract is defined here and in
@@ -116,13 +121,19 @@ func runFixprRoute(ctx context.Context, inv Invocation, args []string) (int, err
 	}
 	git := fixprRouteGit{inv: inv}
 	var c fixprroute.Classification
-	if head, err := fixprroute.ResolveHead(ctx, git); err != nil {
+	switch head, err := fixprroute.ResolveHead(ctx, git); {
+	case errors.Is(err, fixprroute.ErrOutputTooLarge):
+		c = fixprroute.Undecided(fixprroute.UndecidedTooLarge)
+	case err != nil:
 		c = fixprroute.Undecided(fixprroute.UndecidedGit)
-	} else {
+	default:
 		c = fixprroute.Classify(ctx, git, pr, head, originMain)
 	}
-	_, err = io.WriteString(inv.Stdout, formatFixprRoute(c))
-	return exitOK, err
+	if _, err := io.WriteString(inv.Stdout, formatFixprRoute(c)); err != nil {
+		_, _ = fmt.Fprintf(inv.Stderr, "%swrite the result: %v\n", fixprRouteStderrPrefix, err)
+		return exitFail, err
+	}
+	return exitOK, nil
 }
 
 // readFactsFile reads the PR facts file at path, relative to dir when it is
@@ -130,6 +141,12 @@ func runFixprRoute(ctx context.Context, inv Invocation, args []string) (int, err
 func readFactsFile(dir, path string) ([]byte, error) {
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(dir, path)
+	}
+	// Check the kind before opening: opening a FIFO would wait for a writer.
+	if info, err := os.Stat(path); err != nil {
+		return nil, fmt.Errorf("%w: %w", errFixprRouteFacts, err)
+	} else if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%w: not a regular file", errFixprRouteFacts)
 	}
 	f, err := os.Open(path) //nolint:gosec // the caller names the file it wrote
 	if err != nil {
@@ -238,10 +255,10 @@ func (g fixprRouteGit) Git(ctx context.Context, args []string, maxOutput int) ([
 	switch {
 	case err == nil:
 		return out, 0, nil
-	case errors.Is(err, cmdrunner.ErrOutputTooLarge):
-		return nil, 0, fmt.Errorf("%w: %w", fixprroute.ErrOutputTooLarge, err)
 	case ctx.Err() != nil:
 		return nil, 0, err
+	case errors.Is(err, cmdrunner.ErrOutputTooLarge):
+		return nil, 0, fmt.Errorf("%w: %w", fixprroute.ErrOutputTooLarge, err)
 	}
 	if exitErr, ok := errors.AsType[*cmdrunner.ExitError](err); ok {
 		return exitErr.Stdout, exitErr.Code, nil

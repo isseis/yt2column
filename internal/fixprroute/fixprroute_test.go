@@ -248,8 +248,9 @@ func TestClassifyStandaloneAndDeletedDoc(t *testing.T) {
 
 // TestClassifyBranchEditsCannotLowerClass shows that an edit of the branch
 // selects no value but origin/main's next marker's: a value rewritten on the
-// branch is not read, a line moved to another marker binds to none, and a
-// forged marker heading repeating the next marker's number is rejected.
+// branch is not read, nor is an old-value table rewritten on the branch, nor a
+// replace ref of the repository; a line moved to another marker binds to none,
+// and a forged marker heading repeating the next marker's number is rejected.
 func TestClassifyBranchEditsCannotLowerClass(t *testing.T) {
 	t.Parallel()
 	w := readPlanWords(t)
@@ -257,6 +258,22 @@ func TestClassifyBranchEditsCannotLowerClass(t *testing.T) {
 	t.Run("value rewritten on the branch", func(t *testing.T) {
 		t.Parallel()
 		wantClass(t, scenario{cPlan: main, hPlan: threeMarkers(w, "low", testURL, "")}.run(t), ClassHigh, OtherNone)
+	})
+	t.Run("old-value table rewritten on the branch", func(t *testing.T) {
+		t.Parallel()
+		// C maps opus to high; the branch maps it to low.
+		s := scenario{cPlan: threeMarkers(w, "opus", "", ""), hPlan: threeMarkers(w, "opus", testURL, ""), edit: func(r *repo) {
+			r.write(contextPath, strings.Replace(testContext, "| `opus` | `high` |", "| `opus` | `low` |", 1))
+		}}
+		wantClass(t, s.run(t), ClassHigh, OtherNone)
+	})
+	t.Run("replace ref of C's plan", func(t *testing.T) {
+		t.Parallel()
+		r, h, c := scenario{cPlan: main, hPlan: threeMarkers(w, "high", testURL, "")}.build(t)
+		blob := strings.TrimSpace(r.git("rev-parse", c.String()+":"+testPlan))
+		low := strings.TrimSpace(r.gitInput(string(threeMarkers(w, "low", "", "")), "hash-object", "-w", "--stdin"))
+		r.git("replace", blob, low)
+		wantClass(t, Classify(context.Background(), r.runner(""), facts(t, h), h, c), ClassHigh, OtherNone)
 	})
 	t.Run("line moved under a low marker", func(t *testing.T) {
 		t.Parallel()
@@ -304,7 +321,8 @@ func TestClassifyLineMatching(t *testing.T) {
 
 // TestClassifyUndecidedReasons decides no class for each reason Classify
 // gives, each with an input that only that reason acts on: the other inputs
-// would decide ClassLow (checked first by the "control" row).
+// would decide ClassLow when H has the URL line, and ClassOther with
+// no_plan_line when it has none (checked by the two control rows).
 func TestClassifyUndecidedReasons(t *testing.T) {
 	t.Parallel()
 	w := readPlanWords(t)
@@ -323,6 +341,10 @@ func TestClassifyUndecidedReasons(t *testing.T) {
 	t.Run("control", func(t *testing.T) {
 		t.Parallel()
 		wantClass(t, classify(t, scenario{cPlan: cPlan, hPlan: hPlan}, nil), ClassLow, OtherNone)
+	})
+	t.Run("control without a line", func(t *testing.T) {
+		t.Parallel()
+		wantClass(t, classify(t, scenario{cPlan: cPlan, hPlan: cPlan}, nil), ClassOther, OtherNoPlanLine)
 	})
 	tests := []struct {
 		name   string
@@ -352,6 +374,16 @@ func TestClassifyUndecidedReasons(t *testing.T) {
 			r.write("other.txt", "x\n")
 			return git, pr, h, r.commit("unrelated root")
 		}, UndecidedMergeBases},
+		{"two merge bases", scenario{cPlan: cPlan, hPlan: cPlan}, func(_ *repo, git GitRunner, pr PRFacts, h, c CommitID) (GitRunner, PRFacts, CommitID, CommitID) {
+			return failingGit{inner: git, sub: "merge-base", out: []byte(h.String() + "\n" + c.String() + "\n")}, pr, h, c
+		}, UndecidedMergeBases},
+		{"plan of C over the cap", scenario{cPlan: append(append([]byte{}, cPlan...), strings.Repeat("x\n", planMaxOutput/2)...), hPlan: hPlan}, nil, UndecidedTooLarge},
+		{"_context.md of C not a file", scenario{cPlan: cPlan, hPlan: hPlan}, func(r *repo, git GitRunner, pr PRFacts, h, _ CommitID) (GitRunner, PRFacts, CommitID, CommitID) {
+			r.git("switch", "-q", "main")
+			r.remove(contextPath)
+			r.write(contextPath+"/x", "x\n")
+			return git, pr, h, r.commit("context as a directory")
+		}, UndecidedPlanUnreadable},
 		{"two lines in one plan", scenario{cPlan: cPlan, hPlan: threeMarkers(w, "low", testURL, testURL)}, nil, UndecidedSeveralLines},
 		{"lines in two plans", scenario{cPlan: cPlan, hPlan: hPlan, edit: func(r *repo) {
 			r.write(otherPlan, string(threeMarkers(w, "low", testURL, "")))
@@ -462,6 +494,24 @@ func TestUndecidedKeepsOnlyNamedReasons(t *testing.T) {
 		if got := Undecided(r); got.Undecided() != UndecidedNone || got.Class() != ClassUnknown {
 			t.Errorf("Undecided(%d) = (%q, %q), want the zero classification", r, got.Class(), got.Undecided())
 		}
+	}
+}
+
+// TestDecidedRejectsInconsistentVerdicts decides no class for a verdict that
+// would name no class, or another reason with a class other than ClassOther,
+// or ClassOther without a reason.
+func TestDecidedRejectsInconsistentVerdicts(t *testing.T) {
+	t.Parallel()
+	for _, v := range []struct {
+		c Class
+		o OtherReason
+	}{{ClassUnknown, OtherNone}, {ClassLow, OtherValueAbsent}, {ClassOther, OtherNone}} {
+		if got := decided(v.c, v.o, nil); got.class != ClassUnknown || got.undecided != UndecidedGit {
+			t.Errorf("decided(%q, %q) = %+v, want undecided git_failed", v.c, v.o, got)
+		}
+	}
+	if got := decided(ClassOther, OtherValueAbsent, nil); got.class != ClassOther || got.other != OtherValueAbsent || got.undecided != UndecidedNone {
+		t.Errorf("decided(other, value_absent) = %+v", got)
 	}
 }
 
