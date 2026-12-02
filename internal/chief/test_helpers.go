@@ -692,12 +692,19 @@ func mustPlanDoc(t *testing.T, doc []byte) *Plan {
 // planBeforeTheFirstPR is marker-opus.md with its first PR not started.
 func planBeforeTheFirstPR(t *testing.T) *Plan {
 	t.Helper()
+	return mustPlanDoc(t, docBeforeTheFirstPR(t))
+}
+
+// docBeforeTheFirstPR is the text of marker-opus.md with its first PR, whose
+// URL is https://github.com/owner/repo/pull/1, not started.
+func docBeforeTheFirstPR(t *testing.T) []byte {
+	t.Helper()
 	doc := string(planSample(t, "marker-opus.md"))
 	started := "- [x] PR を作成した: https://github.com/owner/repo/pull/1\n- [x] PR がマージされた\n"
 	if !strings.Contains(doc, started) {
 		t.Fatal("marker-opus.md no longer holds a merged first PR")
 	}
-	return mustPlanDoc(t, []byte(strings.Replace(doc, started, "- [ ] PR を作成した\n- [ ] PR がマージされた\n", 1)))
+	return []byte(strings.Replace(doc, started, "- [ ] PR を作成した\n- [ ] PR がマージされた\n", 1))
 }
 
 // docsInfo returns a document of status with the process record of a

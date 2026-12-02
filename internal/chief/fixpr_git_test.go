@@ -5,6 +5,7 @@ package chief
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -206,5 +207,79 @@ func TestRecorderPassesOnlyFixprrouteReads(t *testing.T) {
 				t.Errorf("the recorder passes %v", args)
 			}
 		})
+	}
+}
+
+// checkingRunner runs the real command after it checks, as the recorder
+// does, that a git call is one the recorder passes as read-only, and keeps
+// the subcommand of each.
+type checkingRunner struct {
+	t     *testing.T
+	inner cmdrunner.Runner
+	seen  *[]string
+}
+
+func (c checkingRunner) Run(ctx context.Context, name string, args ...string) ([]byte, error) {
+	hardening := cmdrunner.GitHardening()
+	if name != gitProgram || !slices.Equal(args[:min(len(args), len(hardening))], hardening) {
+		c.t.Errorf("not a hardened git call: %s %v", name, args)
+		return nil, errNoReply
+	}
+	rest := args[len(hardening):]
+	if !isReadOnly(recordedCall{name: name, args: rest}) {
+		c.t.Errorf("the recorder would fail fixprroute's call: %v", rest)
+	}
+	*c.seen = append(*c.seen, rest[0])
+	return c.inner.Run(ctx, name, args...)
+}
+
+// TestRecorderPassesFixprrouteClassify ties the recorder's forms of
+// fixprroute's reads to the calls fixprroute really makes: a classification
+// of a plan PR and of a documents PR on a real repository runs every one of
+// them through fixprGit,
+// and each must be one the recorder passes.
+func TestRecorderPassesFixprrouteClassify(t *testing.T) {
+	repo := newTestRepo(t)
+	const plan = "docs/tasks/0001_x/03_implementation_plan.md"
+	repo.Write(".claude/commands/_context.md", testContext)
+	repo.Write(plan, string(docBeforeTheFirstPR(t)))
+	main := repo.CommitAll("main")
+	repo.Git("update-ref", "refs/remotes/origin/main", main)
+	repo.Write(plan, string(planSample(t, "marker-opus.md")))
+	repo.CommitAll("record the PR")
+	repo.RealCommands()
+	var seen []string
+	cmds := NewCommands(func(o cmdrunner.Options) cmdrunner.Runner {
+		return checkingRunner{t: t, inner: cmdrunner.NewOS(o), seen: &seen}
+	}, repo.Env())
+	g := NewGitReader(cmds).fixprGit(repo.Dir)
+	head, err := fixprroute.ResolveHead(t.Context(), g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	originMain, err := fixprroute.ResolveOriginMain(t.Context(), g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// PR 1 is the plan's PR (the URL line path); PR 2 names no line, so the
+	// branch's changed task document decides it (the diff path).
+	for _, tc := range []struct {
+		number int
+		want   fixprroute.Class
+	}{{1, fixprroute.ClassHigh}, {2, fixprroute.ClassDocuments}} {
+		url := fmt.Sprintf("https://github.com/owner/repo/pull/%d", tc.number)
+		pr, err := fixprroute.NewPRFacts(tc.number, url, head, "isseis/0001-x-01", "main")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := fixprroute.Classify(t.Context(), g, pr, head, originMain)
+		if got.Undecided() != fixprroute.UndecidedNone || got.Class() != tc.want {
+			t.Errorf("Classify PR %d = %v %v, want %v", tc.number, got.Class(), got.Undecided(), tc.want)
+		}
+	}
+	for _, want := range []string{"rev-parse", "merge-base", "diff", "grep", "cat-file"} {
+		if !slices.Contains(seen, want) {
+			t.Errorf("fixprroute ran no %s, so its form is not checked: %v", want, seen)
+		}
 	}
 }
