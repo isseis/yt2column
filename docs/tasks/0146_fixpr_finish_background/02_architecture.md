@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-01 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-02 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 設計の全体像
@@ -500,3 +500,5 @@ Go のコードを変えないので、新しいユニットテストはない�
 - ハーネスの版が上がって振る舞いが変わったときは、1.2 節と同じ試験をやり直し、アダプタの `long-run` を直す。
 
 ## 変更履歴
+
+- 2026-12-02 承認（isseis、#1273）
