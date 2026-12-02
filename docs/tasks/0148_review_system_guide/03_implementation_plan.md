@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-02 |
-| Review date | - |
-| Reviewer | - |
-| Comments | `01_requirements.md`・`02_architecture.md` の決定の変更に伴って draft に戻した |
+| Review date | 2026-12-02 |
+| Reviewer | isseis |
+| Comments | - |
 
 ## 1. 実装概要 (Implementation Overview)
 
@@ -144,7 +144,7 @@
 -   [x] `make test && make lint` が通ること
 -   [x] AC-23 と AC-24 の差分の記録を書き、確かめ直したこと
 -   [x] PR を作成した: https://github.com/isseis/yt2column/pull/1282
--   [ ] PR がマージされた
+-   [x] PR がマージされた
 
 ## 7. 受け入れ基準の検証 (Acceptance Criteria Verification)
 
@@ -239,3 +239,4 @@ index 322be4706290906ce517ea8136a9cdc8091f382e..c81d49ffcd0f07adb6f3875b1f072003
 
 - 2026-12-02 承認（isseis、#1275）
 - 2026-12-02 draft への戻し：`01_requirements.md`・`02_architecture.md` の決定の変更に伴う（#1282）
+- 2026-12-02 承認（isseis、#1282）
