@@ -5,9 +5,6 @@ const PNG_SIGNATURE = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
 ]);
 
-/** Maximum 31-bit unsigned integer permitted by PNG for lengths and dimensions. */
-const MAX_PNG_UINT31 = 0x7fffffff;
-
 /** Adam7 interlace pass parameters: [x0, dx, y0, dy] (ISO/IEC 15948 section 8.2). */
 const ADAM7_PASSES: readonly (readonly [number, number, number, number])[] = [
   [0, 8, 0, 8],
@@ -249,9 +246,6 @@ export function readPngSize(bytes: Uint8Array): PngSize {
       throw new PngFormatError("truncated chunk header");
     }
     const length = view.getUint32(offset, false);
-    if (length > MAX_PNG_UINT31) {
-      throw new PngFormatError(`chunk length ${String(length)} exceeds limit`);
-    }
     if (length > bytes.length - offset - 12) {
       throw new PngFormatError("chunk runs past end of file");
     }
@@ -270,12 +264,7 @@ export function readPngSize(bytes: Uint8Array): PngSize {
       }
       width = view.getUint32(dataStart, false);
       height = view.getUint32(dataStart + 4, false);
-      if (
-        width < 1 ||
-        height < 1 ||
-        width > MAX_PNG_UINT31 ||
-        height > MAX_PNG_UINT31
-      ) {
+      if (width < 1 || height < 1) {
         throw new PngFormatError(
           `invalid dimensions ${String(width)}x${String(height)}`,
         );

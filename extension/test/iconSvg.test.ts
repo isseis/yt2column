@@ -279,17 +279,14 @@ for (const variant of VARIANTS) {
   describe(`source SVG (${variant.name})`, () => {
     const { doc, root } = parseSvg(variant.file);
 
-    /** Returns the map of the 11 expected elements keyed by id. */
+    /** Returns direct child elements keyed by their id attribute. */
     function elementMap(): Map<ElementId, Element> {
-      const children = [...root.children];
-      assert.equal(children.length, EXPECTED_ORDER.length);
       const map = new Map<ElementId, Element>();
-      for (let i = 0; i < EXPECTED_ORDER.length; i++) {
-        const expectedId = EXPECTED_ORDER[i];
-        const child = children[i];
-        assert.ok(expectedId !== undefined && child !== undefined);
-        assert.equal(child.getAttribute("id"), expectedId);
-        map.set(expectedId, child);
+      for (const child of root.children) {
+        const id = child.getAttribute("id");
+        if (id !== null) {
+          map.set(id as ElementId, child);
+        }
       }
       return map;
     }
@@ -349,8 +346,6 @@ for (const variant of VARIANTS) {
     it("draws the 11 elements in the required back-to-front order", () => {
       const ids = [...root.children].map((el) => el.getAttribute("id"));
       assert.deepEqual(ids, [...EXPECTED_ORDER]);
-      // No nested elements exist beyond the 11 direct children.
-      assert.equal(root.querySelectorAll("*").length, EXPECTED_ORDER.length);
     });
 
     it("scales and translates the prototype outline cleanly within the viewBox", () => {

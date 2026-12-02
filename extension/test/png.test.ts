@@ -149,60 +149,42 @@ describe("readPngSize", () => {
   const validCases: readonly {
     readonly name: string;
     readonly fields: IhdrFields;
-    readonly png: () => Uint8Array;
+    readonly options?: Parameters<typeof buildPng>[1];
+    readonly transform?: (buf: Buffer) => Uint8Array;
   }[] = [
     {
       name: "non-interlaced 8-bit RGBA with alpha",
       fields: { width: 16, height: 16, bitDepth: 8, colorType: 6 },
-      png: () => buildPng({ width: 16, height: 16, bitDepth: 8, colorType: 6 }),
     },
     {
       name: "16-bit RGBA with all five scanline filter types",
       fields: { width: 7, height: 5, bitDepth: 16, colorType: 6 },
-      png: () =>
-        buildPng(
-          { width: 7, height: 5, bitDepth: 16, colorType: 6 },
-          { filterForRow: (row) => row % 5 },
-        ),
+      options: { filterForRow: (row) => row % 5 },
     },
     {
       name: "sub-byte 1-bit greyscale with non-multiple-of-8 width",
       fields: { width: 5, height: 3, bitDepth: 1, colorType: 0 },
-      png: () => buildPng({ width: 5, height: 3, bitDepth: 1, colorType: 0 }),
     },
     {
       name: "sub-byte 2-bit palette PNG with PLTE before IDAT",
       fields: { width: 5, height: 4, bitDepth: 2, colorType: 3 },
-      png: () => buildPng({ width: 5, height: 4, bitDepth: 2, colorType: 3 }),
     },
     {
       name: "greyscale with alpha and ancillary tEXt chunk",
       fields: { width: 4, height: 4, bitDepth: 8, colorType: 4 },
-      png: () =>
-        buildPng(
-          { width: 4, height: 4, bitDepth: 8, colorType: 4 },
-          {
-            extraBeforeIdat: [makeChunk("tEXt", Buffer.from("k\0v", "ascii"))],
-          },
-        ),
+      options: {
+        extraBeforeIdat: [makeChunk("tEXt", Buffer.from("k\0v", "ascii"))],
+      },
     },
     {
       name: "split consecutive IDAT chunks",
       fields: { width: 8, height: 8, bitDepth: 8, colorType: 2 },
-      png: () =>
-        buildPng(
-          { width: 8, height: 8, bitDepth: 8, colorType: 2 },
-          { splitIdatAt: 4 },
-        ),
+      options: { splitIdatAt: 4 },
     },
     {
       name: "RGBA PNG with optional suggested PLTE before IDAT",
       fields: { width: 4, height: 4, bitDepth: 8, colorType: 6 },
-      png: () =>
-        buildPng(
-          { width: 4, height: 4, bitDepth: 8, colorType: 6 },
-          { includePlte: true },
-        ),
+      options: { includePlte: true },
     },
     {
       name: "Adam7 interlaced 16x16 RGBA",
@@ -213,55 +195,29 @@ describe("readPngSize", () => {
         colorType: 6,
         interlace: 1,
       },
-      png: () =>
-        buildPng(
-          { width: 16, height: 16, bitDepth: 8, colorType: 6, interlace: 1 },
-          { filterForRow: (row) => row % 5 },
-        ),
+      options: { filterForRow: (row) => row % 5 },
     },
     {
       name: "Adam7 interlaced 5x3 (empty pass 3) at 1-bit depth",
       fields: { width: 5, height: 3, bitDepth: 1, colorType: 0, interlace: 1 },
-      png: () =>
-        buildPng({
-          width: 5,
-          height: 3,
-          bitDepth: 1,
-          colorType: 0,
-          interlace: 1,
-        }),
     },
     {
       name: "Adam7 interlaced 1x1 (passes 2..7 empty)",
       fields: { width: 1, height: 1, bitDepth: 8, colorType: 6, interlace: 1 },
-      png: () =>
-        buildPng({
-          width: 1,
-          height: 1,
-          bitDepth: 8,
-          colorType: 6,
-          interlace: 1,
-        }),
     },
     {
       name: "subarray view with non-zero byteOffset",
       fields: { width: 3, height: 2, bitDepth: 8, colorType: 6 },
-      png: () => {
-        const inner = buildPng({
-          width: 3,
-          height: 2,
-          bitDepth: 8,
-          colorType: 6,
-        });
-        const padded = Buffer.concat([Buffer.from([0xaa, 0xbb, 0xcc]), inner]);
-        return padded.subarray(3);
-      },
+      transform: (inner) =>
+        Buffer.concat([Buffer.from([0xaa, 0xbb, 0xcc]), inner]).subarray(3),
     },
   ];
 
   for (const tc of validCases) {
     it(`accepts ${tc.name}`, () => {
-      assert.deepEqual(readPngSize(tc.png()), {
+      const built = buildPng(tc.fields, tc.options);
+      const input = tc.transform ? tc.transform(built) : built;
+      assert.deepEqual(readPngSize(input), {
         width: tc.fields.width,
         height: tc.fields.height,
       });
@@ -302,7 +258,9 @@ describe("readPngSize", () => {
     },
     {
       name: "truncated chunk header",
-      png: () => Buffer.concat([PNG_SIGNATURE, Buffer.from([0, 0, 0, 1])]),
+      // Fewer than 4 bytes after the signature so removing the header-length
+      // guard causes DataView.getUint32 to throw RangeError instead.
+      png: () => Buffer.concat([PNG_SIGNATURE, Buffer.from([0, 0])]),
     },
     {
       name: "chunk length extending past end of file",
@@ -357,13 +315,9 @@ describe("readPngSize", () => {
     {
       name: "duplicate IHDR chunk",
       png: () =>
-        Buffer.concat([
-          PNG_SIGNATURE,
-          makeChunk("IHDR", makeIhdrData(baseFields)),
-          makeChunk("IHDR", makeIhdrData(baseFields)),
-          makeChunk("IDAT", deflateSync(makeRawImage(baseFields))),
-          makeChunk("IEND"),
-        ]),
+        buildPng(baseFields, {
+          extraBeforeIdat: [makeChunk("IHDR", makeIhdrData(baseFields))],
+        }),
     },
     {
       name: "trailing bytes after IEND",
@@ -420,7 +374,9 @@ describe("readPngSize", () => {
         Buffer.concat([
           PNG_SIGNATURE,
           makeChunk("IHDR", makeIhdrData({ ...baseFields, colorType: 1 })),
-          makeChunk("IDAT", deflateSync(Buffer.alloc(1))),
+          // 4x4 at 1*8=8 bpp -> 4 rows of (1 filter + 4 data) = 20 bytes, so
+          // accepting colour type 1 as 1-channel would bypass scanline length.
+          makeChunk("IDAT", deflateSync(Buffer.alloc(20))),
           makeChunk("IEND"),
         ]),
     },
@@ -610,94 +566,61 @@ describe("readPngSize", () => {
     },
     {
       name: "duplicate PLTE chunk",
-      png: () => {
-        const fields: IhdrFields = {
-          width: 4,
-          height: 4,
-          bitDepth: 8,
-          colorType: 3,
-        };
-        return Buffer.concat([
-          PNG_SIGNATURE,
-          makeChunk("IHDR", makeIhdrData(fields)),
-          makeChunk("PLTE", Buffer.from([0, 0, 0])),
-          makeChunk("PLTE", Buffer.from([0, 0, 0])),
-          makeChunk("IDAT", deflateSync(makeRawImage(fields))),
-          makeChunk("IEND"),
-        ]);
-      },
+      png: () =>
+        buildPng(
+          { width: 4, height: 4, bitDepth: 8, colorType: 3 },
+          {
+            includePlte: false,
+            extraBeforeIdat: [
+              makeChunk("PLTE", Buffer.from([0, 0, 0])),
+              makeChunk("PLTE", Buffer.from([0, 0, 0])),
+            ],
+          },
+        ),
     },
     {
       name: "zero-length PLTE chunk",
-      png: () => {
-        const fields: IhdrFields = {
-          width: 4,
-          height: 4,
-          bitDepth: 8,
-          colorType: 3,
-        };
-        return Buffer.concat([
-          PNG_SIGNATURE,
-          makeChunk("IHDR", makeIhdrData(fields)),
-          makeChunk("PLTE", Buffer.alloc(0)),
-          makeChunk("IDAT", deflateSync(makeRawImage(fields))),
-          makeChunk("IEND"),
-        ]);
-      },
+      png: () =>
+        buildPng(
+          { width: 4, height: 4, bitDepth: 8, colorType: 3 },
+          {
+            includePlte: false,
+            extraBeforeIdat: [makeChunk("PLTE", Buffer.alloc(0))],
+          },
+        ),
     },
     {
       name: "PLTE length not divisible by 3",
-      png: () => {
-        const fields: IhdrFields = {
-          width: 4,
-          height: 4,
-          bitDepth: 8,
-          colorType: 3,
-        };
-        return Buffer.concat([
-          PNG_SIGNATURE,
-          makeChunk("IHDR", makeIhdrData(fields)),
-          makeChunk("PLTE", Buffer.from([0, 0, 0, 0])),
-          makeChunk("IDAT", deflateSync(makeRawImage(fields))),
-          makeChunk("IEND"),
-        ]);
-      },
+      png: () =>
+        buildPng(
+          { width: 4, height: 4, bitDepth: 8, colorType: 3 },
+          {
+            includePlte: false,
+            extraBeforeIdat: [makeChunk("PLTE", Buffer.from([0, 0, 0, 0]))],
+          },
+        ),
     },
     {
       name: "PLTE exceeding 768 bytes on truecolour PNG",
-      png: () => {
-        const fields: IhdrFields = {
-          width: 4,
-          height: 4,
-          bitDepth: 8,
-          colorType: 2,
-        };
-        return Buffer.concat([
-          PNG_SIGNATURE,
-          makeChunk("IHDR", makeIhdrData(fields)),
-          makeChunk("PLTE", Buffer.alloc(771)),
-          makeChunk("IDAT", deflateSync(makeRawImage(fields))),
-          makeChunk("IEND"),
-        ]);
-      },
+      png: () =>
+        buildPng(
+          { width: 4, height: 4, bitDepth: 8, colorType: 2 },
+          {
+            includePlte: false,
+            extraBeforeIdat: [makeChunk("PLTE", Buffer.alloc(771))],
+          },
+        ),
     },
     {
       name: "PLTE exceeding 2^bitDepth entries for 1-bit palette PNG",
-      png: () => {
-        const fields: IhdrFields = {
-          width: 4,
-          height: 4,
-          bitDepth: 1,
-          colorType: 3,
-        };
-        return Buffer.concat([
-          PNG_SIGNATURE,
-          makeChunk("IHDR", makeIhdrData(fields)),
-          makeChunk("PLTE", Buffer.alloc(9)),
-          makeChunk("IDAT", deflateSync(makeRawImage(fields))),
-          makeChunk("IEND"),
-        ]);
-      },
+      png: () =>
+        buildPng(
+          { width: 4, height: 4, bitDepth: 1, colorType: 3 },
+          {
+            includePlte: false,
+            extraBeforeIdat: [makeChunk("PLTE", Buffer.alloc(9))],
+          },
+        ),
     },
     {
       name: "PLTE present in greyscale PNG",
