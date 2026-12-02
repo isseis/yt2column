@@ -154,8 +154,10 @@ Implements the contract of `_lib/harness.md`, "The `long-run` contract".
   `ToolSearch`, `select:TaskStop`, before its first use, as `timer-wait`
   does). `TaskStop` stops the shell's whole process group and `status` is not
   written; its success (`Successfully stopped task`) makes the result
-  `capped`. Whichever ends first, stop the timer with `TaskStop` before the
-  next `long-run`.
+  `capped`. Before the stop, read the task's state: if it shows the user
+  already stopped it, the result is `interrupted` and no stop is made.
+  Whichever ends first, and whatever the result, stop the timer with
+  `TaskStop` as soon as the result is known.
 - **The display that counts as stopped from outside (rule 9, item 2):** the
   task's output holding `[killed]`. A user's stop from the screen (below)
   shows no text of its own, so the session learns of it from `[killed]` in

@@ -149,7 +149,9 @@ says how its harness does it.
      created, start a timer bound to that task's ID and the per-run directory.
    - **Before stopping.** When the timer ends and `status` already holds an
      exit status, do not stop: the command ended first. Decide the kind by
-     rule 9, from item 2 on.
+     rule 9, from item 2 on. Likewise, when the harness's state already shows
+     the command stopped from outside, do not stop it: the result is
+     `interrupted` (item 2), not `capped`.
    - **After stopping.** When the stop operation succeeded, the result is
      `capped` even if `status` appears afterwards, because between the stop
      and the shell's end the stop itself can cause an exit status (for
@@ -158,8 +160,10 @@ says how its harness does it.
      `status` again and decide by rule 9, from item 2 on; if it is still running,
      the result is `capped` and carries that the stop failed and the command
      may still be running. Do not keep waiting in either case.
-   - **Binding the timer.** When the command ended first, stop the timer
-     before the next `long-run` starts. A timer of an ended run that ends
+   - **Binding the timer.** On every exit (the command ended first, a
+     `capped` or `interrupted` result, or the last `long-run` of a phase),
+     stop the timer as soon as the result is known, and in any case before
+     the next `long-run` starts. A timer of an ended run that ends
      later stops nothing; a timer stops only its own run's command.
 9. **Deciding the kind.** Check in this order and take the first that holds:
    1. Rule 8 decided `capped` (the stop operation succeeded, or it failed and

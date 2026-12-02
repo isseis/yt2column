@@ -55,8 +55,8 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
 
    | Where `.git` is | `long-run` runs elevated from the start | `long-run` runs started in the sandbox |
    |---|---|---|
-   | Outside the work tree (an external worktree such as Herdr's; `begin` was already refused for external `.git` access and elevated) | All (`fixprguard finish`, each build check target, `git commit`, the CodeRabbit CLI) | None |
-   | Inside the work tree (`begin` passed in the sandbox) | The CodeRabbit CLI | `fixprguard finish`, each build check target, `git commit` |
+   | Outside the work tree (an external worktree such as Herdr's: the path `git rev-parse --git-common-dir` prints is not below the work tree's root) | All (`fixprguard finish`, each build check target, `git commit`, the CodeRabbit CLI) | None |
+   | Inside the work tree (the path `git rev-parse --git-common-dir` prints is below the work tree's root) | The CodeRabbit CLI | `fixprguard finish`, each build check target, `git commit` |
 
    - **Why everything is elevated for an external worktree:** `finish` and the
      Phase 4.5 `git commit` write to the external `.git`, which is an elevation
@@ -394,8 +394,9 @@ Implements the contract of `_lib/harness.md`, "The `long-run` contract".
   background task, which Antigravity does not stop by a time limit
   (observed for 125 minutes). Whether to start it elevated or in the sandbox
   follows the `long-run` table under "Sandbox Elevation Rules" (rule 1 of
-  section 4). Before a start in the sandbox is retried after a refusal, make
-  sure the first start ended (rule 3 of the contract).
+  section 4). A start in the sandbox is not retried elevated: a failure it
+  ends with is handled as the calling document handles it (rule 1 of
+  section 4).
 - **Knowing it ended:** when the result of `run_command` carries no task ID,
   the command already ended (rule 4): read `status` at once and start no
   timer. When it carries `Tool is running as a background task with task id:
@@ -414,9 +415,11 @@ Implements the contract of `_lib/harness.md`, "The `long-run` contract".
 - **CAP of 30 minutes (rules 8 and 9, item 1):** only when `run_command`
   returned a task ID, start a 30-minute timer with `timer-wait`
   (`schedule`), naming the task ID and the per-run directory in its prompt.
-  When the timer ends first and `status` holds no exit status, stop the
-  command with `manage_task` (`Action: "kill"`); its success is `capped`. A
-  timer for an ended run is cancelled before the next `long-run`.
+  When the timer ends first and `status` holds no exit status, read the
+  task's `manage_task` `status` first: `CANCELED` means the user already
+  stopped it (`interrupted`, no kill); otherwise stop the command with
+  `manage_task` (`Action: "kill"`), whose success is `capped`. Cancel the
+  timer on every exit, as soon as the result is known.
 - **The display that counts as stopped from outside (rule 9, item 2):**
   `manage_task`'s `status` `CANCELED`, and the system message `Task id "<ID>"
   was canceled with result: Tool execution was canceled` (priority LOW).
