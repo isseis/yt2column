@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-02 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-02 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 実装の概要 (Implementation Overview)
@@ -257,3 +257,7 @@ Diff record (AC-05):
 2. マージ後、`/runpr` が作成した実装用機能ブランチ上で、人がフェーズ 1（ステップ 1-1 の対話モードでの前提の確かめ、ステップ 1-2 の `chief` 対応 issue 作成）を実施し、7.1 節へ記録し、フェーズ 1 のチェックボックスを `[x]` にしてコミットし、作業ツリーをクリーンにする（自動送信は `hold`）。
 3. フェーズ 1 の前提が確認できたら、`/runplan 0146` でフェーズ 2（ステップ 2-1〜2-5）を実装し、グリーンゲートを通して `Diff record (AC-05)` を記録・確認したうえで実装 PR を開く。
 4. 実装 PR を開いた後、**マージ前に**（`/runpr` は M3 を機械的に検査しないため、人がマージ承認前に確認する）、人が 3 ハーネスでの `long-run` 3 種類 `sleep` 試験と、ファイル変更を伴う `valid` スレッド 1 件以上に対する実装 PR 自身での Claude Code `/fixpr` 通し試験（Phase 4・Phase 4.5）を実施し、結果を 7.1 節に記録してコミット・push する。`.claude/commands/fixpr.md` を更新した場合は `Diff record (AC-05)` を再記録・再確認し、計画書または文書を更新した場合は `make doc-guard` を再実行したうえで、`/runpr` でマージする。
+
+## 変更履歴
+
+- 2026-12-02 承認（isseis、#1279）
