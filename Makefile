@@ -15,6 +15,7 @@ GOFUMPTCMD=gofumpt
 DEADCODECMD=deadcode
 
 BINARY=build/yt2column
+TESTSPLIT=build/testsplit
 MAIN_PKG=./cmd/yt2column
 
 # Common gofumpt check and error message
@@ -50,7 +51,7 @@ define format_files_from_list
 	fi
 endef
 
-.PHONY: all build clean test test-ci test-parse-norace readme-sync-check doc-guard doc-guard-ci test-integration test-integration-deepseek test-integration-claude test-integration-openai test-integration-cli lint wasm-check fmt fmt-all deadcode tidy install-mergepr install-fixprguard install-chief install-numreserve ext-preflight ext-install ext-typecheck ext-lint ext-fmt-check ext-fmt ext-test ext-build ext-build-dev ext-check coverage-compare ext-coverage-compare
+.PHONY: all build clean test test-ci test-product test-dev test-product-ci test-dev-ci test-parse-norace readme-sync-check doc-guard doc-guard-ci test-integration test-integration-deepseek test-integration-claude test-integration-openai test-integration-cli lint wasm-check fmt fmt-all deadcode tidy install-mergepr install-fixprguard install-chief install-numreserve ext-preflight ext-install ext-typecheck ext-lint ext-fmt-check ext-fmt ext-test ext-build ext-build-dev ext-check coverage-compare ext-coverage-compare
 
 all: build
 
@@ -100,6 +101,46 @@ test:
 test-ci:
 	$(GOTEST) -tags test -race -count=1 -coverprofile=coverage.out ./...
 	@$(GOCMD) tool cover -func=coverage.out | tail -1
+
+# The product side and the development side of the Go tests, each on the
+# packages `testsplit packages <side>` lists (task 0140): the local targets run
+# with make test's first go test command's flags, so they share Go's build
+# cache and test result cache, and the CI targets run with the flags of the CI
+# jobs of the same side. The list of a side is the one the CI job of that side
+# is to run, so a local run covers what that job covers. make test and make test-ci are
+# unchanged and run every package.
+#
+# Usage: $(call run_side_tests,product|dev,<go test flags>)
+#
+# The recipe builds testsplit into build/ under the fixed go environment of
+# coverage-compare, so the user's go configuration cannot change that build,
+# and runs `testsplit run`, which lists the packages, stops on a failed,
+# empty, or odd list, and replaces itself with go test under the caller's
+# environment (cmd/testsplit). A build failure ends the recipe before the run.
+# No temporary directory exists, so no signal can leak one.
+define run_side_tests
+	@$(COVERAGE_COMPARE_GOENV) $(GOCMD) build -o $(TESTSPLIT) ./cmd/testsplit
+	@$(TESTSPLIT) run $(1) -- $(2)
+endef
+
+# The test-parse-norace call is a separate recipe line, as in make test: GNU
+# make runs a recipe line that holds $(MAKE) even under -n, so a line shared
+# with the build and go test would make `make -n test-product` run them.
+test-product:
+	$(call run_side_tests,product,-tags test -race -v)
+	@$(MAKE) --no-print-directory test-parse-norace
+
+test-dev:
+	$(call run_side_tests,dev,-tags test -race -v)
+
+# CI variants: -count=1 keeps a rerun on the same commit from reusing a cached
+# result restored by actions/setup-go. test-parse-norace and make build are to
+# be separate steps of the product job.
+test-product-ci:
+	$(call run_side_tests,product,-tags test -race -count=1)
+
+test-dev-ci:
+	$(call run_side_tests,dev,-tags test -race -count=1)
 
 # Timing checks of the copied-transcript parser and the display Markdown
 # neutralizer: runs only TestParseCopiedLargeInputs and

@@ -31,7 +31,7 @@
 ### 1.2. 設計の際に決めたこと（2026-11-30）
 
 - **分類を Go の新しい開発ツール `testsplit` に置く:**
-  - `cmd/testsplit` と `internal/testsplit` の組を作る。CI の `check-changes` は `go run ./cmd/testsplit` で呼ぶ。make のターゲットは、`make coverage-compare` と同じく、実行のたびに一時的なディレクトリへビルドして呼ぶ。つまり、CI 専用ツールと都度ビルド型ツール（[dev_tools.md](../../dev/conventions/dev_tools.md) の「Kinds of tools」）を兼ねる。
+  - `cmd/testsplit` と `internal/testsplit` の組を作る。CI の `check-changes` は `go run ./cmd/testsplit` で呼ぶ。make のターゲットは、実行のたびに `build/` へビルドして `testsplit run` を呼ぶ（3.8）。つまり、CI 専用ツールと都度ビルド型ツール（[dev_tools.md](../../dev/conventions/dev_tools.md) の「Kinds of tools」）を兼ねる。
   - 起点の宣言と規則の表はここに 1 か所だけ置き、`internal/ciskip` は、パッケージのディレクトリの一覧の読み取りと非コードの判定をここから取り込む。
   - 理由は、7 つの規則の順序、名前の変更の両方の名前、上限、失敗の扱いを、テストのある 1 か所で守るためである。シェルスクリプト（`extension/scripts/` と同じ形）にすると、`internal/ciskip`（Go）と規則が二重になる。`cmd/ciskip` のサブコマンドにすると、文書だけのコミットのスキップと通常の分類が 1 つのツールに混ざる。
   - 人がこの推奨のとおりに選んだ。ADR: [ADR-0057](../../dev/adr/0057-product-dev-test-split.md) を更新する。
@@ -115,6 +115,7 @@ flowchart LR
     class L1 data
     class L2 process
 ```
+- **`go test` の起動は、シェルのレシピでなく `testsplit run` で行う:** 3.8 は、もとは `testsplit packages` の出力をシェルの変数に受けて `go test` に渡し、一時的なディレクトリを `trap` で片付けるとしていた。PR-5 の実装とレビューで、そのレシピは、一覧の語の検査、`exec` による置き換え、シグナルごとの `trap` と終了コードへ膨らんだ。一覧の語は、`testsplit` 自身が `./` を付けて作るので（`Lists.JobPatterns`）、`go test` がフラグと読む語は入らず、`run` に語の検査は置かない。シェルの作法の指摘が続き、確かめる単体のテストも、偽の `go` とシグナルを送る重い形になった。そこで、一覧の取得の失敗と空の一覧の拒否と起動を `testsplit run <product|dev> -- <フラグ>`（3.4）として Go に移し、Makefile は `build/testsplit` のビルドと `run` の 2 行にする。ビルドは固定した go の環境で、実行は呼び出した側の環境で行い、`go test` は `syscall.Exec` で置き換える。結果キャッシュの共有は実測で確かめた（3.8）。`packages` は残す。要件定義書の AC は変えない（AC-31 の「依存の列挙が失敗したときは、テストを走らせずに 0 でない終了コードで終わる」は、`run` が守る）。人がこの方向を選んだ（PR-5 のレビューの後、#1281）。ADR: なし（make のターゲットの中身で、このタスクの中で閉じる。[ADR-0057](../../dev/adr/0057-product-dev-test-split.md) は、ターゲットがあることだけを述べる）。
 
 ## 2. システム構成
 
@@ -141,7 +142,7 @@ flowchart TD
     EXT["Browser extension"]
     MKP["make test-product-ci<br>make test-parse-norace<br>make build"]
     MKD["make test-dev-ci"]
-    PK["testsplit packages"]
+    PK["testsplit run"]
 
     CC --> TS
     CC --> WD
@@ -421,7 +422,7 @@ var ErrPackageDirs = errors.New("testsplit: malformed package directory list")
 
 ### 3.4. `testsplit` のコマンドの契約
 
-`cmd/testsplit` は 2 つのサブコマンドを持つ。終了コードは、どちらも、引数を読めないとき `2`、そのほかの失敗のとき `1` である。
+`cmd/testsplit` は 3 つのサブコマンドを持つ。終了コードは、どれも、引数を読めないとき `2`、そのほかの失敗のとき `1` である。`run` が `go test` を起動したときは、プロセスが `go test` に置き換わるので、終了コードは `go test` のものである。
 
 - **`testsplit classify --base <rev> --result-file <path> --pkg-dirs <path> --deleted-pkg-dirs <path>`:** `check-changes` 専用である。
   - **入力:**
@@ -444,6 +445,11 @@ var ErrPackageDirs = errors.New("testsplit: malformed package directory list")
   - そのジョブのパッケージの一覧を、`./` で始まるパターン（例: `./internal/writer`）の形で 1 行に 1 つ、辞書順に書く。一覧は、走らせるホストの `GOOS` の `go list -tags test,race ./...` が列挙するパッケージだけに絞る。ほかの OS でだけビルドされるパッケージや、`race` のタグでビルドされないパッケージを渡すと、`go test -race`（3.8 の 4 つのターゲット）がそのホストでビルドできずに失敗するためである。
   - `go list` が失敗したとき、一覧が空のときは、標準出力に何も書かず、標準エラーに `testsplit: ` で始まる 1 行の理由（`go list` の標準エラーの先頭を添える）を書いて、`1` で終わる。
   - 時間の上限は `classify` と同じである。
+- **`testsplit run product|dev -- <go test のフラグ>`:** make のターゲット専用である。
+  - `packages` と同じ一覧を求め、フラグ、一覧のパッケージの順に並べて、`PATH` の `go` を `go test` として `syscall.Exec` で起動する。プロセスが `go test` に置き換わるので、make へ送られたシグナルは `go test` に直接届く。
+  - 環境は、呼び出した側のものを加工せずに渡す（`GIT_*` を除く加工も、`GOFLAGS` などの置き換えも、しない）。`go test` が、手で走らせたときと同じ環境で動き、ビルドキャッシュとテスト結果キャッシュを共有する。`go list` の環境は、`packages` と同じく、ツールが固定する。
+  - 次のときは、`go test` を起動せずに、標準エラーに `testsplit: ` で始まる 1 行の理由を書いて `1` で終わる。`go list` の失敗、空の一覧（`packages` と同じ理由の行）、シグナルで止められた後、`go` が見つからないか起動に失敗したとき。`--` がない、フラグが 1 つもない、側の名前が `product` と `dev` のどちらでもないときは、使い方を書いて `2` で終わる。
+  - 標準出力には何も書かない。
 
 ### 3.5. CI のワークフロー
 
@@ -549,25 +555,27 @@ var ErrPackageDirs = errors.New("testsplit: malformed package directory list")
 
 | ターゲット | 用途 | パッケージ | フラグ | 続けて走らせるもの |
 |---|---|---|---|---|
-| `test-product` | 手元 | `testsplit packages product` | `-tags test -race -v` | `make test-parse-norace` |
-| `test-dev` | 手元 | `testsplit packages dev` | `-tags test -race -v` | なし |
-| `test-product-ci` | CI の製品側のジョブ | `testsplit packages product` | `-tags test -race -count=1` | なし（`test-parse-norace` と `build` は CI の別の手順） |
-| `test-dev-ci` | CI の開発側のジョブ | `testsplit packages dev` | `-tags test -race -count=1` | なし |
+| `test-product` | 手元 | `testsplit run product` | `-tags test -race -v` | `make test-parse-norace` |
+| `test-dev` | 手元 | `testsplit run dev` | `-tags test -race -v` | なし |
+| `test-product-ci` | CI の製品側のジョブ | `testsplit run product` | `-tags test -race -count=1` | なし（`test-parse-norace` と `build` は CI の別の手順） |
+| `test-dev-ci` | CI の開発側のジョブ | `testsplit run dev` | `-tags test -race -count=1` | なし |
 
-- **一覧の取り方:**
-  - 各レシピは、`make coverage-compare` と同じ形で `testsplit` を一時的なディレクトリへビルドする（`Makefile:194-215` の `coverage_compare`）。同じ go の環境（`COVERAGE_COMPARE_GOENV`）を使う。
-  - そのうえで `testsplit packages <product|dev>` の出力を、シェルの変数に受けてから `go test` に渡す。
-  - ビルドかコマンドが `0` 以外で終わったら、`go test` を走らせずに `0` 以外で終わる（AC-31）。
+- **レシピ:** 4 つとも、次の 2 行で始まる。`test-product` だけは、その後に `$(MAKE) test-parse-norace` の行がある。
+  - 1 行目は、`make coverage-compare` と同じ go の環境（`COVERAGE_COMPARE_GOENV`）で `testsplit` を `build/testsplit` へビルドする。ユーザーの go の設定が、このビルドを変えないようにするためである。`build/` は `make build` と `make clean` が扱う場所で、一時的なディレクトリではないので、後始末の `trap` は要らない。再ビルドは、ソースが変わらなければ go のビルドキャッシュで終わる。ビルドが失敗したときは、make が 2 行目の前で止まる（AC-31）。
+  - 2 行目は、`build/testsplit run <product|dev> -- <表のフラグ>` を走らせる。一覧の取得、空の一覧の拒否、`go test` の起動は、`testsplit run` が Go で行う（3.4）。失敗の扱いは、そこの単体のテストで確かめる（7.2）。
+  - ビルドは固定した go の環境で行い、実行は呼び出した側の環境で行う。2 つを分けるので、`go test` の環境が `make test` と同じになり、結果キャッシュが共有される。`go run` では、固定した環境が `go test` にも渡るので、この形にしない。
   - `go test … $$(…)` のように 1 行で渡すと、失敗したときに空の一覧になり、`go test` が今のディレクトリを走らせるので、この形にはしない。
-  - `test-product` の `$(MAKE) test-parse-norace` は、`make test` と同じく、レシピの別の行に置く。GNU make は、`$(MAKE)` を含むレシピの行を `-n` でも実行するので、ビルドと `go test` と同じ行にすると、下のフラグの固定のテストが `make -n` で本物のビルドとテストを走らせる。
+  - `test-product` の `$(MAKE) test-parse-norace` は、`make test` と同じく、レシピの別の行に置く。GNU make は、`$(MAKE)` を含むレシピの行を `-n` でも実行するので、ビルドと同じ行にすると、`make -n` で本物のビルドが走る。下のフラグの固定のテストが、`make -n` で何も走らないことも確かめる。
 - **`make test`:** レシピを変えない（AC-30）。
 - **`make test-ci`:** 残す（1.2）。`CLAUDE.md` の記述を「CI と同じフラグとカバレッジで全体を走らせる手元のターゲット」に改める。
-- **フラグの固定（AC-32）:** `internal/devguard` に新しいテストの関数を置き、4 つのターゲットについて次を確かめる。
-  - `make -n` で読んだ `go test` の引数が、上の表のフラグを持つこと
-  - 手元用は `make test` の 1 つ目の `go test` のフラグと同じであること
-  - パッケージの一覧に `testsplit packages <product|dev>` の出力を使うこと
+- **フラグの固定（AC-32）:** `internal/devguard` に新しいテストの関数を置き、4 つのターゲットを、偽の `go` と代わりの `testsplit` で実際に走らせて、次を確かめる。
+  - `testsplit` に `run <product|dev> -- <表のフラグ>` を渡すこと。手元用のフラグは、`make test` の 1 つ目の `go test` のフラグ（`make -n test` で読む）と同じであること
+  - ビルドが、`./cmd/testsplit` を、`COVERAGE_COMPARE_GOENV` の環境で、`TESTSPLIT`（テストでは一時的なディレクトリを指す）へ出すこと。`build/` に偽のツールを置くと、次の本物のビルドが、オブジェクトファイルでないとして断るので、テストは出力先を替える
+  - `make` 自身は `go test` を走らせず、`test-product` だけが `make test-parse-norace` の `go test` を 1 回走らせること
+  - `make -n` では、ビルドも `testsplit` も走らないこと
 
-  `$(MAKE)` を含む行を別にしてあれば、`make -n` はレシピを表示するだけで、ビルドも `go test` も走らせない。今の `TestPreCommitGoTestMatchesMakeTest` は、移した後も中身を変えない。
+  実際に走らせて確かめるのは、`make -n` の出力の文言の写しを避けるためである。`$(MAKE)` を含む行を別にしてあれば、`make -n` はレシピを表示するだけで、ビルドも `testsplit` も走らせない。今の `TestPreCommitGoTestMatchesMakeTest` は、移した後も中身を変えない。
+- **キャッシュの共有の確かめ:** `make test-dev` の後に、同じフラグの `go test -tags test -race -v` を手で走らせ、結果が `(cached)` になることを、実装のときに確かめた。置き換えで環境を変えないことは、`cmd/testsplit` の単体のテストが、偽の `go` で確かめる（7.1）。
 
 ### 3.9. 境界のテスト（H-07）
 
@@ -633,12 +641,12 @@ var ErrPackageDirs = errors.New("testsplit: malformed package directory list")
 
 | ファイル | 種類 | 責務 | 変更で直すテスト |
 |---|---|---|---|
-| `cmd/testsplit/main.go` | 新規 | 2 つのサブコマンドの引数を読み、`internal/testsplit` を呼び、出力のファイルと終了コードを書く | 新しいテスト |
+| `cmd/testsplit/main.go` | 新規 | 3 つのサブコマンドの引数を読み、`internal/testsplit` を呼び、出力のファイルと終了コードを書く。`run` は一覧を検査して `go test` に置き換わる | 新しいテスト |
 | `internal/testsplit/`（`.go`） | 新規 | 起点と分類のツールの宣言、製品側と開発側とジョブの一覧、規則の表、パッケージのディレクトリの一覧の読み書き、変更の一覧の読み取り、上限と時間の上限 | 新しいテスト（境界のテストを含む） |
 | `internal/ciskip/git.go`・`ciskip.go`・`github.go` | 変更 | 3.6 のとおり | `internal/ciskip/git_test.go`（非コードの表）、`github_test.go`（ジョブの一覧）、`ciskip_test.go` |
 | `cmd/ciskip/main.go` | 変更 | 3 つの引数を足す | `cmd/ciskip/main_test.go`、`internal/ciskip/workflow_pin_test.go`（フラグの一致） |
 | `.github/workflows/ci.yml` | 変更 | 3.5 のとおり | `internal/ciskip/workflow_pin_test.go`（`TestCIWorkflowCheckChangesPin`・`TestCIWorkflowCheckStepExecution`）、`internal/transcript/makefile_test.go` の `TestCIRunsParseNorace`（`ci.yml` の `make test-parse-norace` の手順を確かめる）、`internal/ghci/workflows_test.go`、`extension/test/repository.test.ts`（「Classify changed files」の手順の形を確かめる、`:212-232`） |
-| `Makefile` | 変更 | 4 つのターゲットを足し、`DOC_GUARD_PKGS` とコメントを直す | 新しいフラグの固定のテスト（3.8） |
+| `Makefile` | 変更 | 4 つのターゲットを足し（`testsplit` のビルドと `testsplit run` の 2 行）、`DOC_GUARD_PKGS` とコメントを直す | 新しいフラグの固定のテスト（3.8） |
 | `internal/devguard/`（`_test.go`） | 新規 | 3.7 の文書ガードと、3.8 のフラグの固定のテスト | — |
 | `internal/devscripts/`（`_test.go`・`testdata/`） | 新規 | 3.7 のスクリプトのテスト | — |
 | `cmd/yt2column/` のテストのファイル | 変更・削除 | 3.7 のとおり | — |
@@ -675,7 +683,7 @@ const (
   - `ReasonNone` 以外のとき、結果は必ず両方 `true` である。
   - `ReasonNone` で両方 `true` のときは、規則で両方になったことを表す。その根拠は、ログの 2 行目と 3 行目（各ジョブを `true` にした最初のパス）に出る。
 - **一覧のファイル:** `ReasonNone` 以外のときは、2 つの一覧を空にする。ciskip は、`--pkg-dirs-ok` が `true` でなく、HEAD の一覧も空なので、スキップしない（AC-20）。
-- **`testsplit packages` の失敗:** 3.4 のとおり、標準エラーに理由を書いて `1` で終わり、make のターゲットはそこで止まる。
+- **`testsplit packages` と `testsplit run` の失敗:** 3.4 のとおり、標準エラーに理由を書いて `1` で終わる。`run` は `go test` を起動せず、make のターゲットはそこで止まる。
 - **ワークフローでの失敗:** `go run` の失敗と、結果のファイルの形の誤りのときは、ワークフローのシェルが両方 `true` にして、`testsplit: fallback to both sides (<理由>)` の形で 1 行を出す。
 
 ## 5. セキュリティ考慮事項
@@ -844,7 +852,7 @@ CI の全体での流れ（2.3 の図）には、次の点が加わる。
   - `internal/ciskip/workflow_pin_test.go` の、偽の `go` と `git` で手順のシェルを走らせる仕組み（`TestCIWorkflowCheckStepExecution`）を使う。
   - `go run` の失敗、結果のファイルの形の誤り、R1 のパスの固定の一覧に当たる変更、ciskip の `skip=true` のそれぞれで、出力と `pkg-dirs-ok` が期待どおりになることを確かめる。
   - lint のジョブの `if:` が、2 つの出力の和であることを確かめる。
-- **make のターゲット（AC-31・AC-32）:** 3.8 のフラグの固定に加え、偽の `go` で `testsplit` のビルドか `packages` を失敗させ、`go test` が走らずに `0` 以外で終わることを確かめる。
+- **make のターゲット（AC-31・AC-32）:** 3.8 のフラグの固定に加え、偽の `go` で `testsplit` のビルドを失敗させ、または代わりの `testsplit` を `1` で終わらせて、ターゲットが `0` 以外で終わり、`make test-parse-norace` に進まないことを確かめる。一覧の失敗、空の一覧、シグナルの後の拒否、`go test` の起動の失敗は、`cmd/testsplit` の単体のテストが、一覧と `go test` の起動を差し替えて確かめる。実際の置き換え（`go` の引数と、`GOFLAGS`・`GIT_*` を含む環境がそのまま渡ること、`go test` の終了コード）は、偽の `go` を `PATH` の先頭に置いた子のプロセスで確かめる。
 
 ### 7.3. 移動と、一度だけの確かめ
 
@@ -1001,3 +1009,4 @@ CI の全体での流れ（2.3 の図）には、次の点が加わる。
 - 2026-12-01 セッション中の再承認：testsplit packages の絞り込みを race のタグ付きの一覧にした（isseis、#1266）
 - 2026-12-01 セッション中の再承認：doc-guard が internal/devguard などを走らせることを、新しいテスト TestDocGuardRunsDevGuards で守ることにした（isseis、#1272）
 - 2026-12-02 セッション中の再承認：TestDocGuardRunsDevGuards が確かめるパッケージを internal/devguard だけに絞った（isseis、#1272）
+- 2026-12-02 セッション中の再承認：make のターゲットの `go test` の起動を、シェルのレシピから `testsplit run`（Go）へ移し、`build/` へビルドして呼ぶことにした（isseis、#1281）
