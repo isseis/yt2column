@@ -798,6 +798,14 @@
     PASS always_jobs
     PASS make_test
     ```
+  - **PR-7:** merge-base `7812f68e53c565cfb6051a5ee20b81f7be99b9f7`、head `4d16b338ca84763ec7b1ce0a34d246489e1f7b4e`、終了コード `0`。
+
+    ```text
+    PASS ext_job
+    PASS lint_job
+    PASS always_jobs
+    PASS make_test
+    ```
 - **AC-22（`_checks/ciskipdecl/`）:**
   - **PR-6:** `go run ./docs/tasks/0140_dev_tool_test_split/_checks/ciskipdecl <merge-base> <head>`、merge-base `79d162cbcc4a7f8244beb9feba221d4fecf05cc7`、head `febf6dc2b2a2931c9b08fe4277fd63ed14a2a43d`、終了コード `0`。
 
@@ -865,6 +873,13 @@
     PASS no_scripts
     doc-guard tests: 847 at the merge-base, 828 at the head
     ```
+  - **PR-7:** `kept` と `no_scripts`、merge-base `7812f68e53c565cfb6051a5ee20b81f7be99b9f7`、head `4d16b338ca84763ec7b1ce0a34d246489e1f7b4e`、終了コード `0`。
+
+    ```text
+    PASS kept
+    PASS no_scripts
+    doc-guard tests: 830 at the merge-base, 856 at the head
+    ```
 
 ### 一時スクリプト記録（`docs/tasks/0140_dev_tool_test_split/_checks/`）
 
@@ -923,6 +938,7 @@
     - `no_scripts`: `DOC_GUARD_PKGS` に `./internal/devscripts` を戻した head `a52a805a8b14c9b2e2363bc2f4722819ffcf0524`。`script test in doc-guard: ./internal/devscripts TestCrossCheckKindTable` など、`FAIL no_scripts`、終了コード `1`。
   - **繰り返した走らせ（変えたスクリプトで）:** PR-3（`845ca662…`・`535eb6dd…`）、PR-4（`83312137…`・`012ff10a…`）、PR-5（`892c0767…`・`5d767e66…`）のそれぞれで `kept` が通った（終了コード `0`）。
   - **PR-6:** `kept` と `no_scripts` を merge-base `79d162cbcc4a7f8244beb9feba221d4fecf05cc7`、head `f843190a1ce95eb4d04eb0b1cb0d70a52534cbe7` で走らせ、通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-26 にある。
+  - **PR-7:** `kept` と `no_scripts` を merge-base `7812f68e53c565cfb6051a5ee20b81f7be99b9f7`、head `4d16b338ca84763ec7b1ce0a34d246489e1f7b4e` で走らせ、通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-26 にある。
 
 **3. `_checks/unchanged.sh`**
 
@@ -943,6 +959,7 @@
   - **PR-4:** `012ff10ad5f4b776fc145f33193e8fda174580d8` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-10・AC-14・AC-18・AC-30 にある。
   - **PR-5:** `5d767e66fcf61e8cf7467cfec0745b239347e1db` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-10・AC-14・AC-18・AC-30 にある。
   - **PR-6:** `febf6dc2b2a2931c9b08fe4277fd63ed14a2a43d` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-10・AC-14・AC-18・AC-30 にある。
+  - **PR-7:** `4d16b338ca84763ec7b1ce0a34d246489e1f7b4e` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-10・AC-14・AC-18・AC-30 にある。
 
 **4. `_checks/ciskipdecl/main.go`**
 
@@ -985,6 +1002,13 @@
   - **PR-4:** `012ff10ad5f4b776fc145f33193e8fda174580d8` で `test_cache.sh ./internal/devscripts` を走らせ、通った（終了コード `0`。作業ツリーはきれいに戻った）。
 
     ```text
+    ok  	github.com/isseis/yt2column/internal/devscripts	(cached)
+    PASS cached
+    ```
+  - **PR-7:** `4d16b338ca84763ec7b1ce0a34d246489e1f7b4e` で `test_cache.sh ./internal/devguard ./internal/devscripts` を走らせ、通った（終了コード `0`。作業ツリーはきれいに戻った）。
+
+    ```text
+    ok  	github.com/isseis/yt2column/internal/devguard	(cached)
     ok  	github.com/isseis/yt2column/internal/devscripts	(cached)
     PASS cached
     ```
