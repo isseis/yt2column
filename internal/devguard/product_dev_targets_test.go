@@ -3,6 +3,7 @@
 package devguard
 
 import (
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -182,6 +183,48 @@ func TestProductDevMakeTargetsRunListedPackages(t *testing.T) {
 				t.Errorf("go test arguments = %q, want %q", got, want)
 			}
 			s.checkTmpEmpty(t)
+		})
+	}
+}
+
+// TestProductDevMakeTargetsMktempFailure points TMPDIR at a directory that
+// does not exist, so the recipe cannot create its temporary directory: it must
+// exit non-zero and run no go build and no go test.
+func TestProductDevMakeTargetsMktempFailure(t *testing.T) {
+	t.Parallel()
+	for _, tc := range productDevTargets {
+		t.Run(tc.target, func(t *testing.T) {
+			t.Parallel()
+			s := newRecipeStub(t)
+			missing := filepath.Join(s.tmp, "missing")
+			run := s.run(t, []string{"TMPDIR=" + missing}, tc.target)
+			if run.code == 0 {
+				t.Errorf("make %s exit 0, want non-zero (%s)", tc.target, run)
+			}
+			if len(run.goCalls) != 0 {
+				t.Errorf("make %s ran go %d times, want none: %+v", tc.target, len(run.goCalls), run.goCalls)
+			}
+		})
+	}
+}
+
+// TestProductDevMakeTargetsDryRunRunsNothing runs make -n of each target with
+// the fake go first on PATH: make runs a recipe line that holds $(MAKE) even
+// under -n, so a recipe that put it on the build and go test line would run
+// them here.
+func TestProductDevMakeTargetsDryRunRunsNothing(t *testing.T) {
+	t.Parallel()
+	for _, tc := range productDevTargets {
+		t.Run(tc.target, func(t *testing.T) {
+			t.Parallel()
+			s := newRecipeStub(t)
+			run := s.run(t, nil, "-n", tc.target)
+			if run.code != 0 {
+				t.Fatalf("make -n %s exit %d (%s)", tc.target, run.code, run)
+			}
+			if len(run.goCalls) != 0 || run.toolArgs != nil {
+				t.Errorf("make -n %s ran go %d times and the tool %t, want neither", tc.target, len(run.goCalls), run.toolArgs != nil)
+			}
 		})
 	}
 }
