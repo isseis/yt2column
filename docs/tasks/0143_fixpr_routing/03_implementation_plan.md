@@ -484,13 +484,13 @@ Diff record (AC-37):
 
 - Compared paths: `.claude/commands/fixpr.md`
 - Merge-base: `720142acc54ce4605130164a00a7444febe3140a`
-- Compared commit: `eaae14b88250899e8a25c806bff5fbba589525e4`
+- Compared commit: `2f711429897b2e8a5b435cb7132a3c01a35c18f0`
 
 Path diff:
 
 ````text
 diff --git a/.claude/commands/fixpr.md b/.claude/commands/fixpr.md
-index 601c15b95b266cdc7702fceae4496c7f97d799bb..375a69148aafe1b226c50da6544706e95f333e5c 100644
+index 601c15b95b266cdc7702fceae4496c7f97d799bb..e01f5654c6f40ecd4bec7abff6144e492e5b8bdf 100644
 --- a/.claude/commands/fixpr.md
 +++ b/.claude/commands/fixpr.md
 @@ -19,7 +19,7 @@ Run the phases below **yourself**, sequentially, without a workflow or
@@ -566,7 +566,7 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..375a69148aafe1b226c50da6544706e9
  - **Stops on the ignored files.** A stop is on the ignored files when it is
    `git-state-changed` with `ignored` in its `parts`, or `git-failed` whose
    one-line diagnostic on standard error names an ignored-file rule: a rule
-@@ -128,9 +153,15 @@ corrections), `gh pr view --json body --jq` (Phase 6, run by this session to
+@@ -128,9 +153,16 @@ corrections), `gh pr view --json body --jq` (Phase 6, run by this session to
  count the correction paragraphs, printing no body),
  `git ls-remote` (the remote branch for the baseline and, in Phase 4.5, for
  `push-review`), `git push` (made by the guard tool: `push` in Phase 4 and
@@ -579,13 +579,14 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..375a69148aafe1b226c50da6544706e9
 +4, run by this session). On a direct run, Phase 0 also makes three reads:
 +`gh pr view` (run by this session, reading only the PR's number, URL, head
 +commit, head branch, and base branch), and the reads `fixprguard` makes for
-+`interaction-limits` and `mentions` (among them `gh api --include`, all
-+`GET`: the interaction limits, the conversation comments, the line comments,
-+and the PR reviews). `coderabbit review` (Phase 4.5) has standing approval in `CLAUDE.md`. Invoking this command also approves
++`interaction-limits` and `mentions` (`gh repo view`, `gh pr view` for the
++PR's creation time, `gh api user` for the authenticated user's login, and
++`gh api --include`, all `GET`: the interaction limits, the conversation
++comments, the line comments, and the PR reviews). `coderabbit review` (Phase 4.5) has standing approval in `CLAUDE.md`. Invoking this command also approves
  the commit of `README.en.md` that Phase 4.5 makes after its README sync; that commit is
  pushed by Phase 4.5's `push-review`.
 
-@@ -348,6 +379,83 @@ its reply says the process is changed only by the human's answer in `/runpr`.
+@@ -348,6 +380,85 @@ its reply says the process is changed only by the human's answer in `/runpr`.
  These records change only on the human's answer (the requirements process
  guide, "Process record" and "Simple Process").
 
@@ -646,10 +647,12 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..375a69148aafe1b226c50da6544706e9
 +   tree's, and expand the placeholders from its "PR reviewers" table as
 +   `runpr.md` does (its paragraph that expands the "PR reviewers"
 +   placeholders). When that `git show` fails or the table cannot be read,
-+   report it and stop:
-+   `<observed-bot>` is `<pr-profile>=<pr-reviewer>` for a row, one per row,
-+   and `<accepted-request>` is each value of the rows' `Accepted requests`
-+   column, one per value. Run, once:
++   report it and stop. `<observed-bot>` is `<pr-profile>=<pr-reviewer>` for
++   a row, and `<accepted-request>` is a value of the rows' `Accepted requests`
++   column. As in `runpr.md`, the block below writes each repeatable flag
++   once: pass one `--observed-bot <observed-bot>` for every row and one
++   `--request "<accepted-request>"` for every accepted request across all
++   rows. Run, once:
 +
 +   ```bash
 +   fixprguard mentions --protocol 9 --observed-bot <observed-bot> --request "<accepted-request>" <number>
@@ -669,7 +672,7 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..375a69148aafe1b226c50da6544706e9
  ## Phase 1 — Fetch (this session)
 
  First run `git fetch origin main`, so the PR kind below reads a current
-@@ -360,7 +468,9 @@ fixprguard begin --protocol 9 --reviewer <reviewer> --accept <threadId>=<fingerp
+@@ -360,7 +471,9 @@ fixprguard begin --protocol 9 --reviewer <reviewer> --accept <threadId>=<fingerp
  - `<number>` is `$ARGUMENTS` when it was given, without a leading `#`; leave it
    out when it was not, so the tool resolves the current branch's PR. The tool
    accepts only a decimal PR number: for any other argument (a URL, a branch),
@@ -680,7 +683,7 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..375a69148aafe1b226c50da6544706e9
  - Pass one `--accept <threadId>=<fingerprint>` per untrusted thread named under
    "Naming an untrusted thread", and none when no thread is named.
  - The tool checks, in this order, that the work tree has no uncommitted change
-@@ -395,6 +505,70 @@ mismatch), report it and stop: run no further phase. Pass the kind to the
+@@ -395,6 +508,70 @@ mismatch), report it and stop: run no further phase. Pass the kind to the
  Phase 2 and Phase 3 agents outside the blocks, as the value this session
  decided.
 
@@ -707,8 +710,8 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..375a69148aafe1b226c50da6544706e9
 +
 +   This is the one call of the decision tool that does not stop on a build
 +   failure (`_lib/decide-tool.md`, "A build failure"). Read it so:
-+   - when the first or second line fails, or the third exits `1` or `2`, or
-+     exits `0` with output of a form the contract does not give (the comment
++   - when the first or second line fails, or the third exits with a status
++     other than `0` and `3`, or exits `0` with output of a form the contract does not give (the comment
 +     at the top of `internal/decide/fixpr_route.go` on `origin/main`), the
 +     class could not be decided: say so, with the exit status;
 +   - when the third exits `3`, the class could not be decided either: say so,
@@ -751,7 +754,7 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..375a69148aafe1b226c50da6544706e9
  If `processCount` is `0`: nothing to process. Run no triage, fix, commit,
  push, or reply; give the Final report (summary "nothing to process", with the
  untrusted, changed, and refused threads) and stop.
-@@ -1184,6 +1358,8 @@ the user with **all** of the following — bare counts alone are not enough:
+@@ -1184,6 +1361,8 @@ the user with **all** of the following — bare counts alone are not enough:
     count check; in Phase 4.5 this label is used instead of the
     `git-state-changed` one, with the `parts` added), "stopped: the process
     record" (Phase 1, with what `_lib/simple-process.md` says to report),
