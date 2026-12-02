@@ -133,10 +133,10 @@
 
 - **変更するファイル:** `Makefile`、`internal/devguard/makefile_test.go`、`CLAUDE.md`、`docs/dev/conventions/dev_tools.md`
 - **作業内容:**
-  - [ ] `Makefile` の `.PHONY` に `icons` を加え、`icons` ターゲットを実装する（`CHROME` を環境変数・コマンド行のどちらでも受け取り、未設定または空なら案内を出して失敗させ、値をレシピ文字列に展開せず引用して渡し、`COVERAGE_COMPARE_GOENV` 相当の環境で一時ディレクトリへビルド・実行し、シグナル転送と終了時の一時ディレクトリ削除を行う。設計書 3.3 節）。
-  - [ ] `internal/devguard/makefile_test.go` に `TestIconsRecipe` と `TestIconsRecipeForwardsSignal` を追加し、偽 `go` を使って `CHROME` 未設定・空文字列の拒否、環境変数・コマンド行の両経路、値渡し（シェル構文展開の抑止と `make -n` に値が出ないこと）、ビルド環境、シグナル転送、一時ディレクトリ削除を確かめる（`TestIconsRecipeForwardsSignal` では子プロセス・待機スタブの起動直後に `t.Cleanup` で停止を登録する）。
-  - [ ] `CLAUDE.md` の `### Extension Commands` に `make icons CHROME=<path>`（エージェントは利用者の承認を得て実行する旨を含む）を、`docs/dev/conventions/dev_tools.md:20-23`（「Kinds of tools」の `per-run tool` 段落）に `make icons` を追加する（AC-25）。
-  - [ ] AC-18 の差分記録（PR-1 分）を §7 に記入し、壊し確認の結果をコミットメッセージに記録する。
+  - [x] `Makefile` の `.PHONY` に `icons` を加え、`icons` ターゲットを実装する（`CHROME` を環境変数・コマンド行のどちらでも受け取り、未設定または空なら案内を出して失敗させ、値をレシピ文字列に展開せず引用して渡し、`COVERAGE_COMPARE_GOENV` 相当の環境で一時ディレクトリへビルド・実行し、シグナル転送と終了時の一時ディレクトリ削除を行う。設計書 3.3 節）。
+  - [x] `internal/devguard/makefile_test.go` に `TestIconsRecipe` と `TestIconsRecipeForwardsSignal` を追加し、偽 `go` を使って `CHROME` 未設定・空文字列の拒否、環境変数・コマンド行の両経路、値渡し（シェル構文展開の抑止と `make -n` に値が出ないこと）、ビルド環境、シグナル転送、一時ディレクトリ削除を確かめる（`TestIconsRecipeForwardsSignal` では子プロセス・待機スタブの起動直後に `t.Cleanup` で停止を登録する）。
+  - [x] `CLAUDE.md` の `### Extension Commands` に `make icons CHROME=<path>`（エージェントは利用者の承認を得て実行する旨を含む）を、`docs/dev/conventions/dev_tools.md:20-23`（「Kinds of tools」の `per-run tool` 段落）に `make icons` を追加する（AC-25）。
+  - [x] AC-18 の差分記録（PR-1 分）を §7 に記入し、壊し確認の結果をコミットメッセージに記録する。
 - **完了条件:** `make test`・`make lint`・`make deadcode`・`make doc-guard` がすべて通ること。
 
 ### PR-1 作成ポイント: iconpng developer tool and make icons target
@@ -392,6 +392,13 @@ PR-1:
 Diff record (AC-18):
 
 - Compared paths: `extension/package.json`, `extension/package-lock.json`, `go.mod`, `go.sum`
+- Merge-base: `892c07672bed947274e7377ac360e99ebe1f3131`
+- Compared commit: `7d5599b28234182c61d2cb862a05b5aa4dfee7d5`
+
+Path diff:
+
+````text
+````
 
 PR-2:
 
