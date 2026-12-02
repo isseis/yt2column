@@ -63,7 +63,7 @@ workspace ごとに、低コストのモデルの Claude Code のセッション
 
 ### 6. staff の `/runpr` は `fixpr.md` を走らせず、`/fixpr` の依頼が残したスレッドは人に渡す（論点 7・11）
 
--   **選んだもの：** staff が送る `/runpr`（以下、staff の `/runpr`）は、`fixpr.md` を一切走らせず、未解決のスレッドがあれば止まる。staff は区分の送り先へ `/fixpr` を依頼する。`/fixpr` の依頼の後に未解決のスレッドが残れば、staff はワークフローを止め、残りは人が直接実行する `/runpr` で扱う。staff の `/runpr` には、PR の head の `runpr.md` が `origin/main` と同じことを課さない。直しのモデルの決定は [ADR-0042](0042-implementation-model-tiers.md) の決定 4 が持つ。
+-   **選んだもの：** staff が送る `/runpr`（以下、staff の `/runpr`）は、`fixpr.md` を一切走らせず、未解決のスレッドがあれば止まる。staff は区分の送り先へ `/fixpr` を依頼する。`/fixpr` の依頼の後に未解決のスレッドが残れば、staff はワークフローを止め、残りは人が直接実行する `/runpr` で扱う。staff の `/runpr` には、PR の head の `runpr.md` が `origin/main` と同じことを課さない。ただし、起動の後に PR の head の `runpr.md` と `fixpr.md` が変わっていないことは、送る前に確かめる。直しのモデルの決定は [ADR-0042](0042-implementation-model-tiers.md) の決定 4 が持つ。
 -   **理由：** PR レビューの依頼の後に出たスレッドも区分に見合うモデルで直すためである。`/runpr` は deferred・除外・想定外の著者のスレッドを、同じセッションで走った `fixpr` の報告から扱う。pane を空にした後の staff の `/runpr` にはその報告がないので、これらのスレッドを扱えない。新しいセッション向けに作り直すより、人に渡すほうが範囲が小さい。ガードを課さないのは、古いブランチの `runpr.md` が走っても、今の `/runpr` と同じく Flash で直すだけで害は今と変わらず、課すと `runpr.md` を変える PR で runpr の手順も使えなくなるためである（[0149 要件定義書](../../tasks/0149_staff_workflow/01_requirements.md)「要件定義の際に決めたこと（2026-12-02）」）。
 
 ### 7. 送る入力を限り、chief の自動送信と同じ安全の規則を当て、繰り返しと待ち受けに上限を置く（論点 8）
