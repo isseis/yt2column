@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `approved` |
+| Status | `draft` |
 | Created | 2026-12-02 |
-| Review date | 2026-12-02 |
-| Reviewer | isseis |
-| Comments | - |
+| Review date | - |
+| Reviewer | - |
+| Comments | `01_requirements.md`・`02_architecture.md` の決定の変更に伴って draft に戻した |
 
 ## 1. 実装概要 (Implementation Overview)
 
@@ -238,3 +238,4 @@ index 322be4706290906ce517ea8136a9cdc8091f382e..c81d49ffcd0f07adb6f3875b1f072003
 ## 変更履歴
 
 - 2026-12-02 承認（isseis、#1275）
+- 2026-12-02 draft への戻し：`01_requirements.md`・`02_architecture.md` の決定の変更に伴う（#1282）
