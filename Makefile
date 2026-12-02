@@ -96,8 +96,9 @@ test:
 	$(GOTEST) -tags test -race -v ./...
 	@$(MAKE) --no-print-directory test-parse-norace
 
-# CI variant: same tests plus a coverage profile. -count=1 keeps a rerun on the
-# same commit from reusing a cached result restored by actions/setup-go.
+# Whole-module run with the flags CI used before its test job was split, plus a
+# coverage profile (CI now calls test-product-ci and test-dev-ci). -count=1
+# keeps a rerun from reusing a cached result.
 test-ci:
 	$(GOTEST) -tags test -race -count=1 -coverprofile=coverage.out ./...
 	@$(GOCMD) tool cover -func=coverage.out | tail -1
@@ -107,8 +108,8 @@ test-ci:
 # with make test's first go test command's flags, so they share Go's build
 # cache and test result cache, and the CI targets run with the flags of the CI
 # jobs of the same side. The list of a side is the one the CI job of that side
-# is to run, so a local run covers what that job covers. make test and make test-ci are
-# unchanged and run every package.
+# runs, so a local run covers what that job covers. make test and make test-ci
+# are unchanged and run every package.
 #
 # Usage: $(call run_side_tests,product|dev,<go test flags>)
 #
@@ -134,8 +135,8 @@ test-dev:
 	$(call run_side_tests,dev,-tags test -race -v)
 
 # CI variants: -count=1 keeps a rerun on the same commit from reusing a cached
-# result restored by actions/setup-go. test-parse-norace and make build are to
-# be separate steps of the product job.
+# result restored by actions/setup-go. test-parse-norace and make build are
+# separate steps of the product job.
 test-product-ci:
 	$(call run_side_tests,product,-tags test -race -count=1)
 
@@ -181,12 +182,7 @@ readme-sync-check:
 DOC_GUARD_PKGS := ./cmd/yt2column ./cmd/fixprguard ./cmd/chief ./cmd/mergepr \
                   ./cmd/numreserve ./internal/pipeline ./internal/chief \
                   ./internal/devguard ./internal/config ./internal/coveragecompare \
-                  ./internal/llm/devfake \
-                  ./internal/devscripts
-# ./internal/devscripts holds the script tests, which belong to the
-# development-side test job only. It stays here until the CI change that splits
-# the test jobs (task 0140, PR-6) removes it, so doc-guard keeps running the
-# script tests in the meantime.
+                  ./internal/llm/devfake
 
 doc-guard:
 	@out=$$( { $(GOTEST) -tags test -race -v $(DOC_GUARD_PKGS) ; } 2>&1 ); status=$$?; \

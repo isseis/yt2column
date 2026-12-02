@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -211,7 +212,9 @@ func annotationsEndpoint(page int) string {
 
 // validEvalInput builds a valid Input whose HEAD^1 is testSHA1, HeadSHA is testSHA2,
 // synthetic merge is testSHA3, and parent commit is testSHA4.
-func validEvalInput(depFile string) Input {
+func validEvalInput(t *testing.T, depFile string) Input {
+	t.Helper()
+	head, deleted := writePkgDirLists(t, testPkgDirsHead, "")
 	return Input{
 		Repo:          testRepo,
 		HeadRepo:      testRepo,
@@ -222,7 +225,22 @@ func validEvalInput(depFile string) Input {
 		RunAttempt:    "1",
 		DepDirsFile:   depFile,
 		WasmDepDirsOK: "true",
+
+		PkgDirsFile:        head,
+		DeletedPkgDirsFile: deleted,
+		PkgDirsOK:          strconv.FormatBool(true),
 	}
+}
+
+// testPkgDirsHead is a valid HEAD package directory list. No documentation
+// path the tests treat as non-code is under one of its directories.
+const testPkgDirsHead = "internal/foo/\ninternal/llm/devfake/\ninternal/writer/\n"
+
+// writePkgDirLists writes the HEAD and deleted package directory lists to
+// separate temporary files and returns their paths.
+func writePkgDirLists(t *testing.T, head, deleted string) (headPath, deletedPath string) {
+	t.Helper()
+	return writeTempFile(t, "pkg-dirs", []byte(head)), writeTempFile(t, "deleted-pkg-dirs", []byte(deleted))
 }
 
 // localGitPassSteps returns the four git steps for a synthetic merge commit
@@ -273,14 +291,15 @@ func ghHappySteps(runID int64) []cmdrunnertestutil.Step {
 	}`, runID, testSHA4, testRepo, testRepo)
 
 	jobsBody := fmt.Sprintf(`{
-		"total_count": 4,
+		"total_count": 5,
 		"jobs": [
 			{"id": %d, "name": "Check changed files", "head_sha": %q, "status": "completed", "conclusion": "success"},
-			{"id": 9002, "name": "Test", "head_sha": %q, "status": "completed", "conclusion": "success"},
+			{"id": 9002, "name": "Test (product)", "head_sha": %q, "status": "completed", "conclusion": "success"},
+			{"id": 9007, "name": "Test (dev)", "head_sha": %q, "status": "completed", "conclusion": "success"},
 			{"id": 9003, "name": "Code Quality & Lint", "head_sha": %q, "status": "completed", "conclusion": "success"},
 			{"id": 9004, "name": "Browser extension", "head_sha": %q, "status": "completed", "conclusion": "skipped"}
 		]
-	}`, testCheckJobID, testSHA4, testSHA4, testSHA4, testSHA4)
+	}`, testCheckJobID, testSHA4, testSHA4, testSHA4, testSHA4, testSHA4)
 
 	annBody := fmt.Sprintf(`[
 		{"annotation_level": "notice", "title": "ci-base-sha", "message": %q}

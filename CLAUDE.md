@@ -218,11 +218,11 @@ change, retire, and withdraw an ADR is in the convention,
 
 ### Test Commands
 - `make test` - Run all tests with race detection, then `make test-parse-norace`, which checks the parse-time deadline and the linear-time ratio without race detection
-- `make test-product` - Run the product side's tests only: the packages `testsplit run product` runs `go test` on (the packages the product side's CI test job is to run), with `make test`'s first `go test` command's flags (`-tags test -race -v`), then `make test-parse-norace`. Use it while working on product code, when the development side cannot be affected. It stops without running `go test` when the list cannot be read or is empty
-- `make test-dev` - Run the development side's tests only: the packages `testsplit run dev` runs `go test` on (the packages the development side's CI test job is to run), with `make test`'s first `go test` command's flags. Use it while working on the developer tools or the script tests; the document guards that sit in product-side packages run under `make doc-guard`. It stops without running `go test` when the list cannot be read or is empty
-- `make test-product-ci` - Run the product side's tests for the product side's CI test job to call: the same packages, with `-tags test -race -count=1`, which reuses no cached result. It runs neither `make test-parse-norace` nor `make build`, which are to be separate steps of that CI job
+- `make test-product` - Run the product side's tests only: the packages `testsplit run product` runs `go test` on (the packages the product side's CI test job runs), with `make test`'s first `go test` command's flags (`-tags test -race -v`), then `make test-parse-norace`. Use it while working on product code, when the development side cannot be affected. It stops without running `go test` when the list cannot be read or is empty
+- `make test-dev` - Run the development side's tests only: the packages `testsplit run dev` runs `go test` on (the packages the development side's CI test job runs), with `make test`'s first `go test` command's flags. Use it while working on the developer tools or the script tests; the document guards that sit in product-side packages run under `make doc-guard`. It stops without running `go test` when the list cannot be read or is empty
+- `make test-product-ci` - Run the product side's tests for the product side's CI test job to call: the same packages, with `-tags test -race -count=1`, which reuses no cached result. It runs neither `make test-parse-norace` nor `make build`, which are separate steps of that CI job
 - `make test-dev-ci` - Run the development side's tests for the development side's CI test job to call: the same packages, with `-tags test -race -count=1`
-- `make test-ci` - Run every package with the flags and the coverage profile CI uses (`-tags test -race -count=1 -coverprofile=coverage.out`), the target CI calls today and a local target for running the whole module the way CI does
+- `make test-ci` - Run every package with `-tags test -race -count=1 -coverprofile=coverage.out`, a local target for running the whole module the way CI did before its test job was split; CI now calls `make test-product-ci` and `make test-dev-ci`
 - `go test -tags test -race -v ./...` - What the pre-commit `go-test` hook runs when a commit changes a Go file. It is `make test`'s first step, so the two share Go's build cache and, for a package whose Go source and the files its tests read have not changed since the previous run, its test result cache; a git hook puts its own exec-path first on `PATH`, so a package that reads `PATH` reruns even then. `TestPreCommitGoTestMatchesMakeTest` pins the hook's entry and the fields that would change what it runs, and `make test-ci`'s flags, so the three cannot drift apart; `TestMakeDocGuardTargets` pins `make doc-guard` to the same flags, so it shares the cache as well
 - `make readme-sync-check` - Run `TestReadmeSyncMarker` alone: `README.en.md`'s sync marker names the blob of `README.md` (passes while `README.en.md` does not exist); the pre-commit hook for the READMEs runs it
 - `make coverage-compare BASE=<commit>` - Run the Go test suite at BASE and at HEAD with coverage and compare the product code's coverage function by function; the last line is `coverage-compare: PASS`, `FAIL`, or `STOP <kind>`. For a commit that deletes Go tests, with its parent as BASE
@@ -259,7 +259,7 @@ prohibitions of this file and `AGENTS.md`, and copies no procedure.
 - `/runplan <task>` - Implement the phase groups of an approved plan up to the next PR checkpoint, then open the PR
 - `/runpr [PR | branch | task]` - Drive a PR through CI and its review threads, record its bookkeeping (a document's approval, a plan checkpoint), merge it, and show the next command, which it does not run; it requests a PR review (CodeRabbit or Sourcery AI) only when the user chooses it in the merge question; for a standalone change it also creates the PR
 - `/weakreview [range | PR] [--no-fix | --fix]` - High-model review of a commit range: a correctness review and a weak-model failure review run on the harness's high-role model in one pass; by default it fixes the Critical and Major findings and commits the fixes on the current branch without pushing, and `--no-fix` only reports
-- `/fixpr [PR]` - Resolve unresolved PR review threads
+- `/fixpr [PR]` - Resolve unresolved PR review threads. Run directly (not from `/runpr`), it first checks the interaction limits and the mentions by other accounts as `/runpr` does and stops on the same results, then shows the PR's routing class and the recommended agent and model without stopping
 - `/mergepr [PR]` - Squash-merge a PR with a generated commit message and clean up its branch
 - `/crosscheck <command> <task>` - Run the cross-check partial review alone on the current task branch, for the PR kind `<command>` names (`mkreq`, `mkarch`, `mkplan`, `mkplan2`, `runplan`): the decision tool built from origin/main decides whether it is needed and over which range, and the run triages, fixes, has the local CLI review see the fixes, and commits the record without pushing. It is how a branch Antigravity left at the handoff gets its heavy-role review
 - `/mergemain <PR>` - Merge `origin/main` into a PR's branch through `mergepr`, resolve allowed conflicts (`.md` files and protocol-number declarations), apply take-in rules, run checks, and push to the PR's head branch (or restore and report on stop)
@@ -741,9 +741,11 @@ its security rules in `docs/dev/security.md` §8.
   external inputs from GitHub Actions, `git`, `extension/scripts/wasm-dep-dirs.sh`,
   `extension/scripts/has-extension-changes.sh`, and `gh api -i`. Scope: GitHub
   Actions context strings (repository allowlist, base ref, head SHA, PR number,
-  run attempt, `wasm-dep-dirs` flag), `git rev-list --parents` and `git rev-parse`
-  commit OIDs, NUL-delimited `git diff -z` file paths and the non-code path rule,
-  `wasm-dep-dirs` file lines, `has-extension-changes.sh` output, and `gh api -i`
+  run attempt, `wasm-dep-dirs` and `pkg-dirs-ok` flags), `git rev-list --parents` and `git rev-parse`
+  commit OIDs, NUL-delimited `git diff -z` file paths classified by the
+  `internal/testsplit` rules (only R6 is non-code) over the package directory
+  lists `classify` wrote,
+  `wasm-dep-dirs` and package directory list file lines, `has-extension-changes.sh` output, and `gh api -i`
   HTTP status lines, RFC 8288 `Link` headers, and `ci-base-sha` check-run
   annotation values; this is the only place their content selects behavior.
   Reason: these are external values written by GitHub Actions, `git`, the

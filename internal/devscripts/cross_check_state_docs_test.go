@@ -19,7 +19,14 @@ import (
 // hash.
 func crossCheckStateParts(t *testing.T, f *gitFixture, block string) map[string]string {
 	t.Helper()
-	run := f.runScript(scriptBash{name: "path-bash", path: "bash"}, block, nil, scriptRunOptions{})
+	return crossCheckStatePartsIn(t, f, block, "")
+}
+
+// crossCheckStatePartsIn is crossCheckStateParts run from dir, a path
+// relative to the fixture's repository (such as a linked worktree beside it).
+func crossCheckStatePartsIn(t *testing.T, f *gitFixture, block, dir string) map[string]string {
+	t.Helper()
+	run := f.runScript(scriptBash{name: "path-bash", path: "bash"}, block, nil, scriptRunOptions{dir: dir})
 	if run.code != 0 || run.stderr != "" {
 		t.Fatalf("the state check block failed: %v", run)
 	}
@@ -38,6 +45,88 @@ func crossCheckStateParts(t *testing.T, f *gitFixture, block string) map[string]
 	return parts
 }
 
+// crossCheckStateBlock writes the state check block of cross-check-review.md
+// to a file outside any fixture and returns its path.
+func crossCheckStateBlock(t *testing.T) string {
+	t.Helper()
+	section := doctestutil.RequireSection(t, "cross-check-review.md", doctestutil.ReadDoc(t, crossCheckReviewPath), "## The state check")
+	blockLines, _ := doctestutil.CodeTexts(section)
+	script := filepath.Join(t.TempDir(), "state.sh")
+	if err := os.WriteFile(script, []byte(strings.Join(blockLines, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return script
+}
+
+// TestCrossCheckStateCheckInfoInLinkedWorktree runs the state check block in
+// a linked worktree, where git reads info/sparse-checkout from the
+// worktree's own git directory and the other info files from the common
+// one, and checks that the info part follows the files git reads there: a
+// change to each of them, and a dangling symbolic link where one is absent,
+// changes it, while info/refs and the common directory's sparse-checkout,
+// which git does not read in a linked worktree, leave it unchanged.
+func TestCrossCheckStateCheckInfoInLinkedWorktree(t *testing.T) {
+	t.Parallel()
+	if _, err := exec.LookPath("shasum"); err != nil {
+		t.Fatalf("shasum is not on PATH: %v", err)
+	}
+	script := crossCheckStateBlock(t)
+
+	f := newGitFixture(t)
+	f.write("a.txt", "a\n")
+	f.commit("add a.txt")
+	f.git("worktree", "add", "-q", "-b", "wt", filepath.Join(filepath.Dir(f.repo), "wt"))
+	const wt = "../wt"
+	// git reads info/grafts and prints a deprecation hint on stderr, which
+	// the helper rejects; the hint is turned off.
+	f.git("config", "advice.graftFileDeprecated", "false")
+	for _, name := range []string{"exclude", "attributes", "sparse-checkout", "grafts"} {
+		if err := os.Remove(filepath.Join(f.repo, ".git", "info", name)); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+	}
+	prev := crossCheckStatePartsIn(t, f, script, wt)["info"]
+
+	for _, path := range []string{".git/info/refs", ".git/info/sparse-checkout"} {
+		f.write(path, "x\n")
+		if got := crossCheckStatePartsIn(t, f, script, wt)["info"]; got != prev {
+			t.Errorf("the info part changed with %s, which git does not read in a linked worktree", path)
+		}
+	}
+	if err := os.Remove(filepath.Join(f.repo, ".git", "info", "sparse-checkout")); err != nil {
+		t.Fatal(err)
+	}
+
+	link := filepath.Join(f.repo, ".git", "info", "attributes")
+	if err := os.Symlink(filepath.Join(t.TempDir(), "missing"), link); err != nil {
+		t.Fatal(err)
+	}
+	got := crossCheckStatePartsIn(t, f, script, wt)["info"]
+	if got == prev {
+		t.Error("the info part did not change with a dangling symbolic link at info/attributes")
+	}
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	if got := crossCheckStatePartsIn(t, f, script, wt)["info"]; got != prev {
+		t.Fatal("the info part did not return to its value after the symbolic link was removed")
+	}
+
+	for _, path := range []string{
+		".git/worktrees/wt/info/sparse-checkout",
+		".git/info/exclude",
+		".git/info/attributes",
+		".git/info/grafts",
+	} {
+		f.write(path, "# x\n")
+		got := crossCheckStatePartsIn(t, f, script, wt)["info"]
+		if got == prev {
+			t.Errorf("the info part did not change with %s", path)
+		}
+		prev = got
+	}
+}
+
 // TestCrossCheckStateCheckBlock runs the state check block of
 // cross-check-review.md, which is a command example the procedure runs, and
 // checks that it sees the changes git status does not show: a change to the
@@ -50,12 +139,7 @@ func TestCrossCheckStateCheckBlock(t *testing.T) {
 	if _, err := exec.LookPath("shasum"); err != nil {
 		t.Fatalf("shasum is not on PATH: %v", err)
 	}
-	section := doctestutil.RequireSection(t, "cross-check-review.md", doctestutil.ReadDoc(t, crossCheckReviewPath), "## The state check")
-	blockLines, _ := doctestutil.CodeTexts(section)
-	script := filepath.Join(t.TempDir(), "state.sh")
-	if err := os.WriteFile(script, []byte(strings.Join(blockLines, "\n")+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	script := crossCheckStateBlock(t)
 
 	f := newGitFixture(t)
 	f.write("flagged.txt", "one\n")
@@ -97,6 +181,28 @@ func TestCrossCheckStateCheckBlock(t *testing.T) {
 		if afterMerge[name] != before[name] {
 			t.Errorf("the %s part changed although nothing it covers changed", name)
 		}
+	}
+
+	// The info part covers the files below info/ that git reads, and not
+	// info/refs, which an automatic git gc in any worktree rewrites.
+	f.write(".git/info/refs", "0000000000000000000000000000000000000000\trefs/heads/other\n")
+	if crossCheckStateParts(t, f, script)["info"] != afterMerge["info"] {
+		t.Error("the info part changed with info/refs, which git does not read here")
+	}
+	// git reads info/grafts and prints a deprecation hint on stderr, which
+	// the helper rejects; the hint is turned off, and only info is compared.
+	f.git("config", "advice.graftFileDeprecated", "false")
+	prevInfo := afterMerge["info"]
+	for _, name := range []string{"exclude", "attributes", "sparse-checkout", "grafts"} {
+		f.write(".git/info/"+name, "# "+name+"\n")
+		got := crossCheckStateParts(t, f, script)["info"]
+		if got == prevInfo {
+			t.Errorf("the info part did not change with info/%s", name)
+		}
+		prevInfo = got
+	}
+	if err := os.Remove(filepath.Join(f.repo, ".git", "info", "grafts")); err != nil {
+		t.Fatal(err)
 	}
 
 	// Ignored files git status does not show: a skill below .agents/, each
