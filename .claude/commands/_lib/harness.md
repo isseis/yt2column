@@ -107,9 +107,9 @@ says how its harness does it.
      each of which still runs as one call of its own. Nothing but the
      redirection and the exit status write is added, and no other command is
      joined.
-   - **Permission rules.** Whether Claude Code's permission rules accept the
-     added part is checked against `.claude/settings.json`; the rules are not
-     widened for `echo` or for redirections.
+   - **Permission rules.** The permission rules of
+     `.claude/settings.json` are not widened for `echo` or for redirections,
+     so a permission prompt may appear for the added part.
    - **Cleanup.** Never delete the directory; a final report that stops names
      it.
 2. **Start without a caller-imposed time limit.** Start the command by the

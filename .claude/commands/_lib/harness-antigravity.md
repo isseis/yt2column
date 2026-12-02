@@ -422,7 +422,7 @@ Implements the contract of `_lib/harness.md`, "The `long-run` contract".
   was canceled with result: Tool execution was canceled` (priority LOW).
 - **How the user stops one command (rule 7):** open the task list with
   `/tasks`, select the task, and press `k`. The command stops, `status`
-  becomes `CANCELED`, and `status` of the per-run directory is not written.
+  becomes `CANCELED`, and the per-run directory's `status` file is not written.
   The `was canceled` message does not resume a session that is waiting: it
   arrives at the start of the next turn (observed on 2026-12-02, Antigravity
   CLI 1.5.21, by stopping a `sleep 600`). Stopping the Antigravity session

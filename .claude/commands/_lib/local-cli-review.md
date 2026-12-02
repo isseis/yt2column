@@ -155,7 +155,8 @@ convergence rules are in `.claude/commands/_lib/review-subagent-pattern.md`.
    read its exit status and its `stdout` in the per-run directory in place of
    the output file; on `capped` or `interrupted`, stop (see that input).
 
-   Read its exit status and the output file. After some guidance lines the
+   Read its exit status and the output (the file, or `stdout` under
+   LONG_RUN_CAP). After some guidance lines the
    output has one JSON object per line. The review **succeeded** only when all
    three hold:
    - the exit status is 0;

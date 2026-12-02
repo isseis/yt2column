@@ -50,7 +50,9 @@ GitHub. Its subcommands, outputs, and stop kinds are in
 - Before Phase 1, check `command -v fixprguard`. If it finds nothing, stop and
   tell the user to run `make install-fixprguard` from an up-to-date `main`; do
   not continue without the tool.
-- Run every `fixprguard` call yourself, as written below. Never replace one with
+- Run every `fixprguard` call yourself, as written below (the `long-run`
+  operation adds only its output redirection and exit-status write to a
+  `finish` call: `_lib/harness.md`, "The `long-run` contract", rule 1). Never replace one with
   a `gh` or `git` command, and never fetch review-thread comments any other way:
   no `gh api graphql` query of review threads, no `gh pr view --comments`, no
   opening a thread URL.
