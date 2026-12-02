@@ -1,10 +1,10 @@
 ---
-description: "Internal: Claude Code harness adapter implementing the 10 abstract operations (not a command)"
+description: "Internal: Claude Code harness adapter implementing the 11 abstract operations (not a command)"
 ---
 
 # Harness Adapter: Claude Code
 
-This adapter implements the 10 abstract operations defined in
+This adapter implements the 11 abstract operations defined in
 `.claude/commands/_lib/harness.md` for Claude Code sessions (where
 `AskUserQuestion`, `Bash`, and `Agent` are all available). Look up every
 role-to-model mapping and verification pattern in
@@ -133,3 +133,35 @@ When `PushNotification` is available, send a Japanese notification containing
 the PR URL and the next action (`_context.md`, "Reviewer ping"). Always repeat
 the PR URL and next action in the final report, which serves as the sole
 channel when `PushNotification` is unavailable or not sent.
+
+## 11. long-run
+
+Implements the contract of `_lib/harness.md`, "The `long-run` contract".
+
+- **Start (rule 2):** call `Bash` with `run_in_background` set, once. Claude
+  Code applies no time limit to a background command (observed for 125
+  minutes), so CAP `none` needs nothing more. The foreground time limit (2
+  minutes by default, 10 at most) is why the command is never run in the
+  foreground.
+- **Knowing it ended:** wait for the task's end notification, which carries
+  the exit status; you may end your response until it arrives, and the
+  session resumes by itself. Read `status`, `stdout`, and `stderr` of the
+  per-run directory after it (rule 1).
+- **CAP of 30 minutes (rules 8 and 9, item 1):** after the background `Bash`
+  call returns the task's ID, start the 30-minute timer of `timer-wait`
+  (operation 9). When the timer ends first and `status` holds no exit status,
+  stop the command with `TaskStop` (a deferred tool: load it with
+  `ToolSearch`, `select:TaskStop`, before its first use, as `timer-wait`
+  does). `TaskStop` stops the shell's whole process group and `status` is not
+  written; its success (`Successfully stopped task`) makes the result
+  `capped`. Whichever ends first, stop the timer with `TaskStop` before the
+  next `long-run`.
+- **The display that counts as stopped from outside (rule 9, item 2):** the
+  task's output holding `[killed]`. A user's stop from the screen (below)
+  shows no text of its own, so the session learns of it from `[killed]` in
+  the output or from the task's state.
+- **How the user stops one command (rule 7):** from the status bar entry such
+  as `1 shell`, select the task with the down arrow, open its detail screen
+  with `Enter`, and press `x`. The detail screen closes by itself and the
+  response resumes; no notification text appears on screen (observed on
+  2026-12-02, Claude Code v2.1.334, by stopping a background `sleep 600`).

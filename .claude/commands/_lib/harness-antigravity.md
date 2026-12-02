@@ -1,10 +1,10 @@
 ---
-description: "Internal: Antigravity CLI harness adapter implementing the 10 abstract operations (not a command)"
+description: "Internal: Antigravity CLI harness adapter implementing the 11 abstract operations (not a command)"
 ---
 
 # Harness Adapter: Antigravity CLI
 
-This adapter implements the 10 abstract operations defined in
+This adapter implements the 11 abstract operations defined in
 `.claude/commands/_lib/harness.md` for Antigravity CLI (`agy`) sessions (where
 `ask_question` and `run_command` are available). Look up every role-to-model
 mapping and verification pattern in `.claude/commands/_context.md` ("Harness
@@ -45,6 +45,37 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
 1. **Try sandboxed first:** attempt every command kind with
    `BypassSandbox: false` first. Keep using `BypassSandbox: false` for every
    command kind that succeeds.
+   **`long-run` exception:** a `long-run` (section 11) adds `; echo $? > ...`
+   to its command, so the exit status of the whole line is that of `echo`
+   (`0`) and Antigravity shows no notification that the sandbox refused the
+   command. "Try sandboxed first" and the retry of section 11 do not work
+   when a refusal is hidden, so a `long-run` whose hidden refusal could let
+   the procedure go on is elevated from the start (`BypassSandbox: true`),
+   by where `.git` is:
+
+   | Where `.git` is | `long-run` runs elevated from the start | `long-run` runs started in the sandbox |
+   |---|---|---|
+   | Outside the work tree (an external worktree such as Herdr's; `begin` was already refused for external `.git` access and elevated) | All (`fixprguard finish`, each build check target, `git commit`, the CodeRabbit CLI) | None |
+   | Inside the work tree (`begin` passed in the sandbox) | The CodeRabbit CLI | `fixprguard finish`, each build check target, `git commit` |
+
+   - **Why everything is elevated for an external worktree:** `finish` and the
+     Phase 4.5 `git commit` write to the external `.git`, which is an elevation
+     kind already. The build checks can also succeed while hiding a failure in
+     the sandbox: `make fmt` hides the failure of the `git diff` that collects
+     the changed Go files with `|| true`, so without access to the external
+     `.git` it formats nothing and succeeds with `No changed Go files to
+     format`.
+   - **Why the CodeRabbit CLI is always elevated:** it uses the network, an
+     elevation kind listed above. Started in the sandbox and refused, the
+     refusal would be hidden and step 2 of `_lib/local-cli-review.md` would
+     record the failure as `none` and go on, which is the side that lets the
+     procedure move forward.
+   - **Why the sandboxed runs inside the work tree do not move the procedure
+     forward:** `finish`, the build checks, and `git commit` use neither the
+     network nor an external `.git`; a refusal still ends with a nonzero exit
+     status and is treated as the failure it is (`finish` stops, the build
+     checks and `git commit` count as a failed fix). None of them has a rule
+     that records a failure and goes on.
 2. **Minimal single-command elevation:** elevate with `BypassSandbox: true`
    only for command kinds that actually fail in the standard sandbox —
    specifically external git worktree `.git` access, network commands (`gh`,
@@ -58,6 +89,10 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
    script invoked as `bash <script>` counts as one command; a run of the
    decision tool's launcher (`_lib/decide-tool.md`) is one too. Never chain file
    edits, builds, or tests onto an elevated command with `&&` or `;`.
+   **`long-run` exception:** the added `; echo $? > "<dir>/status"` part of a
+   `long-run` (section 11) is the only thing that may be joined with `;`,
+   and the redirections of standard output and standard error are the only
+   other additions.
 4. **Prefix-matchable shapes and `toolSummary` consistency:** when retrying a
    command with `BypassSandbox: true`, keep `toolSummary` identical to the
    sandboxed attempt. Avoid unnecessary `$(...)`, shell variable expansions, or
@@ -65,7 +100,14 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
    apply cleanly. **Security exception:** always follow
    `.claude/commands/_context.md` ("Passing a title to `gh`") when passing a PR
    title so environment variables cannot expand into a published title; that
-   safety rule overrides prefix-match convenience.
+   safety rule overrides prefix-match convenience. **`long-run` exception:**
+   the added part of a `long-run` uses the shell variable `$?` and a per-run
+   directory whose name changes every time, so its elevated start may ask the
+   user for approval every time; this part is the only exception, and the
+   elevated start is otherwise kept in a prefix-matchable shape. The
+   exception is for the reason that no other way of receiving the exit status
+   lets the kind be decided independently of the harness (rule 9 of
+   `_lib/harness.md`, "The `long-run` contract").
 
 ### Prohibited Commands
 
@@ -342,3 +384,47 @@ on every exit path. Never use a shell `sleep` command as a timer.
 
 Antigravity CLI has no push-notification tool. Repeat the PR URL and next
 action in the final report in Japanese (`_context.md`, "Reviewer ping").
+
+## 11. long-run
+
+Implements the contract of `_lib/harness.md`, "The `long-run` contract".
+
+- **Start (rule 2):** call `run_command` with `WaitMsBeforeAsync: 500` (the
+  required minimum). A command still running after that time becomes a
+  background task, which Antigravity does not stop by a time limit
+  (observed for 125 minutes). Whether to start it elevated or in the sandbox
+  follows the `long-run` table under "Sandbox Elevation Rules" (rule 1 of
+  section 4). Before a start in the sandbox is retried after a refusal, make
+  sure the first start ended (rule 3 of the contract).
+- **Knowing it ended:** when the result of `run_command` carries no task ID,
+  the command already ended (rule 4): read `status` at once and start no
+  timer. When it carries `Tool is running as a background task with task id:
+  <ID>`, wait for the system message `Task id "<ID>" finished with result:`
+  with `Command exited with code <n>.`; you may end your response until it
+  arrives, and the session resumes by itself. The state can be read (and only
+  read) with `manage_task`'s `status` (`RUNNING`, `CANCELED`, ...).
+- **The `idle for 30m` notification:** while the command runs, a notification
+  `The conversation has been idle for 30m with background tasks or
+  subagents still running.` arrives every 30 minutes. It is neither the end
+  of the command nor the end of the CAP timer. On each one, read the task's
+  `status` with `manage_task` (a read only): when it is `CANCELED`, the user
+  stopped the command (the display of rule 9, item 2, below), and otherwise
+  keep waiting. This is how a stop by the user is noticed while waiting,
+  because the stop does not resume the waiting session (below).
+- **CAP of 30 minutes (rules 8 and 9, item 1):** only when `run_command`
+  returned a task ID, start a 30-minute timer with `timer-wait`
+  (`schedule`), naming the task ID and the per-run directory in its prompt.
+  When the timer ends first and `status` holds no exit status, stop the
+  command with `manage_task` (`Action: "kill"`); its success is `capped`. A
+  timer for an ended run is cancelled before the next `long-run`.
+- **The display that counts as stopped from outside (rule 9, item 2):**
+  `manage_task`'s `status` `CANCELED`, and the system message `Task id "<ID>"
+  was canceled with result: Tool execution was canceled` (priority LOW).
+- **How the user stops one command (rule 7):** open the task list with
+  `/tasks`, select the task, and press `k`. The command stops, `status`
+  becomes `CANCELED`, and `status` of the per-run directory is not written.
+  The `was canceled` message does not resume a session that is waiting: it
+  arrives at the start of the next turn (observed on 2026-12-02, Antigravity
+  CLI 1.5.21, by stopping a `sleep 600`). Stopping the Antigravity session
+  does not stop the task's process, so never offer it as a way to stop one
+  command.

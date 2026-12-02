@@ -107,12 +107,12 @@
 
 - **変更対象ファイル:** `.claude/commands/_lib/harness.md`、`.claude/commands/_lib/harness-claude.md`、`.claude/commands/_lib/harness-antigravity.md`、`docs/tasks/0146_fixpr_finish_background/02_architecture.md`
 - **作業内容:**
-  - [ ] `harness.md` の操作数の記述 4 箇所（1.1 節）を「10」から「11」に更新し、「Abstract Operation Catalog」に 11 番目の操作 `long-run` と設計書 3.2 節の契約（入力・結果の 3 種類・規則 1–9、`fixpr.md:53` の例外の範囲）を追記する。あわせて「OpenCode Fallback Rules」に 11 項（設計書 3.4 節とステップ 1-1 の観測結果）を追加する。
-  - [ ] `harness-claude.md` の操作数の記述 2 箇所（1.1 節）を「10」から「11」に更新し、`## 11. long-run` に設計書 3.4 節の実現内容（`run_in_background`、`timer-wait`、`ToolSearch` 経由の `TaskStop`、ステップ 1-1 の手動停止操作・通知表示）を追加する。
-  - [ ] `harness-antigravity.md` の操作数の記述 2 箇所（1.1 節）を「10」から「11」に更新し、「Sandbox Elevation Rules」の規則 1・3・4 に設計書 3.4 節の例外（`.git` の置き場所に応じた事前昇格表、`; echo $?` 部分の連結・形状規則の例外）を追記する。あわせて `## 11. long-run` を追加し、設計書 3.4 節の実現内容（`WaitMsBeforeAsync: 500`、その場返却時のタイマー不要、`schedule`、`manage_task` の `status` / `kill`、30 分の `idle` 通知での待機継続、ステップ 1-1 の手動停止操作・通知表示〔規則 9 の 2〕、セッション停止を止める方法として示さないこと）を記述する。既存の Phase 6 の `gh --json ... body` リダイレクトには触れない。
-  - [ ] 3 ハーネス共通で、バックグラウンドのコマンドを 1 つだけ止める画面操作が存在しないハーネスについては、規則 7 の応答に「止める方法がない」と書く分岐を明記する（設計書 8 章 1 項）。
-  - [ ] ステップ 1-1 で確定した手動停止操作と通知表示（実施日・ハーネスの版・試験の方法を含む）を `02_architecture.md` の 1.2 節（AC-10 の項目 4 の記録）および 3.4 節の表へ反映する。これは規則 9 の 2 の判定指標や利用者の停止手段を確定・変更する決定の変更に当たるため、`/runplan` のセッション中の再承認（`requirements_process.md`「Editing an approved document」の Session re-approval。人の明示的な承認を得てステータス `approved` を維持し、概要章の `実装の際に決めたこと` と変更履歴に記録する）を経て反映する。
-  - [ ] 1.1 節で確認した `02_architecture.md` 1.1・3.5 節の移動済みテストファイルパス（`cmd/yt2column/` → `internal/devguard/`）を、編集上の訂正（ステータス `approved` 維持、コミットメッセージに `Editorial correction:` 行を記録）として同期する。
+  - [x] `harness.md` の操作数の記述 4 箇所（1.1 節）を「10」から「11」に更新し、「Abstract Operation Catalog」に 11 番目の操作 `long-run` と設計書 3.2 節の契約（入力・結果の 3 種類・規則 1–9、`fixpr.md:53` の例外の範囲）を追記する。あわせて「OpenCode Fallback Rules」に 11 項（設計書 3.4 節とステップ 1-1 の観測結果）を追加する。
+  - [x] `harness-claude.md` の操作数の記述 2 箇所（1.1 節）を「10」から「11」に更新し、`## 11. long-run` に設計書 3.4 節の実現内容（`run_in_background`、`timer-wait`、`ToolSearch` 経由の `TaskStop`、ステップ 1-1 の手動停止操作・通知表示）を追加する。
+  - [x] `harness-antigravity.md` の操作数の記述 2 箇所（1.1 節）を「10」から「11」に更新し、「Sandbox Elevation Rules」の規則 1・3・4 に設計書 3.4 節の例外（`.git` の置き場所に応じた事前昇格表、`; echo $?` 部分の連結・形状規則の例外）を追記する。あわせて `## 11. long-run` を追加し、設計書 3.4 節の実現内容（`WaitMsBeforeAsync: 500`、その場返却時のタイマー不要、`schedule`、`manage_task` の `status` / `kill`、30 分の `idle` 通知での待機継続、ステップ 1-1 の手動停止操作・通知表示〔規則 9 の 2〕、セッション停止を止める方法として示さないこと）を記述する。既存の Phase 6 の `gh --json ... body` リダイレクトには触れない。
+  - [x] 3 ハーネス共通で、バックグラウンドのコマンドを 1 つだけ止める画面操作が存在しないハーネスについては、規則 7 の応答に「止める方法がない」と書く分岐を明記する（設計書 8 章 1 項）。
+  - [x] ステップ 1-1 で確定した手動停止操作と通知表示（実施日・ハーネスの版・試験の方法を含む）を `02_architecture.md` の 1.2 節（AC-10 の項目 4 の記録）および 3.4 節の表へ反映する。これは規則 9 の 2 の判定指標や利用者の停止手段を確定・変更する決定の変更に当たるため、`/runplan` のセッション中の再承認（`requirements_process.md`「Editing an approved document」の Session re-approval。人の明示的な承認を得てステータス `approved` を維持し、概要章の `実装の際に決めたこと` と変更履歴に記録する）を経て反映する。
+  - [x] 1.1 節で確認した `02_architecture.md` 1.1・3.5 節の移動済みテストファイルパス（`cmd/yt2column/` → `internal/devguard/`）を、編集上の訂正（ステータス `approved` 維持、コミットメッセージに `Editorial correction:` 行を記録）として同期する。
 - **完了条件:** 3 つのハーネス文書に操作数「10」の残存がなく、設計書 3.2・3.4 節とステップ 1-1 の結果が漏れなく反映され、`02_architecture.md` の 1.2・3.4 節のセッション中の再承認と 1.1・3.5 節の編集上の訂正が記録され、`make doc-guard` が通ること。
 
 #### ステップ 2-2: `local-cli-review.md` への `LONG_RUN_CAP` の追加
