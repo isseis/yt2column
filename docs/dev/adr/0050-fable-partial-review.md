@@ -41,7 +41,7 @@ PR を開く前に、ハーネスごとに `_context.md` が定めるクロス�
 -   **選んだもの：** タスクの PR を開くコマンド（`/mkreq`・`/mkarch`・`/mkplan`・`/runplan`）は、PR を開く前に、ローカルの CLI レビューと並列にクロスチェックの部分レビューを行う。
 -   **理由：** PR を開く前に直せば、直しがローカルの CLI レビューを通り、人のレビューは直した後の PR から始まるためである。PR を開いたときの PR レビューはない（[ADR-0013](0013-review-setup.md)）。この理由は [0118 要件定義書](../../tasks/0118_codex_removal/01_requirements.md) で改めたもので、それまでは Codex の最初の PR レビューが修正を見ることを理由にしていた。
 -   **回数：** `/runplan` でも phase group ごとではなく、PR につき 1 回とする。費用が phase group の数だけ増えるためである。
--   **食い違い:** 今の `_lib/cross-check-review.md` の「The PR kind」の表と `/crosscheck` の引数は、廃止を決めた `/mkplan2`（[ADR-0059](0059-pr-boundary-design-in-plan-writing.md)）を、まだ PR の種類の 1 つとして扱う。決定に合わせるのは https://github.com/isseis/yt2column/issues/1284 である。
+-   **食い違い:** 今のコマンドの定義（`_lib/cross-check-review.md` の「The PR kind」の表、`/crosscheck` の引数、`_lib/task-pr-handoff.md`、`runpr.md`）と `CLAUDE.md` は、廃止を決めた `/mkplan2`（[ADR-0059](0059-pr-boundary-design-in-plan-writing.md)）を、まだ PR の種類の 1 つとして扱う。決定に合わせるのは https://github.com/isseis/yt2column/issues/1284 である。
 
 ### 2. 見る箇所を 4 つの基準に絞る
 
@@ -121,7 +121,7 @@ PR を開く前に、ハーネスごとに `_context.md` が定めるクロス�
 ### いつ・何を見せるか（決定 1・2）
 
 -   **PR を作った後のレビュー：** PR を作った後に部分レビューを行う（これまでの手作業の形）。人のレビューが始まった後に修正が入る（0098 要件定義書の「issue #924 で決めたこと」）。
--   **`/mkplan2` の除外：** `/mkplan2` を対象から外す。共有の手順に例外が要り、`/mkplan2` が人に問わずに決めたことが見られない（0098 要件定義書「要件定義の際に決めたこと（2026-11-17）」）。
+-   **`/mkplan2` の除外：** `/mkplan2` を対象から外す。共有の手順に例外が要り、`/mkplan2` が人に問わずに決めたことが見られない（0098 要件定義書「要件定義の際に決めたこと（2026-11-17）」）。この論点は、`/mkplan2` の廃止（[ADR-0059](0059-pr-boundary-design-in-plan-writing.md)）で決着した。
 -   **上位モデルのレビューとの排他：** `/runplan` では、上位モデルのレビューが走る PR で部分レビューを走らせない。信頼の境界と技術的な主張は、上位モデルのレビューのチェックリストの役目と違う（同上）。
 -   **`/runplan` での字面どおりの照合：** `/runplan` で、先行文書との照合を字面どおりに当てはめる。実装の全体が毎回範囲に入る（同上）。
 -   **文書ごとの実行：** 3 文書の PR で、文書ごとに 3 回走らせる。費用が 3 倍になる（同上）。
