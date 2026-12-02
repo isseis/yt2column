@@ -19,7 +19,7 @@ Run the phases below **yourself**, sequentially, without a workflow or
 orchestration tool. The agent phases (Triage, Fix, Wrap) run as subagents of
 `_lib/harness.md` (`subagent-inherit` for Triage and Fix, `subagent-role` for
 Wrap), each awaited in the foreground — do not try to do their work directly
-in this conversation, and do not skip a phase. On a harness with no adapter
+in this conversation, and do not skip a phase except as the phase itself says. On a harness with no adapter
 (OpenCode), use its own subagent mechanism (`_lib/harness.md`, "OpenCode
 Fallback Rules"). Each phase's agent has
 no memory of previous phases, so its prompt must be self-contained: pass it the
@@ -70,7 +70,8 @@ scope and the git state, runs the build checks, commits, pushes, and writes to
 GitHub. Its subcommands, outputs, and stop kinds are in
 `docs/dev/guides/fixprguard_guide.md`.
 
-- Before Phase 1, check `command -v fixprguard`. If it finds nothing, stop and
+- Before Phase 0 (before Phase 1 on a run with the `/runpr` declaration),
+  check `command -v fixprguard`. If it finds nothing, stop and
   tell the user to run `make install-fixprguard` from an up-to-date `main`; do
   not continue without the tool.
 - Run every `fixprguard` call yourself, as written below. Never replace one with
@@ -391,8 +392,9 @@ pushed.
    a leading `#`, it must be a decimal PR number; for any other argument (a
    URL, a branch), report "No PR found" and stop without calling `gh`. Write
    the PR's facts into a new file in this session's scratchpad
-   (`<pr-facts-file>`), leaving out `<argument-number>` when no argument was
-   given, so `gh` resolves the current branch's PR:
+   (`<pr-facts-file>`). `<argument-number>` is `$ARGUMENTS` without its
+   leading `#`; leave it out when no argument was given, so `gh` resolves the
+   current branch's PR:
 
    ```bash
    gh pr view <argument-number> --json number,url,headRefOid,headRefName,baseRefName > <pr-facts-file>
@@ -424,14 +426,17 @@ pushed.
    Read the result by the table of `runpr.md` step 1 (the bullet that runs
    `fixprguard interaction-limits`), which this command does not copy: continue
    on `active`; on `expiring`, show the warning that bullet describes,
-   continue, and repeat it in the Final report; on every state that bullet
-   stops on (`none`, `weak`, `predates`, `unverifiable`, or a failed call),
+   continue, and repeat it in the Final report; on every row of that table
+   that stops (`none`, `weak`, `predates`, `unverifiable`, and every other
+   result, a failed call included),
    stop, and report as that bullet says, with this command in place of
    `/runpr` where it says what the user does.
 4. **The mentions.** Read `<guard-commit>`'s copy of `_context.md`
    (`git show <guard-commit>:.claude/commands/_context.md`), never the work
    tree's, and expand the placeholders from its "PR reviewers" table as
-   `runpr.md` does (its paragraph that reads the table before step 1):
+   `runpr.md` does (its paragraph that expands the "PR reviewers"
+   placeholders). When that `git show` fails or the table cannot be read,
+   report it and stop:
    `<observed-bot>` is `<pr-profile>=<pr-reviewer>` for a row, one per row,
    and `<accepted-request>` is each value of the rows' `Accepted requests`
    column, one per value. Run, once:
@@ -530,9 +535,10 @@ push, and the replies are the same as without it.
    - when the third exits `3`, the class could not be decided either: say so,
      with the first line of its standard error and the remedy
      `_lib/decide-tool.md`, "A build failure", gives for its reason;
-   - on `UNDECIDED <reason>`, say that no class was decided and what the
-     reason means (the contract's comment lists them);
-   - on `CLASS <class>`, show the class, the `OTHER` reason when there is one,
+   - on `UNDECIDED <reason>`, say that no class was decided, with the reason
+     name as printed;
+   - on `CLASS <class>`, show the class, the `OTHER` reason name as printed
+     when there is one,
      and the `VALUE` line when there is one: the implementation model
      requirement read from `origin/main`'s plan, with the old value it was
      read from, the unreadable text as written, or that there is no value.
@@ -543,10 +549,10 @@ push, and the replies are the same as without it.
    agent and model. When the table has no such row, has it more than once, or
    cannot be read, say so.
 3. **The session's model.** Compare by the harness of this session
-   (`_lib/harness.md`):
-   - **Claude Code:** when the row's agent is not Claude Code, say that the
-     recommended agent differs from this session's, and compare no model.
-     Otherwise take the role the row's model names (`opus` → `high`,
+   (`_lib/harness.md`). On Claude Code or OpenCode, when the row's agent is
+   not this session's harness, say that the recommended agent differs, and
+   compare no model. Otherwise:
+   - **Claude Code:** take the role the row's model names (`opus` → `high`,
      `sonnet` → `standard`; any other model, say that it cannot be compared),
      take the `Verification pattern` of the `(Claude Code, <role>)` row of
      "Harness model mapping" in the same copy of `_context.md`, and match this
@@ -556,11 +562,12 @@ push, and the replies are the same as without it.
      session does not know its model ID, say that it cannot be checked.
    - **OpenCode:** say that this session cannot check its own model.
    - **Antigravity:** the routing table has no row for it. With a class,
-     show in place of the row of item 2, as the recommendation, the model of the `Antigravity` row of
-     "Harness model mapping" in the same copy of `_context.md`, of the `low`
-     role when the class is `low` and of the `high` role otherwise (as
-     `_context.md`, "PR marker conventions", part 5, does for `/runplan`), and
-     say that this session cannot check its own model.
+     show in place of the row of item 2, as the recommendation, the model of
+     an `Antigravity` row of "Harness model mapping" in the same copy of
+     `_context.md` (the rows `_context.md`, "PR marker conventions", part 5,
+     reads for `/runplan`): for `/fixpr`, the `low` role's row when the class
+     is `low` and the `high` role's row otherwise. Say that this session
+     cannot check its own model.
 
 If `processCount` is `0`: nothing to process. Run no triage, fix, commit,
 push, or reply; give the Final report (summary "nothing to process", with the
