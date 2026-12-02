@@ -853,6 +853,13 @@ on the remote branch (not the pre-fix revision).
    report, and run `finish` without `--body-file`. With no item left, there is
    no file to check: skip the check.
 
+   Run every `finish` call of this step (the re-run after exit code `2`
+   below included) with the `long-run` operation of `_lib/harness.md` ("The
+   `long-run` contract"), with CAP `none`, and wait until it ends. The calls
+   below are the COMMAND, written as they are. On `finished`, read `stdout` as
+   `finish`'s output and, wherever this step reads its standard error, read
+   `stderr`; the exit status is the one `long-run` returns.
+
    Run the build checks and commit, without `--body-file` when there is no
    body file:
 
@@ -890,6 +897,27 @@ on the remote branch (not the pre-fix revision).
      without `--body-file`, so one rejected correction does not stop the
      round's fixes. An exit code `2` of a call without `--body-file` is a
      stop.
+   - **`finish` interrupted or unreadable.** Stop, with the name
+     `stopped: finish was interrupted or its result could not be read`, when
+     `long-run` returns `interrupted`; when it returns `finished` with exit
+     code `0` or `1` and `stdout` is not readable as JSON; or when it returns
+     `finished` with an exit code other than `0`, `1`, or `2`. Run no push,
+     no Phase 4.5, 5, or 6; run no `git reset`, no unstaging, and no other
+     cleanup; leave the work tree and git as they are. For `finished`, the
+     `finish` process has ended, so tell whether a commit was made as the
+     first bullet above says (`git log -1 --format=%s` and HEAD against the
+     baseline's commit). For `interrupted`, do not make that comparison: the
+     `make`, `git`, and `git commit` hook processes that `finish` started
+     can still be running and can create a commit right after one is
+     reported absent. Report: the stop's name and the condition that matched
+     (which `interrupted` reason, the output that could not be read, or the
+     exit code); that those processes may remain and may later stage or
+     commit (a harness that stopped only `finish`'s own process does not stop
+     them); that before the next `/fixpr` the user must follow the guide's
+     checks and cleanup: `docs/dev/guides/fixprguard_guide.md`, chapter 5,
+     the `finish` section, "制限時間と時間切れ" (item 5), and chapter 8, the
+     `git-failed` row; the baseline's commit (to compare with); and the
+     per-run directory, whose `stderr` may hold `finish`'s diagnostic.
 2. Only if a commit was made, push it:
 
    ```
@@ -942,13 +970,14 @@ and `commits` (the commits after `commitSha`). Keep the output of the last
 `check` that passed, the procedure's GUARD runs included. Keep two counts of
 the `git commit` calls you make in this phase that succeed: the total since
 step 1, and the number since the last passing `check`. A `git commit` that
-timed out or ended by a signal may or may not have made a commit: count it
-as "at least".
+timed out, ended by a signal, or came back `capped` or `interrupted` from a
+`long-run` may or may not have made a commit: count it as "at least".
 
 1. Run `check`. Take BASE from its `base`.
 2. Follow `.claude/commands/_lib/local-cli-review.md` with **BASE** = that
    value, **SCOPE** = "fixpr round", **SUMMARY** = the Final report,
-   **GUARD** = the `fixprguard check` call above, and **ROOT** = `<root>`. The
+   **GUARD** = the `fixprguard check` call above, **ROOT** = `<root>`, and
+   **LONG_RUN_CAP** = 30 minutes. The
    procedure commits what it fixes; those commits keep their own messages,
    not the Phase 4 subject, so the round count in the Convergence policy is
    unaffected.
@@ -961,9 +990,13 @@ as "at least".
 4. Run the README sync check of Phase 3 again, and act on its result the same
    way. For `translated`, run `check` once more, then stage and commit
    `README.en.md` alone, as the procedure commits its fixes, with a message
-   such as `docs: sync README.en.md with README.md`. For `stopped`, and for
-   `already in sync` or `not applicable` after a failed check, stop (below):
-   push nothing.
+   such as `docs: sync README.en.md with README.md`: stage `README.en.md` in a
+   `shell-run` of its own, write the message to a file outside the work tree,
+   and run `git commit -F <file>` as a `long-run` with CAP 30 minutes. When
+   that `long-run` returns `capped` or `interrupted`, stop (below) without
+   going on to step 5, and count the commit as "at least". For `stopped`, and
+   for `already in sync` or `not applicable` after a failed check, stop
+   (below): push nothing.
 5. Run `check` once more, with the count check of step 3, then run
    `push-review`, running nothing in between. On exit code `0`, go to
    Phase 5. The replies in Phase 5 name Phase 4's `commitSha`; they stay
@@ -971,7 +1004,9 @@ as "at least".
 
 **Stops.** A stop of `check`, of the GUARD, or of `push-review` (exit code
 `1`, `2`, or anything else, as "The guard tool" says), a stop of the
-procedure, a stopped README sync, and a failed count check end the phase:
+procedure (a `capped` or `interrupted` `long-run` of the procedure included),
+a stopped README sync (its `git commit` coming back `capped` or `interrupted`
+included), and a failed count check end the phase:
 run no further git (no build checks, staging, commit, or push) and no Phase 5
 or 6, and leave the work tree and the commits as they are. For a stop on the
 ignored files, also follow "Stops on the ignored files" under "The guard
@@ -997,6 +1032,32 @@ been rewritten. Build the values for the Final report from what you kept:
   `Local CLI review: not run` line. When the range ends at a commit made after
   the last passing `check`, whose SHA you do not know, end it at that
   `check`'s `head` and add the number of commits made after it.
+- **A `capped` or `interrupted` command:** name the stop
+  `stopped: a Phase 4.5 command exceeded 30 minutes` for `capped` and
+  `stopped: a Phase 4.5 command was interrupted` for `interrupted`; the
+  command (the CodeRabbit CLI, a build check target by name, or a `git
+  commit`: which one); the kind; the per-run directory; and, for `capped`,
+  whether the stop operation failed. When it failed, say so and say that the
+  command itself may still be running: before the next `/fixpr` the user
+  checks that its process has ended, which includes the check below. For a
+  `git commit`: the last passing `check`'s `head` and the number of commits
+  of this phase that succeeded after it, with "at least" (the stopped
+  `git commit` is not in it; `0` when it stopped right after a GUARD); that a
+  hook process may remain; that the user, after the `git commit` process and
+  the hook processes have ended, looks at `git log <head>..HEAD` (a commit
+  beyond the stated number was made by the stopped `git commit` or by a hook
+  and was not verified: check it and undo it) and at `git status` (a stopped
+  `git commit` can leave staged changes or changes a hook wrote, and the next
+  `/fixpr` stops with `dirty-work-tree` until they are examined and undone or
+  committed); and, for the processes, the guide's check after a stop
+  (`docs/dev/guides/fixprguard_guide.md`, chapter 5, the `finish` section,
+  "制限時間と時間切れ"). For a build check: besides the fix, the
+  target may have written changes before it was stopped (a `make fmt`
+  formatting, for example), which join the report of "A fix left
+  uncommitted"; processes the target started may remain and write files
+  later (which ones is not known), so before the next `/fixpr` the user
+  checks that they have ended. Do not count commits again with git after the
+  stop ("Report without running git" above).
 - **The point that stopped:** Phase 4.5 step 1, 3, 4, or 5, or the
   procedure's step and the point in it (before the attempt, before the build checks, the README sync check, staging, or
   `findings --clear`), or `push-review`.
@@ -1179,7 +1240,11 @@ the user with **all** of the following — bare counts alone are not enough:
    that could not be copied when there are any),
    "stopped: the git state differs from the baseline" (`git-state-changed`,
    with its `parts`), "stopped: the README sync stopped", "stopped: the local
-   CLI review stopped" (Phase 4.5), "stopped: the Phase 4.5 comparison
+   CLI review stopped" (Phase 4.5), "stopped: finish was interrupted or its
+   result could not be read" (Phase 4), "stopped: a Phase 4.5 command exceeded
+   30 minutes", "stopped: a Phase 4.5 command was interrupted" (both Phase
+   4.5; the command, the kind, and the per-run directory follow), "stopped:
+   the Phase 4.5 comparison
    stopped" (a stop of `check`, the GUARD, or `push-review`, or a failed
    count check; in Phase 4.5 this label is used instead of the
    `git-state-changed` one, with the `parts` added), "stopped: the process
@@ -1245,7 +1310,13 @@ the user with **all** of the following — bare counts alone are not enough:
    under "Naming an untrusted thread" or "Overriding an exclusion" and the IDs
    in `acceptNotFound`.
 
-7. **Stops to act on**: when the run stopped for out-of-scope changes, the
+7. **Stops to act on**: when the run stopped because `finish` was
+   interrupted or its result could not be read (Phase 4), the elements of
+   that bullet of Phase 4, step 1; when a Phase 4.5 `long-run` came back
+   `capped` or `interrupted`, the elements of "A `capped` or `interrupted`
+   command" under Phase 4.5, "Stops", together with "Unpushed commits of
+   this phase" and "The point that stopped". When the run stopped for
+   out-of-scope changes, the
    list (Phase 3.5). For every stop that leaves changes in the work tree (the
    Phase 3 migration check and the Phase 3.5 and Phase 4 stops), say that the next `/fixpr` stops with
    `dirty-work-tree` until the user examines the changes and discards or
@@ -1301,5 +1372,7 @@ the user with **all** of the following — bare counts alone are not enough:
    `_lib/local-cli-review.md`: each attempt's result with any CodeRabbit
    failure kind, the findings, and every
    range the CLI did not review (its `Local CLI review: not run` line). When
-   the Phase 4.5 comparison stopped, the range the CLI did not review as
-   Phase 4.5, "Stops", gives it.
+   the Phase 4.5 comparison stopped, or a Phase 4.5 `long-run` came back
+   `capped` or `interrupted`, the range the CLI did not review as
+   Phase 4.5, "Stops", gives it, covering every range the stop left
+   unreviewed.
