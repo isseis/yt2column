@@ -153,8 +153,22 @@ func TestProductDevMakeTargetsRunListedPackages(t *testing.T) {
 			if len(tests) != wantTests {
 				t.Fatalf("make %s ran go test %d times, want %d: %+v", tc.target, len(tests), wantTests, tests)
 			}
-			if tc.parseNoRace && !slices.Contains(tests[1].args, "-run") {
-				t.Errorf("second go test arguments %q are not make test-parse-norace's", tests[1].args)
+			if tc.parseNoRace {
+				// The dry run prints the quotes the shell strips before go sees
+				// the arguments.
+				// goTestCalls would stop at the | of the -run pattern, so read
+				// the fields after "go test" directly.
+				var wantParse []string
+				for line := range strings.Lines(makeDryRun(t, "test-parse-norace")) {
+					if _, after, ok := strings.Cut(line, " go test "); ok {
+						for arg := range strings.FieldsSeq(after) {
+							wantParse = append(wantParse, strings.Trim(arg, "'"))
+						}
+					}
+				}
+				if got := tests[1].args[1:]; !slices.Equal(got, wantParse) {
+					t.Errorf("second go test arguments = %q, want make test-parse-norace's %q", got, wantParse)
+				}
 			}
 			want := append(slices.Clone(wantGoTestFlags(t, tc.local, tc.flags)), "./internal/one", "./internal/two")
 			if got := tests[0].args[1:]; !slices.Equal(got, want) {
