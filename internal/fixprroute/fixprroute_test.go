@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -440,37 +442,53 @@ func TestClassifyReadsCommittedTreeAndEveryChange(t *testing.T) {
 
 // TestClassifyIgnoresGitConfiguration decides the same classes when the
 // repository's configuration turns on rename and copy detection, relative
-// diffs, short grep paths, and Perl patterns, and git runs in a
-// subdirectory. Without grep -F, the Perl pattern would also find a plan
+// diffs, an order file that does not exist, ignored submodule changes, short
+// grep paths, and Perl patterns, and git runs in a subdirectory. Without grep -F, the Perl pattern would also find a plan
 // holding the URL with another character for each ".", and that plan, over
 // its cap, would decide no class.
 func TestClassifyIgnoresGitConfiguration(t *testing.T) {
 	t.Parallel()
 	w := readPlanWords(t)
-	configure := func(r *repo) {
+	configure := func(t *testing.T, r *repo) {
+		t.Helper()
 		for _, kv := range [][2]string{
 			{"diff.renames", "copies"},
 			{"diff.relative", "true"},
+			{"diff.ignoreSubmodules", "all"},
 			{"grep.patternType", "perl"},
 			{"grep.fullName", "false"},
 		} {
 			r.git("config", kv[0], kv[1])
 		}
 		r.write("sub/keep.txt", "x\n")
+		// The order file exists while the fixture commits and is gone when
+		// Classify runs (see classify below).
+		order := filepath.Join(r.home, "order")
+		if err := os.WriteFile(order, []byte("*\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		r.git("config", "diff.orderFile", order)
+	}
+	classify := func(t *testing.T, r *repo, h, c CommitID) Classification {
+		t.Helper()
+		if err := os.Remove(filepath.Join(r.home, "order")); err != nil {
+			t.Fatal(err)
+		}
+		return Classify(context.Background(), r.runner(r.dir+"/sub"), facts(t, h), h, c)
 	}
 	t.Run("plan PR", func(t *testing.T) {
 		t.Parallel()
 		r, h, c := scenario{cPlan: threeMarkers(w, "low", "", ""), hPlan: threeMarkers(w, "low", testURL, ""), edit: func(r *repo) {
-			configure(r)
+			configure(t, r)
 			near := strings.ReplaceAll(testURL, ".", "x")
 			r.write(otherPlan, string(threeMarkers(w, "low", near, ""))+strings.Repeat("x\n", planMaxOutput/2))
 		}}.build(t)
-		wantClass(t, Classify(context.Background(), r.runner(r.dir+"/sub"), facts(t, h), h, c), ClassLow, OtherNone)
+		wantClass(t, classify(t, r, h, c), ClassLow, OtherNone)
 	})
 	t.Run("a renamed task document is still added", func(t *testing.T) {
 		t.Parallel()
 		r := newRepo(t)
-		configure(r)
+		configure(t, r)
 		r.write("notes/req.md", strings.Repeat("same content\n", 20))
 		c := r.commit("main")
 		r.setOriginMain(c)
@@ -479,7 +497,25 @@ func TestClassifyIgnoresGitConfiguration(t *testing.T) {
 		r.git("add", "-A")
 		r.git("mv", "notes/req.md", "docs/tasks/0100_sample/01_requirements.md")
 		h := r.commit("rename")
-		wantClass(t, Classify(context.Background(), r.runner(r.dir+"/sub"), facts(t, h), h, c), ClassDocuments, OtherNone)
+		wantClass(t, classify(t, r, h, c), ClassDocuments, OtherNone)
+	})
+	t.Run("a submodule entry at a task document is still modified", func(t *testing.T) {
+		t.Parallel()
+		r := newRepo(t)
+		configure(t, r)
+		doc := "docs/tasks/0100_sample/01_requirements.md"
+		gitlink := func(oid CommitID) {
+			r.git("update-index", "--add", "--cacheinfo", "160000,"+oid.String()+","+doc)
+		}
+		gitlink(r.commit("first"))
+		r.git("commit", "-q", "-m", "main")
+		c := r.head()
+		r.setOriginMain(c)
+		r.branch()
+		gitlink(c)
+		r.git("commit", "-q", "-m", "move the entry")
+		h := r.head()
+		wantClass(t, classify(t, r, h, c), ClassDocuments, OtherNone)
 	})
 }
 

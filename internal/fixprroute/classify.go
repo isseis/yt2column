@@ -436,12 +436,13 @@ type change struct {
 }
 
 // changes returns every changed path from base to head, without rename
-// detection, external diff, or text conversion, as paths from the top of the
-// tree. Contract: each record is a one-letter status of A, D, M, or T and a
+// detection, external diff, or text conversion, with every submodule change
+// and in git's own order (no order file), as paths from the top of the tree. Contract: each record is a one-letter status of A, D, M, or T and a
 // path, both NUL-terminated; any other record is UndecidedGit.
 func (r reader) changes(base, head CommitID) ([]change, UndecidedReason) {
 	out, exit, reason := r.run([]string{
 		"diff", "--name-status", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-relative",
+		"--ignore-submodules=none", "-O/dev/null",
 		base.String(), head.String(), "--",
 	}, listMaxOutput)
 	switch {
