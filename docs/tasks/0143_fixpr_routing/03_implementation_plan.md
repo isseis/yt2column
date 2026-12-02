@@ -484,16 +484,25 @@ Diff record (AC-37):
 
 - Compared paths: `.claude/commands/fixpr.md`
 - Merge-base: `720142acc54ce4605130164a00a7444febe3140a`
-- Compared commit: `3f214070ec9ee2709bf9805054b8163c0ceecbe6`
+- Compared commit: `eaae14b88250899e8a25c806bff5fbba589525e4`
 
 Path diff:
 
 ````text
 diff --git a/.claude/commands/fixpr.md b/.claude/commands/fixpr.md
-index 601c15b95b266cdc7702fceae4496c7f97d799bb..d320a36d96b5ff1fcc1c833678f092de97def3c3 100644
+index 601c15b95b266cdc7702fceae4496c7f97d799bb..375a69148aafe1b226c50da6544706e95f333e5c 100644
 --- a/.claude/commands/fixpr.md
 +++ b/.claude/commands/fixpr.md
-@@ -38,9 +38,32 @@ require code reasoning (Triage, Fix) on this session's model
+@@ -19,7 +19,7 @@ Run the phases below **yourself**, sequentially, without a workflow or
+ orchestration tool. The agent phases (Triage, Fix, Wrap) run as subagents of
+ `_lib/harness.md` (`subagent-inherit` for Triage and Fix, `subagent-role` for
+ Wrap), each awaited in the foreground — do not try to do their work directly
+-in this conversation, and do not skip a phase. On a harness with no adapter
++in this conversation, and do not skip a phase except as the phase itself says. On a harness with no adapter
+ (OpenCode), use its own subagent mechanism (`_lib/harness.md`, "OpenCode
+ Fallback Rules"). Each phase's agent has
+ no memory of previous phases, so its prompt must be self-contained: pass it the
+@@ -38,16 +38,40 @@ require code reasoning (Triage, Fix) on this session's model
  Build checks for this project (see `_context.md` "Tech-stack convention" —
  keep this in sync if that table changes): `make fmt && make test && make lint`
 
@@ -527,7 +536,16 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..d320a36d96b5ff1fcc1c833678f092de
  an agent. They call the guard tool `fixprguard` (`_context.md`, "Guard tool"),
  which judges the thread authors, fetches the thread bodies, checks the change
  scope and the git state, runs the build checks, commits, pushes, and writes to
-@@ -61,7 +84,7 @@ GitHub. Its subcommands, outputs, and stop kinds are in
+ GitHub. Its subcommands, outputs, and stop kinds are in
+ `docs/dev/guides/fixprguard_guide.md`.
+
+-- Before Phase 1, check `command -v fixprguard`. If it finds nothing, stop and
++- Before Phase 0 (before Phase 1 on a run with the `/runpr` declaration),
++  check `command -v fixprguard`. If it finds nothing, stop and
+   tell the user to run `make install-fixprguard` from an up-to-date `main`; do
+   not continue without the tool.
+ - Run every `fixprguard` call yourself, as written below. Never replace one with
+@@ -61,7 +85,7 @@ GitHub. Its subcommands, outputs, and stop kinds are in
    `fixprguard` call written with `--reviewer <reviewer>` (`list`, `begin`,
    `inspect`, and `reply`; the other subcommands do not take the flag): do not
    re-read `_context.md` to rebuild it during the run, since a fix may change that file. `<number>` is the PR number
@@ -536,7 +554,7 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..d320a36d96b5ff1fcc1c833678f092de
  - `<mention-check>` is the mention-check command built from `_context.md`'s
    "Rejected mentions" row (one `-e` per rejected mention). No text this command
    posts to GitHub contains any mention on that row, compared case-insensitively
-@@ -88,8 +111,9 @@ GitHub. Its subcommands, outputs, and stop kinds are in
+@@ -88,8 +112,9 @@ GitHub. Its subcommands, outputs, and stop kinds are in
    from the work tree of that change's branch (chapter 3 of
    `docs/dev/guides/fixprguard_guide.md`, "番号を上げる変更での入れ直し"); when
    this branch is older than `main` (a newer tool running this older document),
@@ -548,7 +566,7 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..d320a36d96b5ff1fcc1c833678f092de
  - **Stops on the ignored files.** A stop is on the ignored files when it is
    `git-state-changed` with `ignored` in its `parts`, or `git-failed` whose
    one-line diagnostic on standard error names an ignored-file rule: a rule
-@@ -128,9 +152,15 @@ corrections), `gh pr view --json body --jq` (Phase 6, run by this session to
+@@ -128,9 +153,15 @@ corrections), `gh pr view --json body --jq` (Phase 6, run by this session to
  count the correction paragraphs, printing no body),
  `git ls-remote` (the remote branch for the baseline and, in Phase 4.5, for
  `push-review`), `git push` (made by the guard tool: `push` in Phase 4 and
@@ -567,7 +585,7 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..d320a36d96b5ff1fcc1c833678f092de
  the commit of `README.en.md` that Phase 4.5 makes after its README sync; that commit is
  pushed by Phase 4.5's `push-review`.
 
-@@ -348,6 +378,79 @@ its reply says the process is changed only by the human's answer in `/runpr`.
+@@ -348,6 +379,83 @@ its reply says the process is changed only by the human's answer in `/runpr`.
  These records change only on the human's answer (the requirements process
  guide, "Process record" and "Simple Process").
 
@@ -584,8 +602,9 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..d320a36d96b5ff1fcc1c833678f092de
 +   a leading `#`, it must be a decimal PR number; for any other argument (a
 +   URL, a branch), report "No PR found" and stop without calling `gh`. Write
 +   the PR's facts into a new file in this session's scratchpad
-+   (`<pr-facts-file>`), leaving out `<argument-number>` when no argument was
-+   given, so `gh` resolves the current branch's PR:
++   (`<pr-facts-file>`). `<argument-number>` is `$ARGUMENTS` without its
++   leading `#`; leave it out when no argument was given, so `gh` resolves the
++   current branch's PR:
 +
 +   ```bash
 +   gh pr view <argument-number> --json number,url,headRefOid,headRefName,baseRefName > <pr-facts-file>
@@ -617,14 +636,17 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..d320a36d96b5ff1fcc1c833678f092de
 +   Read the result by the table of `runpr.md` step 1 (the bullet that runs
 +   `fixprguard interaction-limits`), which this command does not copy: continue
 +   on `active`; on `expiring`, show the warning that bullet describes,
-+   continue, and repeat it in the Final report; on every state that bullet
-+   stops on (`none`, `weak`, `predates`, `unverifiable`, or a failed call),
++   continue, and repeat it in the Final report; on every row of that table
++   that stops (`none`, `weak`, `predates`, `unverifiable`, and every other
++   result, a failed call included),
 +   stop, and report as that bullet says, with this command in place of
 +   `/runpr` where it says what the user does.
 +4. **The mentions.** Read `<guard-commit>`'s copy of `_context.md`
 +   (`git show <guard-commit>:.claude/commands/_context.md`), never the work
 +   tree's, and expand the placeholders from its "PR reviewers" table as
-+   `runpr.md` does (its paragraph that reads the table before step 1):
++   `runpr.md` does (its paragraph that expands the "PR reviewers"
++   placeholders). When that `git show` fails or the table cannot be read,
++   report it and stop:
 +   `<observed-bot>` is `<pr-profile>=<pr-reviewer>` for a row, one per row,
 +   and `<accepted-request>` is each value of the rows' `Accepted requests`
 +   column, one per value. Run, once:
@@ -647,7 +669,7 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..d320a36d96b5ff1fcc1c833678f092de
  ## Phase 1 — Fetch (this session)
 
  First run `git fetch origin main`, so the PR kind below reads a current
-@@ -360,7 +463,9 @@ fixprguard begin --protocol 9 --reviewer <reviewer> --accept <threadId>=<fingerp
+@@ -360,7 +468,9 @@ fixprguard begin --protocol 9 --reviewer <reviewer> --accept <threadId>=<fingerp
  - `<number>` is `$ARGUMENTS` when it was given, without a leading `#`; leave it
    out when it was not, so the tool resolves the current branch's PR. The tool
    accepts only a decimal PR number: for any other argument (a URL, a branch),
@@ -658,7 +680,7 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..d320a36d96b5ff1fcc1c833678f092de
  - Pass one `--accept <threadId>=<fingerprint>` per untrusted thread named under
    "Naming an untrusted thread", and none when no thread is named.
  - The tool checks, in this order, that the work tree has no uncommitted change
-@@ -395,6 +500,68 @@ mismatch), report it and stop: run no further phase. Pass the kind to the
+@@ -395,6 +505,70 @@ mismatch), report it and stop: run no further phase. Pass the kind to the
  Phase 2 and Phase 3 agents outside the blocks, as the value this session
  decided.
 
@@ -692,9 +714,10 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..d320a36d96b5ff1fcc1c833678f092de
 +   - when the third exits `3`, the class could not be decided either: say so,
 +     with the first line of its standard error and the remedy
 +     `_lib/decide-tool.md`, "A build failure", gives for its reason;
-+   - on `UNDECIDED <reason>`, say that no class was decided and what the
-+     reason means (the contract's comment lists them);
-+   - on `CLASS <class>`, show the class, the `OTHER` reason when there is one,
++   - on `UNDECIDED <reason>`, say that no class was decided, with the reason
++     name as printed;
++   - on `CLASS <class>`, show the class, the `OTHER` reason name as printed
++     when there is one,
 +     and the `VALUE` line when there is one: the implementation model
 +     requirement read from `origin/main`'s plan, with the old value it was
 +     read from, the unreadable text as written, or that there is no value.
@@ -705,10 +728,10 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..d320a36d96b5ff1fcc1c833678f092de
 +   agent and model. When the table has no such row, has it more than once, or
 +   cannot be read, say so.
 +3. **The session's model.** Compare by the harness of this session
-+   (`_lib/harness.md`):
-+   - **Claude Code:** when the row's agent is not Claude Code, say that the
-+     recommended agent differs from this session's, and compare no model.
-+     Otherwise take the role the row's model names (`opus` → `high`,
++   (`_lib/harness.md`). On Claude Code or OpenCode, when the row's agent is
++   not this session's harness, say that the recommended agent differs, and
++   compare no model. Otherwise:
++   - **Claude Code:** take the role the row's model names (`opus` → `high`,
 +     `sonnet` → `standard`; any other model, say that it cannot be compared),
 +     take the `Verification pattern` of the `(Claude Code, <role>)` row of
 +     "Harness model mapping" in the same copy of `_context.md`, and match this
@@ -718,16 +741,17 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..d320a36d96b5ff1fcc1c833678f092de
 +     session does not know its model ID, say that it cannot be checked.
 +   - **OpenCode:** say that this session cannot check its own model.
 +   - **Antigravity:** the routing table has no row for it. With a class,
-+     show in place of the row of item 2, as the recommendation, the model of the `Antigravity` row of
-+     "Harness model mapping" in the same copy of `_context.md`, of the `low`
-+     role when the class is `low` and of the `high` role otherwise (as
-+     `_context.md`, "PR marker conventions", part 5, does for `/runplan`), and
-+     say that this session cannot check its own model.
++     show in place of the row of item 2, as the recommendation, the model of
++     an `Antigravity` row of "Harness model mapping" in the same copy of
++     `_context.md` (the rows `_context.md`, "PR marker conventions", part 5,
++     reads for `/runplan`): for `/fixpr`, the `low` role's row when the class
++     is `low` and the `high` role's row otherwise. Say that this session
++     cannot check its own model.
 +
  If `processCount` is `0`: nothing to process. Run no triage, fix, commit,
  push, or reply; give the Final report (summary "nothing to process", with the
  untrusted, changed, and refused threads) and stop.
-@@ -1184,6 +1351,8 @@ the user with **all** of the following — bare counts alone are not enough:
+@@ -1184,6 +1358,8 @@ the user with **all** of the following — bare counts alone are not enough:
     count check; in Phase 4.5 this label is used instead of the
     `git-state-changed` one, with the `parts` added), "stopped: the process
     record" (Phase 1, with what `_lib/simple-process.md` says to report),
