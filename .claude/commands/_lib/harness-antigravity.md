@@ -54,8 +54,9 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
    by where `.git` is (read it as the next paragraph says):
 
    Read where `.git` is once, in a `shell-run` before the calling command's
-   first GUARD call, and keep the result; never run that git command between
-   a GUARD call and the command it guards.
+   first `long-run` (for `/fixpr`, before Phase 4's `finish`), and keep the
+   result; never run that git command between a GUARD call and the command it
+   guards.
 
    | Where `.git` is | `long-run` runs elevated from the start | `long-run` runs started in the sandbox |
    |---|---|---|
