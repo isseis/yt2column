@@ -110,19 +110,19 @@
 
 - **変更・作成するファイル:** `internal/iconpng/iconpng.go`（および責務分割した同パッケージのファイル）、`internal/iconpng/iconpng_test.go`、`docs/dev/conventions/package_reference.md`
 - **作業内容:**
-  - [ ] 設計書 3.3 節の `Options`・`Run(ctx, opts)` と 4 章の 5 つの sentinel error（`ErrUsage`・`ErrPrepare`・`ErrChrome`・`ErrRender`・`ErrWrite`）を実装する。検証済みのリポジトリ／一時パスに対するファイル I/O で `gosec` の指摘が出る場合は、最小の行だけに理由コメント付きの `//nolint:gosec` を付ける。
-  - [ ] 入力検証（`--root`・`--chrome` の絶対パス検査）、元の SVG 2 ファイルの 1 回読み込み、事前の置き場所検査（既存 8 PNG・2 SVG 以外の `.svg`/`.png` があれば `ErrPrepare` で中止）を実装する。
-  - [ ] `cmdrunner.Options`（`HOME`/`TMPDIR` のみの非 nil allowlist `Env`、`ProcessGroup` 有効、非ゼロの `GroupStopGrace`・`WaitDelay`、十分な `MaxOutput`、一時 `Dir`）、60 秒の起動制限時間、CSP 付き一時 HTML 生成（128×128 は 96×96 + 余白 16px、他サイズは全面）、1.1 節の起動スイッチと `url.URL` による `file://` URL の組み立てを実装する。
-  - [ ] Chrome 出力の検証（ファイルサイズ上限、IEND の後の余剰バイト検査、寸法・透過画素形式、4 つの角の透明、128×128 の外周 16px 帯の透明、`viewBox` `(76, 28)` に対応する画素の不透明・外形の地の色の一致）を実装し、全 8 枚検証後にのみ同ディレクトリの一時ファイル経由で PNG → `SHA256SUMS` の順に書き込む（設計書 3.3 節・4 章・6.1 節）。
-  - [ ] Chrome を起動しない偽 `cmdrunner.Runner` によるユニットテストを書き、設計書 7.1 節・7.3 節の全観点を確かめる。対象は、`ErrUsage`、環境変数 allowlist と非 nil・秘密変数遮断、起動スイッチ、128×128 余白ページ、`ErrChrome`（起動失敗・非ゼロ終了・タイムアウト・`ErrOutputTooLarge`）と `ErrRender` の区別、各異常時に何も書き込まないこと、キャンセル時の後始末、余剰ファイル検出、ハッシュの記録の形式と単一読み込みの一貫性、および `ErrWrite` 時の報告である。
-  - [ ] `docs/dev/conventions/package_reference.md` の「Development Tools」に `internal/iconpng` の行を同じコミットで追加する（`package_reference.md:5-6`、AC-25）。壊し確認の結果をコミットメッセージに記録する。
+  - [x] 設計書 3.3 節の `Options`・`Run(ctx, opts)` と 4 章の 5 つの sentinel error（`ErrUsage`・`ErrPrepare`・`ErrChrome`・`ErrRender`・`ErrWrite`）を実装する。検証済みのリポジトリ／一時パスに対するファイル I/O で `gosec` の指摘が出る場合は、最小の行だけに理由コメント付きの `//nolint:gosec` を付ける。
+  - [x] 入力検証（`--root`・`--chrome` の絶対パス検査）、元の SVG 2 ファイルの 1 回読み込み、事前の置き場所検査（既存 8 PNG・2 SVG 以外の `.svg`/`.png` があれば `ErrPrepare` で中止）を実装する。
+  - [x] `cmdrunner.Options`（`HOME`/`TMPDIR` のみの非 nil allowlist `Env`、`ProcessGroup` 有効、非ゼロの `GroupStopGrace`・`WaitDelay`、十分な `MaxOutput`、一時 `Dir`）、60 秒の起動制限時間、CSP 付き一時 HTML 生成（128×128 は 96×96 + 余白 16px、他サイズは全面）、1.1 節の起動スイッチと `url.URL` による `file://` URL の組み立てを実装する。
+  - [x] Chrome 出力の検証（ファイルサイズ上限、IEND の後の余剰バイト検査、寸法・透過画素形式、4 つの角の透明、128×128 の外周 16px 帯の透明、`viewBox` `(76, 28)` に対応する画素の不透明・外形の地の色の一致）を実装し、全 8 枚検証後にのみ同ディレクトリの一時ファイル経由で PNG → `SHA256SUMS` の順に書き込む（設計書 3.3 節・4 章・6.1 節）。
+  - [x] Chrome を起動しない偽 `cmdrunner.Runner` によるユニットテストを書き、設計書 7.1 節・7.3 節の全観点を確かめる。対象は、`ErrUsage`、環境変数 allowlist と非 nil・秘密変数遮断、起動スイッチ、128×128 余白ページ、`ErrChrome`（起動失敗・非ゼロ終了・タイムアウト・`ErrOutputTooLarge`）と `ErrRender` の区別、各異常時に何も書き込まないこと、キャンセル時の後始末、余剰ファイル検出、ハッシュの記録の形式と単一読み込みの一貫性、および `ErrWrite` 時の報告である。
+  - [x] `docs/dev/conventions/package_reference.md` の「Development Tools」に `internal/iconpng` の行を同じコミットで追加する（`package_reference.md:5-6`、AC-25）。壊し確認の結果をコミットメッセージに記録する。
 - **完了条件:** `go test -tags test -race -v ./internal/iconpng ./internal/pipeline` が通り、`make lint` で指摘がないこと。
 
 #### ステップ 1-3: `cmd/iconpng` の実装・テストと、関連ガード・一覧の更新
 
 - **変更・作成するファイル:** `cmd/iconpng/main.go`、`cmd/iconpng/main_test.go`、`internal/config/envaccess_test.go`、`internal/testsplit/declare.go`、`docs/dev/conventions/package_reference.md`
 - **作業内容:**
-  - [ ] `cmd/iconpng/main.go` を作成し、`--root`・`--chrome` の引数解析、通常の `signalrun.Run` 下での `iconpng.Run` 呼び出し（`Environ: os.Environ()`、`cmdrunner.NewOS` のアダプタ渡し）、および終了コード（成功 0・一般失敗 1・`ErrUsage` 2）を実装する（設計書 3.3 節・4 章）。
+  - [ ] `cmd/iconpng/main.go` を作成し、`--root`・`--chrome` の引数解析、通常の `signalrun.Run` 下での `iconpng.Run` 呼び出し（`ParentEnv: os.Environ()`、`cmdrunner.NewOS` のアダプタ渡し）、および終了コード（成功 0・一般失敗 1・`ErrUsage` 2）を実装する（設計書 3.3 節・4 章）。
   - [ ] `cmd/iconpng/main_test.go` を作成し、正常系・`ErrUsage`（終了コード 2）・他エラー（終了コード 1）・シグナル取り消しを偽実行関数でテストする。
   - [ ] `internal/config/envaccess_test.go:65-114` の `allowedEnvRefs` に `cmd/iconpng/main.go`（`call:os.Environ`: 1）を追加する。
   - [ ] `internal/testsplit/declare.go:36-47` の `DevCommands` に `./cmd/iconpng` を追加する。

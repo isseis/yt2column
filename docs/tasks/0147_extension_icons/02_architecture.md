@@ -402,7 +402,7 @@ package iconpng
 type Options struct {
 	Root      string
 	Chrome    string
-	Environ   []string
+	ParentEnv []string
 	NewRunner func(cmdrunner.Options) cmdrunner.Runner
 }
 
@@ -412,7 +412,7 @@ type Options struct {
 func Run(ctx context.Context, opts Options) error
 ```
 
-`cmd/iconpng` は、`Environ` に `os.Environ()` を渡す。`NewRunner` には、`cmdrunner.NewOS` を呼んで `cmdrunner.Runner` として返す 1 行の関数を渡す（`NewOS` は `InputRunner` を返すので、そのままでは型が合わない）。テストは、`NewRunner` に偽物を渡して、受け取った `cmdrunner.Options` と起動の引数を記録する。
+`cmd/iconpng` は、`ParentEnv` に `os.Environ()` を渡す。`NewRunner` には、`cmdrunner.NewOS` を呼んで `cmdrunner.Runner` として返す 1 行の関数を渡す（`NewOS` は `InputRunner` を返すので、そのままでは型が合わない）。テストは、`NewRunner` に偽物を渡して、受け取った `cmdrunner.Options` と起動の引数を記録する。
 
 **Chrome の起動の設定（`docs/dev/security.md` §1 に従う）:** `internal/iconpng` が、次の値の `cmdrunner.Options` を作る。
 
