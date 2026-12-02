@@ -347,6 +347,7 @@ func TestIsNonCodePath(t *testing.T) {
 		{path: "go.sum"},
 		{path: "internal/foo/a.go"},
 		{path: "cmd/ciskip/main.go"},
+		{path: "internal/ciskip/ciskip.go"},
 		{path: "LICENSE.txt"},
 		{path: "sub/LICENSE"},
 		{path: "sub/docs/a.go"},

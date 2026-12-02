@@ -736,7 +736,7 @@
 | AC-18 | `TestCIWorkflowCheckChangesPin`（`doc-guard` と `secret-scan` の条件）、`_checks/unchanged.sh` の `always_jobs` | test・diff | ステップ 6-2・6-3 |
 | AC-19 | `internal/ciskip/git_test.go::TestIsNonCodePath`、`::TestClassifyDiffWithRealGitAndScript` | test | ステップ 6-1 |
 | AC-20 | `internal/ciskip/ciskip_test.go::TestEvaluatePackageDirsReject`（各拒否）、`cmd/ciskip/main_test.go::TestRunMapsFlagsToInput`（3 つの引数の写し）、`internal/testsplit/pkgdirs_test.go::TestParsePackageDirsRejects`・`::TestPackageDirsRoundTrip` | test | ステップ 1-3・6-1 |
-| AC-21 | `internal/ciskip/github_test.go`（`verifyParentJobs` の表のテスト） | test | ステップ 6-1 |
+| AC-21 | `internal/ciskip/github_test.go::TestVerifyParentCIInvalidStates/invalid_jobs_states`・`::TestVerifyParentCIValid` | test | ステップ 6-1 |
 | AC-22 | `_checks/ciskipdecl/` の `scope` | diff | ステップ 6-1 |
 | AC-23 | `_checks/testmap/` の `names`（行き先の表との一致） | diff | ステップ 3-5・4-1 |
 | AC-24 | `boundary_test.go`（開発側のジョブのパッケージの依存）、ステップ 3-8・4-3 の途中の記録 | test | ステップ 3-5・4-1・7-1 |
