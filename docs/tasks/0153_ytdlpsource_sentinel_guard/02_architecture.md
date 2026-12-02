@@ -15,14 +15,19 @@
 ### 1.1. 設計原則
 
 -   **数え方を 1 か所に置く:** 公開の番兵（[01_requirements.md](01_requirements.md) §6）を数える処理を、テストのビルドでだけ使うパッケージ `internal/sentineltestutil` に置く。2 つのガードはそれを呼び、期待する一覧と失敗のメッセージだけを自分で持つ（AC-07）。
--   **既存の形にそろえる:** 新しいパッケージは、テストのビルドでだけ使う既存のパッケージ `internal/maketestutil` と同じ形にする。具体的には、`internal/` の直下に置き、すべての `.go` ファイルの 1 行目を `//go:build test` にし、テストの失敗を受け取る `testing.TB` を引数に取る。
+-   **既存の形にそろえる:** 新しいパッケージは、`testutil/` の外に置くテスト専用のパッケージ（`internal/pipeline/pipeline_test.go:534-549` の `testOnlyPackageDirs`。`internal/maketestutil`・`internal/doctestutil` など）と同じく、`_test.go` でないすべての `.go` ファイルの 1 行目を `//go:build test` にする。公開の関数の形は、ディレクトリの Go のソースを読む既存の補助 `llmhttptest.ParseDir`（`internal/llm/llmhttp/llmhttptest/source.go:36`）にそろえる。`testing.TB` とディレクトリを受け取り、失敗したときは `t` で失敗させて止まる。
 -   **本番のコードに触れない:** 変えるのはテスト、テスト専用のパッケージ、文書だけである（AC-09）。
 -   **図の省略（簡易プロセス）:** 本タスクは、テストの補助の関数を 1 つ足し、2 つのテストがそれを呼ぶだけで、実行時のデータの流れを持たない。そのため Mermaid の図を省く。
 
 ### 1.2. 設計の際に決めたこと（2026-12-03）
 
--   **数える処理を新しいテスト専用のパッケージで共有する。** 2 つのガードが同じ 1 つの定義で数えることを、写しの一致に頼らずに保つため（AC-07）。`CLAUDE.md` の「DRY」にも合う。選ばなかった案は、`internal/ytdlpsource` のテストに `exportedErrNames` の写しを置く案である。この案は変更が小さいが、2 つの写しが食い違っても気づけない。人は推奨どおり共有を選んだ。ADR: なし（テストの補助の置き場所はこのタスクの中で閉じる）。
--   **置き場所は `internal/transcript/testutil` ではなく、`internal/` の直下の新しいパッケージにする。** `internal/transcript/testutil` は `internal/transcript` を import している（`internal/transcript/testutil/mocks.go:9`、`origin/main` `87c79727`）。そのため、`internal/transcript` のパッケージの中のテストがそれを import すると、import が循環する。パッケージの名前は、人に示した仮の名前 `internal/sentineltestutil` とする（`internal/maketestutil` と同じ「<領域>testutil」の形）。ADR: なし（同上）。
+数える処理を 2 つのガードで共有することは、要件定義の際に決めた（要件書 §1）。ここでは、その置き場所を決めた。
+
+-   **置き場所:** `internal/` の直下の新しいテスト専用のパッケージ `internal/sentineltestutil` にする。選ばなかった案と理由は次のとおりである。
+    -   **`internal/transcript/testutil` に置く案:** このパッケージは `internal/transcript` を import している（`internal/transcript/testutil/mocks.go:9`、`origin/main` `87c79727`）ので、`internal/transcript` のパッケージの中のテストから import すると循環する。ガードを外部のテストのパッケージ（`package transcript_test`）に移せば循環は避けられる。しかし、番兵を数える処理は字幕のステージに固有のものではないうえ、`internal/ytdlpsource` のテストが、字幕のステージ用の fake のパッケージに依存することになる。
+    -   **既存の `llmhttptest.ParseDir`（`internal/llm/llmhttp/llmhttptest/source.go:36`）を使う案、または、それと新しい走査を 1 つのパッケージにまとめる案:** `ParseDir` はディレクトリを同じように走査してファイルを読むが、返すのは関数とメソッドの宣言だけで、var・const の宣言を返さない。`llmhttptest` は LLM の HTTP の送信の経路を試すためのパッケージで、番兵を数える処理はその責務の外にある。走査を 1 つにまとめると、変更が `internal/llm/llmhttp` のテストに広がる。そのため、ディレクトリを読んでファイルを解析する数行が重なることを受け入れる。
+
+    人は、`llmhttptest` があることを知ったうえで、推奨どおり新しいパッケージを選んだ。パッケージの名前は `internal/sentineltestutil` とする（`internal/maketestutil` と同じ「<領域>testutil」の形）。ADR: なし（テストの補助の置き場所はこのタスクの中で閉じる）。
 
 ## 2. システム構成 (System Structure)
 
@@ -32,12 +37,14 @@
 
 | 箇所 | 今の状態 | 本タスクでの扱い |
 |---|---|---|
-| `internal/sentineltestutil/`（新しいパッケージ） | ない | 公開の番兵を数える関数を置く（§3.1。F-001・F-002） |
+| `internal/sentineltestutil/`（新しいパッケージ） | ない | 公開の番兵を数える関数と、その自身のテストを置く（§3.1・§7.1。F-001・F-002） |
 | `internal/transcript/sentinel_test.go` | `TestExportedSentinelErrorsUnchanged`（18 行目）が、自分で走査し（19-40 行目）、補助の `exportedErrNames`（49 行目）と `parsePackageFile`（73 行目）を持つ | テストの走査を §3.1 の関数の呼び出しに替える。期待する 6 つの名前（23-30 行目）と失敗のメッセージ（43 行目）は変えない。使わなくなる 2 つの補助を消す。`internal/transcript` のほかのファイルは `parsePackageFile` を使っていない（F-002） |
 | `internal/ytdlpsource/sentinel_test.go`（新しいファイル） | ない | 公開の番兵が 0 個であることを固定するガードを置く（§3.2。F-001） |
 | `internal/ytdlpsource/json3_test.go` | `parsePackageFile`（478 行目）を `TestTimestampReadingIsUnified`（437 行目）が使う | 変えない。§3.1 の関数は、ファイルの解析をその中に持つ |
 | `internal/pipeline/pipeline_test.go` | `testOnlyPackageDirs`（540-549 行目）が、`testutil/` の外にあるテスト専用のパッケージを並べる。`TestFakesCarryBuildTag`（556 行目）は、そこに並んだパッケージの `_test.go` でないファイルの 1 行目が `//go:build test` であることを確かめる。`TestPackageReferenceListsPackages`（632 行目）は、すべてのパッケージの行が `package_reference.md` にあることを確かめる | `internal/sentineltestutil` を `testOnlyPackageDirs` に足す |
 | `docs/dev/conventions/package_reference.md` | テスト専用のパッケージの行の 1 つに `internal/maketestutil`（156 行目）がある | `internal/sentineltestutil` の行を足す |
+
+このほか、AC-07・AC-09 を確かめる一時スクリプトを本タスクの `_checks/` に置く（§7.3。形は計画書で決める）。
 
 Go のテストを製品側と開発側に分ける仕組み（[ADR-0057](../../dev/adr/0057-product-dev-test-split.md)）の宣言は変えない。分け方は、宣言した起点から `go list` が返すビルドの依存で決まり、手で並べたパッケージの一覧からは決まらない（`internal/testsplit/declare.go:5-11`）。
 
@@ -55,6 +62,7 @@ func ExportedErrNames(t testing.TB, dir string) []string
 
 -   **数える名前:** 要件書 §6「公開の番兵」と AC-03 のとおりである。`internal/transcript/sentinel_test.go:33-40`・`:49-69` の今の数え方と同じにする。
 -   **失敗:** ディレクトリを読めない、ファイルを読めない、または Go のソースとして解析できないとき、`t` で失敗させて止まり、名前を返さない（AC-04・AC-08）。
+-   **内部の分け方:** 走査して数える処理は、名前とエラーを返す非公開の関数に置き、`ExportedErrNames` はそのエラーを `t` の失敗にするだけにする。読めない・解析できない場合を、パッケージのビルドを壊さずに、自身のテスト（§7.1）で確かめるためである。
 -   **結果:** 名前を並べ替えて返す。番兵が 0 個のときは空を返す。呼び出す側は、期待する一覧とそのまま比べる。
 
 ### 3.2. 2 つのガード
@@ -62,10 +70,10 @@ func ExportedErrNames(t testing.TB, dir string) []string
 | ガード | 置き場所 | 期待する一覧 | 失敗のメッセージ |
 |---|---|---|---|
 | `TestExportedSentinelErrorsUnchanged` | `internal/transcript/sentinel_test.go` | 今の 6 つの名前（変えない） | 今の文（変えない。AC-06） |
-| `TestExportedSentinelErrorsUnchanged` | `internal/ytdlpsource/sentinel_test.go` | 空 | 見つけた名前、期待する一覧、`yt-dlp` の経路の番兵は ADR-0019 により `internal/transcript` に置くこと、足すなら呼び出し側とこのガードを見直すこと（英語。AC-02） |
+| `TestExportedSentinelErrorsUnchanged` | `internal/ytdlpsource/sentinel_test.go` | 空 | 見つけた名前、期待する一覧、`yt-dlp` の経路の番兵は ADR-0019 により `internal/transcript` に置くこと、公開の番兵を足すときは呼び出し側とこのガードを見直すこと（英語。AC-02） |
 
 -   2 つのガードは、どちらもテストを動かすパッケージのディレクトリ（`.`）を §3.1 の関数に渡す。Go のテストの作業ディレクトリは、テストするパッケージのディレクトリである。
--   2 つのガードは別のパッケージにあるので、同じ名前でも衝突しない。同じ名前にすると、`go test -run` で 2 つを一度に選べる。
+-   2 つのガードは別のパッケージにあるので、同じ名前でも衝突しない。同じ名前にしてあるので、`go test -run` で 2 つを一度に選べる。
 -   どちらのファイルも、1 行目を `//go:build test` にする。`make test` は `-tags test` で走るので、2 つのガードを走らせる（AC-05）。
 
 ## 4. エラーハンドリング設計 (Error Handling Design)
@@ -75,7 +83,7 @@ func ExportedErrNames(t testing.TB, dir string) []string
 
 ## 5. セキュリティ考慮事項 (Security Considerations)
 
-N/A。テストだけの変更で、要件書 §4.2 のとおり、条件付きのガイドの条件に当たらない。ガードが読むのは、リポジトリの中の 2 つのパッケージのディレクトリの Go のソースだけである。
+N/A。テストだけの変更で、要件書 §4.2 のとおり、`docs/dev/security.md` を適用する条件に当たらない。ガードが読むのは、リポジトリの中の 2 つのパッケージのディレクトリの Go のソースだけである。
 
 ## 6. 処理フロー詳細 (Processing Flow Details)
 
@@ -86,11 +94,11 @@ N/A。2 つのガードが §3.1 の関数を 1 回呼び、結果を期待す�
 ### 7.1. ユニットテスト・ガードのテスト
 
 -   **2 つのガード:** §3.2 のとおりである。
--   **`internal/sentineltestutil` 自身のテスト:** 置かない。この関数の振る舞いは 2 つのガードがすべて通るので、同じ行の表をもう 1 つ持つことになるためである（`CLAUDE.md`「Testing Strategy」の、補助の表のテストの重複の規則）。
+-   **`internal/sentineltestutil` 自身のテスト:** `internal/sentineltestutil` に、`t.TempDir()` に置いた Go のソースで §3.1 の非公開の関数を確かめるテストを置く（AC-03・AC-04・AC-08）。2 つのガードが渡すのは本物のパッケージのディレクトリだけなので、AC-03 の各項目（数えない場合を含む）と、読めない・解析できない場合は、ガードでは確かめられない。また、本物のパッケージに解析できないファイルを置くと、ガードが走る前に `go test` のビルドが失敗する。形は、`llmhttptest.ParseDir` 自身のテスト（`internal/llm/llmhttp/llmhttptest/source_test.go:39`）と同じである。
 -   **壊しての確かめ:** 実装のときに次を確かめ、結果をコミットメッセージに書く（`CLAUDE.md`「Testing Strategy」）。
     -   `internal/ytdlpsource` に公開の番兵を一時的に足すと、`internal/ytdlpsource` のガードが失敗すること。
     -   `internal/transcript` の番兵を一時的に 1 つ足すか消すと、`internal/transcript` のガードが失敗すること。
-    -   AC-03 の各項目は、`internal/ytdlpsource` のガードで、該当するファイルや宣言を一時的に足して確かめる。
+    -   `internal/sentineltestutil` のテストは、§3.1 の数え方の条件を 1 つずつ一時的に変えると失敗すること。
 
 ### 7.2. 統合テスト・セキュリティテスト
 
@@ -98,7 +106,7 @@ N/A。外部のコマンドもネットワークも使わない。
 
 ### 7.3. `diff` による確かめ
 
--   AC-09 は、PR の差分のファイルの種類に関する基準なので、マージの基点と PR の先端を一度だけ比べて確かめる（`docs/dev/conventions/requirements_process.md` §4「`diff` verification」）。形は計画書で決める。
+-   マージの基点と PR の先端を一度だけ比べて、AC-07（2 つのガードの import）と AC-09（PR の差分のファイルの種類）を確かめる（`docs/dev/conventions/requirements_process.md` §4「`diff` verification」）。形は計画書で決める。
 
 ## 8. 実装優先順位 (Implementation Priorities)
 
