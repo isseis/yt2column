@@ -83,10 +83,10 @@
 
 - **変更対象ファイル:** `docs/tasks/0146_fixpr_finish_background/03_implementation_plan.md`（7.1 節への記録および本ステップのチェック更新）
 - **作業内容:**
-  - [ ] OpenCode と Antigravity の対話モード（pane）で、2 分を超えるバックグラウンドの `sleep` コマンドを実行し、エージェントの応答が終わった後に終わりの通知で応答が再開することと、待つ間の `herdr agent list` の表示を確かめる（設計書 8 章 1 項）。
-  - [ ] OpenCode の対話モードで `timeout: 1800000` を渡したバックグラウンドの `sleep 1900` が 30 分で止められ、`Command timed out` が示されることを確かめる（設計書 3.4 節・8 章 1 項）。
-  - [ ] Claude Code・OpenCode・Antigravity のそれぞれで、利用者がバックグラウンドのコマンドを 1 つだけ止める画面操作の有無と、止めたときにセッションが受け取る通知を確かめる（設計書 3.4 節・8 章 1 項）。
-  - [ ] すべての観測結果（実施日・ハーネスの版・試験の方法・結果）を本計画書 7.1 節に記入する。
+  - [x] OpenCode と Antigravity の対話モード（pane）で、2 分を超えるバックグラウンドの `sleep` コマンドを実行し、エージェントの応答が終わった後に終わりの通知で応答が再開することと、待つ間の `herdr agent list` の表示を確かめる（設計書 8 章 1 項）。
+  - [x] OpenCode の対話モードで `timeout: 1800000` を渡したバックグラウンドの `sleep 1900` が 30 分で止められ、`Command timed out` が示されることを確かめる（設計書 3.4 節・8 章 1 項）。
+  - [x] Claude Code・OpenCode・Antigravity のそれぞれで、利用者がバックグラウンドのコマンドを 1 つだけ止める画面操作の有無と、止めたときにセッションが受け取る通知を確かめる（設計書 3.4 節・8 章 1 項）。
+  - [x] すべての観測結果（実施日・ハーネスの版・試験の方法・結果）を本計画書 7.1 節に記入する。
     - **前提が崩れた場合**（対話モードで再開しない、バックグラウンド実行に有限の制限時間がある、または OpenCode の `timeout: 1800000` が 30 分で止めない）: ここで実装を止め、フェーズ 2 のコミットは作らない。`02_architecture.md`（および必要なら本計画書）を**別の PR** で `draft` に戻して改訂し、`/runpr` で再承認・`main` へマージした後に、新しい `origin/main` から実装ブランチを切り直して再開する（`requirements_process.md`「Editing an approved document」）。
     - **前提が成り立っている場合:** 本ステップで確定した画面操作と手動停止時の通知表示（実施日・ハーネスの版・方法を含む）は、ステップ 2-1 で各アダプタに反映するとともに、`02_architecture.md` 1.2 節・3.4 節へ決定の変更として反映する。
 - **完了条件:** 設計書 8 章 1 項の全項目が実測・記録され、設計書 3.4 節の前提が崩れていないこと（崩れた場合は別 PR で設計書を改訂・再承認・マージ済みであること）。
@@ -95,8 +95,8 @@
 
 - **変更対象ファイル:** `docs/tasks/0146_fixpr_finish_background/03_implementation_plan.md`（7.1 節への issue 番号の記録および本ステップのチェック更新）
 - **作業内容:**
-  - [ ] 待っている `/fixpr` の pane を `chief` が作業中と示し、人が選ぶ送信およびコンフリクトの自動送信（`/mergemain`）を行わないようにするための issue を GitHub 上に作成する（設計書 1 章「設計の際に決めたこと」、5 章、8 章 2 項）。
-  - [ ] 作成した issue 番号を本計画書 7.1 節に記録し、フェーズ 1 のチェックボックスを `[x]` にして実装用機能ブランチへコミットする。
+  - [x] 待っている `/fixpr` の pane を `chief` が作業中と示し、人が選ぶ送信およびコンフリクトの自動送信（`/mergemain`）を行わないようにするための issue を GitHub 上に作成する（設計書 1 章「設計の際に決めたこと」、5 章、8 章 2 項）。
+  - [x] 作成した issue 番号を本計画書 7.1 節に記録し、フェーズ 1 のチェックボックスを `[x]` にして実装用機能ブランチへコミットする。
 - **完了条件:** `chief` 対応の issue 番号が 7.1 節に記録され、フェーズ 1 の全チェックボックスが `[x]` としてコミットされ、作業ツリーがクリーンであること。
 
 ### フェーズ 2: 文書変更と PR 作成前ゲート
@@ -239,8 +239,39 @@ Diff record (AC-05):
 
 ### 7.1. 前提の確かめと実地検証の記録欄（実装時に記入）
 
-- `chief` 対応 issue: `#<未作成>`（ステップ 1-2 で記入）
-- ステップ 1-1（対話モードでの通知再開・Herdr 表示・OpenCode 30 分停止・手動停止操作）、およびマージ前の 7.2 節実地検証（3 ハーネスでの `long-run` 3 種類 `sleep` 試験、実装 PR 自身での Claude Code `/fixpr` 通し試験〔Phase 4・Phase 4.5〕）の結果を、実施日・ハーネスの版とともにここへ記録する。
+- `chief` 対応 issue: #1290（2026-12-02 作成。ステップ 1-2）
+- ステップ 1-1 の記録（2026-12-02、macOS・Darwin 25.6.0。ハーネスの版: Claude Code v2.1.334、OpenCode v2.4.3、Antigravity CLI 1.5.21）。
+
+  **方法:** 各 pane の対話モードで、コマンドの行そのものが開始と終了の時刻（`date +%s`）をスクラッチパッドのファイルに書く形にした。止められたときは `end` が書かれないので、止められたかがハーネスの表示によらず分かる。pane の状態は、`herdr agent list` を 30 秒ごとに読んで記録した。OpenCode の通知の生成時刻は `~/.local/share/opencode/opencode.db` の `session_message` から読んだ。
+
+  | 試験 | ハーネス | 実行したもの | 結果 |
+  |---|---|---|---|
+  | A1 | OpenCode | `background: true`、`timeout` なしで `sleep 150` | 止められずに 150 秒で終わった。応答を終えた状態で待ち、`↳ Shell finished`（本文 `(no output)`、`completed`）の通知で応答が自動で再開した |
+  | A2 | OpenCode | `background: true`、`timeout: 1800000` で `sleep 1900` | 通知の生成時刻は `start` のちょうど 1800 秒後で、`end` は書かれなかった。通知は `state="completed"`、`Command timed out after 1800 seconds`、`Exit code: 143 (SIGTERM)` で、設計書 3.4 節の前提が成り立った |
+  | B1・B2 | Antigravity | `run_command`（`WaitMsBeforeAsync` 500）で `sleep 150` | 止められずに 150 秒で終わった。承認の画面は出なかった。`Task id "<ID>" finished with result:` と `Command exited with code 0.` の通知（優先度 HIGH）で応答が自動で再開した（2 回） |
+  | C1 | Antigravity | `sleep 600` を起動し、`/tasks` で選んで `k` で止める | コマンドは止まり、`end` は書かれなかった。`Task id "<ID>" was canceled with result: Tool execution was canceled`（優先度 LOW）の通知は、止めた時点では応答を再開せず、次のターンの開始時に届いた。`manage_task` の `status` は `CANCELED` を返した |
+  | C2 | OpenCode | `sleep 600` を起動し、タスク管理画面で選んで `ctrl+d` で止める | コマンドは止まり、`end` は書かれなかった。`state="error"`、本文 `Shell.NotFoundError`（画面の見出しは `! Shell failed`）の通知が届いた。エージェントはこれを「コマンドが走らなかった」と誤って読んだが、`start` は書かれていた。管理画面は止めたあとも開いたままで、`Esc` で閉じると応答が再開した（通知の時点で再開したか、閉じた時点で再開したかは区別できていない） |
+  | C3 | Claude Code | `run_in_background` で `sleep 600` を起動し、ステータスバーから詳細画面を開いて `x` で止める | コマンドは止まり、`end` は書かれなかった。詳細画面は自動で閉じ、応答が再開した。画面に通知の文言は表示されなかった |
+
+  **前提の確認:** 3 ハーネスとも、バックグラウンドのコマンドの終わりの通知で、応答を終えた対話モードのセッションが自動で再開した。OpenCode の `timeout: 1800000` は 30 分ちょうどで止めた。バックグラウンド実行に有限の制限時間は見つからなかった。設計書 3.4 節の前提は崩れていない。
+
+  **待つ間の Herdr の表示（H-06 の追確認）:** OpenCode（`w3Q:p6`）は応答を終えて待つ間 `idle`、Antigravity（`w3Q:p4`）は `done` で、`working` にならなかった。Claude Code（`w3Q:p8`）は `idle` だった。終わりの通知で `state_change_seq` は進むが、その時点の状態の値は変わらなかった。
+
+  **手動停止の操作と、止めたときの通知:**
+
+  | ハーネス | 1 つだけ止める画面の操作 | 止めたときにセッションが受け取る知らせ |
+  |---|---|---|
+  | Claude Code | ステータスバーの `1 shell` などから、カーソルキー下で選び、`Enter` で詳細画面を開き、`x` | 画面に文言は出ない。詳細画面が閉じ、応答が再開する |
+  | OpenCode | カーソルキー下で `Subagents / Shell / Terminals` の画面を開き、タスクを選んで `ctrl+d` | `state="error"` と `Shell.NotFoundError`。ハーネスの制限時間による停止（`state="completed"`、`Command timed out`、終了コード 143）とは形が違う |
+  | Antigravity | `/tasks` でタスク一覧を開き、タスクを選んで `k` | `was canceled`（優先度 LOW）。止めた時点では応答が再開せず、次のターンの開始時に届く。`manage_task` の `status` は `CANCELED` を返す |
+
+  **設計への影響:**
+  - Antigravity では、人が `k` で止めても、待っているエージェントは `CANCELED` を知らされず、次に動くまで待ち続ける。30 分ごとの `idle` の通知を受けたときに `manage_task` の `status` を読み、`CANCELED` なら止められたと扱う必要がある。
+  - OpenCode では、利用者が止めた結果は `state="error"` の通知で、ハーネスの制限時間による停止と区別できる。
+  - Claude Code では、画面に文言が出ないため、セッションは task の出力の `[killed]`（設計書 1.2 節の C3）か、`status` で止められたことを知る。
+  - これらはステップ 2-1 で、設計書 1.2 節・3.4 節の変更として再承認を得て反映する。
+
+- マージ前の 7.2 節実地検証（3 ハーネスでの `long-run` 3 種類 `sleep` 試験、実装 PR 自身での Claude Code `/fixpr` 通し試験〔Phase 4・Phase 4.5〕）の結果は、実施日・ハーネスの版とともにここへ記録する。
 
 ## 8. 完了基準 (Success Criteria)
 
