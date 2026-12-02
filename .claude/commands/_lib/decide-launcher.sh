@@ -45,7 +45,7 @@ unset -f git go mktemp mkdir rm find touch id cat ls printf env pwd cd 2>/dev/nu
 
 # Fixed set of repository paths extracted from <commit>. Kept in sync with
 # ./cmd/decide's non-standard transitive dependencies by
-# cmd/yt2column/decide_launcher_test.go.
+# internal/devscripts/decide_launcher_test.go.
 EXTRACT_PATHS=(
 	go.mod
 	cmd/decide

@@ -11,8 +11,10 @@ import (
 )
 
 // The values and helpers below are copies of those cmd/yt2column's tests
-// keep: the two packages share them, and cmd/yt2column's test helpers import
-// product packages this package must not import.
+// keep, except crossCheckReviewPath and localReviewStep7, which
+// internal/devscripts copies too: the packages share them, and
+// cmd/yt2column's test helpers import product packages this package must not
+// import.
 
 // repositoryRoot is where the Makefile lives, relative to this package.
 const repositoryRoot = "../.."

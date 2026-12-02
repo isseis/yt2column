@@ -358,12 +358,12 @@
 
 **変更するファイル:** `internal/devscripts/*_test.go`・`internal/devscripts/testdata/`（新規）、`cmd/yt2column/`
 
-- [ ] ステップ 3-2 の表で `internal/devscripts` に行くテストと補助、`testdata/review_records/` を、1 つのコミットで移す。
+- [x] ステップ 3-2 の表で `internal/devscripts` に行くテストと補助、`testdata/review_records/` を、1 つのコミットで移す。
   - `test_helpers_bash.go` と `test_helpers_gitfixture.go` は、`bash_helpers_test.go` と `gitfixture_helpers_test.go` にする。
   - `_test.go` にするのは、`_test.go` でないファイルが製品側と開発側を求めるビルドの依存に入るためである（設計書 2.2）。`test_organization.md` の分類 B から外れることを、コミットのメッセージに書く。
   - 写す値は、`internal/devscripts` の `_test.go` のファイルにも写す。関数は、ステップ 3-3 で置いたテストの補助のパッケージを使う。
-- [ ] `cmd/yt2column/main_test.go` の `TestMain` から、フィクスチャの写しの部分を除く。それを `internal/devscripts` の新しい `TestMain` に置く（設計書 3.7）。ステップ 3-2 で網の守りが要ると決めたときは、それもここに置く。
-- [ ] ステップ 3-5 と同じく `make coverage-compare` を走らせ、出力をコミットのメッセージに書く（AC-28）。
+- [x] `cmd/yt2column/main_test.go` の `TestMain` から、フィクスチャの写しの部分を除く。それを `internal/devscripts` の新しい `TestMain` に置く（設計書 3.7）。ステップ 3-2 で網の守りが要ると決めたときは、それもここに置く。
+- [x] ステップ 3-5 と同じく `make coverage-compare` を走らせ、出力をコミットのメッセージに書く（AC-28）。
 
 **完了条件:** `go test -tags test -race ./internal/devscripts ./cmd/yt2column` が通る。
 
@@ -371,10 +371,10 @@
 
 **変更するファイル:** `Makefile`、`internal/testsplit/`、`docs/dev/conventions/package_reference.md`、A.3 の箇所、`docs/dev/adr/0057-product-dev-test-split.md`・`0016-document-test-policy.md`
 
-- [ ] `./internal/devscripts` を `DOC_GUARD_PKGS` に一時的に加える。その旨と、外す PR（PR-6）を、Makefile のコメントに書く。
-- [ ] `testsplit.DevTestPackages` に `./internal/devscripts` を加え、`package_reference.md` に行を足す。
-- [ ] A.3 のうち、`internal/devscripts` へ移したテストを名指す箇所を直す（`.claude/commands/_lib/` のスクリプトのコメント、`internal/decide` のコメントとテストのコメントを含む）。
-- [ ] ADR-0057 の食い違いの文の「開発プロセスのテストは `cmd/yt2column` にある」を削る。ADR-0016 の食い違いの文を、「スクリプトのテストは `internal/devscripts` にあるが、PR-6 まで `doc-guard` が走らせる。境界のテストはまだない」の状態に改める。
+- [x] `./internal/devscripts` を `DOC_GUARD_PKGS` に一時的に加える。その旨と、外す PR（PR-6）を、Makefile のコメントに書く。
+- [x] `testsplit.DevTestPackages` に `./internal/devscripts` を加え、`package_reference.md` に行を足す。
+- [x] A.3 のうち、`internal/devscripts` へ移したテストを名指す箇所を直す（`.claude/commands/_lib/` のスクリプトのコメント、`internal/decide` のコメントとテストのコメントを含む）。
+- [x] ADR-0057 の食い違いの文の「開発プロセスのテストは `cmd/yt2column` にある」を削る。ADR-0016 の食い違いの文を、「スクリプトのテストは `internal/devscripts` にあるが、PR-6 まで `doc-guard` が走らせる。境界のテストはまだない」の状態に改める。
 
 **完了条件:** `make test`・`make lint`・`make doc-guard` が通る。
 
@@ -382,8 +382,8 @@
 
 **変更するファイル:** 本計画書（§7）
 
-- [ ] `internal/devscripts` のテストのビルドの依存に、製品側だけのパッケージがないことを確かめ、記録する（AC-24 の途中の確かめ）。
-- [ ] PR-4 の計画された実行を行い、実行の記録と、`diff` の出力を書く。
+- [x] `internal/devscripts` のテストのビルドの依存に、製品側だけのパッケージがないことを確かめ、記録する（AC-24 の途中の確かめ）。
+- [x] PR-4 の計画された実行を行い、実行の記録と、`diff` の出力を書く。
 
 **完了条件:** 実行の記録と `diff` の出力が §7 にある。
 
@@ -401,10 +401,10 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1277
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 5: make のターゲット（PR-5、設計書 §8 の 4）
 
@@ -700,7 +700,7 @@
 - [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4 / 1-5）
 - [x] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4）
 - [x] PR-3 マージ済み（対象ステップ: 3-1 / 3-2 / 3-3 / 3-4 / 3-5 / 3-6 / 3-7 / 3-8）
-- [ ] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3）
+- [x] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3）
 - [ ] PR-5 マージ済み（対象ステップ: 5-1 / 5-2 / 5-3 / 5-4）
 - [ ] PR-6 マージ済み（対象ステップ: 6-1 / 6-2 / 6-3 / 6-4 / 6-5 / 6-6）
 - [ ] PR-7 マージ済み（対象ステップ: 7-1 / 7-2 / 7-3）
@@ -774,6 +774,14 @@
     PASS always_jobs
     PASS make_test
     ```
+  - **PR-4:** merge-base `8331213751b3a7bf5c8b529a45b698dbc4ede6e6`、head `012ff10ad5f4b776fc145f33193e8fda174580d8`、終了コード `0`。
+
+    ```text
+    PASS ext_job
+    PASS lint_job
+    PASS always_jobs
+    PASS make_test
+    ```
 - **AC-22（`_checks/ciskipdecl/`）:** （`/runplan` が記入）
 - **AC-23・AC-27（`_checks/testmap/`）:**
   - **PR-3:** `go run ./docs/tasks/0140_dev_tool_test_split/_checks/testmap 3 <merge-base> <head>`、merge-base `845ca6625032f81cf2661040cbb0044a458ca9eb`、head `535eb6dd1d29afa6c02d03f0424b155275f1d69d`、終了コード `0`。`added:` の行は、PR-3 で足した新しいテストである。
@@ -784,12 +792,26 @@
     PASS names
     PASS bodies
     ```
+  - **PR-4:** `go run ./docs/tasks/0140_dev_tool_test_split/_checks/testmap 4 <merge-base> <head>`、merge-base `8331213751b3a7bf5c8b529a45b698dbc4ede6e6`、head `012ff10ad5f4b776fc145f33193e8fda174580d8`、終了コード `0`。`added:` の行は、PR-4 で足した `internal/devscripts` の `TestMain` である（設計書 3.7 の `TestMain` の項）。
+
+    ```text
+    added: internal/devscripts TestMain
+    functions: 1951 at the merge-base, 1952 at the head, 19 moved
+    PASS names
+    PASS bodies
+    ```
 - **AC-26（`_checks/doc_guard_tests.sh`）:**
   - **PR-3:** `kept`、merge-base `845ca6625032f81cf2661040cbb0044a458ca9eb`、head `535eb6dd1d29afa6c02d03f0424b155275f1d69d`、終了コード `0`。
 
     ```text
     PASS kept
     doc-guard tests: 742 at the merge-base, 843 at the head
+    ```
+  - **PR-4:** `kept`、merge-base `8331213751b3a7bf5c8b529a45b698dbc4ede6e6`、head `012ff10ad5f4b776fc145f33193e8fda174580d8`、終了コード `0`。
+
+    ```text
+    PASS kept
+    doc-guard tests: 843 at the merge-base, 843 at the head
     ```
 
 ### 一時スクリプト記録（`docs/tasks/0140_dev_tool_test_split/_checks/`）
@@ -820,6 +842,7 @@
   - `bodies`: `internal/devguard/docpaths_test.go` の `TestInstructionDocsIncludeSkills` のエラーの文を変えた head。`bodies: cmd/yt2column TestInstructionDocsIncludeSkills -> internal/devguard differs after the allowed changes`、`FAIL bodies`、終了コード `1`。
 - **実行の記録:**
   - **PR-3:** `535eb6dd1d29afa6c02d03f0424b155275f1d69d` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-23・AC-27 にある。
+  - **PR-4:** `012ff10ad5f4b776fc145f33193e8fda174580d8` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-23・AC-27 にある。
 
 **2. `_checks/doc_guard_tests.sh`**
 
@@ -839,6 +862,7 @@
   - `no_scripts`: `535eb6dd` 自身を head にした。`DOC_GUARD_PKGS` の `./cmd/yt2column` にまだスクリプトのテストがあるので、19 個の `script test in doc-guard:` の行、`FAIL no_scripts`、終了コード `1`。
 - **実行の記録:**
   - **PR-3:** `kept` を `535eb6dd1d29afa6c02d03f0424b155275f1d69d` で走らせ、通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-26 にある。
+  - **PR-4:** `kept` を `012ff10ad5f4b776fc145f33193e8fda174580d8` で走らせ、通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-26 にある。
 
 **3. `_checks/unchanged.sh`**
 
@@ -856,6 +880,7 @@
   - `make_test`: `test` のレシピの `-race` を除いた `Makefile`。`FAIL make_test`、終了コード `1`。レシピの最後に空行とコマンドを 1 つ足した `Makefile` でも `FAIL make_test`、終了コード `1`。次のターゲット `test-ci` の前のコメントだけを変えた `Makefile` では、4 つとも `PASS`、終了コード `0`。
 - **実行の記録:**
   - **PR-3:** `535eb6dd1d29afa6c02d03f0424b155275f1d69d` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-10・AC-14・AC-18・AC-30 にある。
+  - **PR-4:** `012ff10ad5f4b776fc145f33193e8fda174580d8` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-10・AC-14・AC-18・AC-30 にある。
 
 **4. `_checks/ciskipdecl/main.go`**
 
@@ -887,6 +912,12 @@
 
     ```text
     ok  	github.com/isseis/yt2column/internal/devguard	(cached)
+    PASS cached
+    ```
+  - **PR-4:** `012ff10ad5f4b776fc145f33193e8fda174580d8` で `test_cache.sh ./internal/devscripts` を走らせ、通った（終了コード `0`。作業ツリーはきれいに戻った）。
+
+    ```text
+    ok  	github.com/isseis/yt2column/internal/devscripts	(cached)
     PASS cached
     ```
 
@@ -952,7 +983,8 @@
 
   **網の守り:** `internal/devguard` には要らない。移したテストの子のプロセスには、`cmd/yt2column` の `TestMain` が閉じたループバックに向けた代理の変数が渡っていたが、`internal/devguard` では開発者の環境の値が渡る。その子のうち `go` を起こすもの（`make deadcode` の `go list` など）が読むのは、外のモジュールを要しないモジュール（このリポジトリの `go.mod` と一時的なフィクスチャ）か、偽のコマンドなので、閉じた代理は網を止める役を負っていなかった。`cmd/yt2column/main_test.go` の守りは、本物の DeepSeek のクライアントに届いたテストを網に出さずに失敗させるものである。`internal/devguard` のテストは LLM のクライアントを取り込まず、起こす子のプロセス（`git`・`make`・`jq`・`deadcode`・`sh`）も HTTP の代理を使わない。`internal/devscripts` も同じく、起こすのは `git`・`bash`・`go` だけで、LLM のクライアントを取り込まないので要らない。
 - **ステップ 3-8・4-3（AC-24 の途中の確かめ）:**
-  - **ステップ 3-8（`2d68d3fc`）:** 製品側だけのパッケージを、製品側の起点（`ProductRoots` をホストで、`ProductWasmRoots` を `GOOS=js GOARCH=wasm` で）の `go list -tags test -deps` から、開発側の起点（`DevCommands` と `./internal/devguard`）の `go list -tags test -deps` を除いて求めた（37 個）。`go list -tags test -deps -test ./internal/devguard` のモジュールの中のパッケージ（`internal/cmdrunner`・`internal/cmdrunner/testutil`・`internal/doctestutil`・`internal/fixprguard`・`internal/fixprguard/fixprguardtest`・`internal/ghci`・`internal/godepstest`・`internal/strictjson`・`internal/tasknaming` と自身）との共通部分は空だった。
+  - **ステップ 3-8（`2d68d3fc`）:** 製品側だけのパッケージを、製品側の起点（`ProductRoots` をホストで、`ProductWasmRoots` を `GOOS=js GOARCH=wasm` で）の `go list -tags test -deps` から、開発側の起点（`DevCommands` だけ。移したテストのパッケージを含めない）の `go list -tags test -deps` を除いて求めた（37 個。ステップ 4-3 の指摘を受けて求め直した）。`go list -tags test -deps -test ./internal/devguard` のモジュールの中のパッケージ（`internal/cmdrunner`・`internal/cmdrunner/testutil`・`internal/doctestutil`・`internal/fixprguard`・`internal/fixprguard/fixprguardtest`・`internal/ghci`・`internal/godepstest`・`internal/strictjson`・`internal/tasknaming` と自身）との共通部分は空だった。
+  - **ステップ 4-3（`012ff10a`）:** 製品側だけのパッケージ 37 個を、製品側の起点の依存から、`DevCommands` だけの依存（`go list -tags test -deps`）を除いて求めた（移したテストのパッケージを起点に含めない。要件定義書 §6 の定義）。`go list -tags test -deps -test ./internal/devscripts` のモジュールの中のパッケージ（`internal/cmdrunner`・`internal/decide`・`internal/doctestutil`・`internal/godepstest`・`internal/planmarker`・`internal/snapshottest`・`internal/tasknaming` と自身）との共通部分は空だった。
 - **ステップ 7-1（共有のパッケージの値）:** （`/runplan` が記入）
 - **ステップ 7-3（付録 A.2、CI のログ、AC-40）:** （`/runplan` が記入）
 

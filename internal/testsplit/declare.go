@@ -29,7 +29,7 @@ func ProductWasmRoots() []string {
 // DevTestPackages returns the development-process test packages, which are
 // roots of the development side although they hold only test files.
 func DevTestPackages() []string {
-	return []string{"./internal/devguard"}
+	return []string{"./internal/devguard", "./internal/devscripts"}
 }
 
 // DevCommands returns the developer tool commands.

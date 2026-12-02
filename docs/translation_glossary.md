@@ -116,6 +116,9 @@
 | 自動レビュアーの一覧 | automated reviewer list | `.claude/commands/_context.md` の「Automated reviewer list」に定める、スレッドを信頼する自動レビュアーの名前（GraphQL の `author.login` の形）の一覧。`fixprguard` には `--reviewer` で 1 つずつ渡す |
 | 完了を待つ PR レビュアー | awaited PR reviewer | `/runpr` がレビュー済みの判定に使う、手動の PR レビューの依頼先。承認を待つのではなく、レビューがそのコミットまで完了したことを待つ。`.claude/commands/_context.md` の「PR reviewers」表の各行がこれにあたる |
 | 割り当て | quota | 自動レビュアーが一定時間に受け付けるレビューの回数の上限 |
+| 利用枠 | usage limit | レビューが消費する上限の総称。ハーネスの利用枠（ハーネスの契約で決まる、セッションやサブエージェントが使う LLM の使用量の上限）と、自動レビュアーの割り当ての 2 種類がある。人のレビューは利用枠を消費しない（`docs/dev/guides/review_system.md`、タスク 0148） |
+| 系統 | model family | レビューをするモデルの提供元の区別（Anthropic、Gemini、DeepSeek など）。同じ系統のモデルは同じ見落としをしやすいので、レビューの偏りを見る単位にする。背後のモデルをリポジトリが記録していない自動レビュアー（CodeRabbit、Sourcery AI）は、サービスの名前を系統として書く（タスク 0148） |
+| 全体像の水準の事実 | overview-level fact | レビュー体制の解説ガイド（`docs/dev/guides/review_system.md`）が持つ事実の粒度。これを変える PR は、同じ PR でガイドを直す。定義はガイドの冒頭にある。ガイドができるまでは、タスク 0148 の要件定義書の「要件定義の際に決めたこと」にある（ADR-0013 の決定 2） |
 | 手動の PR レビュー | manual PR review | 依頼のコメントで始まる CodeRabbit または Sourcery AI の PR レビュー。依頼のコメントは、利用者のアカウントが書いた、前後の空白を除く本文が `_context.md` の「PR reviewers」表の `Accepted requests` の値のどれかと等しいコメント。CodeRabbit・Sourcery AI とも、PR レビューはこの手動の PR レビューだけで運用する（0118 要件定義書 3.1、0138 要件定義書） |
 | 完了の印 | completion marker | 手動の PR レビューが、あるコミットまでのレビューを終えたことを示す、CodeRabbit または Sourcery AI の CheckRun の値。`fixprguard review-state` が `markers` として読む（0118 設計書 3.3） |
 | 自動の PR レビュー | automatic PR review | 依頼のコメントなしに push を契機として行われる PR レビュー。現在の運用では CodeRabbit・Sourcery AI とも行わず、`/runpr` は待たず、示さず、`fixprguard review-state` の `autoReview` の出力を無視する。完了の印にも数えない（0138 要件定義書） |

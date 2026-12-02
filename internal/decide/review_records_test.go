@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-// The review-records cases the tables of cmd/yt2column/review_records_test.go
+// The review-records cases the tables of internal/devscripts/review_records_test.go
 // do not reach: those tables run every mode through decide.Run, so these
 // cases cover only what they hold no input for.
 

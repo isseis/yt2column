@@ -1,6 +1,6 @@
 //go:build test
 
-package main
+package devscripts
 
 import (
 	"os"
@@ -43,7 +43,7 @@ func rrPlanSample(t *testing.T, name string) string {
 	return string(data)
 }
 
-// Paths from cmd/yt2column to the command documents the script tests read.
+// Paths from internal/devscripts to the command documents the script tests read.
 // They are copies of the paths internal/devguard's guards keep.
 const (
 	contextPath     = "../../.claude/commands/_context.md"
