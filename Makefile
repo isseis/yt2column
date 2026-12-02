@@ -117,11 +117,15 @@ test-ci:
 # package, and go test then runs the current directory. A build failure, a
 # failing `testsplit packages`, an empty list, or a failure to create the
 # temporary directory ends the recipe with a non-zero status and runs no go
-# test. The temporary directory is removed whatever the ending. One shell,
+# test. The temporary directory is removed whatever the ending: the EXIT trap
+# removes it, and the INT, TERM, and HUP traps exit through it, because dash
+# does not run an EXIT trap when a signal ends the shell. One shell,
 # joined with backslashes, since make 3.81 has no .ONESHELL.
 define run_side_tests
 	@tmp=; \
 	trap '[ -z "$$tmp" ] || rm -rf "$$tmp"' EXIT; \
+	trap 'exit 130' INT; \
+	trap 'exit 143' TERM HUP; \
 	tmp=$$(mktemp -d "$${TMPDIR:-/tmp}/testsplit.XXXXXX") || { \
 		tmp=; \
 		printf '%s\n' 'testsplit: creating the temporary directory failed' >&2; \
@@ -153,8 +157,8 @@ test-dev:
 	$(call run_side_tests,dev,-tags test -race -v)
 
 # CI variants: -count=1 keeps a rerun on the same commit from reusing a cached
-# result restored by actions/setup-go. test-parse-norace and make build are
-# separate steps of the product job.
+# result restored by actions/setup-go. test-parse-norace and make build are to
+# be separate steps of the product job.
 test-product-ci:
 	$(call run_side_tests,product,-tags test -race -count=1)
 

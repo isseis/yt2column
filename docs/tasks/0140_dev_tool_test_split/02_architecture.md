@@ -559,15 +559,15 @@ var ErrPackageDirs = errors.New("testsplit: malformed package directory list")
   - そのうえで `testsplit packages <product|dev>` の出力を、シェルの変数に受けてから `go test` に渡す。
   - ビルドかコマンドが `0` 以外で終わったら、`go test` を走らせずに `0` 以外で終わる（AC-31）。
   - `go test … $$(…)` のように 1 行で渡すと、失敗したときに空の一覧になり、`go test` が今のディレクトリを走らせるので、この形にはしない。
-  - `test-product` の `$(MAKE) test-parse-norace` は、`make test` と同じく、レシピの別の行に置く。GNU make は、`$(MAKE)` を含むレシピの行を `-n` でも実行するので、ビルドと `go test` と同じ行にすると、下のフラグの固定のテストが `make -n` で本物のビルドとテストを走らせる。
+  - `test-product` の `$(MAKE) test-parse-norace` は、`make test` と同じく、レシピの別の行に置く。GNU make は、`$(MAKE)` を含むレシピの行を `-n` でも実行するので、ビルドと `go test` と同じ行にすると、`make -n` で本物のビルドとテストが走る。下のフラグの固定のテストが、`make -n` で何も走らないことも確かめる。
 - **`make test`:** レシピを変えない（AC-30）。
 - **`make test-ci`:** 残す（1.2）。`CLAUDE.md` の記述を「CI と同じフラグとカバレッジで全体を走らせる手元のターゲット」に改める。
-- **フラグの固定（AC-32）:** `internal/devguard` に新しいテストの関数を置き、4 つのターゲットについて次を確かめる。
-  - `make -n` で読んだ `go test` の引数が、上の表のフラグを持つこと
-  - 手元用は `make test` の 1 つ目の `go test` のフラグと同じであること
-  - パッケージの一覧に `testsplit packages <product|dev>` の出力を使うこと
+- **フラグの固定（AC-32）:** `internal/devguard` に新しいテストの関数を置き、4 つのターゲットを、偽の `go` と代わりの `testsplit` で実際に走らせて、次を確かめる。
+  - `go test` の引数が、上の表のフラグと、`testsplit` が出した一覧のパッケージであること。手元用のフラグは、`make test` の 1 つ目の `go test` のフラグ（`make -n test` で読む）と同じであること
+  - `testsplit` に `packages <product|dev>` を渡し、ビルドが `COVERAGE_COMPARE_GOENV` の環境で走ること
+  - `make -n` では、ビルドも `go test` も走らないこと（偽の `go` が呼ばれないことで確かめる）
 
-  `$(MAKE)` を含む行を別にしてあれば、`make -n` はレシピを表示するだけで、ビルドも `go test` も走らせない。今の `TestPreCommitGoTestMatchesMakeTest` は、移した後も中身を変えない。
+  実際に走らせて確かめるのは、`make -n` の出力の文言の写しを避け、一覧を変数で受ける形の失敗の扱い（上）と同じ仕組みで確かめるためである。`$(MAKE)` を含む行を別にしてあれば、`make -n` はレシピを表示するだけで、ビルドも `go test` も走らせない。今の `TestPreCommitGoTestMatchesMakeTest` は、移した後も中身を変えない。
 
 ### 3.9. 境界のテスト（H-07）
 
@@ -844,7 +844,7 @@ CI の全体での流れ（2.3 の図）には、次の点が加わる。
   - `internal/ciskip/workflow_pin_test.go` の、偽の `go` と `git` で手順のシェルを走らせる仕組み（`TestCIWorkflowCheckStepExecution`）を使う。
   - `go run` の失敗、結果のファイルの形の誤り、R1 のパスの固定の一覧に当たる変更、ciskip の `skip=true` のそれぞれで、出力と `pkg-dirs-ok` が期待どおりになることを確かめる。
   - lint のジョブの `if:` が、2 つの出力の和であることを確かめる。
-- **make のターゲット（AC-31・AC-32）:** 3.8 のフラグの固定に加え、偽の `go` で `testsplit` のビルドか `packages` を失敗させ、`go test` が走らずに `0` 以外で終わることを確かめる。
+- **make のターゲット（AC-31・AC-32）:** 3.8 のフラグの固定に加え、偽の `go` で `testsplit` のビルド、`packages`、一時的なディレクトリの作成のいずれかを失敗させ、または `packages` に何も出させず、`go test` が走らずに `0` 以外で終わることを確かめる。
 
 ### 7.3. 移動と、一度だけの確かめ
 

@@ -3,6 +3,7 @@
 package devguard
 
 import (
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -140,6 +141,9 @@ func TestProductDevMakeTargetsRunListedPackages(t *testing.T) {
 			}
 			if want := []string{"packages", tc.side}; !slices.Equal(run.toolArgs, want) {
 				t.Errorf("testsplit arguments = %q, want %q", run.toolArgs, want)
+			}
+			if len(run.goCalls) == 0 || run.goCalls[0].args[0] != "build" || !maps.Equal(run.goCalls[0].env, coverageCompareGoEnv) {
+				t.Errorf("first go call = %+v, want go build with the coverage-compare go environment %v", run.goCalls[0], coverageCompareGoEnv)
 			}
 			tests := recordedGoTests(run)
 			wantTests := 1
