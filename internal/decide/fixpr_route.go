@@ -50,9 +50,10 @@
 //   - No class decided is a result, not a failure: it exits 0. A failure
 //     resolving HEAD is UNDECIDED git_failed, or too_large when git's output
 //     went past its cap.
-//   - It sets no time limit of its own: the command time limit of the agent
-//     that runs it bounds it. git's standard error has a cap of the same
-//     size as its standard output, and going past it is too_large too.
+//   - Each git call has a time limit of 30 seconds, as the chief tool's git
+//     calls have; a call past it is UNDECIDED git_failed. git's standard
+//     error has a cap of the same size as its standard output, and going
+//     past it is too_large too.
 //   - Failure (an argument count other than one, a file that cannot be read,
 //     is not a regular file, or is larger than 64 KiB, PR facts of another
 //     form, an Invocation.OriginMain that is not a full commit ID): nothing on
@@ -93,6 +94,9 @@ const (
 	// fixprRouteWaitDelay bounds the wait for git's output pipes after its
 	// context is done.
 	fixprRouteWaitDelay = 5 * time.Second
+	// fixprRouteGitTimeout bounds one git call, as gitTimeout of the chief
+	// tool does.
+	fixprRouteGitTimeout = 30 * time.Second
 	// valueUnreadable starts the VALUE line of a value that cannot be read.
 	valueUnreadable = "unreadable"
 )
@@ -239,16 +243,23 @@ func escapeValue(text []byte) string {
 
 // fixprRouteGit is the GitRunner of fixpr-route: git in the caller's working
 // directory with the decision tool's environment and the hardening options,
-// each call capped at the maxOutput fixprroute gives. It never reads git's
-// output.
+// each call capped at the maxOutput fixprroute gives and stopped after
+// timeout (fixprRouteGitTimeout when zero). It never reads git's output.
 type fixprRouteGit struct {
-	inv Invocation
+	inv     Invocation
+	timeout time.Duration
 }
 
 func (g fixprRouteGit) Git(ctx context.Context, args []string, maxOutput int) ([]byte, int, error) {
 	if maxOutput <= 0 {
 		return nil, 0, fmt.Errorf("%w: no output cap", errGit)
 	}
+	timeout := g.timeout
+	if timeout == 0 {
+		timeout = fixprRouteGitTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	runner := cmdrunner.NewOS(cmdrunner.Options{
 		Dir:       g.inv.Dir,
 		Env:       gitEnv(g.inv),

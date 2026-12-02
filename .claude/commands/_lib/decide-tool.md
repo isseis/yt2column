@@ -105,7 +105,9 @@ After the cause is removed, the user runs the same command again.
 
 A caller may define a call whose result it only shows and that never
 stops it: that caller reads exit status `3` as "no decision", shows it
-with the first line of standard error and the remedy above, and goes on.
+with the first line of standard error and the remedy above, and goes on;
+when the run identifier cannot be chosen ("The run identifier"), it skips
+that call, says so, and goes on instead of stopping.
 The call and its reading are defined in the caller. The one such call is
 the `fixpr-route` call of `fixpr.md`'s routing guidance (added by task
 0143); every other call, the other calls of `fixpr.md` included, stops as

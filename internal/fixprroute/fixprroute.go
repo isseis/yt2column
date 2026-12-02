@@ -375,9 +375,7 @@ func ParsePRView(out []byte) (facts PRFacts, err error) {
 }
 
 // GitRunner runs one git command in the worktree it was made for, with the
-// caller's hardening and the time limit the caller has (the decision tool sets
-// none of its own: the command time limit of the agent that runs it bounds
-// it), and returns at most maxOutput bytes of standard output and the exit
+// caller's hardening and time limit, and returns at most maxOutput bytes of standard output and the exit
 // status. err is set only when git did not run to an exit status (not started,
 // signal, timeout) or its output went past maxOutput (errors.Is
 // ErrOutputTooLarge); an implementation may apply maxOutput to standard error

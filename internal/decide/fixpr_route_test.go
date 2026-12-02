@@ -13,6 +13,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/isseis/yt2column/internal/fixprroute"
 )
@@ -309,6 +310,11 @@ func TestFixprRouteGitMapsFailures(t *testing.T) {
 	}
 	if _, _, err := git.Git(ctx, []string{"rev-parse", "HEAD"}, 0); !errors.Is(err, errGit) {
 		t.Fatalf("no cap: err = %v, want errGit", err)
+	}
+	// A call past its time limit fails, so the decision gives no class.
+	slow := fixprRouteGit{inv: inv, timeout: time.Nanosecond}
+	if _, _, err := slow.Git(ctx, []string{"rev-parse", "HEAD"}, 64); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("past the time limit: err = %v, want context.DeadlineExceeded", err)
 	}
 }
 
