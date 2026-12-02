@@ -1,4 +1,5 @@
-// Command ciskipdecl checks task 0140's AC-22 between two commits:
+// Command ciskipdecl checks, between two commits, that the change to
+// internal/ciskip touches only the declarations the plan allows:
 //
 //	go run ./docs/tasks/0140_dev_tool_test_split/_checks/ciskipdecl <merge-base> <head>
 //
@@ -9,7 +10,8 @@
 // a function named loadPackageDirs.
 //
 // A declaration's key is "func Name" (with the receiver type for a method),
-// "type Name", or "const|var FirstName" for the first name of a block. Test
+// "type Name" (every type of a type block on its own), or "const|var FirstName"
+// for the first name of a block. Test
 // files (_test.go and test_helpers*.go) are out of scope. Exit status: 0
 // pass, 1 fail, 2 an input cannot be read.
 package main
@@ -82,7 +84,7 @@ func main() {
 	failed := false
 	for _, k := range touched {
 		status := "ok"
-		if !isAllowed(k) {
+		if !allowedChanged[k] {
 			status, failed = "NOT ALLOWED", true
 		}
 		fmt.Printf("touched: %s (%s)\n", k, status)
@@ -105,8 +107,6 @@ func main() {
 	fmt.Println("PASS scope")
 }
 
-func isAllowed(key string) bool { return allowedChanged[key] }
-
 func decls(commit string) (map[string]string, error) {
 	out, err := exec.Command("git", "ls-tree", "-r", "--name-only", commit, dir+"/").Output()
 	if err != nil {
@@ -128,21 +128,38 @@ func decls(commit string) (map[string]string, error) {
 			return nil, err
 		}
 		for _, d := range file.Decls {
+			// Each type of a type block is its own declaration, so a type
+			// added to an allowed block is still an added declaration.
+			if g, ok := d.(*ast.GenDecl); ok && g.Tok == token.TYPE {
+				for _, spec := range g.Specs {
+					if err := add(result, fset, name, "type "+spec.(*ast.TypeSpec).Name.Name, spec); err != nil {
+						return nil, err
+					}
+				}
+				continue
+			}
 			key, ok := keyOf(d)
 			if !ok {
 				continue
 			}
-			var buf bytes.Buffer
-			if err := printer.Fprint(&buf, fset, d); err != nil {
+			if err := add(result, fset, name, key, d); err != nil {
 				return nil, err
 			}
-			if _, dup := result[key]; dup {
-				return nil, fmt.Errorf("%s: duplicate declaration key %q", name, key)
-			}
-			result[key] = buf.String()
 		}
 	}
 	return result, nil
+}
+
+func add(result map[string]string, fset *token.FileSet, name, key string, node ast.Node) error {
+	var buf bytes.Buffer
+	if err := printer.Fprint(&buf, fset, node); err != nil {
+		return err
+	}
+	if _, dup := result[key]; dup {
+		return fmt.Errorf("%s: duplicate declaration key %q", name, key)
+	}
+	result[key] = buf.String()
+	return nil
 }
 
 func keyOf(d ast.Decl) (string, bool) {
