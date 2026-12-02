@@ -18,7 +18,8 @@ jobs:
       actions: read
       checks: read
     outputs:
-      has-code-changes: ${{ steps.check.outputs.has-code-changes }}
+      has-product-changes: ${{ steps.check.outputs.has-product-changes }}
+      has-dev-changes: ${{ steps.check.outputs.has-dev-changes }}
       has-extension-changes: ${{ steps.check.outputs.has-extension-changes }}
     steps:
       - name: Checkout code
@@ -36,28 +37,79 @@ jobs:
 
       - name: Classify changed files
         id: normal
+        env:
+          GOTOOLCHAIN: local
         run: |
-          changed_files=$(git diff --name-only origin/main...HEAD)
-          echo "Changed files:"
-          echo "$changed_files"
+          # The Go test jobs: testsplit decides which of the product side and
+          # the development side the change needs, and writes the package
+          # directory lists ciskip reads later. Whatever cannot be decided
+          # runs both jobs, and the lists are then not trusted.
+          pkg_dirs="$RUNNER_TEMP/pkg-dirs"
+          deleted_pkg_dirs="$RUNNER_TEMP/deleted-pkg-dirs"
+          split_result="$RUNNER_TEMP/testsplit-result"
+          has_product_changes=true
+          has_dev_changes=true
+          pkg_dirs_ok=false
 
-          # Files that do not require running tests:
-          #   - *.md (documentation)
-          #   - docs/ (documentation)
-          #   - .claude/ (Claude Code commands)
-          #   - LICENSE
-          code_files=$(echo "$changed_files" | grep -vE '(\.md$|^docs/|^\.claude/|^LICENSE$)' || true)
-
-          if [ -z "$code_files" ]; then
-            echo "has-code-changes=false" >> "$GITHUB_OUTPUT"
-            echo "No code changes detected, skipping tests"
+          run_status=0
+          go run ./cmd/testsplit classify \
+            --base origin/main \
+            --result-file "$split_result" \
+            --pkg-dirs "$pkg_dirs" \
+            --deleted-pkg-dirs "$deleted_pkg_dirs" || run_status=$?
+          if [ "$run_status" -ne 0 ]; then
+            echo "testsplit: fallback to both sides (go run failed, status=$run_status)"
           else
-            echo "has-code-changes=true" >> "$GITHUB_OUTPUT"
-            echo "Code changes detected, running tests"
+            # Only a result file of exactly this shape with reason=none is
+            # taken; any other content, a reason other than none included,
+            # keeps both jobs and does not trust the lists.
+            matched=false
+            for product in true false; do
+              for dev in true false; do
+                if printf 'product=%s\ndev=%s\nreason=none\n' "$product" "$dev" | cmp -s -- - "$split_result"; then
+                  has_product_changes=$product
+                  has_dev_changes=$dev
+                  pkg_dirs_ok=true
+                  matched=true
+                fi
+              done
+            done
+            if [ "$matched" != true ]; then
+              echo "testsplit: fallback to both sides (unexpected result file)"
+            fi
           fi
 
+          # The classifier's own files and the build configuration run both
+          # jobs whatever testsplit said, so a fault in the classifier cannot
+          # drop its own files from the list. A fixed list, checked by a test
+          # against testsplit.ClassifierDirs.
+          changed_paths="$RUNNER_TEMP/changed-paths"
+          if git -c core.quotePath=false diff -z --no-renames --ignore-submodules=none --name-only origin/main...HEAD > "$changed_paths"; then
+            while IFS= read -r -d '' path; do
+              case "$path" in
+                go.mod|go.sum|Makefile|.golangci.yml|.pre-commit-config.yaml|\
+                extension/scripts/wasm-dep-dirs.sh|extension/scripts/has-extension-changes.sh|\
+                .github/workflows/*|\
+                cmd/ciskip/*|cmd/testsplit/*|\
+                internal/ciskip/*|internal/cmdrunner/*|internal/signalrun/*|internal/strictjson/*|internal/testsplit/*)
+                  has_product_changes=true
+                  has_dev_changes=true
+                  ;;
+              esac
+            done < "$changed_paths"
+          else
+            echo "testsplit: fallback to both sides (git diff failed)"
+            has_product_changes=true
+            has_dev_changes=true
+            pkg_dirs_ok=false
+          fi
+          echo "has-product-changes=$has_product_changes" >> "$GITHUB_OUTPUT"
+          echo "has-dev-changes=$has_dev_changes" >> "$GITHUB_OUTPUT"
+          echo "pkg-dirs-ok=$pkg_dirs_ok" >> "$GITHUB_OUTPUT"
+          echo "Product test job needed: $has_product_changes; development test job needed: $has_dev_changes"
+
           # A separate list for the extension job, of every changed file
-          # (the *.md exclusion above does not apply: the fake LLM's articles
+          # (the documentation exclusion of the test jobs does not apply: the fake LLM's articles
           # are embedded in the development module): --no-renames lists both
           # sides of a rename (a file moved out of extension/ still counts),
           # and -z keeps paths with control characters (tabs, newlines)
@@ -84,9 +136,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GOTOOLCHAIN: local
-          CISKIP_NORMAL_CODE: ${{ steps.normal.outputs.has-code-changes }}
+          CISKIP_NORMAL_PRODUCT: ${{ steps.normal.outputs.has-product-changes }}
+          CISKIP_NORMAL_DEV: ${{ steps.normal.outputs.has-dev-changes }}
           CISKIP_NORMAL_EXT: ${{ steps.normal.outputs.has-extension-changes }}
           CISKIP_WASM_DEP_DIRS_OK: ${{ steps.normal.outputs.wasm-dep-dirs-ok }}
+          CISKIP_PKG_DIRS_OK: ${{ steps.normal.outputs.pkg-dirs-ok }}
           CISKIP_REPO: ${{ github.repository }}
           CISKIP_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           CISKIP_BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}
@@ -95,10 +149,16 @@ jobs:
           CISKIP_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           CISKIP_RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
-          if [ "${CISKIP_NORMAL_CODE:-}" = "false" ]; then
-            has_code_changes=false
+          if [ "${CISKIP_NORMAL_PRODUCT:-}" = "false" ]; then
+            has_product_changes=false
           else
-            has_code_changes=true
+            has_product_changes=true
+          fi
+
+          if [ "${CISKIP_NORMAL_DEV:-}" = "false" ]; then
+            has_dev_changes=false
+          else
+            has_dev_changes=true
           fi
 
           if [ "${CISKIP_NORMAL_EXT:-}" = "false" ]; then
@@ -107,8 +167,10 @@ jobs:
             has_extension_changes=true
           fi
 
-          if [ "$has_code_changes" = "true" ] || [ "$has_extension_changes" = "true" ]; then
+          if [ "$has_product_changes" = "true" ] || [ "$has_dev_changes" = "true" ] || [ "$has_extension_changes" = "true" ]; then
             dep_dirs="$RUNNER_TEMP/wasm-dep-dirs"
+            pkg_dirs="$RUNNER_TEMP/pkg-dirs"
+            deleted_pkg_dirs="$RUNNER_TEMP/deleted-pkg-dirs"
             result_file=""
             mktemp_status=0
             result_file=$(mktemp "$RUNNER_TEMP/ciskip-result.XXXXXX") || mktemp_status=$?
@@ -127,12 +189,16 @@ jobs:
                 --run-attempt="${CISKIP_RUN_ATTEMPT:-}" \
                 --dep-dirs="$dep_dirs" \
                 --wasm-dep-dirs-ok="${CISKIP_WASM_DEP_DIRS_OK:-}" \
+                --pkg-dirs="$pkg_dirs" \
+                --deleted-pkg-dirs="$deleted_pkg_dirs" \
+                --pkg-dirs-ok="${CISKIP_PKG_DIRS_OK:-}" \
                 --result-file="$result_file" || run_status=$?
 
               if [ "$run_status" -ne 0 ]; then
                 echo "ciskip: fallback to normal classification (go run failed, status=$run_status)"
               elif printf 'skip=true\n' | cmp -s -- - "$result_file"; then
-                has_code_changes=false
+                has_product_changes=false
+                has_dev_changes=false
                 has_extension_changes=false
               else
                 cmp_status=0
@@ -144,14 +210,15 @@ jobs:
             fi
           fi
 
-          echo "has-code-changes=$has_code_changes" >> "$GITHUB_OUTPUT"
+          echo "has-product-changes=$has_product_changes" >> "$GITHUB_OUTPUT"
+          echo "has-dev-changes=$has_dev_changes" >> "$GITHUB_OUTPUT"
           echo "has-extension-changes=$has_extension_changes" >> "$GITHUB_OUTPUT"
 
-  test:
-    name: Test
+  test-product:
+    name: Test (product)
     runs-on: ubuntu-latest
     needs: check-changes
-    if: needs.check-changes.outputs.has-code-changes == 'true'
+    if: needs.check-changes.outputs.has-product-changes == 'true'
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
@@ -162,8 +229,8 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Run tests (race, coverage)
-        run: make test-ci
+      - name: Run tests (race)
+        run: make test-product-ci
 
       - name: Check timing (no race, alone)
         run: make test-parse-norace
@@ -171,11 +238,29 @@ jobs:
       - name: Build
         run: make build
 
+  test-dev:
+    name: Test (dev)
+    runs-on: ubuntu-latest
+    needs: check-changes
+    if: needs.check-changes.outputs.has-dev-changes == 'true'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Run tests (race)
+        run: make test-dev-ci
+
   lint:
     name: Code Quality & Lint
     runs-on: ubuntu-latest
     needs: check-changes
-    if: needs.check-changes.outputs.has-code-changes == 'true'
+    if: needs.check-changes.outputs.has-product-changes == 'true' || needs.check-changes.outputs.has-dev-changes == 'true'
     steps:
       - name: Checkout code
         uses: actions/checkout@v5

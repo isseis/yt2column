@@ -181,12 +181,7 @@ readme-sync-check:
 DOC_GUARD_PKGS := ./cmd/yt2column ./cmd/fixprguard ./cmd/chief ./cmd/mergepr \
                   ./cmd/numreserve ./internal/pipeline ./internal/chief \
                   ./internal/devguard ./internal/config ./internal/coveragecompare \
-                  ./internal/llm/devfake \
-                  ./internal/devscripts
-# ./internal/devscripts holds the script tests, which belong to the
-# development-side test job only. It stays here until the CI change that splits
-# the test jobs (task 0140, PR-6) removes it, so doc-guard keeps running the
-# script tests in the meantime.
+                  ./internal/llm/devfake
 
 doc-guard:
 	@out=$$( { $(GOTEST) -tags test -race -v $(DOC_GUARD_PKGS) ; } 2>&1 ); status=$$?; \

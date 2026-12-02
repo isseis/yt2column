@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/isseis/yt2column/internal/cmdrunner"
+	"github.com/isseis/yt2column/internal/testsplit"
 )
 
 const (
@@ -99,35 +100,38 @@ func parseParentLine(out []byte) ([]string, bool) {
 	return tokens, true
 }
 
-// validateDepDirsFile reads depDirsFile up to maxBytes and checks that it is
-// non-empty, contains no NUL bytes, has at least one directory line ending in "/",
-// and that every non-empty line ends in "/".
+// validateDepDirsFile reads a directory list file up to maxBytes, returns its
+// content, and checks that it contains no NUL bytes and that every non-empty
+// line ends in "/". Unless allowEmpty is set, the file must also be non-empty
+// and hold at least one directory line.
 // Invariant: only an opened regular file is read, and opening it never blocks, so a
 // named pipe or other special file placed at the path is refused instead of waiting
 // past Evaluate's overall timeout. Refuses empty or truncated dependency lists before
 // calling has-extension-changes.sh, which itself returns false on an empty file.
-func validateDepDirsFile(path string, maxBytes int) (Reason, bool) {
+// The same reader serves the package directory lists, whose deleted list may be
+// empty (allowEmpty).
+func validateDepDirsFile(path string, maxBytes int, allowEmpty bool) ([]byte, Reason, bool) {
 	if path == "" || maxBytes <= 0 {
-		return ReasonWasmDepDirsFailed, false
+		return nil, ReasonWasmDepDirsFailed, false
 	}
 	// O_NONBLOCK keeps the open of a FIFO from waiting for a writer; the type check
 	// on the opened descriptor then refuses anything that is not a regular file.
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0) //nolint:gosec // depDirsFile path is supplied by the CI workflow's runner temp directory
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0) //nolint:gosec // the path is supplied by the CI workflow's runner temp directory
 	if err != nil {
-		return ReasonWasmDepDirsFailed, false
+		return nil, ReasonWasmDepDirsFailed, false
 	}
 	defer func() { _ = f.Close() }()
 
 	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
-		return ReasonWasmDepDirsFailed, false
+		return nil, ReasonWasmDepDirsFailed, false
 	}
 
 	data, err := io.ReadAll(io.LimitReader(f, int64(maxBytes)+1))
-	if err != nil || len(data) == 0 || len(data) > maxBytes {
-		return ReasonWasmDepDirsFailed, false
+	if err != nil || len(data) > maxBytes || (len(data) == 0 && !allowEmpty) {
+		return nil, ReasonWasmDepDirsFailed, false
 	}
 	if bytes.IndexByte(data, 0) >= 0 {
-		return ReasonWasmDepDirsFailed, false
+		return nil, ReasonWasmDepDirsFailed, false
 	}
 	dirCount := 0
 	for line := range strings.SplitSeq(string(data), "\n") {
@@ -135,14 +139,40 @@ func validateDepDirsFile(path string, maxBytes int) (Reason, bool) {
 			continue
 		}
 		if !strings.HasSuffix(line, "/") {
-			return ReasonWasmDepDirsFailed, false
+			return nil, ReasonWasmDepDirsFailed, false
 		}
 		dirCount++
 	}
-	if dirCount == 0 {
-		return ReasonWasmDepDirsFailed, false
+	if dirCount == 0 && !allowEmpty {
+		return nil, ReasonWasmDepDirsFailed, false
 	}
-	return ReasonUnspecified, true
+	return data, ReasonUnspecified, true
+}
+
+// loadPackageDirs reads the two package directory lists testsplit classify
+// wrote and validates them with testsplit.ParsePackageDirs.
+// Invariant: pkgDirsOK must be exactly pkgDirsOKValue, "true" (testsplit finished its
+// classification; a shape check alone cannot tell a list cut at a line
+// boundary from a complete one). Anything else, an unreadable file, or a list
+// the parser rejects returns ReasonPkgDirsFailed, so the commit is never
+// skipped on a list that was not read in full.
+func loadPackageDirs(pkgDirsOK, headPath, deletedPath string, maxBytes int) (testsplit.PackageDirs, Reason, bool) {
+	if pkgDirsOK != pkgDirsOKValue {
+		return testsplit.PackageDirs{}, ReasonPkgDirsFailed, false
+	}
+	head, _, ok := validateDepDirsFile(headPath, maxBytes, false)
+	if !ok {
+		return testsplit.PackageDirs{}, ReasonPkgDirsFailed, false
+	}
+	deleted, _, ok := validateDepDirsFile(deletedPath, maxBytes, true)
+	if !ok {
+		return testsplit.PackageDirs{}, ReasonPkgDirsFailed, false
+	}
+	dirs, err := testsplit.ParsePackageDirs(head, deleted)
+	if err != nil {
+		return testsplit.PackageDirs{}, ReasonPkgDirsFailed, false
+	}
+	return dirs, ReasonUnspecified, true
 }
 
 // parentDiff retrieves the NUL-delimited changed file list between parentSHA and headSHA
@@ -185,21 +215,6 @@ func parseDiffZ(raw []byte) ([]string, bool) {
 	return paths, true
 }
 
-// isNonCodePath reports whether a raw (unquoted, NUL-delimited) path matches
-// the non-code exclusion pattern in .github/workflows/ci.yml: *.md, docs/*,
-// .claude/*, or LICENSE. Note that ci.yml's normal-classification `git diff --name-only`
-// runs with default core.quotePath=true (so C-quoted non-ASCII/control-char paths
-// fail the regex and are treated as code there), whereas ciskip evaluates the raw
-// unquoted path per the design and still passes every matched path through
-// has-extension-changes.sh.
-// Invariant: empty paths and all other paths return false (treated as code).
-func isNonCodePath(path string) bool {
-	return strings.HasSuffix(path, ".md") ||
-		strings.HasPrefix(path, "docs/") ||
-		strings.HasPrefix(path, ".claude/") ||
-		path == "LICENSE"
-}
-
 // checkExtensionChanges runs extension/scripts/has-extension-changes.sh with rawDiffZ
 // on stdin and requires exact stdout "false\n" to pass.
 // Invariant: any non-zero exit, unexpected stderr, timeout, or stdout other than "false\n"
@@ -221,19 +236,26 @@ func checkExtensionChanges(ctx context.Context, runner cmdrunner.InputRunner, ti
 	}
 }
 
-// classifyParentDiff validates depDirsFile, inspects the parent-to-head diff,
-// rejects any code file, and delegates extension classification for non-empty diffs.
-// Invariant: depDirsFile validation always runs even for empty commits; empty commits
-// skip invoking has-extension-changes.sh; any code file rejects before invoking it.
+// classifyParentDiff validates depDirsFile and the package directory lists,
+// inspects the parent-to-head diff, rejects any path that is not rule R6
+// (non-code) of the package directory lists, and delegates extension
+// classification for non-empty diffs.
+// Invariant: both list validations always run even for empty commits; empty commits
+// skip invoking has-extension-changes.sh; any path outside R6 rejects before invoking it.
 func classifyParentDiff(
 	ctx context.Context,
 	gitRunner cmdrunner.Runner,
 	scriptRunner cmdrunner.InputRunner,
 	timeout time.Duration,
 	parentSHA, headSHA, depDirsFile string,
+	pkgDirsOK, pkgDirsFile, deletedPkgDirsFile string,
 	maxDepDirsBytes int,
 ) (Reason, bool) {
-	if reason, ok := validateDepDirsFile(depDirsFile, maxDepDirsBytes); !ok {
+	if _, reason, ok := validateDepDirsFile(depDirsFile, maxDepDirsBytes, false); !ok {
+		return reason, false
+	}
+	dirs, reason, ok := loadPackageDirs(pkgDirsOK, pkgDirsFile, deletedPkgDirsFile, maxDepDirsBytes)
+	if !ok {
 		return reason, false
 	}
 	raw, paths, reason, ok := parentDiff(ctx, gitRunner, timeout, parentSHA, headSHA)
@@ -244,7 +266,7 @@ func classifyParentDiff(
 		return ReasonUnspecified, true
 	}
 	for _, p := range paths {
-		if !isNonCodePath(p) {
+		if dirs.Rule(p) != testsplit.RuleNonCode {
 			return ReasonCodeChanged, false
 		}
 	}

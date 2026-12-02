@@ -121,8 +121,8 @@ type ciStep struct {
 	run  string
 }
 
-// TestCIRunsParseNorace checks that the Test job of ci.yml runs
-// test-parse-norace as its own step after `make test-ci`, and that nothing
+// TestCIRunsParseNorace checks that the Test (product) job of ci.yml runs
+// test-parse-norace as its own step after `make test-product-ci`, and that nothing
 // lets that step fail without failing the job: no step-level if or
 // continue-on-error on the step, and no job-level continue-on-error. ci.yml is
 // read by line, at the indentation it uses: jobs at two spaces, job keys at
@@ -158,7 +158,7 @@ func TestCIRunsParseNorace(t *testing.T) {
 	}
 	for line := range strings.Lines(string(content)) {
 		line = strings.TrimRight(line, "\n")
-		if line == jobIndent+"test:" {
+		if line == jobIndent+"test-product:" {
 			inJob, foundJob = true, true
 			continue
 		}
@@ -185,21 +185,21 @@ func TestCIRunsParseNorace(t *testing.T) {
 		}
 	}
 	if !foundJob {
-		t.Fatalf("%s: no test job", path)
+		t.Fatalf("%s: no test-product job", path)
 	}
 	if slices.Contains(jobKeys, "continue-on-error") {
-		t.Errorf("%s: the test job has continue-on-error", path)
+		t.Errorf("%s: the test-product job has continue-on-error", path)
 	}
 
 	runIndex := func(run string) int {
 		return slices.IndexFunc(steps, func(s ciStep) bool { return s.run == run })
 	}
-	parse, testCI := runIndex("make "+parseNoraceTarget), runIndex("make test-ci")
+	parse, testCI := runIndex("make "+parseNoraceTarget), runIndex("make test-product-ci")
 	if parse < 0 {
-		t.Fatalf("%s: the test job has no step that runs %q", path, "make "+parseNoraceTarget)
+		t.Fatalf("%s: the test-product job has no step that runs %q", path, "make "+parseNoraceTarget)
 	}
 	if testCI < 0 || parse < testCI {
-		t.Errorf("%s: the %s step is at %d, want it after the make test-ci step (at %d)", path, parseNoraceTarget, parse, testCI)
+		t.Errorf("%s: the %s step is at %d, want it after the make test-product-ci step (at %d)", path, parseNoraceTarget, parse, testCI)
 	}
 	for _, k := range []string{"if", "continue-on-error"} {
 		if slices.Contains(steps[parse].keys, k) {

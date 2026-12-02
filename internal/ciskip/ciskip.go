@@ -37,6 +37,7 @@ const (
 	ReasonNonMainBase          Reason = "non_main_base"
 	ReasonManualRerun          Reason = "manual_rerun"
 	ReasonWasmDepDirsFailed    Reason = "wasm_dep_dirs_failed"
+	ReasonPkgDirsFailed        Reason = "pkg_dirs_failed"
 	ReasonMergeCommitMismatch  Reason = "merge_commit_mismatch"
 	ReasonMainMovedAtCheckout  Reason = "main_moved_at_checkout"
 	ReasonNotSingleParent      Reason = "not_single_parent"
@@ -70,6 +71,12 @@ type Input struct {
 	RunAttempt    string
 	DepDirsFile   string
 	WasmDepDirsOK string
+	// PkgDirsFile and DeletedPkgDirsFile name the HEAD and the deleted package
+	// directory lists testsplit classify wrote; PkgDirsOK is "true" only when
+	// testsplit finished its classification.
+	PkgDirsFile        string
+	DeletedPkgDirsFile string
+	PkgDirsOK          string
 }
 
 // Decision is the outcome of one skip evaluation.
@@ -180,6 +187,9 @@ func (e *Evaluator) Evaluate(ctx context.Context, in Input) Decision {
 		parentSHA,
 		in.HeadSHA,
 		in.DepDirsFile,
+		in.PkgDirsOK,
+		in.PkgDirsFile,
+		in.DeletedPkgDirsFile,
 		e.limits.scriptMaxOutput,
 	); !ok {
 		dec.Reason = reason
@@ -221,6 +231,8 @@ const (
 	maxDecimalDigits = 10
 	hexSHALen        = 40
 	mainBaseRef      = "main"
+	// pkgDirsOKValue is the only value of --pkg-dirs-ok that trusts the lists.
+	pkgDirsOKValue = "true"
 )
 
 // defaultLimits returns the production operational bounds.

@@ -4,8 +4,10 @@ package ciskip
 
 import (
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -295,7 +297,7 @@ func TestEvaluateSkipEligible(t *testing.T) {
 	depFile := writeTempFile(t, "wasm-dep-dirs", []byte("internal/llm/devfake/\n"))
 
 	t.Run("doc_only_diff_skips", func(t *testing.T) {
-		diffOut := "docs/tasks/0119_ci_skip_doc_only_commit/03_implementation_plan.md\x00.claude/commands/runplan.md\x00LICENSE\x00"
+		diffOut := "docs/tasks/0119_ci_skip_doc_only_commit/03_implementation_plan.md\x00README.md\x00LICENSE\x00"
 		gitFake := cmdrunnertestutil.New(t, localGitPassSteps(diffOut)...)
 		scriptFake := cmdrunnertestutil.New(t, cmdrunnertestutil.Step{
 			Name: "bash",
@@ -305,7 +307,7 @@ func TestEvaluateSkipEligible(t *testing.T) {
 		ghFake := cmdrunnertestutil.New(t, ghHappySteps(testRunID)...)
 
 		ev := newWithRunners(gitFake, scriptFake, ghFake, defaultLimits())
-		dec := ev.Evaluate(t.Context(), validEvalInput(depFile))
+		dec := ev.Evaluate(t.Context(), validEvalInput(t, depFile))
 
 		if !dec.Skip() || dec.Reason != ReasonSkipped {
 			t.Fatalf("decision = %+v, want Skip()=true Reason=%q", dec, ReasonSkipped)
@@ -323,7 +325,7 @@ func TestEvaluateSkipEligible(t *testing.T) {
 		ghFake := cmdrunnertestutil.New(t, ghHappySteps(testRunID)...)
 
 		ev := newWithRunners(gitFake, scriptFake, ghFake, defaultLimits())
-		dec := ev.Evaluate(t.Context(), validEvalInput(depFile))
+		dec := ev.Evaluate(t.Context(), validEvalInput(t, depFile))
 
 		if !dec.Skip() || dec.Reason != ReasonSkipped {
 			t.Fatalf("decision = %+v, want Skip()=true Reason=%q", dec, ReasonSkipped)
@@ -342,7 +344,7 @@ func TestEvaluateSkipEligible(t *testing.T) {
 		ghFake := cmdrunnertestutil.New(t)
 
 		ev := newWithRunners(gitFake, scriptFake, ghFake, defaultLimits())
-		dec := ev.Evaluate(t.Context(), validEvalInput(badDepFile))
+		dec := ev.Evaluate(t.Context(), validEvalInput(t, badDepFile))
 
 		if dec.Skip() || dec.Reason != ReasonWasmDepDirsFailed {
 			t.Fatalf("decision = %+v, want Reason=%q", dec, ReasonWasmDepDirsFailed)
@@ -363,7 +365,7 @@ func TestEvaluateChangedFilesReject(t *testing.T) {
 		ghFake := cmdrunnertestutil.New(t)
 
 		ev := newWithRunners(gitFake, scriptFake, ghFake, defaultLimits())
-		dec := ev.Evaluate(t.Context(), validEvalInput(depFile))
+		dec := ev.Evaluate(t.Context(), validEvalInput(t, depFile))
 
 		if dec.Skip() || dec.Reason != ReasonCodeChanged {
 			t.Fatalf("decision = %+v, want Reason=%q", dec, ReasonCodeChanged)
@@ -383,7 +385,7 @@ func TestEvaluateChangedFilesReject(t *testing.T) {
 		ghFake := cmdrunnertestutil.New(t)
 
 		ev := newWithRunners(gitFake, scriptFake, ghFake, defaultLimits())
-		dec := ev.Evaluate(t.Context(), validEvalInput(depFile))
+		dec := ev.Evaluate(t.Context(), validEvalInput(t, depFile))
 
 		if dec.Skip() || dec.Reason != ReasonExtensionChanged {
 			t.Fatalf("decision = %+v, want Reason=%q", dec, ReasonExtensionChanged)
@@ -400,7 +402,7 @@ func TestEvaluateContextValidation(t *testing.T) {
 	// Base-context failure must stop before git/script/gh and leave NoticeBaseSHA empty.
 	// Detailed base-context rules live in TestValidateBaseContext.
 	t.Run("base_context_reject_leaves_notice_empty", func(t *testing.T) {
-		in := validEvalInput(depFile)
+		in := validEvalInput(t, depFile)
 		in.HeadRepo = "other/yt2column"
 		ev := newWithRunners(cmdrunnertestutil.New(t), cmdrunnertestutil.New(t), cmdrunnertestutil.New(t), defaultLimits())
 		dec := ev.Evaluate(t.Context(), in)
@@ -427,7 +429,7 @@ func TestEvaluateContextValidation(t *testing.T) {
 
 	for _, tc := range postMergeRejects {
 		t.Run("remaining_"+tc.name, func(t *testing.T) {
-			in := validEvalInput(depFile)
+			in := validEvalInput(t, depFile)
 			tc.mutate(&in)
 			gitFake := cmdrunnertestutil.New(t, localGitPassSteps("")[0])
 			ev := newWithRunners(gitFake, cmdrunnertestutil.New(t), cmdrunnertestutil.New(t), defaultLimits())
@@ -441,6 +443,89 @@ func TestEvaluateContextValidation(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestEvaluatePackageDirsReject checks that every way the package directory
+// lists can be unusable stops the evaluation with ReasonPkgDirsFailed after the
+// local git steps and before the diff, the script, and gh: the commit is then
+// never skipped on a list that was not read in full.
+func TestEvaluatePackageDirsReject(t *testing.T) {
+	depFile := writeTempFile(t, "wasm-dep-dirs", []byte("internal/llm/devfake/\n"))
+	dir := t.TempDir()
+	fifo := filepath.Join(dir, "pkg-dirs-fifo")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatalf("mkfifo: %v", err)
+	}
+	// oversize is a valid list one byte over the bound the evaluator reads with.
+	oversize := strings.Repeat("a", defaultScriptMaxOutput-1) + "/\n"
+	cases := []struct {
+		name   string
+		mutate func(*Input)
+	}{
+		// --pkg-dirs-ok must be exactly "true": near values and a missing one fail.
+		{name: "ok_false", mutate: func(in *Input) { in.PkgDirsOK = "false" }},
+		{name: "ok_empty", mutate: func(in *Input) { in.PkgDirsOK = "" }},
+		{name: "ok_uppercase", mutate: func(in *Input) { in.PkgDirsOK = "TRUE" }},
+		{name: "ok_trailing_newline", mutate: func(in *Input) { in.PkgDirsOK = "true\n" }},
+		{name: "ok_padded", mutate: func(in *Input) { in.PkgDirsOK = " true" }},
+		// Unreadable files and files that are not ordinary files.
+		{name: "head_path_empty", mutate: func(in *Input) { in.PkgDirsFile = "" }},
+		{name: "head_missing", mutate: func(in *Input) { in.PkgDirsFile = filepath.Join(dir, "missing") }},
+		{name: "head_is_directory", mutate: func(in *Input) { in.PkgDirsFile = dir }},
+		{name: "head_is_named_pipe", mutate: func(in *Input) { in.PkgDirsFile = fifo }},
+		{name: "deleted_path_empty", mutate: func(in *Input) { in.DeletedPkgDirsFile = "" }},
+		{name: "deleted_missing", mutate: func(in *Input) { in.DeletedPkgDirsFile = filepath.Join(dir, "missing") }},
+		{name: "deleted_is_named_pipe", mutate: func(in *Input) { in.DeletedPkgDirsFile = fifo }},
+		// Contents testsplit.ParsePackageDirs rejects.
+		{name: "head_empty", mutate: func(in *Input) { in.PkgDirsFile = writeTempFile(t, "head", nil) }},
+		{name: "head_over_the_bound", mutate: func(in *Input) { in.PkgDirsFile = writeTempFile(t, "head", []byte(oversize)) }},
+		{name: "head_cut_at_a_line", mutate: func(in *Input) { in.PkgDirsFile = writeTempFile(t, "head", []byte("internal/writer/\ninternal/ll")) }},
+		{name: "head_absolute_dir", mutate: func(in *Input) { in.PkgDirsFile = writeTempFile(t, "head", []byte("/internal/writer/\n")) }},
+		{name: "head_dot_dot", mutate: func(in *Input) { in.PkgDirsFile = writeTempFile(t, "head", []byte("internal/../writer/\n")) }},
+		{name: "head_repeated_line", mutate: func(in *Input) {
+			in.PkgDirsFile = writeTempFile(t, "head", []byte("internal/writer/\ninternal/writer/\n"))
+		}},
+		{name: "head_carriage_return", mutate: func(in *Input) { in.PkgDirsFile = writeTempFile(t, "head", []byte("internal/writer/\r\n")) }},
+		{name: "head_nul", mutate: func(in *Input) { in.PkgDirsFile = writeTempFile(t, "head", []byte("internal/writer/\x00\n")) }},
+		{name: "deleted_no_slash", mutate: func(in *Input) { in.DeletedPkgDirsFile = writeTempFile(t, "deleted", []byte("internal/removed\n")) }},
+		{name: "deleted_over_the_bound", mutate: func(in *Input) { in.DeletedPkgDirsFile = writeTempFile(t, "deleted", []byte(oversize)) }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			in := validEvalInput(t, depFile)
+			tc.mutate(&in)
+			// The three git steps that precede the diff; the diff, the script, and gh must not run.
+			gitFake := cmdrunnertestutil.New(t, localGitPassSteps("")[:3]...)
+			ev := newWithRunners(gitFake, cmdrunnertestutil.New(t), cmdrunnertestutil.New(t), defaultLimits())
+			dec := ev.Evaluate(t.Context(), in)
+			if dec.Skip() || dec.Reason != ReasonPkgDirsFailed {
+				t.Fatalf("decision = %+v, want Reason=%q", dec, ReasonPkgDirsFailed)
+			}
+			if dec.NoticeBaseSHA != testSHA1 || dec.ParentSHA != testSHA4 {
+				t.Errorf("decision = %+v, want NoticeBaseSHA=%q ParentSHA=%q", dec, testSHA1, testSHA4)
+			}
+		})
+	}
+
+	// The deleted list may be empty, and the lists need not be sorted: the
+	// rejections above must not come from these accepted forms.
+	t.Run("accepted_forms_reach_the_diff", func(t *testing.T) {
+		in := validEvalInput(t, depFile)
+		in.PkgDirsFile = writeTempFile(t, "head", []byte("internal/writer/\ninternal/foo/\n"))
+		in.DeletedPkgDirsFile = writeTempFile(t, "deleted", nil)
+		gitFake := cmdrunnertestutil.New(t, localGitPassSteps("docs/a.md\x00")...)
+		scriptFake := cmdrunnertestutil.New(t, cmdrunnertestutil.Step{
+			Name: "bash",
+			Args: []string{hasExtensionChangesScript, depFile},
+			Out:  "false\n",
+		})
+		ghFake := cmdrunnertestutil.New(t, ghHappySteps(testRunID)...)
+		ev := newWithRunners(gitFake, scriptFake, ghFake, defaultLimits())
+		dec := ev.Evaluate(t.Context(), in)
+		if !dec.Skip() {
+			t.Fatalf("decision = %+v, want an accepted pair of lists to reach the skip", dec)
+		}
+	})
 }
 
 func TestEvaluateBaseConsistency(t *testing.T) {
@@ -500,7 +585,7 @@ func TestEvaluateBaseConsistency(t *testing.T) {
 				cmdrunnertestutil.New(t),
 				defaultLimits(),
 			)
-			dec := ev.Evaluate(t.Context(), validEvalInput(depFile))
+			dec := ev.Evaluate(t.Context(), validEvalInput(t, depFile))
 
 			if dec.Skip() || dec.Reason != tc.wantReason {
 				t.Fatalf("decision = %+v, want Reason=%q", dec, tc.wantReason)
@@ -547,7 +632,7 @@ func TestEvaluateFailSafe(t *testing.T) {
 
 	for _, tc := range uninitializedCases {
 		t.Run(tc.name, func(t *testing.T) {
-			dec := tc.ev(t).Evaluate(t.Context(), validEvalInput("/tmp/unused"))
+			dec := tc.ev(t).Evaluate(t.Context(), validEvalInput(t, "/tmp/unused"))
 			if dec.Skip() || dec.Reason != ReasonUnspecified || dec.NoticeBaseSHA != "" {
 				t.Errorf("Evaluate = %+v, want zero Decision", dec)
 			}

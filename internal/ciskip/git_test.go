@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -159,8 +160,27 @@ func TestVerifyParentCount(t *testing.T) {
 func TestValidateDepDirsFile(t *testing.T) {
 	t.Run("valid_typical", func(t *testing.T) {
 		p := writeTempFile(t, "deps", []byte("internal/llm/\ninternal/writer/\n"))
-		if reason, ok := validateDepDirsFile(p, defaultScriptMaxOutput); !ok || reason != ReasonUnspecified {
+		if _, reason, ok := validateDepDirsFile(p, defaultScriptMaxOutput, false); !ok || reason != ReasonUnspecified {
 			t.Errorf("got (%q, %v), want (%q, true)", reason, ok, ReasonUnspecified)
+		}
+	})
+
+	// The package directory lists use the same reader with allowEmpty: the
+	// deleted list may be empty, but a malformed one is still refused.
+	t.Run("allow_empty_accepts_empty_and_returns_content", func(t *testing.T) {
+		if data, reason, ok := validateDepDirsFile(writeTempFile(t, "empty", nil), defaultScriptMaxOutput, true); !ok || reason != ReasonUnspecified || len(data) != 0 {
+			t.Errorf("empty file: got (%q, %q, %v), want (empty, %q, true)", data, reason, ok, ReasonUnspecified)
+		}
+		content := []byte("internal/removed/\n")
+		if data, reason, ok := validateDepDirsFile(writeTempFile(t, "list", content), defaultScriptMaxOutput, true); !ok || reason != ReasonUnspecified || !bytes.Equal(data, content) {
+			t.Errorf("list: got (%q, %q, %v), want (%q, %q, true)", data, reason, ok, content, ReasonUnspecified)
+		}
+	})
+	t.Run("allow_empty_still_refuses_malformed_lines", func(t *testing.T) {
+		for name, content := range map[string]string{"no_slash": "internal/removed\n", "nul": "internal/removed/\x00\n"} {
+			if _, reason, ok := validateDepDirsFile(writeTempFile(t, name, []byte(content)), defaultScriptMaxOutput, true); ok || reason != ReasonWasmDepDirsFailed {
+				t.Errorf("%s: got (%q, %v), want (%q, false)", name, reason, ok, ReasonWasmDepDirsFailed)
+			}
 		}
 	})
 
@@ -188,7 +208,7 @@ func TestValidateDepDirsFile(t *testing.T) {
 
 	t.Run("valid_exact_64KiB", func(t *testing.T) {
 		p := writeTempFile(t, "deps-exact", exactList(t))
-		if reason, ok := validateDepDirsFile(p, defaultScriptMaxOutput); !ok || reason != ReasonUnspecified {
+		if _, reason, ok := validateDepDirsFile(p, defaultScriptMaxOutput, false); !ok || reason != ReasonUnspecified {
 			t.Errorf("exact 64 KiB: got (%q, %v), want (%q, true)", reason, ok, ReasonUnspecified)
 		}
 	})
@@ -215,7 +235,7 @@ func TestValidateDepDirsFile(t *testing.T) {
 	for _, tc := range invalidCases {
 		t.Run(tc.name, func(t *testing.T) {
 			p := writeTempFile(t, tc.name, tc.content)
-			if reason, ok := validateDepDirsFile(p, defaultScriptMaxOutput); ok || reason != ReasonWasmDepDirsFailed {
+			if _, reason, ok := validateDepDirsFile(p, defaultScriptMaxOutput, false); ok || reason != ReasonWasmDepDirsFailed {
 				t.Errorf("got (%q, %v), want (%q, false)", reason, ok, ReasonWasmDepDirsFailed)
 			}
 		})
@@ -232,7 +252,7 @@ func TestValidateDepDirsFile(t *testing.T) {
 	}
 	for _, tc := range pathCases {
 		t.Run(tc.name, func(t *testing.T) {
-			if reason, ok := validateDepDirsFile(tc.path, defaultScriptMaxOutput); ok || reason != ReasonWasmDepDirsFailed {
+			if _, reason, ok := validateDepDirsFile(tc.path, defaultScriptMaxOutput, false); ok || reason != ReasonWasmDepDirsFailed {
 				t.Errorf("got (%q, %v), want (%q, false)", reason, ok, ReasonWasmDepDirsFailed)
 			}
 		})
@@ -267,7 +287,7 @@ func TestValidateDepDirsFile(t *testing.T) {
 			var ok bool
 			go func() {
 				defer close(done)
-				reason, ok = validateDepDirsFile(fifo, defaultScriptMaxOutput)
+				_, reason, ok = validateDepDirsFile(fifo, defaultScriptMaxOutput, true)
 			}()
 			select {
 			case <-done:
@@ -281,56 +301,87 @@ func TestValidateDepDirsFile(t *testing.T) {
 	}
 }
 
-func TestIsNonCodePath(t *testing.T) {
+// TestClassifyParentDiffPathRules pins which parent-diff paths ciskip treats
+// as non-code: only rule R6 of the package directory lists. The rule table
+// itself is tested in internal/testsplit; here the lists are real files, so the
+// test also shows that ciskip asks the lists and not a path pattern of its own.
+func TestClassifyParentDiffPathRules(t *testing.T) {
+	depFile := writeTempFile(t, "wasm-dep-dirs", []byte("internal/llm/devfake/\n"))
+	// internal/wasmonly/ stands for a package only the js/wasm build lists:
+	// the lists carry it like any other package directory.
+	pkgFile, delFile := writePkgDirLists(t, testPkgDirsHead+"internal/wasmonly/\n", "internal/removed/\n")
+	diffCmdArgs := gitArgs("-c", "core.quotePath=false", "diff", "-z", "--no-renames", "--name-only", testSHA1, testSHA2, "--")
+
 	cases := []struct {
 		path string
-		want bool
+		// nonCode is true for a path of rule R6: the script is asked about
+		// extension changes and the commit may still be skipped.
+		nonCode bool
 	}{
-		// Non-code paths
-		{path: "README.md", want: true},
-		{path: "README.en.md", want: true},
-		{path: "docs/tasks/0119_ci_skip_doc_only_commit/03_implementation_plan.md", want: true},
-		{path: "docs/tasks/0119_ci_skip_doc_only_commit/_checks/check-ac16-ci-diff.sh", want: true},
-		{path: "docs/dev/adr/0054-ci-skip-doc-only-commit.md", want: true},
-		{path: ".claude/commands/runplan.md", want: true},
-		{path: ".claude/commands/_lib/review-records.sh", want: true},
-		{path: "LICENSE", want: true},
-		{path: "internal/llm/devfake/articles/sample.md", want: true},
-		{path: "extension/README.md", want: true},
+		// R6: documentation, outside every package directory.
+		{path: "README.md", nonCode: true},
+		{path: "README.en.md", nonCode: true},
+		{path: "docs/tasks/0119_ci_skip_doc_only_commit/03_implementation_plan.md", nonCode: true},
+		{path: "docs/tasks/0119_ci_skip_doc_only_commit/_checks/check-ac16-ci-diff.sh", nonCode: true},
+		{path: "docs/dev/adr/0054-ci-skip-doc-only-commit.md", nonCode: true},
+		{path: "LICENSE", nonCode: true},
+		{path: "internal/a.go\ndocs/x.md", nonCode: true}, // ends in .md, not under a package directory
 
-		// Code paths
-		{path: "", want: false},
-		{path: "internal/foo/a.go", want: false},
-		{path: "internal/ciskip/ciskip.go", want: false},
-		{path: "cmd/ciskip/main.go", want: false},
-		{path: ".github/workflows/ci.yml", want: false},
-		{path: "Makefile", want: false},
-		{path: "go.mod", want: false},
-		{path: "go.sum", want: false},
-		{path: "extension/src/popup.ts", want: false},
-		{path: "extension/scripts/has-extension-changes.sh", want: false},
-		{path: "extension/scripts/wasm-dep-dirs.sh", want: false},
-		{path: "LICENSE.txt", want: false},
-		{path: "sub/LICENSE", want: false},
-		{path: "sub/docs/a.go", want: false},
-		{path: "sub/.claude/a.sh", want: false},
-		{path: "docs", want: false},
-		{path: ".claude", want: false},
-		{path: "foo.md.go", want: false},
-		{path: "foo.MD", want: false},
-		{path: "internal/foo.md\na.go", want: false},
-		{path: "internal/a.go\ndocs/x.md", want: true}, // ends in .md, same as ci.yml regex \.md$
+		// Not R6: a .claude/ file runs both test jobs (R2), even a .md one.
+		{path: ".claude/commands/runplan.md"},
+		{path: ".claude/commands/_lib/review-records.sh"},
+		// Not R6: a .md file under a package directory is part of the package (R4),
+		// one under a deleted package directory is R3, and a js/wasm-only
+		// package directory is a package directory like any other.
+		{path: "internal/llm/devfake/articles/sample.md"},
+		{path: "internal/removed/README.md"},
+		{path: "internal/wasmonly/README.md"},
+		// Not R6: extension files are R5, even a .md one.
+		{path: "extension/README.md"},
+		{path: "extension/src/popup.ts"},
+		{path: "extension/scripts/has-extension-changes.sh"},
+		// Not R6: R1 files, code, and anything else.
+		{path: ".github/workflows/ci.yml"},
+		{path: "Makefile"},
+		{path: "go.mod"},
+		{path: "go.sum"},
+		{path: "internal/foo/a.go"},
+		{path: "cmd/ciskip/main.go"},
+		{path: "LICENSE.txt"},
+		{path: "sub/LICENSE"},
+		{path: "sub/docs/a.go"},
+		{path: "docs"},
+		{path: "foo.md.go"},
+		{path: "foo.MD"},
+		{path: "internal/foo.md\na.go"},
 	}
 
 	for _, tc := range cases {
-		if got := isNonCodePath(tc.path); got != tc.want {
-			t.Errorf("isNonCodePath(%q) = %v, want %v", tc.path, got, tc.want)
-		}
+		t.Run(fmt.Sprintf("%q", tc.path), func(t *testing.T) {
+			gitFake := cmdrunnertestutil.New(t, cmdrunnertestutil.Step{Name: "git", Args: diffCmdArgs, Out: tc.path + "\x00"})
+			var steps []cmdrunnertestutil.Step
+			if tc.nonCode {
+				steps = append(steps, cmdrunnertestutil.Step{Name: "bash", Args: []string{hasExtensionChangesScript, depFile}, Out: "false\n"})
+			}
+			// With no scripted step the fake fails the test when the script runs.
+			scriptFake := cmdrunnertestutil.New(t, steps...)
+			reason, ok := classifyParentDiff(t.Context(), gitFake, scriptFake, time.Second, testSHA1, testSHA2, depFile, "true", pkgFile, delFile, defaultScriptMaxOutput)
+			if tc.nonCode {
+				if !ok || reason != ReasonUnspecified {
+					t.Errorf("got (%q, %v), want (%q, true)", reason, ok, ReasonUnspecified)
+				}
+				return
+			}
+			if ok || reason != ReasonCodeChanged {
+				t.Errorf("got (%q, %v), want (%q, false)", reason, ok, ReasonCodeChanged)
+			}
+		})
 	}
 }
 
 func TestClassifyParentDiff(t *testing.T) {
 	depFile := writeTempFile(t, "wasm-dep-dirs", []byte("internal/llm/devfake/\n"))
+	pkgFile, delFile := writePkgDirLists(t, testPkgDirsHead, "")
 	diffCmdArgs := gitArgs("-c", "core.quotePath=false", "diff", "-z", "--no-renames", "--name-only", testSHA1, testSHA2, "--")
 
 	t.Run("empty_commit_skips_script", func(t *testing.T) {
@@ -341,7 +392,7 @@ func TestClassifyParentDiff(t *testing.T) {
 		})
 		// Zero scripted steps: fails the test if has-extension-changes.sh is invoked.
 		scriptFake := cmdrunnertestutil.New(t)
-		reason, ok := classifyParentDiff(t.Context(), gitFake, scriptFake, time.Second, testSHA1, testSHA2, depFile, defaultScriptMaxOutput)
+		reason, ok := classifyParentDiff(t.Context(), gitFake, scriptFake, time.Second, testSHA1, testSHA2, depFile, "true", pkgFile, delFile, defaultScriptMaxOutput)
 		if !ok || reason != ReasonUnspecified {
 			t.Errorf("got (%q, %v), want (%q, true)", reason, ok, ReasonUnspecified)
 		}
@@ -351,14 +402,14 @@ func TestClassifyParentDiff(t *testing.T) {
 		// Neither git nor script may be called when depDirsFile fails validation.
 		gitFake := cmdrunnertestutil.New(t)
 		scriptFake := cmdrunnertestutil.New(t)
-		reason, ok := classifyParentDiff(t.Context(), gitFake, scriptFake, time.Second, testSHA1, testSHA2, depFile, 4)
+		reason, ok := classifyParentDiff(t.Context(), gitFake, scriptFake, time.Second, testSHA1, testSHA2, depFile, "true", pkgFile, delFile, 4)
 		if ok || reason != ReasonWasmDepDirsFailed {
 			t.Errorf("got (%q, %v), want (%q, false)", reason, ok, ReasonWasmDepDirsFailed)
 		}
 	})
 
 	t.Run("non_code_non_extension_passes", func(t *testing.T) {
-		raw := "docs/tasks/0119_ci_skip_doc_only_commit/03_implementation_plan.md\x00.claude/commands/runplan.md\x00LICENSE\x00"
+		raw := "docs/tasks/0119_ci_skip_doc_only_commit/03_implementation_plan.md\x00README.md\x00LICENSE\x00"
 		gitFake := cmdrunnertestutil.New(t, cmdrunnertestutil.Step{
 			Name: "git",
 			Args: diffCmdArgs,
@@ -369,7 +420,7 @@ func TestClassifyParentDiff(t *testing.T) {
 			Args: []string{hasExtensionChangesScript, depFile},
 			Out:  "false\n",
 		})
-		reason, ok := classifyParentDiff(t.Context(), gitFake, scriptFake, time.Second, testSHA1, testSHA2, depFile, defaultScriptMaxOutput)
+		reason, ok := classifyParentDiff(t.Context(), gitFake, scriptFake, time.Second, testSHA1, testSHA2, depFile, "true", pkgFile, delFile, defaultScriptMaxOutput)
 		if !ok || reason != ReasonUnspecified {
 			t.Errorf("got (%q, %v), want (%q, true)", reason, ok, ReasonUnspecified)
 		}
@@ -385,7 +436,7 @@ func TestClassifyParentDiff(t *testing.T) {
 			Out:  "docs/a.md\x00internal/ciskip/git.go\x00",
 		})
 		scriptFake := cmdrunnertestutil.New(t)
-		reason, ok := classifyParentDiff(t.Context(), gitFake, scriptFake, time.Second, testSHA1, testSHA2, depFile, defaultScriptMaxOutput)
+		reason, ok := classifyParentDiff(t.Context(), gitFake, scriptFake, time.Second, testSHA1, testSHA2, depFile, "true", pkgFile, delFile, defaultScriptMaxOutput)
 		if ok || reason != ReasonCodeChanged {
 			t.Errorf("got (%q, %v), want (%q, false)", reason, ok, ReasonCodeChanged)
 		}
@@ -420,7 +471,7 @@ func TestClassifyParentDiff(t *testing.T) {
 				Out:  tc.out,
 				Err:  tc.err,
 			})
-			reason, ok := classifyParentDiff(t.Context(), gitFake, scriptFake, time.Second, testSHA1, testSHA2, depFile, defaultScriptMaxOutput)
+			reason, ok := classifyParentDiff(t.Context(), gitFake, scriptFake, time.Second, testSHA1, testSHA2, depFile, "true", pkgFile, delFile, defaultScriptMaxOutput)
 			if ok || reason != tc.want {
 				t.Errorf("got (%q, %v), want (%q, false)", reason, ok, tc.want)
 			}
@@ -447,7 +498,7 @@ func TestClassifyParentDiff(t *testing.T) {
 				Err:  tc.err,
 			})
 			scriptFake := cmdrunnertestutil.New(t)
-			reason, ok := classifyParentDiff(t.Context(), gitFake, scriptFake, time.Second, testSHA1, testSHA2, depFile, defaultScriptMaxOutput)
+			reason, ok := classifyParentDiff(t.Context(), gitFake, scriptFake, time.Second, testSHA1, testSHA2, depFile, "true", pkgFile, delFile, defaultScriptMaxOutput)
 			if ok || reason != ReasonGitFailed {
 				t.Errorf("got (%q, %v), want (%q, false)", reason, ok, ReasonGitFailed)
 			}
@@ -457,6 +508,7 @@ func TestClassifyParentDiff(t *testing.T) {
 
 func TestClassifyDiffWithRealGitAndScript(t *testing.T) {
 	depFile := writeTempFile(t, "wasm-dep-dirs", []byte("internal/llm/devfake/\ninternal/writer/\n"))
+	pkgFile, delFile := writePkgDirLists(t, testPkgDirsHead+"internal/wasmonly/\n", "internal/removed/\n")
 
 	t.Run("synthetic_merge_and_origin_main", func(t *testing.T) {
 		repo := newTestGitRepo(t)
@@ -473,13 +525,11 @@ func TestClassifyDiffWithRealGitAndScript(t *testing.T) {
 		docCommit := repo.commit("doc only", map[string]string{
 			"internal/foo/a.go": "package foo\n// edited\n",
 			"docs/a.md":         "v2\n",
-			".claude/note.txt":  "note\n",
 			"LICENSE":           "MIT\n",
 		}, parentCommit)
 		synthMerge := repo.commit("synthetic merge", map[string]string{
 			"internal/foo/a.go": "package foo\n// edited\n",
 			"docs/a.md":         "v2\n",
-			".claude/note.txt":  "note\n",
 			"LICENSE":           "MIT\n",
 		}, mainCommit, docCommit)
 
@@ -497,7 +547,7 @@ func TestClassifyDiffWithRealGitAndScript(t *testing.T) {
 		if !ok || reason != ReasonUnspecified || parent != parentCommit {
 			t.Fatalf("resolveSingleParent = (%q, %q, %v), want (%q, %q, true)", parent, reason, ok, parentCommit, ReasonUnspecified)
 		}
-		if reason, ok := classifyParentDiff(t.Context(), gitRunner, scriptRunner, 5*time.Second, parent, docCommit, depFile, defaultScriptMaxOutput); !ok || reason != ReasonUnspecified {
+		if reason, ok := classifyParentDiff(t.Context(), gitRunner, scriptRunner, 5*time.Second, parent, docCommit, depFile, "true", pkgFile, delFile, defaultScriptMaxOutput); !ok || reason != ReasonUnspecified {
 			t.Fatalf("classifyParentDiff(doc only) = (%q, %v), want (%q, true)", reason, ok, ReasonUnspecified)
 		}
 
@@ -549,7 +599,41 @@ func TestClassifyDiffWithRealGitAndScript(t *testing.T) {
 			parentTree: map[string]string{"internal/llm/devfake/articles/sample.md": "# Sample\nIdentical content for rename detection.\n"},
 			headTree:   map[string]string{"docs/moved_sample.md": "# Sample\nIdentical content for rename detection.\n"},
 			wantOK:     false,
-			wantReason: ReasonExtensionChanged,
+			wantReason: ReasonCodeChanged,
+		},
+		{
+			// A .claude/ file runs both test jobs (rule R2), even a .md one.
+			name:       "claude_dir_md_changed",
+			parentTree: map[string]string{".claude/commands/runplan.md": "v1\n"},
+			headTree:   map[string]string{".claude/commands/runplan.md": "v2\n"},
+			wantOK:     false,
+			wantReason: ReasonCodeChanged,
+		},
+		{
+			// A .md file under a package directory belongs to the package (R4).
+			name:       "package_dir_md_changed",
+			parentTree: map[string]string{"internal/writer/README.md": "v1\n"},
+			headTree:   map[string]string{"internal/writer/README.md": "v2\n"},
+			wantOK:     false,
+			wantReason: ReasonCodeChanged,
+		},
+		{
+			// A package directory that only the js/wasm build lists is still a
+			// package directory in the lists (R4).
+			name:       "wasm_only_package_dir_md_changed",
+			parentTree: map[string]string{"internal/wasmonly/README.md": "v1\n"},
+			headTree:   map[string]string{"internal/wasmonly/README.md": "v2\n"},
+			wantOK:     false,
+			wantReason: ReasonCodeChanged,
+		},
+		{
+			// A deleted package directory (R3): a later commit that only touches
+			// what is left in it must not be skipped.
+			name:       "deleted_package_dir_md_changed",
+			parentTree: map[string]string{"internal/removed/NOTES.md": "v1\n"},
+			headTree:   map[string]string{"internal/removed/NOTES.md": "v2\n"},
+			wantOK:     false,
+			wantReason: ReasonCodeChanged,
 		},
 		{
 			name:       "readme_en_changed",
@@ -570,21 +654,21 @@ func TestClassifyDiffWithRealGitAndScript(t *testing.T) {
 			parentTree: map[string]string{"extension/caf\xc3\xa9.md": "v1\n"},
 			headTree:   map[string]string{"extension/caf\xc3\xa9.md": "v2\n"},
 			wantOK:     false,
-			wantReason: ReasonExtensionChanged,
+			wantReason: ReasonCodeChanged,
 		},
 		{
 			name:       "extension_tab_path_md",
 			parentTree: map[string]string{"extension/a\tb.md": "v1\n"},
 			headTree:   map[string]string{"extension/a\tb.md": "v2\n"},
 			wantOK:     false,
-			wantReason: ReasonExtensionChanged,
+			wantReason: ReasonCodeChanged,
 		},
 		{
 			name:       "extension_newline_path_md",
 			parentTree: map[string]string{"extension/a\nb.md": "v1\n"},
 			headTree:   map[string]string{"extension/a\nb.md": "v2\n"},
 			wantOK:     false,
-			wantReason: ReasonExtensionChanged,
+			wantReason: ReasonCodeChanged,
 		},
 		{
 			name:       "code_non_ascii_path",
@@ -619,7 +703,7 @@ func TestClassifyDiffWithRealGitAndScript(t *testing.T) {
 			parent := repo.commit("parent", tc.parentTree)
 			head := repo.commit("head", tc.headTree, parent)
 
-			reason, ok := classifyParentDiff(t.Context(), gitRunner, scriptRunner, 5*time.Second, parent, head, depFile, defaultScriptMaxOutput)
+			reason, ok := classifyParentDiff(t.Context(), gitRunner, scriptRunner, 5*time.Second, parent, head, depFile, "true", pkgFile, delFile, defaultScriptMaxOutput)
 			if ok != tc.wantOK || reason != tc.wantReason {
 				t.Errorf("classifyParentDiff = (%q, %v), want (%q, %v)", reason, ok, tc.wantReason, tc.wantOK)
 			}
