@@ -19,11 +19,11 @@ import (
 // planWords holds the Japanese words of an implementation plan the tests
 // build plans from, read from testdata so no Japanese literal is in Go source.
 type planWords struct {
-	marker      string // the marker heading suffix, " 作成ポイント" in the plan's language
+	marker      string // the marker heading's text after "PR-N", its leading space included
 	requirement string // the requirement field label, without ": "
 	created     string // the created checkbox label
 	merged      string // the merged checkbox label
-	structure   string // the "PR 構成" heading text
+	structure   string // the PR structure section's heading text
 }
 
 func readPlanWords(t *testing.T) planWords {
