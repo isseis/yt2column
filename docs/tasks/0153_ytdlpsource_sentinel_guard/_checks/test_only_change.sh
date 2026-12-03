@@ -69,8 +69,10 @@ done < "$work/changed"
 echo "OK: changed files are _test.go files, test-only files, or docs/"
 
 # Check 2: the transcript guard keeps its six expected names and its failure
-# message. The base file's lines 23-30 hold the expected list and line 43 the
-# message; none of them may be a deleted line of the diff.
+# message, and the head file is exactly the base file with the shared-helper
+# replacement applied: an unrelated addition or deletion fails too. The base
+# file's lines 23-30 hold the expected list and line 43 the message; none of
+# them may be a deleted line of the diff.
 guard=internal/transcript/sentinel_test.go
 if ! git show "$base:$guard" > "$work/guard-base" 2>/dev/null; then
 	fail "cannot read $guard at $base"
@@ -111,7 +113,42 @@ END { exit (found ? 1 : 0) }
 ' "$work/guard-diff"; then
 	fail "$guard deletes or rewrites one of the lines it must keep"
 fi
-echo "OK: the transcript guard keeps its expected names and failure message"
+cat > "$work/guard-expected" <<'EOF'
+//go:build test
+
+package transcript
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/isseis/yt2column/internal/sentineltestutil"
+)
+
+// TestExportedSentinelErrorsUnchanged fixes the exported sentinel errors of the
+// package. A new sentinel changes the error contract that callers branch on
+// with errors.Is, so adding one must revisit the callers and this guard.
+func TestExportedSentinelErrorsUnchanged(t *testing.T) {
+	want := []string{
+		"ErrCopiedTranscriptFormat",
+		"ErrInvalidVideoURL",
+		"ErrNoSubtitles",
+		"ErrParseInfo",
+		"ErrParseSubtitles",
+		"ErrYtDlpExec",
+	}
+	if got := sentineltestutil.ExportedErrNames(t, "."); !slices.Equal(got, want) {
+		t.Errorf("exported sentinel errors = %v, want %v; a new sentinel changes the error contract callers branch on, so revisit the callers and this guard", got, want)
+	}
+}
+EOF
+if ! git show "$head:$guard" > "$work/guard-head" 2>/dev/null; then
+	fail "cannot read $guard at $head"
+fi
+if ! cmp -s "$work/guard-expected" "$work/guard-head"; then
+	fail "$guard is not the expected post-change file: the diff must be limited to the shared-helper replacement and the removals"
+fi
+echo "OK: the transcript guard keeps its expected names and failure message and changed only as expected"
 
 # Check 3: both guards take the names from internal/sentineltestutil and do not
 # scan or parse the package themselves (no go/ast and no go/parser import).
@@ -122,7 +159,7 @@ for file in internal/transcript/sentinel_test.go internal/ytdlpsource/sentinel_t
 	if ! printf '%s\n' "$content" | grep -Fq '"github.com/isseis/yt2column/internal/sentineltestutil"'; then
 		fail "$(show "$file") does not import internal/sentineltestutil"
 	fi
-	if printf '%s\n' "$content" | grep -Eq '^[[:space:]]*([^"[:space:]]+[[:space:]]+)?"(go/ast|go/parser)"[[:space:]]*$'; then
+	if printf '%s\n' "$content" | grep -Eq '^[[:space:]]*([^"[:space:]]+[[:space:]]+)?"(go/ast|go/parser)"([[:space:]]*(//.*|/\*.*\*/))*[[:space:]]*$'; then
 		fail "$(show "$file") imports go/ast or go/parser"
 	fi
 done
