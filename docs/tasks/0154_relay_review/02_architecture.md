@@ -440,7 +440,7 @@ sequenceDiagram
 | `relay-changes` | 結果 | `--token TOKEN --result-digest D --fix F<n> ... PR` | 変更を数え上げ、`JudgedSetID` を返す。確かめる変更があれば、一覧とともに終了コード `3`（3.6.3） | `git ls-remote` の読み取り、止まったときの記録 |
 | `relay-finish` | 結果 | `--token TOKEN --result-digest D --fix F<n> ... --judged-set ID [--accept-execution ID] --message-file FILE PR` | 修正のコミット（3.6.3） | 整形、build checks の書き込み、stage、commit、止まったときの記録 |
 | `relay-record` | 結果 | `--token TOKEN --result-digest D --necessary N --optional N --rejected N --unverified N [--fixed F<n> ...] PR` | 記録のコミット（3.7） | `git ls-remote` の読み取り、空の commit、止まったときの記録 |
-| `relay-push` | 結果 | `--token TOKEN --commit SHA PR` | push の直前の確かめと push（3.6.4） | `git ls-remote`、GitHub の読み取り、push |
+| `relay-push` | 結果 | `--token TOKEN --result-digest D --commit SHA PR` | push の直前の確かめと push（3.6.4） | `git ls-remote`、GitHub の読み取り、push |
 | `relay-section` | 結果 | `--token TOKEN --result-digest D --section-file FILE [--correction-file FILE] --expect-head SHA [--check] PR` | PR 本文の節の置き換えと、訂正の段落の追加（3.8）。`--check` のときは、確かめだけをして書かない | GitHub と `git ls-remote` の読み取り、PR 本文の書き込み、記録の削除 |
 
 `relay-changes`・`relay-finish`・`relay-record`・`relay-push`・`relay-section` も、それぞれの最初に、git の状態を識別子の基準値と比べる（基準値の外の部分を含む。3.6.1。HEAD の規則は 3.6.5）。結果のファイルの要約値をとるサブコマンドは、結果のファイルを読み直して `--result-digest` と照合し、違えば `result-changed` で止まる。
@@ -536,6 +536,7 @@ sequenceDiagram
 
 -   **`relay-push`:** 次のことを確かめる。違えば push せずに止まり、当たった条件と、push していないコミットを示す。
     -   git の状態が基準値と同じこと。HEAD は、`--commit` の記録のコミットで、その唯一の親が修正のコミット、その唯一の親がプロンプトの head であること（3.6.5 の `relay-recorded`）。記録のコミットのツリーが、修正のコミットのツリーと同じこと。
+    -   結果のファイルを読み直した要約値が `--result-digest` と同じこと（`result-changed`）。`relay-record` の後に結果のファイルが変わっていれば、記録のコミットを push する前に止まるためである。
     -   PR が open で、base が `main` で、head が同じリポジトリにあること。
     -   GitHub の PR の head と、`git ls-remote` が示す head のブランチの OID が、どちらもプロンプトの head であること。
 
@@ -846,9 +847,9 @@ var (
     | `pr-closed`・`base-not-main` | 要件 AC-01 の条件 | `relay-check`・`relay-prompt`・`relay-take`・`relay-push`・`relay-section` |
     | `wrong-branch` | チェックアウトしているブランチが、PR の head のブランチでない | `relay-check`・`relay-prompt` と、結果のフェーズのすべて |
     | `head-drift` | プロンプトのフェーズでは、ローカルの HEAD と GitHub の PR の head が違う（要件 AC-01）。結果のフェーズでは、プロンプトの head と、ローカルの HEAD・push 先・GitHub の PR の head のどれかが違う | `relay-check`・`relay-prompt` と、結果のフェーズのすべて |
-    | `missing-file`・`not-regular` | 受け渡しのファイルがないか、通常のファイルでない。`--findings-out` のファイルがすでにあるときは `not-regular` | `relay-prompt`・`relay-take`・`relay-changes`・`relay-finish`・`relay-record`・`relay-section` |
+    | `missing-file`・`not-regular` | 受け渡しのファイルがないか、通常のファイルでない。`--findings-out` のファイルがすでにあるときは `not-regular` | `relay-prompt`・`relay-take`・`relay-changes`・`relay-finish`・`relay-record`・`relay-push`・`relay-section` |
     | `prompt-changed` | プロンプトのファイルの要約値が違う | `relay-take`・`relay-record` |
-    | `result-changed` | 結果のファイルの要約値が、`relay-take` のときと違う | `relay-changes`・`relay-finish`・`relay-record`・`relay-section` |
+    | `result-changed` | 結果のファイルの要約値が、`relay-take` のときと違う | `relay-changes`・`relay-finish`・`relay-record`・`relay-push`・`relay-section` |
     | `result-rejected` | 結果のファイルの拒否。`rule` に要件 AC-18 の規則の名前だけを示す | `relay-take` |
     | `section-ambiguous` | 節か同じ識別子の小見出しが 2 つ以上ある、閉じないコードブロックがある | `relay-section` |
     | `body-too-large` | 書き換えた後の PR 本文が上限を超える | `relay-section` |
@@ -1020,7 +1021,7 @@ flowchart TD
     -   コミットメッセージの行の形と文字の拒否（`@`、`<`、言及、閉じるキーワード、決まった形でない行）。
     -   確かめる変更の判定（指摘の場所の外、実行関連ファイル、通常のファイルでないもの）と、`--accept-execution`。
     -   HEAD の規則の種類と、記録の行の組み立てと数の照合。
-    -   push の前の確かめ。
+    -   push の前の確かめ（結果のファイルの照合を含む）。
     -   節の置き換えの表のすべての行、訂正の段落の位置、閉じないコードブロック、上限。
 
     GitHub は、既存のテストと同じく偽の `gh` で置き換える。
