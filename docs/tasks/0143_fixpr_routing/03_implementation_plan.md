@@ -267,7 +267,7 @@
   - `internal/chief/paneinput/paneinput.go` に 5 つの `RouteKey`（`RouteFixprDocuments`・`RouteFixprHigh`・`RouteFixprStandardReview`・`RouteFixprLow`・`RouteFixprOther`、`RouteKeys()` に追加）と `NewFixpr(pr fixprguard.PRNumber, route RouteKey) (Command, error)`（5 つの `/fixpr` 鍵だけを受け付ける）を追加する（AC-18・AC-23）。
   - `internal/chief/routing.go`：`routingRows` に 5 行（行名は `fixprroute.Class.RoutingRow()` から参照）を追加し、指定コミット `C` から表を読む `ReadRoutingAt(ctx, cmds, dir, commitID)` を追加する（AC-03・AC-04）。
   - `internal/chief/paneinput/paneinput_test.go`・`internal/chief/routing_test.go`、および本物の `_context.md` を読む既存テスト（`internal/chief/task_test.go::TestParseOldValues`、`internal/devguard/decide_launcher_test.go::TestDecideLauncherRealDecide`、`internal/devguard/review_records_test.go`）で、12 行の読み取り・5 行各異常の拒否・旧値表およびハーネス表への非干渉（H-01）を確かめる。
-- [ ] **ステップ 3-4: 定義の一致と `chief detail` の `/fixpr` 提案**
+- [x] **ステップ 3-4: 定義の一致と `chief detail` の `/fixpr` 提案**
   - `internal/chief/conflict.go` の定義の一致の確かめを共有化し、`H` と `C` の `.claude/commands/fixpr.md` および `.claude/commands/runpr.md` のバイト列一致（`definition_differs` / `definition_missing`、replace ref なし）と、worktree の `git status` 空および `git ls-files -v -z` による `skip-worktree` / `assume-unchanged` なし（`work_tree_dirty`）を判定する関数を追加する（設計書 §3.6.3）。
   - `internal/chief/detail.go` の `prViewFields` と `parsePRView` に `baseRefName` を追加し、`fixprroute.ErrPRFacts` は元のエラーを含めて `errGHOutput` で返す（設計書 §4.2、AC-11）。`Detail`（`internal/chief/request.go`）に設計書 §3.6.1 の 11 ステップ（決定 4 の `git fetch origin main` → `C`・`H` 解決 → `PRFacts` → `fixprroute.Classify` → `C` の送り先の表 → 定義の一致と worktree 検査 → スレッドの状態 → 行状態の再構築 → pane 数・送信停止 → `conversation_lost` → 7 要素からの不透明な項目 ID と提案生成）を実装する（AC-13〜AC-16・AC-20）。このとき、fetch 失敗は `UndecidedFetch`、PR の読み取り失敗は `UndecidedPRView` とし、`plan_unreadable` は `errTaskDocument` と同じタスク文書エラーとして扱う。`ensureDetail`（`/runpr` 送信前の控え）は変更しない。
   - `internal/chief/output.go` の `DetailOutput` に `Fixpr *FixprOutput`（`json:"fixpr"`）を追加する。`FixprOutput` の JSON 項目を次に固定する（設計書 §3.6.5）：
@@ -276,7 +276,7 @@
     - `other_reason`（string）、`undecided_reason`（string）
     - `unresolved_threads`（`*int`、読めないときは `null`）、`threads_error`（string）
     - `proposal`（`*FixprProposalOutput`：`command`・`request`=`"fixpr"`・`sendable`・`agent`・`model`・`problem`・`id`・`conversation_lost`）
-- [ ] **ステップ 3-5: `chief send --command fixpr`・送信の記録・結合テスト**
+- [x] **ステップ 3-5: `chief send --command fixpr`・送信の記録・結合テスト**
   - `internal/chief/request.go` の `ParseSendRequest`（`requestKinds` に `fixpr` を追加、`--item` 必須・`--pr`/`--issue` 不可）と `Send` に `RequestFixpr` の経路（設計書 §3.7.2 の排他下の全 10 ステップ：再 fetch・行再構築・`gh pr view`・`Classify`・定義の一致・worktree 検査・スレッド再読・pane/停止再読・項目 ID 照合・Claude Code の `keepPaneReport`・`sendCommand`）を実装する（AC-17〜AC-21・AC-23）。
   - `internal/chief/records.go`・`internal/chief/send.go` の `SendRecord` に `Fixpr *FixprSendRecord`（`json:"fixpr,omitempty"`、PR 番号・`H`・`C`・区分・送り先の行・プランの PR 時の計画書パス/ターゲット/読んだ値/もとの値・その他の PR 時の理由）を追加し、`Kind == "fixpr"` のときだけ設定・検証する（設計書 §3.7.3）。
   - `cmd/chief/main.go` の使い方説明・受け付けが `send --command fixpr --item` と整合することを確認し、`internal/chief/detail_test.go`・`send_test.go`・`records_test.go`・`running_test.go`（PR-5 の `fixpr` 送信記録フィクスチャへの `SendRecord.Fixpr` 追加）・`autosend_test.go`・`conflict_test.go`・`network_test.go`・`snapshot_test.go`・`cmd/chief/main_test.go` を更新・追加する。

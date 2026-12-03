@@ -34,7 +34,7 @@ func viewOf(t *testing.T, sample string, edit func(map[string]any)) []byte {
 	if err := json.Unmarshal(readTestdata(t, "gh/"+sample), &v); err != nil {
 		t.Fatal(err)
 	}
-	v["number"], v["url"], v["state"], v["headRefName"], v["headRefOid"] = 42, prURL, "OPEN", taskBranch, prHead
+	v["number"], v["url"], v["state"], v["headRefName"], v["headRefOid"], v["baseRefName"] = 42, prURL, "OPEN", taskBranch, prHead, "main"
 	if edit != nil {
 		edit(v)
 	}
@@ -68,6 +68,13 @@ func detailWorldAt(t *testing.T, tree string, kinds ...string) (*sendWorld, stri
 	sw.git(tree, "rev-parse --verify --quiet "+prHead+"^{commit}", prHead+"\n")
 	sw.git(tree, "rev-list --parents -n 1 "+prHead, prHead+"\n")
 	sw.git(tree, "rev-parse refs/remotes/origin/main", mainHead+"\n")
+	// The /fixpr part of the detail: origin/main cannot be fetched, so no class
+	// is decided and no git read of the decision runs; the worktree is clean
+	// and the threads cannot be read.
+	sw.rec.failIn(sw.chiefTree, "git fetch origin main", errors.New("offline"))
+	sw.git(tree, "status --porcelain --untracked-files=all", "")
+	sw.git(tree, "ls-files -v -z", "H README.md\x00")
+	sw.rec.failIn(sw.chiefTree, "gh "+strings.Join(threadsArgs(prNumber(t, "42"), ""), " "), errors.New("offline"))
 	// The Claude Code pane is the one that created the PR.
 	if p := sw.byPane["w1:p1"]; p.Kind == "claude" {
 		p.ran = "/mkarch 0001"

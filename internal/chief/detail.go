@@ -26,7 +26,7 @@ var errNoHead = errors.New("the detail is not kept without the PR's head commit"
 // The fields chief asks gh for. The review bodies come with reviews, but
 // only each review's author and state are read; no body reaches the output.
 const (
-	prViewFields   = "state,number,title,url,headRefName,headRefOid,additions,deletions,changedFiles,commits,files,body,reviews"
+	prViewFields   = "state,number,title,url,headRefName,headRefOid,baseRefName,additions,deletions,changedFiles,commits,files,body,reviews"
 	prChecksFields = "name,state,bucket,workflow"
 )
 
@@ -65,6 +65,7 @@ type prView struct {
 	URL          string
 	HeadRef      string
 	HeadOID      string
+	BaseRef      string
 	Additions    int
 	Deletions    int
 	ChangedFiles int
@@ -85,7 +86,7 @@ func parsePRView(out []byte) (prView, error) {
 	if err != nil {
 		return prView{}, fmt.Errorf("%w: %w", errGHOutput, err)
 	}
-	m, err := object.Collect("state", "number", "title", "url", "headRefName", "headRefOid", "additions", "deletions", "changedFiles", "commits", "files", "body", "reviews")
+	m, err := object.Collect("state", "number", "title", "url", "headRefName", "headRefOid", "baseRefName", "additions", "deletions", "changedFiles", "commits", "files", "body", "reviews")
 	if err != nil {
 		return prView{}, fmt.Errorf("%w: %w", errGHOutput, err)
 	}
@@ -119,6 +120,7 @@ func parsePRView(out []byte) (prView, error) {
 	str("url", &v.URL, false)
 	str("headRefName", &v.HeadRef, false)
 	str("headRefOid", &v.HeadOID, false)
+	str("baseRefName", &v.BaseRef, false)
 	str("body", &v.Body, true)
 	for key, dst := range map[string]*int{"number": &v.Number, "additions": &v.Additions, "deletions": &v.Deletions, "changedFiles": &v.ChangedFiles} {
 		num(key, dst)
@@ -441,6 +443,9 @@ type PRDetail struct {
 	ReviewSkippable bool
 	// Runpr is /runpr with its route, for the choice to send it.
 	Runpr *Next
+	// Fixpr is what was read for /fixpr and the proposal made of it; it is
+	// set by Detail alone, never by CollectDetail.
+	Fixpr *FixprDetail
 	// RecordErr is why the detail could not be kept, empty when it was.
 	RecordErr string
 	record    *detailRecord

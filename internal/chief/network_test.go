@@ -76,9 +76,18 @@ func TestDetailAndSendRunOnlyReadsInTheRightPlaces(t *testing.T) {
 		return c.name == herdrProgram && len(c.args) > 2 && c.args[0] == herdrAgent && c.args[1] == "read"
 	}
 	detailCalls := sw.rec.recorded()
+	// The detail reads the screens of the workspace's own panes, once each,
+	// to rebuild the row the /fixpr proposal depends on (readWorkspace), and
+	// no other.
+	reads := map[string]int{}
 	for _, c := range detailCalls {
 		if isRead(c) {
-			t.Errorf("the detail read a screen: %s", c.line())
+			reads[c.args[2]]++
+		}
+	}
+	for pane, n := range reads {
+		if !strings.HasPrefix(pane, "w1:") || n != 1 {
+			t.Errorf("the detail read the screen of %s %d times, want the workspace's panes once", pane, n)
 		}
 	}
 	out := sendRunpr(t, deps, tree)
@@ -87,7 +96,7 @@ func TestDetailAndSendRunOnlyReadsInTheRightPlaces(t *testing.T) {
 	}
 	// The reset runs from /runpr's input to /clear's; in that span it reads
 	// the screen of w1:p1 only for the check just before /clear.
-	reads, inReset := 0, false
+	resetReads, inReset := 0, false
 	for _, c := range sw.rec.recorded()[len(detailCalls):] {
 		switch {
 		case isPrompt(c) && c.args[3] == "/runpr 42":
@@ -95,22 +104,31 @@ func TestDetailAndSendRunOnlyReadsInTheRightPlaces(t *testing.T) {
 		case isPrompt(c) && c.args[3] == "/clear":
 			inReset = false
 		case inReset && isRead(c) && c.args[2] == "w1:p1":
-			reads++
+			resetReads++
 		}
 	}
-	if reads != 1 {
-		t.Errorf("the reset read the screen of w1:p1 %d times before /clear, want once", reads)
+	if resetReads != 1 {
+		t.Errorf("the reset read the screen of w1:p1 %d times before /clear, want once", resetReads)
 	}
 	places := []string{sw.chiefTree, tree}
-	sawChecks := false
-	for _, c := range sw.rec.recorded() {
+	sawChecks, sawThreads := false, false
+	for i, c := range sw.rec.recorded() {
 		switch c.name {
 		case ghProgram:
-			if len(c.args) < 2 || c.args[0] != "pr" || !slices.Contains([]string{"list", "view", "checks"}, c.args[1]) {
+			switch {
+			case isThreadsRead(c.args):
+				// The one GraphQL read the detail makes, for the unresolved
+				// threads of the /fixpr proposal; the send of /runpr makes none.
+				sawThreads = true
+				if i >= len(detailCalls) {
+					t.Errorf("a send of /runpr read the threads: %s", c.line())
+				}
+			case len(c.args) < 2 || c.args[0] != "pr" || !slices.Contains([]string{"list", "view", "checks"}, c.args[1]):
 				t.Errorf("gh ran %v", c.args)
 				continue
+			default:
+				sawChecks = sawChecks || c.args[1] == "checks"
 			}
-			sawChecks = sawChecks || c.args[1] == "checks"
 			for _, e := range c.env {
 				if name, _, _ := strings.Cut(e, "="); name == "GH_REPO" || name == "GH_HOST" {
 					t.Errorf("%s ran with %s", c.line(), name)
@@ -126,8 +144,8 @@ func TestDetailAndSendRunOnlyReadsInTheRightPlaces(t *testing.T) {
 			t.Errorf("%s ran in %q", c.line(), c.dir)
 		}
 	}
-	if !sawChecks {
-		t.Error("no gh pr checks ran; the test reached no detail")
+	if !sawChecks || !sawThreads {
+		t.Errorf("gh pr checks ran = %v, the threads read = %v; the test reached no detail", sawChecks, sawThreads)
 	}
 }
 

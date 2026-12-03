@@ -41,6 +41,9 @@ const (
 	// RequestMergemain is /mergemain of the workspace's open PR in a merge
 	// conflict, for the conflict item the human chose.
 	RequestMergemain
+	// RequestFixpr is /fixpr of the workspace's open PR awaiting review, for
+	// the proposal the human chose.
+	RequestFixpr
 )
 
 // The names of the task commands, without their slash: the --command
@@ -54,6 +57,7 @@ const (
 	nameRunplanTakeover = "runplan-takeover"
 	nameRunpr           = "runpr"
 	nameMergemain       = "mergemain"
+	nameFixpr           = "fixpr"
 )
 
 // requestKinds are the --command values.
@@ -65,6 +69,7 @@ var requestKinds = map[string]RequestKind{
 	nameRunplanTakeover: RequestRunplanTakeover,
 	nameRunpr:           RequestRunpr,
 	nameMergemain:       RequestMergemain,
+	nameFixpr:           RequestFixpr,
 }
 
 // requestNames are the --command values that send each kind of offer, so the
@@ -106,7 +111,7 @@ var itemKinds = map[RequestKind]struct{}{
 // ParseSendRequest validates the arguments of `chief send`; an empty issue,
 // pr, or item means the flag was not given. Contract: --issue is taken by
 // mkreq alone and required by it, --pr by runpr alone and required by it,
-// --item by the task commands and mergemain alone and required by them, and
+// --item by the task commands, mergemain, and fixpr alone and required by them, and
 // each value passes its form; anything else is ErrBadRequest. The task is never an
 // argument: the tool reads it from the workspace.
 func ParseSendRequest(workspace, command, issue, pr, item string) (SendRequest, error) {
@@ -124,8 +129,8 @@ func ParseSendRequest(workspace, command, issue, pr, item string) (SendRequest, 
 	if (kind == RequestRunpr) != (pr != "") {
 		return SendRequest{}, fmt.Errorf("%w: --pr goes with runpr and only with it", ErrBadRequest)
 	}
-	if _, task := itemKinds[kind]; (task || kind == RequestMergemain) != (item != "") {
-		return SendRequest{}, fmt.Errorf("%w: --item goes with mkarch, mkplan, runplan, runplan-takeover, and mergemain and only with them", ErrBadRequest)
+	if _, task := itemKinds[kind]; (task || kind == RequestMergemain || kind == RequestFixpr) != (item != "") {
+		return SendRequest{}, fmt.Errorf("%w: --item goes with mkarch, mkplan, runplan, runplan-takeover, mergemain, and fixpr and only with them", ErrBadRequest)
 	}
 	var err error
 	if item != "" {
@@ -261,6 +266,10 @@ func Send(ctx context.Context, deps Deps, owner Owner, req SendRequest) (SendOut
 	// worktree can only make the row need a check.
 	f = withHistory(ctx, deps.Store, tasks, f, owner.Session, loc.ws.Tree)
 	row := classifyWorkspace(ctx, git, tasks, f, old, oldErr)
+	if req.kind == RequestFixpr {
+		fx := fixprSend{deps: deps, loc: loc, herdr: herdr, git: git, tasks: tasks, held: held, facts: f, row: row, old: old, oldErr: oldErr, item: req.item, base: base}
+		return one(fx.send(ctx)), nil
+	}
 	if req.kind == RequestMergemain {
 		mm := mergemainSend{deps: deps, loc: loc, herdr: herdr, git: git, tasks: tasks, held: held, facts: f, row: row, item: req.item, base: base}
 		return one(mm.send(ctx)), nil
@@ -639,6 +648,9 @@ func Detail(ctx context.Context, deps Deps, path string) (DetailOutcome, error) 
 	}
 	routing, routingErr := ReadRouting(ctx, deps.Cmds, loc.chiefTree.String())
 	d := CollectDetail(ctx, deps, loc.ws, prs[0], docsDir, routing, routingErr, ReportRecordAllowed)
+	// A routing table that cannot be read has no routes: the /fixpr part is
+	// read from origin/main's commit C itself and reports its own failure.
+	d.Fixpr = collectFixpr(ctx, deps, loc, prs[0], d.View, routing)
 	return DetailOutcome{Detail: &d}, nil
 }
 
