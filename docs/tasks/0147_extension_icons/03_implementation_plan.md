@@ -271,19 +271,20 @@
 
 - **対象:** 利用者の手元の Chrome と Brave（ライトテーマ・ダークテーマのツールバーおよび拡張機能の管理画面）
 - **作業内容:**
-  - [ ] PR-3 のマージ後（PR-4 の `/runplan` 着手前）に、利用者が公開用のビルド（`extension/dist/`）と開発用のビルド（`extension/dist-dev/`）を Chrome と Brave に並べて読み込み、ライト・ダーク両テーマのツールバーおよび拡張機能の管理画面で形と色が見分けられることを目で確かめる（設計書 7.2 節。AC の検証には含めない）。
-  - [ ] `/runplan 0147` はステップ 3-2 を始める前に、利用者から実機見え方確認の結果と、`development.md` に記載する `chrome-headless-shell` の取得方法・OS ごとの実行ファイルの場所（ステップ 1-1・2-5 の実測で確かめた手順）を受け取って本ステップに印を付け、PR-4 の説明に結果を記録する。
+  - [x] PR-3 のマージ後（PR-4 の `/runplan` 着手前）に、利用者が公開用のビルド（`extension/dist/`）と開発用のビルド（`extension/dist-dev/`）を Chrome と Brave に並べて読み込み、ライト・ダーク両テーマのツールバーおよび拡張機能の管理画面で形と色が見分けられることを目で確かめる（設計書 7.2 節。AC の検証には含めない）。
+  - [x] `/runplan 0147` はステップ 3-2 を始める前に、利用者から実機見え方確認の結果と、`development.md` に記載する `chrome-headless-shell` の取得方法・OS ごとの実行ファイルの場所（ステップ 1-1・2-5 の実測で確かめた手順）を受け取って本ステップに印を付け、PR-4 の説明に結果を記録する。
 - **完了条件:** Chrome と Brave の両方で視認・区別できることを利用者が確認済みであること。
+- **確認結果（2026-12-03、利用者の報告）:** Brave のライト・ダーク両テーマのツールバーと拡張機能の管理画面で、公開用（角丸のスクエアの UI Blue 系）と開発用（八角形の Amber 系）を形と色で見分けられた。Chrome は Brave と色が近いため、利用者の判断で確認を省略した。`chrome-headless-shell` は、Chrome for Testing の `chrome-headless-shell-mac-arm64` を `~/tools` に展開した実行ファイル（`~/tools/chrome-headless-shell-mac-arm64/chrome-headless-shell`）を使った実測手順による。
 
 #### ステップ 3-2: `development.md` の更新と ADR-0026 の「食い違い」削除
 
 - **変更するファイル:** `docs/dev/guides/development.md`、`docs/dev/adr/0026-extension-platform.md`
 - **作業内容:**
-  - [ ] `docs/dev/guides/development.md:116-120` の開発用のビルドの見分け方一覧にアイコンの項目（開発用のビルドは八角形の Amber 系、公開用は角丸のスクエアの UI Blue 系で形で見分けられること）を追加する（AC-19）。
-  - [ ] `docs/dev/guides/development.md:122` の成果物の検査の説明を、開発用のビルドが公開用のアイコンを開発用のアイコンで上書きする構成とアイコンの検査を含む記述に更新する（AC-20）。
-  - [ ] `docs/dev/guides/development.md` に、元の SVG・公開用/開発用 PNG・`SHA256SUMS` の置き場所、`chrome-headless-shell` の取得方法と OS ごとの実行ファイルの場所、元の SVG を直したときだけ `make icons CHROME=<path>` で作り直し `make ext-check` で確かめてコミットする手順、および Chrome の版や OS 差でバイトが変わる注意を追加する（AC-20、設計書 3.3 節・8 章）。記載したこれらのパス・コマンド例・取得手順は、`build-variant.ts`・`Makefile` およびステップ 1-1・2-5・3-1 で利用者が確認・提供した実測手順と照合し、利用者の明示承認なしに外部 Web 検索を行わない。
-  - [ ] `docs/dev/adr/0026-extension-platform.md` から「食い違い」の項目を削除し、コミットメッセージに `Editorial correction:` 行を記録する。
-  - [ ] AC-23 と AC-18（PR-4 分）の差分記録を §7 に記入する。
+  - [x] `docs/dev/guides/development.md:116-120` の開発用のビルドの見分け方一覧にアイコンの項目（開発用のビルドは八角形の Amber 系、公開用は角丸のスクエアの UI Blue 系で形で見分けられること）を追加する（AC-19）。
+  - [x] `docs/dev/guides/development.md:122` の成果物の検査の説明を、開発用のビルドが公開用のアイコンを開発用のアイコンで上書きする構成とアイコンの検査を含む記述に更新する（AC-20）。
+  - [x] `docs/dev/guides/development.md` に、元の SVG・公開用/開発用 PNG・`SHA256SUMS` の置き場所、`chrome-headless-shell` の取得方法と OS ごとの実行ファイルの場所、元の SVG を直したときだけ `make icons CHROME=<path>` で作り直し `make ext-check` で確かめてコミットする手順、および Chrome の版や OS 差でバイトが変わる注意を追加する（AC-20、設計書 3.3 節・8 章）。記載したこれらのパス・コマンド例・取得手順は、`build-variant.ts`・`Makefile` およびステップ 1-1・2-5・3-1 で利用者が確認・提供した実測手順と照合し、利用者の明示承認なしに外部 Web 検索を行わない。
+  - [x] `docs/dev/adr/0026-extension-platform.md` から「食い違い」の項目を削除し、コミットメッセージに `Editorial correction:` 行を記録する。
+  - [x] AC-23 と AC-18（PR-4 分）の差分記録を §7 に記入する。
 - **完了条件:** `make doc-guard`・`make ext-check`・`make test && make lint`・`make deadcode` がすべて通り、AC-23 の差分が AC-19・AC-20 の範囲に限られていること。
 
 ### PR-4 作成ポイント: developer guide update and ADR-0026 cleanup
