@@ -461,6 +461,31 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..d513a84d816aaeaf5ee902cf48bb7d4a
 
 - マージ前の 7.2 節実地検証（3 ハーネスでの `long-run` 3 種類 `sleep` 試験、実装 PR 自身での Claude Code `/fixpr` 通し試験〔Phase 4・Phase 4.5〕）の結果は、実施日・ハーネスの版とともにここへ記録する。
 
+### 7.1.1 実地検証の結果（試験 1: 3 ハーネスの `sleep`、2026-12-03）
+
+実施日は 2026-12-03。版は Claude Code v2.1.335、OpenCode v2.4.3（モデルは DeepSeek V4.1 Flash）。Antigravity の版は記録していない（2026-12-02 の観察は 1.5.21）。COMMAND は `sleep` で、CAP の置き換え（B の 3 分）は試験のときだけ。全ケースで結果の種類は期待どおりだった。
+
+| ハーネス | ケース | 操作 | 結果の種類 | 判定項目 | 気づいたこと |
+|---|---|---|---|---|---|
+| Claude Code | A | なし | `finished` | 6 | |
+| Claude Code | B | CAP 3 分 | `capped` | 1 | `TaskStop` が成功し、`status` なし |
+| Claude Code | C | `sleep 601`、操作なし | `finished` | 6 | 601 秒（10 分超）でも止められずに終わった。アダプタの「バックグラウンドに時間の上限はかからない」の裏づけ |
+| Claude Code | C′ | `pkill -TERM -f 'sleep 601'` | `interrupted` | 3 | 包むシェルも止まり、`status` なし。終了コード 144（理由は未確認）。手順書の誤りで、5 番目の試験にならなかった |
+| Claude Code | C″ | `pkill -TERM -fx 'sleep 601'` | `interrupted` | 5 | `status` 143。通知は `completed`・終了コード 0 で、通知だけなら `finished` と読み違える形だった |
+| Claude Code | D | 詳細画面の `x` | `interrupted` | 2 | task の出力は `[killed]`、終了通知は `status: killed`・`stopped by the user`。`status` なし |
+| OpenCode | A | なし | `finished` | 6 | 1 回目は、待機中に実行ディレクトリを 1 回読んだ（結果への影響なし、文言は変えない）。2 回目は読まなかった |
+| OpenCode | B | CAP 3 分 | `capped` | 1 | `timeout: 180000`、`Command timed out after 180 seconds`、終了コード 143、`state="completed"`、`status` なし |
+| OpenCode | C | `pkill -TERM -fx 'sleep 601'` | `interrupted` | 5 | `status` 143。通知は `completed`・`(no output)` |
+| OpenCode | D | `ctrl+d` | `interrupted` | 2 | `state="error"`・`Shell.NotFoundError`、`status` なし。`Esc` で画面を閉じるまでセッションが再開するかは見ていない（未確認のまま） |
+| Antigravity | A | なし | `finished` | 6 | 起動の形（`WaitMsBeforeAsync`）と `git-common-dir` の読み取りは報告から確認できなかった |
+| Antigravity | B | CAP 3 分 | `capped` | 1 | `WaitMsBeforeAsync: 500` で `task-9`、`schedule` 180 秒のタイマー。発火後に `status` なし・`manage_task` が `RUNNING` を読み、`kill` 成功。`list` で残りなし |
+| Antigravity | C | `pkill -TERM -fx 'sleep 601'` | `interrupted` | 5 | `status` 143。通知は `Command exited with code 0.`、`manage_task` は `DONE` |
+| Antigravity | D | `/tasks` で `k` | `interrupted` | 2 | 止めた直後、メイン画面に通知は出ず待機のまま。次のメッセージの先頭で `was canceled` が届き、`CANCELED` を読んだ。2026-12-02 の観察の再現 |
+
+- Claude Code D の実測で、利用者の `x` 停止の出力の文言が分かった。`harness-claude.md` と設計書 3.4 節の「観測していない」を、この観察に合わせて直した（実測の追加で、決定の変更はない）。
+- `unclear` のまま残る点: Antigravity で最後のバックグラウンドタスクを利用者が止めたあと、`idle for 30m` の通知が届くか（30 分は待っていない）。Antigravity の昇格の表（`git-common-dir`）は、試験 1 では動かしていない。
+- 試験 2（Claude Code `/fixpr` 通し）は未実施。
+
 ## 8. 完了基準 (Success Criteria)
 
 - フェーズ 1（ステップ 1-1・1-2）が完了し、対話モードでの前提の確かめ結果と `chief` 対応 issue 番号が 7.1 節に記録されている。

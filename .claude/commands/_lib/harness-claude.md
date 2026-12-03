@@ -160,10 +160,11 @@ Implements the contract of `_lib/harness.md`, "The `long-run` contract".
   Whichever ends first, and whatever the result, stop the timer with
   `TaskStop` as soon as the result is known.
 - **The display that counts as stopped from outside (rule 9, item 2):** the
-  task's output holding `[killed]` (observed for `TaskStop`). A user's stop
-  from the screen (below) shows no text on the screen, and what it writes to
-  the task's output was not observed, so the session learns of it from the
-  output or the task's state; when `status` is missing, item 3 gives
+  task's output holding `[killed]` (observed for `TaskStop`, and for a user's
+  stop from the screen, below: on 2026-12-03 the output held `[killed]` and
+  the end notification said `status: killed` and `stopped by the user`). The
+  screen itself shows no text, so the session learns of a user's stop from the
+  output or the notification; when `status` is missing, item 3 gives
   `interrupted` either way.
 - **How the user stops one command (rule 7):** from the status bar entry such
   as `1 shell`, select the task with the down arrow, open its detail screen
