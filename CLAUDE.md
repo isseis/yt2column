@@ -601,7 +601,12 @@ its security rules in `docs/dev/security.md` §8.
   model switch, of the human's last command, and of the human's last task
   command with whether the human typed anything after it, never what (a
   line is the human's only by the origin Claude Code declares on it, never
-  by its text), and of the text of the last finished response; a PR record is
+  by its text), and of the text of the last finished response; the
+  transcript is also read for the command the human last typed among the six
+  task commands and `/fixpr`, which is shown as the running command, while
+  the conditions of an automatic send and a reset read only the six task
+  commands as the human's task command and count a `/fixpr` as a human input
+  typed after it; a PR record is
   a value the transcript declares and is not in scope; the chief session's
   summary of the report of the command that created a PR is in scope too. Every other file of the tool, other than the two
   status table files of the exception below, chooses behavior only by the

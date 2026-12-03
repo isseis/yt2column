@@ -303,7 +303,7 @@ func progressOf(r Row, running *RunningCommand) Progress {
 			return ProgressRunprRunning
 		case running.Kind() == paneinput.CommandMergemain:
 			return ProgressResolving
-		case running.Kind() == paneinput.CommandUnknown:
+		case running.Kind() == paneinput.CommandUnknown, running.Kind() == paneinput.CommandFixpr:
 			return ProgressRunning
 		default:
 			return ProgressCreating

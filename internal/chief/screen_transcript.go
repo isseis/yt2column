@@ -319,47 +319,95 @@ const (
 	LaterInputNoTaskInput
 )
 
-// readRunningCommand reads the task command the human last typed into a
-// session, for display, and whether the human typed anything after it.
-// Contract: a transcript that does not end at a line's end is
-// RunningUnknownPartialLine and LaterInputUnreadable, never read without its
-// last line; the human inputs are the ones readLastHumanInput reads, in one
-// scan, so a transcript it cannot read is RunningUnknownUnreadable and
-// LaterInputUnreadable; only a command whose name is one of the six task
-// commands' is a running command, and the last such command is the one read;
-// input says whether the human typed anything after it, whose text is never
-// read; a session with no such command is RunningUnknownNotTaskCommand, with
-// input telling a session with no human input at all from one with some;
-// the argument is kept only when it validates for the kind, and dropped
-// reports one that did not.
-func readRunningCommand(transcript []byte) (cmd RunningCommand, dropped bool, input LaterInput, why RunningUnknown) {
-	if len(transcript) > 0 && transcript[len(transcript)-1] != '\n' {
-		return RunningCommand{}, false, LaterInputUnreadable, RunningUnknownPartialLine
+// runningSide is one reading of a session's transcript: the last command of
+// the side's kind set, whether the human typed anything after it, and why no
+// command is decided.
+type runningSide struct {
+	cmd     RunningCommand
+	dropped bool
+	input   LaterInput
+	why     RunningUnknown
+}
+
+// sideScan accumulates one runningSide over the human inputs of a transcript.
+type sideScan struct {
+	cmd     RunningCommand
+	dropped bool
+	found   bool
+	later   bool
+}
+
+// command records a command of the side's kind set; later input restarts.
+func (s *sideScan) command(c RunningCommand, d bool) {
+	s.cmd, s.dropped, s.later, s.found = c, d, false, true
+}
+
+// other records a human input that is not a command of the side's kind set.
+func (s *sideScan) other() { s.later = s.found }
+
+// side builds the side's reading once the scan is complete; seen says
+// whether the human typed anything at all.
+func (s sideScan) side(seen bool) runningSide {
+	switch {
+	case !s.found && seen:
+		return runningSide{input: LaterInputNoTaskInput, why: RunningUnknownNotTaskCommand}
+	case !s.found:
+		return runningSide{input: LaterInputNoTaskEmpty, why: RunningUnknownNotTaskCommand}
+	case s.later:
+		return runningSide{cmd: s.cmd, dropped: s.dropped, input: LaterInputAfter}
 	}
-	found, later, seen := false, false, false
+	return runningSide{cmd: s.cmd, dropped: s.dropped, input: LaterInputNone}
+}
+
+// readRunningCommand reads, in one scan of a Claude Code session's
+// transcript, the command the human last typed for display (shown) and the
+// task command the conditions of an automatic send and a reset read
+// (condition), each with whether the human typed anything after it.
+// Contract: a transcript that does not end at a line's end is
+// RunningUnknownPartialLine and LaterInputUnreadable on both sides, never
+// read without its last line; the human inputs are the ones
+// readLastHumanInput reads, so a transcript it cannot read is
+// RunningUnknownUnreadable and LaterInputUnreadable on both; shown reads the
+// last command whose name is one of the seven commands' (the six task
+// commands and /fixpr); condition reads the last of the six only
+// (paneinput.CommandKind.IsConditionTaskCommand), and a /fixpr after it is a
+// human input typed after it, never a task command; input says whether the
+// human typed anything after the command, whose text is never read; a
+// session with no command of the side's set is
+// RunningUnknownNotTaskCommand, with input telling a session with no human
+// input at all from one with some; the argument is kept only when it
+// validates for the kind, and dropped reports one that did not.
+func readRunningCommand(transcript []byte) (shown, condition runningSide) {
+	if len(transcript) > 0 && transcript[len(transcript)-1] != '\n' {
+		side := runningSide{input: LaterInputUnreadable, why: RunningUnknownPartialLine}
+		return side, side
+	}
+	var display, cond sideScan
+	seen := false
 	readable := scanHumanInputs(transcript, func(in HumanInput) {
 		seen = true
-		if c, d, ok := taskCommandOf(in); ok {
-			cmd, dropped, later, found = c, d, false, true
+		c, d, ok := taskCommandOf(in)
+		if !ok {
+			display.other()
+			cond.other()
 			return
 		}
-		later = found
+		display.command(c, d)
+		if c.Kind().IsConditionTaskCommand() {
+			cond.command(c, d)
+		} else {
+			cond.other()
+		}
 	})
-	switch {
-	case !readable:
-		return RunningCommand{}, false, LaterInputUnreadable, RunningUnknownUnreadable
-	case !found && seen:
-		return RunningCommand{}, false, LaterInputNoTaskInput, RunningUnknownNotTaskCommand
-	case !found:
-		return RunningCommand{}, false, LaterInputNoTaskEmpty, RunningUnknownNotTaskCommand
-	case later:
-		return cmd, dropped, LaterInputAfter, RunningUnknownNone
+	if !readable {
+		side := runningSide{input: LaterInputUnreadable, why: RunningUnknownUnreadable}
+		return side, side
 	}
-	return cmd, dropped, LaterInputNone, RunningUnknownNone
+	return display.side(seen), cond.side(seen)
 }
 
 // taskCommandOf returns the running command of a human input that is one of
-// the six task commands; ok is false for any other input.
+// the seven commands read for display; ok is false for any other input.
 func taskCommandOf(in HumanInput) (cmd RunningCommand, dropped, ok bool) {
 	if in.Kind != HumanInputCommand {
 		return RunningCommand{}, false, false

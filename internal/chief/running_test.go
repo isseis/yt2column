@@ -367,9 +367,23 @@ func TestRunningCommandPerPane(t *testing.T) {
 			return []Agent{rw.openCode("w1:p1")}
 		}, "", RunningUnknownNoSentCommand},
 		{"an OpenCode pane's record of a kind not in the table", func(rw *runWorld) []Agent {
-			rw.command(openCodeLabel, "w1:p1", "fixpr", "926", "m", sent)
+			rw.command(openCodeLabel, "w1:p1", "fixprx", "926", "m", sent)
 			return []Agent{rw.openCode("w1:p1")}
 		}, "", RunningUnknownNoSentCommand},
+		{"an OpenCode pane sent /fixpr", func(rw *runWorld) []Agent {
+			rw.command(openCodeLabel, "w1:p1", "fixpr", "926", "m", sent)
+			return []Agent{rw.openCode("w1:p1")}
+		}, "/fixpr 926", RunningUnknownNone},
+		{"an OpenCode /fixpr record with an argument that is no PR number", func(rw *runWorld) []Agent {
+			rw.command(openCodeLabel, "w1:p1", "fixpr", "main", "m", sent)
+			return []Agent{rw.openCode("w1:p1")}
+		}, "/fixpr", RunningUnknownNone},
+		{"a Claude Code pane running /fixpr", func(rw *runWorld) []Agent {
+			return []Agent{rw.claude("w1:p1", commandLine("/fixpr 926"))}
+		}, "/fixpr 926", RunningUnknownNone},
+		{"a Claude Code pane running /fixpr after another task command", func(rw *runWorld) []Agent {
+			return []Agent{rw.claude("w1:p1", commandLine("/runpr 926"), commandLine("/fixpr 926"))}
+		}, "/fixpr 926", RunningUnknownNone},
 		{"an OpenCode send without its end", func(rw *runWorld) []Agent {
 			rw.command(openCodeLabel, "w1:p1", "runpr", "926", "m", "")
 			return []Agent{rw.openCode("w1:p1")}
@@ -571,6 +585,35 @@ func TestRunningLater(t *testing.T) {
 	}
 }
 
+// TestRunningLaterAfterFixpr checks that the display side's Later follows
+// /fixpr as it follows any shown command: nothing typed after /fixpr shows
+// no later input, and free text after it does, while a /fixpr typed after
+// another task command is the shown command, not a later input.
+func TestRunningLaterAfterFixpr(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		lines []string
+		later bool
+	}{
+		{"/fixpr is the last input", []string{commandLine("/fixpr 926")}, false},
+		{"/fixpr after another task command", []string{commandLine("/runpr 926"), commandLine("/fixpr 926")}, false},
+		{"free text after /fixpr", []string{commandLine("/fixpr 926"), typedLine("go on")}, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			rw := newRunWorld(t)
+			shown, why := runningOf(context.Background(), rw.deps, []Agent{rw.claude("w1:p1", c.lines...)}, rw.held.lastSentCommand)
+			if shown == nil || why != RunningUnknownNone {
+				t.Fatalf("running = %+v, %d; want /fixpr 926", shown, why)
+			}
+			if shown.Command.Text() != "/fixpr 926" || shown.Later != c.later {
+				t.Errorf("running = %q, later %t; want /fixpr 926, later %t", shown.Command.Text(), shown.Later, c.later)
+			}
+		})
+	}
+}
+
 // TestRunningOfPaneLaterInput checks what a Claude Code pane's reading says
 // of the human's input after its last task command, for each way the
 // transcript reads: no file yet is told apart from one that cannot be read,
@@ -602,13 +645,19 @@ func TestRunningOfPaneLaterInput(t *testing.T) {
 		{"free text and no task command", func(rw *runWorld) Agent {
 			return rw.claude("w1:p1", typedLine("go on"))
 		}, LaterInputNoTaskInput},
+		{"a /fixpr after the task command", func(rw *runWorld) Agent {
+			return rw.claude("w1:p1", commandLine("/mergemain 926"), commandLine("/fixpr 926"))
+		}, LaterInputAfter},
+		{"a /fixpr and no task command", func(rw *runWorld) Agent {
+			return rw.claude("w1:p1", commandLine("/fixpr 926"))
+		}, LaterInputNoTaskInput},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			rw := newRunWorld(t)
 			p := runningOfPane(context.Background(), rw.deps, c.setup(rw), rw.held.lastSentCommand)
-			if p.input != c.want {
-				t.Errorf("input = %d, want %d", p.input, c.want)
+			if p.cond.input != c.want {
+				t.Errorf("condition input = %d, want %d", p.cond.input, c.want)
 			}
 		})
 	}

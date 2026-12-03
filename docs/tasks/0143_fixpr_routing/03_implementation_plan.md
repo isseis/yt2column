@@ -234,7 +234,7 @@
 - [x] PR がマージされた
 - [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
-- [ ] **ステップ 3-2: 作業中のコマンドの読み分け（`CommandFixpr`・表示側と条件側の分離）**
+- [x] **ステップ 3-2: 作業中のコマンドの読み分け（`CommandFixpr`・表示側と条件側の分離）**
   - `internal/chief/paneinput/paneinput.go` に `CommandFixpr`（`Name() == "fixpr"`）と、条件のタスクのコマンドかを返す `IsConditionTaskCommand() bool`（既存 6 種のみ true）を追加する（`RouteKeys()` と `NewFixpr` は PR-6 で `_context.md` 12 行拡張と同時に追加する）。
   - `internal/chief/screen_transcript.go` の `readRunningCommand` を、1 回の走査から「表示側（7 コマンド全体 + 理由 + 後の入力）」と「条件側（`IsConditionTaskCommand()` の 6 コマンド + 理由 + `/fixpr` を含む後の入力 `LaterInput`）」の 2 組を返す形に更新する（設計書 §3.8.2、AC-24・AC-25）。
   - `internal/chief/running.go` の `paneRunning`・`runningOfPane`・`runningOf` を表示側と条件側の `(cmd, why, later)` を分けて保持・参照するよう更新し、`validRunningArg` に `CommandFixpr` の PR 番号検証を追加する。`internal/chief/conflict.go` の `conflictSender.anyMergemainRunning`（`:506-523`）は条件側の `(condCmd, condWhy)` を参照するよう更新し、`/fixpr` 実行中や `/mergemain` 後の `/fixpr` でコンフリクト自動送信の抑止条件が変わらないようにする。`internal/chief/position.go` の `progressOf` に `CommandFixpr` → `ProgressRunning` を追加する。

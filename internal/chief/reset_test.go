@@ -595,3 +595,17 @@ func TestResetCheckDoesNotWaitForALine(t *testing.T) {
 		t.Errorf("readCompleteTranscript error = %v, want errPartialLine", err)
 	}
 }
+
+// TestLastInputMadePRRefusesAFixprPane checks that a pane whose last human
+// input is /fixpr is not emptied after /runpr: /fixpr is not the command
+// that created the PR, whatever its argument.
+func TestLastInputMadePRRefusesAFixprPane(t *testing.T) {
+	t.Parallel()
+	made := maker{name: "runpr", args: "42"}
+	if reason, _ := lastInputMadePR(HumanInput{Kind: HumanInputCommand, Name: "fixpr", Args: "42"}, made); reason != NotSentOtherInput {
+		t.Errorf("reason = %v, want NotSentOtherInput", reason)
+	}
+	if reason, _ := lastInputMadePR(HumanInput{Kind: HumanInputCommand, Name: "runpr", Args: "42"}, made); reason != NotSentUnknown {
+		t.Errorf("the command that created the PR: reason = %v, want NotSentUnknown", reason)
+	}
+}

@@ -106,11 +106,15 @@ const (
 	CommandRunpr
 	// CommandMergemain is /mergemain <PR>.
 	CommandMergemain
+	// CommandFixpr is /fixpr <PR>. It is read for display only: it is not a
+	// condition task command (IsConditionTaskCommand), and no constructor
+	// makes a Command of this kind yet.
+	CommandFixpr
 )
 
 // Name returns the command's name without its slash ("mkreq", "mkarch",
-// "mkplan", "runplan", "runpr", "mergemain"), or "" for a kind outside the
-// six.
+// "mkplan", "runplan", "runpr", "mergemain", "fixpr"), or "" for a kind
+// outside the seven.
 func (k CommandKind) Name() string {
 	switch k {
 	case CommandMkreq:
@@ -125,16 +129,33 @@ func (k CommandKind) Name() string {
 		return "runpr"
 	case CommandMergemain:
 		return "mergemain"
+	case CommandFixpr:
+		return "fixpr"
 	default:
 		return ""
 	}
 }
 
-// commandKinds are the six task command kinds, the only ones with a name.
-var commandKinds = []CommandKind{CommandMkreq, CommandMkarch, CommandMkplan, CommandRunplan, CommandRunpr, CommandMergemain}
+// IsConditionTaskCommand reports whether the kind is one of the six task
+// commands that the conditions of an automatic send and a reset read as the
+// human's task command. CommandFixpr is shown as a running command but is
+// not one of them: after it, the conditions read a human input, as they did
+// before it was read at all. Contract: the answer is by kind, never by name,
+// and a kind outside the seven is false.
+func (k CommandKind) IsConditionTaskCommand() bool {
+	switch k {
+	case CommandMkreq, CommandMkarch, CommandMkplan, CommandRunplan, CommandRunpr, CommandMergemain:
+		return true
+	default:
+		return false
+	}
+}
+
+// commandKinds are the seven command kinds that have a name.
+var commandKinds = []CommandKind{CommandMkreq, CommandMkarch, CommandMkplan, CommandRunplan, CommandRunpr, CommandMergemain, CommandFixpr}
 
 // ParseCommandKind returns the kind whose Name is name. Contract: only the
-// six names Name returns are accepted, compared whole; any other text, ""
+// seven names Name returns are accepted, compared whole; any other text, ""
 // included, is ErrInvalid, never a guessed kind.
 func ParseCommandKind(name string) (CommandKind, error) {
 	for _, k := range commandKinds {
