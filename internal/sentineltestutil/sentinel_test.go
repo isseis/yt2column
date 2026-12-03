@@ -113,6 +113,9 @@ func TestExportedErrNamesFailsTheTestOnError(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing")
 	result := make(chan []string, 1)
 	var wg sync.WaitGroup
+	// ExportedErrNames calls t.Fatalf, and failingTB.Fatalf ends the calling
+	// goroutine, so the call runs on its own goroutine: result then stays
+	// empty and the recorded failure is the only outcome.
 	wg.Go(func() {
 		result <- ExportedErrNames(fake, missing)
 	})

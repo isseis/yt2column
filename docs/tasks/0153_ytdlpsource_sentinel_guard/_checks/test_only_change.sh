@@ -1,6 +1,8 @@
 #!/bin/sh
 # Temporary diff verification for the ytdlpsource sentinel guard task.
 # Usage: test_only_change.sh <merge-base> <head>
+# It may be run from any directory inside the repository: the paths below are
+# relative to the repository root, and the script moves to the root itself.
 set -eu
 LC_ALL=C
 export LC_ALL
@@ -19,16 +21,24 @@ show() {
 base=$1
 head=$2
 
+if ! root=$(git rev-parse --show-toplevel 2>/dev/null); then
+	fail "not inside a git repository"
+fi
+cd "$root" || fail "cannot enter $root"
+
 work=$(mktemp -d "${TMPDIR:-/tmp}/test-only-change.XXXXXX") || fail "mktemp failed"
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 
 # Check 1: every changed file is a _test.go file, a file whose first line is
 # exactly "//go:build test" at the head (and at the base when the file is
-# there too), or under docs/. A deleted or unreadable file fails.
-if ! git diff --name-only --diff-filter=d "$base" "$head" > "$work/changed"; then
+# there too), or under docs/. A deleted or unreadable file fails. Renames are
+# not detected, so a rename shows as a deletion and fails.
+if ! git diff --no-renames --no-ext-diff --no-textconv --no-color \
+	--name-only --diff-filter=d "$base" "$head" > "$work/changed"; then
 	fail "cannot read the diff"
 fi
-if ! git diff --name-only --diff-filter=D "$base" "$head" > "$work/deleted-files"; then
+if ! git diff --no-renames --no-ext-diff --no-textconv --no-color \
+	--name-only --diff-filter=D "$base" "$head" > "$work/deleted-files"; then
 	fail "cannot read the deleted files"
 fi
 if [ -s "$work/deleted-files" ]; then
@@ -75,7 +85,8 @@ fi
 if ! sed -n '9p' "$work/kept" | grep -q 't\.Errorf('; then
 	fail "$guard at $base does not hold the failure message at line 43"
 fi
-if ! git diff --no-color -U0 "$base" "$head" -- "$guard" > "$work/guard-diff"; then
+if ! git diff --no-renames --no-ext-diff --no-textconv --no-color -U0 \
+	"$base" "$head" -- "$guard" > "$work/guard-diff"; then
 	fail "cannot diff $guard"
 fi
 if ! awk '
@@ -111,7 +122,7 @@ for file in internal/transcript/sentinel_test.go internal/ytdlpsource/sentinel_t
 	if ! printf '%s\n' "$content" | grep -Fq '"github.com/isseis/yt2column/internal/sentineltestutil"'; then
 		fail "$(show "$file") does not import internal/sentineltestutil"
 	fi
-	if printf '%s\n' "$content" | grep -Eq '^[[:space:]]*"(go/ast|go/parser)"[[:space:]]*$'; then
+	if printf '%s\n' "$content" | grep -Eq '^[[:space:]]*([^"[:space:]]+[[:space:]]+)?"(go/ast|go/parser)"[[:space:]]*$'; then
 		fail "$(show "$file") imports go/ast or go/parser"
 	fi
 done
