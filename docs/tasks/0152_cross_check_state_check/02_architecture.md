@@ -15,6 +15,7 @@
 本書は、要件書 6 章の用語（状態チェック・パート・基準のハッシュ）を、要件書と同じ意味で使う。そのほかに、次の用語を使う。
 
 -   **状態チェックのサブコマンド:** `decide` の新しいサブコマンド `worktree-state`。worktree の状態を 11 のパートのハッシュにして出力する（3.2）。
+-   **ハッシュの 11 行:** 状態チェックのサブコマンドが成功したときに標準出力に出す、パートごとの `<part> <sha256>` の 11 行（3.2.1、AC-01）。
 -   **共有のパッケージ:** `internal/gitstate`。状態チェックのサブコマンドと `fixprguard` が共有する読み取りを置く新しいパッケージである（3.1）。
 -   **エントリの記録:** パスにあるもの 1 つについて、F-001 が定める項目（存在しないこと、種類、権限のビット、symlink の向き先とたどった先、通常のファイルの中身）をハッシュに書き込むこと。共有のパッケージが行う（3.1.3）。
 -   **「記録」と「記録のファイル」:** 本書で「記録」と書くのは、ハッシュに欄を書き込むことである。`fixprguard` が git ディレクトリに書く `fixprguard-ignored-begin` などのファイルは、「記録のファイル」と呼んで区別する。
@@ -124,7 +125,7 @@
 | 確かめたこと | 結果 | 本書での使い方 |
 |---|---|---|
 | linked worktree（この worktree）での `git rev-parse --git-path` の答え | `info/sparse-checkout` と `index` は worktree ごとの git ディレクトリ（`.git/worktrees/issue-1297/`）に、`info/exclude`・`info/attributes`・`info/grafts`・`shallow`・`hooks` は共有の git ディレクトリ（`.git/`）にある | 決定 3 |
-| 5 つの `info` の場所をすべて FIFO にしたリポジトリの、下の階層から走らせた git | `rev-parse --show-toplevel`・`config --list -z`・`rev-parse --git-dir --git-common-dir` は待たずに 0 で終わった（`--git-path` の 5 つを足した呼び出しも、待たずに 0 で終わった。設計のレビューで確かめた）。`status --porcelain` は止まり、5 秒の alarm で終わった | 決定 3・5 |
+| 5 つの `info` の場所をすべて FIFO にしたリポジトリの、下の階層から走らせた git | `rev-parse --show-toplevel`・`config --list -z`・`rev-parse --git-dir --git-common-dir` は待たずに終了コード 0 で終わった（`--git-path` の 5 つを足した呼び出しも、待たずに 0 で終わった。設計のレビューで確かめた）。`status --porcelain` は止まり、5 秒の alarm で終わった | 決定 3・5 |
 | インデックスに足した直後（cache-tree が無効）の `GIT_OPTIONAL_LOCKS=0 git write-tree` | インデックスのファイルが書き直された（190 バイトから 209 バイト、更新時刻も変わった） | 決定 6 |
 | キャッシュされたツリーが無効なインデックスの写しへの `GIT_OPTIONAL_LOCKS=0 GIT_INDEX_FILE=<写し> git -c core.splitIndex=false write-tree` | hooks のディレクトリの `post-index-change` が起動した。`-c core.hooksPath=<空のディレクトリ>` を足すと起動しなかった。同じ条件の `git status`・`git ls-files -s` は起動しなかった | 決定 4 |
 | 下の階層から走らせた `git ls-files -z --others --ignored --exclude-standard`・`git ls-files -v` と `git rev-parse` | `ls-files` は下の階層の項目だけを出した。`rev-parse --git-common-dir` は、下の階層からは相対パスで答えた（設計のレビューで確かめた） | 決定 4、3.2.4 |
@@ -156,7 +157,7 @@
 
 ### 1.5. 概念モデル
 
-矢印 A → B は、「A が B を使う、または B を出力する」を表す。セッションの文脈には、固定したコミットと基準のハッシュを持つ。パートのハッシュは、`<part> <sha256>` の 11 行である。
+矢印 A → B は、「A が B を使う、または B を出力する」を表す。セッションの文脈には、固定したコミットと基準のハッシュを持つ。パートのハッシュは、ハッシュの 11 行である。
 
 ```mermaid
 flowchart LR
@@ -281,13 +282,13 @@ sequenceDiagram
     S->>S: refs/remotes/origin/main を解決し、固定したコミットとして文脈に持つ
     S->>L: 固定したコミットから取り出して走らせる
     L->>D: ビルドして走らせる
-    D-->>S: 11 行（基準のハッシュ）
+    D-->>S: ハッシュの 11 行（基準のハッシュ）
     S->>S: 基準のハッシュを文脈に持つ
     S->>W: 起動する
     W-->>S: 結果（または時間切れ・エラー）
     S->>L: 固定したコミットから取り出し直して走らせる
     L->>D: ビルド（キャッシュあり）して走らせる
-    D-->>S: 11 行
+    D-->>S: ハッシュの 11 行
     alt 11 のパートのどれかが違う、または呼び出しが失敗した
         S->>S: 結果を使わず、commit を作らず、呼び出し元のコマンドを止める
     else すべて同じ
@@ -295,7 +296,7 @@ sequenceDiagram
         loop 出口の後の commit の直前ごと
             S->>L: 固定したコミットから取り出し直して走らせる
             L->>D: 走らせる
-            D-->>S: 11 行
+            D-->>S: ハッシュの 11 行
             S->>S: 7 つのパートを比べ、違うか失敗なら止める
         end
     end
@@ -505,7 +506,7 @@ func OpenRegular(name string, follow bool) (*os.File, error)
 
 -   **呼び出し:** `bash <launcher> --run <command-run> <固定したコミット> worktree-state`。サブコマンドは、ほかの引数を受け取らない。引数があれば、標準出力に何も出さずに 1 で終わる（AC-06）。
 -   **入力:** 起動スクリプトが走らせたディレクトリ（`Invocation.Dir`）を含む worktree。読むのは、その worktree の作業ツリー、git ディレクトリ、git が読む設定のファイル、`PATH`・`HOME`・`TMPDIR` である。標準入力と `os.Environ` は読まない。
--   **成功:** 0 で終わり、標準出力に `<part> <sha256>` の 11 行を、`replace`・`ops`・`config`・`info`・`hooks`・`index`・`status`・`head`・`flags`・`watched`・`settings` の順に出す（AC-01）。標準エラーには何も出さない。
+-   **成功:** 終了コード 0 で終わり、標準出力にハッシュの 11 行（`<part> <sha256>` の 11 行）を、`replace`・`ops`・`config`・`info`・`hooks`・`index`・`status`・`head`・`flags`・`watched`・`settings` の順に出す（AC-01）。標準エラーには何も出さない。
 -   **失敗:** 1 で終わり、標準出力には何も出さない。標準エラーの 1 行目は 4 章の形である（AC-20・AC-21）。
 -   **書くもの:** `TMPDIR` の一時ディレクトリ（決定 6）と、`write-tree` が足すオブジェクトだけである（AC-18）。
 -   **通信:** しない（AC-19）。
@@ -605,7 +606,7 @@ func OpenRegular(name string, follow bool) (*os.File, error)
 
 `_lib/decide-tool.md` に「The state check call」の節を足す。
 
--   **起動の前:** 「The call」の 3 行のとおり `refs/remotes/origin/main` を解決し、その ID を固定したコミットとする。取り出しと実行は、ほかのサブコマンドと同じ形で、サブコマンドを `worktree-state` にする。固定したコミットと 11 行のハッシュを、セッションの文脈に持つ。
+-   **起動の前:** 「The call」の 3 行のとおり `refs/remotes/origin/main` を解決し、その ID を固定したコミットとする。取り出しと実行は、ほかのサブコマンドと同じ形で、サブコマンドを `worktree-state` にする。固定したコミットとハッシュの 11 行を、セッションの文脈に持つ。
 -   **出口と、出口の後の commit の直前:** `refs/remotes/origin/main` を解決しない。固定したコミットから、`git --no-replace-objects show <固定したコミット>:.claude/commands/_lib/decide-launcher.sh` で新しいスクラッチパッドのファイルに起動スクリプトを取り出し直し、`bash <そのファイル> --run <command-run> <固定したコミット> worktree-state` を走らせる。前の呼び出しで書き出したファイルは使わない。
 -   **実行の識別子:** そのコマンドの実行の `<command-run>`（「The run identifier」）を使う。まだ選んでいない手順（`/weakreview` や Antigravity の `subagent-role` を呼ぶコマンド）は、最初の呼び出しの前に同じ規則で選ぶ。
 -   **時間の上限:** どの呼び出しも、`refs/remotes/origin/main` の解決・起動スクリプトの取り出し・起動スクリプトの実行の各行を、ハーネスのコマンドの時間の上限を 10 分にして走らせる。`.git/config` が FIFO なら、取り出しの `git show` も待つためである。上限で切られたら失敗と同じに扱う。ハーネスがコマンドを止めずにバックグラウンドに移したときは、ハーネスの停止の操作で止めてから止まる（決定 9）。Antigravity でコマンドに時間の上限をかけて止める方法は、`_lib/harness-antigravity.md` の `shell-run` に定めがないので、PR-2 の計画で確かめて、そのアダプタに書く（3.5.3）。
@@ -614,7 +615,7 @@ func OpenRegular(name string, follow bool) (*os.File, error)
 
 #### 3.5.2. 結果の読み方（AC-33・AC-35）
 
--   **成功:** 終了コードが 0 で、標準出力がちょうど 11 行の `<part> <sha256>` のときだけ、ハッシュとして使う。終了コードが 0 でも形が違えば、失敗と同じに扱う。
+-   **成功:** 終了コードが 0 で、標準出力がちょうどハッシュの 11 行の形（`<part> <sha256>` の 11 行）のときだけ、ハッシュとして使う。終了コードが 0 でも形が違えば、失敗と同じに扱う。
 -   **失敗:** 終了コードが 0 以外（ビルドの失敗の 3 を含む）なら、差分があったときと同じに止める。起動の前ならワーカーを起動しない。結果を使わず、commit を作らない。報告には、状態チェックのツールが失敗したことと、起動スクリプトの標準エラーの 1 行目を示し、3 のときは `_lib/decide-tool.md` の「A build failure」の対処を示す。
 -   **止まったときの結末:** 手順ごとの差分の結末に従う（AC-33）。クロスチェックの部分レビューと merge の後の確認、エスカレーションでは、呼び出し元のコマンドを止める。上位モデルのレビュー（`/weakreview` から呼ぶ場合を含む）では `stopped-error` を返す。Antigravity の `subagent-role` では、結果を捨てて呼び出し元のコマンドを止める。
 -   **比べるパートの組:** 出口の比較では 11 のパートを、出口の後の commit の直前の比較では `replace`・`ops`・`flags`・`config`・`info`・`hooks`・`watched` を比べる。今の「Post-exit comparison」（`.claude/commands/_lib/cross-check-review.md:881`）と同じである。
@@ -791,7 +792,7 @@ decide: worktree-state: git failed: <reason>
 |---|---|---|
 | git の失敗 | `exit` | git が 0 以外で終わった |
 | git の失敗 | `run` | 終了コードを持たない失敗。git を起動できない、git が終わった後も子のプロセスが出力を閉じない（`exec.ErrWaitDelay`）など |
-| git の失敗 | `stderr` | git が 0 で終わったが、標準エラーに出力した（新しい助言の疑いを含む） |
+| git の失敗 | `stderr` | git が終了コード 0 で終わったが、標準エラーに出力した（新しい助言の疑いを含む） |
 | git の失敗 | `timeout` | 全体の期限を超えた |
 | git の失敗 | `output-cap` | 出力の上限を超えた |
 | git の失敗 | `shape` | 出力が受け付ける形でない |
@@ -880,20 +881,20 @@ flowchart LR
 ```mermaid
 flowchart TD
     Start(["呼ばれる"]) --> Args{"引数がない?"}
-    Args -->|"いいえ"| FailUsage(["1 で終わる<br>引数の誤り"])
+    Args -->|"いいえ"| FailUsage(["終了コード 1 で終わる<br>引数の誤り"])
     Args -->|"はい"| Top["最上位を求める"]
     Top --> Locate["Locate と<br>git rev-parse の答えの照合"]
     Locate --> Info["info の 5 つのファイルを記録"]
     Info --> InfoOK{"開けない種類のものがない?"}
-    InfoOK -->|"いいえ"| FailRead(["1 で終わる<br>読み込みの失敗"])
+    InfoOK -->|"いいえ"| FailRead(["終了コード 1 で終わる<br>読み込みの失敗"])
     InfoOK -->|"はい"| Config["config を記録"]
     Config --> Hooks["hooks を記録"]
     Hooks --> Refs["replace・ops・head を記録"]
     Refs --> Rest["index・flags・status・watched・settings を記録"]
-    Rest --> Out["11 行を AC-01 の順に出力"]
-    Out --> Done(["0 で終わる"])
+    Rest --> Out["ハッシュの 11 行を<br>AC-01 の順に出力"]
+    Out --> Done(["終了コード 0 で終わる"])
 
-    Top -.->|"失敗"| FailGit(["1 で終わる<br>git の失敗"])
+    Top -.->|"失敗"| FailGit(["終了コード 1 で終わる<br>git の失敗"])
     Locate -.->|"失敗"| FailGit
     Info -.->|"読めない"| FailRead
     Config -.->|"失敗"| FailGit
@@ -914,15 +915,15 @@ flowchart TD
 flowchart TD
     RunStart(["レビューの実行"]) --> ResolveMain["origin/main を解決し<br>固定したコミットとして持つ"]
     ResolveMain --> PreCall["起動の前の呼び出し"]
-    PreCall --> PreCheck{"0 で 11 行?"}
+    PreCall --> PreCheck{"終了コード 0 で、<br>ハッシュの 11 行が出た?"}
     PreCheck -->|"いいえ"| StopRun(["差分と同じに止める"])
     PreCheck -->|"はい"| LaunchWorker["ワーカーを起動"]
     LaunchWorker --> ExitCall["出口の呼び出し<br>（固定したコミットから取り出し直す）"]
-    ExitCall --> ExitCheck{"0 で 11 行、<br>11 のパートが同じ?"}
+    ExitCall --> ExitCheck{"終了コード 0 で、ハッシュの 11 行が出て、<br>11 のパートが基準と同じ?"}
     ExitCheck -->|"いいえ"| StopRun
     ExitCheck -->|"はい"| NeedCommit{"この後に commit を作る?"}
     NeedCommit -->|"はい"| PostCall["commit の直前の呼び出し"]
-    PostCall --> PostCheck{"0 で 11 行、<br>7 つのパートが同じ?"}
+    PostCall --> PostCheck{"終了コード 0 で、ハッシュの 11 行が出て、<br>7 つのパートが基準と同じ?"}
     PostCheck -->|"いいえ"| StopRun
     PostCheck -->|"はい"| MakeCommit["commit を作る"]
     MakeCommit --> NeedCommit
@@ -949,7 +950,7 @@ flowchart TD
 
 | AC | テストの形 |
 |---|---|
-| AC-01・AC-02 | 11 行の順序と形。2 回続けて呼んで同じ。`git status` の後でも `index` が同じ |
+| AC-01・AC-02 | ハッシュの 11 行の順序と形。2 回続けて呼んで同じ。`git status` の後でも `index` が同じ |
 | AC-03・AC-04 | 要件書の表の変更を 1 つずつ行い、表のパートが変わり、ほかのパート（`index`・`status`・`head` の組を除く）が変わらないことを、表駆動で確かめる |
 | AC-05 | ほかのブランチの ref と設定（複数行の値を含む）、`main` と `origin/*` の ref、stash、worktree の一覧、比べない `info/` のファイルを変えても、どの行も変わらない |
 | AC-06 | 引数があると、標準出力が空で 1 |
@@ -957,9 +958,9 @@ flowchart TD
 | AC-08〜AC-13a | 7.1 の記録の変化が、実際のパート（`info`・`hooks`・`flags`・`watched`・`settings`）に現れること。`info` の FIFO・ディレクトリで、待たずに失敗すること |
 | AC-14・AC-15 | `HOME` を一時ディレクトリにして `$HOME/.gitconfig` の `core.hooksPath`・`core.excludesFile` を変えると、`config` と、`hooks` または `status`・`watched` が変わる。graft のファイルを置くと、`info` が変わって成功する |
 | AC-16・AC-17 | `core.hooksPath` を設定しないリポジトリの `.git/hooks/` と、`core.hooksPath` を設定したリポジトリのその場所の 2 つの場合に分けて、すべての hook の名前で印のファイルを作るスクリプトを置き、`core.fsmonitor` にも同じスクリプトを設定する（`core.hooksPath` を設定すると git は `.git/hooks/` を読まないので、1 つのリポジトリで両方を確かめると、片方は落ちえない）。インデックスのキャッシュされたツリーを無効にしてから呼び（`git add` の後に commit しない）、呼んだ後に印のファイルがないことを確かめる。`write-tree` の `-c core.hooksPath` を外すと失敗することを確かめる |
-| 下の階層からの呼び出し | 作業ツリーの下の階層の `Invocation.Dir` で呼んでも、最上位で呼んだときと同じ 11 行になる（決定 4） |
+| 下の階層からの呼び出し | 作業ツリーの下の階層の `Invocation.Dir` で呼んでも、最上位で呼んだときと同じハッシュの 11 行になる（決定 4） |
 | `Locate` の照合 | `/var` と `/private/var` のように symlink を含む場所の一時ディレクトリのリポジトリと linked worktree で、照合が通る（3.2.4） |
-| AC-18 | インデックスのキャッシュされたツリーを無効にしてから呼ぶ（`git add` の後に commit しない。有効なままだと、インデックスに直接 `write-tree` を走らせても何も書かれず、写しを使わない実装でも通るため）。呼ぶ前と後で、作業ツリーと git ディレクトリのファイルの一覧と中身が、オブジェクトの格納場所を除いて同じ（更新時刻は比べない）で、オブジェクトの格納場所にはオブジェクトが足されている。続けてもう 1 回呼び、11 行が同じ（足したオブジェクトがどのパートも変えない）。`core.splitIndex=true` のリポジトリでも確かめる。`TMPDIR` に一時ディレクトリが残らない |
+| AC-18 | インデックスのキャッシュされたツリーを無効にしてから呼ぶ（`git add` の後に commit しない。有効なままだと、インデックスに直接 `write-tree` を走らせても何も書かれず、写しを使わない実装でも通るため）。呼ぶ前と後で、作業ツリーと git ディレクトリのファイルの一覧と中身が、オブジェクトの格納場所を除いて同じ（更新時刻は比べない）で、オブジェクトの格納場所にはオブジェクトが足されている。続けてもう 1 回呼び、ハッシュの 11 行が同じ（足したオブジェクトがどのパートも変えない）。`core.splitIndex=true` のリポジトリでも確かめる。`TMPDIR` に一時ディレクトリが残らない |
 | AC-19 | ローカルの partial clone で、足りないオブジェクトを取りに行かない（オブジェクトの数が増えない。失敗で終わってよい） |
 | AC-20・AC-21 | 壊れたインデックス、読めないディレクトリでの `git status` の警告、受け付けない形の出力を差し込んだ runner で、標準出力が空で 1、標準エラーの 1 行目が 4.2 の形（理由の語を含む）、パスを含まない |
 | AC-22 | 期限を小さくする内部の値でテストし、`core.excludesFile` を FIFO にして `status` が待つと、期限で失敗する |
@@ -1021,7 +1022,7 @@ PR-1 が `main` に入ってから PR-2 が入るまでは、手順はシェル�
 
 ## 9. 将来の拡張性 (Future Extensibility)
 
--   **パートを足すとき:** 状態チェックのサブコマンドの出力の行を足すと、手順の「11 行」の確かめが失敗するので、ツールと手順を別の PR で変える手順が要る。古い手順のブランチを止めないには、手順の側を「既知のパートを含む」読み方にしてから行を足す。今は足す予定がないので、要件書の「ちょうど 11 行」のままとする（YAGNI）。
+-   **パートを足すとき:** 状態チェックのサブコマンドの出力の行を足すと、手順の「ちょうどハッシュの 11 行」の確かめが失敗するので、ツールと手順を別の PR で変える手順が要る。古い手順のブランチを止めないには、手順の側を「既知のパートを含む」読み方にしてから行を足す。今は足す予定がないので、要件書の「ちょうど 11 行」のままとする（YAGNI）。
 -   **`fixprguard` の残りのパートとの共有:** `fixprguard` の `config` のブランチの選び方や、対象のファイルの記録を、状態チェックと揃える必要が出たら、共有のパッケージに足せる。今はツールごとの規則として分けておく（要件書 2.3 節）。
 -   **新しい助言:** git が新しい助言を出すようになったら、決定 7 の `-c` に足す。
 
