@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-03 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-03 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 実装概要 (Implementation Overview)
@@ -356,3 +356,7 @@ Diff record (AC-21):
 ## 9. 次のステップ (Next Steps)
 
 -   マージの後、issue #1284 を閉じる（`/runpr` が最後の計画書の PR の後に案内する）。
+
+## 変更履歴
+
+-   2026-12-03 承認（isseis、#1307）
