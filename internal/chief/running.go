@@ -110,8 +110,10 @@ const (
 	// RunningUnknownPartialLine is a transcript that still ends inside a line
 	// after its re-reads.
 	RunningUnknownPartialLine
-	// RunningUnknownNotTaskCommand is a session in which the human typed
-	// none of the seven commands.
+	// RunningUnknownNotTaskCommand is a session in which the human typed none
+	// of the commands of the side that was read: none of the seven on the
+	// display side, none of the six task commands on the condition side, where
+	// a session that typed only /fixpr is this too.
 	RunningUnknownNotTaskCommand
 	// RunningUnknownNoSentCommand is an OpenCode pane whose last send from
 	// chief is not a command recorded as sent.
