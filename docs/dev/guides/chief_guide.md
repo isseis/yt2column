@@ -272,10 +272,12 @@ chief のセッションが道具を通さずに入力を送らず、タスク�
 `chief detail` は、PR の `fixpr` の項目に区分と、送れない理由（`proposal.problem`）を示す。定義は理由を人に示し、人は次のように対処する。
 
 -   **送り先の表に知らない行がある。** 古い `chief` が 12 行の表を読むと、すべての送信が拒まれる。2 章の手順で入れ直す。
--   **`head_mismatch`。** PR を読んでから head が動いた。詳細を見直す。
--   **`base_not_main`。** PR の向き先が `main` でない。`/fixpr` は提案されない。
--   **`definition_differs`。** worktree のブランチの `.claude/commands/fixpr.md` か `runpr.md` が、`origin/main` のものと違う。ブランチに `main` を取り込み（`/mergemain`）、詳細を見直す。違うままでは、送る `/fixpr` が `main` の定義で動く保証がないので送らない。
--   **`definition_missing`。** どちらかの定義を head か `origin/main` で読めない。詳細を見直し、続くときは報告する。
+-   **`head_mismatch`。** worktree が PR の head に追いついていない（たとえば GitHub の画面で提案を取り込んだ後）。worktree を PR の head に合わせる。pane で `/fixpr` を直接打つこともできる。
+-   **`base_not_main`。** PR の向き先が `main` でない。`chief` から `/fixpr` は送れない。pane で `/fixpr` を直接打つことはできる。
+-   **`definition_differs`・`definition_missing`。** PR の head の `.claude/commands/fixpr.md` か `runpr.md` が、`origin/main` のものと違う、またはどちらかを読めない。ブランチの定義はガードを持たないおそれがあるので、pane で `/fixpr` を打たない。PR の差分で次のどれかを確かめる。
+    -   どちらのファイルも変えも消しもしていない: ブランチに `main` を取り込む（`/mergemain`）と一致し、送れるようになる。取り込んだ後も `definition_missing` が続くときは、読めなかったパスと git の状態を確かめる。
+    -   PR 自身がどちらかを変えている: `main` を取り込んでも一致しない。この PR には `chief` から `/fixpr` を送れない。差分を読んでから `/runpr` で直す。
+    -   PR 自身がどちらかを消している: そのブランチでは `/runpr` も `/fixpr` も走らない。指摘は人が扱う。
 -   **`work_tree_dirty`。** worktree に未コミットの変更、追跡していないファイル、`skip-worktree` か `assume-unchanged` の印がある。pane の変更をコミットするか戻してから、詳細を見直す。
 -   **`threads_unreadable`・`no_unresolved_threads`。** レビュースレッドを読めない、または未解決のものがない。後者は `/fixpr` を送る必要がないという意味である。
 

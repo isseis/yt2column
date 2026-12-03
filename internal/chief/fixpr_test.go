@@ -16,7 +16,7 @@ import (
 	"github.com/isseis/yt2column/internal/fixprroute"
 )
 
-// fixprRoute returns the route of the row of class in the repository's routing
+// fixprTestRoute returns the route of the row of class in the repository's routing
 // table.
 func fixprTestRoute(t *testing.T, class fixprroute.Class) (paneinput.Route, paneinput.RouteKey) {
 	t.Helper()
@@ -548,20 +548,56 @@ func TestSendFixpr(t *testing.T) {
 }
 
 // TestSendFixprStopsOnAConditionThatNoLongerHolds checks that the send
-// rebuilds the proposal: when the threads were all resolved since the item was
-// shown, it types nothing and names the condition.
+// rebuilds the proposal: after the item was shown, a world change makes it
+// type nothing, with the outcome and reason the change calls for.
 func TestSendFixprStopsOnAConditionThatNoLongerHolds(t *testing.T) {
-	sw, tree, _ := fixprWorld(t, false)
-	deps := sw.finish()
-	d := detailOf(t, deps, tree)
-	item := ItemID(DetailOutcome{Detail: &d}.Output().Fixpr.Proposal.ID)
-	sw.rec.replyIn(sw.chiefTree, "gh "+strings.Join(threadsArgs(prNumber(t, "42"), ""), " "), []byte(threadsAnswer(threadNodes(true), lastPage)))
-	out := sendFixpr(t, deps, tree, item)
-	if len(out.Actions) != 1 || out.Actions[0].Outcome != OutcomeNotSent || out.Actions[0].Reason != NotSentConditions || !strings.Contains(out.Actions[0].Detail, fixprReasonNoUnresolvedThreads) {
-		t.Fatalf("send = %+v", out.Actions)
+	cases := []struct {
+		name   string
+		change func(sw *sendWorld, tree, head string)
+		reason NotSentReason
+	}{
+		{"every thread resolved", func(sw *sendWorld, _, _ string) {
+			sw.rec.replyIn(sw.chiefTree, "gh "+strings.Join(threadsArgs(prNumber(t, "42"), ""), " "), []byte(threadsAnswer(threadNodes(true), lastPage)))
+		}, NotSentConditions},
+		{"the PR was closed", func(sw *sendWorld, tree, head string) {
+			sw.rec.replyIn(tree, "gh pr view 42 --json "+prViewFields, viewOf(t, "pr-view-867-open.json", func(v map[string]any) { v["headRefOid"], v["state"] = head, "CLOSED" }))
+		}, NotSentConditions},
+		{"the worktree got an untracked file", func(sw *sendWorld, tree, _ string) {
+			sw.rec.replyIn(tree, "git status --porcelain --untracked-files=all", []byte("?? untracked.txt\n"))
+		}, NotSentConditions},
+		{"the head moved", func(sw *sendWorld, tree, _ string) {
+			sw.rec.replyIn(tree, "gh pr view 42 --json "+prViewFields, viewOf(t, "pr-view-867-open.json", func(v map[string]any) { v["headRefOid"] = strings.Repeat("1", 40) }))
+		}, NotSentNotOffered},
+		{"sends to the workspace were stopped", func(sw *sendWorld, tree, _ string) {
+			records, err := sw.finish().Store.Records(Worktree{path: tree})
+			if err != nil {
+				t.Fatal(err)
+			}
+			held, err := records.Lock()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer held.Close()
+			if err := held.Stop("a test stop", "", "", sw.now); err != nil {
+				t.Fatal(err)
+			}
+		}, NotSentStopped},
 	}
-	if prompts := sw.rec.prompts(); len(prompts) != 0 {
-		t.Errorf("typed %v", prompts)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			sw, tree, head := fixprWorld(t, false)
+			deps := sw.finish()
+			d := detailOf(t, deps, tree)
+			item := ItemID(DetailOutcome{Detail: &d}.Output().Fixpr.Proposal.ID)
+			c.change(sw, tree, head)
+			out := sendFixpr(t, deps, tree, item)
+			if len(out.Actions) != 1 || out.Actions[0].Outcome != OutcomeNotSent || out.Actions[0].Reason != c.reason {
+				t.Fatalf("send = %+v, want not sent with reason %v", out.Actions, c.reason)
+			}
+			if prompts := sw.rec.prompts(); len(prompts) != 0 {
+				t.Errorf("typed %v", prompts)
+			}
+		})
 	}
 }
 

@@ -786,7 +786,7 @@ PR の CI のジョブ 1 つである。
 | `record_error` | 文字列 | 控えを読めなかった理由 | 示す |
 | `review_skippable` | 真偽 | レビューを省略してよいと判定した | 分岐 |
 | `runpr` | `NextOutput`（null あり） | `/runpr` の提案 | 分岐 |
-| `fixpr` | `FixprOutput`（null あり） | `/fixpr` について読んだもの（区分・未解決のスレッド・提案）。PR を読めなかったときは null | 分岐 |
+| `fixpr` | `FixprOutput`（null あり） | `/fixpr` について読んだもの（区分・未解決のスレッド・提案）。開いている PR があるときは常に非 null | 分岐 |
 
 `detail` は、`fixpr` を作るために `git fetch origin main`（上限 120 秒）と、PR のレビュースレッドを読む `gh api graphql` の問い合わせ 1 つ（上限 60 秒）を走らせる。この 2 つは読み取りだけで、`send --command fixpr` も送る直前に同じ読み取りをやり直す。
 

@@ -511,18 +511,29 @@ Show, in Japanese (requirements AC-17 to AC-21, AC-23):
   is null, that it could not be read (`threads_error`); and the proposal: the
   command, its agent and model, and, when it cannot be sent, its `problem`.
   When `class` is empty, show `undecided_reason` with its remedy:
-  `head_mismatch` (the PR's head moved since the view was read: show the
-  detail again), `base_not_main` (the PR is not against `main`: `/fixpr` is
-  not proposed for it), `fetch_failed` or `pr_unreadable` or `git_failed`
-  (a read failed: show the detail again, and report it when it persists), and
-  any other value as given. When the proposal's `problem` is
-  `definition_differs` (the worktree's `fixpr.md` or `runpr.md` differs from
-  `origin/main`'s: merge `main` into the branch, then show the detail again)
-  or `definition_missing` (one of them cannot be read at the head or on
-  `main`: show the detail again, and report it when it persists), say so with
-  that remedy; give `work_tree_dirty`, `threads_unreadable`,
-  `no_unresolved_threads`, `not_awaiting_review`, `no_single_pane`, `stopped`,
-  `route_unreadable`, and `pr_not_open` as the condition they name;
+  `head_mismatch` (the worktree has not caught up with the PR's head, for
+  example after a suggestion was merged on GitHub: tell the human to bring the
+  worktree to the PR's head, and that they can type `/fixpr` in the pane
+  themselves), `base_not_main` (the PR is not against `main`, so `/fixpr` cannot
+  be sent from chief: say that the human can type `/fixpr` in the pane), and
+  `fetch_failed`, `pr_unreadable`, or `git_failed` (a read failed: show the
+  detail again, and report it when it persists); show any other value as given.
+  When the proposal's `problem` is `definition_differs` or `definition_missing`
+  (the `fixpr.md` or `runpr.md` of the PR's head differs from, or cannot be
+  read against, the one on `main`), never suggest typing `/fixpr` in the pane
+  (a branch's `fixpr.md` may lack the guard), and split by what the human finds
+  in the PR's diff: if the PR changes neither file, tell the human to merge
+  `main` into the branch (a `definition_missing` that persists after that may
+  be an unreadable path: the human checks the path and the git state); if the
+  PR changes `fixpr.md` or `runpr.md`, `main` does not help: `/fixpr` cannot be
+  sent from chief for this PR, and the human fixes its findings with `/runpr`
+  after reading that diff; if the PR deletes either file, neither `/runpr` nor
+  `/fixpr` runs, and the human handles the findings. Give `work_tree_dirty`,
+  `threads_unreadable`, `no_unresolved_threads`, `not_awaiting_review`,
+  `no_single_pane`, `stopped`, `route_unreadable`, and `pr_not_open` as the
+  condition they name. When `proposal.conversation_lost` is false because the
+  pane's transcript could not be read, the pane's conversation may still be
+  lost by the `/clear`;
 - `レビュー省略可` when `review_skippable` is true, with the note that whether
   to send `/runpr` is still the human's choice;
 - for each item the tool could not get (`view_error`, `checks_error`,
