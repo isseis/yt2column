@@ -134,8 +134,8 @@
 -   [x] ステップ 1-4: AC-06・AC-07・AC-09 の一時スクリプト
 -   [x] ステップ 1-5: グリーンゲートと記録
 -   [x] PR を作成した: https://github.com/isseis/yt2column/pull/1302
--   [ ] PR がマージされた
--   [ ] 次のブランチへ切り替えた
+-   [x] PR がマージされた
+-   [-] 次のブランチへ切り替えた
 
 ## 7. 受け入れ基準の検証 (Acceptance Criteria Verification)
 
@@ -190,4 +190,4 @@ OK: both guards use internal/sentineltestutil and import neither go/ast nor go/p
 ## 変更履歴
 
 - 2026-12-03 承認（isseis、#1300）
-- 2026-12-03 セッション中の再承認：AC-06 の差分の確かめに、ガードのファイル全体の比較を加える（isseis、#未記入）
+- 2026-12-03 セッション中の再承認：AC-06 の差分の確かめに、ガードのファイル全体の比較を加える（isseis、#1302）
