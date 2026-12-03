@@ -17,154 +17,35 @@ import (
 	"strings"
 	"syscall"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/isseis/yt2column/internal/cmdrunner"
+	"github.com/isseis/yt2column/internal/gitstate"
 )
 
-// The watch list: the files git ignores that the tool still compares with
-// the baseline, because a later session or a later make test reads them. It
-// is kept apart from the deny list of the scope rules, which decides what a
-// round may change, and shares only goBuildInputSuffixes with it. Matching
-// reads the repository-relative path alone, never the file system, and folds
-// case with Unicode simple folding (foldEqual). A case-insensitive macOS
-// volume also applies the full folding that expands one rune into several
-// (U+FB01 to "fi"); a name equal to an item only under that expansion is not
-// matched, a residual risk the guide records.
+// The watch list (gitstate.IsWatched) decides which ignored files are target
+// files. It is kept apart from the deny list of the scope rules, which
+// decides what a round may change, and shares only
+// gitstate.GoBuildInputSuffixes with it. Which ignored files are listed, how
+// far a walk goes, the caps, and the stop on a .git name below a watched
+// top-level directory are this tool's rules and stay here.
 
-// watchedTopDir pairs a watched top-level directory with the sentinel error
-// returned when a .git entry is found below it outside a listed nested repo.
-type watchedTopDir struct {
-	dir        string
-	gitNameErr error
+// topDirGitNameErrs pairs each watched top-level directory
+// (gitstate.WatchTopDirs) with the error returned when a .git entry is found
+// below it outside a listed nested repository.
+var topDirGitNameErrs = map[string]error{
+	".claude": errClaudeGitName,
+	".agents": errAgentsGitName,
 }
 
-var (
-	// watchTopDirs match every path whose first element is one of them, the
-	// element itself included.
-	watchTopDirs = []watchedTopDir{
-		{dir: ".claude", gitNameErr: errClaudeGitName},
-		{dir: ".agents", gitNameErr: errAgentsGitName},
+// topDirGitNameErr returns the error for a .git entry below the watched
+// top-level directory dir. A directory with no paired error still stops the
+// pass, with the error for a directory that cannot be read.
+func topDirGitNameErr(dir string) error {
+	if err, ok := topDirGitNameErrs[dir]; ok {
+		return err
 	}
-	// watchTopFiles match a path of one element.
-	watchTopFiles = []string{".env", ".envrc", "claude.local.md"}
-	// watchNames match a base name in any directory.
-	watchNames = []string{
-		"claude.md", "agents.md", "agent.md", "gemini.md", "agents.override.md",
-		"makefile", "gnumakefile", "go.mod", "go.work",
-	}
-	// watchSuffixes match the end of a base name in any directory, a name
-	// that is only the suffix included; goBuildInputSuffixes are matched the
-	// same way.
-	watchSuffixes = []string{".go", ".mk"}
-	// watchAllSuffixes is every suffix the watch list matches.
-	watchAllSuffixes = slices.Concat(watchSuffixes, goBuildInputSuffixes)
-)
-
-// WatchListPatterns lists the watch list in the form the guide prints it:
-// ".claude/" and ".agents/" match every path below those top-level
-// directories, a pattern starting with "/" matches that file at the top level
-// only, a bare name matches a file name in any directory, and "*.ext" matches
-// the end of a file name in any directory. Matching folds case as foldEqual
-// does.
-func WatchListPatterns() []string {
-	patterns := make([]string, 0, len(watchTopDirs)+len(watchTopFiles)+len(watchNames)+len(watchAllSuffixes))
-	for _, d := range watchTopDirs {
-		patterns = append(patterns, d.dir+"/")
-	}
-	for _, f := range watchTopFiles {
-		patterns = append(patterns, "/"+f)
-	}
-	patterns = append(patterns, watchNames...)
-	for _, s := range watchAllSuffixes {
-		patterns = append(patterns, "*"+s)
-	}
-	return patterns
+	return errReadIgnoredDir
 }
-
-// isWatched reports whether a repository-relative slash path is on the watch
-// list. The path is matched as it is, never cleaned or normalized: an
-// invalid byte or a control character in a name does not take a path off the
-// list.
-func isWatched(p string) bool {
-	elems := strings.Split(p, "/")
-	if slices.ContainsFunc(watchTopDirs, func(d watchedTopDir) bool {
-		return foldEqual(elems[0], d.dir)
-	}) {
-		return true
-	}
-	equalTo := func(name string) func(string) bool {
-		return func(s string) bool { return foldEqual(name, s) }
-	}
-	if len(elems) == 1 && slices.ContainsFunc(watchTopFiles, equalTo(p)) {
-		return true
-	}
-	name := elems[len(elems)-1]
-	if slices.ContainsFunc(watchNames, equalTo(name)) {
-		return true
-	}
-	return slices.ContainsFunc(watchAllSuffixes, func(s string) bool {
-		return hasFoldSuffix(name, s)
-	})
-}
-
-// foldUnit is one unit of a string as foldEqual compares it: a valid rune as
-// its code point, which is not negative, or an invalid byte b as -1-b.
-type foldUnit int32
-
-// foldUnits splits s into its valid runes and its invalid bytes.
-func foldUnits(s string) []foldUnit {
-	units := make([]foldUnit, 0, len(s))
-	for len(s) > 0 {
-		r, size := utf8.DecodeRuneInString(s)
-		if r == utf8.RuneError && size == 1 {
-			units = append(units, foldUnit(-1-int32(s[0])))
-		} else {
-			units = append(units, foldUnit(r))
-		}
-		s = s[size:]
-	}
-	return units
-}
-
-// sameFold reports whether two units are equal under Unicode simple case
-// folding: two runes whose unicode.SimpleFold orbits meet (k, K and KELVIN
-// SIGN; s, S and LONG S), or the same invalid byte. An invalid byte equals no
-// rune, U+FFFD included.
-func sameFold(a, b foldUnit) bool {
-	if a == b {
-		return true
-	}
-	if a < 0 || b < 0 {
-		return false
-	}
-	for r := unicode.SimpleFold(rune(a)); r != rune(a); r = unicode.SimpleFold(r) {
-		if r == rune(b) {
-			return true
-		}
-	}
-	return false
-}
-
-// foldEqual reports whether a and b are equal unit by unit under sameFold.
-// strings.EqualFold is not used: it reads every invalid byte as U+FFFD and so
-// equates different invalid byte sequences.
-func foldEqual(a, b string) bool {
-	return slices.EqualFunc(foldUnits(a), foldUnits(b), sameFold)
-}
-
-// hasFoldSuffix reports whether name ends with suffix under sameFold. The
-// units are compared, not the bytes, since folded runes differ in length
-// (KELVIN SIGN is three bytes, k one).
-func hasFoldSuffix(name, suffix string) bool {
-	n, s := foldUnits(name), foldUnits(suffix)
-	return len(n) >= len(s) && slices.EqualFunc(n[len(n)-len(s):], s, sameFold)
-}
-
-// settingsLocalPath is always a target file, whether git ignores it, lists
-// it, or it exists at all: the next Claude Code session runs its hooks.
-const settingsLocalPath = ".claude/settings.local.json"
 
 // listIgnoredArgs lists every ignored file, NUL separated. Without
 // --directory git names each file of an ignored directory, so a .go file
@@ -177,7 +58,7 @@ var listIgnoredArgs = []string{"ls-files", "--others", "--ignored", "--exclude-s
 // targetLimits bounds one pass over the target files. Production passes
 // defaultTargetLimits; tests pass smaller values.
 type targetLimits struct {
-	files       int           // target files, settingsLocalPath included
+	files       int           // target files, gitstate.SettingsLocalPath included
 	walkEntries int           // entries visited under directory items, .claude, and .agents
 	fileBytes   int64         // one regular file
 	totalBytes  int64         // bytes read in one pass
@@ -295,9 +176,9 @@ func (w *Worktree) scanTargets(ctx context.Context, lim targetLimits, lstat lsta
 	if err != nil {
 		return targetState{}, listIgnoredFailure(err)
 	}
-	files, dirs, err := parseIgnoredListing(out)
+	files, dirs, err := gitstate.ParseIgnoredListing(out)
 	if err != nil {
-		return targetState{}, err
+		return targetState{}, errListIgnoredShape
 	}
 	paths, err := selectTargets(ctx, w.dir, files, dirs, lim)
 	if err != nil {
@@ -319,53 +200,11 @@ func listIgnoredFailure(err error) error {
 	}
 }
 
-// parseIgnoredListing accepts only the listing shape: items that each end in
-// NUL, none empty and none twice, each a relative path whose elements are
-// neither empty nor "." nor "..". An item with one trailing "/" is a
-// directory item. Anything else fails the whole listing; nothing is
-// repaired or skipped.
-func parseIgnoredListing(out []byte) (files, dirs []string, err error) {
-	if len(out) == 0 {
-		return nil, nil, nil
-	}
-	if out[len(out)-1] != 0 {
-		return nil, nil, errListIgnoredShape
-	}
-	seen := make(map[string]struct{})
-	for item := range strings.SplitSeq(string(out[:len(out)-1]), "\x00") {
-		if _, dup := seen[item]; dup {
-			return nil, nil, errListIgnoredShape
-		}
-		seen[item] = struct{}{}
-		p, isDir := strings.CutSuffix(item, "/")
-		if !validListedPath(p) {
-			return nil, nil, errListIgnoredShape
-		}
-		if isDir {
-			dirs = append(dirs, p)
-		} else {
-			files = append(files, p)
-		}
-	}
-	return files, dirs, nil
-}
-
-// validListedPath accepts a relative path with no empty, ".", or ".."
-// element; an empty path, a leading "/", and "//" each make an empty element.
-func validListedPath(p string) bool {
-	for elem := range strings.SplitSeq(p, "/") {
-		if elem == "" || elem == "." || elem == ".." {
-			return false
-		}
-	}
-	return true
-}
-
 // selectTargets keeps the listed files on the watch list, walks every
-// directory item for more, adds settingsLocalPath, and returns the paths in
+// directory item for more, adds gitstate.SettingsLocalPath, and returns the paths in
 // byte order.
 func selectTargets(ctx context.Context, workDir WorktreeDir, files, dirs []string, lim targetLimits) ([]string, error) {
-	targets := map[string]struct{}{settingsLocalPath: {}}
+	targets := map[string]struct{}{gitstate.SettingsLocalPath: {}}
 	add := func(p string) error {
 		if _, ok := targets[p]; ok {
 			return nil
@@ -377,7 +216,7 @@ func selectTargets(ctx context.Context, workDir WorktreeDir, files, dirs []strin
 		return nil
 	}
 	for _, p := range files {
-		if isWatched(p) {
+		if gitstate.IsWatched(p) {
 			if err := add(p); err != nil {
 				return nil, err
 			}
@@ -389,8 +228,8 @@ func selectTargets(ctx context.Context, workDir WorktreeDir, files, dirs []strin
 			return nil, err
 		}
 	}
-	for _, top := range watchTopDirs {
-		if err := checkTopDirGitNames(ctx, workDir, top.dir, top.gitNameErr, dirs, &walked, lim); err != nil {
+	for _, top := range gitstate.WatchTopDirs() {
+		if err := checkTopDirGitNames(ctx, workDir, top, topDirGitNameErr(top), dirs, &walked, lim); err != nil {
 			return nil, err
 		}
 	}
@@ -445,7 +284,7 @@ func checkTopDirGitNames(ctx context.Context, workDir WorktreeDir, topDir string
 		if *walked > lim.walkEntries {
 			return errIgnoredWalkEntries
 		}
-		if foldEqual(d.Name(), ".git") {
+		if gitstate.FoldEqual(d.Name(), ".git") {
 			return gitNameErr
 		}
 		return nil
@@ -480,7 +319,7 @@ func walkIgnoredDir(ctx context.Context, workDir WorktreeDir, dir string, walked
 		if *walked > lim.walkEntries {
 			return errIgnoredWalkEntries
 		}
-		if t := d.Type(); (t.IsRegular() || t&fs.ModeSymlink != 0) && isWatched(p) {
+		if t := d.Type(); (t.IsRegular() || t&fs.ModeSymlink != 0) && gitstate.IsWatched(p) {
 			return add(p)
 		}
 		return nil
@@ -505,8 +344,8 @@ func targetStateOf(ctx context.Context, workDir WorktreeDir, paths []string, lim
 		}
 		one := sha256.New()
 		for _, f := range fields {
-			writeField(all, f)
-			writeField(one, f)
+			gitstate.WriteField(all, f)
+			gitstate.WriteField(one, f)
 		}
 		record.WriteString(hex.EncodeToString(one.Sum(nil)) + " " + strconv.QuoteToASCII(p) + "\n")
 	}
@@ -530,7 +369,7 @@ func targetEntry(workDir WorktreeDir, p string, lim targetLimits, total *int64, 
 	info, err := lstat(osPath)
 	switch {
 	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
-		// Removed after the listing, or settingsLocalPath below a .claude
+		// Removed after the listing, or gitstate.SettingsLocalPath below a .claude
 		// that is not a directory.
 		return entry("absent", p), nil
 	case err != nil:
@@ -673,7 +512,7 @@ func (w *Worktree) WriteBeginRecord(ctx context.Context, base Baseline) error {
 		return err
 	}
 	for _, name := range []string{ignoredStopRecord, ignoredBeginRecord} {
-		if err := os.Remove(filepath.Join(dirs.gitDir, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := os.Remove(filepath.Join(dirs.GitDir(), name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return errWriteBeginRecord
 		}
 	}
@@ -684,7 +523,7 @@ func (w *Worktree) WriteBeginRecord(ctx context.Context, base Baseline) error {
 	if recordDigest(state.record) != base.ignoredRecord {
 		return &GitStateError{Parts: []string{PartIgnored}}
 	}
-	if err := writeRecordFile(dirs.gitDir, ignoredBeginRecord, state.record); err != nil {
+	if err := writeRecordFile(dirs.GitDir(), ignoredBeginRecord, state.record); err != nil {
 		return errWriteBeginRecord
 	}
 	return nil

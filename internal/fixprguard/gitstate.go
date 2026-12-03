@@ -14,10 +14,10 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/isseis/yt2column/internal/cmdrunner"
+	"github.com/isseis/yt2column/internal/gitstate"
 )
 
 const (
@@ -39,9 +39,6 @@ const (
 	// sha1OIDLength and sha256OIDLength are the hex lengths of a git object ID.
 	sha1OIDLength   = 40
 	sha256OIDLength = 64
-	// maxGitFileBytes bounds the .git file and the commondir file read while
-	// locating the git directories.
-	maxGitFileBytes = 4096
 	// defaultRemote is the push remote when no configuration names one.
 	defaultRemote = "origin"
 	// headsPrefix is the namespace of branch refs.
@@ -110,7 +107,7 @@ func ParseBaseline(s string) (Baseline, error) {
 		return Baseline{}, fmt.Errorf("%w: baseline shape", ErrInvalidInput)
 	}
 	b := newBaseline(parts[1], parts[2], parts[3], parts[4], parts[5], parts[6], parts[7], parts[8], parts[9])
-	if !validOID(b.head) || (b.remoteOID != noRemoteBranch && !validOID(b.remoteOID)) {
+	if !gitstate.ValidObjectID(b.head) || (b.remoteOID != noRemoteBranch && !gitstate.ValidObjectID(b.remoteOID)) {
 		return Baseline{}, fmt.Errorf("%w: baseline object ID", ErrInvalidInput)
 	}
 	for _, d := range []string{b.branch, b.hooks, b.config, b.configList, b.info, b.ignored, b.ignoredRecord} {
@@ -135,11 +132,6 @@ func (b Baseline) String() string {
 func (b Baseline) MarshalText() ([]byte, error) { return []byte(b.String()), nil }
 
 func (b Baseline) usable() bool { return b.head != "" }
-
-// validOID accepts a lowercase hex SHA-1 or SHA-256 object ID.
-func validOID(s string) bool {
-	return validHex(s, sha1OIDLength) || validHex(s, sha256OIDLength)
-}
 
 func validHex(s string, n int) bool {
 	if len(s) != n {
@@ -174,77 +166,53 @@ func (e *GitStateError) Error() string {
 // Unwrap returns ErrGitStateChanged.
 func (e *GitStateError) Unwrap() error { return ErrGitStateChanged }
 
-// gitDirs are the per-worktree git directory and the common one. They are
-// the same unless a commondir file names another.
-type gitDirs struct {
-	gitDir    string
-	commonDir string
+// locateGitDirs finds the git directories from the files alone, without
+// running git (gitstate.Locate). dir must be the top of the work tree. A
+// failure names the rule only, in the words fixprguard has always printed.
+func locateGitDirs(dir WorktreeDir) (gitstate.Dirs, error) {
+	dirs, err := dir.locate()
+	if err == nil {
+		return dirs, nil
+	}
+	rule := "locate the git directories"
+	if le, ok := errors.AsType[*gitstate.LocateError](err); ok {
+		rule = locateRule(le.Reason)
+	}
+	return gitstate.Dirs{}, fmt.Errorf("%w: %s", ErrInvalidInput, rule)
 }
 
-// locateGitDirs finds the git directories from the files alone, without
-// running git: a .git directory in dir, or a .git file naming a linked
-// worktree's directory; in either case a commondir file in it names the shared
-// directory, as git reads it. dir must be the top of the work tree. A failure
-// names the rule only.
-func locateGitDirs(dir WorktreeDir) (gitDirs, error) {
-	gitPath := dir.joinName(".git")
-	info, err := os.Lstat(gitPath)
-	if err != nil {
-		return gitDirs{}, fmt.Errorf("%w: not at the top of a work tree", ErrInvalidInput)
-	}
-	gitDir := gitPath
-	switch {
-	case info.IsDir():
-	case info.Mode().IsRegular():
-		content, err := readSmallFile(gitPath)
-		if err != nil {
-			return gitDirs{}, fmt.Errorf("%w: read .git file", ErrInvalidInput)
-		}
-		target, ok := strings.CutPrefix(strings.TrimSuffix(content, "\n"), "gitdir: ")
-		if !ok || target == "" || strings.ContainsAny(target, "\n\x00") {
-			return gitDirs{}, fmt.Errorf("%w: .git file shape", ErrInvalidInput)
-		}
-		gitDir = dir.resolveLocation(target)
+// locateRule names a failed rule of gitstate.Locate. A reason it does not
+// know still fails, with the general rule name.
+func locateRule(r gitstate.LocateReason) string {
+	switch r {
+	case gitstate.LocateNotTop:
+		return "not at the top of a work tree"
+	case gitstate.LocateReadGitFile:
+		return "read .git file"
+	case gitstate.LocateGitFileShape:
+		return ".git file shape"
+	case gitstate.LocateGitNotDirOrFile:
+		return ".git is not a directory or a file"
+	case gitstate.LocateReadCommondir:
+		return "read commondir file"
+	case gitstate.LocateCommondirShape:
+		return "commondir file shape"
 	default:
-		return gitDirs{}, fmt.Errorf("%w: .git is not a directory or a file", ErrInvalidInput)
+		return "locate the git directories"
 	}
-	dirs := gitDirs{gitDir: gitDir, commonDir: gitDir}
-	common, err := readSmallFile(filepath.Join(gitDir, "commondir"))
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-	case err != nil:
-		return gitDirs{}, fmt.Errorf("%w: read commondir file", ErrInvalidInput)
-	default:
-		common = strings.TrimSuffix(common, "\n")
-		if common == "" || strings.ContainsAny(common, "\n\x00") {
-			return gitDirs{}, fmt.Errorf("%w: commondir file shape", ErrInvalidInput)
-		}
-		if !filepath.IsAbs(common) {
-			common = filepath.Join(gitDir, common)
-		}
-		dirs.commonDir = common
-	}
-	return dirs, nil
 }
 
 // openRegular opens name for reading without blocking and fails unless the
 // opened file is a regular file, so a FIFO swapped in after an lstat cannot
-// hang the tool. follow false refuses a symbolic link.
+// hang the tool (gitstate.OpenRegular). follow false refuses a symbolic link.
+// A failure to open is the OS's error; a file that is not a regular file is
+// ErrGitFailed, as fixprguard has always reported it.
 func openRegular(name string, follow bool) (*os.File, error) {
-	flags := os.O_RDONLY | syscall.O_NONBLOCK
-	if !follow {
-		flags |= syscall.O_NOFOLLOW
-	}
-	f, err := os.OpenFile(name, flags, 0) //nolint:gosec // a file of the work tree, its git directory, or a text file the caller names for posting
-	if err != nil {
-		return nil, err
-	}
-	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		_ = f.Close()
+	f, err := gitstate.OpenRegular(name, follow)
+	if errors.Is(err, gitstate.ErrNotRegular) || errors.Is(err, gitstate.ErrRead) {
 		return nil, fmt.Errorf("%w: not a regular file", ErrGitFailed)
 	}
-	return f, nil
+	return f, err
 }
 
 // OpenRegularFile opens name for reading only if it is a regular file and its
@@ -253,52 +221,11 @@ func openRegular(name string, follow bool) (*os.File, error) {
 // on.
 func OpenRegularFile(name string) (*os.File, error) { return openRegular(name, false) }
 
-// readSmallFile reads a regular file of at most maxGitFileBytes.
-func readSmallFile(name string) (string, error) {
-	f, err := openRegular(name, true)
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = f.Close() }()
-	data, err := io.ReadAll(io.LimitReader(f, maxGitFileBytes+1))
-	if err != nil {
-		return "", err
-	}
-	if len(data) > maxGitFileBytes {
-		return "", fmt.Errorf("%w: git metadata file size", ErrInvalidInput)
-	}
-	return string(data), nil
-}
-
-// gitDirsDigest covers where the git directories are and the type of the
-// repository and worktree configuration files, never their content.
-// Recording the locations means a .git or commondir file rewritten to point
-// at a copy of the repository is a config difference; recording the type
-// means a configuration file swapped for a FIFO, which could feed each git
-// that opens it different content, is one too. The values git reads from the
-// files are compared through git config --list instead.
-func gitDirsDigest(dirs gitDirs) (string, error) {
-	h := sha256.New()
-	for _, dir := range []string{dirs.gitDir, dirs.commonDir} {
-		abs, err := filepath.Abs(dir)
-		if err != nil {
-			return "", err
-		}
-		writeField(h, abs)
-	}
-	for _, name := range []string{filepath.Join(dirs.commonDir, "config"), filepath.Join(dirs.gitDir, "config.worktree")} {
-		if _, err := digestPathType(h, name); err != nil {
-			return "", err
-		}
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
-}
-
 // infoDigest covers info/exclude and info/attributes, which can hide files
 // from git status.
-func infoDigest(dirs gitDirs) (string, error) {
+func infoDigest(dirs gitstate.Dirs) (string, error) {
 	h := sha256.New()
-	for _, name := range []string{filepath.Join(dirs.commonDir, "info", "exclude"), filepath.Join(dirs.commonDir, "info", "attributes")} {
+	for _, name := range []string{filepath.Join(dirs.CommonDir(), "info", "exclude"), filepath.Join(dirs.CommonDir(), "info", "attributes")} {
 		if err := digestPath(h, name); err != nil {
 			return "", err
 		}
@@ -317,7 +244,7 @@ func hooksDigest(dir string) (string, error) {
 	info, err := os.Lstat(dir)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		writeField(h, "absent")
+		gitstate.WriteField(h, "absent")
 		return hex.EncodeToString(h.Sum(nil)), nil
 	case err != nil:
 		return "", err
@@ -326,8 +253,8 @@ func hooksDigest(dir string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		writeField(h, "link")
-		writeField(h, target)
+		gitstate.WriteField(h, "link")
+		gitstate.WriteField(h, target)
 		if root, err = filepath.EvalSymlinks(dir); err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
 				return hex.EncodeToString(h.Sum(nil)), nil
@@ -343,7 +270,7 @@ func hooksDigest(dir string) (string, error) {
 		if err != nil {
 			return err
 		}
-		writeField(h, filepath.ToSlash(rel))
+		gitstate.WriteField(h, filepath.ToSlash(rel))
 		return digestEntry(h, name, entry)
 	})
 	if err != nil {
@@ -359,18 +286,18 @@ func digestEntry(h hash.Hash, name string, entry fs.DirEntry) error {
 	if err != nil {
 		return err
 	}
-	writeField(h, info.Mode().Type().String())
-	writeField(h, strconv.FormatUint(uint64(info.Mode().Perm()), 8))
+	gitstate.WriteField(h, info.Mode().Type().String())
+	gitstate.WriteField(h, strconv.FormatUint(uint64(info.Mode().Perm()), 8))
 	if info.IsDir() {
 		return nil
 	}
 	return digestPath(h, name)
 }
 
-// digestPath writes what digestPathType writes and then the content of a
+// digestPath writes what gitstate.WriteEntryType writes and then the content of a
 // regular file.
 func digestPath(h hash.Hash, name string) error {
-	regular, err := digestPathType(h, name)
+	regular, err := gitstate.WriteEntryType(h, name)
 	if err != nil || !regular {
 		return err
 	}
@@ -378,39 +305,8 @@ func digestPath(h hash.Hash, name string) error {
 	if err != nil {
 		return err
 	}
-	writeField(h, sum)
+	gitstate.WriteField(h, sum)
 	return nil
-}
-
-// digestPathType writes a marker for a missing file, or the link target and
-// the type of a file, following a link. regular reports a regular file, whose
-// content it does not write.
-func digestPathType(h hash.Hash, name string) (regular bool, err error) {
-	info, err := os.Lstat(name)
-	if errors.Is(err, fs.ErrNotExist) {
-		writeField(h, "absent")
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	if info.Mode()&fs.ModeSymlink != 0 {
-		target, err := os.Readlink(name)
-		if err != nil {
-			return false, err
-		}
-		writeField(h, "link")
-		writeField(h, target)
-		if info, err = os.Stat(name); err != nil {
-			if errors.Is(err, fs.ErrNotExist) {
-				writeField(h, "dangling")
-				return false, nil
-			}
-			return false, err
-		}
-	}
-	writeField(h, info.Mode().Type().String())
-	return info.Mode().IsRegular(), nil
 }
 
 // fileSHA256 hashes a file's content, following a link.
@@ -430,7 +326,7 @@ func fileSHA256(name string) (string, error) {
 func digestString(fields ...string) string {
 	h := sha256.New()
 	for _, f := range fields {
-		writeField(h, f)
+		gitstate.WriteField(h, f)
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
@@ -498,8 +394,8 @@ func (w *Worktree) gitConfig(ctx context.Context, key string) (value string, ok 
 
 // fileDigests computes the git directories and info digests from the files
 // alone. A failure names the rule only, never a path.
-func fileDigests(dirs gitDirs) (config, info string, err error) {
-	if config, err = gitDirsDigest(dirs); err != nil {
+func fileDigests(dirs gitstate.Dirs) (config, info string, err error) {
+	if config, err = gitstate.LocationsDigest(dirs); err != nil {
 		return "", "", fmt.Errorf("%w: read config", ErrGitFailed)
 	}
 	if info, err = infoDigest(dirs); err != nil {
@@ -626,7 +522,7 @@ func (w *Worktree) CheckState(ctx context.Context, base Baseline) error {
 		// The stop is the same whether or not the record is written: it only
 		// helps the user find what changed, and the next inspect writes it
 		// again.
-		_ = writeRecordFile(dirs.gitDir, ignoredStopRecord, state.record)
+		_ = writeRecordFile(dirs.GitDir(), ignoredStopRecord, state.record)
 		return &GitStateError{Parts: []string{PartIgnored}}
 	}
 	return nil
@@ -640,7 +536,7 @@ func (w *Worktree) headState(ctx context.Context) (oid, branch string, err error
 		return "", "", err
 	}
 	oid = strings.TrimSuffix(string(out), "\n")
-	if !validOID(oid) {
+	if !gitstate.ValidObjectID(oid) {
 		return "", "", fmt.Errorf("%w: rev-parse output", ErrGitFailed)
 	}
 	out, err = w.gitRaw(ctx, "symbolic-ref", "-q", "HEAD")
@@ -673,12 +569,12 @@ func (w *Worktree) commitObject(ctx context.Context, oid string) (tree string, p
 		key, value, _ := strings.Cut(strings.TrimSuffix(line, "\n"), " ")
 		switch key {
 		case "tree":
-			if tree != "" || !validOID(value) {
+			if tree != "" || !gitstate.ValidObjectID(value) {
 				return "", nil, "", fmt.Errorf("%w: commit object", ErrGitFailed)
 			}
 			tree = value
 		case "parent":
-			if !validOID(value) {
+			if !gitstate.ValidObjectID(value) {
 				return "", nil, "", fmt.Errorf("%w: commit object", ErrGitFailed)
 			}
 			parents = append(parents, value)
@@ -737,7 +633,7 @@ func (w *Worktree) remoteOID(ctx context.Context, target pushTarget) (string, er
 		if !ok || name != ref {
 			continue
 		}
-		if oid != noRemoteBranch || !validOID(got) {
+		if oid != noRemoteBranch || !gitstate.ValidObjectID(got) {
 			return "", fmt.Errorf("%w: ls-remote output", ErrGitFailed)
 		}
 		oid = got

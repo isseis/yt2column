@@ -349,7 +349,8 @@ type Dirs struct{ /* unexported fields */ }
 // Locate finds the git directories of the work tree whose top is top.
 func Locate(top string) (Dirs, error)
 
-// GitDir and CommonDir return the absolute locations.
+// GitDir and CommonDir return the locations as Locate joined them with
+// top: absolute when top is absolute, relative when top is ".".
 func (d Dirs) GitDir() string
 func (d Dirs) CommonDir() string
 

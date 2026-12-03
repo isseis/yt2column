@@ -5,11 +5,14 @@ package fixprguard
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -663,5 +666,141 @@ func TestCommitObjectMessage(t *testing.T) {
 	}
 	if got != message {
 		t.Errorf("message = %q, want %q", got, message)
+	}
+}
+
+// TestLocateGitDirsErrorText: each rule gitstate.Locate breaks keeps the
+// text fixprguard printed before the rules moved there. The text is compared
+// whole because it is what a stop prints (the error chain is the stop's
+// detail), so the wording is the observable behavior that must not change.
+func TestLocateGitDirsErrorText(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		setup func(t *testing.T, top string)
+		want  string
+	}{
+		{"no_git", func(*testing.T, string) {}, "not at the top of a work tree"},
+		{"git_file_too_large", func(t *testing.T, top string) {
+			appendFile(t, filepath.Join(top, ".git"), "gitdir: /x"+strings.Repeat("x", 4096))
+		}, "read .git file"},
+		{"git_file_without_prefix", func(t *testing.T, top string) {
+			appendFile(t, filepath.Join(top, ".git"), "gitdir:/x\n")
+		}, ".git file shape"},
+		{"git_is_a_fifo", func(t *testing.T, top string) {
+			mkfifo(t, filepath.Join(top, ".git"))
+		}, ".git is not a directory or a file"},
+		{"commondir_is_a_directory", func(t *testing.T, top string) {
+			mkdir(t, filepath.Join(top, ".git", "commondir"))
+		}, "read commondir file"},
+		{"commondir_empty", func(t *testing.T, top string) {
+			appendFile(t, filepath.Join(top, ".git", "commondir"), "\n")
+		}, "commondir file shape"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			top := t.TempDir()
+			tc.setup(t, top)
+			_, err := locateGitDirs(mustWorktreeDir(t, top))
+			if !errors.Is(err, ErrInvalidInput) {
+				t.Fatalf("locateGitDirs = %v, want ErrInvalidInput", err)
+			}
+			if got, want := err.Error(), ErrInvalidInput.Error()+": "+tc.want; got != want {
+				t.Errorf("error = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// TestOpenRegularErrors: a file that is not a regular file once opened is
+// ErrGitFailed with the text fixprguard printed before the open moved to
+// gitstate; a failure to open stays the OS's error. The text is compared
+// whole for the reason TestLocateGitDirsErrorText gives.
+func TestOpenRegularErrors(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	mkdir(t, filepath.Join(dir, "sub"))
+	appendFile(t, filepath.Join(dir, "file"), "x")
+	symlink(t, "file", filepath.Join(dir, "link"))
+	_, err := openRegular(filepath.Join(dir, "sub"), true)
+	if !errors.Is(err, ErrGitFailed) || err.Error() != ErrGitFailed.Error()+": not a regular file" {
+		t.Errorf("openRegular(directory) = %v, want ErrGitFailed: not a regular file", err)
+	}
+	for _, tc := range []struct {
+		name   string
+		follow bool
+		want   error
+	}{
+		{"missing", true, os.ErrNotExist},
+		{"link", false, syscall.ELOOP},
+	} {
+		_, err := openRegular(filepath.Join(dir, tc.name), tc.follow)
+		if !errors.Is(err, tc.want) || errors.Is(err, ErrGitFailed) {
+			t.Errorf("openRegular(%s) = %v, want the OS's %v", tc.name, err, tc.want)
+		}
+	}
+}
+
+// TestConfigDigestKeepsItsRule: the config part's record of where the git
+// directories are and of the configuration file types is the value fixprguard
+// computed before the record moved to gitstate (commit e6b95b98), so a
+// baseline taken by either compares equal. The expected value is built here,
+// field by field, from that rule: each field quoted and ended by a newline;
+// the absolute git directory and common directory; then, for the common
+// directory's config and the git directory's config.worktree in turn,
+// "absent", or the type, after "link" and the link text for a link.
+func TestConfigDigestKeepsItsRule(t *testing.T) {
+	t.Parallel()
+	const regularType = "----------"
+	for _, tc := range []struct {
+		name string
+		// setup builds the work tree under root and returns its top, the git
+		// directory, and the common directory.
+		setup func(t *testing.T, root string) (top, gitDir, commonDir string)
+		// fields are the fields after the two directories.
+		fields []string
+	}{
+		{
+			name: "regular_config_no_worktree_config",
+			setup: func(t *testing.T, root string) (string, string, string) {
+				appendFile(t, filepath.Join(root, "w", ".git", "config"), "[core]\n")
+				return filepath.Join(root, "w"), filepath.Join(root, "w", ".git"), filepath.Join(root, "w", ".git")
+			},
+			fields: []string{regularType, "absent"},
+		},
+		{
+			name: "linked_link_config_regular_worktree_config",
+			setup: func(t *testing.T, root string) (string, string, string) {
+				common := filepath.Join(root, "main", ".git")
+				gitDir := filepath.Join(common, "worktrees", "w")
+				appendFile(t, filepath.Join(common, "real-config"), "[core]\n")
+				symlink(t, "real-config", filepath.Join(common, "config"))
+				appendFile(t, filepath.Join(gitDir, "config.worktree"), "[core]\n")
+				appendFile(t, filepath.Join(gitDir, "commondir"), "../..\n")
+				appendFile(t, filepath.Join(root, "w", ".git"), "gitdir: "+gitDir+"\n")
+				return filepath.Join(root, "w"), gitDir, common
+			},
+			fields: []string{"link", "real-config", regularType, regularType},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			top, gitDir, commonDir := tc.setup(t, t.TempDir())
+			dirs, err := locateGitDirs(mustWorktreeDir(t, top))
+			if err != nil {
+				t.Fatalf("locateGitDirs = %v", err)
+			}
+			config, _, err := fileDigests(dirs)
+			if err != nil {
+				t.Fatalf("fileDigests = %v", err)
+			}
+			h := sha256.New()
+			for _, f := range append([]string{gitDir, commonDir}, tc.fields...) {
+				_, _ = h.Write([]byte(strconv.Quote(f) + "\n"))
+			}
+			if want := hex.EncodeToString(h.Sum(nil)); config != want {
+				t.Errorf("config digest = %s, want %s", config, want)
+			}
+		})
 	}
 }

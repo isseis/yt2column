@@ -6,10 +6,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"hash"
 	"strconv"
 	"strings"
 
+	"github.com/isseis/yt2column/internal/gitstate"
 	"github.com/isseis/yt2column/internal/strictjson"
 )
 
@@ -409,28 +409,23 @@ func validCommentURL(s string) bool {
 // threads share an encoding. Adding, editing or deleting a comment changes it.
 func fingerprint(t thread) Fingerprint {
 	h := sha256.New()
-	writeField(h, t.id)
+	gitstate.WriteField(h, t.id)
 	for _, c := range t.comments {
-		writeField(h, strconv.FormatInt(c.databaseID, 10))
-		writeField(h, strconv.FormatBool(c.authorPresent))
-		writeField(h, c.kindRaw)
-		writeField(h, c.loginRaw)
-		writeField(h, c.createdAt)
-		writeField(h, c.updatedAt)
+		gitstate.WriteField(h, strconv.FormatInt(c.databaseID, 10))
+		gitstate.WriteField(h, strconv.FormatBool(c.authorPresent))
+		gitstate.WriteField(h, c.kindRaw)
+		gitstate.WriteField(h, c.loginRaw)
+		gitstate.WriteField(h, c.createdAt)
+		gitstate.WriteField(h, c.updatedAt)
 		if c.lastEditedAt == nil {
-			writeField(h, "null")
+			gitstate.WriteField(h, "null")
 		} else {
-			writeField(h, strconv.Quote(*c.lastEditedAt))
+			gitstate.WriteField(h, strconv.Quote(*c.lastEditedAt))
 		}
 	}
-	writeField(h, strconv.Itoa(len(t.comments)))
-	writeField(h, strconv.FormatBool(t.moreComments))
+	gitstate.WriteField(h, strconv.Itoa(len(t.comments)))
+	gitstate.WriteField(h, strconv.FormatBool(t.moreComments))
 	return Fingerprint(hex.EncodeToString(h.Sum(nil)))
-}
-
-func writeField(h hash.Hash, s string) {
-	_, _ = h.Write([]byte(strconv.Quote(s)))
-	_, _ = h.Write([]byte{'\n'})
 }
 
 // rejected reports a response that failed the strict check; rule names the

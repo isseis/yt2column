@@ -20,13 +20,14 @@ import (
 	"time"
 
 	"github.com/isseis/yt2column/internal/cmdrunner"
-	"github.com/isseis/yt2column/internal/cmdrunner/testutil"
+	cmdrunnertestutil "github.com/isseis/yt2column/internal/cmdrunner/testutil"
 	"github.com/isseis/yt2column/internal/fixprguard/fixprguardtest"
+	"github.com/isseis/yt2column/internal/gitstate"
 )
 
 // TestIsWatched: the rows come from the watch list table and the examples of
 // the requirements, written out here rather than built from the data in
-// ignored.go, so removing an item from the data fails its row. Every item of
+// internal/gitstate/watch.go, so removing an item from the data fails its row. Every item of
 // the table has a row.
 func TestIsWatched(t *testing.T) {
 	t.Parallel()
@@ -117,16 +118,16 @@ func TestIsWatched(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			if got := isWatched(tt.path); got != tt.want {
-				t.Errorf("isWatched(%q) = %v, want %v", tt.path, got, tt.want)
+			if got := gitstate.IsWatched(tt.path); got != tt.want {
+				t.Errorf("IsWatched(%q) = %v, want %v", tt.path, got, tt.want)
 			}
 		})
 	}
 }
 
-// TestFoldEqual: foldEqual equates an invalid byte only with the same byte.
-// No watch list item contains U+FFFD or an invalid byte, so isWatched cannot
-// show this; the rows check foldEqual itself, which an item added to the list
+// TestFoldEqual: FoldEqual equates an invalid byte only with the same byte.
+// No watch list item contains U+FFFD or an invalid byte, so IsWatched cannot
+// show this; the rows check FoldEqual itself, which an item added to the list
 // later would rely on. Reading every invalid byte as U+FFFD, as
 // strings.EqualFold does, would equate the first pair and the last.
 func TestFoldEqual(t *testing.T) {
@@ -143,42 +144,42 @@ func TestFoldEqual(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			if got := foldEqual(tt.a, tt.b); got != tt.want {
-				t.Errorf("foldEqual(%q, %q) = %v, want %v", tt.a, tt.b, got, tt.want)
+			if got := gitstate.FoldEqual(tt.a, tt.b); got != tt.want {
+				t.Errorf("FoldEqual(%q, %q) = %v, want %v", tt.a, tt.b, got, tt.want)
 			}
 		})
 	}
 }
 
 // TestWatchListPatternsMatch: every pattern the guide prints names paths
-// isWatched matches, and the list has the 33 items of the requirements table
+// IsWatched matches, and the list has the 33 items of the requirements table
 // (2 directories, 3 top-level files, 9 names, 2 suffixes, 17 Go build inputs).
 func TestWatchListPatternsMatch(t *testing.T) {
 	t.Parallel()
-	patterns := WatchListPatterns()
+	patterns := gitstate.WatchListPatterns()
 	if len(patterns) != 33 {
 		t.Errorf("WatchListPatterns() has %d items, want 33: %q", len(patterns), patterns)
 	}
 	for _, pattern := range patterns {
-		if p := watchSamplePath(pattern); !isWatched(p) {
+		if p := watchSamplePath(pattern); !gitstate.IsWatched(p) {
 			t.Errorf("WatchListPatterns lists %q, but %q is not watched", pattern, p)
 		}
 		// A leading or trailing "/" marks an item that matches at the top
 		// level only, so the same path one directory down must not match.
 		if strings.HasPrefix(pattern, "/") || strings.HasSuffix(pattern, "/") {
-			if p := "a/" + watchSamplePath(pattern); isWatched(p) {
+			if p := "a/" + watchSamplePath(pattern); gitstate.IsWatched(p) {
 				t.Errorf("WatchListPatterns lists %q as top level only, but %q is watched", pattern, p)
 			}
 		}
 		// A bare name matches the whole name, not its end, unlike "*.ext".
 		if !strings.ContainsAny(pattern, "/*") {
-			if p := "a/x" + pattern; isWatched(p) {
+			if p := "a/x" + pattern; gitstate.IsWatched(p) {
 				t.Errorf("WatchListPatterns lists %q as a name, but %q is watched", pattern, p)
 			}
 		}
 		// A leading "/" marks a file, so nothing below it matches.
 		if strings.HasPrefix(pattern, "/") {
-			if p := watchSamplePath(pattern) + "/x"; isWatched(p) {
+			if p := watchSamplePath(pattern) + "/x"; gitstate.IsWatched(p) {
 				t.Errorf("WatchListPatterns lists %q as a file, but %q below it is watched", pattern, p)
 			}
 		}
@@ -272,23 +273,23 @@ func TestParseIgnoredListing(t *testing.T) {
 		{"empty", "", nil, nil, nil},
 		{"files_and_directory", "a.go\x00build/x.go\x00build/nested/\x00", []string{"a.go", "build/x.go"}, []string{"build/nested"}, nil},
 		{"any_bytes_in_a_name", "a\nb\x00\xff.go\x00", []string{"a\nb", "\xff.go"}, nil, nil},
-		{"no_final_nul", "a.go\x00b.go", nil, nil, errListIgnoredShape},
+		{"no_final_nul", "a.go\x00b.go", nil, nil, gitstate.ErrIgnoredListing},
 		// The rows from empty_item to slash_only all reach the one check for
 		// an empty element; each is a shape the design lists.
-		{"empty_item", "a.go\x00\x00", nil, nil, errListIgnoredShape},
-		{"only_nul", "\x00", nil, nil, errListIgnoredShape},
-		{"duplicate", "a.go\x00a.go\x00", nil, nil, errListIgnoredShape},
-		{"absolute", "/a.go\x00", nil, nil, errListIgnoredShape},
-		{"empty_element", "a//b.go\x00", nil, nil, errListIgnoredShape},
-		{"dot_element", "a/./b.go\x00", nil, nil, errListIgnoredShape},
-		{"dot_dot_element", "a/../b.go\x00", nil, nil, errListIgnoredShape},
-		{"two_trailing_slashes", "build/nested//\x00", nil, nil, errListIgnoredShape},
-		{"slash_only", "/\x00", nil, nil, errListIgnoredShape},
+		{"empty_item", "a.go\x00\x00", nil, nil, gitstate.ErrIgnoredListing},
+		{"only_nul", "\x00", nil, nil, gitstate.ErrIgnoredListing},
+		{"duplicate", "a.go\x00a.go\x00", nil, nil, gitstate.ErrIgnoredListing},
+		{"absolute", "/a.go\x00", nil, nil, gitstate.ErrIgnoredListing},
+		{"empty_element", "a//b.go\x00", nil, nil, gitstate.ErrIgnoredListing},
+		{"dot_element", "a/./b.go\x00", nil, nil, gitstate.ErrIgnoredListing},
+		{"dot_dot_element", "a/../b.go\x00", nil, nil, gitstate.ErrIgnoredListing},
+		{"two_trailing_slashes", "build/nested//\x00", nil, nil, gitstate.ErrIgnoredListing},
+		{"slash_only", "/\x00", nil, nil, gitstate.ErrIgnoredListing},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			files, dirs, err := parseIgnoredListing([]byte(tt.out))
+			files, dirs, err := gitstate.ParseIgnoredListing([]byte(tt.out))
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("error = %v, want %v", err, tt.wantErr)
 			}
@@ -372,7 +373,7 @@ func TestCollectTargetsWalk(t *testing.T) {
 		}
 		// settings.local.json is in although it does not exist and git does
 		// not ignore it, and so is the link; the FIFO and readme.txt are not.
-		want := []string{settingsLocalPath, "build/nested/link.go", "build/nested/sub/y.go", "build/nested/x.go"}
+		want := []string{gitstate.SettingsLocalPath, "build/nested/link.go", "build/nested/sub/y.go", "build/nested/x.go"}
 		if got := recordPaths(t, state.record); !slices.Equal(got, want) {
 			t.Errorf("targets = %q, want %q", got, want)
 		}
@@ -382,12 +383,12 @@ func TestCollectTargetsWalk(t *testing.T) {
 		t.Parallel()
 		r := newTestRepo(t)
 		r.ignore(".claude/")
-		r.Write(settingsLocalPath, "{}\n")
+		r.Write(gitstate.SettingsLocalPath, "{}\n")
 		state, err := collect(t, r.Dir, r.Home, wideLimits())
 		if err != nil {
 			t.Fatalf("collectTargets: %v", err)
 		}
-		if got := recordPaths(t, state.record); !slices.Equal(got, []string{settingsLocalPath}) {
+		if got := recordPaths(t, state.record); !slices.Equal(got, []string{gitstate.SettingsLocalPath}) {
 			t.Errorf("targets = %q, want settings.local.json once", got)
 		}
 	})
@@ -734,7 +735,7 @@ func TestTargetEntries(t *testing.T) {
 		}},
 		{"settings_fifo", func(t *testing.T, dir string) {
 			mkdir(t, filepath.Join(dir, ".claude"))
-			mkfifo(t, filepath.Join(dir, settingsLocalPath))
+			mkfifo(t, filepath.Join(dir, gitstate.SettingsLocalPath))
 		}},
 		{"claude_is_a_file", func(t *testing.T, dir string) { writeFile(t, filepath.Join(dir, ".claude"), "not a directory") }},
 	}
@@ -743,7 +744,7 @@ func TestTargetEntries(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
 			tt.setup(t, dir)
-			if _, err := stateWithin(t, dir, "x.go", settingsLocalPath); err != nil {
+			if _, err := stateWithin(t, dir, "x.go", gitstate.SettingsLocalPath); err != nil {
 				t.Errorf("error = %v, want the file recorded", err)
 			}
 		})
@@ -993,7 +994,7 @@ func TestSelectTargetsSorted(t *testing.T) {
 	if !slices.IsSorted(got) {
 		t.Errorf("selectTargets = %q, want byte order", got)
 	}
-	want := append(slices.Clone(files), settingsLocalPath)
+	want := append(slices.Clone(files), gitstate.SettingsLocalPath)
 	slices.Sort(want)
 	if !slices.Equal(slices.Sorted(slices.Values(got)), want) {
 		t.Errorf("selectTargets = %q, want the paths %q", got, want)
@@ -1076,7 +1077,7 @@ func TestCheckStateIgnoredChanges(t *testing.T) {
 		// git does not ignore settings.local.json here, and it is still
 		// compared.
 		{name: "settings_local_not_ignored_created", after: func(_ *testing.T, r *testRepo) {
-			r.Write(settingsLocalPath, "{}")
+			r.Write(gitstate.SettingsLocalPath, "{}")
 		}, stops: true},
 		{name: "target_removed", ignore: ignored, before: func(_ *testing.T, r *testRepo) {
 			r.Write("build/x.go", "package x\n")
@@ -1126,7 +1127,7 @@ func TestCheckStateIgnoredChanges(t *testing.T) {
 		{name: "link_target_rewritten", ignore: ignored, before: func(t *testing.T, r *testRepo) {
 			r.Write("build/payload", "{}")
 			mkdir(t, filepath.Join(r.Dir, ".claude"))
-			symlink(t, "../build/payload", filepath.Join(r.Dir, settingsLocalPath))
+			symlink(t, "../build/payload", filepath.Join(r.Dir, gitstate.SettingsLocalPath))
 		}, after: func(_ *testing.T, r *testRepo) {
 			r.Write("build/payload", `{"hooks":{}}`)
 		}, stops: true},
@@ -1174,7 +1175,7 @@ func TestCheckStateIgnoredChanges(t *testing.T) {
 		r := ignoringRepo(t, ignored...)
 		base := mustBaseline(t, r.Dir, r.Home)
 		r.WriteHook("pre-commit", "exit 0\n")
-		r.Write(settingsLocalPath, "{}")
+		r.Write(gitstate.SettingsLocalPath, "{}")
 		w, router := newTestWorktree(t, r.Dir, r.Home)
 		wantStateParts(t, w.CheckState(t.Context(), base), PartHooks)
 		if slices.Contains(router.Calls, gitCommand+" ls-files") {
@@ -1223,7 +1224,7 @@ func TestBaselineIgnoredFailures(t *testing.T) {
 func TestBeginWithTargets(t *testing.T) {
 	t.Parallel()
 	r := ignoringRepo(t, ".claude/", ".envrc", "build/")
-	r.Write(settingsLocalPath, `{"permissions":{}}`)
+	r.Write(gitstate.SettingsLocalPath, `{"permissions":{}}`)
 	r.Write(".envrc", "export A=1\n")
 	mkdir(t, filepath.Join(r.Dir, "build"))
 	mkfifo(t, filepath.Join(r.Dir, "build/pipe.go"))
@@ -1238,7 +1239,7 @@ func TestBeginWithTargets(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read begin record: %v", err)
 	}
-	if got, want := recordPaths(t, record), []string{settingsLocalPath, ".envrc"}; !slices.Equal(got, want) {
+	if got, want := recordPaths(t, record), []string{gitstate.SettingsLocalPath, ".envrc"}; !slices.Equal(got, want) {
 		t.Errorf("record paths = %q, want %q", got, want)
 	}
 	if err := w.CheckState(t.Context(), base); err != nil {
@@ -1276,7 +1277,7 @@ func TestIgnoredRecordFiles(t *testing.T) {
 		if sum := sha256.Sum256(record); hex.EncodeToString(sum[:]) != base.ignoredRecord {
 			t.Errorf("record SHA-256 %x is not the baseline's %s", sum, base.ignoredRecord)
 		}
-		if got := recordPaths(t, record); !slices.Equal(got, []string{settingsLocalPath, "build/x.go"}) {
+		if got := recordPaths(t, record); !slices.Equal(got, []string{gitstate.SettingsLocalPath, "build/x.go"}) {
 			t.Errorf("record paths = %q", got)
 		}
 	})
@@ -1314,10 +1315,10 @@ func TestIgnoredRecordFiles(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read stop record: %v", err)
 		}
-		if got := recordPaths(t, begin); !slices.Equal(got, []string{settingsLocalPath}) {
+		if got := recordPaths(t, begin); !slices.Equal(got, []string{gitstate.SettingsLocalPath}) {
 			t.Errorf("begin record paths = %q", got)
 		}
-		if got := recordPaths(t, stop); !slices.Equal(got, []string{settingsLocalPath, "build/x.go"}) {
+		if got := recordPaths(t, stop); !slices.Equal(got, []string{gitstate.SettingsLocalPath, "build/x.go"}) {
 			t.Errorf("stop record paths = %q", got)
 		}
 	})

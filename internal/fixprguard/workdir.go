@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+
+	"github.com/isseis/yt2column/internal/gitstate"
 )
 
 // WorktreeDir is the top of the work tree a Worktree guards. The zero value
@@ -57,3 +59,8 @@ func (d WorktreeDir) relName(osPath string) (string, bool) {
 	}
 	return strings.CutPrefix(osPath, d.rootDir+"/")
 }
+
+// locate finds the git directories of d from the files alone
+// (gitstate.Locate), joining names with d as joinName does, so the paths it
+// opens are the ones joinName would give.
+func (d WorktreeDir) locate() (gitstate.Dirs, error) { return gitstate.Locate(d.rootDir) }
