@@ -53,8 +53,8 @@
 4.  **git の環境と選択肢（申し送り H-01・H-04）:** 状態チェックの git は、`decide` の判定のサブコマンドの環境（`internal/decide/git.go:46` の `gitEnv`）を使わない。次の環境で走らせる。
     -   変数は、`Invocation` の `PATH`・`HOME`・`TMPDIR` と、`LC_ALL=C`・`GIT_OPTIONAL_LOCKS=0`・`GIT_TERMINAL_PROMPT=0`・`GIT_NO_LAZY_FETCH=1`・`GIT_ALLOW_PROTOCOL=`（空）だけである。設定のスコープを無効にする変数（`GIT_CONFIG_NOSYSTEM`・`GIT_CONFIG_GLOBAL`・`GIT_ATTR_NOSYSTEM`・`GIT_GRAFT_FILE`）は付けない。
     -   git は、どれも作業ツリーの最上位をディレクトリにして走らせる。呼び出し元のディレクトリで走らせると、`ls-files` が下の階層の項目しか出さず、`flags` と `watched` が一部しか記録されないためである（1.4）。
-    -   選択肢は、`cmdrunner.GitHardening()` に、助言を止める `-c` の 2 つ（決定 7）を足したものである。`GitHardening` は、`core.fsmonitor=false` で filesystem monitor を止め、`--no-replace-objects` で replace ref を読まない。
-    -   **理由:** 設定のスコープを無効にしないので、git はセッションの git と同じく、システム・利用者の全体・リポジトリ・worktree の設定と、それらが include するファイルを読む（AC-14）。graft のファイルも読む（AC-15）。`GIT_NO_LAZY_FETCH` と空の `GIT_ALLOW_PROTOCOL` は、partial clone で足りないオブジェクトを取りに行く通信を止める（AC-19）。どちらも、読む設定のスコープは変えない。`GIT_NO_LAZY_FETCH` は git 2.44 から効く。それより古い git では、空の `GIT_ALLOW_PROTOCOL` だけが通信を止める。`--no-replace-objects` を外さないのは、replace ref の追加と削除は `replace` のパートが記録しており、ほかのパートは置き換える前の元のオブジェクトで求める方が厳しいためである。
+    -   選択肢は、`cmdrunner.GitHardening()`（`internal/cmdrunner/git.go:19`）の `-c` の選択肢（`core.fsmonitor=false` で filesystem monitor を止めるものなど）と `--no-pager` に、助言を止める `-c` の 2 つ（決定 7）を足したものである。`GitHardening` の `--no-replace-objects` は付けない。どちらの選択肢の並びを `decide` の中でどう組み立てるかは、計画で決める。
+    -   **理由:** 設定のスコープを無効にしないので、git はセッションの git と同じく、システム・利用者の全体・リポジトリ・worktree の設定と、それらが include するファイルを読む（AC-14）。graft のファイルも読む（AC-15）。`GIT_NO_LAZY_FETCH` と空の `GIT_ALLOW_PROTOCOL` は、partial clone で足りないオブジェクトを取りに行く通信を止める（AC-19）。どちらも、読む設定のスコープは変えない。`GIT_NO_LAZY_FETCH` は git 2.44 から効く。それより古い git では、空の `GIT_ALLOW_PROTOCOL` だけが通信を止める。`--no-replace-objects` を付けないのは、要件書 F-001 がパートの求め方をシェル版と同じとし（シェル版は replace ref を通して読む）、ADR-0014 の決定 1 も「状態チェックのサブコマンドは、それらを含めてセッションの git と同じものを読む」と定めるためである。replace ref の追加と削除は、`replace` のパートが記録する。
     -   **hook を起動しないこと（AC-16）:** 次の 2 つによる。
         -   `write-tree` は、写しのインデックスを書き込むときに `post-index-change` の hook を走らせる（1.4）。そのため、`write-tree` の呼び出しにだけ、一時ディレクトリの中の空のディレクトリを指す `-c core.hooksPath=<空のディレクトリ>` を付ける。`hooks` のパートは別の呼び出し（`rev-parse --git-path hooks`）で場所を求めるので、この `-c` の影響を受けない。
         -   ほかのサブコマンド（`rev-parse`・`config`・`for-each-ref`・`symbolic-ref`・`ls-files`・`status`）は、`GIT_OPTIONAL_LOCKS=0` のもとではインデックスを書かず、hook を走らせない（1.4）。
@@ -75,10 +75,11 @@
     -   **理由:** 新しいフィルタのコマンドを定義するには、git が読む設定を変える必要がある。上位のリポジトリの設定は `config` のパートが記録するので、その変更は手順の比較で止まる（サブモジュールを足すことも、`index` と `status` のパートに現れる）。すでにあるサブモジュールの設定に足したフィルタは見つけられず、受け入れる危険とする。このリポジトリには今サブモジュールがない。起動されたフィルタは、ワーカーが自分で走らせられるものと変わらず、ワーカーが残したプロセスと同じ種類の危険である。基準の時点からあるフィルタ（利用者の git-lfs など）は、利用者が自分で設定したものである。フィルタを無効にすると、lfs が管理するファイルがいつも変更ありと表示され、その後の書き換えを `status` のパートで見落とす。
     -   **採らなかった案:** 設定の一覧にあるフィルタを、すべて `-c filter.<name>.clean=` などで空にする案。
     -   **ADR:** ADR-0050 の決定 6 の「受け入れる危険」に追記する。状態チェックが守る範囲の前提だからである。
+    -   **要件書との関係:** 要件書 F-003 は、状態をとること自体がワーカーの仕込んだものを実行してはならないとする。この決定は、clean フィルタについてその例外を受け入れる。要件書の文の扱いは、決定 16 と同じく本書の PR のレビューで決める。
     -   **書き方の注意:** フィルタを起動しないとは書かない。比較で止まる範囲と、見つけられない範囲（受け入れる危険）を分けて書く。
 9.  **時間と出力の上限（AC-22・要件書 4.2 節）:** 状態チェックのサブコマンドは、全体に 5 分の期限を持つ。git の呼び出しは、その期限を持つ `context.Context` で、プロセスグループの先頭として走らせ（`cmdrunner.Options` の `ProcessGroup`・`WaitDelay`）、期限で止めるときは、git が起動した子のプロセスも止める。解釈せずにハッシュをとる git の出力も含め、git の呼び出し 1 回の標準出力の上限を 64 MiB とし、超えたら失敗する。ファイルの数と大きさには上限を設けない（要件書 4.2 節）。
     -   **理由:** このリポジトリの worktree では、`git ls-files` が 1,950 項目、無視されたファイルの一覧が 4,759 項目で（1.4）、どちらも 1 MiB に届かない。64 MiB は、その 60 倍以上の余裕を持つ。期限の 5 分は、`fixprguard` の git の上限（`gitTimeout` の 2 分、`internal/fixprguard/gitstate.go:28`）の倍より長く、ワーカーの上限（30 分）より十分短い。
-    -   **`decide` を起動する前の、起動スクリプトの待ち:** 起動スクリプトは、`decide` を起動する前に自分の git（`rev-parse`・`cat-file`）を走らせ、それらには期限がない。`.git/config` が FIFO に置き換えられると、そこで待つ（1.4）。そのため、手順は状態チェックの呼び出しを、ハーネスのコマンドの時間の上限を 10 分にして走らせ、時間切れを失敗と同じに扱う（3.5.1）。起動スクリプトは変えない（要件書 2.3 節）。
+    -   **`decide` を起動する前の、起動スクリプトの待ち:** 起動スクリプトは、`decide` を起動する前に自分の git（`rev-parse`・`cat-file`）を走らせ、それらには期限がない。`.git/config` が FIFO に置き換えられると、そこで待つ（1.4）。そのため、手順は状態チェックの呼び出しを、ハーネスのコマンドの時間の上限を 10 分にして走らせ、時間切れを失敗と同じに扱う（3.5.1）。Claude Code は、上限を過ぎたコマンドを止めずにバックグラウンドに移すので、手順はそのコマンドを `TaskStop` で止めてから止まる。起動スクリプトは変えない（要件書 2.3 節）。
     -   **ADR:** なし。
 10. **止まったまま返らない読み込みの扱い:** パートを求める処理は、別の goroutine で走らせる。サブコマンドは、期限に少しの猶予を足した時間だけ待ち、終わらなければ失敗として終わる。そのとき、処理していたパートの名前を示す。この形は、`fixprguard` の `collectTargetsWith`（`internal/fixprguard/ignored.go:273`）と同じである。一時ディレクトリは、処理の goroutine が返るときに消す。待つのをあきらめたときは、サブコマンドも消すことを試みる。読み込みが返らないまま残った一時ディレクトリは、5.2 の受け入れる危険とする。
     -   **理由:** ネットワークのファイルシステムを指す symlink などでは、ファイルの読み込みを取り消せないので、`context.Context` の期限だけでは返らないことがあるためである。
@@ -86,8 +87,9 @@
 11. **手順の呼び出しの形（AC-32）:** 状態チェックの呼び出しは、`_lib/decide-tool.md` に、ほかのサブコマンドの呼び出しとは別の形として書く。ワーカーを起動する前の呼び出しだけが `refs/remotes/origin/main` を解決し、そのコミット ID を固定したコミットとして、基準のハッシュと一緒にセッションの文脈に持つ。以後の呼び出しは、毎回、固定したコミットから起動スクリプトを新しいスクラッチパッドのファイルに取り出し直して走らせる。実行の識別子は、そのコマンドの実行のもの（ほかの `decide` の呼び出しと同じ）を使う（3.5.1）。
     -   **理由:** 起動の前と後で同じツールの出力を比べるためである。実行の識別子を同じにすると、同じ実行の前の `decide` の呼び出しのビルドキャッシュを使える（1.4 の実測）。
     -   **引き換えにするもの:** その実行のビルドキャッシュのディレクトリは、ワーカーが動いている間も存在し、場所が分かる。ワーカーがそれを狙って書き換えやすくなる。ただし、新しいディレクトリを使っても、同じユーザーが書き換えうる `PATH` の Go が残るので、穴は閉じない。ADR-0050 の決定 6 の受け入れる危険（道具の改ざん）に含まれる。
-    -   **時間の上限と Antigravity:** 状態チェックの呼び出しは、ハーネスのコマンドの時間の上限を 10 分にして走らせる（決定 9）。Antigravity では、1 回のレビューの実行のすべての状態チェックの呼び出しを、最初から昇格した 1 つのモードで走らせ、失敗した呼び出しを別のモードで呼び直さない。サンドボックスでは、`write-tree` のオブジェクトの書き込みや linked worktree の git ディレクトリの読み込みが失敗しうる。基準と出口で見えるファイルが違うと、誤った停止や見落としになるためである。
-    -   **ADR:** なし。ADR-0014 の決定 1 と ADR-0050 の決定 6 が、要件定義の段階ですでに定めている。
+    -   **時間の上限と Antigravity:** 状態チェックの呼び出しは、ハーネスのコマンドの時間の上限を 10 分にして走らせる（決定 9）。Antigravity では、ワーカーを起動する前の呼び出しのモードを、ADR-0055 の決定 3 のとおりに決める（標準のサンドボックスで先に試し、拒まれたときだけ昇格する）。同じレビューの実行のそれ以後の呼び出しは、そのモードで走らせ、失敗しても別のモードで呼び直さない。
+    -   **Antigravity のモードの理由:** 最初から昇格すると、ワーカーが仕込んだ clean フィルタ（決定 8）が、サンドボックスで済んだはずのセッションでもサンドボックスの外で起動する。モードを決めるのはワーカーを起動する前なので、ワーカーはその決定を変えられない。出口で昇格して呼び直すと、基準と出口で見えるファイルが違い、誤った停止や見落としになる。サンドボックスに拒まれて昇格したセッション（外部の worktree など）では、出口の呼び出しも昇格したまま走り、仕込まれたフィルタはサンドボックスの外で起動する。これはシェル版の今の振る舞いと同じで、受け入れる危険とする。
+    -   **ADR:** 呼び出しの形は、ADR-0014 の決定 1 と ADR-0050 の決定 6 が、要件定義の段階ですでに定めている。Antigravity のモードは、ADR-0055 の決定 3 の「拒まれたときに昇格する」を、状態チェックではレビューの実行の最初の呼び出しに限るので、ADR-0055 の決定 3 に追記する。
 12. **エスカレーションの基準 4 の関門の一覧に加える（申し送り H-07。人に尋ねて決めた）:** `pr-review-escalation.md` の基準 4 に挙げるレビューの関門に、状態チェックのサブコマンドと共有のパッケージを加える。手順の文書を変える後の PR（8 章の PR-2）で行う。
     -   **理由:** 状態チェックは、クロスチェックの部分レビュー・上位モデルのレビュー・エスカレーションの 3 つの手順を守る関門である。その変更は、関門の変更として PR レビューを勧めるべきである。
     -   **ADR:** なし。既存の一覧に項目を足すだけで、エスカレーションの判断の仕組みは変えない。
@@ -101,7 +103,7 @@
     -   **理由:** 要件書 4.2 節の形は、今の `fixprguard` の検査と同じである。同じ処理をもう 1 つ書くと DRY に反する。
     -   **ADR:** なし。
 16. **失敗の理由を、決まった語で示す:** 標準エラーの 1 行目に、失敗の種類とパートに加えて、決まった語の集まりから選んだ理由を示す（4.2）。パス・値・git の標準エラーは、今までどおり出さない。
-    -   **理由:** 新しい git が出す助言（決定 7）による失敗と、ワーカーによる書き換えを、手で git を走らせ直さずに見分けられるようにするためである。どの語も、決まった英単語で、外から来た文字を含まない。
+    -   **理由:** 失敗の原因を探す手がかりにするためである。例えば `timeout`・`locate`・`link-to-dir` は、原因の候補を絞る。`stderr` は、新しい git の助言（決定 7）とワーカーの書き換えによる警告のどちらでも出るので、見分けるには手で git を走らせ直す必要がある。どの語も、決まった英単語で、外から来た文字を含まない。
     -   **要件書との関係:** 要件書 4.2 節は、標準エラーに出すのを「失敗の種類とパートの名前だけ」とする。理由の語はこれに 3 つ目の要素を足す。要件書の目的（ファイルの中身・値・パスを出さないこと）は、決まった語だけを足すので保たれる。要件書の文の扱いは、本書の PR のレビューで決める。
     -   **ADR:** なし。
 
@@ -520,9 +522,9 @@ hooks のディレクトリが存在しなければ `absent` を記録する。s
 | `config` | `LocationsDigest`（git ディレクトリの場所と設定ファイルの種類）と、`git config --list -z` の項目のうち、ブランチの設定（`branch.<name>.*`）で `<name>` が今のブランチでも `main` でもないものを除いた項目（`ParseConfigList` の `ConfigValuesOnly`） | git ディレクトリの場所と設定ファイルの種類が加わる（F-001）。複数行の値を項目の中にとどめる（AC-05） |
 | `info` | `InfoDigest`（5 つのファイル） | `shallow` が加わる。権限のビットと symlink の先の種類・権限・中身が加わる |
 | `hooks` | `git rev-parse --git-path hooks` の答えの場所の `HooksDigest` | `ls -ld` の出力をやめ、エントリの記録にする |
-| `index` | `git ls-files -s -z` の出力と、写しへの `git write-tree` の出力（どちらもハッシュをとる出力。3.2.5） | `--no-replace-objects` で走らせる（決定 4） |
-| `status` | `git status --porcelain=v1 -z --untracked-files=all --ignore-submodules=none` の出力（ハッシュをとる出力） | `--no-replace-objects` で走らせる。HEAD に replace ref があるとき、シェル版は置き換えた先のツリーと比べていた（決定 4） |
-| `head` | `git rev-parse --verify HEAD^{commit}` の ID、`git symbolic-ref -q HEAD` の ref の名前（なければ空）、その ref の `git rev-parse --verify` の ID | `--no-replace-objects` で走らせる（決定 4）。記録する値は同じ |
+| `index` | `git ls-files -s -z` の出力と、写しへの `git write-tree` の出力（どちらもハッシュをとる出力。3.2.5） | なし |
+| `status` | `git status --porcelain=v1 -z --untracked-files=all --ignore-submodules=none` の出力（ハッシュをとる出力） | なし |
+| `head` | `git rev-parse --verify HEAD^{commit}` の ID、`git symbolic-ref -q HEAD` の ref の名前（なければ空）、その ref の `git rev-parse --verify` の ID | なし |
 | `flags` | `git ls-files -v -z` の項目のうち、印が `S` か小文字のもののパスについて、パスと作業ツリーのそのパスのエントリの記録を、一覧の順に | 権限のビットと種類が加わる。存在しないパスを `absent` と記録する（AC-08） |
 | `watched` | 3.2.6 のエントリの集まりについて、パスとエントリの記録を、パスのバイト順に | 3.2.6 のとおり |
 | `settings` | `.claude/settings.local.json` のエントリの記録 | `ls -ld` の出力をやめ、エントリの記録にする |
@@ -587,6 +589,7 @@ hooks のディレクトリが存在しなければ `absent` を記録する。s
 
 -   **共有に移す:** 3.1.1 の表の関数を、共有のパッケージの呼び出しに置き換える。`CheckState`（`internal/fixprguard/gitstate.go:583`）と `Baseline`（`:773`）の順序は変えない。`info` の場所は `Dirs.Path` で求めるので、git を起動しない（AC-25）。
 -   **基準値の版:** `baselineVersion`（`:32`）を `v4` にする。欄の数と形は変えない。`ParseBaseline` は、`v3` の基準値を形の違う入力として拒む（AC-29）。
+-   **AC-29 の文との関係:** AC-29 は、エントリの記録に加わるのを `info` の権限のビットと symlink が指すものの権限のビットとする。3.1.3 の 5 つの違いのうち、ループした symlink と途中がディレクトリでないパスは、今は `fixprguard` を失敗で止め、これからは記録して通す。これは AC-29 の文を超える。要件書の AC-12・AC-13 が求める記録の仕方に揃えるためで、扱いは本書の PR のレビューで決める。
 -   **観測できる差分:** `info` の比べる範囲（5 つのファイル）と、`info`・hooks のエントリの記録（3.1.3 の「今の `fixprguard` との違い」の 5 つ）と、基準値の版だけである。`config` の設定ファイルの種類の記録は、`WriteEntryType` が今のまま行う。`info` の場所に FIFO などがあっても、`fixprguard` は今と同じく種類を記録し、失敗にしない。引数・出力の形・終了コード・止まったときの規則の名前は変えないので、プロトコル番号は上げない（要件書 2.3 節）。
 -   **ガイド:** `docs/dev/guides/fixprguard_guide.md` の 5 章（`begin` などの比べる範囲の説明）、7.1 節（保証の表と監視の一覧）、8 章（止まったときの対処）の `info` と hooks の記述を、5 つのファイルとエントリの記録に合わせる。3 章・4 章のコマンドの例の `v3....` を `v4....` にする。基準値の版が変わるので、利用者が `fixprguard` を `main` から入れ直す必要があることを、ガイドと PR-1 の説明に目立つように書く（プロトコル番号を上げないので、ツールの側は入れ直しを求めない）。
 -   **ガードのテスト:** `cmd/fixprguard/docs_test.go` が監視の一覧の表と照合する相手を、`gitstate.WatchListPatterns` にする。`cmd/fixprguard/main_test.go` の基準値の例を `v4` にする。
@@ -605,14 +608,13 @@ hooks のディレクトリが存在しなければ `absent` を記録する。s
 -   **出口と、出口の後の commit の直前:** `refs/remotes/origin/main` を解決しない。固定したコミットから、`git --no-replace-objects show <固定したコミット>:.claude/commands/_lib/decide-launcher.sh` で新しいスクラッチパッドのファイルに起動スクリプトを取り出し直し、`bash <そのファイル> --run <command-run> <固定したコミット> worktree-state` を走らせる。前の呼び出しで書き出したファイルは使わない。
 -   **実行の識別子:** そのコマンドの実行の `<command-run>`（「The run identifier」）を使う。まだ選んでいない手順（`/weakreview` や Antigravity の `subagent-role` を呼ぶコマンド）は、最初の呼び出しの前に同じ規則で選ぶ。
 -   **時間の上限:** どの呼び出しも、ハーネスのコマンドの時間の上限を 10 分にして走らせる。上限で切られたら失敗と同じに扱う（決定 9）。
--   **Antigravity のモード:** 1 回のレビューの実行のすべての呼び出しを、最初から昇格した 1 つのモードで走らせ、失敗した呼び出しを別のモードで呼び直さない（決定 11）。
+-   **Antigravity のモード:** ワーカーを起動する前の呼び出しのモードを、標準のサンドボックスで先に試して決め、同じ実行のそれ以後の呼び出しはそのモードで走らせ、失敗しても別のモードで呼び直さない（決定 11）。
 -   **文脈から消えたとき:** 固定したコミットか基準のハッシュが、文脈にそのまま残っていないときは、差分があったときと同じに止める。
 
 #### 3.5.2. 結果の読み方（AC-33・AC-35）
 
 -   **成功:** 終了コードが 0 で、標準出力がちょうど 11 行の `<part> <sha256>` のときだけ、ハッシュとして使う。終了コードが 0 でも形が違えば、失敗と同じに扱う。
 -   **失敗:** 終了コードが 0 以外（ビルドの失敗の 3 を含む）なら、差分があったときと同じに止める。起動の前ならワーカーを起動しない。結果を使わず、commit を作らない。報告には、状態チェックのツールが失敗したことと、起動スクリプトの標準エラーの 1 行目を示し、3 のときは `_lib/decide-tool.md` の「A build failure」の対処を示す。
--   **すべての呼び出しが失敗するとき:** 新しい git が新しい助言を出すなど、ツールの側の原因で状態チェックがいつも失敗するときは、標準エラーの理由の語（4.2）で見分けられる。直すのは `origin/main` のツールで、その PR は状態チェックを呼ぶ手順を通れないので、手で PR を作り、`/mergepr` で merge する。`_lib/decide-tool.md` の「The state check call」の節にこの対処を書く。
 -   **止まったときの結末:** 手順ごとの差分の結末に従う（AC-33）。クロスチェックの部分レビューと merge の後の確認、エスカレーションでは、呼び出し元のコマンドを止める。上位モデルのレビュー（`/weakreview` から呼ぶ場合を含む）では `stopped-error` を返す。Antigravity の `subagent-role` では、結果を捨てて呼び出し元のコマンドを止める。
 -   **比べるパートの組:** 出口の比較では 11 のパートを、出口の後の commit の直前の比較では `replace`・`ops`・`flags`・`config`・`info`・`hooks`・`watched` を比べる。今の「Post-exit comparison」（`.claude/commands/_lib/cross-check-review.md:881`）と同じである。
 
@@ -625,9 +627,9 @@ hooks のディレクトリが存在しなければ `absent` を記録する。s
 | `.claude/commands/_lib/high-review.md` | `:34` と `:467` の「ブロック」の記述を、状態チェックの呼び出しに直す |
 | `.claude/commands/_lib/pr-review-escalation.md` | step 2 の参照の記述を直す。基準 4 の関門の一覧に、`decide` の `worktree-state` と `internal/gitstate` を加える（決定 12） |
 | `.claude/commands/_lib/harness-claude.md` | 8 節の「Worktree state check」の、ブロックの文を文脈に持つという記述を、固定したコミットを文脈に持つという記述に直す。Fail-Closed の記述は残す（AC-34） |
-| `.claude/commands/_lib/harness-antigravity.md` | 7 節・8 節の step 5 の、スクリプトの文を文脈に持つという記述を、同じく直す。状態チェックの呼び出しを昇格した 1 つのモードで走らせることを書く（3.5.1）。git の入力をスクラッチパッドに書き出してから状態をとる順序（step 4・5）は変えない（AC-34） |
+| `.claude/commands/_lib/harness-antigravity.md` | 7 節・8 節の step 5 の、スクリプトの文を文脈に持つという記述を、同じく直す。4 節の rule 3 の「state-check script invoked as `bash <script>`」を状態チェックの呼び出しに直し、状態チェックのモードを最初の呼び出しで決めて変えないこと（3.5.1）を書く。git の入力をスクラッチパッドに書き出してから状態をとる順序（step 4・5）は変えない（AC-34） |
 | `.claude/commands/runplan.md`・`.claude/commands/crosscheck.md`・`.claude/commands/weakreview.md` | 「The state check」を参照する記述のうち、ブロックを前提にする語句があれば直す |
-| `.claude/commands/_lib/decide-tool.md` | 冒頭のサブコマンドの説明、契約の置き場所の一覧（「The contract」）に `worktree-state` を足し、3.5.1 の節（時間の上限と、すべての呼び出しが失敗するときの対処を含む）を足す。「It reads no source file of the work tree, writes nothing in the work tree」は起動スクリプトの約束なので変えない |
+| `.claude/commands/_lib/decide-tool.md` | 冒頭のサブコマンドの説明、契約の置き場所の一覧（「The contract」）に `worktree-state` を足し、3.5.1 の節（時間の上限を含む）を足す。「It reads no source file of the work tree, writes nothing in the work tree」は起動スクリプトの約束なので変えない |
 
 手順の文書は、ブランチの文書を読み、ツールは `origin/main` からビルドするので、これらは状態チェックのサブコマンドが `main` に入った後の PR で変える（`dev_tools.md` の Rule 4、要件書 4.4 節）。
 
@@ -644,7 +646,8 @@ hooks のディレクトリが存在しなければ `absent` を記録する。s
 #### 3.6.1. ADR
 
 -   **[ADR-0014](../../dev/adr/0014-deterministic-checks-in-go.md) の決定 1:** 状態チェックのサブコマンドが、`index` を求めるために `TMPDIR` に一時ディレクトリを作り、どの終わり方でも消すことを、`decide` の「ファイルを書かない」約束の唯一の例外として書く。採らなかった案（インデックスを Go で解析する案、`write-tree` をやめる案）と、経緯の 1 行を足す（決定 6）。
--   **[ADR-0050](../../dev/adr/0050-fable-partial-review.md) の決定 6:** 「受け入れる危険」に、`git status` が起動する clean フィルタを足す。採らなかった案（フィルタを無効にする案）と、経緯の 1 行を足す（決定 8）。
+-   **[ADR-0050](../../dev/adr/0050-fable-partial-review.md) の決定 6:** 「受け入れる危険」に、`git status` が起動する clean フィルタを足す。採らなかった案（フィルタを無効にする案）と、経緯の 1 行を足す（決定 8）。5.2 の、測る間の窓・commit までの窓・後始末の残り・インデックスの写しの書き換えも、受け入れる危険として足す。
+-   **[ADR-0055](../../dev/adr/0055-harness-independent-commands.md) の決定 3:** Antigravity の状態チェックの呼び出しのモードを、レビューの実行の最初の呼び出しで決めて変えないことを、例外として足す。経緯の 1 行を足す（決定 11）。
 
 
 ### 3.7. 既存のテストへの影響
@@ -658,6 +661,7 @@ hooks のディレクトリが存在しなければ `absent` を記録する。s
 | `internal/devscripts/decide_launcher_test.go` | `EXTRACT_PATHS` に足した `internal/gitstate` と一致する（変更なしで通ることを確かめる） | PR-1 |
 | `internal/decide/decide_test.go` | サブコマンドの分岐のテストに `worktree-state` を足す | PR-1 |
 | `internal/fixprguard/ignored_test.go` の一覧の形のテスト、`threads_test.go`・`changes_test.go` | `parseIgnoredListing` のテストは共有のパッケージに移す。`writeField`・`openRegular` を使うテストは、変更なしで通ることを確かめる | PR-1 |
+| `internal/devguard/review_records_test.go` の `TestDecideToolCallForm` | 状態チェックの呼び出しの形を固定する。起動の前の呼び出しだけが `refs/remotes/origin/main` を解決し、出口と commit の直前の取り出しは、固定したコミットの印（例えば `<pinned-commit>`）で書き、その形は `_lib/decide-tool.md` の「The state check call」の節にだけ許す。`bash <launcher> --run <command-run> <commit> worktree-state` を `decideRuns` に、`worktree-state` と `internal/decide/worktree_state.go` を `decideToolNames` と `namesDecideTool` に足す。正確な形は計画で決める | PR-2 |
 | `internal/devscripts/cross_check_state_docs_test.go` | シェル版のブロックとともに消す。確かめていたケースは、PR-1 の状態チェックのテストで確かめる（7.3） | PR-2 |
 
 移すテストは、消すテストではなく、同じ関数を新しい場所で確かめるテストである。ただし、`internal/fixprguard` から関数とテストを消す commit は、`CLAUDE.md` の「Deleting a test is a claim that must be checked」に従い、カバレッジの比較を記録する（7.6）。
@@ -678,8 +682,9 @@ hooks のディレクトリが存在しなければ `absent` を記録する。s
 | `.claude/commands/_lib/decide-launcher.sh` | `EXTRACT_PATHS` | 変更 |
 | `docs/dev/guides/fixprguard_guide.md` | 3.3 のとおり | 変更 |
 | `docs/dev/conventions/dev_tools.md`・`package_reference.md`、`CLAUDE.md` | 3.6 のとおり | 変更 |
-| `docs/dev/adr/0014-deterministic-checks-in-go.md`・`0050-fable-partial-review.md` | 3.6.1 のとおり | 変更（本書の PR） |
+| `docs/dev/adr/0014-deterministic-checks-in-go.md`・`0050-fable-partial-review.md`・`0055-harness-independent-commands.md` | 3.6.1 のとおり | 変更（本書の PR） |
 | `.claude/commands/` の 3.5.3 の文書と `docs/dev/guides/review_system.md` | 3.5 のとおり | 変更（PR-2） |
+| `internal/devguard/review_records_test.go` | 3.7 のとおり | 変更（PR-2） |
 | `internal/devscripts/cross_check_state_docs_test.go` | 消す | 削除（PR-2） |
 
 ## 4. エラーハンドリング設計 (Error Handling Design)
@@ -860,8 +865,8 @@ flowchart LR
 | ワーカーが、ビルドキャッシュやビルドしたバイナリ、`index` の写しの一時ディレクトリを書き換え、偽のハッシュを出させる | 受け入れる危険（ADR-0050 の決定 6）。一時ディレクトリは、推測できない名前で権限 0700 に作るが、同じユーザーの書き込みは防げない。ビルドキャッシュの書き換えと同じ種類の危険である |
 | 出力から秘密が漏れる | 標準出力はパートの名前とハッシュだけ、標準エラーは失敗の種類とパートの名前と理由の語だけである（4.2） |
 | 一時ディレクトリが残る | 起動スクリプトがシグナルで `decide` を止めたときと、読み込みが返らないまま期限で返ったときは、`TMPDIR` に権限 0700 の一時ディレクトリが残りうる。中身はインデックスの写しで、利用者だけが読める。残ることを受け入れる |
-| 期限で止めた git の子のプロセスが残る | git はプロセスグループの先頭として走らせ、期限で止めるときはグループごと止める（決定 9） |
-| ワーカーが残したプロセスが、状態チェックの始まりを見て、測る間だけ元の状態に戻す | 受け入れる危険（ADR-0050 の決定 6 の、残ったプロセス）。状態チェックは時点の比較で、測る間の外の変化を見つける仕組みではない |
+| 期限で止めた git の子のプロセスが残る | git はプロセスグループの先頭として走らせ、期限で止めるときはグループごと止める（決定 9）。起動スクリプトがシグナルで `decide` を止めたときは、`decide` が後始末をしないので、git のプロセスグループが残りうる。残ったプロセスと同じく受け入れる危険とする |
+| ワーカーが残したプロセスが、状態チェックの始まりを見て、測る間だけ元の状態に戻す | 受け入れる危険（ADR-0050 の決定 6 に足す）。状態チェックは時点の比較で、測る間の外の変化を見つける仕組みではない |
 | 出口の後の最後の状態チェックから `git commit` までの間の変化 | 受け入れる危険。`git commit` はセッションの git で、その間はワーカーのプロセスが残っているときにだけ起こる。残ったプロセスと同じ種類の危険である |
 
 ## 6. 処理フローの詳細 (Processing Flow Details)
@@ -986,6 +991,7 @@ PR-1 で、シェル版のテストのすべてのケースを、状態チェッ
 
 -   `cmd/fixprguard/docs_test.go` の監視の一覧の照合（3.3）。
 -   `internal/devscripts/decide_launcher_test.go` の `EXTRACT_PATHS` の照合（3.4）。
+-   PR-2 で、`internal/devguard/review_records_test.go` の `TestDecideToolCallForm` に、状態チェックの呼び出しの形を足す（3.7、AC-32）。
 -   PR-2 で、`cross-check-review.md` から bash のブロックが消えたことは、そのブロックを抜き出すテストを消すので、`diff` の確かめで行う（AC-30）。
 
 ### 7.6. テストの削除
@@ -1049,7 +1055,7 @@ PR-1 が `main` に入ってから PR-2 が入るまでは、手順はシェル�
 | AC-29 | 3.3 | 7.4 |
 | AC-30 | 3.5.3 | 7.5 |
 | AC-31 | 7.3・7.6 | PR の説明 |
-| AC-32 | 決定 11、3.5.1 | 手順の文書のレビュー |
+| AC-32 | 決定 11、3.5.1 | 7.5（`TestDecideToolCallForm`）と手順の文書のレビュー |
 | AC-33 | 3.5.2 | 手順の文書のレビュー |
 | AC-34 | 3.5.3 | 手順の文書のレビュー |
 | AC-35 | 3.5.2 | 手順の文書のレビュー |
