@@ -207,7 +207,7 @@
 
 設計書 §3.4〜§3.8・§3.10・§3.11 に従い、リスクの高い 3 つの関心事を分離して段階的に実装する。PR-3 がマージされた後に着手する。まず GraphQL によるスレッド状態の読み取りと `GitRunner` を独立して入れ（PR-4）、次に作業中のコマンドの表示側/条件側の読み分けを独立して入れ（PR-5）、最後に `_context.md` の 12 行拡張・`detail`/`send --command fixpr`・プロトコル番号引き上げ・文書更新を一括で切り替える（PR-6）。
 
-- [ ] **ステップ 3-1: スレッド状態の読み取り（`internal/chief/threads.go`）と `GitRunner` 実装**
+- [x] **ステップ 3-1: スレッド状態の読み取り（`internal/chief/threads.go`）と `GitRunner` 実装**
   - `internal/chief/threads.go`（新規）に設計書 §3.5 のスレッド状態の読み取りを実装する（AC-26〜AC-29）。
     - GraphQL 問い合わせは `reviewThreads(first: 100, after: $after)` の `nodes { isResolved }` と `pageInfo { hasNextPage endCursor }` のみとし、カーソルは `-f` で渡す（印字可能 ASCII・空白なし・1 KiB 以下に限定）。
     - 応答は `strictjson` の `CollectOnly` で厳格に検証する（1 ページ 64 KiB・`nodes` 100 件を上限とし、`errors`・null の `pullRequest`・重複・欠落・型違い・不正 UTF-8・対のないサロゲートを拒否）。
@@ -229,10 +229,10 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1299
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 - [ ] **ステップ 3-2: 作業中のコマンドの読み分け（`CommandFixpr`・表示側と条件側の分離）**
   - `internal/chief/paneinput/paneinput.go` に `CommandFixpr`（`Name() == "fixpr"`）と、条件のタスクのコマンドかを返す `IsConditionTaskCommand() bool`（既存 6 種のみ true）を追加する（`RouteKeys()` と `NewFixpr` は PR-6 で `_context.md` 12 行拡張と同時に追加する）。
@@ -419,7 +419,7 @@ flowchart LR
 - [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2）
 - [x] PR-2 マージ済み（対象ステップ: 1-3 / 1-4 / 1-5）
 - [x] PR-3 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3）
-- [ ] PR-4 マージ済み（対象ステップ: 3-1）
+- [x] PR-4 マージ済み（対象ステップ: 3-1）
 - [ ] PR-5 マージ済み（対象ステップ: 3-2）
 - [ ] PR-6 マージ済み（対象ステップ: 3-3 / 3-4 / 3-5 / 3-6）
 
@@ -458,7 +458,7 @@ flowchart LR
 | AC-25 | `test` | PR-5 | `internal/chief/running_test.go::TestFixprIsLaterInputForConditions`・`conflict_test.go::TestConflictAutoSendStopsAfterFixpr`・`conflict_test.go::TestAnyMergemainRunningUsesConditionSide`・`conflict_manual_test.go::TestConflictManualWarnsAfterFixpr`・`reset_test.go::TestResetSkipsPaneAfterFixpr`・`resetoffer_test.go::TestResetOfferSkipsPaneAfterFixpr` で、`/fixpr` が条件側では人の入力として扱われ、`anyMergemainRunning`・リセット（自動・見送り提示とも）・コンフリクト自動送信の条件が維持されることを確かめる |
 | AC-26 | `test` | PR-4 | `internal/chief/threads_test.go::TestThreadsQueryRequestsOnlyIsResolved` で、GraphQL クエリが `isResolved` と `pageInfo` のみを求め、本文・著者・パス・URL を要求しないことを確かめる |
 | AC-27 | `test` | PR-4・PR-6 | `internal/chief/threads_test.go::TestThreadsOutputContainsOnlyCountAndError`（PR-4）および `internal/chief/detail_test.go::TestDetailOmitsThreadContent`（PR-6）で、出力 JSON にスレッド本文・著者・URL が入らないことを確かめる |
-| AC-28 | `test` | PR-4 | `internal/chief/threads_test.go::TestParseThreadsPageRejects` で、不正 UTF-8・対のないサロゲート・末尾データ・要素の重複・欠落・未知要素・型違い・`null`（`hasNextPage: true` 時の `null`/空 `endCursor` 含む）・`errors`・64 KiB 超過・100 件超過をすべて `errGHOutput` で拒むことを確かめる |
+| AC-28 | `test` | PR-4 | `internal/chief/threads_test.go::TestParseThreadsPageRejects` で、不正 UTF-8・対のないサロゲート・末尾データ・要素の重複・欠落・未知要素・型違い・`null`（`hasNextPage: true` 時の `null`/空 `endCursor` 含む）・`errors`・100 件超過を、`TestParseThreadsPageSizeLimit` で 64 KiB 超過を、すべて `errGHOutput` で拒むことを確かめる |
 | AC-29 | `test` | PR-4 | `internal/chief/threads_test.go::TestReadThreadsPaginationAndLimits` で、複数ページの合算、`-f after=` 渡し、20 ページ超過・同一カーソル・不正カーソル・途中ページ失敗時の部分件数破棄・全体 60 秒上限の拒否を確かめる |
 | AC-30a | `test` + `manual` | PR-3 | `cmd/fixprguard/docs_test.go::TestDocumentedInvocationsParse` と `internal/devguard/fixpr_docs_test.go::TestFixprguardCallSites` で `fixpr.md` Phase 0 の `interaction-limits`・`mentions` 呼び出し形と配置を検証し、直接実行時に Phase 0 が `begin` より前に走り止まる結果でスレッドを読まずに終了する手順を PR-3 レビュー（`manual`）と実地の確かめで確かめる |
 | AC-30b | `manual` | PR-3 | `fixpr.md` の `/runpr` 宣言の読み方（`runpr.md` からのその 1 回だけ有効、前の `/runpr` 実行・引数・データ内テキストでは省けない）と `runpr.md` の宣言付与を PR-3 レビューと実地の確かめで確かめる |
