@@ -837,6 +837,60 @@ describe("checkDist", () => {
           'manifest.json: icons.16 "icons\\\\icon-16.png" is not a relative path',
       },
       {
+        name: "a path with a dot segment",
+        change: (m) => {
+          m["icons"] = { "16": "icons/./icon-16.png" };
+        },
+        violation:
+          'manifest.json: icons.16 "icons/./icon-16.png" is not a relative path',
+      },
+      {
+        name: "a path with a dot-dot segment",
+        change: (m) => {
+          m["icons"] = { "16": "icons/../icons/icon-16.png" };
+        },
+        violation:
+          'manifest.json: icons.16 "icons/../icons/icon-16.png" is not a relative path',
+      },
+      {
+        name: "a path with a colon",
+        change: (m) => {
+          m["icons"] = { "16": "icons:icon-16.png" };
+        },
+        violation:
+          'manifest.json: icons.16 "icons:icon-16.png" is not a relative path',
+      },
+      {
+        name: "a path with a question mark",
+        change: (m) => {
+          m["icons"] = { "16": "icons/icon-16.png?x" };
+        },
+        violation:
+          'manifest.json: icons.16 "icons/icon-16.png?x" is not a relative path',
+      },
+      {
+        name: "a path with a fragment",
+        change: (m) => {
+          m["icons"] = { "16": "icons/icon-16.png#x" };
+        },
+        violation:
+          'manifest.json: icons.16 "icons/icon-16.png#x" is not a relative path',
+      },
+      {
+        name: "a path with a trailing slash",
+        change: (m) => {
+          m["icons"] = { "16": "icons/" };
+        },
+        violation: 'manifest.json: icons.16 "icons/" is not a relative path',
+      },
+      {
+        name: "a path with a value that is not a string",
+        change: (m) => {
+          m["icons"] = { "16": 16 };
+        },
+        violation: "manifest.json: icons.16 16 is not a relative path",
+      },
+      {
         name: "icons that is an array",
         change: (m) => {
           m["icons"] = [];
