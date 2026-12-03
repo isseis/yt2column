@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import {
+  type Dirent,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -26,7 +27,22 @@ const sourceSvgs: readonly string[] = ["icons/release.svg", "icons/dev.svg"];
 const recordPath = "icons/SHA256SUMS";
 
 /** The directories that may hold icon files, relative to the extension directory. */
-const iconDirs: readonly string[] = ["icons", "icons/dev", "static/icons"];
+const iconDirs: readonly string[] = ["icons", "static/icons"];
+
+/** Every .svg or .png (any letter case) under root/dir, as paths from root. */
+function listIconFiles(root: string, dir: string): string[] {
+  let entries: Dirent[];
+  try {
+    entries = readdirSync(path.join(root, dir), { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  return entries.flatMap((entry) => {
+    const relative = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) return listIconFiles(root, relative);
+    return /\.(svg|png)$/i.test(entry.name) ? [relative] : [];
+  });
+}
 
 const lineForm = /^([0-9a-f]{64}) {2}(\S.*)$/;
 
@@ -64,15 +80,7 @@ function recordProblems(root: string, record: string): string[] {
     problems.push("the lines are not sorted by path bytes");
   }
   for (const dir of iconDirs) {
-    let names: string[];
-    try {
-      names = readdirSync(path.join(root, dir));
-    } catch {
-      continue;
-    }
-    for (const name of names) {
-      if (!/\.(svg|png)$/.test(name)) continue;
-      const relative = `${dir}/${name}`;
+    for (const relative of listIconFiles(root, dir)) {
       if (!hashes.has(relative)) {
         problems.push(`${relative}: not in the record`);
       }
@@ -186,9 +194,14 @@ describe("recordProblems", () => {
     const { root, record: text } = makeTree();
     writeFileSync(path.join(root, "static/icons/stray.png"), "x");
     writeFileSync(path.join(root, "icons/stray.svg"), "x");
+    mkdirSync(path.join(root, "static/icons/old"));
+    writeFileSync(path.join(root, "static/icons/old/icon-16.PNG"), "x");
     const problems = recordProblems(root, text);
     assert.ok(problems.includes("static/icons/stray.png: not in the record"));
     assert.ok(problems.includes("icons/stray.svg: not in the record"));
+    assert.ok(
+      problems.includes("static/icons/old/icon-16.PNG: not in the record"),
+    );
   });
 
   it("reports a record whose lines are out of order", () => {

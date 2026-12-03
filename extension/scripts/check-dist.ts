@@ -23,6 +23,8 @@ import {
   buildKindSource,
   devIconSources,
   devManifest,
+  iconFile,
+  iconSizes,
   iconReplacements,
   outputDir,
   wasmExecFileName,
@@ -494,7 +496,17 @@ function iconReplacementViolations(
   const outName = path.basename(out);
   const violations: string[] = [];
   switch (kind) {
-    case "dev":
+    case "dev": {
+      // Every release icon, read once; a development output must equal none.
+      const releaseIcons = new Map<string, Buffer | undefined>();
+      for (const size of iconSizes) {
+        const releasePath = `static/${iconFile(size)}`;
+        const release = readOrUndefined(path.join(root, releasePath));
+        releaseIcons.set(releasePath, release);
+        if (release === undefined) {
+          violations.push(`${releasePath}: missing`);
+        }
+      }
       for (const replacement of iconReplacements("dev")) {
         const source = readOrUndefined(path.join(root, replacement.source));
         if (source === undefined) {
@@ -510,17 +522,16 @@ function iconReplacementViolations(
             `${outName}/${replacement.output}: differs from ${replacement.source}`,
           );
         }
-        const releasePath = `static/${replacement.output}`;
-        const release = readOrUndefined(path.join(root, releasePath));
-        if (release === undefined) {
-          violations.push(`${releasePath}: missing`);
-        } else if (written.equals(release)) {
-          violations.push(
-            `${outName}/${replacement.output}: equals the release icon ${releasePath}`,
-          );
+        for (const [releasePath, release] of releaseIcons) {
+          if (release !== undefined && written.equals(release)) {
+            violations.push(
+              `${outName}/${replacement.output}: equals the release icon ${releasePath}`,
+            );
+          }
         }
       }
       return violations;
+    }
     case "release": {
       for (const source of devIconSources()) {
         const dev = readOrUndefined(path.join(root, source));
@@ -549,7 +560,7 @@ function iconReplacementViolations(
 function svgViolations(out: string, actual: Set<string>): string[] {
   const outName = path.basename(out);
   return [...actual]
-    .filter((file) => file.endsWith(".svg"))
+    .filter((file) => file.toLowerCase().endsWith(".svg"))
     .map((file) => `${outName}/${file}: an SVG file is not part of the output`);
 }
 

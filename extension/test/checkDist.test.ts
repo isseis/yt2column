@@ -925,6 +925,26 @@ describe("checkDist", () => {
       ]);
     });
 
+    it("reports a development output equal to the release icon of another size", async () => {
+      makeDevTree();
+      write(root, "static/icons/icon-32.png", makeIconPng(16, devShade));
+      const violations = await checkDist(root, dev());
+      assert.ok(
+        violations.includes(
+          "dist-dev/icons/icon-16.png: equals the release icon static/icons/icon-32.png",
+        ),
+        violations.join("\n"),
+      );
+    });
+
+    it("reports an SVG file whose extension is in capitals", async () => {
+      write(root, "static/icons/icon.SVG", "<svg/>");
+      write(root, "dist/icons/icon.SVG", "<svg/>");
+      assert.deepEqual(await checkDist(root, release()), [
+        "dist/icons/icon.SVG: an SVG file is not part of the output",
+      ]);
+    });
+
     it("reports a development icon in a release output", async () => {
       writeManifest(root, "page.html");
       write(root, "static/icons/icon-16.png", makeIconPng(16, devShade));
