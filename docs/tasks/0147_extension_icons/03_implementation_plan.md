@@ -240,8 +240,8 @@
   - [x] `extension/scripts/check-dist.ts` に設計書 3.5 節・4 章の検査（`actual.has("manifest.json")` で守った `iconReferenceViolations`、`iconReplacementViolations`、成果物内の `.svg` 禁止、`staticCopyViolations` での開発用上書きアイコンの除外）を実装する（AC-05〜AC-07、AC-10〜AC-14、AC-16）。
   - [x] 設計書 3.7 節・7.1 節と 1.1 節の調査結果に従い、既存テストを更新する。`manifest.test.ts` には `icons`・`action.default_icon` の検証を追加する。`checkDist.test.ts` では `beforeEach`・`writeManifest`・`writeManifestWithKey`・`makeDevTree` をアイコン対応にしつつ `accepts a tree without static/` と `reports only the set violation...` の前提を維持し、AC-05〜AC-07・AC-10〜AC-14・AC-16 と元ファイル欠損の受理・拒否ケースを追加する。`build.test.ts` には開発用のアイコン上書きと公開用の非上書きの検証を追加する。
   - [x] ステップ 2-5 の生成物・`SHA256SUMS`・`iconRecord.test.ts` と、本ステップの `manifest.json`・`build.ts`・`check-dist.ts`・テスト更新を同一コミットに入れる（設計書 8 章）。
-  - [ ] 続けて別コミットで、`docs/dev/adr/0026-extension-platform.md` の「食い違い」からコード側の記述を除き、`development.md` の残りだけを述べる形に改め（`docs/dev/conventions/adr.md`「Discrepancy statements」）、コミットメッセージに `Editorial correction:` 行を記録する。
-  - [ ] AC-03 と AC-18（PR-3 分）の差分記録を §7 に記入し、壊し確認の結果をコミットメッセージに記録する。
+  - [x] 続けて別コミットで、`docs/dev/adr/0026-extension-platform.md` の「食い違い」からコード側の記述を除き、`development.md` の残りだけを述べる形に改め（`docs/dev/conventions/adr.md`「Discrepancy statements」）、コミットメッセージに `Editorial correction:` 行を記録する。
+  - [x] AC-03 と AC-18（PR-3 分）の差分記録を §7 に記入し、壊し確認の結果をコミットメッセージに記録する。
 - **完了条件:** `make ext-check`・`make test && make lint`・`make deadcode`・`make doc-guard` がすべて通ること。
 
 ### PR-3 作成ポイント: generated icon PNGs, manifest, build overwrite, and dist check
@@ -425,10 +425,49 @@ PR-3:
 Diff record (AC-03):
 
 - Compared paths: `extension/static/manifest.json`
+- Merge-base: `9b245308a59826cc198018207ea4b8cde0667f0d`
+- Compared commit: `9760e9c590f9127f3ae7fc24b1664c99ac2059ee`
+
+Path diff:
+
+````text
+diff --git a/extension/static/manifest.json b/extension/static/manifest.json
+index 0badedb341e4dc6ebafd6f6c4d466a2f10b442fb..3005869dc94974cd21f1c6529504317d983daf93 100644
+--- a/extension/static/manifest.json
++++ b/extension/static/manifest.json
+@@ -10,8 +10,19 @@
+     "service_worker": "background.js",
+     "type": "module"
+   },
++  "icons": {
++    "16": "icons/icon-16.png",
++    "32": "icons/icon-32.png",
++    "48": "icons/icon-48.png",
++    "128": "icons/icon-128.png"
++  },
+   "action": {
+-    "default_popup": "popup.html"
++    "default_popup": "popup.html",
++    "default_icon": {
++      "16": "icons/icon-16.png",
++      "32": "icons/icon-32.png",
++      "48": "icons/icon-48.png"
++    }
+   },
+   "permissions": ["activeTab", "scripting", "storage"],
+   "options_ui": {
+````
 
 Diff record (AC-18):
 
 - Compared paths: `extension/package.json`, `extension/package-lock.json`, `go.mod`, `go.sum`
+- Merge-base: `9b245308a59826cc198018207ea4b8cde0667f0d`
+- Compared commit: `9760e9c590f9127f3ae7fc24b1664c99ac2059ee`
+
+Path diff:
+
+````text
+````
 
 PR-4:
 
