@@ -91,6 +91,13 @@ func TestDetailAndSendRunOnlyReadsInTheRightPlaces(t *testing.T) {
 			t.Errorf("the detail read the screen of %s %d times, want the workspace's panes once", pane, n)
 		}
 	}
+	// Every pane of the fixture's workspace is read: a detail that read no
+	// screen would pass the loop above.
+	for _, p := range sw.panes {
+		if reads[p.Pane] != 1 {
+			t.Errorf("the detail read the screen of %s %d times, want once", p.Pane, reads[p.Pane])
+		}
+	}
 	out := sendRunpr(t, deps, tree)
 	if len(out.Actions) != 2 || out.Actions[1].Outcome != OutcomeSent {
 		t.Fatalf("actions = %+v; the test reached no reset", out.Actions)

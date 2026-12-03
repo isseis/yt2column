@@ -94,6 +94,14 @@ func TestFixprProposal(t *testing.T) {
 		"no class": {func(r *FixprReading, _ *fixprPaneFacts) {
 			r.Class, r.Row, r.routeOK, r.Undecided = fixprroute.ClassUnknown, "", false, fixprroute.UndecidedHeadMismatch
 		}, []string{"head_mismatch"}},
+		"fetch failed, definitions not compared": {func(r *FixprReading, _ *fixprPaneFacts) {
+			r.Class, r.Row, r.routeOK, r.Undecided = fixprroute.ClassUnknown, "", false, fixprroute.UndecidedFetch
+			r.Head, r.Main, r.definition, r.definitionCompared = CommitID{}, CommitID{}, mergemainDefMissing, false
+		}, []string{"fetch_failed"}},
+		"no class, definitions compared and unreadable": {func(r *FixprReading, _ *fixprPaneFacts) {
+			r.Class, r.Row, r.routeOK, r.Undecided = fixprroute.ClassUnknown, "", false, fixprroute.UndecidedHeadMismatch
+			r.definition, r.definitionCompared = mergemainDefMissing, true
+		}, []string{"head_mismatch", conflictReasonDefinitionMissing}},
 		"route unreadable":    {func(r *FixprReading, _ *fixprPaneFacts) { r.routeOK = false }, []string{fixprReasonRouteUnreadable}},
 		"definition differs":  {func(r *FixprReading, _ *fixprPaneFacts) { r.definition = mergemainDefDiffers }, []string{conflictReasonDefinitionDiffers}},
 		"definition missing":  {func(r *FixprReading, _ *fixprPaneFacts) { r.definition = mergemainDefMissing }, []string{conflictReasonDefinitionMissing}},
@@ -528,6 +536,18 @@ func TestDetailFixprReportsWhatItCannotSend(t *testing.T) {
 	}
 }
 
+// TestDetailFixprNotSendableWhenTheHeadMovedSinceTheView checks that the detail
+// does not offer a proposal built on a head the PR no longer has: the list of
+// the row names another head than the view.
+func TestDetailFixprNotSendableWhenTheHeadMovedSinceTheView(t *testing.T) {
+	sw, tree, _ := fixprWorld(t, false)
+	sw.rec.replyIn(tree, fixprListLine, []byte(strings.ReplaceAll(openPRJSON, prHead, strings.Repeat("3", 40))))
+	out := DetailOutcome{Detail: new(detailOf(t, sw.finish(), tree))}.Output().Fixpr
+	if out.Proposal.Sendable || out.Proposal.Problem != fixprReasonNotAwaitingReview {
+		t.Errorf("proposal = %+v, want not sendable with %s", out.Proposal, fixprReasonNotAwaitingReview)
+	}
+}
+
 // fixprListLine is the gh call that lists the task branch's open PR.
 const fixprListLine = "gh pr list --head " + taskBranch + " --state open --json " + prListFields
 
@@ -586,6 +606,21 @@ func TestSendFixpr(t *testing.T) {
 	}
 	if last.Kind != "fixpr" || last.Arg != "42" || last.Fixpr == nil || last.Fixpr.Class != "documents" || last.Fixpr.Row != "fixpr-documents" || last.Fixpr.PR != 42 || last.Fixpr.Head.String() != head {
 		t.Errorf("record = %+v, basis = %+v", last, last.Fixpr)
+	}
+}
+
+// TestSendFixprIgnoresTheChiefWorktreesRoutingTable checks that a /fixpr send
+// does not stop on a routing table the chief worktree cannot read: it reads
+// the table of commit C, as the detail does.
+func TestSendFixprIgnoresTheChiefWorktreesRoutingTable(t *testing.T) {
+	sw, tree, _ := fixprWorld(t, false)
+	deps := sw.finish()
+	d := detailOf(t, deps, tree)
+	item := ItemID(DetailOutcome{Detail: &d}.Output().Fixpr.Proposal.ID)
+	sw.rec.failIn(sw.chiefTree, "git show "+originMain+":"+contextPath, errors.New("unreadable"))
+	out := sendFixpr(t, deps, tree, item)
+	if len(out.Actions) != 1 || out.Actions[0].Outcome != OutcomeSent {
+		t.Fatalf("send = %+v, want sent", out.Actions)
 	}
 }
 
@@ -656,8 +691,29 @@ func TestSendFixprStopsOnAConditionThatNoLongerHolds(t *testing.T) {
 				return reply{out: []byte(threadsAnswer(threadNodes(false), lastPage))}
 			})
 		}, NotSentConditions},
+		{"another conversation started in the pane after the proposal", func(sw *sendWorld, _, _ string) {
+			// The worktree is read once more after the agents were listed; a
+			// new conversation appears in the pane by then, before the first
+			// check of the send.
+			calls := 0
+			sw.rec.replyFunc("git ls-files -v -z", func() reply {
+				calls++
+				if calls == 2 {
+					sw.byPane["w1:p1"].Session = sw.newSession()
+				}
+				return reply{out: []byte("H README.md\x00")}
+			})
+		}, NotSentPaneChanged},
 		{"the head moved", func(sw *sendWorld, tree, _ string) {
+			// The view and the list agree on the new head, so the PR did not
+			// move during the send; the worktree no longer matches it, which
+			// the proposal reports as head_mismatch.
 			sw.rec.replyIn(tree, "gh pr view 42 --json "+prViewFields, viewOf(t, "pr-view-867-open.json", func(v map[string]any) { v["headRefOid"] = strings.Repeat("1", 40) }))
+			sw.rec.replyIn(tree, fixprListLine, []byte(strings.ReplaceAll(openPRJSON, prHead, strings.Repeat("1", 40))))
+		}, NotSentNotOffered},
+		{"the base was not main before the send", func(sw *sendWorld, tree, head string) {
+			sw.rec.replyIn(tree, "gh pr view 42 --json "+prViewFields, viewOf(t, "pr-view-867-open.json", func(v map[string]any) { v["headRefOid"], v["baseRefName"] = head, "feature" }))
+			sw.rec.replyIn(tree, fixprListLine, []byte(strings.Replace(strings.ReplaceAll(openPRJSON, prHead, head), `"baseRefName":"main"`, `"baseRefName":"feature"`, 1)))
 		}, NotSentNotOffered},
 		{"sends to the workspace were stopped", func(sw *sendWorld, tree, _ string) {
 			records, err := sw.finish().Store.Records(Worktree{path: tree})
@@ -811,6 +867,11 @@ func TestFixprPlanValueInOutputAndBasis(t *testing.T) {
 			b := r.basis()
 			if b.PlanPath != r.Plan.Path || b.PlanTarget != "3" || b.Value != c.kind || b.Other != c.wantOtherOut {
 				t.Errorf("basis = %+v", b)
+			}
+			// The record keeps the sanitized text as written, also for a
+			// canonical value, which the display leaves out.
+			if b.Written != c.wantWritten {
+				t.Errorf("basis written = %q, want %q", b.Written, c.wantWritten)
 			}
 			if strings.ContainsRune(b.Written, 0x1b) {
 				t.Errorf("the basis kept an escape character: %q", b.Written)

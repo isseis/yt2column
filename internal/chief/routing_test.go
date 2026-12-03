@@ -184,7 +184,7 @@ func TestRoutingRejects(t *testing.T) {
 		"repeated fixpr row":                     {repositoryRow(t, "fixpr-low"), repositoryRow(t, "fixpr-low") + "\n" + repositoryRow(t, "fixpr-low")},
 		"fixpr unknown class":                    {repositoryRow(t, "fixpr-low"), repositoryRow(t, "fixpr-low") + "\n| `fixpr-unknown` | `/fixpr` | OpenCode | `a` |"},
 		"fixpr other agent":                      {repositoryRow(t, "fixpr-high"), rowWithCell(t, repositoryRow(t, "fixpr-high"), 2, "Codex")},
-		"fixpr model outside":                    {repositoryRow(t, "fixpr-documents"), rowWithCell(t, repositoryRow(t, "fixpr-documents"), 3, "`haiku`")},
+		"fixpr model outside":                    {repositoryRow(t, "fixpr-documents"), rowWithCell(t, rowWithCell(t, repositoryRow(t, "fixpr-documents"), 2, "Claude Code"), 3, "`haiku`")},
 	}
 	for name, edit := range edits {
 		t.Run(name, func(t *testing.T) {

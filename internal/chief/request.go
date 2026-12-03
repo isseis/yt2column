@@ -245,7 +245,9 @@ func Send(ctx context.Context, deps Deps, owner Owner, req SendRequest) (SendOut
 	}
 	base.Workspace = loc.ws.Worktree
 	routing, routingErr := ReadRouting(ctx, deps.Cmds, loc.chiefTree.String())
-	if routingErr != nil {
+	// /fixpr reads the routing table of commit C itself, as the detail does,
+	// so a chief worktree table that cannot be read does not stop it here.
+	if routingErr != nil && req.kind != RequestFixpr {
 		return one(notSent(base, NotSentUnreadable, "the routing table cannot be read: "+routingErr.Error())), nil
 	}
 	held, refused := holdWorkspace(ctx, deps, &loc, base)

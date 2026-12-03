@@ -276,6 +276,11 @@ type sendContext struct {
 	// fixpr is the basis of a /fixpr send; it must be set when sending
 	// CommandFixpr and nil for every other send.
 	fixpr *FixprSendRecord
+	// fixprSession is the agent session of the Claude Code pane the /fixpr
+	// proposal was built for; when set, the check before the first input
+	// asks that the pane still has it, so a conversation started since is
+	// not cleared unwarned. Set only with fixpr.
+	fixprSession string
 	// beforeBegin, when set, runs once the check before the first input
 	// passed and before the send record is written; an error sends nothing
 	// and is reported with the reason returned. The automatic send checks
@@ -437,6 +442,7 @@ func (s sendContext) sendCommand(ctx context.Context, cmd paneinput.Command, rou
 		}
 		steps = []step{{StepClear, paneinput.ClearSession()}, {StepModel, switchModel}, {StepCommand, typeCmd}}
 		first.transcript = true
+		first.session = s.fixprSession
 	case paneinput.AgentOpenCode:
 		steps = []step{{StepNew, paneinput.NewSession()}, {StepCommand, typeCmd}}
 		first.model = route.OpenCodeModel()

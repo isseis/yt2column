@@ -87,6 +87,13 @@ type FixprReading struct {
 	// hides one. Their zero values never allow a send.
 	definition    mergemainDefState
 	workTreeClean bool
+	// definitionCompared is true when the comparison ran, so a definition
+	// that was never compared is not reported as one that could not be read.
+	definitionCompared bool
+	// viewHead and viewBaseMain are the head commit and the base (main or
+	// not) the PR's view named, with viewHead zero when no view was read.
+	viewHead     CommitID
+	viewBaseMain bool
 	// Threads is the number of unresolved review threads, valid when
 	// ThreadsErr is "".
 	Threads    int
@@ -105,10 +112,18 @@ func readFixpr(ctx context.Context, deps Deps, git GitReader, tasks Tasks, chief
 	prNumber, numErr := fixprguard.ParsePRNumber(strconv.Itoa(pr.Number))
 	fetchErr := git.Fetch(ctx, chiefTree)
 	runner := git.fixprGit(ws.Worktree)
+	if view != nil {
+		// Kept so the send can tell a PR that moved from a pinned mismatch of
+		// the local worktree, which the proposal reports by its own reason.
+		if head, err := ParseCommitID(view.HeadOID); err == nil {
+			r.viewHead, r.viewBaseMain = head, view.BaseRef == mainBranch
+		}
+	}
 	r.Undecided = r.decide(ctx, deps, runner, ws.Worktree, view, fetchErr)
 	// Without both commits the paths would read as ":<path>", the index, so
 	// no definition is read at all.
 	if !r.Head.IsZero() && !r.Main.IsZero() {
+		r.definitionCompared = true
 		r.definition = compareDefinitions(ctx, tasks, ws.Worktree, r.Head.String(), r.Main.String(), fixprDefinitionPaths...)
 	}
 	r.workTreeClean = workTreeUnchanged(ctx, git, deps.Cmds, ws.Worktree)
@@ -279,13 +294,7 @@ func (r FixprReading) propose(p fixprPaneFacts) FixprProposal {
 	case !r.routeOK:
 		reasons = append(reasons, fixprReasonRouteUnreadable)
 	}
-	switch r.definition {
-	case mergemainDefSame:
-	case mergemainDefDiffers:
-		reasons = append(reasons, conflictReasonDefinitionDiffers)
-	default:
-		reasons = append(reasons, conflictReasonDefinitionMissing)
-	}
+	reasons = append(reasons, r.definitionReasons()...)
 	if !r.workTreeClean {
 		reasons = append(reasons, fixprReasonWorkTreeDirty)
 	}
@@ -324,6 +333,23 @@ func (r FixprReading) propose(p fixprPaneFacts) FixprProposal {
 	}
 	out.Reasons = reasons
 	return out
+}
+
+// definitionReasons returns the reasons the compared definitions of fixpr.md
+// and runpr.md stop a send: none when they match or were not compared.
+func (r FixprReading) definitionReasons() []string {
+	switch {
+	case !r.definitionCompared && r.Class == fixprroute.ClassUnknown:
+		// No definition was compared: the undecided reason already says why,
+		// and the definition was not unreadable.
+		return nil
+	case r.definition == mergemainDefSame:
+		return nil
+	case r.definition == mergemainDefDiffers:
+		return []string{conflictReasonDefinitionDiffers}
+	default:
+		return []string{conflictReasonDefinitionMissing}
+	}
 }
 
 // Problem joins the reasons for the output; "" when the proposal can be sent.
@@ -402,7 +428,9 @@ type FixprDetail struct {
 // of it; stopped is the caller's reading of the workspace's stop.
 func readFixprPanes(ctx context.Context, deps Deps, ws TaskWorkspace, r FixprReading, row Row, stopped bool) fixprPaneFacts {
 	p := fixprPaneFacts{workspace: ws.Worktree, ws: ws, stopped: stopped}
-	p.awaitingReview = row.State == StateAwaitingReview && row.PR != nil && row.PR.Number == r.PR
+	// A PR whose head or base moved since its view is not the one the
+	// proposal was built on, as the send also finds.
+	p.awaitingReview = row.State == StateAwaitingReview && row.PR != nil && row.PR.Number == r.PR && !prMovedSince(r, row)
 	if r.routeOK && r.route.Agent() == paneinput.AgentClaudeCode {
 		if target, _, ok := targetPane(ws, paneinput.AgentClaudeCode); ok {
 			noSends := func(string) (lastCommand, error) { return lastCommand{}, nil }

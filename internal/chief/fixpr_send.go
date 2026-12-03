@@ -73,7 +73,7 @@ func (m fixprSend) send(ctx context.Context) ActionResult {
 	freshRow := classifyWorkspace(ctx, m.git, m.tasks, fresh, m.old, m.oldErr)
 	// The list read just now names the PR's head and base on GitHub. A PR
 	// pushed to, or retargeted, since the view is not the one the proposal
-	// was built for, whatever the local worktree holds.
+	// was built for.
 	if prMovedSince(reading, freshRow) {
 		return notSent(m.base, NotSentConditions, "a condition of the chosen /fixpr does not hold: "+fixprReasonPRChanged)
 	}
@@ -108,14 +108,22 @@ func (m fixprSend) send(ctx context.Context) ActionResult {
 	}
 	basis := reading.basis()
 	sc := sendContext{deps: m.deps, herdr: m.herdr, writer: writer, held: m.held, ws: ws, fixpr: &basis}
+	// The proposal warned about the conversation of this session only, so
+	// the first check refuses a pane that has another one by then.
+	if target, _, ok := targetPane(ws, paneinput.AgentClaudeCode); ok && reading.route.Agent() == paneinput.AgentClaudeCode {
+		sc.fixprSession = target.Session
+	}
 	return sc.sendCommand(ctx, *proposal.Command, reading.route)
 }
 
 // prMovedSince reports whether the PR's row, read after the proposal's reads,
-// names another head than the one the proposal was built on, or a base other
-// than main. A reading with no head decided has nothing to compare.
+// names another head than the one the PR's view named, or another base (main
+// or not). It compares the two GitHub readings, never the local worktree's
+// HEAD: a worktree that never matched the PR is the proposal's head_mismatch,
+// and a base that was never main is its base_not_main. A reading with no view
+// has nothing to compare.
 func prMovedSince(reading FixprReading, row Row) bool {
-	return !reading.Head.IsZero() && row.PR != nil && (row.PR.Head != reading.Head || !row.PR.BaseIsMain)
+	return !reading.viewHead.IsZero() && row.PR != nil && (row.PR.Head != reading.viewHead || row.PR.BaseIsMain != reading.viewBaseMain)
 }
 
 // localStateUnchanged reports whether the worktree's HEAD is still the

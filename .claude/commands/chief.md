@@ -361,8 +361,10 @@ answer as "Sending again after a model switch" says.
   only when the detail's `runpr` is `sendable`, otherwise show its `problem`),
   `/fixpr` を送る (with the proposal's agent and model; offered only when
   `fixpr.proposal.sendable` is true, otherwise show the proposal's `problem`;
-  when `fixpr.proposal.conversation_lost` is true, add to the option that the
-  pane's conversation is lost by the `/clear` before it), 送らない, and
+  when the proposal's agent is Claude Code, always add to the option that the
+  `/clear` before it can end the pane's conversation, whatever
+  `fixpr.proposal.conversation_lost` says, and only when it is true say that
+  the human's input after the last task command was found there), 送らない, and
   ほかの PR を見る (requirements AC-22).
   - `/runpr` を送る: run
     `chief send --workspace <workspace> --command runpr --pr <pr> --protocol 11`
@@ -535,9 +537,14 @@ Show, in Japanese (requirements AC-17 to AC-21, AC-23):
   `/fixpr` runs, and the human handles the findings. Give `work_tree_dirty`,
   `threads_unreadable`, `no_unresolved_threads`, `not_awaiting_review`,
   `no_single_pane`, `stopped`, `route_unreadable`, `pr_not_open`, and `pr_changed` as the
-  condition they name. When `proposal.conversation_lost` is false because the
-  pane's transcript could not be read, the pane's conversation may still be
-  lost by the `/clear`;
+  condition they name. When `problem` includes `work_tree_dirty`, whatever
+  `undecided_reason` says, do not suggest typing `/fixpr` in the pane either,
+  until the human has checked the worktree: the pane reads the worktree's
+  `fixpr.md` and `runpr.md`, not the compared commit's, so an uncommitted
+  change to them can hide behind identical committed definitions; once the
+  human says the worktree was checked, the suggestion above stands. A
+  `conversation_lost` that is false does not mean the pane's conversation is
+  safe from the `/clear` (its transcript may not have been read);
 - `レビュー省略可` when `review_skippable` is true, with the note that whether
   to send `/runpr` is still the human's choice;
 - for each item the tool could not get (`view_error`, `checks_error`,
