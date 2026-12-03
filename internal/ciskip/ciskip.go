@@ -5,9 +5,10 @@
 // External-content inspection boundary ("Declare, don't infer" exception):
 // this package inspects the content of external inputs that carry no typed
 // envelope: GitHub Actions context strings (repository names, base ref, head
-// SHA, PR number, run attempt, wasm-dep-dirs flag), git command output
+// SHA, PR number, run attempt, wasm-dep-dirs flag, pkg-dirs-ok flag), git command output
 // (rev-list parent lines, rev-parse commit OIDs, NUL-delimited diff paths),
-// wasm-dep-dirs file lines, non-code file paths, has-extension-changes.sh
+// wasm-dep-dirs and package-directory list file lines, changed file paths
+// classified by the testsplit rules (only rule R6 is non-code), has-extension-changes.sh
 // output, and (for parent-CI verification) gh api -i HTTP status lines, Link
 // headers, and ci-base-sha check-run annotation values. Every unmatched,
 // malformed, or oversized input is rejected without normalization and maps to
@@ -37,6 +38,7 @@ const (
 	ReasonNonMainBase          Reason = "non_main_base"
 	ReasonManualRerun          Reason = "manual_rerun"
 	ReasonWasmDepDirsFailed    Reason = "wasm_dep_dirs_failed"
+	ReasonPkgDirsFailed        Reason = "pkg_dirs_failed"
 	ReasonMergeCommitMismatch  Reason = "merge_commit_mismatch"
 	ReasonMainMovedAtCheckout  Reason = "main_moved_at_checkout"
 	ReasonNotSingleParent      Reason = "not_single_parent"
@@ -70,6 +72,12 @@ type Input struct {
 	RunAttempt    string
 	DepDirsFile   string
 	WasmDepDirsOK string
+	// PkgDirsFile and DeletedPkgDirsFile name the HEAD and the deleted package
+	// directory lists testsplit classify wrote; PkgDirsOK is "true" only when
+	// testsplit finished its classification.
+	PkgDirsFile        string
+	DeletedPkgDirsFile string
+	PkgDirsOK          string
 }
 
 // Decision is the outcome of one skip evaluation.
@@ -180,6 +188,9 @@ func (e *Evaluator) Evaluate(ctx context.Context, in Input) Decision {
 		parentSHA,
 		in.HeadSHA,
 		in.DepDirsFile,
+		in.PkgDirsOK,
+		in.PkgDirsFile,
+		in.DeletedPkgDirsFile,
 		e.limits.scriptMaxOutput,
 	); !ok {
 		dec.Reason = reason

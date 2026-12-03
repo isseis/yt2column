@@ -7,3 +7,9 @@ internal/numreserve/testdata/git/** -text
 # keep LF line endings in every checkout.
 README.md text eol=lf
 README.en.md text eol=lf
+# The icon hash record test hashes the work-tree bytes, so the source SVGs and
+# hash record keep LF line endings and the PNGs are never line-ending converted.
+extension/icons/*.svg text eol=lf
+extension/icons/SHA256SUMS text eol=lf
+extension/icons/dev/*.png -text
+extension/static/icons/*.png -text

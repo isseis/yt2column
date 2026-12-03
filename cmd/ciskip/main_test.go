@@ -47,6 +47,9 @@ func fullArgs(resultFile string) []string {
 		"--run-attempt=2",
 		"--dep-dirs=/tmp/wasm-dep-dirs",
 		"--wasm-dep-dirs-ok=false",
+		"--pkg-dirs=/tmp/pkg-dirs",
+		"--deleted-pkg-dirs=/tmp/deleted-pkg-dirs",
+		"--pkg-dirs-ok=true",
 		"--result-file=" + resultFile,
 	}
 }
@@ -267,6 +270,10 @@ func TestRunMapsFlagsToInput(t *testing.T) {
 		RunAttempt:    "2",
 		DepDirsFile:   "/tmp/wasm-dep-dirs",
 		WasmDepDirsOK: "false",
+
+		PkgDirsFile:        "/tmp/pkg-dirs",
+		DeletedPkgDirsFile: "/tmp/deleted-pkg-dirs",
+		PkgDirsOK:          "true",
 	}
 	if got := eval.inputs[0]; got != want {
 		t.Errorf("Input = %+v, want %+v", got, want)
@@ -306,6 +313,9 @@ func TestRunDoesNotEchoFlagValues(t *testing.T) {
 		{"run-attempt", "canaryattempt"},
 		{"dep-dirs", "canarydepdirs"},
 		{"wasm-dep-dirs-ok", "canarywasm"},
+		{"pkg-dirs", "canarypkgdirs"},
+		{"deleted-pkg-dirs", "canarydeletedpkgdirs"},
+		{"pkg-dirs-ok", "canarypkgok"},
 	}
 	resultFile := resultPath(t)
 	args := make([]string, 0, len(flagValues)+1)

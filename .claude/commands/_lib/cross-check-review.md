@@ -823,7 +823,7 @@ hashes() { while IFS= read -r p; do printf '%s %s\n' "$p" "$(shasum -a 256 2>/de
 git for-each-ref --format='%(refname) %(objectname)' refs/replace | part replace
 d=$(git rev-parse --git-dir); for f in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG rebase-merge rebase-apply sequencer; do [ ! -e "$d/$f" ] || { echo "$f"; ls -lR "$d/$f"; find "$d/$f" -type f | sort | hashes; }; done | part ops
 b=$(git symbolic-ref -q --short HEAD || true); git config --list | awk -v cur="branch.$b." '!/^branch\./ || index($0, cur) == 1 || index($0, "branch.main.") == 1' | part config
-{ git rev-parse --git-dir; git rev-parse --git-common-dir; } | sort -u | while IFS= read -r d; do [ ! -d "$d/info" ] || find "$d/info" -print; done | sort | hashes | part info
+for f in exclude attributes sparse-checkout grafts; do p=$(git rev-parse --git-path "info/$f"); [ ! -e "$p" ] && [ ! -L "$p" ] || echo "$p"; done | hashes | part info
 h=$(git rev-parse --git-path hooks); { [ ! -d "$h" ] || { find "$h" -exec ls -ld {} +; find "$h" -print | sort | hashes; }; } | part hooks
 i=$(mktemp "${TMPDIR:-/tmp}/cross-check-index.XXXXXX"); trap 'rm -f "$i"' EXIT; cp "$(git rev-parse --git-path index)" "$i"; { git -c core.fsmonitor=false ls-files -s -z; GIT_INDEX_FILE="$i" git -c core.fsmonitor=false write-tree; } | part index
 git -c core.fsmonitor=false status --porcelain=v1 -z --untracked-files=all --ignore-submodules=none | part status
@@ -849,12 +849,17 @@ of it (`index`), which the cached trees of the index decide and `git status`
 does not show; the copy keeps the comparison from writing to the index. Then the work tree
 (`status`), HEAD and its branch (`head`), the paths with a skip-worktree or
 assume-unchanged flag and their contents (`flags`), the settings git reads
-except other branches' (`config`), the `info` directories of this
-worktree's git directory and of the common one, and the hooks directory
-(`info`, `hooks`), the ignored files of its watch list and every entry named
-`.git` below `.claude/` or `.agents/` (`watched`, compared in ASCII case), and
-`.claude/settings.local.json` (`settings`). The watch list follows
-`fixprguard`'s: everything below `.claude/` and `.agents/`, and the
+except other branches' (`config`), the files below `info/` that git reads
+(`info`: `exclude`, `attributes`, `sparse-checkout`, and `grafts`, each where
+`git rev-parse --git-path` puts it, when it exists or is a symbolic link,
+dangling or not), the hooks directory (`hooks`), the
+ignored files of its watch list and every entry named `.git` below `.claude/` or `.agents/` (`watched`, compared in ASCII case), and
+`.claude/settings.local.json` (`settings`). The rest of `info/` is not
+compared: git does not read it in this worktree, and it is shared state that
+other sessions change. `info/refs` in particular is rewritten by
+`git update-server-info`, which `git repack` runs by default, so an automatic
+`git gc` after a commit or fetch in any worktree changes it. The watch list
+follows `fixprguard`'s: everything below `.claude/` and `.agents/`, and the
 instruction files `CLAUDE.md`, `AGENTS.md`, `AGENT.md`, `GEMINI.md`, and
 `AGENTS.override.md` at any depth. Keep the hashes in
 this session's context, not in a file: the scratchpad is writable by the

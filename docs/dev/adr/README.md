@@ -18,7 +18,7 @@
 | [ADR-0010](0010-extension-stores-nothing.md) | 拡張は API キーを chrome.storage.local に、ジョブの記録を chrome.storage.session に保存し、権限を activeTab・scripting・storage に、送り先を CSP で Anthropic の API に限る | `有効` |
 | [ADR-0011](0011-webhook-publishing.md) | 投稿先は Slack 互換の Incoming Webhook とし、投稿は利用者の操作でだけ行う | `廃止` |
 | [ADR-0012](0012-lightweight-check-in-bash.md) | 軽量プロセスの確かめ直しは、origin/main の版の bash スクリプトで行い、Go のツールにしない | `廃止` |
-| [ADR-0013](0013-review-setup.md) | PR レビューは CodeRabbit と Sourcery AI を手動で併用し、PR を開いた後の変更はローカルの CLI レビューで見る | `有効` |
+| [ADR-0013](0013-review-setup.md) | PR レビューは CodeRabbit と Sourcery AI を手動で併用し、ローカルの CLI レビューは PR を開く前に 1 回だけ行い、PR を作成した後の変更はクロスチェックの部分レビューで見る | `有効` |
 | [ADR-0014](0014-deterministic-checks-in-go.md) | 決定的な判定はエージェントに任せず、テストのある Go の開発ツールに置く | `有効` |
 | [ADR-0015](0015-untrusted-review-threads.md) | レビューのスレッドと Bot への依頼は信頼せず、書き込み権限・範囲の規則・interaction limits で守る | `有効` |
 | [ADR-0016](0016-document-test-policy.md) | 文書のテストは値・構造・実行できる例だけを確かめ、文の意味は PR のレビューで読む | `有効` |
@@ -55,7 +55,7 @@
 | [ADR-0047](0047-runpr-merge-question.md) | /runpr のマージの質問は 1 つの単一選択の問いにし、詳細は作業ツリーの外のファイルに書いて会話には要約だけを出し、deferred のスレッドはその前に片付ける | `有効` |
 | [ADR-0048](0048-extension-only-generation.md) | 記事を拡張だけで作り、localhost サーバと Native Messaging のホストを廃止する | `有効` |
 | [ADR-0049](0049-wasm-core-sharing.md) | 記事を作る処理は Go のコアを WebAssembly にして CLI と拡張が共有し、拡張との境界を JSON の文字列にする | `有効` |
-| [ADR-0050](0050-fable-partial-review.md) | タスクの PR を開く前にクロスチェックの部分レビューを範囲を絞って行い、走らないときは止めずに記録する（Antigravity の重い側は Claude Code に引き継ぐ） | `有効` |
+| [ADR-0050](0050-fable-partial-review.md) | タスクの PR を開く前とマージの質問の前にクロスチェックの部分レビューを範囲を絞って行い、走らないときは止めずに記録する（PR を開く前の Antigravity の重い側は Claude Code に引き継ぐ） | `有効` |
 | [ADR-0051](0051-number-reservation.md) | タスク番号と ADR 番号は GitHub の上で重複しないように道具で決め、決められなければ止め、ADR 番号の欠番を許す | `有効` |
 | [ADR-0053](0053-draft-issue-label.md) | 下書きの issue をラベル draft で宣言し、/mkreq と chief はそこからタスクを始めない | `有効` |
 | [ADR-0054](0054-ci-skip-doc-only-commit.md) | 直前コミットで CI 通過済みかつ非コード・非ブラウザ拡張のみの変更時は check-changes で重いジョブをスキップする | `有効` |
@@ -63,3 +63,4 @@
 | [ADR-0056](0056-checks-script-proportion.md) | タスクの _checks/ に置く一時スクリプトとそのテストは、本体の変更の規模・実行回数・想定運用環境に見合う作りにする | `有効` |
 | [ADR-0057](0057-product-dev-test-split.md) | Go のテストを製品側と開発側に分け、CI は変更が影響する方（製品側か開発側）だけを走らせ、判定できない変更では両方を走らせる | `有効` |
 | [ADR-0058](0058-staff-workflow.md) | workspace ごとの staff が、道具の中に宣言したワークフローを進め、手順ごとに決まったワーカーへ依頼を送り、その間は chief が送らない | `有効` |
+| [ADR-0059](0059-pr-boundary-design-in-plan-writing.md) | PR の境界は原則として計画書を書くときに設計し、その手順を共有手順に置いて、後から入れる専用のコマンドを持たない | `有効` |

@@ -31,16 +31,20 @@ const (
 	baseSHAAnnotationTitle = "ci-base-sha"
 
 	checkChangesJobName = "Check changed files"
-	testJobName         = "Test"
+	testProductJobName  = "Test (product)"
+	testDevJobName      = "Test (dev)"
 	lintJobName         = "Code Quality & Lint"
 	extensionJobName    = "Browser extension"
 )
 
-// requiredJobNames lists the four CI job display names that must each appear
+// requiredJobNames lists the five CI job display names that must each appear
 // exactly once and be completed with an acceptable conclusion on the parent run.
+// Both test jobs are required, so a parent run from before the split, whose
+// single "Test" job is not in the list, is never accepted.
 var requiredJobNames = []string{
 	checkChangesJobName,
-	testJobName,
+	testProductJobName,
+	testDevJobName,
 	lintJobName,
 	extensionJobName,
 }

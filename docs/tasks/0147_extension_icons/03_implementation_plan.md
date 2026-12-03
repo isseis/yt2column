@@ -38,8 +38,8 @@
   - `extension/scripts/has-extension-changes.sh:47` は `extension/*` と `Makefile` と `docs/dev/guides/development.md` をすでに拾うので、CI の変更判定スクリプトの変更は不要である。
   - Node.js v24.21.0 で `node:zlib` の `crc32` 関数と `inflateSync(buf, { info: true }).engine.bytesWritten` による zlib ストリーム末尾の余剰バイト検出が動作することを手元で確かめた（外部前提の検証元: Node.js v24.21.0 実測）。
 - **Go 開発ツール・Makefile・ガードテスト:**
-  - `internal/cmdrunner/runner.go:25-60,96` の `cmdrunner.NewOS`（`ProcessGroup`・`GroupStopGrace`・`WaitDelay`・`MaxOutput`・`Env`・`Dir`）と `internal/signalrun/signalrun.go:42` の `signalrun.Run` をそのまま再利用する。`cmd/iconpng` は `cmd/coveragecompare/main.go:65-72` の `heldSignals` は使わず、通常の `signalrun.Run` を使う（`ProcessGroup` と `GroupStopGrace` で Chrome の停止に時間の上限があり、2 回目のシグナルで強制終了できる挙動を残すため）。
-  - `Makefile:175,194-226` と `cmd/yt2column/makefile_test.go:695-1192` が都度ビルド型ツールのレシピとテストの既存パターンである。
+  - `internal/cmdrunner/runner.go:25-60,96` の `cmdrunner.NewOS`（`ProcessGroup`・`GroupStopGrace`・`WaitDelay`・`MaxOutput`・`Env`・`Dir`）と `internal/signalrun/signalrun.go:42` の `signalrun.Run` をそのまま再利用する。`cmd/iconpng` は `cmd/coveragecompare/main.go:65-72` の `heldSignals` と同じくシグナルを保持する（1.3 節。`make icons` のレシピの転送で 2 回目のシグナルが届いても、Chrome の停止と一時ファイルの削除の前にプロセスが死なないため）。
+  - `Makefile:175,194-226` と `internal/devguard/makefile_test.go:167-390` が都度ビルド型ツールのレシピとテストの既存パターンである。
   - `cmd/yt2column/extension_docs_test.go:31,37` の `extTargetRE`・`claudeExtTargetRE` は `ext-` で始まるターゲットだけを対象とするため、`make icons` の追加と衝突しない。
   - `internal/config/envaccess_test.go:65-114` の `allowedEnvRefs` に `cmd/iconpng/main.go`（`call:os.Environ`: 1）を足す必要がある。
   - `internal/testsplit/declare.go:36-47` の `DevCommands` に `./cmd/iconpng` を足す必要がある。
@@ -91,6 +91,13 @@
   - 理由: フェーズ 2 に新規 PNG パーサ（`png.ts`）・SVG 検証テストと、`make icons` の実行とビルド・成果物の検査への組み込みが同居して規模が大きくなるため、前半（`chrome-headless-shell` 不要、`自動送信: auto`）と後半（`make icons` 実行が必要、`自動送信: hold`）に分けてレビュー負荷を下げる。どの PR も単独でグリーンゲート（`_context.md` の "Green gate" 参照）と `make ext-check` を通せる。
   - 人が選んだ。ADR の判断: なし（本タスク内の実装分割順であり、他タスクを縛らないため）。
 
+### 1.3. 実装の際に決めたこと（2026-12-02）
+
+- **`cmd/iconpng` はシグナルを保持する:** `cmd/coveragecompare/main.go` の `heldSignals` と同じく、SIGTERM・SIGINT・SIGHUP を `signalrun.Run` の外で購読し続け、2 回目のシグナルでプロセスが即死しないようにする。以前の「通常の `signalrun.Run` を使う」という決定を改める。
+  - 理由: `make icons` のレシピは受けたシグナルを tool へ転送する。端末を閉じたときや `timeout make icons` のようにプロセスグループへシグナルが送られると、tool には直接の 1 回とレシピの転送の 1 回で SIGTERM が 2 回届く。通常の `signalrun.Run` は 2 回目で即死するため、Chrome（別のプロセスグループ）が上限なしの孤児で残り、一時ディレクトリと途中のファイルも残る。クロスチェックの指摘で、GNU make 3.81 で再現を確かめた。保持すれば、Chrome の停止は `GroupStopGrace` で時間の上限があり、停止しないときは強制終了される。
+  - 採らなかった案: レシピで tool を別のプロセスグループに置く案（ジョブ制御の副作用の確認が要る）、既知の制限として残す案（孤児の Chrome が残りうる）。
+  - 人が選んだ（`/runplan` のセッション内の質問）。ADR の判断: なし（開発ツール 1 つの終了処理であり、他タスクを縛らないため）。
+
 ## 2. 実装ステップ
 
 ### フェーズ 1: 開発ツール
@@ -101,41 +108,42 @@
 
 - **対象:** 利用者の手元環境（リポジトリのファイルは変更しない）
 - **作業内容:**
-  - [ ] 利用者が PR-1 の `/runplan 0147` 着手前に `chrome-headless-shell` を手元に用意し、1.1 節の起動スイッチ・環境変数 allowlist（`HOME`・`TMPDIR` のみ）・一時 `--user-data-dir` で 16×16 の透過 PNG を 1 枚描かせ、アップデータも macOS キーチェーンも動かないことを確かめる（設計書 1 章「描かせる Chrome」・7.2 節）。
-  - [ ] `/runplan 0147` はステップ 1-2 を始める前に、利用者から確認結果（検証した `chrome-headless-shell` の版・OS と副作用なしの確認）を受け取って本ステップに印を付ける。想定どおりに描けない、または副作用がある場合はステップ 1-2 に進まず停止し、設計書と計画書を見直す。
+  - [x] 利用者が PR-1 の `/runplan 0147` 着手前に `chrome-headless-shell` を手元に用意し、1.1 節の起動スイッチ・環境変数 allowlist（`HOME`・`TMPDIR` のみ）・一時 `--user-data-dir` で 16×16 の透過 PNG を 1 枚描かせ、アップデータも macOS キーチェーンも動かないことを確かめる（設計書 1 章「描かせる Chrome」・7.2 節）。
+  - [x] `/runplan 0147` はステップ 1-2 を始める前に、利用者から確認結果（検証した `chrome-headless-shell` の版・OS と副作用なしの確認）を受け取って本ステップに印を付ける。想定どおりに描けない、または副作用がある場合はステップ 1-2 に進まず停止し、設計書と計画書を見直す。
 - **完了条件:** 16×16 の透過 PNG が得られ、アップデータの起動やキーチェーンへのアクセスが起きないことを利用者が確認済みであること。
+- **確認結果（2026-12-02、利用者の報告）:** Google Chrome for Testing 158.0.8127.91 の `chrome-headless-shell`、macOS 26.6.2（25G83）で、16×16 の透過 PNG を描け、アップデータ・キーチェーンの副作用がないことを確認した（利用者の報告は「OK」）。
 
 #### ステップ 1-2: `internal/iconpng` の実装・ユニットテストと `package_reference.md` の更新
 
 - **変更・作成するファイル:** `internal/iconpng/iconpng.go`（および責務分割した同パッケージのファイル）、`internal/iconpng/iconpng_test.go`、`docs/dev/conventions/package_reference.md`
 - **作業内容:**
-  - [ ] 設計書 3.3 節の `Options`・`Run(ctx, opts)` と 4 章の 5 つの sentinel error（`ErrUsage`・`ErrPrepare`・`ErrChrome`・`ErrRender`・`ErrWrite`）を実装する。検証済みのリポジトリ／一時パスに対するファイル I/O で `gosec` の指摘が出る場合は、最小の行だけに理由コメント付きの `//nolint:gosec` を付ける。
-  - [ ] 入力検証（`--root`・`--chrome` の絶対パス検査）、元の SVG 2 ファイルの 1 回読み込み、事前の置き場所検査（既存 8 PNG・2 SVG 以外の `.svg`/`.png` があれば `ErrPrepare` で中止）を実装する。
-  - [ ] `cmdrunner.Options`（`HOME`/`TMPDIR` のみの非 nil allowlist `Env`、`ProcessGroup` 有効、非ゼロの `GroupStopGrace`・`WaitDelay`、十分な `MaxOutput`、一時 `Dir`）、60 秒の起動制限時間、CSP 付き一時 HTML 生成（128×128 は 96×96 + 余白 16px、他サイズは全面）、1.1 節の起動スイッチと `url.URL` による `file://` URL の組み立てを実装する。
-  - [ ] Chrome 出力の検証（ファイルサイズ上限、IEND の後の余剰バイト検査、寸法・透過画素形式、4 つの角の透明、128×128 の外周 16px 帯の透明、`viewBox` `(76, 28)` に対応する画素の不透明・外形の地の色の一致）を実装し、全 8 枚検証後にのみ同ディレクトリの一時ファイル経由で PNG → `SHA256SUMS` の順に書き込む（設計書 3.3 節・4 章・6.1 節）。
-  - [ ] Chrome を起動しない偽 `cmdrunner.Runner` によるユニットテストを書き、設計書 7.1 節・7.3 節の全観点を確かめる。対象は、`ErrUsage`、環境変数 allowlist と非 nil・秘密変数遮断、起動スイッチ、128×128 余白ページ、`ErrChrome`（起動失敗・非ゼロ終了・タイムアウト・`ErrOutputTooLarge`）と `ErrRender` の区別、各異常時に何も書き込まないこと、キャンセル時の後始末、余剰ファイル検出、ハッシュの記録の形式と単一読み込みの一貫性、および `ErrWrite` 時の報告である。
-  - [ ] `docs/dev/conventions/package_reference.md` の「Development Tools」に `internal/iconpng` の行を同じコミットで追加する（`package_reference.md:5-6`、AC-25）。壊し確認の結果をコミットメッセージに記録する。
+  - [x] 設計書 3.3 節の `Options`・`Run(ctx, opts)` と 4 章の 5 つの sentinel error（`ErrUsage`・`ErrPrepare`・`ErrChrome`・`ErrRender`・`ErrWrite`）を実装する。検証済みのリポジトリ／一時パスに対するファイル I/O で `gosec` の指摘が出る場合は、最小の行だけに理由コメント付きの `//nolint:gosec` を付ける。
+  - [x] 入力検証（`--root`・`--chrome` の絶対パス検査）、元の SVG 2 ファイルの 1 回読み込み、事前の置き場所検査（既存 8 PNG・2 SVG 以外の `.svg`/`.png` があれば `ErrPrepare` で中止）を実装する。
+  - [x] `cmdrunner.Options`（`HOME`/`TMPDIR` のみの非 nil allowlist `Env`、`ProcessGroup` 有効、非ゼロの `GroupStopGrace`・`WaitDelay`、十分な `MaxOutput`、一時 `Dir`）、60 秒の起動制限時間、CSP 付き一時 HTML 生成（128×128 は 96×96 + 余白 16px、他サイズは全面）、1.1 節の起動スイッチと `url.URL` による `file://` URL の組み立てを実装する。
+  - [x] Chrome 出力の検証（ファイルサイズ上限、IEND の後の余剰バイト検査、寸法・透過画素形式、4 つの角の透明、128×128 の外周 16px 帯の透明、`viewBox` `(76, 28)` に対応する画素の不透明・外形の地の色の一致）を実装し、全 8 枚検証後にのみ同ディレクトリの一時ファイル経由で PNG → `SHA256SUMS` の順に書き込む（設計書 3.3 節・4 章・6.1 節）。
+  - [x] Chrome を起動しない偽 `cmdrunner.Runner` によるユニットテストを書き、設計書 7.1 節・7.3 節の全観点を確かめる。対象は、`ErrUsage`、環境変数 allowlist と非 nil・秘密変数遮断、起動スイッチ、128×128 余白ページ、`ErrChrome`（起動失敗・非ゼロ終了・タイムアウト・`ErrOutputTooLarge`）と `ErrRender` の区別、各異常時に何も書き込まないこと、キャンセル時の後始末、余剰ファイル検出、ハッシュの記録の形式と単一読み込みの一貫性、および `ErrWrite` 時の報告である。
+  - [x] `docs/dev/conventions/package_reference.md` の「Development Tools」に `internal/iconpng` の行を同じコミットで追加する（`package_reference.md:5-6`、AC-25）。壊し確認の結果をコミットメッセージに記録する。
 - **完了条件:** `go test -tags test -race -v ./internal/iconpng ./internal/pipeline` が通り、`make lint` で指摘がないこと。
 
 #### ステップ 1-3: `cmd/iconpng` の実装・テストと、関連ガード・一覧の更新
 
 - **変更・作成するファイル:** `cmd/iconpng/main.go`、`cmd/iconpng/main_test.go`、`internal/config/envaccess_test.go`、`internal/testsplit/declare.go`、`docs/dev/conventions/package_reference.md`
 - **作業内容:**
-  - [ ] `cmd/iconpng/main.go` を作成し、`--root`・`--chrome` の引数解析、通常の `signalrun.Run` 下での `iconpng.Run` 呼び出し（`Environ: os.Environ()`、`cmdrunner.NewOS` のアダプタ渡し）、および終了コード（成功 0・一般失敗 1・`ErrUsage` 2）を実装する（設計書 3.3 節・4 章）。
-  - [ ] `cmd/iconpng/main_test.go` を作成し、正常系・`ErrUsage`（終了コード 2）・他エラー（終了コード 1）・シグナル取り消しを偽実行関数でテストする。
-  - [ ] `internal/config/envaccess_test.go:65-114` の `allowedEnvRefs` に `cmd/iconpng/main.go`（`call:os.Environ`: 1）を追加する。
-  - [ ] `internal/testsplit/declare.go:36-47` の `DevCommands` に `./cmd/iconpng` を追加する。
-  - [ ] `docs/dev/conventions/package_reference.md` の「Development Tools」に `cmd/iconpng` の行を同じコミットで追加する（AC-25）。
+  - [x] `cmd/iconpng/main.go` を作成し、`--root`・`--chrome` の引数解析、シグナルを保持した `signalrun.Run` 下での `iconpng.Run` 呼び出し（`ParentEnv: os.Environ()`、`cmdrunner.NewOS` のアダプタ渡し）、および終了コード（成功 0・一般失敗 1・`ErrUsage` 2）を実装する（設計書 3.3 節・4 章）。
+  - [x] `cmd/iconpng/main_test.go` を作成し、正常系・`ErrUsage`（終了コード 2）・他エラー（終了コード 1）・シグナル取り消しを偽実行関数でテストする。
+  - [x] `internal/config/envaccess_test.go:65-114` の `allowedEnvRefs` に `cmd/iconpng/main.go`（`call:os.Environ`: 1）を追加する。
+  - [x] `internal/testsplit/declare.go:36-47` の `DevCommands` に `./cmd/iconpng` を追加する。
+  - [x] `docs/dev/conventions/package_reference.md` の「Development Tools」に `cmd/iconpng` の行を同じコミットで追加する（AC-25）。
 - **完了条件:** `make test`・`make lint`・`make deadcode`・`make doc-guard` がすべて通ること。
 
 #### ステップ 1-4: `Makefile` の `icons` ターゲット・テスト、および `CLAUDE.md`・`dev_tools.md` の更新
 
-- **変更するファイル:** `Makefile`、`cmd/yt2column/makefile_test.go`、`CLAUDE.md`、`docs/dev/conventions/dev_tools.md`
+- **変更するファイル:** `Makefile`、`internal/devguard/makefile_test.go`、`CLAUDE.md`、`docs/dev/conventions/dev_tools.md`
 - **作業内容:**
-  - [ ] `Makefile` の `.PHONY` に `icons` を加え、`icons` ターゲットを実装する（`CHROME` を環境変数・コマンド行のどちらでも受け取り、未設定または空なら案内を出して失敗させ、値をレシピ文字列に展開せず引用して渡し、`COVERAGE_COMPARE_GOENV` 相当の環境で一時ディレクトリへビルド・実行し、シグナル転送と終了時の一時ディレクトリ削除を行う。設計書 3.3 節）。
-  - [ ] `cmd/yt2column/makefile_test.go` に `TestIconsRecipe` と `TestIconsRecipeForwardsSignal` を追加し、偽 `go` を使って `CHROME` 未設定・空文字列の拒否、環境変数・コマンド行の両経路、値渡し（シェル構文展開の抑止と `make -n` に値が出ないこと）、ビルド環境、シグナル転送、一時ディレクトリ削除を確かめる（`TestIconsRecipeForwardsSignal` では子プロセス・待機スタブの起動直後に `t.Cleanup` で停止を登録する）。
-  - [ ] `CLAUDE.md` の `### Extension Commands` に `make icons CHROME=<path>`（エージェントは利用者の承認を得て実行する旨を含む）を、`docs/dev/conventions/dev_tools.md:20-23`（「Kinds of tools」の `per-run tool` 段落）に `make icons` を追加する（AC-25）。
-  - [ ] AC-18 の差分記録（PR-1 分）を §7 に記入し、壊し確認の結果をコミットメッセージに記録する。
+  - [x] `Makefile` の `.PHONY` に `icons` を加え、`icons` ターゲットを実装する（`CHROME` を環境変数・コマンド行のどちらでも受け取り、未設定または空なら案内を出して失敗させ、値をレシピ文字列に展開せず引用して渡し、`COVERAGE_COMPARE_GOENV` 相当の環境で一時ディレクトリへビルド・実行し、シグナル転送と終了時の一時ディレクトリ削除を行う。設計書 3.3 節）。
+  - [x] `internal/devguard/makefile_test.go` に `TestIconsRecipe` と `TestIconsRecipeForwardsSignal` を追加し、偽 `go` を使って `CHROME` 未設定・空文字列の拒否、環境変数・コマンド行の両経路、値渡し（シェル構文展開の抑止と `make -n` に値が出ないこと）、ビルド環境、シグナル転送、一時ディレクトリ削除を確かめる（`TestIconsRecipeForwardsSignal` では子プロセス・待機スタブの起動直後に `t.Cleanup` で停止を登録する）。
+  - [x] `CLAUDE.md` の `### Extension Commands` に `make icons CHROME=<path>`（エージェントは利用者の承認を得て実行する旨を含む）を、`docs/dev/conventions/dev_tools.md:20-23`（「Kinds of tools」の `per-run tool` 段落）に `make icons` を追加する（AC-25）。
+  - [x] AC-18 の差分記録（PR-1 分）を §7 に記入し、壊し確認の結果をコミットメッセージに記録する。
 - **完了条件:** `make test`・`make lint`・`make deadcode`・`make doc-guard` がすべて通ること。
 
 ### PR-1 作成ポイント: iconpng developer tool and make icons target
@@ -152,10 +160,10 @@
 
 **自動送信**: hold
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1283
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 2: アイコンとビルドと検査
 
@@ -165,34 +173,34 @@
 
 - **作成・変更するファイル:** `extension/test/helpers/contrast.ts`、`extension/test/style.test.ts`
 - **作業内容:**
-  - [ ] `extension/test/style.test.ts:212-236` の WCAG 相対輝度・コントラスト比の計算を `extension/test/helpers/contrast.ts` に移して公開する。
-  - [ ] `extension/test/style.test.ts` が `helpers/contrast.ts` から読み込むように変更する（既存の検証内容は変えない）。
+  - [x] `extension/test/style.test.ts:212-236` の WCAG 相対輝度・コントラスト比の計算を `extension/test/helpers/contrast.ts` に移して公開する。
+  - [x] `extension/test/style.test.ts` が `helpers/contrast.ts` から読み込むように変更する（既存の検証内容は変えない）。
 - **完了条件:** `make ext-check` が通ること。
 
 #### ステップ 2-2: `extension/scripts/build-variant.ts` の拡張とテスト更新
 
 - **変更するファイル:** `extension/scripts/build-variant.ts`、`extension/test/buildVariant.test.ts`
 - **作業内容:**
-  - [ ] `extension/scripts/build-variant.ts` に設計書 3.2 節の `IconSize`・`iconSizes`・`iconFile`・`Replacement`・`iconReplacements`・`devIconSources` を追加し、冒頭コメントに共有するアイコンのパスの宣言を追記する。
-  - [ ] `extension/test/buildVariant.test.ts` に `iconReplacements("release")`・`iconReplacements("dev")`・`devIconSources()` の検証と、`devManifest` が `icons` と `action.default_icon` をそのまま保持する検証（AC-08）を追加する。
+  - [x] `extension/scripts/build-variant.ts` に設計書 3.2 節の `IconSize`・`iconSizes`・`iconFile`・`Replacement`・`iconReplacements`・`devIconSources` を追加し、冒頭コメントに共有するアイコンのパスの宣言を追記する。
+  - [x] `extension/test/buildVariant.test.ts` に `iconReplacements("release")`・`iconReplacements("dev")`・`devIconSources()` の検証と、`devManifest` が `icons` と `action.default_icon` をそのまま保持する検証（AC-08）を追加する。
 - **完了条件:** `make ext-check` が通ること。
 
 #### ステップ 2-3: 元の SVG・`.gitattributes`・`extension/test/iconSvg.test.ts` の作成
 
 - **作成・変更するファイル:** `extension/icons/release.svg`、`extension/icons/dev.svg`、`.gitattributes`、`extension/test/iconSvg.test.ts`
 - **作業内容:**
-  - [ ] 1.1 節の幾何値と設計書 3.4 節に従い、`extension/icons/release.svg` と `extension/icons/dev.svg` を作成する。
-  - [ ] `.gitattributes` に設計書 3.6 節の 3 規則（`extension/icons/*.svg text eol=lf`、`extension/icons/SHA256SUMS text eol=lf`、`extension/icons/dev/*.png -text`・`extension/static/icons/*.png -text`）を追加する。
-  - [ ] `extension/test/iconSvg.test.ts` を作成し、`new JSDOM(svg, { contentType: "image/svg+xml" })` と `helpers/contrast.ts` を使って設計書 7.1 節の全条件（許可要素・許可属性の制限、11 要素の描く順、外形の拡大縮小・平行移動、`viewBox` 内収まり、中の 10 要素の幾何値、F-001/F-002 の配色、縁取りの色と太さ下限、AC-21 のツールバー背景コントラスト、AC-22 の要素間コントラスト）を確かめる。
+  - [x] 1.1 節の幾何値と設計書 3.4 節に従い、`extension/icons/release.svg` と `extension/icons/dev.svg` を作成する。
+  - [x] `.gitattributes` に設計書 3.6 節の 3 規則（`extension/icons/*.svg text eol=lf`、`extension/icons/SHA256SUMS text eol=lf`、`extension/icons/dev/*.png -text`・`extension/static/icons/*.png -text`）を追加する。
+  - [x] `extension/test/iconSvg.test.ts` を作成し、`new JSDOM(svg, { contentType: "image/svg+xml" })` と `helpers/contrast.ts` を使って設計書 7.1 節の全条件（許可要素・許可属性の制限、11 要素の描く順、外形の拡大縮小・平行移動、`viewBox` 内収まり、中の 10 要素の幾何値、F-001/F-002 の配色、縁取りの色と太さ下限、AC-21 のツールバー背景コントラスト、AC-22 の要素間コントラスト）を確かめる。
 - **完了条件:** `make ext-check` が通ること。
 
 #### ステップ 2-4: `extension/scripts/png.ts` とユニットテストの作成
 
 - **作成するファイル:** `extension/scripts/png.ts`、`extension/test/png.test.ts`
 - **作業内容:**
-  - [ ] 設計書 3.5 節の `PngSize`・`PngFormatError`・`readPngSize(bytes)` を `node:zlib`（`crc32` と `inflateSync(..., { info: true })`）だけで実装する。AC-12 の全条件（シグネチャ、チャンク長と CRC、IHDR と IEND の位置と IEND の後の余剰バイトなし、IHDR のカラータイプ・ビット深度・圧縮・フィルタ・インターレース・パレット PLTE の妥当性、IDAT の存在と完全展開と余剰バイトなし、Adam7 の 7 パスを含む走査線長の一致、フィルタ種別 0〜4）を確かめる。
-  - [ ] `extension/test/png.test.ts` を作成し、`node:zlib` で組み立てた正常 PNG（非インターレース・Adam7 インターレース・透過あり）の受理と、設計書 7.1 節が挙げる全異常ケースの `PngFormatError` 拒否を確かめる。
-  - [ ] AC-18 の差分記録（PR-2 分）を §7 に記入し、壊し確認の結果をコミットメッセージに記録する。
+  - [x] 設計書 3.5 節の `PngSize`・`PngFormatError`・`readPngSize(bytes)` を `node:zlib`（`crc32` と `inflateSync(..., { info: true })`）だけで実装する。AC-12 の全条件（シグネチャ、チャンク長と CRC、IHDR と IEND の位置と IEND の後の余剰バイトなし、IHDR のカラータイプ・ビット深度・圧縮・フィルタ・インターレース・パレット PLTE の妥当性、IDAT の存在と完全展開と余剰バイトなし、Adam7 の 7 パスを含む走査線長の一致、フィルタ種別 0〜4）を確かめる。
+  - [x] `extension/test/png.test.ts` を作成し、`node:zlib` で組み立てた正常 PNG（非インターレース・Adam7 インターレース・透過あり）の受理と、設計書 7.1 節が挙げる全異常ケースの `PngFormatError` 拒否を確かめる。
+  - [x] AC-18 の差分記録（PR-2 分）を §7 に記入し、壊し確認の結果をコミットメッセージに記録する。
 - **完了条件:** `make ext-check`・`make test && make lint`・`make deadcode`・`make doc-guard` がすべて通ること。
 
 ### PR-2 作成ポイント: variant declarations, source SVGs, and PNG validator
@@ -209,10 +217,10 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1293
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 #### ステップ 2-5: `make icons` の実行による PNG・`SHA256SUMS` の生成と `iconRecord.test.ts` の作成
 
@@ -318,7 +326,7 @@
 ## 4. テスト戦略
 
 - **ユニットテスト:**
-  - Go（`internal/iconpng`・`cmd/iconpng`・`cmd/yt2column/makefile_test.go`）: 偽 `cmdrunner.Runner`・偽実行関数・偽 `go` を使い、Chrome を起動せずに全エラー種別・境界条件・シグナル後始末・Makefile レシピ契約を検証する（設計書 7.1 節）。
+  - Go（`internal/iconpng`・`cmd/iconpng`・`internal/devguard/makefile_test.go`）: 偽 `cmdrunner.Runner`・偽実行関数・偽 `go` を使い、Chrome を起動せずに全エラー種別・境界条件・シグナル後始末・Makefile レシピ契約を検証する（設計書 7.1 節）。
   - 拡張（`png.test.ts`・`iconSvg.test.ts`・`iconRecord.test.ts`・`buildVariant.test.ts`・`manifest.test.ts`・`checkDist.test.ts`・`build.test.ts`）: 正常系に加えて形式違反・寸法不一致・欠損・混入・`.svg` 混入・SVG の不正要素/属性/配置/コントラストを網羅する（設計書 7.1 節）。
 - **統合テスト:**
   - `make ext-check`（`ext-typecheck`・`ext-lint`・`ext-fmt-check`・`ext-test`・`ext-build`・`ext-build-dev`）で公開用・開発用の両ビルドと成果物の検査を通す（AC-14）。
@@ -345,8 +353,8 @@
 
 ## 6. 実装チェックリスト
 
-- [ ] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4）
-- [ ] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4）
+- [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4）
+- [x] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4）
 - [ ] PR-3 マージ済み（対象ステップ: 2-5 / 2-6）
 - [ ] PR-4 マージ済み（対象ステップ: 3-1 / 3-2）
 
@@ -379,7 +387,7 @@
 | AC-21 | 2-3 | `test` | `extension/test/iconSvg.test.ts` | 両 SVG の外形の境界の色（縁取り色）・縁取り太さ下限（`stroke-width >= 8`）が、設計書 3.4 節の Chrome/Brave ライト・ダークツールバー色に対し AC-21 の条件（3:1 以上）を満たすことを確認 |
 | AC-22 | 2-3 | `test` | `extension/test/iconSvg.test.ts` | 両 SVG の内部要素間の全 5 組のコントラスト比が WCAG 1.4.11 の 3:1 以上であることを確認 |
 | AC-23 | 3-2 | `diff` | 下の `Diff record (AC-23)`（記録した差分の読み取り） | `docs/dev/guides/development.md` の差分が AC-19 の項目追加と AC-20 の置き場所・作り直し手順追加・成果物の検査の説明変更に限られることを確認 |
-| AC-24 | 1-2, 1-3, 1-4, 2-5 | `test` | `internal/iconpng/iconpng_test.go`、`cmd/iconpng/main_test.go`、`cmd/yt2column/makefile_test.go::TestIconsRecipe`、`cmd/yt2column/makefile_test.go::TestIconsRecipeForwardsSignal`、およびステップ 2-5 での `make icons` の手元での実行と `make ext-test` | 正常時の 8 PNG・`SHA256SUMS` 生成と AC-13/AC-17 通過、異常時（Chrome 起動不可・失敗・不正出力）の非ゼロ終了と置き場所を変更しないこと、`ErrRender` と `ErrChrome` の区別・SVG/サイズ明示を確認 |
+| AC-24 | 1-2, 1-3, 1-4, 2-5 | `test` | `internal/iconpng/iconpng_test.go`、`cmd/iconpng/main_test.go`、`internal/devguard/makefile_test.go::TestIconsRecipe`、`internal/devguard/makefile_test.go::TestIconsRecipeForwardsSignal`、およびステップ 2-5 での `make icons` の手元での実行と `make ext-test` | 正常時の 8 PNG・`SHA256SUMS` 生成と AC-13/AC-17 通過、異常時（Chrome 起動不可・失敗・不正出力）の非ゼロ終了と置き場所を変更しないこと、`ErrRender` と `ErrChrome` の区別・SVG/サイズ明示を確認 |
 | AC-25 | 1-2, 1-3, 1-4 | `test`・`manual` | `internal/pipeline/pipeline_test.go::TestPackageReferenceListsPackages`（`test`）、PR レビュー（`manual`: `CLAUDE.md`・`docs/dev/conventions/dev_tools.md`） | `package_reference.md` の `cmd/iconpng`・`internal/iconpng` 行、`CLAUDE.md` の `make icons` 記載、`dev_tools.md` の都度ビルド型ツール一覧記載を確認 |
 
 #### 記録した差分の読み取り（枠）
@@ -391,12 +399,26 @@ PR-1:
 Diff record (AC-18):
 
 - Compared paths: `extension/package.json`, `extension/package-lock.json`, `go.mod`, `go.sum`
+- Merge-base: `892c07672bed947274e7377ac360e99ebe1f3131`
+- Compared commit: `7d5599b28234182c61d2cb862a05b5aa4dfee7d5`
+
+Path diff:
+
+````text
+````
 
 PR-2:
 
 Diff record (AC-18):
 
 - Compared paths: `extension/package.json`, `extension/package-lock.json`, `go.mod`, `go.sum`
+- Merge-base: `720142acc54ce4605130164a00a7444febe3140a`
+- Compared commit: `31c3be7eb34eab0d5a5e1a43f9e07b9904dc4422`
+
+Path diff:
+
+````text
+````
 
 PR-3:
 
@@ -434,3 +456,4 @@ Diff record (AC-18):
 ## 変更履歴
 
 - 2026-12-02 承認（isseis、#1276）
+- 2026-12-02 セッション中の再承認：`cmd/iconpng` がシグナルを保持する（通常の `signalrun.Run` をやめる）（isseis、#1283）

@@ -17,15 +17,22 @@ An **installed tool** is a developer tool that the user installs from `main`
 with `make install-<name>`. The list of installed tools and their install
 commands is in `CLAUDE.md`, "Build Commands".
 
-A **per-run tool** is a developer tool that a make target builds into a
-temporary directory each time it runs it. The list is in `CLAUDE.md`:
-`make coverage-compare` under "Test Commands" and `make ext-coverage-compare`
-under "Extension Commands".
+A **per-run tool** is a developer tool that a make target builds each time it
+runs it, into a temporary directory or, for `testsplit`, into `build/`. The list is in `CLAUDE.md`:
+`make coverage-compare` under "Test Commands", and `make ext-coverage-compare`
+and `make icons` under "Extension Commands". `testsplit` is a per-run tool too: the four
+product and development test targets (`make test-product`, `make test-dev`,
+`make test-product-ci`, and `make test-dev-ci`, under "Test Commands") build
+it into `build/` each time and run `testsplit run`, which lists the packages
+of a side and replaces itself with `go test` on them.
 
 A **CI-only tool** is a developer tool that a GitHub Actions workflow runs from
-the checked-out tree with `go run`, not one a user installs. The only one today
-is `ciskip`, a CI-only tool for the `check-changes` job of
-`.github/workflows/ci.yml`.
+the checked-out tree with `go run`, not one a user installs. There are two
+today: `ciskip` and `testsplit`'s `classify` subcommand, both for the
+`check-changes` job of `.github/workflows/ci.yml`. (`testsplit` is also built
+by the make targets `test-product`, `test-dev`, `test-product-ci`, and
+`test-dev-ci`; that use is described
+above.)
 
 A **main-built tool** is a developer tool that a procedure builds and runs at
 every call through a launcher script it extracts from the resolved
@@ -86,8 +93,9 @@ installed tools: [fixprguard_guide.md](../guides/fixprguard_guide.md),
 [chief_architecture.md](../chief_architecture.md), and
 [numreserve_guide.md](../guides/numreserve_guide.md). A main-built tool's
 contract is in the comment at the top of the source of each subcommand
-(`internal/decide/review_records.go`, `internal/decide/high_review.go`, and
-`internal/decide/adr_candidates.go`) and at the top of its launcher script
+(`internal/decide/review_records.go`, `internal/decide/high_review.go`,
+`internal/decide/adr_candidates.go`, and `internal/decide/fixpr_route.go`)
+and at the top of its launcher script
 (`.claude/commands/_lib/decide-launcher.sh`).
 
 ## Rule 5: Install tools from main; agents never install or build them

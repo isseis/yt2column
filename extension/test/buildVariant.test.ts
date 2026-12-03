@@ -5,7 +5,11 @@ import { describe, it } from "node:test";
 
 import {
   buildKindSource,
+  devIconSources,
   devManifest,
+  iconFile,
+  iconReplacements,
+  iconSizes,
   parseBuildKind,
 } from "../scripts/build-variant.ts";
 import { extensionDir } from "./helpers/paths.ts";
@@ -47,6 +51,29 @@ describe("devManifest", () => {
       name: "__MSG_extNameDev__",
       permissions: ["activeTab"],
       action: { default_popup: "popup.html" },
+    });
+  });
+
+  it("keeps icons and action.default_icon unchanged in the development manifest", () => {
+    const icons = Object.fromEntries(
+      iconSizes.map((size) => [String(size), iconFile(size)]),
+    );
+    const defaultIcon = Object.fromEntries(
+      iconSizes
+        .filter((size) => size !== 128)
+        .map((size) => [String(size), iconFile(size)]),
+    );
+    const withIcons = {
+      ...release,
+      icons,
+      action: { default_popup: "popup.html", default_icon: defaultIcon },
+    };
+    assert.deepEqual(JSON.parse(devManifest(JSON.stringify(withIcons))), {
+      manifest_version: 3,
+      name: "__MSG_extNameDev__",
+      permissions: ["activeTab"],
+      icons,
+      action: { default_popup: "popup.html", default_icon: defaultIcon },
     });
   });
 
@@ -94,4 +121,30 @@ describe("devManifest", () => {
       assert.throws(() => devManifest(JSON.stringify(manifest)));
     });
   }
+});
+
+describe("iconReplacements and devIconSources", () => {
+  it("declares no replacements for release", () => {
+    assert.deepEqual(iconReplacements("release"), []);
+  });
+
+  it("declares all four development icon replacements mapping onto iconFile", () => {
+    assert.deepEqual(iconReplacements("dev"), [
+      { output: "icons/icon-16.png", source: "icons/dev/icon-16.png" },
+      { output: "icons/icon-32.png", source: "icons/dev/icon-32.png" },
+      { output: "icons/icon-48.png", source: "icons/dev/icon-48.png" },
+      { output: "icons/icon-128.png", source: "icons/dev/icon-128.png" },
+    ]);
+    assert.deepEqual(
+      iconReplacements("dev").map((entry) => entry.output),
+      iconSizes.map((size) => iconFile(size)),
+    );
+  });
+
+  it("lists every development replacement source in devIconSources", () => {
+    assert.deepEqual(
+      devIconSources(),
+      iconReplacements("dev").map((entry) => entry.source),
+    );
+  });
 });
