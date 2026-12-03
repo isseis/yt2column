@@ -31,9 +31,9 @@ const statusTable = "## Document Status\n\n| Item | Value |\n|---|---|\n| Status
 // codeSpan matches a code span.
 var codeSpan = regexp.MustCompile("`([^`]+)`")
 
-// numberedHeading matches a section heading with a number, such as the
-// subsection heading _lib/pr-boundaries.md's single-phase section names, and
-// not a heading it names to count, such as a phase's.
+// numberedHeading matches a numbered level-3 subsection heading, such as the
+// PR structure subsection heading _lib/pr-boundaries.md's single-phase section
+// names, rather than an unnumbered heading or a level-2 chapter heading.
 var numberedHeading = regexp.MustCompile(`^### [0-9]+\.`)
 
 // prBoundariesPath is the shared procedure that defines the PR marker form
@@ -197,7 +197,8 @@ func fillAutoSend(t *testing.T, form, label, value string) string {
 
 // singleForm returns the PR structure subsection _lib/pr-boundaries.md
 // "Writing the PR structure of a single-phase plan" writes, built from the
-// heading and the field lines it names, with the auto-send field set to value.
+// heading and the field lines it names, with the field labeled label set to
+// value.
 func singleForm(t *testing.T, label, value string) string {
 	t.Helper()
 	const heading = "## Writing the PR structure of a single-phase plan"
