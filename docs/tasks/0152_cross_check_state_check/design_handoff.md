@@ -7,7 +7,7 @@
 起動スクリプトは、`PATH`・`HOME`・`TMPDIR` だけを残して環境を空にし、`GIT_` で始まる変数を消す（`.claude/commands/_lib/decide-launcher.sh` の冒頭）。また、`decide` の判定のサブコマンドは、`GIT_CONFIG_NOSYSTEM=1`・`GIT_CONFIG_GLOBAL=/dev/null`・`GIT_ATTR_NOSYSTEM=1`・`GIT_GRAFT_FILE=/dev/null`・`GIT_NO_REPLACE_OBJECTS=1` を付けて git を走らせる（`internal/decide/git.go:46` の `gitEnv`）。この環境のままでは、AC-14・AC-15 を満たせない。例えば、`--git-path info/grafts` は `/dev/null` を返す。
 
 -   状態チェックのサブコマンドが、セッションの git と同じ設定のスコープで git を走らせる方法を決める。
--   起動スクリプトが渡さない変数（`XDG_CONFIG_HOME`・`GIT_CONFIG_GLOBAL`）でずれることは、要件定義で受け入れる危険とした（要件定義書 4.2）。起動スクリプトは変えない。
+-   起動スクリプトが渡さない変数（`XDG_CONFIG_HOME` と、`GIT_INDEX_FILE`・`GIT_DIR`・`GIT_WORK_TREE`・`GIT_CONFIG_GLOBAL`・`GIT_CONFIG_PARAMETERS` など `GIT_` で始まるすべての変数）でずれることは、要件定義で受け入れる危険とした（要件定義書 4.2）。起動スクリプトは変えない。状態チェックは、起動スクリプトが渡す環境で git が見る既定の index・リポジトリ・設定を読む。
 
 関連: AC-14・AC-15。
 
