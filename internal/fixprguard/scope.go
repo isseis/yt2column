@@ -6,6 +6,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/isseis/yt2column/internal/gitstate"
 )
 
 // The scope rules decide, for each changed path, whether the fix phase was
@@ -54,13 +56,6 @@ var (
 	instructionFileNames = []string{"claude.md", "agents.md", "claude.local.md", "agent.md", "gemini.md", "agents.override.md"}
 	// execSuffixes match the end of a base name in any directory.
 	execSuffixes = []string{".mk"}
-	// goBuildInputSuffixes match the end of a base name in any directory: the
-	// files besides .go files that the go command builds into a package
-	// (go help filetype, and the Fortran files of go/build).
-	goBuildInputSuffixes = []string{
-		".c", ".h", ".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx", ".m",
-		".s", ".sx", ".f", ".for", ".f90", ".swig", ".swigcxx", ".syso",
-	}
 	// execDirs match every path below them.
 	execDirs = []string{"extension/scripts/"}
 	// execExtensionFiles match a file directly under extension/.
@@ -87,7 +82,7 @@ var (
 // strings.ToLower.
 func ExecutionFilePatterns() []string {
 	patterns := slices.Concat(execNames, instructionFileNames)
-	for _, s := range slices.Concat(execSuffixes, goBuildInputSuffixes) {
+	for _, s := range slices.Concat(execSuffixes, gitstate.GoBuildInputSuffixes()) {
 		patterns = append(patterns, "*"+s)
 	}
 	patterns = append(patterns, ".*")
@@ -145,7 +140,7 @@ func isExecutionRelated(p string) bool {
 	if slices.Contains(execNames, base) || slices.Contains(instructionFileNames, base) {
 		return true
 	}
-	for _, s := range slices.Concat(execSuffixes, goBuildInputSuffixes) {
+	for _, s := range slices.Concat(execSuffixes, gitstate.GoBuildInputSuffixes()) {
 		if strings.HasSuffix(base, s) {
 			return true
 		}

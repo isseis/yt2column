@@ -112,7 +112,7 @@
 
 振る舞いを変えずに、`fixprguard` の読み取りの関数を `internal/gitstate` に移す（設計書 3.1.1、8 章 1.1）。commit の順序は 1.4 の決定 6 のとおりである。
 
-- [ ] **ステップ 1-1: `internal/gitstate` とそのテストを足す**
+- [x] **ステップ 1-1: `internal/gitstate` とそのテストを足す**
   - 対象: `internal/gitstate/*.go`・`*_test.go`・`test_helpers.go`（新規）
   - 1.4 の決定 5 の PR-1 の関数を、設計書 3.1.2 の形（`Locate`・`Dirs`・`LocationsDigest`・`WriteEntryType`・`WriteField`・`OpenRegular`・監視の一覧の関数と定数・`ParseIgnoredListing`・`ValidObjectID`・`ParseConfigList`）で書く。`WriteEntryType` は今の `digestPathType`、`LocationsDigest` は今の `gitDirsDigest` と同じ振る舞いにする。`ParseConfigList` は、この PR では `ConfigWithOrigin` の形だけを受け付ける。`fixprguard` の `configListDigest` が項目の全体とブランチ名を使うので、`ConfigItem.Raw`・`BranchName` もこの PR で足す。
   - 番兵のエラーと `LocateError`（設計書 4.1）を定める。
@@ -120,7 +120,7 @@
   - テストは、`ignored_test.go` の 4 つのテストと同じ表に KELVIN SIGN の `maKefile` の行を足したもの、`ParseConfigList`（`ConfigWithOrigin`）の受け付ける形と拒む形（区切りの欠けた末尾、空の一覧、空の名前、零値の `ConfigListForm`）、`Locate` の 6 つの `LocateReason` と `"."` の最上位、`ValidObjectID` である（設計書 7.1）。
   - `//nolint:gosec` は、必要な行にだけ、このパッケージの文脈の理由を付けて書く。
   - 同じ commit で、`docs/dev/conventions/package_reference.md` に `internal/gitstate` の行を足す（`TestPackageReferenceListsPackages` が、行のないパッケージで失敗するため）。
-- [ ] **ステップ 1-2: `fixprguard` を共有のパッケージに移す**
+- [x] **ステップ 1-2: `fixprguard` を共有のパッケージに移す**
   - 対象: `internal/fixprguard/gitstate.go`・`ignored.go`・`configlist.go`・`scope.go`・`threads.go`・`changes.go`・`write.go`・`worktree.go`・`errors.go`・`ignored_test.go`、`cmd/fixprguard/docs_test.go`
   - 1.3 の呼び出し元をすべて共有のパッケージに替え、`fixprguard` 側の同じ関数を消す。`fixprguard` は `openRegular`・`OpenRegularFile` を、今と同じエラーを返す薄い包みとして残す。共有のパッケージの番兵のエラーは、今のエラーの文に包み直す（設計書の決定 14・4.1 の表）。
   - `fixprguard` の `watchTopDirs` は、ディレクトリの名前を `gitstate.WatchTopDirs` から受け取り、ディレクトリの名前と `errClaudeGitName`・`errAgentsGitName` の対応だけを持つ。
@@ -128,11 +128,11 @@
   - 既存のテストは包み直したエラーの文を確かめていないので、`Locate` の 6 つの `LocateReason` と `OpenRegular` の失敗のそれぞれで、`fixprguard` が返すエラーが今と同じであることを確かめるテストを足す（`Locate` は `ErrInvalidInput` と今の文、通常のファイルでないものは `ErrGitFailed`、開けないときは OS のエラーのまま）（設計書の決定 14）。
   - `config` のパートの記録（`LocationsDigest`）が `e6b95b98` のコードが出す値と同じであることを確かめるテストを足す。リポジトリは、通常の `config`・ない `config.worktree`・symlink の `config` を持つものにする（設計書 7.4。PR-2 でも変えずに通す）。記録は一時ディレクトリの絶対パスを含むので、期待の値は、共有のパッケージを呼ばずに、テストの中で `e6b95b98` の記録の規則（欄の順序と中身）どおりに組み立てる。symlink の指す先は相対のパスにする。`LocationsDigest` の欄を 1 つ落とすとこのテストが失敗することを確かめる。
   - 成功の基準: `internal/fixprguard`・`cmd/fixprguard` の既存のテストが、期待を変えずに通る。
-- [ ] **ステップ 1-3: `internal/fixprguard` の移したテストを消す**
+- [x] **ステップ 1-3: `internal/fixprguard` の移したテストを消す**
   - 対象: `internal/fixprguard/ignored_test.go`
   - `TestIsWatched`・`TestFoldEqual`・`TestWatchListPatternsMatch`・`TestParseIgnoredListing` と `watchSamplePath` を、削除だけの 1 つの commit で消す。
   - `make coverage-compare BASE=<1-2 の commit>` を、10 分以上の時間の上限で走らせる。最後の行が `coverage-compare: PASS` であることを確かめ、出力を commit メッセージ（木の ID を変えない amend）と PR の説明に書く。
-- [ ] **ステップ 1-4: 規約の文書を直す**
+- [x] **ステップ 1-4: 規約の文書を直す**
   - 対象: `docs/dev/conventions/package_reference.md`、`docs/dev/guides/fixprguard_guide.md`、`CLAUDE.md`
   - `package_reference.md` の `internal/fixprguard` の行を、規則が移ったことに合わせて直す（設計書 3.6。`internal/gitstate` の行は 1-1 で足した）。
   - `docs/dev/guides/fixprguard_guide.md:569` の監視の一覧の定義の場所を、`internal/gitstate` に直す。
@@ -152,10 +152,10 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1320
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 2: エントリの記録と `fixprguard` の `info`
 
@@ -395,7 +395,7 @@ PR-3 が `main` に入った後に、シェル版のテストを消し、手順�
 
 ## 6. 実装チェックリスト
 
-- [ ] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4）
+- [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4）
 - [ ] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3）
 - [ ] PR-3 マージ済み（対象ステップ: 3-1 / 3-2 / 3-3 / 3-4 / 3-5 / 3-6 / 3-7）
 - [ ] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3 / 4-4 / 4-5 / 4-6）
@@ -424,11 +424,11 @@ PR-3 が `main` に入った後に、シェル版のテストを消し、手順�
 | AC-22 | test | `internal/decide/worktree_state_test.go`（小さくした期限と FIFO の `core.excludesFile`、返らない読み込み） | PR-3 |
 | AC-23 | test | `internal/devscripts/decide_launcher_test.go::TestDecideLauncherRealDecide`（0 と 1）と `internal/devscripts/decide_launcher_test.go::TestDecideLauncherExitCodes`（2 と 3。既存） | PR-3 |
 | AC-24 | test | `internal/gitstate/*_test.go`（`--git-path` との照合。PR-2）、`internal/fixprguard/*_test.go`（加わった 3 つのファイル。PR-2）、`internal/decide/worktree_state_test.go`（linked worktree の `info`。PR-3） | PR-2・PR-3 |
-| AC-25 | test・static | test: `internal/fixprguard/gitstate_test.go::TestGitNotLaunchedAfterConfigChange`・`TestConfigFileTypeCheckedBeforeGit`（既存）。static: `internal/gitstate/*_test.go` の依存の検査（標準ライブラリだけに依存し、`os/exec` に依存しない。PR-1） | PR-1・PR-2 |
-| AC-26 | test | `internal/gitstate/*_test.go`（監視の一覧と KELVIN SIGN。PR-1）、`internal/decide/worktree_state_test.go`（`settings.local.json` と `.claude/Worktrees/`。PR-3） | PR-1・PR-3 |
+| AC-25 | test・static | test: `internal/fixprguard/gitstate_test.go::TestGitNotLaunchedAfterConfigChange`・`TestConfigFileTypeCheckedBeforeGit`（既存）。static: `internal/gitstate/deps_test.go::TestDependencies`（標準ライブラリだけに依存し、`os/exec` に依存しない。PR-1） | PR-1・PR-2 |
+| AC-26 | test | `internal/gitstate/watch_test.go::TestIsWatched`・`TestWatchListPatternsMatch`（監視の一覧と KELVIN SIGN。PR-1）、`internal/decide/worktree_state_test.go`（`settings.local.json` と `.claude/Worktrees/`。PR-3） | PR-1・PR-3 |
 | AC-27 | test | `internal/gitstate/*_test.go`（hooks とディレクトリの記録） | PR-2 |
 | AC-28 | test・static | test: 共有のパッケージの `InfoDigest`・`HooksDigest`・`IsWatched`・`WriteEntry` を壊すと、`fixprguard` のテスト（ステップ 2-2）と `worktree_state_test.go`（ステップ 3-4）が失敗することの記録（commit メッセージ）。`ignored` の記録が変わらないことは、`internal/fixprguard/ignored_test.go::TestTargetEntries` が期待を変えずに通ること。static: `make deadcode`（使われない同じ関数が `fixprguard` に残らないこと） | PR-2・PR-3 |
-| AC-29 | test・manual | test: `internal/fixprguard/*_test.go`（`v3` の拒否、`info` の 5 つのファイル、権限のビット、ループした symlink と途中がディレクトリでないパス、エラーの包み直し、`config` の記録の値。ステップ 1-2・2-2）と、期待を変えない既存のテスト。manual（補足）: 期待を変えたテストとその理由の一覧を、PR-2 のレビューで読む | PR-1・PR-2 |
+| AC-29 | test・manual | test: `internal/fixprguard/*_test.go`（`v3` の拒否、`info` の 5 つのファイル、権限のビット、ループした symlink と途中がディレクトリでないパス。ステップ 2-2）、`internal/fixprguard/gitstate_test.go::TestLocateGitDirsErrorText`・`TestOpenRegularErrors`（エラーの包み直し）・`TestConfigDigestKeepsItsRule`（`config` の記録の値。ステップ 1-2）と、期待を変えない既存のテスト。manual（補足）: 期待を変えたテストとその理由の一覧を、PR-2 のレビューで読む | PR-1・PR-2 |
 | AC-30 | diff・test | diff: 7.2 の差分の記録（`cross-check-review.md` のブロックが呼び出しに置き換わったこと）。test: 7.5 の `docs/tasks/0152_cross_check_state_check/_checks/no_state_block.sh` とその記録（どの手順の文書にも状態をとる bash のブロックがないこと） | PR-4 |
 | AC-31 | test・manual | test: `internal/decide/worktree_state_test.go`（設計書 7.3 の各行。PR-3）。manual: PR-3・PR-4 の説明の対応表を読む | PR-3・PR-4 |
 | AC-32 | static・manual | static: `internal/devguard/review_records_test.go::TestDecideToolCallForm`。manual: `_lib/decide-tool.md` の「The state check call」の文を読む | PR-4 |

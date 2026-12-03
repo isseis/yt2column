@@ -516,7 +516,7 @@ fixprguard ci-checks --protocol 9 --head 0123456789abcdef0123456789abcdef0123456
 - 指示ファイル。Claude Code や自動レビュアーが、置かれたディレクトリへの指示として自動で読むファイルである。最上位の `CLAUDE.md`・`AGENTS.md` も含む。
 - `.` で始まる要素（ディレクトリの名前またはファイルの名前）を含むパス。`.claude/`・`.github/` の下のファイルや、`.gitignore`・`.gitattributes` は、どの階層にあってもこれに当たる。
 
-照合は ASCII の大文字小文字を同一視して行う（大文字小文字を区別しないファイルシステムでは `makefile` と `Makefile` が同じファイルを指すため）。一覧は `internal/fixprguard/scope.go` の定義と同じである。
+照合は ASCII の大文字小文字を同一視して行う（大文字小文字を区別しないファイルシステムでは `makefile` と `Makefile` が同じファイルを指すため）。一覧は `internal/fixprguard/scope.go` の定義（Go のビルドの入力の接尾辞は `internal/gitstate/watch.go` の定義）と同じである。
 
 | 形 | 項目 |
 |---|---|
@@ -566,7 +566,7 @@ fixprguard ci-checks --protocol 9 --head 0123456789abcdef0123456789abcdef0123456
 | `/fixpr` の Phase 4.5 で、確かめていない commit を push しない | `push-review` が、`check` と同じ比較に加えて push 先が Phase 4 の commit であることを確かめ、比べた HEAD の OID を明示した refspec で、タグとサブモジュールを伴わずに push する |
 | git が無視するファイルのうち監視の一覧に当たるものの作成・書き換え・削除を、`inspect`・`finish`・`push`・`check`・`push-review` が基準値と比べて検出する | `begin` が、`git ls-files --others --ignored --exclude-standard` で列挙した無視されるファイル（git が 1 つの項目として示す入れ子のリポジトリは、ツールが中をたどる）のうち、下の監視の一覧に当たるもの（対象のファイル）と、必ず含める `.claude/settings.local.json` の状態を基準値に記録する。`inspect`・`finish`（build checks の後を含む）・`push`・`check`・`push-review` は、config と hooks の後に同じ手順で状態を求めて比べ、違えば `git-state-changed`（`ignored`）で止まる。状態は、有無・種類・内容・実行の許可・シンボリックリンクの文字列とたどる先である。パス・名前・内容は出力せず、git のディレクトリの記録のファイルにだけ書く |
 
-**監視の一覧。** 対象のファイルは、git が無視するファイル（`.gitignore`・`info/exclude`・グローバルの除外のファイルのどれで無視されてもよい）のうち、作業ツリーの最上位からのパスが次の表に当たるものである。表の項目は `internal/fixprguard/ignored.go` の定義と同じで、`cmd/fixprguard/docs_test.go` が一致を確かめる。
+**監視の一覧。** 対象のファイルは、git が無視するファイル（`.gitignore`・`info/exclude`・グローバルの除外のファイルのどれで無視されてもよい）のうち、作業ツリーの最上位からのパスが次の表に当たるものである。表の項目は `internal/gitstate/watch.go` の定義と同じで、`cmd/fixprguard/docs_test.go` が一致を確かめる。
 
 | 形 | 項目 |
 |---|---|

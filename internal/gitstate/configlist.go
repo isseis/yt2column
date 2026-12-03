@@ -1,0 +1,139 @@
+package gitstate
+
+import (
+	"bytes"
+	"fmt"
+)
+
+// ConfigListForm declares the shape of a git config --list -z output. The
+// zero value is not a valid form.
+type ConfigListForm int
+
+const (
+	// ConfigWithOrigin is git config --list --show-origin -z: each item is
+	// <origin> NUL <name> NUL for a setting without a value, or
+	// <origin> NUL <name> LF <value> NUL.
+	ConfigWithOrigin ConfigListForm = iota + 1
+)
+
+// branchSection is the section of a branch setting. git lists section names
+// in lowercase, so a byte comparison is enough.
+const branchSection = "branch"
+
+// ConfigItem is one item of a configuration listing: the item whole, with its
+// delimiters, and its name split at the first and last ".".
+type ConfigItem struct {
+	raw  []byte
+	name configName
+}
+
+// Raw returns the item with its delimiters, so a setting without a value
+// differs from an empty one and item boundaries are unambiguous when items
+// are written one after another. The origin and the value are never
+// interpreted.
+func (it ConfigItem) Raw() []byte { return it.raw }
+
+// BranchName returns the subsection of a branch setting
+// (branch.<name>.<variable>, the name possibly holding "." or empty); ok is
+// false for any other setting, a two-level branch setting included.
+func (it ConfigItem) BranchName() (name []byte, ok bool) {
+	if string(it.name.section) != branchSection || !it.name.hasSubsection {
+		return nil, false
+	}
+	return it.name.subsection, true
+}
+
+// configName is a setting's name split at its first and last ".": the
+// section is before the first, the subsection between the two (it may hold
+// "." or be empty), and the variable after the last. hasSubsection is false
+// for a name with a single ".".
+type configName struct {
+	section, subsection []byte
+	hasSubsection       bool
+}
+
+// ParseConfigList splits a listing of the declared form into its items,
+// rejecting any other shape with ErrConfigList: an empty listing, a missing
+// delimiter, an empty origin, or a name that is not <section>.<variable> or
+// <section>.<subsection>.<variable> with a non-empty section and variable.
+// A form it does not know is rejected too. The items share out's bytes, so
+// the caller must not change out while it uses them; each slice an item
+// returns ends at its own length, so appending to one never writes into
+// another item or into out.
+func ParseConfigList(out []byte, form ConfigListForm) ([]ConfigItem, error) {
+	switch form {
+	case ConfigWithOrigin:
+	default:
+		return nil, fmt.Errorf("%w: unknown form", ErrConfigList)
+	}
+	if len(out) == 0 {
+		return nil, ErrConfigList
+	}
+	var items []ConfigItem
+	for rest := out; len(rest) > 0; {
+		item, next, err := nextConfigItem(rest)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+		rest = next
+	}
+	return items, nil
+}
+
+// nextConfigItem splits the first item of a ConfigWithOrigin listing off out
+// and returns it and the rest.
+func nextConfigItem(out []byte) (item ConfigItem, rest []byte, err error) {
+	// Without a NUL after the origin nothing follows it, which the name-end
+	// check below rejects.
+	origin, afterOrigin, _ := bytes.Cut(out, []byte{0})
+	if len(origin) == 0 {
+		return ConfigItem{}, nil, ErrConfigList
+	}
+	end := indexNameEnd(afterOrigin)
+	if end < 0 {
+		return ConfigItem{}, nil, ErrConfigList
+	}
+	name, ok := splitConfigName(afterOrigin[:end])
+	if !ok {
+		return ConfigItem{}, nil, ErrConfigList
+	}
+	rest = afterOrigin[end+1:]
+	if afterOrigin[end] == '\n' {
+		_, after, ok := bytes.Cut(rest, []byte{0})
+		if !ok {
+			return ConfigItem{}, nil, ErrConfigList
+		}
+		rest = after
+	}
+	n := len(out) - len(rest)
+	return ConfigItem{raw: out[:n:n], name: name}, rest, nil
+}
+
+// indexNameEnd returns the index of the LF or NUL that ends a name, or -1.
+func indexNameEnd(b []byte) int {
+	for i, c := range b {
+		if c == '\n' || c == 0 {
+			return i
+		}
+	}
+	return -1
+}
+
+// splitConfigName splits a name into a configName. ok is false for a name
+// without "." or with an empty section or variable.
+func splitConfigName(name []byte) (configName, bool) {
+	first := bytes.IndexByte(name, '.')
+	last := bytes.LastIndexByte(name, '.')
+	switch {
+	case first < 0: // no "." at all, an empty name included
+		return configName{}, false
+	case first == 0: // empty section
+		return configName{}, false
+	case last == len(name)-1: // empty variable
+		return configName{}, false
+	case first == last:
+		return configName{section: name[:first:first]}, true
+	}
+	return configName{section: name[:first:first], subsection: name[first+1 : last : last], hasSubsection: true}, true
+}

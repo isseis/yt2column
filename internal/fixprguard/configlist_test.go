@@ -56,7 +56,7 @@ const (
 )
 
 // currentBranchKey is testBranch's remote setting.
-var currentBranchKey = branchSection + "." + testBranch + ".remote"
+var currentBranchKey = "branch." + testBranch + ".remote"
 
 // baseEntries is a listing with a compared entry of every kind and a branch
 // setting of a branch other than main and testBranch. The two

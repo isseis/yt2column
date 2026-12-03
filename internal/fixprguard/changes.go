@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/isseis/yt2column/internal/gitstate"
 )
 
 const (
@@ -96,10 +98,10 @@ func ParseJudgedSetID(s string) (JudgedSetID, error) {
 func judgedSetID(changes []change) JudgedSetID {
 	h := sha256.New()
 	for _, c := range changes {
-		writeField(h, c.path)
-		writeField(h, strconv.Itoa(int(c.kind)))
-		writeField(h, c.mode)
-		writeField(h, c.digest)
+		gitstate.WriteField(h, c.path)
+		gitstate.WriteField(h, strconv.Itoa(int(c.kind)))
+		gitstate.WriteField(h, c.mode)
+		gitstate.WriteField(h, c.digest)
 	}
 	return JudgedSetID(hex.EncodeToString(h.Sum(nil)))
 }

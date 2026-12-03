@@ -57,6 +57,7 @@ var restrictedFields = map[string]restrictedField{
 			"WorktreeDir.joinName":        {},
 			"WorktreeDir.resolveLocation": {},
 			"WorktreeDir.relName":         {},
+			"WorktreeDir.locate":          {},
 		},
 	},
 	// commitLimit is the bound of finish's git commit: NewWorktree sets it

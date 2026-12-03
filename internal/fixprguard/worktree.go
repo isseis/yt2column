@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/isseis/yt2column/internal/cmdrunner"
+	"github.com/isseis/yt2column/internal/gitstate"
 )
 
 const (
@@ -590,7 +591,7 @@ type ReviewState struct {
 // A .git that exists in another shape is left to CheckState, which reports
 // it as a config change: rewriting it changes the state compared.
 func checkReviewInput(dir WorktreeDir, phase4 string) error {
-	if !validOID(phase4) {
+	if !gitstate.ValidObjectID(phase4) {
 		return fmt.Errorf("%w: commit", ErrInvalidInput)
 	}
 	if _, err := os.Lstat(dir.joinName(".git")); errors.Is(err, fs.ErrNotExist) {
@@ -629,7 +630,7 @@ type PushResult struct {
 // option decides what is sent. The check is of one moment; a process that
 // rewrites the hooks between the check and the push is not stopped.
 func (w *Worktree) Push(ctx context.Context, base Baseline, commit string) (PushResult, error) {
-	if !validOID(commit) {
+	if !gitstate.ValidObjectID(commit) {
 		return PushResult{}, fmt.Errorf("%w: commit", ErrInvalidInput)
 	}
 	state, err := w.compareState(ctx, base, headRule{kind: headIsCommit, commit: commit}, checkWithRemote)

@@ -20,185 +20,10 @@ import (
 	"time"
 
 	"github.com/isseis/yt2column/internal/cmdrunner"
-	"github.com/isseis/yt2column/internal/cmdrunner/testutil"
+	cmdrunnertestutil "github.com/isseis/yt2column/internal/cmdrunner/testutil"
 	"github.com/isseis/yt2column/internal/fixprguard/fixprguardtest"
+	"github.com/isseis/yt2column/internal/gitstate"
 )
-
-// TestIsWatched: the rows come from the watch list table and the examples of
-// the requirements, written out here rather than built from the data in
-// ignored.go, so removing an item from the data fails its row. Every item of
-// the table has a row.
-func TestIsWatched(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name string
-		path string
-		want bool
-	}{
-		// The top-level .claude and .agents directories, and themselves.
-		{"claude_settings", ".claude/settings.local.json", true},
-		{"claude_itself", ".claude", true},
-		{"claude_deep", ".claude/worktrees/x/internal/a.txt", true},
-		{"claude_not_top", "a/.claude/settings.local.json", false},
-		{"claude_prefix_only", ".claude.bak/settings.local.json", false},
-		{"agents_skills", ".agents/skills/runplan/SKILL.md", true},
-		{"agents_itself", ".agents", true},
-		{"agents_not_top", "a/.agents/skills/runplan/SKILL.md", false},
-		{"agents_prefix_only", ".agents.bak/skills/runplan/SKILL.md", false},
-
-		// Top-level files.
-		{"env", ".env", true},
-		{"envrc", ".envrc", true},
-		{"claude_local_md", "claude.local.md", true},
-		{"env_not_top", "a/.env", false},
-		{"envrc_not_top", "extension/.envrc", false},
-		{"claude_local_md_not_top", "docs/CLAUDE.local.md", false},
-		{"envrc_upper", ".ENVRC", true},
-		{"claude_local_md_upper", "CLAUDE.local.md", true},
-
-		// Names in any directory.
-		{"claude_md", "docs/CLAUDE.md", true},
-		{"agents_md", "AGENTS.md", true},
-		{"agents_md_nested", "sub/agents.md", true},
-		{"agent_md", "docs/AGENT.md", true},
-		{"gemini_md", "sub/GEMINI.md", true},
-		{"agents_override_md", "sub/AGENTS.override.md", true},
-		{"makefile", "extension/node_modules/pkg/Makefile", true},
-		{"gnumakefile", "build/GNUmakefile", true},
-		{"go_mod", "build/x/go.mod", true},
-		{"go_work", "go.work", true},
-		{"go_sum", "go.sum", false},
-		{"name_as_suffix", "build/xmakefile", false},
-		{"name_with_more_after", "go.mod.bak", false},
-
-		// Suffixes in any directory.
-		{"go", "build/x_test.go", true},
-		{"mk", "build/rules.mk", true},
-		{"c", "a/x.c", true},
-		{"h", ".venv/include/x.h", true},
-		{"cc", "a/x.cc", true},
-		{"cpp", "a/x.cpp", true},
-		{"cxx", "a/x.cxx", true},
-		{"hh", "a/x.hh", true},
-		{"hpp", "a/x.hpp", true},
-		{"hxx", "a/x.hxx", true},
-		{"m", "a/x.m", true},
-		{"s", "a/x.s", true},
-		{"sx", "a/x.sx", true},
-		{"f", "a/x.f", true},
-		{"for", "a/x.for", true},
-		{"f90", "a/x.f90", true},
-		{"swig", "a/x.swig", true},
-		{"swigcxx", "a/x.swigcxx", true},
-		{"syso", "build/payload.syso", true},
-		{"name_is_only_suffix", "build/.go", true},
-		{"suffix_not_at_end", "build/x.go.txt", false},
-
-		// Case folding, ASCII and Unicode simple folding.
-		{"ascii_upper_suffix", "build/X.GO", true},
-		{"ascii_upper_top_dir", ".CLAUDE/settings.local.json", true},
-		{"agents_top_dir_long_s", ".agent\u017f/skills/x.md", true},
-		{"agents_md_long_s", "sub/agent\u017f.md", true},
-		{"kelvin_sign", "go.wor\u212a", true},
-		{"long_s", "a/x.\u017f", true},
-
-		// Bytes that are not valid UTF-8, and control characters.
-		{"invalid_utf8_before_suffix", "build/\xff.go", true},
-		{"control_character", "build/a\nb.go", true},
-
-		// Not on the list.
-		{"ds_store", ".DS_Store", false},
-		{"swap_file", ".x.swp", false},
-		{"coverage", "coverage.out", false},
-		{"vscode", ".vscode/settings.json", false},
-		{"venv_python", ".venv/bin/python", false},
-		{"node_module_js", "extension/node_modules/pkg/index.js", false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			if got := isWatched(tt.path); got != tt.want {
-				t.Errorf("isWatched(%q) = %v, want %v", tt.path, got, tt.want)
-			}
-		})
-	}
-}
-
-// TestFoldEqual: foldEqual equates an invalid byte only with the same byte.
-// No watch list item contains U+FFFD or an invalid byte, so isWatched cannot
-// show this; the rows check foldEqual itself, which an item added to the list
-// later would rely on. Reading every invalid byte as U+FFFD, as
-// strings.EqualFold does, would equate the first pair and the last.
-func TestFoldEqual(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name string
-		a, b string
-		want bool
-	}{
-		{"different_invalid_bytes", "x\xff", "x\xfe", false},
-		{"same_invalid_byte", "x\xff", "x\xff", true},
-		{"invalid_byte_and_replacement_rune", "x\xff", "x\ufffd", false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			if got := foldEqual(tt.a, tt.b); got != tt.want {
-				t.Errorf("foldEqual(%q, %q) = %v, want %v", tt.a, tt.b, got, tt.want)
-			}
-		})
-	}
-}
-
-// TestWatchListPatternsMatch: every pattern the guide prints names paths
-// isWatched matches, and the list has the 33 items of the requirements table
-// (2 directories, 3 top-level files, 9 names, 2 suffixes, 17 Go build inputs).
-func TestWatchListPatternsMatch(t *testing.T) {
-	t.Parallel()
-	patterns := WatchListPatterns()
-	if len(patterns) != 33 {
-		t.Errorf("WatchListPatterns() has %d items, want 33: %q", len(patterns), patterns)
-	}
-	for _, pattern := range patterns {
-		if p := watchSamplePath(pattern); !isWatched(p) {
-			t.Errorf("WatchListPatterns lists %q, but %q is not watched", pattern, p)
-		}
-		// A leading or trailing "/" marks an item that matches at the top
-		// level only, so the same path one directory down must not match.
-		if strings.HasPrefix(pattern, "/") || strings.HasSuffix(pattern, "/") {
-			if p := "a/" + watchSamplePath(pattern); isWatched(p) {
-				t.Errorf("WatchListPatterns lists %q as top level only, but %q is watched", pattern, p)
-			}
-		}
-		// A bare name matches the whole name, not its end, unlike "*.ext".
-		if !strings.ContainsAny(pattern, "/*") {
-			if p := "a/x" + pattern; isWatched(p) {
-				t.Errorf("WatchListPatterns lists %q as a name, but %q is watched", pattern, p)
-			}
-		}
-		// A leading "/" marks a file, so nothing below it matches.
-		if strings.HasPrefix(pattern, "/") {
-			if p := watchSamplePath(pattern) + "/x"; isWatched(p) {
-				t.Errorf("WatchListPatterns lists %q as a file, but %q below it is watched", pattern, p)
-			}
-		}
-	}
-}
-
-// watchSamplePath returns a path that pattern, in the guide's notation,
-// describes.
-func watchSamplePath(pattern string) string {
-	switch {
-	case strings.HasSuffix(pattern, "/"):
-		return pattern + "x"
-	case strings.HasPrefix(pattern, "/"):
-		return strings.TrimPrefix(pattern, "/")
-	case strings.HasPrefix(pattern, "*"):
-		return "a/b" + strings.TrimPrefix(pattern, "*")
-	default:
-		return "a/" + pattern
-	}
-}
 
 // wideLimits is defaultTargetLimits with a short timeout, so a test that
 // narrows one limit leaves every other far from its cap.
@@ -258,47 +83,6 @@ func mkdir(t *testing.T, name string) {
 	}
 }
 
-// TestParseIgnoredListing: only the listing shape is accepted; every other
-// shape fails the whole listing, with nothing repaired or skipped.
-func TestParseIgnoredListing(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name      string
-		out       string
-		wantFiles []string
-		wantDirs  []string
-		wantErr   error
-	}{
-		{"empty", "", nil, nil, nil},
-		{"files_and_directory", "a.go\x00build/x.go\x00build/nested/\x00", []string{"a.go", "build/x.go"}, []string{"build/nested"}, nil},
-		{"any_bytes_in_a_name", "a\nb\x00\xff.go\x00", []string{"a\nb", "\xff.go"}, nil, nil},
-		{"no_final_nul", "a.go\x00b.go", nil, nil, errListIgnoredShape},
-		// The rows from empty_item to slash_only all reach the one check for
-		// an empty element; each is a shape the design lists.
-		{"empty_item", "a.go\x00\x00", nil, nil, errListIgnoredShape},
-		{"only_nul", "\x00", nil, nil, errListIgnoredShape},
-		{"duplicate", "a.go\x00a.go\x00", nil, nil, errListIgnoredShape},
-		{"absolute", "/a.go\x00", nil, nil, errListIgnoredShape},
-		{"empty_element", "a//b.go\x00", nil, nil, errListIgnoredShape},
-		{"dot_element", "a/./b.go\x00", nil, nil, errListIgnoredShape},
-		{"dot_dot_element", "a/../b.go\x00", nil, nil, errListIgnoredShape},
-		{"two_trailing_slashes", "build/nested//\x00", nil, nil, errListIgnoredShape},
-		{"slash_only", "/\x00", nil, nil, errListIgnoredShape},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			files, dirs, err := parseIgnoredListing([]byte(tt.out))
-			if !errors.Is(err, tt.wantErr) {
-				t.Fatalf("error = %v, want %v", err, tt.wantErr)
-			}
-			if !slices.Equal(files, tt.wantFiles) || !slices.Equal(dirs, tt.wantDirs) {
-				t.Errorf("files, dirs = %q, %q; want %q, %q", files, dirs, tt.wantFiles, tt.wantDirs)
-			}
-		})
-	}
-}
-
 // TestCollectTargetsGitFailures: a listing git fails, warns about, or
 // overflows stops the pass, each with its own rule.
 func TestCollectTargetsGitFailures(t *testing.T) {
@@ -334,6 +118,18 @@ func TestCollectTargetsGitFailures(t *testing.T) {
 			}
 		})
 	}
+	t.Run("listing_of_another_shape", func(t *testing.T) {
+		t.Parallel()
+		r := newTestRepo(t)
+		w, router := newTestWorktree(t, r.Dir, r.Home)
+		shapeStep := listCall
+		shapeStep.Out = "build/x.go"
+		router.List = cmdrunnertestutil.New(t, shapeStep)
+		_, err := w.collectTargets(t.Context(), wideLimits())
+		if !errors.Is(err, errListIgnoredShape) || errors.Is(err, gitstate.ErrIgnoredListing) {
+			t.Errorf("error = %v, want %v without gitstate's sentinel", err, errListIgnoredShape)
+		}
+	})
 	t.Run("output_over_the_cap", func(t *testing.T) {
 		t.Parallel()
 		r := newTestRepo(t)
@@ -372,7 +168,7 @@ func TestCollectTargetsWalk(t *testing.T) {
 		}
 		// settings.local.json is in although it does not exist and git does
 		// not ignore it, and so is the link; the FIFO and readme.txt are not.
-		want := []string{settingsLocalPath, "build/nested/link.go", "build/nested/sub/y.go", "build/nested/x.go"}
+		want := []string{gitstate.SettingsLocalPath, "build/nested/link.go", "build/nested/sub/y.go", "build/nested/x.go"}
 		if got := recordPaths(t, state.record); !slices.Equal(got, want) {
 			t.Errorf("targets = %q, want %q", got, want)
 		}
@@ -382,12 +178,12 @@ func TestCollectTargetsWalk(t *testing.T) {
 		t.Parallel()
 		r := newTestRepo(t)
 		r.ignore(".claude/")
-		r.Write(settingsLocalPath, "{}\n")
+		r.Write(gitstate.SettingsLocalPath, "{}\n")
 		state, err := collect(t, r.Dir, r.Home, wideLimits())
 		if err != nil {
 			t.Fatalf("collectTargets: %v", err)
 		}
-		if got := recordPaths(t, state.record); !slices.Equal(got, []string{settingsLocalPath}) {
+		if got := recordPaths(t, state.record); !slices.Equal(got, []string{gitstate.SettingsLocalPath}) {
 			t.Errorf("targets = %q, want settings.local.json once", got)
 		}
 	})
@@ -734,7 +530,7 @@ func TestTargetEntries(t *testing.T) {
 		}},
 		{"settings_fifo", func(t *testing.T, dir string) {
 			mkdir(t, filepath.Join(dir, ".claude"))
-			mkfifo(t, filepath.Join(dir, settingsLocalPath))
+			mkfifo(t, filepath.Join(dir, gitstate.SettingsLocalPath))
 		}},
 		{"claude_is_a_file", func(t *testing.T, dir string) { writeFile(t, filepath.Join(dir, ".claude"), "not a directory") }},
 	}
@@ -743,7 +539,7 @@ func TestTargetEntries(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
 			tt.setup(t, dir)
-			if _, err := stateWithin(t, dir, "x.go", settingsLocalPath); err != nil {
+			if _, err := stateWithin(t, dir, "x.go", gitstate.SettingsLocalPath); err != nil {
 				t.Errorf("error = %v, want the file recorded", err)
 			}
 		})
@@ -993,7 +789,7 @@ func TestSelectTargetsSorted(t *testing.T) {
 	if !slices.IsSorted(got) {
 		t.Errorf("selectTargets = %q, want byte order", got)
 	}
-	want := append(slices.Clone(files), settingsLocalPath)
+	want := append(slices.Clone(files), gitstate.SettingsLocalPath)
 	slices.Sort(want)
 	if !slices.Equal(slices.Sorted(slices.Values(got)), want) {
 		t.Errorf("selectTargets = %q, want the paths %q", got, want)
@@ -1076,7 +872,7 @@ func TestCheckStateIgnoredChanges(t *testing.T) {
 		// git does not ignore settings.local.json here, and it is still
 		// compared.
 		{name: "settings_local_not_ignored_created", after: func(_ *testing.T, r *testRepo) {
-			r.Write(settingsLocalPath, "{}")
+			r.Write(gitstate.SettingsLocalPath, "{}")
 		}, stops: true},
 		{name: "target_removed", ignore: ignored, before: func(_ *testing.T, r *testRepo) {
 			r.Write("build/x.go", "package x\n")
@@ -1126,7 +922,7 @@ func TestCheckStateIgnoredChanges(t *testing.T) {
 		{name: "link_target_rewritten", ignore: ignored, before: func(t *testing.T, r *testRepo) {
 			r.Write("build/payload", "{}")
 			mkdir(t, filepath.Join(r.Dir, ".claude"))
-			symlink(t, "../build/payload", filepath.Join(r.Dir, settingsLocalPath))
+			symlink(t, "../build/payload", filepath.Join(r.Dir, gitstate.SettingsLocalPath))
 		}, after: func(_ *testing.T, r *testRepo) {
 			r.Write("build/payload", `{"hooks":{}}`)
 		}, stops: true},
@@ -1174,7 +970,7 @@ func TestCheckStateIgnoredChanges(t *testing.T) {
 		r := ignoringRepo(t, ignored...)
 		base := mustBaseline(t, r.Dir, r.Home)
 		r.WriteHook("pre-commit", "exit 0\n")
-		r.Write(settingsLocalPath, "{}")
+		r.Write(gitstate.SettingsLocalPath, "{}")
 		w, router := newTestWorktree(t, r.Dir, r.Home)
 		wantStateParts(t, w.CheckState(t.Context(), base), PartHooks)
 		if slices.Contains(router.Calls, gitCommand+" ls-files") {
@@ -1223,7 +1019,7 @@ func TestBaselineIgnoredFailures(t *testing.T) {
 func TestBeginWithTargets(t *testing.T) {
 	t.Parallel()
 	r := ignoringRepo(t, ".claude/", ".envrc", "build/")
-	r.Write(settingsLocalPath, `{"permissions":{}}`)
+	r.Write(gitstate.SettingsLocalPath, `{"permissions":{}}`)
 	r.Write(".envrc", "export A=1\n")
 	mkdir(t, filepath.Join(r.Dir, "build"))
 	mkfifo(t, filepath.Join(r.Dir, "build/pipe.go"))
@@ -1238,7 +1034,7 @@ func TestBeginWithTargets(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read begin record: %v", err)
 	}
-	if got, want := recordPaths(t, record), []string{settingsLocalPath, ".envrc"}; !slices.Equal(got, want) {
+	if got, want := recordPaths(t, record), []string{gitstate.SettingsLocalPath, ".envrc"}; !slices.Equal(got, want) {
 		t.Errorf("record paths = %q, want %q", got, want)
 	}
 	if err := w.CheckState(t.Context(), base); err != nil {
@@ -1276,7 +1072,7 @@ func TestIgnoredRecordFiles(t *testing.T) {
 		if sum := sha256.Sum256(record); hex.EncodeToString(sum[:]) != base.ignoredRecord {
 			t.Errorf("record SHA-256 %x is not the baseline's %s", sum, base.ignoredRecord)
 		}
-		if got := recordPaths(t, record); !slices.Equal(got, []string{settingsLocalPath, "build/x.go"}) {
+		if got := recordPaths(t, record); !slices.Equal(got, []string{gitstate.SettingsLocalPath, "build/x.go"}) {
 			t.Errorf("record paths = %q", got)
 		}
 	})
@@ -1314,10 +1110,10 @@ func TestIgnoredRecordFiles(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read stop record: %v", err)
 		}
-		if got := recordPaths(t, begin); !slices.Equal(got, []string{settingsLocalPath}) {
+		if got := recordPaths(t, begin); !slices.Equal(got, []string{gitstate.SettingsLocalPath}) {
 			t.Errorf("begin record paths = %q", got)
 		}
-		if got := recordPaths(t, stop); !slices.Equal(got, []string{settingsLocalPath, "build/x.go"}) {
+		if got := recordPaths(t, stop); !slices.Equal(got, []string{gitstate.SettingsLocalPath, "build/x.go"}) {
 			t.Errorf("stop record paths = %q", got)
 		}
 	})

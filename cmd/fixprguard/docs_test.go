@@ -20,6 +20,7 @@ import (
 	"github.com/isseis/yt2column/internal/fixprguard"
 	"github.com/isseis/yt2column/internal/fixprguard/fixprguardtest"
 	"github.com/isseis/yt2column/internal/ghci"
+	"github.com/isseis/yt2column/internal/gitstate"
 )
 
 // repoRoot returns the repository root, found from the package directory the
@@ -641,7 +642,7 @@ func codeSpans(text string) map[string]struct{} {
 func TestGuideListsWatchList(t *testing.T) {
 	t.Parallel()
 	want := map[string]struct{}{}
-	for _, p := range fixprguard.WatchListPatterns() {
+	for _, p := range gitstate.WatchListPatterns() {
 		want[p] = struct{}{}
 	}
 	table := guideTable(subsection(readRepoFile(t, guidePath), "### 7.1"), "**監視の一覧。**")
