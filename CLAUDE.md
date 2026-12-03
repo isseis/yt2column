@@ -588,6 +588,31 @@ its security rules in `docs/dev/security.md` §8.
   is not excluded (a `User` with a matching login or a non-matching header is
   never excluded), bodies are compared without repair, and the output carries
   only source, URL, timestamps, and author booleans, never body text.
+  Exception: `internal/gitstate`, the reading of git state that `fixprguard`
+  and the decision tool's state check share, chooses behavior by inspecting
+  the content of the files and git output it reads. Scope: the `.git` file's
+  one `gitdir: <path>` line and the `commondir` file's one line, and whether
+  each path is absolute (`Locate`); a repository-relative path matched
+  against the watch list, element by element under Unicode simple case
+  folding, an invalid byte equal only to itself (`IsWatched`, `FoldEqual`);
+  the shape of `git ls-files -z --others --ignored`'s listing, with a
+  trailing `/` marking a directory item (`ParseIgnoredListing`); the items
+  of `git config --list --show-origin -z`, their delimiters, and a setting's
+  name split at its first and last `.`, of which only the section `branch`
+  and the subsection are read (`ParseConfigList`, `ConfigItem.BranchName`);
+  and the form of an object ID (`ValidObjectID`). This is the only place
+  their content selects behavior in the package: the record functions
+  (`WriteEntryType`, `LocationsDigest`) choose by the file type the operating
+  system declares, and a caller receives only the declared results (the
+  `LocateReason`, the items, the booleans) and the sentinel errors. Reason:
+  these are files and output written by git and by whoever can write to the
+  work tree, external values the package cannot express in a type, and
+  locating the git directories and deciding what a tool records are the
+  purpose of the package. Boundary: an input of a form the package does not
+  accept is rejected with a sentinel error, compared as bytes and never
+  repaired or read more widely; a listing or a name of another shape fails
+  the whole input; and what a tool compares, how far it walks, and what
+  stops it stay with the tool.
   Exception: the chief tool's screen readers (the files of `internal/chief`
   whose names start with `screen`) choose behavior by inspecting the content
   of an agent's pane screen and of Claude Code's transcript. Scope: they read
