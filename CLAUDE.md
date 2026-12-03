@@ -284,6 +284,11 @@ heavy role counts only a heavy-role run record (a not-run record counts at eithe
 Antigravity cannot launch the heavy role: its `/mkreq` and `/mkarch` stop
 before the push (the handoff), the user runs `/crosscheck` in Claude Code on
 the same branch, and the same command run again opens the PR.
+The path that adds PR boundaries to an approved plan is the exception:
+[pr-boundaries.md](.claude/commands/_lib/pr-boundaries.md), "Adding PR
+boundaries to an approved plan", opens its PR through the `/runpr` creation
+path and does not run the pre-PR cross-check, so only the local CLI review
+sees it.
 `/mkreq`,
 `/mkarch`, and `/mkplan` first ask the human about the decisions their input
 leaves open; `/runplan` asks when implementation meets a decision change.
