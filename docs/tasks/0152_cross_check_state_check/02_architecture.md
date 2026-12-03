@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-03 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-03 |
+| Reviewer | isseis |
 | Comments | - |
 
 本書は [01_requirements.md](01_requirements.md)（要件定義書。以下、要件書）の設計である。既存のファイルの内容は、commit `cafd2735`（`origin/main`）で確かめた。本書の `file:line` は、この commit での行番号である。F-NNN・AC-NN は要件書の項番を、H-NN は [design_handoff.md](design_handoff.md)（以下、申し送り）の項番を指す。申し送りへの対応は 10 章に、受け入れ基準との対応は付録 A にまとめる。
@@ -1065,3 +1065,7 @@ PR-1 が `main` に入ってから PR-2 が入るまでは、手順はシェル�
 | AC-33 | 3.5.2 | 手順の文書のレビュー |
 | AC-34 | 3.5.3 | 手順の文書のレビュー |
 | AC-35 | 3.5.2 | 手順の文書のレビュー |
+
+## 変更履歴
+
+- 2026-12-03 承認（isseis、#1310）
