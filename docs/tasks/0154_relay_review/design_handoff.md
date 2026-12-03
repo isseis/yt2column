@@ -28,7 +28,7 @@
 
 ## H-04: 修正のラウンドの形
 
--   **懸念:** 修正は `/fixpr` と同じく PR のブランチにコミットし、ローカルの CLI レビューをかけて push する（AC-25）。`/fixpr` は、コミットと push を `fixprguard` で行い、範囲の規則と git の状態を確かめる（Phase 4 は `.claude/commands/fixpr.md:1011`、Phase 4.5 は `.claude/commands/fixpr.md:1096`）。
+-   **懸念:** 修正は `/fixpr` と同じく PR のブランチにコミットして push する。修正のコミットにはローカルの CLI レビューをかけず、マージの前のクロスチェック（タスク 0151）に見させる（AC-25）。`/fixpr` は、コミットと push を `fixprguard` で行い、範囲の規則と git の状態を確かめる（Phase 4 は `.claude/commands/fixpr.md:1011`、Phase 4.5 は `.claude/commands/fixpr.md:1096`）。
 -   **重要な理由:** `fixprguard` はレビューのスレッドを前提にした道具である。使わずに素の `git push` にすると、`/fixpr` が持つ守りの一部（範囲の規則、基準の状態との比較）が、このコマンドにはなくなる。push の後に PR 本文の書き換えが失敗したときの記録の仕上げ方（AC-29）も、ここで決まる。head のずれ（AC-16）は、この結果のフェーズ自身の修正のコミットでも働くので、同じプロンプトで結果のフェーズを走らせ直すだけでは仕上げられない。
 -   **決まったこと（要件定義の PR のレビューで人が選んだ）:** 書き込みは Go の守りの道具を通す（AC-39）。`fixprguard` の今の `finish`・`edit-pr`・`append-pr` は、件名・タイトル・置き換えの点で合わない（`docs/dev/guides/fixprguard_guide.md:168-170`、`docs/dev/guides/fixprguard_guide.md:242-256`）。
 -   **候補案:** `fixprguard` に、スレッドを前提にしないサブコマンド（決まった形の件名と本文の commit、節の置き換え）を加えるか、`/relayreview` 用の新しい道具を作るかを比べる。プロトコル番号の扱いは `CLAUDE.md` の「Protocol numbers」に従う。記録の仕上げは、書けなかった節の文を残しておき、それを PR 本文に書く手順（同じコマンドの別の入口か、利用者の手）として決める。
