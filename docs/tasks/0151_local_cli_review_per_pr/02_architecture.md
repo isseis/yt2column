@@ -111,7 +111,7 @@
     -   採らなかった案: Part B の手順 1 で単独の起動を明示して呼ぶ案。経路が 1 つ増え、Entry 3 の救済と同じことをする。
     -   人の答え: 推奨案（Entry 3 の救済で走らせる）。
     -   ADR: ADR-0050 を更新する（決定 4 の「止まる位置と印」と、決定 7 の「手順の置き場所」）。
-14. **タスク文書の PR の説明に挙げる修正のコミットの求め方（AC-07）。** 判定のツールの新しいモード `cross-check-fixes` が、`Cross-check fixes:` の行の範囲のコミットを一覧で返す（3.7.8）。
+14. **タスク文書の PR の説明に挙げる修正のコミットの求め方（AC-07）。** 判定のツールの新しいモード `cross-check-fixes` が、`Cross-check fixes:` の行の範囲のコミットを一覧で返す（3.7.8）。この一覧は修正の一覧であり、どのレビューが見たかは `coverage` モードで別に決める（3.3）。
     -   理由: 記録の行の読み方を手順に書かず、規則を判定のツールに置く（[ADR-0014](../../dev/adr/0014-deterministic-checks-in-go.md)）。
     -   採らなかった案: セッションが `git log` から行を読んで一覧を作る案。弱いモデルが読み違えうる。
     -   人の答え: 推奨案（判定のツールの新しいモード）。
@@ -269,7 +269,7 @@ flowchart TB
 | `.claude/commands/_lib/task-pr-handoff.md` | 入力 LOCAL_REVIEW と、Part B の手順 1 の CLI と手順 2.5 を消す。「Continuing after the handoff」の CLI の記述を直す。手順 3 は、計画の PR では未レビューの一覧を残し、タスク文書の PR では方針の文と修正のコミットの一覧に替える | F-002・F-003、AC-07〜AC-09・AC-36・AC-37、決定 13・14 |
 | `.claude/commands/fixpr.md` | Phase 4.5 を消し、指す記述を直す | F-005、AC-13・AC-14 |
 | `.claude/commands/runpr.md` | 「Authorization」、手順 1（単独の変更）、手順 2（PR の種類）、手順 3（順序とマージの前のクロスチェック）、手順 4（要約・戻し。戻しの PR の説明は Part B の手順 3 のタスク文書の PR の形で、COMMAND `mkreq` を宣言して書く） | F-003・F-004・F-006〜F-008、AC-07・AC-10・AC-12・AC-15〜AC-23・AC-32・AC-33、決定 2・3・6・14 |
-| `.claude/commands/_lib/cross-check-review.md` | 冒頭の説明と入口の表、「The PR kind」、「What the entries take and return」、新しい入口「Entry 5: merge gate」と「Launch alone」、「The standalone path」、「Entry 3: checkpoint」、「The handoff stop」、「The merge check」、「Scope criteria」、「The prompt」、「Record lines」、「The validity decision」 | F-004・F-006・F-007、AC-09・AC-11・AC-16〜AC-18・AC-36・AC-39、決定 4〜8・12・13 |
+| `.claude/commands/_lib/cross-check-review.md` | 冒頭の説明と入口の表、「The PR kind」、「What the entries take and return」、新しい入口「Entry 5: merge gate」と「Launch alone」、「The standalone path」、「Entry 3: checkpoint」、「The handoff stop」、「The merge check」、「Scope criteria」、「The prompt」、「Record lines」、「Reading the record lines」、「The validity decision」 | F-004・F-006・F-007、AC-09・AC-11・AC-16〜AC-18・AC-36・AC-39、決定 4〜8・12・13 |
 | `.claude/commands/crosscheck.md` | 修正に CLI を呼ばない記述にする。Part B の手順 1 の「README sync」の段落を指す記述を、README の同期が手順 1.5 の後へ移った形に合わせる | AC-11・AC-37 |
 | `.claude/commands/_lib/harness-antigravity.md` | 解決の箇所の差分を書き出す `git show --remerge-diff` の設定を、merge の計算と同じにする | AC-16・AC-28 |
 | `.claude/commands/_lib/pr-review-escalation.md` | 基準 4 の関門の一覧に足す | AC-31 |
@@ -422,7 +422,7 @@ Part B は、タスク文書の PR と計画の PR を開く共有の手順で�
 -   **手順 3（PR の説明）:** 手順 3 を使うのは、タスク文書のコマンド、`/runplan`、`runpr.md` の手順 4 の戻し（`.claude/commands/runpr.md:1463-1466`）である（単独の変更の `/runpr` は自分で説明を書く。3.6.5）。PR の種類で書くことを分ける。分ける値は、入力 CROSS_CHECK の COMMAND（呼び出し元が宣言する値）である。戻しは CROSS_CHECK を渡さないので、戻しの手順が COMMAND `mkreq` を宣言して手順 3 を使う（3.6.5）。COMMAND のない呼び出しは、手順の誤りとして止まる。
     -   `<details>` のクロスチェックの行は、「Reading the record lines」が記録とする行だけを写す（3.1.3）。
     -   COMMAND が `runplan` のとき（計画の PR）: 今と同じく、`unreviewed` モードで未レビューの一覧を作る（3.1.4、AC-07）。
-    -   COMMAND がそれ以外のとき（タスク文書の PR）: 未レビューの一覧の代わりに、タスク文書の PR ではローカルの CLI レビューを走らせないことを述べる。続けて、判定のツールの `cross-check-fixes` モード（3.7.8）が返すコミットを、PR を開く前のクロスチェックの指摘を直した、どのレビューも見ていないコミットとして挙げる（AC-07、決定 14）。あわせて、チェックポイントの印の後のコミット（CHECKS の直し、README の同期、手順 2.6 の確かめ直しの直し）も、マージの前のクロスチェックまでどのレビューも見ないことを 1 文で述べる。`<HEAD>` は、`unreviewed` と同じく手順 2.6 が返した `<D>` とする。
+    -   COMMAND がそれ以外のとき（タスク文書の PR）: 未レビューの一覧の代わりに、タスク文書の PR ではローカルの CLI レビューを走らせないことを述べる。続けて、判定のツールの `cross-check-fixes` モード（3.7.8）が返すコミットを、PR を開く前のクロスチェックの指摘を直したコミットとして挙げる（AC-07、決定 14）。この一覧は修正の一覧であり、どのレビューが見たかの判定ではない。どのコミットをどのレビューも見ていないと書くかは、判定のツールの `coverage` モード（3.7.1）に `LAST_REVIEWED` を `none`、HEAD を手順 2.6 が返した `<D>`、PLAN を空の値、SIDE を PR の種類の行の側として渡した結果で決める。`coverage` の `<n>` 行に載る一覧のコミットだけを、どのレビューも見ていないコミットとして挙げる（引き継ぎの後に部分レビューを走らせ直して、前の修正がその記録の範囲に入ったときは、`coverage` は `ALL` を返すか、その修正を `<n>` 行に載せない）。`coverage` が失敗したときは、挙げ漏らさない側に倒し、一覧のすべてをどのレビューも見ていないものとして挙げる。あわせて、チェックポイントの印の後のコミット（CHECKS の直し、README の同期、手順 2.6 の確かめ直しの直し）も、`coverage` の `<n>` 行に載るものを、マージの前のクロスチェックまでどのレビューも見ないと 1 文で述べる。`<HEAD>` は、`unreviewed` と同じく手順 2.6 が返した `<D>` とする。
     -   `cross-check-fixes` が終了コード 3（ビルドの失敗）で終わったときは、今の `unreviewed` と同じく、push せず PR を作らずに止まる。ほかの失敗や読めない出力のときは、今の `unreviewed` と同じく、PR のすべてのコミットを挙げる（挙げ漏らさない側に倒す）。
 -   **CLI の回数:** タスク文書の PR を開くまでに 0 回である。引き継ぎの後に走らせ直したときも 0 回である（AC-09）。
 -   **CLI を前提にした残りの記述:** 次も、Part B が CLI を呼ばない形に直す（AC-36・AC-37）。冒頭の「The local review is the local CLI review」（`.claude/commands/_lib/task-pr-handoff.md:16`）、「Authorization」の `coderabbit review` の文（同 `:82`）、入力 CROSS_CHECK の「(Part B steps 1, 1.5, and 2.6)」（同 `:52-53`。手順 1 を外す）、入力 CHECKPOINT の説明（同 `:65-68`。タスク文書の PR では Entry 3 が部分レビューも走らせる）。
@@ -510,9 +510,10 @@ Part B は、タスク文書の PR と計画の PR を開く共有の手順で�
 #### 3.5.5. 記録の行と入口の出力（決定 5、AC-17・AC-22）
 
 -   **`no-target` の行:** `Cross-check review: not run <START12>..<END12> (no-target; model <model-id>; <seconds>s, tokens <tokens>)` にする。`<model-id>` は「Checking the output」を通ったモデルである。ほかの理由の `not run` の行は変えない。
+-   **記録の行の表:** 「Record lines」の表の `Cross-check review: not run` の形に、理由が `no-target` のときの `; model <model-id>` の欄を足す。この欄は `no-target` の行だけが持ち、ほかの理由の行は今の形のままである。読み手は、この欄のある `no-target` の行を記録として読み、欄のない古い行も読む（3.7.4）。
 -   **「What the entries take and return」:** 収集の入口が返す MODEL を、`run` のときだけでなく `no-target` のときも返すように直す。
 -   **merge-gate の印:** `Cross-check review: merge-gate`。マージの前のクロスチェックの記録のコミットに、クロスチェックの記録の行と一緒に 1 行書く。判定のツールは、自身の修正を見分けるときにこの印を読む（3.7.3）。`/runpr` の要約は、PR を開く前とマージの前の記録を分けて示すときにこの印を使う（AC-22）。この印は「見た」の判定の入力になるので、エスカレーションの基準 4 の関門の一覧に入る（3.10）。
--   **「Reading the record lines」:** `Cross-check fixes:`・`Merge gate fixes:`・merge-gate の印を、記録の行ではない行として足す。merge-gate の印は、`/runpr` の要約が PR を開く前の記録とマージの前の記録を分けるときに使うことを書く（3.6.6）。
+-   **「Reading the record lines」:** `Cross-check fixes:`・`Merge gate fixes:`・merge-gate の印を、記録の行ではない行として足す。`no-target` の `not run` の行は、`model <model-id>` の欄のある形も記録の行として読む（上の「記録の行の表」）。`/runpr` の状態表示（`runpr.md` の PR を開く前の記録の表示）も、この読み方で `no-target` の行を記録として読む。merge-gate の印は、`/runpr` の要約が PR を開く前の記録とマージの前の記録を分けるときに使うことを書く（3.6.6）。
 -   **走った記録:** `run` の行の形は変えない。モデルは PR の種類の役割の照合の形に合う（AC-17）。
 
 ### 3.6. `/runpr`（F-003・F-004・F-006〜F-008）
@@ -632,10 +633,10 @@ PLAN は、今と同じく空の値を PLAN なしと読む。`merge-gate` は 4
     -   行の範囲が、数える記録の行と同じ確かめ（広げた START の確かめ）に通る。
 -   **見る対象の一覧（`REVIEW` の行）:**
     -   `commit <id>`: 見たと分からないコミットのうち最も古いもの（`git rev-list --reverse --topo-order` の順）から HEAD までの、親が 1 つのコミットで、`origin/main` が届かないもの。見たと分かっているものと、前のマージの前のクロスチェック自身の修正も、最も古い見ていないコミットより後なら含む（AC-16）。記録の範囲にそれらが入るので、ワーカーに見せずに範囲だけに入れることを避けるためである（AC-27）。
-    -   `resolution <id>`: 同じ範囲の問う merge commit のうち、tree が merge の計算と違うもの。
-    -   `reference <id>`: 同じ範囲の問う merge commit のうち、`main-reference` の箇所があるもの。1 つの merge commit が両方に当たれば、2 行出す。
+    -   `resolution <id>`: 記録の範囲（下の「記録の START」）の問う merge commit のうち、tree が merge の計算と違うもの。
+    -   `reference <id>`: 記録の範囲（下の「記録の START」）の問う merge commit のうち、`main-reference` の箇所があるもの。1 つの merge commit が両方に当たれば、2 行出す。
     -   問わない merge commit は出さない。
--   **記録の START:** 最も古い見ていないコミットの第 1 親とする。そこから HEAD までに merge commit があるときは、今のマージベースとし、form を `commits` にする（決定 8）。呼び出し元は form だけで渡し方を決め、一覧に merge commit の行があるかで推さない。このとき、`commit` の行は、`LAST_REVIEWED` によらず数える記録の範囲に入らない最も古いコミットから始める。記録の範囲に入るコミットは、どれもワーカーが見たものか、別の数える記録で見たものにするためである（`LAST_REVIEWED` より前のコミットは、数える記録がなければ見たと言えない）。
+-   **記録の START:** 最も古い見ていないコミットの第 1 親とする。そこから HEAD までに merge commit があるときは、今のマージベースとし、form を `commits` にする（決定 8）。呼び出し元は form だけで渡し方を決め、一覧に merge commit の行があるかで推さない。このとき、`commit` の行は、`LAST_REVIEWED` によらず数える記録の範囲に入らない最も古いコミットから始める。`resolution`・`reference` の行も、この START から HEAD までの問う merge commit をすべて出す（`LAST_REVIEWED` で下限を切らない）。記録の範囲に入るコミットは、どれもワーカーが見たものか、別の数える記録で見たものにするためである（`LAST_REVIEWED` より前のコミットは、数える記録がなければ見たと言えない）。記録の範囲に入る merge commit も、解決と参照の行を渡さずに「見た」と数えないためである。
 -   **`WHOLE` になる場合:** 見たと分からないコミットに確かめられない merge commit があるとき、または `commit` の行が 50 を超えるか、`reference` の箇所の合計が 200 を超えるとき。上限は、ワーカーに渡すプロンプトの量を抑えるためのもので、人に問わずに決めた値である（1.2）。`WHOLE` の差分も大きくなりうるが、見る範囲から落ちるものはない。時間切れになれば `not run timeout` を記録し、エスカレーションの判定が PR レビューを勧める。
 -   **`WHOLE` の行:** `WHOLE` でも、マージベースから HEAD までの問う merge commit について、`resolution` と `reference` の行を出す（`commit` の行は出さない）。上限を超えたことで `WHOLE` になったときも出す。
     -   理由: 手で解いて PR の側の変更を消した merge の解決の過程は、最終差分には現れない。それを渡さずに merge commit を記録の範囲に入れると、ワーカーが見ていない解決を「見た」と数えることになる。
@@ -702,6 +703,7 @@ PLAN は、今と同じく空の値を PLAN なしと読む。`merge-gate` は 4
 
 -   **入力:** HEAD（40 桁）。
 -   **出力:** `origin/main..HEAD` のコミットのメッセージにある `Cross-check fixes:` の行の範囲の中の、親が 1 つのコミットを、`git rev-list --reverse --topo-order` の順に返す。1 つもなければ `NONE`、あれば `LIST <n>` と、`<12 桁の ID> <件名>` の `<n>` 行である。`Merge gate fixes:` の行と `Local CLI review: not run` の行は読まない。
+-   **一覧の意味:** 出力は、クロスチェックの指摘を直したコミットの一覧であり、どのレビューが見たかの判定ではない。どのコミットをどのレビューも見ていないと書くかは、呼び出し元が `coverage` モード（3.7.1）の「見たとするコミット」で決める（3.3）。
 -   **範囲の確かめ:** 行の範囲は、数える記録の行と同じ確かめ（広げた START の確かめ）にかける。通らない行が 1 つでもあれば失敗とする（挙げ漏らしを、失敗として呼び出し元に知らせる）。
 -   **失敗:** `FAIL` と、標準エラーの診断を出して終了コード 1 で終わる。呼び出し元の扱いは 3.3 のとおりである。
 -   **使う手順:** Part B の手順 3（タスク文書の PR の説明）だけである。
