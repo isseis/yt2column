@@ -32,9 +32,13 @@ const statusTable = "## Document Status\n\n| Item | Value |\n|---|---|\n| Status
 var codeSpan = regexp.MustCompile("`([^`]+)`")
 
 // numberedHeading matches a section heading with a number, such as the
-// subsection heading mkplan.md step 8.5 names, and not a heading it names to
-// count, such as a phase's.
+// subsection heading _lib/pr-boundaries.md's single-phase section names, and
+// not a heading it names to count, such as a phase's.
 var numberedHeading = regexp.MustCompile(`^### [0-9]+\.`)
+
+// prBoundariesPath is the shared procedure that defines the PR marker form
+// and the single-phase PR structure subsection.
+const prBoundariesPath = ".claude/commands/_lib/pr-boundaries.md"
 
 // autoSendOf reads the auto-send field of a plan's first PR with the tool's
 // plan reader.
@@ -55,21 +59,21 @@ func autoSendOf(t *testing.T, plan string) chief.AutoSend {
 // what the tool must read them as.
 var autoSendValues = map[string]chief.AutoSend{"auto": chief.AutoSendAuto, "hold": chief.AutoSendHold}
 
-// TestMarkerFormsCarryAutoSend checks that the forms the commands make a plan
-// write hold the auto-send field in a form the tool reads: the PR marker of
-// mkplan2.md step 6 and the PR structure subsection of mkplan.md step 8.5
-// (which _lib/simple-process.md writes through), each filled with both
-// values; and that _context.md lists the field among the PR marker's fields
-// under the label of those forms.
+// TestMarkerFormsCarryAutoSend checks that the forms the shared procedure
+// makes a plan write hold the auto-send field in a form the tool reads: the PR
+// marker of _lib/pr-boundaries.md "Designing the PR boundaries" step 3 and the
+// PR structure subsection of _lib/pr-boundaries.md "Writing the PR structure of
+// a single-phase plan", each filled with both values; and that _context.md
+// lists the field among the PR marker's fields under the label of those forms.
 func TestMarkerFormsCarryAutoSend(t *testing.T) {
 	marker := markerForm(t)
 	label := fieldLabel(t, marker)
 	for value, want := range autoSendValues {
 		if got := autoSendOf(t, fillAutoSend(t, marker, label, value)); got != want {
-			t.Errorf("mkplan2.md step 6 with %s: the tool reads %d, want %d", value, got, want)
+			t.Errorf("%s Designing the PR boundaries step 3 with %s: the tool reads %d, want %d", prBoundariesPath, value, got, want)
 		}
 		if got := autoSendOf(t, singleForm(t, label, value)); got != want {
-			t.Errorf("mkplan.md step 8.5 with %s: the tool reads %d, want %d", value, got, want)
+			t.Errorf("%s Writing the PR structure of a single-phase plan with %s: the tool reads %d, want %d", prBoundariesPath, value, got, want)
 		}
 	}
 	fields := contextFields(t)
@@ -78,18 +82,22 @@ func TestMarkerFormsCarryAutoSend(t *testing.T) {
 	}
 }
 
-// markerForm returns the PR marker form of mkplan2.md step 6, its indent
-// removed and its marker number made 1.
+// markerForm returns the PR marker form of _lib/pr-boundaries.md "Designing
+// the PR boundaries" step 3, its indent removed and its marker number made 1.
 func markerForm(t *testing.T) string {
 	t.Helper()
-	doc := readRepoFile(t, ".claude/commands/mkplan2.md")
-	i := strings.Index(doc, "\n6. Insert `### PR-N ")
-	if i < 0 {
-		t.Fatal("mkplan2.md has no step 6 that inserts the PR markers")
+	const heading = "## Designing the PR boundaries"
+	section := doctestutil.SectionOutsideBlocks(readRepoFile(t, prBoundariesPath), heading)
+	if section == "" {
+		t.Fatalf("%s has no section %q", prBoundariesPath, heading)
 	}
-	blocks := doctestutil.FencedBlocks(doc[i:])
+	i := strings.Index(section, "\n3. Insert `### PR-N ")
+	if i < 0 {
+		t.Fatalf("%s section %q has no step 3 that inserts the PR markers", prBoundariesPath, heading)
+	}
+	blocks := doctestutil.FencedBlocks(section[i:])
 	if len(blocks) == 0 || !blocks[0].Closed {
-		t.Fatal("mkplan2.md step 6 has no closed code block")
+		t.Fatalf("%s section %q step 3 has no closed code block", prBoundariesPath, heading)
 	}
 	var lines []string
 	for _, l := range blocks[0].Lines {
@@ -155,12 +163,13 @@ func requirementOf(t *testing.T, plan string) chief.Requirement {
 	return pr.Requirement.Value
 }
 
-// TestMarkerFormsCarryModelRequirement checks that the forms the commands
-// make a plan write offer exactly the three implementation model requirement
-// values, with no old value among the alternatives, and hold each in a form
-// the tool reads as that value: the PR marker of mkplan2.md step 6, and the PR structure
-// subsection of mkplan.md step 8.5 (which _lib/simple-process.md writes
-// through).
+// TestMarkerFormsCarryModelRequirement checks that the forms the shared
+// procedure makes a plan write offer exactly the three implementation model
+// requirement values, with no old value among the alternatives, and hold each
+// in a form the tool reads as that value: the PR marker of
+// _lib/pr-boundaries.md "Designing the PR boundaries" step 3, and the PR
+// structure subsection of _lib/pr-boundaries.md "Writing the PR structure of a
+// single-phase plan".
 func TestMarkerFormsCarryModelRequirement(t *testing.T) {
 	marker := markerForm(t)
 	values := slices.Sorted(maps.Keys(requirementValues))
@@ -168,10 +177,10 @@ func TestMarkerFormsCarryModelRequirement(t *testing.T) {
 	for value, want := range requirementValues {
 		filled := strings.Replace(marker, line+"\n", label+value+"\n", 1)
 		if got := requirementOf(t, filled); got != want {
-			t.Errorf("mkplan2.md step 6 with %s: the tool reads %d, want %d", value, got, want)
+			t.Errorf("%s Designing the PR boundaries step 3 with %s: the tool reads %d, want %d", prBoundariesPath, value, got, want)
 		}
 		if got := requirementOf(t, singleForm(t, label, value)); got != want {
-			t.Errorf("mkplan.md step 8.5 with %s: the tool reads %d, want %d", value, got, want)
+			t.Errorf("%s Writing the PR structure of a single-phase plan with %s: the tool reads %d, want %d", prBoundariesPath, value, got, want)
 		}
 	}
 }
@@ -186,30 +195,28 @@ func fillAutoSend(t *testing.T, form, label, value string) string {
 	return strings.Replace(form, line, label+value+"\n", 1)
 }
 
-// singleForm returns the PR structure subsection mkplan.md step 8.5 writes,
-// built from the heading and the field lines it names, with the auto-send
-// field set to value.
+// singleForm returns the PR structure subsection _lib/pr-boundaries.md
+// "Writing the PR structure of a single-phase plan" writes, built from the
+// heading and the field lines it names, with the auto-send field set to value.
 func singleForm(t *testing.T, label, value string) string {
 	t.Helper()
-	doc := readRepoFile(t, ".claude/commands/mkplan.md")
-	start := strings.Index(doc, "\n8.5. ")
-	end := strings.Index(doc, "\n9. ")
-	if start < 0 || end < start {
-		t.Fatal("mkplan.md has no step 8.5 before step 9")
+	const heading = "## Writing the PR structure of a single-phase plan"
+	section := doctestutil.SectionOutsideBlocks(readRepoFile(t, prBoundariesPath), heading)
+	if section == "" {
+		t.Fatalf("%s has no section %q", prBoundariesPath, heading)
 	}
-	step := doc[start:end]
-	heading := ""
+	subHeading := ""
 	var fields []string
-	for _, m := range codeSpan.FindAllStringSubmatch(step, -1) {
+	for _, m := range codeSpan.FindAllStringSubmatch(section, -1) {
 		switch span := m[1]; {
-		case numberedHeading.MatchString(span) && heading == "":
-			heading = span
+		case numberedHeading.MatchString(span) && subHeading == "":
+			subHeading = span
 		case strings.HasPrefix(span, "**") && strings.Contains(span, "**: "):
 			fields = append(fields, span)
 		}
 	}
-	if heading == "" {
-		t.Fatal("mkplan.md step 8.5 names no subsection heading")
+	if subHeading == "" {
+		t.Fatalf("%s section %q names no subsection heading", prBoundariesPath, heading)
 	}
 	var lines []string
 	for _, f := range fields {
@@ -219,10 +226,10 @@ func singleForm(t *testing.T, label, value string) string {
 		lines = append(lines, f)
 	}
 	if n := len(slices.DeleteFunc(slices.Clone(lines), func(l string) bool { return l != label+value })); n != 1 {
-		t.Fatalf("mkplan.md step 8.5 names the field lines %v, %d of them %q; want one", fields, n, label)
+		t.Fatalf("%s section %q names the field lines %v, %d of them %q; want one", prBoundariesPath, heading, fields, n, label)
 	}
-	chapter, _, _ := strings.Cut(strings.TrimPrefix(heading, "### "), ".")
-	return "## " + chapter + ". x\n\n" + heading + "\n\n" + strings.Join(lines, "\n\n") + "\n"
+	chapter, _, _ := strings.Cut(strings.TrimPrefix(subHeading, "### "), ".")
+	return "## " + chapter + ". x\n\n" + subHeading + "\n\n" + strings.Join(lines, "\n\n") + "\n"
 }
 
 // contextFields returns the field labels _context.md's PR marker

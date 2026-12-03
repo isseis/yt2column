@@ -152,12 +152,12 @@
 -   **変更対象ファイル:**
     -   `cmd/chief/docs_test.go`、`internal/chief/reset.go`
 -   **作業内容:**
-    -   [ ] `markerForm` を、`pr-boundaries.md` の `## Designing the PR boundaries` 節を `doctestutil.SectionOutsideBlocks` で取り出し、PR マーカーを挿入する手順の始まりの文に続く最初のコードブロック（閉じているもの）を読むように直す（`02_architecture.md` の 3.9 節）。
-    -   [ ] `singleForm` を、`## Writing the PR structure of a single-phase plan` 節を同じく取り出し、今と同じ方法でコードスパンから節を組み立てるように直す。
-    -   [ ] 2 つのテスト、および `numberedHeading`・`markerForm`・`singleForm` のコメントと失敗時のメッセージにある `mkplan2.md step 6` と `mkplan.md step 8.5` を、新しい節の名前に書き換える。確かめる中身は変えない。
-    -   [ ] 読む節の見出しと、手順の始まりの文の目印を、それぞれ一時的に壊して、2 つのテストが落ちることを確かめ、元に戻す。確かめたことをコミットメッセージに書く。
-    -   [ ] `internal/chief/reset.go` の `prMaker` のコメントから「/mkplan2 or of」を除く（`02_architecture.md` の 3.9 節）。コメントのほかは変えない。
-    -   [ ] `make fmt` を走らせる。
+    -   [x] `markerForm` を、`pr-boundaries.md` の `## Designing the PR boundaries` 節を `doctestutil.SectionOutsideBlocks` で取り出し、PR マーカーを挿入する手順の始まりの文に続く最初のコードブロック（閉じているもの）を読むように直す（`02_architecture.md` の 3.9 節）。
+    -   [x] `singleForm` を、`## Writing the PR structure of a single-phase plan` 節を同じく取り出し、今と同じ方法でコードスパンから節を組み立てるように直す。
+    -   [x] 2 つのテスト、および `numberedHeading`・`markerForm`・`singleForm` のコメントと失敗時のメッセージにある `mkplan2.md step 6` と `mkplan.md step 8.5` を、新しい節の名前に書き換える。確かめる中身は変えない。
+    -   [x] 読む節の見出しと、手順の始まりの文の目印を、それぞれ一時的に壊して、2 つのテストが落ちることを確かめ、元に戻す。確かめたことをコミットメッセージに書く。
+    -   [x] `internal/chief/reset.go` の `prMaker` のコメントから「/mkplan2 or of」を除く（`02_architecture.md` の 3.9 節）。コメントのほかは変えない。
+    -   [x] `make fmt` を走らせる。
 -   **完了基準:**
     -   `go test -tags test ./cmd/chief/ ./internal/chief/` が通ること。
 
