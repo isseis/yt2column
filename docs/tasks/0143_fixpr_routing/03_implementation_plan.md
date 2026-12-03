@@ -260,7 +260,7 @@
 - [x] PR がマージされた
 - [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
-- [ ] **ステップ 3-3: `_context.md` の 5 行追加と `paneinput`・`routing.go` の拡張**
+- [x] **ステップ 3-3: `_context.md` の 5 行追加と `paneinput`・`routing.go` の拡張**
   - `.claude/commands/_context.md`：
     - `### Command routing` に `fixpr-documents`・`fixpr-high`・`fixpr-standard+high-review`・`fixpr-low`・`fixpr-other` の 5 行を追加し（設計書 §3.4.1）、表の説明を 12 行と `fixpr.md` 参照に改める（AC-01・AC-02・AC-43）。
     - `### PR marker conventions` の 1（読み手に `internal/fixprroute` 追加）・5（読み方ごとの表に `/fixpr` の行の列を追加）、`Plan PR`、`Harness model mapping` の読み手一覧を更新する（AC-43）。
