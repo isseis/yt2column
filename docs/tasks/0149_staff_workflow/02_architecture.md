@@ -24,7 +24,7 @@
 -   **run:** 1 回の `staff-start` から staff 稼働中を解くまでの、1 回のワークフローの実行。`staff-start` が乱数の run の ID を作り、記録を結びつける（3.6）。
 -   **staff 稼働中の記録:** staff 稼働中であることを示す、worktree ごとのディレクトリの記録（3.6）。
 -   **staff の pane の記録:** どの pane が staff の pane かを示す、worktree ごとのディレクトリの記録。staff 稼働中を解いた後も残る（3.6）。
--   **起動の定義:** `staff-start` が確かめた PR の head のコミットの `.claude/commands/runpr.md`・`.claude/commands/fixpr.md`・`.claude/settings.json`・`.claude/commands/staff.md` の内容（git の blob の ID）。依頼を送る前の比べる相手である（AC-11、3.4）。
+-   **起動の定義:** `staff-start` が確かめた PR の head のコミットの `.claude/commands/runpr.md`・`.claude/commands/fixpr.md`・`.claude/settings.json` の内容（git の blob の ID）。依頼を送る前の比べる相手である（AC-11、3.4）。
 -   **C と H:** タスク 0143 の設計書（[0143 設計書](../0143_fixpr_routing/02_architecture.md)）と同じ意味である。C は判定の初めに解いた `origin/main` のコミット、H は判定の初めに解いた worktree の `HEAD` のコミットである。
 
 ## 1. 設計の全体像 (Design Overview)
@@ -40,7 +40,7 @@
 
 ### 1.2. 設計の際に決めたこと（2026-12-04）
 
-以下をレビュアーと確認して決めた。
+以下をレビュアーと確認して決めた（決定 9〜11 は、設計のレビューの後にレビュアーに確かめた）。
 
 -   **決定 1. staff の道具の置き場所（H-04・H-05）:**
     -   **決定と理由:** staff の道具は、`chief` の道具のサブコマンド（`staff-start`・`staff-next`・`staff-release`）として `internal/chief` に置く。画面と transcript の読み取り、送信の処理、送り先の表の読み取り、区分の判定の呼び出しを、そのまま使えるためである。新しい読み取り（effort の記録と状態行の effort）も `screen` で始まるファイルに置くので、`CLAUDE.md` の「Declare, don't infer」の chief の画面の読み取りの例外の範囲（ファイルの範囲）は変えずに済む（例外の文に読む中身を足すだけ。3.11）。プロトコル番号は chief と共有する。
@@ -65,11 +65,12 @@
     -   **採らなかった案:** すべての上限を 120 分にする案。固まったワーカーに気づくのが遅れる。
     -   **ADR の判断:** ADR なし（値の選択で、タスクの中で閉じるため）。
 -   **決定 6. 送り先の表の Effort の列の最初の値（H-14）:**
-    -   **決定と理由:** Claude Code の行は `high`、OpenCode の行は状態行が今示す `high`、staff の行は `-` とする。今の送り先の pane の状態に合わせ、Effort の列を足すことで送り先の振る舞いを変えないためである（`internal/chief/testdata/screens/` の OpenCode の状態行は `Build · DeepSeek V4.1 Flash 1017 OpenCode Go · high`）。
+    -   **決定と理由:** Claude Code の行は `medium`、OpenCode の行は状態行が今示す `high`、staff の行は `-` とする。今の送り先の pane の状態に合わせ、Effort の列を足すことで送り先の振る舞いを変えないためである。Claude Code のワーカーは利用者の既定の effort で動く。本書を書くときに、利用者の `~/.claude/settings.json` の `effortLevel` と、モデルごとの `modelSettings` の Opus と Sonnet の `effortLevel` が `medium` であることを確かめた。OpenCode は `internal/chief/testdata/screens/` の状態行が `Build · DeepSeek V4.1 Flash 1017 OpenCode Go · high` である。
+    -   **`/effort` の既定の書き換え:** `/effort` は、多くの場合に利用者の既定の effort を書き換える（3.11.1）。要件書の AC-13・AC-14 は `/effort` を送ることを求めるので、本タスクでは送り、`/model` と同じ既知の制限として利用ガイドに書く。Claude Code を `claude --model <model> --effort <effort>` で起動し直してそのセッションに限る案は、要件の変更（送る入力の種類と、シェルへの入力という新しい信頼の境界）になるので、別の issue で扱う（2026-12-04 にレビュアーに確かめた）。
     -   **採らなかった案:** `fixpr-*` の Claude Code の行だけ `xhigh` にする案。直しの質は上がりうるが、費用も上がり、本タスクの目的（区分に見合うモデルで直すこと）を超える。
     -   **ADR の判断:** ADR なし（表の値で、表の直しで変えられるため）。
 -   **決定 7. staff の行の Model の列（H-08・H-11）:**
-    -   **決定と理由:** staff の行の Model の列には、`_context.md` の「Harness model mapping」の照合パターンと同じ文法のモデルの ID のパターン（最初は `claude-haiku-*`）を書く。staff は人が起動し、`/model` で切り替えないので、表に要るのは staff のセッションが自分のモデルの ID を照合する相手だけである。パターンの文法は Claude のモデルの名前に限らない。そのため、Claude Code の接続先を Anthropic 互換の API に替えてほかのサービスのモデルで動かすときも、表の直しだけで差し替えられる。たとえば DeepSeek は Anthropic 互換の API を `https://api.deepseek.com/anthropic` で案内しており、モデルの ID は `deepseek-v4-flash` などで `claude-` で始まらない（公開の文書で確かめただけで、実際には動かしていない）。
+    -   **決定と理由:** staff の行の Model の列には、`_context.md` の「Harness model mapping」の照合パターンと同じ文法のモデルの ID のパターン（最初は `claude-haiku-*`）を書く。staff は人が起動し、`/model` で切り替えないので、表に要るのは staff のセッションが自分のモデルの ID を照合する相手だけである。パターンの文法は Claude のモデルの名前に限らない。そのため、Claude Code の接続先を Anthropic 互換の API に替えてほかのサービスのモデルで動かすときも、表の直しだけで差し替えられる。たとえば DeepSeek は Anthropic 互換の API を `https://api.deepseek.com/anthropic` で案内しており、そのモデルの ID は `claude-` で始まらない（公開の文書で確かめただけで、実際には動かしていない）。V4.1 Flash がこの API で使えるかは確かめていない。
     -   **採らなかった案:** `/model` の引数（`haiku`）を書き、照合パターンは「Harness model mapping」に staff の役割の行を足して持つ案。値を 2 か所で直すことになる。
     -   **ADR の判断:** ADR なし（表の書き方で、タスクの中で閉じるため）。
 -   **決定 8. 依頼の記録を残す期間（F-007・AC-34）:**
@@ -82,9 +83,13 @@
     -   **採らなかった案:** 環境変数や別のコマンド名（`/runpr-staff`）で区別する案。pane へ送る入力はコマンドの文字列だけで、環境変数は渡せない。別のコマンド名は、`runpr.md` の手順を 2 つの定義に分けることになる。
     -   **ADR の判断:** ADR-0058 の決定 6 を更新する（形を足す）。
 -   **決定 10. 起動の定義に含めるファイル（要件書 4.2）:**
-    -   **決定と理由:** 起動の定義に、`runpr.md` と `fixpr.md` に加えて `.claude/settings.json` と `.claude/commands/staff.md` を含め、依頼を送る前に比べる。staff のセッションはワーカーと同じ worktree からこれらを読むので、ワーカーが依頼の作業中に書き換えて push すると、`ask` の規則や staff の手順が人の読んでいないものになりうるためである（3.4）。
-    -   **採らなかった案:** `CLAUDE.md` と `_lib/*` も含める案。これらは 0143 のガードも比べず、staff の振る舞いを直接決めないので、ADR-0058 の「結果」の残る危険のとおりとする。
+    -   **決定と理由:** 起動の定義に、`runpr.md` と `fixpr.md` に加えて `.claude/settings.json` を含め、依頼を送る前に比べる。staff のセッションはワーカーと同じ worktree の `settings.json` の許可の規則に従うので、ワーカーが依頼の作業中に書き換えて push すると、`ask` の規則が人の読んでいないものになりうるためである（3.4）。
+    -   **採らなかった案:** `.claude/commands/staff.md` も含める案。staff のセッションは `/staff` を起動したときに定義を読み、ファイルを読み直さない。次の `/staff` は新しい起動の定義を作るので、比べても守りは増えない。`CLAUDE.md` と `_lib/*` も含める案。これらは 0143 のガードも比べず、staff の振る舞いを直接決めないので、ADR-0058 の「結果」の残る危険のとおりとする。
     -   **ADR の判断:** ADR-0058 の決定 6 を更新する。
+-   **決定 11. staff の pane がなくなった後の解除（AC-05）:**
+    -   **決定と理由:** 記録の staff の pane が Herdr にもうないときと、staff 稼働中の記録も staff の pane の記録もなく終わりのない依頼の記録だけが残っているときは、`staff-release` を、その workspace の、Herdr がエージェントを示さない pane（人がシェルで打つ pane）から呼んだときだけ通す。このときは、呼んだ pane を staff の pane として記録しない（3.3・3.9）。ワーカーの pane からの呼び出しは、規則の外の書き方で `ask` の確認が出なくても、エージェントのいる pane なので通らない。
+    -   **採らなかった案:** その workspace のどの Claude Code の pane からも解ける案。レビューの文に誘われたワーカーが、規則の外の書き方で、動いている自分を除いて解き、自分の pane を staff の pane として記録しうる。
+    -   **ADR の判断:** ADR-0058 の決定 9 を更新する。
 
 ### 1.3. なぜ今の仕組みでは足りないか
 
@@ -474,7 +479,7 @@ type staffProcess struct {
 -   **たどり方:** 親をたどって PID 1 か 0 に着くまで進む。一覧にない PID に当たるか、同じ PID に 2 度当たれば読めないとする。
 -   **`staff-start` での決め方:** workspace の pane のうち、その pane の `shell_pid` か `foreground_process_group_id` が祖先にある pane を、呼んだ pane とする。ちょうど 1 つでなければ拒む。その pane のエージェントが Claude Code であることを Herdr のエージェントの種類で確かめ（AC-06）、前面のプロセスグループの ID を staff 稼働中の記録と staff の pane の記録に書く。
 -   **`staff-next` での照合:** staff 稼働中の記録の pane の今の前面のプロセスグループが、記録のプロセスと同じで、そのプロセスが祖先にあるときだけ通す。どちらかが違えば、何もせずに拒む（`not_staff_pane`）。staff のセッションを起動し直した後（記録のプロセスがもういないとき）も拒むので、人は 3.9 の解く操作で解いてから起動し直す。
--   **`staff-release` での照合:** 記録の staff の pane（staff 稼働中の記録があればその pane、なければ staff の pane の記録の pane）の `shell_pid` か今の前面のプロセスグループが祖先にあるときだけ通す。落ちたセッションの代わりに同じ pane で始めたセッションから呼べるようにするため、記録のプロセスとの一致は求めない（AC-05）。次の 2 つのときは、その workspace の Claude Code の pane のどれかの `shell_pid` か前面のプロセスグループが祖先にあれば通す。1 つは、記録の pane が Herdr にもうないとき（pane を閉じた、Herdr を起動し直した）である。もう 1 つは、staff 稼働中の記録も staff の pane の記録もなく、終わりのない依頼の記録だけが残っているときである。そうしないと誰も解けず、chief がその workspace に送れないままになるためである。どちらの場合も `ask` の確認が出る。
+-   **`staff-release` での照合:** 記録の staff の pane（staff 稼働中の記録があればその pane、なければ staff の pane の記録の pane）の `shell_pid` か今の前面のプロセスグループが祖先にあるときだけ通す。落ちたセッションの代わりに同じ pane で始めたセッションから呼べるようにするため、記録のプロセスとの一致は求めない（AC-05）。次の 2 つのときは、その workspace の、Herdr がエージェントを示さない pane の `shell_pid` が祖先にあるときだけ通す（決定 11）。1 つは、記録の pane が Herdr にもうないとき（pane を閉じた、Herdr を起動し直した）である。もう 1 つは、staff 稼働中の記録も staff の pane の記録もなく、終わりのない依頼の記録だけが残っているときである。そうしないと誰も解けず、chief がその workspace に送れないままになるためである。人はシェルの pane で `chief staff-release` を打つ。ワーカーの pane はエージェントがいるので通らない。
 -   **待つ間の照合:** `staff-next` は、3.10 の段 7 と段 11 の待ちの間、状態を読み直すたびに祖先の照合をやり直し、段 9 では排他の中で、送る直前にもう一度行う。段 10 の始まりの待ちでは送らないので、照合をやり直さない。staff のセッションが終わるか起動し直されると、バックグラウンドの実行で残った `staff-next` は、記録のプロセスがいなくなるか親が別のプロセスに付け替わるので照合に通らず、何も送らず何も書かずに終わる。これで、残った `staff-next` が人の答えの後に送ることを防ぎ、`staff-release` を拒む `staff-next` の排他も放される。
 -   **照合の失敗に副作用はない:** 祖先の照合に通らないときも、照合に要る値を読めないときも、記録に何も書かず、何も消さずに拒む（4.2）。
 -   **守れないもの:**
@@ -493,10 +498,10 @@ type staffProcess struct {
 5.  条件 6（追跡していないファイルを含めて変更がなく、`skip-worktree`・`assume-unchanged` のフラグもない）を、0143 の PR-6 が足す `work_tree_dirty` の確かめで確かめる。
 6.  worktree の排他を取る（取れなければ、chief が送っている途中なので条件 9 の失敗）。
 7.  排他の中で、条件 7（staff 稼働中の記録がない）、条件 8（終わりの記録のない依頼の記録がない）、条件 9（送信の停止 `stop.json` がなく、終わりの記録のない送信の記録もない）を確かめる。
-8.  排他の中で、起動の定義（H の `.claude/commands/runpr.md`・`.claude/commands/fixpr.md`・`.claude/settings.json`・`.claude/commands/staff.md` の blob の ID）を読み、乱数の run の ID を作り、staff 稼働中の記録を、同じ名前があれば作らない形で作る（AC-02）。続けて staff の pane の記録を置き換える（3.6.2）。
+8.  排他の中で、起動の定義（H の `.claude/commands/runpr.md`・`.claude/commands/fixpr.md`・`.claude/settings.json` の blob の ID）を読み、乱数の run の ID を作り、staff 稼働中の記録を、同じ名前があれば作らない形で作る（AC-02）。続けて staff の pane の記録を置き換える（3.6.2）。
 9.  排他を放す。
 
--   **起動の定義に `settings.json` と `staff.md` を含める理由:** staff のセッションは、ワーカーと同じ worktree の `.claude/settings.json`（`ask` と herdr の拒否の規則）と `staff.md`（自分の手順）を読む。ワーカーが依頼の作業中にこれらを書き換えて push しても、送る前の比較（3.10 の段 6）で止まるようにするためである。要件書の AC-11 が求めるのは `runpr.md` と `fixpr.md` だけで、この 2 つは本書が足す守りである。
+-   **起動の定義に `settings.json` を含める理由:** staff のセッションは、ワーカーと同じ worktree の `.claude/settings.json`（`ask` と herdr の拒否の規則）に従う。ワーカーが依頼の作業中にこれを書き換えて push しても、送る前の比較（3.10 の段 6）で止まるようにするためである。要件書の AC-11 が求めるのは `runpr.md` と `fixpr.md` だけで、これは本書が足す守りである。`staff.md` は含めない（決定 10）。
 -   **モデル（AC-06）:** 道具は staff のセッションのモデルを知らないので、出力に staff の行のモデルのパターンを入れ、セッションが自分のモデルの ID をパターンと照合して、合わなければ推奨を示して続ける（3.8）。照合のしかたは `harness-claude.md` の「pinned-worker」と同じく正規表現にしない。
 
 ### 3.5. chief との排他（H-10、決定 3、AC-36b）
@@ -576,14 +581,15 @@ flowchart LR
 
 -   **chief の読み方:** chief は、workspace の pane を読むたび（状況の表の組み立て、送信、リセット、自動送信）に、この記録を読む。送るときは、排他の中でエージェントを読み直した後に読む（3.5）。
     -   記録の pane が Herdr にあり、その pane にエージェントがいて、その pane の今の前面のプロセスグループが記録のプロセスと同じとき: その pane を、送り先とリセットの候補にも、作業中のコマンドを読む pane にも数えない（AC-36a）。
-    -   記録の pane がないか、その pane にエージェントがいないとき（staff のセッションを終えたなど）: 記録を無視し、今のとおり振る舞う。エージェントのいない pane は、もともと候補にならないためである。送るときは、排他の中で記録を消す。
-    -   記録の pane にエージェントがいて、前面のプロセスグループが記録と違うとき（staff の pane で Claude Code を起動し直したなど）: そのエージェントが staff か人の会話か分からないので、その workspace には何も送らず、行を要確認にする。人がすることとして、その pane で `staff-release` を呼ぶか、その pane のエージェントを終えるよう示す。
+    -   記録の pane が Herdr にないとき（pane を閉じたなど）: 記録を無視し、今のとおり振る舞う。送るときは、排他の中で記録を消す。
+    -   記録の pane にエージェントがいないとき（staff のセッションを終えたなど）: 記録を無視し、今のとおり振る舞う。エージェントのいない pane は、もともと候補にならないためである。記録は消さない。後でその pane で Claude Code を起動し直したときに、下の「前面のプロセスグループが記録と違うとき」に当て、送らない側に倒すためである（申し送りの H-12 は、pane が閉じたことを確かめたときに消すとする）。
+    -   記録の pane にエージェントがいて、前面のプロセスグループが記録と違うとき（staff の pane で Claude Code を起動し直したなど）: そのエージェントが staff か人の会話か分からないので、その workspace には何も送らず、行を要確認にする。人がすることとして、その pane を staff の pane として使い続けるなら、その pane で `staff-release` を呼ぶ（記録をその pane の今のプロセスに置き換える。3.9）よう示す。ワーカーの pane として使うなら、その pane を閉じて作り直すよう示す。
     -   記録を読めないとき: その workspace に何も送らず、行を要確認にする（AC-37 と同じ扱い）。
     -   AC-36a の読み方: AC-36a は、staff の pane が残る間、ほかの pane を staff の pane がないときと同じに選ぶことを求める。記録の pane に別のプロセスのエージェントがいるときは、その pane が staff の pane かどうか分からないので、止める側に倒して送らない。これは本書の AC-36a の読み方である。
 -   **置き換え方:** `staff-start` と `staff-release` は、排他の中で、一時の名前の記録を作ってから rename で `staff-pane.json` を置き換える。消してから作ると、その間に落ちたときに staff の pane の記録がなくなり、chief が staff の pane を候補に数えうるためである。
 -   **ADR-0046 の例外:** [ADR-0046](../../dev/adr/0046-chief-of-staff.md) の「記録」は、送ることに関して記録を使う場面を、送ることを止める条件と、確かめ直す候補を名指す条件に限っている。「pane の選び方とリセット」は、送り先の種類のエージェントの pane がちょうど 1 つのときだけ選ぶ。staff の pane の記録はその pane を候補から外すので、Claude Code の pane が staff の pane を含めて 2 つあるときに「pane を選べない」だった workspace が、残る 1 つへ送れるようになる。これは「記録」の決定の例外である。例外にする理由は、staff の pane は Claude Code の pane で、Herdr のエージェントの種類でも画面でもワーカーと見分けられず、記録で示すほかないためである。記録は Herdr の前面のプロセスで確かめ直してから使う。ADR-0046 は本 PR で更新する。今の振る舞いを確かめているテスト（`internal/chief/send_test.go` の `targetPane` の pane の選び方、`reset_test.go` のリセットの候補、`running_test.go` の作業中のコマンドの pane、`autosend_test.go` の自動送信の pane）は、記録がないときの場合として残り、記録があるときの場合を足す。
 -   **申し送りの案を採らない理由（H-12）:** 申し送りは「記録の pane がワーカーの種類の pane なら送らない」を挙げた。staff の pane は Claude Code の pane で、ワーカーの種類と同じなので、この条件はいつも当たり、chief はどの staff の workspace にも送れなくなる。そのため採らない。
--   **記録のない staff の pane:** 人が staff の pane を作ってから一度も `staff-start` を通していない間は記録がないので、chief はその pane をほかの pane と同じに数える。Claude Code の pane が 2 つになるので、chief は「pane を選べない」で送らない（`internal/chief/send.go:372-385` の `targetPane`）。これを利用ガイドに書く（H-12）。
+-   **記録のない staff の pane:** 人が staff の pane を作ってから一度も `staff-start` を通していない間は記録がないので、chief はその pane をほかの pane と同じに数える。ほかに Claude Code のワーカーの pane があれば、Claude Code の pane が 2 つになるので、chief は「pane を選べない」で送らない（`internal/chief/send.go:372-385` の `targetPane`）。ほかのワーカーが OpenCode だけのときは、Claude Code の pane が staff の pane の 1 つだけになるので、chief は送りうる。そのときは、chief の今の送る条件（人の入力の確かめ）に当たらなければ、`/clear` で staff の pane の会話を消しうる。利用ガイドには、staff の pane を作ったらすぐに `/staff` を打つことと、この場合を書く（H-12）。
 -   **偽った記録:** 1.2 の決定 4 の残る危険のとおりである。
 -   **workspace の削除:** chief が workspace を消し終えて worktree ごとの記録を消すとき（ADR-0046「記録」）、staff の pane の記録も消す。同じパスに作り直した workspace に古い記録が残らないようにするためである。
 
@@ -675,8 +681,10 @@ type AssignmentEnd struct {
 1.  祖先の照合（3.3 の `staff-release` の照合）を行う。
 2.  `staff-next` の排他を取る。取れなければ、`staff-next` が動いているので解かずに `staff_next_running` を返す。取れたら、終わるまで持つ。
 3.  workspace のエージェントを Herdr から読み、呼んだ staff の pane を除くすべてのエージェントが入力を待っている（動いておらず、質問で止まってもいない）ことを確かめる。当たらないか読めなければ、解かずに、その pane の ID を返す。
-4.  worktree の排他を取り、終わりの記録のない依頼の記録に、結果を「人が解いた」とする終わりを書き、run の終わりの記録を作り、staff 稼働中の記録を消す。staff 稼働中の記録がなく、終わりのない依頼の記録だけが残っているときも、同じく閉じる。その依頼の終わりを待っていた有効な待ちの記録があれば、その `Session` と `Inputs` を終わりに書き込む（3.11.2 の照合が、次の run でも staff 自身の入力を見分けられるようにするため）。
-5.  同じ排他の中で、staff の pane の記録を、呼んだ pane とその今のプロセスで置き換える（staff のセッションを起動し直した後でも、chief が staff の pane を候補から外し続けるため。3.6.2）。
+4.  worktree の排他を取る。staff の pane の記録を、呼んだ pane が記録の staff の pane のとき（3.3 の通常の場合）は、その pane とその今のプロセスで置き換える（staff のセッションを起動し直した後でも、chief が staff の pane を候補から外し続けるため。3.6.2）。決定 11 の場合（記録の pane がないとき）は、staff の pane の記録を消す。呼んだ pane は staff の pane として記録しない。
+5.  同じ排他の中で、終わりの記録のない依頼の記録に、結果を「人が解いた」とする終わりを書き、run の終わりの記録を作り、staff 稼働中の記録を消す。staff 稼働中の記録がなく、終わりのない依頼の記録だけが残っているときも、同じく閉じる。その依頼の終わりを待っていた有効な待ちの記録があれば、その `Session` と `Inputs` を終わりに書き込む（3.11.2 の照合が、次の run でも staff 自身の入力を見分けられるようにするため）。
+
+-   **段の順:** staff の pane の記録を、staff 稼働中の記録を消すより先に書く。段 5 の途中で失敗しても、staff 稼働中の記録が残るので chief は送らず、人が解き直せる。段 4 で失敗したときも、staff 稼働中の記録は残る（4.2）。
 
 -   **確かめられないこと:** 送った依頼が、解いた後に遅れて始まらないこと。人は解く前に送り先の pane を見て確かめる。利用ガイドに書き、ADR-0058 の「結果」の残る危険のとおりとする。
 
@@ -691,11 +699,11 @@ type AssignmentEnd struct {
 | 3. 状態 | `git fetch origin main`、C と H を解き、`gh pr view` と未解決のスレッドの数を読む。worktree のブランチと `HEAD` と PR のベースが起動のときの条件を外れていれば止める（AC-27 の最後の項の 2 つの除外は、依頼の前の `HEAD` が今の `HEAD` の祖先であることで確かめる） | 読めない、起動のときの条件を外れた、マージコンフリクト（`mergeable` が `CONFLICTING`） |
 | 4. 次の手順 | ワークフローの定義（3.1）で次の手順を決める。終わりなら、段 12 の後と同じく終える | 定義が止めるもの |
 | 5. 送り先 | 手順の行を C の送り先の表から引く。fixpr の手順は `fixprroute.Classify` で区分を決める（0143 の判定をそのまま呼ぶ。H-07） | 送り先の表が読めない、区分を決められない |
-| 6. ガード | H の起動の定義の 4 つのファイルの blob の ID が起動のときと同じであることを確かめる。fixpr の手順ではさらに、H の `fixpr.md`・`runpr.md` が C と同じであることを確かめる（0143 の PR-6 の定義の一致の確かめ）。どちらの手順も、worktree に変更も変更を隠す index のフラグもないことを確かめる（`work_tree_dirty`）（AC-11） | 定義が違う |
+| 6. ガード | H の起動の定義の 3 つのファイルの blob の ID が起動のときと同じであることを確かめる。fixpr の手順ではさらに、H の `fixpr.md`・`runpr.md` が C と同じであることを確かめる（0143 の PR-6 の定義の一致の確かめ）。どちらの手順も、worktree に変更も変更を隠す index のフラグもないことを確かめる（`work_tree_dirty`）（AC-11） | 定義が違う |
 | 7. 送る前の待ち | staff の pane を除く workspace のエージェントがすべて入力を待つまで待つ（30 分。質問で止まっている間は数えず、`waiting_human` を返す）（AC-15・AC-25・AC-25a） | 時間切れ |
 | 8. 送り先の pane | staff の pane を除いて、送り先の種類のエージェントの pane がちょうど 1 つ（AC-18） | 送り先の pane を選べない |
-| 9. 送る段 | worktree の排他を取り、祖先の照合をやり直し、staff 稼働中の記録の run の ID が自分のものであること、chief の送信の停止と終わりのない送信の記録がないことを確かめる。続けて段 3・5・6 を読み直し、決めた手順・送り先・区分が変わっていないことを確かめる（変わっていれば排他を放して段 3 へ戻る。戻った後の待ちも、段 7 の 30 分の上限に数える）。送り先の pane を確かめ（入力欄・質問・人の入力：3.11.2）、依頼の記録の始めを書き、入力を送る（3.10.1） | 入力が残っている、人の入力がある、モデルか effort を確かめられない・合わない、送れたかが分からない |
-| 10. 始まり | 送った後に、送り先の pane の状態が変わったこと（Herdr の `state_change_seq` が送る前と違うこと）と、動いている状態か、入力を待つ状態に戻ったことを、60 秒の内に見る（AC-08a） | 依頼が始まらない |
+| 9. 送る段 | worktree の排他を取り、祖先の照合をやり直し、staff 稼働中の記録の run の ID が自分のものであること、chief の送信の停止と終わりのない送信の記録がないことを確かめる。続けて段 3・5・6 を読み直し、決めた手順・送り先・区分が変わっていないことを確かめる。段 7 と段 8 の条件（staff の pane を除くエージェントがすべて入力を待つこと、送り先の pane がちょうど 1 つ）も、送る直前に読み直す（AC-15・AC-18）。どれかが変わっていれば、排他を放して段 3 へ戻る。戻った後の待ちも、段 7 の 30 分の上限に数える。送り先の pane を確かめ（入力欄・質問・人の入力：3.11.2）、依頼の記録の始めを書き、入力を送る（3.10.1） | 入力が残っている、人の入力がある、モデルか effort を確かめられない・合わない、送れたかが分からない |
+| 10. 始まり | 最後の入力（依頼のコマンド）を送った後に、送り先のエージェントが動いている状態か質問で止まっている状態になったことを、60 秒の内に見る（AC-08a）。今の `sendCommand` がコマンドの後に行う確かめ（`internal/chief/send.go:609-616`）と同じ条件で、入力を待つ状態に戻っただけでは始まりとしない。`/clear`・`/model`・`/effort` の後の状態の変化を始まりと読まないためである。コマンドがこの間に始まって終わると「依頼が始まらない」で止まる（止める側） | 依頼が始まらない |
 | 11. 終わりの待ち | 入力を待つ状態に戻り、質問で止まっていないことを見る。runpr の手順は 120 分、fixpr の手順は 60 分（質問で止まっている間は数えず、`waiting_human` を返す）。staff の pane は、質問で止まっているかを見る pane に数えない。この間は、worktree のブランチと `HEAD` を確かめない（AC-27） | 時間切れ、読めない |
 | 12. 結果 | PR の状態と head と未解決のスレッドの数を読み、結果の種類を決め、依頼の記録の終わりを書く | 読めない（読めなかった項目は記録に残す） |
 
@@ -757,20 +765,20 @@ type StaffPaneWriter struct{ /* unexported fields */ }
 
 #### 3.11.1. 新しく読むもの（effort）
 
--   **Claude Code の effort の切り替えの記録:** `/effort <値>` の後の `<local-command-stdout>Set effort level to <値> (...)` の行を、今のモデルの切り替えの記録（`readModelSwitch`。`internal/chief/screen_transcript.go:46`）と同じ形で読む。本書を書くときに、手元の transcript にこの形の行があることを確かめた（括弧の中は `saved as your default for new sessions` で、`/effort` も `/model` と同じく、新しいセッションの既定を書き換える）。値は、読んだ文字列が `ClaudeEffort` の 5 つのどれかと全体で同じときだけ受け付ける。実画面の標本を `internal/chief/testdata/transcript/` に採る。
+-   **Claude Code の effort の切り替えの記録:** `/effort <値>` の後の `<local-command-stdout>Set effort level to <値> (...)` の行を、今のモデルの切り替えの記録（`readModelSwitch`。`internal/chief/screen_transcript.go:46`）と同じ形で読む。本書を書くときに、手元の transcript にこの形の行があることを確かめた。括弧の中は `saved as your default for new sessions` か `this session only` の 2 つの形があり、括弧の後に `: <説明>` が続く。前者の形では、`/effort` も `/model` と同じく、新しいセッションの既定を書き換える。どちらの形になるかを決める条件は確かめていない。読み取りは括弧の中のどちらの形も受け付け、括弧の後の説明は読まない。値は、読んだ文字列が `ClaudeEffort` の 5 つのどれかと全体で同じときだけ受け付ける。実画面の標本を `internal/chief/testdata/transcript/` に採る。
 -   **OpenCode の状態行の effort:** 今の `openCodePrompt`（`internal/chief/screen_opencode.go:340-401`）が区切って捨てている、最後の ` · ` の後の文字列を `Screen` の新しい項目（`OpenCodeEffort`）として返す。区切りが 1 つの状態行（effort のないモデル。標本 `opencode-model-no-effort.ansi`）は、effort がないことを返す。送り先の表の Effort が `-` の行は、effort がない状態行とだけ合う。
--   **既定の書き換え:** `/effort` が利用者の既定の effort を書き換えることは、`/model` と同じ既知の制限として利用ガイドに書く（`docs/dev/guides/chief_guide.md` の 8 章の `/model` の項と同じ扱い）。chief は `/effort` を送らないので、staff が書き換えた既定は、chief が `/clear` した後のセッションの effort になる。最初の表の値（決定 6）は今の既定と同じ `high` なので、今は変わらない。
+-   **既定の書き換え:** `/effort` が利用者の既定の effort を書き換えることは、`/model` と同じ既知の制限として利用ガイドに書く（`docs/dev/guides/chief_guide.md` の 8 章の `/model` の項と同じ扱い）。chief は `/effort` を送らないので、staff が書き換えた既定は、chief が `/clear` した後のセッションと、利用者がほかのプロジェクトで始めるセッションの effort になる。最初の表の値（決定 6）は、本書を書くときの利用者の既定と同じ `medium` にする。起動し直してセッションに限る案は別の issue で扱う（決定 6）。
 
 #### 3.11.2. 人の入力（AC-16、H-02）
 
 -   **基本の読み方:** chief の今の読み方を使う。人の入力の行は、Claude Code が `origin.kind` で人と宣言した行だけである（`internal/chief/screen_transcript.go:207`）。送る条件の側（`readRunningCommand` の `LaterInput`。`/fixpr` は人の入力として数える）は、`LaterInputAfter` か `LaterInputNoTaskInput` なら送らない。
 -   **staff 自身が送った入力（H-02）:** 送り先の pane の今のエージェントのセッションが、その pane へ送った依頼の記録の終わりの `Session`（`/clear` の後に確かめたセッション）と同じときは、その transcript の人の入力の行は、同じ記録の `Inputs` のうち `/clear` より後の入力と、種類と順で同じでなければならない。`Inputs` にない行が 1 つでもあれば、人の入力とする。照合する相手は、run を問わず、その pane とセッションの最後の依頼の記録である。同じセッションの記録がないときは、上の基本の読み方による。
--   **質問への答え（H-02）:** 権限の確認の答えと、1 つを選ぶ問いの選択の答えは、transcript では `origin.kind` を持たない tool_result の行で、今の読み方は人の入力に数えない。本書を書くときに、手元の transcript の AskUserQuestion の答えの行が `origin` を持たず、`permissionDecision` を持つことを確かめた。ただし、質問の答えの中に人が自由に打った文（選択肢にない答え）があるときは、人の入力に数える。見分け方は、tool_result の `toolUseResult` が宣言する答えが、同じ tool_use の入力が宣言した選択肢のどれかと全体で同じかどうかで決める。この形は実画面の標本で確かめ、確かめられない形の答えは、人の入力に数える（止める側）。
+-   **質問への答え（H-02）:** 権限の確認の答えと、1 つを選ぶ問いの選択の答えは、transcript では `origin.kind` を持たない tool_result の行で、今の読み方は人の入力に数えない。本書を書くときに、手元の transcript の AskUserQuestion の答えの行が `origin` を持たず、`permissionDecision` を持つことを確かめた。ただし、質問の答えの中に人が自由に打った文（選択肢にない答え）があるときは、人の入力に数える。見分け方は、tool_result の `toolUseResult` が宣言する答えが、同じ tool_use の入力が宣言した選択肢のどれかと全体で同じかどうかで決める。権限の確認を人が拒んで文を打った答え（tool_result が人の文を持つ形。手元の transcript にある）と、AskUserQuestion の答えの `annotations` に人の打った注記があるものも、人の入力に数える。権限の確認では比べる選択肢がないので、許可と、文のない拒否だけを人の入力に数えない。これらの形は実画面の標本で確かめ、確かめられない形の答えは、人の入力に数える（止める側）。
 -   **OpenCode の pane:** 人の入力を確かめず、入力欄に送っていない文字がないことだけを確かめる（AC-15・AC-16）。
 
 #### 3.11.3. 例外の範囲（H-04）
 
-新しい読み取りは、`internal/chief` の `screen` で始まるファイルに置く。`CLAUDE.md` の「Declare, don't infer」の chief の画面の読み取りの例外は、ファイルの範囲を変えず、読む中身の一覧に「OpenCode の状態行の effort」「transcript の effort の切り替えの記録」「質問への答えが宣言した選択肢か」を足す。ほかのファイル（staff の本体を含む）は、読み取りが返す型だけで振る舞いを選ぶ。祖先の照合が読む `ps` と Herdr の値は、OS と Herdr が宣言する数で、文字列の中身で振る舞いを選ばないので、例外に当たらない。
+新しい読み取りは、`internal/chief` の `screen` で始まるファイルに置く。`CLAUDE.md` の「Declare, don't infer」の chief の画面の読み取りの例外は、ファイルの範囲を変えず、読む中身の一覧に「OpenCode の状態行の effort」「transcript の effort の切り替えの記録」「質問への答えが宣言した選択肢か、人の文や注記を持つか」を足す。ほかのファイル（staff の本体を含む）は、読み取りが返す型だけで振る舞いを選ぶ。祖先の照合が読む `ps` と Herdr の値は、OS と Herdr が宣言する数で、文字列の中身で振る舞いを選ばないので、例外に当たらない。
 
 ### 3.12. 送り先の表（AC-06・AC-06a・AC-12、H-11・H-14、決定 6・決定 7）
 
@@ -778,7 +786,7 @@ type StaffPaneWriter struct{ /* unexported fields */ }
 
 | Row | Command | Agent | Model | Effort |
 |---|---|---|---|---|
-| （今の 12 行） | （今のまま） | （今のまま） | （今のまま） | Claude Code の行は `high`、OpenCode の行は `high` |
+| （今の 12 行） | （今のまま） | （今のまま） | （今のまま） | Claude Code の行は `medium`、OpenCode の行は `high` |
 | `staff` | `/staff` | Claude Code | `claude-haiku-*` | `-` |
 
 ```go
@@ -965,9 +973,9 @@ flowchart LR
 | 脅威 | 守り | 残るもの |
 |---|---|---|
 | T1: ワーカーが `staff-next` を呼んで依頼を送らせる | 祖先の照合（3.3）。ワーカーは staff の pane のプロセスの子孫でない。環境変数や `PATH` の `ps` を偽っても通らない | 道具を通さずに staff の pane へ入力を打ち、staff のセッションに呼ばせること（ADR-0058 の「結果」の残る危険）。`PATH` の `herdr` を偽ること（5.4） |
-| T2: ワーカーが staff を起動するか、staff 稼働中を解く | Claude Code のワーカー: `ask` の規則（AC-39）。どのワーカーも: 祖先の照合（`staff-start` は呼んだ pane を staff の pane とし、その pane のエージェントが Claude Code でなければ拒むので、OpenCode のワーカーは起動できない。`staff-release` は記録の staff の pane の子孫でなければ拒む） | Claude Code のワーカーが、規則の外の書き方で自分の pane を staff の pane として起動しうる。記録の staff の pane がもうないときは、その workspace のどの Claude Code の pane からも解ける（3.3）ので、Claude Code のワーカーが規則の外の書き方で解きうる（5.4） |
-| T3: ワーカーが依頼の作業中に定義か staff の設定を書き換えて push し、次の依頼で人が読んでいない定義が走るか、staff の `ask` の規則が弱まる | 起動の定義（`runpr.md`・`fixpr.md`・`settings.json`・`staff.md`）との比較（3.4・決定 10）、fixpr の手順の定義の一致、`work_tree_dirty`。どれも入力の直前に読み直す（3.10 の段 9） | 比べない参照先（`CLAUDE.md`、`_lib/*`）の書き換え（0143 と同じく受け入れる）。書き換えた `settings.json` を、動いている staff のセッションが読み込み直すこと（比較で次の依頼は止まるが、そのセッションの許可は弱まりうる） |
-| T4: 記録を偽る | 読めない記録は止める側に倒す。偽った staff 稼働中の記録は chief を止める向きにだけ働く | 偽った staff の pane の記録で chief が staff の pane へ送りうる（決定 4） |
+| T2: ワーカーが staff を起動するか、staff 稼働中を解く | Claude Code のワーカー: `ask` の規則（AC-39）。どのワーカーも: 祖先の照合（`staff-start` は呼んだ pane を staff の pane とし、その pane のエージェントが Claude Code でなければ拒むので、OpenCode のワーカーは起動できない。`staff-release` は記録の staff の pane の子孫でなければ拒む） | Claude Code のワーカーが、規則の外の書き方で自分の pane を staff の pane として起動しうる。記録の staff の pane がもうないときは、エージェントのいない pane からだけ解ける（3.3・決定 11）ので、ワーカーの pane からは解けない |
+| T3: ワーカーが依頼の作業中に定義か staff の設定を書き換えて push し、次の依頼で人が読んでいない定義が走るか、staff の `ask` の規則が弱まる | 起動の定義（`runpr.md`・`fixpr.md`・`settings.json`）との比較（3.4・決定 10）、fixpr の手順の定義の一致、`work_tree_dirty`。どれも入力の直前に読み直す（3.10 の段 9） | 比べない参照先（`CLAUDE.md`、`_lib/*`）の書き換え（0143 と同じく受け入れる）。書き換えた `settings.json` を、動いている staff のセッションが読み込み直すこと（比較で次の依頼は止まるが、そのセッションの許可は弱まりうる） |
+| T4: 記録を偽る | 読めない記録は止める側に倒す | 偽った staff 稼働中の記録は chief を止めるほか、祖先の照合の相手にもなる。ワーカーが自分の pane とプロセスを書いた記録を置いて `chief staff-next` を呼ぶと、`staff-start` の確認を通らずに照合を通り、ほかの pane へ依頼を送りうる。送る入力は型で限られ、道具を通さずに pane へ入力を打つこと（T1 の残るもの）と同じ範囲の危険として受け入れる（5.4）。偽った staff の pane の記録で chief が staff の pane へ送りうる（決定 4） |
 
 ### 5.3. 守ること
 
@@ -980,13 +988,13 @@ flowchart LR
 ### 5.4. 残る危険
 
 -   **規則の外の書き方での起動と解除:** パスで書いた呼び出しには `ask` の確認が出ない（要件書 4.2）。祖先の照合が、別の pane からの起動と解除を止めるので、残るのは「ワーカーが自分の pane で staff を起動する」ことだけになる。そのとき送り先の種類の pane がほかにあれば送りうる（Claude Code のワーカーの pane で staff を起動すると、その pane を除いた Claude Code の pane がもう 1 つあるときに送りうる）。起動はその PR の runpr のワークフローだけを進め、送る入力は型で限られる。
--   **staff の pane がなくなった後の解除:** 記録の staff の pane がないときは、その workspace の Claude Code の pane のどれからも解ける（3.3）。人が解けるようにするためで、そのとき規則の外の書き方では確認が出ない。
+-   **偽った staff 稼働中の記録:** 同じ利用者のプロセスは staff 稼働中の記録を書けるので、自分の pane とプロセスを書いた記録で `staff-next` の照合を通りうる（5.2 の T4）。
 -   **解いた後に遅れて始まる依頼:** 3.9。
 -   **OpenCode の pane の会話:** 人がその pane で続けた会話は、次の依頼の `/new` で消えうる（要件書 1 節）。
 -   **古いブランチの `/runpr`:** `--staff` を知らない `runpr.md` は、今の `/runpr` として走りうる（要件書 1 節）。
 -   **偽った staff の pane の記録:** 決定 4。
 -   **偽った `herdr`:** `PATH` に、本物に中継する偽の `herdr` を置いた呼び出しは、祖先の照合の値を偽れる。chief の道具も Herdr の出力を信じる前提に立つので、同じく守らない（3.3）。
--   **`/effort` の既定の書き換え:** 3.11.1。
+-   **`/effort` の既定の書き換え:** 3.11.1・決定 6。
 
 ## 6. 処理フローの詳細 (Processing Flow Details)
 
@@ -1121,8 +1129,8 @@ flowchart LR
 
 1.  **chief の側:** 送り先の表の Effort の列と staff の行と、chief の読み方（同じ PR で）。staff 稼働中の記録と staff の pane の記録の読み方と、chief が送らない条件、状況の表、削除の候補。chief のプロトコル番号を上げる。この PR を入れたら、利用者は新しい chief を入れ直す（古い chief は新しい表を読めない）。
 2.  **`/runpr` の staff mode:** `runpr.md` の変更と `diff` の確かめ。
-3.  **staff の道具:** 祖先の照合、記録、ワークフローの定義、依頼の処理、effort の送信と読み取り、送信の処理の差し替え、`staff-release`。chief のプロトコル番号をもう一度上げる（3.14）。新しい chief を入れ直すまで staff を使わない。
-4.  **staff のコマンドと承認:** `staff.md`、`.claude/settings.json`、`CLAUDE.md`、`chief_architecture.md`、`chief_guide.md`。
+3.  **staff の道具:** 祖先の照合、記録、ワークフローの定義、依頼の処理、effort の送信と読み取り、送信の処理の差し替え、`staff-release`。`.claude/settings.json` の `staff-start` と `staff-release` の `ask` の規則も、この PR に入れる。サブコマンドが `main` に入ってから `ask` の規則が入るまでの間、ワーカーが確認なしに起動や解除をできないようにするためである（AC-39）。chief のプロトコル番号をもう一度上げる（3.14）。新しい chief を入れ直すまで staff を使わない。
+4.  **staff のコマンドと承認:** `staff.md`、`CLAUDE.md`、`chief_architecture.md`、`chief_guide.md`。
 
 1 を先にするのは、staff が送り始める前に、chief が staff 稼働中の workspace に送らないことを入れておくためである。
 
@@ -1138,20 +1146,20 @@ flowchart LR
 
 | 項目 | 採った方法 | 本書の場所 |
 |---|---|---|
-| H-01 staff の pane が chief の pane の選び方を崩さない | staff の pane の記録を chief が読み、pane のプロセスが合うときだけ候補から外す。記録の pane がないかエージェントがいなければ記録を無視する。ADR-0046 の「記録」の例外として ADR-0046 を更新する | 3.6.2・3.13 |
+| H-01 staff の pane が chief の pane の選び方を崩さない | staff の pane の記録を chief が読み、pane のプロセスが合うときだけ候補から外す。記録の pane がないかエージェントがいなければ記録を無視する。記録を消すのは pane がないときだけである。ADR-0046 の「記録」の例外として ADR-0046 を更新する | 3.6.2・3.13 |
 | H-02 人がワーカーの pane で答えた入力の見分け | 質問への答えは今の読み方で人の入力に数えない（origin のない tool_result）。自由に打った答えは、宣言した選択肢と比べて見分け、見分けられなければ数える。staff が送った入力は、`/clear` の後に確かめたセッションと送った入力の並びを依頼の記録に残し、同じセッションの人の入力の行と照合して除く | 3.11.2・3.6.3 |
 | H-03 staff の `/runpr` の区別と止まる場面 | `/runpr <PR> --staff` を型の構築子で作る。`runpr.md` は 1 つの段落の規則で、`fixpr.md` を走らせる箇所と `fixpr` の報告から扱う箇所のすべての直前で止まる。当たる箇所は計画で 1 行ずつ確かめる | 3.7・決定 9 |
 | H-04 画面と transcript の読み取りの例外の範囲 | 道具を `internal/chief` に置き、新しい読み取りを `screen` で始まるファイルに置く。例外の文には読む中身を足す | 3.11.3・決定 1 |
 | H-05 道具の置き場所、コマンドの形、プロトコル番号 | `chief` のサブコマンド 3 つ。起動の後の守りは祖先の照合と `staff-next` の排他。`ask` は起動と解除だけ。規則の外の書き方の限りは 5.4 に書く。chief のプロトコル番号は、chief の側の PR と staff の道具の PR でそれぞれ上げる | 3.2・3.3・3.14・決定 1・決定 2 |
-| H-06 staff 稼働中の記録と、残った記録の解き方 | 送信の停止と別の記録。作るのと解くのは staff のサブコマンドだけで、run の ID を読み直してから消す。解く操作は、`staff-next` が動いておらず、ほかのエージェントが入力を待つことを確かめてから解く。staff の pane がなくなっても、同じ workspace の Claude Code の pane から解ける | 3.3・3.6.1・3.9 |
+| H-06 staff 稼働中の記録と、残った記録の解き方 | 送信の停止と別の記録。作るのと解くのは staff のサブコマンドだけで、run の ID を読み直してから消す。解く操作は、`staff-next` が動いておらず、ほかのエージェントが入力を待つことを確かめてから解く。staff の pane がなくなったときは、同じ workspace のエージェントのいない pane から解ける（決定 11） | 3.3・3.6.1・3.9 |
 | H-07 0143 の区分の判定とガードの使い方 | 区分は `fixprroute.Classify` をそのまま呼ぶ。エージェントの状態は送る前の待ち（AC-15）、コンフリクトは止める理由で満たし、人のレビューの終わりは起動が人のレビューの後であることで代える。0143 の PR-6 の後に実装する | 3.10・8 章 |
-| H-08 staff のモデルの確かめ | staff の行の Model を照合パターンにし、セッションが自分のモデルの ID をパターンと照合して、合わなければ推奨を示して続ける。Claude のモデルの名前に限らない。DeepSeek の Anthropic 互換の API は公開の文書で確かめた | 3.4・3.12・決定 7 |
+| H-08 staff のモデルの確かめ | staff の行の Model を照合パターンにし、セッションが自分のモデルの ID をパターンと照合して、合わなければ推奨を示して続ける。Claude のモデルの名前に限らない。DeepSeek の Anthropic 互換の API は公開の文書で確かめたが、V4.1 Flash がこの API で使えるかは確かめていない | 3.4・3.12・決定 7 |
 | H-09 待ち受けの時間の上限の値 | runpr の手順 120 分、fixpr の手順 60 分、送る前 30 分、始まり 60 秒。質問で止まっている時間は数えず、それまでの待ちの時間を待ちの記録に持って、`waiting_human` の後も続けて数える | 決定 5・3.6・3.10 |
 | H-10 staff 稼働中の排他と chief の送信の競合 | chief と同じ worktree の排他を共有し、隙を残さない | 3.5・決定 3 |
 | H-11 送り先の表の staff の行と chief の表の文法 | 5 列の表と staff の行を、chief の読み方の変更と同じ PR に入れ、プロトコル番号を上げる。staff の行の Model は照合パターンの文法 | 3.12・3.14 |
 | H-12 staff 自身の pane の見分け方 | 祖先の照合で決めた pane とプロセスを、staff 稼働中を解いた後も残る記録に持たせる。画面の文字列は使わない。偽った記録は残る危険。申し送りの「記録の pane がワーカーの種類なら送らない」はいつも当たるので採らない。記録のない間の振る舞いは利用ガイドに書く | 3.3・3.6.2・決定 4 |
 | H-13 #1306 を妨げない形 | staff 稼働中を workspace に結ぶ。依頼の記録はワークフローの種類と手順とブランチを持ち、PR の番号を持たない記録も書ける。手順の種類ごとの欄は、PR のない手順を足すときに足す | 3.6.1・3.6.3 |
-| H-14 effort の切り替えと照合 | Effort の列を全行に置き、effort のない行は `-`。Claude Code は `/effort` と transcript の記録、OpenCode は状態行の最後の ` · ` の後と照合。chief は列を読むだけ | 3.10.1・3.11.1・3.12 |
+| H-14 effort の切り替えと照合 | Effort の列を全行に置き、effort のない行は `-`。Claude Code は `/effort` と transcript の記録、OpenCode は状態行の最後の ` · ` の後と照合。chief は列を読むだけ | 3.10.1・3.11.1・3.12・決定 6 |
 
 ## 付録 A. 受け入れ基準との対応
 
