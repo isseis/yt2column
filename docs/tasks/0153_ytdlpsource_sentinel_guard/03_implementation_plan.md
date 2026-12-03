@@ -44,54 +44,54 @@
 
 -   **変更対象ファイル:** `internal/sentineltestutil/sentinel.go`・`internal/sentineltestutil/sentinel_test.go`（新しいファイル）、`internal/pipeline/pipeline_test.go`、`docs/dev/conventions/package_reference.md`
 -   **作業内容:**
-    -   [ ] `internal/sentineltestutil/sentinel.go` を置き、`02_architecture.md` §3.1 の `ExportedErrNames` を書く。1 行目は `//go:build test` にし、パッケージの doc コメントを書く。数え方は、`internal/transcript/sentinel_test.go` の今の走査（33-40 行目）と `exportedErrNames`（49-69 行目）から移す。移した処理は、`02_architecture.md` §3.1 の「内部の分け方」のとおり、名前の一覧とエラーを返す非公開の関数に置く。
-    -   [ ] `internal/sentineltestutil/sentinel_test.go` を置き、`t.TempDir()` に置いた Go のソースで非公開の関数について、次の 2 つを確かめる。
+    -   [x] `internal/sentineltestutil/sentinel.go` を置き、`02_architecture.md` §3.1 の `ExportedErrNames` を書く。1 行目は `//go:build test` にし、パッケージの doc コメントを書く。数え方は、`internal/transcript/sentinel_test.go` の今の走査（33-40 行目）と `exportedErrNames`（49-69 行目）から移す。移した処理は、`02_architecture.md` §3.1 の「内部の分け方」のとおり、名前の一覧とエラーを返す非公開の関数に置く。
+    -   [x] `internal/sentineltestutil/sentinel_test.go` を置き、`t.TempDir()` に置いた Go のソースで非公開の関数について、次の 2 つを確かめる。
         -   AC-03 の各項目: 数える場合（var、const、グループの宣言、ビルド制約の付いたファイル）と、数えない場合（`_test.go`、サブディレクトリ、非公開の名前、`Err` で始まらない公開の名前）。
         -   AC-04: ディレクトリがない場合、読めないファイル（指す先のないシンボリックリンク）がある場合、解析できないファイルがある場合。
-    -   [ ] 同じファイルで、`ExportedErrNames` に AC-04 のディレクトリを渡すと、テストを失敗させて名前を返さないことを確かめる。失敗は、`testing.TB` を埋め込み、失敗を記録して止まる偽の値で受ける。
-    -   [ ] 壊しての確かめ: 数え方の条件を 1 つずつ一時的に変えたときと、エラーを返さないようにしたとき、`ExportedErrNames` がエラーを捨てるようにしたときに、このテストが失敗することを確かめ、元に戻す。
-    -   [ ] `internal/pipeline/pipeline_test.go` の `testOnlyPackageDirs` に `internal/sentineltestutil` を足す。
-    -   [ ] `docs/dev/conventions/package_reference.md` に `internal/sentineltestutil` の行を足す。書く内容は、責務の要約と `ExportedErrNames` である（ADR-0044 の行の書き方）。
+    -   [x] 同じファイルで、`ExportedErrNames` に AC-04 のディレクトリを渡すと、テストを失敗させて名前を返さないことを確かめる。失敗は、`testing.TB` を埋め込み、失敗を記録して止まる偽の値で受ける。
+    -   [x] 壊しての確かめ: 数え方の条件を 1 つずつ一時的に変えたときと、エラーを返さないようにしたとき、`ExportedErrNames` がエラーを捨てるようにしたときに、このテストが失敗することを確かめ、元に戻す。
+    -   [x] `internal/pipeline/pipeline_test.go` の `testOnlyPackageDirs` に `internal/sentineltestutil` を足す。
+    -   [x] `docs/dev/conventions/package_reference.md` に `internal/sentineltestutil` の行を足す。書く内容は、責務の要約と `ExportedErrNames` である（ADR-0044 の行の書き方）。
 -   **完了条件:** `go test -tags test ./internal/sentineltestutil ./internal/pipeline` が通り、壊しての確かめの結果がコミットメッセージにある。
 
 #### ステップ 1-2: `internal/transcript` のガードの置き換え
 
 -   **変更対象ファイル:** `internal/transcript/sentinel_test.go`
 -   **作業内容:**
-    -   [ ] `TestExportedSentinelErrorsUnchanged` の走査を `sentineltestutil.ExportedErrNames(t, ".")` の呼び出しに替える。期待する 6 つの名前と失敗のメッセージは変えない。
-    -   [ ] 使わなくなった `exportedErrNames` を消す。
-    -   [ ] 使わなくなった `parsePackageFile` を消す。
-    -   [ ] 壊しての確かめ: `internal/transcript/errors.go` の番兵を一時的に 1 つ足したとき、1 つ消したときに、このガードが失敗することを確かめ、元に戻す。
+    -   [x] `TestExportedSentinelErrorsUnchanged` の走査を `sentineltestutil.ExportedErrNames(t, ".")` の呼び出しに替える。期待する 6 つの名前と失敗のメッセージは変えない。
+    -   [x] 使わなくなった `exportedErrNames` を消す。
+    -   [x] 使わなくなった `parsePackageFile` を消す。
+    -   [x] 壊しての確かめ: `internal/transcript/errors.go` の番兵を一時的に 1 つ足したとき、1 つ消したときに、このガードが失敗することを確かめ、元に戻す。
 -   **完了条件:** `go test -tags test -run TestExportedSentinelErrorsUnchanged ./internal/transcript` が通り、壊しての確かめの結果がコミットメッセージにある。
 
 #### ステップ 1-3: `internal/ytdlpsource` のガード
 
 -   **変更対象ファイル:** `internal/ytdlpsource/sentinel_test.go`（新しいファイル）
 -   **作業内容:**
-    -   [ ] `02_architecture.md` §3.2 の `TestExportedSentinelErrorsUnchanged` を書く。期待する一覧は空、失敗のメッセージは、AC-02 が求める 3 つの点（見つけた名前と期待する一覧、ADR-0019 による番兵の置き場所、足すなら呼び出し側とガードを見直すこと）を示す英語の文にする。1 行目は `//go:build test` にする。
-    -   [ ] 壊しての確かめ: `internal/ytdlpsource` の `_test.go` でないファイルに公開の番兵を一時的に足し、ガードが失敗して AC-02 のメッセージが出ることを確かめ、元に戻す。
+    -   [x] `02_architecture.md` §3.2 の `TestExportedSentinelErrorsUnchanged` を書く。期待する一覧は空、失敗のメッセージは、AC-02 が求める 3 つの点（見つけた名前と期待する一覧、ADR-0019 による番兵の置き場所、足すなら呼び出し側とガードを見直すこと）を示す英語の文にする。1 行目は `//go:build test` にする。
+    -   [x] 壊しての確かめ: `internal/ytdlpsource` の `_test.go` でないファイルに公開の番兵を一時的に足し、ガードが失敗して AC-02 のメッセージが出ることを確かめ、元に戻す。
 -   **完了条件:** `go test -tags test -run TestExportedSentinelErrorsUnchanged ./internal/ytdlpsource` が通り、壊しての確かめの結果がコミットメッセージにある。
 
 #### ステップ 1-4: AC-06・AC-07・AC-09 の一時スクリプト
 
 -   **変更対象ファイル:** `docs/tasks/0153_ytdlpsource_sentinel_guard/_checks/test_only_change.sh`（新しいファイル）
 -   **作業内容:**
-    -   [ ] シェルのスクリプトを置く。マージの基点と PR の先端を受け取り、次の 3 つを確かめる。
+    -   [x] シェルのスクリプトを置く。マージの基点と PR の先端を受け取り、次の 3 つを確かめる。
         -   AC-09: 差分のファイルがすべて、名前が `_test.go` で終わるか、先端での 1 行目がちょうど `//go:build test` か（基点にもあるファイルは、基点での 1 行目もそうであること）、`docs/` の下にあること。消したファイル、読めないファイルは失敗とする。
         -   AC-06: 基点の `internal/transcript/sentinel_test.go` の、期待する 6 つの名前の行（23-30 行目）と失敗のメッセージの行（43 行目）が、どれも基点と先端の `git diff` で消された行に入らないこと。
         -   AC-07: 先端の `internal/transcript/sentinel_test.go` と `internal/ytdlpsource/sentinel_test.go` がどちらも `internal/sentineltestutil` を import し、`go/ast` と `go/parser` を import しないこと。
-    -   [ ] 各確かめについて、少なくとも 1 つの壊し方でスクリプトが失敗することを確かめ、§7 の一時スクリプトの記録の「壊しての確かめの記録」に書く。
+    -   [x] 各確かめについて、少なくとも 1 つの壊し方でスクリプトが失敗することを確かめ、§7 の一時スクリプトの記録の「壊しての確かめの記録」に書く。
 -   **完了条件:** スクリプトが先端で通り、壊しての確かめが記録にある。
 
 #### ステップ 1-5: グリーンゲートと記録
 
 -   **変更対象ファイル:** `docs/tasks/0153_ytdlpsource_sentinel_guard/03_implementation_plan.md`（記録だけ）
 -   **作業内容:**
-    -   [ ] `make fmt` を走らせる。
-    -   [ ] `make test` と `make lint` を走らせ、どちらも通ることを確かめる。`make test` の出力に、2 つのパッケージの `TestExportedSentinelErrorsUnchanged` の `--- PASS` の行があることを確かめる（AC-05）。
-    -   [ ] `make deadcode` を走らせ、出力がないことを確かめる。
-    -   [ ] 一時スクリプトを PR の前に走らせ、その出力と 2 つのコミットの ID（マージの基点と、確かめたコミット）を §7 の AC-09 の行の下に書く。§7 の一時スクリプトの記録にある「実行の記録」は、この出力を指す。
-    -   [ ] 記録をコミットする。
+    -   [x] `make fmt` を走らせる。
+    -   [x] `make test` と `make lint` を走らせ、どちらも通ることを確かめる。`make test` の出力に、2 つのパッケージの `TestExportedSentinelErrorsUnchanged` の `--- PASS` の行があることを確かめる（AC-05）。
+    -   [x] `make deadcode` を走らせ、出力がないことを確かめる。
+    -   [x] 一時スクリプトを PR の前に走らせ、その出力と 2 つのコミットの ID（マージの基点と、確かめたコミット）を §7 の AC-09 の行の下に書く。§7 の一時スクリプトの記録にある「実行の記録」は、この出力を指す。
+    -   [x] 記録をコミットする。
 -   **完了条件:** グリーンゲートと `make deadcode` が通り、一時スクリプトの記録が埋まっている。グリーンゲートと `make deadcode` はこのステップで判定し、ステップごとには判定しない（ステップ 1-1 の後は `ExportedErrNames` を呼ぶものがまだない）。
 
 ## 3. 実装順序とマイルストーン (Implementation Order and Milestones)
@@ -124,11 +124,11 @@
 
 ## 6. 実装チェックリスト (Implementation Checklist)
 
--   [ ] ステップ 1-1: `internal/sentineltestutil`
--   [ ] ステップ 1-2: `internal/transcript` のガードの置き換え
--   [ ] ステップ 1-3: `internal/ytdlpsource` のガード
--   [ ] ステップ 1-4: AC-06・AC-07・AC-09 の一時スクリプト
--   [ ] ステップ 1-5: グリーンゲートと記録
+-   [x] ステップ 1-1: `internal/sentineltestutil`
+-   [x] ステップ 1-2: `internal/transcript` のガードの置き換え
+-   [x] ステップ 1-3: `internal/ytdlpsource` のガード
+-   [x] ステップ 1-4: AC-06・AC-07・AC-09 の一時スクリプト
+-   [x] ステップ 1-5: グリーンゲートと記録
 -   [ ] PR を作成した
 -   [ ] PR がマージされた
 -   [ ] 次のブランチへ切り替えた
@@ -150,6 +150,11 @@
 AC-09 の一時スクリプトの出力（`/runplan` が埋める）:
 
 ```text
+base 6086238aded0b1d0f83c39f27bc9c31c21e96f0d
+head 9b365b53ede747109ec707797158f58e4e10ff75
+OK: changed files are _test.go files, test-only files, or docs/
+OK: the transcript guard keeps its expected names and failure message
+OK: both guards use internal/sentineltestutil and import neither go/ast nor go/parser
 ```
 
 一時スクリプトの記録（`_checks/test_only_change.sh`）:
@@ -158,8 +163,12 @@ AC-09 の一時スクリプトの出力（`/runplan` が埋める）:
 -   **確かめ:** 差分のファイルの種類。`internal/transcript` のガードの差分。2 つのガードの import。各確かめは、少なくとも 1 つの壊し方でスクリプトが失敗するものにする。
 -   **予定する実行:** PR を作る前に 1 回、`/runplan` が走らせる。
 -   **テスト:** コミットしない。
--   **壊しての確かめの記録:** （`/runplan` が埋める）
--   **実行の記録:** （`/runplan` が埋める。出力は AC-09 の行の下にある）
+-   **壊しての確かめの記録:** 確かめたコミット: `9b365b53ede747109ec707797158f58e4e10ff75`（スクリプトを置いたコミット）。
+    -   差分のファイルの種類: `_test.go` でも `docs/` の下でもないファイルに一時的なコメントを足したところ、`FAIL: internal/ytdlpsource/json3.go is not a _test.go file, ...` で失敗した（終了コード 1）。
+    -   ガードの差分: 基点のガードの期待する一覧から `ErrNoSubtitles` の行を消したところ、`line 26 is deleted` を出して失敗した（終了コード 1）。
+    -   2 つのガードの import: ガードに `go/parser` の import を足したところ、`FAIL: internal/transcript/sentinel_test.go imports go/ast or go/parser` で失敗した（終了コード 1）。
+    -   どの壊し方も、確かめた後に元に戻した。
+-   **実行の記録:** PR を作る前の 1 回を `9b365b53ede747109ec707797158f58e4e10ff75` に対して走らせ、3 つとも通り、終了コードは 0 だった。出力は AC-09 の行の下にある。
 
 ## 8. 完了基準 (Success Criteria)
 
