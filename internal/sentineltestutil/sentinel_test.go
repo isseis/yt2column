@@ -8,8 +8,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strings"
-	"sync"
 	"testing"
 )
 
@@ -22,16 +20,21 @@ func writeSource(t *testing.T, dir, name, source string) {
 }
 
 // TestExportedErrNamesCountsExportedSentinels checks every counting rule: var
-// and const declarations, a grouped declaration, and a file with a build
-// constraint are counted; a _test.go file, a subdirectory, an unexported name,
-// and an exported name that does not start with "Err" are not.
+// and const declarations, a multi-name declaration, a grouped declaration, and a
+// file with a build constraint are counted; a _test.go file, a subdirectory, an
+// unexported name, an exported name that does not start with "Err", and an
+// exported type are not.
 func TestExportedErrNamesCountsExportedSentinels(t *testing.T) {
 	dir := t.TempDir()
 	writeSource(t, dir, "base.go", `package p
 
 var ErrBase error
 
+var ErrPairA, ErrPairB error
+
 const ErrConst = "x"
+
+type ErrType struct{}
 
 var (
 	ErrGrouped error
@@ -40,7 +43,7 @@ var (
 
 var NotAnErr error
 `)
-	writeSource(t, dir, "constrained.go", "//go:build linux\n\npackage p\n\nvar ErrConstrained error\n")
+	writeSource(t, dir, "constrained.go", "//go:build js\n\npackage p\n\nvar ErrConstrained error\n")
 	writeSource(t, dir, "skip_test.go", "package p\n\nvar ErrInTest error\n")
 	sub := filepath.Join(dir, "sub")
 	if err := os.Mkdir(sub, 0o700); err != nil {
@@ -52,7 +55,7 @@ var NotAnErr error
 	if err != nil {
 		t.Fatalf("exportedErrNames(%s) error = %v", dir, err)
 	}
-	want := []string{"ErrBase", "ErrConst", "ErrConstrained", "ErrGrouped"}
+	want := []string{"ErrBase", "ErrConst", "ErrConstrained", "ErrGrouped", "ErrPairA", "ErrPairB"}
 	if !slices.Equal(got, want) {
 		t.Errorf("exportedErrNames(%s) = %v, want %v", dir, got, want)
 	}
@@ -111,47 +114,44 @@ func TestExportedErrNamesFailsOnUnreadableInput(t *testing.T) {
 func TestExportedErrNamesFailsTheTestOnError(t *testing.T) {
 	fake := &failingTB{}
 	missing := filepath.Join(t.TempDir(), "missing")
-	result := make(chan []string, 1)
-	var wg sync.WaitGroup
-	// ExportedErrNames calls t.Fatalf, and failingTB.Fatalf ends the calling
-	// goroutine, so the call runs on its own goroutine: result then stays
-	// empty and the recorded failure is the only outcome.
-	wg.Go(func() {
-		result <- ExportedErrNames(fake, missing)
-	})
-	wg.Wait()
-	select {
-	case got := <-result:
-		t.Fatalf("ExportedErrNames(%s) = %v after a read error, want no names", missing, got)
-	default:
-	}
-	if fake.message() == "" {
+	done := make(chan struct{})
+	// ExportedErrNames must fail the test, and failingTB ends the calling
+	// goroutine the way testing.T does, so run the call on its own goroutine
+	// and wait for it there.
+	go func() {
+		defer close(done)
+		ExportedErrNames(fake, missing)
+	}()
+	<-done
+	if !fake.failed() {
 		t.Errorf("ExportedErrNames(%s) did not fail the test on a read error", missing)
 	}
 }
 
-// failingTB is a testing.TB whose Fatal call is recorded instead of failing the
-// running test. Fatalf stops the calling goroutine the way testing.T does.
+// failingTB is a testing.TB whose failure is recorded instead of failing the
+// running test. Fatal and Fatalf stop the calling goroutine the way testing.T
+// does.
 type failingTB struct {
 	testing.TB
-	mu       sync.Mutex
 	messages []string
 }
 
 // Helper does nothing: the fake has no test to mark.
 func (f *failingTB) Helper() {}
 
-// Fatalf records the message and stops the calling goroutine.
-func (f *failingTB) Fatalf(format string, args ...any) {
-	f.mu.Lock()
-	f.messages = append(f.messages, fmt.Sprintf(format, args...))
-	f.mu.Unlock()
+// Fatal records the failure and stops the calling goroutine.
+func (f *failingTB) Fatal(args ...any) {
+	f.messages = append(f.messages, fmt.Sprint(args...))
 	runtime.Goexit()
 }
 
-// message returns the recorded failure messages, one per line.
-func (f *failingTB) message() string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return strings.Join(f.messages, "\n")
+// Fatalf records the failure and stops the calling goroutine.
+func (f *failingTB) Fatalf(format string, args ...any) {
+	f.messages = append(f.messages, fmt.Sprintf(format, args...))
+	runtime.Goexit()
+}
+
+// failed reports whether a failure was recorded.
+func (f *failingTB) failed() bool {
+	return len(f.messages) > 0
 }
