@@ -1083,7 +1083,8 @@
   - **CI のログ（1.2 の決定 3、2026-12-03 に取得）:** 読んだのは、PR の番号と `testsplit:` の結果の 1 行だけである。
     - **#1286（PR-6 自身、R1 のファイルを含む）:** `testsplit: product=true dev=true reason=none`。
     - **#1287（PR-6 の後にマージされた、文書だけの PR）:** `testsplit: product=false dev=false reason=none`。`Test (product)`・`Test (dev)`・`Code Quality & Lint`・`Browser extension` は `SKIPPED`、`Documentation guard`・`Secret scan` は `SUCCESS` だった。
-    - **足りないもの:** PR-6 の後にマージされた PR は #1287 だけで、`.claude/` だけを変えた PR と製品のパッケージだけを変えた PR は、まだない。1.2 の決定 3 は、この 2 種類のログの記録を求めている。PR-7 のマージの前に、人が 2 種類のマージを確かめ、ログを記録するか、記録なしでマージするかを決める。
+    - **#1302（PR-6 の後にマージされた、製品のパッケージと `docs/` だけの PR、2026-12-03 に取得）:** 変えたのは `internal/` の Go のパッケージと `docs/` の下のファイルだけである。最後のコミット `92f3a1b2`（run `47016244760`）は `testsplit: product=true dev=false reason=none`、その前のコミット `041811e5`（run `47015043766`）も同じだった。
+    - **足りないもの:** `.claude/` だけを変えた PR が、PR-6 の後にまだマージされていない。1.2 の決定 3 は、この種類のログ（`product=false dev=true`）の記録を求めている。PR-7 のマージの前に、人がこの種類のマージを確かめてログを記録するか、記録なしでマージするかを決める。
   - **AC-40:** `2466e9df5f6ef73de07b9a288f3c1727fde349bb` で走らせた（2026-12-03）。`make test` は終了コード `0`（最後の行は `ok  	github.com/isseis/yt2column/internal/publisher`）、`make lint` は終了コード `0`（`0 issues.`、続けて `go vet -tags integration ./...`）、`make deadcode` は終了コード `0`（出力なし）、`make ext-check` は終了コード `0`（最後は `build-dev` の成功）。
 
 ## 8. 成功基準 (Success Criteria)
