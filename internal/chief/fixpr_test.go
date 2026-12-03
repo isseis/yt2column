@@ -160,9 +160,19 @@ func TestFixprItemIDFollowsItsElements(t *testing.T) {
 			route, key := fixprTestRoute(t, fixprroute.ClassDocuments)
 			r.Class, r.route, r.key = fixprroute.ClassDocuments, route, key
 		},
-		"agent and model": func(r *FixprReading, _ *fixprPaneFacts) {
+		"model alone": func(r *FixprReading, _ *fixprPaneFacts) {
+			route, err := paneinput.NewClaudeRoute(paneinput.ClaudeModelSonnet)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.route = route
+		},
+		"agent alone": func(r *FixprReading, p *fixprPaneFacts) {
+			// The OpenCode pane has the Claude pane's ID and directory, so the
+			// target pane is the same and only the agent differs.
 			route, key := fixprTestRoute(t, fixprroute.ClassLow)
 			r.route, r.key = route, key
+			p.ws.Agents = []Agent{{Pane: testPane("w1:p1"), Kind: paneinput.AgentOpenCode, Dir: p.ws.Worktree}}
 		},
 		"pane":              func(_ *FixprReading, p *fixprPaneFacts) { p.ws.Agents[0].Pane = testPane("w1:p9") },
 		"conversation lost": func(_ *FixprReading, p *fixprPaneFacts) { p.laterInput = LaterInputAfter },
@@ -374,6 +384,20 @@ func TestFixprRoutingAgainstARepository(t *testing.T) {
 	if got := readFixpr(context.Background(), deps, git, tasks, repo.Dir, ws, pr, &view); got.definition != mergemainDefDiffers || got.Class != fixprroute.ClassDocuments {
 		t.Errorf("a changed definition: state = %d class = %q", got.definition, got.Class.String())
 	}
+	// The branch moves the documents row of the routing table to OpenCode and
+	// commits it: the route is still read from origin/main's commit, so the
+	// branch cannot choose where /fixpr goes.
+	edited := strings.Replace(string(repoContext(t)), "| `fixpr-documents` | `/fixpr` for a documents PR | Claude Code | `opus` |", "| `fixpr-documents` | `/fixpr` for a documents PR | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` |", 1)
+	if edited == string(repoContext(t)) {
+		t.Fatal("the documents row of the routing table was not found")
+	}
+	repo.Write(".claude/commands/_context.md", edited)
+	view.HeadOID = repo.CommitAll("edit the routing table on the branch")
+	if got := readFixpr(context.Background(), deps, git, tasks, repo.Dir, ws, pr, &view); !got.routeOK || got.route.Agent() != paneinput.AgentClaudeCode {
+		t.Errorf("a branch edit of the routing table moved the route: ok = %t, agent = %v", got.routeOK, got.route.Agent())
+	}
+	repo.Git("reset", "-q", "--hard", head)
+	view.HeadOID = head
 	// An uncommitted change to a tracked file is a change; so is the same edit
 	// hidden from git status by the index flag.
 	repo.Git("reset", "-q", "--hard", head)
