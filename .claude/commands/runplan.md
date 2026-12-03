@@ -51,7 +51,7 @@ Work in order.
 2. Read `03_implementation_plan.md`. If the document status is not `approved`, stop and report.
 
 2.5. Check whether PR boundary design is needed.
-   - Count `### フェーズ` headers in the plan. If there are 2 or more and no `### PR-` sections exist, stop and report: PR boundary design is missing (the plan predates `/mkplan` designing them). Ask the user to run `/mkplan2`, which opens a PR for the reviewer, before re-running `/runplan`. Do not invoke `/mkplan2` yourself.
+   - Count `### フェーズ` headers in the plan. If there are 2 or more and no `### PR-` sections exist, stop and report: PR boundary design is missing (the plan predates `/mkplan` designing them, or was written by hand). Ask the user to add PR boundaries by following `.claude/commands/_lib/pr-boundaries.md`, "Adding PR boundaries to an approved plan", in a session running the agent and model of the `task-documents` row of `_context.md`, "Command routing", and get the plan PR approved through `/runpr` before re-running `/runplan`. Do not add PR boundaries yourself.
    - If PR markers already exist, skip this step and continue.
 
 3. Read `01_requirements.md`, `02_architecture.md` (both in the target task directory), and `docs/dev/conventions/test_organization.md`. Also read the task's process record from `origin/main` (after a `git fetch origin main`) by following `.claude/commands/_lib/simple-process.md`, "Reading the process record". Stop and report when the record is broken or the record and the documents disagree, as that section says.

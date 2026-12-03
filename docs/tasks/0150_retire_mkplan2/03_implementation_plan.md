@@ -127,10 +127,10 @@
 -   **変更対象ファイル:**
     -   `.claude/commands/mkplan.md`、`.claude/commands/_lib/simple-process.md`、`.claude/commands/runplan.md`、`.claude/commands/_context.md`
 -   **作業内容:**
-    -   [ ] `mkplan.md` の step 3、step 8 のチェックリストのフェーズが 1 つのときの項目、step 8.5 を、`02_architecture.md` の 3.4 節のとおりに書き換える。冒頭の段落は変えない。
-    -   [ ] `_lib/simple-process.md` の冒頭の段落、「Writing the three documents」の step 2、「Reviewing the three documents」の CRITERIA と危険が高いときのレビューを、`02_architecture.md` の 3.5 節のとおりに書き換える。
-    -   [ ] `runplan.md` の step 2.5 の報告の文を、`02_architecture.md` の 3.6 節のとおりに書き換える。止まる判定は変えない。
-    -   [ ] `_context.md` の Reviewer ping の行、「PR marker conventions」の part 1、「Auto-send field」、「PR title and squash subject」の前文と「Task-document PR title」の行を、`02_architecture.md` の 3.7 節のとおりに書き換える。
+    -   [x] `mkplan.md` の step 3、step 8 のチェックリストのフェーズが 1 つのときの項目、step 8.5 を、`02_architecture.md` の 3.4 節のとおりに書き換える。冒頭の段落は変えない。
+    -   [x] `_lib/simple-process.md` の冒頭の段落、「Writing the three documents」の step 2、「Reviewing the three documents」の CRITERIA と危険が高いときのレビューを、`02_architecture.md` の 3.5 節のとおりに書き換える。
+    -   [x] `runplan.md` の step 2.5 の報告の文を、`02_architecture.md` の 3.6 節のとおりに書き換える。止まる判定は変えない。
+    -   [x] `_context.md` の Reviewer ping の行、「PR marker conventions」の part 1、「Auto-send field」、「PR title and squash subject」の前文と「Task-document PR title」の行を、`02_architecture.md` の 3.7 節のとおりに書き換える。
 -   **完了基準:**
     -   `make doc-guard` が、`cmd/chief` の `TestMarkerFormsCarryAutoSend` と `TestMarkerFormsCarryModelRequirement`（この 2 つはステップ 1-4 で直す）を除いて通ること。
 
@@ -139,11 +139,11 @@
 -   **変更対象ファイル:**
     -   `.claude/commands/_lib/cross-check-review.md`、`.claude/commands/crosscheck.md`、`.claude/commands/_lib/task-pr-handoff.md`、`.claude/commands/runpr.md`
 -   **作業内容:**
-    -   [ ] `_lib/cross-check-review.md` の COMMAND の値の行と「The PR kind」の表から `mkplan2` を除く。
-    -   [ ] `crosscheck.md` の `<command>` の値の一覧から `mkplan2` を除く。
-    -   [ ] `_lib/task-pr-handoff.md` の冒頭の呼び出し元の一覧、CROSS_CHECK の COMMAND の値、Part A step 3 の `/runplan` の条件から `mkplan2` を除く（AC-09）。
-    -   [ ] `runpr.md` の冒頭の呼び出し元の一覧から `mkplan2` を除く。
-    -   [ ] 4 つのファイルの差分が、`mkplan2` を除く書き換えだけであることを、`git diff` を読んで確かめる（AC-07）。
+    -   [x] `_lib/cross-check-review.md` の COMMAND の値の行と「The PR kind」の表から `mkplan2` を除く。
+    -   [x] `crosscheck.md` の `<command>` の値の一覧から `mkplan2` を除く。
+    -   [x] `_lib/task-pr-handoff.md` の冒頭の呼び出し元の一覧、CROSS_CHECK の COMMAND の値、Part A step 3 の `/runplan` の条件から `mkplan2` を除く（AC-09）。
+    -   [x] `runpr.md` の冒頭の呼び出し元の一覧から `mkplan2` を除く。
+    -   [x] 4 つのファイルの差分が、`mkplan2` を除く書き換えだけであることを、`git diff` を読んで確かめる（AC-07）。
 -   **完了基準:**
     -   `make test` のうち `internal/devscripts` の `TestCrossCheckKindTable` が通ること。
 

@@ -35,7 +35,7 @@ decided only by the decision tool built from `origin/main`
 
 - `<command>`: the command whose PR the branch is for, one of the COMMAND
   values of `_lib/cross-check-review.md`, "The PR kind" (`mkreq`, `mkarch`,
-  `mkplan`, `mkplan2`, `runplan`). That table gives the side, the role, and
+  `mkplan`, `runplan`). That table gives the side, the role, and
   KIND; this command never infers them from the branch.
 - `<task>`: the task, resolved by rule 1 of
   `docs/dev/conventions/task_identification.md`.
