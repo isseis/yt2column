@@ -77,6 +77,25 @@
   - 人が選んだ。
   - ADR: なし。`/fixpr` の手順の中で閉じる。
 
+**実装の際に決めたこと（2026-12-02）:**
+
+- **手動停止の操作と通知表示を設計に取り込む（ステップ 1-1 の観測に基づく）:** 3 ハーネスの対話モードで、利用者がバックグラウンドのコマンドを 1 つだけ止める画面の操作と、止めたときにセッションが受け取る知らせを実測した（1.2 節の「対話モードでの追確認」）。結果に合わせて、3.4 節の表の「外から止めたことの表示（規則 9 の 2）」と「利用者が自分で止める方法（規則 7）」と Antigravity の「終わりの知り方」を直した。
+  - Claude Code: 利用者は状態バーから詳細画面を開いて `x` で止める。画面に文言は出ない。セッションは、止められた task の出力か状態で知る（`x` で止めたときも、task の出力は `[killed]`、終了通知は `status: killed` と `stopped by the user` だった。2026-12-03 の実地検証）。
+  - OpenCode: 利用者はタスク管理画面で `ctrl+d` で止める。通知は `state="error"` と `Shell.NotFoundError` で、規則 9 の 2 の表示に加える。ハーネスの制限時間による停止（`state="completed"`、`Command timed out`）とは区別できる。利用者の停止手段は、セッションを止める方法から「タスク管理画面の `ctrl+d`」に変える（セッションを止めると、そのセッションのバックグラウンドのシェルも止まるが、1 つだけ止める手段ではない）。
+  - Antigravity: 利用者は `/tasks` で選んで `k` で止める。`was canceled`（優先度 LOW）の通知は、止めた時点では待っているセッションを再開させず、次のターンの開始時に届く。そのため、待っているセッションは、30 分ごとの `idle for 30m` の通知のたびに `manage_task` の `status`（読み取りだけ）を読み、`CANCELED` なら規則 9 の 2 の `interrupted` とする。3.4 節の表の「受けても待ち続ける」はこの読み取りを足した形に変える。
+  - 理由: 規則 7 は利用者が自分で止める方法を答えることを求め、規則 9 の 2 は止める側の表示だけで `interrupted` を決める。観測で、OpenCode の利用者による停止の通知が制限時間による停止と形が違うこと、Antigravity の利用者による停止が待っているセッションを再開させないことが分かったので、設計の前提だった表示と答えを実測に合わせる必要がある。
+  - 採らなかった案: Antigravity の `idle` 通知で `status` を読まず、次のターンの開始時に届く `was canceled` で知る案（待っている間は止められたことに気づかず、30 分を超えて待ち続けうる）。
+  - 人が選んだ（2026-12-02、セッション中の再承認）。
+  - ADR: なし。アダプタの実現と案内の文言の変更で、ADR-0055 の決定は変わらない。
+  - OpenCode の `timeout: 1800000` が 30 分ちょうどで止めることは、観測で確かめた（1.2 節の A2）。3.4 節の「確かめていない」の記述を直した。
+
+**実装の際に決めたこと（2026-12-03）:**
+
+- **昇格の行の決め方と、止める前の状態の読みとタイマーの停止（実装の際のレビューの指摘に基づく）:** Antigravity の `long-run` を最初から昇格するかの行を、「Phase 1 の `begin` が拒まれたか」ではなく、`git rev-parse --git-common-dir` が示す場所が作業ツリーの根の下にあるかで決める。理由は、`begin` は GitHub と `git ls-remote` を読むのでどのセッションでも昇格され、`.git` の置き場所を見分けられないためである。あわせて、CAP で止める前に task の状態を読み、利用者がすでに止めていれば `interrupted` とすること（利用者の停止が CAP の停止と取り違えられない）と、タイマーをどの終わり方でも結果が分かった時点で止めることを、規則 8 と 3.4 節の CAP の行に足した。ADR-0055 の決定 4 の同じ記述も直した。
+  - 採らなかった案: `begin` の結果で決め続ける案（昇格の行が決まらず、すべてを昇格するか、外部の `.git` で失敗するかの当て推量になる）。
+  - 人が選んだ（2026-12-03、セッション中の再承認）。
+  - ADR: [ADR-0055](../../dev/adr/0055-harness-independent-commands.md) の決定 4 を更新した。
+
 ### 1.1. 申し送りへの対応
 
 | 項目 | 採った方法 |
@@ -85,7 +104,7 @@
 | H-02（抽象操作を足すか、`shell-run` を広げるか） | 11 番目の操作 `long-run` を足す（「設計の際に決めたこと」、3.2 節）。ほかのコマンド（`/runplan` の `make test` など）への適用は、本タスクでは行わない（9 章） |
 | H-03（出力の受け取り方） | `long-run` は、実行ごとに `mktemp -d` で作業ツリーの外（セッションのスクラッチパッド）に新しいディレクトリを作り、コマンドの行に、標準出力・標準エラー・終了コードをそのディレクトリのファイルに書く部分を足す。結果はそのディレクトリのファイルからだけ読み、前の実行のファイルを読まない（3.2 節） |
 | H-04（止められたことの見分け方と最終報告の文面） | 見分け方は `long-run` の結果の 3 つの種類で宣言し、種類を決める順を契約に定める（3.2 節）。ハーネスごとの違いはアダプタが吸収する（3.4 節）。最終報告の要素は 4 章に定める。ガイドの示す先の節の番号と見出しと、停止の名前の英語の文言は、実装計画で決める。Phase 4.5 の `git commit` は、上の「設計の際に決めたこと」のとおり `/fixpr` の報告で示す。`interrupted` の後に commit の有無を比べることはしない |
-| H-05（呼び出し箇所のガードテストと検証の方法） | `fixpr.md` の Phase 4 には、今と同じ `fixprguard finish ...` の行が残り、`TestFixprguardCallSites`（`cmd/yt2column/fixpr_docs_test.go:255-289`）がそのまま確かめる。AC-05 は記録した差分の読み取り（`diff`）、AC-10 は本書の記録の読み取り、ほかの手順の文言は PR レビュー（`manual`）で確かめる。`long-run` の種類の決め方は、実装の後に各ハーネスで `sleep` を使って実際に確かめる（7 章） |
+| H-05（呼び出し箇所のガードテストと検証の方法） | `fixpr.md` の Phase 4 には、今と同じ `fixprguard finish ...` の行が残り、`TestFixprguardCallSites`（`internal/devguard/fixpr_docs_test.go:245-277`）がそのまま確かめる。AC-05 は記録した差分の読み取り（`diff`）、AC-10 は本書の記録の読み取り、ほかの手順の文言は PR レビュー（`manual`）で確かめる。`long-run` の種類の決め方は、実装の後に各ハーネスで `sleep` を使って実際に確かめる（7 章） |
 | H-06（待つ間の表示と入力、`chief` の見え方） | 待ち始めに、実行中のコマンド、実行ごとのディレクトリ、終わるまで作業ツリーに触れずセッションを終えずほかのコマンドを打たないことを利用者に示す。待つ間の利用者の入力には、待っていることを答えるだけで、ほかの操作をしない（3.2 節）。Herdr の表示は 1.2 節に記録し、`chief_guide.md` に注意を書き、`chief` の対応は別の issue にする（「設計の際に決めたこと」） |
 | H-07（Phase 4.5 の 30 分の上限の掛け方） | `local-cli-review.md` の任意の入力 LONG_RUN_CAP で、コマンドごと・ターゲットごとに 30 分を掛ける（3.3 節）。止め方は `long-run` の上限（CAP）で、アダプタがハーネスの手段に対応させる（3.4 節）。`timeout` などのコマンドで包む方法は採らない。要件書 4.4 節は macOS と Linux の両方で動くことを求めるが、macOS の標準の環境には `timeout` のコマンドがない（本書を書いたセッションで `command -v timeout` が何も返さないことを確かめた）。ハーネスには、どれも上限を掛ける手段がある |
 
@@ -99,7 +118,7 @@
 | 1. 前景の制限時間の既定値と最大値 | 既定 2 分、最大 10 分（Bash ツールの説明）。`sleep 130` は 120 秒でバックグラウンドに移った（C1） | 既定 2 分（O1）。最大値の制限は見つからなかった。`timeout` に 15 分を指定した `sleep 700` は前景のまま終わった（O2） | 前景で待ち続ける実行はない。`run_command` は `WaitMsBeforeAsync`（必須、500〜10000 ms）だけ待ち、終わらなければバックグラウンドの task に移す（A1） |
 | 2. バックグラウンド実行と、その制限時間 | `run_in_background` で実行できる。制限時間は掛からない（C2） | `background: true` で実行できる。`timeout` を省くと制限時間は掛からない（O4）。`timeout` を指定すると、その時間で止める（O3） | `WaitMsBeforeAsync` を過ぎたコマンドは、バックグラウンドの task になる。制限時間は掛からない（A2b） |
 | 3. 制限時間に達したとき | 前景はバックグラウンドに移す（止めない） | 前景はバックグラウンドに移す（O1）。バックグラウンドは SIGTERM で止める（終了コード 143、O3） | 止める制限時間はない。`NotificationTimeoutSeconds` は「まだ動いている」と知らせるだけで、止めない（本体の説明文） |
-| 4. 終わった・止められた・移されたことの知り方 | 終わると、終了コードを添えた task の通知が届く（C1・C2）。移されたときは、ツールの結果がバックグラウンドの task の ID を示す（C1）。セッションが止める手段は `TaskStop` で、成功すると `Successfully stopped task` を返し、task の出力に `[killed]` が書かれる。`TaskStop` はシェルのプロセスグループごと止め、子がシグナルを捕まえて終わっても、外側のシェルは `status` を書かずに止まった（C3・C4）。利用者が画面から止めたときにセッションが受け取る知らせは測っていない（8 章の 1 で確かめる） | 移されたときは、結果が `Command moved to the background` と `did not finish within its timeout of 120 seconds and was moved to the background` を示す（O1）。終わると `<background-result kind="shell" ... state="completed">` の通知が届く（O1）。制限時間で止められたときも `state="completed"` で、本文に `Command timed out after 20 seconds` と `Exit code: 143 (SIGTERM)` が書かれる（O3） | 移されたときは、結果が `Tool is running as a background task with task id: <ID>` を示す（A4）。状態は `manage_task` の `status`（`RUNNING`・`CANCELED` など）で読める。`manage_task` の `kill` で止めると `CANCELED` になり、`was canceled` のシステムメッセージが届く（A4）。終わると、`Task id "<ID>" finished with result:` と `Command exited with code 0.` を含むシステムメッセージが届く（A2b）。待つ間、30 分ごとに `The conversation has been idle for 30m with background tasks or subagents still running.` の通知が届くが、コマンドは止めない（A2b） |
+| 4. 終わった・止められた・移されたことの知り方 | 終わると、終了コードを添えた task の通知が届く（C1・C2）。移されたときは、ツールの結果がバックグラウンドの task の ID を示す（C1）。セッションが止める手段は `TaskStop` で、成功すると `Successfully stopped task` を返し、task の出力に `[killed]` が書かれる。`TaskStop` はシェルのプロセスグループごと止め、子がシグナルを捕まえて終わっても、外側のシェルは `status` を書かずに止まった（C3・C4）。利用者が画面から止めたときは、画面に文言は出ない（追確認 C3）。そのときも、task の出力は `[killed]`、終了通知は `status: killed` と `stopped by the user` だった（2026-12-03 の実地検証） | 移されたときは、結果が `Command moved to the background` と `did not finish within its timeout of 120 seconds and was moved to the background` を示す（O1）。終わると `<background-result kind="shell" ... state="completed">` の通知が届く（O1）。制限時間で止められたときも `state="completed"` で、本文に `Command timed out after 20 seconds` と `Exit code: 143 (SIGTERM)` が書かれる（O3） | 移されたときは、結果が `Tool is running as a background task with task id: <ID>` を示す（A4）。状態は `manage_task` の `status`（`RUNNING`・`CANCELED` など）で読める。`manage_task` の `kill` で止めると `CANCELED` になり、`was canceled` のシステムメッセージが届く（A4）。終わると、`Task id "<ID>" finished with result:` と `Command exited with code 0.` を含むシステムメッセージが届く（A2b）。待つ間、30 分ごとに `The conversation has been idle for 30m with background tasks or subagents still running.` の通知が届くが、コマンドは止めない（A2b） |
 | 5. AC-01 と AC-02 のどちらか | AC-01 | AC-01 | AC-01 |
 
 **試験の方法:** どの試験も、コマンドの行そのものが開始と終了の時刻（`date +%s`）をスクラッチパッドのファイルに書く形にした。止められたときは終了の時刻のファイルが書かれないので、ハーネスの表示によらず止められたかが分かる。OpenCode と Antigravity は、このセッションから非対話のモードで試験ごとに 1 つのセッションを起動し、ハーネスの生の出力（`opencode run --format json`・`agy --output-format stream-json` の出来事の列）を保存した。
@@ -121,7 +140,7 @@
 
 試験の途中で、端末の操作による SIGINT で非対話のセッションが止まったことがある。そのときの観測は次のとおりで、上の表には入れていない。OpenCode は、セッションが止まると、そのセッションのバックグラウンドのシェルも止めた。Antigravity は、セッションが止まっても、バックグラウンドの task のプロセスが動き続けた。どちらも、待つ間にセッションが止まった場合の振る舞い（5 章の残余リスク）の参考である。
 
-**非対話のモードで確かめられる範囲:** OpenCode の非対話のモードは、バックグラウンドのコマンドが終わるまで待ち（出来事の列に `background_wait` が出る）、通知でエージェントの応答を再開した。Antigravity の非対話のモードも、`waiting for 1 background task(s) to finish` と表示して待った。対話のモードでは、エージェントの応答が終わった後に通知で再開する（Claude Code は C1 で確かめた）。OpenCode と Antigravity の対話のモードでの再開は確かめていない。両者のツールの結果の文言（OpenCode の `If you have nothing else to do, end your response; you will be resumed automatically`）は、対話のモードでも通知で再開することを示している。
+**非対話のモードで確かめられる範囲:** OpenCode の非対話のモードは、バックグラウンドのコマンドが終わるまで待ち（出来事の列に `background_wait` が出る）、通知でエージェントの応答を再開した。Antigravity の非対話のモードも、`waiting for 1 background task(s) to finish` と表示して待った。対話のモードでは、エージェントの応答が終わった後に通知で再開する（Claude Code は C1 で確かめた）。OpenCode と Antigravity の対話のモードでの再開は、追確認 A1・B1・B2 で確かめた。両者のツールの結果の文言（OpenCode の `If you have nothing else to do, end your response; you will be resumed automatically`）は、対話のモードでも通知で再開することを示している。
 
 **待つ間の Herdr の表示（H-06）:** この設計書を書いた Claude Code のセッションの pane を、`herdr agent list` で 30 秒ごとに読んだ。
 
@@ -129,6 +148,27 @@
 - 応答を終え、バックグラウンドのシェル（C2 の `sleep 7500` など）だけが動いている間: 応答を終えた直後から約 15 分は `done`、その後は `idle` と示した。コマンドが動いていることは表示に出なかった。
 
 したがって、`long-run` で待っている pane は、`chief` から見ると、作業を終えて待機している pane と区別できない。`chief` の対応は、「設計の際に決めたこと」のとおり別の issue にする。
+
+**対話モードでの追確認（2026-12-02、ステップ 1-1。AC-10 の項目 4）:** 実測は 2026-12-02 に macOS（Darwin 25.6.0）で、Claude Code v2.1.334、OpenCode v2.4.3、Antigravity CLI 1.5.21 の対話モード（Herdr の pane）で行った。コマンドの行そのものが開始と終了の時刻（`date +%s`）をスクラッチパッドのファイルに書く形にした（止められたときは `end` が書かれない）。pane の状態は `herdr agent list` を 30 秒ごとに読んで記録した。
+
+| 試験 | ハーネス | 実行したもの | 結果 |
+|---|---|---|---|
+| A1 | OpenCode | `background: true`、`timeout` なしで `sleep 150` | 止められずに 150 秒で終わり、応答を終えた状態で待ったあと、`↳ Shell finished` の通知で応答が自動で再開した |
+| A2 | OpenCode | `background: true`、`timeout: 1800000` で `sleep 1900` | 通知の生成時刻は開始のちょうど 1800 秒後で、`state="completed"`、`Command timed out after 1800 seconds`、終了コード 143 だった（3.4 節の前提が成り立った） |
+| B1・B2 | Antigravity | `WaitMsBeforeAsync` 500 で `sleep 150`（2 回） | 止められずに 150 秒で終わり、`Task id "<ID>" finished with result:` と `Command exited with code 0.` の通知（優先度 HIGH）で応答が自動で再開した。承認の画面は出なかった |
+| C1 | Antigravity | `sleep 600` を起動し、`/tasks` で選んで `k` で止める | 止まり、`end` は書かれなかった。`was canceled` の通知（優先度 LOW）は、止めた時点では応答を再開せず、次のターンの開始時に届いた。`manage_task` の `status` は `CANCELED` を返した |
+| C2 | OpenCode | `sleep 600` を起動し、タスク管理画面で選んで `ctrl+d` で止める | 止まり、`end` は書かれなかった。`state="error"`、本文 `Shell.NotFoundError` の通知が届いた。管理画面は止めた後も開いたままで、`Esc` で閉じると応答が再開した（通知の時点で再開したか、閉じた時点で再開したかは区別していない） |
+| C3 | Claude Code | `run_in_background` で `sleep 600` を起動し、状態バーから詳細画面を開いて `x` で止める | 止まり、`end` は書かれなかった。詳細画面は自動で閉じ、応答が再開した。画面に通知の文言は出なかった |
+
+3 ハーネスとも、バックグラウンドのコマンドの終わりの通知で、応答を終えた対話モードのセッションが自動で再開した。バックグラウンド実行に有限の制限時間は見つからなかった。待つ間の Herdr の表示は、OpenCode と Claude Code が `idle`、Antigravity が `done` で、`working` にならなかった（終わりの通知で状態の値は変わらなかった）。この節の試験名 A1 などは、上の非対話の試験の表の名前とは別である。
+
+利用者が 1 つだけ止める画面の操作と、止めたときの知らせ:
+
+| ハーネス | 画面の操作 | 止めたときにセッションが受け取る知らせ |
+|---|---|---|
+| Claude Code | 状態バーの `1 shell` などから下で選び、`Enter` で詳細画面を開き、`x` | 画面に文言は出ない。詳細画面が閉じ、応答が再開する（task の出力は `[killed]`、終了通知は `status: killed` と `stopped by the user`。2026-12-03 に観測） |
+| OpenCode | 下を押して `Subagents / Shell / Terminals` の画面を開き、タスクを選んで `ctrl+d` | `state="error"` と `Shell.NotFoundError`（制限時間による停止は `state="completed"` と `Command timed out`、終了コード 143 で、形が違う） |
+| Antigravity | `/tasks` でタスク一覧を開き、タスクを選んで `k` | `was canceled`（優先度 LOW）。止めた時点では応答が再開せず、次のターンの開始時に届く。`manage_task` の `status` は `CANCELED` |
 
 ### 1.3. 概念モデル
 
@@ -267,9 +307,9 @@ sequenceDiagram
 7. **待つ間の利用者の入力:** 待っていることと、実行中のコマンドを答えるだけで、ほかの操作をしない。利用者がコマンドを止めるよう求めても、自分では止めない。利用者が自分で止める方法と、止めた後は止まった後の確かめ方に従う必要があることを答えて、待ち続ける（「設計の際に決めたこと」）。待つ間に新しいコマンド（`/fixpr` など）が打たれた場合の振る舞いは定めない。打たないよう、規則 6 の表示で知らせる。
 8. **上限は CAP だけ:** CAP が `none` のとき、`long-run` は自分で上限を持たず、終わるか外から止められるまで待つ（AC-06）。CAP が 30 分のときは、30 分を超えたらコマンドを止める（AC-13）。
    - 起動の順: 先に COMMAND を起動する。ハーネスがその場で結果を返したら（規則 4）、タイマーを起動しない。バックグラウンドの task になったときだけ、その task の ID と実行ごとのディレクトリに結びつけたタイマーを起動する。
-   - 止める前: タイマーが終わったとき、`status` に終了コードがあれば止めない（コマンドが先に終わった）。規則 9 の 2 以降で種類を決める。
-   - 止めた後: 止める操作が成功したら、その後に `status` が現れても、結果は `capped` とする。止める操作とシェルの終わりの間に、止める操作そのものが原因の終了コード（シグナルを捕まえたコマンドの `1` など）が書かれうるからである。止める操作が失敗したときは、ハーネスの状態で task が終わっているかを読む。終わっていれば、`status` を読み直して規則 9 の 2 以降で種類を決める。まだ動いていれば、`capped` とし、止める操作が失敗してコマンドがまだ動いているかもしれないことを結果に添える。どちらでも待ち続けない。
-   - タイマーの結びつけ: コマンドが先に終わったら、次の `long-run` を始める前にタイマーを止める。終わった実行のタイマーが後から終わっても、何も止めない。タイマーが止めてよいのは、自分の実行のコマンドだけである。
+   - 止める前: タイマーが終わったとき、`status` に終了コードがあれば止めない（コマンドが先に終わった）。規則 9 の 2 以降で種類を決める。ハーネスの状態が、コマンドがすでに外から止められたこと（利用者の停止を含む）を示しているときも止めない。結果は `capped` ではなく `interrupted`（規則 9 の 2）とする。
+   - 止めた後: 止める操作が成功したら、その後に `status` が現れても、結果は `capped` とする。止める操作とシェルの終わりの間に、止める操作そのものが原因の終了コード（シグナルを捕まえたコマンドの `1` など）が書かれうるからである。止める操作が失敗したときは、ハーネスの状態で task が終わっているかを読む。終わったと確かめられたときだけ、`status` を読み直して規則 9 の 2 以降で種類を決める。まだ動いているとき、または状態を読めないときは、`capped` とし、止める操作が失敗してコマンドがまだ動いているかもしれないことを結果に添える。どちらでも待ち続けない。
+   - タイマーの結びつけ: どの終わり方でも（コマンドが先に終わった、`capped` または `interrupted` になった、段階の最後の `long-run` だった）、結果が分かったらすぐにタイマーを止め、遅くとも次の `long-run` を始める前に止める。終わった実行のタイマーが後から終わっても、何も止めない。タイマーが止めてよいのは、自分の実行のコマンドだけである。
 9. **種類の決め方:** 次の順に調べ、最初に当たった種類にする。
    1. 規則 8 が `capped` とした（止める操作が成功したか、失敗してコマンドがまだ動いている）、またはハーネスが CAP（30 分）に達してコマンドを止めたと示した → `capped`。
    2. ハーネスが、コマンドを外から止めた、取り消した、または制限時間で止めたと示した → `interrupted`（外から止められた）。`status` に整数があっても、この種類にする。
@@ -307,33 +347,33 @@ GUARD と同じ形の任意の入力として、次を足す。
 | 契約の部分 | Claude Code（`harness-claude.md`） | OpenCode（Fallback Rules） | Antigravity（`harness-antigravity.md`） |
 |---|---|---|---|
 | 起動（規則 2） | `Bash` を `run_in_background` で起動する | シェルのツールを `background: true` で起動する。CAP が `none` なら `timeout` を渡さない | `run_command` を `WaitMsBeforeAsync` 500 で起動する |
-| 終わりの知り方 | task の終わりの通知を待つ。通知までは応答を終えてよい | `<background-result kind="shell">` の通知を待つ。通知までは応答を終えてよい | task の終わりの通知を待つ。結果に task の ID がなければ、その場で終わっている（規則 4）。状態は `manage_task` の `status` で読める（読み取りだけ）。30 分ごとに届く `idle for 30m` の通知は、終わりの通知でも CAP のタイマーの終わりでもなく、受けても待ち続ける（A2b） |
-| CAP の掛け方（規則 8、規則 9 の 1） | コマンドの task の ID を得てから、`timer-wait`（操作 9）で 30 分のタイマーを起動する。タイマーが先に終わり、`status` がなければ、コマンドを `TaskStop` で止める。どちらで終わってもタイマーを止める | `timeout` に 1800000 を渡す。ハーネスが止めると、通知の本文に `Command timed out` が書かれる。CAP を渡したときだけ、これを規則 9 の 1 に当てる | `run_command` が task の ID を返したときだけ、その ID と実行ごとのディレクトリを書いた `timer-wait`（`schedule`）で 30 分のタイマーを起動する。その場で返ったときはタイマーを起動しない（規則 4）。タイマーが先に終わり、`status` がなければ、`manage_task` の `kill` で止める。どちらで終わってもタイマーを止める |
-| 外から止めたことの表示（規則 9 の 2） | task の出力の `[killed]`。利用者が画面から止めたときの表示は 8 章の 1 で確かめて足す | CAP が `none` のときの `Command timed out`。セッションが止まったときは結果を受け取る側がない | `manage_task` の `status` の `CANCELED` と、`was canceled` のシステムメッセージ（A4） |
-| 利用者が自分で止める方法（規則 7） | Claude Code の画面でバックグラウンドの task を止める | OpenCode のセッションを止める（そのセッションのバックグラウンドのシェルも止まる。1.2 節の観測）。シェルを 1 つだけ止める画面の操作があるかは 8 章の 1 で確かめる | `manage_task` の `kill` に当たる画面の操作（あるかは 8 章の 1 で確かめる）。セッションを止めても task のプロセスは止まらないので、止める方法として示さない（1.2 節の観測） |
+| 終わりの知り方 | task の終わりの通知を待つ。通知までは応答を終えてよい | `<background-result kind="shell">` の通知を待つ。通知までは応答を終えてよい | task の終わりの通知を待つ。結果に task の ID がなければ、その場で終わっている（規則 4）。状態は `manage_task` の `status` で読める（読み取りだけ）。30 分ごとに届く `idle for 30m` の通知は、終わりの通知でも CAP のタイマーの終わりでもない。受けたら `manage_task` の `status`（読み取りだけ）を読み、`CANCELED` なら利用者が止めたものとして規則 9 の 2 の `interrupted` とし、そうでなければ待ち続ける（A2b、1.2 節の追確認 C1） |
+| CAP の掛け方（規則 8、規則 9 の 1） | コマンドの task の ID を得てから、`timer-wait`（操作 9）で 30 分のタイマーを起動する。タイマーが先に終わり、`status` がなければ、まず task の状態を読み、利用者がすでに止めていれば `interrupted` として止めない。そうでなければコマンドを `TaskStop` で止める。どの終わり方でも、結果が分かったらタイマーを止める | `timeout` に 1800000 を渡す。ハーネスが止めると、通知の本文に `Command timed out` が書かれる。CAP を渡したときだけ、これを規則 9 の 1 に当てる | `run_command` が task の ID を返したときだけ、その ID と実行ごとのディレクトリを書いた `timer-wait`（`schedule`）で 30 分のタイマーを起動する。その場で返ったときはタイマーを起動しない（規則 4）。タイマーが先に終わり、`status` がなければ、まず `manage_task` の `status`（読み取りだけ）を読み、`CANCELED` なら利用者が止めたものとして `interrupted` とし、止めない。そうでなければ `manage_task` の `kill` で止める。どちらで終わってもタイマーを止める |
+| 外から止めたことの表示（規則 9 の 2） | task の出力の `[killed]`（`TaskStop` と、利用者が画面の `x` で止めたときの両方で観測。画面に文言は出ない。1.2 節の追確認 C3 と、2026-12-03 の実地検証） | CAP が `none` のときの `Command timed out`、および利用者が止めたときの `state="error"` と `Shell.NotFoundError`（追確認 C2）。セッションが止まったときは結果を受け取る側がない | `manage_task` の `status` の `CANCELED` と、`was canceled` のシステムメッセージ（A4、追確認 C1）。利用者が止めたときは、待っている間は `idle` の通知で `status` を読んで知る |
+| 利用者が自分で止める方法（規則 7） | 状態バーの `1 shell` などから task を選び、`Enter` で詳細画面を開いて `x`（追確認 C3） | タスク管理画面（下を押して開く `Subagents / Shell / Terminals`）で task を選んで `ctrl+d`（追確認 C2）。セッションを止めると、そのセッションのバックグラウンドのシェルも止まる（1.2 節の観測）が、1 つだけ止める手段としては示さない | `/tasks` でタスク一覧を開き、task を選んで `k`（追確認 C1）。セッションを止めても task のプロセスは止まらないので、止める方法として示さない（1.2 節の観測） |
 | 当たる AC | AC-01 | AC-01 | AC-01 |
 
 - **Antigravity のサンドボックス:** `long-run` が足す `; echo $? > "<dir>/status"` のため、シェル全体の終了コードは `echo` の `0` になり、Antigravity はサンドボックスに拒まれたことを示す通知を出さない。規則 1 の「先に試し、拒まれた種類だけを昇格する」と規則 2 の再試行は、拒まれたことが見えないと成り立たない。そのため、`long-run` で実行するコマンドのうち、拒まれたことが隠れると手順が先に進みうるものは、サンドボックスの中で先に試さず、最初から昇格して起動する。どれを最初から昇格するかは、`.git` の置き場所で次のように決める（`harness-antigravity.md:46-56` の規則 1・2）。
 
   | `.git` の置き場所 | 最初から昇格する `long-run` の実行 | サンドボックスの中で起動する `long-run` の実行 |
   |---|---|---|
-  | 作業ツリーの外（Herdr の worktree のような外部の worktree。Phase 1 の `begin` がすでに「外部の worktree の `.git` へのアクセス」の種類で拒まれ、昇格している） | すべて（`finish`・ビルドチェックの各ターゲット・`git commit`・CodeRabbit CLI） | なし |
-  | 作業ツリーの中（`begin` がサンドボックスの中で通った） | CodeRabbit CLI | `finish`・ビルドチェックの各ターゲット・`git commit` |
+  | 作業ツリーの外（Herdr の worktree のような外部の worktree。`git rev-parse --git-common-dir` が示す場所が、作業ツリーの根の下にない） | すべて（`finish`・ビルドチェックの各ターゲット・`git commit`・CodeRabbit CLI） | なし |
+  | 作業ツリーの中（`git rev-parse --git-common-dir` が示す場所が、作業ツリーの根の下にある） | CodeRabbit CLI | `finish`・ビルドチェックの各ターゲット・`git commit` |
 
   - **外部の worktree ですべてを昇格する理由:** `finish` と Phase 4.5 の `git commit` は外部の `.git` に書くので、もともと昇格の対象である。ビルドチェックも、サンドボックスの中では失敗を隠して成功しうる。`make fmt` は、変更されたファイルを `git diff` で集める部分の失敗を `|| true` で隠す（`Makefile:358-368`）ので、外部の `.git` を読めないと、整形をせずに `No changed Go files to format` で成功する。
   - **CodeRabbit CLI を `.git` の置き場所によらず昇格する理由:** CodeRabbit CLI はネットワークを使うので、規則 2 が挙げる昇格の種類（`coderabbit review`）に当たる。サンドボックスの中で起動してネットワークを拒まれると、拒まれたことが見えないまま、step 2 の今の規則（`local-cli-review.md:132-139`）が失敗を `none` と記録して手順を続ける。これは手順が先に進む側に倒れる。最初から昇格すれば、サンドボックスによる拒否は起きず、`finished` で終了コードが `0` でない場合は、ネットワークそのものの失敗などの、今の規則が `none` として扱う失敗だけになる。
   - **作業ツリーの中でサンドボックスの中で起動するものが先に進む側に倒れない理由:** `.git` が作業ツリーの中にあれば、`finish`・ビルドチェック・`git commit` はネットワークも外部の `.git` も使わない。それでもサンドボックスに拒まれたときは、`0` でない終了コードで終わり、今の規則どおり失敗として扱われる（`finish` は停止、ビルドチェックと `git commit` は修正の失敗）。これらには、CodeRabbit CLI の `none` のように失敗を記録して続ける規則がないので、手順が先に進む側には倒れない。
 - **Antigravity の規則 1・3・4 の例外:** 昇格したコマンドに `;` で `status` の書き込みをつなぐので、規則 3 の「昇格したコマンドに `&&` や `;` でつながない」に当たる。また、終了コードを書く部分はシェルの変数（`$?`）を使い、行には実行ごとに変わるディレクトリの場所が入るので、規則 4 の「前方一致で承認しやすい形を保ち、シェルの変数の展開を避ける」に当たる。そのため、昇格した `long-run` の起動は、実行のたびに利用者の承認を求められうる。`harness-antigravity.md` の規則 3 と 4 に、`long-run` が足すこの部分だけを例外として書き、規則 1 に上の表の最初から昇格する実行を例外として書く。ADR-0055 の決定 4 にも、決定 3 の「連結しない」「前方一致で承認しやすい形を保つ」「標準のサンドボックスで先に試す」の 3 つの例外として書く。理由は、終了コードを受け取るほかの手段では、止められたかを規則 9 のようにハーネスによらず決められないからである。
 - **Claude Code の `TaskStop`:** `TaskStop` がプロセスグループごと止め、`status` を書かせないことは 1.2 節の C3・C4 で確かめた。`TaskStop` は遅延読み込みのツールなので、`timer-wait` と同じく、最初に使う前に `ToolSearch` で読み込む（`harness-claude.md:126-128`）。
-- **OpenCode の 30 分の `timeout`:** `timeout` に 1800000 を渡したバックグラウンドの実行が受け付けられ、700 秒より短く切り詰められないことを確かめた（1.2 節の O5）。30 分ちょうどで止めることは確かめていないので、8 章の 1 で確かめる。
+- **OpenCode の 30 分の `timeout`:** `timeout` に 1800000 を渡したバックグラウンドの実行が受け付けられ、700 秒より短く切り詰められないことを確かめた（1.2 節の O5）。30 分ちょうどで止めることは、対話モードで確かめた（1.2 節の追確認 A2）。
 - **AC-11:** 3 つのハーネスとも AC-01 に当たるので、AC-02 に当たるハーネスはない。AC-11 が求める記述は要らない。ハーネスの版が変わって AC-02 に当たるようになったときは、9 章のとおり試験をやり直し、AC-11 の記述を足す。
 
 ### 3.5. 既存のテストとの関係
 
-- `TestFixprguardCallSites`（`cmd/yt2column/fixpr_docs_test.go:255-289`）は、Phase 4 に `fixprguard finish ` が、Phase 4.5 に `fixprguard check `・`fixprguard push-review ` があることを確かめる。本設計は呼び出しの行を変えず、振り分けを足すのは `long-run` なので（3.2 節の規則 1）、そのまま通る。
-- `local-cli-review.md` の GUARD の配線を確かめるテスト（`fixpr_docs_test.go:875-895`）は、入力の一覧に `**GUARD**` があることと、steps 1・5・6・7 が GUARD を実行することを確かめる。LONG_RUN_CAP を足しても GUARD の文は変えないので、そのまま通る。
-- `TestRemovedCommandLiterals`（`fixpr_docs_test.go:830-848`）は、`fixpr.md` に `git commit -m` などの書き方がないことを確かめる。4 項の README の同期の commit を `long-run` で実行すると書くときも、この書き方を使わない。
-- `cmd/yt2column/skills_docs_test.go:199-245` は、Antigravity のスキルの入口が `harness.md` と `harness-antigravity.md` を指すことを確かめる。ファイルの名前は変えないので、そのまま通る。
+- `TestFixprguardCallSites`（`internal/devguard/fixpr_docs_test.go:245-277`）は、Phase 4 に `fixprguard finish ` が、Phase 4.5 に `fixprguard check `・`fixprguard push-review ` があることを確かめる。本設計は呼び出しの行を変えず、振り分けを足すのは `long-run` なので（3.2 節の規則 1）、そのまま通る。
+- `local-cli-review.md` の GUARD の配線を確かめるテスト（`internal/devguard/fixpr_docs_test.go:843-866`の `TestLocalReviewGuard`）は、入力の一覧に `**GUARD**` があることと、steps 1・5・6・7 が GUARD を実行することを確かめる。LONG_RUN_CAP を足しても GUARD の文は変えないので、そのまま通る。
+- `TestRemovedCommandLiterals`（`internal/devguard/fixpr_docs_test.go:818-836`）は、`fixpr.md` に `git commit -m` などの書き方がないことを確かめる。4 項の README の同期の commit を `long-run` で実行すると書くときも、この書き方を使わない。
+- `internal/devguard/skills_docs_test.go:201-256`（`TestSkillsMatchCommands`） は、Antigravity のスキルの入口が `harness.md` と `harness-antigravity.md` を指すことを確かめる。ファイルの名前は変えないので、そのまま通る。
 - 抽象操作の数（10）を確かめるテストはない（`*_test.go` を `harness.md`・`Abstract Operation` で検索して確かめた。当たるのは `skills_docs_test.go` のパスの参照だけである）。
 
 ## 4. エラーハンドリング設計
@@ -502,3 +542,5 @@ Go のコードを変えないので、新しいユニットテストはない�
 ## 変更履歴
 
 - 2026-12-02 承認（isseis、#1273）
+- 2026-12-02 セッション中の再承認：3 ハーネスの手動停止の操作と通知表示（1.2 節の追確認）を 3.4 節の表に反映し、Antigravity は `idle` の通知で `status` を読んで `CANCELED` を `interrupted` とする（isseis、#1292）
+- 2026-12-03 セッション中の再承認：Antigravity の最初から昇格する行を `git rev-parse --git-common-dir` で決め、CAP で止める前に利用者の停止を読み、タイマーをどの終わり方でも止める（3.2 節の規則 8、3.4 節の表）（isseis、#1292）
