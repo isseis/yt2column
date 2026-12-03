@@ -226,22 +226,22 @@
 
 - **作成するファイル:** `extension/static/icons/icon-{16,32,48,128}.png`、`extension/icons/dev/icon-{16,32,48,128}.png`、`extension/icons/SHA256SUMS`、`extension/test/iconRecord.test.ts`
 - **作業内容:**
-  - [ ] PR-3 の `/runplan 0147` は対話セッションで開始する（`make icons` の実行には利用者の承認と手元の `chrome-headless-shell` のパスが要るため、`自動送信: hold` とする）。利用者の承認を得て（または事前に利用者が手元で実行して）`make icons CHROME=<chrome-headless-shell の絶対パス>` により公開用・開発用の PNG 計 8 枚と `extension/icons/SHA256SUMS` を生成する（AC-24）。
-  - [ ] `extension/test/iconRecord.test.ts` を作成し、設計書 3.6 節の全条件（書式・重複パス禁止・置き場所の未記録 `.svg`/`.png` 検出・欠損検出・SHA-256 照合・`build-variant.ts` とのパス集合一致）を確かめる（AC-15・AC-17）。壊した記録・欠損・余剰ファイルに対する失敗も一時ツリーまたは関数単位で確かめる。
-  - [ ] ここではまだコミットせず、ステップ 2-6 の変更とまとめて同一コミットに入れる（設計書 8 章の同じコミットに入れる組をそのまま守るため）。
+  - [x] PR-3 の `/runplan 0147` は対話セッションで開始する（`make icons` の実行には利用者の承認と手元の `chrome-headless-shell` のパスが要るため、`自動送信: hold` とする）。利用者の承認を得て（または事前に利用者が手元で実行して）`make icons CHROME=<chrome-headless-shell の絶対パス>` により公開用・開発用の PNG 計 8 枚と `extension/icons/SHA256SUMS` を生成する（AC-24）。
+  - [x] `extension/test/iconRecord.test.ts` を作成し、設計書 3.6 節の全条件（書式・重複パス禁止・置き場所の未記録 `.svg`/`.png` 検出・欠損検出・SHA-256 照合・`build-variant.ts` とのパス集合一致）を確かめる（AC-15・AC-17）。壊した記録・欠損・余剰ファイルに対する失敗も一時ツリーまたは関数単位で確かめる。
+  - [x] ここではまだコミットせず、ステップ 2-6 の変更とまとめて同一コミットに入れる（設計書 8 章の同じコミットに入れる組をそのまま守るため）。
 - **完了条件:** `make ext-check`（`iconRecord.test.ts` を含む）が通ること。
 
 #### ステップ 2-6: manifest・ビルド・成果物の検査の更新、既存テスト更新、および ADR-0026 の部分更新
 
 - **変更するファイル:** `extension/static/manifest.json`、`extension/scripts/build.ts`、`extension/scripts/check-dist.ts`、`extension/test/manifest.test.ts`、`extension/test/checkDist.test.ts`、`extension/test/build.test.ts`、`docs/dev/adr/0026-extension-platform.md`
 - **作業内容:**
-  - [ ] `extension/static/manifest.json` に `icons`（`16`・`32`・`48`・`128`）と `action.default_icon`（`16`・`32`・`48`）だけを追加する（AC-01〜AC-03）。
-  - [ ] `extension/scripts/build.ts` の開発用のビルド分岐（`build.ts:270-281`）で、`iconReplacements("dev")` の各ファイルを上書きコピーする。
-  - [ ] `extension/scripts/check-dist.ts` に設計書 3.5 節・4 章の検査（`actual.has("manifest.json")` で守った `iconReferenceViolations`、`iconReplacementViolations`、成果物内の `.svg` 禁止、`staticCopyViolations` での開発用上書きアイコンの除外）を実装する（AC-05〜AC-07、AC-10〜AC-14、AC-16）。
-  - [ ] 設計書 3.7 節・7.1 節と 1.1 節の調査結果に従い、既存テストを更新する。`manifest.test.ts` には `icons`・`action.default_icon` の検証を追加する。`checkDist.test.ts` では `beforeEach`・`writeManifest`・`writeManifestWithKey`・`makeDevTree` をアイコン対応にしつつ `accepts a tree without static/` と `reports only the set violation...` の前提を維持し、AC-05〜AC-07・AC-10〜AC-14・AC-16 と元ファイル欠損の受理・拒否ケースを追加する。`build.test.ts` には開発用のアイコン上書きと公開用の非上書きの検証を追加する。
-  - [ ] ステップ 2-5 の生成物・`SHA256SUMS`・`iconRecord.test.ts` と、本ステップの `manifest.json`・`build.ts`・`check-dist.ts`・テスト更新を同一コミットに入れる（設計書 8 章）。
-  - [ ] 続けて別コミットで、`docs/dev/adr/0026-extension-platform.md` の「食い違い」からコード側の記述を除き、`development.md` の残りだけを述べる形に改め（`docs/dev/conventions/adr.md`「Discrepancy statements」）、コミットメッセージに `Editorial correction:` 行を記録する。
-  - [ ] AC-03 と AC-18（PR-3 分）の差分記録を §7 に記入し、壊し確認の結果をコミットメッセージに記録する。
+  - [x] `extension/static/manifest.json` に `icons`（`16`・`32`・`48`・`128`）と `action.default_icon`（`16`・`32`・`48`）だけを追加する（AC-01〜AC-03）。
+  - [x] `extension/scripts/build.ts` の開発用のビルド分岐（`build.ts:270-281`）で、`iconReplacements("dev")` の各ファイルを上書きコピーする。
+  - [x] `extension/scripts/check-dist.ts` に設計書 3.5 節・4 章の検査（`actual.has("manifest.json")` で守った `iconReferenceViolations`、`iconReplacementViolations`、成果物内の `.svg` 禁止、`staticCopyViolations` での開発用上書きアイコンの除外）を実装する（AC-05〜AC-07、AC-10〜AC-14、AC-16）。
+  - [x] 設計書 3.7 節・7.1 節と 1.1 節の調査結果に従い、既存テストを更新する。`manifest.test.ts` には `icons`・`action.default_icon` の検証を追加する。`checkDist.test.ts` では `beforeEach`・`writeManifest`・`writeManifestWithKey`・`makeDevTree` をアイコン対応にしつつ `accepts a tree without static/` と `reports only the set violation...` の前提を維持し、AC-05〜AC-07・AC-10〜AC-14・AC-16 と元ファイル欠損の受理・拒否ケースを追加する。`build.test.ts` には開発用のアイコン上書きと公開用の非上書きの検証を追加する。
+  - [x] ステップ 2-5 の生成物・`SHA256SUMS`・`iconRecord.test.ts` と、本ステップの `manifest.json`・`build.ts`・`check-dist.ts`・テスト更新を同一コミットに入れる（設計書 8 章）。
+  - [x] 続けて別コミットで、`docs/dev/adr/0026-extension-platform.md` の「食い違い」からコード側の記述を除き、`development.md` の残りだけを述べる形に改め（`docs/dev/conventions/adr.md`「Discrepancy statements」）、コミットメッセージに `Editorial correction:` 行を記録する。
+  - [x] AC-03 と AC-18（PR-3 分）の差分記録を §7 に記入し、壊し確認の結果をコミットメッセージに記録する。
 - **完了条件:** `make ext-check`・`make test && make lint`・`make deadcode`・`make doc-guard` がすべて通ること。
 
 ### PR-3 作成ポイント: generated icon PNGs, manifest, build overwrite, and dist check
@@ -258,10 +258,10 @@
 
 **自動送信**: hold
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1304
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 3: 文書
 
@@ -355,7 +355,7 @@
 
 - [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4）
 - [x] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4）
-- [ ] PR-3 マージ済み（対象ステップ: 2-5 / 2-6）
+- [x] PR-3 マージ済み（対象ステップ: 2-5 / 2-6）
 - [ ] PR-4 マージ済み（対象ステップ: 3-1 / 3-2）
 
 ## 7. 受け入れ基準の検証
@@ -425,10 +425,49 @@ PR-3:
 Diff record (AC-03):
 
 - Compared paths: `extension/static/manifest.json`
+- Merge-base: `9b245308a59826cc198018207ea4b8cde0667f0d`
+- Compared commit: `9760e9c590f9127f3ae7fc24b1664c99ac2059ee`
+
+Path diff:
+
+````text
+diff --git a/extension/static/manifest.json b/extension/static/manifest.json
+index 0badedb341e4dc6ebafd6f6c4d466a2f10b442fb..3005869dc94974cd21f1c6529504317d983daf93 100644
+--- a/extension/static/manifest.json
++++ b/extension/static/manifest.json
+@@ -10,8 +10,19 @@
+     "service_worker": "background.js",
+     "type": "module"
+   },
++  "icons": {
++    "16": "icons/icon-16.png",
++    "32": "icons/icon-32.png",
++    "48": "icons/icon-48.png",
++    "128": "icons/icon-128.png"
++  },
+   "action": {
+-    "default_popup": "popup.html"
++    "default_popup": "popup.html",
++    "default_icon": {
++      "16": "icons/icon-16.png",
++      "32": "icons/icon-32.png",
++      "48": "icons/icon-48.png"
++    }
+   },
+   "permissions": ["activeTab", "scripting", "storage"],
+   "options_ui": {
+````
 
 Diff record (AC-18):
 
 - Compared paths: `extension/package.json`, `extension/package-lock.json`, `go.mod`, `go.sum`
+- Merge-base: `9b245308a59826cc198018207ea4b8cde0667f0d`
+- Compared commit: `9760e9c590f9127f3ae7fc24b1664c99ac2059ee`
+
+Path diff:
+
+````text
+````
 
 PR-4:
 

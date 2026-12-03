@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 
+import { iconFile, iconSizes } from "../scripts/build-variant.ts";
 import { extensionIdFromManifestKey } from "./helpers/extensionId.ts";
 import { extensionDir } from "./helpers/paths.ts";
 import {
@@ -115,6 +116,7 @@ describe("undeclared keys", () => {
       "content_security_policy",
       "default_locale",
       "description",
+      "icons",
       "incognito",
       "key",
       "manifest_version",
@@ -158,7 +160,23 @@ describe("fixed fields", () => {
   });
 
   it("opens popup.html from the toolbar icon", () => {
-    assert.deepEqual(manifest["action"], { default_popup: "popup.html" });
+    assert.deepEqual(manifest["action"], {
+      default_popup: "popup.html",
+      default_icon: {
+        "16": iconFile(16),
+        "32": iconFile(32),
+        "48": iconFile(48),
+      },
+    });
+  });
+
+  it("declares an icon file for each size build-variant.ts names", () => {
+    assert.deepEqual(
+      manifest["icons"],
+      Object.fromEntries(
+        iconSizes.map((size) => [String(size), iconFile(size)]),
+      ),
+    );
   });
 
   it("names and describes the extension through catalog messages", () => {
