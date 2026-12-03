@@ -236,13 +236,13 @@ Diff record (AC-05):
 - Compared paths: `.claude/commands/fixpr.md`
 
 - Merge-base: `041d1cc33f10e27994f868aba1a67da2d47ecb45`
-- Compared commit: `d3b517e49e5eb347dc3b83b05892440ce0aae56c`
+- Compared commit: `865029e957727331c6294cd39efcdf40e1ff83f6`
 
 Path diff:
 
 ````text
 diff --git a/.claude/commands/fixpr.md b/.claude/commands/fixpr.md
-index 601c15b95b266cdc7702fceae4496c7f97d799bb..d615d6fe87a20399e70c2988562a8b063b2bba9d 100644
+index 601c15b95b266cdc7702fceae4496c7f97d799bb..d513a84d816aaeaf5ee902cf48bb7d4a32546d25 100644
 --- a/.claude/commands/fixpr.md
 +++ b/.claude/commands/fixpr.md
 @@ -50,7 +50,9 @@ GitHub. Its subcommands, outputs, and stop kinds are in
@@ -383,7 +383,7 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..d615d6fe87a20399e70c2988562a8b06
  - **The point that stopped:** Phase 4.5 step 1, 3, 4, or 5, or the
    procedure's step and the point in it (before the attempt, before the build checks, the README sync check, staging, or
    `findings --clear`), or `push-review`.
-@@ -1179,7 +1244,11 @@ the user with **all** of the following — bare counts alone are not enough:
+@@ -1179,7 +1244,13 @@ the user with **all** of the following — bare counts alone are not enough:
     that could not be copied when there are any),
     "stopped: the git state differs from the baseline" (`git-state-changed`,
     with its `parts`), "stopped: the README sync stopped", "stopped: the local
@@ -391,12 +391,14 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..d615d6fe87a20399e70c2988562a8b06
 +   CLI review stopped" (Phase 4.5), "stopped: finish was interrupted or its
 +   result could not be read" (Phase 4), "stopped: a Phase 4.5 command exceeded
 +   30 minutes", "stopped: a Phase 4.5 command was interrupted" (both Phase
-+   4.5; the command, the kind, and the per-run directory follow), "stopped:
++   4.5; the command, the kind, and the per-run directory follow; a `capped`
++   or `interrupted` `long-run` uses these two labels and not "stopped: the
++   README sync stopped" or "stopped: the local CLI review stopped"), "stopped:
 +   the Phase 4.5 comparison
     stopped" (a stop of `check`, the GUARD, or `push-review`, or a failed
     count check; in Phase 4.5 this label is used instead of the
     `git-state-changed` one, with the `parts` added), "stopped: the process
-@@ -1245,7 +1314,13 @@ the user with **all** of the following — bare counts alone are not enough:
+@@ -1245,7 +1316,13 @@ the user with **all** of the following — bare counts alone are not enough:
     under "Naming an untrusted thread" or "Overriding an exclusion" and the IDs
     in `acceptNotFound`.
 
@@ -411,7 +413,7 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..d615d6fe87a20399e70c2988562a8b06
     list (Phase 3.5). For every stop that leaves changes in the work tree (the
     Phase 3 migration check and the Phase 3.5 and Phase 4 stops), say that the next `/fixpr` stops with
     `dirty-work-tree` until the user examines the changes and discards or
-@@ -1301,5 +1376,7 @@ the user with **all** of the following — bare counts alone are not enough:
+@@ -1301,5 +1378,7 @@ the user with **all** of the following — bare counts alone are not enough:
     `_lib/local-cli-review.md`: each attempt's result with any CodeRabbit
     failure kind, the findings, and every
     range the CLI did not review (its `Local CLI review: not run` line). When
