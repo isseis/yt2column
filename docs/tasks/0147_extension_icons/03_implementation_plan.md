@@ -280,9 +280,9 @@
 
 #### ステップ 3-1: 実ブラウザでの見え方の手動確認（AC 対象外）
 
-- **対象:** 利用者の手元の Chrome と Brave（ライトテーマ・ダークテーマのツールバーおよび拡張機能の管理画面）
+- **対象:** 利用者の手元の Brave（ライトテーマ・ダークテーマのツールバーおよび拡張機能の管理画面）
 - **作業内容:**
-  - [x] PR-3 のマージ後（PR-4 の `/runplan` 着手前）に、利用者が公開用のビルド（`extension/dist/`）と開発用のビルド（`extension/dist-dev/`）を Chrome と Brave に並べて読み込み、ライト・ダーク両テーマのツールバーおよび拡張機能の管理画面で形と色が見分けられることを目で確かめる（設計書 7.2 節。AC の検証には含めない）。Chrome は、ツールバーの背景の色が Brave と近いため、利用者の判断で確認を省略した（1.4 節）。
+  - [x] PR-3 のマージ後（PR-4 の `/runplan` 着手前）に、利用者が公開用のビルド（`extension/dist/`）と開発用のビルド（`extension/dist-dev/`）を Brave に並べて読み込み、ライト・ダーク両テーマのツールバーおよび拡張機能の管理画面で形と色が見分けられることを目で確かめる（設計書 7.2 節。AC の検証には含めない）。
   - [x] `/runplan 0147` はステップ 3-2 を始める前に、利用者から実機見え方確認の結果と、`development.md` に記載する `chrome-headless-shell` の取得方法・実行ファイルの場所（ステップ 1-1・2-5 の実測で確かめた手順）を受け取って本ステップに印を付け、PR-4 の説明に結果を記録する。
 - **完了条件:** Brave のライト・ダーク両テーマで視認・区別できることを利用者が確認済みであること（Chrome は、ツールバーの背景の色が Brave と近いため、2026-12-03 の利用者の判断で確認を省略した）。
 - **確認結果（2026-12-03、利用者の報告）:** Brave のライト・ダーク両テーマのツールバーと拡張機能の管理画面で、公開用（角丸のスクエアの UI Blue 系）と開発用（八角形の Amber 系）を形と色で見分けられた。Chrome は Brave と色が近いため、利用者の判断で確認を省略した。`chrome-headless-shell` は、Chrome for Testing の `chrome-headless-shell-mac-arm64` を `~/tools` に展開した実行ファイル（`~/tools/chrome-headless-shell-mac-arm64/chrome-headless-shell`）を使った実測手順による。
@@ -304,7 +304,7 @@
 
 **推奨タイトル**: `docs(0147): 開発の手順にアイコンの記述を加え ADR-0026 の食い違いを除く`
 
-**レビュー観点**: Chrome と Brave での実機見え方確認の結果 / `development.md` の差分が AC-19・AC-20 の範囲に限られること（AC-23） / `chrome-headless-shell` 取得手順・パス・`make icons` コマンド例と `build-variant.ts`・`Makefile`・実測手順の一致 / ADR-0026 の「食い違い」削除と編集上の訂正記録
+**レビュー観点**: Brave での実機見え方確認の結果（Chrome は 1.4 節の判断で省略） / `development.md` の差分が AC-19・AC-20 の範囲に限られること（AC-23） / `chrome-headless-shell` 取得手順・パス・`make icons` コマンド例と `build-variant.ts`・`Makefile`・実測手順の一致 / ADR-0026 の「食い違い」削除と編集上の訂正記録
 
 **実装モデル要件**: low
 
@@ -324,7 +324,7 @@
 1. **M1（開発ツール完了 — フェーズ 1）:** `chrome-headless-shell` の事前確認を終え、`cmd/iconpng`・`internal/iconpng`・`make icons`・レシピテスト・関連登録と一覧文書がグリーンゲートを通る状態。
 2. **M2（アイコン部品と元の SVG 完了 — フェーズ 2 前半）:** `helpers/contrast.ts`・`build-variant.ts` 拡張・元の SVG 2 つ・`.gitattributes`・`png.ts` とそれらのテストが `make ext-check` を通る状態。
 3. **M3（アイコン生成とビルド・成果物の検査の組み込み完了 — フェーズ 2 後半）:** `make icons` で作った PNG 8 枚と `SHA256SUMS`、`manifest.json`・`build.ts`・`check-dist.ts` と全テストが `make ext-check` を通る状態。
-4. **M4（実機確認と文書更新完了 — フェーズ 3）:** Chrome と Brave での見え方確認が終わり、`development.md` と `ADR-0026` が更新された状態。
+4. **M4（実機確認と文書更新完了 — フェーズ 3）:** Brave での見え方確認（Chrome は 1.4 節の判断で省略）が終わり、`development.md` と `ADR-0026` が更新された状態。
 
 ### 3.2 PR 構成
 
@@ -333,7 +333,7 @@
 | PR-1 | 1-1 / 1-2 / 1-3 / 1-4 | `chrome-headless-shell` 事前確認、`internal/iconpng`・`cmd/iconpng`、`make icons` とテスト、関連ガード・一覧更新 | standard+high-review | hold |
 | PR-2 | 2-1 / 2-2 / 2-3 / 2-4 | `helpers/contrast.ts` 移行、`build-variant.ts` 拡張とテスト、元の SVG 2 ファイル・`.gitattributes`・`iconSvg.test.ts`、`png.ts` とテスト | standard+high-review | auto |
 | PR-3 | 2-5 / 2-6 | `make icons` で生成した PNG 8 枚・`SHA256SUMS`・`iconRecord.test.ts`、`manifest.json`・`build.ts`・`check-dist.ts`・既存テスト更新、ADR-0026 部分更新 | standard+high-review | hold |
-| PR-4 | 3-1 / 3-2 | Chrome と Brave での見え方確認、`development.md` 更新、ADR-0026「食い違い」削除 | low | hold |
+| PR-4 | 3-1 / 3-2 | Brave での見え方確認（Chrome は 1.4 節の判断で省略）、`development.md` 更新、ADR-0026「食い違い」削除 | low | hold |
 
 ## 4. テスト戦略
 
