@@ -519,10 +519,13 @@ Show, in Japanese (requirements AC-17 to AC-21, AC-23):
   be sent from chief: say that the human can type `/fixpr` in the pane), and
   `fetch_failed`, `pr_unreadable`, or `git_failed` (a read failed: show the
   detail again, and report it when it persists); show any other value as given.
-  When the proposal's `problem` is `definition_differs` or `definition_missing`
-  (the `fixpr.md` or `runpr.md` of the PR's head differs from, or cannot be
-  read against, the one on `main`), never suggest typing `/fixpr` in the pane
-  (a branch's `fixpr.md` may lack the guard), and split by what the human finds
+  The `problem` lists every unmet condition, separated by commas. When it
+  includes `definition_differs` or `definition_missing` (the `fixpr.md` or
+  `runpr.md` of the PR's head differs from, or cannot be read against, the one
+  on `main`), whatever else it lists and whatever `undecided_reason` says, never
+  suggest typing `/fixpr` in the pane, even where `head_mismatch` or
+  `base_not_main` above say the human can (a branch's `fixpr.md` may lack the
+  guard), and split by what the human finds
   in the PR's diff: if the PR changes neither file, tell the human to merge
   `main` into the branch (a `definition_missing` that persists after that may
   be an unreadable path: the human checks the path and the git state); if the
@@ -531,7 +534,7 @@ Show, in Japanese (requirements AC-17 to AC-21, AC-23):
   after reading that diff; if the PR deletes either file, neither `/runpr` nor
   `/fixpr` runs, and the human handles the findings. Give `work_tree_dirty`,
   `threads_unreadable`, `no_unresolved_threads`, `not_awaiting_review`,
-  `no_single_pane`, `stopped`, `route_unreadable`, and `pr_not_open` as the
+  `no_single_pane`, `stopped`, `route_unreadable`, `pr_not_open`, and `pr_changed` as the
   condition they name. When `proposal.conversation_lost` is false because the
   pane's transcript could not be read, the pane's conversation may still be
   lost by the `/clear`;

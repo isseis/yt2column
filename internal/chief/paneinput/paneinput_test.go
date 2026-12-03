@@ -4,6 +4,7 @@ package paneinput_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/isseis/yt2column/internal/chief/paneinput"
@@ -342,5 +343,19 @@ func TestRelayKeysFromNumbersOnly(t *testing.T) {
 	}
 	if _, err := (paneinput.RelayKey{}).Key(); !errors.Is(err, paneinput.ErrInvalid) {
 		t.Errorf("zero RelayKey Key error = %v, want ErrInvalid", err)
+	}
+}
+
+// TestRouteKeysAreTheTwelveRows checks the list of route keys the routing
+// table must have a row for: the seven task rows and the five /fixpr rows.
+func TestRouteKeysAreTheTwelveRows(t *testing.T) {
+	want := []paneinput.RouteKey{
+		paneinput.RouteTaskDocuments, paneinput.RouteRunplanHigh, paneinput.RouteRunplanStandardReview,
+		paneinput.RouteRunplanLow, paneinput.RouteRunplanTakeover, paneinput.RouteRunpr, paneinput.RouteMergemain,
+		paneinput.RouteFixprDocuments, paneinput.RouteFixprHigh, paneinput.RouteFixprStandardReview,
+		paneinput.RouteFixprLow, paneinput.RouteFixprOther,
+	}
+	if got := paneinput.RouteKeys(); !slices.Equal(got, want) {
+		t.Errorf("RouteKeys() = %v, want %v", got, want)
 	}
 }

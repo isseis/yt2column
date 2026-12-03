@@ -31,6 +31,7 @@ const (
 	fixprReasonStopped             = nameStopped
 	fixprReasonRouteUnreadable     = conflictReasonRouteUnreadable
 	fixprReasonPRNotOpen           = "pr_not_open"
+	fixprReasonPRChanged           = conflictReasonPRChanged
 )
 
 // fixprClasses are the five decided classes by their names, the form a send

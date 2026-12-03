@@ -798,14 +798,14 @@ PR の `/fixpr` の区分と提案である。
 | 項目 | 型 | 意味 | 定義の使い方 |
 |---|---|---|---|
 | `class` | 文字列 | 区分。`documents`・`high`・`standard+high-review`・`low`・`other`。決められないときは空文字列 | 示す |
-| `value` | `FixprValueOutput`（null あり） | 計画書から読んだ実装モデル要件。計画書の PR の区分のときだけ非 null | 示す |
+| `value` | `FixprValueOutput`（null あり） | 計画書から読んだ実装モデル要件。PR の行を `origin/main` の次の PR マーカーに結び付けられたときだけ非 null（計画書の PR の区分のほか、`value_unreadable`・`value_absent` のその他の PR） | 示す |
 | `other_reason` | 文字列 | 区分が `other` の理由 | 示す |
 | `undecided_reason` | 文字列 | 区分を決められない理由（`fetch_failed`・`pr_unreadable`・`git_failed`・`too_large`・`head_mismatch`・`base_not_main`・`merge_bases`・`several_lines`・`plan_unreadable`）。決めたときは空文字列 | 示す |
 | `unresolved_threads` | 数（null あり） | 未解決のレビュースレッドの数。読めないとき null | 示す |
 | `threads_error` | 文字列 | スレッドを読めなかった理由。無害化してある | 示す |
 | `proposal` | `FixprProposalOutput`（null あり） | `/fixpr` の提案 | 分岐 |
 
-`FixprValueOutput` は `kind`（`canonical`・`old`・`unreadable`・`absent`）、`value`、`written`（計画書に書かれていた文字列。無害化してある）を持つ。`FixprProposalOutput` は `NextOutput` の項目（`request` は常に `fixpr`）に、選ぶ項目の `id`（`send --command fixpr --item` に渡す。不透明な文字列）と、送ると pane の会話が `/clear` で失われるかを示す `conversation_lost` を足したものである。`problem` は、送れない条件の名前（`work_tree_dirty`・`threads_unreadable`・`no_unresolved_threads`・`not_awaiting_review`・`no_single_pane`・`stopped`・`route_unreadable`・`pr_not_open`・`definition_differs`・`definition_missing`、区分を決められないときは `undecided_reason`）である。
+`FixprValueOutput` は `kind`（`canonical`・`old`・`unreadable`・`absent`）、`value`、`written`（計画書に書かれていた文字列。無害化してある）を持つ。`FixprProposalOutput` は `NextOutput` の項目（`request` は常に `fixpr`）に、選ぶ項目の `id`（`send --command fixpr --item` に渡す。不透明な文字列）と、送ると pane の会話が `/clear` で失われるかを示す `conversation_lost` を足したものである。`problem` は、送れない条件の名前（`work_tree_dirty`・`threads_unreadable`・`no_unresolved_threads`・`not_awaiting_review`・`no_single_pane`・`stopped`・`route_unreadable`・`pr_not_open`・`pr_changed`・`definition_differs`・`definition_missing`、区分を決められないときは `undecided_reason`）である。
 
 #### 5.4.21. `DescriptionReasonOutput`
 

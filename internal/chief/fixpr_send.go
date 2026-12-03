@@ -71,14 +71,15 @@ func (m fixprSend) send(ctx context.Context) ActionResult {
 	fresh := readWorkspace(ctx, m.herdr, m.git, m.tasks, ws)
 	fresh.Routing = m.facts.Routing
 	freshRow := classifyWorkspace(ctx, m.git, m.tasks, fresh, m.old, m.oldErr)
+	// The list read just now names the PR's head and base on GitHub. A PR
+	// pushed to, or retargeted, since the view is not the one the proposal
+	// was built for, whatever the local worktree holds.
+	if prMovedSince(reading, freshRow) {
+		return notSent(m.base, NotSentConditions, "a condition of the chosen /fixpr does not hold: "+fixprReasonPRChanged)
+	}
 	// The worktree and its HEAD are read once more, after everything slow, so
 	// a change made while the threads and the panes were read stops the send.
-	if !reading.Head.IsZero() {
-		if out, err := m.deps.Cmds.git(ctx, ws.Worktree, "rev-parse", "HEAD"); err != nil || strings.TrimSpace(string(out)) != reading.Head.String() {
-			reading.workTreeClean = false
-		}
-	}
-	reading.workTreeClean = reading.workTreeClean && workTreeUnchanged(ctx, m.git, m.deps.Cmds, ws.Worktree)
+	reading.workTreeClean = reading.workTreeClean && m.localStateUnchanged(ctx, reading, ws.Worktree)
 	stop, stopErr := m.held.Stopped()
 	panes := readFixprPanes(ctx, m.deps, ws, reading, freshRow, stopErr != nil || stop != nil)
 	proposal := reading.propose(panes)
@@ -108,4 +109,23 @@ func (m fixprSend) send(ctx context.Context) ActionResult {
 	basis := reading.basis()
 	sc := sendContext{deps: m.deps, herdr: m.herdr, writer: writer, held: m.held, ws: ws, fixpr: &basis}
 	return sc.sendCommand(ctx, *proposal.Command, reading.route)
+}
+
+// prMovedSince reports whether the PR's row, read after the proposal's reads,
+// names another head than the one the proposal was built on, or a base other
+// than main. A reading with no head decided has nothing to compare.
+func prMovedSince(reading FixprReading, row Row) bool {
+	return !reading.Head.IsZero() && row.PR != nil && (row.PR.Head != reading.Head || !row.PR.BaseIsMain)
+}
+
+// localStateUnchanged reports whether the worktree's HEAD is still the
+// reading's head and the worktree holds no change, read once more after
+// everything slow. A reading with no head decided has no local state to keep.
+func (m fixprSend) localStateUnchanged(ctx context.Context, reading FixprReading, worktree string) bool {
+	if !reading.Head.IsZero() {
+		if out, err := m.deps.Cmds.git(ctx, worktree, "rev-parse", "HEAD"); err != nil || strings.TrimSpace(string(out)) != reading.Head.String() {
+			return false
+		}
+	}
+	return workTreeUnchanged(ctx, m.git, m.deps.Cmds, worktree)
 }

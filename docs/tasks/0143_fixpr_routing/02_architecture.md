@@ -713,7 +713,7 @@ query($owner: String!, $repo: String!, $n: Int!, $after: String) {
 4.  `fixprroute.Classify` で区分を決め直し、送り先を引く。
 5.  定義の一致と、worktree に変更も変更を隠す index のフラグもないことを確かめ直す（3.6.3）。
 6.  スレッドの状態を読み直す。未解決のスレッドがない、または読めないときは送らない。数が 1 つ以上のまま変わっただけでは止めない。
-7.  workspace の pane と送信の停止を読み直す（AC-14 の条件）。
+7.  workspace の pane と送信の停止を読み直す（AC-14 の条件）。このとき読み直した行の PR の head が確かめた H と同じで、base が `main` のままであることも確かめる。違えば `pr_changed` で送らない（`gh pr view` を読んだ後に PR へ push された、または base が変えられた場合）。
 8.  2〜7 から提案を作り直し、その ID が人の選んだ ID と同じことを確かめる。PR の head のコミット、区分、送り先、送り先の pane、会話が消えるかのどれかが変わっていれば、ID が変わるので送らない。
 9.  Claude Code の送り先では、pane の報告の控えを、作れるときは作る（`keepPaneReport`。控えを作れなくても送る。`/mergemain` と同じ。`internal/chief/request.go:392-394`）。
 10. `sendCommand`（`internal/chief/send.go:409-443`）で送る。Claude Code の pane には `/clear`・`/model`・`/fixpr <PR 番号>` を、モデルが切り替わったことを確かめてから送り、OpenCode の pane にはモデルが合っていることを確かめて `/new`・`/fixpr <PR 番号>` を送る（AC-19・AC-23）。

@@ -8,12 +8,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/isseis/yt2column/internal/chief/paneinput"
 	"github.com/isseis/yt2column/internal/cmdrunner"
 	"github.com/isseis/yt2column/internal/fixprroute"
+	"github.com/isseis/yt2column/internal/planmarker"
 )
 
 // fixprTestRoute returns the route of the row of class in the repository's routing
@@ -480,6 +482,7 @@ func fixprWorld(t *testing.T, resolved ...bool) (*sendWorld, string, string) {
 	head, env := initFixprRepo(t, tree)
 	sw.rec.passGit(tree, env)
 	sw.rec.replyIn(tree, "gh pr view 42 --json "+prViewFields, viewOf(t, "pr-view-867-open.json", func(v map[string]any) { v["headRefOid"] = head }))
+	sw.rec.replyIn(tree, fixprListLine, []byte(strings.ReplaceAll(openPRJSON, prHead, head)))
 	sw.rec.replyIn(sw.chiefTree, "git fetch origin main", nil)
 	sw.rec.replyIn(tree, "git rev-parse HEAD", []byte(head+"\n"))
 	sw.rec.replyIn(sw.chiefTree, "gh "+strings.Join(threadsArgs(prNumber(t, "42"), ""), " "), []byte(threadsAnswer(threadNodes(resolved...), lastPage)))
@@ -525,6 +528,9 @@ func TestDetailFixprReportsWhatItCannotSend(t *testing.T) {
 	}
 }
 
+// fixprListLine is the gh call that lists the task branch's open PR.
+const fixprListLine = "gh pr list --head " + taskBranch + " --state open --json " + prListFields
+
 // sendFixpr sends /fixpr to the workspace at tree with item.
 func sendFixpr(t *testing.T, deps Deps, tree string, item ItemID) SendOutcome {
 	t.Helper()
@@ -548,6 +554,9 @@ func TestSendFixpr(t *testing.T) {
 	deps := sw.finish()
 	d := detailOf(t, deps, tree)
 	item := ItemID(DetailOutcome{Detail: &d}.Output().Fixpr.Proposal.ID)
+	// The pane that made the PR finishes a report after the detail was read;
+	// only the send can keep it, before its first input, which /clear would end.
+	sw.endWithReport(sw.firstPane(), makerReport)
 
 	// An item that is not the one offered sends nothing.
 	if out := sendFixpr(t, deps, tree, itemID("another item")); len(out.Actions) != 1 || out.Actions[0].Outcome != OutcomeNotSent || out.Actions[0].Reason != NotSentNotOffered {
@@ -561,13 +570,15 @@ func TestSendFixpr(t *testing.T) {
 	if len(out.Actions) != 1 || out.Actions[0].Outcome != OutcomeSent || out.Actions[0].Command != "/fixpr 42" || out.Actions[0].Agent != paneinput.AgentClaudeCode {
 		t.Fatalf("send = %+v", out.Actions)
 	}
-	prompts := sw.rec.prompts()
-	if len(prompts) < 1 || prompts[len(prompts)-1] != "w1:p1 /fixpr 42" {
-		t.Errorf("prompts = %v, want the last to be /fixpr 42 to w1:p1", prompts)
+	if prompts := sw.rec.prompts(); !slices.Equal(prompts, []string{"w1:p1 /clear", "w1:p1 /model opus", "w1:p1 /fixpr 42"}) {
+		t.Errorf("prompts = %q, want /clear, /model opus, and /fixpr 42 to w1:p1 in that order", prompts)
 	}
 	records, err := deps.Store.Records(Worktree{path: tree})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if kept, ok, err := records.keptPaneReport(42, head); err != nil || !ok || kept.Source != ReportFromPane.String() {
+		t.Errorf("the pane's report was not kept before the send: %+v, %t, %v", kept, ok, err)
 	}
 	last, err := records.LastSend("w1:p1")
 	if err != nil || last == nil {
@@ -598,6 +609,52 @@ func TestSendFixprStopsOnAConditionThatNoLongerHolds(t *testing.T) {
 		}, NotSentConditions},
 		{"the local HEAD moved", func(sw *sendWorld, tree, _ string) {
 			sw.rec.replyIn(tree, "git rev-parse HEAD", []byte(strings.Repeat("2", 40)+"\n"))
+		}, NotSentConditions},
+		{"the PR was pushed to after the view", func(sw *sendWorld, _, head string) {
+			// The first list is the send's own row; the list the send reads
+			// again after the fetch names a new head, while the local HEAD and
+			// the view still name the old one.
+			reads := 0
+			sw.rec.replyFunc(fixprListLine, func() reply {
+				reads++
+				if reads > 1 {
+					return reply{out: []byte(strings.ReplaceAll(openPRJSON, prHead, strings.Repeat("3", 40)))}
+				}
+				return reply{out: []byte(strings.ReplaceAll(openPRJSON, prHead, head))}
+			})
+		}, NotSentConditions},
+		{"the PR was retargeted after the view", func(sw *sendWorld, _, head string) {
+			reads := 0
+			sw.rec.replyFunc(fixprListLine, func() reply {
+				reads++
+				list := strings.ReplaceAll(openPRJSON, prHead, head)
+				if reads > 1 {
+					list = strings.Replace(list, `"baseRefName":"main"`, `"baseRefName":"feature"`, 1)
+				}
+				return reply{out: []byte(list)}
+			})
+		}, NotSentConditions},
+		{"the worktree got an untracked file while the threads were read", func(sw *sendWorld, _, _ string) {
+			// The first status reading (the proposal's) is clean; the threads
+			// are read next, and the file appears while they are read, so only
+			// the reading after them can see it.
+			changed := false
+			sw.rec.replyFunc("git status --porcelain --untracked-files=all", func() reply {
+				if changed {
+					return reply{out: []byte("?? untracked.txt\n")}
+				}
+				return reply{}
+			})
+			sw.rec.replyFunc("gh "+strings.Join(threadsArgs(prNumber(t, "42"), ""), " "), func() reply {
+				changed = true
+				return reply{out: []byte(threadsAnswer(threadNodes(false), lastPage))}
+			})
+		}, NotSentConditions},
+		{"the pane started working while the threads were read", func(sw *sendWorld, _, _ string) {
+			sw.rec.replyFunc("gh "+strings.Join(threadsArgs(prNumber(t, "42"), ""), " "), func() reply {
+				sw.byPane["w1:p1"].Status = "working"
+				return reply{out: []byte(threadsAnswer(threadNodes(false), lastPage))}
+			})
 		}, NotSentConditions},
 		{"the head moved", func(sw *sendWorld, tree, _ string) {
 			sw.rec.replyIn(tree, "gh pr view 42 --json "+prViewFields, viewOf(t, "pr-view-867-open.json", func(v map[string]any) { v["headRefOid"] = strings.Repeat("1", 40) }))
@@ -703,5 +760,71 @@ func TestDetailFixprIgnoresTitleAndBody(t *testing.T) {
 	d := detailOf(t, sw.finish(), tree)
 	if out := (DetailOutcome{Detail: &d}).Output().Fixpr; out == nil || out.Class != "documents" {
 		t.Errorf("fixpr output = %+v, want the documents class", out)
+	}
+}
+
+// TestFixprPlanValueInOutputAndBasis checks, for each kind of requirement
+// value the plan can hold, what the detail output shows and what the send
+// record keeps of it, and that a plan value never reaches them unsanitized.
+func TestFixprPlanValueInOutputAndBasis(t *testing.T) {
+	t.Parallel()
+	target, err := planmarker.ParseTarget("3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := planmarker.ParseOldValues(repoContext(t))
+	plan := func(field string) planmarker.Reading {
+		return planmarker.ReadRequirement([]byte("### PR-3 作成ポイント: x\n\n"+field+"\n\n- [ ] PR を作成した\n"), target, old)
+	}
+	cases := []struct {
+		name         string
+		reading      planmarker.Reading
+		kind, value  string
+		wantWritten  string
+		other        fixprroute.OtherReason
+		wantOtherOut string
+	}{
+		{"canonical", plan("**実装モデル要件**: high"), fixprValueCanonical, "high", "high", fixprroute.OtherNone, ""},
+		{"old", plan("**実装モデル要件**: sonnet"), fixprValueOld, "low", "sonnet", fixprroute.OtherNone, ""},
+		{"unreadable", plan("**実装モデル要件**: fast\x1b[31m"), fixprValueUnreadable, "", `fast\x1b[31m`, fixprroute.OtherValueUnreadable, "value_unreadable"},
+		{"absent", plan("本文"), fixprValueAbsent, "", "", fixprroute.OtherValueAbsent, "value_absent"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := holdingReading(t)
+			r.Plan = &FixprPlan{Path: "docs/tasks/0001_x/03_implementation_plan.md", Target: "3", Value: c.reading}
+			r.Other = c.other
+			out := fixprOutput(&FixprDetail{Reading: r, Proposal: r.propose(holdingPanes(t))})
+			if out.Value == nil || out.Value.Kind != c.kind || out.Value.Value != c.value {
+				t.Fatalf("value output = %+v, want kind %q value %q", out.Value, c.kind, c.value)
+			}
+			if out.OtherReason != c.wantOtherOut {
+				t.Errorf("other_reason = %q, want %q", out.OtherReason, c.wantOtherOut)
+			}
+			wantWritten := c.wantWritten
+			if c.kind == fixprValueCanonical || c.kind == fixprValueAbsent {
+				wantWritten = ""
+			}
+			if out.Value.Written != wantWritten {
+				t.Errorf("written = %q, want %q", out.Value.Written, wantWritten)
+			}
+			b := r.basis()
+			if b.PlanPath != r.Plan.Path || b.PlanTarget != "3" || b.Value != c.kind || b.Other != c.wantOtherOut {
+				t.Errorf("basis = %+v", b)
+			}
+			if strings.ContainsRune(b.Written, 0x1b) {
+				t.Errorf("the basis kept an escape character: %q", b.Written)
+			}
+		})
+	}
+	// An OtherReason without a plan value (another task's line) still names
+	// its reason in the output and the record.
+	r := holdingReading(t)
+	r.Other = fixprroute.OtherAnotherTask
+	if out := fixprOutput(&FixprDetail{Reading: r, Proposal: r.propose(holdingPanes(t))}); out.OtherReason != "another_task" || out.Value != nil {
+		t.Errorf("another task: %+v", out)
+	}
+	if b := r.basis(); b.Other != "another_task" || b.PlanPath != "" {
+		t.Errorf("another task basis = %+v", b)
 	}
 }

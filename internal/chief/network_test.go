@@ -61,8 +61,9 @@ func TestSnapshotRunsOnlyReadsInTheRightPlaces(t *testing.T) {
 // outside its read-only list), gh reads only PRs and never sees GH_REPO or
 // GH_HOST, both run only in the task worktree or chief's own, and the only
 // writes are prompts to the task workspace's panes. It also checks that the
-// detail reads no pane's screen, and that the reset reads the screen of the
-// pane it empties once, for the check just before its input.
+// detail reads only the screens of the workspace's own panes, once each, and
+// that the reset reads the screen of the pane it empties once, for the check
+// just before its input.
 func TestDetailAndSendRunOnlyReadsInTheRightPlaces(t *testing.T) {
 	t.Setenv("GH_REPO", "other/repo")
 	t.Setenv("GH_HOST", "ghe.example.com")
@@ -283,5 +284,69 @@ func TestRemoveRunsOnlyInTheRightPlaces(t *testing.T) {
 	}
 	if got, want := writesOf(sw.rec), rs.removalWrites(); !slices.Equal(got, want) {
 		t.Errorf("writes %q, want %q", got, want)
+	}
+}
+
+// TestFixprSendRunsOnlyReadsInTheRightPlaces sends /fixpr with the
+// target-redirecting variables set and checks every command: the only gh calls
+// are PR reads and the threads query, none sees GH_REPO or GH_HOST, git runs
+// only in the task worktree or chief's own, the only fetch is `fetch origin
+// main` in chief's own worktree, and the only writes are prompts to the task
+// workspace's panes.
+func TestFixprSendRunsOnlyReadsInTheRightPlaces(t *testing.T) {
+	t.Setenv("GH_REPO", "other/repo")
+	t.Setenv("GH_HOST", "ghe.example.com")
+	t.Setenv("GIT_DIR", "/nonexistent")
+	sw, tree, _ := fixprWorld(t, false)
+	deps := sw.finish()
+	d := detailOf(t, deps, tree)
+	item := ItemID(DetailOutcome{Detail: &d}.Output().Fixpr.Proposal.ID)
+	calls := len(sw.rec.recorded())
+	out := sendFixpr(t, deps, tree, item)
+	if len(out.Actions) != 1 || out.Actions[0].Outcome != OutcomeSent {
+		t.Fatalf("send = %+v; the test reached no send", out.Actions)
+	}
+	sawFetch, sawThreads := false, false
+	for _, c := range sw.rec.recorded()[calls:] {
+		switch c.name {
+		case ghProgram:
+			switch {
+			case isThreadsRead(c.args):
+				sawThreads = true
+				if c.dir != sw.chiefTree {
+					t.Errorf("the threads were read in %q, want chief's own worktree", c.dir)
+				}
+			case len(c.args) >= 2 && c.args[0] == "pr" && slices.Contains([]string{"list", "view"}, c.args[1]):
+			default:
+				t.Errorf("gh ran %v", c.args)
+			}
+			for _, e := range c.env {
+				if name, _, _ := strings.Cut(e, "="); name == "GH_REPO" || name == "GH_HOST" {
+					t.Errorf("%s ran with %s", c.line(), name)
+				}
+			}
+		case gitProgram:
+			for _, e := range c.env {
+				if name, _, _ := strings.Cut(e, "="); name == "GIT_DIR" {
+					t.Errorf("%s ran with GIT_DIR", c.line())
+				}
+			}
+			if c.args[0] == "fetch" {
+				sawFetch = true
+				if c.dir != sw.chiefTree || !slices.Equal(c.args, []string{"fetch", "origin", "main"}) {
+					t.Errorf("%s ran in %q, want only `fetch origin main` in chief's own worktree", c.line(), c.dir)
+				}
+			}
+			if !slices.Contains([]string{sw.chiefTree, tree}, c.dir) {
+				t.Errorf("%s ran in %q", c.line(), c.dir)
+			}
+		case herdrProgram:
+			if isPrompt(c) && !strings.HasPrefix(c.args[2], "w1:") {
+				t.Errorf("a prompt went to %s", c.args[2])
+			}
+		}
+	}
+	if !sawFetch || !sawThreads {
+		t.Errorf("fetch ran = %v, threads read = %v; the send read neither", sawFetch, sawThreads)
 	}
 }
