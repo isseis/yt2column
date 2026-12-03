@@ -16,9 +16,11 @@ name instead of copying them. A calling command invokes a section by naming the
 file and the section's heading, as in `_lib/simple-process.md`, "Resuming a
 stopped run".
 
-**Steps of other commands this file uses.** "Writing the three documents" and
+**Steps of other commands and shared procedures this file uses.** "Writing the three documents" and
 "Reviewing the three documents" use steps of `mkreq.md`, `mkarch.md`,
-`mkplan.md`, and `mkplan2.md`, "When an excluded decision appears" uses
+`mkplan.md`, and `_lib/pr-boundaries.md` ("Designing the PR boundaries",
+"Writing the PR structure of a single-phase plan", and "Reviewing the PR
+boundaries"), "When an excluded decision appears" uses
 `runplan.md` step 5 ("Implement the selected phase group"), `fixpr.md` Phase 2
 ("Triage"), and `runpr.md` steps 3 and 4, and "Returning to the full process"
 is run from the return steps of `runpr.md` step 4 ("Confirm, record, and
@@ -157,13 +159,14 @@ open, changes no ADR's decision, and builds no new mechanism.
    "Create `02_architecture.md`"); then `03_implementation_plan.md`
    (`mkplan.md` steps 6 and 7, "Create `03_implementation_plan.md`" and "Apply
    test helper planning rules"). When the plan has two or more `### フェーズ`
-   headers, design its PR boundaries by `mkplan2.md` steps 4 to 8 ("Analyse
-   the implementation steps and design PR groupings" to "Update §6"), as
-   `mkplan.md` step 8.5 ("Design the PR boundaries") does; with one phase there
-   are no PR markers, and the plan gets the `PR 構成` subsection with the three
-   lines of the implementation model requirement, its reason, and the
-   auto-send field, as `mkplan.md` step 8.5 says. Do not run `mkplan2.md` step 9 (the PR boundary review):
-   its checklist goes to "Reviewing the three documents" below.
+   headers, design its PR boundaries by `_lib/pr-boundaries.md`, "Designing the
+   PR boundaries", as `mkplan.md` step 8.5 ("Design the PR boundaries") does;
+   with one phase there are no PR markers, and the plan gets the `PR 構成`
+   subsection with the three lines of the implementation model requirement, its
+   reason, and the auto-send field, as `_lib/pr-boundaries.md`, "Writing the PR
+   structure of a single-phase plan", says. Do not run `_lib/pr-boundaries.md`,
+   "Reviewing the PR boundaries": its checklist goes to "Reviewing the three
+   documents" below.
    Commit each document by itself, with the subject its step gives
    (`mkreq.md` step 6, `mkarch.md` step 7.5, `mkplan.md` step 7.5). Before
    each commit, make the ADR changes of that document's decisions (the work
@@ -203,7 +206,7 @@ in single-reviewer mode:
   `mkarch.md` step 8 (the critical-review procedure in panel mode); for
   `03_implementation_plan.md`, the three checklists of `mkplan.md` step 8 (the
   critical-review procedure) and, when the plan has PR markers, the PR
-  boundary review checklist of `mkplan2.md` step 9. Tell the reviewer to read
+  boundary review checklist of `_lib/pr-boundaries.md`, "Reviewing the PR boundaries". Tell the reviewer to read
   these items as follows:
   - "`01_requirements.md` is `approved`" and "`02_architecture.md` is
     `approved`" mean that the three documents are all `draft` and the process
@@ -220,9 +223,10 @@ or when the human overrode an exclusion judgment (in the first round, or by
 going on in "When an excluded decision appears"). Then, instead
 of the single review above, give each document the review of its own command:
 `mkreq.md` step 7 for `01_requirements.md`, `mkarch.md` step 8 (panel mode)
-for `02_architecture.md`, and `mkplan.md` step 8 and `mkplan2.md` step 9 for
-`03_implementation_plan.md` (`mkplan2.md` step 9 only when the plan has PR
-markers), with the same reading of the items.
+for `02_architecture.md`, and `mkplan.md` step 8 and `_lib/pr-boundaries.md`,
+"Reviewing the PR boundaries", for `03_implementation_plan.md` ("Reviewing the
+PR boundaries" only when the plan has PR markers), with the same reading of
+the items.
 
 Then run `japrose` on the three documents and on each ADR of the ADR changes,
 after the Critical and Major issues of the review are resolved; as a sub-step

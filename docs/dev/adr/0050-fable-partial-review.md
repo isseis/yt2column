@@ -40,10 +40,9 @@ PR を開く前に、ハーネスごとに `_context.md` が定めるクロス�
 
 ### 1. PR を開く前に、1 つの PR につき 1 回行う（PR を作成した後は決定 8）
 
--   **選んだもの：** タスクの PR を開くコマンド（`/mkreq`・`/mkarch`・`/mkplan`・`/runplan`）は、PR を開く前に、クロスチェックの部分レビューを行う。`/runplan` ではローカルの CLI レビューと並列に行う。タスク文書の PR（`/mkreq`・`/mkarch`・`/mkplan`。廃止まで残る `/mkplan2` を含む）ではローカルの CLI レビューを走らせないので（[ADR-0013](0013-review-setup.md) の決定 3）、部分レビューだけを行う。
+-   **選んだもの：** タスクの PR を開くコマンド（`/mkreq`・`/mkarch`・`/mkplan`・`/runplan`）は、PR を開く前に、クロスチェックの部分レビューを行う。`/runplan` ではローカルの CLI レビューと並列に行う。タスク文書の PR（`/mkreq`・`/mkarch`・`/mkplan`）ではローカルの CLI レビューを走らせないので（[ADR-0013](0013-review-setup.md) の決定 3）、部分レビューだけを行う。
 -   **理由：** PR を開く前に直せば、人のレビューは直した後の PR から始まるためである。PR を開いたときの PR レビューはない（[ADR-0013](0013-review-setup.md)）。この理由は [0118 要件定義書](../../tasks/0118_codex_removal/01_requirements.md) で改めたもので、それまでは Codex の最初の PR レビューが修正を見ることを理由にしていた。
 -   **回数：** `/runplan` でも phase group ごとではなく、PR につき 1 回とする。費用が phase group の数だけ増えるためである。
--   **食い違い:** 今のコマンドの定義（`_lib/cross-check-review.md` の「The PR kind」の表、`/crosscheck` の引数、`_lib/task-pr-handoff.md`、`runpr.md`）と `CLAUDE.md` は、廃止を決めた `/mkplan2`（[ADR-0059](0059-pr-boundary-design-in-plan-writing.md)）を、まだ PR の種類の 1 つとして扱う。決定に合わせるのは https://github.com/isseis/yt2column/issues/1284 である。
 -   **食い違い（タスク文書の PR）:** 今のコマンドの定義（`_lib/task-pr-handoff.md` の Part B step 1、`_lib/local-cli-review.md`、`_lib/cross-check-review.md`、`_lib/simple-process.md`）と `CLAUDE.md` は、タスク文書の PR でも部分レビューをローカルの CLI レビューと並列に走らせ、指摘をまとめてトリアージする。決定に合わせるのは https://github.com/isseis/yt2column/issues/1288 である。
 
 ### 2. 見る箇所を 4 つの基準に絞る

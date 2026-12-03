@@ -5,7 +5,7 @@ description: "Internal: shared branch setup and PR handoff for the commands that
 # Shared pattern: task branch and PR handoff
 
 The commands that produce a task PR — the task-document commands `mkreq.md`,
-`mkarch.md`, `mkplan.md`, and `mkplan2.md`, and `runplan.md` at a PR
+`mkarch.md`, and `mkplan.md`, and `runplan.md` at a PR
 checkpoint — each work on their own feature branch and end by opening the PR
 and handing it to the human reviewer. This file defines those two parts once. A
 calling command invokes them by saying "follow `_lib/task-pr-handoff.md`,
@@ -53,8 +53,8 @@ next command after the merge and never runs it (`runpr.md` steps 2, 4, and 5).
 - **CROSS_CHECK** — the `COMMAND`, `TASK_DIR`, and `SELF_REJECTED` passed to
   `_lib/cross-check-review.md` (Part B steps 1, 1.5, and 2.6), whose "The PR
   kind" table turns COMMAND into the side, the role, and KIND: for a
-  task-document command, COMMAND = its own name (`mkreq`, `mkarch`,
-  `mkplan`, or `mkplan2`), TASK_DIR, and SELF_REJECTED = the findings the
+  task-document command, COMMAND = its own name (`mkreq`, `mkarch`, or
+  `mkplan`), TASK_DIR, and SELF_REJECTED = the findings the
   calling command's self-review (and, in the simple process, its review of
   the three documents) rejected in this session, each as its location and
   your own summary (`_lib/cross-check-review.md`, "Inputs and outputs"); for
@@ -100,7 +100,7 @@ lands on, not from a stale checkout.
      `git merge --ff-only origin/main`; or
    - the calling command is `runplan.md`, the branch has commits beyond
      `origin/main`, none of them a task-document command's commit (a subject
-     starting `docs(<task-id>): draft` or a PR-boundary commit of `mkplan2.md`),
+     starting `docs(<task-id>): draft`),
      and it has no PR yet (`gh pr view <branch>` finds none): the PR group in
      progress, continued with its next phase group; or
    - the calling command is `mkreq.md`, continuing a stopped simple-process

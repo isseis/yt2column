@@ -255,20 +255,19 @@ prohibitions of this file and `AGENTS.md`, and copies no procedure.
 - `/mkreq <issue> [task]` - Create `01_requirements.md` from a GitHub issue and open its PR, after asking whether the task takes the full process or the simple process; in the simple process it also writes `02_architecture.md` and `03_implementation_plan.md` and opens one PR for the three documents
 - `/mkarch <task>` - Create `02_architecture.md` (requires approved requirements) and open its PR; it stops without writing for a task that takes the simple process, whose documents `/mkreq` writes
 - `/mkplan <task>` - Create `03_implementation_plan.md` with its PR boundaries (requires approved architecture) and open its PR; it stops without writing for a task that takes the simple process, whose documents `/mkreq` writes
-- `/mkplan2 <task>` - Embed PR boundaries into an approved plan that lacks them (plans written before `/mkplan` did it) and open its PR
 - `/runplan <task>` - Implement the phase groups of an approved plan up to the next PR checkpoint, then open the PR
 - `/runpr [PR | branch | task]` - Drive a PR through CI and its review threads, record its bookkeeping (a document's approval, a plan checkpoint), merge it, and show the next command, which it does not run; it requests a PR review (CodeRabbit or Sourcery AI) only when the user chooses it in the merge question; for a standalone change it also creates the PR
 - `/weakreview [range | PR] [--no-fix | --fix]` - High-model review of a commit range: a correctness review and a weak-model failure review run on the harness's high-role model in one pass; by default it fixes the Critical and Major findings and commits the fixes on the current branch without pushing, and `--no-fix` only reports
 - `/fixpr [PR]` - Resolve unresolved PR review threads. Run directly (not from `/runpr`), it first checks the interaction limits and the mentions by other accounts as `/runpr` does and stops on the same results, then shows the PR's routing class and the recommended agent and model without stopping
 - `/mergepr [PR]` - Squash-merge a PR with a generated commit message and clean up its branch
-- `/crosscheck <command> <task>` - Run the cross-check partial review alone on the current task branch, for the PR kind `<command>` names (`mkreq`, `mkarch`, `mkplan`, `mkplan2`, `runplan`): the decision tool built from origin/main decides whether it is needed and over which range, and the run triages, fixes, has the local CLI review see the fixes, and commits the record without pushing. It is how a branch Antigravity left at the handoff gets its heavy-role review
+- `/crosscheck <command> <task>` - Run the cross-check partial review alone on the current task branch, for the PR kind `<command>` names (`mkreq`, `mkarch`, `mkplan`, `runplan`): the decision tool built from origin/main decides whether it is needed and over which range, and the run triages, fixes, has the local CLI review see the fixes, and commits the record without pushing. It is how a branch Antigravity left at the handoff gets its heavy-role review
 - `/mergemain <PR>` - Merge `origin/main` into a PR's branch through `mergepr`, resolve allowed conflicts (`.md` files and protocol-number declarations), apply take-in rules, run checks, and push to the PR's head branch (or restore and report on stop)
 - `/japrose <file>` - Japanese prose-quality pass
 - `/mktrans README.md` - Carry `README.md` changes into `README.en.md` (the only translation pair)
 - `/chief [once]` - Show the task workspaces in Herdr, ask the human about what waits on them, and keep watching, sending the next command after a merge by itself; `once` shows and asks once without watching. It also starts a new task from an issue the human names, making its worktree and workspace and sending `/mkreq`, and removes a finished task's workspace that it made, after the human confirms. It also finds an open PR in a merge conflict and sends `/mergemain` to its workspace by itself when every condition holds, or when the human chooses it; the human decides the merge afterwards. Run it in a Claude Code pane of its own Herdr workspace ([chief_guide.md](docs/dev/guides/chief_guide.md))
 
 Each task PR is handled by two commands. The command that produces it —
-`/mkreq`, `/mkarch`, `/mkplan`, `/mkplan2`, or `/runplan` — works on its own
+`/mkreq`, `/mkarch`, `/mkplan`, or `/runplan` — works on its own
 feature branch, reviews its work (subagent review, `japrose` for documents,
 the local CodeRabbit CLI review),
 opens the PR, pings the reviewer, and stops. Before it opens the PR, it also
@@ -279,12 +278,17 @@ asking), in parallel with the local CLI review, whose triage takes its
 findings; `/runplan` runs it once per PR, with the last phase group before
 the PR, and its checkpoint reviews the commits a valid record does not
 cover. `/mkreq` and `/mkarch` use the heavy role (`cross-check`, Fable),
-and `/mkplan`, `/mkplan2`, and `/runplan` the light role
+and `/mkplan` and `/runplan` the light role
 (`cross-check-light`, Opus at effort `high` on Claude Code); a PR of the
 heavy role counts only a heavy-role run record (a not-run record counts at either side). When that model cannot run, the command records `not run` and goes on.
 Antigravity cannot launch the heavy role: its `/mkreq` and `/mkarch` stop
 before the push (the handoff), the user runs `/crosscheck` in Claude Code on
 the same branch, and the same command run again opens the PR.
+The path that adds PR boundaries to an approved plan is the exception:
+[pr-boundaries.md](.claude/commands/_lib/pr-boundaries.md), "Adding PR
+boundaries to an approved plan", runs the PR-boundary subagent review and
+opens its PR through the `/runpr` creation path, where the local CLI review
+runs; only the pre-PR cross-check does not run.
 `/mkreq`,
 `/mkarch`, and `/mkplan` first ask the human about the decisions their input
 leaves open; `/runplan` asks when implementation meets a decision change.

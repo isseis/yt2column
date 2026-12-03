@@ -75,7 +75,7 @@ preceded by the deferred question when deferred review threads are left. This
 command shows the next command (NEXT) when there is one, and never runs it.
 
 This is the second half of a task PR. The command that opened it (`mkreq`,
-`mkarch`, `mkplan`, `mkplan2`, or `runplan`; `_lib/task-pr-handoff.md`)
+`mkarch`, `mkplan`, or `runplan`; `_lib/task-pr-handoff.md`)
 reviewed it locally and handed it to the human reviewer, who runs this command
 after reviewing it. It also drives a standalone change committed on the current
 branch without a task (a code change, a development-environment file), and

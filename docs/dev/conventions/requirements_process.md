@@ -86,7 +86,7 @@ LLM creates 01_requirements.md from an issue with /mkreq (status: draft)
       → Proceed to writing implementation code with /runplan
 ```
 
-Each document goes through its own PR: `/mkreq`, `/mkarch`, or `/mkplan` (which also designs the PR boundaries) opens it and pings the reviewer; `/mkplan2`, which adds PR boundaries to an older approved plan, returns the plan to `draft` and opens a PR the same way. After reviewing it, the reviewer runs `/runpr`, which asks the merge question: approve the document and merge, with the next command shown. On that answer it commits the approval and merges; it never runs the next command (`.claude/commands/runpr.md`, steps 4 and 5).
+Each document goes through its own PR: `/mkreq`, `/mkarch`, or `/mkplan` (which also designs the PR boundaries) opens it and pings the reviewer; when PR boundaries are added to an approved plan without them, `.claude/commands/_lib/pr-boundaries.md`, "Adding PR boundaries to an approved plan", returns the plan to `draft` and `/runpr` opens its PR. After reviewing it, the reviewer runs `/runpr`, which asks the merge question: approve the document and merge, with the next command shown. On that answer it commits the approval and merges; it never runs the next command (`.claude/commands/runpr.md`, steps 4 and 5).
 
 The flow above is the **full process**. `/mkreq` asks each time it writes a
 `01_requirements.md` whether the task takes the full process or the **simple
@@ -288,7 +288,7 @@ and the PR-number fill-in of `/runpr` follow this definition.
   that added it; the migrated item and the copied approval line below are the
   only two exceptions. A line written after its PR exists (by `/fixpr` or
   `/runpr`) writes the number. A line written before its PR exists (for example
-  by `/runplan`, `/mkarch`, `/mkplan2`, or a manual withdrawal) writes the
+  by `/runplan`, `/mkarch`, `.claude/commands/_lib/pr-boundaries.md` ("Adding PR boundaries to an approved plan"), or a manual withdrawal) writes the
   not-yet-filled marker `#未記入` in place of `#<PR 番号>`. `/runpr`'s PRE_MERGE
   replaces the marker in each change-history line the PR adds, to a new or an
   existing task document, and only in those (`.claude/commands/runpr.md`,

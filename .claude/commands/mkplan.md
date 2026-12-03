@@ -52,7 +52,7 @@ Work in the following order.
 
 3. Verify that implementation planning is allowed.
 - Check the document status in `01_requirements.md` and `02_architecture.md`.
-- If `03_implementation_plan.md` already exists, stop and report: revising it goes through its PR (`/fixpr`, `/runpr`), and adding PR boundaries to an older plan is `/mkplan2`.
+- If `03_implementation_plan.md` already exists, stop and report: revising it goes through its PR (`/fixpr`, `/runpr`), and adding PR boundaries to an approved plan without them follows `_lib/pr-boundaries.md`, "Adding PR boundaries to an approved plan".
 - If either status is not `approved`, do not create `03_implementation_plan.md`.
 - In that case, stop and report that implementation planning cannot begin until both `01_requirements.md` and `02_architecture.md` are `approved`, naming which one is not.
 
@@ -182,7 +182,7 @@ Work in the following order.
 - [ ] The plan contains no counterfactual claims about unwritten code ("this row fails if the implementation is reverted to X", "this is the only thing that guarantees Y"). Such obligations appear as implementer tasks instead.
 - [ ] Statements about existing behavior (reachability, uniqueness, equivalence of two constructions) cite `file:line` and the commit they were verified against.
 - [ ] Every decision in the document that is major by the criterion in `CLAUDE.md`, "Design decisions (ADR)", has its ADR judgement recorded and is in this PR's ADR changes, and the `## 決定` section of each such ADR matches the document's current decision.
-- [ ] A plan with one `### フェーズ` header (this item applies only once step 8.5 has written the subsection: at step 8, before it exists, mark it N/A — N/A is not a finding; step 8.5 and `_lib/simple-process.md`, "Reviewing the three documents", apply it to the written plan) has exactly one `PR 構成` subsection under §3, ending with the three lines `**実装モデル要件**: <value>`, `**判定理由**: <one line>`, and `**自動送信**: <value>`, where the first value is one of `high`, `standard+high-review`, or `low` and the `判定理由` is written as `mkplan2.md` step 4, "Model requirement", says, and the last value is `auto` or `hold`, decided as its "Auto-send" says. A plan with two or more phases is checked by `mkplan2.md` step 9's checklist instead.
+- [ ] A plan with one `### フェーズ` header (this item applies only once step 8.5 has written the subsection: at step 8, before it exists, mark it N/A — N/A is not a finding; step 8.5 and `_lib/simple-process.md`, "Reviewing the three documents", apply it to the written plan) has exactly one `PR 構成` subsection under §3, ending with the three lines `**実装モデル要件**: <value>`, `**判定理由**: <one line>`, and `**自動送信**: <value>`, where the first value is one of `high`, `standard+high-review`, or `low` and the `判定理由` is written as `_lib/pr-boundaries.md`, "Designing the PR boundaries", step 1, "Model requirement", says, and the last value is `auto` or `hold`, decided as its "Auto-send" says. A plan with two or more phases is checked by `_lib/pr-boundaries.md`, "Reviewing the PR boundaries", "PR boundary review checklist" instead.
 
 **Conditional checks (apply each only when its trigger matches; mark N/A otherwise — N/A is not a finding):**
 - [ ] Integration tests touch external/long-lived state (containers, DBs, mailboxes, queues, files outside `t.TempDir`) → rerun isolation is planned: identifiers unique per run (not just per test name), and tests locate their own artifacts by a stable marker instead of assuming result length/ordering. When a unique identifier is length-limited (e.g. a 32-char mailbox name), the stable prefix is truncated first and the uniqueness suffix appended afterward, so truncation never drops the suffix.
@@ -206,21 +206,10 @@ Work in the following order.
 
 8.5. Design the PR boundaries, so the reviewer reviews the plan and its PR split
    in one PR. If the plan has two or more `### フェーズ` headers, follow
-   `.claude/commands/mkplan2.md` steps 4, 5, 6, 7, 8, and 9 on this draft plan
-   (its other steps — the approval check, branch, status, commit, japrose, and
-   PR steps — do not apply). With one
-   phase, there are no PR markers: `/runplan` opens the single PR when the
-   phase is done. Write one `### 3.2 PR 構成` subsection inside the `## 3.`
-   chapter (no other place: `/runplan` reads the value only from there) instead: it says
-   the work is one PR, and it ends with the three lines `**実装モデル要件**: <value>`,
-   `**判定理由**: <one line>`, and `**自動送信**: <value>`, each starting in the
-   first column, in this order, with a blank line between each two. `/runplan`
-   and `/runpr` read the model requirement, and the `chief` tool reads both values,
-   from the subsection whose heading text, without its number, is `PR 構成`. Decide the first value and write the
-   `判定理由` as `mkplan2.md` step 4, "Model requirement", says, and the last
-   value as its "Auto-send" says, applied to the
-   steps of the single phase. If the plan already has a `PR 構成` subsection, update
-   it instead; the plan never has two. Step 8 ran before this subsection existed, so check
+   `.claude/commands/_lib/pr-boundaries.md`, "Designing the PR boundaries" and
+   "Reviewing the PR boundaries", on this draft plan. With one phase, follow
+   `.claude/commands/_lib/pr-boundaries.md`, "Writing the PR structure of a
+   single-phase plan". Step 8 ran before this subsection existed, so check
    the written subsection yourself against the single-phase item of step 8's
    Technical correctness checklist and fix it before step 9.
 
