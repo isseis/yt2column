@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-12-02 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-04 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -392,3 +392,7 @@ staff の道具は、依頼ごとに依頼の記録を残す。依頼の結果�
 -   **runpr のワークフロー（runpr workflow）:** runpr の手順と fixpr の手順からなるワークフロー（F-002）。
 -   **staff の `/runpr`（staff `/runpr`）:** staff が runpr の手順で送る `/runpr`。`fixpr.md` を走らせず、未解決のスレッドがあれば止まる（F-004）。0143 の「`/runpr` から呼ばれたことの宣言」（`fixpr.md` が呼び出し元を知るもの）とは別のものである。どう区別して送るかは設計で決める。
 -   **staff 稼働中（staff active）:** workspace で staff がワークフローを進めている状態（AC-02）。この間、chief はその workspace に何も送らない（F-008）。
+
+## 変更履歴
+
+- 2026-12-04 承認（isseis、#1285）
