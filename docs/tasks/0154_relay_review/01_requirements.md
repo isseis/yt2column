@@ -79,7 +79,7 @@
 -   **重大度:** 重大度は、データの喪失や誤った合格のような具体的な影響で定義し直す。最後の重大度は、結果の段の判定で決める。Critical と判定された 6 件のうち、実際に Critical だったものは 0 件だった。指摘を並べる順と、`_lib/triage-pattern.md` の重大度は残し、レビュアーが付けた値は参考にとどめる。人が推奨のとおり選んだ。ADR: [ADR-0060](../../dev/adr/0060-relay-review.md) の決定 6（本 PR）。
 -   **PR 本文の節:** 同じ PR で 2 回以上取り込んだとき、PR 本文の節は 1 つにし、その中に走らせるごとの小見出しを置く。同じプロンプトの識別子で取り込みをやり直したときは、その小見出しを置き換える。issue は「ある節は置き換え、重ねない」とした。ただ、Gemini の後に Opus でも走らせると、節ごと置き換えては前の記録が消える。小見出しにすれば、重ならず、前の記録も残る。人が推奨のとおり選んだ。ADR: [ADR-0060](../../dev/adr/0060-relay-review.md) の決定 7（本 PR）。
 -   **新しい ADR:** ADR を新しく作る（ADR-0060）。開発の進め方の方針で、後のタスクとレビューの手順を縛るので、主要な決定である。[ADR-0013](../../dev/adr/0013-review-setup.md) の主題は、PR レビュー（CodeRabbit と Sourcery AI）とローカルの CLI レビューの体制である。このレビューには、受け渡しの契約、自己申告のモデル、同じ系統の扱いなど、独自の論点がある。人が推奨のとおり選んだ。
--   **ネットワークの操作の承認:** コマンドを走らせることで、その PR に限って、名前を挙げた操作だけを承認する（AC-33）。`gh pr view` で PR を読むこと、`git fetch origin` と PR の head のブランチの `git ls-remote`、PR の head のブランチへの force でない `git push`、その PR の本文の節の書き換えである。PR のタイトル・base・状態の変更、コメント、レビューのスレッドへの書き込み、マージ、PR レビューの依頼は承認しない。issue の流れ（直してコミットし push する、PR 本文に節を書く）は push と PR 本文の書き換えを要し、`CLAUDE.md` の「Tool Execution Safety」はネットワークに触れる操作を利用者の承認なしに走らせないとする。その例外を、`/mergemain` と同じく、コマンドを呼ぶことによる、その PR に限った、操作の名前を挙げた承認として定める。別のリポジトリ（フォーク）の PR では、push の先が他人のリポジトリになるので止まる。はじめは issue の流れから導いて人に問うていなかったが、クロスチェックの部分レビューの指摘を受けて人に問い、人が推奨のとおり選んだ。ADR: [ADR-0060](../../dev/adr/0060-relay-review.md) の決定 8（本 PR）。
+-   **ネットワークの操作の承認:** コマンドを走らせることで、その PR に限って、名前を挙げた操作だけを承認する（AC-33）。`gh pr view` で PR を読むこと、`git fetch origin` と PR の head のブランチの `git ls-remote`、PR の head のブランチへの force でない `git push`、その PR の本文の節の書き換え（承認済みの文書を訂正したときの訂正の段落を足すことを含む）である。PR のタイトル・base・状態の変更、コメント、レビューのスレッドへの書き込み、マージ、PR レビューの依頼は承認しない。issue の流れ（直してコミットし push する、PR 本文に節を書く）は push と PR 本文の書き換えを要し、`CLAUDE.md` の「Tool Execution Safety」はネットワークに触れる操作を利用者の承認なしに走らせないとする。その例外を、`/mergemain` と同じく、コマンドを呼ぶことによる、その PR に限った、操作の名前を挙げた承認として定める。別のリポジトリ（フォーク）の PR では、push の先が他人のリポジトリになるので止まる。はじめは issue の流れから導いて人に問うていなかったが、クロスチェックの部分レビューの指摘を受けて人に問い、人が推奨のとおり選んだ。ADR: [ADR-0060](../../dev/adr/0060-relay-review.md) の決定 8（本 PR）。
 -   **書き込みの道:** 修正のコミットと push と PR 本文の書き換えは、Go の守りの道具を通す（AC-39）。`fixprguard` の今の契約は、このコマンドの書き込みに合わない（`finish` は件名が決まっていて本文は訂正の行だけ、`edit-pr` はタイトルも書き換える、`append-pr` は足すだけで小見出しを置き換えられない。`docs/dev/guides/fixprguard_guide.md:168-170`、`docs/dev/guides/fixprguard_guide.md:242-256`）。素の `git` と `gh` で書くと、PR の説明の書き換えを守りの道具に通すとする [ADR-0015](../../dev/adr/0015-untrusted-review-threads.md) から外れる。`fixprguard` を広げるか、新しい道具を作るかは設計で決める（design_handoff.md の H-04）。Gemini のレビューの指摘を受けて人に問い、人が推奨のとおり選んだ。ADR: [ADR-0060](../../dev/adr/0060-relay-review.md) の決定 9（本 PR）。
 -   **プロンプトの段の値の渡し方:** プロンプトの段は、プロンプトのファイルの要約値を含む識別子を示し、利用者が結果の段に `/relayreview <PR> take <識別子>` として渡す（AC-09、AC-14、AC-15）。結果の段は、別のセッションやハーネスで走りうる。プロンプトの段は GitHub に書かないので、基準をローカルの状態のファイルから読み戻すしかなくなり、[ADR-0014](../../dev/adr/0014-deterministic-checks-in-go.md) と `docs/dev/conventions/dev_tools.md` の「Rule 2」に反する。基準を引数で渡せば、この規則に合う。Gemini のレビューの指摘を受けて人に問い、人が推奨のとおり選んだ。ADR: [ADR-0060](../../dev/adr/0060-relay-review.md) の決定 1（本 PR）。
 
@@ -100,7 +100,7 @@
 
 -   プロンプトの段（`/relayreview <PR>`、F-001）。
 -   同じ系統どうしの扱い（F-002）。
--   結果の段（`/relayreview <PR> take`）の受け渡しの契約と、結果のファイルの検査（F-003）。
+-   結果の段（`/relayreview <PR> take <識別子>`）の受け渡しの契約と、結果のファイルの検査（F-003）。
 -   指摘の判定と修正（F-004）。
 -   PR 本文の記録と、ほかのレビューの判定との関係（F-005）。
 -   入口、承認、文書の更新（F-006）。
@@ -162,7 +162,6 @@
     -   結果の段を走らせるコマンド（`/relayreview <PR> take <識別子>`）。識別子は、プロンプトの識別子と、プロンプトのファイルの要約値を含む。形は設計で決める（design_handoff.md の H-02）。
     -   レビュアーに渡す一文（プロンプトのファイルを読んで従うこと）。
     -   レビュアーは、この作業ツリーで、`HEAD` がプロンプトの head のまま走らせること。
-    -   走らせた後に打つ `/relayreview <PR> take`。
 
 #### F-002: 同じ系統どうしの扱い
 
@@ -184,7 +183,7 @@
 
 #### F-003: 結果の段の受け渡しの契約
 
-`/relayreview <PR> take` は、結果のファイルを信頼しない入力として読む。
+`/relayreview <PR> take <識別子>` は、結果のファイルを信頼しない入力として読む。
 
 **Acceptance Criteria**:
 
@@ -255,7 +254,7 @@
 **Acceptance Criteria**:
 
 -   **AC-32**: `.claude/commands/relayreview.md` があり、2 つの段の手順の正本である。Claude Code、Antigravity、OpenCode のどれで走っても同じ手順で、ハーネスに固有の操作は `_lib/harness.md` の抽象操作で書く。上位モデルの役割や、モデルを固定したワーカーを必要としない。Antigravity の入口 `.agents/skills/relayreview/SKILL.md` があり、ほかの入口（`.agents/skills/crosscheck/SKILL.md` など）と同じ形で、手順を写さずに正本を指す。
--   **AC-33**: コマンドの定義は、走らせることで承認されるネットワークの操作を、その PR に限って挙げる。承認するのは、`gh pr view` で PR を読むこと、`git fetch origin` と PR の head のブランチの `git ls-remote`、PR の head のブランチへの force でない `git push`、その PR の本文の節の書き換えだけである。PR のタイトル・base・状態の変更、コメント、レビューのスレッドへの書き込み、マージ、PR レビューの依頼は承認しない。ほかのネットワークの操作は、利用者に問うてから行う。ローカルの CLI レビュー（`coderabbit review`）には、`CLAUDE.md` がすでに常の承認を与えている。承認は `CLAUDE.md` の「Tool Execution Safety」に書き加える。
+-   **AC-33**: コマンドの定義は、走らせることで承認されるネットワークの操作を、その PR に限って挙げる。承認するのは、`gh pr view` で PR を読むこと、`git fetch origin` と PR の head のブランチの `git ls-remote`、PR の head のブランチへの force でない `git push`、その PR の本文の節の書き換えと、AC-26 の訂正の段落を足すことだけである。PR のタイトル・base・状態の変更、コメント、レビューのスレッドへの書き込み、マージ、PR レビューの依頼は承認しない。ほかのネットワークの操作は、利用者に問うてから行う。ローカルの CLI レビュー（`coderabbit review`）には、`CLAUDE.md` がすでに常の承認を与えている。承認は `CLAUDE.md` の「Tool Execution Safety」に書き加える。
 -   **AC-34**: `CLAUDE.md` の「Claude Commands」の一覧に `/relayreview` がある。
 -   **AC-35**: `docs/dev/guides/review_system.md` は、このレビューを加えたことで正しくなくなる全体像の水準の事実（ガイドの「本書を最新に保つ決まり」）をすべて直す。少なくとも、冒頭の「扱わないもの」から試行中の手順を外し、1 章の図、2 章の表、3 章の役割分担、4 章の記録（記録の行を書かないこと）、5 章の正本と ADR の一覧にこのレビューを加える。系統は利用者が選ぶものとし、消費する利用枠は、レビュアーのハーネスの利用枠と、2 つの段を走らせるハーネスの利用枠とする。
 -   **AC-36**: `docs/dev/adr/` に ADR-0060 があり、索引 `docs/dev/adr/README.md` に行がある。
@@ -307,7 +306,7 @@
 
 -   **受け渡しのレビュー（relay review）:** 作成者とは別のエージェントが、ファイルの受け渡しで行う追加の PR レビュー。`/relayreview` が扱う。
 -   **プロンプトの段（prompt stage）:** `/relayreview <PR>`。
--   **結果の段（take stage）:** `/relayreview <PR> take`。`/mergemain` の「取り込みの道具」と区別するため、「取り込みの段」とは呼ばない。
+-   **結果の段（take stage）:** `/relayreview <PR> take <識別子>`。`/mergemain` の「取り込みの道具」と区別するため、「取り込みの段」とは呼ばない。
 -   **プロンプトのファイル（prompt file）・結果のファイル（result file）:** `build/` の下に置く、受け渡しの 2 つのファイル。
 -   **先頭の宣言（header）:** 結果のファイルの先頭の、レビュアーのモデル・系統・見た範囲・プロンプトの識別子。
 -   **head のずれ（head drift）:** プロンプトの段の後に、PR の head が進んだこと。
