@@ -10,10 +10,10 @@ import (
 	"github.com/isseis/yt2column/internal/fixprguard"
 )
 
-// RunningCommand is a command a running row's agents run: one of the six
-// task commands, with its argument only when the argument is a number of the
-// form chief accepts for the kind. Contract: a value shown is one the
-// constructor made, or one Text and Kind re-validate; a kind outside the six
+// RunningCommand is a command a running row's agents run: one of the seven
+// commands (the six task commands and /fixpr), with its argument only when
+// the argument is a number of the form chief accepts for the kind. Contract: a value shown is one the
+// constructor made, or one Text and Kind re-validate; a kind outside the seven
 // shows nothing and an argument that does not validate is dropped, so a
 // literal built inside the package with unvalidated members never reaches
 // the output as typed.
@@ -22,15 +22,15 @@ type RunningCommand struct {
 	arg  string
 }
 
-// errRunningCommand reports a kind outside the six task commands.
-var errRunningCommand = fmt.Errorf("%w: not a task command kind", paneinput.ErrInvalid)
+// errRunningCommand reports a kind outside the seven commands.
+var errRunningCommand = fmt.Errorf("%w: not a command kind", paneinput.ErrInvalid)
 
 // newRunningCommand returns the command of kind with arg, the argument as the
 // pane showed it. An empty arg is a command with no argument; an arg that is
 // not of the form the kind accepts (a control character, a text that is not a
 // number, a second argument) is dropped and reported by dropped, so a caller
 // that compares commands can tell a command with no argument from one whose
-// argument could not be shown. A kind outside the six is an error.
+// argument could not be shown. A kind outside the seven is an error.
 func newRunningCommand(kind paneinput.CommandKind, arg string) (cmd RunningCommand, dropped bool, err error) {
 	if kind.Name() == "" {
 		return RunningCommand{}, false, fmt.Errorf("%w: kind %d", errRunningCommand, int(kind))
@@ -47,7 +47,7 @@ func newRunningCommand(kind paneinput.CommandKind, arg string) (cmd RunningComma
 
 // validRunningArg returns arg in its canonical form when it is a number of
 // the form the kind accepts: an issue number for /mkreq, a task number for
-// /mkarch, /mkplan, and /runplan, and a PR number for /runpr and /mergemain.
+// /mkarch, /mkplan, and /runplan, and a PR number for /runpr, /mergemain, and /fixpr.
 func validRunningArg(kind paneinput.CommandKind, arg string) (string, bool) {
 	switch kind {
 	case paneinput.CommandMkreq:
@@ -56,7 +56,7 @@ func validRunningArg(kind paneinput.CommandKind, arg string) (string, bool) {
 	case paneinput.CommandMkarch, paneinput.CommandMkplan, paneinput.CommandRunplan:
 		id, err := paneinput.ParseTaskID(arg)
 		return id.String(), err == nil
-	case paneinput.CommandRunpr, paneinput.CommandMergemain:
+	case paneinput.CommandRunpr, paneinput.CommandMergemain, paneinput.CommandFixpr:
 		pr, err := fixprguard.ParsePRNumber(arg)
 		return pr.String(), err == nil
 	default:
@@ -65,7 +65,7 @@ func validRunningArg(kind paneinput.CommandKind, arg string) (string, bool) {
 }
 
 // Kind returns the command's kind, CommandUnknown for a value of a kind
-// outside the six.
+// outside the seven.
 func (c RunningCommand) Kind() paneinput.CommandKind {
 	if c.kind.Name() == "" {
 		return paneinput.CommandUnknown
@@ -75,7 +75,7 @@ func (c RunningCommand) Kind() paneinput.CommandKind {
 
 // Text returns the command line, such as "/runplan 0093", or the name alone,
 // such as "/runpr", for a command with no argument or one that does not
-// validate again. It returns "" for a kind outside the six, which shows no
+// validate again. It returns "" for a kind outside the seven, which shows no
 // command.
 func (c RunningCommand) Text() string {
 	name := c.kind.Name()
@@ -110,8 +110,10 @@ const (
 	// RunningUnknownPartialLine is a transcript that still ends inside a line
 	// after its re-reads.
 	RunningUnknownPartialLine
-	// RunningUnknownNotTaskCommand is a session in which the human typed
-	// none of the six task commands.
+	// RunningUnknownNotTaskCommand is a session in which the human typed none
+	// of the commands of the side that was read: none of the seven on the
+	// display side, none of the six task commands on the condition side, where
+	// a session that typed only /fixpr is this too.
 	RunningUnknownNotTaskCommand
 	// RunningUnknownNoSentCommand is an OpenCode pane whose last send from
 	// chief is not a command recorded as sent.
@@ -146,7 +148,7 @@ type lastCommand struct {
 // lastSentCommand reads chief's last send to pane for the running command.
 // Contract: the command is read only from the record's declared kind and
 // argument, never from its command text; a send that is not a command (a
-// reset), a record without a kind of the six (one written before the kind
+// reset), a record without a kind of the seven (one written before the kind
 // was declared), and a send whose end is missing or not sent is no command;
 // a record that cannot be read is an error.
 func (r WorkspaceRecords) lastSentCommand(pane string) (lastCommand, error) {
@@ -171,6 +173,14 @@ func (r WorkspaceRecords) lastSentCommand(pane string) (lastCommand, error) {
 
 // paneRunning is the running command of one working pane, or why none is
 // decided, and chief's last command sent to the pane.
+//
+// cmd, dropped, input, and why are the display side: the command shown, of
+// the seven. cond is the condition side, which the automatic /mergemain send and
+// the manual /mergemain's conversation-loss warning read (a reset reads the
+// name of the human's last command instead): the last of the six task
+// commands only, with /fixpr counted as a
+// human input typed after it. The two sides are the same when no /fixpr
+// was typed.
 type paneRunning struct {
 	cmd     RunningCommand
 	dropped bool
@@ -178,7 +188,14 @@ type paneRunning struct {
 	// Code pane; its zero value, LaterInputUnreadable, on any other.
 	input LaterInput
 	why   RunningUnknown
+	cond  runningSide
 	sent  lastCommand
+}
+
+// undecidedPane is a pane whose running command is undecided for why, on
+// both sides, with input as the Claude Code pane's later-input reading.
+func undecidedPane(why RunningUnknown, input LaterInput) paneRunning {
+	return paneRunning{why: why, input: input, cond: runningSide{input: input, why: why}}
 }
 
 // later reports whether the human typed something after the pane's command.
@@ -204,40 +221,46 @@ func runningOfPane(ctx context.Context, deps Deps, a Agent, sends func(pane stri
 			sent = lastCommand{}
 		}
 		if !sessionIDForm.MatchString(a.Session) {
-			return paneRunning{why: RunningUnknownNoSession}
+			return undecidedPane(RunningUnknownNoSession, LaterInputUnreadable)
 		}
 		path, err := transcriptPath(deps.Env, a.Dir, a.Session)
 		switch {
 		case errors.Is(err, errUnsupportedPath):
-			return paneRunning{why: RunningUnknownUnsupportedPath}
+			return undecidedPane(RunningUnknownUnsupportedPath, LaterInputUnreadable)
 		case err != nil:
-			return paneRunning{why: RunningUnknownUnreadable}
+			return undecidedPane(RunningUnknownUnreadable, LaterInputUnreadable)
 		}
 		data, err := readCompleteTranscript(ctx, deps.Sleep, path, sessionTranscriptLimit)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
 			// A session /clear has just started has written no file yet:
 			// it shows no command, and says so apart from one unreadable.
-			return paneRunning{why: RunningUnknownUnreadable, input: LaterInputNoTranscript}
+			return undecidedPane(RunningUnknownUnreadable, LaterInputNoTranscript)
 		case errors.Is(err, errOverCap):
-			return paneRunning{why: RunningUnknownOverCap}
+			return undecidedPane(RunningUnknownOverCap, LaterInputUnreadable)
 		case errors.Is(err, errPartialLine):
-			return paneRunning{why: RunningUnknownPartialLine}
+			return undecidedPane(RunningUnknownPartialLine, LaterInputUnreadable)
 		case err != nil:
-			return paneRunning{why: RunningUnknownUnreadable}
+			return undecidedPane(RunningUnknownUnreadable, LaterInputUnreadable)
 		}
-		cmd, dropped, input, why := readRunningCommand(data)
-		return paneRunning{cmd: cmd, dropped: dropped, input: input, why: why, sent: sent}
+		shown, condition := readRunningCommand(data)
+		return paneRunning{cmd: shown.cmd, dropped: shown.dropped, input: shown.input, why: shown.why, cond: condition, sent: sent}
 	case paneinput.AgentOpenCode:
 		switch {
 		case sentErr != nil:
-			return paneRunning{why: RunningUnknownUnreadable}
+			return undecidedPane(RunningUnknownUnreadable, LaterInputUnreadable)
 		case !sent.ok:
-			return paneRunning{why: RunningUnknownNoSentCommand}
+			return undecidedPane(RunningUnknownNoSentCommand, LaterInputUnreadable)
 		}
-		return paneRunning{cmd: sent.cmd, dropped: sent.dropped, sent: sent}
+		// An OpenCode pane has no human input record, so its condition side
+		// reads no later input; /fixpr is no task command there either.
+		cond := runningSide{cmd: sent.cmd, dropped: sent.dropped}
+		if !sent.cmd.Kind().IsConditionTaskCommand() {
+			cond = runningSide{why: RunningUnknownNoSentCommand}
+		}
+		return paneRunning{cmd: sent.cmd, dropped: sent.dropped, cond: cond, sent: sent}
 	default:
-		return paneRunning{why: RunningUnknownUnreadable}
+		return undecidedPane(RunningUnknownUnreadable, LaterInputUnreadable)
 	}
 }
 
