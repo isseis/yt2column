@@ -133,7 +133,7 @@
 -   [x] ステップ 1-3: `internal/ytdlpsource` のガード
 -   [x] ステップ 1-4: AC-06・AC-07・AC-09 の一時スクリプト
 -   [x] ステップ 1-5: グリーンゲートと記録
--   [ ] PR を作成した
+-   [x] PR を作成した: https://github.com/isseis/yt2column/pull/1302
 -   [ ] PR がマージされた
 -   [ ] 次のブランチへ切り替えた
 
