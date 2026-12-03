@@ -553,6 +553,11 @@ func TestConflictSenderConditions(t *testing.T) {
 		{"later_input after command", nil, func(_ *testing.T, cw *conflictWorld) {
 			cw.appendTranscript(cw.firstPane(), typedLine("let us discuss"))
 		}, conflictReasonLaterInput},
+		// /fixpr is no task command for the conditions: it is a human input
+		// typed after the task command, so the send is held.
+		{"later_input after a /fixpr", nil, func(_ *testing.T, cw *conflictWorld) {
+			cw.appendTranscript(cw.firstPane(), commandLine("/fixpr 50"))
+		}, conflictReasonLaterInput},
 		{"later_input without task command", nil, func(_ *testing.T, cw *conflictWorld) {
 			cw.setTranscript(cw.firstPane(), typedLine("hello"))
 		}, conflictReasonLaterInput},
@@ -675,6 +680,9 @@ func TestConflictSenderConditions(t *testing.T) {
 			{"working claude running /mergemain", "claude", "working", "claude-working.ansi", []string{commandLine("/mergemain 99")}, false, StateRunning, true},
 			{"blocked claude on question running /mergemain (StateQuestion)", "claude", "blocked", "claude-question-single.ansi", []string{commandLine("/mergemain 99")}, false, StateQuestion, true},
 			{"working claude with unreadable transcript on StateNeedsCheck", "claude", "working", "claude-working.ansi", []string{`{"type":"user"`}, true, StateNeedsCheck, true},
+			{"working claude running /fixpr after /mergemain still blocks", "claude", "working", "claude-working.ansi", []string{commandLine("/mergemain 99"), commandLine("/fixpr 99")}, false, StateRunning, true},
+			{"working claude running /fixpr alone is undecided and blocks", "claude", "working", "claude-working.ansi", []string{commandLine("/fixpr 99")}, false, StateRunning, true},
+			{"working claude running /fixpr after /runpr does not block", "claude", "working", "claude-working.ansi", []string{commandLine("/runpr 99"), commandLine("/fixpr 99")}, false, StateRunning, false},
 			{"working claude running /runpr does not block", "claude", "working", "claude-working.ansi", []string{commandLine("/runpr 99")}, false, StateRunning, false},
 			{"working opencode does not block", "opencode", "working", "opencode-done.ansi", nil, false, StateRunning, false},
 		} {

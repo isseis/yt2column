@@ -12,7 +12,7 @@
 // wrote": the module is checked by what it reports (its main package, its Go
 // version, and its LLM implementation), and wasm_exec.js byte for byte
 // against the toolchain's copy.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { JSDOM } from "jsdom";
@@ -21,13 +21,18 @@ import ts from "typescript";
 import {
   buildKindFileName,
   buildKindSource,
+  devIconSources,
   devManifest,
+  iconFile,
+  iconSizes,
+  iconReplacements,
   outputDir,
   wasmExecFileName,
   wasmFileName,
   wasmMainPackage,
 } from "./build-variant.ts";
 import type { BuildKind } from "./build-variant.ts";
+import { PngFormatError, readPngSize } from "./png.ts";
 
 /** The five scenario values a development build embeds, as given to the build. */
 export interface ScenarioValues {
@@ -309,18 +314,22 @@ function manifestViolations(
 /**
  * Reports each static/ file whose copy in the output differs from it. The
  * manifest and the build kind module are checked by their own rules, which
- * let a development build change them.
+ * let a development build change them, and so are the icons the kind writes
+ * over its static/ copies (iconReplacementViolations).
  */
 function staticCopyViolations(
   root: string,
   out: string,
+  kind: BuildKind,
   actual: Set<string>,
 ): string[] {
   const violations: string[] = [];
+  const replaced = new Set(iconReplacements(kind).map((r) => r.output));
   for (const file of listFiles(path.join(root, "static"))) {
     if (
       file === "manifest.json" ||
       file === buildKindFileName ||
+      replaced.has(file) ||
       !actual.has(file)
     ) {
       continue;
@@ -333,6 +342,226 @@ function staticCopyViolations(
     }
   }
   return violations;
+}
+
+/** A manifest member that must be a non-empty object of size keys to paths. */
+type IconMap = Readonly<Record<string, unknown>>;
+
+/** Whether text is a decimal positive integer with no leading zero. */
+function isSizeKey(text: string): boolean {
+  return /^[1-9][0-9]*$/.test(text);
+}
+
+/**
+ * Whether value is a relative path of one or more non-empty segments, none
+ * of them "." or "..", and none holding a backslash, a colon, a question
+ * mark, or a hash. The rule is stricter than the HTML references' one, so it
+ * is kept apart from it.
+ */
+function isIconPath(value: unknown): value is string {
+  if (typeof value !== "string") {
+    return false;
+  }
+  return value
+    .split("/")
+    .every(
+      (segment) =>
+        segment !== "" &&
+        segment !== "." &&
+        segment !== ".." &&
+        !/[\\:?#]/.test(segment),
+    );
+}
+
+/**
+ * Reports the manifest's icon members when they are not of the accepted
+ * shape (an object of size keys, each mapped to a relative path, with every
+ * default_icon entry equal to the icons entry of the same size). For a member
+ * of the accepted shape, each reference is checked in turn: it must be in the
+ * output, a PNG by readPngSize, and as wide and tall as its key says; only
+ * the first problem of a reference is reported. A member of another shape is
+ * reported and its references are not followed.
+ */
+function iconReferenceViolations(out: string, actual: Set<string>): string[] {
+  if (!actual.has("manifest.json")) {
+    return [];
+  }
+  const outName = path.basename(out);
+  const manifest = JSON.parse(
+    readFileSync(path.join(out, "manifest.json"), "utf8"),
+  ) as { icons?: unknown; action?: { default_icon?: unknown } };
+  const violations: string[] = [];
+  const members: [string, unknown][] = [
+    ["icons", manifest.icons],
+    ["action.default_icon", manifest.action?.default_icon],
+  ];
+  const accepted = new Map<string, IconMap>();
+  for (const [label, member] of members) {
+    if (member === undefined) {
+      violations.push(`manifest.json: ${label} is missing`);
+      continue;
+    }
+    if (
+      typeof member !== "object" ||
+      member === null ||
+      Array.isArray(member) ||
+      Object.keys(member).length === 0
+    ) {
+      violations.push(`manifest.json: ${label} is not an object of sizes`);
+      continue;
+    }
+    let shapeOk = true;
+    for (const [key, value] of Object.entries(member)) {
+      if (!isSizeKey(key)) {
+        violations.push(`manifest.json: ${label} key "${key}" is not a size`);
+        shapeOk = false;
+      } else if (!isIconPath(value)) {
+        violations.push(
+          `manifest.json: ${label}.${key} ${JSON.stringify(value)} is not a relative path`,
+        );
+        shapeOk = false;
+      }
+    }
+    if (shapeOk) {
+      accepted.set(label, member as IconMap);
+    }
+  }
+  const icons = accepted.get("icons");
+  const defaults = accepted.get("action.default_icon");
+  if (icons !== undefined && defaults !== undefined) {
+    for (const [key, value] of Object.entries(defaults)) {
+      if (!Object.hasOwn(icons, key) || icons[key] !== value) {
+        const want = Object.hasOwn(icons, key)
+          ? `"${String(icons[key])}"`
+          : "nothing";
+        violations.push(
+          `manifest.json: action.default_icon.${key} "${String(value)}" differs from icons.${key} ${want}`,
+        );
+        accepted.delete("action.default_icon");
+      }
+    }
+  }
+  for (const [label, member] of accepted) {
+    for (const [key, value] of Object.entries(member)) {
+      const reference = value as string;
+      if (!actual.has(reference)) {
+        violations.push(
+          `manifest.json: ${label}.${key} "${reference}" is not in ${outName}/`,
+        );
+        continue;
+      }
+      try {
+        const size = readPngSize(readFileSync(path.join(out, reference)));
+        const want = Number(key);
+        if (size.width !== want || size.height !== want) {
+          violations.push(
+            `${outName}/${reference}: ${label}.${key} is ${String(size.width)}x${String(size.height)}, want ${key}x${key}`,
+          );
+        }
+      } catch (error) {
+        if (!(error instanceof PngFormatError)) {
+          throw error;
+        }
+        violations.push(
+          `${outName}/${reference}: ${label}.${key} is not a PNG: ${error.reason}`,
+        );
+      }
+    }
+  }
+  return violations;
+}
+
+/** Reads a file for a byte comparison, or undefined when it cannot be read. */
+function readOrUndefined(file: string): Buffer | undefined {
+  try {
+    return readFileSync(file);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Reports the icons a kind writes over its static/ copies when they are not
+ * the development icons, or equal the release icons; and, for a release
+ * output, any file equal to a development icon. A file to compare against
+ * that is missing or unreadable is reported as missing, never read as
+ * "nothing to compare".
+ */
+function iconReplacementViolations(
+  root: string,
+  out: string,
+  kind: BuildKind,
+  actual: Set<string>,
+): string[] {
+  const outName = path.basename(out);
+  const violations: string[] = [];
+  switch (kind) {
+    case "dev": {
+      // Every release icon, read once; a development output must equal none.
+      const releaseIcons = new Map<string, Buffer | undefined>();
+      for (const size of iconSizes) {
+        const releasePath = `static/${iconFile(size)}`;
+        const release = readOrUndefined(path.join(root, releasePath));
+        releaseIcons.set(releasePath, release);
+        if (release === undefined) {
+          violations.push(`${releasePath}: missing`);
+        }
+      }
+      for (const replacement of iconReplacements("dev")) {
+        const source = readOrUndefined(path.join(root, replacement.source));
+        if (source === undefined) {
+          violations.push(`${replacement.source}: missing`);
+          continue;
+        }
+        if (!actual.has(replacement.output)) {
+          continue;
+        }
+        const written = readFileSync(path.join(out, replacement.output));
+        if (!written.equals(source)) {
+          violations.push(
+            `${outName}/${replacement.output}: differs from ${replacement.source}`,
+          );
+        }
+        for (const [releasePath, release] of releaseIcons) {
+          if (release !== undefined && written.equals(release)) {
+            violations.push(
+              `${outName}/${replacement.output}: equals the release icon ${releasePath}`,
+            );
+          }
+        }
+      }
+      return violations;
+    }
+    case "release": {
+      for (const source of devIconSources()) {
+        const dev = readOrUndefined(path.join(root, source));
+        if (dev === undefined) {
+          violations.push(`${source}: missing`);
+          continue;
+        }
+        for (const file of actual) {
+          // Compare sizes first, so only a file as large as the icon is read.
+          if (statSync(path.join(out, file)).size !== dev.length) {
+            continue;
+          }
+          if (readFileSync(path.join(out, file)).equals(dev)) {
+            violations.push(
+              `${outName}/${file}: equals the development icon ${source}`,
+            );
+          }
+        }
+      }
+      return violations;
+    }
+  }
+}
+
+/** Reports every .svg file in the output: icons are shipped as PNGs only. */
+function svgViolations(out: string, actual: Set<string>): string[] {
+  const outName = path.basename(out);
+  return [...actual]
+    .filter((file) => file.toLowerCase().endsWith(".svg"))
+    .map((file) => `${outName}/${file}: an SVG file is not part of the output`);
 }
 
 /** Reports the build kind module when it does not declare kind. */
@@ -497,7 +726,10 @@ export async function checkDist(
   violations.push(...moduleViolations(out, actual));
   violations.push(...manifestViolations(root, out, kind, actual, expected));
   violations.push(...buildKindViolations(out, kind, actual));
-  violations.push(...staticCopyViolations(root, out, actual));
+  violations.push(...staticCopyViolations(root, out, kind, actual));
+  violations.push(...iconReferenceViolations(out, actual));
+  violations.push(...iconReplacementViolations(root, out, kind, actual));
+  violations.push(...svgViolations(out, actual));
   violations.push(
     ...wasmExecViolations(out, actual, expectation.toolchainWasmExec),
   );

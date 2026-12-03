@@ -513,7 +513,11 @@ func (c *conflictSender) anyMergemainRunning(ctx context.Context) bool {
 			if a.Status != AgentWorking && a.Status != AgentBlocked {
 				continue
 			}
-			r := runningOfPane(ctx, c.a.deps, a, noSends)
+			// The condition side: a /fixpr is no task command here, so a pane
+			// that ran /fixpr alone is undecided and one that ran /fixpr
+			// after /mergemain still reads /mergemain, as before /fixpr was
+			// read at all.
+			r := runningOfPane(ctx, c.a.deps, a, noSends).cond
 			if r.why != RunningUnknownNone || r.cmd.Kind() == paneinput.CommandMergemain {
 				return true
 			}
@@ -576,7 +580,7 @@ func (c *conflictSender) gather(ctx context.Context, ws TaskWorkspace, wsFacts w
 	if target, _, ok := targetPane(ws, paneinput.AgentClaudeCode); ok {
 		f.singleClaudePane = true
 		noSends := func(string) (lastCommand, error) { return lastCommand{}, nil }
-		f.laterInput = runningOfPane(ctx, c.a.deps, target, noSends).input
+		f.laterInput = runningOfPane(ctx, c.a.deps, target, noSends).cond.input
 	}
 	f.stopped, f.phase, f.sentSince = c.readRecordFacts(ws, pr, recheck, held)
 	f.defState = c.checkMergemainDef(ctx, ws.Worktree)
