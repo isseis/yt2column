@@ -80,7 +80,7 @@
 **実装の際に決めたこと（2026-12-02）:**
 
 - **手動停止の操作と通知表示を設計に取り込む（ステップ 1-1 の観測に基づく）:** 3 ハーネスの対話モードで、利用者がバックグラウンドのコマンドを 1 つだけ止める画面の操作と、止めたときにセッションが受け取る知らせを実測した（1.2 節の「対話モードでの追確認」）。結果に合わせて、3.4 節の表の「外から止めたことの表示（規則 9 の 2）」と「利用者が自分で止める方法（規則 7）」と Antigravity の「終わりの知り方」を直した。
-  - Claude Code: 利用者は状態バーから詳細画面を開いて `x` で止める。画面に文言は出ず、セッションは task の出力の `[killed]` で知る。
+  - Claude Code: 利用者は状態バーから詳細画面を開いて `x` で止める。画面に文言は出ない。セッションは、止められた task の出力か状態で知る（`x` で止めたときの出力の文言は観測していない。`TaskStop` では `[killed]` だった）。
   - OpenCode: 利用者はタスク管理画面で `ctrl+d` で止める。通知は `state="error"` と `Shell.NotFoundError` で、規則 9 の 2 の表示に加える。ハーネスの制限時間による停止（`state="completed"`、`Command timed out`）とは区別できる。利用者の停止手段は、セッションを止める方法から「タスク管理画面の `ctrl+d`」に変える（セッションを止めると、そのセッションのバックグラウンドのシェルも止まるが、1 つだけ止める手段ではない）。
   - Antigravity: 利用者は `/tasks` で選んで `k` で止める。`was canceled`（優先度 LOW）の通知は、止めた時点では待っているセッションを再開させず、次のターンの開始時に届く。そのため、待っているセッションは、30 分ごとの `idle for 30m` の通知のたびに `manage_task` の `status`（読み取りだけ）を読み、`CANCELED` なら規則 9 の 2 の `interrupted` とする。3.4 節の表の「受けても待ち続ける」はこの読み取りを足した形に変える。
   - 理由: 規則 7 は利用者が自分で止める方法を答えることを求め、規則 9 の 2 は止める側の表示だけで `interrupted` を決める。観測で、OpenCode の利用者による停止の通知が制限時間による停止と形が違うこと、Antigravity の利用者による停止が待っているセッションを再開させないことが分かったので、設計の前提だった表示と答えを実測に合わせる必要がある。
@@ -118,7 +118,7 @@
 | 1. 前景の制限時間の既定値と最大値 | 既定 2 分、最大 10 分（Bash ツールの説明）。`sleep 130` は 120 秒でバックグラウンドに移った（C1） | 既定 2 分（O1）。最大値の制限は見つからなかった。`timeout` に 15 分を指定した `sleep 700` は前景のまま終わった（O2） | 前景で待ち続ける実行はない。`run_command` は `WaitMsBeforeAsync`（必須、500〜10000 ms）だけ待ち、終わらなければバックグラウンドの task に移す（A1） |
 | 2. バックグラウンド実行と、その制限時間 | `run_in_background` で実行できる。制限時間は掛からない（C2） | `background: true` で実行できる。`timeout` を省くと制限時間は掛からない（O4）。`timeout` を指定すると、その時間で止める（O3） | `WaitMsBeforeAsync` を過ぎたコマンドは、バックグラウンドの task になる。制限時間は掛からない（A2b） |
 | 3. 制限時間に達したとき | 前景はバックグラウンドに移す（止めない） | 前景はバックグラウンドに移す（O1）。バックグラウンドは SIGTERM で止める（終了コード 143、O3） | 止める制限時間はない。`NotificationTimeoutSeconds` は「まだ動いている」と知らせるだけで、止めない（本体の説明文） |
-| 4. 終わった・止められた・移されたことの知り方 | 終わると、終了コードを添えた task の通知が届く（C1・C2）。移されたときは、ツールの結果がバックグラウンドの task の ID を示す（C1）。セッションが止める手段は `TaskStop` で、成功すると `Successfully stopped task` を返し、task の出力に `[killed]` が書かれる。`TaskStop` はシェルのプロセスグループごと止め、子がシグナルを捕まえて終わっても、外側のシェルは `status` を書かずに止まった（C3・C4）。利用者が画面から止めたときは、画面に文言は出ず、task の出力に `[killed]` が書かれる（追確認 C3） | 移されたときは、結果が `Command moved to the background` と `did not finish within its timeout of 120 seconds and was moved to the background` を示す（O1）。終わると `<background-result kind="shell" ... state="completed">` の通知が届く（O1）。制限時間で止められたときも `state="completed"` で、本文に `Command timed out after 20 seconds` と `Exit code: 143 (SIGTERM)` が書かれる（O3） | 移されたときは、結果が `Tool is running as a background task with task id: <ID>` を示す（A4）。状態は `manage_task` の `status`（`RUNNING`・`CANCELED` など）で読める。`manage_task` の `kill` で止めると `CANCELED` になり、`was canceled` のシステムメッセージが届く（A4）。終わると、`Task id "<ID>" finished with result:` と `Command exited with code 0.` を含むシステムメッセージが届く（A2b）。待つ間、30 分ごとに `The conversation has been idle for 30m with background tasks or subagents still running.` の通知が届くが、コマンドは止めない（A2b） |
+| 4. 終わった・止められた・移されたことの知り方 | 終わると、終了コードを添えた task の通知が届く（C1・C2）。移されたときは、ツールの結果がバックグラウンドの task の ID を示す（C1）。セッションが止める手段は `TaskStop` で、成功すると `Successfully stopped task` を返し、task の出力に `[killed]` が書かれる。`TaskStop` はシェルのプロセスグループごと止め、子がシグナルを捕まえて終わっても、外側のシェルは `status` を書かずに止まった（C3・C4）。利用者が画面から止めたときは、画面に文言は出ない（追確認 C3）。そのときの task の出力の文言は観測していない | 移されたときは、結果が `Command moved to the background` と `did not finish within its timeout of 120 seconds and was moved to the background` を示す（O1）。終わると `<background-result kind="shell" ... state="completed">` の通知が届く（O1）。制限時間で止められたときも `state="completed"` で、本文に `Command timed out after 20 seconds` と `Exit code: 143 (SIGTERM)` が書かれる（O3） | 移されたときは、結果が `Tool is running as a background task with task id: <ID>` を示す（A4）。状態は `manage_task` の `status`（`RUNNING`・`CANCELED` など）で読める。`manage_task` の `kill` で止めると `CANCELED` になり、`was canceled` のシステムメッセージが届く（A4）。終わると、`Task id "<ID>" finished with result:` と `Command exited with code 0.` を含むシステムメッセージが届く（A2b）。待つ間、30 分ごとに `The conversation has been idle for 30m with background tasks or subagents still running.` の通知が届くが、コマンドは止めない（A2b） |
 | 5. AC-01 と AC-02 のどちらか | AC-01 | AC-01 | AC-01 |
 
 **試験の方法:** どの試験も、コマンドの行そのものが開始と終了の時刻（`date +%s`）をスクラッチパッドのファイルに書く形にした。止められたときは終了の時刻のファイルが書かれないので、ハーネスの表示によらず止められたかが分かる。OpenCode と Antigravity は、このセッションから非対話のモードで試験ごとに 1 つのセッションを起動し、ハーネスの生の出力（`opencode run --format json`・`agy --output-format stream-json` の出来事の列）を保存した。
@@ -157,7 +157,7 @@
 | A2 | OpenCode | `background: true`、`timeout: 1800000` で `sleep 1900` | 通知の生成時刻は開始のちょうど 1800 秒後で、`state="completed"`、`Command timed out after 1800 seconds`、終了コード 143 だった（3.4 節の前提が成り立った） |
 | B1・B2 | Antigravity | `WaitMsBeforeAsync` 500 で `sleep 150`（2 回） | 止められずに 150 秒で終わり、`Task id "<ID>" finished with result:` と `Command exited with code 0.` の通知（優先度 HIGH）で応答が自動で再開した。承認の画面は出なかった |
 | C1 | Antigravity | `sleep 600` を起動し、`/tasks` で選んで `k` で止める | 止まり、`end` は書かれなかった。`was canceled` の通知（優先度 LOW）は、止めた時点では応答を再開せず、次のターンの開始時に届いた。`manage_task` の `status` は `CANCELED` を返した |
-| C2 | OpenCode | `sleep 600` を起動し、タスク管理画面で選んで `ctrl+d` で止める | 止まり、`end` は書かれなかった。`state="error"`、本文 `Shell.NotFoundError` の通知が届いた。管理画面は止めた後も開いたままで、`Esc` で閉じると応答が再開した |
+| C2 | OpenCode | `sleep 600` を起動し、タスク管理画面で選んで `ctrl+d` で止める | 止まり、`end` は書かれなかった。`state="error"`、本文 `Shell.NotFoundError` の通知が届いた。管理画面は止めた後も開いたままで、`Esc` で閉じると応答が再開した（通知の時点で再開したか、閉じた時点で再開したかは区別していない） |
 | C3 | Claude Code | `run_in_background` で `sleep 600` を起動し、状態バーから詳細画面を開いて `x` で止める | 止まり、`end` は書かれなかった。詳細画面は自動で閉じ、応答が再開した。画面に通知の文言は出なかった |
 
 3 ハーネスとも、バックグラウンドのコマンドの終わりの通知で、応答を終えた対話モードのセッションが自動で再開した。バックグラウンド実行に有限の制限時間は見つからなかった。待つ間の Herdr の表示は、OpenCode と Claude Code が `idle`、Antigravity が `done` で、`working` にならなかった（終わりの通知で状態の値は変わらなかった）。この節の試験名 A1 などは、上の非対話の試験の表の名前とは別である。
@@ -166,7 +166,7 @@
 
 | ハーネス | 画面の操作 | 止めたときにセッションが受け取る知らせ |
 |---|---|---|
-| Claude Code | 状態バーの `1 shell` などから下で選び、`Enter` で詳細画面を開き、`x` | 画面に文言は出ない。詳細画面が閉じ、応答が再開する（task の出力に `[killed]`） |
+| Claude Code | 状態バーの `1 shell` などから下で選び、`Enter` で詳細画面を開き、`x` | 画面に文言は出ない。詳細画面が閉じ、応答が再開する（task の出力の文言は観測していない） |
 | OpenCode | 下を押して `Subagents / Shell / Terminals` の画面を開き、タスクを選んで `ctrl+d` | `state="error"` と `Shell.NotFoundError`（制限時間による停止は `state="completed"` と `Command timed out`、終了コード 143 で、形が違う） |
 | Antigravity | `/tasks` でタスク一覧を開き、タスクを選んで `k` | `was canceled`（優先度 LOW）。止めた時点では応答が再開せず、次のターンの開始時に届く。`manage_task` の `status` は `CANCELED` |
 
@@ -307,8 +307,8 @@ sequenceDiagram
 7. **待つ間の利用者の入力:** 待っていることと、実行中のコマンドを答えるだけで、ほかの操作をしない。利用者がコマンドを止めるよう求めても、自分では止めない。利用者が自分で止める方法と、止めた後は止まった後の確かめ方に従う必要があることを答えて、待ち続ける（「設計の際に決めたこと」）。待つ間に新しいコマンド（`/fixpr` など）が打たれた場合の振る舞いは定めない。打たないよう、規則 6 の表示で知らせる。
 8. **上限は CAP だけ:** CAP が `none` のとき、`long-run` は自分で上限を持たず、終わるか外から止められるまで待つ（AC-06）。CAP が 30 分のときは、30 分を超えたらコマンドを止める（AC-13）。
    - 起動の順: 先に COMMAND を起動する。ハーネスがその場で結果を返したら（規則 4）、タイマーを起動しない。バックグラウンドの task になったときだけ、その task の ID と実行ごとのディレクトリに結びつけたタイマーを起動する。
-   - 止める前: タイマーが終わったとき、`status` に終了コードがあれば止めない（コマンドが先に終わった）。規則 9 の 2 以降で種類を決める。ハーネスの状態が、利用者がすでにコマンドを止めたことを示しているときも止めない。結果は `capped` ではなく `interrupted`（規則 9 の 2）とする。
-   - 止めた後: 止める操作が成功したら、その後に `status` が現れても、結果は `capped` とする。止める操作とシェルの終わりの間に、止める操作そのものが原因の終了コード（シグナルを捕まえたコマンドの `1` など）が書かれうるからである。止める操作が失敗したときは、ハーネスの状態で task が終わっているかを読む。終わっていれば、`status` を読み直して規則 9 の 2 以降で種類を決める。まだ動いていれば、`capped` とし、止める操作が失敗してコマンドがまだ動いているかもしれないことを結果に添える。どちらでも待ち続けない。
+   - 止める前: タイマーが終わったとき、`status` に終了コードがあれば止めない（コマンドが先に終わった）。規則 9 の 2 以降で種類を決める。ハーネスの状態が、コマンドがすでに外から止められたこと（利用者の停止を含む）を示しているときも止めない。結果は `capped` ではなく `interrupted`（規則 9 の 2）とする。
+   - 止めた後: 止める操作が成功したら、その後に `status` が現れても、結果は `capped` とする。止める操作とシェルの終わりの間に、止める操作そのものが原因の終了コード（シグナルを捕まえたコマンドの `1` など）が書かれうるからである。止める操作が失敗したときは、ハーネスの状態で task が終わっているかを読む。終わったと確かめられたときだけ、`status` を読み直して規則 9 の 2 以降で種類を決める。まだ動いているとき、または状態を読めないときは、`capped` とし、止める操作が失敗してコマンドがまだ動いているかもしれないことを結果に添える。どちらでも待ち続けない。
    - タイマーの結びつけ: どの終わり方でも（コマンドが先に終わった、`capped` または `interrupted` になった、段階の最後の `long-run` だった）、結果が分かったらすぐにタイマーを止め、遅くとも次の `long-run` を始める前に止める。終わった実行のタイマーが後から終わっても、何も止めない。タイマーが止めてよいのは、自分の実行のコマンドだけである。
 9. **種類の決め方:** 次の順に調べ、最初に当たった種類にする。
    1. 規則 8 が `capped` とした（止める操作が成功したか、失敗してコマンドがまだ動いている）、またはハーネスが CAP（30 分）に達してコマンドを止めたと示した → `capped`。
@@ -348,8 +348,8 @@ GUARD と同じ形の任意の入力として、次を足す。
 |---|---|---|---|
 | 起動（規則 2） | `Bash` を `run_in_background` で起動する | シェルのツールを `background: true` で起動する。CAP が `none` なら `timeout` を渡さない | `run_command` を `WaitMsBeforeAsync` 500 で起動する |
 | 終わりの知り方 | task の終わりの通知を待つ。通知までは応答を終えてよい | `<background-result kind="shell">` の通知を待つ。通知までは応答を終えてよい | task の終わりの通知を待つ。結果に task の ID がなければ、その場で終わっている（規則 4）。状態は `manage_task` の `status` で読める（読み取りだけ）。30 分ごとに届く `idle for 30m` の通知は、終わりの通知でも CAP のタイマーの終わりでもない。受けたら `manage_task` の `status`（読み取りだけ）を読み、`CANCELED` なら利用者が止めたものとして規則 9 の 2 の `interrupted` とし、そうでなければ待ち続ける（A2b、1.2 節の追確認 C1） |
-| CAP の掛け方（規則 8、規則 9 の 1） | コマンドの task の ID を得てから、`timer-wait`（操作 9）で 30 分のタイマーを起動する。タイマーが先に終わり、`status` がなければ、まず task の状態を読み、利用者がすでに止めていれば `interrupted` として止めない。そうでなければコマンドを `TaskStop` で止める。どちらで終わってもタイマーを止める | `timeout` に 1800000 を渡す。ハーネスが止めると、通知の本文に `Command timed out` が書かれる。CAP を渡したときだけ、これを規則 9 の 1 に当てる | `run_command` が task の ID を返したときだけ、その ID と実行ごとのディレクトリを書いた `timer-wait`（`schedule`）で 30 分のタイマーを起動する。その場で返ったときはタイマーを起動しない（規則 4）。タイマーが先に終わり、`status` がなければ、まず `manage_task` の `status`（読み取りだけ）を読み、`CANCELED` なら利用者が止めたものとして `interrupted` とし、止めない。そうでなければ `manage_task` の `kill` で止める。どちらで終わってもタイマーを止める |
-| 外から止めたことの表示（規則 9 の 2） | task の出力の `[killed]`。利用者が画面から止めたときも同じで、画面に文言は出ない（1.2 節の追確認 C3） | CAP が `none` のときの `Command timed out`、および利用者が止めたときの `state="error"` と `Shell.NotFoundError`（追確認 C2）。セッションが止まったときは結果を受け取る側がない | `manage_task` の `status` の `CANCELED` と、`was canceled` のシステムメッセージ（A4、追確認 C1）。利用者が止めたときは、待っている間は `idle` の通知で `status` を読んで知る |
+| CAP の掛け方（規則 8、規則 9 の 1） | コマンドの task の ID を得てから、`timer-wait`（操作 9）で 30 分のタイマーを起動する。タイマーが先に終わり、`status` がなければ、まず task の状態を読み、利用者がすでに止めていれば `interrupted` として止めない。そうでなければコマンドを `TaskStop` で止める。どの終わり方でも、結果が分かったらタイマーを止める | `timeout` に 1800000 を渡す。ハーネスが止めると、通知の本文に `Command timed out` が書かれる。CAP を渡したときだけ、これを規則 9 の 1 に当てる | `run_command` が task の ID を返したときだけ、その ID と実行ごとのディレクトリを書いた `timer-wait`（`schedule`）で 30 分のタイマーを起動する。その場で返ったときはタイマーを起動しない（規則 4）。タイマーが先に終わり、`status` がなければ、まず `manage_task` の `status`（読み取りだけ）を読み、`CANCELED` なら利用者が止めたものとして `interrupted` とし、止めない。そうでなければ `manage_task` の `kill` で止める。どちらで終わってもタイマーを止める |
+| 外から止めたことの表示（規則 9 の 2） | task の出力の `[killed]`（`TaskStop` で観測。利用者が画面から止めたときの出力の文言は観測しておらず、画面に文言は出ない。1.2 節の追確認 C3） | CAP が `none` のときの `Command timed out`、および利用者が止めたときの `state="error"` と `Shell.NotFoundError`（追確認 C2）。セッションが止まったときは結果を受け取る側がない | `manage_task` の `status` の `CANCELED` と、`was canceled` のシステムメッセージ（A4、追確認 C1）。利用者が止めたときは、待っている間は `idle` の通知で `status` を読んで知る |
 | 利用者が自分で止める方法（規則 7） | 状態バーの `1 shell` などから task を選び、`Enter` で詳細画面を開いて `x`（追確認 C3） | タスク管理画面（下を押して開く `Subagents / Shell / Terminals`）で task を選んで `ctrl+d`（追確認 C2）。セッションを止めると、そのセッションのバックグラウンドのシェルも止まる（1.2 節の観測）が、1 つだけ止める手段としては示さない | `/tasks` でタスク一覧を開き、task を選んで `k`（追確認 C1）。セッションを止めても task のプロセスは止まらないので、止める方法として示さない（1.2 節の観測） |
 | 当たる AC | AC-01 | AC-01 | AC-01 |
 

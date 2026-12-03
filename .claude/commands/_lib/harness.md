@@ -156,9 +156,9 @@ says how its harness does it.
      `capped` even if `status` appears afterwards, because between the stop
      and the shell's end the stop itself can cause an exit status (for
      example `1` from a command that caught the signal). When the stop
-     operation failed, read the harness's state: if the task has ended, read
+     operation failed, read the harness's state: only if it confirms that the task has ended, read
      `status` again and decide by rule 9, from item 2 on; if it is still running,
-     the result is `capped` and carries that the stop failed and the command
+     or the state cannot be read, the result is `capped` and carries that the stop failed and the command
      may still be running. Do not keep waiting in either case.
    - **Binding the timer.** On every exit (the command ended first, a
      `capped` or `interrupted` result, or the last `long-run` of a phase),
@@ -274,8 +274,9 @@ following rules for the 11 operations:
     read it as "the command did not run": the per-run directory shows whether
     it started. The user stops one background command by opening the screen
     `Subagents / Shell / Terminals` (arrow down), selecting the task, and
-    pressing `ctrl+d`; the screen stays open after the stop and the session
-    resumes when the user closes it with `Esc`. Stopping the OpenCode session
+    pressing `ctrl+d`; the screen stays open after the stop, and the user closes it with
+    `Esc` (it was not told whether the session resumes at the notification or
+    at the closing). Stopping the OpenCode session
     also stops its background shells; do not offer that as a way to stop one
     command. No time limit stops a background command when no `timeout` is
     passed (observed to 125 minutes).

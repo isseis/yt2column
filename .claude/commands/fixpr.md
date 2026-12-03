@@ -1247,7 +1247,9 @@ the user with **all** of the following — bare counts alone are not enough:
    CLI review stopped" (Phase 4.5), "stopped: finish was interrupted or its
    result could not be read" (Phase 4), "stopped: a Phase 4.5 command exceeded
    30 minutes", "stopped: a Phase 4.5 command was interrupted" (both Phase
-   4.5; the command, the kind, and the per-run directory follow), "stopped:
+   4.5; the command, the kind, and the per-run directory follow; a `capped`
+   or `interrupted` `long-run` uses these two labels and not "stopped: the
+   README sync stopped" or "stopped: the local CLI review stopped"), "stopped:
    the Phase 4.5 comparison
    stopped" (a stop of `check`, the GUARD, or `push-review`, or a failed
    count check; in Phase 4.5 this label is used instead of the

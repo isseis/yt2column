@@ -27,7 +27,7 @@
 すべてのファイルと行番号は `origin/main` のコミット `91421390` で確かめた。本タスクでは Go の本番コード・テストコード・テストヘルパー（`testutil/`、`test_helpers*.go`）を追加・変更せず、具体型による振り分けも導入しない。`implementation_handoff.md` は存在せず、`design_handoff.md` の H-01〜H-07 はすべて設計書 1.1 節に記録済みである。
 
 - **タスク 0144 のマージ状況（`docs/dev/guides/fixprguard_guide.md`）:** コミット `42360d6b`（#1270）で `main` にマージ済みであり、本タスクの前提（要件書 5 章）は満たされている。案内先は `5. サブコマンド` の `finish` の節（166 行目）の「制限時間と時間切れ」（185–194 行目、うち 5 項は 191–194 行目）と、`8. 止まったときの対処` の表の `git-failed` の行（696 行目）である。
-- **ADR-0055（`docs/dev/adr/0055-harness-independent-commands.md`）:** コミット `91421390`（#1273）で論点 1（21 行目）、決定 1（31 行目）、決定 4（52–56 行目）、採らなかった案（68–71 行目）、経緯（84 行目）が更新済みである。本実装 PR では変更しない。
+- **ADR-0055（`docs/dev/adr/0055-harness-independent-commands.md`）:** コミット `91421390`（#1273）で論点 1（21 行目）、決定 1（31 行目）、決定 4（52–56 行目）、採らなかった案（68–71 行目）、経緯（84 行目）が更新済みである。本実装 PR では、決定 4 の最初から昇格する行の基準だけを 2026-12-03 のセッション中の再承認で更新した（`02_architecture.md` の実装の際に決めたこと）。
 - **ハーネス文書:** 操作数「10」の記述は 3 ファイル計 8 箇所にある（`91421390` で `rg` により全件確認）。
   - `.claude/commands/_lib/harness.md`: 9・38・40・75 行目。「Abstract Operation Catalog」は 36–54 行目、「OpenCode Fallback Rules」は 71–108 行目。
   - `.claude/commands/_lib/harness-claude.md`: 2・7 行目。`## 9. timer-wait` は 122–128 行目、`## 10. notify-user` は 130–135 行目。
@@ -462,7 +462,7 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..d615d6fe87a20399e70c2988562a8b06
 ## 8. 完了基準 (Success Criteria)
 
 - フェーズ 1（ステップ 1-1・1-2）が完了し、対話モードでの前提の確かめ結果と `chief` 対応 issue 番号が 7.1 節に記録されている。
-- 設計書 3.1 節に挙げた 6 ファイル（ADR-0055 を除く `harness.md`・`harness-claude.md`・`harness-antigravity.md`・`local-cli-review.md`・`fixpr.md`・`chief_guide.md`）が設計書どおりに更新され、`02_architecture.md` の更新（1.2・3.4 節のセッション中の再承認と、1.1・3.5 節の移動済みテストファイルパスの編集上の訂正）が記録されている。
+- 設計書 3.1 節に挙げた 6 ファイル（`harness.md`・`harness-claude.md`・`harness-antigravity.md`・`local-cli-review.md`・`fixpr.md`・`chief_guide.md`。ADR-0055 は、2026-12-03 に決定 4 の基準だけを更新した）が設計書どおりに更新され、`02_architecture.md` の更新（1.2・3.4 節のセッション中の再承認と、1.1・3.5 節の移動済みテストファイルパスの編集上の訂正）が記録されている。
 - `make test`、`make lint`、`make doc-guard` がすべて通る。
 - `Diff record (AC-05)` が本計画書にあり、Phase 4 の出力読み取り後の差分が AC-07 の追加に限られている。
 - マージ前の実地検証として、3 ハーネスでの `long-run` 3 種類（`finished`・`capped`・`interrupted`）の `sleep` 試験と、実装 PR 自身での Claude Code `/fixpr` 通し試験（ファイル変更を伴う `valid` スレッド 1 件以上を対象とし、Phase 4・Phase 4.5 を確認）が実施され、結果が 7.1 節に記録されている。

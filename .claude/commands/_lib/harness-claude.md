@@ -143,25 +143,28 @@ Implements the contract of `_lib/harness.md`, "The `long-run` contract".
   minutes), so CAP `none` needs nothing more. The foreground time limit (2
   minutes by default, 10 at most) is why the command is never run in the
   foreground.
-- **Knowing it ended:** wait for the task's end notification, which carries
-  the exit status; you may end your response until it arrives, and the
+- **Knowing it ended:** wait for the task's end notification (its code is that of
+  the whole line, so it is not COMMAND's exit status: read `status`); you may end your response until it arrives, and the
   session resumes by itself. Read `status`, `stdout`, and `stderr` of the
   per-run directory after it (rule 1).
 - **CAP of 30 minutes (rules 8 and 9, item 1):** after the background `Bash`
   call returns the task's ID, start the 30-minute timer of `timer-wait`
   (operation 9). When the timer ends first and `status` holds no exit status,
-  stop the command with `TaskStop` (a deferred tool: load it with
+  first read the task's state: if it shows the command already stopped from
+  outside (the user stopped it), the result is `interrupted` and no stop is
+  made. Otherwise stop the command with `TaskStop` (a deferred tool: load it with
   `ToolSearch`, `select:TaskStop`, before its first use, as `timer-wait`
   does). `TaskStop` stops the shell's whole process group and `status` is not
   written; its success (`Successfully stopped task`) makes the result
-  `capped`. Before the stop, read the task's state: if it shows the user
-  already stopped it, the result is `interrupted` and no stop is made.
+  `capped`.
   Whichever ends first, and whatever the result, stop the timer with
   `TaskStop` as soon as the result is known.
 - **The display that counts as stopped from outside (rule 9, item 2):** the
-  task's output holding `[killed]`. A user's stop from the screen (below)
-  shows no text of its own, so the session learns of it from `[killed]` in
-  the output or from the task's state.
+  task's output holding `[killed]` (observed for `TaskStop`). A user's stop
+  from the screen (below) shows no text on the screen, and what it writes to
+  the task's output was not observed, so the session learns of it from the
+  output or the task's state; when `status` is missing, item 3 gives
+  `interrupted` either way.
 - **How the user stops one command (rule 7):** from the status bar entry such
   as `1 shell`, select the task with the down arrow, open its detail screen
   with `Enter`, and press `x`. The detail screen closes by itself and the

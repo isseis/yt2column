@@ -48,7 +48,7 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
    **`long-run` exception:** a `long-run` (section 11) adds `; echo $? > ...`
    to its command, so the exit status of the whole line is that of `echo`
    (`0`) and Antigravity shows no notification that the sandbox refused the
-   command. "Try sandboxed first" and the retry of section 11 do not work
+   command. "Try sandboxed first" and the elevated retry of rule 2 do not work
    when a refusal is hidden, so a `long-run` whose hidden refusal could let
    the procedure go on is elevated from the start (`BypassSandbox: true`),
    by where `.git` is (read it as the next paragraph says):
@@ -56,7 +56,14 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
    Read where `.git` is once, in a `shell-run` before the calling command's
    first `long-run` (for `/fixpr`, before Phase 4's `finish`), and keep the
    result; never run that git command between a GUARD call and the command it
-   guards.
+   guards. Read the output as follows: a relative path (`.git`, or `../.git`
+   from a subdirectory) is inside the work tree; an absolute path is compared
+   with the work tree's root (`git rev-parse --show-toplevel`) after both are
+   resolved to their real paths, and is inside only when it is below it. When
+   the command fails in the sandbox (`fatal: not a git repository`, which is
+   how an external worktree's `.git` shows itself), run it again elevated (an
+   external git worktree `.git` access, rule 2) and read the output the same
+   way; when it still cannot be read, treat `.git` as outside the work tree.
 
    | Where `.git` is | `long-run` runs elevated from the start | `long-run` runs started in the sandbox |
    |---|---|---|
@@ -71,7 +78,7 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
      `.git` it formats nothing and succeeds with `No changed Go files to
      format`.
    - **Why the CodeRabbit CLI is always elevated:** it uses the network, an
-     elevation kind listed above. Started in the sandbox and refused, the
+     elevation kind listed in rule 2 below. Started in the sandbox and refused, the
      refusal would be hidden and step 2 of `_lib/local-cli-review.md` would
      record the failure as `none` and go on, which is the side that lets the
      procedure move forward.
@@ -406,7 +413,9 @@ Implements the contract of `_lib/harness.md`, "The `long-run` contract".
   the command already ended (rule 4): read `status` at once and start no
   timer. When it carries `Tool is running as a background task with task id:
   <ID>`, wait for the system message `Task id "<ID>" finished with result:`
-  with `Command exited with code <n>.`; you may end your response until it
+  with `Command exited with code <n>.` (`<n>` is the code of the whole line,
+  so it is not COMMAND's exit status: read `status`, `stdout`, and `stderr`
+  of the per-run directory); you may end your response until it
   arrives, and the session resumes by itself. The state can be read (and only
   read) with `manage_task`'s `status` (`RUNNING`, `CANCELED`, ...).
 - **The `idle for 30m` notification:** while the command runs, a notification
