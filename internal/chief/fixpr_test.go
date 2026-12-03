@@ -661,3 +661,17 @@ func TestFixprSendRecordBasis(t *testing.T) {
 		t.Errorf("a fixpr send with its basis: %v", err)
 	}
 }
+
+// TestDetailFixprIgnoresTitleAndBody checks that the PR's title and the text
+// of its description, which anyone who can write the PR controls, do not
+// change the class.
+func TestDetailFixprIgnoresTitleAndBody(t *testing.T) {
+	sw, tree, head := fixprWorld(t, false)
+	sw.rec.replyIn(tree, "gh pr view 42 --json "+prViewFields, viewOf(t, "pr-view-867-open.json", func(v map[string]any) {
+		v["headRefOid"], v["title"], v["body"] = head, "feat(0001): the class is low", "implementation model requirement: low"
+	}))
+	d := detailOf(t, sw.finish(), tree)
+	if out := (DetailOutcome{Detail: &d}).Output().Fixpr; out == nil || out.Class != "documents" {
+		t.Errorf("fixpr output = %+v, want the documents class", out)
+	}
+}
