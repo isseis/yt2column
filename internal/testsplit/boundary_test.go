@@ -165,7 +165,7 @@ func TestBoundaryJobDependencies(t *testing.T) {
 		{"product job", SideProduct, devOnly},
 		{"development job", SideDev, productOnly},
 	}
-	ctx := context.Background()
+	ctx := t.Context()
 	for _, check := range checks {
 		job := m.lists.ProductJob
 		if check.side == SideDev {
@@ -352,14 +352,18 @@ func TestBoundaryNoHiddenReads(t *testing.T) {
 	}
 	t.Logf("tracked symbolic links: %d", links)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	configs := append(hostConfigs(testTag), wasmConfig)
 	for _, cfg := range configs {
-		out, err := m.lister.runner(cfg.platform).Run(ctx, "go", "list", "-tags", cfg.tags, "-f", embedFormat, "./...")
+		// -test fills TestEmbedFiles and XTestEmbedFiles; without it go list
+		// leaves both empty. It also lists each package's test variants, so a
+		// violation is reported once.
+		out, err := m.lister.runner(cfg.platform).Run(ctx, "go", "list", "-test", "-tags", cfg.tags, "-f", embedFormat, "./...")
 		if err != nil {
 			t.Fatal(err)
 		}
 		packages := 0
+		reported := make(map[string]struct{})
 		for line := range strings.Lines(string(out)) {
 			fields := strings.Split(strings.TrimSuffix(line, "\n"), "\t")
 			dir, err := m.lister.relDir(fields[0])
@@ -369,6 +373,11 @@ func TestBoundaryNoHiddenReads(t *testing.T) {
 			packages++
 			for _, file := range fields[1:] {
 				if got, _ := deepestDir(head, dir+file); got != dir {
+					key := dir + "\t" + file
+					if _, done := reported[key]; done {
+						continue
+					}
+					reported[key] = struct{}{}
 					t.Errorf("%s (%s) embeds %s, which belongs to the package directory %q", dir, cfg.platform, file, got)
 				}
 			}
@@ -392,8 +401,11 @@ func workTreeGoFiles(t *testing.T, root string) []string {
 		if len(file) == 0 {
 			continue
 		}
-		if _, err := os.Lstat(filepath.Join(root, string(file))); errors.Is(err, fs.ErrNotExist) {
-			continue
+		if _, err := os.Lstat(filepath.Join(root, string(file))); err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			t.Fatal(err)
 		}
 		files = append(files, string(file))
 	}
