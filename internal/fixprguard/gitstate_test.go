@@ -173,6 +173,19 @@ func TestBaselineDetectsChange(t *testing.T) {
 		}, edit: func(t *testing.T, r *testRepo) {
 			appendFile(t, filepath.Join(r.Home, "hook.sh"), "echo changed\n")
 		}, parts: []string{PartHooks}},
+		{name: "hook_link_target_perm", setup: func(t *testing.T, r *testRepo) {
+			target := filepath.Join(r.Home, "hook-perm.sh")
+			appendFile(t, target, "#!/bin/sh\nexit 0\n")
+			chmod(t, target, 0o600)
+			if err := os.MkdirAll(filepath.Dir(hook(r)), testDirMode); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(target, hook(r)); err != nil {
+				t.Fatal(err)
+			}
+		}, edit: func(t *testing.T, r *testRepo) {
+			chmod(t, filepath.Join(r.Home, "hook-perm.sh"), 0o700)
+		}, parts: []string{PartHooks}},
 		{name: "hooks_path_target", setup: func(t *testing.T, r *testRepo) {
 			if err := os.MkdirAll(filepath.Join(r.Home, "hooks"), testDirMode); err != nil {
 				t.Fatal(err)
@@ -231,8 +244,27 @@ func TestBaselineDetectsChange(t *testing.T) {
 		{name: "info_exclude", edit: func(t *testing.T, r *testRepo) {
 			appendFile(t, filepath.Join(r.Dir, ".git", "info", "exclude"), "*.go\n")
 		}, parts: []string{PartInfo}, layer: layerFiles},
+		{name: "info_exclude_perm", setup: func(t *testing.T, r *testRepo) {
+			p := filepath.Join(r.Dir, ".git", "info", "exclude")
+			appendFile(t, p, "")
+			chmod(t, p, 0o600)
+		}, edit: func(t *testing.T, r *testRepo) {
+			chmod(t, filepath.Join(r.Dir, ".git", "info", "exclude"), 0o644)
+		}, parts: []string{PartInfo}, layer: layerFiles},
 		{name: "info_attributes", edit: func(t *testing.T, r *testRepo) {
 			appendFile(t, filepath.Join(r.Dir, ".git", "info", "attributes"), "*.md -diff\n")
+		}, parts: []string{PartInfo}, layer: layerFiles},
+		{name: "info_sparse_checkout_linked_worktree", setup: func(_ *testing.T, r *testRepo) {
+			linked := filepath.Join(r.Home, "linked")
+			r.Git("worktree", "add", "-q", "-b", "linked-sparse", linked)
+		}, targetDir: func(r *testRepo) string { return filepath.Join(r.Home, "linked") }, edit: func(t *testing.T, r *testRepo) {
+			appendFile(t, filepath.Join(r.Dir, ".git", "worktrees", "linked", "info", "sparse-checkout"), "/*\n")
+		}, parts: []string{PartInfo}, layer: layerFiles},
+		{name: "info_grafts", edit: func(t *testing.T, r *testRepo) {
+			appendFile(t, filepath.Join(r.Dir, ".git", "info", "grafts"), r.Head()+"\n")
+		}, parts: []string{PartInfo}, layer: layerFiles},
+		{name: "info_shallow", edit: func(t *testing.T, r *testRepo) {
+			appendFile(t, filepath.Join(r.Dir, ".git", "shallow"), r.Head()+"\n")
 		}, parts: []string{PartInfo}, layer: layerFiles},
 		{name: "skip_worktree", edit: func(_ *testing.T, r *testRepo) {
 			r.Git("update-index", "--skip-worktree", testFile)
@@ -344,8 +376,8 @@ func TestBaselineMalformedRejected(t *testing.T) {
 	}
 	for _, tc := range []struct{ name, token string }{
 		{"empty", ""},
-		// The shape the version before this one printed: v2 and seven
-		// fields, without the two target file digests.
+		// Earlier token shapes: v2 (seven or nine fields) and v3 (nine fields).
+		{"previous_version_v3", with(0, "v3")},
 		{"previous_version", strings.Join(append([]string{"v2"}, fields[1:8]...), ".")},
 		{"previous_version_nine_fields", with(0, "v2")},
 		{"missing_field", strings.Join(fields[:len(fields)-1], ".")},
@@ -870,4 +902,91 @@ func configDigestByOldRule(fields []string) string {
 		_, _ = h.Write([]byte(strconv.Quote(f) + "\n"))
 	}
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// TestHooksLoopAndInfoNonDirRecorded: a looping symbolic link under hooks and
+// an info path crossing a non-directory element are recorded without failing,
+// pass CheckState while unchanged, and fail CheckState on change.
+func TestHooksLoopAndInfoNonDirRecorded(t *testing.T) {
+	t.Parallel()
+	t.Run("hooks_looping_symlink", func(t *testing.T) {
+		t.Parallel()
+		r := newTestRepo(t)
+		loop := filepath.Join(r.Dir, ".git", "hooks", "loop")
+		mkdir(t, filepath.Dir(loop))
+		symlink(t, "loop", loop)
+		base := mustBaseline(t, r.Dir, r.Home)
+		w, _ := newTestWorktree(t, r.Dir, r.Home)
+		if err := w.CheckState(t.Context(), base); err != nil {
+			t.Fatalf("CheckState with unchanged loop = %v, want nil", err)
+		}
+		if err := os.Remove(loop); err != nil {
+			t.Fatal(err)
+		}
+		symlink(t, "other-loop", loop)
+		w, _ = newTestWorktree(t, r.Dir, r.Home)
+		wantStateParts(t, w.CheckState(t.Context(), base), PartHooks)
+	})
+	t.Run("info_non_dir_parent", func(t *testing.T) {
+		t.Parallel()
+		r := newTestRepo(t)
+		infoPath := filepath.Join(r.Dir, ".git", "info")
+		if err := os.RemoveAll(infoPath); err != nil {
+			t.Fatal(err)
+		}
+		appendFile(t, infoPath, "not a directory\n")
+		base := mustBaseline(t, r.Dir, r.Home)
+		w, _ := newTestWorktree(t, r.Dir, r.Home)
+		if err := w.CheckState(t.Context(), base); err != nil {
+			t.Fatalf("CheckState with unchanged non-dir info = %v, want nil", err)
+		}
+		if err := os.Remove(infoPath); err != nil {
+			t.Fatal(err)
+		}
+		appendFile(t, filepath.Join(infoPath, "exclude"), "*.tmp\n")
+		w, router := newTestWorktree(t, r.Dir, r.Home)
+		wantStateParts(t, w.CheckState(t.Context(), base), PartInfo)
+		wantLayer(t, layerFiles, router.Calls)
+	})
+}
+
+// TestDigestErrorWrapping: read failures returned by gitstate.LocationsDigest,
+// gitstate.InfoDigest, and gitstate.HooksDigest keep fixprguard's ErrGitFailed
+// sentinel and exact rule names (read config, read info, read hooks). The text
+// is compared whole for the reason TestLocateGitDirsErrorText gives.
+func TestDigestErrorWrapping(t *testing.T) {
+	t.Parallel()
+	t.Run("read_config", func(t *testing.T) {
+		t.Parallel()
+		_, _, err := fileDigests(gitstate.Dirs{})
+		if !errors.Is(err, ErrGitFailed) || err.Error() != ErrGitFailed.Error()+": read config" {
+			t.Errorf("fileDigests(zero) = %v, want ErrGitFailed: read config", err)
+		}
+	})
+	t.Run("read_info", func(t *testing.T) {
+		t.Parallel()
+		requireNonRoot(t)
+		r := newTestRepo(t)
+		exclude := filepath.Join(r.Dir, ".git", "info", "exclude")
+		appendFile(t, exclude, "*.tmp\n")
+		chmodForTest(t, exclude, 0o000)
+		w, _ := newTestWorktree(t, r.Dir, r.Home)
+		_, err := w.Baseline(t.Context())
+		if !errors.Is(err, ErrGitFailed) || err.Error() != ErrGitFailed.Error()+": read info" {
+			t.Errorf("Baseline(unreadable info) = %v, want ErrGitFailed: read info", err)
+		}
+	})
+	t.Run("read_hooks", func(t *testing.T) {
+		t.Parallel()
+		requireNonRoot(t)
+		r := newTestRepo(t)
+		hooksDir := filepath.Join(r.Dir, ".git", "hooks")
+		mkdir(t, hooksDir)
+		chmodForTest(t, hooksDir, 0o000)
+		w, _ := newTestWorktree(t, r.Dir, r.Home)
+		_, err := w.Baseline(t.Context())
+		if !errors.Is(err, ErrGitFailed) || err.Error() != ErrGitFailed.Error()+": read hooks" {
+			t.Errorf("Baseline(unreadable hooks) = %v, want ErrGitFailed: read hooks", err)
+		}
+	})
 }
