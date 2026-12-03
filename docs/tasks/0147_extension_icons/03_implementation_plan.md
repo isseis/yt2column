@@ -487,13 +487,13 @@ Diff record (AC-23):
 
 - Compared paths: `docs/dev/guides/development.md`
 - Merge-base: `e157ebc6156501405cc6137a94c7e90323087f2d`
-- Compared commit: `4cf0c7db54528b4f5463e929facf1ea5dc89509a`
+- Compared commit: `80f4a5abb1126d85f4fa47dec49b53fe0bb9af70`
 
 Path diff:
 
 ````text
 diff --git a/docs/dev/guides/development.md b/docs/dev/guides/development.md
-index b86c030391a36acaacf7ac3ea04dec4a570ef13e..b307fc64b11f9d1c4c558d2e5a9d0c93edd6979a 100644
+index b86c030391a36acaacf7ac3ea04dec4a570ef13e..e0e34d81864c2be42759b2468f6e9c66eb28eb8f 100644
 --- a/docs/dev/guides/development.md
 +++ b/docs/dev/guides/development.md
 @@ -118,8 +118,9 @@ make ext-build-dev FAKE_ARTICLE=long FAKE_FAILURE=timeout FAKE_FAIL_AT=shorten
@@ -534,7 +534,7 @@ index b86c030391a36acaacf7ac3ea04dec4a570ef13e..b307fc64b11f9d1c4c558d2e5a9d0c93
 +make ext-check
 +```
 +
-+`make icons` は、公開用と開発用の PNG を 4 サイズずつ作り、`extension/icons/SHA256SUMS` を書き直す。`make ext-check` は、作り直した PNG とハッシュの記録が合っていること（`extension/test/iconRecord.test.ts`）と、成果物の検査を通す。成功したら、PNG と `SHA256SUMS` をコミットする。
++`make icons` は、公開用と開発用の PNG を 4 サイズずつ作り、`extension/icons/SHA256SUMS` を書き直す。`make ext-check` は、作り直した PNG とハッシュの記録が合っていること（`extension/test/iconRecord.test.ts`）と、成果物の検査を通す。成功したら、変更した SVG・PNG・`SHA256SUMS` をコミットする。
 +
 +PNG のバイトは、Chrome の版や OS によって変わる。同じ SVG から作り直しても、別の環境では別のバイトになる。そのため、作り直すのは元の SVG を直したときだけにし、ほかの変更で `make icons` を走らせない。
 +
