@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-03 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-04 |
+| Reviewer | isseis |
 | Comments | - |
 
 ---
@@ -486,3 +486,7 @@ AC-30 の「どの手順の文書にも状態をとる bash のブロックは�
 
 -   PR-4 のマージの後、issue #1297 を閉じる（`/runpr` が最後のプランの PR の後に扱う）。
 -   git が新しい助言を出すようになったら、`origin/main` のツールを直す PR で `-c` を足す（設計書 9 章）。
+
+## 変更履歴
+
+- 2026-12-04 承認（isseis、#1316）
