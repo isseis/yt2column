@@ -70,20 +70,29 @@ func TestDirsPathMatchesGitPath(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Locate(%q) = %v", repo.dir, err)
 			}
+			seen := map[InfoFile]struct{}{}
 			for _, f := range InfoFiles() {
+				gitName, ok := gitPathNames[f]
+				if !ok {
+					t.Fatalf("unexpected InfoFile %v from InfoFiles()", f)
+				}
+				seen[f] = struct{}{}
 				got, err := dirs.Path(f)
 				if err != nil {
 					t.Fatalf("Path(%v) = %v", f, err)
 				}
-				gitRel := runGit(t, repo.dir, home, "rev-parse", "--git-path", gitPathNames[f])
+				gitRel := runGit(t, repo.dir, home, "rev-parse", "--git-path", gitName)
 				want := gitRel
 				if !filepath.IsAbs(want) {
 					want = filepath.Join(repo.dir, gitRel)
 				}
 				want = filepath.Clean(want)
 				if filepath.Clean(got) != want {
-					t.Errorf("Path(%v) = %q, git rev-parse --git-path %s = %q", f, got, gitPathNames[f], want)
+					t.Errorf("Path(%v) = %q, git rev-parse --git-path %s = %q", f, got, gitName, want)
 				}
+			}
+			if len(seen) != len(gitPathNames) {
+				t.Errorf("InfoFiles() covered %d distinct files, want %d", len(seen), len(gitPathNames))
 			}
 		})
 	}
@@ -123,12 +132,19 @@ func TestInfoDigestDetectsAllFiveFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	wantPaths := []string{
+		filepath.Join(common, "info", "exclude"),
+		filepath.Join(common, "info", "attributes"),
+		filepath.Join(gitDir, "info", "sparse-checkout"),
+		filepath.Join(common, "info", "grafts"),
+		filepath.Join(common, "shallow"),
+	}
 	base, entries, err := InfoDigest(dirs)
 	if err != nil {
 		t.Fatalf("InfoDigest = %v", err)
 	}
-	if len(entries) != len(InfoFiles()) {
-		t.Fatalf("len(entries) = %d, want %d", len(entries), len(InfoFiles()))
+	if len(entries) != len(wantPaths) {
+		t.Fatalf("len(entries) = %d, want %d", len(entries), len(wantPaths))
 	}
 	for i, e := range entries {
 		if e.isLink || e.resolved != KindAbsent {
@@ -136,18 +152,14 @@ func TestInfoDigestDetectsAllFiveFiles(t *testing.T) {
 		}
 	}
 
-	for i, f := range InfoFiles() {
-		p, err := dirs.Path(f)
-		if err != nil {
-			t.Fatal(err)
-		}
+	for i, p := range wantPaths {
 		writeFile(t, p, "entry\n")
 		after, afterEntries, err := InfoDigest(dirs)
 		if err != nil {
-			t.Fatalf("InfoDigest after writing %v = %v", f, err)
+			t.Fatalf("InfoDigest after writing %s = %v", p, err)
 		}
 		if after == base {
-			t.Errorf("InfoDigest did not change after writing %v (%s)", f, p)
+			t.Errorf("InfoDigest did not change after writing %s", p)
 		}
 		if afterEntries[i].isLink || afterEntries[i].resolved != KindRegular {
 			t.Errorf("entries[%d] = %+v, want regular non-link", i, afterEntries[i])
@@ -299,40 +311,13 @@ func TestWriteEntry(t *testing.T) {
 
 	t.Run("unresolved_symlinks", func(t *testing.T) {
 		t.Parallel()
-		for _, tc := range []struct {
-			name    string
-			target1 string
-			target2 string
-		}{
-			{"dangling", "missing1", "missing2"},
-			{"loop", "loopA", "loopB"},
-			{"enotdir", "file/sub1", "file/sub2"},
-		} {
-			t.Run(tc.name, func(t *testing.T) {
-				t.Parallel()
-				sub := t.TempDir()
-				writeFile(t, filepath.Join(sub, "file"), "x")
-				symlink(t, "loopB", filepath.Join(sub, "loopA"))
-				symlink(t, "loopA", filepath.Join(sub, "loopB"))
-				link := filepath.Join(sub, "link")
-				symlink(t, tc.target1, link)
-				d1, e1 := entryDigest(t, link)
-				if e1 != (Entry{isLink: true, resolved: KindUnresolved}) {
-					t.Fatalf("entry = %+v, want unresolved link", e1)
-				}
-				if err := os.Remove(link); err != nil {
-					t.Fatal(err)
-				}
-				symlink(t, tc.target2, link)
-				d2, e2 := entryDigest(t, link)
-				if e2 != (Entry{isLink: true, resolved: KindUnresolved}) {
-					t.Fatalf("entry = %+v, want unresolved link", e2)
-				}
-				if d1 == d2 {
-					t.Errorf("changing unresolved symlink target (%q -> %q) did not alter digest", tc.target1, tc.target2)
-				}
-			})
-		}
+		runUnresolvedSymlinkCases(t, "link", func(t *testing.T, link string) string {
+			d, e := entryDigest(t, link)
+			if e != (Entry{isLink: true, resolved: KindUnresolved}) {
+				t.Fatalf("entry = %+v, want unresolved link", e)
+			}
+			return d
+		})
 	})
 
 	t.Run("fifo_and_link_to_fifo_do_not_block", func(t *testing.T) {
@@ -473,6 +458,41 @@ func TestWriteEntry(t *testing.T) {
 	})
 }
 
+// runUnresolvedSymlinkCases runs the three unresolved symlink kinds (dangling,
+// loop, ENOTDIR) against digestFn and verifies that changing the target text
+// alters the returned digest.
+func runUnresolvedSymlinkCases(t *testing.T, linkName string, digestFn func(t *testing.T, link string) string) {
+	t.Helper()
+	for _, tc := range []struct {
+		name    string
+		target1 string
+		target2 string
+	}{
+		{"dangling", "missing1", "missing2"},
+		{"loop", "loopA", "loopB"},
+		{"enotdir", "file/sub1", "file/sub2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			sub := t.TempDir()
+			writeFile(t, filepath.Join(sub, "file"), "x")
+			symlink(t, "loopB", filepath.Join(sub, "loopA"))
+			symlink(t, "loopA", filepath.Join(sub, "loopB"))
+			link := filepath.Join(sub, linkName)
+			symlink(t, tc.target1, link)
+			d1 := digestFn(t, link)
+			if err := os.Remove(link); err != nil {
+				t.Fatal(err)
+			}
+			symlink(t, tc.target2, link)
+			d2 := digestFn(t, link)
+			if d1 == d2 {
+				t.Errorf("changing unresolved symlink target (%q -> %q) did not alter digest", tc.target1, tc.target2)
+			}
+		})
+	}
+}
+
 func dirDigestNoFollowHex(t *testing.T, root string) string {
 	t.Helper()
 	h := sha256.New()
@@ -507,91 +527,85 @@ func TestDirDigestAndHooksDigest(t *testing.T) {
 
 	t.Run("root_symlink_follow_vs_no_follow", func(t *testing.T) {
 		t.Parallel()
-		dir := t.TempDir()
-		realA := filepath.Join(dir, "realA")
-		realB := filepath.Join(dir, "realB")
-		writeFile(t, filepath.Join(realA, "pre-commit"), "exit 0\n")
-		writeFile(t, filepath.Join(realB, "pre-commit"), "exit 0\n")
-		link := filepath.Join(dir, "hooks")
-		symlink(t, realA, link)
+		for _, tc := range []struct {
+			name   string
+			suffix string
+		}{
+			{"plain", ""},
+			{"trailing_slash", "/"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				dir := t.TempDir()
+				realA := filepath.Join(dir, "realA")
+				realB := filepath.Join(dir, "realB")
+				writeFile(t, filepath.Join(realA, "pre-commit"), "exit 0\n")
+				writeFile(t, filepath.Join(realB, "pre-commit"), "exit 0\n")
+				link := filepath.Join(dir, "hooks")
+				symlink(t, realA, link)
+				root := link + tc.suffix
 
-		followBefore, err := HooksDigest(link)
-		if err != nil {
-			t.Fatalf("HooksDigest = %v", err)
-		}
-		noFollowBefore := dirDigestNoFollowHex(t, link)
+				followBefore, err := HooksDigest(root)
+				if err != nil {
+					t.Fatalf("HooksDigest(%q) = %v", root, err)
+				}
+				if tc.suffix != "" {
+					plainBefore, err := HooksDigest(link)
+					if err != nil {
+						t.Fatalf("HooksDigest(%q) = %v", link, err)
+					}
+					if followBefore != plainBefore {
+						t.Errorf("HooksDigest(%q) != HooksDigest(%q)", root, link)
+					}
+				}
+				noFollowBefore := dirDigestNoFollowHex(t, root)
 
-		// Adding a file inside the target directory must change HooksDigest
-		// (followRoot=true) and must NOT change DirDigest(..., false).
-		writeFile(t, filepath.Join(realA, "pre-push"), "exit 0\n")
-		followAfterAdd, err := HooksDigest(link)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if followAfterAdd == followBefore {
-			t.Error("HooksDigest did not detect file added inside symlinked root")
-		}
-		if noFollowAfterAdd := dirDigestNoFollowHex(t, link); noFollowAfterAdd != noFollowBefore {
-			t.Error("DirDigest(followRoot=false) followed symlinked root")
-		}
+				// Adding a file inside the target directory must change HooksDigest
+				// (followRoot=true) and must NOT change DirDigest(..., false).
+				writeFile(t, filepath.Join(realA, "pre-push"), "exit 0\n")
+				followAfterAdd, err := HooksDigest(root)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if followAfterAdd == followBefore {
+					t.Error("HooksDigest did not detect file added inside symlinked root")
+				}
+				if noFollowAfterAdd := dirDigestNoFollowHex(t, root); noFollowAfterAdd != noFollowBefore {
+					t.Error("DirDigest(followRoot=false) followed symlinked root")
+				}
 
-		// Retargeting the root symlink to another directory with identical
-		// files must change both follow and no-follow digests.
-		if err := os.Remove(filepath.Join(realA, "pre-push")); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Remove(link); err != nil {
-			t.Fatal(err)
-		}
-		symlink(t, realB, link)
-		followRetarget, err := HooksDigest(link)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if followRetarget == followBefore {
-			t.Error("retargeting root symlink did not change HooksDigest")
-		}
-		if noFollowRetarget := dirDigestNoFollowHex(t, link); noFollowRetarget == noFollowBefore {
-			t.Error("retargeting root symlink did not change DirDigest(followRoot=false)")
+				// Retargeting the root symlink to another directory with identical
+				// files must change both follow and no-follow digests.
+				if err := os.Remove(filepath.Join(realA, "pre-push")); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Remove(link); err != nil {
+					t.Fatal(err)
+				}
+				symlink(t, realB, link)
+				followRetarget, err := HooksDigest(root)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if followRetarget == followBefore {
+					t.Error("retargeting root symlink did not change HooksDigest")
+				}
+				if noFollowRetarget := dirDigestNoFollowHex(t, root); noFollowRetarget == noFollowBefore {
+					t.Error("retargeting root symlink did not change DirDigest(followRoot=false)")
+				}
+			})
 		}
 	})
 
 	t.Run("root_symlink_unresolved", func(t *testing.T) {
 		t.Parallel()
-		for _, tc := range []struct {
-			name    string
-			target1 string
-			target2 string
-		}{
-			{"dangling", "missing1", "missing2"},
-			{"loop", "loopA", "loopB"},
-			{"enotdir", "file/sub1", "file/sub2"},
-		} {
-			t.Run(tc.name, func(t *testing.T) {
-				t.Parallel()
-				sub := t.TempDir()
-				writeFile(t, filepath.Join(sub, "file"), "x")
-				symlink(t, "loopB", filepath.Join(sub, "loopA"))
-				symlink(t, "loopA", filepath.Join(sub, "loopB"))
-				link := filepath.Join(sub, "hooks")
-				symlink(t, tc.target1, link)
-				d1, err := HooksDigest(link)
-				if err != nil {
-					t.Fatalf("HooksDigest(%s) = %v", tc.name, err)
-				}
-				if err := os.Remove(link); err != nil {
-					t.Fatal(err)
-				}
-				symlink(t, tc.target2, link)
-				d2, err := HooksDigest(link)
-				if err != nil {
-					t.Fatalf("HooksDigest(%s target2) = %v", tc.name, err)
-				}
-				if d1 == d2 {
-					t.Errorf("changing unresolved root link (%q -> %q) did not alter HooksDigest", tc.target1, tc.target2)
-				}
-			})
-		}
+		runUnresolvedSymlinkCases(t, "hooks", func(t *testing.T, link string) string {
+			d, err := HooksDigest(link)
+			if err != nil {
+				t.Fatalf("HooksDigest(%q) = %v", link, err)
+			}
+			return d
+		})
 	})
 
 	t.Run("entries_and_child_symlink_not_followed", func(t *testing.T) {
@@ -678,41 +692,6 @@ func TestDirDigestAndHooksDigest(t *testing.T) {
 		}
 	})
 
-	t.Run("trailing_slash_on_symlink_root", func(t *testing.T) {
-		t.Parallel()
-		dir := t.TempDir()
-		realA := filepath.Join(dir, "realA")
-		realB := filepath.Join(dir, "realB")
-		writeFile(t, filepath.Join(realA, "pre-commit"), "exit 0\n")
-		writeFile(t, filepath.Join(realB, "pre-commit"), "exit 0\n")
-		link := filepath.Join(dir, "hooks")
-		symlink(t, realA, link)
-
-		dA, err := HooksDigest(link + "/")
-		if err != nil {
-			t.Fatalf("HooksDigest(link/) = %v", err)
-		}
-		dNoFollowBefore := dirDigestNoFollowHex(t, link+"/")
-		writeFile(t, filepath.Join(realA, "extra"), "x\n")
-		if dNoFollowAfter := dirDigestNoFollowHex(t, link+"/"); dNoFollowAfter != dNoFollowBefore {
-			t.Error("DirDigest(link/, followRoot=false) followed symlink due to trailing slash")
-		}
-		if err := os.Remove(filepath.Join(realA, "extra")); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Remove(link); err != nil {
-			t.Fatal(err)
-		}
-		symlink(t, realB, link)
-		dB, err := HooksDigest(link + "/")
-		if err != nil {
-			t.Fatalf("HooksDigest(retargeted link/) = %v", err)
-		}
-		if dA == dB {
-			t.Error("retargeting symlink root passed with trailing slash did not alter HooksDigest")
-		}
-	})
-
 	t.Run("consecutive_calls_on_shared_hash_do_not_collide", func(t *testing.T) {
 		t.Parallel()
 		// State A: dir1 contains empty subdir "dir2"; dir2 contains file "z".
@@ -750,6 +729,7 @@ func TestDirDigestAndHooksDigest(t *testing.T) {
 	t.Run("unreadable_directories_and_files_return_err_read", func(t *testing.T) {
 		t.Parallel()
 		requireNonRoot(t)
+		emptyHash := hex.EncodeToString(sha256.New().Sum(nil))
 		for _, tc := range []struct {
 			name  string
 			setup func(t *testing.T, dir string) string
@@ -798,6 +778,13 @@ func TestDirDigestAndHooksDigest(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
 				root := tc.setup(t, t.TempDir())
+				h := sha256.New()
+				if err := DirDigest(h, root, true); !errors.Is(err, ErrRead) {
+					t.Errorf("DirDigest = %v, want ErrRead", err)
+				}
+				if got := hex.EncodeToString(h.Sum(nil)); got != emptyHash {
+					t.Error("DirDigest wrote bytes to caller hash on error")
+				}
 				if _, err := HooksDigest(root); !errors.Is(err, ErrRead) {
 					t.Errorf("HooksDigest = %v, want ErrRead", err)
 				}

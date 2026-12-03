@@ -909,45 +909,66 @@ func configDigestByOldRule(fields []string) string {
 // pass CheckState while unchanged, and fail CheckState on change.
 func TestHooksLoopAndInfoNonDirRecorded(t *testing.T) {
 	t.Parallel()
-	t.Run("hooks_looping_symlink", func(t *testing.T) {
-		t.Parallel()
-		r := newTestRepo(t)
-		loop := filepath.Join(r.Dir, ".git", "hooks", "loop")
-		mkdir(t, filepath.Dir(loop))
-		symlink(t, "loop", loop)
-		base := mustBaseline(t, r.Dir, r.Home)
-		w, _ := newTestWorktree(t, r.Dir, r.Home)
-		if err := w.CheckState(t.Context(), base); err != nil {
-			t.Fatalf("CheckState with unchanged loop = %v, want nil", err)
-		}
-		if err := os.Remove(loop); err != nil {
-			t.Fatal(err)
-		}
-		symlink(t, "other-loop", loop)
-		w, _ = newTestWorktree(t, r.Dir, r.Home)
-		wantStateParts(t, w.CheckState(t.Context(), base), PartHooks)
-	})
-	t.Run("info_non_dir_parent", func(t *testing.T) {
-		t.Parallel()
-		r := newTestRepo(t)
-		infoPath := filepath.Join(r.Dir, ".git", "info")
-		if err := os.RemoveAll(infoPath); err != nil {
-			t.Fatal(err)
-		}
-		appendFile(t, infoPath, "not a directory\n")
-		base := mustBaseline(t, r.Dir, r.Home)
-		w, _ := newTestWorktree(t, r.Dir, r.Home)
-		if err := w.CheckState(t.Context(), base); err != nil {
-			t.Fatalf("CheckState with unchanged non-dir info = %v, want nil", err)
-		}
-		if err := os.Remove(infoPath); err != nil {
-			t.Fatal(err)
-		}
-		appendFile(t, filepath.Join(infoPath, "exclude"), "*.tmp\n")
-		w, router := newTestWorktree(t, r.Dir, r.Home)
-		wantStateParts(t, w.CheckState(t.Context(), base), PartInfo)
-		wantLayer(t, layerFiles, router.Calls)
-	})
+	for _, tc := range []struct {
+		name  string
+		setup func(t *testing.T, r *testRepo)
+		edit  func(t *testing.T, r *testRepo)
+		part  string
+		layer stopLayer
+	}{
+		{
+			name: "hooks_looping_symlink",
+			setup: func(t *testing.T, r *testRepo) {
+				hooks := filepath.Join(r.Dir, ".git", "hooks")
+				mkdir(t, hooks)
+				symlink(t, "loopB", filepath.Join(hooks, "loopA"))
+				symlink(t, "loopA", filepath.Join(hooks, "loopB"))
+				symlink(t, "loopA", filepath.Join(hooks, "loop"))
+			},
+			edit: func(t *testing.T, r *testRepo) {
+				loop := filepath.Join(r.Dir, ".git", "hooks", "loop")
+				if err := os.Remove(loop); err != nil {
+					t.Fatal(err)
+				}
+				symlink(t, "loopB", loop)
+			},
+			part: PartHooks,
+		},
+		{
+			name: "info_non_dir_parent",
+			setup: func(t *testing.T, r *testRepo) {
+				infoPath := filepath.Join(r.Dir, ".git", "info")
+				if err := os.RemoveAll(infoPath); err != nil {
+					t.Fatal(err)
+				}
+				appendFile(t, infoPath, "not a directory\n")
+			},
+			edit: func(t *testing.T, r *testRepo) {
+				infoPath := filepath.Join(r.Dir, ".git", "info")
+				if err := os.Remove(infoPath); err != nil {
+					t.Fatal(err)
+				}
+				appendFile(t, filepath.Join(infoPath, "exclude"), "*.tmp\n")
+			},
+			part:  PartInfo,
+			layer: layerFiles,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r := newTestRepo(t)
+			tc.setup(t, r)
+			base := mustBaseline(t, r.Dir, r.Home)
+			w, _ := newTestWorktree(t, r.Dir, r.Home)
+			if err := w.CheckState(t.Context(), base); err != nil {
+				t.Fatalf("CheckState while unchanged = %v, want nil", err)
+			}
+			tc.edit(t, r)
+			w, router := newTestWorktree(t, r.Dir, r.Home)
+			wantStateParts(t, w.CheckState(t.Context(), base), tc.part)
+			wantLayer(t, tc.layer, router.Calls)
+		})
+	}
 }
 
 // TestDigestErrorWrapping: read failures returned by gitstate.LocationsDigest,
@@ -956,37 +977,54 @@ func TestHooksLoopAndInfoNonDirRecorded(t *testing.T) {
 // is compared whole for the reason TestLocateGitDirsErrorText gives.
 func TestDigestErrorWrapping(t *testing.T) {
 	t.Parallel()
-	t.Run("read_config", func(t *testing.T) {
-		t.Parallel()
-		_, _, err := fileDigests(gitstate.Dirs{})
-		if !errors.Is(err, ErrGitFailed) || err.Error() != ErrGitFailed.Error()+": read config" {
-			t.Errorf("fileDigests(zero) = %v, want ErrGitFailed: read config", err)
-		}
-	})
-	t.Run("read_info", func(t *testing.T) {
-		t.Parallel()
-		requireNonRoot(t)
-		r := newTestRepo(t)
-		exclude := filepath.Join(r.Dir, ".git", "info", "exclude")
-		appendFile(t, exclude, "*.tmp\n")
-		chmodForTest(t, exclude, 0o000)
-		w, _ := newTestWorktree(t, r.Dir, r.Home)
-		_, err := w.Baseline(t.Context())
-		if !errors.Is(err, ErrGitFailed) || err.Error() != ErrGitFailed.Error()+": read info" {
-			t.Errorf("Baseline(unreadable info) = %v, want ErrGitFailed: read info", err)
-		}
-	})
-	t.Run("read_hooks", func(t *testing.T) {
-		t.Parallel()
-		requireNonRoot(t)
-		r := newTestRepo(t)
-		hooksDir := filepath.Join(r.Dir, ".git", "hooks")
-		mkdir(t, hooksDir)
-		chmodForTest(t, hooksDir, 0o000)
-		w, _ := newTestWorktree(t, r.Dir, r.Home)
-		_, err := w.Baseline(t.Context())
-		if !errors.Is(err, ErrGitFailed) || err.Error() != ErrGitFailed.Error()+": read hooks" {
-			t.Errorf("Baseline(unreadable hooks) = %v, want ErrGitFailed: read hooks", err)
-		}
-	})
+	for _, tc := range []struct {
+		name     string
+		run      func(t *testing.T) error
+		wantRule string
+	}{
+		{
+			name: "read_config",
+			run: func(*testing.T) error {
+				_, _, err := fileDigests(gitstate.Dirs{})
+				return err
+			},
+			wantRule: "read config",
+		},
+		{
+			name: "read_info",
+			run: func(t *testing.T) error {
+				requireNonRoot(t)
+				r := newTestRepo(t)
+				exclude := filepath.Join(r.Dir, ".git", "info", "exclude")
+				appendFile(t, exclude, "*.tmp\n")
+				chmodForTest(t, exclude, 0o000)
+				w, _ := newTestWorktree(t, r.Dir, r.Home)
+				_, err := w.Baseline(t.Context())
+				return err
+			},
+			wantRule: "read info",
+		},
+		{
+			name: "read_hooks",
+			run: func(t *testing.T) error {
+				requireNonRoot(t)
+				r := newTestRepo(t)
+				hooksDir := filepath.Join(r.Dir, ".git", "hooks")
+				mkdir(t, hooksDir)
+				chmodForTest(t, hooksDir, 0o000)
+				w, _ := newTestWorktree(t, r.Dir, r.Home)
+				_, err := w.Baseline(t.Context())
+				return err
+			},
+			wantRule: "read hooks",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			err := tc.run(t)
+			if !errors.Is(err, ErrGitFailed) || err.Error() != ErrGitFailed.Error()+": "+tc.wantRule {
+				t.Errorf("err = %v, want %s: %s", err, ErrGitFailed.Error(), tc.wantRule)
+			}
+		})
+	}
 }
