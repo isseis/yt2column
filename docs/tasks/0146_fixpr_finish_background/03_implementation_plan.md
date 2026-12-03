@@ -484,7 +484,16 @@ index 601c15b95b266cdc7702fceae4496c7f97d799bb..d513a84d816aaeaf5ee902cf48bb7d4a
 
 - Claude Code D の実測で、利用者の `x` 停止の出力の文言が分かった。`harness-claude.md` と設計書 3.4 節の「観測していない」を、この観察に合わせて直した（実測の追加で、決定の変更はない）。
 - `unclear` のまま残る点: Antigravity で最後のバックグラウンドタスクを利用者が止めたあと、`idle for 30m` の通知が届くか（30 分は待っていない）。Antigravity の昇格の表（`git-common-dir`）は、試験 1 では動かしていない。
-- 試験 2（Claude Code `/fixpr` 通し）は未実施。
+- 試験 2（Claude Code `/fixpr` 通し）の結果は、次の 7.1.2 節。
+
+### 7.1.2 実地検証の結果（試験 2: Claude Code `/fixpr 1292` の通し、2026-12-03）
+
+PR #1292 に、ファイル変更を伴う `valid` のスレッドを 1 件付け（`03_implementation_plan.md` の 7.1.1 節の 1 文の食い違い）、この worktree で新しい Claude Code セッションを開いて `/fixpr 1292` を実行した。人は画面を見ていないので、以下はセッションの記録（transcript）の時刻つきの呼び出しから読んだ。`/fixpr` は完走し、修正コミット `16dca523` と記録コミット `22da819e` を push して、スレッドに返信して解決した。`fixpr.md` は変わっていない（AC-05 の差分記録は取り直さない）。
+
+- **Phase 4（`finish`、CAP `none`）:** 実行ごとのディレクトリを作業ツリーの外（`<scratchpad>/long-run.XXXXXX`）に作り、`fixprguard finish` を `run_in_background` で 1 回だけ起動した。タイマーは張っていない。起動の直後に、実行中のコマンド・実行ごとのディレクトリ・「作業ツリーに触らない」旨を表示して待機に入った。待機のあいだ（約 100 秒）、ツールの呼び出しは 1 つもなかった（AC-04）。終了通知でセッションが自動で再開し、`status`（0）と出力（`committed: true`、`commit: 16dca523…`）を読み、`fixprguard push` に進んだ。
+- **Phase 4.5（CAP 30 分）:** CodeRabbit CLI と、記録コミットの `git commit --allow-empty` の 2 つが、それぞれ `run_in_background` と 30 分のタイマー（`sleep 1800` の background `Bash`）で動いた。どちらも、コマンドが先に終わり、通知で再開して、タイマーを `TaskStop` で止め（規則 8「どの出口でもタイマーを止める」）、`status`（0）を読んだ。CodeRabbit CLI は成功し指摘 0 件。GUARD（`fixprguard check`）は、各コマンドの前に動いた。
+- **動かなかったもの:** ビルドチェックの `long-run`（この修正は文書だけで、`make` 系を起動する場面がなかった）、README 同期、`capped`・`interrupted` で止まる経路（AC-07・AC-13 の停止の名前）、Herdr の `done`・`idle` の表示（人は見ていない）。
+- **規約からずれた点（記録のみ、文言は変えない）:** Phase 4.5 の CodeRabbit CLI の回は、コマンドとタイマーを 1 回の応答の中で並べて同時に起動した（`git commit` の回は、task の ID を得てからタイマーを張った）。`harness-claude.md` の `11. long-run` は「バックグラウンドの `Bash` が task の ID を返してから、タイマーを張る」順を定めている。Claude Code の `run_in_background` は必ず task を作るので、結果に影響はなかった。
 
 ## 8. 完了基準 (Success Criteria)
 
