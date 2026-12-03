@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-12-03 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-03 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -322,3 +322,7 @@
 -   **head のずれ（head drift）:** プロンプトのフェーズの後に、PR の head が進んだこと。
 -   **必要・任意・棄却・未検証（necessary / optional / rejected / unverified）:** 結果のフェーズの 4 つの区分（AC-23）。`_lib/triage-pattern.md` の `verdict` と `severity` に当てる。記録の行の「退けた」（rejected）と「判断のつかない」（unclear）は、ほかのレビューの既存の語として残す。
 -   **系列（model series）:** 版を除いたモデルの名前（Opus、Fable など、`docs/dev/guides/review_system.md` の 2.7）。系統は既存の語（`docs/translation_glossary.md:120`）。
+
+## 変更履歴
+
+- 2026-12-03 承認（isseis、#1305）
