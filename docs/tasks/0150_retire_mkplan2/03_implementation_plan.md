@@ -19,13 +19,13 @@
 ### 1.2. 実装方針
 
 -   **移すのであって、変えない:** 移す文は、2.1 節の参照の対応表にある書き換えのほかは、一字も変えない（`02_architecture.md` の 1.1 節）。対応表にない違いが要るときは、実装を止めて、決定の変更として扱う。
--   **1 本の PR:** すべての変更を 1 つのフェーズ・1 本の PR で行う（`02_architecture.md` の 1.2 節の 5 つ目の決定）。ステップの順序は `02_architecture.md` の 8 章に従う。ステップ 1-2〜1-4 の間の途中のコミットでは、`cmd/chief` の 2 つのテストが落ちてよい。PR の head では、すべてが通る。
+-   **1 本の PR:** すべての変更を 1 つのフェーズ・1 本の PR で行う（`02_architecture.md` の 1.2 節の 5 つ目の決定）。ステップの順序は `02_architecture.md` の 8 章に従う。ステップ 1-2〜1-6 の途中のコミットでは、`cmd/chief` の 2 つのテストと `TestInstructionDocPaths` が落ちてよい（5 章のリスク 3）。`main` に入る単位は、squash で 1 つのコミットになる PR であり、PR の head ではグリーンゲートが通る。
 -   **設計の細部は設計書を参照する:** 各ステップは、書き換えの中身を `02_architecture.md` の 3.3〜3.9 節から取り、ここに写さない。
--   **確かめは、走るものに置く:** 移した文の一致と `mkplan2` の残りは、`_checks/` の一時スクリプトで確かめる。小さい文書の変更は、記録した差分の読み取りで確かめる（7 章）。古い名前がないことを確かめる恒久的なテストは足さない（`CLAUDE.md` の「Testing Strategy」）。
+-   **確かめは、実行できるもので行う:** 移した文の一致と `mkplan2` の残りは、`_checks/` の一時スクリプトで確かめる。小さい文書の変更は、記録した差分の読み取りで確かめる（7 章）。古い名前がないことを確かめる恒久的なテストは足さない（`CLAUDE.md` の「Testing Strategy」）。
 
 ### 1.3. 既存コード調査結果
 
-コミット `cafd27359a45` 時点の調査結果は次のとおりである。`02_architecture.md` の行番号（`5cc2eb1c17f2` 時点）からずれたものは、ずれた後の値を書く。実装のときは、`origin/main` が進んでいれば、行番号ではなく下の検索の形で場所を探し直す。
+コミット `cafd27359a45` 時点の調査結果は次のとおりである。`02_architecture.md` の行番号（`5cc2eb1c17f2` 時点）からずれたものは、ずれた後の値を書く。実装のときは、`origin/main` が進んでいれば、行番号ではなく下に挙げた検索のパターンで場所を探し直す。
 
 -   **`mkplan2` の当たり:** `git grep -n mkplan2 -- ':!docs/tasks' ':!internal/chief/testdata'` の当たりは、次のファイルにある。どれも `02_architecture.md` の 3.2 節の表に行がある。
     -   `.agents/skills/mkplan2/SKILL.md`、`.claude/commands/mkplan2.md`（消す）。
@@ -49,16 +49,16 @@
     -   `internal/devguard/adr_test.go::TestADRRecords`（`:425`）。ADR の訂正の後も通る必要がある。
 -   **定義の唯一の場所の文:** `the only place that defines` は、`docs/tasks/` の外では `.claude/commands/mkplan2.md:47` にだけある。
 -   **`internal/decide`:** `review_records.go:108` のコメントが「PR kind」に触れるが、`mkplan2` は含まない。変えない。
--   **テストのヘルパー:** 新しいヘルパーは要らない。具体型で振る舞いを分ける設計もない（構築の経路を数える確かめは当たらない）。
+-   **テストのヘルパー:** 新しいヘルパーは要らない。具体型で振る舞いを分ける設計もない（構築の経路を数える確かめは該当しない）。
 
 ### 1.4. 計画の際に決めたこと（2026-12-03）
 
--   **実装モデル要件を `standard+high-review` にする（人の判断で引き上げた）。**
-    -   理由: 引き金を字面どおりに当てると `low` になる。前例のない設計の判断も競合する案もなく、当たる Conditional check は「複数の成果物が固定している成果物を変える手順」の 1 つだけだからである。しかし、作業の中心は、手順の文を対応表のほかは変えずに移すこと、約 20 のファイルの参照の書き換え、移した文の一致を確かめる `diff` のスクリプトである。軽いモデルでは、規則の文が少し変わる、参照が古い番号を指したまま残る、スクリプトが何も比べずに通る、といった誤りが起きやすい。
+-   **実装モデル要件:** `standard+high-review` にする（人の判断で引き上げた）。
+    -   理由: 判定の条件を字面どおりに当てはめると `low` になる。前例のない設計の判断も競合する案もなく、当てはまる Conditional check は「複数の成果物が固定している成果物を変える手順」の 1 つだけだからである。しかし、作業の中心は、手順の文を対応表のほかは変えずに移すこと、約 20 のファイルの参照の書き換え、移した文の一致を確かめる `diff` のスクリプトである。軽いモデルでは、規則の文が少し変わる、参照が古い番号を指したまま残る、スクリプトが何も比べずに通る、といった誤りが起きやすい。
     -   採らなかった案: `low`（字面どおりの値）、`high`（全体を上位モデルで実装する）。
     -   人の答え: `standard+high-review`。
     -   ADR: なし（値の選択はこのタスクの中で閉じるため）。
--   **一時スクリプトを、PR を作る前とマージの直前に走らせる。**
+-   **一時スクリプトの実行の時点:** PR を作る前とマージの直前に走らせる。
     -   理由: `/runpr` の PRE_MERGE は記録した差分の読み取りを確かめ直すが、`_checks/` のスクリプトは走らせない（`docs/dev/conventions/requirements_process.md` の「`diff` verification」の「Recheck」）。PR を開いた後に `/fixpr` が `pr-boundaries.md` の文を直すと、PR を作る前の実行の結果は、マージする head を確かめたものでなくなる。
     -   採らなかった案: PR を作る前の 1 回だけにし、後の変化は PR のレビューで差分を読んで確かめる。
     -   人の答え: PR を作る前とマージの直前。
@@ -73,7 +73,7 @@
 
 ### 2.1. 参照の対応表
 
-移した文の中の参照の書き換えは、次の表に限る（AC-01、AC-11 の「参照の書き換え」）。ステップ 1-1 の書き換え、ステップ 1-2 以降の参照、7 章の `_checks/moved_text.sh` の書き換えの表は、どれもこの表から作る。表にない書き換えが要るときは、この表を先に直す（決定の変更）。
+移した文の中の参照の書き換えは、次の表に限る（AC-01、AC-11 の「参照の書き換え」）。ステップ 1-1 の書き換え、ステップ 1-2 以降の参照、7 章の `_checks/moved_text.sh` の書き換えの組は、どれもこの表から作る。表にない書き換えが要るときは、この表を先に直す（決定の変更）。同じ旧い参照でも、移した先の節によって新しい参照が違うものは、節ごとの行に分けた。
 
 | 移す前 | 移した後 |
 |---|---|
@@ -83,7 +83,12 @@
 | `mkplan2.md` step 9 と「PR boundary review checklist」 | `_lib/pr-boundaries.md`、「Reviewing the PR boundaries」と、その中の「PR boundary review checklist」 |
 | `mkplan.md` step 8.5 のうち、フェーズが 1 つのときの `PR 構成` の節の書き方 | `_lib/pr-boundaries.md`、「Writing the PR structure of a single-phase plan」 |
 | `mkplan2.md` の冒頭の読み込みと steps 1・2・3・8.5・9.5・10 | `_lib/pr-boundaries.md`、「Adding PR boundaries to an approved plan」の前文と手順 1・3・4・6・8・9（`02_architecture.md` の 3.3.1 項） |
-| 「this command」などコマンドとしての自分を指す語 | 共有手順・その節を指す語 |
+| 「Adding PR boundaries to an approved plan」の中の step 9・9.5 を指す参照（step 10 の「steps 9 and 9.5」など） | 同じ節の手順 7・8 |
+| 「Adding PR boundaries to an approved plan」の中の steps 4〜8 を指す参照 | 同じ節の手順 5 |
+| 「this command」・「this command's」（コマンドとしての自分を指す語。ステップ 1-1 で実際に書き換えた箇所を、旧い語と新しい語の組として、節ごとにこの行の下に足す。足す行の旧い語は「this command」と「this command's」に限る。足すのは記録であり、決定の変更ではない） | 移した先の節を指す語（例: 「this procedure」「this section」） |
+| フェーズが 1 つのときの書き方の、複数フェーズとの対比の語（`instead`） | 除く |
+
+**比べる単位:** 移す元と移した先は、段落（リストの項目は 1 項目を 1 段落とする）ごとに比べる。比べる前に、折り返しの改行を空白に替え、連続する空白を 1 つにし、行頭の字下げとリストの番号（`8.5.` や `6.` など）を除く。この正規化のほかに、違いを見逃す処理は置かない。`mkplan.md` の step 8.5 のうち `/mkplan` に残す文（「Step 8 ran before this subsection existed」で始まる文）は、移す範囲に含めない。
 
 ### フェーズ 1: 共有手順への移し替えと /mkplan2 の廃止
 
@@ -98,6 +103,8 @@
     -   [ ] `## Writing the PR structure of a single-phase plan` に、`mkplan.md` の step 8.5 のフェーズが 1 つのときの書き方を移す。`/mkplan` に固有の、書いた節を自分で確かめる文は移さない（`02_architecture.md` の 1.2 節の 1 つ目の決定）。
     -   [ ] `## Reviewing the PR boundaries` に、`mkplan2.md` の step 9 とチェックリストを移す。チェックリストは、今と同じ太字の行で始める（小見出しにしない）。
     -   [ ] `## Adding PR boundaries to an approved plan` を、`02_architecture.md` の 3.3.1 項の手順 1〜11 と、走らせるセッションのモデルの案内のとおりに書く。手順 5 と手順 7 は、ほかの節を名前で参照し、写さない。
+    -   [ ] 新しく書く手順 2・10・11 と、走らせるモデルの案内には、ほかの手順の振る舞い（`/runpr` の作成の経路、`/runpr <task>` の止まり方、`_lib/task-pr-handoff.md` の Part A step 4 の `NN` の選び方、「Command routing」の行）についての記述がある。その記述を、その時点の `runpr.md`・`_lib/task-pr-handoff.md`・`_context.md` と照合して読む。
+    -   [ ] 「this command」「this command's」を書き換えた箇所を、旧い語と新しい語の組として 2.1 節の表に足す。
 -   **完了基準:**
     -   `make doc-guard` が通ること（この時点では `mkplan2.md` と `mkplan.md` の step 8.5 がまだあるので、`cmd/chief` のテストも通る）。
 
@@ -111,7 +118,7 @@
     -   [ ] `runplan.md` の step 2.5 の報告の文を、`02_architecture.md` の 3.6 節のとおりに書き換える。止まる判定は変えない。
     -   [ ] `_context.md` の Reviewer ping の行、「PR marker conventions」の part 1、「Auto-send field」、「PR title and squash subject」の前文と「Task-document PR title」の行を、`02_architecture.md` の 3.7 節のとおりに書き換える。
 -   **完了基準:**
-    -   `make doc-guard` のうち、`cmd/chief` の `TestMarkerFormsCarryAutoSend` と `TestMarkerFormsCarryModelRequirement` のほかが通ること（2 つはステップ 1-4 で直す）。
+    -   `make doc-guard` が、`cmd/chief` の `TestMarkerFormsCarryAutoSend` と `TestMarkerFormsCarryModelRequirement`（この 2 つはステップ 1-4 で直す）を除いて通ること。
 
 #### ステップ 1-3: PR の種類から `mkplan2` を除く（F-002）
 
@@ -131,9 +138,9 @@
 -   **変更対象ファイル:**
     -   `cmd/chief/docs_test.go`、`internal/chief/reset.go`
 -   **作業内容:**
-    -   [ ] `markerForm` を、`pr-boundaries.md` の `## Designing the PR boundaries` 節を `doctestutil.SectionOutsideBlocks` で取り出し、PR マーカーを挿入する手順の始まりの文の後の最初の閉じたコードブロックを読むように直す（`02_architecture.md` の 3.9 節）。
+    -   [ ] `markerForm` を、`pr-boundaries.md` の `## Designing the PR boundaries` 節を `doctestutil.SectionOutsideBlocks` で取り出し、PR マーカーを挿入する手順の始まりの文に続く最初のコードブロック（閉じているもの）を読むように直す（`02_architecture.md` の 3.9 節）。
     -   [ ] `singleForm` を、`## Writing the PR structure of a single-phase plan` 節を同じく取り出し、今と同じ方法でコードスパンから節を組み立てるように直す。
-    -   [ ] 2 つのテストと `numberedHeading`・`markerForm`・`singleForm` のコメント、失敗の文の `mkplan2.md step 6` と `mkplan.md step 8.5` を、新しい節の名前に替える。確かめる中身は変えない。
+    -   [ ] 2 つのテスト、および `numberedHeading`・`markerForm`・`singleForm` のコメントと失敗時のメッセージにある `mkplan2.md step 6` と `mkplan.md step 8.5` を、新しい節の名前に書き換える。確かめる中身は変えない。
     -   [ ] 読む節の見出しと、手順の始まりの文の目印を、それぞれ一時的に壊して、2 つのテストが落ちることを確かめ、元に戻す。確かめたことをコミットメッセージに書く。
     -   [ ] `internal/chief/reset.go` の `prMaker` のコメントから「/mkplan2 or of」を除く（`02_architecture.md` の 3.9 節）。コメントのほかは変えない。
     -   [ ] `make fmt` を走らせる。
@@ -171,7 +178,7 @@
     -   [ ] ADR-0059 の決定の「食い違い」の項目を除き、仕様の所在の文に共有手順 `_lib/pr-boundaries.md` へのリンクを足す（AC-19）。
     -   [ ] ADR-0050 の決定 1 の「食い違い」の項目を除く（AC-20）。ほかは変えない。
     -   [ ] ADR-0042 の「決定」の手順の所在で、`mkplan2.md` をコマンドの定義の一覧から除き、`_lib/pr-boundaries.md` を `_lib/high-review.md` と並ぶ共有手順として挙げる（AC-21、`02_architecture.md` の 3.2 節）。
-    -   [ ] 3 つの直しは編集上の訂正として、このコミットのメッセージに、ADR ごとに訂正の行（`Editorial correction: `）を書く（`docs/dev/conventions/adr.md` の「Editorial corrections」）。
+    -   [ ] 3 つの直しは編集上の訂正なので、このコミットのメッセージに、ADR ごとに訂正の行（`Editorial correction: `）を書く（`docs/dev/conventions/adr.md` の「Editorial corrections」）。
 -   **完了基準:**
     -   `internal/devguard` の `TestADRRecords` と `TestInstructionDocPaths` が通ること。
 
@@ -181,12 +188,14 @@
     -   `docs/tasks/0150_retire_mkplan2/_checks/moved_text.sh`（新規）、`docs/tasks/0150_retire_mkplan2/_checks/mkplan2_refs.sh`（新規）
     -   `docs/tasks/0150_retire_mkplan2/03_implementation_plan.md`（7 章の記録）
 -   **作業内容:**
-    -   [ ] `_checks/moved_text.sh` を、7.2 節の記録の枠のとおりに書き、コミットする。書き換えの表は、2.1 節の表から作る。
+    -   [ ] `_checks/moved_text.sh` を、7.2 節の記録の枠のとおりに書き、コミットする。書き換えの組（移す元の節、移した先の節、旧い文字列、新しい文字列）は、スクリプトの中に節ごとに持ち、2.1 節の表から作る。
+    -   [ ] スクリプトが出力する書き換えの組のそれぞれが、2.1 節の表のどれか 1 行に当たることを確かめる。当たらない組は書き換えとして認めず、その違いを直すか、決定の変更として扱う。
     -   [ ] `_checks/mkplan2_refs.sh` を、7.2 節の記録の枠のとおりに書き、コミットする。
-    -   [ ] 2 つのスクリプトの各確かめが、少なくとも 1 つの壊し方で落ちることを確かめ、7.2 節の壊しの記録に書く。
-    -   [ ] 2 つのスクリプトを走らせ、7.2 節の実行の記録（PR を作る前の分）と AC-01 の行の出力に書く。
+    -   [ ] 2 つのスクリプトの各確かめが、少なくとも 1 つの壊し方で落ちることを確かめ、7.2 節の壊し確認の記録に書く。
+    -   [ ] 2 つのスクリプトを走らせ、PR を作る前の分の実行の記録を書く（`moved_text.sh` は「Script record (AC-01)」、`mkplan2_refs.sh` は 7.2 節）。
     -   [ ] 7.3 節の差分の記録を、`requirements_process.md` の「Fixed commands」のコマンドで書く。
     -   [ ] グリーンゲート（`make test && make lint`）を走らせ、通ることを確かめる。
+    -   [ ] PR を作るとき、PR の説明に、マージの直前に 2 つの一時スクリプトを走らせ直すこと（3.1 節の M2 の手順）を書く。
 -   **完了基準:**
     -   グリーンゲートが通り、2 つのスクリプトが通り、7 章の記録がそろっていること。
 
@@ -195,15 +204,21 @@
 ### 3.1. マイルストーン
 
 -   **M1（フェーズ 1 の完了）:** 共有手順ができ、`/mkplan2` が消え、参照・ガイド・用語集・ADR・`chief` のテストとコメントがそろい、グリーンゲートと 2 つの一時スクリプトが通り、7 章の記録が書かれ、PR を作れる状態。
--   **M2（マージの直前）:** PR のレビューが終わった後、2 つの一時スクリプトをマージする head で走らせ直し、実行の記録を書いた状態。
+-   **M2（マージの直前）:** PR のレビューが終わった後、2 つの一時スクリプトをマージする head で走らせ直し、実行の記録を書いた状態。手順は次のとおりである。
+    1.  `/runpr` のマージの質問で「マージしない」を選んで止める。
+    2.  `main` が進んでいれば `/mergemain` で取り込む。
+    3.  2 つのスクリプトを走らせ、マージの直前の分の実行の記録を、ステップ 1-8 と同じ場所に書いてコミットし、push する。通らなければ、直してから走らせ直す。
+    4.  `/runpr` を走らせ直し、マージの質問でマージする。
 
-### 3.2 PR 構成
+    `/runplan` は、PR の説明に、この走らせ直しがまだ残っていることを書く（ステップ 1-8）。
 
-この計画は 1 つのフェーズなので、PR の境界の印は置かず、フェーズ 1 を終えたときに 1 つの PR を作る。
+### 3.2. PR 構成
+
+この計画は 1 つのフェーズなので、PR マーカーは置かず、フェーズ 1 を終えたときに 1 つの PR を作る。
 
 **実装モデル要件**: standard+high-review
 
-**判定理由**: 人の判断で引き上げた（字面の引き金は当たらない）。ステップ 1-1 の手順の文の移し替えとステップ 1-8 の diff のスクリプトは、軽いモデルでは規則の文の小さな書き換えや、何も比べずに通るスクリプトが起きやすい。
+**判定理由**: 人の判断で引き上げた（字面の条件は当てはまらない）。ステップ 1-1 の手順の文の移し替えとステップ 1-8 の diff のスクリプトは、軽いモデルでは、規則の文の小さな書き換えが起きたり、何も比べずに通るスクリプトができたりしやすい。
 
 **自動送信**: auto
 
@@ -211,7 +226,7 @@
 
 -   **恒久的なテスト（`test`）:** `cmd/chief/docs_test.go` の `TestMarkerFormsCarryAutoSend` と `TestMarkerFormsCarryModelRequirement` を、新しい節から形を読むように直す（AC-05）。読む節の目印を壊すと落ちることを、ステップ 1-4 で確かめる。ほかのテスト（`TestSkillsMatchCommands`・`TestInstructionDocPaths`・`TestCrossCheckKindTable`・`TestADRRecords`）は、変えずに通る。
 -   **一時スクリプト:** 移した文の一致（`_checks/moved_text.sh`、`diff`）と `mkplan2` の残り（`_checks/mkplan2_refs.sh`、`test`）を確かめる（7.2 節）。PR を作る前とマージの直前に走らせる（1.4 節）。
--   **記録した差分の読み取り（`diff`）:** `mkplan.md`・`_lib/simple-process.md`・`runplan.md`・AC-07 に挙げた箇所・`internal/chief/reset.go` と全体のファイルの一覧・3 つの ADR と ADR-0055 の差分を記録し、PR のレビューで読む（7.3 節）。`/runplan` が PR を作る前に、`/runpr` が PRE_MERGE で確かめ直す。
+-   **記録した差分の読み取り（`diff`）:** `mkplan.md`・`_lib/simple-process.md`・`runplan.md`・AC-07 に挙げた箇所・`review_system.md`・`internal/chief/reset.go` と変更したファイル全体の一覧・3 つの ADR と ADR-0055 の差分を記録し、PR のレビューで読む（7.3 節）。`/runplan` が PR を作る前に、`/runpr` が PRE_MERGE で確かめ直す。
 -   **PR のレビューで読む（`manual`）:** 文の中身を定める AC と、共有手順の新しく書く手順（ブランチの用意、`make doc-guard`、引き渡しの報告、走らせるモデルの案内）を読む（7 章）。
 -   **新しいテスト:** 足さない。テストを消すこともない。
 
@@ -229,7 +244,7 @@
 
 -   [ ] フェーズ 1 の完了（ステップ 1-1〜1-8）
 -   [ ] `make test && make lint` が通ること
--   [ ] 2 つの一時スクリプトの壊しの記録と、PR を作る前の実行の記録を書いたこと
+-   [ ] 2 つの一時スクリプトの壊し確認の記録と、PR を作る前の実行の記録を書いたこと
 -   [ ] 7.3 節の差分の記録を書き、確かめ直したこと
 -   [ ] PR を作成した
 -   [ ] マージの直前に 2 つの一時スクリプトを走らせ直し、実行の記録を書いたこと
@@ -241,7 +256,7 @@
 
 | AC | 種別 | 検証の対象と方法 | 対応ステップ |
 |---|---|---|---|
-| AC-01 | `diff` | `_checks/moved_text.sh`（7.2 節）が、マージベースの `mkplan2.md` の steps 4〜9 とチェックリストと、PR の head の `pr-boundaries.md` の対応する節を、2.1 節の表を当てて比べる。出力と 2 つのコミット ID はこの行の下に記録する | 1-1、1-8 |
+| AC-01 | `diff` | `_checks/moved_text.sh`（7.2 節）が、マージベースの `mkplan2.md` の steps 4〜9 とチェックリストと、PR の head の `pr-boundaries.md` の対応する節を、2.1 節の表を当てて比べる。出力と 2 つのコミット ID は、表の後の「Script record (AC-01)」に、実行ごとに分けて残す | 1-1、1-8 |
 | AC-02 | `diff`、`test`、`manual` | 値の定義が変わらずに移ったことは `_checks/moved_text.sh`。定義の唯一の場所だと述べる文が `docs/tasks/` の外で `pr-boundaries.md` にだけあることは `_checks/mkplan2_refs.sh`。`_context.md` の差分は AC-07 の差分の記録の `_context.md` の部分を読む。文の中身は PR のレビューで読む | 1-1、1-2、1-8 |
 | AC-03 | `diff`、`manual` | AC-03 の差分の記録（`mkplan.md`）。フェーズが 1 つのときの書き方が変わらずに移ったことは `_checks/moved_text.sh`。書き換えた文は PR のレビューで読む | 1-1、1-2、1-8 |
 | AC-04 | `diff`、`manual` | AC-04 の差分の記録（`_lib/simple-process.md`）。書き換えた文は PR のレビューで読む | 1-2、1-8 |
@@ -255,33 +270,39 @@
 | AC-12 | `diff`、`manual` | AC-12 の差分の記録（`runplan.md`）で、止まる判定が変わらず報告の文だけが変わることを読む。報告の文は PR のレビューで読む | 1-2、1-8 |
 | AC-13 | `manual`、`test` | 「Review Flow」と変更履歴の項目の文を PR のレビューで読む。`/mkplan2` を挙げないことは `_checks/mkplan2_refs.sh` | 1-6、1-8 |
 | AC-14 | `manual`、`test` | `CLAUDE.md` の一覧と段落を PR のレビューで読む。`/mkplan2` を挙げないことは `_checks/mkplan2_refs.sh` | 1-6、1-8 |
-| AC-15 | `manual`、`test` | `review_system.md` の書き換えた文と表を PR のレビューで読む。`pr-boundaries.md` へのリンクの先があることは `internal/devguard/docpaths_test.go::TestInstructionDocPaths`。`/mkplan2` と `mkplan2.md` を挙げないことは `_checks/mkplan2_refs.sh` | 1-6、1-8 |
+| AC-15 | `diff`、`manual`、`test` | AC-15 の差分の記録（`review_system.md`）で、簡易な進め方の行に差分がないことを読む。`review_system.md` の書き換えた文と表を PR のレビューで読む。`pr-boundaries.md` へのリンクの先があることは `internal/devguard/docpaths_test.go::TestInstructionDocPaths`。`/mkplan2` と `mkplan2.md` を挙げないことは `_checks/mkplan2_refs.sh` | 1-6、1-8 |
 | AC-16 | `manual`、`test` | 用語集の行を PR のレビューで読む。`/mkplan2` を挙げないことは `_checks/mkplan2_refs.sh` | 1-6、1-8 |
-| AC-17 | `diff` | AC-17 の差分の記録。全体のファイルの一覧で、`internal/chief` の非テストのコードで変わるのが `reset.go` だけで、`internal/decide` に差分がないこと（プロトコル番号を宣言するファイルも変わらないこと）を読む。`reset.go` の差分がコメントだけであることを、そのパスの差分で読む | 1-4、1-8 |
+| AC-17 | `diff` | AC-17 の差分の記録。変更したファイル全体の一覧で、`internal/chief` の非テストのコードで変わるのが `reset.go` だけで、`internal/decide` に差分がないこと（プロトコル番号を宣言するファイルも変わらないこと）を読む。`reset.go` の差分がコメントだけであることを、そのパスの差分で読む | 1-4、1-8 |
 | AC-18 | `test` | `_checks/mkplan2_refs.sh`（7.2 節） | 1-8 |
-| AC-19 | `diff`、`test`、`manual` | AC-19 の差分の記録（ADR-0059）。`TestADRRecords` が ADR の構造と索引を確かめる。訂正の行がコミットメッセージと PR の説明にあることは PR のレビューで読む。issue #1284 の本文が ADR-0059 を挙げることは、要件定義書の PR で済んでいる | 1-7、1-8 |
+| AC-19 | `diff`、`test`、`manual` | AC-19 の差分の記録（ADR-0059）。`TestADRRecords` が ADR の構造と索引を確かめる。訂正の行がコミットメッセージと PR の説明にあることは PR のレビューで読む。issue #1284 の本文が ADR-0059 を挙げることは、PR のレビューで issue を開いて読む | 1-7、1-8 |
 | AC-20 | `diff`、`manual` | AC-20 の差分の記録（ADR-0050）で、実装の PR の差分が食い違いの記述を除くことに限ることを読む。決定 1・4 の一覧、「採らなかった案」、経緯は要件定義書の PR（#1287）で直した。訂正の行は PR のレビューで読む | 1-7、1-8 |
 | AC-21 | `diff`、`manual` | AC-21 の差分の記録（ADR-0042 と ADR-0055）。ADR-0055 のパスの差分が空であることを読む。訂正の行は PR のレビューで読む | 1-7、1-8 |
+
+Script record (AC-01): `_checks/moved_text.sh` の実行ごとの記録（`/runplan` とマージの直前の実行者が書く）。各実行の記録は、その時点（PR を作る前、マージの直前）を書いた行で始める。
 
 ### 7.2. 一時スクリプトの記録
 
 #### `_checks/moved_text.sh`
 
--   **スクリプト:** `docs/tasks/0150_retire_mkplan2/_checks/moved_text.sh`（shell）。マージベースの `mkplan2.md` と `mkplan.md` の step 8.5 から移す文を取り出し、2.1 節の表を書き換えの表として当て、PR の head の `pr-boundaries.md` の対応する節と比べて、残る違いがないことを確かめる。表にない違いや、読めない入力（節や手順が見つからない、取り出した文が空）では、通ったと報告しない。検証する AC: AC-01、AC-02（値の定義）、AC-03（3 つ目）、AC-11（移した手順）。
--   **確かめ:** 設計と挿入の節、フェーズが 1 つの計画書の節、レビューの節とチェックリスト、承認済みの計画書の節の移した手順。各確かめは、少なくとも 1 つの壊し方で落ちる。
+-   **スクリプト:** `docs/tasks/0150_retire_mkplan2/_checks/moved_text.sh`（shell）。マージベースの `mkplan2.md` と `mkplan.md` の step 8.5 から、移す文を取り出す。2.1 節の表の書き換えを当て、2.1 節の「比べる単位」で正規化し、PR の head の `pr-boundaries.md` の対応する節と比べて、残る違いがないことを確かめる。当てた書き換えの組は、節ごとに出力する。表にない違いや、読めない入力（節や手順が見つからない、取り出した文が空）では、通ったと報告しない。検証する AC: AC-01、AC-02（値の定義）、AC-03（3 つ目の項目）、AC-11（移した手順）。
+-   **確かめ:** 設計と挿入の節、フェーズが 1 つの計画書の節、レビューの節とチェックリスト、承認済みの計画書の節から移した手順。各確かめは、少なくとも 1 つの壊し方で落ちる。
 -   **実行の予定:** (1) PR を作る前（ステップ 1-8、`/runplan`）。(2) マージの直前（PR のレビューが終わった後、人か、人が指示したエージェント）。
 -   **テスト:** コミットしない。
+-   **壊し確認の記録:** `/runplan` がステップ 1-8 で、この項目の下に書く。
+-   **実行の記録:** 7.1 節の表の後の「Script record (AC-01)」を指す。そこに、実行ごとに、確かめた内容のコミット ID、マージベースのコミット ID、出力（書き換えの組を含む）を、別々のコードブロックで残す。2 回目の実行は 1 回目を置き換えない。
 
 #### `_checks/mkplan2_refs.sh`
 
--   **スクリプト:** `docs/tasks/0150_retire_mkplan2/_checks/mkplan2_refs.sh`（shell）。PR の head で、`git grep -n mkplan2` の当たりが AC-18 の許す場所だけにあること、`.claude/commands/mkplan2.md` と `.agents/skills/mkplan2/` がないこと、定義の唯一の場所だと述べる文（`the only place that defines the values`）の `docs/tasks/` の外の当たりが `pr-boundaries.md` だけであることを確かめる。検証する AC: AC-18、AC-02（補い）、AC-05・AC-06・AC-13〜AC-16 の `mkplan2` を挙げない部分。
--   **確かめ:** 許す場所の外の当たり、2 つのパスがないこと、定義の唯一の場所の文。各確かめは、少なくとも 1 つの壊し方で落ちる。
+-   **スクリプト:** `docs/tasks/0150_retire_mkplan2/_checks/mkplan2_refs.sh`（shell）。PR の head で、`git grep -n mkplan2` の当たりが AC-18 の許す場所だけにあること、`.claude/commands/mkplan2.md` と `.agents/skills/mkplan2/` がないこと、定義の唯一の場所だと述べる文（`the only place that defines the values`）の `docs/tasks/` の外の当たりが `pr-boundaries.md` だけであることを確かめる。検証する AC: AC-18、AC-02（補足）、AC-05・AC-06・AC-13〜AC-16 の `mkplan2` を挙げない部分。
+-   **確かめ:** 許す場所の外の当たり、2 つのパスがないこと、定義の唯一の場所の文。ADR-0050 と ADR-0055 の当たりは、ファイルではなく AC-18 の挙げる節（見出し）で場所を決め、その見出しが見つからなければ通さない。各確かめは、少なくとも 1 つの壊し方で落ちる。
 -   **実行の予定:** (1) PR を作る前（ステップ 1-8、`/runplan`）。(2) マージの直前（PR のレビューが終わった後、人か、人が指示したエージェント）。
 -   **テスト:** コミットしない。
+-   **壊し確認の記録:** `/runplan` がステップ 1-8 で、この項目の下に書く。
+-   **実行の記録:** 実行ごとに、確かめた内容のコミット ID と出力を、この項目の下に別々のコードブロックで残す。
 
 ### 7.3. 差分の記録
 
-`mkplan.md`・`_lib/simple-process.md`・`runplan.md`・AC-07 の箇所・`reset.go`・ADR の変更は、差分が小さい文書の変更なので、スクリプトを書かず、記録した差分の読み取りで確かめる。AC-02・AC-08・AC-09・AC-10 は、下の記録の該当する部分を読む。 AC-17 は変わるファイルを限る AC なので、その記録には全体のファイルの一覧も書く。
+`mkplan.md`・`_lib/simple-process.md`・`runplan.md`・AC-07 の箇所・`review_system.md`・`reset.go`・ADR の変更は、差分が小さい文書の変更なので、スクリプトを書かず、記録した差分の読み取りで確かめる。AC-02・AC-08・AC-09・AC-10 は、下の記録の該当する部分を読む。AC-17 は変わるファイルを限る AC なので、その記録には変更したファイル全体の一覧も書く。
 
 Diff record (AC-03):
 
@@ -298,6 +319,10 @@ Diff record (AC-07):
 Diff record (AC-12):
 
 - Compared paths: `.claude/commands/runplan.md`
+
+Diff record (AC-15):
+
+- Compared paths: `docs/dev/guides/review_system.md`
 
 Diff record (AC-17):
 
