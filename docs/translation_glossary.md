@@ -211,7 +211,7 @@
 | 上位モデルのレビュー | high-model review | ハーネスの `high` 役割のモデルで行う、正しさのレビューと弱いモデルの失敗のレビューの組（`_lib/high-review.md`）。旧称: Opus のレビュー |
 | クロスチェックの部分レビュー | cross-check partial review | タスクの PR を開く前に、4 つの基準に当たる箇所に絞って行う部分レビュー（`_lib/cross-check-review.md`）。PR の種類に応じて、重い側の役割か軽い側の役割のモデルで行う。旧称: Fable の部分レビュー |
 | 重い側の役割（重い側） | heavy role | 要件・設計・3 文書の PR（`/mkreq`・`/mkarch`）のクロスチェックの部分レビューに使う役割 `cross-check`。Claude Code・Antigravity とも `fable` を割り当て、Antigravity からは起動しない（タスク 0131） |
-| 軽い側の役割（軽い側） | light role | 計画書だけの PR と実装の PR（`/mkplan`・`/mkplan2`・`/runplan`）のクロスチェックの部分レビューに使う役割 `cross-check-light`。Claude Code では `opus`（effort `high`）、Antigravity では `claude-opus-5-5-high` を割り当てる（タスク 0131） |
+| 軽い側の役割（軽い側） | light role | 計画書だけの PR と実装の PR（`/mkplan`・`/runplan`）のクロスチェックの部分レビューに使う役割 `cross-check-light`。Claude Code では `opus`（effort `high`）、Antigravity では `claude-opus-5-5-high` を割り当てる（タスク 0131） |
 | 引き継ぎ | handoff | Antigravity のセッションが重い側の部分レビューに達して push の前に止まり、利用者が Claude Code で `/crosscheck` を走らせ、Antigravity で同じコマンドを再実行して続ける一連の流れ（`_lib/cross-check-review.md`「The handoff stop」、タスク 0131） |
 | スクラッチパッド | scratchpad | 作業ツリーの外にある、セッション専用の一時ファイル置き場。追跡もコミットもしない |
 | 一時スクリプト | temporary script | タスクの `docs/tasks/NNNN_<name>/_checks/` に置くスクリプトと、その補助のファイル（データのファイル、テストの入力など）。用途（`diff` の確かめ、移行ゲート、前提の確認など）を問わない。`make test` も CI も実行しない（タスク 0124） |

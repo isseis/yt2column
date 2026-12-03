@@ -166,8 +166,8 @@
 -   **変更対象ファイル:**
     -   `.claude/commands/mkplan2.md`（削除）、`.agents/skills/mkplan2/`（ディレクトリごと削除）
 -   **作業内容:**
-    -   [ ] `.claude/commands/mkplan2.md` を消す。
-    -   [ ] `.agents/skills/mkplan2/` を消す。
+    -   [x] `.claude/commands/mkplan2.md` を消す。
+    -   [x] `.agents/skills/mkplan2/` を消す。
 -   **完了基準:**
     -   `internal/devguard` の `TestSkillsMatchCommands` が通ること（`TestInstructionDocPaths` は、`review_system.md` のリンクが残るので、ステップ 1-6 まで落ちてよい）。
 
@@ -176,11 +176,11 @@
 -   **変更対象ファイル:**
     -   `CLAUDE.md`、`docs/dev/conventions/requirements_process.md`、`docs/dev/guides/review_system.md`、`docs/translation_glossary.md`
 -   **作業内容:**
-    -   [ ] `CLAUDE.md` の `/mkplan2 <task>` の行を消し、`/crosscheck` の行、タスクの PR を作るコマンドの段落、軽い側の一覧から `/mkplan2` と `mkplan2` を除く（`02_architecture.md` の 3.8 節）。
-    -   [ ] `requirements_process.md` の「Review Flow」の段落と、変更履歴の PR 番号の項目の例を、`02_architecture.md` の 3.8 節のとおりに書き換える。
-    -   [ ] `review_system.md` の図の前の文、§2.2 の見出しと PR の境界のレビューの行、§2.4 のクロスチェックの行、§3.1 の正本の一覧、§5.1 の表を、`02_architecture.md` の 3.8 節のとおりに書き換える。簡易な進め方の行は変えない。
-    -   [ ] 用語集の「軽い側の役割」の行のコマンドを `/mkplan`・`/runplan` にする。
-    -   [ ] 書き換えた文と表の行を、`pr-boundaries.md` と、書き換えた後の各コマンドの定義と照合して読む。
+    -   [x] `CLAUDE.md` の `/mkplan2 <task>` の行を消し、`/crosscheck` の行、タスクの PR を作るコマンドの段落、軽い側の一覧から `/mkplan2` と `mkplan2` を除く（`02_architecture.md` の 3.8 節）。
+    -   [x] `requirements_process.md` の「Review Flow」の段落と、変更履歴の PR 番号の項目の例を、`02_architecture.md` の 3.8 節のとおりに書き換える。
+    -   [x] `review_system.md` の図の前の文、§2.2 の見出しと PR の境界のレビューの行、§2.4 のクロスチェックの行、§3.1 の正本の一覧、§5.1 の表を、`02_architecture.md` の 3.8 節のとおりに書き換える。簡易な進め方の行は変えない。
+    -   [x] 用語集の「軽い側の役割」の行のコマンドを `/mkplan`・`/runplan` にする。
+    -   [x] 書き換えた文と表の行を、`pr-boundaries.md` と、書き換えた後の各コマンドの定義と照合して読む。
 -   **完了基準:**
     -   `make doc-guard` が通ること。
 
