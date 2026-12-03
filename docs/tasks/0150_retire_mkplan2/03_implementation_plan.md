@@ -335,6 +335,8 @@ PASS: Adding PR boundaries to an approved plan
 ALL CHECKS PASSED
 ````
 
+**M2 のマージの直前の実行は行っていない。** 8 章の成功基準のうち「2 つの一時スクリプトが、PR を作る前とマージの直前に通っていること」のマージの直前の実行は未達であり、6 章の該当項目も未完了のままである。以下の記録は、マージ後にマージコミット `b6b5b2638e8a35751c3708dd7dcd00f249b14a42` で再実行した結果であり、マージ直前の記録の代わりではない。
+
 マージの後（M2 の再実行。確かめた内容: `b6b5b2638e8a35751c3708dd7dcd00f249b14a42`、マージベース: `d55b92eb4b89df9a83258ff5177d83dbe98e8580`）:
 
 ````text
@@ -410,7 +412,7 @@ PASS: all 560 mkplan2 matches are in AC-18 allowed locations
 PASS: single-source statement appears once at .claude/commands/_lib/pr-boundaries.md:27 (inside Designing the PR boundaries)
 ALL CHECKS PASSED
 ````
-    -   マージの後（M2 の再実行。確かめた内容: `b6b5b2638e8a35751c3708dd7dcd00f249b14a42`、マージベース: `d55b92eb4b89df9a83258ff5177d83dbe98e8580`）:
+    -   マージの後（M2 の再実行。7.1 節の注記のとおりマージ直前の実行はない。確かめた内容: `b6b5b2638e8a35751c3708dd7dcd00f249b14a42`、マージベース: `d55b92eb4b89df9a83258ff5177d83dbe98e8580`）:
 
 ````text
 HEAD: b6b5b2638e8a35751c3708dd7dcd00f249b14a42
