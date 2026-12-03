@@ -82,10 +82,10 @@
 | `mkplan2.md` step 5・6・7・8 | 同じ節の手順 2・3・4・5 |
 | `mkplan2.md` step 9 と「PR boundary review checklist」 | `_lib/pr-boundaries.md`、「Reviewing the PR boundaries」と、その中の「PR boundary review checklist」 |
 | `mkplan.md` step 8.5 のうち、フェーズが 1 つのときの `PR 構成` の節の書き方 | `_lib/pr-boundaries.md`、「Writing the PR structure of a single-phase plan」 |
-| `mkplan2.md` の冒頭の読み込みと steps 1・2・3・8.5・9.5・10 | `_lib/pr-boundaries.md`、「Adding PR boundaries to an approved plan」の前文と手順 1・3・4・6・8・9（`02_architecture.md` の 3.3.1 項） |
+| `mkplan2.md` の冒頭の読み込み（`:6-8` の `_context.md` を読む文と、`:14-17` のハーネスの段落）と steps 1・2・3・8.5・9.5・10 | `_lib/pr-boundaries.md`、「Adding PR boundaries to an approved plan」の前文と手順 1・3・4・6・8・9（`02_architecture.md` の 3.3.1 項） |
 | 「Adding PR boundaries to an approved plan」の中の step 9・9.5 を指す参照（step 10 の「steps 9 and 9.5」など） | 同じ節の手順 7・8 |
 | 「Adding PR boundaries to an approved plan」の中の steps 4〜8 を指す参照 | 同じ節の手順 5 |
-| `mkplan2.md` の step 9.5 の「the Japanese text this command adds」（移す手順の中で、コマンドとしての自分を指す語はこの 1 か所だけである。`git grep -n -i "this command" cafd27359a45 -- .claude/commands/mkplan2.md` の当たりは `:7`・`:14`・`:21`・`:133` で、ほかの 3 つは移さない冒頭と前置きにある） | 「Adding PR boundaries to an approved plan」の手順 8 の「the Japanese text this procedure adds」 |
+| `mkplan2.md` の「this command」（コマンドとしての自分を指す語。`git grep -n -i "this command" cafd27359a45 -- .claude/commands/mkplan2.md` の当たりは `:7`・`:14`・`:21`・`:133` で、`:21` は移さない前置きにある）。組は次の 3 つに限る: `:7` の「value this command names」、`:14` の「operation this command and its shared procedures」、`:133` の「the Japanese text this command adds」 | 「Adding PR boundaries to an approved plan」の前文の「value this procedure names」と「operation this procedure and its shared procedures」、手順 8 の「the Japanese text this procedure adds」 |
 | フェーズが 1 つのときの書き方の、複数フェーズとの対比の語（「(no other place: `/runplan` reads the value only from there) instead:」の「 instead」。同じ文の中の「update it instead;」は書き換えない） | 除く（「... from there):」とする） |
 
 **比べる単位:** 移す元と移した先は、段落（リストの項目は 1 項目を 1 段落とする）ごとに比べる。段落は、移す元と移した先とで同じ順に 1 対 1 で対応させ、どちらかにだけある段落や、順序の入れ替わりも違いとして出す。比べる前の正規化は次のとおりである。
@@ -94,6 +94,7 @@
 -   **リストの番号:** 除かない。移す元の番号を、2.1 節の表の新しい番号（`mkplan2.md` の steps 4〜8 は手順 1〜5、steps 1・2・3・8.5・9.5・10 は 3.3.1 項の手順 1・3・4・6・8・9）に替えてから比べる。レビューの節に移す step 9 は、`02_architecture.md` の 3.3 節が決めた形に替えて比べる。
 -   **コードブロックの外:** 折り返しの改行を空白に替え、連続する空白を 1 つにする。
 -   **コードブロックの中:** 基準の字下げを除くほかは、行ごとにそのまま比べる（改行、空白、字下げ、表の行を変えない）。
+-   **引用の記号:** `mkplan2.md` の冒頭の読み込みの行頭の `> ` を除く（移した先は引用にしない）。
 
 この正規化のほかに、違いを見逃す処理は置かない。`mkplan.md` の step 8.5 のうち `/mkplan` に残す文（「Step 8 ran before this subsection existed」で始まる文）は、移す範囲に含めない。
 
@@ -272,7 +273,7 @@
 | AC-08 | `diff`、`manual` | AC-07 の差分の記録で、「The PR kind」の表と `crosscheck.md` の値の一覧から `mkplan2` が除かれ、表にない値で止まる文（`crosscheck.md` の引数の確かめと `_lib/cross-check-review.md` の「The PR kind」の後の文）が差分にないことを読む。止まり方の文は PR のレビューで読む | 1-3、1-8 |
 | AC-09 | `diff`、`manual` | AC-07 の差分の記録の `_lib/task-pr-handoff.md` の Part A step 3 の部分を読む | 1-3、1-8 |
 | AC-10 | `diff`、`manual` | AC-03 の差分の記録の step 3 の部分。止まり方の文は PR のレビューで読む | 1-2、1-8 |
-| AC-11 | `diff`、`manual` | 移した手順（3.3.1 項の手順 1・3・4・6・8・9）は `_checks/moved_text.sh`。新しく書く手順（2・10・11）、手順の順序、読むもの、走らせるモデルの案内、`main` と detached `HEAD` でコミットしないことは、PR のレビューで読む | 1-1、1-8 |
+| AC-11 | `diff`、`manual` | 移した手順（3.3.1 項の手順 1・3・4・6・8・9）と読むもの（`mkplan2.md` の冒頭の読み込み）は `_checks/moved_text.sh`。新しく書く手順（2・10・11）、手順の順序、走らせるモデルの案内、`main` と detached `HEAD` でコミットしないことは、PR のレビューで読む | 1-1、1-8 |
 | AC-12 | `diff`、`manual` | AC-12 の差分の記録（`runplan.md`）で、止まる判定が変わらず報告の文だけが変わることを読む。報告の文は PR のレビューで読む | 1-2、1-8 |
 | AC-13 | `manual`、`test` | 「Review Flow」と変更履歴の項目の文を PR のレビューで読む。`/mkplan2` を挙げないことは `_checks/mkplan2_refs.sh` | 1-6、1-8 |
 | AC-14 | `manual`、`test` | `CLAUDE.md` の一覧と段落を PR のレビューで読む。`/mkplan2` を挙げないことは `_checks/mkplan2_refs.sh` | 1-6、1-8 |
@@ -290,7 +291,7 @@ Script record (AC-01, AC-02, AC-03, AC-11): `_checks/moved_text.sh` の実行ご
 
 #### `_checks/moved_text.sh`
 
--   **スクリプト:** `docs/tasks/0150_retire_mkplan2/_checks/moved_text.sh`（shell）。マージベースの `mkplan2.md` と `mkplan.md` の step 8.5 から、移す文を取り出す。2.1 節の表の書き換えを当て、2.1 節の「比べる単位」で正規化し、PR の head の `pr-boundaries.md` の対応する節と比べて、残る違いがないことを確かめる。当てた書き換えの組は、節ごとに出力する。承認済みの計画書の節の前文（`mkplan2.md` の冒頭の読み込みから書く部分）は比べない。前文は AC-11 の「読むもの」として PR のレビューで読む。表にない違いや、読めない入力（節や手順が見つからない、取り出した文が空）では、通ったと報告しない。検証する AC: AC-01、AC-02（値の定義）、AC-03（3 つ目の項目）、AC-11（移した手順）。
+-   **スクリプト:** `docs/tasks/0150_retire_mkplan2/_checks/moved_text.sh`（shell）。マージベースの `mkplan2.md` と `mkplan.md` の step 8.5 から、移す文を取り出す。2.1 節の表の書き換えを当て、2.1 節の「比べる単位」で正規化し、PR の head の `pr-boundaries.md` の対応する節と比べて、残る違いがないことを確かめる。当てた書き換えの組は、節ごとに出力する。承認済みの計画書の節の前文は、`mkplan2.md` の冒頭の読み込み（`:6-8` の文と `:14-17` の段落。`02_architecture.md` の 3.3 節の表）と比べる。前文のうち、走らせるセッションのモデルの案内は新しく書くので比べない。表にない違いや、読めない入力（節や手順が見つからない、取り出した文が空）では、通ったと報告しない。検証する AC: AC-01、AC-02（値の定義）、AC-03（3 つ目の項目）、AC-11（移した手順）。
 -   **確かめ:** 設計と挿入の節、フェーズが 1 つの計画書の節、レビューの節とチェックリスト、承認済みの計画書の節から移した手順。各確かめは、少なくとも 1 つの壊し方で落ちる。
 -   **実行の予定:** (1) PR を作る前（ステップ 1-8、`/runplan`）。(2) マージの直前（PR のレビューが終わった後、人か、人が指示したエージェント）。
 -   **テスト:** コミットしない。
