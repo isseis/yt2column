@@ -118,8 +118,9 @@ make ext-build-dev FAKE_ARTICLE=long FAKE_FAILURE=timeout FAKE_FAIL_AT=shorten
 -   manifest が `key` を持たないので、拡張の ID が公開用のビルドと違う。`chrome.storage.local` も別になり、開発用のビルドで保存した値が公開用のビルドの値を上書きしない。
 -   拡張機能のページでの名前が `ヨムドウガ（開発用のビルド）`（英語の画面では `YomuDoga (development build)`）である。
 -   ビルドの種類を宣言するモジュール（`buildKind.js`）が `dev` を宣言する。
+-   ツールバーと拡張機能の管理画面のアイコンが、開発用は八角形の Amber 系、公開用は角丸のスクエアの UI Blue 系で、形でも色でも見分けられる。
 
-どちらのビルドも、最後に成果物を検査する。成果物が `tsc` の出力、`static/` の写し、記事生成モジュール、`wasm_exec.js` だけであること、記事生成モジュールを Node.js で読み込んで呼んだ `buildInfo` の main のパッケージと Go の版と LLM の実装（開発用のビルドでは、ビルドに与えたシナリオ）が期待どおりであることを確かめ、合わなければビルドを失敗させる。
+開発用のビルドは、`static/` をコピーした後に、`icons/icon-<サイズ>.png` を `extension/icons/dev/` の開発用のアイコンで上書きする。どちらのビルドも、最後に成果物を検査する。成果物が `tsc` の出力、`static/` のコピー、記事生成モジュール、`wasm_exec.js` だけであること、記事生成モジュールを Node.js で読み込んで呼んだ `buildInfo` の main のパッケージと Go の版と LLM の実装（開発用のビルドでは、ビルドに与えたシナリオ）が期待どおりであること、manifest の `icons` と `action.default_icon` の形・参照先・PNG の形式・寸法が正しいこと、開発用の成果物のアイコンが開発用のアイコンと一致し、公開用の成果物に開発用のアイコンが入っていないこと、成果物に `.svg` がないことを確かめ、合わなければビルドを失敗させる。
 
 **Go のツールチェーン。** どちらのビルドも、記事生成モジュールを `go.mod` の `go` の行の版の Go で（`GOTOOLCHAIN` を与えて）ビルドし、そのツールチェーンの `wasm_exec.js` を成果物に写す。手元の Go がその版でないときは、初めのビルドが、その版のツールチェーンをダウンロードする（ネットワークを使う）。`GOFLAGS` が設定されているとき（`go env -w` の設定を含む）は、ビルドするものを変えうるので、ビルドは何もせずに失敗する。
 
@@ -140,6 +141,33 @@ make ext-build-dev FAKE_ARTICLE=long FAKE_FAILURE=timeout FAKE_FAIL_AT=shorten
 ```sh
 make ext-check     # typecheck, lint, format check, tests, then the release and development builds
 ```
+
+## アイコンの PNG を作り直す
+
+拡張のアイコンは、元の SVG から作った PNG をコミットして使う。ビルドは SVG を PNG に変換しない。
+
+| ファイル | 置き場所 |
+|---|---|
+| 元の SVG | `extension/icons/release.svg`（公開用）・`extension/icons/dev.svg`（開発用） |
+| 公開用のアイコンの PNG | `extension/static/icons/icon-16.png`・`icon-32.png`・`icon-48.png`・`icon-128.png` |
+| 開発用のアイコンの PNG | `extension/icons/dev/icon-16.png`・`icon-32.png`・`icon-48.png`・`icon-128.png` |
+| ハッシュの記録 | `extension/icons/SHA256SUMS` |
+
+PNG とハッシュの記録は、Chrome for Testing の `chrome-headless-shell` で元の SVG を描いて作る。`chrome-headless-shell` は [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/) の配布物で、開発者の手元に一度だけ用意する。
+
+1. 使用する版の `chrome-headless-shell` の、その OS 向けのアーカイブ（macOS の Apple Silicon では `chrome-headless-shell-mac-arm64.zip`）を取得し、任意のディレクトリに展開する。
+2. 展開したディレクトリの実行ファイルを `CHROME` に指定する。macOS の Apple Silicon で `~/tools` に展開したときは、`~/tools/chrome-headless-shell-mac-arm64/chrome-headless-shell` になる。`make icons` に渡すときは、`~` を使わずに絶対パスで書く（zsh は `CHROME=~/…` の `~` を展開せず、ツールは絶対パスでない値を拒否する）。ほかの OS でも、展開したディレクトリの実行ファイルをそのまま指定する。
+
+元の SVG を直したときだけ、リポジトリのルートで次を実行する。`CHROME` の既定の値はない。値は make のコマンド行か環境変数で与える。
+
+```sh
+make icons CHROME=<chrome-headless-shell の実行ファイルの絶対パス>
+make ext-check
+```
+
+`make icons` は、公開用と開発用の PNG を 4 サイズずつ作り、`extension/icons/SHA256SUMS` を書き直す。`make ext-check` は、作り直した PNG とハッシュの記録が合っていること（`extension/test/iconRecord.test.ts`）と、成果物の検査を通す。成功したら、変更した SVG・PNG・`SHA256SUMS` をコミットする。
+
+PNG のバイトは、Chrome の版や OS によって変わる。同じ SVG から作り直しても、別の環境では別のバイトになる。そのため、作り直すのは元の SVG を直したときだけにし、ほかの変更で `make icons` を走らせない。
 
 ## 拡張のログ
 

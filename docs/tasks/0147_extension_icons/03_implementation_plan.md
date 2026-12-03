@@ -98,6 +98,17 @@
   - 採らなかった案: レシピで tool を別のプロセスグループに置く案（ジョブ制御の副作用の確認が要る）、既知の制限として残す案（孤児の Chrome が残りうる）。
   - 人が選んだ（`/runplan` のセッション内の質問）。ADR の判断: なし（開発ツール 1 つの終了処理であり、他タスクを縛らないため）。
 
+### 1.4. 実装の際に決めたこと（2026-12-03）
+
+- **実機での見え方の確認は、Brave だけで行う:** ステップ 3-1 の目で確かめる確認を、Brave のライト・ダーク両テーマで行い、Chrome は省略する。以前の「Chrome と Brave の両方で確かめる」という計画を改める。
+  - 理由: 両ブラウザのツールバーの背景の色は、ライトがどちらも `#FFFFFF`、ダークが Chrome `#3C3C3C`・Brave `#39393B` と近い（設計書 3.4 節）。Brave で形と色の区別を確かめれば、Chrome のツールバーでも同じ意匠がほぼ同じ背景の上で見える（背景の色は近いが同じではない。拡張機能の管理画面の背景の色は Chrome と Brave で比べていないので、Chrome の管理画面は確認しないままにする）。AC-21 のコントラストは、設計書 3.4 節の 4 つのツールバーの色のすべてに対して `iconSvg.test.ts` が確かめている。
+  - 採らなかった案: Chrome でも同じ確認を行う案（利用者の判断で、確認の手間に対して得られる情報が少ない）。
+  - 人が選んだ（`/runplan` のセッション内の質問）。ADR の判断: なし（AC の検証に含めない手での確認の範囲であり、他タスクを縛らないため）。
+- **`chrome-headless-shell` の取得手順は、macOS の実測だけを具体的に書く:** `development.md` には、macOS（Apple Silicon）で実際に使った取得と展開、実行ファイルの場所を書き、ほかの OS は展開したディレクトリの実行ファイルを使うという一般則にとどめる。以前の「OS ごとの実行ファイルの場所を書く」という計画を改める。
+  - 理由: 実測したのは macOS だけで、ほかの OS の実行ファイルの場所を確かめていない。確かめていないパスを書かない（`CLAUDE.md` の「Reject, don't normalize」の考え方に合わせる）。
+  - 採らなかった案: ほかの OS のパスも一次資料から書く案（このセッションでは実測で確かめられない）。
+  - 人が選んだ（`/runplan` のセッション内の質問）。ADR の判断: なし（開発者向けの文書の記述範囲であり、他タスクを縛らないため）。
+
 ## 2. 実装ステップ
 
 ### フェーズ 1: 開発ツール
@@ -269,21 +280,22 @@
 
 #### ステップ 3-1: 実ブラウザでの見え方の手動確認（AC 対象外）
 
-- **対象:** 利用者の手元の Chrome と Brave（ライトテーマ・ダークテーマのツールバーおよび拡張機能の管理画面）
+- **対象:** 利用者の手元の Brave（ライトテーマ・ダークテーマのツールバーおよび拡張機能の管理画面）
 - **作業内容:**
-  - [ ] PR-3 のマージ後（PR-4 の `/runplan` 着手前）に、利用者が公開用のビルド（`extension/dist/`）と開発用のビルド（`extension/dist-dev/`）を Chrome と Brave に並べて読み込み、ライト・ダーク両テーマのツールバーおよび拡張機能の管理画面で形と色が見分けられることを目で確かめる（設計書 7.2 節。AC の検証には含めない）。
-  - [ ] `/runplan 0147` はステップ 3-2 を始める前に、利用者から実機見え方確認の結果と、`development.md` に記載する `chrome-headless-shell` の取得方法・OS ごとの実行ファイルの場所（ステップ 1-1・2-5 の実測で確かめた手順）を受け取って本ステップに印を付け、PR-4 の説明に結果を記録する。
-- **完了条件:** Chrome と Brave の両方で視認・区別できることを利用者が確認済みであること。
+  - [x] PR-3 のマージ後（PR-4 の `/runplan` 着手前）に、利用者が公開用のビルド（`extension/dist/`）と開発用のビルド（`extension/dist-dev/`）を Brave に並べて読み込み、ライト・ダーク両テーマのツールバーおよび拡張機能の管理画面で形と色が見分けられることを目で確かめる（設計書 7.2 節。AC の検証には含めない）。
+  - [x] `/runplan 0147` はステップ 3-2 を始める前に、利用者から実機見え方確認の結果と、`development.md` に記載する `chrome-headless-shell` の取得方法・実行ファイルの場所（ステップ 1-1・2-5 の実測で確かめた手順）を受け取って本ステップに印を付け、PR-4 の説明に結果を記録する。
+- **完了条件:** Brave のライト・ダーク両テーマで視認・区別できることを利用者が確認済みであること（Chrome は、ツールバーの背景の色が Brave と近いため、2026-12-03 の利用者の判断で確認を省略した）。
+- **確認結果（2026-12-03、利用者の報告）:** Brave のライト・ダーク両テーマのツールバーと拡張機能の管理画面で、公開用（角丸のスクエアの UI Blue 系）と開発用（八角形の Amber 系）を形と色で見分けられた。Chrome は Brave と色が近いため、利用者の判断で確認を省略した。`chrome-headless-shell` は、Chrome for Testing の `chrome-headless-shell-mac-arm64` を `~/tools` に展開した実行ファイル（`~/tools/chrome-headless-shell-mac-arm64/chrome-headless-shell`）を使った実測手順による。
 
 #### ステップ 3-2: `development.md` の更新と ADR-0026 の「食い違い」削除
 
 - **変更するファイル:** `docs/dev/guides/development.md`、`docs/dev/adr/0026-extension-platform.md`
 - **作業内容:**
-  - [ ] `docs/dev/guides/development.md:116-120` の開発用のビルドの見分け方一覧にアイコンの項目（開発用のビルドは八角形の Amber 系、公開用は角丸のスクエアの UI Blue 系で形で見分けられること）を追加する（AC-19）。
-  - [ ] `docs/dev/guides/development.md:122` の成果物の検査の説明を、開発用のビルドが公開用のアイコンを開発用のアイコンで上書きする構成とアイコンの検査を含む記述に更新する（AC-20）。
-  - [ ] `docs/dev/guides/development.md` に、元の SVG・公開用/開発用 PNG・`SHA256SUMS` の置き場所、`chrome-headless-shell` の取得方法と OS ごとの実行ファイルの場所、元の SVG を直したときだけ `make icons CHROME=<path>` で作り直し `make ext-check` で確かめてコミットする手順、および Chrome の版や OS 差でバイトが変わる注意を追加する（AC-20、設計書 3.3 節・8 章）。記載したこれらのパス・コマンド例・取得手順は、`build-variant.ts`・`Makefile` およびステップ 1-1・2-5・3-1 で利用者が確認・提供した実測手順と照合し、利用者の明示承認なしに外部 Web 検索を行わない。
-  - [ ] `docs/dev/adr/0026-extension-platform.md` から「食い違い」の項目を削除し、コミットメッセージに `Editorial correction:` 行を記録する。
-  - [ ] AC-23 と AC-18（PR-4 分）の差分記録を §7 に記入する。
+  - [x] `docs/dev/guides/development.md:116-120` の開発用のビルドの見分け方一覧にアイコンの項目（開発用のビルドは八角形の Amber 系、公開用は角丸のスクエアの UI Blue 系で形で見分けられること）を追加する（AC-19）。
+  - [x] `docs/dev/guides/development.md:122` の成果物の検査の説明を、開発用のビルドが公開用のアイコンを開発用のアイコンで上書きする構成とアイコンの検査を含む記述に更新する（AC-20）。
+  - [x] `docs/dev/guides/development.md` に、元の SVG・公開用/開発用 PNG・`SHA256SUMS` の置き場所、`chrome-headless-shell` の取得方法と実行ファイルの場所（macOS の実測と、ほかの OS では展開したディレクトリの実行ファイルを使う旨）、元の SVG を直したときだけ `make icons CHROME=<path>` で作り直し `make ext-check` で確かめてコミットする手順、および Chrome の版や OS 差でバイトが変わる注意を追加する（AC-20、設計書 3.3 節・8 章）。記載したこれらのパス・コマンド例・取得手順は、`build-variant.ts`・`Makefile` およびステップ 1-1・2-5・3-1 で利用者が確認・提供した実測手順と照合し、利用者の明示承認なしに外部 Web 検索を行わない。
+  - [x] `docs/dev/adr/0026-extension-platform.md` から「食い違い」の項目を削除し、コミットメッセージに `Editorial correction:` 行を記録する。
+  - [x] AC-23 と AC-18（PR-4 分）の差分記録を §7 に記入する。
 - **完了条件:** `make doc-guard`・`make ext-check`・`make test && make lint`・`make deadcode` がすべて通り、AC-23 の差分が AC-19・AC-20 の範囲に限られていること。
 
 ### PR-4 作成ポイント: developer guide update and ADR-0026 cleanup
@@ -292,7 +304,7 @@
 
 **推奨タイトル**: `docs(0147): 開発の手順にアイコンの記述を加え ADR-0026 の食い違いを除く`
 
-**レビュー観点**: Chrome と Brave での実機見え方確認の結果 / `development.md` の差分が AC-19・AC-20 の範囲に限られること（AC-23） / `chrome-headless-shell` 取得手順・パス・`make icons` コマンド例と `build-variant.ts`・`Makefile`・実測手順の一致 / ADR-0026 の「食い違い」削除と編集上の訂正記録
+**レビュー観点**: Brave での実機見え方確認の結果（Chrome は 1.4 節の判断で省略） / `development.md` の差分が AC-19・AC-20 の範囲に限られること（AC-23） / `chrome-headless-shell` 取得手順・パス・`make icons` コマンド例と `build-variant.ts`・`Makefile`・実測手順の一致 / ADR-0026 の「食い違い」削除と編集上の訂正記録
 
 **実装モデル要件**: low
 
@@ -300,10 +312,10 @@
 
 **自動送信**: hold
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1311
+- [x] PR がマージされた
+- [-] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ## 3. 実装順序とマイルストーン
 
@@ -312,7 +324,7 @@
 1. **M1（開発ツール完了 — フェーズ 1）:** `chrome-headless-shell` の事前確認を終え、`cmd/iconpng`・`internal/iconpng`・`make icons`・レシピテスト・関連登録と一覧文書がグリーンゲートを通る状態。
 2. **M2（アイコン部品と元の SVG 完了 — フェーズ 2 前半）:** `helpers/contrast.ts`・`build-variant.ts` 拡張・元の SVG 2 つ・`.gitattributes`・`png.ts` とそれらのテストが `make ext-check` を通る状態。
 3. **M3（アイコン生成とビルド・成果物の検査の組み込み完了 — フェーズ 2 後半）:** `make icons` で作った PNG 8 枚と `SHA256SUMS`、`manifest.json`・`build.ts`・`check-dist.ts` と全テストが `make ext-check` を通る状態。
-4. **M4（実機確認と文書更新完了 — フェーズ 3）:** Chrome と Brave での見え方確認が終わり、`development.md` と `ADR-0026` が更新された状態。
+4. **M4（実機確認と文書更新完了 — フェーズ 3）:** Brave での見え方確認（Chrome は 1.4 節の判断で省略）が終わり、`development.md` と `ADR-0026` が更新された状態。
 
 ### 3.2 PR 構成
 
@@ -321,7 +333,7 @@
 | PR-1 | 1-1 / 1-2 / 1-3 / 1-4 | `chrome-headless-shell` 事前確認、`internal/iconpng`・`cmd/iconpng`、`make icons` とテスト、関連ガード・一覧更新 | standard+high-review | hold |
 | PR-2 | 2-1 / 2-2 / 2-3 / 2-4 | `helpers/contrast.ts` 移行、`build-variant.ts` 拡張とテスト、元の SVG 2 ファイル・`.gitattributes`・`iconSvg.test.ts`、`png.ts` とテスト | standard+high-review | auto |
 | PR-3 | 2-5 / 2-6 | `make icons` で生成した PNG 8 枚・`SHA256SUMS`・`iconRecord.test.ts`、`manifest.json`・`build.ts`・`check-dist.ts`・既存テスト更新、ADR-0026 部分更新 | standard+high-review | hold |
-| PR-4 | 3-1 / 3-2 | Chrome と Brave での見え方確認、`development.md` 更新、ADR-0026「食い違い」削除 | low | hold |
+| PR-4 | 3-1 / 3-2 | Brave での見え方確認（Chrome は 1.4 節の判断で省略）、`development.md` 更新、ADR-0026「食い違い」削除 | low | hold |
 
 ## 4. テスト戦略
 
@@ -356,7 +368,7 @@
 - [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4）
 - [x] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4）
 - [x] PR-3 マージ済み（対象ステップ: 2-5 / 2-6）
-- [ ] PR-4 マージ済み（対象ステップ: 3-1 / 3-2）
+- [x] PR-4 マージ済み（対象ステップ: 3-1 / 3-2）
 
 ## 7. 受け入れ基準の検証
 
@@ -474,10 +486,73 @@ PR-4:
 Diff record (AC-23):
 
 - Compared paths: `docs/dev/guides/development.md`
+- Merge-base: `e157ebc6156501405cc6137a94c7e90323087f2d`
+- Compared commit: `ee93448d16825df365dcb7d64355c3cb010c7300`
+
+Path diff:
+
+````text
+diff --git a/docs/dev/guides/development.md b/docs/dev/guides/development.md
+index b86c030391a36acaacf7ac3ea04dec4a570ef13e..ec1c8910eaa9b847cb13c26f113012c0d927836c 100644
+--- a/docs/dev/guides/development.md
++++ b/docs/dev/guides/development.md
+@@ -118,8 +118,9 @@ make ext-build-dev FAKE_ARTICLE=long FAKE_FAILURE=timeout FAKE_FAIL_AT=shorten
+ -   manifest が `key` を持たないので、拡張の ID が公開用のビルドと違う。`chrome.storage.local` も別になり、開発用のビルドで保存した値が公開用のビルドの値を上書きしない。
+ -   拡張機能のページでの名前が `ヨムドウガ（開発用のビルド）`（英語の画面では `YomuDoga (development build)`）である。
+ -   ビルドの種類を宣言するモジュール（`buildKind.js`）が `dev` を宣言する。
++-   ツールバーと拡張機能の管理画面のアイコンが、開発用は八角形の Amber 系、公開用は角丸のスクエアの UI Blue 系で、形でも色でも見分けられる。
+
+-どちらのビルドも、最後に成果物を検査する。成果物が `tsc` の出力、`static/` の写し、記事生成モジュール、`wasm_exec.js` だけであること、記事生成モジュールを Node.js で読み込んで呼んだ `buildInfo` の main のパッケージと Go の版と LLM の実装（開発用のビルドでは、ビルドに与えたシナリオ）が期待どおりであることを確かめ、合わなければビルドを失敗させる。
++開発用のビルドは、`static/` をコピーした後に、`icons/icon-<サイズ>.png` を `extension/icons/dev/` の開発用のアイコンで上書きする。どちらのビルドも、最後に成果物を検査する。成果物が `tsc` の出力、`static/` のコピー、記事生成モジュール、`wasm_exec.js` だけであること、記事生成モジュールを Node.js で読み込んで呼んだ `buildInfo` の main のパッケージと Go の版と LLM の実装（開発用のビルドでは、ビルドに与えたシナリオ）が期待どおりであること、manifest の `icons` と `action.default_icon` の形・参照先・PNG の形式・寸法が正しいこと、開発用の成果物のアイコンが開発用のアイコンと一致し、公開用の成果物に開発用のアイコンが入っていないこと、成果物に `.svg` がないことを確かめ、合わなければビルドを失敗させる。
+
+ **Go のツールチェーン。** どちらのビルドも、記事生成モジュールを `go.mod` の `go` の行の版の Go で（`GOTOOLCHAIN` を与えて）ビルドし、そのツールチェーンの `wasm_exec.js` を成果物に写す。手元の Go がその版でないときは、初めのビルドが、その版のツールチェーンをダウンロードする（ネットワークを使う）。`GOFLAGS` が設定されているとき（`go env -w` の設定を含む）は、ビルドするものを変えうるので、ビルドは何もせずに失敗する。
+
+@@ -141,6 +142,33 @@ make ext-build-dev FAKE_ARTICLE=long FAKE_FAILURE=timeout FAKE_FAIL_AT=shorten
+ make ext-check     # typecheck, lint, format check, tests, then the release and development builds
+ ```
+
++## アイコンの PNG を作り直す
++
++拡張のアイコンは、元の SVG から作った PNG をコミットして使う。ビルドは SVG を PNG に変換しない。
++
++| ファイル | 置き場所 |
++|---|---|
++| 元の SVG | `extension/icons/release.svg`（公開用）・`extension/icons/dev.svg`（開発用） |
++| 公開用のアイコンの PNG | `extension/static/icons/icon-16.png`・`icon-32.png`・`icon-48.png`・`icon-128.png` |
++| 開発用のアイコンの PNG | `extension/icons/dev/icon-16.png`・`icon-32.png`・`icon-48.png`・`icon-128.png` |
++| ハッシュの記録 | `extension/icons/SHA256SUMS` |
++
++PNG とハッシュの記録は、Chrome for Testing の `chrome-headless-shell` で元の SVG を描いて作る。`chrome-headless-shell` は [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/) の配布物で、開発者の手元に一度だけ用意する。
++
++1. 使用する版の `chrome-headless-shell` の、その OS 向けのアーカイブ（macOS の Apple Silicon では `chrome-headless-shell-mac-arm64.zip`）を取得し、任意のディレクトリに展開する。
++2. 展開したディレクトリの実行ファイルを `CHROME` に指定する。macOS の Apple Silicon で `~/tools` に展開したときは、`~/tools/chrome-headless-shell-mac-arm64/chrome-headless-shell` になる。`make icons` に渡すときは、`~` を使わずに絶対パスで書く（zsh は `CHROME=~/…` の `~` を展開せず、ツールは絶対パスでない値を拒否する）。ほかの OS でも、展開したディレクトリの実行ファイルをそのまま指定する。
++
++元の SVG を直したときだけ、リポジトリのルートで次を実行する。`CHROME` の既定の値はない。値は make のコマンド行か環境変数で与える。
++
++```sh
++make icons CHROME=<chrome-headless-shell の実行ファイルの絶対パス>
++make ext-check
++```
++
++`make icons` は、公開用と開発用の PNG を 4 サイズずつ作り、`extension/icons/SHA256SUMS` を書き直す。`make ext-check` は、作り直した PNG とハッシュの記録が合っていること（`extension/test/iconRecord.test.ts`）と、成果物の検査を通す。成功したら、変更した SVG・PNG・`SHA256SUMS` をコミットする。
++
++PNG のバイトは、Chrome の版や OS によって変わる。同じ SVG から作り直しても、別の環境では別のバイトになる。そのため、作り直すのは元の SVG を直したときだけにし、ほかの変更で `make icons` を走らせない。
++
+ ## 拡張のログ
+
+ 集めたものと結果を見るには、ポップアップが開いた時点から、ポップアップのコンソールを開く。ツールバーのアイコンを右クリックし、
+````
 
 Diff record (AC-18):
 
 - Compared paths: `extension/package.json`, `extension/package-lock.json`, `go.mod`, `go.sum`
+- Merge-base: `e157ebc6156501405cc6137a94c7e90323087f2d`
+- Compared commit: `ce719964ee0b7aefd86478acfb6c5b81998cce5d`
+
+Path diff:
+
+````text
+````
 
 ## 8. 成功基準
 
@@ -496,3 +571,4 @@ Diff record (AC-18):
 
 - 2026-12-02 承認（isseis、#1276）
 - 2026-12-02 セッション中の再承認：`cmd/iconpng` がシグナルを保持する（通常の `signalrun.Run` をやめる）（isseis、#1283）
+- 2026-12-03 セッション中の再承認：実機確認を Brave だけで行い、`chrome-headless-shell` の取得手順は macOS の実測だけを書く（isseis、#1311）
