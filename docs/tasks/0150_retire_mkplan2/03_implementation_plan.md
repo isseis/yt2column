@@ -189,11 +189,11 @@
 -   **変更対象ファイル:**
     -   `docs/dev/adr/0059-pr-boundary-design-in-plan-writing.md`、`docs/dev/adr/0050-fable-partial-review.md`、`docs/dev/adr/0042-implementation-model-tiers.md`、`docs/dev/adr/0013-review-setup.md`
 -   **作業内容:**
-    -   [ ] ADR-0059 の決定の「食い違い」の項目を除き、仕様の所在の文に共有手順 `_lib/pr-boundaries.md` へのリンクを足す（AC-19）。
-    -   [ ] ADR-0050 の決定 1 の「食い違い」の項目と、PR #1312 が決定 1 の「選んだもの」に足した「。廃止まで残る `/mkplan2` を含む」を除く（AC-20）。ほかは変えない。
-    -   [ ] ADR-0042 の「決定」の手順の所在で、`mkplan2.md` をコマンドの定義の一覧から除き、`_lib/pr-boundaries.md` を `_lib/high-review.md` と並ぶ共有手順として挙げる（AC-21、`02_architecture.md` の 3.2 節）。
-    -   [ ] ADR-0013 の決定 3（「PR を開く前の 1 回」）と結果（「受け入れた危険」）から `/mkplan2` を除く（AC-21）。「経緯」は変えない。
-    -   [ ] 4 つの直しは編集上の訂正なので、このコミットのメッセージに、ADR ごとに訂正の行（`Editorial correction: `）を書く（`docs/dev/conventions/adr.md` の「Editorial corrections」）。
+    -   [x] ADR-0059 の決定の「食い違い」の項目を除き、仕様の所在の文に共有手順 `_lib/pr-boundaries.md` へのリンクを足す（AC-19）。
+    -   [x] ADR-0050 の決定 1 の「食い違い」の項目と、PR #1312 が決定 1 の「選んだもの」に足した「。廃止まで残る `/mkplan2` を含む」を除く（AC-20）。ほかは変えない。
+    -   [x] ADR-0042 の「決定」の手順の所在で、`mkplan2.md` をコマンドの定義の一覧から除き、`_lib/pr-boundaries.md` を `_lib/high-review.md` と並ぶ共有手順として挙げる（AC-21、`02_architecture.md` の 3.2 節）。
+    -   [x] ADR-0013 の決定 3（「PR を開く前の 1 回」）と結果（「受け入れた危険」）から `/mkplan2` を除く（AC-21）。「経緯」は変えない。
+    -   [x] 4 つの直しは編集上の訂正なので、このコミットのメッセージに、ADR ごとに訂正の行（`Editorial correction: `）を書く（`docs/dev/conventions/adr.md` の「Editorial corrections」）。
 -   **完了基準:**
     -   `internal/devguard` の `TestADRRecords` と `TestInstructionDocPaths` が通ること。
 
