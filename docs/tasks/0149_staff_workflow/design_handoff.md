@@ -94,9 +94,9 @@
 **案:** staff 稼働中は PR ではなく workspace に結ぶ（AC-01 の条件 7 と同じ単位）。依頼の記録は、ワークフローの種類とブランチを持ち、PR の番号を持たない記録を後で足せる形（必須の欄の追加ではなく、種類ごとの欄）にする。それ以外（タスクでの起動、`/runplan` の送信、承認の範囲）は本タスクでは作らない（YAGNI）。
 **関連:** AC-01、AC-30、AC-34、F-008
 
-## H-14: effort の切り替えと確かめ方
+## H-14: effort の切り替えと照合の仕方
 
-**懸念:** staff は、依頼のたびに effort を送り先の表の値に切り替える（AC-13・AC-14）。送り先の表には今 Effort の列がなく、chief は列の違う表を読めない（`.claude/commands/_context.md` の「Command routing」）。また、Claude Code の `/effort` の切り替えの記録と、OpenCode の `/effort` が開く選択の窓は、chief の今の読み取りにない形である。
+**懸念:** staff は、依頼のたびに、Claude Code の pane では effort を送り先の表の値に切り替え、OpenCode の pane では状態行の effort を表と照合する（AC-13・AC-14）。送り先の表には今 Effort の列がなく、chief は列の違う表を読めない（`.claude/commands/_context.md` の「Command routing」）。また、Claude Code の `/effort` の切り替えの記録は、chief の今の読み取りにない形である。OpenCode の状態行の effort は、chief がすでに区切っているが返していない（`internal/chief/screen_opencode.go` の `openCodePrompt`）。
 **理由:** effort が切り替わったと確かめずに送ると、表と違う effort でワーカーが動き、費用か直しの質が表の意図と変わるためである。
-**案:** Effort の列は全行に置き、effort を持たないモデルの行（OpenCode の effort のないモデルなど）の書き方を決める。表の変更と chief の読み方の変更は H-11 と同じ PR に入れる。chief が送るときに effort を使うかは、本タスクでは決めない（chief は Effort の列を読めるだけにする）。Claude Code では transcript の effort の切り替えの記録で、OpenCode では状態行の最後の ` · ` の後の文字列で確かめる。OpenCode の選択の窓は、選択肢の並びと選ぶ入力（矢印と Enter か、文字での絞り込みか）を実画面のサンプルで決め、表の値と一致する選択肢がちょうど 1 つないときは選ばずに止める。これらの新しい読み取りを chief の screen readers の例外の範囲に収めるかは H-04 とあわせて決める。
+**案:** Effort の列は全行に置き、effort を持たないモデルの行（OpenCode の effort のないモデルなど）の書き方を決める。表の変更と chief の読み方の変更は H-11 と同じ PR に入れる。chief が送るときに effort を使うかは、本タスクでは決めない（chief は Effort の列を読めるだけにする）。Claude Code では transcript の effort の切り替えの記録で、OpenCode では状態行の最後の ` · ` の後の文字列で確かめる。effort を持たない OpenCode のモデル（区切りが 1 つの状態行）と、表の effort のない行との照合の仕方もあわせて決める。OpenCode の `/effort` の選択の窓は読まない（1 節のワーカーの effort）。これらの新しい読み取りを chief の screen readers の例外の範囲に収めるかは H-04 とあわせて決める。
 **関連:** AC-12、AC-13、AC-14、AC-30、H-04、H-11
