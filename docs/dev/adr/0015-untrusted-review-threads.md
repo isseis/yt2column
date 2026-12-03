@@ -47,6 +47,7 @@ GitHub App として入っている自動レビュアー（CodeRabbit・Sourcery
 -   **fix round の push:** fix round の push はすべてガードツールが行う。修正を確定する Phase 4 のコミットでは、セッションからの引数を信じずガードツールが git の状態から対象を求める。`/runpr` がマージの質問の前に走らせるマージの前のクロスチェック（fix round のない PR でも走る）は、決定 2 の守りの下で走る。
     -   理由: Phase 4 の後に書き換えられた hooks や config を実行させないためである。
     -   正本: [fixprguard_guide.md](../guides/fixprguard_guide.md) の 5 章・7.1「保証すること」、[0076 要件定義書](../../tasks/0076_fixpr_local_review_guard/01_requirements.md) §3、[0076 設計書](../../tasks/0076_fixpr_local_review_guard/02_architecture.md) §3。
+    -   **食い違い:** 今のコマンドの定義（`runpr.md`）とガードツールの手引き（`docs/dev/guides/fixprguard_guide.md`）は、マージの前のクロスチェックを持たず、ガードツールの基準値を `/fixpr` の Phase 4.5 のためだけに使う。決定に合わせるのは https://github.com/isseis/yt2column/issues/1288 である。
 -   **fork の PR の拒否:** fork の PR では、`/fixpr` と `/runpr` は何もせずに止まる。
     -   理由: head を外部の人が管理すると、チェックアウトした `CLAUDE.md` や `.claude/commands/` そのものが攻撃者のものになり、本 ADR のどの守りも働かないためである。
     -   正本: [.claude/commands/runpr.md](../../../.claude/commands/runpr.md) の step 1、[fixprguard_guide.md](../guides/fixprguard_guide.md) の 5 章 `head`・`begin`。
