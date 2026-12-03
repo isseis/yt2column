@@ -22,7 +22,13 @@
 // once, so no second -ldflags can override it. The build ends by checking its
 // output (scripts/check-dist.ts) and fails on any violation.
 import { spawnSync } from "node:child_process";
-import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  cpSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -31,6 +37,7 @@ import {
   buildKindFileName,
   buildKindSource,
   devManifest,
+  iconReplacements,
   outputDir,
   parseBuildKind,
   wasmExecFileName,
@@ -278,6 +285,14 @@ export async function build(options: BuildOptions): Promise<void> {
       ),
     );
     writeFileSync(path.join(out, buildKindFileName), buildKindSource("dev"));
+  }
+  // The development build writes its icons over the release icons copied from
+  // static/, at the same output paths.
+  for (const replacement of iconReplacements(target.kind)) {
+    copyFileSync(
+      path.join(extensionDir, replacement.source),
+      path.join(out, replacement.output),
+    );
   }
   mustSucceed(
     "building the article generation module",

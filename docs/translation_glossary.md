@@ -36,6 +36,7 @@
 | 表示用の Markdown | display Markdown | タイトルの見出しの行・チャンネル名の行・本文からなる記事の Markdown。無効化する前の文字列を指す（要件書 §3.1） |
 | 無効化した表示用の Markdown | neutralized display Markdown | 表示用の Markdown の対象の `@` を無効化した文字列。記事生成モジュールの結果の `markdown` に入り、ビューアが表示し、コピーする（`NeutralizedDisplay`） |
 | コピーする文章 | copied text | ビューアの「Markdown をコピーする」がクリップボードに書く文字列。無効化した表示用の Markdown と同じである |
+| コピー | copy | ファイルやディレクトリの内容を別の場所に複製すること、またはその複製物。「写す」「写し」とは書かない（例: `static/` をコピーした後に、`static/` のコピー） |
 | 出典リンク | source link | 記事末尾に付与する元動画へのリンク |
 | 投稿先 | publisher | `Publisher` interface |
 | プロバイダ | provider | LLM の提供元（DeepSeek, Gemini, Claude など） |
