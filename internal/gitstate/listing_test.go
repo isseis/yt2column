@@ -23,8 +23,10 @@ func TestParseIgnoredListing(t *testing.T) {
 		{"files_and_directory", "a.go\x00build/x.go\x00build/nested/\x00", []string{"a.go", "build/x.go"}, []string{"build/nested"}, nil},
 		{"any_bytes_in_a_name", "a\nb\x00\xff.go\x00", []string{"a\nb", "\xff.go"}, nil, nil},
 		{"no_final_nul", "a.go\x00b.go", nil, nil, ErrIgnoredListing},
-		// The rows from empty_item to slash_only all reach the one check for
-		// an empty element; each is a shape the design lists.
+		// empty_item, only_nul, absolute, empty_element, two_trailing_slashes
+		// and slash_only reach the one check for an empty element; each is a
+		// shape the design lists. duplicate, dot_element and dot_dot_element
+		// reach checks of their own.
 		{"empty_item", "a.go\x00\x00", nil, nil, ErrIgnoredListing},
 		{"only_nul", "\x00", nil, nil, ErrIgnoredListing},
 		{"duplicate", "a.go\x00a.go\x00", nil, nil, ErrIgnoredListing},
