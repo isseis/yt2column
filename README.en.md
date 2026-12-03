@@ -1,5 +1,9 @@
-<!-- translated-from: README.md c8071d5f50c3a9693e627433b71b4f6939956547 -->
+<!-- translated-from: README.md 9a05591dcb051bb4e32a7b02849afc0bafebc4d8 -->
 [日本語](README.md)
+
+<p align="center">
+  <img src="extension/static/icons/icon-128.png" width="96" height="96" alt="">
+</p>
 
 # YomuDoga for YouTube™
 
