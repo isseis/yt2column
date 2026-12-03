@@ -31,7 +31,7 @@
 - **承認済みの計画書に境界を入れる節でのブランチの用意（H-03、AC-11）:** 節は、ブランチを自分で用意する。規則は 3 つあり、`_lib/task-pr-handoff.md` の Part A steps 3・4 と同じく、今のブランチだけを見て決める（3.3.1 項の手順 2）。
   - 今のブランチが `_context.md` の「Feature branch name」の規約に従うこのタスクのブランチで、自分のコミットがなければ、それを使う。`/runplan` が step 2.5 で止まる前に Part A で作ったブランチが、ふつうはこれに当たる。そのブランチは issue に紐づいていることもある。
   - 今のブランチが規約どおりのこのタスクのブランチで、`origin/main` より先のコミットがあれば、止まる。境界を入れる途中の作業がある。
-  - それ以外は、新しいブランチを `origin/main` から `git switch -c` で作る。`NN` は Part A step 4 と同じく、ローカルのブランチ、`origin` のブランチ、全 PR の head（`gh pr list --state all --limit 1000 --json headRefName`）でこのタスクのブランチが使った番号より 1 つ上にする。`origin` のブランチは `git ls-remote --heads origin` で読む。`git fetch origin main` はほかのブランチの参照を新しくしないので、手元の参照では、ほかのセッションが作った空のブランチを見落とすからである。新しいブランチは issue に紐づけない（`gh issue develop` を使わない）。
+  - それ以外は、新しいブランチを `origin/main` から `git switch -c` で作る。`NN` は Part A step 4 と同じく、ローカルのブランチ、`origin` のブランチ、全 PR の head（`gh pr list --state all --limit 1000 --json headRefName`）でこのタスクのブランチが使った番号より 1 つ上にする。`origin` のブランチは `git ls-remote --heads origin` で読む。`git fetch origin main` はほかのブランチの参照を新しくしないので、手元の参照では、ほかのセッションが作った空のブランチを見落とすからである。そのうえで、選んだ名前を head とする PR がないこと（`gh pr list --head <branch> --state all --json number` が `[]` を出すこと）を確かめ、あれば `NN` を 1 つ上げて確かめ直す。全 PR の一覧は新しい順に 1000 件で切れるので、古いタスクのマージされた PR の head を見落とし、その名前を選ぶことがあるからである。境界を入れる計画書は古いタスクのものなので、この見落としに当たりやすい。選んだ名前に古い PR があると、引数なしの `/runpr` はその PR を `MERGED` と読んで止まる（`.claude/commands/runpr.md:137-149`）。新しいブランチは issue に紐づけない（`gh issue develop` を使わない）。
 
   ネットワークの操作（`git fetch origin main`、`git ls-remote --heads origin`、`gh api user`、`gh pr list`）は、`CLAUDE.md` の「Tool Execution Safety」のとおり、先に利用者に尋ねる。
   - 理由: 規約どおりの名前で番号を選べば、タスクのブランチの番号の重複を避けられ、ほかのセッションのブランチに push することもない。人に任せると、名前が規約から外れたときにこれが崩れる。PR の説明の `Refs #<issue>` は、ブランチの名前によらず、計画書を変えるので入る（`.claude/commands/runpr.md:205-208`）。今のブランチを使うのは、`/runplan` が残した空のブランチを放っておかないためである。途中の作業があれば止まるのは、`/mkplan2` が Part A step 3 で止まっていた場合と同じ守りを保つためで、見る範囲も Part A と同じ今のブランチに限る。新しいブランチを issue に紐づけないのは、`gh issue develop` が `origin` にブランチを作るネットワークの書き込みで、承認の範囲を広げることになるからである。そのため、新しいブランチの PR は issue の Development 欄に出ず、`runpr.md` の「Every task PR is linked to its issue through its branch」（`:1613-1614`）は、このブランチには当たらない。AC-07 が `runpr.md` の差分を `mkplan2` を除くことに限るので、この文は変えず、受け入れる。
@@ -186,7 +186,7 @@ flowchart LR
 
 ### 2.2. コンポーネント配置
 
-- **新しい共有手順:** `.claude/commands/_lib/pr-boundaries.md`（英語。`CLAUDE.md` の「Document language」の原則 (b)）。ほかの `_lib/` の文書と同じく、front matter の `description` は `Internal:` で始め、コマンドではないと書く。`internal/devguard/skills_docs_test.go:24-44` は `_` で始まるファイルをコマンドとして数えないので、Antigravity の入口は要らない。
+- **新しい共有手順:** `.claude/commands/_lib/pr-boundaries.md`（英語。`CLAUDE.md` の「Document language」の原則 (b)）。ほかの `_lib/` の文書と同じく、front matter の `description` は `Internal:` で始め、コマンドではないと書く。`internal/devguard/skills_docs_test.go:25-44` は `_` で始まるファイルをコマンドとして数えないので、Antigravity の入口は要らない。
 - **削除する文書:** `.claude/commands/mkplan2.md` と `.agents/skills/mkplan2/`。
 - **参照を書き換える文書:** 3.2 節の表に挙げる。
 
@@ -217,7 +217,7 @@ N/A。Go の型もインターフェースも足さず、変えない。計画�
 | `.claude/commands/runpr.md` | 冒頭の呼び出し元の一覧から `mkplan2` を除く | AC-07 |
 | `CLAUDE.md` | コマンドの一覧の `/mkplan2` の行を消し、`/crosscheck` の行・タスクの PR を作るコマンドの段落・軽い側の一覧から除く（3.8 節） | AC-14 |
 | `docs/dev/conventions/requirements_process.md` | 「Review Flow」の段落と、変更履歴の PR 番号の項目の例（3.8 節） | AC-13 |
-| `docs/dev/guides/review_system.md` | 図の前の文、§2.2 の見出しと表、§2.3 のクロスチェックの行、§3.1 の正本、§5.1 の表（3.8 節） | AC-15 |
+| `docs/dev/guides/review_system.md` | 図の前の文、§2.2 の見出しと表、§2.4 のクロスチェックの行、§3.1 の正本、§5.1 の表（3.8 節） | AC-15 |
 | `docs/translation_glossary.md` | 「軽い側の役割」の行 | AC-16 |
 | `internal/chief/reset.go` | `prMaker` のコメント（3.9 節） | AC-17 |
 | `cmd/chief/docs_test.go` | 形を読む場所、コメント、失敗の文（3.9 節） | AC-05 |
@@ -238,9 +238,9 @@ ADR-0050 の決定 1・4 の一覧と「採らなかった案」と経緯は、�
 |---|---|---|---|
 | 冒頭の段落（見出しなし） | どの呼び出し元がどの節を使うか。節の見出し、手順の番号、原則の名前（「Model requirement」「Auto-send」）、値の集合、節の働きのどれかを変えるときに、同じ PR で確かめるファイルの一覧。一覧に挙げるのは、`mkplan.md`・`_lib/simple-process.md`・`_context.md`・`runplan.md`・`docs/dev/conventions/requirements_process.md`・`docs/dev/guides/review_system.md`・ADR-0042・ADR-0059・`cmd/chief/docs_test.go`。手順 1 が `mkplan.md` の step 8 の panel mode の条件と Conditional checks を参照していること。移植するときに書き換える部分（`internal/` を `cmd/` より先にする原則と、独立したビルドの関門）の案内 | `mkplan2.md:6-10`・`:21` の文を書き換える | - |
 | `## Designing the PR boundaries` | 番号付きの手順 1〜5。1 は境界の設計の原則（Model requirement と Auto-send を含む）、2 は手順の並べ替え、3 は PR マーカーの挿入とその形、4 は `3.2 PR 構成` の表、5 は §6 を PR ごとにすること | `mkplan2.md` の steps 4〜8（`:39-123`） | `/mkplan` step 8.5、簡易な進め方の `/mkreq`、4 つ目の節 |
-| `## Writing the PR structure of a single-phase plan` | フェーズが 1 つの計画書に書く `### 3.2 PR 構成` の節の置き場所、3 行の形と順序、値の決め方、すでに節があるときに直すこと | `mkplan.md` step 8.5 のフェーズが 1 つのときの書き方（`:211-224` のうち、`/mkplan` に固有の確かめの文を除く部分） | `/mkplan` step 8.5、簡易な進め方の `/mkreq` |
+| `## Writing the PR structure of a single-phase plan` | フェーズが 1 つの計画書に書く `### 3.2 PR 構成` の節の置き場所、3 行の形と順序、値の決め方、すでに節があるときに直すこと | `mkplan.md` step 8.5 のフェーズが 1 つのときの書き方（`:211-225` のうち、`/mkplan` に固有の確かめの文を除く部分） | `/mkplan` step 8.5、簡易な進め方の `/mkreq` |
 | `## Reviewing the PR boundaries` | 批判的レビューの手順（ARTIFACT・PERSONA・FILES・CRITERIA）と、今と同じ太字の行「**PR boundary review checklist (use verbatim as evaluation criteria in the subagent prompt above):**」で始まるチェックリスト。小見出しには変えない | `mkplan2.md` の step 9 とチェックリスト（`:127-131`、`:137-151`） | `/mkplan` step 8.5、簡易な進め方の `/mkreq`（チェックリストか、危険が高いときは節）、4 つ目の節 |
-| `## Adding PR boundaries to an approved plan` | 承認済みの計画書に境界を入れる手順（3.3.1 項） | `mkplan2.md` の冒頭の読み込み（`:6-17` のうちハーネスの段落）と steps 1・2・3・8.5・9.5・10（`:25`、`:32-37`、`:125`、`:133-135`） | 人かエージェント |
+| `## Adding PR boundaries to an approved plan` | 承認済みの計画書に境界を入れる手順（3.3.1 項） | `mkplan2.md` の冒頭の読み込み（`:6` の `_context.md` を読む文と、`:14-17` のハーネスの段落）と steps 1・2・3・8.5・9.5・10（`:25`、`:32-37`、`:125`、`:133-135`） | 人かエージェント |
 
 - **値の定義の所在（AC-02）:** 実装モデル要件の値・判定の条件・`**判定理由**` の書き方と、自動送信の値を当てる条件は、`## Designing the PR boundaries` の手順 1 の「Model requirement」と「Auto-send」だけにある。移す前の step 4 の「This step is the only place that defines the values」は、「This step is the only place ...」のまま、手順 1 を指す文として残る。
 - **番号の書き換え:** 節の中の手順は 1〜5 に振り直し、手順どうしの参照（step 6 の「the **Model requirement** principle in step 4」など）も新しい番号に替える。step 9 の CRITERIA の「the PR boundary review checklist below」は、そのまま節の中のチェックリストを指す。呼び出し元は、このチェックリストを「`_lib/pr-boundaries.md`, "Reviewing the PR boundaries" の PR boundary review checklist」と呼ぶ。どれも AC-01 の「参照の書き換え」に当たる。
@@ -248,13 +248,13 @@ ADR-0050 の決定 1・4 の一覧と「採らなかった案」と経緯は、�
 
 #### 3.3.1. 「Adding PR boundaries to an approved plan」節の手順
 
-節は、最初に読むもの（`_context.md`、`_lib/harness.md` とそれが選ぶアダプタ）と、走らせるセッションのモデル（1.2 節の 3 つ目の決定）を挙げる。そのあと、次の手順をこの順に持つ。手順 1・3・4・6〜9 の内容は `mkplan2.md` の対応する箇所と同じで、違いは参照の書き換えに限る（AC-11）。手順 5 は設計と挿入の節を名前で参照する。手順 2・10・11 は、この節で新しく書く。
+節は、最初に読むもの（`_context.md`、`_lib/harness.md` とそれが選ぶアダプタ）と、走らせるセッションのモデル（1.2 節の 3 つ目の決定）を挙げる。そのあと、次の手順をこの順に持つ。手順 1・3・4・6・8・9 の内容は `mkplan2.md` の対応する箇所と同じで、違いは参照の書き換えに限る（AC-11）。手順 5 と手順 7 は、`mkplan2.md` の steps 4〜8 と step 9 を移した節（設計と挿入の節、レビューの節）を名前で参照する。移した文の一致は、それらの節の側で確かめる。手順 2・10・11 は、この節で新しく書く。
 
 1. **タスクを特定する**（`mkplan2.md` の step 1）: `docs/dev/conventions/task_identification.md` に従う。
 2. **ブランチを用意する**（1.2 節の 2 つ目の決定。`mkplan2.md` の step 1.5 の代わり）: 作業ツリーがきれいであることを確かめる。ネットワークの操作（`git fetch origin main`、`git ls-remote --heads origin`、`gh api user`、`gh pr list`）は先に利用者に尋ね、`git fetch origin main` を走らせる。次の規則を当てる。
    - 今のブランチが規約どおりのこのタスクのブランチで、自分のコミットがなければ、それを使い、`git merge --ff-only origin/main` で進める。
    - 今のブランチが規約どおりのこのタスクのブランチで、`origin/main` より先のコミットがあれば、止まる。
-   - それ以外は、`NN` を 1.2 節の 2 つ目の決定のとおりに選び（`origin` のブランチは `git ls-remote --heads origin` で読む）、`git switch -c <branch> origin/main` する。
+   - それ以外は、`NN` を 1.2 節の 2 つ目の決定のとおりに選び（`origin` のブランチは `git ls-remote --heads origin` で読み、選んだ名前を head とする PR がないことを `gh pr list --head <branch> --state all` で確かめる）、`git switch -c <branch> origin/main` する。
    - いずれかの操作が失敗したら、何もコミットせずに止まる。この手順で新しく作ったブランチがあり、後の手順で止まったときは、そのブランチの名前を報告する（利用者が消す）。
 3. **計画書を確かめる**（step 2）: `approved` でなければ止まる。`### PR-` の節がすでにあれば、利用者が求めない限り止まる。`### フェーズ` の見出しが 2 つ未満なら止まる。
 4. **前の文書を読む**（step 3）。
@@ -280,13 +280,13 @@ ADR-0050 の決定 1・4 の一覧と「採らなかった案」と経緯は、�
 - **step 3（AC-10）:** 計画書がすでにあるときの止まり方の文の後半（`.claude/commands/mkplan.md:55` の「adding PR boundaries to an older plan is `/mkplan2`」）を、「adding PR boundaries to an approved plan without them follows `_lib/pr-boundaries.md`, "Adding PR boundaries to an approved plan"」に替える。
 - **step 8 のチェックリストのフェーズが 1 つのときの項目（`:185`）:** `mkplan2.md` step 4 の「Model requirement」と「Auto-send」を、`_lib/pr-boundaries.md` の「Designing the PR boundaries」手順 1 の同じ名前の原則に替える。`mkplan2.md` step 9 のチェックリストを、`_lib/pr-boundaries.md` の「PR boundary review checklist」に替える。
 - **step 8.5（`:207-225`）:** 2 つ以上のフェーズでは、`_lib/pr-boundaries.md` の「Designing the PR boundaries」と「Reviewing the PR boundaries」を走らせる。後者は移す前の step 9 である。フェーズが 1 つなら、同じ共有手順の「Writing the PR structure of a single-phase plan」に従う。`mkplan2.md` のほかの手順（承認の確かめ、ブランチ、状態、コミット、`japrose`、PR）は当てはまらないと述べる括弧書きは、消す。設計と挿入の節とレビューの節には、もうそれらの手順がないからである。step 8 のフェーズが 1 つのときの項目で、書いた節を自分で確かめて step 9 の前に直す文は、`mkplan.md` に残す。
-- **冒頭の段落（`:22-25`）:** `/mkreq` が `_lib/simple-process.md` を通して `mkplan.md` の手順を使うと述べる文は変えない。`_lib/simple-process.md` は、境界の設計を引き続き「`mkplan.md` step 8.5 のように」と述べるので（3.5 節）、この文は正しいままである。
+- **冒頭の段落（`:23-26`）:** `/mkreq` が `_lib/simple-process.md` を通して `mkplan.md` の手順を使うと述べる文は変えない。`_lib/simple-process.md` は、境界の設計を引き続き「`mkplan.md` step 8.5 のように」と述べるので（3.5 節）、この文は正しいままである。
 
 ### 3.5. `_lib/simple-process.md` の書き換え
 
 差分は、`mkplan2.md` と `mkplan.md` step 8.5 のフェーズが 1 つのときの書き方を指す参照を共有手順に替えるものと、段落の見出しの語の直しに限る（AC-04）。
 
-- **冒頭の段落（`:19-26`）:** 太字の見出しを「Steps of other commands and shared procedures this file uses」に替え、`mkplan2.md` を `_lib/pr-boundaries.md` の節に替える。段落の最後の文（手順の番号を変えるときに確かめる）は変えない。AC-04 が差分を 3 つに限るためである。共有手順の節を変えるときにこのファイルを確かめることは、共有手順の冒頭の段落の一覧が受け持つ。
+- **冒頭の段落（`:19-27`）:** 太字の見出しを「Steps of other commands and shared procedures this file uses」に替え、`mkplan2.md` を `_lib/pr-boundaries.md` の節に替える。段落の最後の文（手順の番号を変えるときに確かめる）は変えない。AC-04 が差分を 3 つに限るためである。共有手順の節を変えるときにこのファイルを確かめることは、共有手順の冒頭の段落の一覧が受け持つ。
 - **「Writing the three documents」の step 2（`:158-166`）:** 2 つ以上のフェーズでは「Designing the PR boundaries」を走らせ、フェーズが 1 つなら「Writing the PR structure of a single-phase plan」に従う。「Reviewing the PR boundaries」は走らせず、そのチェックリストは「Reviewing the three documents」に渡す。「as `mkplan.md` step 8.5 ("Design the PR boundaries") does」（`:162`）はそのまま残す。step 8.5 は引き続き同じ節を走らせるからである。フェーズが 1 つのときの書き方を指す「as `mkplan.md` step 8.5 says」（`:165`）は、「Writing the PR structure of a single-phase plan」に替える（AC-04 の最後の文）。
 - **「Reviewing the three documents」（`:202-206`、`:223-224`）:** CRITERIA の `mkplan2.md` step 9 のチェックリストを、「PR boundary review checklist」に替える。危険が高いときのレビューの `mkplan2.md` step 9 を、「Reviewing the PR boundaries」に替える。
 
@@ -318,7 +318,7 @@ step 2.5（`.claude/commands/runplan.md:53-55`）は、今と同じ判定で止�
   - §2.2 の見出し（`:516`）から `/mkplan2` を除く。
   - §2.2 の PR の境界のレビューの行（`:523`）は、正本を `pr-boundaries.md` にする。走る条件は「`/mkplan` で計画のフェーズが 2 つ以上のとき、または承認済みの計画書に境界を入れるとき」とする。
   - §2.4 のクロスチェックの行（`:547`）の軽い側を `/mkplan` だけにする。
-  - §3.1 の正本の一覧（`:600`）では、`mkplan2.md` を「各コマンドの定義」から除き、`pr-boundaries.md` を共有手順として `simple-process.md` の隣に挙げる。§5.1 の表（`:686`）では、`mkplan2.md` を除き、`pr-boundaries.md` の行を共有手順として足す。共有手順をコマンドの定義として挙げないためである。
+  - §3.1 の正本の一覧（`:600`）では、`mkplan2.md` を「各コマンドの定義」から除き、`pr-boundaries.md` を共有手順として `simple-process.md` の隣に挙げる。§5.1 の表（`:686`）では、`mkplan2.md` を除き、`pr-boundaries.md` の行を共有手順として足す。共有手順をコマンドの定義として挙げないためである。`:686` の行の「何の正本か」の列は「文書のコマンドのセルフレビュー」だけにし、「PR の境界のレビュー」は新しい `pr-boundaries.md` の行が受け持つ。
   - 簡易な進め方の行（`:524`）は変えない。
 - **用語集（AC-16）:** 「軽い側の役割」の行（`docs/translation_glossary.md:212`）のコマンドを `/mkplan`・`/runplan` にする。
 
@@ -328,9 +328,9 @@ step 2.5（`.claude/commands/runplan.md:53-55`）は、今と同じ判定で止�
 - **`cmd/chief/docs_test.go`（AC-05）:**
   - `markerForm` は、`pr-boundaries.md` の `## Designing the PR boundaries` 節から、PR マーカーを挿入する手順の始まりの文の後の最初の閉じたコードブロックを読む（1.2 節の 6 つ目の決定）。
   - `singleForm` は、`## Writing the PR structure of a single-phase plan` 節のコードスパンから、今と同じ方法で節を組み立てる。
-  - 2 つのテストのコメントと失敗の文の `mkplan2.md step 6` と `mkplan.md step 8.5` を、新しい節の名前に替える。
+  - 2 つのテストと、そのヘルパー（`numberedHeading`、`markerForm`、`singleForm`）のコメント、失敗の文の `mkplan2.md step 6` と `mkplan.md step 8.5` を、新しい節の名前に替える。`numberedHeading` のコメント（`cmd/chief/docs_test.go:34-36`）は `mkplan2` を含まないので、AC-18 の確かめでは見つからない。
   - 確かめる中身（ツールが値をどう読むか、`_context.md` がフィールドを挙げているか）は変えない。
-  - 目印が見つからないか、コードブロックが閉じていないときは、今と同じく `t.Fatal` で落ちる。別のコードブロックを形として読んだときも、`labelOfValues` が値の行を 1 つに絞れずに落ちる（`cmd/chief/docs_test.go:113-138`）。
+  - 目印が見つからないか、コードブロックが閉じていないときは、今と同じく `t.Fatal` で落ちる。別のコードブロックを形として読んだときも、`labelOfValues` が値の行を 1 つに絞れずに落ちる（`cmd/chief/docs_test.go:110-133`）。
 
 ## 4. エラーハンドリング設計 (Error Handling Design)
 
@@ -389,9 +389,10 @@ sequenceDiagram
 ```
 
 - **PR の種類:** `/runpr` の step 2 は、この PR をタスク文書の PR と判定する（`.claude/commands/runpr.md:331-337`）。計画書の `PR を作成した` の行にこの PR の URL がないので、計画書の PR ではない。
-- **承認と次のコマンド:** PRE_MERGE は `draft` の計画書を `approved` にし（`.claude/commands/runpr.md:366-379`）、変更履歴の `#未記入` を埋める。次のコマンドは `/runplan <task>` である（`.claude/commands/runpr.md:420-427`）。これは `mkplan2.md` の step 8.5 が述べていた振る舞い（`.claude/commands/mkplan2.md:125`）と同じである。
+- **承認と次のコマンド:** PRE_MERGE は `draft` の計画書を `approved` にし（`.claude/commands/runpr.md:366-378`）、変更履歴の `#未記入` を埋める（`.claude/commands/runpr.md:379-387`）。次のコマンドは `/runplan <task>` である（`.claude/commands/runpr.md:420-427`）。これは `mkplan2.md` の step 8.5 が述べていた振る舞い（`.claude/commands/mkplan2.md:125`）と同じである。
 - **クロスチェックの記録がないこと:** `/runpr` は止まらない。未レビューの変更があるときだけ、マージの質問の要約に `なし` と示す（`.claude/commands/runpr.md:1146-1165`）。`なし` は、記録が失われたときと見分けがつかない。そのため、クロスチェックが走らないことは、節の引き渡しの報告（3.3.1 項の手順 11）でレビューする人に伝える。今は対象が 0 件なので、記録の行の形を足すことはしない。
-- **PR のタイトル:** `/runpr` の作成の経路は、タイトルを「Task-document PR title」の行ではなく、作成の経路の一般の規則で作る（`.claude/commands/runpr.md:199-204`）。形は `<type>(<scope>): <日本語の要旨>` で同じなので、扱いは変えない。
+- **PR のタイトル:** `/runpr` の作成の経路は、タイトルを「Task-document PR title」の行ではなく、作成の経路の一般の規則で作る（`.claude/commands/runpr.md:199-204`）。「Task-document PR title」は接頭辞を `docs(<task-id>): ` に固定するが、一般の規則は `<type>(<scope>)` を `git log origin/main` の書き方に合わせるよう求めるだけである。計画書だけを変える PR では、その書き方はふつう `docs(<task-id>)` になり、どちらも接頭辞のあとに日本語の要旨を書く形は同じである。接頭辞が固定されないことは受け入れ、扱いは変えない。
+- **ローカルの CLI レビューの `unclear` と `deferred` の指摘:** Part B step 3 は、これらの指摘を、PR の説明のレビューで確かめてほしい点に挙げる。作成の経路は、ローカルの CLI レビューの SUMMARY を最後の報告とし（`.claude/commands/runpr.md:155-161`）、PR の説明にはレビューしていない範囲だけを書く。そのため、これらの指摘は PR の説明に出ず、コミットメッセージの記録の行と `/runpr` の最後の報告に残る。今は対象が 0 件なので、この差を受け入れる。
 
 ### 6.2. `/runplan` が境界のない計画書で止まる流れ
 
@@ -431,14 +432,14 @@ flowchart LR
   - `cmd/chief/docs_test.go` の 2 つのテストを、新しい置き場所から形を読むように直す（AC-05）。それぞれ、読む節の目印を壊すと落ちることを確かめる。
   - `internal/devguard/skills_docs_test.go`（AC-06）と `internal/devguard/docpaths_test.go` は、変えずに通る。
   - `make test`・`make lint`・`make doc-guard` が通ることを、PR の前に確かめる。
-- **一時スクリプト（`_checks/`、`test`）:** 次の 2 つは、ファイルの間で文を移すので、`requirements_process.md` の固定のコマンドの `diff` では比べられない。そこで、一時スクリプトで確かめる。
-  - **移した文の一致（AC-01、AC-11、AC-03 の 3 つ目）:** マージベースの `mkplan2.md` と `mkplan.md` step 8.5 の該当する部分と、PR の head の `pr-boundaries.md` の各節を取り出す。宣言した参照の書き換えの表を当てたうえで比べ、残る違いがないことを確かめる。表にない違いや、読めない入力では、通ったと報告しない。
-  - **`mkplan2` の残り（AC-18）:** `git grep -n mkplan2` の当たりが、AC-18 の許す場所だけにあることを確かめる。
+- **一時スクリプト（`_checks/`）:** 次の 2 つは、一時スクリプトで確かめる。
+  - **移した文の一致（AC-01、AC-11、AC-03 の 3 つ目。`diff`）:** ファイルの間で文を移すので、`requirements_process.md` の固定のコマンドでは比べられない。変更の前と後の関係を述べる AC なので、スクリプトでも `diff` の確かめとする（`requirements_process.md` の「`diff` verification」）。 マージベースの `mkplan2.md` と `mkplan.md` step 8.5 の該当する部分と、PR の head の `pr-boundaries.md` の各節を取り出す。宣言した参照の書き換えの表を当てたうえで比べ、残る違いがないことを確かめる。表にない違いや、読めない入力では、通ったと報告しない。
+  - **`mkplan2` の残り（AC-18。`test`）:** `git grep -n mkplan2` の当たりが、AC-18 の許す場所だけにあることを確かめる。
   - どちらも、`requirements_process.md` の「Temporary scripts (`_checks/`)」の 4 つの性質を持つ。テストはコミットしない。
-- **`diff` の読み取り（`diff`）:** `mkplan.md`・`_lib/simple-process.md`・AC-07 に挙げた箇所・`_lib/task-pr-handoff.md` の Part A step 3 の差分は、小さい文書の変更なので、記録した差分の読み取りで確かめる（AC-03、AC-04、AC-07、AC-09）。
+- **`diff` の読み取り（`diff`）:** `mkplan.md`・`_lib/simple-process.md`・AC-07 に挙げた箇所・`_lib/task-pr-handoff.md` の Part A step 3 の差分は、小さい文書の変更なので、記録した差分の読み取りで確かめる（AC-03、AC-04、AC-07、AC-09）。ADR-0050 の差分が食い違いの記述に限ること（AC-20）と、ADR-0055 に差分がないこと（AC-21）も、同じく記録した差分の読み取りで確かめる。
 - **AC-02:** `_context.md` の該当する箇所の差分は、記録した差分の読み取りで確かめる。値の定義が移ったことは、移した文の一致の一時スクリプトが確かめる。ほかの場所に定義が残っていないことは、`mkplan2` の残りを確かめる一時スクリプトで補う。このスクリプトは、値を定める唯一の場所だと述べる文（「the only place that defines the values」）が `docs/tasks/` の外で `git grep` に当たる場所も調べ、それが `pr-boundaries.md` だけであることを確かめる。この確かめが見つけるのは文であって、定義ではない。その文を除いて定義を写したものは、`_context.md` と `_lib/simple-process.md` の差分の読み取りで見つける。`mkplan.md` の step 8 のチェックリストの項目が値の集合を書き出していることは、1.1 節のとおり受け入れた重なりで、定義ではない。
-- **読み取り（`manual`）:** 文の中身だけを定める AC は、PR のレビューで読む（AC-08、AC-10、AC-12〜AC-16、AC-19〜AC-21）。AC-11 のうち、この節で新しく書く手順（ブランチの用意、`make doc-guard`、引き渡しの報告）と手順の順序、走らせるモデルの案内も、ここで読む。
-- **AC-17:** `internal/chief` の非テストのコードの差分がコメントだけであることと、`internal/decide` に差分がないことは、ファイルの一覧の `diff` の記録で確かめる。
+- **読み取り（`manual`）:** 文の中身を定める AC は、PR のレビューで読む（AC-08、AC-10、AC-12〜AC-16、AC-19〜AC-21）。AC-20 と AC-21 は、上の `diff` の読み取りもする。AC-11 のうち、この節で新しく書く手順（ブランチの用意、`make doc-guard`、引き渡しの報告）と手順の順序、走らせるモデルの案内も、ここで読む。
+- **AC-17:** `internal/chief` の非テストのコードのうち変わるファイルが `internal/chief/reset.go` だけであることと、`internal/decide` に差分がないことは、ファイルの一覧（File list）の `diff` の記録で確かめる。`reset.go` の差分がコメントだけであることは、ファイルの一覧では分からないので、そのファイルの差分（Path diff）の記録で確かめる。
 
 どの AC をどの方法で確かめるかの割り当ての細部は、実装計画書で決める。
 
