@@ -168,10 +168,18 @@ func TestFixprItemIDFollowsItsElements(t *testing.T) {
 			r.route = route
 		},
 		"agent alone": func(r *FixprReading, p *fixprPaneFacts) {
-			// The OpenCode pane has the Claude pane's ID and directory, so the
-			// target pane is the same and only the agent differs.
-			route, key := fixprTestRoute(t, fixprroute.ClassLow)
-			r.route, r.key = route, key
+			// An OpenCode route whose model text equals the Claude route's
+			// ("opus"), on a pane with the Claude pane's ID and directory:
+			// only the agent differs.
+			model, err := paneinput.ParseOpenCodeModel("opus")
+			if err != nil {
+				t.Fatal(err)
+			}
+			route, err := paneinput.NewOpenCodeRoute(model)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.route = route
 			p.ws.Agents = []Agent{{Pane: testPane("w1:p1"), Kind: paneinput.AgentOpenCode, Dir: p.ws.Worktree}}
 		},
 		"pane":              func(_ *FixprReading, p *fixprPaneFacts) { p.ws.Agents[0].Pane = testPane("w1:p9") },
@@ -393,15 +401,13 @@ func TestFixprRoutingAgainstARepository(t *testing.T) {
 	}
 	repo.Write(".claude/commands/_context.md", edited)
 	view.HeadOID = repo.CommitAll("edit the routing table on the branch")
-	if got := readFixpr(context.Background(), deps, git, tasks, repo.Dir, ws, pr, &view); !got.routeOK || got.route.Agent() != paneinput.AgentClaudeCode {
-		t.Errorf("a branch edit of the routing table moved the route: ok = %t, agent = %v", got.routeOK, got.route.Agent())
+	if got := readFixpr(context.Background(), deps, git, tasks, repo.Dir, ws, pr, &view); !got.routeOK || got.Class != fixprroute.ClassDocuments || got.route.Agent() != paneinput.AgentClaudeCode || got.route.ClaudeModel() != paneinput.ClaudeModelOpus {
+		t.Errorf("a branch edit of the routing table moved the route: ok = %t, class = %q, agent = %v", got.routeOK, got.Class.String(), got.route.Agent())
 	}
 	repo.Git("reset", "-q", "--hard", head)
 	view.HeadOID = head
 	// An uncommitted change to a tracked file is a change; so is the same edit
 	// hidden from git status by the index flag.
-	repo.Git("reset", "-q", "--hard", head)
-	view.HeadOID = head
 	repo.Write("README.md", "edited\n")
 	if got := readFixpr(context.Background(), deps, git, tasks, repo.Dir, ws, pr, &view); got.workTreeClean {
 		t.Error("an edited tracked file read as unchanged")
