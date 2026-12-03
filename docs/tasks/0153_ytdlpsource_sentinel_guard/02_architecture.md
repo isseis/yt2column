@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-03 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-03 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 設計の全体像 (Design Overview)
@@ -118,3 +118,7 @@ N/A。外部のコマンドもネットワークも使わない。
 ## 9. 将来の拡張性 (Future Extensibility)
 
 -   ほかのパッケージに同じガードを置くときは、§3.1 の関数を呼び、期待する一覧とメッセージだけを書けばよい。今は置かない（要件書 §2.3）。
+
+## 変更履歴
+
+- 2026-12-03 承認（isseis、#1300）

@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-03 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-03 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 実装の概要 (Implementation Overview)
@@ -171,3 +171,7 @@ AC-09 の一時スクリプトの出力（`/runplan` が埋める）:
 
 1. 本 PR（3 つの文書）をレビューし、`/runpr` で承認してマージする。
 2. マージの後、`/runplan 0153` でフェーズ 1 を実装し、実装の PR を開く。
+
+## 変更履歴
+
+- 2026-12-03 承認（isseis、#1300）

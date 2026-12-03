@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `simple` |
 | Created | 2026-12-03 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-03 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -121,3 +121,7 @@
 -   **番兵（sentinel error）:** 呼び出し側が `errors.Is` で区別するための、パッケージレベルのエラーの値。issue #845 の「公開エラー値」はこのうちの公開のものを指す。
 -   **公開の番兵:** あるパッケージのディレクトリにある、名前が `_test.go` で終わらない `.go` ファイルで、パッケージレベルに宣言された var・const のうち、公開で、名前が `Err` で始まるもの。今の `internal/transcript` のガードの数え方（`sentinel_test.go:33-40`・`:49-69`）と同じ定義である。
 -   **ガード（guard test）:** コードの形を読み、決めた形からずれたときに失敗するテスト。
+
+## 変更履歴
+
+- 2026-12-03 承認（isseis、#1300）
