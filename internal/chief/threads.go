@@ -62,11 +62,18 @@ func threadsArgs(pr fixprguard.PRNumber, after string) []string {
 // never made from part of the pages. Only each thread's resolution is read,
 // whoever wrote it.
 func (g GitReader) ReadUnresolvedThreads(ctx context.Context, dir string, pr fixprguard.PRNumber) (int, error) {
+	return g.readUnresolvedThreadsWithin(ctx, threadsReadTimeout, dir, pr)
+}
+
+// readUnresolvedThreadsWithin is ReadUnresolvedThreads with the overall limit
+// given. Contract: each gh call runs under the context the whole read's limit
+// derives (readContext), so a slow page cannot outlast the limit.
+func (g GitReader) readUnresolvedThreadsWithin(ctx context.Context, limit time.Duration, dir string, pr fixprguard.PRNumber) (int, error) {
 	if pr.String() == "0" {
 		return 0, errNoPRNumber
 	}
-	return readUnresolvedThreads(ctx, threadsReadTimeout, func(ctx context.Context, after string) ([]byte, error) {
-		return g.cmds.gh(ctx, dir, threadsArgs(pr, after)...)
+	return readUnresolvedThreads(ctx, limit, func(readContext context.Context, after string) ([]byte, error) {
+		return g.cmds.gh(readContext, dir, threadsArgs(pr, after)...)
 	})
 }
 

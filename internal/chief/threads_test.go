@@ -65,6 +65,10 @@ func TestParseThreadsPageAccepts(t *testing.T) {
 		"a page followed by another carries the cursor": {
 			threadsAnswer(threadNodes(true, false), nextPage("Y3Vyc29yOjE=")), threadsPage{unresolved: 1, hasNext: true, cursor: "Y3Vyc29yOjE="},
 		},
+		"a cursor of exactly 1 KiB": {
+			threadsAnswer(threadNodes(false), nextPage(strings.Repeat("a", threadsCursorMax))),
+			threadsPage{unresolved: 1, hasNext: true, cursor: strings.Repeat("a", threadsCursorMax)},
+		},
 		"a full page of 100 threads": {
 			threadsAnswer(threadNodes(slices.Repeat([]bool{false}, threadsNodesMax)...), lastPage), threadsPage{unresolved: threadsNodesMax},
 		},
@@ -111,9 +115,12 @@ func TestParseThreadsPageRejects(t *testing.T) {
 		"a cursor with a space":            threadsAnswer(ok, nextPage("a b")),
 		"a cursor with a newline":          threadsAnswer(ok, nextPage("a\nb")),
 		"a cursor that is not ASCII":       threadsAnswer(ok, nextPage("caf\u00e9")),
-		"a cursor longer than 1 KiB":       threadsAnswer(ok, nextPage(strings.Repeat("a", threadsCursorMax+1))),
-		"more than 100 threads on a page":  threadsAnswer(threadNodes(slices.Repeat([]bool{true}, threadsNodesMax+1)...), lastPage),
-		"trailing data":                    threadsAnswer(ok, lastPage) + `{}`,
+		// Written as a JSON escape: nextPage's %q would write \x7f, which
+		// the JSON reading rejects before the cursor's form is checked.
+		"a cursor with DEL":               threadsAnswer(ok, `{"hasNextPage":true,"endCursor":"a\u007fb"}`),
+		"a cursor longer than 1 KiB":      threadsAnswer(ok, nextPage(strings.Repeat("a", threadsCursorMax+1))),
+		"more than 100 threads on a page": threadsAnswer(threadNodes(slices.Repeat([]bool{true}, threadsNodesMax+1)...), lastPage),
+		"trailing data":                   threadsAnswer(ok, lastPage) + `{}`,
 		// The last page's cursor is not checked for its form (the accepted
 		// row "the last page may carry its cursor as a string"), so only the
 		// JSON reading can reject these two.
@@ -225,6 +232,16 @@ func TestReadThreadsPaginationAndLimits(t *testing.T) {
 			t.Errorf("gh ran %d times, want 2", n)
 		}
 	})
+	t.Run("a malformed cursor is not followed", func(t *testing.T) {
+		g, rec := setup(t)
+		rec.reply(line(""), []byte(threadsAnswer(threadNodes(false), nextPage("a b"))))
+		if got, err := g.ReadUnresolvedThreads(t.Context(), dir, pr); !errors.Is(err, errGHOutput) || got != 0 {
+			t.Errorf("ReadUnresolvedThreads = %d, %v, want errGHOutput", got, err)
+		}
+		if n := len(rec.recorded()); n != 1 {
+			t.Errorf("gh ran %d times, want 1", n)
+		}
+	})
 	t.Run("a page that cannot be read discards the earlier pages", func(t *testing.T) {
 		g, rec := setup(t)
 		rec.reply(line(""), []byte(threadsAnswer(threadNodes(false, false), nextPage("c1"))))
@@ -256,6 +273,21 @@ func TestReadThreadsPaginationAndLimits(t *testing.T) {
 		}
 		if calls != 1 {
 			t.Errorf("fetched %d pages, want 1", calls)
+		}
+	})
+	t.Run("each gh call runs within the whole read's limit", func(t *testing.T) {
+		// The limit is shorter than gh's own, so only the read's context
+		// can give gh a deadline this close.
+		const limit = ghTimeout / 6
+		seen := &stubSeen{}
+		g := NewGitReader(NewCommands(func(cmdrunner.Options) cmdrunner.Runner {
+			return stubRunner{out: []byte(threadsAnswer("[]", lastPage)), seen: seen}
+		}, []string{"PATH=/x"}))
+		if got, err := g.readUnresolvedThreadsWithin(t.Context(), limit, dir, pr); err != nil || got != 0 {
+			t.Fatalf("readUnresolvedThreadsWithin = %d, %v", got, err)
+		}
+		if seen.limit <= 0 || seen.limit > limit {
+			t.Errorf("gh's time limit = %v, want at most %v", seen.limit, limit)
 		}
 	})
 	t.Run("no PR number", func(t *testing.T) {
@@ -351,6 +383,9 @@ func TestRecorderPassesOnlyTheFixedThreadsRead(t *testing.T) {
 		"a cursor read by -F":   with(next, func(a []string) []string { a[cursorFlagAt] = "-F"; return a }),
 		"a cursor with a space": with(next, func(a []string) []string { a[cursorAt] = "after=a b"; return a }),
 		"an empty cursor":       with(next, func(a []string) []string { a[cursorAt] = "after="; return a }),
+		"a cursor with DEL":     with(next, func(a []string) []string { a[cursorAt] = "after=a\x7fb"; return a }),
+		"a cursor with a tab":   with(next, func(a []string) []string { a[cursorAt] = "after=a\tb"; return a }),
+		"a non-ASCII cursor":    with(next, func(a []string) []string { a[cursorAt] = "after=caf\u00e9"; return a }),
 		"a long cursor":         with(next, func(a []string) []string { a[cursorAt] = "after=" + strings.Repeat("a", threadsCursorMax+1); return a }),
 		"another variable":      with(next, func(a []string) []string { a[cursorAt] = "before=c1"; return a }),
 		"a method":              with(next, func(a []string) []string { return append(a, "-X", "POST") }),

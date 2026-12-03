@@ -124,15 +124,17 @@ func TestFixprGitResults(t *testing.T) {
 }
 
 // TestFixprGitRefusesNoCap checks that a call without a positive cap runs no
-// git: a zero cap would mean no cap at all.
+// git: a zero or negative cap would mean no cap at all.
 func TestFixprGitRefusesNoCap(t *testing.T) {
 	t.Parallel()
-	g, seen := stubFixprGit(nil, nil)
-	if _, _, err := g.Git(t.Context(), []string{"rev-parse", "HEAD"}, 0); !errors.Is(err, errNoOutputCap) {
-		t.Errorf("Git = %v, want errNoOutputCap", err)
-	}
-	if seen.args != nil {
-		t.Errorf("git ran: %v", seen.args)
+	for _, maxOutput := range []int{0, -1} {
+		g, seen := stubFixprGit(nil, nil)
+		if _, _, err := g.Git(t.Context(), []string{"rev-parse", "HEAD"}, maxOutput); !errors.Is(err, errNoOutputCap) {
+			t.Errorf("Git with the cap %d = %v, want errNoOutputCap", maxOutput, err)
+		}
+		if seen.args != nil {
+			t.Errorf("git ran with the cap %d: %v", maxOutput, seen.args)
+		}
 	}
 }
 
