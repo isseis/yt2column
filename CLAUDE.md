@@ -286,9 +286,9 @@ before the push (the handoff), the user runs `/crosscheck` in Claude Code on
 the same branch, and the same command run again opens the PR.
 The path that adds PR boundaries to an approved plan is the exception:
 [pr-boundaries.md](.claude/commands/_lib/pr-boundaries.md), "Adding PR
-boundaries to an approved plan", opens its PR through the `/runpr` creation
-path and does not run the pre-PR cross-check, so only the local CLI review
-sees it.
+boundaries to an approved plan", runs the PR-boundary subagent review and
+opens its PR through the `/runpr` creation path, where the local CLI review
+runs; only the pre-PR cross-check does not run.
 `/mkreq`,
 `/mkarch`, and `/mkplan` first ask the human about the decisions their input
 leaves open; `/runplan` asks when implementation meets a decision change.
