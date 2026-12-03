@@ -112,13 +112,13 @@
 -   **変更対象ファイル:**
     -   `.claude/commands/_lib/pr-boundaries.md`（新規、英語）
 -   **作業内容:**
-    -   [ ] front matter の `description` を、ほかの `_lib/` の文書と同じく `Internal:` で始め、コマンドではないと書く（`02_architecture.md` の 2.2 節）。
-    -   [ ] 冒頭の段落を、`02_architecture.md` の 3.3 節の表の 1 行目のとおりに書く（呼び出し元と使う節、同じ PR で確かめるファイルの一覧、`mkplan.md` の step 8 への参照、移植の案内）。
-    -   [ ] `## Designing the PR boundaries` に、`mkplan2.md` の steps 4〜8 を手順 1〜5 として移す。参照は 2.1 節の表のとおりに書き換え、ほかは変えない。`mkplan.md` の panel mode と Conditional checks への参照は `mkplan.md` を指したまま残す（`02_architecture.md` の 3.3 節）。
-    -   [ ] `## Writing the PR structure of a single-phase plan` に、`mkplan.md` の step 8.5 のフェーズが 1 つのときの書き方を移す。`/mkplan` に固有の、書いた節を自分で確かめる文は移さない（`02_architecture.md` の 1.2 節の 1 つ目の決定）。
-    -   [ ] `## Reviewing the PR boundaries` に、`mkplan2.md` の step 9 とチェックリストを移す。チェックリストは、今と同じ太字の行で始める（小見出しにしない）。
-    -   [ ] `## Adding PR boundaries to an approved plan` を、`02_architecture.md` の 3.3.1 項の手順 1〜11 と、走らせるセッションのモデルの案内のとおりに書く。手順 5 と手順 7 は、ほかの節を名前で参照し、写さない。
-    -   [ ] 新しく書く手順 2・10・11 と、走らせるモデルの案内には、ほかの手順の振る舞い（`/runpr` の作成の経路、`/runpr <task>` の止まり方、`_lib/task-pr-handoff.md` の Part A step 4 の `NN` の選び方、「Command routing」の行）についての記述がある。その記述を、その時点の `runpr.md`・`_lib/task-pr-handoff.md`・`_context.md` と照合して読む。
+    -   [x] front matter の `description` を、ほかの `_lib/` の文書と同じく `Internal:` で始め、コマンドではないと書く（`02_architecture.md` の 2.2 節）。
+    -   [x] 冒頭の段落を、`02_architecture.md` の 3.3 節の表の 1 行目のとおりに書く（呼び出し元と使う節、同じ PR で確かめるファイルの一覧、`mkplan.md` の step 8 への参照、移植の案内）。
+    -   [x] `## Designing the PR boundaries` に、`mkplan2.md` の steps 4〜8 を手順 1〜5 として移す。参照は 2.1 節の表のとおりに書き換え、ほかは変えない。`mkplan.md` の panel mode と Conditional checks への参照は `mkplan.md` を指したまま残す（`02_architecture.md` の 3.3 節）。
+    -   [x] `## Writing the PR structure of a single-phase plan` に、`mkplan.md` の step 8.5 のフェーズが 1 つのときの書き方を移す。`/mkplan` に固有の、書いた節を自分で確かめる文は移さない（`02_architecture.md` の 1.2 節の 1 つ目の決定）。
+    -   [x] `## Reviewing the PR boundaries` に、`mkplan2.md` の step 9 とチェックリストを移す。チェックリストは、今と同じ太字の行で始める（小見出しにしない）。
+    -   [x] `## Adding PR boundaries to an approved plan` を、`02_architecture.md` の 3.3.1 項の手順 1〜11 と、走らせるセッションのモデルの案内のとおりに書く。手順 5 と手順 7 は、ほかの節を名前で参照し、写さない。
+    -   [x] 新しく書く手順 2・10・11 と、走らせるモデルの案内には、ほかの手順の振る舞い（`/runpr` の作成の経路、`/runpr <task>` の止まり方、`_lib/task-pr-handoff.md` の Part A step 4 の `NN` の選び方、「Command routing」の行）についての記述がある。その記述を、その時点の `runpr.md`・`_lib/task-pr-handoff.md`・`_context.md` と照合して読む。
 -   **完了基準:**
     -   `make doc-guard` が通ること（この時点では `mkplan2.md` と `mkplan.md` の step 8.5 がまだあるので、`cmd/chief` のテストも通る）。
 
