@@ -114,13 +114,15 @@ describe("icon hash record", () => {
     const recorded = record
       .replace(/\n$/, "")
       .split("\n")
-      .map((line) => line.slice(66))
+      .map((line) => lineForm.exec(line)?.[2] ?? line)
       .sort();
     assert.deepEqual(recorded, expectedRecordPaths());
-    assert.equal(recorded.length, 10);
   });
 });
 
+// The plan asks for the record check itself to be shown failing on a broken
+// record, a missing file, and an unrecorded file, so these cases exercise the
+// checker on temporary trees.
 describe("recordProblems", () => {
   const temps: string[] = [];
   afterEach(() => {

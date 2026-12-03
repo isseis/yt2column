@@ -12,7 +12,7 @@
 // wrote": the module is checked by what it reports (its main package, its Go
 // version, and its LLM implementation), and wasm_exec.js byte for byte
 // against the toolchain's copy.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { JSDOM } from "jsdom";
@@ -529,8 +529,11 @@ function iconReplacementViolations(
           continue;
         }
         for (const file of actual) {
-          const bytes = readFileSync(path.join(out, file));
-          if (bytes.length === dev.length && bytes.equals(dev)) {
+          // Compare sizes first, so only a file as large as the icon is read.
+          if (statSync(path.join(out, file)).size !== dev.length) {
+            continue;
+          }
+          if (readFileSync(path.join(out, file)).equals(dev)) {
             violations.push(
               `${outName}/${file}: equals the development icon ${source}`,
             );

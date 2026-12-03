@@ -821,20 +821,37 @@ describe("checkDist", () => {
           'manifest.json: icons.16 "/icons/icon-16.png" is not a relative path',
       },
       {
-        name: "a path with a .. segment",
+        name: "a path with an empty segment",
         change: (m) => {
-          m["icons"] = { "16": "icons/../icons/icon-16.png" };
+          m["icons"] = { "16": "icons//icon-16.png" };
         },
         violation:
-          'manifest.json: icons.16 "icons/../icons/icon-16.png" is not a relative path',
+          'manifest.json: icons.16 "icons//icon-16.png" is not a relative path',
       },
       {
-        name: "a path with a query",
+        name: "a path with a backslash",
         change: (m) => {
-          m["icons"] = { "16": "icons/icon-16.png?x" };
+          m["icons"] = { "16": "icons\\icon-16.png" };
         },
         violation:
-          'manifest.json: icons.16 "icons/icon-16.png?x" is not a relative path',
+          'manifest.json: icons.16 "icons\\\\icon-16.png" is not a relative path',
+      },
+      {
+        name: "icons that is an array",
+        change: (m) => {
+          m["icons"] = [];
+        },
+        violation: "manifest.json: icons is not an object of sizes",
+      },
+      {
+        name: "a default_icon size that icons lacks",
+        change: (m) => {
+          m["action"] = {
+            default_popup: "page.html",
+            default_icon: { "64": iconFile(16) },
+          };
+        },
+        violation: `manifest.json: action.default_icon.64 "${iconFile(16)}" differs from icons.64 nothing`,
       },
       {
         name: "a default_icon that differs from icons",
