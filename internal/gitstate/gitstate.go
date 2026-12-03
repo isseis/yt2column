@@ -60,8 +60,9 @@ func joinTop(top, name string) string {
 // Locate finds the git directories of the work tree whose top is top, from
 // the files alone: a .git directory at top, or a .git file naming a linked
 // worktree's directory (relative to top when it is not absolute); in either
-// case a commondir file in it names the shared directory, as git reads it. A
-// failure is a *LocateError naming the rule only.
+// case a commondir file in it names the shared directory. The join with top is
+// not cleaned; a relative commondir is joined with filepath.Join, which
+// cleans it. A failure is a *LocateError naming the rule only.
 func Locate(top string) (Dirs, error) {
 	gitPath := joinTop(top, ".git")
 	info, err := os.Lstat(gitPath)
@@ -135,7 +136,7 @@ func OpenRegular(name string, follow bool) (*os.File, error) {
 	if !follow {
 		flags |= syscall.O_NOFOLLOW
 	}
-	f, err := os.OpenFile(name, flags, 0) //nolint:gosec // the caller names a path it records: a file of a work tree or of its git directory
+	f, err := os.OpenFile(name, flags, 0) //nolint:gosec // the caller names the path: a file of a work tree or of its git directory it records, or a file it was given to read
 	if err != nil {
 		return nil, err
 	}

@@ -64,6 +64,11 @@ func TestParseConfigListRejects(t *testing.T) {
 		{"value_without_final_nul", valid + "file:x\x00core.bare\nfalse", ConfigWithOrigin},
 		{"empty_name", "file:x\x00\nv\x00", ConfigWithOrigin},
 		{"zero_form", valid, ConfigListForm(0)},
+		{"empty_origin", "\x00core.bare\nfalse\x00", ConfigWithOrigin},
+		{"no_nul_after_origin", "file:x", ConfigWithOrigin},
+		{"name_without_dot", "file:x\x00core\nv\x00", ConfigWithOrigin},
+		{"empty_section", "file:x\x00.bare\nv\x00", ConfigWithOrigin},
+		{"empty_variable", "file:x\x00core.\nv\x00", ConfigWithOrigin},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

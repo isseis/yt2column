@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,6 +20,7 @@ import (
 	"time"
 
 	"github.com/isseis/yt2column/internal/cmdrunner"
+	"github.com/isseis/yt2column/internal/gitstate"
 )
 
 // wantStateParts fails unless err is a *GitStateError naming exactly parts.
@@ -712,6 +714,18 @@ func TestLocateGitDirsErrorText(t *testing.T) {
 	}
 }
 
+// TestTopDirGitNameErrsPairEveryWatchedDir: every watched top-level
+// directory of gitstate has its own .git name error here, so a directory
+// added there cannot fall back to the general read error unnoticed.
+func TestTopDirGitNameErrsPairEveryWatchedDir(t *testing.T) {
+	t.Parallel()
+	got := slices.Sorted(maps.Keys(topDirGitNameErrs))
+	want := slices.Sorted(slices.Values(gitstate.WatchTopDirs()))
+	if !slices.Equal(got, want) {
+		t.Errorf("paired directories = %q, want %q", got, want)
+	}
+}
+
 // TestOpenRegularErrors: a file that is not a regular file once opened is
 // ErrGitFailed with the text fixprguard printed before the open moved to
 // gitstate; a failure to open stays the OS's error. The text is compared
@@ -781,6 +795,16 @@ func TestConfigDigestKeepsItsRule(t *testing.T) {
 				return filepath.Join(root, "w"), gitDir, common
 			},
 			fields: []string{"link", "real-config", regularType, regularType},
+		},
+		{
+			name: "dangling_link_config",
+			setup: func(t *testing.T, root string) (string, string, string) {
+				gitDir := filepath.Join(root, "w", ".git")
+				mkdir(t, gitDir)
+				symlink(t, "missing", filepath.Join(gitDir, "config"))
+				return filepath.Join(root, "w"), gitDir, gitDir
+			},
+			fields: []string{"link", "missing", "dangling", "absent"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

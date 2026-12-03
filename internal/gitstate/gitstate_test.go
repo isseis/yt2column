@@ -6,32 +6,14 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 )
 
-func writeFile(t *testing.T, name, content string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(name, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func mkdir(t *testing.T, name string) {
-	t.Helper()
-	if err := os.MkdirAll(name, 0o700); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // TestLocate: the git directories are found from the .git and commondir
-// files, each joined as git reads it, without cleaning.
+// files; the join with the top is not cleaned, a relative commondir is.
 func TestLocate(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -153,6 +135,14 @@ func TestLocateReasons(t *testing.T) {
 				t.Errorf("Locate = %v, want reason %v", err, tc.want)
 			}
 		})
+	}
+}
+
+// TestLocationsDigestRejectsZeroDirs: only Locate makes a usable Dirs.
+func TestLocationsDigestRejectsZeroDirs(t *testing.T) {
+	t.Parallel()
+	if _, err := LocationsDigest(Dirs{}); !errors.Is(err, ErrRead) {
+		t.Errorf("LocationsDigest(Dirs{}) = %v, want ErrRead", err)
 	}
 }
 

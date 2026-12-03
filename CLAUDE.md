@@ -604,13 +604,15 @@ its security rules in `docs/dev/security.md` §8.
   their content selects behavior in the package: the record functions
   (`WriteEntryType`, `LocationsDigest`) choose by the file type the operating
   system declares, and a caller receives only the declared results (the
-  `LocateReason`, the items, the booleans) and the sentinel errors. Reason:
+  `LocateReason`, the items, the booleans), the sentinel errors, and the
+  operating system's error when `OpenRegular` cannot open a file. Reason:
   these are files and output written by git and by whoever can write to the
   work tree, external values the package cannot express in a type, and
   locating the git directories and deciding what a tool records are the
   purpose of the package. Boundary: an input of a form the package does not
-  accept is rejected with a sentinel error, compared as bytes and never
-  repaired or read more widely; a listing or a name of another shape fails
+  accept is rejected with a sentinel error, compared as bytes (the watch
+  list under the case folding of `FoldEqual`) and never repaired or read
+  more widely; a listing or a name of another shape fails
   the whole input; and what a tool compares, how far it walks, and what
   stops it stay with the tool.
   Exception: the chief tool's screen readers (the files of `internal/chief`
