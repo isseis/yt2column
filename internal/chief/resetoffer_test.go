@@ -377,9 +377,10 @@ func TestSendOfferedResetRefusals(t *testing.T) {
 				mw.t.Fatal(err)
 			}
 		}, reason: NotSentOtherInput},
+		// The maker's argument, so only the command's name refuses it.
 		{name: "a /fixpr typed after the command", claude: true, change: func(mw *mergeWorld) {
 			p := mw.byPane["w1:p1"]
-			if err := mw.writeTranscript(p, p.Session, commandLine("/fixpr 42")); err != nil {
+			if err := mw.writeTranscript(p, p.Session, commandLine("/fixpr 0001")); err != nil {
 				mw.t.Fatal(err)
 			}
 		}, reason: NotSentOtherInput},

@@ -175,8 +175,10 @@ func (r WorkspaceRecords) lastSentCommand(pane string) (lastCommand, error) {
 // decided, and chief's last command sent to the pane.
 //
 // cmd, dropped, input, and why are the display side: the command shown, of
-// the seven. cond is the condition side, which an automatic send and a reset
-// read: the last of the six task commands only, with /fixpr counted as a
+// the seven. cond is the condition side, which the automatic /mergemain send and
+// the manual /mergemain's conversation-loss warning read (a reset reads the
+// name of the human's last command instead): the last of the six task
+// commands only, with /fixpr counted as a
 // human input typed after it. The two sides are the same when no /fixpr
 // was typed.
 type paneRunning struct {

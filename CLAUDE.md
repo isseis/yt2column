@@ -604,8 +604,9 @@ its security rules in `docs/dev/security.md` §8.
   by its text), and of the text of the last finished response; the
   transcript is also read for the command the human last typed among the six
   task commands and `/fixpr`, which is shown as the running command, while
-  the conditions of an automatic send read only the six task commands as the
-  human's task command and count a `/fixpr` as a human input typed after it,
+  the conditions of the automatic `/mergemain` send and the warning of a
+  manual `/mergemain` that the pane's conversation is lost read only the six
+  task commands as the human's task command and count a `/fixpr` as a human input typed after it,
   and a reset compares the name of the human's last command, so a `/fixpr`
   is never the command that created the PR; a PR record is
   a value the transcript declares and is not in scope; the chief session's

@@ -303,10 +303,13 @@ func progressOf(r Row, running *RunningCommand) Progress {
 			return ProgressRunprRunning
 		case running.Kind() == paneinput.CommandMergemain:
 			return ProgressResolving
-		case running.Kind() == paneinput.CommandUnknown, running.Kind() == paneinput.CommandFixpr:
-			return ProgressRunning
-		default:
+		case running.Kind() == paneinput.CommandMkreq, running.Kind() == paneinput.CommandMkarch,
+			running.Kind() == paneinput.CommandMkplan, running.Kind() == paneinput.CommandRunplan:
 			return ProgressCreating
+		default:
+			// CommandUnknown, CommandFixpr, and a kind added later assume the
+			// least: a command running, not a document or PR being created.
+			return ProgressRunning
 		}
 	case StateQuestion:
 		if onlyMergeQuestions(r) {

@@ -138,8 +138,9 @@ func (k CommandKind) Name() string {
 }
 
 // IsConditionTaskCommand reports whether the kind is one of the six task
-// commands that the conditions of an automatic send and a reset read as the
-// human's task command. CommandFixpr is shown as a running command but is
+// commands that the conditions of the automatic /mergemain send and the
+// manual /mergemain's conversation-loss warning read as the human's task
+// command (a reset compares the name of the human's last command instead). CommandFixpr is shown as a running command but is
 // not one of them: after it, the conditions read a human input, as they did
 // before it was read at all. Contract: the answer is by kind, never by name,
 // and a kind outside the seven is false.

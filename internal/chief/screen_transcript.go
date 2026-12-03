@@ -361,8 +361,8 @@ func (s sideScan) side(seen bool) runningSide {
 
 // readRunningCommand reads, in one scan of a Claude Code session's
 // transcript, the command the human last typed for display (shown) and the
-// task command the conditions of an automatic send and a reset read
-// (condition), each with whether the human typed anything after it.
+// task command the conditions of the automatic /mergemain send and the
+// manual /mergemain's conversation-loss warning read (condition), each with whether the human typed anything after it.
 // Contract: a transcript that does not end at a line's end is
 // RunningUnknownPartialLine and LaterInputUnreadable on both sides, never
 // read without its last line; the human inputs are the ones
