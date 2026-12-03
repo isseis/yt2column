@@ -47,8 +47,9 @@
     -   [ ] `internal/sentineltestutil/sentinel.go` を置き、`02_architecture.md` §3.1 の `ExportedErrNames` を書く。1 行目は `//go:build test` にし、パッケージの doc コメントを書く。数え方は、`internal/transcript/sentinel_test.go` の今の走査（33-40 行目）と `exportedErrNames`（49-69 行目）から移す。移した処理は、`02_architecture.md` §3.1 の「内部の分け方」のとおり、名前の一覧とエラーを返す非公開の関数に置く。
     -   [ ] `internal/sentineltestutil/sentinel_test.go` を置き、`t.TempDir()` に置いた Go のソースで非公開の関数について、次の 2 つを確かめる。
         -   AC-03 の各項目: 数える場合（var、const、グループの宣言、ビルド制約の付いたファイル）と、数えない場合（`_test.go`、サブディレクトリ、非公開の名前、`Err` で始まらない公開の名前）。
-        -   AC-04: ディレクトリがない場合と、解析できないファイルがある場合。
-    -   [ ] 壊しての確かめ: 数え方の条件を 1 つずつ一時的に変えたときと、エラーを返さないようにしたときに、このテストが失敗することを確かめ、元に戻す。
+        -   AC-04: ディレクトリがない場合、読めないファイル（指す先のないシンボリックリンク）がある場合、解析できないファイルがある場合。
+    -   [ ] 同じファイルで、`ExportedErrNames` に AC-04 のディレクトリを渡すと、テストを失敗させて名前を返さないことを確かめる。失敗は、`testing.TB` を埋め込み、失敗を記録して止まる偽の値で受ける。
+    -   [ ] 壊しての確かめ: 数え方の条件を 1 つずつ一時的に変えたときと、エラーを返さないようにしたとき、`ExportedErrNames` がエラーを捨てるようにしたときに、このテストが失敗することを確かめ、元に戻す。
     -   [ ] `internal/pipeline/pipeline_test.go` の `testOnlyPackageDirs` に `internal/sentineltestutil` を足す。
     -   [ ] `docs/dev/conventions/package_reference.md` に `internal/sentineltestutil` の行を足す。書く内容は、責務の要約と `ExportedErrNames` である（ADR-0044 の行の書き方）。
 -   **完了条件:** `go test -tags test ./internal/sentineltestutil ./internal/pipeline` が通り、壊しての確かめの結果がコミットメッセージにある。
@@ -71,12 +72,13 @@
     -   [ ] 壊しての確かめ: `internal/ytdlpsource` の `_test.go` でないファイルに公開の番兵を一時的に足し、ガードが失敗して AC-02 のメッセージが出ることを確かめ、元に戻す。
 -   **完了条件:** `go test -tags test -run TestExportedSentinelErrorsUnchanged ./internal/ytdlpsource` が通り、壊しての確かめの結果がコミットメッセージにある。
 
-#### ステップ 1-4: AC-07・AC-09 の一時スクリプト
+#### ステップ 1-4: AC-06・AC-07・AC-09 の一時スクリプト
 
 -   **変更対象ファイル:** `docs/tasks/0153_ytdlpsource_sentinel_guard/_checks/test_only_change.sh`（新しいファイル）
 -   **作業内容:**
-    -   [ ] シェルのスクリプトを置く。マージの基点と PR の先端を受け取り、次の 2 つを確かめる。
-        -   AC-09: 差分のファイルがすべて、名前が `_test.go` で終わるか、先端での 1 行目がちょうど `//go:build test` か、`docs/` の下にあること。消したファイル、読めないファイルは失敗とする。
+    -   [ ] シェルのスクリプトを置く。マージの基点と PR の先端を受け取り、次の 3 つを確かめる。
+        -   AC-09: 差分のファイルがすべて、名前が `_test.go` で終わるか、先端での 1 行目がちょうど `//go:build test` か（基点にもあるファイルは、基点での 1 行目もそうであること）、`docs/` の下にあること。消したファイル、読めないファイルは失敗とする。
+        -   AC-06: 基点の `internal/transcript/sentinel_test.go` の、期待する 6 つの名前の行（23-30 行目）と失敗のメッセージの行（43 行目）が、どれも基点と先端の `git diff` で消された行に入らないこと。
         -   AC-07: 先端の `internal/transcript/sentinel_test.go` と `internal/ytdlpsource/sentinel_test.go` がどちらも `internal/sentineltestutil` を import し、`go/ast` と `go/parser` を import しないこと。
     -   [ ] 各確かめについて、少なくとも 1 つの壊し方でスクリプトが失敗することを確かめ、§7 の一時スクリプトの記録の「壊しての確かめの記録」に書く。
 -   **完了条件:** スクリプトが先端で通り、壊しての確かめが記録にある。
@@ -125,7 +127,7 @@
 -   [ ] ステップ 1-1: `internal/sentineltestutil`
 -   [ ] ステップ 1-2: `internal/transcript` のガードの置き換え
 -   [ ] ステップ 1-3: `internal/ytdlpsource` のガード
--   [ ] ステップ 1-4: AC-07・AC-09 の一時スクリプト
+-   [ ] ステップ 1-4: AC-06・AC-07・AC-09 の一時スクリプト
 -   [ ] ステップ 1-5: グリーンゲートと記録
 -   [ ] PR を作成した
 -   [ ] PR がマージされた
@@ -138,10 +140,10 @@
 | AC-01 | 公開の番兵が 0 個のとき `internal/ytdlpsource` のガードが通る | `test` | `internal/ytdlpsource/sentinel_test.go::TestExportedSentinelErrorsUnchanged` | 1-3 |
 | AC-02 | 公開の番兵があるとき失敗し、メッセージが 3 つのことを示す | `test`, `manual` | 同上（壊しての確かめを含む）。メッセージの文は PR のレビューで読む | 1-3 |
 | AC-03 | 数える名前の定義（var・const、グループ、`_test.go`、ビルド制約、サブディレクトリ、非公開・`Err` 以外） | `test` | `internal/sentineltestutil/sentinel_test.go` のテスト（壊しての確かめを含む） | 1-1 |
-| AC-04 | 読めない・解析できないときに失敗する | `test` | 同上 | 1-1 |
+| AC-04 | 読めない・解析できないときに失敗する | `test` | 同上（非公開の関数と `ExportedErrNames` の両方） | 1-1 |
 | AC-05 | ガードが `make test` で走る | `test` | `make test` の出力の `--- PASS` の行 | 1-5 |
-| AC-06 | `internal/transcript` のガードが 6 つの名前と今のメッセージを保ち、足しても消しても失敗する | `test` | `internal/transcript/sentinel_test.go::TestExportedSentinelErrorsUnchanged`（壊しての確かめを含む） | 1-2 |
-| AC-07 | 2 つのガードが共有する数える処理からだけ名前を得て、変えずに比べる | `static`, `manual` | `_checks/test_only_change.sh`（下の一時スクリプトの記録）。結果を変えずに比べているかどうかは、2 つのガードの本体を PR のレビューで読んで確かめる | 1-2, 1-3, 1-4 |
+| AC-06 | `internal/transcript` のガードが 6 つの名前と今のメッセージを保ち、足しても消しても失敗する | `test`, `diff` | `internal/transcript/sentinel_test.go::TestExportedSentinelErrorsUnchanged`（壊しての確かめを含む）。差分は `_checks/test_only_change.sh`（下の一時スクリプトの記録） | 1-2, 1-4 |
+| AC-07 | 2 つのガードが共有する数える処理からだけ名前を得て、変えずに比べる | `static`, `manual` | `_checks/test_only_change.sh`（下の一時スクリプトの記録）。結果を変えずに比べていること、自分で走査も解析もしていないことは、2 つのガードの本体を PR のレビューで読んで確かめる | 1-2, 1-3, 1-4 |
 | AC-08 | `internal/transcript` のガードにも AC-04 が成り立つ | `test`, `static` | `internal/sentineltestutil/sentinel_test.go` のテスト（AC-04）と、`internal/transcript` のガードが `ExportedErrNames` だけで名前を得ることの確かめ（AC-07 の行） | 1-1, 1-2, 1-4 |
 | AC-09 | PR の差分が `_test.go`、`//go:build test` のファイル、`docs/` に限られる | `diff` | `_checks/test_only_change.sh`（下の一時スクリプトの記録） | 1-4, 1-5 |
 
@@ -152,8 +154,8 @@ AC-09 の一時スクリプトの出力（`/runplan` が埋める）:
 
 一時スクリプトの記録（`_checks/test_only_change.sh`）:
 
--   **スクリプト:** `docs/tasks/0153_ytdlpsource_sentinel_guard/_checks/test_only_change.sh`。マージの基点と PR の先端を比べ、差分のファイルの種類と、2 つのガードの import を確かめる。AC-07 と AC-09 を確かめる。
--   **確かめ:** 差分のファイルの種類。2 つのガードの import。各確かめは、少なくとも 1 つの壊し方でスクリプトが失敗するものにする。
+-   **スクリプト:** `docs/tasks/0153_ytdlpsource_sentinel_guard/_checks/test_only_change.sh`。マージの基点と PR の先端を比べ、差分のファイルの種類、`internal/transcript` のガードの差分、2 つのガードの import を確かめる。AC-06・AC-07・AC-09 を確かめる。
+-   **確かめ:** 差分のファイルの種類。`internal/transcript` のガードの差分。2 つのガードの import。各確かめは、少なくとも 1 つの壊し方でスクリプトが失敗するものにする。
 -   **予定する実行:** PR を作る前に 1 回、`/runplan` が走らせる。
 -   **テスト:** コミットしない。
 -   **壊しての確かめの記録:** （`/runplan` が埋める）

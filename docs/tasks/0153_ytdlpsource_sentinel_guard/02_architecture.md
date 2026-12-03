@@ -44,7 +44,7 @@
 | `internal/pipeline/pipeline_test.go` | `testOnlyPackageDirs`（540-549 行目）が、`testutil/` の外にあるテスト専用のパッケージを並べる。`TestFakesCarryBuildTag`（556 行目）は、そこに並んだパッケージの `_test.go` でないファイルの 1 行目が `//go:build test` であることを確かめる。`TestPackageReferenceListsPackages`（632 行目）は、すべてのパッケージの行が `package_reference.md` にあることを確かめる | `internal/sentineltestutil` を `testOnlyPackageDirs` に足す |
 | `docs/dev/conventions/package_reference.md` | テスト専用のパッケージの行の 1 つに `internal/maketestutil`（156 行目）がある | `internal/sentineltestutil` の行を足す |
 
-このほか、AC-07・AC-09 を確かめる一時スクリプトを本タスクの `_checks/` に置く（§7.3。形は計画書で決める）。
+このほか、AC-06・AC-07・AC-09 を確かめる一時スクリプトを本タスクの `_checks/` に置く（§7.3。形は計画書で決める）。
 
 Go のテストを製品側と開発側に分ける仕組み（[ADR-0057](../../dev/adr/0057-product-dev-test-split.md)）の宣言は変えない。分け方は、宣言した起点から `go list` が返すビルドの依存で決まり、手で並べたパッケージの一覧からは決まらない（`internal/testsplit/declare.go:5-11`）。
 
@@ -94,7 +94,7 @@ N/A。2 つのガードが §3.1 の関数を 1 回呼び、結果を期待す�
 ### 7.1. ユニットテスト・ガードのテスト
 
 -   **2 つのガード:** §3.2 のとおりである。
--   **`internal/sentineltestutil` 自身のテスト:** `internal/sentineltestutil` に、`t.TempDir()` に置いた Go のソースで §3.1 の非公開の関数を確かめるテストを置く（AC-03・AC-04・AC-08）。2 つのガードが渡すのは本物のパッケージのディレクトリだけなので、AC-03 の各項目（数えない場合を含む）と、読めない・解析できない場合は、ガードでは確かめられない。また、本物のパッケージに解析できないファイルを置くと、ガードが走る前に `go test` のビルドが失敗する。形は、`llmhttptest.ParseDir` 自身のテスト（`internal/llm/llmhttp/llmhttptest/source_test.go:39`）と同じである。
+-   **`internal/sentineltestutil` 自身のテスト:** `internal/sentineltestutil` に、`t.TempDir()` に置いた Go のソースで §3.1 の非公開の関数を確かめるテストを置く（AC-03・AC-04・AC-08）。`ExportedErrNames` についても、エラーになるディレクトリを渡したときにテストを失敗させ、名前を返さないことを、失敗を記録する偽の `testing.TB` で確かめる。ここでエラーを捨てると、空の一覧を期待する `internal/ytdlpsource` のガードが誤って通るためである。2 つのガードが渡すのは本物のパッケージのディレクトリだけなので、AC-03 の各項目（数えない場合を含む）と、読めない・解析できない場合は、ガードでは確かめられない。形は、`llmhttptest.ParseDir` 自身のテスト（`internal/llm/llmhttp/llmhttptest/source_test.go:39`）と同じである。
 -   **壊しての確かめ:** 実装のときに次を確かめ、結果をコミットメッセージに書く（`CLAUDE.md`「Testing Strategy」）。
     -   `internal/ytdlpsource` に公開の番兵を一時的に足すと、`internal/ytdlpsource` のガードが失敗すること。
     -   `internal/transcript` の番兵を一時的に 1 つ足すか消すと、`internal/transcript` のガードが失敗すること。
@@ -106,7 +106,8 @@ N/A。外部のコマンドもネットワークも使わない。
 
 ### 7.3. `diff` による確かめ
 
--   マージの基点と PR の先端を一度だけ比べて、AC-07（2 つのガードの import）と AC-09（PR の差分のファイルの種類）を確かめる（`docs/dev/conventions/requirements_process.md` §4「`diff` verification」）。形は計画書で決める。
+-   マージの基点と PR の先端を一度だけ比べて、AC-06（`internal/transcript/sentinel_test.go` の差分）と AC-09（PR の差分のファイルの種類）を確かめる（`docs/dev/conventions/requirements_process.md` §4「`diff` verification」）。
+-   AC-07（2 つのガードの import）は、同じ一時スクリプトが PR の先端を読んで静的に確かめる。形は計画書で決める。
 
 ## 8. 実装優先順位 (Implementation Priorities)
 
