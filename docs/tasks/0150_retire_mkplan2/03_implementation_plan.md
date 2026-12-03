@@ -335,6 +335,48 @@ PASS: Adding PR boundaries to an approved plan
 ALL CHECKS PASSED
 ````
 
+**M2 のマージの直前の実行は行っていない。** 8 章の成功基準のうち「2 つの一時スクリプトが、PR を作る前とマージの直前に通っていること」のマージの直前の実行は未達であり、6 章の該当項目も未完了のままである。以下の記録は、マージ後にマージコミット `b6b5b2638e8a35751c3708dd7dcd00f249b14a42` で再実行した結果であり、マージ直前の記録の代わりではない。
+
+マージの後（M2 の再実行。確かめた内容: `b6b5b2638e8a35751c3708dd7dcd00f249b14a42`、マージベース: `d55b92eb4b89df9a83258ff5177d83dbe98e8580`）:
+
+````text
+Merge-base: d55b92eb4b89df9a83258ff5177d83dbe98e8580
+HEAD: b6b5b2638e8a35751c3708dd7dcd00f249b14a42
+
+[Check 1] Designing the PR boundaries (mkplan2.md steps 4-8 -> pr-boundaries.md)
+  rewrite (1x): 4. Analyse the implementation steps  ==>  1. Analyse the implementation steps
+  rewrite (1x): 5. If reordering is needed  ==>  2. If reordering is needed
+  rewrite (1x): 6. Insert `### PR-N   ==>  3. Insert `### PR-N
+  rewrite (1x): 7. Add or update a `### 3.2 PR 構成`  ==>  4. Add or update a `### 3.2 PR 構成`
+  rewrite (1x): 8. Update §6 (checklist  ==>  5. Update §6 (checklist
+  rewrite (2x): **Model requirement** principle in step 4  ==>  **Model requirement** principle in step 1
+  rewrite (1x): **Auto-send** principle in step 4  ==>  **Auto-send** principle in step 1
+PASS: Designing the PR boundaries
+
+[Check 2] Writing the PR structure of a single-phase plan (mkplan.md step 8.5 -> pr-boundaries.md)
+  rewrite (1x): (no other place: `/runplan` reads the value only from there) instead:  ==>  (no other place: `/runplan` reads the value only from there):
+  rewrite (1x): `mkplan2.md` step 4, "Model requirement", says  ==>  "Designing the PR boundaries", step 1, "Model requirement", says
+PASS: Writing the PR structure of a single-phase plan
+
+[Check 3] Reviewing the PR boundaries (mkplan2.md step 9 + checklist -> pr-boundaries.md)
+  rewrite (1x): 9. Run the critical-review subagent procedure  ==>  Run the critical-review subagent procedure
+PASS: Reviewing the PR boundaries
+
+[Check 4] Adding PR boundaries to an approved plan (mkplan2.md preamble + steps 1,2,3,8.5,9.5,10 -> preamble + steps 1,3,4,6,8,9)
+  rewrite (1x): value this command names  ==>  value this procedure names
+  rewrite (1x): operation this command and its shared procedures  ==>  operation this procedure and its shared procedures
+  rewrite (1x): 2. Read `03_implementation_plan.md`  ==>  3. Read `03_implementation_plan.md`
+  rewrite (1x): 3. Read `02_architecture.md`  ==>  4. Read `02_architecture.md`
+  rewrite (1x): 8.5. Set the plan's status back to  ==>  6. Set the plan's status back to
+  rewrite (1x): 9.5. Run the Japanese prose-quality pass  ==>  8. Run the Japanese prose-quality pass
+  rewrite (1x): after step 9's Critical and Major issues  ==>  after step 7's Critical and Major issues
+  rewrite (1x): the Japanese text this command adds  ==>  the Japanese text this procedure adds
+  rewrite (1x): 10. Commit the fixes from steps 9 and 9.5  ==>  9. Commit the fixes from steps 7 and 8
+PASS: Adding PR boundaries to an approved plan
+
+ALL CHECKS PASSED
+````
+
 ### 7.2. 一時スクリプトの記録
 
 #### `_checks/moved_text.sh`
@@ -367,6 +409,15 @@ ALL CHECKS PASSED
 HEAD: 607d52fca08a69d0371b18b8d9a4328fd84d6581
 PASS: removed paths absent (.claude/commands/mkplan2.md, .agents/skills/mkplan2)
 PASS: all 560 mkplan2 matches are in AC-18 allowed locations
+PASS: single-source statement appears once at .claude/commands/_lib/pr-boundaries.md:27 (inside Designing the PR boundaries)
+ALL CHECKS PASSED
+````
+    -   マージの後（M2 の再実行。7.1 節の注記のとおりマージ直前の実行はない。確かめた内容: `b6b5b2638e8a35751c3708dd7dcd00f249b14a42`、マージベース: `d55b92eb4b89df9a83258ff5177d83dbe98e8580`）:
+
+````text
+HEAD: b6b5b2638e8a35751c3708dd7dcd00f249b14a42
+PASS: removed paths absent (.claude/commands/mkplan2.md, .agents/skills/mkplan2)
+PASS: all 614 mkplan2 matches are in AC-18 allowed locations
 PASS: single-source statement appears once at .claude/commands/_lib/pr-boundaries.md:27 (inside Designing the PR boundaries)
 ALL CHECKS PASSED
 ````
