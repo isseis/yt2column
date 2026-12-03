@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-03 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-04 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 設計の全体像 (Design Overview)
@@ -1105,3 +1105,7 @@ PR の境界とモデルの要件は、計画書で決める。
 | H-08 | 節と小見出しの形、訂正の段落の位置、置き換えの規則、上限は 3.8。節が落ちる危険と上書きの危険は受け入れる（1.2、5 章） |
 | H-09 | 接頭辞は `Relay review: `、形は 3.7。記録の行は、別の空の記録のコミットに置く |
 | H-10 | 手順と道具の分け方は 3.11 |
+
+## 変更履歴
+
+- 2026-12-04 承認（isseis、#1317）
