@@ -107,9 +107,8 @@ const (
 	CommandRunpr
 	// CommandMergemain is /mergemain <PR>.
 	CommandMergemain
-	// CommandFixpr is /fixpr <PR>. It is read for display only: it is not a
-	// condition task command (IsConditionTaskCommand), and no constructor
-	// makes a Command of this kind yet.
+	// CommandFixpr is /fixpr <PR>. It is shown as a running command but is not
+	// a condition task command (IsConditionTaskCommand). NewFixpr makes it.
 	CommandFixpr
 )
 
@@ -191,6 +190,17 @@ const (
 	RouteRunpr
 	// RouteMergemain is /mergemain.
 	RouteMergemain
+	// RouteFixprDocuments is /fixpr for a documents PR.
+	RouteFixprDocuments
+	// RouteFixprHigh is /fixpr for a plan PR of the requirement high.
+	RouteFixprHigh
+	// RouteFixprStandardReview is /fixpr for a plan PR of the requirement
+	// standard+high-review.
+	RouteFixprStandardReview
+	// RouteFixprLow is /fixpr for a plan PR of the requirement low.
+	RouteFixprLow
+	// RouteFixprOther is /fixpr for any other PR.
+	RouteFixprOther
 )
 
 // RouteKeys lists every route key with a row, in the order of the routing
@@ -204,6 +214,11 @@ func RouteKeys() []RouteKey {
 		RouteRunplanTakeover,
 		RouteRunpr,
 		RouteMergemain,
+		RouteFixprDocuments,
+		RouteFixprHigh,
+		RouteFixprStandardReview,
+		RouteFixprLow,
+		RouteFixprOther,
 	}
 }
 
@@ -403,6 +418,21 @@ func NewMergemain(pr fixprguard.PRNumber) (Command, error) {
 	return Command{kind: CommandMergemain, pr: pr, route: RouteMergemain}, nil
 }
 
+// NewFixpr returns /fixpr <pr> sent by route, which must be one of the five
+// /fixpr routes. The route is decided from the PR's class by the caller,
+// never from text.
+func NewFixpr(pr fixprguard.PRNumber, route RouteKey) (Command, error) {
+	if pr == (fixprguard.PRNumber{}) {
+		return Command{}, fmt.Errorf("%w: /fixpr without a PR number", ErrInvalid)
+	}
+	switch route {
+	case RouteFixprDocuments, RouteFixprHigh, RouteFixprStandardReview, RouteFixprLow, RouteFixprOther:
+		return Command{kind: CommandFixpr, pr: pr, route: route}, nil
+	default:
+		return Command{}, fmt.Errorf("%w: route %d is not a /fixpr route", ErrInvalid, int(route))
+	}
+}
+
 func newTaskCommand(kind CommandKind, task TaskID, route RouteKey) (Command, error) {
 	if task.IsZero() {
 		return Command{}, fmt.Errorf("%w: command %d without a task", ErrInvalid, int(kind))
@@ -440,6 +470,11 @@ func (c Command) Text() (string, error) {
 			break
 		}
 		return "/mergemain " + c.pr.String(), nil
+	case CommandFixpr:
+		if c.pr == (fixprguard.PRNumber{}) {
+			break
+		}
+		return "/fixpr " + c.pr.String(), nil
 	}
 	return "", fmt.Errorf("%w: command %d", ErrInvalid, int(c.kind))
 }
@@ -457,7 +492,7 @@ func (c Command) Parts() (CommandKind, string, error) {
 		return c.kind, c.issue.String(), nil
 	case CommandMkarch, CommandMkplan, CommandRunplan:
 		return c.kind, c.task.String(), nil
-	case CommandRunpr, CommandMergemain:
+	case CommandRunpr, CommandMergemain, CommandFixpr:
 		return c.kind, c.pr.String(), nil
 	default:
 		return CommandUnknown, "", fmt.Errorf("%w: command %d", ErrInvalid, int(c.kind))

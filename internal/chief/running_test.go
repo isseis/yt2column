@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -234,7 +235,23 @@ var (
 // command records a command send of kind and arg to agent in pane, with
 // model.
 func (rw *runWorld) command(agent, pane, kind, arg, model, outcome string) {
-	rw.send(SendRecord{Pane: pane, Input: InputCommand.String(), Command: "/" + kind + " " + arg, Agent: agent, Model: model, Kind: kind, Arg: arg}, outcome)
+	rec := SendRecord{Pane: pane, Input: InputCommand.String(), Command: "/" + kind + " " + arg, Agent: agent, Model: model, Kind: kind, Arg: arg}
+	if kind == "fixpr" {
+		// A /fixpr send record carries the basis of its class.
+		head, main := fixprTestCommit(rw.t, "a"), fixprTestCommit(rw.t, "b")
+		rec.Fixpr = &FixprSendRecord{PR: 926, Head: head, Main: main, Class: "high", Row: "fixpr-high"}
+	}
+	rw.send(rec, outcome)
+}
+
+// fixprTestCommit returns a commit ID of forty copies of the hex digit d.
+func fixprTestCommit(t *testing.T, d string) CommitID {
+	t.Helper()
+	id, err := ParseCommitID(strings.Repeat(d, 40))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
 }
 
 // run decides the running command of agents from the world's records.

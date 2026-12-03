@@ -1975,3 +1975,26 @@ func TestTickTableSourcesUnreadable(t *testing.T) {
 		t.Errorf("tables\n%s\nthen\n%s\nwant the question's tab label, then its pane ID", strings.Join(read.table, "\n"), strings.Join(got.table, "\n"))
 	}
 }
+
+// noFixprTyped fails the test when a prompt typed through sw is a /fixpr.
+func noFixprTyped(t *testing.T, sw *sendWorld) {
+	t.Helper()
+	for _, p := range sw.rec.prompts() {
+		if _, text, _ := strings.Cut(p, " "); strings.HasPrefix(text, "/fixpr") {
+			t.Errorf("an automatic send typed %q", p)
+		}
+	}
+}
+
+// TestAutoSendNeverCreatesFixpr checks that the send after a merge types no
+// /fixpr, though it sends the next command of the task.
+func TestAutoSendNeverCreatesFixpr(t *testing.T) {
+	t.Parallel()
+	mw := newMergeWorld(t, mkarchDocs)
+	mw.tick(time.Minute)
+	mw.merge(nextBranch, "`/mkarch 0001`")
+	if res := only(t, mw.tick(time.Minute)); !sentCommand(res) {
+		t.Fatalf("auto send = %+v; the test reached no send", res)
+	}
+	noFixprTyped(t, mw.sendWorld)
+}

@@ -1239,3 +1239,16 @@ func TestConflictSenderRefusesOpenCodeRoute(t *testing.T) {
 	assertNoPrompts(t, cw.sendWorld)
 	assertConflictReason(t, out, conflictReasonRouteNotClaude)
 }
+
+// TestConflictAutoSendNeverCreatesFixpr checks that the automatic conflict
+// resolution types /mergemain and no /fixpr.
+func TestConflictAutoSendNeverCreatesFixpr(t *testing.T) {
+	t.Parallel()
+	cw := newConflictWorld(t)
+	cw.appendTranscript(cw.firstPane(), prURLRecordLine(50, "https://github.com/o/r/pull/50"), answerLine("m1", "PR 50 report"))
+	out := cw.tick()
+	if len(out.ConflictSends) != 1 || out.ConflictSends[0].Action == nil || out.ConflictSends[0].Action.Outcome != OutcomeSent {
+		t.Fatalf("ConflictSends = %+v; the test reached no send", out.ConflictSends)
+	}
+	noFixprTyped(t, cw.sendWorld)
+}

@@ -26,7 +26,7 @@ import (
 // Protocol is the number of the command-line and output contract. The skill
 // that drives the tool passes the same number with --protocol, so an old
 // install is refused instead of misread.
-const Protocol = 10
+const Protocol = 11
 
 // errRecord reports a record that is not in the accepted form.
 var errRecord = errors.New("unreadable record")
@@ -698,6 +698,47 @@ type SendRecord struct {
 	// every other send.
 	PR   int      `json:"pr,omitempty"`
 	Head CommitID `json:"head,omitzero"`
+	// Fixpr is why a /fixpr send went where it did: the class and the route
+	// decided for the PR. Only a /fixpr send writes it; it is omitted on every
+	// other send.
+	Fixpr *FixprSendRecord `json:"fixpr,omitempty"`
+}
+
+// FixprSendRecord is the basis of one /fixpr send, kept so that a send to the
+// DeepSeek service (the route of a plan PR of the requirement low) can be
+// explained afterwards by the plan line that put the PR there. Its form is
+// not part of the contract with /chief.
+type FixprSendRecord struct {
+	PR int `json:"pr"`
+	// Head is H, the worktree's HEAD, and Main is C, the origin/main commit
+	// the class and the routing table were read from.
+	Head CommitID `json:"head"`
+	Main CommitID `json:"main"`
+	// Class is the class name (fixprroute.Class.String) and Row the routing
+	// table row it names.
+	Class string `json:"class"`
+	Row   string `json:"row"`
+	// PlanPath, PlanTarget, Value, and Written are set for a plan PR (and a
+	// PR whose plan value is unreadable or absent): the plan, the marker
+	// target, the requirement kind, and the value as written, sanitized.
+	PlanPath   string `json:"plan_path,omitempty"`
+	PlanTarget string `json:"plan_target,omitempty"`
+	Value      string `json:"value,omitempty"`
+	Written    string `json:"written,omitempty"`
+	// Other is the OtherReason name of a class other PR.
+	Other string `json:"other,omitempty"`
+}
+
+// check verifies that the record names a decided class and its own row.
+func (f FixprSendRecord) check() error {
+	class, ok := parseFixprClass(f.Class)
+	switch {
+	case f.PR <= 0 || f.Head.IsZero() || f.Main.IsZero():
+		return fmt.Errorf("%w: fixpr basis lacks the PR, head, or main", errRecord)
+	case !ok || class.RoutingRow() != f.Row:
+		return fmt.Errorf("%w: fixpr basis names class %q and row %q", errRecord, f.Class, f.Row)
+	}
+	return nil
 }
 
 // sendEnd is the end of one send. Step is the last input step reached
@@ -786,6 +827,14 @@ func (h *HeldWorkspace) BeginSend(rec SendRecord, now time.Time) (string, error)
 		}
 	} else if rec.PR != 0 || !rec.Head.IsZero() {
 		return "", fmt.Errorf("%w: PR and head are only for mergemain sends", errRecord)
+	}
+	if (rec.Kind == paneinput.CommandFixpr.Name()) != (rec.Fixpr != nil) {
+		return "", fmt.Errorf("%w: the fixpr basis goes with fixpr sends and only with them", errRecord)
+	}
+	if rec.Fixpr != nil {
+		if err := rec.Fixpr.check(); err != nil {
+			return "", err
+		}
 	}
 	id, err := newSendID(now)
 	if err != nil {
@@ -907,8 +956,9 @@ func (h *HeldWorkspace) Release(now time.Time) (bool, error) {
 	return true, nil
 }
 
-// readSendStart reads the start record of send id and verifies it names id
-// and carries PR and Head when and only when its kind is mergemain.
+// readSendStart reads the start record of send id and verifies it names id,
+// carries PR and Head when and only when its kind is mergemain, and carries
+// a fixpr basis when and only when its kind is fixpr.
 func (r WorkspaceRecords) readSendStart(id string) (SendRecord, error) {
 	if !sendIDForm.MatchString(id) {
 		return SendRecord{}, fmt.Errorf("%w: send ID %q", errRecord, id)
@@ -928,6 +978,16 @@ func (r WorkspaceRecords) readSendStart(id string) (SendRecord, error) {
 		}
 	} else if rec.PR != 0 || !rec.Head.IsZero() {
 		return SendRecord{}, fmt.Errorf("%w: non-mergemain send %s carries PR or head", errRecord, id)
+	}
+	if rec.Kind == paneinput.CommandFixpr.Name() {
+		if rec.Fixpr == nil {
+			return SendRecord{}, fmt.Errorf("%w: fixpr send %s lacks its basis", errRecord, id)
+		}
+		if err := rec.Fixpr.check(); err != nil {
+			return SendRecord{}, fmt.Errorf("send %s: %w", id, err)
+		}
+	} else if rec.Fixpr != nil {
+		return SendRecord{}, fmt.Errorf("%w: non-fixpr send %s carries a fixpr basis", errRecord, id)
 	}
 	return rec, nil
 }

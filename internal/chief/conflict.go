@@ -610,15 +610,29 @@ func (c *conflictSender) readRecordFacts(ws TaskWorkspace, pr OpenPR, recheck bo
 }
 
 func (c *conflictSender) checkMergemainDef(ctx context.Context, worktree string) mergemainDefState {
-	branchDef, bErr := c.a.tasks.show(ctx, worktree, "HEAD", mergemainDefPath)
-	mainDef, mErr := c.a.tasks.show(ctx, worktree, originMain, mergemainDefPath)
-	if bErr != nil || mErr != nil {
-		return mergemainDefMissing
+	return compareDefinitions(ctx, c.a.tasks, worktree, "HEAD", originMain, mergemainDefPath)
+}
+
+// compareDefinitions compares the blobs of paths at the revisions headRev and
+// mainRev of worktree's repository, read from git's object store and never
+// from the work tree (and with replace refs off, as every git call of Commands
+// is). Contract: every path must be readable at both revisions and equal in
+// bytes to give mergemainDefSame; a path that cannot be read at either gives
+// mergemainDefMissing, which wins over a difference in another path, so a
+// definition that cannot be read never reads as one that differs.
+func compareDefinitions(ctx context.Context, tasks Tasks, worktree, headRev, mainRev string, paths ...string) mergemainDefState {
+	state := mergemainDefSame
+	for _, path := range paths {
+		branchDef, bErr := tasks.show(ctx, worktree, headRev, path)
+		mainDef, mErr := tasks.show(ctx, worktree, mainRev, path)
+		switch {
+		case bErr != nil || mErr != nil:
+			return mergemainDefMissing
+		case !bytes.Equal(branchDef, mainDef):
+			state = mergemainDefDiffers
+		}
 	}
-	if !bytes.Equal(branchDef, mainDef) {
-		return mergemainDefDiffers
-	}
-	return mergemainDefSame
+	return state
 }
 
 func (c *conflictSender) checkMergemainRoute() mergemainRouteState {

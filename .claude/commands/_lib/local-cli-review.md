@@ -57,6 +57,41 @@ convergence rules are in `.claude/commands/_lib/review-subagent-pattern.md`.
   caller recorded without running git. GUARD runs from it. With GUARD, run
   no `git rev-parse HEAD` for HEAD3 (step 7): leave that record line to the
   caller, which takes HEAD3 from its own comparison.
+- **LONG_RUN_CAP** (optional) — the CAP of the `long-run` operation
+  (`_lib/harness.md`, "The `long-run` contract"); `/fixpr` passes 30 minutes.
+  With it, this procedure runs each of the commands below as one `long-run`
+  with that CAP, one command per `long-run`, instead of as a plain
+  `shell-run`:
+  - the CodeRabbit CLI run of step 2, with COMMAND the command line of step 2
+    without its `> "<scratchpad>/coderabbit-<BASE>.txt"` redirection (the
+    per-run directory's `stdout` replaces that file);
+  - each target of the build checks (`_context.md`) of step 5, one `long-run`
+    per target;
+  - each `git commit` of steps 5 and 7: stage (`git add`) in an earlier,
+    separate `shell-run`, write the message to a file in the scratchpad, and
+    run `git commit -F <file>` (`git commit --allow-empty -F <file>` for the
+    record commit) as the `long-run`.
+
+  On `finished`, read the exit status and the output as this procedure
+  already does, from the per-run directory's `stdout` and `stderr`, and apply
+  the rules as written (a CodeRabbit CLI that is `finished` with an exit
+  status other than 0 is still a failure recorded as `none`). On `capped` or
+  `interrupted`, stop this procedure and the calling command at once and run
+  no further git, whatever the command was. For the CodeRabbit CLI only `capped` and
+  `interrupted` are exceptions to the rule of step 2 that every failure is
+  recorded as `none`: a `finished` run that fails any of the three conditions
+  of step 2 (a nonzero exit status, a missing or repeated success line, an
+  error line) is still recorded as `none`. The kind of a `capped` or
+  `interrupted` run in a `Local CLI review: not run` line is `capped` or
+  `interrupted`, whatever partial output or signal exit status it left. Count no
+  commit: the caller counts them. Return the command (the target's name for a
+  build check), the kind, the per-run directory, and, for `capped`, whether
+  the stop operation failed, in SUMMARY (step 8). GUARD still runs, where
+  steps 1, 5, 6, and 7 say, as a call of its own and not as a `long-run`;
+  waiting in a `long-run` is not running git, so the rule of step 5 that
+  between the last GUARD and the commit only the staging and the commit run
+  holds. A caller that does not pass LONG_RUN_CAP gets the procedure exactly
+  as written without the `long-run` sentences.
 - **CROSS_CHECK** (optional) — the COMMAND, TASK_DIR, and SELF_REJECTED of
   `_lib/cross-check-review.md`, "Inputs and outputs". With it, step 1 runs that
   file's launch entry before the first attempt, step 4 runs its collection
@@ -121,7 +156,12 @@ convergence rules are in `.claude/commands/_lib/review-subagent-pattern.md`.
      > "<scratchpad>/coderabbit-<BASE>.txt"
    ```
 
-   Read its exit status and the output file. After some guidance lines the
+   With LONG_RUN_CAP, run it as one `long-run` instead (see that input), and
+   read its exit status and its `stdout` in the per-run directory in place of
+   the output file; on `capped` or `interrupted`, stop (see that input).
+
+   Read its exit status and the output (the file, or `stdout` under
+   LONG_RUN_CAP). After some guidance lines the
    output has one JSON object per line. The review **succeeded** only when all
    three hold:
    - the exit status is 0;
@@ -150,7 +190,8 @@ convergence rules are in `.claude/commands/_lib/review-subagent-pattern.md`.
 5. **Act on the triage** as "Triage rules" says:
    - After fixing, run the build checks (`_context.md`) and commit, with the
      record lines of step 7 in the message (never a cross-check or merge check line,
-     step 7).
+     step 7). With LONG_RUN_CAP, run each build check target and the
+     `git commit` as `long-run`s, as that input says.
      After a cross-check or merge check launch, run the post-exit comparison of
      `_lib/cross-check-review.md`, "The state check", right before each commit. When a fix is an editorial
      correction to an approved task document (`docs/dev/conventions/requirements_process.md`,
@@ -226,7 +267,8 @@ convergence rules are in `.claude/commands/_lib/review-subagent-pattern.md`.
      (`git commit --allow-empty -F <file>`), with a subject line of your own
      that starts with none of the record line prefixes. Run the mention check
      above on the message first, whatever lines it holds. When GUARD is
-     given, run it before the commit, as at step 5. After a cross-check launch,
+     given, run it before the commit, as at step 5. With LONG_RUN_CAP, run
+     the commit as a `long-run` (see that input). After a cross-check launch,
      run the post-exit comparison of `_lib/cross-check-review.md`, "The state
      check", right before the commit; with CROSS_CHECK, a record commit is made
      whenever there are cross-check lines. When RECORD is `return`,
@@ -239,6 +281,10 @@ convergence rules are in `.claude/commands/_lib/review-subagent-pattern.md`.
 
 8. **SUMMARY.** Report:
    - each attempt's result and any failure kind from step 2;
+   - with LONG_RUN_CAP, when this procedure stopped on a `capped` or an
+     `interrupted` result: the command (for a build check, its target's
+     name), the kind, the per-run directory, and, for `capped`, whether the
+     stop operation failed; and that no commit was counted;
    - each unreviewed range, as its `Local CLI review: not run` line;
    - the fixed, rejected, `deferred`, and `unclear` findings;
    - with CROSS_CHECK, the cross-check partial review's RANGE, STATUS, COST, the counts

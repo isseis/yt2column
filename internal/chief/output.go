@@ -608,6 +608,89 @@ type DetailOutput struct {
 	RecordError       string                   `json:"record_error"`
 	Skippable         bool                     `json:"review_skippable"`
 	Runpr             *NextOutput              `json:"runpr"`
+	// Fixpr is what was read for /fixpr: the PR's class, where its requirement
+	// value came from, the unresolved threads, and the proposal.
+	Fixpr *FixprOutput `json:"fixpr"`
+}
+
+// FixprOutput is what `chief detail` shows about /fixpr for a PR. Class is
+// documents, high, standard+high-review, low, or other, and "" when no class
+// is decided (UndecidedReason says why). Value is non-null only when the
+// PR's line in a plan was bound to origin/main's next marker.
+type FixprOutput struct {
+	Class           string            `json:"class"`
+	Value           *FixprValueOutput `json:"value"`
+	OtherReason     string            `json:"other_reason"`
+	UndecidedReason string            `json:"undecided_reason"`
+	// UnresolvedThreads is null when the threads could not be read, and
+	// ThreadsError says why.
+	UnresolvedThreads *int                 `json:"unresolved_threads"`
+	ThreadsError      string               `json:"threads_error"`
+	Proposal          *FixprProposalOutput `json:"proposal"`
+}
+
+// FixprValueOutput is the implementation model requirement read from
+// origin/main's copy of the plan. Kind is canonical, old, unreadable, or
+// absent; Value is the value read (canonical or old), and Written is the text
+// as written in the plan, sanitized (old and unreadable only).
+type FixprValueOutput struct {
+	Kind    string `json:"kind"`
+	Value   string `json:"value"`
+	Written string `json:"written"`
+}
+
+// FixprProposalOutput is the /fixpr proposal: the NextOutput elements with the
+// item to choose and whether sending clears a conversation. Request is always
+// "fixpr".
+type FixprProposalOutput struct {
+	Command          string `json:"command"`
+	Request          string `json:"request"`
+	Sendable         bool   `json:"sendable"`
+	Agent            string `json:"agent"`
+	Model            string `json:"model"`
+	Problem          string `json:"problem"`
+	ID               string `json:"id"`
+	ConversationLost bool   `json:"conversation_lost"`
+}
+
+func fixprOutput(d *FixprDetail) *FixprOutput {
+	if d == nil {
+		return nil
+	}
+	r := d.Reading
+	out := &FixprOutput{
+		Class:           r.Class.String(),
+		OtherReason:     otherName(r.Other),
+		UndecidedReason: r.Undecided.String(),
+		ThreadsError:    Sanitize(r.ThreadsErr),
+	}
+	if r.ThreadsErr == "" {
+		n := r.Threads
+		out.UnresolvedThreads = &n
+	}
+	if r.Plan != nil {
+		kind, written := fixprValue(r.Plan.Value)
+		v := &FixprValueOutput{Kind: kind}
+		if value, ok := r.Plan.Value.Value(); ok {
+			v.Value = value
+		}
+		if kind == fixprValueOld || kind == fixprValueUnreadable {
+			v.Written = written
+		}
+		out.Value = v
+	}
+	p := d.Proposal
+	out.Proposal = &FixprProposalOutput{
+		Command:          p.Text,
+		Request:          nameFixpr,
+		Sendable:         p.Command != nil,
+		Agent:            agentLabel(p.Agent),
+		Model:            Sanitize(p.Model),
+		Problem:          p.Problem(),
+		ID:               string(p.ID),
+		ConversationLost: p.ConversationLost,
+	}
+	return out
 }
 
 // DescriptionReasonOutput is why a PR detail shows no pane's report:
@@ -743,6 +826,7 @@ func (o DetailOutcome) Output() DetailOutput {
 	}
 	out.Skippable = d.ReviewSkippable
 	out.Runpr = nextOutput(d.Runpr)
+	out.Fixpr = fixprOutput(d.Fixpr)
 	return out
 }
 
