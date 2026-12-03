@@ -203,13 +203,13 @@
     -   `docs/tasks/0150_retire_mkplan2/_checks/moved_text.sh`（新規）、`docs/tasks/0150_retire_mkplan2/_checks/mkplan2_refs.sh`（新規）
     -   `docs/tasks/0150_retire_mkplan2/03_implementation_plan.md`（7 章の記録）
 -   **作業内容:**
-    -   [ ] `_checks/moved_text.sh` を、7.2 節の記録の枠のとおりに書き、コミットする。書き換えの組（移す元の節、移した先の節、旧い文字列、新しい文字列）は、スクリプトの中に節ごとに持ち、2.1 節の表から作る。
-    -   [ ] スクリプトが出力する書き換えの組のそれぞれが、2.1 節の表のどれか 1 行に当たることを確かめる。当たらない組は書き換えとして認めず、その違いを直すか、決定の変更として扱う。
-    -   [ ] `_checks/mkplan2_refs.sh` を、7.2 節の記録の枠のとおりに書き、コミットする。
-    -   [ ] 2 つのスクリプトの各確かめが、少なくとも 1 つの壊し方で落ちることを確かめ、7.2 節の壊し確認の記録に書く。
-    -   [ ] 2 つのスクリプトを走らせ、PR を作る前の分の実行の記録を書く（`moved_text.sh` は「Script record (AC-01, AC-02, AC-03, AC-11)」、`mkplan2_refs.sh` は 7.2 節）。
-    -   [ ] 7.3 節の差分の記録を、`requirements_process.md` の「Fixed commands」のコマンドで書く。
-    -   [ ] グリーンゲート（`make test && make lint`）を走らせ、通ることを確かめる。
+    -   [x] `_checks/moved_text.sh` を、7.2 節の記録の枠のとおりに書き、コミットする。書き換えの組（移す元の節、移した先の節、旧い文字列、新しい文字列）は、スクリプトの中に節ごとに持ち、2.1 節の表から作る。
+    -   [x] スクリプトが出力する書き換えの組のそれぞれが、2.1 節の表のどれか 1 行に当たることを確かめる。当たらない組は書き換えとして認めず、その違いを直すか、決定の変更として扱う。
+    -   [x] `_checks/mkplan2_refs.sh` を、7.2 節の記録の枠のとおりに書き、コミットする。
+    -   [x] 2 つのスクリプトの各確かめが、少なくとも 1 つの壊し方で落ちることを確かめ、7.2 節の壊し確認の記録に書く。
+    -   [x] 2 つのスクリプトを走らせ、PR を作る前の分の実行の記録を書く（`moved_text.sh` は「Script record (AC-01, AC-02, AC-03, AC-11)」、`mkplan2_refs.sh` は 7.2 節）。
+    -   [x] 7.3 節の差分の記録を、`requirements_process.md` の「Fixed commands」のコマンドで書く。
+    -   [x] グリーンゲート（`make test && make lint`）を走らせ、通ることを確かめる。
     -   [ ] PR を作るとき、PR の説明に、マージの直前に 2 つの一時スクリプトを走らせ直すこと（3.1 節の M2 の手順）を書く。
 -   **完了基準:**
     -   グリーンゲートが通り、2 つのスクリプトが通り、7 章の記録がそろっていること。
@@ -241,7 +241,7 @@
 
 -   **恒久的なテスト（`test`）:** `cmd/chief/docs_test.go` の `TestMarkerFormsCarryAutoSend` と `TestMarkerFormsCarryModelRequirement` を、新しい節から形を読むように直す（AC-05）。読む節の目印を壊すと落ちることを、ステップ 1-4 で確かめる。ほかのテスト（`TestSkillsMatchCommands`・`TestInstructionDocPaths`・`TestCrossCheckKindTable`・`TestADRRecords`）は、変えずに通る。
 -   **一時スクリプト:** 移した文の一致（`_checks/moved_text.sh`、`diff`）と `mkplan2` の残り（`_checks/mkplan2_refs.sh`、`test`）を確かめる（7.2 節）。PR を作る前とマージの直前に走らせる（1.4 節）。
--   **記録した差分の読み取り（`diff`）:** `mkplan.md`・`_lib/simple-process.md`・`runplan.md`・AC-07 に挙げた箇所・`review_system.md`・`internal/chief/reset.go` と変更したファイル全体の一覧・3 つの ADR と ADR-0055 の差分を記録し、PR のレビューで読む（7.3 節）。`/runplan` が PR を作る前に、`/runpr` が PRE_MERGE で確かめ直す。
+-   **記録した差分の読み取り（`diff`）:** `mkplan.md`・`_lib/simple-process.md`・`runplan.md`・AC-07 に挙げた箇所・`review_system.md`・`internal/chief/reset.go` と変更したファイル全体の一覧・4 つの ADR と ADR-0055 の差分を記録し、PR のレビューで読む（7.3 節）。`/runplan` が PR を作る前に、`/runpr` が PRE_MERGE で確かめ直す。
 -   **PR のレビューで読む（`manual`）:** 文の中身を定める AC と、共有手順の新しく書く手順（ブランチの用意、`make doc-guard`、引き渡しの報告、走らせるモデルの案内）を読む（7 章）。
 -   **新しいテスト:** 足さない。テストを消すこともない。
 
@@ -257,9 +257,9 @@
 
 ## 6. 実装チェックリスト (Implementation Checklist)
 
--   [ ] フェーズ 1 の完了（ステップ 1-1〜1-8）
--   [ ] `make test && make lint` が通ること
--   [ ] 2 つの一時スクリプトの壊し確認の記録と、PR を作る前の実行の記録を書いたこと
+-   [x] フェーズ 1 の完了（ステップ 1-1〜1-8）
+-   [x] `make test && make lint` が通ること
+-   [x] 2 つの一時スクリプトの壊し確認の記録と、PR を作る前の実行の記録を書いたこと
 -   [ ] 7.3 節の差分の記録を書き、確かめ直したこと
 -   [ ] PR を作成した
 -   [ ] マージの直前に 2 つの一時スクリプトを走らせ直し、実行の記録を書いたこと
@@ -295,6 +295,46 @@
 
 Script record (AC-01, AC-02, AC-03, AC-11): `_checks/moved_text.sh` の実行ごとの記録（`/runplan` とマージの直前の実行者が書く）。各実行の記録は、その時点（PR を作る前、マージの直前）を書いた行で始める。
 
+PR を作る前（確かめた内容: `607d52fca08a69d0371b18b8d9a4328fd84d6581`、マージベース: `226aabc55243de223a1f6d3ae11190672bc2c153`）:
+
+````text
+Merge-base: 226aabc55243de223a1f6d3ae11190672bc2c153
+HEAD: 607d52fca08a69d0371b18b8d9a4328fd84d6581
+
+[Check 1] Designing the PR boundaries (mkplan2.md steps 4-8 -> pr-boundaries.md)
+  rewrite (1x): 4. Analyse the implementation steps  ==>  1. Analyse the implementation steps
+  rewrite (1x): 5. If reordering is needed  ==>  2. If reordering is needed
+  rewrite (1x): 6. Insert `### PR-N   ==>  3. Insert `### PR-N
+  rewrite (1x): 7. Add or update a `### 3.2 PR 構成`  ==>  4. Add or update a `### 3.2 PR 構成`
+  rewrite (1x): 8. Update §6 (checklist  ==>  5. Update §6 (checklist
+  rewrite (2x): **Model requirement** principle in step 4  ==>  **Model requirement** principle in step 1
+  rewrite (1x): **Auto-send** principle in step 4  ==>  **Auto-send** principle in step 1
+PASS: Designing the PR boundaries
+
+[Check 2] Writing the PR structure of a single-phase plan (mkplan.md step 8.5 -> pr-boundaries.md)
+  rewrite (1x): (no other place: `/runplan` reads the value only from there) instead:  ==>  (no other place: `/runplan` reads the value only from there):
+  rewrite (1x): `mkplan2.md` step 4, "Model requirement", says  ==>  "Designing the PR boundaries", step 1, "Model requirement", says
+PASS: Writing the PR structure of a single-phase plan
+
+[Check 3] Reviewing the PR boundaries (mkplan2.md step 9 + checklist -> pr-boundaries.md)
+  rewrite (1x): 9. Run the critical-review subagent procedure  ==>  Run the critical-review subagent procedure
+PASS: Reviewing the PR boundaries
+
+[Check 4] Adding PR boundaries to an approved plan (mkplan2.md preamble + steps 1,2,3,8.5,9.5,10 -> preamble + steps 1,3,4,6,8,9)
+  rewrite (1x): value this command names  ==>  value this procedure names
+  rewrite (1x): operation this command and its shared procedures  ==>  operation this procedure and its shared procedures
+  rewrite (1x): 2. Read `03_implementation_plan.md`  ==>  3. Read `03_implementation_plan.md`
+  rewrite (1x): 3. Read `02_architecture.md`  ==>  4. Read `02_architecture.md`
+  rewrite (1x): 8.5. Set the plan's status back to  ==>  6. Set the plan's status back to
+  rewrite (1x): 9.5. Run the Japanese prose-quality pass  ==>  8. Run the Japanese prose-quality pass
+  rewrite (1x): after step 9's Critical and Major issues  ==>  after step 7's Critical and Major issues
+  rewrite (1x): the Japanese text this command adds  ==>  the Japanese text this procedure adds
+  rewrite (1x): 10. Commit the fixes from steps 9 and 9.5  ==>  9. Commit the fixes from steps 7 and 8
+PASS: Adding PR boundaries to an approved plan
+
+ALL CHECKS PASSED
+````
+
 ### 7.2. 一時スクリプトの記録
 
 #### `_checks/moved_text.sh`
@@ -303,7 +343,11 @@ Script record (AC-01, AC-02, AC-03, AC-11): `_checks/moved_text.sh` の実行ご
 -   **確かめ:** 設計と挿入の節、フェーズが 1 つの計画書の節、レビューの節とチェックリスト、承認済みの計画書の節から移した手順。各確かめは、少なくとも 1 つの壊し方で落ちる。
 -   **実行の予定:** (1) PR を作る前（ステップ 1-8、`/runplan`）。(2) マージの直前（PR のレビューが終わった後、人か、人が指示したエージェント）。
 -   **テスト:** コミットしない。
--   **壊し確認の記録:** `/runplan` がステップ 1-8 で、この項目の下に書く。
+-   **壊し確認の記録:** コミット `607d52fca08a69d0371b18b8d9a4328fd84d6581` に対して実施し、各壊し方で終了コード `1` で落ちることを確かめて元に戻した。
+    -   設計と挿入の節: `.claude/commands/_lib/pr-boundaries.md` の `## Designing the PR boundaries` の `Prefer more, smaller PRs` を `Prefer fewer, smaller PRs` に変更して実行（終了コード `1`）。
+    -   フェーズが 1 つの計画書の節: `## Writing the PR structure of a single-phase plan` の `the plan never has two.` を `the plan never has three.` に変更して実行（終了コード `1`）。
+    -   レビューの節とチェックリスト: `## Reviewing the PR boundaries` の `not generic placeholders.` を `not generic placeholder.` に変更して実行（終了コード `1`）。
+    -   承認済みの計画書の節から移した手順: `## Adding PR boundaries to an approved plan` の手順 6 の `PR 境界を加えた` を `PR 境界を追加` に変更して実行（終了コード `1`）。
 -   **実行の記録:** 7.1 節の表の後の「Script record (AC-01, AC-02, AC-03, AC-11)」を指す。そこに、実行ごとに、確かめた内容のコミット ID、マージベースのコミット ID、出力（書き換えの組を含む）を、別々のコードブロックで残す。2 回目の実行は 1 回目を置き換えない。
 
 #### `_checks/mkplan2_refs.sh`
@@ -312,8 +356,20 @@ Script record (AC-01, AC-02, AC-03, AC-11): `_checks/moved_text.sh` の実行ご
 -   **確かめ:** 許す場所の外の当たり、2 つのパスがないこと、定義の唯一の場所の文。ADR-0013・ADR-0050・ADR-0055 の当たりは、ファイルではなく AC-18 の挙げる場所で決める。ADR-0013 では「## 経緯」の節である。ADR-0050 では、「## 採らなかった案」の中の「`/mkplan2` の除外」で始まるリストの項目（見出しではない）と、「## 経緯」の節である。ADR-0055 では「背景」の節である。その節や項目が見つからなければ通さない。各確かめは、少なくとも 1 つの壊し方で落ちる。
 -   **実行の予定:** (1) PR を作る前（ステップ 1-8、`/runplan`）。(2) マージの直前（PR のレビューが終わった後、人か、人が指示したエージェント）。
 -   **テスト:** コミットしない。
--   **壊し確認の記録:** `/runplan` がステップ 1-8 で、この項目の下に書く。
--   **実行の記録:** 実行ごとに、確かめた内容のコミット ID と出力を、この項目の下に別々のコードブロックで残す。
+-   **壊し確認の記録:** コミット `607d52fca08a69d0371b18b8d9a4328fd84d6581` に対して実施し、各壊し方で終了コード `1` で落ちることを確かめて元に戻した。
+    -   2 つのパスがないこと: `.claude/commands/mkplan2.md` を一時的に作成して実行（終了コード `1`）。
+    -   許す場所の外の当たり: `docs/dev/adr/0013-review-setup.md` の `## 結果`（`## 経緯` の外）に `/mkplan2` を一時的に戻して実行（終了コード `1`）。
+    -   定義の唯一の場所の文: `.claude/commands/_context.md` に `the only place that defines the values` を一時的に追加して実行（終了コード `1`）。
+-   **実行の記録:**
+    -   PR を作る前（確かめた内容: `607d52fca08a69d0371b18b8d9a4328fd84d6581`）:
+
+````text
+HEAD: 607d52fca08a69d0371b18b8d9a4328fd84d6581
+PASS: removed paths absent (.claude/commands/mkplan2.md, .agents/skills/mkplan2)
+PASS: all 560 mkplan2 matches are in AC-18 allowed locations
+PASS: single-source statement appears once at .claude/commands/_lib/pr-boundaries.md:27 (inside Designing the PR boundaries)
+ALL CHECKS PASSED
+````
 
 ### 7.3. 差分の記録
 
@@ -322,38 +378,530 @@ Script record (AC-01, AC-02, AC-03, AC-11): `_checks/moved_text.sh` の実行ご
 Diff record (AC-03, AC-10):
 
 - Compared paths: `.claude/commands/mkplan.md`
+- Merge-base: `226aabc55243de223a1f6d3ae11190672bc2c153`
+- Compared commit: `607d52fca08a69d0371b18b8d9a4328fd84d6581`
+
+Path diff:
+
+````text
+diff --git a/.claude/commands/mkplan.md b/.claude/commands/mkplan.md
+index 31d584c804f2e9a3431d38d0e40721f7bdb6178a..7ee8f8ca3743a9d89f1677ce1b09998d485c5d2b 100644
+--- a/.claude/commands/mkplan.md
++++ b/.claude/commands/mkplan.md
+@@ -52,7 +52,7 @@ Work in the following order.
+
+ 3. Verify that implementation planning is allowed.
+ - Check the document status in `01_requirements.md` and `02_architecture.md`.
+-- If `03_implementation_plan.md` already exists, stop and report: revising it goes through its PR (`/fixpr`, `/runpr`), and adding PR boundaries to an older plan is `/mkplan2`.
++- If `03_implementation_plan.md` already exists, stop and report: revising it goes through its PR (`/fixpr`, `/runpr`), and adding PR boundaries to an approved plan without them follows `_lib/pr-boundaries.md`, "Adding PR boundaries to an approved plan".
+ - If either status is not `approved`, do not create `03_implementation_plan.md`.
+ - In that case, stop and report that implementation planning cannot begin until both `01_requirements.md` and `02_architecture.md` are `approved`, naming which one is not.
+
+@@ -182,7 +182,7 @@ Work in the following order.
+ - [ ] The plan contains no counterfactual claims about unwritten code ("this row fails if the implementation is reverted to X", "this is the only thing that guarantees Y"). Such obligations appear as implementer tasks instead.
+ - [ ] Statements about existing behavior (reachability, uniqueness, equivalence of two constructions) cite `file:line` and the commit they were verified against.
+ - [ ] Every decision in the document that is major by the criterion in `CLAUDE.md`, "Design decisions (ADR)", has its ADR judgement recorded and is in this PR's ADR changes, and the `## 決定` section of each such ADR matches the document's current decision.
+-- [ ] A plan with one `### フェーズ` header (this item applies only once step 8.5 has written the subsection: at step 8, before it exists, mark it N/A — N/A is not a finding; step 8.5 and `_lib/simple-process.md`, "Reviewing the three documents", apply it to the written plan) has exactly one `PR 構成` subsection under §3, ending with the three lines `**実装モデル要件**: <value>`, `**判定理由**: <one line>`, and `**自動送信**: <value>`, where the first value is one of `high`, `standard+high-review`, or `low` and the `判定理由` is written as `mkplan2.md` step 4, "Model requirement", says, and the last value is `auto` or `hold`, decided as its "Auto-send" says. A plan with two or more phases is checked by `mkplan2.md` step 9's checklist instead.
++- [ ] A plan with one `### フェーズ` header (this item applies only once step 8.5 has written the subsection: at step 8, before it exists, mark it N/A — N/A is not a finding; step 8.5 and `_lib/simple-process.md`, "Reviewing the three documents", apply it to the written plan) has exactly one `PR 構成` subsection under §3, ending with the three lines `**実装モデル要件**: <value>`, `**判定理由**: <one line>`, and `**自動送信**: <value>`, where the first value is one of `high`, `standard+high-review`, or `low` and the `判定理由` is written as `_lib/pr-boundaries.md`, "Designing the PR boundaries", step 1, "Model requirement", says, and the last value is `auto` or `hold`, decided as its "Auto-send" says. A plan with two or more phases is checked by `_lib/pr-boundaries.md`, "Reviewing the PR boundaries", "PR boundary review checklist" instead.
+
+ **Conditional checks (apply each only when its trigger matches; mark N/A otherwise — N/A is not a finding):**
+ - [ ] Integration tests touch external/long-lived state (containers, DBs, mailboxes, queues, files outside `t.TempDir`) → rerun isolation is planned: identifiers unique per run (not just per test name), and tests locate their own artifacts by a stable marker instead of assuming result length/ordering. When a unique identifier is length-limited (e.g. a 32-char mailbox name), the stable prefix is truncated first and the uniqueness suffix appended afterward, so truncation never drops the suffix.
+@@ -206,21 +206,10 @@ Work in the following order.
+
+ 8.5. Design the PR boundaries, so the reviewer reviews the plan and its PR split
+    in one PR. If the plan has two or more `### フェーズ` headers, follow
+-   `.claude/commands/mkplan2.md` steps 4, 5, 6, 7, 8, and 9 on this draft plan
+-   (its other steps — the approval check, branch, status, commit, japrose, and
+-   PR steps — do not apply). With one
+-   phase, there are no PR markers: `/runplan` opens the single PR when the
+-   phase is done. Write one `### 3.2 PR 構成` subsection inside the `## 3.`
+-   chapter (no other place: `/runplan` reads the value only from there) instead: it says
+-   the work is one PR, and it ends with the three lines `**実装モデル要件**: <value>`,
+-   `**判定理由**: <one line>`, and `**自動送信**: <value>`, each starting in the
+-   first column, in this order, with a blank line between each two. `/runplan`
+-   and `/runpr` read the model requirement, and the `chief` tool reads both values,
+-   from the subsection whose heading text, without its number, is `PR 構成`. Decide the first value and write the
+-   `判定理由` as `mkplan2.md` step 4, "Model requirement", says, and the last
+-   value as its "Auto-send" says, applied to the
+-   steps of the single phase. If the plan already has a `PR 構成` subsection, update
+-   it instead; the plan never has two. Step 8 ran before this subsection existed, so check
++   `.claude/commands/_lib/pr-boundaries.md`, "Designing the PR boundaries" and
++   "Reviewing the PR boundaries", on this draft plan. With one phase, follow
++   `.claude/commands/_lib/pr-boundaries.md`, "Writing the PR structure of a
++   single-phase plan". Step 8 ran before this subsection existed, so check
+    the written subsection yourself against the single-phase item of step 8's
+    Technical correctness checklist and fix it before step 9.
+
+````
 
 Diff record (AC-04):
 
 - Compared paths: `.claude/commands/_lib/simple-process.md`
+- Merge-base: `226aabc55243de223a1f6d3ae11190672bc2c153`
+- Compared commit: `607d52fca08a69d0371b18b8d9a4328fd84d6581`
+
+Path diff:
+
+````text
+diff --git a/.claude/commands/_lib/simple-process.md b/.claude/commands/_lib/simple-process.md
+index fc810faa403fc0783df506348bbb16648637c29c..2bf46c1e8859746daec07b045c73b73409b82eed 100644
+--- a/.claude/commands/_lib/simple-process.md
++++ b/.claude/commands/_lib/simple-process.md
+@@ -16,9 +16,11 @@ name instead of copying them. A calling command invokes a section by naming the
+ file and the section's heading, as in `_lib/simple-process.md`, "Resuming a
+ stopped run".
+
+-**Steps of other commands this file uses.** "Writing the three documents" and
++**Steps of other commands and shared procedures this file uses.** "Writing the three documents" and
+ "Reviewing the three documents" use steps of `mkreq.md`, `mkarch.md`,
+-`mkplan.md`, and `mkplan2.md`, "When an excluded decision appears" uses
++`mkplan.md`, and `_lib/pr-boundaries.md` ("Designing the PR boundaries",
++"Writing the PR structure of a single-phase plan", and "Reviewing the PR
++boundaries"), "When an excluded decision appears" uses
+ `runplan.md` step 5 ("Implement the selected phase group"), `fixpr.md` Phase 2
+ ("Triage"), and `runpr.md` steps 3 and 4, and "Returning to the full process"
+ is run from the return steps of `runpr.md` step 4 ("Confirm, record, and
+@@ -157,13 +159,14 @@ open, changes no ADR's decision, and builds no new mechanism.
+    "Create `02_architecture.md`"); then `03_implementation_plan.md`
+    (`mkplan.md` steps 6 and 7, "Create `03_implementation_plan.md`" and "Apply
+    test helper planning rules"). When the plan has two or more `### フェーズ`
+-   headers, design its PR boundaries by `mkplan2.md` steps 4 to 8 ("Analyse
+-   the implementation steps and design PR groupings" to "Update §6"), as
+-   `mkplan.md` step 8.5 ("Design the PR boundaries") does; with one phase there
+-   are no PR markers, and the plan gets the `PR 構成` subsection with the three
+-   lines of the implementation model requirement, its reason, and the
+-   auto-send field, as `mkplan.md` step 8.5 says. Do not run `mkplan2.md` step 9 (the PR boundary review):
+-   its checklist goes to "Reviewing the three documents" below.
++   headers, design its PR boundaries by `_lib/pr-boundaries.md`, "Designing the
++   PR boundaries", as `mkplan.md` step 8.5 ("Design the PR boundaries") does;
++   with one phase there are no PR markers, and the plan gets the `PR 構成`
++   subsection with the three lines of the implementation model requirement, its
++   reason, and the auto-send field, as `_lib/pr-boundaries.md`, "Writing the PR
++   structure of a single-phase plan", says. Do not run `_lib/pr-boundaries.md`,
++   "Reviewing the PR boundaries": its checklist goes to "Reviewing the three
++   documents" below.
+    Commit each document by itself, with the subject its step gives
+    (`mkreq.md` step 6, `mkarch.md` step 7.5, `mkplan.md` step 7.5). Before
+    each commit, make the ADR changes of that document's decisions (the work
+@@ -203,7 +206,7 @@ in single-reviewer mode:
+   `mkarch.md` step 8 (the critical-review procedure in panel mode); for
+   `03_implementation_plan.md`, the three checklists of `mkplan.md` step 8 (the
+   critical-review procedure) and, when the plan has PR markers, the PR
+-  boundary review checklist of `mkplan2.md` step 9. Tell the reviewer to read
++  boundary review checklist of `_lib/pr-boundaries.md`, "Reviewing the PR boundaries". Tell the reviewer to read
+   these items as follows:
+   - "`01_requirements.md` is `approved`" and "`02_architecture.md` is
+     `approved`" mean that the three documents are all `draft` and the process
+@@ -220,9 +223,10 @@ or when the human overrode an exclusion judgment (in the first round, or by
+ going on in "When an excluded decision appears"). Then, instead
+ of the single review above, give each document the review of its own command:
+ `mkreq.md` step 7 for `01_requirements.md`, `mkarch.md` step 8 (panel mode)
+-for `02_architecture.md`, and `mkplan.md` step 8 and `mkplan2.md` step 9 for
+-`03_implementation_plan.md` (`mkplan2.md` step 9 only when the plan has PR
+-markers), with the same reading of the items.
++for `02_architecture.md`, and `mkplan.md` step 8 and `_lib/pr-boundaries.md`,
++"Reviewing the PR boundaries", for `03_implementation_plan.md` ("Reviewing the
++PR boundaries" only when the plan has PR markers), with the same reading of
++the items.
+
+ Then run `japrose` on the three documents and on each ADR of the ADR changes,
+ after the Critical and Major issues of the review are resolved; as a sub-step
+````
 
 Diff record (AC-02, AC-07, AC-08, AC-09):
 
 - Compared paths: `.claude/commands/_lib/cross-check-review.md` `.claude/commands/crosscheck.md` `.claude/commands/_lib/task-pr-handoff.md` `.claude/commands/runpr.md` `.claude/commands/_context.md`
+- Merge-base: `226aabc55243de223a1f6d3ae11190672bc2c153`
+- Compared commit: `607d52fca08a69d0371b18b8d9a4328fd84d6581`
+
+Path diff:
+
+````text
+diff --git a/.claude/commands/_context.md b/.claude/commands/_context.md
+index e43652a21516ccc91469558cbd30db0fdaee504f..8859ff0f4aeeb541741d0f8bc6082cb6ec2413c3 100644
+--- a/.claude/commands/_context.md
++++ b/.claude/commands/_context.md
+@@ -49,7 +49,7 @@ what changes under which condition:
+ | Task process record | The `Process` row of the requirements document's status table, which records whether the task takes the full process or the simple process. Its values, the states of the record, and who writes it are defined only in the requirements process guide, "Document Status Format" ("Process record"); the rules of the simple process are in its "Simple Process" section |
+ | Draft issue label | `draft` — a label marks a draft issue only when its name is exactly `draft` in bytes. An open issue with that label is a draft issue: do not start a task from it. `/mkreq` stops in step 1, and the `chief` tool creates no workspace for it (`internal/chief/issue.go`). A closed issue is a closed issue whatever its labels. Removing the label makes the issue a regular issue |
+ | Feature branch name | `<GitHub user name>/<slug>-<NN>`, where `<slug>` is the task directory name with each `_` replaced by `-`, and `-<NN>` is appended once: a two-digit sequence number starting at `01` (e.g. `isseis/0027-remove-context-menu-01`). `_lib/task-pr-handoff.md` Part A chooses `NN` for the commands that open a task PR, and `runpr.md` step 5 names the next branch after a merge |
+-| Reviewer ping | After a task-document command (`mkreq.md`, `mkarch.md`, `mkplan.md`, `mkplan2.md`) or `runplan.md` opens its PR (`_lib/task-pr-handoff.md` Part B), notify the human reviewer with the `notify-user` operation of `_lib/harness.md` (the PR author cannot be requested as a GitHub reviewer of their own PR) and repeat the PR URL and the next action in the final report, which is the only channel when the harness has no notification tool or the notification is not sent |
++| Reviewer ping | After a task-document command (`mkreq.md`, `mkarch.md`, `mkplan.md`) or `runplan.md` opens its PR (`_lib/task-pr-handoff.md` Part B), notify the human reviewer with the `notify-user` operation of `_lib/harness.md` (the PR author cannot be requested as a GitHub reviewer of their own PR) and repeat the PR URL and the next action in the final report, which is the only channel when the harness has no notification tool or the notification is not sent |
+ | PR merge method | Squash merge, run with `/mergepr`. The squash commit is the only commit of a PR that reaches `main`, so its message carries what CLAUDE.md requires commit messages to record, and every editorial correction line of the PR's commits, as `mergepr.md` says |
+ | Document language | Japanese — the language of the task documents and the guides (`CLAUDE.md`, "Document language", principle (a)); instruction files and conventions are English |
+ | Translation glossary | `docs/translation_glossary.md` — also the authority for the Japanese terms of a PR title and a PR description: read it before writing either, use its terms, and never use a term it marks as deprecated (旧称) or a rendering it says not to use. A term the text needs but the glossary lacks is not invented silently: name it in the final report, for the user to add to the glossary |
+@@ -63,11 +63,13 @@ PR boundary markers embedded in the implementation plan use these labels:
+ - Fields: `**対象ステップ**`, `**推奨タイトル**`, `**レビュー観点**`, `**実装モデル要件**`, `**判定理由**`, `**自動送信**`
+ - `**推奨タイトル**`: the source `runplan.md` step 5a writes the PR title from. It is a PR title, not a squash subject (`mergepr.md` writes that at the merge); its form is in "PR title and squash subject" below
+ - Implementation model requirement (`**実装モデル要件**`), in five parts:
+-  1. **Values.** `high`, `standard+high-review`, and `low`. `mkplan2.md`
+-     step 4, "Model requirement", assigns them (`mkplan.md` runs it as its
+-     step 8.5, and `mkreq.md` runs it in the simple process; `mkplan.md` step
+-     8.5 also writes the value of a single-phase plan, and `_lib/simple-process.md`,
+-     "Writing the three documents", reaches it through `mkplan.md`); the meaning of
++  1. **Values.** `high`, `standard+high-review`, and `low`. `_lib/pr-boundaries.md`,
++     "Designing the PR boundaries", step 1, "Model requirement", assigns them
++     (`mkplan.md` step 8.5, `mkreq.md` in the simple process through
++     `_lib/simple-process.md`, and `_lib/pr-boundaries.md`, "Adding PR
++     boundaries to an approved plan", run that section; `_lib/pr-boundaries.md`,
++     "Writing the PR structure of a single-phase plan", writes the value of a
++     single-phase plan); the meaning of
+      each value, when it applies, and how its `**判定理由**` is written are
+      defined there only, not here. They are read by `runplan.md` (its
+      guidance before a phase group), by `_lib/high-review.md` (entry 1, which
+@@ -144,7 +146,7 @@ PR boundary markers embedded in the implementation plan use these labels:
+
+ - Auto-send field (`**自動送信**`): whether the `chief` tool may send the
+   `/runplan` that creates the PR by itself, after the previous PR's merge.
+-  Its values are `auto` and `hold`; `mkplan2.md` step 4, "Auto-send",
++  Its values are `auto` and `hold`; `_lib/pr-boundaries.md`, "Designing the PR boundaries", step 1, "Auto-send",
+   assigns them and says when `hold` applies. It is read from the place of
+   the implementation model requirement (its part 2) by the line rule of its
+   part 3: the line that starts in its first column with `**自動送信**: `,
+@@ -258,13 +260,13 @@ reaches `main`, so its subject stays in English; `mergepr.md` step 2 writes it
+ from the PR material and reads only the prefix from the PR title. This section
+ is the one place that defines these forms: the commands refer to it by name
+ instead of restating them. The one exception is the PR marker template that
+-`mkplan2.md` inserts into a plan, which spells out the `推奨タイトル` form.
++`_lib/pr-boundaries.md` inserts into a plan, which spells out the `推奨タイトル` form.
+
+ | Item | Form |
+ |---|---|
+ | PR title | `<type>(<scope>): <Japanese summary>`: an accepted prefix that has a `<scope>`, followed by a summary in Japanese. A PR title a command writes never uses the scope-less `<type>: ` form; that form exists only among accepted prefixes and squash subjects. The summary may contain command names, file names, and identifiers spelled as they are, without backquotes (see "Passing a title to `gh`") |
+ | Accepted prefix | The prefix table below |
+-| Task-document PR title | `docs(<task-id>): <Japanese summary>`, where the summary says what the documents the PR adds or changes contain. `mkreq.md`, `mkarch.md`, `mkplan.md`, and `mkplan2.md` use it through `_lib/task-pr-handoff.md` (PR_TEXT) |
++| Task-document PR title | `docs(<task-id>): <Japanese summary>`, where the summary says what the documents the PR adds or changes contain. `mkreq.md`, `mkarch.md`, and `mkplan.md` use it through `_lib/task-pr-handoff.md` (PR_TEXT) |
+ | Plan PR title | The prefix is the `推奨タイトル`'s own when that value starts with an accepted prefix that has a `<scope>`, and `<type>(<task-id>): ` otherwise; the summary is in Japanese. `runplan.md` step 5a (with a PR marker) and step 8 (without one) give the procedure |
+ | `推奨タイトル` | The source `runplan.md` step 5a writes the PR title from: a PR title, not a squash subject. A value written now has the form `<type>(<task-id>): <Japanese summary>`, with `<type>` from the prefix table. A value an older plan wrote in another form stays valid input for `runplan.md` step 5a, which never rewrites the plan |
+ | Squash subject | `<type>(<scope>): <English summary> (#<number>)` or `<type>: <English summary> (#<number>)`, made only of printable ASCII characters. `mergepr.md` step 2 decides it and checks it as "Checking a squash subject" says |
+diff --git a/.claude/commands/_lib/cross-check-review.md b/.claude/commands/_lib/cross-check-review.md
+index 124414ecaa0e83e2624e9ebc57443992a60554b9..09a0c4fe24be2c4d40d7a3046c5ebb61c767a0ab 100644
+--- a/.claude/commands/_lib/cross-check-review.md
++++ b/.claude/commands/_lib/cross-check-review.md
+@@ -47,7 +47,7 @@ CROSS_CHECK, the input a caller passes, is these three values:
+
+ | Input | Meaning |
+ |---|---|
+-| COMMAND | The name of the command whose PR this is: `mkreq`, `mkarch`, `mkplan`, `mkplan2`, or `runplan`. It decides the PR kind ("The PR kind") |
++| COMMAND | The name of the command whose PR this is: `mkreq`, `mkarch`, `mkplan`, or `runplan`. It decides the PR kind ("The PR kind") |
+ | TASK_DIR | The task directory. The prior documents and the settled issues are read from it, and PLAN, its `03_implementation_plan.md`, is passed to the validity decision (the path is known even before the plan exists) |
+ | SELF_REJECTED | The findings this session rejected in its earlier reviews (the self-review, the subagent reviews), each as its location and a summary in your own words; empty when there are none |
+
+@@ -65,7 +65,6 @@ role, or a KIND.
+ | `mkreq` | `heavy` | `cross-check` | `documents` |
+ | `mkarch` | `heavy` | `cross-check` | `documents` |
+ | `mkplan` | `light` | `cross-check-light` | `documents` |
+-| `mkplan2` | `light` | `cross-check-light` | `documents` |
+ | `runplan` | `light` | `cross-check-light` | `implementation` |
+
+ `/mkreq` passes `mkreq` in the full and the simple process alike. A COMMAND
+diff --git a/.claude/commands/_lib/task-pr-handoff.md b/.claude/commands/_lib/task-pr-handoff.md
+index a12a95790f637a79c0317af57bc2fe7d7a63ba27..48d24553000eb685e8b80e335dd1f2d423ed0407 100644
+--- a/.claude/commands/_lib/task-pr-handoff.md
++++ b/.claude/commands/_lib/task-pr-handoff.md
+@@ -5,7 +5,7 @@ description: "Internal: shared branch setup and PR handoff for the commands that
+ # Shared pattern: task branch and PR handoff
+
+ The commands that produce a task PR — the task-document commands `mkreq.md`,
+-`mkarch.md`, `mkplan.md`, and `mkplan2.md`, and `runplan.md` at a PR
++`mkarch.md`, and `mkplan.md`, and `runplan.md` at a PR
+ checkpoint — each work on their own feature branch and end by opening the PR
+ and handing it to the human reviewer. This file defines those two parts once. A
+ calling command invokes them by saying "follow `_lib/task-pr-handoff.md`,
+@@ -53,8 +53,8 @@ next command after the merge and never runs it (`runpr.md` steps 2, 4, and 5).
+ - **CROSS_CHECK** — the `COMMAND`, `TASK_DIR`, and `SELF_REJECTED` passed to
+   `_lib/cross-check-review.md` (Part B steps 1, 1.5, and 2.6), whose "The PR
+   kind" table turns COMMAND into the side, the role, and KIND: for a
+-  task-document command, COMMAND = its own name (`mkreq`, `mkarch`,
+-  `mkplan`, or `mkplan2`), TASK_DIR, and SELF_REJECTED = the findings the
++  task-document command, COMMAND = its own name (`mkreq`, `mkarch`, or
++  `mkplan`), TASK_DIR, and SELF_REJECTED = the findings the
+   calling command's self-review (and, in the simple process, its review of
+   the three documents) rejected in this session, each as its location and
+   your own summary (`_lib/cross-check-review.md`, "Inputs and outputs"); for
+@@ -100,7 +100,7 @@ lands on, not from a stale checkout.
+      `git merge --ff-only origin/main`; or
+    - the calling command is `runplan.md`, the branch has commits beyond
+      `origin/main`, none of them a task-document command's commit (a subject
+-     starting `docs(<task-id>): draft` or a PR-boundary commit of `mkplan2.md`),
++     starting `docs(<task-id>): draft`),
+      and it has no PR yet (`gh pr view <branch>` finds none): the PR group in
+      progress, continued with its next phase group; or
+    - the calling command is `mkreq.md`, continuing a stopped simple-process
+diff --git a/.claude/commands/crosscheck.md b/.claude/commands/crosscheck.md
+index 16d3e3645398ba57777d0344b3ff369ee452fdda..e2d88c532e0517c9a23b1bb4e1723592e02775c3 100644
+--- a/.claude/commands/crosscheck.md
++++ b/.claude/commands/crosscheck.md
+@@ -35,7 +35,7 @@ decided only by the decision tool built from `origin/main`
+
+ - `<command>`: the command whose PR the branch is for, one of the COMMAND
+   values of `_lib/cross-check-review.md`, "The PR kind" (`mkreq`, `mkarch`,
+-  `mkplan`, `mkplan2`, `runplan`). That table gives the side, the role, and
++  `mkplan`, `runplan`). That table gives the side, the role, and
+   KIND; this command never infers them from the branch.
+ - `<task>`: the task, resolved by rule 1 of
+   `docs/dev/conventions/task_identification.md`.
+diff --git a/.claude/commands/runpr.md b/.claude/commands/runpr.md
+index 97ac927228a81401c1da62dd390f513c823d6f9d..6ae9c1bdad0c84bd6e38c74c5378af3eaf25f12b 100644
+--- a/.claude/commands/runpr.md
++++ b/.claude/commands/runpr.md
+@@ -75,7 +75,7 @@ preceded by the deferred question when deferred review threads are left. This
+ command shows the next command (NEXT) when there is one, and never runs it.
+
+ This is the second half of a task PR. The command that opened it (`mkreq`,
+-`mkarch`, `mkplan`, `mkplan2`, or `runplan`; `_lib/task-pr-handoff.md`)
++`mkarch`, `mkplan`, or `runplan`; `_lib/task-pr-handoff.md`)
+ reviewed it locally and handed it to the human reviewer, who runs this command
+ after reviewing it. It also drives a standalone change committed on the current
+ branch without a task (a code change, a development-environment file), and
+````
 
 Diff record (AC-12):
 
 - Compared paths: `.claude/commands/runplan.md`
+- Merge-base: `226aabc55243de223a1f6d3ae11190672bc2c153`
+- Compared commit: `607d52fca08a69d0371b18b8d9a4328fd84d6581`
+
+Path diff:
+
+````text
+diff --git a/.claude/commands/runplan.md b/.claude/commands/runplan.md
+index 976d51143f97481765c9a5bb71ddae0eb3b5ea2b..a876b2003674104a34d5b4911a034371b489f057 100644
+--- a/.claude/commands/runplan.md
++++ b/.claude/commands/runplan.md
+@@ -51,7 +51,7 @@ Work in order.
+ 2. Read `03_implementation_plan.md`. If the document status is not `approved`, stop and report.
+
+ 2.5. Check whether PR boundary design is needed.
+-   - Count `### フェーズ` headers in the plan. If there are 2 or more and no `### PR-` sections exist, stop and report: PR boundary design is missing (the plan predates `/mkplan` designing them). Ask the user to run `/mkplan2`, which opens a PR for the reviewer, before re-running `/runplan`. Do not invoke `/mkplan2` yourself.
++   - Count `### フェーズ` headers in the plan. If there are 2 or more and no `### PR-` sections exist, stop and report: PR boundary design is missing (the plan predates `/mkplan` designing them, or was written by hand). Ask the user to add PR boundaries by following `.claude/commands/_lib/pr-boundaries.md`, "Adding PR boundaries to an approved plan", in a session running the agent and model of the `task-documents` row of `_context.md`, "Command routing", and get the plan PR approved through `/runpr` before re-running `/runplan`. Do not add PR boundaries yourself.
+    - If PR markers already exist, skip this step and continue.
+
+ 3. Read `01_requirements.md`, `02_architecture.md` (both in the target task directory), and `docs/dev/conventions/test_organization.md`. Also read the task's process record from `origin/main` (after a `git fetch origin main`) by following `.claude/commands/_lib/simple-process.md`, "Reading the process record". Stop and report when the record is broken or the record and the documents disagree, as that section says.
+````
 
 Diff record (AC-15):
 
 - Compared paths: `docs/dev/guides/review_system.md`
+- Merge-base: `226aabc55243de223a1f6d3ae11190672bc2c153`
+- Compared commit: `607d52fca08a69d0371b18b8d9a4328fd84d6581`
+
+Path diff:
+
+````text
+diff --git a/docs/dev/guides/review_system.md b/docs/dev/guides/review_system.md
+index 24beba60c5cb48867ba9db585c29044a17df98ba..d8ad5add1b9c5095f6f08b1644abcaaf3de41947 100644
+--- a/docs/dev/guides/review_system.md
++++ b/docs/dev/guides/review_system.md
+@@ -44,7 +44,7 @@
+
+ ### 1.1. 文書の PR
+
+-文書のコマンド（`/mkreq`・`/mkarch`・`/mkplan`）は、人に未決の判断を問うてから文書を書き、セルフレビューと `japrose` を経て、共通の引き渡しに入る。`/mkplan2` は廃止の予定なので、図に含めない。共通の引き渡しでは、ブランチ全体のローカルの CLI レビューとクロスチェックの部分レビューが並行して走る。その後、チェックポイントと push の直前の 2 か所で、クロスチェックの記録を確かめる。クロスチェックが見ていないコミットがあれば、そのコミットをクロスチェックで見直す（見ていないコミットのクロスチェック）。
++文書のコマンド（`/mkreq`・`/mkarch`・`/mkplan`）は、人に未決の判断を問うてから文書を書き、セルフレビューと `japrose` を経て、共通の引き渡しに入る。承認済みの計画書に PR の境界を入れる経路（[pr-boundaries.md](../../../.claude/commands/_lib/pr-boundaries.md)）は共通の引き渡しを通らず、`/runpr` の作成の経路で PR を開く。共通の引き渡しでは、ブランチ全体のローカルの CLI レビューとクロスチェックの部分レビューが並行して走る。その後、チェックポイントと push の直前の 2 か所で、クロスチェックの記録を確かめる。クロスチェックが見ていないコミットがあれば、そのコミットをクロスチェックで見直す（見ていないコミットのクロスチェック）。
+
+ 一度で走り切れば、クロスチェックが見ていないコミットは残らない。ここでの「見た」は記録があることで、クロスチェックが走れずに「走らなかった」と記録した範囲も含む。その範囲は実際には見られないまま、PR の説明に「走らなかった」の行として載り、単独の `/crosscheck` で見直せる（2.6）。クロスチェックの記録を確かめる 3 つの判定は、記録を残さずに止まった範囲（引き継ぎなど）と、走らせ直す前にブランチに入ったコミット（人の手直し、前の実行の途中までのコミット、`main` の取り込みのマージコミット）を拾うためにある。
+
+@@ -513,14 +513,14 @@ flowchart TD
+     -   **Antigravity のハーネスの利用枠:** Gemini の利用枠と Claude の利用枠が別である。Claude の利用枠は、軽い側のクロスチェックと、利用者が Claude のモデルを選んだセッションが消費する。行ごとの書き分けは、2.7 の対応表で系統を引いて読む（Gemini の系統の行は Gemini の利用枠、Anthropic の系統の行は Claude の利用枠）。
+ -   **確かめ直し:** セルフレビュー・コードのレビュー・テストのレビュー・`japrose`・README の同期の翻訳のレビューは、Critical か Major の指摘を直した後、確かめ直しのレビューを走らせる（[review-subagent-pattern.md](../../../.claude/commands/_lib/review-subagent-pattern.md)）。確かめ直しは、セッションが `high` の役割のモデルだと確かめられるときは `standard` の役割で走り、そうでないときはセッションのモデルで走る。ただし、役割を決めて走るレビュー（`japrose` は `standard`）は、確かめ直しも同じ役割で走る。
+
+-### 2.2. 文書のコマンド（`/mkreq`・`/mkarch`・`/mkplan`・`/mkplan2`、簡易な進め方）
++### 2.2. 文書のコマンド（`/mkreq`・`/mkarch`・`/mkplan`、簡易な進め方）
+
+ | タイミング | 対象 | 実施者 | 観点 | 走る条件 | 系統 | 時点 | 消費する利用枠 |
+ |---|---|---|---|---|---|---|---|
+ | 要件定義書を書いてコミットした後（[mkreq.md](../../../.claude/commands/mkreq.md)） | 要件定義書と ADR の変更 | サブエージェント（単体） | 要件のチェックリスト（issue の網羅、AC の検証可能性、決定とその理由の記録、今の振る舞いの出典など） | 通常の進め方の `/mkreq` | セッションのモデル | PR 作成前 | ハーネスの利用枠（Antigravity では、セッションで選んだモデルの提供元の利用枠） |
+ | 設計書を書いてコミットした後（[mkarch.md](../../../.claude/commands/mkarch.md)） | 設計書と ADR の変更 | サブエージェント 2 体のパネル（設計者と SRE、並行） | 設計者: 構造、境界、再実装、用語、Mermaid、AC との対応。SRE: 故障の扱い、安全側の倒し方、競合、運用、移行 | 毎回 | セッションのモデル | PR 作成前 | ハーネスの利用枠（Antigravity では、セッションで選んだモデルの提供元の利用枠） |
+ | 計画書を書いてコミットした後（[mkplan.md](../../../.claude/commands/mkplan.md)） | 計画書と ADR の変更 | サブエージェント（既定は単体。危険が高いか大きい計画では、実装と検証に分けたパネル） | AC を実装と検証に漏れなく割り当てたか、再利用、テストの網羅、確かめの種類、一時スクリプトの釣り合い | 毎回 | セッションのモデル | PR 作成前 | ハーネスの利用枠（Antigravity では、セッションで選んだモデルの提供元の利用枠） |
+-| PR の境界を設計した後（[mkplan2.md](../../../.claude/commands/mkplan2.md)） | 計画書の PR の境界 | サブエージェント（単体） | PR の大きさ、独立したビルド、危険の切り分け、実装モデル要件の値とその理由 | `/mkplan` で計画のフェーズが 2 つ以上のとき、または `/mkplan2` | セッションのモデル | PR 作成前 | ハーネスの利用枠（Antigravity では、セッションで選んだモデルの提供元の利用枠） |
++| PR の境界を設計した後（[pr-boundaries.md](../../../.claude/commands/_lib/pr-boundaries.md)） | 計画書の PR の境界 | サブエージェント（単体） | PR の大きさ、独立したビルド、危険の切り分け、実装モデル要件の値とその理由 | `/mkplan` で計画のフェーズが 2 つ以上のとき、または承認済みの計画書に境界を入れるとき | セッションのモデル | PR 作成前 | ハーネスの利用枠（Antigravity では、セッションで選んだモデルの提供元の利用枠） |
+ | 3 文書を書いてコミットした後（[simple-process.md](../../../.claude/commands/_lib/simple-process.md)） | 3 文書と ADR の変更 | サブエージェント（単体） | 3 つのコマンドのチェックリストを合わせたもの（PR の印のある計画書には PR の境界のチェックリストも）と、文書どうしの食い違い | 簡易な進め方の `/mkreq` で、危険が高くないとき | セッションのモデル | PR 作成前 | ハーネスの利用枠（Antigravity では、セッションで選んだモデルの提供元の利用枠） |
+ | 3 文書を書いてコミットした後（[simple-process.md](../../../.claude/commands/_lib/simple-process.md)） | 3 文書のそれぞれ | 各コマンドのセルフレビューと同じ（設計書はパネル。PR の印のある計画書には PR の境界のレビューも） | 各コマンドのセルフレビューと同じ | 簡易な進め方の `/mkreq` で、危険が高いとき（`/mkplan` がパネルで見る計画か、除外の判断を人が上書きしたとき） | セッションのモデル | PR 作成前 | ハーネスの利用枠（Antigravity では、セッションで選んだモデルの提供元の利用枠） |
+ | セルフレビューの指摘を直した後（[japrose.md](../../../.claude/commands/japrose.md)） | 書いた文書と ADR の変更 | サブエージェント | 日本語の文章の質（`japrose.md` の観点）。技術的な中身は変えない | 毎回 | `standard`（Antigravity で起動できないときはセッションのモデル） | PR 作成前 | ハーネスの利用枠（Antigravity では Gemini の利用枠。Gemini を起動できずセッションのモデルで走るときは、そのモデルの提供元の利用枠） |
+@@ -544,7 +544,7 @@ flowchart TD
+ | タイミング | 対象 | 実施者 | 観点 | 走る条件 | 系統 | 時点 | 消費する利用枠 |
+ |---|---|---|---|---|---|---|---|
+ | セルフレビューと `japrose` の修正をコミットした後（[task-pr-handoff.md](../../../.claude/commands/_lib/task-pr-handoff.md)） | ブランチ全体 | CodeRabbit CLI | CodeRabbit の観点 | 文書のコマンドだけ（`/runplan` はフェーズグループごとに済ませている）。引き継ぎの後に走らせ直したときは走らない | CodeRabbit | PR 作成前 | CodeRabbit CLI の割り当て |
+-| 上のローカルの CLI レビューと並行（[cross-check-review.md](../../../.claude/commands/_lib/cross-check-review.md)） | ブランチのうち、4 つの基準に当たる箇所（文書のコマンドでは、前の文書・ADR・同じ PR のほかの文書との食い違い） | クロスチェックのワーカー | 4 つの基準 | 文書のコマンドだけで、クロスチェックが見ていないコミットがあるとき。`/mkreq`・`/mkarch` は重い側、`/mkplan`・`/mkplan2` は軽い側 | 重い側か軽い側 | PR 作成前 | ハーネスの利用枠（重い側は Claude Code の利用枠で、Antigravity からは引き継ぐ。軽い側は Antigravity では Claude の利用枠。OpenCode ではどちらもなし（役割が走らない）） |
++| 上のローカルの CLI レビューと並行（[cross-check-review.md](../../../.claude/commands/_lib/cross-check-review.md)） | ブランチのうち、4 つの基準に当たる箇所（文書のコマンドでは、前の文書・ADR・同じ PR のほかの文書との食い違い） | クロスチェックのワーカー | 4 つの基準 | 文書のコマンドだけで、クロスチェックが見ていないコミットがあるとき。`/mkreq`・`/mkarch` は重い側、`/mkplan` は軽い側 | 重い側か軽い側 | PR 作成前 | ハーネスの利用枠（重い側は Claude Code の利用枠で、Antigravity からは引き継ぐ。軽い側は Antigravity では Claude の利用枠。OpenCode ではどちらもなし（役割が走らない）） |
+ | チェックポイントと push の直前（[cross-check-review.md](../../../.claude/commands/_lib/cross-check-review.md)） | クロスチェックが見ていないコミット | クロスチェックのワーカー（単独の部分レビュー） | 4 つの基準 | クロスチェックが見ていないコミットがあるとき | PR の種類の側（重い側か軽い側） | PR 作成前 | ハーネスの利用枠（重い側は Claude Code の利用枠で、Antigravity からは引き継ぐ。軽い側は Antigravity では Claude の利用枠。OpenCode ではなし（役割が走らない）） |
+ | チェックポイントと push の直前（[cross-check-review.md](../../../.claude/commands/_lib/cross-check-review.md)） | 確かめていないマージコミット | 上位モデルのワーカー（merge check） | マージで入った食い違いや古い参照 | 記録は有効で、確かめていないマージコミットだけが残るとき | `high` | PR 作成前 | ハーネスの利用枠（Antigravity では Gemini の利用枠。OpenCode ではなし（役割が走らない）） |
+ | 見ていないコミットのクロスチェックが何かを直した後（[local-cli-review.md](../../../.claude/commands/_lib/local-cli-review.md)） | 見ていないコミットのクロスチェックの修正 | CodeRabbit CLI | CodeRabbit の観点 | 見ていないコミットのクロスチェックが修正のコミットを作ったとき | CodeRabbit | PR 作成前 | CodeRabbit CLI の割り当て |
+@@ -597,7 +597,7 @@ flowchart TD
+ -   **受け持つもの:** 作成コマンドが書いた文書（実装では、フェーズグループのコードとテスト）が、そのコマンドのチェックリストを満たすか。パネルのレビューは、2 人のレビュアーに受け持ちを分けて深く見る（設計書では設計者と SRE、計画書では実装と検証）。
+ -   **見ないもの:** 日本語の文章の質（`japrose`）。セッションと違う系統の目（ローカルの CLI レビュー）。
+ -   **補い合い:** 書いたセッションと同じ系統で走るので、同じ見落としをしやすい。CodeRabbit CLI は別の系統で、クロスチェックの部分レビューは別の役割と絞った範囲で、それを補う。Claude Code では、クロスチェックの部分レビューもセッションと同じ Anthropic の系統である。
+--   **正本:** [review-subagent-pattern.md](../../../.claude/commands/_lib/review-subagent-pattern.md)、各コマンドの定義（[mkreq.md](../../../.claude/commands/mkreq.md)・[mkarch.md](../../../.claude/commands/mkarch.md)・[mkplan.md](../../../.claude/commands/mkplan.md)・[mkplan2.md](../../../.claude/commands/mkplan2.md)・[runplan.md](../../../.claude/commands/runplan.md)）、簡易な進め方の [simple-process.md](../../../.claude/commands/_lib/simple-process.md)。
++-   **正本:** [review-subagent-pattern.md](../../../.claude/commands/_lib/review-subagent-pattern.md)、各コマンドの定義（[mkreq.md](../../../.claude/commands/mkreq.md)・[mkarch.md](../../../.claude/commands/mkarch.md)・[mkplan.md](../../../.claude/commands/mkplan.md)・[runplan.md](../../../.claude/commands/runplan.md)）、PR の境界のレビューの [pr-boundaries.md](../../../.claude/commands/_lib/pr-boundaries.md)、簡易な進め方の [simple-process.md](../../../.claude/commands/_lib/simple-process.md)。
+
+ ### 3.2. `japrose`
+
+@@ -683,7 +683,8 @@ flowchart TD
+
+ | 正本 | 何の正本か |
+ |---|---|
+-| [mkreq.md](../../../.claude/commands/mkreq.md)・[mkarch.md](../../../.claude/commands/mkarch.md)・[mkplan.md](../../../.claude/commands/mkplan.md)・[mkplan2.md](../../../.claude/commands/mkplan2.md) | 文書のコマンドのセルフレビューと PR の境界のレビュー |
++| [mkreq.md](../../../.claude/commands/mkreq.md)・[mkarch.md](../../../.claude/commands/mkarch.md)・[mkplan.md](../../../.claude/commands/mkplan.md) | 文書のコマンドのセルフレビュー |
++| [pr-boundaries.md](../../../.claude/commands/_lib/pr-boundaries.md) | PR の境界のレビュー |
+ | [simple-process.md](../../../.claude/commands/_lib/simple-process.md) | 簡易な進め方の 3 文書のレビュー |
+ | [runplan.md](../../../.claude/commands/runplan.md) | フェーズグループごとのレビュー、PR の前の手順 |
+ | [task-pr-handoff.md](../../../.claude/commands/_lib/task-pr-handoff.md) | 共通の引き渡し（Part B） |
+````
 
 Diff record (AC-17):
 
 - Compared paths: `internal/chief/reset.go`
+- Merge-base: `226aabc55243de223a1f6d3ae11190672bc2c153`
+- Compared commit: `607d52fca08a69d0371b18b8d9a4328fd84d6581`
+
+Path diff:
+
+````text
+diff --git a/internal/chief/reset.go b/internal/chief/reset.go
+index 4f0eaebdfbd9206ad33f87d71dfdc6406f3c526f..ec414930cdebb3158a9191ccf595f879bfd8d565 100644
+--- a/internal/chief/reset.go
++++ b/internal/chief/reset.go
+@@ -22,7 +22,7 @@ type maker struct {
+ // origin/main's documents give the task (the rules of the status table) is
+ // the command that created it; a task branch whose task origin/main does not
+ // have yet was opened by /mkreq. When no next command is decided (a PR of
+-// /mkplan2 or of /runpr, documents that cannot be read, a route that cannot
++// /runpr, documents that cannot be read, a route that cannot
+ // be read) there is no maker, so no pane is emptied.
+ func prMaker(f workspaceFacts) (maker, string) {
+ 	if f.Docs != nil && f.Docs.Dir == "" && !f.Task.IsZero() {
+````
+
+File list:
+
+````text
+.agents/skills/mkplan2/SKILL.md
+.claude/commands/_context.md
+.claude/commands/_lib/cross-check-review.md
+.claude/commands/_lib/pr-boundaries.md
+.claude/commands/_lib/simple-process.md
+.claude/commands/_lib/task-pr-handoff.md
+.claude/commands/crosscheck.md
+.claude/commands/mkplan.md
+.claude/commands/mkplan2.md
+.claude/commands/runplan.md
+.claude/commands/runpr.md
+CLAUDE.md
+cmd/chief/docs_test.go
+docs/dev/adr/0013-review-setup.md
+docs/dev/adr/0042-implementation-model-tiers.md
+docs/dev/adr/0050-fable-partial-review.md
+docs/dev/adr/0059-pr-boundary-design-in-plan-writing.md
+docs/dev/conventions/requirements_process.md
+docs/dev/guides/review_system.md
+docs/tasks/0150_retire_mkplan2/01_requirements.md
+docs/tasks/0150_retire_mkplan2/02_architecture.md
+docs/tasks/0150_retire_mkplan2/03_implementation_plan.md
+docs/tasks/0150_retire_mkplan2/_checks/mkplan2_refs.sh
+docs/tasks/0150_retire_mkplan2/_checks/moved_text.sh
+docs/translation_glossary.md
+internal/chief/reset.go
+````
 
 Diff record (AC-19):
 
 - Compared paths: `docs/dev/adr/0059-pr-boundary-design-in-plan-writing.md`
+- Merge-base: `226aabc55243de223a1f6d3ae11190672bc2c153`
+- Compared commit: `607d52fca08a69d0371b18b8d9a4328fd84d6581`
+
+Path diff:
+
+````text
+diff --git a/docs/dev/adr/0059-pr-boundary-design-in-plan-writing.md b/docs/dev/adr/0059-pr-boundary-design-in-plan-writing.md
+index 567c380c194d9dbe1df87aae1e5a5d42cb42374e..92992b96025c0438354575d7472e5c1be90fdcc0 100644
+--- a/docs/dev/adr/0059-pr-boundary-design-in-plan-writing.md
++++ b/docs/dev/adr/0059-pr-boundary-design-in-plan-writing.md
+@@ -22,9 +22,7 @@
+
+ PR の境界は、原則として計画書を書くとき（`/mkplan` と、簡易な進め方の `/mkreq`）に設計する。その手順は `.claude/commands/_lib/` の共有手順に置き、後から境界を入れる独立したコマンド `/mkplan2` は持たない。境界のない複数フェーズの計画書では、`/runplan` が止まり、共有手順の「承認済みの計画書に境界を入れる」節の経路を示す。
+
+--   **食い違い:** 今の `.claude/commands/mkplan2.md` と `.agents/skills/mkplan2/SKILL.md` は残っており、境界を設計する手順は `mkplan2.md` にある。`/runplan` は境界のない計画書で `/mkplan2` を案内する。共有手順とその「承認済みの計画書に境界を入れる」節は、まだない（共有手順のファイル名と、フェーズが 1 つのときの `PR 構成` の節の書き方の置き場所は、0150 の設計で決める）。決定に合わせるのは https://github.com/isseis/yt2column/issues/1284 である。
+-
+-仕様は [0150 要件定義書](../../tasks/0150_retire_mkplan2/01_requirements.md) の機能要件にある。実装の後は、手順そのものは共有手順に、値の読み方は [_context.md](../../../.claude/commands/_context.md) の「PR marker conventions」にある。
++仕様は [0150 要件定義書](../../tasks/0150_retire_mkplan2/01_requirements.md) の機能要件にある。手順そのものは共有手順 [_lib/pr-boundaries.md](../../../.claude/commands/_lib/pr-boundaries.md) に、値の読み方は [_context.md](../../../.claude/commands/_context.md) の「PR marker conventions」にある。
+
+ ### 1. 後から境界を入れるコマンドを廃止する（論点 1）
+
+````
 
 Diff record (AC-20):
 
 - Compared paths: `docs/dev/adr/0050-fable-partial-review.md`
+- Merge-base: `226aabc55243de223a1f6d3ae11190672bc2c153`
+- Compared commit: `607d52fca08a69d0371b18b8d9a4328fd84d6581`
+
+Path diff:
+
+````text
+diff --git a/docs/dev/adr/0050-fable-partial-review.md b/docs/dev/adr/0050-fable-partial-review.md
+index 5bc269c52480153bd070bf12be9d1128bf294105..ebdbde667c0fd059c0c994c3d63724b7bb0e0f3a 100644
+--- a/docs/dev/adr/0050-fable-partial-review.md
++++ b/docs/dev/adr/0050-fable-partial-review.md
+@@ -39,10 +39,9 @@ PR を開く前に、ハーネスごとに `_context.md` が定めるクロス
+
+ ### 1. PR を開く前に、1 つの PR につき 1 回行う（PR を作成した後は決定 8）
+
+--   **選んだもの：** タスクの PR を開くコマンド（`/mkreq`・`/mkarch`・`/mkplan`・`/runplan`）は、PR を開く前に、クロスチェックの部分レビューを行う。`/runplan` ではローカルの CLI レビューと並列に行う。タスク文書の PR（`/mkreq`・`/mkarch`・`/mkplan`。廃止まで残る `/mkplan2` を含む）ではローカルの CLI レビューを走らせないので（[ADR-0013](0013-review-setup.md) の決定 3）、部分レビューだけを行う。
++-   **選んだもの：** タスクの PR を開くコマンド（`/mkreq`・`/mkarch`・`/mkplan`・`/runplan`）は、PR を開く前に、クロスチェックの部分レビューを行う。`/runplan` ではローカルの CLI レビューと並列に行う。タスク文書の PR（`/mkreq`・`/mkarch`・`/mkplan`）ではローカルの CLI レビューを走らせないので（[ADR-0013](0013-review-setup.md) の決定 3）、部分レビューだけを行う。
+ -   **理由：** PR を開く前に直せば、人のレビューは直した後の PR から始まるためである。PR を開いたときの PR レビューはない（[ADR-0013](0013-review-setup.md)）。この理由は [0118 要件定義書](../../tasks/0118_codex_removal/01_requirements.md) で改めたもので、それまでは Codex の最初の PR レビューが修正を見ることを理由にしていた。
+ -   **回数：** `/runplan` でも phase group ごとではなく、PR につき 1 回とする。費用が phase group の数だけ増えるためである。
+--   **食い違い:** 今のコマンドの定義（`_lib/cross-check-review.md` の「The PR kind」の表、`/crosscheck` の引数、`_lib/task-pr-handoff.md`、`runpr.md`）と `CLAUDE.md` は、廃止を決めた `/mkplan2`（[ADR-0059](0059-pr-boundary-design-in-plan-writing.md)）を、まだ PR の種類の 1 つとして扱う。決定に合わせるのは https://github.com/isseis/yt2column/issues/1284 である。
+ -   **食い違い（タスク文書の PR）:** 今のコマンドの定義（`_lib/task-pr-handoff.md` の Part B step 1、`_lib/local-cli-review.md`、`_lib/cross-check-review.md`、`_lib/simple-process.md`）と `CLAUDE.md` は、タスク文書の PR でも部分レビューをローカルの CLI レビューと並列に走らせ、指摘をまとめてトリアージする。決定に合わせるのは https://github.com/isseis/yt2column/issues/1288 である。
+
+ ### 2. 見る箇所を 4 つの基準に絞る
+````
 
 Diff record (AC-21):
 
 - Compared paths: `docs/dev/adr/0042-implementation-model-tiers.md` `docs/dev/adr/0013-review-setup.md` `docs/dev/adr/0055-harness-independent-commands.md`
+- Merge-base: `226aabc55243de223a1f6d3ae11190672bc2c153`
+- Compared commit: `607d52fca08a69d0371b18b8d9a4328fd84d6581`
+
+Path diff:
+
+````text
+diff --git a/docs/dev/adr/0013-review-setup.md b/docs/dev/adr/0013-review-setup.md
+index 6b7c76f4d7be5c681e18fa593080803c8a3d55b6..711a1643f6e7611e76ee9dd14f06e391e67aed9c 100644
+--- a/docs/dev/adr/0013-review-setup.md
++++ b/docs/dev/adr/0013-review-setup.md
+@@ -116,7 +116,7 @@ PR レビューは CodeRabbit と Sourcery AI を手動で併用する。ロー
+ ### 3. ローカルの CLI レビューは PR を開く前に 1 回とし、PR を作成した後の変更はマージの前のクロスチェックで見て、その記録も「見た」に数える（論点 3・4）
+
+ -   **選んだもの：**
+-    -   **PR を開く前の 1 回:** ローカルの CLI レビューは、PR を開く前に 1 回だけ行う。タスク文書の PR（`/mkreq`・`/mkarch`・`/mkplan`・`/mkplan2`。3 文書の PR を含む）では走らせず、PR を開く前のクロスチェックの部分レビューの指摘だけをトリアージする。PR を作成した後の変更は、ほかの PR と同じくマージの前のクロスチェックが見る。`/runplan` では PR の前の最後のフェーズグループで PR の全コミットを、単独の変更では PR を作る前にブランチ全体を見る。試行は範囲ごとに 1 回で、rate limit で失敗しても待たず、呼び直さない。PR を作る前の確かめ、クロスチェックの修正の後、通常の進め方に戻した後、`/fixpr` のラウンドの後には、ローカルの CLI レビューを走らせない。
++    -   **PR を開く前の 1 回:** ローカルの CLI レビューは、PR を開く前に 1 回だけ行う。タスク文書の PR（`/mkreq`・`/mkarch`・`/mkplan`。3 文書の PR を含む）では走らせず、PR を開く前のクロスチェックの部分レビューの指摘だけをトリアージする。PR を作成した後の変更は、ほかの PR と同じくマージの前のクロスチェックが見る。`/runplan` では PR の前の最後のフェーズグループで PR の全コミットを、単独の変更では PR を作る前にブランチ全体を見る。試行は範囲ごとに 1 回で、rate limit で失敗しても待たず、呼び直さない。PR を作る前の確かめ、クロスチェックの修正の後、通常の進め方に戻した後、`/fixpr` のラウンドの後には、ローカルの CLI レビューを走らせない。
+     -   **マージの前のクロスチェック:** `/runpr` は、マージの質問の前に、エスカレーションの判定の範囲のうち「見た」と分からないコミットを、クロスチェックの部分レビューで見る（[ADR-0050](0050-fable-partial-review.md) の決定 8）。1 回の `/runpr` の実行につき多くても 1 回走らせる。このクロスチェックが修正したコミットは「見た」に数えない。`not run` になったとき（役割を起動できないハーネスを含む）は、止まらずに進み、次の `/runpr` で走らせ直す。
+     -   **「見た」の範囲:** エスカレーションの判定は、ローカルの CLI レビューの見た範囲に加え、クロスチェックの部分レビューの `run` の記録の範囲を「見た」とする。PR を開く前の記録とマージの前の記録を区別しない。`not run` の記録は、理由が `no-target`（基準に当たる箇所がなく、ワーカーも指摘しなかった）のものだけを数える。重い側の PR では重い側の記録だけを数え（役割が読めない `no-target` の記録は数えない）、PR の種類が分からないときは重い側とする。`/runpr` が書く記帳の行（承認の Document Status の行と変更履歴の承認の行、PR 番号の書き込み、計画書の PR の進み具合のチェックボックス。`Process` の行は含まない）だけのコミットは問わない。ローカルの CLI レビューが `not run` と記録した範囲も、クロスチェックの `run` の記録の範囲に入っていれば「見た」とする。
+     -   **`origin/main` の取り込み:** `origin/main` を取り込む merge commit のうち、tree が git の計算する merge の結果と同じもので、PR が参照する ADR・タスク文書・コマンドの定義を `main` の側で変えていないものは、「見たか」を問うコミットに数えない。手で衝突を解いたか変更を足したもの、PR が参照する文書を `main` の側で変えたもの、確かめられないもの（親が 2 つで第 2 親が `origin/main` にある形でないもの、git の計算が失敗したもの）は「見た」と分からないものとし、マージの前のクロスチェックが見る。見るのは、それぞれ merge の結果との違い、PR を開く前の merge check の `main-reference` と同じ箇所、PR の全体である。その後に書いた記録の範囲に入れば「見た」とする。取り込む前に書いた記録は、取り込んだ後も数える。
+@@ -336,7 +336,7 @@ PR レビューは CodeRabbit と Sourcery AI を手動で併用し、ローカ
+     -   補う仕組みは、[#1057](https://github.com/isseis/yt2column/issues/1057) の並走の結果を見てから、別のタスクで決める（[0118 要件定義書](../../tasks/0118_codex_removal/01_requirements.md)「要件定義の際に決めたこと（2026-11-20）」）。
+ -   CodeRabbit CLI が失敗した範囲は、実装したハーネスのモデルとは別系統の CLI レビューを一度も受けずにマージされうる。その範囲は PR の説明に示し、利用者は手動の PR レビューを選べる（同上）。その範囲がクロスチェックの部分レビューの `run` の記録の範囲に入っていれば、エスカレーションの判定は「見た」とする。クロスチェックは自分の 4 つの基準に当たる箇所だけを見るが、それでも PR レビューは勧めない（エスカレーションの基準 4 に当たる変更を除く。[0151 要件定義書](../../tasks/0151_local_cli_review_per_pr/01_requirements.md)「要件定義の際に決めたこと（2026-12-02）」）。
+ -   PR を開く前のローカルの CLI レビューの後にできるコミットと、PR を作成した後の変更は、別系統の CLI レビューを受けずにマージされうる。Claude Code では、それらを見るクロスチェックの部分レビューも、修正を書いたセッションと同じ Anthropic の系統である。修正が場合分けを取りこぼしたものは、クロスチェックの 4 つの基準に当たらないので、見落としうる。PR を開く前のローカルの CLI レビューの後にできるコミットは PR の説明の未レビュー一覧に、PR を作成した後の変更はマージの質問の要約に示し、利用者は手動の PR レビューを選べる。OpenCode で走る `/runpr` と、重い側の PR を Antigravity で走らせる `/runpr` では、マージの前のクロスチェックが `not run` になり、それらのコミットは見ていないまま残る（OpenCode ではエスカレーションの判定も走らないので、マージの質問は PR レビューを勧める。Antigravity ではエスカレーションの判定が走り、基準 1・2・3・5 に当たる変更では PR レビューを勧める）。git の自動の結果と同じ取り込みの merge commit のうち、PR が参照する文書を `main` の側で変えていないものは、どのレビューも見ない（[0151 要件定義書](../../tasks/0151_local_cli_review_per_pr/01_requirements.md)「要件定義の際に決めたこと（2026-12-02）」）。
+--   タスク文書の PR は、ハーネスと別の系統の CLI レビューを受けずにマージされうる。Claude Code では、PR を開く前とマージの前のクロスチェックの部分レビューも、文書を書いたセッションと同じ Anthropic の系統であり、4 つの基準に当たらない誤りや、CLI だけが見つける文書の Major は見落としうる。`/mkplan` と `/mkplan2` の PR では、クロスチェックは軽い側で、文書を書いたセッションと同じモデルになりうる。PR を開く前のクロスチェックが `not run`（理由が `no-target` のものを除く）になると、PR はセッション自身のレビュー（セルフレビューと `japrose`）だけで開かれる。`make doc-guard` の直しなどでタスク文書の PR に入ったコード（Go のテスト、コマンドの定義、`CLAUDE.md`）も、CLI は見ない。`/runpr` を OpenCode で走らせると、マージの前のクロスチェックも `not run` になる。クロスチェックの `run` の記録が範囲を覆えば、エスカレーションの判定は基準 4 に当たる変更を除いて PR レビューを勧めず、利用者がマージの質問で手動の PR レビューを選ぶ（[0151 要件定義書](../../tasks/0151_local_cli_review_per_pr/01_requirements.md)「要件定義の際に決めたこと（2026-12-03）」）。
++-   タスク文書の PR は、ハーネスと別の系統の CLI レビューを受けずにマージされうる。Claude Code では、PR を開く前とマージの前のクロスチェックの部分レビューも、文書を書いたセッションと同じ Anthropic の系統であり、4 つの基準に当たらない誤りや、CLI だけが見つける文書の Major は見落としうる。`/mkplan` の PR では、クロスチェックは軽い側で、文書を書いたセッションと同じモデルになりうる。PR を開く前のクロスチェックが `not run`（理由が `no-target` のものを除く）になると、PR はセッション自身のレビュー（セルフレビューと `japrose`）だけで開かれる。`make doc-guard` の直しなどでタスク文書の PR に入ったコード（Go のテスト、コマンドの定義、`CLAUDE.md`）も、CLI は見ない。`/runpr` を OpenCode で走らせると、マージの前のクロスチェックも `not run` になる。クロスチェックの `run` の記録が範囲を覆えば、エスカレーションの判定は基準 4 に当たる変更を除いて PR レビューを勧めず、利用者がマージの質問で手動の PR レビューを選ぶ（[0151 要件定義書](../../tasks/0151_local_cli_review_per_pr/01_requirements.md)「要件定義の際に決めたこと（2026-12-03）」）。
+ -   見たかどうかは、ローカルの CLI レビューかクロスチェックの部分レビューがその範囲をレビューしたかどうかだけで決める。次の 2 つの危険は、どちらも受け入れる（[0098 設計書](../../tasks/0098_fable_partial_review/02_architecture.md) 1.2 の決定 14、5.2）。
+     -   `unclear`（要確認）や `deferred`（先送り）の指摘が残っていても、ほかの基準にだけ当たる変更では PR レビューを推奨しないことがある。
+     -   見た範囲の記録の行（クロスチェックの `run` の記録を含む）はレビューを受ける側のセッションが書くので、レビューしていない範囲を形の正しい行で書けば、推奨されずに済んでしまう。
+diff --git a/docs/dev/adr/0042-implementation-model-tiers.md b/docs/dev/adr/0042-implementation-model-tiers.md
+index 130097d8bde851f8e3b60624fbfe2a99d6b1bcdd..d0b13b8934a442d6538fe8fa39d720869df2780f 100644
+--- a/docs/dev/adr/0042-implementation-model-tiers.md
++++ b/docs/dev/adr/0042-implementation-model-tiers.md
+@@ -25,7 +25,7 @@ PR を開いたときの PR レビューはなく、PR レビューは利用者
+
+ 実装モデル要件の値をモデル固有名から役割名（`high`・`standard+high-review`・`low`）へ改め、ハーネスごとの実モデルとの対応を `_context.md` に集約し、上位モデルで実装した記録がない commit を含む `high`・`standard+high-review` の PR では開く前にハーネスの `high` 役割モデルで上位モデルのレビューを行う。PR を開いた後のレビューの指摘の直しも、実装モデル要件の区分に合わせたモデルで行い、直しには上位モデルのレビューをかけない。上位モデルのレビューの直しは、PR を開く前のローカルの CLI レビューにかけず、マージの前のクロスチェックの部分レビューが見る。
+
+-仕様は [0081 要件定義書](../../tasks/0081_implementation_model_choice/01_requirements.md)、[0081 設計書](../../tasks/0081_implementation_model_choice/02_architecture.md)、[0120 要件定義書](../../tasks/0120_harness_independent_commands/01_requirements.md) の F-003・F-004・F-008、[0143 要件定義書](../../tasks/0143_fixpr_routing/01_requirements.md) の F-001・F-005・F-006、および値・読み替え・ハーネス別のモデル対応表を定める [_context.md](../../../.claude/commands/_context.md) が持つ。手順はコマンドの定義（`mkplan2.md`・`mkplan.md`・`runplan.md`・`runpr.md`・`weakreview.md`・`fixpr.md`）と `.claude/commands/_lib/` の上位モデルのレビューの共有手順（[_lib/high-review.md](../../../.claude/commands/_lib/high-review.md)）およびハーネスのアダプタ（[ADR-0055](0055-harness-independent-commands.md)）が持つ。
++仕様は [0081 要件定義書](../../tasks/0081_implementation_model_choice/01_requirements.md)、[0081 設計書](../../tasks/0081_implementation_model_choice/02_architecture.md)、[0120 要件定義書](../../tasks/0120_harness_independent_commands/01_requirements.md) の F-003・F-004・F-008、[0143 要件定義書](../../tasks/0143_fixpr_routing/01_requirements.md) の F-001・F-005・F-006、および値・読み替え・ハーネス別のモデル対応表を定める [_context.md](../../../.claude/commands/_context.md) が持つ。手順はコマンドの定義（`mkplan.md`・`runplan.md`・`runpr.md`・`weakreview.md`・`fixpr.md`）と `.claude/commands/_lib/` の共有手順（[_lib/pr-boundaries.md](../../../.claude/commands/_lib/pr-boundaries.md)・[_lib/high-review.md](../../../.claude/commands/_lib/high-review.md)）およびハーネスのアダプタ（[ADR-0055](0055-harness-independent-commands.md)）が持つ。
+
+ ### 1. 実装モデル要件の値と読み替え
+
+````
 
 ## 8. 成功基準 (Success Criteria)
 
