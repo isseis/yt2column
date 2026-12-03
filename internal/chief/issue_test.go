@@ -387,16 +387,23 @@ func TestRecorderRejectsOtherGitAndHerdrWrites(t *testing.T) {
 // constant itself, so only this test can see a changed constant.
 func TestIssueQueryIsAQuery(t *testing.T) {
 	t.Parallel()
-	if !strings.HasPrefix(issueQuery, "query(") {
-		t.Errorf("the operation is not a query: %.20s", issueQuery)
+	checkOneQuery(t, issueQuery)
+}
+
+// checkOneQuery fails the test unless query is one query operation with no
+// mutation or subscription in it.
+func checkOneQuery(t *testing.T, query string) {
+	t.Helper()
+	if !strings.HasPrefix(query, "query(") {
+		t.Errorf("the operation is not a query: %.20s", query)
 	}
-	lower := strings.ToLower(issueQuery)
+	lower := strings.ToLower(query)
 	for _, word := range []string{"mutation", "subscription"} {
 		if strings.Contains(lower, word) {
 			t.Errorf("the question mentions %s", word)
 		}
 	}
-	if strings.Count(issueQuery, "query(") != 1 {
+	if strings.Count(query, "query(") != 1 {
 		t.Error("the document holds more than one operation")
 	}
 }
