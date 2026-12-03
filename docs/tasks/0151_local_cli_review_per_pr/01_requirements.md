@@ -4,12 +4,12 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-12-02 |
-| Review date | - |
-| Reviewer | - |
-| Comments | 決定の変更で draft に戻した：タスク文書の PR ではローカルの CLI レビューを走らせないことにした |
+| Review date | 2026-12-03 |
+| Reviewer | isseis |
+| Comments | - |
 
 ## 1. 概要 (Overview)
 
@@ -448,4 +448,5 @@ ADR、ガイド、共通の手順の一覧、`CLAUDE.md`、翻訳の用語集を
 ## 変更履歴
 
 - 2026-12-03 承認（isseis、#1294）
-- 2026-12-03 draft への戻し：タスク文書の PR ではローカルの CLI レビューを走らせないことにした（#未記入）
+- 2026-12-03 draft への戻し：タスク文書の PR ではローカルの CLI レビューを走らせないことにした（#1312）
+- 2026-12-03 承認（isseis、#1312）
