@@ -63,7 +63,7 @@
 5.  **パートを求める順序:** 作業ツリーの最上位を `git rev-parse --show-toplevel` で求めた後、git ディレクトリの場所と `info` のファイルを、ファイルだけから読む。次に、設定・hooks を読み、最後に `status` などの、`info` のファイルや設定を読んで動く git を走らせる（3.2.4）。出力の順序は、求める順序と関係なく、AC-01 の順序である。
     -   **理由:** `info` の場所に FIFO が置かれても、git が待つ前に失敗できるようにするためである（AC-12）。`rev-parse --show-toplevel` は `info` のファイルを開かない（1.4）。
     -   **ADR:** なし。
-6.  **`index` のパートは、`TMPDIR` に作る一時ディレクトリで求める（申し送り H-02。人に尋ねて決めた）:** 状態チェックのサブコマンドは、呼び出し元の `TMPDIR` に、権限 0700 の一時ディレクトリを作る。そこにインデックスのファイルを写し、その写しを `GIT_INDEX_FILE` で指して `git write-tree` を走らせる（hook を止める `-c` は決定 4）。一時ディレクトリは、サブコマンドが自分で終わるときは、どの終わり方でも消す（シグナルで止められたときは残りうる。5.2）。これを `decide` の「ファイルを書かない」約束（`internal/decide/decide.go:9`）の唯一の例外とする。なお、`write-tree` はオブジェクトの格納場所にオブジェクトを足すが、これは AC-18 が許す。
+6.  **`index` のパートは、`TMPDIR` に作る一時ディレクトリで求める（申し送り H-02。人に尋ねて決めた）:** 状態チェックのサブコマンドは、呼び出し元の `TMPDIR` に、権限 0700 の一時ディレクトリを作る。そこにインデックスのファイルを写し、その写しを `GIT_INDEX_FILE` で指して `git write-tree` を走らせる（hook を止める `-c` は決定 4）。一時ディレクトリは、サブコマンドが自分で終わるときは、どの終わり方でも消す（シグナルで止められたときと、返らない読み込みを待つのをあきらめたときは残りうる。5.2）。これを `decide` の「ファイルを書かない」約束（`internal/decide/decide.go:9`）の唯一の例外とする。なお、`write-tree` はオブジェクトの格納場所にオブジェクトを足すが、これは AC-18 が許す。
     -   **理由:** `git write-tree` は、`GIT_OPTIONAL_LOCKS=0` でも、cache-tree を足してインデックスを書き直す（1.4）。インデックスをそのまま渡すと、作業ツリーの git ディレクトリを書き換え、AC-18 に反する。写しを使えば、シェル版と同じく、インデックスのエントリとキャッシュされたツリーの両方を、インデックスを書かずに記録できる。
     -   **採らなかった案:** インデックスのファイルを Go で解析し、エントリとキャッシュされたツリーを読む案（形式 v2〜v4・split index・sparse index への対応が要り、コードが大きい）。`write-tree` をやめて `ls-files -s` だけを記録する案（キャッシュされたツリーの偽装を見落とし、パートの意味が変わる。要件書 2.3 節に反する）。
     -   **ADR:** [ADR-0014](../../dev/adr/0014-deterministic-checks-in-go.md) の決定 1 を更新する。`decide` の「ファイルを書かない」約束は `decide-tool.md` と `decide.go` にあり、以後のサブコマンドも縛るためである。
@@ -79,11 +79,11 @@
     -   **書き方の注意:** フィルタを起動しないとは書かない。比較で止まる範囲と、見つけられない範囲（受け入れる危険）を分けて書く。
 9.  **時間と出力の上限（AC-22・要件書 4.2 節）:** 状態チェックのサブコマンドは、全体に 5 分の期限を持つ。git の呼び出しは、その期限を持つ `context.Context` で、プロセスグループの先頭として走らせ（`cmdrunner.Options` の `ProcessGroup`・`WaitDelay`）、期限で止めるときは、git が起動した子のプロセスも止める。解釈せずにハッシュをとる git の出力も含め、git の呼び出し 1 回の標準出力の上限を 64 MiB とし、超えたら失敗する。ファイルの数と大きさには上限を設けない（要件書 4.2 節）。
     -   **理由:** このリポジトリの worktree では、`git ls-files` が 1,950 項目、無視されたファイルの一覧が 4,759 項目で（1.4）、どちらも 1 MiB に届かない。64 MiB は、その 60 倍以上の余裕を持つ。期限の 5 分は、`fixprguard` の git の上限（`gitTimeout` の 2 分、`internal/fixprguard/gitstate.go:28`）の倍より長く、ワーカーの上限（30 分）より十分短い。
-    -   **`decide` を起動する前の、起動スクリプトの待ち:** 起動スクリプトは、`decide` を起動する前に自分の git（`rev-parse`・`cat-file`）を走らせ、それらには期限がない。`.git/config` が FIFO に置き換えられると、そこで待つ（1.4）。そのため、手順は状態チェックの呼び出しを、ハーネスのコマンドの時間の上限を 10 分にして走らせ、時間切れを失敗と同じに扱う（3.5.1）。Claude Code は、上限を過ぎたコマンドを止めずにバックグラウンドに移すので、手順はそのコマンドを `TaskStop` で止めてから止まる。起動スクリプトは変えない（要件書 2.3 節）。
+    -   **`decide` を起動する前の、起動スクリプトの待ち:** 起動スクリプトは、`decide` を起動する前に自分の git（`rev-parse`・`cat-file`）を走らせ、それらには期限がない。`.git/config` が FIFO に置き換えられると、そこで待つ（1.4）。手順が起動スクリプトを取り出す `git rev-parse`・`git show` も同じく待つ。そのため、手順は状態チェックの呼び出しの各行を、ハーネスのコマンドの時間の上限を 10 分にして走らせ、時間切れを失敗と同じに扱う（3.5.1）。Claude Code は、上限を過ぎたコマンドを止めずにバックグラウンドに移すので、手順はそのコマンドをハーネスの停止の操作（Claude Code では `TaskStop`）で止めてから止まる（`mergemain.md` の step 7 の `make ext-install` と同じ扱い）。起動スクリプトは変えない（要件書 2.3 節）。
     -   **ADR:** なし。
 10. **止まったまま返らない読み込みの扱い:** パートを求める処理は、別の goroutine で走らせる。サブコマンドは、期限に少しの猶予を足した時間だけ待ち、終わらなければ失敗として終わる。そのとき、処理していたパートの名前を示す。この形は、`fixprguard` の `collectTargetsWith`（`internal/fixprguard/ignored.go:273`）と同じである。一時ディレクトリは、処理の goroutine が返るときに消す。待つのをあきらめたときは、サブコマンドも消すことを試みる。読み込みが返らないまま残った一時ディレクトリは、5.2 の受け入れる危険とする。
     -   **理由:** ネットワークのファイルシステムを指す symlink などでは、ファイルの読み込みを取り消せないので、`context.Context` の期限だけでは返らないことがあるためである。
-    -   **ADR:** なし。
+    -   **ADR:** 残った一時ディレクトリは、ADR-0014 の決定 1 の例外の文と、ADR-0050 の決定 6 の受け入れる危険に含める。
 11. **手順の呼び出しの形（AC-32）:** 状態チェックの呼び出しは、`_lib/decide-tool.md` に、ほかのサブコマンドの呼び出しとは別の形として書く。ワーカーを起動する前の呼び出しだけが `refs/remotes/origin/main` を解決し、そのコミット ID を固定したコミットとして、基準のハッシュと一緒にセッションの文脈に持つ。以後の呼び出しは、毎回、固定したコミットから起動スクリプトを新しいスクラッチパッドのファイルに取り出し直して走らせる。実行の識別子は、そのコマンドの実行のもの（ほかの `decide` の呼び出しと同じ）を使う（3.5.1）。
     -   **理由:** 起動の前と後で同じツールの出力を比べるためである。実行の識別子を同じにすると、同じ実行の前の `decide` の呼び出しのビルドキャッシュを使える（1.4 の実測）。
     -   **引き換えにするもの:** その実行のビルドキャッシュのディレクトリは、ワーカーが動いている間も存在し、場所が分かる。ワーカーがそれを狙って書き換えやすくなる。ただし、新しいディレクトリを使っても、同じユーザーが書き換えうる `PATH` の Go が残るので、穴は閉じない。ADR-0050 の決定 6 の受け入れる危険（道具の改ざん）に含まれる。
@@ -369,8 +369,9 @@ func InfoFiles() []InfoFile
 
 // Path is where git rev-parse --git-path puts the file, with no GIT_*
 // variable set: info/sparse-checkout in the per-worktree directory, the
-// others in the common one.
-func (d Dirs) Path(f InfoFile) string
+// others in the common one. It fails on the zero Dirs and on an InfoFile
+// that InfoFiles does not list.
+func (d Dirs) Path(f InfoFile) (string, error)
 
 // LocationsDigest records where the git directories are and the type of the
 // repository and worktree configuration files, with WriteEntryType.
@@ -485,12 +486,12 @@ func OpenRegular(name string, follow bool) (*os.File, error)
     -   権限のビットを記録する（`info`。hooks は `digestEntry` がすでに記録していた。`:363`）。
     -   symlink のたどった先の権限のビットを記録する。
     -   向き先のない symlink の印が、`dangling` から `unresolved` に変わる。
-    -   symlink の先のループと、途中がディレクトリでない symlink は、今は読み込みの失敗で止まる。これからは `unresolved` として記録する（AC-13）。
+    -   symlink の先のループと、途中がディレクトリでない symlink は、今は読み込みの失敗で止まる。これからは `unresolved` として記録する（AC-13）。ただし、`info` の `exclude`・`attributes`・`grafts` がループした symlink のときは、git が `status` や無視されたファイルの一覧で「unable to access」の警告を標準エラーに出す（git 2.50.1 で確かめた）。状態チェックは `status` のパートの `stderr` の失敗で止まり、`fixprguard` も無視されたファイルの一覧の失敗で止まる。止まる側に倒れるので、git より先に見つけて失敗にする仕組みは足さない。
     -   パスの途中がディレクトリでないとき（`ENOTDIR`）は、今は失敗で止まる。これからは `absent` として記録する（AC-09）。
 
 #### 3.1.4. hooks の記録（AC-27）
 
-hooks のディレクトリが存在しなければ `absent` を記録する。symlink なら、向き先を記録してからたどる。たどった先が存在しなければ、そこで終える。ディレクトリの中は、`DirDigest` が `filepath.WalkDir` で、symlink をたどらずにたどり、各エントリについて、ディレクトリからの相対パスと `WriteEntry` の欄を書き込む。これは今の `hooksDigest` と同じ形で、エントリの記録だけが 3.1.3 になる。状態チェックの `ops` も、同じ `DirDigest` を、根の symlink をたどらずに使う。
+根（hooks のディレクトリ）も、3.1.3 の規則で記録する。存在しないか、途中がディレクトリでなければ（`ENOENT`・`ENOTDIR`）、`absent` を記録して終える。symlink なら、向き先を記録してからたどり、たどった先が存在しない・ループ・途中がディレクトリでない（`ENOENT`・`ELOOP`・`ENOTDIR`）なら、`unresolved` を記録して終える。権限がないなどのほかの失敗は `ErrRead` にする（AC-09・AC-13）。ディレクトリの中は、`DirDigest` が `filepath.WalkDir` で、symlink をたどらずにたどり、各エントリについて、ディレクトリからの相対パスと `WriteEntry` の欄を書き込む。これは今の `hooksDigest` と同じ形で、根とエントリの記録が 3.1.3 になる。今の `hooksDigest` は、根の `ENOENT` だけを `absent` にし、根の `ENOTDIR` とたどった先の `ELOOP`・`ENOTDIR` で失敗する（`internal/fixprguard/gitstate.go:317`〜`:337`）。状態チェックの `ops` も、同じ `DirDigest` を、根の symlink をたどらずに使う。
 
 #### 3.1.5. 監視の一覧（AC-26）
 
@@ -525,7 +526,7 @@ hooks のディレクトリが存在しなければ `absent` を記録する。s
 | `index` | `git ls-files -s -z` の出力と、写しへの `git write-tree` の出力（どちらもハッシュをとる出力。3.2.5） | なし |
 | `status` | `git status --porcelain=v1 -z --untracked-files=all --ignore-submodules=none` の出力（ハッシュをとる出力） | なし |
 | `head` | `git rev-parse --verify HEAD^{commit}` の ID、`git symbolic-ref -q HEAD` の ref の名前（なければ空）、その ref の `git rev-parse --verify` の ID | なし |
-| `flags` | `git ls-files -v -z` の項目のうち、印が `S` か小文字のもののパスについて、パスと作業ツリーのそのパスのエントリの記録を、一覧の順に | 権限のビットと種類が加わる。存在しないパスを `absent` と記録する（AC-08） |
+| `flags` | `git ls-files -v -z` の項目のうち、印が `S` か小文字のものについて、印の文字、パス、作業ツリーのそのパスのエントリの記録を、一覧の順に | 権限のビットと種類が加わる。存在しないパスを `absent` と記録する（AC-08）。印の文字を記録する。シェル版は印を捨てていたので、skip-worktree（`S`）を assume-unchanged（`h`）に付け替えても変わらなかった。2 つは `git checkout -- <path>` で手元の変更を守るかどうかが違う |
 | `watched` | 3.2.6 のエントリの集まりについて、パスとエントリの記録を、パスのバイト順に | 3.2.6 のとおり |
 | `settings` | `.claude/settings.local.json` のエントリの記録 | `ls -ld` の出力をやめ、エントリの記録にする |
 
@@ -560,7 +561,7 @@ hooks のディレクトリが存在しなければ `absent` を記録する。s
 5.  `config` を記録する（`LocationsDigest`、`symbolic-ref`、`config --list -z`）。
 6.  `hooks` を記録する（`rev-parse --git-path hooks` と `HooksDigest`）。
 7.  `replace`・`ops`・`head` を記録する。
-8.  `index`・`flags`・`status`・`watched`・`settings` を記録する。`index` の写しの一時ディレクトリは、ここで作り、出口で消す（3.2.5）。
+8.  `index`・`flags`・`status`・`watched`・`settings` を記録する。最初に一時ディレクトリを作ってインデックスのファイルを写し（3.2.5）、その後でインデックスを読む git を走らせる。インデックスが FIFO などなら、git が待つ前に失敗にするためである。一時ディレクトリは出口で消す。
 9.  11 のパートがそろったら、AC-01 の順に出力する。
 
 `info` を記録した後、`status` を走らせる前に、ワーカーが残したプロセスが `info` の場所を FIFO に置き換えると、`status` が待つ。そのときは、決定 9・10 の期限で失敗する（AC-22）。
@@ -568,17 +569,17 @@ hooks のディレクトリが存在しなければ `absent` を記録する。s
 #### 3.2.5. `index` のパートの写し（決定 6、AC-02・AC-18）
 
 -   **一時ディレクトリ:** `Invocation.TmpDir`（空なら `/tmp`。起動スクリプトの `${TMPDIR:-/tmp}` と同じで、`os.Environ` は読まない）に、`os.MkdirTemp` で権限 0700 の一時ディレクトリを作る。出口では、成功でも失敗でも消す。
--   **写し:** worktree ごとの git ディレクトリの `index` を、`OpenRegular` で開いて、一時ディレクトリの `index` に写す。インデックスのファイルが存在しなければ写さない。git は、そのときを空のインデックスとして扱う。
+-   **写し:** worktree ごとの git ディレクトリの `index` を、`OpenRegular(<index>, false)` で開いて、一時ディレクトリの `index` に写す。symlink と通常のファイルでないものは、`not-regular` の読み込みの失敗にする。インデックスのファイルが存在しない（`ENOENT`）ときだけ写さない。git は、そのときを空のインデックスとして扱う。
 -   **`write-tree`:** `GIT_INDEX_FILE` に写しを指し、`-c core.splitIndex=false` と、一時ディレクトリの中の空のディレクトリを指す `-c core.hooksPath` を付けて `git write-tree` を走らせる（決定 4）。`core.splitIndex=false` は、split index を使うリポジトリでも、git が写しを 1 つのファイルとして書き、git ディレクトリに `sharedindex.*` を作らないようにするためである。git は、そのとき既存の `sharedindex.*` の更新時刻を変える（1.4）。`git status` なども同じく変えるもので、ファイルの一覧と中身は変わらないので、AC-18 は満たす。AC-18 のテストは、ファイルの一覧と中身を比べ、更新時刻は比べない（7.2）。
 -   **AC-02:** `ls-files -s` と `write-tree` の出力は、インデックスのファイルの stat の情報に左右されない。`git status` がインデックスを書き直しても、エントリとツリーが同じなら `index` のパートは変わらない。
 -   **マージの衝突:** インデックスに衝突中のエントリがあると、`write-tree` は失敗する。そのときは状態チェックも失敗する。シェル版も同じである。手順は、作業ツリーに変更がないときに起動の前の状態をとるので（`_lib/local-cli-review.md` の step 1）、衝突中のエントリが現れたなら、それ自体がワーカーによる変化である。
 
 #### 3.2.6. `watched` のエントリの集まり（F-001、AC-07・AC-07a・AC-07b・AC-26）
 
-`watched` は、次の 3 つで集めたパスの和集合を、パスのバイト順に記録する。同じパスは 1 回だけ記録する。
+`watched` は、次の 3 つで集めたパスの和集合を、パスのバイト順に記録する。同じパスは 1 回だけ記録する。`SettingsLocalPath` とバイトで一致するパスは、どの集め方で見つけても記録しない（`settings` が記録する。AC-26 の 2 つ目）。
 
 1.  **無視されたファイルの一覧の、ファイルの項目:** `IsWatched` が当たり、`SettingsLocalPath` とバイトで一致しないもの（AC-26 の 2 つ目）。`.claude/settings.local.json` は `settings` が記録する。
-2.  **入れ子のリポジトリの中:** 一覧の、末尾が `/` の項目ごとに、その中を `filepath.WalkDir` で、symlink をたどらずにたどる。名前が `.git` と case folding で一致するエントリは、そのエントリが `IsWatched` に当たれば記録するが、中へは入らない。そのほかのエントリは、`IsWatched` に当たれば記録する。`.claude/worktrees/` の下の項目（`.claude` と `worktrees` を case folding で比べる）は中をたどらず、項目自体と、その直下の `.git` のエントリだけを記録する（AC-07a）。
+2.  **入れ子のリポジトリの中:** 一覧の、末尾が `/` の項目ごとに、その中を `filepath.WalkDir` で、symlink をたどらずにたどる。名前が `.git` と case folding で一致するエントリは、そのエントリが `IsWatched` に当たれば記録するが、中へは入らない。そのほかのエントリは、`IsWatched` に当たれば記録する。`.claude/worktrees/` の下の項目（`.claude` と `worktrees` を case folding で比べる）は中をたどらず、項目自体と、その直下で名前が `.git` と case folding で一致するエントリ（`os.ReadDir` で探す）だけを記録する（AC-07a）。
 3.  **`.claude/` と `.agents/` の下の `.git`:** 作業ツリーの最上位の `WatchTopDirs` の 2 つがディレクトリなら、その中を symlink をたどらずにたどる。名前が `.git` と case folding で一致するエントリを記録し、その中へは入らない。上の項目 2 でたどった入れ子のリポジトリの中と、`.claude/worktrees/` の下の入れ子のリポジトリの中は、たどらない。git は、名前が `.git` のディレクトリの中を一覧に出さないので、ここで見つける（AC-07）。最上位の `.claude` や `.agents` が symlink なら、ここではたどらない。無視されていれば上の項目 1 として記録され、ディレクトリを指すなら失敗する。無視されていなければ `status` のパートに現れる。
 
 -   **ディレクトリを指す symlink:** 集めたパスのエントリの記録で、symlink がディレクトリを指していたら（`Entry.IsLink` で `Entry.Resolved` が `KindDirectory`）、読み込みの失敗として終える（AC-07b）。`fixprguard` の `errIgnoredLinkToDir`（`internal/fixprguard/ignored.go:221`）と同じ規則で、実装は別々である（エントリの記録の仕方が違うため）。
@@ -589,9 +590,9 @@ hooks のディレクトリが存在しなければ `absent` を記録する。s
 
 -   **共有に移す:** 3.1.1 の表の関数を、共有のパッケージの呼び出しに置き換える。`CheckState`（`internal/fixprguard/gitstate.go:583`）と `Baseline`（`:773`）の順序は変えない。`info` の場所は `Dirs.Path` で求めるので、git を起動しない（AC-25）。
 -   **基準値の版:** `baselineVersion`（`:32`）を `v4` にする。欄の数と形は変えない。`ParseBaseline` は、`v3` の基準値を形の違う入力として拒む（AC-29）。
--   **AC-29 の文との関係:** AC-29 は、エントリの記録に加わるのを `info` の権限のビットと symlink が指すものの権限のビットとする。3.1.3 の 5 つの違いのうち、ループした symlink と途中がディレクトリでないパスは、今は `fixprguard` を失敗で止め、これからは記録して通す。これは AC-29 の文を超える。要件書の AC-12・AC-13 が求める記録の仕方に揃えるためで、扱いは本書の PR のレビューで決める。
+-   **AC-29 の文との関係:** AC-29 は、エントリの記録に加わるのを `info` の権限のビットと symlink が指すものの権限のビットとする。3.1.3 の 5 つの違いのうち、ループした symlink と途中がディレクトリでないパスは、今は `fixprguard` を失敗で止め、これからは記録して通す（`info` の 3 つのファイルのループは、git の警告で今と同じく止まる。3.1.3）。これは AC-29 の文を超える。要件書の AC-12・AC-13 が求める記録の仕方に揃えるためで、扱いは本書の PR のレビューで決める。
 -   **観測できる差分:** `info` の比べる範囲（5 つのファイル）と、`info`・hooks のエントリの記録（3.1.3 の「今の `fixprguard` との違い」の 5 つ）と、基準値の版だけである。`config` の設定ファイルの種類の記録は、`WriteEntryType` が今のまま行う。`info` の場所に FIFO などがあっても、`fixprguard` は今と同じく種類を記録し、失敗にしない。引数・出力の形・終了コード・止まったときの規則の名前は変えないので、プロトコル番号は上げない（要件書 2.3 節）。
--   **ガイド:** `docs/dev/guides/fixprguard_guide.md` の 5 章（`begin` などの比べる範囲の説明）、7.1 節（保証の表と監視の一覧）、8 章（止まったときの対処）の `info` と hooks の記述を、5 つのファイルとエントリの記録に合わせる。3 章・4 章のコマンドの例の `v3....` を `v4....` にする。基準値の版が変わるので、利用者が `fixprguard` を `main` から入れ直す必要があることを、ガイドと PR-1 の説明に目立つように書く（プロトコル番号を上げないので、ツールの側は入れ直しを求めない）。
+-   **ガイド:** `docs/dev/guides/fixprguard_guide.md` の 5 章（`begin` などの比べる範囲の説明）、7.1 節（保証の表と監視の一覧）、8 章（止まったときの対処）の `info` と hooks の記述を、5 つのファイルとエントリの記録に合わせる。5 章・8 章のコマンドの例の `v3....` を `v4....` にする。基準値の版が変わるので、利用者が `fixprguard` を `main` から入れ直す必要があることを、ガイドと PR-1 の説明に目立つように書く（プロトコル番号を上げないので、ツールの側は入れ直しを求めない）。
 -   **ガードのテスト:** `cmd/fixprguard/docs_test.go` が監視の一覧の表と照合する相手を、`gitstate.WatchListPatterns` にする。`cmd/fixprguard/main_test.go` の基準値の例を `v4` にする。
 
 ### 3.4. 起動スクリプト（要件書 5 章）
@@ -607,7 +608,7 @@ hooks のディレクトリが存在しなければ `absent` を記録する。s
 -   **起動の前:** 「The call」の 3 行のとおり `refs/remotes/origin/main` を解決し、その ID を固定したコミットとする。取り出しと実行は、ほかのサブコマンドと同じ形で、サブコマンドを `worktree-state` にする。固定したコミットと 11 行のハッシュを、セッションの文脈に持つ。
 -   **出口と、出口の後の commit の直前:** `refs/remotes/origin/main` を解決しない。固定したコミットから、`git --no-replace-objects show <固定したコミット>:.claude/commands/_lib/decide-launcher.sh` で新しいスクラッチパッドのファイルに起動スクリプトを取り出し直し、`bash <そのファイル> --run <command-run> <固定したコミット> worktree-state` を走らせる。前の呼び出しで書き出したファイルは使わない。
 -   **実行の識別子:** そのコマンドの実行の `<command-run>`（「The run identifier」）を使う。まだ選んでいない手順（`/weakreview` や Antigravity の `subagent-role` を呼ぶコマンド）は、最初の呼び出しの前に同じ規則で選ぶ。
--   **時間の上限:** どの呼び出しも、ハーネスのコマンドの時間の上限を 10 分にして走らせる。上限で切られたら失敗と同じに扱う（決定 9）。
+-   **時間の上限:** どの呼び出しも、`refs/remotes/origin/main` の解決・起動スクリプトの取り出し・起動スクリプトの実行の各行を、ハーネスのコマンドの時間の上限を 10 分にして走らせる。`.git/config` が FIFO なら、取り出しの `git show` も待つためである。上限で切られたら失敗と同じに扱う。ハーネスがコマンドを止めずにバックグラウンドに移したときは、ハーネスの停止の操作で止めてから止まる（決定 9）。Antigravity でコマンドに時間の上限をかけて止める方法は、`_lib/harness-antigravity.md` の `shell-run` に定めがないので、PR-2 の計画で確かめて、そのアダプタに書く（3.5.3）。
 -   **Antigravity のモード:** ワーカーを起動する前の呼び出しのモードを、標準のサンドボックスで先に試して決め、同じ実行のそれ以後の呼び出しはそのモードで走らせ、失敗しても別のモードで呼び直さない（決定 11）。
 -   **文脈から消えたとき:** 固定したコミットか基準のハッシュが、文脈にそのまま残っていないときは、差分があったときと同じに止める。
 
@@ -627,7 +628,7 @@ hooks のディレクトリが存在しなければ `absent` を記録する。s
 | `.claude/commands/_lib/high-review.md` | `:34` と `:467` の「ブロック」の記述を、状態チェックの呼び出しに直す |
 | `.claude/commands/_lib/pr-review-escalation.md` | step 2 の参照の記述を直す。基準 4 の関門の一覧に、`decide` の `worktree-state` と `internal/gitstate` を加える（決定 12） |
 | `.claude/commands/_lib/harness-claude.md` | 8 節の「Worktree state check」の、ブロックの文を文脈に持つという記述を、固定したコミットを文脈に持つという記述に直す。Fail-Closed の記述は残す（AC-34） |
-| `.claude/commands/_lib/harness-antigravity.md` | 7 節・8 節の step 5 の、スクリプトの文を文脈に持つという記述を、同じく直す。4 節の rule 3 の「state-check script invoked as `bash <script>`」を状態チェックの呼び出しに直し、状態チェックのモードを最初の呼び出しで決めて変えないこと（3.5.1）を書く。git の入力をスクラッチパッドに書き出してから状態をとる順序（step 4・5）は変えない（AC-34） |
+| `.claude/commands/_lib/harness-antigravity.md` | 7 節・8 節の step 5 の、スクリプトの文を文脈に持つという記述を、同じく直す。4 節の rule 3 の「state-check script invoked as `bash <script>`」を状態チェックの呼び出しに直し、状態チェックのモードを最初の呼び出しで決めて変えないこと（3.5.1）を書く。状態チェックの呼び出しの各行に 10 分の時間の上限をかけ、超えたコマンドを止める方法を書く（3.5.1）。git の入力をスクラッチパッドに書き出してから状態をとる順序（step 4・5）は変えない（AC-34） |
 | `.claude/commands/runplan.md`・`.claude/commands/crosscheck.md`・`.claude/commands/weakreview.md` | 「The state check」を参照する記述のうち、ブロックを前提にする語句があれば直す |
 | `.claude/commands/_lib/decide-tool.md` | 冒頭のサブコマンドの説明、契約の置き場所の一覧（「The contract」）に `worktree-state` を足し、3.5.1 の節（時間の上限を含む）を足す。「It reads no source file of the work tree, writes nothing in the work tree」は起動スクリプトの約束なので変えない |
 
@@ -657,8 +658,8 @@ hooks のディレクトリが存在しなければ `absent` を記録する。s
 | `internal/fixprguard/gitstate_test.go` | `locateGitDirs`・`infoDigest`・`hooksDigest`・`digestPathType` を直接呼ぶテストは、共有のパッケージのテストに移す。`info` のテストは 5 つのファイルとエントリの記録に合わせて期待を変える | PR-1 |
 | `internal/fixprguard/ignored_test.go` | `TestIsWatched`（`:31`）・`TestFoldEqual`（`:132`）・`TestWatchListPatternsMatch`（`:156`）は、共有のパッケージのテストに移す。`TestCollectTargetsWatchedDirGitNames`（`:425`）など、対象のファイルの規則のテストは残す | PR-1 |
 | `internal/fixprguard/configlist_test.go` | 項目の分け方のテストは共有のパッケージに移し、ブランチの設定の選び方のテストは残す | PR-1 |
-| `cmd/fixprguard/main_test.go`・`cmd/fixprguard/docs_test.go` | 基準値の例を `v4` に、監視の一覧の照合の相手を `gitstate.WatchListPatterns` にする | PR-1 |
-| `internal/devscripts/decide_launcher_test.go` | `EXTRACT_PATHS` に足した `internal/gitstate` と一致する（変更なしで通ることを確かめる） | PR-1 |
+| `cmd/fixprguard/main_test.go`・`cmd/fixprguard/test_helpers.go`・`cmd/fixprguard/docs_test.go` | 基準値の例と、テストの基準値を作る補助（`test_helpers.go:549`）を `v4` に、監視の一覧の照合の相手を `gitstate.WatchListPatterns` にする | PR-1 |
+| `internal/devscripts/decide_launcher_test.go` | `worktree-state` の 0 と 1 の終了コードが起動スクリプトを通ることを確かめるケースを 1 つ足す（AC-23）。`EXTRACT_PATHS` に足した `internal/gitstate` との一致は、変更なしで通る | PR-1 |
 | `internal/decide/decide_test.go` | サブコマンドの分岐のテストに `worktree-state` を足す | PR-1 |
 | `internal/fixprguard/ignored_test.go` の一覧の形のテスト、`threads_test.go`・`changes_test.go` | `parseIgnoredListing` のテストは共有のパッケージに移す。`writeField`・`openRegular` を使うテストは、変更なしで通ることを確かめる | PR-1 |
 | `internal/devguard/review_records_test.go` の `TestDecideToolCallForm` | 状態チェックの呼び出しの形を固定する。起動の前の呼び出しだけが `refs/remotes/origin/main` を解決し、出口と commit の直前の取り出しは、固定したコミットの印（例えば `<pinned-commit>`）で書き、その形は `_lib/decide-tool.md` の「The state check call」の節にだけ許す。`bash <launcher> --run <command-run> <commit> worktree-state` を `decideRuns` に、`worktree-state` と `internal/decide/worktree_state.go` を `decideToolNames` と `namesDecideTool` に足す。正確な形は計画で決める | PR-2 |
@@ -678,7 +679,8 @@ hooks のディレクトリが存在しなければ `absent` を記録する。s
 | `internal/decide/decide_test.go` | 分岐のテスト | 変更 |
 | `internal/fixprguard/gitstate.go`・`ignored.go`・`configlist.go`・`scope.go`・`threads.go`・`changes.go`・`write.go`・`worktree.go`・`errors.go` | 共有のパッケージの呼び出しへの置き換え、番兵のエラーの包み（4.1）、`v4` | 変更 |
 | `internal/fixprguard/*_test.go` | 3.7 のとおり | 変更 |
-| `cmd/fixprguard/docs_test.go`・`main_test.go` | 3.7 のとおり | 変更 |
+| `cmd/fixprguard/docs_test.go`・`main_test.go`・`test_helpers.go` | 3.7 のとおり | 変更 |
+| `internal/devscripts/decide_launcher_test.go` | 3.7 のとおり | 変更 |
 | `.claude/commands/_lib/decide-launcher.sh` | `EXTRACT_PATHS` | 変更 |
 | `docs/dev/guides/fixprguard_guide.md` | 3.3 のとおり | 変更 |
 | `docs/dev/conventions/dev_tools.md`・`package_reference.md`、`CLAUDE.md` | 3.6 のとおり | 変更 |
@@ -694,7 +696,7 @@ hooks のディレクトリが存在しなければ `absent` を記録する。s
 | 種類 | 起こるとき | 番兵のエラー |
 |---|---|---|
 | 引数の誤り | `worktree-state` の後に引数がある | `errUsage`（既存。`internal/decide/decide.go:28`） |
-| git の失敗 | git が 0 以外で終わる、標準エラーに出力する、期限を超える、出力の上限を超える、出力が受け付ける形でない（設定の一覧と無視されたファイルの一覧を含む）、`Locate` と git の答えが違う、git ディレクトリを示すファイル（`.git`・`commondir`）がない・形が違う | `errGit`（既存。`:29`） |
+| git の失敗 | git を起動できない、git が 0 以外で終わる、子のプロセスが出力を閉じない、標準エラーに出力する、期限を超える、出力の上限を超える、出力が受け付ける形でない（設定の一覧と無視されたファイルの一覧を含む）、`Locate` と git の答えが違う、git ディレクトリを示すファイル（`.git`・`commondir`）がない・形が違う | `errGit`（既存。`:29`） |
 | 読み込みの失敗 | 比べるファイル・ディレクトリが存在するのに読めない、`info` の場所に開けない種類のものがある、監視の一覧に当たる symlink がディレクトリを指す、一時ディレクトリを作れない・写せない、読み込みが期限を超えて返らない | `errRead`（新規） |
 
 `errors.Is` で 3 つを見分けられるようにする（要件書 4.2 節の「番兵のエラー」）。共有のパッケージは次の番兵のエラーを返し、2 つのツールは次の表のとおりに包む（決定 14）。`fixprguard` の列は、今それぞれの場所で返しているエラーである（`internal/fixprguard/gitstate.go:193`〜`:220`・`:245`・`:503`〜`:506`・`:561`、`internal/fixprguard/errors.go:72`）。
@@ -781,12 +783,14 @@ decide: worktree-state: arguments of another form
 decide: worktree-state: git failed in part <part>: <reason>
 decide: worktree-state: read failed in part <part>: <reason>
 decide: worktree-state: git failed: <reason>
-decide: worktree-state: read failed: <reason>
 ```
+
+パートに属さない失敗は、どれも git の失敗である。`Locate` の読み込みの失敗と照合の違いは `locate`、その間に期限を超えたときは `timeout` になる。
 
 | 種類 | `<reason>` | 起こるとき |
 |---|---|---|
 | git の失敗 | `exit` | git が 0 以外で終わった |
+| git の失敗 | `run` | 終了コードを持たない失敗。git を起動できない、git が終わった後も子のプロセスが出力を閉じない（`exec.ErrWaitDelay`）など |
 | git の失敗 | `stderr` | git が 0 で終わったが、標準エラーに出力した（新しい助言の疑いを含む） |
 | git の失敗 | `timeout` | 全体の期限を超えた |
 | git の失敗 | `output-cap` | 出力の上限を超えた |
@@ -798,7 +802,7 @@ decide: worktree-state: read failed: <reason>
 | 読み込みの失敗 | `temp-dir` | 一時ディレクトリを作れない・写せない |
 | 読み込みの失敗 | `timeout` | 読み込みが期限を超えて返らない |
 
-ファイルの中身、設定の値、パス、git の標準エラーは出さない。`cmdrunner` の `ExitError` は標準エラーを持つので、その文を文字列にして出さない（`internal/cmdrunner/runner.go:89` のコメントと同じ注意）。
+ファイルの中身、設定の値、パス、git の標準エラーは出さない。`cmdrunner` が返すエラーは、`ExitError` も、それ以外の文（`internal/cmdrunner/runner.go:135`）も、コマンドの行や標準エラーを含むので、どれも文字列にして出さない（`:89` のコメントと同じ注意）。
 
 ### 4.3. 手順の側の扱い
 
@@ -935,6 +939,7 @@ flowchart TD
 
 -   **`--git-path` との照合（決定 3）:** 通常のリポジトリと linked worktree のそれぞれで、5 つの `InfoFile` の `Dirs.Path` が、`GIT_` で始まる変数を消した `git rev-parse --git-path <name>` の答えと同じことを確かめる。
 -   **エントリの記録:** 3.1.3 の表の各行について、記録が変わるべき変更（向き先の変更、同じ中身の別の種類への置き換え、symlink の先の中身と権限の変更、FIFO への置き換え）で変わり、変わるべきでない変更（更新時刻だけの変更）で変わらないことを確かめる。権限のない読み込みで `ErrRead` になることを確かめる。FIFO を開いて待たないことは、テストの時間の上限の中で終わることで確かめる。
+-   **hooks とディレクトリの記録:** `HooksDigest`・`DirDigest` について、根が存在しない・途中がディレクトリでない（`absent`）、根の symlink の向き先の変更、根の symlink がループする・たどった先が存在しない（`unresolved`）、`followRoot` が偽なら根の symlink をたどらないこと、中のエントリの追加・削除・権限の変更で変わることを確かめる（AC-27）。
 -   **監視の一覧:** `internal/fixprguard/ignored_test.go` から移す表のテストに、KELVIN SIGN を使った `maKefile` の行を足す（AC-26）。
 -   **設定の一覧:** `ConfigWithOrigin` と `ConfigValuesOnly` のそれぞれで、受け付ける形と拒む形（区切りの欠けた末尾、空の一覧、空の名前、零値の `ConfigListForm`）を確かめる。
 
@@ -948,13 +953,13 @@ flowchart TD
 | AC-03・AC-04 | 要件書の表の変更を 1 つずつ行い、表のパートが変わり、ほかのパート（`index`・`status`・`head` の組を除く）が変わらないことを、表駆動で確かめる |
 | AC-05 | ほかのブランチの ref と設定（複数行の値を含む）、`main` と `origin/*` の ref、stash、worktree の一覧、比べない `info/` のファイルを変えても、どの行も変わらない |
 | AC-06 | 引数があると、標準出力が空で 1 |
-| AC-07・AC-07a・AC-07b | `.claude/` の下の `.git` のファイル・ディレクトリの追加と削除、入れ子のリポジトリ（`.claude/` の下と `build/`）の中の監視の一覧に当たるファイルの書き換え、入れ子の `.git` の中と `.claude/worktrees/` の下の中の書き換え（変わらない）、ディレクトリを指す symlink（失敗） |
+| AC-07・AC-07a・AC-07b | `.claude/` の下の `.git` のファイル・ディレクトリの追加と削除、入れ子のリポジトリ（`.claude/` の下と `build/`）の中の監視の一覧に当たるファイルの書き換え、入れ子の `.git` の中と `.claude/worktrees/` の下の中の書き換え（変わらない）、`.claude/worktrees/<wt>/.git` の書き換えと `.claude/worktrees/<wt>` の削除（変わる）、ディレクトリを指す symlink（失敗） |
 | AC-08〜AC-13a | 7.1 の記録の変化が、実際のパート（`info`・`hooks`・`flags`・`watched`・`settings`）に現れること。`info` の FIFO・ディレクトリで、待たずに失敗すること |
 | AC-14・AC-15 | `HOME` を一時ディレクトリにして `$HOME/.gitconfig` の `core.hooksPath`・`core.excludesFile` を変えると、`config` と、`hooks` または `status`・`watched` が変わる。graft のファイルを置くと、`info` が変わって成功する |
-| AC-16・AC-17 | すべての hook の名前と `core.hooksPath` に、印のファイルを作るスクリプトを置き、`core.fsmonitor` にも同じスクリプトを設定する。インデックスのキャッシュされたツリーを無効にしてから呼び（`git add` の後に commit しない）、呼んだ後に印のファイルがないことを確かめる。`write-tree` の `-c core.hooksPath` を外すと失敗することを確かめる |
+| AC-16・AC-17 | `core.hooksPath` を設定しないリポジトリの `.git/hooks/` と、`core.hooksPath` を設定したリポジトリのその場所の 2 つの場合に分けて、すべての hook の名前で印のファイルを作るスクリプトを置き、`core.fsmonitor` にも同じスクリプトを設定する（`core.hooksPath` を設定すると git は `.git/hooks/` を読まないので、1 つのリポジトリで両方を確かめると、片方は落ちえない）。インデックスのキャッシュされたツリーを無効にしてから呼び（`git add` の後に commit しない）、呼んだ後に印のファイルがないことを確かめる。`write-tree` の `-c core.hooksPath` を外すと失敗することを確かめる |
 | 下の階層からの呼び出し | 作業ツリーの下の階層の `Invocation.Dir` で呼んでも、最上位で呼んだときと同じ 11 行になる（決定 4） |
 | `Locate` の照合 | `/var` と `/private/var` のように symlink を含む場所の一時ディレクトリのリポジトリと linked worktree で、照合が通る（3.2.4） |
-| AC-18 | 呼ぶ前と後で、作業ツリーと git ディレクトリのファイルの一覧と中身が、オブジェクトの格納場所を除いて同じ（更新時刻は比べない）。`core.splitIndex=true` のリポジトリでも確かめる。`TMPDIR` に一時ディレクトリが残らない |
+| AC-18 | インデックスのキャッシュされたツリーを無効にしてから呼ぶ（`git add` の後に commit しない。有効なままだと、インデックスに直接 `write-tree` を走らせても何も書かれず、写しを使わない実装でも通るため）。呼ぶ前と後で、作業ツリーと git ディレクトリのファイルの一覧と中身が、オブジェクトの格納場所を除いて同じ（更新時刻は比べない）で、オブジェクトの格納場所にはオブジェクトが足されている。続けてもう 1 回呼び、11 行が同じ（足したオブジェクトがどのパートも変えない）。`core.splitIndex=true` のリポジトリでも確かめる。`TMPDIR` に一時ディレクトリが残らない |
 | AC-19 | ローカルの partial clone で、足りないオブジェクトを取りに行かない（オブジェクトの数が増えない。失敗で終わってよい） |
 | AC-20・AC-21 | 壊れたインデックス、読めないディレクトリでの `git status` の警告、受け付けない形の出力を差し込んだ runner で、標準出力が空で 1、標準エラーの 1 行目が 4.2 の形（理由の語を含む）、パスを含まない |
 | AC-22 | 期限を小さくする内部の値でテストし、`core.excludesFile` を FIFO にして `status` が待つと、期限で失敗する |
