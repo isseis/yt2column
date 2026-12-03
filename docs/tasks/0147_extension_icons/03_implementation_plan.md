@@ -487,13 +487,13 @@ Diff record (AC-23):
 
 - Compared paths: `docs/dev/guides/development.md`
 - Merge-base: `e157ebc6156501405cc6137a94c7e90323087f2d`
-- Compared commit: `80f4a5abb1126d85f4fa47dec49b53fe0bb9af70`
+- Compared commit: `ceb8fddcb1b4d3c56aa6419f04bf03e96268bb51`
 
 Path diff:
 
 ````text
 diff --git a/docs/dev/guides/development.md b/docs/dev/guides/development.md
-index b86c030391a36acaacf7ac3ea04dec4a570ef13e..e0e34d81864c2be42759b2468f6e9c66eb28eb8f 100644
+index b86c030391a36acaacf7ac3ea04dec4a570ef13e..4a9df6bdfd4199880133f337faeef23d654fd9e5 100644
 --- a/docs/dev/guides/development.md
 +++ b/docs/dev/guides/development.md
 @@ -118,8 +118,9 @@ make ext-build-dev FAKE_ARTICLE=long FAKE_FAILURE=timeout FAKE_FAIL_AT=shorten
@@ -525,7 +525,7 @@ index b86c030391a36acaacf7ac3ea04dec4a570ef13e..e0e34d81864c2be42759b2468f6e9c66
 +PNG とハッシュの記録は、Chrome for Testing の `chrome-headless-shell` で元の SVG を描いて作る。`chrome-headless-shell` は [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/) の配布物で、開発者の手元に一度だけ用意する。
 +
 +1. 使用する版の `chrome-headless-shell` の、その OS 向けのアーカイブ（macOS の Apple Silicon では `chrome-headless-shell-mac-arm64.zip`）を取得し、任意のディレクトリに展開する。
-+2. 展開したディレクトリの実行ファイルを `CHROME` に指定する。macOS の Apple Silicon で `~/tools` に展開したときは、`~/tools/chrome-headless-shell-mac-arm64/chrome-headless-shell` になる。ほかの OS でも、展開したディレクトリの実行ファイルをそのまま指定する。
++2. 展開したディレクトリの実行ファイルを `CHROME` に指定する。macOS の Apple Silicon で `~/tools` に展開したときは、`~/tools/chrome-headless-shell-mac-arm64/chrome-headless-shell` になる。`make icons` に渡すときは、`~` を使わずに絶対パスで書く（zsh は `CHROME=~/…` の `~` を展開せず、ツールは絶対パスでない値を拒否する）。ほかの OS でも、展開したディレクトリの実行ファイルをそのまま指定する。
 +
 +元の SVG を直したときだけ、リポジトリのルートで次を実行する。`CHROME` の既定の値はない。値は make のコマンド行か環境変数で与える。
 +
