@@ -863,9 +863,12 @@ func TestReadRunningCommand(t *testing.T) {
 			t.Errorf("%s: no expected result", f)
 			continue
 		}
-		cmd, dropped, input, why := readRunningCommand(readTestdata(t, "transcript/"+filepath.Base(f)))
-		if got := (result{cmd.Text(), dropped, input, why}); got != want {
-			t.Errorf("%s: readRunningCommand = %+v, want %+v", filepath.Base(f), got, want)
+		shown, condition := readRunningCommand(readTestdata(t, "transcript/"+filepath.Base(f)))
+		// No sample holds a /fixpr, so both sides read the same.
+		for side, got := range map[string]runningSide{"shown": shown, "condition": condition} {
+			if got := (result{got.cmd.Text(), got.dropped, got.input, got.why}); got != want {
+				t.Errorf("%s: %s side = %+v, want %+v", filepath.Base(f), side, got, want)
+			}
 		}
 	}
 	head := modeLine("00000000-0000-4000-8000-000000000001")
@@ -886,10 +889,10 @@ func TestReadRunningCommand(t *testing.T) {
 		{"/mergemain", lines(commandLine("/mergemain 926")), none("/mergemain 926")},
 		{"free text after /mergemain", lines(commandLine("/mergemain 926"), typedLine("why?")), after("/mergemain 926")},
 		{"/mergemain after another task command", lines(commandLine("/runpr 926"), commandLine("/mergemain 926")), none("/mergemain 926")},
-		{"a command of another name", lines(commandLine("/fixpr 926")), noTaskInput},
+		{"a command of another name", lines(commandLine("/gh 926")), noTaskInput},
 		{"a command named after a routing row", lines(commandLine("/runplan-takeover 0093")), noTaskInput},
 		{"free text after a command", lines(commandLine("/runplan 0093"), typedLine("/runpr 926")), after("/runplan 0093")},
-		{"another command after a command", lines(commandLine("/runplan 0093"), commandLine("/fixpr 926")), after("/runplan 0093")},
+		{"another command after a command", lines(commandLine("/runplan 0093"), commandLine("/gh 926")), after("/runplan 0093")},
 		{"a command after an earlier command and free text", lines(commandLine("/mkplan 0093"), typedLine("hello"), commandLine("/runplan 0093")), none("/runplan 0093")},
 		{"free text only", lines(typedLine("/runpr 926")), noTaskInput},
 		{"no human input", lines(), noTaskEmpty},
@@ -905,9 +908,36 @@ func TestReadRunningCommand(t *testing.T) {
 		{"a command typed without an argument", lines(strings.Replace(commandLine("/runpr"), `\n<command-args></command-args>`, "", 1)), noTaskInput},
 	}
 	for _, c := range cases {
-		cmd, dropped, input, why := readRunningCommand([]byte(c.text))
-		if got := (result{cmd.Text(), dropped, input, why}); got != c.want {
-			t.Errorf("%s: readRunningCommand = %+v, want %+v", c.name, got, c.want)
+		shown, condition := readRunningCommand([]byte(c.text))
+		// None of these holds a /fixpr, so both sides read the same.
+		for side, got := range map[string]runningSide{"shown": shown, "condition": condition} {
+			if got := (result{got.cmd.Text(), got.dropped, got.input, got.why}); got != c.want {
+				t.Errorf("%s: %s side = %+v, want %+v", c.name, side, got, c.want)
+			}
+		}
+	}
+	// /fixpr is shown but is no task command: the condition side counts it
+	// as a human input typed after the last task command, never as one.
+	fixprCases := []struct {
+		name  string
+		text  string
+		shown result
+		cond  result
+	}{
+		{"/fixpr alone", lines(commandLine("/fixpr 926")), none("/fixpr 926"), noTaskInput},
+		{"free text after /fixpr", lines(commandLine("/fixpr 926"), typedLine("why?")), after("/fixpr 926"), noTaskInput},
+		{"/fixpr after /mergemain", lines(commandLine("/mergemain 926"), commandLine("/fixpr 926")), none("/fixpr 926"), after("/mergemain 926")},
+		{"/mergemain after /fixpr", lines(commandLine("/fixpr 926"), commandLine("/mergemain 926")), none("/mergemain 926"), none("/mergemain 926")},
+		{"/fixpr after /runplan", lines(commandLine("/runplan 0093"), commandLine("/fixpr 926")), none("/fixpr 926"), after("/runplan 0093")},
+		{"a /fixpr argument that is not a PR number", lines(commandLine("/fixpr main")), result{text: "/fixpr", dropped: true, input: LaterInputNone}, noTaskInput},
+	}
+	for _, c := range fixprCases {
+		shown, condition := readRunningCommand([]byte(c.text))
+		if got := (result{shown.cmd.Text(), shown.dropped, shown.input, shown.why}); got != c.shown {
+			t.Errorf("%s: shown side = %+v, want %+v", c.name, got, c.shown)
+		}
+		if got := (result{condition.cmd.Text(), condition.dropped, condition.input, condition.why}); got != c.cond {
+			t.Errorf("%s: condition side = %+v, want %+v", c.name, got, c.cond)
 		}
 	}
 }

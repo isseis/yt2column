@@ -121,6 +121,17 @@ func TestConflictItemOffer(t *testing.T) {
 		}
 	})
 
+	t.Run("marks a conversation after a /fixpr as one the send would clear", func(t *testing.T) {
+		// /fixpr is no task command for the conditions: it counts as input
+		// typed after the task command, so the manual send warns.
+		cw := newConflictWorld(t)
+		cw.setTranscript(cw.firstPane(), commandLine("/runplan 0001"), commandLine("/fixpr 50"))
+		it := conflictItemOf(t, conflictSnapshot(t, cw), cw.tree)
+		if !it.Conflict.Offer.CanSend || !it.Conflict.Offer.ConversationLost {
+			t.Errorf("offer = %+v, want a send that clears the conversation", it.Conflict.Offer)
+		}
+	})
+
 	t.Run("identity", func(t *testing.T) {
 		pr := OpenPR{Number: 50, Head: mustCommitID(t, conflictTestHeadA)}
 		other := OpenPR{Number: 50, Head: mustCommitID(t, conflictTestHeadB)}

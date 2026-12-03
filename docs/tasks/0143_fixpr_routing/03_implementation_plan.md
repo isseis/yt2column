@@ -234,7 +234,7 @@
 - [x] PR がマージされた
 - [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
-- [ ] **ステップ 3-2: 作業中のコマンドの読み分け（`CommandFixpr`・表示側と条件側の分離）**
+- [x] **ステップ 3-2: 作業中のコマンドの読み分け（`CommandFixpr`・表示側と条件側の分離）**
   - `internal/chief/paneinput/paneinput.go` に `CommandFixpr`（`Name() == "fixpr"`）と、条件のタスクのコマンドかを返す `IsConditionTaskCommand() bool`（既存 6 種のみ true）を追加する（`RouteKeys()` と `NewFixpr` は PR-6 で `_context.md` 12 行拡張と同時に追加する）。
   - `internal/chief/screen_transcript.go` の `readRunningCommand` を、1 回の走査から「表示側（7 コマンド全体 + 理由 + 後の入力）」と「条件側（`IsConditionTaskCommand()` の 6 コマンド + 理由 + `/fixpr` を含む後の入力 `LaterInput`）」の 2 組を返す形に更新する（設計書 §3.8.2、AC-24・AC-25）。
   - `internal/chief/running.go` の `paneRunning`・`runningOfPane`・`runningOf` を表示側と条件側の `(cmd, why, later)` を分けて保持・参照するよう更新し、`validRunningArg` に `CommandFixpr` の PR 番号検証を追加する。`internal/chief/conflict.go` の `conflictSender.anyMergemainRunning`（`:506-523`）は条件側の `(condCmd, condWhy)` を参照するよう更新し、`/fixpr` 実行中や `/mergemain` 後の `/fixpr` でコンフリクト自動送信の抑止条件が変わらないようにする。`internal/chief/position.go` の `progressOf` に `CommandFixpr` → `ProgressRunning` を追加する。
@@ -255,10 +255,10 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1308
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 - [ ] **ステップ 3-3: `_context.md` の 5 行追加と `paneinput`・`routing.go` の拡張**
   - `.claude/commands/_context.md`：
@@ -420,7 +420,7 @@ flowchart LR
 - [x] PR-2 マージ済み（対象ステップ: 1-3 / 1-4 / 1-5）
 - [x] PR-3 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3）
 - [x] PR-4 マージ済み（対象ステップ: 3-1）
-- [ ] PR-5 マージ済み（対象ステップ: 3-2）
+- [x] PR-5 マージ済み（対象ステップ: 3-2）
 - [ ] PR-6 マージ済み（対象ステップ: 3-3 / 3-4 / 3-5 / 3-6）
 
 ---
@@ -454,8 +454,8 @@ flowchart LR
 | AC-21 | `test` | PR-6 | `internal/chief/send_test.go::TestSendFixprSentThenFailedStopsWorkspace` で、最初の入力後に失敗したとき送り直さず `stop.json` でその workspace の送信を止めることを確かめる |
 | AC-22 | `test` | PR-6 | `internal/chief/autosend_test.go::TestAutoSendNeverCreatesFixpr` および `internal/chief/conflict_test.go::TestConflictAutoSendNeverCreatesFixpr` で、2 つの自動送信経路が `CommandFixpr` を作らないことを確かめる |
 | AC-23 | `test` | PR-6 | `internal/chief/send_test.go::TestSendFixprRoutesFromContextTable` で、送信時の送り先が `C` の `_context.md` の F-001 各行から決まること（`low` → OpenCode、`standard+high-review` → Claude Code `opus`、他区分、および `C` の行編集による送り先切替）を確かめる |
-| AC-24 | `test` | PR-5 | `internal/chief/screen_test.go`・`internal/chief/running_test.go::TestRunningFixprClaudeAndOpenCode`・`internal/chief/position_test.go::TestProgressFixpr` で、Claude Code の transcript と OpenCode の送信記録の両方から `/fixpr <PR>` が作業中のコマンドとして表示され、`ProgressRunning` になることを確かめる |
-| AC-25 | `test` | PR-5 | `internal/chief/running_test.go::TestFixprIsLaterInputForConditions`・`conflict_test.go::TestConflictAutoSendStopsAfterFixpr`・`conflict_test.go::TestAnyMergemainRunningUsesConditionSide`・`conflict_manual_test.go::TestConflictManualWarnsAfterFixpr`・`reset_test.go::TestResetSkipsPaneAfterFixpr`・`resetoffer_test.go::TestResetOfferSkipsPaneAfterFixpr` で、`/fixpr` が条件側では人の入力として扱われ、`anyMergemainRunning`・リセット（自動・見送り提示とも）・コンフリクト自動送信の条件が維持されることを確かめる |
+| AC-24 | `test` | PR-5 | `internal/chief/screen_test.go::TestReadRunningCommand`（`/fixpr` の表示側）・`internal/chief/running_test.go::TestRunningCommandPerPane`・`TestRunningLaterAfterFixpr`・`internal/chief/position_test.go::TestProgress` で、Claude Code の transcript と OpenCode の送信記録の両方から `/fixpr <PR>` が作業中のコマンドとして表示され、`ProgressRunning` になることを確かめる |
+| AC-25 | `test` | PR-5 | `internal/chief/screen_test.go::TestReadRunningCommand`（条件側）・`internal/chief/running_test.go::TestRunningOfPaneLaterInput`・`TestOpenCodeConditionSide`・`conflict_test.go::TestConflictSenderConditions`（`later_input after a /fixpr` と `mergemain_running` の `/fixpr` 行）・`conflict_manual_test.go::TestConflictItemOffer`（`/fixpr` 後の会話消失）・`reset_test.go::TestResetAfterRunpr`・`TestResetAfterRunprSkipOffer`（`/fixpr` 行）・`resetoffer_test.go::TestSendOfferedResetRefusals`（`/fixpr` 行）で、`/fixpr` が条件側では人の入力として扱われ、`anyMergemainRunning`・リセット（自動・見送り提示とも）・コンフリクト自動送信の条件が維持されることを確かめる |
 | AC-26 | `test` | PR-4 | `internal/chief/threads_test.go::TestThreadsQueryRequestsOnlyIsResolved` で、GraphQL クエリが `isResolved` と `pageInfo` のみを求め、本文・著者・パス・URL を要求しないことを確かめる |
 | AC-27 | `test` | PR-4・PR-6 | `internal/chief/threads_test.go::TestThreadsOutputContainsOnlyCountAndError`（PR-4）および `internal/chief/detail_test.go::TestDetailOmitsThreadContent`（PR-6）で、出力 JSON にスレッド本文・著者・URL が入らないことを確かめる |
 | AC-28 | `test` | PR-4 | `internal/chief/threads_test.go::TestParseThreadsPageRejects` で、不正 UTF-8・対のないサロゲート・末尾データ・要素の重複・欠落・未知要素・型違い・`null`（`hasNextPage: true` 時の `null`/空 `endCursor` 含む）・`errors`・100 件超過を、`TestParseThreadsPageSizeLimit` で 64 KiB 超過を、すべて `errGHOutput` で拒むことを確かめる |

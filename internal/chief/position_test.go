@@ -360,6 +360,7 @@ func TestProgress(t *testing.T) {
 		{"running /runplan", Row{State: StateRunning}, mustRunning(t, paneinput.CommandRunplan, "0001"), ProgressCreating},
 		{"running /runpr", Row{State: StateRunning}, mustRunning(t, paneinput.CommandRunpr, "12"), ProgressRunprRunning},
 		{"running /mergemain", Row{State: StateRunning}, mustRunning(t, paneinput.CommandMergemain, "12"), ProgressResolving},
+		{"running /fixpr", Row{State: StateRunning}, mustRunning(t, paneinput.CommandFixpr, "12"), ProgressRunning},
 		{"a conflict with no send", Row{State: StateConflict, Conflict: ConflictUnsent}, nil, ProgressConflict},
 		{"a conflict whose records cannot be read", Row{State: StateConflict}, nil, ProgressConflict},
 		{"a conflict whose send is in progress", Row{State: StateConflict, Conflict: ConflictSending}, nil, ProgressConflict},
