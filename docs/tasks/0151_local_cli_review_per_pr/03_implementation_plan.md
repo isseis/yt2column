@@ -37,7 +37,7 @@
     | PR-4 | 1 の一部 | merge の計算、`merge-reference`、`coverage` の merge commit の分け方、`merge-gate`、起動のスクリプトの `EXTRACT_PATHS` |
     | PR-5 | 2〜5 | ガードツール、クロスチェックと CLI の共有の手順、呼び出し元のコマンド、文書 |
 
--   **ツールと手順の順序:** PR-5 は PR-4 が `main` に入った後に始める。判定のツールは `origin/main` からビルドするので、手順が新しいモードを呼ぶ前に、PR-1〜PR-4 が `main` に入っている必要がある（設計書 8 章、`docs/dev/conventions/dev_tools.md` の Rule 4）。PR-1〜PR-4 の間、手順は今のまま変わらない。
+-   **ツールと手順の順序:** PR-5 は PR-4 が `main` に入った後に始める。判定のツールは `origin/main` からビルドするので、手順が新しいモードを呼ぶ前に、PR-1〜PR-4 が `main` に入っている必要がある（設計書 8 章、`docs/dev/conventions/dev_tools.md` の Rule 4）。PR-1〜PR-4 の間、手順の振る舞いは今のまま変わらない。
 -   **0152 との順序:** PR-5 は、0152 の PR-2（`fixprguard` の基準値を `v4` にする PR）が `main` に入った後に始める（1.4 の決定 2）。
 -   **設計の詳細は設計書を参照する:** 型・関数の形、出力の形、記録の行の形、止まる場合は設計書のとおりとし、本書では繰り返さない。名前は設計書の例を使うが、実装で変えてよい。名前を変えたときは、本書の該当箇所も同じ commit で直す。
 -   **Go のソースの言語:** コメント・識別子・文字列リテラルは英語で書く。日本語のリテラルは、`internal/planmarker` の例外（`CLAUDE.md` の「Go Idioms」。PR-3 で範囲を広げる）の中のタスク文書の文と一致させるものだけである。
@@ -49,7 +49,7 @@
 `origin/main`（`7fd6efa3869b81c5b0571fe02b41a7844c2968a0`）で確かめた。その後に `main` に入った 0143（#1314）と 0146（#1292）のうち、本タスクに関わる変更は `d66d2657` で確かめた（下の「0146 の `long-run`」）。設計書が行番号を確かめた `a03b0411` から、`internal/decide`・`internal/fixprguard`・`internal/mergepr`・`internal/planmarker`・`internal/devguard`・`internal/devscripts`・`cmd/fixprguard` には差分がない（`git diff --stat a03b0411 7fd6efa3` で確かめた）。そのため、設計書の Go のソースの `file:line` はそのまま使える。コマンドの定義とガイドは、その後に 0149・0150・0154 の PR で変わったので、本書は行番号でなく節の名前で指す。
 
 -   **`/mkplan2`:** 0150（#1318）で廃止され、`.claude/commands/mkplan2.md` はもうない（[ADR-0059](../../dev/adr/0059-pr-boundary-design-in-plan-writing.md)）。要件書の AC-09・AC-17 の `/mkplan2` について、本タスクで変えるものはない。
--   **ADR:** ADR-0013・ADR-0015・ADR-0050 は、設計の PR（#1309）で設計書の決定を記録済みである（ADR-0013 の決定 3・4、ADR-0015 の決定 2・3、ADR-0050 の決定 8・9 と決定 4・7 の「止まる位置と印」「手順の置き場所」）。ADR-0042・ADR-0047 は要件定義の PR で更新済みである。本タスクの実装は ADR を変えず、PR-5 で AC-34 のとおり食い違いがないことを読む。
+-   **ADR:** ADR-0013・ADR-0015・ADR-0050 は、設計の PR（#1309）で設計書の決定を記録済みである（ADR-0013 の決定 3・4、ADR-0015 の決定 2・3、ADR-0050 の決定 8・9 と決定 4・7 の「止まる位置と印」「手順の置き場所」）。ADR-0042・ADR-0047 は要件定義の PR で更新済みである。本タスクの実装は ADR の決定を変えず（この計画の PR の ADR-0055 を除く。1.4 の決定 10）、#1288 を挙げる食い違いの記述を、直す PR で消すか書き直す。PR-5 で AC-34 のとおり食い違いがないことを読む。
 -   **判定のツール（`internal/decide/review_records.go`）:**
     -   モードの分岐は `evalReviewRecords`（`:375`）、失敗の出力は `rrFailOut`（`:347`）にある。`coverage` は `rrCoverage`（`:402`）で、引数は 2〜3 個（`coverageMinArgs`・`coverageMaxArgs`、`:298`・`:299`）、`_context.md` を読まない。`cross-check` の SIDE の解析は `parseSide`（`:482`）で、SIDE を渡さないときは `light` になる。
     -   「見た」の判定は `judgeSeen`（`:778`）と `seenCommits`（`:828`）、空のコミットは `emptyCommit`（`:873`）、計画書のチェックボックスだけのコミットは `planMarked`（`:1033`）と `linesMarked`（`:1047`）が決める。
@@ -84,7 +84,7 @@
 3.  **I-01 の戻し方（人に尋ねて決めた）:** 申し送りの「方針の候補」のとおり、ガイドの止まったときの対処に書く（1.5）。
     -   人の答え: 候補どおり（推奨案）。
     -   **ADR:** なし。ガイドの手順で、設計書 3.10 の範囲の中である。
-4.  **記録の行の文を、ツールと同じ PR-2 で変える（人に尋ねて決めた）:** 設計書 8 章のとおり、新しい行（`no-target` の行のモデルの欄、`Cross-check fixes:`・`Merge gate fixes:`・merge-gate の印、試行の開始の行と理由が `fixes after the attempt` の行）を、読むツールと同じ PR-2 で「Record lines」と `local-cli-review.md` の手順 7 の表に足す。各行を書く手順の欄は、PR-5 で入る書き手を指す。書く手順（各入口、手順 6、呼び出し元）は PR-5 で変える。
+4.  **記録の行の文を、ツールと同じ PR-2 で変える（人に尋ねて決めた）:** 設計書 8 章のとおり、新しい行（`no-target` の行のモデルの欄、`Cross-check fixes:`・`Merge gate fixes:`、試行の開始の行と理由が `fixes after the attempt` の行）を、読むツールと同じ PR-2 で「Record lines」と `local-cli-review.md` の手順 7 の表に足す。各行を書く手順の欄は、PR-5 で入る書き手を指す。merge-gate の印は、読むツールの入る PR-4 で足す。書く手順（各入口、手順 6、呼び出し元）は PR-5 で変える。
     -   **理由:** 判定のツールの冒頭の注釈は、記録の行の形の正本を文書の表とする（`internal/decide/review_records.go:255`〜`:275` の「Where the rules are defined」）。ツールと正本が食い違う期間を作らない。`no-target` の行には今も書く手順があるので、「What the entries take and return」も同じ PR で変える。
     -   **検討した案:** 書く手順のない行を PR-5 まで表に足さない案。今の手順（CLI を呼ぶ「The standalone path」など）と表は食い違わないが、その間「The validity decision」が表にない行を名指しし、設計書 8 章とも違う。
     -   人の答え: 設計書どおり PR-2（推奨案）。
@@ -172,7 +172,7 @@
 - [ ] **ステップ 2-1: 記録の行の解析を足す**
   - 対象: `internal/decide/review_records.go`
   - `no-target` の `not run` の行の `; model <model-id>` の欄（モデルのある形とない形）、`Cross-check fixes:`・`Merge gate fixes:` の行、試行の開始の行を、今の解析の関数を変えて読む。`coverage`・`cross-check`・`review-range` のどのモードも、同じ関数を使う（設計書 3.7 の冒頭）。merge-gate の印は、読むモードが入るステップ 4-4 で足す。
-  - テスト: `no-target` の新しい形と古い形を、`cross-check`・`review-range` の両方が記録として読むこと。欄の形が違う行を読まないこと。今の形の行が今と同じく読めること。新しい形の行は、ステップ 2-5 で足す表から `readCrossCheckForms`・`recordTableForm` で読み、Go のリテラルに写さない。
+  - テスト: `no-target` の新しい形と古い形を、`cross-check`・`review-range` の両方が記録として読むこと。欄の形が違う行を読まないこと。今の形の行が今と同じく読めること。新しい形の行は、ステップ 2-5 で足す表から `readCrossCheckForms`・`recordTableForm` で読み、Go のリテラルに写さない。表から読むテストは、表に行を足すステップ 2-5 と同じ commit に入れる。`recordTableForm` は最初の列が一致する最初の行を読むので、`Local CLI review: not run` を共有する `fixes after the attempt` の行を読み分けられるように、読み方を直す。
 - [ ] **ステップ 2-2: `cross-check` の規則 2・4 を変える**
   - 対象: `internal/decide/review_records.go`（規則 2 と規則 4 の関数と冒頭の注釈）
   - 規則 2 は `Cross-check fixes:` の行を同じ実行の修正の範囲として読み、`Merge gate fixes:` の行は読まない。規則 4 は `Cross-check fixes:` の行も受け、`Local CLI review: not run` の行は今と同じく受けない（設計書 3.5.4）。
@@ -187,9 +187,10 @@
   - テスト: 設計書 7.1 の「`cross-check-fixes`」の場合。
 - [ ] **ステップ 2-5: 記録の行の正本の文を合わせる**
   - 対象: `.claude/commands/_lib/cross-check-review.md` の「What the entries take and return」「Record lines」「The validity decision」、`.claude/commands/_lib/local-cli-review.md` の手順 7 の表
-  - 「Record lines」に、`no-target` の行の `; model <model-id>` の欄、`Cross-check fixes:`・`Merge gate fixes:` の行、merge-gate の印を足し、「What the entries take and return」で `no-target` の結果にも MODEL を返すようにする（設計書 3.1.3、3.5.5）。手順 7 の表に、試行の開始の行と理由が `fixes after the attempt` の行を足す。書く手順の欄は PR-5 で入る書き手を指す（1.4 の決定 4）。
+  - 「Record lines」に、`no-target` の行の `; model <model-id>` の欄、`Cross-check fixes:`・`Merge gate fixes:` の行を足し、「What the entries take and return」で `no-target` の結果にも MODEL を返すようにする（設計書 3.1.3、3.5.5）。手順 7 の表に、試行の開始の行と理由が `fixes after the attempt` の行を足す。書く手順の欄は PR-5 で入る書き手を指す（1.4 の決定 4）。
   - 「The validity decision」の規則 2・4 を、ステップ 2-2 のとおりに直す。
-  - 同じ commit で直すテスト: 表の形から `not run` の記録を作る `readCrossCheckForms` と `crossCheckNotRun`（`internal/devscripts/review_records_test.go:1325`）を、モデルの欄のある形を読むように直す。`TestRecordLinePrefixesDistinct` の下限を新しい行の数に合わせる。このテストは最初のコロンまでしか比べないので、merge-gate の印と試行の開始の行は、ステップ 2-1 の行の形のテストで今の行と区別されることを確かめる。
+  - 同じ commit で直すテスト: 表の形から `not run` の記録を作る `readCrossCheckForms` と `crossCheckNotRun`（`internal/devscripts/review_records_test.go:1325`）を、モデルの欄のある形を読むように直す。`TestRecordLinePrefixesDistinct` の下限を新しい行の数に合わせる。このテストは最初のコロンまでしか比べないので、試行の開始の行は、ステップ 2-1 の行の形のテストで今の行と区別されることを確かめる。
+  - ADR-0050 の決定 8 の食い違いの記述から、判定のツールの規則 2 が修正の範囲の行を読まないという部分を除き、残る食い違いを述べる形に書き直す（`docs/dev/conventions/adr.md` の「Discrepancy statements」）。
 
 **完了条件:** グリーンゲートと `make deadcode` と `make doc-guard` が通る。
 
@@ -234,7 +235,7 @@
   - 対象: `CLAUDE.md`、`docs/dev/conventions/package_reference.md`、`.claude/commands/_context.md`、`.claude/commands/_lib/local-cli-review.md`、`.claude/commands/runpr.md`
   - `CLAUDE.md` の「Go Idioms」の `internal/planmarker` の例外の範囲を、タスク文書の Document Status の表と変更履歴に広げる（設計書 3.8）。「Key Design Patterns」の判定のツールの例外の範囲に、タスク文書の記帳の行の読み取りを足す。
   - `package_reference.md` の `internal/planmarker` の行に `DocLineKind`・`ReadTaskDoc` を足す。`_context.md` の「Harness model mapping」の、表を確かめるモードの一覧に `coverage` を足す（1.4 の決定 5）。
-  - ADR-0013（決定の「食い違い」）と ADR-0047 の食い違いの記述から、判定のツールが CLI の記録だけを「見た」に数えるという部分を除き、残る食い違いを述べる形に書き直す（`docs/dev/conventions/adr.md` の「Discrepancy statements」）。
+  - ADR-0013（決定 3）と ADR-0047 の食い違いの記述から、判定のツールが CLI の記録だけを「見た」に数えるという部分を除き、残る食い違いを述べる形に書き直す（`docs/dev/conventions/adr.md` の「Discrepancy statements」）。
   - `local-cli-review.md` の「Reading the record lines」と `runpr.md` の手順 3 の COVERAGE の説明を、`coverage` が見るもの（CLI の記録、数えるクロスチェックの記録、記帳のコミット）に合わせ、`coverage` の規則の正本を判定のツールの冒頭の注釈とする。
 
 **完了条件:** グリーンゲートと `make deadcode` と `make doc-guard` が通る。
@@ -264,7 +265,7 @@ merge の計算、`merge-reference`、`coverage` の merge commit の分け方�
 
 - [ ] **ステップ 4-1: merge の計算を足す**
   - 対象: `internal/decide/`（merge の計算のファイル）、`.claude/commands/_lib/decide-launcher.sh`
-  - `gitmerge` の拒む規則と設定で、`git merge-tree --write-tree -z` を一時的な object の格納先で走らせる（設計書 3.7.4）。格納先は `Invocation.TmpDir`（`decide.go:41`）の下に作り、終わったら消す。`TmpDir` が空のときは、`os.TempDir()` などの環境を読む既定に頼らず、モードの失敗とする。出力は `gitmerge` の読み方で読む。
+  - `gitmerge` の拒む規則と設定で、`git merge-tree --write-tree -z` を一時的な object の格納先で走らせる（設計書 3.7.4）。格納先は `Invocation.TmpDir`（`decide.go:41`）の下に作り、終わったら消す。起動のスクリプトは、自分の作業の場所のために確かめた一時ディレクトリ（`BASE_TMP_REAL`、呼び出し元の `TMPDIR` がなければ `/tmp`）を、ツールの `TMPDIR` として渡す（今は呼び出し元の `TMPDIR` をそのまま渡すので、空のことがある）。ツールは、`TmpDir` が空なら `os.TempDir()` などの環境を読む既定に頼らず、モードの失敗とする。`decide_launcher_test.go` を合わせる。出力は `gitmerge` の読み方で読む。
   - `EXTRACT_PATHS` に `internal/gitmerge` を足し、`TestDecideLauncherOfflineAndStdlibOnly` と `TestCheckNonStandardExact` の依存の一覧を合わせる。
   - テスト: 設計書 7.1 の「merge の計算」の場合（拒む規則に当たる設定、リポジトリの object の格納先に書かないこと、linked worktree）。`TmpDir` に渡した `t.TempDir()` が終わった後に空であること。
 - [ ] **ステップ 4-2: `merge-reference` を足す**
@@ -277,13 +278,13 @@ merge の計算、`merge-reference`、`coverage` の merge commit の分け方�
   - テスト: 設計書 7.1 の「`coverage`」の場合のうち、問わない・問う・確かめられない merge commit と、取り込む前の記録。`unreviewed` が問わない merge commit を今と同じく扱うことを、ステップ 3-2 と同じく `unreviewedOverrides` に書く。
 - [ ] **ステップ 4-4: `merge-gate` を足す**
   - 対象: `internal/decide/review_records.go`
-  - merge-gate の印の解析を足す。`coverage` と同じ判定の関数で、設計書 3.7.3 の出力（`SKIP`・`REVIEW`・`WHOLE`・`FAIL`）、自身の修正、見る対象の一覧、記録の START、上限、出力の順を実装する。
+  - merge-gate の印の解析を足し、「Record lines」に印の行を足す（1.4 の決定 4）。`coverage` と同じ判定の関数で、設計書 3.7.3 の出力（`SKIP`・`REVIEW`・`WHOLE`・`FAIL`）、自身の修正、見る対象の一覧、記録の START、上限、出力の順を実装する。
   - テスト: 設計書 7.1 の「`merge-gate`」の場合。50 コミットと 200 か所の上限はちょうどの値と 1 つ超えた値で、`LAST_REVIEWED` が HEAD に等しい場合も確かめる。前の `/runpr` の `merge-gate` の `not run` の記録があっても、次の実行で `REVIEW` になること。
 - [ ] **ステップ 4-5: 文書を合わせる**
   - 対象: `internal/decide/review_records.go` の冒頭の注釈、`internal/decide/decide.go` のパッケージの注釈（`:5`〜`:9`）と `Run` の注釈（`:45`〜`:46`）、`CLAUDE.md`、`.claude/commands/_context.md`
   - 冒頭の注釈の「writes no file」「no attribute applies」と入力の項目（`review_records.go:64`、「git's object database and the arguments only」）、`decide.go` の「writes no files」を、設計書 3.7.4 のとおり、一時的な object の格納先と `info/attributes`・リポジトリの設定を読むことに合わせて書き直す。
   - `CLAUDE.md` の判定のツールの例外の範囲に、PR の変えたファイルの内容の照合と merge の計算の tree の比較を足す（設計書 3.7.6）。`_context.md` の表を確かめるモードの一覧に `merge-gate` を足す。
-  - ADR-0050 の決定 9 の食い違いの記述から、判定のツールがマージの前のクロスチェックを持たないという部分を除き、残る食い違いを述べる形に書き直す。
+  - ADR-0050 の決定 8 と ADR-0013 の決定 3 の食い違いの記述から、判定のツールがマージの前のクロスチェックを持たないという部分を除き、残る食い違いを述べる形に書き直す。
 
 **完了条件:** グリーンゲートと `make deadcode` と `make doc-guard` が通る。起動のスクリプトのテストが、`internal/gitmerge` を取り出してビルドできることを確かめる。
 
@@ -349,15 +350,15 @@ CLI の呼び出し元を 2 つにし、マージの前のクロスチェック�
   - 同じ commit で直すガード: `TestReviewRecordsCallSite` の Part B の手順 2.5 の行を除き、`cli-attempts`（`runplan.md` の手順 7.7 と B1）と、Part B の手順 3 の `unreviewed`・`cross-check-fixes`・`coverage` の行を足す。1 つの節に複数の呼び出しがあるので、`checkDecideCallSite`（`review_records_test.go:352`）が最初の書き出しだけでなく全部を見るように直す。`TestDecideToolCallForm` の `decideRuns` に、この commit で書く呼び出しを足す。
 - [ ] **ステップ 6-4: `/fixpr` の Phase 4.5 を消す**
   - 対象: `.claude/commands/fixpr.md`、`.claude/commands/_lib/harness.md`
-  - 「Phase 4.5」と、その止まり方の報告と、Phase 4.5 の `long-run` の記述を消す。「Phase 4」は Phase 4.5 を指す記述だけを変える（AC-14）。Phase 4.5 を指すほかの記述を、マージの前のクロスチェックが見る形に直す（設計書 3.4）。`harness.md` の「The `long-run` contract」の用途と CAP の行の Phase 4.5 を、「Entry 5: merge gate」の build checks と `git commit` に替える（1.4 の決定 10）。
+  - 「Phase 4.5」と、その止まり方の報告と、Phase 4.5 の `long-run` の記述を消す。「Phase 4」は Phase 4.5 を指す記述だけを変える（AC-14）。Phase 4.5 を指すほかの記述を、マージの前のクロスチェックが見る形に直す（設計書 3.4）。`harness.md` の「The `long-run` contract」のうち、Phase 4.5、`check`・`push-review`、CodeRabbit CLI を述べる文（用途と CAP の行、規則 1 の例外、`interrupted` の理由）を、「Entry 5: merge gate」の build checks と `git commit` に合わせて直す（1.4 の決定 10）。
   - 同じ commit で直すガード: `TestFixprguardCallSites` の Phase 4.5 の行（`fixpr_docs_test.go:260`・`:261`）、`TestRemovedCommandLiterals` の `fixprPhase45` の見出し、`cmd/fixprguard/docs_test.go::TestDocumentedInvocationsParse` の `fixpr.md` の一覧の `cmdCheck`・`cmdPushReview`。
 - [ ] **ステップ 6-5: `/runpr` を変える**
   - 対象: `.claude/commands/runpr.md`
   - 「Authorization」、手順 1（単独の変更）、手順 2（PR の種類）、手順 3（順序、マージの前のクロスチェック、守りと push、止まる場合、エスカレーションの判定の SIDE、Phase 4.5 を指す記述）、手順 4（要約の kind 13、マージの前のクロスチェックの行、戻し）を、設計書 3.6 のとおりに直す。「The recommendation」の写し方は変えない（AC-30）。
   - 同じ commit で直すガード: `TestReviewRecordsCallSite` と `TestDecideToolCallForm` の `decideRuns` に、`merge-gate` と SIDE を渡す `coverage`（手順 3）と `unreviewed`（手順 1）の呼び出しを足す。`TestFixprguardCallSites` と `TestDocumentedInvocationsParse` の `runpr.md` の一覧に `review-begin`・`review-check`・`review-push` を足す。`TestLocalReviewGuard` に、`runpr.md` が `fixprguard review-check` を GUARD として渡すことを足す。`TestRemovedCommandLiterals` を `runpr.md` の手順 3 の節にも当てる。
 - [ ] **ステップ 6-6: ほかの手順の文書を合わせる**
-  - 対象: `.claude/commands/crosscheck.md`、`_lib/harness-antigravity.md`（`remerge-diff` の書き出し、`long-run` の昇格の表と「11. long-run」の Phase 4.5 の記述。CodeRabbit CLI の行を除き、build checks と `git commit` は Entry 5 のものとする）、`_lib/harness-claude.md`（「11. long-run」の CAP 30 分の用途）、`_lib/pr-review-escalation.md`、`_lib/triage-pattern.md`、`_lib/simple-process.md`、`_context.md` の「Guard tool」の行、`_lib/decide-tool.md`
-  - 設計書 2.2 の表と 3.10 のとおりに直す。`pr-review-escalation.md` は「Criteria」の基準 4 の関門の一覧に AC-31 の 4 つと、判定のツールの項目の `internal/gitmerge`（設計書 3.10）を足し、COVERAGE の説明を `coverage` が見るものに合わせる。ほかの基準は変えない（AC-30）。
+  - 対象: `.claude/commands/crosscheck.md`、`_lib/harness-antigravity.md`（`remerge-diff` の書き出しと、`long-run` の昇格の表・規則 1 の `.git` の置き場所の読み取り・昇格の理由・「11. long-run」のうち Phase 4.5 と CodeRabbit CLI を述べる文。CodeRabbit CLI の行を除き、build checks と `git commit` は Entry 5 のものとする。作業ツリーの中のサンドボックスの実行が手順を進めない理由は、`not run` で続く Entry 5 について確かめ直す）、`_lib/harness-claude.md`（「11. long-run」の CAP 30 分の用途）、`_lib/pr-review-escalation.md`、`_lib/triage-pattern.md`、`_lib/simple-process.md`、`_context.md` の「Guard tool」の行、`_lib/decide-tool.md`
+  - 設計書 2.2 の表と 3.10 のとおりに直す。`pr-review-escalation.md` は「Criteria」の基準 4 の関門の一覧に AC-31 の 4 つと、判定のツールの項目の `internal/gitmerge`（設計書 3.10）を足し、冒頭の COVERAGE の説明を `coverage` が見るものに合わせる。基準 1〜5 のほかの文は変えない（AC-30）。
 - [ ] **ステップ 6-7: 呼び出し元のガード**
   - 対象: `internal/devguard/`（新しいテスト）
   - 新しいガード `TestLocalCLIReviewCallers` を足す。`local-cli-review.md` が宣言する呼び出しの形（「follow `_lib/local-cli-review.md`」）でこの手順を呼ぶコマンドの定義の節の集まりを集め、呼び出し元の一覧と RECORD の表の呼び出し元の列と比べる（1.4 の決定 9）。照合は、`follow` の大文字と小文字、パスの 2 つの書き方（`_lib/…` と `.claude/commands/_lib/…`）、行をまたぐ空白を同じに扱う。呼び出し元の 2 つの節（ステップ 6-3 の手順 7.7 と B1、ステップ 6-5 の手順 1）は、この形で書く。
@@ -372,7 +373,7 @@ CLI の呼び出し元を 2 つにし、マージの前のクロスチェック�
 - [ ] **ステップ 7-2: ガイドとレビュー体制のガイドを直す**
   - 対象: `docs/dev/guides/fixprguard_guide.md`、`docs/dev/guides/review_system.md`、`docs/dev/guides/chief_guide.md`
   - `fixprguard_guide.md` の Phase 4.5 の記述をマージの前のクロスチェックに直す。`TestGuideIgnoredCommands` が走らせる照合の手順を、`review-begin` の基準値の記録のファイルも選ぶ形にする（設計書 3.10）。
-  - `review_system.md` の図 1.1〜1.4、表 2.3〜2.7、節 2.1・3.1・3.3・3.4・3.6、4 章を直す（AC-35、AC-37）。`chief_guide.md` の `/fixpr` の長いコマンドの項から Phase 4.5 を除く。
+  - `review_system.md` の図 1.1〜1.4、表 2.3〜2.7、節 2.1・3.1・3.3・3.4・3.6、4 章を直す（AC-35、AC-37）。`chief_guide.md` の `/fixpr` の長いコマンドの項を、`/runpr` の「Entry 5: merge gate」の `long-run` も含む形に書き直し、どの待ちが自動の `/mergemain` の送信の条件を満たしうるかを書く。
 - [ ] **ステップ 7-3: 止まったときの対処を書いて確かめる**
   - 対象: `docs/dev/guides/fixprguard_guide.md` の止まったときの対処の章
   - 設計書 3.10 の 5 つの場合と、1.5 の I-01 の戻し方を書く。
@@ -381,7 +382,7 @@ CLI の呼び出し元を 2 つにし、マージの前のクロスチェック�
   - 対象: `docs/dev/conventions/requirements_process.md`、`docs/dev/conventions/adr.md`、`CLAUDE.md`、`docs/translation_glossary.md`
   - 設計書 3.10 のとおりに直す（AC-37、AC-38）。`CLAUDE.md` は「Claude Commands」と「Tool Execution Safety」の `coderabbit review` の記述である。
 - [ ] **ステップ 7-5: ADR の食い違いの記述を消し、ADR と文書の食い違いを読む**
-  - PR を作る前に `git grep -nE 'issues/1288([^0-9]|$)' origin/main -- docs/dev/adr/` で食い違いの記述を探し、この PR で直るもの（ADR-0013・ADR-0015・ADR-0042・ADR-0047・ADR-0050 の 2 つ・ADR-0055）を消す（`docs/dev/conventions/adr.md` の「Discrepancy statements」）。ADR-0060 の決定 2 の、ADR-0013・ADR-0050 と食い違うという文が古くなっていれば、編集上の訂正として消す。
+  - PR を作る前に `git grep -nE 'issues/1288([^0-9]|$)' origin/main -- docs/dev/adr/` で食い違いの記述を探し、この PR で直るもの（ADR-0013・ADR-0015・ADR-0042・ADR-0047・ADR-0050 の 2 つ・ADR-0055）を消す（`docs/dev/conventions/adr.md` の「Discrepancy statements」）。ADR-0060 の決定の冒頭の食い違いの記述（#1301）の中の、ADR-0013・ADR-0050 と食い違うという文が古くなっていれば、編集上の訂正として消し、訂正の行を commit メッセージと PR の説明に書く（`docs/dev/conventions/adr.md` の「Editorial corrections」）。
   - ADR-0013・ADR-0015・ADR-0042・ADR-0047・ADR-0050 の決定を読み、この PR の手順と食い違わないことを確かめる（AC-34）。食い違いがあれば、決定の変更として人に尋ねる。
 - [ ] **ステップ 7-6: 一時的なスクリプトを書いて走らせる**
   - 対象: `docs/tasks/0151_local_cli_review_per_pr/_checks/section_diff.sh`
@@ -538,7 +539,7 @@ CLI の呼び出し元を 2 つにし、マージの前のクロスチェック�
 | AC-27 | `test` | `coverage` と `merge-gate` のテスト（`Merge gate fixes:` の範囲を「見た」としない） | 3-2、4-4 |
 | AC-28 | `test` | `coverage` と `merge-gate` のテスト（問わない・問う・確かめられない merge commit、取り込む前の記録）と `internal/gitmerge` のテスト | 1-1、4-1、4-3、4-4 |
 | AC-29 | `test` | `coverage` のテスト（CLI の `not run` の範囲が、クロスチェックの `run` の記録の範囲に入る） | 3-2 |
-| AC-30 | `diff`、`manual` | `_checks/section_diff.sh` の `escalation` と `recommendation` の検査（7.2）。出力と 2 つの commit ID をこの行に書く。`recommendation` は差分があれば失敗する。`escalation` は、基準の差分が基準 4 の一覧への追加に限ることを読む | 6-5、6-6、7-6 |
+| AC-30 | `diff`、`manual` | `_checks/section_diff.sh` の `escalation` と `recommendation` の検査（7.2）。出力と 2 つの commit ID をこの行に書く。`recommendation` は差分があれば失敗する。`escalation` は、差分が基準 4 の一覧への追加と、冒頭の COVERAGE の説明の文に限り、基準 1〜5 のほかの文が変わらないことを読む | 6-5、6-6、7-6 |
 | AC-31 | `manual` | `pr-review-escalation.md` の関門の一覧と ADR-0013 の信頼の境界の一覧を PR のレビューで読む | 6-6、7-5 |
 | AC-40 | `test`、`manual` | `coverage` のテスト（SIDE を渡さないときに重い側の記録だけを数える）と `merge-gate` のテスト（SIDE の `heavy`）。種類が読めないときに重い側にする `runpr.md` の文は PR のレビューで読む | 3-2、4-4、6-5 |
 | AC-32 | `manual` | 「Entry 5: merge gate」の起動できないハーネスの文と `runpr.md` の手順 3 の文を PR のレビューで読む | 6-2、6-5 |
