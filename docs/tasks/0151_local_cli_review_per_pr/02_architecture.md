@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-03 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-04 |
+| Reviewer | isseis |
 | Comments | - |
 
 本書は [01_requirements.md](01_requirements.md)（要件定義書。以下、要件書）の設計である。既存のファイルの内容は、commit `a03b0411`（`origin/main`）で確かめた。`file:line` の行番号は、この commit での行番号である。本書は、タスク文書の PR でローカルの CLI レビューを走らせないことにした版（#1312、commit `abc6f6d6`）の要件書を読んで設計した。F-NNN・AC-NN は要件書の項番を、H-NN は [design_handoff.md](design_handoff.md)（以下、申し送り）の項番を指す。申し送りへの対応は 10 章に、受け入れ基準との対応は付録 A にまとめる。本書のレビューで出た、実装の計画で決める項目は [implementation_handoff.md](implementation_handoff.md) に集める。
@@ -1142,3 +1142,7 @@ AC-04・AC-14 は、`diff` の確かめ（`docs/dev/conventions/requirements_pro
 | AC-37 | 3.3（「Continuing after the handoff」）、3.10 |
 | AC-39 | 3.3、3.5.4 |
 | AC-40 | 3.5.1、3.7.1 |
+
+## 変更履歴
+
+- 2026-12-04 承認（isseis、#1309）
