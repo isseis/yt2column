@@ -56,10 +56,11 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
    Read where `.git` is once, in a `shell-run` before the calling command's
    first `long-run` (for `/fixpr`, before Phase 4's `finish`), and keep the
    result; never run that git command between a GUARD call and the command it
-   guards. Read the output as follows: a relative path (`.git`, or `../.git`
-   from a subdirectory) is inside the work tree; an absolute path is compared
-   with the work tree's root (`git rev-parse --show-toplevel`) after both are
-   resolved to their real paths, and is inside only when it is below it. When
+   guards. Read the output as follows: resolve the printed path (a relative
+   one such as `.git` or `../.git` against the directory the command ran in)
+   and the work tree's root (`git rev-parse --show-toplevel`) to their real
+   paths, so a `.git` that is a symbolic link to an outside directory counts
+   as outside; `.git` is inside only when its real path is below the root's. When
    the command fails in the sandbox (`fatal: not a git repository`, which is
    how an external worktree's `.git` shows itself), run it again elevated (an
    external git worktree `.git` access, rule 2) and read the output the same
