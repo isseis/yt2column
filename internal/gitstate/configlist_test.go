@@ -52,6 +52,29 @@ func TestParseConfigListWithOrigin(t *testing.T) {
 
 // TestParseConfigListRejects: each row is one shape the design rejects; the
 // whole listing fails with ErrConfigList and no item is returned.
+// TestConfigItemSlicesEndAtTheirLength: appending to a slice an item returns
+// leaves the next item as it was.
+func TestConfigItemSlicesEndAtTheirLength(t *testing.T) {
+	t.Parallel()
+	const second = "file:b\x00branch.main.remote\norigin\x00"
+	items, err := ParseConfigList([]byte("file:a\x00core.bare\nfalse\x00"+second+"file:c\x00core.x\x00"), ConfigWithOrigin)
+	if err != nil {
+		t.Fatalf("ParseConfigList = %v", err)
+	}
+	_ = append(items[0].Raw(), 'X')
+	name, ok := items[1].BranchName()
+	if !ok {
+		t.Fatal("BranchName ok = false, want true")
+	}
+	_ = append(name, 'Z')
+	if got := string(items[1].Raw()); got != second {
+		t.Errorf("second item = %q, want %q", got, second)
+	}
+	if got, _ := items[1].BranchName(); string(got) != "main" {
+		t.Errorf("BranchName = %q, want %q", got, "main")
+	}
+}
+
 func TestParseConfigListRejects(t *testing.T) {
 	t.Parallel()
 	valid := "file:x\x00core.bare\nfalse\x00"

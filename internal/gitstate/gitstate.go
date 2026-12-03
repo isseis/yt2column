@@ -38,11 +38,15 @@ type Dirs struct {
 	commonDir string
 }
 
-// GitDir returns the per-worktree git directory as Locate found it: joined
-// with the top Locate was given, so it is relative when that top is.
+// GitDir returns the per-worktree git directory as Locate found it: a .git
+// directory, or a relative gitdir: path, joined with the top Locate was given,
+// so relative when that top is; an absolute gitdir: path as it is, whatever
+// the top.
 func (d Dirs) GitDir() string { return d.gitDir }
 
-// CommonDir returns the common git directory, in the same form as GitDir.
+// CommonDir returns the common git directory: GitDir when there is no
+// commondir file, an absolute commondir path as it is, or a relative one
+// joined with GitDir. So it can be absolute while GitDir is relative.
 func (d Dirs) CommonDir() string { return d.commonDir }
 
 func (d Dirs) usable() bool { return d.gitDir != "" && d.commonDir != "" }
@@ -62,7 +66,9 @@ func joinTop(top, name string) string {
 // worktree's directory (relative to top when it is not absolute); in either
 // case a commondir file in it names the shared directory. The join with top is
 // not cleaned; a relative commondir is joined with filepath.Join, which
-// cleans it. A failure is a *LocateError naming the rule only.
+// cleans it. top must not be empty: Locate does not check it, and an empty top
+// names the root directory's .git. A failure is a *LocateError naming the
+// rule only.
 func Locate(top string) (Dirs, error) {
 	gitPath := joinTop(top, ".git")
 	info, err := os.Lstat(gitPath)

@@ -56,7 +56,10 @@ type configName struct {
 // rejecting any other shape with ErrConfigList: an empty listing, a missing
 // delimiter, an empty origin, or a name that is not <section>.<variable> or
 // <section>.<subsection>.<variable> with a non-empty section and variable.
-// A form it does not know is rejected too.
+// A form it does not know is rejected too. The items share out's bytes, so
+// the caller must not change out while it uses them; each slice an item
+// returns ends at its own length, so appending to one never writes into
+// another item or into out.
 func ParseConfigList(out []byte, form ConfigListForm) ([]ConfigItem, error) {
 	switch form {
 	case ConfigWithOrigin:
@@ -103,7 +106,8 @@ func nextConfigItem(out []byte) (item ConfigItem, rest []byte, err error) {
 		}
 		rest = after
 	}
-	return ConfigItem{raw: out[:len(out)-len(rest)], name: name}, rest, nil
+	n := len(out) - len(rest)
+	return ConfigItem{raw: out[:n:n], name: name}, rest, nil
 }
 
 // indexNameEnd returns the index of the LF or NUL that ends a name, or -1.
@@ -129,7 +133,7 @@ func splitConfigName(name []byte) (configName, bool) {
 	case last == len(name)-1: // empty variable
 		return configName{}, false
 	case first == last:
-		return configName{section: name[:first]}, true
+		return configName{section: name[:first:first]}, true
 	}
-	return configName{section: name[:first], subsection: name[first+1 : last], hasSubsection: true}, true
+	return configName{section: name[:first:first], subsection: name[first+1 : last : last], hasSubsection: true}, true
 }

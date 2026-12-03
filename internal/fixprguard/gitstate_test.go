@@ -797,6 +797,21 @@ func TestConfigDigestKeepsItsRule(t *testing.T) {
 			fields: []string{"link", "real-config", regularType, regularType},
 		},
 		{
+			// The .git file names the git directory relatively, so Locate
+			// returns a path with ".." in it; the record holds it cleaned
+			// and absolute.
+			name: "linked_relative_gitdir",
+			setup: func(t *testing.T, root string) (string, string, string) {
+				common := filepath.Join(root, "main", ".git")
+				gitDir := filepath.Join(common, "worktrees", "w")
+				appendFile(t, filepath.Join(common, "config"), "[core]\n")
+				appendFile(t, filepath.Join(gitDir, "commondir"), "../..\n")
+				appendFile(t, filepath.Join(root, "w", ".git"), "gitdir: ../main/.git/worktrees/w\n")
+				return filepath.Join(root, "w"), gitDir, common
+			},
+			fields: []string{regularType, "absent"},
+		},
+		{
 			name: "dangling_link_config",
 			setup: func(t *testing.T, root string) (string, string, string) {
 				gitDir := filepath.Join(root, "w", ".git")
@@ -818,13 +833,41 @@ func TestConfigDigestKeepsItsRule(t *testing.T) {
 			if err != nil {
 				t.Fatalf("fileDigests = %v", err)
 			}
-			h := sha256.New()
-			for _, f := range append([]string{gitDir, commonDir}, tc.fields...) {
-				_, _ = h.Write([]byte(strconv.Quote(f) + "\n"))
-			}
-			if want := hex.EncodeToString(h.Sum(nil)); config != want {
+			if want := configDigestByOldRule(append([]string{gitDir, commonDir}, tc.fields...)); config != want {
 				t.Errorf("config digest = %s, want %s", config, want)
 			}
 		})
 	}
+}
+
+// TestConfigDigestAtCurrentDir: run in the work tree, as fixprguard runs,
+// Locate returns relative paths, and the record still holds the absolute git
+// directory and common directory of TestConfigDigestKeepsItsRule's rule.
+// Serial because it calls t.Chdir.
+func TestConfigDigestAtCurrentDir(t *testing.T) {
+	root := t.TempDir()
+	gitDir := filepath.Join(root, "w", ".git")
+	appendFile(t, filepath.Join(gitDir, "config"), "[core]\n")
+	t.Chdir(filepath.Join(root, "w"))
+	dirs, err := locateGitDirs(CurrentDir())
+	if err != nil {
+		t.Fatalf("locateGitDirs = %v", err)
+	}
+	config, _, err := fileDigests(dirs)
+	if err != nil {
+		t.Fatalf("fileDigests = %v", err)
+	}
+	if want := configDigestByOldRule([]string{gitDir, gitDir, "----------", "absent"}); config != want {
+		t.Errorf("config digest = %s, want %s", config, want)
+	}
+}
+
+// configDigestByOldRule hashes the fields as the config part's record did
+// before it moved to gitstate: each quoted and ended by a newline.
+func configDigestByOldRule(fields []string) string {
+	h := sha256.New()
+	for _, f := range fields {
+		_, _ = h.Write([]byte(strconv.Quote(f) + "\n"))
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }

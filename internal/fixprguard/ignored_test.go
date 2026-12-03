@@ -118,6 +118,18 @@ func TestCollectTargetsGitFailures(t *testing.T) {
 			}
 		})
 	}
+	t.Run("listing_of_another_shape", func(t *testing.T) {
+		t.Parallel()
+		r := newTestRepo(t)
+		w, router := newTestWorktree(t, r.Dir, r.Home)
+		shapeStep := listCall
+		shapeStep.Out = "build/x.go"
+		router.List = cmdrunnertestutil.New(t, shapeStep)
+		_, err := w.collectTargets(t.Context(), wideLimits())
+		if !errors.Is(err, errListIgnoredShape) || errors.Is(err, gitstate.ErrIgnoredListing) {
+			t.Errorf("error = %v, want %v without gitstate's sentinel", err, errListIgnoredShape)
+		}
+	})
 	t.Run("output_over_the_cap", func(t *testing.T) {
 		t.Parallel()
 		r := newTestRepo(t)
