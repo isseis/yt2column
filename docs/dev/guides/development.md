@@ -165,9 +165,9 @@ make icons CHROME=<chrome-headless-shell の実行ファイルの絶対パス>
 make ext-check
 ```
 
-`make icons` は、公開用と開発用の PNG を 4 サイズずつ作り、`extension/icons/SHA256SUMS` を書き直す。`make ext-check` は、作り直した PNG とハッシュの記録が合っていること（`extension/test/iconRecord.test.ts`）と、成果物の検査を通す。成功したら、PNG と `SHA256SUMS` をコミットする。`make icons` は Chrome を起動するので、エージェントは利用者の承認を得てから実行する。
+`make icons` は、公開用と開発用の PNG を 4 サイズずつ作り、`extension/icons/SHA256SUMS` を書き直す。`make ext-check` は、作り直した PNG とハッシュの記録が合っていること（`extension/test/iconRecord.test.ts`）と、成果物の検査を通す。成功したら、PNG と `SHA256SUMS` をコミットする。
 
-PNG のバイトは、Chrome の版や OS によって変わる。同じ SVG から作り直しても、別の環境では別のバイトになる。そのため、作り直すのは元の SVG を直したときだけにし、ほかの変更で `make icons` を走らせない。CI は Chrome を起動せず、記録との照合だけを行う。
+PNG のバイトは、Chrome の版や OS によって変わる。同じ SVG から作り直しても、別の環境では別のバイトになる。そのため、作り直すのは元の SVG を直したときだけにし、ほかの変更で `make icons` を走らせない。
 
 ## 拡張のログ
 
