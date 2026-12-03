@@ -186,6 +186,7 @@
 | 設定エラー | configuration error | 設定を拒否したときのエラー。CLI では環境変数の値の拒否で、実行が始まる前に終了コード `2` で終わる |
 | 設定ファイル | configuration file | 以前の版の localhost サーバが設定を読んだファイル（`$HOME/.config/yt2column/config.env`） |
 | 元のエラーを含めて返す | wrap an error | Go の `%w` などで、元のエラーを `errors.Is`・`errors.AsType` で取り出せる形のまま、新しいエラーに含めて返すこと。エラーについては「包む」と書かない |
+| 番兵 | sentinel error | 呼び出し側が `errors.Is` で区別するための、パッケージレベルのエラーの値。公開の番兵は、名前が `Err` で始まる公開の var・const（0153 の要件書 §6） |
 | フロントマター | front matter | `--out` のファイルの先頭の YAML の部分 |
 | ポップアップ | popup | 拡張のツールバーのアイコンから開く画面 |
 | 文字起こしパネル | transcript panel | YouTube の動画ページで、字幕の行を時刻とともに一覧にするパネル |
