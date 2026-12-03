@@ -1,10 +1,6 @@
 [English](README.en.md)
 
-<p align="center">
-  <img src="extension/static/icons/icon-128.png" width="96" height="96" alt="">
-</p>
-
-# ヨムドウガ for YouTube™
+# <img src="extension/static/icons/icon-128.png" width="40" height="40" alt="" align="top"> ヨムドウガ for YouTube™
 
 ヨムドウガは、YouTube™ 動画の文字起こしを、新聞・雑誌風の日本語コラム記事に仕立てるブラウザ拡張機能です。話し言葉の脱線や重複を整理し、編集・校正まで行うことで、動画を見なくても論点がすっと頭に入る読み物を目指しました。この拡張機能は無料です。ただし、記事を作る AI のサービスには、利用料がかかります。利用料は、AI を提供する会社（Anthropic 社）に直接支払います。記事はブラウザで読めるほか、ファイルに保存したり、クリップボードにコピーすることも可能です。
 
