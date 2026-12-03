@@ -22,7 +22,7 @@ type maker struct {
 // origin/main's documents give the task (the rules of the status table) is
 // the command that created it; a task branch whose task origin/main does not
 // have yet was opened by /mkreq. When no next command is decided (a PR of
-// /mkplan2 or of /runpr, documents that cannot be read, a route that cannot
+// /runpr, documents that cannot be read, a route that cannot
 // be read) there is no maker, so no pane is emptied.
 func prMaker(f workspaceFacts) (maker, string) {
 	if f.Docs != nil && f.Docs.Dir == "" && !f.Task.IsZero() {

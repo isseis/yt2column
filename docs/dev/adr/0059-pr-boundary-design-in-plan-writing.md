@@ -22,9 +22,7 @@
 
 PR の境界は、原則として計画書を書くとき（`/mkplan` と、簡易な進め方の `/mkreq`）に設計する。その手順は `.claude/commands/_lib/` の共有手順に置き、後から境界を入れる独立したコマンド `/mkplan2` は持たない。境界のない複数フェーズの計画書では、`/runplan` が止まり、共有手順の「承認済みの計画書に境界を入れる」節の経路を示す。
 
--   **食い違い:** 今の `.claude/commands/mkplan2.md` と `.agents/skills/mkplan2/SKILL.md` は残っており、境界を設計する手順は `mkplan2.md` にある。`/runplan` は境界のない計画書で `/mkplan2` を案内する。共有手順とその「承認済みの計画書に境界を入れる」節は、まだない（共有手順のファイル名と、フェーズが 1 つのときの `PR 構成` の節の書き方の置き場所は、0150 の設計で決める）。決定に合わせるのは https://github.com/isseis/yt2column/issues/1284 である。
-
-仕様は [0150 要件定義書](../../tasks/0150_retire_mkplan2/01_requirements.md) の機能要件にある。実装の後は、手順そのものは共有手順に、値の読み方は [_context.md](../../../.claude/commands/_context.md) の「PR marker conventions」にある。
+仕様は [0150 要件定義書](../../tasks/0150_retire_mkplan2/01_requirements.md) の機能要件にある。手順そのものは共有手順 [_lib/pr-boundaries.md](../../../.claude/commands/_lib/pr-boundaries.md) に、値の読み方は [_context.md](../../../.claude/commands/_context.md) の「PR marker conventions」にある。
 
 ### 1. 後から境界を入れるコマンドを廃止する（論点 1）
 

@@ -49,7 +49,7 @@ what changes under which condition:
 | Task process record | The `Process` row of the requirements document's status table, which records whether the task takes the full process or the simple process. Its values, the states of the record, and who writes it are defined only in the requirements process guide, "Document Status Format" ("Process record"); the rules of the simple process are in its "Simple Process" section |
 | Draft issue label | `draft` — a label marks a draft issue only when its name is exactly `draft` in bytes. An open issue with that label is a draft issue: do not start a task from it. `/mkreq` stops in step 1, and the `chief` tool creates no workspace for it (`internal/chief/issue.go`). A closed issue is a closed issue whatever its labels. Removing the label makes the issue a regular issue |
 | Feature branch name | `<GitHub user name>/<slug>-<NN>`, where `<slug>` is the task directory name with each `_` replaced by `-`, and `-<NN>` is appended once: a two-digit sequence number starting at `01` (e.g. `isseis/0027-remove-context-menu-01`). `_lib/task-pr-handoff.md` Part A chooses `NN` for the commands that open a task PR, and `runpr.md` step 5 names the next branch after a merge |
-| Reviewer ping | After a task-document command (`mkreq.md`, `mkarch.md`, `mkplan.md`, `mkplan2.md`) or `runplan.md` opens its PR (`_lib/task-pr-handoff.md` Part B), notify the human reviewer with the `notify-user` operation of `_lib/harness.md` (the PR author cannot be requested as a GitHub reviewer of their own PR) and repeat the PR URL and the next action in the final report, which is the only channel when the harness has no notification tool or the notification is not sent |
+| Reviewer ping | After a task-document command (`mkreq.md`, `mkarch.md`, `mkplan.md`) or `runplan.md` opens its PR (`_lib/task-pr-handoff.md` Part B), notify the human reviewer with the `notify-user` operation of `_lib/harness.md` (the PR author cannot be requested as a GitHub reviewer of their own PR) and repeat the PR URL and the next action in the final report, which is the only channel when the harness has no notification tool or the notification is not sent |
 | PR merge method | Squash merge, run with `/mergepr`. The squash commit is the only commit of a PR that reaches `main`, so its message carries what CLAUDE.md requires commit messages to record, and every editorial correction line of the PR's commits, as `mergepr.md` says |
 | Document language | Japanese — the language of the task documents and the guides (`CLAUDE.md`, "Document language", principle (a)); instruction files and conventions are English |
 | Translation glossary | `docs/translation_glossary.md` — also the authority for the Japanese terms of a PR title and a PR description: read it before writing either, use its terms, and never use a term it marks as deprecated (旧称) or a rendering it says not to use. A term the text needs but the glossary lacks is not invented silently: name it in the final report, for the user to add to the glossary |
@@ -63,11 +63,13 @@ PR boundary markers embedded in the implementation plan use these labels:
 - Fields: `**対象ステップ**`, `**推奨タイトル**`, `**レビュー観点**`, `**実装モデル要件**`, `**判定理由**`, `**自動送信**`
 - `**推奨タイトル**`: the source `runplan.md` step 5a writes the PR title from. It is a PR title, not a squash subject (`mergepr.md` writes that at the merge); its form is in "PR title and squash subject" below
 - Implementation model requirement (`**実装モデル要件**`), in five parts:
-  1. **Values.** `high`, `standard+high-review`, and `low`. `mkplan2.md`
-     step 4, "Model requirement", assigns them (`mkplan.md` runs it as its
-     step 8.5, and `mkreq.md` runs it in the simple process; `mkplan.md` step
-     8.5 also writes the value of a single-phase plan, and `_lib/simple-process.md`,
-     "Writing the three documents", reaches it through `mkplan.md`); the meaning of
+  1. **Values.** `high`, `standard+high-review`, and `low`. `_lib/pr-boundaries.md`,
+     "Designing the PR boundaries", step 1, "Model requirement", assigns them
+     (`mkplan.md` step 8.5, `mkreq.md` in the simple process through
+     `_lib/simple-process.md`, and `_lib/pr-boundaries.md`, "Adding PR
+     boundaries to an approved plan", run that section; `_lib/pr-boundaries.md`,
+     "Writing the PR structure of a single-phase plan", writes the value of a
+     single-phase plan); the meaning of
      each value, when it applies, and how its `**判定理由**` is written are
      defined there only, not here. They are read by `runplan.md` (its
      guidance before a phase group), by `_lib/high-review.md` (entry 1, which
@@ -144,7 +146,7 @@ PR boundary markers embedded in the implementation plan use these labels:
 
 - Auto-send field (`**自動送信**`): whether the `chief` tool may send the
   `/runplan` that creates the PR by itself, after the previous PR's merge.
-  Its values are `auto` and `hold`; `mkplan2.md` step 4, "Auto-send",
+  Its values are `auto` and `hold`; `_lib/pr-boundaries.md`, "Designing the PR boundaries", step 1, "Auto-send",
   assigns them and says when `hold` applies. It is read from the place of
   the implementation model requirement (its part 2) by the line rule of its
   part 3: the line that starts in its first column with `**自動送信**: `,
@@ -258,13 +260,13 @@ reaches `main`, so its subject stays in English; `mergepr.md` step 2 writes it
 from the PR material and reads only the prefix from the PR title. This section
 is the one place that defines these forms: the commands refer to it by name
 instead of restating them. The one exception is the PR marker template that
-`mkplan2.md` inserts into a plan, which spells out the `推奨タイトル` form.
+`_lib/pr-boundaries.md` inserts into a plan, which spells out the `推奨タイトル` form.
 
 | Item | Form |
 |---|---|
 | PR title | `<type>(<scope>): <Japanese summary>`: an accepted prefix that has a `<scope>`, followed by a summary in Japanese. A PR title a command writes never uses the scope-less `<type>: ` form; that form exists only among accepted prefixes and squash subjects. The summary may contain command names, file names, and identifiers spelled as they are, without backquotes (see "Passing a title to `gh`") |
 | Accepted prefix | The prefix table below |
-| Task-document PR title | `docs(<task-id>): <Japanese summary>`, where the summary says what the documents the PR adds or changes contain. `mkreq.md`, `mkarch.md`, `mkplan.md`, and `mkplan2.md` use it through `_lib/task-pr-handoff.md` (PR_TEXT) |
+| Task-document PR title | `docs(<task-id>): <Japanese summary>`, where the summary says what the documents the PR adds or changes contain. `mkreq.md`, `mkarch.md`, and `mkplan.md` use it through `_lib/task-pr-handoff.md` (PR_TEXT) |
 | Plan PR title | The prefix is the `推奨タイトル`'s own when that value starts with an accepted prefix that has a `<scope>`, and `<type>(<task-id>): ` otherwise; the summary is in Japanese. `runplan.md` step 5a (with a PR marker) and step 8 (without one) give the procedure |
 | `推奨タイトル` | The source `runplan.md` step 5a writes the PR title from: a PR title, not a squash subject. A value written now has the form `<type>(<task-id>): <Japanese summary>`, with `<type>` from the prefix table. A value an older plan wrote in another form stays valid input for `runplan.md` step 5a, which never rewrites the plan |
 | Squash subject | `<type>(<scope>): <English summary> (#<number>)` or `<type>: <English summary> (#<number>)`, made only of printable ASCII characters. `mergepr.md` step 2 decides it and checks it as "Checking a squash subject" says |

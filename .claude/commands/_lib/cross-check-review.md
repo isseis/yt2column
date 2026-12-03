@@ -47,7 +47,7 @@ CROSS_CHECK, the input a caller passes, is these three values:
 
 | Input | Meaning |
 |---|---|
-| COMMAND | The name of the command whose PR this is: `mkreq`, `mkarch`, `mkplan`, `mkplan2`, or `runplan`. It decides the PR kind ("The PR kind") |
+| COMMAND | The name of the command whose PR this is: `mkreq`, `mkarch`, `mkplan`, or `runplan`. It decides the PR kind ("The PR kind") |
 | TASK_DIR | The task directory. The prior documents and the settled issues are read from it, and PLAN, its `03_implementation_plan.md`, is passed to the validity decision (the path is known even before the plan exists) |
 | SELF_REJECTED | The findings this session rejected in its earlier reviews (the self-review, the subagent reviews), each as its location and a summary in your own words; empty when there are none |
 
@@ -65,7 +65,6 @@ role, or a KIND.
 | `mkreq` | `heavy` | `cross-check` | `documents` |
 | `mkarch` | `heavy` | `cross-check` | `documents` |
 | `mkplan` | `light` | `cross-check-light` | `documents` |
-| `mkplan2` | `light` | `cross-check-light` | `documents` |
 | `runplan` | `light` | `cross-check-light` | `implementation` |
 
 `/mkreq` passes `mkreq` in the full and the simple process alike. A COMMAND
