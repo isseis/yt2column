@@ -208,6 +208,15 @@
 | ハーネス | harness | 開発コマンドを実行するエージェント実行環境。本リポジトリでは Claude Code、Antigravity CLI（`agy`）、OpenCode を指す（0120 要件定義書 3.1） |
 | ハーネスのアダプタ | harness adapter | ハーネスごとの組み込みツール、モデルの固定と検証、スクラッチパッドの場所、シェル実行、サンドボックスと権限の規則の差分を定義する手順文書（`.claude/commands/_lib/harness-claude.md`・`harness-antigravity.md`）。入口は `_lib/harness.md` |
 | 実装モデル要件の区分 | implementation model tier | 計画書の `**実装モデル要件**` の値（`high`・`standard+high-review`・`low`）が表す、PR を実装し、そのレビューの指摘を直すモデルの区分（ADR-0042）。「段」とは書かない。`/fixpr` の送り先を決める PR の「振り分けの区分」（タスク 0143）とは別のものである |
+| staff | staff | workspace に常駐し、ワークフローを進めて、手順ごとにワーカーへ依頼を送るエージェント。低コストのモデルの Claude Code のセッションが staff のコマンドで動き、判定と送信と待つことは staff の道具が行う（ADR-0058、0149 要件定義書） |
+| ワーカー | worker | staff の依頼を受けて、ワークフローの手順の作業をするエージェントの pane（Claude Code、OpenCode など）（0149 要件定義書） |
+| ワークフロー | workflow | workspace の中で、複数のエージェントをつないで進める処理の流れの全体（例: runpr のワークフロー）。GitHub Actions のワークフローとは別のものである（0149 要件定義書） |
+| ワークフローの手順 | workflow step | ワークフローを構成する 1 つ 1 つの単位。どのエージェントとモデルが実行するか、送るコマンド、次の手順へ進む条件を定義に持つ。文脈で明らかなら「手順」と書く。計画書の「ステップ」、`ArticleWriter` の「工程」、パイプラインの「ステージ」とは別の語である（0149 要件定義書） |
+| 依頼 | assignment | staff がワーカーへ送る、ワークフローの手順の 1 回分の実行。手順は定義、依頼はその実行の 1 回で、送り直しややり直しは同じ手順の新しい依頼になる。PR レビューの依頼（依頼のコメント）とは別のもので、紛れるときは「ワーカーへの依頼」と書く。英語では HTTP のリクエスト（request）と区別して assignment と書く（0149 要件定義書） |
+| 依頼の記録 | assignment record | staff の道具が依頼ごとに書く記録。送った依頼と、git と GitHub の状態から決めた結果を持ち、ワーカーの文を含まない。「引き継ぎ」（handoff）とは別のものである（0149 要件定義書 F-007） |
+| runpr のワークフロー | runpr workflow | runpr の手順（staff の `/runpr` の依頼）と fixpr の手順（PR の振り分けの区分の送り先への `/fixpr` の依頼）からなるワークフロー（0149 要件定義書 F-002） |
+| staff の `/runpr` | staff `/runpr` | staff が runpr の手順で送る `/runpr`。`fixpr.md` を走らせず、未解決のスレッドがあれば止まる。0143 の「`/runpr` から呼ばれたことの宣言」とは別のものである（0149 要件定義書 F-004） |
+| staff 稼働中 | staff active | workspace で staff がワークフローを進めている状態。この間、chief はその workspace に何も送らない（ADR-0046、0149 要件定義書 F-008） |
 | 上位モデルのレビュー | high-model review | ハーネスの `high` 役割のモデルで行う、正しさのレビューと弱いモデルの失敗のレビューの組（`_lib/high-review.md`）。旧称: Opus のレビュー |
 | クロスチェックの部分レビュー | cross-check partial review | タスクの PR を開く前に、4 つの基準に当たる箇所に絞って行う部分レビュー（`_lib/cross-check-review.md`）。PR の種類に応じて、重い側の役割か軽い側の役割のモデルで行う。旧称: Fable の部分レビュー |
 | 重い側の役割（重い側） | heavy role | 要件・設計・3 文書の PR（`/mkreq`・`/mkarch`）のクロスチェックの部分レビューに使う役割 `cross-check`。Claude Code・Antigravity とも `fable` を割り当て、Antigravity からは起動しない（タスク 0131） |

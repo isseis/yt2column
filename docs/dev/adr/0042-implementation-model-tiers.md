@@ -20,10 +20,11 @@ PR を開いたときの PR レビューはなく、PR レビューは利用者�
 2.  **直しへの上位モデルのレビュー：** `standard+high-review` と `high` の PR で、`/fixpr` の直しに上位モデルのレビューをかけるか。
 3.  **推奨と合わないモデルで直すときの扱い：** `/fixpr` を推奨と合わないモデルのセッションで実行したとき、何もしないか、推奨を案内するか、止めるか。
 4.  **上位モデルのレビューの直しを見るレビュー：** 0151 では、CodeRabbit CLI の割り当てに収めるために、PR を開く直前のローカルの CLI レビューを残すか、やめてマージの前のクロスチェックの部分レビューに任せるかを決める必要があった。
+5.  **staff のワークフローの中の `/runpr` で出たスレッドの直しのモデル（0149 で決めた論点）：** staff（[ADR-0058](0058-staff-workflow.md)）が送った `/runpr` の途中で出た未解決のスレッドを、今のとおり `/runpr` のモデルで直すか、`/runpr` を止めて区分に合わせたモデルへ回すか。
 
 ## 決定
 
-実装モデル要件の値をモデル固有名から役割名（`high`・`standard+high-review`・`low`）へ改め、ハーネスごとの実モデルとの対応を `_context.md` に集約し、上位モデルで実装した記録がない commit を含む `high`・`standard+high-review` の PR では開く前にハーネスの `high` 役割モデルで上位モデルのレビューを行う。PR を開いた後のレビューの指摘の直しも、実装モデル要件の区分に合わせたモデルで行い、直しには上位モデルのレビューをかけない。上位モデルのレビューの直しは、PR を開く前のローカルの CLI レビューにかけず、マージの前のクロスチェックの部分レビューが見る。
+実装モデル要件の値をモデル固有名から役割名（`high`・`standard+high-review`・`low`）へ改め、ハーネスごとの実モデルとの対応を `_context.md` に集約し、上位モデルで実装した記録がない commit を含む `high`・`standard+high-review` の PR では開く前にハーネスの `high` 役割モデルで上位モデルのレビューを行う。PR を開いた後のレビューの指摘の直しも、実装モデル要件の区分に合わせたモデルで行い、直しには上位モデルのレビューをかけない。上位モデルのレビューの直しは、PR を開く前のローカルの CLI レビューにかけず、マージの前のクロスチェックの部分レビューが見る。staff のワークフローの中の `/runpr` で出たスレッドも、区分に合わせたモデルで直す。
 
 仕様は [0081 要件定義書](../../tasks/0081_implementation_model_choice/01_requirements.md)、[0081 設計書](../../tasks/0081_implementation_model_choice/02_architecture.md)、[0120 要件定義書](../../tasks/0120_harness_independent_commands/01_requirements.md) の F-003・F-004・F-008、[0143 要件定義書](../../tasks/0143_fixpr_routing/01_requirements.md) の F-001・F-005・F-006、および値・読み替え・ハーネス別のモデル対応表を定める [_context.md](../../../.claude/commands/_context.md) が持つ。手順はコマンドの定義（`mkplan.md`・`runplan.md`・`runpr.md`・`weakreview.md`・`fixpr.md`）と `.claude/commands/_lib/` の共有手順（[_lib/pr-boundaries.md](../../../.claude/commands/_lib/pr-boundaries.md)・[_lib/high-review.md](../../../.claude/commands/_lib/high-review.md)）およびハーネスのアダプタ（[ADR-0055](0055-harness-independent-commands.md)）が持つ。
 
@@ -68,6 +69,11 @@ PR を開いたときの PR レビューはなく、PR レビューは利用者�
 -   **選んだもの：** 上位モデルのレビューの直しの commit は、PR を開く直前のローカルの CLI レビューにかけない。PR の説明の未レビュー一覧に挙げておき、マージの前のクロスチェックの部分レビュー（[ADR-0050](0050-fable-partial-review.md) の決定 8）が見る。マージの前のクロスチェックを起動できないハーネス（OpenCode など）で `/runpr` を走らせたときは、見ないまま残り、マージの質問は PR レビューを勧める。
     -   **食い違い:** 今のコマンドの定義（`runplan.md` の「Before the PR」と `_lib/task-pr-handoff.md` の Part B の手順 2.5）は、上位モデルのレビューの直しを、PR を開く直前のローカルの CLI レビューにかける。決定に合わせるのは https://github.com/isseis/yt2column/issues/1288 である。
 -   **理由：** ローカルの CLI レビューを PR を開く前の 1 回にまとめた（[ADR-0013](0013-review-setup.md) の決定 3）。直しの commit のためにもう一度 CodeRabbit CLI を呼ぶと、その割り当てに収まらないので、直しの commit はそこでは見ず、マージの前のクロスチェックの部分レビューで見る（[0151 要件定義書](../../tasks/0151_local_cli_review_per_pr/01_requirements.md)「要件定義の際に決めたこと（2026-12-02）」）。
+
+### 5. staff のワークフローの中の `/runpr` で出たスレッドも、区分に合わせたモデルで直す（論点 5）
+
+-   **選んだもの：** staff（[ADR-0058](0058-staff-workflow.md)）のワークフローから送られた `/runpr` は、未解決のスレッドがあると自分で `/fixpr` を走らせずに止まる。staff は、決定 3 の区分に合わせたモデルの pane へ `/fixpr` を依頼する。`/fixpr` の依頼の後に残ったスレッド（deferred・想定外の著者のスレッドなど）は、人が直接実行する `/runpr` で扱う。決定 3 の「`/runpr` の中で走る `/fixpr` は `/runpr` のモデルで直す」は、staff の `/runpr` でない `/runpr`（人が直接実行したものと、chief が送ったもの）にだけ当たる。仕様は [0149 要件定義書](../../tasks/0149_staff_workflow/01_requirements.md) の F-002・F-004 にある。
+-   **理由：** PR レビューの依頼の後に出たスレッドも、実装モデル要件の区分に見合うモデルで直すためである。staff の `/runpr` でない `/runpr` を変えないのは、`/runpr` のマージ専用化（[#1231](https://github.com/isseis/yt2column/issues/1231) の子 issue 3）までは、`/runpr` の今の形を残すためである（[0149 要件定義書](../../tasks/0149_staff_workflow/01_requirements.md)「要件定義の際に決めたこと（2026-12-02）」）。
 
 ## 採らなかった案
 
@@ -114,6 +120,10 @@ PR を開いたときの PR レビューはなく、PR レビューは利用者�
 
 -   **上位モデルのレビューの直しの commit を、PR を開く直前のローカルの CLI レビューにかけ続ける案。** トリアージの修正だけの範囲を CodeRabbit CLI にかけないようにするには、その修正を見分ける新しい記録が要る。それでも、ほかの直しの分の CodeRabbit CLI の呼び出しは残る（[0151 要件定義書](../../tasks/0151_local_cli_review_per_pr/01_requirements.md)「要件定義の際に決めたこと（2026-12-02）」）。
 
+### staff のワークフローの中の `/runpr` で出たスレッド（決定 5）
+
+-   **`/runpr` を変えず、staff は始める前のスレッドだけを区分に合わせたモデルへ回す案。** ワークフローの目的は、`/fixpr` が要るときだけ区分に見合うモデルへ回すことである。しかしこの案では、PR レビューの依頼の後に出たスレッドが Flash で直されてしまい、その目的を果たせない（[0149 要件定義書](../../tasks/0149_staff_workflow/01_requirements.md)「要件定義の際に決めたこと（2026-12-02）」）。
+
 ## 結果
 
 本決定により、計画書の値とレビュー関門を複数ハーネスで共有できる一方、次の制約と費用が生じる。
@@ -125,7 +135,7 @@ PR を開いたときの PR レビューはなく、PR レビューは利用者�
 -   **`low` の PR の品質関門:** `low` の PR は上位モデルのレビューを受けないので、実装の誤りは `/runplan` の中のレビューとローカルの CLI レビューで見つける（[ADR-0013](0013-review-setup.md)）。chief の送り先で OpenCode の DeepSeek V4.1 Flash を使う場合、リポジトリのコードは DeepSeek のサービスへ送られる（[ADR-0046](0046-chief-of-staff.md)）。
 -   **直しの費用:** `high` と `standard+high-review` の PR のレビューの指摘は上位役割のモデルで直すので、Flash で直していたときより費用がかかる。
 -   **送り先の表の直しの行:** 送り先の表の `standard+high-review` の `/fixpr` の行を上位役割でないモデルに変えると、その直しは上位モデルのレビューを受けないまま PR に入る。変えるときは、この決定を見直す。
--   **`/runpr` の中の `/fixpr`:** `/runpr` のマージ専用化までは、`/runpr` の中で走る `/fixpr` は今のとおり `/runpr` のモデル（Flash）で直す。人が chief で `/fixpr` を送らずに `/runpr` を実行したときは、`high` の PR の指摘も Flash が直す。
+-   **`/runpr` の中の `/fixpr`:** `/runpr` のマージ専用化までは、staff の `/runpr` でない `/runpr` の中で走る `/fixpr` は今のとおり `/runpr` のモデル（Flash）で直す。人が chief で `/fixpr` を送らずに `/runpr` を実行したときは、`high` の PR の指摘も Flash が直す。staff のワークフローの中の `/runpr` は止まり、区分に合わせたモデルが直す（決定 5）。
 
 ## 経緯
 
@@ -138,3 +148,4 @@ PR を開いたときの PR レビューはなく、PR レビューは利用者�
 - 2026-11-24 push の直前の判定（`step 2.6`）の救済の後に、`AFTER_REMEDY` が上位モデルのレビューをやり直してできた直しの commit は、PR を開く前のローカルの CLI レビューにかけ直さない例外を足した（[0114 設計書](../../tasks/0114_fable_record_after_merge/02_architecture.md)「実装の際に決めたこと（2026-11-24）」、[ADR-0013](0013-review-setup.md)）
 - 2026-12-01 人のレビューの指摘の直し（`/fixpr`）を、実装モデル要件の区分に合わせたモデルで行うことにした。`high`・`standard+high-review`・読めない値・値がない PR は上位役割、`low` は軽量役割のモデルで直し、直しに上位モデルのレビューはかけない。`/fixpr` を直接実行したときは推奨のモデルを案内し、止めない（[0143 要件定義書](../../tasks/0143_fixpr_routing/01_requirements.md)「要件定義の際に決めたこと（2026-12-01）」）
 - 2026-12-02 上位モデルのレビューの直しの commit を、PR を開く直前のローカルの CLI レビューにかけず、PR の説明の未レビュー一覧に挙げてマージの前のクロスチェックの部分レビューに任せることにした（[0151 要件定義書](../../tasks/0151_local_cli_review_per_pr/01_requirements.md)「要件定義の際に決めたこと（2026-12-02）」）
+- 2026-12-02 staff（ADR-0058）のワークフローから送られた `/runpr` は、未解決のスレッドがあると止まり、staff が区分に合わせたモデルへ `/fixpr` を依頼することにした。`/fixpr` の依頼の後に残ったスレッドは人が直接実行する `/runpr` で扱い、`/runpr` の中の `/fixpr` を `/runpr` のモデルで直すのは、staff の `/runpr` でない `/runpr` に限る（[0149 要件定義書](../../tasks/0149_staff_workflow/01_requirements.md)「要件定義の際に決めたこと（2026-12-02）」）
