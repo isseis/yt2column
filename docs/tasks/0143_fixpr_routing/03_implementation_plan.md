@@ -280,7 +280,7 @@
   - `internal/chief/request.go` の `ParseSendRequest`（`requestKinds` に `fixpr` を追加、`--item` 必須・`--pr`/`--issue` 不可）と `Send` に `RequestFixpr` の経路（設計書 §3.7.2 の排他下の全 10 ステップ：再 fetch・行再構築・`gh pr view`・`Classify`・定義の一致・worktree 検査・スレッド再読・pane/停止再読・項目 ID 照合・Claude Code の `keepPaneReport`・`sendCommand`）を実装する（AC-17〜AC-21・AC-23）。
   - `internal/chief/records.go`・`internal/chief/send.go` の `SendRecord` に `Fixpr *FixprSendRecord`（`json:"fixpr,omitempty"`、PR 番号・`H`・`C`・区分・送り先の行・プランの PR 時の計画書パス/ターゲット/読んだ値/もとの値・その他の PR 時の理由）を追加し、`Kind == "fixpr"` のときだけ設定・検証する（設計書 §3.7.3）。
   - `cmd/chief/main.go` の使い方説明・受け付けが `send --command fixpr --item` と整合することを確認し、`internal/chief/detail_test.go`・`send_test.go`・`records_test.go`・`running_test.go`（PR-5 の `fixpr` 送信記録フィクスチャへの `SendRecord.Fixpr` 追加）・`autosend_test.go`・`conflict_test.go`・`network_test.go`・`snapshot_test.go`・`cmd/chief/main_test.go` を更新・追加する。
-- [ ] **ステップ 3-6: プロトコル番号引き上げと `chief` 関連文書の更新**
+- [x] **ステップ 3-6: プロトコル番号引き上げと `chief` 関連文書の更新**
   - `internal/chief/records.go:29` の `Protocol` を `main` の値 + 1 に引き上げ、`.claude/commands/chief.md` のすべての `--protocol` と `docs/dev/guides/chief_guide.md` 2 章の表を同じ値に更新する（設計書 §3.10、H-05）。
   - `.claude/commands/chief.md`：PR 詳細の表示項目（区分・読んだ値・送り先・未解決のスレッドの数・読めない項目・`head_mismatch` / `base_not_main` / `definition_differs` / `definition_missing` の場合ごとの対処）、レビュー待ちの 4 択（「`/fixpr` を送る」追加、Claude Code の `conversation_lost` 警告の添え方）、`chief send --workspace <workspace> --command fixpr --item <id>` の呼び出し、`chief detail` の実行時間上限（fetch 120 秒 + スレッド 60 秒 + 他読み取りの和より長い上限）を更新する（設計書 §3.6.1・§3.6.2・§3.11）。
   - 次の 3 文書を更新する（AC-41・AC-42）。

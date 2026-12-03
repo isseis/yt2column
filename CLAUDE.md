@@ -1391,7 +1391,9 @@ for the agents that read it, and the Antigravity skill entries point here.
   main`, `git ls-remote`, `gh pr list`, `gh pr view`, and `gh pr checks`; the
   fetch of one PR head branch into its own remote-tracking ref for the
   display of `chief detail` (`git fetch --no-tags --no-prune --no-write-fetch-head --refmap= origin
-  +refs/heads/<branch>:refs/remotes/origin/<branch>`); and,
+  +refs/heads/<branch>:refs/remotes/origin/<branch>`); the one `gh api graphql`
+  query that reads the resolution of a PR's review threads, which `chief detail`
+  and `chief send --command fixpr` run for the `/fixpr` proposal; and,
   when the human starts a new task from an issue, the read of that issue
   with the tool's one `gh api graphql` query of `issueOrPullRequest` (its
   number, state, title, and labels). It approves no write (push, merge,

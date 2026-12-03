@@ -119,7 +119,7 @@ The refusals (`reason`):
 
 ## 1. Start
 
-Run `chief start --protocol 10`. On exit `3`, handle the refusal as above and
+Run `chief start --protocol 11`. On exit `3`, handle the refusal as above and
 stop. On `0`, note `state_dir` for the guide's questions; when
 `stopped_sends` is above 0, say that many workspaces were stopped because a
 send there did not finish (they are listed in the table); and when
@@ -128,7 +128,7 @@ send there did not finish (they are listed in the table); and when
 ## 2. One round
 
 A round reads the status and shows it. With the argument `once`, read it with
-`chief snapshot --protocol 10`; otherwise with `chief tick --protocol 10`,
+`chief snapshot --protocol 11`; otherwise with `chief tick --protocol 11`,
 which also sends the command after a merge and `/mergemain` for an unsent
 conflict when every condition holds. Run
 one round at a time: never start a `snapshot` or `tick` while another is
@@ -348,24 +348,38 @@ answer as "Sending again after a model switch" says.
     three, the rest named in the question text with their numbers) and
     答えない. A free-text answer is an option only when it is one of the
     question's option numbers. When the human chooses an option, run
-    `chief relay --workspace <workspace> --check <check> --answer 1=<number> --protocol 10`,
+    `chief relay --workspace <workspace> --check <check> --answer 1=<number> --protocol 11`,
     with `<number>` the option's number. Show its results as step 2 does.
     The tool sends nothing when the question changed since it was shown
     (`check_mismatch`); say so.
-- **A review** (`review`): run `chief detail --workspace <workspace> --protocol 10`
-  and show the detail (below). Then ask with `AskUserQuestion`:
-  `/runpr` を送る (with `runpr`'s agent and model; offered only when the
-  detail's `runpr` is `sendable`, otherwise show its `problem`), 送らない,
-  and ほかの PR を見る (requirements AC-22).
+- **A review** (`review`): run `chief detail --workspace <workspace> --protocol 11`
+  with the Bash `timeout` set to `300000` (five minutes): the call fetches
+  `origin/main` (up to 120 seconds) and reads the PR's review threads (up to
+  60 seconds) besides its other reads. Show the detail (below). Then ask with
+  `AskUserQuestion`: `/runpr` を送る (with `runpr`'s agent and model; offered
+  only when the detail's `runpr` is `sendable`, otherwise show its `problem`),
+  `/fixpr` を送る (with the proposal's agent and model; offered only when
+  `fixpr.proposal.sendable` is true, otherwise show the proposal's `problem`;
+  when `fixpr.proposal.conversation_lost` is true, add to the option that the
+  pane's conversation is lost by the `/clear` before it), 送らない, and
+  ほかの PR を見る (requirements AC-22).
   - `/runpr` を送る: run
-    `chief send --workspace <workspace> --command runpr --pr <pr> --protocol 10`
+    `chief send --workspace <workspace> --command runpr --pr <pr> --protocol 11`
     with `<pr>` the detail's PR number, in the background (`run_in_background`),
     and go on without waiting for it (requirements AC-24). When it ends,
     show its results as step 2 does.
+  - `/fixpr` を送る: run
+    `chief send --workspace <workspace> --command fixpr --item <id> --protocol 11`
+    in the background (`run_in_background`), with `<id>` the detail's
+    `fixpr.proposal.id`, and go on without waiting for it. When it ends, show
+    its results as step 2 does. The tool sends only when everything it read
+    for the proposal still holds when it reads it again, and otherwise answers
+    `not_offered` or `conditions` (with `detail` naming the condition), or
+    another reason of step 2's list.
   - ほかの PR を見る: offer the remaining items again (step 3).
 - **A conflict item** (`conflict`): when `conflict.can_send` is false, send
   nothing and show `conflict.reasons`. Otherwise run
-  `chief send --workspace <workspace> --command mergemain --item <id> --protocol 10`
+  `chief send --workspace <workspace> --command mergemain --item <id> --protocol 11`
   in the background (`run_in_background`), with `<id>` the chosen item's `id`,
   and go on without waiting for it. When it ends, show its results as step 2
   does. The tool sends only when the row it reads again still offers that item
@@ -374,7 +388,7 @@ answer as "Sending again after a model switch" says.
   or another reason of step 2's list.
 - **A reset item** (`reset`): ask nothing more; choosing it is the human's
   decision (requirements AC-08). Run
-  `chief reset --workspace <workspace> --check <check> --protocol 10` at
+  `chief reset --workspace <workspace> --check <check> --protocol 11` at
   once, with `<check>` the item's `reset.check`, and show its results as
   step 2 does. The tool checks the pane again and types nothing when the
   item is no longer offered as it was shown (`check_mismatch`).
@@ -390,16 +404,16 @@ answer as "Sending again after a model switch" says.
   remaining items again as step 3 says, in step 3's form for the mode; with
   `once`, when no item is left to offer, it is the same as 何もしない, so
   say so and stop. When the free-text answer is only digits, run
-  `chief send --workspace <workspace> --command mkreq --issue <issue> --protocol 10`.
+  `chief send --workspace <workspace> --command mkreq --issue <issue> --protocol 11`.
   When it is not `mkreq`, run
-  `chief send --workspace <workspace> --command <request> --item <id> --protocol 10`,
+  `chief send --workspace <workspace> --command <request> --item <id> --protocol 11`,
   with `<id>` the chosen item's `id`. The tool sends only when the row it
   reads again still offers that item, and otherwise answers `not_offered`
   (the row's task or proposal changed since it was shown).
   Show the results as step 2 does.
 - **`停止を解く: <label>`**: show the row's `stopped` (reason, screen, time)
   and ask whether to release it. On yes, run
-  `chief release --workspace <workspace> --protocol 10` and show `released`
+  `chief release --workspace <workspace> --protocol 11` and show `released`
   and `problem`.
 - **新しいタスクを始める** (0092 requirements AC-02 to AC-04): while
   watching, the issue number came with the answer (`N <issue>`, step 3).
@@ -407,7 +421,7 @@ answer as "Sending again after a model switch" says.
   are 何もしない and ほかの項目を見る, the human writing the number in its
   free-text answer; 何もしない sends nothing, and ほかの項目を見る offers the
   remaining items again, as for an `/mkreq` proposal. Then run
-  `chief targets --issue '<issue>' --protocol 10`, with `<issue>` as the
+  `chief targets --issue '<issue>' --protocol 11`, with `<issue>` as the
   human wrote it, inside single quotes so the shell passes it as one
   argument (an unquoted `#` would start a comment): the tool checks its
   form, so never correct, reformat, or take a number out of it yourself.
@@ -436,11 +450,11 @@ answer as "Sending again after a model switch" says.
   - 新しい workspace を作る: first wait until every `send` you started in
     the background has ended, so nothing is typed into any pane while the
     workspace is made (0092 requirements AC-13). Then run
-    `chief create --issue <issue> --protocol 10` as "Calling the tool" says
+    `chief create --issue <issue> --protocol 11` as "Calling the tool" says
     (foreground, `timeout` `600000`), and show its result as "The creation
     result" below says.
   - A workspace: run
-    `chief send --workspace <workspace> --command mkreq --issue <issue> --protocol 10`
+    `chief send --workspace <workspace> --command mkreq --issue <issue> --protocol 11`
     with `<workspace>` that entry's `workspace` from the `targets` output,
     and show the results as step 2 does. The issue was checked by
     `targets`; it is not checked again.
@@ -449,7 +463,7 @@ answer as "Sending again after a model switch" says.
   closes every pane of the workspace (`removal.panes` of them), with the
   agents and anything running in its shells, and removes the worktree.
   Then ask with `AskUserQuestion`: 消す, 消さない. On 消さない, send nothing.
-  On 消す, run `chief remove --workspace <workspace> --protocol 10`, with
+  On 消す, run `chief remove --workspace <workspace> --protocol 11`, with
   `<workspace>` the item's `removal.workspace`, as "Calling the tool" says
   (foreground, `timeout` `600000`, and Claude Code's permission prompt), and
   show its result as "The removal result" below says.
@@ -489,6 +503,26 @@ Show, in Japanese (requirements AC-17 to AC-21, AC-23):
   transcript cannot be read (`unreadable`), it has no last report
   (`no_report`), its session has no PR record naming this PR
   (`not_named`), or it is a candidate (`candidate`), with `detail`;
+- the `/fixpr` part (`fixpr`): the PR's class (`class`: `documents`, `high`,
+  `standard+high-review`, `low`, or `other`), and, when `value` is not null,
+  the implementation model requirement it read (`kind`, `value`, and the
+  `written` text); when `other_reason` is not empty, why the class is `other`;
+  the number of unresolved review threads (`unresolved_threads`), or, when it
+  is null, that it could not be read (`threads_error`); and the proposal: the
+  command, its agent and model, and, when it cannot be sent, its `problem`.
+  When `class` is empty, show `undecided_reason` with its remedy:
+  `head_mismatch` (the PR's head moved since the view was read: show the
+  detail again), `base_not_main` (the PR is not against `main`: `/fixpr` is
+  not proposed for it), `fetch_failed` or `pr_unreadable` or `git_failed`
+  (a read failed: show the detail again, and report it when it persists), and
+  any other value as given. When the proposal's `problem` is
+  `definition_differs` (the worktree's `fixpr.md` or `runpr.md` differs from
+  `origin/main`'s: merge `main` into the branch, then show the detail again)
+  or `definition_missing` (one of them cannot be read at the head or on
+  `main`: show the detail again, and report it when it persists), say so with
+  that remedy; give `work_tree_dirty`, `threads_unreadable`,
+  `no_unresolved_threads`, `not_awaiting_review`, `no_single_pane`, `stopped`,
+  `route_unreadable`, and `pr_not_open` as the condition they name;
 - `レビュー省略可` when `review_skippable` is true, with the note that whether
   to send `/runpr` is still the human's choice;
 - for each item the tool could not get (`view_error`, `checks_error`,
@@ -617,7 +651,7 @@ names the row's state, say that state and show the row in the next round.
 ## 5. Watching
 
 Without `once`, keep one wait running in the background: after each round,
-run `chief wait --since <baseline> --protocol 10` with `run_in_background`,
+run `chief wait --since <baseline> --protocol 11` with `run_in_background`,
 `<baseline>` being the round's `baseline`. Never run two waits at once.
 
 - When it ends with exit `0` (`outcome` `changed`), or with `outcome`
