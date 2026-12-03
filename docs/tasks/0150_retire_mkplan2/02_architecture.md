@@ -55,6 +55,13 @@
   - ADR の判断: ADR はない（実装の順序はこのタスクの中で閉じる）。
 - **`cmd/chief/docs_test.go` が形を読む場所（H-02、AC-05）:** PR マーカーの形は、次の方法で読む。まず、`pr-boundaries.md` の `## Designing the PR boundaries` 節を、`doctestutil.SectionOutsideBlocks`（`internal/doctestutil/markdown.go:44-47`）で取り出す。この関数は、コードブロックの中の行を見出しとして読まない。次に、その中の、PR マーカーを挿入する手順の始まりの文を目印にして、その後の最初の閉じたコードブロックを読む。フェーズが 1 つのときの形は、`## Writing the PR structure of a single-phase plan` 節を同じく見出しで取り出し、今と同じくコードスパンから組み立てる。人には尋ねず、設計で決めた。手順の文書を読むテストの細部であり、どの方法を選んでも結果の違いは小さいためである。ADR はない。
 
+### 実装の際に決めたこと（2026-12-03）
+
+- **PR #1312 が ADR-0013 と ADR-0050 に足した `/mkplan2` の扱い（AC-18・AC-20・AC-21）:** 実装の PR で、`docs/dev/adr/0013-review-setup.md` の決定 3（`PR を開く前の 1 回`）と結果（`受け入れた危険`）の `/mkplan2` および `docs/dev/adr/0050-fable-partial-review.md` の決定 1 の「。廃止まで残る `/mkplan2` を含む」を編集上の訂正として除き、ADR-0013 の「経緯」は残して AC-18 の許可対象に加える。
+  - 理由: `01_requirements.md` の「実装の際に決めたこと（2026-12-03）」のとおり、現行の決定と結果から古い参照を除き、過去の記録である「経緯」だけを残すためである。
+  - 人の答え: 推奨のとおり。
+  - ADR の判断: 決定の変更なし（編集上の訂正のみ）。
+
 ### 1.3. 概念モデル
 
 PR の境界の設計の手順は、共有手順 `pr-boundaries.md` の 4 つの節に分かれる。図は、呼び出し元がどの節を使うかを示す。
@@ -222,11 +229,12 @@ N/A。Go の型もインターフェースも足さず、変えない。計画�
 | `internal/chief/reset.go` | `prMaker` のコメント（3.9 節） | AC-17 |
 | `cmd/chief/docs_test.go` | 形を読む場所、コメント、失敗の文（3.9 節） | AC-05 |
 | `docs/dev/adr/0059-pr-boundary-design-in-plan-writing.md` | 決定の食い違いの記述を除き、仕様の所在に共有手順を足す（編集上の訂正） | AC-19 |
-| `docs/dev/adr/0050-fable-partial-review.md` | 決定の食い違いの記述を除く（編集上の訂正） | AC-20 |
+| `docs/dev/adr/0050-fable-partial-review.md` | 決定 1 の食い違いの記述と「。廃止まで残る `/mkplan2` を含む」を除く（編集上の訂正） | AC-20 |
 | `docs/dev/adr/0042-implementation-model-tiers.md` | 「決定」の手順の所在で、`mkplan2.md` をコマンドの定義の一覧から除き、`_lib/pr-boundaries.md` を `_lib/high-review.md` と並ぶ共有手順として挙げる（編集上の訂正） | AC-21 |
+| `docs/dev/adr/0013-review-setup.md` | 決定 3 の「PR を開く前の 1 回」と結果の「受け入れた危険」から `/mkplan2` を除く（編集上の訂正）。経緯は残す | AC-21 |
 | `docs/tasks/0150_retire_mkplan2/_checks/`（新規） | 移した文の一致と `mkplan2` の残りを確かめる一時スクリプト（7 章） | AC-01、AC-11、AC-18 |
 
-ADR-0050 の決定 1・4 の一覧と「採らなかった案」と経緯は、要件定義書の PR（#1287）ですでに直した。ADR-0059 も同じ PR で作った。実装の PR で ADR に加えるのは、上の表の 3 つの編集上の訂正だけである。
+ADR-0050 の決定 1・4 の一覧と「採らなかった案」と経緯は、要件定義書の PR（#1287）ですでに直した。ADR-0059 も同じ PR で作った。実装の PR で ADR に加えるのは、上の表の 4 つの編集上の訂正だけである。
 
 **更新が要る既存のテスト:** `cmd/chief/docs_test.go` の `TestMarkerFormsCarryAutoSend` と `TestMarkerFormsCarryModelRequirement`（読む文書が変わる）。ほかのテストは、変えずに通る必要がある。`internal/devguard/skills_docs_test.go` のコマンドと入口の対応は、`mkplan2.md` と入口を両方消すので通る。`internal/devguard/docpaths_test.go` の `TestInstructionDocPaths` は、`review_system.md` と入口の `mkplan2.md` へのリンクがすべて消えることで通る。新しい `pr-boundaries.md` に書くリンクとパスも、このテストの対象になる。
 
@@ -436,7 +444,7 @@ flowchart LR
   - **移した文の一致（AC-01、AC-11、AC-03 の 3 つ目。`diff`）:** ファイルの間で文を移すので、`requirements_process.md` の固定のコマンドでは比べられない。変更の前と後の関係を述べる AC なので、スクリプトでも `diff` の確かめとする（`requirements_process.md` の「`diff` verification」）。 マージベースの `mkplan2.md` と `mkplan.md` step 8.5 の該当する部分と、PR の head の `pr-boundaries.md` の各節を取り出す。宣言した参照の書き換えの表を当てたうえで比べ、残る違いがないことを確かめる。表にない違いや、読めない入力では、通ったと報告しない。
   - **`mkplan2` の残り（AC-18。`test`）:** `git grep -n mkplan2` の当たりが、AC-18 の許す場所だけにあることを確かめる。
   - どちらも、`requirements_process.md` の「Temporary scripts (`_checks/`)」の 4 つの性質を持つ。テストはコミットしない。
-- **`diff` の読み取り（`diff`）:** `mkplan.md`・`_lib/simple-process.md`・AC-07 に挙げた箇所・`_lib/task-pr-handoff.md` の Part A step 3 の差分は、小さい文書の変更なので、記録した差分の読み取りで確かめる（AC-03、AC-04、AC-07、AC-09）。ADR-0050 の差分が食い違いの記述に限ること（AC-20）と、ADR-0055 に差分がないこと（AC-21）も、同じく記録した差分の読み取りで確かめる。
+- **`diff` の読み取り（`diff`）:** `mkplan.md`・`_lib/simple-process.md`・AC-07 に挙げた箇所・`_lib/task-pr-handoff.md` の Part A step 3 の差分は、小さい文書の変更なので、記録した差分の読み取りで確かめる（AC-03、AC-04、AC-07、AC-09）。ADR-0050 の差分が食い違いの記述と決定 1 の「。廃止まで残る `/mkplan2` を含む」の削除に限ること（AC-20）と、ADR-0013 の「経緯」と ADR-0055 に差分がないこと（AC-21）も、同じく記録した差分の読み取りで確かめる。
 - **AC-02:** `_context.md` の該当する箇所の差分は、記録した差分の読み取りで確かめる。値の定義が移ったことは、移した文の一致の一時スクリプトが確かめる。ほかの場所に定義が残っていないことは、`mkplan2` の残りを確かめる一時スクリプトで補う。このスクリプトは、値を定める唯一の場所だと述べる文（「the only place that defines the values」）が `docs/tasks/` の外で `git grep` に当たる場所も調べ、それが `pr-boundaries.md` だけであることを確かめる。この確かめが見つけるのは文であって、定義ではない。その文を除いて定義を写したものは、`_context.md` と `_lib/simple-process.md` の差分の読み取りで見つける。`mkplan.md` の step 8 のチェックリストの項目が値の集合を書き出していることは、1.1 節のとおり受け入れた重なりで、定義ではない。
 - **読み取り（`manual`）:** 文の中身を定める AC は、PR のレビューで読む（AC-08、AC-10、AC-12〜AC-16、AC-19〜AC-21）。AC-20 と AC-21 は、上の `diff` の読み取りもする。AC-11 のうち、この節で新しく書く手順（ブランチの用意、`make doc-guard`、引き渡しの報告）と手順の順序、走らせるモデルの案内も、ここで読む。
 - **AC-17:** `internal/chief` の非テストのコードのうち変わるファイルが `internal/chief/reset.go` だけであることと、`internal/decide` に差分がないことは、ファイルの一覧（File list）の `diff` の記録で確かめる。`reset.go` の差分がコメントだけであることは、ファイルの一覧では分からないので、そのファイルの差分（Path diff）の記録で確かめる。
@@ -453,7 +461,7 @@ flowchart LR
 4. `cmd/chief/docs_test.go` と `internal/chief/reset.go` を直す。
 5. `mkplan2.md` と `.agents/skills/mkplan2/` を消す。
 6. `CLAUDE.md`・規約・ガイド・用語集を直す。
-7. ADR-0059・ADR-0050 の食い違いの記述を除き、ADR-0042 を訂正する（編集上の訂正として、コミットメッセージに訂正の行を残す）。
+7. ADR-0059・ADR-0050 の食い違いの記述（および ADR-0050 決定 1 の暫定記述）を除き、ADR-0042 と ADR-0013 を訂正する（編集上の訂正として、コミットメッセージに訂正の行を残す）。
 8. 一時スクリプトで確かめる。
 
 上の 1〜5 の間は、PR の中の途中のコミットでテストが落ちてもよいが、PR の head ではすべてが通る。
@@ -466,3 +474,4 @@ flowchart LR
 ## 変更履歴
 
 - 2026-12-03 承認（isseis、#1295）
+- 2026-12-03 セッション中の再承認：PR #1312 が ADR-0013 と ADR-0050 に足した /mkplan2 の扱い（編集上の訂正と AC-18・検証の更新）（isseis、#未記入）

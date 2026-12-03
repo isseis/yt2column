@@ -69,6 +69,13 @@
     -   自動送信は `auto` にする。このタスクの実装の PR は 1 本で、その前に `/runplan` の外で行う作業がない。
     -   ADR: どれもなし（このタスクの中で閉じるため）。
 
+### 実装の際に決めたこと（2026-12-03）
+
+-   **PR #1312 が ADR-0013 と ADR-0050 に足した `/mkplan2` の扱い（AC-18・AC-20・AC-21）:** ステップ 1-7 で `docs/dev/adr/0013-review-setup.md` の決定 3（`PR を開く前の 1 回`）と結果（`受け入れた危険`）の `/mkplan2` および `docs/dev/adr/0050-fable-partial-review.md` の決定 1 の「。廃止まで残る `/mkplan2` を含む」を編集上の訂正として除き、ADR-0013 の「経緯」は残して AC-18 と `_checks/mkplan2_refs.sh` の許可対象に加える。あわせて 7.3 節の AC-21 の差分の記録に `docs/dev/adr/0013-review-setup.md` を加える。
+    -   理由: 計画書作成（`cafd2735`）後にマージされた PR #1312（`abc6f6d6`）がこれらの記述を足した。F-005 の方針に沿い、現行の決定と結果から古い参照を除き、過去の記録である「経緯」だけを残すためである。
+    -   人の答え: 推奨のとおり。
+    -   ADR: 決定の変更なし（編集上の訂正のみ）。
+
 ## 2. 実装ステップ (Implementation Steps)
 
 ### 2.1. 参照の対応表
@@ -177,15 +184,16 @@
 -   **完了基準:**
     -   `make doc-guard` が通ること。
 
-#### ステップ 1-7: ADR の食い違いの記述を除き、ADR-0042 を訂正する（F-006）
+#### ステップ 1-7: ADR の食い違いの記述を除き、ADR-0042・ADR-0013 を訂正する（F-006）
 
 -   **変更対象ファイル:**
-    -   `docs/dev/adr/0059-pr-boundary-design-in-plan-writing.md`、`docs/dev/adr/0050-fable-partial-review.md`、`docs/dev/adr/0042-implementation-model-tiers.md`
+    -   `docs/dev/adr/0059-pr-boundary-design-in-plan-writing.md`、`docs/dev/adr/0050-fable-partial-review.md`、`docs/dev/adr/0042-implementation-model-tiers.md`、`docs/dev/adr/0013-review-setup.md`
 -   **作業内容:**
     -   [ ] ADR-0059 の決定の「食い違い」の項目を除き、仕様の所在の文に共有手順 `_lib/pr-boundaries.md` へのリンクを足す（AC-19）。
-    -   [ ] ADR-0050 の決定 1 の「食い違い」の項目を除く（AC-20）。ほかは変えない。
+    -   [ ] ADR-0050 の決定 1 の「食い違い」の項目と、PR #1312 が決定 1 の「選んだもの」に足した「。廃止まで残る `/mkplan2` を含む」を除く（AC-20）。ほかは変えない。
     -   [ ] ADR-0042 の「決定」の手順の所在で、`mkplan2.md` をコマンドの定義の一覧から除き、`_lib/pr-boundaries.md` を `_lib/high-review.md` と並ぶ共有手順として挙げる（AC-21、`02_architecture.md` の 3.2 節）。
-    -   [ ] 3 つの直しは編集上の訂正なので、このコミットのメッセージに、ADR ごとに訂正の行（`Editorial correction: `）を書く（`docs/dev/conventions/adr.md` の「Editorial corrections」）。
+    -   [ ] ADR-0013 の決定 3（「PR を開く前の 1 回」）と結果（「受け入れた危険」）から `/mkplan2` を除く（AC-21）。「経緯」は変えない。
+    -   [ ] 4 つの直しは編集上の訂正なので、このコミットのメッセージに、ADR ごとに訂正の行（`Editorial correction: `）を書く（`docs/dev/conventions/adr.md` の「Editorial corrections」）。
 -   **完了基準:**
     -   `internal/devguard` の `TestADRRecords` と `TestInstructionDocPaths` が通ること。
 
@@ -282,8 +290,8 @@
 | AC-17 | `diff` | AC-17 の差分の記録。変更したファイル全体の一覧で、`internal/chief` の非テストのコードで変わるのが `reset.go` だけで、`internal/decide` に差分がないこと（プロトコル番号を宣言するファイルも変わらないこと）を読む。`reset.go` の差分がコメントだけであることを、そのパスの差分で読む | 1-4、1-8 |
 | AC-18 | `test` | `_checks/mkplan2_refs.sh`（7.2 節） | 1-8 |
 | AC-19 | `diff`、`test`、`manual` | AC-19 の差分の記録（ADR-0059）。`TestADRRecords` が ADR の構造と索引を確かめる。訂正の行がコミットメッセージと PR の説明にあることは PR のレビューで読む。issue #1284 の本文が ADR-0059 を挙げることは、PR のレビューで issue を開いて読む | 1-7、1-8 |
-| AC-20 | `diff`、`manual` | AC-20 の差分の記録（ADR-0050）で、実装の PR の差分が食い違いの記述を除くことに限ることを読む。決定 1・4 の一覧、「採らなかった案」、経緯は要件定義書の PR（#1287）で直した。訂正の行は PR のレビューで読む | 1-7、1-8 |
-| AC-21 | `diff`、`manual` | AC-21 の差分の記録（ADR-0042 と ADR-0055）。ADR-0055 のパスの差分が空であることを読む。訂正の行は PR のレビューで読む | 1-7、1-8 |
+| AC-20 | `diff`、`manual` | AC-20 の差分の記録（ADR-0050）で、実装の PR の差分が食い違いの記述と決定 1 の「。廃止まで残る `/mkplan2` を含む」の削除に限ることを読む。決定 1・4 の一覧、「採らなかった案」、経緯は要件定義書の PR（#1287）で直した。訂正の行は PR のレビューで読む | 1-7、1-8 |
+| AC-21 | `diff`、`manual` | AC-21 の差分の記録（ADR-0042・ADR-0013・ADR-0055）。ADR-0013 の「経緯」と ADR-0055 のパスの差分が空であることを読む。訂正の行は PR のレビューで読む | 1-7、1-8 |
 
 Script record (AC-01, AC-02, AC-03, AC-11): `_checks/moved_text.sh` の実行ごとの記録（`/runplan` とマージの直前の実行者が書く）。各実行の記録は、その時点（PR を作る前、マージの直前）を書いた行で始める。
 
@@ -301,7 +309,7 @@ Script record (AC-01, AC-02, AC-03, AC-11): `_checks/moved_text.sh` の実行ご
 #### `_checks/mkplan2_refs.sh`
 
 -   **スクリプト:** `docs/tasks/0150_retire_mkplan2/_checks/mkplan2_refs.sh`（shell）。PR の head で、`git grep -n mkplan2` の当たりが AC-18 の許す場所だけにあること、`.claude/commands/mkplan2.md` と `.agents/skills/mkplan2/` がないこと、定義の唯一の場所だと述べる文（`the only place that defines the values`）の `docs/tasks/` の外の当たりが、`pr-boundaries.md` の「Designing the PR boundaries」の中の 1 つだけであることを確かめる。検証する AC: AC-18、AC-02（補足）、AC-05・AC-06・AC-13〜AC-16 の `mkplan2` を挙げない部分。
--   **確かめ:** 許す場所の外の当たり、2 つのパスがないこと、定義の唯一の場所の文。ADR-0050 と ADR-0055 の当たりは、ファイルではなく AC-18 の挙げる場所で決める。ADR-0050 では、「## 採らなかった案」の中の「`/mkplan2` の除外」で始まるリストの項目（見出しではない）と、「## 経緯」の節である。ADR-0055 では「背景」の節である。その節や項目が見つからなければ通さない。各確かめは、少なくとも 1 つの壊し方で落ちる。
+-   **確かめ:** 許す場所の外の当たり、2 つのパスがないこと、定義の唯一の場所の文。ADR-0013・ADR-0050・ADR-0055 の当たりは、ファイルではなく AC-18 の挙げる場所で決める。ADR-0013 では「## 経緯」の節である。ADR-0050 では、「## 採らなかった案」の中の「`/mkplan2` の除外」で始まるリストの項目（見出しではない）と、「## 経緯」の節である。ADR-0055 では「背景」の節である。その節や項目が見つからなければ通さない。各確かめは、少なくとも 1 つの壊し方で落ちる。
 -   **実行の予定:** (1) PR を作る前（ステップ 1-8、`/runplan`）。(2) マージの直前（PR のレビューが終わった後、人か、人が指示したエージェント）。
 -   **テスト:** コミットしない。
 -   **壊し確認の記録:** `/runplan` がステップ 1-8 で、この項目の下に書く。
@@ -345,7 +353,7 @@ Diff record (AC-20):
 
 Diff record (AC-21):
 
-- Compared paths: `docs/dev/adr/0042-implementation-model-tiers.md` `docs/dev/adr/0055-harness-independent-commands.md`
+- Compared paths: `docs/dev/adr/0042-implementation-model-tiers.md` `docs/dev/adr/0013-review-setup.md` `docs/dev/adr/0055-harness-independent-commands.md`
 
 ## 8. 成功基準 (Success Criteria)
 
@@ -360,3 +368,4 @@ Diff record (AC-21):
 ## 変更履歴
 
 -   2026-12-03 承認（isseis、#1307）
+-   2026-12-03 セッション中の再承認：PR #1312 が ADR-0013 と ADR-0050 に足した /mkplan2 の扱い（ステップ 1-7・AC-18・AC-20・AC-21・7.2・7.3 の更新）（isseis、#未記入）
