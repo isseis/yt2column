@@ -912,21 +912,21 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    Start(["レビューの実行"]) --> Resolve["origin/main を解決し<br>固定したコミットとして持つ"]
-    Resolve --> Pre["起動の前の呼び出し"]
-    Pre --> PreOK{"0 で 11 行?"}
-    PreOK -->|"いいえ"| Stop(["差分と同じに止める"])
-    PreOK -->|"はい"| Launch["ワーカーを起動"]
-    Launch --> Exit["出口の呼び出し<br>（固定したコミットから取り出し直す）"]
-    Exit --> ExitOK{"0 で 11 行、<br>11 のパートが同じ?"}
-    ExitOK -->|"いいえ"| Stop
-    ExitOK -->|"はい"| Commit{"この後に commit を作る?"}
-    Commit -->|"はい"| Post["commit の直前の呼び出し"]
-    Post --> PostOK{"0 で 11 行、<br>7 つのパートが同じ?"}
-    PostOK -->|"いいえ"| Stop
-    PostOK -->|"はい"| Make["commit を作る"]
-    Make --> Commit
-    Commit -->|"いいえ"| End(["結果を使う"])
+    RunStart(["レビューの実行"]) --> ResolveMain["origin/main を解決し<br>固定したコミットとして持つ"]
+    ResolveMain --> PreCall["起動の前の呼び出し"]
+    PreCall --> PreCheck{"0 で 11 行?"}
+    PreCheck -->|"いいえ"| StopRun(["差分と同じに止める"])
+    PreCheck -->|"はい"| LaunchWorker["ワーカーを起動"]
+    LaunchWorker --> ExitCall["出口の呼び出し<br>（固定したコミットから取り出し直す）"]
+    ExitCall --> ExitCheck{"0 で 11 行、<br>11 のパートが同じ?"}
+    ExitCheck -->|"いいえ"| StopRun
+    ExitCheck -->|"はい"| NeedCommit{"この後に commit を作る?"}
+    NeedCommit -->|"はい"| PostCall["commit の直前の呼び出し"]
+    PostCall --> PostCheck{"0 で 11 行、<br>7 つのパートが同じ?"}
+    PostCheck -->|"いいえ"| StopRun
+    PostCheck -->|"はい"| MakeCommit["commit を作る"]
+    MakeCommit --> NeedCommit
+    NeedCommit -->|"いいえ"| UseResult(["結果を使う"])
 ```
 
 矢印は処理の順序を表す。図の部品は 1 つの種類だけなので、Legend を置かない。
