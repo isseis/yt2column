@@ -74,7 +74,7 @@ GitHub App として入っている自動レビュアー（CodeRabbit・Sourcery
 
 ### 3. ガードツールに、スレッドを取らない基準値の採取と、基準値の commit の後を起点にする形を足す（論点 3）
 
--   **選んだもの：** ガードツールに、スレッドを取らずに基準値だけを取るサブコマンドを足す。取る前に、次の 3 つを確かめる。作業ツリーがきれいなこと、同じリポジトリのブランチであること、HEAD が push 先のブランチと同じこと（push していない commit がないこと）である。比べる処理と push は、起点を「基準値の commit の後」にする別のサブコマンドとし、`/fixpr` の `check`・`push-review` の `--commit` の値からは推さない。この基準値は `/fixpr` の基準値と区別し、取り違えれば止まる。仕様は [0151 設計書](../../tasks/0151_local_cli_review_per_pr/02_architecture.md) の「ガードツール」の節が持ち、実装の後は [fixprguard 利用ガイド](../guides/fixprguard_guide.md) が持つ。
+-   **選んだもの：** ガードツールに、スレッドを取らずに基準値だけを取るサブコマンドを足す。取る前に、次の 3 つを確かめる。作業ツリーがきれいなこと、同じリポジトリのブランチであること、HEAD が push 先のブランチと同じこと（push していない commit がないこと）である。比べる処理と push は、起点を「基準値の commit の後」にする別のサブコマンドとし、`/fixpr` の `check`・`push-review` の `--commit` の値からは推さない。この基準値は `/fixpr` の基準値と区別し、取り違えれば止まる。呼び出し元が `/fixpr` の Phase 4.5 だけの `check`・`push-review` は、Phase 4.5 とともに消す。仕様は [0151 設計書](../../tasks/0151_local_cli_review_per_pr/02_architecture.md) の「ガードツール」の節が持ち、実装の後は [fixprguard 利用ガイド](../guides/fixprguard_guide.md) が持つ。
 -   **理由：** 今の起点（Phase 4 の commit）は `/fixpr` のラウンドにしかなく、`/runpr` で同じ比べ方を使うには起点の形を足すしかない。`/fixpr` の新しいモードにすると、要らないスレッドの取得が付き、ツールの変更も結局要る。push していない commit のある状態を基準値にすると、守りを通っていない commit が push に紛れる（[0151 設計書](../../tasks/0151_local_cli_review_per_pr/02_architecture.md)「設計の際に決めたこと（2026-12-03）」）。
 
 ## 採らなかった案
