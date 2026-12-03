@@ -314,8 +314,8 @@
 
 - [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
 - [x] PR を作成した: https://github.com/isseis/yt2column/pull/1311
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] PR がマージされた
+- [-] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ## 3. 実装順序とマイルストーン
 
@@ -368,7 +368,7 @@
 - [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4）
 - [x] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4）
 - [x] PR-3 マージ済み（対象ステップ: 2-5 / 2-6）
-- [ ] PR-4 マージ済み（対象ステップ: 3-1 / 3-2）
+- [x] PR-4 マージ済み（対象ステップ: 3-1 / 3-2）
 
 ## 7. 受け入れ基準の検証
 
@@ -487,13 +487,13 @@ Diff record (AC-23):
 
 - Compared paths: `docs/dev/guides/development.md`
 - Merge-base: `e157ebc6156501405cc6137a94c7e90323087f2d`
-- Compared commit: `ceb8fddcb1b4d3c56aa6419f04bf03e96268bb51`
+- Compared commit: `ee93448d16825df365dcb7d64355c3cb010c7300`
 
 Path diff:
 
 ````text
 diff --git a/docs/dev/guides/development.md b/docs/dev/guides/development.md
-index b86c030391a36acaacf7ac3ea04dec4a570ef13e..4a9df6bdfd4199880133f337faeef23d654fd9e5 100644
+index b86c030391a36acaacf7ac3ea04dec4a570ef13e..ec1c8910eaa9b847cb13c26f113012c0d927836c 100644
 --- a/docs/dev/guides/development.md
 +++ b/docs/dev/guides/development.md
 @@ -118,8 +118,9 @@ make ext-build-dev FAKE_ARTICLE=long FAKE_FAILURE=timeout FAKE_FAIL_AT=shorten
@@ -503,7 +503,7 @@ index b86c030391a36acaacf7ac3ea04dec4a570ef13e..4a9df6bdfd4199880133f337faeef23d
 +-   ツールバーと拡張機能の管理画面のアイコンが、開発用は八角形の Amber 系、公開用は角丸のスクエアの UI Blue 系で、形でも色でも見分けられる。
 
 -どちらのビルドも、最後に成果物を検査する。成果物が `tsc` の出力、`static/` の写し、記事生成モジュール、`wasm_exec.js` だけであること、記事生成モジュールを Node.js で読み込んで呼んだ `buildInfo` の main のパッケージと Go の版と LLM の実装（開発用のビルドでは、ビルドに与えたシナリオ）が期待どおりであることを確かめ、合わなければビルドを失敗させる。
-+開発用のビルドは、`static/` を写した後に、`icons/icon-<サイズ>.png` を `extension/icons/dev/` の開発用のアイコンで上書きする。どちらのビルドも、最後に成果物を検査する。成果物が `tsc` の出力、`static/` の写し、記事生成モジュール、`wasm_exec.js` だけであること、記事生成モジュールを Node.js で読み込んで呼んだ `buildInfo` の main のパッケージと Go の版と LLM の実装（開発用のビルドでは、ビルドに与えたシナリオ）が期待どおりであること、manifest の `icons` と `action.default_icon` の形・参照先・PNG の形式・寸法が正しいこと、開発用の成果物のアイコンが開発用のアイコンと一致し、公開用の成果物に開発用のアイコンが入っていないこと、成果物に `.svg` がないことを確かめ、合わなければビルドを失敗させる。
++開発用のビルドは、`static/` をコピーした後に、`icons/icon-<サイズ>.png` を `extension/icons/dev/` の開発用のアイコンで上書きする。どちらのビルドも、最後に成果物を検査する。成果物が `tsc` の出力、`static/` のコピー、記事生成モジュール、`wasm_exec.js` だけであること、記事生成モジュールを Node.js で読み込んで呼んだ `buildInfo` の main のパッケージと Go の版と LLM の実装（開発用のビルドでは、ビルドに与えたシナリオ）が期待どおりであること、manifest の `icons` と `action.default_icon` の形・参照先・PNG の形式・寸法が正しいこと、開発用の成果物のアイコンが開発用のアイコンと一致し、公開用の成果物に開発用のアイコンが入っていないこと、成果物に `.svg` がないことを確かめ、合わなければビルドを失敗させる。
 
  **Go のツールチェーン。** どちらのビルドも、記事生成モジュールを `go.mod` の `go` の行の版の Go で（`GOTOOLCHAIN` を与えて）ビルドし、そのツールチェーンの `wasm_exec.js` を成果物に写す。手元の Go がその版でないときは、初めのビルドが、その版のツールチェーンをダウンロードする（ネットワークを使う）。`GOFLAGS` が設定されているとき（`go env -w` の設定を含む）は、ビルドするものを変えうるので、ビルドは何もせずに失敗する。
 
@@ -571,4 +571,4 @@ Path diff:
 
 - 2026-12-02 承認（isseis、#1276）
 - 2026-12-02 セッション中の再承認：`cmd/iconpng` がシグナルを保持する（通常の `signalrun.Run` をやめる）（isseis、#1283）
-- 2026-12-03 セッション中の再承認：実機確認を Brave だけで行い、`chrome-headless-shell` の取得手順は macOS の実測だけを書く（isseis、#未記入）
+- 2026-12-03 セッション中の再承認：実機確認を Brave だけで行い、`chrome-headless-shell` の取得手順は macOS の実測だけを書く（isseis、#1311）
