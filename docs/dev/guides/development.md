@@ -156,7 +156,7 @@ make ext-check     # typecheck, lint, format check, tests, then the release and 
 PNG とハッシュの記録は、Chrome for Testing の `chrome-headless-shell` で元の SVG を描いて作る。`chrome-headless-shell` は [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/) の配布物で、開発者の手元に一度だけ用意する。
 
 1. 使用する版の `chrome-headless-shell` の、その OS 向けのアーカイブ（macOS の Apple Silicon では `chrome-headless-shell-mac-arm64.zip`）を取得し、任意のディレクトリに展開する。
-2. 展開したディレクトリの実行ファイルを `CHROME` に指定する。macOS の Apple Silicon で `~/tools` に展開したときは、`~/tools/chrome-headless-shell-mac-arm64/chrome-headless-shell` になる。ほかの OS でも、展開したディレクトリの実行ファイルをそのまま指定する。
+2. 展開したディレクトリの実行ファイルを `CHROME` に指定する。macOS の Apple Silicon で `~/tools` に展開したときは、`~/tools/chrome-headless-shell-mac-arm64/chrome-headless-shell` になる。`make icons` に渡すときは、`~` を使わずに絶対パスで書く（zsh は `CHROME=~/…` の `~` を展開せず、ツールは絶対パスでない値を拒否する）。ほかの OS でも、展開したディレクトリの実行ファイルをそのまま指定する。
 
 元の SVG を直したときだけ、リポジトリのルートで次を実行する。`CHROME` の既定の値はない。値は make のコマンド行か環境変数で与える。
 
