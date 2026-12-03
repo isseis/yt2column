@@ -2,11 +2,15 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import {
   type Dirent,
+  chmodSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -29,17 +33,41 @@ const recordPath = "icons/SHA256SUMS";
 /** The directories that may hold icon files, relative to the extension directory. */
 const iconDirs: readonly string[] = ["icons", "static/icons"];
 
-/** Every .svg or .png (any letter case) under root/dir, as paths from root. */
-function listIconFiles(root: string, dir: string): string[] {
+/**
+ * Every .svg or .png (any letter case) under root/dir, as paths from root.
+ * Fails closed like the icon tool: a symbolic link, or a directory that
+ * cannot be read, is added to problems instead of being passed over. Only a
+ * missing top-level directory is skipped.
+ */
+function listIconFiles(
+  root: string,
+  dir: string,
+  problems: string[],
+  top = true,
+): string[] {
   let entries: Dirent[];
   try {
+    if (lstatSync(path.join(root, dir)).isSymbolicLink()) {
+      problems.push(`${dir}: is a symbolic link`);
+      return [];
+    }
     entries = readdirSync(path.join(root, dir), { withFileTypes: true });
-  } catch {
+  } catch (error) {
+    if (top && (error as NodeJS.ErrnoException).code === "ENOENT") {
+      return [];
+    }
+    problems.push(`${dir}: cannot be read`);
     return [];
   }
   return entries.flatMap((entry) => {
     const relative = `${dir}/${entry.name}`;
-    if (entry.isDirectory()) return listIconFiles(root, relative);
+    if (entry.isSymbolicLink()) {
+      problems.push(`${relative}: is a symbolic link`);
+      return [];
+    }
+    if (entry.isDirectory()) {
+      return listIconFiles(root, relative, problems, false);
+    }
     return /\.(svg|png)$/i.test(entry.name) ? [relative] : [];
   });
 }
@@ -80,7 +108,7 @@ function recordProblems(root: string, record: string): string[] {
     problems.push("the lines are not sorted by path bytes");
   }
   for (const dir of iconDirs) {
-    for (const relative of listIconFiles(root, dir)) {
+    for (const relative of listIconFiles(root, dir, problems)) {
       if (!hashes.has(relative)) {
         problems.push(`${relative}: not in the record`);
       }
@@ -202,6 +230,56 @@ describe("recordProblems", () => {
     assert.ok(
       problems.includes("static/icons/old/icon-16.PNG: not in the record"),
     );
+  });
+
+  it("reports a symbolic link in an icon directory", () => {
+    const { root, record: text } = makeTree();
+    mkdirSync(path.join(root, "static/icons/real"));
+    symlinkSync("real", path.join(root, "static/icons/link"));
+    const problems = recordProblems(root, text);
+    assert.ok(problems.includes("static/icons/link: is a symbolic link"));
+  });
+
+  it("reports a record whose recorded directory is a symbolic link", () => {
+    const { root, record: text } = makeTree();
+    renameSync(path.join(root, "icons/dev"), path.join(root, "icons/real"));
+    symlinkSync("real", path.join(root, "icons/dev"));
+    assert.ok(
+      recordProblems(root, text).includes("icons/dev: is a symbolic link"),
+    );
+  });
+
+  it("reports a scanned top-level directory that is a symbolic link", () => {
+    const { root, record: text } = makeTree();
+    renameSync(
+      path.join(root, "static/icons"),
+      path.join(root, "static/real-icons"),
+    );
+    symlinkSync("real-icons", path.join(root, "static/icons"));
+    assert.ok(
+      recordProblems(root, text).includes("static/icons: is a symbolic link"),
+    );
+  });
+
+  it("reports an icon directory that cannot be read", (t) => {
+    if (process.getuid?.() === 0) {
+      t.skip("a superuser can read any directory");
+      return;
+    }
+    const { root, record: text } = makeTree();
+    const locked = path.join(root, "icons/locked");
+    mkdirSync(locked);
+    writeFileSync(path.join(locked, "stray.png"), "x");
+    chmodSync(locked, 0o000);
+    try {
+      const problems = recordProblems(root, text);
+      assert.ok(
+        problems.some((p) => p.startsWith("icons/locked: cannot be read")),
+        problems.join("\n"),
+      );
+    } finally {
+      chmodSync(locked, 0o700);
+    }
   });
 
   it("reports a record whose lines are out of order", () => {

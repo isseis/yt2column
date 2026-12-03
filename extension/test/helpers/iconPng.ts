@@ -14,19 +14,23 @@ function chunk(type: string, data: Buffer): Buffer {
 }
 
 /**
- * A valid non-interlaced 8-bit RGBA PNG of size x size pixels, every pixel
- * the given shade. Two shades give two files of the same size that differ in
- * their bytes.
+ * A valid non-interlaced 8-bit RGBA PNG of width x height pixels (square
+ * when the height is left out), every pixel the given shade. Two shades give
+ * two files of the same size that differ in their bytes.
  */
-export function makeIconPng(size: number, shade: number): Buffer {
+export function makeIconPng(
+  size: number,
+  shade: number,
+  height: number = size,
+): Buffer {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(size, 0);
-  ihdr.writeUInt32BE(size, 4);
+  ihdr.writeUInt32BE(height, 4);
   ihdr[8] = 8;
   ihdr[9] = 6;
   const row = Buffer.alloc(1 + size * 4, shade);
   row[0] = 0;
-  const raw = Buffer.concat(Array.from({ length: size }, () => row));
+  const raw = Buffer.concat(Array.from({ length: height }, () => row));
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk("IHDR", ihdr),

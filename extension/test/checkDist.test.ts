@@ -891,11 +891,25 @@ describe("checkDist", () => {
         violation: "manifest.json: icons.16 16 is not a relative path",
       },
       {
-        name: "icons that is an array",
+        name: "icons that is a non-empty array",
         change: (m) => {
-          m["icons"] = [];
+          m["icons"] = [iconFile(16)];
         },
         violation: "manifest.json: icons is not an object of sizes",
+      },
+      {
+        name: "icons that is null",
+        change: (m) => {
+          m["icons"] = null;
+        },
+        violation: "manifest.json: icons is not an object of sizes",
+      },
+      {
+        name: "a size key with trailing characters",
+        change: (m) => {
+          m["icons"] = { "16px": iconFile(16) };
+        },
+        violation: 'manifest.json: icons key "16px" is not a size',
       },
       {
         name: "a default_icon size that icons lacks",
@@ -971,6 +985,58 @@ describe("checkDist", () => {
       );
     });
 
+    for (const [width, height] of [
+      [16, 32],
+      [32, 16],
+    ] as const) {
+      it(`reports a ${String(width)}x${String(height)} PNG for key 16`, async () => {
+        writeManifest(root, "page.html");
+        const bytes = makeIconPng(width, releaseShade, height);
+        write(root, "dist/icons/icon-16.png", bytes);
+        write(root, "static/icons/icon-16.png", bytes);
+        const violations = await checkDist(root, release());
+        assert.ok(
+          violations.includes(
+            `dist/icons/icon-16.png: icons.16 is ${String(width)}x${String(height)}, want 16x16`,
+          ),
+          violations.join("\n"),
+        );
+      });
+    }
+
+    it("does not follow the references of a malformed icons member", async () => {
+      changeManifest((m) => {
+        m["icons"] = { "16": "icons/missing.png", "016": iconFile(16) };
+      });
+      const violations = await checkDist(root, release());
+      assert.ok(
+        violations.includes('manifest.json: icons key "016" is not a size'),
+        violations.join("\n"),
+      );
+      assert.ok(
+        !violations.some((v) => v.includes('icons.16 "icons/missing.png"')),
+        violations.join("\n"),
+      );
+    });
+
+    it("does not follow the references of a default_icon that differs from icons", async () => {
+      changeManifest((m) => {
+        m["action"] = {
+          default_popup: "page.html",
+          default_icon: { "16": iconFile(32) },
+        };
+      });
+      const violations = await checkDist(root, release());
+      assert.ok(
+        violations.some((v) => v.includes("differs from icons.16")),
+        violations.join("\n"),
+      );
+      assert.ok(
+        !violations.some((v) => v.includes("action.default_icon.16 is")),
+        violations.join("\n"),
+      );
+    });
+
     it("reports an SVG file in the output", async () => {
       write(root, "static/icons/icon.svg", "<svg/>");
       write(root, "dist/icons/icon.svg", "<svg/>");
@@ -1007,6 +1073,19 @@ describe("checkDist", () => {
       assert.ok(
         violations.includes(
           "dist/icons/icon-16.png: equals the development icon icons/dev/icon-16.png",
+        ),
+        violations.join("\n"),
+      );
+    });
+
+    it("reports a development icon copied into a release output under another name", async () => {
+      writeManifest(root, "page.html");
+      write(root, "static/other.bin", makeIconPng(16, devShade));
+      write(root, "dist/other.bin", makeIconPng(16, devShade));
+      const violations = await checkDist(root, release());
+      assert.ok(
+        violations.includes(
+          "dist/other.bin: equals the development icon icons/dev/icon-16.png",
         ),
         violations.join("\n"),
       );
