@@ -10,9 +10,9 @@
 | Reviewer | - |
 | Comments | - |
 
-本書は [01_requirements.md](01_requirements.md)（要件定義書。以下、要件書）の設計である。既存のファイルの内容は、commit `a03b0411`（`origin/main`）で確かめた。`file:line` の行番号は、この commit での行番号である。F-NNN・AC-NN は要件書の項番を、H-NN は [design_handoff.md](design_handoff.md)（以下、申し送り）の項番を指す。申し送りへの対応は 10 章に、受け入れ基準との対応は付録 A にまとめる。本書のレビューで出た、実装の計画で決める項目は [implementation_handoff.md](implementation_handoff.md) に集める。
+本書は [01_requirements.md](01_requirements.md)（要件定義書。以下、要件書）の設計である。既存のファイルの内容は、commit `a03b0411`（`origin/main`）で確かめた。`file:line` の行番号は、この commit での行番号である。要件書は、タスク文書の PR でローカルの CLI レビューを走らせないことにした版（#1312、commit `abc6f6d6`）を読んだ。F-NNN・AC-NN は要件書の項番を、H-NN は [design_handoff.md](design_handoff.md)（以下、申し送り）の項番を指す。申し送りへの対応は 10 章に、受け入れ基準との対応は付録 A にまとめる。本書のレビューで出た、実装の計画で決める項目は [implementation_handoff.md](implementation_handoff.md) に集める。
 
-本書は、要件書 6 章の用語（マージの前のクロスチェック、見た）と、翻訳の用語集の用語（ローカルの CLI レビュー、試行、クロスチェックの部分レビュー、重い側、軽い側、エスカレーションの判定、引き継ぎ、基準値）を、同じ意味で使う。そのほかに、次の用語を使う。
+本書は、要件書 6 章の用語（マージの前のクロスチェック、タスク文書の PR、見た）と、翻訳の用語集の用語（ローカルの CLI レビュー、試行、クロスチェックの部分レビュー、重い側、軽い側、エスカレーションの判定、引き継ぎ、基準値）を、同じ意味で使う。そのほかに、次の用語を使う。
 
 -   **判定のツール:** `decide`（`internal/decide`）。`origin/main` からビルドして走らせる（`.claude/commands/_lib/decide-tool.md`）。
 -   **ガードツール:** `fixprguard`（`internal/fixprguard`・`cmd/fixprguard`）。利用者がインストールする。
@@ -20,7 +20,7 @@
 -   **クロスチェックの共有の手順:** `.claude/commands/_lib/cross-check-review.md`。
 -   **`merge-gate`:** マージの前のクロスチェックを手順とツールの中で呼ぶ英語の名前。`runpr.md` の `PRE_MERGE`（記帳のコミット。`.claude/commands/runpr.md:363`）と取り違えないよう、`pre-merge` という語は使わない。
 -   **試行の記録:** ローカルの CLI レビューの試行を示す行。`Local CLI reviewed:` の行と、括弧の中が `coderabbit: ` で始まる `Local CLI review: not run` の行と、試行の開始の行（3.2.1）である。
--   **修正の範囲の行:** 修正のコミットの範囲を、決まった理由で示す `Local CLI review: not run` の行（3.1.3）。試行の記録ではない。
+-   **修正の範囲の行:** 修正のコミットの範囲を示す、決まった形の行（3.1.3）。CLI の共有の手順が書く理由が `fixes after the attempt` の `Local CLI review: not run` の行と、クロスチェックの共有の手順が書く `Cross-check fixes:` の行と `Merge gate fixes:` の行である。試行の記録ではない。
 -   **merge-gate の印:** `Cross-check review: merge-gate` の行（3.5.5）。今ある「チェックポイントの印」（`Cross-check review: checkpoint`）とは別の行である。
 -   **数える記録:** 「見た」の判定が範囲を数える記録の行。`Local CLI reviewed:` の行と、クロスチェックの数える記録（3.7.4）である。
 -   **問う merge commit:** `origin/main` を取り込む merge commit のうち、AC-28 が「見たか」を問うもの（3.7.4）。
@@ -41,7 +41,7 @@
 
 ### 1.2. 設計の際に決めたこと（2026-12-03）
 
-人に問うて決めたことは次の 12 である。どれも推奨案が選ばれた。決定 10〜12 は、設計のレビューの指摘を受けて問うた。
+人に問うて決めたことは次の 14 である。どれも推奨案が選ばれた。決定 10〜12 は、設計のレビューの指摘を受けて問うた。決定 13・14 と、決定 4 の行の形は、要件書の変更（#1312。タスク文書の PR ではローカルの CLI レビューを走らせない）を受けて問うた。
 
 1.  **`/runplan` で CLI を PR ごとに 1 回にする決め方（H-01）。** 最後のフェーズグループと判断したグループで CLI を呼ぶのは、ブランチに試行の記録がまだないときだけにする。最後と見誤った後に足されたコミットは、CLI を呼び直さず、マージの前のクロスチェックに任せる。実装の記録を書けないハーネスも、同じ規則で 1 回に収まる（3.2）。
     -   理由: 要件書 4.1 の「多くても 1 回」を優先するためである。見誤った後のコミットは、どのみち PR の前のトリアージの修正と同じく、マージの前のクロスチェックが見る。
@@ -57,10 +57,13 @@
     -   採らなかった案: スレッドの分け方の後、CI の待ちの前に置く案。今のエスカレーションの位置に置く案（止まる場合も走る）。
     -   人の答え: 推奨案（CI の後）。
     -   ADR: 不要（`/runpr` の中の順序であり、このタスクの中で閉じる）。
-4.  **修正のコミットを記録から見分ける形（H-03、AC-39・AC-15・AC-27）。** 修正の範囲を、`Local CLI review: not run <START12>..<END12> (<理由>)` の行に、決まった 3 つの理由で記録する。理由は `fixes after the attempt`（試行の後のトリアージの修正）、`cross-check fixes`（単独の部分レビューと merge check の修正）、`merge-gate fixes`（マージの前のクロスチェックの修正）である（3.1.3）。
-    -   理由: 有効かの判定の規則 2 は、記録のコミットの `not run` の行の範囲で同じ実行の修正を見分ける（`internal/decide/review_records.go:179-183`）。この行を書けば、規則 2 は、`merge-gate fixes` の行を除く変更だけで済む（3.5.4）。CLI が見ていないことも事実どおりである。マージの前のクロスチェック自身の修正は、3 つ目の理由で判定のツールが見分ける。
-    -   採らなかった案: 行を足さず、記録の END から記録のコミットまでのコミットを修正とみなす案。古いブランチの判定が緩む。
-    -   人の答え: 推奨案（修正の範囲の行）。
+4.  **修正のコミットを記録から見分ける形（H-03、AC-39・AC-15・AC-27・AC-09）。** 修正の範囲を、決まった形の行で記録する。CLI の共有の手順の、試行の後のトリアージの修正は `Local CLI review: not run <START12>..<END12> (fixes after the attempt)`、単独の部分レビューと merge check の修正は `Cross-check fixes: <S12>..<E12>`、マージの前のクロスチェックの修正は `Merge gate fixes: <S12>..<E12>` である（3.1.3）。
+    -   理由: 有効かの判定の規則 2 は、記録のコミットの行の範囲で同じ実行の修正を見分ける（`internal/decide/review_records.go:179-183`）。この行を書けば、規則 2 は `Cross-check fixes:` の行を足して読むだけで済む（3.5.4）。クロスチェックの修正を `Local CLI review: not run` の形で書かないのは、タスク文書の PR のブランチにその行を置かないため（AC-09）である。PR の種類で形を書き分けないよう、どの PR でも同じ形にする。マージの前のクロスチェック自身の修正は、接頭辞で判定のツールが見分ける。
+    -   採らなかった案:
+        -   行を足さず、記録の END から記録のコミットまでのコミットを修正とみなす案。古いブランチの判定が緩む。
+        -   クロスチェックの修正も `Local CLI review: not run` の行に決まった理由（`cross-check fixes`・`merge-gate fixes`）で書く案。タスク文書の PR で AC-09 に反する。
+        -   タスク文書の PR だけ新しい接頭辞の行にする案。同じ意味の行が 2 つの形になり、手順が PR の種類で書き分けることになる。
+    -   人の答え: 推奨案（修正の範囲の行）。行の形は、要件書の変更の後にもう一度問い、推奨案（クロスチェックの修正は新しい接頭辞の行）が選ばれた。
     -   ADR: [ADR-0050](../../dev/adr/0050-fable-partial-review.md) を更新する（決定 9）。
 5.  **`no-target` の記録の役割の読み方（AC-26）。** `no-target` の `not run` の行に、照合済みのモデル ID を `run` の行と同じ形（`model <model-id>`）で書く。判定のツールは、どのモードでも同じ読み方（1 つの解析の関数）で、モデルのある形とない形の両方を読む。役割は `run` の行と同じ照合で読み、モデルのない古い行は軽い側の PR でだけ数える（3.5.5・3.7.4）。
     -   理由: `no-target` になるのは、ワーカーの出力がモデルの照合を通った後だけである（`.claude/commands/_lib/cross-check-review.md:305`）。照合済みのモデル ID はすでに手元にある。
@@ -102,6 +105,16 @@
     -   採らなかった案: 今の語のまま照合する案。
     -   人の答え: 推奨案（文書を指す語に絞る）。同じタスクの中の素のファイル名を足したのは、設計のレビューの後である。同じタスクの文書は素のファイル名のリンクで前の文書を指すので、除くと、同じタスクの要件定義書が `main` で直された取り込みを問わなくなる。照合を広げる、安全側の変更である。
     -   ADR: ADR-0050 を更新する（決定 9）。
+13. **タスク文書の PR の部分レビューを走らせる場所（AC-09）。** Part B の手順 1 は CLI を呼ばず、README の同期だけを行う。部分レビューは、手順 1.5 のチェックポイントの入口（Entry 3）が、記録がない（`MISSING`）と判定したときの救済として、今ある「The standalone path」で走らせる。重い側を起動できないハーネス（Antigravity）は、Entry 3 で今の規則どおり引き継ぎで止まる。Part B の入力 LOCAL_REVIEW は消す（3.3）。
+    -   理由: Entry 3 は、記録がなければ部分レビューを単独で走らせる経路と、引き継ぎで止まる経路をすでに持つ。新しい経路も、引き継ぎで止まる新しい位置も要らない。指摘だけのトリアージは、「The standalone path」が今と同じく CLI の共有の手順の「Triage rules」で行う。ADR-0050 は、引き継ぎで止まる位置と単独の起動の置き場所を 0151 の設計に任せている。
+    -   採らなかった案: Part B の手順 1 で単独の起動を明示して呼ぶ案。経路が 1 つ増え、Entry 3 の救済と同じことをする。
+    -   人の答え: 推奨案（Entry 3 の救済で走らせる）。
+    -   ADR: ADR-0050 を更新する（決定 4 の「止まる位置と印」と「手順の置き場所」）。
+14. **タスク文書の PR の説明に挙げる修正のコミットの求め方（AC-07）。** 判定のツールの新しいモード `cross-check-fixes` が、`Cross-check fixes:` の行の範囲のコミットを一覧で返す（3.7.8）。
+    -   理由: 記録の行の読み方を手順に書かず、規則を判定のツールに置く（[ADR-0014](../../dev/adr/0014-deterministic-checks-in-go.md)）。
+    -   採らなかった案: セッションが `git log` から行を読んで一覧を作る案。弱いモデルが読み違えうる。
+    -   人の答え: 推奨案（判定のツールの新しいモード）。
+    -   ADR: 不要。説明に何を書くかは ADR-0013 が決めており、一覧の求め方はその中の手順の詳細である。
 
 人に問わずに、要件の帰結か安全側の選択として決めたことは次のとおりである。どれもこのタスクの中で閉じ、ADR は要らない。
 
@@ -125,7 +138,7 @@
 
 ### 1.3. なぜ今の仕組みでは足りないか
 
--   **CLI の回数。** CLI の共有の手順は、範囲ごとに最大 2 回試行する（`.claude/commands/_lib/local-cli-review.md:172-176`）。呼び出し元は 9 か所ある（同 `:9-24`）。1 回の試行に減らし、呼び出し元を 3 か所にするには、手順を変えるしかない。
+-   **CLI の回数。** CLI の共有の手順は、範囲ごとに最大 2 回試行する（`.claude/commands/_lib/local-cli-review.md:172-176`）。呼び出し元は 9 か所ある（同 `:9-24`）。1 回の試行に減らし、呼び出し元を 2 か所にするには、手順を変えるしかない。
 -   **修正の見分け。** 今の有効かの判定は、2 回目の試行の範囲の記録（`Local CLI reviewed:`）か、`not run` の行で修正を見分ける（`internal/decide/review_records.go:179-183`、`:190-194`）。規則 4 は `Local CLI reviewed:` の行しか受けない。試行が 1 回になると、修正を見分ける行がなくなる。
 -   **PR を作成した後の修正。** 今は `/fixpr` の Phase 4.5 が CLI で見る（`.claude/commands/fixpr.md:1096`）。それをやめると、どのレビューも見ない。今の仕組みでは `/runpr` に部分レビューを走らせる経路がない。
 -   **`/runpr` の守り。** ガードツールの `check`・`push-review` は、`/fixpr` の Phase 4 のコミットを起点にする（`internal/fixprguard/worktree.go:606-689`、`internal/fixprguard/gitstate.go:906-934`）。`/runpr` にはその起点がない。
@@ -211,7 +224,8 @@ flowchart TB
     end
 
     RUNPLAN -->|"最後のグループ・安全網"| LCR
-    HANDOFF -->|"Part B 手順 1"| LCR
+    HANDOFF -->|"Entry 3・4"| CCR
+    HANDOFF -->|"cross-check-fixes"| DECIDE
     RUNPR -->|"単独の変更の 1 回"| LCR
     RUNPR -->|"Entry 5: merge gate"| CCR
     RUNPR -->|"review-begin・review-check・review-push"| GUARD
@@ -226,6 +240,7 @@ flowchart TB
     DECIDE -->|"merge の計算"| GMERGE
     MERGEPR -->|"merge の計算"| GMERGE
     FIXPR -->|"Phase 4.5 をやめる"| LCR
+    HANDOFF -->|"手順 1・2.5 の CLI をやめる"| LCR
 
     class RUNPLAN,HANDOFF,RUNPR,CCR,LCR,ESCF,SIMPLE,DECIDE,GUARD,PMK,CROSSCMD,MERGEPR enhanced
     class GMERGE newpkg
@@ -241,34 +256,34 @@ flowchart TB
     class L4 problem
 ```
 
-`FIXPR -->|"Phase 4.5 をやめる"| LCR` は、今ある呼び出しで、本タスクがなくすものである。ほかの矢印は、変えた後の呼び出しである。`_lib/triage-pattern.md` と `_context.md` は、記述だけを直すので図に入れない（2.2）。
+`FIXPR -->|"Phase 4.5 をやめる"| LCR` と `HANDOFF -->|"手順 1・2.5 の CLI をやめる"| LCR` は、今ある呼び出しで、本タスクがなくすものである。ほかの矢印は、変えた後の呼び出しである。`HANDOFF -->|"Entry 3・4"| CCR` は今もある呼び出しで、タスク文書の PR の部分レビューはこの経路で走る（3.3）。`_lib/triage-pattern.md` と `_context.md` は、記述だけを直すので図に入れない（2.2）。
 
 ### 2.2. コンポーネント配置
 
 | ファイル | 変更 | 関係する F・AC・決定 |
 |---|---|---|
 | `.claude/commands/_lib/local-cli-review.md` | 試行を 1 回にする。呼び出し元の一覧・RECORD の表・Terms・記録の行（修正の範囲の行）を変える。GUARD と ROOT を消す | F-002、AC-05・AC-06・AC-36、決定 4 |
-| `.claude/commands/runplan.md` | 手順 4・7.7・7.8・5a・8、「Before the PR」の B1 を変える | F-001・F-003、AC-01〜AC-04・AC-08、決定 1・11 |
-| `.claude/commands/_lib/task-pr-handoff.md` | Part B の手順 2.5 を消す。手順 3 の未レビューの一覧は残す | F-003、AC-07〜AC-09 |
+| `.claude/commands/runplan.md` | 手順 4・7.7・7.8・5a・8、「Before the PR」の B1 を変える。Part B に渡す LOCAL_REVIEW を消す | F-001・F-003、AC-01〜AC-04・AC-08、決定 1・11・13 |
+| `.claude/commands/_lib/task-pr-handoff.md` | 入力 LOCAL_REVIEW と、Part B の手順 1 の CLI と手順 2.5 を消す。「Continuing after the handoff」の CLI の記述を直す。手順 3 は、計画の PR では未レビューの一覧を残し、タスク文書の PR では方針の文と修正のコミットの一覧に替える | F-002・F-003、AC-07〜AC-09・AC-36・AC-37、決定 13・14 |
 | `.claude/commands/fixpr.md` | Phase 4.5 を消し、指す記述を直す | F-005、AC-13・AC-14 |
 | `.claude/commands/runpr.md` | 「Authorization」、手順 1（単独の変更）、手順 2（PR の種類）、手順 3（順序とマージの前のクロスチェック）、手順 4（要約・戻し） | F-003・F-004・F-006〜F-008、AC-10・AC-12・AC-15〜AC-23・AC-32・AC-33、決定 2・3・6 |
-| `.claude/commands/_lib/cross-check-review.md` | 「The PR kind」、「What the entries take and return」、新しい入口「Entry 5: merge gate」と「Launch alone」、「The standalone path」、「The merge check」、「Scope criteria」、「The prompt」、「Record lines」、「The validity decision」 | F-004・F-006・F-007、AC-11・AC-16〜AC-18・AC-39、決定 4〜8・12 |
+| `.claude/commands/_lib/cross-check-review.md` | 冒頭の説明と入口の表、「The PR kind」、「What the entries take and return」、新しい入口「Entry 5: merge gate」と「Launch alone」、「The standalone path」、「Entry 3: checkpoint」、「The handoff stop」、「The merge check」、「Scope criteria」、「The prompt」、「Record lines」、「The validity decision」 | F-004・F-006・F-007、AC-09・AC-11・AC-16〜AC-18・AC-36・AC-39、決定 4〜8・12・13 |
 | `.claude/commands/crosscheck.md` | 修正に CLI を呼ばない記述にする | AC-11 |
 | `.claude/commands/_lib/harness-antigravity.md` | 解決の箇所の差分を書き出す `git show --remerge-diff` の属性を、merge の計算と同じ木にする | AC-16・AC-28 |
 | `.claude/commands/_lib/pr-review-escalation.md` | 基準 4 の関門の一覧に足す | AC-31 |
 | `.claude/commands/_lib/triage-pattern.md` | 呼び出し元の一覧を直す | AC-36 |
-| `.claude/commands/_lib/simple-process.md` | 「The finish commit」と「Resuming a return」から、戻しの手順 3 の CLI を消す | AC-12・AC-37 |
+| `.claude/commands/_lib/simple-process.md` | 「The finish commit」と「Resuming a return」から、戻しの手順 3 の CLI を消す。3 文書の PR で Part B の手順 1 が CLI とクロスチェックを並列に走らせるという記述を直す | AC-09・AC-12・AC-37、決定 13 |
 | `.claude/commands/_context.md` | 「Guard tool」の行 | AC-37 |
-| `internal/decide/review_records.go` ほか | 冒頭の注釈（契約）、`coverage` の規則と SIDE、新しいモード `merge-gate`・`merge-reference`・`cli-attempts`、`cross-check` モードの規則 2・4、`no-target` の行の解析 | F-006・F-007、AC-15・AC-16・AC-24〜AC-29・AC-39・AC-40、決定 4〜8・10・12 |
+| `internal/decide/review_records.go` ほか | 冒頭の注釈（契約）、`coverage` の規則と SIDE、新しいモード `merge-gate`・`merge-reference`・`cli-attempts`・`cross-check-fixes`、`cross-check` モードの規則 2・4、`no-target` の行と修正の範囲の行の解析 | F-006・F-007、AC-07・AC-15・AC-16・AC-24〜AC-29・AC-39・AC-40、決定 4〜8・10・12・14 |
 | `internal/planmarker` | タスク文書の Document Status の表と変更履歴の行の分類 | AC-24、決定 9・10 |
 | `internal/gitmerge`（新しいパッケージ） | `mergepr` の merge の設定と拒む規則を移す | AC-28 |
 | `internal/mergepr` | merge の設定と拒む規則を `internal/gitmerge` から使う。振る舞いは変えない | AC-28 |
 | `internal/fixprguard`・`cmd/fixprguard` | `review-begin`・`review-check`・`review-push`、基準値の種類、プロトコル番号 | AC-19、決定 2 |
 | `docs/dev/guides/fixprguard_guide.md` | 新しいサブコマンド、止まったときの対処、Phase 4.5 の記述 | AC-37 |
-| `docs/dev/guides/review_system.md` | 図 1.1〜1.4、表 2.3〜2.7、節 2.1・3.3・3.4・3.6、4 章 | AC-35 |
-| `CLAUDE.md` | 「Claude Commands」、「Go Idioms」の `internal/planmarker` の例外、「Key Design Patterns」の判定のツールの例外 | AC-37、決定 7・9・12 |
+| `docs/dev/guides/review_system.md` | 図 1.1〜1.4、表 2.3〜2.7、節 2.1・3.1・3.3・3.4・3.6、4 章 | AC-35・AC-37 |
+| `CLAUDE.md` | 「Claude Commands」（タスク文書の PR でローカルの CLI レビューを走らせないことを含む）、「Go Idioms」の `internal/planmarker` の例外、「Key Design Patterns」の判定のツールの例外 | AC-37、決定 7・9・12・13 |
 | `docs/translation_glossary.md` | 「試行」「クロスチェックの部分レビュー」「フェーズ」「軽い側」の行、新しい行「マージの前のクロスチェック」 | AC-38 |
-| ADR-0013・ADR-0015・ADR-0050 | 設計の決定を足す（1.2） | 決定 2・4〜8・10〜12 |
+| ADR-0013・ADR-0015・ADR-0050 | 設計の決定を足す（1.2）。ADR-0050 は、0151 の設計に任せた点（引き継ぎで止まる位置と単独の起動の置き場所）も決める | 決定 2・4〜8・10〜13 |
 | ADR-0042・ADR-0047 | 要件定義の PR で更新済み。本書の決定と食い違わないことだけを確かめる | AC-34 |
 
 既存のテストへの影響は 3.11 にまとめる。
@@ -308,15 +323,14 @@ sequenceDiagram
 
 #### 3.1.1. 呼び出し元
 
-呼び出し元は次の 3 つにする（AC-36）。
+呼び出し元は次の 2 つにする（AC-36）。
 
 | 呼び出し元 | 範囲 | RECORD | CROSS_CHECK |
 |---|---|---|---|
-| `_lib/task-pr-handoff.md` Part B の手順 1 | ブランチ全体 | `commit` | 渡す |
 | `runplan.md` の手順 7.7（最後のフェーズグループ）と、「Before the PR」の新しい B1（安全網） | ブランチ全体 | 手順 7.7 は `return`、B1 は `commit` | 手順 7.7 だけ渡す |
 | `runpr.md` の手順 1（単独の変更） | ブランチ全体 | 渡さない（`commit` と同じ） | 渡さない |
 
-なくなる呼び出しは、Part B の手順 2.5、今の B1（`not run` を拾い直すブランチの見直し）、`runpr.md` の手順 4 の戻し、`fixpr.md` の Phase 4.5、クロスチェックの共有の手順の「The standalone path」と「The merge check」である。GUARD と ROOT は Phase 4.5 だけが渡すので、入力から消す（AC-36）。`.claude/commands/_lib/triage-pattern.md:7` の呼び出し元の一覧も、同じ 3 つに直す。
+なくなる呼び出しは、Part B の手順 1（タスク文書の PR。AC-09）と手順 2.5、今の B1（`not run` を拾い直すブランチの見直し）、`runpr.md` の手順 4 の戻し、`fixpr.md` の Phase 4.5、クロスチェックの共有の手順の「The standalone path」と「The merge check」である。GUARD と ROOT は Phase 4.5 だけが渡すので、入力から消す（AC-36）。`.claude/commands/_lib/triage-pattern.md:7` の呼び出し元の一覧も、同じ 2 つに直す。
 
 #### 3.1.2. 試行（AC-05・AC-06）
 
@@ -328,22 +342,24 @@ sequenceDiagram
 
 #### 3.1.3. 記録の行（決定 4）
 
-修正の範囲の行を、次の形に定める。`not run` の後の括弧の中は、決まった文字列のどれかである。
+修正の範囲の行を、次の形に定める。
 
 | 書く手順 | 形 | 意味 |
 |---|---|---|
 | CLI の共有の手順 | `Local CLI review: not run <HEAD1_12>..<HEAD3_12> (fixes after the attempt)` | 試行の後のトリアージの修正 |
-| クロスチェックの共有の手順の「The standalone path」と「The merge check」 | `Local CLI review: not run <S12>..<E12> (cross-check fixes)` | 単独の部分レビューと merge check の修正 |
-| 同上、「Entry 5: merge gate」 | `Local CLI review: not run <S12>..<E12> (merge-gate fixes)` | マージの前のクロスチェックの修正 |
+| クロスチェックの共有の手順の「The standalone path」と「The merge check」 | `Cross-check fixes: <S12>..<E12>` | 単独の部分レビュー（タスク文書の PR の部分レビュー、救済、`/crosscheck` を含む）と merge check の修正 |
+| 同上、「Entry 5: merge gate」 | `Merge gate fixes: <S12>..<E12>` | マージの前のクロスチェックの修正 |
 
--   S は最初の修正の前の HEAD、E は最後の修正の後の HEAD である。`merge-gate fixes` の行の S は、同じ記録のコミットにあるクロスチェックの記録の END（ワーカーが見た HEAD）と同じでなければならない（3.7.3）。
+-   S は最初の修正の前の HEAD、E は最後の修正の後の HEAD である。`Merge gate fixes:` の行の S は、同じ記録のコミットにあるクロスチェックの記録の END（ワーカーが見た HEAD）と同じでなければならない（3.7.3）。
+-   `Cross-check fixes:` と `Merge gate fixes:` の行は、クロスチェックの共有の手順の「Record lines」に定める。CLI の記録の行ではないので、CLI の共有の手順の「Reading the record lines」も `unreviewed` モードも読まない。PR の説明のクロスチェックの節（Part B の手順 3）にも、今の範囲の行と同じく写さない。接頭辞は、ほかの記録の行の接頭辞と重ならない（3.11 の `TestRecordLinePrefixesDistinct`）。
+-   **タスク文書の PR のブランチ:** CLI の共有の手順を呼ばず、クロスチェックの修正は新しい接頭辞の行で書くので、`Local CLI reviewed:` と `Local CLI review: not run` の行は、PR を開くまでにも開いた後にもできない（AC-09）。
 -   どれも、修正のコミット自身には書けない（自分の SHA を書けない）。今の HEAD2..HEAD3 の行と同じく、記録のコミットか、RECORD が `return` のときは SUMMARY に書く。
 -   今の `(after the second attempt, reviewed by coderabbit)` の行は、もう書かない。読む側は今と同じく読む（要件書 4.4）。
--   新しい理由の行を特別に扱う読み手（`cross-check` の規則 4、`merge-gate`、`cli-attempts`）は、括弧の中を決まった文字列とバイトで比べる。綴りの違う行は、その読み手には当たらない。
+-   修正の範囲の行を読む手順と判定のツールは、行を決まった形とバイトで比べる。形の違う行は、どの読み手にも当たらない。
 
 #### 3.1.4. 未レビューの一覧（AC-07）
 
-PR の説明の未レビューの一覧は、今と同じく `unreviewed` モードで作る（Part B の手順 3。`.claude/commands/_lib/task-pr-handoff.md:398`）。`unreviewed` モードは `Local CLI reviewed:` の行だけを読み、クロスチェックの記録で除かない。トリアージの修正のコミットは、`Local CLI reviewed:` の範囲の外にあるので、一覧に載る。
+計画の PR と単独の変更の PR の説明の未レビューの一覧は、今と同じく `unreviewed` モードで作る（Part B の手順 3。`.claude/commands/_lib/task-pr-handoff.md:398`）。`unreviewed` モードは `Local CLI reviewed:` の行だけを読み、クロスチェックの記録で除かない。トリアージの修正のコミットは、`Local CLI reviewed:` の範囲の外にあるので、一覧に載る。タスク文書の PR の説明は、この一覧を持たない（3.3）。
 
 ### 3.2. `/runplan`（F-001・F-003、AC-01〜AC-04・AC-08、決定 1・11、H-01）
 
@@ -373,12 +389,26 @@ PR の説明の未レビューの一覧は、今と同じく `unreviewed` モー
 
 手順 7（コードのレビュー）と手順 7.5（テストのレビュー）は、手順 7.7 を指す記述だけを変える。
 
-### 3.3. Part B（F-003、AC-07〜AC-09）
+### 3.3. Part B（F-002・F-003、AC-07〜AC-09、決定 13・14）
 
--   **手順 2.5 を消す。** ローカルの CLI が見ていないコミットのレビュー（`.claude/commands/_lib/task-pr-handoff.md:280`）は走らない（AC-08）。手順 2.6（push の直前のクロスチェックの記録の確かめ直し）は残す。
--   **文書の PR の CLI:** Part B の手順 1 の 1 回だけになる。引き継ぎの後に走らせ直したときは、今と同じく手順 1 を飛ばすので 0 回である（AC-09）。
--   **手順 3:** 未レビューの一覧は残す（3.1.4、AC-07）。
--   **修正のクロスチェックの確かめ:** 手順 2.6 の有効かの判定は、手順 1 の記録のコミットにある修正の範囲の行（`fixes after the attempt`）で、トリアージの修正を規則 2 で見分ける（AC-39）。
+Part B は、タスク文書の PR と計画の PR を開く共有の手順である。どちらの PR でも、Part B は CLI を呼ばなくなる。計画の PR の CLI は、`/runplan` が Part B より前に呼ぶ（3.2）。
+
+-   **入力 LOCAL_REVIEW を消す。** 今は、タスク文書のコマンドが `run`、`/runplan` が `done` を渡す（`.claude/commands/_lib/task-pr-handoff.md:38-39`、`.claude/commands/runplan.md:133`）。どちらの値でも Part B が CLI を呼ばなくなるので、入力は意味を持たない。
+-   **手順 1:** CLI を呼ばず、README の同期だけを行う（AC-09）。
+-   **手順 1.5（タスク文書の PR の部分レビュー）:** チェックポイントの入口（Entry 3）を、今と同じく CROSS_CHECK で走らせる（決定 13）。
+    -   PR を開く前の初めての実行では、ブランチにクロスチェックの記録がないので、有効かの判定は `MISSING <merge-base>` を返す（`.claude/commands/_lib/cross-check-review.md` の「The validity decision」の「With no cross-check record, START is the merge-base」）。Entry 3 は救済として、「The standalone path」を PR の種類の役割で走らせる。
+    -   「The standalone path」は、ワーカーの指摘だけを CLI の共有の手順の「Triage rules」でトリアージし、修正する（ADR-0050 の「却下には根拠を確かめる」は、この規則に含まれる）。修正があれば、`Cross-check fixes:` の行（3.1.3）を記録のコミットに書く。
+    -   Entry 3 の 2 回目の判定は、規則 2 でその修正を同じ実行の修正と読む（3.5.4）。記録が有効になり、Entry 3 はチェックポイントの印を残す。`not run` の記録（`no-target` を含む）のときも、今の救済と同じく記録のコミットを作って進む。
+    -   救済を走らせたので `REMEDY` は `done` になり、今と同じく README の同期をもう一度行う。
+-   **引き継ぎ:** PR の種類の役割の行の `Launch` が `none` のハーネス（重い側の Antigravity）では、Entry 3 は今の規則どおり、救済を走らせずに引き継ぎで止まる。止まる位置は、Part B の手順 1 から手順 1.5 に移る。止まるまでに済んでいるのは README の同期だけである。
+    -   走らせ直したコマンドは、「Continuing after the handoff」の条件を確かめてから、Part B の手順 1 から書かれたとおりに進む。手順 1.5 の判定は、`/crosscheck` の記録で `VALID` になる。`/crosscheck` の修正は `Cross-check fixes:` の行で記録され、規則 2 が読む。
+    -   「Continuing after the handoff」の「Part B の手順 1 でローカルの CLI レビューを飛ばす」の記述と、その理由（CLI が止まる前に走り、`/crosscheck` の CLI が修正を見た）は消す（AC-37）。
+-   **手順 2.5 を消す。** ローカルの CLI が見ていないコミットのレビュー（`.claude/commands/_lib/task-pr-handoff.md:280`）は走らない（AC-08）。手順 2.6（push の直前のクロスチェックの記録の確かめ直し）は残す。手順 2.6 の救済が修正したときも、`Cross-check fixes:` の行で記録する。
+-   **手順 3（PR の説明）:** 手順 3 を使うのは、タスク文書のコマンドと `/runplan` である（単独の変更の `/runpr` は自分で説明を書く。3.6.5）。PR の種類で書くことを分ける。分ける値は、入力 CROSS_CHECK の COMMAND（呼び出し元が宣言する値）である。
+    -   COMMAND が `runplan` のとき（計画の PR）: 今と同じく、`unreviewed` モードで未レビューの一覧を作る（3.1.4、AC-07）。
+    -   COMMAND がそれ以外のとき（タスク文書の PR）: 未レビューの一覧の代わりに、タスク文書の PR ではローカルの CLI レビューを走らせないことを述べる。続けて、判定のツールの `cross-check-fixes` モード（3.7.8）が返すコミットを、どのレビューも見ていないコミットとして挙げる（AC-07、決定 14）。
+    -   `cross-check-fixes` が終了コード 3（ビルドの失敗）で終わったときは、今の `unreviewed` と同じく、push せず PR を作らずに止まる。ほかの失敗や読めない出力のときは、今の `unreviewed` と同じく、PR のすべてのコミットを挙げる（挙げ漏らさない側に倒す）。
+-   **CLI の回数:** タスク文書の PR を開くまでに 0 回である。引き継ぎの後に走らせ直したときも 0 回である（AC-09）。
 
 ### 3.4. `/fixpr`（F-005、AC-13・AC-14）
 
@@ -428,7 +458,7 @@ PR の説明の未レビューの一覧は、今と同じく `unreviewed` モー
 -   **記録の範囲:** 記録の行の `<START12>..<END12>` は、ツールが出力した記録の START（3.7.3）から、ワーカーが見た HEAD までとする。この範囲は `origin/main` のコミットを含まない（決定 8）。
 -   **流れ:** 「The standalone path」の手順 1・2・4 と同じ（起動、収集、トリアージ、修正、記録のコミット）。違いは次のとおりである。
     -   手順が定める git の起動（ビルドの確かめ、README の同期の確かめ、ステージ、コミット）の前に、GUARD を走らせる。GUARD が 0 以外で終われば、git を起動せず、止まる（AC-19）。
-    -   修正の範囲の行は `merge-gate fixes` とし、記録のコミットに merge-gate の印を書く（3.5.5）。
+    -   修正の範囲の行は `Merge gate fixes:` とし、記録のコミットに merge-gate の印を書く（3.5.5）。
     -   起動できないハーネスや、ワーカーが走れないときも、`not run` の記録のコミットを作る（AC-21・AC-32）。
     -   push はしない。呼び出し元の `/runpr` が、ガードツールの `review-push` で行う（3.6.3）。
 -   **トリアージ:** 今の単独の部分レビューと同じ規則（CLI の共有の手順の「Triage rules」）で行う（AC-18）。修正に CLI を呼ばない。
@@ -437,8 +467,9 @@ PR の説明の未レビューの一覧は、今と同じく `unreviewed` モー
 #### 3.5.3. 「Launch alone」、「The standalone path」、「The merge check」（F-004、AC-11）
 
 -   **新しい節「Launch alone」:** CLI と並べずにクロスチェックだけを走らせる経路である。`/runplan` の手順 7.7 で `cli-attempts` が `SOME` のときに使う（3.2.1）。入口 1 の手順 1〜2（PR の種類の表と有効かの判定）を行い、`VALID` なら何もしない。`MERGE` なら入口 1 と同じく merge check に回す。`MISSING <START>` なら、RANGE = `<START>..HEAD` で「The standalone path」を走らせ、記録のコミットは RECORD = `return` と同じく呼び出し元の次のコミット（手順 7.8）に任せる。
--   **「The standalone path」の手順 3:** CLI の共有の手順を呼ぶのをやめる。修正があれば、`cross-check fixes` の修正の範囲の行を記録のコミットに書く（AC-11）。
--   **「The merge check」の手順 4:** 同じく CLI を呼ばない。修正があれば `cross-check fixes` の行を、merge check の記録のコミットに書く。
+-   **「The standalone path」の手順 3:** CLI の共有の手順を呼ぶのをやめる。修正があれば、`Cross-check fixes:` の行を記録のコミットに書く（AC-11）。
+-   **「The merge check」の手順 4:** 同じく CLI を呼ばない。修正があれば `Cross-check fixes:` の行を、merge check の記録のコミットに書く。
+-   **冒頭の説明、入口の表、「Entry 3: checkpoint」、「The handoff stop」:** CLI の共有の手順に CROSS_CHECK を渡すのは、`/runplan` の手順 7.7 だけになる。タスク文書の PR の部分レビューは Entry 3 の救済として「The standalone path」で走り、指摘だけをトリアージすること、引き継ぎは Part B の手順 1.5 の Entry 3 で止まることを、これらの節に書く（3.3、AC-36）。今の Entry 3 の手順 3 が挙げる「Part B step 2.5 の CLI の修正と記録のコミット」は消す。
 -   **「The merge check」の手順 1 の `main-reference`:** セッションの検索をやめ、判定のツールの `merge-reference` モード（3.7.6）の出力で、箇所と `main` の側で変わった文書の一覧を得る。ツールが失敗したときは、今の「Git failure」と同じく、「The standalone path」に回す。
 -   **`git show --remerge-diff` の属性:** 解決の箇所の差分を作る `git show --remerge-diff`（「The merge check」の手順 1 と、「Entry 5: merge gate」の `resolution`）は、作業ツリーの `.gitattributes` も利用者の属性のファイルも読まず、判定のツールの merge の計算（3.7.4）と同じ木、M^1 の属性だけを使う（`attr.tree` を M^1 にする。`core.attributesFile=/dev/null` は今のまま）。
     -   理由: 今の呼び出しは `attr.tree` を渡さないので、Git は作業ツリーの `.gitattributes` を読む。それが `merge=union` などの組み込みの driver を選ぶと、再マージの結果と `resolution` の箇所が変わりうる。この差分は新しいマージの前のクロスチェックの入力にもなる。
@@ -449,8 +480,8 @@ PR の説明の未レビューの一覧は、今と同じく `unreviewed` モー
 
 #### 3.5.4. 有効かの判定（AC-39）
 
--   **規則 2:** 記録のコミット H にある `Local CLI review: not run` の行は、今と同じく理由を問わず、同じ実行の修正の範囲として読む（`internal/decide/review_records.go:179-183`）。ただし、理由が `merge-gate fixes` の行は除く。マージの前のクロスチェックの修正は「見た」に数えない決定（AC-27）に合わせ、後の `/crosscheck` の記録がその修正を見たことにならないようにする。CLI の共有の手順の `fixes after the attempt` の行と、単独の部分レビューの `cross-check fixes` の行は、規則 2 で同じ実行の修正として読まれる。
--   **規則 4:** merge check の記録のコミット Q にある行のうち、`Local CLI reviewed:` の行に加え、理由が `cross-check fixes` の `Local CLI review: not run` の行も受け付ける。ほかの理由の `not run` の行は、今と同じく受け付けない。
+-   **規則 2:** 記録のコミット H にある `Local CLI reviewed:` の行と `Local CLI review: not run` の行（今と同じく理由を問わない。`internal/decide/review_records.go:179-183`）に加え、`Cross-check fixes:` の行も、同じ実行の修正の範囲として読む。範囲の確かめは、ほかの行と同じである。`Merge gate fixes:` の行は読まない。マージの前のクロスチェックの修正は「見た」に数えない決定（AC-27）に合わせ、後の `/crosscheck` の記録がその修正を見たことにならないようにする。
+-   **規則 4:** merge check の記録のコミット Q にある行のうち、`Local CLI reviewed:` の行に加え、`Cross-check fixes:` の行も受け付ける。`Local CLI review: not run` の行は、今と同じく受け付けない。
 -   PR を開く前に、修正を見るためだけに部分レビューを走らせ直さない（AC-39）。
 
 #### 3.5.5. 記録の行と入口の出力（決定 5、AC-17・AC-22）
@@ -533,12 +564,13 @@ decide review-records coverage <LAST_REVIEWED> <HEAD> [<PLAN> [<SIDE>]]
 decide review-records merge-gate <LAST_REVIEWED> <HEAD> <PLAN> <SIDE>
 decide review-records merge-reference <MERGE> <HEAD>
 decide review-records cli-attempts <HEAD>
+decide review-records cross-check-fixes <HEAD>
 decide review-records cross-check <ENTRY> <HEAD> <PLAN> [<SIDE>]     # 規則 2・4 と no-target の行の解析だけ変える
 ```
 
 PLAN は、今と同じく空の値を PLAN なしと読む。`merge-gate` は 4 つの引数を必ずとり、計画の PR でないときは PLAN に空の値を渡す。
 
-**記録の行の解析は 1 つにする。** `no-target` の行（モデルのある形とない形）と修正の範囲の行は、今の解析の関数（`parseCrossCheckRecord`・`parseLocalNotRunLine`。`internal/decide/review_records.go:1805-1846`）を変えて読み、`coverage`・`merge-gate`・`cross-check`・`review-range` のどのモードも同じ関数を使う。今の `notRunTail` は `)` か `; <cost>)` しか受けない（同 `:1784-1789`）ので、変えなければ新しい `no-target` の行はどのモードでも無視される。
+**記録の行の解析は 1 つにする。** `no-target` の行（モデルのある形とない形）と修正の範囲の行（`Cross-check fixes:`・`Merge gate fixes:` を含む）は、今の解析の関数（`parseCrossCheckRecord`・`parseLocalNotRunLine`。`internal/decide/review_records.go:1805-1846`）を変えて読み、`coverage`・`merge-gate`・`cross-check`・`review-range` のどのモードも同じ関数を使う。今の `notRunTail` は `)` か `; <cost>)` しか受けない（同 `:1784-1789`）ので、変えなければ新しい `no-target` の行はどのモードでも無視される。
 
 #### 3.7.1. `coverage`（AC-24〜AC-30・AC-40）
 
@@ -550,7 +582,7 @@ PLAN は、今と同じく空の値を PLAN なしと読む。`merge-gate` は 4
     3.  数える `Local CLI reviewed:` の行の範囲の中のコミット。範囲の始まりは、広げた START の確かめ（`internal/decide/review_records.go:139-144`）で確かめる（AC-28 の「取り込む前に書いた記録」）。
     4.  数えるクロスチェックの記録の範囲の中のコミット（3.7.4）。
     -   3 と 4 の範囲の中の merge commit も「見た」とする（`unreviewed` モードと同じ。`internal/decide/review_records.go:89-95`）。記録が merge commit より後に書かれていれば、その範囲は merge commit を含みうる（AC-28 の「見た後」）。
--   **見ないとするもの:** 修正の範囲の行と、ほかの `not run` の行は数えない（AC-25・AC-27）。マージの前のクロスチェック自身の修正のコミットは、どの数える記録の範囲にも入らない限り見ていない（AC-27）。
+-   **見ないとするもの:** 修正の範囲の行（`Cross-check fixes:`・`Merge gate fixes:` を含む）と、ほかの `not run` の行は数えない（AC-25・AC-27）。マージの前のクロスチェック自身の修正のコミットは、どの数える記録の範囲にも入らない限り見ていない（AC-27）。
 -   **出力:** 今と同じく `ALL` か `PARTIAL <n>` と、その後の `<n>` 行である。
 
 #### 3.7.2. `cli-attempts`（決定 1・11）
@@ -570,7 +602,7 @@ PLAN は、今と同じく空の値を PLAN なしと読む。`merge-gate` は 4
 | `WHOLE <merge-base> <n>` と `<n>` 行 | PR の全体を見る（AC-16）。行は `resolution` と `reference` だけである |
 | `FAIL`（終了コード 1） | 失敗。呼び出し元は走らせない（AC-23） |
 
--   **自身の修正:** 理由が `merge-gate fixes` の修正の範囲の行のうち、次のすべてを満たすものの範囲の中のコミットである。
+-   **自身の修正:** `Merge gate fixes:` の行のうち、次のすべてを満たすものの範囲の中のコミットである。
     -   行が、merge-gate の印のある記録のコミット H にある。
     -   行の S が、H にあるクロスチェックの記録（`run` か `not run`）の END と同じである。
     -   行の範囲が、数える記録の行と同じ確かめ（広げた START の確かめ）に通る。
@@ -640,6 +672,14 @@ PLAN は、今と同じく空の値を PLAN なしと読む。`merge-gate` は 4
 #### 3.7.7. `cross-check` モード（AC-39）
 
 規則 2・4 を 3.5.4 のとおり変え、`no-target` の行を共通の解析で読む。ほかの規則と出力は変えない。
+
+#### 3.7.8. `cross-check-fixes`（AC-07、決定 14）
+
+-   **入力:** HEAD（40 桁）。
+-   **出力:** `origin/main..HEAD` のコミットのメッセージにある `Cross-check fixes:` の行の範囲の中の、親が 1 つのコミットを、`git rev-list --reverse --topo-order` の順に返す。1 つもなければ `NONE`、あれば `LIST <n>` と、`<12 桁の ID> <件名>` の `<n>` 行である。`Merge gate fixes:` の行と `Local CLI review: not run` の行は読まない。
+-   **範囲の確かめ:** 行の範囲は、数える記録の行と同じ確かめ（広げた START の確かめ）にかける。通らない行が 1 つでもあれば失敗とする（挙げ漏らしを、失敗として呼び出し元に知らせる）。
+-   **失敗:** `FAIL` と、標準エラーの診断を出して終了コード 1 で終わる。呼び出し元の扱いは 3.3 のとおりである。
+-   **使う手順:** Part B の手順 3（タスク文書の PR の説明）だけである。
 
 ### 3.8. `internal/planmarker`（決定 9）
 
@@ -722,15 +762,16 @@ func (w *Worktree) PushAfterBaseline(ctx context.Context, base Baseline) (PushRe
 ### 3.10. 文書（F-009、AC-31・AC-34〜AC-38）
 
 -   **`_lib/pr-review-escalation.md`:** 基準 4 の関門の一覧（`.claude/commands/_lib/pr-review-escalation.md:48-60`）に、要件書 AC-31 の 4 つを足す。PR の種類の求め方は 3.5.1 の表を、クロスチェックの基準とプロンプトは「Scope criteria」と「The prompt」（「Entry 5: merge gate」の足した部分を含む）を指す。merge-gate の印と修正の範囲の行の形も、「`run` と `not run` のどちらにするかと記録の範囲を決める部分」として同じ項目に含める。判定のツールの項目（`internal/decide`・`cmd/decide`・`internal/planmarker`）に、取り込みの merge を問うかを決める `internal/gitmerge` を足す。
--   **ADR:** ADR-0013 に決定 4（安全網と初めての承認）、ADR-0015 に決定 3（守りの仕組み）、ADR-0050 に決定 9（記録と範囲の形）を足す。ADR-0042・ADR-0047 は、要件定義の PR で更新した決定と本書が食い違わないことを確かめる（AC-34）。
--   **`docs/dev/guides/review_system.md`:** AC-35 の図・表・節を、変えた後のレビューの時点・回数・条件・役割・利用枠に合わせる。
+-   **ADR:** ADR-0013 に決定 4（安全網と初めての承認）、ADR-0015 に決定 3（守りの仕組み）、ADR-0050 に決定 9（記録と範囲の形）を足す。ADR-0050 の決定 4 の「止まる位置と印」と「手順の置き場所」の、0151 の設計に任せた点を、決定 13 で決める。ADR-0042・ADR-0047 は、要件定義の PR で更新した決定と本書が食い違わないことを確かめる（AC-34）。
+-   **`docs/dev/guides/review_system.md`:** AC-35 の図・表・節を、変えた後のレビューの時点・回数・条件・役割・利用枠に合わせる。3.1 には、タスク文書の PR では CodeRabbit CLI が見ないことを書く（AC-37）。
 -   **`docs/dev/guides/fixprguard_guide.md`:** `review-begin`・`review-check`・`review-push` の節を足す。Phase 4.5 の記述を、`/runpr` のマージの前のクロスチェックに直す（AC-37）。止まったときの対処の章に、次の対処を足す。
     -   `review-check` が止まって、修正が未コミットのまま残ったとき（次の `/runpr` は未コミットの変更で止まる）。
     -   `review-push` の push の規則が失敗して、push が届いたか分からないとき（リモートのブランチの OID を `git ls-remote` で確かめる）。
     -   基準値の後の commit が 33 個になったとき（`line-too-long`）。
     -   `/runpr` が push していないコミットで止まったとき。
     -   どの場合も、利用者が残った変更とコミットの中身を確かめてから、作業ツリーとブランチをリモートのブランチの状態に戻し、`/runpr` をもう一度走らせる。次の実行は、マージの前のクロスチェックを始めから走らせ直す。戻し方の具体的な手順（未コミットの変更の退避か破棄、戻す先のリモートの状態の確かめ方）は、計画とガイドで決める（[implementation_handoff.md](implementation_handoff.md) の I-01）。手で `git push` せず、`/fixpr` も走らせない（`/fixpr` の `begin` は HEAD がリモートより進んでいても基準値を取り、Phase 4 の push に残ったコミットを含めるため）。`fixpr.md` の、残ったコミットを手で push するか捨てるかを示す記述（`.claude/commands/fixpr.md:1452-1456`）にも、マージの前のクロスチェックのコミットは捨てると足す。
--   **`CLAUDE.md`:** 「Claude Commands」の、PR を開いた後の変更を CodeRabbit CLI で見る記述、`/crosscheck` が修正をローカルの CLI レビューに見せる記述、ローカルの CLI レビューが PR レビューの代わりになる記述を直す（AC-37）。例外の範囲の変更（3.7.6、3.8）も、同じ PR で行う。
+-   **`CLAUDE.md`:** 「Claude Commands」の、PR を開いた後の変更を CodeRabbit CLI で見る記述、`/crosscheck` が修正をローカルの CLI レビューに見せる記述、ローカルの CLI レビューが PR レビューの代わりになる記述を直す。タスクの PR を作るコマンドがローカルの CLI レビューで見るという記述と、クロスチェックの部分レビューがローカルの CLI レビューと並列に走り、そのトリアージが指摘を受けるという記述は、タスク文書の PR ではローカルの CLI レビューを走らせず、クロスチェックの指摘だけをトリアージすることに直す（AC-37）。例外の範囲の変更（3.7.6、3.8）も、同じ PR で行う。
+-   **`_lib/simple-process.md`:** 3 文書の PR で Part B の手順 1 がローカルの CLI レビューを走らせ、クロスチェックがそれと並列に走るという記述を、Entry 3 の救済で部分レビューだけを走らせる形に直す（AC-37、決定 13）。
 -   **`_context.md` の「Guard tool」の行:** Phase 4.5 の記述を、`/runpr` のマージの前のクロスチェックの記述に直す（AC-37）。
 -   **翻訳の用語集:** AC-38 の 5 行。「マージの前のクロスチェック」の行には、英語の名前 `merge gate` を書く。
 
@@ -748,7 +789,7 @@ func (w *Worktree) PushAfterBaseline(ctx context.Context, base Baseline) (PushRe
 | `internal/fixprguard/review_test.go` | 新しい HEAD の規則と基準値の種類 |
 | `internal/mergepr` のテスト | merge の設定と拒む規則を `internal/gitmerge` に移す。振る舞いは変わらないので、テストは移すか呼び先を変えるだけである |
 | `internal/decide/review_records_test.go`、`internal/devscripts/review_records_test.go` | `coverage` が merge commit とクロスチェックの記録を数え、SIDE の既定が `heavy` になる。今は merge commit をいつも見ていないとするテストがある |
-| `internal/devguard/review_records_test.go` の `TestDecideToolCallForm`・`TestReviewRecordsCallSite`・`TestRecordLinePrefixesDistinct` | 新しいモードの呼び出しの形と、新しい記録の行（merge-gate の印と試行の開始の行） |
+| `internal/devguard/review_records_test.go` の `TestDecideToolCallForm`・`TestReviewRecordsCallSite`・`TestRecordLinePrefixesDistinct` | 新しいモードの呼び出しの形（Part B の手順 3 の `cross-check-fixes` を含む）と、新しい記録の行（merge-gate の印、試行の開始の行、`Cross-check fixes:`・`Merge gate fixes:`） |
 | `internal/planmarker` のテスト | 新しい関数 |
 
 ## 4. エラーハンドリング設計 (Error Handling Design)
@@ -758,6 +799,8 @@ func (w *Worktree) PushAfterBaseline(ctx context.Context, base Baseline) (PushRe
 | CLI が失敗（rate limit を含む） | 待たず、呼び直さず、`not run (coderabbit: <kind>)` を記録して進む | AC-06 |
 | `cli-attempts` がビルドで失敗（終了コード 3） | 止まる | `_lib/decide-tool.md` |
 | `cli-attempts` がほかの理由で失敗 | CLI を呼ばず、要約に書く。手順 7.7 ではクロスチェックだけを走らせる | 決定 1、4.1 |
+| `cross-check-fixes` がビルドで失敗（終了コード 3） | push せず、PR を作らずに止まる | 3.3 |
+| `cross-check-fixes` がほかの理由で失敗、または出力が読めない | タスク文書の PR の説明に、PR のすべてのコミットを挙げる | 3.3 |
 | `merge-gate` がビルドで失敗（終了コード 3） | `/runpr` を止める | AC-23 |
 | `merge-gate` がほかの理由で失敗 | マージの前のクロスチェックを走らせず、COVERAGE を範囲の全部の `PARTIAL` にし、要約と報告に書いて、エスカレーションの判定へ | AC-23 |
 | `coverage` が失敗 | 今と同じく `PARTIAL` | 要件書 4.3 |
@@ -831,10 +874,12 @@ flowchart LR
 -   **ブランチの側から来る入力:** PR の種類と記録の行はブランチの側から来る。
     -   PR の種類は、PR が変える文書のパスから表で決まる。求められなければ `/runpr` は止まり、SIDE を渡さない呼び出しは重い側とする（3.5.1・3.7.1）。
     -   記録の行は形とバイトで照合し、直さない。
-    -   **受け入れる危険:** 次の 3 つを受け入れる。どれも、今の `Local CLI reviewed:` の行の危険（ADR-0013 の「受け入れた危険」）と同じく、レビューを受ける側のセッションが記録を書くことによる。
+    -   **受け入れる危険:** 次の 4 つを受け入れる。どれも、今の `Local CLI reviewed:` の行の危険（ADR-0013 の「受け入れた危険」）と同じく、レビューを受ける側のセッションが記録を書くことによる。
         -   レビューしていない範囲を、形の正しい `run` の記録や `no-target` の記録で書けば、「見た」になる（要件書 4.2）。
-        -   `merge-gate fixes` の行と merge-gate の印を偽って書くと、その範囲のコミットで `merge-gate` が `SKIP own-fixes` になりうる。ただし `coverage` はその範囲を「見た」としないので、エスカレーションの判定は、基準 1・2・3・5 に当たる変更で PR レビューを勧める。
+        -   `Cross-check fixes:` の行を偽って書くと、有効かの判定がその範囲を同じ実行の修正と読む（規則 2）。今の `Local CLI review: not run` の行を規則 2 が読むのと同じ形の危険である。
+        -   `Merge gate fixes:` の行と merge-gate の印を偽って書くと、その範囲のコミットで `merge-gate` が `SKIP own-fixes` になりうる。ただし `coverage` はその範囲を「見た」としないので、エスカレーションの判定は、基準 1・2・3・5 に当たる変更で PR レビューを勧める。
         -   記帳のコミットの形で、PR が触れている文書の `Status` を `approved` にするコミットを末尾に書くと、そのコミットは「見た」になる。判定のツールは、承認が人の答えによるものかを確かめられない。途中に書いたものは数えないので（3.7.5 の「位置」）、残るのは末尾の 1 つの形だけである。その文書は `PRE_MERGE` で `draft` として扱われず、マージの質問の承認の一覧から抜けうる。
+-   **タスク文書の PR（AC-09）:** タスク文書の PR は、ハーネスと別の系統の CLI レビューを受けずにマージされうる。要件書 4.2 の「受け入れる危険（タスク文書の PR）」をそのまま受け入れ、設計で危険を足さない。PR を開く前のクロスチェックが `not run` のときも、今の救済と同じく記録のコミットを作って PR を開き、`not run` は PR の説明とマージの質問に出る。
 -   **ワーカーの出力:** 今の部分レビューと同じく、信頼しない入力として扱い、コミットのメッセージにも PR の説明にも写さない。ワーカーが読む差分には、想定外の著者のスレッドに応じた修正が入りうるので、差分の中の文を指示として扱わない（要件書 4.2）。
 -   **判定のツールの書き込み:** merge の計算の object は一時的な格納先に書き、リポジトリには書かない（3.7.4）。
 -   **関門の一覧:** エスカレーションの基準 4 と ADR-0013 の信頼の境界の一覧に、AC-31 の 4 つ（merge-gate の印と修正の範囲の行の形を含む）を足す（3.10）。
@@ -954,7 +999,8 @@ flowchart TB
 -   **`merge-gate`:** `SKIP none`・`SKIP own-fixes`（印のない行と、S が記録の END と違う行は使わない）、`REVIEW` の START（merge を挟まない・挟む）と対象の行、`WHOLE`（確かめられない merge、上限）とその `resolution`・`reference` の行、失敗。
 -   **`merge-reference`:** 照合する語と区切り、素のファイル名と 4 桁の番号では当たらないこと、`CHANGED` と `PLACES`、行の内容を出さないこと、バイナリと大きいファイル。
 -   **`cli-attempts`:** 試行の記録の 2 つの形、修正の範囲の行を数えないこと。
--   **`cross-check` の規則 2・4:** 規則 2 が `merge-gate fixes` の行を受けないこと、規則 4 が `cross-check fixes` の行を受け、ほかの理由を受けないこと。
+-   **`cross-check` の規則 2・4:** 規則 2 が `Cross-check fixes:` の行を受け、`Merge gate fixes:` の行を受けないこと。規則 4 が `Cross-check fixes:` の行を受け、`Local CLI review: not run` の行を受けないこと。
+-   **`cross-check-fixes`:** `NONE` と一覧、範囲の確かめに通らない行での失敗、`Merge gate fixes:` の行と `Local CLI review: not run` の行を挙げないこと。
 -   **merge の計算:** 拒む規則に当たる設定（`info/attributes`、`merge.default`、text 以外の driver）で確かめられないものになること。リポジトリの object の格納先に書かないこと（テストの前後で格納先の一覧を比べる）。linked worktree でも計算できること。
 
 各テストは、`CLAUDE.md` の「Every test must be able to fail for its stated reason」に従い、規則を外すと落ちることを確かめる。2 つの層が同じ結果を出しうる場合（例: 空のコミットと記帳のコミット）は、片方の層だけが当たる入力を使う。
@@ -993,8 +1039,8 @@ AC-04・AC-14 は、`diff` の確かめ（`docs/dev/conventions/requirements_pro
 
 ## 9. 将来の拡張性 (Future Extensibility)
 
--   **別の系統の CLI に負荷を分けること（#1106）と、文書だけの PR で CLI をやめるか（issue #1288 の C 案）:** 範囲の外である（要件書 2.3）。CLI の呼び出し元を 3 つにまとめたので、変えるときの場所は少ない。
--   **マージの前のクロスチェックの修正の確かめ:** 今は確かめない（要件書 1 章）。将来確かめる仕組みを置くなら、`merge-gate fixes` の行の範囲が、確かめる範囲になる。
+-   **別の系統の CLI に負荷を分けること（#1106）、文書だけを変える単独の変更で CLI をやめること、実装の PR の文書の変更を CLI の対象から外すこと:** 範囲の外である（要件書 2.3）。CLI の呼び出し元を 2 つにまとめたので、変えるときの場所は少ない。
+-   **マージの前のクロスチェックの修正の確かめ:** 今は確かめない（要件書 1 章）。将来確かめる仕組みを置くなら、`Merge gate fixes:` の行の範囲が、確かめる範囲になる。
 -   **`merge-gate` の上限:** 対象の上限（50 コミット、200 箇所）は、実際の PR の大きさを見て変えうる。上限を超えたときの `WHOLE` は、PR の全体を 1 つの差分で見るので、見落とす範囲は増えない。
 
 ## 10. 設計への申し送りの扱い (Design Handoff)
@@ -1015,7 +1061,7 @@ AC-04・AC-14 は、`diff` の確かめ（`docs/dev/conventions/requirements_pro
 | H-03: `no-target` の役割 | 行にモデル ID を書き、どのモードも同じ解析で読む（決定 5、3.5.5・3.7） |
 | H-03: `main-reference` の求め方 | 判定のツールの `merge-reference` に移し、PR を開く前の merge check と共有する。語は文書を指すものに絞る（決定 7・12、3.7.6） |
 | H-03: 確かめられない merge | `merge-gate` が `WHOLE` を返し、記録はマージベースから始まるので merge commit を範囲に含む（3.7.3・3.7.4） |
-| H-03: AC-39 の修正の見分け | 修正の範囲の行を書き、規則 2 は `merge-gate fixes` を除いて今のまま、規則 4 を広げる（決定 4、3.5.4） |
+| H-03: AC-39 の修正の見分け | 修正の範囲の行を書き、規則 2 は `Cross-check fixes:` の行を足して読み、規則 4 を広げる（決定 4、3.5.4） |
 
 ## 付録 A. 受け入れ基準との対応
 
@@ -1026,9 +1072,9 @@ AC-04・AC-14 は、`diff` の確かめ（`docs/dev/conventions/requirements_pro
 | AC-03 | 3.7.1（ブランチ全体の `Local CLI reviewed:` の範囲） |
 | AC-04 | 3.2.3、7.5 |
 | AC-05・AC-06 | 3.1.2 |
-| AC-07 | 3.1.4、3.6.5 |
+| AC-07 | 3.1.4、3.3、3.6.5、3.7.8 |
 | AC-08 | 3.2.2、3.3。今の B1（ブランチの見直し）は走らない。新しい B1 は、試行の記録が 1 つもないときだけ CLI を呼ぶ安全網であり、`not run` の行があっても呼び直さないので、AC-08 の「呼び直さない」を満たす（決定 11） |
-| AC-09 | 3.3 |
+| AC-09 | 3.1.3、3.3 |
 | AC-10 | 3.6.5 |
 | AC-11 | 3.5.3 |
 | AC-12 | 3.6.5 |
