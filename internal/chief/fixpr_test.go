@@ -451,6 +451,7 @@ func fixprWorld(t *testing.T, resolved ...bool) (*sendWorld, string, string) {
 	sw.rec.passGit(tree, env)
 	sw.rec.replyIn(tree, "gh pr view 42 --json "+prViewFields, viewOf(t, "pr-view-867-open.json", func(v map[string]any) { v["headRefOid"] = head }))
 	sw.rec.replyIn(sw.chiefTree, "git fetch origin main", nil)
+	sw.rec.replyIn(tree, "git rev-parse HEAD", []byte(head+"\n"))
 	sw.rec.replyIn(sw.chiefTree, "gh "+strings.Join(threadsArgs(prNumber(t, "42"), ""), " "), []byte(threadsAnswer(threadNodes(resolved...), lastPage)))
 	return sw, tree, head
 }
@@ -564,6 +565,9 @@ func TestSendFixprStopsOnAConditionThatNoLongerHolds(t *testing.T) {
 		}, NotSentConditions},
 		{"the worktree got an untracked file", func(sw *sendWorld, tree, _ string) {
 			sw.rec.replyIn(tree, "git status --porcelain --untracked-files=all", []byte("?? untracked.txt\n"))
+		}, NotSentConditions},
+		{"the local HEAD moved", func(sw *sendWorld, tree, _ string) {
+			sw.rec.replyIn(tree, "git rev-parse HEAD", []byte(strings.Repeat("2", 40)+"\n"))
 		}, NotSentConditions},
 		{"the head moved", func(sw *sendWorld, tree, _ string) {
 			sw.rec.replyIn(tree, "gh pr view 42 --json "+prViewFields, viewOf(t, "pr-view-867-open.json", func(v map[string]any) { v["headRefOid"] = strings.Repeat("1", 40) }))

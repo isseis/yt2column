@@ -180,7 +180,7 @@ sequenceDiagram
 
 **信頼できない文字列の出どころ。** 囲みは、chief が信頼できないものとして扱う文字列の主な出どころである。根拠は、定義の規則 2（`.claude/commands/chief.md`）、[ADR-0046](adr/0046-chief-of-staff.md) の「道具と実行の枠組み」、[CLAUDE.md](../../CLAUDE.md) の「Declare, don't infer」の chief の例外である。囲みはすべての出どころの一覧ではない。人の入力と、リポジトリ外の外部ツールの出力も、chief は決まった形に合うかを確かめてから使う。
 
-**信頼する入力。** `origin/main` のタスクの文書と送り先の表は、レビューとマージを経た入力である。`chief` コマンドはこれらを worktree からではなく `refs/remotes/origin/main` から読み、そのラウンドで `git fetch` した版を使う。ブランチで書き換えた文書は、chief が送るコマンドと送り先を変えない。`/fixpr` の提案と送信は、`origin/main` を取得した直後のコミット `C` からこれらを読み、PR の head `H` の `.claude/commands/fixpr.md` と `.claude/commands/runpr.md` が `C` のものと一致するときだけ送る。一致しないとき（`definition_differs`・`definition_missing`）と、worktree に未コミットの変更や `skip-worktree`・`assume-unchanged` の印があるとき（`work_tree_dirty`）は送らない。
+**信頼する入力。** `origin/main` のタスクの文書と送り先の表は、レビューとマージを経た入力である。`chief` コマンドはこれらを worktree からではなく `refs/remotes/origin/main` から読み、そのラウンドで `git fetch` した版を使う。ブランチで書き換えた文書は、`/fixpr` を除き、chief が送るコマンドと送り先を変えない。`/fixpr` では、PR の head `H` の木を信頼しない入力として読み、ブランチが選べるのは `C` の次の PR マーカーの値（計画書の PR の区分のとき、その PR の `PR を作成した: <URL>` の行を足して区分を変えること）だけである。この危険は受け入れており、区分が `low` になると `/fixpr` は OpenCode の DeepSeek に送られる（[0143 設計書](../tasks/0143_fixpr_routing/02_architecture.md) の 5.5）。`/fixpr` の提案と送信は、`origin/main` を取得した直後のコミット `C` からこれらを読み、PR の head `H` の `.claude/commands/fixpr.md` と `.claude/commands/runpr.md` が `C` のものと一致するときだけ送る。一致しないとき（`definition_differs`・`definition_missing`）と、worktree に未コミットの変更や `skip-worktree`・`assume-unchanged` の印があるとき（`work_tree_dirty`）は送らない。
 
 **pane へ送る入力。** `chief` コマンドが pane へ送る入力は、`internal/chief/paneinput` の型（コマンドの種類と検証した引数、選択肢の番号から決まるキー入力、リセットの入力）だけから組み立てる。自由な文は受け取らない。そのため、信頼できない文字列が送る入力の中身になることはない。
 
@@ -323,6 +323,7 @@ Herdr の `herdr agent read` は pane の高さの分の行しか返さないた
 | 自動で送る条件を変える | 上げる | 副作用の条件 |
 | 状況の表の分類だけを変える | 上げない | 副作用の条件でない判定だけの変更 |
 | 定義が人に示すだけの出力の項目の意味を変える | 上げる | 項目の意味は約束 |
+| `internal/fixprroute` の規則（区分・送り先の行・提案の条件）を変える | 上げる | `chief` が送るかを決める条件が変わる（副作用の条件）。古い `chief` は古い規則で送り続け、`origin/main` の `decide fixpr-route` は新しい規則で案内するので、番号で古い `chief` を拒む |
 | `/fixpr` の送り先の行を送り先の表に足し、`send --command` に `fixpr` を足し、`DetailOutput` に `fixpr` を足す | 上げる | 送り先の表の行と出力の JSON の形は約束で、古い `chief` コマンドは 12 行の表を読めない（条件 (3) が成り立たない） |
 | 送るかを変える画面か transcript の読み取りの変更 | 上げる | 副作用の条件 |
 | 新しいサブコマンドが既存の型に項目を足し、古い呼び出しの出力にも現れる | 上げる | 条件 (3) が成り立たない |
@@ -1051,7 +1052,7 @@ PR の `/fixpr` の区分と提案である。
 | ラウンドの記録 | `round-<セッションのハッシュ>-<ID>.json` | セッション、ラウンドの ID、時刻 | 前のラウンドとの間隔、自動送信の窓 | `tick` | 終わったセッションの分を `start` が消す。同じセッションでも前のラウンドより古い分は `tick` が消す | 含まない |
 | PR が開いているのを見た記録 | `observe-<セッションのハッシュ>-<ラウンドの ID>-<worktree と PR のハッシュ>.json` | ラウンド、worktree、PR、見た状態と時刻 | 自動送信の条件（chief の待ち受けの中で PR が開いているのを見てからマージになったこと） | `tick` | 終わったセッションの分を `start` が消す。同じセッションでも前のラウンドより古い分は `tick` が消す | 含まない |
 | 自動送信の記録 | `autosend-<PR の番号>.json` | PR、worktree、タスク、コマンド、ラウンド、時刻 | マージした PR 1 件につき 1 回に限る | 自動送信の直前 | 消さない（消すと、同じマージで 2 回送りうる） | 含まない |
-| 送信の記録 | `<worktree のディレクトリ>/send-<ID>-start.json`・`send-<ID>-end.json` | 送った入力の種類、コマンド、pane、エージェント、モデル、始めた時刻と終わり、結果と理由と到達点。`/mergemain` の送信では PR の番号と head のコミットも持つ。`/fixpr` の送信では、PR の番号、`H` と `C` のコミット、区分、送り先の行、計画書から読んだ値の出どころ（`fixpr` の項目）も持つ | 実行中の行、作業項目の表示、送れたか分からない送信の検出、コンフリクトの段階と head ごと 1 回の判定 | 入力を送る前（始め）と、送り終えたとき（終わり） | 始めと終わりの両方があり、25 分より古いものを `start` が消す。ただし、終わりのない記録、`/mergemain` の記録、読めない始まりの記録は期間でも `ClearRecords` でも消さない | コマンドの行に、無害化した外から来た文字列を含みうる |
+| 送信の記録 | `<worktree のディレクトリ>/send-<ID>-start.json`・`send-<ID>-end.json` | 送った入力の種類、コマンド、pane、エージェント、モデル、始めた時刻と終わり、結果と理由と到達点。`/mergemain` の送信では PR の番号と head のコミットも持つ。`/fixpr` の送信では、PR の番号、`H` と `C` のコミット、区分、送り先の行、計画書から読んだ値の出どころ（`fixpr` の項目）も持つ。この根拠は送信の記録と同じ期間（約 25 分）だけ残る | 実行中の行、作業項目の表示、送れたか分からない送信の検出、コンフリクトの段階と head ごと 1 回の判定 | 入力を送る前（始め）と、送り終えたとき（終わり） | 始めと終わりの両方があり、25 分より古いものを `start` が消す。ただし、終わりのない記録、`/mergemain` の記録、読めない始まりの記録は期間でも `ClearRecords` でも消さない | コマンドの行に、無害化した外から来た文字列を含みうる |
 | PR の詳細の控え | `<worktree のディレクトリ>/detail-<PR の番号>-<head のコミット>.json` | 集めた PR の詳細と要約、保存した時刻 | PR の詳細を、次に見たときに読み直さずに示すこと | `detail` | 14 日より古いものを `start` が消す | 要約に、無害化した外から来た文字列を含む |
 | 報告の控え | `<worktree のディレクトリ>/report-<PR の番号>-<head のコミット>.json` | PR を作ったコマンドの報告と、その出どころ、保存した時刻 | `/runpr` の後の pane のリセットや `/mergemain` 後の参照で、PR を作ったコマンドの報告を使うこと | 人が PR の詳細を見直すか `/mergemain` を送る直前で、報告がちょうど 1 つの pane で読めたとき | 14 日より古いものを `start` が消す | 報告に、無害化した外から来た文字列を含む |
 | 送信の停止 | `<worktree のディレクトリ>/stop.json` | 理由、止まったときの画面、止まった送信、時刻 | その workspace への送信を止めること | 送信が途中で失敗したとき、終わりのない送信を見つけたとき | `release`、または人が `stop.json` を消す（人が消してよい。手順は [chief_guide.md](guides/chief_guide.md) の 7 章） | 画面に、無害化した外から来た文字列を含む |

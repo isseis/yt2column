@@ -278,7 +278,7 @@ chief のセッションが道具を通さずに入力を送らず、タスク�
     -   どちらのファイルも変えも消しもしていない: ブランチに `main` を取り込む（`/mergemain`）と一致し、送れるようになる。取り込んだ後も `definition_missing` が続くときは、読めなかったパスと git の状態を確かめる。
     -   PR 自身がどちらかを変えている: `main` を取り込んでも一致しない。この PR には `chief` から `/fixpr` を送れない。差分を読んでから `/runpr` で直す。
     -   PR 自身がどちらかを消している: そのブランチでは `/runpr` も `/fixpr` も走らない。指摘は人が扱う。
--   **`work_tree_dirty`。** worktree に未コミットの変更、追跡していないファイル、`skip-worktree` か `assume-unchanged` の印がある。pane の変更をコミットするか戻してから、詳細を見直す。
+-   **`work_tree_dirty`。** worktree に未コミットの変更、追跡していないファイル、`skip-worktree` か `assume-unchanged` の印がある。pane の変更をコミットするか戻してから、詳細を見直す。内容の変更がなく印だけが原因のときは、該当パスの印を `git update-index --no-assume-unchanged -- <path>` か `git update-index --no-skip-worktree -- <path>` で解除する（印は `git ls-files -v` で、先頭が `H` でない行として見える）。
 -   **`threads_unreadable`・`no_unresolved_threads`。** レビュースレッドを読めない、または未解決のものがない。後者は `/fixpr` を送る必要がないという意味である。
 
 ## 10. 試作から移る

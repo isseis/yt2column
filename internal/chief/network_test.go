@@ -120,6 +120,9 @@ func TestDetailAndSendRunOnlyReadsInTheRightPlaces(t *testing.T) {
 				// The one GraphQL read the detail makes, for the unresolved
 				// threads of the /fixpr proposal; the send of /runpr makes none.
 				sawThreads = true
+				if c.dir != sw.chiefTree {
+					t.Errorf("the threads were read in %q, want chief's own worktree", c.dir)
+				}
 				if i >= len(detailCalls) {
 					t.Errorf("a send of /runpr read the threads: %s", c.line())
 				}

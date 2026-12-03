@@ -8,6 +8,7 @@ import (
 
 	"github.com/isseis/yt2column/internal/chief/paneinput"
 	"github.com/isseis/yt2column/internal/fixprguard"
+	"github.com/isseis/yt2column/internal/fixprroute"
 	"github.com/isseis/yt2column/internal/planmarker"
 )
 
@@ -70,6 +71,14 @@ func (m fixprSend) send(ctx context.Context) ActionResult {
 	fresh := readWorkspace(ctx, m.herdr, m.git, m.tasks, ws)
 	fresh.Routing = m.facts.Routing
 	freshRow := classifyWorkspace(ctx, m.git, m.tasks, fresh, m.old, m.oldErr)
+	// The worktree and its HEAD are read once more, after everything slow, so
+	// a change made while the threads and the panes were read stops the send.
+	if !reading.Head.IsZero() {
+		if out, err := m.deps.Cmds.git(ctx, ws.Worktree, "rev-parse", "HEAD"); err != nil || strings.TrimSpace(string(out)) != reading.Head.String() {
+			reading.workTreeClean = false
+		}
+	}
+	reading.workTreeClean = reading.workTreeClean && workTreeUnchanged(ctx, m.git, m.deps.Cmds, ws.Worktree)
 	stop, stopErr := m.held.Stopped()
 	panes := readFixprPanes(ctx, m.deps, ws, reading, freshRow, stopErr != nil || stop != nil)
 	proposal := reading.propose(panes)
@@ -77,7 +86,11 @@ func (m fixprSend) send(ctx context.Context) ActionResult {
 	base.Command = proposal.Text
 	base.Agent, base.Model = proposal.Agent, proposal.Model
 	if proposal.ID != m.item {
-		return notSent(base, NotSentNotOffered, "the workspace no longer offers the chosen item")
+		why := "the workspace no longer offers the chosen item"
+		if reading.Undecided != fixprroute.UndecidedNone {
+			why += " (no class decided: " + reading.Undecided.String() + ")"
+		}
+		return notSent(base, NotSentNotOffered, why)
 	}
 	if proposal.Command == nil {
 		return notSent(base, NotSentConditions, "a condition of the chosen /fixpr does not hold: "+strings.Join(proposal.Reasons, ", "))

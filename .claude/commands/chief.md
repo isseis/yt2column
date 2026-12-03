@@ -353,9 +353,10 @@ answer as "Sending again after a model switch" says.
     The tool sends nothing when the question changed since it was shown
     (`check_mismatch`); say so.
 - **A review** (`review`): run `chief detail --workspace <workspace> --protocol 11`
-  with the Bash `timeout` set to `300000` (five minutes): the call fetches
-  `origin/main` (up to 120 seconds) and reads the PR's review threads (up to
-  60 seconds) besides its other reads. Show the detail (below). Then ask with
+  with the Bash `timeout` set to `600000` (ten minutes, the maximum): the call
+  fetches `origin/main` and the PR's head branch (up to 120 seconds each) and
+  reads the PR's review threads (up to 60 seconds) besides its many other
+  reads, so its limits add up to more than five minutes. Show the detail (below). Then ask with
   `AskUserQuestion`: `/runpr` を送る (with `runpr`'s agent and model; offered
   only when the detail's `runpr` is `sendable`, otherwise show its `problem`),
   `/fixpr` を送る (with the proposal's agent and model; offered only when

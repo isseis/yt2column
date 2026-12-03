@@ -621,7 +621,7 @@ func (rr recordingRunner) Run(ctx context.Context, name string, args ...string) 
 		r.mu.Lock()
 		env, pass := r.realGit[call.dir]
 		r.mu.Unlock()
-		if pass && call.name == gitProgram {
+		if pass && call.name == gitProgram && isReadOnly(call) {
 			opts := rr.opts
 			opts.Env = env
 			return cmdrunner.NewOS(opts).Run(ctx, filepath.Join(testToolsDir, gitProgram), args...)

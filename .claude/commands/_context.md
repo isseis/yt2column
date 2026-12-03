@@ -221,7 +221,8 @@ each harness and role. This table is the single source of truth read by
 the `high-review` and `review-records` subcommands of the decision tool
 (`_lib/decide-tool.md`, from `origin/main`'s copy of this file), by the
 harness adapters, and by the guidance of `fixpr.md` Phase 1 (which matches the
-session's model against the `high` and `standard` rows). It sits in its
+session's model against the `high` and `standard` rows, and reads the
+Antigravity `low` and `high` rows to show the recommended model). It sits in its
 own section outside "PR marker conventions" and "Command routing", with
 `Harness` as its first column header, so `ParseOldValues`, `ParseRouting`, and
 `contextRow` do not scan it.
