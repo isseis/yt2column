@@ -35,9 +35,10 @@ func TestDirsPathMatchesGitPath(t *testing.T) {
 	mkdir(t, home)
 	mainDir := filepath.Join(root, "main")
 	mkdir(t, mainDir)
-	runGit(t, mainDir, home, "init", "-q", "-b", "main")
+	runGit(t, mainDir, home, "init", "-q", "--template=", "-b", "main")
 	runGit(t, mainDir, home, "config", "user.name", "Test")
 	runGit(t, mainDir, home, "config", "user.email", "test@example.com")
+	runGit(t, mainDir, home, "config", "commit.gpgSign", "false")
 	writeFile(t, filepath.Join(mainDir, "a.txt"), "hello\n")
 	runGit(t, mainDir, home, "add", "a.txt")
 	runGit(t, mainDir, home, "commit", "-q", "-m", "init")
@@ -392,6 +393,15 @@ func TestWriteEntry(t *testing.T) {
 			if res.linkDig == res.fifoDig {
 				t.Error("link to FIFO matched direct FIFO digest")
 			}
+			chmodForTest(t, p, 0o644)
+			afterPermDig, _ := entryDigest(t, p)
+			if afterPermDig == res.fifoDig {
+				t.Error("changing FIFO permission bits did not alter digest")
+			}
+			afterPermLinkDig, _ := entryDigest(t, link)
+			if afterPermLinkDig == res.linkDig {
+				t.Error("changing linked FIFO permission bits did not alter link digest")
+			}
 		case <-time.After(5 * time.Second):
 			t.Fatal("WriteEntry blocked on a FIFO")
 		}
@@ -463,11 +473,11 @@ func TestWriteEntry(t *testing.T) {
 	})
 }
 
-func dirDigestHex(t *testing.T, root string, followRoot bool) string {
+func dirDigestNoFollowHex(t *testing.T, root string) string {
 	t.Helper()
 	h := sha256.New()
-	if err := DirDigest(h, root, followRoot); err != nil {
-		t.Fatalf("DirDigest(%q, %v) = %v", root, followRoot, err)
+	if err := DirDigest(h, root, false); err != nil {
+		t.Fatalf("DirDigest(%q, false) = %v", root, err)
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
@@ -509,7 +519,7 @@ func TestDirDigestAndHooksDigest(t *testing.T) {
 		if err != nil {
 			t.Fatalf("HooksDigest = %v", err)
 		}
-		noFollowBefore := dirDigestHex(t, link, false)
+		noFollowBefore := dirDigestNoFollowHex(t, link)
 
 		// Adding a file inside the target directory must change HooksDigest
 		// (followRoot=true) and must NOT change DirDigest(..., false).
@@ -521,7 +531,7 @@ func TestDirDigestAndHooksDigest(t *testing.T) {
 		if followAfterAdd == followBefore {
 			t.Error("HooksDigest did not detect file added inside symlinked root")
 		}
-		if noFollowAfterAdd := dirDigestHex(t, link, false); noFollowAfterAdd != noFollowBefore {
+		if noFollowAfterAdd := dirDigestNoFollowHex(t, link); noFollowAfterAdd != noFollowBefore {
 			t.Error("DirDigest(followRoot=false) followed symlinked root")
 		}
 
@@ -541,7 +551,7 @@ func TestDirDigestAndHooksDigest(t *testing.T) {
 		if followRetarget == followBefore {
 			t.Error("retargeting root symlink did not change HooksDigest")
 		}
-		if noFollowRetarget := dirDigestHex(t, link, false); noFollowRetarget == noFollowBefore {
+		if noFollowRetarget := dirDigestNoFollowHex(t, link); noFollowRetarget == noFollowBefore {
 			t.Error("retargeting root symlink did not change DirDigest(followRoot=false)")
 		}
 	})
@@ -633,6 +643,107 @@ func TestDirDigestAndHooksDigest(t *testing.T) {
 		}
 		if afterRemove != afterPerm {
 			t.Error("removing added file did not restore HooksDigest")
+		}
+		// Nested subdirectory files are walked and alter the digest.
+		nested := filepath.Join(hooks, "sub", "nested-hook")
+		writeFile(t, nested, "exit 0\n")
+		afterNested, err := HooksDigest(hooks)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if afterNested == afterRemove {
+			t.Error("adding file inside nested subdirectory did not alter HooksDigest")
+		}
+	})
+
+	t.Run("non_directory_roots", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		file := filepath.Join(dir, "MERGE_HEAD")
+		writeFile(t, file, "deadbeef\n")
+		link := filepath.Join(dir, "MERGE_HEAD_LINK")
+		symlink(t, file, link)
+
+		dFile := dirDigestNoFollowHex(t, file)
+		dLink := dirDigestNoFollowHex(t, link)
+		if dFile == dLink {
+			t.Error("regular file root and symlink-to-file root produced identical digests")
+		}
+		writeFile(t, file, "cafebabe\n")
+		if after := dirDigestNoFollowHex(t, file); after == dFile {
+			t.Error("editing regular file root did not alter DirDigest")
+		}
+		if after := dirDigestNoFollowHex(t, link); after == dLink {
+			t.Error("editing symlink-to-file root target did not alter DirDigest")
+		}
+	})
+
+	t.Run("trailing_slash_on_symlink_root", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		realA := filepath.Join(dir, "realA")
+		realB := filepath.Join(dir, "realB")
+		writeFile(t, filepath.Join(realA, "pre-commit"), "exit 0\n")
+		writeFile(t, filepath.Join(realB, "pre-commit"), "exit 0\n")
+		link := filepath.Join(dir, "hooks")
+		symlink(t, realA, link)
+
+		dA, err := HooksDigest(link + "/")
+		if err != nil {
+			t.Fatalf("HooksDigest(link/) = %v", err)
+		}
+		dNoFollowBefore := dirDigestNoFollowHex(t, link+"/")
+		writeFile(t, filepath.Join(realA, "extra"), "x\n")
+		if dNoFollowAfter := dirDigestNoFollowHex(t, link+"/"); dNoFollowAfter != dNoFollowBefore {
+			t.Error("DirDigest(link/, followRoot=false) followed symlink due to trailing slash")
+		}
+		if err := os.Remove(filepath.Join(realA, "extra")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(link); err != nil {
+			t.Fatal(err)
+		}
+		symlink(t, realB, link)
+		dB, err := HooksDigest(link + "/")
+		if err != nil {
+			t.Fatalf("HooksDigest(retargeted link/) = %v", err)
+		}
+		if dA == dB {
+			t.Error("retargeting symlink root passed with trailing slash did not alter HooksDigest")
+		}
+	})
+
+	t.Run("consecutive_calls_on_shared_hash_do_not_collide", func(t *testing.T) {
+		t.Parallel()
+		// State A: dir1 contains empty subdir "dir2"; dir2 contains file "z".
+		// State B: dir1 is empty; dir2 contains empty subdir "dir2" and file "z".
+		// Both must produce distinct hashes when DirDigest is called twice on one hash.Hash.
+		build := func(t *testing.T, stateA bool) string {
+			t.Helper()
+			root := t.TempDir()
+			d1 := filepath.Join(root, "dir1")
+			d2 := filepath.Join(root, "dir2")
+			mkdir(t, d1)
+			mkdir(t, d2)
+			if stateA {
+				mkdir(t, filepath.Join(d1, "dir2"))
+			} else {
+				mkdir(t, filepath.Join(d2, "dir2"))
+			}
+			writeFile(t, filepath.Join(d2, "z"), "payload")
+			h := sha256.New()
+			WriteField(h, "dir1")
+			if err := DirDigest(h, d1, false); err != nil {
+				t.Fatal(err)
+			}
+			WriteField(h, "dir2")
+			if err := DirDigest(h, d2, false); err != nil {
+				t.Fatal(err)
+			}
+			return hex.EncodeToString(h.Sum(nil))
+		}
+		if build(t, true) == build(t, false) {
+			t.Error("consecutive DirDigest calls on shared hash.Hash collided across directory boundary")
 		}
 	})
 

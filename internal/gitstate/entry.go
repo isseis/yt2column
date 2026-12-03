@@ -238,43 +238,61 @@ func InfoDigest(d Dirs) (string, []Entry, error) {
 	return hex.EncodeToString(h.Sum(nil)), entries, nil
 }
 
+// trimTrailingSlashes drops trailing '/' characters while preserving "/" and
+// leaving ".." components untouched so symlinks are not collapsed lexically.
+func trimTrailingSlashes(p string) string {
+	for len(p) > 1 && p[len(p)-1] == '/' {
+		p = p[:len(p)-1]
+	}
+	return p
+}
+
 // DirDigest records root with WriteEntry and, when root is a directory (or a
 // symbolic link to a directory and followRoot is true), walks every entry
 // below it without following symbolic links, writing each slash-separated
-// relative path and its WriteEntry record in lexical order.
+// relative path and its WriteEntry record in lexical order into a per-call
+// SHA-256 digest and writing that single digest field into h. Sealing each
+// call into one field keeps consecutive DirDigest calls on a shared hash.Hash
+// prefix-free and leaves h untouched on error.
 func DirDigest(h hash.Hash, root string, followRoot bool) error {
-	entry, err := WriteEntry(h, root)
+	root = trimTrailingSlashes(root)
+	dh := sha256.New()
+	entry, err := WriteEntry(dh, root)
 	if err != nil {
 		return err
 	}
-	if entry.resolved != KindDirectory || (entry.isLink && !followRoot) {
-		return nil
-	}
-	walkRoot := root
-	if entry.isLink {
-		walkRoot, err = filepath.EvalSymlinks(root)
-		if err != nil {
-			return ErrRead
-		}
-	}
-	return filepath.WalkDir(walkRoot, func(name string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return ErrRead
-		}
-		if name == walkRoot {
-			if !d.IsDir() {
+	if entry.resolved == KindDirectory && (!entry.isLink || followRoot) {
+		walkRoot := root
+		if entry.isLink {
+			walkRoot, err = filepath.EvalSymlinks(root)
+			if err != nil {
 				return ErrRead
 			}
-			return nil
 		}
-		rel, err := filepath.Rel(walkRoot, name)
+		err = filepath.WalkDir(walkRoot, func(name string, d fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return ErrRead
+			}
+			if name == walkRoot {
+				if !d.IsDir() {
+					return ErrRead
+				}
+				return nil
+			}
+			rel, err := filepath.Rel(walkRoot, name)
+			if err != nil {
+				return ErrRead
+			}
+			WriteField(dh, filepath.ToSlash(rel))
+			_, err = WriteEntry(dh, name)
+			return err
+		})
 		if err != nil {
-			return ErrRead
+			return err
 		}
-		WriteField(h, filepath.ToSlash(rel))
-		_, err = WriteEntry(h, name)
-		return err
-	})
+	}
+	WriteField(h, hex.EncodeToString(dh.Sum(nil)))
+	return nil
 }
 
 // HooksDigest computes the SHA-256 digest of the hooks directory, following a
