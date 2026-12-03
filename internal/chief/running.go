@@ -11,8 +11,8 @@ import (
 )
 
 // RunningCommand is a command a running row's agents run: one of the seven
-// commands (the six task commands and /fixpr), with its argument only when the argument is a number of the
-// form chief accepts for the kind. Contract: a value shown is one the
+// commands (the six task commands and /fixpr), with its argument only when
+// the argument is a number of the form chief accepts for the kind. Contract: a value shown is one the
 // constructor made, or one Text and Kind re-validate; a kind outside the seven
 // shows nothing and an argument that does not validate is dropped, so a
 // literal built inside the package with unvalidated members never reaches
@@ -23,7 +23,7 @@ type RunningCommand struct {
 }
 
 // errRunningCommand reports a kind outside the seven commands.
-var errRunningCommand = fmt.Errorf("%w: not a task command kind", paneinput.ErrInvalid)
+var errRunningCommand = fmt.Errorf("%w: not a command kind", paneinput.ErrInvalid)
 
 // newRunningCommand returns the command of kind with arg, the argument as the
 // pane showed it. An empty arg is a command with no argument; an arg that is

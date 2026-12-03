@@ -604,9 +604,10 @@ its security rules in `docs/dev/security.md` §8.
   by its text), and of the text of the last finished response; the
   transcript is also read for the command the human last typed among the six
   task commands and `/fixpr`, which is shown as the running command, while
-  the conditions of an automatic send and a reset read only the six task
-  commands as the human's task command and count a `/fixpr` as a human input
-  typed after it; a PR record is
+  the conditions of an automatic send read only the six task commands as the
+  human's task command and count a `/fixpr` as a human input typed after it,
+  and a reset compares the name of the human's last command, so a `/fixpr`
+  is never the command that created the PR; a PR record is
   a value the transcript declares and is not in scope; the chief session's
   summary of the report of the command that created a PR is in scope too. Every other file of the tool, other than the two
   status table files of the exception below, chooses behavior only by the

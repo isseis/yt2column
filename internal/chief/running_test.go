@@ -662,3 +662,29 @@ func TestRunningOfPaneLaterInput(t *testing.T) {
 		})
 	}
 }
+
+// TestOpenCodeConditionSide checks the condition side of an OpenCode pane: a
+// task command chief sent is read as that command, and a /fixpr, which is
+// shown but is no task command, leaves the condition side undecided.
+func TestOpenCodeConditionSide(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		kind    string
+		wantCmd string
+		wantWhy RunningUnknown
+	}{
+		{"a task command", "runpr", "/runpr 926", RunningUnknownNone},
+		{"/fixpr", "fixpr", "", RunningUnknownNoSentCommand},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			rw := newRunWorld(t)
+			rw.command(openCodeLabel, "w1:p1", c.kind, "926", "m", OutcomeSent.String())
+			p := runningOfPane(context.Background(), rw.deps, rw.openCode("w1:p1"), rw.held.lastSentCommand)
+			if p.cond.cmd.Text() != c.wantCmd || p.cond.why != c.wantWhy || p.cond.input != LaterInputUnreadable {
+				t.Errorf("condition = %q, why %d, input %d; want %q, %d, LaterInputUnreadable", p.cond.cmd.Text(), p.cond.why, p.cond.input, c.wantCmd, c.wantWhy)
+			}
+		})
+	}
+}

@@ -102,6 +102,7 @@ func TestResetAfterRunpr(t *testing.T) {
 		{name: "a /mkreq PR's pane", plan: "none", ran: "/mkreq 12"},
 		{name: "a plan PR made on Claude Code", plan: "marker-opus.md", ran: "/runplan 0001"},
 		{name: "another document command of the task", ran: "/mkplan 0001", reason: NotSentOtherInput},
+		{name: "a /fixpr of the task's PR", ran: "/fixpr 42", reason: NotSentOtherInput},
 		{name: "a plan PR whose pane last ran another command", plan: "marker-opus.md", reason: NotSentOtherInput},
 		// The detail gathered before /runpr already finds no last report and
 		// keeps the description, so these two stop at the kept record; the
@@ -593,19 +594,5 @@ func TestResetCheckDoesNotWaitForALine(t *testing.T) {
 	}
 	if _, err := readCompleteTranscript(context.Background(), deps.Sleep, path, sessionTranscriptLimit); !errors.Is(err, errPartialLine) {
 		t.Errorf("readCompleteTranscript error = %v, want errPartialLine", err)
-	}
-}
-
-// TestLastInputMadePRRefusesAFixprPane checks that a pane whose last human
-// input is /fixpr is not emptied after /runpr: /fixpr is not the command
-// that created the PR, whatever its argument.
-func TestLastInputMadePRRefusesAFixprPane(t *testing.T) {
-	t.Parallel()
-	made := maker{name: "runpr", args: "42"}
-	if reason, _ := lastInputMadePR(HumanInput{Kind: HumanInputCommand, Name: "fixpr", Args: "42"}, made); reason != NotSentOtherInput {
-		t.Errorf("reason = %v, want NotSentOtherInput", reason)
-	}
-	if reason, _ := lastInputMadePR(HumanInput{Kind: HumanInputCommand, Name: "runpr", Args: "42"}, made); reason != NotSentUnknown {
-		t.Errorf("the command that created the PR: reason = %v, want NotSentUnknown", reason)
 	}
 }

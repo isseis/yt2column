@@ -87,7 +87,8 @@ func (i IssueNumber) String() string {
 	return strconv.Itoa(i.n)
 }
 
-// CommandKind is a task command chief may submit. The zero value is never
+// CommandKind is a command chief reads or may submit: the six task commands
+// and /fixpr, which chief reads for display only. The zero value is never
 // sent.
 type CommandKind int
 
