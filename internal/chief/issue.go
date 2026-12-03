@@ -73,10 +73,16 @@ const issueQuery = `query($owner: String!, $repo: String!, $n: Int!) {
 }`
 
 // issueArgs returns the arguments of the gh call that asks issueQuery about
-// number. gh fills {owner} and {repo} from the remote of the directory it runs
-// in, and -F passes n as a number.
+// number.
 func issueArgs(number paneinput.IssueNumber) []string {
-	return []string{"api", "graphql", "-F", "owner={owner}", "-F", "repo={repo}", "-F", "n=" + number.String(), "-f", "query=" + issueQuery}
+	return graphqlArgs(issueQuery, number.String())
+}
+
+// graphqlArgs returns the arguments of a gh call that asks query about the
+// number n of the repository. gh fills {owner} and {repo} from the remote of
+// the directory it runs in, and -F passes n as a number.
+func graphqlArgs(query, n string) []string {
+	return []string{"api", "graphql", "-F", "owner={owner}", "-F", "repo={repo}", "-F", "n=" + n, "-f", "query=" + query}
 }
 
 // errNoIssueNumber reports an issue read asked for with the zero number.

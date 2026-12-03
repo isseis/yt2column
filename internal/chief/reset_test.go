@@ -102,6 +102,11 @@ func TestResetAfterRunpr(t *testing.T) {
 		{name: "a /mkreq PR's pane", plan: "none", ran: "/mkreq 12"},
 		{name: "a plan PR made on Claude Code", plan: "marker-opus.md", ran: "/runplan 0001"},
 		{name: "another document command of the task", ran: "/mkplan 0001", reason: NotSentOtherInput},
+		// A /mkreq PR has no argument to compare, so only the command's name
+		// can refuse the /fixpr here.
+		{name: "a /fixpr of a /mkreq PR", plan: "none", ran: "/fixpr 42", reason: NotSentOtherInput},
+		// The same argument as the maker's, so only the name can refuse it.
+		{name: "a /fixpr with the maker's argument", ran: "/fixpr 0001", reason: NotSentOtherInput},
 		{name: "a plan PR whose pane last ran another command", plan: "marker-opus.md", reason: NotSentOtherInput},
 		// The detail gathered before /runpr already finds no last report and
 		// keeps the description, so these two stop at the kept record; the
@@ -472,6 +477,13 @@ func TestResetAfterRunprSkipOffer(t *testing.T) {
 		{name: "text typed after the command", setup: func(t *testing.T, sw *sendWorld, _ string, _ *Deps) {
 			p := sw.firstPane()
 			if err := sw.writeTranscript(p, p.Session, typedLine("is it done?")); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		// The maker's argument, so only the command's name refuses it.
+		{name: "a /fixpr typed after the command", setup: func(t *testing.T, sw *sendWorld, _ string, _ *Deps) {
+			p := sw.firstPane()
+			if err := sw.writeTranscript(p, p.Session, commandLine("/fixpr 0001")); err != nil {
 				t.Fatal(err)
 			}
 		}},

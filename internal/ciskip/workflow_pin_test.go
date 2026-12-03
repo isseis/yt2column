@@ -489,60 +489,6 @@ func TestCIWorkflowCheckChangesPin(t *testing.T) {
 		t.Fatal("ci.yml has no check-changes job")
 	}
 
-	t.Run("non_code_regex_matches_isNonCodePath", func(t *testing.T) {
-		normal := findStepByID(t, checkJob, "normal")
-		reExtract := regexp.MustCompile(`grep -vE '([^']+)'`)
-		matches := reExtract.FindAllStringSubmatch(normal.runBody, -1)
-		if len(matches) != 1 {
-			t.Fatalf("found %d `grep -vE '...'` patterns in normal step, want 1", len(matches))
-		}
-		compiled, err := regexp.Compile(matches[0][1])
-		if err != nil {
-			t.Fatalf("regexp.Compile(%q): %v", matches[0][1], err)
-		}
-
-		// One single-branch path per regex alternative plus anchor, escape,
-		// and case counterexamples so no single path matches two branches.
-		samplePaths := []string{
-			"",
-			".md",
-			"nested/a.md",
-			"docs/a.sh",
-			".claude/settings.json",
-			"LICENSE",
-			"cmd",
-			"foo_md",
-			"xclaude/a.go",
-			"LICENSE.txt",
-			"MY_LICENSE",
-			"docs",
-			".claude",
-			"my_docs/a.go",
-			"foo/docs/a.go",
-			"foo/.claude/a.go",
-			"notes.md.bak",
-			"notes.mdx",
-			"foo.MD",
-			"internal/a.go",
-		}
-		var nonCodeCount, codeCount int
-		for _, p := range samplePaths {
-			gotRegex := compiled.MatchString(p)
-			gotGo := isNonCodePath(p)
-			if gotRegex != gotGo {
-				t.Errorf("path %q: ci.yml regex=%v, isNonCodePath=%v", p, gotRegex, gotGo)
-			}
-			if gotGo {
-				nonCodeCount++
-			} else {
-				codeCount++
-			}
-		}
-		if nonCodeCount == 0 || codeCount == 0 {
-			t.Fatalf("sample paths must cover both non-code (%d) and code (%d)", nonCodeCount, codeCount)
-		}
-	})
-
 	t.Run("required_job_names_match_ci_workflow", func(t *testing.T) {
 		var workflowNames []string
 		seen := make(map[string]struct{})
@@ -586,9 +532,10 @@ func TestCIWorkflowCheckChangesPin(t *testing.T) {
 		}
 
 		heavyWant := map[string]string{
-			"test":      "needs.check-changes.outputs.has-code-changes == 'true'",
-			"lint":      "needs.check-changes.outputs.has-code-changes == 'true'",
-			"extension": "needs.check-changes.outputs.has-extension-changes == 'true'",
+			"test-product": "needs.check-changes.outputs.has-product-changes == 'true'",
+			"test-dev":     "needs.check-changes.outputs.has-dev-changes == 'true'",
+			"lint":         "needs.check-changes.outputs.has-product-changes == 'true' || needs.check-changes.outputs.has-dev-changes == 'true'",
+			"extension":    "needs.check-changes.outputs.has-extension-changes == 'true'",
 		}
 		for id, wantIf := range heavyWant {
 			job := wf.jobs[id]
@@ -604,7 +551,8 @@ func TestCIWorkflowCheckChangesPin(t *testing.T) {
 		}
 
 		wantOutputs := map[string]string{
-			"has-code-changes":      "${{ steps.check.outputs.has-code-changes }}",
+			"has-product-changes":   "${{ steps.check.outputs.has-product-changes }}",
+			"has-dev-changes":       "${{ steps.check.outputs.has-dev-changes }}",
 			"has-extension-changes": "${{ steps.check.outputs.has-extension-changes }}",
 		}
 		if !maps.Equal(checkJob.outputs, wantOutputs) {
@@ -634,9 +582,11 @@ func TestCIWorkflowCheckChangesPin(t *testing.T) {
 		wantEnv := map[string]string{
 			"GH_TOKEN":                "${{ secrets.GITHUB_TOKEN }}",
 			"GOTOOLCHAIN":             "local",
-			"CISKIP_NORMAL_CODE":      "${{ steps.normal.outputs.has-code-changes }}",
+			"CISKIP_NORMAL_PRODUCT":   "${{ steps.normal.outputs.has-product-changes }}",
+			"CISKIP_NORMAL_DEV":       "${{ steps.normal.outputs.has-dev-changes }}",
 			"CISKIP_NORMAL_EXT":       "${{ steps.normal.outputs.has-extension-changes }}",
 			"CISKIP_WASM_DEP_DIRS_OK": "${{ steps.normal.outputs.wasm-dep-dirs-ok }}",
+			"CISKIP_PKG_DIRS_OK":      "${{ steps.normal.outputs.pkg-dirs-ok }}",
 			"CISKIP_REPO":             "${{ github.repository }}",
 			"CISKIP_HEAD_REPO":        "${{ github.event.pull_request.head.repo.full_name }}",
 			"CISKIP_BASE_REPO":        "${{ github.event.pull_request.base.repo.full_name }}",
@@ -647,6 +597,12 @@ func TestCIWorkflowCheckChangesPin(t *testing.T) {
 		}
 		if !maps.Equal(check.env, wantEnv) {
 			t.Errorf("check step env = %v, want %v", check.env, wantEnv)
+		}
+
+		// go run ./cmd/testsplit must not fetch a toolchain over the network.
+		normal := findStepByID(t, checkJob, "normal")
+		if want := map[string]string{"GOTOOLCHAIN": "local"}; !maps.Equal(normal.env, want) {
+			t.Errorf("normal step env = %v, want %v", normal.env, want)
 		}
 
 		wfFlags := extractWorkflowCLIFlags(t, check.runBody)
@@ -681,56 +637,23 @@ func TestCIWorkflowCheckChangesPin(t *testing.T) {
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
-				root := t.TempDir()
-				binDir := filepath.Join(root, "bin")
-				scriptsDir := filepath.Join(root, "extension", "scripts")
-				runnerTemp := filepath.Join(root, "runner-temp")
-				ghOutput := filepath.Join(root, "github-output")
-				for _, d := range []string{binDir, scriptsDir, runnerTemp} {
-					if err := os.MkdirAll(d, 0o700); err != nil {
-						t.Fatalf("mkdir %s: %v", d, err)
-					}
-				}
-				if err := os.WriteFile(ghOutput, nil, 0o600); err != nil {
-					t.Fatalf("init github output: %v", err)
-				}
-				fakeGit := "#!/usr/bin/env bash\nprintf 'docs/a.md\\n'\n"
-				fakeHasExt := "#!/usr/bin/env bash\ncat >/dev/null\nprintf 'false\\n'\n"
-				if err := os.WriteFile(filepath.Join(binDir, "git"), []byte(fakeGit), 0o700); err != nil {
-					t.Fatalf("write fake git: %v", err)
-				}
-				if err := os.WriteFile(filepath.Join(scriptsDir, "wasm-dep-dirs.sh"), []byte(tc.wasmScript), 0o700); err != nil {
-					t.Fatalf("write fake wasm-dep-dirs.sh: %v", err)
-				}
-				if err := os.WriteFile(filepath.Join(scriptsDir, "has-extension-changes.sh"), []byte(fakeHasExt), 0o700); err != nil {
-					t.Fatalf("write fake has-extension-changes.sh: %v", err)
-				}
-
-				cmd := exec.CommandContext(t.Context(), "bash", "-eo", "pipefail", "-c", normal.runBody)
-				cmd.Dir = root
-				cmd.Env = []string{
-					"PATH=" + binDir + string(os.PathListSeparator) + os.Getenv("PATH"),
-					"RUNNER_TEMP=" + runnerTemp,
-					"GITHUB_OUTPUT=" + ghOutput,
-				}
-				var out bytes.Buffer
-				cmd.Stdout = &out
-				cmd.Stderr = &out
-				if err := cmd.Run(); err != nil {
-					t.Fatalf("normal step script failed: %v\noutput:\n%s", err, out.String())
-				}
-
-				outputs := readGitHubOutputs(t, ghOutput)
+				res := runClassifyStep(t, normal.runBody, classifyStepSetup{
+					wasmScript:  tc.wasmScript,
+					splitResult: "product=false\ndev=false\nreason=none\n",
+					changedPath: "docs/a.md",
+				})
 				want := map[string]string{
-					"has-code-changes":      "false",
+					"has-product-changes":   "false",
+					"has-dev-changes":       "false",
+					"pkg-dirs-ok":           "true",
 					"has-extension-changes": tc.wantExt,
 					"wasm-dep-dirs-ok":      tc.wantWasmOK,
 				}
-				if !maps.Equal(outputs, want) {
-					t.Errorf("normal step GITHUB_OUTPUT = %v, want %v", outputs, want)
+				if !maps.Equal(res.outputs, want) {
+					t.Errorf("normal step GITHUB_OUTPUT = %v, want %v", res.outputs, want)
 				}
 				if tc.wantDepDirs != "" {
-					gotDep, err := os.ReadFile(filepath.Join(runnerTemp, "wasm-dep-dirs"))
+					gotDep, err := os.ReadFile(filepath.Join(res.runnerTemp, "wasm-dep-dirs"))
 					if err != nil {
 						t.Fatalf("read RUNNER_TEMP/wasm-dep-dirs: %v", err)
 					}
@@ -741,6 +664,290 @@ func TestCIWorkflowCheckChangesPin(t *testing.T) {
 			})
 		}
 	})
+
+	// The classification of the Go test jobs: testsplit's result is taken only
+	// in its exact accepted shape, and every other outcome runs both jobs and
+	// leaves the package directory lists untrusted (pkg-dirs-ok=false).
+	t.Run("normal_step_testsplit_classification", func(t *testing.T) {
+		normal := findStepByID(t, checkJob, "normal")
+		const none = "reason=none\n"
+		cases := []classifyStepCase{
+			{
+				name:        "product_only",
+				setup:       classifyStepSetup{splitResult: "product=true\ndev=false\n" + none, changedPath: "docs/a.md"},
+				wantProduct: "true", wantDev: "false", wantPkgOK: "true",
+			},
+			{
+				name:        "dev_only",
+				setup:       classifyStepSetup{splitResult: "product=false\ndev=true\n" + none, changedPath: "docs/a.md"},
+				wantProduct: "false", wantDev: "true", wantPkgOK: "true",
+			},
+			{
+				name:        "go_run_fails",
+				setup:       classifyStepSetup{splitExit: 1, splitResult: "product=false\ndev=false\n" + none, changedPath: "docs/a.md"},
+				wantProduct: "true", wantDev: "true", wantPkgOK: "false",
+				wantLog: "testsplit: fallback to both sides (go run failed, status=1)",
+			},
+			{
+				// Written before a nonzero exit, to show the exit code gates the file.
+				name:        "go_run_exit_2",
+				setup:       classifyStepSetup{splitExit: 2, splitResult: "product=false\ndev=false\n" + none, changedPath: "docs/a.md"},
+				wantProduct: "true", wantDev: "true", wantPkgOK: "false",
+				wantLog: "testsplit: fallback to both sides (go run failed, status=2)",
+			},
+			{
+				name:        "result_file_missing",
+				setup:       classifyStepSetup{noResult: true, changedPath: "docs/a.md"},
+				wantProduct: "true", wantDev: "true", wantPkgOK: "false",
+				wantLog: "testsplit: fallback to both sides (unexpected result file)",
+			},
+			{
+				name:        "result_file_empty",
+				setup:       classifyStepSetup{splitResult: "", changedPath: "docs/a.md"},
+				wantProduct: "true", wantDev: "true", wantPkgOK: "false",
+				wantLog: "testsplit: fallback to both sides (unexpected result file)",
+			},
+			{
+				name:        "result_file_two_lines",
+				setup:       classifyStepSetup{splitResult: "product=false\ndev=false\n", changedPath: "docs/a.md"},
+				wantProduct: "true", wantDev: "true", wantPkgOK: "false",
+				wantLog: "testsplit: fallback to both sides (unexpected result file)",
+			},
+			{
+				name:        "result_file_extra_line",
+				setup:       classifyStepSetup{splitResult: "product=false\ndev=false\n" + none + "extra=1\n", changedPath: "docs/a.md"},
+				wantProduct: "true", wantDev: "true", wantPkgOK: "false",
+				wantLog: "testsplit: fallback to both sides (unexpected result file)",
+			},
+			{
+				name:        "result_file_no_final_newline",
+				setup:       classifyStepSetup{splitResult: "product=false\ndev=false\nreason=none", changedPath: "docs/a.md"},
+				wantProduct: "true", wantDev: "true", wantPkgOK: "false",
+				wantLog: "testsplit: fallback to both sides (unexpected result file)",
+			},
+			{
+				name:        "result_file_bad_value",
+				setup:       classifyStepSetup{splitResult: "product=maybe\ndev=false\n" + none, changedPath: "docs/a.md"},
+				wantProduct: "true", wantDev: "true", wantPkgOK: "false",
+				wantLog: "testsplit: fallback to both sides (unexpected result file)",
+			},
+			{
+				// A reason other than none: testsplit already wrote true for
+				// both; the step must not trust a false pair that comes with one.
+				name:        "reason_not_none_with_false_pair",
+				setup:       classifyStepSetup{splitResult: "product=false\ndev=false\nreason=go_list_failed\n", changedPath: "docs/a.md"},
+				wantProduct: "true", wantDev: "true", wantPkgOK: "false",
+				wantLog: "testsplit: fallback to both sides (unexpected result file)",
+			},
+			{
+				name:        "reason_not_none_both_true",
+				setup:       classifyStepSetup{splitResult: "product=true\ndev=true\nreason=git_failed\n", changedPath: "docs/a.md"},
+				wantProduct: "true", wantDev: "true", wantPkgOK: "false",
+				wantLog: "testsplit: fallback to both sides (unexpected result file)",
+			},
+			{
+				// The step's own git diff fails: testsplit's answer is not
+				// cross-checked, so both jobs run and the lists are untrusted.
+				name:        "step_git_diff_fails",
+				setup:       classifyStepSetup{splitResult: "product=false\ndev=false\n" + none, changedPath: "docs/a.md", r1DiffFails: true},
+				wantProduct: "true", wantDev: "true", wantPkgOK: "false",
+				wantLog: "testsplit: fallback to both sides (git diff failed)",
+			},
+		}
+		// Each path of the fixed list of rule R1 runs both jobs although
+		// testsplit said neither is needed; the near misses do not.
+		for _, path := range []string{
+			"go.mod", "go.sum", "Makefile", ".golangci.yml", ".pre-commit-config.yaml",
+			"extension/scripts/wasm-dep-dirs.sh", "extension/scripts/has-extension-changes.sh",
+			".github/workflows/ci.yml", ".github/workflows/release.yml",
+			"cmd/ciskip/main.go", "cmd/testsplit/main.go",
+			"internal/ciskip/ciskip.go", "internal/cmdrunner/cmdrunner.go", "internal/signalrun/run.go",
+			"internal/strictjson/strictjson.go", "internal/testsplit/rule.go",
+			"internal/testsplit/testdata/a\tb.txt",
+		} {
+			cases = append(cases, classifyStepCase{
+				name:        "r1_" + path,
+				setup:       classifyStepSetup{splitResult: "product=false\ndev=false\n" + none, changedPath: path},
+				wantProduct: "true", wantDev: "true", wantPkgOK: "true",
+			})
+		}
+		for _, path := range []string{
+			"sub/go.mod", "go.mod.bak", "Makefile.local", ".github/CODEOWNERS", "extension/scripts/other.sh",
+			"cmd/ciskipx/main.go", "internal/testsplitx/a.go", "internal/ciskip", "docs/a.md",
+		} {
+			cases = append(cases, classifyStepCase{
+				name:        "not_r1_" + path,
+				setup:       classifyStepSetup{splitResult: "product=false\ndev=false\n" + none, changedPath: path},
+				wantProduct: "false", wantDev: "false", wantPkgOK: "true",
+			})
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				res := runClassifyStep(t, normal.runBody, tc.setup)
+				if got := res.outputs["has-product-changes"]; got != tc.wantProduct {
+					t.Errorf("has-product-changes = %q, want %q", got, tc.wantProduct)
+				}
+				if got := res.outputs["has-dev-changes"]; got != tc.wantDev {
+					t.Errorf("has-dev-changes = %q, want %q", got, tc.wantDev)
+				}
+				if got := res.outputs["pkg-dirs-ok"]; got != tc.wantPkgOK {
+					t.Errorf("pkg-dirs-ok = %q, want %q", got, tc.wantPkgOK)
+				}
+				if tc.wantLog != "" && !strings.Contains(res.stdout, tc.wantLog+"\n") {
+					t.Errorf("stdout missing %q:\n%s", tc.wantLog, res.stdout)
+				}
+				if tc.wantLog == "" && strings.Contains(res.stdout, "fallback to both sides") {
+					t.Errorf("unexpected fallback line:\n%s", res.stdout)
+				}
+				wantArgs := []string{
+					"run", "./cmd/testsplit", "classify",
+					"--base", "origin/main",
+					"--result-file", filepath.Join(res.runnerTemp, "testsplit-result"),
+					"--pkg-dirs", filepath.Join(res.runnerTemp, "pkg-dirs"),
+					"--deleted-pkg-dirs", filepath.Join(res.runnerTemp, "deleted-pkg-dirs"),
+				}
+				if !slices.Equal(res.goArgs, wantArgs) {
+					t.Errorf("go args = %v, want %v", res.goArgs, wantArgs)
+				}
+				// The step's own diff of rule R1 paths: unquoted paths, no
+				// rename detection (the old path of a rename counts), and the
+				// whole branch range.
+				wantDiff := "-c core.quotePath=false diff -z --no-renames --ignore-submodules=none --name-only origin/main...HEAD"
+				if !slices.Contains(res.gitArgs, wantDiff) {
+					t.Errorf("git calls = %q, want one equal to %q", res.gitArgs, wantDiff)
+				}
+			})
+		}
+	})
+}
+
+// classifyStepCase is one row of the "Classify changed files" table: the
+// fakes, and the outputs and the log line the step must produce.
+type classifyStepCase struct {
+	name        string
+	setup       classifyStepSetup
+	wantProduct string
+	wantDev     string
+	wantPkgOK   string
+	wantLog     string // a line the step must print; empty for none
+}
+
+// classifyStepSetup describes the fakes the "Classify changed files" step runs
+// against: a fake go standing for testsplit, a fake git, and fake extension
+// scripts.
+type classifyStepSetup struct {
+	// wasmScript is the body of the fake extension/scripts/wasm-dep-dirs.sh;
+	// empty means a script that lists one directory.
+	wasmScript string
+	// splitResult is what the fake go writes to --result-file, unless noResult.
+	splitResult string
+	noResult    bool
+	// splitExit is the exit status of the fake go.
+	splitExit int
+	// changedPath is the one path the fake git reports as changed.
+	changedPath string
+	// r1DiffFails makes the fake git fail only for the step's own diff of rule
+	// R1 (the one with --ignore-submodules=none).
+	r1DiffFails bool
+}
+
+type classifyStepResult struct {
+	outputs    map[string]string
+	stdout     string
+	goArgs     []string
+	gitArgs    []string // one line per fake git call, arguments joined by a space
+	runnerTemp string
+}
+
+// runClassifyStep runs the "Classify changed files" step body in a temporary
+// directory with fake go, git, and extension scripts first on PATH.
+func runClassifyStep(t *testing.T, body string, setup classifyStepSetup) classifyStepResult {
+	t.Helper()
+	root := t.TempDir()
+	binDir := filepath.Join(root, "bin")
+	scriptsDir := filepath.Join(root, "extension", "scripts")
+	runnerTemp := filepath.Join(root, "runner-temp")
+	ghOutput := filepath.Join(root, "github-output")
+	goArgsFile := filepath.Join(root, "go-args.log")
+	gitArgsFile := filepath.Join(root, "git-args.log")
+	for _, d := range []string{binDir, scriptsDir, runnerTemp} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatalf("mkdir %s: %v", d, err)
+		}
+	}
+	if err := os.WriteFile(ghOutput, nil, 0o600); err != nil {
+		t.Fatalf("init github output: %v", err)
+	}
+	wasmScript := setup.wasmScript
+	if wasmScript == "" {
+		wasmScript = "#!/usr/bin/env bash\nprintf 'internal/writer/\\n'\n"
+	}
+	fakes := map[string]string{
+		filepath.Join(binDir, "go"): "#!/usr/bin/env bash\n" +
+			"printf '%s\\n' \"$@\" > \"$FAKE_GO_ARGS\"\n" +
+			"prev=\"\"\n" +
+			"for arg in \"$@\"; do\n" +
+			"  if [ \"$prev\" = --result-file ] && [ -z \"${FAKE_NO_RESULT:-}\" ]; then printf '%s' \"$FAKE_SPLIT_RESULT\" > \"$arg\"; fi\n" +
+			"  prev=\"$arg\"\n" +
+			"done\n" +
+			"exit \"$FAKE_GO_EXIT\"\n",
+		filepath.Join(binDir, "git"): "#!/usr/bin/env bash\n" +
+			"printf '%s\\n' \"$*\" >> \"$FAKE_GIT_ARGS\"\n" +
+			"case \" $* \" in\n" +
+			"  *--ignore-submodules=none*) [ -z \"${FAKE_R1_DIFF_FAILS:-}\" ] || exit 1 ;;\n" +
+			"esac\n" +
+			"printf '%s\\0' \"$FAKE_CHANGED_PATH\"\n",
+		filepath.Join(scriptsDir, "wasm-dep-dirs.sh"):         wasmScript,
+		filepath.Join(scriptsDir, "has-extension-changes.sh"): "#!/usr/bin/env bash\ncat >/dev/null\nprintf 'false\\n'\n",
+	}
+	for path, content := range fakes {
+		if err := os.WriteFile(path, []byte(content), 0o700); err != nil {
+			t.Fatalf("write fake %s: %v", filepath.Base(path), err)
+		}
+	}
+
+	env := []string{
+		"PATH=" + binDir + string(os.PathListSeparator) + os.Getenv("PATH"),
+		"RUNNER_TEMP=" + runnerTemp,
+		"GITHUB_OUTPUT=" + ghOutput,
+		"FAKE_GO_ARGS=" + goArgsFile,
+		"FAKE_GIT_ARGS=" + gitArgsFile,
+		"FAKE_GO_EXIT=" + strconv.Itoa(setup.splitExit),
+		"FAKE_SPLIT_RESULT=" + setup.splitResult,
+		"FAKE_CHANGED_PATH=" + setup.changedPath,
+	}
+	if setup.noResult {
+		env = append(env, "FAKE_NO_RESULT=1")
+	}
+	if setup.r1DiffFails {
+		env = append(env, "FAKE_R1_DIFF_FAILS=1")
+	}
+	cmd := exec.CommandContext(t.Context(), "bash", "-eo", "pipefail", "-c", body)
+	cmd.Dir = root
+	cmd.Env = env
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &out
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("classify step script failed: %v\noutput:\n%s", err, out.String())
+	}
+
+	var goArgs []string
+	if data, err := os.ReadFile(goArgsFile); err == nil {
+		goArgs = strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	}
+	var gitArgs []string
+	if data, err := os.ReadFile(gitArgsFile); err == nil {
+		gitArgs = strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	}
+	return classifyStepResult{
+		outputs:    readGitHubOutputs(t, ghOutput),
+		stdout:     out.String(),
+		goArgs:     goArgs,
+		gitArgs:    gitArgs,
+		runnerTemp: runnerTemp,
+	}
 }
 
 func TestCIWorkflowPermissions(t *testing.T) {
@@ -883,9 +1090,11 @@ func runCheckStepScript(
 		"GITHUB_OUTPUT":           ghOutput,
 		"FAKE_GO_LOG":             goLog,
 		"FAKE_GO_ARGS":            goArgsFile,
-		"CISKIP_NORMAL_CODE":      "true",
+		"CISKIP_NORMAL_PRODUCT":   "true",
+		"CISKIP_NORMAL_DEV":       "true",
 		"CISKIP_NORMAL_EXT":       "false",
 		"CISKIP_WASM_DEP_DIRS_OK": "true",
+		"CISKIP_PKG_DIRS_OK":      "true",
 		"CISKIP_REPO":             testRepo,
 		"CISKIP_HEAD_REPO":        testRepo,
 		"CISKIP_BASE_REPO":        testRepo,
@@ -962,10 +1171,11 @@ func fakeGoHelper(extraBody string, exitCode int) string {
 		"exit " + strconv.Itoa(exitCode) + "\n"
 }
 
-func assertOutputs(t *testing.T, got map[string]string, wantCode, wantExt string) {
+func assertOutputs(t *testing.T, got map[string]string, wantProduct, wantDev, wantExt string) {
 	t.Helper()
 	want := map[string]string{
-		"has-code-changes":      wantCode,
+		"has-product-changes":   wantProduct,
+		"has-dev-changes":       wantDev,
 		"has-extension-changes": wantExt,
 	}
 	if !maps.Equal(got, want) {
@@ -998,8 +1208,9 @@ func TestCIWorkflowCheckStepExecution(t *testing.T) {
 			t,
 			script,
 			map[string]string{
-				"CISKIP_NORMAL_CODE": "false",
-				"CISKIP_NORMAL_EXT":  "false",
+				"CISKIP_NORMAL_PRODUCT": "false",
+				"CISKIP_NORMAL_DEV":     "false",
+				"CISKIP_NORMAL_EXT":     "false",
 			},
 			fakeGoHelper("echo 'go should not be called' >&2", 1),
 			"",
@@ -1007,9 +1218,39 @@ func TestCIWorkflowCheckStepExecution(t *testing.T) {
 		if res.goCalls != 0 {
 			t.Errorf("go was called %d times, want 0", res.goCalls)
 		}
-		assertOutputs(t, res.outputs, "false", "false")
+		assertOutputs(t, res.outputs, "false", "false", "false")
 		assertTempDirEmpty(t, res.tempDir)
 	})
+
+	// Any one of the three classifications that is not false is enough to
+	// evaluate the skip; each of them alone must reach ciskip.
+	for _, tc := range []struct {
+		name                         string
+		product, dev, ext            string
+		wantProduct, wantDev, wantEx string
+	}{
+		{name: "product_only", product: "true", dev: "false", ext: "false", wantProduct: "true", wantDev: "false", wantEx: "false"},
+		{name: "dev_only", product: "false", dev: "true", ext: "false", wantProduct: "false", wantDev: "true", wantEx: "false"},
+		{name: "extension_only", product: "false", dev: "false", ext: "true", wantProduct: "false", wantDev: "false", wantEx: "true"},
+	} {
+		t.Run("only_"+tc.name+"_reaches_ciskip", func(t *testing.T) {
+			res := runCheckStepScript(
+				t,
+				script,
+				map[string]string{
+					"CISKIP_NORMAL_PRODUCT": tc.product,
+					"CISKIP_NORMAL_DEV":     tc.dev,
+					"CISKIP_NORMAL_EXT":     tc.ext,
+				},
+				fakeGoHelper(`printf 'skip=false\n' > "$result_file"`, 0),
+				"",
+			)
+			if res.goCalls != 1 {
+				t.Errorf("go calls = %d, want 1", res.goCalls)
+			}
+			assertOutputs(t, res.outputs, tc.wantProduct, tc.wantDev, tc.wantEx)
+		})
+	}
 
 	t.Run("skip_true_outputs_false_and_passes_stdout", func(t *testing.T) {
 		const (
@@ -1029,11 +1270,12 @@ func TestCIWorkflowCheckStepExecution(t *testing.T) {
 			t,
 			script,
 			map[string]string{
-				"CISKIP_NORMAL_CODE": "true",
-				"CISKIP_NORMAL_EXT":  "true",
-				"CISKIP_REPO":        distinctRepo,
-				"CISKIP_HEAD_REPO":   distinctHeadRepo,
-				"CISKIP_BASE_REPO":   distinctBaseRepo,
+				"CISKIP_NORMAL_PRODUCT": "true",
+				"CISKIP_NORMAL_DEV":     "true",
+				"CISKIP_NORMAL_EXT":     "true",
+				"CISKIP_REPO":           distinctRepo,
+				"CISKIP_HEAD_REPO":      distinctHeadRepo,
+				"CISKIP_BASE_REPO":      distinctBaseRepo,
 			},
 			fakeGo,
 			"",
@@ -1041,7 +1283,7 @@ func TestCIWorkflowCheckStepExecution(t *testing.T) {
 		if res.goCalls != 1 {
 			t.Fatalf("go calls = %d, want 1", res.goCalls)
 		}
-		assertOutputs(t, res.outputs, "false", "false")
+		assertOutputs(t, res.outputs, "false", "false", "false")
 		if !strings.Contains(res.stdout, noticeLine+"\n") {
 			t.Errorf("stdout missing notice line %q:\n%s", noticeLine, res.stdout)
 		}
@@ -1062,6 +1304,9 @@ func TestCIWorkflowCheckStepExecution(t *testing.T) {
 			"--run-attempt=1",
 			"--dep-dirs=" + filepath.Join(res.tempDir, "wasm-dep-dirs"),
 			"--wasm-dep-dirs-ok=true",
+			"--pkg-dirs=" + filepath.Join(res.tempDir, "pkg-dirs"),
+			"--deleted-pkg-dirs=" + filepath.Join(res.tempDir, "deleted-pkg-dirs"),
+			"--pkg-dirs-ok=true",
 		}
 		if len(res.goArgs) != len(wantPrefix)+1 {
 			t.Fatalf("go args = %v, want %d entries", res.goArgs, len(wantPrefix)+1)
@@ -1076,20 +1321,26 @@ func TestCIWorkflowCheckStepExecution(t *testing.T) {
 	})
 
 	t.Run("skip_false_preserves_or_normalizes_normal_classification", func(t *testing.T) {
+		const unset = "\x00UNSET"
 		cases := []struct {
-			name     string
-			codeEnv  string
-			extEnv   string
-			wasmOK   string
-			wantCode string
-			wantExt  string
+			name        string
+			productEnv  string
+			devEnv      string
+			extEnv      string
+			wasmOK      string
+			pkgOK       string
+			wantProduct string
+			wantDev     string
+			wantExt     string
 		}{
-			{name: "code_only", codeEnv: "true", extEnv: "false", wasmOK: "true", wantCode: "true", wantExt: "false"},
-			{name: "code_true_wasm_dep_dirs_failed", codeEnv: "true", extEnv: "true", wasmOK: "false", wantCode: "true", wantExt: "true"},
-			{name: "wasm_dep_dirs_failed_ext_only", codeEnv: "false", extEnv: "true", wasmOK: "false", wantCode: "false", wantExt: "true"},
-			{name: "empty_code_false_ext", codeEnv: "", extEnv: "false", wasmOK: "true", wantCode: "true", wantExt: "false"},
-			{name: "false_code_invalid_ext", codeEnv: "false", extEnv: "maybe", wasmOK: "true", wantCode: "false", wantExt: "true"},
-			{name: "both_unset", codeEnv: "\x00UNSET", extEnv: "\x00UNSET", wasmOK: "true", wantCode: "true", wantExt: "true"},
+			{name: "product_only", productEnv: "true", devEnv: "false", extEnv: "false", wasmOK: "true", pkgOK: "true", wantProduct: "true", wantDev: "false", wantExt: "false"},
+			{name: "dev_only", productEnv: "false", devEnv: "true", extEnv: "false", wasmOK: "true", pkgOK: "true", wantProduct: "false", wantDev: "true", wantExt: "false"},
+			{name: "code_true_wasm_dep_dirs_failed", productEnv: "true", devEnv: "true", extEnv: "true", wasmOK: "false", pkgOK: "true", wantProduct: "true", wantDev: "true", wantExt: "true"},
+			{name: "wasm_dep_dirs_failed_ext_only", productEnv: "false", devEnv: "false", extEnv: "true", wasmOK: "false", pkgOK: "true", wantProduct: "false", wantDev: "false", wantExt: "true"},
+			{name: "pkg_dirs_not_ok", productEnv: "false", devEnv: "true", extEnv: "false", wasmOK: "true", pkgOK: "false", wantProduct: "false", wantDev: "true", wantExt: "false"},
+			{name: "empty_product_false_dev_ext", productEnv: "", devEnv: "false", extEnv: "false", wasmOK: "true", pkgOK: "true", wantProduct: "true", wantDev: "false", wantExt: "false"},
+			{name: "false_product_invalid_ext", productEnv: "false", devEnv: "false", extEnv: "maybe", wasmOK: "true", pkgOK: "true", wantProduct: "false", wantDev: "false", wantExt: "true"},
+			{name: "all_unset", productEnv: unset, devEnv: unset, extEnv: unset, wasmOK: "true", pkgOK: unset, wantProduct: "true", wantDev: "true", wantExt: "true"},
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
@@ -1103,9 +1354,11 @@ func TestCIWorkflowCheckStepExecution(t *testing.T) {
 					t,
 					script,
 					map[string]string{
-						"CISKIP_NORMAL_CODE":      tc.codeEnv,
+						"CISKIP_NORMAL_PRODUCT":   tc.productEnv,
+						"CISKIP_NORMAL_DEV":       tc.devEnv,
 						"CISKIP_NORMAL_EXT":       tc.extEnv,
 						"CISKIP_WASM_DEP_DIRS_OK": tc.wasmOK,
+						"CISKIP_PKG_DIRS_OK":      tc.pkgOK,
 					},
 					fakeGo,
 					"",
@@ -1113,10 +1366,17 @@ func TestCIWorkflowCheckStepExecution(t *testing.T) {
 				if res.goCalls != 1 {
 					t.Fatalf("go calls = %d, want 1", res.goCalls)
 				}
-				assertOutputs(t, res.outputs, tc.wantCode, tc.wantExt)
+				assertOutputs(t, res.outputs, tc.wantProduct, tc.wantDev, tc.wantExt)
 				wantWasmFlag := "--wasm-dep-dirs-ok=" + tc.wasmOK
 				if !slices.Contains(res.goArgs, wantWasmFlag) {
 					t.Errorf("go args %v missing %q", res.goArgs, wantWasmFlag)
+				}
+				wantPkgFlag := "--pkg-dirs-ok=" + tc.pkgOK
+				if tc.pkgOK == unset {
+					wantPkgFlag = "--pkg-dirs-ok="
+				}
+				if !slices.Contains(res.goArgs, wantPkgFlag) {
+					t.Errorf("go args %v missing %q", res.goArgs, wantPkgFlag)
 				}
 				if !strings.Contains(res.stdout, diagLine+"\n") {
 					t.Errorf("stdout missing diagnostic line:\n%s", res.stdout)
@@ -1225,8 +1485,9 @@ func TestCIWorkflowCheckStepExecution(t *testing.T) {
 					t,
 					script,
 					map[string]string{
-						"CISKIP_NORMAL_CODE": tc.codeEnv,
-						"CISKIP_NORMAL_EXT":  tc.extEnv,
+						"CISKIP_NORMAL_PRODUCT": tc.codeEnv,
+						"CISKIP_NORMAL_DEV":     tc.codeEnv,
+						"CISKIP_NORMAL_EXT":     tc.extEnv,
 					},
 					tc.fakeGo,
 					tc.fakeMktemp,
@@ -1234,7 +1495,7 @@ func TestCIWorkflowCheckStepExecution(t *testing.T) {
 				if res.goCalls != tc.wantGoCalls {
 					t.Errorf("go calls = %d, want %d", res.goCalls, tc.wantGoCalls)
 				}
-				assertOutputs(t, res.outputs, tc.codeEnv, tc.extEnv)
+				assertOutputs(t, res.outputs, tc.codeEnv, tc.codeEnv, tc.extEnv)
 				// Assert the exact fallback cause and numeric status because the log line is the observable contract.
 				wantLine := fmt.Sprintf("ciskip: fallback to normal classification (%s, status=%s)\n", tc.wantCause, tc.wantStatus)
 				if !strings.Contains(res.stdout, wantLine) {
@@ -1321,5 +1582,45 @@ func TestWorkflowDocGuardRunsMakeTarget(t *testing.T) {
 	}
 	if !runsMakeTarget {
 		t.Error("doc-guard job does not run `make doc-guard-ci`")
+	}
+}
+
+// runSteps returns the run bodies of a job's steps, in order, trimmed of
+// surrounding space.
+func runSteps(job *ciJob) []string {
+	var runs []string
+	for _, step := range job.steps {
+		if step.hasRun {
+			runs = append(runs, strings.TrimSpace(step.runBody))
+		}
+	}
+	return runs
+}
+
+// TestCIWorkflowGoTestJobs pins what the two Go test jobs run that the other
+// workflow tests do not: the development job runs its make target, and the
+// product job builds the CLI in a step of its own after the timing check.
+// The job conditions are pinned by TestCIWorkflowCheckChangesPin and the
+// timing step by internal/transcript's TestCIRunsParseNorace.
+func TestCIWorkflowGoTestJobs(t *testing.T) {
+	wf := readWorkflow(t)
+
+	dev := wf.jobs["test-dev"]
+	if dev == nil {
+		t.Fatal("ci.yml has no test-dev job")
+	}
+	if !slices.Contains(runSteps(dev), "make test-dev-ci") {
+		t.Errorf("test-dev runs %q, want a step that runs `make test-dev-ci`", runSteps(dev))
+	}
+
+	product := wf.jobs["test-product"]
+	if product == nil {
+		t.Fatal("ci.yml has no test-product job")
+	}
+	runs := runSteps(product)
+	timing := slices.Index(runs, "make test-parse-norace")
+	build := slices.Index(runs, "make build")
+	if timing < 0 || build < 0 || build < timing {
+		t.Errorf("test-product runs %q, want `make build` as a step of its own after `make test-parse-norace`", runs)
 	}
 }

@@ -1,7 +1,7 @@
-<!-- translated-from: README.md c8071d5f50c3a9693e627433b71b4f6939956547 -->
+<!-- translated-from: README.md 2a800833efd59468d64d063889ca21a79520374c -->
 [日本語](README.md)
 
-# YomuDoga for YouTube™
+# <img src="extension/icons/release.svg" width="40" height="40" alt="" align="top"> YomuDoga for YouTube™
 
 YomuDoga is a browser extension that turns YouTube™ video transcripts into magazine- and newspaper-style Japanese column articles. By trimming tangents and repetition in spoken language and editing and proofreading the result, it aims to deliver clear, well-structured reading material whose key points come through even without watching the video. This extension is free. However, the AI service that creates the articles charges a usage fee. You pay the fee directly to the company that provides the AI (Anthropic). You can read the article in the browser, and you can also save it as a file or copy it to the clipboard.
 

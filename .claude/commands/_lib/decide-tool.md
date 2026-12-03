@@ -7,8 +7,9 @@ description: "Internal: how a procedure calls the decision tool decide through o
 The decision tool `decide` (`cmd/decide`, `internal/decide`) makes the
 decisions a procedure must not take from the branch under review: whether the
 local CLI review saw the commits (`review-records`), whether the high-model
-review runs (`high-review`), and which ADR files an editorial correction may
-name (`adr-candidates`). It is a main-built tool
+review runs (`high-review`), which ADR files an editorial correction may
+name (`adr-candidates`), and the routing class of a PR that `/fixpr` shows
+as guidance when it is run directly (`fixpr-route`). It is a main-built tool
 (`docs/dev/conventions/dev_tools.md`, "Kinds of tools"): nobody installs it,
 and it has no protocol number. A procedure builds and runs it, at every call,
 from the commit `refs/remotes/origin/main` resolves to, through that commit's
@@ -102,12 +103,23 @@ the launcher's standard error and the remedy for its `<reason>`:
 
 After the cause is removed, the user runs the same command again.
 
+A caller may define a call whose result it only shows and that never
+stops it: that caller reads exit status `3` as "no decision", shows it
+with the first line of standard error and the remedy above, and goes on;
+when the run identifier cannot be chosen ("The run identifier"), it skips
+that call, says so, and goes on instead of stopping.
+The call and its reading are defined in the caller. The one such call is
+the `fixpr-route` call of `fixpr.md`'s routing guidance (added by task
+0143); every other call, the other calls of `fixpr.md` included, stops as
+above.
+
 ## The contract
 
 Each subcommand's arguments, output, exit status, inputs, and failures are
 defined in the comment at the top of its source on `origin/main`:
-`internal/decide/review_records.go`, `internal/decide/high_review.go`, and
-`internal/decide/adr_candidates.go`. The launcher's are in the comment at the
+`internal/decide/review_records.go`, `internal/decide/high_review.go`,
+`internal/decide/adr_candidates.go`, and `internal/decide/fixpr_route.go`.
+The launcher's are in the comment at the
 top of `.claude/commands/_lib/decide-launcher.sh`.
 
 When `origin/main`'s `decide` itself cannot be built or is broken, every call

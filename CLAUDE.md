@@ -25,6 +25,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - [tools Guide](docs/dev/guides/tools_guide.md) - Purpose and usage of the developer scripts under `tools/`: the low-cost `/chief` launcher and the scripts that estimate `/chief`'s token cost
 - [numreserve Guide](docs/dev/guides/numreserve_guide.md) - Installation, invocation, stop reasons and what to do next, the record ruleset and removing a wrong record tag, and the cloud-session limits of the `numreserve` tool that decides task and ADR numbers
 - [Developer Tools](docs/dev/conventions/dev_tools.md) - Rules for adding or changing a developer tool: write it in Go with tests, install installed tools from `main` (the user installs them; agents never install or build them), and keep its arguments, output, and exit codes as a contract
+- [Review System](docs/dev/guides/review_system.md) - Overview of the reviews in the development flow (Japanese): at which stage each review runs, what it covers, which model family runs it, and which usage limit it consumes. A PR that changes an overview-level fact, as listed at the top of the guide, updates the guide in the same PR
 
 ## Documents
 
@@ -217,6 +218,11 @@ change, retire, and withdraw an ADR is in the convention,
 
 ### Test Commands
 - `make test` - Run all tests with race detection, then `make test-parse-norace`, which checks the parse-time deadline and the linear-time ratio without race detection
+- `make test-product` - Run the product side's tests only: the packages `testsplit run product` runs `go test` on (the packages the product side's CI test job runs), with `make test`'s first `go test` command's flags (`-tags test -race -v`), then `make test-parse-norace`. Use it while working on product code, when the development side cannot be affected. It stops without running `go test` when the list cannot be read or is empty
+- `make test-dev` - Run the development side's tests only: the packages `testsplit run dev` runs `go test` on (the packages the development side's CI test job runs), with `make test`'s first `go test` command's flags. Use it while working on the developer tools or the script tests; the document guards that sit in product-side packages run under `make doc-guard`. It stops without running `go test` when the list cannot be read or is empty
+- `make test-product-ci` - Run the product side's tests for the product side's CI test job to call: the same packages, with `-tags test -race -count=1`, which reuses no cached result. It runs neither `make test-parse-norace` nor `make build`, which are separate steps of that CI job
+- `make test-dev-ci` - Run the development side's tests for the development side's CI test job to call: the same packages, with `-tags test -race -count=1`
+- `make test-ci` - Run every package with `-tags test -race -count=1 -coverprofile=coverage.out`, a local target for running the whole module the way CI did before its test job was split; CI now calls `make test-product-ci` and `make test-dev-ci`
 - `go test -tags test -race -v ./...` - What the pre-commit `go-test` hook runs when a commit changes a Go file. It is `make test`'s first step, so the two share Go's build cache and, for a package whose Go source and the files its tests read have not changed since the previous run, its test result cache; a git hook puts its own exec-path first on `PATH`, so a package that reads `PATH` reruns even then. `TestPreCommitGoTestMatchesMakeTest` pins the hook's entry and the fields that would change what it runs, and `make test-ci`'s flags, so the three cannot drift apart; `TestMakeDocGuardTargets` pins `make doc-guard` to the same flags, so it shares the cache as well
 - `make readme-sync-check` - Run `TestReadmeSyncMarker` alone: `README.en.md`'s sync marker names the blob of `README.md` (passes while `README.en.md` does not exist); the pre-commit hook for the READMEs runs it
 - `make coverage-compare BASE=<commit>` - Run the Go test suite at BASE and at HEAD with coverage and compare the product code's coverage function by function; the last line is `coverage-compare: PASS`, `FAIL`, or `STOP <kind>`. For a commit that deletes Go tests, with its parent as BASE
@@ -253,7 +259,7 @@ prohibitions of this file and `AGENTS.md`, and copies no procedure.
 - `/runplan <task>` - Implement the phase groups of an approved plan up to the next PR checkpoint, then open the PR
 - `/runpr [PR | branch | task]` - Drive a PR through CI and its review threads, record its bookkeeping (a document's approval, a plan checkpoint), merge it, and show the next command, which it does not run; it requests a PR review (CodeRabbit or Sourcery AI) only when the user chooses it in the merge question; for a standalone change it also creates the PR
 - `/weakreview [range | PR] [--no-fix | --fix]` - High-model review of a commit range: a correctness review and a weak-model failure review run on the harness's high-role model in one pass; by default it fixes the Critical and Major findings and commits the fixes on the current branch without pushing, and `--no-fix` only reports
-- `/fixpr [PR]` - Resolve unresolved PR review threads
+- `/fixpr [PR]` - Resolve unresolved PR review threads. Run directly (not from `/runpr`), it first checks the interaction limits and the mentions by other accounts as `/runpr` does and stops on the same results, then shows the PR's routing class and the recommended agent and model without stopping
 - `/mergepr [PR]` - Squash-merge a PR with a generated commit message and clean up its branch
 - `/crosscheck <command> <task>` - Run the cross-check partial review alone on the current task branch, for the PR kind `<command>` names (`mkreq`, `mkarch`, `mkplan`, `mkplan2`, `runplan`): the decision tool built from origin/main decides whether it is needed and over which range, and the run triages, fixes, has the local CLI review see the fixes, and commits the record without pushing. It is how a branch Antigravity left at the handoff gets its heavy-role review
 - `/mergemain <PR>` - Merge `origin/main` into a PR's branch through `mergepr`, resolve allowed conflicts (`.md` files and protocol-number declarations), apply take-in rules, run checks, and push to the PR's head branch (or restore and report on stop)
@@ -332,6 +338,7 @@ refuses to run when `node --version` does not match.
 - `make ext-build-dev` - Build the development extension into `extension/dist-dev/` and check the output: the development article generation module (`cmd/yt2column-wasm-dev`) on the fake LLM, with the scenario chosen by `FAKE_ARTICLE`, `FAKE_FAILURE`, `FAKE_FAIL_AT`, `FAKE_DELAY`, and `FAKE_SETTINGS_CHECK` (defaults in `Makefile`), and a manifest without `key`; see [development.md](docs/dev/guides/development.md)
 - `make ext-check` - Run the checks CI runs after `ext-install`: typecheck, lint, fmt-check, test, build, build-dev
 - `make ext-coverage-compare BASE=<commit>` - Run the extension test suite at BASE and at HEAD with coverage and compare, function by function, whether each product function that ran still runs; the last line is `coverage-compare: PASS`, `FAIL`, or `STOP <kind>`. For a commit that deletes extension tests, with its parent as BASE
+- `make icons CHROME=<absolute path of chrome-headless-shell>` - Render the extension's icon PNGs from the two source SVGs under `extension/icons/` with a headless Chrome and rewrite `extension/icons/SHA256SUMS` (the per-run `cmd/iconpng` tool, built into a temporary directory). Run it only after changing a source SVG. `CHROME` has no default. It starts a Chrome that may still make background network requests (some of its flags may be ignored by `chrome-headless-shell`), so an agent runs it only with the user's approval
 
 ## Architecture Overview
 
@@ -594,7 +601,14 @@ its security rules in `docs/dev/security.md` §8.
   model switch, of the human's last command, and of the human's last task
   command with whether the human typed anything after it, never what (a
   line is the human's only by the origin Claude Code declares on it, never
-  by its text), and of the text of the last finished response; a PR record is
+  by its text), and of the text of the last finished response; the
+  transcript is also read for the command the human last typed among the six
+  task commands and `/fixpr`, which is shown as the running command, while
+  the conditions of the automatic `/mergemain` send and the warning of a
+  manual `/mergemain` that the pane's conversation is lost read only the six
+  task commands as the human's task command and count a `/fixpr` as a human input typed after it,
+  and a reset compares the name of the human's last command, so a `/fixpr`
+  is never the command that created the PR; a PR record is
   a value the transcript declares and is not in scope; the chief session's
   summary of the report of the command that created a PR is in scope too. Every other file of the tool, other than the two
   status table files of the exception below, chooses behavior only by the
@@ -734,9 +748,11 @@ its security rules in `docs/dev/security.md` §8.
   external inputs from GitHub Actions, `git`, `extension/scripts/wasm-dep-dirs.sh`,
   `extension/scripts/has-extension-changes.sh`, and `gh api -i`. Scope: GitHub
   Actions context strings (repository allowlist, base ref, head SHA, PR number,
-  run attempt, `wasm-dep-dirs` flag), `git rev-list --parents` and `git rev-parse`
-  commit OIDs, NUL-delimited `git diff -z` file paths and the non-code path rule,
-  `wasm-dep-dirs` file lines, `has-extension-changes.sh` output, and `gh api -i`
+  run attempt, `wasm-dep-dirs` and `pkg-dirs-ok` flags), `git rev-list --parents` and `git rev-parse`
+  commit OIDs, NUL-delimited `git diff -z` file paths classified by the
+  `internal/testsplit` rules (only R6 is non-code) over the package directory
+  lists `classify` wrote,
+  `wasm-dep-dirs` and package directory list file lines, `has-extension-changes.sh` output, and `gh api -i`
   HTTP status lines, RFC 8288 `Link` headers, and `ci-base-sha` check-run
   annotation values; this is the only place their content selects behavior.
   Reason: these are external values written by GitHub Actions, `git`, the
@@ -769,6 +785,18 @@ its security rules in `docs/dev/security.md` §8.
   normalized; an input not in the accepted form is never repaired: the
   classification runs both jobs, and `ParsePackageDirs` rejects the list; a
   command under `cmd/` that no declaration names runs both jobs too.
+  Exception: `internal/iconpng` chooses behavior by inspecting the names of
+  directory entries and the chunk types of the PNG files Chrome writes.
+  Scope: the placement check sorts the entries below the two icon
+  directories (`extension/icons/` and `extension/static/icons/`) into
+  expected files and stray ones by their lower-cased `.svg` and `.png`
+  suffixes; the chunk walk of the PNG check ends on the chunk type string
+  `IEND`; this is the only place their content selects behavior. Reason: the
+  entry names are written by developers and git, and the PNG bytes by Chrome,
+  external values the tool cannot express in a type. Boundary: an entry that
+  matches no expected name is stray and stops the run, and a PNG whose chunks
+  do not end exactly at `IEND`, or that fails any other check, is rejected and
+  nothing is written; neither is repaired or read more widely.
   Exception: `internal/ghci` chooses behavior by inspecting the content of
   `gh`'s output for a pull request's CI checks (`internal/ghci/ghci.go`).
   Scope: a check suite's `app.slug` (only `github-actions` is evaluated); the
@@ -801,7 +829,9 @@ its security rules in `docs/dev/security.md` §8.
   old-value table and the "Harness model mapping" table of `_context.md`,
   the output of the git commands the subcommands run (`rev-list`,
   `diff-tree`, `ls-files`, `ls-tree`, `cat-file`, and the like), the paths
-  `/fixpr` writes into the argument files, and the names of the ADR files;
+  `/fixpr` writes into the argument files, the PR facts file of
+  `fixpr-route` (read by `internal/fixprroute`'s `ParsePRView`), and the
+  names of the ADR files;
   this is the only place their content selects behavior, and a procedure
   receives only the subcommand's output. Reason: these are values agents,
   git, and humans write, external values the tool cannot express in a type,
@@ -809,6 +839,33 @@ its security rules in `docs/dev/security.md` §8.
   tool does not accept is a failure of the tool or the safe-side result its
   contract defines (the comment at the top of each subcommand's source),
   compared as bytes and never repaired.
+  Exception: `internal/fixprroute` chooses behavior by inspecting the
+  content of a PR's diff, of implementation plans, of git's output, and of
+  the PR's head branch name, to decide the routing class `/fixpr`'s
+  guidance and the chief tool use. Scope: the paths and states of the PR's
+  diff (whether a path is one of the three task document names directly
+  under `docs/tasks/<task-dir>/`, and whether its state is `A`, `M`, or
+  `T`); the lines of the plans of the head commit and of the resolved
+  `origin/main` commit (code fences, the PR marker headings and their
+  numbers, and the `PR を作成した` checkboxes with the PR URL in them); the
+  output of `git grep`, `git ls-tree`, `git merge-base`, `git diff`, and
+  `git rev-parse`; and the head branch name in the form of
+  `internal/tasknaming`. This is the only place their content selects the
+  class: the `GitRunner` implementations of the chief tool and of the
+  decision tool do not read git's output, the reading that matches a plan's
+  text is `internal/planmarker`'s, and `internal/fixprroute` holds no
+  Japanese literal. Reason: the diff, the plans, and git's output are
+  values written by whoever can write to the branch and by git, external
+  values the package cannot express in a type, and deciding the class is
+  reading them. Boundary: the implementation model requirement is read
+  only from the `origin/main` commit, never from the head commit, whose
+  line counts only when it binds to the `origin/main` plan's next uncreated
+  PR marker; a plan that is not read in the fixed form, two or more lines,
+  a `HEAD` that is not the PR's head, a merge base that is not one commit,
+  and a read past its cap decide no class instead of a guess; the PR's
+  title, description, and thread bodies are never read; and the result is
+  only the class and reason types and, for a bound line, the plan's path,
+  its target, and the reading of `origin/main`'s requirement.
 - **Enforce invariants with the type, not with convention**: if a value must pass
   validation before use (e.g. a video ID), make the compiler the thing that
   guarantees it — unexported fields plus a mandatory constructor — rather than

@@ -21,7 +21,12 @@ import {
   scenarioLdflags,
 } from "../scripts/build.ts";
 import type { BuildOptions, CommandResult, Runner } from "../scripts/build.ts";
-import { buildKindSource, devManifest } from "../scripts/build-variant.ts";
+import {
+  buildKindSource,
+  devManifest,
+  iconFile,
+  iconSizes,
+} from "../scripts/build-variant.ts";
 import type { DistExpectation, ScenarioValues } from "../scripts/check-dist.ts";
 import { extensionDir as extensionRoot } from "./helpers/paths.ts";
 
@@ -165,6 +170,10 @@ describe("build", () => {
   let checked: DistExpectation[] = [];
 
   const manifest = JSON.stringify({ name: "__MSG_extName__", key: "k" });
+  const releaseIconBytes = (size: number): string =>
+    `release icon ${String(size)}`;
+  const devIconBytes = (size: number): string =>
+    `development icon ${String(size)}`;
   const wasmExec = "// toolchain wasm_exec.js\n";
 
   beforeEach(() => {
@@ -185,6 +194,20 @@ describe("build", () => {
       buildKindSource("release"),
     );
     writeFileSync(path.join(goroot, "lib", "wasm", "wasm_exec.js"), wasmExec);
+    // The release icons in static/ and the development icons' sources; the
+    // build only copies them, so any distinct bytes will do.
+    mkdirSync(path.join(extensionDir, "static", "icons"), { recursive: true });
+    mkdirSync(path.join(extensionDir, "icons", "dev"), { recursive: true });
+    for (const size of iconSizes) {
+      writeFileSync(
+        path.join(extensionDir, "static", iconFile(size)),
+        releaseIconBytes(size),
+      );
+      writeFileSync(
+        path.join(extensionDir, "icons", "dev", `icon-${String(size)}.png`),
+        devIconBytes(size),
+      );
+    }
     calls = [];
     checked = [];
   });
@@ -355,6 +378,29 @@ describe("build", () => {
       readFileSync(path.join(out, "buildKind.js"), "utf8"),
       buildKindSource("dev"),
     );
+  });
+
+  it("writes the development icons over the release icons in a development build", async () => {
+    await build(options({ kind: "dev", scenario }));
+    for (const size of iconSizes) {
+      assert.equal(
+        readFileSync(
+          path.join(extensionDir, "dist-dev", iconFile(size)),
+          "utf8",
+        ),
+        devIconBytes(size),
+      );
+    }
+  });
+
+  it("keeps the release icons in a release build", async () => {
+    await build(options({ kind: "release" }));
+    for (const size of iconSizes) {
+      assert.equal(
+        readFileSync(path.join(extensionDir, "dist", iconFile(size)), "utf8"),
+        releaseIconBytes(size),
+      );
+    }
   });
 
   it("copies static/ unchanged for release", async () => {

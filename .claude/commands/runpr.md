@@ -121,7 +121,12 @@ here. It does **not** approve running the next command (NEXT), nor the merge
 itself: only the user's answer to step 4's merge question approves the merge (`CLAUDE.md`, "Tool Execution Safety"). `coderabbit review` has standing approval.
 
 Every `fixpr.md` and `mergepr.md` run below is given the resolved PR number
-(`<number>`), never `$ARGUMENTS`, which may be a task ID or a branch.
+(`<number>`), never `$ARGUMENTS`, which may be a task ID or a branch. Every
+`fixpr.md` run below is also told, in the instructions that run it, that it is
+called from `/runpr` (the `/runpr` declaration, `fixpr.md`, "The `/runpr`
+declaration"), so it skips its Phase 0 and its routing guidance: step 1 and
+step 3 of this command have already checked the interaction limits and the
+mentions. The declaration holds for that one run only.
 
 ## 1. Resolve the PR, and create it for a standalone change
 

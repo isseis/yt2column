@@ -129,15 +129,40 @@ func TestCommandText(t *testing.T) {
 // TestParseCommandKind checks that each kind's name reads back as the kind
 // and that no other text, a near miss included, reads as one.
 func TestParseCommandKind(t *testing.T) {
-	for _, kind := range []paneinput.CommandKind{paneinput.CommandMkreq, paneinput.CommandMkarch, paneinput.CommandMkplan, paneinput.CommandRunplan, paneinput.CommandRunpr, paneinput.CommandMergemain} {
+	for _, kind := range []paneinput.CommandKind{paneinput.CommandMkreq, paneinput.CommandMkarch, paneinput.CommandMkplan, paneinput.CommandRunplan, paneinput.CommandRunpr, paneinput.CommandMergemain, paneinput.CommandFixpr} {
 		got, err := paneinput.ParseCommandKind(kind.Name())
 		if err != nil || got != kind {
 			t.Errorf("ParseCommandKind(%q) = %d, %v; want %d", kind.Name(), got, err, kind)
 		}
 	}
-	for _, name := range []string{"", "runplan-takeover", "Runplan", "/runplan", "runplan ", "fixpr", "clear", "Mergemain", "/mergemain", "mergemain ", "mergepr"} {
+	for _, name := range []string{"", "runplan-takeover", "Runplan", "/runplan", "runplan ", "Fixpr", "/fixpr", "fixpr ", "clear", "Mergemain", "/mergemain", "mergemain ", "mergepr"} {
 		if got, err := paneinput.ParseCommandKind(name); !errors.Is(err, paneinput.ErrInvalid) || got != paneinput.CommandUnknown {
 			t.Errorf("ParseCommandKind(%q) = %d, %v; want CommandUnknown and ErrInvalid", name, got, err)
+		}
+	}
+}
+
+// TestIsConditionTaskCommand checks that exactly the six task commands are
+// condition task commands: /fixpr, which is read for display, is not, and a
+// kind outside the seven is not.
+func TestIsConditionTaskCommand(t *testing.T) {
+	cases := []struct {
+		kind paneinput.CommandKind
+		want bool
+	}{
+		{paneinput.CommandMkreq, true},
+		{paneinput.CommandMkarch, true},
+		{paneinput.CommandMkplan, true},
+		{paneinput.CommandRunplan, true},
+		{paneinput.CommandRunpr, true},
+		{paneinput.CommandMergemain, true},
+		{paneinput.CommandFixpr, false},
+		{paneinput.CommandUnknown, false},
+		{paneinput.CommandKind(99), false},
+	}
+	for _, c := range cases {
+		if got := c.kind.IsConditionTaskCommand(); got != c.want {
+			t.Errorf("CommandKind(%d).IsConditionTaskCommand() = %t, want %t", int(c.kind), got, c.want)
 		}
 	}
 }

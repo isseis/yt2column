@@ -16,7 +16,7 @@
 
 | 担当 | 内容 |
 |---|---|
-| `fixprguard` バイナリ（`cmd/fixprguard`、`internal/fixprguard`） | 判定、取得、比較、commit・push、GitHub への書き込み。これに加えて、3 つの守りの層の外の役目として、リポジトリの interaction limits の状態を読んで 6 つの状態に分類し（`/runpr` がステップ 1 で 1 回だけ使う。5 章・10 章）、PR レビューの状態（`review-state`）・他のアカウントのメンション（`mentions`）・リポジトリの CI のチェック（`ci-checks`）を判定する（`/runpr` がステップ 3 で `mentions`・`review-state`・`ci-checks` を、ステップ 4 で `mentions`・`review-state` を使う。5 章） |
+| `fixprguard` バイナリ（`cmd/fixprguard`、`internal/fixprguard`） | 判定、取得、比較、commit・push、GitHub への書き込み。これに加えて、3 つの守りの層の外の役目として、リポジトリの interaction limits の状態を読んで 6 つの状態に分類し（`/runpr` がステップ 1 で 1 回だけ使い、直接実行した `/fixpr` も Phase 0 で 1 回使う。5 章・10 章）、PR レビューの状態（`review-state`）・他のアカウントのメンション（`mentions`）・リポジトリの CI のチェック（`ci-checks`）を判定する（`/runpr` がステップ 3 で `mentions`・`review-state`・`ci-checks` を、ステップ 4 で `mentions`・`review-state` を使い、直接実行した `/fixpr` も Phase 0 で `mentions` を使う。5 章） |
 | `/fixpr`・`/runpr` コマンド（`.claude/commands/`） | サブコマンドを呼ぶ順序、利用者への確認、エージェントの起動 |
 | 開発者 | 範囲外の変更や想定外の著者のスレッドについての判断、ツールが止まったときの対処 |
 
@@ -80,7 +80,7 @@ go version -m "$(command -v fixprguard)"
 |---|---|---|
 | `0` | 続けてよい | サブコマンドの結果 |
 | `1` | 止める | `stop`（止まった種類）と、種類ごとの詳細（8 章） |
-| `2` | 使い方の誤り（フラグ、値の文法、`--protocol` の不一致、`GH_REPO`・`GH_HOST`、空の位置引数）。ほかに、作業ツリーの最上位でない・detached HEAD・`.git` ファイルの形の誤り（`begin`）、今の場所に `.git` がないこと・`--commit` が 40 桁か 64 桁の小文字の 16 進数でないこと（`check`・`push-review`。git を起動する前に分かる）、Phase 4 の commit より後の commit がないこと（`push-review`。比べた後、push する前に分かる）と、`--comment-id` がスレッドの最初のコメントでないこと（`reply`。GitHub を読んだ後に分かる）も `2` になる。`reply` の本文、`edit-pr` のタイトルか本文が拒否するメンション（`@codex`・`@coderabbitai`・`@sourcery-ai`・`@sourceryai`）のどれかを含むことも `2` になる（GitHub に書き込む前に分かる。5 章）。`finish` の本文のファイル（`--body-file`）が受け付ける内容に合わないこと（`make` も commit もしない）、`append-pr` のファイルが受け付ける内容に合わないこと、`append-pr` が足した後の本文が 64 KiB を超えることも `2` になる（GitHub に書き込む前に分かる。5 章。今の PR 本文が既にメンションを含むときは終了コード `1` の `current-body-mention` で止まる。5 章・8 章）。次の診断は、インストール済みのツールが古いことを示す。`make install-fixprguard` で再インストールすれば直る。(a) `flag given twice: --reviewer` を含むときは、`--reviewer` の繰り返しに対応する前のツールである。(b) `finish` の診断が `flag provided but not defined: -body-file` を含むときは、`finish --body-file` に対応する前のツールである。(c) `append-pr` を呼んで、診断が `fixprguard: usage (see docs/dev/guides/fixprguard_guide.md)` だけのときは、`append-pr` を持たない前のツールの可能性がある。新しいツールも、位置引数の数の誤りなどで同じ診断を出すので、(c) は手がかりにとどまる。古いツールかどうかは、次の方法で決める。インストール済みのツールが作られたコミットは、`go version -m "$(command -v fixprguard)"` の `vcs.revision` で確かめられる（3 章）。診断が `--protocol does not match` を含むときは、インストール済みのツールと文書の番号が違う。直し方は 2 つある。(1) 番号が違うのがツールの側のとき（ツールが文書より古い場合、または番号を上げるブランチから入れたツールを、まだ古い番号を渡す別のブランチの文書で実行した場合）: その文書が渡す番号のツールを入れ直す。最新の `main` から `make install-fixprguard` を実行し、`main` がまだ古い番号のとき（番号を上げる変更がマージされていない移行期間）は、その変更のブランチの作業ツリーで実行する（3 章「番号を上げる変更での入れ直し」）。入れたら、止まったコマンドをやり直す。(2) 作業中のブランチが `main` より古いとき（新しいツールで古い文書を実行した場合）: 先にそのブランチに `main` を取り込み、同じコマンドをやり直す。`/fixpr` の最初の呼び出し（`begin`）と `/runpr` の最初の呼び出し（`head`）で止まるので、Phase 4 の push の前に分かる | なし |
+| `2` | 使い方の誤り（フラグ、値の文法、`--protocol` の不一致、`GH_REPO`・`GH_HOST`、空の位置引数）。ほかに、作業ツリーの最上位でない・detached HEAD・`.git` ファイルの形の誤り（`begin`）、今の場所に `.git` がないこと・`--commit` が 40 桁か 64 桁の小文字の 16 進数でないこと（`check`・`push-review`。git を起動する前に分かる）、Phase 4 の commit より後の commit がないこと（`push-review`。比べた後、push する前に分かる）と、`--comment-id` がスレッドの最初のコメントでないこと（`reply`。GitHub を読んだ後に分かる）も `2` になる。`reply` の本文、`edit-pr` のタイトルか本文が拒否するメンション（`@codex`・`@coderabbitai`・`@sourcery-ai`・`@sourceryai`）のどれかを含むことも `2` になる（GitHub に書き込む前に分かる。5 章）。`finish` の本文のファイル（`--body-file`）が受け付ける内容に合わないこと（`make` も commit もしない）、`append-pr` のファイルが受け付ける内容に合わないこと、`append-pr` が足した後の本文が 64 KiB を超えることも `2` になる（GitHub に書き込む前に分かる。5 章。今の PR 本文が既にメンションを含むときは終了コード `1` の `current-body-mention` で止まる。5 章・8 章）。次の診断は、インストール済みのツールが古いことを示す。`make install-fixprguard` で再インストールすれば直る。(a) `flag given twice: --reviewer` を含むときは、`--reviewer` の繰り返しに対応する前のツールである。(b) `finish` の診断が `flag provided but not defined: -body-file` を含むときは、`finish --body-file` に対応する前のツールである。(c) `append-pr` を呼んで、診断が `fixprguard: usage (see docs/dev/guides/fixprguard_guide.md)` だけのときは、`append-pr` を持たない前のツールの可能性がある。新しいツールも、位置引数の数の誤りなどで同じ診断を出すので、(c) は手がかりにとどまる。古いツールかどうかは、次の方法で決める。インストール済みのツールが作られたコミットは、`go version -m "$(command -v fixprguard)"` の `vcs.revision` で確かめられる（3 章）。診断が `--protocol does not match` を含むときは、インストール済みのツールと文書の番号が違う。直し方は 2 つある。(1) 番号が違うのがツールの側のとき（ツールが文書より古い場合、または番号を上げるブランチから入れたツールを、まだ古い番号を渡す別のブランチの文書で実行した場合）: その文書が渡す番号のツールを入れ直す。最新の `main` から `make install-fixprguard` を実行し、`main` がまだ古い番号のとき（番号を上げる変更がマージされていない移行期間）は、その変更のブランチの作業ツリーで実行する（3 章「番号を上げる変更での入れ直し」）。入れたら、止まったコマンドをやり直す。(2) 作業中のブランチが `main` より古いとき（新しいツールで古い文書を実行した場合）: 先にそのブランチに `main` を取り込み、同じコマンドをやり直す。`/fixpr` の最初の呼び出し（直接実行では Phase 0 の `interaction-limits`、`/runpr` の中では `begin`）と `/runpr` の最初の呼び出し（`head`）で止まるので、Phase 4 の push の前に分かる | なし |
 | `3` | 利用者に確かめる（`inspect` だけ。範囲外の変更がある） | `inspect` の結果 |
 
 ## 5. サブコマンド
@@ -265,7 +265,7 @@ fixprguard append-pr --protocol 9 --body-file /path/to/corrections.md 42
 
 ### `interaction-limits PR`
 
-リポジトリの interaction limits（10 章）と PR の作成の時刻を読み、同じ応答の `Date` ヘッダが示す GitHub の時刻と比べて、6 つの状態のどれかに分類する。`/runpr` は、ステップ 1 で `head` が通った直後、`gh pr checkout` の前に、1 回だけこれを実行する。スレッドを判定しないので、`--reviewer` は渡せない。PR 番号は省略できない。
+リポジトリの interaction limits（10 章）と PR の作成の時刻を読み、同じ応答の `Date` ヘッダが示す GitHub の時刻と比べて、6 つの状態のどれかに分類する。`/runpr` は、ステップ 1 で `head` が通った直後、`gh pr checkout` の前に、1 回だけこれを実行する。直接実行した `/fixpr` も、Phase 0 でスレッドを読む前に 1 回だけ実行し、同じ状態で止まる。スレッドを判定しないので、`--reviewer` は渡せない。PR 番号は省略できない。
 
 ```sh
 fixprguard interaction-limits --protocol 9 42
@@ -630,7 +630,7 @@ fixprguard ci-checks --protocol 9 --head 0123456789abcdef0123456789abcdef0123456
 - `/fixpr` の Phase 4.5 で、手順が定めない git の起動。`check` を呼ぶのは手順が定める時点だけで、セッションがそれ以外に git を起動すれば、その前には比べない。比較を呼ぶこと自体もコマンドの文書に依存する（7.2.2）。
 - Phase 4 の commit から 1 本につながる commit の出所。`check` は、Phase 4.5 の commit を誰が作ったかを区別しない。修正のフェーズや build checks が残したプロセスが、1 本につながる commit を足しても、`check` は通る。`/fixpr` は、手順が戻った後と `push-review` の直前の `check` で、`commits` とセッションが数えた commit の数を照合し、違えば止まる。最後の照合から `push-review` までの間に足されたものは数えない。
 - HEAD とブランチの 2 回の読み取り。HEAD の OID と、HEAD がいるブランチは、2 回の git の起動で読む。その間にブランチを切り替えられると、切り替え先の OID と、基準値のブランチの名前の組を読みうる。
-- 基準値を持たない `head`・`list`・`reply`・`edit-pr`・`append-pr`・`review-state`・`mentions`・`ci-checks` が `gh` を起動する前の比較。`/fixpr` はこのうち `reply`・`edit-pr`・`append-pr` を `finish`・`push`（Phase 4.5 の commit があれば `push-review`）の後に呼ぶので、それまでの比較が書き換えを検出するが、最後の push の後の書き換えは検出しない。`/runpr` は `begin` を呼ばずに `head`・`list`・`reply`・`review-state`・`mentions`・`ci-checks` を使い、3 文書の PR を通常の進め方へ戻すときは `edit-pr` も使うので、その前に基準値との比較はない。`interaction-limits` も基準値を持たず、`/runpr` がステップ 1 で `begin` より前に 1 回だけ呼ぶので、それ以前の比較はない。
+- 基準値を持たない `head`・`list`・`reply`・`edit-pr`・`append-pr`・`review-state`・`mentions`・`ci-checks` が `gh` を起動する前の比較。`/fixpr` はこのうち `reply`・`edit-pr`・`append-pr` を `finish`・`push`（Phase 4.5 の commit があれば `push-review`）の後に呼ぶので、それまでの比較が書き換えを検出するが、最後の push の後の書き換えは検出しない。`/runpr` は `begin` を呼ばずに `head`・`list`・`reply`・`review-state`・`mentions`・`ci-checks` を使い、3 文書の PR を通常の進め方へ戻すときは `edit-pr` も使うので、その前に基準値との比較はない。`interaction-limits` も基準値を持たず、`/runpr` がステップ 1 で `begin` より前に 1 回だけ呼ぶので、それ以前の比較はない。`/fixpr` を直接実行したときは、Phase 0 で `interaction-limits` と `mentions` を `begin` より前に 1 回ずつ呼ぶので、その前にも基準値との比較はない。
 - hooks のディレクトリの外にあり、hook が実行するファイル（pre-commit のフレームワークのキャッシュなど）。
 
 #### 7.2.5 git が無視するファイル
@@ -659,7 +659,7 @@ fixprguard ci-checks --protocol 9 --head 0123456789abcdef0123456789abcdef0123456
 
 10 章の設定と、`/runpr` の 5 章の状態の確認は、外部の人が自動レビュアーを介して修正のフェーズのエージェントに指示を届ける経路を狭めるが、閉じない。次の経路が残る。
 
-- 制限が外れている間の自動レビュアーの経路。interaction limits の期限が切れてから利用者が更新するまでの間は、書き込み権限のない人が CodeRabbit や Sourcery AI に指示しうる（Sourcery AI は、外部の人の `@sourcery-ai`・`@sourceryai` のメンションにも応じうるものとして扱う。タスク 0122 の要件定義書 4.2）。指示を受けた Bot が作るスレッドは信頼する著者のスレッドになり、その本文が修正のフェーズのエージェントに届く。`/runpr` は、状態が `none`・`weak`・`predates`・`unverifiable` のとき、および利用者以外の人が書いたメンションがあるときに止まる（5 章・10.4）が、`/fixpr` を単独で実行したときは止まらず、警告も出ない。CodeRabbit は個人のリポジトリでは応答する相手を設定で限れない（タスク 0057 の要件定義書 1 章）。
+- 制限が外れている間の自動レビュアーの経路。interaction limits の期限が切れてから利用者が更新するまでの間は、書き込み権限のない人が CodeRabbit や Sourcery AI に指示しうる（Sourcery AI は、外部の人の `@sourcery-ai`・`@sourceryai` のメンションにも応じうるものとして扱う。タスク 0122 の要件定義書 4.2）。指示を受けた Bot が作るスレッドは信頼する著者のスレッドになり、その本文が修正のフェーズのエージェントに届く。`/runpr` は、状態が `none`・`weak`・`predates`・`unverifiable` のとき、および利用者以外の人が書いたメンションがあるときに止まる（5 章・10.4）。`/fixpr` を直接実行したとき（`/runpr` の中で走るのでないとき）も、スレッドを読む前に同じ 2 つを確かめ、同じ結果で止まる（`.claude/commands/fixpr.md` の Phase 0）。違うのは、メンションの読み取りが `call-failed` のとき、読み直さずにすぐ止まることだけである。CodeRabbit は個人のリポジトリでは応答する相手を設定で限れない（タスク 0057 の要件定義書 1 章）。
 - 新しい自動レビュアー。自動レビュアーの一覧に Bot を加えるときは、その Bot が外部の人の指示に応じるかを評価する（#405）。一覧の Bot のスレッドは、どれも信頼する著者のスレッドになる。Sourcery AI（`sourcery-ai`）は、この評価を経て一覧に加えた（タスク 0122）。
 - 予算超過コメントの 1 行目の除外。`mentions` は、`sourcery-ai[bot]` の会話コメントのうち、認証済み利用者の login を含む 7 日間の予算超過の 1 行目に完全一致するものを、観測済み定型コメントとして除外する（5 章）。Sourcery AI が同じ 1 行目の書式で別の内容を送るようになると除外されうるが、`sourcery-ai[bot]` は信頼済みの自動レビュアーであり、外部の `User` が同じ 1 行目を書いても `user.type == "User"` のため停止する（タスク 0122 の設計書 5.4）。
 - Sourcery AI の PR の説明の追記。Sourcery AI はレビューの完了後に PR の説明の末尾へ概要を追記し、レビューのたびに更新する（タスク 0122 の観測の記録 2.1）。追記に拒否するメンションが含まれると、`append-pr` は `current-body-mention` で止まる（停止に倒れる安全側。8 章）。また、`append-pr` は PR の説明全体を書き込むため、Sourcery AI の更新と重なると一方の書き込みが失われうる（未観測。タスク 0122 の設計書 5.4）。
@@ -848,6 +848,8 @@ push の制限（ruleset `26400325`）の `bypass_actors` は Repository Admin �
 | 利用者以外の人が書いたメンション | PR を作り直す。メンションのコメントが残る限り、以後の `/runpr` もそのたびに止まる |
 
 Bot が書いたメンションだけのときは、`/runpr` は URL を示して、続けるかを問う。
+
+直接実行した `/fixpr` も、Phase 0 で同じ状態とメンションのときに、スレッドを読む前に止まる（`.claude/commands/fixpr.md` の Phase 0）。利用者が行うことは上の表と同じで、直し終えたら `/fixpr` を実行し直す。違うのは、メンションの読み取りが `call-failed` のとき、読み直さずにすぐ止まることだけである。
 
 `unverifiable` のときは、`reason` で原因の見当をつける。
 

@@ -29,6 +29,7 @@ const (
 // Section headings of fixpr.md and runpr.md the contract tests read.
 const (
 	fixprConvergence = "## Convergence policy"
+	fixprPhase0      = "## Phase 0 — Guard of a direct run (this session)"
 	fixprPhase1      = "## Phase 1 — Fetch (this session)"
 	fixprPhase2      = "## Phase 2 — Triage (model: default)"
 	fixprPhase3      = "## Phase 3 — Fix (model: default)"
@@ -249,6 +250,8 @@ func TestFixprguardCallSites(t *testing.T) {
 	for _, tc := range []struct {
 		name, doc, heading, call string
 	}{
+		{"fixpr.md", fixpr, fixprPhase0, "fixprguard interaction-limits "},
+		{"fixpr.md", fixpr, fixprPhase0, "fixprguard mentions "},
 		{"fixpr.md", fixpr, fixprPhase1, "fixprguard begin "},
 		{"fixpr.md", fixpr, fixprPhase3, "fixprguard fence "},
 		{"fixpr.md", fixpr, fixprPhase35, "fixprguard inspect "},
@@ -273,6 +276,12 @@ func TestFixprguardCallSites(t *testing.T) {
 		if !strings.Contains(doctestutil.RequireSection(t, tc.name, tc.doc, tc.heading), tc.call) {
 			t.Errorf("%s %q does not call %q", tc.name, tc.heading, strings.TrimSpace(tc.call))
 		}
+	}
+	// The direct-run guard must run before begin reads any thread.
+	phase0 := strings.Index(fixpr, "\n"+fixprPhase0+"\n")
+	phase1 := strings.Index(fixpr, "\n"+fixprPhase1+"\n")
+	if phase0 < 0 || phase1 < 0 || phase0 > phase1 {
+		t.Errorf("fixpr.md %q does not come before %q, each on a line of its own", fixprPhase0, fixprPhase1)
 	}
 }
 
@@ -828,7 +837,7 @@ func TestRemovedCommandLiterals(t *testing.T) {
 			t.Errorf("fixpr.md still passes a PR title inline: %q", strings.TrimSpace(line))
 		}
 	}
-	for _, heading := range []string{fixprPhase1, fixprPhase2, fixprPhase3, fixprPhase35, fixprPhase4, fixprPhase45, fixprPhase5, fixprPhase6} {
+	for _, heading := range []string{fixprPhase0, fixprPhase1, fixprPhase2, fixprPhase3, fixprPhase35, fixprPhase4, fixprPhase45, fixprPhase5, fixprPhase6} {
 		if strings.Contains(doctestutil.RequireSection(t, "fixpr.md", fixpr, heading), "git push") {
 			t.Errorf("fixpr.md %q pushes with git push instead of fixprguard push or push-review", heading)
 		}

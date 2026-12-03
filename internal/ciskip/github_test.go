@@ -53,7 +53,7 @@ func evalWithDepFileContext(ctx context.Context, t *testing.T, depFile string, l
 	})
 	ghFake := cmdrunnertestutil.New(t, ghSteps...)
 	ev := newWithRunners(gitFake, scriptFake, ghFake, limits)
-	return ev.Evaluate(ctx, validEvalInput(depFile))
+	return ev.Evaluate(ctx, validEvalInput(t, depFile))
 }
 
 func evalWithGHSteps(t *testing.T, limits evalLimits, ghSteps ...cmdrunnertestutil.Step) Decision {
@@ -132,12 +132,13 @@ func TestVerifyParentCIValid(t *testing.T) {
 			standardRunJSON(testRunID, "completed", `"failure"`, "2026-11-21T10:00:00Z", "2026-11-21T10:00:05Z"))
 		jobsBody := fmt.Sprintf(`{"jobs": [
 			{"id": %d, "name": "Check changed files", "head_sha": %q, "status": "completed", "conclusion": "success"},
-			{"id": 9002, "name": "Test", "head_sha": %q, "status": "completed", "conclusion": "success"},
+			{"id": 9002, "name": "Test (product)", "head_sha": %q, "status": "completed", "conclusion": "success"},
+			{"id": 9008, "name": "Test (dev)", "head_sha": %q, "status": "completed", "conclusion": "success"},
 			{"id": 9003, "name": "Code Quality & Lint", "head_sha": %q, "status": "completed", "conclusion": "success"},
 			{"id": 9004, "name": "Browser extension", "head_sha": %q, "status": "completed", "conclusion": "skipped"},
 			{"id": 9005, "name": "Documentation guard", "head_sha": %q, "status": "completed", "conclusion": "failure"},
 			{"id": 9006, "name": "Secret scan", "head_sha": %q, "status": "completed", "conclusion": "failure"}
-		]}`, testCheckJobID, testSHA4, testSHA4, testSHA4, testSHA4, testSHA4, testSHA4)
+		]}`, testCheckJobID, testSHA4, testSHA4, testSHA4, testSHA4, testSHA4, testSHA4, testSHA4)
 		annBody := fmt.Sprintf(`[
 			{"annotation_level": "warning", "title": null, "message": "unrelated"},
 			{"annotation_level": "notice", "title": "ci-base-sha", "message": %q}
@@ -179,7 +180,8 @@ func TestVerifyParentCIValid(t *testing.T) {
 
 		jobsP1 := jobsPayload(
 			testJobSpec{id: testCheckJobID, name: checkChangesJobName},
-			testJobSpec{id: 9002, name: testJobName},
+			testJobSpec{id: 9002, name: testProductJobName},
+			testJobSpec{id: 9008, name: testDevJobName},
 		)
 		jobsP2 := jobsPayload(
 			testJobSpec{id: 9003, name: lintJobName},
@@ -237,7 +239,8 @@ func TestVerifyParentCISkipChain(t *testing.T) {
 	steps := ghHappySteps(testRunID)
 	steps[1].Out = ghHTTPResponse("HTTP/2.0 200 OK", nil, jobsPayload(
 		testJobSpec{id: testCheckJobID, name: checkChangesJobName, conclusion: `"success"`},
-		testJobSpec{id: 9002, name: testJobName, conclusion: `"skipped"`},
+		testJobSpec{id: 9002, name: testProductJobName, conclusion: `"skipped"`},
+		testJobSpec{id: 9008, name: testDevJobName, conclusion: `"skipped"`},
 		testJobSpec{id: 9003, name: lintJobName, conclusion: `"skipped"`},
 		testJobSpec{id: 9004, name: extensionJobName, conclusion: `"skipped"`},
 	))
@@ -458,7 +461,8 @@ func TestVerifyParentCIInvalidStates(t *testing.T) {
 			{
 				name: "missing_check_changes",
 				jobsJSON: jobsPayload(
-					testJobSpec{id: 9002, name: testJobName},
+					testJobSpec{id: 9002, name: testProductJobName},
+					testJobSpec{id: 9008, name: testDevJobName},
 					testJobSpec{id: 9003, name: lintJobName},
 					testJobSpec{id: 9004, name: extensionJobName},
 				),
@@ -467,16 +471,46 @@ func TestVerifyParentCIInvalidStates(t *testing.T) {
 				name: "missing_extension",
 				jobsJSON: jobsPayload(
 					testJobSpec{id: 9001, name: checkChangesJobName},
-					testJobSpec{id: 9002, name: testJobName},
+					testJobSpec{id: 9002, name: testProductJobName},
+					testJobSpec{id: 9008, name: testDevJobName},
 					testJobSpec{id: 9003, name: lintJobName},
+				),
+			},
+			{
+				name: "missing_test_product",
+				jobsJSON: jobsPayload(
+					testJobSpec{id: 9001, name: checkChangesJobName},
+					testJobSpec{id: 9008, name: testDevJobName},
+					testJobSpec{id: 9003, name: lintJobName},
+					testJobSpec{id: 9004, name: extensionJobName},
+				),
+			},
+			{
+				name: "missing_test_dev",
+				jobsJSON: jobsPayload(
+					testJobSpec{id: 9001, name: checkChangesJobName},
+					testJobSpec{id: 9002, name: testProductJobName},
+					testJobSpec{id: 9003, name: lintJobName},
+					testJobSpec{id: 9004, name: extensionJobName},
+				),
+			},
+			{
+				// A parent run from before the split has one job named "Test".
+				name: "single_test_job_before_the_split",
+				jobsJSON: jobsPayload(
+					testJobSpec{id: 9001, name: checkChangesJobName},
+					testJobSpec{id: 9002, name: "Test"},
+					testJobSpec{id: 9003, name: lintJobName},
+					testJobSpec{id: 9004, name: extensionJobName},
 				),
 			},
 			{
 				name: "duplicate_required_job",
 				jobsJSON: jobsPayload(
 					testJobSpec{id: 9001, name: checkChangesJobName},
-					testJobSpec{id: 9002, name: testJobName},
-					testJobSpec{id: 9012, name: testJobName},
+					testJobSpec{id: 9002, name: testProductJobName},
+					testJobSpec{id: 9008, name: testDevJobName},
+					testJobSpec{id: 9012, name: testProductJobName},
 					testJobSpec{id: 9003, name: lintJobName},
 					testJobSpec{id: 9004, name: extensionJobName},
 				),
@@ -485,7 +519,8 @@ func TestVerifyParentCIInvalidStates(t *testing.T) {
 				name: "job_head_sha_mismatch",
 				jobsJSON: jobsPayload(
 					testJobSpec{id: 9001, name: checkChangesJobName},
-					testJobSpec{id: 9002, name: testJobName},
+					testJobSpec{id: 9002, name: testProductJobName},
+					testJobSpec{id: 9008, name: testDevJobName},
 					testJobSpec{id: 9003, name: lintJobName},
 					testJobSpec{id: 9004, name: extensionJobName},
 					testJobSpec{id: 9005, name: "Documentation guard", headSHA: testSHA1},
@@ -495,7 +530,8 @@ func TestVerifyParentCIInvalidStates(t *testing.T) {
 				name: "in_progress_with_conclusion_success",
 				jobsJSON: jobsPayload(
 					testJobSpec{id: 9001, name: checkChangesJobName},
-					testJobSpec{id: 9002, name: testJobName, status: "in_progress", conclusion: `"success"`},
+					testJobSpec{id: 9002, name: testProductJobName, status: "in_progress", conclusion: `"success"`},
+					testJobSpec{id: 9008, name: testDevJobName},
 					testJobSpec{id: 9003, name: lintJobName},
 					testJobSpec{id: 9004, name: extensionJobName},
 				),
@@ -504,7 +540,8 @@ func TestVerifyParentCIInvalidStates(t *testing.T) {
 				name: "check_changes_skipped_not_allowed",
 				jobsJSON: jobsPayload(
 					testJobSpec{id: 9001, name: checkChangesJobName, conclusion: `"skipped"`},
-					testJobSpec{id: 9002, name: testJobName},
+					testJobSpec{id: 9002, name: testProductJobName},
+					testJobSpec{id: 9008, name: testDevJobName},
 					testJobSpec{id: 9003, name: lintJobName},
 					testJobSpec{id: 9004, name: extensionJobName},
 				),
@@ -513,7 +550,8 @@ func TestVerifyParentCIInvalidStates(t *testing.T) {
 				name: "check_changes_failed",
 				jobsJSON: jobsPayload(
 					testJobSpec{id: 9001, name: checkChangesJobName, conclusion: `"failure"`},
-					testJobSpec{id: 9002, name: testJobName},
+					testJobSpec{id: 9002, name: testProductJobName},
+					testJobSpec{id: 9008, name: testDevJobName},
 					testJobSpec{id: 9003, name: lintJobName},
 					testJobSpec{id: 9004, name: extensionJobName},
 				),
@@ -522,7 +560,18 @@ func TestVerifyParentCIInvalidStates(t *testing.T) {
 				name: "heavy_job_failure",
 				jobsJSON: jobsPayload(
 					testJobSpec{id: 9001, name: checkChangesJobName},
-					testJobSpec{id: 9002, name: testJobName, conclusion: `"failure"`},
+					testJobSpec{id: 9002, name: testProductJobName, conclusion: `"failure"`},
+					testJobSpec{id: 9008, name: testDevJobName},
+					testJobSpec{id: 9003, name: lintJobName},
+					testJobSpec{id: 9004, name: extensionJobName},
+				),
+			},
+			{
+				name: "test_dev_job_failure",
+				jobsJSON: jobsPayload(
+					testJobSpec{id: 9001, name: checkChangesJobName},
+					testJobSpec{id: 9002, name: testProductJobName},
+					testJobSpec{id: 9008, name: testDevJobName, conclusion: `"failure"`},
 					testJobSpec{id: 9003, name: lintJobName},
 					testJobSpec{id: 9004, name: extensionJobName},
 				),
@@ -531,7 +580,8 @@ func TestVerifyParentCIInvalidStates(t *testing.T) {
 				name: "heavy_job_cancelled",
 				jobsJSON: jobsPayload(
 					testJobSpec{id: 9001, name: checkChangesJobName},
-					testJobSpec{id: 9002, name: testJobName},
+					testJobSpec{id: 9002, name: testProductJobName},
+					testJobSpec{id: 9008, name: testDevJobName},
 					testJobSpec{id: 9003, name: lintJobName, conclusion: `"cancelled"`},
 					testJobSpec{id: 9004, name: extensionJobName},
 				),
@@ -540,7 +590,8 @@ func TestVerifyParentCIInvalidStates(t *testing.T) {
 				name: "heavy_job_null_conclusion",
 				jobsJSON: jobsPayload(
 					testJobSpec{id: 9001, name: checkChangesJobName},
-					testJobSpec{id: 9002, name: testJobName},
+					testJobSpec{id: 9002, name: testProductJobName},
+					testJobSpec{id: 9008, name: testDevJobName},
 					testJobSpec{id: 9003, name: lintJobName},
 					testJobSpec{id: 9004, name: extensionJobName, conclusion: `null`},
 				),
@@ -785,7 +836,7 @@ func TestVerifyParentCIAPIFailures(t *testing.T) {
 				ghRunner := &deadlineBlockingRunner{t: t, maxRemaining: limits.commandTimeout}
 
 				ev := newWithRunners(gitFake, scriptFake, ghRunner, limits)
-				dec := ev.Evaluate(t.Context(), validEvalInput(depFile))
+				dec := ev.Evaluate(t.Context(), validEvalInput(t, depFile))
 				if !ghRunner.called {
 					t.Fatalf("gh runner was not called")
 				}

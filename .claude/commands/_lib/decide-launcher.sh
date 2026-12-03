@@ -53,6 +53,8 @@ EXTRACT_PATHS=(
 	internal/planmarker
 	internal/cmdrunner
 	internal/tasknaming
+	internal/fixprroute
+	internal/strictjson
 )
 
 EXIT_CODE=2

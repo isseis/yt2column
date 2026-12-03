@@ -36,7 +36,8 @@ const (
 
 const usage = "usage: ciskip --repo OWNER/REPO --head-repo OWNER/REPO --base-repo OWNER/REPO " +
 	"--base-ref main --pr-number N --head-sha SHA --run-attempt N --dep-dirs PATH " +
-	"--wasm-dep-dirs-ok true|false --result-file PATH"
+	"--wasm-dep-dirs-ok true|false --pkg-dirs PATH --deleted-pkg-dirs PATH " +
+	"--pkg-dirs-ok true|false --result-file PATH"
 
 // writeFailureLine is the one standard-error line for an unwritable result
 // file. It names no path, because flag values are untrusted.
@@ -98,6 +99,9 @@ func parseArgs(args []string) (ciskip.Input, string, bool) {
 	flags.StringVar(&in.RunAttempt, "run-attempt", "", "workflow run attempt")
 	flags.StringVar(&in.DepDirsFile, "dep-dirs", "", "file listing the WASM dependency directories")
 	flags.StringVar(&in.WasmDepDirsOK, "wasm-dep-dirs-ok", "", "whether the dependency listing succeeded")
+	flags.StringVar(&in.PkgDirsFile, "pkg-dirs", "", "file listing the HEAD package directories testsplit wrote")
+	flags.StringVar(&in.DeletedPkgDirsFile, "deleted-pkg-dirs", "", "file listing the deleted package directories testsplit wrote")
+	flags.StringVar(&in.PkgDirsOK, "pkg-dirs-ok", "", "whether testsplit finished its classification")
 	resultFile := flags.String("result-file", "", "file the decision is written to")
 
 	if err := flags.Parse(args); err != nil {

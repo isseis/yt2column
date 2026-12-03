@@ -15,6 +15,7 @@ GOFUMPTCMD=gofumpt
 DEADCODECMD=deadcode
 
 BINARY=build/yt2column
+TESTSPLIT=build/testsplit
 MAIN_PKG=./cmd/yt2column
 
 # Common gofumpt check and error message
@@ -50,7 +51,7 @@ define format_files_from_list
 	fi
 endef
 
-.PHONY: all build clean test test-ci test-parse-norace readme-sync-check doc-guard doc-guard-ci test-integration test-integration-deepseek test-integration-claude test-integration-openai test-integration-cli lint wasm-check fmt fmt-all deadcode tidy install-mergepr install-fixprguard install-chief install-numreserve ext-preflight ext-install ext-typecheck ext-lint ext-fmt-check ext-fmt ext-test ext-build ext-build-dev ext-check coverage-compare ext-coverage-compare
+.PHONY: all build clean test test-ci test-product test-dev test-product-ci test-dev-ci test-parse-norace readme-sync-check doc-guard doc-guard-ci test-integration test-integration-deepseek test-integration-claude test-integration-openai test-integration-cli lint wasm-check fmt fmt-all deadcode tidy install-mergepr install-fixprguard install-chief install-numreserve ext-preflight ext-install ext-typecheck ext-lint ext-fmt-check ext-fmt ext-test ext-build ext-build-dev ext-check coverage-compare ext-coverage-compare icons
 
 all: build
 
@@ -95,11 +96,52 @@ test:
 	$(GOTEST) -tags test -race -v ./...
 	@$(MAKE) --no-print-directory test-parse-norace
 
-# CI variant: same tests plus a coverage profile. -count=1 keeps a rerun on the
-# same commit from reusing a cached result restored by actions/setup-go.
+# Whole-module run with the flags CI used before its test job was split, plus a
+# coverage profile (CI now calls test-product-ci and test-dev-ci). -count=1
+# keeps a rerun from reusing a cached result.
 test-ci:
 	$(GOTEST) -tags test -race -count=1 -coverprofile=coverage.out ./...
 	@$(GOCMD) tool cover -func=coverage.out | tail -1
+
+# The product side and the development side of the Go tests, each on the
+# packages `testsplit packages <side>` lists (task 0140): the local targets run
+# with make test's first go test command's flags, so they share Go's build
+# cache and test result cache, and the CI targets run with the flags of the CI
+# jobs of the same side. The list of a side is the one the CI job of that side
+# runs, so a local run covers what that job covers. make test and make test-ci
+# are unchanged and run every package.
+#
+# Usage: $(call run_side_tests,product|dev,<go test flags>)
+#
+# The recipe builds testsplit into build/ under the fixed go environment of
+# coverage-compare, so the user's go configuration cannot change that build,
+# and runs `testsplit run`, which lists the packages, stops on a failed,
+# empty, or odd list, and replaces itself with go test under the caller's
+# environment (cmd/testsplit). A build failure ends the recipe before the run.
+# No temporary directory exists, so no signal can leak one.
+define run_side_tests
+	@$(COVERAGE_COMPARE_GOENV) $(GOCMD) build -o $(TESTSPLIT) ./cmd/testsplit
+	@$(TESTSPLIT) run $(1) -- $(2)
+endef
+
+# The test-parse-norace call is a separate recipe line, as in make test: GNU
+# make runs a recipe line that holds $(MAKE) even under -n, so a line shared
+# with the build and go test would make `make -n test-product` run them.
+test-product:
+	$(call run_side_tests,product,-tags test -race -v)
+	@$(MAKE) --no-print-directory test-parse-norace
+
+test-dev:
+	$(call run_side_tests,dev,-tags test -race -v)
+
+# CI variants: -count=1 keeps a rerun on the same commit from reusing a cached
+# result restored by actions/setup-go. test-parse-norace and make build are
+# separate steps of the product job.
+test-product-ci:
+	$(call run_side_tests,product,-tags test -race -count=1)
+
+test-dev-ci:
+	$(call run_side_tests,dev,-tags test -race -count=1)
 
 # Timing checks of the copied-transcript parser and the display Markdown
 # neutralizer: runs only TestParseCopiedLargeInputs and
@@ -140,12 +182,7 @@ readme-sync-check:
 DOC_GUARD_PKGS := ./cmd/yt2column ./cmd/fixprguard ./cmd/chief ./cmd/mergepr \
                   ./cmd/numreserve ./internal/pipeline ./internal/chief \
                   ./internal/devguard ./internal/config ./internal/coveragecompare \
-                  ./internal/llm/devfake \
-                  ./internal/devscripts
-# ./internal/devscripts holds the script tests, which belong to the
-# development-side test job only. It stays here until the CI change that splits
-# the test jobs (task 0140, PR-6) removes it, so doc-guard keeps running the
-# script tests in the meantime.
+                  ./internal/llm/devfake
 
 doc-guard:
 	@out=$$( { $(GOTEST) -tags test -race -v $(DOC_GUARD_PKGS) ; } 2>&1 ); status=$$?; \
@@ -237,6 +274,60 @@ endef
 
 coverage-compare:
 	$(call coverage_compare,go)
+
+# The icon rendering tool (cmd/iconpng): `make icons CHROME=<absolute path of
+# chrome-headless-shell>` renders the extension's icon PNGs from the two
+# source SVGs and rewrites extension/icons/SHA256SUMS. Run it only after
+# changing a source SVG. It starts a headless Chrome that may still make
+# background network requests (some of its flags may be ignored by
+# chrome-headless-shell), so an agent runs it only with the user's approval.
+#
+# Contract: CHROME has no default. It may come from make's command line or
+# the environment; when it is unset or empty the recipe starts nothing and
+# fails. The value reaches the tool through exported variables, quoted by the
+# recipe's shell, and never as recipe text, so quotes and shell
+# metacharacters in it are not shell syntax. $(value ...) keeps make from
+# expanding a $ in it, so $(shell ...) in an ambient CHROME is not run.
+# CHROME itself is not exported: make would expand its $ when it builds the
+# recipe's environment.
+unexport CHROME
+icons: export ICONS_CHROME := $(value CHROME)
+icons: export ICONS_ROOT := $(value CURDIR)
+
+# The recipe builds the tool into a temporary directory under the go
+# environment of coverage-compare, runs it, and waits for it.
+#
+# Contract: the temporary directory is removed whatever the ending, and a
+# SIGINT, SIGTERM, or SIGHUP the recipe's shell receives is forwarded to the
+# tool as SIGTERM while the shell keeps waiting until the tool has exited, so
+# the tool stops Chrome and removes its own files before make returns. A
+# signal that arrives before the tool starts stops the recipe before it
+# starts. make fails exactly when the tool does. One shell, joined with backslashes,
+# since make 3.81 has no .ONESHELL.
+icons:
+	@if [ -z "$$ICONS_CHROME" ]; then \
+		printf '%s\n' 'icons: CHROME is not set; give the absolute path of chrome-headless-shell, as make icons CHROME=<path>' >&2; \
+		exit 1; \
+	fi; \
+	tmp=; pid=; signaled=; \
+	trap '[ -z "$$tmp" ] || rm -rf "$$tmp"' EXIT; \
+	trap 'signaled=1; [ -z "$$pid" ] || kill -TERM "$$pid" 2>/dev/null' INT TERM HUP; \
+	tmp=$$(mktemp -d "$${TMPDIR:-/tmp}/iconpng.XXXXXX") || { tmp=; printf '%s\n' 'icons: creating the temporary directory failed' >&2; exit 1; }; \
+	if ! $(COVERAGE_COMPARE_GOENV) $(GOCMD) build -o "$$tmp/iconpng" ./cmd/iconpng; then \
+		printf '%s\n' 'icons: building the tool failed' >&2; \
+		exit 1; \
+	fi; \
+	if [ -n "$$signaled" ]; then \
+		printf '%s\n' 'icons: interrupted before the tool started' >&2; \
+		exit 1; \
+	fi; \
+	"$$tmp/iconpng" --root "$$ICONS_ROOT" --chrome "$$ICONS_CHROME" & pid=$$!; \
+	[ -z "$$signaled" ] || kill -TERM "$$pid" 2>/dev/null; \
+	while :; do \
+		wait "$$pid"; status=$$?; \
+		kill -0 "$$pid" 2>/dev/null || break; \
+	done; \
+	exit $$status
 
 # Integration test. Runs the real yt-dlp against the network, so it is kept
 # out of `make test` by the `integration` build tag. The video defaults below

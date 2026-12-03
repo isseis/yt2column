@@ -11,7 +11,8 @@
 #
 # Checks (name them as arguments):
 #   kept        every test doc-guard ran at the merge-base, except the script
-#               tests of cmd/yt2column (scriptTests below), is a test of some
+#               tests of cmd/yt2column and of internal/devscripts, where they
+#               moved to (scriptTests below), is a test of some
 #               package of the head's DOC_GUARD_PKGS; a name several packages
 #               share has at least as many tests of that name at the head
 #   no_scripts  the head's DOC_GUARD_PKGS does not hold ./internal/devscripts,
@@ -76,7 +77,7 @@ for c in "$@"; do
 		# several packages share must keep at least as many occurrences.
 		: >"$tmp/base.kept" || exit 2
 		while read -r pkg name; do
-			if [ "$pkg" = ./cmd/yt2column ] && isScript "$name"; then continue; fi
+			if { [ "$pkg" = ./cmd/yt2column ] || [ "$pkg" = ./internal/devscripts ]; } && isScript "$name"; then continue; fi
 			printf '%s %s\n' "$pkg" "$name" >>"$tmp/base.kept" || exit 2
 		done <"$tmp/base.tests"
 		awk '

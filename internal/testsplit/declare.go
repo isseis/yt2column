@@ -40,6 +40,7 @@ func DevCommands() []string {
 		"./cmd/coveragecompare",
 		"./cmd/decide",
 		"./cmd/fixprguard",
+		"./cmd/iconpng",
 		"./cmd/mergepr",
 		"./cmd/numreserve",
 		"./cmd/testsplit",
