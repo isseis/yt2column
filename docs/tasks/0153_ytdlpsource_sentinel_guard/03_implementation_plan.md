@@ -147,11 +147,11 @@
 | AC-08 | `internal/transcript` のガードにも AC-04 が成り立つ | `test`, `static` | `internal/sentineltestutil/sentinel_test.go` のテスト（AC-04）と、`internal/transcript` のガードが `ExportedErrNames` だけで名前を得ることの確かめ（AC-07 の行） | 1-1, 1-2, 1-4 |
 | AC-09 | PR の差分が `_test.go`、`//go:build test` のファイル、`docs/` に限られる | `diff` | `_checks/test_only_change.sh`（下の一時スクリプトの記録） | 1-4, 1-5 |
 
-AC-09 の一時スクリプトの出力（`/runplan` が埋める）:
+AC-06・AC-07・AC-09 の一時スクリプトの出力（`/runplan` が埋める）:
 
 ```text
 base 6086238aded0b1d0f83c39f27bc9c31c21e96f0d
-head 9b365b53ede747109ec707797158f58e4e10ff75
+head 5afaf4208053977a175becb09f89ef33da4c0f96
 OK: changed files are _test.go files, test-only files, or docs/
 OK: the transcript guard keeps its expected names and failure message
 OK: both guards use internal/sentineltestutil and import neither go/ast nor go/parser
@@ -163,12 +163,12 @@ OK: both guards use internal/sentineltestutil and import neither go/ast nor go/p
 -   **確かめ:** 差分のファイルの種類。`internal/transcript` のガードの差分。2 つのガードの import。各確かめは、少なくとも 1 つの壊し方でスクリプトが失敗するものにする。
 -   **予定する実行:** PR を作る前に 1 回、`/runplan` が走らせる。
 -   **テスト:** コミットしない。
--   **壊しての確かめの記録:** 確かめたコミット: `9b365b53ede747109ec707797158f58e4e10ff75`（スクリプトを置いたコミット）。
-    -   差分のファイルの種類: `_test.go` でも `docs/` の下でもないファイルに一時的なコメントを足したところ、`FAIL: internal/ytdlpsource/json3.go is not a _test.go file, ...` で失敗した（終了コード 1）。
-    -   ガードの差分: 基点のガードの期待する一覧から `ErrNoSubtitles` の行を消したところ、`line 26 is deleted` を出して失敗した（終了コード 1）。
-    -   2 つのガードの import: ガードに `go/parser` の import を足したところ、`FAIL: internal/transcript/sentinel_test.go imports go/ast or go/parser` で失敗した（終了コード 1）。
-    -   どの壊し方も、確かめた後に元に戻した。
--   **実行の記録:** PR を作る前の 1 回を `9b365b53ede747109ec707797158f58e4e10ff75` に対して走らせ、3 つとも通り、終了コードは 0 だった。出力は AC-09 の行の下にある。
+-   **壊しての確かめの記録:** 確かめたスクリプトのコミット: `5afaf4208053977a175becb09f89ef33da4c0f96`。スクリプトはコミットの中の git の差分だけを読むので、スクラッチパッドに `git clone` で作った使い捨ての clone にこのコミットを取り出し、その中で壊し方ごとに一時的なコミットを作って、clone の中のサブディレクトリからスクリプトを走らせた。clone は確かめた後に削除した。どの場合も終了コードは 1 だった。
+    -   差分のファイルの種類（`ff1c3b0f2db3fdb3a0525a1ebd8494682ae32a66`）: `_test.go` でも `docs/` の下でもない `internal/ytdlpsource/json3.go` にコメントを足したところ、`FAIL: internal/ytdlpsource/json3.go is not a _test.go file, ...` で失敗した。
+    -   差分のファイルの種類（改名、`78f4a4caf622ee78d3f057883727aa53f16642b4`）: `internal/ytdlpsource/doc.go` を `doc_test.go` に改名したところ、削除として `FAIL: the diff deletes files: internal/ytdlpsource/doc.go` で失敗した。
+    -   ガードの差分（`6e439778169aeed9ea6764bec816faa5e870fc59`）: 基点のガードの期待する一覧から `ErrNoSubtitles` の行を消したところ、`line 26 is deleted` を出して `FAIL` した。
+    -   2 つのガードの import（`eb0ad912ca89320ff3b67b45f7e99d9b45ac4e60`）: ガードに別名付きの `ast "go/ast"` の import を足したところ、`FAIL: internal/transcript/sentinel_test.go imports go/ast or go/parser` で失敗した。
+-   **実行の記録:** PR を作る前の 1 回を、作業ツリーで `5afaf4208053977a175becb09f89ef33da4c0f96` に対して走らせ、3 つとも通り、終了コードは 0 だった。出力は上の AC-06・AC-07・AC-09 の行の下にある。
 
 ## 8. 完了基準 (Success Criteria)
 
