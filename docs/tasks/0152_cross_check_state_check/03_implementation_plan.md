@@ -70,6 +70,7 @@
 
 1.  **ツールの PR の分け方（人に尋ねて決めた）:** 1.2 の表のとおり分ける。
     -   **理由:** 設計書の PR-1 は、関数の移動・`fixprguard` の振る舞いの変更・新しいサブコマンドを 1 つの PR に含み、レビューの量が多い。振る舞いを変えない移動を先に入れると、PR-2 の差分は振る舞いの変化だけになる。どの分け方でも、ツールと手順を別の PR にする規則（Rule 4）は保たれる。
+    -   **要件書との関係:** 要件書 4.4 節の「PR の順序」は、`fixprguard` の変更を状態チェックのサブコマンドと同じ先の PR で行うとする。この分け方は、その先の PR を PR-1〜PR-3 の 3 つにする点で、要件書の文と異なる。4.4 節の目的（ツールを手順より先に `main` に入れること）は変わらない。PR-2 から PR-4 までの間も、手順はシェル版のブロックを使い続け、Rule 4 は保たれる。本書の承認で、この違いを承認する。
     -   **ADR:** なし。PR の分け方はこのタスクの中で閉じる。
 2.  **`CLAUDE.md` の「Declare, don't infer」の例外の書き分け（人に尋ねて決めた）:** `internal/gitstate` が内容で選ぶこと（監視の一覧の当てはめ、無視されたファイルの一覧の形、設定の一覧の項目の名前、`.git` と `commondir` のファイルの形）は、新しい例外として PR-1 で書く。`worktree-state` が読む git の出力（`ls-files -v` の印、無視されたファイルの一覧の末尾の `/`、`symbolic-ref` の ref の名前）と、たどるときに名前で選ぶこと（`.git`、`.claude/worktrees/`）は、既存の決定のツールの例外の範囲に PR-3 で足す。
     -   **理由:** 共有のパッケージは `fixprguard` も使うので、決定のツールの例外の中に書くと範囲を誤って示す。今の `fixprguard` の監視の一覧の当てはめを対象にする例外もないので、移すときに書く。
@@ -141,9 +142,9 @@
 
 **レビュー観点**: 移した関数の振る舞いと fixprguard のエラーの文が変わっていないこと / 共有のパッケージが標準ライブラリだけに依存すること / テストの削除のカバレッジの比較の結果 / CLAUDE.md の新しい例外の範囲と境界
 
-**実装モデル要件**: standard+high-review
+**実装モデル要件**: high
 
-**判定理由**: fixprguard の読み取りとエラーの経路を別のパッケージに移すステップ（1-2）は、ほかのステップから切り離せる危険の高いステップである。振る舞いを変えない移動で、期待を変えない既存のテストと 1-2 で足す同値のテストで押さえるので、セキュリティの関門の振る舞いの変更ではない。ただし、上位のモデルより軽いモデルでは、移す途中でエラーの文や `"."` の最上位の扱いが変わり、ガードが黙って緩むおそれがある
+**判定理由**: セキュリティの関門である fixprguard の読み取りとエラーの経路をすべて別のパッケージに付け替えるステップ（1-2）で、上位のモデルより軽いモデルでは、移す途中でエラーの文や `"."` の最上位の扱いが変わり、ガードが黙って緩むおそれがある
 
 **自動送信**: auto
 
@@ -217,7 +218,7 @@
   - 設計書 7.2 の表の各行と、7.3 のシェル版のケースを書く。`repoFixture` を使い、`Invocation` を組み立てて `runWithErr` を呼ぶ。runner・期限・パートの処理を差し込むテスト（AC-20〜AC-22・設計書の決定 10）は、内部の設定の値を受け取る内部の入口を呼ぶ。`repoFixture` の git はシステムの設定を読まないので、どのアサーションも同じテストの中の前後の比較にし、システムの設定の値に頼らない。
   - AC-03 は、要件書の表の各行を表駆動で確かめる。各行で、表のパートだけが変わること（`index`・`status`・`head` の行を除く）を、11 のパートのハッシュの集まりで確かめる。
   - AC-16・AC-17・AC-18 は、設計書 7.2 のとおり、キャッシュされたツリーを無効にしたインデックスで確かめる。次の壊し方で、それぞれのテストが失敗することを確かめる: `write-tree` の `-c core.hooksPath` を外す（AC-16）、`cmdrunner` の選択肢の `core.fsmonitor=false` を外す（AC-17）、コピーを使わずにインデックスに直接 `write-tree` を走らせる（AC-18）、`gitEnv` の環境で git を走らせる（AC-14）。
-  - AC-19 は、まず、同じリポジトリで 2 つの守り（`GIT_NO_LAZY_FETCH=1` と空の `GIT_ALLOW_PROTOCOL`）を外した git が、足りないオブジェクトを取りに行く（オブジェクトの数が増える）ことを確かめてから、`worktree-state` が取りに行かないことを確かめる。2 つの守りの両方を外すとテストが失敗することを確かめ、片方だけでは失敗しないこと（守りが二重であること）を commit メッセージに書く。
+  - AC-19 は、まず、リポジトリの別のコピーで、2 つの守り（`GIT_NO_LAZY_FETCH=1` と空の `GIT_ALLOW_PROTOCOL`）を外した git が、足りないオブジェクトを取りに行く（オブジェクトの数が増える）ことを確かめる。同じリポジトリで先に取りに行くと、`worktree-state` が取りに行くものがなくなるからである。そのうえで、`worktree-state` が取りに行かないことを、2 つの守りの両方がある場合と、内部の設定の値で片方だけを残した場合のそれぞれで確かめる。`GIT_NO_LAZY_FETCH` は git 2.44 からしか効かないので（設計書の決定 4）、空の `GIT_ALLOW_PROTOCOL` だけが残る場合のテストは、それを外すと失敗する。2 つの守りのそれぞれを外すと、対応するテストが失敗することを確かめる。
   - AC-20・AC-21 の受け付けない形の出力は、内部の設定の値で渡す runner で差し込む。AC-22 は、小さくした期限で確かめる。設計書の決定 10 の、返らない読み込みを待つのをあきらめる経路は、パートの処理を内部の設定の値で止めて、期限と猶予の中で失敗し、そのパートの名前を出し、標準出力に何も出さないことで確かめる。
   - 失敗のテスト（AC-09・AC-20〜AC-22・設計書の決定 10）でも、成功のテスト（AC-18）と同じく、`TMPDIR` に一時ディレクトリが残らないことを確かめる。
   - 権限のないケース（AC-09、AC-20 の読めないディレクトリ）は、root で走るときは失敗させる（2-1 と同じ扱いの補助を `test_helpers.go` に置く）。
@@ -283,7 +284,8 @@ PR-3 が `main` に入った後に、シェル版のテストを消し、手順�
   - 設計書 3.5.3 の表のとおり直す。`pr-review-escalation.md` の基準 4 の関門の一覧に、`decide` の `worktree-state` と `internal/gitstate` を足す（設計書の決定 12）。`harness-antigravity.md` には、4-1 で記録した方法を書く。`package_reference.md` の `internal/devscripts` の行から、消したテストを外す。
   - 次の文書を読み、ブロックを前提にする語句（「block」「script text」「`bash <script>`」など）があれば直す: `.claude/commands/runplan.md`・`crosscheck.md`・`weakreview.md`・`_lib/local-cli-review.md`。
 - [ ] **ステップ 4-6: 差分を記録する**
-  - 7.2 の差分の記録の枠に、`/runplan` が決まったコマンドの出力を記録する。
+  - PR-4 の基準のコミットで、1.3 の手順の文書の調べ（`.claude/commands` の bash のブロックと、`rg -n -i 'state check|state-check' .claude/commands`）をやり直し、状態をとる bash のブロックが `cross-check-review.md` のほかにないことを確かめる。ほかの文書にあれば、4-5 で直し、差分の記録の比べるパスに足す。
+  - 7.2 の差分の記録の枠に、`/runplan` が決まったコマンドの出力と、上の調べの出力を記録する。
 
 ### PR-4 作成ポイント: state check callers move to decide worktree-state
 
@@ -319,7 +321,7 @@ PR-3 が `main` に入った後に、シェル版のテストを消し、手順�
 
 | PR | 対象ステップ | 主な変更内容 | 実装モデル要件 | 自動送信 |
 |---|---|---|---|---|
-| PR-1 | 1-1 / 1-2 / 1-3 / 1-4 | `internal/gitstate` を作り、`fixprguard` の関数とテストを振る舞いを変えずに移す | standard+high-review | auto |
+| PR-1 | 1-1 / 1-2 / 1-3 / 1-4 | `internal/gitstate` を作り、`fixprguard` の関数とテストを振る舞いを変えずに移す | high | auto |
 | PR-2 | 2-1 / 2-2 / 2-3 | エントリの記録を F-001 に合わせ、`info` を 5 つのファイルにし、基準値を `v4` にする | high | auto |
 | PR-3 | 3-1 / 3-2 / 3-3 / 3-4 / 3-5 / 3-6 / 3-7 | `decide worktree-state`、起動スクリプト、規約の文書、時間の測定 | high | auto |
 | PR-4 | 4-1 / 4-2 / 4-3 / 4-4 / 4-5 / 4-6 | シェル版のテストの削除、手順の文書の書き換え | high | hold |
@@ -376,7 +378,7 @@ PR-3 が `main` に入った後に、シェル版のテストを消し、手順�
 | `Dirs.Path` が git の `--git-path` とずれる | 通常のリポジトリと linked worktree で git の答えと照合するテスト（ステップ 2-1）。状態チェックは実行のたびに git の答えと照合する（設計書 3.2.4） |
 | 状態チェックの git が hook や filesystem monitor を起動する | AC-16・AC-17 のテストを、キャッシュされたツリーを無効にしたインデックスで行う（ステップ 3-4） |
 | 返らない読み込みで状態チェックが止まらない | 設計書の決定 9・10 の期限と goroutine の待ち。AC-22 と決定 10 のテスト |
-| `fixprguard` の新しい `info` のファイルに FIFO が置かれ、後の git が `gitTimeout`（2 分）まで待つ | 設計書 3.3 のとおり受け入れる。待った git は失敗として止まる |
+| `fixprguard` の新しい `info` のファイルに FIFO が置かれ、後の git が時間の上限まで待つ（`gitTimeout` の 2 分。`finish` の `git commit` は `commitTimeout` の 30 分） | 設計書 3.3 のとおり受け入れる。待った git は失敗として止まる |
 | ビルドの時間が見込みより長い | ステップ 3-7 で測る。桁が変わるなら、PR-3 の中で人と扱いを決める |
 | Antigravity で 10 分の上限をかける方法がない | ステップ 4-1 で止まり、人と決め直す |
 | `fixprguard` の入れ直しを忘れる | 古い `fixprguard` は `v3` のまま矛盾なく動く。入れ直しの案内をガイドと PR-2 の説明に書く |
@@ -419,7 +421,7 @@ PR-3 が `main` に入った後に、シェル版のテストを消し、手順�
 | AC-27 | test | `internal/gitstate/*_test.go`（hooks とディレクトリの記録） | PR-2 |
 | AC-28 | test・static | test: 共有のパッケージの `InfoDigest`・`HooksDigest`・`IsWatched`・`WriteEntry` を壊すと、`fixprguard` のテスト（ステップ 2-2）と `worktree_state_test.go`（ステップ 3-4）が失敗することの記録（commit メッセージ）。`ignored` の記録が変わらないことは、`internal/fixprguard/ignored_test.go::TestTargetEntries` が期待を変えずに通ること。static: `make deadcode`（使われない同じ関数が `fixprguard` に残らないこと） | PR-2・PR-3 |
 | AC-29 | test・manual | test: `internal/fixprguard/*_test.go`（`v3` の拒否、`info` の 5 つのファイル、権限のビット、ループした symlink と途中がディレクトリでないパス、エラーの包み直し、`config` の記録の値。ステップ 1-2・2-2）と、期待を変えない既存のテスト。manual（補足）: 期待を変えたテストとその理由の一覧を、PR-2 のレビューで読む | PR-1・PR-2 |
-| AC-30 | diff | 7.2 の差分の記録（`cross-check-review.md` の差分と、PR-4 の変更のファイルの一覧）。1.3 のとおり、状態をとる bash のブロックは `cross-check-review.md` の 1 つだけである | PR-4 |
+| AC-30 | diff | 7.2 の差分の記録（`cross-check-review.md` の差分と、PR-4 の変更のファイルの一覧）。状態をとる bash のブロックが `cross-check-review.md` の 1 つだけであることは、ステップ 4-6 で PR-4 の基準のコミットについて調べ直して記録する | PR-4 |
 | AC-31 | test・manual | test: `internal/decide/worktree_state_test.go`（設計書 7.3 の各行。PR-3）。manual: PR-3・PR-4 の説明の対応表を読む | PR-3・PR-4 |
 | AC-32 | static・manual | static: `internal/devguard/review_records_test.go::TestDecideToolCallForm`。manual: `_lib/decide-tool.md` の「The state check call」の文を読む | PR-4 |
 | AC-33 | manual | 手順の文書の止まり方の記述を、PR-4 のレビューで読む（手順の文書の自然言語の内容だけを定める AC） | PR-4 |
