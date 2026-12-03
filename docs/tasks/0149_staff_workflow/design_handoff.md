@@ -56,7 +56,7 @@
 
 **懸念:** AC-06 は、staff のセッションのモデルが送り先の表の staff の行と合わないときに、推奨を示すと定める。Claude Code のセッションが自分のモデルを知る方法（システムプロンプトのモデルの ID）と、表の値（`/model` の引数）との照合の仕方を決める。
 **理由:** 低コストのモデルを想定した staff が、上位モデルで動き続けて費用がかかることを、人が気づけるようにするためである。
-**案:** `_context.md` の「Harness model mapping」の確かめの形（モデルの ID の先頭の一致）にそろえる。止めずに示す（ADR-0042 の決定 1 と同じ扱い）。
+**案:** `_context.md` の「Harness model mapping」の確かめの形（モデルの ID の先頭の一致）にそろえる。止めずに示す（ADR-0042 の決定 1 と同じ扱い）。照合は、Claude のモデルの ID の形（`claude-` で始まるなど）に決め打ちしない。staff は、Claude Code のまま接続先を Anthropic 互換の API に替えて、ほかのサービスのモデル（DeepSeek-V4.1-Flash など）で動かす選択肢を残す。その場合もモデルの ID を照合できる形にする。DeepSeek の Anthropic 互換の API で V4.1 Flash を使えるかは、設計のときに確かめる（確かめられなければ、選択肢として残せることだけを記録する）。
 **関連:** AC-06
 
 ## H-09: 待ち受けの時間の上限の値
@@ -77,7 +77,7 @@
 
 **懸念:** 送り先の表の Claude Code の行のモデルは `opus` か `sonnet` に限られ、ほかの値の表を chief は読めない（`.claude/commands/_context.md:191-196`）。staff の行（最初は `haiku` を想定）を足すには、chief の表の読み方と、行の数の決まり（今は 7 行。0143 が `/fixpr` の行を足す）を変える必要がある。表の変更が先に `main` に入ると、入れ直す前の chief は何も送らない。
 **理由:** AC-06a（staff の行を足しても chief が表を読め、ほかの行の送り先が変わらない）を満たすためである。
-**案:** 表の変更と chief の読み方の変更を同じ PR に入れ、chief のプロトコル番号を上げて、入れ直しを促す。`_context.md` の表の説明（「each of the seven rows above must stay」）も直す。
+**案:** 表の変更と chief の読み方の変更を同じ PR に入れ、chief のプロトコル番号を上げて、入れ直しを促す。staff の行のモデルの値は、Claude のモデルの名前（`haiku` など）に限らない文法にする。後で staff のモデルを Anthropic 互換の API のほかのサービスのモデルに替えるときに、chief の表の読み方を変えずに済ませるためである（H-08）。`_context.md` の表の説明（「each of the seven rows above must stay」）も直す。
 **関連:** AC-06、AC-06a、4.4 節
 
 ## H-12: staff 自身の pane の見分け方
