@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/isseis/yt2column/internal/chief/paneinput"
+	"github.com/isseis/yt2column/internal/fixprroute"
 )
 
 // errRouting reports a routing table the tool cannot read. While it cannot be
@@ -25,13 +26,34 @@ const (
 
 // routingRows names each route key's row in the table.
 var routingRows = map[string]paneinput.RouteKey{
-	"task-documents":               paneinput.RouteTaskDocuments,
-	"runplan-high":                 paneinput.RouteRunplanHigh,
-	"runplan-standard+high-review": paneinput.RouteRunplanStandardReview,
-	"runplan-low":                  paneinput.RouteRunplanLow,
-	"runplan-takeover":             paneinput.RouteRunplanTakeover,
-	"runpr":                        paneinput.RouteRunpr,
-	"mergemain":                    paneinput.RouteMergemain,
+	"task-documents":                       paneinput.RouteTaskDocuments,
+	"runplan-high":                         paneinput.RouteRunplanHigh,
+	"runplan-standard+high-review":         paneinput.RouteRunplanStandardReview,
+	"runplan-low":                          paneinput.RouteRunplanLow,
+	"runplan-takeover":                     paneinput.RouteRunplanTakeover,
+	"runpr":                                paneinput.RouteRunpr,
+	"mergemain":                            paneinput.RouteMergemain,
+	fixprroute.ClassDocuments.RoutingRow(): paneinput.RouteFixprDocuments,
+	fixprroute.ClassHigh.RoutingRow():      paneinput.RouteFixprHigh,
+	fixprroute.ClassStandardHighReview.RoutingRow(): paneinput.RouteFixprStandardReview,
+	fixprroute.ClassLow.RoutingRow():                paneinput.RouteFixprLow,
+	fixprroute.ClassOther.RoutingRow():              paneinput.RouteFixprOther,
+}
+
+// fixprRoute maps a routing class to the route key of its /fixpr row. A
+// class with no row (ClassUnknown, or a value outside the range) has no key.
+// This is the one place that turns a class into a key.
+func fixprRoute(c fixprroute.Class) (paneinput.RouteKey, bool) {
+	key, ok := routingRows[c.RoutingRow()]
+	if !ok || c.RoutingRow() == "" {
+		return paneinput.RouteUnknown, false
+	}
+	switch key {
+	case paneinput.RouteFixprDocuments, paneinput.RouteFixprHigh, paneinput.RouteFixprStandardReview, paneinput.RouteFixprLow, paneinput.RouteFixprOther:
+		return key, true
+	default:
+		return paneinput.RouteUnknown, false
+	}
 }
 
 // Routing is the parsed routing table: one route for each route key.
@@ -163,6 +185,20 @@ func codeSpan(cell string) (string, bool) {
 // commands go.
 func ReadRouting(ctx context.Context, cmds Commands, worktree string) (Routing, error) {
 	out, err := cmds.git(ctx, worktree, "show", originMain+":"+contextPath)
+	if err != nil {
+		return Routing{}, err
+	}
+	return ParseRouting(out)
+}
+
+// ReadRoutingAt reads the routing table from _context.md of commit in
+// worktree, so a /fixpr decision reads the table of the same origin/main
+// commit its class was decided against, not a ref that may move in between.
+func ReadRoutingAt(ctx context.Context, cmds Commands, worktree string, commit fixprroute.CommitID) (Routing, error) {
+	if commit.IsZero() {
+		return Routing{}, fmt.Errorf("%w: no commit", errRouting)
+	}
+	out, err := cmds.git(ctx, worktree, "show", commit.String()+":"+contextPath)
 	if err != nil {
 		return Routing{}, err
 	}

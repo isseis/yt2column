@@ -362,6 +362,22 @@ type recorder struct {
 	// writes are the writes the test allows, each for one exact command
 	// line (see writeAllowance). A write no entry matches fails the test.
 	writes []writeAllowance
+	// realGit are the directories whose git reads that no reply answers run
+	// the real git there, with the environment env: a test that decides a
+	// class against a real repository (passGit).
+	realGit map[string][]string
+}
+
+// passGit makes the git reads in dir that no reply answers run the real git
+// in dir with env. Only a read-only command passes (the recorder fails the
+// test on any other), and a reply set for a command line wins over it.
+func (r *recorder) passGit(dir string, env []string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.realGit == nil {
+		r.realGit = map[string][]string{}
+	}
+	r.realGit[dir] = env
 }
 
 // writeAllowance allows one write: the command, its working directory, and
@@ -602,6 +618,14 @@ func (rr recordingRunner) Run(ctx context.Context, name string, args ...string) 
 		rep, ok = dyn(), true
 	}
 	if !ok {
+		r.mu.Lock()
+		env, pass := r.realGit[call.dir]
+		r.mu.Unlock()
+		if pass && call.name == gitProgram && isReadOnly(call) {
+			opts := rr.opts
+			opts.Env = env
+			return cmdrunner.NewOS(opts).Run(ctx, filepath.Join(testToolsDir, gitProgram), args...)
+		}
 		r.t.Errorf("no reply for %q", call.line())
 		return nil, errNoReply
 	}

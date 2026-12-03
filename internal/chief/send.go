@@ -273,6 +273,14 @@ type sendContext struct {
 	// zero for every other send.
 	mergemainPR   int
 	mergemainHead CommitID
+	// fixpr is the basis of a /fixpr send; it must be set when sending
+	// CommandFixpr and nil for every other send.
+	fixpr *FixprSendRecord
+	// fixprSession is the agent session of the Claude Code pane the /fixpr
+	// proposal was built for; when set, the check before the first input
+	// asks that the pane still has it, so a conversation started since is
+	// not cleared unwarned. Set only with fixpr.
+	fixprSession string
 	// beforeBegin, when set, runs once the check before the first input
 	// passed and before the send record is written; an error sends nothing
 	// and is reported with the reason returned. The automatic send checks
@@ -434,6 +442,7 @@ func (s sendContext) sendCommand(ctx context.Context, cmd paneinput.Command, rou
 		}
 		steps = []step{{StepClear, paneinput.ClearSession()}, {StepModel, switchModel}, {StepCommand, typeCmd}}
 		first.transcript = true
+		first.session = s.fixprSession
 	case paneinput.AgentOpenCode:
 		steps = []step{{StepNew, paneinput.NewSession()}, {StepCommand, typeCmd}}
 		first.model = route.OpenCodeModel()
@@ -444,7 +453,8 @@ func (s sendContext) sendCommand(ctx context.Context, cmd paneinput.Command, rou
 }
 
 // buildSendRecord assembles the start record for a command or reset send,
-// attaching PR and Head when sending /mergemain.
+// attaching PR and Head when sending /mergemain and the basis when sending
+// /fixpr.
 func (s sendContext) buildSendRecord(res ActionResult, steps []step, cmd *paneinput.Command) (SendRecord, error) {
 	var prompts []string
 	for _, st := range steps {
@@ -468,6 +478,13 @@ func (s sendContext) buildSendRecord(res ActionResult, steps []step, cmd *panein
 			return SendRecord{}, fmt.Errorf("%w: the /mergemain send lacks the PR number or head commit", errRecord)
 		}
 		rec.PR, rec.Head = s.mergemainPR, s.mergemainHead
+	}
+	if kind == paneinput.CommandFixpr {
+		if s.fixpr == nil || strconv.Itoa(s.fixpr.PR) != arg {
+			return SendRecord{}, fmt.Errorf("%w: the /fixpr send lacks its basis or names another PR", errRecord)
+		}
+		basis := *s.fixpr
+		rec.Fixpr = &basis
 	}
 	return rec, nil
 }

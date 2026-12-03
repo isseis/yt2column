@@ -4,6 +4,7 @@ package paneinput_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/isseis/yt2column/internal/chief/paneinput"
@@ -104,6 +105,12 @@ func TestCommandText(t *testing.T) {
 		"takeover":  {func() (paneinput.Command, error) { return paneinput.NewRunplan(task, paneinput.RouteRunplanTakeover) }, "/runplan 0088", paneinput.RouteRunplanTakeover, paneinput.CommandRunplan, "0088"},
 		"runpr":     {func() (paneinput.Command, error) { return paneinput.NewRunpr(mustPR(t, "870")) }, "/runpr 870", paneinput.RouteRunpr, paneinput.CommandRunpr, "870"},
 		"mergemain": {func() (paneinput.Command, error) { return paneinput.NewMergemain(mustPR(t, "1019")) }, "/mergemain 1019", paneinput.RouteMergemain, paneinput.CommandMergemain, "1019"},
+		"fixpr documents": {func() (paneinput.Command, error) {
+			return paneinput.NewFixpr(mustPR(t, "1230"), paneinput.RouteFixprDocuments)
+		}, "/fixpr 1230", paneinput.RouteFixprDocuments, paneinput.CommandFixpr, "1230"},
+		"fixpr low": {func() (paneinput.Command, error) {
+			return paneinput.NewFixpr(mustPR(t, "1230"), paneinput.RouteFixprLow)
+		}, "/fixpr 1230", paneinput.RouteFixprLow, paneinput.CommandFixpr, "1230"},
 	}
 	for name, tc := range build {
 		t.Run(name, func(t *testing.T) {
@@ -185,6 +192,26 @@ func TestConstructorsRejectInvalid(t *testing.T) {
 		"runplan on out of range": func() error { _, err := paneinput.NewRunplan(task, paneinput.RouteKey(99)); return err },
 		"runpr without PR":        func() error { _, err := paneinput.NewRunpr(fixprguard.PRNumber{}); return err },
 		"mergemain without PR":    func() error { _, err := paneinput.NewMergemain(fixprguard.PRNumber{}); return err },
+		"fixpr without PR": func() error {
+			_, err := paneinput.NewFixpr(fixprguard.PRNumber{}, paneinput.RouteFixprHigh)
+			return err
+		},
+		"fixpr on runplan route": func() error {
+			_, err := paneinput.NewFixpr(mustPR(t, "5"), paneinput.RouteRunplanHigh)
+			return err
+		},
+		"fixpr on mergemain route": func() error {
+			_, err := paneinput.NewFixpr(mustPR(t, "5"), paneinput.RouteMergemain)
+			return err
+		},
+		"fixpr on zero route": func() error {
+			_, err := paneinput.NewFixpr(mustPR(t, "5"), paneinput.RouteUnknown)
+			return err
+		},
+		"fixpr on out of range": func() error {
+			_, err := paneinput.NewFixpr(mustPR(t, "5"), paneinput.RouteKey(99))
+			return err
+		},
 		"Claude route zero model": func() error { _, err := paneinput.NewClaudeRoute(paneinput.ClaudeModelUnknown); return err },
 		"Claude route out of range": func() error {
 			_, err := paneinput.NewClaudeRoute(paneinput.ClaudeModel(7))
@@ -316,5 +343,19 @@ func TestRelayKeysFromNumbersOnly(t *testing.T) {
 	}
 	if _, err := (paneinput.RelayKey{}).Key(); !errors.Is(err, paneinput.ErrInvalid) {
 		t.Errorf("zero RelayKey Key error = %v, want ErrInvalid", err)
+	}
+}
+
+// TestRouteKeysAreTheTwelveRows checks the list of route keys the routing
+// table must have a row for: the seven task rows and the five /fixpr rows.
+func TestRouteKeysAreTheTwelveRows(t *testing.T) {
+	want := []paneinput.RouteKey{
+		paneinput.RouteTaskDocuments, paneinput.RouteRunplanHigh, paneinput.RouteRunplanStandardReview,
+		paneinput.RouteRunplanLow, paneinput.RouteRunplanTakeover, paneinput.RouteRunpr, paneinput.RouteMergemain,
+		paneinput.RouteFixprDocuments, paneinput.RouteFixprHigh, paneinput.RouteFixprStandardReview,
+		paneinput.RouteFixprLow, paneinput.RouteFixprOther,
+	}
+	if got := paneinput.RouteKeys(); !slices.Equal(got, want) {
+		t.Errorf("RouteKeys() = %v, want %v", got, want)
 	}
 }

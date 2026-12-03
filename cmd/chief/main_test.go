@@ -372,6 +372,9 @@ func TestRunUsageErrors(t *testing.T) {
 		{"send", "--command", "mkarch", "--protocol", protocol},
 		{"send", "--workspace", "/w", "--command", "runpr", "--pr", "4", "--item", strings.Repeat("c", 32), "--protocol", protocol},
 		{"send", "--workspace", "/w", "--command", "weakreview", "--protocol", protocol},
+		{"send", "--workspace", "/w", "--command", "fixpr", "--protocol", protocol},
+		{"send", "--workspace", "/w", "--command", "fixpr", "--pr", "4", "--item", strings.Repeat("c", 32), "--protocol", protocol},
+		{"send", "--workspace", "/w", "--command", "fixpr", "--issue", "4", "--item", strings.Repeat("c", 32), "--protocol", protocol},
 		{"detail", "--protocol", protocol},
 		{"detail", "--workspace", "/w", "--command", "runpr", "--protocol", protocol},
 		{"release", "--protocol", protocol},
@@ -535,6 +538,7 @@ func TestRunWorkspaceSubcommands(t *testing.T) {
 		check func(map[string]any) bool
 	}{
 		{[]string{"send", "--workspace", "/nowhere", "--command", "mkarch", "--item", strings.Repeat("c", 32), "--protocol", protocol}, noWorkspace},
+		{[]string{"send", "--workspace", "/nowhere", "--command", "fixpr", "--item", strings.Repeat("c", 32), "--protocol", protocol}, noWorkspace},
 		{[]string{"relay", "--workspace", "/nowhere", "--check", testCheck, "--answer", "1=1", "--protocol", protocol}, noWorkspace},
 		{[]string{"reset", "--workspace", "/nowhere", "--check", testCheck, "--protocol", protocol}, noWorkspace},
 		{[]string{"detail", "--workspace", "/nowhere", "--protocol", protocol}, func(out map[string]any) bool {

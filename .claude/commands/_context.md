@@ -76,7 +76,11 @@ PR boundary markers embedded in the implementation plan use these labels:
      decides whether the high-model review runs), by `runpr.md` (the merge
      question of step 4 and the `/clear` guidance of step 5), and by the
      `chief` tool (`internal/chief/task.go`, which chooses the `/runplan` row
-     of "Command routing" below from it).
+     of "Command routing" below from it), and, for the `/fixpr` row of the
+     same table, by `internal/fixprroute` (read by the `fixpr-route`
+     subcommand of the decision tool for `fixpr.md`'s guidance and by
+     `chief` for `/fixpr`'s class; it reads the value of the PR marker that
+     `origin/main`'s plan binds the PR to, as part 3 says).
   2. **Where the value is.** In a plan with PR markers, the PR marker's
      section: from its `### PR-N 作成ポイント` heading to the next heading of
      any level. In a plan without PR markers (a single-phase plan), the
@@ -118,7 +122,13 @@ PR boundary markers embedded in the implementation plan use these labels:
 
   5. **What a reading recommends.** This table names, for each reading,
      the row of "Command routing" below whose agent and model a Claude Code or
-     OpenCode `/runplan` session starts with. `runplan.md` and `runpr.md` take
+     OpenCode `/runplan` session starts with, and the row of the `/fixpr` of
+     a plan PR of that reading. The owner of the `/fixpr` mapping is
+     `fixprroute.Class.RoutingRow` (`internal/fixprroute`); the table below
+     describes it. The row of a documents PR (`fixpr-documents`) and of any
+     other PR that is not a plan PR with a bound value (`fixpr-other`) are
+     not a reading, so only `fixpr-other` for an unreadable value or no value
+     appears here. `runplan.md` and `runpr.md` take
      the agent and model from that row, by naming it rather than repeating its
      values; `chief` maps each reading to the same row in its code
      (`internal/chief`) and reads the row's values from the table. The
@@ -136,13 +146,13 @@ PR boundary markers embedded in the implementation plan use these labels:
      high-model review column is decided in detail by entry 1 of
      `_lib/high-review.md`.
 
-     | Reading | Command routing row | High-model review |
-     |---|---|---|
-     | `high` | `runplan-high` | decided by entry 1: runs when a commit is not covered by a self-verifying `high` implementation record or a valid done record (Antigravity records cannot satisfy `all-high`) |
-     | `standard+high-review` | `runplan-standard+high-review` | decided by entry 1, as for `high` |
-     | `low` | `runplan-low` | does not run |
-     | unreadable value | none (show the text and that it is unreadable) | treated as for `standard+high-review` |
-     | no value | none (show that there is no value) | does not run |
+     | Reading | `/runplan` row | `/fixpr` row | High-model review |
+     |---|---|---|---|
+     | `high` | `runplan-high` | `fixpr-high` | decided by entry 1: runs when a commit is not covered by a self-verifying `high` implementation record or a valid done record (Antigravity records cannot satisfy `all-high`) |
+     | `standard+high-review` | `runplan-standard+high-review` | `fixpr-standard+high-review` | decided by entry 1, as for `high` |
+     | `low` | `runplan-low` | `fixpr-low` | does not run |
+     | unreadable value | none (show the text and that it is unreadable) | `fixpr-other` | treated as for `standard+high-review` |
+     | no value | none (show that there is no value) | `fixpr-other` | does not run |
 
 - Auto-send field (`**自動送信**`): whether the `chief` tool may send the
   `/runplan` that creates the PR by itself, after the previous PR's merge.
@@ -162,8 +172,8 @@ PR boundary markers embedded in the implementation plan use these labels:
 ### Command routing
 
 The agent and model each task command is sent to, or a session for it is
-started with. This table is the only place that holds them: `runplan.md` and
-`runpr.md` show them from here, and the `chief` tool
+started with. This table is the only place that holds them: `runplan.md`,
+`runpr.md`, and `fixpr.md` show them from here, and the `chief` tool
 (`internal/chief/routing.go`) reads this table from `origin/main`'s copy of
 this file to choose the pane and the model it sends a command to. To move a
 command to another agent or model, edit its row here; nothing else changes.
@@ -180,9 +190,18 @@ the decision tool reads as old values.
 | `runplan-takeover` | `/runplan` handed back to open the PR after an OpenCode run stopped before it | Claude Code | `sonnet` |
 | `runpr` | `/runpr` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` |
 | `mergemain` | `/mergemain` | Claude Code | `opus` |
+| `fixpr-documents` | `/fixpr` for a documents PR | Claude Code | `opus` |
+| `fixpr-high` | `/fixpr` for a plan PR of the requirement `high` | Claude Code | `opus` |
+| `fixpr-standard+high-review` | `/fixpr` for a plan PR of the requirement `standard+high-review` | Claude Code | `opus` |
+| `fixpr-low` | `/fixpr` for a plan PR of the requirement `low` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` |
+| `fixpr-other` | `/fixpr` for any other PR | Claude Code | `opus` |
 
 - **Row** is the name the other tables and `chief` use for the row; `chief`
-  reads every row, so each of the seven rows above must stay, once.
+  reads every row, so each of the twelve rows above must stay, once. The
+  definition of the classes the five `fixpr-` rows name is not copied here:
+  it lives in `internal/fixprroute` and in the architecture document of the
+  task that added them, and `fixprroute.Class.RoutingRow` is the only place
+  that maps a class to a row.
 - **The `mergemain` row's agent is Claude Code only.** Before `chief` sends
   `/mergemain`, it is to check the human's input after the last task command
   and keep the pane's report, both read from Claude Code's transcript. This
@@ -202,8 +221,10 @@ the decision tool reads as old values.
 The concrete model, launch mechanism, and model-ID verification pattern for
 each harness and role. This table is the single source of truth read by
 the `high-review` and `review-records` subcommands of the decision tool
-(`_lib/decide-tool.md`, from `origin/main`'s copy of this file) and by the
-harness adapters. It sits in its
+(`_lib/decide-tool.md`, from `origin/main`'s copy of this file), by the
+harness adapters, and by the guidance of `fixpr.md` Phase 1 (which matches the
+session's model against the `high` and `standard` rows, and reads the
+Antigravity `low` and `high` rows to show the recommended model). It sits in its
 own section outside "PR marker conventions" and "Command routing", with
 `Harness` as its first column header, so `ParseOldValues`, `ParseRouting`, and
 `contextRow` do not scan it.
@@ -333,7 +354,10 @@ in its single-PR record). Its task ID is the number of the task directory that
 holds that plan. It is the task's **final PR** when no `### PR-N 作成ポイント`
 marker after that line is unchecked. `runpr.md` step 2, `mergepr.md` step 2,
 and `fixpr.md` Phase 1 (through `_lib/simple-process.md`, "Identifying the PR
-kind") use this definition.
+kind") use this definition. The routing class of `fixpr.md`'s guidance and of
+`chief`'s `/fixpr` (`internal/fixprroute`) reads the same lines but judges
+them against `origin/main`'s plan, and only in the tree of the worktree's
+`HEAD` when it equals the PR's head.
 
 - **Tree.** `runpr.md` reads its checkout of the PR's head branch, which its
   step 1 brought up to date (for a PR its step 1 finds merged, whose head
