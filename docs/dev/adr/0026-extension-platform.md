@@ -37,7 +37,7 @@
 
 -   **選んだもの：** 開発用のビルドのアイコンは、公開用（角丸のスクエアの UI Blue 系）と違う、角を面取りした八角形の Amber 系とする。開発用のアイコンは開発用のビルドの成果物（`extension/dist-dev/`）にだけ入れ、公開用のビルドの成果物（`extension/dist/`）には入れない。開発用のアイコンを開発用のビルドにだけ入れる仕組みは、論点 2 の決定による。
 -   **理由：** 開発用のアイコンの形と色を変えるのは、両方を同じブラウザに読み込んだとき、色覚の多様性と全色盲のどちらでも、色に頼らずに形で見分けるためである（[0147 要件定義書](../../tasks/0147_extension_icons/01_requirements.md) の「issue #1161 で決めたこと」の「開発用のビルドの意匠」）。公開用の成果物に開発用のアイコンを入れないことは、issue #1161 の「やること」が求め、0147 要件定義書の「目的」と AC-07 が定める。その理由は記録されていない。
--   **食い違い：** 今のコード（`extension/static/manifest.json`、`extension/scripts/build.ts`、`extension/scripts/build-variant.ts`、`extension/scripts/check-dist.ts`）は、どちらのビルドにもアイコンを入れない。[development.md](../guides/development.md) の「開発用の拡張のビルド」の節は、開発用のビルドの見分け方にアイコンを挙げていない。決定に合わせるのは [#1161](https://github.com/isseis/yt2column/issues/1161) である。
+-   **食い違い：** [development.md](../guides/development.md) の「開発用の拡張のビルド」の節は、開発用のビルドの見分け方にアイコンを挙げていない。決定に合わせるのは [#1161](https://github.com/isseis/yt2column/issues/1161) である。
 
 ### 2. 開発用のビルドだけが、公開用のアイコンと同じパスを開発用のアイコンで上書きする（論点 2）
 
