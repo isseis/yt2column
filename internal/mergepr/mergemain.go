@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
 	"os"
 	"path"
@@ -17,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/isseis/yt2column/internal/cmdrunner"
+	"github.com/isseis/yt2column/internal/gitmerge"
 	"github.com/isseis/yt2column/internal/strictjson"
 	"github.com/isseis/yt2column/internal/tasknaming"
 )
@@ -69,13 +69,8 @@ const (
 	protocolPlaceholder = "const " + protocolWord + " = 1"
 )
 
-const (
-	// mergeSubcommand is git's merge subcommand.
-	mergeSubcommand = "merge"
-	// mergeAttribute is the gitattributes attribute that chooses a file's
-	// merge driver.
-	mergeAttribute = "merge"
-)
+// mergeSubcommand is git's merge subcommand.
+const mergeSubcommand = "merge"
 
 // readmePaths are the README files the README sync rule applies to.
 var readmePaths = []string{"README.md", "README.en.md"}
@@ -83,36 +78,6 @@ var readmePaths = []string{"README.md", "README.en.md"}
 // extCheckPaths are the files outside extension/ whose change needs make
 // ext-check: the node tests read them.
 var extCheckPaths = []string{"README.md", "README.en.md", "docs/dev/guides/development.md"}
-
-// renameConfig makes the rename limits of a merge and of the tool's own
-// rename detection the same, so both find the same renames.
-var renameConfig = []string{
-	"-c", "merge.renameLimit=" + renameLimit,
-	"-c", "diff.renameLimit=" + renameLimit,
-}
-
-// mergeConfig is the configuration every merge of the take-in tool runs with,
-// the merge in the work tree and the merges merge-tree computes alike, and the
-// attribute reading that checks them, so the conflicts the tool classifies
-// are the ones the merge left. Directory rename detection is off, so a merge
-// never moves a file the two sides did not move; rerere is off, so no
-// recorded resolution is applied without the tool seeing the conflict; the
-// attributes come from attrTree, the base head, and never from the work tree
-// (an untracked or ignored .gitattributes) or the user's attributes file, so
-// checkMergeDrivers reads the attributes the merge uses; and the rename
-// limits are renameConfig's.
-func mergeConfig(attrTree string) []string {
-	return slices.Concat([]string{
-		"-c", "merge.directoryRenames=false",
-		"-c", "rerere.enabled=false",
-		"-c", "core.attributesFile=/dev/null",
-		"-c", "attr.tree=" + attrTree,
-	}, renameConfig)
-}
-
-// renameLimit is the rename detection limit of every merge and diff of the
-// take-in, git's default for a merge.
-const renameLimit = "7000"
 
 // PathConflictClass is the class of one conflicted path. The zero value is
 // PathConflictOutOfScope, the class that stops the run.
@@ -786,7 +751,7 @@ func (m *Mergemain) checkMergeStarted(ctx context.Context, a mergeArgs, mergeErr
 // overwrites an ignored file even with --no-overwrite-ignore on a true merge,
 // so checkIgnoredNotOverwritten is what keeps it from doing so.
 func (m *Mergemain) runMerge(ctx context.Context, branch, baseHead, main string) error {
-	args := slices.Concat(mergeConfig(baseHead), []string{
+	args := slices.Concat(gitmerge.MergeConfig(baseHead), []string{
 		"-c", "branch." + branch + ".mergeOptions=",
 		mergeSubcommand, "-q", "--no-ff", "--no-commit", "--no-squash", "--no-edit", "--no-autostash", "--strategy=ort", main,
 	})
@@ -794,53 +759,17 @@ func (m *Mergemain) runMerge(ctx context.Context, branch, baseHead, main string)
 	return err
 }
 
-// stageEntry is one index entry of a conflicted path.
-type stageEntry struct {
-	mode  string
-	oid   string
-	stage int
-}
-
-// parseStageEntries reads NUL-terminated "<mode> <object> <stage>\t<path>"
-// records, the form of ls-files -s -z and of merge-tree's conflicted file
-// information, into the entries of each path.
-func parseStageEntries(records [][]byte) (map[string][]stageEntry, error) {
-	entries := make(map[string][]stageEntry)
-	for _, record := range records {
-		info, name, ok := bytes.Cut(record, []byte{'\t'})
-		fields := strings.Split(string(info), " ")
-		if !ok || len(name) == 0 || len(fields) != 3 || !isObjectID(fields[1]) || len(fields[2]) != 1 || fields[2][0] < '0' || fields[2][0] > '3' {
-			return nil, fmt.Errorf("%w: stage entry %q", errUnexpectedGitOutput, record)
-		}
-		p := string(name)
-		entries[p] = append(entries[p], stageEntry{mode: fields[0], oid: fields[1], stage: int(fields[2][0] - '0')})
-	}
-	return entries, nil
-}
-
-// splitNUL splits NUL-terminated records; output that does not end with a
-// NUL is an error, never a shorter list.
-func splitNUL(out []byte) ([][]byte, error) {
-	if len(out) == 0 {
-		return nil, nil
-	}
-	if out[len(out)-1] != 0 {
-		return nil, fmt.Errorf("%w: output does not end with a NUL", errUnexpectedGitOutput)
-	}
-	return bytes.Split(out[:len(out)-1], []byte{0}), nil
-}
-
 // unmergedEntries returns the index entries of the conflicted paths.
-func (m *Mergemain) unmergedEntries(ctx context.Context) (map[string][]stageEntry, error) {
+func (m *Mergemain) unmergedEntries(ctx context.Context) (map[string][]gitmerge.StageEntry, error) {
 	out, err := m.git.git(ctx, "ls-files", "-u", "-z")
 	if err != nil {
 		return nil, err
 	}
-	records, err := splitNUL(out)
+	records, err := gitmerge.SplitNUL(out)
 	if err != nil {
 		return nil, err
 	}
-	return parseStageEntries(records)
+	return gitmerge.ParseStageEntries(records)
 }
 
 // resolvedProtocol is a protocol-only conflict with the merged content of its
@@ -861,16 +790,16 @@ type resolvedProtocol struct {
 // _test.go) of a tool in expected whose three versions each hold one
 // accepted declaration line and merge without conflict apart from it. Every
 // other path is out of scope; the zero class is out of scope too.
-func (m *Mergemain) classifyConflicts(ctx context.Context, base, ours, theirs string, entries map[string][]stageEntry, expected map[string]int) ([]PathConflict, map[string]resolvedProtocol, error) {
+func (m *Mergemain) classifyConflicts(ctx context.Context, base, ours, theirs string, entries map[string][]gitmerge.StageEntry, expected map[string]int) ([]PathConflict, map[string]resolvedProtocol, error) {
 	if len(entries) == 0 {
 		return nil, nil, nil
 	}
-	renamed, err := m.renamedPaths(ctx, base, ours, theirs)
+	renamed, err := gitmerge.RenamedPaths(ctx, m.git.git, base, ours, theirs)
 	if err != nil {
 		return nil, nil, err
 	}
 	paths := slices.Sorted(maps.Keys(entries))
-	attrs, err := m.mergeAttributes(ctx, ours, "", paths)
+	attrs, err := gitmerge.MergeAttributes(ctx, m.git.git, ours, "", paths)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -892,13 +821,13 @@ func (m *Mergemain) classifyConflicts(ctx context.Context, base, ours, theirs st
 
 // classifyPath classifies one conflicted path; merged is set only for a
 // protocol-only conflict.
-func (m *Mergemain) classifyPath(ctx context.Context, p string, stages []stageEntry, renamed map[string]struct{}, mergeAttr string, expected map[string]int) (PathConflictClass, []byte, error) {
-	byStage := make(map[int]stageEntry)
+func (m *Mergemain) classifyPath(ctx context.Context, p string, stages []gitmerge.StageEntry, renamed map[string]struct{}, mergeAttr string, expected map[string]int) (PathConflictClass, []byte, error) {
+	byStage := make(map[int]gitmerge.StageEntry)
 	for _, e := range stages {
-		if _, dup := byStage[e.stage]; dup || e.stage == 0 {
+		if _, dup := byStage[e.Stage]; dup || e.Stage == 0 {
 			return PathConflictOutOfScope, nil, nil
 		}
-		byStage[e.stage] = e
+		byStage[e.Stage] = e
 	}
 	if _, ok := renamed[p]; ok {
 		return PathConflictOutOfScope, nil, nil
@@ -910,10 +839,10 @@ func (m *Mergemain) classifyPath(ctx context.Context, p string, stages []stageEn
 	}
 	contents := make(map[int][]byte)
 	for stage, e := range byStage {
-		if e.mode != regularMode && e.mode != executableMode {
+		if e.Mode != regularMode && e.Mode != executableMode {
 			return PathConflictOutOfScope, nil, nil
 		}
-		blob, err := m.blob(ctx, e.oid)
+		blob, err := m.blob(ctx, e.OID)
 		if err != nil {
 			return PathConflictOutOfScope, nil, err
 		}
@@ -945,113 +874,36 @@ func (m *Mergemain) classifyPath(ctx context.Context, p string, stages []stageEn
 	return PathConflictProtocolOnly, merged, nil
 }
 
-// checkMergeDrivers stops unless git merges every path both sides changed
-// with its default text merge, which reports every conflict: no
-// $GIT_DIR/info/attributes and no merge.default driver may be set, and the
-// merge attribute of each such path and of each rename, read from the
-// .gitattributes of ours, of theirs, and of the index, must be unspecified or
-// "set". A driver such as union, or a configured one, would
-// otherwise resolve a conflict of any file without the tool seeing it.
+// checkMergeDrivers stops unless git merges every path both sides changed or
+// renamed with its default text merge, delegating the check to gitmerge and
+// wrapping any refusal into MergemainStopError with the caller's restore need.
 func (m *Mergemain) checkMergeDrivers(ctx context.Context, base, ours, theirs string, restore RestoreNeed) error {
-	if err := m.checkDriverConfig(ctx, restore); err != nil {
-		return err
-	}
-	both, err := m.changedOnBothSides(ctx, base, ours, theirs)
-	if err != nil {
-		return stopError(MergemainStopPremise, restore, "could not list the paths both sides changed: %v", err)
-	}
-	// A renamed file is merged under its new path, whose attribute chooses
-	// the driver, so every rename source and destination is checked too.
-	renamed, err := m.renamedPaths(ctx, base, ours, theirs)
-	if err != nil {
-		return stopError(MergemainStopPremise, restore, "could not list the renames: %v", err)
-	}
-	for p := range renamed {
-		if !slices.Contains(both, p) {
-			both = append(both, p)
-		}
-	}
-	slices.Sort(both)
-	if len(both) == 0 {
+	err := gitmerge.CheckMergeDrivers(ctx, m.git.git, base, ours, theirs)
+	if err == nil {
 		return nil
 	}
-	// The merge reads ours' attributes (mergeConfig); theirs' are checked
-	// too, so a rule main adds is refused as well.
-	var conflicts []PathConflict
-	for _, source := range []string{"", theirs} {
-		attrs, err := m.mergeAttributes(ctx, ours, source, both)
-		if err != nil {
-			return stopError(MergemainStopPremise, restore, "could not read the merge attributes: %v", err)
-		}
-		for _, p := range both {
-			if a := attrs[p]; a != "unspecified" && a != "set" && !slices.ContainsFunc(conflicts, func(c PathConflict) bool { return c.Path == p }) {
-				conflicts = append(conflicts, PathConflict{Path: p, Class: PathConflictOutOfScope})
-			}
-		}
+	return wrapMergeDriverRefusal(err, restore)
+}
+
+func wrapMergeDriverRefusal(err error, restore RestoreNeed) error {
+	refusal, ok := errors.AsType[*gitmerge.RefusalError](err)
+	if !ok {
+		return stopError(MergemainStopPremise, restore, "could not check the merge drivers: %v", err)
 	}
-	if len(conflicts) > 0 {
-		stop := stopError(MergemainStopOutOfScope, restore, "a path both sides changed has a merge driver other than the text merge")
+	switch refusal.Reason {
+	case gitmerge.RefusalMergeDriver:
+		conflicts := make([]PathConflict, 0, len(refusal.Paths))
+		for _, p := range refusal.Paths {
+			conflicts = append(conflicts, PathConflict{Path: p, Class: PathConflictOutOfScope})
+		}
+		stop := stopError(MergemainStopOutOfScope, restore, "%s", refusal.Detail)
 		stop.Conflicts = conflicts
 		return stop
+	case gitmerge.RefusalInfoAttributes, gitmerge.RefusalMergeDefault, gitmerge.RefusalGitFailed:
+		return stopError(MergemainStopPremise, restore, "%s", refusal.Detail)
+	default:
+		return stopError(MergemainStopPremise, restore, "%s", refusal.Detail)
 	}
-	return nil
-}
-
-// checkDriverConfig stops when $GIT_DIR/info/attributes is not empty or
-// merge.default is set: either could choose another merge driver for any path.
-func (m *Mergemain) checkDriverConfig(ctx context.Context, restore RestoreNeed) error {
-	out, err := m.git.git(ctx, "rev-parse", "--git-path", "info/attributes")
-	if err != nil {
-		return stopError(MergemainStopPremise, restore, "could not find info/attributes: %v", err)
-	}
-	attrsPath := strings.TrimSuffix(string(out), "\n")
-	if !filepath.IsAbs(attrsPath) {
-		top, err := m.top(ctx)
-		if err != nil {
-			return stopError(MergemainStopPremise, restore, "could not find the top of the work tree: %v", err)
-		}
-		attrsPath = filepath.Join(top, attrsPath)
-	}
-	if info, err := os.Stat(attrsPath); err == nil && info.Size() > 0 {
-		return stopError(MergemainStopPremise, restore, "$GIT_DIR/info/attributes is set and could choose a merge driver")
-	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return stopError(MergemainStopPremise, restore, "could not read info/attributes: %v", err)
-	}
-	if _, err := m.git.git(ctx, "config", "--get", "merge.default"); err == nil {
-		return stopError(MergemainStopPremise, restore, "merge.default is set and would merge files with another driver")
-	} else if exitErr, ok := errors.AsType[*cmdrunner.ExitError](err); !ok || exitErr.Code != 1 {
-		return stopError(MergemainStopPremise, restore, "could not read merge.default: %v", err)
-	}
-	return nil
-}
-
-// changedOnBothSides returns the paths that both ours and theirs changed
-// since base, sorted.
-func (m *Mergemain) changedOnBothSides(ctx context.Context, base, ours, theirs string) ([]string, error) {
-	var sets []map[string]struct{}
-	for _, side := range []string{ours, theirs} {
-		out, err := m.git.git(ctx, "diff-tree", "-r", "-z", "--name-only", "--no-renames", base, side)
-		if err != nil {
-			return nil, err
-		}
-		records, err := splitNUL(out)
-		if err != nil {
-			return nil, err
-		}
-		set := make(map[string]struct{}, len(records))
-		for _, r := range records {
-			set[string(r)] = struct{}{}
-		}
-		sets = append(sets, set)
-	}
-	var both []string
-	for p := range sets[0] {
-		if _, ok := sets[1][p]; ok {
-			both = append(both, p)
-		}
-	}
-	slices.Sort(both)
-	return both, nil
 }
 
 // binaryProbe is how many leading bytes git looks at to tell a binary file:
@@ -1069,75 +921,6 @@ func (m *Mergemain) blob(ctx context.Context, oid string) ([]byte, error) {
 		return nil, fmt.Errorf("%w: blob %q", errUnexpectedGitOutput, oid)
 	}
 	return m.git.git(ctx, "cat-file", "blob", oid)
-}
-
-// mergeAttributes returns the merge attribute of each path as a merge with
-// attrTree's attributes reads it, or, when source is not empty, as the
-// .gitattributes of the commit source give it: "unspecified", "set", "unset",
-// or a driver name.
-func (m *Mergemain) mergeAttributes(ctx context.Context, attrTree, source string, paths []string) (map[string]string, error) {
-	args := []string{"check-attr", "-z"}
-	if source != "" {
-		args = append(args, "--source="+source)
-	}
-	out, err := m.git.git(ctx, slices.Concat(mergeConfig(attrTree), args, []string{mergeAttribute, "--"}, paths)...)
-	if err != nil {
-		return nil, err
-	}
-	records, err := splitNUL(out)
-	if err != nil {
-		return nil, err
-	}
-	if len(records)%3 != 0 {
-		return nil, fmt.Errorf("%w: check-attr printed %d fields", errUnexpectedGitOutput, len(records))
-	}
-	attrs := make(map[string]string)
-	for i := 0; i < len(records); i += 3 {
-		if string(records[i+1]) != mergeAttribute {
-			return nil, fmt.Errorf("%w: check-attr attribute %q", errUnexpectedGitOutput, records[i+1])
-		}
-		attrs[string(records[i])] = string(records[i+2])
-	}
-	for _, p := range paths {
-		if _, ok := attrs[p]; !ok {
-			return nil, fmt.Errorf("%w: check-attr did not report %q", errUnexpectedGitOutput, p)
-		}
-	}
-	return attrs, nil
-}
-
-// renamedPaths returns every path that is a rename source or destination
-// between base and either side, found with git's default rename detection,
-// the one the merge uses.
-func (m *Mergemain) renamedPaths(ctx context.Context, base string, sides ...string) (map[string]struct{}, error) {
-	renamed := make(map[string]struct{})
-	for _, side := range sides {
-		out, err := m.git.git(ctx, slices.Concat(renameConfig, []string{"diff-tree", "-r", "-z", "-M", "-l" + renameLimit, "--name-status", "--no-ext-diff", "--no-textconv", base, side})...)
-		if err != nil {
-			return nil, err
-		}
-		records, err := splitNUL(out)
-		if err != nil {
-			return nil, err
-		}
-		for i := 0; i < len(records); {
-			status := string(records[i])
-			switch {
-			case strings.HasPrefix(status, "R") || strings.HasPrefix(status, "C"):
-				if i+2 >= len(records) {
-					return nil, fmt.Errorf("%w: diff-tree rename record", errUnexpectedGitOutput)
-				}
-				renamed[string(records[i+1])] = struct{}{}
-				renamed[string(records[i+2])] = struct{}{}
-				i += 3
-			case status != "" && i+1 < len(records):
-				i += 2
-			default:
-				return nil, fmt.Errorf("%w: diff-tree record %q", errUnexpectedGitOutput, status)
-			}
-		}
-	}
-	return renamed, nil
 }
 
 // stripProtocol replaces the accepted declaration line of content with
@@ -1287,7 +1070,7 @@ func (m *Mergemain) ignoredPaths(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	records, err := splitNUL(out)
+	records, err := gitmerge.SplitNUL(out)
 	if err != nil {
 		return nil, err
 	}
@@ -1304,7 +1087,7 @@ func (m *Mergemain) treePaths(ctx context.Context, commit string) (map[string]st
 	if err != nil {
 		return nil, err
 	}
-	records, err := splitNUL(out)
+	records, err := gitmerge.SplitNUL(out)
 	if err != nil {
 		return nil, err
 	}
@@ -1418,11 +1201,11 @@ func (m *Mergemain) setIndexProtocol(ctx context.Context, top, pkg string, value
 	if err != nil {
 		return err
 	}
-	records, err := splitNUL(out)
+	records, err := gitmerge.SplitNUL(out)
 	if err != nil {
 		return err
 	}
-	entries, err := parseStageEntries(records)
+	entries, err := gitmerge.ParseStageEntries(records)
 	if err != nil {
 		return err
 	}
@@ -1430,10 +1213,10 @@ func (m *Mergemain) setIndexProtocol(ctx context.Context, top, pkg string, value
 	var foundContent []byte
 	for _, p := range slices.Sorted(maps.Keys(entries)) {
 		es := entries[p]
-		if len(es) != 1 || es[0].stage != 0 {
+		if len(es) != 1 || es[0].Stage != 0 {
 			return fmt.Errorf("%w: tool %s: %s is still conflicted", errTakeInFile, pkg, p)
 		}
-		content, err := m.blob(ctx, es[0].oid)
+		content, err := m.blob(ctx, es[0].OID)
 		if err != nil {
 			return err
 		}
@@ -1481,7 +1264,7 @@ func (m *Mergemain) collectFacts(ctx context.Context, result *MergemainMergeResu
 	if err != nil {
 		return err
 	}
-	records, err := splitNUL(out)
+	records, err := gitmerge.SplitNUL(out)
 	if err != nil {
 		return err
 	}
@@ -1520,7 +1303,7 @@ func (m *Mergemain) adrNumberOverlap(ctx context.Context, base, head, main strin
 	if err != nil {
 		return nil, err
 	}
-	records, err := splitNUL(out)
+	records, err := gitmerge.SplitNUL(out)
 	if err != nil {
 		return nil, err
 	}
@@ -1540,7 +1323,7 @@ func (m *Mergemain) adrNumberOverlap(ctx context.Context, base, head, main strin
 	if err != nil {
 		return nil, err
 	}
-	records, err = splitNUL(out)
+	records, err = gitmerge.SplitNUL(out)
 	if err != nil {
 		return nil, err
 	}
