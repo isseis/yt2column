@@ -38,7 +38,10 @@
 //   - index: git ls-files -s -z, and git write-tree run on a copy of the
 //     index, so the index itself is never written.
 //   - status: git status --porcelain=v1 -z --untracked-files=all
-//     --ignore-submodules=none.
+//     --ignore-submodules=none, and each path of git ls-files -z
+//     --deduplicate with the work tree's entry at it (gitstate.WriteEntry),
+//     so a tracked file's content is recorded without trusting the stat
+//     data the index holds.
 //   - head: the commit HEAD names, the ref HEAD points at (empty when HEAD is
 //     detached), and the commit that ref names.
 //   - flags: each index entry with the skip-worktree or the assume-unchanged
@@ -992,14 +995,53 @@ func upperASCII(c byte) byte {
 	return c
 }
 
+// status records git status and, for each tracked path, the work tree's
+// entry read here: git status takes an entry whose stat data matches the
+// index as unchanged, and the index's stat data can be rewritten.
 func (r *stateRun) status(ctx context.Context) (string, error) {
 	out, err := r.gitTop(ctx, partStatus, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=none")
 	if err != nil {
 		return "", err
 	}
+	tracked, err := r.gitTop(ctx, partStatus, "ls-files", "-z", "--deduplicate")
+	if err != nil {
+		return "", err
+	}
+	paths, ok := parsePathListing(tracked)
+	if !ok {
+		return "", gitFail(partStatus, reasonShape)
+	}
 	h := sha256.New()
 	writeOutput(h, out)
+	for _, p := range paths {
+		gitstate.WriteField(h, p)
+		if _, err := gitstate.WriteEntry(h, filepath.Join(r.top, filepath.FromSlash(p))); err != nil {
+			return "", readFailure(partStatus, err)
+		}
+	}
 	return digestOf(h), nil
+}
+
+// parsePathListing accepts only git ls-files -z --deduplicate output: items
+// that each end in NUL, each a path of the ignored listing's rule, no path
+// twice. An empty output is an index with no entry.
+func parsePathListing(out []byte) ([]string, bool) {
+	if len(out) == 0 {
+		return nil, true
+	}
+	if out[len(out)-1] != 0 {
+		return nil, false
+	}
+	var paths []string
+	seen := make(map[string]struct{})
+	for p := range strings.SplitSeq(string(out[:len(out)-1]), "\x00") {
+		if _, dup := seen[p]; dup || !gitstate.ValidListedPath(p) {
+			return nil, false
+		}
+		seen[p] = struct{}{}
+		paths = append(paths, p)
+	}
+	return paths, true
 }
 
 func (r *stateRun) settings(context.Context) (string, error) {

@@ -256,6 +256,26 @@ func TestWorktreeStateEachChange(t *testing.T) {
 				c.f.t.Fatal("the entries changed, so the row does not check write-tree alone")
 			}
 		}, want: []string{"index"}},
+		{name: "tracked_content_git_status_misses", setup: func(c *stateCtx) {
+			// git status then compares only the size and the whole seconds
+			// of the modification time, as it would compare all the stat
+			// data after a worker rewrote the index's copy of it.
+			c.git("config", "core.checkStat", "minimal")
+			c.git("config", "core.trustctime", "false")
+		}, mutate: func(c *stateCtx) {
+			p := c.workPath("a.txt")
+			st, err := os.Stat(p)
+			if err != nil {
+				c.f.t.Fatal(err)
+			}
+			c.write(p, "z\n") // the same size as "a\n"
+			if err := os.Chtimes(p, st.ModTime(), st.ModTime()); err != nil {
+				c.f.t.Fatal(err)
+			}
+			if c.git("status", "--porcelain") != "" {
+				c.f.t.Fatal("git status sees the change, so the row does not check the content record alone")
+			}
+		}, want: []string{"status"}},
 		{name: "untracked_file", mutate: func(c *stateCtx) {
 			c.write(c.workPath("new.txt"), "n\n")
 		}, want: []string{"status"}},
@@ -275,14 +295,14 @@ func TestWorktreeStateEachChange(t *testing.T) {
 			c.git("update-index", "--skip-worktree", "a.txt")
 		}, mutate: func(c *stateCtx) {
 			c.write(c.workPath("a.txt"), "changed under the flag\n")
-		}, want: []string{"flags"}},
+		}, want: []string{"flags", "status"}},
 		{name: "skip_worktree_file_removed", setup: func(c *stateCtx) {
 			c.git("update-index", "--skip-worktree", "a.txt")
 		}, mutate: func(c *stateCtx) {
 			if err := os.Remove(c.workPath("a.txt")); err != nil {
 				c.f.t.Fatal(err)
 			}
-		}, want: []string{"flags"}},
+		}, want: []string{"flags", "status"}},
 		{name: "skip_worktree_to_assume_unchanged", setup: func(c *stateCtx) {
 			c.git("update-index", "--skip-worktree", "a.txt")
 		}, mutate: func(c *stateCtx) {
@@ -357,7 +377,14 @@ func TestWorktreeStateSharedStateUnchanged(t *testing.T) {
 		{name: "origin_refs", mutate: func(c *stateCtx) {
 			c.git("update-ref", "refs/remotes/origin/main", c.orphanCommit("r"))
 		}},
-		{name: "stash", mutate: func(c *stateCtx) {
+		{name: "stash", setup: func(c *stateCtx) {
+			// git writes the file back with its own mode: start from that
+			// mode, so only the stash differs.
+			if err := os.Remove(c.workPath("a.txt")); err != nil {
+				c.f.t.Fatal(err)
+			}
+			c.git("checkout", "--", "a.txt")
+		}, mutate: func(c *stateCtx) {
 			c.write(c.workPath("a.txt"), "stashed\n")
 			c.git("stash", "-q")
 		}},
@@ -664,6 +691,8 @@ func TestWorktreeStateRejectsOutputShapes(t *testing.T) {
 		{"head_short_id", []string{"rev-parse", "--verify", "HEAD^{commit}"}, "abc\n", "git failed in part head: shape"},
 		{"flags_unknown_tag", []string{"ls-files", "-v", "-z"}, "Z a.txt\x00", "git failed in part flags: shape"},
 		{"flags_dotdot_path", []string{"ls-files", "-v", "-z"}, "S ../x\x00", "git failed in part flags: shape"},
+		{"tracked_listing_duplicate", []string{"ls-files", "-z", "--deduplicate"}, "a.txt\x00a.txt\x00", "git failed in part status: shape"},
+		{"tracked_listing_absolute", []string{"ls-files", "-z", "--deduplicate"}, "/etc/passwd\x00", "git failed in part status: shape"},
 		{"ignored_listing_without_final_nul", []string{"ls-files", "-z", "--others"}, "a.go", "git failed in part watched: shape"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

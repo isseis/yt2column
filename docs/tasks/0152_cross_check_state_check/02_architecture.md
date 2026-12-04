@@ -200,6 +200,14 @@ flowchart LR
     class L4 newpkg
 ```
 
+### 1.6. 実装の際に決めたこと（2026-12-04）
+
+-   **追跡しているファイルの中身を `status` で記録する（人に尋ねて決めた）:** `status` のパートの入力に、`git ls-files -z --deduplicate` の各パスについて、パスとエントリの記録を足す（3.2.2）。パスの一覧は、無視されたファイルの一覧と同じ規則（`gitstate.ValidListedPath`、重ならない）で受け付け、違う形は `shape` の失敗にする。
+    -   **理由:** `git status` は、インデックスにある stat の情報が作業ツリーのファイルと合えば、中身を確かめずに変わっていないとみなす。ワーカーは、追跡しているファイルを書き換えた後、インデックスのそのエントリの stat の情報を書き換えた後のファイルに合わせられる。そうすると、`git status`・`git ls-files -s`・`git write-tree` のどれも変わらず、どのパートにも現れない。PR-3 のクロスチェックの部分レビューが、git 2.50.1 で確かめた。キャッシュされたツリーの偽装（設計書の決定 6）と同じ種類の危険で、今のシェル版にも同じ穴がある。
+    -   **採らなかった案:** 受け入れる危険として ADR-0050 の決定 6 に記録し、直すのは別の issue にする案。`git hash-object --no-filters --stdin-paths` で中身のハッシュをとる案は、改行を含むパスを渡せないので採らない。
+    -   **影響:** 1 回の呼び出しで、追跡しているファイルをすべて読む。この worktree（約 2,000 ファイル、約 47 MB）では、読む時間はビルドの時間に比べて小さい。skip-worktree の印のファイルの中身の変化は、`flags` に加えて `status` にも現れる。
+    -   **ADR:** なし。比べるパートの組と受け入れる危険は変わらず、パートの入力の決め方はこのタスクの中で閉じるためである。
+
 ## 2. システム構成 (System Structure)
 
 ### 2.1. 全体構成
@@ -527,7 +535,7 @@ func OpenRegular(name string, follow bool) (*os.File, error)
 | `info` | `InfoDigest`（5 つのファイル） | `shallow` が加わる。権限のビットと symlink の先の種類・権限・中身が加わる |
 | `hooks` | `git rev-parse --git-path hooks` の答えの場所の `HooksDigest` | `ls -ld` の出力をやめ、エントリの記録にする |
 | `index` | `git ls-files -s -z` の出力と、写しへの `git write-tree` の出力（どちらもハッシュをとる出力。3.2.5） | なし |
-| `status` | `git status --porcelain=v1 -z --untracked-files=all --ignore-submodules=none` の出力（ハッシュをとる出力） | なし |
+| `status` | `git status --porcelain=v1 -z --untracked-files=all --ignore-submodules=none` の出力（ハッシュをとる出力）と、`git ls-files -z --deduplicate` の各パスについて、パスとエントリの記録を、一覧の順に（1.6） | 追跡しているファイルのエントリの記録が加わる。インデックスの stat の情報を書き換えて `git status` から隠した中身の変化も見つける |
 | `head` | `git rev-parse --verify HEAD^{commit}` の ID、`git symbolic-ref -q HEAD` の ref の名前（なければ空）、その ref の `git rev-parse --verify` の ID | なし |
 | `flags` | `git ls-files -v -z` の項目のうち、印が `S` か小文字のものについて、印の文字、パス、作業ツリーのそのパスのエントリの記録を、一覧の順に | 権限のビットと種類が加わる。存在しないパスを `absent` と記録する（AC-08）。印の文字を記録する。シェル版は印を捨てていたので、skip-worktree（`S`）を assume-unchanged（`h`）に付け替えても変わらなかった。2 つは `git checkout -- <path>` で手元の変更を守るかどうかが違う |
 | `watched` | 3.2.6 のエントリの集まりについて、パスとエントリの記録を、パスのバイト順に | 3.2.6 のとおり |
@@ -864,6 +872,7 @@ flowchart LR
 | 脅威 | 対処 |
 |---|---|
 | ワーカーが、比べる場所のファイルを、読めないもの・種類の違うもの・FIFO に置き換える | 読めないものは失敗にし（AC-09）、種類と向き先を記録し（AC-10〜AC-13a）、FIFO は開かない。`info` の場所の FIFO は、git より先に見つけて失敗にする（AC-12） |
+| ワーカーが、追跡しているファイルを書き換え、インデックスのそのエントリの stat の情報を合わせて `git status` から隠す | `status` のパートが、追跡している各パスのエントリの記録を含むので、中身の変化が現れる（1.6） |
 | ワーカーが、設定に hook・filesystem monitor・通信を仕込み、状態チェックの git に起動させる | `write-tree` は空のディレクトリを `core.hooksPath` にして hook を止め、ほかのサブコマンドは `GIT_OPTIONAL_LOCKS=0` のもとで hook を走らせない。`core.fsmonitor=false`・`GIT_NO_LAZY_FETCH=1`・空の `GIT_ALLOW_PROTOCOL` で止める（決定 4、AC-16・AC-17・AC-19） |
 | ワーカーが、clean フィルタを仕込み、`status` に起動させる（サブモジュールの設定を通すものを含む） | フィルタは出口の呼び出しの中で起動する。フィルタを定義する上位のリポジトリの設定の変化は `config` のパートに現れ（サブモジュールの追加は `index`・`status` に現れ）、手順の比較で止まる。すでにあるサブモジュールの設定に足したフィルタは見つけられない（受け入れる危険）。起動されたフィルタは、ワーカーが自分で走らせられるものと変わらない（決定 8、受け入れる危険） |
 | ワーカーが、助言を出す設定で標準エラーを出させる、または助言を消して警告を隠す | 標準エラーへの出力はすべて失敗にし、除く 2 つの助言は `-c` で止める。`-c` は設定ファイルより優先する（決定 7） |
@@ -1071,3 +1080,4 @@ PR-1 が `main` に入ってから PR-2 が入るまでは、手順はシェル�
 ## 変更履歴
 
 - 2026-12-03 承認（isseis、#1310）
+- 2026-12-04 セッション中の再承認：追跡しているファイルの中身を status のパートで記録する（isseis、#未記入）
