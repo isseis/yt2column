@@ -98,9 +98,10 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
    loopback sockets. Once a kind is confirmed blocked in the current session,
    subsequent single commands of that kind may set `BypassSandbox: true`
    directly while all other kinds remain `BypassSandbox: false`.
-3. **One command per elevation:** a single repository decision or state-check
-   script invoked as `bash <script>` counts as one command; a run of the
-   decision tool's launcher (`_lib/decide-tool.md`) is one too. Never chain file
+3. **One command per elevation:** a single repository decision script
+   invoked as `bash <script>` counts as one command; a run of the decision
+   tool's launcher (`_lib/decide-tool.md`), the state check call's included,
+   is one too. Never chain file
    edits, builds, or tests onto an elevated command with `&&` or `;`.
    **`long-run` exception:** the added `; echo $? > "<dir>/status"` part of a
    `long-run` (section 11) is the only thing that may be joined with `;`,
@@ -121,6 +122,47 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
    exception is for the reason that no other way of receiving the exit status
    lets the kind be decided independently of the harness (rule 9 of
    `_lib/harness.md`, "The `long-run` contract").
+
+5. **The state check's mode is decided once per review run:** try the
+   state check call before the launch (`_lib/decide-tool.md`, "The state
+   check call") in the sandbox first, as rule 1 says, and elevate it only
+   when the sandbox refuses it, as rule 2 says. Run every later state check
+   call of the same review run (the exit comparison and the comparisons
+   before each later commit) in the mode that first call succeeded in, and
+   never run a call that fails again in the other mode: the failure stops
+   the review as a difference does. This is the one exception to rules 1
+   and 2 ([ADR-0055](../../../docs/dev/adr/0055-harness-independent-commands.md),
+   decision 3): an elevated retry after the worker ran would start a clean
+   filter the worker planted outside the sandbox.
+
+### A time limit on one command
+
+`run_command` has no parameter that stops a command after a time limit:
+`WaitMsBeforeAsync` only moves a command to a background task, and
+`NotificationTimeoutSeconds` only sends a notification that it still runs
+(checked on 2026-12-05 with Antigravity CLI 1.5.24). When a document asks
+for a limit on a command (the state check call of `_lib/decide-tool.md`,
+10 minutes on each line), make the limit this way:
+
+1. Call `run_command` with `WaitMsBeforeAsync: 10000`. When the result
+   carries no task ID, the command ended within that time: read its exit
+   status and output, and start no timer.
+2. When the result carries `Tool is running as a background task with task
+   id: <ID>`, start a timer with `timer-wait` (section 9),
+   `schedule(DurationSeconds: <the limit in seconds>, TimerCondition:
+   "never", Prompt: ...)`, naming the task ID in its prompt, and wait for
+   whichever comes first: the system message `Task id "<ID>" finished with
+   result:`, whose `Command exited with code <n>.` is the command's exit
+   status, or the timer.
+3. When the command finishes first, cancel the timer with
+   `manage_task(Action: "kill", TaskId: <timer ID>)` and read the result.
+4. When the timer ends first, read the task's `status` with `manage_task`;
+   unless it is already `CANCELED`, stop the command with
+   `manage_task(Action: "kill", TaskId: <ID>)`. Either way the command
+   failed at its limit: treat it as the failure the document names.
+   Stopping it this way stopped its child processes too, inside and outside
+   the sandbox (checked as above with
+   `bash -c 'sleep 901 & sleep 902; wait'`: no `sleep` was left).
 
 ### Prohibited Commands
 
@@ -211,8 +253,8 @@ subagents via `swarm` (`workspace: "inherit"`), using the `Model` from
   - **Fail-Closed exception:** follow section 8 step 8 — finish killing owned
     helpers and always run the exit state check before stopping; if an
     unauthorized helper worker was detected or the exit state check reports any
-    difference (or the baseline is missing), discard all results and stop the
-    calling command Fail-Closed immediately.
+    difference (or its call fails, or the baseline is missing), discard all
+    results and stop the calling command Fail-Closed immediately.
 
 ## 8. pinned-worker
 
@@ -272,10 +314,12 @@ Execute every `pinned-worker` invocation in this exact sequence:
    as a single elevated command when running a post-merge check) so `.git/index`
    is untouched after the state check and huge diffs are never truncated in the
    main conversation.
-5. **Pre-launch worktree state check:** run the worktree state check and keep
-   the script text and all baseline hashes in this session's context (never
-   only in a scratchpad file). If the baseline cannot be taken or is lost after
-   compaction, stop Fail-Closed.
+5. **Pre-launch worktree state check:** run the worktree state check with
+   the state check call of `_lib/decide-tool.md` (its mode decided as rule 5
+   of section 4 says) and keep the pinned commit and all baseline hashes in
+   this session's context (never only in a scratchpad file). If the call
+   fails, or the baseline cannot be taken or is lost after compaction, stop
+   Fail-Closed.
 6. **Launch worker and verify JSON `"model"`:** call
    `swarm(action: "add", name: "<unique>", model: "<Model>", workspace: "inherit", brief: ...)`.
    The brief must:
@@ -370,9 +414,9 @@ Execute every `pinned-worker` invocation in this exact sequence:
        running it).
    - Run the exit worktree state check (including when an unauthorized helper
      was detected). If any unauthorized helper was detected, or if any part
-     differs (or the baseline is missing), discard all results, report any
-     detected unauthorized helper(s) and state-check differences, and stop
-     Fail-Closed immediately (even on `wrong-model`, `timeout`, or
+     differs (or the call fails, or the baseline is missing), discard all
+     results, report any detected unauthorized helper(s) and state-check
+     differences, and stop Fail-Closed immediately (even on `wrong-model`, `timeout`, or
      `unavailable` exits).
 9. **Validate post framing and record cost:**
    - Across all board posts after `pre_launch_seq` (paginating `read_board`

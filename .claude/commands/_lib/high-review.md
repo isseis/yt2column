@@ -31,8 +31,10 @@ mentions", the "Harness model mapping" table) are in
 names (`pinned-worker`, `select-question`, `scratchpad`, `shell-run`,
 `timer-wait`) are defined in `.claude/commands/_lib/harness.md` and carried
 out by the adapter it selects; this file never names a harness's own tools.
-The worktree state check is the block of `_lib/cross-check-review.md`, "The
-state check", which this file shares. The prompt
+The worktree state check is the one of `_lib/cross-check-review.md`, "The
+state check", which this file shares: the `worktree-state` subcommand of the
+decision tool, called as `_lib/decide-tool.md`, "The state check call",
+says. The prompt
 assembly, panel mode, and convergence rules are in
 `.claude/commands/_lib/review-subagent-pattern.md`; this file says below which
 of its rules it uses, which it adds to, and which it replaces.
@@ -466,8 +468,8 @@ absolute paths.
   commits and the kept lines made before the stop stay on the branch.
 - **The state check.** Take the state of `_lib/cross-check-review.md`, "The
   state check", before each launch (both discovery reviews share one
-  baseline; each verification review takes a new one), keeping the block's
-  text and the hashes in this session's context, and compare every part at
+  baseline; each verification review takes a new one), keeping the pinned
+  commit and the hashes in this session's context, and compare every part at
   every exit of the run (the results, a stop, a timeout, an error, and before
   a second launch). Keep the hashes of `replace`, `ops`, `flags`, `config`,
   `info`, `hooks`, and `watched` from the exit comparison as the new baseline
@@ -475,8 +477,9 @@ absolute paths.
   record lines this procedure makes, and right before the commit of the done
   record (`runplan.md` step 5a and step 8), as that section's "Post-exit
   comparison" says. Before taking a verification review's new baseline,
-  compare those parts once more against the kept one. On any difference, or when the kept text or a hash is no
-  longer in this session's context word for word, stop every worker, use no
+  compare those parts once more against the kept one. On any difference, on
+  a call of the state check that fails, or when the pinned commit or a hash
+  is no longer in this session's context word for word, stop every worker, use no
   result, commit nothing, and return `stopped-error` with the names of the
   parts that differ. An unauthorized helper worker the adapter finds is
   handled the same way.
