@@ -282,7 +282,7 @@ func TestWorktreeStateEachChange(t *testing.T) {
 			}
 		}, want: []string{"watched"}},
 		{name: "ignored_makefile_spelled_with_kelvin_sign", mutate: func(c *stateCtx) {
-			c.write(c.workPath("lib/maKefile"), "x\n")
+			c.write(c.workPath("lib/ma\u212Aefile"), "x\n")
 		}, want: []string{"watched"}},
 		{name: "ignored_go_file", mutate: func(c *stateCtx) {
 			c.write(c.workPath("build/gen.go"), "package gen\n")
