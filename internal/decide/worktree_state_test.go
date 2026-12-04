@@ -286,7 +286,13 @@ func TestWorktreeStateEachChange(t *testing.T) {
 		{name: "skip_worktree_to_assume_unchanged", setup: func(c *stateCtx) {
 			c.git("update-index", "--skip-worktree", "a.txt")
 		}, mutate: func(c *stateCtx) {
-			c.git("update-index", "--no-skip-worktree", "--assume-unchanged", "a.txt")
+			// One flag per call: given both, git sets assume-unchanged and
+			// leaves skip-worktree.
+			c.git("update-index", "--no-skip-worktree", "a.txt")
+			c.git("update-index", "--assume-unchanged", "a.txt")
+			if got := c.git("ls-files", "-v", "a.txt"); got != "h a.txt\n" {
+				c.f.t.Fatalf("ls-files -v = %q, want assume-unchanged alone", got)
+			}
 		}, want: []string{"flags"}},
 		{name: "ignored_file_below_claude", mutate: func(c *stateCtx) {
 			c.write(c.workPath(".claude/local/notes.md"), "x\n")
@@ -846,7 +852,7 @@ func TestWorktreeStateRunsNoHookOrMonitor(t *testing.T) {
 			t.Parallel()
 			f := newStateFixture(t)
 			marker := filepath.Join(f.home, "ran")
-			script := "#!/bin/sh\necho \"$0\" >>" + marker + "\n"
+			script := "#!/bin/sh\necho \"$0\" >>'" + marker + "'\n"
 			dir := f.path(".git/hooks")
 			if viaConfig {
 				dir = filepath.Join(f.home, "hooks")
@@ -1303,6 +1309,38 @@ func TestWorktreeStateMoreFailureReasons(t *testing.T) {
 		code, err := runWorktreeStateWith(context.Background(), inv, nil, defaultStateConfig())
 		wantStateFailure(t, f, stateResult{code: code, err: err, stdout: stdout.String(), stderr: stderr.String()},
 			"read failed in part index: temp-dir", errRead)
+	})
+	t.Run("relative_temp_dir", func(t *testing.T) {
+		t.Parallel()
+		f := newStateFixture(t)
+		inv, stdout, stderr := f.inv("", "worktree-state")
+		inv.TmpDir = "."
+		code, err := runWorktreeStateWith(context.Background(), inv, nil, defaultStateConfig())
+		wantStateFailure(t, f, stateResult{code: code, err: err, stdout: stdout.String(), stderr: stderr.String()},
+			"read failed in part index: temp-dir", errRead)
+	})
+	t.Run("temp_dir_not_removed", func(t *testing.T) {
+		t.Parallel()
+		requireNonRoot(t)
+		f := newStateFixture(t)
+		cfg := defaultStateConfig()
+		cfg.beforePart = func(p statePart) {
+			if p != partSettings {
+				return
+			}
+			// The copy cannot be removed from a directory without write
+			// permission.
+			for _, d := range stateLeftovers(t, f.tmp) {
+				chmodForTest(t, filepath.Join(f.tmp, d), 0o500)
+			}
+		}
+		r := f.runState(f.dir, cfg)
+		if r.code != exitFail || r.stdout != "" || !errors.Is(r.err, errRead) {
+			t.Errorf("worktree-state = %d, %v, stdout %q; want 1, errRead, nothing", r.code, r.err, r.stdout)
+		}
+		if want := "decide: worktree-state: read failed in part index: temp-dir\n"; r.stderr != want {
+			t.Errorf("stderr = %q, want %q", r.stderr, want)
+		}
 	})
 	t.Run("locate", func(t *testing.T) {
 		t.Parallel()

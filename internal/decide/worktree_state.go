@@ -81,11 +81,14 @@
 // silence advice; anything git writes to standard error is a failure. It
 // runs as the leader of a process group, stopped as a group at the deadline.
 //
-// Writes: only a temporary directory in TMPDIR (/tmp when TMPDIR is empty),
+// Writes: only a temporary directory in TMPDIR (/tmp when TMPDIR is empty;
+// a relative TMPDIR fails as temp-dir),
 // mode 0700, holding the copy of the index and an empty hooks directory for
 // git write-tree, removed before the subcommand ends on its own; and the
 // objects git write-tree adds to the object store. This is the one exception
-// to the package's "writes no files". When the subcommand gives up waiting
+// to the package's "writes no files". git ls-files may also renew the
+// modification time of a split index's shared file, as any git that reads
+// the index does. When the subcommand gives up waiting
 // for a read that never returns, it removes the directory, and a part still
 // running cannot make it again.
 //
@@ -454,13 +457,21 @@ func (r *stateRun) abandon() {
 }
 
 // removeTemp removes the temporary directory once, if one was made.
-func (r *stateRun) removeTemp() {
+func (r *stateRun) removeTemp() { _ = r.removeTempChecked() }
+
+// removeTempChecked removes the temporary directory and reports a failure,
+// keeping the path so a later call tries again.
+func (r *stateRun) removeTempChecked() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.tempDir != "" {
-		_ = os.RemoveAll(r.tempDir)
-		r.tempDir = ""
+	if r.tempDir == "" {
+		return nil
 	}
+	if err := os.RemoveAll(r.tempDir); err != nil {
+		return err
+	}
+	r.tempDir = ""
+	return nil
 }
 
 // measure takes the parts in the order that reads the files git opens
@@ -503,6 +514,10 @@ func (r *stateRun) measure(ctx context.Context) ([]byte, error) {
 			return nil, readFail(s.part, reasonTimeout)
 		}
 		sums[s.part] = sum
+	}
+	// The hashes are printed only when the copy of the index is gone.
+	if err := r.removeTempChecked(); err != nil {
+		return nil, readFail(partIndex, reasonTempDir)
 	}
 	var out bytes.Buffer
 	for _, p := range stateParts {
@@ -844,6 +859,11 @@ func (r *stateRun) index(ctx context.Context) (string, error) {
 	if tmp == "" {
 		tmp = stateDefaultTmp
 	}
+	// A relative TMPDIR would resolve against this process's directory for
+	// the copy and against the top of the work tree for git: rejected.
+	if !filepath.IsAbs(tmp) {
+		return "", readFail(partIndex, reasonTempDir)
+	}
 	dir, err := os.MkdirTemp(tmp, stateTempPattern)
 	if err != nil {
 		return "", readFail(partIndex, reasonTempDir)
@@ -859,7 +879,9 @@ func (r *stateRun) index(ctx context.Context) (string, error) {
 	if err := copyIndex(filepath.Join(r.dirs.GitDir(), "index"), copyPath); err != nil {
 		return "", err
 	}
-	entries, err := r.gitTop(ctx, partIndex, "ls-files", "-s", "-z")
+	// Both read the same copy, so the entries and the tree come from one
+	// index even when the real one is replaced in between.
+	entries, err := r.git(ctx, partIndex, r.top, r.gitEnvState("GIT_INDEX_FILE="+copyPath), nil, "ls-files", "-s", "-z")
 	if err != nil {
 		return "", err
 	}
