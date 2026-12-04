@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -265,7 +266,25 @@ func TestDecideLauncherRealDecide(t *testing.T) {
 	if res3.code != 0 || res3.stdout != "CLASS other\nROW fixpr-other\nOTHER no_plan_line\n" || res3.stderr != "" {
 		t.Fatalf("fixpr-route via launcher = %v, want exit 0 with CLASS other", res3)
 	}
+
+	// worktree-state builds with internal/gitstate and prints the eleven
+	// part lines of the fixture's worktree.
+	res4 := f.runLauncher([]string{"--run", "real-run-1", om, "worktree-state"}, launcherOptions{})
+	if res4.code != 0 || res4.stderr != "" || !worktreeStateLines.MatchString(res4.stdout) {
+		t.Fatalf("worktree-state via launcher = %v, want exit 0 with the eleven part lines", res4)
+	}
+	res5 := f.runLauncher([]string{"--run", "real-run-1", om, "worktree-state", "extra"}, launcherOptions{})
+	if res5.code != 1 || res5.stdout != "" || res5.stderr != "decide: worktree-state: arguments of another form\n" {
+		t.Fatalf("worktree-state extra via launcher = %v, want exit 1 with the arguments line", res5)
+	}
 }
+
+// worktreeStateLines is the whole output of decide worktree-state: the
+// eleven parts in their order, each with a SHA-256 in lowercase hex.
+var worktreeStateLines = regexp.MustCompile(`\A` +
+	`replace [0-9a-f]{64}\nops [0-9a-f]{64}\nconfig [0-9a-f]{64}\ninfo [0-9a-f]{64}\n` +
+	`hooks [0-9a-f]{64}\nindex [0-9a-f]{64}\nstatus [0-9a-f]{64}\nhead [0-9a-f]{64}\n` +
+	`flags [0-9a-f]{64}\nwatched [0-9a-f]{64}\nsettings [0-9a-f]{64}\n\z`)
 
 func TestDecideLauncherOfflineAndStdlibOnly(t *testing.T) {
 	t.Parallel()

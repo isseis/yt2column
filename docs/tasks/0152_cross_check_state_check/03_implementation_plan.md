@@ -210,7 +210,7 @@
 - [x] **ステップ 3-2: 共有のパッケージに、状態チェックが使う形を足す**
   - 対象: `internal/gitstate/*.go`・`*_test.go`
   - `ParseConfigList` に `ConfigValuesOnly` の形を足す（設計書 3.1.2、決定 13）。`Entry.IsLink`・`Resolved` を足す。設計書 7.1 の「設定の一覧」のテストを `ConfigValuesOnly` についても書き、`IsLink`・`Resolved` を 3.1.3 の表の各行で確かめる。
-- [ ] **ステップ 3-3: `worktree-state` を実装する**
+- [x] **ステップ 3-3: `worktree-state` を実装する**
   - 対象: `internal/decide/worktree_state.go`（新規）、`internal/decide/decide.go`、`internal/godepstest/godepstest_test.go`
   - `decide` が `internal/gitstate` を import する commit で、`TestCheckNonStandardExact` の期待の依存に `internal/gitstate` を足す。
   - ファイルの冒頭のコメントに、設計書 3.2.1 の契約を書く。
@@ -218,7 +218,7 @@
   - 設計書 3.2.4 の順序で、3.2.2 の 11 のパートを求める。形を解釈する出力は 3.2.3 の形だけを受け付ける。`index` は 3.2.5 のコピーで、`watched` は 3.2.6 の集め方で求める。
   - 失敗は設計書 4.1 の番兵のエラー（`errRead` を新しく足す）と `statePartError` で表し、標準エラーの 1 行目を 4.2 の形にする。`cmdrunner` のエラーを文字列にして出さない。
   - `decide.go` の `runWithErr` に `worktree-state` の分岐を足す。パッケージのコメントのサブコマンドの一覧（`:4`〜`:8`）と、パッケージのコメント（`:9`）と `Run` のコメント（`:46`〜`:47`）の「ファイルを書かない」に、設計書の決定 6 の例外を書く。
-- [ ] **ステップ 3-4: `worktree-state` のテストを書く**
+- [x] **ステップ 3-4: `worktree-state` のテストを書く**
   - 対象: `internal/decide/worktree_state_test.go`（新規）、`internal/decide/test_helpers.go`
   - 設計書 7.2 の表の各行と、7.3 のシェル版のケースを書く。`repoFixture` を使い、`Invocation` を組み立てて `runWithErr` を呼ぶ。runner・期限・パートの処理を差し込むテスト（AC-20〜AC-22・設計書の決定 10）は、内部の設定の値を受け取る内部の入口を呼ぶ。`repoFixture` の git はシステムの設定を読まないので、どのアサーションも同じテストの中の前後の比較にし、システムの設定の値に頼らない。
   - AC-02 は、追跡するファイルの更新時刻を変えてから `git status` を走らせ、`.git/index` のバイトが実際に変わったことを確かめたうえで、`index` のパートが変わらないことを確かめる（変更のないリポジトリでは `git status` がインデックスを書き直さないため）。
@@ -235,7 +235,7 @@
   - サブコマンドの分岐は、`worktree-state` を `runWithErr` から呼ぶ上のテストで確かめる。
   - AC-28 の `decide` の側: 2-2 と同じ 4 つの関数をそれぞれ壊すと、このファイルのテストが失敗することを確かめ、commit メッセージに書く。
   - 設計書 7.3 の表のシェル版のケースと、それを確かめるこのファイルのテストの関数名の対応を、PR-3 の説明に書く（AC-31）。
-- [ ] **ステップ 3-5: 起動スクリプトとそのテストを合わせる**
+- [x] **ステップ 3-5: 起動スクリプトとそのテストを合わせる**
   - 対象: `.claude/commands/_lib/decide-launcher.sh`、`internal/devscripts/decide_launcher_test.go`
   - `EXTRACT_PATHS` に `internal/gitstate` を足す（設計書 3.4）。
   - `TestDecideLauncherRealDecide` に、起動スクリプトから `worktree-state` を呼んで 0 とハッシュの 11 行が返るケースと、引数を付けて 1 が返るケースを足す（AC-23）。

@@ -40,6 +40,13 @@ func isHex40(s string) bool {
 	return true
 }
 
+const (
+	// envNoTerminalPrompt keeps git from asking for credentials.
+	envNoTerminalPrompt = "GIT_TERMINAL_PROMPT=0"
+	// envLocaleC fixes the locale of git's messages.
+	envLocaleC = "LC_ALL=C"
+)
+
 // gitEnv builds the child git process environment solely from Invocation's
 // Path, Home, and TmpDir plus fixed isolation variables. It never reads
 // os.Environ so caller GIT_* variables cannot reach git.
@@ -51,13 +58,13 @@ func gitEnv(inv Invocation, extra ...string) []string {
 		"GIT_CONFIG_NOSYSTEM=1",
 		"GIT_CONFIG_GLOBAL=/dev/null",
 		"GIT_ATTR_NOSYSTEM=1",
-		"GIT_TERMINAL_PROMPT=0",
+		envNoTerminalPrompt,
 		"GIT_OPTIONAL_LOCKS=0",
 		"GIT_NO_REPLACE_OBJECTS=1",
 		"GIT_GRAFT_FILE=/dev/null",
 		"GIT_NO_LAZY_FETCH=1",
 		"GIT_ALLOW_PROTOCOL=",
-		"LC_ALL=C",
+		envLocaleC,
 	}
 	return append(env, extra...)
 }
