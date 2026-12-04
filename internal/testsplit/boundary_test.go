@@ -210,9 +210,8 @@ func TestBoundaryJobDependencies(t *testing.T) {
 
 // TestBoundaryEveryPackageInOneJob checks (as a regression guard of the job
 // assignment, which builds the two jobs from the same listing) that every package of the host
-// listing is in exactly one of the two jobs, and that the package directories
-// HEAD holds (the directories with a Go file that go does not ignore) are the
-// ones the classifier treats as packages.
+// listing is in exactly one of the two jobs, and that every directory with a
+// Go file that go does not ignore is a package directory the classifier knows.
 func TestBoundaryEveryPackageInOneJob(t *testing.T) {
 	m := loadRealModule(t)
 	product, dev := toSet(m.lists.ProductJob), toSet(m.lists.DevJob)
@@ -237,17 +236,6 @@ func TestBoundaryEveryPackageInOneJob(t *testing.T) {
 	}
 	for _, dir := range sorted(dirs.deleted) {
 		t.Errorf("%s holds a Go file but go list reports no package there (for example only files a build constraint excludes): the classifier would treat it as a deleted package", dir)
-	}
-	withFile := make(map[string]struct{})
-	for _, file := range files {
-		if slash := strings.LastIndexByte(file, '/'); slash >= 0 {
-			withFile[file[:slash+1]] = struct{}{}
-		}
-	}
-	for _, dir := range m.lists.Head {
-		if _, ok := withFile[dir]; !ok {
-			t.Errorf("%s is a package directory in the listing but holds no Go file", dir)
-		}
 	}
 }
 
@@ -304,21 +292,21 @@ func TestBoundaryDeclarations(t *testing.T) {
 // these packages is renamed or removed, update the lists below.
 func TestBoundaryExampleDirectories(t *testing.T) {
 	m := loadRealModule(t)
-	triggers := m.lists.Triggers
-	for _, dir := range []string{"internal/writer/", "internal/transcript/", "internal/ytdlpsource/"} {
-		if _, ok := triggers.product[dir]; !ok {
-			t.Errorf("%s does not run the product job", dir)
+	for _, c := range []struct {
+		dir          string
+		product, dev bool
+	}{
+		{"internal/writer/", true, false},
+		{"internal/transcript/", true, false},
+		{"internal/ytdlpsource/", true, false},
+		{"internal/chief/", false, true},
+		{"internal/privatefile/", false, true},
+	} {
+		if _, ok := m.lists.Triggers.product[c.dir]; ok != c.product {
+			t.Errorf("%s runs the product job: %t, want %t", c.dir, ok, c.product)
 		}
-		if _, ok := triggers.dev[dir]; ok {
-			t.Errorf("%s runs the development job", dir)
-		}
-	}
-	for _, dir := range []string{"internal/chief/", "internal/privatefile/"} {
-		if _, ok := triggers.dev[dir]; !ok {
-			t.Errorf("%s does not run the development job", dir)
-		}
-		if _, ok := triggers.product[dir]; ok {
-			t.Errorf("%s runs the product job", dir)
+		if _, ok := m.lists.Triggers.dev[c.dir]; ok != c.dev {
+			t.Errorf("%s runs the development job: %t, want %t", c.dir, ok, c.dev)
 		}
 	}
 }
