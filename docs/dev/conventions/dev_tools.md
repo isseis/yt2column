@@ -91,7 +91,8 @@ raises no protocol number. The following still are:
   included.
 - **Guards:** the change removes or reorders none of the tool's stop
   conditions, refusals, and re-reads, and starts nothing that can run code
-  the repository controls (hooks, filters, fsmonitor) earlier than before.
+  the repository controls (hooks, filters, fsmonitor) at a point where none
+  ran before, or earlier than before.
   A change that does is a change to the guards, not to the kind of child
   process.
 
