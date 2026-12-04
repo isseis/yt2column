@@ -446,21 +446,25 @@ func (r *stateRun) start(ctx context.Context, p statePart) error {
 	return nil
 }
 
-// makeTemp makes and records the temporary directory in tmp under the lock
-// abandon takes, so no directory is made once the waiting goroutine has
-// given up, and one made before is always recorded for it to remove.
-func (r *stateRun) makeTemp(tmp string) (string, error) {
+// isAbandoned reports whether the waiting goroutine has given up.
+func (r *stateRun) isAbandoned() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.abandoned
+}
+
+// setTemp records the temporary directory, or removes it and reports false
+// when the waiting goroutine has given up. The directory is made outside the
+// lock, so a TMPDIR that never answers cannot keep abandon waiting for it.
+func (r *stateRun) setTemp(dir string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.abandoned {
-		return "", readFail(partIndex, reasonTimeout)
-	}
-	dir, err := os.MkdirTemp(tmp, stateTempPattern)
-	if err != nil {
-		return "", readFail(partIndex, reasonTempDir)
+		_ = os.RemoveAll(dir)
+		return false
 	}
 	r.tempDir = dir
-	return dir, nil
+	return true
 }
 
 // abandon removes the temporary directory and keeps a part still running
@@ -880,9 +884,17 @@ func (r *stateRun) index(ctx context.Context) (string, error) {
 	if !filepath.IsAbs(tmp) {
 		return "", readFail(partIndex, reasonTempDir)
 	}
-	dir, err := r.makeTemp(tmp)
+	// Checked first so a run already given up makes no directory; one made
+	// while the waiting goroutine gives up is removed by setTemp.
+	if r.isAbandoned() {
+		return "", readFail(partIndex, reasonTimeout)
+	}
+	dir, err := os.MkdirTemp(tmp, stateTempPattern)
 	if err != nil {
-		return "", err
+		return "", readFail(partIndex, reasonTempDir)
+	}
+	if !r.setTemp(dir) {
+		return "", readFail(partIndex, reasonTimeout)
 	}
 	hooksDir := filepath.Join(dir, "hooks")
 	if err := os.Mkdir(hooksDir, 0o700); err != nil {
