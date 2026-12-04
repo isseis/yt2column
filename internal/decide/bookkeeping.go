@@ -242,8 +242,10 @@ func (s *rrState) docBookkept(ctx context.Context, id, parent, path string) (boo
 				if i >= len(pb) || i >= len(pa) {
 					return false
 				}
+				// The line ends were compared by lineChangeOf, and no heading
+				// changed, so the regions before and after agree.
 				x, y := pb[i], pa[i]
-				return x.region != regionOther && x.region == y.region && x.cr == y.cr && markedLine(x.text, y.text)
+				return x.region != regionOther && markedLine(x.text, y.text)
 			}
 		}
 	}

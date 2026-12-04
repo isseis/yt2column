@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/isseis/yt2column/internal/modelpattern"
 )
 
 // The review-records cases the tables of internal/devscripts/review_records_test.go
@@ -222,5 +224,29 @@ func TestReviewRecordsPartialCloneNoFetch(t *testing.T) {
 	}
 	if got := origin.git("-C", clone, "cat-file", "blob", head+":"+testPlanPath); !strings.Contains(got, "pull/7") {
 		t.Fatalf("plain git did not fetch the plan blob, so the case checks nothing: %q", got)
+	}
+}
+
+// TestCountedAtZeroSide checks that countedAt counts nothing for a side
+// other than heavy or light, whatever the record: the zero value fails
+// secure.
+func TestCountedAtZeroSide(t *testing.T) {
+	t.Parallel()
+	p := rrPatterns{
+		heavy: []modelpattern.Pattern{modelpattern.New("claude-fable-*")},
+		light: []modelpattern.Pattern{modelpattern.New("claude-opus-*")},
+	}
+	records := []crossCheckRecord{
+		{kind: recordRun, model: "claude-opus-example"},
+		{kind: recordNotRun, reason: crossCheckNotRunNoTarget},
+	}
+	for _, rec := range records {
+		if !p.countedAt(rec, sideLight) {
+			t.Fatalf("countedAt(%+v, light) = false, so the case checks nothing", rec)
+		}
+		var zero side
+		if p.countedAt(rec, zero) {
+			t.Errorf("countedAt(%+v, zero side) = true, want false", rec)
+		}
 	}
 }
