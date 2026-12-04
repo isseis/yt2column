@@ -37,6 +37,8 @@ const (
 	// sha1HexLen and sha256HexLen are the lengths of full lowercase object IDs.
 	sha1HexLen   = 40
 	sha256HexLen = 64
+	// gitModeLen is the length of a 6-digit octal git file mode (e.g. 100644).
+	gitModeLen = 6
 )
 
 // Sentinel errors returned by parsing and argument-validation helpers.
@@ -135,6 +137,9 @@ func RenameConfig() []string {
 // detection is off, renormalize is off so no clean filter runs during merge,
 // rerere is off, user attributes files are ignored, attributes come strictly
 // from attrTree (never the work tree), and rename limits match RenameConfig.
+//
+// Precondition: attrTree must be a non-empty tree-ish; an empty attr.tree=
+// disables the override in git and falls back to working-tree .gitattributes.
 func MergeConfig(attrTree string) []string {
 	return slices.Concat([]string{
 		"-c", "merge.directoryRenames=false",
@@ -193,7 +198,7 @@ func CheckDriverConfig(ctx context.Context, git GitFunc) error {
 			Reason: RefusalMergeDefault,
 			Detail: "merge.default is set and would merge files with another driver",
 		}
-	} else if exitErr, ok := errors.AsType[*cmdrunner.ExitError](err); ctx.Err() != nil || !ok || exitErr.Code != 1 {
+	} else if exitErr, ok := errors.AsType[*cmdrunner.ExitError](err); ctx.Err() != nil || !ok || exitErr.Code != 1 || len(exitErr.Stdout) != 0 || len(exitErr.Stderr) != 0 {
 		return &RefusalError{
 			Reason: RefusalGitFailed,
 			Detail: fmt.Sprintf("could not read merge.default: %v", err),
@@ -360,10 +365,14 @@ func RenamedPaths(ctx context.Context, git GitFunc, base string, sides ...string
 	return renamed, nil
 }
 
-// MergeAttributes returns the merge attribute of each path as read under
-// MergeConfig(attrTree), or from source's tree when source is non-empty:
-// "unspecified", "set", "unset", or a driver name. When paths is empty, it
-// returns an empty map without invoking git.
+// MergeAttributes returns the merge attribute of each repository-root-relative
+// path in paths as read under MergeConfig(attrTree), or from source's tree
+// when source is non-empty: "unspecified", "set", "unset", or a driver name.
+// When paths is empty, it returns an empty map without invoking git.
+//
+// Invariant: paths are always evaluated relative to the repository root, even
+// when git runs from a work-tree subdirectory (where git check-attr would
+// otherwise prepend the subdirectory prefix before matching .gitattributes).
 func MergeAttributes(ctx context.Context, git GitFunc, attrTree, source string, paths []string) (map[string]string, error) {
 	if git == nil {
 		return nil, fmt.Errorf("%w: git runner is nil", ErrInvalidArgument)
@@ -379,11 +388,15 @@ func MergeAttributes(ctx context.Context, git GitFunc, attrTree, source string, 
 	if len(paths) == 0 {
 		return map[string]string{}, nil
 	}
+	dirPrefix, err := repoRootFlag(ctx, git)
+	if err != nil {
+		return nil, err
+	}
 	args := []string{"check-attr", "-z"}
 	if source != "" {
 		args = append(args, "--source="+source)
 	}
-	out, err := git(ctx, slices.Concat(MergeConfig(attrTree), args, []string{mergeAttribute, "--"}, paths)...)
+	out, err := git(ctx, slices.Concat(dirPrefix, MergeConfig(attrTree), args, []string{mergeAttribute, "--"}, paths)...)
 	if err != nil {
 		return nil, err
 	}
@@ -472,7 +485,7 @@ func ParseStageEntries(records [][]byte) (map[string][]StageEntry, error) {
 	for _, record := range records {
 		info, name, ok := bytes.Cut(record, []byte{'\t'})
 		fields := strings.Split(string(info), " ")
-		if !ok || len(name) == 0 || len(fields) != 3 || !isObjectID(fields[1]) || len(fields[2]) != 1 || fields[2][0] < '0' || fields[2][0] > '3' {
+		if !ok || len(name) == 0 || len(fields) != 3 || !isOctalMode(fields[0]) || !isObjectID(fields[1]) || len(fields[2]) != 1 || fields[2][0] < '0' || fields[2][0] > '3' {
 			return nil, fmt.Errorf("%w: stage entry %q", ErrUnexpectedGitOutput, record)
 		}
 		p := string(name)
@@ -483,6 +496,33 @@ func ParseStageEntries(records [][]byte) (map[string][]StageEntry, error) {
 		})
 	}
 	return entries, nil
+}
+
+// repoRootFlag returns ["-C", top] when git runs inside a work-tree
+// subdirectory so commands taking root-relative paths (such as check-attr)
+// evaluate them from the top of the work tree, and nil at the work-tree top
+// or in a bare repository.
+func repoRootFlag(ctx context.Context, git GitFunc) ([]string, error) {
+	prefixOut, err := git(ctx, "rev-parse", "--show-prefix")
+	if err != nil {
+		return nil, err
+	}
+	prefix, hasNL := strings.CutSuffix(string(prefixOut), "\n")
+	if !hasNL || strings.Contains(prefix, "\n") {
+		return nil, fmt.Errorf("%w: rev-parse --show-prefix printed %q", ErrUnexpectedGitOutput, prefixOut)
+	}
+	if prefix == "" {
+		return nil, nil
+	}
+	topOut, err := git(ctx, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return nil, err
+	}
+	top, hasNL := strings.CutSuffix(string(topOut), "\n")
+	if !hasNL || top == "" || strings.Contains(top, "\n") || !filepath.IsAbs(top) {
+		return nil, fmt.Errorf("%w: rev-parse --show-toplevel printed %q", ErrUnexpectedGitOutput, topOut)
+	}
+	return []string{"-C", top}, nil
 }
 
 func checkRevArg(rev string) error {
@@ -499,6 +539,19 @@ func checkRevArgs(revs ...string) error {
 		}
 	}
 	return nil
+}
+
+// isOctalMode reports whether s is a 6-digit octal git index/tree mode.
+func isOctalMode(s string) bool {
+	if len(s) != gitModeLen {
+		return false
+	}
+	for i := range len(s) {
+		if s[i] < '0' || s[i] > '7' {
+			return false
+		}
+	}
+	return true
 }
 
 // isObjectID reports whether s is a full SHA-1 or SHA-256 object ID in

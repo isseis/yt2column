@@ -60,6 +60,25 @@ func TestCheckDriverConfig(t *testing.T) {
 		}
 	})
 
+	t.Run("non_exist_stat_error_refused_as_git_failed", func(t *testing.T) {
+		t.Parallel()
+		r := newTestRepo(t)
+		// Replace .git/info directory with a regular file so stat(.git/info/attributes)
+		// fails with ENOTDIR rather than ENOENT.
+		infoDir := filepath.Join(r.Dir, ".git", "info")
+		if err := os.RemoveAll(infoDir); err != nil {
+			t.Fatalf("remove .git/info: %v", err)
+		}
+		if err := os.WriteFile(infoDir, []byte("not a dir\n"), 0o600); err != nil { //nolint:gosec // path inside t.TempDir()
+			t.Fatalf("write .git/info file: %v", err)
+		}
+		err := CheckDriverConfig(t.Context(), r.GitFunc(""))
+		refusal, ok := errors.AsType[*RefusalError](err)
+		if !ok || refusal.Reason != RefusalGitFailed {
+			t.Fatalf("CheckDriverConfig with ENOTDIR = %v, want RefusalGitFailed", err)
+		}
+	})
+
 	t.Run("merge_default_refused", func(t *testing.T) {
 		t.Parallel()
 		r := newTestRepo(t)
@@ -68,6 +87,17 @@ func TestCheckDriverConfig(t *testing.T) {
 		refusal, ok := errors.AsType[*RefusalError](err)
 		if !ok || refusal.Reason != RefusalMergeDefault {
 			t.Fatalf("CheckDriverConfig with merge.default = %v, want RefusalMergeDefault", err)
+		}
+	})
+
+	t.Run("corrupt_git_config_fails_closed", func(t *testing.T) {
+		t.Parallel()
+		r := newTestRepo(t)
+		r.WriteFile(".git/config", "[broken\n")
+		err := CheckDriverConfig(t.Context(), r.GitFunc(""))
+		refusal, ok := errors.AsType[*RefusalError](err)
+		if !ok || refusal.Reason != RefusalGitFailed {
+			t.Fatalf("CheckDriverConfig with corrupt config = %v, want RefusalGitFailed", err)
 		}
 	})
 
@@ -101,14 +131,82 @@ func TestCheckDriverConfig(t *testing.T) {
 		}
 	})
 
-	t.Run("nil_git_func_refused", func(t *testing.T) {
-		t.Parallel()
-		err := CheckDriverConfig(t.Context(), nil)
-		refusal, ok := errors.AsType[*RefusalError](err)
-		if !ok || refusal.Reason != RefusalGitFailed || !errors.Is(err, ErrInvalidArgument) {
-			t.Fatalf("CheckDriverConfig(nil) = %v, want RefusalGitFailed wrapping ErrInvalidArgument", err)
-		}
-	})
+	for _, tc := range []struct {
+		name    string
+		cancel  bool
+		git     GitFunc
+		wantErr error
+	}{
+		{
+			name:    "nil_git_func",
+			git:     nil,
+			wantErr: ErrInvalidArgument,
+		},
+		{
+			name: "rev_parse_error",
+			git: func(context.Context, ...string) ([]byte, error) {
+				return nil, &cmdrunner.ExitError{Code: 128, Stderr: []byte("fatal: not a repo")}
+			},
+		},
+		{
+			name: "rev_parse_missing_newline",
+			git: func(context.Context, ...string) ([]byte, error) {
+				return []byte("/tmp/repo/.git/info/attributes"), nil
+			},
+			wantErr: ErrUnexpectedGitOutput,
+		},
+		{
+			name: "rev_parse_relative_path",
+			git: func(context.Context, ...string) ([]byte, error) {
+				return []byte(".git/info/attributes\n"), nil
+			},
+			wantErr: ErrUnexpectedGitOutput,
+		},
+		{
+			name: "rev_parse_multiline",
+			git: func(context.Context, ...string) ([]byte, error) {
+				return []byte("/tmp/a\n/tmp/b\n"), nil
+			},
+			wantErr: ErrUnexpectedGitOutput,
+		},
+		{
+			name: "config_exit_1_with_stderr_fails_closed",
+			git: func(_ context.Context, args ...string) ([]byte, error) {
+				if len(args) > 0 && args[0] == "rev-parse" {
+					return []byte(filepath.Join(t.TempDir(), "absent-attributes") + "\n"), nil
+				}
+				return nil, &cmdrunner.ExitError{Code: 1, Stderr: []byte("warning: unreadable config")}
+			},
+		},
+		{
+			name:   "config_exit_1_with_canceled_context_fails_closed",
+			cancel: true,
+			git: func(_ context.Context, args ...string) ([]byte, error) {
+				if len(args) > 0 && args[0] == "rev-parse" {
+					return []byte(filepath.Join(t.TempDir(), "absent-attributes") + "\n"), nil
+				}
+				return nil, &cmdrunner.ExitError{Code: 1}
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := t.Context()
+			if tc.cancel {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithCancel(ctx)
+				cancel()
+			}
+			err := CheckDriverConfig(ctx, tc.git)
+			refusal, ok := errors.AsType[*RefusalError](err)
+			if !ok || refusal.Reason != RefusalGitFailed {
+				t.Fatalf("CheckDriverConfig = %v, want RefusalGitFailed", err)
+			}
+			if tc.wantErr != nil && !errors.Is(err, tc.wantErr) {
+				t.Errorf("CheckDriverConfig error = %v, want wrapping %v", err, tc.wantErr)
+			}
+		})
+	}
 }
 
 func TestCheckMergeDrivers(t *testing.T) {
@@ -160,8 +258,23 @@ func TestCheckMergeDrivers(t *testing.T) {
 		}
 	})
 
+	t.Run("driver_config_refused_even_when_no_overlap", func(t *testing.T) {
+		t.Parallel()
+		r := newTestRepo(t)
+		base := r.Commit("base", map[string]string{"a.go": "base\n", "b.go": "base\n"})
+		ours := r.Commit("ours", map[string]string{"a.go": "ours\n", "b.go": "base\n"}, base)
+		theirs := r.Commit("theirs", map[string]string{"a.go": "base\n", "b.go": "theirs\n"}, base)
+		r.Git("config", "merge.default", "keep")
+		err := CheckMergeDrivers(t.Context(), r.GitFunc(""), base, ours, theirs)
+		refusal, ok := errors.AsType[*RefusalError](err)
+		if !ok || refusal.Reason != RefusalMergeDefault {
+			t.Fatalf("CheckMergeDrivers = %v, want RefusalMergeDefault", err)
+		}
+	})
+
 	for _, tc := range []struct {
 		name      string
+		subdir    string
 		base      map[string]string
 		ours      map[string]string
 		theirs    map[string]string
@@ -214,7 +327,29 @@ func TestCheckMergeDrivers(t *testing.T) {
 			wantPaths: []string{"main.go"},
 		},
 		{
-			name: "union_driver_on_rename_destination",
+			name: "deduplicated_and_sorted_across_ours_and_theirs",
+			base: map[string]string{
+				".gitattributes": "z.go merge=union\nboth.go merge=union\n",
+				"a.go":           "base\n",
+				"both.go":        "base\n",
+				"z.go":           "base\n",
+			},
+			ours: map[string]string{
+				".gitattributes": "z.go merge=union\nboth.go merge=union\n",
+				"a.go":           "ours\n",
+				"both.go":        "ours\n",
+				"z.go":           "ours\n",
+			},
+			theirs: map[string]string{
+				".gitattributes": "a.go merge=union\nboth.go merge=union\n",
+				"a.go":           "theirs\n",
+				"both.go":        "theirs\n",
+				"z.go":           "theirs\n",
+			},
+			wantPaths: []string{"a.go", "both.go", "z.go"},
+		},
+		{
+			name: "union_driver_on_rename_destination_in_ours",
 			base: map[string]string{
 				".gitattributes": "dst.go merge=union\n",
 				"src.go":         "line 1\nline 2\nline 3\nline 4\nline 5\n",
@@ -229,6 +364,51 @@ func TestCheckMergeDrivers(t *testing.T) {
 			},
 			wantPaths: []string{"dst.go"},
 		},
+		{
+			name: "union_driver_on_rename_source_in_theirs",
+			base: map[string]string{
+				".gitattributes": "src.go merge=union\n",
+				"src.go":         "line 1\nline 2\nline 3\nline 4\nline 5\n",
+			},
+			ours: map[string]string{
+				".gitattributes": "src.go merge=union\n",
+				"src.go":         "line 1\nline 2\nline 3\nline 4\nline 5\n",
+			},
+			theirs: map[string]string{
+				".gitattributes": "src.go merge=union\n",
+				"dst.go":         "line 1\nline 2\nline 3\nline 4\nline 5\n",
+			},
+			wantPaths: []string{"src.go"},
+		},
+		{
+			name:   "subdirectory_evaluates_root_anchored_path_qualified_and_nested_gitattributes",
+			subdir: "nested/dir",
+			base: map[string]string{
+				".gitattributes":     "/main.go merge=union\npkg/a.go merge=union\n",
+				"pkg/.gitattributes": "b.go merge=union\n",
+				"main.go":            "base\n",
+				"pkg/a.go":           "base\n",
+				"pkg/b.go":           "base\n",
+				"nested/dir/keep.go": "base\n",
+			},
+			ours: map[string]string{
+				".gitattributes":     "/main.go merge=union\npkg/a.go merge=union\n",
+				"pkg/.gitattributes": "b.go merge=union\n",
+				"main.go":            "ours\n",
+				"pkg/a.go":           "ours\n",
+				"pkg/b.go":           "ours\n",
+				"nested/dir/keep.go": "base\n",
+			},
+			theirs: map[string]string{
+				".gitattributes":     "/main.go merge=union\npkg/a.go merge=union\n",
+				"pkg/.gitattributes": "b.go merge=union\n",
+				"main.go":            "theirs\n",
+				"pkg/a.go":           "theirs\n",
+				"pkg/b.go":           "theirs\n",
+				"nested/dir/keep.go": "base\n",
+			},
+			wantPaths: []string{"main.go", "pkg/a.go", "pkg/b.go"},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -236,7 +416,14 @@ func TestCheckMergeDrivers(t *testing.T) {
 			base := r.Commit("base", tc.base)
 			ours := r.Commit("ours", tc.ours, base)
 			theirs := r.Commit("theirs", tc.theirs, base)
-			err := CheckMergeDrivers(t.Context(), r.GitFunc(""), base, ours, theirs)
+			runDir := ""
+			if tc.subdir != "" {
+				runDir = filepath.Join(r.Dir, filepath.FromSlash(tc.subdir))
+				if err := os.MkdirAll(runDir, 0o750); err != nil {
+					t.Fatalf("mkdir subdir: %v", err)
+				}
+			}
+			err := CheckMergeDrivers(t.Context(), r.GitFunc(runDir), base, ours, theirs)
 			refusal, ok := errors.AsType[*RefusalError](err)
 			if !ok || refusal.Reason != RefusalMergeDriver {
 				t.Fatalf("CheckMergeDrivers = %v, want RefusalMergeDriver", err)
@@ -246,6 +433,29 @@ func TestCheckMergeDrivers(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("invalid_arguments_rejected", func(t *testing.T) {
+		t.Parallel()
+		noop := func(context.Context, ...string) ([]byte, error) { return nil, nil }
+		for _, tc := range []struct {
+			name               string
+			git                GitFunc
+			base, ours, theirs string
+		}{
+			{"nil_git", nil, "a", "b", "c"},
+			{"empty_base", noop, "", "b", "c"},
+			{"flag_ours", noop, "a", "-flag", "c"},
+			{"flag_theirs", noop, "a", "b", "--opt"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				err := CheckMergeDrivers(t.Context(), tc.git, tc.base, tc.ours, tc.theirs)
+				refusal, ok := errors.AsType[*RefusalError](err)
+				if !ok || refusal.Reason != RefusalGitFailed || !errors.Is(err, ErrInvalidArgument) {
+					t.Fatalf("CheckMergeDrivers = %v, want RefusalGitFailed wrapping ErrInvalidArgument", err)
+				}
+			})
+		}
+	})
 }
 
 // TestMergeConfigPreventsRenormalizeCleanFilter verifies by effect that
@@ -274,7 +484,7 @@ func TestMergeConfigPreventsRenormalizeCleanFilter(t *testing.T) {
 		t.Fatalf("write clean script: %v", err)
 	}
 	r.Git("config", "merge.renormalize", "true")
-	r.Git("config", "filter.marker.clean", "sh "+script+" "+marker)
+	r.Git("config", "filter.marker.clean", "sh "+shellSingleQuote(script)+" "+shellSingleQuote(marker))
 
 	res, err := MergeTree(t.Context(), r.GitFunc(""), ours, theirs, ours)
 	if err != nil {
@@ -375,6 +585,60 @@ func TestMergeConfigIgnoresExternalAttributes(t *testing.T) {
 	}
 }
 
+// TestRenameConfigOverridesLowRepoLimit verifies by effect that RenameConfig
+// overrides a low repository diff.renameLimit/merge.renameLimit so inexact
+// renames are still detected by RenamedPaths, CheckMergeDrivers, and MergeTree.
+func TestRenameConfigOverridesLowRepoLimit(t *testing.T) {
+	t.Parallel()
+	r := newTestRepo(t)
+	// Two files modified slightly during rename defeat exact-hash matching and
+	// require inexact rename detection, which diff.renameLimit=1 /
+	// merge.renameLimit=1 would skip.
+	base := r.Commit("base", map[string]string{
+		".gitattributes": "dst2.txt merge=union\n",
+		"src1.txt":       "alpha 1\nalpha 2\nalpha 3\nalpha 4\nalpha 5\n",
+		"src2.txt":       "beta 1\nbeta 2\nbeta 3\nbeta 4\nbeta 5\n",
+	})
+	ours := r.Commit("ours", map[string]string{
+		".gitattributes": "dst2.txt merge=union\n",
+		"dst1.txt":       "alpha 1\nalpha 2\nalpha 3\nalpha 4\nalpha 5 changed\n",
+		"dst2.txt":       "beta 1\nbeta 2\nbeta 3\nbeta 4\nbeta 5 changed\n",
+	}, base)
+	theirs := r.Commit("theirs", map[string]string{
+		".gitattributes": "dst2.txt merge=union\n",
+		"src1.txt":       "alpha 1 theirs\nalpha 2\nalpha 3\nalpha 4\nalpha 5\n",
+		"src2.txt":       "beta 1 theirs\nbeta 2\nbeta 3\nbeta 4\nbeta 5\n",
+	}, base)
+
+	r.Git("config", "diff.renameLimit", "1")
+	r.Git("config", "merge.renameLimit", "1")
+
+	err := CheckMergeDrivers(t.Context(), r.GitFunc(""), base, ours, theirs)
+	refusal, ok := errors.AsType[*RefusalError](err)
+	if !ok || refusal.Reason != RefusalMergeDriver {
+		t.Fatalf("CheckMergeDrivers = %v, want RefusalMergeDriver", err)
+	}
+	if !slices.Equal(refusal.Paths, []string{"dst2.txt"}) {
+		t.Errorf("Paths = %v, want [dst2.txt]", refusal.Paths)
+	}
+
+	// Also verify merge.renameLimit=7000 by effect in MergeTree: without it,
+	// merge.renameLimit=1 skips inexact rename detection and leaves modify/delete
+	// conflicts on src1.txt/src2.txt instead of cleanly merging the non-overlapping
+	// edits into dst1.txt/dst2.txt.
+	res, err := MergeTree(t.Context(), r.GitFunc(""), ours, theirs, base)
+	if err != nil {
+		t.Fatalf("MergeTree = %v", err)
+	}
+	if res.Conflicted {
+		t.Fatalf("MergeTree conflicted = true (conflicts=%+v), want clean rename merge", res.Conflicts)
+	}
+	paths := strings.Split(r.Git("ls-tree", "-r", "--name-only", res.Tree), "\n")
+	if !slices.Contains(paths, "dst1.txt") || slices.Contains(paths, "src1.txt") {
+		t.Errorf("merged tree paths = %v, want dst1.txt without src1.txt", paths)
+	}
+}
+
 func TestMergeTree(t *testing.T) {
 	t.Parallel()
 
@@ -441,6 +705,97 @@ func TestMergeTree(t *testing.T) {
 			t.Fatalf("MergeTree outside repo = %v, want non-1 *cmdrunner.ExitError", err)
 		}
 	})
+
+	oid := strings.Repeat("a", 40)
+	for _, tc := range []struct {
+		name               string
+		cancel             bool
+		git                GitFunc
+		ours, theirs, attr string
+		wantErr            error
+	}{
+		{
+			name:    "nil_git_func",
+			git:     nil,
+			ours:    "HEAD",
+			theirs:  "HEAD",
+			attr:    "HEAD",
+			wantErr: ErrInvalidArgument,
+		},
+		{
+			name:    "empty_attr_tree",
+			git:     func(context.Context, ...string) ([]byte, error) { return nil, nil },
+			ours:    "HEAD",
+			theirs:  "HEAD",
+			attr:    "",
+			wantErr: ErrInvalidArgument,
+		},
+		{
+			name:    "flag_like_ours",
+			git:     func(context.Context, ...string) ([]byte, error) { return nil, nil },
+			ours:    "--write-tree",
+			theirs:  "HEAD",
+			attr:    "HEAD",
+			wantErr: ErrInvalidArgument,
+		},
+		{
+			name: "clean_exit_0_with_extra_records",
+			git: func(context.Context, ...string) ([]byte, error) {
+				return []byte(oid + "\x00100644 " + oid + " 2\ta.txt\x00"), nil
+			},
+			ours:    "HEAD",
+			theirs:  "HEAD",
+			attr:    "HEAD",
+			wantErr: ErrUnexpectedGitOutput,
+		},
+		{
+			name: "exit_1_with_non_oid_first_record",
+			git: func(context.Context, ...string) ([]byte, error) {
+				return nil, &cmdrunner.ExitError{Code: 1, Stdout: []byte("not-an-oid\x00")}
+			},
+			ours:    "HEAD",
+			theirs:  "HEAD",
+			attr:    "HEAD",
+			wantErr: ErrUnexpectedGitOutput,
+		},
+		{
+			name: "exit_1_with_malformed_stage_entry",
+			git: func(context.Context, ...string) ([]byte, error) {
+				return nil, &cmdrunner.ExitError{Code: 1, Stdout: []byte(oid + "\x00bad-stage\x00")}
+			},
+			ours:    "HEAD",
+			theirs:  "HEAD",
+			attr:    "HEAD",
+			wantErr: ErrUnexpectedGitOutput,
+		},
+		{
+			name:   "exit_1_with_canceled_context_returns_error",
+			cancel: true,
+			git: func(context.Context, ...string) ([]byte, error) {
+				return nil, &cmdrunner.ExitError{Code: 1, Stdout: []byte(oid + "\x00")}
+			},
+			ours:   "HEAD",
+			theirs: "HEAD",
+			attr:   "HEAD",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := t.Context()
+			if tc.cancel {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithCancel(ctx)
+				cancel()
+			}
+			_, err := MergeTree(ctx, tc.git, tc.ours, tc.theirs, tc.attr)
+			if err == nil {
+				t.Fatal("MergeTree = nil, want error")
+			}
+			if tc.wantErr != nil && !errors.Is(err, tc.wantErr) {
+				t.Errorf("MergeTree error = %v, want %v", err, tc.wantErr)
+			}
+		})
+	}
 }
 
 func TestHelpers(t *testing.T) {
@@ -463,17 +818,22 @@ func TestHelpers(t *testing.T) {
 	t.Run("ParseStageEntries", func(t *testing.T) {
 		t.Parallel()
 		oid := strings.Repeat("a", 40)
+		oid256 := strings.Repeat("b", 64)
 		got, err := ParseStageEntries([][]byte{
+			[]byte("100644 " + oid + " 0\tclean.go"),
 			[]byte("100644 " + oid + " 2\tfile.go"),
-			[]byte("100755 " + oid + " 3\tfile.go"),
+			[]byte("100755 " + oid256 + " 3\tfile.go"),
 		})
 		if err != nil {
 			t.Fatalf("ParseStageEntries = %v", err)
 		}
 		want := map[string][]StageEntry{
+			"clean.go": {
+				{Mode: "100644", OID: oid, Stage: 0},
+			},
 			"file.go": {
 				{Mode: "100644", OID: oid, Stage: 2},
-				{Mode: "100755", OID: oid, Stage: 3},
+				{Mode: "100755", OID: oid256, Stage: 3},
 			},
 		}
 		if !maps.EqualFunc(got, want, slices.Equal) {
@@ -482,6 +842,9 @@ func TestHelpers(t *testing.T) {
 		for _, bad := range [][]byte{
 			[]byte("no-tab-here"),
 			[]byte("100644 " + oid + " 2\t"),
+			[]byte(" " + oid + " 2\tfile.go"),
+			[]byte("100648 " + oid + " 2\tfile.go"),
+			[]byte("10064 " + oid + " 2\tfile.go"),
 			[]byte("100644 not-an-oid 2\tfile.go"),
 			[]byte("100644 " + oid + " 4\tfile.go"),
 			[]byte("100644 " + oid + "\tfile.go"),
@@ -504,4 +867,55 @@ func TestHelpers(t *testing.T) {
 			t.Fatalf("MergeAttributes(empty) = (%v, %v), called=%v", got, err, called)
 		}
 	})
+
+	t.Run("MergeAttributes_malformed_output_rejected", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct {
+			name   string
+			output []byte
+		}{
+			{"not_divisible_by_3", []byte("a.go\x00merge\x00")},
+			{"wrong_attribute_name", []byte("a.go\x00diff\x00unspecified\x00")},
+			{"missing_requested_path", []byte("other.go\x00merge\x00unspecified\x00")},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				fakeGit := func(_ context.Context, args ...string) ([]byte, error) {
+					if len(args) > 0 && args[0] == "rev-parse" {
+						return []byte("\n"), nil
+					}
+					return tc.output, nil
+				}
+				if _, err := MergeAttributes(t.Context(), fakeGit, "HEAD", "", []string{"a.go"}); !errors.Is(err, ErrUnexpectedGitOutput) {
+					t.Errorf("MergeAttributes(%s) = %v, want ErrUnexpectedGitOutput", tc.name, err)
+				}
+			})
+		}
+	})
+
+	t.Run("RenamedPaths_malformed_output_rejected", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct {
+			name   string
+			output []byte
+		}{
+			{"truncated_rename", []byte("R100\x00src.go\x00")},
+			{"empty_status", []byte("\x00a.go\x00")},
+			{"truncated_modify", []byte("M\x00")},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				fakeGit := func(context.Context, ...string) ([]byte, error) {
+					return tc.output, nil
+				}
+				if _, err := RenamedPaths(t.Context(), fakeGit, "base", "side"); !errors.Is(err, ErrUnexpectedGitOutput) {
+					t.Errorf("RenamedPaths(%s) = %v, want ErrUnexpectedGitOutput", tc.name, err)
+				}
+			})
+		}
+	})
+}
+
+func shellSingleQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

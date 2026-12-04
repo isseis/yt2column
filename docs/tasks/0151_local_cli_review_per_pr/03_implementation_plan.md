@@ -550,7 +550,7 @@ CLI の呼び出し元を 2 つにし、マージの前のクロスチェック�
 | AC-25 | `test` | `coverage` のテスト（理由が `no-target` 以外の `not run` の記録を数えない） | 3-2 |
 | AC-26 | `test` | `coverage` のテスト（記録の形、範囲の確かめ、SIDE ごとの役割、モデルのない `no-target` の行、`origin/main` の表が読めないときの `PARTIAL`） | 3-2 |
 | AC-27 | `test` | `coverage` と `merge-gate` のテスト（`Merge gate fixes:` の範囲を「見た」としない） | 3-2、4-4 |
-| AC-28 | `test` | `coverage` と `merge-gate` のテスト（問わない・問う・確かめられない merge commit、取り込む前の記録）と `internal/gitmerge/gitmerge_test.go::TestCheckDriverConfig`・`TestCheckMergeDrivers`・`TestMergeConfigPreventsRenormalizeCleanFilter`・`TestMergeConfigDisablesDirectoryRenames`・`TestMergeConfigIgnoresExternalAttributes`・`TestMergeTree`・`internal/mergepr/mergemain_test.go::TestMergemainMergeIgnoresRerere` | 1-1、3-2、4-1、4-3、4-4 |
+| AC-28 | `test` | `coverage` と `merge-gate` のテスト（問わない・問う・確かめられない merge commit、取り込む前の記録）と `internal/gitmerge/gitmerge_test.go::TestCheckDriverConfig`・`TestCheckMergeDrivers`・`TestMergeConfigPreventsRenormalizeCleanFilter`・`TestMergeConfigDisablesDirectoryRenames`・`TestMergeConfigIgnoresExternalAttributes`・`TestRenameConfigOverridesLowRepoLimit`・`TestMergeTree`・`internal/mergepr/mergemain_test.go::TestMergemainMergeIgnoresRerere` | 1-1、3-2、4-1、4-3、4-4 |
 | AC-29 | `test` | `coverage` のテスト（CLI の `not run` の範囲が、クロスチェックの `run` の記録の範囲に入る） | 3-2 |
 | AC-30 | `diff`、`manual` | `_checks/section_diff.sh` の `escalation` と `recommendation` の検査（7.2）。出力と 2 つの commit ID をこの行に書く。`recommendation` は差分があれば失敗する。`escalation` は、差分が基準 4 の一覧への追加と、冒頭の COVERAGE の説明の文に限り、基準 1〜5 のほかの文が変わらないことを読む | 6-5、6-6、7-6 |
 | AC-31 | `manual` | `pr-review-escalation.md` の関門の一覧と ADR-0013 の信頼の境界の一覧を PR のレビューで読む | 6-6、7-5 |

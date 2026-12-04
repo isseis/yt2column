@@ -890,19 +890,23 @@ func wrapMergeDriverRefusal(err error, restore RestoreNeed) error {
 	if !ok {
 		return stopError(MergemainStopPremise, restore, "could not check the merge drivers: %v", err)
 	}
+	detail := refusal.Detail
+	if detail == "" {
+		detail = refusal.Error()
+	}
 	switch refusal.Reason {
 	case gitmerge.RefusalMergeDriver:
 		conflicts := make([]PathConflict, 0, len(refusal.Paths))
 		for _, p := range refusal.Paths {
 			conflicts = append(conflicts, PathConflict{Path: p, Class: PathConflictOutOfScope})
 		}
-		stop := stopError(MergemainStopOutOfScope, restore, "%s", refusal.Detail)
+		stop := stopError(MergemainStopOutOfScope, restore, "%s", detail)
 		stop.Conflicts = conflicts
 		return stop
 	case gitmerge.RefusalInfoAttributes, gitmerge.RefusalMergeDefault, gitmerge.RefusalGitFailed:
-		return stopError(MergemainStopPremise, restore, "%s", refusal.Detail)
+		return stopError(MergemainStopPremise, restore, "%s", detail)
 	default:
-		return stopError(MergemainStopPremise, restore, "%s", refusal.Detail)
+		return stopError(MergemainStopPremise, restore, "%s", detail)
 	}
 }
 
