@@ -7,17 +7,22 @@
 # Scope: every Markdown file under .claude/commands/ and .agents/skills/.
 # A state block is a code block whose info string is bash, sh, or shell and
 # that runs a hash program (shasum, sha256sum, sha1sum, md5sum, md5, or
-# openssl dgst).
+# openssl dgst), as the removed block did. git hash-object is not one:
+# mktrans.md uses it to name a blob, not to take a state.
 #
 # Run it from anywhere inside the work tree. Exit status: 0 when no state
 # block is found, 1 when one is (each printed as <file>:<line>), 2 when a
-# file cannot be read or a code block is never closed.
+# directory or a file cannot be read, a code block is never closed, or a
+# tilde fence, which this script does not read, is found.
 set -eu -o pipefail
 
 root=$(git rev-parse --show-toplevel)
 cd "$root"
 
-files=$(find .claude/commands .agents/skills -type f -name '*.md' | LC_ALL=C sort)
+files=$(find .claude/commands .agents/skills -type f -name '*.md' | LC_ALL=C sort) || {
+	echo "no-state-block: cannot list the Markdown files" >&2
+	exit 2
+}
 if [ -z "$files" ]; then
 	echo "no-state-block: no Markdown file found" >&2
 	exit 2
@@ -40,6 +45,7 @@ while IFS= read -r f; do
 			return RLENGTH
 		}
 		{
+			if (!open && $0 ~ /^[ \t]*~~~/) { tilde = 1; exit }
 			if (!open) {
 				n = fence($0)
 				if (n >= 3) {
@@ -59,11 +65,14 @@ while IFS= read -r f; do
 				shell = 0
 			}
 		}
-		END { if (open) exit 3 }
+		END { if (tilde) exit 4; if (open) exit 3 }
 	' "$f")
 	code=$?
 	set -e
-	if [ "$code" -eq 3 ]; then
+	if [ "$code" -eq 4 ]; then
+		echo "no-state-block: tilde fence in $f" >&2
+		exit 2
+	elif [ "$code" -eq 3 ]; then
 		echo "no-state-block: unclosed code block in $f" >&2
 		exit 2
 	elif [ "$code" -ne 0 ]; then
