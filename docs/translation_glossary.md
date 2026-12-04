@@ -37,6 +37,7 @@
 | 無効化した表示用の Markdown | neutralized display Markdown | 表示用の Markdown の対象の `@` を無効化した文字列。記事生成モジュールの結果の `markdown` に入り、ビューアが表示し、コピーする（`NeutralizedDisplay`） |
 | コピーする文章 | copied text | ビューアの「Markdown をコピーする」がクリップボードに書く文字列。無効化した表示用の Markdown と同じである |
 | コピー | copy | ファイルやディレクトリの内容を別の場所に複製すること、またはその複製物。「写す」「写し」とは書かない（例: `static/` をコピーした後に、`static/` のコピー） |
+| 必要・不要 | necessary / not needed | あることが求められる、または求められないこと。「必要（である）」「必要ない」「不要（である）」と書き、文に合わせて「必要な」「必要で」「必要になる」と活用する。「要る」「要らない」とは書かない（例: 照合に必要な値、入れる手順は不要である） |
 | 出典リンク | source link | 記事末尾に付与する元動画へのリンク |
 | 投稿先 | publisher | `Publisher` interface |
 | プロバイダ | provider | LLM の提供元（DeepSeek, Gemini, Claude など） |
