@@ -225,7 +225,7 @@
 
 `coverage` に SIDE、クロスチェックの数える記録、記帳のコミットを足す。merge commit の扱いは、記録の範囲の中のものを「見た」とすることだけを変え、問わない merge commit はフェーズ 4 で足す（設計書 3.7.1、3.7.4 の「数えるクロスチェックの記録」、3.7.5、3.8）。
 
-- [ ] **ステップ 3-1: `internal/planmarker` にタスク文書の行の分類を足す**
+- [x] **ステップ 3-1: `internal/planmarker` にタスク文書の行の分類を足す**
   - 対象: `internal/planmarker/planmarker.go`、`internal/planmarker/testdata/`
   - `DocLineKind`・`DocLine`・`ReadTaskDoc` を足す（設計書 3.8）。`Lines` を使い、コードブロックの中の行は既知の種類として読まない。
   - テスト: 設計書 7.2 の表のテスト。サンプルの文書は `testdata/` に置く。

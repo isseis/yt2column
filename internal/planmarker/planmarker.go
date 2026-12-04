@@ -1,7 +1,9 @@
 // Package planmarker reads implementation plan markers, implementation model
 // requirements, old-value tables, and PR progress checkboxes from Markdown
-// documents. Both internal/decide and internal/chief share these readers so
-// plan parsing follows one contract across decision tools and chief.
+// documents, and classifies the lines of a task document's Document Status
+// table and change history (taskdoc.go). Both internal/decide and
+// internal/chief share these readers so plan parsing follows one contract
+// across decision tools and chief.
 //
 // All matching operates on raw byte slices without UTF-8 replacement and
 // without scanner line-length limits.
