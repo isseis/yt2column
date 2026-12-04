@@ -1260,8 +1260,11 @@ func TestWorktreeStateFetchesNothing(t *testing.T) {
 	})
 	t.Run("no_lazy_fetch_alone", func(t *testing.T) {
 		t.Parallel()
-		if !gitAtLeast(t, 2, 44) {
-			t.Skip("GIT_NO_LAZY_FETCH works from git 2.44")
+		// git reads GIT_NO_LAZY_FETCH from the security releases of
+		// 2024-05 (2.45.1, 2.44.1, and older branches), not 2.45.0 or
+		// 2.44.0; from 2.46 every release does.
+		if !gitAtLeast(t, 2, 46) {
+			t.Skip("GIT_NO_LAZY_FETCH is read by every git from 2.46")
 		}
 		if fetched(t, gitWithout(t, "GIT_ALLOW_PROTOCOL")) {
 			t.Error("fetched objects with GIT_NO_LAZY_FETCH=1")
