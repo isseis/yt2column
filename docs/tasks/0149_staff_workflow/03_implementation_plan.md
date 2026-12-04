@@ -52,8 +52,8 @@
     -   **ADR の判断:** ADR-0055 を更新した（既存の ADR の決定を変えるため）。
 
 -   **祖先の照合の親の一覧を OS ごとに分ける（設計書 3.3 を変えた。レビュアーと確認した）:**
-    -   **決定と理由:** プロセスの ID から親への一覧は、macOS では絶対パスの `/bin/ps -A -o pid=,ppid=` で、Linux では外部のコマンドを走らせずに `/proc/<pid>/status` の `PPid:` の行で作る。たどり方と照合は共有する。本ツールは macOS での動作を第一とし、Linux でも動かすことを保つためである。Linux で `ps` を使うと、procps の入っていない環境や `ps` が busybox の環境で、staff が「照合に要る値を読めない」（`unverifiable`）で起動を拒み、使えなくなる。`/proc` は標準ライブラリで読め、外部の依存を足さない。macOS では `/bin/ps -A -o pid=,ppid=` が、先頭の空白と空白で区切った 2 つの 10 進の整数の行を返すことを、本書を書くときに確かめた（`/bin/ps` は `-rwsr-xr-x root wheel`）。ほかの OS では `unverifiable` で拒む。
-    -   **採らなかった案:** どの OS でも `/bin/ps` を使い、Linux では procps を入れた環境を前提として利用ガイドに書く案（procps のない環境で使えない。Ubuntu noble の procps の file list には `/usr/bin/ps` だけがあり、`/bin/ps` が読めるのは `/bin` が `/usr/bin` へのリンクの環境に限られる）。`golang.org/x/sys/unix` で macOS の `sysctl` を読む案（外部のモジュールを初めて足すことになり、ADR と depguard の変更が要るが、守りの強さは `/bin/ps` と変わらない）。標準ライブラリの `syscall` と `unsafe` で `sysctl` を呼ぶ案（`kinfo_proc` の配置を自分で定義することになり、壊れたときに気づきにくい）。
+    -   **決定と理由:** プロセスの ID から親への一覧は、macOS では絶対パスの `/bin/ps -A -o pid=,ppid=` で、Linux では外部のコマンドを走らせずに `/proc/<pid>/status` の `PPid:` の行で作る。たどり方と照合は共有する。本ツールは macOS での動作を第一とし、Linux でも動かすことを保つためである。Linux で `ps` を使うと、procps の入っていない環境や `ps` が busybox の環境で、staff が「照合に必要な値を読めない」（`unverifiable`）で起動を拒み、使えなくなる。`/proc` は標準ライブラリで読め、外部の依存を足さない。macOS では `/bin/ps -A -o pid=,ppid=` が、先頭の空白と空白で区切った 2 つの 10 進の整数の行を返すことを、本書を書くときに確かめた（`/bin/ps` は `-rwsr-xr-x root wheel`）。ほかの OS では `unverifiable` で拒む。
+    -   **採らなかった案:** どの OS でも `/bin/ps` を使い、Linux では procps を入れた環境を前提として利用ガイドに書く案（procps のない環境で使えない。Ubuntu noble の procps の file list には `/usr/bin/ps` だけがあり、`/bin/ps` が読めるのは `/bin` が `/usr/bin` へのリンクの環境に限られる）。`golang.org/x/sys/unix` で macOS の `sysctl` を読む案（外部のモジュールを初めて足すことになり、ADR と depguard の変更が必要になるが、守りの強さは `/bin/ps` と変わらない）。標準ライブラリの `syscall` と `unsafe` で `sysctl` を呼ぶ案（`kinfo_proc` の配置を自分で定義することになり、壊れたときに気づきにくい）。
     -   **ADR の判断:** ADR なし（祖先の照合の読み方で、タスクの中で閉じるため）。
 
 次の事項は、設計書が計画に委ねたもので、上の問いに当たらないものとして本書で決めた。
@@ -293,7 +293,7 @@ PR-3 の自動送信を `hold` にするのは、PR-2 のマージの後に、�
 
 -   [ ] `sendContext` は、送信の処理の外の chief の処理（`relay.go:218` の中継、`reset.go:274` の `offerSkip`、`request.go:528` の `resetMaker`、`autosend.go:871` の読み直し）のために、今のとおり `HeldWorkspace` と `PaneWriter` を持つ。送信の処理を呼ぶときに、`HeldWorkspace` と `PaneWriter` を包んだ chief の書き手を渡す。中継は今の `BeginSend`・`SendKeys`・`EndSend` をそのまま使い、失敗のときに呼ぶ `fail`（`relay.go` の `StepKey` の失敗）には chief の書き手を渡して、停止を書いてから終わりを書く今の順を保つ。このため `sendContext` を作る箇所（`request.go:299`・`:410`・`:519`、`fixpr_send.go:110`、`relay.go:208`、`resetoffer.go:191`、`autosend.go:734`、`conflict.go:699`）は変えない。
 -   [ ] コマンドを送った後、作業の開始を待つ時間を、送信の処理に渡す値の項目にし、chief は今の 15 秒を渡す。関数の引数にしない（`unparam` が、chief のすべての呼び出しが同じ値を渡すことを指摘するため）。
--   **完了の条件:** 送信の処理を通る今のテスト（`send_test.go`・`autosend_test.go`・`conflict_test.go`・`conflict_manual_test.go`・`reset_test.go`・`resetoffer_test.go`・`relay_test.go`・`create_send_test.go`・`fixpr_test.go`・`network_test.go`）が、期待する値を変えずに通る。停止を書いてから終わりを書く順を確かめる今のテスト（`send_test.go:445` の `TestSendFailureAfterInputStops`、`:930` の `TestSendStopUnwritten`）も変えずに通る。中継の失敗でこの順を確かめるテストが `relay_test.go` になければ足す。テストの書き換えが要るときは型の差し替えだけに限り、書き換えた行を PR の説明に挙げる。
+-   **完了の条件:** 送信の処理を通る今のテスト（`send_test.go`・`autosend_test.go`・`conflict_test.go`・`conflict_manual_test.go`・`reset_test.go`・`resetoffer_test.go`・`relay_test.go`・`create_send_test.go`・`fixpr_test.go`・`network_test.go`）が、期待する値を変えずに通る。停止を書いてから終わりを書く順を確かめる今のテスト（`send_test.go:445` の `TestSendFailureAfterInputStops`、`:930` の `TestSendStopUnwritten`）も変えずに通る。中継の失敗でこの順を確かめるテストが `relay_test.go` になければ足す。テストの書き換えが必要なときは型の差し替えだけに限り、書き換えた行を PR の説明に挙げる。
 
 #### ステップ 4-2：effort の読み取り
 
@@ -346,7 +346,7 @@ PR-3 の自動送信を `hold` にするのは、PR-2 のマージの後に、�
 - [ ] PR がマージされた
 - [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
-PR-4 の自動送信を `hold` にするのは、`/runplan` の前に、人が対話のセッションで標本の元になる transcript を作る必要があるためである（ステップ 4-2・4-4）。人は Claude Code のセッションで、`/effort` を 2 つの形で打ち、AskUserQuestion に選択肢・自由な文・注記つきで答え、権限の確かめを許可し、文なしと文ありで拒否する。その transcript のパスを `/runplan` に渡す。標本にするのは要る行だけで、`testdata/README.md` の規則（識別できる情報を含めない）に従う。
+PR-4 の自動送信を `hold` にするのは、`/runplan` の前に、人が対話のセッションで標本の元になる transcript を作る必要があるためである（ステップ 4-2・4-4）。人は Claude Code のセッションで、`/effort` を 2 つの形で打ち、AskUserQuestion に選択肢・自由な文・注記つきで答え、権限の確かめを許可し、文なしと文ありで拒否する。その transcript のパスを `/runplan` に渡す。標本にするのは必要な行だけで、`testdata/README.md` の規則（識別できる情報を含めない）に従う。
 
 ### フェーズ 5: staff の道具の部品（祖先の照合、記録、ワークフローの定義、入力の書き手）
 
@@ -576,7 +576,7 @@ PR-8 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 
 ## 4. テスト戦略 (Test Strategy)
 
--   **単体テスト:** 設計書 7.1 の項目を、各ステップの完了の条件のとおりに置く。偽の Herdr・git・gh・`ps` は、`internal/chief` の今の `recorder` と `test_helpers.go` の形を使い、新しいテストの補助は要るときだけ `internal/chief/test_helpers.go`（`//go:build test`）に足す。`testutil/` は作らない（パッケージの外から使わないため）。
+-   **単体テスト:** 設計書 7.1 の項目を、各ステップの完了の条件のとおりに置く。偽の Herdr・git・gh・`ps` は、`internal/chief` の今の `recorder` と `test_helpers.go` の形を使い、新しいテストの補助は必要なときだけ `internal/chief/test_helpers.go`（`//go:build test`）に足す。`testutil/` は作らない（パッケージの外から使わないため）。
 -   **結合テスト:** 設計書 7.2 をステップ 6-3 で作る。
 -   **文書のガードのテスト:** 設計書 7.3 の項目を、ステップ 6-2・6-3・7-1 で今のガードのテストに足す。`_context.md`・`runpr.md`・`.claude/settings.json` の差分は `diff` の確かめ（7 章の差分の記録）で確かめる。
 -   **今の振る舞いを保つこと:** chief の今のテスト（記録がないときの場合）は、PR-2 と PR-4 で期待する値を変えずに通す。PR-4 で型の差し替えのためにテストを書き換えるときは、期待する値を変えない。
