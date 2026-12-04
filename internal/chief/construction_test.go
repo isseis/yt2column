@@ -35,6 +35,9 @@ var guardedTypes = map[string][]string{
 	// The staff row carries a validated model ID pattern, so only its
 	// constructor may make one.
 	"StaffRoute": {"newStaffRoute"},
+	// StaffPaneCheck decides whether chief excludes a pane from candidates or
+	// blocks sending, so only checkStaffPane may make one.
+	"StaffPaneCheck": {"checkStaffPane"},
 }
 
 // emptyImporter gives every import an empty package, so type checking of

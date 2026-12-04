@@ -177,9 +177,9 @@
 #### ステップ 2-2：staff 稼働中の記録と staff の pane の記録を読む
 
 -   **変えるファイル:** `internal/chief/staff_records.go`（新）・`staff_records_test.go`（新）
--   [ ] `staff-active.json`・`staff-pane.json` の形（設計書 3.6 の表）を型にし、`internal/strictjson` で読む読み取りを作る。利用者のものでないファイル、`0600` でないファイル、シンボリックリンク、知らない項目・重なった項目・UTF-8 でない文字列、`recordLimit` を超えるものは読めないとする。
--   [ ] chief の側の判定を作る。staff 稼働中（ある・ない・読めない）と、staff の pane の記録の確かめ（設計書 3.6.2 の 5 つの場合：外す・pane がない・エージェントがいない・プロセスが違う・読めない）。`herdr pane list` が読めないときは、pane がないとしない。
--   [ ] staff の pane の記録の確かめの結果の型を `guardedTypes` に足す。
+-   [x] `staff-active.json`・`staff-pane.json` の形（設計書 3.6 の表）を型にし、`internal/strictjson` で読む読み取りを作る。利用者のものでないファイル、`0600` でないファイル、シンボリックリンク、知らない項目・重なった項目・UTF-8 でない文字列、`recordLimit` を超えるものは読めないとする。
+-   [x] chief の側の判定を作る。staff 稼働中（ある・ない・読めない）と、staff の pane の記録の確かめ（設計書 3.6.2 の 5 つの場合：外す・pane がない・エージェントがいない・プロセスが違う・読めない）。`herdr pane list` が読めないときは、pane がないとしない。
+-   [x] staff の pane の記録の確かめの結果の型を `guardedTypes` に足す。
 -   **完了の条件:** 読み取りと判定のテストが、設計書 3.6.2 の各場合と、読めない記録の各形（`recordLimit` ちょうどと 1 バイト超えを含む）を持つ。
 
 #### ステップ 2-3：行、状況の表、人の判断を待つもの、削除
