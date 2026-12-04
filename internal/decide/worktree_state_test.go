@@ -262,6 +262,13 @@ func TestWorktreeStateEachChange(t *testing.T) {
 			// data after a worker rewrote the index's copy of it.
 			c.git("config", "core.checkStat", "minimal")
 			c.git("config", "core.trustctime", "false")
+			// An old modification time, well before the index is written,
+			// so git never takes the entry as racily clean and rereads it.
+			old := time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)
+			if err := os.Chtimes(c.workPath("a.txt"), old, old); err != nil {
+				c.f.t.Fatal(err)
+			}
+			c.git("update-index", "--refresh")
 		}, mutate: func(c *stateCtx) {
 			p := c.workPath("a.txt")
 			st, err := os.Stat(p)
