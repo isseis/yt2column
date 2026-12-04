@@ -4,7 +4,6 @@ package devscripts
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -141,12 +140,10 @@ func (f *gitFixture) commit(message string) {
 	f.git("commit", "-q", "--allow-empty", "-m", message)
 }
 
-// scriptRunOptions changes how runScript runs a script: in dir (relative to
-// the repository; its root when ""), with stdin, and with extraEnv after the
-// fixture's environment (a later entry wins).
+// scriptRunOptions changes how runDecideTool runs decide: in dir (relative
+// to the repository; its root when "").
 type scriptRunOptions struct {
-	dir, stdin string
-	extraEnv   []string
+	dir string
 }
 
 // scriptRun is what one script run printed and returned.
@@ -158,42 +155,6 @@ type scriptRun struct {
 
 func (r scriptRun) String() string {
 	return fmt.Sprintf("exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
-}
-
-// runScript runs the script at the repository-relative path script (from
-// this package's directory) with bash and args, and checks that the run left
-// TMPDIR empty.
-func (f *gitFixture) runScript(bash scriptBash, script string, args []string, opts scriptRunOptions) scriptRun {
-	f.t.Helper()
-	abs, err := filepath.Abs(script)
-	if err != nil {
-		f.t.Fatalf("resolve the script path: %v", err)
-	}
-	// Read the script from this process before running bash: a file the test
-	// process opens is part of the test's cache key, so editing the script
-	// alone cannot leave a cached PASS behind.
-	if _, err := os.ReadFile(abs); err != nil { //nolint:gosec // test helper reads the test-chosen repository script
-		f.t.Fatalf("read script %s: %v", script, err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, bash.path, append([]string{abs}, args...)...) //nolint:gosec // bash with the test's script
-	cmd.Dir = filepath.Join(f.repo, filepath.FromSlash(opts.dir))
-	cmd.Env = append(f.env(), opts.extraEnv...)
-	cmd.Stdin = strings.NewReader(opts.stdin)
-	var stdout, stderr strings.Builder
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	err = cmd.Run()
-	run := scriptRun{stdout: stdout.String(), stderr: stderr.String()}
-	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
-		run.code = exitErr.ExitCode()
-	} else if err != nil {
-		f.t.Fatalf("run the script: %v", err)
-	}
-	if entries, err := os.ReadDir(f.tmp); err != nil || len(entries) != 0 {
-		f.t.Errorf("the script left TMPDIR with %d entries (error %v)", len(entries), err)
-	}
-	return run
 }
 
 // originMainOID returns the object refs/remotes/origin/main names, without
@@ -214,8 +175,7 @@ func (f *gitFixture) originMainOID() string {
 // runDecideTool runs decide.Run in this process on the fixture's repository,
 // with originMain as the commit the launcher would resolve and args as the
 // subcommand and its arguments, in opts.dir, with the fixture's PATH, HOME,
-// and TMPDIR. opts.extraEnv and opts.stdin do not reach it: decide reads
-// neither its environment nor standard input.
+// and TMPDIR.
 func (f *gitFixture) runDecideTool(originMain string, args []string, opts scriptRunOptions) scriptRun {
 	f.t.Helper()
 	var stdout, stderr strings.Builder
