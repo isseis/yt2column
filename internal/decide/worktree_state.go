@@ -2,8 +2,8 @@
 // state of this worktree before a worker starts and after it ends, for the
 // session to compare. It measures and never compares.
 //
-// Call (from .claude/commands/_lib/decide-tool.md, "The state check
-// call"):
+// Call (the form .claude/commands/_lib/decide-tool.md, "The state check
+// call", gives once the procedures move to this subcommand):
 //
 //	bash <launcher> --run <command-run> <pinned-commit> worktree-state
 //
@@ -375,7 +375,12 @@ func runWorktreeStateWith(ctx context.Context, inv Invocation, args []string, cf
 		// The parts never returned: remove what they made, keep them from
 		// making it again, and fail in the part they were measuring.
 		run.abandon()
-		r.err = readFail(run.currentPart(), reasonTimeout)
+		if p := run.currentPart(); p == partNone {
+			// Before the parts, every failure has the git failed form.
+			r.err = gitFail(partNone, reasonTimeout)
+		} else {
+			r.err = readFail(p, reasonTimeout)
+		}
 	}
 	if r.err != nil {
 		var line string
@@ -390,6 +395,7 @@ func runWorktreeStateWith(ctx context.Context, inv Invocation, args []string, cf
 		return exitFail, r.err
 	}
 	if _, err := inv.Stdout.Write(r.lines); err != nil {
+		_, _ = fmt.Fprintln(inv.Stderr, "decide: worktree-state: git failed: run")
 		return exitFail, fmt.Errorf("%w: write output: %w", errGit, err)
 	}
 	return exitOK, nil
@@ -490,6 +496,11 @@ func (r *stateRun) measure(ctx context.Context) ([]byte, error) {
 		sum, err := s.fn(ctx)
 		if err != nil {
 			return nil, err
+		}
+		// A part that reads files does not watch the deadline; one that
+		// passed while it read fails in that part.
+		if ctx.Err() != nil {
+			return nil, readFail(s.part, reasonTimeout)
 		}
 		sums[s.part] = sum
 	}
@@ -1041,38 +1052,51 @@ func isClaudeWorktree(p string) bool {
 		gitstate.FoldEqual(elems[0], ".claude") && gitstate.FoldEqual(elems[1], "worktrees")
 }
 
-// isBelowClaudeWorktrees reports whether a slash path is a nested repository
-// below .claude/worktrees/ or anything inside one.
+// isBelowClaudeWorktrees reports whether a slash path is below
+// .claude/worktrees/, at any depth.
 func isBelowClaudeWorktrees(p string) bool {
 	elems := strings.Split(p, "/")
 	return len(elems) >= claudeWorktreesDepth && isClaudeWorktree(strings.Join(elems[:claudeWorktreesDepth], "/"))
 }
 
-// addWorktreeGitNames adds a directory below .claude/worktrees/ and, when
-// it is a directory and not a link, the entries named .git right inside it,
-// never its content.
+// addWorktreeGitNames adds an item below .claude/worktrees/ and the entries
+// named .git right inside it, never its content.
 func (r *stateRun) addWorktreeGitNames(rel string, add func(string)) error {
 	add(rel)
+	names, err := r.gitNamesIn(rel)
+	if err != nil {
+		return err
+	}
+	for _, n := range names {
+		add(n)
+	}
+	return nil
+}
+
+// gitNamesIn returns the paths of the entries named .git right inside rel,
+// when rel is a directory and not a link.
+func (r *stateRun) gitNamesIn(rel string) ([]string, error) {
 	dir := filepath.Join(r.top, filepath.FromSlash(rel))
 	info, err := os.Lstat(dir)
 	switch {
 	case isAbsentOrNotDir(err):
-		return nil
+		return nil, nil
 	case err != nil:
-		return readFail(partWatched, reasonUnreadable)
+		return nil, readFail(partWatched, reasonUnreadable)
 	case !info.IsDir():
-		return nil
+		return nil, nil
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return readFail(partWatched, reasonUnreadable)
+		return nil, readFail(partWatched, reasonUnreadable)
 	}
+	var names []string
 	for _, e := range entries {
 		if gitstate.FoldEqual(e.Name(), ".git") {
-			add(rel + "/" + e.Name())
+			names = append(names, rel+"/"+e.Name())
 		}
 	}
-	return nil
+	return names, nil
 }
 
 func isAbsentOrNotDir(err error) bool {
@@ -1082,14 +1106,10 @@ func isAbsentOrNotDir(err error) bool {
 // walkNested walks a nested repository git lists as one ignored item
 // without following a link, adding the entries on the watch list. An entry
 // named .git is added when watched and never entered; a nested repository
-// below .claude/worktrees/ is recorded only by itself and its .git entries.
+// below .claude/worktrees/, at any depth, is recorded only by itself and its
+// .git entries.
 func (r *stateRun) walkNested(ctx context.Context, dir string, add func(string)) error {
 	if isBelowClaudeWorktrees(dir) {
-		if !isClaudeWorktree(dir) {
-			// An item deeper inside such a worktree: its content is not
-			// walked, as the worktree's is not.
-			return nil
-		}
 		return r.addWorktreeGitNames(dir, add)
 	}
 	root := filepath.Join(r.top, filepath.FromSlash(dir))
@@ -1129,8 +1149,9 @@ func (r *stateRun) walkNested(ctx context.Context, dir string, add func(string))
 
 // walkGitNames walks a top-level watched directory, when it is a directory
 // and not a link, adding every entry named .git and never entering one; it
-// skips the nested repositories walkNested walked and those below
-// .claude/worktrees/, whose .git entries it adds.
+// skips the nested repositories walkNested walked and, below
+// .claude/worktrees/, a directory holding a .git entry, whose .git entries
+// it adds. A directory there without one is walked on.
 func (r *stateRun) walkGitNames(ctx context.Context, top string, nested []string, add func(string)) error {
 	root := filepath.Join(r.top, top)
 	info, err := os.Lstat(root)
@@ -1164,13 +1185,16 @@ func (r *stateRun) walkGitNames(ctx context.Context, top string, nested []string
 			}
 		case d.IsDir() && slices.Contains(nested, rel):
 			return filepath.SkipDir
-		case d.IsDir() && isClaudeWorktree(rel):
-			if err := r.addWorktreeGitNames(rel, func(p string) {
-				if p != rel {
-					add(p)
-				}
-			}); err != nil {
+		case d.IsDir() && isBelowClaudeWorktrees(rel):
+			names, err := r.gitNamesIn(rel)
+			if err != nil {
 				return err
+			}
+			if len(names) == 0 {
+				return nil
+			}
+			for _, n := range names {
+				add(n)
 			}
 			return filepath.SkipDir
 		}

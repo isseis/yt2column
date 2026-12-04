@@ -706,19 +706,20 @@ func TestWorktreeStateDeadline(t *testing.T) {
 
 // TestWorktreeStateGivesUpOnAReadThatNeverReturns: when a part does not
 // return, the subcommand fails after the deadline and the grace, names the
-// part, prints nothing on standard output, and leaves no directory. The
-// part held is info, the first after the two gits that locate the
-// repository, and the deadline leaves them ample time on a loaded machine.
+// part, prints nothing on standard output, and removes the temporary
+// directory the index part made and the held part still has. The part held
+// is watched, after index; the deadline leaves the parts before it ample
+// time on a loaded machine.
 func TestWorktreeStateGivesUpOnAReadThatNeverReturns(t *testing.T) {
 	t.Parallel()
 	f := newStateFixture(t)
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
 	cfg := defaultStateConfig()
-	cfg.deadline = 5 * time.Second
+	cfg.deadline = 10 * time.Second
 	cfg.grace = 300 * time.Millisecond
 	cfg.beforePart = func(p statePart) {
-		if p == partInfo {
+		if p == partWatched {
 			<-release
 		}
 	}
@@ -727,7 +728,7 @@ func TestWorktreeStateGivesUpOnAReadThatNeverReturns(t *testing.T) {
 	if elapsed := time.Since(start); elapsed > cfg.deadline+cfg.grace+5*time.Second {
 		t.Errorf("ran %v; the wait was not bounded", elapsed)
 	}
-	wantStateFailure(t, f, r, "read failed in part info: timeout", errRead)
+	wantStateFailure(t, f, r, "read failed in part watched: timeout", errRead)
 }
 
 // TestWorktreeStateNoDirectoryAfterGivingUp: once the subcommand has given
@@ -1093,15 +1094,11 @@ func TestWorktreeStateWatchedLinkToDirectory(t *testing.T) {
 }
 
 // TestWorktreeStateSettingsLeftToSettings: only the path byte-equal to
-// .claude/settings.local.json is left out of watched; a name differing in
-// case stays in watched.
+// .claude/settings.local.json is left out of watched (EachChange's
+// settings_local changes settings alone); a name differing in case stays in
+// watched.
 func TestWorktreeStateSettingsLeftToSettings(t *testing.T) {
 	t.Parallel()
-	runStateCases(t, []stateCase{
-		{name: "settings_local", mutate: func(c *stateCtx) {
-			c.write(c.workPath(".claude/settings.local.json"), "{}\n")
-		}, want: []string{"settings"}},
-	})
 	t.Run("other_case", func(t *testing.T) {
 		t.Parallel()
 		f := newStateFixture(t)
@@ -1227,5 +1224,82 @@ func TestWorktreeStateFetchesNothing(t *testing.T) {
 				t.Errorf("env %q lacks a guard", env)
 			}
 		}
+	})
+}
+
+// TestWorktreeStateDetachedHead: with HEAD detached, main's branch settings
+// stay in config and another branch's do not.
+func TestWorktreeStateDetachedHead(t *testing.T) {
+	t.Parallel()
+	detach := func(c *stateCtx) {
+		c.git("branch", "other")
+		c.git("checkout", "-q", "--detach")
+	}
+	runStateCases(t, []stateCase{
+		{name: "main_setting", setup: detach, mutate: func(c *stateCtx) {
+			c.git("config", "branch.main.note", "x")
+		}, want: []string{"config"}},
+		{name: "other_branch_setting", setup: detach, mutate: func(c *stateCtx) {
+			c.git("config", "branch.other.note", "x")
+		}},
+	})
+}
+
+// TestWorktreeStateDeeperBelowClaudeWorktrees: below .claude/worktrees/, a
+// listed repository at any depth is recorded by itself and its .git entry,
+// never its content, and a .git below a directory that is not a repository
+// is found by the walk.
+func TestWorktreeStateDeeperBelowClaudeWorktrees(t *testing.T) {
+	t.Parallel()
+	deep := func(c *stateCtx) {
+		c.git("init", "-q", c.workPath(".claude/worktrees/x/sub"))
+		if !strings.Contains(c.ignoredListing(), ".claude/worktrees/x/sub/\x00") {
+			c.f.t.Fatal("git does not list .claude/worktrees/x/sub/ as one item")
+		}
+	}
+	runStateCases(t, []stateCase{
+		{name: "repository_two_levels_down_added", mutate: deep, want: []string{"watched"}},
+		{name: "inside_a_repository_two_levels_down", setup: deep, mutate: func(c *stateCtx) {
+			c.write(c.workPath(".claude/worktrees/x/sub/CLAUDE.md"), "x\n")
+			c.write(c.workPath(".claude/worktrees/x/sub/.git/hooks/post-checkout"), "#!/bin/sh\n")
+		}},
+		{name: "git_below_a_plain_directory", setup: func(c *stateCtx) {
+			c.write(c.workPath(".claude/worktrees/x/keep.txt"), "k\n")
+		}, mutate: func(c *stateCtx) {
+			c.write(c.workPath(".claude/worktrees/x/a/.git/HEAD"), "x\n")
+			notListed(c, ".claude/worktrees/x/a/.git/HEAD")
+		}, want: []string{"watched"}},
+	})
+}
+
+// TestWorktreeStateMoreFailureReasons: a temporary directory that cannot be
+// made, and a .git file git accepts but the location rule does not.
+func TestWorktreeStateMoreFailureReasons(t *testing.T) {
+	t.Parallel()
+	t.Run("temp_dir", func(t *testing.T) {
+		t.Parallel()
+		f := newStateFixture(t)
+		inv, stdout, stderr := f.inv("", "worktree-state")
+		inv.TmpDir = filepath.Join(f.tmp, "missing")
+		code, err := runWorktreeStateWith(context.Background(), inv, nil, defaultStateConfig())
+		wantStateFailure(t, f, stateResult{code: code, err: err, stdout: stdout.String(), stderr: stderr.String()},
+			"read failed in part index: temp-dir", errRead)
+	})
+	t.Run("locate", func(t *testing.T) {
+		t.Parallel()
+		f := newStateFixture(t)
+		wt := addLinkedWorktree(f)
+		gitFile := filepath.Join(wt, ".git")
+		data, err := os.ReadFile(gitFile) //nolint:gosec // the fixture's own .git file
+		if err != nil {
+			t.Fatal(err)
+		}
+		// git strips the trailing blank line; the location rule takes one
+		// newline only and rejects the rest.
+		if err := os.WriteFile(gitFile, append(data, '\n'), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		f.gitIn(wt, "rev-parse", "--show-toplevel")
+		wantStateFailure(t, f, f.runState(wt, defaultStateConfig()), "git failed: locate", errGit)
 	})
 }
