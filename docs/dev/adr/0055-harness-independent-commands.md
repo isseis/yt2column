@@ -16,13 +16,14 @@
 
 手順をハーネスごとに別々のファイルへ複製すると、手順を変えるたびに二重管理のずれが生じる。一方で、モデル名だけを機械的に置き換えても、ツールやサンドボックスの制約で手順が止まったり、出力の自己申告に頼るモデル検証を別モデルがすり抜けたりするおそれがある。
 
-**決めることと選択肢：** 0146 では、`/fixpr` の長いコマンドを呼び出し元の制限時間に止められない形で実行するので、次の 1 つを決める必要があった。それより前の決定の論点は、この形では記録していない。
+**決めることと選択肢：** 0146 では、`/fixpr` の長いコマンドを呼び出し元の制限時間に止められない形で実行するので、論点 1 を決める必要があった。0149 では、`staff`（[ADR-0058](0058-staff-workflow.md)）のコマンドを足すので、論点 2 を決める必要があった。それより前の決定の論点は、この形では記録していない。
 
 1.  **長いコマンドの実行の置き場所：** 呼び出し元の制限時間に止められない形で長いコマンドを実行し、終わるまで待つ操作を、既存のシェルの実行（`shell-run`）の説明を広げて含めるか、別の抽象操作 `long-run` として足すか（[0146 アーキテクチャ設計書](../../tasks/0146_fixpr_finish_background/02_architecture.md)）。
+2.  **`staff` の Antigravity の入口：** `chief` を除くすべての開発コマンドに置く `.agents/skills/` の入口を、`staff` にも置くか、`chief` と同じく置かないか（[0149 アーキテクチャ設計書](../../tasks/0149_staff_workflow/02_architecture.md)）。
 
 ## 決定
 
-開発コマンドの手順の正本は `.claude/commands/` の 1 か所に保ち、ハーネス固有のツール操作とサンドボックス規則はハーネスのアダプタへ分離し、Antigravity からは `.agents/skills/` の薄い入口で同じ正本を呼び出す。`chief`（[ADR-0046](0046-chief-of-staff.md)）の Antigravity 操作対応は対象外とし、OpenCode は現行の運用範囲にとどめる。
+開発コマンドの手順の正本は `.claude/commands/` の 1 か所に保ち、ハーネス固有のツール操作とサンドボックス規則はハーネスのアダプタへ分離し、Antigravity からは `.agents/skills/` の薄い入口で同じ正本を呼び出す。`chief`（[ADR-0046](0046-chief-of-staff.md)）と `staff`（[ADR-0058](0058-staff-workflow.md)）の Antigravity 操作対応は対象外とし、OpenCode は現行の運用範囲にとどめる。
 
 仕様は [0120 要件定義書](../../tasks/0120_harness_independent_commands/01_requirements.md) の F-001・F-002・F-006〜F-008 が持ち、プロジェクト固有の値とハーネス別のモデル対応表は [_context.md](../../../.claude/commands/_context.md) が持つ。
 
@@ -57,6 +58,11 @@
     -   **食い違い:** 今のコマンドの定義（`_lib/harness-antigravity.md` の規則 1）は、`.git` が作業ツリーの中にあるセッションでも、CodeRabbit CLI の `long-run` を最初から昇格する。決定に合わせるのは https://github.com/isseis/yt2column/issues/1288 である。
 -   **理由：** 長いコマンドの契約は短いコマンドの `shell-run` と性質が違い、1 つの操作に混ぜると、短いコマンドにも長いコマンドの規則が掛かるように読めるためである。連結を例外とするのは、止められたかをハーネスによらず決めるには終了コードのファイルが要り、足す部分はほかのコマンドを起動しないためである。最初から昇格するのは、終了コードの書き込みがシェル全体の終了コードを `0` にしてサンドボックスに拒まれたことを隠し、`make fmt` のように `.git` を読めない失敗を隠して成功するコマンドもあるため、先に試しても拒まれたことが分からないからである。`.git` が作業ツリーの中にあるセッションで最初から昇格しないのは、そこで `long-run` で走るコマンドがネットワークも外部の `.git` も使わず、サンドボックスに拒まれても 0 以外の終了コードの失敗として扱われ、失敗を記録して先へ進む規則を持たないためである。
 
+### 5. `staff` にも `.agents/skills/` の入口を置かない（論点 2）
+
+-   **選んだもの：** `staff` は `chief` と同じく Claude Code だけのコマンドとし、`.agents/skills/` に入口を置かない。決定 2 の入口を置くコマンドから、`chief` に加えて `staff` を除く。
+-   **理由：** `staff` の安全の規則（起動と解除の `ask` の規則、herdr の直接の呼び出しの拒否）は、Claude Code の `.claude/settings.json` に頼る。また、staff の道具は `chief` の道具のサブコマンドであり、Herdr の pane へ依頼を送る。どちらも Antigravity からは使えないので、入口を置かない（[0149 実装計画書](../../tasks/0149_staff_workflow/03_implementation_plan.md)「計画の際に決めたこと（2026-12-04）」）。
+
 ## 採らなかった案
 
 以下は、コマンド配置、対応ハーネスの範囲、`chief` との境界、権限強制の手段、および長いコマンドの実行の置き場所について比べて採らなかった案と理由である。
@@ -79,11 +85,15 @@
 -   **`.git` が作業ツリーの中にあるセッションでも、CodeRabbit CLI の `long-run` だけを最初から昇格し続ける案。** CLI は拒まれたことが隠れると失敗を `none` と記録して手順が続くので昇格していたが、CLI を `long-run` で走らせる手順（`/fixpr` の Phase 4.5）がなくなるので、当たる先がない。
 -   **最初から昇格する行を、Phase 1 の `begin` が拒まれたかで決め続ける案。** `begin` は GitHub と `git ls-remote` を読むのでどのセッションでも昇格され、`.git` の置き場所を見分けられない。昇格の行が決まらず、すべてを昇格するか、外部の `.git` で失敗するかの当て推量になる。
 
+### `staff` の Antigravity の入口（決定 5）
+
+-   **`staff` にもほかの開発コマンドと同じく入口を置く案。** Antigravity から `/staff` を呼べるが、Antigravity は `.claude/settings.json` を読まないので、起動と解除の `ask` の規則と herdr の直接の呼び出しの拒否が効かない。
+
 ## 結果
 
 本決定により、開発コマンドの正本を 1 つに保ったまま複数ハーネスで実行できる一方、次の運用条件と残余の危険が生じる。
 
-- **正本の保守とスキルの追加:** `chief` を除く開発コマンドを Claude Code と Antigravity CLI のどちらからでも実行でき、手順の変更は `.claude/commands/` の正本だけを直せばよい。新しい開発コマンドを足すときは、`.agents/skills/` にも薄い入口を足す。
+- **正本の保守とスキルの追加:** `chief` と `staff` を除く開発コマンドを Claude Code と Antigravity CLI のどちらからでも実行でき、手順の変更は `.claude/commands/` の正本だけを直せばよい。新しい開発コマンドを足すときは、`.agents/skills/` にも薄い入口を足す。
 - **プロバイダへの送信:** Antigravity で開発コマンド・サブエージェント・`swarm` を実行すると、リポジトリのコード・差分・文書が Antigravity の接続先プロバイダへ送られる。利用者がそのハーネスを選んで実行することでこれを承認したものとする。
 - **外部 worktree での承認操作とツール再インストール:** 外部の git worktree で Antigravity を使う場合、`git`・`gh`・`coderabbit review`・`numreserve` の呼び出しには `BypassSandbox: true` に対する利用者の承認が要る。また、プロトコル番号が上がる `fixprguard` と `chief` はマージ後に利用者が再インストールする。
 - **機械的 `deny` 不在の残余の危険:** Antigravity には `.claude/settings.json` のようなリポジトリ内の機械的 `deny` 設定がないため、禁止コマンド（インストール型ツールのインストール・ビルド、`herdr` や `git worktree` の変更操作）は指示ファイル・アダプタ文書と `BypassSandbox: true` 時の利用者承認で守る。エージェントが指示に反する残余の危険は受け入れる（[ADR-0014](0014-deterministic-checks-in-go.md) と同じ整理）。
@@ -95,3 +105,4 @@
 - 2026-12-03 Antigravity の状態チェックの呼び出しのモードを、レビューの実行の最初の呼び出しで決め、以後は変えないことにした（[0152 設計書](../../tasks/0152_cross_check_state_check/02_architecture.md)「設計の際に決めたこと（2026-12-03）」）
 - 2026-12-03 最初から昇格する行を決める基準を、Phase 1 の `begin` が拒まれたかから、`git rev-parse --git-common-dir` が示す場所が作業ツリーの根の下にあるかに変えた。`begin` は GitHub を読むのでどのセッションでも昇格され、`.git` の置き場所を見分けられないためである（[0146 アーキテクチャ設計書](../../tasks/0146_fixpr_finish_background/02_architecture.md)「実装の際に決めたこと（2026-12-03）」）
 - 2026-12-04 `/fixpr` の Phase 4.5 のローカルの CLI レビューをやめるのに合わせ、`.git` が作業ツリーの中にあるセッションで CodeRabbit CLI の `long-run` だけを最初から昇格する例外を消した（[0151 実装計画書](../../tasks/0151_local_cli_review_per_pr/03_implementation_plan.md)「計画の際に決めたこと（2026-12-04）」）
+- 2026-12-04 `staff`（[ADR-0058](0058-staff-workflow.md)）も、`chief` と同じく `.agents/skills/` の入口を置かないコマンドにした（[0149 実装計画書](../../tasks/0149_staff_workflow/03_implementation_plan.md)「計画の際に決めたこと（2026-12-04）」）

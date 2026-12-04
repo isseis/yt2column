@@ -14,41 +14,49 @@
 
 ### 1.1. 目的
 
-[01_requirements.md](01_requirements.md)（以下、要件書）と [02_architecture.md](02_architecture.md)（以下、設計書）を、レビューできる大きさの PR に分けて実装する。F-NNN・AC-NN は要件書の項番、「設計書 3.10」などは設計書の節を指す。用語は、要件書 6 章と設計書の冒頭の用語（staff のサブコマンド、祖先の照合、worktree の排他、`staff-next` の排他、run、staff 稼働中の記録、staff の pane の記録、起動の定義、依頼の処理、送信の処理）を、同じ意味で使う。
+[01_requirements.md](01_requirements.md)（以下、要件書）と [02_architecture.md](02_architecture.md)（以下、設計書）を、レビューできる大きさの PR に分けて実装する。F-NNN・AC-NN は要件書の項番、「設計書 3.10」などは設計書の節を指す。本書は、要件書 6 章と設計書の冒頭で定めた用語（staff のサブコマンド、祖先の照合、worktree の排他、`staff-next` の排他、run、staff 稼働中の記録、staff の pane の記録、起動の定義、依頼の処理、送信の処理）を、同じ意味で使う。
 
 既存のコードの `file:line` は、commit `ee2d1bbe2b6bebc40b708c36bacbf34c93901c8c`（`origin/main`。タスク 0143 の PR-6 までを含む）で確かめた。設計書の `file:line` は commit `13b7ee71` のもので、行番号がずれている箇所がある。
 
 ### 1.2. 実装の原則
 
 -   **設計書を正とする:** 型の形、段の並び、記録の形、止めた理由の種類は設計書のとおりに作る。本書は、どの PR で何を作り、何で確かめるかを定める。
--   **chief の今の振る舞いを変える PR と、変えない PR を分ける:** 送信の処理の差し替えは、chief の振る舞いを変えない PR（PR-3）に置く。今の `internal/chief/send_test.go` などのテストを変えずに通すことを、その確かめにする。
--   **ガードのテストが求める文書は同じ PR で直す:** `cmd/chief/docs_test.go` の `TestArchitectureValuesMatchTool`（`docs/dev/chief_architecture.md` の 5.1 のサブコマンドの表）、`TestDocumentedProtocolMatches`・`TestGuideProtocolMatchesTool`（`--protocol` とガイドの値の表）、`internal/pipeline/pipeline_test.go` の `TestPackageReferenceListsPackages`、`internal/devguard/skills_docs_test.go` の `skillCommands` は、コードと同じ PR で直さないと落ちる。文書の直しは、それを求めるコードの PR に置く。
--   **`CLAUDE.md` の例外は、その例外が覆うコードと同じ PR で直す:** 判定のツールの例外（`internal/modelpattern`）と状況の表の例外の固定の語（「staff 稼働中」）は PR-1、chief の画面の読み取りの例外の読む中身は PR-3 で直す。
--   **プロトコル番号:** chief の番号は PR-1 と PR-4 で、それぞれその時点の `origin/main` の値に 1 を足す（`CLAUDE.md` の「Protocol numbers」。本書は番号そのものを書かない）。PR-3 は chief の出力と送る条件を変えないので、上げない（`docs/dev/chief_architecture.md` の 4.5）。
+-   **chief の今の振る舞いを変える PR と、変えない PR を分ける:** 送信の処理の差し替えは、chief の送る入力・記録・停止を変えない PR（PR-4）に置く。送信の処理を通る既存のテストが、期待する値を変えずに通ることを、その確かめとする（ステップ 4-1）。
+-   **ガードのテストが求める文書は同じ PR で直す:** `cmd/chief/docs_test.go` の `TestArchitectureValuesMatchTool`（`docs/dev/chief_architecture.md` の 5.1 のサブコマンドの表）、`TestDocumentedProtocolMatches`・`TestGuideProtocolMatchesTool`（`--protocol` とガイドの値の表）、`internal/pipeline/pipeline_test.go` の `TestPackageReferenceListsPackages`、`internal/devguard/skills_docs_test.go` の `skillCommands` は、コードと同じ PR で直さないと落ちる。`TestDocumentedProtocolMatches` は `staff.md` を含むすべてのコマンドの文書の `--protocol` を読むので、PR-7 の `staff.md` の番号は、PR-7 のマージのときの chief の番号と合っていなければならない。文書の直しは、それを求めるコードの PR に置く。
+-   **`CLAUDE.md` の例外は、その例外の対象とするコードと同じ PR で直す:** 判定のツールの例外（`internal/modelpattern`）は PR-1、状況の表の例外の固定の語（ステップ 2-3）は PR-2、chief の画面の読み取りの例外の読む中身は PR-4 で直す。
+-   **プロトコル番号:** chief の番号は PR-2 と PR-6 で、それぞれその時点の `origin/main` の値に 1 を足す（`CLAUDE.md` の「Protocol numbers」。本書は番号そのものを書かない）。PR-1・PR-3・PR-4・PR-5・PR-7 で上げない理由は 1.3 の「PR の分け方」に書く。
 
 ### 1.3. 計画の際に決めたこと（2026-12-04）
 
-以下をレビュアーと確認して決めた。
+次のうち、レビュアーと確認したものはそう書き、ほかは本書で決めた。
 
--   **staff の道具の PR を 2 つに分ける:**
-    -   **決定と理由:** 設計書 8 章の 3 番目（staff の道具）を、送信の処理の差し替えと effort・質問への答えの読み取り（PR-3）と、staff のサブコマンドと `ask` の規則（PR-4）に分ける。送信の処理の差し替えは、chief の今の送信すべてに効く変更なので、chief の振る舞いを変えないことを単独でレビューできるようにするためである。PR は全部で 5 つになる。
-    -   **採らなかった案:** 設計書のとおり 1 つの PR にする案。PR が非常に大きくなり、送信の処理の差し替えの確かめが staff の新しい処理に埋もれる。
+-   **PR の分け方:**
+    -   **決定と理由:** レビュアーとは、設計書 8 章の 3 番目（staff の道具）を 2 つに分けることを決めた。1 つは送信の処理の差し替えと effort・質問への答えの読み取り（PR-4）、もう 1 つは staff のサブコマンドと `ask` の規則である。送信の処理の差し替えは、chief の今の送信すべてに効く変更なので、staff のサブコマンドと分けてレビューできるようにするためである。PR-4 は送信の処理の差し替え（ステップ 4-1）を先頭に置き、その後の読み取りと `/effort` の段は呼び手が求めたときだけ働く。その後、PR の境界のレビューの指摘を受けて、次の 2 つをさらに分けた。PR は全部で 7 つになる。
+        -   **モデルの ID のパターンの読み取りの移動（PR-1）:** 判定のツールだけを変え、振る舞いを変えない移動なので、chief の側（PR-2）から分けて先に置く。
+        -   **staff の道具の部品（PR-5）とサブコマンド（PR-6）:** 祖先の照合、記録、`privatefile` の規則の変更、ワークフローの定義、入力の書き手は、サブコマンドがなくてもテストで確かめられる。セキュリティのゲートの部品を、12 の段を持つ `staff-next` と分けてレビューできるようにする。`ask` の規則はサブコマンドと同じ PR-6 に置く（AC-39）。
+    -   **プロトコル番号への当てはめ:** 設計書 3.14 は、staff のサブコマンドを足す PR が番号を上げる理由を、chief の送信と共有する送信の処理を変えることと、新しいサブコマンドと出力の型を足すことの 2 つとする。分けた後の PR-4 は、送信の処理の形を変えるが、約束も chief の副作用の条件（送る入力・記録・停止）も変えないので、`docs/dev/chief_architecture.md` の 4.4 により上げない。chief の送信が `step` に `effort` を書かず、新しい止めた理由を返さないことは、ステップ 4-3 のテストで確かめる。PR-5 はサブコマンドを足さず、約束を変えないので上げない。PR-5 が足す `paneinput.NewStaffRunpr` は chief が作りも送りもせず、`start` の片付けに足す記録の削除は 4.4 の副作用の条件（送る、自動で送る、workspace と worktree を作る、消す）に当たらない。PR-6 は、新しいサブコマンドだけなら 4.3 の 3 つの条件がそろうので上げなくてもよいが、設計書 3.14 の決定のとおり上げる。上げると、古い chief は番号の不一致で止まるので、人は `/staff` を使う PR-7 の前に新しい chief を入れ直すことになる。PR-1・PR-3・PR-7 は chief の道具を変えない。
+    -   **採らなかった案:** 設計書のとおり staff の道具を 1 つの PR にする案。PR が非常に大きくなり、送信の処理の差し替えとセキュリティのゲートの確かめが staff の新しい処理に埋もれる。パターンの読み取りの移動を chief の側の PR に入れ、staff の部品とサブコマンドを 1 つの PR にする 5 つの PR の案。chief の側の PR に振る舞いを変えない移動とリスクの高い送る口の変更が混ざり、staff の PR に祖先の照合と 12 の段を持つ `staff-next` が混ざって、どちらもレビューできる大きさを超える。
     -   **ADR の判断:** ADR なし（PR の分け方で、タスクの中で閉じるため）。
--   **モデルの ID のパターンの読み取りを `internal/modelpattern` に移す（設計書 3.12）:**
-    -   **決定と理由:** `internal/decide/harness_mapping.go:65-110` の `modelPattern` と、パターンの形の確かめ（`:256-278`・`:334-354`）を、依存のない新しいパッケージ `internal/modelpattern` に移し、判定のツールと chief が共有する。依存がなく、判定のツールの launcher の `EXTRACT_PATHS`（`.claude/commands/_lib/decide-launcher.sh:49-58`）に 1 行足すだけで済むためである。
+-   **モデルの ID のパターンの読み取りを `internal/modelpattern` に移す（設計書 3.12。レビュアーと確認した）:**
+    -   **決定と理由:** `internal/decide/harness_mapping.go` のパターンの型と照合（`:65-104` の `modelPattern`・`newModelPattern`・`matches`・`matchesAnyPattern`）、パターンの形の確かめ（`:334-352` の `isValidPatternCore`・`isLowerAlnum`・`isPatternBodyChar` と、`:256-278` の `validateMappingPattern` のうちリテラルと前方一致の形の確かめだけ）、長さの定数（`:16-18` の `maxLiteralPatternLen`・`maxPrefixPatternLen`・`maxSuffixLen`）を、依存のない新しいパッケージ `internal/modelpattern` に移し、判定のツールと chief が共有する。`validateMappingPattern` の表に固有の規則（`launchNone`・`-` の扱い・`errContextDoc`）は `internal/decide` に残す。`internal/decide/review_records.go:308` の `maxOverlapLenDiff` は、`internal/modelpattern` が公開する長さの定数から作る。依存がなく、判定のツールの launcher の `EXTRACT_PATHS`（`.claude/commands/_lib/decide-launcher.sh:49-58`）に 1 行足すだけで済むためである。
     -   **採らなかった案:** `internal/planmarker` に入れる案。計画書の読み取りという責務と合わない。
     -   **ADR の判断:** ADR なし（パッケージの置き場所で、タスクの中で閉じるため）。
--   **`git fetch` の取り直し（設計書 3.10）:**
+-   **`git fetch` の取り直し（設計書 3.10。レビュアーと確認した）:**
     -   **決定と理由:** `staff-start` と `staff-next` の `git fetch origin main` が失敗したときは、5 秒おいて 2 回まで取り直し、それでも失敗したら「読めない」で止める。chief やワーカーの取得と ref のロックが重なる一時的な失敗で、ワークフローを止めないためである。
     -   **採らなかった案:** 取り直さずにすぐ止める案。
     -   **ADR の判断:** ADR なし（回数の値で、タスクの中で閉じるため）。
 
+-   **設計書の決定の ADR-0055 への反映:**
+    -   **決定と理由:** 設計書 3.8 は `staff.md` を Claude Code だけのコマンドとし、`.agents/skills/` に入口を作らないと決めた。これは、`chief` を除くすべての開発コマンドに入口を置くという [ADR-0055](../../dev/adr/0055-harness-independent-commands.md) の決定 2 を変えるのに、設計書の PR は ADR-0055 を直しておらず、設計書は理由を書いていない。本書で理由を記録し、ADR-0055 に論点 2・決定 5・採らなかった案・経緯を足した。理由は、staff の守り（`staff-start`・`staff-release` の `ask` の規則と、herdr の直接の呼び出しの拒否）が Claude Code の `.claude/settings.json` に頼り、Antigravity はこのファイルを読まないことである。
+    -   **採らなかった案:** `staff` にもほかの開発コマンドと同じく入口を置く案。Antigravity から `/staff` を呼べるが、起動と解除の確かめと herdr の直接の呼び出しの拒否が効かない。
+    -   **ADR の判断:** ADR-0055 を更新した（既存の ADR の決定を変えるため）。
+
 次の事項は、設計書が計画に委ねたもので、上の問いに当たらないものとして本書で決めた。
 
--   **`staff-next` の排他のディレクトリの名前:** 状態のディレクトリの worktree ごとのディレクトリの下の `staff-next`（`internal/chief/records.go:1664-1690` の `creationDir` と同じ形）。
--   **出力の項目の名前:** 設計書 3.2.2 の表の「持つもの」を、そのまま英語の snake_case の項目にする。名前は PR-4 の実装で決め、`docs/dev/chief_architecture.md` の 5.1 に書く。`staff.md` は種類（`kind`）と理由の種類だけで分岐するので、ほかの項目の名前は約束に含めない。
+-   **`staff-next` の排他のディレクトリの名前:** 状態のディレクトリの下にある、worktree ごとのディレクトリのさらに下の `staff-next`（`internal/chief/records.go:1664-1690` の `creationDir` と同じ形）。
+-   **出力の項目の名前:** 設計書 3.2.2 の表の「持つもの」を、そのまま英語の snake_case の項目にする。名前は PR-6 の実装で決め、`docs/dev/chief_architecture.md` の 5.1 に書き、ガードのテストでコードと比べる（ステップ 6-3）。
 -   **`/bin/ps` の確かめ:** macOS では `/bin/ps -A -o pid=,ppid=` が、先頭の空白と空白で区切った 2 つの 10 進の整数の行を返すことを、本書を書くときに確かめた（`/bin/ps` は `-rwsr-xr-x root wheel`）。Linux では、Debian bookworm の procps の file list に `/bin/ps` があり、Ubuntu noble の procps には `/usr/bin/ps` だけがある（packages.debian.org・packages.ubuntu.com の file list で確かめた。`/bin` が `/usr/bin` へのリンクかはその頁に書かれていない）。staff は Herdr の pane で動くので、実際に使うのは利用者の macOS である。`/bin/ps` がない環境では `ps` を走らせられず、祖先の照合は「照合に要る値を読めない」（`unverifiable`）で拒む。止める側に倒れるので、ほかのパスを探さない。
--   **実地の確かめ（設計書 7.4）の時期:** PR-5 のマージの前に、PR-4 までの chief を `main` から入れ直してから、人が行う（ステップ 5-4）。
+-   **実地の確かめ（設計書 7.4）の時期と対象:** PR-7 のマージの前に、PR-6 までの chief を `main` から入れ直してから、人が行う（ステップ 7-4）。対象は PR-7 ではなく、確かめのために作る使い捨ての PR とする。PR-7 を対象にすると、staff がマージまで進める途中で記録を書けず、記録を書くと worktree が変わって staff が止まるためである。使い捨ての PR は、`/staff` が読む `staff.md` を持つように PR-7 のブランチの先頭から別の名前のブランチを作り、base は `main` にする（AC-01 は base が `main` であることを起動の条件とする）。マージすると PR-7 の変更がレビューの前に `main` に入るので、マージの質問で人は PR を閉じ、staff が閉じた PR で終わること（AC-03）を確かめる。設計書 7.4 の「マージまで」のうち、マージそのものは確かめない。マージの後の終わりと閉じた後の終わりは、staff の同じ段（段 3・段 12）が読み、`TestStaffNextEndsOnMergedOrClosed` で確かめる。
 
 ### 1.4. 既存コード調査結果
 
@@ -72,108 +80,66 @@
 
 | 場所 | 今 | 変えること | PR |
 |---|---|---|---|
-| `internal/decide/harness_mapping.go:65-110`・`:256-278`・`:334-354` | パターンの読み取りと照合を持つ | `internal/modelpattern` へ移し、そこを呼ぶ | PR-1 |
-| `internal/chief/routing.go:21-24`・`:117-140` | 4 列の見出し、`opus`・`sonnet` だけ | 5 列、Effort、staff の行（`StaffRoute`） | PR-1 |
-| `internal/chief/paneinput/paneinput.go:239-360` | `ClaudeModel`・`Route` に effort がない | `ClaudeEffort`、`Route` の effort、`SwitchEffort`（PR-3）、`NewStaffRunpr`（PR-4） | PR-1・3・4 |
-| `internal/chief/send.go:265-291` の `sendContext` | `PaneWriter` と `HeldWorkspace` を直に持つ | `sendRecorder`・`promptWriter` を受け取る形 | PR-3 |
-| `internal/chief/send.go:188-203` の `SentStep` | `/effort` の段がない | `StepEffort` | PR-3 |
-| `internal/chief/send.go:251-255` の `pollAttempts` | 15 秒を全段で共有 | コマンドの後の始まりの待ちだけ引数にする | PR-3 |
-| `internal/chief/screen_opencode.go:340-401` の `openCodePrompt` | 最後の ` · ` の後を捨てる | `Screen.OpenCodeEffort` に返す | PR-3 |
-| `internal/chief/screen_transcript.go` | effort の記録、答えの見分けを読まない | 読み取りを足す（設計書 3.11.1・3.11.2） | PR-3 |
-| `internal/chief/running.go:51-65` の `validRunningArg` | `/runpr` の引数は PR の番号だけ | `<PR> --staff` も受け付ける | PR-1 |
-| `internal/chief/send.go:380` の `targetPane`、`running.go`、`conflict.go` の `anyMergemainRunning`、リセットの対象 | staff の pane を知らない | 確かめた staff の pane を外す | PR-1 |
-| `request.go` の `settleHeld`、`autosend.go` の `recheck`、`conflict.go`、`reset.go`、`relay.go` | staff 稼働中を読まない | 排他の中で読み直して送らない | PR-1 |
-| `state.go`・`snapshot.go`・`pending.go`・`table.go`・`removal.go` | 同上 | 行の印、選択肢を作らない、削除の候補にしない | PR-1 |
-| `internal/chief/records.go:1086` の `cleanup` | staff の記録を知らない | 依頼の記録・待ちの記録・run の終わりの記録の片付け | PR-4 |
-| `internal/chief/runner.go:78-136` | herdr・git・gh だけ | 絶対パスの `ps` を走らせる口 | PR-4 |
-| `internal/chief/herdr.go:465-520` の `PaneWriter` | chief の workspace を拒む | `StaffPaneWriter` を足す | PR-4 |
-| `cmd/chief/main.go:163-230` | どのサブコマンドも `ResolveOwner` を通り、`start` 以外はロックの持ち主を確かめる | staff のサブコマンドはその前で振り分け、どちらも行わない（設計書 3.2.1） | PR-4 |
-| `.claude/commands/runpr.md` | staff mode がない | 設計書 3.7.2 | PR-2 |
+| `internal/decide/harness_mapping.go`（1.3 の範囲） | パターンの読み取りと照合を持つ | `internal/modelpattern` へ移し、そこを呼ぶ | PR-1 |
+| `internal/chief/routing.go:21-24`・`:79-128` の `ParseRouting`・`:130-170` の `parseRoutingRow` | 4 列の見出し | 5 列、Effort、staff の行（`StaffRoute`） | PR-2 |
+| `internal/chief/paneinput/paneinput.go:239-360`（Claude のモデルを `opus`・`sonnet` に限るのは `:252-275`） | `ClaudeModel`・`Route` に effort がない | `ClaudeEffort`、`Route` の effort、`/runpr` の引数の読み取り（PR-2）、`SwitchEffort`（PR-4）、`NewStaffRunpr`（PR-5） | PR-2・4・5 |
+| `internal/chief/send.go:265-291` の `sendContext` | `PaneWriter` と `HeldWorkspace` を直に持ち、送信の処理（`:518`〜`:604`）がそれを直に呼ぶ | 送信の処理が `sendRecorder`・`promptWriter` を通す形（ステップ 4-1） | PR-4 |
+| `internal/chief/send.go:188-203` の `SentStep` | `/effort` の段がない | `StepEffort` | PR-4 |
+| `internal/chief/send.go:251-255` の `pollAttempts` | 15 秒を全段で共有 | コマンドの後の始まりの待ちだけ引数にする | PR-4 |
+| `internal/chief/screen_opencode.go:340-401` の `openCodePrompt` | 最後の ` · ` の後を捨てる | `Screen.OpenCodeEffort` に返す | PR-4 |
+| `internal/chief/screen_transcript.go` | effort の記録、答えの見分けを読まない | 読み取りを足す（設計書 3.11.1・3.11.2） | PR-4 |
+| `internal/chief/running.go:51-65` の `validRunningArg` | `/runpr` の引数は PR の番号だけ | `paneinput` の `/runpr` の引数の読み取りを呼び、`<PR> --staff` も受け付ける | PR-2 |
+| `internal/chief/send.go:380` の `targetPane`、`running.go`、`conflict.go` の `anyMergemainRunning`、リセットの対象 | staff の pane を知らない | 確かめた staff の pane を外す | PR-2 |
+| `internal/chief/request.go:448` の `settleHeld` | 排他の中でエージェントを読み直す | その後で staff 稼働中を読み直し、あれば送らない。送る口（`request.go:253` の送信、`relay.go:199`、`resetoffer.go:133`、`autosend.go:714`、`conflict.go:679`、`request.go:512` の作成の後の送信）はどれも `holdWorkspace` か `settleHeld` を通る | PR-2 |
+| `state.go`・`snapshot.go`・`pending.go`・`table.go`・`removal.go` | 同上 | 行の印、選択肢を作らない、削除の候補にしない | PR-2 |
+| `internal/chief/records.go:1086` の `cleanup` | staff の記録を知らない | 依頼の記録・待ちの記録・run の終わりの記録の片付け | PR-5 |
+| `internal/chief/runner.go:78-136` | herdr・git・gh だけ | 絶対パスの `ps` を走らせる口 | PR-5 |
+| `internal/chief/herdr.go:465-520` の `PaneWriter` | chief の workspace を拒む | `StaffPaneWriter` を足す | PR-5 |
+| `internal/privatefile` | 上書きしない作成（`Create`）だけ | 所有者だけが読める一時のファイルからの rename による置き換え（`Replace`） | PR-5 |
+| `internal/chief/construction_test.go:20` の `guardedTypes` | 今の型だけ | 新しい型を、その型を足す PR で足す（下の「型の構築の経路」） | PR-2・5 |
+| `cmd/chief/main.go:163-230` | どのサブコマンドも `ResolveOwner` を通り、`start` 以外はロックの持ち主を確かめる | staff のサブコマンドはその前で振り分け、どちらも行わない（設計書 3.2.1） | PR-6 |
+| `.claude/commands/runpr.md` | staff mode がない | 設計書 3.7.2 | PR-3 |
 
 **ガードのテストへの影響（同じ PR で直すもの）:**
 
--   `cmd/chief/docs_test.go:334` の `TestDocumentedInvocationsParse` は、`/chief` の定義（`chief.md`）が `subcommandFlags` のすべてのサブコマンドを呼ぶことを求め、`ask` の規則が `chief remove` だけであることを前提にする。`:538` の `TestSettingsAsksBeforeRemove` は、chief の `ask` の規則を `remove` の 1 つに限る。PR-4 で staff のサブコマンドと 2 つの `ask` の規則を足すので、この 2 つのテストを、staff のサブコマンドは `chief.md` の呼び出しを求めず、`staff-start`・`staff-release` の `ask` の規則を許す形に直す。PR-5 で、`staff.md` が `staff-start` と `staff-next` を呼ぶことを求める形を足す。
--   `cmd/chief/docs_test.go:600` の `TestArchitectureValuesMatchTool` は、`chief_architecture.md` の 5.1 の表とサブコマンドの一覧を比べるので、PR-4 で 5.1 に 3 行を足す。
--   `internal/devguard/skills_docs_test.go:38` の `skillCommands` は、`chief` だけを Antigravity の入口の対象から外す。PR-5 で `staff` も外す。
--   `internal/devguard/settings_test.go:22-35` の `unpromptedWords` の説明は「chief runs only herdr, git, and gh」と書く。PR-4 で `ps` を足す（許す語は変えない）。
--   `internal/chief/network_test.go` は、サブコマンドごとに走らせてよい外部のコマンドを確かめる。PR-4 で staff のサブコマンドと `ps` を足す。
--   `internal/pipeline/pipeline_test.go:629` の `TestPackageReferenceListsPackages` は、PR-1 で `internal/modelpattern` の行を求める。
+-   `cmd/chief/docs_test.go:334` の `TestDocumentedInvocationsParse` は、コマンドの文書の chief の呼び出しが読めることと、`/chief` の定義（`chief.md`）が `subcommandFlags` のすべてのサブコマンドを呼ぶことを求める。`:538` の `TestSettingsAsksBeforeRemove` は、chief の `ask` の規則を `remove` の 1 つに限る。PR-6 で staff のサブコマンドと 2 つの `ask` の規則を足すので、この 2 つのテストを直す（ステップ 6-2）。PR-7 で、`staff.md` と利用ガイドの呼び出しを確かめる形を足す（ステップ 7-1）。
+-   `cmd/chief/docs_test.go:600` の `TestArchitectureValuesMatchTool` は、`chief_architecture.md` の 5.1 の表とサブコマンドの一覧を比べるので、PR-6 で 5.1 に 3 行を足す。
+-   `internal/devguard/skills_docs_test.go:29` の `skillCommands` は、`chief` だけを Antigravity の入口の対象から外す。PR-7 で `staff` も外す。
+-   `internal/devguard/settings_test.go:22-35` の `unpromptedWords` は、chief が herdr・git・gh だけを走らせることを前提に `chief` を確認なしで許す。PR-6 で chief のサブコマンドが `/bin/ps` も走らせるので、その前提の説明に `ps` が読み取りだけで絶対パスで走ることを足し、`network_test.go` のサブコマンドごとのコマンドの確かめに `ps` を足す（許す語は変えない）。
+-   `internal/chief/network_test.go` は、サブコマンドごとに走らせてよい外部のコマンドを確かめる。PR-6 で staff のサブコマンドと `ps` を足す。
+-   `internal/pipeline/pipeline_test.go:633` の `TestPackageReferenceListsPackages` は、PR-1 で `internal/modelpattern` の行を求める。
 -   `internal/devscripts/decide_launcher_test.go` は、launcher の `EXTRACT_PATHS` と判定のツールの依存を合わせる。PR-1 で `internal/modelpattern` を足す。
+-   `internal/chief/running_test.go:77` の `TestRunningCommandTextMatchesThePaneInput` は、作業中のコマンドの読み取りと `paneinput` の構築子の文を合わせる。PR-5 で `NewStaffRunpr` の行を足す。
+-   `internal/chief/construction_test.go:20` の `guardedTypes` は、構築子だけが作ってよい型を挙げ、その型を足す変更で足す決まりである（下の「型の構築の経路」）。
 
-**型の構築の経路（設計書 3.1 の型での振り分け）:** ワークフローの定義の型（`StaffWorkflow`・`StepSpec`・`Transition`）は、`internal/chief` の中で、runpr のワークフローの宣言を 1 か所の値として作り、ほかの場所では作らない。`internal/chief` は大きなパッケージで、型を葉のパッケージへ移すと画面の読み取りの例外の範囲（`screen` で始まるファイル）とも離れるので、移さない。代わりに、遷移の表のテスト（ステップ 4-3）で、宣言のすべての組と表にない組を確かめる。`paneinput.Command` と `paneinput.Prompt` は今のとおり葉のパッケージの構築子だけで作られ、`StaffPaneWriter` は `paneinput.Prompt` だけを受け取る（設計書 3.10.1）。
+**型の構築の経路（設計書 3.1 の型での振り分け）:** 振り分けに使う新しい型は `internal/chief` に置き、葉のパッケージへは移さない。型が `internal/chief` の記録・Herdr・送信の処理と結びつくためである。代わりに、パッケージの中のすべての複合リテラルと項目への代入を調べる今のガード（`internal/chief/construction_test.go` の `guardedTypes`）に、それぞれの型とその唯一の構築子を足す。対象は、staff の行（`StaffRoute`。ステップ 2-1）、staff の pane の記録の確かめの結果（ステップ 2-2）、ワークフローの定義の型（`StaffWorkflow`・`StepSpec`・`Transition`。ステップ 5-3）、`StaffPaneWriter` と staff の記録の書き手（ステップ 5-4）である。`paneinput.Command` と `paneinput.Prompt` は今のとおり葉のパッケージの構築子だけで作られ、`StaffPaneWriter` は `paneinput.Prompt` だけを受け取る（設計書 3.10.1）。
 
 ## 2. 実装の手順 (Implementation Steps)
 
-### フェーズ 1: chief の側（送り先の表、staff の記録の読み取り、chief が送らない条件）
+### フェーズ 1: モデルの ID のパターンの読み取りを共有のパッケージへ移す
 
-設計書 8 章の 1 番目。staff が送り始める前に、chief が staff 稼働中の workspace に送らないことを入れる。
+判定のツールの振る舞いを変えない移動だけを、chief の変更の前に置く（1.3 の決定）。
 
 #### ステップ 1-1：モデルの ID のパターンの読み取りを共有のパッケージへ移す
 
--   **変えるファイル:** `internal/modelpattern/`（新）、`internal/decide/harness_mapping.go`・`harness_mapping_test.go`、`.claude/commands/_lib/decide-launcher.sh`、`docs/dev/conventions/package_reference.md`、`CLAUDE.md`（判定のツールの例外）
+-   **変えるファイル:** `internal/modelpattern/`（新）、`internal/decide/harness_mapping.go`・`harness_mapping_test.go`、`internal/decide/review_records.go`（`maxOverlapLenDiff`）、`.claude/commands/_lib/decide-launcher.sh`、`docs/dev/conventions/package_reference.md`、`CLAUDE.md`（判定のツールの例外）
 -   [ ] `internal/decide/harness_mapping.go` のパターンの形の確かめと照合（1.3 の範囲）を `internal/modelpattern` に移し、`internal/decide` から呼ぶ。`internal/decide` の振る舞いは変えない。
--   [ ] パターンの形と照合のテストを `internal/modelpattern` へ移す。`internal/decide/harness_mapping_test.go` には表の読み方のテストを残す。
+-   [ ] パターンの形と照合のテストを `internal/modelpattern` へ移す。`internal/decide/harness_mapping_test.go` には表の読み方のテストを残す。コードとテストを同じ 1 つのコミットで移し、`make coverage-compare BASE=<そのコミットの親>` の通った出力を、そのコミットのメッセージと PR の説明に書く（`CLAUDE.md` の「Deleting a test is a claim that must be checked」。移した関数は `internal/decide` の側で消えた関数として挙がる）。
 -   [ ] launcher の `EXTRACT_PATHS` に `internal/modelpattern` を足す。
 -   [ ] `package_reference.md` に行を足す。`CLAUDE.md` の「Declare, don't infer」の判定のツールの例外に、パターンの読み取りが `internal/modelpattern` にあることを書く。
--   **完了の条件:** `make test` と `make lint` が通る（`TestPackageReferenceListsPackages` と launcher のテストを含む）。
+-   **完了の条件:** `make test` と `make lint` が通る（`TestPackageReferenceListsPackages` と launcher のテストを含む）。coverage-compare が `PASS` で終わる。
 
-#### ステップ 1-2：送り先の表に Effort の列と staff の行を足す
+### PR-1 作成ポイント: model pattern package
 
--   **変えるファイル:** `internal/chief/paneinput/paneinput.go`・`paneinput_test.go`、`internal/chief/routing.go`・`routing_test.go`、`.claude/commands/_context.md`
--   [ ] `paneinput` に `ClaudeEffort`（`low`・`medium`・`high`・`xhigh`・`max`）を足し、`Route` に effort を持たせる（OpenCode は状態行と比べる語か「なし」）。
--   [ ] `ParseRouting` を 5 列の見出しと区切りだけを受け付ける形にし、Effort の値と staff の行（`StaffRoute`。Model は `internal/modelpattern` の文法）を設計書 3.12 のとおり読む。staff の行のエージェントが Claude Code でないことは表を読めない理由にしない。
--   [ ] `_context.md` の「Command routing」の表に Effort の列（決定 6 の値）と staff の行（`claude-haiku-*`、`-`）を足し、説明の行の数を 13 に改め、Effort の列と staff の行の Model の文法を書く。
--   [ ] 変えた `_context.md` に対して、`internal/planmarker`・`internal/decide` の旧値の読み方と「Harness model mapping」の読み方のテストが通ることを確かめる（設計書 3.12 の最後の項）。
--   **完了の条件:** `routing_test.go` に、5 列の表、Effort の値、staff の行の文法、知らない値の拒み、chief の行の送り先が変わらないこと（staff の行の Model が `haiku` の形でも）の場合がある。
+**対象ステップ**: 1-1
 
-#### ステップ 1-3：staff 稼働中の記録と staff の pane の記録を読む
+**推奨タイトル**: `refactor(0149): モデルの ID のパターンの読み取りを internal/modelpattern へ移す`
 
--   **変えるファイル:** `internal/chief/staff_records.go`（新）・`staff_records_test.go`（新）
--   [ ] `staff-active.json`・`staff-pane.json` の形（設計書 3.6 の表）を型にし、`internal/strictjson` で読む読み取りを作る。利用者のものでないファイル、`0600` でないファイル、シンボリックリンク、知らない項目・重なった項目・UTF-8 でない文字列、`recordLimit` を超えるものは読めないとする。
--   [ ] chief の側の判定を作る。staff 稼働中（ある・ない・読めない）と、staff の pane の記録の確かめ（設計書 3.6.2 の 5 つの場合：外す・pane がない・エージェントがいない・プロセスが違う・読めない）。`herdr pane list` が読めないときは、pane がないとしない。
--   **完了の条件:** 読み取りと判定のテストが、設計書 3.6.2 の各場合と、読めない記録の各形を持つ。
+**レビュー観点**: 移した後も判定のツールの「Harness model mapping」の読み方と照合が変わらないこと / テストの移動を coverage-compare で確かめたこと / launcher の `EXTRACT_PATHS` と `package_reference.md` に新しいパッケージがあること
 
-#### ステップ 1-4：chief が staff 稼働中の workspace に送らない
+**実装モデル要件**: low
 
--   **変えるファイル:** `internal/chief/request.go`・`autosend.go`・`conflict.go`・`reset.go`・`relay.go`・`send.go` と、それぞれのテスト
--   [ ] 送信（`settleHeld`）、自動送信（`recheck`）、コンフリクトの自動送信、リセット、中継の、worktree の排他の中でエージェントを読み直した後に、staff 稼働中を読み直す。あれば `staff_active`、読めなければ `staff_unreadable` で送らない（AC-35〜AC-37、設計書 3.5）。
--   [ ] staff の pane の記録の pane が Herdr にないときは、送る側の排他の中で記録を消す（設計書 3.6.2）。
--   **完了の条件:** 5 つの送る口のそれぞれに、staff 稼働中で送らない場合と、読めない記録で送らない場合のテストがある。記録がないときの今のテストは変えずに通る。
-
-#### ステップ 1-5：staff の pane を候補と作業中のコマンドの読み取りから外す
-
--   **変えるファイル:** `internal/chief/send.go`（`targetPane`）・`running.go`・`conflict.go`（`anyMergemainRunning`）・`reset.go`（リセットの対象）と、それぞれのテスト
--   [ ] ステップ 1-3 の判定で「外す」になった pane を、送り先とリセットの候補にも、作業中のコマンドを読む pane にも数えない（AC-36a）。プロセスが違うときは、その workspace に送らず、行を要確認にする。
--   [ ] `validRunningArg` が `/runpr` の引数の `<PR> --staff` を受け付け、作業中のコマンドとして `/runpr` を示すようにする（設計書 3.7.1）。
--   **完了の条件:** `send_test.go`・`reset_test.go`・`running_test.go`・`autosend_test.go` に、記録がある場合（外す、プロセスが違う）を足す。今の場合は変えずに通る。
-
-#### ステップ 1-6：行、状況の表、人の判断を待つもの、削除
-
--   **変えるファイル:** `internal/chief/state.go`・`snapshot.go`・`table.go`・`pending.go`・`removal.go`・`output.go` と、それぞれのテスト、`CLAUDE.md`（状況の表の例外の固定の語）
--   [ ] 設計書 3.13 の表のうち、行の組み方、状況の表、人の判断を待つもの（自動送信が提案に戻したものを含む）、削除の候補と削除、実行中の示し方を実装する。workspace を消し終えたら、staff の pane の記録も消す。
--   [ ] `CLAUDE.md` の「Go Idioms」の状況の表の例外の固定の語に「staff 稼働中」を足す。
--   **完了の条件:** `table_test.go`・`pending_test.go`・`removal_test.go` に staff 稼働中の行の場合がある。質問で止まったワーカーの行は今のとおり急ぎの行になる。
-
-#### ステップ 1-7：プロトコル番号と文書
-
--   **変えるファイル:** `internal/chief/records.go`（`Protocol`）、`.claude/commands/chief.md`、`docs/dev/guides/chief_guide.md`、`docs/dev/chief_architecture.md`
--   [ ] chief の `Protocol` を `origin/main` の値 + 1 にし、`chief.md` のすべての `--protocol` とガイドの値の表を合わせる。
--   [ ] `chief.md` に、staff 稼働中の行の示し方と、送る選択肢がないことを書く。
--   [ ] `chief_architecture.md` の 3.5 の判定の表に chief の送らない条件を、6.4 の記録の表に staff 稼働中の記録と staff の pane の記録の行を足す。
--   [ ] ガイドに、新しい chief を入れ直すまで新しい表を読めないことを書く（要件書 4.4）。
--   **完了の条件:** `make test`・`make lint` が通る。
-
-### PR-1 作成ポイント: chief side of staff
-
-**対象ステップ**: 1-1 / 1-2 / 1-3 / 1-4 / 1-5 / 1-6 / 1-7
-
-**推奨タイトル**: `feat(0149): chief が staff 稼働中の workspace に送らず、送り先の表に Effort の列と staff の行を足す`
-
-**レビュー観点**: 5 つの送る口がどれも排他の中で staff 稼働中を読み直すこと / staff の pane の記録を Herdr の前面のプロセスで確かめてから候補を外すこと / 5 列の表で chief の行の送り先が変わらないこと / `internal/modelpattern` へ移した後も判定のツールの振る舞いが変わらないこと
-
-**実装モデル要件**: standard+high-review
-
-**判定理由**: 送る口ごとの排他の中の読み直しと、記録で候補を変える判定（ADR-0046 の例外）は並行と状態の組み合わせの危険が高く、軽いモデルでは送る口の 1 つの漏れや、読めない記録を送る側に倒す誤りが起きやすい。
+**判定理由**: どのトリガーにも当たらない。ステップ 1-1 は振る舞いを変えない移動で、手順も決まっている。
 
 **自動送信**: auto
 
@@ -182,26 +148,101 @@
 - [ ] PR がマージされた
 - [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
-### フェーズ 2: `/runpr` の staff mode
+### フェーズ 2: chief の側（送り先の表、staff の記録の読み取り、chief が送らない条件）
+
+設計書 8 章の 1 番目。staff が送り始める前に、chief が staff 稼働中の workspace に送らないことを入れる。リスクの高い送る口の変更（ステップ 2-4・2-5）を、表と状況の表の変更の後に置く。
+
+#### ステップ 2-1：送り先の表に Effort の列と staff の行を足す
+
+-   **変えるファイル:** `internal/chief/paneinput/paneinput.go`・`paneinput_test.go`、`internal/chief/routing.go`・`routing_test.go`、`.claude/commands/_context.md`、送り先の表の 4 列の行を書き換える今のテスト（`internal/chief/send_test.go:868`、`snapshot_test.go:296`・`:470`、`fixpr_test.go:408`）
+-   [ ] 今のテストのうち、`_context.md` の 4 列の行を `strings.Replace` で書き換えるもの（上の 4 か所）を 5 列の行に合わせる。どのテストにも、書き換えで文が実際に変わったことを確かめる処理を足す（書き換える行が見つからず、元の表のまま通ってしまうのを防ぐため）。これは型と形だけの書き換えで、期待する値は変えない。
+-   [ ] `paneinput` に `ClaudeEffort`（`low`・`medium`・`high`・`xhigh`・`max`）を足し、`Route` に effort を持たせる（OpenCode は状態行と比べる語か「なし」）。
+-   [ ] `ParseRouting` を 5 列の見出しと区切りだけを受け付ける形にし、Effort の値と staff の行（`StaffRoute`。Model は `internal/modelpattern` の文法）を設計書 3.12 のとおり読む。staff の行のエージェントが Claude Code でないことは表を読めない理由にしない。
+-   [ ] `_context.md` の「Command routing」の表に Effort の列（決定 6 の値）と staff の行（`claude-haiku-*`、`-`）を足し、説明の行の数を 13 に改め、Effort の列と staff の行の Model の文法を書く。
+-   [ ] 変えた `_context.md` に対して、`internal/planmarker`・`internal/decide` の旧値の読み方と「Harness model mapping」の読み方のテストが通ることを確かめる（設計書 3.12 の最後の項）。
+-   [ ] `StaffRoute` を `guardedTypes` に足す。
+-   [ ] `_context.md` の差分が、表の見出し・区切り・Effort の欄・staff の行・説明の行に限られることを、7 章の「差分の記録（AC-06a）」に書く。
+-   **完了の条件:** `routing_test.go` に、5 列の表、Effort の値（Claude Code の行の `-` を含む）、staff の行の文法、知らない値の拒み、chief の行の送り先が変わらないこと（staff の行の Model が `haiku` の形でも）の場合がある。
+
+#### ステップ 2-2：staff 稼働中の記録と staff の pane の記録を読む
+
+-   **変えるファイル:** `internal/chief/staff_records.go`（新）・`staff_records_test.go`（新）
+-   [ ] `staff-active.json`・`staff-pane.json` の形（設計書 3.6 の表）を型にし、`internal/strictjson` で読む読み取りを作る。利用者のものでないファイル、`0600` でないファイル、シンボリックリンク、知らない項目・重なった項目・UTF-8 でない文字列、`recordLimit` を超えるものは読めないとする。
+-   [ ] chief の側の判定を作る。staff 稼働中（ある・ない・読めない）と、staff の pane の記録の確かめ（設計書 3.6.2 の 5 つの場合：外す・pane がない・エージェントがいない・プロセスが違う・読めない）。`herdr pane list` が読めないときは、pane がないとしない。
+-   [ ] staff の pane の記録の確かめの結果の型を `guardedTypes` に足す。
+-   **完了の条件:** 読み取りと判定のテストが、設計書 3.6.2 の各場合と、読めない記録の各形（`recordLimit` ちょうどと 1 バイト超えを含む）を持つ。
+
+#### ステップ 2-3：行、状況の表、人の判断を待つもの、削除
+
+-   **変えるファイル:** `internal/chief/state.go`・`snapshot.go`・`table.go`・`pending.go`・`removal.go`・`output.go` と、それぞれのテスト、`CLAUDE.md`（状況の表の例外の固定の語）
+-   [ ] 設計書 3.13 の表のうち、行の組み方、状況の表、人の判断を待つもの（自動送信が提案に戻したものを含む）、削除の候補と削除、実行中の示し方を実装する。workspace を消し終えたら、staff の pane の記録も消す。実行中の示し方のうち、ワーカーの `/runpr <PR> --staff` を作業中のコマンドとして読むことと staff の pane を読む pane から外すことは、ステップ 2-5 で作る。
+-   [ ] `table.go` に足す日本語の固定の語（「staff 稼働中」、実行中の欄で staff の pane だけが動いていることを示す語、staff の pane のプロセスが記録と違うことを示す語）を挙げ、それぞれを `CLAUDE.md` の「Go Idioms」の状況の表の例外のどの種類（状態の語、凡例、実行中のコマンドを決められない理由など）に当たるかを決める。どれにも当たらない語があれば、例外の一覧に足す。日本語の語は `table.go` と `table_test.go` だけに置く。
+-   **完了の条件:** `table_test.go`・`pending_test.go`・`removal_test.go` に staff 稼働中の行の場合がある。質問で止まったワーカーの行は今のとおり急ぎの行になる。
+
+#### ステップ 2-4：chief が staff 稼働中の workspace に送らない
+
+-   **変えるファイル:** `internal/chief/request.go`（`settleHeld`）と、送る口のテスト（`send_test.go`・`relay_test.go`・`resetoffer_test.go`・`autosend_test.go`・`conflict_test.go`・`create_send_test.go`）
+-   [ ] `settleHeld`（`request.go:448`）で、worktree の排他の中でエージェントを読み直した後に、staff 稼働中を読み直す。あれば `staff_active`、読めなければ `staff_unreadable` で送らない（AC-35〜AC-37、設計書 3.5）。送る口（1.4 の表）はどれもここを通るので、読み直しは 1 か所に置き、自動送信とコンフリクトの自動送信にほかの呼び出しを足さない（どちらも `autosend.go:714`・`conflict.go:679` で `holdWorkspace` を通る）。
+-   [ ] staff の pane の記録の pane が Herdr にないときは、同じ場所で記録を消す（設計書 3.6.2）。
+-   **完了の条件:** 6 つの送る口（送信、中継、リセット、自動送信、コンフリクトの自動送信、作成の後の送信）のそれぞれに、staff 稼働中で送らない場合と、読めない記録で送らない場合のテストがある。記録がないときの今のテストは変えずに通る。
+
+#### ステップ 2-5：staff の pane を候補と作業中のコマンドの読み取りから外す
+
+-   **変えるファイル:** `internal/chief/send.go`（`targetPane`）・`running.go`・`conflict.go`（`anyMergemainRunning`）・`reset.go`（リセットの対象）・`paneinput/paneinput.go` と、それぞれのテスト
+-   [ ] ステップ 2-2 の判定で「外す」になった pane を、送り先とリセットの候補にも、作業中のコマンドを読む pane にも数えない（AC-36a）。プロセスが違うときは、その workspace に送らず、行を要確認にする。
+-   [ ] `/runpr` の引数（PR の番号か `<PR> --staff`）を読んで PR と種類の型を返す読み取りを `paneinput` に足し、`validRunningArg` がそれを呼んで、作業中のコマンドとして `/runpr` を示すようにする（設計書 3.7.1）。文字列を読む処理を `running.go` に置かず、PR-5 の `NewStaffRunpr` と同じパッケージに置くためである。
+-   **完了の条件:** `send_test.go`・`reset_test.go`・`running_test.go`・`autosend_test.go` に、記録がある場合（外す、プロセスが違う）を足す。今の場合は変えずに通る。
+
+#### ステップ 2-6：プロトコル番号と文書
+
+-   **変えるファイル:** `internal/chief/records.go`（`Protocol`）、`.claude/commands/chief.md`、`docs/dev/guides/chief_guide.md`、`docs/dev/chief_architecture.md`
+-   [ ] chief の `Protocol` を `origin/main` の値 + 1 にし、`chief.md` のすべての `--protocol` とガイドの値の表を合わせる。
+-   [ ] `chief.md` に、staff 稼働中の行の示し方と、送る選択肢がないことを書く。
+-   [ ] `chief_architecture.md` の 3.5 の判定の表に chief の送らない条件を、6.4 の記録の表に staff 稼働中の記録と staff の pane の記録の行を足す。
+-   [ ] ガイドに、新しい chief を入れ直すまで新しい表を読めないことを書く（要件書 4.4）。
+-   **完了の条件:** `make test`・`make lint`・`make deadcode` が通る。
+
+### PR-2 作成ポイント: chief side of staff
+
+**対象ステップ**: 2-1 / 2-2 / 2-3 / 2-4 / 2-5 / 2-6
+
+**推奨タイトル**: `feat(0149): chief が staff 稼働中の workspace に送らず、送り先の表に Effort の列と staff の行を足す`
+
+**レビュー観点**: 6 つの送る口がどれも排他の中で staff 稼働中を読み直すこと / staff の pane の記録を Herdr の前面のプロセスで確かめてから候補を外すこと / 5 列の表で chief の行の送り先が変わらないこと
+
+**実装モデル要件**: standard+high-review
+
+**判定理由**: ステップ 2-4・2-5 は排他の中の読み直しと記録で候補を変える判定で、並行と状態の組み合わせの危険が高く、軽いモデルでは送る口の 1 つの漏れや、読めない記録を送る側に倒す誤りが起きやすい。表の形の変更（ステップ 2-1）は入れ直すまで古い chief を止めるが、段階的な移行の手順を持たず入れ直しだけで済むので、`high` のトリガーには当たらない。
+
+**自動送信**: auto
+
+- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [ ] PR を作成した
+- [ ] PR がマージされた
+- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+
+### フェーズ 3: `/runpr` の staff mode
 
 設計書 8 章の 2 番目と 3.7.2。
 
-#### ステップ 2-1：`fixpr` を名指す行を挙げて分ける
+#### ステップ 3-1：`fixpr` を名指す行を挙げて分ける
 
 -   **変えるファイル:** 本書（7 章の記録）
--   [ ] `.claude/commands/runpr.md` の `fixpr` を名指すすべての行を、実装のときの `runpr.md` で挙げ、行ごとに「staff mode の規則で止まる箇所」「止まる箇所ではない」のどちらかと、その理由を 7 章の AC-20 の記録に書く（設計書 3.7.2 の「当たる箇所」）。
+-   [ ] 実装のときの `runpr.md` から、(1) `fixpr` を含むすべての行と、(2) AC-20 が挙げる場面（未解決のスレッドの直し、deferred・除外・変わったスレッド、想定外の著者のスレッドの名指し）を扱う節のすべての行を挙げる。(2) の節は見出しで決める。行番号は merge-base の `runpr.md` のもので、merge-base の commit の ID と、挙げるのに使ったコマンドとその出力の行数を記録する。`main` を取り込んで merge-base が動いたときは、挙げ直す。
+-   [ ] 挙げた行ごとに「staff mode の規則で止まる箇所」「止まる箇所ではない」のどちらかと、その理由を、7 章の「差分の記録（AC-20）」に書く（設計書 3.7.2 の「当たる箇所」は、この分類を `diff` の確かめで記録すると定める）。
+-   **完了の条件:** 記録の表に、挙げたすべての行がある。
 
-#### ステップ 2-2：`runpr.md` に staff mode を足す
+#### ステップ 3-2：`runpr.md` に staff mode を足す
 
 -   **変えるファイル:** `.claude/commands/runpr.md`
 -   [ ] step 1 の引数の解き方に `<PR 番号> --staff` の形を足す。
 -   [ ] `/runpr` の宣言の段落の後に、staff mode の段落を 1 つ足す（設計書 3.7.2 の「止まる 1 つの規則」）。マージの質問は今のとおり人に尋ねる（AC-21）。
--   [ ] ステップ 2-1 で「止まる箇所」とした行のうち、段落の規則だけでは止まる場所が読み取れない行があれば、その行から段落への参照を足す。
--   **完了の条件:** `make doc-guard` が通る。7 章の AC-22 の差分の記録を書く。
+-   [ ] ステップ 3-1 で「止まる箇所」とした行のうち、段落の規則だけでは止まる場所が読み取れない行があれば、その行から段落への参照を足す。
+-   **完了の条件:** `make doc-guard` が通る。7 章の「差分の記録（AC-20）」と「差分の記録（AC-22）」を書く。
 
-### PR-2 作成ポイント: runpr staff mode
+### PR-3 作成ポイント: runpr staff mode
 
-**対象ステップ**: 2-1 / 2-2
+**対象ステップ**: 3-1 / 3-2
 
 **推奨タイトル**: `feat(0149): /runpr に staff mode を足し、未解決のスレッドで fixpr を走らせずに止める`
 
@@ -209,7 +250,7 @@
 
 **実装モデル要件**: standard+high-review
 
-**判定理由**: 止まる箇所を 1 つでも漏らすと staff のワークフローの中で Flash がスレッドを直すので、`runpr.md` の全行を漏れなく分ける作業が要り、軽いモデルでは deferred の質問や除外を覆す扱いの見落としが起きやすい。
+**判定理由**: ステップ 3-1・3-2 は、止まる箇所を 1 つでも挙げ漏らすと、staff のワークフローの中で軽いワーカーがスレッドを直してしまう。リスクが高く、軽いモデルでは deferred の質問や除外の扱いの見落としが起きやすい。
 
 **自動送信**: hold
 
@@ -218,134 +259,126 @@
 - [ ] PR がマージされた
 - [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
-PR-2 の自動送信を `hold` にするのは、PR-1 のマージの後に、人が新しい chief を `main` から入れ直す必要があるためである。
+PR-3 の自動送信を `hold` にするのは、PR-2 のマージの後に、人が新しい chief を `main` から入れ直す必要があるためである。
 
-### フェーズ 3: 送信の処理の差し替えと、effort と質問への答えの読み取り
+### フェーズ 4: 送信の処理の差し替えと、effort と質問への答えの読み取り
 
-設計書 8 章の 3 番目のうち、chief の振る舞いを変えない部分（1.3 の決定）。
+設計書 8 章の 3 番目のうち、chief の送る入力を変えない部分（1.3 の決定）。送信の処理の差し替え（ステップ 4-1）を先頭に置き、その後に staff だけが使う読み取りと段を足す。
 
-#### ステップ 3-1：送信の処理を、記録の書き手と入力の書き手を受け取る形にする
+#### ステップ 4-1：送信の処理を、記録の書き手と入力の書き手を受け取る形にする
 
--   **変えるファイル:** `internal/chief/send.go`・`fixpr_send.go`・`request.go`・`autosend.go`・`conflict.go`・`reset.go`・`create.go`・`herdr.go` のうち `sendContext` を作る箇所
--   [ ] 設計書 3.10.1 の `sendRecorder` と `promptWriter` を足し、`sendContext` が `PaneWriter` と `HeldWorkspace` を直に持たない形にする。chief の書き手は今の `BeginSend`・`EndSend`・`Stop` をそのまま呼ぶ。`sendContext` を作るすべての箇所（`rg -n "sendContext\{" internal/chief`）を chief の書き手に直す。
--   [ ] コマンドの後に始まりを待つ時間を送信の処理の引数にし、chief は今の 15 秒を渡す。
--   [ ] 中継（`relay.go` の `SendKeys`）は今の `PaneWriter` をそのまま使う。
--   **完了の条件:** `send_test.go`・`autosend_test.go`・`conflict_test.go`・`reset_test.go`・`relay_test.go`・`create_send_test.go` を変えずに通る（テストの書き換えが要るときは、型の差し替えだけに限り、期待する値を変えない）。
+-   **変えるファイル:** `internal/chief/send.go` と、そのテスト
+-   [ ] 設計書 3.10.1 の `sendRecorder` と `promptWriter` を足し、送信の処理（`send.go` の `run`・`prompt`・`fail` と、待ちの処理）が、記録と入力をこの 2 つだけを通して書く形にする。送信の処理が今 `HeldWorkspace` と `PaneWriter` を直に呼ぶ箇所は次の表のとおりに移す（commit `ee2d1bbe`）。
 
-#### ステップ 3-2：`/effort` の入力と段
+    | 今の呼び出し | 移す先 |
+    |---|---|
+    | `send.go:518` の `BeginSend` | `sendRecorder` の始め |
+    | `send.go:564` の `Prompt` | `promptWriter` |
+    | `send.go:587` の `removePaneSkips`（最初の入力の後） | `sendRecorder` の入力を打った知らせ。chief の書き手だけが行う |
+    | `send.go:554`・`:600` の `Stop` | `sendRecorder` の失敗 |
+    | `send.go:550`・`:570`・`:604` の `EndSend` | `sendRecorder` の終わり |
+
+-   [ ] `sendContext` は、送信の処理の外の chief の処理（`relay.go:218` の中継、`reset.go:274` の `offerSkip`、`request.go:528` の `resetMaker`、`autosend.go:871` の読み直し）のために、今のとおり `HeldWorkspace` と `PaneWriter` を持つ。送信の処理を呼ぶときに、`HeldWorkspace` と `PaneWriter` を包んだ chief の書き手を渡す。中継は今の `BeginSend`・`SendKeys`・`EndSend` をそのまま使い、失敗のときに呼ぶ `fail`（`relay.go` の `StepKey` の失敗）には chief の書き手を渡して、停止を書いてから終わりを書く今の順を保つ。このため `sendContext` を作る箇所（`request.go:299`・`:410`・`:519`、`fixpr_send.go:110`、`relay.go:208`、`resetoffer.go:191`、`autosend.go:734`、`conflict.go:699`）は変えない。
+-   [ ] コマンドを送った後、作業の開始を待つ時間を、送信の処理に渡す値の項目にし、chief は今の 15 秒を渡す。関数の引数にしない（`unparam` が、chief のすべての呼び出しが同じ値を渡すことを指摘するため）。
+-   **完了の条件:** 送信の処理を通る今のテスト（`send_test.go`・`autosend_test.go`・`conflict_test.go`・`conflict_manual_test.go`・`reset_test.go`・`resetoffer_test.go`・`relay_test.go`・`create_send_test.go`・`fixpr_test.go`・`network_test.go`）が、期待する値を変えずに通る。停止を書いてから終わりを書く順を確かめる今のテスト（`send_test.go:445` の `TestSendFailureAfterInputStops`、`:930` の `TestSendStopUnwritten`）も変えずに通る。中継の失敗でこの順を確かめるテストが `relay_test.go` になければ足す。テストの書き換えが要るときは型の差し替えだけに限り、書き換えた行を PR の説明に挙げる。
+
+#### ステップ 4-2：effort の読み取り
+
+-   **変えるファイル:** `internal/chief/screen_transcript.go`・`transcript_test.go`、`internal/chief/screen_opencode.go`・`screen.go`・`screen_test.go`、`internal/chief/testdata/transcript/`
+-   [ ] transcript の `Set effort level to <値> (...)` の行の読み取りを、`readModelSwitch` と同じ形で足す（設計書 3.11.1）。括弧の中の 2 つの形を受け付け、値は `ClaudeEffort` の 5 つのどれかと完全に一致するときだけ受け付ける。
+-   [ ] `openCodePrompt` が最後の ` · ` の後の文字列を `Screen.OpenCodeEffort` として返し、区切りが 1 つの状態行は effort なしを返す。
+-   [ ] `/effort` の 2 つの形と、`/effort` の行が人の `origin` を持たないことの標本を、人が `/runplan` の前に対話のセッションで作った transcript（PR-4 の印の後の段落）から採り、`testdata/transcript/` に置く（`internal/chief/testdata/README.md` の標本の規則に従う）。標本の元がないときは、`/runplan` は止めて人に尋ねる。
+-   **完了の条件:** 標本と既存の OpenCode の画面の標本（`opencode-model-no-effort.ansi` を含む）で読み取りのテストが通る。
+
+#### ステップ 4-3：`/effort` の入力と段
 
 -   **変えるファイル:** `internal/chief/paneinput/paneinput.go`・`paneinput_test.go`、`internal/chief/send.go`・`send_test.go`、`internal/chief/records.go`（`recordStepName`・`parseRecordStep`）
 -   [ ] `paneinput.SwitchEffort` と `SentStep` の `StepEffort` を足す。
--   [ ] Claude Code の送信で、呼び手が求めたときだけ `/model` の後に `/effort` を打ち、transcript の effort の切り替えの記録（ステップ 3-3）を `awaitModel` と同じ読み直しで確かめる段を足す。chief は求めないので、chief の送る入力は変わらない（H-14）。
+-   [ ] Claude Code の送信で、呼び手が求めたときだけ `/model` の後に `/effort` を打ち、transcript の effort の切り替えの記録（ステップ 4-2）を `awaitModel` と同じ読み直しで確かめる段を足す。chief は求めないので、chief の送る入力は変わらない（H-14）。
 -   [ ] OpenCode の送信で、呼び手が求めたときだけ、モデルを確かめるところで状態行の effort も表と比べる。
+-   [ ] `/effort` と OpenCode の effort を求めるかは、送信の処理に渡す値の項目にする（ステップ 4-1 と同じ理由）。chief は求めないので、chief の送信が `step` に `effort` を書かないことと、新しい止めた理由を返さないことのテストを足す。
 -   **完了の条件:** `send_test.go` に、`/effort` の段（切り替わった、別の値、記録がない）と OpenCode の effort の照合（合う、合わない、effort のない状態行と `-`）の場合がある。
 
-#### ステップ 3-3：effort の読み取り
-
--   **変えるファイル:** `internal/chief/screen_transcript.go`・`transcript_test.go`、`internal/chief/screen_opencode.go`・`screen.go`・`screen_test.go`、`internal/chief/testdata/transcript/`
--   [ ] transcript の `Set effort level to <値> (...)` の行の読み取りを、`readModelSwitch` と同じ形で足す（設計書 3.11.1）。括弧の中の 2 つの形を受け付け、値は `ClaudeEffort` の 5 つと全体で同じときだけ受け付ける。
--   [ ] `openCodePrompt` が最後の ` · ` の後の文字列を `Screen.OpenCodeEffort` として返し、区切りが 1 つの状態行は effort なしを返す。
--   [ ] 実際の transcript から `/effort` の 2 つの形と、`/effort` の行が人の `origin` を持たないことの標本を採り、`testdata/transcript/` に置く（`internal/chief/testdata/README.md` の標本の規則に従う）。
--   **完了の条件:** 標本と既存の OpenCode の画面の標本（`opencode-model-no-effort.ansi` を含む）で読み取りのテストが通る。
-
-#### ステップ 3-4：質問への答えと人の入力の行の読み取り
+#### ステップ 4-4：質問への答えと人の入力の行の読み取り
 
 -   **変えるファイル:** `internal/chief/screen_transcript.go`・`transcript_test.go`、`internal/chief/testdata/transcript/`
--   [ ] 設計書 3.11.2 の「質問への答え」の見分けを足す。宣言した選択肢と全体で同じ答え、許可、文のない拒否だけを人の入力に数えず、自由な文の答え、注記のある答え、文のある拒否、確かめられない形の答えは人の入力に数える。chief の今の送る条件は変えない（この読み取りは PR-4 の staff だけが使う）。
--   [ ] 1 つのセッションの transcript から、人の `origin` を持つ行の並びを返す読み取りを足す（staff 自身が送った入力の照合に使う。設計書 3.11.2）。
--   [ ] それぞれの形の標本（AskUserQuestion の選択の答え、自由な文の答え、注記のある答え、権限の許可、文のない拒否、文のある拒否）を実際の transcript から採る。
--   **完了の条件:** 標本の形ごとの読み取りのテストがある。
+-   [ ] 設計書 3.11.2 の「質問への答え」の見分けを足す。宣言した選択肢と完全に一致する答え、許可、文のない拒否だけを人の入力に数えず、自由な文の答え、注記のある答え、文のある拒否、確かめられない形の答えは人の入力に数える。chief の今の送る条件は変えない（この読み取りは PR-6 の staff だけが使う）。
+-   [ ] staff 自身が送った入力の照合（設計書 3.11.2）を `screen_transcript.go` に置く。依頼の記録が持つ送ったコマンドを受け取り、ある時刻の後の人の `origin` を持つ行が「staff が送ったコマンドだけ」「ほかの人の入力がある」「読めない」のどれかを型で返す。transcript の中身を比べる処理を `screen` で始まるファイルの外に置かないためである（`CLAUDE.md` の画面の読み取りの例外）。
+-   [ ] それぞれの形の標本（AskUserQuestion の選択の答え、自由な文の答え、注記のある答え、権限の許可、文のない拒否、文のある拒否）を、人が `/runplan` の前に対話のセッションで作った transcript から採り、`internal/chief/testdata/README.md` の標本の規則に従って置く。選択肢の日本語の文は標本にだけ置き、`transcript_test.go` の Go のリテラルにしない。
+-   **完了の条件:** 標本の形ごとの読み取りのテストと、照合の 3 つの結果のテストがある。`make test`・`make lint` が通る。
 
-#### ステップ 3-5：画面の読み取りの例外の文
+#### ステップ 4-5：画面の読み取りの例外の文
 
 -   **変えるファイル:** `CLAUDE.md`
--   [ ] 「Declare, don't infer」の chief の画面の読み取りの例外の、読む中身の一覧に「OpenCode の状態行の effort」「transcript の effort の切り替えの記録」「質問への答えが宣言した選択肢か、人の文や注記を持つか」を足す。ファイルの範囲は変えない（設計書 3.11.3）。
+-   [ ] 「Declare, don't infer」の chief の画面の読み取りの例外の、読む中身の一覧に「OpenCode の状態行の effort」「transcript の effort の切り替えの記録」「質問への答えが宣言した選択肢か、人の文や注記を持つか」と「ある時刻の後の人の `origin` を持つ行と、依頼の記録が持つ staff が送ったコマンドとの照合（合わない行と読めない行は人の入力とする）」を足す。ファイルの範囲は変えない（設計書 3.11.3）。
+-   **完了の条件:** `make test`・`make lint`・`make deadcode`・`make doc-guard` が通る。
 
-### PR-3 作成ポイント: send path recorder split and effort readers
+### PR-4 作成ポイント: send path recorder split and effort readers
 
-**対象ステップ**: 3-1 / 3-2 / 3-3 / 3-4 / 3-5
+**対象ステップ**: 4-1 / 4-2 / 4-3 / 4-4 / 4-5
 
-**推奨タイトル**: `refactor(0149): 送信の処理の記録と入力の書き手を差し替えられる形にし、effort と質問への答えを読む`
+**推奨タイトル**: `feat(0149): 送信の処理の記録と入力の書き手を差し替えられる形にし、effort と質問への答えを読む`
 
 **レビュー観点**: 送信の処理の差し替えで chief の送る入力・記録・停止が変わらないこと / `/effort` の段は呼び手が求めたときだけ打つこと / 新しい読み取りが標本の形だけを受け付け、確かめられない答えを人の入力に数えること
 
 **実装モデル要件**: standard+high-review
 
-**判定理由**: 送信の処理の差し替えは chief のすべての送信に効き、入力の後の失敗の記録の順（停止を書いてから終わりを書く）を崩すと、送れたかが分からない送信を送り直しうるので、軽いモデルでは順の取り違えが起きやすい。
+**判定理由**: ステップ 4-1 は chief のすべての送信に効き、停止を書いてから終わりを書く順を崩すと送れたかが分からない送信を送り直しうる。ステップ 4-4 は自由な文や注記のある答えを人の入力でないと見誤ると staff が人の上に送る。軽いモデルでは、この順の取り違えと答えの見分けの誤りが起きやすい。
 
-**自動送信**: auto
+**自動送信**: hold
 
 - [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
 - [ ] PR を作成した
 - [ ] PR がマージされた
 - [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
-### フェーズ 4: staff のサブコマンド
+PR-4 の自動送信を `hold` にするのは、`/runplan` の前に、人が対話のセッションで標本の元になる transcript を作る必要があるためである（ステップ 4-2・4-4）。人は Claude Code のセッションで、`/effort` を 2 つの形で打ち、AskUserQuestion に選択肢・自由な文・注記つきで答え、権限の確かめを許可し、文なしと文ありで拒否する。その transcript のパスを `/runplan` に渡す。標本にするのは要る行だけで、`testdata/README.md` の規則（識別できる情報を含めない）に従う。
 
-設計書 8 章の 3 番目のうち、staff のサブコマンドと `ask` の規則（1.3 の決定）。
+### フェーズ 5: staff の道具の部品（祖先の照合、記録、ワークフローの定義、入力の書き手）
 
-#### ステップ 4-1：祖先の照合
+設計書 8 章の 3 番目のうち、サブコマンドを持たない部品。約束を変えないので、chief の番号は上げない。
+
+#### ステップ 5-1：祖先の照合
 
 -   **変えるファイル:** `internal/chief/runner.go`・`runner_test.go`、`internal/chief/staff_ancestry.go`（新）・`staff_ancestry_test.go`（新）
 -   [ ] `/bin/ps -A -o pid=,ppid=` を絶対パスで走らせる口を `Commands` に足す（`PATH` から探さない）。
 -   [ ] 設計書 3.3 の読み方、たどり方、`staff-start`・`staff-next`・`staff-release` の照合を作る。照合に通らないときと値を読めないときは、記録に何も書かない。
--   **完了の条件:** 設計書 7.1 の「祖先の照合」の場合（`HERDR_PANE_ID` を偽る、`PATH` の `ps` を偽る、輪、一覧にない PID、形の違う行、先頭の空白のある正しい行）のテストがある。
+-   [ ] `ps` の口にも、今の herdr・git・gh の口と同じ守り（決まった環境、出力の上限、時間の上限）を当てる。
+-   **完了の条件:** 設計書 7.1 の「祖先の照合」の場合（祖先である、`HERDR_PANE_ID` を偽る、`PATH` の `ps` を偽る、前面のプロセスグループが違う、輪、一覧にない PID、形の違う行、先頭の空白のある正しい行、照合に通らないときに記録が変わらない）のテストがある。`PATH` を偽るテストは、偽の runner で走らせるパスが `/bin/ps` であることを確かめ、本物の `ps` を走らせない。`runner_test.go` に `ps` の口の環境・出力の上限・時間の上限の場合がある。
 
-#### ステップ 4-2：staff の記録の書き込みと片付け
+#### ステップ 5-2：staff の記録の書き込みと片付け
 
--   **変えるファイル:** `internal/chief/staff_records.go`・`staff_records_test.go`、`internal/chief/records.go`（`cleanup`）・`records_test.go`
--   [ ] 依頼の記録（`AssignmentStart`・`AssignmentEnd`）、待ちの記録、run の終わりの記録の形と、上書きしない作成と strict な読み取りを足す。staff 稼働中の記録を上書きしない形で作り、staff の pane の記録を一時の名前から rename で置き換える書き込みを足す（設計書 3.6）。
+-   **変えるファイル:** `internal/chief/staff_records.go`・`staff_records_test.go`、`internal/chief/records.go`（`cleanup`）・`records_test.go`、`internal/privatefile/privatefile.go`・`privatefile_test.go`、`docs/dev/security.md`（8.2）、`docs/dev/conventions/package_reference.md`
+-   [ ] 依頼の記録（`AssignmentStart`・`AssignmentEnd`）、待ちの記録、run の終わりの記録の形と、上書きしない作成と strict な読み取りを足す。staff 稼働中の記録を上書きしない形で作り、staff の pane の記録を一時の名前から rename で置き換える書き込みを足す（設計書 3.6）。rename での置き換えは `internal/privatefile` に `Replace` として足す。同じディレクトリに `0600` の一時のファイルを上書きせずに作って書き、置き換える先がシンボリックリンクや所有者の違うファイルなら拒み、rename で置き換える。`security.md` の 8.2 の「上書きしない」の規則に置き換えの規則を足し、`package_reference.md` の `internal/privatefile` の行に `Replace` を足す。
 -   [ ] chief の `start` の片付けに、設計書 3.13 の「片付け」の行のとおり staff の記録の片付けを足す（14 日、今の run と終わりのない記録は消さない、始めを先に消す）。
--   **完了の条件:** 上書きしないこと、rename での置き換え、strict な読み取りの拒み、片付けが残すもののテストがある。
+-   **完了の条件:** 上書きしないこと、rename での置き換え（`privatefile_test.go` を含む）、strict な読み取りの拒み、片付けが残すもの（14 日ちょうどと超えた場合を含む）のテストがある。
 
-#### ステップ 4-3：ワークフローの定義
+#### ステップ 5-3：ワークフローの定義
 
 -   **変えるファイル:** `internal/chief/staff_workflow.go`（新）・`staff_workflow_test.go`（新）
 -   [ ] 設計書 3.1 の型と、runpr のワークフローの 2 つの表を 1 か所の値として宣言する。`/fixpr` の回数は依頼の記録の数で数える。
+-   [ ] `StaffWorkflow`・`StepSpec`・`Transition` を `guardedTypes` に足し、宣言する関数だけを構築子にする。
 -   **完了の条件:** 遷移の表のすべての組、表にない組が「読めない」で止めること、3 回で止まり 4 回目を送らないことのテストがある。
 
-#### ステップ 4-4：staff の入力の書き手と記録の書き手
+#### ステップ 5-4：staff の入力の書き手と記録の書き手
 
--   **変えるファイル:** `internal/chief/herdr.go`・`herdr_test.go`、`internal/chief/paneinput/paneinput.go`・`paneinput_test.go`、`internal/chief/staff_send.go`（新）
+-   **変えるファイル:** `internal/chief/herdr.go`・`herdr_test.go`、`internal/chief/paneinput/paneinput.go`・`paneinput_test.go`、`internal/chief/staff_send.go`（新）・`staff_send_test.go`（新）
 -   [ ] `StaffPaneWriter`（staff の pane とほかの workspace の pane を拒み、キーを押す口を持たない）と、`paneinput.NewStaffRunpr` を足す。
 -   [ ] staff の記録の書き手（`sendRecorder`。依頼の記録の始めを書き、送信の停止を書かない）を足す。
--   **完了の条件:** `herdr_test.go` に拒む pane の場合、`paneinput_test.go` に `/runpr <PR> --staff` の組み立ての場合がある。
+-   [ ] `StaffPaneWriter` と staff の記録の書き手を `guardedTypes` に足す。`running_test.go` の `TestRunningCommandTextMatchesThePaneInput` に `NewStaffRunpr` の行を足す。
+-   **完了の条件:** `herdr_test.go` に拒む pane の場合、`paneinput_test.go` に `/runpr <PR> --staff` の組み立ての場合がある。staff の記録の書き手のテストが、停止の記録（`stop.json`）を書かないことと、偽の Herdr が最初の入力を受け取った時点で依頼の記録の始めがすでにあることを確かめる（AC-30）。`make test`・`make lint`・`make deadcode` が通る。
 
-#### ステップ 4-5：`staff-start`・`staff-next`・`staff-release`
+### PR-5 作成ポイント: staff building blocks
 
--   **変えるファイル:** `internal/chief/staff.go`（新）・`staff_test.go`（新）、`internal/chief/output.go`
--   [ ] `staff-start` を設計書 3.4 の順に作る。`git fetch` は 1.3 の決定のとおり取り直す。
--   [ ] `staff-next` を設計書 3.10 の段 1〜12 と「止めたときの記録」のとおりに作る。待つ上限は決定 5 の値（runpr の手順 120 分、fixpr の手順 60 分、送る前 30 分、始まり 60 秒）。人の入力の確かめは、ステップ 3-4 の読み取りと依頼の記録の `Session` で、staff 自身の入力を除く（設計書 3.11.2）。
--   [ ] `staff-release` を設計書 3.9 の順に作る。
--   [ ] 出力の型（`StaffStartOutput`・`StaffNextOutput`・`StaffReleaseOutput`）を設計書 3.2.2 のとおり作り、ワーカーの文、PR のタイトル・説明、スレッドの本文を持たない。
--   **完了の条件:** 設計書 7.1 の「依頼の処理」「送信」の場合と、AC-27 の止めた理由の種類ごとに止まる場合のテストがある。
+**対象ステップ**: 5-1 / 5-2 / 5-3 / 5-4
 
-#### ステップ 4-6：入口、許可の規則、ガードのテスト
+**推奨タイトル**: `feat(0149): staff の道具の部品（祖先の照合、記録、ワークフローの定義、入力の書き手）を足す`
 
--   **変えるファイル:** `cmd/chief/main.go`・`main_test.go`・`docs_test.go`、`.claude/settings.json`、`internal/chief/network_test.go`、`internal/devguard/settings_test.go`
--   [ ] staff のサブコマンドを、`ResolveOwner` とロックの持ち主の確かめの前で振り分ける。`--pr` は `fixprguard.PRNumber` で確かめ、合わなければ終了コード `2`。拒む理由 `not_staff_pane`（細かい理由つき）・`staff_next_running` を足す。
--   [ ] `.claude/settings.json` の `ask` に `Bash(chief staff-start *)` と `Bash(chief staff-release *)` を足す。
--   [ ] `TestDocumentedInvocationsParse` と `TestSettingsAsksBeforeRemove` を、1.4 の「ガードのテストへの影響」のとおり直す。`network_test.go` に staff のサブコマンドと `ps` を足し、`settings_test.go` の説明に `ps` を足す。
-
-#### ステップ 4-7：結合のテスト、プロトコル番号、文書
-
--   **変えるファイル:** `internal/chief/staff_integration_test.go`（新）、`internal/chief/records.go`（`Protocol`）、`.claude/commands/chief.md`、`docs/dev/guides/chief_guide.md`、`docs/dev/chief_architecture.md`
--   [ ] 設計書 7.2 の結合のテストを、今の `recorder`（偽の Herdr・git・gh）の形で作る。起動から終わりまで（fixpr の手順 → runpr の手順 → マージ）、スレッドが残って止まる場合、質問で止まって続ける場合、chief と staff が排他を取り合う場合、解いた後に残った `staff-next` が送らない場合。
--   [ ] chief の `Protocol` をその時点の `origin/main` の値 + 1 にし、`chief.md` とガイドの値の表を合わせる。
--   [ ] `chief_architecture.md` の 1 章の構成要素、2 章の信頼の境界（祖先の照合）、3.5 の staff の判定、5.1 のサブコマンドの表と出力の型、6.4 の記録の表と依頼の記録の項目と種類の名前の一覧（AC-34）を書く。
--   **完了の条件:** `make test`・`make lint`・`make deadcode` が通る。
-
-### PR-4 作成ポイント: staff subcommands
-
-**対象ステップ**: 4-1 / 4-2 / 4-3 / 4-4 / 4-5 / 4-6 / 4-7
-
-**推奨タイトル**: `feat(0149): staff のサブコマンド staff-start・staff-next・staff-release を足す`
-
-**レビュー観点**: 祖先の照合がワーカーからの呼び出しを拒み、照合の失敗に副作用がないこと / 入力を 1 つでも打った後に止めたときに staff 稼働中と依頼の記録を残すこと / 段 9 で排他の中で読み直し、送れたかが分からない送信を送り直さないこと / 道具の出力と記録にワーカーの文や PR の本文が入らないこと
+**レビュー観点**: 祖先の照合がワーカーからの呼び出しを拒み、照合の失敗に副作用がないこと / `privatefile.Replace` が所有者・`0600`・シンボリックリンクの守りを保つこと / staff の入力の書き手が staff の pane とほかの workspace の pane を拒み、キーを押さないこと
 
 **実装モデル要件**: high
 
-**判定理由**: プロセスの祖先で呼び手を確かめる守りは前例のない設計の判断で、開発用ツールの信頼の境界（送る入力と承認）に当たり、軽いモデルでは照合の抜けや、止めた後の記録の残し方の誤りで、ワーカーが依頼を送れる穴が生じやすい。
+**判定理由**: ステップ 5-1 の祖先の照合と 5-2 の `privatefile` の規則の変更は、開発ツールの信頼の境界のセキュリティのゲートに当たる。軽いモデルでは、照合の抜けやファイルの守りの漏れで、ワーカーが staff の道具を呼べる穴が生じやすい。
 
 **自動送信**: auto
 
@@ -354,35 +387,98 @@ PR-2 の自動送信を `hold` にするのは、PR-1 のマージの後に、�
 - [ ] PR がマージされた
 - [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
-### フェーズ 5: staff のコマンド、承認、利用ガイド
+### フェーズ 6: staff のサブコマンド
+
+設計書 8 章の 3 番目のうち、サブコマンドと `ask` の規則（1.3 の決定）。
+
+#### ステップ 6-1：`staff-start`・`staff-next`・`staff-release`
+
+-   **変えるファイル:** `internal/chief/staff.go`（新）・`staff_test.go`（新）、`internal/chief/output.go`
+-   [ ] `staff-start` を設計書 3.4 の順に作る。`git fetch` は 1.3 の決定のとおり取り直す。
+-   [ ] `staff-next` を設計書 3.10 の段 1〜12 と「止めたときの記録」のとおりに作る。待つ上限は決定 5 の値（runpr の手順 120 分、fixpr の手順 60 分、送る前 30 分、始まり 60 秒）。人の入力の確かめは、ステップ 4-4 の読み取りと依頼の記録の `Session` で、staff 自身の入力を除く（設計書 3.11.2）。
+-   [ ] `staff-release` を設計書 3.9 の順に作る。
+-   [ ] 出力の型（`StaffStartOutput`・`StaffNextOutput`・`StaffReleaseOutput`）を設計書 3.2.2 のとおり作り、ワーカーの文、PR のタイトル・説明、スレッドの本文を持たない。
+-   **完了の条件:** 設計書 7.1 の「依頼の処理」「送信」の場合と、AC-27 の止めた理由の種類ごとに止まる場合のテストがある。次の境界の場合を含む。`git fetch` が 3 回目で通る場合と 3 回目も失敗する場合（待ちは差し替えられる時計で、テストは眠らない）、待つ上限のちょうどと超えた場合（差し替えられる時計）、ワーカーの pane から呼んだ `staff-release` が拒まれて記録が変わらない場合、OpenCode の pane から呼んだ `staff-start` が拒まれる場合、ほかの pane から呼んだ `staff-next` が入力を 1 つも打たず、状態のディレクトリの記録がバイトで変わらない場合。AC-32 は、偽の画面・transcript・報告・PR のタイトルと説明・スレッドの本文のそれぞれに固有の文字列を入れ、それが記録のバイトと各サブコマンドの出力の JSON にないことで確かめる。`staff_next_running` の場合は、排他を `cachelock.Acquire` で取り、`t.Cleanup` で解く。
+
+#### ステップ 6-2：入口、許可の規則、ガードのテスト
+
+-   **変えるファイル:** `cmd/chief/main.go`・`main_test.go`・`docs_test.go`、`.claude/settings.json`、`internal/chief/network_test.go`、`internal/devguard/settings_test.go`
+-   [ ] staff のサブコマンドを、`ResolveOwner` とロックの持ち主の確かめの前で振り分ける。`--pr` は `fixprguard.PRNumber` で確かめ、合わなければ終了コード `2`。拒む理由 `not_staff_pane`（細かい理由つき）・`staff_next_running` を足す。
+-   [ ] `.claude/settings.json` の `ask` に `Bash(chief staff-start *)` と `Bash(chief staff-release *)` を足す。
+-   [ ] `TestSettingsAsksBeforeRemove` を直し、(a) `Bash(chief staff-start *)` と `Bash(chief staff-release *)` の両方があることを求め、(b) chief の `ask` の規則がこの 2 つと `remove` の規則のほかにないこと（`Bash(chief staff-*)` のような広い規則を含めて拒む）を確かめる。
+-   [ ] `TestDocumentedInvocationsParse` を直し、staff のサブコマンドには `chief.md` での呼び出しを求めない形にする。
+-   [ ] `network_test.go` に staff のサブコマンドと `ps` を足し、`settings_test.go` の前提の説明に `ps` を足す（1.4）。
+-   [ ] `.claude/settings.json` の差分が 2 つの `ask` の規則の追加に限られることを、7 章の「差分の記録（AC-39）」に書く。
+-   **完了の条件:** `main_test.go` の `TestRunUsageErrors` に `--pr` の形の誤り（10 桁、先頭の `0`、符号、`#`）と 9 桁を受け付ける場合がある。`make test` が通る。
+
+#### ステップ 6-3：結合のテスト、プロトコル番号、文書
+
+-   **変えるファイル:** `internal/chief/staff_integration_test.go`（新）、`internal/chief/records.go`（`Protocol`）、`.claude/commands/chief.md`、`docs/dev/guides/chief_guide.md`、`docs/dev/chief_architecture.md`
+-   [ ] 設計書 7.2 の結合のテストを、今の `recorder`（偽の Herdr・git・gh・`ps`）の形で、今の chief のテストと同じビルドタグ（`test`。`integration` は使わない）で作る。各サブコマンドの呼び出しが、偽の `ps` と Herdr の状態で祖先の照合を通るように組む。作る場面は次のとおりである。起動から終わりまで（fixpr の手順 → runpr の手順 → マージ）、スレッドが残って止まる場面、質問で止まって続ける場面、chief と staff が排他を取り合う場面、解いた後に残った `staff-next` が送らない場面。
+-   [ ] chief の `Protocol` をその時点の `origin/main` の値 + 1 にし、`chief.md` とガイドの値の表を合わせる。
+-   [ ] `chief_architecture.md` の 1 章の構成要素、2 章の信頼の境界（祖先の照合）、3.5 の staff の判定、5.1 のサブコマンドの表と出力の型、6.4 の記録の表と依頼の記録の項目と種類の名前の一覧（AC-34）を書く。
+-   [ ] `cmd/chief/docs_test.go` に、6.4 の依頼の記録の項目の表が記録の型の JSON の項目名と等しいこと、6.4 の種類の名前の一覧と 5.1 の `staff-next` の出力の種類と止めた理由の種類がコードの値の一覧と等しいことを確かめるガードのテストを足す。
+-   [ ] PR-3 のマージの後なので、`runpr.md` の step 1 が示す `--staff` の引数の形が `NewStaffRunpr` の文と等しいことを確かめる文書の値のテストを足す（`internal/chief/runpr_next_doc_test.go` と同じく `runpr.md` を読む）。
+-   **完了の条件:** `make test`・`make lint`・`make deadcode` が通る。
+
+### PR-6 作成ポイント: staff subcommands
+
+**対象ステップ**: 6-1 / 6-2 / 6-3
+
+**推奨タイトル**: `feat(0149): staff のサブコマンド staff-start・staff-next・staff-release を足す`
+
+**レビュー観点**: 入力を 1 つでも打った後に止めたときに staff 稼働中と依頼の記録を残すこと / 段 9 で排他の中で読み直し、送れたかが分からない送信を送り直さないこと / 道具の出力と記録にワーカーの文や PR の本文が入らないこと / `ask` の規則がサブコマンドと同時に入ること
+
+**実装モデル要件**: high
+
+**判定理由**: ステップ 6-2 の `ask` の規則はセキュリティのゲートで、ステップ 6-3 は結合テストの比重が大きく、ステップ 6-1 は 12 の段と止めたときの記録を持つ状態機械である。軽いモデルでは、止めた後の記録の残し方の誤りや規則の広げすぎで、人の確かめなしに送る穴が生じやすい。
+
+**自動送信**: auto
+
+- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [ ] PR を作成した
+- [ ] PR がマージされた
+- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+
+### フェーズ 7: staff のコマンド、承認、利用ガイド
 
 設計書 8 章の 4 番目。
 
-#### ステップ 5-1：`/staff` の定義
+#### ステップ 7-1：`/staff` の定義
 
 -   **変えるファイル:** `.claude/commands/staff.md`（新）、`cmd/chief/docs_test.go`、`internal/devguard/skills_docs_test.go`
 -   [ ] 設計書 3.8 の手順で `staff.md` を書く。`staff-next` はバックグラウンドの実行で呼ぶ（設計書 3.2.3）。道具の出力をデータとして扱い、種類と理由の種類だけで分岐する。
--   [ ] `TestDocumentedInvocationsParse` に、`staff.md` が `staff-start` と `staff-next` を呼ぶことと、`staff-start` の呼び出しが `ask` の規則の頭に当たることを足す。
--   [ ] `skillCommands` で `staff` を Antigravity の入口の対象から外す。
+-   [ ] `cmd/chief/docs_test.go` に、次を確かめる形を足す。`staff.md` が `staff-start` と `staff-next` を呼び、どちらの呼び出しも `subcommandFlags` で読めること。`staff-start` の呼び出しが `matchesRule` で `Bash(chief staff-start *)` に当たること。`staff-next` の呼び出しがどの `ask` の規則にも当たらないこと（バックグラウンドで走り、確かめを求めてはならないため）。`staff-release` の呼び出しを書く文書（`staff.md` か利用ガイド）の呼び出しが読め、`Bash(chief staff-release *)` に当たること。`staff.md` が名指す出力の種類と理由の種類が、道具の値の一覧にあること。
+-   [ ] `skillCommands` で `staff` を Antigravity の入口の対象から外す（1.3 の ADR-0055 への反映）。
+-   **完了の条件:** `make test`・`make doc-guard` が通る。
 
-#### ステップ 5-2：`CLAUDE.md`
+#### ステップ 7-2：`CLAUDE.md`
 
 -   **変えるファイル:** `CLAUDE.md`
 -   [ ] 「Tool Execution Safety」に、`/staff` の起動による承認の項を `/mergemain` の項と同じ形で足す（設計書 3.15）。
 -   [ ] 「Claude Commands」に `/staff` の行を足し、Antigravity の入口を持たないコマンドに加える。
+-   [ ] `staff.md` が利用ガイドを手順として読ませるときは、「Japanese guides an agent reads」の例外の一覧に `staff.md` から `chief_guide.md` への参照を足す。
+-   **完了の条件:** `make doc-guard` が通る。
 
-#### ステップ 5-3：利用ガイド
+#### ステップ 7-3：利用ガイド
 
 -   **変えるファイル:** `docs/dev/guides/chief_guide.md`
 -   [ ] staff の章を設計書 3.15 の `chief_guide.md` の行のとおり書き、6 章に 2 つの `ask` の規則を足す。
+-   **完了の条件:** `make doc-guard` が通る。
 
-#### ステップ 5-4：実地の確かめ
+#### ステップ 7-4：実地の確かめ
 
--   [ ] 人が、PR-4 までの chief を `main` から入れ直した後、設計書 7.4 の確かめを行う。対象の PR は、この PR 自身でよい。結果を 7 章の「実地の確かめの記録」に書く。
+-   [ ] 人が、PR-6 までの chief を `main` から入れ直した後、設計書 7.4 の確かめを行う。対象は使い捨ての PR とする（1.3）。
+    -   **使い捨ての PR:** PR-7 のブランチの先頭から、タスクのブランチの名前の形（`_context.md` の "Feature branch name"）の別のブランチを作り、base を `main` にして PR を開く。名前の形が違うと、fixpr の手順の区分が決まらずに止まる（AC-10）。
+    -   **スレッド:** 人が PR にレビューのスレッドを開き、fixpr の手順を通す。fixpr の手順の送り先は `decide fixpr-route` で前もって確かめ、runpr の手順の Claude Code と合わせて、OpenCode の pane へも依頼が送られるようにする。OpenCode へ送られる区分にならないときは、その旨を記録に書く。
+    -   **終わり:** マージの質問で人は PR を閉じ、staff が閉じた PR で終わることを確かめる（1.3）。
+    -   **後片付け:** staff の run が終わった後に、使い捨てのブランチを消し、PR-7 のブランチで結果を 7 章の「実地の確かめの記録」に書いて、コミットする。
+-   [ ] `/runplan` はこのステップを行わない。ステップ 7-3 までを終えたら、このステップを人に渡すことを報告して PR を作る。人が確かめを終えて記録をコミットするまで、PR-7 はマージしない。
+-   **完了の条件:** 7 章の「実地の確かめの記録」が、設計書 7.4 のすべての項目の結果を持つ。
 
-### PR-5 作成ポイント: staff command, approval, and guide
+### PR-7 作成ポイント: staff command, approval, and guide
 
-**対象ステップ**: 5-1 / 5-2 / 5-3 / 5-4
+**対象ステップ**: 7-1 / 7-2 / 7-3 / 7-4
 
 **推奨タイトル**: `feat(0149): /staff コマンドと起動による承認、利用ガイドを足す`
 
@@ -390,7 +486,7 @@ PR-2 の自動送信を `hold` にするのは、PR-1 のマージの後に、�
 
 **実装モデル要件**: standard+high-review
 
-**判定理由**: `CLAUDE.md` の承認の項と `staff.md` の出力の扱いは開発用ツールの信頼の境界の規則で、軽いモデルでは承認の範囲の広げすぎや、出力の中身で手順を選ぶ書き方が起きやすい。
+**判定理由**: ステップ 7-1・7-2 は開発ツールの信頼の境界の規則を書く、リスクの高いステップで、軽いモデルでは承認の範囲の広げすぎや、出力の中身で手順を選ぶ書き方が起きやすい。承認を守る仕組み（`ask` の規則と祖先の照合）は PR-5・PR-6 にあり、本 PR は `/mergemain` の項の形に倣う文なので、`high` にはしない。
 
 **自動送信**: hold
 
@@ -399,7 +495,7 @@ PR-2 の自動送信を `hold` にするのは、PR-1 のマージの後に、�
 - [ ] PR がマージされた
 - [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
-PR-5 の自動送信を `hold` にするのは、PR-4 のマージの後に、人が新しい chief を `main` から入れ直し、実地の確かめ（ステップ 5-4）を行うためである。
+PR-7 の自動送信を `hold` にするのは、PR-6 のマージの後に、人が新しい chief を `main` から入れ直す必要があるためである。
 
 ## 3. 実装の順序とマイルストーン (Implementation Order and Milestones)
 
@@ -407,125 +503,162 @@ PR-5 の自動送信を `hold` にするのは、PR-4 のマージの後に、�
 
 | マイルストーン | 成果物 | 終わりの条件 |
 |---|---|---|
-| M1 chief が staff 稼働中を守る | PR-1 | chief が staff 稼働中の workspace に送らず、送り先の表の 5 列を読める。人が新しい chief を入れ直した |
-| M2 `/runpr` の staff mode | PR-2 | `/runpr <PR> --staff` が未解決のスレッドで止まる |
-| M3 送信の処理の準備 | PR-3 | chief の振る舞いを変えずに、staff が使う送信と読み取りがそろう |
-| M4 staff の道具 | PR-4 | 3 つのサブコマンドが動く。人が新しい chief を入れ直した |
-| M5 staff を使える | PR-5 | `/staff` で 1 つの PR の runpr のワークフローを進められ、実地の確かめを終えた |
+| M0 パターンの読み取りの共有 | PR-1 | 判定のツールが `internal/modelpattern` を使う |
+| M1 chief が staff 稼働中を守る | PR-2 | chief が staff 稼働中の workspace に送らず、送り先の表の 5 列を読める。人が新しい chief を入れ直した |
+| M2 `/runpr` の staff mode | PR-3 | `/runpr <PR> --staff` が未解決のスレッドで止まる |
+| M3 送信の処理の準備 | PR-4 | chief の送る入力を変えずに、staff が使う送信と読み取りがそろう |
+| M4 staff の道具の部品 | PR-5 | 祖先の照合、記録、ワークフローの定義、入力の書き手がそろう |
+| M5 staff の道具 | PR-6 | 3 つのサブコマンドが動く。人が新しい chief を入れ直した |
+| M6 staff を使える | PR-7 | `/staff` で 1 つの PR の runpr のワークフローを進められ、実地の確かめを終えた |
 
 ### 3.2. PR 構成
 
 | PR | 対象ステップ | 主な変更内容 | 実装モデル要件 | 自動送信 |
 |---|---|---|---|---|
-| PR-1 | 1-1 / 1-2 / 1-3 / 1-4 / 1-5 / 1-6 / 1-7 | `internal/modelpattern`、送り先の表の 5 列と staff の行、chief が staff 稼働中に送らない、staff の pane を候補から外す、プロトコル番号 | standard+high-review | auto |
-| PR-2 | 2-1 / 2-2 | `runpr.md` の staff mode | standard+high-review | hold |
-| PR-3 | 3-1 / 3-2 / 3-3 / 3-4 / 3-5 | 送信の処理の差し替え、`/effort` の段、effort と質問への答えの読み取り | standard+high-review | auto |
-| PR-4 | 4-1 / 4-2 / 4-3 / 4-4 / 4-5 / 4-6 / 4-7 | 祖先の照合、staff の記録、ワークフローの定義、3 つのサブコマンド、`ask` の規則、プロトコル番号 | high | auto |
-| PR-5 | 5-1 / 5-2 / 5-3 / 5-4 | `staff.md`、`CLAUDE.md` の承認、利用ガイド、実地の確かめ | standard+high-review | hold |
+| PR-1 | 1-1 | `internal/modelpattern` へのパターンの読み取りの移動 | low | auto |
+| PR-2 | 2-1 / 2-2 / 2-3 / 2-4 / 2-5 / 2-6 | 送り先の表の 5 列と staff の行、staff の記録の読み取り、状況の表、chief が staff 稼働中に送らない、staff の pane を候補から外す、プロトコル番号 | standard+high-review | auto |
+| PR-3 | 3-1 / 3-2 | `runpr.md` の staff mode | standard+high-review | hold |
+| PR-4 | 4-1 / 4-2 / 4-3 / 4-4 / 4-5 | 送信の処理の差し替え、effort と質問への答えの読み取り、`/effort` の段 | standard+high-review | hold |
+| PR-5 | 5-1 / 5-2 / 5-3 / 5-4 | 祖先の照合、staff の記録と `privatefile.Replace`、ワークフローの定義、staff の入力の書き手 | high | auto |
+| PR-6 | 6-1 / 6-2 / 6-3 | 3 つのサブコマンド、`ask` の規則、結合のテスト、プロトコル番号 | high | auto |
+| PR-7 | 7-1 / 7-2 / 7-3 / 7-4 | `staff.md`、`CLAUDE.md` の承認、利用ガイド、実地の確かめ | standard+high-review | hold |
 
--   PR-1 を先にするのは、staff が送り始める前に、chief が staff 稼働中の workspace に送らないことを入れておくためである（設計書 8 章）。
--   送り先の表の変更と chief の読み方の変更は、どちらも PR-1 に入れる（設計書 3.12、要件書 4.4）。
--   `ask` の規則は、サブコマンドと同じ PR-4 に入れる（設計書 8 章、AC-39）。
+-   PR-1 を最初に置くのは、PR-2 の送り先の表の読み方が `internal/modelpattern` を使うためである。
+-   PR-2 を staff の PR より先にするのは、staff が送り始める前に、chief が staff 稼働中の workspace に送らないことを入れておくためである（設計書 8 章）。
+-   送り先の表の変更と chief の読み方の変更は、どちらも PR-2 に入れる（設計書 3.12、要件書 4.4）。
+-   `ask` の規則は、サブコマンドと同じ PR-6 に入れる（設計書 8 章、AC-39）。
 
 ## 4. テスト戦略 (Test Strategy)
 
 -   **単体テスト:** 設計書 7.1 の項目を、各ステップの完了の条件のとおりに置く。偽の Herdr・git・gh・`ps` は、`internal/chief` の今の `recorder` と `test_helpers.go` の形を使い、新しいテストの補助は要るときだけ `internal/chief/test_helpers.go`（`//go:build test`）に足す。`testutil/` は作らない（パッケージの外から使わないため）。
--   **結合テスト:** 設計書 7.2 をステップ 4-7 で作る。
--   **文書のガードのテスト:** 設計書 7.3 の項目を、ステップ 4-6・5-1 で今のガードのテストに足す。`runpr.md` の差分は `diff` の確かめ（7 章の AC-22）で確かめる。
--   **今の振る舞いを保つこと:** chief の今のテスト（記録がないときの場合）は、PR-1 と PR-3 で期待する値を変えずに通す。PR-3 で型の差し替えのためにテストを書き換えるときは、期待する値を変えない。
--   **セキュリティのテスト:** 設計書 7.5 の T1・T2 と読めない記録の T4 を、ステップ 4-1・4-5 の単体テストで再現する。
+-   **結合テスト:** 設計書 7.2 をステップ 6-3 で作る。
+-   **文書のガードのテスト:** 設計書 7.3 の項目を、ステップ 6-2・6-3・7-1 で今のガードのテストに足す。`_context.md`・`runpr.md`・`.claude/settings.json` の差分は `diff` の確かめ（7 章の差分の記録）で確かめる。
+-   **今の振る舞いを保つこと:** chief の今のテスト（記録がないときの場合）は、PR-2 と PR-4 で期待する値を変えずに通す。PR-4 で型の差し替えのためにテストを書き換えるときは、期待する値を変えない。
+-   **構築の経路:** 振り分けに使う新しい型は、足す PR で `guardedTypes` に足す（1.4 の「型の構築の経路」）。
+-   **セキュリティのテスト:** 設計書 7.5 の T1・T2 と読めない記録の T4 を、ステップ 5-1・6-1 の単体テストで再現する。
 -   **壊して確かめる:** 各テストは、守るものを壊して落ちることを確かめ、そのことをコミットのメッセージに書く（`CLAUDE.md` の「Every test must be able to fail for its stated reason」）。
--   **実地の確かめ:** ステップ 5-4。
+-   **実地の確かめ:** ステップ 7-4。
 
 ## 5. リスク管理 (Risk Management)
 
 | リスク | 影響 | 対策 |
 |---|---|---|
-| PR-1 のマージの後、古い chief が 5 列の表を読めず、自動送信を含めて何も送らない | 入れ直すまで chief が止まる | PR-1 の説明とガイドに入れ直すことを書く。PR-2 の自動送信を `hold` にする |
-| 送信の処理の差し替え（PR-3）で、入力の後の失敗の記録の順が崩れる | chief が送れたかが分からない送信を送り直しうる | 今の送信のテストを期待する値を変えずに通す。high-model のレビューを当てる |
+| PR-2 のマージの後、古い chief が 5 列の表を読めず、自動送信を含めて何も送らない | 入れ直すまで chief が止まる | PR-2 の説明とガイドに入れ直すことを書く。PR-3 の自動送信を `hold` にする（PR-6 の後も同じく、PR-7 を `hold` にする） |
+| PR-6 の後、PR-7 より先に chief の番号を上げる PR が `main` に入る | PR-7 の `staff.md` の `--protocol` が合わず、`TestDocumentedProtocolMatches` が落ちる | PR-7 は `origin/main` を取り込み、`staff.md` の番号をその時点の chief の番号に合わせる |
+| 送信の処理の差し替え（PR-4）で、入力の後の失敗の記録の順が崩れる | chief が送れたかが分からない送信を送り直しうる | 今の送信のテストを期待する値を変えずに通す。上位モデルのレビューを当てる |
 | `/effort` と質問への答えの transcript の形が標本と違う | effort を確かめられずに止まるか、人の入力を見誤る | 実際の transcript の標本で確かめ、確かめられない形は止める側に倒す（設計書 3.11） |
 | 祖先の照合が、バックグラウンドの実行や Linux で成り立たない | staff が自分の呼び出しを拒む | 設計書が macOS の Claude Code の前面とバックグラウンドで確かめた。Linux で `/bin/ps` がなければ `unverifiable` で拒み、送らない（1.3） |
-| `runpr.md` の止まる箇所の漏れ | staff の中で Flash がスレッドを直す | ステップ 2-1 で全行を挙げて分け、PR のレビューで読む |
+| `runpr.md` の止まる箇所の漏れ | staff のワークフローの中で、軽いモデルのワーカーがスレッドを直してしまう | ステップ 3-1 で全行を挙げて分け、PR のレビューで読む |
 | 実装の途中で `main` の chief のプロトコル番号が先に上がる | マージのときに番号の確かめで止まる | `mergepr_guide.md` の 7 章のとおり、`origin/main` を取り込んで番号を合わせ直す |
-| 予定の遅れ | 5 つの PR のどれかが長引く | PR は順に依存するので、前の PR のマージを待って次を始める。PR-3 は PR-1・PR-2 と並べて作業できるが、マージは順に行う |
+| 予定の遅れ | 7 つの PR のどれかが長引く | PR は順に依存するので、前の PR のマージを待って次を始める。PR の印は順に読まれ、chief は前の PR のマージの後に次の PR の `/runplan` を送るので、並べて作業しない |
 
 ## 6. 実装チェックリスト (Implementation Checklist)
 
-- [ ] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4 / 1-5 / 1-6 / 1-7）
-- [ ] PR-1 のマージの後、新しい chief を入れ直した
-- [ ] PR-2 マージ済み（対象ステップ: 2-1 / 2-2）
-- [ ] PR-3 マージ済み（対象ステップ: 3-1 / 3-2 / 3-3 / 3-4 / 3-5）
-- [ ] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3 / 4-4 / 4-5 / 4-6 / 4-7）
-- [ ] PR-4 のマージの後、新しい chief を入れ直した
+- [ ] PR-1 マージ済み（対象ステップ: 1-1）
+- [ ] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4 / 2-5 / 2-6）
+- [ ] PR-2 のマージの後、新しい chief を入れ直した
+- [ ] PR-3 マージ済み（対象ステップ: 3-1 / 3-2）
+- [ ] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3 / 4-4 / 4-5）
 - [ ] PR-5 マージ済み（対象ステップ: 5-1 / 5-2 / 5-3 / 5-4）
+- [ ] PR-6 マージ済み（対象ステップ: 6-1 / 6-2 / 6-3）
+- [ ] PR-6 のマージの後、新しい chief を入れ直した
+- [ ] PR-7 マージ済み（対象ステップ: 7-1 / 7-2 / 7-3 / 7-4）
 
 ## 7. 受け入れ基準の確認 (Acceptance Criteria Verification)
 
-テストの場所は予定の名前で、実装のときに変えたら本表も直す。`internal/chief/` は `chief/`、`cmd/chief/` は `cmd/chief/` と略す。
+テストの場所は予定の名前で、実装のときに変えたら本表も直す。`internal/chief/` は `chief/` と略す（`cmd/chief/` は略さない）。
 
 | AC | 種類 | 確かめ | PR |
 |---|---|---|---|
-| AC-01 | test | `chief/staff_test.go::TestStaffStartConditions`（9 つの条件のそれぞれが成り立たない場合に何も作らず、その条件を返す） | PR-4 |
-| AC-02 | test | `chief/staff_test.go::TestStaffStartCreatesActiveOnce`、`chief/staff_records_test.go::TestStaffActiveNotOverwritten` | PR-4 |
-| AC-03 | test | `chief/staff_test.go::TestStaffNextEndsOnMergedOrClosed`（worktree が `main` に移った後も止めずに終わる場合を含む） | PR-4 |
-| AC-04 | test | `chief/staff_test.go::TestStaffNextStopRecords`（入力の前と終わりを確かめた後は解き、入力の後は残す） | PR-4 |
-| AC-05 | test | `chief/staff_test.go::TestStaffRelease`（決定 11 の場合と、エージェントが動いている pane で解かない場合を含む） | PR-4 |
-| AC-05 | manual | 利用ガイドの解く操作の章を PR-5 のレビューで読む | PR-5 |
-| AC-06 | test | `chief/staff_test.go::TestStaffStartRefusesNonClaudeStaffRow`、`chief/routing_test.go::TestRoutingStaffRow` | PR-1・PR-4 |
-| AC-06 | manual | `staff.md` のモデルの照合と推奨の提示を PR-5 のレビューで読む | PR-5 |
-| AC-06a | test | `chief/routing_test.go::TestRoutingChiefRowsUnchanged`（staff の行の Model が今の文法にない値でも、chief の 12 行の送り先が変わらない） | PR-1 |
-| AC-07・AC-08・AC-09・AC-23・AC-24 | test | `chief/staff_workflow_test.go::TestRunprWorkflowTransitions`、`::TestRunprWorkflowFixprCap` | PR-4 |
-| AC-08a | test | `chief/staff_test.go::TestStaffNextAssignmentStartAndEnd`（60 秒の内に始まらない、`/clear` 後の状態の変化を始まりと読まない） | PR-4 |
-| AC-10 | test | `chief/staff_test.go::TestStaffNextFixprRoute`（区分を決められない、pane を選べない） | PR-4 |
-| AC-11 | test | `chief/staff_test.go::TestStaffNextDefinitionGuard`（起動の定義との違い、C との違い、`work_tree_dirty`） | PR-4 |
-| AC-12 | test | `chief/staff_workflow_test.go::TestRunprWorkflowRoutes`、`chief/staff_test.go::TestStaffNextUnreadableRouting` | PR-4 |
-| AC-13・AC-19 | test | `chief/herdr_test.go::TestStaffPaneWriterRefuses`、`chief/paneinput/paneinput_test.go::TestNewStaffRunpr`、`chief/staff_test.go::TestStaffNextTypedInputs`（送った入力が 6 種類だけで、staff の pane へ送らない） | PR-4 |
-| AC-14 | test | `chief/send_test.go::TestSendEffortStep`、`::TestSendOpenCodeEffortMatch`、`chief/transcript_test.go::TestReadEffortSwitch`、`chief/screen_test.go::TestOpenCodeEffort` | PR-3 |
-| AC-14 | test | `chief/staff_test.go::TestStaffNextModelOrEffortStops`（報告の控えを `/clear` の前に作ることを含む） | PR-4 |
-| AC-15・AC-18 | test | `chief/staff_test.go::TestStaffNextWaitsForIdleAgents`、`::TestStaffNextInputLeft`、`::TestStaffNextDestinationPane` | PR-4 |
-| AC-16 | test | `chief/transcript_test.go::TestAnswerIsHumanInput`、`::TestHumanOriginLines` | PR-3 |
-| AC-16 | test | `chief/staff_test.go::TestStaffNextHumanInput`（staff 自身の入力を除き、ほかの人の入力で止まる） | PR-4 |
-| AC-17・AC-33 | test | `chief/staff_test.go::TestStaffNextUnknownSend`、`chief/staff_records_test.go::TestAssignmentRecordNotOverwritten` | PR-4 |
-| AC-20 | manual | 下の「AC-20 の記録」の表と `runpr.md` の staff mode の段落を PR-2 のレビューで読む | PR-2 |
-| AC-21 | manual | `runpr.md` の staff mode でもマージの質問を尋ねることを PR-2 のレビューで読む | PR-2 |
-| AC-22 | diff | 下の「差分の記録（AC-22）」（記録した差分の読み取り） | PR-2 |
-| AC-25・AC-25a | test | `chief/staff_test.go::TestStaffNextWaitingHuman`（質問で止まっている時間を数えない、待ちの記録の引き継ぎ）、`::TestStaffNextTimeouts` | PR-4 |
-| AC-25 | manual | `staff.md` の `waiting_human` の提示を PR-5 のレビューで読む | PR-5 |
-| AC-26 | manual | `staff.md` がワーカーの質問に答えず、出力の中身で手順を選ばないことを PR-5 のレビューで読む | PR-5 |
-| AC-26 | static | `cmd/chief/docs_test.go::TestNoDirectHerdrInvocation`（`staff.md` を含むコマンドの文書が herdr を直接呼ばない） | PR-5 |
-| AC-27 | test | `chief/staff_test.go::TestStaffNextStopReasons`（止めた理由の種類ごと） | PR-4 |
-| AC-28 | test | `chief/staff_records_test.go::TestStaffRecordsStrictRead`、`chief/staff_ancestry_test.go::TestAncestryUnreadable`、`chief/staff_test.go::TestStaffNextUnreadable` | PR-1・PR-4 |
-| AC-29 | manual | `staff.md` が `staff-next` をバックグラウンドの実行で呼ぶことを PR-5 のレビューで読む | PR-5 |
-| AC-30・AC-31・AC-32 | test | `chief/staff_test.go::TestStaffNextAssignmentRecord`（始めと終わりの項目、読めなかった項目、ワーカーの文と PR の本文を含まない） | PR-4 |
-| AC-34 | manual | `chief_architecture.md` の 6.4 の依頼の記録の形を PR-4 のレビューで読む | PR-4 |
-| AC-35・AC-36b・AC-37 | test | `chief/request` の送信・`autosend_test.go`・`conflict_test.go`・`reset_test.go`・`relay_test.go` の staff 稼働中の場合（`::TestSendStaffActive` など）、`table_test.go`・`pending_test.go`・`removal_test.go` の staff 稼働中の行 | PR-1 |
-| AC-35・AC-36b | test | `chief/staff_integration_test.go::TestChiefAndStaffShareLock` | PR-4 |
-| AC-36 | test | `chief/autosend_test.go::TestAutoSendAfterStaffReleased` | PR-1 |
-| AC-36a | test | `chief/send_test.go::TestTargetPaneSkipsStaffPane`、`reset_test.go`・`running_test.go`・`autosend_test.go` の記録がある場合 | PR-1 |
-| AC-38・AC-40 | manual | `CLAUDE.md` の「Tool Execution Safety」の `/staff` の項を PR-5 のレビューで読む | PR-5 |
-| AC-38 | test | `chief/network_test.go` の staff のサブコマンドの場合（読み取りだけを走らせ、書き込みの `gh` を走らせない） | PR-4 |
-| AC-39 | static | `cmd/chief/docs_test.go::TestSettingsAsksBeforeRemove`（直した後の形）、`::TestDocumentedInvocationsParse`、`cmd/chief/docs_test.go::TestSettingsDeniesPaneInput` | PR-4・PR-5 |
-| AC-39 | test | `chief/staff_ancestry_test.go::TestStaffNextRefusesOtherPane` | PR-4 |
+| AC-01 | test | `chief/staff_test.go::TestStaffStartConditions`（9 つの条件のそれぞれが成り立たない場合に何も作らず、その条件を返す） | PR-6 |
+| AC-01・AC-08・AC-14・AC-27 | manual | `staff.md` が staff の pane に示すもの（成り立たない条件、`/runpr` を直接使うこと、OpenCode の pane の切り替え、止めた理由）を PR-7 のレビューで読む | PR-7 |
+| AC-02 | test | `chief/staff_test.go::TestStaffStartCreatesActiveOnce`、`chief/staff_records_test.go::TestStaffActiveNotOverwritten` | PR-5・PR-6 |
+| AC-03 | test | `chief/staff_test.go::TestStaffNextEndsOnMergedOrClosed`（worktree が `main` に移った後も止めずに終わる場合を含む） | PR-6 |
+| AC-04 | test | `chief/staff_test.go::TestStaffNextStopRecords`（入力の前と終わりを確かめた後は解き、入力の後は残す） | PR-6 |
+| AC-05 | test | `chief/staff_test.go::TestStaffRelease`（決定 11 の場合と、エージェントが動いている pane で解かない場合を含む） | PR-6 |
+| AC-05 | manual | 利用ガイドの解く操作の章を PR-7 のレビューで読む | PR-7 |
+| AC-06 | test | `chief/staff_test.go::TestStaffStartRefusesNonClaudeStaffRow`、`chief/routing_test.go::TestRoutingStaffRow` | PR-2・PR-6 |
+| AC-06 | manual | `staff.md` のモデルの照合と推奨の提示を PR-7 のレビューで読む | PR-7 |
+| AC-06a | test | `chief/routing_test.go::TestRoutingChiefRowsUnchanged`（staff の行の Model が今の文法にない値でも、chief の 12 行の送り先が変わらない） | PR-2 |
+| AC-06a | diff | 下の「差分の記録（AC-06a）」（記録した差分の読み取り。`_context.md` のほかの行の Agent と Model が変わらない） | PR-2 |
+| AC-07・AC-08・AC-09・AC-23・AC-24 | test | `chief/staff_workflow_test.go::TestRunprWorkflowTransitions`、`::TestRunprWorkflowFixprCap` | PR-5 |
+| AC-08a | test | `chief/staff_test.go::TestStaffNextAssignmentStartAndEnd`（60 秒の内に始まらない、`/clear` 後の状態の変化を始まりと読まない） | PR-6 |
+| AC-10 | test | `chief/staff_test.go::TestStaffNextFixprRoute`（区分を決められない、pane を選べない） | PR-6 |
+| AC-11 | test | `chief/staff_test.go::TestStaffNextDefinitionGuard`（起動の定義との違い、C との違い、`work_tree_dirty`） | PR-6 |
+| AC-12 | test | `chief/staff_workflow_test.go::TestRunprWorkflowRoutes`、`chief/staff_test.go::TestStaffNextUnreadableRouting` | PR-5・PR-6 |
+| AC-13・AC-19 | test | `chief/herdr_test.go::TestStaffPaneWriterRefuses`、`chief/paneinput/paneinput_test.go::TestNewStaffRunpr`、`chief/staff_test.go::TestStaffNextTypedInputs`（送った入力が 6 種類だけで、staff の pane へ送らない） | PR-5・PR-6 |
+| AC-14 | test | `chief/send_test.go::TestSendEffortStep`、`::TestSendOpenCodeEffortMatch`、`chief/transcript_test.go::TestReadEffortSwitch`、`chief/screen_test.go::TestOpenCodeEffort` | PR-4 |
+| AC-14 | test | `chief/staff_test.go::TestStaffNextModelOrEffortStops`（報告の控えを `/clear` の前に作ることを含む） | PR-6 |
+| AC-15・AC-18 | test | `chief/staff_test.go::TestStaffNextWaitsForIdleAgents`、`::TestStaffNextInputLeft`、`::TestStaffNextDestinationPane` | PR-6 |
+| AC-16 | test | `chief/transcript_test.go::TestAnswerIsHumanInput`、`::TestHumanOriginLines` | PR-4 |
+| AC-16 | test | `chief/staff_test.go::TestStaffNextHumanInput`（staff 自身の入力を除き、ほかの人の入力で止まる） | PR-6 |
+| AC-17・AC-33 | test | `chief/staff_test.go::TestStaffNextUnknownSend`、`chief/staff_records_test.go::TestAssignmentRecordNotOverwritten` | PR-5・PR-6 |
+| AC-20 | diff | 下の「差分の記録（AC-20）」（記録した差分の読み取りと、挙げた行の分類。設計書 3.7.2） | PR-3 |
+| AC-20 | manual | `runpr.md` の staff mode の段落を PR-3 のレビューで読む | PR-3 |
+| AC-21 | manual | `runpr.md` の staff mode でもマージの質問を尋ねることを PR-3 のレビューで読む | PR-3 |
+| AC-22 | diff | 下の「差分の記録（AC-22）」（記録した差分の読み取り） | PR-3 |
+| AC-25・AC-25a | test | `chief/staff_test.go::TestStaffNextWaitingHuman`（質問で止まっている時間を数えない、待ちの記録の引き継ぎ、人を待つ pane の ID を出力に持つ）、`::TestStaffNextTimeouts`（上限のちょうどと超えた場合） | PR-6 |
+| AC-25 | manual | `staff.md` の `waiting_human` の提示を PR-7 のレビューで読む | PR-7 |
+| AC-26 | manual | `staff.md` がワーカーの質問に答えず、出力の中身で手順を選ばないことを PR-7 のレビューで読む | PR-7 |
+| AC-26 | static | `cmd/chief/docs_test.go::TestNoDirectHerdrInvocation`（`staff.md` を含むコマンドの文書が herdr を直接呼ばない） | PR-7 |
+| AC-27 | test | `chief/staff_test.go::TestStaffNextStopReasons`（止めた理由の種類ごと） | PR-6 |
+| AC-28 | test | `chief/staff_records_test.go::TestStaffRecordsStrictRead`、`chief/staff_ancestry_test.go::TestAncestryUnreadable`、`chief/staff_test.go::TestStaffNextUnreadable` | PR-2・PR-5・PR-6 |
+| AC-29 | manual | `staff.md` が `staff-next` をバックグラウンドの実行で呼ぶことを PR-7 のレビューで読む | PR-7 |
+| AC-30・AC-31 | test | `chief/staff_test.go::TestStaffNextAssignmentRecord`（始めと終わりの項目、読めなかった項目）、`chief/staff_send_test.go::TestStaffRecorderWritesStartBeforeInput`（最初の入力の時点で始めの記録がある）、`::TestStaffRecorderNeverWritesStop` | PR-5・PR-6 |
+| AC-32 | test | `chief/staff_test.go::TestStaffOutputsCarryNoWorkerText`（偽の入力に入れた固有の文字列が、記録のバイトと各サブコマンドの出力にない） | PR-6 |
+| AC-34 | static | `cmd/chief/docs_test.go` の 6.4 と 5.1 のガードのテスト（ステップ 6-3。記録の項目名と種類の名前がコードと等しい） | PR-6 |
+| AC-34 | manual | `chief_architecture.md` の 6.4 の依頼の記録の説明の文を PR-6 のレビューで読む | PR-6 |
+| AC-35・AC-36b | test | `send_test.go`・`relay_test.go`・`resetoffer_test.go`・`autosend_test.go`・`conflict_test.go`・`create_send_test.go` の staff 稼働中と読めない記録の場合（`chief/send_test.go::TestSendStaffActive` など）、`table_test.go`・`pending_test.go`・`removal_test.go` の staff 稼働中の行 | PR-2 |
+| AC-37 | test | `chief/send_test.go::TestTargetPaneStaffProcessChanged`（staff の pane のプロセスが記録と違うときに送らない）、`chief/table_test.go` の要確認の行 | PR-2 |
+| AC-35・AC-36b | test | `chief/staff_integration_test.go::TestChiefAndStaffShareLock` | PR-6 |
+| AC-36 | test | `chief/autosend_test.go::TestAutoSendAfterStaffReleased` | PR-2 |
+| AC-36a | test | `chief/send_test.go::TestTargetPaneSkipsStaffPane`、`reset_test.go`・`running_test.go`・`autosend_test.go` の記録がある場合 | PR-2 |
+| AC-38・AC-40 | manual | `CLAUDE.md` の「Tool Execution Safety」の `/staff` の項を PR-7 のレビューで読む | PR-7 |
+| AC-38 | test | `chief/network_test.go` の staff のサブコマンドの場合（読み取りだけを走らせ、書き込みの `gh` を走らせない） | PR-6 |
+| AC-39 | static | `cmd/chief/docs_test.go::TestSettingsAsksBeforeRemove`（2 つの規則があり、ほかの chief の `ask` の規則がない）、`::TestDocumentedInvocationsParse`（PR-7 で、`staff-start`・`staff-release` の呼び出しが規則に当たり、`staff-next` の呼び出しがどの規則にも当たらない）、`::TestSettingsDeniesPaneInput` | PR-6・PR-7 |
+| AC-39 | test | `chief/staff_ancestry_test.go::TestStaffNextRefusesOtherPane`、`chief/staff_test.go::TestStaffNextFromOtherPaneTypesNothing`、`::TestStaffReleaseFromWorkerPane`、`::TestStaffStartFromOpenCodePane` | PR-5・PR-6 |
+| AC-39 | diff | 下の「差分の記録（AC-39）」（記録した差分の読み取り。`.claude/settings.json` の差分が 2 つの `ask` の規則の追加に限られる） | PR-6 |
 | AC-41 | manual | 要件書の PR（#1285）で `docs/translation_glossary.md` に入った 9 行を、そのレビューで読んだ（本計画では足さない） | - |
 
 -   **AC-41:** 9 行はすでに `docs/translation_glossary.md:211-219` にある（commit `ee2d1bbe`）。中身は要件書の PR のレビューで読んだので、本計画では確かめを足さない。
--   **F-001 の「引数が不正」:** `cmd/chief/main_test.go::TestRunUsageErrors` に `--pr` の不正な形を足す（PR-4）。`staff.md` の側は PR-5 のレビューで読む（manual）。
+-   **F-001 の「引数が不正」:** `cmd/chief/main_test.go::TestRunUsageErrors` に `--pr` の不正な形（10 桁、先頭の `0`、符号、`#`）を足し、9 桁を受け付ける場合を確かめる（PR-6）。`staff.md` の側は PR-7 のレビューで読む（manual）。
+-   **`/runpr <PR> --staff` の形:** `paneinput` の構築子（PR-5）、作業中のコマンドの読み取り（PR-2）、`runpr.md` の step 1（PR-3）の 3 か所が同じ形を持つ。`chief/running_test.go::TestRunningCommandTextMatchesThePaneInput` と、ステップ 6-3 の `runpr.md` の文書の値のテストで確かめる（PR-6）。
 
-### AC-20 の記録
+### 差分の記録（AC-06a）
 
-ステップ 2-1 で書く。`runpr.md` の `fixpr` を名指す行ごとに、行番号（PR-2 の作業のときの `runpr.md` の行番号と、その commit の ID）、止まる箇所か、その理由を書く。
+記録した差分の読み取りとする。`_context.md` の差分は、「Command routing」の表の見出し・区切り・Effort の欄・staff の行と、その説明の行に限られ、小さいためである。比べるパスは `.claude/commands/_context.md` だけとする。
+
+Diff record (AC-06a):
+
+- Compared paths: `.claude/commands/_context.md`
+
+### 差分の記録（AC-20）
+
+記録した差分の読み取りに、挙げた行の分類を添える。比べるパスは `.claude/commands/runpr.md` だけとする。分類は、ステップ 3-1 で挙げた行（`fixpr` を含む行と、AC-20 の場面を扱う節の行）ごとに、merge-base の `runpr.md` の行番号、止まる箇所か、その理由を書く。merge-base の commit の ID と、挙げるのに使ったコマンドとその出力の行数も書く。分類の表はコードブロックに入れ、下の `Diff record (AC-20):` の行より前に置く（計画の印の語をコードブロックの外に書かないためと、記録の確かめ直しが `Diff record` の行の後のコードブロックを記録の出力として読むため）。
+
+Diff record (AC-20):
+
+- Compared paths: `.claude/commands/runpr.md`
 
 ### 差分の記録（AC-22）
 
-記録した差分の読み取りとする。`runpr.md` の差分は、step 1 の引数の形と staff mode の段落とそこからの参照に限られ、小さいためである。比べるパスは `.claude/commands/runpr.md` だけとする。PR-2 には `runpr.md` 以外の変更（本書）があるので、ファイルの一覧も記録する。
+記録した差分の読み取りとする。`runpr.md` の差分は、step 1 の引数の形と staff mode の段落とそこからの参照に限られ、小さいためである。比べるパスは `.claude/commands/runpr.md` だけとする。
 
 Diff record (AC-22):
 
 - Compared paths: `.claude/commands/runpr.md`
 
+### 差分の記録（AC-39）
+
+記録した差分の読み取りとする。`.claude/settings.json` の差分は 2 つの `ask` の規則の追加に限られ、小さいためである。比べるパスは `.claude/settings.json` だけとする。
+
+Diff record (AC-39):
+
+- Compared paths: `.claude/settings.json`
+
 ### 実地の確かめの記録
 
-ステップ 5-4 で書く。行った日、入れ直した chief のプロトコル番号、対象の PR、設計書 7.4 の各項目の結果を書く。
+ステップ 7-4 で、人が確かめを終えた後に書く。行った日、入れ直した chief のプロトコル番号、対象の使い捨ての PR、設計書 7.4 の各項目の結果（マージの代わりに閉じたことを含む）を書く。
 
 ## 8. 成功基準 (Success Criteria)
 
@@ -536,5 +669,5 @@ Diff record (AC-22):
 
 ## 9. 次の手順 (Next Steps)
 
--   PR-1 から順に `/runplan 0149` で実装する。PR-1 と PR-4 のマージの後は、人が新しい chief を `main` から入れ直す（`make install-chief`）。
+-   PR-1 から順に `/runplan 0149` で実装する。PR-2 と PR-6 のマージの後は、人が新しい chief を `main` から入れ直す（`make install-chief`）。
 -   すべての PR のマージの後、タスクを通して進めるワークフロー（#1306）と chief への報告（#930）の作業に進む。
