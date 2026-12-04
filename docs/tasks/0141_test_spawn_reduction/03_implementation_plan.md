@@ -204,7 +204,7 @@ PR のレビュー（Gemini）の後に人と決めたもの（2026-12-05）:
   - `unchanged.sh` は、PR の merge-base と head を比べる。
     -   Makefile と `.github/workflows/` に差分がないこと（AC-16）。
     -   どのツールの `const Protocol` の行も変わっていないこと（AC-18）。
-    -   `decide` の契約を確かめるテストのファイルの差分の塊を出すこと（AC-19）。対象は、`decide` を走らせる `internal/devscripts` のテストのファイルと `internal/decide` のテストのファイルである。対象のファイルの集まりを求められないときと、空のときは止まる。
+    -   `decide` の契約を確かめるテストのファイルの差分の塊を出すこと（AC-19）。対象は、`decide` を走らせる `internal/devscripts` のテストのファイルと `internal/decide` のテストのファイルである。集まりは、BASE と AFTER のそれぞれで求めた和にする（AFTER で `decide` の呼び出しを削ったファイルも含めるため）。対象のファイルの集まりを求められないときと、空のときは止まる。
   - `names.sh` と、ステップ 1-3 の `toolcover.go`・`cmdtrace.sh` は、2 つのコミットを、作業ツリーの外の一時的な `--shared` のクローンで取り出す（`internal/coveragecompare/checkout.go` と同じ）。作業ツリーは取り出さない。
   - 各判定が少なくとも 1 つの壊し方で失敗することを確かめ、7.6 と 7.11 に書く。
 - [ ] **ステップ 1-3: ツールのコミットを確かめる一時スクリプトを足す（設計書 3.4.3・3.4.4）**
