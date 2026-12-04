@@ -207,10 +207,10 @@
 #### ステップ 2-6：プロトコル番号と文書
 
 -   **変えるファイル:** `internal/chief/records.go`（`Protocol`）、`.claude/commands/chief.md`、`docs/dev/guides/chief_guide.md`、`docs/dev/chief_architecture.md`
--   [ ] chief の `Protocol` を `origin/main` の値 + 1 にし、`chief.md` のすべての `--protocol` とガイドの値の表を合わせる。
--   [ ] `chief.md` に、staff 稼働中の行の示し方と、送る選択肢がないことを書く。
--   [ ] `chief_architecture.md` の 3.5 の判定の表に chief の送らない条件を、6.4 の記録の表に staff 稼働中の記録と staff の pane の記録の行を足す。5.4.4 の `RowOutput` に staff 稼働中と staff の pane のプロセスの項目と、staff の pane だけが動くときの実行中の値を、5.4.16 の `ActionOutput` の `reason` に `staff_active` と `staff_unreadable` を、6.6 の `remove` が消す記録に staff の pane の記録を足す（`chief_architecture.md` の冒頭の、述べる事柄を変える PR は同じ PR で直すという規則）。
--   [ ] ガイドに、新しい chief を入れ直すまで新しい表を読めないことを書く（要件書 4.4）。
+-   [x] chief の `Protocol` を `origin/main` の値 + 1 にし、`chief.md` のすべての `--protocol` とガイドの値の表を合わせる。
+-   [x] `chief.md` に、staff 稼働中の行の示し方と、送る選択肢がないことを書く。
+-   [x] `chief_architecture.md` の 3.5 の判定の表に chief の送らない条件を、6.4 の記録の表に staff 稼働中の記録と staff の pane の記録の行を足す。5.4.4 の `RowOutput` に staff 稼働中と staff の pane のプロセスの項目と、staff の pane だけが動くときの実行中の値を、5.4.16 の `ActionOutput` の `reason` に `staff_active` と `staff_unreadable` を、6.6 の `remove` が消す記録に staff の pane の記録を足す（`chief_architecture.md` の冒頭の、述べる事柄を変える PR は同じ PR で直すという規則）。
+-   [x] ガイドに、新しい chief を入れ直すまで新しい表を読めないことを書く（要件書 4.4）。
 -   **完了の条件:** `make test`・`make lint`・`make deadcode` が通る。
 
 ### PR-2 作成ポイント: chief side of staff

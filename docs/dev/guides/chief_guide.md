@@ -27,7 +27,7 @@ make install-chief
 
 | 項目 | 値 |
 |---|---|
-| プロトコル番号 | `11` |
+| プロトコル番号 | `12` |
 
 番号が合わないと、道具は何もせずに `protocol_mismatch` で拒む。引数の形が合わない呼び出しは、番号の照合より前に使い方の誤り（終了コード `2`）になる。番号を上げる PR では、その PR の `/runpr` の前に、利用者がその PR のブランチで入れ直す。組み合わせの誤りに当たったときの見分け方は [chief_architecture.md](../chief_architecture.md) の 4.8 にある。
 
@@ -44,6 +44,8 @@ make install-chief
 **送り先の表を 7 行にした版（タスク 0115）への入れ替え。** この版から、`_context.md` の送り先の表（「Command routing」）に `mergemain` の行が足され、表は 7 行になる。chief は送り先の表を `origin/main` から読み、知らない行も欠けた行も拒む。そのため、この版がマージされた後は、入れ直す前の古い chief は `origin/main` の表を拒み、マージの後の自動送信を含めて何も送らなくなる。マージの後は、`/chief` を止め、`main` を更新して `make install-chief` で入れ直し、`/chief` を起動し直す。
 
 **送り先の表を 12 行にした版（タスク 0143）への入れ替え。** この版から、`_context.md` の送り先の表（「Command routing」）に `/fixpr` の 5 行（`fixpr-documents`・`fixpr-high`・`fixpr-standard+high-review`・`fixpr-low`・`fixpr-other`）が足され、表は 12 行になる。プロトコル番号は `11` である。この版がマージされた後は、入れ直す前の古い chief は `origin/main` の表を拒み、マージの後の自動送信を含めて何も送らなくなる。マージの後は、`/chief` を止め、`main` を更新して `make install-chief` で入れ直し、`/chief` を起動し直す。
+
+**送り先の表に Effort の列と `staff` の行を足した版（タスク 0149）への入れ替え。** この版から、`_context.md` の送り先の表（「Command routing」）に `Effort` の列と `staff` の行が足され、表は 5 列・13 行になる。プロトコル番号は `12` である。この版がマージされた後は、入れ直す前の古い chief は 5 列の新しい表を読めず、マージの後の自動送信を含めて何も送らなくなる。マージの後は、`/chief` を止め、`main` を更新して `make install-chief` で入れ直し、`/chief` を起動し直す。新しい chief を入れ直す前に staff を使わない。
 
 番号を上げるかどうかは [chief_architecture.md](../chief_architecture.md) の 4 章の基準で決める。道具を入れ直したら、動いている `/chief` のセッションを終えて、`/chief` を起動し直す。古いセッションは、読み込んだときの定義のまま動き続けるためである。
 

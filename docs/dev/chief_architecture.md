@@ -259,6 +259,7 @@ Herdr の `herdr agent read` は pane の高さの分の行しか返さないた
 | 質問の抽出と中継 | 画面、照合値、transcript | あたる（中継は pane へ送る） | [chief_guide.md](guides/chief_guide.md) の 3.2 と 5.1 | [0088 設計書](../tasks/0088_chief_of_staff/02_architecture.md) の 3 章、[ADR-0046](adr/0046-chief-of-staff.md) の「人の判断の中継」 |
 | リセットの送信と、見送ったリセットの提示 | 画面、transcript、報告の控え、見送りの記録 | あたる（pane へ送る） | [chief_guide.md](guides/chief_guide.md) の 3.2 と 8 章 | [0097 設計書](../tasks/0097_chief_reset_offer/02_architecture.md) の 3 章、[ADR-0046](adr/0046-chief-of-staff.md) の「pane の選び方とリセット」 |
 | 送信の停止と解除 | 送信の記録、停止の記録 | あたる（送ることを止める、または解く） | [chief_guide.md](guides/chief_guide.md) の 3.2 と 5.1 | [0088 設計書](../tasks/0088_chief_of_staff/02_architecture.md) の 3 章、[ADR-0046](adr/0046-chief-of-staff.md) の「記録」 |
+| staff 稼働中と staff の pane の記録の確かめ | `staff-active.json`、`staff-pane.json`、Herdr の pane 一覧と前面のプロセスグループ | あたる（staff 稼働中・読めない・プロセス不一致では送らず削除もしない。確かめた staff の pane を送り先・リセット・作業中のコマンドの候補から外す） | [chief_guide.md](guides/chief_guide.md) の 2 章と 3.1 | [0149 設計書](../tasks/0149_staff_workflow/02_architecture.md) の 3.5・3.6・3.13 章、[ADR-0046](adr/0046-chief-of-staff.md) の「記録」 |
 | workspace の作成 | issue の番号と状態、`origin/main` の取得、作る場所のパス | あたる（worktree と workspace を作り、起動し、`/mkreq` を送る） | [chief_guide.md](guides/chief_guide.md) の 3.3 と 5.1 | [0092 設計書](../tasks/0092_chief_task_workspace/02_architecture.md) の 3 章、[ADR-0046](adr/0046-chief-of-staff.md) の「workspace の作成と削除」 |
 | workspace の削除 | 作ったことの記録、`origin/main` の文書、git と Herdr の状態、pane の前面のプロセス | あたる（workspace を閉じ、worktree を消す） | [chief_guide.md](guides/chief_guide.md) の 3.4 と 5.1 | [0092 設計書](../tasks/0092_chief_task_workspace/02_architecture.md) の 3 章、[ADR-0046](adr/0046-chief-of-staff.md) の「workspace の作成と削除」 |
 | 通知 | 通知の記録、人の判断を待つ項目 | あたらない | [.claude/commands/chief.md](../../.claude/commands/chief.md) の step 2 の項目 4（Notifications） | [0093 設計書](../tasks/0093_chief_status_sheet/02_architecture.md) の 3 章、[ADR-0046](adr/0046-chief-of-staff.md) の「記録」 |
@@ -540,8 +541,10 @@ flowchart TD
 | `idle` | 真偽 | 使っていないか残った worktree の行 | 読まない |
 | `stopped` | `StopOutput`（null あり） | この workspace の送信の停止 | 示す |
 | `proposes_removal` | 真偽 | 終わったタスクの workspace で、削除を提案している行 | 読まない |
+| `staff_active` | 真偽 | その workspace で staff が稼働中である（`staff-active.json` がある） | 示す |
+| `staff_pane_process` | 文字列 | `staff-pane.json` の確かめの結果。`match`・`missing`・`no_agent`・`changed`・`unreadable`、または記録がないときの空文字列 | 示す |
 
-`running_unknown` の値は `no_session`・`unsupported_path`・`unreadable`・`over_cap`・`partial_line`・`not_task_command`・`no_sent_command`・`panes_disagree`、または空文字列である。`state` と `urgency` と `turn` の意味は [chief_guide.md](guides/chief_guide.md) の 3.1 が使う人向けに説明する。
+`running_unknown` の値は `no_session`・`unsupported_path`・`unreadable`・`over_cap`・`partial_line`・`not_task_command`・`no_sent_command`・`panes_disagree`・`staff_pane_only`、または空文字列である。`state` と `urgency` と `turn` の意味は [chief_guide.md](guides/chief_guide.md) の 3.1 が使う人向けに説明する。
 
 #### 5.4.5. `PositionOutput`
 
@@ -733,6 +736,8 @@ workspace の送信の停止である。
 | `bad_option` | 質問にない選択肢の番号、または中継しない選択肢（自由記述、チャット）を中継しようとした |
 | `auto_send_record` | 自動送信の記録を書けない、または記録がすでにある（そのマージの自動送信はしない） |
 | `conditions` | workspace の排他を取った後に、自動送信の条件が成り立たなくなった |
+| `staff_active` | その workspace で staff が稼働中（`staff-active.json` がある） |
+| `staff_unreadable` | その workspace の `staff-active.json` か `staff-pane.json` を読めない、または記録した staff の pane の前面のプロセスグループが変わった |
 | `agent_not_ready` | `create` が起動した Claude Code が入力を待っていない（`create` の `/mkreq` にだけ現れる） |
 
 #### 5.4.17. `SendOutput`
@@ -1059,6 +1064,8 @@ PR の `/fixpr` の区分と提案である。
 | 見送りの記録 | `<worktree のディレクトリ>/skip-<ハッシュ>.json` | pane、セッション、状態の変化の番号、場面、走ったコマンド | 報告が読めずに見送ったリセットを、後のラウンドで人に示すこと | リセットを見送ったとき | 人が選んだリセットを送る直前、その pane にコマンドかリセットを打てたとき、14 日より古いとき（読めない記録はファイルの更新が 14 日より古いとき）。決まった形に合わない記録は、人が消してよい（手順は [chief_guide.md](guides/chief_guide.md) の 7 章） | 走ったコマンドに、無害化した外から来た文字列を含みうる |
 | 作ったことの記録 | `<worktree のディレクトリ>/created.json` | worktree のパス、作ったときの issue、作った時刻 | 削除の候補を名指すこと、その行のタスクを探す手がかり | `create` が worktree を作った後 | `remove` が記録を消すときの最後 | 含まない |
 | 履歴の記録 | `<worktree のディレクトリ>/trace-<セッションのハッシュ>-<ID>-<ハッシュ>.json` | セッション、worktree、PR、ブランチ、確かめたことと時刻 | `main` をチェックアウトした worktree のタスクの特定 | `tick` が PR とブランチについて確かめたことが変わったとき | ほかのセッションの分を `start` が消す。worktree を作り直す前と、workspace を消し終えた後に消す | ブランチの名前は git の値で、PR の題名などは含まない |
+| staff 稼働中の記録 | `<worktree のディレクトリ>/staff-active.json` | 形式の版、run の ID、ワークフロー、PR の番号、staff の pane と前面のプロセスグループ、開始時の定義の blob、開始時刻 | chief が staff 稼働中の workspace に送らず、送る選択肢を出さず、削除もしないこと | staff の起動（PR-5 で実装） | staff の終了・解除（chief の片付けや `ClearRecords` では消さない） | 含まない |
+| staff の pane の記録 | `<worktree のディレクトリ>/staff-pane.json` | 形式の版、staff の pane、前面のプロセスグループ、書き込んだ時刻 | 確かめた staff の pane を送り先・リセット・作業中のコマンドの候補から外し、プロセスが変わっていれば送らず要確認にすること | staff の起動（PR-5 で実装） | 記録の pane が Herdr の pane 一覧にないときに排他の中で chief が消す。`remove` が記録を消すとき（`ClearRecords`）にも消す | 含まない |
 
 記録の中身の形は、`chief` コマンドと `/chief` の定義の間の約束に含めない（4.1）。記録は `chief` コマンドだけが読み書きし、定義は読まない。古い版に戻すときの記録の扱いは、[chief_guide.md](guides/chief_guide.md) の 2 章にある。
 
@@ -1078,7 +1085,7 @@ PR の `/fixpr` の区分と提案である。
 
 ### 6.6. 作るときと消すときの記録
 
-`create` は、worktree を作る前に、同じパスの worktree ごとの記録（前の使い方の送信の停止など）を消してから、作ったことの記録を書く。`remove` は、worktree を消し終えた後に、その workspace ごとの記録を消す。ただし `/mergemain` の送信の記録の組と読めない始まりの記録（とその終わり）は残し、同じパスに作り直した後も同じ PR の同じ head への重複送信を防ぐ。作ったことの記録を最後に消すので、途中で止まっても、消すべき workspace を名指せる記録は残る。
+`create` は、worktree を作る前に、同じパスの worktree ごとの記録（前の使い方の送信の停止など）を消してから、作ったことの記録を書く。`remove` は、worktree を消し終えた後に、その workspace ごとの記録（staff の pane の記録 `staff-pane.json` を含む）を消す。ただし `/mergemain` の送信の記録の組と読めない始まりの記録（とその終わり）は残し、同じパスに作り直した後も同じ PR の同じ head への重複送信を防ぐ。作ったことの記録を最後に消すので、途中で止まっても、消すべき workspace を名指せる記録は残る。
 
 worktree を作り直す前と、workspace を消し終えた後には、履歴の記録も消す。
 
