@@ -24,12 +24,14 @@
 ### 1.1. 設計原則
 
 -   **起動の数を減らす:** CPU 時間を減らす手段は、子プロセスの起動の数を減らすことだけにする。並列の度合いは下げない（AC-16）。起動 1 回あたりの費用を下げる手段（起動を代わりに行う小さなプロセスを置く、など）も採らない（9 章）。要件書は、起動を 1 つも減らさずに目標に届く手段を、issue の目的に反するとして退けているためである（要件書 1 章の「並列の度合いを下げる手段は許さない」）。
--   **テストの側を先に減らす:** 費用が大きく危険の小さいテストの側から減らす。ツールの側は、人が選んだ 3 つのツール（`decide`・`mergepr`・`fixprguard`）の内部だけを変える。契約（引数・出力・終了コード）は変えない（1.2 の決定 3・4）。
--   **守りの読み直しは消さない:** ツールの中で減らすのは、次の 2 つだけである。
-    -   **1 回の実行の中の重複:** 1 回のサブコマンドの実行の中で、間に結果を変えうるもの（コミット、hook、ビルド、ネットワークの待ち、ほかのサブコマンド）を挟まない同じ読み取りの繰り返し。
+-   **テストの側を先に減らす:** 費用が大きく危険の小さいテストの側から減らす。ツールの側は、人が選んだ 3 つのツール（`decide`・`mergepr`・`fixprguard`）の内部だけを変える。契約（引数・出力・終了コード）は変えない（1.2 の決定 5・6）。
+-   **守りの読み直しは消さない:** 守りとは、ツールが誤った判定や書き込みを防ぐための確かめと止まり方である（一覧は 3.5）。ツールの中で減らすのは、次の 2 つだけである。
+    -   **重複した読み取り:** 1 回のサブコマンドの実行の中で、同じ答えが返ると決まっている読み取りの繰り返し。同じ答えが返ると決まっているのは、次のどちらかである。
+        -   答えが、書き換えられないオブジェクト（ID で指したコミット・木・blob）と、明示した引数と設定だけで決まる。
+        -   読み取りの間に、結果を変えうるもの（書き込み、hook、ビルド、ネットワークの待ち、ほかのサブコマンド）を挟まない。
     -   **まとめられる読み取り:** 同じ情報を 1 回の起動で返せる読み取りの組。
 
-    サブコマンドの間や、コミット・hook・ビルドの前と後の読み直しは、守り（AC-20）なので残す。
+    この 2 つに当たっても、3.5 の一覧に守りとして挙げた読み取りは残す。サブコマンドの間や、コミット・hook・ビルドの前と後の読み直しも、守り（AC-20）なので残す。
 -   **証拠は機械で取る:** 検証の強度は、次の 4 つで確かめる（3.4）。名前の集まり（AC-10）、カバレッジ（AC-11・AC-12・AC-17）、ツールの振る舞いの差分（AC-17）、壊したときの失敗（AC-13・AC-17・AC-20）。期待する出力を読むことは、PR のレビューに残す（要件書 4.5）。
 -   **計測の手順は 1 つにする:** 選定・見込み・F-002 の判定・起動の内訳は、すべて `_checks/measure.sh` の同じ手順で測る（2.1、3.4）。
 
@@ -47,37 +49,43 @@
     -   **理由:** `fixprguard`・`mergepr`・`decide` は、テストと同じプロセスの中で関数として呼ばれる。そのため、`PATH` の記録だけでは起動元を見分けられない。スタックなら、起動を呼んだコードのファイルで分けられる。
     -   **採らなかった案:** テストの補助の関数の側で起動を数える案。補助の関数を変えることになり、計測のためにテストを変える。
     -   **ADR:** なし（同上）。
-3.  **対象のファイル（AC-02）:** 選定の規則が選んだ 13 ファイルのすべてを対象にする。規則は、上限の 10 ファイルを超えた（2.1）。
+3.  **対象のファイル（AC-02）:** 選定の規則が選んだ 13 ファイルのすべてを対象にする。規則が選んだ数は、上限の 10 ファイルを超えた（2.1）。
     -   **理由:** 規則のとおりに選んだので、要件書は変わらない。上限は範囲が際限なく広がるのを防ぐためのもので、13 は有限である。小さいファイルは、変えずに残してもよい。
     -   **採らなかった案:** 境目までの 9 ファイルにする案（AC-02 の決定の変更になる）と、設計を始めずに選び方を見直す案。
     -   **ADR:** なし。このタスクの範囲で、ほかのタスクを縛らない。
-4.  **目標の値（AC-04）:** 70% のままにする。見込みは約 68% である（2.3）。
+4.  **目標の値（AC-04）:** 70% のままにする。見込みは約 69% である（2.3）。
     -   **理由:** `decide` の内部も変えれば、見込みが目標に届く。届かないときは、AC-06 のとおり、最後の実装の PR の前に止まって諮る。
     -   **採らなかった案:** 75% に緩める案と、80% に緩める案。どちらも要件書の決定の変更になる。
+    -   **見込みの確かさ:** 見込みの誤差は、目標までの余裕より大きいおそれがある（2.3）。そこで、実装の PR ごとに実測で見込みを直し、届かないおそれが分かった時点で諮る（2.3 の「確かめる時点」）。
     -   **ADR:** なし。このタスクの目標で、ほかのタスクを縛らない。
 5.  **変えるツール（AC-05、要件書 1 章の「ツールごとに、変えてよい範囲を分ける」）:** `decide`（内部だけ）・`mergepr`・`fixprguard` の内部を変える。ほかの開発ツールは変えない（2.4）。変えないのは、`testsplit`・`coveragecompare`・`fixprroute`・cross-check の状態チェックの手順の文書のスクリプト・`make deadcode` の手順である。
-    -   **理由:** 3 つのツールで、ツールの側の起動の 9 割を占める（2.2）。`testsplit` は見込みが約 -10 コア秒あるが、ほかの開発ツールを変える費用（守りの一覧と証拠）に見合わない。目標に届かないときの予備にする（9 章）。
+    -   **理由:** 3 つのツールで、ツールの側の起動の 9 割を占める（2.2）。`testsplit` は約 10 コア秒減らせる見込みがあるが、ほかの開発ツールを変える費用（守りの一覧と証拠）に見合わない。目標に届かないときの予備にする（9 章）。
+    -   **採らなかった案:** `testsplit` も変える案と、`decide` だけを変える案（見込みが目標に届かない）。
     -   **ADR:** なし。このタスクの手段の範囲で、ツールの契約を変えない。
 6.  **`mergepr`・`fixprguard` の契約:** 変えない。プロトコル番号も上げない。
     -   **理由:** 内部の変更だけで見込みが目標に届く。プロトコル番号を上げると、利用者の入れ直しと、手順の文書の変更が要る。
     -   **採らなかった案:** 効果が大きければ契約も変える案。
     -   **ADR:** なし。既存の契約を保つだけである。
-7.  **契約の読み方（要件書 1 章の「契約の定め方」）:** 子プロセスの数と種類は、契約に含めない。ただし、契約を変えない変更でも、ツールがリポジトリ・ref・ファイルに残す結果は変えない。また、ネットワークに触れるコマンドの種類と呼び方を変える変更は、契約を変える変更として扱う。
-    -   **理由:** 起動を減らす変更のたびにプロトコル番号を上げないで済む。一方、`CLAUDE.md` の「Tool Execution Safety」はコマンドの種類ごとにネットワークの操作を承認しているので、その範囲は契約として保つ。
+7.  **契約の読み方（要件書 1 章の「契約の定め方」）:** 子プロセスの数と種類は、契約に含めない。
+    -   **契約として保つもの:** 次の 3 つである。
+        -   **残す結果:** ツールがリポジトリ・ref・ファイルに残す結果は変えない。
+        -   **ネットワーク:** ネットワークに触れるコマンドの種類・呼び方・回数・順序を変えない。新しく足す読み取りは、ネットワークに触れてはならない（部分クローンの遅延取得も、ネットワークに触れることに当たる）。
+        -   **守り:** 止まる条件・拒否・読み直しを除いたり、それらの順序を変えたりしない。リポジトリが中身を決めるコード（hook、フィルタ、fsmonitor など）を動かしうる起動を、今より前に行わない。これらは守りの変更として扱う。
+    -   **理由:** 起動を減らす変更のたびにプロトコル番号を上げないで済む。一方、`CLAUDE.md` の「Tool Execution Safety」はコマンドの種類ごとにネットワークの操作を承認している。また、ツールの守りは子プロセスの起動の並びで成り立っている。そのため、ネットワークと守りは、この理由からも契約として保つ。
     -   **採らなかった案:** この読み方を、このタスクの文書だけに書く案。
     -   **ADR:** [ADR-0014](../../dev/adr/0014-deterministic-checks-in-go.md) を更新した（決定 3）。インストール型ツール全般の契約の読み方で、後のタスクも縛るためである。規約の本文は [dev_tools.md](../../dev/conventions/dev_tools.md) の Rule 4 に足した。
 8.  **`decide` の変え方:** オブジェクトの読み取りを、`decide` の 1 回の実行ごとに 1 つの `git cat-file --batch` のプロセスにまとめる（3.2.1）。
     -   **理由:** 1 回の実行の中の同じ読み取りの重複は 1 割に満たない（2.4）。覚えておくだけでは、ほとんど減らない。
     -   **採らなかった案:** 同じ問い合わせを覚えておくだけにする案。約 -5 コア秒で、目標に届かない見込みになる。
-    -   **ADR:** なし。ツールの中で閉じる実装の選択で、0137 の決定（replace ref と graft を無視する、git の失敗を契約の失敗として扱う）は保つ。
+    -   **ADR:** なし。ツールの中で閉じる実装の選択で、0137 の決定（replace ref と graft を無視する、git の失敗を契約の失敗として扱う）は保つ。batch のプロセスを始める関数は、共有のパッケージ `internal/cmdrunner` に足す（設計で決めたもの）。
 9.  **`decide_launcher_test.go` のビルド:** 起動スクリプトは変えない。空のキャッシュでのビルドを確かめる対象にしないケースだけ、パッケージで 1 回温めたビルドキャッシュを、ケースの実行の ID の場所に写して使う（3.1.3）。
     -   **理由:** 実測で、本物の `decide` のビルドは、空のキャッシュで 10.6 コア秒かかった。写したキャッシュでは 0.47 コア秒で、写す費用は 0.22 コア秒だった（2.3）。キャッシュの隔離を確かめるケースは、空のキャッシュのまま残すので、0137 の隔離（H-06）は弱めない。
-    -   **採らなかった案:** 変えない案。約 50 コア秒が減らず、目標に届かない。
+    -   **採らなかった案:** 変えない案。約 43 コア秒が減らず、目標に届かない。
     -   **ADR:** なし。テストの作りで、起動スクリプトとその決定（ADR-0014 の決定 1 のビルドキャッシュ）を変えない。
 10. **`fixprguard` の push 先の読み方:** すでに読んだ `git config --list --show-origin -z` の出力から push 先を求め、`git config --get` を使わない（3.2.3）。
-    -   **理由:** `fixprguard` で最も多い起動元である（`worktree_flow_test.go` で 724 回）。push 先は、基準と比べ終えた一覧から読むことになるので、今より厳しくなる。
-    -   **採らなかった案:** 状態を確かめるだけの実行（`finish`・`check`）では push 先を求めない案（案 A′）。新しい読み取りはないが、減り方が小さい（約 -7 コア秒）。
-    -   **ADR:** なし。ツールの中で閉じる。`CLAUDE.md` の「Declare, don't infer」の `internal/gitstate` の例外の文は、実装の PR で広げる。
+    -   **理由:** `fixprguard` で最も多い起動元である（`worktree_flow_test.go` で 724 回）。push 先の remote の名前は、基準と比べ終えた一覧から読むことになるので、比べた後に書き換えられうる時間が短くなる。
+    -   **採らなかった案:** 状態を確かめるだけの実行（`finish`・`check`）では push 先を求めない案。新しい読み取りはないが、減り方が小さい（約 -7 コア秒）。
+    -   **ADR:** なし。ツールの中で閉じる。設定の名前で項目を選ぶ読み方は `internal/gitstate` に置き、`CLAUDE.md` の「Declare, don't infer」の `internal/gitstate` の例外の文を、実装の PR で広げる（3.2.3）。
 
 設計で決めたもの（人間のレビュアーに諮らず、理由とともに記す。PR のレビューで確かめる）:
 
@@ -87,7 +95,13 @@
     -   オブジェクトの ID ごとの blob を、1 回の実行の中で覚えておく。
 
     `rev-parse` の 1 回の呼び出しにまとめる案（受け付ける出力の形を広げ、例外の文を直す要がある）と、`show-ref` をまとめる案（`refCommit` の読み方の守りに触れる）は、効果が小さいので採らない。ADR: なし。ツールの中で閉じる。
--   **履歴を作る補助を共有する:** `mergepr` のテストの `git fast-import` の補助（`internal/mergepr/test_helpers_git.go:572`）を、テストだけの新しいパッケージ `internal/fastimporttest` へ移す。`internal/devscripts`・`internal/fixprroute`・`internal/fixprguard`・`internal/coveragecompare` のフィクスチャも、これで履歴を作る（3.1.1）。理由: 5 つのパッケージが同じ書き出しを要るので、写さずに共有する（`CLAUDE.md` の「DRY」）。ADR: なし。テストのコードの置き場所で、製品のコードはこのパッケージに依らない。
+-   **batch のプロセスを始める関数の置き場所:** `internal/cmdrunner` に、入力と出力を開いたままにする起動の関数を足す（3.2.1）。今の `Run` と `RunInput` は変えない。
+    -   **理由:** `internal/cmdrunner` は、プロセスのグループ、取り消しのときの止め方、標準エラーの上限つきの読み取りを、`Options` で選べる形ですでに持つ（`internal/cmdrunner/runner.go:52-60`）。`internal/decide` で `os/exec` を直に使うと、これらを写すことになる（`CLAUDE.md` の「DRY」）。`internal/cmdrunner` は起動スクリプトが取り出すパスにすでにある（`.claude/commands/_lib/decide-launcher.sh:49-58`）ので、起動スクリプトは変わらない。ほかのツールは新しい関数を使わないので、振る舞いは変わらない。
+    -   **採らなかった案:** `internal/decide` に直に書く案と、新しいパッケージに置く案（起動スクリプトの取り出すパスが変わる）。
+    -   **ADR:** なし。共有のパッケージに関数を足すだけで、ほかのツールを縛らない。
+-   **履歴を作る補助を共有する:** `mergepr` のテストの `git fast-import` の補助（`internal/mergepr/test_helpers_git.go:572`）を広げて、テストだけの新しいパッケージ `internal/fastimporttest` へ移す。`internal/devscripts`・`internal/fixprroute`・`internal/fixprguard`・`cmd/fixprguard`・`internal/coveragecompare` のフィクスチャも、これで履歴を作る（3.1.1）。
+    -   **理由:** `internal/mergepr` を含めて 6 つのパッケージが同じ書き出しが要るので、写さずに共有する（`CLAUDE.md` の「DRY」）。
+    -   **ADR:** なし。テストのコードの置き場所で、製品のコードはこのパッケージに依らない。
 -   **ツールの振る舞いの差分の確かめ方（H-08）:** 変えるのは読み取りだけで、書き込みとネットワークのコマンドの経路は変えない（3.2 の各節）。そのうえで、コミットの前と後で、書き込みかネットワークに当たるコマンドの並びを比べる（3.4.4）。ADR: なし。このタスクの確かめの手順である。
 -   **ツールのコミットのカバレッジの比べ方（H-07）:** 関数ごとに、テストから実行されない文の数を比べる一時スクリプトを置く（3.4.3）。ADR: なし（同上）。
 
@@ -102,54 +116,66 @@
     -   **共有の準備:** `internal/snapshottest` の共有の状態か、`TestMain` が作るものの中で起動したもの。
 -   **1 回の実行:** ツールのサブコマンドを 1 回呼んでから返るまで。`decide` では、`decide.Run` の 1 回の呼び出しを指す。
 -   **読み直し:** 前に読んだ状態を、間に何かが起きた後に読んで比べること。守りの一種である（AC-20）。
+-   **重複した読み取り:** 1 回の実行の中で、同じ答えが返ると決まっている読み取りの繰り返し（1.1）。読み直しとは違い、守りではない。
 -   **まとめた読み取り:** 複数の読み取りの問いに、1 つの起動で答えること。`decide` の `cat-file --batch` が当たる。
 -   **温めたキャッシュ:** `decide` の起動スクリプトが 1 回ビルドした後の、実行ごとのビルドキャッシュのディレクトリ。
 
 ### 1.4. 概念モデル
 
-テストのファイル、ツール、子プロセス、計測の関係を示す。実線の矢印 A → B は「A が B を起動するか呼ぶ」ことを、点線の矢印 A -.-> B は「A は B を読んで値を出す」ことを表す。
+テストのファイル、ツール、子プロセス、計測の関係を示す。実線の矢印 A → B は「A が B を呼ぶか起動する」ことを、点線の矢印 A -.-> B は「A が B を書き出す」ことを表す。
 
 ```mermaid
 flowchart LR
     classDef data fill:#e6f7ff,stroke:#1f77b4,stroke-width:1px,color:#0b3d91;
     classDef process fill:#fff1e6,stroke:#ff7f0e,stroke-width:1px,color:#8a3e00;
-    classDef enhanced fill:#f6ffed,stroke:#52c41a,stroke-width:1px,color:#135200;
+    classDef enhanced fill:#e8f5e8,stroke:#2e8b57,stroke-width:2px,color:#006400;
+    classDef newpkg fill:#ffe8f5,stroke:#d946ef,stroke-width:2px,color:#701a75;
 
     TEST["対象のテスト"]
     HELPER["フィクスチャの補助"]
-    TOOL["検証の対象のツール<br>（decide・mergepr・fixprguard）"]
-    CHILD[("子プロセス<br>（git・bash・go）")]
-    MEASURE["計測の一時スクリプト<br>（measure.sh）"]
+    FI["internal/fastimporttest"]
+    TOOL["検証の対象のツール"]
+    RUNNER["internal/cmdrunner"]
+    CHILD["子プロセス"]
+    MEASURE["計測の一時スクリプト"]
     RECORD[("計測の記録")]
 
     TEST --> HELPER
     TEST --> TOOL
+    HELPER --> FI
     HELPER --> CHILD
-    TOOL --> CHILD
+    FI --> CHILD
+    TOOL --> RUNNER
+    RUNNER --> CHILD
     MEASURE --> TEST
-    RECORD -.-> MEASURE
+    MEASURE -.-> RECORD
 
-    class TEST,HELPER,TOOL process
-    class CHILD,RECORD data
-    class MEASURE enhanced
+    class TEST,CHILD process
+    class HELPER,TOOL,RUNNER enhanced
+    class FI,MEASURE newpkg
+    class RECORD data
 
     subgraph Legend["Legend"]
-        L1["テストとツールの要素"]
-        L2[("プロセスと記録")]
+        L1["変えない要素"]
+        L2["このタスクが変える要素"]
         L3["このタスクが足す要素"]
+        L4[("記録")]
     end
     class L1 process
-    class L2 data
-    class L3 enhanced
+    class L2 enhanced
+    class L3 newpkg
+    class L4 data
 ```
 
-このタスクは、`HELPER --> CHILD` と `TOOL --> CHILD` の起動の数を減らす。`TEST --> TOOL` の呼び出し（確かめる実行）の数は減らさない。
+-   **検証の対象のツール:** `decide`・`mergepr`・`fixprguard` である。
+-   **子プロセス:** 主に git で、ほかに bash と go がある。
+-   **減らすもの:** このタスクは、子プロセスへ向かう矢印の起動の数を減らす。`TEST --> TOOL` の呼び出し（確かめる実行）の数は減らさない。
 
 ## 2. システム構成 (System Structure)
 
 ### 2.1. 選定の記録（AC-01〜AC-03）
 
-**着手の条件（AC-01）:** `/mkarch` は、設計の前に条件を確かめた。0137 と 0140 の実装計画のすべての PR に `PR がマージされた` の印が付いた後の `origin/main` で、計測した。
+**着手の条件（AC-01）:** 0137 と 0140 の実装計画のすべての PR に `PR がマージされた` の印が付いていることである。`/mkarch` は設計の前にこれを確かめ、その後の `origin/main` で計測した。
 
 **計測したコミット:**
 
@@ -159,9 +185,9 @@ flowchart LR
     -   ファイルごとの CPU 時間: `00d61d1d`。
     -   起動の内訳: `40b9ad4f`。
 
-    これらのコミットは、スクリプトを直したときに書き換えたので、ブランチには残らない。
+    これらのコミットは、スクリプトを直したときに書き換えたので、ブランチには残らない。ブランチにあるスクリプトは `d779d17f` の版である。この版の `select` を、保存した生の値（`overall`・`files` の出力）に走らせ直し、2.1 の表と同じ選定になることを確かめた。起動の内訳（2.2）の起動元は、保存したトレースを `d779d17f` の `forkorigin.go` で数え直した値である。
 
-**環境:** 本書の冒頭の計測の機械である。`load` は、ファイルごとの計測の各ラウンドの前に 2.2〜3.6 だった。
+**環境:** 本書の冒頭の計測の機械である。ロードアベレージ（`load`）の値は、ファイルごとの計測の各回の前に 2.2 以上 3.6 以下だった。
 
 **コマンド:**
 
@@ -177,7 +203,7 @@ flowchart LR
     go test -c -tags test -race -o <bin> <package>
     ```
 
-    パッケージのディレクトリで、ファイルの最上位のテスト関数だけを走らせる。これを、すべてのファイルについて 3 ラウンド行った。
+    パッケージのディレクトリで、ファイルの最上位のテスト関数だけを走らせる。これを、すべてのファイルについて 3 回行った。
 
     ```
     /usr/bin/time -l -o <file> <bin> -test.paniconexit0 -test.timeout=10m -test.count=1 -test.v=test2json -test.run '^(<関数>|<関数>...)$'
@@ -271,7 +297,7 @@ flowchart LR
 -   **git の内部の補助:** git が自分の exec-path から起動する補助も、ラッパーに出ない。
 -   **トレースの範囲:** トレースは、テストのプロセスが起動したものだけを数える。トレースの総数とラッパーの「テストのプロセスから」の差が、ラッパーを通らなかった起動である。
 -   **種類と起動元の表:** 種類と起動元は別々に数えるので、両者の組の表にはならない。
--   **待たれない子孫（H-01）:** git の自動の保守のように、親が待たない子孫は CPU 時間に入らない。ラッパーの記録には、`gc`・`maintenance`・`repack`・`prune` の起動が 1 つもなかった。`decide`・`mergepr`・`fixprguard` は、git を `-c gc.auto=0 -c maintenance.auto=false` で走らせる（`internal/cmdrunner/git.go:19-29`）。
+-   **待たれない子孫（H-01）:** git の自動の保守のように、親が待たない子孫は CPU 時間に入らない。ラッパーでは、これがあったかどうかを確かめられない。git は自分の exec-path から保守を起動し、exec-path はラッパーより前にあるためである。`decide`・`mergepr`・`fixprguard` は、git を `-c gc.auto=0 -c maintenance.auto=false` で走らせる（`internal/cmdrunner/git.go:19-29`）ので、ツールの起動からは保守が始まらない。テストのフィクスチャの git からの保守は、数えられない起動の限界として残す。
 
 **起動の主な呼び出し元**（`forkorigin.go -sites` で数えた。ツールの側は、起動を呼んだ関数とその呼び出し元）:
 
@@ -279,7 +305,7 @@ flowchart LR
     -   `readCommitObject` 778、`(*rrState).objectType` 739、`revList` 719、`isAncestor` 651、`(*rrState).resolve12` 477。
     -   `topLevel` 261、`mergeBase` 260、`verifyCommit` 259、`loadBranch` 257、`contentless` 235、`catFileBlob` 234、`checkRegularFile` 174。
 -   **`fixprguard`（`worktree_flow_test.go`）:**
-    -   `gitConfig` < `resolvePushTarget` 724、`enumerateChanges` 693、`scanTargets` 389、`hooksState` 332。
+    -   `gitConfig`（呼び出し元は `resolvePushTarget`）724、`enumerateChanges` 693、`scanTargets` 389、`hooksState` 332。
     -   `CheckState` の `configList` 281、`headState` 265、`checkIndexFlags` 242、`commitObject` 224。
 -   **`mergepr`（`mergemain_test.go`）:** 多くの関数に散らばっていて、最大は `branchProtocolTools` の `readRevision` 158 である。
 -   **テストの側:**
@@ -296,17 +322,23 @@ flowchart LR
 
 | 手段 | 対象のファイル | 減る量（コア秒） | 根拠 |
 |---|---|---:|---|
-| 温めたキャッシュ（3.1.3） | `decide_launcher_test.go` | 約 50 | 空のキャッシュのビルド 1 回は、小さい `decide` で数コア秒、本物の `decide` で 10.6 コア秒かかる。写したキャッシュでは 0.47 コア秒、写す費用は 0.22 コア秒である（起動スクリプトを手で走らせて測った） |
-| 履歴を `fast-import` で作る、同じ値を読み直さない（3.1.1・3.1.2） | `review_records_test.go` | 約 27 | テストと共有の準備の 2790 回のうち、約 1700 回を減らす |
+| 温めたキャッシュ（3.1.3） | `decide_launcher_test.go` | 約 43 | 空のキャッシュのまま残すケース（3.1.3）の分を除いた値である。空のキャッシュのビルド 1 回は、小さい `decide` で数コア秒、本物の `decide` で 10.6 コア秒かかる。写したキャッシュでは 0.47 コア秒、写す費用は 0.22 コア秒である（起動スクリプトを手で走らせて測った） |
+| 履歴を `fast-import` で作る、重複した読み取りを除く（3.1.1・3.1.2） | `review_records_test.go` | 約 27 | テストと共有の準備の 2790 回のうち、約 1700 回を減らす |
 | 同上 | `fixprroute_test.go`・`coveragecompare/run_test.go`・`fixprguard/review_test.go`・`high_review_decision_test.go`・`mergemain_test.go`・`cmd/fixprguard/main_test.go` | 約 32 | テストの側の起動の 6 割前後を減らす |
 | `decide` のまとめた読み取り（3.2.1） | `review_records_test.go`・`high_review_decision_test.go` | 約 31 | 1 回の実行で正味約 7 回減る（まとめられる読み取りは 4 種類で計 2010 回。1 回の実行に batch のプロセスを 1 つ足す） |
 | `fixprguard` の push 先（3.2.3） | `fixprguard` の 4 ファイル | 約 12 | `compareState` と `Baseline` の 1 回ごとに 3 回減る |
 | `mergepr` の 3 つの手段（3.2.2） | `mergemain_test.go` | 約 4 | `merge` と `push` の 1 回ごとに 5〜8 回減る |
-| 合計 | | 約 156 | 480.54 → 約 325（約 68%） |
+| 合計 | | 約 149 | 480.54 → 約 332（約 69%） |
 
--   **余裕:** 目標の 70% までの余裕は、約 9 コア秒しかない。
--   **見込みの確かさ:** 0127 では、設計の前の見込みが実装の際の計測で約 0.03 外れた（`docs/tasks/0127_git_fixture_test_speedup/02_architecture.md` の 1.2「実装の際に決めたこと」）。
--   **届かないとき:** 実装の PR ごとに割合の積を記録し、届かない見込みになった時点で諮る（AC-06）。その時の予備の手段は、`testsplit` の `go list` をまとめることである（約 -10 コア秒。9 章）。
+-   **余裕:** 目標の 70%（336.4 コア秒）までの余裕は、約 5 コア秒しかない。
+-   **見込みの誤差:** 誤差は、この余裕より大きいおそれがある。
+    -   **起動 1 回あたりの CPU の偏り:** この値は、テストのプロセス自身の CPU と、重い起動（`git commit`・`go build`）を含む。減らすのは主に軽い読み取り（`cat-file`・`rev-parse`・`config --get`）なので、減る量を多く見積もっている。また、batch のプロセスと `fast-import` の CPU は引いていない。
+    -   **先例:** 0127 では、設計の前の見込みが実装の際の計測で、割合で約 0.03 外れた（`docs/tasks/0127_git_fixture_test_speedup/02_architecture.md` の 1.2「実装の際に決めたこと」）。ここでは約 14 コア秒に当たる。
+    -   **ぶれ:** `review_records_test.go` の値は、回の間で約 7 コア秒揺れた。
+-   **確かめる時点（AC-06）:** 実装の PR（8 章）ごとに、次のように見込みを直す。
+    -   **直し方:** その PR の計測（F-002）で、ファイルごとに、減った CPU と減った起動の数を測る。その比を、そのファイルの起動 1 回あたりの CPU として、残りの PR の見込みに使う。`decide` には、batch のプロセスの CPU を足す。
+    -   **諮る条件:** それまでの PR の割合の積に、残りの PR の直した見込みを掛けた値が 70% を超えたら、次の PR に進む前に諮る。最後の実装の PR の前の判断は、AC-06 のとおりである。
+    -   **予備の手段:** 諮るときの予備の手段は、`testsplit` の `go list` をまとめることである（約 -10 コア秒。9 章）。
 -   **人の確かめ:** 人は、この見込みを見て目標を 70% のままにした（1.2 の決定 4）。
 
 ### 2.4. ツールごとの比べ（AC-05、H-03）
@@ -317,17 +349,75 @@ flowchart LR
 |---|---:|---|---:|---|---|
 | `decide` | 6087 | オブジェクトの読み取りを `cat-file --batch` にまとめる | 約 31 | git の出力を新しく読む（AC-21）。信頼の境界の判定のツールで、守りのテストのない箇所に先にテストを足す | 変える（内部だけ） |
 | `fixprguard` | 6984 | push 先を読み済みの設定の一覧から求める | 約 12 | `internal/gitstate` が設定の値を新しく読む。例外の文を広げる。優先の順序と拒否のテストが今はない | 変える |
-| `mergepr` | 2908 | 1 回の実行の中の重複を除き、同じ情報の読み取りをまとめる | 約 4 | 読み取りは、例外の範囲（`diff-tree` が出すエントリ）の中にとどまる。名前の変わったパスを両側に足すことのテストが今はない | 変える |
+| `mergepr` | 2908 | 重複した読み取りを除き、同じ情報の読み取りをまとめる | 約 4 | 読み取りは、例外の範囲（`diff-tree` が出すエントリ）の中にとどまる。名前の変わったパスを両側に足すことのテストが今はない | 変える |
 | `coveragecompare` | 1111 | git の読み取りをまとめる | 約 6 | ほかの開発ツール。守りの一覧と証拠の費用に見合わない | 変えない |
 | `testsplit` | 98（`go list`） | `go list` を 1 回にまとめる | 約 10 | ほかの開発ツール。CI の振り分けの判定を変える | 変えない（予備） |
 | `fixprroute` | 239 | blob の読み取りをまとめる | 約 1 | `decide` と `chief` が共有する。効果が小さい | 変えない |
 | cross-check の状態チェックのスクリプト | 2354（`shasum`・`cut` など） | 1 回の `shasum` にまとめる | 約 6 | 手順の文書の中のスクリプトで、ほかの開発ツールに当たる | 変えない |
 | `make deadcode` と外部の `deadcode` | 外部のツールの解析 | なし | - | 外部のツール | 変えない |
 
-**1 回の実行の中の重複の調べ:** `review_records_test.go`・`mergemain_test.go`・`worktree_flow_test.go` を、git の引数と作業のディレクトリまで記録して走らせ、同じ読み取りの繰り返しを数えた。
+**重複した読み取りの調べ:** `review_records_test.go`・`mergemain_test.go`・`worktree_flow_test.go` を、git の引数と作業のディレクトリまで記録して走らせ、同じ読み取りの繰り返しを数えた。
 
 -   **`decide`:** 同じ読み取りの繰り返しは少なかった。`rev-list` 56、`rev-parse --disambiguate` 49、`cat-file -t` 49、`diff-tree` 41、`merge-base --is-ancestor` 34 などである。
 -   **`fixprguard`:** 繰り返しの多く（`ls-files --others --ignored` 331、`config --list` 286、`rev-parse --git-path hooks` 275 など）は、サブコマンドの間や、`make`・`git add`・`git commit` の前と後の読み直しで、守りである（3.5）。
+
+### 2.5. 構成要素の置き場所
+
+変える構成要素と、新しく足す構成要素の置き場所を示す。矢印 A → B は「A が B を呼ぶ」ことを表す。
+
+```mermaid
+flowchart TB
+    classDef process fill:#fff1e6,stroke:#ff7f0e,stroke-width:1px,color:#8a3e00;
+    classDef enhanced fill:#e8f5e8,stroke:#2e8b57,stroke-width:2px,color:#006400;
+    classDef newpkg fill:#ffe8f5,stroke:#d946ef,stroke-width:2px,color:#701a75;
+
+    subgraph Tests["テスト"]
+        FIX["各パッケージのフィクスチャ"]
+        LT["decide_launcher_test.go"]
+        FI["internal/fastimporttest"]
+        SNAP["internal/snapshottest"]
+    end
+
+    subgraph Tools["検証の対象のツール"]
+        DEC["internal/decide"]
+        OB["objectBatch"]
+        MP["internal/mergepr"]
+        FG["internal/fixprguard"]
+    end
+
+    subgraph Shared["共有のパッケージ"]
+        RUN["internal/cmdrunner"]
+        GS["internal/gitstate"]
+    end
+
+    FIX --> FI
+    FIX --> SNAP
+    LT --> SNAP
+    DEC --> OB
+    OB --> RUN
+    DEC --> RUN
+    MP --> RUN
+    FG --> RUN
+    FG --> GS
+
+    class SNAP process
+    class FIX,LT,DEC,MP,FG,RUN,GS enhanced
+    class FI,OB newpkg
+
+    subgraph Legend["Legend"]
+        L1["変えない要素"]
+        L2["このタスクが変える要素"]
+        L3["このタスクが足す要素"]
+    end
+    class L1 process
+    class L2 enhanced
+    class L3 newpkg
+```
+
+-   **`objectBatch`:** `internal/decide` の中に置く。`internal/cmdrunner` に足す `Start` で `git cat-file --batch` を始める（3.2.1）。
+-   **`internal/gitstate`:** 設定の名前で項目を選ぶ `LastValue` を足す。`internal/fixprguard` は、その結果を push 先の求めに使う（3.2.3）。
+-   **`internal/mergepr`:** 新しい構成要素は足さない。1 回の実行の中で値を渡す型を足す（3.2.2）。
+-   **テスト:** フィクスチャは `internal/fastimporttest` で履歴を作り、共有の準備に `internal/snapshottest` を使う（3.1）。
 
 ## 3. コンポーネント設計 (Component Design)
 
@@ -336,38 +426,70 @@ flowchart LR
 #### 3.1.1. 履歴を `git fast-import` で作る補助
 
 -   **今の作り:** フィクスチャの多くは、ファイルを書くたびに `git add -A` と `git commit` を起動する。例: `internal/devscripts/review_records_test.go:203`（`work`）、`internal/fixprroute/test_helpers.go:231`（`commit`）。
--   **先例:** `internal/mergepr` のテストは、`git fast-import` に流れを渡して、複数のコミットを 1 回の起動で作る（`internal/mergepr/test_helpers_git.go:557-563`・`:572`）。
--   **変更:** この流れを書く補助を、テストだけの新しいパッケージ `internal/fastimporttest` に移す。対象のファイルのフィクスチャが使う。
+-   **先例:** `internal/mergepr` のテストは、`git fast-import` に流れを渡して、複数のコミットを 1 回の起動で作る（`internal/mergepr/test_helpers_git.go:547-569`・`:572`）。今の補助は、普通のファイル・シンボリックリンク・削除と、印で指す 1 つの親だけを書く。シンボリックリンクと削除は、中身の文字列の印（`symlinkPrefix`・`deletedFile`）で見分けている。
+-   **変更:** この補助を広げて、テストだけの新しいパッケージ `internal/fastimporttest` に移す。
     -   **使う場所:** 対象のファイルのフィクスチャの補助（`internal/devscripts`・`internal/fixprroute`・`internal/fixprguard`・`cmd/fixprguard`・`internal/coveragecompare`・`internal/mergepr`）のうち、続けて複数のコミットを作る箇所。
     -   **残す場所:** 次の 2 つは、git を起動する今の作りを残す。どの箇所を移すかは、実装計画で決める。
         -   作った後の git の状態（作業ツリー、インデックス、設定、hook）がケースの前提になる箇所。例: `git status` の結果を確かめるケース。
         -   普通の git の振る舞いを前提の検査が確かめる箇所（付録 C）。
+    -   **置き場所:** テストの補助の規約（`docs/dev/conventions/test_organization.md`）は、パッケージをまたぐ補助を、そのパッケージの `testutil/` に置くとする。この補助は 1 つのパッケージに属さないので、先例の `internal/snapshottest` と同じく、`internal/` の直下に置く。
     -   **ファイルの属性:** パッケージは `test` のビルドタグのファイルだけを持つ。製品のコードは依らない。`docs/dev/conventions/package_reference.md` に行を足す。
 
 ```go
-// Commit is one commit of a fast-import stream. Files maps a path to its
-// content; a nil value deletes the path. Parent is the mark of the first
-// parent, or 0 for none.
+// EntryKind is the kind of one path entry. The zero value is invalid, so an
+// entry whose kind was not set is rejected.
+type EntryKind int
+
+const (
+	Regular EntryKind = iota + 1 // mode 100644; Content is the file's bytes
+	Symlink                      // mode 120000; Content is the target
+	Delete                       // removes Path; Content must be empty
+)
+
+// Entry is one path change of a commit.
+type Entry struct {
+	Path    string
+	Kind    EntryKind
+	Content []byte
+}
+
+// Parent names one parent: a mark of the same stream, or the full object
+// ID of a commit already in the repository. Exactly one is set.
+type Parent struct {
+	Mark int
+	OID  string
+}
+
+// Commit is one commit of a fast-import stream. Mark 0 writes no mark.
+// Parents lists the first parent first; it is empty for a root commit.
+// Message is written byte for byte.
 type Commit struct {
 	Ref     string
 	Mark    int
-	Parent  int
-	Subject string
+	Parents []Parent
+	Message []byte
 	Time    int64
-	Files   map[string]*string
+	Entries []Entry
 }
 
-// Write appends c to buf as git fast-import commands.
-func Write(buf *bytes.Buffer, c Commit)
+// Write appends c to buf as git fast-import commands. It returns an error
+// for an entry of the zero kind, a parent with both or neither field set,
+// or a path fast-import cannot carry.
+func Write(buf *bytes.Buffer, c Commit) error
 ```
 
--   **同じであることの確かめ:** 流れで作ったコミットが、今の作りのコミットと同じ木・親・メッセージを持つことは、ケースの期待する出力で確かめる。ケースの期待する出力は、コミットの ID ではなく、ファイルと記録の行で決まる。コミットの日時が変わってもケースの結果は変わらないことを、実装計画で一度確かめる。
+-   **種類:** 種類は、使う箇所のあるものだけを置く。実行の権限やサブモジュールは、今の対象のフィクスチャに使う箇所がない。要る箇所が出たときに足す。
+-   **書き方の限り:** `git add -A` と違い、流れは `.gitignore` に当たるパスも書き、改行の変換やフィルタを通さずにバイトのまま書く。これはパッケージの限りとして文書に書く。今の `Setup` の注記（`internal/mergepr/test_helpers_git.go:540-543`）と同じである。
+-   **同じであることの確かめ:** パッケージのテストに、流れで作ったコミットと、`git add`・`git commit` で作ったコミットを比べるテストを 1 つ置く。比べるのは、木・親・メッセージである。対象の種類（普通のファイル、シンボリックリンク、削除、マージ、既存のコミットを親にするもの）を 1 つずつ含める。`internal/mergepr` の `setup_matches_legacy`（`internal/mergepr/takein_snapshot_test.go:214`）は、`Setup` の全体の確かめとして残す。
 
-#### 3.1.2. 同じ値を読み直さない
+#### 3.1.2. 重複した読み取りを除く
 
--   **`originMainOID`:** `internal/devscripts/gitfixture_helpers_test.go:202` の `originMainOID` は、`decide` を走らせるたびに `git rev-parse` を起動する（`review_records_test.go` で 290 回）。フィクスチャが `refs/remotes/origin/main` を書くときに値を覚え、以後はそれを使う。
--   **HEAD:** `rrFixture.head`（`review_records_test.go:196`）も同じく、フィクスチャが HEAD を動かしたときに覚える。
--   **覚えた値の正しさ:** 覚えた値が ref と食い違うと、ケースは違うコミットで `decide` を走らせる。そこで、ケースの終わりに一度だけ ref を読み、覚えた値と比べる検査を置く。
+-   **`originMainOID`:** `internal/devscripts/gitfixture_helpers_test.go:202` の `originMainOID` は、`decide` を走らせるたびに `git rev-parse` を起動する（`review_records_test.go` で 290 回）。
+-   **HEAD:** `rrFixture.head`（`review_records_test.go:196`）も同じである。
+-   **変更:** フィクスチャの値を覚える。
+    -   **覚える時:** `refs/remotes/origin/main` か HEAD を書く名前のついたメソッド（例: `mainMerge`）が、書いた値を覚える。
+    -   **捨てる時:** それ以外の、git を起動するフィクスチャのメソッド（汎用の `git` を含む）は、呼ばれるたびに覚えた値を捨てる。捨てた後は、今と同じく `git rev-parse` で読む。汎用の `git` で `update-ref` しても、覚えた値は残らない。
+    -   **フィクスチャの外の起動:** フィクスチャを通らずに git を起動するテストのコードは、実装計画で洗い出し、フィクスチャを通すか、値を捨てる。
 
 #### 3.1.3. `decide_launcher_test.go` の温めたキャッシュ
 
@@ -376,13 +498,25 @@ func Write(buf *bytes.Buffer, c Commit)
 **変更:** 共有の準備として、温めたキャッシュを作り、ケースに写す。
 
 -   **作るもの:** 小さい `decide` のフィクスチャと本物の `decide` について、起動スクリプトを 1 回ずつ走らせた後の実行ごとのキャッシュのディレクトリを、`internal/snapshottest` の共有の状態にする。
+-   **作る実行の確かめ:** キャッシュを作る実行は、空のキャッシュでのビルドである。この実行で、温めたキャッシュでは確かめられなくなるビルドの性質を確かめる。
+    -   **性質:** 終了コードが 0 であること、ネットワークなしで標準ライブラリだけでビルドできること、作業ツリーと `PATH` に書かないこと。
+    -   **条件:** その性質を確かめる今のケース（`TestDecideLauncherOfflineAndStdlibOnly`・`TestDecideLauncherNoWorktreeOrPathWrite`）と同じ条件で走らせる。
+    -   **失敗の扱い:** 作る実行は skip しない。`internal/snapshottest` は作る実行の skip を、それに依るケースに伝える。そのため、作る実行が skip すると、依るケースがすべて skip し、計測の値だけが下がる。作れないときは失敗にする。
 -   **写す先:** 温めたキャッシュを使うケースは、ケースの `TMPDIR` のキャッシュの根に、ケースが渡す実行の ID の名前で写しを置く。起動スクリプトは、キャッシュの根と実行のディレクトリが本人だけ書けることを確かめる（同 `:249`・`:260`）。`os.CopyFS` はディレクトリをこの権限で作らないので、写した後に権限を本人だけにする。
--   **空のキャッシュのまま残すケース:** 次のどれかを確かめるケースである。今の関数のうち当たるのは、`TestDecideLauncherEnvAndCacheIsolation` のキャッシュの共有・根の確かめ・24 時間の掃除の各サブテストと、`TestDecideLauncherExitCodes` のビルドの失敗のサブテストである。一覧は実装計画で決める。
+-   **空のキャッシュのまま残すケース:** 次の 3 つの性質のどれかを確かめるケースである。
     -   キャッシュのディレクトリの作り・中身・共有・掃除。
     -   呼び出し元の `GOCACHE` を使わないこと。
     -   ビルドそのものの出力。
+
+    一覧は実装計画で決める。今の関数のうち当たるのは、次のサブテストである。
+    -   `TestDecideLauncherEnvAndCacheIsolation` のキャッシュの共有・根の確かめ・24 時間の掃除。
+    -   `TestDecideLauncherExitCodes` のビルドの失敗。
+    -   `TestDecideLauncherBash32` の `/bin/bash`（bash 3.2）のサブテスト。写しを置くと、キャッシュの根と実行のディレクトリが先にできてしまい、起動スクリプトが bash 3.2 でそれらを作る経路を通らなくなるためである（AC-14）。`PATH` の bash のサブテストは温めたキャッシュを使う。`PATH` の bash で作る経路は、空のキャッシュのまま残すほかのケースが通る。
 -   **起動スクリプトとの関係:** 起動スクリプトは変えない。キャッシュの隔離（ADR-0014 の決定 1 の、実行ごとのキャッシュ）は、本番の振る舞いとしてそのまま残る。テストは、自分の `TMPDIR` に、自分が作ったキャッシュを置くだけである。
--   **前提の検査（AC-13）:** 温めたキャッシュを使うケースには、ビルドがキャッシュを使ったことを確かめる検査を置く。写しが使われずに空のキャッシュでビルドしても、ケースは通ってしまい、費用だけが戻る。これを見逃さないためである。
+-   **前提の検査（AC-13）:** 写しが使われずに空のキャッシュでビルドしても、ケースは通ってしまい、費用だけが戻る。これを見逃さないために、温めたキャッシュを使うケースは次を確かめる。
+    -   **数えるもの:** ビルドの後に、キャッシュの項目のディレクトリ（2 桁の 16 進数の名前）の下で増えたファイルの数。
+    -   **条件:** その数が、キャッシュを作る空のキャッシュでのビルドが足した数（数百）の 1 割に満たないこと。
+    -   **0 を求めない理由:** 小さい `decide` のフィクスチャは、ケースごとに違うタグを中身に持つ（例: `tag=bash32-v1`、`internal/devscripts/decide_launcher_test.go:1029`）。そのため、温めたキャッシュでも本体のパッケージだけはビルドし直す。
 
 #### 3.1.4. 共有の準備の失敗と隔離（H-04）
 
@@ -399,14 +533,24 @@ func Write(buf *bytes.Buffer, c Commit)
 
 #### 3.2.1. `decide`: オブジェクトの読み取りをまとめる
 
-**まとめる読み取り:** 次の 4 つの読み取りを、`decide` の 1 回の実行ごとに 1 つの `git cat-file --batch` のプロセスで答える。
+**まとめた読み取りの対象:** 次の 5 つの関数の読み取り（今のコマンドでは 4 種類）を、1 つの `git cat-file --batch` のプロセスで答える。
 
-| 今の読み取り | 今のコマンド | まとめた後の問い | 意味を合わせる点 |
+| 今の読み取り | 今のコマンド | まとめた後の問い | 答えの扱い |
 |---|---|---|---|
-| `gitClient.readCommitObject`（`internal/decide/git.go:204`） | `cat-file commit <id>` | `<id>` | 種類が `commit` でなければ、今の失敗と同じ `errGit` にする |
-| `(*rrState).objectType`（`internal/decide/review_records.go:657`） | `cat-file -t <name>` | `<name>` の種類 | `missing` は今の失敗と同じにする |
-| `gitClient.verifyCommit`（`internal/decide/git.go:126`）と `resolveShortCommit`（`internal/decide/high_review.go:433`） | `rev-parse --verify --quiet <spec>^{commit}` | `<spec>^{commit}` | `missing` と `ambiguous` は、今の終了コード 1 と同じ扱いにする |
-| `gitClient.catFileBlob`（`internal/decide/git.go:178`） | `cat-file blob <rev>:<path>` | `<rev>:<path>` | 種類が `blob` でなければ `errGit` にする（今の `cat-file blob` は木や gitlink で失敗する） |
+| `gitClient.readCommitObject`（`internal/decide/git.go:204`） | `cat-file commit <id>` | `<id>` | 種類が `commit` の答えだけを受け付ける。ほかの種類・`missing`・`ambiguous` は `errGit` |
+| `(*rrState).objectType`（`internal/decide/review_records.go:657`） | `cat-file -t <name>` | `<name>` | 種類を返す。`missing`・`ambiguous` は `errGit` |
+| `gitClient.verifyCommit`（`internal/decide/git.go:126`） | `rev-parse --verify --quiet <spec>^{commit}` | `<spec>^{commit}` | 見つかればその ID。`missing`・`ambiguous` は、今のどの失敗とも同じく `errGit`（同 `:126-136`） |
+| `resolveShortCommit`（`internal/decide/high_review.go:433`） | 同上 | 同上 | 見つかればその ID。`missing`・`ambiguous` は、今の終了コード 1 と同じく「見つからない」（同 `:427-446`） |
+| `gitClient.catFileBlob`（`internal/decide/git.go:178`） | `cat-file blob <rev>:<path>` | `<rev>:<path>` | 種類が `blob` の答えだけを受け付ける。ほかの種類・`missing`・`ambiguous` は `errGit` |
+
+-   **今と同じ答え:** どの行も、同じ入力に今のコマンドと同じ結果を返すことを求める。これは、今の読み取りとの比べで確かめる（3.4.5）。
+    -   **部分クローンの欠けた blob:** 今は終了コード 128 で `errGit` になる。まとめた後は `missing` で答えが返り、表のとおり `errGit` になる。
+    -   **`readCommitObject` の問い:** 今の `cat-file commit` は、タグの ID を渡されると、タグを剥がしてコミットを読む。まとめた後は、種類が `tag` の答えを `errGit` にするので、タグの ID のときだけ結果が変わる。そこで、この設計は、`readCommitObject` にコミットであると確かめた ID だけを渡すことを求める。呼び出し元（`internal/decide/git.go:190`・`internal/decide/review_records.go:670`）がこれを満たすことは、実装計画で確かめる。
+-   **答えと問いの対応:** `<id>` を問う読み取り（`readCommitObject`・`objectType` のうち ID で問うもの）は、答えの ID が問いの ID と同じことを確かめる。違えば `errGit` にする。
+-   **問いを狭めること:** 改行（LF）・CR・NUL を含む問いは、送らずに `errGit` にする。git は問いを行で読み、行の末の CR を落とすためである。
+    -   **出力が変わる入力:** `isPlanPath`（`internal/decide/high_review.go:474`）は、LF か CR を含むディレクトリの名前の計画のパスも受け付ける。今はその計画を読めるが、まとめた後は `errGit` になり、`decide` の出力が変わる。
+    -   **受け入れる理由:** 読めないとして止める、安全な側への狭めである。また、この設計は、そのようなパスが手順から渡されないことを前提にする。タスクのディレクトリの名前は `internal/tasknaming` の形に従うためである。実装計画で、その形が LF と CR を含まないことを確かめる。この狭めは、決定 5 の「`decide` は内部だけを変える」の例外として、ここに記す。
+-   **使うオプション:** `--batch` だけを使い、`--buffer`・`-z`・`-Z`・`--follow-symlinks` は使わない。`--buffer` を付けないので、git は答えごとに出力を流す。問いを 1 つ送って答えを 1 つ読む作りは、これに依る。種類だけを問う読み取りも中身を読むが、読むオブジェクトは小さいので、`--batch-check` との使い分けはしない。
 
 **まとめない読み取り:**
 
@@ -414,29 +558,91 @@ func Write(buf *bytes.Buffer, c Commit)
 -   **`resolve12` の `--disambiguate`:** ref の名前の解き方と、タグの扱いが違う。
 -   **そのほか:** `revList`・`isAncestor`・`mergeBase`・`topLevel`・`diff-tree`。
 
-ただし、`resolve12` の結果と `isAncestor` の組は、1 回の実行の中で覚える。新しい読み取りは足さない。
+ただし、`resolve12` と `isAncestor` の答えは、1 回の実行の中で覚える。新しい読み取りは足さない。
 
-**batch のプロセスの作りと寿命:**
+-   **`isAncestor`:** 答えは 2 つのコミットの ID だけで決まる（replace ref と graft を無視するので、ID が同じなら履歴も同じ）。
+-   **`resolve12`:** 答えは、枝の名前と、オブジェクトの集まりに依る。今は同じ実行の中の 2 回の問いが、間の ref の変化で違う答えを返しうる。覚えると、同じ実行の中では同じ答えになる。
+-   **正しさの義務:** 鍵は問いの全体にする。失敗した答えは覚えない。これを壊すと失敗するテストを置く（AC-17）。
 
--   **起動:** 最初の読み取りで、今の `gitClient` と同じ引数と環境で起動する（`buildArgs`、`internal/decide/git.go:81`、と環境）。`--no-replace-objects` と `-c` の設定、`GIT_NO_REPLACE_OBJECTS=1`・`GIT_GRAFT_FILE=/dev/null`・`GIT_NO_LAZY_FETCH=1` は、そのまま当たる。
--   **終わり:** `decide.Run` が返る前に、入力を閉じて終わりを待つ。終了コードが 0 でなければ、それまでの読み取りの成否に関わらず `errGit` にする。
--   **問いの拒否:** 改行か NUL を含む問いは、送らずに拒む（`errGit`）。`high-review` の `BASE` のように、検査されていない引数が問いになるためである（`internal/decide/high_review.go:167`）。
+**batch のプロセスの持ち主と寿命:**
+
+-   **持ち主:** まとめた読み取りを呼ぶ `gitClient` を作る関数が、その client の batch を作る。
+    -   `review-records` では `loadBranch`（`internal/decide/review_records.go:605-611`）の作業ツリーの根の client。
+    -   `high-review` では `initHighReviewGit`（`internal/decide/high_review.go:150-155`）の同じ client。
+    -   `adr-candidates` では、`verifyCommit` を呼ぶ client（`internal/decide/adr_candidates.go:110`）。
+
+    作業ツリーの根を探すだけの client（`probe`）と、`GIT_ATTR_SOURCE` を足した client（`internal/decide/adr_candidates.go:177`）は、まとめた読み取りを呼ばないので batch を持たない。1 回の実行で、batch は client ごとに高々 1 つである。
+-   **共有:** `gitClient` は値で渡される（例: `resolveShortCommit(ctx, g gitClient, …)`）。batch はポインタで持ち、写した client も同じ batch を使う。プロセスは最初の読み取りで 1 回だけ始める。
+-   **閉じる時:** 次の関数が、結果を返す前に batch を閉じる。どれも、batch の読み取りをすべて終えた後に結果を返す関数である。閉じるとは、入力を閉じて、プロセスの終わりを待つことである。
+    -   `review-records` では、モードの関数（`rrCoverage`・`rrUnreviewed`・`rrCrossCheck`・`rrReviewRange`）。`loadBranch` を直に呼ぶか、`judgeCrossCheck`（`internal/decide/review_records.go:1306`）を通して呼ぶ。`judgeCrossCheck` は閉じない。`rrReviewRange` が `judgeCrossCheck` の後にも読むためである。
+    -   `high-review` では、`initHighReviewGit` を呼ぶ `evalHighReview`（`internal/decide/high_review.go:108-120`）。
+    -   `adr-candidates` では、client を作る `evalADRCandidates`（`internal/decide/adr_candidates.go:105`）。この関数は、後で client を別の client に置き換える（同 `:114`）ので、batch は client とは別に持って閉じる。`adr-candidates` の読み取りは `verifyCommit` の 1 回だけで、起動は減らない。読み取りの経路を 1 つにするために batch を通す。
+
+    結果を標準出力に書くのは、これらの関数より外の関数（例: `runReviewRecords`、`internal/decide/review_records.go:360-373`）である。そのため、閉じたときの失敗は、出力の前に、いつもの失敗の経路（安全な側の出力）に進む。
+-   **失敗の順位:** 評価がすでに失敗を返そうとしているときは、その失敗を返す。閉じたときの失敗は、ほかに失敗がないときだけ `errGit` として返す。
+-   **壊れた状態:** 受け付ける形にない答えを一度でも読んだら、batch を壊れたとして扱う。以後の読み取りは、プロセスに問わずに `errGit` を返す。答えと問いの対応がずれたまま読み続けないためである。壊れた batch を閉じるときは、入力を閉じて待つのではなく、プロセスを止めてから待つ（`Kill`）。読み残した出力で git が書き込みを待ち、終わらないことを防ぐためである。
+-   **起動の仕組み:** `internal/cmdrunner` に足す関数で始める（1.2 の設計で決めたもの）。
+    -   **`Options`:** 今の `gitClient` の `Options`（`internal/decide/git.go:70-77`）は、作業のディレクトリと環境だけを決め、プロセスのグループを使わず、出力に上限を置かない。batch のプロセスには、次を足す。
+        -   **`ProcessGroup`:** 有効にする。context が終わったとき、プロセスのグループごと止める。
+        -   **`GroupStopGrace`:** 止める合図（SIGTERM）から強く止める（SIGKILL）までの猶予を置く。値は実装計画で決める。
+        -   **標準エラーの上限:** 64 KiB にする。標準出力（答え）には上限を置かない。
+    -   **引数と環境:** 今の `gitClient` と同じ引数と環境（`buildArgs`、`internal/decide/git.go:81`、と `gitEnv`）で始めるので、`--no-replace-objects` と `-c` の設定、`GIT_NO_REPLACE_OBJECTS=1`・`GIT_GRAFT_FILE=/dev/null`・`GIT_NO_LAZY_FETCH=1`・`GIT_ALLOW_PROTOCOL=` は、そのまま当たる。
 
 ```go
-// batchResult is one answer of git cat-file --batch.
-type batchResult struct {
-	kind    batchKind // found, missing, or ambiguous
-	objType string    // set when kind is found
-	content []byte    // set when kind is found
+// Stream is a child process whose standard input and output stay open
+// across requests. Its standard error is read into a buffer capped by
+// Options.MaxOutput while it runs, so a child that writes warnings never
+// blocks; standard error over the cap makes Close and Kill return
+// ErrOutputTooLarge.
+type Stream interface {
+	// Write sends bytes to the child's standard input.
+	Write(p []byte) (int, error)
+	// Read reads the child's standard output. It returns an error once
+	// the context given to Start is done.
+	Read(p []byte) (int, error)
+	// Close closes the standard input, discards what is left of the
+	// standard output, and waits for the child. A nonzero exit is an
+	// *ExitError.
+	Close() error
+	// Kill stops the child (its process group when Options.ProcessGroup
+	// is set) and waits for it.
+	Kill() error
 }
 
-// objectBatch answers object reads of one decide run through one
+// Start starts name with args under opts and returns it with its standard
+// input and output open. When ctx is done the child (its process group
+// when opts.ProcessGroup is set) is stopped and a blocked Read returns.
+func Start(ctx context.Context, opts Options, name string, args ...string) (Stream, error)
+```
+
+```go
+// batchKind is the kind of one cat-file --batch answer. The zero value is
+// invalid.
+type batchKind int
+
+const (
+	batchFound batchKind = iota + 1
+	batchMissing
+	batchAmbiguous
+)
+
+// batchResult is one answer of git cat-file --batch.
+type batchResult struct {
+	kind    batchKind
+	id      string // set when kind is batchFound
+	objType string // set when kind is batchFound
+	content []byte // set when kind is batchFound
+}
+
+// objectBatch answers the object reads of one gitClient through one
 // git cat-file --batch process.
 type objectBatch interface {
-	read(ctx context.Context, name string) (batchResult, error)
+	read(query string) (batchResult, error)
 	close() error
 }
 ```
+
+-   **context:** プロセスは、batch を作る関数が受け取った context で始める。読み取りは、その context でだけ止まる。context が終わったら、読み取りは `errGit` を返し、batch は壊れたとして扱う。今の `decide` の、取り消された context では安全な側に失敗する振る舞い（`internal/decide/high_review.go:427-432` の注記）を保つ。
 
 **出力の受け付ける形（AC-21）:**
 
@@ -445,72 +651,102 @@ type objectBatch interface {
 | 見つかった答え | 1 行目は `<40 桁の小文字の 16 進数> SP <種類> SP <10 進の大きさ> LF`。種類は `commit`・`tree`・`blob`・`tag` のどれか。続いて大きさのとおりのバイトと、LF が 1 つ |
 | 見つからない答え | `<問い> SP missing LF`。問いは送ったものとバイトで同じ |
 | あいまいな答え | `<問い> SP ambiguous LF`。同上 |
-| 拒否する出力 | 上のどれでもない行。大きさが 10 進でないもの、先頭の 0 のある大きさ、途中で終わった中身、中身の後に LF がないもの、送っていない問いへの答え、答えの前の EOF。どれも直さず、`errGit` にして実行を止める |
-| 大きさの上限 | 1 行目は 256 バイトまで。中身には上限を置かない。今の `decide` は git の出力に上限を置いていない（`internal/decide/git.go:75`）ので、それを保つ |
+| 拒否する出力 | 上のどれでもない行。大きさが 10 進でないもの、先頭の 0 のある大きさ、途中で終わった中身、中身の後に LF がないもの、問いと違う問いへの答え、答えの前の EOF。どれも直さず、`errGit` にして batch を壊れたとして扱う |
+| 大きさの上限 | 1 行目は、問いの長さに 64 バイトを足した長さまで読む。中身には上限を置かない。今の `decide` は git の出力に上限を置いていない（`internal/decide/git.go:75`）ので、それを保つ |
+| 標準エラー | 読み捨てずに上限つきで読み、失敗のときの理由に使う。中身で振る舞いを選ばない |
 | 読む部分 | 1 行目の 3 つの欄と中身。中身は、今の読み取りと同じ関数が読む |
 
 **例外の文:** `CLAUDE.md` の「Declare, don't infer」の、判定のツールの例外（`internal/decide`）は、読む git の出力に `cat-file` を挙げている。実装の PR で、`cat-file --batch` の答えの形を読むことを、その文に足す（AC-21 の 3 つめ）。
 
-**正しさの義務（AC-17）:** 次の 2 つをコミットのメッセージに書き、壊すと失敗するテストを置く。
+**正しさの義務（AC-17）:** 次の 3 つをコミットのメッセージに書き、壊すと失敗するテストを置く。
 
--   **同じ答え:** まとめた読み取りは、まとめる前の読み取りと同じ答えを返す。
+-   **同じ答え:** まとめた読み取りは、まとめる前の読み取りと同じ答えを返す。`internal/decide` に、選んだ入力（表の答えの種類ごと）で、まとめた読み取りの答えと git のコマンドを直に走らせた答えを比べるテストを置いて固定する。3.4.5 は、テスト全体の読み取りで一度だけ広く確かめるものである。
 -   **答えの対応:** 問いと答えを 1 対 1 で、送った順に対応させる。
+-   **覚えた答え:** `resolve12` と `isAncestor` の覚えた答えは、鍵の全体で引き、失敗を覚えない。
 
 **守り:** 3.5.1 の一覧である。
 
-#### 3.2.2. `mergepr`: 1 回の実行の中の重複を除く
+#### 3.2.2. `mergepr`: 重複した読み取りを除く
 
-3 つの手段を採る。
+3 つの手段を採る。どれも、答えが書き換えられないコミットの ID と明示した引数だけで決まる読み取りを対象にする（1.1）。
 
--   **名前の変わったパスの集まり:** `checkMergeDrivers` が `renamedPaths`（`internal/mergepr/mergemain.go:965`）で求めた集まりを、同じ実行の `classifyConflicts`（同 `:868`）へ渡し、同じ `diff-tree -M` を 2 回起動しない。
-    -   **集まりの持ち方:** 集まりは、求めたときの 3 つのコミット（基準、こちら、取り込む側）の ID とともに持つ。違う組で使おうとしたら止める。
-    -   **正しさの根拠:** コミットは書き換えられない。`--no-replace-objects` で読むので、間の書き込みで結果は変わらない。
--   **両側で変わったパスの集まり:** `changedOnBothSides` が起動する `diff-tree --no-renames --name-only`（同 `:1033`）を、`renamedPaths` が読んだ `diff-tree -M --name-status` の出力から求める。名前の変わったレコードは、もとのパスと先のパスの両方として数える。
+-   **名前の変わったパスの集まり:** 今は、`checkMergeDrivers`（`internal/mergepr/mergemain.go:955`）と `classifyConflicts`（同 `:864`）が、同じ 3 つのコミットで `renamedPaths`（同 `:1112`）を呼ぶ（同 `:965`・`:868`）。`classifyConflicts` は `git merge` の後に走るが、答えは 3 つのコミットと `-M` だけで決まり、`merge` で変わらない。そこで、1 回だけ求めて渡す。
+    -   **集まりの型:** 集まりを、求めたときの 3 つのコミットの ID とともに持つ型にする。`classifyConflicts` は、3 つのコミットを別に受け取らず、この型から読む。違う組で使うことが型の上で起きないので、止まる種類は足さない。
+    -   **渡し方:** 集まりを求める関数（`checkBeforeMerge` の中）から、`classifyConflicts` を呼ぶ関数まで、戻り値で渡す。どの関数の形を変えるかは、実装計画で決める。
+-   **両側で変わったパスの集まり:** `changedOnBothSides`（同 `:1030`）は、今は別に `diff-tree --no-renames --name-only` を起動する（同 `:1033`）。これを、`renamedPaths` が読んだ `diff-tree -M --name-status` の出力から求める。`renamedPaths` は、側ごとのレコードを返すように変える。名前の変わったレコードは、もとのパスと先のパスの両方として数える。
     -   **正しさの義務:** 求めた集まりが、`--no-renames` の集まりと同じであること。名前の変更・中身の変更・削除・種類の変更のケースで、2 つの集まりを比べるテストで固定する。
 -   **blob を覚える:** 1 回の実行の中で、オブジェクトの ID ごとに blob の中身を覚える（`Mergemain.blob`、同 `:1067`）。
-    -   **覚える範囲:** 実行の入口で作り、長く生きる `Mergemain` には持たせない。完全な ID だけを鍵にする（今の `blob` は、それ以外を拒む）。
+    -   **覚える範囲:** 長く生きる `Mergemain` には持たせない。サブコマンド（`begin`・`merge`・`restore`・`push`）の入口で覚える入れ物を作り、`blob` を呼ぶ関数に渡す。完全な ID だけを鍵にする（今の `blob` は、それ以外を拒む）。
 
-**例外の範囲:** どの手段も、`CLAUDE.md` の `mergepr` の取り込みのサブコマンドの例外の範囲（`git diff-tree` が出すエントリ、`git diff-tree -M` の名前の変更）に収まる。
+**出力の受け付ける形（AC-21）:** `diff-tree -M --name-status -z` の出力を、両側で変わったパスを求めるために新しく読む。
+
+| 項目 | 定め |
+|---|---|
+| 受け付けるレコード | 状態が `A`・`D`・`M`・`T` で、NUL で終わるパスが 1 つ続くもの。状態が `R` と数字で、NUL で終わるパスが 2 つ続くもの |
+| 拒否するレコード | ほかの状態（`C`・`U`・`X` など）、空のパス、途中で終わったレコード。今の `renamedPaths` は `C` も名前の変更として受け付ける（`internal/mergepr/mergemain.go:1126`）が、`-M` だけでは出ないので、新しい読み方では拒む。どれも直さず `errUnexpectedGitOutput` にする |
+| 大きさの上限 | 今の `renamedPaths` の起動の上限をそのまま使う |
+| 読む部分 | 状態とパス。`R` の数（似ている度合い）は読まない |
+
+**例外の範囲:** どの手段も、`CLAUDE.md` の `mergepr` の取り込みのサブコマンドの例外の範囲（`git diff-tree` が出すエントリ、`git diff-tree -M` の名前の変更）に収まる。例外の文は変えない。
 
 **採らない読み取りの変更:** 次の読み取りは、守りなので変えない（3.5.2）。
 
--   `push` の前の取り直し。
+-   `push` の前に `main` を取り直して確かめる読み取り。
 -   `refCommit` の `show-ref` と、それに続く `rev-parse` の組。
 -   `classifyConflicts` の `check-attr`。
 -   `readRevisions` の `git grep`。複数の版を 1 回にまとめると、読めない版を「ツールなし」と読みうるためである。
 
 #### 3.2.3. `fixprguard`: push 先を読み済みの設定の一覧から求める
 
-**今の作り:** `resolvePushTarget`（`internal/fixprguard/gitstate.go:492`）は、`branch.<b>.pushRemote`・`remote.pushDefault`・`branch.<b>.remote` を、`gitConfig`（同 `:277`）で 1 つずつ `git config --get` で読む。同じ実行の少し前に、`CheckState` か `Baseline` が `git config --list --show-origin -z` を読み、基準と比べている（同 `:312`・`:571`）。
+**今の作り:** `resolvePushTarget`（`internal/fixprguard/gitstate.go:492`）は、`branch.<b>.pushRemote`・`remote.pushDefault`・`branch.<b>.remote` を、`gitConfig`（同 `:277`）で 1 つずつ `git config --get` で読む。同じ実行の少し前に、`CheckState`（同 `:372`）か `Baseline`（同 `:562`）が `git config --list --show-origin -z` を読み、基準と比べている（同 `:312`・`:571`）。`compareState`（同 `:740`）では、`CheckState` と `resolvePushTarget` の間に、読み取り（インデックスの印と HEAD）しかない。
 
 **変更:**
 
--   **一覧から求める:** `resolvePushTarget` を、その一覧を解析した項目と枝の名前から push 先を求める純粋な関数にする。
--   **`gitConfig` を消す:** ほかに呼び出し元がないので消す。
--   **`ConfigItem` が返すもの:** `internal/gitstate` の `ConfigItem` が、設定の名前の 3 つの部分と、値と値の有無を返すようにする。
+-   **一覧から求める:** 基準と比べた一覧の解析した項目を、同じ実行の `resolvePushTarget` に渡す。`resolvePushTarget` は、項目と枝の名前から push 先を求める関数にする。`gitConfig` は、ほかに呼び出し元がないので消す。
+-   **項目の渡し方:** 公開の `CheckState` の形は変えない。一覧を比べる内部の関数が、解析した項目も返すようにし、`compareState` と `Baseline` はそれを使う。
+-   **名前で項目を選ぶ場所:** 設定の名前で項目を選び、`git config --get` と同じく最後の値を返す関数は、`internal/gitstate` に置く。git の出力の読み方は `internal/gitstate` の責務で、`fixprguard` は宣言された結果だけを使うためである。`fixprguard` に残すのは、3 つの名前の優先の順序と、remote の名前の拒否（`internal/fixprguard/gitstate.go:508`）である。
 
 ```go
-// Key returns the section, the subsection, and the variable of the
-// setting as git listed them; git lowercases the section and the variable.
-func (i ConfigItem) Key() (section, subsection, variable string)
+// ConfigKey names one setting as git lists it. HasSubsection tells
+// remote.pushdefault (false) from remote..pushdefault (true, with an
+// empty Subsection).
+type ConfigKey struct {
+	Section       string // lower-case
+	Subsection    string // compared byte for byte
+	HasSubsection bool
+	Variable      string // lower-case
+}
 
-// Value returns the item's value, and false for an item git listed
-// without one (a bare key, read as true).
-func (i ConfigItem) Value() (value string, ok bool)
+// LastValue returns what git config --get would for key: the value of
+// the last item named key. found is false when no item has the name;
+// hasValue is false when the last such item was listed without a value.
+func LastValue(items []ConfigItem, key ConfigKey) (value []byte, hasValue, found bool)
 ```
 
-**`git config --get` と同じに読む規則（正しさの義務）:**
+-   **今と同じに読む規則（正しさの義務）:** 最後の値が値なしか空なら、今と同じく次の名前へ進む。節と変数の名前は、git が小文字で出すので、小文字のバイトで比べる。サブセクションは、枝の名前とバイトで比べ、サブセクションのない名前とある名前（空のサブセクションを含む）を区別する。一覧に載るのは、`--get` と同じ引数と環境で git が読む設定ファイル（include・includeIf の先を含む）の項目である。
+-   **本物の git と比べるテスト:** 次の場合に、`LastValue` と優先の順序の結果が、本物の `git config --get` の結果と同じことを確かめる。
+    -   同じ名前の項目が複数ある場合。
+    -   名前の大文字と小文字。
+    -   値のない項目と、空の値。
+    -   include と `includeIf "onbranch:"`。
+    -   空のサブセクション（`[remote ""] pushDefault = x`）。
+    -   古い書き方の `[branch.Foo]`（git は `branch.foo` として出す）。
+    -   `.` を含む枝の名前。
 
--   **最後の値:** 同じ名前の項目が複数あるときは、最後の項目を使う。最後の値が空か値なしなら、次の名前へ進む。
--   **名前の比べ方:** 節と変数の名前は、git が小文字で出すので、小文字のバイトで比べる。サブセクションは、枝の名前とバイトで比べる。`remote.pushDefault` は、サブセクションのない項目だけに当てる。
--   **読む範囲:** include・includeIf の項目も、一覧に出るとおりに読む（`--get` と同じ源を読む）。
+**出力の受け付ける形（AC-21）:** `config --list --show-origin -z` の項目の値を、新しく読む。
 
-これらは、本物の git の `git config --get` の結果と比べるテストで固定する。
+| 項目 | 定め |
+|---|---|
+| 受け付ける項目 | 今の `ParseConfigList` が受け付ける形（`internal/gitstate/configlist.go:63`）。値のある項目は、名前の後に LF と値が続き、NUL で終わる。値のない項目は、名前の後が NUL である |
+| 拒否する項目 | 今と同じ。形にない一覧は、今の `configListDigest` と同じく `ErrGitFailed`（`internal/fixprguard/configlist.go:26`） |
+| 大きさの上限 | 今の `configList` の起動の上限をそのまま使う |
+| 読む部分 | 3 つの名前（`branch.<b>.pushremote`・`remote.pushdefault`・`branch.<b>.remote`）の項目の値。値はバイトのまま読み、直さない。ほかの項目の値は読まない |
 
 **例外の文と、ほかの決定との関係:**
 
--   **例外の文:** `CLAUDE.md` の「Declare, don't infer」の `internal/gitstate` の例外は、今は「節 `branch` とサブセクションだけを読む」と書く。実装の PR で、上の 3 つの設定の名前と値を読むことを足す（AC-21 の 3 つめ）。
--   **読む一覧:** 読むのは、基準と比べ終えた一覧である。今の作りでは、比べた後の別の起動が、その間に書かれた設定を読みうる。変更の後は、比べた一覧と同じものから読むので、守りは強くなる。
+-   **例外の文:** `CLAUDE.md` の「Declare, don't infer」の `internal/gitstate` の例外は、今は「節 `branch` とサブセクションだけを読む」と書く。実装の PR で、`LastValue` が設定の名前の 3 つの部分と値を読むことを足す（AC-21 の 3 つめ）。`fixprguard` の例外の文は変えない。`fixprguard` は、`LastValue` の宣言された結果だけを使うためである。
+-   **注記の更新:** 値を読まないと書く今の注記（`internal/gitstate/configlist.go:30-33`、`internal/fixprguard/configlist.go:22-25`）も、同じ PR で直す。
+-   **読む一覧:** remote の名前は、基準と比べ終えた一覧から読む。比べた後に書かれた設定で remote の名前が変わりうる時間は短くなる。ただし、`ls-remote` と `push` の git は、今と同じく、その時点の設定から remote の URL などを読む。
 -   **`ls-remote`:** 呼ぶ場所と呼び方は変えない（決定 7 の、ネットワークのコマンド）。
 
 ### 3.3. 変えないもの
@@ -524,13 +760,13 @@ func (i ConfigItem) Value() (value string, ok bool)
 
 ### 3.4. 計測と確かめの一時スクリプト
 
-すべて `docs/tasks/0141_test_spawn_reduction/_checks/` に置く。要件書と `docs/dev/conventions/requirements_process.md` の「Temporary scripts (`_checks/`)」の 4 つの性質を満たし、大きさは変更に見合うものにする（ADR-0056）。
+一時スクリプトは、すべて `docs/tasks/0141_test_spawn_reduction/_checks/` に置く（3.4.5 は一時スクリプトではない）。要件書と `docs/dev/conventions/requirements_process.md` の「Temporary scripts (`_checks/`)」の必須の性質を満たし、大きさは変更に見合うものにする（ADR-0056）。
 
--   **4 つの性質:** 目的を見つける、誤って警告しない、読めないときは失敗で止まる、作業ツリーを汚さない。
+-   **必須の性質（4 つ）:** 目的のものを検出する、正常なときに検出しない、異常なときにフェイルクローズする、呼び出し元を汚さない。
 
 どのスクリプトも、このタスクの計測の機械で、人の手元の作業ツリーで走らせる。CI では走らせない。
 
-#### 3.4.1. 計測（`measure.sh`・`listtests.go`・`forkorigin.go`、H-01・H-02）
+#### 3.4.1. 計測の手順（`measure.sh`・`listtests.go`・`forkorigin.go`、H-01・H-02）
 
 すでにあるもの（この PR に入れた）:
 
@@ -545,6 +781,8 @@ func (i ConfigItem) Value() (value string, ok bool)
 -   **F-002 の計測:** 走らせる関数の一覧を受け取り、BASE と AFTER のそれぞれで、対象のファイルごとに 3 回ずつ測る。中央値と PR の割合を出す。
     -   **関数の一覧:** そのコミットの対象のファイルの最上位のテスト関数から、このタスクの外の PR が選定のコミットの後に足した関数を除いたものである（要件書 F-002）。
     -   **BASE と AFTER:** 作業ツリーで交互に取り出して測る。git の worktree は作らない。
+    -   **バイナリと一覧はコミットごと:** 今の `measure.sh` は、パッケージごとのバイナリがすでにあればビルドしない。BASE と AFTER を交互に取り出すと、もう一方のコミットのバイナリで測りうる。F-002 の計測では、バイナリと関数の一覧をコミットの ID ごとに分けて置き、取り出したコミットとバイナリのコミットが違えば止まる。
+    -   **合格の比べ:** 関数ごとの終わり方（`pass` か `skip`）が BASE と AFTER で違えば止まる。F-002 は合格した関数を測るので、AFTER で新しく skip した関数の値を、減った CPU として読まないためである。
 -   **AC-08 の起動の内訳:** `spawns` を同じ関数の一覧で走らせる。
 
 #### 3.4.2. 名前の集まりの比べ（AC-10）
@@ -555,10 +793,11 @@ BASE と AFTER の `go test -tags test -race -count=1 -json` の出力から、�
 -   **実行ごとの ID:** `-g` と 12 桁の 16 進数を、同じ記号に置き換える。
 -   **入力:** 名前の対応（関数とファイルの対応）と、削ったケースの一覧を、ファイルで受け取る。
 -   **比べ方:** BASE の最上位のテスト関数ごとに、集まりが同じであることを確かめる。`fail` の事象があれば失敗にする。
+-   **削るケース:** この設計は、ケースを削ることを予定していない（AC-11）。実装の際に削るときは、AC-11 と AC-12 の確かめを足す。
 
 #### 3.4.3. ツールのコミットのカバレッジ（AC-17、H-07）
 
-`make coverage-compare` は、削除だけの変更を比べる道具で、ほかの変更では止まる（ADR-0037、`internal/coveragecompare/classify.go:58`）。そこで、別の一時スクリプトを置く。
+`make coverage-compare` は、削除だけの変更を比べるツールで、ほかの変更では止まる（ADR-0037、`internal/coveragecompare/classify.go:58`）。そこで、別の一時スクリプトを置く。
 
 -   **走らせ方:** そのコミットの親とそのコミットで、モジュールのテスト全体を `-coverprofile` と `-coverpkg=./...` で走らせる。
 -   **関数の対応:** 関数の範囲を `go/ast` で求める。関数は、ファイルと、受け手を含む名前で対応させる。行の位置がずれても対応する。
@@ -568,17 +807,40 @@ BASE と AFTER の `go test -tags test -race -count=1 -json` の出力から、�
     -   新しい関数は、文が 1 つ以上実行される。
     -   変えていない製品の関数は、文のカバレッジが下がらない。製品のコードの範囲は、`make coverage-compare` と同じである。
 -   **割合で比べない理由:** 割合で比べると、実行された git の呼び出しを除いただけで割合が下がり、実行されない拒否の分岐を足すと割合が上がりうる。そのため、関数ごとの割合では比べない（H-07）。
--   **`coveragecompare` を広げない理由:** 比べ方が違ううえ、その道具の範囲を広げると、ADR-0037 の決定に触れる。
+-   **`coveragecompare` を広げない理由:** 比べ方が違ううえ、そのツールの範囲を広げると、ADR-0037 の決定に触れる。
+-   **時間に依るカバレッジ:** 時間に依って実行が変わる関数（例: `internal/cmdrunner` の `signalGroup`）で判定が落ちたときは、AC-12 と同じく、きれいな作業ツリーで 1 回だけ走らせ直し、すべての実行の結果を記録に書く。
 
 #### 3.4.4. ツールの振る舞いの差分（AC-17、H-08）
 
 -   **出力と終了コード:** 既存のテストが確かめる。ツールのコミットでは、テストの期待する出力と終了コードを変えない（AC-17 の 1 つめ）。
 -   **リポジトリ・ref・ファイルに残す結果と、ネットワークのコマンド:** 次の 2 つで確かめる。
     -   **差分を読む:** コミットの差分が、書き込みの経路（git の書き込みのコマンド、ファイルを書く Go のコード）とネットワークのコマンドの呼び出しを変えていないことを、差分を読んで確かめる。結果は実装計画に記録する。
-    -   **コマンドの並びを比べる:** コミットの親とそのコミットで、そのツールのパッケージのテスト（親にある最上位のテスト関数だけ）を、引数まで記録するラッパーの下で走らせる。読み取りの決まった一覧に入らないコマンドを、引数とともに比べる。読み取りの一覧は `rev-parse`・`cat-file`・`config --get`・`config --list`・`ls-files`・`ls-tree`・`diff`・`diff-tree`・`merge-base`・`rev-list`・`for-each-ref`・`show-ref`・`symbolic-ref`（読む形）・`check-attr`・`check-ref-format`・`status`・`grep`・`log` である。比べるのは、書き込みのコマンドとネットワークのコマンド（`ls-remote`・`fetch`・`push`・`gh`）である。
-        -   **比べ方:** 一時ディレクトリのパスとオブジェクトの ID を同じ記号に置き換え、並列のテストの順序に依らないように重複を数えた集まりとして比べる。違いがあれば失敗にする。
+    -   **コマンドの並びを比べる:** コミットの親とそのコミットで、そのツールを確かめるパッケージのテストを、引数まで記録するラッパーの下で走らせ、記録を比べる。
+        -   **走らせるテスト:** 親にある最上位のテスト関数だけを走らせる。パッケージは、`decide` では `internal/decide` と `internal/devscripts`、`fixprguard` では `internal/fixprguard` と `cmd/fixprguard`、`mergepr` では `internal/mergepr` と `cmd/mergepr` である。
+        -   **読み取りの一覧:** `rev-parse`・`cat-file`・`config --get`・`config --list`・`ls-files`・`ls-tree`・`diff`・`diff-tree`・`merge-base`・`rev-list`・`for-each-ref`・`show-ref`・`symbolic-ref`（読む形）・`check-attr`・`check-ref-format`・`status`・`grep`・`log`。
+        -   **比べるもの:** 読み取りの一覧に入らないコマンド、つまり書き込みのコマンドとネットワークのコマンド（`ls-remote`・`fetch`・`push`・`gh`）を、引数とともに比べる。
+        -   **まとまり:** 記録したコマンドを、作業のディレクトリ（一時ディレクトリの乱数の部分だけを記号に置き換えたもの）ごとのまとまりに分ける。1 つのリポジトリのコマンドは、ほとんどが 1 つのテストから順に走るためである。
+        -   **比べ方:** まとまりごとに、オブジェクトの ID を、比べるコマンド（書き込みとネットワークのコマンド）の中で初めて出た順に番号を振った記号に置き換える。こうすると、違う ID を push する変更を見分けられ、除いた読み取りで番号がずれることもない。まとまりごとに、重複を数えた集まりとして比べる。違いがあれば失敗にする。
+        -   **順序が決まらないまとまり:** 並列のテストが同じリポジトリで書き込むと、番号の振り方が実行ごとに変わりうる。そこで、コミットの親を 2 回走らせ、2 回で結果が違うまとまりは、ID をすべて 1 つの記号に置き換えて比べ、記録にそのまとまりを挙げる。誤って警告しないためである。
+        -   **`status` と `diff`:** インデックスの stat の情報を書き直すことがあるが、中身を変えないので読み取りとして扱う。
+-   **`gh`:** `fixprguard` と `cmd/fixprguard` のテストは、`gh` を起動せず、台本の実行の手段（`internal/cmdrunner` のテストの補助）で答える。`gh` の呼び出しは、台本が手順ごとに引数を確かめるので、既存のテストが確かめる。ラッパーでは見えない。
 
-この比べは、テストが通らせたフィクスチャの上での振る舞いだけを見る。確かめていない入力の振る舞いは、差分を読むことと、ミューテーション（AC-17）で補う。
+この比べには、見えないものがある。
+
+-   **見えない起動:** 絶対パスでの起動、`PATH` でラッパーより前に置いたテストのスタブの git、git が自分の exec-path から起動する補助。
+-   **確かめていない入力:** この比べは、テストが通らせたフィクスチャの上での振る舞いだけを見る。
+
+これらは、差分を読むことと、ミューテーション（AC-17）で補う。
+
+#### 3.4.5. `decide` のまとめた読み取りと今の読み取りの比べ（AC-17）
+
+これは一時スクリプトではなく、PR-2 の中の一時的なコミットである。
+
+`decide` は判定のツールで、マージの後、すべてのセッションがその版を使う。そこで、手で選んだケースだけでなく、`decide` のテスト全体の読み取りで、まとめた読み取りと今の読み取りの答えが同じことを確かめる。
+
+-   **作り:** PR-2（8 章）の中で、まとめた読み取りを入れたコミットの後に、比べのコミットを 1 つ置く。このコミットは、`internal/decide` のまとめた読み取りに、今のコマンドも走らせて答え（値と失敗の種類）を比べ、違えば止まる処理を一時的に足す。`decide` のテストは `internal/devscripts` から同じプロセスの中で呼ばれるので、比べはテストのコードではなく、ツールのコードに置く。
+-   **走らせる範囲:** `internal/decide` と `internal/devscripts` のテスト全体を、このコミットで 1 回走らせ、結果を実装計画に記録する。
+-   **後始末:** 次のコミットで、比べのコミットを戻す（revert）。戻したコミットの木は、まとめた読み取りを入れたコミットの木と同じになるので、そのコミットの AC-17 の確かめがそのまま当たる。戻したことは、2 つの木の ID が同じことで確かめる。比べのコードを残すと、テストの起動が増え、このタスクの目的に反するためである。
 
 ### 3.5. 変えるツールの関数の守り（AC-20）
 
@@ -599,12 +861,16 @@ BASE と AFTER の `go test -tags test -race -count=1 -json` の出力から、�
 | `verifyCommit` | `origin/main` を読み直さない | `TestReviewRecordsOriginMainFixedWhenRefMoves` と `high_review_test.go` の同じテスト |
 | `resolveShortCommit` | 知っている名前・知らない名前・12 桁の枝の名前・終了コード 128 を分ける | `high_review_test.go` の `TestHighReviewGitExit128IsContractFailure` |
 | `resolveShortCommit` | あいまいな短い名前 | なし（足す） |
+| `verifyCommit`（`adr-candidates`、`internal/decide/adr_candidates.go:110`） | `origin/main` がコミットを指さなければ止める | 実装計画で、`adr-candidates` のテストから挙げる。なければ足す |
 | `catFileBlob` | 部分クローンで遅延取得しない | `TestReviewRecordsPartialCloneNoFetch`、`TestHighReviewPartialCloneNoLazyFetch` |
 | `catFileBlob` | blob でないものは失敗にする | なし（足す） |
 | `resolve12` | 枝の名前でもある短い名前を拒む | `review_records_test.go:571` |
 | `resolve12` | あいまいな短い名前、ほかの種類のオブジェクトの中の 1 つのコミット | なし（足す） |
 | `isAncestor` | 終了コード 0・1・128 を分け、128 は契約の失敗 | `TestHighReviewGitExit128IsContractFailure`、`TestReviewRecordsGitExit128IsContractFailure` |
 | すべて | 環境と git の設定に左右されない | `TestDecideLauncherEnvAndCacheIsolation`、`review_records_test.go:787-797` の設定のシナリオ |
+| すべて | 取り消された context では `errGit` | 実装計画で挙げる。なければ足す |
+
+-   **呼び出し元の一覧:** 上の表は、選定のコミットの呼び出し元から作った。実装の時点の `origin/main` で、まとめた読み取りを呼ぶサブコマンドを洗い直し、守りのテストを実装計画に挙げる。
 
 #### 3.5.2. `mergepr`
 
@@ -617,8 +883,12 @@ BASE と AFTER の `go test -tags test -race -count=1 -json` の出力から、�
 | `blob` の使い手 | バイナリとシンボリックリンクを分類で止める | `TestMergemainConflictClassification` の「binary markdown」「symbolic link」 |
 | `blob` の使い手 | ツールのファイルの中身とモードを確かめる | `TestMergemainPushChecksProtocolValues` |
 | `blob` の使い手 | 復元で、merge が解いたプロトコルの衝突を確かめる | `TestMergemainRestoreSafeAndRefusesOtherChanges` |
+| `renamedPaths`・`changedOnBothSides` | 形にないレコードを `errUnexpectedGitOutput` で拒む | 実装計画で挙げる。なければ足す |
+| `merge` | 取り込むものがなければ止める | なし（足す） |
+| `merge`・`push` | 作業ツリーの根で走っていなければ止める（`checkTop`） | なし（足す） |
+| `push` | merge ドライバの設定を確かめる（`checkDriverConfig`） | なし（足す） |
 
-変えない守り（読み直し）: `push` の後の取り直しと `FETCH_HEAD` の確かめ（`internal/mergepr/mergemain_push.go:128-137`）、2 回目の `readPR` と `checkOnBranch`（同 `:85`・`:92`）、`push` の前と後の `ls-remote`、`merge` と `push` の `refCommit`、書き込みの後の `workTreeClean` と `mergeHead`、`merge` の `checkStartState`、`mergeTree` の比べ、`classifyConflicts` の `check-attr`。
+変えない守り（読み直し）: `push` の前に `main` を取り直す fetch と、`FETCH_HEAD` の確かめ（`internal/mergepr/mergemain_push.go:128-137`）、2 回目の `readPR` と `checkOnBranch`（同 `:85`・`:92`）、`push` の前と後の `ls-remote`、`merge` と `push` の `refCommit`、書き込みの後の `workTreeClean` と `mergeHead`、`merge` の `checkStartState`、`mergeTree` の比べ、`classifyConflicts` の `check-attr`。
 
 #### 3.5.3. `fixprguard`
 
@@ -627,6 +897,8 @@ BASE と AFTER の `go test -tags test -race -count=1 -json` の出力から、�
 | `resolvePushTarget` | 優先の順序（`pushRemote`・`pushDefault`・`branch.remote`・`origin`） | なし（足す。今のテストはどれも `origin` を使う） |
 | `resolvePushTarget` | `.`・`-` で始まる名前・LF や NUL を含む名前を拒む（`internal/fixprguard/gitstate.go:508`） | なし（足す） |
 | `resolvePushTarget` | 空の値を飛ばす | なし（足す） |
+| `resolvePushTarget` | 空のサブセクションの `remote..pushdefault` を `remote.pushDefault` と読まない | なし（足す） |
+| `resolvePushTarget` | 名前の項目がないときに次の名前へ進む | なし（足す） |
 | `resolvePushTarget` | 求めた先に `ls-remote` と `push` を向ける | `TestBaselineDetectsChange` の remote_moved、`TestPushRechecks`、`TestPushExplicitRefspec`、`TestPushFailure` |
 | `configList` と `CheckState`（読み取りを使い回す元） | 読めない一覧と失敗の分け方 | `TestConfigListUnreadable`、`TestConfigListFailure`、`TestConfigListFailureKinds` |
 | 同 | 設定が変わった後は `config --list` しか起動しない | `TestGitNotLaunchedAfterConfigChange` |
@@ -649,20 +921,21 @@ BASE と AFTER の `go test -tags test -race -count=1 -json` の出力から、�
 
 | ファイル | 種類 | 責務 |
 |---|---|---|
-| `internal/fastimporttest/`（新規、`test` のタグだけ） | テスト | `git fast-import` の流れを書く |
+| `internal/fastimporttest/`（新規、`test` のタグだけ） | テスト | `git fast-import` の流れを書く。流れで作ったコミットを、普通の git で作ったコミットと比べるテスト |
+| `internal/cmdrunner/`（関数を足す） | 共有 | 入力と出力を開いたままにする起動（`Start`・`Stream`）と、そのテスト（標準エラーを大量に書く子、取り消し） |
 | `internal/mergepr/test_helpers_git.go` | テスト | 流れを書く補助を `internal/fastimporttest` へ移す |
 | `internal/devscripts/gitfixture_helpers_test.go`・`review_records_test.go`・`high_review_decision_test.go` | テスト | 履歴を流れで作る。ref と HEAD を覚える |
 | `internal/devscripts/decide_launcher_test.go` | テスト | 温めたキャッシュを共有の準備にし、ケースに写す |
 | `internal/fixprroute/test_helpers.go`、`internal/fixprguard/test_helpers_git.go`、`cmd/fixprguard/test_helpers.go`、`internal/coveragecompare/test_helpers.go` | テスト | 履歴を流れで作る |
-| `internal/decide/git.go`・`review_records.go`・`high_review.go` | ツール | まとめた読み取りと、1 回の実行の中で覚える値 |
+| `internal/decide/git.go`・`review_records.go`・`high_review.go`・`adr_candidates.go` | ツール | まとめた読み取り（`objectBatch`）、batch の持ち主と閉じる時、1 回の実行の中で覚える値 |
 | `internal/decide/*_test.go` | テスト | まとめた読み取りの形と拒否のテスト、先に足す守りのテスト |
 | `internal/mergepr/mergemain.go`・`mergemain_push.go`・`mergemain_restore.go` | ツール | 3.2.2 の 3 つの手段 |
 | `internal/mergepr/mergemain_test.go` | テスト | 先に足す守りのテスト、集まりが同じことのテスト |
-| `internal/gitstate/configlist.go` | ツール | `ConfigItem` の名前と値 |
-| `internal/fixprguard/gitstate.go`・`configlist.go` | ツール | push 先を一覧から求める |
+| `internal/gitstate/configlist.go` | 共有 | `ConfigKey` と `LastValue`（設定の名前で項目を選び、最後の値を返す）。値を読まないと書く注記を直す |
+| `internal/fixprguard/gitstate.go`・`configlist.go` | ツール | 比べた一覧の項目を push 先の求めに渡す。優先の順序と remote の名前の拒否。`gitConfig` を消す |
 | `internal/fixprguard/*_test.go`、`internal/gitstate/*_test.go` | テスト | 先に足す守りのテスト、`git config --get` と同じに読むテスト |
 | `CLAUDE.md` | 規則 | `internal/decide` と `internal/gitstate` の「Declare, don't infer」の例外の文 |
-| `docs/dev/conventions/package_reference.md` | 文書 | `internal/fastimporttest` の行 |
+| `docs/dev/conventions/package_reference.md` | 文書 | `internal/fastimporttest` の行と、`internal/cmdrunner`・`internal/gitstate` の行の主な名前 |
 | `docs/tasks/0141_test_spawn_reduction/_checks/` | 一時スクリプト | 3.4 の計測と確かめ |
 | `docs/dev/adr/0014-deterministic-checks-in-go.md`、`docs/dev/conventions/dev_tools.md` | ADR と規約 | 契約の読み方（この PR で変えた） |
 
@@ -676,14 +949,17 @@ BASE と AFTER の `go test -tags test -race -count=1 -json` の出力から、�
 
 | 失敗 | 扱い |
 |---|---|
-| `decide` の batch のプロセスが起動できない、受け付ける形にない答えを返す、0 以外で終わる | `errGit` にし、今の git の失敗と同じく契約の失敗として扱う。判定を呼ぶ手順は、安全側の判定に進む（ADR-0014 の決定 1） |
-| `decide` の batch のプロセスへの問いが改行か NUL を含む | 送らずに `errGit` |
+| `decide` の batch のプロセスが起動できない、受け付ける形にない答えを返す、0 以外で終わる | `errGit` にし、今の git の失敗と同じく契約の失敗として扱う。判定を呼ぶ手順は、安全側の判定に進む（ADR-0014 の決定 1）。受け付ける形にない答えの後は、batch を壊れたとして扱い、以後の読み取りもすべて `errGit` にする |
+| `decide` の batch のプロセスへの問いが LF・CR・NUL を含む | 送らずに `errGit` |
+| `decide` の context が終わる | batch のプロセスのグループを止め、読み取りは `errGit` を返す |
+| `decide` の batch を閉じたときの失敗 | 評価がほかの失敗を返そうとしていればそれを返し、なければ `errGit`。どちらも標準出力に書く前に決まる（3.2.1） |
+| `decide` の batch のプロセスが標準エラーに書く | 上限つきで読み続けるので、プロセスは止まらない。失敗のときの理由に使う |
 | `fixprguard` の設定の一覧が形にない | 今の `configListDigest` と同じく `ErrGitFailed`（`internal/fixprguard/configlist.go:26`） |
 | `fixprguard` の push 先が拒む名前 | 今と同じく `ErrGitFailed`（`internal/fixprguard/gitstate.go:508`） |
-| `mergepr` の名前の変わったパスの集まりを、違うコミットの組で使う | 実行を止める（プログラムの誤りとして扱う） |
-| 共有の準備（温めたキャッシュ、流れで作る履歴）が作れない | `internal/snapshottest` が、それに依るケースを失敗させる。skip にしない |
+| `mergepr` の `diff-tree -M` のレコードが形にない（ほかの状態、空のパス） | `errUnexpectedGitOutput`（3.2.2） |
+| 共有の準備（温めたキャッシュ、流れで作る履歴）が作れない | `internal/snapshottest` が、それに依るケースを失敗させる。作る実行は skip しない（3.1.3） |
 | 温めたキャッシュの写しが起動スクリプトの権限の検査を通らない | ケースが失敗する（起動スクリプトの終了コード 3）。前提の検査で気づく |
-| 一時スクリプトが値を読めない | `FAIL` で止まり、値を出さない |
+| 一時スクリプトが値を読めない、バイナリのコミットが取り出したコミットと違う、関数の終わり方が BASE と AFTER で違う | `FAIL` か `STOP` で止まり、値を出さない |
 
 ## 5. セキュリティ考慮事項 (Security Considerations)
 
@@ -693,42 +969,45 @@ BASE と AFTER の `go test -tags test -race -count=1 -json` の出力から、�
     | 守り | どう保つか |
     |---|---|
     | `decide` の隔離 | batch のプロセスは、今の git と同じ引数と環境で起動する（3.2.1）。replace ref・graft・遅延取得の無視は、そのまま当たる。起動スクリプトとビルドキャッシュの隔離は変えない |
-    | ネットワークの操作 | `ls-remote`・`fetch`・`push`・`gh` の種類と呼び方は変えない（1.2 の決定 7、3.4.4）。`CLAUDE.md` の「Tool Execution Safety」が承認する範囲は変わらない |
-    | `fixprguard` の push 先 | 基準と比べ終えた一覧から読むので、比べた後に書かれた設定を読む窓がなくなる（3.2.3） |
+    | ネットワークの操作 | `ls-remote`・`fetch`・`push`・`gh` の種類・呼び方・回数・順序は変えない（1.2 の決定 7、3.4.4）。新しく足す読み取り（batch のプロセス）は、遅延取得をしない環境で走る。`CLAUDE.md` の「Tool Execution Safety」が承認する範囲は変わらない |
+    | `fixprguard` の push 先 | remote の名前を、基準と比べ終えた一覧から読むので、比べた後に書かれた設定で remote の名前が変わりうる時間は短くなる。remote の URL は、今と同じく `ls-remote` と `push` の時点の設定から読まれる（3.2.3） |
+    | `decide` の止まり方 | batch のプロセスは標準エラーを読み続け、context で止まる。今の `decide` と同じく、止まらずに待ち続けることはない（3.2.1） |
     | テストの隔離 | 温めたキャッシュの写しは、ケースの `TMPDIR` の中だけに置く。利用者のキャッシュの根には書かない |
 
 ## 6. 処理フロー (Processing Flow Details)
 
 ### 6.1. `decide` のまとめた読み取り
 
-`decide` の 1 回の実行の中の読み取りの流れを示す。矢印は呼び出しと答えを表す。
+`decide` の 1 回の実行の中の読み取りの流れを示す。実線の矢印は呼び出しを、点線の矢印は答えを表す。
 
 ```mermaid
 sequenceDiagram
-    participant R as "decide.Run"
-    participant C as "gitClient"
-    participant B as "objectBatch"
-    participant G as "git cat-file --batch"
+    participant E as batch を閉じる関数
+    participant C as gitClient
+    participant B as objectBatch
+    participant G as git cat-file --batch
 
-    R->>C: "読み取り（コミット・種類・blob・^{commit}）"
-    C->>B: "read(name)"
-    alt "最初の読み取り"
-        B->>G: "起動（今の git と同じ引数と環境）"
+    E->>C: 読み取り（コミット・種類・blob・^{commit}）
+    C->>B: read(query)
+    alt 最初の読み取り
+        B->>G: cmdrunner.Start で起動（今の git と同じ引数と環境）
     end
-    B->>G: "name LF"
-    G-->>B: "答えの 1 行目と中身"
-    alt "受け付ける形"
-        B-->>C: "batchResult"
-    else "受け付ける形にない"
-        B-->>C: "errGit"
+    B->>G: query LF
+    G-->>B: 答えの 1 行目と中身
+    alt 受け付ける形
+        B-->>C: batchResult
+    else 受け付ける形にない
+        B-->>C: errGit（以後の読み取りも errGit）
     end
-    C-->>R: "今と同じ値か errGit"
-    R->>B: "close（入力を閉じて終わりを待つ）"
+    C-->>E: 今と同じ値か errGit
+    E->>B: close（入力を閉じて終わりを待つ）
+    B-->>E: 失敗がなければ nil、あれば errGit
+    Note over E: 結果を返した後に、呼ぶ側が標準出力に書く
 ```
 
 ### 6.2. 実装の PR ごとの確かめ
 
-1 つの実装の PR で、計測と確かめをする流れを示す。矢印 A → B は「A の後に B をする」ことを表す。
+1 つの実装の PR で、計測と確かめをする流れを示す。矢印 A → B は「A の後に B をする」ことを表す。守りのテストを足すコミットもテストだけのコミットなので、`coverage-compare` で確かめる。
 
 ```mermaid
 flowchart TD
@@ -745,6 +1024,7 @@ flowchart TD
     REC[("実装計画の検証の節")]
 
     T --> TC
+    G --> TC
     G --> K
     K --> KC
     TC --> N
@@ -767,10 +1047,11 @@ flowchart TD
 
 ### 7.1. 単体テスト
 
--   **`decide` のまとめた読み取り:** 受け付ける形の答えと、拒否する答え（3.2.1 の表のそれぞれ）を返す偽の答えで確かめる。本物の git で、まとめる前と後の答えが同じであることを確かめる（正しさの義務）。
+-   **`decide` のまとめた読み取り:** 受け付ける形の答えと、拒否する答え（3.2.1 の表のそれぞれ）を返す偽の答えで確かめる。拒否の後の読み取りも `errGit` であること、閉じたときの失敗の順位を確かめる。本物の git で、まとめる前と後の答えが同じであることを確かめる（正しさの義務、3.4.5）。
+-   **`internal/cmdrunner` の `Start`:** 標準エラーに大量に書く子でも止まらないこと、context を終えると読み取りが返りプロセスのグループが止まること、0 以外の終わりが `*ExitError` になることを確かめる。
 -   **`mergepr`:** 両側で変わったパスの集まりが、`--no-renames` の集まりと同じであることを確かめる。名前の変更・中身の変更・削除・種類の変更のケースを使う。
--   **`fixprguard`:** push 先の求め方を、本物の git の `git config --get` の結果と比べる。最後の値、名前の大文字と小文字、値のない項目、include を確かめる。
--   **`internal/fastimporttest`:** 流れの書き出しは、使う側のテスト（フィクスチャを作るケース）が通ることで確かめる。単独のテストは置かない（`CLAUDE.md` の「Check for duplication before adding a table test for a helper」）。
+-   **`fixprguard` と `internal/gitstate`:** `LastValue` と優先の順序の結果を、本物の git の `git config --get` の結果と比べる。場合は 3.2.3 の一覧である。
+-   **`internal/fastimporttest`:** 流れで作ったコミットを、普通の git で作ったコミットと比べるテストを 1 つ置く（3.1.1）。
 
 ### 7.2. 結合テスト
 
@@ -793,29 +1074,30 @@ flowchart TD
 | AC-08 | 2.2、3.4.1 | `measure.sh spawns` の出力 |
 | AC-09 | 8 章 | CI の実行のジョブの時間を記録する |
 | AC-10 | 3.4.2 | 名前の集まりの比べのスクリプト |
-| AC-11・AC-12 | 3.1、6.2 | `make coverage-compare`、ミューテーションの記録 |
+| AC-11・AC-12 | 3.4.2、6.2 | ケースの削除は予定しない。テストだけのコミット（守りのテストを足すコミットを含む）は `make coverage-compare` とミューテーションで確かめる |
 | AC-13 | 3.1、付録 C | 準備を変えたコミットで前提を崩し、ケースが失敗することを見る |
-| AC-14 | 3.1 | bash ごとのサブテストを持つ対象のテスト（`decide_launcher_test.go` の `TestDecideLauncherBash32`、`cross_check_state_docs_test.go`）は、bash ごとの実行を残す。PR の差分を読む |
+| AC-14 | 3.1.3 | bash ごとのサブテストを持つ対象のテスト（`decide_launcher_test.go` の `TestDecideLauncherBash32`、`cross_check_state_docs_test.go`）は、bash ごとの実行を残す。`TestDecideLauncherBash32` の bash 3.2 のサブテストは空のキャッシュのまま残す。PR の差分を読む |
 | AC-15 | 3.1 | 設定のシナリオ（`review_records_test.go:887`）は、設定を入れたリポジトリでツールを走らせる今の作りを残す。PR の差分を読む |
 | AC-16 | 3.3 | PR の差分を読む |
-| AC-17 | 3.2、3.4.3、3.4.4 | カバレッジ、振る舞いの差分、ミューテーション、義務のテスト |
+| AC-17 | 3.2、3.4.3、3.4.4、3.4.5 | カバレッジ、振る舞いの差分、`decide` の今の読み取りとの比べ、ミューテーション、義務のテスト |
 | AC-18 | 1.2 の決定 6 | 契約を変えないので当たらない |
 | AC-19 | 3.3 | `decide` の契約のテストの差分が空であることを、PR の差分で読む |
 | AC-20 | 3.5 | 守りのテストを取り除いて失敗を見る |
-| AC-21 | 3.2.1、3.2.3 | 受け付ける形にない出力を与えるテスト、例外の文の差分 |
+| AC-21 | 3.2.1、3.2.2、3.2.3 | 受け付ける形にない出力を与えるテスト、例外の文の差分 |
 | AC-22 | 8 章 | 最後の実装の PR で `make test` と `make lint` |
 
 ## 8. 実装の優先順位 (Implementation Priorities)
 
 実装の PR は、次の 3 つに分けることを提案する。境目は実装計画で決める。
 
-1.  **PR-1 テストの側（3.1）:** 減る量が最も大きく（約 109 コア秒）、ツールを変えない。`internal/fastimporttest`、温めたキャッシュ、各パッケージのフィクスチャを変える。
-2.  **PR-2 `decide`（3.2.1）:** 判定のツールで、信頼の境界にある。単独の PR にして、守りのテストを足すコミット、ツールのコミット、例外の文の順に入れる。契約を変えないので、ツールを先に `main` に入れる順序の制約（ADR-0014 の決定 1）は当たらない。
+1.  **PR-1 テストの側（3.1）:** 減る量が最も大きく（約 102 コア秒）、ツールを変えない。`internal/fastimporttest`、温めたキャッシュ、各パッケージのフィクスチャを変える。
+2.  **PR-2 `decide`（3.2.1）:** 判定のツールで、信頼の境界にある。単独の PR にして、守りのテストを足すコミット、`internal/cmdrunner` の `Start`、ツールのコミット、比べのコミット（3.4.5）とそれを戻すコミット、例外の文の順に入れる。契約を変えないので、ツールを先に `main` に入れる順序の制約（ADR-0014 の決定 1）は当たらない。
 3.  **PR-3 `fixprguard` と `mergepr`（3.2.2・3.2.3）:** 守りのテストを先に足す。`internal/gitstate` の例外の文も同じ PR で直す。契約を変えないので、プロトコル番号は上げない。利用者がツールを入れ直す必要もない（入れ直しても振る舞いは同じである）。
 
 **PR ごとの記録:** 実装計画の検証の節に、次のものを記録する。
 
 -   **計測:** PR ごとの割合（AC-06）、起動の内訳（AC-08）、CI のジョブの時間（AC-09）。
+-   **見込みの直し:** 2.3 の「確かめる時点」の計算と、諮るかどうかの判断。
 -   **全体の CPU 時間（H-05）:** 最後の PR では、BASE と AFTER の全体の CPU 時間も 1 回ずつ測る。目標にはしない。
 
 ## 9. 将来の拡張性 (Future Extensibility)
@@ -825,18 +1107,18 @@ flowchart TD
 -   **Linux の CI:** CI の時間は記録だけにする（AC-09）。Linux では fork の費用が違うので、効果は別に読む。
 -   **起動の費用を下げる手段:** 起動を代わりに行う小さなプロセスを置き、起動 1 回あたりの sys を下げる手段は、起動の数を減らさないので採らない（1.1）。
 
-## 付録 A: 設計への申し送りへの対応
+## 付録 A: 設計への申し送りと対応
 
 | 項目 | 対応 |
 |---|---|
-| H-01 測り方 | 1.2 の決定 1、2.1。リンクの費用を除くために先にビルドする。パッケージの準備は別に測った（合計 0.22 コア秒）。待たれない子孫はなかった（2.2）。すべての計測で、同じコマンド・フラグ・`GOMAXPROCS` を使う（3.4.1） |
+| H-01 測り方 | 1.2 の決定 1、2.1。リンクの費用を除くために先にビルドする。パッケージの準備は別に測った（合計 0.22 コア秒）。待たれない子孫は、ツールの起動からは始まらない（2.2）。テストのフィクスチャの git からのものは、数えられない起動の限界として残した。すべての計測で、同じコマンド・フラグ・`GOMAXPROCS` を使う（3.4.1） |
 | H-02 起動の内訳の数え方 | 1.2 の決定 2、2.2。ラッパーとトレース。数えられない起動の限界を 2.2 に記した |
 | H-03 ツールの側の削減の比べ方 | 2.4。ツールごとに内訳と見込みと危険を並べ、人が決めた（1.2 の決定 5・6・8・10） |
 | H-04 共有の準備の隔離と失敗 | 3.1.4。`internal/snapshottest` を使い、失敗はケースに伝える |
 | H-05 sys の膨らみ | 2.1 に、全体と単独の合計の差（215.10 コア秒）を記した。最後の PR で全体の CPU 時間を測って記録する（8 章） |
 | H-06 着手の時点のテストの形 | 2.2 と 3.1.3。`decide_launcher_test.go` が対象に入ったので、キャッシュの隔離を確かめるケースを空のキャッシュのまま残し、ほかのケースだけ温めたキャッシュを写す |
-| H-07 ツールのコミットのカバレッジ | 3.4.3。関数ごとの実行されない文の数で比べる |
-| H-08 ツールの振る舞いの差分 | 3.4.4。差分を読むことと、書き込みとネットワークのコマンドの並びの比べ |
+| H-07 ツールのコミットのカバレッジ | 3.4.3。関数ごとの実行されない文の数で比べる。時間に依るカバレッジは、1 回だけ走らせ直して記録する |
+| H-08 ツールの振る舞いの差分 | 3.4.4・3.4.5。差分を読むことと、書き込みとネットワークのコマンドの並びの比べ（オブジェクトの ID は出た順の記号で区別する）。`gh` は台本の実行の手段が確かめる。`decide` は、テスト全体の読み取りで今の読み取りと答えを比べる |
 
 ## 付録 B: 選んだファイルの最上位のテスト関数（AC-03）
 
@@ -1000,7 +1282,7 @@ flowchart TD
 
 **数えなかったもの:**
 
--   **準備の失敗の扱い:** `t.Fatal(err)` のような準備の失敗、道具が `PATH` にないときの扱い（`internal/devguard/deadcode_test.go:691` の `t.Skip` を含む）。
+-   **準備の失敗の扱い:** `t.Fatal(err)` のような準備の失敗、ツールが `PATH` にないときの扱い（`internal/devguard/deadcode_test.go:691` の `t.Skip` を含む）。
 -   **表の整合の検査:** ケースの名前の重複などである。
 -   **`internal/snapshottest` の共有の状態の整合の検査。**
 -   **結果の確かめ:** スタブが走ったかどうかのように、期待する結果の表に入っているものは、結果の確かめとして扱った。
