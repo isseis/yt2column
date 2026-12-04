@@ -111,18 +111,20 @@ Look up `Model` and `Verification pattern` in `.claude/commands/_context.md`
 - **Timeout and retry:** pair the launch with a 30-minute (1,800-second)
   timer (`timer-wait`). Cancel the timer via `TaskStop` on every exit path.
   Retry at most once on a transient error or usage limit; never retry on model
-  mismatch, timeout, or state-check difference.
+  mismatch, timeout, state-check difference, or failed state-check call.
 - **Parallel workers (high-model review):** launch both discovery workers in
   parallel; if either fails model verification or triggers a state-check
-  difference, stop all active workers with `TaskStop`, cancel the timer, run
+  difference or a failed state-check call, stop all active workers with `TaskStop`, cancel the timer, run
   the exit state check, and stop Fail-Closed.
 - **Failure contract (never substitute another model):**
   - High-model review: Fail-Closed stop (no PR, no push, no fix commits).
   - Cross-check partial review / post-merge check: Fail-Open `not run`
     (`unavailable`, `timeout`, `wrong-model`, or `unreadable`), except a
-    state-check difference which stops Fail-Closed.
+    state-check difference or a failed state-check call, which stops
+    Fail-Closed.
   - PR-review escalation: Fail-Safe `ask` on unavailability, mismatch, timeout,
-    or invalid JSON; Fail-Closed stop on state-check difference.
+    or invalid JSON; Fail-Closed stop on a state-check difference or a failed
+    state-check call.
 - **Cost recording:** record duration (seconds from notification `duration_ms`
   or wall-clock elapsed time) and total tokens (`subagent_tokens`, or `unknown`
   when absent).

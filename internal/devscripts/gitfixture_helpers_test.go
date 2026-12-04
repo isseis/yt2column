@@ -16,10 +16,10 @@ import (
 	"github.com/isseis/yt2column/internal/snapshottest"
 )
 
-// gitFixture is a fixture git repository a test runs a command document's
-// bash script on. home and tmp are the fixture's own empty HOME and TMPDIR
-// (tmp is checked empty after each script run), so nothing of the test's own
-// environment or configuration reaches git or the script.
+// gitFixture is a fixture git repository a test runs the decision tool or its
+// launcher on. home and tmp are the fixture's own empty HOME and TMPDIR, so
+// nothing of the test's own environment or configuration reaches git or the
+// tool.
 type gitFixture struct {
 	t               *testing.T
 	repo, home, tmp string

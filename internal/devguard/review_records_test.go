@@ -108,14 +108,24 @@ func TestDecideToolCallForm(t *testing.T) {
 		t.Errorf("decide-tool.md's The call has no code block lines %q, %q, %q in this order", decideRef, decideShow, decideRunForm)
 	}
 
-	// The pinned form stays in The state check call, and that section's call
-	// before the launch resolves refs/remotes/origin/main on the line before
-	// the write-out.
-	stateBlockLines, _ := doctestutil.CodeTexts(headingSection("## The state check call")(t, doc))
-	if i := slices.Index(stateBlockLines, decideShow); i < 1 || i+1 >= len(stateBlockLines) ||
-		stateBlockLines[i-1] != decideRef || stateBlockLines[i+1] != stateRun {
-		t.Errorf("decide-tool.md's The state check call has no code block lines %q, %q, %q in this order", decideRef, decideShow, stateRun)
+	// The state check call has exactly two code blocks: the first call, which
+	// resolves refs/remotes/origin/main on the line before the write-out, and
+	// the later calls, which write the launcher out from the pinned commit and
+	// run it and do nothing else. Comparing whole blocks keeps a later call
+	// from resolving the reference again, and keeps the lines of one call from
+	// being split across blocks with prose between them.
+	stateSection := headingSection("## The state check call")(t, doc)
+	wantBlocks := [][]string{{decideRef, decideShow, stateRun}, {statePinnedShow, statePinnedRun}}
+	gotBlocks := doctestutil.FencedBlocks(stateSection)
+	if len(gotBlocks) != len(wantBlocks) {
+		t.Errorf("decide-tool.md's The state check call has %d code blocks, want %d", len(gotBlocks), len(wantBlocks))
 	}
+	for i, block := range gotBlocks[:min(len(gotBlocks), len(wantBlocks))] {
+		if !block.Closed || !slices.Equal(block.Lines, wantBlocks[i]) {
+			t.Errorf("decide-tool.md's The state check call has code block %d %q (closed %t), want %q", i+1, block.Lines, block.Closed, wantBlocks[i])
+		}
+	}
+	stateBlockLines, _ := doctestutil.CodeTexts(stateSection)
 	for _, form := range []string{stateRun, statePinnedShow, statePinnedRun} {
 		equal := func(l string) bool { return l == form }
 		inSection, all := countFunc(stateBlockLines, equal), countFunc(allBlockLines, equal)

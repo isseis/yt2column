@@ -175,8 +175,13 @@ from what the harness returns for the command (step 1) or the task (step
 the document reads standard output: the state check's success writes
 nothing to standard error, so a merged output of another form fails as an
 output of another form does, and its first line stands for the first line
-of standard error in the report. When it returns no output, the result
-cannot be read: treat it as the failure the document names.
+of standard error in the report. When it returns no output for a line
+whose standard output the document reads (the state check call's first
+and third lines), the result cannot be read: treat it as the failure the
+document names. A line whose standard output goes to a file (the second
+line, which writes the launcher to a file) returns none on success: there read only
+the exit status, and treat any output it returns on exit `0` as a failure.
+The harness's own note that a command printed nothing is not output.
 
 ### Prohibited Commands
 
@@ -330,8 +335,8 @@ Execute every `pinned-worker` invocation in this exact sequence:
    main conversation.
 5. **Pre-launch worktree state check:** run the worktree state check with
    the state check call of `_lib/decide-tool.md` (its mode decided as rule 5
-   of section 4 says) and keep the pinned commit and all baseline hashes in
-   this session's context (never only in a scratchpad file). If the call
+   of section 4 says) and keep the pinned commit, all baseline hashes, and
+   the modes the first call kept in this session's context (never only in a scratchpad file). If the call
    fails, or the baseline cannot be taken or is lost after compaction, stop
    Fail-Closed.
 6. **Launch worker and verify JSON `"model"`:** call
@@ -361,7 +366,7 @@ Execute every `pinned-worker` invocation in this exact sequence:
    - On a transient `add` or execution error or usage limit: bring active
      workers to 0 (finish or kill any sibling parallel worker), run step 8's
      unauthorized-helper check and exit state check (stop Fail-Closed on any
-     unauthorized helper or state difference), and retry at most ONCE. Keep an
+     unauthorized helper, state difference, or failed state-check call), and retry at most ONCE. Keep an
      already-running 30-minute timer active across the single retry (so total
      supervision stays bounded by 30 minutes and no duplicate timer is created;
      if `add` failed before the timer started, start the timer once the retry's
@@ -369,7 +374,7 @@ Execute every `pinned-worker` invocation in this exact sequence:
      the timer) and fail without substituting another model (high-model review
      → Fail-Closed stop; cross-check / post-merge check → `not run` with reason
      `unavailable`; escalation → `ask`). Never retry on model mismatch,
-     timeout, or state-check difference.
+     timeout, state-check difference, or failed state-check call.
 7. **Supervise timeout and collect output (first-turn safe, no TOCTOU):**
    - Start a 30-minute timer via `timer-wait`
      (`schedule(DurationSeconds: 1800, TimerCondition: "never", Prompt: ...)`)
@@ -398,8 +403,8 @@ Execute every `pinned-worker` invocation in this exact sequence:
 8. **Mandatory cleanup, unauthorized-helper check, and exit state check (on
    EVERY exit: completion, mismatch, error, timeout, or caller stop):**
    - Call `swarm(action: "kill", name: ...)` for every worker launched in this
-     run. For parallel high-model discovery workers, a model mismatch or
-     state-check difference on either worker kills BOTH immediately without
+     run. For parallel high-model discovery workers, a model mismatch,
+     state-check difference, or failed state-check call on either worker kills BOTH immediately without
      retrying.
    - Cancel every active timer with `manage_task(Action: "kill", TaskId: ...)`
      (except when pausing to perform the single retry of step 6 with the same

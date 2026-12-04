@@ -609,8 +609,8 @@ cross-check partial review over the whole PR.
        `Location: <location>`,
        `Criterion: resolution|main-reference|exclusion-error`,
        `Problem: <what is wrong and the scenario>`).
-   - On a state-check difference, use no result, commit nothing, push
-     nothing, and stop with the differing part names and the stop report of
+   - On a state-check difference or a failed state-check call, use no
+     result, commit nothing, push nothing, and stop with the differing part names and the stop report of
      Entry 4's final stage.
 3. **Check the output.** When step 2 returned output (did not already set a
    `not run` STATUS such as `timeout` or `unavailable`), treat the output as

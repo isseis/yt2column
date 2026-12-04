@@ -301,7 +301,7 @@ PR-3 が `main` に入った後に、シェル版のテストを消し、手順�
   - 対象: `.claude/commands/_lib/cross-check-review.md`
   - 「The state check」の bash のブロックと、ブロックを書き出して走らせる指示を消し、`decide-tool.md` の呼び出しと結果の読み方を指す形にする。パートの説明は、ツールの契約を指す形に短くする。比べるパートの組（出口で 11、commit の直前で 7。AC-35）と、失敗したときの止まり方（AC-33）は残す。
 - [x] **ステップ 4-5: ほかの手順の文書を直す**
-  - 対象: `.claude/commands/_lib/high-review.md`、`.claude/commands/_lib/pr-review-escalation.md`、`.claude/commands/_lib/harness-claude.md`、`.claude/commands/_lib/harness-antigravity.md`、`docs/dev/guides/review_system.md`、`docs/dev/conventions/package_reference.md`
+  - 対象: `.claude/commands/_lib/high-review.md`、`.claude/commands/_lib/pr-review-escalation.md`、`.claude/commands/runpr.md`、`.claude/commands/_lib/harness-claude.md`、`.claude/commands/_lib/harness-antigravity.md`、`docs/dev/guides/review_system.md`、`docs/dev/conventions/package_reference.md`、`docs/dev/conventions/dev_tools.md`
   - 設計書 3.5.3 の表のとおり直す。`pr-review-escalation.md` の基準 4 の関門の一覧に、`decide` の `worktree-state` と `internal/gitstate` を足す（設計書の決定 12）。`harness-antigravity.md` には、4-1 で記録した方法を書く。`package_reference.md` の `internal/devscripts` の行から、消したテストを外す。
   - 次の文書を読み、ブロックを前提にする語句（「block」「script text」「`bash <script>`」など）があれば直す: `.claude/commands/runplan.md`・`crosscheck.md`・`weakreview.md`・`_lib/local-cli-review.md`。
 - [x] **ステップ 4-6: 一時的なスクリプトを走らせ、差分を記録する**
@@ -882,7 +882,7 @@ index 912522cda17e03dfe88e5dccc5756837f50cb5b1..941e47650b22f52dece4900cfab4b67d
 
 2026-12-05 に、人が Antigravity CLI 1.5.24 のセッションで確かめた。
 
--   **時間の上限のかけ方:** `run_command` には、コマンドを止める時間の上限の引数がない。引数は `CommandLine`・`WaitMsBeforeAsync`（500〜10000 ミリ秒。過ぎるとバックグラウンドのタスクにするだけ）・`toolSummary`・`BypassSandbox`・`IsDaemon`・`NotificationTimeoutSeconds`（まだ走っているという通知を出すだけ）で、どれもコマンドを止めない。そのため、上限は `WaitMsBeforeAsync: 500` でバックグラウンドのタスクにし、そのタスクの ID を書いた `schedule(DurationSeconds: <上限の秒数>, TimerCondition: "never")` のタイマーで作る。`harness-antigravity.md` は、10 秒以内に終わる呼び出しがそのまま結果を返すように `WaitMsBeforeAsync: 10000` を使う（待つ時間は、いつバックグラウンドのタスクになるかだけを変える）。`run_command` の結果が標準出力と標準エラーを分けて返すかは、すぐ返る場合もバックグラウンドのタスクの場合も確かめていないので、`harness-antigravity.md` は、どちらの場合も、1 つにまとめて返された出力を標準出力として読む（状態チェックは成功のとき標準エラーに何も書かないので、まとめた出力でも、11 行の形でなければ失敗になる）。出力が返らないときは失敗として扱う。
+-   **時間の上限のかけ方:** `run_command` には、コマンドを止める時間の上限の引数がない。引数は `CommandLine`・`WaitMsBeforeAsync`（500〜10000 ミリ秒。過ぎるとバックグラウンドのタスクにするだけ）・`toolSummary`・`BypassSandbox`・`IsDaemon`・`NotificationTimeoutSeconds`（まだ走っているという通知を出すだけ）で、どれもコマンドを止めない。そのため、上限は `WaitMsBeforeAsync: 500` でバックグラウンドのタスクにし、そのタスクの ID を書いた `schedule(DurationSeconds: <上限の秒数>, TimerCondition: "never")` のタイマーで作る。`harness-antigravity.md` は、10 秒以内に終わる呼び出しがそのまま結果を返すように `WaitMsBeforeAsync: 10000` を使う（待つ時間は、いつバックグラウンドのタスクになるかだけを変える）。`run_command` の結果が標準出力と標準エラーを分けて返すかは、すぐ返る場合もバックグラウンドのタスクの場合も確かめていないので、`harness-antigravity.md` は、どちらの場合も、1 つにまとめて返された出力を標準出力として読む（状態チェックは成功のとき標準エラーに何も書かないので、まとめた出力でも、11 行の形でなければ失敗になる）。標準出力を読む行（1 行目と 3 行目）で出力が返らないときは失敗として扱う。標準出力をファイルに書く 2 行目は、成功のとき出力がないので、終了コードだけを読み、終了コード 0 で出力が返ったときを失敗とする。
 -   **上限を過ぎたコマンドの止め方:** タイマーが切れたときに、`manage_task` の `status` を読み（`RUNNING`）、`manage_task(Action: "kill")` で止める。止めた後の `status` は `CANCELED` だった。
 -   **確かめたコマンドと結果:** `bash -c 'sleep 901 & sleep 902; wait'` を、60 秒のタイマーで止めた。`BypassSandbox` が `false` と `true` のどちらでも、`run_command` はバックグラウンドのタスクの ID を返し、kill の後の `pgrep -fl 'sleep 90[12]'` は何も出さずに 1 で終わった（子プロセスを含めて残らなかった）。サンドボックスの中の `pgrep` はプロセスの一覧を読めずに 3 で終わったので、`BypassSandbox: true` で走らせた。
 
