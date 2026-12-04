@@ -169,10 +169,13 @@ for a limit on a command (the state check call of `_lib/decide-tool.md`,
    `bash -c 'sleep 901 & sleep 902; wait'`: no `sleep` was left).
 
 Whether the harness keeps a command's standard output apart from its
-standard error was not checked above, on either path. Take both only from
-what the harness returns for the command (step 1) or the task (step 3).
-When it gives no output, or does not keep the two apart where the document
-reads them apart (the state check reads standard output alone), the result
+standard error was not checked above, on either path. Take the output only
+from what the harness returns for the command (step 1) or the task (step
+3). When it returns one output for both streams, read that output where
+the document reads standard output: the state check's success writes
+nothing to standard error, so a merged output of another form fails as an
+output of another form does, and its first line stands for the first line
+of standard error in the report. When it returns no output, the result
 cannot be read: treat it as the failure the document names.
 
 ### Prohibited Commands
