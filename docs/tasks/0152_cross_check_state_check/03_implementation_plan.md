@@ -457,13 +457,13 @@ Diff record (AC-30):
 
 - Compared paths: `.claude/commands/_lib/cross-check-review.md`
 - Merge-base: `7aa3a436fc55c19f83cce9cfd5a31a5e263a6a58`
-- Compared commit: `a53db076e41ce66d96049834ae57bd9ed7b4cfc9`
+- Compared commit: `d7b7b4ef8e32e0f35f310d06ea208ab826cd79d5`
 
 Path diff:
 
 ````text
 diff --git a/.claude/commands/_lib/cross-check-review.md b/.claude/commands/_lib/cross-check-review.md
-index 09a0c4fe24be2c4d40d7a3046c5ebb61c767a0ab..9ecb5df69947e9c828df0a5d763aecfa1365518a 100644
+index 09a0c4fe24be2c4d40d7a3046c5ebb61c767a0ab..7b2a26b2e13b849b5e14fb5367a409f72060d68c 100644
 --- a/.claude/commands/_lib/cross-check-review.md
 +++ b/.claude/commands/_lib/cross-check-review.md
 @@ -250,8 +250,8 @@ neither the merge-base nor a commit of `origin/main..HEAD`.
@@ -477,6 +477,17 @@ index 09a0c4fe24be2c4d40d7a3046c5ebb61c767a0ab..9ecb5df69947e9c828df0a5d763aecfa
     inputs to the scratchpad before the launch (Antigravity), export them
     before this step, so the export does not change the state taken here.
  7. Launch the cross-check worker in the background with `pinned-worker`,
+@@ -609,8 +609,8 @@ cross-check partial review over the whole PR.
+        `Location: <location>`,
+        `Criterion: resolution|main-reference|exclusion-error`,
+        `Problem: <what is wrong and the scenario>`).
+-   - On a state-check difference, use no result, commit nothing, push
+-     nothing, and stop with the differing part names and the stop report of
++   - On a state-check difference or a failed state-check call, use no
++     result, commit nothing, push nothing, and stop with the differing part names and the stop report of
+      Entry 4's final stage.
+ 3. **Check the output.** When step 2 returned output (did not already set a
+    `not run` STATUS such as `timeout` or `unavailable`), treat the output as
 @@ -806,69 +806,42 @@ worktree; the state shared with other worktrees (other branches' refs,
  branches' `branch.<name>.*` settings) changes with other sessions' work and
  is not compared.
@@ -586,13 +597,13 @@ Diff record (AC-35):
 
 - Compared paths: `.claude/commands/_lib/cross-check-review.md`
 - Merge-base: `7aa3a436fc55c19f83cce9cfd5a31a5e263a6a58`
-- Compared commit: `a53db076e41ce66d96049834ae57bd9ed7b4cfc9`
+- Compared commit: `d7b7b4ef8e32e0f35f310d06ea208ab826cd79d5`
 
 Path diff:
 
 ````text
 diff --git a/.claude/commands/_lib/cross-check-review.md b/.claude/commands/_lib/cross-check-review.md
-index 09a0c4fe24be2c4d40d7a3046c5ebb61c767a0ab..9ecb5df69947e9c828df0a5d763aecfa1365518a 100644
+index 09a0c4fe24be2c4d40d7a3046c5ebb61c767a0ab..7b2a26b2e13b849b5e14fb5367a409f72060d68c 100644
 --- a/.claude/commands/_lib/cross-check-review.md
 +++ b/.claude/commands/_lib/cross-check-review.md
 @@ -250,8 +250,8 @@ neither the merge-base nor a commit of `origin/main..HEAD`.
@@ -606,6 +617,17 @@ index 09a0c4fe24be2c4d40d7a3046c5ebb61c767a0ab..9ecb5df69947e9c828df0a5d763aecfa
     inputs to the scratchpad before the launch (Antigravity), export them
     before this step, so the export does not change the state taken here.
  7. Launch the cross-check worker in the background with `pinned-worker`,
+@@ -609,8 +609,8 @@ cross-check partial review over the whole PR.
+        `Location: <location>`,
+        `Criterion: resolution|main-reference|exclusion-error`,
+        `Problem: <what is wrong and the scenario>`).
+-   - On a state-check difference, use no result, commit nothing, push
+-     nothing, and stop with the differing part names and the stop report of
++   - On a state-check difference or a failed state-check call, use no
++     result, commit nothing, push nothing, and stop with the differing part names and the stop report of
+      Entry 4's final stage.
+ 3. **Check the output.** When step 2 returned output (did not already set a
+    `not run` STATUS such as `timeout` or `unavailable`), treat the output as
 @@ -806,69 +806,42 @@ worktree; the state shared with other worktrees (other branches' refs,
  branches' `branch.<name>.*` settings) changes with other sessions' work and
  is not compared.
@@ -715,13 +737,13 @@ Diff record (AC-34):
 
 - Compared paths: `.claude/commands/_lib/harness-claude.md`, `.claude/commands/_lib/harness-antigravity.md`
 - Merge-base: `7aa3a436fc55c19f83cce9cfd5a31a5e263a6a58`
-- Compared commit: `b765121f288c52186a869909e4a9951ddec00941`
+- Compared commit: `d7b7b4ef8e32e0f35f310d06ea208ab826cd79d5`
 
 Path diff:
 
 ````text
 diff --git a/.claude/commands/_lib/harness-antigravity.md b/.claude/commands/_lib/harness-antigravity.md
-index 8b8f08ecb0c90b3c3e9430b93c45b0a58768ed03..2460ddcdb94da0e0cf5d956e42c2d9e247578083 100644
+index 8b8f08ecb0c90b3c3e9430b93c45b0a58768ed03..6b9671cd36beb5c51a702f2a4c3a6ce5785ec0c9 100644
 --- a/.claude/commands/_lib/harness-antigravity.md
 +++ b/.claude/commands/_lib/harness-antigravity.md
 @@ -98,9 +98,9 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
@@ -737,7 +759,7 @@ index 8b8f08ecb0c90b3c3e9430b93c45b0a58768ed03..2460ddcdb94da0e0cf5d956e42c2d9e2
     edits, builds, or tests onto an elevated command with `&&` or `;`.
     **`long-run` exception:** the added `; echo $? > "<dir>/status"` part of a
     `long-run` (section 11) is the only thing that may be joined with `;`,
-@@ -122,6 +122,62 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
+@@ -122,6 +122,67 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
     lets the kind be decided independently of the harness (rule 9 of
     `_lib/harness.md`, "The `long-run` contract").
 
@@ -794,13 +816,18 @@ index 8b8f08ecb0c90b3c3e9430b93c45b0a58768ed03..2460ddcdb94da0e0cf5d956e42c2d9e2
 +the document reads standard output: the state check's success writes
 +nothing to standard error, so a merged output of another form fails as an
 +output of another form does, and its first line stands for the first line
-+of standard error in the report. When it returns no output, the result
-+cannot be read: treat it as the failure the document names.
++of standard error in the report. When it returns no output for a line
++whose standard output the document reads (the state check call's first
++and third lines), the result cannot be read: treat it as the failure the
++document names. A line whose standard output goes to a file (the second
++line, which writes the launcher to a file) returns none on success: there read only
++the exit status, and treat any output it returns on exit `0` as a failure.
++The harness's own note that a command printed nothing is not output.
 +
  ### Prohibited Commands
 
  Because Antigravity has no repository-enforced mechanical `deny` file, the
-@@ -211,8 +267,8 @@ subagents via `swarm` (`workspace: "inherit"`), using the `Model` from
+@@ -211,8 +272,8 @@ subagents via `swarm` (`workspace: "inherit"`), using the `Model` from
    - **Fail-Closed exception:** follow section 8 step 8 — finish killing owned
      helpers and always run the exit state check before stopping; if an
      unauthorized helper worker was detected or the exit state check reports any
@@ -811,7 +838,7 @@ index 8b8f08ecb0c90b3c3e9430b93c45b0a58768ed03..2460ddcdb94da0e0cf5d956e42c2d9e2
 
  ## 8. pinned-worker
 
-@@ -272,10 +328,12 @@ Execute every `pinned-worker` invocation in this exact sequence:
+@@ -272,10 +333,12 @@ Execute every `pinned-worker` invocation in this exact sequence:
     as a single elevated command when running a post-merge check) so `.git/index`
     is untouched after the state check and huge diffs are never truncated in the
     main conversation.
@@ -821,14 +848,43 @@ index 8b8f08ecb0c90b3c3e9430b93c45b0a58768ed03..2460ddcdb94da0e0cf5d956e42c2d9e2
 -   compaction, stop Fail-Closed.
 +5. **Pre-launch worktree state check:** run the worktree state check with
 +   the state check call of `_lib/decide-tool.md` (its mode decided as rule 5
-+   of section 4 says) and keep the pinned commit and all baseline hashes in
-+   this session's context (never only in a scratchpad file). If the call
++   of section 4 says) and keep the pinned commit, all baseline hashes, and
++   the modes the first call kept in this session's context (never only in a scratchpad file). If the call
 +   fails, or the baseline cannot be taken or is lost after compaction, stop
 +   Fail-Closed.
  6. **Launch worker and verify JSON `"model"`:** call
     `swarm(action: "add", name: "<unique>", model: "<Model>", workspace: "inherit", brief: ...)`.
     The brief must:
-@@ -370,9 +428,9 @@ Execute every `pinned-worker` invocation in this exact sequence:
+@@ -303,7 +366,7 @@ Execute every `pinned-worker` invocation in this exact sequence:
+    - On a transient `add` or execution error or usage limit: bring active
+      workers to 0 (finish or kill any sibling parallel worker), run step 8's
+      unauthorized-helper check and exit state check (stop Fail-Closed on any
+-     unauthorized helper or state difference), and retry at most ONCE. Keep an
++     unauthorized helper, state difference, or failed state-check call), and retry at most ONCE. Keep an
+      already-running 30-minute timer active across the single retry (so total
+      supervision stays bounded by 30 minutes and no duplicate timer is created;
+      if `add` failed before the timer started, start the timer once the retry's
+@@ -311,7 +374,7 @@ Execute every `pinned-worker` invocation in this exact sequence:
+      the timer) and fail without substituting another model (high-model review
+      → Fail-Closed stop; cross-check / post-merge check → `not run` with reason
+      `unavailable`; escalation → `ask`). Never retry on model mismatch,
+-     timeout, or state-check difference.
++     timeout, state-check difference, or failed state-check call.
+ 7. **Supervise timeout and collect output (first-turn safe, no TOCTOU):**
+    - Start a 30-minute timer via `timer-wait`
+      (`schedule(DurationSeconds: 1800, TimerCondition: "never", Prompt: ...)`)
+@@ -340,8 +403,8 @@ Execute every `pinned-worker` invocation in this exact sequence:
+ 8. **Mandatory cleanup, unauthorized-helper check, and exit state check (on
+    EVERY exit: completion, mismatch, error, timeout, or caller stop):**
+    - Call `swarm(action: "kill", name: ...)` for every worker launched in this
+-     run. For parallel high-model discovery workers, a model mismatch or
+-     state-check difference on either worker kills BOTH immediately without
++     run. For parallel high-model discovery workers, a model mismatch,
++     state-check difference, or failed state-check call on either worker kills BOTH immediately without
+      retrying.
+    - Cancel every active timer with `manage_task(Action: "kill", TaskId: ...)`
+      (except when pausing to perform the single retry of step 6 with the same
+@@ -370,9 +433,9 @@ Execute every `pinned-worker` invocation in this exact sequence:
         running it).
     - Run the exit worktree state check (including when an unauthorized helper
       was detected). If any unauthorized helper was detected, or if any part
@@ -842,7 +898,7 @@ index 8b8f08ecb0c90b3c3e9430b93c45b0a58768ed03..2460ddcdb94da0e0cf5d956e42c2d9e2
  9. **Validate post framing and record cost:**
     - Across all board posts after `pre_launch_seq` (paginating `read_board`
 diff --git a/.claude/commands/_lib/harness-claude.md b/.claude/commands/_lib/harness-claude.md
-index 912522cda17e03dfe88e5dccc5756837f50cb5b1..941e47650b22f52dece4900cfab4b67d27e4f1be 100644
+index 912522cda17e03dfe88e5dccc5756837f50cb5b1..466b7f9ced6711ed5049f0814c268754b93e78fb 100644
 --- a/.claude/commands/_lib/harness-claude.md
 +++ b/.claude/commands/_lib/harness-claude.md
 @@ -45,6 +45,15 @@ Use `Bash`.
@@ -861,7 +917,7 @@ index 912522cda17e03dfe88e5dccc5756837f50cb5b1..941e47650b22f52dece4900cfab4b67d
 
  ## 5. web-lookup
 
-@@ -94,9 +103,11 @@ Look up `Model` and `Verification pattern` in `.claude/commands/_context.md`
+@@ -94,24 +103,28 @@ Look up `Model` and `Verification pattern` in `.claude/commands/_context.md`
  - **Worktree state check:** take the worktree state check before launch,
    compare all parts on every exit (completion, mismatch, error, timeout, or
    caller stop), and run the post-exit comparison before subsequent commits as
@@ -876,6 +932,27 @@ index 912522cda17e03dfe88e5dccc5756837f50cb5b1..941e47650b22f52dece4900cfab4b67d
  - **Timeout and retry:** pair the launch with a 30-minute (1,800-second)
    timer (`timer-wait`). Cancel the timer via `TaskStop` on every exit path.
    Retry at most once on a transient error or usage limit; never retry on model
+-  mismatch, timeout, or state-check difference.
++  mismatch, timeout, state-check difference, or failed state-check call.
+ - **Parallel workers (high-model review):** launch both discovery workers in
+   parallel; if either fails model verification or triggers a state-check
+-  difference, stop all active workers with `TaskStop`, cancel the timer, run
++  difference or a failed state-check call, stop all active workers with `TaskStop`, cancel the timer, run
+   the exit state check, and stop Fail-Closed.
+ - **Failure contract (never substitute another model):**
+   - High-model review: Fail-Closed stop (no PR, no push, no fix commits).
+   - Cross-check partial review / post-merge check: Fail-Open `not run`
+     (`unavailable`, `timeout`, `wrong-model`, or `unreadable`), except a
+-    state-check difference which stops Fail-Closed.
++    state-check difference or a failed state-check call, which stops
++    Fail-Closed.
+   - PR-review escalation: Fail-Safe `ask` on unavailability, mismatch, timeout,
+-    or invalid JSON; Fail-Closed stop on state-check difference.
++    or invalid JSON; Fail-Closed stop on a state-check difference or a failed
++    state-check call.
+ - **Cost recording:** record duration (seconds from notification `duration_ms`
+   or wall-clock elapsed time) and total tokens (`subagent_tokens`, or `unknown`
+   when absent).
 ````
 
 ### 7.3 Antigravity で確かめた結果（PR-4 で記入）
@@ -912,7 +989,11 @@ AC-30 の「どの手順の文書にも状態をとる bash のブロックは�
 - **Breakage record:** スクリプトの中身を `51a317d140b900219352f1c6a423f0e7a22c3f31` で確かめた（壊し方は作業ツリーにだけ加え、確かめた後に戻した）。レビューでスクリプトを直したので、前の記録（`a5d0d8bd` で確かめたもの）を置き換えた。
     -   **状態をとるブロックがあれば失敗すること:** `.claude/commands/_lib/cross-check-review.md` を merge-base（`7aa3a436fc55c19f83cce9cfd5a31a5e263a6a58`）の中身に戻すと、`.claude/commands/_lib/cross-check-review.md:816` を出して終了コード 1 で終わった。
     -   **ないときは成功すること（読めない入力では成功としない）:** `.claude/commands/japrose.md` の末尾に閉じない bash のコードブロックを足すと `unclosed code block` を出して、チルダの囲みのブロック（中で `shasum` を走らせるもの）を足すと `tilde fence` を出して、どちらも終了コード 2 で終わった。壊し方を戻すと、`no-state-block: PASS: no state block in 40 files` を出して終了コード 0 で終わった。
-- **Run record:** PR-4 を作る前に、`a53db076e41ce66d96049834ae57bd9ed7b4cfc9` で走らせた。`no-state-block: PASS: no state block in 40 files` を出して終了コード 0 で終わった（状態をとるブロックは、どの手順の文書にも残っていない）。
+- **Run record:** PR-4 を作る前に `a53db076e41ce66d96049834ae57bd9ed7b4cfc9` で走らせ、成功した。その後、Gemini のレビューの修正で手順の文書が変わったので、`d7b7b4ef8e32e0f35f310d06ea208ab826cd79d5` で走らせ直した。どちらも終了コード 0 で終わり、次を出した（状態をとるブロックは、どの手順の文書にも残っていない）。
+
+    ```text
+    no-state-block: PASS: no state block in 40 files
+    ```
 
 ---
 
