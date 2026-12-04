@@ -749,20 +749,22 @@ its security rules in `docs/dev/security.md` §8.
   Exception: the take-in subcommands of `mergepr` (`mergemain-begin`,
   `mergemain-merge`, `mergemain-restore`, and `mergemain-push`, in
   `internal/mergepr/mergemain.go`, `mergemain_restore.go`, and
-  `mergemain_push.go`) choose behavior by inspecting the content of git's
-  output, of gh's PR object, and of the files being merged. Scope: the path
+  `mergemain_push.go`) and the shared merge helper `internal/gitmerge` choose
+  behavior by inspecting the content of git's output, of gh's PR object, and of
+  the files being merged. Scope: the path
   names they test (whether a path ends in `.md`, is a file directly inside
   `internal/<name>/` that is not a `_test.go` file, is `README.md`,
   `README.en.md`, or `docs/dev/guides/development.md`, is under
   `extension/`, or is an ADR file name under `docs/dev/adr/`), and the
   ignored and untracked paths they compare with a commit's paths without
   letter case; the stage entries of a conflicted path (stage number, mode,
-  and object) as `git ls-files -u` and `git merge-tree` print them, and the
+  and object) as `git ls-files -u` and `git merge-tree` print them (parsed by
+  `internal/gitmerge`), and the
   entries `git ls-files -s`, `git ls-files -v`, `git ls-tree`, and
   `git diff-tree` print; the rename sources and destinations
-  `git diff-tree -M` reports; the `merge` attribute `git check-attr` reports
-  from the base head and main, and whether `info/attributes` or
-  `merge.default` is set; whether a blob holds a NUL byte in its first 8000
+  `git diff-tree -M` reports (`internal/gitmerge`); the `merge` attribute
+  `git check-attr` reports from the base head and main, and whether
+  `info/attributes` or `merge.default` is set (`internal/gitmerge`); whether a blob holds a NUL byte in its first 8000
   bytes, git's own test for a binary file; the protocol declaration lines of
   a Go file ("Protocol numbers" below), read to classify a conflict, to
   compare a merge commit or a merge in progress with the merge git computes,

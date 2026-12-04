@@ -139,16 +139,16 @@
 
 `mergepr` の merge の設定と拒む規則を新しいパッケージに移す（設計書 3.7.4、7.2）。
 
-- [ ] **ステップ 1-1: `internal/gitmerge` を作る**
+- [x] **ステップ 1-1: `internal/gitmerge` を作る**
   - 対象: `internal/gitmerge/`（新規）
   - `mergepr` から、merge の設定（`mergeConfig`・`renameConfig`、`mergemain.go:89`〜）、拒む規則（`checkMergeDrivers`・`checkDriverConfig`、`:955`・`:1002`）、それらが使う補助（`changedOnBothSides` `:1030`、`mergeAttributes` `:1078`、`renamedPaths` `:1112`、`splitNUL` `:823`）、`git merge-tree` の出力の読み方（`mergeTree`、`mergemain_restore.go:169`）を移す。それらは `Mergemain` に依らない関数として公開する。git の実行は、呼び出し元が渡す関数（`cmdrunner` の実行と、終了コードのエラーの扱い）で行う。止まる理由は `gitmerge` の型で返す。
   - 設定に `merge.renormalize=false` を足す（設計書 3.7.4）。
   - テスト: 拒む規則の各形。設定は値と字面の比較でなく効き目で確かめる。`merge.renormalize=true` と clean のフィルタ（呼ばれると印のファイルを書く）をリポジトリの設定に置き、`filter` の属性を `attr.tree` に渡す commit の `.gitattributes` に置いたリポジトリで、印が作られないこと（作業ツリーの `.gitattributes` は `attr.tree` があると読まれず、`info/attributes` は拒む規則に当たるので、どちらに置いても印は作られない）。`directoryRenames` も `git merge-tree` の結果で確かめる。`rerere` は `git merge-tree` に効かないので、作業ツリーで merge する `mergepr` の経路のテストで確かめる。テストの補助が要れば、パッケージの `test_helpers.go`（`//go:build test`）に置く。
-- [ ] **ステップ 1-2: `mergepr` を `internal/gitmerge` に替える**
-  - 対象: `internal/mergepr/mergemain.go`、`internal/mergepr/mergemain_restore.go`
+- [x] **ステップ 1-2: `mergepr` を `internal/gitmerge` に替える**
+  - 対象: `internal/mergepr/mergemain.go`、`internal/mergepr/mergemain_restore.go`、`internal/mergepr/mergemain_push.go`
   - 移した関数の `mergepr` の側の定義を消し、`checkMergeDrivers`・`checkDriverConfig`・`classifyConflicts`（`:864`）・`mergeTree` が `gitmerge` を呼ぶようにする。`splitNUL` などの公開した補助は、`mergepr` のすべての呼び出し元が `gitmerge` のものを呼び、`mergepr` に写しを残さない。`gitmerge` の止まる理由は、今と同じ止まる種類と戻す必要（`stopError`）に包む。
   - `mergepr` の今のテスト（`TestMergemainRefusesOtherMergeDrivers`、`mergemain_test.go:1090` など）は、`Mergemain` を通して止まる種類と戻す必要を確かめるので、変えずに残す。設計書 7.2 は `mergepr` のテストを `gitmerge` に移すとするが、`gitmerge` のテストは新しく書き、`mergepr` のテストは消さない（テストを消さないので、比較も要らない）。
-- [ ] **ステップ 1-3: 文書を合わせる**
+- [x] **ステップ 1-3: 文書を合わせる**
   - 対象: `docs/dev/conventions/package_reference.md`、`CLAUDE.md`
   - `package_reference.md` に `internal/gitmerge` の行を足す（`TestPackageReferenceListsPackages`）。`CLAUDE.md` の「Key Design Patterns」の `mergepr` の取り込みの例外の範囲に、`merge` 属性・`info/attributes`・`merge.default`・`git merge-tree` の出力を読む `internal/gitmerge` を足す（1.4 の決定 6）。
 
@@ -168,10 +168,10 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1331
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 2: 記録の行と、PR を開く前の判定
 
@@ -506,7 +506,7 @@ CLI の呼び出し元を 2 つにし、マージの前のクロスチェック�
 
 ## 6. 実装チェックリスト
 
-- [ ] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3）
+- [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3）
 - [ ] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4 / 2-5）
 - [ ] PR-3 マージ済み（対象ステップ: 3-1 / 3-2 / 3-3 / 3-4）
 - [ ] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3 / 4-4 / 4-5）
@@ -550,7 +550,7 @@ CLI の呼び出し元を 2 つにし、マージの前のクロスチェック�
 | AC-25 | `test` | `coverage` のテスト（理由が `no-target` 以外の `not run` の記録を数えない） | 3-2 |
 | AC-26 | `test` | `coverage` のテスト（記録の形、範囲の確かめ、SIDE ごとの役割、モデルのない `no-target` の行、`origin/main` の表が読めないときの `PARTIAL`） | 3-2 |
 | AC-27 | `test` | `coverage` と `merge-gate` のテスト（`Merge gate fixes:` の範囲を「見た」としない） | 3-2、4-4 |
-| AC-28 | `test` | `coverage` と `merge-gate` のテスト（問わない・問う・確かめられない merge commit、取り込む前の記録）と `internal/gitmerge` のテスト | 1-1、3-2、4-1、4-3、4-4 |
+| AC-28 | `test` | `coverage` と `merge-gate` のテスト（問わない・問う・確かめられない merge commit、取り込む前の記録）と `internal/gitmerge/gitmerge_test.go::TestCheckDriverConfig`・`TestCheckMergeDrivers`・`TestMergeConfigPreventsRenormalizeCleanFilter`・`TestMergeConfigDisablesDirectoryRenames`・`TestMergeConfigIgnoresExternalAttributes`・`TestRenameConfigOverridesLowRepoLimit`・`TestMergeTree`・`internal/mergepr/mergemain_test.go::TestMergemainMergeIgnoresRerere` | 1-1、3-2、4-1、4-3、4-4 |
 | AC-29 | `test` | `coverage` のテスト（CLI の `not run` の範囲が、クロスチェックの `run` の記録の範囲に入る） | 3-2 |
 | AC-30 | `diff`、`manual` | `_checks/section_diff.sh` の `escalation` と `recommendation` の検査（7.2）。出力と 2 つの commit ID をこの行に書く。`recommendation` は差分があれば失敗する。`escalation` は、差分が基準 4 の一覧への追加と、冒頭の COVERAGE の説明の文に限り、基準 1〜5 のほかの文が変わらないことを読む | 6-5、6-6、7-6 |
 | AC-31 | `manual` | `pr-review-escalation.md` の関門の一覧と ADR-0013 の信頼の境界の一覧を PR のレビューで読む | 6-6、7-5 |

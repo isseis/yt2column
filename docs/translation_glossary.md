@@ -37,6 +37,7 @@
 | 無効化した表示用の Markdown | neutralized display Markdown | 表示用の Markdown の対象の `@` を無効化した文字列。記事生成モジュールの結果の `markdown` に入り、ビューアが表示し、コピーする（`NeutralizedDisplay`） |
 | コピーする文章 | copied text | ビューアの「Markdown をコピーする」がクリップボードに書く文字列。無効化した表示用の Markdown と同じである |
 | コピー | copy | ファイルやディレクトリの内容を別の場所に複製すること、またはその複製物。「写す」「写し」とは書かない（例: `static/` をコピーした後に、`static/` のコピー） |
+| 必要・不要 | necessary / not needed | あることが求められる、または求められないこと。「必要（である）」「必要ない」「不要（である）」と書き、文に合わせて「必要な」「必要で」「必要になる」と活用する。「要る」「要らない」とは書かない（例: 照合に必要な値、入れる手順は不要である） |
 | 出典リンク | source link | 記事末尾に付与する元動画へのリンク |
 | 投稿先 | publisher | `Publisher` interface |
 | プロバイダ | provider | LLM の提供元（DeepSeek, Gemini, Claude など） |
@@ -111,7 +112,7 @@
 | 進め方の記録 | process record | 要件定義書の状態表の `Process` 行。値は `` `simple` `` か `` `full` ``。値と記録の状態は `requirements_process.md`「Document Status Format」の「Process record」に定める |
 | 対処 | remedy | 問題が起きたときに開発者が取る手順。見出しでは "What to Do When ..." とする |
 | 高圧縮ファイル爆弾 | decompression bomb | 展開すると膨大なサイズになり、メモリなどを使い切らせる圧縮データ、およびそれを使った攻撃。HTTP 応答の gzip も含む。旧称: 圧縮爆弾 |
-| フェーズ | phase | `/fixpr` を構成する処理の単位（Phase 1〜6 と、その間の Phase 3.5・4.5。取得・トリアージ・修正・範囲の確認・build と push・ローカルのレビュー・返信と解決・PR の説明の確認）。`/relayreview` では、プロンプトを作るプロンプトのフェーズ（prompt phase）と、結果のファイルを取り込む結果のフェーズ（take phase）の 2 つ（タスク 0154）。「段」とは書かない。パイプラインの「ステージ」（stage）とは区別する |
+| フェーズ | phase | `/fixpr` を構成する処理の単位（Phase 1〜6 と、その間の Phase 3.5・4.5。取得・トリアージ・修正・範囲の確認・build と push・ローカルのレビュー・返信と解決・PR の説明の確認）。`/relayreview` では、プロンプトを作るプロンプトのフェーズ（prompt phase）と、結果のファイルを取り込む結果のフェーズ（take phase）の 2 つ（タスク 0154）。staff の道具では、`staff-next` の 1 回の呼び出しが順に行う処理の単位（照合から結果の読み取りまでのフェーズ 1〜12）と、`staff-release` が順に行う処理の単位（タスク 0149 設計書 3.9・3.10）。「段」とは書かない。パイプラインの「ステージ」（stage）とは区別する |
 | 信頼する著者 | trusted author | リポジトリへの書き込み権限（write・maintain・admin）を持つ、Bot でないアカウントと、自動レビュアーの一覧のどれかの名前の Bot のアカウント |
 | 自動レビュアー | automated reviewer | PR にレビューのスレッドを投稿する Bot |
 | 自動レビュアーの一覧 | automated reviewer list | `.claude/commands/_context.md` の「Automated reviewer list」に定める、スレッドを信頼する自動レビュアーの名前（GraphQL の `author.login` の形）の一覧。`fixprguard` には `--reviewer` で 1 つずつ渡す |
