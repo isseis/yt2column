@@ -692,12 +692,17 @@ func TestWorktreeStateRejectsOutputShapes(t *testing.T) {
 		{"toplevel_relative", []string{"rev-parse", "--show-toplevel"}, "repo\n", "git failed: shape"},
 		{"git_paths_six_lines", []string{"rev-parse", "--git-dir"}, ".git\n.git\na\nb\nc\nd\n", "git failed: shape"},
 		{"git_dir_elsewhere", []string{"rev-parse", "--git-dir"}, "/elsewhere\n.git\n.git/info/exclude\n.git/info/attributes\n.git/info/sparse-checkout\n.git/info/grafts\n.git/shallow\n", "git failed: locate"},
+		{"git_path_elsewhere", []string{"rev-parse", "--git-dir"}, ".git\n.git\n/elsewhere/exclude\n.git/info/attributes\n.git/info/sparse-checkout\n.git/info/grafts\n.git/shallow\n", "git failed: locate"},
+		// The NUL alone fails the shape: without that check the line would
+		// fail later as locate.
+		{"git_paths_with_nul", []string{"rev-parse", "--git-dir"}, ".git\n.git\n.git/info/exclude\x00\n.git/info/attributes\n.git/info/sparse-checkout\n.git/info/grafts\n.git/shallow\n", "git failed: shape"},
 		{"symbolic_ref_not_a_ref", []string{"symbolic-ref", "-q", "HEAD"}, "main\n", "git failed in part config: shape"},
 		{"config_list_without_final_nul", []string{"config", "--list", "-z"}, "core.bare\nfalse", "git failed in part config: shape"},
 		{"hooks_path_empty", []string{"rev-parse", "--git-path", "hooks"}, "\n", "git failed in part hooks: shape"},
 		{"head_short_id", []string{"rev-parse", "--verify", "HEAD^{commit}"}, "abc\n", "git failed in part head: shape"},
 		{"flags_unknown_tag", []string{"ls-files", "-v", "-z"}, "Z a.txt\x00", "git failed in part flags: shape"},
 		{"flags_dotdot_path", []string{"ls-files", "-v", "-z"}, "S ../x\x00", "git failed in part flags: shape"},
+		{"flags_duplicate_path", []string{"ls-files", "-v", "-z"}, "S a.txt\x00S a.txt\x00", "git failed in part flags: shape"},
 		{"tracked_listing_duplicate", []string{"ls-files", "-z", "--deduplicate"}, "a.txt\x00a.txt\x00", "git failed in part status: shape"},
 		{"tracked_listing_absolute", []string{"ls-files", "-z", "--deduplicate"}, "/etc/passwd\x00", "git failed in part status: shape"},
 		{"ignored_listing_without_final_nul", []string{"ls-files", "-z", "--others"}, "a.go", "git failed in part watched: shape"},
@@ -814,9 +819,9 @@ func TestWorktreeStateNoDirectoryAfterGivingUp(t *testing.T) {
 }
 
 // TestWorktreeStateTopAndSubdirectory: a call from below the top, and a call
-// through a path with a symbolic link in it, give the same lines as a call
-// from the top; a linked worktree reached through the link passes the
-// location check too.
+// from the real path of a top reached through a symbolic link, give the same
+// lines as a call from the top; a linked worktree whose .git file names its
+// git directory through the link passes the location check too.
 func TestWorktreeStateTopAndSubdirectory(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -840,9 +845,34 @@ func TestWorktreeStateTopAndSubdirectory(t *testing.T) {
 	if got := f.stateIn(f.path("sub")); !maps.Equal(top, got) {
 		t.Errorf("from sub/: %v differ", changedParts(top, got))
 	}
+	if got := f.stateIn(filepath.Join(realDir, "repo")); !maps.Equal(top, got) {
+		t.Errorf("from the real path: %v differ", changedParts(top, got))
+	}
+	// git worktree add writes the real path into wt/.git; written through
+	// the link instead, the .git file and git name the directory in two
+	// spellings that agree only once links are resolved.
 	wt := filepath.Join(linked, "wt")
 	f.git("worktree", "add", "-q", "-b", "wt", wt)
+	viaGitDir := filepath.Join(f.dir, ".git", "worktrees", "wt")
+	if err := os.WriteFile(filepath.Join(wt, ".git"), []byte("gitdir: "+viaGitDir+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	f.stateIn(wt)
+}
+
+// TestWorktreeStateSparseIndex: on a sparse index that git expands to list
+// it, the advice it would print is silenced, so the call succeeds.
+func TestWorktreeStateSparseIndex(t *testing.T) {
+	t.Parallel()
+	f := newStateFixture(t)
+	f.write("other/c.txt", []byte("c\n"))
+	f.commit("other")
+	f.git("sparse-checkout", "init", "--cone", "--sparse-index")
+	f.git("sparse-checkout", "set", "sub")
+	if !strings.Contains(f.git("ls-files", "--sparse"), "other/\n") {
+		t.Fatal("the index holds no sparse directory, so nothing expands")
+	}
+	f.state()
 }
 
 // TestWorktreeStateUsesTheUsersConfiguration: the global configuration
@@ -991,9 +1021,16 @@ func TestWorktreeStateWritesNothing(t *testing.T) {
 			if split {
 				f.git("config", "core.splitIndex", "true")
 				f.git("update-index", "--split-index")
+				// The added entry stays in the split index's own file, and
+				// a git writing the index now would make a new shared
+				// file: only core.splitIndex=false keeps write-tree from it.
+				f.git("config", "splitIndex.maxPercentChange", "100")
 			}
 			f.write("sub/added.txt", []byte("x\n"))
 			f.git("add", "sub/added.txt")
+			if split {
+				f.git("config", "splitIndex.maxPercentChange", "5")
+			}
 			before := fileSnapshot(t, f.dir)
 			objects := countObjects(t, f.path(".git"))
 			first := f.state()
@@ -1084,6 +1121,35 @@ func TestWorktreeStateGitNamesBelowClaudeAndAgents(t *testing.T) {
 	})
 }
 
+// TestWorktreeStateGitNamesInTrackedDirectories: an entry named .git right
+// inside a directory that holds a tracked path, which neither git status nor
+// the ignored listing reports, changes watched alone.
+func TestWorktreeStateGitNamesInTrackedDirectories(t *testing.T) {
+	t.Parallel()
+	// outer/ holds no file of its own, only the tracked directory inner/.
+	deeper := func(c *stateCtx) {
+		c.write(c.workPath("outer/inner/c.txt"), "c\n")
+		c.git("add", "outer/inner/c.txt")
+		c.git("commit", "-q", "-m", "deeper")
+	}
+	runStateCases(t, []stateCase{
+		{name: "repository_made_in_a_tracked_directory", mutate: func(c *stateCtx) {
+			c.git("init", "-q", c.workPath("sub"))
+		}, want: []string{"watched"}},
+		{name: "git_file_in_a_tracked_directory", mutate: func(c *stateCtx) {
+			c.write(c.workPath("sub/.git"), "gitdir: nowhere\n")
+		}, want: []string{"watched"}},
+		{name: "git_file_content_in_a_tracked_directory", setup: func(c *stateCtx) {
+			c.write(c.workPath("sub/.git"), "gitdir: nowhere\n")
+		}, mutate: func(c *stateCtx) {
+			c.write(c.workPath("sub/.git"), "gitdir: elsewhere\n")
+		}, want: []string{"watched"}},
+		{name: "git_dir_in_a_directory_holding_only_a_directory", setup: deeper, mutate: func(c *stateCtx) {
+			c.write(c.workPath("outer/.git/HEAD"), "x\n")
+		}, want: []string{"watched"}},
+	})
+}
+
 // notListed fails the case when git lists path itself, since then the
 // listing, not the walk for .git names, would record it.
 func notListed(c *stateCtx, path string) {
@@ -1137,6 +1203,14 @@ func TestWorktreeStateNestedRepositories(t *testing.T) {
 		}},
 		{name: "claude_worktree_git_file_rewritten", setup: worktree, mutate: func(c *stateCtx) {
 			c.write(c.workPath(".claude/worktrees/wt/.git"), "gitdir: ../../../.git/worktrees/wt\n")
+		}, want: []string{"watched"}},
+		// The nested repository is .claude/worktrees itself, so its walk
+		// meets a directory below .claude/worktrees/ without a .git entry.
+		{name: "plain_directory_in_a_claude_worktrees_repository", setup: func(c *stateCtx) {
+			nested(".claude/worktrees")(c)
+			c.write(c.workPath(".claude/worktrees/plain/keep.txt"), "k\n")
+		}, mutate: func(c *stateCtx) {
+			c.write(c.workPath(".claude/worktrees/plain/CLAUDE.md"), "x\n")
 		}, want: []string{"watched"}},
 		{name: "claude_worktree_removed", setup: worktree, mutate: func(c *stateCtx) {
 			if err := os.RemoveAll(c.workPath(".claude/worktrees/wt")); err != nil {

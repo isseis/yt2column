@@ -49,8 +49,9 @@
 //     path, and the work tree's entry at the path (gitstate.WriteEntry).
 //   - watched: the ignored files of the watch list (gitstate.IsWatched),
 //     the watched entries inside a nested repository git lists as one
-//     ignored item, and every entry named .git below .claude/ and .agents/,
-//     each by path and gitstate.WriteEntry, in byte order of the paths;
+//     ignored item, every entry named .git below .claude/ and .agents/,
+//     and every entry named .git right inside a directory below the top
+//     that holds a path of git ls-files -z --deduplicate, each by path and gitstate.WriteEntry, in byte order of the paths;
 //     .claude/settings.local.json is left to settings. Below
 //     .claude/worktrees/ only a nested repository itself and the .git
 //     entries directly inside it are recorded, never its content.
@@ -351,7 +352,8 @@ func runWorktreeState(ctx context.Context, inv Invocation, args []string) (int, 
 }
 
 // runWorktreeStateWith runs the parts on their own goroutine and waits for
-// them until the deadline plus the grace: a read that cannot be cancelled
+// them until the deadline, or the caller's context, ends, and then for the
+// grace: a read that cannot be cancelled
 // (a link into a hung network file system) keeps its goroutine after the
 // wait ends, and the process ends soon after. Nothing reaches standard
 // output unless every part was measured.
@@ -372,20 +374,27 @@ func runWorktreeStateWith(ctx context.Context, inv Invocation, args []string, cf
 		lines, err := run.measure(ctx)
 		done <- result{lines, err}
 	}()
-	timer := time.NewTimer(cfg.deadline + cfg.grace)
-	defer timer.Stop()
 	var r result
 	select {
 	case r = <-done:
-	case <-timer.C:
-		// The parts never returned: remove what they made, keep them from
-		// making it again, and fail in the part they were measuring.
-		run.abandon()
-		if p := run.currentPart(); p == partNone {
-			// Before the parts, every failure has the git failed form.
-			r.err = gitFail(partNone, reasonTimeout)
-		} else {
-			r.err = readFail(p, reasonTimeout)
+	case <-ctx.Done():
+		// The deadline passed or the caller cancelled: the parts get the
+		// grace to return on their own.
+		timer := time.NewTimer(cfg.grace)
+		defer timer.Stop()
+		select {
+		case r = <-done:
+		case <-timer.C:
+			// The parts never returned: remove what they made, keep them
+			// from making it again, and fail in the part they were
+			// measuring.
+			run.abandon()
+			if p := run.currentPart(); p == partNone {
+				// Before the parts, every failure has the git failed form.
+				r.err = gitFail(partNone, reasonTimeout)
+			} else {
+				r.err = readFail(p, reasonTimeout)
+			}
 		}
 	}
 	if r.err != nil {
@@ -437,17 +446,21 @@ func (r *stateRun) start(ctx context.Context, p statePart) error {
 	return nil
 }
 
-// setTemp records the temporary directory, or removes it and reports false
-// when the waiting goroutine has given up.
-func (r *stateRun) setTemp(dir string) bool {
+// makeTemp makes and records the temporary directory in tmp under the lock
+// abandon takes, so no directory is made once the waiting goroutine has
+// given up, and one made before is always recorded for it to remove.
+func (r *stateRun) makeTemp(tmp string) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.abandoned {
-		_ = os.RemoveAll(dir)
-		return false
+		return "", readFail(partIndex, reasonTimeout)
+	}
+	dir, err := os.MkdirTemp(tmp, stateTempPattern)
+	if err != nil {
+		return "", readFail(partIndex, reasonTempDir)
 	}
 	r.tempDir = dir
-	return true
+	return dir, nil
 }
 
 // abandon removes the temporary directory and keeps a part still running
@@ -867,12 +880,9 @@ func (r *stateRun) index(ctx context.Context) (string, error) {
 	if !filepath.IsAbs(tmp) {
 		return "", readFail(partIndex, reasonTempDir)
 	}
-	dir, err := os.MkdirTemp(tmp, stateTempPattern)
+	dir, err := r.makeTemp(tmp)
 	if err != nil {
-		return "", readFail(partIndex, reasonTempDir)
-	}
-	if !r.setTemp(dir) {
-		return "", readFail(partIndex, reasonTimeout)
+		return "", err
 	}
 	hooksDir := filepath.Join(dir, "hooks")
 	if err := os.Mkdir(hooksDir, 0o700); err != nil {
@@ -1054,8 +1064,9 @@ func (r *stateRun) settings(context.Context) (string, error) {
 
 // watched records, in byte order of the paths, the union of: the ignored
 // files on the watch list; the watched entries inside each nested
-// repository git lists as one ignored item; and the entries named .git below
-// .claude/ and .agents/, which git never lists. .claude/settings.local.json
+// repository git lists as one ignored item; the entries named .git below
+// .claude/ and .agents/; and the entries named .git right inside a
+// directory that holds a tracked path. git lists none of the last two. .claude/settings.local.json
 // is settings' alone. A watched symbolic link to a directory fails: git
 // reports nothing inside it.
 func (r *stateRun) watched(ctx context.Context) (string, error) {
@@ -1088,6 +1099,9 @@ func (r *stateRun) watched(ctx context.Context) (string, error) {
 			return "", err
 		}
 	}
+	if err := r.addTrackedGitNames(ctx, add); err != nil {
+		return "", err
+	}
 	paths := make([]string, 0, len(set))
 	for p := range set {
 		paths = append(paths, p)
@@ -1105,6 +1119,59 @@ func (r *stateRun) watched(ctx context.Context) (string, error) {
 		}
 	}
 	return digestOf(h), nil
+}
+
+// addTrackedGitNames adds the entries named .git right inside each directory
+// that holds a tracked path, the top excepted: git lists neither such an
+// entry nor anything inside it, and a git run in that directory would take
+// it for the repository and read its configuration and hooks.
+func (r *stateRun) addTrackedGitNames(ctx context.Context, add func(string)) error {
+	out, err := r.gitTop(ctx, partWatched, "ls-files", "-z", "--deduplicate")
+	if err != nil {
+		return err
+	}
+	paths, ok := parsePathListing(out)
+	if !ok {
+		return gitFail(partWatched, reasonShape)
+	}
+	for _, d := range trackedDirs(paths) {
+		if ctx.Err() != nil {
+			return readFail(partWatched, reasonTimeout)
+		}
+		names, err := r.gitNamesIn(d)
+		if err != nil {
+			return err
+		}
+		for _, n := range names {
+			add(n)
+		}
+	}
+	return nil
+}
+
+// trackedDirs returns, in byte order and once each, every directory above a
+// path of the listing, the top excepted.
+func trackedDirs(paths []string) []string {
+	set := make(map[string]struct{})
+	for _, p := range paths {
+		for d := p; ; {
+			i := strings.LastIndexByte(d, '/')
+			if i < 0 {
+				break
+			}
+			d = d[:i]
+			if _, seen := set[d]; seen {
+				break
+			}
+			set[d] = struct{}{}
+		}
+	}
+	dirs := make([]string, 0, len(set))
+	for d := range set {
+		dirs = append(dirs, d)
+	}
+	slices.Sort(dirs)
+	return dirs
 }
 
 // isClaudeWorktree reports whether a slash path is a directory right below
@@ -1171,7 +1238,8 @@ func isAbsentOrNotDir(err error) bool {
 // without following a link, adding the entries on the watch list. An entry
 // named .git is added when watched and never entered; a nested repository
 // below .claude/worktrees/, at any depth, is recorded only by itself and its
-// .git entries.
+// .git entries; a plain directory there, without a .git entry, is walked
+// on, as walkGitNames walks it.
 func (r *stateRun) walkNested(ctx context.Context, dir string, add func(string)) error {
 	if isBelowClaudeWorktrees(dir) {
 		return r.addWorktreeGitNames(dir, add)
@@ -1198,11 +1266,18 @@ func (r *stateRun) walkNested(ctx context.Context, dir string, add func(string))
 				return filepath.SkipDir
 			}
 			return nil
-		case d.IsDir() && isClaudeWorktree(rel):
-			if err := r.addWorktreeGitNames(rel, add); err != nil {
+		case d.IsDir() && isBelowClaudeWorktrees(rel):
+			names, err := r.gitNamesIn(rel)
+			if err != nil {
 				return err
 			}
-			return filepath.SkipDir
+			if len(names) > 0 {
+				add(rel)
+				for _, n := range names {
+					add(n)
+				}
+				return filepath.SkipDir
+			}
 		}
 		if gitstate.IsWatched(rel) {
 			add(rel)

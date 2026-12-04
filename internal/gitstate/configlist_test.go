@@ -27,6 +27,8 @@ func TestParseConfigList(t *testing.T) {
 		{item: "branch..remote\norigin\x00", branch: "", isBranch: true, why: "an empty branch name"},
 		{item: "branch.autosetupmerge\nalways\x00", why: "a two-level branch setting"},
 		{item: "branchx.a.b\nc\x00", why: "a section that only starts with branch"},
+		{item: "includeif.gitdir/i:~/A B/.path\nx\x00", why: "a subsection of any bytes but NUL and LF"},
+		{item: "my-sec2.v-1\x00", why: "digits and - in a section and a variable"},
 	}
 	for _, tc := range []struct {
 		name   string
@@ -89,7 +91,7 @@ func TestConfigItemSlicesEndAtTheirLength(t *testing.T) {
 // whole listing fails with ErrConfigList and no item is returned.
 func TestParseConfigListRejects(t *testing.T) {
 	t.Parallel()
-	valid := "file:x\x00core.bare\nfalse\x00"
+	valid := "file:.git/config\x00core.bare\nfalse\x00"
 	for _, tc := range []struct {
 		name string
 		out  string
@@ -107,8 +109,17 @@ func TestParseConfigListRejects(t *testing.T) {
 		{"values_only_value_without_final_nul", "core.bare\nfalse\x00core.x\nv", ConfigValuesOnly},
 		{"values_only_empty_name", "\nv\x00", ConfigValuesOnly},
 		{"values_only_name_without_final_nul", "core.bare\nfalse\x00core.x", ConfigValuesOnly},
-		// A listing with origins read as values only: the origin is no name.
+		// A listing with origins read as values only: the origin, which
+		// holds a "." as a real one does, is no name.
 		{"values_only_given_origins", valid, ConfigValuesOnly},
+		// A listing without origins read with origins: the first item would
+		// be the second's origin, and an origin holds no LF.
+		{"origins_given_values_only", "core.bare\nfalse\x00core.filemode\ntrue\x00", ConfigWithOrigin},
+		{"uppercase_section", "file:x\x00Core.bare\nfalse\x00", ConfigWithOrigin},
+		{"section_with_a_colon", "file:x\x00a:b.c\nv\x00", ConfigWithOrigin},
+		{"uppercase_variable", "file:x\x00core.Bare\nfalse\x00", ConfigWithOrigin},
+		{"variable_starting_with_a_digit", "file:x\x00core.1x\nv\x00", ConfigWithOrigin},
+		{"variable_with_a_slash", "file:x\x00a.b/c\nv\x00", ConfigWithOrigin},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

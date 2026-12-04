@@ -30,6 +30,7 @@ func TestParseIgnoredListing(t *testing.T) {
 		{"empty_item", "a.go\x00\x00", nil, nil, ErrIgnoredListing},
 		{"only_nul", "\x00", nil, nil, ErrIgnoredListing},
 		{"duplicate", "a.go\x00a.go\x00", nil, nil, ErrIgnoredListing},
+		{"file_and_directory_of_one_path", "foo\x00foo/\x00", nil, nil, ErrIgnoredListing},
 		{"absolute", "/a.go\x00", nil, nil, ErrIgnoredListing},
 		{"empty_element", "a//b.go\x00", nil, nil, ErrIgnoredListing},
 		{"dot_element", "a/./b.go\x00", nil, nil, ErrIgnoredListing},

@@ -604,9 +604,12 @@ its security rules in `docs/dev/security.md` §8.
   form of a listed path, which the state check also applies to the paths
   of `git ls-files -v -z` (`ValidListedPath`); the items of
   `git config --list --show-origin -z` and of `git config --list -z`, as
-  the caller declares (`ConfigListForm`), their delimiters, and a setting's
-  name split at its first and last `.`, of which only the section `branch`
-  and the subsection are read (`ParseConfigList`, `ConfigItem.BranchName`);
+  the caller declares (`ConfigListForm`), their delimiters, whether an
+  origin holds a line feed, and a setting's name split at its first and
+  last `.`, whose section and variable are checked against the form git
+  lists them in (lowercase ASCII letters, digits, and `-`, the variable
+  starting with a letter) and of which only the section `branch` and the
+  subsection are read (`ParseConfigList`, `ConfigItem.BranchName`);
   and the form of an object ID (`ValidObjectID`). This is the only place
   their content selects behavior in the package: the record functions
   (`WriteEntryType`, `LocationsDigest`) choose by the file type the operating
