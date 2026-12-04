@@ -638,8 +638,9 @@ func coverageCases() []rrCase {
 			f.record("record", f.seen(f.mb, c1, "coderabbit"))
 			return rrNone(f, "")
 		}},
-		// A malformed Harness model mapping table fails it too.
-		{name: "malformed _context.md", context: func(t *testing.T) string {
+		// A Harness model mapping table without a cross-check-light pattern
+		// fails it too: the patterns cannot be read.
+		{name: "_context.md without cross-check-light patterns", context: func(t *testing.T) string {
 			return replaceMappingSection(t, doctestutil.ReadDoc(t, contextPath), mappingValidTableWithout(t, "cross-check-light"))
 		}, setup: func(f *rrFixture) []string {
 			c1 := f.work("c1")
