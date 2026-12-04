@@ -23,7 +23,7 @@ func ParseIgnoredListing(out []byte) (files, dirs []string, err error) {
 		}
 		seen[item] = struct{}{}
 		p, isDir := strings.CutSuffix(item, "/")
-		if !validListedPath(p) {
+		if !ValidListedPath(p) {
 			return nil, nil, ErrIgnoredListing
 		}
 		if isDir {
@@ -35,9 +35,11 @@ func ParseIgnoredListing(out []byte) (files, dirs []string, err error) {
 	return files, dirs, nil
 }
 
-// validListedPath accepts a relative path with no empty, ".", or ".."
+// ValidListedPath accepts a relative path with no empty, ".", or ".."
 // element; an empty path, a leading "/", and "//" each make an empty element.
-func validListedPath(p string) bool {
+// It is the path rule of ParseIgnoredListing, for a caller that reads another
+// git listing of work-tree paths by the same rule.
+func ValidListedPath(p string) bool {
 	for elem := range strings.SplitSeq(p, "/") {
 		if elem == "" || elem == "." || elem == ".." {
 			return false

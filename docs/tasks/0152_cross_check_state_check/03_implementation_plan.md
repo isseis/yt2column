@@ -207,7 +207,7 @@
   - 対象: `internal/cmdrunner/git.go`・`git_test.go`
   - 1.4 の決定 3 の関数を足し、`GitHardening` をその上に組み立てる。どちらも呼ぶたびに新しいスライスを返す（`TestGitHardeningReturnsFreshSlice` と同じ形のテストを新しい関数にも書く）。
   - 成功の基準: `GitHardening` の既存の呼び出し元のテストが、変えずに通る。
-- [ ] **ステップ 3-2: 共有のパッケージに、状態チェックが使う形を足す**
+- [x] **ステップ 3-2: 共有のパッケージに、状態チェックが使う形を足す**
   - 対象: `internal/gitstate/*.go`・`*_test.go`
   - `ParseConfigList` に `ConfigValuesOnly` の形を足す（設計書 3.1.2、決定 13）。`Entry.IsLink`・`Resolved` を足す。設計書 7.1 の「設定の一覧」のテストを `ConfigValuesOnly` についても書き、`IsLink`・`Resolved` を 3.1.3 の表の各行で確かめる。
 - [ ] **ステップ 3-3: `worktree-state` を実装する**

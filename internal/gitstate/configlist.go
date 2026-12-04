@@ -14,6 +14,9 @@ const (
 	// <origin> NUL <name> NUL for a setting without a value, or
 	// <origin> NUL <name> LF <value> NUL.
 	ConfigWithOrigin ConfigListForm = iota + 1
+	// ConfigValuesOnly is git config --list -z: each item is <name> NUL for a
+	// setting without a value, or <name> LF <value> NUL.
+	ConfigValuesOnly
 )
 
 // branchSection is the section of a branch setting. git lists section names
@@ -54,7 +57,7 @@ type configName struct {
 
 // ParseConfigList splits a listing of the declared form into its items,
 // rejecting any other shape with ErrConfigList: an empty listing, a missing
-// delimiter, an empty origin, or a name that is not <section>.<variable> or
+// delimiter, an empty origin (ConfigWithOrigin), or a name that is not <section>.<variable> or
 // <section>.<subsection>.<variable> with a non-empty section and variable.
 // A form it does not know is rejected too. The items share out's bytes, so
 // the caller must not change out while it uses them; each slice an item
@@ -62,7 +65,7 @@ type configName struct {
 // another item or into out.
 func ParseConfigList(out []byte, form ConfigListForm) ([]ConfigItem, error) {
 	switch form {
-	case ConfigWithOrigin:
+	case ConfigWithOrigin, ConfigValuesOnly:
 	default:
 		return nil, fmt.Errorf("%w: unknown form", ErrConfigList)
 	}
@@ -71,7 +74,7 @@ func ParseConfigList(out []byte, form ConfigListForm) ([]ConfigItem, error) {
 	}
 	var items []ConfigItem
 	for rest := out; len(rest) > 0; {
-		item, next, err := nextConfigItem(rest)
+		item, next, err := nextConfigItem(rest, form)
 		if err != nil {
 			return nil, err
 		}
@@ -81,14 +84,18 @@ func ParseConfigList(out []byte, form ConfigListForm) ([]ConfigItem, error) {
 	return items, nil
 }
 
-// nextConfigItem splits the first item of a ConfigWithOrigin listing off out
-// and returns it and the rest.
-func nextConfigItem(out []byte) (item ConfigItem, rest []byte, err error) {
-	// Without a NUL after the origin nothing follows it, which the name-end
-	// check below rejects.
-	origin, afterOrigin, _ := bytes.Cut(out, []byte{0})
-	if len(origin) == 0 {
-		return ConfigItem{}, nil, ErrConfigList
+// nextConfigItem splits the first item of a listing of form, which
+// ParseConfigList checked, off out and returns it and the rest.
+func nextConfigItem(out []byte, form ConfigListForm) (item ConfigItem, rest []byte, err error) {
+	afterOrigin := out
+	if form == ConfigWithOrigin {
+		// Without a NUL after the origin nothing follows it, which the
+		// name-end check below rejects.
+		var origin []byte
+		origin, afterOrigin, _ = bytes.Cut(out, []byte{0})
+		if len(origin) == 0 {
+			return ConfigItem{}, nil, ErrConfigList
+		}
 	}
 	end := indexNameEnd(afterOrigin)
 	if end < 0 {

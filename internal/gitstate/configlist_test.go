@@ -8,50 +8,60 @@ import (
 	"testing"
 )
 
-// TestParseConfigListWithOrigin: a listing splits into its items whole, so
-// the items written one after another give back the listing, and each item's
-// name is split at its first and last ".".
-func TestParseConfigListWithOrigin(t *testing.T) {
+// TestParseConfigList: in either form, a listing splits into its items
+// whole, so the items written one after another give back the listing, and
+// each item's name is split at its first and last ".".
+func TestParseConfigList(t *testing.T) {
 	t.Parallel()
 	items := []struct {
-		raw      string
+		item     string // the item without its origin
 		branch   string
 		isBranch bool
 		why      string
 	}{
-		{raw: "file:.git/config\x00core.bare\nfalse\x00", why: "a section and a variable"},
-		{raw: "file:.git/config\x00core.x\x00", why: "a setting without a value"},
-		{raw: "file:.git/config\x00core.x\na\nb\x00", why: "a value with a line feed stays in its item"},
-		{raw: "file:.git/config\x00branch.main.remote\norigin\x00", branch: "main", isBranch: true, why: "a branch setting"},
-		{raw: "file:.git/config\x00branch.a.b.remote\norigin\x00", branch: "a.b", isBranch: true, why: "a branch name holding a dot"},
-		{raw: "file:.git/config\x00branch..remote\norigin\x00", branch: "", isBranch: true, why: "an empty branch name"},
-		{raw: "file:.git/config\x00branch.autosetupmerge\nalways\x00", why: "a two-level branch setting"},
-		{raw: "command line:\x00branchx.a.b\nc\x00", why: "a section that only starts with branch"},
+		{item: "core.bare\nfalse\x00", why: "a section and a variable"},
+		{item: "core.x\x00", why: "a setting without a value"},
+		{item: "core.x\na\nb\x00", why: "a value with a line feed stays in its item"},
+		{item: "branch.main.remote\norigin\x00", branch: "main", isBranch: true, why: "a branch setting"},
+		{item: "branch.a.b.remote\norigin\x00", branch: "a.b", isBranch: true, why: "a branch name holding a dot"},
+		{item: "branch..remote\norigin\x00", branch: "", isBranch: true, why: "an empty branch name"},
+		{item: "branch.autosetupmerge\nalways\x00", why: "a two-level branch setting"},
+		{item: "branchx.a.b\nc\x00", why: "a section that only starts with branch"},
 	}
-	var out []byte
-	for _, it := range items {
-		out = append(out, it.raw...)
-	}
-	got, err := ParseConfigList(out, ConfigWithOrigin)
-	if err != nil {
-		t.Fatalf("ParseConfigList = %v", err)
-	}
-	if len(got) != len(items) {
-		t.Fatalf("got %d items, want %d", len(got), len(items))
-	}
-	for i, it := range items {
-		if !bytes.Equal(got[i].Raw(), []byte(it.raw)) {
-			t.Errorf("item %d (%s): Raw = %q, want %q", i, it.why, got[i].Raw(), it.raw)
-		}
-		name, ok := got[i].BranchName()
-		if ok != it.isBranch || string(name) != it.branch {
-			t.Errorf("item %d (%s): BranchName = %q, %v; want %q, %v", i, it.why, name, ok, it.branch, it.isBranch)
-		}
+	for _, tc := range []struct {
+		name   string
+		form   ConfigListForm
+		origin string
+	}{
+		{"with_origin", ConfigWithOrigin, "file:.git/config\x00"},
+		{"values_only", ConfigValuesOnly, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var out []byte
+			for _, it := range items {
+				out = append(out, tc.origin+it.item...)
+			}
+			got, err := ParseConfigList(out, tc.form)
+			if err != nil {
+				t.Fatalf("ParseConfigList = %v", err)
+			}
+			if len(got) != len(items) {
+				t.Fatalf("got %d items, want %d", len(got), len(items))
+			}
+			for i, it := range items {
+				if want := tc.origin + it.item; !bytes.Equal(got[i].Raw(), []byte(want)) {
+					t.Errorf("item %d (%s): Raw = %q, want %q", i, it.why, got[i].Raw(), want)
+				}
+				name, ok := got[i].BranchName()
+				if ok != it.isBranch || string(name) != it.branch {
+					t.Errorf("item %d (%s): BranchName = %q, %v; want %q, %v", i, it.why, name, ok, it.branch, it.isBranch)
+				}
+			}
+		})
 	}
 }
 
-// TestParseConfigListRejects: each row is one shape the design rejects; the
-// whole listing fails with ErrConfigList and no item is returned.
 // TestConfigItemSlicesEndAtTheirLength: appending to a slice an item returns
 // leaves the next item as it was.
 func TestConfigItemSlicesEndAtTheirLength(t *testing.T) {
@@ -75,6 +85,8 @@ func TestConfigItemSlicesEndAtTheirLength(t *testing.T) {
 	}
 }
 
+// TestParseConfigListRejects: each row is one shape the design rejects; the
+// whole listing fails with ErrConfigList and no item is returned.
 func TestParseConfigListRejects(t *testing.T) {
 	t.Parallel()
 	valid := "file:x\x00core.bare\nfalse\x00"
@@ -92,6 +104,13 @@ func TestParseConfigListRejects(t *testing.T) {
 		{"name_without_dot", "file:x\x00core\nv\x00", ConfigWithOrigin},
 		{"empty_section", "file:x\x00.bare\nv\x00", ConfigWithOrigin},
 		{"empty_variable", "file:x\x00core.\nv\x00", ConfigWithOrigin},
+		{"values_only_empty_listing", "", ConfigValuesOnly},
+		{"values_only_value_without_final_nul", "core.bare\nfalse\x00core.x\nv", ConfigValuesOnly},
+		{"values_only_empty_name", "\nv\x00", ConfigValuesOnly},
+		{"values_only_name_without_final_nul", "core.bare\nfalse\x00core.x", ConfigValuesOnly},
+		{"values_only_name_without_dot", "core\nv\x00", ConfigValuesOnly},
+		// A listing with origins read as values only: the origin is no name.
+		{"values_only_given_origins", valid, ConfigValuesOnly},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
