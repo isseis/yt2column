@@ -56,12 +56,14 @@ const crossCheckReviewPath = "../../.claude/commands/_lib/cross-check-review.md"
 
 // recordTableForm returns the form of the record line named line in a
 // record-line table of section: the first code span of the second cell of
-// the row whose first cell is the code span line. It fails t unless the form
-// holds each of placeholders once. The fixtures write their lines from the
-// forms, so a form a document changes and decide does not follow fails
-// the tests.
+// the unique row whose first cell is the code span line and whose form holds
+// each of placeholders once. It fails t unless exactly one row matches. The
+// fixtures write their lines from the forms, so a form a document changes
+// and decide does not follow fails the tests.
 func recordTableForm(t *testing.T, where, section, line string, placeholders ...string) string {
 	t.Helper()
+	var matched []string
+	var seen []string
 	for row := range strings.Lines(section) {
 		cells := strings.Split(strings.TrimSpace(row), " | ")
 		if len(cells) < 2 || cells[0] != "| `"+line+"`" {
@@ -69,14 +71,28 @@ func recordTableForm(t *testing.T, where, section, line string, placeholders ...
 		}
 		form, ok := doctestutil.FirstCodeSpan(cells[1])
 		if !ok {
-			break
+			continue
 		}
+		seen = append(seen, form)
+		allMatch := true
 		for _, placeholder := range placeholders {
 			if strings.Count(form, placeholder) != 1 {
-				t.Fatalf("the form %q of %s does not hold %s once", form, line, placeholder)
+				allMatch = false
+				break
 			}
 		}
-		return form
+		if allMatch {
+			matched = append(matched, form)
+		}
+	}
+	if len(matched) == 1 {
+		return matched[0]
+	}
+	if len(matched) > 1 {
+		t.Fatalf("%s has %d `%s` rows matching placeholders %v: %q", where, len(matched), line, placeholders, matched)
+	}
+	if len(seen) > 0 {
+		t.Fatalf("none of the `%s` forms %q in %s holds each of %v once", line, seen, where, placeholders)
 	}
 	t.Fatalf("%s has no `%s` row with a form", where, line)
 	return ""
@@ -1224,11 +1240,12 @@ func TestReviewRecordsUnreviewed(t *testing.T) {
 }
 
 // TestReviewRecordsMode checks that a mode other than coverage, unreviewed,
-// cross-check, its compatibility alias fable, and review-range fails with no
-// output, so a caller reads it as the failure of its mode.
+// cross-check, its compatibility alias fable, review-range, cli-attempts,
+// and cross-check-fixes fails with no output, so a caller reads it as the
+// failure of its mode.
 func TestReviewRecordsMode(t *testing.T) {
 	t.Parallel()
-	for _, mode := range [][]string{nil, {"Coverage"}, {"Unreviewed"}, {"Cross-check"}, {"Fable"}, {"Review-range"}} {
+	for _, mode := range [][]string{nil, {"Coverage"}, {"Unreviewed"}, {"Cross-check"}, {"Fable"}, {"Review-range"}, {"Cli-attempts"}, {"Cross-check-fixes"}} {
 		f := newRRFixture(t, "")
 		run := f.runReviewRecords(mode)
 		if run.code != 1 || run.stdout != "" || run.stderr == "" {
@@ -1237,29 +1254,40 @@ func TestReviewRecordsMode(t *testing.T) {
 	}
 }
 
-// crossCheckForms are the record line forms the cross-check mode reads, from
-// the documents that define them: the cross-check records, the checkpoint
-// mark, the handoff mark, and the merge check records of
-// cross-check-review.md's "Record lines", and the not-run line of
-// local-cli-review.md step 7. The legacy Fable lines older branches wrote are
-// made from them by legacyFable.
+// crossCheckForms are the record line forms the cross-check, cli-attempts,
+// and cross-check-fixes modes read, from the documents that define them: the
+// cross-check records, the fix-range lines, the checkpoint mark, the handoff
+// mark, and the merge check records of cross-check-review.md's "Record
+// lines", and the not-run and attempt-started lines of local-cli-review.md
+// step 7. The legacy Fable lines older branches wrote are made from them by
+// legacyFable.
 type crossCheckForms struct {
-	run, notRun, checkpoint, handoff, localNotRun, mergeRun, mergeNotRun string
+	run, notRun, checkpoint, handoff, crossCheckFixes, mergeGateFixes string
+	localNotRun, localFixesAfterAttempt, attemptStarted               string
+	mergeRun, mergeNotRun                                             string
 }
 
 func readCrossCheckForms(t *testing.T) crossCheckForms {
 	t.Helper()
 	records := doctestutil.RequireSection(t, "cross-check-review.md", doctestutil.ReadDoc(t, crossCheckReviewPath), "## Record lines")
 	where := "cross-check-review.md \"Record lines\""
+	step7 := localReviewStep7(t)
 	return crossCheckForms{
 		run: recordTableForm(t, where, records, "Cross-check review: run",
 			"<START12>", "<END12>", "<model-id>", "<seconds>", "<tokens>"),
 		notRun: recordTableForm(t, where, records, "Cross-check review: not run",
-			"<START12>", "<END12>", "<reason>", "[; <seconds>s, tokens <tokens>]"),
+			"<START12>", "<END12>", "<reason>", "[; model <model-id>]", "[; <seconds>s, tokens <tokens>]"),
 		checkpoint: recordTableForm(t, where, records, "Cross-check review: checkpoint"),
 		handoff:    recordTableForm(t, where, records, "Cross-check review: handoff"),
-		localNotRun: recordTableForm(t, "local-cli-review.md step 7", localReviewStep7(t), "Local CLI review: not run",
+		crossCheckFixes: recordTableForm(t, where, records, "Cross-check fixes:",
 			"<START12>", "<END12>"),
+		mergeGateFixes: recordTableForm(t, where, records, "Merge gate fixes:",
+			"<START12>", "<END12>"),
+		localNotRun: recordTableForm(t, "local-cli-review.md step 7", step7, "Local CLI review: not run",
+			"<START12>", "<END12>", "(coderabbit: <kind>)"),
+		localFixesAfterAttempt: recordTableForm(t, "local-cli-review.md step 7", step7, "Local CLI review: not run",
+			"<START12>", "<END12>", "(fixes after the attempt)"),
+		attemptStarted: recordTableForm(t, "local-cli-review.md step 7", step7, "Local CLI review: attempt started"),
 		mergeRun: recordTableForm(t, where, records, "Merge check: run",
 			"<MERGE>", "<model-id>", "<seconds>", "<tokens>"),
 		mergeNotRun: recordTableForm(t, where, records, "Merge check: not run",
@@ -1321,15 +1349,37 @@ func (f *rrFixture) fableNotRun(start, end, reason string, withCost bool) string
 }
 
 // crossCheckNotRun is a new Cross-check not-run record for start..end with
-// reason, with the cost when withCost is true and without it otherwise.
+// reason (without model), with the cost when withCost is true and without it
+// otherwise.
 func (f *rrFixture) crossCheckNotRun(start, end, reason string, withCost bool) string {
+	return f.crossCheckNotRunModel(start, end, reason, "", withCost)
+}
+
+// crossCheckNotRunModel is a new Cross-check not-run record for start..end
+// with reason, optional model, and optional cost, built from the table form.
+func (f *rrFixture) crossCheckNotRunModel(start, end, reason, model string, withCost bool) string {
 	line := strings.Replace(rrRange(f.forms.notRun, start, end), "<reason>", reason, 1)
+	if model != "" {
+		line = strings.Replace(line, "[; model <model-id>]", "; model "+model, 1)
+	} else {
+		line = strings.Replace(line, "[; model <model-id>]", "", 1)
+	}
 	if withCost {
-		line = strings.NewReplacer("[", "", "]", "", "<seconds>", "75", "<tokens>", "unknown").Replace(line)
+		line = strings.Replace(line, "[; <seconds>s, tokens <tokens>]", "; 75s, tokens unknown", 1)
 	} else {
 		line = strings.Replace(line, "[; <seconds>s, tokens <tokens>]", "", 1)
 	}
 	return line
+}
+
+// crossCheckFixes is a Cross-check fixes range line for start..end.
+func (f *rrFixture) crossCheckFixes(start, end string) string {
+	return rrRange(f.forms.crossCheckFixes, start, end)
+}
+
+// mergeGateFixes is a Merge gate fixes range line for start..end.
+func (f *rrFixture) mergeGateFixes(start, end string) string {
+	return rrRange(f.forms.mergeGateFixes, start, end)
 }
 
 // fableCheckpoint is the legacy Fable checkpoint mark line.
@@ -1337,9 +1387,22 @@ func (f *rrFixture) fableCheckpoint() string {
 	return legacyFable(f.forms.checkpoint)
 }
 
-// localNotRun is a local CLI review not-run line for start..end.
+// localNotRun is a local CLI review not-run line for start..end with kind
+// "other".
 func (f *rrFixture) localNotRun(start, end string) string {
-	return strings.ReplaceAll(rrRange(f.forms.localNotRun, start, end), "<kind>", "other")
+	return f.localNotRunKind(start, end, "other")
+}
+
+// localNotRunKind is a local CLI review not-run line for start..end with the
+// given failure kind.
+func (f *rrFixture) localNotRunKind(start, end, kind string) string {
+	return strings.ReplaceAll(rrRange(f.forms.localNotRun, start, end), "<kind>", kind)
+}
+
+// localFixesAfterAttempt is a local CLI review fixes-after-the-attempt line
+// for start..end.
+func (f *rrFixture) localFixesAfterAttempt(start, end string) string {
+	return rrRange(f.forms.localFixesAfterAttempt, start, end)
 }
 
 // readme commits a change to README.en.md alone.
@@ -1430,6 +1493,41 @@ func crossCheckCases() []rrCase {
 			f.record("record", f.fableNotRun(f.mb, c1, "busy", false))
 			return launch(f)
 		}, want: func(f *rrFixture) []string { return []string{"MISSING " + f.mb} }},
+		// no-target not-run lines: new form with model, legacy Fable prefix
+		// with model, old forms with and without cost, and malformed variants.
+		{name: "no-target not run with model", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckNotRunModel(f.mb, c1, "no-target", "claude-fable-example", true))
+			return launch(f)
+		}, want: rrValid},
+		{name: "legacy Fable no-target not run with model", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", legacyFable(f.crossCheckNotRunModel(f.mb, c1, "no-target", "claude-fable-example", true)))
+			return launch(f)
+		}, want: rrValid},
+		{name: "old no-target not run with cost", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckNotRun(f.mb, c1, "no-target", true))
+			return launch(f)
+		}, want: rrValid},
+		{name: "old no-target not run without cost", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckNotRun(f.mb, c1, "no-target", false))
+			return launch(f)
+		}, want: rrValid},
+		{name: "no-target not run with malformed model field rejected", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record",
+				f.crossCheckNotRunModel(f.mb, c1, "no-target", "claude-fable-example", false),
+				strings.Replace(f.crossCheckNotRunModel(f.mb, c1, "no-target", "x", true), "; model x;", "; model ;", 1),
+				f.crossCheckNotRunModel(f.mb, c1, "no-target", "bad id", true),
+				f.crossCheckNotRunModel(f.mb, c1, "no-target", "bad,id", true),
+				f.crossCheckNotRunModel(f.mb, c1, "no-target", "bad(id", true),
+				f.crossCheckNotRunModel(f.mb, c1, "no-target", "bad)id", true),
+				f.crossCheckNotRunModel(f.mb, c1, "timeout", "claude-fable-example", true),
+				strings.Replace(f.crossCheckNotRun(f.mb, c1, "no-target", true), ")", "; model claude-fable-example)", 1))
+			return launch(f)
+		}, want: missingMB},
 		{name: "work after the record", setup: unseenAfterRecord, want: rrMissing("HEAD~1")},
 		{name: "indented and quoted records", setup: func(f *rrFixture) []string {
 			c1 := f.work("c1")
@@ -1519,6 +1617,62 @@ func crossCheckCases() []rrCase {
 			f.record("record", f.fableRun(f.mb, c1), f.localNotRun(c1, fix))
 			return launch(f)
 		}, want: rrValid},
+		{name: "fix inside a fixes-after-the-attempt line of the record's commit", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			fix := f.work("fix")
+			f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"), f.localFixesAfterAttempt(c1, fix))
+			return launch(f)
+		}, want: rrValid},
+		{name: "fix inside a Cross-check fixes line of the record's commit", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			fix := f.work("fix")
+			f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"), f.crossCheckFixes(c1, fix))
+			return launch(f)
+		}, want: rrValid},
+		{name: "fix inside a Cross-check fixes line before a merge", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			fix := f.work("fix")
+			f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"), f.crossCheckFixes(f.mb, fix))
+			f.mainMerge("m2")
+			return launch(f)
+		}, want: func(f *rrFixture) []string { return []string{"MERGE 1", f.head()} }},
+		{name: "fix inside a Merge gate fixes line of the record's commit rejected", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			fix := f.work("fix")
+			f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"), f.mergeGateFixes(c1, fix))
+			return launch(f)
+		}, want: rrMissing("HEAD~2")},
+		{name: "fix inside a malformed Cross-check fixes line rejected", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			fix := f.work("fix")
+			line := f.crossCheckFixes(c1, fix)
+			f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"),
+				"  "+line, line+" extra", "see "+line)
+			return launch(f)
+		}, want: rrMissing("HEAD~2")},
+		{name: "fix inside a local not-run line with nested parentheses", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			fix := f.work("fix")
+			f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"),
+				f.localNotRunKind(c1, fix, "other (retry)"))
+			return launch(f)
+		}, want: rrValid},
+		{name: "fix inside a malformed local not-run line rejected", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			fix := f.work("fix")
+			base := f.localNotRun(c1, fix)
+			f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"),
+				strings.TrimSuffix(base, ")"),
+				base+" extra")
+			return launch(f)
+		}, want: rrMissing("HEAD~2")},
+		{name: "fix inside a Cross-check fixes line of a later commit rejected", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			fix := f.work("fix")
+			f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"))
+			f.record("fixes", f.crossCheckFixes(c1, fix))
+			return launch(f)
+		}, want: rrMissing("HEAD~3")},
 		{name: "fix inside a codex seen range of the record's commit", setup: func(f *rrFixture) []string {
 			c1 := f.work("c1")
 			fix := f.work("fix")
@@ -1848,6 +2002,43 @@ func crossCheckCases() []rrCase {
 			merge := f.mainMerge("m2")
 			fix := f.work("merge fix")
 			f.record("check", f.mergeRun(merge), f.localNotRun(merge, fix))
+			return launch(f)
+		}, want: rrMissing("refs/remotes/origin/main")},
+		{name: "fix of the merge check under a fixes-after-the-attempt line", setup: func(f *rrFixture) []string {
+			recorded(f)
+			merge := f.mainMerge("m2")
+			fix := f.work("merge fix")
+			f.record("check", f.mergeRun(merge), f.localFixesAfterAttempt(merge, fix))
+			return launch(f)
+		}, want: rrMissing("refs/remotes/origin/main")},
+		{name: "fix of the merge check under a Cross-check fixes line", setup: func(f *rrFixture) []string {
+			recorded(f)
+			merge := f.mainMerge("m2")
+			fix := f.work("merge fix")
+			f.record("check", f.mergeRun(merge), f.crossCheckFixes(merge, fix))
+			return launch(f)
+		}, want: rrValid},
+		{name: "fix of the merge check under a Cross-check fixes line kept after a second merge", setup: func(f *rrFixture) []string {
+			recorded(f)
+			merge := f.mainMerge("m2")
+			fix := f.work("merge fix")
+			f.record("check", f.mergeRun(merge), f.crossCheckFixes(f.rev(merge+"^2"), fix))
+			f.mainMerge("m3")
+			return launch(f)
+		}, want: func(f *rrFixture) []string { return []string{"MERGE 1", f.head()} }},
+		{name: "fix of the merge check under a Merge gate fixes line rejected", setup: func(f *rrFixture) []string {
+			recorded(f)
+			merge := f.mainMerge("m2")
+			fix := f.work("merge fix")
+			f.record("check", f.mergeRun(merge), f.mergeGateFixes(merge, fix))
+			return launch(f)
+		}, want: rrMissing("refs/remotes/origin/main")},
+		{name: "Cross-check fixes of the merge check holding a commit before the merge", setup: func(f *rrFixture) []string {
+			recorded(f)
+			r := f.head()
+			f.work("x")
+			merge := f.mainMerge("m2")
+			f.record("check", f.mergeRun(merge), f.crossCheckFixes(r, merge))
 			return launch(f)
 		}, want: rrMissing("refs/remotes/origin/main")},
 		{name: "fix of the merge check under a codex seen range", setup: func(f *rrFixture) []string {
@@ -2477,6 +2668,31 @@ func reviewRangeCases() []rrRangeCase {
 			f.record("handoff", f.forms.handoff)
 			return args(f, "heavy")
 		}, want: reviewMB},
+		// A not-run record starting before the last run record's END pulls
+		// review-range back to the merge-base; the same layout with a
+		// malformed no-target model leaves the record ignored so review-range
+		// starts at the run record's END instead.
+		{name: "no-target not run with model starting before run record END", setup: func(f *rrFixture) []string {
+			c0 := f.work("c0")
+			run(f, c0, "c1", "claude-opus-example")
+			c2 := f.work("c2")
+			f.record("record", f.crossCheckNotRunModel(f.mb, c2, "no-target", "claude-opus-example", true))
+			return args(f, "light")
+		}, want: reviewMB},
+		{name: "old no-target not run without model starting before run record END", setup: func(f *rrFixture) []string {
+			c0 := f.work("c0")
+			run(f, c0, "c1", "claude-opus-example")
+			c2 := f.work("c2")
+			f.record("record", f.crossCheckNotRun(f.mb, c2, "no-target", true))
+			return args(f, "light")
+		}, want: reviewMB},
+		{name: "malformed no-target not run ignored by review-range", setup: func(f *rrFixture) []string {
+			c0 := f.work("c0")
+			run(f, c0, "c1", "claude-opus-example")
+			c2 := f.work("c2")
+			f.record("record", f.crossCheckNotRunModel(f.mb, c2, "no-target", "claude-opus-example", false))
+			return args(f, "light")
+		}, lastRun: true, want: review("HEAD~3")},
 		// The failures.
 		{name: "SIDE left out", setup: func(f *rrFixture) []string { return []string{f.head(), rrMarkersPlan} }},
 		{name: "four arguments", setup: func(f *rrFixture) []string { return append(args(f, "light"), "extra") }},
@@ -2609,4 +2825,221 @@ func TestCrossCheckKindTable(t *testing.T) {
 			t.Errorf("PR kind %s names the side %q, which the cross-check mode rejects: %v", command, side, run)
 		}
 	}
+}
+
+// cliAttemptsCases are the cli-attempts mode's cases.
+func cliAttemptsCases() []rrCase {
+	headArg := func(f *rrFixture) []string { return []string{f.head()} }
+	none := func(*rrFixture) []string { return []string{"NONE"} }
+	some := func(*rrFixture) []string { return []string{"SOME"} }
+	return []rrCase{
+		{name: "no commits", setup: headArg, want: none},
+		{name: "work commit without attempt lines", setup: func(f *rrFixture) []string {
+			f.work("c1")
+			return headArg(f)
+		}, want: none},
+		{name: "Local CLI reviewed line", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			return headArg(f)
+		}, want: some},
+		// Range checks are not performed by cli-attempts: a syntactically
+		// valid line counts even when its SHAs resolve to nothing.
+		{name: "Local CLI reviewed line with unresolvable SHAs", setup: func(f *rrFixture) []string {
+			f.record("record", f.seen("000000000000", "111111111111", "coderabbit"))
+			return headArg(f)
+		}, want: some},
+		{name: "Local CLI review not run coderabbit failure", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.localNotRunKind(f.mb, c1, "rate_limit"))
+			return headArg(f)
+		}, want: some},
+		{name: "Local CLI review not run coderabbit reason with spaces and parens", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.localNotRunKind(f.mb, c1, "rate limit (retry)"))
+			return headArg(f)
+		}, want: some},
+		{name: "Local CLI review attempt started line", setup: func(f *rrFixture) []string {
+			f.record("start", f.forms.attemptStarted)
+			return headArg(f)
+		}, want: some},
+		// An attempt record on an ancestor commit (not HEAD) still reports SOME.
+		{name: "attempt record on ancestor commit before later work", setup: func(f *rrFixture) []string {
+			f.record("start", f.forms.attemptStarted)
+			f.work("later work")
+			return headArg(f)
+		}, want: some},
+		// Fix-range lines do not count as attempt records.
+		{name: "fix-range lines only", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			fix := f.work("fix")
+			f.record("fixes",
+				f.localFixesAfterAttempt(c1, fix),
+				strings.Replace(f.localNotRun(c1, fix), "(coderabbit: other)", "(after the second attempt, reviewed by coderabbit)", 1),
+				f.crossCheckFixes(c1, fix),
+				f.mergeGateFixes(c1, fix))
+			return headArg(f)
+		}, want: none},
+		{name: "indented, quoted, and malformed attempt lines ignored", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("noise",
+				"  "+f.forms.attemptStarted,
+				f.forms.attemptStarted+" extra",
+				"see "+f.forms.attemptStarted,
+				"  "+f.seen(f.mb, c1, "coderabbit"),
+				f.seen(f.mb, c1, "codex"),
+				strings.Replace(f.localNotRun(f.mb, c1), "(coderabbit: other)", "(coderabbit)", 1),
+				strings.TrimSuffix(f.localNotRun(f.mb, c1), ")"))
+			return headArg(f)
+		}, want: none},
+		// Attempt lines on origin/main are outside origin/main..HEAD.
+		{name: "attempt line on origin/main only", setup: func(f *rrFixture) []string {
+			f.git("switch", "-q", "--detach", "refs/remotes/origin/main")
+			f.record("main attempt", f.forms.attemptStarted)
+			newMain := f.head()
+			f.git("update-ref", "refs/remotes/origin/main", newMain)
+			f.git("switch", "-q", "-C", "feature", newMain)
+			f.work("c1")
+			return headArg(f)
+		}, want: none},
+		{name: "without _context.md", context: func(*testing.T) string { return "" }, setup: func(f *rrFixture) []string {
+			f.work("c1")
+			return headArg(f)
+		}, want: none},
+		// Argument failures.
+		{name: "no arguments", setup: func(*rrFixture) []string { return nil }},
+		{name: "too many arguments", setup: func(f *rrFixture) []string { return []string{f.head(), "extra"} }},
+		{name: "HEAD of another form", setup: func(*rrFixture) []string { return []string{"HEAD"} }},
+		{name: "HEAD names no commit", setup: func(*rrFixture) []string { return []string{strings.Repeat("0", 40)} }},
+	}
+}
+
+// TestReviewRecordsCliAttempts runs decide's review-records cli-attempts mode
+// on fixture repositories.
+func TestReviewRecordsCliAttempts(t *testing.T) {
+	t.Parallel()
+	form := seenRangeForm(t)
+	forms := readCrossCheckForms(t)
+	runRRCases(t, "cli-attempts", "FAIL\n", form, forms, cliAttemptsCases())
+}
+
+// crossCheckFixesCases are the cross-check-fixes mode's cases.
+func crossCheckFixesCases() []rrCase {
+	headArg := func(f *rrFixture) []string { return []string{f.head()} }
+	none := func(*rrFixture) []string { return []string{"NONE"} }
+	list := func(f *rrFixture, ids ...string) []string {
+		out := []string{"LIST " + strconv.Itoa(len(ids))}
+		for _, id := range ids {
+			subject := strings.TrimSpace(f.git("log", "-1", "--format=%s", id))
+			out = append(out, id[:12]+" "+subject)
+		}
+		return out
+	}
+	return []rrCase{
+		{name: "no commits", setup: headArg, want: none},
+		{name: "no Cross-check fixes lines", setup: func(f *rrFixture) []string {
+			f.work("c1")
+			return headArg(f)
+		}, want: none},
+		{name: "single fix commit", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			fix := f.work("fix 1")
+			f.record("record", f.crossCheckFixes(c1, fix))
+			return headArg(f)
+		}, want: func(f *rrFixture) []string { return list(f, f.rev("HEAD~1")) }},
+		{name: "multiple overlapping fix ranges deduplicated in reverse topo order", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			fix1 := f.work("fix 1")
+			fix2 := f.work("fix 2")
+			f.record("record 1", f.crossCheckFixes(c1, fix2), f.crossCheckFixes(fix1, fix2))
+			r1 := f.head()
+			fix3 := f.work("fix 3")
+			f.record("record 2", f.crossCheckFixes(r1, fix3))
+			return headArg(f)
+		}, want: func(f *rrFixture) []string { return list(f, f.rev("HEAD~4"), f.rev("HEAD~3"), f.rev("HEAD~1")) }},
+		{name: "widened START before a merge of origin/main", setup: func(f *rrFixture) []string {
+			f.work("c1")
+			fix := f.work("fix before merge")
+			f.record("record", f.crossCheckFixes(f.mb, fix))
+			f.mainMerge("m2")
+			return headArg(f)
+		}, want: func(f *rrFixture) []string { return list(f, f.rev("HEAD~3"), f.rev("HEAD~2")) }},
+		// Merge commits inside a valid Cross-check fixes range are omitted:
+		// only single-parent commits are listed.
+		{name: "merge commit inside range excluded", setup: func(f *rrFixture) []string {
+			f.work("c1")
+			f.mainMerge("m2")
+			fix := f.work("fix after merge")
+			mb := strings.TrimSpace(f.git("merge-base", "refs/remotes/origin/main", "HEAD"))
+			f.record("record", f.crossCheckFixes(mb, fix))
+			return headArg(f)
+		}, want: func(f *rrFixture) []string { return list(f, f.rev("HEAD~3"), f.rev("HEAD~1")) }},
+		{name: "empty range and merge-only range return NONE", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			merge := f.mainMerge("m2")
+			f.record("record", f.crossCheckFixes(c1, c1), f.crossCheckFixes(c1, merge))
+			return headArg(f)
+		}, want: none},
+		{name: "Merge gate fixes and local not-run lines ignored", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			fix := f.work("fix")
+			f.record("record",
+				f.mergeGateFixes(c1, fix),
+				f.localNotRun(c1, fix),
+				f.localFixesAfterAttempt(c1, fix),
+				f.seen(c1, fix, "coderabbit"))
+			return headArg(f)
+		}, want: none},
+		{name: "indented, quoted, and malformed Cross-check fixes lines ignored", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			fix := f.work("fix")
+			line := f.crossCheckFixes(c1, fix)
+			f.record("noise", "  "+line, line+" extra", "see "+line, strings.Replace(line, c1[:12], "not-hex", 1))
+			return headArg(f)
+		}, want: none},
+		{name: "Cross-check fixes line on origin/main ignored", setup: func(f *rrFixture) []string {
+			f.git("switch", "-q", "--detach", "refs/remotes/origin/main")
+			c1 := f.work("main fix")
+			f.record("main record", f.crossCheckFixes(f.mb, c1))
+			newMain := f.head()
+			f.git("update-ref", "refs/remotes/origin/main", newMain)
+			f.git("switch", "-q", "-C", "feature", newMain)
+			f.work("branch work")
+			return headArg(f)
+		}, want: none},
+		{name: "without _context.md", context: func(*testing.T) string { return "" }, setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			fix := f.work("fix")
+			f.record("record", f.crossCheckFixes(c1, fix))
+			return headArg(f)
+		}, want: func(f *rrFixture) []string { return list(f, f.rev("HEAD~1")) }},
+		// Range-check failures fail closed even when another valid line is present.
+		// Individual checkedRange/resolve12 sub-checks are covered by
+		// TestReviewRecordsCoverage.
+		{name: "unresolvable SHA fails even alongside valid line", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			fix := f.work("fix")
+			f.record("record", f.crossCheckFixes(c1, fix), f.crossCheckFixes("000000000000", "111111111111"))
+			return headArg(f)
+		}},
+		{name: "START outside branch including origin/main fails", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckFixes(f.m0, c1))
+			return headArg(f)
+		}},
+		// Argument failures.
+		{name: "no arguments", setup: func(*rrFixture) []string { return nil }},
+		{name: "too many arguments", setup: func(f *rrFixture) []string { return []string{f.head(), "extra"} }},
+		{name: "HEAD of another form", setup: func(*rrFixture) []string { return []string{"HEAD"} }},
+		{name: "HEAD names no commit", setup: func(*rrFixture) []string { return []string{strings.Repeat("0", 40)} }},
+	}
+}
+
+// TestReviewRecordsCrossCheckFixes runs decide's review-records
+// cross-check-fixes mode on fixture repositories.
+func TestReviewRecordsCrossCheckFixes(t *testing.T) {
+	t.Parallel()
+	form := seenRangeForm(t)
+	forms := readCrossCheckForms(t)
+	runRRCases(t, "cross-check-fixes", "FAIL\n", form, forms, crossCheckFixesCases())
 }

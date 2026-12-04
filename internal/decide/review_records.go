@@ -7,6 +7,8 @@
 //        decide review-records cross-check <ENTRY> <HEAD> <PLAN> [<SIDE>]
 //        decide review-records fable <ENTRY> <HEAD> <PLAN> [<SIDE>]   # migration alias
 //        decide review-records review-range <HEAD> <PLAN> <SIDE>
+//        decide review-records cli-attempts <HEAD>
+//        decide review-records cross-check-fixes <HEAD>
 //
 // The first argument chooses the mode; any other mode is a failure, which
 // prints nothing on standard output.
@@ -135,7 +137,8 @@
 //     check runs whatever the SIDE, in both modes). Match model IDs without
 //     regex or glob evaluation ("." matches only a literal "."; a trailing-*
 //     pattern matches its literal prefix plus a 1..48-char suffix in
-//     [a-z0-9.-]). coverage and unreviewed modes do not read _context.md.
+//     [a-z0-9.-]). coverage, unreviewed, cli-attempts, and cross-check-fixes
+//     modes do not read _context.md.
 //   - The widened START check: a range line's START passes it when START is
 //     the merge-base of origin/main and HEAD, a commit of origin/main..HEAD,
 //     or a commit origin/main reaches such that origin/main reaches no
@@ -145,16 +148,18 @@
 //   - A cross-check record is a whole line, from the first column, of the
 //     message of a commit in origin/main..HEAD, matching the new
 //     ("Cross-check review:") or legacy ("Fable review:") run or not-run form
-//     exactly (accepting both "wrong-model" and legacy "not-fable"), whose
-//     START and END pass the checks of a seen-range line above under the
-//     widened START check; a record that fails them is ignored. A run record
-//     counts only when its model ID matches a pattern the SIDE accepts from
-//     origin/main's _context.md: at heavy, a Role == cross-check pattern; at
-//     light, or with SIDE left out, a Role == cross-check or Role ==
-//     cross-check-light pattern. A run record of another model is ignored,
-//     and a not-run record counts at every SIDE. The last record is the last
-//     such line of the last commit holding one, in the order of git rev-list
-//     --reverse --topo-order.
+//     exactly (accepting both "wrong-model" and legacy "not-fable", and on
+//     "no-target" lines both the form with "; model <model-id>" before the
+//     cost and the older form without it), whose START and END pass the
+//     checks of a seen-range line above under the widened START check; a
+//     record that fails them is ignored. A run record counts only when its
+//     model ID matches a pattern the SIDE accepts from origin/main's
+//     _context.md: at heavy, a Role == cross-check pattern; at light, or with
+//     SIDE left out, a Role == cross-check or Role == cross-check-light
+//     pattern. A run record of another model is ignored, and a not-run record
+//     counts at every SIDE. The last record is the last such line of the last
+//     commit holding one, in the order of git rev-list --reverse
+//     --topo-order.
 //   - A confirmable merge commit has exactly two parents, the first the
 //     merge-base or a commit of origin/main..HEAD, the second a commit
 //     origin/main reaches. Any other commit with other than one parent is an
@@ -177,10 +182,12 @@
 //          checkboxes as a plan checkbox commit does above, or those two
 //          together;
 //       2. a fix of the same run: an ancestor of H (H included) inside the
-//          range of a seen-range line or of a not-run line ("Local CLI
-//          review: not run <START12>..<END12> (...)") of H's message, the
-//          line passing the checks of a seen-range line above, under the
-//          widened START check, with H as the commit holding it;
+//          range of a seen-range line, a not-run line ("Local CLI review: not
+//          run <START12>..<END12> (...)"), or a "Cross-check fixes:
+//          <START12>..<END12>" line of H's message, the line passing the
+//          checks of a seen-range line above, under the widened START check,
+//          with H as the commit holding it; a "Merge gate fixes:" line does
+//          not count;
 //       3. at ENTRY checkpoint only: a commit after the last commit K of
 //          origin/main..HEAD whose message holds the line "Cross-check
 //          review: checkpoint" or legacy "Fable review: checkpoint", unless
@@ -189,9 +196,10 @@
 //          lines only turns the rule off);
 //       4. a fix of a merge check: for a commit Q whose merge check record
 //          names M, a descendant of M (M excluded) and an ancestor of Q (Q
-//          included) inside the range of a seen-range line of Q's message
-//          that passes the checks under the widened START check; a not-run
-//          line's range does not count.
+//          included) inside the range of a seen-range line or a "Cross-check
+//          fixes: <START12>..<END12>" line of Q's message that passes the
+//          checks under the widened START check; neither a not-run line's
+//          range nor a "Merge gate fixes:" line's range counts.
 //     A confirmable merge commit is confirmed when a merge check record
 //     names it, and otherwise waits for the merge check. Every other commit,
 //     a commit with one parent no rule covers or an unconfirmable merge
@@ -252,27 +260,81 @@
 //     1. A caller reads a status other than 0, or a first line of another
 //     form, as a failure of the judgment.
 //
+// Mode cli-attempts: whether the branch already carries a local CLI review
+// attempt record (.claude/commands/runplan.md, step 7.7 and "Before the PR",
+// B1).
+//
+//   HEAD   the branch's head, 40 hexadecimal characters
+//
+// Output, on standard output:
+//   SOME   at least one commit of origin/main..HEAD holds an attempt record:
+//          a "Local CLI reviewed: <START12>..<END12> (coderabbit)" line, a
+//          "Local CLI review: not run <START12>..<END12> (coderabbit: ...)"
+//          line (whose parenthesized reason starts with "coderabbit: "), or a
+//          "Local CLI review: attempt started" line, each matched as a whole
+//          line from the first column without checking the range
+//   NONE   no commit of origin/main..HEAD holds one (fix-range lines such as
+//          "(fixes after the attempt)", "Cross-check fixes:", and "Merge gate
+//          fixes:" do not count)
+//
+// Contract:
+//   - Inputs, environment, and plumbing are as for coverage; _context.md is
+//     not read.
+//   - Failure: any failed git step, an argument of another form, or an
+//     origin/main that names no commit prints "FAIL" alone, a diagnostic on
+//     standard error, and exits 1.
+//
+// Mode cross-check-fixes: the single-parent commits of the branch inside the
+// range of any "Cross-check fixes: <START12>..<END12>" line, for a
+// task-document PR's description (.claude/commands/_lib/task-pr-handoff.md,
+// Part B step 3).
+//
+//   HEAD   the commit to be pushed, 40 hexadecimal characters
+//
+// Output, on standard output:
+//   NONE      no single-parent commit of origin/main..HEAD lies inside a
+//             "Cross-check fixes:" range
+//   LIST <n>  <n> single-parent commits of origin/main..HEAD lie inside a
+//             "Cross-check fixes:" range; one line "<12-hex-id> <subject>"
+//             follows for each, in git rev-list --reverse --topo-order order
+//
+// Contract:
+//   - Every "Cross-check fixes: <START12>..<END12>" line of a commit in
+//     origin/main..HEAD is checked by the seen-range checks under the widened
+//     START check; if any such line fails them, the mode fails so no fix
+//     commit is silently omitted. "Merge gate fixes:" and "Local CLI review:
+//     not run" lines are not read, and lines that do not match the exact form
+//     are ignored.
+//   - Inputs, environment, and plumbing are as for coverage; _context.md is
+//     not read.
+//   - Failure: any failed git step, a "Cross-check fixes:" line whose range
+//     fails the widened range checks, an argument of another form, or an
+//     origin/main that names no commit prints "FAIL" alone, a diagnostic on
+//     standard error, and exits 1.
+//
 // Where the rules are defined. The command documents define the record
 // lines and what is done with the result, and those definitions win over
-// this file: the seen-range and not-run lines' forms in
+// this file: the seen-range, not-run, and attempt-started lines' forms in
 // .claude/commands/_lib/local-cli-review.md, step 7, the cross-check
-// records', the checkpoint mark's, and the merge check records' forms and
-// the validity rules in .claude/commands/_lib/cross-check-review.md ("Record
-// lines" and "The validity decision"), the form of the "PR created" line in
-// .claude/commands/runplan.md, step 5a (AFTER_CREATE), and the rules that
-// turn the coverage result into a decision in .claude/commands/runpr.md,
+// records', fix-range lines', checkpoint mark's, and merge check records'
+// forms and the validity rules in .claude/commands/_lib/cross-check-review.md
+// ("Record lines" and "The validity decision"), the form of the "PR created"
+// line in .claude/commands/runplan.md, step 5a (AFTER_CREATE), and the rules
+// that turn the coverage result into a decision in .claude/commands/runpr.md,
 // step 3. When they disagree, this subcommand is fixed. The coverage judging
 // rules themselves (which commits are judged, which count as seen, and the
 // checks on a seen-range line's START and END) are defined by this header,
 // on the basis of the design of task 0098
 // (docs/tasks/0098_fable_partial_review/02_architecture.md, 3.6.1), the two
 // differences of unreviewed on the basis of the design of task 0114
-// (docs/tasks/0114_fable_record_after_merge/02_architecture.md, 3.2), and
-// the review-range mode's SKIP and START on the basis of the design of task
-// 0131 (docs/tasks/0131_cross_check_light_role/02_architecture.md, 3.4); no
-// command document restates them. A change to them changes this header and
-// the tests in internal/decide and internal/devscripts/review_records_test.go
-// together.
+// (docs/tasks/0114_fable_record_after_merge/02_architecture.md, 3.2), the
+// review-range mode's SKIP and START on the basis of the design of task 0131
+// (docs/tasks/0131_cross_check_light_role/02_architecture.md, 3.4), and the
+// cli-attempts and cross-check-fixes modes on the basis of the design of
+// task 0151 (docs/tasks/0151_local_cli_review_per_pr/02_architecture.md,
+// 3.7.2 and 3.7.8); no command document restates them. A change to them
+// changes this header and the tests in internal/decide and
+// internal/devscripts/review_records_test.go together.
 //
 // Plan text: the heading and checkbox texts the plan checkbox rule compares
 // with come from internal/planmarker, which holds the plan's Japanese
@@ -294,6 +356,8 @@ import (
 const (
 	reviewRecordsStderrPrefix = "review-records: "
 	modeCrossCheck            = "cross-check"
+	modeCliAttempts           = "cli-attempts"
+	modeCrossCheckFixes       = "cross-check-fixes"
 	lastReviewedNone          = "none"
 	coverageMinArgs           = 2
 	coverageMaxArgs           = 3
@@ -302,6 +366,8 @@ const (
 	crossCheckMinArgs         = 3
 	crossCheckMaxArgs         = 4
 	reviewRangeArgs           = 3
+	headOnlyArgs              = 1
+	crossCheckNotRunNoTarget  = "no-target"
 	// maxOverlapLenDiff is the largest difference between the lengths of two
 	// trailing-* prefixes for which a suffix of 1 to 48 characters after the
 	// shorter one can still reach past the longer one.
@@ -323,23 +389,27 @@ var reviewRecordsGitOverrides = []string{
 // The record-line forms the subcommand reads (the command documents named in
 // the header define them).
 var (
-	seenPrefix              = []byte("Local CLI reviewed: ")
-	seenSuffix              = []byte(" (coderabbit)")
-	localNotRunPrefix       = []byte("Local CLI review: not run ")
-	crossCheckRunPrefixes   = [][]byte{[]byte("Cross-check review: run "), []byte("Fable review: run ")}
-	crossCheckNotRunPrefix  = [][]byte{[]byte("Cross-check review: not run "), []byte("Fable review: not run ")}
-	crossCheckNotRunReasons = []string{"no-target", "unavailable", "timeout", "wrong-model", "not-fable", "unreadable", "agent-cannot-call"}
-	mergeRunPrefix          = []byte("Merge check: run ")
-	mergeNotRunPrefix       = []byte("Merge check: not run ")
-	mergeNotRunReasons      = []string{"unavailable", "timeout", "wrong-model", "not-opus", "unreadable", "agent-cannot-call"}
-	checkpointLine          = []byte("Cross-check review: checkpoint")
-	legacyCheckpointLine    = []byte("Fable review: checkpoint")
-	implementationPrefix    = []byte("Implementation model: ")
-	modifiedRegularMeta     = []byte(":100644 100644 ")
-	readmeEnPathBytes       = []byte(readmeEnPath)
-	chapterSixPrefix        = []byte("## 6")
-	prURLPrefix             = []byte("https://github.com/")
-	prURLPull               = []byte("/pull/")
+	seenPrefix               = []byte("Local CLI reviewed: ")
+	seenSuffix               = []byte(" (coderabbit)")
+	localNotRunPrefix        = []byte("Local CLI review: not run ")
+	localNotRunAttemptPrefix = []byte("coderabbit: ")
+	localAttemptStartedLine  = []byte("Local CLI review: attempt started")
+	crossCheckRunPrefixes    = [][]byte{[]byte("Cross-check review: run "), []byte("Fable review: run ")}
+	crossCheckNotRunPrefix   = [][]byte{[]byte("Cross-check review: not run "), []byte("Fable review: not run ")}
+	crossCheckNotRunReasons  = []string{crossCheckNotRunNoTarget, "unavailable", "timeout", "wrong-model", "not-fable", "unreadable", "agent-cannot-call"}
+	crossCheckFixesPrefix    = []byte("Cross-check fixes: ")
+	mergeGateFixesPrefix     = []byte("Merge gate fixes: ")
+	mergeRunPrefix           = []byte("Merge check: run ")
+	mergeNotRunPrefix        = []byte("Merge check: not run ")
+	mergeNotRunReasons       = []string{"unavailable", "timeout", "wrong-model", "not-opus", "unreadable", "agent-cannot-call"}
+	checkpointLine           = []byte("Cross-check review: checkpoint")
+	legacyCheckpointLine     = []byte("Fable review: checkpoint")
+	implementationPrefix     = []byte("Implementation model: ")
+	modifiedRegularMeta      = []byte(":100644 100644 ")
+	readmeEnPathBytes        = []byte(readmeEnPath)
+	chapterSixPrefix         = []byte("## 6")
+	prURLPrefix              = []byte("https://github.com/")
+	prURLPull                = []byte("/pull/")
 )
 
 // rrFailOut is the fail-closed output of each mode; a mode of another form
@@ -350,7 +420,7 @@ func rrFailOut(mode string) string {
 		return "PARTIAL\n"
 	case modeCrossCheck, "fable":
 		return "MISSING\n"
-	case "review-range":
+	case "review-range", modeCliAttempts, modeCrossCheckFixes:
 		return "FAIL\n"
 	default:
 		return ""
@@ -382,6 +452,10 @@ func evalReviewRecords(ctx context.Context, inv Invocation, mode string, args []
 		return rrCrossCheck(ctx, inv, mode, args[1:])
 	case "review-range":
 		return rrReviewRange(ctx, inv, args[1:])
+	case modeCliAttempts:
+		return rrCliAttempts(ctx, inv, args[1:])
+	case modeCrossCheckFixes:
+		return rrCrossCheckFixes(ctx, inv, args[1:])
 	default:
 		name := mode
 		if name == "" {
@@ -559,6 +633,132 @@ func rrReviewRange(ctx context.Context, inv Invocation, args []string) (string, 
 		return "", err
 	}
 	return "REVIEW " + start + "\n", nil
+}
+
+// rrCliAttempts reports SOME when any commit of origin/main..HEAD carries a
+// local CLI review attempt record (without checking ranges), and NONE
+// otherwise.
+func rrCliAttempts(ctx context.Context, inv Invocation, args []string) (string, error) {
+	if len(args) != headOnlyArgs {
+		return "", fmt.Errorf("%w: cli-attempts expects 1 argument, got %d", errUsage, len(args))
+	}
+	head := args[0]
+	if !isHex40(head) {
+		return "", fmt.Errorf("%w: HEAD is not 40 hexadecimal characters", errUsage)
+	}
+	s, err := loadBranch(ctx, inv, head, "")
+	if err != nil {
+		return "", err
+	}
+	for _, holder := range s.branchList {
+		c, err := s.commit(ctx, holder)
+		if err != nil {
+			return "", err
+		}
+		if slices.ContainsFunc(c.lines, isAttemptRecord) {
+			return "SOME\n", nil
+		}
+	}
+	return "NONE\n", nil
+}
+
+// rrCrossCheckFixes lists every single-parent commit of origin/main..HEAD
+// inside a Cross-check fixes range in reverse topo-order, failing closed if
+// any Cross-check fixes range fails the widened range checks.
+func rrCrossCheckFixes(ctx context.Context, inv Invocation, args []string) (string, error) {
+	if len(args) != headOnlyArgs {
+		return "", fmt.Errorf("%w: cross-check-fixes expects 1 argument, got %d", errUsage, len(args))
+	}
+	head := args[0]
+	if !isHex40(head) {
+		return "", fmt.Errorf("%w: HEAD is not 40 hexadecimal characters", errUsage)
+	}
+	s, err := loadBranch(ctx, inv, head, "")
+	if err != nil {
+		return "", err
+	}
+	ordered, err := s.g.revList(ctx, "--reverse", "--topo-order", head, "^"+s.originMain)
+	if err != nil {
+		return "", err
+	}
+	fixSet, err := s.collectCrossCheckFixes(ctx, ordered)
+	if err != nil {
+		return "", err
+	}
+	listed, err := s.filterSingleParent(ctx, ordered, fixSet)
+	if err != nil {
+		return "", err
+	}
+	if len(listed) == 0 {
+		return "NONE\n", nil
+	}
+	return s.formatCommitList(ctx, "LIST", listed)
+}
+
+func (s *rrState) collectCrossCheckFixes(ctx context.Context, ordered []string) (map[string]struct{}, error) {
+	fixSet := map[string]struct{}{}
+	for _, holder := range ordered {
+		c, err := s.commit(ctx, holder)
+		if err != nil {
+			return nil, err
+		}
+		for _, line := range c.lines {
+			kind, start12, end12, ok := parseFixRangeLine(line)
+			if !ok || kind != fixRangeCrossCheck {
+				continue
+			}
+			start, end, ok, err := s.checkedRange(ctx, holder, start12, end12, true)
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				return nil, fmt.Errorf("%w: Cross-check fixes range %s..%s in %s fails range checks", errUsage, start12, end12, holder[:shortCommitLen])
+			}
+			ids, err := s.rangeCommits(ctx, start, end)
+			if err != nil {
+				return nil, err
+			}
+			for _, id := range ids {
+				fixSet[id] = struct{}{}
+			}
+		}
+	}
+	return fixSet, nil
+}
+
+func (s *rrState) filterSingleParent(ctx context.Context, ordered []string, keep map[string]struct{}) ([]string, error) {
+	var listed []string
+	for _, id := range ordered {
+		if _, ok := keep[id]; !ok {
+			continue
+		}
+		c, err := s.commit(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		_, single, err := c.single()
+		if err != nil {
+			return nil, err
+		}
+		if single {
+			listed = append(listed, id)
+		}
+	}
+	return listed, nil
+}
+
+func (s *rrState) formatCommitList(ctx context.Context, header string, ids []string) (string, error) {
+	var out strings.Builder
+	out.WriteString(header + " " + strconv.Itoa(len(ids)) + "\n")
+	for _, id := range ids {
+		line, err := s.commitSummaryLine(ctx, id)
+		if err != nil {
+			return "", err
+		}
+		out.Write(line)
+		out.WriteByte('\n')
+	}
+	return out.String(), nil
 }
 
 // rrCommit is one commit object as the subcommand reads it: parents are the
@@ -809,17 +1009,17 @@ func (s *rrState) judgeSeen(ctx context.Context, judged []string, widen bool) (s
 	if len(unseen) == 0 {
 		return "ALL\n", nil
 	}
-	var out strings.Builder
-	out.WriteString("PARTIAL " + strconv.Itoa(len(unseen)) + "\n")
-	for _, id := range unseen {
-		line, err := s.g.run(ctx, "log", "-1", "--no-show-signature", "--format=%h %s", "--abbrev=12", id)
-		if err != nil {
-			return "", fmt.Errorf("%w: git log failed", errGit)
-		}
-		out.Write(bytes.TrimRight(line, "\n"))
-		out.WriteByte('\n')
+	return s.formatCommitList(ctx, "PARTIAL", unseen)
+}
+
+// commitSummaryLine returns "<12-hex-id> <subject>" for commit id without a
+// trailing newline.
+func (s *rrState) commitSummaryLine(ctx context.Context, id string) ([]byte, error) {
+	line, err := s.g.run(ctx, "log", "-1", "--no-show-signature", "--format=%h %s", "--abbrev=12", id)
+	if err != nil {
+		return nil, fmt.Errorf("%w: git log failed", errGit)
 	}
-	return out.String(), nil
+	return bytes.TrimRight(line, "\n"), nil
 }
 
 // seenCommits returns every commit inside the range of a seen-range line of
@@ -1357,19 +1557,22 @@ func (j *crossCheckJudgment) lastRecord(ctx context.Context, ordered []string, p
 			return "", "", err
 		}
 		for _, line := range c.lines {
-			start12, end12, kind, ok := parseCrossCheckRecord(line, pats, sd)
+			rec, ok := parseCrossCheckRecord(line)
 			if !ok {
 				continue
 			}
-			start, end, ok, err := s.checkedRange(ctx, holder, start12, end12, true)
+			if rec.kind == recordRun && !pats.runRecordAccepted(rec.model, sd) {
+				continue
+			}
+			start, end, ok, err := s.checkedRange(ctx, holder, rec.start12, rec.end12, true)
 			if err != nil {
 				return "", "", err
 			}
 			if !ok {
 				continue
 			}
-			recEnd, recHolder, j.lastKind = end, holder, kind
-			if kind == recordRun {
+			recEnd, recHolder, j.lastKind = end, holder, rec.kind
+			if rec.kind == recordRun {
 				j.lastRunEnd, j.notRunAfter = end, nil
 			} else {
 				j.notRunAfter = append(j.notRunAfter, start)
@@ -1379,8 +1582,9 @@ func (j *crossCheckJudgment) lastRecord(ctx context.Context, ordered []string, p
 	return recEnd, recHolder, nil
 }
 
-// fixesOfRecord returns every commit inside a seen-range or not-run line of
-// the record's own commit holder (rule 2).
+// fixesOfRecord returns every commit inside a seen-range, local not-run, or
+// Cross-check fixes line of the record's own commit holder (rule 2). Merge
+// gate fixes lines do not count.
 func (s *rrState) fixesOfRecord(ctx context.Context, holder string) (map[string]struct{}, error) {
 	fixes := map[string]struct{}{}
 	c, err := s.commit(ctx, holder)
@@ -1390,7 +1594,14 @@ func (s *rrState) fixesOfRecord(ctx context.Context, holder string) (map[string]
 	for _, line := range c.lines {
 		start12, end12, ok := parseSeenLine(line)
 		if !ok {
-			start12, end12, ok = parseLocalNotRunLine(line)
+			start12, end12, _, ok = parseLocalNotRunLine(line)
+		}
+		if !ok {
+			var kind fixRangeKind
+			kind, start12, end12, ok = parseFixRangeLine(line)
+			if ok && kind != fixRangeCrossCheck {
+				ok = false
+			}
 		}
 		if !ok {
 			continue
@@ -1505,11 +1716,11 @@ func (s *rrState) namedMerges(ctx context.Context, holder string, pats rrPattern
 	return named, nil
 }
 
-// mergeFixes adds to covered every commit inside a seen-range line of
-// holder's message that descends from a merge commit of named and is an
-// ancestor of holder (rule 4). The merge commit itself is inside its own
-// descendants' test, but it has two parents, which no rule of one-parent
-// commits covers.
+// mergeFixes adds to covered every commit inside a seen-range or Cross-check
+// fixes line of holder's message that descends from a merge commit of named
+// and is an ancestor of holder (rule 4). Neither local not-run nor Merge gate
+// fixes lines count. The merge commit itself is inside its own descendants'
+// test, but it has two parents, which no rule of one-parent commits covers.
 func (s *rrState) mergeFixes(ctx context.Context, holder string, named []string, covered map[string]struct{}) error {
 	c, err := s.commit(ctx, holder)
 	if err != nil {
@@ -1517,6 +1728,13 @@ func (s *rrState) mergeFixes(ctx context.Context, holder string, named []string,
 	}
 	for _, line := range c.lines {
 		start12, end12, ok := parseSeenLine(line)
+		if !ok {
+			var kind fixRangeKind
+			kind, start12, end12, ok = parseFixRangeLine(line)
+			if ok && kind != fixRangeCrossCheck {
+				ok = false
+			}
+		}
 		if !ok {
 			continue
 		}
@@ -1739,9 +1957,14 @@ func (r *lineReader) digits() bool {
 	return ok
 }
 
-// oneOf reads one of words.
-func (r *lineReader) oneOf(words []string) bool {
-	return slices.ContainsFunc(words, r.str)
+// oneOfWord reads one of words and returns the word matched.
+func (r *lineReader) oneOfWord(words []string) (string, bool) {
+	for _, w := range words {
+		if r.str(w) {
+			return w, true
+		}
+	}
+	return "", false
 }
 
 // untilSemicolon reads one or more bytes other than ';'.
@@ -1801,46 +2024,140 @@ func parseSeenLine(line []byte) (start12, end12 string, ok bool) {
 }
 
 // parseLocalNotRunLine parses
-// "Local CLI review: not run <START12>..<END12> (<anything>)".
-func parseLocalNotRunLine(line []byte) (start12, end12 string, ok bool) {
+// "Local CLI review: not run <START12>..<END12> (<anything>)", returning the
+// range prefixes and the bytes inside the parentheses.
+func parseLocalNotRunLine(line []byte) (start12, end12 string, reason []byte, ok bool) {
 	r := lineReader{line}
 	if !r.lit(localNotRunPrefix) {
-		return "", "", false
+		return "", "", nil, false
 	}
 	if start12, end12, ok = r.rangeIDs(); !ok || !r.str(" (") || len(r.rest) == 0 || r.rest[len(r.rest)-1] != ')' {
-		return "", "", false
+		return "", "", nil, false
 	}
-	return start12, end12, true
+	return start12, end12, r.rest[:len(r.rest)-1], true
 }
 
-// parseCrossCheckRecord parses a cross-check (or legacy Fable) run record
-// whose model sd accepts, or a not-run record.
-func parseCrossCheckRecord(line []byte, pats rrPatterns, sd side) (start12, end12 string, kind recordKind, ok bool) {
+// isAttemptRecord reports whether line is one of the three local CLI review
+// attempt record forms (without checking ranges).
+func isAttemptRecord(line []byte) bool {
+	if _, _, ok := parseSeenLine(line); ok {
+		return true
+	}
+	if _, _, reason, ok := parseLocalNotRunLine(line); ok {
+		return bytes.HasPrefix(reason, localNotRunAttemptPrefix)
+	}
+	return bytes.Equal(line, localAttemptStartedLine)
+}
+
+// fixRangeKind distinguishes the two fix-range record line prefixes so
+// callers declare which kind they accept instead of inferring from text.
+type fixRangeKind int
+
+const (
+	fixRangeNone fixRangeKind = iota
+	fixRangeCrossCheck
+	fixRangeMergeGate
+)
+
+// parseFixRangeLine parses "Cross-check fixes: <START12>..<END12>" or
+// "Merge gate fixes: <START12>..<END12>" as a whole line, byte for byte.
+func parseFixRangeLine(line []byte) (kind fixRangeKind, start12, end12 string, ok bool) {
+	r := lineReader{line}
+	switch {
+	case r.lit(crossCheckFixesPrefix):
+		kind = fixRangeCrossCheck
+	case r.lit(mergeGateFixesPrefix):
+		kind = fixRangeMergeGate
+	default:
+		return fixRangeNone, "", "", false
+	}
+	if start12, end12, ok = r.rangeIDs(); !ok || !r.end() {
+		return fixRangeNone, "", "", false
+	}
+	return kind, start12, end12, true
+}
+
+// crossCheckRecord is one syntactically valid cross-check (or legacy Fable)
+// run or not-run record line; each mode applies its own model/side rule.
+type crossCheckRecord struct {
+	start12 string
+	end12   string
+	kind    recordKind
+	reason  string // empty for recordRun; one of crossCheckNotRunReasons for recordNotRun
+	model   string // non-empty for recordRun; optional on no-target recordNotRun
+}
+
+// isRecordModelID reports whether b is a non-empty printable ASCII model ID
+// containing no whitespace, comma, semicolon, or parentheses.
+func isRecordModelID(b []byte) bool {
+	if len(b) == 0 {
+		return false
+	}
+	for _, c := range b {
+		if c <= asciiPrintableMin || c > asciiPrintableMax || c == ',' || c == ';' || c == '(' || c == ')' {
+			return false
+		}
+	}
+	return true
+}
+
+// parseCrossCheckRecord parses a cross-check (or legacy Fable) run or
+// not-run record line byte for byte. The "; model <model-id>" field on a
+// not-run line is accepted only when its reason is "no-target" and followed
+// by the cost field.
+func parseCrossCheckRecord(line []byte) (crossCheckRecord, bool) {
+	if rec, ok := parseCrossCheckRun(line); ok {
+		return rec, true
+	}
+	return parseCrossCheckNotRun(line)
+}
+
+func parseCrossCheckRun(line []byte) (crossCheckRecord, bool) {
 	for _, prefix := range crossCheckRunPrefixes {
 		r := lineReader{line}
 		if !r.lit(prefix) {
 			continue
 		}
-		if start12, end12, ok = r.rangeIDs(); !ok || !r.str(" (model ") {
-			return "", "", recordNone, false
+		start12, end12, ok := r.rangeIDs()
+		if !ok || !r.str(" (model ") {
+			return crossCheckRecord{}, false
 		}
 		model, ok := r.untilSemicolon()
-		if !ok || !r.runTail() || !pats.runRecordAccepted(string(model), sd) {
-			return "", "", recordNone, false
+		if !ok || !r.runTail() {
+			return crossCheckRecord{}, false
 		}
-		return start12, end12, recordRun, true
+		return crossCheckRecord{start12: start12, end12: end12, kind: recordRun, model: string(model)}, true
 	}
+	return crossCheckRecord{}, false
+}
+
+func parseCrossCheckNotRun(line []byte) (crossCheckRecord, bool) {
 	for _, prefix := range crossCheckNotRunPrefix {
 		r := lineReader{line}
 		if !r.lit(prefix) {
 			continue
 		}
-		if start12, end12, ok = r.rangeIDs(); !ok || !r.str(" (") || !r.oneOf(crossCheckNotRunReasons) || !r.notRunTail() {
-			return "", "", recordNone, false
+		start12, end12, ok := r.rangeIDs()
+		if !ok || !r.str(" (") {
+			return crossCheckRecord{}, false
 		}
-		return start12, end12, recordNotRun, true
+		reason, ok := r.oneOfWord(crossCheckNotRunReasons)
+		if !ok {
+			return crossCheckRecord{}, false
+		}
+		if reason == crossCheckNotRunNoTarget && r.str("; model ") {
+			model, ok := r.untilSemicolon()
+			if !ok || !isRecordModelID(model) || !r.str("; ") || !r.cost() || !r.str(")") || !r.end() {
+				return crossCheckRecord{}, false
+			}
+			return crossCheckRecord{start12: start12, end12: end12, kind: recordNotRun, reason: reason, model: string(model)}, true
+		}
+		if !r.notRunTail() {
+			return crossCheckRecord{}, false
+		}
+		return crossCheckRecord{start12: start12, end12: end12, kind: recordNotRun, reason: reason}, true
 	}
-	return "", "", recordNone, false
+	return crossCheckRecord{}, false
 }
 
 // parseMergeCheckRecord parses a merge check run record whose model matches a
@@ -1860,7 +2177,10 @@ func parseMergeCheckRecord(line []byte, pats rrPatterns) (string, bool) {
 		return m, true
 	case r.lit(mergeNotRunPrefix):
 		m, ok := r.hex(hex40Len)
-		if !ok || !r.str(" (") || !r.oneOf(mergeNotRunReasons) || !r.notRunTail() {
+		if !ok || !r.str(" (") {
+			return "", false
+		}
+		if _, ok := r.oneOfWord(mergeNotRunReasons); !ok || !r.notRunTail() {
 			return "", false
 		}
 		return m, true

@@ -177,25 +177,25 @@
 
 記録の行の解析を 1 つにし、`cross-check` の規則 2・4 を変え、2 つの新しいモードを足す（設計書 3.1.3、3.5.4、3.5.5、3.7 の冒頭、3.7.2、3.7.7、3.7.8）。
 
-- [ ] **ステップ 2-1: 記録の行の形を表に足し、解析を足す**
+- [x] **ステップ 2-1: 記録の行の形を表に足し、解析を足す**
   - 対象: `.claude/commands/_lib/cross-check-review.md` の「Record lines」「What the entries take and return」、`.claude/commands/_lib/local-cli-review.md` の手順 7 の表、`internal/decide/review_records.go`、`internal/devscripts/review_records_test.go`
   - 「Record lines」に、`no-target` の行の `; model <model-id>` の欄、`Cross-check fixes:`・`Merge gate fixes:` の行を足し、「What the entries take and return」で `no-target` の結果にも MODEL を返すようにする（設計書 3.1.3、3.5.5）。手順 7 の表に、試行の開始の行と理由が `fixes after the attempt` の行を足す。書く手順の欄は PR-5 で入る書き手を指す（1.4 の決定 4）。
   - 足した行の形を、今の解析の関数を変えて読む。`coverage`・`cross-check`・`review-range` のどのモードも、同じ関数を使う（設計書 3.7 の冒頭）。merge-gate の印は、読むモードが入るステップ 4-4 で足す。
   - 表の形から記録を作る `readCrossCheckForms`・`crossCheckNotRun`（`internal/devscripts/review_records_test.go:1325`）・`recordTableForm` を、新しい行を読むように直す。`recordTableForm` は最初の列が一致する最初の行を読むので、`Local CLI review: not run` を共有する `fixes after the attempt` の行を読み分けられるようにする。新しい形の行は表から読み、Go のリテラルに写さない。ステップ 2-2〜2-4 のテストも、ここで直した読み方を使う。
   - テスト: `no-target` の新しい形と古い形を、`cross-check`・`review-range` の両方が記録として読むこと。欄の形が違う行を読まないこと。今の形の行が今と同じく読めること。`TestRecordLinePrefixesDistinct` は最初のコロンまでの接頭辞の種類を数えるので、手順 7 の表に足す 2 つの行（接頭辞は今と同じ `Local CLI review:`）では `localCount` は変わらない。`Cross-check fixes:`・`Merge gate fixes:` は `Merge check` で始まらないのでクロスチェックの側の接頭辞に入り、その下限だけを、足した接頭辞の数に合わせて上げる。試行の開始の行が今の行と区別されることは、行の形のテストで確かめる。
-- [ ] **ステップ 2-2: `cross-check` の規則 2・4 を変える**
+- [x] **ステップ 2-2: `cross-check` の規則 2・4 を変える**
   - 対象: `internal/decide/review_records.go`（規則 2 と規則 4 の関数と冒頭の注釈）
   - 規則 2 は `Cross-check fixes:` の行を同じ実行の修正の範囲として読み、`Merge gate fixes:` の行は読まない。規則 4 は `Cross-check fixes:` の行も受け、`Local CLI review: not run` の行は今と同じく受けない（設計書 3.5.4）。
   - テスト: 設計書 7.1 の「`cross-check` の規則 2・4」の場合。規則 2 が受けない行では `MISSING` になることも確かめる。
-- [ ] **ステップ 2-3: `cli-attempts` を足す**
+- [x] **ステップ 2-3: `cli-attempts` を足す**
   - 対象: `internal/decide/review_records.go`（新しいモードと冒頭の注釈）
   - 出力と失敗は設計書 3.7.2 のとおり。
   - テスト: 試行の記録の 3 つの形でそれぞれ `SOME`、修正の範囲の行と理由が `fixes after the attempt` の行だけのときに `NONE`、引数の誤りで `FAIL`。
-- [ ] **ステップ 2-4: `cross-check-fixes` を足す**
+- [x] **ステップ 2-4: `cross-check-fixes` を足す**
   - 対象: `internal/decide/review_records.go`（新しいモードと冒頭の注釈）
   - 出力・範囲の確かめ・失敗は設計書 3.7.8 のとおり。
   - テスト: 設計書 7.1 の「`cross-check-fixes`」の場合。
-- [ ] **ステップ 2-5: 有効かの判定の文と ADR の食い違いの記述を合わせる**
+- [x] **ステップ 2-5: 有効かの判定の文と ADR の食い違いの記述を合わせる**
   - 対象: `.claude/commands/_lib/cross-check-review.md` の「The validity decision」、`docs/dev/adr/0050-fable-partial-review.md`
   - 「The validity decision」の規則 2・4 を、ステップ 2-2 のとおりに直す。
   - ADR-0050 の決定 8 の食い違いの記述から、判定のツールの規則 2 が修正の範囲の行を読まないという部分を除き、残る食い違いを述べる形に書き直す（`docs/dev/conventions/adr.md` の「Discrepancy statements」）。これは編集上の訂正の 2 番目の種類なので、訂正の行を commit メッセージに、訂正の段落を PR の説明に書く（同「Editorial corrections」の「Recording」）。ステップ 3-4・4-5・7-5 の食い違いの記述の書き直しと削除も同じである。
@@ -216,10 +216,10 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1339
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 3: `coverage` の「見た」の規則
 
@@ -507,7 +507,7 @@ CLI の呼び出し元を 2 つにし、マージの前のクロスチェック�
 ## 6. 実装チェックリスト
 
 - [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3）
-- [ ] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4 / 2-5）
+- [x] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4 / 2-5）
 - [ ] PR-3 マージ済み（対象ステップ: 3-1 / 3-2 / 3-3 / 3-4）
 - [ ] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3 / 4-4 / 4-5）
 - [ ] PR-5 マージ済み（対象ステップ: 5-1 / 5-2 / 5-3 / 5-4 / 6-1 / 6-2 / 6-3 / 6-4 / 6-5 / 6-6 / 6-7 / 7-1 / 7-2 / 7-3 / 7-4 / 7-5 / 7-6）
@@ -523,18 +523,18 @@ CLI の呼び出し元を 2 つにし、マージの前のクロスチェック�
 | AC | 種別 | 検証の対象と方法 | 対応ステップ |
 |---|---|---|---|
 | AC-01 | `static`、`manual` | `TestReviewRecordsCallSite`（`cli-attempts` の呼び出しが `runplan.md` の手順 7.7 と B1 にある）。`TestLocalCLIReviewCallers`（呼び出す節が手順 7.7 と B1 だけ）。最後でないフェーズグループで CLI を呼ばない文は PR のレビューで読む | 6-3、6-7 |
-| AC-02 | `test`、`static`、`manual` | `cli-attempts` のテスト。`TestReviewRecordsCallSite`（手順 7.7）。範囲と並行のクロスチェックの文は PR のレビューで読む | 2-3、6-3 |
+| AC-02 | `test`、`static`、`manual` | `internal/devscripts/review_records_test.go::TestReviewRecordsCliAttempts`。`TestReviewRecordsCallSite`（手順 7.7）。範囲と並行のクロスチェックの文は PR のレビューで読む | 2-3、6-3 |
 | AC-03 | `test` | `internal/devscripts/review_records_test.go` の `coverage` の場合: ブランチ全体の `Local CLI reviewed:` の行が、記録のない前のフェーズグループのコミットを「見た」とする | 3-2 |
 | AC-04 | `diff` | `_checks/section_diff.sh` の `runplan` の検査（7.2）。出力と 2 つの commit ID をこの行に書き、手順 7・7.5 の差分が手順 7.7 を指す記述に限ることを読む | 6-3、7-6 |
-| AC-05 | `test`、`manual` | `cli-attempts` のテスト（試行の開始の行と `not run (coderabbit: …)` の行で `SOME`）。試行を 1 回にする手順 6 の文は PR のレビューで読む（1.4 の決定 9） | 2-3、6-1 |
-| AC-06 | `test`、`manual` | `cli-attempts` のテスト（失敗の `not run` の行で `SOME`）。失敗の扱いの文は PR のレビューで読む | 2-3、6-1 |
-| AC-07 | `test`、`static`、`manual` | `cross-check-fixes` のテスト。`unreviewed` が新しく「見た」になるものを今と同じく挙げるテスト（4.5）。`TestReviewRecordsCallSite`（Part B の手順 3 の `unreviewed`・`cross-check-fixes`・`coverage`、`runpr.md` の手順 1 の `unreviewed`）。説明に書く文は PR のレビューで読む | 2-4、3-2、3-3、4-3、6-3、6-5 |
-| AC-08 | `test`、`static`、`manual` | `cli-attempts` のテスト（理由が `fixes after the attempt` の行だけで `NONE`）。`TestReviewRecordsCallSite`（Part B の手順 2.5 の行がない）。`TestLocalCLIReviewCallers`（Part B が呼び出し元にない）。B1 が `not run` を拾い直さない文は PR のレビューで読む | 2-3、6-3、6-7 |
-| AC-09 | `test`、`static`、`manual` | `coverage` のテスト（タスク文書の PR のクロスチェックの `run`・`no-target` の記録を数える）と、`cross-check` の規則 2 のテスト（`Cross-check fixes:` の行）。`TestLocalCLIReviewCallers`。引き継ぎの文は PR のレビューで読む | 2-2、3-2、6-2、6-3、7-4 |
+| AC-05 | `test`、`manual` | `internal/devscripts/review_records_test.go::TestReviewRecordsCliAttempts`（試行の開始の行と `not run (coderabbit: …)` の行で `SOME`）。試行を 1 回にする手順 6 の文は PR のレビューで読む（1.4 の決定 9） | 2-3、6-1 |
+| AC-06 | `test`、`manual` | `internal/devscripts/review_records_test.go::TestReviewRecordsCliAttempts`（失敗の `not run` の行で `SOME`）。失敗の扱いの文は PR のレビューで読む | 2-3、6-1 |
+| AC-07 | `test`、`static`、`manual` | `internal/devscripts/review_records_test.go::TestReviewRecordsCrossCheckFixes`。`unreviewed` が新しく「見た」になるものを今と同じく挙げるテスト（4.5）。`TestReviewRecordsCallSite`（Part B の手順 3 の `unreviewed`・`cross-check-fixes`・`coverage`、`runpr.md` の手順 1 の `unreviewed`）。説明に書く文は PR のレビューで読む | 2-4、3-2、3-3、4-3、6-3、6-5 |
+| AC-08 | `test`、`static`、`manual` | `internal/devscripts/review_records_test.go::TestReviewRecordsCliAttempts`（理由が `fixes after the attempt` の行だけで `NONE`）。`TestReviewRecordsCallSite`（Part B の手順 2.5 の行がない）。`TestLocalCLIReviewCallers`（Part B が呼び出し元にない）。B1 が `not run` を拾い直さない文は PR のレビューで読む | 2-3、6-3、6-7 |
+| AC-09 | `test`、`static`、`manual` | `coverage` のテスト（タスク文書の PR のクロスチェックの `run`・`no-target` の記録を数える）と、`internal/devscripts/review_records_test.go::TestReviewRecordsCrossCheck`（規則 2 の `Cross-check fixes:` の行）。`TestLocalCLIReviewCallers`。引き継ぎの文は PR のレビューで読む | 2-2、3-2、6-2、6-3、7-4 |
 | AC-10 | `static`、`manual` | `TestLocalCLIReviewCallers`（`runpr.md` の手順 1 が、RECORD を渡さない呼び出し元にある）。手順 1 の文は PR のレビューで読む | 6-5、6-7 |
 | AC-11 | `static`、`manual` | `TestLocalCLIReviewCallers`（「The standalone path」「The merge check」「Launch alone」が呼び出し元にない）。それらの節と `crosscheck.md` の文は PR のレビューで読む | 6-2、6-6、6-7 |
 | AC-12 | `static`、`manual` | `TestLocalCLIReviewCallers`（`runpr.md` の手順 4 の戻しと `simple-process.md` が呼び出し元にない）。戻しの文は PR のレビューで読む | 6-5、6-6、6-7 |
-| AC-39 | `test`、`manual` | `cross-check` の規則 2・4 のテスト（`internal/devscripts/review_records_test.go`）。修正を見るためだけに部分レビューを走らせ直さない文は PR のレビューで読む | 2-2、6-2 |
+| AC-39 | `test`、`manual` | `internal/devscripts/review_records_test.go::TestReviewRecordsCrossCheck`（規則 2・4）。修正を見るためだけに部分レビューを走らせ直さない文は PR のレビューで読む | 2-2、6-2 |
 | AC-13 | `static`、`manual` | `TestLocalCLIReviewCallers`（`fixpr.md` が呼び出し元にない）。Phase 4.5 を消した文は PR のレビューで読む | 6-4、6-7、7-4 |
 | AC-14 | `diff` | `_checks/section_diff.sh` の `fixpr` の検査（7.2）。出力と 2 つの commit ID をこの行に書き、Phase 4 の差分が Phase 4.5 を指す記述に限ることを読む | 6-4、7-6 |
 | AC-15 | `test`、`static`、`manual` | `merge-gate` のテスト（`SKIP none`・`SKIP own-fixes`・`REVIEW`）。`TestReviewRecordsCallSite`（`runpr.md` の手順 3 の `merge-gate`）。PR レビューの待ち・`MERGE_GATE_DONE`・エスカレーションの判定より前に走ることは PR のレビューで読む | 4-4、6-5 |

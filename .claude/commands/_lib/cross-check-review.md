@@ -99,7 +99,7 @@ collection entry and the standalone path return:
 | FINDINGS | The checked findings, each with its location, severity, criterion, and problem, for the triage |
 | INVALID | The findings made `invalid` by "Checking the output", each with its location when readable and its reason |
 | COST | The seconds taken and the total tokens, or `unknown` |
-| MODEL | The checked model ID, for `run` |
+| MODEL | The checked model ID, for `run` and for `not run no-target` |
 | SCOPE_LIST | The scope list ("Scope criteria") |
 | OUTPUT_FILE | The scratchpad file that holds the worker's whole output, for the user to look at; it never goes into a commit |
 
@@ -190,16 +190,19 @@ record of
    (an implementation model requirement, an auto-send value, or the plan
    reviewed in a task-document PR);
 2. a fix of the same run: a commit after END, up to the commit that holds
-   the record, inside the range of a `Local CLI reviewed:` or `Local CLI
-   review: not run` line of that same commit, the line passing the checks
-   of a seen-range line;
+   the record, inside the range of a `Local CLI reviewed:`, `Local CLI
+   review: not run`, or `Cross-check fixes:` line of that same commit, the
+   line passing the checks of a seen-range line. A `Merge gate fixes:` line
+   does not count;
 3. at the checkpoint entry only: a commit after the last commit holding the
    checkpoint mark, unless a commit after the mark holds an
    `Implementation model:` line (a phase group implemented after the mark);
 4. a fix of a merge check: for a commit Q holding a merge check record that
    names the merge commit M, a descendant of M (M excluded) that is an
    ancestor of Q (Q included), inside the range of a `Local CLI reviewed:`
-   line of Q that passes the checks of a seen-range line. The range of a `Local CLI review: not run` line does not count.
+   or `Cross-check fixes:` line of Q that passes the checks of a seen-range
+   line. Neither a `Local CLI review: not run` line nor a `Merge gate
+   fixes:` line counts.
 
 Rules 1 to 4 cover only a commit with one parent. A merge commit is covered
 only when it is a **confirmable merge commit** (exactly two parents, the
@@ -904,7 +907,9 @@ write a legacy line.
 | Line | Form | When |
 |---|---|---|
 | `Cross-check review: run` | `Cross-check review: run <START12>..<END12> (model <model-id>; fixed <n>, rejected <n>, deferred <n>, unclear <n>, invalid <n>; <seconds>s, tokens <tokens>)` | the result went to the triage (STATUS `run`) |
-| `Cross-check review: not run` | `Cross-check review: not run <START12>..<END12> (<reason>[; <seconds>s, tokens <tokens>])` | the result did not go to the triage; the cost only when the worker was called |
+| `Cross-check review: not run` | `Cross-check review: not run <START12>..<END12> (<reason>[; model <model-id>][; <seconds>s, tokens <tokens>])` | the result did not go to the triage; `model <model-id>` only when `<reason>` is `no-target` (written together with the cost; old `no-target` lines without it are still read); the cost only when the worker was called |
+| `Cross-check fixes:` | `Cross-check fixes: <START12>..<END12>` | the fix commits of "The standalone path" (including a task-document PR's partial review, a remedy, and `/crosscheck`) or "The merge check", where `<START12>` is the HEAD before the first fix and `<END12>` is the HEAD after the last fix |
+| `Merge gate fixes:` | `Merge gate fixes: <START12>..<END12>` | the fix commits of "Entry 5: merge gate", where `<START12>` is the HEAD the worker saw (the END of the cross-check record in the same record commit) and `<END12>` is the HEAD after the last fix |
 | `Cross-check scope: in` | `Cross-check scope: in <location> (<criterion>)` | each place put in scope |
 | `Cross-check scope: out` | `Cross-check scope: out <location> (<reason>)` | each place left out |
 | `Cross-check finding:` | `Cross-check finding: <location> criterion=<criterion> kind=<kind> severity=<severity> local=<local> handling=<handling>[ (<reason>)][: <summary>]` | each cross-check finding, fixed and `invalid` ones included |
@@ -919,7 +924,7 @@ The values of the cross-check lines:
 
 - `<START12>..<END12>`: RANGE, each commit ID cut to its first 12
   characters.
-- `<model-id>`: MODEL, which passed the check of "Checking the output".
+- `<model-id>`: MODEL, which passed the check of "Checking the output" (written on `run` lines and on `no-target` `not run` lines; other `not run` reasons do not carry it).
 - `<n>`: a count of the triaged findings by handling; `<seconds>` and
   `<tokens>` (a number, or `unknown`): COST.
 - `<reason>` of a not-run record: `no-target` (no place met a criterion, and
