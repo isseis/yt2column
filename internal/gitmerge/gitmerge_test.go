@@ -906,6 +906,22 @@ func TestMergeTree(t *testing.T) {
 func TestHelpers(t *testing.T) {
 	t.Parallel()
 
+	t.Run("MergeConfig", func(t *testing.T) {
+		t.Parallel()
+		got, err := MergeConfig("HEAD")
+		if err != nil {
+			t.Fatalf("MergeConfig(HEAD) = %v, want nil", err)
+		}
+		if !slices.Contains(got, "attr.tree=HEAD") {
+			t.Errorf("MergeConfig(HEAD) = %v, want attr.tree=HEAD", got)
+		}
+		for _, bad := range []string{"", "-flag", "--opt"} {
+			if args, err := MergeConfig(bad); !errors.Is(err, ErrInvalidArgument) || args != nil {
+				t.Errorf("MergeConfig(%q) = (%v, %v), want (nil, ErrInvalidArgument)", bad, args, err)
+			}
+		}
+	})
+
 	t.Run("SplitNUL", func(t *testing.T) {
 		t.Parallel()
 		if got, err := SplitNUL(nil); err != nil || got != nil {

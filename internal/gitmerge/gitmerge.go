@@ -138,16 +138,20 @@ func RenameConfig() []string {
 // rerere is off, user attributes files are ignored, attributes come strictly
 // from attrTree (never the work tree), and rename limits match RenameConfig.
 //
-// Precondition: attrTree must be a non-empty tree-ish; an empty attr.tree=
-// disables the override in git and falls back to working-tree .gitattributes.
-func MergeConfig(attrTree string) []string {
+// Invariant: attrTree must be a non-empty, non-option tree-ish; empty or
+// '-'-prefixed values are rejected with ErrInvalidArgument so callers cannot
+// pass "-c attr.tree=" and silently fall back to working-tree .gitattributes.
+func MergeConfig(attrTree string) ([]string, error) {
+	if err := checkRevArg(attrTree); err != nil {
+		return nil, err
+	}
 	return slices.Concat([]string{
 		"-c", "merge.directoryRenames=false",
 		"-c", "merge.renormalize=false",
 		"-c", "rerere.enabled=false",
 		"-c", "core.attributesFile=/dev/null",
 		"-c", "attr.tree=" + attrTree,
-	}, RenameConfig())
+	}, RenameConfig()), nil
 }
 
 // CheckDriverConfig refuses unless $GIT_DIR/info/attributes is absent or an
@@ -393,7 +397,8 @@ func MergeAttributes(ctx context.Context, git GitFunc, attrTree, source string, 
 	if git == nil {
 		return nil, fmt.Errorf("%w: git runner is nil", ErrInvalidArgument)
 	}
-	if err := checkRevArg(attrTree); err != nil {
+	mergeCfg, err := MergeConfig(attrTree)
+	if err != nil {
 		return nil, err
 	}
 	if source != "" {
@@ -412,7 +417,7 @@ func MergeAttributes(ctx context.Context, git GitFunc, attrTree, source string, 
 	if source != "" {
 		args = append(args, "--source="+source)
 	}
-	out, err := git(ctx, slices.Concat(dirPrefix, MergeConfig(attrTree), args, []string{mergeAttribute, "--"}, paths)...)
+	out, err := git(ctx, slices.Concat(dirPrefix, mergeCfg, args, []string{mergeAttribute, "--"}, paths)...)
 	if err != nil {
 		return nil, err
 	}
@@ -446,10 +451,14 @@ func MergeTree(ctx context.Context, git GitFunc, ours, theirs, attrTree string) 
 	if git == nil {
 		return MergeTreeResult{}, fmt.Errorf("%w: git runner is nil", ErrInvalidArgument)
 	}
-	if err := checkRevArgs(ours, theirs, attrTree); err != nil {
+	if err := checkRevArgs(ours, theirs); err != nil {
 		return MergeTreeResult{}, err
 	}
-	args := slices.Concat(MergeConfig(attrTree), []string{"merge-tree", "--write-tree", "-z", "--no-messages", ours, theirs})
+	mergeCfg, err := MergeConfig(attrTree)
+	if err != nil {
+		return MergeTreeResult{}, err
+	}
+	args := slices.Concat(mergeCfg, []string{"merge-tree", "--write-tree", "-z", "--no-messages", ours, theirs})
 	out, err := git(ctx, args...)
 	conflicted := false
 	if err != nil {

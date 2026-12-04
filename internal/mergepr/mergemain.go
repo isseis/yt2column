@@ -751,11 +751,15 @@ func (m *Mergemain) checkMergeStarted(ctx context.Context, a mergeArgs, mergeErr
 // overwrites an ignored file even with --no-overwrite-ignore on a true merge,
 // so checkIgnoredNotOverwritten is what keeps it from doing so.
 func (m *Mergemain) runMerge(ctx context.Context, branch, baseHead, main string) error {
-	args := slices.Concat(gitmerge.MergeConfig(baseHead), []string{
+	cfg, err := gitmerge.MergeConfig(baseHead)
+	if err != nil {
+		return err
+	}
+	args := slices.Concat(cfg, []string{
 		"-c", "branch." + branch + ".mergeOptions=",
 		mergeSubcommand, "-q", "--no-ff", "--no-commit", "--no-squash", "--no-edit", "--no-autostash", "--strategy=ort", main,
 	})
-	_, err := m.git.git(ctx, args...)
+	_, err = m.git.git(ctx, args...)
 	return err
 }
 
