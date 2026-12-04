@@ -182,9 +182,9 @@ func TestRecordLinePrefixesDistinct(t *testing.T) {
 	}
 	// The lower bounds keep a table the reading misses from passing with
 	// nothing compared.
-	if localCount < 3 || highCount < 2 || len(families[false]) < 3 || len(families[true]) < 3 ||
+	if localCount < 3 || highCount < 2 || len(families[false]) < 5 || len(families[true]) < 3 ||
 		!slices.Contains(added, seenPrefix) {
-		t.Fatalf("read %d prefixes from local-cli-review.md step 7, %d more from high-review.md, %d cross-check and %d merge check prefixes from cross-check-review.md, and the seen-range line %v; want at least 3, 2, 3, 3, and true",
+		t.Fatalf("read %d prefixes from local-cli-review.md step 7, %d more from high-review.md, %d cross-check and %d merge check prefixes from cross-check-review.md, and the seen-range line %v; want at least 3, 2, 5, 3, and true",
 			localCount, highCount, len(families[false]), len(families[true]), slices.Contains(added, seenPrefix))
 	}
 	for i, n := range added {
