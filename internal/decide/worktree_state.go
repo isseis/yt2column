@@ -13,49 +13,30 @@
 //
 // Inputs: the worktree that holds the directory the launcher ran in
 // (Invocation.Dir): its work tree, its git directories, the configuration
-// files git reads for it (system, global, repository, worktree, and the
-// files they include), and Invocation's PATH, HOME, and TMPDIR. Standard
+// files git reads for it, and Invocation's PATH, HOME, and TMPDIR. Standard
 // input and os.Environ are never read.
 //
 // Success: exit status 0, nothing on standard error, and exactly eleven
 // lines on standard output, "<part> <sha256>" with 64 lowercase hex digits,
-// in this order: replace, ops, config, info, hooks, index, status, head,
-// flags, watched, settings. Each hash records:
+// in this order. What each part records (the function of the same name says
+// how):
 //
-//   - replace: the output of git for-each-ref of refs/replace.
-//   - ops: MERGE_HEAD, CHERRY_PICK_HEAD, REVERT_HEAD, BISECT_LOG,
-//     rebase-merge, rebase-apply, and sequencer in the per-worktree git
-//     directory, each by name and its gitstate.DirDigest, a link at the root
-//     not followed.
-//   - config: the locations of the git directories and the type of the
-//     configuration files (gitstate.LocationsDigest), and every item of
-//     git config --list -z except branch.<name>.* settings of a branch that
-//     is neither the current one nor main.
-//   - info: info/exclude, info/attributes, info/sparse-checkout,
-//     info/grafts, and shallow where git reads them (gitstate.InfoDigest).
-//   - hooks: the directory git rev-parse --git-path hooks names
-//     (gitstate.HooksDigest).
-//   - index: git ls-files -s -z, and git write-tree run on a copy of the
-//     index, so the index itself is never written.
-//   - status: git status --porcelain=v1 -z --untracked-files=all
-//     --ignore-submodules=none, and each path of git ls-files -z
-//     --deduplicate with the work tree's entry at it (gitstate.WriteEntry),
-//     so a tracked file's content is recorded without trusting the stat
-//     data the index holds.
-//   - head: the commit HEAD names, the ref HEAD points at (empty when HEAD is
-//     detached), and the commit that ref names.
-//   - flags: each index entry with the skip-worktree or the assume-unchanged
-//     flag (git ls-files -v -z tag "S" or a lowercase tag): the tag, the
-//     path, and the work tree's entry at the path (gitstate.WriteEntry).
-//   - watched: the ignored files of the watch list (gitstate.IsWatched),
-//     the watched entries inside a nested repository git lists as one
-//     ignored item, every entry named .git below .claude/ and .agents/,
-//     and every entry named .git right inside a directory below the top
-//     that holds a path of git ls-files -z --deduplicate, each by path and gitstate.WriteEntry, in byte order of the paths;
-//     .claude/settings.local.json is left to settings. Below
-//     .claude/worktrees/ only a nested repository itself and the .git
-//     entries directly inside it are recorded, never its content.
-//   - settings: .claude/settings.local.json (gitstate.WriteEntry).
+//   - replace: the replace refs.
+//   - ops: the operations in progress (merge, cherry-pick, revert, bisect,
+//     rebase, sequencer) in the per-worktree git directory.
+//   - config: the locations of the git directories and the settings git
+//     reads, but the branch settings of other branches than the current one
+//     and main.
+//   - info: the five info files (exclude, attributes, sparse-checkout,
+//     grafts, shallow) where git reads them.
+//   - hooks: the hooks directory git uses.
+//   - index: the index entries and the tree they build.
+//   - status: git status and the content of every tracked path.
+//   - head: HEAD, the ref it points at, and that ref's commit.
+//   - flags: the entries flagged skip-worktree or assume-unchanged.
+//   - watched: the ignored files of the watch list and the .git entries git
+//     does not report.
+//   - settings: .claude/settings.local.json.
 //
 // Failure: exit status 1, nothing on standard output, and one line on
 // standard error, never holding a path, a value, file content, or git's
@@ -65,36 +46,16 @@
 //	decide: worktree-state: read failed in part <part>: <reason>
 //	decide: worktree-state: git failed: <reason>
 //
-// The last form is a failure before the parts: the top of the work tree or
-// the git directories. A git failure is a git that exits unsuccessfully
-// (exit), fails otherwise (run), writes to standard error (stderr), outlasts
-// the deadline (timeout), writes more than the cap (output-cap), or prints
-// output of a shape not accepted (shape), and a git directory the .git or
-// commondir file does not locate or that differs from git's answer (locate).
-// A read failure is a path that exists but cannot be read (unreadable), a
-// FIFO, socket, device, or directory where git opens a file (not-regular),
-// a watched symbolic link to a directory (link-to-dir), a temporary
-// directory that cannot be made or filled (temp-dir), or a read that does
-// not return before the deadline (timeout).
+// The last form is a failure before the parts. <reason> is one fixed word
+// (failReasonWords).
 //
-// Git: every git runs at the top of the work tree, with PATH, HOME, TMPDIR,
-// LC_ALL=C, GIT_OPTIONAL_LOCKS=0, GIT_TERMINAL_PROMPT=0, GIT_NO_LAZY_FETCH=1,
-// and an empty GIT_ALLOW_PROTOCOL, and nothing else: the configuration
-// scopes are not turned off, so git reads what the session's git reads. It
-// runs with cmdrunner.GitHardeningFollowingReplace and two -c options that
-// silence advice; anything git writes to standard error is a failure. It
-// runs as the leader of a process group, stopped as a group at the deadline.
+// Git: every git reads the configuration the session's git reads, and runs
+// no hook, no filesystem monitor, and no fetch (gitEnvState, runGit).
 //
-// Writes: only a temporary directory in TMPDIR (/tmp when TMPDIR is empty;
-// a relative TMPDIR fails as temp-dir),
-// mode 0700, holding the copy of the index and an empty hooks directory for
-// git write-tree, removed before the subcommand ends on its own; and the
-// objects git write-tree adds to the object store. This is the one exception
-// to the package's "writes no files". git ls-files may also renew the
-// modification time of a split index's shared file, as any git that reads
-// the index does. When the subcommand gives up waiting
-// for a read that never returns, it removes the directory, and a part still
-// running cannot make it again.
+// Writes: only a temporary directory in TMPDIR holding a copy of the index,
+// removed before the subcommand ends on its own, and the objects git
+// write-tree adds to the object store (index). This is the one exception to
+// the package's "writes no files".
 //
 // Network: none. The deadline of the whole run is five minutes.
 
@@ -209,6 +170,16 @@ const (
 )
 
 // failReasonWords are the fixed words the failure line prints, by reason.
+// A git failure is a git that exits unsuccessfully (exit), fails otherwise
+// (run), writes to standard error (stderr), outlasts the deadline (timeout),
+// writes more than the cap (output-cap), or prints output of a shape not
+// accepted (shape), and a git directory the .git or commondir file does not
+// locate or that differs from git's answer (locate). A read failure is a path
+// that exists but cannot be read (unreadable), a FIFO, socket, device, or
+// directory where git opens a file (not-regular), a watched symbolic link to
+// a directory (link-to-dir), a temporary directory that cannot be made or
+// filled, or a relative TMPDIR (temp-dir), or a read that does not return
+// before the deadline (timeout).
 var failReasonWords = map[failReason]string{
 	reasonExit:       "exit",
 	reasonRun:        "run",
@@ -566,7 +537,10 @@ func (r *stateRun) gitEnvState(extra ...string) []string {
 
 // runGit runs one git in dir with options before args and returns its
 // standard output, or the runner's error, which names git's command line and
-// its standard error and so is never printed.
+// its standard error and so is never printed. git runs with
+// cmdrunner.GitHardeningFollowingReplace and stateAdviceOff, anything it
+// writes to standard error is a failure, and it leads a process group that
+// is stopped as a group at the deadline.
 func (r *stateRun) runGit(ctx context.Context, dir string, env, options []string, args ...string) ([]byte, error) {
 	runner := r.cfg.newRunner(cmdrunner.Options{
 		MaxOutput:       stateMaxOutput,
@@ -814,6 +788,7 @@ func (r *stateRun) hooks(ctx context.Context) (string, error) {
 	return sum, nil
 }
 
+// replace records the output of git for-each-ref of refs/replace.
 func (r *stateRun) replace(ctx context.Context) (string, error) {
 	out, err := r.gitTop(ctx, partReplace, "for-each-ref", "--format=%(refname) %(objectname)", "refs/replace")
 	if err != nil {
@@ -874,6 +849,9 @@ func (r *stateRun) objectID(ctx context.Context, spec string) (string, error) {
 // entries and the tree git write-tree builds from the copy: write-tree adds
 // the cached trees to the index it reads, so the real one is never given to
 // it, and an empty hooks directory keeps it from running post-index-change.
+// The directory is made with mode 0700. git ls-files may renew the
+// modification time of a split index's shared file, as any git that reads
+// the index does.
 func (r *stateRun) index(ctx context.Context) (string, error) {
 	tmp := r.inv.TmpDir
 	if tmp == "" {
@@ -1066,6 +1044,7 @@ func parsePathListing(out []byte) ([]string, bool) {
 	return paths, true
 }
 
+// settings records .claude/settings.local.json, which watched leaves out.
 func (r *stateRun) settings(context.Context) (string, error) {
 	h := sha256.New()
 	if _, err := gitstate.WriteEntry(h, filepath.Join(r.top, filepath.FromSlash(gitstate.SettingsLocalPath))); err != nil {
