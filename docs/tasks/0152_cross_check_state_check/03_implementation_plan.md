@@ -244,7 +244,7 @@
   - `dev_tools.md` の Rule 4 の契約の置き場所の一覧に `internal/decide/worktree_state.go` を足す。
   - `package_reference.md` の `internal/decide` の行に `worktree-state` を足し、`internal/gitstate` の行に 3-2 で足したものを、`internal/cmdrunner` の行に 3-1 で足した関数を足す。
   - `CLAUDE.md` の決定のツールの例外の範囲に、1.4 の決定 2 の `worktree-state` の読み取りを足し、範囲の項目のそれぞれが `worktree_state.go` の内容で選ぶ処理に当たることを、コードと突き合わせて確かめる。
-- [ ] **ステップ 3-7: 時間を測って記録する**
+- [x] **ステップ 3-7: 時間を測って記録する**
   - 設計書 1.4 と同じ方法で、このブランチの HEAD を `refs/remotes/origin/main` に見立てた一時のリポジトリから起動スクリプトを取り出し、キャッシュのないビルドとキャッシュのあるビルドの時間と、`worktree-state` 自体の実行の時間を、この worktree で測る。
   - 結果を、測った日時・環境とともに 7.4 の欄に記録する。
 
@@ -408,29 +408,29 @@ PR-3 が `main` に入った後に、シェル版のテストを消し、手順�
 
 | AC | 種類 | 検証 | PR |
 |---|---|---|---|
-| AC-01 | test | `internal/decide/worktree_state_test.go`（ハッシュの 11 行の順序と形） | PR-3 |
-| AC-02 | test | `internal/decide/worktree_state_test.go`（2 回の呼び出しと `git status` の後の `index`） | PR-3 |
-| AC-03 | test | `internal/decide/worktree_state_test.go`（要件書の表の各行を表駆動で） | PR-3 |
-| AC-04 | test | `internal/decide/worktree_state_test.go`（今のブランチと `main` のブランチの設定） | PR-3 |
-| AC-05 | test | `internal/decide/worktree_state_test.go`（ほかの worktree と共有する状態） | PR-3 |
-| AC-06 | test | `internal/decide/worktree_state_test.go`（引数） | PR-3 |
-| AC-07・AC-07a・AC-07b | test | `internal/decide/worktree_state_test.go`（設計書 7.2 の該当行と 7.3 の `.git` の行） | PR-3 |
-| AC-08〜AC-13a | test | `internal/gitstate/entry_test.go::TestWriteEntry`（エントリの記録。PR-2）と `internal/decide/worktree_state_test.go`（各パートへの現れ方と `info` の FIFO・ディレクトリ。PR-3） | PR-2・PR-3 |
-| AC-14・AC-15 | test | `internal/decide/worktree_state_test.go`（`HOME` の設定、graft のファイル） | PR-3 |
-| AC-16・AC-17 | test | `internal/decide/worktree_state_test.go`（2 つの hooks の場所と `core.fsmonitor`） | PR-3 |
-| AC-18 | test | `internal/decide/worktree_state_test.go`（ファイルの一覧と中身、`core.splitIndex=true`、一時ディレクトリが残らないこと） | PR-3 |
-| AC-19 | test | `internal/decide/worktree_state_test.go`（ローカルの partial clone。守りを外すと取りに行くことを先に確かめる） | PR-3 |
-| AC-20・AC-21 | test | `internal/decide/worktree_state_test.go`（壊れたインデックス、`git status` の警告、受け付けない形の出力、後始末） | PR-3 |
-| AC-22 | test | `internal/decide/worktree_state_test.go`（小さくした期限と FIFO の `core.excludesFile`、返らない読み込み） | PR-3 |
+| AC-01 | test | `internal/decide/worktree_state_test.go::TestWorktreeStateOutput`（ハッシュの 11 行の順序と形）、`internal/decide/worktree_state_test.go::TestWorktreeStateSubcommandDispatch`（`runWithErr` からの分岐） | PR-3 |
+| AC-02 | test | `internal/decide/worktree_state_test.go::TestWorktreeStateOutput`（2 回の呼び出しと `git status` の後の `index`） | PR-3 |
+| AC-03 | test | `internal/decide/worktree_state_test.go::TestWorktreeStateEachChange`（要件書の表の各行を表駆動で） | PR-3 |
+| AC-04 | test | `internal/decide/worktree_state_test.go::TestWorktreeStateEachChange`（`current_branch_setting`・`main_branch_setting_off_main`）、`internal/decide/worktree_state_test.go::TestWorktreeStateSharedStateUnchanged`（`other_branch_ref_and_settings`） | PR-3 |
+| AC-05 | test | `internal/decide/worktree_state_test.go::TestWorktreeStateSharedStateUnchanged`（ほかの worktree と共有する状態） | PR-3 |
+| AC-06 | test | `internal/decide/worktree_state_test.go::TestWorktreeStateRejectsArguments`（引数） | PR-3 |
+| AC-07・AC-07a・AC-07b | test | `internal/decide/worktree_state_test.go::TestWorktreeStateEachChange`（`ignored_*`）、`internal/decide/worktree_state_test.go::TestWorktreeStateGitNamesBelowClaudeAndAgents`（7.3 の `.git` の行）、`internal/decide/worktree_state_test.go::TestWorktreeStateNestedRepositories`、`internal/decide/worktree_state_test.go::TestWorktreeStateWatchedLinkToDirectory` | PR-3 |
+| AC-08〜AC-13a | test | `internal/gitstate/entry_test.go::TestWriteEntry`（エントリの記録。PR-2）と `internal/decide/worktree_state_test.go::TestWorktreeStateEntryRecords`・`internal/decide/worktree_state_test.go::TestWorktreeStateDanglingLinkAddedAndRemoved`・`internal/decide/worktree_state_test.go::TestWorktreeStateInfoNotRegular`・`internal/decide/worktree_state_test.go::TestWorktreeStateIndexCopy`・`internal/decide/worktree_state_test.go::TestWorktreeStateUnreadable`（各パートへの現れ方と `info` の FIFO・ディレクトリ。PR-3） | PR-2・PR-3 |
+| AC-14・AC-15 | test | `internal/decide/worktree_state_test.go::TestWorktreeStateUsesTheUsersConfiguration`（`HOME` の設定、graft のファイル）、`internal/decide/worktree_state_test.go::TestWorktreeStateEachChange`（`global_setting`） | PR-3 |
+| AC-16・AC-17 | test | `internal/decide/worktree_state_test.go::TestWorktreeStateRunsNoHookOrMonitor`（2 つの hooks の場所と `core.fsmonitor`） | PR-3 |
+| AC-18 | test | `internal/decide/worktree_state_test.go::TestWorktreeStateWritesNothing`（ファイルの一覧と中身、`core.splitIndex=true`、一時ディレクトリが残らないこと） | PR-3 |
+| AC-19 | test | `internal/decide/worktree_state_test.go::TestWorktreeStateFetchesNothing`（ローカルの partial clone。守りを外すと取りに行くことを先に確かめる） | PR-3 |
+| AC-20・AC-21 | test | `internal/decide/worktree_state_test.go::TestWorktreeStateBrokenIndex`（壊れたインデックス）、`internal/decide/worktree_state_test.go::TestWorktreeStateUnreadable`（`work_tree_directory`。`git status` の警告）、`internal/decide/worktree_state_test.go::TestWorktreeStateRejectsOutputShapes`・`internal/decide/worktree_state_test.go::TestWorktreeStateGitFailureReasons`（受け付けない形の出力と失敗の理由）、`internal/decide/worktree_state_test.go::TestWorktreeStateTopAndSubdirectory`（`Locate` の照合）。後始末は、どの失敗のテストも `wantStateFailure` で確かめる | PR-3 |
+| AC-22 | test | `internal/decide/worktree_state_test.go::TestWorktreeStateDeadline`（小さくした期限と FIFO の `core.excludesFile`）、`internal/decide/worktree_state_test.go::TestWorktreeStateGivesUpOnAReadThatNeverReturns`・`internal/decide/worktree_state_test.go::TestWorktreeStateNoDirectoryAfterGivingUp`（返らない読み込み） | PR-3 |
 | AC-23 | test | `internal/devscripts/decide_launcher_test.go::TestDecideLauncherRealDecide`（0 と 1）と `internal/devscripts/decide_launcher_test.go::TestDecideLauncherExitCodes`（2 と 3。既存） | PR-3 |
-| AC-24 | test | `internal/gitstate/entry_test.go::TestDirsPathMatchesGitPath`・`TestInfoDigestDetectsAllFiveFiles`（`--git-path` との照合と 5 ファイル。PR-2）、`internal/fixprguard/gitstate_test.go::TestBaselineDetectsChange`（`info_sparse_checkout_linked_worktree`・`info_grafts`・`info_shallow`。PR-2）、`internal/decide/worktree_state_test.go`（linked worktree の `info`。PR-3） | PR-2・PR-3 |
+| AC-24 | test | `internal/gitstate/entry_test.go::TestDirsPathMatchesGitPath`・`TestInfoDigestDetectsAllFiveFiles`（`--git-path` との照合と 5 ファイル。PR-2）、`internal/fixprguard/gitstate_test.go::TestBaselineDetectsChange`（`info_sparse_checkout_linked_worktree`・`info_grafts`・`info_shallow`。PR-2）、`internal/decide/worktree_state_test.go::TestWorktreeStateEachChange`（`linked_*`。linked worktree の `info`。PR-3） | PR-2・PR-3 |
 | AC-25 | test・static | test: `internal/fixprguard/gitstate_test.go::TestGitNotLaunchedAfterConfigChange`・`TestConfigFileTypeCheckedBeforeGit`（既存）。static: `internal/gitstate/deps_test.go::TestDependencies`（標準ライブラリだけに依存し、`os/exec` に依存しない。PR-1） | PR-1・PR-2 |
-| AC-26 | test | `internal/gitstate/watch_test.go::TestIsWatched`・`TestWatchListPatternsMatch`（監視の一覧と KELVIN SIGN。PR-1）、`internal/decide/worktree_state_test.go`（`settings.local.json` と `.claude/Worktrees/`。PR-3） | PR-1・PR-3 |
+| AC-26 | test | `internal/gitstate/watch_test.go::TestIsWatched`・`TestWatchListPatternsMatch`（監視の一覧と KELVIN SIGN。PR-1）、`internal/decide/worktree_state_test.go::TestWorktreeStateSettingsLeftToSettings`・`internal/decide/worktree_state_test.go::TestWorktreeStateNestedRepositories`（`settings.local.json` と `.claude/Worktrees/`。PR-3） | PR-1・PR-3 |
 | AC-27 | test | `internal/gitstate/entry_test.go::TestDirDigestAndHooksDigest`（hooks とディレクトリの記録） | PR-2 |
 | AC-28 | test・static | test: 共有のパッケージの `InfoDigest`・`HooksDigest`・`IsWatched`・`WriteEntry` を壊すと、`fixprguard` のテスト（ステップ 2-2）と `worktree_state_test.go`（ステップ 3-4）が失敗することの記録（commit メッセージ）。`ignored` の記録が変わらないことは、`internal/fixprguard/ignored_test.go::TestTargetEntries` が期待を変えずに通ること。static: `make deadcode`（使われない同じ関数が `fixprguard` に残らないこと） | PR-2・PR-3 |
 | AC-29 | test・manual | test: `internal/fixprguard/gitstate_test.go::TestBaselineMalformedRejected`（`previous_version_v3`）・`TestBaselineDetectsChange`（`info_exclude_perm`・`info_sparse_checkout_linked_worktree`・`info_grafts`・`info_shallow`・`hook_link_target_perm`）・`TestHooksLoopAndInfoNonDirRecorded`・`TestDigestErrorWrapping`、`cmd/fixprguard/main_test.go::TestPreviousBaselineRejected`（ステップ 2-2）、`internal/fixprguard/gitstate_test.go::TestLocateGitDirsErrorText`・`TestOpenRegularErrors`（エラーの包み直し）・`TestConfigDigestKeepsItsRule`（`config` の記録の値。ステップ 1-2）と、期待を変えない既存のテスト。manual（補足）: 期待を変えたテストとその理由の一覧を、PR-2 のレビューで読む | PR-1・PR-2 |
 | AC-30 | diff・test | diff: 7.2 の差分の記録（`cross-check-review.md` のブロックが呼び出しに置き換わったこと）。test: 7.5 の `docs/tasks/0152_cross_check_state_check/_checks/no_state_block.sh` とその記録（どの手順の文書にも状態をとる bash のブロックがないこと） | PR-4 |
-| AC-31 | test・manual | test: `internal/decide/worktree_state_test.go`（設計書 7.3 の各行。PR-3）。manual: PR-3・PR-4 の説明の対応表を読む | PR-3・PR-4 |
+| AC-31 | test・manual | test: `internal/decide/worktree_state_test.go::TestWorktreeStateEachChange`・`internal/decide/worktree_state_test.go::TestWorktreeStateGitNamesBelowClaudeAndAgents`・`internal/decide/worktree_state_test.go::TestWorktreeStateBrokenIndex`（設計書 7.3 の各行。PR-3）。manual: PR-3・PR-4 の説明の対応表を読む | PR-3・PR-4 |
 | AC-32 | static・manual | static: `internal/devguard/review_records_test.go::TestDecideToolCallForm`。manual: `_lib/decide-tool.md` の「The state check call」の文を読む | PR-4 |
 | AC-33 | manual | 手順の文書の止まり方の記述を、PR-4 のレビューで読む（手順の文書の自然言語の内容だけを定める AC） | PR-4 |
 | AC-34 | diff・manual | diff: 7.2 の差分の記録（2 つのアダプタ）で、書き出しの順序と Fail-Closed の記述が残ること。manual: 同じ呼び出しを使うことの記述を読む | PR-4 |
@@ -458,7 +458,18 @@ Diff record (AC-34):
 
 ### 7.4 時間の測定の記録（PR-3 で記入）
 
-（ステップ 3-7 で、`/runplan` が書く。測った日時、git・Go の版、機械、負荷平均、キャッシュのないビルドとキャッシュのあるビルドの時間、`worktree-state` 自体の実行の時間。）
+2026-12-04 11:40（JST）に、git 2.50.1（Apple Git-155）、Go 1.27.1、Apple M3 Pro の macOS で測った。測ったときの負荷平均は 47〜54 で、ほかのセッションが並行して動いていた。
+
+設計書 1.4 と同じく、このブランチの HEAD（`a3a46df0`。Go のコードは `worktree-state` を足した `fb132841` と同じ）から起動スクリプトを取り出し、HEAD を `<commit>` にして、この worktree で起動スクリプトの全体の時間を測った。新しい実行の識別子での 1 回目が、キャッシュのないビルドである。`worktree-state` 自体の実行の時間は、キャッシュのある呼び出しでの `worktree-state` と存在しないサブコマンドの時間の差である。
+
+| 測ったもの | 時間 |
+|---|---|
+| キャッシュのないビルド（存在しないサブコマンド、終了コード 1） | 3.57 秒 |
+| キャッシュのあるビルド（存在しないサブコマンド、終了コード 1） | 1.09 秒・1.08 秒・1.07 秒 |
+| キャッシュのある `worktree-state`（終了コード 0） | 1.25 秒・1.22 秒・1.19 秒 |
+| `worktree-state` 自体の実行（上の 2 行の差） | 0.12〜0.16 秒 |
+
+ビルドの時間は設計書 1.4 の実測と同じ桁であり、共有のパッケージが加わっても変わらなかった。`worktree-state` 自体は、シェル版のブロック（0.4〜0.5 秒）より短い。
 
 ### 7.5 一時的なスクリプト
 
