@@ -55,6 +55,7 @@ EXTRACT_PATHS=(
 	internal/tasknaming
 	internal/fixprroute
 	internal/strictjson
+	internal/gitstate
 )
 
 EXIT_CODE=2

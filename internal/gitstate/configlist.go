@@ -14,6 +14,9 @@ const (
 	// <origin> NUL <name> NUL for a setting without a value, or
 	// <origin> NUL <name> LF <value> NUL.
 	ConfigWithOrigin ConfigListForm = iota + 1
+	// ConfigValuesOnly is git config --list -z: each item is <name> NUL for a
+	// setting without a value, or <name> LF <value> NUL.
+	ConfigValuesOnly
 )
 
 // branchSection is the section of a branch setting. git lists section names
@@ -54,15 +57,17 @@ type configName struct {
 
 // ParseConfigList splits a listing of the declared form into its items,
 // rejecting any other shape with ErrConfigList: an empty listing, a missing
-// delimiter, an empty origin, or a name that is not <section>.<variable> or
-// <section>.<subsection>.<variable> with a non-empty section and variable.
+// delimiter, an empty origin or one holding LF (ConfigWithOrigin), or a name
+// that is not <section>.<variable> or <section>.<subsection>.<variable> with
+// a section of lowercase ASCII letters, digits, and "-", and a variable of
+// the same that starts with a letter, as git lists them.
 // A form it does not know is rejected too. The items share out's bytes, so
 // the caller must not change out while it uses them; each slice an item
 // returns ends at its own length, so appending to one never writes into
 // another item or into out.
 func ParseConfigList(out []byte, form ConfigListForm) ([]ConfigItem, error) {
 	switch form {
-	case ConfigWithOrigin:
+	case ConfigWithOrigin, ConfigValuesOnly:
 	default:
 		return nil, fmt.Errorf("%w: unknown form", ErrConfigList)
 	}
@@ -71,7 +76,7 @@ func ParseConfigList(out []byte, form ConfigListForm) ([]ConfigItem, error) {
 	}
 	var items []ConfigItem
 	for rest := out; len(rest) > 0; {
-		item, next, err := nextConfigItem(rest)
+		item, next, err := nextConfigItem(rest, form)
 		if err != nil {
 			return nil, err
 		}
@@ -81,14 +86,18 @@ func ParseConfigList(out []byte, form ConfigListForm) ([]ConfigItem, error) {
 	return items, nil
 }
 
-// nextConfigItem splits the first item of a ConfigWithOrigin listing off out
-// and returns it and the rest.
-func nextConfigItem(out []byte) (item ConfigItem, rest []byte, err error) {
-	// Without a NUL after the origin nothing follows it, which the name-end
-	// check below rejects.
-	origin, afterOrigin, _ := bytes.Cut(out, []byte{0})
-	if len(origin) == 0 {
-		return ConfigItem{}, nil, ErrConfigList
+// nextConfigItem splits the first item of a listing of form, which
+// ParseConfigList checked, off out and returns it and the rest.
+func nextConfigItem(out []byte, form ConfigListForm) (item ConfigItem, rest []byte, err error) {
+	afterOrigin := out
+	if form == ConfigWithOrigin {
+		// Without a NUL after the origin nothing follows it, which the
+		// name-end check below rejects.
+		var origin []byte
+		origin, afterOrigin, _ = bytes.Cut(out, []byte{0})
+		if len(origin) == 0 || bytes.IndexByte(origin, '\n') >= 0 {
+			return ConfigItem{}, nil, ErrConfigList
+		}
 	}
 	end := indexNameEnd(afterOrigin)
 	if end < 0 {
@@ -110,6 +119,28 @@ func nextConfigItem(out []byte) (item ConfigItem, rest []byte, err error) {
 	return ConfigItem{raw: out[:n:n], name: name}, rest, nil
 }
 
+// validSection accepts a non-empty run of lowercase ASCII letters, digits,
+// and "-": git lists a section name in lowercase.
+func validSection(b []byte) bool {
+	if len(b) == 0 {
+		return false
+	}
+	for _, c := range b {
+		if !isLowerAlnum(c) && c != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+// validVariable accepts a section's form that starts with a letter, the
+// form git requires of a variable name and lists in lowercase.
+func validVariable(b []byte) bool {
+	return validSection(b) && b[0] >= 'a' && b[0] <= 'z'
+}
+
+func isLowerAlnum(c byte) bool { return c >= 'a' && c <= 'z' || c >= '0' && c <= '9' }
+
 // indexNameEnd returns the index of the LF or NUL that ends a name, or -1.
 func indexNameEnd(b []byte) int {
 	for i, c := range b {
@@ -121,16 +152,14 @@ func indexNameEnd(b []byte) int {
 }
 
 // splitConfigName splits a name into a configName. ok is false for a name
-// without "." or with an empty section or variable.
+// without "." or whose section or variable is not of git's listed form.
 func splitConfigName(name []byte) (configName, bool) {
 	first := bytes.IndexByte(name, '.')
 	last := bytes.LastIndexByte(name, '.')
 	switch {
 	case first < 0: // no "." at all, an empty name included
 		return configName{}, false
-	case first == 0: // empty section
-		return configName{}, false
-	case last == len(name)-1: // empty variable
+	case !validSection(name[:first]) || !validVariable(name[last+1:]):
 		return configName{}, false
 	case first == last:
 		return configName{section: name[:first:first]}, true

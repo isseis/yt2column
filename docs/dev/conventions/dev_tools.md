@@ -115,7 +115,8 @@ installed tools: [fixprguard_guide.md](../guides/fixprguard_guide.md),
 [numreserve_guide.md](../guides/numreserve_guide.md). A main-built tool's
 contract is in the comment at the top of the source of each subcommand
 (`internal/decide/review_records.go`, `internal/decide/high_review.go`,
-`internal/decide/adr_candidates.go`, and `internal/decide/fixpr_route.go`)
+`internal/decide/adr_candidates.go`, `internal/decide/fixpr_route.go`, and
+`internal/decide/worktree_state.go`)
 and at the top of its launcher script
 (`.claude/commands/_lib/decide-launcher.sh`).
 

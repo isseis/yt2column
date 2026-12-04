@@ -5,8 +5,14 @@
 // scripts into Go: each preserves the exact argument, stdout, stderr-prefix,
 // and exit-status contract of the script it replaces. fixpr-route is a new
 // decision with no script before it; its contract is the comment at the top
-// of fixpr_route.go. Every subcommand operates on raw bytes, never reads
-// os.Environ or standard input, writes no files, and connects to no network.
+// of fixpr_route.go. worktree-state is not a decision but the state check's
+// measurement of this worktree's git state; its contract is the comment at
+// the top of worktree_state.go. Every subcommand operates on raw bytes, never
+// reads os.Environ or standard input, writes no files, and connects to no
+// network. The one exception to "writes no files" is worktree-state's
+// temporary directory in TMPDIR, which holds a copy of the index for git
+// write-tree and is removed before it ends on its own, and the objects that
+// write-tree adds.
 package decide
 
 import (
@@ -44,7 +50,9 @@ type Invocation struct {
 }
 
 // Run runs one subcommand and returns the exit status, 0 or 1. It writes no
-// file, never reads standard input or os.Environ, and connects to no network.
+// file (but worktree-state's temporary directory and the objects its git
+// write-tree adds), never reads standard input or os.Environ, and connects to
+// no network.
 func Run(ctx context.Context, inv Invocation) int {
 	code, _ := runWithErr(ctx, inv)
 	return code
@@ -71,6 +79,8 @@ func runWithErr(ctx context.Context, inv Invocation) (int, error) {
 		return runReviewRecords(ctx, inv, inv.Args[1:])
 	case "fixpr-route":
 		return runFixprRoute(ctx, inv, inv.Args[1:])
+	case "worktree-state":
+		return runWorktreeState(ctx, inv, inv.Args[1:])
 	default:
 		err := fmt.Errorf("%w: unknown subcommand %q", errUsage, inv.Args[0])
 		_, _ = fmt.Fprintf(inv.Stderr, "decide: unknown subcommand %q\n", inv.Args[0])

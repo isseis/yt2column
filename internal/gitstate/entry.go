@@ -103,6 +103,14 @@ type Entry struct {
 	resolved Kind
 }
 
+// IsLink reports whether the path itself is a symbolic link.
+func (e Entry) IsLink() bool { return e.isLink }
+
+// Resolved returns what the path holds, a symbolic link followed: KindAbsent
+// for nothing there, KindUnresolved for a link that resolves to nothing. The
+// zero Entry returns the zero Kind, which is no valid Kind.
+func (e Entry) Resolved() Kind { return e.resolved }
+
 func isAbsentErr(err error) bool {
 	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
 }

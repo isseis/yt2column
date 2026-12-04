@@ -129,6 +129,7 @@ func TestCheckNonStandardExact(t *testing.T) {
 		module + "/internal/cmdrunner",
 		module + "/internal/fixprroute",
 		module + "/internal/strictjson",
+		module + "/internal/gitstate",
 	}
 	// Exact set in non-sorted order must succeed.
 	if err := deps.CheckNonStandardExact(want...); err != nil {

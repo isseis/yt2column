@@ -181,7 +181,7 @@ func TestWriteEntry(t *testing.T) {
 		writeFile(t, filepath.Join(dir, "blocker"), "x")
 		absentDig, absentEntry := entryDigest(t, filepath.Join(dir, "missing"))
 		enotdirDig, enotdirEntry := entryDigest(t, filepath.Join(dir, "blocker", "child"))
-		if absentEntry != (Entry{resolved: KindAbsent}) || enotdirEntry != (Entry{resolved: KindAbsent}) {
+		if !entryIs(absentEntry, false, KindAbsent) || !entryIs(enotdirEntry, false, KindAbsent) {
 			t.Errorf("entries = %+v, %+v; want KindAbsent", absentEntry, enotdirEntry)
 		}
 		if absentDig != enotdirDig {
@@ -189,7 +189,7 @@ func TestWriteEntry(t *testing.T) {
 		}
 		writeFile(t, filepath.Join(dir, "missing"), "data")
 		createdDig, createdEntry := entryDigest(t, filepath.Join(dir, "missing"))
-		if createdEntry != (Entry{resolved: KindRegular}) {
+		if !entryIs(createdEntry, false, KindRegular) {
 			t.Errorf("created entry = %+v, want KindRegular", createdEntry)
 		}
 		if createdDig == absentDig {
@@ -203,7 +203,7 @@ func TestWriteEntry(t *testing.T) {
 		p := filepath.Join(dir, "file")
 		writeFile(t, p, "same")
 		base, entry := entryDigest(t, p)
-		if entry != (Entry{resolved: KindRegular}) {
+		if !entryIs(entry, false, KindRegular) {
 			t.Fatalf("entry = %+v, want KindRegular", entry)
 		}
 		// Changing only mtime must not change the record.
@@ -241,7 +241,7 @@ func TestWriteEntry(t *testing.T) {
 		}
 		symlink(t, "a", p)
 		linkADig, linkAEntry := entryDigest(t, p)
-		if linkAEntry != (Entry{isLink: true, resolved: KindRegular}) {
+		if !entryIs(linkAEntry, true, KindRegular) {
 			t.Fatalf("entry = %+v, want link to regular", linkAEntry)
 		}
 		if linkADig == regDig {
@@ -279,7 +279,7 @@ func TestWriteEntry(t *testing.T) {
 		sub := filepath.Join(dir, "sub")
 		mkdir(t, sub)
 		base, entry := entryDigest(t, sub)
-		if entry != (Entry{resolved: KindDirectory}) {
+		if !entryIs(entry, false, KindDirectory) {
 			t.Fatalf("entry = %+v, want KindDirectory", entry)
 		}
 		writeFile(t, filepath.Join(sub, "child"), "x")
@@ -300,7 +300,7 @@ func TestWriteEntry(t *testing.T) {
 		link := filepath.Join(dir, "link")
 		symlink(t, target, link)
 		base, entry := entryDigest(t, link)
-		if entry != (Entry{isLink: true, resolved: KindDirectory}) {
+		if !entryIs(entry, true, KindDirectory) {
 			t.Fatalf("entry = %+v, want link to directory", entry)
 		}
 		chmodForTest(t, target, 0o755)
@@ -313,7 +313,7 @@ func TestWriteEntry(t *testing.T) {
 		t.Parallel()
 		runUnresolvedSymlinkCases(t, "link", func(t *testing.T, link string) string {
 			d, e := entryDigest(t, link)
-			if e != (Entry{isLink: true, resolved: KindUnresolved}) {
+			if !entryIs(e, true, KindUnresolved) {
 				t.Fatalf("entry = %+v, want unresolved link", e)
 			}
 			return d
@@ -366,13 +366,13 @@ func TestWriteEntry(t *testing.T) {
 			if res.err != nil {
 				t.Fatalf("WriteEntry on FIFO = %v", res.err)
 			}
-			if res.fifoEntry != (Entry{resolved: KindOther}) {
+			if !entryIs(res.fifoEntry, false, KindOther) {
 				t.Errorf("fifo entry = %+v, want KindOther", res.fifoEntry)
 			}
 			if res.fifoDig == regDig {
 				t.Error("replacing empty regular file with FIFO did not alter digest")
 			}
-			if res.linkEntry != (Entry{isLink: true, resolved: KindOther}) {
+			if !entryIs(res.linkEntry, true, KindOther) {
 				t.Errorf("link-to-fifo entry = %+v, want link KindOther", res.linkEntry)
 			}
 			if res.linkDig == res.fifoDig {
@@ -817,4 +817,10 @@ func TestDirDigestAndHooksDigest(t *testing.T) {
 			})
 		}
 	})
+}
+
+// entryIs reports whether e is what the caller expects, through the accessors
+// a caller outside the package reads it by.
+func entryIs(e Entry, isLink bool, kind Kind) bool {
+	return e.IsLink() == isLink && e.Resolved() == kind
 }
