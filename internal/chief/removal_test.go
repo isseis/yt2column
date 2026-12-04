@@ -1616,3 +1616,67 @@ func TestCreateToRemove(t *testing.T) {
 		t.Errorf("the next round shows rows %+v and items %+v", next.Rows, next.Pending)
 	}
 }
+
+// TestRemovalBlockedByStaffRecords checks that a workspace with an active staff
+// record, an unreadable staff-active.json, or an unreadable staff-pane.json is
+// neither proposed for removal nor removed by Remove, and that a normal removal
+// removes staff-pane.json with the other records.
+func TestRemovalBlockedByStaffRecords(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name      string
+		file      string
+		data      []byte
+		wantState WorkspaceState
+	}{
+		{"staff active", staffActiveFile, validStaffActiveJSON(removalWS+":p9", 4321), StateNeedsCheck},
+		{"unreadable staff-active", staffActiveFile, []byte("{bad"), StateNeedsCheck},
+		{"unreadable staff-pane", staffPaneFile, []byte("{bad"), StateNeedsCheck},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			sw, rs := newRemovalWorld(t)
+			recs, err := sw.store.Records(Worktree{path: rs.tree})
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeStaffFile(t, recs, tc.file, tc.data)
+			snap := snapshotOf(t, sw)
+			row := rowOf(t, snap, removalLabel)
+			if row.Removal != nil || row.RemovalRow || len(removalItems(snap)) != 0 {
+				t.Fatalf("row.Removal=%+v, RemovalRow=%v, removalItems=%+v; want none", row.Removal, row.RemovalRow, removalItems(snap))
+			}
+			if row.State != tc.wantState {
+				t.Errorf("row.State = %v, want %v", row.State, tc.wantState)
+			}
+			out, err := Remove(context.Background(), sw.finish(), rs.tree)
+			if err != nil {
+				t.Fatalf("Remove error: %v", err)
+			}
+			if out.Result != RemoveRefused || out.Refusal != RemoveRefusalChecksFailed {
+				t.Errorf("Remove = %+v; want refused/checks_failed", out)
+			}
+		})
+	}
+
+	t.Run("normal removal removes staff-pane.json", func(t *testing.T) {
+		cw := newCreateWorld(t, nil)
+		cw.allowRemoval()
+		if made := cw.create(createIssue); made.Result != CreateMade {
+			t.Fatalf("Create = %+v", made)
+		}
+		cw.finishTask()
+		recs, err := cw.deps.Store.Records(Worktree{path: cw.tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		panePath := writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p9", 4321))
+		out, err := Remove(context.Background(), cw.deps, cw.tree)
+		if err != nil || out.Result != RemoveDone {
+			t.Fatalf("Remove = %+v, %v; want RemoveDone", out, err)
+		}
+		if _, err := os.Lstat(panePath); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("staff-pane.json after Remove: %v, want not exist", err)
+		}
+	})
+}

@@ -386,7 +386,7 @@ func conflictItemID(workspace string, pr OpenPR, p ConflictPhase) ItemID {
 // phase, or has no PR, gets none; the zero ConflictOffer it leaves on a read
 // that fails never allows sending.
 func addConflictOffer(ctx context.Context, cs *conflictSender, w TaskWorkspace, f workspaceFacts, row *Row) {
-	if row.State != StateConflict || row.PR == nil || !conflictOfferPhase(row.Conflict) {
+	if row.State != StateConflict || row.PR == nil || !conflictOfferPhase(row.Conflict) || row.StaffActive {
 		return
 	}
 	facts := cs.gather(ctx, w, f, *row.PR, f.Branch, false, nil)

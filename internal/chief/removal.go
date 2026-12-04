@@ -186,6 +186,16 @@ func (r *removalReader) readRemovalCandidate(ctx context.Context, w TaskWorkspac
 	if rec == nil || rec.Worktree != w.Tree {
 		return nil, ""
 	}
+	activeState, _, activeErr := records.StaffActive()
+	switch activeState {
+	case StaffActivePresent:
+		return nil, ""
+	case StaffActiveUnreadable:
+		return nil, "the staff active record of " + w.Worktree + " cannot be read, so it is not offered for removal: " + activeErr.Error()
+	}
+	if _, err := records.StaffPane(); err != nil {
+		return nil, "the staff pane record of " + w.Worktree + " cannot be read, so it is not offered for removal: " + err.Error()
+	}
 	panes, err := r.readPanes(ctx)
 	if err != nil {
 		return nil, "herdr pane list cannot be read, so " + w.Worktree + " is not offered for removal: " + err.Error()
@@ -454,7 +464,7 @@ var removeRefusalNames = map[RemoveRefusal]string{
 	RemoveRefusalFetchFailed:  "fetch_failed",
 	RemoveRefusalBusy:         nameBusy,
 	RemoveRefusalChecksFailed: "checks_failed",
-	RemoveRefusalChanged:      "changed",
+	RemoveRefusalChanged:      nameChanged,
 }
 
 // String returns the output spelling, "" for no refusal.

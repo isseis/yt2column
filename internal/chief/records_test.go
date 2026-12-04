@@ -1033,7 +1033,7 @@ func TestClearRecordsKeepsOnlyTheExclusion(t *testing.T) {
 	// form: the clear removes both, the second because every trace- name is
 	// one the history reader reads.
 	trace := traceEvent{Session: ownerA().Session, Round: traceRound(1), Worktree: Worktree{path: "/x"}, Kind: tracePRClosed, PR: 7}
-	for _, name := range []string{"detail-7-" + sha + ".json", "report-7-" + sha + ".json", trace.name(), "trace-backup.json"} {
+	for _, name := range []string{"detail-7-" + sha + ".json", "report-7-" + sha + ".json", staffPaneFile, trace.name(), "trace-backup.json"} {
 		if _, err := privatefile.Create(filepath.Join(held.dir, name), []byte("{}")); err != nil {
 			t.Fatal(err)
 		}

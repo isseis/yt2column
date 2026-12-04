@@ -160,7 +160,9 @@ func applyAutoSends(view *roundView, store Store, results []AutoSendResult) []Pe
 			row.State, row.Next, row.Takeover = StateNeedsCheck, nil, nil
 			row.Unreadable = []string{"the automatic send failed after an input, so the workspace is stopped until release"}
 		case r.Proposal != nil:
-			extra = append(extra, PendingItem{ID: proposalID(r.Workspace, r.Proposal), Kind: PendingProposal, Workspace: r.Workspace, Label: r.Label, Proposal: r.Proposal, Reasons: r.Reasons})
+			if row == nil || !row.suppressesSendItems() {
+				extra = append(extra, PendingItem{ID: proposalID(r.Workspace, r.Proposal), Kind: PendingProposal, Workspace: r.Workspace, Label: r.Label, Proposal: r.Proposal, Reasons: r.Reasons})
+			}
 		}
 		if row != nil && slices.ContainsFunc(r.Actions, typedInput) {
 			if err := rereadStop(view, i, store); err != nil {

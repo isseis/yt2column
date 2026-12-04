@@ -1384,3 +1384,78 @@ func (w *world) readConflictConditions(tree, head string) {
 	w.git(tree, "show HEAD:"+mergemainDefPath, conflictTestDefBody)
 	w.git(tree, "show "+originMain+":"+mergemainDefPath, conflictTestDefBody)
 }
+
+// TestSnapshotStaffRows checks staff-active, unreadable staff-active, and
+// staff-pane process-changed rows in TakeSnapshot and Snapshot.Output.
+func TestSnapshotStaffRows(t *testing.T) {
+	t.Parallel()
+	t.Run("staff active question stays urgent and non-relayable", func(t *testing.T) {
+		w := newWorld(t)
+		tree := w.add(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch, Status: "blocked", Screen: "claude-merge-question.ansi"})
+		recs, err := w.store.Records(Worktree{path: tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeStaffFile(t, recs, staffActiveFile, validStaffActiveJSON("w1:p9", 4321))
+
+		snap := take(t, w)
+		row := rowOf(t, snap, "ws")
+		if !row.StaffActive || row.State != StateQuestion || row.Urgency != UrgencyNow || row.Turn != TurnHuman {
+			t.Fatalf("row = %+v; want StaffActive, StateQuestion, UrgencyNow, TurnHuman", row)
+		}
+		if len(snap.Pending) != 1 || snap.Pending[0].Kind != PendingMergeConfirmation || snap.Pending[0].Question.Check != "" {
+			t.Fatalf("pending = %+v; want non-relayable merge confirmation", snap.Pending)
+		}
+		out := snap.Output()
+		if !out.Rows[0].StaffActive || out.Rows[0].Questions[0].Relayable {
+			t.Errorf("row output = %+v; want staff_active=true and relayable=false", out.Rows[0])
+		}
+		if !slices.ContainsFunc(snap.Table, func(line string) bool { return strings.Contains(line, wordStaffActive) }) {
+			t.Errorf("table missing %q:\n%s", wordStaffActive, strings.Join(snap.Table, "\n"))
+		}
+	})
+
+	t.Run("unreadable staff-active makes row needs_check", func(t *testing.T) {
+		w := newWorld(t)
+		tree := w.add(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch, PRs: openPRJSON})
+		recs, err := w.store.Records(Worktree{path: tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeStaffFile(t, recs, staffActiveFile, []byte(`{"version":99}`))
+
+		snap := take(t, w)
+		row := rowOf(t, snap, "ws")
+		if row.State != StateNeedsCheck || !row.StaffUnreadable || len(snap.Pending) != 0 {
+			t.Fatalf("row = %+v, pending = %+v; want StateNeedsCheck and no pending", row, snap.Pending)
+		}
+	})
+
+	t.Run("staff pane process changed makes row needs_check", func(t *testing.T) {
+		w := newWorld(t)
+		tree := w.add(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch, PRs: openPRJSON})
+		recs, err := w.store.Records(Worktree{path: tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p9", 4321))
+		w.rec.reply("herdr pane list", paneListOutput([]fakePane{
+			{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: tree, Agent: "claude"},
+			{Pane: "w1:p9", Tab: "w1:t2", Workspace: "w1", Dir: tree, Agent: "claude"},
+		}))
+		w.rec.reply("herdr pane process-info --pane w1:p9", processInfoOutput("w1:p9", 1000, 9999, 9999))
+
+		snap := take(t, w)
+		row := rowOf(t, snap, "ws")
+		if row.State != StateNeedsCheck || row.StaffPaneProcess != StaffPaneStatusChanged || len(snap.Pending) != 0 {
+			t.Fatalf("row = %+v, pending = %+v; want StateNeedsCheck, StaffPaneStatusChanged, no pending", row, snap.Pending)
+		}
+		out := snap.Output()
+		if out.Rows[0].StaffPaneProcess != "changed" {
+			t.Errorf("row output StaffPaneProcess = %q, want changed", out.Rows[0].StaffPaneProcess)
+		}
+		if !slices.ContainsFunc(snap.Table, func(line string) bool { return strings.Contains(line, wordStaffPaneChanged) }) {
+			t.Errorf("table missing %q:\n%s", wordStaffPaneChanged, strings.Join(snap.Table, "\n"))
+		}
+	})
+}

@@ -185,8 +185,8 @@
 #### ステップ 2-3：行、状況の表、人の判断を待つもの、削除
 
 -   **変えるファイル:** `internal/chief/state.go`・`snapshot.go`・`table.go`・`pending.go`・`removal.go`・`output.go`・`records.go`（`isRecordFile`・`ClearRecords`。staff の pane の記録を消す記録に加える）と、それぞれのテスト、`CLAUDE.md`（状況の表の例外の固定の語）
--   [ ] 設計書 3.13 の表のうち、行の組み方、状況の表、人の判断を待つもの（自動送信が提案に戻したものを含む）、削除の候補と削除、実行中の示し方を実装する。workspace を消し終えたら、staff の pane の記録も消す。実行中の示し方のうち、ワーカーの `/runpr <PR> --staff` を作業中のコマンドとして読むことと staff の pane を読む pane から外すことは、ステップ 2-5 で作る。
--   [ ] `table.go` に足す日本語の固定の語（「staff 稼働中」、実行中の欄で staff の pane だけが動いていることを示す語、staff の pane のプロセスが記録と違うことを示す語）を挙げ、それぞれを `CLAUDE.md` の「Go Idioms」の状況の表の例外のどの種類（状態の語、凡例、実行中のコマンドを決められない理由など）に当たるかを決める。どれにも当たらない語があれば、例外の一覧に足す。日本語の語は `table.go` と `table_test.go` だけに置く。
+-   [x] 設計書 3.13 の表のうち、行の組み方、状況の表、人の判断を待つもの（自動送信が提案に戻したものを含む）、削除の候補と削除、実行中の示し方を実装する。workspace を消し終えたら、staff の pane の記録も消す。実行中の示し方のうち、ワーカーの `/runpr <PR> --staff` を作業中のコマンドとして読むことと staff の pane を読む pane から外すことは、ステップ 2-5 で作る。
+-   [x] `table.go` に足す日本語の固定の語（「staff 稼働中」、実行中の欄で staff の pane だけが動いていることを示す語、staff の pane のプロセスが記録と違うことを示す語）を挙げ、それぞれを `CLAUDE.md` の「Go Idioms」の状況の表の例外のどの種類（状態の語、凡例、実行中のコマンドを決められない理由など）に当たるかを決める。どれにも当たらない語があれば、例外の一覧に足す。日本語の語は `table.go` と `table_test.go` だけに置く。
 -   **完了の条件:** `table_test.go`・`pending_test.go`・`removal_test.go` に staff 稼働中の行の場合がある。質問で止まったワーカーの行は今のとおり急ぎの行になる。
 
 #### ステップ 2-4：chief が staff 稼働中の workspace に送らない

@@ -122,6 +122,9 @@ const (
 	// command: different commands, or an argument dropped on one of two or
 	// more, which cannot be compared.
 	RunningUnknownPanesDisagree
+	// RunningUnknownStaffOnly is a running row whose only working pane is
+	// the verified staff pane, which is excluded from worker command reads.
+	RunningUnknownStaffOnly
 )
 
 // RunningShown is what a running row shows: the command, whether the human

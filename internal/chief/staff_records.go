@@ -289,6 +289,49 @@ func (h *HeldWorkspace) RemoveStaffPane() error {
 	return err
 }
 
+// StaffPaneStatus is the verified state of a workspace's recorded staff pane
+// for Row and RowOutput. The zero value is StaffPaneStatusNone (no
+// staff-pane.json record).
+type StaffPaneStatus int
+
+const (
+	// StaffPaneStatusNone means the workspace has no staff-pane.json record.
+	StaffPaneStatusNone StaffPaneStatus = iota
+	// StaffPaneStatusMatch means the recorded staff pane exists with an agent
+	// and its foreground process group matches the record.
+	StaffPaneStatusMatch
+	// StaffPaneStatusMissing means the recorded staff pane is not in Herdr's
+	// pane list.
+	StaffPaneStatusMissing
+	// StaffPaneStatusNoAgent means the recorded staff pane exists with no
+	// agent running in it.
+	StaffPaneStatusNoAgent
+	// StaffPaneStatusChanged means the recorded staff pane's foreground
+	// process group differs from the record.
+	StaffPaneStatusChanged
+	// StaffPaneStatusUnreadable means the staff pane record or Herdr could
+	// not be read, or the recorded pane belongs to another workspace.
+	StaffPaneStatusUnreadable
+)
+
+// staffPaneStatusOf maps a StaffPaneCheckKind to Row's StaffPaneProcess.
+func staffPaneStatusOf(kind StaffPaneCheckKind) StaffPaneStatus {
+	switch kind {
+	case StaffPaneNone:
+		return StaffPaneStatusNone
+	case StaffPaneExclude:
+		return StaffPaneStatusMatch
+	case StaffPaneMissing:
+		return StaffPaneStatusMissing
+	case StaffPaneNoAgent:
+		return StaffPaneStatusNoAgent
+	case StaffPaneProcessChanged:
+		return StaffPaneStatusChanged
+	default:
+		return StaffPaneStatusUnreadable
+	}
+}
+
 // StaffPaneCheckKind is the outcome of verifying staff-pane.json against Herdr.
 // The zero value is StaffPaneUnreadable, which fails closed and stops chief
 // from sending to the workspace.

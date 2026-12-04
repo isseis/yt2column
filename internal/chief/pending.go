@@ -152,33 +152,17 @@ func buildPending(rows []Row) []PendingItem {
 		items = append(items, it)
 	}
 	for _, r := range rows {
-		switch r.State {
-		case StateQuestion:
-			for i := range r.Questions {
-				q := r.Questions[i]
-				kind := PendingQuestion
-				if q.Question.Merge {
-					kind = PendingMergeConfirmation
-				}
-				add(PendingItem{ID: questionID(r.Workspace, q.Question), Kind: kind, Workspace: r.Workspace, Label: r.Label, Question: &q})
+		if r.StaffActive {
+			// When staff is active on a workspace, chief offers no sendable
+			// choices (proposals, conflicts, reviews, resets, removals, or
+			// question relays). Questions stay visible with Relayable=false.
+			if r.State == StateQuestion {
+				addQuestionPending(add, r, false)
 			}
-		case StateConflict:
-			if r.PR != nil && r.Offer != nil && conflictOfferPhase(r.Conflict) {
-				add(PendingItem{ID: conflictItemID(r.Workspace, *r.PR, r.Conflict), Kind: PendingConflict, Workspace: r.Workspace, Label: r.Label, PR: r.PR, Conflict: &ConflictItem{Phase: r.Conflict, Offer: *r.Offer}})
-			}
-		case StateAwaitingReview:
-			if r.PR != nil {
-				add(PendingItem{ID: itemID("review", r.Workspace, strconv.Itoa(r.PR.Number)), Kind: PendingReview, Workspace: r.Workspace, Label: r.Label, PR: r.PR, ReviewSkippable: r.ReviewSkippable})
-			}
-		case StateProposeNext:
-			for _, n := range []*Next{r.Next, r.Takeover} {
-				if n == nil {
-					continue
-				}
-				add(PendingItem{ID: proposalID(r.Workspace, n), Kind: PendingProposal, Workspace: r.Workspace, Label: r.Label, Proposal: n})
-			}
+			continue
 		}
-		if r.Removal != nil {
+		addRowStatePending(add, r)
+		if r.Removal != nil && !r.suppressesSendItems() {
 			add(PendingItem{ID: removalID(r.Removal), Kind: PendingRemoval, Workspace: r.Workspace, Label: r.Label, Removal: r.Removal})
 		}
 		if r.State == StateNeedsCheck {
@@ -192,6 +176,42 @@ func buildPending(rows []Row) []PendingItem {
 	return items
 }
 
+func addRowStatePending(add func(PendingItem), r Row) {
+	switch r.State {
+	case StateQuestion:
+		addQuestionPending(add, r, true)
+	case StateConflict:
+		if r.PR != nil && r.Offer != nil && conflictOfferPhase(r.Conflict) {
+			add(PendingItem{ID: conflictItemID(r.Workspace, *r.PR, r.Conflict), Kind: PendingConflict, Workspace: r.Workspace, Label: r.Label, PR: r.PR, Conflict: &ConflictItem{Phase: r.Conflict, Offer: *r.Offer}})
+		}
+	case StateAwaitingReview:
+		if r.PR != nil {
+			add(PendingItem{ID: itemID("review", r.Workspace, strconv.Itoa(r.PR.Number)), Kind: PendingReview, Workspace: r.Workspace, Label: r.Label, PR: r.PR, ReviewSkippable: r.ReviewSkippable})
+		}
+	case StateProposeNext:
+		for _, n := range []*Next{r.Next, r.Takeover} {
+			if n == nil {
+				continue
+			}
+			add(PendingItem{ID: proposalID(r.Workspace, n), Kind: PendingProposal, Workspace: r.Workspace, Label: r.Label, Proposal: n})
+		}
+	}
+}
+
+func addQuestionPending(add func(PendingItem), r Row, relayable bool) {
+	for i := range r.Questions {
+		q := r.Questions[i]
+		if !relayable {
+			q.Check = ""
+		}
+		kind := PendingQuestion
+		if q.Question.Merge {
+			kind = PendingMergeConfirmation
+		}
+		add(PendingItem{ID: questionID(r.Workspace, q.Question), Kind: kind, Workspace: r.Workspace, Label: r.Label, Question: &q})
+	}
+}
+
 // proposalID is the identity of a proposal of n for a workspace: the same
 // command proposed again is the same item.
 func proposalID(workspace string, n *Next) ItemID {
@@ -199,10 +219,20 @@ func proposalID(workspace string, n *Next) ItemID {
 }
 
 // mergePending adds extra to items: an extra item of the identity of an item
-// already listed gives that item its reasons, and any other is appended.
-// Contract: no item is listed twice and none is dropped.
-func mergePending(items, extra []PendingItem) []PendingItem {
+// already listed gives that item its reasons, and any other is appended,
+// except for workspaces whose row suppresses sendable items (staff active or
+// unreadable/mismatched staff records). Contract: no item is listed twice.
+func mergePending(items, extra []PendingItem, rows []Row) []PendingItem {
+	suppressed := map[string]struct{}{}
+	for _, r := range rows {
+		if r.suppressesSendItems() {
+			suppressed[r.Workspace] = struct{}{}
+		}
+	}
 	for _, e := range extra {
+		if _, skip := suppressed[e.Workspace]; skip {
+			continue
+		}
 		i := slices.IndexFunc(items, func(it PendingItem) bool { return it.ID == e.ID })
 		if i < 0 {
 			items = append(items, e)

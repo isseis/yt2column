@@ -164,6 +164,13 @@ type Row struct {
 	// StopUnreadable is true when the workspace's stop record could not be
 	// read; the row is treated like a stopped one in the urgency table.
 	StopUnreadable bool
+	// StaffActive is true when staff-active.json is present for the workspace.
+	StaffActive bool
+	// StaffUnreadable is true when staff-active.json could not be read.
+	StaffUnreadable bool
+	// StaffPaneProcess is the verified state of the workspace's staff-pane.json
+	// record, StaffPaneStatusNone when no record exists.
+	StaffPaneProcess StaffPaneStatus
 	// ReviewSkippable is the review-skippable judgment of the PR detail kept
 	// for the worktree's HEAD; false when no detail is kept for it.
 	ReviewSkippable bool
@@ -198,6 +205,15 @@ type Row struct {
 	// position is what the document rule reads, kept by classify on every
 	// path it returns by.
 	position positionFacts
+}
+
+// suppressesSendItems reports whether chief must suppress sendable choices
+// (proposals, conflicts, reviews, resets, removals, and question relays) for
+// this row because staff is active or its records are unreadable or mismatched.
+func (r Row) suppressesSendItems() bool {
+	return r.StaffActive || r.StaffUnreadable ||
+		r.StaffPaneProcess == StaffPaneStatusChanged ||
+		r.StaffPaneProcess == StaffPaneStatusUnreadable
 }
 
 // agentFacts is one agent with the reading of its screen.
