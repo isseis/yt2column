@@ -160,7 +160,7 @@ func applyAutoSends(view *roundView, store Store, results []AutoSendResult) []Pe
 			row.State, row.Next, row.Takeover = StateNeedsCheck, nil, nil
 			row.Unreadable = []string{"the automatic send failed after an input, so the workspace is stopped until release"}
 		case r.Proposal != nil:
-			if row == nil || !row.suppressesSendItems() {
+			if !suppressesAutoSendFallback(row, sent) {
 				extra = append(extra, PendingItem{ID: proposalID(r.Workspace, r.Proposal), Kind: PendingProposal, Workspace: r.Workspace, Label: r.Label, Proposal: r.Proposal, Reasons: r.Reasons})
 			}
 		}
@@ -171,6 +171,16 @@ func applyAutoSends(view *roundView, store Store, results []AutoSendResult) []Pe
 		}
 	}
 	return extra
+}
+
+// suppressesAutoSendFallback reports whether an unsent automatic-send proposal
+// must not be added to Pending because staff is active or its records could
+// not be read.
+func suppressesAutoSendFallback(row *Row, sent *ActionResult) bool {
+	if sent != nil && (sent.Reason == NotSentStaffActive || sent.Reason == NotSentStaffUnreadable) {
+		return true
+	}
+	return row != nil && row.suppressesSendItems()
 }
 
 // applyConflictSends updates the rows of the workspaces an automatic

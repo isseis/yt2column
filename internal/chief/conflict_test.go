@@ -1363,3 +1363,37 @@ func TestConflictAutoSendSkipsVerifiedStaffPaneWhenNoWorkerClaude(t *testing.T) 
 		}
 	})
 }
+
+// TestAnyMergemainRunningSkipsVerifiedStaffPane checks that a working verified
+// Claude Code staff pane in another workspace (running /staff, not a task
+// command) does not trigger mergemain_running and block automatic /mergemain
+// on a conflicting workspace.
+func TestAnyMergemainRunningSkipsVerifiedStaffPane(t *testing.T) {
+	t.Parallel()
+	cw := newConflictWorld(t)
+	tree2 := cw.addTask(fakeWorkspace{
+		ID: "w2", Label: "other", Branch: otherTaskBranch, Status: "working", Screen: "claude-working.ansi",
+		PRs: "[]",
+	}, "claude")
+	staffPane := cw.byPane["w2:p1"]
+	staffPane.Status = "working"
+	staffPane.screen = readScreenSample(t, "claude-working.ansi")
+	cw.agents[len(cw.agents)-1].Status = "working"
+	cw.deps = cw.finish()
+	cw.appendTranscript(staffPane, commandLine("/staff 99"))
+	recs2, err := cw.store.Records(Worktree{path: tree2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeStaffFile(t, recs2, staffPaneFile, validStaffPaneJSON("w2:p1", 4321))
+	cw.rec.reply("herdr pane list", paneListOutput([]fakePane{
+		{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: cw.tree, Agent: "claude"},
+		{Pane: "w2:p1", Tab: "w2:t1", Workspace: "w2", Dir: tree2, Agent: "claude"},
+	}))
+	cw.rec.reply("herdr pane process-info --pane w2:p1", processInfoOutput("w2:p1", 1000, 4321, 4321))
+
+	out := cw.tick()
+	if len(out.ConflictSends) != 1 || out.ConflictSends[0].Action == nil || out.ConflictSends[0].Action.Outcome != OutcomeSent {
+		t.Fatalf("ConflictSends = %+v; want /mergemain sent without being blocked by w2's verified staff pane", out.ConflictSends)
+	}
+}

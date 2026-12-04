@@ -1659,6 +1659,28 @@ func TestRemovalBlockedByStaffRecords(t *testing.T) {
 		})
 	}
 
+	t.Run("staff pane process changed keeps needs_check and refuses Remove", func(t *testing.T) {
+		sw, rs := newRemovalWorld(t)
+		recs, err := sw.store.Records(Worktree{path: rs.tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON(removalWS+":p1", 4321))
+		sw.rec.reply("herdr pane process-info --pane "+removalWS+":p1", processInfoOutput(removalWS+":p1", 1000, 9999, 9999))
+		snap := snapshotOf(t, sw)
+		row := rowOf(t, snap, removalLabel)
+		if row.State != StateNeedsCheck || row.StaffPaneProcess != StaffPaneStatusChanged || row.Removal != nil || row.RemovalRow || len(removalItems(snap)) != 0 {
+			t.Fatalf("row = %+v, removalItems = %+v; want StateNeedsCheck/changed with no removal", row, removalItems(snap))
+		}
+		out, err := Remove(context.Background(), sw.finish(), rs.tree)
+		if err != nil {
+			t.Fatalf("Remove error: %v", err)
+		}
+		if out.Result != RemoveRefused || out.Refusal != RemoveRefusalChecksFailed {
+			t.Errorf("Remove = %+v; want refused/checks_failed", out)
+		}
+	})
+
 	t.Run("normal removal removes staff-pane.json", func(t *testing.T) {
 		cw := newCreateWorld(t, nil)
 		cw.allowRemoval()

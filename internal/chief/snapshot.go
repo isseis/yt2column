@@ -3,9 +3,8 @@ package chief
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
-	"io/fs"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -353,12 +352,12 @@ func addRecords(ctx context.Context, deps Deps, git GitReader, herdr Herdr, w Ta
 			// A stopped workspace waits on the human's release.
 			row.Stopped, row.Idle = stop, false
 		}
-		if errors.Is(stopErr, fs.ErrPermission) {
-			// An inaccessible records directory already marks StopUnreadable
+		if _, listErr := os.ReadDir(records.dir); listErr != nil {
+			// An unlistable records directory already marks StopUnreadable
 			// and reports stopErr; keep the row's state as addRecords always
 			// has for unreadable directories.
 			row.StaffPaneProcess = StaffPaneStatusUnreadable
-			paneCheck = checkStaffPane(ctx, herdr, nil, stopErr, w.ID, w.Agents, nil)
+			paneCheck = checkStaffPane(ctx, herdr, nil, listErr, w.ID, w.Agents, nil)
 		} else {
 			paneCheck = applyStaffRecords(ctx, herdr, records, w, row, readPanes)
 		}
@@ -444,7 +443,7 @@ func addResets(store Store, w TaskWorkspace, row *Row, routing Routing) []string
 			problems = append(problems, "the skip record "+f.path+" cannot be read, so it is not offered (remove it by hand): "+f.err.Error())
 			continue
 		}
-		if row.State == StateNeedsCheck || row.Stopped != nil || row.StaffActive || row.StaffUnreadable {
+		if row.State == StateNeedsCheck || row.Stopped != nil || row.suppressesSendItems() {
 			continue
 		}
 		if item, _, ok := resetItemOf(w, f.rec, routing); ok {

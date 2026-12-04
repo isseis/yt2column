@@ -657,7 +657,7 @@ PR-8 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 | AC-32 | test | `chief/staff_test.go::TestStaffOutputsCarryNoWorkerText`（偽の入力に入れた固有の文字列が、記録のバイトと各サブコマンドの出力にない） | PR-6 |
 | AC-34 | static | `cmd/chief/docs_test.go` の 6.4 と 5.1 のガードのテスト（ステップ 6-3。記録の項目名と種類の名前がコードと等しい） | PR-6 |
 | AC-34 | manual | `chief_architecture.md` の 6.4 の依頼の記録の説明の文を PR-6 のレビューで読む | PR-6 |
-| AC-35・AC-36b | test | `send_test.go`・`relay_test.go`・`resetoffer_test.go`・`autosend_test.go`・`conflict_test.go`・`create_send_test.go` の staff 稼働中と読めない記録の場合（`chief/send_test.go::TestSendStaffActive` など）、`table_test.go`・`pending_test.go`・`removal_test.go` の staff 稼働中の行 | PR-2 |
+| AC-35・AC-36b | test | `send_test.go`・`relay_test.go`・`resetoffer_test.go`・`autosend_test.go`・`conflict_test.go`・`create_send_test.go` の staff 稼働中と読めない記録の場合（`chief/send_test.go::TestSendBlockedByStaffAndRemovesStaleStaffPane` など）、`table_test.go`・`pending_test.go`・`removal_test.go` の staff 稼働中の行 | PR-2 |
 | AC-37 | test | `chief/send_test.go::TestTargetPaneStaffProcessChanged`（staff の pane のプロセスが記録と違うときに送らない）、`chief/table_test.go` の要確認の行 | PR-2 |
 | AC-35・AC-36b | test | `chief/staff_integration_test.go::TestChiefAndStaffShareLock` | PR-6 |
 | AC-36 | test | `chief/autosend_test.go::TestAutoSendAfterStaffReleased` | PR-2 |

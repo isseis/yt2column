@@ -164,9 +164,14 @@ func TestStaffRecordsStrictRead(t *testing.T) {
 			"ten digit pr":       []byte(strings.Replace(valid, `"pr":42`, `"pr":1234567890`, 1)),
 			"bad pane":           []byte(strings.Replace(valid, `"w1:p9"`, `"bad"`, 1)),
 			"zero pgid":          []byte(strings.Replace(valid, `"pgid":4321`, `"pgid":0`, 1)),
+			"negative pgid":      []byte(strings.Replace(valid, `"pgid":4321`, `"pgid":-1`, 1)),
+			"float pgid":         []byte(strings.Replace(valid, `"pgid":4321`, `"pgid":4321.5`, 1)),
+			"dot zero pgid":      []byte(strings.Replace(valid, `"pgid":4321`, `"pgid":4321.0`, 1)),
+			"overflow pgid":      []byte(strings.Replace(valid, `"pgid":4321`, `"pgid":9223372036854775808`, 1)),
 			"bad blob":           []byte(strings.Replace(valid, testBlobRunpr, "short", 1)),
 			"extra start_def":    []byte(strings.Replace(valid, testBlobSet+`"}`, testBlobSet+`","x":"`+testBlobSet+`"}`, 1)),
 			"bad timestamp":      []byte(strings.Replace(valid, "2026-12-04T10:00:00Z", "not-a-time", 1)),
+			"zero timestamp":     []byte(strings.Replace(valid, "2026-12-04T10:00:00Z", "0001-01-01T00:00:00Z", 1)),
 			"missing field":      []byte(`{"version":1,"run":"` + testStaffRunID + `"}`),
 		}
 		for name, body := range cases {
@@ -191,7 +196,11 @@ func TestStaffRecordsStrictRead(t *testing.T) {
 			"unsupported ver":    []byte(strings.Replace(valid, `"version":1`, `"version":99`, 1)),
 			"bad pane":           []byte(strings.Replace(valid, `"w1:p9"`, `"not-a-pane"`, 1)),
 			"zero pgid":          []byte(strings.Replace(valid, `"pgid":4321`, `"pgid":0`, 1)),
+			"negative pgid":      []byte(strings.Replace(valid, `"pgid":4321`, `"pgid":-5`, 1)),
+			"float pgid":         []byte(strings.Replace(valid, `"pgid":4321`, `"pgid":1.5`, 1)),
+			"overflow pgid":      []byte(strings.Replace(valid, `"pgid":4321`, `"pgid":9223372036854775808`, 1)),
 			"bad timestamp":      []byte(strings.Replace(valid, "2026-12-04T10:00:00Z", "yesterday", 1)),
+			"zero timestamp":     []byte(strings.Replace(valid, "2026-12-04T10:00:00Z", "0001-01-01T00:00:00Z", 1)),
 		}
 		for name, body := range cases {
 			t.Run(name, func(t *testing.T) {

@@ -1064,8 +1064,8 @@ PR の `/fixpr` の区分と提案である。
 | 見送りの記録 | `<worktree のディレクトリ>/skip-<ハッシュ>.json` | pane、セッション、状態の変化の番号、場面、走ったコマンド | 報告が読めずに見送ったリセットを、後のラウンドで人に示すこと | リセットを見送ったとき | 人が選んだリセットを送る直前、その pane にコマンドかリセットを打てたとき、14 日より古いとき（読めない記録はファイルの更新が 14 日より古いとき）。決まった形に合わない記録は、人が消してよい（手順は [chief_guide.md](guides/chief_guide.md) の 7 章） | 走ったコマンドに、無害化した外から来た文字列を含みうる |
 | 作ったことの記録 | `<worktree のディレクトリ>/created.json` | worktree のパス、作ったときの issue、作った時刻 | 削除の候補を名指すこと、その行のタスクを探す手がかり | `create` が worktree を作った後 | `remove` が記録を消すときの最後 | 含まない |
 | 履歴の記録 | `<worktree のディレクトリ>/trace-<セッションのハッシュ>-<ID>-<ハッシュ>.json` | セッション、worktree、PR、ブランチ、確かめたことと時刻 | `main` をチェックアウトした worktree のタスクの特定 | `tick` が PR とブランチについて確かめたことが変わったとき | ほかのセッションの分を `start` が消す。worktree を作り直す前と、workspace を消し終えた後に消す | ブランチの名前は git の値で、PR の題名などは含まない |
-| staff 稼働中の記録 | `<worktree のディレクトリ>/staff-active.json` | 形式の版、run の ID、ワークフロー、PR の番号、staff の pane と前面のプロセスグループ、開始時の定義の blob、開始時刻 | chief が staff 稼働中の workspace に送らず、送る選択肢を出さず、削除もしないこと | staff の起動（PR-5 で実装） | staff の終了・解除（chief の片付けや `ClearRecords` では消さない） | 含まない |
-| staff の pane の記録 | `<worktree のディレクトリ>/staff-pane.json` | 形式の版、staff の pane、前面のプロセスグループ、書き込んだ時刻 | 確かめた staff の pane を送り先・リセット・作業中のコマンドの候補から外し、プロセスが変わっていれば送らず要確認にすること | staff の起動（PR-5 で実装） | 記録の pane が Herdr の pane 一覧にないときに排他の中で chief が消す。`remove` が記録を消すとき（`ClearRecords`）にも消す | 含まない |
+| staff 稼働中の記録 | `<worktree のディレクトリ>/staff-active.json` | 形式の版、run の ID、ワークフロー、PR の番号、staff の pane と前面のプロセスグループ、開始時の定義の blob、開始時刻 | chief が staff 稼働中の workspace に送らず、送る選択肢を出さず、削除もしないこと | `staff-start` が起動するとき | `staff-next` の終了・`staff-release`（chief の片付けや `ClearRecords` では消さない） | 含まない |
+| staff の pane の記録 | `<worktree のディレクトリ>/staff-pane.json` | 形式の版、staff の pane、前面のプロセスグループ、書き込んだ時刻 | 確かめた staff の pane を送り先・リセット・作業中のコマンドの候補から外し、プロセスが変わっていれば送らず要確認にすること | `staff-start` が起動するとき、および `staff-release` が排他の中で置き換えるとき | 記録の pane が Herdr の pane 一覧にないときに排他の中で chief が消す。`remove` が記録を消すとき（`ClearRecords`）にも消す | 含まない |
 
 記録の中身の形は、`chief` コマンドと `/chief` の定義の間の約束に含めない（4.1）。記録は `chief` コマンドだけが読み書きし、定義は読まない。古い版に戻すときの記録の扱いは、[chief_guide.md](guides/chief_guide.md) の 2 章にある。
 

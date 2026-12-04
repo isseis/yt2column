@@ -188,13 +188,21 @@ func (r *removalReader) readRemovalCandidate(ctx context.Context, w TaskWorkspac
 	}
 	activeState, _, activeErr := records.StaffActive()
 	switch activeState {
+	case StaffActiveNone:
 	case StaffActivePresent:
 		return nil, ""
-	case StaffActiveUnreadable:
-		return nil, "the staff active record of " + w.Worktree + " cannot be read, so it is not offered for removal: " + activeErr.Error()
+	default:
+		msg := "the staff active record of " + w.Worktree + " cannot be read, so it is not offered for removal"
+		if activeErr != nil {
+			msg += ": " + activeErr.Error()
+		}
+		return nil, msg
 	}
-	if _, err := records.StaffPane(); err != nil {
-		return nil, "the staff pane record of " + w.Worktree + " cannot be read, so it is not offered for removal: " + err.Error()
+	paneCheck := checkStaffPane(ctx, NewHerdr(r.cmds), &records, nil, w.ID, w.Agents, func() ([]listedPane, error) {
+		return r.readPanes(ctx)
+	})
+	if paneCheck.BlocksSend() {
+		return nil, "the staff pane record of " + w.Worktree + " blocks removal: " + paneCheck.Detail()
 	}
 	panes, err := r.readPanes(ctx)
 	if err != nil {
@@ -829,8 +837,10 @@ func Remove(ctx context.Context, deps Deps, path string) (RemoveOutcome, error) 
 	// that cannot be read makes the agents' check unreadable below.
 	agents, agentsErr := herdr.Agents(ctx)
 	wsAgents := slices.DeleteFunc(slices.Clone(agents), func(a Agent) bool { return a.Workspace != loc.ws.ID })
+	wsForCheck := loc.ws
+	wsForCheck.Agents = wsAgents
 	reader := &removalReader{cmds: deps.Cmds, store: deps.Store, home: deps.Env.Home, chiefTree: loc.chiefTree}
-	c, problem := reader.readRemovalCandidate(ctx, loc.ws)
+	c, problem := reader.readRemovalCandidate(ctx, wsForCheck)
 	if c == nil {
 		var unreadable []string
 		if problem != "" {

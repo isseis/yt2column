@@ -33,29 +33,29 @@ var (
 // StaffStartDefs holds the git blob IDs of the definition files captured when
 // staff started, compared before each assignment.
 type StaffStartDefs struct {
-	RunprMD      string `json:"runpr_md"`
-	FixprMD      string `json:"fixpr_md"`
-	SettingsJSON string `json:"settings_json"`
+	RunprMD      string
+	FixprMD      string
+	SettingsJSON string
 }
 
 // StaffActiveRecord is the parsed content of staff-active.json.
 type StaffActiveRecord struct {
-	Version   int            `json:"version"`
-	Run       string         `json:"run"`
-	Workflow  string         `json:"workflow"`
-	PR        int            `json:"pr"`
-	Pane      PaneID         `json:"pane"`
-	PGID      int64          `json:"pgid"`
-	StartDefs StaffStartDefs `json:"start_defs"`
-	StartedAt time.Time      `json:"started_at"`
+	Version   int
+	Run       string
+	Workflow  string
+	PR        int
+	Pane      PaneID
+	PGID      int64
+	StartDefs StaffStartDefs
+	StartedAt time.Time
 }
 
 // StaffPaneRecord is the parsed content of staff-pane.json.
 type StaffPaneRecord struct {
-	Version   int       `json:"version"`
-	Pane      PaneID    `json:"pane"`
-	PGID      int64     `json:"pgid"`
-	WrittenAt time.Time `json:"written_at"`
+	Version   int
+	Pane      PaneID
+	PGID      int64
+	WrittenAt time.Time
 }
 
 // StaffActiveState is what chief read about staff-active.json for a workspace.
@@ -480,21 +480,31 @@ func readAgentsForSend(ctx context.Context, herdr Herdr, held *HeldWorkspace, ws
 	wsAgents := slices.DeleteFunc(agents, func(a Agent) bool { return a.Workspace != wsID })
 	activeState, _, activeErr := held.StaffActive()
 	switch activeState {
+	case StaffActiveNone:
 	case StaffActivePresent:
 		return nil, NotSentStaffActive, "a staff workflow is active for this workspace"
-	case StaffActiveUnreadable:
-		return nil, NotSentStaffUnreadable, "the staff active record cannot be read: " + activeErr.Error()
+	default:
+		detail := "the staff active record cannot be read"
+		if activeErr != nil {
+			detail += ": " + activeErr.Error()
+		}
+		return nil, NotSentStaffUnreadable, detail
 	}
 	paneCheck := checkStaffPane(ctx, herdr, &held.WorkspaceRecords, nil, wsID, wsAgents, func() ([]listedPane, error) {
 		return herdr.panes(ctx)
 	})
 	switch paneCheck.Kind() {
+	case StaffPaneNone, StaffPaneExclude, StaffPaneNoAgent:
 	case StaffPaneMissing:
 		if err := held.RemoveStaffPane(); err != nil {
 			return nil, NotSentStaffUnreadable, "the stale staff pane record cannot be removed: " + err.Error()
 		}
-	case StaffPaneProcessChanged, StaffPaneUnreadable:
-		return nil, NotSentStaffUnreadable, paneCheck.Detail()
+	default:
+		detail := paneCheck.Detail()
+		if detail == "" {
+			detail = "the staff pane record cannot be verified"
+		}
+		return nil, NotSentStaffUnreadable, detail
 	}
 	return paneCheck.FilterAgents(wsAgents), NotSentUnknown, ""
 }

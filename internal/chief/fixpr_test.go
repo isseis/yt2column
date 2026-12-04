@@ -927,3 +927,72 @@ func TestSendFixprSkipsVerifiedStaffPaneWhenNoWorkerClaude(t *testing.T) {
 		t.Errorf("typed into staff pane: %v", prompts)
 	}
 }
+
+// TestCollectFixprStaffState checks that collectFixpr filters a verified staff
+// pane (even while working) the same way fixprSend.send does, and suppresses
+// sendable proposals when staff-active.json is present or staff-pane.json is
+// process-changed or unreadable.
+func TestCollectFixprStaffState(t *testing.T) {
+	t.Parallel()
+	t.Run("verified working staff pane still yields sendable proposal for worker", func(t *testing.T) {
+		sw, tree, _ := fixprWorld(t, false)
+		staff := &simPane{fakeAgent: fakeAgent{
+			Pane: "w1:p3", Workspace: "w1", Kind: "claude", Status: "working",
+			Dir: tree, Seq: 10, Session: sw.newSession(),
+		}, screen: readScreenSample(t, "claude-working.ansi")}
+		sw.panes = append(sw.panes, staff)
+		sw.byPane[staff.Pane] = staff
+		sw.agents = append(sw.agents, staff.fakeAgent)
+		deps := sw.finish()
+		recs, err := sw.store.Records(Worktree{path: tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p3", 4321))
+		sw.rec.reply("herdr pane list", paneListOutput([]fakePane{
+			{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: tree, Agent: "claude"},
+			{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: tree, Agent: "opencode"},
+			{Pane: "w1:p3", Tab: "w1:t3", Workspace: "w1", Dir: tree, Agent: "claude"},
+		}))
+		sw.rec.reply("herdr pane process-info --pane w1:p3", processInfoOutput("w1:p3", 1000, 4321, 4321))
+
+		d := detailOf(t, deps, tree)
+		if d.Fixpr == nil || d.Fixpr.Proposal.Command == nil {
+			t.Fatalf("collectFixpr with working verified staff pane = %+v; want sendable proposal", d.Fixpr)
+		}
+	})
+
+	for _, tc := range []struct {
+		name  string
+		setup func(t *testing.T, sw *sendWorld, tree string, recs WorkspaceRecords)
+	}{
+		{"staff active", func(t *testing.T, _ *sendWorld, _ string, recs WorkspaceRecords) {
+			writeStaffFile(t, recs, staffActiveFile, validStaffActiveJSON("w1:p9", 4321))
+		}},
+		{"staff pane process changed", func(t *testing.T, sw *sendWorld, tree string, recs WorkspaceRecords) {
+			writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p1", 4321))
+			sw.rec.reply("herdr pane list", paneListOutput([]fakePane{
+				{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: tree, Agent: "claude"},
+				{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: tree, Agent: "opencode"},
+			}))
+			sw.rec.reply("herdr pane process-info --pane w1:p1", processInfoOutput("w1:p1", 1000, 9999, 9999))
+		}},
+		{"unreadable staff-pane", func(t *testing.T, _ *sendWorld, _ string, recs WorkspaceRecords) {
+			writeStaffFile(t, recs, staffPaneFile, []byte("{bad"))
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sw, tree, _ := fixprWorld(t, false)
+			deps := sw.finish()
+			recs, err := sw.store.Records(Worktree{path: tree})
+			if err != nil {
+				t.Fatal(err)
+			}
+			tc.setup(t, sw, tree, recs)
+			d := detailOf(t, deps, tree)
+			if d.Fixpr == nil || d.Fixpr.Proposal.Command != nil {
+				t.Fatalf("collectFixpr(%s) = %+v; want non-sendable proposal", tc.name, d.Fixpr)
+			}
+		})
+	}
+}

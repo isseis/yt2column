@@ -460,17 +460,26 @@ func workspaceStopped(deps Deps, tree Worktree) bool {
 func collectFixpr(ctx context.Context, deps Deps, loc located, pr OpenPR, view *prView, routing Routing) *FixprDetail {
 	git, tasks, herdr := NewGitReader(deps.Cmds), NewTasks(deps.Cmds), NewHerdr(deps.Cmds)
 	ws := loc.ws
-	if records, ok, err := deps.Store.existingRecords(ws.Tree); err == nil && ok {
+	staffBlocks := false
+	if records, ok, err := deps.Store.existingRecords(ws.Tree); err != nil {
+		staffBlocks = true
+	} else if ok {
+		if activeState, _, _ := records.StaffActive(); activeState != StaffActiveNone {
+			staffBlocks = true
+		}
 		paneCheck := checkStaffPane(ctx, herdr, &records, nil, ws.ID, ws.Agents, func() ([]listedPane, error) {
 			return herdr.panes(ctx)
 		})
+		if paneCheck.BlocksSend() {
+			staffBlocks = true
+		}
 		ws.Agents = paneCheck.FilterAgents(ws.Agents)
 	}
 	reading := readFixpr(ctx, deps, git, tasks, loc.chiefTree.String(), ws, pr, view)
 	old, oldErr := readOldValues(ctx, tasks, loc.chiefTree.String())
-	f := readWorkspace(ctx, herdr, git, tasks, loc.ws)
+	f := readWorkspace(ctx, herdr, git, tasks, ws)
 	f.Routing = routing
 	row := classifyWorkspace(ctx, git, tasks, f, old, oldErr)
-	panes := readFixprPanes(ctx, deps, ws, reading, row, workspaceStopped(deps, loc.ws.Tree))
+	panes := readFixprPanes(ctx, deps, ws, reading, row, staffBlocks || workspaceStopped(deps, loc.ws.Tree))
 	return &FixprDetail{Reading: reading, Proposal: reading.propose(panes)}
 }
