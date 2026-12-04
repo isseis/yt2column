@@ -60,8 +60,8 @@
 
 ### 5. `staff` にも `.agents/skills/` の入口を置かない（論点 2）
 
--   **選んだもの：** `staff` は `chief` と同じく Claude Code だけのコマンドとし、`.agents/skills/` に入口を置かない。決定 2 の入口を置くコマンドから、`chief` に加えて `staff` を除く。
--   **理由：** `staff` の安全の規則（起動と解除の `ask` の規則、herdr の直接の呼び出しの拒否）は、Claude Code の `.claude/settings.json` に頼る。また、staff の道具は `chief` の道具のサブコマンドであり、Herdr の pane へ依頼を送る。どちらも Antigravity からは使えないので、入口を置かない（[0149 実装計画書](../../tasks/0149_staff_workflow/03_implementation_plan.md)「計画の際に決めたこと（2026-12-04）」）。
+-   **選んだもの：** `staff` は `chief` と同じく Claude Code だけのコマンドとし、`.agents/skills/` に入口を置かない。決定 1 のハーネスによらない書き方の対象と、決定 2 の入口を置くコマンドから、`chief` に加えて `staff` を除く。`staff.md` は `chief.md` と同じく、Claude Code の道具（バックグラウンドの実行など）で書く。
+-   **理由：** `staff` の安全の規則（起動と解除の `ask` の規則、herdr の直接の呼び出しの拒否）は、Claude Code の `.claude/settings.json` に頼る。また、staff の道具は `chief` の道具のサブコマンドであり、Herdr の pane へ依頼を送る。`staff.md` は `staff-next` を Claude Code のバックグラウンドの実行で呼び、終わりの通知で動き出す（[0149 設計書](../../tasks/0149_staff_workflow/02_architecture.md) 3.8）。どちらも Antigravity からは使えないので、入口を置かない（[0149 実装計画書](../../tasks/0149_staff_workflow/03_implementation_plan.md)「計画の際に決めたこと（2026-12-04）」）。
 
 ## 採らなかった案
 

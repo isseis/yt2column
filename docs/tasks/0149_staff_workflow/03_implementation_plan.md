@@ -24,17 +24,17 @@
 -   **chief の今の振る舞いを変える PR と、変えない PR を分ける:** 送信の処理の差し替えは、chief の送る入力・記録・停止を変えない PR（PR-4）に置く。送信の処理を通る既存のテストが、期待する値を変えずに通ることを、その確かめとする（ステップ 4-1）。
 -   **ガードのテストが求める文書は同じ PR で直す:** `cmd/chief/docs_test.go` の `TestArchitectureValuesMatchTool`（`docs/dev/chief_architecture.md` の 5.1 のサブコマンドの表）、`TestDocumentedProtocolMatches`・`TestGuideProtocolMatchesTool`（`--protocol` とガイドの値の表）、`internal/pipeline/pipeline_test.go` の `TestPackageReferenceListsPackages`、`internal/devguard/skills_docs_test.go` の `skillCommands` は、コードと同じ PR で直さないと落ちる。`TestDocumentedProtocolMatches` は `staff.md` を含むすべてのコマンドの文書の `--protocol` を読むので、PR-7 の `staff.md` の番号は、PR-7 のマージのときの chief の番号と合っていなければならない。文書の直しは、それを求めるコードの PR に置く。
 -   **`CLAUDE.md` の例外は、その例外の対象とするコードと同じ PR で直す:** 判定のツールの例外（`internal/modelpattern`）は PR-1、状況の表の例外の固定の語（ステップ 2-3）は PR-2、chief の画面の読み取りの例外の読む中身は PR-4 で直す。
--   **プロトコル番号:** chief の番号は PR-2 と PR-6 で、それぞれその時点の `origin/main` の値に 1 を足す（`CLAUDE.md` の「Protocol numbers」。本書は番号そのものを書かない）。PR-1・PR-3・PR-4・PR-5・PR-7 で上げない理由は 1.3 の「PR の分け方」に書く。
+-   **プロトコル番号:** chief の番号は PR-2 と PR-6 で、それぞれその時点の `origin/main` の値に 1 を足す（`CLAUDE.md` の「Protocol numbers」。本書は番号そのものを書かない）。PR-1・PR-3・PR-4・PR-5・PR-7・PR-8 で上げない理由は 1.3 の「PR の分け方」に書く。
 
 ### 1.3. 計画の際に決めたこと（2026-12-04）
 
 次のうち、レビュアーと確認したものはそう書き、ほかは本書で決めた。
 
 -   **PR の分け方:**
-    -   **決定と理由:** レビュアーとは、設計書 8 章の 3 番目（staff の道具）を 2 つに分けることを決めた。1 つは送信の処理の差し替えと effort・質問への答えの読み取り（PR-4）、もう 1 つは staff のサブコマンドと `ask` の規則である。送信の処理の差し替えは、chief の今の送信すべてに効く変更なので、staff のサブコマンドと分けてレビューできるようにするためである。PR-4 は送信の処理の差し替え（ステップ 4-1）を先頭に置き、その後の読み取りと `/effort` の段は呼び手が求めたときだけ働く。その後、PR の境界のレビューの指摘を受けて、次の 2 つをさらに分けた。PR は全部で 7 つになる。
+    -   **決定と理由:** レビュアーとは、設計書 8 章の 3 番目（staff の道具）を 2 つに分けることを決めた。1 つは送信の処理の差し替えと effort・質問への答えの読み取り（PR-4）、もう 1 つは staff のサブコマンドと `ask` の規則である。送信の処理の差し替えは、chief の今の送信すべてに効く変更なので、staff のサブコマンドと分けてレビューできるようにするためである。PR-4 は送信の処理の差し替え（ステップ 4-1）を先頭に置き、その後の読み取りと `/effort` の段は呼び手が求めたときだけ働く。その後、PR の境界のレビューの指摘を受けて、次の 2 つをさらに分けた。のちに、実地の確かめの記録を PR-8 として足した（下の「実地の確かめ」）。PR は全部で 8 つになる。
         -   **モデルの ID のパターンの読み取りの移動（PR-1）:** 判定のツールだけを変え、振る舞いを変えない移動なので、chief の側（PR-2）から分けて先に置く。
         -   **staff の道具の部品（PR-5）とサブコマンド（PR-6）:** 祖先の照合、記録、`privatefile` の規則の変更、ワークフローの定義、入力の書き手は、サブコマンドがなくてもテストで確かめられる。セキュリティのゲートの部品を、12 の段を持つ `staff-next` と分けてレビューできるようにする。`ask` の規則はサブコマンドと同じ PR-6 に置く（AC-39）。
-    -   **プロトコル番号への当てはめ:** 設計書 3.14 は、staff のサブコマンドを足す PR が番号を上げる理由を、chief の送信と共有する送信の処理を変えることと、新しいサブコマンドと出力の型を足すことの 2 つとする。分けた後の PR-4 は、送信の処理の形を変えるが、約束も chief の副作用の条件（送る入力・記録・停止）も変えないので、`docs/dev/chief_architecture.md` の 4.4 により上げない。chief の送信が `step` に `effort` を書かず、新しい止めた理由を返さないことは、ステップ 4-3 のテストで確かめる。PR-5 はサブコマンドを足さず、約束を変えないので上げない。PR-5 が足す `paneinput.NewStaffRunpr` は chief が作りも送りもせず、`start` の片付けに足す記録の削除は 4.4 の副作用の条件（送る、自動で送る、workspace と worktree を作る、消す）に当たらない。PR-6 は、新しいサブコマンドだけなら 4.3 の 3 つの条件がそろうので上げなくてもよいが、設計書 3.14 の決定のとおり上げる。上げると、古い chief は番号の不一致で止まるので、人は `/staff` を使う PR-7 の前に新しい chief を入れ直すことになる。PR-1・PR-3・PR-7 は chief の道具を変えない。
+    -   **プロトコル番号への当てはめ:** 設計書 3.14 は、staff のサブコマンドを足す PR が番号を上げる理由を、chief の送信と共有する送信の処理を変えることと、新しいサブコマンドと出力の型を足すことの 2 つとする。分けた後の PR-4 は、送信の処理の形を変えるが、約束も chief の副作用の条件（送る入力・記録・停止）も変えないので、`docs/dev/chief_architecture.md` の 4.4 により上げない。chief の送信が `step` に `effort` を書かず、新しい止めた理由を返さないことは、ステップ 4-3 のテストで確かめる。PR-5 はサブコマンドを足さず、約束を変えないので上げない。PR-5 が足す `paneinput.NewStaffRunpr` は chief が作りも送りもせず、`start` の片付けに足す記録の削除は 4.4 の副作用の条件（送る、自動で送る、workspace と worktree を作る、消す）に当たらない。PR-6 は、新しいサブコマンドだけなら 4.3 の 3 つの条件がそろうので上げなくてもよいが、設計書 3.14 の決定のとおり上げる。上げると、古い chief は番号の不一致で止まるので、人は `/staff` を使う PR-7 の前に新しい chief を入れ直すことになる。PR-1・PR-3・PR-7・PR-8 は chief の道具を変えない。
     -   **採らなかった案:** 設計書のとおり staff の道具を 1 つの PR にする案。PR が非常に大きくなり、送信の処理の差し替えとセキュリティのゲートの確かめが staff の新しい処理に埋もれる。パターンの読み取りの移動を chief の側の PR に入れ、staff の部品とサブコマンドを 1 つの PR にする 5 つの PR の案。chief の側の PR に振る舞いを変えない移動とリスクの高い送る口の変更が混ざり、staff の PR に祖先の照合と 12 の段を持つ `staff-next` が混ざって、どちらもレビューできる大きさを超える。
     -   **ADR の判断:** ADR なし（PR の分け方で、タスクの中で閉じるため）。
 -   **モデルの ID のパターンの読み取りを `internal/modelpattern` に移す（設計書 3.12。レビュアーと確認した）:**
@@ -55,8 +55,10 @@
 
 -   **`staff-next` の排他のディレクトリの名前:** 状態のディレクトリの下にある、worktree ごとのディレクトリのさらに下の `staff-next`（`internal/chief/records.go:1664-1690` の `creationDir` と同じ形）。
 -   **出力の項目の名前:** 設計書 3.2.2 の表の「持つもの」を、そのまま英語の snake_case の項目にする。名前は PR-6 の実装で決め、`docs/dev/chief_architecture.md` の 5.1 に書き、ガードのテストでコードと比べる（ステップ 6-3）。
--   **`/bin/ps` の確かめ:** macOS では `/bin/ps -A -o pid=,ppid=` が、先頭の空白と空白で区切った 2 つの 10 進の整数の行を返すことを、本書を書くときに確かめた（`/bin/ps` は `-rwsr-xr-x root wheel`）。Linux では、Debian bookworm の procps の file list に `/bin/ps` があり、Ubuntu noble の procps には `/usr/bin/ps` だけがある（packages.debian.org・packages.ubuntu.com の file list で確かめた。`/bin` が `/usr/bin` へのリンクかはその頁に書かれていない）。staff は Herdr の pane で動くので、実際に使うのは利用者の macOS である。`/bin/ps` がない環境では `ps` を走らせられず、祖先の照合は「照合に要る値を読めない」（`unverifiable`）で拒む。止める側に倒れるので、ほかのパスを探さない。
--   **実地の確かめ（設計書 7.4）の時期と対象:** PR-7 のマージの前に、PR-6 までの chief を `main` から入れ直してから、人が行う（ステップ 7-4）。対象は PR-7 ではなく、確かめのために作る使い捨ての PR とする。PR-7 を対象にすると、staff がマージまで進める途中で記録を書けず、記録を書くと worktree が変わって staff が止まるためである。使い捨ての PR は、`/staff` が読む `staff.md` を持つように PR-7 のブランチの先頭から別の名前のブランチを作り、base は `main` にする（AC-01 は base が `main` であることを起動の条件とする）。マージすると PR-7 の変更がレビューの前に `main` に入るので、マージの質問で人は PR を閉じ、staff が閉じた PR で終わること（AC-03）を確かめる。設計書 7.4 の「マージまで」のうち、マージそのものは確かめない。マージの後の終わりと閉じた後の終わりは、staff の同じ段（段 3・段 12）が読み、`TestStaffNextEndsOnMergedOrClosed` で確かめる。
+-   **`/bin/ps` の確かめ:** macOS では `/bin/ps -A -o pid=,ppid=` が、先頭の空白と空白で区切った 2 つの 10 進の整数の行を返すことを、本書を書くときに確かめた（`/bin/ps` は `-rwsr-xr-x root wheel`）。Linux では、Debian bookworm の procps の file list に `/bin/ps` があり、Ubuntu noble の procps には `/usr/bin/ps` だけがある（packages.debian.org・packages.ubuntu.com の file list で確かめた。`/bin` が `/usr/bin` へのリンクかはその頁に書かれていない）。Linux で `/bin/ps` があることと出力の形は、手元で確かめていない。staff は Herdr の pane で動くので、実際に使うのは利用者の macOS である。`/bin/ps` がない環境では `ps` を走らせられず、祖先の照合は「照合に要る値を読めない」（`unverifiable`）で拒む。止める側に倒れるので、ほかのパスを探さない。
+-   **実地の確かめ（設計書 7.4）の時期と対象（レビュアーと確認した）:**
+    -   **決定と理由:** PR-7 のマージの後に、PR-6 のマージの後に入れ直した chief で、人が行う（ステップ 8-1）。対象は、次に開く実際のタスクの PR とし、マージまで進める。結果は PR-8 で本書の 7 章に書く。PR-7 の前に PR-7 のブランチから作った PR で確かめると、マージしたときに PR-7 の変更がレビューの前に `main` に入り、閉じて終えると設計書 7.4 の「マージまで」を満たさないためである。PR-7 は実地の確かめの前にマージされるので、確かめで見つかった不具合は別の PR で直す。
+    -   **採らなかった案:** PR-7 のブランチから作った使い捨ての PR で確かめ、マージせずに閉じる案（設計書 7.4 と食い違う）。設計書 7.4 を閉じる形に直す案（マージの経路を実地で確かめられない）。
 
 ### 1.4. 既存コード調査結果
 
@@ -85,7 +87,7 @@
 | `internal/chief/paneinput/paneinput.go:239-360`（Claude のモデルを `opus`・`sonnet` に限るのは `:252-275`） | `ClaudeModel`・`Route` に effort がない | `ClaudeEffort`、`Route` の effort、`/runpr` の引数の読み取り（PR-2）、`SwitchEffort`（PR-4）、`NewStaffRunpr`（PR-5） | PR-2・4・5 |
 | `internal/chief/send.go:265-291` の `sendContext` | `PaneWriter` と `HeldWorkspace` を直に持ち、送信の処理（`:518`〜`:604`）がそれを直に呼ぶ | 送信の処理が `sendRecorder`・`promptWriter` を通す形（ステップ 4-1） | PR-4 |
 | `internal/chief/send.go:188-203` の `SentStep` | `/effort` の段がない | `StepEffort` | PR-4 |
-| `internal/chief/send.go:251-255` の `pollAttempts` | 15 秒を全段で共有 | コマンドの後の始まりの待ちだけ引数にする | PR-4 |
+| `internal/chief/send.go:251-255` の `pollAttempts` | 15 秒を全段で共有 | コマンドの後の始まりの待ちだけ、送信の処理に渡す値の項目にする（設計書 3.10.1 の「引数」。ステップ 4-1） | PR-4 |
 | `internal/chief/screen_opencode.go:340-401` の `openCodePrompt` | 最後の ` · ` の後を捨てる | `Screen.OpenCodeEffort` に返す | PR-4 |
 | `internal/chief/screen_transcript.go` | effort の記録、答えの見分けを読まない | 読み取りを足す（設計書 3.11.1・3.11.2） | PR-4 |
 | `internal/chief/running.go:51-65` の `validRunningArg` | `/runpr` の引数は PR の番号だけ | `paneinput` の `/runpr` の引数の読み取りを呼び、`<PR> --staff` も受け付ける | PR-2 |
@@ -124,7 +126,7 @@
 
 -   **変えるファイル:** `internal/modelpattern/`（新）、`internal/decide/harness_mapping.go`・`harness_mapping_test.go`、`internal/decide/review_records.go`（`maxOverlapLenDiff`）、`.claude/commands/_lib/decide-launcher.sh`、`docs/dev/conventions/package_reference.md`、`CLAUDE.md`（判定のツールの例外）
 -   [ ] `internal/decide/harness_mapping.go` のパターンの形の確かめと照合（1.3 の範囲）を `internal/modelpattern` に移し、`internal/decide` から呼ぶ。`internal/decide` の振る舞いは変えない。
--   [ ] パターンの形と照合のテストを `internal/modelpattern` へ移す。`internal/decide/harness_mapping_test.go` には表の読み方のテストを残す。コードとテストを同じ 1 つのコミットで移し、`make coverage-compare BASE=<そのコミットの親>` の通った出力を、そのコミットのメッセージと PR の説明に書く（`CLAUDE.md` の「Deleting a test is a claim that must be checked」。移した関数は `internal/decide` の側で消えた関数として挙がる）。
+-   [ ] パターンの形と照合のテストを `internal/modelpattern` へ移す。`internal/decide/harness_mapping_test.go` には表の読み方のテストを残す。コードとテストを同じ 1 つのコミットで移し、`make coverage-compare BASE=<そのコミットの親>` の通った出力を、そのコミットのメッセージと PR の説明に書く（`CLAUDE.md` の「Deleting a test is a claim that must be checked」。移した関数は `internal/decide` の側で消えた関数として挙がる）。coverage-compare は移した関数を両側で比べられないので、移す前と後のテストの場合の名前を対にした一覧をコミットのメッセージに書き、落とした場合がないことを示す。
 -   [ ] launcher の `EXTRACT_PATHS` に `internal/modelpattern` を足す。
 -   [ ] `package_reference.md` に行を足す。`CLAUDE.md` の「Declare, don't infer」の判定のツールの例外に、パターンの読み取りが `internal/modelpattern` にあることを書く。
 -   **完了の条件:** `make test` と `make lint` が通る（`TestPackageReferenceListsPackages` と launcher のテストを含む）。coverage-compare が `PASS` で終わる。
@@ -189,9 +191,9 @@
 #### ステップ 2-5：staff の pane を候補と作業中のコマンドの読み取りから外す
 
 -   **変えるファイル:** `internal/chief/send.go`（`targetPane`）・`running.go`・`conflict.go`（`anyMergemainRunning`）・`reset.go`（リセットの対象）・`paneinput/paneinput.go` と、それぞれのテスト
--   [ ] ステップ 2-2 の判定で「外す」になった pane を、送り先とリセットの候補にも、作業中のコマンドを読む pane にも数えない（AC-36a）。プロセスが違うときは、その workspace に送らず、行を要確認にする。
+-   [ ] ステップ 2-2 の判定で「外す」になった pane を、送り先とリセットの候補にも、作業中のコマンドを読む pane にも数えない（AC-36a）。プロセスが違うとき、staff の pane の記録を読めないときは、その workspace に送らず、行を要確認にする（設計書 3.6.2）。記録とプロセスの確かめは、送る口ではステップ 2-4 の排他の中の読み直しの後に読む（設計書 3.5）。
 -   [ ] `/runpr` の引数（PR の番号か `<PR> --staff`）を読んで PR と種類の型を返す読み取りを `paneinput` に足し、`validRunningArg` がそれを呼んで、作業中のコマンドとして `/runpr` を示すようにする（設計書 3.7.1）。文字列を読む処理を `running.go` に置かず、PR-5 の `NewStaffRunpr` と同じパッケージに置くためである。
--   **完了の条件:** `send_test.go`・`reset_test.go`・`running_test.go`・`autosend_test.go` に、記録がある場合（外す、プロセスが違う）を足す。今の場合は変えずに通る。
+-   **完了の条件:** `send_test.go`・`reset_test.go`・`running_test.go`・`autosend_test.go` に、記録がある場合（外す、プロセスが違う）と記録を読めない場合を足す。今の場合は変えずに通る。
 
 #### ステップ 2-6：プロトコル番号と文書
 
@@ -275,8 +277,9 @@ PR-3 の自動送信を `hold` にするのは、PR-2 のマージの後に、�
     | `send.go:518` の `BeginSend` | `sendRecorder` の始め |
     | `send.go:564` の `Prompt` | `promptWriter` |
     | `send.go:587` の `removePaneSkips`（最初の入力の後） | `sendRecorder` の入力を打った知らせ。chief の書き手だけが行う |
-    | `send.go:554`・`:600` の `Stop` | `sendRecorder` の失敗 |
-    | `send.go:550`・`:570`・`:604` の `EndSend` | `sendRecorder` の終わり |
+    | `send.go:570` の `EndSend`（最初の入力の前に書き手が拒んだとき） | `sendRecorder` の取りやめ（`abort`） |
+    | `send.go:600` の `Stop` と `:604` の `EndSend`（`fail` の中） | `sendRecorder` の失敗 |
+    | `send.go:550` の `EndSend` と、終わりを書けないときの `:554` の `Stop` | `sendRecorder` の終わり |
 
 -   [ ] `sendContext` は、送信の処理の外の chief の処理（`relay.go:218` の中継、`reset.go:274` の `offerSkip`、`request.go:528` の `resetMaker`、`autosend.go:871` の読み直し）のために、今のとおり `HeldWorkspace` と `PaneWriter` を持つ。送信の処理を呼ぶときに、`HeldWorkspace` と `PaneWriter` を包んだ chief の書き手を渡す。中継は今の `BeginSend`・`SendKeys`・`EndSend` をそのまま使い、失敗のときに呼ぶ `fail`（`relay.go` の `StepKey` の失敗）には chief の書き手を渡して、停止を書いてから終わりを書く今の順を保つ。このため `sendContext` を作る箇所（`request.go:299`・`:410`・`:519`、`fixpr_send.go:110`、`relay.go:208`、`resetoffer.go:191`、`autosend.go:734`、`conflict.go:699`）は変えない。
 -   [ ] コマンドを送った後、作業の開始を待つ時間を、送信の処理に渡す値の項目にし、chief は今の 15 秒を渡す。関数の引数にしない（`unparam` が、chief のすべての呼び出しが同じ値を渡すことを指摘するため）。
@@ -309,8 +312,9 @@ PR-3 の自動送信を `hold` にするのは、PR-2 のマージの後に、�
 
 #### ステップ 4-5：画面の読み取りの例外の文
 
--   **変えるファイル:** `CLAUDE.md`
+-   **変えるファイル:** `CLAUDE.md`、`docs/dev/chief_architecture.md`
 -   [ ] 「Declare, don't infer」の chief の画面の読み取りの例外の、読む中身の一覧に「OpenCode の状態行の effort」「transcript の effort の切り替えの記録」「質問への答えが宣言した選択肢か、人の文や注記を持つか」と「ある時刻の後の人の `origin` を持つ行と、依頼の記録が持つ staff が送ったコマンドとの照合（合わない行と読めない行は人の入力とする）」を足す。ファイルの範囲は変えない（設計書 3.11.3）。
+-   [ ] `docs/dev/chief_architecture.md` の 3.2 の取り出す内容の表に effort の切り替えの記録、質問への答え、staff が送った入力との照合を、3.3 の `Screen` に `OpenCodeEffort` を足す（ADR-0046 の、述べる事柄を変える PR は同じ PR で直すという規則）。
 -   **完了の条件:** `make test`・`make lint`・`make deadcode`・`make doc-guard` が通る。
 
 ### PR-4 作成ポイント: send path recorder split and effort readers
@@ -348,9 +352,9 @@ PR-4 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 
 #### ステップ 5-2：staff の記録の書き込みと片付け
 
--   **変えるファイル:** `internal/chief/staff_records.go`・`staff_records_test.go`、`internal/chief/records.go`（`cleanup`）・`records_test.go`、`internal/privatefile/privatefile.go`・`privatefile_test.go`、`docs/dev/security.md`（8.2）、`docs/dev/conventions/package_reference.md`
+-   **変えるファイル:** `internal/chief/staff_records.go`・`staff_records_test.go`、`internal/chief/records.go`（`cleanup`）・`records_test.go`、`internal/privatefile/privatefile.go`・`privatefile_test.go`、`docs/dev/security.md`（8.2）、`docs/dev/conventions/package_reference.md`、`docs/dev/chief_architecture.md`
 -   [ ] 依頼の記録（`AssignmentStart`・`AssignmentEnd`）、待ちの記録、run の終わりの記録の形と、上書きしない作成と strict な読み取りを足す。staff 稼働中の記録を上書きしない形で作り、staff の pane の記録を一時の名前から rename で置き換える書き込みを足す（設計書 3.6）。rename での置き換えは `internal/privatefile` に `Replace` として足す。同じディレクトリに `0600` の一時のファイルを上書きせずに作って書き、置き換える先がシンボリックリンクや所有者の違うファイルなら拒み、rename で置き換える。`security.md` の 8.2 の「上書きしない」の規則に置き換えの規則を足し、`package_reference.md` の `internal/privatefile` の行に `Replace` を足す。
--   [ ] chief の `start` の片付けに、設計書 3.13 の「片付け」の行のとおり staff の記録の片付けを足す（14 日、今の run と終わりのない記録は消さない、始めを先に消す）。
+-   [ ] chief の `start` の片付けに、設計書 3.13 の「片付け」の行のとおり staff の記録の片付けを足す（14 日、今の run と終わりのない記録は消さない、始めを先に消す）。`start` の出力の項目は変えない。`docs/dev/chief_architecture.md` の `start` の説明と 6 章の記録の片付けの説明に、staff の記録の片付けを足す。
 -   **完了の条件:** 上書きしないこと、rename での置き換え（`privatefile_test.go` を含む）、strict な読み取りの拒み、片付けが残すもの（14 日ちょうどと超えた場合を含む）のテストがある。
 
 #### ステップ 5-3：ワークフローの定義
@@ -398,7 +402,7 @@ PR-4 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 -   [ ] `staff-next` を設計書 3.10 の段 1〜12 と「止めたときの記録」のとおりに作る。待つ上限は決定 5 の値（runpr の手順 120 分、fixpr の手順 60 分、送る前 30 分、始まり 60 秒）。人の入力の確かめは、ステップ 4-4 の読み取りと依頼の記録の `Session` で、staff 自身の入力を除く（設計書 3.11.2）。
 -   [ ] `staff-release` を設計書 3.9 の順に作る。
 -   [ ] 出力の型（`StaffStartOutput`・`StaffNextOutput`・`StaffReleaseOutput`）を設計書 3.2.2 のとおり作り、ワーカーの文、PR のタイトル・説明、スレッドの本文を持たない。
--   **完了の条件:** 設計書 7.1 の「依頼の処理」「送信」の場合と、AC-27 の止めた理由の種類ごとに止まる場合のテストがある。次の境界の場合を含む。`git fetch` が 3 回目で通る場合と 3 回目も失敗する場合（待ちは差し替えられる時計で、テストは眠らない）、待つ上限のちょうどと超えた場合（差し替えられる時計）、ワーカーの pane から呼んだ `staff-release` が拒まれて記録が変わらない場合、OpenCode の pane から呼んだ `staff-start` が拒まれる場合、ほかの pane から呼んだ `staff-next` が入力を 1 つも打たず、状態のディレクトリの記録がバイトで変わらない場合。AC-32 は、偽の画面・transcript・報告・PR のタイトルと説明・スレッドの本文のそれぞれに固有の文字列を入れ、それが記録のバイトと各サブコマンドの出力の JSON にないことで確かめる。`staff_next_running` の場合は、排他を `cachelock.Acquire` で取り、`t.Cleanup` で解く。
+-   **完了の条件:** 設計書 7.1 の「依頼の処理」「送信」の場合と、AC-27 の止めた理由の種類ごとに止まる場合のテストがある。次の境界の場合を含む。`git fetch` が 3 回目で通る場合と 3 回目も失敗する場合（待ちは差し替えられる時計で、テストは眠らない）、待つ上限のちょうどと超えた場合（差し替えられる時計）、ワーカーの pane から呼んだ `staff-release` が拒まれて記録が変わらない場合、OpenCode の pane から呼んだ `staff-start` が拒まれる場合、ほかの pane から呼んだ `staff-next` が入力を 1 つも打たず、状態のディレクトリの記録がバイトで変わらない場合。AC-32 は、偽の画面・transcript・報告・PR のタイトルと説明・スレッドの本文のそれぞれに固有の文字列（`encoding/json` がエスケープしない ASCII の英数字だけのもの）を入れ、それが記録のバイトと各サブコマンドの出力の JSON にないことで確かめる。`staff_next_running` の場合は、排他を `cachelock.Acquire` で取り、`t.Cleanup` で解く。拒まれる場合の「記録がバイトで変わらない」は、状態のディレクトリの下のファイルの名前の一覧と中身の両方を比べる（新しいファイルや排他のディレクトリができないことを含む）。
 
 #### ステップ 6-2：入口、許可の規則、ガードのテスト
 
@@ -456,7 +460,7 @@ PR-4 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 
 -   **変えるファイル:** `CLAUDE.md`
 -   [ ] 「Tool Execution Safety」に、`/staff` の起動による承認の項を `/mergemain` の項と同じ形で足す（設計書 3.15）。
--   [ ] 「Claude Commands」に `/staff` の行を足し、Antigravity の入口を持たないコマンドに加える。
+-   [ ] 「Claude Commands」に `/staff` の行を足し、Antigravity の入口を持たないコマンドに加える。同じ節の、`chief.md` だけが Claude Code に残りハーネスによらずに書かれないとする文に、`staff.md` を加える（ADR-0055 の決定 5）。
 -   [ ] `staff.md` が利用ガイドを手順として読ませるときは、「Japanese guides an agent reads」の例外の一覧に `staff.md` から `chief_guide.md` への参照を足す。
 -   **完了の条件:** `make doc-guard` が通る。
 
@@ -466,19 +470,9 @@ PR-4 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 -   [ ] staff の章を設計書 3.15 の `chief_guide.md` の行のとおり書き、6 章に 2 つの `ask` の規則を足す。
 -   **完了の条件:** `make doc-guard` が通る。
 
-#### ステップ 7-4：実地の確かめ
-
--   [ ] 人が、PR-6 までの chief を `main` から入れ直した後、設計書 7.4 の確かめを行う。対象は使い捨ての PR とする（1.3）。
-    -   **使い捨ての PR:** PR-7 のブランチの先頭から、タスクのブランチの名前の形（`_context.md` の "Feature branch name"）の別のブランチを作り、base を `main` にして PR を開く。名前の形が違うと、fixpr の手順の区分が決まらずに止まる（AC-10）。
-    -   **スレッド:** 人が PR にレビューのスレッドを開き、fixpr の手順を通す。fixpr の手順の送り先は `decide fixpr-route` で前もって確かめ、runpr の手順の Claude Code と合わせて、OpenCode の pane へも依頼が送られるようにする。OpenCode へ送られる区分にならないときは、その旨を記録に書く。
-    -   **終わり:** マージの質問で人は PR を閉じ、staff が閉じた PR で終わることを確かめる（1.3）。
-    -   **後片付け:** staff の run が終わった後に、使い捨てのブランチを消し、PR-7 のブランチで結果を 7 章の「実地の確かめの記録」に書いて、コミットする。
--   [ ] `/runplan` はこのステップを行わない。ステップ 7-3 までを終えたら、このステップを人に渡すことを報告して PR を作る。人が確かめを終えて記録をコミットするまで、PR-7 はマージしない。
--   **完了の条件:** 7 章の「実地の確かめの記録」が、設計書 7.4 のすべての項目の結果を持つ。
-
 ### PR-7 作成ポイント: staff command, approval, and guide
 
-**対象ステップ**: 7-1 / 7-2 / 7-3 / 7-4
+**対象ステップ**: 7-1 / 7-2 / 7-3
 
 **推奨タイトル**: `feat(0149): /staff コマンドと起動による承認、利用ガイドを足す`
 
@@ -497,6 +491,42 @@ PR-4 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 
 PR-7 の自動送信を `hold` にするのは、PR-6 のマージの後に、人が新しい chief を `main` から入れ直す必要があるためである。
 
+### フェーズ 8: 実地の確かめの記録
+
+設計書 7.4。PR-7 のマージの後に、人が実際のタスクの PR で確かめ、その結果を書く（1.3 の決定）。
+
+#### ステップ 8-1：実地の確かめ
+
+-   **変えるファイル:** 本書（7 章の「実地の確かめの記録」）
+-   [ ] 人が、PR-7 のマージの後に、PR-6 のマージの後に入れ直した chief で、設計書 7.4 の確かめを行う。対象は、次に開く実際のタスクの PR とし、マージまで進める（1.3）。
+    -   **対象の PR:** タスクのブランチの名前の形（`_context.md` の "Feature branch name"）で、base が `main` の PR。名前の形が違うと、fixpr の手順の区分が決まらずに止まる（AC-10）。
+    -   **スレッド:** 人が PR にレビューのスレッドを開き、fixpr の手順を通す。fixpr の手順の送り先は `decide fixpr-route` で前もって確かめ、runpr の手順の Claude Code の pane に加えて、OpenCode の pane へも依頼が送られる区分にする。OpenCode へ送られる区分にならないときは、その旨を記録に書く。
+    -   **ワーカーからの呼び出し:** ワーカーの pane から `chief staff-next` を呼んで拒まれることを確かめる。
+    -   **終わり:** マージの質問で人はマージを選び、staff がマージされた PR で終わることを確かめる。
+-   [ ] `/runplan` はこのステップの確かめを行わない。人から渡された結果を 7 章の「実地の確かめの記録」に書いて PR を作る。結果が渡されていないときは、止めて人に尋ねる。
+-   **完了の条件:** 7 章の「実地の確かめの記録」が、設計書 7.4 のすべての項目の結果を持つ。
+
+### PR-8 作成ポイント: staff field check record
+
+**対象ステップ**: 8-1
+
+**推奨タイトル**: `docs(0149): staff の実地の確かめの結果を記録する`
+
+**レビュー観点**: 記録が設計書 7.4 のすべての項目の結果を持つこと / 対象の PR と、使った chief のプロトコル番号が書かれていること
+
+**実装モデル要件**: low
+
+**判定理由**: どのトリガーにも当たらない。ステップ 8-1 は人が行った確かめの結果を書き写すだけで、コードを変えない。
+
+**自動送信**: hold
+
+- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [ ] PR を作成した
+- [ ] PR がマージされた
+- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+
+PR-8 の自動送信を `hold` にするのは、`/runplan` の前に、人が実際のタスクの PR で実地の確かめを行う必要があるためである（ステップ 8-1）。
+
 ## 3. 実装の順序とマイルストーン (Implementation Order and Milestones)
 
 ### 3.1. マイルストーン
@@ -509,7 +539,8 @@ PR-7 の自動送信を `hold` にするのは、PR-6 のマージの後に、�
 | M3 送信の処理の準備 | PR-4 | chief の送る入力を変えずに、staff が使う送信と読み取りがそろう |
 | M4 staff の道具の部品 | PR-5 | 祖先の照合、記録、ワークフローの定義、入力の書き手がそろう |
 | M5 staff の道具 | PR-6 | 3 つのサブコマンドが動く。人が新しい chief を入れ直した |
-| M6 staff を使える | PR-7 | `/staff` で 1 つの PR の runpr のワークフローを進められ、実地の確かめを終えた |
+| M6 staff を使える | PR-7 | `/staff` で 1 つの PR の runpr のワークフローを進められる |
+| M7 実地の確かめ | PR-8 | 実際のタスクの PR で、staff がマージまで進めたことを確かめた |
 
 ### 3.2. PR 構成
 
@@ -521,7 +552,8 @@ PR-7 の自動送信を `hold` にするのは、PR-6 のマージの後に、�
 | PR-4 | 4-1 / 4-2 / 4-3 / 4-4 / 4-5 | 送信の処理の差し替え、effort と質問への答えの読み取り、`/effort` の段 | standard+high-review | hold |
 | PR-5 | 5-1 / 5-2 / 5-3 / 5-4 | 祖先の照合、staff の記録と `privatefile.Replace`、ワークフローの定義、staff の入力の書き手 | high | auto |
 | PR-6 | 6-1 / 6-2 / 6-3 | 3 つのサブコマンド、`ask` の規則、結合のテスト、プロトコル番号 | high | auto |
-| PR-7 | 7-1 / 7-2 / 7-3 / 7-4 | `staff.md`、`CLAUDE.md` の承認、利用ガイド、実地の確かめ | standard+high-review | hold |
+| PR-7 | 7-1 / 7-2 / 7-3 | `staff.md`、`CLAUDE.md` の承認、利用ガイド | standard+high-review | hold |
+| PR-8 | 8-1 | 実地の確かめの記録 | low | hold |
 
 -   PR-1 を最初に置くのは、PR-2 の送り先の表の読み方が `internal/modelpattern` を使うためである。
 -   PR-2 を staff の PR より先にするのは、staff が送り始める前に、chief が staff 稼働中の workspace に送らないことを入れておくためである（設計書 8 章）。
@@ -537,7 +569,7 @@ PR-7 の自動送信を `hold` にするのは、PR-6 のマージの後に、�
 -   **構築の経路:** 振り分けに使う新しい型は、足す PR で `guardedTypes` に足す（1.4 の「型の構築の経路」）。
 -   **セキュリティのテスト:** 設計書 7.5 の T1・T2 と読めない記録の T4 を、ステップ 5-1・6-1 の単体テストで再現する。
 -   **壊して確かめる:** 各テストは、守るものを壊して落ちることを確かめ、そのことをコミットのメッセージに書く（`CLAUDE.md` の「Every test must be able to fail for its stated reason」）。
--   **実地の確かめ:** ステップ 7-4。
+-   **実地の確かめ:** ステップ 8-1。
 
 ## 5. リスク管理 (Risk Management)
 
@@ -550,7 +582,7 @@ PR-7 の自動送信を `hold` にするのは、PR-6 のマージの後に、�
 | 祖先の照合が、バックグラウンドの実行や Linux で成り立たない | staff が自分の呼び出しを拒む | 設計書が macOS の Claude Code の前面とバックグラウンドで確かめた。Linux で `/bin/ps` がなければ `unverifiable` で拒み、送らない（1.3） |
 | `runpr.md` の止まる箇所の漏れ | staff のワークフローの中で、軽いモデルのワーカーがスレッドを直してしまう | ステップ 3-1 で全行を挙げて分け、PR のレビューで読む |
 | 実装の途中で `main` の chief のプロトコル番号が先に上がる | マージのときに番号の確かめで止まる | `mergepr_guide.md` の 7 章のとおり、`origin/main` を取り込んで番号を合わせ直す |
-| 予定の遅れ | 7 つの PR のどれかが長引く | PR は順に依存するので、前の PR のマージを待って次を始める。PR の印は順に読まれ、chief は前の PR のマージの後に次の PR の `/runplan` を送るので、並べて作業しない |
+| 予定の遅れ | 8 つの PR のどれかが長引く | PR は順に依存するので、前の PR のマージを待って次を始める。PR の印は順に読まれ、chief は前の PR のマージの後に次の PR の `/runplan` を送るので、並べて作業しない |
 
 ## 6. 実装チェックリスト (Implementation Checklist)
 
@@ -562,7 +594,9 @@ PR-7 の自動送信を `hold` にするのは、PR-6 のマージの後に、�
 - [ ] PR-5 マージ済み（対象ステップ: 5-1 / 5-2 / 5-3 / 5-4）
 - [ ] PR-6 マージ済み（対象ステップ: 6-1 / 6-2 / 6-3）
 - [ ] PR-6 のマージの後、新しい chief を入れ直した
-- [ ] PR-7 マージ済み（対象ステップ: 7-1 / 7-2 / 7-3 / 7-4）
+- [ ] PR-7 マージ済み（対象ステップ: 7-1 / 7-2 / 7-3）
+- [ ] PR-7 のマージの後、人が実際のタスクの PR で実地の確かめを行った
+- [ ] PR-8 マージ済み（対象ステップ: 8-1）
 
 ## 7. 受け入れ基準の確認 (Acceptance Criteria Verification)
 
@@ -658,7 +692,7 @@ Diff record (AC-39):
 
 ### 実地の確かめの記録
 
-ステップ 7-4 で、人が確かめを終えた後に書く。行った日、入れ直した chief のプロトコル番号、対象の使い捨ての PR、設計書 7.4 の各項目の結果（マージの代わりに閉じたことを含む）を書く。
+ステップ 8-1 で、人が確かめを終えた後に書く。行った日、使った chief のプロトコル番号、対象の PR、設計書 7.4 の各項目の結果を書く。
 
 ## 8. 成功基準 (Success Criteria)
 
@@ -670,4 +704,5 @@ Diff record (AC-39):
 ## 9. 次の手順 (Next Steps)
 
 -   PR-1 から順に `/runplan 0149` で実装する。PR-2 と PR-6 のマージの後は、人が新しい chief を `main` から入れ直す（`make install-chief`）。
+-   PR-7 のマージの後、人が実際のタスクの PR で実地の確かめを行い、その結果を渡して PR-8 の `/runplan 0149` を始める。
 -   すべての PR のマージの後、タスクを通して進めるワークフロー（#1306）と chief への報告（#930）の作業に進む。
