@@ -159,12 +159,6 @@ for a limit on a command (the state check call of `_lib/decide-tool.md`,
    status, or the timer.
 3. When the command finishes first, cancel the timer with
    `manage_task(Action: "kill", TaskId: <timer ID>)` and read the result.
-   Where a background task's standard output and standard error are read
-   was not checked above: take them only from what the harness returns
-   for the task. When it gives no output, or does not keep the two apart
-   where the document reads them apart (the state check reads standard
-   output alone), the result cannot be read: treat it as the failure the
-   document names.
 4. When the timer ends first, read the task's `status` with `manage_task`;
    unless it is already `CANCELED`, stop the command with
    `manage_task(Action: "kill", TaskId: <ID>)`. Either way the command
@@ -173,6 +167,13 @@ for a limit on a command (the state check call of `_lib/decide-tool.md`,
    Stopping it this way stopped its child processes too, inside and outside
    the sandbox (checked as above with
    `bash -c 'sleep 901 & sleep 902; wait'`: no `sleep` was left).
+
+Whether the harness keeps a command's standard output apart from its
+standard error was not checked above, on either path. Take both only from
+what the harness returns for the command (step 1) or the task (step 3).
+When it gives no output, or does not keep the two apart where the document
+reads them apart (the state check reads standard output alone), the result
+cannot be read: treat it as the failure the document names.
 
 ### Prohibited Commands
 

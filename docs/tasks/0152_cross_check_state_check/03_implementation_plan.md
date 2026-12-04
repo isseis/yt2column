@@ -878,7 +878,7 @@ index 912522cda17e03dfe88e5dccc5756837f50cb5b1..941e47650b22f52dece4900cfab4b67d
 
 2026-12-05 に、人が Antigravity CLI 1.5.24 のセッションで確かめた。
 
--   **時間の上限のかけ方:** `run_command` には、コマンドを止める時間の上限の引数がない。引数は `CommandLine`・`WaitMsBeforeAsync`（500〜10000 ミリ秒。過ぎるとバックグラウンドのタスクにするだけ）・`toolSummary`・`BypassSandbox`・`IsDaemon`・`NotificationTimeoutSeconds`（まだ走っているという通知を出すだけ）で、どれもコマンドを止めない。そのため、上限は `WaitMsBeforeAsync: 500` でバックグラウンドのタスクにし、そのタスクの ID を書いた `schedule(DurationSeconds: <上限の秒数>, TimerCondition: "never")` のタイマーで作る。`harness-antigravity.md` は、10 秒以内に終わる呼び出しがそのまま結果を返すように `WaitMsBeforeAsync: 10000` を使う（待つ時間は、いつバックグラウンドのタスクになるかだけを変える）。バックグラウンドのタスクの標準出力と標準エラーをどこから読むかは確かめていないので、`harness-antigravity.md` は、読めない結果を失敗として扱う。
+-   **時間の上限のかけ方:** `run_command` には、コマンドを止める時間の上限の引数がない。引数は `CommandLine`・`WaitMsBeforeAsync`（500〜10000 ミリ秒。過ぎるとバックグラウンドのタスクにするだけ）・`toolSummary`・`BypassSandbox`・`IsDaemon`・`NotificationTimeoutSeconds`（まだ走っているという通知を出すだけ）で、どれもコマンドを止めない。そのため、上限は `WaitMsBeforeAsync: 500` でバックグラウンドのタスクにし、そのタスクの ID を書いた `schedule(DurationSeconds: <上限の秒数>, TimerCondition: "never")` のタイマーで作る。`harness-antigravity.md` は、10 秒以内に終わる呼び出しがそのまま結果を返すように `WaitMsBeforeAsync: 10000` を使う（待つ時間は、いつバックグラウンドのタスクになるかだけを変える）。`run_command` の結果が標準出力と標準エラーを分けて返すかは、すぐ返る場合もバックグラウンドのタスクの場合も確かめていないので、`harness-antigravity.md` は、どちらの場合も、読めない結果を失敗として扱う。
 -   **上限を過ぎたコマンドの止め方:** タイマーが切れたときに、`manage_task` の `status` を読み（`RUNNING`）、`manage_task(Action: "kill")` で止める。止めた後の `status` は `CANCELED` だった。
 -   **確かめたコマンドと結果:** `bash -c 'sleep 901 & sleep 902; wait'` を、60 秒のタイマーで止めた。`BypassSandbox` が `false` と `true` のどちらでも、`run_command` はバックグラウンドのタスクの ID を返し、kill の後の `pgrep -fl 'sleep 90[12]'` は何も出さずに 1 で終わった（子プロセスを含めて残らなかった）。サンドボックスの中の `pgrep` はプロセスの一覧を読めずに 3 で終わったので、`BypassSandbox: true` で走らせた。
 
