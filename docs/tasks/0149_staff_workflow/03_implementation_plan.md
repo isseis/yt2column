@@ -117,6 +117,7 @@
 -   `internal/devscripts/decide_launcher_test.go` は、launcher の `EXTRACT_PATHS` と判定のツールの依存を合わせる。PR-1 で `internal/modelpattern` を足す。
 -   `internal/chief/running_test.go:77` の `TestRunningCommandTextMatchesThePaneInput` は、作業中のコマンドの読み取りと `paneinput` の構築子の文を合わせる。PR-5 で `NewStaffRunpr` の行を足す。
 -   `internal/chief/construction_test.go:20` の `guardedTypes` は、構築子だけが作ってよい型を挙げ、その型を足す変更で足す決まりである（下の「型の構築の経路」）。
+-   `internal/godepstest/godepstest_test.go:120` の `TestCheckNonStandardExact` は、`internal/decide` の非標準の依存の一覧を固定して比べる。PR-1 で `internal/modelpattern` を足す。
 
 **型の構築の経路（設計書 3.1 の型での振り分け）:** 振り分けに使う新しい型は `internal/chief` に置き、葉のパッケージへは移さない。型が `internal/chief` の記録・Herdr・送信の処理と結びつくためである。代わりに、パッケージの中のすべての複合リテラルと項目への代入を調べる今のガード（`internal/chief/construction_test.go` の `guardedTypes`）に、それぞれの型とその唯一の構築子を足す。対象は、staff の行（`StaffRoute`。ステップ 2-1）、staff の pane の記録の確かめの結果（ステップ 2-2）、祖先の照合の結果を型で表すときはその型（ステップ 5-1）、ワークフローの定義の型（`StaffWorkflow`・`StepSpec`・`Transition`。ステップ 5-3）、`StaffPaneWriter` と staff の記録の書き手（ステップ 5-4。送信の間に変わる値は守らない別の型に持たせる）である。`paneinput.Command` と `paneinput.Prompt` は今のとおり葉のパッケージの構築子だけで作られ、`StaffPaneWriter` は `paneinput.Prompt` だけを受け取る（設計書 3.10.1）。
 
@@ -128,7 +129,7 @@
 
 #### ステップ 1-1：モデルの ID のパターンの読み取りを共有のパッケージへ移す
 
--   **変えるファイル:** `internal/modelpattern/`（新）、`internal/decide/harness_mapping.go`・`harness_mapping_test.go`、`internal/decide/review_records.go`（`maxOverlapLenDiff`）、`.claude/commands/_lib/decide-launcher.sh`、`docs/dev/conventions/package_reference.md`、`CLAUDE.md`（判定のツールの例外）
+-   **変えるファイル:** `internal/modelpattern/`（新）、`internal/decide/harness_mapping.go`・`harness_mapping_test.go`・`high_review.go`、`internal/decide/review_records.go`（`maxOverlapLenDiff`）、`internal/godepstest/godepstest_test.go`、`.claude/commands/_lib/decide-launcher.sh`、`docs/dev/conventions/package_reference.md`、`CLAUDE.md`（判定のツールの例外）
 -   [x] `internal/decide/harness_mapping.go` のパターンの形の確かめと照合（1.3 の範囲）を `internal/modelpattern` に移し、`internal/decide` から呼ぶ。`internal/decide` の振る舞いは変えない。
 -   [x] パターンの形と照合のテストを `internal/modelpattern` へ移す。`internal/decide/harness_mapping_test.go` には表の読み方のテストを残す。移動は 2 つのコミットに分ける。coverage-compare は、HEAD にだけある関数（`internal/coveragecompare/classify.go:93-102`）と、書き換えた行を持つ関数（`:159-164`）があると `STOP unmatched` で終わり、`PASS` にならないためである（`judge.go:115-117`）。
     -   **1 つ目のコミット:** `internal/modelpattern` とそのテストを足し、`internal/decide` の呼び出しをそこへ向ける。`internal/decide` のテストは消さない。そのテストが直に呼ぶ unexported の関数は、`internal/modelpattern` を呼ぶだけの薄い関数として `internal/decide` に残す。

@@ -35,6 +35,31 @@ func TestPatternMatches(t *testing.T) {
 	}
 }
 
+func TestMatchesAny(t *testing.T) {
+	t.Parallel()
+
+	pats := []Pattern{New("v1.0"), New("m-*")}
+	cases := []struct {
+		name string
+		id   string
+		pats []Pattern
+		want bool
+	}{
+		{"matches a literal", "v1.0", pats, true},
+		{"matches a prefix", "m-abc", pats, true},
+		{"matches none", "v1.1", pats, false},
+		{"empty slice", "v1.0", nil, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := MatchesAny(tc.id, tc.pats); got != tc.want {
+				t.Errorf("MatchesAny(%q, %v) = %v, want %v", tc.id, tc.pats, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestValidLiteral(t *testing.T) {
 	t.Parallel()
 
