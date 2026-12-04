@@ -29,7 +29,7 @@ import (
 // --protocol first.
 func validArgs() map[string][]string {
 	const (
-		baseline    = "v3.x"
+		baseline    = "v4.x"
 		fingerprint = "f"
 	)
 	return map[string][]string{
@@ -369,18 +369,18 @@ func TestInspectChecksGitStateBeforeGh(t *testing.T) {
 }
 
 // TestPreviousBaselineRejected: a baseline token in the shape the version
-// before the current one printed (v2 and seven fields, without the target
-// file digests) stops inspect, finish and push with exit 2 before any command
-// runs. Every other value on each line is valid, and validBaseline checks
-// that the current shape with the same values parses.
+// before the current one printed (v3 and nine fields, before info covered
+// five files and entry records changed) stops inspect, finish and push with
+// exit 2 before any command runs. Every other value on each line is valid,
+// and validBaseline checks that the current shape with the same values parses.
 func TestPreviousBaselineRejected(t *testing.T) {
 	t.Parallel()
 	current := validBaseline(t)
 	fields := strings.Split(current, ".")
-	if fields[0] != "v3" || len(fields) != 10 {
-		t.Fatalf("test setup: baseline %q is not version v3 with nine fields", current)
+	if fields[0] != "v4" || len(fields) != 10 {
+		t.Fatalf("test setup: baseline %q is not version v4 with nine fields", current)
 	}
-	previous := strings.Join(append([]string{"v2"}, fields[1:8]...), ".")
+	previous := strings.Join(append([]string{"v3"}, fields[1:]...), ".")
 	lines := map[string]func(baseline string) []string{
 		cmdInspect: func(b string) []string {
 			return args(cmdInspect, "--reviewer", testReviewer, "--baseline", b, testPR)

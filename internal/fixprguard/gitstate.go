@@ -7,12 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"hash"
-	"io"
-	"io/fs"
 	"os"
-	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
@@ -29,7 +24,7 @@ const (
 
 	// baselineVersion prefixes the baseline token, so a token of another
 	// shape is rejected rather than misread.
-	baselineVersion = "v3"
+	baselineVersion = "v4"
 	// baselineFields is the number of "."-separated fields after the version.
 	baselineFields = 9
 	// noRemoteBranch stands for a push target branch that does not exist yet.
@@ -221,108 +216,6 @@ func openRegular(name string, follow bool) (*os.File, error) {
 // on.
 func OpenRegularFile(name string) (*os.File, error) { return openRegular(name, false) }
 
-// infoDigest covers info/exclude and info/attributes, which can hide files
-// from git status.
-func infoDigest(dirs gitstate.Dirs) (string, error) {
-	h := sha256.New()
-	for _, name := range []string{filepath.Join(dirs.CommonDir(), "info", "exclude"), filepath.Join(dirs.CommonDir(), "info", "attributes")} {
-		if err := digestPath(h, name); err != nil {
-			return "", err
-		}
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
-}
-
-// hooksDigest covers every entry under the hooks directory: its relative
-// path, type, permission bits, and content; a symbolic link adds its target
-// and the content it resolves to, since git runs what the link points at.
-// Changing only an existing hook's executable bit changes it, since that
-// alone makes git run the hook.
-func hooksDigest(dir string) (string, error) {
-	h := sha256.New()
-	root := dir
-	info, err := os.Lstat(dir)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		gitstate.WriteField(h, "absent")
-		return hex.EncodeToString(h.Sum(nil)), nil
-	case err != nil:
-		return "", err
-	case info.Mode()&fs.ModeSymlink != 0:
-		target, err := os.Readlink(dir)
-		if err != nil {
-			return "", err
-		}
-		gitstate.WriteField(h, "link")
-		gitstate.WriteField(h, target)
-		if root, err = filepath.EvalSymlinks(dir); err != nil {
-			if errors.Is(err, fs.ErrNotExist) {
-				return hex.EncodeToString(h.Sum(nil)), nil
-			}
-			return "", err
-		}
-	}
-	err = filepath.WalkDir(root, func(name string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, err := filepath.Rel(root, name)
-		if err != nil {
-			return err
-		}
-		gitstate.WriteField(h, filepath.ToSlash(rel))
-		return digestEntry(h, name, entry)
-	})
-	if err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
-}
-
-// digestEntry writes the type and permission bits of an entry WalkDir found
-// (without following a link), then what digestPath writes for it.
-func digestEntry(h hash.Hash, name string, entry fs.DirEntry) error {
-	info, err := entry.Info()
-	if err != nil {
-		return err
-	}
-	gitstate.WriteField(h, info.Mode().Type().String())
-	gitstate.WriteField(h, strconv.FormatUint(uint64(info.Mode().Perm()), 8))
-	if info.IsDir() {
-		return nil
-	}
-	return digestPath(h, name)
-}
-
-// digestPath writes what gitstate.WriteEntryType writes and then the content of a
-// regular file.
-func digestPath(h hash.Hash, name string) error {
-	regular, err := gitstate.WriteEntryType(h, name)
-	if err != nil || !regular {
-		return err
-	}
-	sum, err := fileSHA256(name)
-	if err != nil {
-		return err
-	}
-	gitstate.WriteField(h, sum)
-	return nil
-}
-
-// fileSHA256 hashes a file's content, following a link.
-func fileSHA256(name string) (string, error) {
-	f, err := openRegular(name, true)
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = f.Close() }()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
-}
-
 func digestString(fields ...string) string {
 	h := sha256.New()
 	for _, f := range fields {
@@ -398,7 +291,7 @@ func fileDigests(dirs gitstate.Dirs) (config, info string, err error) {
 	if config, err = gitstate.LocationsDigest(dirs); err != nil {
 		return "", "", fmt.Errorf("%w: read config", ErrGitFailed)
 	}
-	if info, err = infoDigest(dirs); err != nil {
+	if info, _, err = gitstate.InfoDigest(dirs); err != nil {
 		return "", "", fmt.Errorf("%w: read info", ErrGitFailed)
 	}
 	return config, info, nil
@@ -452,7 +345,7 @@ func (w *Worktree) hooksState(ctx context.Context) (string, error) {
 	if dir == "" || strings.ContainsAny(dir, "\n\x00") {
 		return "", fmt.Errorf("%w: rev-parse output", ErrGitFailed)
 	}
-	sum, err := hooksDigest(w.dir.resolveLocation(dir))
+	sum, err := gitstate.HooksDigest(w.dir.resolveLocation(dir))
 	if err != nil {
 		return "", fmt.Errorf("%w: read hooks", ErrGitFailed)
 	}

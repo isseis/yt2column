@@ -45,7 +45,7 @@ make install-fixprguard
 
 `$(go env GOPATH)/bin` に `PATH` が通っていることを確認する。
 
-ツールを変更した PR がマージされたら、`main` を更新してから再インストールする。コマンドの文書は `--protocol` で版を照合するが、同じ `protocol` の番号のまま規則が変わる変更は検出できない。インストール済みのバイナリが作られたコミットは、次のコマンドの `vcs.revision` で確かめられる。
+ツールを変更した PR がマージされたら、`main` を更新してから再インストールする。コマンドの文書は `--protocol` で版を照合するが、同じ `protocol` の番号のまま規則が変わる変更は検出できない。基準値の版を上げた変更（現在は `v4`）もプロトコル番号を上げないためツールの側は入れ直しを求めない。`main` にマージされたらラウンドの間で `main` から `make install-fixprguard` を実行して入れ直す（入れ直しをまたいで 1 つのラウンドを続けると、古い版 `v3` の基準値が終了コード `2` で拒まれるので、`begin` からやり直す）。インストール済みのバイナリが作られたコミットは、次のコマンドの `vcs.revision` で確かめられる。
 
 ```sh
 go version -m "$(command -v fixprguard)"
@@ -153,10 +153,10 @@ fixprguard fence --protocol 9 /path/to/triage.json
 
 ### `inspect --reviewer LOGIN ... --baseline TOKEN [--thread ID=FINGERPRINT ...] [PR]`
 
-修正のフェーズの後に実行する。まず config・info・hooks と対象のファイルを基準値と比べ、違えば `gh` を起動せずに `git-state-changed` で止まる。比べる順序は次のとおりである。(1) git のディレクトリの場所、config のファイルの種類、info を、git を起動せずにファイルだけで比べる。(2) `git config --list` で git が読む設定の値の一覧を読み、今のブランチと `main` を除く、ほかのブランチの `branch.<name>.*` の設定を除いて比べる。(3) hooks を比べる。(4) 対象のファイル（7.1）の状態を比べる。列挙の git が config を読むので、config と hooks が一致した後に比べる。違えば `parts` は `ignored` だけである。設定の値の一覧を変えない編集（コメント・空行・字下げだけの編集）は検出しない。ほかのブランチの設定の書き換えは、残余のリスクである（7.2）。次に、`--thread` のスレッドを GitHub から取り直して `path` を求め（指紋が違えば `thread-changed`）、作業ツリーの変更を数え上げて、範囲（6 章）と照らす。
+修正のフェーズの後に実行する。まず config・info・hooks と対象のファイルを基準値と比べ、違えば `gh` を起動せずに `git-state-changed` で止まる。比べる順序は次のとおりである。(1) git のディレクトリの場所、config のファイルの種類、info の 5 つのファイル（共有の git ディレクトリの `info/exclude`・`info/attributes`・`info/grafts`・`shallow` と、worktree ごとの git ディレクトリの `info/sparse-checkout`）を、git を起動せずにファイルだけで比べる。info の各ファイルは、存在しないこと（途中がディレクトリでない場合を含む）・種類・9 ビットの権限・通常ファイルの中身・シンボリックリンクの向き先とたどった先（種類・権限・中身、または解決できないこと）を記録する。(2) `git config --list` で git が読む設定の値の一覧を読み、今のブランチと `main` を除く、ほかのブランチの `branch.<name>.*` の設定を除いて比べる。(3) `git rev-parse --git-path hooks` の場所にある hooks ディレクトリ自体（シンボリックリンクなら向き先を記録したうえでたどる）と、その下をたどって見つけた各エントリ（ディレクトリを指すシンボリックリンクの中へは入らない）について、相対パスと info と同じエントリの記録で比べる。(4) 対象のファイル（7.1）の状態を比べる。列挙の git が config を読むので、config と hooks が一致した後に比べる。違えば `parts` は `ignored` だけである。設定の値の一覧を変えない編集（コメント・空行・字下げだけの編集）は検出しない。ほかのブランチの設定の書き換えは、残余のリスクである（7.2）。次に、`--thread` のスレッドを GitHub から取り直して `path` を求め（指紋が違えば `thread-changed`）、作業ツリーの変更を数え上げて、範囲（6 章）と照らす。
 
 ```sh
-fixprguard inspect --protocol 9 --reviewer coderabbitai --reviewer sourcery-ai --baseline 'v3....' --thread 'PRRT_...=<指紋>' 42
+fixprguard inspect --protocol 9 --reviewer coderabbitai --reviewer sourcery-ai --baseline 'v4....' --thread 'PRRT_...=<指紋>' 42
 ```
 
 出力: `judgedSet`（判定した集合の識別子。`finish` に渡す）、`changes`（変更のあったパスの数）、`outOfScope`（範囲外の変更。各要素は `position`・`path`・`kind`（`add`・`modify`・`delete`・`other`）・`added`・`deleted`・`binary`）。`outOfScope` が空でなければ終了コード `3` で、利用者に一覧を示して続けるかを確かめる。パスの検査（6 章）に通らないパスは `path` を出さず、`position` だけで示す。
@@ -174,8 +174,8 @@ fixprguard inspect --protocol 9 --reviewer coderabbitai --reviewer sourcery-ai -
 本文のファイルは作業ツリーの外（スクラッチパッドなど）に置く。作業ツリーの中に置くと、(1) の照合が、そのファイルを判定の後に現れた変更とみなして `judged-set-changed` で止まる。空の値（`--body-file ''`）は、本文なしとは扱わず、終了コード `2` で拒否する。
 
 ```sh
-fixprguard finish --protocol 9 --baseline 'v3....' --judged-set '<judgedSet>' 42
-fixprguard finish --protocol 9 --baseline 'v3....' --judged-set '<judgedSet>' --body-file /path/to/correction.txt 42
+fixprguard finish --protocol 9 --baseline 'v4....' --judged-set '<judgedSet>' 42
+fixprguard finish --protocol 9 --baseline 'v4....' --judged-set '<judgedSet>' --body-file /path/to/correction.txt 42
 ```
 
 出力: `committed`（判定した集合が空なら `false` で、何もしない）と `commit`（作った commit の SHA。`push` に渡す）。
@@ -198,7 +198,7 @@ fixprguard finish --protocol 9 --baseline 'v3....' --judged-set '<judgedSet>' --
 `finish` が返した SHA を push する。直前に、hooks・config・info と対象のファイルが基準値と同じこと、HEAD がその SHA でその親が基準値の commit だけであること、push 先（現在のブランチについて git が解決するリモートの、同じ名前のブランチ）の OID が基準値と同じことを確かめる。明示した refspec で、タグとサブモジュールを伴わずに push する。config の比べ方は `inspect` と同じである。今のブランチと `main` を除く、ほかのブランチの `branch.<name>.*` の設定は比べず、設定の値の一覧を変えない編集は検出しない。ほかのブランチの設定の書き換えは、残余のリスクである（7.2）。
 
 ```sh
-fixprguard push --protocol 9 --baseline 'v3....' --commit '<SHA>'
+fixprguard push --protocol 9 --baseline 'v4....' --commit '<SHA>'
 ```
 
 出力: `{"protocol":9,"pushed":true,"commit":"<SHA>"}`。`ignored` で止まったときは、止まった時点の記録のファイルを書く。
@@ -212,7 +212,7 @@ fixprguard push --protocol 9 --baseline 'v3....' --commit '<SHA>'
 比べる順序は `inspect`・`push` と同じである。(1) config・info・hooks・対象のファイル（`inspect` と同じ比べ方）、(2) index のフラグ、(3) HEAD がいるブランチ（違えば `branch` で、HEAD は比べない）、(4) HEAD。(4) では、HEAD から親をたどり、たどる各 commit の親がちょうど 1 つで、親が基準値の commit である commit（Phase 4 の commit）に着き、それが `--commit` であることを確かめる。Phase 4 の commit より後の commit は 32 個まで受け付ける。commit は replace refs を無効にした `git cat-file` で読む。通らなければ `head` で止まり、標準エラーの 1 行の診断が、当たった規則の名前（8 章）を示す。
 
 ```sh
-fixprguard check --protocol 9 --baseline 'v3....' --commit '<SHA>'
+fixprguard check --protocol 9 --baseline 'v4....' --commit '<SHA>'
 ```
 
 出力: `{"protocol":9,"base":"<SHA>","head":"<SHA>","commits":1}`。`base` は基準値の commit、`head` は比べた HEAD、`commits` は Phase 4 の commit より後の commit の数（Phase 4.5 の commit の数）である。`commits` が `0` のとき、HEAD は Phase 4 の commit である。
@@ -222,7 +222,7 @@ fixprguard check --protocol 9 --baseline 'v3....' --commit '<SHA>'
 `/fixpr` の Phase 4.5 の commit を push する。`--commit` は `check` と同じく Phase 4 の commit である。`check` と同じことを比べ、さらに push 先（`push` と同じく、現在のブランチについて git が解決するリモートの、同じ名前のブランチ）の OID が `--commit` であることを確かめる（Phase 4 の push が届き、その後に誰もブランチを進めていないこと）。すべてに通ったときだけ、比べた HEAD の OID（記号の `HEAD` ではない）を、明示した refspec で、タグとサブモジュールを伴わずに push する。push 先を読んでいる間に HEAD が動いても、確かめていない commit は送らない。Phase 4 の commit より後の commit がなければ、比べた後に、push せずに終了コード `2` で止まる。`gh` は起動しない。
 
 ```sh
-fixprguard push-review --protocol 9 --baseline 'v3....' --commit '<SHA>'
+fixprguard push-review --protocol 9 --baseline 'v4....' --commit '<SHA>'
 ```
 
 出力: `{"protocol":9,"pushed":true,"commit":"<SHA>"}`。`commit` は push した HEAD の OID である。push の後にもう一度呼ぶと、push 先の OID がもう `--commit` でないので、`remote` で止まる（8 章）。
@@ -557,7 +557,7 @@ fixprguard ci-checks --protocol 9 --head 0123456789abcdef0123456789abcdef0123456
 | 区切りのブロックを本文が終わらせられない | nonce が本文に含まれないことを確かめる。`begin` の `threads` は 1 行の JSON なので、本文の改行や引用符は区切りの行を作れない |
 | 範囲外の変更を、利用者の確認なしに commit しない | `inspect` が範囲外を一覧にして終了コード `3` を返し、`finish` は判定した集合と一致する変更だけを commit する。`/fixpr` の Phase 4.5 の commit には当てはまらない（範囲の検査を受けない。7.2.3） |
 | 判定の後に現れた変更を commit しない | `finish` が、判定した集合との厳密な一致を build checks の前と後で確かめ、判定したパスだけを stage する |
-| 書き換えられた hooks・config で git を起動しない | `inspect`・`finish`・`push`・`check`・`push-review` が、まず git のディレクトリの場所と config のファイルの種類を、git を起動せずにファイルだけで比べる。次に、コマンドを起動しない `git config --list` だけを起動し、今のブランチと `main` を除く、ほかのブランチの `branch.<name>.*` の設定を除いた設定の値の一覧を基準値と比べる。config を比べる前に起動する git は `git config --list` だけで、違えば、ほかの git・`gh`・make を起動しない。hooks は、設定の値の一覧が一致した後に `git rev-parse --git-path hooks` で場所を求めて比べる。hook を実行しうるコマンドより前である。設定の値の一覧を変えない編集は検出しない。ほかのブランチの設定の書き換えは、残余のリスクである（7.2） |
+| 書き換えられた hooks・config・info で git を起動しない | `inspect`・`finish`・`push`・`check`・`push-review` が、まず git のディレクトリの場所、config のファイルの種類、info の 5 つのファイル（共有の git ディレクトリの `info/exclude`・`info/attributes`・`info/grafts`・`shallow` と、worktree ごとの git ディレクトリの `info/sparse-checkout`）を、git を起動せずにファイルだけで比べる。次に、コマンドを起動しない `git config --list` だけを起動し、今のブランチと `main` を除く、ほかのブランチの `branch.<name>.*` の設定を除いた設定の値の一覧を基準値と比べる。config と info を比べる前に起動する git は `git config --list` だけで、違えば、ほかの git・`gh`・make を起動しない。hooks は、設定の値の一覧が一致した後に `git rev-parse --git-path hooks` で場所を求め、ディレクトリ自体（シンボリックリンクなら向き先を記録したうえでたどる）と中の各エントリを info と共通のエントリの記録（有無・種類・9 ビットの権限・通常ファイルの中身・シンボリックリンクの向き先とたどった先）で比べる。hook を実行しうるコマンドより前である。設定の値の一覧を変えない編集は検出しない。ほかのブランチの設定の書き換えは、残余のリスクである（7.2） |
 | メンションを含む文面を GitHub に送らない | `reply` の本文、`edit-pr` のタイトル・本文、`finish` の本文のファイル、`append-pr` のファイルと足した後の PR の本文が `@codex`・`@coderabbitai`・`@sourcery-ai`・`@sourceryai` のどれかを（ASCII の範囲で大文字と小文字を区別せず、語の一部でも）含めば、GitHub に書き込む前に（`finish` は commit の前に）拒否する（`append-pr` で今の PR 本文が既に含むときは終了コード `1` の `current-body-mention`、それ以外は終了コード `2`）。`finish` の本文のファイルは `@` を、`append-pr` のファイルは `@` と `<` を含むだけで拒否する。利用者のアカウントの投稿が、メンションで自動レビュアーを動かすのを防ぐ。コマンドの文書が投稿の前に行う確認に重ねる裏の守りである |
 | 返信と PR の説明がシェルのコマンドにならない | `reply`・`edit-pr`・`append-pr` はシェルを介さず、本文を標準入力で渡す。`finish` は本文をシェルを介さずに 1 つの引数として `git commit` に渡す |
 | `finish` の commit の本文に訂正の行のほかの行を入れない | `finish` の本文のファイルは、どの行も `Editorial correction: ` で始まらなければ拒否する。commit の後に、記録されたメッセージが検査した本文から組み立てたものと一致することを確かめる |
@@ -683,7 +683,7 @@ fixprguard ci-checks --protocol 9 --head 0123456789abcdef0123456789abcdef0123456
 |---|---|---|---|
 | `dirty-work-tree` | `begin` の時点で作業ツリーに未コミットの変更（未追跡のファイルを含む）がある | なし | `git status` で変更を調べ、捨てるか commit してからやり直す。範囲外の変更で前のラウンドを止めたときも、変更が残っているのでここで止まる |
 | `cross-repository` | PR の head が fork など別のリポジトリにある | なし | ツールでは扱わない。PR の内容を自分で確かめる |
-| `git-state-changed` | HEAD・ブランチ・push 先・hooks・config・info・対象のファイル（7.1 の監視の一覧に当たる、git が無視するファイル）のどれかが基準値と違う。config は、今のブランチと `main` を除く、ほかのブランチの `branch.<name>.*` の設定を除いた設定の値の一覧、git のディレクトリの場所、config のファイルの種類を比べる。`begin` の後に設定の値の一覧が読めなくなった場合（構文の誤り、include の先の FIFO による時間切れなど）も含む。`finish --body-file` で、commit-msg の hook などが記録されたメッセージを変えた場合も、HEAD の違いとして含む。設定の値の一覧を変えない編集では止まらない。ほかのブランチの設定の書き換えは、残余のリスクである（7.2） | `parts`（`head`・`branch`・`remote`・`hooks`・`config`・`info`・`ignored`）。`ignored` は対象のファイルで、config・info・hooks が一致したときだけ並ぶ。`inspect`・`finish`・`push`・`push-review` はブランチ・HEAD・push 先を、`check` はブランチと HEAD を、その後に比べるので、`ignored` で止まったときは、それらを比べていない。`branch` は HEAD が基準値のブランチにない（別のブランチ、detached HEAD）ことで、このとき HEAD は比べないので `head` は並ばない。`check`・`push-review` の `head` は、HEAD が Phase 4 の commit から 1 本につながらないことで、標準エラーの規則の名前で理由が分かる（下の表）。`push-review` の `remote` は、push 先が `--commit` でないことである | 違う部分を調べる。`ignored` なら 8.1 の手順に従う。どのファイルが変わったかは出力しないので、セッションに調べさせない。`config` なら `git config --list --show-origin` で設定を調べ、意図しない hooks や config の変更なら取り除く。リモートが正当に進んだだけなら、作業ツリーを整理してやり直す。`finish --body-file` の後に `head` で止まったときは、commit がローカルに残っている。`git log -1 --format=%B` でメッセージを調べ、その commit を `finish` の節「制限時間と時間切れ」5 項の方法（`git reset --mixed <基準値の commit>`。`HEAD^` には頼らない）で取り消す（修正は作業ツリーに残るので、次の `begin` は `dirty-work-tree` で止まる。上の範囲外の変更の段落と同じく、調べて捨てるか commit してからやり直す）。commit-msg の hook が毎回 trailer を足す環境では、`--body-file` を渡す `finish` は必ず止まるので、その hook を外すか、訂正の行を渡さずに進める。`finish` が commit の後に `branch` で止まったとき（hook がブランチを切り替えた場合など）は、commit が基準値のブランチに残っている。取り消す前に `git switch` で基準値のブランチに戻る。`config` で止まり、`git config --list --show-origin` に VS Code の `branch.<今のブランチ>.vscode-merge-base` が新しく現れたときは、正当な書き込みである（7.2.5）。書き込みが済んでからやり直す。`push-review` を push の後にもう一度呼んだときは、push 先が進んでいるので `remote` で止まる。push が済んでいるかを `git ls-remote` で確かめる |
+| `git-state-changed` | HEAD・ブランチ・push 先・hooks・config・info・対象のファイル（7.1 の監視の一覧に当たる、git が無視するファイル）のどれかが基準値と違う。config は、今のブランチと `main` を除く、ほかのブランチの `branch.<name>.*` の設定を除いた設定の値の一覧、git のディレクトリの場所、config のファイルの種類を比べる。info は、共有の git ディレクトリの `info/exclude`・`info/attributes`・`info/grafts`・`shallow` と worktree ごとの git ディレクトリの `info/sparse-checkout` の 5 つのファイル（共通のエントリの記録: 有無・種類・9 ビットの権限・通常ファイルの中身・シンボリックリンクの向き先とたどった先）と、index のフラグ（skip-worktree・assume-unchanged）を比べる。hooks は、hooks ディレクトリ（ルートがシンボリックリンクならたどる）と中の各エントリを同じエントリの記録で比べる。`begin` の後に設定の値の一覧が読めなくなった場合（構文の誤り、include の先の FIFO による時間切れなど）も含む。`finish --body-file` で、commit-msg の hook などが記録されたメッセージを変えた場合も、HEAD の違いとして含む。設定の値の一覧を変えない編集では止まらない。ほかのブランチの設定の書き換えは、残余のリスクである（7.2） | `parts`（`head`・`branch`・`remote`・`hooks`・`config`・`info`・`ignored`）。`ignored` は対象のファイルで、config・info・hooks が一致したときだけ並ぶ。`inspect`・`finish`・`push`・`push-review` はブランチ・HEAD・push 先を、`check` はブランチと HEAD を、その後に比べるので、`ignored` で止まったときは、それらを比べていない。`branch` は HEAD が基準値のブランチにない（別のブランチ、detached HEAD）ことで、このとき HEAD は比べないので `head` は並ばない。`check`・`push-review` の `head` は、HEAD が Phase 4 の commit から 1 本につながらないことで、標準エラーの規則の名前で理由が分かる（下の表）。`push-review` の `remote` は、push 先が `--commit` でないことである | 違う部分を調べる。`ignored` なら 8.1 の手順に従う。どのファイルが変わったかは出力しないので、セッションに調べさせない。`config` なら `git config --list --show-origin` で設定を、`info` なら 5 つのファイル（`info/exclude`・`info/attributes`・`info/sparse-checkout`・`info/grafts`・`shallow`）と `git ls-files -v` を調べ、意図しない hooks・config・info の変更なら取り除く。リモートが正当に進んだだけなら、作業ツリーを整理してやり直す。`finish --body-file` の後に `head` で止まったときは、commit がローカルに残っている。`git log -1 --format=%B` でメッセージを調べ、その commit を `finish` の節「制限時間と時間切れ」5 項の方法（`git reset --mixed <基準値の commit>`。`HEAD^` には頼らない）で取り消す（修正は作業ツリーに残るので、次の `begin` は `dirty-work-tree` で止まる。上の範囲外の変更の段落と同じく、調べて捨てるか commit してからやり直す）。commit-msg の hook が毎回 trailer を足す環境では、`--body-file` を渡す `finish` は必ず止まるので、その hook を外すか、訂正の行を渡さずに進める。`finish` が commit の後に `branch` で止まったとき（hook がブランチを切り替えた場合など）は、commit が基準値のブランチに残っている。取り消す前に `git switch` で基準値のブランチに戻る。`config` で止まり、`git config --list --show-origin` に VS Code の `branch.<今のブランチ>.vscode-merge-base` が新しく現れたときは、正当な書き込みである（7.2.5）。書き込みが済んでからやり直す。`push-review` を push の後にもう一度呼んだときは、push 先が進んでいるので `remote` で止まる。push が済んでいるかを `git ls-remote` で確かめる |
 | `judged-set-changed` | 作業ツリーや commit が判定した集合と違う（判定の後に変更が現れた、build checks が範囲内のファイルを書き換えた、commit の hook が index を書き換えた、など） | `changes`（見つかった変更の一覧） | 一覧の変更を調べる。commit が作られた後に止まったときは、その commit を調べて取り消す |
 | `thread-cap` | `list` が読むスレッドが 2000 件を超える | なし | GitHub 上でスレッドを解決して減らす |
 | `change-cap` | 変更のあるファイルが 1000 個を超える | なし | 変更を調べて減らす |
@@ -712,7 +712,7 @@ fixprguard ci-checks --protocol 9 --head 0123456789abcdef0123456789abcdef0123456
 
 ツールは、どの対象のファイルが変わったかを出力しない。ファイルの名前は書いた者が選べるので、セッションに届けないためである。次の手順は、Claude Code のセッションの外の端末で、作業ツリーの最上位で実行する。セッションには対象のファイルを一覧にさせたり読ませたりしない。更新時刻は偽造できるので、確認するファイルを更新時刻で絞り込まない。
 
-**(a) 記録の照合と (b) 変わったファイルの特定。** `begin` の記録のファイルは、`begin` の時点の対象のファイルごとに、状態の digest と ASCII に引用したパスを 1 行に書いたものである。止まった時点の記録のファイルは、止まった時点の同じ一覧である。`begin` が出力した `baseline`（セッションに残る `begin` の出力にある）を変数 `token` に入れてから（`token='v3....'`）、次を実行する。`begin` の記録の SHA-256 が基準値の 10 番目の欄と一致すれば、2 つの記録を `diff` で比べる。
+**(a) 記録の照合と (b) 変わったファイルの特定。** `begin` の記録のファイルは、`begin` の時点の対象のファイルごとに、状態の digest と ASCII に引用したパスを 1 行に書いたものである。止まった時点の記録のファイルは、止まった時点の同じ一覧である。`begin` が出力した `baseline`（セッションに残る `begin` の出力にある）を変数 `token` に入れてから（`token='v4....'`）、次を実行する。`begin` の記録の SHA-256 が基準値の 10 番目の欄と一致すれば、2 つの記録を `diff` で比べる。
 
 ```sh
 gitdir=.git
