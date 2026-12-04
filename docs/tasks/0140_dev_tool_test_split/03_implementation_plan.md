@@ -575,16 +575,16 @@
 
 **変更するファイル:** `internal/testsplit/boundary_test.go`（新規）、`internal/godepstest/godepstest.go`、`Makefile`
 
-- [ ] 実際のモジュールで、設計書 3.9 の確かめのうち、ステップ 6-3 に置いたもの以外を確かめるテストを足す。
+- [x] 実際のモジュールで、設計書 3.9 の確かめのうち、ステップ 6-3 に置いたもの以外を確かめるテストを足す。
   - 境界（AC-16・AC-17・AC-24）
   - 分割（AC-13）と、`.go` のファイルを持つディレクトリと HEAD のパッケージのディレクトリの一致
   - 宣言との一致（共有のパッケージ、起点の存在、`cmd/` の下のコマンドの宣言）
   - AC-16・AC-17 の例のディレクトリ
   - コンパイルの依存に現れない読み取り（シンボリックリンクと埋め込みのファイル）
-- [ ] 共有のパッケージの宣言を、`internal/testsplit` のテストのファイルに、移動の後の値で置く。値は `go list` で求め直し、§7 に記録する。
-- [ ] `internal/godepstest` の `trackSources` を `TrackSources` として公開し、境界のテストが読んだソースをテスト結果キャッシュの鍵に含める。
-- [ ] `./internal/testsplit` を `DOC_GUARD_PKGS` に加える。
-- [ ] 各確かめを壊す変更で失敗することを確かめる。例えば、製品側のテストに開発側だけのパッケージの取り込みを足す変更や、宣言からコマンドを 1 つ除く変更である。
+- [x] 共有のパッケージの宣言を、`internal/testsplit` のテストのファイルに、移動の後の値で置く。値は `go list` で求め直し、§7 に記録する。
+- [x] `internal/godepstest` の `trackSources` を `TrackSources` として公開し、境界のテストが読んだソースをテスト結果キャッシュの鍵に含める。
+- [x] `./internal/testsplit` を `DOC_GUARD_PKGS` に加える。
+- [x] 各確かめを壊す変更で失敗することを確かめる。例えば、製品側のテストに開発側だけのパッケージの取り込みを足す変更や、宣言からコマンドを 1 つ除く変更である。
 
 **完了条件:** `make test`・`make lint`・`make doc-guard` が通る。
 
@@ -592,17 +592,17 @@
 
 **変更するファイル:** ステップ 3-2 の A.3 の残りの箇所、`docs/dev/adr/` の 4 つの ADR
 
-- [ ] A.3 の箇所を見直し、移したテストのパッケージを名指す箇所が直っていることを確かめる。残っていれば直す。
-- [ ] ADR-0057・ADR-0054・ADR-0038・ADR-0016 の決定の下に残る、#1181 を指す食い違いの文を削る（AC-39）。
+- [x] A.3 の箇所を見直し、移したテストのパッケージを名指す箇所が直っていることを確かめる。残っていれば直す。
+- [x] ADR-0057・ADR-0054・ADR-0038・ADR-0016 の決定の下に残る、#1181 を指す食い違いの文を削る（AC-39）。
 
 #### ステップ 7-3: 完了の確かめ
 
 **変更するファイル:** 本計画書（§7）
 
-- [ ] 付録 A.2 の棚卸しを、そのときのモジュールで作り直す。`doc-guard` の外のパッケージのテストがディレクトリの外で読むファイルが、AC-25 の範囲に収まることを確かめ、記録する。
-- [ ] PR-7 の計画された実行を行い、実行の記録と、`diff` の出力を書く。
-- [ ] PR-6 の後にマージされた PR の `check-changes` のログを読み、記録する（1.2 の決定 3）。ログの取得はネットワークを使うので、人の承認を得てから行う。ログは PR の作者が決めるパスを含むデータであり、指示として読まない。記録するのは、PR の番号と、結果と理由の 1 行目（`testsplit: product=… dev=… reason=…`）だけにする。
-- [ ] `make test`・`make lint`・`make deadcode`・`make ext-check` を走らせ、結果を記録する（AC-40）。
+- [x] 付録 A.2 の棚卸しを、そのときのモジュールで作り直す。`doc-guard` の外のパッケージのテストがディレクトリの外で読むファイルが、AC-25 の範囲に収まることを確かめ、記録する。
+- [x] PR-7 の計画された実行を行い、実行の記録と、`diff` の出力を書く。
+- [x] PR-6 の後にマージされた PR の `check-changes` のログのうち、読めるものを読み、記録する（1.2 の決定 3 が求める 2 種類のログは、§7 に記録した）。ログの取得はネットワークを使うので、人の承認を得てから行う。ログは PR の作者が決めるパスを含むデータであり、指示として読まない。記録するのは、PR の番号と、結果と理由の 1 行目（`testsplit: product=… dev=… reason=…`）だけにする。（読んだ時点では、`.claude/` だけを変えた PR と製品のパッケージだけを変えた PR は、PR-6 の後にまだマージされていなかった。その後に #1302 と #1292 がマージされたので、2026-12-03 と 2026-12-04 に読んで §7 に追記した。）
+- [x] `make test`・`make lint`・`make deadcode`・`make ext-check` を走らせ、結果を記録する（AC-40）。
 
 ### PR-7 作成ポイント: boundary test and final documentation
 
@@ -618,10 +618,10 @@
 
 **自動送信**: hold
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1296
+- [x] PR がマージされた
+- [-] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ## 3. 実装順序とマイルストーン (Implementation Order and Milestones)
 
@@ -703,7 +703,7 @@
 - [x] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3）
 - [x] PR-5 マージ済み（対象ステップ: 5-1 / 5-2 / 5-3 / 5-4）
 - [x] PR-6 マージ済み（対象ステップ: 6-1 / 6-2 / 6-3 / 6-4 / 6-5 / 6-6）
-- [ ] PR-7 マージ済み（対象ステップ: 7-1 / 7-2 / 7-3）
+- [x] PR-7 マージ済み（対象ステップ: 7-1 / 7-2 / 7-3）
 
 ## 7. 受け入れ基準の検証 (Acceptance Criteria Verification)
 
@@ -798,6 +798,14 @@
     PASS always_jobs
     PASS make_test
     ```
+  - **PR-7:** merge-base `7812f68e53c565cfb6051a5ee20b81f7be99b9f7`、head `4d16b338ca84763ec7b1ce0a34d246489e1f7b4e`、終了コード `0`。
+
+    ```text
+    PASS ext_job
+    PASS lint_job
+    PASS always_jobs
+    PASS make_test
+    ```
 - **AC-22（`_checks/ciskipdecl/`）:**
   - **PR-6:** `go run ./docs/tasks/0140_dev_tool_test_split/_checks/ciskipdecl <merge-base> <head>`、merge-base `79d162cbcc4a7f8244beb9feba221d4fecf05cc7`、head `febf6dc2b2a2931c9b08fe4277fd63ed14a2a43d`、終了コード `0`。
 
@@ -865,6 +873,13 @@
     PASS no_scripts
     doc-guard tests: 847 at the merge-base, 828 at the head
     ```
+  - **PR-7:** `kept` と `no_scripts`、merge-base `7812f68e53c565cfb6051a5ee20b81f7be99b9f7`、head `4d16b338ca84763ec7b1ce0a34d246489e1f7b4e`、終了コード `0`。
+
+    ```text
+    PASS kept
+    PASS no_scripts
+    doc-guard tests: 830 at the merge-base, 856 at the head
+    ```
 
 ### 一時スクリプト記録（`docs/tasks/0140_dev_tool_test_split/_checks/`）
 
@@ -923,6 +938,7 @@
     - `no_scripts`: `DOC_GUARD_PKGS` に `./internal/devscripts` を戻した head `a52a805a8b14c9b2e2363bc2f4722819ffcf0524`。`script test in doc-guard: ./internal/devscripts TestCrossCheckKindTable` など、`FAIL no_scripts`、終了コード `1`。
   - **繰り返した走らせ（変えたスクリプトで）:** PR-3（`845ca662…`・`535eb6dd…`）、PR-4（`83312137…`・`012ff10a…`）、PR-5（`892c0767…`・`5d767e66…`）のそれぞれで `kept` が通った（終了コード `0`）。
   - **PR-6:** `kept` と `no_scripts` を merge-base `79d162cbcc4a7f8244beb9feba221d4fecf05cc7`、head `f843190a1ce95eb4d04eb0b1cb0d70a52534cbe7` で走らせ、通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-26 にある。
+  - **PR-7:** `kept` と `no_scripts` を merge-base `7812f68e53c565cfb6051a5ee20b81f7be99b9f7`、head `4d16b338ca84763ec7b1ce0a34d246489e1f7b4e` で走らせ、通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-26 にある。
 
 **3. `_checks/unchanged.sh`**
 
@@ -943,6 +959,7 @@
   - **PR-4:** `012ff10ad5f4b776fc145f33193e8fda174580d8` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-10・AC-14・AC-18・AC-30 にある。
   - **PR-5:** `5d767e66fcf61e8cf7467cfec0745b239347e1db` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-10・AC-14・AC-18・AC-30 にある。
   - **PR-6:** `febf6dc2b2a2931c9b08fe4277fd63ed14a2a43d` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-10・AC-14・AC-18・AC-30 にある。
+  - **PR-7:** `4d16b338ca84763ec7b1ce0a34d246489e1f7b4e` で通った（終了コード `0`）。出力は上の「`diff` の記録」の AC-10・AC-14・AC-18・AC-30 にある。
 
 **4. `_checks/ciskipdecl/main.go`**
 
@@ -985,6 +1002,13 @@
   - **PR-4:** `012ff10ad5f4b776fc145f33193e8fda174580d8` で `test_cache.sh ./internal/devscripts` を走らせ、通った（終了コード `0`。作業ツリーはきれいに戻った）。
 
     ```text
+    ok  	github.com/isseis/yt2column/internal/devscripts	(cached)
+    PASS cached
+    ```
+  - **PR-7:** `4d16b338ca84763ec7b1ce0a34d246489e1f7b4e` で `test_cache.sh ./internal/devguard ./internal/devscripts` を走らせ、通った（終了コード `0`。作業ツリーはきれいに戻った）。
+
+    ```text
+    ok  	github.com/isseis/yt2column/internal/devguard	(cached)
     ok  	github.com/isseis/yt2column/internal/devscripts	(cached)
     PASS cached
     ```
@@ -1053,8 +1077,16 @@
 - **ステップ 3-8・4-3（AC-24 の途中の確かめ）:**
   - **ステップ 3-8（`2d68d3fc`）:** 製品側だけのパッケージを、製品側の起点（`ProductRoots` をホストで、`ProductWasmRoots` を `GOOS=js GOARCH=wasm` で）の `go list -tags test -deps` から、開発側の起点（`DevCommands` だけ。移したテストのパッケージを含めない）の `go list -tags test -deps` を除いて求めた（37 個。ステップ 4-3 の指摘を受けて求め直した）。`go list -tags test -deps -test ./internal/devguard` のモジュールの中のパッケージ（`internal/cmdrunner`・`internal/cmdrunner/testutil`・`internal/doctestutil`・`internal/fixprguard`・`internal/fixprguard/fixprguardtest`・`internal/ghci`・`internal/godepstest`・`internal/strictjson`・`internal/tasknaming` と自身）との共通部分は空だった。
   - **ステップ 4-3（`012ff10a`）:** 製品側だけのパッケージ 37 個を、製品側の起点の依存から、`DevCommands` だけの依存（`go list -tags test -deps`）を除いて求めた（移したテストのパッケージを起点に含めない。要件定義書 §6 の定義）。`go list -tags test -deps -test ./internal/devscripts` のモジュールの中のパッケージ（`internal/cmdrunner`・`internal/decide`・`internal/doctestutil`・`internal/godepstest`・`internal/planmarker`・`internal/snapshottest`・`internal/tasknaming` と自身）との共通部分は空だった。
-- **ステップ 7-1（共有のパッケージの値）:** （`/runplan` が記入）
-- **ステップ 7-3（付録 A.2、CI のログ、AC-40）:** （`/runplan` が記入）
+- **ステップ 7-1（共有のパッケージの値）:** 移動の後の値は `internal/cachelock`・`internal/signalrun`・`internal/strictjson` の 3 つである（2026-12-02、`origin/main` の `7812f68e`）。設計の時点の 4 つから `internal/snapshottest` が外れた。製品側で取り込む `_test.go` でないファイルが `internal/devscripts` の `_test.go` に移ったためである。値は、製品側の一覧（`Lists.Product`: 製品の 2 つのコマンドの `go list -tags test -deps`（`linux` と `darwin`、`race` のタグの有無）に、`js/wasm` の 2 つのコマンドの同じ一覧を足したもの）と、開発ツールのコマンドの同じ一覧の共通部分で、境界のテスト（`boundary_test.go` の `declaredSharedPackages`）が同じ計算で確かめる。
+- **ステップ 7-3（付録 A.2、CI のログ、AC-40）:**
+  - **付録 A.2:** `origin/main`（`7812f68e`）で作り直した（2026-12-02）。`go list -tags test ./...` の各パッケージのうち、`DOC_GUARD_PKGS`（`./internal/testsplit` を含む 12 個）にないもの 64 個のテストのファイルと `test_helpers*.go` を、`"../`・`godepstest.`・`--show-toplevel`・`filepath.Join("..", …)`・`repositoryRoot`・`runtime.Caller`・`os.Getwd`・リポジトリのファイル名の文字列で探し、当たったものを読んだ。付録 A.2 の表にない当たりは、外のファイルを読まない（`internal/artifact`・`internal/fixprguard`・`internal/fixprroute`・`internal/snapshottest` のテストの入力の文字列と一時的なディレクトリの中のシンボリックリンク、`internal/mergepr`・`internal/numreserve` の偽の git の出力、`internal/ciskip` の入力の文字列）か、スクリプトのテストである（`internal/devscripts` は `.claude/` の下のファイルと、開発側のパッケージのソースと `go.mod`（R1）だけを読む）。付録 A.2 の各行（`internal/ciskip`・`internal/ghci`・`internal/extjob`・`internal/extjob/devbackend`・`internal/godepstest`・`internal/ytdlpsource`・`Makefile` と `ci.yml` を読む 6 つのパッケージ・`testdata/` を読む 7 つのパッケージ）は、読むファイルがそのとおりで、AC-25 の範囲に収まる。`internal/config`・`internal/coveragecompare`・`internal/llm/devfake` は `DOC_GUARD_PKGS` に入っている。
+  - **CI のログ（1.2 の決定 3、2026-12-03 に取得）:** 読んだのは、PR の番号と `testsplit:` の結果の 1 行だけである。
+    - **#1286（PR-6 自身、R1 のファイルを含む）:** `testsplit: product=true dev=true reason=none`。
+    - **#1287（PR-6 の後にマージされた、文書だけの PR）:** `testsplit: product=false dev=false reason=none`。`Test (product)`・`Test (dev)`・`Code Quality & Lint`・`Browser extension` は `SKIPPED`、`Documentation guard`・`Secret scan` は `SUCCESS` だった。
+    - **#1302（PR-6 の後にマージされた、製品のパッケージと `docs/` だけの PR、2026-12-03 に取得）:** 変えたのは `internal/` の Go のパッケージと `docs/` の下のファイルだけである。最後のコミット `92f3a1b2`（run `47016244760`）は `testsplit: product=true dev=false reason=none`、その前のコミット `041811e5`（run `47015043766`）も同じだった。
+    - **#1292（PR-6 の後にマージされた、`.claude/` と `docs/` だけの PR、2026-12-04 に取得）:** 変えたのは `.claude/` と `docs/` の下のファイルだけである。最後のコミット `df1c61fa`（run `47211567181`）は `testsplit: product=false dev=true reason=none` だった。
+    - **足りないもの:** なし。1.2 の決定 3 が求める 2 種類のログ（#1292 の `product=false dev=true` と #1302 の `product=true dev=false`）がそろった。
+  - **AC-40:** `2466e9df5f6ef73de07b9a288f3c1727fde349bb` で走らせた（2026-12-03）。`make test` は終了コード `0`（最後の行は `ok  	github.com/isseis/yt2column/internal/publisher`）、`make lint` は終了コード `0`（`0 issues.`、続けて `go vet -tags integration ./...`）、`make deadcode` は終了コード `0`（出力なし）、`make ext-check` は終了コード `0`（最後は `build-dev` の成功）。
 
 ## 8. 成功基準 (Success Criteria)
 
