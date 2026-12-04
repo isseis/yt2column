@@ -871,7 +871,10 @@ its security rules in `docs/dev/security.md` §8.
   old-value table and the "Harness model mapping" table of `_context.md`,
   the output of the git commands the subcommands run (`rev-list`,
   `diff-tree`, `ls-files`, `ls-tree`, `cat-file`, and the like), the paths
-  `/fixpr` writes into the argument files, the PR facts file of
+  `/fixpr` writes into the argument files, the bookkeeping lines of a task
+  document's Document Status table and change history that a commit
+  changes, as `internal/planmarker`'s `ReadTaskDoc` classifies them (the
+  bookkeeping commits of `coverage`), the PR facts file of
   `fixpr-route` (read by `internal/fixprroute`'s `ParsePRView`), the
   names of the ADR files, and what `worktree-state` reads: the tag of each
   `git ls-files -v` item, the trailing `/` of a directory item of the

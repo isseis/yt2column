@@ -376,10 +376,15 @@ of these prefixes.
   reads it.
 - A `Local CLI reviewed: <START12>..<END12> (coderabbit)` line names a seen range.
   It is neither a finding line nor an unreviewed range, and it does not
-  cancel a `not run` line. `runpr.md` step 3 reads it through the
+  cancel a `not run` line. `runpr.md` step 3 and `_lib/task-pr-handoff.md`
+  Part B step 2.5 read it through the `coverage` mode of the
   `review-records` subcommand of the decision tool (`_lib/decide-tool.md`),
-  which decides whether the local
-  CLI review saw every commit after the last completed manual PR review (or on
-  the branch before a PR opens); that subcommand is
-  the executable form of this line's reading, and when they disagree, this
-  file is right and the tool is fixed.
+  which decides whether a review saw every commit after the last completed
+  manual PR review (or on the branch before a PR opens). That mode counts
+  as seen the commits inside a seen range, inside the range of a
+  cross-check record it counts, and the bookkeeping commits of `runpr.md`'s
+  `PRE_MERGE`, with the empty commits and the plan checkbox commits. Its
+  rules are those of the comment at the top of
+  `internal/decide/review_records.go`, mode `coverage`, which is the
+  canonical statement of them; this file defines only the form of the
+  lines.

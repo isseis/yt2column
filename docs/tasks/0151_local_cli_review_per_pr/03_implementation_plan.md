@@ -239,13 +239,13 @@
   - 対象: `internal/decide/review_records.go`
   - 設計書 3.7.5 の条件（変えたファイル、PR が触れた文書、記帳の行、位置、含まないもの）で、記帳のコミットを「見た」とする。行の分類は `planmarker.ReadTaskDoc` を使う。
   - テスト: 設計書 7.1 の「記帳のコミット」の場合（承認、変更履歴の作成、`#未記入` の置き換え、含まない変更、PR が触れていない文書、途中に挟まった承認）。空のコミットや計画書のチェックボックスのコミットの層だけでは「見た」にならない入力で確かめる（`CLAUDE.md` の「A layered path needs inputs only one layer can handle」）。日本語のタスク文書は `internal/devscripts/testdata/review_records/` のファイルに置き、Go のリテラルにしない。`unreviewed` が記帳のコミットを今と同じく挙げることも確かめる。
-- [ ] **ステップ 3-4: 文書を合わせる**
-  - 対象: `CLAUDE.md`、`docs/dev/conventions/package_reference.md`、`.claude/commands/_context.md`、`.claude/commands/_lib/local-cli-review.md`、`.claude/commands/runpr.md`、`docs/dev/adr/0013-review-setup.md`、`docs/dev/adr/0047-runpr-merge-question.md`、`docs/dev/guides/review_system.md`
+- [x] **ステップ 3-4: 文書を合わせる**
+  - 対象: `CLAUDE.md`、`docs/dev/conventions/package_reference.md`、`.claude/commands/_context.md`、`.claude/commands/_lib/local-cli-review.md`、`.claude/commands/_lib/task-pr-handoff.md`、`.claude/commands/runpr.md`、`docs/dev/adr/0013-review-setup.md`、`docs/dev/adr/0047-runpr-merge-question.md`、`docs/dev/guides/review_system.md`
   - `CLAUDE.md` の「Go Idioms」の `internal/planmarker` の例外の範囲を、タスク文書の Document Status の表と変更履歴に広げる（設計書 3.8）。「Key Design Patterns」の判定のツールの例外の範囲に、タスク文書の記帳の行の読み取りを足す。
   - `package_reference.md` の `internal/planmarker` の行に `DocLineKind`・`ReadTaskDoc` を足す。`_context.md` の「Harness model mapping」の、表を確かめるモードの一覧に `coverage` を足す（1.4 の決定 5）。
   - ADR-0013（決定 3）と ADR-0047 の食い違いの記述から、判定のツールが CLI の記録だけを「見た」に数えるという部分を除き、残る食い違いを述べる形に書き直す（`docs/dev/conventions/adr.md` の「Discrepancy statements」）。
   - `docs/dev/guides/review_system.md` のうち、PR-3 で変わる全体像の事実（エスカレーションの判定が「見た」に数えるもの、Part B の手順 2.5 が CLI を走らせる条件）を述べるすべての箇所（図 1.1〜1.4 の Part B の条件、表 2.4・2.5 の Part B の手順 2.5 の行、表 2.5 のマージの質問の前の行、節 3.6・4.2）を、PR-3 の振る舞いに合わせる（ADR-0013 の決定 2）。ほかの事実は PR-5 のステップ 7-2 で直す。
-  - `local-cli-review.md` の「Reading the record lines」と `runpr.md` の手順 3 の COVERAGE の説明を、`coverage` が見るもの（CLI の記録、数えるクロスチェックの記録、記帳のコミット）に合わせ、`coverage` の規則の正本を判定のツールの冒頭の注釈とする。
+  - `local-cli-review.md` の「Reading the record lines」、`task-pr-handoff.md` の Part B の手順 2.5 の冒頭、`runpr.md` の手順 3 の COVERAGE の説明を、`coverage` が見るもの（CLI の記録、数えるクロスチェックの記録、記帳のコミット）に合わせ、`coverage` の規則の正本を判定のツールの冒頭の注釈とする。
 
 **完了条件:** グリーンゲートと `make deadcode` と `make doc-guard` が通る。
 
