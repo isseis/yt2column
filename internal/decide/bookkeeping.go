@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/isseis/yt2column/internal/planmarker"
+	"github.com/isseis/yt2column/internal/tasknaming"
 )
 
 // taskDocNames are the task documents a bookkeeping commit may change.
@@ -26,14 +27,18 @@ var (
 )
 
 // isTaskDocPath reports whether p is docs/tasks/<task-dir>/<name> for one of
-// taskDocNames, the task directory one path element.
+// taskDocNames, the task directory one path element of the task directory
+// form (tasknaming.ParseTaskDir).
 func isTaskDocPath(p string) bool {
 	rest, ok := strings.CutPrefix(p, planPathPrefix)
 	if !ok {
 		return false
 	}
 	dir, name, ok := strings.Cut(rest, "/")
-	if !ok || dir == "" {
+	if !ok {
+		return false
+	}
+	if _, ok := tasknaming.ParseTaskDir(dir); !ok {
 		return false
 	}
 	return slices.Contains(taskDocNames, name)
@@ -102,8 +107,9 @@ func (s *rrState) bookkeepingCommits(ctx context.Context) (map[string]struct{}, 
 }
 
 // touchedDocs returns the documents shapes names that a single-parent branch
-// commit, other than those of shapes and not itself of a bookkeeping shape,
-// changes.
+// commit changes, other than those of shapes, a commit itself of a
+// bookkeeping shape, and an empty or plan checkbox commit: a commit that
+// records or marks touches no document.
 func (s *rrState) touchedDocs(ctx context.Context, shapes map[string][]string) (map[string]struct{}, error) {
 	wanted := map[string]struct{}{}
 	for _, paths := range shapes {
@@ -138,6 +144,13 @@ func (s *rrState) touchedDocs(ctx context.Context, shapes map[string][]string) (
 			}
 		}
 		if len(hits) == 0 {
+			continue
+		}
+		known, err := s.knownSeenSingle(ctx, id, parent)
+		if err != nil {
+			return nil, err
+		}
+		if known {
 			continue
 		}
 		_, shaped, err := s.bookkeepingDocs(ctx, id, parent)

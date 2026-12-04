@@ -425,6 +425,88 @@ func bookkeepingCases() []rrCase {
 		{name: "bookkeeping commit", setup: bookkept("bk-req-draft.md", "bk-req-approved.md"), want: rrAll},
 		{name: "bookkeeping marker fill only", setup: bookkept("bk-req-draft.md", "bk-req-filled.md"), want: rrAll},
 		{name: "bookkeeping creates the change history", setup: bookkept("bk-req-nohist-draft.md", "bk-req-nohist-approved.md"), want: rrAll},
+		{name: "bookkeeping sets Comments to text", setup: bookkept("bk-req-draft.md", "bk-req-comments-text.md"), want: rrLast},
+		{name: "bookkeeping sets Reviewer to a non-login", setup: bookkept("bk-req-draft.md", "bk-req-reviewer-text.md"), want: rrLast},
+		{name: "bookkeeping sets Review date in another form", setup: bookkept("bk-req-draft.md", "bk-req-date-form.md"), want: rrLast},
+		{name: "bookkeeping appends an unfilled approval line", setup: bookkept("bk-req-draft.md", "bk-req-approval-unfilled.md"), want: rrLast},
+		// The task directory is not of the task directory form.
+		{name: "bookkeeping outside a task directory", setup: func(f *rrFixture) []string {
+			const req = "docs/tasks/notes/01_requirements.md"
+			f.write(req, rrPlanSample(f.t, "bk-req-draft.md"))
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.write(req, rrPlanSample(f.t, "bk-req-approved.md"))
+			f.commit("bookkeeping")
+			return rrNone(f, "")
+		}, want: rrLast},
+		// The document's mode changes with its bookkeeping lines.
+		{name: "bookkeeping changes the mode", setup: func(f *rrFixture) []string {
+			f.write(rrReq, rrPlanSample(f.t, "bk-req-draft.md"))
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.write(rrReq, rrPlanSample(f.t, "bk-req-approved.md"))
+			f.git("add", "-A")
+			f.git("update-index", "--chmod=+x", rrReq)
+			f.git("commit", "-q", "-m", "bookkeeping")
+			return rrNone(f, "")
+		}, want: rrLast},
+		// The document came from origin/main and only a marker fill, itself
+		// of the shape, changed it on the branch: neither commit touched it.
+		// A content commit between them keeps the fill out of the walk from
+		// HEAD, so only the shape of the fill keeps it from touching.
+		{name: "bookkeeping after only a marker fill", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.git("switch", "-q", "--detach", "refs/remotes/origin/main")
+			f.write(rrReq, rrPlanSample(f.t, "bk-req-draft.md"))
+			f.commit("main adds the requirements")
+			next := f.head()
+			f.git("switch", "-q", "feature")
+			f.git("update-ref", "refs/remotes/origin/main", next)
+			f.merge(next)
+			f.write(rrReq, rrPlanSample(f.t, "bk-req-filled.md"))
+			f.commit("fill the PR number")
+			fill := f.head()
+			c2 := f.work("c2")
+			f.record("record", f.seen(fill, c2, "coderabbit"))
+			f.write(rrReq, rrPlanSample(f.t, "bk-req-approved.md"))
+			f.commit("bookkeeping")
+			return rrNone(f, "")
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~4"), f.rev("HEAD~3"), f.rev("HEAD")) }},
+		// The plan came from origin/main and only the PR record of a plan
+		// without PR markers, a plan checkbox commit, changed it on the
+		// branch: that commit touched it no more than a review record does.
+		{name: "bookkeeping after only a plan checkbox commit", setup: func(f *rrFixture) []string {
+			const plan = "docs/tasks/0003_single/03_implementation_plan.md"
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.git("switch", "-q", "--detach", "refs/remotes/origin/main")
+			f.write(plan, rrPlanSample(f.t, "bk-single-draft.md"))
+			f.commit("main adds the plan")
+			next := f.head()
+			f.git("switch", "-q", "feature")
+			f.git("update-ref", "refs/remotes/origin/main", next)
+			f.merge(next)
+			f.write(plan, rrPlanSample(f.t, "bk-single-recorded-draft.md"))
+			f.commit("record the PR")
+			f.write(plan, rrPlanSample(f.t, "bk-single-recorded-approved.md"))
+			f.commit("bookkeeping")
+			return rrNone(f, plan)
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~2"), f.rev("HEAD")) }},
+		// A checkbox line marked outside a PR marker's section.
+		{name: "bookkeeping marks a checkbox outside a PR marker", setup: func(f *rrFixture) []string {
+			f.write(rrMarkersPlan, rrPlanSample(f.t, "bk-plan-outside-draft.md"))
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.write(rrMarkersPlan, rrPlanSample(f.t, "bk-plan-outside-approved.md"))
+			f.commit("bookkeeping")
+			return rrNone(f, rrMarkersPlan)
+		}, want: rrLast},
+		// A malformed Harness model mapping table on origin/main fails the
+		// judgment, as a missing _context.md does.
+		{name: "bookkeeping with a malformed _context.md", context: func(t *testing.T) string {
+			return replaceMappingSection(t, doctestutil.ReadDoc(t, contextPath), mappingValidTableWithout(t, "cross-check-light"))
+		}, setup: bookkept("bk-req-draft.md", "bk-req-approved.md")},
 		{name: "bookkeeping sets another Status", setup: bookkept("bk-req-draft.md", "bk-req-status-other.md"), want: rrLast},
 		{name: "bookkeeping edits a change history line", setup: bookkept("bk-req-draft.md", "bk-req-history-edited.md"), want: rrLast},
 		{name: "bookkeeping changes the Process row", setup: bookkept("bk-req-draft.md", "bk-req-process.md"), want: rrLast},

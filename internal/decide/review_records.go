@@ -105,12 +105,15 @@
 //       * in PLAN only, a line planMarked's rule marks in place.
 //     The Process and Created rows and every other line stay byte for byte.
 //     A commit of the shape is a bookkeeping commit when every document it
-//     changes is changed by another single-parent branch commit not of the
-//     shape (a review is recorded only for a document the PR touched), and
-//     every commit after it up to HEAD, walking the first parents, is a
-//     single-parent commit that is empty, a plan checkbox commit, or of the
-//     shape: the bookkeeping is the last thing /runpr writes. The PR number
-//     and the login are checked by form only.
+//     changes is changed by another single-parent branch commit that is
+//     neither of the shape nor empty nor a plan checkbox commit (a review is
+//     recorded only for a document the PR touched), and every commit after
+//     it up to HEAD, walking the first parents, is a single-parent commit
+//     that is empty, a plan checkbox commit, or of the shape: the bookkeeping
+//     is the last thing /runpr writes. A later commit of the shape that does
+//     not count stays unseen itself, so it needs no stricter walk. In PLAN,
+//     only in-place markings count: a marking that inserts lines is not of
+//     the shape. The PR number and the login are checked by form only.
 //   - A seen-range line counts only when it is a whole line, from the first
 //     column, of the message of a commit in origin/main..HEAD, matching the
 //     form exactly, and when: START and END each resolve to exactly one
@@ -1182,8 +1185,12 @@ func (s *rrState) addCountedCrossCheck(ctx context.Context, pats rrPatterns, sd 
 // a run record whose model a pattern of sd accepts (runRecordAccepted), and a
 // "no-target" not-run record, at heavy only with a model a heavy pattern
 // matches, at light with or without a model. A not-run record of any other
-// reason saw nothing and never counts.
+// reason saw nothing and never counts, and a side other than heavy or light
+// (the zero value) counts nothing.
 func (p rrPatterns) countedAt(rec crossCheckRecord, sd side) bool {
+	if sd != sideHeavy && sd != sideLight {
+		return false
+	}
 	switch rec.kind {
 	case recordRun:
 		return p.runRecordAccepted(rec.model, sd)
