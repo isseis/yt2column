@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/isseis/yt2column/internal/cmdrunner"
+	"github.com/isseis/yt2column/internal/gitmerge"
 )
 
 // MergemainRestoreResult is the state restore left: HEAD at the base head, no
@@ -159,44 +159,27 @@ func (m *Mergemain) commitParents(ctx context.Context, commit string) ([]string,
 // the conflicted paths.
 type mergeTreeResult struct {
 	tree      string
-	entries   map[string]stageEntry
-	conflicts map[string][]stageEntry
+	entries   map[string]gitmerge.StageEntry
+	conflicts map[string][]gitmerge.StageEntry
 }
 
-// mergeTree runs git merge-tree on ours and theirs with the take-in
-// configuration. ours and theirs are passed as given, so they are also the
-// labels of the conflict markers.
+// mergeTree runs git merge-tree on ours and theirs with the shared merge
+// configuration and reads the resulting tree's entries. ours and theirs are
+// passed as given, so they are also the labels of the conflict markers.
 func (m *Mergemain) mergeTree(ctx context.Context, ours, theirs, attrTree string) (mergeTreeResult, error) {
-	args := slices.Concat(mergeConfig(attrTree), []string{"merge-tree", "--write-tree", "-z", "--no-messages", ours, theirs})
-	out, err := m.git.git(ctx, args...)
-	if err != nil {
-		exitErr, ok := errors.AsType[*cmdrunner.ExitError](err)
-		if !ok || exitErr.Code != 1 {
-			return mergeTreeResult{}, err
-		}
-		out = exitErr.Stdout
-	}
-	records, err := splitNUL(out)
+	res, err := gitmerge.MergeTree(ctx, m.git.git, ours, theirs, attrTree)
 	if err != nil {
 		return mergeTreeResult{}, err
 	}
-	if len(records) == 0 || !isObjectID(string(records[0])) {
-		return mergeTreeResult{}, fmt.Errorf("%w: merge-tree did not print a tree", errUnexpectedGitOutput)
-	}
-	conflicts, err := parseStageEntries(records[1:])
+	entries, err := m.treeEntries(ctx, res.Tree)
 	if err != nil {
 		return mergeTreeResult{}, err
 	}
-	tree := string(records[0])
-	entries, err := m.treeEntries(ctx, tree)
-	if err != nil {
-		return mergeTreeResult{}, err
-	}
-	return mergeTreeResult{tree: tree, entries: entries, conflicts: conflicts}, nil
+	return mergeTreeResult{tree: res.Tree, entries: entries, conflicts: res.Conflicts}, nil
 }
 
 // treeEntries lists every file entry of a tree-ish as a stage-0 entry.
-func (m *Mergemain) treeEntries(ctx context.Context, treeish string, pathspec ...string) (map[string]stageEntry, error) {
+func (m *Mergemain) treeEntries(ctx context.Context, treeish string, pathspec ...string) (map[string]gitmerge.StageEntry, error) {
 	args := []string{"ls-tree", "-r", "-z", "--full-tree", treeish}
 	if len(pathspec) > 0 {
 		args = append(append(args, "--"), pathspec...)
@@ -205,18 +188,18 @@ func (m *Mergemain) treeEntries(ctx context.Context, treeish string, pathspec ..
 	if err != nil {
 		return nil, err
 	}
-	records, err := splitNUL(out)
+	records, err := gitmerge.SplitNUL(out)
 	if err != nil {
 		return nil, err
 	}
-	entries := make(map[string]stageEntry, len(records))
+	entries := make(map[string]gitmerge.StageEntry, len(records))
 	for _, r := range records {
 		info, name, ok := bytes.Cut(r, []byte{'\t'})
 		fields := strings.Split(string(info), " ")
 		if !ok || len(name) == 0 || len(fields) != 3 || !isObjectID(fields[2]) {
 			return nil, fmt.Errorf("%w: ls-tree entry %q", errUnexpectedGitOutput, r)
 		}
-		entries[string(name)] = stageEntry{mode: fields[0], oid: fields[2]}
+		entries[string(name)] = gitmerge.StageEntry{Mode: fields[0], OID: fields[2]}
 	}
 	return entries, nil
 }
@@ -229,10 +212,10 @@ func (m *Mergemain) versionAt(ctx context.Context, commit, p string) ([]byte, bo
 		return nil, false, err
 	}
 	e, ok := entries[p]
-	if !ok || (e.mode != regularMode && e.mode != executableMode) {
+	if !ok || (e.Mode != regularMode && e.Mode != executableMode) {
 		return nil, false, nil
 	}
-	content, err := m.blob(ctx, e.oid)
+	content, err := m.blob(ctx, e.OID)
 	return content, err == nil, err
 }
 
@@ -291,20 +274,20 @@ func (m *Mergemain) checkMergeUntouched(ctx context.Context, a mergeArgs) error 
 		return otherChanges("could not compute the merge: %v", err)
 	}
 	expected := maps.Clone(computed.entries)
-	expectedStages := make(map[string][]stageEntry, len(expected))
+	expectedStages := make(map[string][]gitmerge.StageEntry, len(expected))
 	for p, e := range expected {
-		expectedStages[p] = []stageEntry{e}
+		expectedStages[p] = []gitmerge.StageEntry{e}
 	}
 	maps.Copy(expectedStages, computed.conflicts)
 	out, err := m.git.git(ctx, "ls-files", "-s", "-z")
 	if err != nil {
 		return otherChanges("could not list the index: %v", err)
 	}
-	records, err := splitNUL(out)
+	records, err := gitmerge.SplitNUL(out)
 	if err != nil {
 		return otherChanges("could not list the index: %v", err)
 	}
-	actual, err := parseStageEntries(records)
+	actual, err := gitmerge.ParseStageEntries(records)
 	if err != nil {
 		return otherChanges("could not list the index: %v", err)
 	}
@@ -328,15 +311,15 @@ func (m *Mergemain) checkMergeUntouched(ctx context.Context, a mergeArgs) error 
 type allowedDiff func(p string, content []byte) (bool, error)
 
 // checkIndexUntouched compares the index entries with the computed merge's.
-func (m *Mergemain) checkIndexUntouched(ctx context.Context, expectedStages, actual map[string][]stageEntry, allowed allowedDiff) error {
+func (m *Mergemain) checkIndexUntouched(ctx context.Context, expectedStages, actual map[string][]gitmerge.StageEntry, allowed allowedDiff) error {
 	for _, p := range slices.Sorted(maps.Keys(unionKeys(expectedStages, actual))) {
 		if sameStages(expectedStages[p], actual[p]) {
 			continue
 		}
 		var content []byte
-		if es := actual[p]; len(es) == 1 && es[0].stage == 0 && (es[0].mode == regularMode || es[0].mode == executableMode) {
+		if es := actual[p]; len(es) == 1 && es[0].Stage == 0 && (es[0].Mode == regularMode || es[0].Mode == executableMode) {
 			var err error
-			if content, err = m.blob(ctx, es[0].oid); err != nil {
+			if content, err = m.blob(ctx, es[0].OID); err != nil {
 				return otherChanges("could not read %s: %v", p, err)
 			}
 		}
@@ -349,12 +332,12 @@ func (m *Mergemain) checkIndexUntouched(ctx context.Context, expectedStages, act
 
 // checkWorkTreeUntouched compares the work tree with the index, and a
 // conflicted file with the computed merge's file.
-func (m *Mergemain) checkWorkTreeUntouched(ctx context.Context, computed mergeTreeResult, actual map[string][]stageEntry, allowed allowedDiff) error {
+func (m *Mergemain) checkWorkTreeUntouched(ctx context.Context, computed mergeTreeResult, actual map[string][]gitmerge.StageEntry, allowed allowedDiff) error {
 	out, err := m.git.git(ctx, "diff-files", "-z", "--name-only")
 	if err != nil {
 		return otherChanges("could not compare the work tree with the index: %v", err)
 	}
-	records, err := splitNUL(out)
+	records, err := gitmerge.SplitNUL(out)
 	if err != nil {
 		return otherChanges("could not compare the work tree with the index: %v", err)
 	}
@@ -365,11 +348,11 @@ func (m *Mergemain) checkWorkTreeUntouched(ctx context.Context, computed mergeTr
 	for _, r := range records {
 		p := string(r)
 		content, readErr := readRegular(filepath.Join(top, filepath.FromSlash(p)))
-		if es := actual[p]; len(es) > 0 && es[0].stage != 0 && readErr == nil {
+		if es := actual[p]; len(es) > 0 && es[0].Stage != 0 && readErr == nil {
 			// A conflicted file holds what the merge wrote, which is the
 			// computed merge's file.
 			if e, ok := computed.entries[p]; ok {
-				same, err := m.sameAsBlob(ctx, p, e.oid)
+				same, err := m.sameAsBlob(ctx, p, e.OID)
 				if err != nil {
 					return otherChanges("could not read %s: %v", p, err)
 				}
@@ -423,7 +406,7 @@ func unionKeys[V any](a, b map[string]V) map[string]struct{} {
 }
 
 // sameStages reports whether two lists hold the same entries in any order.
-func sameStages(a, b []stageEntry) bool {
+func sameStages(a, b []gitmerge.StageEntry) bool {
 	if len(a) != len(b) {
 		return false
 	}

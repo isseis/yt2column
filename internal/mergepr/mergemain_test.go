@@ -1216,6 +1216,39 @@ func TestMergemainMergeIgnoresConfiguredMergeOptions(t *testing.T) {
 	}
 }
 
+// TestMergemainMergeIgnoresRerere verifies by effect that gitmerge.MergeConfig
+// disables rerere (rerere.enabled=false) during the worktree merge path: a
+// conflict resolution recorded in .git/rr-cache with rerere.enabled=true and
+// rerere.autoUpdate=true is not applied silently.
+func TestMergemainMergeIgnoresRerere(t *testing.T) {
+	t.Parallel()
+	k := newTakeIn(t)
+	baseHead, mainOID := conflictSetup(k)
+	k.Git("config", "rerere.enabled", "true")
+	k.Git("config", "rerere.autoUpdate", "true")
+
+	// Record a rerere resolution in .git/rr-cache and reset back to baseHead.
+	if _, err := k.GitRunner().Run(t.Context(), gitCommand, "merge", "--no-ff", "--no-commit", mainOID); err == nil {
+		t.Fatal("setup merge unexpectedly succeeded without conflict")
+	}
+	writeWork(t, k, "doc.md", "resolved by rerere\n")
+	k.Git("add", "doc.md")
+	k.Git("rerere")
+	k.Git("reset", "--hard", baseHead)
+
+	_, r, err := merge(t, k)
+	if err != nil {
+		t.Fatalf("MergemainMerge: %v", err)
+	}
+	if got := classes(r.Conflicts); !maps.Equal(got, map[string]PathConflictClass{"doc.md": PathConflictMarkdown}) {
+		t.Fatalf("conflicts = %v, want doc.md conflict rerere would auto-resolve", got)
+	}
+	gotDoc := readWork(t, k, "doc.md")
+	if gotDoc == "resolved by rerere\n" || !strings.Contains(gotDoc, "<<<<<<<") {
+		t.Fatalf("doc.md = %q, want unresolved conflict markers (rerere must not apply)", gotDoc)
+	}
+}
+
 func TestMergemainPushAfterOriginHasItAsksNoRestore(t *testing.T) {
 	t.Parallel()
 	k, b := newPushFlowTakeIn(t)

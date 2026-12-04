@@ -198,17 +198,17 @@ func (m *Mergemain) checkMergeDiff(ctx context.Context, head, base, baseHead, ma
 		if inHead && inMerge && got == want {
 			continue
 		}
-		if !inHead || (got.mode != regularMode && got.mode != executableMode) {
+		if !inHead || (got.Mode != regularMode && got.Mode != executableMode) {
 			return stopError(MergemainStopOutOfScope, RestoreNeeded, "the merge commit removes %s or makes it something other than a regular file", p)
 		}
 		if strings.HasSuffix(p, markdownSuffix) {
 			continue
 		}
 		pkg, isTool := toolPackage(p)
-		if _, changed := expected[pkg]; !isTool || !changed || !inMerge || got.mode != want.mode {
+		if _, changed := expected[pkg]; !isTool || !changed || !inMerge || got.Mode != want.Mode {
 			return stopError(MergemainStopOutOfScope, RestoreNeeded, "the merge commit changes %s, which is not a .md file or, with its mode kept, a file of a tool the branch changed", p)
 		}
-		content, err := m.blob(ctx, got.oid)
+		content, err := m.blob(ctx, got.OID)
 		if err != nil {
 			return stopError(MergemainStopPremise, RestoreNeeded, "could not read %s: %v", p, err)
 		}
