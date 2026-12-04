@@ -590,7 +590,7 @@ PR ごとに見込みを直し、設計書 2.3 の「諮る条件」に当たれ
 
 ### 7.4. 差分を読んだ記録と全体の確かめ（AC-13〜AC-16・AC-18・AC-19・AC-22）
 
-（`/runplan` が書く。前提の検査を崩した一覧と、それを書いたコミット。PR ごとの `unchanged.sh` の出力（差分の塊は、ファイルと塊の見出しだけ）と 2 つのコミットの ID。AC-14〜AC-16 と AC-19 の差分を読んだ結果。PR-4 の `make test` と `make lint` の結果）
+（`/runplan` が書く。前提の検査を崩した一覧と、それを書いたコミット。PR ごとの `unchanged.sh` の出力と 2 つのコミットの ID。AC-14〜AC-16 と AC-19 の差分を読んだ結果。PR-4 の `make test` と `make lint` の結果）
 
 ### 7.5. 一時スクリプトの記録（`_checks/measure.sh`・`listtests.go`・`forkorigin.go`）
 
