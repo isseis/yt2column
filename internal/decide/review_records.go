@@ -60,7 +60,8 @@
 //         passes every check below, under the widened START check (the
 //         cross-check mode's contract below), so a line read before a merge
 //         of origin/main moved the merge-base still counts;
-//       * inside the range of a cross-check record coverage counts (below).
+//       * inside the range of a cross-check record coverage counts (below);
+//       * a bookkeeping commit (below).
 //     A commit inside a counted range is seen whatever its parents, a merge
 //     commit included: a record written after a merge can hold it. Any other
 //     commit, a merge commit included, is not known to be seen. The local
@@ -81,6 +82,35 @@
 //         cross-check or Role == cross-check-light pattern, or a "no-target"
 //         not-run record with or without a model.
 //     A record written before or after the PR opened counts alike.
+//   - A bookkeeping commit is a commit of /runpr's PRE_MERGE that records a
+//     review in the task documents and changes nothing else. A commit is of
+//     a bookkeeping shape when it has one parent and changes only
+//     docs/tasks/<task-dir>/01_requirements.md, 02_architecture.md, or
+//     03_implementation_plan.md, each a regular file modified in place, each
+//     only in its bookkeeping lines as planmarker.ReadTaskDoc classifies
+//     them (a document it cannot read is not), every line end unchanged:
+//       * the Status row from `draft` to `approved`;
+//       * the Review date row to a YYYY-MM-DD date, the Reviewer row to the
+//         form of a GitHub login, and the Comments row to "-", each only
+//         when the same document's Status row changes so;
+//       * one approval line with a PR number appended after the last line,
+//         when the document has a change history and its Status row
+//         changes so; when it has none, its Comments was "-", and its
+//         Status row changes so: blank lines, the change history heading,
+//         blank lines, and one approval line appended (anything else, such
+//         as a moved Comments or a copied approval line, is not of the
+//         shape); the line before what is appended must end with a newline;
+//       * a change history line whose one not-yet-filled PR number marker
+//         becomes "#" and ASCII digits;
+//       * in PLAN only, a line planMarked's rule marks in place.
+//     The Process and Created rows and every other line stay byte for byte.
+//     A commit of the shape is a bookkeeping commit when every document it
+//     changes is changed by another single-parent branch commit not of the
+//     shape (a review is recorded only for a document the PR touched), and
+//     every commit after it up to HEAD, walking the first parents, is a
+//     single-parent commit that is empty, a plan checkbox commit, or of the
+//     shape: the bookkeeping is the last thing /runpr writes. The PR number
+//     and the login are checked by form only.
 //   - A seen-range line counts only when it is a whole line, from the first
 //     column, of the message of a commit in origin/main..HEAD, matching the
 //     form exactly, and when: START and END each resolve to exactly one
@@ -118,9 +148,9 @@
 //   PLAN   optional, as for coverage
 //
 // unreviewed <HEAD> [<PLAN>] is coverage none <HEAD> [<PLAN>] without the
-// cross-check records: only the local CLI review's seen-range lines count,
-// with the empty and plan checkbox commits, and it does not read
-// _context.md. Every other rule, output, and failure is as for coverage.
+// cross-check records and the bookkeeping commits: only the local CLI
+// review's seen-range lines count, with the empty and plan checkbox commits,
+// and it does not read _context.md. Every other rule, output, and failure is as for coverage.
 //
 // Mode cross-check (alias: fable): whether the branch's last cross-check
 // partial review record still covers the branch
@@ -358,9 +388,9 @@
 // review-range mode's SKIP and START on the basis of the design of task 0131
 // (docs/tasks/0131_cross_check_light_role/02_architecture.md, 3.4), and the
 // cli-attempts and cross-check-fixes modes and the cross-check records and
-// SIDE of coverage on the basis of the design of task 0151
-// (docs/tasks/0151_local_cli_review_per_pr/02_architecture.md, 3.7.1, 3.7.2,
-// 3.7.4, and 3.7.8); no command document restates them. A change to them
+// SIDE and the bookkeeping commits of coverage on the basis of the design of
+// task 0151 (docs/tasks/0151_local_cli_review_per_pr/02_architecture.md,
+// 3.7.1, 3.7.2, 3.7.4, 3.7.5, and 3.7.8); no command document restates them. A change to them
 // changes this header and the tests in internal/decide and
 // internal/devscripts/review_records_test.go together.
 //
@@ -558,7 +588,7 @@ func rrCoverage(ctx context.Context, inv Invocation, args []string) (string, err
 	if err != nil {
 		return "", err
 	}
-	return s.judgeSeen(ctx, judged, seenRule{crossCheck: true, pats: pats, side: sd})
+	return s.judgeSeen(ctx, judged, seenRule{coverage: true, pats: pats, side: sd})
 }
 
 func rrUnreviewed(ctx context.Context, inv Invocation, args []string) (string, error) {
@@ -1017,11 +1047,11 @@ func (s *rrState) rangeCommits(ctx context.Context, start, end string) ([]string
 // commits, and the plan checkbox commits, which both modes count: the zero
 // value is the unreviewed mode's rule.
 type seenRule struct {
-	// crossCheck counts the ranges of the cross-check records pats and side
-	// accept (coverage).
-	crossCheck bool
-	pats       rrPatterns
-	side       side
+	// coverage counts the ranges of the cross-check records pats and side
+	// accept, and the bookkeeping commits (bookkeeping.go).
+	coverage bool
+	pats     rrPatterns
+	side     side
 }
 
 // judgeSeen prints the result of coverage or unreviewed for the commits
@@ -1032,9 +1062,16 @@ func (s *rrState) judgeSeen(ctx context.Context, judged []string, rule seenRule)
 	if err != nil {
 		return "", err
 	}
-	if rule.crossCheck {
+	if rule.coverage {
 		if err := s.addCountedCrossCheck(ctx, rule.pats, rule.side, seen); err != nil {
 			return "", err
+		}
+		kept, err := s.bookkeepingCommits(ctx)
+		if err != nil {
+			return "", err
+		}
+		for id := range kept {
+			seen[id] = struct{}{}
 		}
 	}
 

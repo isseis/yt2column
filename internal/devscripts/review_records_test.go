@@ -394,6 +394,134 @@ const (
 	rrLightModel = "claude-opus-example"
 )
 
+// rrReq is the requirements document the bookkeeping cases write; it is not
+// on origin/main, so a branch commit adds it.
+const rrReq = "docs/tasks/0001_markers/01_requirements.md"
+
+// bookkept builds the shape of a PR the bookkeeping cases share: a commit
+// that adds the requirements sample before and the source change, a
+// seen-range line over it, and the commit that writes the sample after.
+// Only the last commit is unseen unless it is a bookkeeping commit.
+func bookkept(before, after string) func(f *rrFixture) []string {
+	return func(f *rrFixture) []string {
+		f.write(rrReq, rrPlanSample(f.t, before))
+		c1 := f.work("c1")
+		f.record("record", f.seen(f.mb, c1, "coderabbit"))
+		f.write(rrReq, rrPlanSample(f.t, after))
+		f.commit("bookkeeping")
+		return rrNone(f, "")
+	}
+}
+
+// rrLast is the output naming HEAD alone as unseen.
+func rrLast(f *rrFixture) []string { return f.partial(f.rev("HEAD")) }
+
+// bookkeepingCases are the coverage cases of the bookkeeping commits. In
+// each, the commit under test changes the Status table, which neither an
+// empty commit nor a plan checkbox commit does, and no range line holds it,
+// so only the bookkeeping rule can see it.
+func bookkeepingCases() []rrCase {
+	return []rrCase{
+		{name: "bookkeeping commit", setup: bookkept("bk-req-draft.md", "bk-req-approved.md"), want: rrAll},
+		{name: "bookkeeping marker fill only", setup: bookkept("bk-req-draft.md", "bk-req-filled.md"), want: rrAll},
+		{name: "bookkeeping creates the change history", setup: bookkept("bk-req-nohist-draft.md", "bk-req-nohist-approved.md"), want: rrAll},
+		{name: "bookkeeping sets another Status", setup: bookkept("bk-req-draft.md", "bk-req-status-other.md"), want: rrLast},
+		{name: "bookkeeping edits a change history line", setup: bookkept("bk-req-draft.md", "bk-req-history-edited.md"), want: rrLast},
+		{name: "bookkeeping changes the Process row", setup: bookkept("bk-req-draft.md", "bk-req-process.md"), want: rrLast},
+		{name: "bookkeeping date without Status", setup: bookkept("bk-req-draft.md", "bk-req-date-only.md"), want: rrLast},
+		{name: "bookkeeping approval without Status", setup: bookkept("bk-req-draft.md", "bk-req-append-only.md"), want: rrLast},
+		{name: "bookkeeping two approval lines", setup: bookkept("bk-req-draft.md", "bk-req-two-approvals.md"), want: rrLast},
+		{name: "bookkeeping created history with a moved line", setup: bookkept("bk-req-nohist-draft.md", "bk-req-nohist-moved.md"), want: rrLast},
+		{name: "bookkeeping created history over an old Comments", setup: bookkept("bk-req-nohist-commented.md", "bk-req-nohist-approved.md"), want: rrLast},
+		// The Status row changes as the rule allows, and its line end too.
+		{name: "bookkeeping changes a line end", setup: func(f *rrFixture) []string {
+			f.write(rrReq, rrPlanSample(f.t, "bk-req-draft.md"))
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.write(rrReq, strings.Replace(rrPlanSample(f.t, "bk-req-approved.md"), "| Status | `approved` |\n", "| Status | `approved` |\r\n", 1))
+			f.commit("bookkeeping")
+			return rrNone(f, "")
+		}, want: rrLast},
+		// The appended approval line would join the last line, which has no
+		// newline.
+		{name: "bookkeeping after a last line without a newline", setup: func(f *rrFixture) []string {
+			f.write(rrReq, strings.TrimSuffix(rrPlanSample(f.t, "bk-req-draft.md"), "\n"))
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.write(rrReq, strings.TrimSuffix(rrPlanSample(f.t, "bk-req-approved.md"), "\n"))
+			f.commit("bookkeeping")
+			return rrNone(f, "")
+		}, want: rrLast},
+		// The other file changes as a task document's bookkeeping would, but
+		// it is not one of the three task documents.
+		{name: "bookkeeping with another file", setup: func(f *rrFixture) []string {
+			const notes = "docs/tasks/0001_markers/04_notes.md"
+			f.write(rrReq, rrPlanSample(f.t, "bk-req-draft.md"))
+			f.write(notes, rrPlanSample(f.t, "bk-req-draft.md"))
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.write(rrReq, rrPlanSample(f.t, "bk-req-approved.md"))
+			f.write(notes, rrPlanSample(f.t, "bk-req-approved.md"))
+			f.commit("bookkeeping")
+			return rrNone(f, "")
+		}, want: rrLast},
+		// A bookkeeping shape followed by a content commit is not at the end.
+		{name: "bookkeeping before a content commit", setup: func(f *rrFixture) []string {
+			bookkept("bk-req-draft.md", "bk-req-approved.md")(f)
+			f.work("c2")
+			return rrNone(f, "")
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1"), f.rev("HEAD")) }},
+		// An empty commit after it keeps it at the end.
+		{name: "bookkeeping before an empty commit", setup: func(f *rrFixture) []string {
+			bookkept("bk-req-draft.md", "bk-req-approved.md")(f)
+			f.record("note")
+			return rrNone(f, "")
+		}, want: rrAll},
+		// The document came from origin/main through a merge, so no
+		// single-parent branch commit touched it.
+		{name: "bookkeeping of a document the PR did not touch", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.git("switch", "-q", "--detach", "refs/remotes/origin/main")
+			f.write(rrReq, rrPlanSample(f.t, "bk-req-draft.md"))
+			f.commit("main adds the requirements")
+			next := f.head()
+			f.git("switch", "-q", "feature")
+			f.git("update-ref", "refs/remotes/origin/main", next)
+			f.merge(next)
+			f.write(rrReq, rrPlanSample(f.t, "bk-req-approved.md"))
+			f.commit("bookkeeping")
+			return rrNone(f, "")
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1"), f.rev("HEAD")) }},
+		// The plan's Status table and a PR progress checkbox in one commit;
+		// the checkbox is read only with PLAN.
+		{name: "bookkeeping of the plan with a checkbox", setup: func(f *rrFixture) []string {
+			f.write(rrMarkersPlan, rrPlanSample(f.t, "bk-plan-draft.md"))
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.write(rrMarkersPlan, rrPlanSample(f.t, "bk-plan-approved.md"))
+			f.commit("bookkeeping")
+			return rrNone(f, rrMarkersPlan)
+		}, want: rrAll},
+		{name: "bookkeeping of the plan with a checkbox without PLAN", setup: func(f *rrFixture) []string {
+			f.write(rrMarkersPlan, rrPlanSample(f.t, "bk-plan-draft.md"))
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.write(rrMarkersPlan, rrPlanSample(f.t, "bk-plan-approved.md"))
+			f.commit("bookkeeping")
+			return rrNone(f, "")
+		}, want: rrLast},
+		// Two bookkeeping commits in a row at the end.
+		{name: "two bookkeeping commits", setup: func(f *rrFixture) []string {
+			f.write(rrMarkersPlan, rrPlanSample(f.t, "bk-plan-draft.md"))
+			bookkept("bk-req-draft.md", "bk-req-approved.md")(f)
+			f.write(rrMarkersPlan, rrPlanSample(f.t, "bk-plan-approved.md"))
+			f.commit("bookkeeping of the plan")
+			return rrNone(f, rrMarkersPlan)
+		}, want: rrAll},
+	}
+}
+
 // rrSubmodule commits a submodule sub at m0 with the .gitmodules gitmodules,
 // records the commit as seen, and commits a move of sub to mb, checking that
 // plain git with the fixture's settings shows no change in the move.
@@ -1276,7 +1404,7 @@ func TestReviewRecordsCoverage(t *testing.T) {
 		t.Fatalf("git is not on PATH: %v", err)
 	}
 	form := seenRangeForm(t)
-	runRRCases(t, "coverage", "PARTIAL\n", form, readCrossCheckForms(t), coverageCases())
+	runRRCases(t, "coverage", "PARTIAL\n", form, readCrossCheckForms(t), append(coverageCases(), bookkeepingCases()...))
 	checkConfigScenarios(t, "git config", form, crossCheckForms{},
 		"coverage", rrConfigBranch, func(*rrFixture) string { return "PARTIAL 1\n" })
 }
@@ -1302,6 +1430,11 @@ func unreviewedCases() []rrCase {
 			f.record("record", f.crossCheckNotRunModel(c1, c2, "no-target", rrHeavyModel, true))
 			return head(f)
 		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~3"), f.rev("HEAD~1")) }},
+		// unreviewed lists a bookkeeping commit, which coverage counts.
+		{name: "bookkeeping commit is listed", setup: func(f *rrFixture) []string {
+			bookkept("bk-req-draft.md", "bk-req-approved.md")(f)
+			return head(f)
+		}, want: rrLast},
 		// unreviewed does not read origin/main's _context.md.
 		{name: "without _context.md", context: func(*testing.T) string { return "" }, setup: func(f *rrFixture) []string {
 			c1 := f.work("c1")
