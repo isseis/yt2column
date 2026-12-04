@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-04 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-04 |
+| Reviewer | isseis |
 | Comments | - |
 
 本書は [01_requirements.md](01_requirements.md)（要件定義書。以下、要件書）の設計である。既存のファイルの内容は、commit `13b7ee71`（`origin/main`。タスク 0143 の PR-5 までを含み、PR-6 を含まない）で確かめた。`file:line` の行番号は、この commit での行番号である。F-NNN・AC-NN は要件書の項番を、H-NN は [design_handoff.md](design_handoff.md)（以下、申し送り）の項番を指す。申し送りへの対応は 10 章に、受け入れ基準との対応は付録 A にまとめる。
@@ -1195,3 +1195,7 @@ flowchart LR
 | AC-35〜AC-37 | 3.5、3.13、3.6.1、3.6.2 |
 | AC-38〜AC-40 | 3.2、3.3、3.15 |
 | AC-41 | 3.15（要件書の PR で入っている） |
+
+## 変更履歴
+
+- 2026-12-04 承認（isseis、#1324）
