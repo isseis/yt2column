@@ -8,16 +8,20 @@ The decision tool `decide` (`cmd/decide`, `internal/decide`) makes the
 decisions a procedure must not take from the branch under review: whether the
 local CLI review saw the commits (`review-records`), whether the high-model
 review runs (`high-review`), which ADR files an editorial correction may
-name (`adr-candidates`), and the routing class of a PR that `/fixpr` shows
-as guidance when it is run directly (`fixpr-route`). It is a main-built tool
+name (`adr-candidates`), the routing class of a PR that `/fixpr` shows
+as guidance when it is run directly (`fixpr-route`), and the hashes of this
+worktree's state that a review run compares before and after a worker
+(`worktree-state`). It is a main-built tool
 (`docs/dev/conventions/dev_tools.md`, "Kinds of tools"): nobody installs it,
 and it has no protocol number. A procedure builds and runs it, at every call,
 from the commit `refs/remotes/origin/main` resolves to, through that commit's
 launcher script `.claude/commands/_lib/decide-launcher.sh`.
 
 This file is the one place that gives the form of the call, the run
-identifier, and the reading of a build failure. A caller gives the subcommand
-and its arguments, and how it reads the output and the other failures.
+identifier, and the reading of a build failure, and, for `worktree-state`,
+the whole call and the reading of its result ("The state check call"). Any
+other caller gives the subcommand and its arguments, and how it reads the
+output and the other failures.
 
 ## The call
 
@@ -113,12 +117,80 @@ the `fixpr-route` call of `fixpr.md`'s routing guidance (added by task
 0143); every other call, the other calls of `fixpr.md` included, stops as
 above.
 
+## The state check call
+
+The state check of `_lib/cross-check-review.md`, "The state check", which
+the high-model review and the escalation of `_lib/pr-review-escalation.md`
+share, takes the state with `worktree-state`. One review run calls it before
+the worker starts (the baseline), at the exit, and right before each commit
+after the exit. Every call of one run uses the same `origin/main` commit and
+the run identifier of the command that runs the review ("The run
+identifier"; a command that has not chosen one yet, such as `/weakreview`,
+chooses it before the first call).
+
+Before the launch, run the three lines of "The call" with the subcommand
+`worktree-state`, and keep the commit the first line printed, as the pinned
+commit, in this session's context, with the hashes:
+
+```bash
+git rev-parse --verify 'refs/remotes/origin/main^{commit}'
+git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
+bash <launcher> --run <command-run> <origin-main-commit> worktree-state
+```
+
+At the exit and right before each commit after it, never resolve
+`refs/remotes/origin/main` again: the worker could have moved it. Write the
+launcher out again from the pinned commit, to a new file in the scratchpad,
+and run it:
+
+```bash
+git --no-replace-objects show <pinned-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
+bash <launcher> --run <command-run> <pinned-commit> worktree-state
+```
+
+- **A new launcher file each time.** `<launcher>` is a new file at every
+  call. Never run a file an earlier call wrote: the worker could have
+  changed it.
+- **A time limit of 10 minutes.** Run each line with a time limit of 10
+  minutes, as the adapter's `shell-run` says (`_lib/harness.md`): a FIFO in
+  the git configuration makes even the `git show` wait. A line the limit
+  stops is a failure. When the harness moves the line to the background
+  instead of stopping it, stop it with the harness's own stop and then treat
+  it as a failure.
+- **The mode on Antigravity.** The call before the launch is tried in the
+  standard sandbox first, as the adapter's `shell-run` says, and the mode it
+  succeeds in is kept: every later call of the same run uses that mode, and
+  a call that fails is never run again in the other mode
+  ([ADR-0055](../../../docs/dev/adr/0055-harness-independent-commands.md)).
+- **Lost context.** When the pinned commit or a kept hash is no longer in
+  this session's context word for word (for example after a context
+  compaction), stop as on a difference: a commit resolved again or a hash
+  taken again compares nothing.
+
+Read the result as follows:
+
+- **Success:** the exit status is `0` and standard output is exactly the
+  eleven lines `<part> <sha256>` the contract of `worktree-state` gives
+  ("The contract"), in its order. Only then are the lines hashes to keep or
+  to compare.
+- **Failure:** any other exit status, a build failure (`3`) included, a line
+  stopped by its time limit, or an exit status of `0` with standard output
+  of another form. Stop as on a difference: before the launch, start no
+  worker; use no result and make no commit; and end as the calling
+  procedure ends on a difference. Report that the state check tool failed
+  with the first line of the launcher's standard error, and, for `3`, the
+  remedy of "A build failure".
+
+Which parts a call compares, and how each procedure ends on a difference,
+are in `_lib/cross-check-review.md`, "The state check".
+
 ## The contract
 
 Each subcommand's arguments, output, exit status, inputs, and failures are
 defined in the comment at the top of its source on `origin/main`:
 `internal/decide/review_records.go`, `internal/decide/high_review.go`,
-`internal/decide/adr_candidates.go`, and `internal/decide/fixpr_route.go`.
+`internal/decide/adr_candidates.go`, `internal/decide/fixpr_route.go`, and
+`internal/decide/worktree_state.go`.
 The launcher's are in the comment at the
 top of `.claude/commands/_lib/decide-launcher.sh`.
 

@@ -23,6 +23,10 @@ import (
 // command line. _lib/decide-tool.md gives the three lines on consecutive lines,
 // and its build-failure list gives a remedy for exactly the reasons the
 // launcher reports, so a reason the launcher adds is not left without one.
+// The state check's calls after the launch write the launcher out from the
+// commit pinned before the launch, never from refs/remotes/origin/main, which
+// the worker could move; that form is approved only in decide-tool.md's The
+// state check call, whose call before the launch resolves the reference.
 func TestDecideToolCallForm(t *testing.T) {
 	t.Parallel()
 	for _, rel := range doctestutil.CommandDocs(t, repositoryRoot) {
@@ -52,7 +56,16 @@ func TestDecideToolCallForm(t *testing.T) {
 		// write-out: a write-out after another line (git rev-parse HEAD, say)
 		// would build the branch's own tool, and a run alone leaves where its
 		// launcher came from unsaid.
+		isPinned := func(code string) bool {
+			return rel == decideToolRel && (code == statePinnedShow || code == statePinnedRun)
+		}
 		for i, code := range blockLines {
+			if code == statePinnedRun && (i < 1 || blockLines[i-1] != statePinnedShow) {
+				t.Errorf("%s runs the launcher without writing it out from the pinned commit on the line before: %q", rel, code)
+			}
+			if code == statePinnedShow && (i+1 >= len(blockLines) || blockLines[i+1] != statePinnedRun) {
+				t.Errorf("%s writes out the launcher from the pinned commit without a run of it on the line after it", rel)
+			}
 			if isRun(code) && (i < 1 || blockLines[i-1] != decideShow) {
 				t.Errorf("%s runs the launcher without writing it out on the line before: %q", rel, code)
 			}
@@ -72,7 +85,7 @@ func TestDecideToolCallForm(t *testing.T) {
 			}
 			inBlock := i < len(blockLines)
 			switch {
-			case inBlock && (code == decideShow || isRun(code)):
+			case inBlock && (code == decideShow || isRun(code) || isPinned(code)):
 			case !inBlock && slices.Contains(decideToolNames, code):
 			default:
 				t.Errorf("%s has %q, which neither names the decision tool nor writes out or runs origin/main's launcher in an approved form", rel, code)
@@ -85,6 +98,22 @@ func TestDecideToolCallForm(t *testing.T) {
 	if i := slices.Index(blockLines, decideShow); i < 1 || i+1 >= len(blockLines) ||
 		blockLines[i-1] != decideRef || blockLines[i+1] != decideRunForm {
 		t.Errorf("decide-tool.md's The call has no code block lines %q, %q, %q in this order", decideRef, decideShow, decideRunForm)
+	}
+
+	// The pinned form stays in The state check call, and that section's call
+	// before the launch resolves refs/remotes/origin/main on the line before
+	// the write-out.
+	stateBlockLines, _ := doctestutil.CodeTexts(headingSection("## The state check call")(t, doc))
+	if i := slices.Index(stateBlockLines, decideShow); i < 1 || i+1 >= len(stateBlockLines) ||
+		stateBlockLines[i-1] != decideRef || stateBlockLines[i+1] != stateRun {
+		t.Errorf("decide-tool.md's The state check call has no code block lines %q, %q, %q in this order", decideRef, decideShow, stateRun)
+	}
+	allBlockLines, _ := doctestutil.CodeTexts(doc)
+	for _, form := range []string{statePinnedShow, statePinnedRun} {
+		inSection, all := countOf(stateBlockLines, form), countOf(allBlockLines, form)
+		if inSection == 0 || inSection != all {
+			t.Errorf("decide-tool.md has %q %d times, %d of them in The state check call; want it there only, at least once", form, all, inSection)
+		}
 	}
 
 	var want []string
@@ -266,13 +295,32 @@ const (
 	reviewRecordsRunRange      = decideRunPrefix + "review-records review-range <HEAD> <PLAN> <SIDE>"
 )
 
+// countOf is the number of elements of lines equal to s.
+func countOf(lines []string, s string) int {
+	n := 0
+	for _, l := range lines {
+		if l == s {
+			n++
+		}
+	}
+	return n
+}
+
+// The state check's run before the launch, and its write-out and run from
+// the pinned commit after it.
+const (
+	stateRun        = decideRunPrefix + "worktree-state"
+	statePinnedShow = "git --no-replace-objects show <pinned-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>"
+	statePinnedRun  = "bash <launcher> --run <command-run> <pinned-commit> worktree-state"
+)
+
 // decideRuns are every run line a command document may write: the runs of
-// the four subcommands. The general form is approved only in
+// the five subcommands. The general form is approved only in
 // _lib/decide-tool.md, which binds no subcommand or argument to it.
 var decideRuns = []string{
 	reviewRecordsRunCoverage, reviewRecordsRunRemaining, reviewRecordsRunUnreviewed,
 	reviewRecordsRunCrossCheck, reviewRecordsRunRange,
-	highReviewDecisionRun, adrCandidatesRun, fixprRouteRun,
+	highReviewDecisionRun, adrCandidatesRun, fixprRouteRun, stateRun,
 }
 
 // fixprRouteRun is the run of the fixpr-route subcommand on the PR facts file
@@ -316,9 +364,10 @@ var decideToolNames = []string{
 	"decide", "<launcher>", "_lib/decide-launcher.sh", ".claude/commands/_lib/decide-launcher.sh",
 	"cmd/decide", "internal/decide", "internal/decide/review_records.go",
 	"internal/decide/high_review.go", "internal/decide/adr_candidates.go", "internal/decide/fixpr_route.go",
+	"internal/decide/worktree_state.go",
 	"${TMPDIR:-/tmp}/decide-launcher-cache-<uid>", "${TMPDIR:-/tmp}/decide-launcher-cache-<uid>/<command-run>",
 	"decide-launcher: build failed: <reason>",
-	"review-records", "high-review", "adr-candidates", "fixpr-route",
+	"review-records", "high-review", "adr-candidates", "fixpr-route", "worktree-state",
 }
 
 // namesDecideTool reports whether code names the decision tool: its
@@ -335,7 +384,8 @@ func namesDecideTool(code string) bool {
 		return true
 	}
 	return slices.ContainsFunc(words, func(w string) bool {
-		return w == "review-records" || w == "high-review" || w == "adr-candidates" || w == "fixpr-route"
+		return w == "review-records" || w == "high-review" || w == "adr-candidates" || w == "fixpr-route" ||
+			w == "worktree-state"
 	})
 }
 
