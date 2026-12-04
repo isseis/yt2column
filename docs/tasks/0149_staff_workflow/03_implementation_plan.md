@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-04 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-04 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 実装の概要 (Implementation Overview)
@@ -720,3 +720,7 @@ Diff record (AC-39):
 -   PR-1 から順に `/runplan 0149` で実装する。PR-2 と PR-6 のマージの後は、人が新しい chief を `main` から入れ直す（`make install-chief`）。
 -   PR-7 のマージの後、人が実際のタスクの PR で実地の確かめを行い、その結果を渡して PR-8 の `/runplan 0149` を始める。
 -   すべての PR のマージの後、タスクを通して進めるワークフロー（#1306）と chief への報告（#930）の作業に進む。
+
+## 変更履歴
+
+- 2026-12-04 承認（isseis、#1332）
