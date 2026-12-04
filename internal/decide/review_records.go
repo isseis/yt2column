@@ -2042,16 +2042,16 @@ func parseLocalNotRunLine(line []byte) (start12, end12 string, reason []byte, ok
 }
 
 // isAttemptNotRunReason reports whether the parenthesized reason of a
-// "Local CLI review: not run" line is a CLI attempt failure
-// ("coderabbit: <kind>"), with a non-empty failure kind of printable
-// non-space ASCII without parentheses.
+// "Local CLI review: not run" line (already checked by parseLocalNotRunLine
+// to hold no ')') is a CLI attempt failure ("coderabbit: <kind>"), with a
+// non-empty failure kind of printable non-space ASCII without '('.
 func isAttemptNotRunReason(reason []byte) bool {
 	kind, ok := bytes.CutPrefix(reason, localNotRunAttemptPrefix)
 	if !ok || len(kind) == 0 {
 		return false
 	}
 	for _, c := range kind {
-		if c <= asciiPrintableMin || c > asciiPrintableMax || c == '(' || c == ')' {
+		if c <= asciiPrintableMin || c > asciiPrintableMax || c == '(' {
 			return false
 		}
 	}

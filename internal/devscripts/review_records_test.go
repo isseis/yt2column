@@ -1365,7 +1365,7 @@ func (f *rrFixture) crossCheckNotRunModel(start, end, reason, model string, with
 		line = strings.Replace(line, "[; model <model-id>]", "", 1)
 	}
 	if withCost {
-		line = strings.NewReplacer("[; <seconds>s, tokens <tokens>]", "; 75s, tokens unknown").Replace(line)
+		line = strings.Replace(line, "[; <seconds>s, tokens <tokens>]", "; 75s, tokens unknown", 1)
 	} else {
 		line = strings.Replace(line, "[; <seconds>s, tokens <tokens>]", "", 1)
 	}
@@ -1515,14 +1515,10 @@ func crossCheckCases() []rrCase {
 			f.record("record", f.crossCheckNotRun(f.mb, c1, "no-target", false))
 			return launch(f)
 		}, want: rrValid},
-		{name: "no-target not run with model and without cost rejected", setup: func(f *rrFixture) []string {
-			c1 := f.work("c1")
-			f.record("record", f.crossCheckNotRunModel(f.mb, c1, "no-target", "claude-fable-example", false))
-			return launch(f)
-		}, want: missingMB},
 		{name: "no-target not run with malformed model field rejected", setup: func(f *rrFixture) []string {
 			c1 := f.work("c1")
 			f.record("record",
+				f.crossCheckNotRunModel(f.mb, c1, "no-target", "claude-fable-example", false),
 				strings.Replace(f.crossCheckNotRunModel(f.mb, c1, "no-target", "x", true), "; model x;", "; model ;", 1),
 				f.crossCheckNotRunModel(f.mb, c1, "no-target", "bad id", true),
 				f.crossCheckNotRunModel(f.mb, c1, "no-target", "bad,id", true),
@@ -2882,7 +2878,6 @@ func cliAttemptsCases() []rrCase {
 				f.seen(f.mb, c1, "codex"),
 				f.localNotRunKind(f.mb, c1, ""),
 				f.localNotRunKind(f.mb, c1, "rate limit"),
-				f.localNotRunKind(f.mb, c1, "a)b"),
 				f.localNotRunKind(f.mb, c1, "a(b"))
 			return headArg(f)
 		}, want: none},
@@ -2988,7 +2983,7 @@ func crossCheckFixesCases() []rrCase {
 			c1 := f.work("c1")
 			fix := f.work("fix")
 			line := f.crossCheckFixes(c1, fix)
-			f.record("noise", "  "+line, line+" extra", "see "+line, "Cross-check fixes: not-hex..0123456789ab")
+			f.record("noise", "  "+line, line+" extra", "see "+line, strings.Replace(line, c1[:12], "not-hex", 1))
 			return headArg(f)
 		}, want: none},
 		{name: "Cross-check fixes line on origin/main ignored", setup: func(f *rrFixture) []string {
@@ -3008,35 +3003,17 @@ func crossCheckFixesCases() []rrCase {
 			return headArg(f)
 		}, want: func(f *rrFixture) []string { return list(f, f.rev("HEAD~1")) }},
 		// Range-check failures fail closed even when another valid line is present.
+		// Individual checkedRange/resolve12 sub-checks are covered by
+		// TestReviewRecordsCoverage.
 		{name: "unresolvable SHA fails even alongside valid line", setup: func(f *rrFixture) []string {
 			c1 := f.work("c1")
 			fix := f.work("fix")
 			f.record("record", f.crossCheckFixes(c1, fix), f.crossCheckFixes("000000000000", "111111111111"))
 			return headArg(f)
 		}},
-		{name: "START not ancestor of END fails", setup: func(f *rrFixture) []string {
-			c1 := f.work("c1")
-			c2 := f.work("c2")
-			f.record("record", f.crossCheckFixes(c2, c1))
-			return headArg(f)
-		}},
-		{name: "END not ancestor of holder fails", setup: func(f *rrFixture) []string {
-			c1 := f.work("c1")
-			c2 := f.work("c2")
-			f.git("reset", "-q", "--hard", c1)
-			f.record("record", f.crossCheckFixes(f.mb, c2))
-			return headArg(f)
-		}},
 		{name: "START outside branch including origin/main fails", setup: func(f *rrFixture) []string {
 			c1 := f.work("c1")
 			f.record("record", f.crossCheckFixes(f.m0, c1))
-			return headArg(f)
-		}},
-		{name: "ref colliding with START prefix fails", setup: func(f *rrFixture) []string {
-			c1 := f.work("c1")
-			fix := f.work("fix")
-			f.git("branch", c1[:12], c1)
-			f.record("record", f.crossCheckFixes(c1, fix))
 			return headArg(f)
 		}},
 		// Argument failures.
