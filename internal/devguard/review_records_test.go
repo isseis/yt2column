@@ -23,10 +23,11 @@ import (
 // command line. _lib/decide-tool.md gives the three lines on consecutive lines,
 // and its build-failure list gives a remedy for exactly the reasons the
 // launcher reports, so a reason the launcher adds is not left without one.
-// The state check's calls after the launch write the launcher out from the
-// commit pinned before the launch, never from refs/remotes/origin/main, which
-// the worker could move; that form is approved only in decide-tool.md's The
-// state check call, whose call before the launch resolves the reference.
+// The state check is given only in decide-tool.md's The state check call:
+// its first call resolves the reference once, and its later calls write the
+// launcher out from that pinned commit, never from refs/remotes/origin/main,
+// which a worker could move. A worktree-state run in any other place could
+// resolve the reference again after a worker ran.
 func TestDecideToolCallForm(t *testing.T) {
 	t.Parallel()
 	for _, rel := range doctestutil.CommandDocs(t, repositoryRoot) {
@@ -51,9 +52,9 @@ func TestDecideToolCallForm(t *testing.T) {
 		isRun := func(code string) bool {
 			return slices.Contains(decideRuns, code) || (code == decideRunForm && rel == decideToolRel)
 		}
-		// Every write-out reads the commit the reference line just before it
-		// resolved, and is followed by a run, and every run follows a
-		// write-out: a write-out after another line (git rev-parse HEAD, say)
+		// Every write-out but the pinned one of The state check call reads
+		// the commit the reference line just before it resolved, and is
+		// followed by a run, and every run follows a write-out: a write-out after another line (git rev-parse HEAD, say)
 		// would build the branch's own tool, and a run alone leaves where its
 		// launcher came from unsaid.
 		isPinned := func(code string) bool {
@@ -108,11 +109,15 @@ func TestDecideToolCallForm(t *testing.T) {
 		stateBlockLines[i-1] != decideRef || stateBlockLines[i+1] != stateRun {
 		t.Errorf("decide-tool.md's The state check call has no code block lines %q, %q, %q in this order", decideRef, decideShow, stateRun)
 	}
-	allBlockLines, _ := doctestutil.CodeTexts(doc)
-	for _, form := range []string{statePinnedShow, statePinnedRun} {
+	var allBlockLines []string
+	for _, rel := range doctestutil.CommandDocs(t, repositoryRoot) {
+		lines, _ := doctestutil.CodeTexts(doctestutil.ReadDoc(t, filepath.Join(repositoryRoot, rel)))
+		allBlockLines = append(allBlockLines, lines...)
+	}
+	for _, form := range []string{stateRun, statePinnedShow, statePinnedRun} {
 		inSection, all := countOf(stateBlockLines, form), countOf(allBlockLines, form)
-		if inSection == 0 || inSection != all {
-			t.Errorf("decide-tool.md has %q %d times, %d of them in The state check call; want it there only, at least once", form, all, inSection)
+		if inSection != 1 || all != 1 {
+			t.Errorf("the command documents have %q %d times, %d of them in decide-tool.md's The state check call; want it there once and nowhere else", form, all, inSection)
 		}
 	}
 

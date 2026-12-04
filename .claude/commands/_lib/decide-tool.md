@@ -15,7 +15,9 @@ worktree's state that a review run compares before and after a worker
 (`docs/dev/conventions/dev_tools.md`, "Kinds of tools"): nobody installs it,
 and it has no protocol number. A procedure builds and runs it, at every call,
 from the commit `refs/remotes/origin/main` resolves to, through that commit's
-launcher script `.claude/commands/_lib/decide-launcher.sh`.
+launcher script `.claude/commands/_lib/decide-launcher.sh`. The one
+exception is the state check: its calls after the first of a review run use
+the commit the first call resolved ("The state check call").
 
 This file is the one place that gives the form of the call, the run
 identifier, and the reading of a build failure, and, for `worktree-state`,
@@ -122,15 +124,18 @@ above.
 The state check of `_lib/cross-check-review.md`, "The state check", which
 the high-model review and the escalation of `_lib/pr-review-escalation.md`
 share, takes the state with `worktree-state`. One review run calls it before
-the worker starts (the baseline), at the exit, and right before each commit
-after the exit. Every call of one run uses the same `origin/main` commit and
-the run identifier of the command that runs the review ("The run
-identifier"; a command that has not chosen one yet, such as `/weakreview`,
-chooses it before the first call).
+each worker starts (the baseline), at each exit, and right before each
+commit after an exit; a run with several launches, such as the high-model
+review's discovery and verification reviews, calls it before each of them.
+Every call of one run uses the same `origin/main` commit and the run
+identifier of the command that runs the review ("The run identifier"; a
+command that has not chosen one yet, such as `/weakreview`, chooses it
+before the first call).
 
-Before the launch, run the three lines of "The call" with the subcommand
-`worktree-state`, and keep the commit the first line printed, as the pinned
-commit, in this session's context, with the hashes:
+At the first call of the review run, before its first launch, run the three
+lines of "The call" with the subcommand `worktree-state`, and keep the
+commit the first line printed, as the pinned commit, in this session's
+context, with the hashes:
 
 ```bash
 git rev-parse --verify 'refs/remotes/origin/main^{commit}'
@@ -138,10 +143,10 @@ git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-
 bash <launcher> --run <command-run> <origin-main-commit> worktree-state
 ```
 
-At the exit and right before each commit after it, never resolve
-`refs/remotes/origin/main` again: the worker could have moved it. Write the
-launcher out again from the pinned commit, to a new file in the scratchpad,
-and run it:
+At every later call of the run (an exit, a commit after it, and a new
+baseline before a later launch), never resolve `refs/remotes/origin/main`
+again: a worker could have moved it. Write the launcher out again from the
+pinned commit, to a new file in the scratchpad, and run it:
 
 ```bash
 git --no-replace-objects show <pinned-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
@@ -157,15 +162,17 @@ bash <launcher> --run <command-run> <pinned-commit> worktree-state
   stops is a failure. When the harness moves the line to the background
   instead of stopping it, stop it with the harness's own stop and then treat
   it as a failure.
-- **The mode on Antigravity.** The call before the launch is tried in the
-  standard sandbox first, as the adapter's `shell-run` says, and the mode it
-  succeeds in is kept: every later call of the same run uses that mode, and
-  a call that fails is never run again in the other mode
+- **The mode on Antigravity.** Only the first call of the run decides the
+  mode: each of its lines is tried in the standard sandbox first and run
+  elevated only when the sandbox refuses it, as the adapter's `shell-run`
+  says, and the modes they succeed in are kept. Every later call of the
+  same run uses those modes, and a call that fails is never run again in
+  the other mode
   ([ADR-0055](../../../docs/dev/adr/0055-harness-independent-commands.md)).
-- **Lost context.** When the pinned commit or a kept hash is no longer in
-  this session's context word for word (for example after a context
-  compaction), stop as on a difference: a commit resolved again or a hash
-  taken again compares nothing.
+- **Lost context.** When the pinned commit, a kept hash, or on Antigravity
+  a kept mode is no longer in this session's context word for word (for
+  example after a context compaction), stop as on a difference: a commit
+  resolved again or a hash taken again compares nothing.
 
 Read the result as follows:
 
@@ -178,8 +185,9 @@ Read the result as follows:
   of another form. Stop as on a difference: before the launch, start no
   worker; use no result and make no commit; and end as the calling
   procedure ends on a difference. Report that the state check tool failed
-  with the first line of the launcher's standard error, and, for `3`, the
-  remedy of "A build failure".
+  and which line failed, with the first line of that line's standard error
+  (for the run, the launcher's), or that the line reached its time limit,
+  and, for `3`, the remedy of "A build failure".
 
 Which parts a call compares, and how each procedure ends on a difference,
 are in `_lib/cross-check-review.md`, "The state check".

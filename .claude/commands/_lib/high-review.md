@@ -468,8 +468,10 @@ absolute paths.
   commits and the kept lines made before the stop stay on the branch.
 - **The state check.** Take the state of `_lib/cross-check-review.md`, "The
   state check", before each launch (both discovery reviews share one
-  baseline; each verification review takes a new one), keeping the pinned
-  commit and the hashes in this session's context, and compare every part at
+  baseline; each verification review takes a new one, with the commit the
+  run's first call pinned, as `_lib/decide-tool.md`, "The state check
+  call", says), keeping the pinned commit and the hashes in this session's
+  context, and compare every part at
   every exit of the run (the results, a stop, a timeout, an error, and before
   a second launch). Keep the hashes of `replace`, `ops`, `flags`, `config`,
   `info`, `hooks`, and `watched` from the exit comparison as the new baseline

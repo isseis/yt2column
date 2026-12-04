@@ -98,10 +98,9 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
    loopback sockets. Once a kind is confirmed blocked in the current session,
    subsequent single commands of that kind may set `BypassSandbox: true`
    directly while all other kinds remain `BypassSandbox: false`.
-3. **One command per elevation:** a single repository decision script
-   invoked as `bash <script>` counts as one command; a run of the decision
-   tool's launcher (`_lib/decide-tool.md`), the state check call's included,
-   is one too. Never chain file
+3. **One command per elevation:** a run of the decision tool's launcher
+   (`_lib/decide-tool.md`), the state check call's included, counts as one
+   command. Never chain file
    edits, builds, or tests onto an elevated command with `&&` or `;`.
    **`long-run` exception:** the added `; echo $? > "<dir>/status"` part of a
    `long-run` (section 11) is the only thing that may be joined with `;`,
@@ -123,12 +122,13 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
    lets the kind be decided independently of the harness (rule 9 of
    `_lib/harness.md`, "The `long-run` contract").
 
-5. **The state check's mode is decided once per review run:** try the
-   state check call before the launch (`_lib/decide-tool.md`, "The state
-   check call") in the sandbox first, as rule 1 says, and elevate it only
-   when the sandbox refuses it, as rule 2 says. Run every later state check
-   call of the same review run (the exit comparison and the comparisons
-   before each later commit) in the mode that first call succeeded in, and
+5. **The state check's mode is decided once per review run:** try each
+   line of the run's first state check call (`_lib/decide-tool.md`, "The
+   state check call") in the sandbox first, as rule 1 says, and elevate it
+   only when the sandbox refuses it, as rule 2 says. Run every later state
+   check call of the same review run (the exit comparisons, the comparisons
+   before each later commit, and a new baseline before a later launch) in
+   the modes that first call succeeded in, and
    never run a call that fails again in the other mode: the failure stops
    the review as a difference does. This is the one exception to rules 1
    and 2 ([ADR-0055](../../../docs/dev/adr/0055-harness-independent-commands.md),
@@ -144,9 +144,12 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
 for a limit on a command (the state check call of `_lib/decide-tool.md`,
 10 minutes on each line), make the limit this way:
 
-1. Call `run_command` with `WaitMsBeforeAsync: 10000`. When the result
-   carries no task ID, the command ended within that time: read its exit
-   status and output, and start no timer.
+1. Call `run_command` with `WaitMsBeforeAsync: 10000`, the largest value it
+   accepts, so a call that ends within 10 seconds returns at once. When the
+   result carries no task ID, the command ended within that time: read its
+   exit status and output, and start no timer. (The check above started its
+   command with `500`; a longer wait only changes when the command becomes
+   the background task of step 2.)
 2. When the result carries `Tool is running as a background task with task
    id: <ID>`, start a timer with `timer-wait` (section 9),
    `schedule(DurationSeconds: <the limit in seconds>, TimerCondition:
@@ -159,7 +162,8 @@ for a limit on a command (the state check call of `_lib/decide-tool.md`,
 4. When the timer ends first, read the task's `status` with `manage_task`;
    unless it is already `CANCELED`, stop the command with
    `manage_task(Action: "kill", TaskId: <ID>)`. Either way the command
-   failed at its limit: treat it as the failure the document names.
+   failed at its limit, even when it finished in the moment before the
+   kill: treat it as the failure the document names.
    Stopping it this way stopped its child processes too, inside and outside
    the sandbox (checked as above with
    `bash -c 'sleep 901 & sleep 902; wait'`: no `sleep` was left).
