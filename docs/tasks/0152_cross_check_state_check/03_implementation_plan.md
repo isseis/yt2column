@@ -203,7 +203,7 @@
 
 `decide worktree-state` を足し、起動スクリプトと規約の文書を合わせる（設計書 3.2・3.4・3.6・4 章、8 章 1.3〜1.5）。
 
-- [ ] **ステップ 3-1: `cmdrunner` の git の選択肢を分ける**
+- [x] **ステップ 3-1: `cmdrunner` の git の選択肢を分ける**
   - 対象: `internal/cmdrunner/git.go`・`git_test.go`
   - 1.4 の決定 3 の関数を足し、`GitHardening` をその上に組み立てる。どちらも呼ぶたびに新しいスライスを返す（`TestGitHardeningReturnsFreshSlice` と同じ形のテストを新しい関数にも書く）。
   - 成功の基準: `GitHardening` の既存の呼び出し元のテストが、変えずに通る。
