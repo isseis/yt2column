@@ -1334,6 +1334,11 @@ func forgeCachedTree(c *stateCtx, tree string) {
 	if err != nil {
 		c.f.t.Fatal(err)
 	}
+	// The fixture's index is version 2 with SHA-1 IDs, and none of its paths
+	// or IDs holds the bytes TREE, so the first match is the extension.
+	if !bytes.HasPrefix(data, []byte("DIRC\x00\x00\x00\x02")) {
+		c.f.t.Fatal("the index is not version 2")
+	}
 	ext := bytes.Index(data, []byte("TREE"))
 	if ext < 0 {
 		c.f.t.Fatal("the index has no cached-tree extension")
