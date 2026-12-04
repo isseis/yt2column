@@ -1650,13 +1650,20 @@ func crossCheckCases() []rrCase {
 				"  "+line, line+" extra", "see "+line)
 			return launch(f)
 		}, want: rrMissing("HEAD~2")},
+		{name: "fix inside a local not-run line with nested parentheses", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			fix := f.work("fix")
+			f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"),
+				f.localNotRunKind(c1, fix, "other (retry)"))
+			return launch(f)
+		}, want: rrValid},
 		{name: "fix inside a malformed local not-run line rejected", setup: func(f *rrFixture) []string {
 			c1 := f.work("c1")
 			fix := f.work("fix")
 			base := f.localNotRun(c1, fix)
 			f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"),
-				strings.Replace(base, "(coderabbit: other)", "()", 1),
-				base+" extra (x)")
+				strings.TrimSuffix(base, ")"),
+				base+" extra")
 			return launch(f)
 		}, want: rrMissing("HEAD~2")},
 		{name: "fix inside a Cross-check fixes line of a later commit rejected", setup: func(f *rrFixture) []string {
@@ -2847,6 +2854,11 @@ func cliAttemptsCases() []rrCase {
 			f.record("record", f.localNotRunKind(f.mb, c1, "rate_limit"))
 			return headArg(f)
 		}, want: some},
+		{name: "Local CLI review not run coderabbit reason with spaces and parens", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.localNotRunKind(f.mb, c1, "rate limit (retry)"))
+			return headArg(f)
+		}, want: some},
 		{name: "Local CLI review attempt started line", setup: func(f *rrFixture) []string {
 			f.record("start", f.forms.attemptStarted)
 			return headArg(f)
@@ -2876,9 +2888,8 @@ func cliAttemptsCases() []rrCase {
 				"see "+f.forms.attemptStarted,
 				"  "+f.seen(f.mb, c1, "coderabbit"),
 				f.seen(f.mb, c1, "codex"),
-				f.localNotRunKind(f.mb, c1, ""),
-				f.localNotRunKind(f.mb, c1, "rate limit"),
-				f.localNotRunKind(f.mb, c1, "a(b"))
+				strings.Replace(f.localNotRun(f.mb, c1), "(coderabbit: other)", "(coderabbit)", 1),
+				strings.TrimSuffix(f.localNotRun(f.mb, c1), ")"))
 			return headArg(f)
 		}, want: none},
 		// Attempt lines on origin/main are outside origin/main..HEAD.

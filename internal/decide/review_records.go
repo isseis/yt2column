@@ -269,9 +269,10 @@
 // Output, on standard output:
 //   SOME   at least one commit of origin/main..HEAD holds an attempt record:
 //          a "Local CLI reviewed: <START12>..<END12> (coderabbit)" line, a
-//          "Local CLI review: not run <START12>..<END12> (coderabbit: <kind>)"
-//          line, or a "Local CLI review: attempt started" line, each matched
-//          as a whole line from the first column without checking the range
+//          "Local CLI review: not run <START12>..<END12> (coderabbit: ...)"
+//          line (whose parenthesized reason starts with "coderabbit: "), or a
+//          "Local CLI review: attempt started" line, each matched as a whole
+//          line from the first column without checking the range
 //   NONE   no commit of origin/main..HEAD holds one (fix-range lines such as
 //          "(fixes after the attempt)", "Cross-check fixes:", and "Merge gate
 //          fixes:" do not count)
@@ -2023,39 +2024,17 @@ func parseSeenLine(line []byte) (start12, end12 string, ok bool) {
 }
 
 // parseLocalNotRunLine parses
-// "Local CLI review: not run <START12>..<END12> (<reason>)", returning the
-// range prefixes and the non-empty bytes inside the parentheses (containing
-// no closing parenthesis).
+// "Local CLI review: not run <START12>..<END12> (<anything>)", returning the
+// range prefixes and the bytes inside the parentheses.
 func parseLocalNotRunLine(line []byte) (start12, end12 string, reason []byte, ok bool) {
 	r := lineReader{line}
 	if !r.lit(localNotRunPrefix) {
 		return "", "", nil, false
 	}
-	if start12, end12, ok = r.rangeIDs(); !ok || !r.str(" (") || len(r.rest) < 2 || r.rest[len(r.rest)-1] != ')' {
+	if start12, end12, ok = r.rangeIDs(); !ok || !r.str(" (") || len(r.rest) == 0 || r.rest[len(r.rest)-1] != ')' {
 		return "", "", nil, false
 	}
-	reason = r.rest[:len(r.rest)-1]
-	if bytes.IndexByte(reason, ')') >= 0 {
-		return "", "", nil, false
-	}
-	return start12, end12, reason, true
-}
-
-// isAttemptNotRunReason reports whether the parenthesized reason of a
-// "Local CLI review: not run" line (already checked by parseLocalNotRunLine
-// to hold no ')') is a CLI attempt failure ("coderabbit: <kind>"), with a
-// non-empty failure kind of printable non-space ASCII without '('.
-func isAttemptNotRunReason(reason []byte) bool {
-	kind, ok := bytes.CutPrefix(reason, localNotRunAttemptPrefix)
-	if !ok || len(kind) == 0 {
-		return false
-	}
-	for _, c := range kind {
-		if c <= asciiPrintableMin || c > asciiPrintableMax || c == '(' {
-			return false
-		}
-	}
-	return true
+	return start12, end12, r.rest[:len(r.rest)-1], true
 }
 
 // isAttemptRecord reports whether line is one of the three local CLI review
@@ -2065,7 +2044,7 @@ func isAttemptRecord(line []byte) bool {
 		return true
 	}
 	if _, _, reason, ok := parseLocalNotRunLine(line); ok {
-		return isAttemptNotRunReason(reason)
+		return bytes.HasPrefix(reason, localNotRunAttemptPrefix)
 	}
 	return bytes.Equal(line, localAttemptStartedLine)
 }
