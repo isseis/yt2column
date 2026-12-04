@@ -288,6 +288,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/isseis/yt2column/internal/modelpattern"
 	"github.com/isseis/yt2column/internal/planmarker"
 )
 
@@ -305,7 +306,7 @@ const (
 	// maxOverlapLenDiff is the largest difference between the lengths of two
 	// trailing-* prefixes for which a suffix of 1 to 48 characters after the
 	// shorter one can still reach past the longer one.
-	maxOverlapLenDiff = maxSuffixLen - 1
+	maxOverlapLenDiff = modelpattern.MaxSuffixLen - 1
 	mergeParentCount  = 2
 )
 
@@ -1204,7 +1205,7 @@ type crossCheckJudgment struct {
 // rrPatterns are the Verification patterns of origin/main's Harness model
 // mapping table the cross-check records are judged with.
 type rrPatterns struct {
-	heavy, light, high []modelPattern
+	heavy, light, high []modelpattern.Pattern
 }
 
 // loadHarnessPatterns reads origin/main:.claude/commands/_context.md (a
@@ -1237,13 +1238,13 @@ func (s *rrState) loadHarnessPatterns(ctx context.Context) (rrPatterns, error) {
 		}
 		switch r.role {
 		case roleCrossCheck:
-			p.heavy = append(p.heavy, newModelPattern(r.pattern))
+			p.heavy = append(p.heavy, modelpattern.New(r.pattern))
 			heavyRaw = append(heavyRaw, r.pattern)
 		case roleCrossCheckLight:
-			p.light = append(p.light, newModelPattern(r.pattern))
+			p.light = append(p.light, modelpattern.New(r.pattern))
 			lightRaw = append(lightRaw, r.pattern)
 		case roleHigh:
-			p.high = append(p.high, newModelPattern(r.pattern))
+			p.high = append(p.high, modelpattern.New(r.pattern))
 		}
 	}
 	switch {
@@ -1265,26 +1266,26 @@ func (s *rrState) loadHarnessPatterns(ctx context.Context) (rrPatterns, error) {
 }
 
 // patternsOverlap reports whether some model ID matches both validated
-// patterns a and b under modelPattern.matches' rules, without regex or glob
-// evaluation. Two literals overlap when they are equal; a literal and a
+// patterns a and b under modelpattern.Pattern.Matches' rules, without regex or
+// glob evaluation. Two literals overlap when they are equal; a literal and a
 // trailing-* pattern when the pattern matches the literal; two trailing-*
 // patterns when one prefix starts with the other and the longer one is at
 // most 47 characters longer, so a suffix of 1 to 48 characters can follow
 // the shorter prefix. Validated patterns hold only [a-z0-9.-] besides the
 // trailing *, so every extra character is a valid suffix character.
 func patternsOverlap(a, b string) bool {
-	pa, pb := newModelPattern(a), newModelPattern(b)
+	pa, pb := modelpattern.New(a), modelpattern.New(b)
 	switch {
-	case pa.isWild && pb.isWild:
-		short, long := pa.prefix, pb.prefix
+	case pa.IsPrefix() && pb.IsPrefix():
+		short, long := pa.Prefix(), pb.Prefix()
 		if len(short) > len(long) {
 			short, long = long, short
 		}
 		return strings.HasPrefix(long, short) && len(long)-len(short) <= maxOverlapLenDiff
-	case pa.isWild:
-		return pa.matches(b)
-	case pb.isWild:
-		return pb.matches(a)
+	case pa.IsPrefix():
+		return pa.Matches(b)
+	case pb.IsPrefix():
+		return pb.Matches(a)
 	default:
 		return a == b
 	}
@@ -1294,10 +1295,10 @@ func patternsOverlap(a, b string) bool {
 // counts at sd: at heavy, a heavy pattern; at light or omitted, a heavy or a
 // light pattern.
 func (p rrPatterns) runRecordAccepted(model string, sd side) bool {
-	if matchesAnyPattern(model, p.heavy) {
+	if modelpattern.MatchesAny(model, p.heavy) {
 		return true
 	}
-	return sd != sideHeavy && matchesAnyPattern(model, p.light)
+	return sd != sideHeavy && modelpattern.MatchesAny(model, p.light)
 }
 
 // judgeCrossCheck judges the branch at head by the rules of the cross-check
@@ -1854,7 +1855,7 @@ func parseMergeCheckRecord(line []byte, pats rrPatterns) (string, bool) {
 			return "", false
 		}
 		model, ok := r.untilSemicolon()
-		if !ok || !r.runTail() || !matchesAnyPattern(string(model), pats.high) {
+		if !ok || !r.runTail() || !modelpattern.MatchesAny(string(model), pats.high) {
 			return "", false
 		}
 		return m, true

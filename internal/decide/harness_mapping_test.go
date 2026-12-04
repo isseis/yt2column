@@ -19,7 +19,7 @@ func TestParseHarnessMapping(t *testing.T) {
 	if err != nil {
 		t.Fatalf("highAgentPatterns() error = %v", err)
 	}
-	if len(pats) != 1 || !pats[0].matches("claude-opus-4-7") || pats[0].matches("claude-sonnet-4-6") {
+	if len(pats) != 1 || !pats[0].Matches("claude-opus-4-7") || pats[0].Matches("claude-sonnet-4-6") {
 		t.Fatalf("highAgentPatterns() = %+v, want pattern matching claude-opus-4-7 only", pats)
 	}
 
@@ -31,7 +31,7 @@ func TestParseHarnessMapping(t *testing.T) {
 			t.Fatalf("parseHarnessMapping(CRLF) error = %v", err)
 		}
 		gotPats, err := parsed.highAgentPatterns()
-		if err != nil || len(gotPats) != 1 || !gotPats[0].matches("claude-opus-4-7") || gotPats[0].matches("claude-sonnet-4-6") {
+		if err != nil || len(gotPats) != 1 || !gotPats[0].Matches("claude-opus-4-7") || gotPats[0].Matches("claude-sonnet-4-6") {
 			t.Fatalf("CRLF highAgentPatterns() = (%+v, %v), want claude-opus-* match", gotPats, err)
 		}
 	})
@@ -70,8 +70,8 @@ func TestModelPatternMatches(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := newModelPattern(tc.pat).matches(tc.id); got != tc.match {
-				t.Errorf("modelPattern(%q).matches(%q) = %v, want %v", tc.pat, tc.id, got, tc.match)
+			if got := newModelPattern(tc.pat).Matches(tc.id); got != tc.match {
+				t.Errorf("newModelPattern(%q).Matches(%q) = %v, want %v", tc.pat, tc.id, got, tc.match)
 			}
 		})
 	}
