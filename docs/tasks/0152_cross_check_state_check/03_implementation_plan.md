@@ -715,13 +715,13 @@ Diff record (AC-34):
 
 - Compared paths: `.claude/commands/_lib/harness-claude.md`, `.claude/commands/_lib/harness-antigravity.md`
 - Merge-base: `7aa3a436fc55c19f83cce9cfd5a31a5e263a6a58`
-- Compared commit: `a53db076e41ce66d96049834ae57bd9ed7b4cfc9`
+- Compared commit: `bf2750214b4ff291155e26e9b5eed05240eef69a`
 
 Path diff:
 
 ````text
 diff --git a/.claude/commands/_lib/harness-antigravity.md b/.claude/commands/_lib/harness-antigravity.md
-index 8b8f08ecb0c90b3c3e9430b93c45b0a58768ed03..78ed889a422db16f7ae8170862ebd3f37e2fe55e 100644
+index 8b8f08ecb0c90b3c3e9430b93c45b0a58768ed03..6c9135dbd95d513086872c54f3adcb140c9a0f02 100644
 --- a/.claude/commands/_lib/harness-antigravity.md
 +++ b/.claude/commands/_lib/harness-antigravity.md
 @@ -98,9 +98,9 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
@@ -737,7 +737,7 @@ index 8b8f08ecb0c90b3c3e9430b93c45b0a58768ed03..78ed889a422db16f7ae8170862ebd3f3
     edits, builds, or tests onto an elevated command with `&&` or `;`.
     **`long-run` exception:** the added `; echo $? > "<dir>/status"` part of a
     `long-run` (section 11) is the only thing that may be joined with `;`,
-@@ -122,6 +122,58 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
+@@ -122,6 +122,59 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
     lets the kind be decided independently of the harness (rule 9 of
     `_lib/harness.md`, "The `long-run` contract").
 
@@ -778,12 +778,6 @@ index 8b8f08ecb0c90b3c3e9430b93c45b0a58768ed03..78ed889a422db16f7ae8170862ebd3f3
 +   status, or the timer.
 +3. When the command finishes first, cancel the timer with
 +   `manage_task(Action: "kill", TaskId: <timer ID>)` and read the result.
-+   Where a background task's standard output and standard error are read
-+   was not checked above: take them only from what the harness returns
-+   for the task. When it gives no output, or does not keep the two apart
-+   where the document reads them apart (the state check reads standard
-+   output alone), the result cannot be read: treat it as the failure the
-+   document names.
 +4. When the timer ends first, read the task's `status` with `manage_task`;
 +   unless it is already `CANCELED`, stop the command with
 +   `manage_task(Action: "kill", TaskId: <ID>)`. Either way the command
@@ -793,10 +787,17 @@ index 8b8f08ecb0c90b3c3e9430b93c45b0a58768ed03..78ed889a422db16f7ae8170862ebd3f3
 +   the sandbox (checked as above with
 +   `bash -c 'sleep 901 & sleep 902; wait'`: no `sleep` was left).
 +
++Whether the harness keeps a command's standard output apart from its
++standard error was not checked above, on either path. Take both only from
++what the harness returns for the command (step 1) or the task (step 3).
++When it gives no output, or does not keep the two apart where the document
++reads them apart (the state check reads standard output alone), the result
++cannot be read: treat it as the failure the document names.
++
  ### Prohibited Commands
 
  Because Antigravity has no repository-enforced mechanical `deny` file, the
-@@ -211,8 +263,8 @@ subagents via `swarm` (`workspace: "inherit"`), using the `Model` from
+@@ -211,8 +264,8 @@ subagents via `swarm` (`workspace: "inherit"`), using the `Model` from
    - **Fail-Closed exception:** follow section 8 step 8 — finish killing owned
      helpers and always run the exit state check before stopping; if an
      unauthorized helper worker was detected or the exit state check reports any
@@ -807,7 +808,7 @@ index 8b8f08ecb0c90b3c3e9430b93c45b0a58768ed03..78ed889a422db16f7ae8170862ebd3f3
 
  ## 8. pinned-worker
 
-@@ -272,10 +324,12 @@ Execute every `pinned-worker` invocation in this exact sequence:
+@@ -272,10 +325,12 @@ Execute every `pinned-worker` invocation in this exact sequence:
     as a single elevated command when running a post-merge check) so `.git/index`
     is untouched after the state check and huge diffs are never truncated in the
     main conversation.
@@ -824,7 +825,7 @@ index 8b8f08ecb0c90b3c3e9430b93c45b0a58768ed03..78ed889a422db16f7ae8170862ebd3f3
  6. **Launch worker and verify JSON `"model"`:** call
     `swarm(action: "add", name: "<unique>", model: "<Model>", workspace: "inherit", brief: ...)`.
     The brief must:
-@@ -370,9 +424,9 @@ Execute every `pinned-worker` invocation in this exact sequence:
+@@ -370,9 +425,9 @@ Execute every `pinned-worker` invocation in this exact sequence:
         running it).
     - Run the exit worktree state check (including when an unauthorized helper
       was detected). If any unauthorized helper was detected, or if any part
