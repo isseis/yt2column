@@ -465,3 +465,36 @@ func checkStaffPane(ctx context.Context, herdr Herdr, records *WorkspaceRecords,
 	}
 	return StaffPaneCheck{kind: StaffPaneExclude, pane: rec.Pane}
 }
+
+// readAgentsForSend reads Herdr's current agent list for wsID under held,
+// re-reads staff-active.json (refusing when active or unreadable), verifies
+// staff-pane.json fresh against Herdr (never reusing a prior check), removes
+// a stale staff-pane.json whose pane is gone from Herdr, refuses when
+// staff-pane.json is unreadable or its foreground process group changed, and
+// filters out the verified staff pane from the returned agent slice.
+func readAgentsForSend(ctx context.Context, herdr Herdr, held *HeldWorkspace, wsID string) ([]Agent, NotSentReason, string) {
+	agents, err := herdr.Agents(ctx)
+	if err != nil {
+		return nil, NotSentUnreadable, "herdr agent list failed: " + err.Error()
+	}
+	wsAgents := slices.DeleteFunc(agents, func(a Agent) bool { return a.Workspace != wsID })
+	activeState, _, activeErr := held.StaffActive()
+	switch activeState {
+	case StaffActivePresent:
+		return nil, NotSentStaffActive, "a staff workflow is active for this workspace"
+	case StaffActiveUnreadable:
+		return nil, NotSentStaffUnreadable, "the staff active record cannot be read: " + activeErr.Error()
+	}
+	paneCheck := checkStaffPane(ctx, herdr, &held.WorkspaceRecords, nil, wsID, wsAgents, func() ([]listedPane, error) {
+		return herdr.panes(ctx)
+	})
+	switch paneCheck.Kind() {
+	case StaffPaneMissing:
+		if err := held.RemoveStaffPane(); err != nil {
+			return nil, NotSentStaffUnreadable, "the stale staff pane record cannot be removed: " + err.Error()
+		}
+	case StaffPaneProcessChanged, StaffPaneUnreadable:
+		return nil, NotSentStaffUnreadable, paneCheck.Detail()
+	}
+	return paneCheck.FilterAgents(wsAgents), NotSentUnknown, ""
+}

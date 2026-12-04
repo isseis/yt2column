@@ -459,11 +459,18 @@ func workspaceStopped(deps Deps, tree Worktree) bool {
 // reads it, so the proposal is the one a send of the item would rebuild.
 func collectFixpr(ctx context.Context, deps Deps, loc located, pr OpenPR, view *prView, routing Routing) *FixprDetail {
 	git, tasks, herdr := NewGitReader(deps.Cmds), NewTasks(deps.Cmds), NewHerdr(deps.Cmds)
-	reading := readFixpr(ctx, deps, git, tasks, loc.chiefTree.String(), loc.ws, pr, view)
+	ws := loc.ws
+	if records, ok, err := deps.Store.existingRecords(ws.Tree); err == nil && ok {
+		paneCheck := checkStaffPane(ctx, herdr, &records, nil, ws.ID, ws.Agents, func() ([]listedPane, error) {
+			return herdr.panes(ctx)
+		})
+		ws.Agents = paneCheck.FilterAgents(ws.Agents)
+	}
+	reading := readFixpr(ctx, deps, git, tasks, loc.chiefTree.String(), ws, pr, view)
 	old, oldErr := readOldValues(ctx, tasks, loc.chiefTree.String())
 	f := readWorkspace(ctx, herdr, git, tasks, loc.ws)
 	f.Routing = routing
 	row := classifyWorkspace(ctx, git, tasks, f, old, oldErr)
-	panes := readFixprPanes(ctx, deps, loc.ws, reading, row, workspaceStopped(deps, loc.ws.Tree))
+	panes := readFixprPanes(ctx, deps, ws, reading, row, workspaceStopped(deps, loc.ws.Tree))
 	return &FixprDetail{Reading: reading, Proposal: reading.propose(panes)}
 }

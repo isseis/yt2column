@@ -1311,3 +1311,55 @@ func TestConflictAutoSendBlockedByStaff(t *testing.T) {
 		}
 	})
 }
+
+// TestConflictAutoSendSkipsVerifiedStaffPaneWhenNoWorkerClaude checks that
+// automatic conflict resolution never types into a verified Claude Code staff
+// pane when no Claude Code worker pane exists, both during initial evaluation
+// and when staff-pane.json appears before conflictSender.recheck.
+func TestConflictAutoSendSkipsVerifiedStaffPaneWhenNoWorkerClaude(t *testing.T) {
+	t.Parallel()
+	t.Run("staff pane recorded before round", func(t *testing.T) {
+		cw := newConflictWorld(t, "claude", "opencode")
+		recs, err := cw.store.Records(Worktree{path: cw.tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p1", 4321))
+		cw.rec.reply("herdr pane list", paneListOutput([]fakePane{
+			{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: cw.tree, Agent: "claude"},
+			{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: cw.tree, Agent: "opencode"},
+		}))
+		cw.rec.reply("herdr pane process-info --pane w1:p1", processInfoOutput("w1:p1", 1000, 4321, 4321))
+		out := cw.tick()
+		assertNoPrompts(t, cw.sendWorld)
+		assertConflictReason(t, out, conflictReasonNoSingleClaudePane)
+	})
+
+	t.Run("staff pane recorded before recheck", func(t *testing.T) {
+		cw := newConflictWorld(t, "claude", "opencode")
+		recs, err := cw.store.Records(Worktree{path: cw.tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cw.rec.reply("herdr pane list", paneListOutput([]fakePane{
+			{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: cw.tree, Agent: "claude"},
+			{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: cw.tree, Agent: "opencode"},
+		}))
+		cw.rec.reply("herdr pane process-info --pane w1:p1", processInfoOutput("w1:p1", 1000, 4321, 4321))
+		calls := 0
+		cw.rec.replyFunc("git show HEAD:"+mergemainDefPath, func() reply {
+			calls++
+			// After buildRows' addConflictOffer and consider's gather read the
+			// definition, write staff-pane.json before recheck runs.
+			if calls == 2 {
+				writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p1", 4321))
+			}
+			return reply{out: []byte(conflictTestDefBody)}
+		})
+		out := cw.tick()
+		assertNoPrompts(t, cw.sendWorld)
+		if len(out.ConflictSends) != 1 || out.ConflictSends[0].Action == nil || out.ConflictSends[0].Action.Outcome != OutcomeNotSent {
+			t.Fatalf("ConflictSends = %+v; want OutcomeNotSent", out.ConflictSends)
+		}
+	})
+}

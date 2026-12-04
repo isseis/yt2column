@@ -488,7 +488,7 @@ func (c *conflictSender) run(ctx context.Context) []ConflictSendResult {
 		if i >= len(c.a.view.found) || i >= len(c.a.view.facts) {
 			continue
 		}
-		ws := c.a.view.found[i]
+		ws := c.a.view.workerWorkspace(i)
 		wsFacts := c.a.view.facts[i]
 		res, attemptedInput := c.consider(ctx, i, ws, wsFacts, *row.PR, running, sentThisRound)
 		results = append(results, res)
@@ -505,8 +505,8 @@ func (c *conflictSender) run(ctx context.Context) []ConflictSendResult {
 // ignored.
 func (c *conflictSender) anyMergemainRunning(ctx context.Context) bool {
 	noSends := func(string) (lastCommand, error) { return lastCommand{}, nil }
-	for _, w := range c.a.view.found {
-		for _, a := range w.Agents {
+	for i := range c.a.view.found {
+		for _, a := range c.a.view.workerWorkspace(i).Agents {
 			if a.Kind != paneinput.AgentClaudeCode {
 				continue
 			}
@@ -734,6 +734,14 @@ func (c *conflictSender) recheck(ctx context.Context, held *HeldWorkspace, loc *
 		res.Action = &act
 		return false
 	}
+	wsAgents, reason, detail := readAgentsForSend(ctx, c.a.herdr, held, now.ws.ID)
+	if reason != NotSentUnknown {
+		res.Reasons = []string{reason.String()}
+		act := notSent(base, reason, detail)
+		res.Action = &act
+		return false
+	}
+	now.ws.Agents = wsAgents
 	loc.ws = now.ws
 	f := readWorkspace(ctx, c.a.herdr, c.a.git, c.a.tasks, loc.ws)
 	// Force a fresh remote comparison under the exclusion.

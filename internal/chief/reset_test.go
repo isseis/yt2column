@@ -607,3 +607,100 @@ func TestResetCheckDoesNotWaitForALine(t *testing.T) {
 		t.Errorf("readCompleteTranscript error = %v, want errPartialLine", err)
 	}
 }
+
+// TestResetSkipsAndChecksStaffPane checks that reset-after-/runpr ignores a
+// verified Claude Code staff pane when finding the maker pane to reset, and
+// blocks the send when the recorded staff pane's process group changed or
+// staff-pane.json is unreadable.
+func TestResetSkipsAndChecksStaffPane(t *testing.T) {
+	t.Parallel()
+	setup := func(t *testing.T) (*sendWorld, string, Deps) {
+		sw := newSendWorld(t)
+		tree := sw.addTask(fakeWorkspace{
+			ID: "w1", Label: "ws", Branch: taskBranch, PRs: openPRJSON,
+			Docs: &fakeDocs{Dir: taskDir, Req: reqApproved},
+		}, "claude", "opencode", "claude")
+		sw.firstPane().ran = "/mkarch 0001"
+		sw.git(tree, "rev-parse HEAD", prHead+"\n")
+		sw.rec.replyIn(tree, "gh pr view 42 --json "+prViewFields, viewOf(t, "pr-view-867-open.json", nil))
+		sw.rec.replyIn(tree, "gh pr checks 42 --json "+prChecksFields, readTestdata(t, "gh/pr-checks-200-fail.json"))
+		deps := sw.finish()
+		sw.appendTranscript(sw.firstPane(), prURLRecordLine(42, "https://github.com/owner/repo/pull/42"), answerLine("m1", "PR #42 created"))
+		keepOldDetail(t, deps, tree, sw.firstPane().Seq)
+		return sw, tree, deps
+	}
+
+	t.Run("skips verified staff pane and resets worker maker pane", func(t *testing.T) {
+		sw, tree, deps := setup(t)
+		recs, err := sw.store.Records(Worktree{path: tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p3", 4321))
+		sw.rec.reply("herdr pane list", paneListOutput([]fakePane{
+			{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: tree, Agent: "claude"},
+			{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: tree, Agent: "opencode"},
+			{Pane: "w1:p3", Tab: "w1:t3", Workspace: "w1", Dir: tree, Agent: "claude"},
+		}))
+		sw.rec.reply("herdr pane process-info --pane w1:p3", processInfoOutput("w1:p3", 1000, 4321, 4321))
+		req, err := ParseSendRequest(tree, "runpr", "", "42", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := Send(context.Background(), deps, sw.owner(), req)
+		if err != nil || len(out.Actions) != 2 || out.Actions[0].Outcome != OutcomeSent || out.Actions[1].Outcome != OutcomeSent || out.Actions[1].Pane != "w1:p1" {
+			t.Fatalf("Send = %+v, %v; want /runpr sent and w1:p1 reset", out, err)
+		}
+		for _, p := range sw.rec.prompts() {
+			if strings.HasPrefix(p, "w1:p3 ") {
+				t.Errorf("typed into staff pane: %v", sw.rec.prompts())
+			}
+		}
+	})
+
+	t.Run("process group changed blocks send and reset", func(t *testing.T) {
+		sw, tree, deps := setup(t)
+		recs, err := sw.store.Records(Worktree{path: tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p3", 4321))
+		sw.rec.reply("herdr pane list", paneListOutput([]fakePane{
+			{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: tree, Agent: "claude"},
+			{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: tree, Agent: "opencode"},
+			{Pane: "w1:p3", Tab: "w1:t3", Workspace: "w1", Dir: tree, Agent: "claude"},
+		}))
+		sw.rec.reply("herdr pane process-info --pane w1:p3", processInfoOutput("w1:p3", 1000, 9999, 9999))
+		req, err := ParseSendRequest(tree, "runpr", "", "42", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := Send(context.Background(), deps, sw.owner(), req)
+		if err != nil || len(out.Actions) != 1 || out.Actions[0].Outcome != OutcomeNotSent || out.Actions[0].Reason != NotSentStaffUnreadable {
+			t.Fatalf("Send = %+v, %v; want not_sent/staff_unreadable", out, err)
+		}
+		if got := sw.rec.prompts(); len(got) != 0 {
+			t.Errorf("typed %v, want nothing", got)
+		}
+	})
+
+	t.Run("unreadable staff-pane record blocks send and reset", func(t *testing.T) {
+		sw, tree, deps := setup(t)
+		recs, err := sw.store.Records(Worktree{path: tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeStaffFile(t, recs, staffPaneFile, []byte("{bad"))
+		req, err := ParseSendRequest(tree, "runpr", "", "42", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := Send(context.Background(), deps, sw.owner(), req)
+		if err != nil || len(out.Actions) != 1 || out.Actions[0].Outcome != OutcomeNotSent || out.Actions[0].Reason != NotSentStaffUnreadable {
+			t.Fatalf("Send = %+v, %v; want not_sent/staff_unreadable", out, err)
+		}
+		if got := sw.rec.prompts(); len(got) != 0 {
+			t.Errorf("typed %v, want nothing", got)
+		}
+	})
+}

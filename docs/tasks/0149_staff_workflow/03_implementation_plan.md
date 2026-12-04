@@ -199,9 +199,9 @@
 #### ステップ 2-5：staff の pane を候補と作業中のコマンドの読み取りから外す
 
 -   **変えるファイル:** `internal/chief/send.go`（`targetPane`）・`running.go`・`conflict.go`（`anyMergemainRunning`・`recheck`）・`request.go`（`settleHeld`・手動の `/mergemain`）・`fixpr_send.go`・`reset.go`（リセットの対象）・`paneinput/paneinput.go` と、それぞれのテスト
--   [ ] ステップ 2-2 の判定で「外す」になった pane を、送り先とリセットの候補にも、作業中のコマンドを読む pane にも数えない（AC-36a）。プロセスが違うとき、staff の pane の記録を読めないときは、その workspace に送らず、行を要確認にする（設計書 3.6.2）。記録とプロセスの確かめは、送る口ではステップ 2-4 の排他の中の読み直しの後に読む（設計書 3.5）。
--   [ ] 外す pane は、`targetPane` などが最後に使うエージェントの一覧に当てる。`settleHeld` の後にエージェントの一覧を読み直す送る口が 3 つあり（`request.go:384-390` の手動の `/mergemain`、`fixpr_send.go:65-70` の `/fixpr`、`conflict.go:730-737` のコンフリクトの自動送信の `recheck` が `loc.ws` を置き換える）、`settleHeld` で外しただけでは読み直しが staff の pane を候補に戻すためである。エージェントの一覧を読んで staff の pane の確かめを当てる 1 つの関数を作り、`settleHeld` とこの 3 か所はそれを呼ぶ。確かめの結果（外す・プロセスが違う・読めない）は読み直すたびに作り直し、前の結果を使い回さない。
--   [ ] `/runpr` の引数（PR の番号か `<PR> --staff`）を読んで PR と種類の型を返す読み取りを `paneinput` に足し、`validRunningArg` がそれを呼んで、作業中のコマンドとして `/runpr` を示すようにする（設計書 3.7.1）。文字列を読む処理を `running.go` に置かず、PR-5 の `NewStaffRunpr` と同じパッケージに置くためである。
+-   [x] ステップ 2-2 の判定で「外す」になった pane を、送り先とリセットの候補にも、作業中のコマンドを読む pane にも数えない（AC-36a）。プロセスが違うとき、staff の pane の記録を読めないときは、その workspace に送らず、行を要確認にする（設計書 3.6.2）。記録とプロセスの確かめは、送る口ではステップ 2-4 の排他の中の読み直しの後に読む（設計書 3.5）。
+-   [x] 外す pane は、`targetPane` などが最後に使うエージェントの一覧に当てる。`settleHeld` の後にエージェントの一覧を読み直す送る口が 3 つあり（`request.go:384-390` の手動の `/mergemain`、`fixpr_send.go:65-70` の `/fixpr`、`conflict.go:730-737` のコンフリクトの自動送信の `recheck` が `loc.ws` を置き換える）、`settleHeld` で外しただけでは読み直しが staff の pane を候補に戻すためである。エージェントの一覧を読んで staff の pane の確かめを当てる 1 つの関数を作り、`settleHeld` とこの 3 か所はそれを呼ぶ。確かめの結果（外す・プロセスが違う・読めない）は読み直すたびに作り直し、前の結果を使い回さない。
+-   [x] `/runpr` の引数（PR の番号か `<PR> --staff`）を読んで PR と種類の型を返す読み取りを `paneinput` に足し、`validRunningArg` がそれを呼んで、作業中のコマンドとして `/runpr` を示すようにする（設計書 3.7.1）。文字列を読む処理を `running.go` に置かず、PR-5 の `NewStaffRunpr` と同じパッケージに置くためである。
 -   **完了の条件:** `send_test.go`・`reset_test.go`・`running_test.go`・`autosend_test.go` に、記録がある場合（外す、プロセスが違う）と記録を読めない場合を足す。上の 3 つの送る口（手動の `/mergemain`、`/fixpr`、コンフリクトの自動送信）には、確かめた Claude Code の staff の pane があり、Claude Code のワーカーの pane がない workspace で、staff の pane に何も打たない場合を `conflict_manual_test.go`・`fixpr_test.go`・`conflict_test.go` に足す。今の場合は変えずに通る。
 
 #### ステップ 2-6：プロトコル番号と文書

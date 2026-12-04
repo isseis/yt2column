@@ -705,3 +705,59 @@ func TestOpenCodeConditionSide(t *testing.T) {
 		})
 	}
 }
+
+// TestRunningCommandRunprStaffArg checks that /runpr <PR> --staff is accepted
+// as CommandRunpr with its canonical argument, while unknown flags are dropped.
+func TestRunningCommandRunprStaffArg(t *testing.T) {
+	t.Parallel()
+	cmd, dropped, err := newRunningCommand(paneinput.CommandRunpr, "926 --staff")
+	if err != nil || dropped || cmd.Kind() != paneinput.CommandRunpr || cmd.Text() != "/runpr 926 --staff" {
+		t.Fatalf("newRunningCommand(/runpr 926 --staff) = %q (kind %v), dropped=%t, err=%v", cmd.Text(), cmd.Kind(), dropped, err)
+	}
+	bad, dropped, err := newRunningCommand(paneinput.CommandRunpr, "926 --other")
+	if err != nil || !dropped || bad.Text() != "/runpr" {
+		t.Fatalf("newRunningCommand(/runpr 926 --other) = %q, dropped=%t, err=%v; want dropped /runpr", bad.Text(), dropped, err)
+	}
+
+	rw := newRunWorld(t)
+	a := rw.claude("w1:p1", commandLine("/runpr 926 --staff"))
+	shown, why := runningOf(context.Background(), rw.deps, []Agent{a}, rw.held.lastSentCommand)
+	if why != RunningUnknownNone || shown == nil || shown.Command.Kind() != paneinput.CommandRunpr || shown.Command.Text() != "/runpr 926 --staff" {
+		t.Fatalf("runningOf = %+v, %v; want /runpr 926 --staff", shown, why)
+	}
+}
+
+// TestRunningOfWorkersExcludesStaffPane checks that runningOfWorkers skips a
+// verified staff pane, shows the worker command when both work, and reports
+// RunningUnknownStaffOnly when only the verified staff pane is working.
+func TestRunningOfWorkersExcludesStaffPane(t *testing.T) {
+	t.Parallel()
+	rw := newRunWorld(t)
+	worker := rw.claude("w1:p1", commandLine("/runpr 926 --staff"))
+	staff := rw.claude("w1:p9", commandLine("/staff 926"))
+	recs := newTestWorkspaceRecords(t)
+	writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p9", 4321))
+	rec := newRecorder(t)
+	rec.reply("herdr pane process-info --pane w1:p9", processInfoOutput("w1:p9", 1000, 4321, 4321))
+	panes := []listedPane{{ID: testPane("w1:p9"), Workspace: "w1", HasAgent: true, Kind: paneinput.AgentClaudeCode}}
+	check := checkStaffPane(context.Background(), NewHerdr(rec.commands(nil)), &recs, nil, "w1", []Agent{worker, staff}, func() ([]listedPane, error) {
+		return panes, nil
+	})
+	if check.Kind() != StaffPaneExclude {
+		t.Fatalf("check = %+v, want StaffPaneExclude", check)
+	}
+
+	// Both working: staff pane excluded, worker's /runpr 926 --staff shown.
+	shown, why := runningOfWorkers(context.Background(), rw.deps, []Agent{worker, staff}, check, rw.held.lastSentCommand)
+	if why != RunningUnknownNone || shown == nil || shown.Command.Text() != "/runpr 926 --staff" {
+		t.Fatalf("both working: got %+v, %v; want /runpr 926 --staff", shown, why)
+	}
+
+	// Only staff pane working: reports RunningUnknownStaffOnly, not PanesDisagree.
+	idleWorker := worker
+	idleWorker.Status = AgentIdle
+	shown, why = runningOfWorkers(context.Background(), rw.deps, []Agent{idleWorker, staff}, check, rw.held.lastSentCommand)
+	if why != RunningUnknownStaffOnly || shown != nil {
+		t.Fatalf("only staff working: got %+v, %v; want nil, RunningUnknownStaffOnly", shown, why)
+	}
+}

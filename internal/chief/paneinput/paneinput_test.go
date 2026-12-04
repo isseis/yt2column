@@ -435,3 +435,24 @@ func TestRouteKeysAreTheTwelveRows(t *testing.T) {
 		t.Errorf("RouteKeys() = %v, want %v", got, want)
 	}
 }
+
+// TestParseRunprArg checks valid normal and staff /runpr arguments and rejects
+// malformed flags, extra tokens, and invalid PR numbers.
+func TestParseRunprArg(t *testing.T) {
+	if got := (paneinput.RunprArg{}).String(); got != "" {
+		t.Errorf("zero RunprArg.String() = %q, want empty", got)
+	}
+	normal, err := paneinput.ParseRunprArg("42")
+	if err != nil || normal.PR().String() != "42" || normal.Mode() != paneinput.RunprModeNormal || normal.String() != "42" {
+		t.Fatalf("ParseRunprArg(42) = %+v, %v", normal, err)
+	}
+	staff, err := paneinput.ParseRunprArg("42 --staff")
+	if err != nil || staff.PR().String() != "42" || staff.Mode() != paneinput.RunprModeStaff || staff.String() != "42 --staff" {
+		t.Fatalf("ParseRunprArg(42 --staff) = %+v, %v", staff, err)
+	}
+	for _, bad := range []string{"", "--staff", "0", "0 --staff", "42 --other", "42 --staff extra", "42  --staff", "main --staff", "42\n--staff"} {
+		if _, err := paneinput.ParseRunprArg(bad); !errors.Is(err, paneinput.ErrInvalid) {
+			t.Errorf("ParseRunprArg(%q) = %v, want ErrInvalid", bad, err)
+		}
+	}
+}

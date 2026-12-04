@@ -2,7 +2,6 @@ package chief
 
 import (
 	"context"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -63,11 +62,11 @@ func (m fixprSend) send(ctx context.Context) ActionResult {
 	// The agents and the git state are read after the fetch, which can take
 	// long, so a pane that started working meanwhile is seen.
 	ws := m.loc.ws
-	agents, err := m.herdr.Agents(ctx)
-	if err != nil {
-		return notSent(m.base, NotSentUnreadable, "herdr agent list failed: "+err.Error())
+	wsAgents, reason, detail := readAgentsForSend(ctx, m.herdr, m.held, ws.ID)
+	if reason != NotSentUnknown {
+		return notSent(m.base, reason, detail)
 	}
-	ws.Agents = slices.DeleteFunc(agents, func(a Agent) bool { return a.Workspace != ws.ID })
+	ws.Agents = wsAgents
 	fresh := readWorkspace(ctx, m.herdr, m.git, m.tasks, ws)
 	fresh.Routing = m.facts.Routing
 	freshRow := classifyWorkspace(ctx, m.git, m.tasks, fresh, m.old, m.oldErr)

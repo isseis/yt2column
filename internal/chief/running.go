@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
 
 	"github.com/isseis/yt2column/internal/chief/paneinput"
 	"github.com/isseis/yt2column/internal/fixprguard"
@@ -56,7 +57,13 @@ func validRunningArg(kind paneinput.CommandKind, arg string) (string, bool) {
 	case paneinput.CommandMkarch, paneinput.CommandMkplan, paneinput.CommandRunplan:
 		id, err := paneinput.ParseTaskID(arg)
 		return id.String(), err == nil
-	case paneinput.CommandRunpr, paneinput.CommandMergemain, paneinput.CommandFixpr:
+	case paneinput.CommandRunpr:
+		parsed, err := paneinput.ParseRunprArg(arg)
+		if err != nil {
+			return "", false
+		}
+		return parsed.String(), true
+	case paneinput.CommandMergemain, paneinput.CommandFixpr:
 		pr, err := fixprguard.ParsePRNumber(arg)
 		return pr.String(), err == nil
 	default:
@@ -265,6 +272,19 @@ func runningOfPane(ctx context.Context, deps Deps, a Agent, sends func(pane stri
 	default:
 		return undecidedPane(RunningUnknownUnreadable, LaterInputUnreadable)
 	}
+}
+
+// runningOfWorkers decides the running command of a running row after
+// excluding any verified staff pane. When the only working pane in agents is
+// the verified staff pane, it returns RunningUnknownStaffOnly instead of
+// RunningUnknownPanesDisagree.
+func runningOfWorkers(ctx context.Context, deps Deps, agents []Agent, staffPane StaffPaneCheck, sends func(pane string) (lastCommand, error)) (*RunningShown, RunningUnknown) {
+	filtered := staffPane.FilterAgents(agents)
+	hasWorkingWorker := slices.ContainsFunc(filtered, func(a Agent) bool { return a.Status == AgentWorking })
+	if !hasWorkingWorker && slices.ContainsFunc(agents, func(a Agent) bool { return a.Status == AgentWorking && staffPane.Excludes(a.Pane) }) {
+		return nil, RunningUnknownStaffOnly
+	}
+	return runningOf(ctx, deps, filtered, sends)
 }
 
 // runningOf decides the running command of a running row from its working

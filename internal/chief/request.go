@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -382,11 +381,11 @@ func (m mergemainSend) send(ctx context.Context) ActionResult {
 	// The agents and the git state are read after the fetch, which can take
 	// long, so a pane that started working meanwhile is seen.
 	ws := m.loc.ws
-	agents, err := m.herdr.Agents(ctx)
-	if err != nil {
-		return notSent(base, NotSentUnreadable, "herdr agent list failed: "+err.Error())
+	wsAgents, reason, detail := readAgentsForSend(ctx, m.herdr, m.held, ws.ID)
+	if reason != NotSentUnknown {
+		return notSent(base, reason, detail)
 	}
-	ws.Agents = slices.DeleteFunc(agents, func(a Agent) bool { return a.Workspace != ws.ID })
+	ws.Agents = wsAgents
 	fresh := readWorkspace(ctx, m.herdr, m.git, m.tasks, ws)
 	cs := &conflictSender{a: &autoSender{deps: m.deps, view: view, herdr: m.herdr, git: m.git, tasks: m.tasks}}
 	// The branch is the one the row (and so the chosen item) was read on: a
@@ -462,30 +461,11 @@ func settleHeld(ctx context.Context, deps Deps, loc *located, held *HeldWorkspac
 	case stop != nil:
 		return refused(NotSentStopped, "the workspace is stopped until release: "+stop.Reason)
 	}
-	herdr := NewHerdr(deps.Cmds)
-	agents, err := herdr.Agents(ctx)
-	if err != nil {
-		return refused(NotSentUnreadable, "herdr agent list failed: "+err.Error())
+	wsAgents, reason, detail := readAgentsForSend(ctx, NewHerdr(deps.Cmds), held, loc.ws.ID)
+	if reason != NotSentUnknown {
+		return refused(reason, detail)
 	}
-	loc.ws.Agents = slices.DeleteFunc(agents, func(a Agent) bool { return a.Workspace != loc.ws.ID })
-	activeState, _, activeErr := held.StaffActive()
-	switch activeState {
-	case StaffActivePresent:
-		return refused(NotSentStaffActive, "a staff workflow is active for this workspace")
-	case StaffActiveUnreadable:
-		return refused(NotSentStaffUnreadable, "the staff active record cannot be read: "+activeErr.Error())
-	}
-	paneCheck := checkStaffPane(ctx, herdr, &held.WorkspaceRecords, nil, loc.ws.ID, loc.ws.Agents, func() ([]listedPane, error) {
-		return herdr.panes(ctx)
-	})
-	switch paneCheck.Kind() {
-	case StaffPaneMissing:
-		if err := held.RemoveStaffPane(); err != nil {
-			return refused(NotSentStaffUnreadable, "the stale staff pane record cannot be removed: "+err.Error())
-		}
-	case StaffPaneProcessChanged, StaffPaneUnreadable:
-		return refused(NotSentStaffUnreadable, paneCheck.Detail())
-	}
+	loc.ws.Agents = wsAgents
 	return nil
 }
 

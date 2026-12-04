@@ -893,3 +893,37 @@ func TestFixprPlanValueInOutputAndBasis(t *testing.T) {
 		t.Errorf("another task basis = %+v", b)
 	}
 }
+
+// TestSendFixprSkipsVerifiedStaffPaneWhenNoWorkerClaude checks that /fixpr
+// never types into a verified Claude Code staff pane when no Claude Code
+// worker pane exists, including when staff-pane.json appears before
+// fixprSend.send's post-fetch agent re-read.
+func TestSendFixprSkipsVerifiedStaffPaneWhenNoWorkerClaude(t *testing.T) {
+	t.Parallel()
+	sw, tree, _ := fixprWorld(t, false)
+	deps := sw.finish()
+	d := detailOf(t, deps, tree)
+	item := ItemID(DetailOutcome{Detail: &d}.Output().Fixpr.Proposal.ID)
+	recs, err := sw.store.Records(Worktree{path: tree})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sw.rec.reply("herdr pane list", paneListOutput([]fakePane{
+		{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: tree, Agent: "claude"},
+		{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: tree, Agent: "opencode"},
+	}))
+	sw.rec.reply("herdr pane process-info --pane w1:p1", processInfoOutput("w1:p1", 1000, 4321, 4321))
+	// Write staff-pane.json during the fetch inside readFixpr (after settleHeld,
+	// before fixprSend.send re-reads agents).
+	sw.rec.replyFunc("git fetch origin main", func() reply {
+		writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p1", 4321))
+		return reply{}
+	})
+	out := sendFixpr(t, deps, tree, item)
+	if len(out.Actions) != 1 || out.Actions[0].Outcome != OutcomeNotSent {
+		t.Fatalf("sendFixpr = %+v; want OutcomeNotSent", out.Actions)
+	}
+	if prompts := sw.rec.prompts(); len(prompts) != 0 {
+		t.Errorf("typed into staff pane: %v", prompts)
+	}
+}

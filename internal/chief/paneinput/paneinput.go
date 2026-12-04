@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/isseis/yt2column/internal/fixprguard"
 )
@@ -506,6 +507,65 @@ func (r Route) EffortText() (string, error) {
 	default:
 		return "", fmt.Errorf("%w: route agent %d", ErrInvalid, int(r.agent))
 	}
+}
+
+// RunprMode is whether a /runpr invocation runs in normal mode or staff mode
+// (--staff). The zero value is RunprModeUnknown.
+type RunprMode int
+
+const (
+	// RunprModeUnknown is no /runpr mode.
+	RunprModeUnknown RunprMode = iota
+	// RunprModeNormal is /runpr <PR>.
+	RunprModeNormal
+	// RunprModeStaff is /runpr <PR> --staff.
+	RunprModeStaff
+)
+
+// RunprArg is a validated /runpr argument: the PR number and its mode. Only
+// ParseRunprArg builds one.
+type RunprArg struct {
+	pr   fixprguard.PRNumber
+	mode RunprMode
+}
+
+// PR returns the validated PR number.
+func (a RunprArg) PR() fixprguard.PRNumber { return a.pr }
+
+// Mode returns the /runpr mode (RunprModeNormal or RunprModeStaff).
+func (a RunprArg) Mode() RunprMode { return a.mode }
+
+// String formats a validated RunprArg in its canonical form ("<PR>" or
+// "<PR> --staff"), or "" for the zero value.
+func (a RunprArg) String() string {
+	if a.pr == (fixprguard.PRNumber{}) {
+		return ""
+	}
+	switch a.mode {
+	case RunprModeNormal:
+		return a.pr.String()
+	case RunprModeStaff:
+		return a.pr.String() + " --staff"
+	default:
+		return ""
+	}
+}
+
+// ParseRunprArg parses a /runpr argument: "<PR>" (RunprModeNormal) or
+// "<PR> --staff" (RunprModeStaff). Any other form is ErrInvalid.
+func ParseRunprArg(arg string) (RunprArg, error) {
+	head, rest, hasSpace := strings.Cut(arg, " ")
+	pr, err := fixprguard.ParsePRNumber(head)
+	if err != nil {
+		return RunprArg{}, fmt.Errorf("%w: /runpr argument %q: %w", ErrInvalid, arg, err)
+	}
+	if !hasSpace {
+		return RunprArg{pr: pr, mode: RunprModeNormal}, nil
+	}
+	if rest == "--staff" {
+		return RunprArg{pr: pr, mode: RunprModeStaff}, nil
+	}
+	return RunprArg{}, fmt.Errorf("%w: /runpr argument %q", ErrInvalid, arg)
 }
 
 // Command is a validated task command; only its constructors make one. The
