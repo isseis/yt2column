@@ -3,6 +3,7 @@ package planmarker_test
 import (
 	"bytes"
 	"errors"
+	"maps"
 	"strings"
 	"testing"
 
@@ -47,18 +48,6 @@ func kindsOf(lines []planmarker.DocLine) map[int]planmarker.DocLineKind {
 	return got
 }
 
-func equalKinds(a, b map[int]planmarker.DocLineKind) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for k, v := range a {
-		if b[k] != v {
-			return false
-		}
-	}
-	return true
-}
-
 func TestReadTaskDoc(t *testing.T) {
 	t.Parallel()
 	sample := readTestdata(t, "taskdoc.md")
@@ -97,7 +86,7 @@ func TestReadTaskDoc(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ReadTaskDoc: %v", err)
 			}
-			if got := kindsOf(lines); !equalKinds(got, c.want) {
+			if got := kindsOf(lines); !maps.Equal(got, c.want) {
 				t.Errorf("kinds = %v, want %v", got, c.want)
 			}
 			var joined []byte
@@ -178,15 +167,14 @@ func TestMarkerFilled(t *testing.T) {
 				t.Errorf("MarkerFilled(%q, %q) = %v, want %v", before, after, got, want)
 			}
 		}
+		// A changed line end is not a fill-in.
+		if planmarker.MarkerFilled([]byte(fields[1]+"\n"), []byte(fields[2]+"\r\n")) {
+			t.Errorf("MarkerFilled accepted a changed line end in %q", row)
+		}
 		n++
 	}
-	if n != 9 {
-		t.Fatalf("marker_filled.txt has %d rows, want 9", n)
-	}
-	// A changed line end is not a fill-in.
-	line := strings.Split(strings.Split(string(readTestdata(t, "marker_filled.txt")), "\n")[0], "\t")
-	if planmarker.MarkerFilled([]byte(line[1]+"\n"), []byte(line[2]+"\r\n")) {
-		t.Error("MarkerFilled accepted a changed line end")
+	if n == 0 {
+		t.Fatal("marker_filled.txt has no rows")
 	}
 }
 

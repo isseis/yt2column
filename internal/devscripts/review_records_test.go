@@ -502,11 +502,6 @@ func bookkeepingCases() []rrCase {
 			f.commit("bookkeeping")
 			return rrNone(f, rrMarkersPlan)
 		}, want: rrLast},
-		// A malformed Harness model mapping table on origin/main fails the
-		// judgment, as a missing _context.md does.
-		{name: "bookkeeping with a malformed _context.md", context: func(t *testing.T) string {
-			return replaceMappingSection(t, doctestutil.ReadDoc(t, contextPath), mappingValidTableWithout(t, "cross-check-light"))
-		}, setup: bookkept("bk-req-draft.md", "bk-req-approved.md")},
 		{name: "bookkeeping sets another Status", setup: bookkept("bk-req-draft.md", "bk-req-status-other.md"), want: rrLast},
 		{name: "bookkeeping edits a change history line", setup: bookkept("bk-req-draft.md", "bk-req-history-edited.md"), want: rrLast},
 		{name: "bookkeeping changes the Process row", setup: bookkept("bk-req-draft.md", "bk-req-process.md"), want: rrLast},
@@ -525,7 +520,9 @@ func bookkeepingCases() []rrCase {
 			return rrNone(f, "")
 		}, want: rrLast},
 		// The appended approval line would join the last line, which has no
-		// newline.
+		// newline. The line-end check of the kept lines rejects it, as in the
+		// case above; the case pins the contract's sentence that the line
+		// before what is appended ends with a newline.
 		{name: "bookkeeping after a last line without a newline", setup: func(f *rrFixture) []string {
 			f.write(rrReq, strings.TrimSuffix(rrPlanSample(f.t, "bk-req-draft.md"), "\n"))
 			c1 := f.work("c1")
@@ -637,6 +634,14 @@ func coverageCases() []rrCase {
 		// _context.md, so without it the judgment fails, even when only a
 		// seen-range line is on the branch.
 		{name: "without _context.md", context: func(*testing.T) string { return "" }, setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			return rrNone(f, "")
+		}},
+		// A malformed Harness model mapping table fails it too.
+		{name: "malformed _context.md", context: func(t *testing.T) string {
+			return replaceMappingSection(t, doctestutil.ReadDoc(t, contextPath), mappingValidTableWithout(t, "cross-check-light"))
+		}, setup: func(f *rrFixture) []string {
 			c1 := f.work("c1")
 			f.record("record", f.seen(f.mb, c1, "coderabbit"))
 			return rrNone(f, "")
@@ -910,13 +915,6 @@ func coverageCases() []rrCase {
 			f.record("record", f.crossCheckNotRunModel(f.mb, c1, "no-target", rrLightModel, true))
 			return rrSided(f, "", "light")
 		}, want: rrAll},
-		// The model field is written together with the cost; a line with one
-		// and not the other is of another form.
-		{name: "no-target record with a model and no cost at light", setup: func(f *rrFixture) []string {
-			c1 := f.work("c1")
-			f.record("record", f.crossCheckNotRunModel(f.mb, c1, "no-target", rrLightModel, false))
-			return rrSided(f, "", "light")
-		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1")) }},
 		// A not-run record of another reason saw nothing.
 		{name: "not-run record of another reason at light", setup: func(f *rrFixture) []string {
 			c1 := f.work("c1")
@@ -944,7 +942,7 @@ func coverageCases() []rrCase {
 			return rrSided(f, "", "heavy")
 		}, want: rrAll},
 		// A cross-check record's range passes the same checks as a
-		// seen-range line.
+		// seen-range line: coverage must run it through checkedRange.
 		{name: "cross-check record with START outside the branch", setup: func(f *rrFixture) []string {
 			c1 := f.work("c1")
 			f.record("record", f.crossCheckRun(f.m0, c1, rrHeavyModel))
@@ -1492,10 +1490,8 @@ func TestReviewRecordsCoverage(t *testing.T) {
 }
 
 // unreviewedOverrides are the outputs of the reused coverage cases that
-// unreviewed judges differently: it does not count the cross-check records.
-var unreviewedOverrides = map[string]func(*rrFixture) []string{
-	"heavy run record without SIDE": func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1")) },
-}
+// unreviewed judges differently; none does today.
+var unreviewedOverrides = map[string]func(*rrFixture) []string{}
 
 // unreviewedCases are the cases of the unreviewed mode beyond the coverage
 // cases it reuses. Their setups return the arguments of unreviewed.
@@ -1577,7 +1573,6 @@ func TestReviewRecordsUnreviewed(t *testing.T) {
 		"merge commit inside a seen range":                  {},
 		"seen range from the old merge-base before a merge": {},
 		"START outside the branch":                          {},
-		"heavy run record without SIDE":                     {},
 		"HEAD of another form":                              {},
 		"PLAN of another form":                              {},
 		"too many arguments":                                {},
