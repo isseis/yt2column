@@ -284,7 +284,7 @@
 
 PR-3 が `main` に入った後に、シェル版のテストを消し、手順の文書を状態チェックのサブコマンドの呼び出しに書き換える（設計書 3.5・3.7、8 章 2）。シェル版のテストはブロックを文書から抜き出して走らせるので、ブロックを消す前に消す。
 
-- [ ] **ステップ 4-1: Antigravity で確かめた結果を記録する**
+- [x] **ステップ 4-1: Antigravity で確かめた結果を記録する**
   - このステップの前に、人が Antigravity のセッションで、`run_command` にコマンドの時間の上限（10 分）をかける方法と、上限を過ぎたコマンドを止める方法を確かめる（1.4 の決定 4）。
   - `/runplan` は、始めにその結果を人に尋ね、確かめた日・Antigravity の版・方法を 7.3 の欄に記録して commit する。結果がないとき、または方法がないと分かったときは、`harness-antigravity.md` を書かずに止まり、人と決め直す（決定の変更として扱う）。
 - [ ] **ステップ 4-2: シェル版のテストを消す**
@@ -467,7 +467,11 @@ Diff record (AC-34):
 
 ### 7.3 Antigravity で確かめた結果（PR-4 で記入）
 
-（ステップ 4-1 で、`/runplan` が人から聞いた結果を書く。確かめた日、Antigravity の版、時間の上限のかけ方、上限を過ぎたコマンドの止め方。）
+2026-12-05 に、人が Antigravity CLI 1.5.24 のセッションで確かめた。
+
+-   **時間の上限のかけ方:** `run_command` には、コマンドを止める時間の上限の引数がない。引数は `CommandLine`・`WaitMsBeforeAsync`（500〜10000 ミリ秒。過ぎるとバックグラウンドのタスクにするだけ）・`toolSummary`・`BypassSandbox`・`IsDaemon`・`NotificationTimeoutSeconds`（まだ走っているという通知を出すだけ）で、どれもコマンドを止めない。そのため、上限は `WaitMsBeforeAsync: 500` でバックグラウンドのタスクにし、そのタスクの ID を書いた `schedule(DurationSeconds: <上限の秒数>, TimerCondition: "never")` のタイマーで作る。
+-   **上限を過ぎたコマンドの止め方:** タイマーが切れたときに、`manage_task` の `status` を読み（`RUNNING`）、`manage_task(Action: "kill")` で止める。止めた後の `status` は `CANCELED` だった。
+-   **確かめたコマンドと結果:** `bash -c 'sleep 901 & sleep 902; wait'` を、60 秒のタイマーで止めた。`BypassSandbox` が `false` と `true` のどちらでも、`run_command` はバックグラウンドのタスクの ID を返し、kill の後の `pgrep -fl 'sleep 90[12]'` は何も出さずに 1 で終わった（子プロセスを含めて残らなかった）。サンドボックスの中の `pgrep` はプロセスの一覧を読めずに 3 で終わったので、`BypassSandbox: true` で走らせた。
 
 ### 7.4 時間の測定の記録（PR-3 で記入）
 
