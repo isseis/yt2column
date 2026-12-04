@@ -4,12 +4,12 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-11-30 |
-| Review date | - |
-| Reviewer | - |
-| Comments | 決定の変更で draft に戻した：目標の値を 70% から 75% に変えた |
+| Review date | 2026-12-04 |
+| Reviewer | isseis |
+| Comments | - |
 
 ## 1. 概要 (Overview)
 
@@ -390,3 +390,4 @@ issue #1208 は、`5bba819a` で `go test -tags test -race -count=1 ./...` を�
 
 - 2026-12-01 承認（isseis、#1248）
 - 2026-12-04 draft への戻し：目標の値を 70% から 75% に変えた（#1334）
+- 2026-12-04 承認（isseis、#1334）

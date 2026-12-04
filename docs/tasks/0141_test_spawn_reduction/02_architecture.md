@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-04 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-04 |
+| Reviewer | isseis |
 | Comments | - |
 
 本書は [01_requirements.md](01_requirements.md)（要件定義書。以下、要件書）の設計である。F-NNN・AC-NN は要件書の項番を指す。
@@ -1322,3 +1322,5 @@ flowchart TD
 -   **結果の確かめ:** スタブが走ったかどうかのように、期待する結果の表に入っているものは、結果の確かめとして扱った。
 
 ## 変更履歴
+
+- 2026-12-04 承認（isseis、#1334）
