@@ -51,10 +51,13 @@ func InfoFiles() []InfoFile {
 	}
 }
 
-// Path returns where git rev-parse --git-path puts f with no GIT_* variable
+// Path returns where git rev-parse --git-path puts f for d as Locate resolved
+// it (LF-only trimming and lexical commondir join), with no GIT_* variable
 // set: info/sparse-checkout in the per-worktree git directory, and the other
-// four in the common git directory. It fails on the zero Dirs and on an
-// InfoFile that InfoFiles does not list.
+// four in the common git directory. Callers that must agree with git even for
+// symlinked gitdir targets or CRLF metadata files cross-check against git
+// rev-parse --git-path. Path fails on the zero Dirs and on an InfoFile that
+// InfoFiles does not list.
 func (d Dirs) Path(f InfoFile) (string, error) {
 	if !d.usable() {
 		return "", fmt.Errorf("%w: zero Dirs", ErrRead)
@@ -262,12 +265,12 @@ func DirDigest(h hash.Hash, root string, followRoot bool) error {
 		return err
 	}
 	if entry.resolved == KindDirectory && (!entry.isLink || followRoot) {
-		walkRoot := root
-		if entry.isLink {
-			walkRoot, err = filepath.EvalSymlinks(root)
-			if err != nil {
-				return ErrRead
-			}
+		// Always resolve symlinks in root before walking: filepath.WalkDir
+		// joins child names with filepath.Join, which lexically collapses
+		// "link/.." segments and would otherwise read the wrong directory.
+		walkRoot, err := filepath.EvalSymlinks(root)
+		if err != nil {
+			return ErrRead
 		}
 		err = filepath.WalkDir(walkRoot, func(name string, d fs.DirEntry, walkErr error) error {
 			if walkErr != nil {

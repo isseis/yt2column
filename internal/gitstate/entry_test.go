@@ -41,7 +41,7 @@ func TestDirsPathMatchesGitPath(t *testing.T) {
 	runGit(t, mainDir, home, "config", "commit.gpgSign", "false")
 	writeFile(t, filepath.Join(mainDir, "a.txt"), "hello\n")
 	runGit(t, mainDir, home, "add", "a.txt")
-	runGit(t, mainDir, home, "commit", "-q", "-m", "init")
+	runGit(t, mainDir, home, "commit", "--no-verify", "-q", "-m", "init")
 
 	linkedDir := filepath.Join(root, "linked")
 	runGit(t, mainDir, home, "worktree", "add", "-q", "-b", "wt", linkedDir)
@@ -689,6 +689,32 @@ func TestDirDigestAndHooksDigest(t *testing.T) {
 		}
 		if after := dirDigestNoFollowHex(t, link); after == dLink {
 			t.Error("editing symlink-to-file root target did not alter DirDigest")
+		}
+	})
+
+	t.Run("symlink_parent_with_dotdot_root", func(t *testing.T) {
+		t.Parallel()
+		// A root path like work/link/../hooks where work/link -> other/sub
+		// physically names other/hooks, while lexical cleaning yields work/hooks.
+		dir := t.TempDir()
+		mkdir(t, filepath.Join(dir, "work", "hooks"))
+		mkdir(t, filepath.Join(dir, "other", "sub"))
+		realHook := filepath.Join(dir, "other", "hooks", "pre-commit")
+		writeFile(t, realHook, "exit 0\n")
+		symlink(t, filepath.Join(dir, "other", "sub"), filepath.Join(dir, "work", "link"))
+
+		root := filepath.Join(dir, "work", "link") + "/../hooks"
+		before, err := HooksDigest(root)
+		if err != nil {
+			t.Fatalf("HooksDigest(%q) = %v", root, err)
+		}
+		writeFile(t, realHook, "exit 1\n")
+		after, err := HooksDigest(root)
+		if err != nil {
+			t.Fatalf("HooksDigest(%q) after edit = %v", root, err)
+		}
+		if after == before {
+			t.Error("HooksDigest missed change in physical directory reached via symlink/..")
 		}
 	})
 
