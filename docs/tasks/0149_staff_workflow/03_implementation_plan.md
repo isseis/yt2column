@@ -165,13 +165,13 @@
 #### ステップ 2-1：送り先の表に Effort の列と staff の行を足す
 
 -   **変えるファイル:** `internal/chief/paneinput/paneinput.go`・`paneinput_test.go`、`internal/chief/routing.go`・`routing_test.go`、`.claude/commands/_context.md`、送り先の表の 4 列の行を書き換える今のテスト（`internal/chief/send_test.go:868`、`snapshot_test.go:296`・`:470`、`fixpr_test.go:408`、`autosend_test.go:211` の `claudeRunprContext`）と、行の欄を差し替える `routing_test.go:31-45` の `rowWithCell`（`conflict_test.go:1233`、`conflict_manual_test.go:90`・`:281`・`:291` が呼ぶ）
--   [ ] 今のテストのうち、`_context.md` の 4 列の行を `strings.Replace` で書き換えるもの（上の 5 か所）を 5 列の行に合わせる。書き換えで文が実際に変わったことを確かめる処理は、`snapshot_test.go:470` だけが持たないので、そこに足す（書き換える行が見つからず、元の表のまま通ってしまうのを防ぐため。ほかの 4 か所はすでに持つ）。`rowWithCell` は 5 つの欄を受け付け、最後の欄（Effort）の後に ` |` を付ける形にする。これは型と形だけの書き換えで、期待する値は変えない。
--   [ ] `paneinput` に `ClaudeEffort`（`low`・`medium`・`high`・`xhigh`・`max`）を足し、`Route` に effort を持たせる（OpenCode は状態行と比べる語か「なし」）。
--   [ ] `ParseRouting` を 5 列の見出しと区切りだけを受け付ける形にし、Effort の値と staff の行（`StaffRoute`。Model は `internal/modelpattern` の文法）を設計書 3.12 のとおり読む。staff の行のエージェントが Claude Code でないことは表を読めない理由にしない。
--   [ ] `_context.md` の「Command routing」の表に Effort の列（決定 6 の値）と staff の行（`claude-haiku-*`、`-`）を足し、説明の行の数を 13 に改め、Effort の列と staff の行の Model の文法を書く。
--   [ ] 変えた `_context.md` に対して、`internal/planmarker`・`internal/decide` の旧値の読み方と「Harness model mapping」の読み方のテストが通ることを確かめる（設計書 3.12 の最後の項）。
--   [ ] `StaffRoute` を `guardedTypes` に足す。
--   [ ] `_context.md` の差分が、表の見出し・区切り・Effort の欄・staff の行・説明の行に限られることを、7 章の「差分の記録（AC-06a）」に書く。
+-   [x] 今のテストのうち、`_context.md` の 4 列の行を `strings.Replace` で書き換えるもの（上の 5 か所）を 5 列の行に合わせる。書き換えで文が実際に変わったことを確かめる処理は、`snapshot_test.go:470` だけが持たないので、そこに足す（書き換える行が見つからず、元の表のまま通ってしまうのを防ぐため。ほかの 4 か所はすでに持つ）。`rowWithCell` は 5 つの欄を受け付け、最後の欄（Effort）の後に ` |` を付ける形にする。これは型と形だけの書き換えで、期待する値は変えない。
+-   [x] `paneinput` に `ClaudeEffort`（`low`・`medium`・`high`・`xhigh`・`max`）を足し、`Route` に effort を持たせる（OpenCode は状態行と比べる語か「なし」）。
+-   [x] `ParseRouting` を 5 列の見出しと区切りだけを受け付ける形にし、Effort の値と staff の行（`StaffRoute`。Model は `internal/modelpattern` の文法）を設計書 3.12 のとおり読む。staff の行のエージェントが Claude Code でないことは表を読めない理由にしない。
+-   [x] `_context.md` の「Command routing」の表に Effort の列（決定 6 の値）と staff の行（`claude-haiku-*`、`-`）を足し、説明の行の数を 13 に改め、Effort の列と staff の行の Model の文法を書く。
+-   [x] 変えた `_context.md` に対して、`internal/planmarker`・`internal/decide` の旧値の読み方と「Harness model mapping」の読み方のテストが通ることを確かめる（設計書 3.12 の最後の項）。
+-   [x] `StaffRoute` を `guardedTypes` に足す。
+-   [x] `_context.md` の差分が、表の見出し・区切り・Effort の欄・staff の行・説明の行に限られることを、7 章の「差分の記録（AC-06a）」に書く。
 -   **完了の条件:** `routing_test.go` に、5 列の表、Effort の値（Claude Code の行の `-` を拒むこと、OpenCode の行と staff の行の `-` を受け付けること、staff の行の `-` 以外の値を拒むことを含む）、staff の行の文法、知らない値の拒み、chief の行の送り先が変わらないこと（staff の行の Model が `haiku` の形でも）の場合がある。
 
 #### ステップ 2-2：staff 稼働中の記録と staff の pane の記録を読む
@@ -680,6 +680,82 @@ PR-8 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 Diff record (AC-06a):
 
 - Compared paths: `.claude/commands/_context.md`
+- Merge-base: `1ded4e94baf066cb2db4fae81627b19e118ea5e0`
+- Compared commit: `319884c27fa8e4e86cd1f8a932dc01c23b6c17e1`
+
+Path diff:
+
+````text
+diff --git a/.claude/commands/_context.md b/.claude/commands/_context.md
+index 75e5b421126a14edc0f65ecef2958e897a8a5386..650af19e40746c6adb31e15f7485195f13d3898b 100644
+--- a/.claude/commands/_context.md
++++ b/.claude/commands/_context.md
+@@ -181,23 +181,24 @@ command to another agent or model, edit its row here; nothing else changes.
+ This section stays outside "PR marker conventions", whose two-cell rows
+ the decision tool reads as old values.
+
+-| Row | Command | Agent | Model |
+-|---|---|---|---|
+-| `task-documents` | `/mkreq`, `/mkarch`, `/mkplan` | Claude Code | `opus` |
+-| `runplan-high` | `/runplan` for the requirement `high` | Claude Code | `opus` |
+-| `runplan-standard+high-review` | `/runplan` for the requirement `standard+high-review` | Claude Code | `sonnet` |
+-| `runplan-low` | `/runplan` for the requirement `low` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` |
+-| `runplan-takeover` | `/runplan` handed back to open the PR after an OpenCode run stopped before it | Claude Code | `sonnet` |
+-| `runpr` | `/runpr` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` |
+-| `mergemain` | `/mergemain` | Claude Code | `opus` |
+-| `fixpr-documents` | `/fixpr` for a documents PR | Claude Code | `opus` |
+-| `fixpr-high` | `/fixpr` for a plan PR of the requirement `high` | Claude Code | `opus` |
+-| `fixpr-standard+high-review` | `/fixpr` for a plan PR of the requirement `standard+high-review` | Claude Code | `opus` |
+-| `fixpr-low` | `/fixpr` for a plan PR of the requirement `low` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` |
+-| `fixpr-other` | `/fixpr` for any other PR | Claude Code | `opus` |
++| Row | Command | Agent | Model | Effort |
++|---|---|---|---|---|
++| `task-documents` | `/mkreq`, `/mkarch`, `/mkplan` | Claude Code | `opus` | `medium` |
++| `runplan-high` | `/runplan` for the requirement `high` | Claude Code | `opus` | `medium` |
++| `runplan-standard+high-review` | `/runplan` for the requirement `standard+high-review` | Claude Code | `sonnet` | `medium` |
++| `runplan-low` | `/runplan` for the requirement `low` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` | `high` |
++| `runplan-takeover` | `/runplan` handed back to open the PR after an OpenCode run stopped before it | Claude Code | `sonnet` | `medium` |
++| `runpr` | `/runpr` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` | `high` |
++| `mergemain` | `/mergemain` | Claude Code | `opus` | `medium` |
++| `fixpr-documents` | `/fixpr` for a documents PR | Claude Code | `opus` | `medium` |
++| `fixpr-high` | `/fixpr` for a plan PR of the requirement `high` | Claude Code | `opus` | `medium` |
++| `fixpr-standard+high-review` | `/fixpr` for a plan PR of the requirement `standard+high-review` | Claude Code | `opus` | `medium` |
++| `fixpr-low` | `/fixpr` for a plan PR of the requirement `low` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` | `high` |
++| `fixpr-other` | `/fixpr` for any other PR | Claude Code | `opus` | `medium` |
++| `staff` | `/staff` | Claude Code | `claude-haiku-*` | `-` |
+
+ - **Row** is the name the other tables and `chief` use for the row; `chief`
+-  reads every row, so each of the twelve rows above must stay, once. The
++  reads every row, so each of the thirteen rows above must stay, once. The
+   definition of the classes the five `fixpr-` rows name is not copied here:
+   it lives in `internal/fixprroute` and in the architecture document of the
+   task that added them, and `fixprroute.Class.RoutingRow` is the only place
+@@ -208,13 +209,23 @@ the decision tool reads as old values.
+   row is the one exception to "edit its row here; nothing else changes":
+   with OpenCode in it, the table is still read, and `chief` is to send no
+   `/mergemain`.
++- **The `staff` row** names the agent and model ID pattern for `/staff`. With
++  OpenCode in it, the table is still read so `chief`'s other rows keep working,
++  and `staff` does not start.
+ - **Agent** is `Claude Code` or `OpenCode`.
+ - **Model** is, for Claude Code, the argument of `/model` (`opus` or
+   `sonnet`); for OpenCode, the whole text its status line shows between the
+   first and the last ` · ` (after the only ` · ` for a model with no
+-  reasoning effort), printable ASCII words separated by single spaces.
++  reasoning effort), printable ASCII words separated by single spaces; for the
++  `staff` row, a model ID pattern in the grammar of `Verification pattern` in
++  "Harness model mapping" below (a literal model ID or a trailing-`*` prefix,
++  never `-`).
++- **Effort** is, for Claude Code rows, one of `low`, `medium`, `high`, `xhigh`,
++  or `max`; for OpenCode rows, a single printable ASCII word matching the text
++  after the last ` · ` of its status line, or `-` for a model with no reasoning
++  effort; for the `staff` row, `-`.
+ - A table `chief` cannot read (a missing or repeated row, another column, an
+-  agent or a model outside these sets) makes it send nothing.
++  agent, model, or effort outside these sets) makes it send nothing.
+
+ ### Harness model mapping
+````
 
 ### 差分の記録（AC-20）
 
