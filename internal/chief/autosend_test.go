@@ -207,8 +207,8 @@ const unsupportedTree = "tree_w1"
 // /runpr to Claude Code.
 func claudeRunprContext(t *testing.T) []byte {
 	t.Helper()
-	row := "| `runpr` | `/runpr` | OpenCode | `" + openCodeModel + "` |"
-	routed := strings.Replace(string(repoContext(t)), row, "| `runpr` | `/runpr` | Claude Code | `sonnet` |", 1)
+	row := "| `runpr` | `/runpr` | OpenCode | `" + openCodeModel + "` | `high` |"
+	routed := strings.Replace(string(repoContext(t)), row, "| `runpr` | `/runpr` | Claude Code | `sonnet` | `medium` |", 1)
 	if routed == string(repoContext(t)) {
 		t.Fatal("the routing row to change was not found in _context.md")
 	}

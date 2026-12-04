@@ -23,7 +23,7 @@ const openCodeModel = "DeepSeek V4.1 Flash 1017 OpenCode Go"
 
 func claudeRoute(t *testing.T, m paneinput.ClaudeModel) paneinput.Route {
 	t.Helper()
-	r, err := paneinput.NewClaudeRoute(m)
+	r, err := paneinput.NewClaudeRoute(m, paneinput.ClaudeEffortMedium)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,11 @@ func openCodeRoute(t *testing.T, name string) paneinput.Route {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := paneinput.NewOpenCodeRoute(m)
+	e, err := paneinput.ParseOpenCodeEffort("high")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := paneinput.NewOpenCodeRoute(m, e)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -865,7 +869,7 @@ func TestSendTakeover(t *testing.T) {
 func takeoverWorld(t *testing.T) (*sendWorld, string, Deps) {
 	t.Helper()
 	sw := newSendWorld(t)
-	routed := strings.Replace(string(repoContext(t)), "| `runplan-high` | `/runplan` for the requirement `high` | Claude Code | `opus` |", "| `runplan-high` | `/runplan` for the requirement `high` | OpenCode | `"+openCodeModel+"` |", 1)
+	routed := strings.Replace(string(repoContext(t)), "| `runplan-high` | `/runplan` for the requirement `high` | Claude Code | `opus` | `medium` |", "| `runplan-high` | `/runplan` for the requirement `high` | OpenCode | `"+openCodeModel+"` | `high` |", 1)
 	if routed == string(repoContext(t)) {
 		t.Fatal("the routing row to change was not found in _context.md")
 	}
@@ -1443,7 +1447,11 @@ func TestSendMergemainUncertainStopsWorkspace(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ocRoute, err := paneinput.NewOpenCodeRoute(ocModel)
+		ocEffort, err := paneinput.ParseOpenCodeEffort("high")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ocRoute, err := paneinput.NewOpenCodeRoute(ocModel, ocEffort)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -171,7 +171,7 @@ func TestFixprItemIDFollowsItsElements(t *testing.T) {
 			r.Class, r.route, r.key = fixprroute.ClassDocuments, route, key
 		},
 		"model alone": func(r *FixprReading, _ *fixprPaneFacts) {
-			route, err := paneinput.NewClaudeRoute(paneinput.ClaudeModelSonnet)
+			route, err := paneinput.NewClaudeRoute(paneinput.ClaudeModelSonnet, paneinput.ClaudeEffortMedium)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -185,7 +185,11 @@ func TestFixprItemIDFollowsItsElements(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			route, err := paneinput.NewOpenCodeRoute(model)
+			effort, err := paneinput.ParseOpenCodeEffort("high")
+			if err != nil {
+				t.Fatal(err)
+			}
+			route, err := paneinput.NewOpenCodeRoute(model, effort)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -405,7 +409,7 @@ func TestFixprRoutingAgainstARepository(t *testing.T) {
 	// The branch moves the documents row of the routing table to OpenCode and
 	// commits it: the route is still read from origin/main's commit, so the
 	// branch cannot choose where /fixpr goes.
-	edited := strings.Replace(string(repoContext(t)), "| `fixpr-documents` | `/fixpr` for a documents PR | Claude Code | `opus` |", "| `fixpr-documents` | `/fixpr` for a documents PR | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` |", 1)
+	edited := strings.Replace(string(repoContext(t)), "| `fixpr-documents` | `/fixpr` for a documents PR | Claude Code | `opus` | `medium` |", "| `fixpr-documents` | `/fixpr` for a documents PR | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` | `high` |", 1)
 	if edited == string(repoContext(t)) {
 		t.Fatal("the documents row of the routing table was not found")
 	}

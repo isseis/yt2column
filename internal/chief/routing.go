@@ -8,6 +8,7 @@ import (
 
 	"github.com/isseis/yt2column/internal/chief/paneinput"
 	"github.com/isseis/yt2column/internal/fixprroute"
+	"github.com/isseis/yt2column/internal/modelpattern"
 )
 
 // errRouting reports a routing table the tool cannot read. While it cannot be
@@ -17,11 +18,13 @@ var errRouting = errors.New("unreadable routing table")
 // contextPath is the repository path of _context.md.
 const contextPath = ".claude/commands/_context.md"
 
-// The routing table's heading and its fixed header rows.
+// The routing table's heading, its fixed header rows, and the staff row's name.
 const (
 	routingHeading   = "### Command routing"
-	routingHeader    = "| Row | Command | Agent | Model |"
-	routingSeparator = "|---|---|---|---|"
+	routingHeader    = "| Row | Command | Agent | Model | Effort |"
+	routingSeparator = "|---|---|---|---|---|"
+	staffRowName     = "staff"
+	noEffortCell     = "-"
 )
 
 // routingRows names each route key's row in the table.
@@ -56,9 +59,50 @@ func fixprRoute(c fixprroute.Class) (paneinput.RouteKey, bool) {
 	}
 }
 
-// Routing is the parsed routing table: one route for each route key.
+// StaffRoute is the staff row of the routing table: the agent staff runs on
+// and the model ID pattern its session model must match. It is no
+// paneinput.Route: chief never sends to it, and its Model cell is a pattern,
+// not a /model argument. Only newStaffRoute makes one.
+type StaffRoute struct {
+	agent   paneinput.AgentKind
+	pattern modelpattern.Pattern
+	raw     string
+}
+
+// newStaffRoute validates agent and patternText (in the modelpattern grammar:
+// a literal model ID or a prefix ending in "*") and returns a StaffRoute.
+func newStaffRoute(agent paneinput.AgentKind, patternText string) (StaffRoute, error) {
+	switch agent {
+	case paneinput.AgentClaudeCode, paneinput.AgentOpenCode:
+	default:
+		return StaffRoute{}, fmt.Errorf("%w: staff agent %d", errRouting, int(agent))
+	}
+	if prefix, ok := strings.CutSuffix(patternText, "*"); ok {
+		if !modelpattern.ValidPrefix(prefix) {
+			return StaffRoute{}, fmt.Errorf("%w: staff model pattern %q", errRouting, patternText)
+		}
+	} else if !modelpattern.ValidLiteral(patternText) {
+		return StaffRoute{}, fmt.Errorf("%w: staff model pattern %q", errRouting, patternText)
+	}
+	return StaffRoute{agent: agent, pattern: modelpattern.New(patternText), raw: patternText}, nil
+}
+
+// Agent returns the staff row's agent, AgentUnknown for the zero value.
+func (s StaffRoute) Agent() paneinput.AgentKind { return s.agent }
+
+// Pattern returns the validated model ID pattern of the staff row.
+func (s StaffRoute) Pattern() modelpattern.Pattern { return s.pattern }
+
+// PatternText returns the model ID pattern as written in the routing table, or
+// "" for the zero value.
+func (s StaffRoute) PatternText() string { return s.raw }
+
+// Routing is the parsed routing table: one route for each route key and the
+// staff row.
 type Routing struct {
-	routes map[paneinput.RouteKey]paneinput.Route
+	routes   map[paneinput.RouteKey]paneinput.Route
+	staff    StaffRoute
+	hasStaff bool
 }
 
 // Route returns the route of key. The zero key, a key outside the range, and
@@ -71,12 +115,18 @@ func (r Routing) Route(key paneinput.RouteKey) (paneinput.Route, error) {
 	return route, nil
 }
 
-// ParseRouting reads the routing table of _context.md. Contract: the table is
-// read only in its fixed shape (its heading once, its header, then exactly
-// one row for each route key and nothing else before a non-table line), and
-// every agent and model must be one of the fixed sets; anything else rejects
-// the whole table, so no command is sent by a table read in part.
-func ParseRouting(contextDoc []byte) (Routing, error) {
+// Staff returns the staff row of the routing table. The zero Routing has none.
+func (r Routing) Staff() (StaffRoute, error) {
+	if !r.hasStaff {
+		var zero StaffRoute
+		return zero, fmt.Errorf("%w: no %q row", errRouting, staffRowName)
+	}
+	return r.staff, nil
+}
+
+// findRoutingTable locates the single "### Command routing" section in
+// contextDoc and returns its contiguous table lines.
+func findRoutingTable(contextDoc []byte) ([]string, error) {
 	lines := docLines(contextDoc)
 	start := -1
 	for i, l := range lines {
@@ -84,12 +134,12 @@ func ParseRouting(contextDoc []byte) (Routing, error) {
 			continue
 		}
 		if start >= 0 {
-			return Routing{}, fmt.Errorf("%w: %q twice", errRouting, routingHeading)
+			return nil, fmt.Errorf("%w: %q twice", errRouting, routingHeading)
 		}
 		start = i + 1
 	}
 	if start < 0 {
-		return Routing{}, fmt.Errorf("%w: no %q", errRouting, routingHeading)
+		return nil, fmt.Errorf("%w: no %q", errRouting, routingHeading)
 	}
 	var table []string
 	for _, l := range lines[start:] {
@@ -105,66 +155,147 @@ func ParseRouting(contextDoc []byte) (Routing, error) {
 		}
 	}
 	if len(table) < 2 || table[0] != routingHeader || table[1] != routingSeparator {
-		return Routing{}, fmt.Errorf("%w: header", errRouting)
+		return nil, fmt.Errorf("%w: header", errRouting)
+	}
+	return table, nil
+}
+
+// ParseRouting reads the routing table of _context.md. Contract: the table is
+// read only in its fixed five-column shape (its heading once, its header, then
+// exactly one row for each route key and one staff row and nothing else before
+// a non-table line), and every agent, model, and effort must be in the fixed
+// sets; anything else rejects the whole table, so no command is sent by a
+// table read in part.
+func ParseRouting(contextDoc []byte) (Routing, error) {
+	table, err := findRoutingTable(contextDoc)
+	if err != nil {
+		return Routing{}, err
 	}
 	routes := map[paneinput.RouteKey]paneinput.Route{}
+	var staff StaffRoute
+	hasStaff := false
 	for _, row := range table[2:] {
-		key, route, err := parseRoutingRow(row)
+		parsed, err := parseRoutingRow(row)
 		if err != nil {
 			return Routing{}, err
 		}
-		if _, dup := routes[key]; dup {
-			return Routing{}, fmt.Errorf("%w: row %d twice", errRouting, int(key))
+		if parsed.isStaff {
+			if hasStaff {
+				return Routing{}, fmt.Errorf("%w: row %q twice", errRouting, staffRowName)
+			}
+			staff, hasStaff = parsed.staff, true
+			continue
 		}
-		routes[key] = route
+		if _, dup := routes[parsed.key]; dup {
+			return Routing{}, fmt.Errorf("%w: row %d twice", errRouting, int(parsed.key))
+		}
+		routes[parsed.key] = parsed.route
 	}
 	for _, key := range paneinput.RouteKeys() {
 		if _, ok := routes[key]; !ok {
 			return Routing{}, fmt.Errorf("%w: no row for route %d", errRouting, int(key))
 		}
 	}
-	return Routing{routes: routes}, nil
+	if !hasStaff {
+		return Routing{}, fmt.Errorf("%w: no row for %q", errRouting, staffRowName)
+	}
+	return Routing{routes: routes, staff: staff, hasStaff: true}, nil
 }
 
-// parseRoutingRow reads one row: "| `<row>` | <command> | <agent> | `<model>` |".
-func parseRoutingRow(row string) (paneinput.RouteKey, paneinput.Route, error) {
+// parsedRoutingRow holds one parsed row of the routing table: either a route
+// row or the staff row.
+type parsedRoutingRow struct {
+	isStaff bool
+	key     paneinput.RouteKey
+	route   paneinput.Route
+	staff   StaffRoute
+}
+
+// parseRoutingRow reads one row:
+// "| `<row>` | <command> | <agent> | `<model>` | `<effort>` |".
+func parseRoutingRow(row string) (parsedRoutingRow, error) {
 	inner, ok := strings.CutPrefix(row, "| ")
 	if ok {
 		inner, ok = strings.CutSuffix(inner, " |")
 	}
 	cells := strings.Split(inner, " | ")
-	if !ok || len(cells) != 4 || strings.TrimSpace(cells[1]) == "" {
-		return 0, paneinput.Route{}, fmt.Errorf("%w: row %q", errRouting, row)
+	if !ok || len(cells) != 5 || strings.TrimSpace(cells[1]) == "" {
+		return parsedRoutingRow{}, fmt.Errorf("%w: row %q", errRouting, row)
 	}
 	name, ok := codeSpan(cells[0])
-	key, known := routingRows[name]
-	if !ok || !known {
-		return 0, paneinput.Route{}, fmt.Errorf("%w: row name %q", errRouting, cells[0])
+	if !ok {
+		return parsedRoutingRow{}, fmt.Errorf("%w: row name %q", errRouting, cells[0])
 	}
 	model, ok := codeSpan(cells[3])
 	if !ok {
-		return 0, paneinput.Route{}, fmt.Errorf("%w: model %q", errRouting, cells[3])
+		return parsedRoutingRow{}, fmt.Errorf("%w: model %q", errRouting, cells[3])
 	}
+	effort, ok := codeSpan(cells[4])
+	if !ok {
+		return parsedRoutingRow{}, fmt.Errorf("%w: effort %q", errRouting, cells[4])
+	}
+	if name == staffRowName {
+		sr, err := parseStaffRoutingRow(cells[2], model, effort)
+		if err != nil {
+			return parsedRoutingRow{}, err
+		}
+		return parsedRoutingRow{isStaff: true, staff: sr}, nil
+	}
+	key, known := routingRows[name]
+	if !known {
+		return parsedRoutingRow{}, fmt.Errorf("%w: row name %q", errRouting, cells[0])
+	}
+	route, err := parseRouteCells(cells[2], model, effort)
+	if err != nil {
+		return parsedRoutingRow{}, err
+	}
+	return parsedRoutingRow{key: key, route: route}, nil
+}
+
+func parseStaffRoutingRow(agentCell, model, effort string) (StaffRoute, error) {
+	var zero StaffRoute
+	if effort != noEffortCell {
+		return zero, fmt.Errorf("%w: staff effort %q", errRouting, effort)
+	}
+	var agent paneinput.AgentKind
+	switch agentCell {
+	case "Claude Code":
+		agent = paneinput.AgentClaudeCode
+	case "OpenCode":
+		agent = paneinput.AgentOpenCode
+	default:
+		return zero, fmt.Errorf("%w: agent %q", errRouting, agentCell)
+	}
+	return newStaffRoute(agent, model)
+}
+
+func parseRouteCells(agentCell, model, effort string) (paneinput.Route, error) {
 	var route paneinput.Route
 	var err error
-	switch cells[2] {
+	switch agentCell {
 	case "Claude Code":
 		var m paneinput.ClaudeModel
+		var e paneinput.ClaudeEffort
 		if m, err = paneinput.ParseClaudeModel(model); err == nil {
-			route, err = paneinput.NewClaudeRoute(m)
+			if e, err = paneinput.ParseClaudeEffort(effort); err == nil {
+				route, err = paneinput.NewClaudeRoute(m, e)
+			}
 		}
 	case "OpenCode":
 		var m paneinput.OpenCodeModel
+		var e paneinput.OpenCodeEffort
 		if m, err = paneinput.ParseOpenCodeModel(model); err == nil {
-			route, err = paneinput.NewOpenCodeRoute(m)
+			if e, err = paneinput.ParseOpenCodeEffort(effort); err == nil {
+				route, err = paneinput.NewOpenCodeRoute(m, e)
+			}
 		}
 	default:
-		return 0, paneinput.Route{}, fmt.Errorf("%w: agent %q", errRouting, cells[2])
+		return paneinput.Route{}, fmt.Errorf("%w: agent %q", errRouting, agentCell)
 	}
 	if err != nil {
-		return 0, paneinput.Route{}, fmt.Errorf("%w: %w", errRouting, err)
+		return paneinput.Route{}, fmt.Errorf("%w: %w", errRouting, err)
 	}
-	return key, route, nil
+	return route, nil
 }
 
 // codeSpan returns the text of a cell that is one code span and nothing else.

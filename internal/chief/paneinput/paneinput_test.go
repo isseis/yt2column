@@ -64,6 +64,49 @@ func TestParseNumbers(t *testing.T) {
 			}
 		}
 	})
+	t.Run("OpenCode effort", func(t *testing.T) {
+		e, err := paneinput.ParseOpenCodeEffort("high")
+		if err != nil || e.String() != "high" || !e.Matches("high") || e.Matches("medium") || e.Matches("") {
+			t.Fatalf("ParseOpenCodeEffort(high) = %q, %v", e.String(), err)
+		}
+		none, err := paneinput.ParseOpenCodeEffort("-")
+		if err != nil || none.String() != "-" || !none.Matches("") || none.Matches("-") || none.Matches("high") {
+			t.Fatalf("ParseOpenCodeEffort(-) = %q, %v", none.String(), err)
+		}
+		if (paneinput.OpenCodeEffort{}).Matches("") || (paneinput.OpenCodeEffort{}).String() != "" {
+			t.Error("zero OpenCodeEffort matched or had non-empty String")
+		}
+		for _, s := range []string{"", " high", "high ", "high medium", "high\tlow", "a\x7f", "high\u00b7low"} {
+			if _, err := paneinput.ParseOpenCodeEffort(s); !errors.Is(err, paneinput.ErrInvalid) {
+				t.Errorf("ParseOpenCodeEffort(%q) error = %v, want ErrInvalid", s, err)
+			}
+		}
+	})
+	t.Run("Claude effort", func(t *testing.T) {
+		for _, want := range []struct {
+			text   string
+			effort paneinput.ClaudeEffort
+		}{
+			{"low", paneinput.ClaudeEffortLow},
+			{"medium", paneinput.ClaudeEffortMedium},
+			{"high", paneinput.ClaudeEffortHigh},
+			{"xhigh", paneinput.ClaudeEffortXHigh},
+			{"max", paneinput.ClaudeEffortMax},
+		} {
+			got, err := paneinput.ParseClaudeEffort(want.text)
+			if err != nil || got != want.effort || got.String() != want.text {
+				t.Errorf("ParseClaudeEffort(%q) = %d (%q), %v; want %d", want.text, got, got.String(), err, want.effort)
+			}
+		}
+		if paneinput.ClaudeEffortUnknown.String() != "" || paneinput.ClaudeEffort(99).String() != "" {
+			t.Error("invalid ClaudeEffort had non-empty String")
+		}
+		for _, s := range []string{"", "-", "Medium", "medium ", "ultra", "none"} {
+			if _, err := paneinput.ParseClaudeEffort(s); !errors.Is(err, paneinput.ErrInvalid) {
+				t.Errorf("ParseClaudeEffort(%q) error = %v, want ErrInvalid", s, err)
+			}
+		}
+	})
 }
 
 // TestOpenCodeModelMatchesWhole pins the whole-text comparison: a model name
@@ -212,12 +255,32 @@ func TestConstructorsRejectInvalid(t *testing.T) {
 			_, err := paneinput.NewFixpr(mustPR(t, "5"), paneinput.RouteKey(99))
 			return err
 		},
-		"Claude route zero model": func() error { _, err := paneinput.NewClaudeRoute(paneinput.ClaudeModelUnknown); return err },
-		"Claude route out of range": func() error {
-			_, err := paneinput.NewClaudeRoute(paneinput.ClaudeModel(7))
+		"Claude route zero model": func() error {
+			_, err := paneinput.NewClaudeRoute(paneinput.ClaudeModelUnknown, paneinput.ClaudeEffortMedium)
 			return err
 		},
-		"OpenCode route zero model": func() error { _, err := paneinput.NewOpenCodeRoute(paneinput.OpenCodeModel{}); return err },
+		"Claude route out of range": func() error {
+			_, err := paneinput.NewClaudeRoute(paneinput.ClaudeModel(7), paneinput.ClaudeEffortMedium)
+			return err
+		},
+		"Claude route zero effort": func() error {
+			_, err := paneinput.NewClaudeRoute(paneinput.ClaudeModelOpus, paneinput.ClaudeEffortUnknown)
+			return err
+		},
+		"Claude route effort out of range": func() error {
+			_, err := paneinput.NewClaudeRoute(paneinput.ClaudeModelOpus, paneinput.ClaudeEffort(99))
+			return err
+		},
+		"OpenCode route zero model": func() error {
+			e, _ := paneinput.ParseOpenCodeEffort("high")
+			_, err := paneinput.NewOpenCodeRoute(paneinput.OpenCodeModel{}, e)
+			return err
+		},
+		"OpenCode route zero effort": func() error {
+			m, _ := paneinput.ParseOpenCodeModel("DeepSeek V4.1")
+			_, err := paneinput.NewOpenCodeRoute(m, paneinput.OpenCodeEffort{})
+			return err
+		},
 		"model switch zero":         func() error { _, err := paneinput.SwitchModel(paneinput.ClaudeModelUnknown); return err },
 		"model switch out of range": func() error { _, err := paneinput.SwitchModel(paneinput.ClaudeModel(-1)); return err },
 		"command prompt of zero":    func() error { _, err := paneinput.TypeCommand(paneinput.Command{}); return err },
@@ -246,6 +309,9 @@ func TestZeroValuesAreUnusable(t *testing.T) {
 	}
 	if _, err := (paneinput.Route{}).ModelText(); !errors.Is(err, paneinput.ErrInvalid) {
 		t.Errorf("zero Route ModelText error = %v, want ErrInvalid", err)
+	}
+	if _, err := (paneinput.Route{}).EffortText(); !errors.Is(err, paneinput.ErrInvalid) {
+		t.Errorf("zero Route EffortText error = %v, want ErrInvalid", err)
 	}
 }
 
@@ -287,23 +353,33 @@ func TestRouteModelText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	claude, err := paneinput.NewClaudeRoute(sonnet)
+	claude, err := paneinput.NewClaudeRoute(sonnet, paneinput.ClaudeEffortMedium)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := claude.ModelText(); err != nil || got != "sonnet" || claude.Agent() != paneinput.AgentClaudeCode {
-		t.Errorf("Claude route = %d %q, %v", claude.Agent(), got, err)
+	if got, err := claude.ModelText(); err != nil || got != "sonnet" || claude.Agent() != paneinput.AgentClaudeCode || claude.ClaudeEffort() != paneinput.ClaudeEffortMedium {
+		t.Errorf("Claude route = %d %q %v, %v", claude.Agent(), got, claude.ClaudeEffort(), err)
+	}
+	if got, err := claude.EffortText(); err != nil || got != "medium" {
+		t.Errorf("Claude EffortText() = %q, %v; want medium", got, err)
 	}
 	m, err := paneinput.ParseOpenCodeModel("DeepSeek V4.1 Flash 1017 OpenCode Go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	open, err := paneinput.NewOpenCodeRoute(m)
+	oe, err := paneinput.ParseOpenCodeEffort("high")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := open.ModelText(); err != nil || got != m.String() || open.Agent() != paneinput.AgentOpenCode {
-		t.Errorf("OpenCode route = %d %q, %v", open.Agent(), got, err)
+	open, err := paneinput.NewOpenCodeRoute(m, oe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := open.ModelText(); err != nil || got != m.String() || open.Agent() != paneinput.AgentOpenCode || open.OpenCodeEffort() != oe {
+		t.Errorf("OpenCode route = %d %q %v, %v", open.Agent(), got, open.OpenCodeEffort(), err)
+	}
+	if got, err := open.EffortText(); err != nil || got != "high" {
+		t.Errorf("OpenCode EffortText() = %q, %v; want high", got, err)
 	}
 	for _, s := range []string{"", "Opus", "haiku", "opus ", "claude-opus-5-5"} {
 		if _, err := paneinput.ParseClaudeModel(s); !errors.Is(err, paneinput.ErrInvalid) {

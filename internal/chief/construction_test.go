@@ -32,6 +32,9 @@ var guardedTypes = map[string][]string{
 	// A PR's head decides whether and where /mergemain is sent, so only the
 	// parser of a full commit ID may make one.
 	"CommitID": {"ParseCommitID"},
+	// The staff row carries a validated model ID pattern, so only its
+	// constructor may make one.
+	"StaffRoute": {"newStaffRoute"},
 }
 
 // emptyImporter gives every import an empty package, so type checking of

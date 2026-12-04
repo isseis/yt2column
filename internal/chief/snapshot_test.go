@@ -293,7 +293,7 @@ func TestRunplanRouting(t *testing.T) {
 func takeoverSetup(t *testing.T) (*world, string) {
 	t.Helper()
 	w := newWorld(t)
-	context := strings.Replace(string(repoContext(t)), "| `runplan-high` | `/runplan` for the requirement `high` | Claude Code | `opus` |", "| `runplan-high` | `/runplan` for the requirement `high` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` |", 1)
+	context := strings.Replace(string(repoContext(t)), "| `runplan-high` | `/runplan` for the requirement `high` | Claude Code | `opus` | `medium` |", "| `runplan-high` | `/runplan` for the requirement `high` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` | `high` |", 1)
 	if context == string(repoContext(t)) {
 		t.Fatal("the routing row to change was not found in _context.md")
 	}
@@ -467,7 +467,11 @@ func TestTakeoverRefusals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	routing, err := ParseRouting([]byte(strings.Replace(string(repoContext(t)), "| `runplan-high` | `/runplan` for the requirement `high` | Claude Code | `opus` |", "| `runplan-high` | `/runplan` for the requirement `high` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` |", 1)))
+	edited := strings.Replace(string(repoContext(t)), "| `runplan-high` | `/runplan` for the requirement `high` | Claude Code | `opus` | `medium` |", "| `runplan-high` | `/runplan` for the requirement `high` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` | `high` |", 1)
+	if edited == string(repoContext(t)) {
+		t.Fatal("the routing row to change was not found in _context.md")
+	}
+	routing, err := ParseRouting([]byte(edited))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -311,28 +311,152 @@ func (m OpenCodeModel) Matches(shown string) bool {
 	return m.name != "" && shown == m.name
 }
 
-// Route is one parsed row of the routing table: the agent and its model. The
-// zero value has no agent and is never sent to.
-type Route struct {
-	agent    AgentKind
-	claude   ClaudeModel
-	openCode OpenCodeModel
+// ClaudeEffort is the argument of Claude Code's /effort. Only the five values
+// Claude Code accepts exist; the zero value is no effort.
+type ClaudeEffort int
+
+const (
+	// ClaudeEffortUnknown is no effort.
+	ClaudeEffortUnknown ClaudeEffort = iota
+	// ClaudeEffortLow is /effort low.
+	ClaudeEffortLow
+	// ClaudeEffortMedium is /effort medium.
+	ClaudeEffortMedium
+	// ClaudeEffortHigh is /effort high.
+	ClaudeEffortHigh
+	// ClaudeEffortXHigh is /effort xhigh.
+	ClaudeEffortXHigh
+	// ClaudeEffortMax is /effort max.
+	ClaudeEffortMax
+)
+
+// argument returns the /effort argument of e, rejecting the zero value and a
+// value outside the range.
+func (e ClaudeEffort) argument() (string, error) {
+	switch e {
+	case ClaudeEffortLow:
+		return "low", nil
+	case ClaudeEffortMedium:
+		return "medium", nil
+	case ClaudeEffortHigh:
+		return "high", nil
+	case ClaudeEffortXHigh:
+		return "xhigh", nil
+	case ClaudeEffortMax:
+		return "max", nil
+	default:
+		return "", fmt.Errorf("%w: Claude Code effort %d", ErrInvalid, int(e))
+	}
 }
 
-// NewClaudeRoute returns a Claude Code route with model m.
-func NewClaudeRoute(m ClaudeModel) (Route, error) {
+// String returns the /effort argument of e, or "" for the zero value or a value
+// outside the range.
+func (e ClaudeEffort) String() string {
+	s, err := e.argument()
+	if err != nil {
+		return ""
+	}
+	return s
+}
+
+// ParseClaudeEffort accepts the five /effort arguments Claude Code accepts:
+// "low", "medium", "high", "xhigh", and "max".
+func ParseClaudeEffort(s string) (ClaudeEffort, error) {
+	switch s {
+	case "low":
+		return ClaudeEffortLow, nil
+	case "medium":
+		return ClaudeEffortMedium, nil
+	case "high":
+		return ClaudeEffortHigh, nil
+	case "xhigh":
+		return ClaudeEffortXHigh, nil
+	case "max":
+		return ClaudeEffortMax, nil
+	default:
+		return ClaudeEffortUnknown, fmt.Errorf("%w: Claude Code effort %q", ErrInvalid, s)
+	}
+}
+
+// OpenCodeEffort is the reasoning effort after the last middle-dot separator
+// (" \u00b7 ") of an OpenCode status line, or explicitly none ("-" in the
+// routing table, matching a status line with only one separator). The zero
+// value is unset and matches nothing.
+type OpenCodeEffort struct {
+	word string
+	set  bool
+}
+
+// maxOpenCodeEffortLength bounds an OpenCode effort word; a routing-table cell
+// longer than this is not an effort word.
+const maxOpenCodeEffortLength = 64
+
+// ParseOpenCodeEffort accepts a single word of printable ASCII without spaces,
+// or "-" for a model with no reasoning effort.
+func ParseOpenCodeEffort(s string) (OpenCodeEffort, error) {
+	if s == "-" {
+		return OpenCodeEffort{set: true}, nil
+	}
+	if s == "" || len(s) > maxOpenCodeEffortLength {
+		return OpenCodeEffort{}, fmt.Errorf("%w: OpenCode effort %q", ErrInvalid, s)
+	}
+	for i := range len(s) {
+		if s[i] < '!' || s[i] > '~' {
+			return OpenCodeEffort{}, fmt.Errorf("%w: OpenCode effort %q", ErrInvalid, s)
+		}
+	}
+	return OpenCodeEffort{word: s, set: true}, nil
+}
+
+// String returns the routing-table spelling ("-" for none, the word when set,
+// or "" for the zero value).
+func (e OpenCodeEffort) String() string {
+	if !e.set {
+		return ""
+	}
+	if e.word == "" {
+		return "-"
+	}
+	return e.word
+}
+
+// Matches reports whether shown, the text after the last middle-dot separator
+// of an OpenCode status line ("" when the status line has only one separator),
+// matches this effort. The zero value matches nothing.
+func (e OpenCodeEffort) Matches(shown string) bool {
+	return e.set && shown == e.word
+}
+
+// Route is one parsed row of the routing table: the agent, its model, and its
+// effort. The zero value has no agent and is never sent to.
+type Route struct {
+	agent          AgentKind
+	claude         ClaudeModel
+	claudeEffort   ClaudeEffort
+	openCode       OpenCodeModel
+	openCodeEffort OpenCodeEffort
+}
+
+// NewClaudeRoute returns a Claude Code route with model m and effort e.
+func NewClaudeRoute(m ClaudeModel, e ClaudeEffort) (Route, error) {
 	if _, err := m.argument(); err != nil {
 		return Route{}, err
 	}
-	return Route{agent: AgentClaudeCode, claude: m}, nil
+	if _, err := e.argument(); err != nil {
+		return Route{}, err
+	}
+	return Route{agent: AgentClaudeCode, claude: m, claudeEffort: e}, nil
 }
 
-// NewOpenCodeRoute returns an OpenCode route with model m.
-func NewOpenCodeRoute(m OpenCodeModel) (Route, error) {
+// NewOpenCodeRoute returns an OpenCode route with model m and effort e.
+func NewOpenCodeRoute(m OpenCodeModel, e OpenCodeEffort) (Route, error) {
 	if m.name == "" {
 		return Route{}, fmt.Errorf("%w: OpenCode route without a model", ErrInvalid)
 	}
-	return Route{agent: AgentOpenCode, openCode: m}, nil
+	if !e.set {
+		return Route{}, fmt.Errorf("%w: OpenCode route without an effort", ErrInvalid)
+	}
+	return Route{agent: AgentOpenCode, openCode: m, openCodeEffort: e}, nil
 }
 
 // Agent returns the route's agent, AgentUnknown for the zero value.
@@ -342,9 +466,17 @@ func (r Route) Agent() AgentKind { return r.agent }
 // otherwise.
 func (r Route) ClaudeModel() ClaudeModel { return r.claude }
 
+// ClaudeEffort returns the effort of a Claude Code route, ClaudeEffortUnknown
+// otherwise.
+func (r Route) ClaudeEffort() ClaudeEffort { return r.claudeEffort }
+
 // OpenCodeModel returns the model of an OpenCode route, the zero value
 // otherwise.
 func (r Route) OpenCodeModel() OpenCodeModel { return r.openCode }
+
+// OpenCodeEffort returns the effort of an OpenCode route, the zero value
+// otherwise.
+func (r Route) OpenCodeEffort() OpenCodeEffort { return r.openCodeEffort }
 
 // ModelText returns the model as the routing table names it, for display.
 func (r Route) ModelText() (string, error) {
@@ -356,6 +488,21 @@ func (r Route) ModelText() (string, error) {
 			return "", fmt.Errorf("%w: OpenCode route without a model", ErrInvalid)
 		}
 		return r.openCode.name, nil
+	default:
+		return "", fmt.Errorf("%w: route agent %d", ErrInvalid, int(r.agent))
+	}
+}
+
+// EffortText returns the effort as the routing table names it, for display.
+func (r Route) EffortText() (string, error) {
+	switch r.agent {
+	case AgentClaudeCode:
+		return r.claudeEffort.argument()
+	case AgentOpenCode:
+		if !r.openCodeEffort.set {
+			return "", fmt.Errorf("%w: OpenCode route without an effort", ErrInvalid)
+		}
+		return r.openCodeEffort.String(), nil
 	default:
 		return "", fmt.Errorf("%w: route agent %d", ErrInvalid, int(r.agent))
 	}
