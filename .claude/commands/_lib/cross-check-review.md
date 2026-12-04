@@ -808,8 +808,8 @@ is not compared.
 
 Take the state with the `worktree-state` subcommand of the decision tool,
 called and read as `_lib/decide-tool.md`, "The state check call", says: the
-call before the launch pins the `origin/main` commit, and every later call
-of the same review run uses that commit. It prints one line per part,
+review run's first call, before its first launch, pins the `origin/main`
+commit, and every later call of the same review run uses that commit. It prints one line per part,
 `<part> <sha256>`, eleven in all. A call that fails, a build failure
 included, cannot compare the state: stop as on a difference, as that
 section says.
@@ -840,7 +840,8 @@ a difference: a commit resolved again or a hash taken again compares
 nothing.
 
 - **Before the launch:** take the state (launch entry step 6). The work tree
-  is clean then (`_lib/local-cli-review.md` step 1).
+  is clean then (`_lib/local-cli-review.md` step 1). A later launch of the
+  same review run takes it with the pinned commit.
 - **Exit comparison:** at every exit of the review (the result, the timeout
   after stopping the subagent, an error, and before a second call), take the
   state again and compare every part. On any difference, use no result,

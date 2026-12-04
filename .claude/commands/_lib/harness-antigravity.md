@@ -144,10 +144,10 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
 for a limit on a command (the state check call of `_lib/decide-tool.md`,
 10 minutes on each line), make the limit this way:
 
-1. Call `run_command` with `WaitMsBeforeAsync: 10000`, the largest value it
-   accepts, so a call that ends within 10 seconds returns at once. When the
-   result carries no task ID, the command ended within that time: read its
-   exit status and output, and start no timer. (The check above started its
+1. Call `run_command` with `WaitMsBeforeAsync: 10000`, so a call that ends
+   within 10 seconds returns at once. When the result carries no task ID,
+   the command ended within that time: read its exit status and output,
+   and start no timer. (The check above started its
    command with `500`; a longer wait only changes when the command becomes
    the background task of step 2.)
 2. When the result carries `Tool is running as a background task with task

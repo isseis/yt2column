@@ -30,6 +30,9 @@ import (
 // resolve the reference again after a worker ran.
 func TestDecideToolCallForm(t *testing.T) {
 	t.Parallel()
+	// allBlockLines gathers the code block lines of every command document,
+	// for the count of the state check's forms below.
+	var allBlockLines []string
 	for _, rel := range doctestutil.CommandDocs(t, repositoryRoot) {
 		doc := doctestutil.ReadDoc(t, filepath.Join(repositoryRoot, rel))
 		// doctestutil.CodeTexts reads only backquote fences, so a tilde fence would hide
@@ -47,6 +50,7 @@ func TestDecideToolCallForm(t *testing.T) {
 			}
 		}
 		blockLines, spans := doctestutil.CodeTexts(doc)
+		allBlockLines = append(allBlockLines, blockLines...)
 		// isRun is the one reading of a run line both checks below use: an
 		// approved run, or the general form in _lib/decide-tool.md.
 		isRun := func(code string) bool {
@@ -54,9 +58,12 @@ func TestDecideToolCallForm(t *testing.T) {
 		}
 		// Every write-out but the pinned one of The state check call reads
 		// the commit the reference line just before it resolved, and is
-		// followed by a run, and every run follows a write-out: a write-out after another line (git rev-parse HEAD, say)
-		// would build the branch's own tool, and a run alone leaves where its
-		// launcher came from unsaid.
+		// followed by a run, and every run follows a write-out: a write-out
+		// after another line (git rev-parse HEAD, say) would build the
+		// branch's own tool, and a run alone leaves where its launcher came
+		// from unsaid. The pinned write-out and the pinned run stand as one
+		// pair in the same way, so the run reads the launcher of the pinned
+		// commit and not one written out elsewhere.
 		isPinned := func(code string) bool {
 			return rel == decideToolRel && (code == statePinnedShow || code == statePinnedRun)
 		}
@@ -109,13 +116,9 @@ func TestDecideToolCallForm(t *testing.T) {
 		stateBlockLines[i-1] != decideRef || stateBlockLines[i+1] != stateRun {
 		t.Errorf("decide-tool.md's The state check call has no code block lines %q, %q, %q in this order", decideRef, decideShow, stateRun)
 	}
-	var allBlockLines []string
-	for _, rel := range doctestutil.CommandDocs(t, repositoryRoot) {
-		lines, _ := doctestutil.CodeTexts(doctestutil.ReadDoc(t, filepath.Join(repositoryRoot, rel)))
-		allBlockLines = append(allBlockLines, lines...)
-	}
 	for _, form := range []string{stateRun, statePinnedShow, statePinnedRun} {
-		inSection, all := countOf(stateBlockLines, form), countOf(allBlockLines, form)
+		equal := func(l string) bool { return l == form }
+		inSection, all := countFunc(stateBlockLines, equal), countFunc(allBlockLines, equal)
 		if inSection != 1 || all != 1 {
 			t.Errorf("the command documents have %q %d times, %d of them in decide-tool.md's The state check call; want it there once and nowhere else", form, all, inSection)
 		}
@@ -299,17 +302,6 @@ const (
 	reviewRecordsRunCrossCheck = decideRunPrefix + "review-records cross-check <ENTRY> <HEAD> <PLAN> <SIDE>"
 	reviewRecordsRunRange      = decideRunPrefix + "review-records review-range <HEAD> <PLAN> <SIDE>"
 )
-
-// countOf is the number of elements of lines equal to s.
-func countOf(lines []string, s string) int {
-	n := 0
-	for _, l := range lines {
-		if l == s {
-			n++
-		}
-	}
-	return n
-}
 
 // The state check's run before the launch, and its write-out and run from
 // the pinned commit after it.
