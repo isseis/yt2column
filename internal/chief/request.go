@@ -441,10 +441,12 @@ func holdWorkspace(ctx context.Context, deps Deps, loc *located, base ActionResu
 }
 
 // settleHeld is what a send does once it holds the workspace's exclusion:
-// it settles the sends left unfinished, refuses a stopped workspace, and
-// replaces the agents of loc by a list read under the exclusion. Contract:
-// a non-nil result means nothing is to be sent; the caller still holds the
-// exclusion and closes it.
+// it settles the sends left unfinished, refuses a stopped workspace, replaces
+// the agents of loc by a list read under the exclusion, re-reads staff-active
+// (refusing when active or unreadable), and checks staff-pane.json (removing
+// a stale record whose pane is gone from Herdr and refusing when unreadable or
+// when its foreground process group changed). Contract: a non-nil result means
+// nothing is to be sent; the caller still holds the exclusion and closes it.
 func settleHeld(ctx context.Context, deps Deps, loc *located, held *HeldWorkspace, base ActionResult) *ActionResult {
 	refused := func(reason NotSentReason, detail string) *ActionResult {
 		r := notSent(base, reason, detail)
@@ -460,11 +462,30 @@ func settleHeld(ctx context.Context, deps Deps, loc *located, held *HeldWorkspac
 	case stop != nil:
 		return refused(NotSentStopped, "the workspace is stopped until release: "+stop.Reason)
 	}
-	agents, err := NewHerdr(deps.Cmds).Agents(ctx)
+	herdr := NewHerdr(deps.Cmds)
+	agents, err := herdr.Agents(ctx)
 	if err != nil {
 		return refused(NotSentUnreadable, "herdr agent list failed: "+err.Error())
 	}
 	loc.ws.Agents = slices.DeleteFunc(agents, func(a Agent) bool { return a.Workspace != loc.ws.ID })
+	activeState, _, activeErr := held.StaffActive()
+	switch activeState {
+	case StaffActivePresent:
+		return refused(NotSentStaffActive, "a staff workflow is active for this workspace")
+	case StaffActiveUnreadable:
+		return refused(NotSentStaffUnreadable, "the staff active record cannot be read: "+activeErr.Error())
+	}
+	paneCheck := checkStaffPane(ctx, herdr, &held.WorkspaceRecords, nil, loc.ws.ID, loc.ws.Agents, func() ([]listedPane, error) {
+		return herdr.panes(ctx)
+	})
+	switch paneCheck.Kind() {
+	case StaffPaneMissing:
+		if err := held.RemoveStaffPane(); err != nil {
+			return refused(NotSentStaffUnreadable, "the stale staff pane record cannot be removed: "+err.Error())
+		}
+	case StaffPaneProcessChanged, StaffPaneUnreadable:
+		return refused(NotSentStaffUnreadable, paneCheck.Detail())
+	}
 	return nil
 }
 

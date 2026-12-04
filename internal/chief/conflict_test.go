@@ -1252,3 +1252,62 @@ func TestConflictAutoSendNeverCreatesFixpr(t *testing.T) {
 	}
 	noFixprTyped(t, cw.sendWorld)
 }
+
+// TestConflictAutoSendBlockedByStaff checks that automatic conflict resolution
+// sends nothing when staff-active.json is present or unreadable (both before
+// the round and when it becomes unreadable before the exclusion is taken).
+func TestConflictAutoSendBlockedByStaff(t *testing.T) {
+	t.Parallel()
+	t.Run("staff active", func(t *testing.T) {
+		cw := newConflictWorld(t)
+		recs, err := cw.store.Records(Worktree{path: cw.tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeStaffFile(t, recs, staffActiveFile, validStaffActiveJSON("w1:p9", 4321))
+		out := cw.tick()
+		assertNoPrompts(t, cw.sendWorld)
+		if len(out.ConflictSends) != 1 || out.ConflictSends[0].Action == nil || out.ConflictSends[0].Action.Reason != NotSentStaffActive {
+			t.Fatalf("ConflictSends = %+v; want NotSentStaffActive", out.ConflictSends)
+		}
+	})
+
+	t.Run("staff active unreadable before round", func(t *testing.T) {
+		cw := newConflictWorld(t)
+		recs, err := cw.store.Records(Worktree{path: cw.tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeStaffFile(t, recs, staffActiveFile, []byte("{bad"))
+		out := cw.tick()
+		assertNoPrompts(t, cw.sendWorld)
+		row := rowOf(t, out.Snapshot, "ws")
+		if row.State != StateNeedsCheck || !row.StaffUnreadable {
+			t.Errorf("row = %+v; want StateNeedsCheck and StaffUnreadable", row)
+		}
+	})
+
+	t.Run("staff active becomes unreadable before send lock", func(t *testing.T) {
+		cw := newConflictWorld(t)
+		recs, err := cw.store.Records(Worktree{path: cw.tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		orig := cw.rec
+		calls := 0
+		orig.replyFunc("git show HEAD:"+mergemainDefPath, func() reply {
+			calls++
+			// After buildRows' addConflictOffer and consider's gather read the
+			// definition, write an unreadable staff-active.json before send.
+			if calls == 2 {
+				writeStaffFile(t, recs, staffActiveFile, []byte("{bad"))
+			}
+			return reply{out: []byte(conflictTestDefBody)}
+		})
+		out := cw.tick()
+		assertNoPrompts(t, cw.sendWorld)
+		if len(out.ConflictSends) != 1 || out.ConflictSends[0].Action == nil || out.ConflictSends[0].Action.Reason != NotSentStaffUnreadable {
+			t.Fatalf("ConflictSends = %+v; want NotSentStaffUnreadable", out.ConflictSends)
+		}
+	})
+}

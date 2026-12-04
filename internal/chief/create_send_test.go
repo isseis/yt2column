@@ -147,4 +147,25 @@ func TestSendAfterCreate(t *testing.T) {
 			t.Fatalf("Stopped = %+v, %v; want a stop record", stop, err)
 		}
 	})
+	for _, tc := range []struct {
+		name   string
+		data   []byte
+		reason NotSentReason
+	}{
+		{"staff active blocks sendAfterCreate", validStaffActiveJSON("w1:p9", 4321), NotSentStaffActive},
+		{"unreadable staff-active blocks sendAfterCreate", []byte("{bad"), NotSentStaffUnreadable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sw, tree, deps := createdWorld(t)
+			held := holdFor(t, deps, tree)
+			writeStaffFile(t, held.WorkspaceRecords, staffActiveFile, tc.data)
+			res := sendAfterCreate(ctx, deps, held, Worktree{path: tree}, "w1", issueNumber(t, "12"))
+			if res.Outcome != OutcomeNotSent || res.Reason != tc.reason {
+				t.Fatalf("sendAfterCreate = %+v; want not_sent/%v", res, tc.reason)
+			}
+			if got := sw.rec.prompts(); len(got) != 0 {
+				t.Errorf("typed %v, want nothing", got)
+			}
+		})
+	}
 }

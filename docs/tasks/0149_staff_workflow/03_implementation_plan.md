@@ -192,8 +192,8 @@
 #### ステップ 2-4：chief が staff 稼働中の workspace に送らない
 
 -   **変えるファイル:** `internal/chief/request.go`（`settleHeld`）と、送る口のテスト（`send_test.go`・`relay_test.go`・`resetoffer_test.go`・`autosend_test.go`・`conflict_test.go`・`create_send_test.go`）
--   [ ] `settleHeld`（`request.go:448`）で、worktree の排他の中でエージェントを読み直した後に、staff 稼働中を読み直す。あれば `staff_active`、読めなければ `staff_unreadable` で送らない（AC-35〜AC-37、設計書 3.5）。送る口（1.4 の表）はどれもここを通るので、読み直しは 1 か所に置き、自動送信とコンフリクトの自動送信にほかの呼び出しを足さない（どちらも `autosend.go:714`・`conflict.go:679` で `holdWorkspace` を通る）。
--   [ ] staff の pane の記録の pane が Herdr にないときは、同じ場所で記録を消す（設計書 3.6.2）。
+-   [x] `settleHeld`（`request.go:448`）で、worktree の排他の中でエージェントを読み直した後に、staff 稼働中を読み直す。あれば `staff_active`、読めなければ `staff_unreadable` で送らない（AC-35〜AC-37、設計書 3.5）。送る口（1.4 の表）はどれもここを通るので、読み直しは 1 か所に置き、自動送信とコンフリクトの自動送信にほかの呼び出しを足さない（どちらも `autosend.go:714`・`conflict.go:679` で `holdWorkspace` を通る）。
+-   [x] staff の pane の記録の pane が Herdr にないときは、同じ場所で記録を消す（設計書 3.6.2）。
 -   **完了の条件:** 6 つの送る口（送信、中継、リセット、自動送信、コンフリクトの自動送信、作成の後の送信）のそれぞれに、staff 稼働中で送らない場合と、読めない記録で送らない場合のテストがある。記録がないときの今のテストは変えずに通る。
 
 #### ステップ 2-5：staff の pane を候補と作業中のコマンドの読み取りから外す

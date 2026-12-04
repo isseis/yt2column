@@ -1998,3 +1998,76 @@ func TestAutoSendNeverCreatesFixpr(t *testing.T) {
 	}
 	noFixprTyped(t, mw.sendWorld)
 }
+
+// TestAutoSendBlockedByStaff checks that automatic sends after a merge refuse
+// when staff-active.json is present or unreadable, typing nothing and showing
+// no proposal.
+func TestAutoSendBlockedByStaff(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		data   []byte
+		reason NotSentReason
+	}{
+		{"staff active", validStaffActiveJSON("w1:p9", 4321), NotSentStaffActive},
+		{"staff active unreadable", []byte("{bad"), NotSentStaffUnreadable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mw := newMergeWorld(t, mkarchDocs)
+			mw.tick(time.Minute)
+			mw.merge(nextBranch, "`/mkarch 0001`")
+			recs, err := mw.store.Records(Worktree{path: mw.tree})
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeStaffFile(t, recs, staffActiveFile, tc.data)
+			out := mw.tick(time.Minute)
+			res := only(t, out)
+			if sentCommand(res) || len(res.Actions) != 1 || res.Actions[0].Outcome != OutcomeNotSent || res.Actions[0].Reason != tc.reason {
+				t.Fatalf("auto send = %+v; want not_sent/%v", res, tc.reason)
+			}
+			if prompts := mw.rec.prompts(); len(prompts) != 0 {
+				t.Errorf("typed %v, want nothing", prompts)
+			}
+			if len(out.Snapshot.Pending) != 0 {
+				t.Errorf("pending = %+v, want none while staff active/unreadable", out.Snapshot.Pending)
+			}
+		})
+	}
+}
+
+// TestAutoSendAfterStaffReleased checks that a merged PR observed while staff
+// was active is not sent until staff-active.json is removed, and is sent
+// automatically on the first tick after staff is released.
+func TestAutoSendAfterStaffReleased(t *testing.T) {
+	t.Parallel()
+	mw := newMergeWorld(t, mkarchDocs)
+	mw.tick(time.Minute)
+	mw.merge(nextBranch, "`/mkarch 0001`")
+	recs, err := mw.store.Records(Worktree{path: mw.tree})
+	if err != nil {
+		t.Fatal(err)
+	}
+	activePath := writeStaffFile(t, recs, staffActiveFile, validStaffActiveJSON("w1:p9", 4321))
+
+	blocked := mw.tick(time.Minute)
+	resBlocked := only(t, blocked)
+	if sentCommand(resBlocked) || len(resBlocked.Actions) != 1 || resBlocked.Actions[0].Reason != NotSentStaffActive {
+		t.Fatalf("while staff active: auto send = %+v; want NotSentStaffActive", resBlocked)
+	}
+	if len(mw.rec.prompts()) != 0 {
+		t.Fatalf("typed %v while staff active", mw.rec.prompts())
+	}
+
+	if err := os.Remove(activePath); err != nil {
+		t.Fatal(err)
+	}
+	released := mw.tick(time.Minute)
+	resReleased := only(t, released)
+	if !sentCommand(resReleased) {
+		t.Fatalf("after staff release: auto send = %+v; want sent", resReleased)
+	}
+	if want := []string{"w1:p1 /clear", "w1:p1 /model opus", "w1:p1 /mkarch 0001", "w1:p2 /new"}; !slices.Equal(mw.rec.prompts(), want) {
+		t.Errorf("typed %v, want %v", mw.rec.prompts(), want)
+	}
+}

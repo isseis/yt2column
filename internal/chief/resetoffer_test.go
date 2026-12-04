@@ -597,3 +597,35 @@ func TestAutoSendDropsTheSentPaneReset(t *testing.T) {
 		t.Errorf("reset items = %+v; want none for the pane sent to", items)
 	}
 }
+
+// TestOfferedResetBlockedByStaff checks that SendOfferedReset refuses when
+// staff-active.json is present or unreadable, typing nothing.
+func TestOfferedResetBlockedByStaff(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		data   []byte
+		reason NotSentReason
+	}{
+		{"staff active", validStaffActiveJSON("w1:p9", 4321), NotSentStaffActive},
+		{"staff active unreadable", []byte("{bad"), NotSentStaffUnreadable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mw := newMergeWorld(t, mkarchDocs)
+			mw.skipOpenCode()
+			check := mw.shownCheck()
+			recs, err := mw.store.Records(Worktree{path: mw.tree})
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeStaffFile(t, recs, staffActiveFile, tc.data)
+			got := mw.offeredReset(check)
+			if got.Outcome != OutcomeNotSent || got.Reason != tc.reason {
+				t.Fatalf("offeredReset = %+v; want not_sent/%v", got, tc.reason)
+			}
+			if prompts := mw.rec.prompts(); len(prompts) != 0 {
+				t.Errorf("typed %v, want nothing", prompts)
+			}
+		})
+	}
+}

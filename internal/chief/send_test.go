@@ -1499,3 +1499,59 @@ func TestSendMergemainUncertainStopsWorkspace(t *testing.T) {
 		}
 	})
 }
+
+// TestSendBlockedByStaffAndRemovesStaleStaffPane checks that Send refuses a
+// workspace with staff-active.json (present or unreadable) under the
+// exclusion, and removes a stale staff-pane.json whose pane is gone from Herdr.
+func TestSendBlockedByStaffAndRemovesStaleStaffPane(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		data   []byte
+		reason NotSentReason
+	}{
+		{"staff active", validStaffActiveJSON("w1:p9", 4321), NotSentStaffActive},
+		{"staff active unreadable", []byte("{bad"), NotSentStaffUnreadable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sw := newSendWorld(t)
+			tree := sw.addTask(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch, Docs: &fakeDocs{Dir: taskDir, Req: reqApproved, Arch: archApproved}}, "claude")
+			deps := sw.finish()
+			req := chosenReq(t, deps, sw.owner(), tree, "mkplan")
+			recs, err := sw.store.Records(Worktree{path: tree})
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeStaffFile(t, recs, staffActiveFile, tc.data)
+			out, err := Send(context.Background(), deps, sw.owner(), req)
+			if err != nil || len(out.Actions) != 1 || out.Actions[0].Outcome != OutcomeNotSent || out.Actions[0].Reason != tc.reason {
+				t.Fatalf("Send = %+v, %v; want not_sent/%v", out, err, tc.reason)
+			}
+			if got := sw.rec.prompts(); len(got) != 0 {
+				t.Errorf("typed %v, want nothing", got)
+			}
+		})
+	}
+
+	t.Run("stale staff-pane record removed under exclusion", func(t *testing.T) {
+		sw := newSendWorld(t)
+		tree := sw.addTask(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch, Docs: &fakeDocs{Dir: taskDir, Req: reqApproved, Arch: archApproved}}, "claude")
+		deps := sw.finish()
+		req := chosenReq(t, deps, sw.owner(), tree, "mkplan")
+		recs, err := sw.store.Records(Worktree{path: tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		panePath := writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p9", 4321))
+		sw.rec.reply("herdr pane list", paneListOutput([]fakePane{
+			{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: tree, Agent: "claude"},
+		}))
+		out, err := Send(context.Background(), deps, sw.owner(), req)
+		if err != nil || len(out.Actions) != 1 || out.Actions[0].Outcome != OutcomeSent {
+			t.Fatalf("Send = %+v, %v; want sent", out, err)
+		}
+		if _, err := os.Lstat(panePath); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("stale staff-pane.json after Send: %v, want not exist", err)
+		}
+	})
+}
