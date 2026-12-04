@@ -47,6 +47,7 @@ import (
 	"strings"
 
 	"github.com/isseis/yt2column/internal/cmdrunner"
+	"github.com/isseis/yt2column/internal/modelpattern"
 	"github.com/isseis/yt2column/internal/planmarker"
 )
 
@@ -178,7 +179,7 @@ func initHighReviewGit(ctx context.Context, inv Invocation, baseArg string) (g g
 	return g, om, headID, base, nil
 }
 
-func loadHighReviewContext(ctx context.Context, g gitClient, om string) ([]byte, []modelPattern, error) {
+func loadHighReviewContext(ctx context.Context, g gitClient, om string) ([]byte, []modelpattern.Pattern, error) {
 	exists, mode, err := g.checkRegularFile(ctx, om, contextDocRepoPath)
 	if err != nil {
 		if errors.Is(err, errPlan) {
@@ -345,7 +346,7 @@ func formatSkipOutput(ctx context.Context, g gitClient, doneLine []byte, after [
 	return out.String(), true, nil
 }
 
-func collectImplCoverage(ctx context.Context, g gitClient, commits []string, highPatterns []modelPattern) (covered, tainted map[string]struct{}, parentCounts map[string]int, err error) {
+func collectImplCoverage(ctx context.Context, g gitClient, commits []string, highPatterns []modelpattern.Pattern) (covered, tainted map[string]struct{}, parentCounts map[string]int, err error) {
 	covered = map[string]struct{}{}
 	tainted = map[string]struct{}{}
 	parentCounts = make(map[string]int, len(commits))
@@ -364,7 +365,7 @@ func collectImplCoverage(ctx context.Context, g gitClient, commits []string, hig
 	return covered, tainted, parentCounts, nil
 }
 
-func recordImplLine(ctx context.Context, g gitClient, line []byte, highPatterns []modelPattern, covered, tainted map[string]struct{}) error {
+func recordImplLine(ctx context.Context, g gitClient, line []byte, highPatterns []modelpattern.Pattern, covered, tainted map[string]struct{}) error {
 	start12, end12, ids, ok := parseImplRecordLine(line)
 	if !ok {
 		return nil
@@ -379,7 +380,7 @@ func recordImplLine(ctx context.Context, g gitClient, line []byte, highPatterns 
 	}
 	allHigh := true
 	for _, id := range ids {
-		if !matchesAnyPattern(id, highPatterns) {
+		if !modelpattern.MatchesAny(id, highPatterns) {
 			allHigh = false
 			break
 		}
@@ -398,7 +399,7 @@ func recordImplLine(ctx context.Context, g gitClient, line []byte, highPatterns 
 	return nil
 }
 
-func checkAllHighCoverage(ctx context.Context, g gitClient, commits []string, planPath string, highPatterns []modelPattern) (string, error) {
+func checkAllHighCoverage(ctx context.Context, g gitClient, commits []string, planPath string, highPatterns []modelpattern.Pattern) (string, error) {
 	covered, tainted, parentCounts, err := collectImplCoverage(ctx, g, commits, highPatterns)
 	if err != nil {
 		return "", err

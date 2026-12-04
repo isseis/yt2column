@@ -125,6 +125,7 @@ func TestCheckNonStandardExact(t *testing.T) {
 	want := []string{
 		module + "/internal/tasknaming",
 		module + "/internal/decide",
+		module + "/internal/modelpattern",
 		module + "/internal/planmarker",
 		module + "/internal/cmdrunner",
 		module + "/internal/fixprroute",

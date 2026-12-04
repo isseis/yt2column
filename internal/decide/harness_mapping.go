@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/isseis/yt2column/internal/modelpattern"
 	"github.com/isseis/yt2column/internal/planmarker"
 )
 
@@ -13,9 +14,6 @@ const (
 	mappingSeparatorRowNum = 2
 	mappingMinRowWithData  = 3
 	mappingColumnCount     = 5
-	maxLiteralPatternLen   = 64
-	maxPrefixPatternLen    = 63
-	maxSuffixLen           = 48
 	minCodeSpanLen         = 3
 	asciiPrintableMin      = 0x20
 	asciiPrintableMax      = 0x7E
@@ -58,51 +56,6 @@ type harnessRow struct {
 
 type harnessMapping struct {
 	rows []harnessRow
-}
-
-// modelPattern is a validated Verification pattern from the Harness model
-// mapping table: either a literal exact match or a trailing-wildcard prefix.
-type modelPattern struct {
-	raw    string
-	prefix string
-	isWild bool
-}
-
-func newModelPattern(pat string) modelPattern {
-	if prefix, ok := strings.CutSuffix(pat, "*"); ok {
-		return modelPattern{raw: pat, prefix: prefix, isWild: true}
-	}
-	return modelPattern{raw: pat}
-}
-
-// matches checks id against p without regex or glob evaluation: "." matches
-// only a literal ".", and a trailing-* suffix must match ^[a-z0-9.-]{1,48}$.
-func (p modelPattern) matches(id string) bool {
-	if !p.isWild {
-		return id == p.raw
-	}
-	if len(id) <= len(p.prefix) || !strings.HasPrefix(id, p.prefix) {
-		return false
-	}
-	suffix := id[len(p.prefix):]
-	if len(suffix) < 1 || len(suffix) > maxSuffixLen {
-		return false
-	}
-	for i := range len(suffix) {
-		if !isPatternBodyChar(suffix[i]) {
-			return false
-		}
-	}
-	return true
-}
-
-func matchesAnyPattern(id string, pats []modelPattern) bool {
-	for _, p := range pats {
-		if p.matches(id) {
-			return true
-		}
-	}
-	return false
 }
 
 // parseHarnessMapping validates the entire "### Harness model mapping" table
@@ -264,12 +217,12 @@ func validateMappingPattern(launch, pat string) error {
 		return fmt.Errorf("%w: Launch %s row cannot have Verification pattern -", errContextDoc, launch)
 	}
 	if prefix, isWild := strings.CutSuffix(pat, "*"); isWild {
-		if len(prefix) < 1 || len(prefix) > maxPrefixPatternLen || !isValidPatternCore(prefix) {
+		if !modelpattern.ValidPrefix(prefix) {
 			return fmt.Errorf("%w: invalid prefix Verification pattern in Harness model mapping", errContextDoc)
 		}
 		return nil
 	}
-	if len(pat) < 1 || len(pat) > maxLiteralPatternLen || !isValidPatternCore(pat) {
+	if !modelpattern.ValidLiteral(pat) {
 		return fmt.Errorf("%w: invalid literal Verification pattern in Harness model mapping", errContextDoc)
 	}
 	return nil
@@ -277,11 +230,11 @@ func validateMappingPattern(launch, pat string) error {
 
 // highAgentPatterns returns verification patterns for Role == high and
 // Launch == agent (self-verifying harnesses). Fails closed if none exist.
-func (m harnessMapping) highAgentPatterns() ([]modelPattern, error) {
-	var pats []modelPattern
+func (m harnessMapping) highAgentPatterns() ([]modelpattern.Pattern, error) {
+	var pats []modelpattern.Pattern
 	for _, r := range m.rows {
 		if r.role == roleHigh && r.launch == launchAgent {
-			pats = append(pats, newModelPattern(r.pattern))
+			pats = append(pats, modelpattern.New(r.pattern))
 		}
 	}
 	if len(pats) == 0 {
@@ -329,24 +282,4 @@ func isValidModelName(s string) bool {
 		}
 	}
 	return hasNonSpace
-}
-
-func isValidPatternCore(s string) bool {
-	if len(s) == 0 || !isLowerAlnum(s[0]) {
-		return false
-	}
-	for i := 1; i < len(s); i++ {
-		if !isPatternBodyChar(s[i]) {
-			return false
-		}
-	}
-	return true
-}
-
-func isLowerAlnum(c byte) bool {
-	return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
-}
-
-func isPatternBodyChar(c byte) bool {
-	return isLowerAlnum(c) || c == '.' || c == '-'
 }

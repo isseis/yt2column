@@ -500,8 +500,8 @@ func TestHighReviewDecision(t *testing.T) {
 				"claude-opus-4-7", "NONE all-high\n",
 			},
 		}
-		// The pattern-match boundaries themselves are internal/decide's
-		// TestModelPatternMatches.
+		// The pattern-match boundaries themselves are internal/modelpattern's
+		// TestPatternMatches.
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()

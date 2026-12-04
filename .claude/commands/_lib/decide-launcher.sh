@@ -50,6 +50,7 @@ EXTRACT_PATHS=(
 	go.mod
 	cmd/decide
 	internal/decide
+	internal/modelpattern
 	internal/planmarker
 	internal/cmdrunner
 	internal/tasknaming

@@ -860,7 +860,8 @@ its security rules in `docs/dev/security.md` §8.
   matches the allowlists, and any other stays `call-failed`; standard error
   and an error's `message` are never read.
   Exception: the decision tool (`internal/decide`, with the plan reading of
-  `internal/planmarker`) chooses behavior by inspecting the content of
+  `internal/planmarker` and the model ID pattern reading of
+  `internal/modelpattern`) chooses behavior by inspecting the content of
   commit messages, implementation plans, `_context.md`, git's output, the
   argument files of `adr-candidates`, and ADR file names. Scope: the record
   lines of the commit messages (the forms of `_lib/local-cli-review.md`,

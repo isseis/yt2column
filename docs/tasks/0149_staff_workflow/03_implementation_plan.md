@@ -117,6 +117,7 @@
 -   `internal/devscripts/decide_launcher_test.go` は、launcher の `EXTRACT_PATHS` と判定のツールの依存を合わせる。PR-1 で `internal/modelpattern` を足す。
 -   `internal/chief/running_test.go:77` の `TestRunningCommandTextMatchesThePaneInput` は、作業中のコマンドの読み取りと `paneinput` の構築子の文を合わせる。PR-5 で `NewStaffRunpr` の行を足す。
 -   `internal/chief/construction_test.go:20` の `guardedTypes` は、構築子だけが作ってよい型を挙げ、その型を足す変更で足す決まりである（下の「型の構築の経路」）。
+-   `internal/godepstest/godepstest_test.go:120` の `TestCheckNonStandardExact` は、`internal/decide` の非標準の依存の一覧を固定して比べる。PR-1 で `internal/modelpattern` を足す。
 
 **型の構築の経路（設計書 3.1 の型での振り分け）:** 振り分けに使う新しい型は `internal/chief` に置き、葉のパッケージへは移さない。型が `internal/chief` の記録・Herdr・送信の処理と結びつくためである。代わりに、パッケージの中のすべての複合リテラルと項目への代入を調べる今のガード（`internal/chief/construction_test.go` の `guardedTypes`）に、それぞれの型とその唯一の構築子を足す。対象は、staff の行（`StaffRoute`。ステップ 2-1）、staff の pane の記録の確かめの結果（ステップ 2-2）、祖先の照合の結果を型で表すときはその型（ステップ 5-1）、ワークフローの定義の型（`StaffWorkflow`・`StepSpec`・`Transition`。ステップ 5-3）、`StaffPaneWriter` と staff の記録の書き手（ステップ 5-4。送信の間に変わる値は守らない別の型に持たせる）である。`paneinput.Command` と `paneinput.Prompt` は今のとおり葉のパッケージの構築子だけで作られ、`StaffPaneWriter` は `paneinput.Prompt` だけを受け取る（設計書 3.10.1）。
 
@@ -128,14 +129,14 @@
 
 #### ステップ 1-1：モデルの ID のパターンの読み取りを共有のパッケージへ移す
 
--   **変えるファイル:** `internal/modelpattern/`（新）、`internal/decide/harness_mapping.go`・`harness_mapping_test.go`、`internal/decide/review_records.go`（`maxOverlapLenDiff`）、`.claude/commands/_lib/decide-launcher.sh`、`docs/dev/conventions/package_reference.md`、`CLAUDE.md`（判定のツールの例外）
--   [ ] `internal/decide/harness_mapping.go` のパターンの形の確かめと照合（1.3 の範囲）を `internal/modelpattern` に移し、`internal/decide` から呼ぶ。`internal/decide` の振る舞いは変えない。
--   [ ] パターンの形と照合のテストを `internal/modelpattern` へ移す。`internal/decide/harness_mapping_test.go` には表の読み方のテストを残す。移動は 2 つのコミットに分ける。coverage-compare は、HEAD にだけある関数（`internal/coveragecompare/classify.go:93-102`）と、書き換えた行を持つ関数（`:159-164`）があると `STOP unmatched` で終わり、`PASS` にならないためである（`judge.go:115-117`）。
+-   **変えるファイル:** `internal/modelpattern/`（新）、`internal/decide/harness_mapping.go`・`harness_mapping_test.go`・`high_review.go`、`internal/decide/review_records.go`（`maxOverlapLenDiff`）、`internal/godepstest/godepstest_test.go`、`.claude/commands/_lib/decide-launcher.sh`、`docs/dev/conventions/package_reference.md`、`CLAUDE.md`（判定のツールの例外）
+-   [x] `internal/decide/harness_mapping.go` のパターンの形の確かめと照合（1.3 の範囲）を `internal/modelpattern` に移し、`internal/decide` から呼ぶ。`internal/decide` の振る舞いは変えない。
+-   [x] パターンの形と照合のテストを `internal/modelpattern` へ移す。`internal/decide/harness_mapping_test.go` には表の読み方のテストを残す。移動は 2 つのコミットに分ける。coverage-compare は、HEAD にだけある関数（`internal/coveragecompare/classify.go:93-102`）と、書き換えた行を持つ関数（`:159-164`）があると `STOP unmatched` で終わり、`PASS` にならないためである（`judge.go:115-117`）。
     -   **1 つ目のコミット:** `internal/modelpattern` とそのテストを足し、`internal/decide` の呼び出しをそこへ向ける。`internal/decide` のテストは消さない。そのテストが直に呼ぶ unexported の関数は、`internal/modelpattern` を呼ぶだけの薄い関数として `internal/decide` に残す。
     -   **2 つ目のコミット:** 移した重複のテストと、1 つ目のコミットで残した薄い関数だけを消す。関数をまるごと消す差分は、coverage-compare が消えた関数として挙げる（`classify.go:110-111` の `rangeDeleted`）。`make coverage-compare BASE=<1 つ目のコミット>` の通った出力を、このコミットのメッセージと PR の説明に書く（`CLAUDE.md` の「Deleting a test is a claim that must be checked」）。
     -   coverage-compare は移した関数を移す前と後で比べないので、移す前と後のテストの場合の名前を対にした一覧を 2 つ目のコミットのメッセージに書き、落とした場合がないことを示す。
--   [ ] launcher の `EXTRACT_PATHS` に `internal/modelpattern` を足す。
--   [ ] `package_reference.md` に行を足す。`CLAUDE.md` の「Declare, don't infer」の判定のツールの例外に、パターンの読み取りが `internal/modelpattern` にあることを書く。
+-   [x] launcher の `EXTRACT_PATHS` に `internal/modelpattern` を足す。
+-   [x] `package_reference.md` に行を足す。`CLAUDE.md` の「Declare, don't infer」の判定のツールの例外に、パターンの読み取りが `internal/modelpattern` にあることを書く。
 -   **完了の条件:** `make test` と `make lint` が通る（`TestPackageReferenceListsPackages` と launcher のテストを含む）。2 つ目のコミットの coverage-compare が `PASS` で終わる。
 
 ### PR-1 作成ポイント: model pattern package
@@ -152,10 +153,10 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1338
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 2: chief の側（送り先の表、staff の記録の読み取り、chief が送らない条件）
 
@@ -600,7 +601,7 @@ PR-8 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 
 ## 6. 実装チェックリスト (Implementation Checklist)
 
-- [ ] PR-1 マージ済み（対象ステップ: 1-1）
+- [x] PR-1 マージ済み（対象ステップ: 1-1）
 - [ ] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4 / 2-5 / 2-6）
 - [ ] PR-2 のマージの後、新しい chief を入れ直した
 - [ ] PR-3 マージ済み（対象ステップ: 3-1 / 3-2）
