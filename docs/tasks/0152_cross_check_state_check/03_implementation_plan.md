@@ -496,7 +496,9 @@ AC-30 の「どの手順の文書にも状態をとる bash のブロックは�
 - **Checks:** 状態をとるブロックがあれば失敗すること、ないときは成功すること。各検査は、少なくとも 1 つの壊し方で失敗することを確かめる。
 - **Planned runs:** PR-4 を作る前に、`/runplan` が走らせる。
 - **Tests:** コミットしない。
-- **Breakage record:**（4-6 の作業で `/runplan` が書く。）
+- **Breakage record:** スクリプトの中身を `a5d0d8bdfa919b8437e1014e173296b27f66d43d` で確かめた（壊し方は作業ツリーにだけ加え、確かめた後に戻した）。
+    -   **状態をとるブロックがあれば失敗すること:** `.claude/commands/_lib/cross-check-review.md` を merge-base（`7aa3a436fc55c19f83cce9cfd5a31a5e263a6a58`）の中身に戻すと、`.claude/commands/_lib/cross-check-review.md:816` を出して終了コード 1 で終わった。
+    -   **ないときは成功すること（読めない入力では成功としない）:** `.claude/commands/japrose.md` の末尾に閉じない bash のコードブロックを足すと、`unclosed code block` を出して終了コード 2 で終わった。壊し方を戻すと、`no-state-block: PASS: no state block in 40 files` を出して終了コード 0 で終わった。
 - **Run record:**（4-6 の作業で `/runplan` が書く。）
 
 ---
