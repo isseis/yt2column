@@ -1624,14 +1624,24 @@ func TestCreateToRemove(t *testing.T) {
 func TestRemovalBlockedByStaffRecords(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		name      string
-		file      string
-		data      []byte
-		wantState WorkspaceState
+		name            string
+		wantActive      bool
+		wantPaneProcess StaffPaneStatus
+		setup           func(t *testing.T, sw *sendWorld, recs WorkspaceRecords)
 	}{
-		{"staff active", staffActiveFile, validStaffActiveJSON(removalWS+":p9", 4321), StateNeedsCheck},
-		{"unreadable staff-active", staffActiveFile, []byte("{bad"), StateNeedsCheck},
-		{"unreadable staff-pane", staffPaneFile, []byte("{bad"), StateNeedsCheck},
+		{"staff active", true, StaffPaneStatusNone, func(t *testing.T, _ *sendWorld, recs WorkspaceRecords) {
+			writeStaffFile(t, recs, staffActiveFile, validStaffActiveJSON(removalWS+":p9", 4321))
+		}},
+		{"unreadable staff-active", false, StaffPaneStatusNone, func(t *testing.T, _ *sendWorld, recs WorkspaceRecords) {
+			writeStaffFile(t, recs, staffActiveFile, []byte("{bad"))
+		}},
+		{"unreadable staff-pane", false, StaffPaneStatusUnreadable, func(t *testing.T, _ *sendWorld, recs WorkspaceRecords) {
+			writeStaffFile(t, recs, staffPaneFile, []byte("{bad"))
+		}},
+		{"staff pane process changed", false, StaffPaneStatusChanged, func(t *testing.T, sw *sendWorld, recs WorkspaceRecords) {
+			writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON(removalWS+":p1", 4321))
+			sw.rec.reply("herdr pane process-info --pane "+removalWS+":p1", processInfoOutput(removalWS+":p1", 1000, 9999, 9999))
+		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1640,46 +1650,27 @@ func TestRemovalBlockedByStaffRecords(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			writeStaffFile(t, recs, tc.file, tc.data)
+			tc.setup(t, sw, recs)
 			snap := snapshotOf(t, sw)
 			row := rowOf(t, snap, removalLabel)
 			if row.Removal != nil || row.RemovalRow || len(removalItems(snap)) != 0 {
 				t.Fatalf("row.Removal=%+v, RemovalRow=%v, removalItems=%+v; want none", row.Removal, row.RemovalRow, removalItems(snap))
 			}
-			if row.State != tc.wantState {
-				t.Errorf("row.State = %v, want %v", row.State, tc.wantState)
+			if row.State != StateNeedsCheck || row.StaffActive != tc.wantActive || row.StaffPaneProcess != tc.wantPaneProcess {
+				t.Errorf("row = %+v; want StateNeedsCheck, StaffActive=%v, StaffPaneProcess=%v", row, tc.wantActive, tc.wantPaneProcess)
 			}
 			out, err := Remove(context.Background(), sw.finish(), rs.tree)
 			if err != nil {
 				t.Fatalf("Remove error: %v", err)
 			}
-			if out.Result != RemoveRefused || out.Refusal != RemoveRefusalChecksFailed {
-				t.Errorf("Remove = %+v; want refused/checks_failed", out)
+			if out.Result != RemoveRefused || out.Refusal != RemoveRefusalChecksFailed || len(out.Checks) != 1 || out.Checks[0].Check != RemovalCheckCandidate || out.Checks[0].Passed {
+				t.Errorf("Remove = %+v; want refused/checks_failed with failed candidate check", out)
+			}
+			if writes := writesOf(sw.rec); len(writes) != 0 {
+				t.Errorf("Remove ran writes %v, want none", writes)
 			}
 		})
 	}
-
-	t.Run("staff pane process changed keeps needs_check and refuses Remove", func(t *testing.T) {
-		sw, rs := newRemovalWorld(t)
-		recs, err := sw.store.Records(Worktree{path: rs.tree})
-		if err != nil {
-			t.Fatal(err)
-		}
-		writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON(removalWS+":p1", 4321))
-		sw.rec.reply("herdr pane process-info --pane "+removalWS+":p1", processInfoOutput(removalWS+":p1", 1000, 9999, 9999))
-		snap := snapshotOf(t, sw)
-		row := rowOf(t, snap, removalLabel)
-		if row.State != StateNeedsCheck || row.StaffPaneProcess != StaffPaneStatusChanged || row.Removal != nil || row.RemovalRow || len(removalItems(snap)) != 0 {
-			t.Fatalf("row = %+v, removalItems = %+v; want StateNeedsCheck/changed with no removal", row, removalItems(snap))
-		}
-		out, err := Remove(context.Background(), sw.finish(), rs.tree)
-		if err != nil {
-			t.Fatalf("Remove error: %v", err)
-		}
-		if out.Result != RemoveRefused || out.Refusal != RemoveRefusalChecksFailed {
-			t.Errorf("Remove = %+v; want refused/checks_failed", out)
-		}
-	})
 
 	t.Run("normal removal removes staff-pane.json", func(t *testing.T) {
 		cw := newCreateWorld(t, nil)

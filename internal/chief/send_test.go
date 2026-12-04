@@ -1617,46 +1617,40 @@ func TestTargetPaneSkipsStaffPane(t *testing.T) {
 // foreground process group changed or staff-pane.json is unreadable.
 func TestTargetPaneStaffProcessChanged(t *testing.T) {
 	t.Parallel()
-	t.Run("process group changed", func(t *testing.T) {
-		sw := newSendWorld(t)
-		tree := sw.addTask(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch, Docs: &fakeDocs{Dir: taskDir, Req: reqApproved, Arch: archApproved}}, "claude", "claude")
-		deps := sw.finish()
-		req := chosenReq(t, deps, sw.owner(), tree, "mkplan")
-		recs, err := sw.store.Records(Worktree{path: tree})
-		if err != nil {
-			t.Fatal(err)
-		}
-		writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p2", 4321))
-		sw.rec.reply("herdr pane list", paneListOutput([]fakePane{
-			{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: tree, Agent: "claude"},
-			{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: tree, Agent: "claude"},
-		}))
-		sw.rec.reply("herdr pane process-info --pane w1:p2", processInfoOutput("w1:p2", 1000, 9999, 9999))
-		out, err := Send(context.Background(), deps, sw.owner(), req)
-		if err != nil || len(out.Actions) != 1 || out.Actions[0].Outcome != OutcomeNotSent || out.Actions[0].Reason != NotSentStaffUnreadable {
-			t.Fatalf("Send = %+v, %v; want not_sent/staff_unreadable", out, err)
-		}
-		if got := sw.rec.prompts(); len(got) != 0 {
-			t.Errorf("typed %v, want nothing", got)
-		}
-	})
-
-	t.Run("unreadable staff-pane record", func(t *testing.T) {
-		sw := newSendWorld(t)
-		tree := sw.addTask(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch, Docs: &fakeDocs{Dir: taskDir, Req: reqApproved, Arch: archApproved}}, "claude")
-		deps := sw.finish()
-		req := chosenReq(t, deps, sw.owner(), tree, "mkplan")
-		recs, err := sw.store.Records(Worktree{path: tree})
-		if err != nil {
-			t.Fatal(err)
-		}
-		writeStaffFile(t, recs, staffPaneFile, []byte("{bad"))
-		out, err := Send(context.Background(), deps, sw.owner(), req)
-		if err != nil || len(out.Actions) != 1 || out.Actions[0].Outcome != OutcomeNotSent || out.Actions[0].Reason != NotSentStaffUnreadable {
-			t.Fatalf("Send = %+v, %v; want not_sent/staff_unreadable", out, err)
-		}
-		if got := sw.rec.prompts(); len(got) != 0 {
-			t.Errorf("typed %v, want nothing", got)
-		}
-	})
+	for _, tc := range []struct {
+		name  string
+		panes []string
+		setup func(t *testing.T, sw *sendWorld, tree string, recs WorkspaceRecords)
+	}{
+		{"process group changed", []string{"claude", "claude"}, func(t *testing.T, sw *sendWorld, tree string, recs WorkspaceRecords) {
+			writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p2", 4321))
+			sw.rec.reply("herdr pane list", paneListOutput([]fakePane{
+				{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: tree, Agent: "claude"},
+				{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: tree, Agent: "claude"},
+			}))
+			sw.rec.reply("herdr pane process-info --pane w1:p2", processInfoOutput("w1:p2", 1000, 9999, 9999))
+		}},
+		{"unreadable staff-pane record", []string{"claude"}, func(t *testing.T, _ *sendWorld, _ string, recs WorkspaceRecords) {
+			writeStaffFile(t, recs, staffPaneFile, []byte("{bad"))
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sw := newSendWorld(t)
+			tree := sw.addTask(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch, Docs: &fakeDocs{Dir: taskDir, Req: reqApproved, Arch: archApproved}}, tc.panes...)
+			deps := sw.finish()
+			req := chosenReq(t, deps, sw.owner(), tree, "mkplan")
+			recs, err := sw.store.Records(Worktree{path: tree})
+			if err != nil {
+				t.Fatal(err)
+			}
+			tc.setup(t, sw, tree, recs)
+			out, err := Send(context.Background(), deps, sw.owner(), req)
+			if err != nil || len(out.Actions) != 1 || out.Actions[0].Outcome != OutcomeNotSent || out.Actions[0].Reason != NotSentStaffUnreadable {
+				t.Fatalf("Send = %+v, %v; want not_sent/staff_unreadable", out, err)
+			}
+			if got := sw.rec.prompts(); len(got) != 0 {
+				t.Errorf("typed %v, want nothing", got)
+			}
+		})
+	}
 }

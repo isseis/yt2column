@@ -910,7 +910,6 @@ func TestSendFixprSkipsVerifiedStaffPaneWhenNoWorkerClaude(t *testing.T) {
 	}
 	sw.rec.reply("herdr pane list", paneListOutput([]fakePane{
 		{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: tree, Agent: "claude"},
-		{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: tree, Agent: "opencode"},
 	}))
 	sw.rec.reply("herdr pane process-info --pane w1:p1", processInfoOutput("w1:p1", 1000, 4321, 4321))
 	// Write staff-pane.json during the fetch inside readFixpr (after settleHeld,
@@ -920,8 +919,8 @@ func TestSendFixprSkipsVerifiedStaffPaneWhenNoWorkerClaude(t *testing.T) {
 		return reply{}
 	})
 	out := sendFixpr(t, deps, tree, item)
-	if len(out.Actions) != 1 || out.Actions[0].Outcome != OutcomeNotSent {
-		t.Fatalf("sendFixpr = %+v; want OutcomeNotSent", out.Actions)
+	if len(out.Actions) != 1 || out.Actions[0].Outcome != OutcomeNotSent || out.Actions[0].Reason != NotSentNotOffered {
+		t.Fatalf("sendFixpr = %+v; want OutcomeNotSent/NotSentNotOffered", out.Actions)
 	}
 	if prompts := sw.rec.prompts(); len(prompts) != 0 {
 		t.Errorf("typed into staff pane: %v", prompts)
@@ -951,7 +950,6 @@ func TestCollectFixprStaffState(t *testing.T) {
 		writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p3", 4321))
 		sw.rec.reply("herdr pane list", paneListOutput([]fakePane{
 			{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: tree, Agent: "claude"},
-			{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: tree, Agent: "opencode"},
 			{Pane: "w1:p3", Tab: "w1:t3", Workspace: "w1", Dir: tree, Agent: "claude"},
 		}))
 		sw.rec.reply("herdr pane process-info --pane w1:p3", processInfoOutput("w1:p3", 1000, 4321, 4321))
@@ -973,7 +971,6 @@ func TestCollectFixprStaffState(t *testing.T) {
 			writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p1", 4321))
 			sw.rec.reply("herdr pane list", paneListOutput([]fakePane{
 				{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: tree, Agent: "claude"},
-				{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: tree, Agent: "opencode"},
 			}))
 			sw.rec.reply("herdr pane process-info --pane w1:p1", processInfoOutput("w1:p1", 1000, 9999, 9999))
 		}},
@@ -990,8 +987,8 @@ func TestCollectFixprStaffState(t *testing.T) {
 			}
 			tc.setup(t, sw, tree, recs)
 			d := detailOf(t, deps, tree)
-			if d.Fixpr == nil || d.Fixpr.Proposal.Command != nil {
-				t.Fatalf("collectFixpr(%s) = %+v; want non-sendable proposal", tc.name, d.Fixpr)
+			if d.Fixpr == nil || d.Fixpr.Proposal.Command != nil || !slices.Equal(d.Fixpr.Proposal.Reasons, []string{fixprReasonStopped}) {
+				t.Fatalf("collectFixpr(%s) = %+v; want non-sendable proposal with reason [%s]", tc.name, d.Fixpr, fixprReasonStopped)
 			}
 		})
 	}

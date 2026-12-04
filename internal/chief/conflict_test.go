@@ -1281,6 +1281,9 @@ func TestConflictAutoSendBlockedByStaff(t *testing.T) {
 		writeStaffFile(t, recs, staffActiveFile, []byte("{bad"))
 		out := cw.tick()
 		assertNoPrompts(t, cw.sendWorld)
+		if len(out.ConflictSends) != 0 {
+			t.Errorf("ConflictSends = %+v, want none when row became needs_check", out.ConflictSends)
+		}
 		row := rowOf(t, out.Snapshot, "ws")
 		if row.State != StateNeedsCheck || !row.StaffUnreadable {
 			t.Errorf("row = %+v; want StateNeedsCheck and StaffUnreadable", row)
@@ -1358,9 +1361,10 @@ func TestConflictAutoSendSkipsVerifiedStaffPaneWhenNoWorkerClaude(t *testing.T) 
 		})
 		out := cw.tick()
 		assertNoPrompts(t, cw.sendWorld)
-		if len(out.ConflictSends) != 1 || out.ConflictSends[0].Action == nil || out.ConflictSends[0].Action.Outcome != OutcomeNotSent {
-			t.Fatalf("ConflictSends = %+v; want OutcomeNotSent", out.ConflictSends)
+		if len(out.ConflictSends) != 1 || out.ConflictSends[0].Action == nil || out.ConflictSends[0].Action.Outcome != OutcomeNotSent || out.ConflictSends[0].Action.Reason != NotSentConditions {
+			t.Fatalf("ConflictSends = %+v; want OutcomeNotSent/NotSentConditions", out.ConflictSends)
 		}
+		assertConflictReason(t, out, conflictReasonNoSingleClaudePane)
 	})
 }
 

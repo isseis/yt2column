@@ -333,22 +333,23 @@ func TestReadRoutingAtCommit(t *testing.T) {
 func TestRoutingStaffRow(t *testing.T) {
 	t.Parallel()
 	doc := string(repoContext(t))
-	routing, err := ParseRouting([]byte(doc))
+	staffRow := repositoryRow(t, "staff")
+
+	// Prefix pattern on Claude Code parses cleanly and matches by prefix.
+	prefixEdited := strings.Replace(doc, staffRow, rowWithCell(t, rowWithCell(t, staffRow, 2, "Claude Code"), 3, "`claude-haiku-*`"), 1)
+	r1, err := ParseRouting([]byte(prefixEdited))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("staff row with Claude Code and prefix pattern: %v", err)
 	}
-	staff, err := routing.Staff()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if staff.Agent() != paneinput.AgentClaudeCode || staff.PatternText() != "claude-haiku-*" {
-		t.Errorf("staff = %d %q, want Claude Code claude-haiku-*", staff.Agent(), staff.PatternText())
+	staff, err := r1.Staff()
+	if err != nil || staff.Agent() != paneinput.AgentClaudeCode || staff.PatternText() != "claude-haiku-*" {
+		t.Fatalf("staff = %+v, %v; want Claude Code claude-haiku-*", staff, err)
 	}
 	if !staff.Pattern().Matches("claude-haiku-4-5") || staff.Pattern().Matches("claude-opus-4-6") {
 		t.Errorf("staff pattern %q match mismatch", staff.PatternText())
 	}
+
 	// Literal model ID and OpenCode agent both parse cleanly.
-	staffRow := repositoryRow(t, "staff")
 	edited := strings.Replace(doc, staffRow, rowWithCell(t, rowWithCell(t, staffRow, 2, "OpenCode"), 3, "`deepseek-chat`"), 1)
 	if edited == doc {
 		t.Fatal("staff row not replaced")
@@ -361,9 +362,11 @@ func TestRoutingStaffRow(t *testing.T) {
 	if err != nil || s2.Agent() != paneinput.AgentOpenCode || s2.PatternText() != "deepseek-chat" || !s2.Pattern().Matches("deepseek-chat") {
 		t.Errorf("s2 = %+v, %v", s2, err)
 	}
+
 	// OpenCode route with "-" effort parses cleanly and matches empty status-line effort.
 	runprRow := repositoryRow(t, "runpr")
-	noEffort := strings.Replace(doc, runprRow, rowWithCell(t, runprRow, 4, "`-`"), 1)
+	ocNoEffortRow := rowWithCell(t, rowWithCell(t, rowWithCell(t, runprRow, 2, "OpenCode"), 3, "`DeepSeek V4.1 Flash 1017 OpenCode Go`"), 4, "`-`")
+	noEffort := strings.Replace(doc, runprRow, ocNoEffortRow, 1)
 	if noEffort == doc {
 		t.Fatal("runpr row not replaced")
 	}

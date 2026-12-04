@@ -23,6 +23,9 @@ func TestOutputValueNames(t *testing.T) {
 	if n := runningUnknownName(RunningUnknownNone); n != "" {
 		t.Fatalf("a decided command's running_unknown is %q, want empty", n)
 	}
+	if n := staffPaneProcessName(StaffPaneStatusNone); n != "" {
+		t.Fatalf("an absent staff pane record's staff_pane_process is %q, want empty", n)
+	}
 	for _, c := range []struct {
 		key string
 		// first and count are the first value listed and the number of

@@ -125,6 +125,16 @@ func TestStaffRecordsStrictRead(t *testing.T) {
 		}
 	})
 
+	t.Run("missing records", func(t *testing.T) {
+		recs := newTestWorkspaceRecords(t)
+		if state, rec, err := recs.StaffActive(); err != nil || state != StaffActiveNone || rec != nil {
+			t.Fatalf("missing StaffActive() = %d, %+v, %v; want StaffActiveNone", state, rec, err)
+		}
+		if rec, err := recs.StaffPane(); err != nil || rec != nil {
+			t.Fatalf("missing StaffPane() = %+v, %v; want nil", rec, err)
+		}
+	})
+
 	t.Run("unsafe file mode and symlink", func(t *testing.T) {
 		fixUmask(t)
 		recs := newTestWorkspaceRecords(t)
@@ -132,8 +142,8 @@ func TestStaffRecordsStrictRead(t *testing.T) {
 		if err := os.Chmod(p, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if state, _, err := recs.StaffActive(); err == nil || state != StaffActiveUnreadable {
-			t.Errorf("mode 0644 StaffActive() = %d, %v; want error", state, err)
+		if state, _, err := recs.StaffActive(); !errors.Is(err, privatefile.ErrUnsafe) || state != StaffActiveUnreadable {
+			t.Errorf("mode 0644 StaffActive() = %d, %v; want ErrUnsafe", state, err)
 		}
 
 		target := filepath.Join(t.TempDir(), "real.json")
@@ -144,8 +154,8 @@ func TestStaffRecordsStrictRead(t *testing.T) {
 		if err := os.Symlink(target, link); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := recs.StaffPane(); err == nil {
-			t.Error("symlink StaffPane() succeeded, want error")
+		if _, err := recs.StaffPane(); !errors.Is(err, privatefile.ErrUnsafe) {
+			t.Errorf("symlink StaffPane() error = %v, want ErrUnsafe", err)
 		}
 	})
 
@@ -212,20 +222,6 @@ func TestStaffRecordsStrictRead(t *testing.T) {
 			})
 		}
 	})
-}
-
-// TestStaffActiveState checks missing, present, unreadable, and zero-value
-// StaffActiveState behavior.
-func TestStaffActiveState(t *testing.T) {
-	t.Parallel()
-	var zero StaffActiveState
-	if zero != StaffActiveUnreadable {
-		t.Fatalf("zero StaffActiveState = %d, want StaffActiveUnreadable", zero)
-	}
-	recs := newTestWorkspaceRecords(t)
-	if state, rec, err := recs.StaffActive(); err != nil || state != StaffActiveNone || rec != nil {
-		t.Fatalf("missing StaffActive() = %d, %+v, %v; want StaffActiveNone", state, rec, err)
-	}
 }
 
 // TestCheckStaffPane verifies all outcomes of staff-pane.json verification

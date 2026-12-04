@@ -673,10 +673,15 @@ func TestOfferedResetStaffPane(t *testing.T) {
 	})
 
 	for _, tc := range []struct {
-		name  string
-		setup func(t *testing.T, mw *mergeWorld, recs WorkspaceRecords)
+		name      string
+		wantState WorkspaceState
+		reason    NotSentReason
+		setup     func(t *testing.T, mw *mergeWorld, recs WorkspaceRecords)
 	}{
-		{"process group changed", func(t *testing.T, mw *mergeWorld, recs WorkspaceRecords) {
+		{"staff active suppresses addResets on awaiting_review row", StateAwaitingReview, NotSentStaffActive, func(t *testing.T, _ *mergeWorld, recs WorkspaceRecords) {
+			writeStaffFile(t, recs, staffActiveFile, validStaffActiveJSON("w1:p9", 4321))
+		}},
+		{"process group changed", StateNeedsCheck, NotSentStaffUnreadable, func(t *testing.T, mw *mergeWorld, recs WorkspaceRecords) {
 			writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p1", 4321))
 			mw.rec.reply("herdr pane list", paneListOutput([]fakePane{
 				{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: mw.tree, Agent: "claude"},
@@ -684,7 +689,7 @@ func TestOfferedResetStaffPane(t *testing.T) {
 			}))
 			mw.rec.reply("herdr pane process-info --pane w1:p1", processInfoOutput("w1:p1", 1000, 9999, 9999))
 		}},
-		{"unreadable staff-pane", func(t *testing.T, _ *mergeWorld, recs WorkspaceRecords) {
+		{"unreadable staff-pane", StateNeedsCheck, NotSentStaffUnreadable, func(t *testing.T, _ *mergeWorld, recs WorkspaceRecords) {
 			writeStaffFile(t, recs, staffPaneFile, []byte("{bad"))
 		}},
 	} {
@@ -698,12 +703,13 @@ func TestOfferedResetStaffPane(t *testing.T) {
 			}
 			tc.setup(t, mw, recs)
 			snap := mw.snapshot()
-			if len(resetItems(snap.Pending)) != 0 || rowOf(t, snap, "ws").State != StateNeedsCheck {
-				t.Errorf("snapshot row=%+v pending=%+v; want StateNeedsCheck and no reset item", rowOf(t, snap, "ws"), snap.Pending)
+			row := rowOf(t, snap, "ws")
+			if len(row.Resets) != 0 || len(resetItems(snap.Pending)) != 0 || row.State != tc.wantState {
+				t.Errorf("snapshot row=%+v pending=%+v; want state %v and no resets", row, snap.Pending, tc.wantState)
 			}
 			got := mw.offeredReset(check)
-			if got.Outcome != OutcomeNotSent || got.Reason != NotSentStaffUnreadable {
-				t.Fatalf("offeredReset = %+v; want not_sent/staff_unreadable", got)
+			if got.Outcome != OutcomeNotSent || got.Reason != tc.reason {
+				t.Fatalf("offeredReset = %+v; want not_sent/%v", got, tc.reason)
 			}
 			if prompts := mw.rec.prompts(); len(prompts) != 0 {
 				t.Errorf("typed %v, want nothing", prompts)
