@@ -64,6 +64,22 @@ func TestCheckDriverConfig(t *testing.T) {
 			wantReason: RefusalMergeDefault,
 		},
 		{
+			name: "merge_set_driver_refused",
+			setup: func(_ *testing.T, r *testRepo) string {
+				r.Git("config", "merge.set.driver", "true")
+				return ""
+			},
+			wantReason: RefusalMergeDefault,
+		},
+		{
+			name: "merge_unspecified_driver_refused",
+			setup: func(_ *testing.T, r *testRepo) string {
+				r.Git("config", "merge.unspecified.driver", "true")
+				return ""
+			},
+			wantReason: RefusalMergeDefault,
+		},
+		{
 			name: "subdirectory_detects_info_attributes",
 			setup: func(t *testing.T, r *testRepo) string {
 				sub := filepath.Join(r.Dir, "nested", "dir")
@@ -475,8 +491,34 @@ func TestCheckMergeDrivers(t *testing.T) {
 			if !slices.Equal(refusal.Paths, tc.wantPaths) {
 				t.Errorf("Paths = %v, want %v", refusal.Paths, tc.wantPaths)
 			}
+			if !strings.Contains(refusal.Detail, "renamed") {
+				t.Errorf("Detail = %q, want wording covering both changed and renamed paths", refusal.Detail)
+			}
 		})
 	}
+
+	t.Run("merge_set_driver_shadowing_check_attr_refused", func(t *testing.T) {
+		t.Parallel()
+		r := newTestRepo(t)
+		base := r.Commit("base", map[string]string{
+			".gitattributes": "a.txt merge=set\n",
+			"a.txt":          "base\n",
+		})
+		ours := r.Commit("ours", map[string]string{
+			".gitattributes": "a.txt merge=set\n",
+			"a.txt":          "ours\n",
+		}, base)
+		theirs := r.Commit("theirs", map[string]string{
+			".gitattributes": "a.txt merge=set\n",
+			"a.txt":          "theirs\n",
+		}, base)
+		r.Git("config", "merge.set.driver", "true")
+		err := CheckMergeDrivers(t.Context(), r.GitFunc(""), base, ours, theirs)
+		refusal, ok := errors.AsType[*RefusalError](err)
+		if !ok || refusal.Reason != RefusalMergeDefault {
+			t.Fatalf("CheckMergeDrivers = %v, want RefusalMergeDefault", err)
+		}
+	})
 
 	t.Run("invalid_arguments_rejected", func(t *testing.T) {
 		t.Parallel()

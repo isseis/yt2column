@@ -67,7 +67,7 @@ const (
 	RefusalUnknown        RefusalReason = iota // unclassified refusal
 	RefusalGitFailed                           // git execution, stat, or output parsing failed
 	RefusalInfoAttributes                      // $GIT_DIR/info/attributes is non-empty or not a regular file
-	RefusalMergeDefault                        // merge.default is set in git config
+	RefusalMergeDefault                        // merge.default or an ambiguous merge.<set|unspecified>.driver is set in git config
 	RefusalMergeDriver                         // one or more paths have a merge driver other than default text merge
 )
 
@@ -151,8 +151,11 @@ func MergeConfig(attrTree string) []string {
 }
 
 // CheckDriverConfig refuses unless $GIT_DIR/info/attributes is absent or an
-// empty regular file and merge.default is unset in git configuration: either
-// could select a custom merge driver for any path.
+// empty regular file and merge.default, merge.set.driver, and
+// merge.unspecified.driver are unset in git configuration: any of them could
+// select an external merge driver (the latter two shadow git check-attr's
+// "set" and "unspecified" outputs when .gitattributes sets merge=set or
+// merge=unspecified).
 func CheckDriverConfig(ctx context.Context, git GitFunc) error {
 	if git == nil {
 		return &RefusalError{
@@ -193,15 +196,24 @@ func CheckDriverConfig(ctx context.Context, git GitFunc) error {
 			Err:    err,
 		}
 	}
-	if _, err := git(ctx, "config", "--get", "merge.default"); err == nil {
+	for _, key := range []string{"merge.default", "merge.set.driver", "merge.unspecified.driver"} {
+		if err := checkConfigUnset(ctx, git, key); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func checkConfigUnset(ctx context.Context, git GitFunc, key string) error {
+	if _, err := git(ctx, "config", "--get", key); err == nil {
 		return &RefusalError{
 			Reason: RefusalMergeDefault,
-			Detail: "merge.default is set and would merge files with another driver",
+			Detail: fmt.Sprintf("%s is set and could select a merge driver other than the default text merge", key),
 		}
 	} else if exitErr, ok := errors.AsType[*cmdrunner.ExitError](err); ctx.Err() != nil || !ok || exitErr.Code != 1 || len(exitErr.Stdout) != 0 || len(exitErr.Stderr) != 0 {
 		return &RefusalError{
 			Reason: RefusalGitFailed,
-			Detail: fmt.Sprintf("could not read merge.default: %v", err),
+			Detail: fmt.Sprintf("could not read %s: %v", key, err),
 			Err:    err,
 		}
 	}
@@ -278,7 +290,7 @@ func CheckMergeDrivers(ctx context.Context, git GitFunc, base, ours, theirs stri
 		slices.Sort(offending)
 		return &RefusalError{
 			Reason: RefusalMergeDriver,
-			Detail: "a path both sides changed has a merge driver other than the text merge",
+			Detail: "a path changed on both sides or renamed on either side has a merge driver other than the text merge",
 			Paths:  offending,
 		}
 	}
@@ -365,9 +377,13 @@ func RenamedPaths(ctx context.Context, git GitFunc, base string, sides ...string
 	return renamed, nil
 }
 
-// MergeAttributes returns the merge attribute of each repository-root-relative
-// path in paths as read under MergeConfig(attrTree), or from source's tree
-// when source is non-empty: "unspecified", "set", "unset", or a driver name.
+// MergeAttributes returns the raw git check-attr value of the merge attribute
+// for each repository-root-relative path in paths as read under
+// MergeConfig(attrTree), or from source's tree when source is non-empty:
+// "unspecified", "set", "unset", or a driver name (note that literal
+// merge=set / merge=unspecified values also print "set" / "unspecified", which
+// CheckDriverConfig guards against by refusing merge.set.driver and
+// merge.unspecified.driver).
 // When paths is empty, it returns an empty map without invoking git.
 //
 // Invariant: paths are always evaluated relative to the repository root, even
