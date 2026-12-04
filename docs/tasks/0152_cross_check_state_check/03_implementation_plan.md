@@ -239,7 +239,7 @@
   - 対象: `.claude/commands/_lib/decide-launcher.sh`、`internal/devscripts/decide_launcher_test.go`
   - `EXTRACT_PATHS` に `internal/gitstate` を足す（設計書 3.4）。
   - `TestDecideLauncherRealDecide` に、起動スクリプトから `worktree-state` を呼んで 0 とハッシュの 11 行が返るケースと、引数を付けて 1 が返るケースを足す（AC-23）。
-- [ ] **ステップ 3-6: 規約の文書を直す**
+- [x] **ステップ 3-6: 規約の文書を直す**
   - 対象: `docs/dev/conventions/dev_tools.md`、`docs/dev/conventions/package_reference.md`、`CLAUDE.md`
   - `dev_tools.md` の Rule 4 の契約の置き場所の一覧に `internal/decide/worktree_state.go` を足す。
   - `package_reference.md` の `internal/decide` の行に `worktree-state` を足し、`internal/gitstate` の行に 3-2 で足したものを、`internal/cmdrunner` の行に 3-1 で足した関数を足す。

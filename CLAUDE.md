@@ -863,8 +863,16 @@ its security rules in `docs/dev/security.md` §8.
   the output of the git commands the subcommands run (`rev-list`,
   `diff-tree`, `ls-files`, `ls-tree`, `cat-file`, and the like), the paths
   `/fixpr` writes into the argument files, the PR facts file of
-  `fixpr-route` (read by `internal/fixprroute`'s `ParsePRView`), and the
-  names of the ADR files;
+  `fixpr-route` (read by `internal/fixprroute`'s `ParsePRView`), the
+  names of the ADR files, and what `worktree-state` reads: the tag of each
+  `git ls-files -v` item, the trailing `/` of a directory item of the
+  ignored-file listing (read by `internal/gitstate`), the ref name
+  `git symbolic-ref` prints and the branch name of a `branch.` setting
+  compared with it and with `main`, the one-line outputs of `git rev-parse`
+  (one line, an absolute or relative path, an object ID), and, while it
+  walks the work tree, the entry names `.git` and the directories right
+  below `.claude/worktrees/` (compared under the case folding of
+  `gitstate.FoldEqual`);
   this is the only place their content selects behavior, and a procedure
   receives only the subcommand's output. Reason: these are values agents,
   git, and humans write, external values the tool cannot express in a type,
