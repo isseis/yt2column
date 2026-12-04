@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-04 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-04 |
+| Reviewer | isseis |
 | Comments | - |
 
 ---
@@ -530,3 +530,7 @@
 -   PR-4 のマージの後、issue #1301 を閉じる（`/runpr` が最後のプランの PR の後に扱う）。
 -   受け渡しのレビューの記録の行から、効果を集計する（設計書 9 章）。
 -   mk* や `/runplan` への組み込みは、別のタスクで行う（要件書 2.3、設計書 9 章）。
+
+## 変更履歴
+
+- 2026-12-04 承認（isseis、#1321）
