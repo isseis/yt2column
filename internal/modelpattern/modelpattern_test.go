@@ -24,6 +24,7 @@ func TestPatternMatches(t *testing.T) {
 		{"49-char suffix rejected", "m-*", "m-" + strings.Repeat("a", 49), false},
 		{"uppercase suffix rejected", "m-*", "m-A", false},
 		{"exact dot literal matches", "v1.0", "v1.0", true},
+		{"literal is not a prefix", "v1.0", "v1.0.1", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -69,6 +70,7 @@ func TestValidLiteral(t *testing.T) {
 		want  bool
 	}{
 		{"one character", "a", true},
+		{"starts with a digit", "1-model", true},
 		{"longest literal", strings.Repeat("a", 64), true},
 		{"dots and hyphens inside", "v1.0-beta", true},
 		{"empty", "", false},
@@ -96,17 +98,16 @@ func TestValidLiteral(t *testing.T) {
 func TestValidPrefix(t *testing.T) {
 	t.Parallel()
 
+	// The shape rules themselves are TestValidLiteral's; these cases pin the
+	// prefix's own length bound and that it applies the same shape rules.
 	cases := []struct {
 		name  string
 		input string
 		want  bool
 	}{
-		{"one character", "a", true},
 		{"longest prefix", strings.Repeat("a", 63), true},
-		{"empty", "", false},
 		{"one over the longest prefix", strings.Repeat("a", 64), false},
-		{"uppercase", "A", false},
-		{"mid wildcard", "a*b", false},
+		{"dot-star prefix is not a valid core", ".", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -115,5 +116,17 @@ func TestValidPrefix(t *testing.T) {
 				t.Errorf("ValidPrefix(%q) = %v, want %v", tc.input, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestPatternAccessors(t *testing.T) {
+	t.Parallel()
+
+	prefix, literal := New("m-*"), New("v1.0")
+	if !prefix.IsPrefix() || prefix.Prefix() != "m-" {
+		t.Errorf("New(%q) = IsPrefix %v, Prefix %q; want true, %q", "m-*", prefix.IsPrefix(), prefix.Prefix(), "m-")
+	}
+	if literal.IsPrefix() || literal.Prefix() != "" {
+		t.Errorf("New(%q) = IsPrefix %v, Prefix %q; want false, %q", "v1.0", literal.IsPrefix(), literal.Prefix(), "")
 	}
 }

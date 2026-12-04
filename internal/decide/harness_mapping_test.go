@@ -78,18 +78,6 @@ func TestParseHarnessMappingGrammar(t *testing.T) {
 		t.Fatalf("parseHarnessMapping(valid table) error = %v", err)
 	}
 
-	// The longest patterns the grammar accepts parse too, so a limit lowered
-	// by one fails here and the rejections below at one more character.
-	for name, pattern := range map[string]string{
-		"64-char literal pattern":  strings.Repeat("a", 64),
-		"63-char prefix plus star": strings.Repeat("a", 63) + "*",
-	} {
-		accepted := strings.Replace(grammarValidTable, "`claude-fable-*`", "`"+pattern+"`", 1)
-		if _, err := parseHarnessMapping([]byte(grammarContext(accepted))); err != nil {
-			t.Errorf("parseHarnessMapping(%s) error = %v, want nil", name, err)
-		}
-	}
-
 	table := func(t *testing.T, oldText, newText string) string {
 		t.Helper()
 		changed := strings.Replace(grammarValidTable, oldText, newText, 1)
@@ -132,13 +120,8 @@ func TestParseHarnessMappingGrammar(t *testing.T) {
 		{"swarm launch with dash pattern", func(t *testing.T) string {
 			return table(t, "| `claude-opus-5-5-high` | `claude-opus-5-5-high` |", "| `claude-opus-5-5-high` | `-` |")
 		}, "cannot have Verification pattern -"},
-		{"65-char literal pattern", func(t *testing.T) string { return table(t, crossCheckPattern, "`"+strings.Repeat("a", 65)+"`") }, "invalid literal Verification pattern"},
 		{"64-char prefix plus star", func(t *testing.T) string { return table(t, crossCheckPattern, "`"+strings.Repeat("a", 64)+"*`") }, "invalid prefix Verification pattern"},
-		{"regex dot-star metacharacter", func(t *testing.T) string { return table(t, crossCheckPattern, "`.*`") }, "invalid prefix Verification pattern"},
-		{"regex char class metacharacter", func(t *testing.T) string { return table(t, crossCheckPattern, "`claude-[a-z]+`") }, "invalid literal Verification pattern"},
 		{"regex alternation pipe forbidden", func(t *testing.T) string { return table(t, crossCheckPattern, "`claude-(a|b)`") }, "forbidden character"},
-		{"regex anchors metacharacter", func(t *testing.T) string { return table(t, crossCheckPattern, "`^claude-fable$`") }, "invalid literal Verification pattern"},
-		{"mid-wildcard", func(t *testing.T) string { return table(t, crossCheckPattern, "`claude*fable`") }, "invalid literal Verification pattern"},
 		{"broken uncollected role row fails whole table", func(t *testing.T) string {
 			return table(t, "`claude-sonnet-*`", "`claude-[0-9]+`")
 		}, "invalid literal Verification pattern"},
