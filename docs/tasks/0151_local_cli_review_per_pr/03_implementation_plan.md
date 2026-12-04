@@ -229,7 +229,7 @@
   - 対象: `internal/planmarker/planmarker.go`、`internal/planmarker/testdata/`
   - `DocLineKind`・`DocLine`・`ReadTaskDoc` を足す（設計書 3.8）。`Lines` を使い、コードブロックの中の行は既知の種類として読まない。
   - テスト: 設計書 7.2 の表のテスト。サンプルの文書は `testdata/` に置く。
-- [ ] **ステップ 3-2: `coverage` に SIDE とクロスチェックの数える記録を足す**
+- [x] **ステップ 3-2: `coverage` に SIDE とクロスチェックの数える記録を足す**
   - 対象: `internal/decide/review_records.go`
   - 引数に SIDE を足し、渡さないときは `heavy` とする（設計書 3.7.1）。`coverage` は `origin/main` の `_context.md` の役割の照合の形を読む。読めないときは失敗（`PARTIAL`）とする。
   - 数える記録（`run` の行と `no-target` の行）、SIDE ごとの役割の規則、広げた START の確かめ、記録の範囲の中の merge commit を「見た」とすることは、設計書 3.7.1・3.7.4 のとおりにする。広げた START の確かめは、このステップで入れる（PR-3）。取り込む前の記録の範囲の中の PR のコミットは「見た」になり、取り込みの merge commit は、PR-4 で問わないものに分けるまで「見ていない」のままである。

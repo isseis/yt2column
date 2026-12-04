@@ -380,6 +380,20 @@ func rrNone(f *rrFixture, plan string) []string {
 	return args
 }
 
+// rrSided returns the arguments for LAST_REVIEWED none, HEAD, PLAN (empty
+// when plan is ""), and side.
+func rrSided(f *rrFixture, plan, side string) []string {
+	return []string{"none", f.head(), plan, side}
+}
+
+// The model IDs the cases name: one the heavy (cross-check) pattern of the
+// real _context.md matches, and one only a light (cross-check-light) pattern
+// matches.
+const (
+	rrHeavyModel = "claude-fable-example"
+	rrLightModel = "claude-opus-example"
+)
+
 // rrSubmodule commits a submodule sub at m0 with the .gitmodules gitmodules,
 // records the commit as seen, and commits a move of sub to mb, checking that
 // plain git with the fixture's settings shows no change in the move.
@@ -409,12 +423,14 @@ func coverageCases() []rrCase {
 	return []rrCase{
 		// The commits judged.
 		{name: "no commits", setup: func(f *rrFixture) []string { return rrNone(f, "") }, want: rrAll},
-		// coverage (and unreviewed) must not depend on origin/main:_context.md.
+		// coverage reads the cross-check patterns from origin/main's
+		// _context.md, so without it the judgment fails, even when only a
+		// seen-range line is on the branch.
 		{name: "without _context.md", context: func(*testing.T) string { return "" }, setup: func(f *rrFixture) []string {
 			c1 := f.work("c1")
 			f.record("record", f.seen(f.mb, c1, "coderabbit"))
 			return rrNone(f, "")
-		}, want: rrAll},
+		}},
 		{name: "unseen commit", setup: func(f *rrFixture) []string {
 			f.work("c1")
 			return rrNone(f, "")
@@ -531,12 +547,13 @@ func coverageCases() []rrCase {
 			rrSubmodule(f, "[submodule \"sub\"]\n\tpath = sub\n\turl = ./sub\n")
 			return rrNone(f, "")
 		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD")) }},
+		// A merge commit inside a counted range is seen.
 		{name: "merge commit inside a seen range", setup: func(f *rrFixture) []string {
 			f.side("side", f.mb)
 			merge := f.merge("side")
 			f.record("record", f.seen(f.mb, merge, "coderabbit"))
 			return rrNone(f, "")
-		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1")) }},
+		}, want: rrAll},
 		{name: "not run lines do not cancel a seen range", setup: func(f *rrFixture) []string {
 			c1 := f.work("c1")
 			f.record("record",
@@ -602,14 +619,141 @@ func coverageCases() []rrCase {
 			return rrNone(f, "")
 		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD")) }},
 		// The shape of PR #987: a merge of origin/main moves the merge-base
-		// past the line's START. coverage keeps its START check, so the line
-		// is not read and c1 is unseen, as is the merge commit.
+		// past the line's START. The widened START check reads the line, so
+		// c1 is seen and only the merge commit, outside the range, is not.
 		{name: "seen range from the old merge-base before a merge", setup: func(f *rrFixture) []string {
 			c1 := f.work("c1")
 			f.record("record", f.seen(f.mb, c1, "coderabbit"))
 			f.mainMerge("m2")
 			return rrNone(f, "")
-		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~2"), f.rev("HEAD")) }},
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD")) }},
+		// One seen-range line over the whole branch sees the commits of the
+		// earlier phase groups, which no record of their own covers.
+		{name: "branch-wide seen range over earlier phase groups", setup: func(f *rrFixture) []string {
+			f.work("group 1")
+			f.record("implementation record", "Implementation model: x")
+			f.work("group 2")
+			f.record("record", f.seen(f.mb, f.head(), "coderabbit"))
+			return rrNone(f, "")
+		}, want: rrAll},
+		// The cross-check records coverage counts, by SIDE.
+		{name: "heavy run record at heavy", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckRun(f.mb, c1, rrHeavyModel))
+			return rrSided(f, "", "heavy")
+		}, want: rrAll},
+		{name: "legacy Fable run record at heavy", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.fableRunModel(f.mb, c1, rrHeavyModel))
+			return rrSided(f, "", "heavy")
+		}, want: rrAll},
+		{name: "light run record at heavy", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckRun(f.mb, c1, rrLightModel))
+			return rrSided(f, "", "heavy")
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1")) }},
+		{name: "light run record at light", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckRun(f.mb, c1, rrLightModel))
+			return rrSided(f, rrMarkersPlan, "light")
+		}, want: rrAll},
+		// A run record of a model no cross-check pattern matches counts at
+		// neither side.
+		{name: "run record of another model at light", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckRun(f.mb, c1, "gemini-4-neon-high"))
+			return rrSided(f, "", "light")
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1")) }},
+		// Without SIDE, coverage judges by the heavy side.
+		{name: "light run record without SIDE", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckRun(f.mb, c1, rrLightModel))
+			return rrNone(f, "")
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1")) }},
+		{name: "heavy run record without SIDE", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckRun(f.mb, c1, rrHeavyModel))
+			return rrNone(f, "")
+		}, want: rrAll},
+		{name: "no-target record with a heavy model at heavy", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckNotRunModel(f.mb, c1, "no-target", rrHeavyModel, true))
+			return rrSided(f, "", "heavy")
+		}, want: rrAll},
+		{name: "no-target record with a light model at heavy", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckNotRunModel(f.mb, c1, "no-target", rrLightModel, true))
+			return rrSided(f, "", "heavy")
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1")) }},
+		{name: "no-target record without a model at heavy", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckNotRun(f.mb, c1, "no-target", true))
+			return rrSided(f, "", "heavy")
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1")) }},
+		{name: "no-target record without a model at light", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckNotRun(f.mb, c1, "no-target", false))
+			return rrSided(f, "", "light")
+		}, want: rrAll},
+		{name: "no-target record with a light model at light", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckNotRunModel(f.mb, c1, "no-target", rrLightModel, true))
+			return rrSided(f, "", "light")
+		}, want: rrAll},
+		// The model field is written together with the cost; a line with one
+		// and not the other is of another form.
+		{name: "no-target record with a model and no cost at light", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckNotRunModel(f.mb, c1, "no-target", rrLightModel, false))
+			return rrSided(f, "", "light")
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1")) }},
+		// A not-run record of another reason saw nothing.
+		{name: "not-run record of another reason at light", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record",
+				f.crossCheckNotRun(f.mb, c1, "unavailable", true),
+				f.fableNotRun(f.mb, c1, "timeout", false))
+			return rrSided(f, "", "light")
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1")) }},
+		// The fix-range lines declare fixes; no review saw them.
+		{name: "fix-range lines do not count", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record",
+				f.crossCheckFixes(f.mb, c1),
+				f.mergeGateFixes(f.mb, c1),
+				f.localFixesAfterAttempt(f.mb, c1))
+			return rrSided(f, "", "light")
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1")) }},
+		// The range a local CLI review did not see lies inside a later
+		// cross-check run record's range.
+		{name: "local not-run range inside a cross-check run range", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("cli record", f.localNotRun(f.mb, c1))
+			f.work("c2")
+			f.record("record", f.crossCheckRun(f.mb, f.head(), rrHeavyModel))
+			return rrSided(f, "", "heavy")
+		}, want: rrAll},
+		// A cross-check record's range passes the same checks as a
+		// seen-range line.
+		{name: "cross-check record with START outside the branch", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckRun(f.m0, c1, rrHeavyModel))
+			return rrSided(f, "", "heavy")
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1")) }},
+		// A record written before a merge of origin/main still counts; the
+		// merge commit after it is not seen.
+		{name: "cross-check record before a merge", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckRun(f.mb, c1, rrHeavyModel))
+			f.mainMerge("m2")
+			return rrSided(f, "", "heavy")
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD")) }},
+		{name: "merge commit inside a cross-check range", setup: func(f *rrFixture) []string {
+			f.side("side", f.mb)
+			merge := f.merge("side")
+			f.record("record", f.crossCheckRun(f.mb, merge, rrHeavyModel))
+			return rrSided(f, "", "heavy")
+		}, want: rrAll},
 		// The plan checkbox commits.
 		{name: "green gate confirmed in a marker section", setup: func(f *rrFixture) []string {
 			f.plan(rrMarkersPlan, "markers-greengate.md")
@@ -779,6 +923,15 @@ func coverageCases() []rrCase {
 		}},
 		{name: "too many arguments", setup: func(f *rrFixture) []string {
 			return append(rrNone(f, rrMarkersPlan), "extra")
+		}},
+		{name: "five arguments", setup: func(f *rrFixture) []string {
+			return append(rrSided(f, rrMarkersPlan, "heavy"), "extra")
+		}},
+		{name: "SIDE of another form", setup: func(f *rrFixture) []string {
+			return rrSided(f, rrMarkersPlan, "Heavy")
+		}},
+		{name: "empty SIDE", setup: func(f *rrFixture) []string {
+			return rrSided(f, rrMarkersPlan, "")
 		}},
 		{name: "too few arguments", setup: func(*rrFixture) []string { return []string{"none"} }},
 		{name: "no origin/main", setup: func(f *rrFixture) []string {
@@ -1123,21 +1276,15 @@ func TestReviewRecordsCoverage(t *testing.T) {
 		t.Fatalf("git is not on PATH: %v", err)
 	}
 	form := seenRangeForm(t)
-	runRRCases(t, "coverage", "PARTIAL\n", form, crossCheckForms{}, coverageCases())
+	runRRCases(t, "coverage", "PARTIAL\n", form, readCrossCheckForms(t), coverageCases())
 	checkConfigScenarios(t, "git config", form, crossCheckForms{},
 		"coverage", rrConfigBranch, func(*rrFixture) string { return "PARTIAL 1\n" })
 }
 
-// unreviewedOverrides are the outputs of the coverage cases that the two
-// differences of unreviewed change.
+// unreviewedOverrides are the outputs of the reused coverage cases that
+// unreviewed judges differently: it does not count the cross-check records.
 var unreviewedOverrides = map[string]func(*rrFixture) []string{
-	// A merge commit inside a seen range is seen.
-	"merge commit inside a seen range": rrAll,
-	// The widened START check reads the line, so only the merge is unseen
-	// (the shape of PR #987).
-	"seen range from the old merge-base before a merge": func(f *rrFixture) []string {
-		return f.partial(f.rev("HEAD"))
-	},
+	"heavy run record without SIDE": func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1")) },
 }
 
 // unreviewedCases are the cases of the unreviewed mode beyond the coverage
@@ -1145,6 +1292,22 @@ var unreviewedOverrides = map[string]func(*rrFixture) []string{
 func unreviewedCases() []rrCase {
 	head := func(f *rrFixture) []string { return []string{f.head()} }
 	return []rrCase{
+		// The cross-check records coverage counts at either side are not
+		// read: unreviewed lists the commits only the local CLI review's
+		// lines did not see.
+		{name: "cross-check records do not count", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckRun(f.mb, c1, rrHeavyModel))
+			c2 := f.work("c2")
+			f.record("record", f.crossCheckNotRunModel(c1, c2, "no-target", rrHeavyModel, true))
+			return head(f)
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~3"), f.rev("HEAD~1")) }},
+		// unreviewed does not read origin/main's _context.md.
+		{name: "without _context.md", context: func(*testing.T) string { return "" }, setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			return head(f)
+		}, want: rrAll},
 		// A line from the old merge-base whose END is after the merge holds
 		// main's commits, so it is not read.
 		{name: "seen range from the old merge-base ending after a merge", setup: func(f *rrFixture) []string {
@@ -1199,6 +1362,7 @@ func TestReviewRecordsUnreviewed(t *testing.T) {
 		"merge commit inside a seen range":                  {},
 		"seen range from the old merge-base before a merge": {},
 		"START outside the branch":                          {},
+		"heavy run record without SIDE":                     {},
 		"HEAD of another form":                              {},
 		"PLAN of another form":                              {},
 		"too many arguments":                                {},
