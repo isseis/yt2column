@@ -77,6 +77,27 @@ tool, the documents that call it, and the guards in the same PR. Change the
 documents and the tool in an order that keeps both working while the PR is
 open ([fixprguard_guide.md](../guides/fixprguard_guide.md), chapter 9).
 
+The number and kind of child processes a tool starts are not part of the
+contract, so a change that only starts fewer of them keeps the contract and
+raises no protocol number. The following still are:
+
+- **Results:** the change leaves the same results in the repository, its
+  refs, and its files.
+- **Network:** a change to the kind, form, count, or order of the commands
+  that touch the network (`gh`, `git fetch`, `git push`, `git ls-remote`, and
+  the like) changes the contract, because "Tool Execution Safety" in
+  `CLAUDE.md` approves network operations by the kind of command. A read the
+  change adds must not touch the network, a lazy fetch in a partial clone
+  included.
+- **Guards:** the change removes or reorders none of the tool's stop
+  conditions, refusals, and re-reads, and starts nothing that can run code
+  the repository controls (hooks, filters, fsmonitor) at a point where none
+  ran before, or earlier than before.
+  A change that does is a change to the guards, not to the kind of child
+  process.
+
+The reason is in [ADR-0014](../adr/0014-deterministic-checks-in-go.md).
+
 A main-built tool is the exception to changing the tool and the documents in
 the same PR. The procedures read the branch's documents, but the tool is
 built from `origin/main`, so a PR that changes both cannot get a decision in
