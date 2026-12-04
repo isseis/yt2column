@@ -4,15 +4,15 @@
 
 | Item | Value |
 |---|---|
-| Status | `approved` |
+| Status | `draft` |
 | Created | 2026-12-04 |
-| Review date | 2026-12-04 |
-| Reviewer | isseis |
-| Comments | - |
+| Review date | - |
+| Reviewer | - |
+| Comments | 決定の変更で draft に戻した：`mergepr` を変えないことにした |
 
 本書は [01_requirements.md](01_requirements.md)（要件定義書。以下、要件書）の設計である。F-NNN・AC-NN は要件書の項番を指す。
 
--   **確かめたコミット:** 既存のファイルについての記述は、選定のコミット `bfa5a595`（2.1）のファイルで確かめた。`file:line` は、このコミットの行番号を指す。
+-   **確かめたコミット:** 既存のファイルについての記述は、選定のコミット `bfa5a595`（2.1）のファイルで確かめた。`file:line` は、このコミットの行番号を指す。`internal/mergepr` の記述だけは例外で、#1331（タスク 0151 の PR-1）が選定のコミットの後に一部の関数を `internal/gitmerge` へ移した。そのため、3.2.2 は `a32f43c0` のファイルで確かめた（1.2 の決定 5 の経緯）。
 -   **申し送り:** 要件の起草で設計に申し送られた事項（[design_handoff.md](design_handoff.md) の H-01〜H-08）への対応は、付録 A にまとめる。
 -   **計測の機械:** 本書の計測は、すべて次の機械で行った。
     -   **機械:** Apple M3 Pro（12 コア）、macOS 26.6.2（Darwin 25.6.0、arm64）。
@@ -24,7 +24,7 @@
 ### 1.1. 設計原則
 
 -   **起動の数を減らす:** CPU 時間を減らす手段は、子プロセスの起動の数を減らすことだけにする。並列の度合いは下げない（AC-16）。起動 1 回あたりの費用を下げる手段（起動を代わりに行う小さなプロセスを置く、など）も採らない（9 章）。要件書は、起動を 1 つも減らさずに目標に届く手段を、issue の目的に反するとして退けているためである（要件書 1 章の「並列の度合いを下げる手段は許さない」）。
--   **テストの側を先に減らす:** 費用が大きく危険の小さいテストの側から減らす。ツールの側は、人が選んだ 3 つのツール（`decide`・`mergepr`・`fixprguard`）の内部だけを変える。契約（引数・出力・終了コード）は変えない（1.2 の決定 5・6）。
+-   **テストの側を先に減らす:** 費用が大きく危険の小さいテストの側から減らす。ツールの側は、人が選んだ 2 つのツール（`decide`・`fixprguard`）の内部だけを変える。契約（引数・出力・終了コード）は変えない（1.2 の決定 5・6）。
 -   **守りの読み直しは消さない:** 守りとは、ツールが誤った判定や書き込みを防ぐための確かめと止まり方である（一覧は 3.5）。ツールの中で減らすのは、次の 2 つだけである。
     -   **重複した読み取り:** 1 回のサブコマンドの実行の中で、同じ答えが返ると決まっている読み取りの繰り返し。同じ答えが返ると決まっているのは、次のどちらかである。
         -   答えが、書き換えられないオブジェクト（ID で指したコミット・木・blob）と、明示した引数と設定だけで決まる。
@@ -53,17 +53,19 @@
     -   **理由:** 規則のとおりに選んだので、要件書は変わらない。上限は範囲が際限なく広がるのを防ぐためのもので、13 は有限である。小さいファイルは、変えずに残してもよい。
     -   **採らなかった案:** 境目までの 9 ファイルにする案（AC-02 の決定の変更になる）と、設計を始めずに選び方を見直す案。
     -   **ADR:** なし。このタスクの範囲で、ほかのタスクを縛らない。
-4.  **目標の値（AC-04）:** 75% にする。見込みは約 74% である（2.3）。要件書の決定の変更として、要件書を `draft` に戻した。
+4.  **目標の値（AC-04）:** 75% にする。見込みは約 75.2% である（2.3。`mergepr` を変えないことにする前は約 74%）。要件書の決定の変更として、要件書を `draft` に戻した。
     -   **経緯:** 初めは、見込みが約 69% だったので 70% のままにした。その後、PR のレビュー（Gemini）で、`decide_launcher_test.go` の温めたキャッシュで減る量を見積もり直した。温めたキャッシュに置き換えられる空のキャッシュのビルドは 4 回で、本物の `decide` のビルドは今も 1 回なので減らない。減る量は約 43 コア秒ではなく約 17 コア秒になり、見込みは約 74% になった。人は、そのうえで目標を 75% に変えた（2026-12-04）。
     -   **理由:** 70% には、予備の `testsplit`（約 -10 コア秒）を足しても届かない見込みである。届かないときは、AC-06 のとおり、最後の実装の PR の前に止まって諮る。
     -   **採らなかった案:** 70% のまま `testsplit` も変える案（見込みは約 72% で、届かない）。70% のまま進み、最後の PR の前に諮る案（見込みの時点で届かないと分かっている）。80% に緩める案（見込みより大きく緩い）。
+    -   **計画の際の見込みの直し（2026-12-04）:** `/mkplan` で `mergepr` を変えないことにした（決定 5）。そのため、見込みは約 75.2% になり、目標をわずかに超えた（2.3）。人は、目標を 75% のまま進め、PR ごとの実測で見直すことにした。予備の `testsplit` も、この時点では入れない。
     -   **見込みの確かさ:** 見込みの誤差は、目標までの余裕より大きいおそれがある（2.3）。そこで、実装の PR ごとに実測で見込みを直し、届かないおそれが分かった時点で諮る（2.3 の「確かめる時点」）。
     -   **ADR:** なし。このタスクの目標で、ほかのタスクを縛らない。
-5.  **変えるツール（AC-05、要件書 1 章の「ツールごとに、変えてよい範囲を分ける」）:** `decide`（内部だけ）・`mergepr`・`fixprguard` の内部を変える。ほかの開発ツールは変えない（2.4）。変えないのは、`testsplit`・`coveragecompare`・`fixprroute`・cross-check の状態チェックの手順の文書のスクリプト・`make deadcode` の手順である。
-    -   **理由:** 3 つのツールで、ツールの側の起動の 9 割を占める（2.2）。`testsplit` は約 10 コア秒減らせる見込みがあるが、ほかの開発ツールを変える費用（守りの一覧と証拠）に見合わない。目標に届かないときの予備にする（9 章）。
-    -   **採らなかった案:** `testsplit` も変える案と、`decide` だけを変える案（見込みが目標に届かない）。
+5.  **変えるツール（AC-05、要件書 1 章の「ツールごとに、変えてよい範囲を分ける」）:** `decide`（内部だけ）と `fixprguard` の内部を変える。`mergepr` とほかの開発ツールは変えない（2.4）。変えないのは、`mergepr`・`testsplit`・`coveragecompare`・`fixprroute`・cross-check の状態チェックの手順の文書のスクリプト・`make deadcode` の手順である。
+    -   **理由:** 2 つのツールで、ツールの側の起動の約 4 分の 3 を占める（2.2）。`testsplit` は約 10 コア秒減らせる見込みがあるが、ほかの開発ツールを変える費用（守りの一覧と証拠）に見合わない。目標に届かないときの予備にする（9 章）。
+    -   **経緯（2026-12-04、`/mkplan`）:** 初めは `mergepr` も変えることにしていた。その後、#1331（タスク 0151 の PR-1）が、`renamedPaths`・`changedOnBothSides`・`checkMergeDrivers` の中身を共有のパッケージ `internal/gitmerge` に移した（`internal/gitmerge/gitmerge.go:230`・`:306`・`:341`、`a32f43c0`）。0151 の PR-4 では、`decide` もこのパッケージを使う。そのため、3 つの手段のうち 2 つは、`decide` も使う共有のパッケージの公開の形を変えないと実現できなくなった。残る blob の覚え置きで減る起動は、`mergemain_test.go` の全体で多くて 25 回（約 0.4 コア秒）だった（`/mkplan` が `a32f43c0` で、`PATH` の記録用の git で数えた）。人は、`mergepr` を変えないことを選んだ。
+    -   **採らなかった案:** `testsplit` も変える案と、`decide` だけを変える案（見込みが目標に届かない）。`mergepr` の 2 つの手段を `internal/gitmerge` の変更として設計し直す案（共有のパッケージの公開の形が変わり、0151 の `decide` の使い方にも及ぶ）。`mergepr` の blob の覚え置きだけを残す案（正しさの義務に見合わない）。`mergepr` をやめて `testsplit` を入れる案。
     -   **ADR:** なし。このタスクの手段の範囲で、ツールの契約を変えない。
-6.  **`mergepr`・`fixprguard` の契約:** 変えない。プロトコル番号も上げない。
+6.  **`fixprguard` の契約:** 変えない。プロトコル番号も上げない。`mergepr` は変えない（決定 5）。
     -   **理由:** 内部の変更だけで見込みが目標に届く。プロトコル番号を上げると、利用者の入れ直しと、手順の文書の変更が要る。
     -   **採らなかった案:** 効果が大きければ契約も変える案。
     -   **ADR:** なし。既存の契約を保つだけである。
@@ -93,12 +95,6 @@
 
 設計で決めたもの（人間のレビュアーに諮らず、理由とともに記す。PR のレビューで確かめる）:
 
--   **`mergepr` の変え方:** 3 つの手段を採る（3.2.2）。
-    -   1 回の実行の中で、名前の変わったパスの集まりを 1 回だけ求めて渡す。
-    -   両側で変わったパスの集まりを、名前の変わったパスを読んだ `diff-tree -M` の出力から求める。
-    -   オブジェクトの ID ごとの blob を、1 回の実行の中で覚えておく。
-
-    `rev-parse` の 1 回の呼び出しにまとめる案（受け付ける出力の形を広げ、例外の文を直す要がある）と、`show-ref` をまとめる案（`refCommit` の読み方の守りに触れる）は、効果が小さいので採らない。ADR: なし。ツールの中で閉じる。
 -   **batch のプロセスを始める関数の置き場所:** `internal/cmdrunner` に、入力と出力を開いたままにする起動の関数を足す（3.2.1）。今の `Run` と `RunInput` は変えない。
     -   **理由:** `internal/cmdrunner` は、プロセスのグループ、取り消しのときの止め方、標準エラーの上限つきの読み取りを、`Options` で選べる形ですでに持つ（`internal/cmdrunner/runner.go:52-60`）。`internal/decide` で `os/exec` を直に使うと、これらを写すことになる（`CLAUDE.md` の「DRY」）。`internal/cmdrunner` は起動スクリプトが取り出すパスにすでにある（`.claude/commands/_lib/decide-launcher.sh:49-58`）ので、起動スクリプトは変わらない。ほかのツールは新しい関数を使わないので、振る舞いは変わらない。
     -   **採らなかった案:** `internal/decide` に直に書く案と、新しいパッケージに置く案（起動スクリプトの取り出すパスが変わる）。
@@ -334,11 +330,10 @@ flowchart LR
 | 同上 | `fixprroute_test.go`・`coveragecompare/run_test.go`・`fixprguard/review_test.go`・`high_review_decision_test.go`・`mergemain_test.go`・`cmd/fixprguard/main_test.go` | 約 32 | テストの側の起動の 6 割前後を減らす |
 | `decide` のまとめた読み取り（3.2.1） | `review_records_test.go`・`high_review_decision_test.go` | 約 31 | 1 回の実行で正味約 7 回減る（まとめられる読み取りは 4 種類で計 2010 回。1 回の実行に batch のプロセスを 1 つ足す） |
 | `fixprguard` の push 先（3.2.3） | `fixprguard` の 4 ファイル | 約 12 | `compareState` と `Baseline` の 1 回ごとに 3 回減る |
-| `mergepr` の 3 つの手段（3.2.2） | `mergemain_test.go` | 約 4 | `merge` と `push` の 1 回ごとに 5〜8 回減る |
-| 合計 | | 約 123 | 480.54 → 約 357（約 74%） |
+| 合計 | | 約 119 | 480.54 → 約 362（約 75.2%） |
 
--   **余裕:** 目標の 75%（360.4 コア秒）までの余裕は、約 3 コア秒しかない。
--   **見込みの誤差:** 誤差は、この余裕より大きいおそれがある。
+-   **余裕:** 見込みは、目標の 75%（360.4 コア秒）を約 1 コア秒上回る。`mergepr` を変えないことにした（1.2 の決定 5）ためである。
+-   **見込みの誤差:** 誤差は、この差より大きいおそれがある。
     -   **起動 1 回あたりの CPU の偏り:** この値は、テストのプロセス自身の CPU と、重い起動（`git commit`・`go build`）を含む。減らすのは主に軽い読み取り（`cat-file`・`rev-parse`・`config --get`）なので、減る量を多く見積もっている。また、batch のプロセスと `fast-import` の CPU は引いていない。
     -   **先例:** 0127 では、設計の前の見込みが実装の際の計測で、割合で約 0.03 外れた（`docs/tasks/0127_git_fixture_test_speedup/02_architecture.md` の 1.2「実装の際に決めたこと」）。ここでは約 14 コア秒に当たる。
     -   **ぶれ:** `review_records_test.go` の値は、回の間で約 7 コア秒揺れた。
@@ -346,7 +341,7 @@ flowchart LR
     -   **直し方:** その PR の計測（F-002）で、ファイルごとに、減った CPU と減った起動の数を測る。その比を、そのファイルの起動 1 回あたりの CPU として、残りの PR の見込みに使う。`decide` には、batch のプロセスの CPU を足す。
     -   **諮る条件:** それまでの PR の割合の積に、残りの PR の直した見込みを掛けた値が 75% を超えたら、次の PR に進む前に諮る。最後の実装の PR の前の判断は、AC-06 のとおりである。
     -   **予備の手段:** 諮るときの予備の手段は、`testsplit` の `go list` をまとめることである（約 -10 コア秒。9 章）。
--   **人の確かめ:** 人は、この見込みを見て目標を 75% にした（1.2 の決定 4）。
+-   **人の確かめ:** 人は、`mergepr` を変える前の見込み（約 74%）を見て目標を 75% にした。`mergepr` を変えないことにした後も、目標を変えずに進め、PR ごとの実測で見直すことにした（1.2 の決定 4）。
 
 ### 2.4. ツールごとの比べ（AC-05、H-03）
 
@@ -356,7 +351,7 @@ flowchart LR
 |---|---:|---|---:|---|---|
 | `decide` | 6087 | オブジェクトの読み取りを `cat-file --batch` にまとめる | 約 31 | git の出力を新しく読む（AC-21）。信頼の境界の判定のツールで、守りのテストのない箇所に先にテストを足す | 変える（内部だけ） |
 | `fixprguard` | 6984 | push 先を読み済みの設定の一覧から求める | 約 12 | `internal/gitstate` が設定の値を新しく読む。例外の文を広げる。優先の順序と拒否のテストが今はない | 変える |
-| `mergepr` | 2908 | 重複した読み取りを除き、同じ情報の読み取りをまとめる | 約 4 | 読み取りは、例外の範囲（`diff-tree` が出すエントリ）の中にとどまる。名前の変わったパスを両側に足すことのテストが今はない | 変える |
+| `mergepr` | 2908 | 重複した読み取りを除き、同じ情報の読み取りをまとめる | 約 4（`internal/gitmerge` に移った 2 つの手段を除くと約 0.4） | 2 つの手段は、`decide` も使う予定の `internal/gitmerge` の公開の形を変える。残る blob の覚え置きは、正しさの義務に見合わない | 変えない（1.2 の決定 5） |
 | `coveragecompare` | 1111 | git の読み取りをまとめる | 約 6 | ほかの開発ツール。守りの一覧と証拠の費用に見合わない | 変えない |
 | `testsplit` | 98（`go list`） | `go list` を 1 回にまとめる | 約 10 | ほかの開発ツール。CI の振り分けの判定を変える | 変えない（予備） |
 | `fixprroute` | 239 | blob の読み取りをまとめる | 約 1 | `decide` と `chief` が共有する。効果が小さい | 変えない |
@@ -388,7 +383,6 @@ flowchart TB
     subgraph Tools["検証の対象のツール"]
         DEC["internal/decide"]
         OB["objectBatch"]
-        MP["internal/mergepr"]
         FG["internal/fixprguard"]
     end
 
@@ -403,12 +397,11 @@ flowchart TB
     DEC --> OB
     OB --> RUN
     DEC --> RUN
-    MP --> RUN
     FG --> RUN
     FG --> GS
 
     class SNAP process
-    class FIX,LT,DEC,MP,FG,RUN,GS enhanced
+    class FIX,LT,DEC,FG,RUN,GS enhanced
     class FI,OB newpkg
 
     subgraph Legend["Legend"]
@@ -423,7 +416,6 @@ flowchart TB
 
 -   **`objectBatch`:** `internal/decide` の中に置く。`internal/cmdrunner` に足す `Start` で `git cat-file --batch` を始める（3.2.1）。
 -   **`internal/gitstate`:** 設定の名前で項目を選ぶ `LastValue` を足す。`internal/fixprguard` は、その結果を push 先の求めに使う（3.2.3）。
--   **`internal/mergepr`:** 新しい構成要素は足さない。1 回の実行の中で値を渡す型を足す（3.2.2）。
 -   **テスト:** フィクスチャは `internal/fastimporttest` で履歴を作り、共有の準備に `internal/snapshottest` を使う（3.1）。
 
 ## 3. コンポーネント設計 (Component Design)
@@ -680,35 +672,12 @@ type objectBatch interface {
 
 **守り:** 3.5.1 の一覧である。
 
-#### 3.2.2. `mergepr`: 重複した読み取りを除く
+#### 3.2.2. `mergepr`: 変えない
 
-3 つの手段を採る。どれも、答えが書き換えられないコミットの ID と明示した引数だけで決まる読み取りを対象にする（1.1）。
+`mergepr` は変えない（1.2 の決定 5）。
 
--   **名前の変わったパスの集まり:** 今は、`checkMergeDrivers`（`internal/mergepr/mergemain.go:955`）と `classifyConflicts`（同 `:864`）が、同じ 3 つのコミットで `renamedPaths`（同 `:1112`）を呼ぶ（同 `:965`・`:868`）。`classifyConflicts` は `git merge` の後に走るが、答えは 3 つのコミットと `-M` だけで決まり、`merge` で変わらない。そこで、1 回だけ求めて渡す。
-    -   **集まりの型:** 集まりを、求めたときの 3 つのコミットの ID とともに持つ型にする。`classifyConflicts` は、3 つのコミットを別に受け取らず、この型から読む。違う組で使うことが型の上で起きないので、止まる種類は足さない。
-    -   **渡し方:** 集まりを求める関数（`checkBeforeMerge` の中）から、`classifyConflicts` を呼ぶ関数まで、戻り値で渡す。どの関数の形を変えるかは、実装計画で決める。
--   **両側で変わったパスの集まり:** `changedOnBothSides`（同 `:1030`）は、今は別に `diff-tree --no-renames --name-only` を起動する（同 `:1033`）。これを、`renamedPaths` が読んだ `diff-tree -M --name-status` の出力から求める。`renamedPaths` は、側ごとのレコードを返すように変える。名前の変わったレコードは、もとのパスと先のパスの両方として数える。
-    -   **正しさの義務:** 求めた集まりが、`--no-renames` の集まりと同じであること。名前の変更・中身の変更・削除・種類の変更のケースで、2 つの集まりを比べるテストで固定する。
--   **blob を覚える:** 1 回の実行の中で、オブジェクトの ID ごとに blob の中身を覚える（`Mergemain.blob`、同 `:1067`）。
-    -   **覚える範囲:** 長く生きる `Mergemain` には持たせない。サブコマンド（`begin`・`merge`・`restore`・`push`）の入口で覚える入れ物を作り、`blob` を呼ぶ関数に渡す。完全な ID だけを鍵にする（今の `blob` は、それ以外を拒む）。
-
-**出力の受け付ける形（AC-21）:** `diff-tree -M --name-status -z` の出力を、両側で変わったパスを求めるために新しく読む。
-
-| 項目 | 定め |
-|---|---|
-| 受け付けるレコード | 状態が `A`・`D`・`M`・`T` で、NUL で終わるパスが 1 つ続くもの。状態が `R` と数字で、NUL で終わるパスが 2 つ続くもの |
-| 拒否するレコード | ほかの状態（`C`・`U`・`X` など）、空のパス、途中で終わったレコード。今の `renamedPaths` は `C` も名前の変更として受け付ける（`internal/mergepr/mergemain.go:1126`）が、`-M` だけでは出ないので、新しい読み方では拒む。どれも直さず `errUnexpectedGitOutput` にする |
-| 大きさの上限 | 今の `renamedPaths` の起動の上限をそのまま使う |
-| 読む部分 | 状態とパス。`R` の数（似ている度合い）は読まない |
-
-**例外の範囲:** どの手段も、`CLAUDE.md` の `mergepr` の取り込みのサブコマンドの例外の範囲（`git diff-tree` が出すエントリ、`git diff-tree -M` の名前の変更）に収まる。例外の文は変えない。
-
-**採らない読み取りの変更:** 次の読み取りは、守りなので変えない（3.5.2）。
-
--   `push` の前に `main` を取り直して確かめる読み取り。
--   `refCommit` の `show-ref` と、それに続く `rev-parse` の組。
--   `classifyConflicts` の `check-attr`。
--   `readRevisions` の `git grep`。複数の版を 1 回にまとめると、読めない版を「ツールなし」と読みうるためである。
+-   **理由:** 初めの設計は、3 つの手段（名前の変わったパスの集まりを 1 回だけ求めて渡す、両側で変わったパスを `diff-tree -M` の出力から求める、blob を 1 回の実行の中で覚える）を採っていた。前の 2 つが読み取る関数は、選定のコミットの後に共有のパッケージ `internal/gitmerge` へ移った（`internal/gitmerge/gitmerge.go:306`・`:341`、`a32f43c0`）。0151 の PR-4 では `decide` も使う予定なので、2 つの手段は `mergepr` の内部で閉じなくなった。残る blob の覚え置きで減る起動は、約 0.4 コア秒にとどまる。
+-   **`mergemain_test.go`:** 対象のテストとして残る。テストの側の変更（3.1）は当たる。
 
 #### 3.2.3. `fixprguard`: push 先を読み済みの設定の一覧から求める
 
@@ -840,7 +809,7 @@ BASE と AFTER の `go test -tags test -race -count=1 -json` の出力から、�
 -   **リポジトリ・ref・ファイルに残す結果と、ネットワークのコマンド:** 次の 2 つで確かめる。
     -   **差分を読む:** コミットの差分が、書き込みの経路（git の書き込みのコマンド、ファイルを書く Go のコード）とネットワークのコマンドの呼び出しを変えていないことを、差分を読んで確かめる。結果は実装計画に記録する。
     -   **コマンドの並びを比べる:** コミットの親とそのコミットで、そのツールを確かめるパッケージのテストを、引数まで記録するラッパーの下で走らせ、記録を比べる。
-        -   **走らせるテスト:** 親にある最上位のテスト関数だけを走らせる。パッケージは、`decide` では `internal/decide` と `internal/devscripts`、`fixprguard` では `internal/fixprguard` と `cmd/fixprguard`、`mergepr` では `internal/mergepr` と `cmd/mergepr` である。
+        -   **走らせるテスト:** 親にある最上位のテスト関数だけを走らせる。パッケージは、`decide` では `internal/decide` と `internal/devscripts`、`fixprguard` では `internal/fixprguard` と `cmd/fixprguard` である。
         -   **読み取りの一覧:** `merge-file -p`・`rev-parse`・`cat-file`・`config --get`・`config --list`・`ls-files`・`ls-tree`・`diff`・`diff-tree`・`merge-base`・`rev-list`・`for-each-ref`・`show-ref`・`symbolic-ref`（読む形）・`check-attr`・`check-ref-format`・`status`・`grep`・`log`。
         -   **比べるもの:** 読み取りの一覧に入らないコマンド、つまり書き込みのコマンドとネットワークのコマンド（`ls-remote`・`fetch`・`push`・`gh`）を、引数とともに比べる。
         -   **まとまり:** 記録したコマンドを、作業のディレクトリ（一時ディレクトリの乱数の部分だけを記号に置き換えたもの）ごとのまとまりに分ける。`git -C <dir>` は、`<dir>` を作業のディレクトリとして扱う。1 つのリポジトリのコマンドは、ほとんどが 1 つのテストから順に走るためである。
@@ -850,7 +819,7 @@ BASE と AFTER の `go test -tags test -race -count=1 -json` の出力から、�
             -   インデックスの項目（`ls-files -s` の出力）のハッシュ。
             -   `push` では、送るコミットの木の ID。
 
-            違うコミットを ref に書く変更（例: `update-ref` に違う ID を渡す）や、メッセージや親が違うコミットを作る変更も、これで見分ける。木と blob の ID は時刻に依らず中身だけで決まるので、記号に置き換えずに比べる。読み取りの誤りで書く中身が変わる変更（例: 3.2.2 の blob の覚え置きが違う blob を返す）は、コマンドと引数が同じでも、これで見分ける。ラッパーは、これらを本物の git を絶対パスで呼んで読むので、その呼び出しは記録に出ない。
+            違うコミットを ref に書く変更（例: `update-ref` に違う ID を渡す）や、メッセージや親が違うコミットを作る変更も、これで見分ける。木と blob の ID は時刻に依らず中身だけで決まるので、記号に置き換えずに比べる。読み取りの誤りで書く中身が変わる変更（例: まとめた読み取りが違うコミットの中身を返し、それをもとに書く）は、コマンドと引数が同じでも、これで見分ける。ラッパーは、これらを本物の git を絶対パスで呼んで読むので、その呼び出しは記録に出ない。
         -   **順序が決まらないまとまり:** 並列のテストが同じリポジトリで書き込むと、番号の振り方と並びが実行ごとに変わりうる。そこで、コミットの親を 2 回走らせ、2 回で結果が違うまとまりは、ID をすべて 1 つの記号に置き換え、重複を数えた集まりとして比べる。記録にはそのまとまりを挙げ、その順序は差分を読むことで確かめる。誤って警告しないためである。
         -   **`status` と `diff`:** インデックスの stat の情報を書き直すことがあるが、中身を変えないので読み取りとして扱う。
 -   **`gh`:** `fixprguard` と `cmd/fixprguard` のテストは、`gh` を起動せず、台本の実行の手段（`internal/cmdrunner` のテストの補助）で答える。`gh` の呼び出しは、台本が手順ごとに引数を確かめるので、既存のテストが確かめる。ラッパーでは見えない。
@@ -908,21 +877,7 @@ BASE と AFTER の `go test -tags test -race -count=1 -json` の出力から、�
 
 #### 3.5.2. `mergepr`
 
-| 関数 | 守り | テスト |
-|---|---|---|
-| `classifyPath` | 名前の変わったパスを分類で止める（merge） | `internal/mergepr/mergemain_test.go` の `TestMergemainConflictClassification` の名前の変更のサブテスト |
-| `classifyPath` | 同（push） | なし（足す） |
-| `checkMergeDrivers` | 名前の変わったパスを両側の変更に足す | なし（足す） |
-| `checkMergeDrivers` | 両側で変わったパスの merge ドライバを拒む | `TestMergemainRefusesOtherMergeDrivers` の「committed union driver」と「push of a union merge after main drops the rule」 |
-| `blob` の使い手 | バイナリとシンボリックリンクを分類で止める | `TestMergemainConflictClassification` の「binary markdown」「symbolic link」 |
-| `blob` の使い手 | ツールのファイルの中身とモードを確かめる | `TestMergemainPushChecksProtocolValues` |
-| `blob` の使い手 | 復元で、merge が解いたプロトコルの衝突を確かめる | `TestMergemainRestoreSafeAndRefusesOtherChanges` |
-| `renamedPaths`・`changedOnBothSides` | 形にないレコードを `errUnexpectedGitOutput` で拒む | 実装計画で挙げる。なければ足す |
-| `merge` | 取り込むものがなければ止める | なし（足す） |
-| `merge`・`push` | 作業ツリーの根で走っていなければ止める（`checkTop`） | なし（足す） |
-| `push` | merge ドライバの設定を確かめる（`checkDriverConfig`） | なし（足す） |
-
-変えない守り（読み直し）: `push` の前に `main` を取り直す fetch と、`FETCH_HEAD` の確かめ（`internal/mergepr/mergemain_push.go:128-137`）、2 回目の `readPR` と `checkOnBranch`（同 `:85`・`:92`）、`push` の前と後の `ls-remote`、`merge` と `push` の `refCommit`、書き込みの後の `workTreeClean` と `mergeHead`、`merge` の `checkStartState`、`mergeTree` の比べ、`classifyConflicts` の `check-attr`。
+`mergepr` は変えない（3.2.2）ので、守りの一覧は置かない。
 
 #### 3.5.3. `fixprguard`
 
@@ -963,8 +918,6 @@ BASE と AFTER の `go test -tags test -race -count=1 -json` の出力から、�
 | `internal/fixprroute/test_helpers.go`、`internal/fixprguard/test_helpers_git.go`、`cmd/fixprguard/test_helpers.go`、`internal/coveragecompare/test_helpers.go` | テスト | 履歴を流れで作る |
 | `internal/decide/git.go`・`review_records.go`・`high_review.go`・`adr_candidates.go` | ツール | まとめた読み取り（`objectBatch`）、batch の持ち主と閉じる時、1 回の実行の中で覚える値 |
 | `internal/decide/*_test.go` | テスト | まとめた読み取りの形と拒否のテスト、先に足す守りのテスト |
-| `internal/mergepr/mergemain.go`・`mergemain_push.go`・`mergemain_restore.go` | ツール | 3.2.2 の 3 つの手段 |
-| `internal/mergepr/mergemain_test.go` | テスト | 先に足す守りのテスト、集まりが同じことのテスト |
 | `internal/gitstate/configlist.go` | 共有 | `ConfigKey` と `LastValue`（設定の名前で項目を選び、最後の値を返す）。値を読まないと書く注記を直す |
 | `internal/fixprguard/gitstate.go`・`configlist.go` | ツール | 比べた一覧の項目を push 先の求めに渡す。優先の順序と remote の名前の拒否。`gitConfig` を消す |
 | `internal/fixprguard/*_test.go`、`internal/gitstate/*_test.go` | テスト | 先に足す守りのテスト、`git config --get` と同じに読むテスト |
@@ -990,7 +943,6 @@ BASE と AFTER の `go test -tags test -race -count=1 -json` の出力から、�
 | `decide` の batch のプロセスが標準エラーに書く | 上限つきで読み続けるので、プロセスは止まらない。失敗のときの理由に使う |
 | `fixprguard` の設定の一覧が形にない | 今の `configListDigest` と同じく `ErrGitFailed`（`internal/fixprguard/configlist.go:26`） |
 | `fixprguard` の push 先が拒む名前 | 今と同じく `ErrGitFailed`（`internal/fixprguard/gitstate.go:508`） |
-| `mergepr` の `diff-tree -M` のレコードが形にない（ほかの状態、空のパス） | `errUnexpectedGitOutput`（3.2.2） |
 | 共有の準備（温めたキャッシュ、流れで作る履歴）が作れない | `internal/snapshottest` が、それに依るケースを失敗させる。作る実行は skip しない（3.1.3） |
 | 温めたキャッシュの写しが起動スクリプトの権限の検査を通らない | ケースが失敗する（起動スクリプトの終了コード 3）。前提の検査で気づく |
 | 一時スクリプトが値を読めない、バイナリのコミットが取り出したコミットと違う、関数の終わり方が BASE と AFTER で違う | `FAIL` か `STOP` で止まり、値を出さない |
@@ -1083,13 +1035,12 @@ flowchart TD
 
 -   **`decide` のまとめた読み取り:** 受け付ける形の答えと、拒否する答え（3.2.1 の表のそれぞれ）を返す偽の答えで確かめる。拒否の後の読み取りも `errGit` であること、閉じたときの失敗の順位を確かめる。本物の git で、まとめる前と後の答えが同じであることを確かめる（正しさの義務、3.4.5）。
 -   **`internal/cmdrunner` の `Start`:** 標準エラーに大量に書く子でも止まらないこと、context を終えると読み取りが返りプロセスのグループが止まること、0 以外の終わりが `*ExitError` になることを確かめる。
--   **`mergepr`:** 両側で変わったパスの集まりが、`--no-renames` の集まりと同じであることを確かめる。名前の変更・中身の変更・削除・種類の変更のケースを使う。
 -   **`fixprguard` と `internal/gitstate`:** `LastValue` と優先の順序の結果を、本物の git の `git config --get` の結果と比べる。場合は 3.2.3 の一覧である。
 -   **`internal/fastimporttest`:** 流れで作ったコミットを、普通の git で作ったコミットと比べるテストを 1 つ置く（3.1.1）。
 
 ### 7.2. 結合テスト
 
-既存のツールのテスト（`internal/devscripts`・`internal/mergepr`・`internal/fixprguard`・`cmd/fixprguard`）が、変えたツールを通しで確かめる。
+既存のツールのテスト（`internal/devscripts`・`internal/fixprguard`・`cmd/fixprguard`）が、変えたツールを通しで確かめる。
 
 ### 7.3. セキュリティのテスト
 
@@ -1117,7 +1068,7 @@ flowchart TD
 | AC-18 | 1.2 の決定 6 | 契約を変えないので当たらない |
 | AC-19 | 3.3 | `decide` の契約のテストの差分が空であることを、PR の差分で読む |
 | AC-20 | 3.5 | 守りのテストを取り除いて失敗を見る |
-| AC-21 | 3.2.1、3.2.2、3.2.3 | 受け付ける形にない出力を与えるテスト、例外の文の差分 |
+| AC-21 | 3.2.1、3.2.3 | 受け付ける形にない出力を与えるテスト、例外の文の差分 |
 | AC-22 | 8 章 | 最後の実装の PR で `make test` と `make lint` |
 
 ## 8. 実装の優先順位 (Implementation Priorities)
@@ -1126,7 +1077,7 @@ flowchart TD
 
 1.  **PR-1 テストの側（3.1）:** 減る量が最も大きく（約 102 コア秒）、ツールを変えない。`internal/fastimporttest`、温めたキャッシュ、各パッケージのフィクスチャを変える。
 2.  **PR-2 `decide`（3.2.1）:** 判定のツールで、信頼の境界にある。単独の PR にして、守りのテストを足すコミット、`internal/cmdrunner` の `Start`、ツールのコミット、比べのコミット（3.4.5）とそれを戻すコミット、例外の文の順に入れる。契約を変えないので、ツールを先に `main` に入れる順序の制約（ADR-0014 の決定 1）は当たらない。
-3.  **PR-3 `fixprguard` と `mergepr`（3.2.2・3.2.3）:** 守りのテストを先に足す。`internal/gitstate` の例外の文も同じ PR で直す。契約を変えないので、プロトコル番号は上げない。利用者がツールを入れ直す必要もない（入れ直しても振る舞いは同じである）。
+3.  **PR-3 `fixprguard`（3.2.3）:** 守りのテストを先に足す。`internal/gitstate` の例外の文も同じ PR で直す。契約を変えないので、プロトコル番号は上げない。利用者がツールを入れ直す必要もない（入れ直しても振る舞いは同じである）。
 
 **PR ごとの記録:** 実装計画の検証の節に、次のものを記録する。
 
@@ -1324,3 +1275,4 @@ flowchart TD
 ## 変更履歴
 
 - 2026-12-04 承認（isseis、#1334）
+- 2026-12-04 draft への戻し：`mergepr` を変えないことにした（#未記入）
