@@ -59,9 +59,10 @@ const (
 	DocLineCreatedRow
 	// DocLineHistoryHeading is the heading line of the change history.
 	DocLineHistoryHeading
-	// DocLineApproval is an approval line of the change history:
-	// "- YYYY-MM-DD 承認（<login>、#<n>）", or with the not-yet-filled marker
-	// in place of the PR number.
+	// DocLineApproval is an approval line of the change history: "- ", a
+	// YYYY-MM-DD date, approvalWord, a login, approvalSep, ASCII digits, and
+	// approvalClose, or the same line with the not-yet-filled marker in place
+	// of "#" and the digits.
 	DocLineApproval
 	// DocLineHistoryOther is another line of the change history, outside a
 	// code block.
@@ -180,7 +181,7 @@ func IsLogin(b []byte) bool {
 //     consecutive lines outside a code block that start with '|'. A row is of
 //     a known kind only in the form "| <Item> | <cell> |"; a second row whose
 //     line starts with "| <Item> |" for the same item is ErrDocForm.
-//   - The change history is the section of the "## 変更履歴" heading line when
+//   - The change history is the section of the historyHeading line when
 //     that line is the last heading of level 1 or 2 outside a code block; it
 //     runs to the end of the document.
 //   - The line end of every line is kept in Text, so the Texts joined give the
@@ -293,8 +294,7 @@ func rowCell(body, lead []byte) ([]byte, bool) {
 	return bytes.Clone(cell), true
 }
 
-// isApprovalLine reports whether body is "- YYYY-MM-DD 承認（<login>、#<n>）"
-// or the same line with the not-yet-filled marker in place of "#<n>".
+// isApprovalLine reports whether body is an approval line (DocLineApproval).
 func isApprovalLine(body []byte) bool {
 	rest, ok := bytes.CutPrefix(body, approvalBullet)
 	if !ok || len(rest) < reviewDateLen || !IsReviewDate(rest[:reviewDateLen]) {
