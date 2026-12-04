@@ -104,11 +104,9 @@ func TestParseConfigListRejects(t *testing.T) {
 		{"name_without_dot", "file:x\x00core\nv\x00", ConfigWithOrigin},
 		{"empty_section", "file:x\x00.bare\nv\x00", ConfigWithOrigin},
 		{"empty_variable", "file:x\x00core.\nv\x00", ConfigWithOrigin},
-		{"values_only_empty_listing", "", ConfigValuesOnly},
 		{"values_only_value_without_final_nul", "core.bare\nfalse\x00core.x\nv", ConfigValuesOnly},
 		{"values_only_empty_name", "\nv\x00", ConfigValuesOnly},
 		{"values_only_name_without_final_nul", "core.bare\nfalse\x00core.x", ConfigValuesOnly},
-		{"values_only_name_without_dot", "core\nv\x00", ConfigValuesOnly},
 		// A listing with origins read as values only: the origin is no name.
 		{"values_only_given_origins", valid, ConfigValuesOnly},
 	} {

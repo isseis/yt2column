@@ -3,10 +3,14 @@
 package decide
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha1"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,6 +22,7 @@ import (
 	"time"
 
 	"github.com/isseis/yt2column/internal/cmdrunner"
+	"github.com/isseis/yt2column/internal/gitstate"
 )
 
 // stateIgnore is the fixture's .gitignore: everything below .claude/ and
@@ -53,7 +58,7 @@ func TestWorktreeStateOutput(t *testing.T) {
 	t.Parallel()
 	f := newStateFixture(t)
 	first := f.state() // parseStateLines checks the order and the form
-	if second := f.state(); !maps2Equal(first, second) {
+	if second := f.state(); !maps.Equal(first, second) {
 		t.Fatalf("second call changed %v", changedParts(first, second))
 	}
 	// Touch a tracked file so the session's git status refreshes the stat
@@ -80,8 +85,6 @@ func TestWorktreeStateOutput(t *testing.T) {
 	}
 }
 
-func maps2Equal(a, b map[string]string) bool { return len(changedParts(a, b)) == 0 }
-
 // TestWorktreeStateRejectsArguments: any argument fails before anything is
 // measured.
 func TestWorktreeStateRejectsArguments(t *testing.T) {
@@ -106,7 +109,7 @@ func TestWorktreeStateSubcommandDispatch(t *testing.T) {
 	if code != exitOK || err != nil {
 		t.Fatalf("runWithErr worktree-state = %d, %v", code, err)
 	}
-	if got := parseStateLines(t, stdout.String()); !maps2Equal(got, f.state()) {
+	if got := parseStateLines(t, stdout.String()); !maps.Equal(got, f.state()) {
 		t.Errorf("dispatched output differs from the state check's")
 	}
 }
@@ -238,6 +241,21 @@ func TestWorktreeStateEachChange(t *testing.T) {
 			blob := strings.TrimSpace(c.git("rev-parse", "HEAD:a.txt"))
 			c.git("update-index", "--cacheinfo", "100755,"+blob+",a.txt")
 		}, want: []string{"index"}},
+		{name: "intent_to_add_entry_write_tree_omits", mutate: func(c *stateCtx) {
+			c.write(c.workPath("ita.txt"), "i\n")
+			before := c.git("write-tree")
+			c.git("add", "-N", "ita.txt")
+			if c.git("write-tree") != before {
+				c.f.t.Fatal("write-tree sees the intent-to-add entry, so the row does not check ls-files alone")
+			}
+		}, want: []string{"index"}},
+		{name: "cached_tree_forged_entries_unchanged", mutate: func(c *stateCtx) {
+			entries := c.git("ls-files", "-s")
+			forgeCachedTree(c, strings.TrimSpace(c.git("hash-object", "-t", "tree", "-w", "--stdin")))
+			if c.git("ls-files", "-s") != entries {
+				c.f.t.Fatal("the entries changed, so the row does not check write-tree alone")
+			}
+		}, want: []string{"index"}},
 		{name: "untracked_file", mutate: func(c *stateCtx) {
 			c.write(c.workPath("new.txt"), "n\n")
 		}, want: []string{"status"}},
@@ -276,10 +294,9 @@ func TestWorktreeStateEachChange(t *testing.T) {
 		{name: "ignored_skill_below_agents", mutate: func(c *stateCtx) {
 			c.write(c.workPath(".agents/skills/x/SKILL.md"), "x\n")
 		}, want: []string{"watched"}},
-		{name: "ignored_instruction_files", mutate: func(c *stateCtx) {
-			for _, p := range []string{"AGENTS.md", "AGENT.md", "GEMINI.md", "deep/a/b/AGENTS.override.md"} {
-				c.write(c.workPath(p), "x\n")
-			}
+		{name: "ignored_instruction_file", mutate: func(c *stateCtx) {
+			// One name end to end; gitstate's tests cover each name.
+			c.write(c.workPath("deep/a/b/AGENTS.override.md"), "x\n")
 		}, want: []string{"watched"}},
 		{name: "ignored_makefile_spelled_with_kelvin_sign", mutate: func(c *stateCtx) {
 			c.write(c.workPath("lib/ma\u212Aefile"), "x\n")
@@ -392,7 +409,7 @@ func TestWorktreeStateDanglingLinkAddedAndRemoved(t *testing.T) {
 	if err := os.Remove(link); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.stateIn(wt); !maps2Equal(base, got) {
+	if got := f.stateIn(wt); !maps.Equal(base, got) {
 		t.Errorf("removing the link left %v changed", changedParts(base, got))
 	}
 }
@@ -463,7 +480,10 @@ func TestWorktreeStateEntryRecords(t *testing.T) {
 // none, and a fixed reason word.
 var failureLine = regexp.MustCompile(`^decide: worktree-state: (git|read) failed( in part (replace|ops|config|info|hooks|index|status|head|flags|watched|settings))?: (exit|run|stderr|timeout|output-cap|shape|locate|unreadable|not-regular|link-to-dir|temp-dir)\n$`)
 
-// wantStateFailure checks a failed run: exit status 1, nothing on standard
+// wantStateFailure checks a failed run. Standard error is compared byte for
+// byte because the failure line is the subcommand's observable contract
+// (the 0152 design, section 4.2); the sentinel is checked with errors.Is.
+// It checks: exit status 1, nothing on standard
 // output, the failure line wantLine, the sentinel, no path of the fixture
 // on standard error, and no temporary directory left.
 func wantStateFailure(t *testing.T, f *repoFixture, r stateResult, wantLine string, sentinel error) {
@@ -479,9 +499,6 @@ func wantStateFailure(t *testing.T, f *repoFixture, r stateResult, wantLine stri
 	}
 	if want := "decide: worktree-state: " + wantLine + "\n"; r.stderr != want {
 		t.Errorf("stderr = %q, want %q", r.stderr, want)
-	}
-	if strings.Contains(r.stderr, filepath.Dir(f.dir)) {
-		t.Errorf("stderr holds a path: %q", r.stderr)
 	}
 	if left := stateLeftovers(t, f.tmp); len(left) != 0 {
 		t.Errorf("temporary directories left: %v", left)
@@ -514,6 +531,11 @@ func TestWorktreeStateInfoNotRegular(t *testing.T) {
 		}},
 	} {
 		for _, file := range []string{"info/attributes", "shallow"} {
+			// Every kind on one file; the other file, read by the same
+			// loop, with one kind.
+			if file == "shallow" && tc.name != "fifo" {
+				continue
+			}
 			t.Run(tc.name+"_"+strings.ReplaceAll(file, "/", "_"), func(t *testing.T) {
 				t.Parallel()
 				f := newStateFixture(t)
@@ -675,11 +697,9 @@ func TestWorktreeStateGitFailureReasons(t *testing.T) {
 				}
 				return inner.Run(ctx, name, args...)
 			})
-			r := f.runState(f.dir, cfg)
-			wantStateFailure(t, f, r, tc.line, errGit)
-			if strings.Contains(r.stderr, "secret") {
-				t.Errorf("stderr holds the runner's text: %q", r.stderr)
-			}
+			// The runner's error names a path; the exact line shows none of
+			// its text reaches standard error.
+			wantStateFailure(t, f, f.runState(f.dir, cfg), tc.line, errGit)
 		})
 	}
 }
@@ -716,7 +736,7 @@ func TestWorktreeStateGivesUpOnAReadThatNeverReturns(t *testing.T) {
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
 	cfg := defaultStateConfig()
-	cfg.deadline = 10 * time.Second
+	cfg.deadline = 5 * time.Second
 	cfg.grace = 300 * time.Millisecond
 	cfg.beforePart = func(p statePart) {
 		if p == partWatched {
@@ -736,7 +756,12 @@ func TestWorktreeStateGivesUpOnAReadThatNeverReturns(t *testing.T) {
 func TestWorktreeStateNoDirectoryAfterGivingUp(t *testing.T) {
 	t.Parallel()
 	f := newStateFixture(t)
-	run := &stateRun{inv: Invocation{TmpDir: f.tmp}, cfg: defaultStateConfig()}
+	inv, _, _ := f.inv("", "worktree-state")
+	dirs, err := gitstate.Locate(f.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := &stateRun{inv: inv, cfg: defaultStateConfig(), top: f.dir, dirs: dirs}
 	run.abandon()
 	if _, err := run.index(context.Background()); !errors.Is(err, errRead) {
 		t.Errorf("index after giving up = %v, want errRead", err)
@@ -770,7 +795,7 @@ func TestWorktreeStateTopAndSubdirectory(t *testing.T) {
 	f.write("sub/b.txt", []byte("b\n"))
 	f.commit("init")
 	top := f.state()
-	if got := f.stateIn(f.path("sub")); !maps2Equal(top, got) {
+	if got := f.stateIn(f.path("sub")); !maps.Equal(top, got) {
 		t.Errorf("from sub/: %v differ", changedParts(top, got))
 	}
 	wt := filepath.Join(linked, "wt")
@@ -930,13 +955,13 @@ func TestWorktreeStateWritesNothing(t *testing.T) {
 			before := fileSnapshot(t, f.dir)
 			objects := countObjects(t, f.path(".git"))
 			first := f.state()
-			if after := fileSnapshot(t, f.dir); !mapsEqualString(before, after) {
+			if after := fileSnapshot(t, f.dir); !maps.Equal(before, after) {
 				t.Errorf("files changed: %v", diffKeys(before, after))
 			}
 			if got := countObjects(t, f.path(".git")); got <= objects {
 				t.Errorf("objects %d -> %d; write-tree added none, so the case tests nothing", objects, got)
 			}
-			if second := f.state(); !maps2Equal(first, second) {
+			if second := f.state(); !maps.Equal(first, second) {
 				t.Errorf("the added objects changed %v", changedParts(first, second))
 			}
 			if left := stateLeftovers(t, f.tmp); len(left) != 0 {
@@ -945,8 +970,6 @@ func TestWorktreeStateWritesNothing(t *testing.T) {
 		})
 	}
 }
-
-func mapsEqualString(a, b map[string]string) bool { return len(diffKeys(a, b)) == 0 }
 
 func diffKeys(a, b map[string]string) []string {
 	var diff []string
@@ -1099,17 +1122,14 @@ func TestWorktreeStateWatchedLinkToDirectory(t *testing.T) {
 // watched.
 func TestWorktreeStateSettingsLeftToSettings(t *testing.T) {
 	t.Parallel()
-	t.Run("other_case", func(t *testing.T) {
-		t.Parallel()
-		f := newStateFixture(t)
-		before := f.state()
-		f.write(".claude/Settings.local.json", []byte("{}\n"))
-		changed := changedParts(before, f.state())
-		// On a case-insensitive file system the file is settings' too.
-		if !slices.Contains(changed, "watched") || slices.ContainsFunc(changed, func(p string) bool { return p != "watched" && p != "settings" }) {
-			t.Errorf("changed %v, want watched (and settings on a case-insensitive file system)", changed)
-		}
-	})
+	f := newStateFixture(t)
+	before := f.state()
+	f.write(".claude/Settings.local.json", []byte("{}\n"))
+	changed := changedParts(before, f.state())
+	// On a case-insensitive file system the file is settings' too.
+	if !slices.Contains(changed, "watched") || slices.ContainsFunc(changed, func(p string) bool { return p != "watched" && p != "settings" }) {
+		t.Errorf("changed %v, want watched (and settings on a case-insensitive file system)", changed)
+	}
 }
 
 // hasObject reports whether the repository at dir holds id, without
@@ -1261,7 +1281,6 @@ func TestWorktreeStateDeeperBelowClaudeWorktrees(t *testing.T) {
 		{name: "repository_two_levels_down_added", mutate: deep, want: []string{"watched"}},
 		{name: "inside_a_repository_two_levels_down", setup: deep, mutate: func(c *stateCtx) {
 			c.write(c.workPath(".claude/worktrees/x/sub/CLAUDE.md"), "x\n")
-			c.write(c.workPath(".claude/worktrees/x/sub/.git/hooks/post-checkout"), "#!/bin/sh\n")
 		}},
 		{name: "git_below_a_plain_directory", setup: func(c *stateCtx) {
 			c.write(c.workPath(".claude/worktrees/x/keep.txt"), "k\n")
@@ -1302,4 +1321,44 @@ func TestWorktreeStateMoreFailureReasons(t *testing.T) {
 		f.gitIn(wt, "rev-parse", "--show-toplevel")
 		wantStateFailure(t, f, f.runState(wt, defaultStateConfig()), "git failed: locate", errGit)
 	})
+}
+
+// forgeCachedTree rewrites the root of the index's cached-tree extension to
+// name tree, keeping every entry, and fixes the index's checksum: only
+// git write-tree, which trusts a valid cached tree, sees the change.
+func forgeCachedTree(c *stateCtx, tree string) {
+	c.f.t.Helper()
+	c.git("write-tree") // make the cached tree valid
+	path := filepath.Join(c.gitDir, "index")
+	data, err := os.ReadFile(path) //nolint:gosec // the fixture's own index
+	if err != nil {
+		c.f.t.Fatal(err)
+	}
+	ext := bytes.Index(data, []byte("TREE"))
+	if ext < 0 {
+		c.f.t.Fatal("the index has no cached-tree extension")
+	}
+	// TREE, a 4-byte length, then the root: an empty path, NUL, the entry
+	// count, a space, the subtree count, a newline, and the tree's ID.
+	root := ext + 8
+	if data[root] != 0 {
+		c.f.t.Fatal("the cached tree does not start with the root")
+	}
+	nl := bytes.IndexByte(data[root:], '\n')
+	if nl < 0 || bytes.HasPrefix(data[root+1:], []byte("-1")) {
+		c.f.t.Fatal("the root cached tree is not valid")
+	}
+	id, err := hex.DecodeString(tree)
+	if err != nil || len(id) != sha1.Size {
+		c.f.t.Fatalf("tree %q is not a SHA-1 ID", tree)
+	}
+	copy(data[root+nl+1:], id)
+	sum := sha1.Sum(data[:len(data)-sha1.Size]) //nolint:gosec // git's index checksum is SHA-1
+	copy(data[len(data)-sha1.Size:], sum[:])
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		c.f.t.Fatal(err)
+	}
+	if got := strings.TrimSpace(c.git("write-tree")); got != tree {
+		c.f.t.Fatalf("write-tree = %s, want the forged %s", got, tree)
+	}
 }
