@@ -161,11 +161,11 @@
 
 エントリの記録を F-001 に合わせ、`fixprguard` の `info` を 5 つのファイルにし、基準値を `v4` にする（設計書 3.1.2〜3.1.4・3.3、8 章 1.2）。
 
-- [ ] **ステップ 2-1: エントリ・hooks・`info` の記録を共有のパッケージに足す**
+- [x] **ステップ 2-1: エントリ・hooks・`info` の記録を共有のパッケージに足す**
   - 対象: `internal/gitstate/*.go`・`*_test.go`
   - `WriteEntry`・`Entry`・`Kind`（設計書 3.1.3。`Entry` の問い合わせ `IsLink`・`Resolved` は PR-3 で足す）、`DirDigest`・`HooksDigest`（3.1.4）、`InfoFile`・`InfoFiles`・`Dirs.Path`・`InfoDigest`（3.1.2）を足す。
   - 設計書 7.1 の「`--git-path` との照合」「エントリの記録」「hooks とディレクトリの記録」のテストを書く。`--git-path` との照合は、通常のリポジトリと linked worktree で、`GIT_` で始まる変数を消した git の答えと比べる。権限のない読み込みのケースは、root で走るときは失敗させる（`fixprguard` の `requireNonRoot` と同じ扱いの補助を `test_helpers.go` に置く）。FIFO のケースは、待たずに終わることをテストの時間の上限の中で確かめる。
-- [ ] **ステップ 2-2: `fixprguard` を新しい記録に移し、基準値を `v4` にする**
+- [x] **ステップ 2-2: `fixprguard` を新しい記録に移し、基準値を `v4` にする**
   - 対象: `internal/fixprguard/gitstate.go`・`errors.go`・`*_test.go`、`cmd/fixprguard/main_test.go`・`test_helpers.go`
   - `fileDigests` の `info` を `gitstate.InfoDigest` に、`hooksState` の記録を `gitstate.HooksDigest` に替え、`infoDigest`・`hooksDigest`・`digestEntry`・`digestPath`・`fileSHA256` を消す。`config` の設定ファイルの種類の記録は `LocationsDigest`・`WriteEntryType` のまま変えない（設計書 3.3）。
   - `baselineVersion` を `"v4"` にする。`cmd/fixprguard/main_test.go:32`・`:380`・`:381` と `cmd/fixprguard/test_helpers.go:549` の `v3` を `v4` にする。`TestPreviousBaselineRejected`（`main_test.go:371`〜`:383`）の「1 つ前の版」の基準値は、`v3` の 9 つの欄の形にし、コメントも合わせる。
@@ -174,7 +174,7 @@
   - `InfoDigest`・`HooksDigest` が返す番兵のエラー（`ErrRead` など）を `fixprguard` が包んだときに、エラーの種類と規則の名前が今と同じであることを確かめるテストを足す（設計書の決定 14）。
   - AC-28 の `fixprguard` の側: `InfoDigest`・`HooksDigest`・`IsWatched`・`WriteEntry` をそれぞれ壊すと `fixprguard` のテスト（`TestBaselineDetectsChange` の `info`・hooks の行、`collectTargets` のテスト）が失敗することを確かめ、commit メッセージに書く。
   - 期待を変えた既存のテストとその理由（`info`・hooks の記録か基準値の版か）を、PR の説明に挙げる。
-- [ ] **ステップ 2-3: ガイドと規約の文書を直す**
+- [x] **ステップ 2-3: ガイドと規約の文書を直す**
   - 対象: `docs/dev/guides/fixprguard_guide.md`、`docs/dev/conventions/package_reference.md`
   - ガイドの 5 章・7.1 節・8 章の `info` と hooks の記述を、5 つのファイルとエントリの記録に合わせる。`v3....` の 7 か所を `v4....` にする。書いた 5 つのファイルの名前と場所が `gitstate.InfoFiles`・`Dirs.Path` と同じことを、コードと突き合わせて確かめる。
   - 基準値の版が変わるので、利用者が `fixprguard` を `main` から入れ直すこと（`make install-fixprguard`）をガイドに書く。PR の説明の冒頭にも書く。
@@ -194,10 +194,10 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1330
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 3: 状態チェックのサブコマンド
 
@@ -396,7 +396,7 @@ PR-3 が `main` に入った後に、シェル版のテストを消し、手順�
 ## 6. 実装チェックリスト
 
 - [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4）
-- [ ] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3）
+- [x] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3）
 - [ ] PR-3 マージ済み（対象ステップ: 3-1 / 3-2 / 3-3 / 3-4 / 3-5 / 3-6 / 3-7）
 - [ ] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3 / 4-4 / 4-5 / 4-6）
 
@@ -415,7 +415,7 @@ PR-3 が `main` に入った後に、シェル版のテストを消し、手順�
 | AC-05 | test | `internal/decide/worktree_state_test.go`（ほかの worktree と共有する状態） | PR-3 |
 | AC-06 | test | `internal/decide/worktree_state_test.go`（引数） | PR-3 |
 | AC-07・AC-07a・AC-07b | test | `internal/decide/worktree_state_test.go`（設計書 7.2 の該当行と 7.3 の `.git` の行） | PR-3 |
-| AC-08〜AC-13a | test | `internal/gitstate/*_test.go`（エントリの記録。PR-2）と `internal/decide/worktree_state_test.go`（各パートへの現れ方と `info` の FIFO・ディレクトリ。PR-3） | PR-2・PR-3 |
+| AC-08〜AC-13a | test | `internal/gitstate/entry_test.go::TestWriteEntry`（エントリの記録。PR-2）と `internal/decide/worktree_state_test.go`（各パートへの現れ方と `info` の FIFO・ディレクトリ。PR-3） | PR-2・PR-3 |
 | AC-14・AC-15 | test | `internal/decide/worktree_state_test.go`（`HOME` の設定、graft のファイル） | PR-3 |
 | AC-16・AC-17 | test | `internal/decide/worktree_state_test.go`（2 つの hooks の場所と `core.fsmonitor`） | PR-3 |
 | AC-18 | test | `internal/decide/worktree_state_test.go`（ファイルの一覧と中身、`core.splitIndex=true`、一時ディレクトリが残らないこと） | PR-3 |
@@ -423,12 +423,12 @@ PR-3 が `main` に入った後に、シェル版のテストを消し、手順�
 | AC-20・AC-21 | test | `internal/decide/worktree_state_test.go`（壊れたインデックス、`git status` の警告、受け付けない形の出力、後始末） | PR-3 |
 | AC-22 | test | `internal/decide/worktree_state_test.go`（小さくした期限と FIFO の `core.excludesFile`、返らない読み込み） | PR-3 |
 | AC-23 | test | `internal/devscripts/decide_launcher_test.go::TestDecideLauncherRealDecide`（0 と 1）と `internal/devscripts/decide_launcher_test.go::TestDecideLauncherExitCodes`（2 と 3。既存） | PR-3 |
-| AC-24 | test | `internal/gitstate/*_test.go`（`--git-path` との照合。PR-2）、`internal/fixprguard/*_test.go`（加わった 3 つのファイル。PR-2）、`internal/decide/worktree_state_test.go`（linked worktree の `info`。PR-3） | PR-2・PR-3 |
+| AC-24 | test | `internal/gitstate/entry_test.go::TestDirsPathMatchesGitPath`・`TestInfoDigestDetectsAllFiveFiles`（`--git-path` との照合と 5 ファイル。PR-2）、`internal/fixprguard/gitstate_test.go::TestBaselineDetectsChange`（`info_sparse_checkout_linked_worktree`・`info_grafts`・`info_shallow`。PR-2）、`internal/decide/worktree_state_test.go`（linked worktree の `info`。PR-3） | PR-2・PR-3 |
 | AC-25 | test・static | test: `internal/fixprguard/gitstate_test.go::TestGitNotLaunchedAfterConfigChange`・`TestConfigFileTypeCheckedBeforeGit`（既存）。static: `internal/gitstate/deps_test.go::TestDependencies`（標準ライブラリだけに依存し、`os/exec` に依存しない。PR-1） | PR-1・PR-2 |
 | AC-26 | test | `internal/gitstate/watch_test.go::TestIsWatched`・`TestWatchListPatternsMatch`（監視の一覧と KELVIN SIGN。PR-1）、`internal/decide/worktree_state_test.go`（`settings.local.json` と `.claude/Worktrees/`。PR-3） | PR-1・PR-3 |
-| AC-27 | test | `internal/gitstate/*_test.go`（hooks とディレクトリの記録） | PR-2 |
+| AC-27 | test | `internal/gitstate/entry_test.go::TestDirDigestAndHooksDigest`（hooks とディレクトリの記録） | PR-2 |
 | AC-28 | test・static | test: 共有のパッケージの `InfoDigest`・`HooksDigest`・`IsWatched`・`WriteEntry` を壊すと、`fixprguard` のテスト（ステップ 2-2）と `worktree_state_test.go`（ステップ 3-4）が失敗することの記録（commit メッセージ）。`ignored` の記録が変わらないことは、`internal/fixprguard/ignored_test.go::TestTargetEntries` が期待を変えずに通ること。static: `make deadcode`（使われない同じ関数が `fixprguard` に残らないこと） | PR-2・PR-3 |
-| AC-29 | test・manual | test: `internal/fixprguard/*_test.go`（`v3` の拒否、`info` の 5 つのファイル、権限のビット、ループした symlink と途中がディレクトリでないパス。ステップ 2-2）、`internal/fixprguard/gitstate_test.go::TestLocateGitDirsErrorText`・`TestOpenRegularErrors`（エラーの包み直し）・`TestConfigDigestKeepsItsRule`（`config` の記録の値。ステップ 1-2）と、期待を変えない既存のテスト。manual（補足）: 期待を変えたテストとその理由の一覧を、PR-2 のレビューで読む | PR-1・PR-2 |
+| AC-29 | test・manual | test: `internal/fixprguard/gitstate_test.go::TestBaselineMalformedRejected`（`previous_version_v3`）・`TestBaselineDetectsChange`（`info_exclude_perm`・`info_sparse_checkout_linked_worktree`・`info_grafts`・`info_shallow`・`hook_link_target_perm`）・`TestHooksLoopAndInfoNonDirRecorded`・`TestDigestErrorWrapping`、`cmd/fixprguard/main_test.go::TestPreviousBaselineRejected`（ステップ 2-2）、`internal/fixprguard/gitstate_test.go::TestLocateGitDirsErrorText`・`TestOpenRegularErrors`（エラーの包み直し）・`TestConfigDigestKeepsItsRule`（`config` の記録の値。ステップ 1-2）と、期待を変えない既存のテスト。manual（補足）: 期待を変えたテストとその理由の一覧を、PR-2 のレビューで読む | PR-1・PR-2 |
 | AC-30 | diff・test | diff: 7.2 の差分の記録（`cross-check-review.md` のブロックが呼び出しに置き換わったこと）。test: 7.5 の `docs/tasks/0152_cross_check_state_check/_checks/no_state_block.sh` とその記録（どの手順の文書にも状態をとる bash のブロックがないこと） | PR-4 |
 | AC-31 | test・manual | test: `internal/decide/worktree_state_test.go`（設計書 7.3 の各行。PR-3）。manual: PR-3・PR-4 の説明の対応表を読む | PR-3・PR-4 |
 | AC-32 | static・manual | static: `internal/devguard/review_records_test.go::TestDecideToolCallForm`。manual: `_lib/decide-tool.md` の「The state check call」の文を読む | PR-4 |

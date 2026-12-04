@@ -138,24 +138,32 @@ func readSmallFile(name string) (string, error) {
 // regular file once opened is ErrNotRegular, and one whose type cannot be read
 // is ErrRead.
 func OpenRegular(name string, follow bool) (*os.File, error) {
+	f, _, err := openRegularInfo(name, follow)
+	return f, err
+}
+
+// openRegularInfo is OpenRegular returning the opened file's FileInfo as well,
+// so a caller that records both permission bits and content reads both from
+// the opened descriptor rather than pairing an earlier lstat with later data.
+func openRegularInfo(name string, follow bool) (*os.File, fs.FileInfo, error) {
 	flags := os.O_RDONLY | syscall.O_NONBLOCK
 	if !follow {
 		flags |= syscall.O_NOFOLLOW
 	}
 	f, err := os.OpenFile(name, flags, 0) //nolint:gosec // the caller names the path: a file of a work tree or of its git directory it records, or a file it was given to read
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	info, err := f.Stat()
 	if err != nil {
 		_ = f.Close()
-		return nil, ErrRead
+		return nil, nil, ErrRead
 	}
 	if !info.Mode().IsRegular() {
 		_ = f.Close()
-		return nil, ErrNotRegular
+		return nil, nil, ErrNotRegular
 	}
-	return f, nil
+	return f, info, nil
 }
 
 // WriteField writes one field into h, quoted and ended by a newline, so no
