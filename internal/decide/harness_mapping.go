@@ -58,12 +58,6 @@ type harnessMapping struct {
 	rows []harnessRow
 }
 
-// newModelPattern is the name the tests of this package still call while they
-// have a copy of the moved pattern tests.
-func newModelPattern(pat string) modelpattern.Pattern {
-	return modelpattern.New(pat)
-}
-
 // parseHarnessMapping validates the entire "### Harness model mapping" table
 // of origin/main:.claude/commands/_context.md fail-closed per _context.md's
 // "Strict grammar" rules.

@@ -49,34 +49,6 @@ func TestParseHarnessMapping(t *testing.T) {
 	})
 }
 
-func TestModelPatternMatches(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name  string
-		pat   string
-		id    string
-		match bool
-	}{
-		{"dot is literal not wildcard", "v1.0", "v1X0", false},
-		{"prefix wildcard match", "v1.0-*", "v1.0-abc.1", true},
-		{"prefix dot literal", "v1.0-*", "v1X0-abc", false},
-		{"empty suffix rejected", "m-*", "m-", false},
-		{"48-char suffix accepted", "m-*", "m-" + strings.Repeat("a", 48), true},
-		{"49-char suffix rejected", "m-*", "m-" + strings.Repeat("a", 49), false},
-		{"uppercase suffix rejected", "m-*", "m-A", false},
-		{"exact dot literal matches", "v1.0", "v1.0", true},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			if got := newModelPattern(tc.pat).Matches(tc.id); got != tc.match {
-				t.Errorf("newModelPattern(%q).Matches(%q) = %v, want %v", tc.pat, tc.id, got, tc.match)
-			}
-		})
-	}
-}
-
 // grammarValidTable is a mapping section parseHarnessMapping accepts. Each
 // case of TestParseHarnessMappingGrammar changes one part of it, so a case
 // fails only by the rule it names.
