@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-04 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-04 |
+| Reviewer | isseis |
 | Comments | - |
 
 ---
@@ -596,3 +596,7 @@ CLI の呼び出し元を 2 つにし、マージの前のクロスチェック�
 -   PR-1 のマージの後、利用者が `main` から `mergepr` を入れ直す（`make install-mergepr`）。
 -   PR-5 の `/runpr` の前に、利用者が PR-5 のブランチからガードツールを入れ直す。マージの後に `main` から入れ直す（`make install-fixprguard`）。作業中の PR は、`/mergemain` で `main` を取り込む。
 -   タスクの最後の PR のマージの後、issue #1288 を閉じるかを人が決める。
+
+## 変更履歴
+
+- 2026-12-04 承認（isseis、#1323）
