@@ -20,7 +20,7 @@
 
 ### 1.2. 実装の原則
 
--   **設計書を正とする:** 型の形、段の並び、記録の形、止めた理由の種類は設計書のとおりに作る。本書は、どの PR で何を作り、何で確かめるかを定める。
+-   **設計書を正とする:** 型の形、依頼の処理のフェーズの並び、記録の形、止めた理由の種類は設計書のとおりに作る。本書は、どの PR で何を作り、何で確かめるかを定める。
 -   **chief の今の振る舞いを変える PR と、変えない PR を分ける:** 送信の処理の差し替えは、chief の送る入力・記録・停止を変えない PR（PR-4）に置く。送信の処理を通る既存のテストが、期待する値を変えずに通ることを、その確かめとする（ステップ 4-1）。
 -   **ガードのテストが求める文書は同じ PR で直す:** `cmd/chief/docs_test.go` の `TestArchitectureValuesMatchTool`（`docs/dev/chief_architecture.md` の 5.1 のサブコマンドの表）、`TestDocumentedProtocolMatches`・`TestGuideProtocolMatchesTool`（`--protocol` とガイドの値の表）、`internal/pipeline/pipeline_test.go` の `TestPackageReferenceListsPackages`、`internal/devguard/skills_docs_test.go` の `skillCommands` は、コードと同じ PR で直さないと落ちる。`TestDocumentedProtocolMatches` は `staff.md` を含むすべてのコマンドの文書の `--protocol` を読むので、PR-7 の `staff.md` の番号は、PR-7 のマージのときの chief の番号と合っていなければならない。文書の直しは、それを求めるコードの PR に置く。
 -   **`CLAUDE.md` の例外は、その例外の対象とするコードと同じ PR で直す:** 判定のツールの例外（`internal/modelpattern`）は PR-1、状況の表の例外の固定の語（ステップ 2-3）は PR-2、chief の画面の読み取りの例外の読む中身は PR-4 で直す。
@@ -31,11 +31,11 @@
 次のうち、レビュアーと確認したものはそう書き、ほかは本書で決めた。
 
 -   **PR の分け方:**
-    -   **決定と理由:** レビュアーとは、設計書 8 章の 3 番目（staff の道具）を 2 つに分けることを決めた。1 つは送信の処理の差し替えと effort・質問への答えの読み取り（PR-4）、もう 1 つは staff のサブコマンドと `ask` の規則である。送信の処理の差し替えは、chief の今の送信すべてに効く変更なので、staff のサブコマンドと分けてレビューできるようにするためである。PR-4 は送信の処理の差し替え（ステップ 4-1）を先頭に置き、その後の読み取りと `/effort` の段は呼び手が求めたときだけ働く。その後、PR の境界のレビューの指摘を受けて、次の 2 つをさらに分けた。のちに、実地の確かめの記録を PR-8 として足した（下の「実地の確かめ」）。PR は全部で 8 つになる。
+    -   **決定と理由:** レビュアーとは、設計書 8 章の 3 番目（staff の道具）を 2 つに分けることを決めた。1 つは送信の処理の差し替えと effort・質問への答えの読み取り（PR-4）、もう 1 つは staff のサブコマンドと `ask` の規則である。送信の処理の差し替えは、chief の今の送信すべてに効く変更なので、staff のサブコマンドと分けてレビューできるようにするためである。PR-4 は送信の処理の差し替え（ステップ 4-1）を先頭に置き、その後の読み取りと `/effort` の入力は呼び手が求めたときだけ働く。その後、PR の境界のレビューの指摘を受けて、次の 2 つをさらに分けた。のちに、実地の確かめの記録を PR-8 として足した（下の「実地の確かめ」）。PR は全部で 8 つになる。
         -   **モデルの ID のパターンの読み取りの移動（PR-1）:** 判定のツールだけを変え、振る舞いを変えない移動なので、chief の側（PR-2）から分けて先に置く。
-        -   **staff の道具の部品（PR-5）とサブコマンド（PR-6）:** 祖先の照合、記録、`privatefile` の規則の変更、ワークフローの定義、入力の書き手は、サブコマンドがなくてもテストで確かめられる。セキュリティのゲートの部品を、12 の段を持つ `staff-next` と分けてレビューできるようにする。`ask` の規則はサブコマンドと同じ PR-6 に置く（AC-39）。
+        -   **staff の道具の部品（PR-5）とサブコマンド（PR-6）:** 祖先の照合、記録、`privatefile` の規則の変更、ワークフローの定義、入力の書き手は、サブコマンドがなくてもテストで確かめられる。セキュリティのゲートの部品を、12 のフェーズを持つ `staff-next` と分けてレビューできるようにする。`ask` の規則はサブコマンドと同じ PR-6 に置く（AC-39）。
     -   **プロトコル番号への当てはめ:** 設計書 3.14 は、staff のサブコマンドを足す PR が番号を上げる理由を、chief の送信と共有する送信の処理を変えることと、新しいサブコマンドと出力の型を足すことの 2 つとする。分けた後の PR-4 は、送信の処理の形を変えるが、約束も chief の副作用の条件（送る入力・記録・停止）も変えないので、`docs/dev/chief_architecture.md` の 4.4 により上げない。chief の送信が `step` に `effort` を書かず、新しい止めた理由を返さないことは、ステップ 4-3 のテストで確かめる。PR-5 はサブコマンドを足さず、約束を変えないので上げない。PR-5 が足す `paneinput.NewStaffRunpr` は chief が作りも送りもせず、`start` の片付けに足す記録の削除は 4.4 の副作用の条件（送る、自動で送る、workspace と worktree を作る、消す）に当たらない。PR-6 は、新しいサブコマンドだけなら 4.3 の 3 つの条件がそろうので上げなくてもよいが、設計書 3.14 の決定のとおり上げる。上げると、古い chief は番号の不一致で止まるので、人は `/staff` を使う PR-7 の前に新しい chief を入れ直すことになる。PR-1・PR-3・PR-7・PR-8 は chief の道具を変えない。
-    -   **採らなかった案:** 設計書のとおり staff の道具を 1 つの PR にする案。PR が非常に大きくなり、送信の処理の差し替えとセキュリティのゲートの確かめが staff の新しい処理に埋もれる。パターンの読み取りの移動を chief の側の PR に入れ、staff の部品とサブコマンドを 1 つの PR にする 5 つの PR の案。chief の側の PR に振る舞いを変えない移動とリスクの高い送る口の変更が混ざり、staff の PR に祖先の照合と 12 の段を持つ `staff-next` が混ざって、どちらもレビューできる大きさを超える。
+    -   **採らなかった案:** 設計書のとおり staff の道具を 1 つの PR にする案。PR が非常に大きくなり、送信の処理の差し替えとセキュリティのゲートの確かめが staff の新しい処理に埋もれる。パターンの読み取りの移動を chief の側の PR に入れ、staff の部品とサブコマンドを 1 つの PR にする 5 つの PR の案。chief の側の PR に振る舞いを変えない移動とリスクの高い送る口の変更が混ざり、staff の PR に祖先の照合と 12 のフェーズを持つ `staff-next` が混ざって、どちらもレビューできる大きさを超える。
     -   **ADR の判断:** ADR なし（PR の分け方で、タスクの中で閉じるため）。
 -   **モデルの ID のパターンの読み取りを `internal/modelpattern` に移す（設計書 3.12。レビュアーと確認した）:**
     -   **決定と理由:** `internal/decide/harness_mapping.go` のパターンの型と照合（`:65-104` の `modelPattern`・`newModelPattern`・`matches`・`matchesAnyPattern`）、パターンの形の確かめ（`:334-352` の `isValidPatternCore`・`isLowerAlnum`・`isPatternBodyChar` と、`:256-278` の `validateMappingPattern` のうちリテラルと前方一致の形の確かめだけ）、長さの定数（`:16-18` の `maxLiteralPatternLen`・`maxPrefixPatternLen`・`maxSuffixLen`）を、依存のない新しいパッケージ `internal/modelpattern` に移し、判定のツールと chief が共有する。`validateMappingPattern` の表に固有の規則（`launchNone`・`-` の扱い・`errContextDoc`）は `internal/decide` に残す。`internal/decide/review_records.go:308` の `maxOverlapLenDiff` は、`internal/modelpattern` が公開する長さの定数から作る。依存がなく、判定のツールの launcher の `EXTRACT_PATHS`（`.claude/commands/_lib/decide-launcher.sh:49-58`）に 1 行足すだけで済むためである。
@@ -66,10 +66,10 @@
 
 | 部品 | 場所 | 使い方 |
 |---|---|---|
-| PR の振り分けの区分 | `internal/fixprroute/classify.go:136` の `Classify` | fixpr の手順の送り先（段 5） |
-| 定義の一致の確かめ | `internal/chief/conflict.go:623` の `compareDefinitions`、`internal/chief/fixpr.go:19` の `fixprDefinitionPaths` | fixpr の手順のガード（段 6） |
-| 変更のない worktree の確かめ | `internal/chief/fixpr.go:229` の `workTreeUnchanged`（`work_tree_dirty`） | AC-01 の条件 6、段 6 |
-| 未解決のスレッドの数 | `internal/chief/threads.go:64` の `ReadUnresolvedThreads` | 段 3・段 12、AC-07 |
+| PR の振り分けの区分 | `internal/fixprroute/classify.go:136` の `Classify` | fixpr の手順の送り先（設計書 3.10 のフェーズ 5） |
+| 定義の一致の確かめ | `internal/chief/conflict.go:623` の `compareDefinitions`、`internal/chief/fixpr.go:19` の `fixprDefinitionPaths` | fixpr の手順のガード（設計書 3.10 のフェーズ 6） |
+| 変更のない worktree の確かめ | `internal/chief/fixpr.go:229` の `workTreeUnchanged`（`work_tree_dirty`） | AC-01 の条件 6、設計書 3.10 のフェーズ 6 |
+| 未解決のスレッドの数 | `internal/chief/threads.go:64` の `ReadUnresolvedThreads` | 設計書 3.10 のフェーズ 3・12、AC-07 |
 | `/fixpr` の入力 | `internal/chief/paneinput/paneinput.go:424` の `NewFixpr` | fixpr の手順のコマンド |
 | PR の番号の型 | `internal/fixprguard/types.go:128` の `PRNumber`（9 桁まで。`:27`） | `--pr` の形、`NewStaffRunpr` |
 | Herdr の pane の一覧とプロセス | `internal/chief/herdr.go:679` の `parsePaneList`、`:751` の `parsePaneProcessInfo`、`:805` の `processes` | 祖先の照合、staff の pane の記録の確かめ |
@@ -86,8 +86,8 @@
 | `internal/chief/routing.go:21-24`・`:79-128` の `ParseRouting`・`:130-170` の `parseRoutingRow` | 4 列の見出し | 5 列、Effort、staff の行（`StaffRoute`） | PR-2 |
 | `internal/chief/paneinput/paneinput.go:239-360`（Claude のモデルを `opus`・`sonnet` に限るのは `:252-275`） | `ClaudeModel`・`Route` に effort がない | `ClaudeEffort`、`Route` の effort、`/runpr` の引数の読み取り（PR-2）、`SwitchEffort`（PR-4）、`NewStaffRunpr`（PR-5） | PR-2・4・5 |
 | `internal/chief/send.go:265-291` の `sendContext` | `PaneWriter` と `HeldWorkspace` を直に持ち、送信の処理（`:518`〜`:604`）がそれを直に呼ぶ | 送信の処理が `sendRecorder`・`promptWriter` を通す形（ステップ 4-1） | PR-4 |
-| `internal/chief/send.go:188-203` の `SentStep` | `/effort` の段がない | `StepEffort` | PR-4 |
-| `internal/chief/send.go:251-255` の `pollAttempts` | 15 秒を全段で共有 | コマンドの後の始まりの待ちだけ、送信の処理に渡す値の項目にする（設計書 3.10.1 の「引数」。ステップ 4-1） | PR-4 |
+| `internal/chief/send.go:188-203` の `SentStep` | `/effort` の入力がない | `StepEffort` | PR-4 |
+| `internal/chief/send.go:251-255` の `pollAttempts` | 15 秒をすべての入力の待ちで共有 | コマンドの後の始まりの待ちだけ、送信の処理に渡す値の項目にする（設計書 3.10.1 の「引数」。ステップ 4-1） | PR-4 |
 | `internal/chief/screen_opencode.go:340-401` の `openCodePrompt` | 最後の ` · ` の後を捨てる | `Screen.OpenCodeEffort` に返す | PR-4 |
 | `internal/chief/screen_transcript.go` | effort の記録、答えの見分けを読まない | 読み取りを足す（設計書 3.11.1・3.11.2） | PR-4 |
 | `internal/chief/running.go:51-65` の `validRunningArg` | `/runpr` の引数は PR の番号だけ | `paneinput` の `/runpr` の引数の読み取りを呼び、`<PR> --staff` も受け付ける | PR-2 |
@@ -269,7 +269,7 @@ PR-3 の自動送信を `hold` にするのは、PR-2 のマージの後に、�
 
 ### フェーズ 4: 送信の処理の差し替えと、effort と質問への答えの読み取り
 
-設計書 8 章の 3 番目のうち、chief の送る入力を変えない部分（1.3 の決定）。送信の処理の差し替え（ステップ 4-1）を先頭に置き、その後に staff だけが使う読み取りと段を足す。
+設計書 8 章の 3 番目のうち、chief の送る入力を変えない部分（1.3 の決定）。送信の処理の差し替え（ステップ 4-1）を先頭に置き、その後に staff だけが使う読み取りと `/effort` の入力を足す。
 
 #### ステップ 4-1：送信の処理を、記録の書き手と入力の書き手を受け取る形にする
 
@@ -285,7 +285,7 @@ PR-3 の自動送信を `hold` にするのは、PR-2 のマージの後に、�
     | `send.go:600` の `Stop` と `:604` の `EndSend`（`fail` の中） | `sendRecorder` の失敗 |
     | `send.go:550` の `EndSend` と、終わりを書けないときの `:554` の `Stop` | `sendRecorder` の終わり |
 
--   [ ] 表にない新しい呼び出しとして、各段の待ち（`send.go:537` の `s.await`）が入力を確かめた後に、`sendRecorder` の `typed` を、その段の種類と、そのときの pane のエージェントのセッションを渡して呼ぶ（設計書 3.10.1）。staff の書き手は、これで `/clear` の後のセッションと打った入力の並びを依頼の記録に残す。chief の書き手の `typed` は何も書かない。`removePaneSkips` を `typed` へ移さないのは、`Prompt` が通って待ちが失敗した送信でも、今は打たれた pane の飛ばしたリセットを消しており、PR-4 でこれを変えないためである。
+-   [ ] 表にない新しい呼び出しとして、各入力の待ち（`send.go:537` の `s.await`）が入力を確かめた後に、`sendRecorder` の `typed` を、その入力の種類と、そのときの pane のエージェントのセッションを渡して呼ぶ（設計書 3.10.1）。staff の書き手は、これで `/clear` の後のセッションと打った入力の並びを依頼の記録に残す。chief の書き手の `typed` は何も書かない。`removePaneSkips` を `typed` へ移さないのは、`Prompt` が通って待ちが失敗した送信でも、今は打たれた pane の飛ばしたリセットを消しており、PR-4 でこれを変えないためである。
 
 -   [ ] `sendContext` は、送信の処理の外の chief の処理（`relay.go:218` の中継、`reset.go:274` の `offerSkip`、`request.go:528` の `resetMaker`、`autosend.go:871` の読み直し）のために、今のとおり `HeldWorkspace` と `PaneWriter` を持つ。送信の処理を呼ぶときに、`HeldWorkspace` と `PaneWriter` を包んだ chief の書き手を渡す。中継は今の `BeginSend`・`SendKeys`・`EndSend` をそのまま使い、失敗のときに呼ぶ `fail`（`relay.go` の `StepKey` の失敗）には chief の書き手を渡して、停止を書いてから終わりを書く今の順を保つ。このため `sendContext` を作る箇所（`request.go:299`・`:410`・`:519`、`fixpr_send.go:110`、`relay.go:208`、`resetoffer.go:191`、`autosend.go:734`、`conflict.go:699`）は変えない。
 -   [ ] コマンドを送った後、作業の開始を待つ時間を、送信の処理に渡す値の項目にし、chief は今の 15 秒を渡す。関数の引数にしない（`unparam` が、chief のすべての呼び出しが同じ値を渡すことを指摘するため）。
@@ -299,14 +299,14 @@ PR-3 の自動送信を `hold` にするのは、PR-2 のマージの後に、�
 -   [ ] `/effort` の 2 つの形と、`/effort` の行が人の `origin` を持たないことの標本を、人が `/runplan` の前に対話のセッションで作った transcript（PR-4 の印の後の段落）から採り、`testdata/transcript/` に置く（`internal/chief/testdata/README.md` の標本の規則に従う）。標本の元がないときは、`/runplan` は止めて人に尋ねる。
 -   **完了の条件:** 標本と既存の OpenCode の画面の標本（`opencode-model-no-effort.ansi` を含む）で読み取りのテストが通る。
 
-#### ステップ 4-3：`/effort` の入力と段
+#### ステップ 4-3：`/effort` の入力と確かめ
 
 -   **変えるファイル:** `internal/chief/paneinput/paneinput.go`・`paneinput_test.go`、`internal/chief/send.go`・`send_test.go`、`internal/chief/records.go`（`recordStepName`・`parseRecordStep`）
 -   [ ] `paneinput.SwitchEffort` と `SentStep` の `StepEffort` を足す。
--   [ ] Claude Code の送信で、呼び手が求めたときだけ `/model` の後に `/effort` を打ち、transcript の effort の切り替えの記録（ステップ 4-2）を `awaitModel` と同じ読み直しで確かめる段を足す。chief は求めないので、chief の送る入力は変わらない（H-14）。
+-   [ ] Claude Code の送信で、呼び手が求めたときだけ `/model` の後に `/effort` を打ち、transcript の effort の切り替えの記録（ステップ 4-2）を `awaitModel` と同じ読み直しで確かめる処理を足す。chief は求めないので、chief の送る入力は変わらない（H-14）。
 -   [ ] OpenCode の送信で、呼び手が求めたときだけ、モデルを確かめるところで状態行の effort も表と比べる。
 -   [ ] `/effort` と OpenCode の effort を求めるかは、送信の処理に渡す値の項目にする（ステップ 4-1 と同じ理由）。chief は求めないので、chief の送信が `step` に `effort` を書かないことと、新しい止めた理由を返さないことのテストを足す。
--   **完了の条件:** `send_test.go` に、`/effort` の段（切り替わった、別の値、記録がない）と OpenCode の effort の照合（合う、合わない、effort のない状態行と `-`）の場合がある。
+-   **完了の条件:** `send_test.go` に、`/effort` の入力の確かめ（切り替わった、別の値、記録がない）と OpenCode の effort の照合（合う、合わない、effort のない状態行と `-`）の場合がある。
 
 #### ステップ 4-4：質問への答えと人の入力の行の読み取り
 
@@ -329,7 +329,7 @@ PR-3 の自動送信を `hold` にするのは、PR-2 のマージの後に、�
 
 **推奨タイトル**: `feat(0149): 送信の処理の記録と入力の書き手を差し替えられる形にし、effort と質問への答えを読む`
 
-**レビュー観点**: 送信の処理の差し替えで chief の送る入力・記録・停止が変わらないこと / `/effort` の段は呼び手が求めたときだけ打つこと / 新しい読み取りが標本の形だけを受け付け、確かめられない答えを人の入力に数えること
+**レビュー観点**: 送信の処理の差し替えで chief の送る入力・記録・停止が変わらないこと / `/effort` の入力は呼び手が求めたときだけ打つこと / 新しい読み取りが標本の形だけを受け付け、確かめられない答えを人の入力に数えること
 
 **実装モデル要件**: standard+high-review
 
@@ -406,7 +406,7 @@ PR-4 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 
 -   **変えるファイル:** `internal/chief/staff.go`（新）・`staff_test.go`（新）、`internal/chief/output.go`
 -   [ ] `staff-start` を設計書 3.4 の順に作る。`git fetch` は 1.3 の決定のとおり取り直す。
--   [ ] `staff-next` を設計書 3.10 の段 1〜12 と「止めたときの記録」のとおりに作る。待つ上限は決定 5 の値（runpr の手順 120 分、fixpr の手順 60 分、送る前 30 分、始まり 60 秒）。人の入力の確かめは、ステップ 4-4 の読み取りと依頼の記録の `Session` で、staff 自身の入力を除く（設計書 3.11.2）。
+-   [ ] `staff-next` を設計書 3.10 のフェーズ 1〜12 と「止めたときの記録」のとおりに作る。待つ上限は決定 5 の値（runpr の手順 120 分、fixpr の手順 60 分、送る前 30 分、始まり 60 秒）。人の入力の確かめは、ステップ 4-4 の読み取りと依頼の記録の `Session` で、staff 自身の入力を除く（設計書 3.11.2）。
 -   [ ] `staff-release` を設計書 3.9 の順に作る。
 -   [ ] 出力の型（`StaffStartOutput`・`StaffNextOutput`・`StaffReleaseOutput`）を設計書 3.2.2 のとおり作り、ワーカーの文、PR のタイトル・説明、スレッドの本文を持たない。
 -   **完了の条件:** 設計書 7.1 の「依頼の処理」「送信」の場合と、AC-27 の止めた理由の種類ごとに止まる場合のテストがある。次の境界の場合を含む。`git fetch` が 3 回目で通る場合と 3 回目も失敗する場合（待ちは差し替えられる時計で、テストは眠らない）、待つ上限のちょうどと超えた場合（差し替えられる時計）、ワーカーの pane から呼んだ `staff-release` が拒まれて記録が変わらない場合、OpenCode の pane から呼んだ `staff-start` が拒まれる場合、ほかの pane から呼んだ `staff-next` が入力を 1 つも打たず、状態のディレクトリの記録がバイトで変わらない場合。AC-32 は、偽の画面・transcript・報告・PR のタイトルと説明・スレッドの本文のそれぞれに固有の文字列（`encoding/json` がエスケープしない ASCII の英数字だけのもの）を入れ、それが記録のバイトと各サブコマンドの出力の JSON にないことで確かめる。`staff_next_running` の場合は、排他を `cachelock.Acquire` で取り、`t.Cleanup` で解く。拒まれる場合の「記録がバイトで変わらない」は、状態のディレクトリの下のファイルの名前の一覧と中身の両方を比べる（新しいファイルや排他のディレクトリができないことを含む）。
@@ -438,11 +438,11 @@ PR-4 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 
 **推奨タイトル**: `feat(0149): staff のサブコマンド staff-start・staff-next・staff-release を足す`
 
-**レビュー観点**: 入力を 1 つでも打った後に止めたときに staff 稼働中と依頼の記録を残すこと / 段 9 で排他の中で読み直し、送れたかが分からない送信を送り直さないこと / 道具の出力と記録にワーカーの文や PR の本文が入らないこと / `ask` の規則がサブコマンドと同時に入ること
+**レビュー観点**: 入力を 1 つでも打った後に止めたときに staff 稼働中と依頼の記録を残すこと / 設計書 3.10 のフェーズ 9 で排他の中で読み直し、送れたかが分からない送信を送り直さないこと / 道具の出力と記録にワーカーの文や PR の本文が入らないこと / `ask` の規則がサブコマンドと同時に入ること
 
 **実装モデル要件**: high
 
-**判定理由**: ステップ 6-2 の `ask` の規則はセキュリティのゲートで、ステップ 6-3 は結合テストの比重が大きく、ステップ 6-1 は 12 の段と止めたときの記録を持つ状態機械である。軽いモデルでは、止めた後の記録の残し方の誤りや規則の広げすぎで、人の確かめなしに送る穴が生じやすい。
+**判定理由**: ステップ 6-2 の `ask` の規則はセキュリティのゲートで、ステップ 6-3 は結合テストの比重が大きく、ステップ 6-1 は 12 のフェーズと止めたときの記録を持つ状態機械である。軽いモデルでは、止めた後の記録の残し方の誤りや規則の広げすぎで、人の確かめなしに送る穴が生じやすい。
 
 **自動送信**: auto
 
@@ -558,7 +558,7 @@ PR-8 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 | PR-1 | 1-1 | `internal/modelpattern` へのパターンの読み取りの移動 | low | auto |
 | PR-2 | 2-1 / 2-2 / 2-3 / 2-4 / 2-5 / 2-6 | 送り先の表の 5 列と staff の行、staff の記録の読み取り、状況の表、chief が staff 稼働中に送らない、staff の pane を候補から外す、プロトコル番号 | standard+high-review | auto |
 | PR-3 | 3-1 / 3-2 | `runpr.md` の staff mode | standard+high-review | hold |
-| PR-4 | 4-1 / 4-2 / 4-3 / 4-4 / 4-5 | 送信の処理の差し替え、effort と質問への答えの読み取り、`/effort` の段 | standard+high-review | hold |
+| PR-4 | 4-1 / 4-2 / 4-3 / 4-4 / 4-5 | 送信の処理の差し替え、effort と質問への答えの読み取り、`/effort` の入力 | standard+high-review | hold |
 | PR-5 | 5-1 / 5-2 / 5-3 / 5-4 | 祖先の照合、staff の記録と `privatefile.Replace`、ワークフローの定義、staff の入力の書き手 | high | auto |
 | PR-6 | 6-1 / 6-2 / 6-3 | 3 つのサブコマンド、`ask` の規則、結合のテスト、プロトコル番号 | high | auto |
 | PR-7 | 7-1 / 7-2 / 7-3 | `staff.md`、`CLAUDE.md` の承認、利用ガイド | standard+high-review | hold |
