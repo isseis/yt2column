@@ -1525,6 +1525,9 @@ func crossCheckCases() []rrCase {
 			f.record("record",
 				strings.Replace(f.crossCheckNotRunModel(f.mb, c1, "no-target", "x", true), "; model x;", "; model ;", 1),
 				f.crossCheckNotRunModel(f.mb, c1, "no-target", "bad id", true),
+				f.crossCheckNotRunModel(f.mb, c1, "no-target", "bad,id", true),
+				f.crossCheckNotRunModel(f.mb, c1, "no-target", "bad(id", true),
+				f.crossCheckNotRunModel(f.mb, c1, "no-target", "bad)id", true),
 				f.crossCheckNotRunModel(f.mb, c1, "timeout", "claude-fable-example", true),
 				strings.Replace(f.crossCheckNotRun(f.mb, c1, "no-target", true), ")", "; model claude-fable-example)", 1))
 			return launch(f)
@@ -1649,6 +1652,15 @@ func crossCheckCases() []rrCase {
 			line := f.crossCheckFixes(c1, fix)
 			f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"),
 				"  "+line, line+" extra", "see "+line)
+			return launch(f)
+		}, want: rrMissing("HEAD~2")},
+		{name: "fix inside a malformed local not-run line rejected", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			fix := f.work("fix")
+			base := f.localNotRun(c1, fix)
+			f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"),
+				strings.Replace(base, "(coderabbit: other)", "()", 1),
+				base+" extra (x)")
 			return launch(f)
 		}, want: rrMissing("HEAD~2")},
 		{name: "fix inside a Cross-check fixes line of a later commit rejected", setup: func(f *rrFixture) []string {
@@ -2843,6 +2855,12 @@ func cliAttemptsCases() []rrCase {
 			f.record("start", f.forms.attemptStarted)
 			return headArg(f)
 		}, want: some},
+		// An attempt record on an ancestor commit (not HEAD) still reports SOME.
+		{name: "attempt record on ancestor commit before later work", setup: func(f *rrFixture) []string {
+			f.record("start", f.forms.attemptStarted)
+			f.work("later work")
+			return headArg(f)
+		}, want: some},
 		// Fix-range lines do not count as attempt records.
 		{name: "fix-range lines only", setup: func(f *rrFixture) []string {
 			c1 := f.work("c1")
@@ -2864,7 +2882,8 @@ func cliAttemptsCases() []rrCase {
 				f.seen(f.mb, c1, "codex"),
 				f.localNotRunKind(f.mb, c1, ""),
 				f.localNotRunKind(f.mb, c1, "rate limit"),
-				f.localNotRunKind(f.mb, c1, "a) (b"))
+				f.localNotRunKind(f.mb, c1, "a)b"),
+				f.localNotRunKind(f.mb, c1, "a(b"))
 			return headArg(f)
 		}, want: none},
 		// Attempt lines on origin/main are outside origin/main..HEAD.

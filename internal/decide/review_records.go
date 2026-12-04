@@ -137,7 +137,8 @@
 //     check runs whatever the SIDE, in both modes). Match model IDs without
 //     regex or glob evaluation ("." matches only a literal "."; a trailing-*
 //     pattern matches its literal prefix plus a 1..48-char suffix in
-//     [a-z0-9.-]). coverage and unreviewed modes do not read _context.md.
+//     [a-z0-9.-]). coverage, unreviewed, cli-attempts, and cross-check-fixes
+//     modes do not read _context.md.
 //   - The widened START check: a range line's START passes it when START is
 //     the merge-base of origin/main and HEAD, a commit of origin/main..HEAD,
 //     or a commit origin/main reaches such that origin/main reaches no
