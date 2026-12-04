@@ -47,7 +47,7 @@
     -   **採らなかった案:** 別の道具（`cmd/staff`）にする案。入れる手順、利用ガイド、プロトコル番号、許可の規則がすべて新しく要り、画面の読み取りの例外の範囲も別のパッケージへ広げることになる。
     -   **ADR の判断:** [ADR-0058](../../dev/adr/0058-staff-workflow.md) を更新する（決定 9）。
 -   **決定 2. 起動の後の呼び出しの守り（H-05・AC-39）:**
-    -   **決定と理由:** `staff-next` は、呼んだプロセスの祖先に、`staff-start` が staff 稼働中の記録に書いた staff の pane のプロセスがあり、その pane の今の前面のプロセスグループが同じプロセスであるときだけ通す（祖先の照合。3.3）。ワーカーは別の pane のプロセスの子孫なので、確認なしに `chief staff-next` を呼んでも依頼を送れない。ワーカーは自分のプロセスの親を変えられないので、環境変数（`HERDR_PANE_ID`）と違って偽れない。親の一覧は `PATH` から探さない絶対パスの `ps` で読む（3.3）。Herdr と OS の値だけを使うので、ハーネスに依存しない。この方法が成り立つことは、本書を書くときに、Claude Code の Bash から前面とバックグラウンドの実行で呼んだプロセスのどちらの祖先にも、その pane の前面のプロセスグループ（Claude Code のプロセス）とその pane のシェルが並ぶことで確かめた（`ps -o pid=,ppid=` でたどった親と `herdr pane process-info --pane <pane>` の出力と照合した）。
+    -   **決定と理由:** `staff-next` は、呼んだプロセスの祖先に、`staff-start` が staff 稼働中の記録に書いた staff の pane のプロセスがあり、その pane の今の前面のプロセスグループが同じプロセスであるときだけ通す（祖先の照合。3.3）。ワーカーは別の pane のプロセスの子孫なので、確認なしに `chief staff-next` を呼んでも依頼を送れない。ワーカーは自分のプロセスの親を変えられないので、環境変数（`HERDR_PANE_ID`）と違って偽れない。親の一覧は、macOS では `PATH` から探さない絶対パスの `ps` で、Linux では `/proc` で読む（3.3）。Herdr と OS の値だけを使うので、ハーネスに依存しない。この方法が成り立つことは、本書を書くときに、Claude Code の Bash から前面とバックグラウンドの実行で呼んだプロセスのどちらの祖先にも、その pane の前面のプロセスグループ（Claude Code のプロセス）とその pane のシェルが並ぶことで確かめた（`ps -o pid=,ppid=` でたどった親と `herdr pane process-info --pane <pane>` の出力と照合した）。
     -   **採らなかった案:** ワークフロー全体を起動の 1 回の長い呼び出しの中で進める案。人の答えを待っていることを staff の pane に示すには呼び出しを終える必要があり、続けるたびに `ask` の確認をもう一度通ることになる。また、起動のときに合言葉を発行して後の呼び出しに渡させる案。合言葉は状態のディレクトリや transcript から読まれうる。
     -   **ADR の判断:** ADR-0058 を更新する（決定 9）。
 -   **決定 3. chief との競合（H-10）:**
@@ -244,7 +244,7 @@ flowchart LR
 | staff の本体 | `internal/chief` の `staff` で始まるファイル（新） | ワークフローの定義、次の手順の決定、送る前の確かめ、依頼、待ち受け、記録、祖先の照合、解除 |
 | 送信の処理 | `internal/chief/send.go`（変更） | 記録の書き手と入力の書き手を受け取る形にし（3.10.1）、`/effort` の入力を足す |
 | 入力を打つ口と Herdr の読み取り | `internal/chief/herdr.go`（変更） | `StaffPaneWriter`、`pane process-info` の読み取りの使い回し |
-| 外部のコマンドの実行 | `internal/chief/runner.go`（変更） | 絶対パスの `ps` を走らせる口を足す（今は herdr・git・gh だけ） |
+| 外部のコマンドの実行 | `internal/chief/runner.go`（変更） | 絶対パスの `ps` を走らせる口を足す（今は herdr・git・gh だけ）。macOS の親の一覧だけが使う |
 | 出力の型 | `internal/chief/output.go`（変更） | `StaffStartOutput`・`StaffNextOutput`・`StaffReleaseOutput` |
 | 画面と transcript の読み取り | `internal/chief/screen.go`・`screen_transcript.go`・`screen_opencode.go`（変更） | `Screen.OpenCodeEffort`、effort の切り替えの記録、状態行の effort、質問への答えの見分け |
 | 作業中のコマンドの読み取り | `internal/chief/running.go`（変更） | `/runpr <PR> --staff` の形 |
@@ -473,8 +473,10 @@ type staffProcess struct {
 
 -   **読むもの:**
     -   道具の親のプロセスは `os.Getppid()` で取る。
-    -   その先の親は、OS の決まった絶対パスの `ps`（`/bin/ps`。macOS と Linux の両方にあることを計画で確かめる）を 1 回呼び、`ps -A -o pid=,ppid=` の一覧から読む。`PATH` から探さないのは、呼んだ者が `PATH` に偽の `ps` を置いても通らないようにするためである。1 回の一覧から読むので、たどる途中でプロセスの ID が使い回される隙は、一覧を取った時点の 1 つに限られる。
-    -   一覧の各行は、`ps` が右に揃えるための先頭の空白と、空白で区切った 2 つの 10 進の整数だけを受け付ける。この空白は `ps` が宣言する列の形であって、直すものではない。ほかの形の行があれば読めないとする。
+    -   その先の親は、プロセスの ID から親のプロセスの ID への一覧を 1 回作って読む。一覧の作り方は OS ごとに分け、たどり方と照合は共有する。どちらも、呼んだ者が変えられる `PATH` や環境変数から読む場所を決めない。1 回の一覧から読むので、たどる途中でプロセスの ID が使い回される隙は、一覧を作る間に限られる。
+    -   **macOS:** OS の決まった絶対パスの `ps`（`/bin/ps`）を 1 回呼び、`ps -A -o pid=,ppid=` の出力から一覧を作る。`PATH` から探さないのは、呼んだ者が `PATH` に偽の `ps` を置いても通らないようにするためである。各行は、`ps` が右に揃えるための先頭の空白と、空白で区切った 2 つの 10 進の整数だけを受け付ける。この空白は `ps` が宣言する列の形であって、直すものではない。ほかの形の行があれば読めないとする。
+    -   **Linux:** 外部のコマンドを走らせず、Go の標準ライブラリで `/proc` を読む。`/proc` の 10 進の名前のディレクトリを 1 回なめ、それぞれの `/proc/<pid>/status` の `PPid:` の行から一覧を作る（Linux の `ps` も同じ読み方をする）。`ps` を使わないのは、procps が入っていない環境や `ps` が busybox の環境でも動かすためである。`PPid:` の行がちょうど 1 つで、値が 10 進の整数でなければ読めないとする。なめた後に終わったプロセス（`status` を開けない）は一覧に入れず、たどる途中でそのプロセスに当たれば、一覧にない PID として読めないとする。`hidepid` で他人のプロセスを隠す環境で祖先に他人のプロセスがあるときも、同じく読めないとする（止める側）。
+    -   **ほかの OS:** 一覧を作れないので、照合に要る値を読めない（`unverifiable`）で拒む。
     -   Herdr からは、`herdr pane process-info --pane <pane>` の `foreground_process_group_id` と `shell_pid` を、今の `parsePaneProcessInfo`（`internal/chief/herdr.go:749-801`）の形で読む。
 -   **たどり方:** 親をたどって PID 1 か 0 に着くまで進む。一覧にない PID に当たるか、同じ PID に 2 度当たれば読めないとする。
 -   **`staff-start` での決め方:** workspace の pane のうち、その pane の `shell_pid` か `foreground_process_group_id` が祖先にある pane を、呼んだ pane とする。ちょうど 1 つでなければ拒む。その pane のエージェントが Claude Code であることを Herdr のエージェントの種類で確かめ（AC-06）、前面のプロセスグループの ID を staff 稼働中の記録と staff の pane の記録に書く。
@@ -784,7 +786,7 @@ type StaffPaneWriter struct{ /* unexported fields */ }
 
 #### 3.11.3. 例外の範囲（H-04）
 
-新しい読み取りは、`internal/chief` の `screen` で始まるファイルに置く。`CLAUDE.md` の「Declare, don't infer」の chief の画面の読み取りの例外は、ファイルの範囲を変えず、読む中身の一覧に「OpenCode の状態行の effort」「transcript の effort の切り替えの記録」「質問への答えが宣言した選択肢か、人の文や注記を持つか」を足す。ほかのファイル（staff の本体を含む）は、読み取りが返す型だけで振る舞いを選ぶ。祖先の照合が読む `ps` と Herdr の値は、OS と Herdr が宣言する数で、文字列の中身で振る舞いを選ばないので、例外に当たらない。
+新しい読み取りは、`internal/chief` の `screen` で始まるファイルに置く。`CLAUDE.md` の「Declare, don't infer」の chief の画面の読み取りの例外は、ファイルの範囲を変えず、読む中身の一覧に「OpenCode の状態行の effort」「transcript の effort の切り替えの記録」「質問への答えが宣言した選択肢か、人の文や注記を持つか」を足す。ほかのファイル（staff の本体を含む）は、読み取りが返す型だけで振る舞いを選ぶ。祖先の照合が読む `ps` の出力・`/proc` の `PPid:` の値と Herdr の値は、OS と Herdr が宣言する数で、文字列の中身で振る舞いを選ばないので、例外に当たらない。
 
 ### 3.12. 送り先の表（AC-06・AC-06a・AC-12、H-11・H-14、決定 6・決定 7）
 
@@ -865,7 +867,7 @@ type ModelPattern struct{ /* unexported fields */ }
 | テスト | 変わる理由 |
 |---|---|
 | `internal/chief/routing_test.go` | 表の見出しが 5 列になり、staff の行が足される |
-| `internal/chief/network_test.go` | サブコマンドごとに走らせてよい外部のコマンドの一覧に、staff のサブコマンドを足す。staff のサブコマンドが走らせる `ps` を読み取りの一覧に足す |
+| `internal/chief/network_test.go` | サブコマンドごとに走らせてよい外部のコマンドの一覧に、staff のサブコマンドを足す。staff のサブコマンドが macOS で走らせる `ps` を読み取りの一覧に足す |
 | `internal/chief/herdr_test.go` の `PaneWriter` | `promptWriter` の形にし、`StaffPaneWriter` の拒む pane を足す |
 | `internal/chief/send_test.go` | 記録の書き手を差し替える形にする。Claude Code の `/effort` の入力 |
 | `internal/chief/autosend_test.go`・`conflict_test.go`・`reset_test.go`・`running_test.go`・`relay_test.go`・`request` の送信のテスト | staff 稼働中で送らない場合と、staff の pane を候補から外す場合を足す。記録がないときの今の場合は変わらない |
@@ -979,7 +981,7 @@ flowchart LR
 
 | 脅威 | 守り | 残るもの |
 |---|---|---|
-| T1: ワーカーが `staff-next` を呼んで依頼を送らせる | 祖先の照合（3.3）。ワーカーは staff の pane のプロセスの子孫でない。環境変数や `PATH` の `ps` を偽っても通らない | 道具を通さずに staff の pane へ入力を打ち、staff のセッションに呼ばせること（ADR-0058 の「結果」の残る危険）。`PATH` の `herdr` を偽ること（5.4） |
+| T1: ワーカーが `staff-next` を呼んで依頼を送らせる | 祖先の照合（3.3）。ワーカーは staff の pane のプロセスの子孫でない。環境変数や `PATH` の `ps` を偽っても通らない（Linux では `ps` を使わない） | 道具を通さずに staff の pane へ入力を打ち、staff のセッションに呼ばせること（ADR-0058 の「結果」の残る危険）。`PATH` の `herdr` を偽ること（5.4） |
 | T2: ワーカーが staff を起動するか、staff 稼働中を解く | Claude Code のワーカー: `ask` の規則（AC-39）。どのワーカーも: 祖先の照合（`staff-start` は呼んだ pane を staff の pane とし、その pane のエージェントが Claude Code でなければ起動の確かめを通さないので、OpenCode のワーカーは起動できない。`staff-release` は記録の staff の pane の子孫でなければ拒む） | Claude Code のワーカーが、規則の外の書き方で自分の pane を staff の pane として起動しうる。記録の staff の pane がもうないときは、エージェントのいない pane からだけ解ける（3.3・決定 11）ので、ワーカーの pane からは解けない |
 | T3: ワーカーが依頼の作業中に定義か staff の設定を書き換えて push し、次の依頼で人が読んでいない定義が走るか、staff の `ask` の規則が弱まる | 起動の定義（`runpr.md`・`fixpr.md`・`settings.json`）との比較（3.4・決定 10）、fixpr の手順の定義の一致、`work_tree_dirty`。どれも入力の直前に読み直す（3.10 のフェーズ 9） | 比べない参照先（`CLAUDE.md`、`_lib/*`）の書き換え（0143 と同じく受け入れる）。書き換えた `settings.json` を、動いている staff のセッションが読み込み直すこと（比較で次の依頼は止まるが、そのセッションの許可は弱まりうる） |
 | T4: 記録を偽る | 読めない記録は止める側に倒す | 偽った staff 稼働中の記録は chief を止めるほか、祖先の照合の相手にもなる。ワーカーが自分の pane とプロセスを書いた記録を置いて `chief staff-next` を呼ぶと、`staff-start` の確認を通らずに照合を通り、ほかの pane へ依頼を送りうる。送る入力は型で限られ、道具を通さずに pane へ入力を打つこと（T1 の残るもの）と同じ範囲の危険として受け入れる（5.4）。偽った staff の pane の記録で chief が staff の pane へ送りうる（決定 4） |
@@ -1100,7 +1102,7 @@ flowchart LR
 ### 7.1. 単体テスト
 
 -   **ワークフローの定義:** 3.1 の表のすべての組と、表にない組が止めることを、表のテストで確かめる。`/fixpr` の回数の上限（3 回で止まり、4 回目を送らない）。
--   **祖先の照合:** 偽の `ps` と Herdr の出力で、祖先にあるとき・ないとき・前面のプロセスグループが違うとき・輪になるとき・一覧にない PID に当たるとき・`ps` の出力の形が違うとき（先頭の空白のある正しい行は受け付けること）。`HERDR_PANE_ID` を偽っても通らないこと。`ps` を `PATH` から探さないこと。照合に通らないときに記録が変わらないこと。
+-   **祖先の照合:** 偽の `ps` と Herdr の出力で、祖先にあるとき・ないとき・前面のプロセスグループが違うとき・輪になるとき・一覧にない PID に当たるとき・`ps` の出力の形が違うとき（先頭の空白のある正しい行は受け付けること）。偽の `/proc` で、正しい `status`・`PPid:` の行がない・2 つある・数でない・なめた後に消えたプロセス（Linux の読み取りは、OS によらずテストで走らせる）。`HERDR_PANE_ID` を偽っても通らないこと。`ps` を `PATH` から探さないこと。照合に通らないときに記録が変わらないこと。
 -   **依頼の処理:** 3.10 のフェーズごとの止める理由と、`waiting_human` の後に続けるフェーズと待ちの時間の決め方。フェーズ 9 の読み直しで変わった状態に気づくこと。終わりのない依頼の記録があるときに staff 稼働中を解かず、ないときに解くこと（AC-04）。run の ID が違う staff 稼働中の記録を消さないこと。`staff-next` の排他を取れないときに何もせずに拒むこと。待つ間とフェーズ 9 で祖先の照合に通らなくなったときに、何も送らず書かずに終わること。`waiting_human` の後に書く依頼の記録の終わりが、待ちの記録の `Session` と `Inputs` を持つこと。終わりの書かれた依頼の待ちの記録を、次の呼び出しが使わないこと。2 度目の `waiting_human` が `Session`・`Inputs` と待ちの時間を引き継ぐこと。
 -   **送信:** Claude Code の `/effort` の入力と確かめ、OpenCode の effort の照合、staff の pane へ書かないこと、送信の停止を書かないこと。
 -   **読み取り:** 状態行の effort、effort の切り替えの記録、質問への答えの見分けを、実画面と実際の transcript の標本で確かめる。
@@ -1199,3 +1201,4 @@ flowchart LR
 ## 変更履歴
 
 - 2026-12-04 承認（isseis、#1324）
+- 2026-12-04 祖先の照合の親の一覧を OS ごとに分け、Linux では `/proc` を読むことにした（Linux でも動かすため。[0149 実装計画書](03_implementation_plan.md)「計画の際に決めたこと（2026-12-04）」）

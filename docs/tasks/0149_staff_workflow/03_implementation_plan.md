@@ -51,11 +51,15 @@
     -   **採らなかった案:** `staff` にもほかの開発コマンドと同じく入口を置く案。Antigravity から `/staff` を呼べるが、起動と解除の確かめと herdr の直接の呼び出しの拒否が効かない。
     -   **ADR の判断:** ADR-0055 を更新した（既存の ADR の決定を変えるため）。
 
+-   **祖先の照合の親の一覧を OS ごとに分ける（設計書 3.3 を変えた。レビュアーと確認した）:**
+    -   **決定と理由:** プロセスの ID から親への一覧は、macOS では絶対パスの `/bin/ps -A -o pid=,ppid=` で、Linux では外部のコマンドを走らせずに `/proc/<pid>/status` の `PPid:` の行で作る。たどり方と照合は共有する。本ツールは macOS での動作を第一とし、Linux でも動かすことを保つためである。Linux で `ps` を使うと、procps の入っていない環境や `ps` が busybox の環境で、staff が「照合に要る値を読めない」（`unverifiable`）で起動を拒み、使えなくなる。`/proc` は標準ライブラリで読め、外部の依存を足さない。macOS では `/bin/ps -A -o pid=,ppid=` が、先頭の空白と空白で区切った 2 つの 10 進の整数の行を返すことを、本書を書くときに確かめた（`/bin/ps` は `-rwsr-xr-x root wheel`）。ほかの OS では `unverifiable` で拒む。
+    -   **採らなかった案:** どの OS でも `/bin/ps` を使い、Linux では procps を入れた環境を前提として利用ガイドに書く案（procps のない環境で使えない。Ubuntu noble の procps の file list には `/usr/bin/ps` だけがあり、`/bin/ps` が読めるのは `/bin` が `/usr/bin` へのリンクの環境に限られる）。`golang.org/x/sys/unix` で macOS の `sysctl` を読む案（外部のモジュールを初めて足すことになり、ADR と depguard の変更が要るが、守りの強さは `/bin/ps` と変わらない）。標準ライブラリの `syscall` と `unsafe` で `sysctl` を呼ぶ案（`kinfo_proc` の配置を自分で定義することになり、壊れたときに気づきにくい）。
+    -   **ADR の判断:** ADR なし（祖先の照合の読み方で、タスクの中で閉じるため）。
+
 次の事項は、設計書が計画に委ねたもので、上の問いに当たらないものとして本書で決めた。
 
 -   **`staff-next` の排他のディレクトリの名前:** 状態のディレクトリの下にある、worktree ごとのディレクトリのさらに下の `staff-next`（`internal/chief/records.go:1664-1690` の `creationDir` と同じ形）。
 -   **出力の項目の名前:** 設計書 3.2.2 の表の「持つもの」を、そのまま英語の snake_case の項目にする。名前は PR-6 の実装で決め、`docs/dev/chief_architecture.md` の 5.1 に書き、ガードのテストでコードと比べる（ステップ 6-3）。
--   **`/bin/ps` の確かめ:** macOS では `/bin/ps -A -o pid=,ppid=` が、先頭の空白と空白で区切った 2 つの 10 進の整数の行を返すことを、本書を書くときに確かめた（`/bin/ps` は `-rwsr-xr-x root wheel`）。Linux では、Debian bookworm の procps の file list に `/bin/ps` があり、Ubuntu noble の procps には `/usr/bin/ps` だけがある（packages.debian.org・packages.ubuntu.com の file list で確かめた。`/bin` が `/usr/bin` へのリンクかはその頁に書かれていない）。Linux で `/bin/ps` があることと出力の形は、手元で確かめていない。staff は Herdr の pane で動くので、実際に使うのは利用者の macOS である。`/bin/ps` がない環境では `ps` を走らせられず、祖先の照合は「照合に要る値を読めない」（`unverifiable`）で拒む。止める側に倒れるので、ほかのパスを探さない。
 -   **実地の確かめ（設計書 7.4）の時期と対象（レビュアーと確認した）:**
     -   **決定と理由:** PR-7 のマージの後に、PR-6 のマージの後に入れ直した chief で、人が行う（ステップ 8-1）。対象は、次に開く実際のタスクの PR とし、マージまで進める。結果は PR-8 で本書の 7 章に書く。PR-7 の前に PR-7 のブランチから作った PR で確かめると、マージしたときに PR-7 の変更がレビューの前に `main` に入り、閉じて終えると設計書 7.4 の「マージまで」を満たさないためである。PR-7 は実地の確かめの前にマージされるので、確かめで見つかった不具合は別の PR で直す。
     -   **採らなかった案:** PR-7 のブランチから作った使い捨ての PR で確かめ、マージせずに閉じる案（設計書 7.4 と食い違う）。設計書 7.4 を閉じる形に直す案（マージの経路を実地で確かめられない）。
@@ -95,7 +99,7 @@
 | `internal/chief/request.go:448` の `settleHeld` | 排他の中でエージェントを読み直す | その後で staff 稼働中を読み直し、あれば送らない。送る口（`request.go:253` の送信、`relay.go:199`、`resetoffer.go:133`、`autosend.go:714`、`conflict.go:679`、`request.go:512` の作成の後の送信）はどれも `holdWorkspace` か `settleHeld` を通る | PR-2 |
 | `state.go`・`snapshot.go`・`pending.go`・`table.go`・`removal.go` | 同上 | 行の印、選択肢を作らない、削除の候補にしない | PR-2 |
 | `internal/chief/records.go:1086` の `cleanup` | staff の記録を知らない | 依頼の記録・待ちの記録・run の終わりの記録の片付け | PR-5 |
-| `internal/chief/runner.go:78-136` | herdr・git・gh だけ | 絶対パスの `ps` を走らせる口 | PR-5 |
+| `internal/chief/runner.go:78-136` | herdr・git・gh だけ | 絶対パスの `ps` を走らせる口（macOS の親の一覧だけが使う） | PR-5 |
 | `internal/chief/herdr.go:465-520` の `PaneWriter` | chief の workspace を拒む | `StaffPaneWriter` を足す | PR-5 |
 | `internal/privatefile` | 上書きしない作成（`Create`）だけ | 所有者だけが読める一時のファイルからの rename による置き換え（`Replace`） | PR-5 |
 | `internal/chief/construction_test.go:20` の `guardedTypes` | 今の型だけ | 新しい型を、その型を足す PR で足す（下の「型の構築の経路」） | PR-2・5 |
@@ -107,7 +111,7 @@
 -   `cmd/chief/docs_test.go:334` の `TestDocumentedInvocationsParse` は、コマンドの文書の chief の呼び出しが読めることと、`/chief` の定義（`chief.md`）が `subcommandFlags` のすべてのサブコマンドを呼ぶことを求める。`:538` の `TestSettingsAsksBeforeRemove` は、chief の `ask` の規則を `remove` の 1 つに限る。PR-6 で staff のサブコマンドと 2 つの `ask` の規則を足すので、この 2 つのテストを直す（ステップ 6-2）。PR-7 で、`staff.md` と利用ガイドの呼び出しを確かめる形を足す（ステップ 7-1）。
 -   `cmd/chief/docs_test.go:600` の `TestArchitectureValuesMatchTool` は、`chief_architecture.md` の 5.1 の表とサブコマンドの一覧を比べるので、PR-6 で 5.1 に 3 行を足す。
 -   `internal/devguard/skills_docs_test.go:29` の `skillCommands` は、`chief` だけを Antigravity の入口の対象から外す。PR-7 で `staff` も外す。
--   `internal/devguard/settings_test.go:22-35` の `unpromptedWords` は、chief が herdr・git・gh だけを走らせることを前提に `chief` を確認なしで許す。PR-6 で chief のサブコマンドが `/bin/ps` も走らせるので、その前提の説明に `ps` が読み取りだけで絶対パスで走ることを足し、`network_test.go` のサブコマンドごとのコマンドの確かめに `ps` を足す（許す語は変えない）。
+-   `internal/devguard/settings_test.go:22-35` の `unpromptedWords` は、chief が herdr・git・gh だけを走らせることを前提に `chief` を確認なしで許す。PR-6 で chief のサブコマンドが macOS では `/bin/ps` も走らせるので、その前提の説明に `ps` が読み取りだけで絶対パスで走ること（Linux では走らせず `/proc` を読むこと）を足し、`network_test.go` のサブコマンドごとのコマンドの確かめに `ps` を足す（許す語は変えない）。
 -   `internal/chief/network_test.go` は、サブコマンドごとに走らせてよい外部のコマンドを確かめる。PR-6 で staff のサブコマンドと `ps` を足す。
 -   `internal/pipeline/pipeline_test.go:633` の `TestPackageReferenceListsPackages` は、PR-1 で `internal/modelpattern` の行を求める。
 -   `internal/devscripts/decide_launcher_test.go` は、launcher の `EXTRACT_PATHS` と判定のツールの依存を合わせる。PR-1 で `internal/modelpattern` を足す。
@@ -350,12 +354,13 @@ PR-4 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 
 #### ステップ 5-1：祖先の照合
 
--   **変えるファイル:** `internal/chief/runner.go`・`runner_test.go`、`internal/chief/staff_ancestry.go`（新）・`staff_ancestry_test.go`（新）
+-   **変えるファイル:** `internal/chief/runner.go`・`runner_test.go`、`internal/chief/staff_ancestry.go`（新）・`staff_ancestry_test.go`（新）、OS ごとの既定の一覧の作り方を選ぶファイル（新。`staff_ancestry_darwin.go`・`staff_ancestry_linux.go`・`staff_ancestry_other.go`）
 -   [ ] `/bin/ps -A -o pid=,ppid=` を絶対パスで走らせる口を `Commands` に足す（`PATH` から探さない）。
+-   [ ] 親の一覧の作り方を 2 つ作る（設計書 3.3）。`ps` の出力から作るものと、`fs.FS` として渡した `/proc` から作るもの（本番は `os.DirFS("/proc")`）である。どちらもビルドタグのないファイルに置き、OS によらずテストで走らせる。ビルドタグのファイルには、その OS の既定の作り方を選ぶ 1 つの関数だけを置く（macOS は `ps`、Linux は `/proc`、ほかの OS は `unverifiable` を返すもの）。テストと結合のテストは、既定に頼らず作り方を明示して渡す。
 -   [ ] 設計書 3.3 の読み方、たどり方、`staff-start`・`staff-next`・`staff-release` の照合を作る。照合に通らないときと値を読めないときは、記録に何も書かない。
 -   [ ] `ps` の口にも、今の herdr・git・gh の口と同じ守り（決まった環境、出力の上限、時間の上限）を当てる。
 -   [ ] 照合に通ったことを、後の処理が値として受け取る型（照合の結果）で表すときは、その型を `guardedTypes` に足し、照合の関数だけを構築子にする。
--   **完了の条件:** 設計書 7.1 の「祖先の照合」の場合（祖先である、`HERDR_PANE_ID` を偽る、`PATH` の `ps` を偽る、前面のプロセスグループが違う、輪、一覧にない PID、形の違う行、先頭の空白のある正しい行、照合に通らないときに記録が変わらない）のテストがある。`PATH` を偽るテストは、偽の runner で走らせるパスが `/bin/ps` であることを確かめ、本物の `ps` を走らせない。`runner_test.go` に `ps` の口の環境・出力の上限・時間の上限の場合がある。
+-   **完了の条件:** 設計書 7.1 の「祖先の照合」の場合（祖先である、`HERDR_PANE_ID` を偽る、`PATH` の `ps` を偽る、前面のプロセスグループが違う、輪、一覧にない PID、形の違う行、先頭の空白のある正しい行、照合に通らないときに記録が変わらない）と、`/proc` の読み取りの場合（正しい `status`、`PPid:` の行がない・2 つある・数でない、なめた後に消えたプロセス、10 進でない名前のディレクトリを読まない）のテストがある。`PATH` を偽るテストは、偽の runner で走らせるパスが `/bin/ps` であることを確かめ、本物の `ps` を走らせない。`runner_test.go` に `ps` の口の環境・出力の上限・時間の上限の場合がある。`GOOS=linux` と `GOOS=darwin` のどちらでも `go build ./cmd/chief` と `go vet -tags test ./internal/chief/` が通る。
 
 #### ステップ 5-2：staff の記録の書き込みと片付け
 
@@ -588,7 +593,7 @@ PR-8 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 | PR-6 の後、PR-7 より先に chief の番号を上げる PR が `main` に入る | PR-7 の `staff.md` の `--protocol` が合わず、`TestDocumentedProtocolMatches` が落ちる | PR-7 は `origin/main` を取り込み、`staff.md` の番号をその時点の chief の番号に合わせる |
 | 送信の処理の差し替え（PR-4）で、入力の後の失敗の記録の順が崩れる | chief が送れたかが分からない送信を送り直しうる | 今の送信のテストを期待する値を変えずに通す。上位モデルのレビューを当てる |
 | `/effort` と質問への答えの transcript の形が標本と違う | effort を確かめられずに止まるか、人の入力を見誤る | 実際の transcript の標本で確かめ、確かめられない形は止める側に倒す（設計書 3.11） |
-| 祖先の照合が、バックグラウンドの実行や Linux で成り立たない | staff が自分の呼び出しを拒む | 設計書が macOS の Claude Code の前面とバックグラウンドで確かめた。Linux で `/bin/ps` がなければ `unverifiable` で拒み、送らない（1.3） |
+| 祖先の照合が、バックグラウンドの実行や Linux で成り立たない | staff が自分の呼び出しを拒む | 設計書が macOS の Claude Code の前面とバックグラウンドで確かめた。Linux では `ps` に頼らず `/proc` を読み（1.3）、読めなければ `unverifiable` で拒み、送らない。Linux の実機での確かめは実地の確かめ（ステップ 8-1）の対象外で、Linux の利用者が最初に使うときに確かめる |
 | `runpr.md` の止まる箇所の漏れ | staff のワークフローの中で、軽いモデルのワーカーがスレッドを直してしまう | ステップ 3-1 で全行を挙げて分け、PR のレビューで読む |
 | 実装の途中で `main` の chief のプロトコル番号が先に上がる | マージのときに番号の確かめで止まる | `mergepr_guide.md` の 7 章のとおり、`origin/main` を取り込んで番号を合わせ直す |
 | 予定の遅れ | 8 つの PR のどれかが長引く | PR は順に依存するので、前の PR のマージを待って次を始める。PR の印は順に読まれ、chief は前の PR のマージの後に次の PR の `/runplan` を送るので、並べて作業しない |
