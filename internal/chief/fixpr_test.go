@@ -899,7 +899,6 @@ func TestFixprPlanValueInOutputAndBasis(t *testing.T) {
 // worker pane exists, including when staff-pane.json appears before
 // fixprSend.send's post-fetch agent re-read.
 func TestSendFixprSkipsVerifiedStaffPaneWhenNoWorkerClaude(t *testing.T) {
-	t.Parallel()
 	sw, tree, _ := fixprWorld(t, false)
 	deps := sw.finish()
 	d := detailOf(t, deps, tree)
@@ -932,7 +931,6 @@ func TestSendFixprSkipsVerifiedStaffPaneWhenNoWorkerClaude(t *testing.T) {
 // sendable proposals when staff-active.json is present or staff-pane.json is
 // process-changed or unreadable.
 func TestCollectFixprStaffState(t *testing.T) {
-	t.Parallel()
 	t.Run("verified working staff pane still yields sendable proposal for worker", func(t *testing.T) {
 		sw, tree, _ := fixprWorld(t, false)
 		staff := &simPane{fakeAgent: fakeAgent{

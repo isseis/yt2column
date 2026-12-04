@@ -2037,15 +2037,17 @@ func TestAutoSendBlockedByStaff(t *testing.T) {
 
 	// Mid-tick refusal: staff-active.json appears after buildRows (so the row's
 	// StaffActive/StaffUnreadable flags are still false) and before autoSender
-	// takes the exclusion; suppressesAutoSendFallback must still drop the
-	// fallback PendingProposal.
+	// takes the exclusion; applyMidTickStaffBlock must update the row and
+	// suppress any PendingProposal.
 	for _, tc := range []struct {
-		name   string
-		data   []byte
-		reason NotSentReason
+		name           string
+		data           []byte
+		reason         NotSentReason
+		wantActive     bool
+		wantUnreadable bool
 	}{
-		{"mid-tick staff active", validStaffActiveJSON("w1:p9", 4321), NotSentStaffActive},
-		{"mid-tick staff active unreadable", []byte("{bad"), NotSentStaffUnreadable},
+		{"mid-tick staff active", validStaffActiveJSON("w1:p9", 4321), NotSentStaffActive, true, false},
+		{"mid-tick staff active unreadable", []byte("{bad"), NotSentStaffUnreadable, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mw := newMergeWorld(t, mkarchDocs)
@@ -2071,6 +2073,13 @@ func TestAutoSendBlockedByStaff(t *testing.T) {
 			}
 			if len(out.Snapshot.Pending) != 0 {
 				t.Errorf("pending = %+v, want fallback proposal suppressed on mid-tick %v", out.Snapshot.Pending, tc.reason)
+			}
+			row := rowOf(t, out.Snapshot, "ws")
+			if row.StaffActive != tc.wantActive || row.StaffUnreadable != tc.wantUnreadable {
+				t.Errorf("row = %+v; want StaffActive=%v StaffUnreadable=%v", row, tc.wantActive, tc.wantUnreadable)
+			}
+			if tc.wantUnreadable && row.State != StateNeedsCheck {
+				t.Errorf("row.State = %v, want StateNeedsCheck on mid-tick unreadable", row.State)
 			}
 		})
 	}

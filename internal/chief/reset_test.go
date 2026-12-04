@@ -609,9 +609,7 @@ func TestResetCheckDoesNotWaitForALine(t *testing.T) {
 }
 
 // TestResetSkipsAndChecksStaffPane checks that reset-after-/runpr ignores a
-// verified Claude Code staff pane when finding the maker pane to reset, and
-// blocks the send when the recorded staff pane's process group changed or
-// staff-pane.json is unreadable.
+// verified Claude Code staff pane when finding the maker pane to reset.
 func TestResetSkipsAndChecksStaffPane(t *testing.T) {
 	t.Parallel()
 	setup := func(t *testing.T) (*sendWorld, string, Deps) {
