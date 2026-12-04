@@ -20,10 +20,9 @@ const testDirMode = 0o750
 // testRepo is an isolated temporary git repository whose git commands ignore
 // user and system configuration so tests can run in parallel.
 type testRepo struct {
-	t    *testing.T
-	Dir  string
-	Home string
-	Env  []string
+	t   *testing.T
+	Dir string
+	Env []string
 }
 
 func newTestRepo(t *testing.T) *testRepo {
@@ -43,7 +42,7 @@ func newTestRepo(t *testing.T) *testRepo {
 		"GIT_CONFIG_NOSYSTEM=1",
 		"GIT_ATTR_NOSYSTEM=1",
 	)
-	r := &testRepo{t: t, Dir: dir, Home: home, Env: env}
+	r := &testRepo{t: t, Dir: dir, Env: env}
 	r.gitIn(root, "init", "-q", "--template=", "-b", "main", dir)
 	r.Git("config", "user.name", "Test")
 	r.Git("config", "user.email", "test@example.com")
