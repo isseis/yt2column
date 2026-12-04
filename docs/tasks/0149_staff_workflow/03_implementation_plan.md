@@ -129,13 +129,13 @@
 #### ステップ 1-1：モデルの ID のパターンの読み取りを共有のパッケージへ移す
 
 -   **変えるファイル:** `internal/modelpattern/`（新）、`internal/decide/harness_mapping.go`・`harness_mapping_test.go`、`internal/decide/review_records.go`（`maxOverlapLenDiff`）、`.claude/commands/_lib/decide-launcher.sh`、`docs/dev/conventions/package_reference.md`、`CLAUDE.md`（判定のツールの例外）
--   [ ] `internal/decide/harness_mapping.go` のパターンの形の確かめと照合（1.3 の範囲）を `internal/modelpattern` に移し、`internal/decide` から呼ぶ。`internal/decide` の振る舞いは変えない。
--   [ ] パターンの形と照合のテストを `internal/modelpattern` へ移す。`internal/decide/harness_mapping_test.go` には表の読み方のテストを残す。移動は 2 つのコミットに分ける。coverage-compare は、HEAD にだけある関数（`internal/coveragecompare/classify.go:93-102`）と、書き換えた行を持つ関数（`:159-164`）があると `STOP unmatched` で終わり、`PASS` にならないためである（`judge.go:115-117`）。
+-   [x] `internal/decide/harness_mapping.go` のパターンの形の確かめと照合（1.3 の範囲）を `internal/modelpattern` に移し、`internal/decide` から呼ぶ。`internal/decide` の振る舞いは変えない。
+-   [x] パターンの形と照合のテストを `internal/modelpattern` へ移す。`internal/decide/harness_mapping_test.go` には表の読み方のテストを残す。移動は 2 つのコミットに分ける。coverage-compare は、HEAD にだけある関数（`internal/coveragecompare/classify.go:93-102`）と、書き換えた行を持つ関数（`:159-164`）があると `STOP unmatched` で終わり、`PASS` にならないためである（`judge.go:115-117`）。
     -   **1 つ目のコミット:** `internal/modelpattern` とそのテストを足し、`internal/decide` の呼び出しをそこへ向ける。`internal/decide` のテストは消さない。そのテストが直に呼ぶ unexported の関数は、`internal/modelpattern` を呼ぶだけの薄い関数として `internal/decide` に残す。
     -   **2 つ目のコミット:** 移した重複のテストと、1 つ目のコミットで残した薄い関数だけを消す。関数をまるごと消す差分は、coverage-compare が消えた関数として挙げる（`classify.go:110-111` の `rangeDeleted`）。`make coverage-compare BASE=<1 つ目のコミット>` の通った出力を、このコミットのメッセージと PR の説明に書く（`CLAUDE.md` の「Deleting a test is a claim that must be checked」）。
     -   coverage-compare は移した関数を移す前と後で比べないので、移す前と後のテストの場合の名前を対にした一覧を 2 つ目のコミットのメッセージに書き、落とした場合がないことを示す。
--   [ ] launcher の `EXTRACT_PATHS` に `internal/modelpattern` を足す。
--   [ ] `package_reference.md` に行を足す。`CLAUDE.md` の「Declare, don't infer」の判定のツールの例外に、パターンの読み取りが `internal/modelpattern` にあることを書く。
+-   [x] launcher の `EXTRACT_PATHS` に `internal/modelpattern` を足す。
+-   [x] `package_reference.md` に行を足す。`CLAUDE.md` の「Declare, don't infer」の判定のツールの例外に、パターンの読み取りが `internal/modelpattern` にあることを書く。
 -   **完了の条件:** `make test` と `make lint` が通る（`TestPackageReferenceListsPackages` と launcher のテストを含む）。2 つ目のコミットの coverage-compare が `PASS` で終わる。
 
 ### PR-1 作成ポイント: model pattern package
