@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-04 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-05 |
+| Reviewer | isseis |
 | Comments | - |
 
 本計画の F-NNN・AC-NN は [01_requirements.md](01_requirements.md)（以下、要件書）の項番を指し、節番号は [02_architecture.md](02_architecture.md)（以下、設計書）の節を指す。用語は、要件書 6 章と設計書 1.3 のもの（対象のファイル、対象のテスト、起動、起動元の区分、1 回の実行、読み直し、重複した読み取り、まとめた読み取り、温めたキャッシュ、守り、ケースの前提の検査、BASE・AFTER）を同じ意味で使う。
@@ -697,3 +697,7 @@ PR ごとに見込みを直し、設計書 2.3 の「諮る条件」に当たれ
 -   本計画と設計書の承認の後、PR-1 を始める。人が機械を空けてから `/runplan 0141` を送る。
 -   最後の PR のマージの後、`docs/tasks/0141_test_spawn_reduction/_checks/` を残すかどうかを人が決める。
 -   起動を減らす `decide` の契約の案は、#1228 で扱う（AC-19）。
+
+## 変更履歴
+
+- 2026-12-05 承認（isseis、#1340）

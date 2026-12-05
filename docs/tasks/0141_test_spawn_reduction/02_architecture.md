@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-04 |
-| Review date | - |
-| Reviewer | - |
-| Comments | 決定の変更で draft に戻した：`mergepr` を変えないことにし、PR を 4 つに分け、見込みと覚え置きを直した |
+| Review date | 2026-12-05 |
+| Reviewer | isseis |
+| Comments | - |
 
 本書は [01_requirements.md](01_requirements.md)（要件定義書。以下、要件書）の設計である。F-NNN・AC-NN は要件書の項番を指す。
 
@@ -1282,4 +1282,5 @@ PR は、次の 4 つに分ける（境目は実装計画の 3.2）。PR-1 は�
 ## 変更履歴
 
 - 2026-12-04 承認（isseis、#1334）
-- 2026-12-04 draft への戻し：`mergepr` を変えないことにし、PR を 4 つに分け、見込みと覚え置きを直した（#未記入）
+- 2026-12-04 draft への戻し：`mergepr` を変えないことにし、PR を 4 つに分け、見込みと覚え置きを直した（#1340）
+- 2026-12-05 承認（isseis、#1340）
