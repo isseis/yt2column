@@ -127,7 +127,7 @@ func standardRunJSON(id int64, status, conclusionJSON, createdAt, startedAt stri
 }
 
 func TestVerifyParentCIValid(t *testing.T) {
-	t.Run("doc_guard_and_secret_scan_failure_still_passes", func(t *testing.T) {
+	t.Run("doc_guard_failure_still_passes", func(t *testing.T) {
 		runsBody := fmt.Sprintf(`{"workflow_runs": [%s]}`,
 			standardRunJSON(testRunID, "completed", `"failure"`, "2026-11-21T10:00:00Z", "2026-11-21T10:00:05Z"))
 		jobsBody := fmt.Sprintf(`{"jobs": [
@@ -136,9 +136,8 @@ func TestVerifyParentCIValid(t *testing.T) {
 			{"id": 9008, "name": "Test (dev)", "head_sha": %q, "status": "completed", "conclusion": "success"},
 			{"id": 9003, "name": "Code Quality & Lint", "head_sha": %q, "status": "completed", "conclusion": "success"},
 			{"id": 9004, "name": "Browser extension", "head_sha": %q, "status": "completed", "conclusion": "skipped"},
-			{"id": 9005, "name": "Documentation guard", "head_sha": %q, "status": "completed", "conclusion": "failure"},
-			{"id": 9006, "name": "Secret scan", "head_sha": %q, "status": "completed", "conclusion": "failure"}
-		]}`, testCheckJobID, testSHA4, testSHA4, testSHA4, testSHA4, testSHA4, testSHA4, testSHA4)
+			{"id": 9005, "name": "Documentation guard", "head_sha": %q, "status": "completed", "conclusion": "failure"}
+		]}`, testCheckJobID, testSHA4, testSHA4, testSHA4, testSHA4, testSHA4, testSHA4)
 		annBody := fmt.Sprintf(`[
 			{"annotation_level": "warning", "title": null, "message": "unrelated"},
 			{"annotation_level": "notice", "title": "ci-base-sha", "message": %q}

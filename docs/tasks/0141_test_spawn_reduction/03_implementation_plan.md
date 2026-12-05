@@ -1,0 +1,703 @@
+# 実装計画書：CPU 時間の大きいテストで、子プロセスの起動を減らす
+
+## Document Status
+
+| Item | Value |
+|---|---|
+| Status | `approved` |
+| Created | 2026-12-04 |
+| Review date | 2026-12-05 |
+| Reviewer | isseis |
+| Comments | - |
+
+本計画の F-NNN・AC-NN は [01_requirements.md](01_requirements.md)（以下、要件書）の項番を指し、節番号は [02_architecture.md](02_architecture.md)（以下、設計書）の節を指す。用語は、要件書 6 章と設計書 1.3 のもの（対象のファイル、対象のテスト、起動、起動元の区分、1 回の実行、読み直し、重複した読み取り、まとめた読み取り、温めたキャッシュ、守り、ケースの前提の検査、BASE・AFTER）を同じ意味で使う。
+
+-   **確かめたコミット:** 既存のコードについての記述は、`a32f43c0` で確かめた。設計書が確かめた選定のコミット `bfa5a595` から `a32f43c0` までに、`internal/decide`・`internal/devscripts`・`internal/fixprguard`・`cmd/fixprguard`・`internal/gitstate`・`internal/cmdrunner`・`internal/fixprroute`・`internal/coveragecompare`・`internal/snapshottest`・`internal/testsplit`・`internal/devguard`・起動スクリプトの差分はない（`git diff --stat bfa5a595 a32f43c0 -- <これらのパス>` が空）。そのため、これらについての設計書の `file:line` は `a32f43c0` でもそのまま使える。`internal/mergepr` は #1331 で変わった（1.4）。
+-   **その後の `origin/main`:** 本計画を書いている間に、0152 の PR-3（#1333、`7aa3a436`）がマージされた。`internal/gitstate`・`internal/decide`・`internal/cmdrunner/git.go`・`decide_launcher_test.go`・起動スクリプト・`CLAUDE.md` が変わった（1.4 の「ほかのタスクとの重なり」）。これらに触れる記述は、`7aa3a436` の行番号をあわせて書く。どの PR も、触れる箇所を始める時点で洗い直す（ステップ 2-8・3-1・4-1）。
+-   **申し送り:** `design_handoff.md` の H-01〜H-08 は、設計書の付録 A が扱いを記録している。本タスクに `implementation_handoff.md` はない。
+-   **設計書の直し:** 本計画を書く際に、設計書 3.2.2 が古くなっていることが分かった。設計書を決定の変更として `draft` に戻し、`mergepr` を変えないことにした（1.3 の決定 1）。設計書は、本計画と同じ PR で再び承認を受ける。
+
+## 1. 実装の概要 (Implementation Overview)
+
+### 1.1. 目的
+
+本計画は、選定の 13 ファイル（設計書 2.1・付録 B）のテストの CPU 時間を、変更の前の 75% 以下にする（F-002）。手段は、子プロセスの起動を減らすことだけである（設計書 1.1）。
+
+-   **テストの側:** 履歴を `git fast-import` で作り、重複した読み取りを除き、温めたキャッシュを使う（設計書 3.1）。
+-   **ツールの側:** `decide` のオブジェクトの読み取りを `git cat-file --batch` にまとめ（設計書 3.2.1）、`fixprguard` の push 先を読み済みの設定の一覧から求める（設計書 3.2.3）。
+
+その際、ケースの集まり、bash ごとの実行、git の設定に左右されないことの確かめ、ケースの前提の検査、ツールの守りを減らさない（F-003・F-004）。
+
+### 1.2. 実装の原則
+
+-   **テストとツールのコミットを分ける:** テストだけを変えるコミットと、ツールのコードを変えるコミットを分ける（AC-17）。最適化は、それを促した振る舞いの変更とは別のコミットにする（`CLAUDE.md` の「Performance」）。
+-   **守りのテストを先に足す:** 変えるツールの関数の守りのうち、取り除くと失敗するテストがないものには、ツールを変える前に、テストだけのコミットでテストを足す（AC-20、設計書 3.5）。
+-   **期待する出力を変えない:** 対象のテストとツールのテストの期待する出力と失敗の条件は変えない（設計書 3.7）。変えるのは、フィクスチャを作る関数と共有の準備だけである。
+-   **並列の度合いを下げない:** `t.Parallel()` の呼び出しを除かず、ケースを直列に待たせる仕組みを足さない（AC-16）。
+-   **ケースを削らない:** 削除は予定しない（設計書 3.4.2）。実装の際に削るときは、AC-11 の確かめを足す。
+-   **壊し確認はそのコミットでする:** テストや前提の検査を足すコミットと変えるコミットは、作るときに壊し確認をし、結果をコミットのメッセージに書く。PR を作る前のステップには、コミットをまたぐ確かめ（計測と比べ）だけを置く。
+-   **確かめは実行して残す:** 計測と確かめは `_checks/` の一時スクリプトで走らせ、結果を 7 章に記録する。コマンドを文書にだけ書くことはしない。
+
+### 1.3. 計画の際に決めたこと（2026-12-04）
+
+人間のレビュアーが決めたもの:
+
+1.  **`mergepr` を変えない（設計書 3.2.2 の直し）:** 設計書 1.2 の決定 5 を、`decide`・`fixprguard` だけを変える形に直した。
+    -   **理由:** 設計書 3.2.2 の 3 つの手段のうち 2 つが読み取る関数は、#1331 で共有のパッケージ `internal/gitmerge` に移った（`internal/gitmerge/gitmerge.go:306`・`:341`）。0151 の PR-4 では `decide` もこのパッケージを使う予定である（`docs/tasks/0151_local_cli_review_per_pr/03_implementation_plan.md:429`）。残る blob の覚え置きで減る起動は少ない。`a32f43c0` で `PATH` に記録用の git を置き、`mergemain_test.go` の最上位のテスト関数を 1 回走らせた。`cat-file blob` は 118 回で、同じディレクトリで同じ blob を読み直したのは 25 回（約 0.4 コア秒）だった。これでは正しさの義務に見合わない。
+    -   **採らなかった案:**
+        -   blob の覚え置きだけを残す案。
+        -   2 つの手段を `internal/gitmerge` の変更として設計し直す案（見込みは約 74.4%）。
+        -   `mergepr` をやめて予備の `testsplit` を入れる案（見込みは約 73%）。
+        -   `/mkplan` を止め、設計書を先に別の PR で直す案。
+    -   **ADR:** なし。このタスクの手段の範囲で、ほかのタスクを縛らない。
+2.  **見込みが目標を超えても進める:** 見込みは約 75.2%（480.54 → 約 362 コア秒）になり、目標の 75% を約 1 コア秒超える（設計書 2.3）。目標は 75% のまま進め、PR ごとの実測で見込みを直す。設計書 2.3 の「諮る条件」に当たれば、次の PR に進む前に諮る。見込みはその後、約 76.4% に直した（決定 11）。
+    -   **理由:** 見込みの誤差は、目標との差より大きい。そのため、実測で決めるほうが確かである。
+    -   **ADR:** なし（同上）。
+3.  **ほかのタスクのマージを待たない:** 0151（PR-2〜PR-5）と 0152（PR-4）は、`internal/decide`・起動スクリプト・`decide_launcher_test.go` を変える。どの PR も、それらのマージを待たずに始める。それぞれの PR で、触れる箇所を始める時点と PR を作る前の `origin/main` で洗い直す。PR-2 は温めたキャッシュ（設計書 3.1.3）が依る起動スクリプトの振る舞い（ステップ 2-8・2-9）、PR-3 は触れる関数と守りのテスト（ステップ 3-1・3-8）、PR-4 は `internal/gitstate` とそれを使うパッケージ（ステップ 4-1・4-5）である。
+    -   **理由:** 設計書 3.5.1 は、実装の時点の `origin/main` で洗い直すとしている。待つと、ほかのタスクの残りの PR の数だけ遅れる。
+    -   **ADR:** なし（同上）。
+4.  **計測の前に人が機械を空ける:** F-002 と起動の内訳の計測は、ほかの重い処理のない機械で行う（要件書 F-002）。どの PR も計測を含むので、4 つの PR の自動送信はすべて `hold` にする。人は、計測の段取り（ほかの workspace をいつ止めるか）を決めてから `/runplan` を送る。`/runplan` は、計測の直前にも人に機械を空けてもらう。
+    -   **`measure.sh` の確かめ:** `measure.sh` は、`go test` を 1 回走らせる直前に毎回、1 分間のロードアベレージを読む。1 回とは、`overall` の 1 巡、`files` と F-002 の 1 ファイルの 1 回、`spawns` と `funcs` の 1 回である。値が 4.0 以下になるまで待ち、10 分待っても下がらなければ止まる。各回に使った値を出力に書く。
+    -   **値の出どころ:** 作成者が決めた。選定の計測で、`files` の各巡（すべてのファイルを 1 回ずつ）の前の値は 2.2〜3.6 だった（設計書 2.1）。新しい確かめは 1 ファイルの 1 回ごとに読むので、重いファイルの後は値が下がるまで待つことがある。その分、計測の時間が延びることは受け入れる。
+    -   **採らなかった案:** ロードアベレージの確かめだけに頼って自動で送る案。人が手で測る案。
+    -   **ADR:** なし（このタスクの計測の手順で、このタスクの中で閉じる）。
+5.  **PR の分け方:** 計測と確かめの道具を最初の PR（PR-1）に分け、テストの側は 1 つの PR（PR-2）にする。続く PR-3 と PR-4 は、`decide` と `fixprguard` の PR である（3.2）。PR の番号は、設計書 8 章の番号と同じである。
+    -   **理由:** テストの側の変更は、主にフィクスチャの作り方で、期待する出力を変えない。テストの側を分けると、計測と確かめ（AC-06〜AC-13）がそのたびに要り、割合の積の誤差も増える。
+    -   **経緯（2026-12-05）:** 初めはテストの側を、道具も含めて 1 つの PR にしていた。PR の境目のレビューで、その PR が大きすぎると指摘された。人は、道具だけを先に分けることを選んだ。
+    -   **道具の PR の扱い:** PR-1 は、タスクのディレクトリの中のファイル（`_checks/`、設計書、本計画）だけを変え、テストのコードもツールのコードも変えない。そのため、本計画では実装の PR に数えず、7 章の PR ごとの記録をしない。このタスクの割合は、PR-2〜PR-4 の割合の積である。PR-1 の差分がタスクのディレクトリの中に収まることは、ステップ 1-4 で確かめて 7.4 に書く。
+    -   **採らなかった案:** 道具を含めて 1 つの PR のまま、危険の高いステップを最後に回す案。テストの側をさらに `internal/devscripts` とほかのパッケージに分ける案（実装の PR が増え、計測も増える）。
+    -   **ADR:** なし（同上）。
+
+作成者が決めたもの（人に諮らず、理由とともに記す。PR のレビューで確かめる）:
+
+6.  **batch のプロセスの止め方の値:** `WaitDelay` は 5 秒、`GroupStopGrace` は 1 秒にする（設計書 3.2.1 が計画に任せた値）。理由: 同じ `decide` の `worktree-state` の `stateWaitDelay` と `stateGroupStopGrace`（`internal/decide/worktree_state.go:245-250`、`7aa3a436`）と同じ値で、パッケージの中でそろう。ADR: なし。
+7.  **一時スクリプトの言語:** `measure.sh`、名前の集まりの比べ（`names.sh`）、差分の確かめ（`unchanged.sh`）、コマンドを記録するラッパーは shell にする。名前の比べは、`measure.sh` がすでに使う `jq` で `go test -json` を読む。関数ごとのカバレッジの比べ（`toolcover.go`）とコマンドの並びの比べ（`cmdtrace.go`）は Go にし、`go run` で走らせる。前者は `go/ast` で関数の範囲を求める必要があり、後者は、オブジェクトの ID をまとまりごとの番号に置き換え、重複を数えた集まりで比べる必要がある。どちらも shell で書くと読み手の負担が大きい。ADR: なし。
+8.  **選定のコミットでの走らせ直しの扱い（設計書 3.4.1）:** 直した `measure.sh` の値で、設計書 2.1〜2.3 の値と、それから求めた値（2.4 の内訳、1.2 の決定の数値、8 章の量）を置き換える。値の置き換えは新しい計測の記録なので、編集上の訂正ではなく決定の変更として扱う。`/runplan` が置き換える値を人に見せて尋ね、人の答えをセッションでの再承認として設計書に記録する（`requirements_process.md` の「Editing an approved document」）。人が認めないときと、選ぶファイルか見込みが目標に届くかどうかが変わるときは、作業を止めて人に諮る。ADR: なし。
+9.  **F-002 から除く関数:** #1331 が選定のコミットの後に `mergemain_test.go` に足した `TestMergemainMergeIgnoresRerere`（`internal/mergepr/mergemain_test.go:1223`）を、F-002 の計測から除く（要件書 F-002 の「測るもの」）。PR ごとの BASE の時点で、ほかにも足された関数があれば同じく除き、7.1 に記録する。ADR: なし。
+
+PR のレビュー（Gemini）の後に人と決めたもの（2026-12-05）:
+
+10. **覚え置きは共有の準備の値で始める（設計書 3.1.2 の直し）:** `review_records_test.go` の共有の準備のケース（約 240）は、コピーから新しいフィクスチャで始まる。初めの設計では、覚えた値が準備から持ち越されないため、覚え置きがほとんど当たらなかった。準備を作るときに `refs/remotes/origin/main` と HEAD の値を記録し、コピーしたフィクスチャの覚えた値をその値で始める。
+    -   **理由:** コピーは準備とバイトの単位で同じなので、記録した値は正しい。見込みの約 4.8 コア秒（`originMainOID` の 290 回）を保てる。
+    -   **採らなかった案:** 覚え置きをやめる案（正しさの義務が減るが、見込みがさらに約 5 コア秒下がる）。
+    -   **ADR:** なし（テストの補助の作りで、このタスクの中で閉じる）。
+11. **見込みが約 76.4% になっても進める:** `mergemain_test.go` は `Setup` がすでに `fast-import` を使い、残るテストの側の起動は 1 回ずつの読み取りと操作なので、設計書 3.1 では減らない。その分（約 5.5 コア秒）を除くと、見込みは約 76.4%（480.54 → 約 367 コア秒）になり、目標の 75% を約 6.7 コア秒超える。目標は 75% のまま進め、決定 2 のとおり PR ごとの実測で見直す。
+    -   **理由:** 見込みは実測で外れうる。ステップ 2-9 の計測の後に設計書 2.3 の「諮る条件」に当たれば、そこで予備の手段を含めて諮る。
+    -   **採らなかった案:** 予備の手段（`testsplit` の `go list` をまとめる）を今の計画に入れる案。目標を 77% に上げる案。
+    -   **ADR:** なし（同上）。
+
+### 1.4. 既存コード調査結果
+
+`a32f43c0` で確かめた（`7aa3a436` と書いたものを除く）。
+
+-   **`mergepr` の移動（1.3 の決定 1）:** #1331 が、`mergepr` の merge の設定と拒む規則を `internal/gitmerge` に移した。`CheckMergeDrivers`（`internal/gitmerge/gitmerge.go:230`）は、中で `ChangedOnBothSides`（`:306`）と `RenamedPaths`（`:341`）を呼ぶ。`mergepr` の `classifyConflicts` も、`RenamedPaths` を別に呼ぶ（`internal/mergepr/mergemain.go:801`）。blob を読む `Mergemain.blob` は `mergemain.go:927` にあり、5 か所から呼ばれる（`mergemain.go:849`・`:1227`、`mergemain_restore.go:218`・`:322`、`mergemain_push.go:211`）。
+-   **`fast-import` の補助（設計書 3.1.1）:**
+    -   **今の補助:** `internal/mergepr/test_helpers_git.go` に、次の関数がある。
+        -   `Setup`（`:548-568`）は、取り込みの後に `git checkout -q -f` で作業ツリーを合わせる（`:564`）。
+        -   `writeFastImportCommit`（`:570-599`）。
+        -   `quoteFastImportPath`（`:601-619`）。
+        -   `readFastImportMarks`（`:621-641`、`//nolint:gosec` 付き）。
+
+        シンボリックリンクと削除は、中身の印で見分ける（`deletedFile` `:281`、`symlinkPrefix` `:285`）。
+    -   **書けないもの:** 作者は `Test <test@example.com>` に固定である（`:574-575`）。マージ（2 つ目の親）と、ID で指す親は書けない。
+    -   **パスの引用:** `quoteFastImportPath` は LF・`\`・`"` だけをエスケープする。これは `git help fast-import`（2.50.1）の `<path>` の規則に合う。引用した文字列で必ずエスケープするのはこの 3 つで、ほかのバイトはそのまま書ける。
+    -   **呼び出し元:** `Setup` だけが呼ぶ。`Setup` を呼ぶ行は 23 ある（`mergemain_test.go` に 22 で、うち 1 つは `conflictSetup` の中、`takein_snapshot_test.go:221` に 1）。`setup_matches_legacy` は `internal/mergepr/takein_snapshot_test.go:214-242` にある。
+    -   **流れの外の状態:** `git fast-import` は ref とオブジェクトだけを書き、インデックスと作業ツリーを変えない。
+-   **フィクスチャの補助（設計書 3.1.1 の「使う場所」）:**
+    -   **`internal/devscripts`:**
+        -   汎用の `commit`（`gitfixture_helpers_test.go:138-142`）がある。作者は `Octo User`（`:105-107`）である。
+        -   共有の準備に、`buildRRBase`（`review_records_test.go:178-194`）と `buildHRDBase`（`high_review_decision_test.go:45-63`）がある。
+        -   準備の形は `repoShape`（`fixture_snapshot_test.go:28-41`）が比べる。比べるのは、準備のコピーと、同じ組み立ての関数で作り直したものである。比べる中身は、ref・設定・`ls-files -s` と、コミットの木・件名・親の数である。
+        -   `rrFixture.work`（`review_records_test.go:203`）と `hrdFixture.work`（`high_review_decision_test.go:70`）は、作業ツリーのファイルを読んでからコミットする。
+        -   `rrFixture.merge`（`review_records_test.go:239-243`）は `git merge --no-ff --no-edit` でマージする。
+    -   **`internal/fixprroute`:** `newRepo`（`test_helpers.go:134`）・`commit`（`:231-236`）・`branch`（`:248`）・`setOriginMain`（`:254`）がある。ケースは、main のコミット、`setOriginMain`、枝、枝のコミットの順に作る（例: `fixprroute_test.go:33-53`）。
+    -   **`internal/fixprguard`:** 雛形は `TestMain` で 1 回作る（`buildTestRepo`、`test_helpers_git.go:231-287`、`testmain_test.go:21`）。`newReviewRound`（`review_test.go:26-39`）と `addReviewCommits`（`:42-47`）が、`push` と基準の記録を挟みながら、最大 33 個のコミットを作る。
+    -   **`cmd/fixprguard`:** `reviewRepo`（`main_test.go:1917-1933`）が、基準の記録と `push` を挟んで 1〜2 個のコミットを作る。
+    -   **`internal/coveragecompare`:** `goRepo`（`run_test.go:31`）・`extRepo`（`:71`）・`twoDeletionsRepo`（`:813`）が、`commitAll`（`test_helpers.go:640-645`）で 2 個ずつ作る。ツールはきれいな作業ツリーを求める（`precheck.go:99`・`:104`、`run.go:60`）。
+    -   **前のコミットの ID を使うコミット:** 次のコミットは、同じ列の前のコミットの ID をメッセージか中身に書く。そのため、1 つの流れに収まらない。
+        -   `seen` は `end[:12]` をメッセージに書く（`review_records_test.go:226-229`）。例: `:690-694`、`rrConfigBranch` の `:806-815`。
+        -   `high_review_decision_test.go:343-347` は `c1[:12]`・`c2[:12]` を書く。
+        -   `addReviewCommits` は `p.r.Head()` を中身に書く（`internal/fixprguard/review_test.go:42-47`）。
+    -   **git の起動を残す箇所の例:** 次の箇所は、作った後の git の状態か、普通の git の振る舞いに依る。
+        -   `--cleanup=verbatim`（`review_records_test.go:433`）。
+        -   replace ref（`:500-501`・`:2052`）と graft（`:2067`）。
+        -   `.gitattributes` を `git diff` で確かめるもの（`:735-740`・`:1663-1668`）。
+        -   `reset --hard`（`:1482`・`:1987`・`:2092`）と `hash-object --literally`（`:2083-2091`）。
+        -   サブモジュール（`rrSubmodule` `:370`、`fixprroute_test.go:532-546`）。
+        -   設定のシナリオ（`:913-919`）。
+        -   フックと作業ツリーの状態を前提にする `fixprguard` のケース。
+    -   **gosec の先例:** テストの補助（`_test.go` でない `test_helpers.go`）で git を起動する箇所は、`//nolint:gosec` に理由を添えている（`internal/fixprroute/test_helpers.go:169`）。`_test.go` に対する lint の除外は、これらのファイルには当たらない（`.golangci.yml:119-125`）。
+-   **重複した読み取り（設計書 3.1.2）:**
+    -   **`originMainOID`:** `gitfixture_helpers_test.go:202-212` は、`exec.Command` で直に git を起動する。呼び出し元は `runReviewRecords`（`review_records_test.go:25`、呼び出しは 12 か所）と `adr_candidates_docs_test.go:111` である。`high_review_decision_test.go` には、同じ働きの `tryRevCommit`（`:110-119`）がある。
+    -   **HEAD の読み取り:** `rrFixture.head`（`review_records_test.go:196`）を呼ぶ行は 60 行、`hrdFixture.head`（`high_review_decision_test.go:65`）は 5 か所である。
+    -   **名前のついたメソッドを通らない ref の書き込み:** ケースの本体には、汎用の `git` で `origin/main` を書く箇所と、HEAD を動かす箇所がある。
+        -   `origin/main` を書く: `update-ref` の `:585`・`:1581`・`:1958`・`:1981`・`:2081`・`:2309`、削除の `:769`、木を指す `:773`。
+        -   HEAD を動かす: `:433`・`:1482`・`:1584`・`:1656`・`:1658`・`:1987`・`:2047`・`:2049`・`:2062`・`:2064`・`:2092`。
+        -   `high_review_decision_test.go` には、`:384-389`・`:620`・`:672` がある。
+    -   **フィクスチャの外の書き込み:** 次の 2 つも、ref と `.git` の中身を変えうる。
+        -   スクリプトと `decide` の実行（`runScript`・`runDecideTool`、`gitfixture_helpers_test.go:166`・`:219`）。
+        -   `f.write` による `.git` の下への書き込み（例: graft の `:2067`）。
+    -   **準備のコピー:** 共有の準備（`rrPrepShared`）は別の `gitFixture` で作る。ケースは、コピーに対して新しい `gitFixture` を使う（`review_records_test.go:972-975`）。そのため、準備を作るときに `refs/remotes/origin/main` と HEAD の値も記録し、コピーしたフィクスチャの覚えた値をその値で始める（1.3 の決定 10）。コピーは準備とバイトの単位で同じなので、その値は正しい。
+-   **`internal/snapshottest`:** `Load`（`snapshot.go:118`）が、準備の失敗と skip を、それに依るケースへ伝える（`runBuild` `:161-200`、`Load` の `:147`・`:150`・`:152`）。準備は 1 回だけ作り、それを待つケースは作り終えた後に並列で走る（`:124-136`）。`internal/devscripts` と `internal/mergepr` が BASE で使っている。
+-   **テストだけのパッケージの登録:** テストだけのコードを持つパッケージは `testOnlyPackageDirs`（`internal/pipeline/pipeline_test.go:540`）に挙げる。挙げると、`//go:build test` の制約が確かめられる。`internal/snapshottest` も挙がっている。
+-   **`coverage-compare` と `_checks`:** `make coverage-compare` は、どの深さの `*.go` の差分も読む（`internal/coveragecompare/target_go.go:12`）。`//go:build` の行のないファイルは製品のコードとして扱う（`product.go:20-40`）。`_checks/` の Go のファイルには、その行がない。
+-   **`decide`（設計書 3.2.1）:**
+    -   **`readCommitObject` の呼び出し元:** `readCommit`（`internal/decide/git.go:190`）と `(*rrState).commit`（`review_records.go:670`）である。`readCommit` は `high_review.go:277`・`:353`・`:451` から、`commit` は `review_records.go` の 11 か所（`:786` など）から呼ばれる。多くは `rev-list` の出力か、`resolveShortCommit`・`objectType` で確かめた ID を渡す。すべての呼び出し元がコミットと確かめた ID だけを渡すことは、まだ確かめていない（ステップ 3-1 の作業）。
+    -   **止め方の値の先例:** `stateWaitDelay = 5 * time.Second`・`stateGroupStopGrace = time.Second`（`internal/decide/worktree_state.go:245-250`、`7aa3a436`）がある。
+-   **守りのテスト（設計書 3.5）:** 設計書 3.5.1 と 3.5.3 の表で「なし（足す）」の守りを狙うテストは、`a32f43c0` で探した限り見つからなかった。取り除いて失敗しないことは、ステップ 3-1・3-2・4-2 で確かめる。設計書が計画に任せた行は、次のとおりである。
+    -   **取り消された context:** `decide` を通るテストは見つからなかった。近いものは `internal/decide/fixpr_route_test.go:332` だけで、`fixpr-route` の git を確かめる。
+    -   **`adr-candidates` の `origin/main` がコミットを指さない:** `internal/devscripts/adr_candidates_docs_test.go:232`（blob）・`:236`（木）がある。
+    -   **`fixprguard` の push 先:** どのテストも `origin` だけを使う（`internal/fixprguard/test_helpers_git.go:22`）。名前の拒否（`internal/fixprguard/gitstate.go:508`）のテストもない。
+        -   **BASE で git が担う守り:** 最後の値をとる規則、空のサブセクションの区別、NUL を含む名前は、BASE では `git config --get` が担う（`gitstate.go:277-286`・`:492-509`）。そのため、BASE では取り除けない。
+    -   **一覧の形の検査:** `TestParseConfigListRejects` は、`internal/fixprguard` ではなく `internal/gitstate/configlist_test.go:78` にある（設計書 3.5.3 の表は、パッケージを書いていない）。
+-   **git の設定のシナリオ（AC-15）:** 13 ファイルのうち、設定を変えても結果が変わらないことを確かめるものは次のとおりである。どれも、設定を入れたリポジトリでツールを走らせる今の作りを残す。
+    -   `review_records_test.go`: `checkConfigScenarios`（`:887`、`TestReviewRecordsCoverage` の `:1111` から）、`submodule.sub.ignore`（`:513`）。
+    -   `decide_launcher_test.go`: `TestDecideLauncherTreeIsolation`（`:405`、`7aa3a436` では `:424`）、`TestDecideLauncherEnvAndCacheIsolation`（`:544`、同 `:563`）。
+    -   `mergemain_test.go`:
+        -   `TestMergemainBeginPremisesAndNothingToTakeIn` の `ok`（`:194`、設定は `:212`）。
+        -   `TestMergemainMergeIgnoresConfiguredMergeOptions`（`:1205`）。
+        -   `TestMergemainMergeIgnoresRerere`（`:1223`、F-002 の外）。
+        -   `TestNewMergemainIgnoresTheCallersGitEnvironment`（`:1281`）。
+    -   `worktree_flow_test.go`: `TestRoundIgnoresOtherBranchConfig`（`:806`）、`TestWorktreeIgnoresProcessDir`（`:884`）、`TestPushExplicitRefspec`（`:680`）。
+    -   `gitstate_test.go`: `TestOtherBranchConfigIgnored`（`:489`）。
+    -   `fixprguard/review_test.go`: `TestPushReviewed` の「explicit_refspec」（`:298`）。
+    -   `coveragecompare/run_test.go`: `TestDiffIgnoresUserGitConfig`（`:712`）。
+    -   `fixprroute_test.go`: `TestClassifyIgnoresGitConfiguration`（`:477`）。
+
+    設定の変化で止まることを確かめるケース（例: `TestBaselineDetectsChange`、`gitstate_test.go:92`）も、同じく今の作りを残す。
+-   **bash ごとのサブテスト（AC-14）:** `TestDecideLauncherBash32`（`decide_launcher_test.go:1022`、`7aa3a436` では `:1041`）だけが、`scriptBashes`（`bash_helpers_test.go:21`）で `path-bash` と `bin-bash-3` のサブテストを作る。`cross_check_state_docs_test.go` は `path-bash` だけを走らせる（`:29`・`:256`）。設計書 7.4 の AC-14 の行も、本計画で直した。
+-   **ほかのタスクとの重なり（1.3 の決定 3）:**
+    -   **0152 の PR-3（マージ済み、`7aa3a436`）:** `decide` に `worktree-state` を足した。
+        -   `decide` が `gitstate.ParseConfigList` を使うようになった（`internal/decide/worktree_state.go:740`）。
+        -   起動スクリプトの `EXTRACT_PATHS` に `internal/gitstate` が入った。
+        -   `ParseConfigList` は `ConfigValuesOnly` の形を受け付け、名前の検査を強めた。値を読まないと書く注記は `internal/gitstate/configlist.go:33-36` に移った。
+        -   `CLAUDE.md` の `internal/gitstate` と判定のツールの例外の文が変わった。
+    -   **0152 の PR-4:** 状態チェックの呼び出し元を移す。
+    -   **0151 の PR-4:** `decide` が `internal/gitmerge` を使い、起動スクリプトの `EXTRACT_PATHS` と `TMPDIR` の渡し方、`decide_launcher_test.go` を変える（0151 の計画 `:276-277`）。
+
+    どれも、対象のファイルを変えうる。F-002 は PR ごとの BASE で比べるので、ほかのタスクの変化は比べに入らない。
+-   **型による強制:** 設計書が置く新しい型（`fastimporttest.EntryKind`・`gitstate.ConfigKey`・`decide` の `batchKind`）は、零値を不正とする列挙か、比べに使う値の組である。具体的な型で振る舞いを選ぶ設計ではないので、組み立ての経路を列挙するガードは置かない。
+
+## 2. 実装のステップ (Implementation Steps)
+
+### フェーズ 1: 計測と確かめの一時スクリプト（設計書 3.4.1〜3.4.4）
+
+- [ ] **ステップ 1-1: `measure.sh` の欠けを直し、F-002 の計測を足す**
+  - 対象: `docs/tasks/0141_test_spawn_reduction/_checks/measure.sh`・`forkorigin.go`・`listtests.go`
+  - 設計書 3.4.1 の「直す欠け」の 4 つを直す（同じ出力先で走らせ直すと古い行が残る、`select` が数を確かめない、`spawns` の末端の名前、事象のないトレース）。
+  - 最初の取り出しの前に、`measure.sh` は自分と補助を作業ツリーの外の出力先にコピーし、そこから走らせる。コピーは、測る作業ツリーを自分の場所から求めず、コピーの前に決めた最上位のパスを受け取る。出力先が、そのリポジトリのどの作業ツリー（`git worktree list`）の中にもないことを確かめる。コピーした補助のコミットを出力に書く。
+  - コミットを取り出すサブコマンド（F-002 の計測と、BASE と AFTER の `spawns`）は、始める前に、HEAD が想定のブランチであることを確かめる。`trap` で元のブランチに戻せるのは、受け取れるシグナルで終わるときだけである（`SIGKILL` では戻せない）。そのため、`/runplan` は長い計測をバックグラウンドで走らせ、コマンドの時間の上限で切られないようにする。
+  - F-002 の計測のサブコマンドを足す。設計書 3.4.1 の「F-002 の計測」のとおり、関数の一覧を受け取る。
+    -   BASE と AFTER を作業ツリーで交互に取り出し、対象のファイルごとに 3 回ずつ測る。
+    -   バイナリと関数の一覧は、コミットの ID ごとに置く。
+    -   選んだ関数のどれかが `pass` 以外で終われば止まる（F-002 の「すべて走って合格した」）。
+    -   出力は、中央値と PR の割合である。
+  - ロードアベレージの確かめ（1.3 の決定 4）を、すべてのサブコマンドの各回の前に入れる。
+  - `spawns` を、同じ関数の一覧で BASE と AFTER について走らせられるようにする（AC-08）。バイナリと関数の一覧は、F-002 の計測と同じく、コミットの ID ごとに置く。
+  - 各判定が少なくとも 1 つの壊し方で失敗することを確かめ、7.5 の壊し確認の記録に書く。
+- [ ] **ステップ 1-2: 名前の集まりの比べと、差分の確かめを足す（AC-10・AC-16・AC-18・AC-19）**
+  - 対象: `_checks/names.sh`（新規）と `_checks/unchanged.sh`（新規）
+  - `names.sh` は、設計書 3.4.2 のとおりに作る。
+    -   BASE と AFTER で `go test -tags test -race -count=1 -json` を走らせる。`pass` と `skip` の名前の集まりを、最上位のテスト関数ごとに比べる。
+    -   名前の対応、削ったケース、足した名前の一覧は、ファイルで受け取る。
+    -   走らせるパッケージは、AC-10 の 4 つの種類を `go list` の依存の一覧から求める。共有のパッケージ（`internal/cmdrunner`・`internal/gitstate`）を変える PR では、それに依るテストのパッケージもすべて含める。求めたコマンドと一覧を 7.2 に書く。
+  - `unchanged.sh` は、PR の merge-base と head を比べる。
+    -   Makefile と `.github/workflows/` に差分がないこと（AC-16）。
+    -   どのツールの `const Protocol` の行も変わっていないこと（AC-18）。
+    -   `decide` の契約を確かめるテストのファイルの差分の塊を出すこと（AC-19）。対象は、`decide` を走らせる `internal/devscripts` のテストのファイルと `internal/decide` のテストのファイルである。集まりは、BASE と AFTER のそれぞれで求めた和にする（AFTER で `decide` の呼び出しを削ったファイルも含めるため）。対象のファイルの集まりを求められないときと、空のときは止まる。
+  - `names.sh` と、ステップ 1-3 の `toolcover.go`・`cmdtrace.sh` は、2 つのコミットを、作業ツリーの外の一時的な `--shared` のクローンで取り出す（`internal/coveragecompare/checkout.go` と同じ）。作業ツリーは取り出さない。
+  - 各判定が少なくとも 1 つの壊し方で失敗することを確かめ、7.6 と 7.11 に書く。
+- [ ] **ステップ 1-3: ツールのコミットを確かめる一時スクリプトを足す（設計書 3.4.3・3.4.4）**
+  - 対象: `_checks/toolcover.go`（新規。関数ごとのカバレッジの比べ）、`_checks/cmdtrace.sh`（新規。コマンドを記録するラッパーと、親とそのコミットでテストを走らせる手順）、`_checks/cmdtrace.go`（新規。記録の比べ）
+  - 設計書 3.4.3 と 3.4.4 のとおり。実行のタイミングによってカバレッジの判定が落ちたときは、走らせ直さずに止まって人に尋ねる。
+  - 各判定が少なくとも 1 つの壊し方で失敗することを確かめ、7.9 と 7.10 に書く。
+- [ ] **ステップ 1-4: 選定のコミットで走らせ直す（設計書 3.4.1、1.3 の決定 8）**
+  - 人に機械を空けてもらってから行う。
+  - `bfa5a595` を detached HEAD で取り出し、ステップ 1-1 の `_checks/` を載せた一時的なコミットを作る。名前のついたブランチは作らない。そこで `overall`・`files`・`select`・`spawns`・`funcs` を走らせる。一時的なコミットは push せず、終わったら元のブランチに戻る。`bfa5a595` と、コピーした `_checks/` を持つブランチのコミットの ID を 7.1 に書く。
+  - 選ぶファイルが同じ 13 ファイルで、見込みの結論が変わらないときは、置き換える値を人に見せて尋ねる。人が認めたら、設計書 2.1〜2.3 の値とそれから求めた値（1.3 の決定 8）を直した版の値に置き換え、セッションでの再承認として記録する（1.3 の決定 8）。PR の説明にも、その決定の変更を書く。
+  - 人が認めないときと、選ぶファイルか見込みが目標に届くかどうかが変わったときは、作業を止めて人に諮る。
+  - PR を作る前に、merge-base からの差分のファイルの名前がすべて `docs/tasks/0141_test_spawn_reduction/` の下にあることを確かめ、名前の一覧と 2 つのコミットの ID を 7.4 に書く（1.3 の決定 5）。
+
+**完了条件:** グリーンゲートと `make doc-guard` が通る。一時スクリプトの壊し確認の記録が 7.5・7.6・7.9・7.10・7.11 にある。選定のコミットでの走らせ直しの結果が、設計書と 7.1 にある。
+
+### PR-1 作成ポイント: measurement and verification scripts
+
+**対象ステップ**: 1-1 / 1-2 / 1-3 / 1-4
+
+**推奨タイトル**: `chore(0141): 計測と確かめの一時スクリプトを足し、選定を測り直す`
+
+**レビュー観点**: `measure.sh` の BASE と AFTER の取り出しと、どの終わり方でも元のブランチに戻ること / F-002 の、選んだ関数がすべて `pass` で終わることの確かめ / 各スクリプトの判定と壊し確認の記録 / 設計書 2.1〜2.3 の値の置き換えと、セッションでの再承認
+
+**実装モデル要件**: standard+high-review
+
+**判定理由**: ステップ 1-1・1-4 は、作業ツリーで BASE と AFTER を取り出し、どの終わり方でも元のブランチに戻す回復の流れを持つ、孤立した危険の高いステップである。上位より軽いモデルでは、途中で止まったときに作業ツリーを BASE のまま残す経路や、計測の判定が黙って通る経路を作りやすい
+
+**自動送信**: hold
+
+- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [ ] PR を作成した
+- [ ] PR がマージされた
+- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+
+### フェーズ 2: テストの側（設計書 3.1、8 章の 2）
+
+フィクスチャを流れに移すステップ（2-2・2-3・2-4・2-5・2-6）には、次の決まりを当てる。
+
+-   **流れを分ける:** 同じ列の前のコミットの ID をメッセージか中身に使うコミットの前で、流れを分ける（1.4 の「前のコミットの ID を使うコミット」）。分けた間では、ID を印のファイルから読み、git を起動しない。
+-   **作業ツリーを合わせる:** 取り込みがチェックアウト中のブランチに書いたときは、作業ツリーやインデックスを読む操作、または git でコミットする操作の前に、git を 1 回起動して作業ツリーとインデックスを HEAD に合わせる（先例は `Setup` の `:564`）。
+-   **今の作り方と比べる:** 移した補助ごとに、今の git の作り方を `legacy` の補助としてテストに残し、比べるテストを置く（先例は `setup_matches_legacy`）。比べるのは、木・親・メッセージのバイト・作者と記録者の名前とメールアドレス・インデックス・作業ツリーである。比べるテストは、対象のファイルの外の新しいテストのファイルに置く。F-002 の計測に入れないためである。`repoShape` は、同じ組み立ての関数どうしを比べるので、これに代わらない。今の作者（`Octo User` など）とメッセージの形（`git commit` の整形、`git merge` の生成するメッセージ）は保つ。コミットの時刻は、列の中で 1 つずつ増やす。同じ時刻のコミットが並ぶと、`--topo-order` のない `rev-list` の順序が今と変わりうるためである。
+-   **前提の検査を崩す（AC-13）:** そのステップが変える準備に当たる設計書付録 C の前提の検査を挙げる。崩して失敗することを確かめ、そのコミットのメッセージに書く。
+-   **lint:** `_test.go` でない補助（`internal/fastimporttest` を含む）で、git の起動や印のファイルの読み取りを gosec が指すときは、その呼び出しだけに `//nolint:gosec` と理由を添える（1.4 の「gosec の先例」、`internal/mergepr/test_helpers_git.go:625`）。
+
+- [ ] **ステップ 2-1: `internal/fastimporttest` を作る**
+  - 対象: `internal/fastimporttest/`（新規。`//go:build test` のファイルだけ）、`internal/pipeline/pipeline_test.go`（`testOnlyPackageDirs`）、`docs/dev/conventions/package_reference.md`
+  - 設計書 3.1.1 の `EntryKind`・`Entry`・`Parent`・`Commit`・`Write` を置く。
+    -   マージ（2 つ目の親）と、ID で指す親を書けるようにする。
+    -   作者と記録者は、呼び出し元が渡す。
+    -   パスの引用は、今の `quoteFastImportPath` と同じく LF・`\`・`"` をエスケープする（1.4）。NUL を含むパスは拒む。
+  - 印のファイルを読む関数も、このパッケージに移す（今の `readFastImportMarks`）。各パッケージに同じ関数を置かない。
+  - パッケージの制約（`.gitignore` に当たるパスも書く、変換やフィルタを通さない）を doc コメントに書く。
+  - 次のテストを置く。それぞれ、確かめるものを壊すと失敗することを確かめ、コミットのメッセージに書く。
+    -   設計書 3.1.1 の「同じであることの確かめ」のテスト。種類ごとに 1 つずつと、引用が要るパス（LF・`"`・`\`・先頭の空白・ASCII でない文字）を含める。
+    -   拒否のテスト（零値の `EntryKind`、2 つとも、またはどちらも設定した `Parent`、NUL を含むパス）。
+  - `testOnlyPackageDirs` と `package_reference.md` に足す（`TestFakesCarryBuildTag`・`TestPackageReferenceListsPackages`）。
+- [ ] **ステップ 2-2: `internal/mergepr` のテストの補助を `internal/fastimporttest` に替える**
+  - 対象: `internal/mergepr/test_helpers_git.go`
+  - `Setup` が `fastimporttest.Write` と印を読む関数を使うようにする。`writeFastImportCommit`・`quoteFastImportPath`・`readFastImportMarks` を消す。`setup_matches_legacy` は変えずに残す（設計書 3.1.1）。
+- [ ] **ステップ 2-3: `internal/devscripts` の履歴を流れで作る**
+  - 対象: `internal/devscripts/gitfixture_helpers_test.go`・`review_records_test.go`・`high_review_decision_test.go`
+  - 続けて複数のコミットを作る箇所を、`fastimporttest.Write` の取り込みに替える。対象は、`buildRRBase`・`buildHRDBase` と、ケースの準備のコミットの列（例: `review_records_test.go:690-694`、`rrConfigBranch` `:806-815`、`high_review_decision_test.go:343-351`）である。
+  - 1.4 の「git の起動を残す箇所」に当たる箇所と、作った後の作業ツリー・インデックス・設定・フックに依る箇所は残す（設計書 3.1.1）。移さない箇所の判断は、コミットのメッセージに書く。
+- [ ] **ステップ 2-4: `internal/fixprroute` の履歴を流れで作る**
+  - 対象: `internal/fixprroute/test_helpers.go`・`fixprroute_test.go`
+  - main のコミット、`setOriginMain`、枝、枝のコミットの列（例: `fixprroute_test.go:33-53`・`:190-212`）を流れに替える。1.4 の「git の起動を残す箇所」と、`TestClassifyIgnoresGitConfiguration`（`:477`）の作りは残す。
+- [ ] **ステップ 2-5: `internal/fixprguard` と `cmd/fixprguard` の履歴を流れで作る**
+  - 対象: `internal/fixprguard/test_helpers_git.go`・`review_test.go`、`cmd/fixprguard/test_helpers.go`・`main_test.go`
+  - 基準の記録や `push` を挟まないコミットの列を流れに替える。`addReviewCommits` は前のコミットの ID を中身に書くので、フェーズ 2 の決まりのとおり分けるか、git の起動を残す。`Before` のフックの中で呼ぶ箇所（`review_test.go:285`）と、作業ツリー・インデックス・フックに依る箇所は残す。
+- [ ] **ステップ 2-6: `internal/coveragecompare` の履歴を流れで作る**
+  - 対象: `internal/coveragecompare/test_helpers.go`・`run_test.go`・`precheck_test.go`
+  - `goRepo`・`extRepo`・`twoDeletionsRepo` などのコミットの列を流れに替える。ツールはきれいな作業ツリーを求めるので、取り込んだ後に作業ツリーとインデックスを HEAD に合わせる。
+- [ ] **ステップ 2-7: `internal/devscripts` の重複した読み取りを除く**
+  - 対象: `internal/devscripts/gitfixture_helpers_test.go`・`review_records_test.go`・`high_review_decision_test.go`
+  - 設計書 3.1.2 のとおり、`refs/remotes/origin/main` と HEAD の値を覚える。
+    -   覚えるのは、名前のついたメソッドが書いた時と、共有の準備のコピーでフィクスチャを始めた時（準備を作ったときに記録した値）である。
+    -   捨てるのは、ほかの経路で ref が変わりうる時である。1.4 の「名前のついたメソッドを通らない ref の書き込み」と「フィクスチャの外の書き込み」の経路のすべてで捨てる。
+  - `originMainOID` と `tryRevCommit` は読むだけなので、覚えた値から読むようにする。
+  - 捨てることを確かめるテストを足す。直の起動の経路と、汎用の `git` の経路の両方を確かめる。共有の準備の値で始めたフィクスチャが、ケースの書き込みの後に古い値を返さないことも確かめる。テストは、書く前に値を覚えていることを確かめてから、書いた後に新しい値を読むことを確かめる。捨てる処理を外すと失敗することを確かめ、コミットのメッセージに書く。
+- [ ] **ステップ 2-8: `decide_launcher_test.go` に温めたキャッシュを入れる**
+  - 対象: `internal/devscripts/decide_launcher_test.go`
+  - 始める時点の `origin/main` で、温めたキャッシュが依る起動スクリプトの振る舞い（キャッシュの場所、`TMPDIR` の渡し方、`EXTRACT_PATHS`）と `decide_launcher_test.go` を洗い直す（1.3 の決定 3）。設計書 3.1.3 の前提が崩れていれば、作業を止めて人に諮る。結果は 7.4 に書く。
+  - 設計書 3.1.3 のとおり。キャッシュを作る実行、コピー先と権限、前提の検査を置く。キャッシュを作る実行は、温めたキャッシュを使うどのケースとも違うタグを使う。前提の検査の増えた数は、ケースの最初の起動スクリプトの呼び出しで数える。
+  - 空のキャッシュのまま残すケースは、設計書 3.1.3 に挙げたサブテストである。
+    -   `TestDecideLauncherEnvAndCacheIsolation` のキャッシュの共有・根の確かめ・24 時間の掃除・相対の `TMPDIR`。
+    -   `TestDecideLauncherExitCodes` のビルドの失敗。
+    -   `TestDecideLauncherBash32` の `bin-bash-3`。
+
+    実装の時点で、ほかにこれらの性質を確かめるケースが見つかれば、それも残し、コミットのメッセージに書く。
+  - 次の壊し方で、それぞれテストが失敗することを確かめ、コミットのメッセージに書く（AC-13）。
+    -   コピーを置かない。
+    -   コピーを違う実行の ID の場所に置く。
+    -   キャッシュを作る実行で、起動スクリプトが作業ツリーか `PATH` に書く。今は `TestDecideLauncherNoWorktreeOrPathWrite`（`:499`、`7aa3a436` では `:518`）が確かめているので、温めたキャッシュの構築に移っても見逃さないことを確かめる。
+  - 前提の検査の値（増えるキャッシュのファイルの数など）が本物の実行で成り立たないときは、作業を止めて人に諮る。
+  - 共有の準備を待つことが「直列に待たせる」に当たらないと判断した理由を、7.4 に書く（AC-16）。
+- [ ] **ステップ 2-9: PR-2 の計測と確かめを記録する**
+  - PR を作る前の `origin/main` を取り込み、ステップ 2-8 の洗い直しをもう一度する（1.3 の決定 3）。
+  - 人に機械を空けてもらってから、ステップ 1-1・1-2 のスクリプトを走らせる。記録は 7 章の各節に書く。
+  - F-002 の計測、PR の割合、見込みの直し（設計書 2.3 の「確かめる時点」）を 7.1 に書く。流れを分けたことで減る量が変わったときは、それも見込みに入れる。諮る条件に当たれば、PR を作る前に止まって諮る。
+  - AC-08 の起動の内訳を 7.1 に書く。
+  - AC-10・AC-14・AC-15 の名前の集まりを 7.2 に書く。
+  - AC-12 の `make coverage-compare` を 7.3 に書く。範囲は、テストだけを変えたコミットが続く範囲である。`_checks/` の Go のファイルを変えたコミットはこの範囲に含めず、範囲の中にあれば、そこで範囲を分ける（1.4 の「`coverage-compare` と `_checks`」）。
+  - `unchanged.sh` の結果と、AC-16・AC-19 の差分を読んだ結果を 7.4 に書く。
+  - AC-13 で崩した前提の検査の一覧と、それを書いたコミットを 7.4 に書く。
+  - CI の記録（AC-09）は、PR を作った後に 7.1 に足す。
+
+**完了条件:** グリーンゲートと `make doc-guard` が通る。ステップ 2-9 の記録が 7 章にある。
+
+### PR-2 作成ポイント: test fixtures built with fast-import and a warm build cache
+
+**対象ステップ**: 2-1 / 2-2 / 2-3 / 2-4 / 2-5 / 2-6 / 2-7 / 2-8 / 2-9
+
+**推奨タイトル**: `test(0141): テストのフィクスチャの子プロセスの起動を減らす`
+
+**レビュー観点**: 流れで作った履歴が、今の作り方の履歴と同じになること（`legacy` の比べ） / 取り込みの後に作業ツリーを合わせること / 温めたキャッシュの前提の検査が、コピーを使わないビルドを見逃さないこと / 覚えた ref と HEAD が、ref を書いた後に古い値を返さないこと
+
+**実装モデル要件**: standard+high-review
+
+**判定理由**: ステップ 2-7 は名前のついたメソッドの外の書き込みの後に古い ref と HEAD を返しうる覚え置きを、ステップ 2-8 は並列のケースが共有する温めたキャッシュを扱う、孤立した危険の高いステップである。多くのテストを変えるが、変えるのはフィクスチャだけで、今の作り方との比べと名前の集まりで機械的に確かめるので、`high` の条件には当たらないとした。上位より軽いモデルでは、値を捨てる経路の漏れや、コピーを使わずに黙って通る経路を見逃しやすい
+
+**自動送信**: hold
+
+- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [ ] PR を作成した
+- [ ] PR がマージされた
+- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+
+### フェーズ 3: `decide` のまとめた読み取り（設計書 3.2.1・3.4.3〜3.4.5・3.5.1、8 章の 3）
+
+ツールのコミット（ステップ 3-3・3-4・3-6）は、作るときにミューテーションテストをし、結果をそのコミットのメッセージに書く（AC-17）。
+
+- [ ] **ステップ 3-1: 呼び出し元と守りのテストを洗い直す（1.3 の決定 3）**
+  - その時点の `origin/main` で、まとめた読み取りを呼ぶサブコマンドとモードの関数を挙げる。0151 と 0152 が足したもの（`worktree-state` など）も含める。設計書 3.2.1 の「閉じる時」の関数の一覧に足すものがあれば、7.7 に書く。
+  - `readCommitObject` の呼び出し元のそれぞれが、コミットと確かめた ID だけを渡すことを確かめ、7.7 に書く（設計書 3.2.1）。タグの ID を渡しうる呼び出し元があれば、作業を止めて人に諮る。
+  - 設計書 3.5.1 の表の守りのそれぞれについて、取り除くと失敗するテストを挙げ、7.7 に書く。
+  - `CLAUDE.md` の判定のツールの例外の文の、その時点の形を確かめる（ステップ 3-7）。
+- [ ] **ステップ 3-2: 守りのテストを先に足す（テストだけのコミット、AC-20）**
+  - 対象: `internal/decide/*_test.go`、`internal/devscripts/review_records_test.go`
+  - 設計書 3.5.1 の「なし（足す）」の守りと、ステップ 3-1 で取り除いても失敗するテストがないと分かった守りに、テストを足す。対象は次の守りである。
+    -   `readCommitObject` の読めないとき。
+    -   `objectType` の木か blob を指す HEAD。
+    -   `resolveShortCommit` と `resolve12` のあいまいな短い名前。
+    -   `resolve12` のほかの種類のオブジェクト。
+    -   `catFileBlob` の blob でないもの。
+    -   取り消された context。
+  - 設計書 3.5.1 の「batch を通る守りのテスト」のとおり、モードの関数か `evalHighReview` を通して確かめるテストにする。
+  - 足したテストのそれぞれについて、その守りを一時的に取り除くと失敗することを確かめ、コミットのメッセージに書く。
+- [ ] **ステップ 3-3: `internal/cmdrunner` に `Start` を足す**
+  - 対象: `internal/cmdrunner/`、`docs/dev/conventions/package_reference.md`
+  - 設計書 3.2.1 の `Stream` と `Start` を足す。今の `Run` と `RunInput` は変えない。
+  - 設計書 3.2.1 の `Stream` の約束のそれぞれを、テストで確かめる。
+    -   標準エラーに大量に書く子プロセスでも止まらないこと。`MaxOutput` を超えた標準エラーはエラーにせず、0 以外の終わりでは先頭を残すこと。
+    -   context で止まること。止まった後の `Write` と `Read` が戻ること。
+    -   `Kill` で止まること。
+    -   パイプを開いたままの子孫プロセスがいても、`WaitDelay` の後に戻ること。
+    -   0 以外の終わりが `*ExitError` になること。
+    -   `Close` が、残りの標準出力を捨てて終わりを待つこと。
+  - 各テストについて、確かめるものを壊すと失敗することを確かめ、コミットのメッセージに書く。
+  - `package_reference.md` の `internal/cmdrunner` の行の主な名前に足す。
+- [ ] **ステップ 3-4: `decide` のオブジェクトの読み取りを batch にまとめる**
+  - 対象: `internal/decide/git.go`・`review_records.go`・`high_review.go`・`adr_candidates.go`・`*_test.go`
+  - 設計書 3.2.1 のとおり、`objectBatch` を置く。
+    -   置くものは、まとめた読み取りの 5 つの関数、batch に送らない問い、持ち主と閉じる時、失敗の順位、壊れた状態、出力として受け付ける形である。
+    -   止め方の値は、1.3 の決定 6 のとおりにする。
+  - テストは設計書 7.1 のとおりである。
+    -   受け付ける形の答えと拒否する答え（設計書 3.2.1 の表の各行）を、偽の答えで確かめる。
+    -   拒否の後の読み取りと、閉じたときの失敗の順位を確かめる。
+    -   まとめた読み取りの答えを、git のコマンドを直に走らせた答えと比べるテストを置く（LF か CR を含むパスと、`-` で始まる名前を含む）。
+    -   閉じる時を確かめるテストを置く。設計書 3.2.1 の「閉じる時」の関数（モードの関数、`evalHighReview`、`evalADRCandidates` と、ステップ 3-1 で足したもの）の、エラーで戻る経路を含むすべての戻り方で閉じることを、偽の `objectBatch` で閉じた回数を数えて確かめる。壊れた batch を閉じると `Kill` を呼ぶことは、偽の `Stream` で確かめる。
+  - 変えた後のコードで、batch に移った守り（設計書 3.5.1 の表の、EOF・終了コード 128・形にない答えで `errGit` を返すことなど）を 1 つずつ取り除き、失敗するテストをコミットのメッセージに書く。
+  - コミットのメッセージに、正しさの義務（同じ答え、答えの対応）を書く。
+- [ ] **ステップ 3-5: 比べのコミットと、それを戻すコミットを置く（設計書 3.4.5）**
+  - ステップ 3-4 のすぐ後に、まとめた読み取りの答えを今のコマンドの答えと比べ、違えば止まる処理を足すコミットを置く。`internal/decide` と `internal/devscripts` のテスト全体を 1 回走らせ、結果を 7.7 に書く。
+  - その前に、答えを 1 つ壊した版で同じテストを走らせ、比べが止まることを確かめて 7.7 に書く。
+  - 次のコミットで比べのコミットを戻し、木の ID がステップ 3-4 のコミットと同じことを 7.7 に書く。
+- [ ] **ステップ 3-6: `resolve12` と `isAncestor` の答えを 1 回の実行の中で覚える**
+  - 対象: `internal/decide/review_records.go`・`*_test.go`
+  - 設計書 3.2.1 の「まとめない読み取り」の後半のとおり、鍵は問いの全体で、失敗は覚えない。この義務を壊すと失敗するテストを置き、義務をコミットのメッセージに書く。
+- [ ] **ステップ 3-7: 例外の文を直す（AC-21）**
+  - 対象: `CLAUDE.md`
+  - 「Declare, don't infer」の判定のツールの例外の範囲に、`cat-file --batch` の答えの形を読むことを足す（設計書 3.2.1 の「例外の文」）。
+- [ ] **ステップ 3-8: PR-3 の計測と確かめを記録する**
+  - PR を作る前の `origin/main` を取り込み、ステップ 3-1 の洗い直しをもう一度する（1.3 の決定 3）。
+  - ツールのコミット（ステップ 3-3・3-4・3-6）のそれぞれで、ステップ 1-3 のスクリプトを使い、カバレッジとコマンドの並びを比べる。書き込みとネットワークの経路の差分も読む。結果は 7.7 に書く（AC-17）。
+    -   パッケージは `internal/decide`・`internal/devscripts` である。
+    -   ステップ 3-3 では `internal/cmdrunner` も足す。`Start` は関数を足すだけなので、今の関数を使うほかのツールは、カバレッジの比べ（変えていない関数が下がらないこと）で確かめる。
+  - ステップ 2-9 と同じ記録をすべてする。AC-12 の範囲は、ステップ 3-2 のコミットを含む、テストだけを変えたコミットが続く範囲のすべてである。
+
+**完了条件:** グリーンゲートと `make doc-guard` が通る。ステップ 3-8 の記録が 7 章にある。
+
+### PR-3 作成ポイント: decide object reads through one cat-file batch process
+
+**対象ステップ**: 3-1 / 3-2 / 3-3 / 3-4 / 3-5 / 3-6 / 3-7 / 3-8
+
+**推奨タイトル**: `perf(0141): decide のオブジェクトの読み取りを cat-file --batch にまとめる`
+
+**レビュー観点**: batch の答えの形の拒否と、壊れた状態の後の読み取り / batch の持ち主と閉じる時（エラーで戻る経路を含む）と、`Start` の止め方の約束 / 先に足した守りのテストが batch を通ることと、覚え置きの鍵と失敗を覚えないこと / 比べのコミットの結果と、戻したコミットの木の ID
+
+**実装モデル要件**: high
+
+**判定理由**: ステップ 3-4 は、信頼の境界にある判定のツールの git の読み取りを、長く生きる子プロセスとの問いと答えの状態機械に替える。これはパネルのレビューの条件（セキュリティの関門）に当たる。上位より軽いモデルでは、答えの対応のずれや閉じ忘れで、安全な側に倒れない経路を作りやすい
+
+**自動送信**: hold
+
+- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [ ] PR を作成した
+- [ ] PR がマージされた
+- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+
+### フェーズ 4: `fixprguard` の push 先（設計書 3.2.3・3.5.3、8 章の 4）
+
+ツールのコミット（ステップ 4-3・4-4）は、作るときにミューテーションテストをし、結果をそのコミットのメッセージに書く（AC-17）。
+
+- [ ] **ステップ 4-1: 洗い直す（1.3 の決定 3）**
+  - その時点の `origin/main` で、次のものを確かめる。結果は 7.8 に書く。
+    -   `internal/gitstate` の一覧の読み方と、それを使うパッケージ（`internal/fixprguard`、`internal/decide` の `worktree-state` など）。
+    -   `CLAUDE.md` の `internal/gitstate` の例外の文の形。
+    -   設計書 3.5.3 の表の守りと、それを確かめるテスト。
+  - `internal/gitstate` を使うパッケージが増えていれば、AC-10 と AC-17 で走らせるパッケージに足す。
+- [ ] **ステップ 4-2: 守りのテストを先に足す（テストだけのコミット、AC-20）**
+  - 対象: `internal/fixprguard/*_test.go`
+  - 設計書 3.5.3 の「なし（足す）」の 5 つの守りに、テストを足す。優先の順序、名前の拒否、空の値を飛ばすこと、空のサブセクション、名前の項目がないときに次へ進むことである。どれも `origin` 以外の remote を置いたリポジトリで確かめる。
+    -   名前の拒否のテストは、止まることと、`ls-remote` も `push` も走らないことを確かめる。
+    -   ほかのテストは、`ls-remote` と `push` が向かう先を確かめる。
+  - 足したテストのそれぞれについて、その守りを一時的に取り除くと失敗することを確かめ、コミットのメッセージに書く。BASE で git が担う守り（1.4）は取り除けないので、そう書き、ステップ 4-4 で確かめる。
+- [ ] **ステップ 4-3: `internal/gitstate` に `ConfigKey` と `LastValue` を足す**
+  - 対象: `internal/gitstate/configlist.go`・`configlist_test.go`、`CLAUDE.md`、`docs/dev/conventions/package_reference.md`
+  - 設計書 3.2.3 のとおり。本物の `git config --get` と結果を比べるテストを、設計書 3.2.3 の 7 つの場合で置く。
+  - 値を読まないと書く注記（`internal/gitstate/configlist.go:33-36`、`7aa3a436`）を直す。
+  - 「Declare, don't infer」の `internal/gitstate` の例外の範囲に、`LastValue` が設定の名前の 3 つの部分と値を読むことを足す（AC-21）。ステップ 4-1 で確かめた文の形に足す。
+  - `package_reference.md` の `internal/gitstate` の行の主な名前に足す。
+- [ ] **ステップ 4-4: `fixprguard` の push 先を比べた一覧から求める**
+  - 対象: `internal/fixprguard/gitstate.go`・`configlist.go`
+  - 設計書 3.2.3 の「変更」のとおり。公開の `CheckState` の形は変えない。`gitConfig` を消し、値を読まないと書く注記（`internal/fixprguard/configlist.go:22-25`）を直す。
+  - 変えた後のコードで、ステップ 4-2 の守り（BASE で git が担っていたものを含む）を 1 つずつ取り除き、失敗するテストをコミットのメッセージに書く。
+  - コミットのメッセージに、正しさの義務（`git config --get` と同じに読む規則）を書く。
+- [ ] **ステップ 4-5: PR-4 の計測と確かめを記録する**
+  - PR を作る前の `origin/main` を取り込み、ステップ 4-1 の洗い直しをもう一度する。
+  - ツールのコミット（ステップ 4-3・4-4）のそれぞれで、ステップ 3-8 と同じく、カバレッジとコマンドの並びを比べ、差分を読む。結果は 7.8 に書く。
+    -   パッケージは `internal/fixprguard`・`cmd/fixprguard` である。
+    -   `internal/gitstate` を変えるステップ 4-3 では、`internal/gitstate` と、それを使う `internal/decide`・`internal/devscripts` も足す。
+  - ステップ 2-9 と同じ記録をすべてする。AC-12 の範囲は、ステップ 4-2 のコミットを含む、テストだけを変えたコミットが続く範囲のすべてである。
+  - このタスクの割合（PR-2〜PR-4 の割合の積）を 7.1 に書く。75% に届かないときは、PR を作る前に止まって諮る（AC-06）。
+  - BASE と AFTER の全体の CPU 時間を 1 回ずつ測り、7.1 に書く（設計書 8 章、H-05）。
+  - AFTER で `make test` と `make lint` が通ることを確かめ、7.4 に書く（AC-22）。
+  - 予備の手段の PR を足すことになったときは（「Adding PR boundaries to an approved plan」）、このステップが記録するこのタスクの割合と全体の CPU 時間、および AC-22 の確かめを、新しい最後の PR に移す。
+
+**完了条件:** グリーンゲートと `make doc-guard` が通る。ステップ 4-5 の記録が 7 章にある。
+
+### PR-4 作成ポイント: fixprguard push target from the compared config list
+
+**対象ステップ**: 4-1 / 4-2 / 4-3 / 4-4 / 4-5
+
+**推奨タイトル**: `perf(0141): fixprguard の push 先を読み済みの設定の一覧から求める`
+
+**レビュー観点**: `LastValue` と優先の順序が `git config --get` と同じに読むこと / 足した守りのテストが `origin` 以外の remote で push の向かう先と止まることを確かめること / `decide` も使う `internal/gitstate` の変更の範囲と例外の文 / このタスクの割合と、目標に届いたかどうか
+
+**実装モデル要件**: high
+
+**判定理由**: ステップ 4-3・4-4 は、信頼の境界にある `fixprguard` の `ls-remote` と `push` の向かう先を決める読み方を替え、`decide` も取り込む `internal/gitstate` を変える。PR-3 と同じく、パネルのレビューの条件（セキュリティの関門）に当たる。上位より軽いモデルでは、最後の値、値なしの項目、空のサブセクションの読み方を `git config --get` とずらし、push を違う remote に向けやすい
+
+**自動送信**: hold
+
+- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [ ] PR を作成した
+- [ ] PR がマージされた
+- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+
+## 3. 実装の順序とマイルストーン (Implementation Order and Milestones)
+
+### 3.1 マイルストーン
+
+1.  **PR-1:** 計測と確かめの一時スクリプトと、選定のコミットでの走らせ直し。テストのコードもツールのコードも変えない（1.3 の決定 5）。
+2.  **PR-2:** テストの側の変更。減る量が最も大きく、ツールを変えない（設計書 8 章）。フィクスチャの移行の後に、危険の高い覚え置きと温めたキャッシュを置く。
+3.  **PR-3:** `decide` のまとめた読み取り。守りのテスト、`Start`、batch のコミット、比べのコミットと戻すコミット、覚え置きのコミット、例外の文の順に入れる。
+4.  **PR-4:** `fixprguard` の push 先。洗い直し、守りのテスト、`LastValue`、ツールのコミットの順に入れる。このタスクの割合と AC-22 を確かめる。
+
+PR ごとに見込みを直し、設計書 2.3 の「諮る条件」に当たれば次の PR に進む前に諮る（1.3 の決定 2）。
+
+### 3.2 PR 構成
+
+| PR | 対象ステップ | 主な変更内容 | 実装モデル要件 | 自動送信 |
+|---|---|---|---|---|
+| PR-1 | 1-1 / 1-2 / 1-3 / 1-4 | 計測と確かめの一時スクリプトと、選定のコミットでの走らせ直し | standard+high-review | hold |
+| PR-2 | 2-1 / 2-2 / 2-3 / 2-4 / 2-5 / 2-6 / 2-7 / 2-8 / 2-9 | `internal/fastimporttest`、フィクスチャ、覚え置き、温めたキャッシュ | standard+high-review | hold |
+| PR-3 | 3-1 / 3-2 / 3-3 / 3-4 / 3-5 / 3-6 / 3-7 / 3-8 | `decide` のまとめた読み取りと `cmdrunner.Start` | high | hold |
+| PR-4 | 4-1 / 4-2 / 4-3 / 4-4 / 4-5 | `fixprguard` の push 先と `gitstate.LastValue` | high | hold |
+
+-   **境目の理由:** 計測と確かめの道具を先に分ける（1.3 の決定 5）。その後は設計書 8 章のとおり、ツールを変えないテストの側、信頼の境界にある `decide`、`fixprguard` に分ける。`mergepr` を変えないので、PR-4 は `fixprguard` だけになる（1.3 の決定 1）。
+-   **自動送信:** どの PR も、人が機械を空けてから送る（1.3 の決定 4）。
+
+## 4. テスト戦略 (Test Strategy)
+
+-   **単体テスト:** 設計書 7.1 のとおり、次のテストを足す（ステップ 2-1・3-3・3-4・3-6・4-3）。
+    -   `internal/fastimporttest` の同じであることのテストと拒否のテスト。
+    -   `cmdrunner.Start` の約束のテスト。
+    -   `decide` のまとめた読み取りの形・拒否・閉じる時・義務のテスト。
+    -   `LastValue` を本物の git と比べるテスト。
+-   **今の作り方との比べ:** フィクスチャを移した補助ごとに、`legacy` の補助と比べるテストを置く（フェーズ 2 の決まり）。
+-   **守りのテスト:** 設計書 3.5 の「なし（足す）」の守りに、ツールを変える前にテストを足す（ステップ 3-2・4-2）。変えた後にも、移った守りを取り除いて失敗することを確かめる（ステップ 3-4・4-4）。
+-   **結合テスト:** 既存の `internal/devscripts`・`internal/fixprguard`・`cmd/fixprguard` のテストが、変えたツールを通しで確かめる。期待する出力は変えない。
+-   **検証の強度:** 次のもので確かめる。
+    -   名前の集まり（AC-10）。
+    -   `make coverage-compare`（AC-12）。
+    -   前提の検査を崩す確かめ（AC-13）。
+    -   ツールのコミットのカバレッジ・振る舞いの差分・ミューテーション（AC-17）。
+    -   `unchanged.sh`（AC-16・AC-18・AC-19）。
+-   **後方互換:** ツールの契約とプロトコル番号は変えない（設計書 1.2 の決定 6）。
+
+## 5. リスク管理 (Risk Management)
+
+| リスク | 対策 |
+|---|---|
+| 目標に届かない（見込みは約 76.4%、1.3 の決定 2・11） | PR ごとに実測で見込みを直し、諮る条件に当たれば次の PR の前に諮る。予備の手段は `testsplit` の `go list` をまとめることである（設計書 9 章） |
+| 前のコミットの ID を使う列で流れを分けると、減る量が見込みより小さくなる | ステップ 2-9 で実測し、見込みに入れる。git の起動を残す判断はコミットのメッセージに書く |
+| 流れで作った履歴が今の履歴と違い、ケースが別のものを確かめる | 補助ごとの `legacy` の比べ（フェーズ 2 の決まり）、`internal/fastimporttest` の同じであることのテスト、名前の集まり（AC-10）、前提の検査（AC-13） |
+| 取り込みの後の古い作業ツリーから、取り込みを打ち消すコミットを作る | 取り込みの後に作業ツリーとインデックスを合わせる決まり（フェーズ 2）と、`legacy` の比べのインデックスと作業ツリー |
+| 覚えた ref や HEAD が古いまま読まれる | 名前のついたメソッドだけが覚え、ほかの経路で捨てる。それを確かめるテスト（ステップ 2-7） |
+| 温めたキャッシュのコピーが使われず、空のキャッシュで黙って通る | 前提の検査と、その壊し確認（ステップ 2-8、設計書 3.1.3） |
+| `decide` の batch で問いと答えがずれ、誤った判定をする | 答えと問いの対応の確かめ、壊れた状態、閉じる時のテスト、比べのコミット（ステップ 3-4・3-5） |
+| 0151・0152 の変更と衝突する | 始める時点と PR を作る前の洗い直し（ステップ 3-1・3-8・4-1・4-5）。`main` の取り込みで解く |
+| 計測が、ほかの重い処理で揺れる | 人が機械を空ける。`measure.sh` のロードアベレージの確かめ（1.3 の決定 4） |
+| `coverage-compare` やツールのカバレッジが実行のタイミングによって落ちる | AC-12 の走らせ直しの定め。ツールのカバレッジは止まって人に尋ねる（設計書 3.4.3） |
+
+## 6. 実装チェックリスト (Implementation Checklist)
+
+- [ ] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4）
+- [ ] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4 / 2-5 / 2-6 / 2-7 / 2-8 / 2-9）
+- [ ] PR-3 マージ済み（対象ステップ: 3-1 / 3-2 / 3-3 / 3-4 / 3-5 / 3-6 / 3-7 / 3-8）
+- [ ] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3 / 4-4 / 4-5）
+
+## 7. 受け入れ基準の検証 (Acceptance Criteria Verification)
+
+この章の「PR ごと」は、実装の PR（PR-2〜PR-4）ごとを指す。PR-1 は実装の PR に数えない（1.3 の決定 5）。
+
+| AC | 種類 | 検証 |
+|---|---|---|
+| AC-01 | `manual` | 設計書 2.1 の記録を読む。条件は `/mkarch` が設計書を書く前に確かめた。本計画も、`bfa5a595` と `a32f43c0` のそれぞれで、0137 と 0140 の計画のすべての `PR がマージされた` に印があることを確かめた（`git show <commit>:<計画>` の行を数えた。0137 は 4/4、0140 は 7/7） |
+| AC-02 | `test` | ステップ 1-4 の `measure.sh select` の出力（7.1）。スクリプトの記録は 7.5 |
+| AC-03 | `test` | ステップ 1-4 の `measure.sh` の出力（機械と環境、コミット、3 回の値と中央値、コマンド）。スクリプトの記録は 7.5 |
+| AC-03 | `manual` | PR のレビューで、設計書 2.1 が AC-03 の項目をすべて持つことを読む |
+| AC-04 | `manual` | 設計書 1.2 の決定 4 の記録を読む（本計画で見込みを直した経緯を含む） |
+| AC-05 | `test` | ステップ 1-4 の `measure.sh spawns` の出力（7.1）。スクリプトの記録は 7.5 |
+| AC-05 | `manual` | 設計書 2.2・2.4 の比べを読む |
+| AC-06 | `test` | PR ごとの `measure.sh` の F-002 の計測と、このタスクの割合（7.1）。スクリプトの記録は 7.5 |
+| AC-07 | `test` | 同上の出力の全体（7.1） |
+| AC-07 | `manual` | PR のレビューで、7.1 が AC-07 の項目（除いた関数とその PR を含む）をすべて持つことを読む |
+| AC-08 | `test` | PR ごとの `measure.sh spawns` の BASE と AFTER の出力（7.1） |
+| AC-09 | `manual` | PR ごとに、CI のジョブ（対象のテストを走らせるジョブ。今は `Test (dev)`）の実時間を 7.1 に書く。参考の記録で、合否には使わない |
+| AC-10 | `test` | PR ごとの `_checks/names.sh` の比べ（7.2）。スクリプトの記録は 7.6 |
+| AC-11 | `test` | 削除は予定しない。実装の際に削ったときだけ、削除のコミットごとの `make coverage-compare BASE=<親>` とミューテーション（7.3・コミットのメッセージ） |
+| AC-12 | `test` | PR ごとの、テストだけを変えたコミットが続く範囲の `make coverage-compare BASE=<最初のコミットの親>`（7.3）。範囲は、`_checks/` の Go のファイルを変えたコミットで分ける |
+| AC-13 | `test` | 準備を変えたステップごとの、前提の検査を崩す確かめ（各コミットのメッセージ、一覧は 7.4）。温めたキャッシュの前提の検査の壊し確認（ステップ 2-8） |
+| AC-14 | `test` | `_checks/names.sh` の比べで、`TestDecideLauncherBash32` の `path-bash` と `bin-bash-3` の名前の集まりが BASE と同じであること（7.2） |
+| AC-14 | `manual` | PR のレビューで、`bin-bash-3` のサブテストが空のキャッシュのまま、その bash で走ることを読む（ステップ 2-8） |
+| AC-15 | `test` | `_checks/names.sh` の比べで、1.4 の設定のシナリオの名前の集まりが BASE と同じであること（7.2） |
+| AC-15 | `manual` | PR のレビューで、1.4 の設定のシナリオが、設定を入れたリポジトリでツールを走らせる作りを残すことを読む（7.4） |
+| AC-16 | `diff` | PR ごとの `_checks/unchanged.sh` の Makefile と `.github/workflows/` の確かめ。出力と 2 つのコミットの ID は 7.4。スクリプトの記録は 7.11 |
+| AC-16 | `manual` | PR ごとの差分を読み、既定から外す条件、`t.Parallel()` の呼び出し、待ちを足していないことを 7.4 に書く。共有の準備を待つことの判断（ステップ 2-8）も 7.4 に書く |
+| AC-17 | `test` | ツールのコミットごとの `_checks/toolcover.go` と `_checks/cmdtrace.sh` の比べ（7.7・7.8）。スクリプトの記録は 7.9・7.10 |
+| AC-17 | `test` | 義務のテスト: ステップ 3-4 の同じ答えのテストと閉じる時のテスト、ステップ 3-6 の覚えた答えのテスト、ステップ 4-3 の `git config --get` と比べるテスト。ミューテーションは各コミットのメッセージ |
+| AC-17 | `test` | `decide` の比べのコミット（ステップ 3-5、7.7） |
+| AC-17 | `manual` | 書き込みとネットワークの経路の差分を読んだ結果（7.7・7.8） |
+| AC-18 | `diff` | 契約を変えないので当たらない（設計書 1.2 の決定 6）。PR ごとの `_checks/unchanged.sh` で、`const Protocol` の行が変わっていないことを確かめる（7.4） |
+| AC-19 | `diff` | PR ごとの `_checks/unchanged.sh` が、`decide` の契約を確かめるテストのファイルの差分の塊を出すこと（出力と 2 つのコミットの ID は 7.4） |
+| AC-19 | `manual` | PR のレビューで、`unchanged.sh` が出した塊を読み、期待する出力と終了コードの差分が空で、変更がテストの準備と名前の対応を記録した移動に限られることを確かめる。読んだ結果は 7.4 に書く |
+| AC-20 | `test` | ステップ 3-2・4-2 で足した守りのテストと、7.7・7.8 に挙げた既存の守りのテスト。ツールを変える前と後の両方で、取り除くと失敗すること（各コミットのメッセージ） |
+| AC-21 | `test` | `decide`: 受け付ける形にない batch の答えを与えるテスト（ステップ 3-4）。`fixprguard`: 一覧の形の検査は既存の `TestParseConfigListRejects`（`internal/gitstate`）と `TestConfigListUnreadable`（`internal/fixprguard`）が確かめる。push 先がその一覧だけから求まることは、ステップ 4-4 の差分を読んで 7.8 に書く |
+| AC-21 | `manual` | PR のレビューで、`CLAUDE.md` の例外の文の差分（ステップ 3-7・4-3）を読む |
+| AC-22 | `test` | PR-4 の AFTER の `make test` と `make lint`（7.4） |
+
+### 7.1. 計測の記録（AC-02・AC-03・AC-05〜AC-09）
+
+（`/runplan` が書く。ステップ 1-4 の選定のコミットでの走らせ直しの出力と、2 つのコミットの ID。PR ごとに、次のものを書く。計測の前の人の答え、BASE と AFTER の完全な ID、除いた関数とその PR、`measure.sh` の出力の全体、PR の割合、見込みの直しと諮るかどうか、起動の内訳、CI の記録。PR-4 の後に、このタスクの割合と、全体の CPU 時間を書く）
+
+### 7.2. 名前の集まりの記録（AC-10・AC-14・AC-15）
+
+（`/runplan` が書く。PR ごとに、走らせたパッケージの一覧とそれを求めたコマンド、名前の対応、足した名前とその理由、`names.sh` の出力と 2 つのコミットの ID）
+
+### 7.3. カバレッジの比べの記録（AC-11・AC-12）
+
+（`/runplan` が書く。PR ごとに、テストだけを変えたコミットが続く範囲と、`make coverage-compare` の出力の最後の行まで）
+
+### 7.4. 差分を読んだ記録と全体の確かめ（AC-13〜AC-16・AC-18・AC-19・AC-22）
+
+（`/runplan` が書く。前提の検査を崩した一覧と、それを書いたコミット。PR ごとの `unchanged.sh` の出力と 2 つのコミットの ID。AC-14〜AC-16 と AC-19 の差分を読んだ結果。PR-4 の `make test` と `make lint` の結果）
+
+### 7.5. 一時スクリプトの記録（`_checks/measure.sh`・`listtests.go`・`forkorigin.go`）
+
+-   **スクリプト:** `docs/tasks/0141_test_spawn_reduction/_checks/measure.sh` と、その補助の `listtests.go`・`forkorigin.go`。選定の計測、F-002 の計測、起動の内訳を出す（設計書 3.4.1）。AC-02・AC-03・AC-05〜AC-08 を確かめる。
+-   **判定:**
+    -   作業ツリーがきれいであること（前と後）
+    -   作業ツリーの外にコピーしたスクリプトと補助から走ること
+    -   ロードアベレージが、待てる時間のうちに閾値以下になること
+    -   時間とラッパーの記録の値を読め、数であること
+    -   選んだ関数がすべて `pass` で終わること
+    -   バイナリと関数の一覧のコミットが、取り出したコミットと同じであること
+    -   トレースに事象があること
+    -   どの終わり方でも元のブランチに戻っていること
+-   **壊し確認:** 各判定が少なくとも 1 つの壊し方で失敗することを確かめる（ステップ 1-1）。
+-   **予定の実行:**
+    -   ステップ 1-4（選定のコミット）と、PR ごとに、PR を作る前（ステップ 2-9・3-8・4-5）に、人が機械を空けた後に `/runplan` が実行する。
+    -   記録の後に、タスクのディレクトリの外のファイルが変わったとき（レビューの直し、`origin/main` の取り込み）は、変えた人が人に尋ねてから実行し直す。スクリプトが変わったときは、壊し確認もやり直す（`requirements_process.md` の「Temporary script record」の「Rewriting」）。
+-   **テスト:** コミットしない。
+-   **壊し確認の記録:** （`/runplan` が書く）
+-   **実行の記録:** （7.1 に置く）
+
+### 7.6. 一時スクリプトの記録（`_checks/names.sh`）
+
+-   **スクリプト:** `docs/tasks/0141_test_spawn_reduction/_checks/names.sh`。BASE と AFTER の名前の集まりを比べる（設計書 3.4.2）。AC-10・AC-14・AC-15 を確かめる。
+-   **判定:**
+    -   作業ツリーが前と後で同じであること
+    -   `go test` の終了コードが 0 で、`fail` の事象がないこと
+    -   `go test -json` の行を読めること
+    -   `pass` の名前の集まりが、最上位のテスト関数ごとに同じであること（対応と削ったケースを当てた後）
+    -   `skip` の名前の集まりが同じであること
+    -   増えた名前が、足した名前の一覧に入っていること
+    -   入力のファイル（名前の対応、削ったケース、足した名前）を読めること
+-   **壊し確認:** 各判定が少なくとも 1 つの壊し方で失敗することを確かめる（ステップ 1-2）。
+-   **予定の実行:** PR ごとに、PR を作る前（ステップ 2-9・3-8・4-5）に、`/runplan` が実行する。走らせ直しは 7.5 と同じである。
+-   **テスト:** コミットしない。
+-   **壊し確認の記録:** （`/runplan` が書く）
+-   **実行の記録:** （7.2 に置く）
+
+### 7.7. `decide` のツールのコミットの記録（PR-3、AC-17・AC-20）
+
+（`/runplan` が書く。ステップ 3-1 の洗い直しの結果（閉じる時の関数、`readCommitObject` の呼び出し元、守りのテスト）。ツールのコミットごとのカバレッジとコマンドの並びの比べの出力、差分を読んだ結果。比べのコミットの結果と壊した版の結果、戻したコミットの木の ID）
+
+### 7.8. `fixprguard` のツールのコミットの記録（PR-4、AC-17・AC-20・AC-21）
+
+（`/runplan` が書く。ステップ 4-1 の洗い直しの結果。守りのテストの一覧、ツールのコミットごとのカバレッジとコマンドの並びの比べの出力、差分を読んだ結果）
+
+### 7.9. 一時スクリプトの記録（`_checks/toolcover.go`）
+
+-   **スクリプト:** `docs/tasks/0141_test_spawn_reduction/_checks/toolcover.go`。ツールのコミットの親とそのコミットで、モジュールのテスト全体のカバレッジを関数ごとに比べる（設計書 3.4.3）。AC-17 のカバレッジを確かめる。
+-   **判定:**
+    -   作業ツリーが前と後で同じであること
+    -   どちらの `go test` も終了コードが 0 であること
+    -   プロファイルと関数の範囲を読めること
+    -   変えた関数の実行されない文の数が増えないこと
+    -   新しい関数の文が 1 つ以上実行されること
+    -   変えていない製品の関数の文のカバレッジが下がらないこと
+    -   変えていないのに AFTER で見つからない関数がないこと
+-   **壊し確認:** 各判定が少なくとも 1 つの壊し方で失敗することを確かめる（ステップ 1-3）。
+-   **予定の実行:** ツールのコミットごとに、PR を作る前（ステップ 3-8・4-5）に `/runplan` が実行する。走らせ直しは 7.5 と同じである。
+-   **テスト:** コミットしない。
+-   **壊し確認の記録:** （`/runplan` が書く）
+-   **実行の記録:** （7.7・7.8 に置く）
+
+### 7.10. 一時スクリプトの記録（`_checks/cmdtrace.sh`・`cmdtrace.go`）
+
+-   **スクリプト:** `docs/tasks/0141_test_spawn_reduction/_checks/cmdtrace.sh` と `cmdtrace.go`。ツールのコミットの親とそのコミットで、書き込みとネットワークのコマンドの並びと、残した木とインデックスを比べる（設計書 3.4.4）。AC-17 の振る舞いの差分を確かめる。
+-   **判定:**
+    -   作業ツリーが前と後で同じであること
+    -   どちらのテストの実行も通ること
+    -   記録を読めること
+    -   どちらの実行にも、比べるコマンドが 1 つ以上あること
+    -   まとまりごとの、比べるコマンドの並びが同じであること
+    -   残した ref・木・インデックスが同じであること
+    -   親の 2 回の実行で順序が決まらないまとまりが、重複を数えた集まりとして同じであること
+-   **壊し確認:** 各判定が少なくとも 1 つの壊し方で失敗することを確かめる（ステップ 1-3）。
+-   **予定の実行:** ツールのコミットごとに、PR を作る前（ステップ 3-8・4-5）に `/runplan` が実行する。走らせ直しは 7.5 と同じである。
+-   **テスト:** コミットしない。
+-   **壊し確認の記録:** （`/runplan` が書く）
+-   **実行の記録:** （7.7・7.8 に置く）
+
+### 7.11. 一時スクリプトの記録（`_checks/unchanged.sh`）
+
+-   **スクリプト:** `docs/tasks/0141_test_spawn_reduction/_checks/unchanged.sh`。PR の merge-base と head を比べる（ステップ 1-2）。AC-16 の Makefile と CI、AC-18、AC-19 を確かめる。
+-   **判定:**
+    -   2 つのコミットを読めること
+    -   Makefile と `.github/workflows/` に差分がないこと
+    -   どのツールの `const Protocol` の行も変わっていないこと
+    -   `decide` の契約を確かめるテストのファイルの集まりを求められ、空でないこと（差分の塊は出力として出す）
+-   **壊し確認:** 各判定が少なくとも 1 つの壊し方で失敗することを確かめる（ステップ 1-2）。
+-   **予定の実行:** PR ごとに、PR を作る前（ステップ 2-9・3-8・4-5）に、`/runplan` が実行する。記録の後に、比べたパスの内容が変わったときは、変えた人が実行し直す。記録だけを足すコミットでは、実行し直す必要はない（`requirements_process.md` の「`diff` verification」）。スクリプトが変わったときは、壊し確認もやり直す。
+-   **テスト:** コミットしない。
+-   **壊し確認の記録:** （`/runplan` が書く）
+-   **実行の記録:** （7.4 に置く）
+
+## 8. 成功基準 (Success Criteria)
+
+-   **機能:** このタスクの割合が 75% 以下である（AC-06）。届かないときは、人に諮った結果がある。
+-   **品質:** 名前の集まり、カバレッジ、前提の検査、ツールの守りが保たれている（AC-10〜AC-17・AC-20）。PR-4 の AFTER で `make test` と `make lint` が通る（AC-22）。
+-   **セキュリティ:** `decide` と `fixprguard` の守りと隔離が変わらない（設計書 5 章、AC-20）。ネットワークのコマンドの種類・呼び方・回数・順序が変わらない（AC-17）。
+-   **文書:** `package_reference.md` の行と、`CLAUDE.md` の例外の文が、コードと合っている。
+
+## 9. 次のステップ (Next Steps)
+
+-   本計画と設計書の承認の後、PR-1 を始める。人が機械を空けてから `/runplan 0141` を送る。
+-   最後の PR のマージの後、`docs/tasks/0141_test_spawn_reduction/_checks/` を残すかどうかを人が決める。
+-   起動を減らす `decide` の契約の案は、#1228 で扱う（AC-19）。
+
+## 変更履歴
+
+- 2026-12-05 承認（isseis、#1340）

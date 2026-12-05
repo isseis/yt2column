@@ -643,8 +643,8 @@ posts a PR review request on its own.
        `criteria` is empty, `decision` is `skip` and `criteria` is not empty,
        or the escalation check could not run (the causes the file maps to
        `ask`): recommend `PR レビュー`. When the escalation file stops the
-       calling command instead (a worktree state difference or an
-       unauthorized helper worker), this is no recommendation: stop `/runpr`
+       calling command instead (a worktree state difference, a failed
+       call of the state check, or an unauthorized helper worker), this is no recommendation: stop `/runpr`
        before step 4, ask no merge question, and report the parts that
        differ.
     2. `decision` is `request` and `criteria` holds 4: recommend `PR レビュー`.

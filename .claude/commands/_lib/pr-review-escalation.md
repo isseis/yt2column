@@ -63,7 +63,10 @@ criteria only, `runpr.md` decides from the local CLI review's records
    values decide which posts the mention check excludes;
    the `review-records` subcommand of the decision tool (`internal/decide`,
    `cmd/decide`, and `internal/planmarker`, which reads the plan's PR markers
-   and progress checkboxes for it), its launcher `_lib/decide-launcher.sh`,
+   and progress checkboxes for it), its `worktree-state` subcommand, which
+   takes the state the review procedures compare before and after a worker,
+   with `internal/gitstate`, which it shares with `fixprguard`, its launcher
+   `_lib/decide-launcher.sh`,
    and `_lib/decide-tool.md`, and the way the command documents run it from
    `origin/main`; the steps of `_lib/local-cli-review.md` that decide an
    attempt's result and the ranges it covers (steps 2 and 6); the sections that
@@ -94,8 +97,9 @@ change to a cache write or to a review gate touches the fourth.
    and the role `high` (the session's own model is never used: a lighter
    session model could return `skip` and weaken the gate), following every
    rule of the adapter's `pinned-worker` section, the worktree state check of
-   `_lib/cross-check-review.md`, "The state check", before the launch and at
-   every exit included. Its prompt is self-contained: the criteria above
+   `_lib/cross-check-review.md`, "The state check" (the `worktree-state`
+   subcommand of the decision tool), before the launch and at every exit
+   included. Its prompt is self-contained: the criteria above
    copied verbatim, the commands to read the range
    (`git log --oneline <range-start>..HEAD`, `git diff <range-start>..HEAD`
    with the actual SHAs; when the adapter exports them to the scratchpad
@@ -121,8 +125,8 @@ change to a cache write or to a review gate touches the fourth.
    fails, the launch fails twice, the 30-minute timer ends first, or the reply
    is not exactly one JSON object with the three members above and no other
    (`decision` one of the three values, `criteria` an array of the numbers 1
-   to 5, `reason` a string). When the state check finds a difference, or an
-   unauthorized helper worker is found (the adapter's `pinned-worker`
+   to 5, `reason` a string). When the state check finds a difference or a
+   call of it fails, or an unauthorized helper worker is found (the adapter's `pinned-worker`
    section), stop the calling command instead, using no result, and report
    the parts that differ.
 3. Return the decision and its reason to the calling command, which reports the

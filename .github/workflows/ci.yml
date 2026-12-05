@@ -366,24 +366,13 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v5
 
-      - name: Setup Go
-        uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-          cache: true
-
-      - name: Run documentation sync guards
-        run: make doc-guard-ci
-
-  # Runs on every pull request, independent of the change classification, so a
-  # private key committed anywhere in the repository fails CI.
-  secret-scan:
-    name: Secret scan
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v5
-
+      # The secret scan runs on every pull request, independent of the change
+      # classification, so a private key committed anywhere in the repository
+      # fails CI. It is a step of this always-run job rather than a job of its
+      # own: GitHub several times left the check run of a separate job of a few
+      # seconds in progress after the job had finished, which kept /runpr
+      # waiting until its CI cap. It runs first, so no failing step before it
+      # can skip it.
       - name: Reject tracked private keys
         run: |
           status=0
@@ -393,3 +382,12 @@ jobs:
             1) echo "PASS: no PEM private key in tracked files" ;;
             *) echo "ERROR: git grep failed with status $status"; exit 1 ;;
           esac
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Run documentation sync guards
+        run: make doc-guard-ci

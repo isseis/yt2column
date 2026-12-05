@@ -284,27 +284,27 @@
 
 PR-3 が `main` に入った後に、シェル版のテストを消し、手順の文書を状態チェックのサブコマンドの呼び出しに書き換える（設計書 3.5・3.7、8 章 2）。シェル版のテストはブロックを文書から抜き出して走らせるので、ブロックを消す前に消す。
 
-- [ ] **ステップ 4-1: Antigravity で確かめた結果を記録する**
+- [x] **ステップ 4-1: Antigravity で確かめた結果を記録する**
   - このステップの前に、人が Antigravity のセッションで、`run_command` にコマンドの時間の上限（10 分）をかける方法と、上限を過ぎたコマンドを止める方法を確かめる（1.4 の決定 4）。
   - `/runplan` は、始めにその結果を人に尋ね、確かめた日・Antigravity の版・方法を 7.3 の欄に記録して commit する。結果がないとき、または方法がないと分かったときは、`harness-antigravity.md` を書かずに止まり、人と決め直す（決定の変更として扱う）。
-- [ ] **ステップ 4-2: シェル版のテストを消す**
+- [x] **ステップ 4-2: シェル版のテストを消す**
   - 対象: `internal/devscripts/cross_check_state_docs_test.go`、`internal/devscripts/gitfixture_helpers_test.go`
   - `cross_check_state_docs_test.go` と、それだけが使う `gitFixture.runScript`（`gitfixture_helpers_test.go:166`）と、`runScript` だけが使う補助と欄（`scriptRunOptions` の `stdin`・`extraEnv` など）を、削除だけの 1 つの commit で消す。`scriptBashes` はほかのテストが使うので残す。
   - `make coverage-compare BASE=<親の commit>` を走らせ、結果を commit メッセージと PR の説明に書く（設計書 7.6）。PR-3 の説明の 7.3 の対応表を、PR-4 の説明にも写す（AC-31）。
-- [ ] **ステップ 4-3: `_lib/decide-tool.md` に状態チェックの呼び出しを書き、`TestDecideToolCallForm` を合わせる**
+- [x] **ステップ 4-3: `_lib/decide-tool.md` に状態チェックの呼び出しを書き、`TestDecideToolCallForm` を合わせる**
   - 対象: `.claude/commands/_lib/decide-tool.md`、`internal/devguard/review_records_test.go`
   - 文書とテストを同じ commit で変える（`decide-tool.md` に呼び出しを書くと、テストを直すまで失敗するため）。4-4・4-5 で `decide` を指すコードスパンを新たに書いたときは、そのステップの commit で `decideToolNames` に足す。
   - 冒頭のサブコマンドの説明と「The contract」の一覧に `worktree-state` を足し、「The state check call」の節を足す（設計書 3.5.1・3.5.2。固定したコミット、取り出し直し、実行の識別子、10 分の上限、Antigravity のモード、文脈から消えたとき、結果の読み方）。
   - 設計書 3.7 のとおり、`decideRuns`・`decideToolNames`・`namesDecideTool` に `worktree-state` の呼び出しと名前を足す。出口と commit の直前の取り出しは、固定したコミットの印（`<pinned-commit>` など）で書き、その形は `_lib/decide-tool.md` の「The state check call」の節にだけ許す。
   - 印の形を節の外に書くと失敗すること、起動の前の呼び出しが `refs/remotes/origin/main` を解決しない形だと失敗することを確かめる。
-- [ ] **ステップ 4-4: `cross-check-review.md` のブロックを置き換える**
+- [x] **ステップ 4-4: `cross-check-review.md` のブロックを置き換える**
   - 対象: `.claude/commands/_lib/cross-check-review.md`
   - 「The state check」の bash のブロックと、ブロックを書き出して走らせる指示を消し、`decide-tool.md` の呼び出しと結果の読み方を指す形にする。パートの説明は、ツールの契約を指す形に短くする。比べるパートの組（出口で 11、commit の直前で 7。AC-35）と、失敗したときの止まり方（AC-33）は残す。
-- [ ] **ステップ 4-5: ほかの手順の文書を直す**
-  - 対象: `.claude/commands/_lib/high-review.md`、`.claude/commands/_lib/pr-review-escalation.md`、`.claude/commands/_lib/harness-claude.md`、`.claude/commands/_lib/harness-antigravity.md`、`docs/dev/guides/review_system.md`、`docs/dev/conventions/package_reference.md`
+- [x] **ステップ 4-5: ほかの手順の文書を直す**
+  - 対象: `.claude/commands/_lib/high-review.md`、`.claude/commands/_lib/pr-review-escalation.md`、`.claude/commands/runpr.md`、`.claude/commands/_lib/harness-claude.md`、`.claude/commands/_lib/harness-antigravity.md`、`docs/dev/guides/review_system.md`、`docs/dev/conventions/package_reference.md`、`docs/dev/conventions/dev_tools.md`
   - 設計書 3.5.3 の表のとおり直す。`pr-review-escalation.md` の基準 4 の関門の一覧に、`decide` の `worktree-state` と `internal/gitstate` を足す（設計書の決定 12）。`harness-antigravity.md` には、4-1 で記録した方法を書く。`package_reference.md` の `internal/devscripts` の行から、消したテストを外す。
   - 次の文書を読み、ブロックを前提にする語句（「block」「script text」「`bash <script>`」など）があれば直す: `.claude/commands/runplan.md`・`crosscheck.md`・`weakreview.md`・`_lib/local-cli-review.md`。
-- [ ] **ステップ 4-6: 一時的なスクリプトを走らせ、差分を記録する**
+- [x] **ステップ 4-6: 一時的なスクリプトを走らせ、差分を記録する**
   - 7.5 の一時的なスクリプトを書き、各検査が少なくとも 1 つの壊し方で失敗することを確かめて、壊し方の記録を書く。PR を作る前に走らせ、実行の記録を書く。`cross-check-review.md` のほかに状態をとる bash のブロックが見つかったときは、比べるパスや対象のステップを足さずに止まり、決定の変更として人と決める。
   - 7.2 の差分の記録の枠に、`/runplan` が決まったコマンドの出力を記録する。
 
@@ -322,10 +322,10 @@ PR-3 が `main` に入った後に、シェル版のテストを消し、手順�
 
 **自動送信**: hold
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1341
+- [x] PR がマージされた
+- [-] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ---
 
@@ -411,7 +411,7 @@ PR-3 が `main` に入った後に、シェル版のテストを消し、手順�
 - [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4）
 - [x] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3）
 - [x] PR-3 マージ済み（対象ステップ: 3-1 / 3-2 / 3-3 / 3-4 / 3-5 / 3-6 / 3-7）
-- [ ] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3 / 4-4 / 4-5 / 4-6）
+- [x] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3 / 4-4 / 4-5 / 4-6）
 
 ---
 
@@ -456,18 +456,532 @@ AC-30・AC-34・AC-35 は、記録した差分を読んで確かめる。どれ�
 Diff record (AC-30):
 
 - Compared paths: `.claude/commands/_lib/cross-check-review.md`
+- Merge-base: `7aa3a436fc55c19f83cce9cfd5a31a5e263a6a58`
+- Compared commit: `d7b7b4ef8e32e0f35f310d06ea208ab826cd79d5`
+
+Path diff:
+
+````text
+diff --git a/.claude/commands/_lib/cross-check-review.md b/.claude/commands/_lib/cross-check-review.md
+index 09a0c4fe24be2c4d40d7a3046c5ebb61c767a0ab..7b2a26b2e13b849b5e14fb5367a409f72060d68c 100644
+--- a/.claude/commands/_lib/cross-check-review.md
++++ b/.claude/commands/_lib/cross-check-review.md
+@@ -250,8 +250,8 @@ neither the merge-base nor a commit of `origin/main..HEAD`.
+ 4. Build the scope list from `git diff --name-only <RANGE>` and
+    `git diff <RANGE>` ("Scope criteria").
+ 5. Gather the settled issues ("The prompt").
+-6. Take the state ("The state check") and keep each part's hash in this
+-   session's context. When the adapter's `pinned-worker` exports the git
++6. Take the state ("The state check") and keep the pinned commit and each
++   part's hash in this session's context. When the adapter's `pinned-worker` exports the git
+    inputs to the scratchpad before the launch (Antigravity), export them
+    before this step, so the export does not change the state taken here.
+ 7. Launch the cross-check worker in the background with `pinned-worker`,
+@@ -609,8 +609,8 @@ cross-check partial review over the whole PR.
+        `Location: <location>`,
+        `Criterion: resolution|main-reference|exclusion-error`,
+        `Problem: <what is wrong and the scenario>`).
+-   - On a state-check difference, use no result, commit nothing, push
+-     nothing, and stop with the differing part names and the stop report of
++   - On a state-check difference or a failed state-check call, use no
++     result, commit nothing, push nothing, and stop with the differing part names and the stop report of
+      Entry 4's final stage.
+ 3. **Check the output.** When step 2 returned output (did not already set a
+    `not run` STATUS such as `timeout` or `unavailable`), treat the output as
+@@ -806,69 +806,42 @@ worktree; the state shared with other worktrees (other branches' refs,
+ branches' `branch.<name>.*` settings) changes with other sessions' work and
+ is not compared.
+
+-Take the state by writing this block to a new file in the scratchpad and
+-running it with `bash <file>` from the worktree root. Read the block from
+-this file once, before the launch, and keep its text in this session's
+-context; write every later file from that kept text, never from this file
+-again nor from an earlier file: after the launch, the subagent could have
+-changed either. It prints one line per part, `<part> <sha256>`:
+-
+-```bash
+-set -eu -o pipefail
+-export LC_ALL=C GIT_OPTIONAL_LOCKS=0
+-cd "$(git rev-parse --show-toplevel)"
+-part() { printf '%s %s\n' "$1" "$(shasum -a 256 | cut -c1-64)"; }
+-hashes() { while IFS= read -r p; do printf '%s %s\n' "$p" "$(shasum -a 256 2>/dev/null <"$p" | cut -c1-64)"; done; }
+-git for-each-ref --format='%(refname) %(objectname)' refs/replace | part replace
+-d=$(git rev-parse --git-dir); for f in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG rebase-merge rebase-apply sequencer; do [ ! -e "$d/$f" ] || { echo "$f"; ls -lR "$d/$f"; find "$d/$f" -type f | sort | hashes; }; done | part ops
+-b=$(git symbolic-ref -q --short HEAD || true); git config --list | awk -v cur="branch.$b." '!/^branch\./ || index($0, cur) == 1 || index($0, "branch.main.") == 1' | part config
+-for f in exclude attributes sparse-checkout grafts; do p=$(git rev-parse --git-path "info/$f"); [ ! -e "$p" ] && [ ! -L "$p" ] || echo "$p"; done | hashes | part info
+-h=$(git rev-parse --git-path hooks); { [ ! -d "$h" ] || { find "$h" -exec ls -ld {} +; find "$h" -print | sort | hashes; }; } | part hooks
+-i=$(mktemp "${TMPDIR:-/tmp}/cross-check-index.XXXXXX"); trap 'rm -f "$i"' EXIT; cp "$(git rev-parse --git-path index)" "$i"; { git -c core.fsmonitor=false ls-files -s -z; GIT_INDEX_FILE="$i" git -c core.fsmonitor=false write-tree; } | part index
+-git -c core.fsmonitor=false status --porcelain=v1 -z --untracked-files=all --ignore-submodules=none | part status
+-{ git rev-parse HEAD; r=$(git symbolic-ref -q HEAD || true); echo "$r"; [ -z "$r" ] || git rev-parse --verify -q "$r"; } | part head
+-git -c core.fsmonitor=false ls-files -v -z | tr '\0' '\n' | { grep -E '^[a-zS] ' || true; } | sed 's/^. //' | hashes | part flags
+-{ git -c core.fsmonitor=false ls-files -z --others --ignored --exclude-standard | tr '\0' '\n' | awk '{ l = tolower($0); n = l; sub(/.*\//, "", n) } l != ".claude/settings.local.json" && (l ~ /^\.claude\// || l ~ /^\.agents\// || l == ".env" || l == ".envrc" || l == "claude.local.md" || n ~ /^(claude\.md|agents\.md|agent\.md|gemini\.md|agents\.override\.md|makefile|gnumakefile|go\.mod|go\.work)$/ || n ~ /\.(go|mk|c|h|cc|cpp|cxx|hh|hpp|hxx|m|s|sx|f|for|f90|swig|swigcxx|syso)$/)'; for t in .claude .agents; do [ ! -d "$t" ] || find "$t" -iname .git -prune -print; done; } | sort | hashes | part watched
+-{ ls -ld .claude/settings.local.json 2>/dev/null || true; shasum -a 256 2>/dev/null <.claude/settings.local.json || true; } | part settings
+-```
+-
+-The block exits with a status other than `0` when a read it needs fails;
+-then the state cannot be compared: stop as on a difference. It compares
+-the settings, `info`, and the hooks before it runs a git command that could
+-run a hook or a filesystem monitor, and runs those commands with
+-`core.fsmonitor` off.
+-
+-The parts follow what `fixprguard` compares for the same reason
+-(`docs/dev/guides/fixprguard_guide.md`, sections 5 and 7.1), plus three it
+-does not: the replace refs (`replace`), which `git show` and `git log` would
+-follow; an operation in progress in this worktree's git directory (`ops`),
+-which would turn the session's next commit into a merge or a cherry-pick;
+-and the index's entries with the tree `git write-tree` builds from a copy
+-of it (`index`), which the cached trees of the index decide and `git status`
+-does not show; the copy keeps the comparison from writing to the index. Then the work tree
+-(`status`), HEAD and its branch (`head`), the paths with a skip-worktree or
+-assume-unchanged flag and their contents (`flags`), the settings git reads
+-except other branches' (`config`), the files below `info/` that git reads
+-(`info`: `exclude`, `attributes`, `sparse-checkout`, and `grafts`, each where
+-`git rev-parse --git-path` puts it, when it exists or is a symbolic link,
+-dangling or not), the hooks directory (`hooks`), the
+-ignored files of its watch list and every entry named `.git` below `.claude/` or `.agents/` (`watched`, compared in ASCII case), and
+-`.claude/settings.local.json` (`settings`). The rest of `info/` is not
+-compared: git does not read it in this worktree, and it is shared state that
+-other sessions change. `info/refs` in particular is rewritten by
+-`git update-server-info`, which `git repack` runs by default, so an automatic
+-`git gc` after a commit or fetch in any worktree changes it. The watch list
+-follows `fixprguard`'s: everything below `.claude/` and `.agents/`, and the
+-instruction files `CLAUDE.md`, `AGENTS.md`, `AGENT.md`, `GEMINI.md`, and
+-`AGENTS.override.md` at any depth. Keep the hashes in
+-this session's context, not in a file: the scratchpad is writable by the
+-subagent too. When the kept block text or a kept hash is no longer in this
+-session's context word for word (for example after a context compaction),
+-stop as on a difference: a block read again or a hash rebuilt compares
++Take the state with the `worktree-state` subcommand of the decision tool,
++called and read as `_lib/decide-tool.md`, "The state check call", says: the
++review run's first call, before its first launch, pins the `origin/main`
++commit, and every later call of the same review run uses that commit. It prints one line per part,
++`<part> <sha256>`, eleven in all. A call that fails, a build failure
++included, cannot compare the state: stop as on a difference, as that
++section says.
++
++The tool's contract (the comment at the top of
++`internal/decide/worktree_state.go` on `origin/main`) says what each part
++records. In short, the parts follow what `fixprguard` compares for the same
++reason (`docs/dev/guides/fixprguard_guide.md`, sections 5 and 7.1): the
++settings git reads except other branches' (`config`), the five files git
++reads from the `info` places (`info`), the hooks directory (`hooks`), the
++work tree (`status`), HEAD and its branch (`head`), the paths with a
++skip-worktree or assume-unchanged flag (`flags`), the ignored files of the
++watch list and the `.git` entries git does not report (`watched`), and
++`.claude/settings.local.json` (`settings`). It adds three that `fixprguard`
++does not compare: the replace refs (`replace`), which `git show` and
++`git log` would follow; an operation in progress in this worktree's git
++directory (`ops`), which would turn the session's next commit into a merge
++or a cherry-pick; and the index's entries with the tree `git write-tree`
++builds from a copy of it (`index`), which the cached trees of the index
++decide and `git status` does not show. The tool reads the settings, `info`,
++and the hooks before it runs a git command that could run a hook or a
++filesystem monitor, and runs every git with hooks and the filesystem
++monitor off. Keep the pinned commit and the hashes in this session's
++context, not in a file: the scratchpad is writable by the subagent too.
++When the pinned commit or a kept hash is no longer in this session's
++context word for word (for example after a context compaction), stop as on
++a difference: a commit resolved again or a hash taken again compares
+ nothing.
+
+ - **Before the launch:** take the state (launch entry step 6). The work tree
+-  is clean then (`_lib/local-cli-review.md` step 1).
++  is clean then (`_lib/local-cli-review.md` step 1). A later launch of the
++  same review run takes it with the pinned commit.
+ - **Exit comparison:** at every exit of the review (the result, the timeout
+   after stopping the subagent, an error, and before a second call), take the
+   state again and compare every part. On any difference, use no result,
+````
 
 Diff record (AC-35):
 
 - Compared paths: `.claude/commands/_lib/cross-check-review.md`
+- Merge-base: `7aa3a436fc55c19f83cce9cfd5a31a5e263a6a58`
+- Compared commit: `d7b7b4ef8e32e0f35f310d06ea208ab826cd79d5`
+
+Path diff:
+
+````text
+diff --git a/.claude/commands/_lib/cross-check-review.md b/.claude/commands/_lib/cross-check-review.md
+index 09a0c4fe24be2c4d40d7a3046c5ebb61c767a0ab..7b2a26b2e13b849b5e14fb5367a409f72060d68c 100644
+--- a/.claude/commands/_lib/cross-check-review.md
++++ b/.claude/commands/_lib/cross-check-review.md
+@@ -250,8 +250,8 @@ neither the merge-base nor a commit of `origin/main..HEAD`.
+ 4. Build the scope list from `git diff --name-only <RANGE>` and
+    `git diff <RANGE>` ("Scope criteria").
+ 5. Gather the settled issues ("The prompt").
+-6. Take the state ("The state check") and keep each part's hash in this
+-   session's context. When the adapter's `pinned-worker` exports the git
++6. Take the state ("The state check") and keep the pinned commit and each
++   part's hash in this session's context. When the adapter's `pinned-worker` exports the git
+    inputs to the scratchpad before the launch (Antigravity), export them
+    before this step, so the export does not change the state taken here.
+ 7. Launch the cross-check worker in the background with `pinned-worker`,
+@@ -609,8 +609,8 @@ cross-check partial review over the whole PR.
+        `Location: <location>`,
+        `Criterion: resolution|main-reference|exclusion-error`,
+        `Problem: <what is wrong and the scenario>`).
+-   - On a state-check difference, use no result, commit nothing, push
+-     nothing, and stop with the differing part names and the stop report of
++   - On a state-check difference or a failed state-check call, use no
++     result, commit nothing, push nothing, and stop with the differing part names and the stop report of
+      Entry 4's final stage.
+ 3. **Check the output.** When step 2 returned output (did not already set a
+    `not run` STATUS such as `timeout` or `unavailable`), treat the output as
+@@ -806,69 +806,42 @@ worktree; the state shared with other worktrees (other branches' refs,
+ branches' `branch.<name>.*` settings) changes with other sessions' work and
+ is not compared.
+
+-Take the state by writing this block to a new file in the scratchpad and
+-running it with `bash <file>` from the worktree root. Read the block from
+-this file once, before the launch, and keep its text in this session's
+-context; write every later file from that kept text, never from this file
+-again nor from an earlier file: after the launch, the subagent could have
+-changed either. It prints one line per part, `<part> <sha256>`:
+-
+-```bash
+-set -eu -o pipefail
+-export LC_ALL=C GIT_OPTIONAL_LOCKS=0
+-cd "$(git rev-parse --show-toplevel)"
+-part() { printf '%s %s\n' "$1" "$(shasum -a 256 | cut -c1-64)"; }
+-hashes() { while IFS= read -r p; do printf '%s %s\n' "$p" "$(shasum -a 256 2>/dev/null <"$p" | cut -c1-64)"; done; }
+-git for-each-ref --format='%(refname) %(objectname)' refs/replace | part replace
+-d=$(git rev-parse --git-dir); for f in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG rebase-merge rebase-apply sequencer; do [ ! -e "$d/$f" ] || { echo "$f"; ls -lR "$d/$f"; find "$d/$f" -type f | sort | hashes; }; done | part ops
+-b=$(git symbolic-ref -q --short HEAD || true); git config --list | awk -v cur="branch.$b." '!/^branch\./ || index($0, cur) == 1 || index($0, "branch.main.") == 1' | part config
+-for f in exclude attributes sparse-checkout grafts; do p=$(git rev-parse --git-path "info/$f"); [ ! -e "$p" ] && [ ! -L "$p" ] || echo "$p"; done | hashes | part info
+-h=$(git rev-parse --git-path hooks); { [ ! -d "$h" ] || { find "$h" -exec ls -ld {} +; find "$h" -print | sort | hashes; }; } | part hooks
+-i=$(mktemp "${TMPDIR:-/tmp}/cross-check-index.XXXXXX"); trap 'rm -f "$i"' EXIT; cp "$(git rev-parse --git-path index)" "$i"; { git -c core.fsmonitor=false ls-files -s -z; GIT_INDEX_FILE="$i" git -c core.fsmonitor=false write-tree; } | part index
+-git -c core.fsmonitor=false status --porcelain=v1 -z --untracked-files=all --ignore-submodules=none | part status
+-{ git rev-parse HEAD; r=$(git symbolic-ref -q HEAD || true); echo "$r"; [ -z "$r" ] || git rev-parse --verify -q "$r"; } | part head
+-git -c core.fsmonitor=false ls-files -v -z | tr '\0' '\n' | { grep -E '^[a-zS] ' || true; } | sed 's/^. //' | hashes | part flags
+-{ git -c core.fsmonitor=false ls-files -z --others --ignored --exclude-standard | tr '\0' '\n' | awk '{ l = tolower($0); n = l; sub(/.*\//, "", n) } l != ".claude/settings.local.json" && (l ~ /^\.claude\// || l ~ /^\.agents\// || l == ".env" || l == ".envrc" || l == "claude.local.md" || n ~ /^(claude\.md|agents\.md|agent\.md|gemini\.md|agents\.override\.md|makefile|gnumakefile|go\.mod|go\.work)$/ || n ~ /\.(go|mk|c|h|cc|cpp|cxx|hh|hpp|hxx|m|s|sx|f|for|f90|swig|swigcxx|syso)$/)'; for t in .claude .agents; do [ ! -d "$t" ] || find "$t" -iname .git -prune -print; done; } | sort | hashes | part watched
+-{ ls -ld .claude/settings.local.json 2>/dev/null || true; shasum -a 256 2>/dev/null <.claude/settings.local.json || true; } | part settings
+-```
+-
+-The block exits with a status other than `0` when a read it needs fails;
+-then the state cannot be compared: stop as on a difference. It compares
+-the settings, `info`, and the hooks before it runs a git command that could
+-run a hook or a filesystem monitor, and runs those commands with
+-`core.fsmonitor` off.
+-
+-The parts follow what `fixprguard` compares for the same reason
+-(`docs/dev/guides/fixprguard_guide.md`, sections 5 and 7.1), plus three it
+-does not: the replace refs (`replace`), which `git show` and `git log` would
+-follow; an operation in progress in this worktree's git directory (`ops`),
+-which would turn the session's next commit into a merge or a cherry-pick;
+-and the index's entries with the tree `git write-tree` builds from a copy
+-of it (`index`), which the cached trees of the index decide and `git status`
+-does not show; the copy keeps the comparison from writing to the index. Then the work tree
+-(`status`), HEAD and its branch (`head`), the paths with a skip-worktree or
+-assume-unchanged flag and their contents (`flags`), the settings git reads
+-except other branches' (`config`), the files below `info/` that git reads
+-(`info`: `exclude`, `attributes`, `sparse-checkout`, and `grafts`, each where
+-`git rev-parse --git-path` puts it, when it exists or is a symbolic link,
+-dangling or not), the hooks directory (`hooks`), the
+-ignored files of its watch list and every entry named `.git` below `.claude/` or `.agents/` (`watched`, compared in ASCII case), and
+-`.claude/settings.local.json` (`settings`). The rest of `info/` is not
+-compared: git does not read it in this worktree, and it is shared state that
+-other sessions change. `info/refs` in particular is rewritten by
+-`git update-server-info`, which `git repack` runs by default, so an automatic
+-`git gc` after a commit or fetch in any worktree changes it. The watch list
+-follows `fixprguard`'s: everything below `.claude/` and `.agents/`, and the
+-instruction files `CLAUDE.md`, `AGENTS.md`, `AGENT.md`, `GEMINI.md`, and
+-`AGENTS.override.md` at any depth. Keep the hashes in
+-this session's context, not in a file: the scratchpad is writable by the
+-subagent too. When the kept block text or a kept hash is no longer in this
+-session's context word for word (for example after a context compaction),
+-stop as on a difference: a block read again or a hash rebuilt compares
++Take the state with the `worktree-state` subcommand of the decision tool,
++called and read as `_lib/decide-tool.md`, "The state check call", says: the
++review run's first call, before its first launch, pins the `origin/main`
++commit, and every later call of the same review run uses that commit. It prints one line per part,
++`<part> <sha256>`, eleven in all. A call that fails, a build failure
++included, cannot compare the state: stop as on a difference, as that
++section says.
++
++The tool's contract (the comment at the top of
++`internal/decide/worktree_state.go` on `origin/main`) says what each part
++records. In short, the parts follow what `fixprguard` compares for the same
++reason (`docs/dev/guides/fixprguard_guide.md`, sections 5 and 7.1): the
++settings git reads except other branches' (`config`), the five files git
++reads from the `info` places (`info`), the hooks directory (`hooks`), the
++work tree (`status`), HEAD and its branch (`head`), the paths with a
++skip-worktree or assume-unchanged flag (`flags`), the ignored files of the
++watch list and the `.git` entries git does not report (`watched`), and
++`.claude/settings.local.json` (`settings`). It adds three that `fixprguard`
++does not compare: the replace refs (`replace`), which `git show` and
++`git log` would follow; an operation in progress in this worktree's git
++directory (`ops`), which would turn the session's next commit into a merge
++or a cherry-pick; and the index's entries with the tree `git write-tree`
++builds from a copy of it (`index`), which the cached trees of the index
++decide and `git status` does not show. The tool reads the settings, `info`,
++and the hooks before it runs a git command that could run a hook or a
++filesystem monitor, and runs every git with hooks and the filesystem
++monitor off. Keep the pinned commit and the hashes in this session's
++context, not in a file: the scratchpad is writable by the subagent too.
++When the pinned commit or a kept hash is no longer in this session's
++context word for word (for example after a context compaction), stop as on
++a difference: a commit resolved again or a hash taken again compares
+ nothing.
+
+ - **Before the launch:** take the state (launch entry step 6). The work tree
+-  is clean then (`_lib/local-cli-review.md` step 1).
++  is clean then (`_lib/local-cli-review.md` step 1). A later launch of the
++  same review run takes it with the pinned commit.
+ - **Exit comparison:** at every exit of the review (the result, the timeout
+   after stopping the subagent, an error, and before a second call), take the
+   state again and compare every part. On any difference, use no result,
+````
 
 Diff record (AC-34):
 
 - Compared paths: `.claude/commands/_lib/harness-claude.md`, `.claude/commands/_lib/harness-antigravity.md`
+- Merge-base: `7aa3a436fc55c19f83cce9cfd5a31a5e263a6a58`
+- Compared commit: `e7ec0bcd39b51c6117e2b4434d44a16d6ec0f6ff`
+
+Path diff:
+
+````text
+diff --git a/.claude/commands/_lib/harness-antigravity.md b/.claude/commands/_lib/harness-antigravity.md
+index 8b8f08ecb0c90b3c3e9430b93c45b0a58768ed03..a714cde5c52d64530900e5910fd73b02b77ffd15 100644
+--- a/.claude/commands/_lib/harness-antigravity.md
++++ b/.claude/commands/_lib/harness-antigravity.md
+@@ -98,9 +98,9 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
+    loopback sockets. Once a kind is confirmed blocked in the current session,
+    subsequent single commands of that kind may set `BypassSandbox: true`
+    directly while all other kinds remain `BypassSandbox: false`.
+-3. **One command per elevation:** a single repository decision or state-check
+-   script invoked as `bash <script>` counts as one command; a run of the
+-   decision tool's launcher (`_lib/decide-tool.md`) is one too. Never chain file
++3. **One command per elevation:** a run of the decision tool's launcher
++   (`_lib/decide-tool.md`), the state check call's included, counts as one
++   command. Never chain file
+    edits, builds, or tests onto an elevated command with `&&` or `;`.
+    **`long-run` exception:** the added `; echo $? > "<dir>/status"` part of a
+    `long-run` (section 11) is the only thing that may be joined with `;`,
+@@ -122,6 +122,76 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
+    lets the kind be decided independently of the harness (rule 9 of
+    `_lib/harness.md`, "The `long-run` contract").
+
++5. **The state check's mode is decided once per review run:** try each
++   line of the run's first state check call (`_lib/decide-tool.md`, "The
++   state check call") in the sandbox first, as rule 1 says, and elevate it
++   only when the sandbox refuses it, as rule 2 says. Run every later state
++   check call of the same review run (the exit comparisons, the comparisons
++   before each later commit, and a new baseline before a later launch) in
++   the modes that first call succeeded in, and
++   never run a call that fails again in the other mode: the failure stops
++   the review as a difference does. This is the one exception to rules 1
++   and 2 ([ADR-0055](../../../docs/dev/adr/0055-harness-independent-commands.md),
++   decision 3): an elevated retry after the worker ran would start a clean
++   filter the worker planted outside the sandbox.
++
++### A time limit on one command
++
++`run_command` has no parameter that stops a command after a time limit:
++`WaitMsBeforeAsync` only moves a command to a background task, and
++`NotificationTimeoutSeconds` only sends a notification that it still runs
++(checked on 2026-12-05 with Antigravity CLI 1.5.24). When a document asks
++for a limit on a command (the state check call of `_lib/decide-tool.md`,
++10 minutes on each line), make the limit this way. The limit counts from
++the start of the call, and every step before the timer starts is part of
++it: the wait before the command becomes a background task, and the time
++between that result and the `schedule` call. A command that ends after the
++limit from its start is a failure even when it ended normally.
++
++1. Call `run_command` with `WaitMsBeforeAsync: 10000`, so a call that ends
++   within 10 seconds returns at once. When the result carries no task ID,
++   the command ended within that time: read its exit status and output,
++   and start no timer. (The check above started its
++   command with `500`; a longer wait only changes when the command becomes
++   the background task of step 2.)
++2. When the result carries `Tool is running as a background task with task
++   id: <ID>`, measure the time since the call started immediately before
++   this step's `schedule` call, from the two timestamps. Start a timer with
++   `timer-wait` (section 9),
++   `schedule(DurationSeconds: <the limit in seconds less that elapsed
++   time>, TimerCondition: "never", Prompt: ...)`, naming the task ID in its
++   prompt, and wait for whichever comes first: the system message
++   `Task id "<ID>" finished with result:`, whose `Command exited with code
++   <n>.` is the command's exit status, or the timer. The timer and the
++   elapsed time then last no longer than the limit. When no time is left,
++   start no timer and go to step 4 at once: the command has already run
++   longer than the limit.
++3. When the command finishes first, cancel the timer with
++   `manage_task(Action: "kill", TaskId: <timer ID>)` and read the result.
++4. When the timer ends first, read the task's `status` with `manage_task`;
++   unless it is already `CANCELED`, stop the command with
++   `manage_task(Action: "kill", TaskId: <ID>)`. Either way the command
++   failed at its limit, even when it finished in the moment before the
++   kill: treat it as the failure the document names.
++   Stopping it this way stopped its child processes too, inside and outside
++   the sandbox (checked as above with
++   `bash -c 'sleep 901 & sleep 902; wait'`: no `sleep` was left).
++
++Whether the harness keeps a command's standard output apart from its
++standard error was not checked above, on either path. Take the output only
++from what the harness returns for the command (step 1) or the task (step
++3). When it returns one output for both streams, read that output where
++the document reads standard output: the state check's success writes
++nothing to standard error, so a merged output of another form fails as an
++output of another form does, and its first line stands for the first line
++of standard error in the report. When it returns no output for a line
++whose standard output the document reads (the state check call's first
++and third lines), the result cannot be read: treat it as the failure the
++document names. A line whose standard output goes to a file (the second
++line, which writes the launcher to a file) returns none on success: there read only
++the exit status, and treat any output it returns on exit `0` as a failure.
++The harness's own note that a command printed nothing is not output.
++
+ ### Prohibited Commands
+
+ Because Antigravity has no repository-enforced mechanical `deny` file, the
+@@ -211,8 +281,8 @@ subagents via `swarm` (`workspace: "inherit"`), using the `Model` from
+   - **Fail-Closed exception:** follow section 8 step 8 — finish killing owned
+     helpers and always run the exit state check before stopping; if an
+     unauthorized helper worker was detected or the exit state check reports any
+-    difference (or the baseline is missing), discard all results and stop the
+-    calling command Fail-Closed immediately.
++    difference (or its call fails, or the baseline is missing), discard all
++    results and stop the calling command Fail-Closed immediately.
+
+ ## 8. pinned-worker
+
+@@ -272,10 +342,12 @@ Execute every `pinned-worker` invocation in this exact sequence:
+    as a single elevated command when running a post-merge check) so `.git/index`
+    is untouched after the state check and huge diffs are never truncated in the
+    main conversation.
+-5. **Pre-launch worktree state check:** run the worktree state check and keep
+-   the script text and all baseline hashes in this session's context (never
+-   only in a scratchpad file). If the baseline cannot be taken or is lost after
+-   compaction, stop Fail-Closed.
++5. **Pre-launch worktree state check:** run the worktree state check with
++   the state check call of `_lib/decide-tool.md` (its mode decided as rule 5
++   of section 4 says) and keep the pinned commit, all baseline hashes, and
++   the modes the first call kept in this session's context (never only in a scratchpad file). If the call
++   fails, or the baseline cannot be taken or is lost after compaction, stop
++   Fail-Closed.
+ 6. **Launch worker and verify JSON `"model"`:** call
+    `swarm(action: "add", name: "<unique>", model: "<Model>", workspace: "inherit", brief: ...)`.
+    The brief must:
+@@ -303,7 +375,7 @@ Execute every `pinned-worker` invocation in this exact sequence:
+    - On a transient `add` or execution error or usage limit: bring active
+      workers to 0 (finish or kill any sibling parallel worker), run step 8's
+      unauthorized-helper check and exit state check (stop Fail-Closed on any
+-     unauthorized helper or state difference), and retry at most ONCE. Keep an
++     unauthorized helper, state difference, or failed state-check call), and retry at most ONCE. Keep an
+      already-running 30-minute timer active across the single retry (so total
+      supervision stays bounded by 30 minutes and no duplicate timer is created;
+      if `add` failed before the timer started, start the timer once the retry's
+@@ -311,7 +383,7 @@ Execute every `pinned-worker` invocation in this exact sequence:
+      the timer) and fail without substituting another model (high-model review
+      → Fail-Closed stop; cross-check / post-merge check → `not run` with reason
+      `unavailable`; escalation → `ask`). Never retry on model mismatch,
+-     timeout, or state-check difference.
++     timeout, state-check difference, or failed state-check call.
+ 7. **Supervise timeout and collect output (first-turn safe, no TOCTOU):**
+    - Start a 30-minute timer via `timer-wait`
+      (`schedule(DurationSeconds: 1800, TimerCondition: "never", Prompt: ...)`)
+@@ -340,8 +412,8 @@ Execute every `pinned-worker` invocation in this exact sequence:
+ 8. **Mandatory cleanup, unauthorized-helper check, and exit state check (on
+    EVERY exit: completion, mismatch, error, timeout, or caller stop):**
+    - Call `swarm(action: "kill", name: ...)` for every worker launched in this
+-     run. For parallel high-model discovery workers, a model mismatch or
+-     state-check difference on either worker kills BOTH immediately without
++     run. For parallel high-model discovery workers, a model mismatch,
++     state-check difference, or failed state-check call on either worker kills BOTH immediately without
+      retrying.
+    - Cancel every active timer with `manage_task(Action: "kill", TaskId: ...)`
+      (except when pausing to perform the single retry of step 6 with the same
+@@ -370,9 +442,9 @@ Execute every `pinned-worker` invocation in this exact sequence:
+        running it).
+    - Run the exit worktree state check (including when an unauthorized helper
+      was detected). If any unauthorized helper was detected, or if any part
+-     differs (or the baseline is missing), discard all results, report any
+-     detected unauthorized helper(s) and state-check differences, and stop
+-     Fail-Closed immediately (even on `wrong-model`, `timeout`, or
++     differs (or the call fails, or the baseline is missing), discard all
++     results, report any detected unauthorized helper(s) and state-check
++     differences, and stop Fail-Closed immediately (even on `wrong-model`, `timeout`, or
+      `unavailable` exits).
+ 9. **Validate post framing and record cost:**
+    - Across all board posts after `pre_launch_seq` (paginating `read_board`
+@@ -429,7 +501,9 @@ Implements the contract of `_lib/harness.md`, "The `long-run` contract".
+   because the stop does not resume the waiting session (below).
+ - **CAP of 30 minutes (rules 8 and 9, item 1):** only when `run_command`
+   returned a task ID, start a 30-minute timer with `timer-wait`
+-  (`schedule`), naming the task ID and the per-run directory in its prompt.
++  (`schedule`), counting from the start of the call as "A time limit on one
++  command" counts it, and naming the task ID and the per-run directory in
++  its prompt.
+   When the timer ends first and `status` holds no exit status, read the
+   task's `manage_task` `status` first: `CANCELED` means the user already
+   stopped it (`interrupted`, no kill); otherwise stop the command with
+diff --git a/.claude/commands/_lib/harness-claude.md b/.claude/commands/_lib/harness-claude.md
+index 912522cda17e03dfe88e5dccc5756837f50cb5b1..466b7f9ced6711ed5049f0814c268754b93e78fb 100644
+--- a/.claude/commands/_lib/harness-claude.md
++++ b/.claude/commands/_lib/harness-claude.md
+@@ -45,6 +45,15 @@ Use `Bash`.
+ - Follow `.claude/commands/_context.md` ("Passing a title to `gh`") whenever
+   passing a PR title to `gh` so shell expansion cannot leak environment
+   variables.
++- **A time limit on one command:** when a document asks for a limit of at
++  most 10 minutes on a command (the state check call of
++  `_lib/decide-tool.md`), run it in the foreground with `Bash`'s `timeout`
++  set to that limit in milliseconds (600,000 for 10 minutes). When the
++  result says the command was stopped at the limit, treat it as the failure
++  the document names. When it says the command moved to the background
++  instead, stop it with `TaskStop` (load it with `ToolSearch`,
++  `select:TaskStop`, before its first use) and treat it as the same
++  failure.
+
+ ## 5. web-lookup
+
+@@ -94,24 +103,28 @@ Look up `Model` and `Verification pattern` in `.claude/commands/_context.md`
+ - **Worktree state check:** take the worktree state check before launch,
+   compare all parts on every exit (completion, mismatch, error, timeout, or
+   caller stop), and run the post-exit comparison before subsequent commits as
+-  required by the calling procedure. Keep the check script text and baseline
+-  hashes in session context (never only in scratchpad). On any difference or
+-  missing baseline, discard all results and stop Fail-Closed immediately.
++  required by the calling procedure, each with the state check call of
++  `_lib/decide-tool.md`. Keep the pinned commit and baseline hashes in
++  session context (never only in scratchpad). On any difference, a failed
++  call, or a missing baseline, discard all results and stop Fail-Closed
++  immediately.
+ - **Timeout and retry:** pair the launch with a 30-minute (1,800-second)
+   timer (`timer-wait`). Cancel the timer via `TaskStop` on every exit path.
+   Retry at most once on a transient error or usage limit; never retry on model
+-  mismatch, timeout, or state-check difference.
++  mismatch, timeout, state-check difference, or failed state-check call.
+ - **Parallel workers (high-model review):** launch both discovery workers in
+   parallel; if either fails model verification or triggers a state-check
+-  difference, stop all active workers with `TaskStop`, cancel the timer, run
++  difference or a failed state-check call, stop all active workers with `TaskStop`, cancel the timer, run
+   the exit state check, and stop Fail-Closed.
+ - **Failure contract (never substitute another model):**
+   - High-model review: Fail-Closed stop (no PR, no push, no fix commits).
+   - Cross-check partial review / post-merge check: Fail-Open `not run`
+     (`unavailable`, `timeout`, `wrong-model`, or `unreadable`), except a
+-    state-check difference which stops Fail-Closed.
++    state-check difference or a failed state-check call, which stops
++    Fail-Closed.
+   - PR-review escalation: Fail-Safe `ask` on unavailability, mismatch, timeout,
+-    or invalid JSON; Fail-Closed stop on state-check difference.
++    or invalid JSON; Fail-Closed stop on a state-check difference or a failed
++    state-check call.
+ - **Cost recording:** record duration (seconds from notification `duration_ms`
+   or wall-clock elapsed time) and total tokens (`subagent_tokens`, or `unknown`
+   when absent).
+````
 
 ### 7.3 Antigravity で確かめた結果（PR-4 で記入）
 
-（ステップ 4-1 で、`/runplan` が人から聞いた結果を書く。確かめた日、Antigravity の版、時間の上限のかけ方、上限を過ぎたコマンドの止め方。）
+2026-12-05 に、人が Antigravity CLI 1.5.24 のセッションで確かめた。
+
+-   **時間の上限のかけ方:** `run_command` には、コマンドを止める時間の上限の引数がない。引数は `CommandLine`・`WaitMsBeforeAsync`（500〜10000 ミリ秒。過ぎるとバックグラウンドのタスクにするだけ）・`toolSummary`・`BypassSandbox`・`IsDaemon`・`NotificationTimeoutSeconds`（まだ走っているという通知を出すだけ）で、どれもコマンドを止めない。そのため、上限は `WaitMsBeforeAsync: 500` でバックグラウンドのタスクにし、そのタスクの ID を書いた `schedule(DurationSeconds: <上限の秒数>, TimerCondition: "never")` のタイマーで作る。`harness-antigravity.md` は、10 秒以内に終わる呼び出しがそのまま結果を返すように `WaitMsBeforeAsync: 10000` を使う（待つ時間は、いつバックグラウンドのタスクになるかだけを変える）。`run_command` の結果が標準出力と標準エラーを分けて返すかは、すぐ返る場合もバックグラウンドのタスクの場合も確かめていないので、`harness-antigravity.md` は、どちらの場合も、1 つにまとめて返された出力を標準出力として読む（状態チェックは成功のとき標準エラーに何も書かないので、まとめた出力でも、11 行の形でなければ失敗になる）。標準出力を読む行（1 行目と 3 行目）で出力が返らないときは失敗として扱う。標準出力をファイルに書く 2 行目は、成功のとき出力がないので、終了コードだけを読み、終了コード 0 で出力が返ったときを失敗とする。
+-   **上限を過ぎたコマンドの止め方:** タイマーが切れたときに、`manage_task` の `status` を読み（`RUNNING`）、`manage_task(Action: "kill")` で止める。止めた後の `status` は `CANCELED` だった。
+-   **確かめたコマンドと結果:** `bash -c 'sleep 901 & sleep 902; wait'` を、60 秒のタイマーで止めた。`BypassSandbox` が `false` と `true` のどちらでも、`run_command` はバックグラウンドのタスクの ID を返し、kill の後の `pgrep -fl 'sleep 90[12]'` は何も出さずに 1 で終わった（子プロセスを含めて残らなかった）。サンドボックスの中の `pgrep` はプロセスの一覧を読めずに 3 で終わったので、`BypassSandbox: true` で走らせた。
 
 ### 7.4 時間の測定の記録（PR-3 で記入）
 
@@ -492,8 +1006,14 @@ AC-30 の「どの手順の文書にも状態をとる bash のブロックは�
 - **Checks:** 状態をとるブロックがあれば失敗すること、ないときは成功すること。各検査は、少なくとも 1 つの壊し方で失敗することを確かめる。
 - **Planned runs:** PR-4 を作る前に、`/runplan` が走らせる。
 - **Tests:** コミットしない。
-- **Breakage record:**（4-6 の作業で `/runplan` が書く。）
-- **Run record:**（4-6 の作業で `/runplan` が書く。）
+- **Breakage record:** スクリプトの中身を `51a317d140b900219352f1c6a423f0e7a22c3f31` で確かめた（壊し方は作業ツリーにだけ加え、確かめた後に戻した）。レビューでスクリプトを直したので、前の記録（`a5d0d8bd` で確かめたもの）を置き換えた。
+    -   **状態をとるブロックがあれば失敗すること:** `.claude/commands/_lib/cross-check-review.md` を merge-base（`7aa3a436fc55c19f83cce9cfd5a31a5e263a6a58`）の中身に戻すと、`.claude/commands/_lib/cross-check-review.md:816` を出して終了コード 1 で終わった。
+    -   **ないときは成功すること（読めない入力では成功としない）:** `.claude/commands/japrose.md` の末尾に閉じない bash のコードブロックを足すと `unclosed code block` を出して、チルダの囲みのブロック（中で `shasum` を走らせるもの）を足すと `tilde fence` を出して、どちらも終了コード 2 で終わった。壊し方を戻すと、`no-state-block: PASS: no state block in 40 files` を出して終了コード 0 で終わった。
+- **Run record:** PR-4 を作る前に `a53db076e41ce66d96049834ae57bd9ed7b4cfc9` で走らせ、成功した。その後、Gemini のレビューの修正で手順の文書が変わったので、`d7b7b4ef8e32e0f35f310d06ea208ab826cd79d5` で走らせ直した。どちらも終了コード 0 で終わり、次を出した（状態をとるブロックは、どの手順の文書にも残っていない）。
+
+    ```text
+    no-state-block: PASS: no state block in 40 files
+    ```
 
 ---
 

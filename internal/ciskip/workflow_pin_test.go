@@ -514,11 +514,11 @@ func TestCIWorkflowCheckChangesPin(t *testing.T) {
 		}
 	})
 
-	// Intentionally mirrors secret-scan independence and extension's needs/if from
+	// Intentionally mirrors doc-guard independence and extension's needs/if from
 	// extension/test/repository.test.ts so Go-only `make test` checks the full
 	// heavy vs always-run job partition without requiring Node.js.
 	t.Run("always_run_and_heavy_job_conditions", func(t *testing.T) {
-		for _, alwaysID := range []string{"doc-guard", "secret-scan"} {
+		for _, alwaysID := range []string{"doc-guard"} {
 			job := wf.jobs[alwaysID]
 			if job == nil {
 				t.Fatalf("ci.yml is missing always-run job %q", alwaysID)
