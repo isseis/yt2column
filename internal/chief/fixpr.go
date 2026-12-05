@@ -462,12 +462,10 @@ func workspaceStopped(deps Deps, tree Worktree) bool {
 	return err != nil || stop != nil
 }
 
-// collectFixpr reads what `chief detail` shows about /fixpr for the
-// workspace's open PR. Contract: it runs only reads; the row is read as a send
-// reads it, so the proposal is the one a send of the item would rebuild.
-func collectFixpr(ctx context.Context, deps Deps, loc located, pr OpenPR, view *prView, routing Routing) *FixprDetail {
-	git, tasks, herdr := NewGitReader(deps.Cmds), NewTasks(deps.Cmds), NewHerdr(deps.Cmds)
-	ws := loc.ws
+// readDetailStaffState checks staff-active.json and staff-pane.json for ws,
+// returning ws with any verified staff pane excluded from Agents and any
+// blocking /fixpr reason (staff_active or staff_unreadable).
+func readDetailStaffState(ctx context.Context, deps Deps, herdr Herdr, ws TaskWorkspace) (TaskWorkspace, string) {
 	staffReason := ""
 	if records, ok, err := deps.Store.existingRecords(ws.Tree); err != nil {
 		staffReason = fixprReasonStaffUnreadable
@@ -488,6 +486,16 @@ func collectFixpr(ctx context.Context, deps Deps, loc located, pr OpenPR, view *
 		}
 		ws.Agents = paneCheck.FilterAgents(ws.Agents)
 	}
+	return ws, staffReason
+}
+
+// collectFixpr reads what `chief detail` shows about /fixpr for the
+// workspace's open PR. Contract: it runs only reads; the row is read as a send
+// reads it, so the proposal is the one a send of the item would rebuild; loc.ws
+// already has any verified staff pane excluded by readDetailStaffState.
+func collectFixpr(ctx context.Context, deps Deps, loc located, pr OpenPR, view *prView, routing Routing, staffReason string) *FixprDetail {
+	git, tasks, herdr := NewGitReader(deps.Cmds), NewTasks(deps.Cmds), NewHerdr(deps.Cmds)
+	ws := loc.ws
 	reading := readFixpr(ctx, deps, git, tasks, loc.chiefTree.String(), ws, pr, view)
 	old, oldErr := readOldValues(ctx, tasks, loc.chiefTree.String())
 	f := readWorkspace(ctx, herdr, git, tasks, ws)

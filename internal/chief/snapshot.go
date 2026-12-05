@@ -296,8 +296,13 @@ func buildRows(ctx context.Context, deps Deps, view *roundView, history traceHis
 			})
 		}
 		f = applyMainTask(ctx, tasks, f, identifyMainTask(history, w.Tree))
+		sr := readWorkspaceStaff(ctx, deps, herdr, w, readPanes)
+		if sr.paneCheck.Kind() == StaffPaneExclude {
+			f.takeoverExclude = sr.paneCheck.Pane()
+		}
 		row := classifyWorkspace(ctx, git, tasks, f, view.old, view.oldErr)
-		paneCheck, err := addRecords(ctx, deps, git, herdr, w, &row, readPanes)
+		err := addRecords(ctx, deps, git, w, &row, sr)
+		paneCheck := sr.paneCheck
 		view.staffPanes = append(view.staffPanes, paneCheck)
 		workerWS := w
 		workerWS.Agents = paneCheck.FilterAgents(w.Agents)
@@ -339,6 +344,41 @@ func finishSnapshot(deps Deps, owner Owner, view roundView, src tableSources, ex
 	return snap
 }
 
+type workspaceStaffRead struct {
+	records   WorkspaceRecords
+	ok        bool
+	dirErr    error
+	stop      *StopRecord
+	stopErr   error
+	listErr   error
+	active    StaffActiveState
+	activeErr error
+	paneCheck StaffPaneCheck
+}
+
+func readWorkspaceStaff(ctx context.Context, deps Deps, herdr Herdr, w TaskWorkspace, readPanes func() ([]listedPane, error)) workspaceStaffRead {
+	records, ok, dirErr := deps.Store.existingRecords(w.Tree)
+	sr := workspaceStaffRead{records: records, ok: ok, dirErr: dirErr}
+	switch {
+	case dirErr != nil:
+		sr.paneCheck = checkStaffPane(ctx, herdr, nil, dirErr, w.ID, w.Agents, nil)
+	case !ok:
+		sr.paneCheck = checkStaffPane(ctx, herdr, nil, nil, w.ID, w.Agents, nil)
+	default:
+		sr.stop, sr.stopErr = records.Stopped()
+		if sr.stopErr != nil {
+			_, sr.listErr = os.ReadDir(records.dir)
+		}
+		if sr.listErr != nil {
+			sr.paneCheck = checkStaffPane(ctx, herdr, nil, sr.listErr, w.ID, w.Agents, nil)
+		} else {
+			sr.active, _, sr.activeErr = records.StaffActive()
+			sr.paneCheck = checkStaffPane(ctx, herdr, &records, nil, w.ID, w.Agents, readPanes)
+		}
+	}
+	return sr
+}
+
 // addRecords shows a workspace's stop, on a running row the command its
 // working agents run, on a row awaiting review the review-skippable
 // judgment of the PR detail kept for the worktree's HEAD, and on a conflict
@@ -354,95 +394,88 @@ func finishSnapshot(deps Deps, owner Owner, view roundView, src tableSources, ex
 // the phase that never sends, and any other conflict row takes its phase from
 // conflictPhaseOf (a stop record that cannot be read is shown by
 // StopUnreadable, not by the phase).
-func addRecords(ctx context.Context, deps Deps, git GitReader, herdr Herdr, w TaskWorkspace, row *Row, readPanes func() ([]listedPane, error)) (StaffPaneCheck, error) {
+func addRecords(ctx context.Context, deps Deps, git GitReader, w TaskWorkspace, row *Row, sr workspaceStaffRead) error {
 	var stopErr error
-	paneCheck := checkStaffPane(ctx, herdr, nil, nil, w.ID, w.Agents, nil)
 	sends := func(string) (lastCommand, error) { return lastCommand{}, nil }
-	records, ok, dirErr := deps.Store.existingRecords(w.Tree)
 	switch {
-	case dirErr != nil:
+	case sr.dirErr != nil:
 		// Whether the workspace is stopped cannot be told, so it is not idle
 		// and calls the human like a stopped one.
-		row.Idle, row.StopUnreadable, stopErr = false, true, dirErr
+		row.Idle, row.StopUnreadable, stopErr = false, true, sr.dirErr
 		row.StaffPaneProcess = StaffPaneStatusUnreadable
-		paneCheck = checkStaffPane(ctx, herdr, nil, dirErr, w.ID, w.Agents, nil)
-		sends = func(string) (lastCommand, error) { return lastCommand{}, dirErr }
-	case ok:
-		sends = records.lastSentCommand
-		stop, err := records.Stopped()
+		sends = func(string) (lastCommand, error) { return lastCommand{}, sr.dirErr }
+	case sr.ok:
+		sends = sr.records.lastSentCommand
 		switch {
-		case err != nil:
-			row.Idle, row.StopUnreadable, stopErr = false, true, err
-		case stop != nil:
+		case sr.stopErr != nil:
+			row.Idle, row.StopUnreadable, stopErr = false, true, sr.stopErr
+		case sr.stop != nil:
 			// A stopped workspace waits on the human's release.
-			row.Stopped, row.Idle = stop, false
+			row.Stopped, row.Idle = sr.stop, false
 		}
-		var listErr error
-		if stopErr != nil {
-			_, listErr = os.ReadDir(records.dir)
-		}
-		if listErr != nil {
+		if sr.listErr != nil {
 			// An unreadable and unlistable records directory already marks
 			// StopUnreadable and reports stopErr; keep the row's state as
 			// addRecords always has for unreadable directories.
 			row.StaffPaneProcess = StaffPaneStatusUnreadable
-			paneCheck = checkStaffPane(ctx, herdr, nil, listErr, w.ID, w.Agents, nil)
 		} else {
-			paneCheck = applyStaffRecords(ctx, herdr, records, w, row, readPanes)
+			applyStaffRecords(sr, row)
 		}
 		if stopErr == nil && row.State == StateAwaitingReview && row.PR != nil {
 			// A HEAD that cannot be read only leaves the mark off.
 			if head, err := git.Head(ctx, w.Worktree); err == nil {
-				rec, found, err := records.readDetail(row.PR.Number, head)
+				rec, found, err := sr.records.readDetail(row.PR.Number, head)
 				if err != nil {
-					return paneCheck, err
+					return err
 				}
 				row.ReviewSkippable = found && rec.Skippable
 			}
 		}
 	}
 	if row.State == StateRunning {
-		row.Running, row.RunningUnknown = runningOfWorkers(ctx, deps, w.Agents, paneCheck, sends)
+		row.Running, row.RunningUnknown = runningOfWorkers(ctx, deps, w.Agents, sr.paneCheck, sends)
 	}
-	if row.State == StateConflict && dirErr == nil {
-		if !ok {
+	if row.State == StateConflict && sr.dirErr == nil {
+		if !sr.ok {
 			row.Conflict = ConflictUnsent
 		} else if row.PR != nil {
-			row.Conflict = conflictPhaseOf(records, *row.PR)
+			row.Conflict = conflictPhaseOf(sr.records, *row.PR)
 		}
 	}
-	return paneCheck, stopErr
+	return stopErr
 }
 
-// applyStaffRecords reads staff-active.json and verifies staff-pane.json for
-// an existing workspace records directory, updating row in place.
-func applyStaffRecords(ctx context.Context, herdr Herdr, records WorkspaceRecords, w TaskWorkspace, row *Row, readPanes func() ([]listedPane, error)) StaffPaneCheck {
-	activeState, _, activeErr := records.StaffActive()
-	switch activeState {
+// applyStaffRecords applies the staff-active.json and staff-pane.json reads in
+// sr to row in place.
+func applyStaffRecords(sr workspaceStaffRead, row *Row) {
+	switch sr.active {
+	case StaffActiveNone:
 	case StaffActivePresent:
 		row.StaffActive = true
 		row.Idle = false
 		for i := range row.Questions {
 			row.Questions[i].Check = ""
 		}
-	case StaffActiveUnreadable:
+	default:
 		row.StaffUnreadable = true
-		markRowNeedsCheck(row, "the staff active record cannot be read: "+activeErr.Error())
+		msg := "the staff active record cannot be read"
+		if sr.activeErr != nil {
+			msg += ": " + sr.activeErr.Error()
+		}
+		markRowNeedsCheck(row, msg)
 	}
-	paneCheck := checkStaffPane(ctx, herdr, &records, nil, w.ID, w.Agents, readPanes)
-	row.StaffPaneProcess = staffPaneStatusOf(paneCheck.Kind())
-	if paneCheck.Kind() == StaffPaneExclude {
-		staffPane := paneCheck.Pane().String()
+	row.StaffPaneProcess = staffPaneStatusOf(sr.paneCheck.Kind())
+	if sr.paneCheck.Kind() == StaffPaneExclude {
+		staffPane := sr.paneCheck.Pane().String()
 		for i := range row.Questions {
 			if row.Questions[i].Pane == staffPane {
 				row.Questions[i].Check = ""
 			}
 		}
 	}
-	if paneCheck.BlocksSend() {
-		markRowNeedsCheck(row, paneCheck.Detail())
+	if sr.paneCheck.BlocksSend() {
+		markRowNeedsCheck(row, sr.paneCheck.Detail())
 	}
-	return paneCheck
 }
 
 // markRowNeedsCheck transitions row to StateNeedsCheck with reason appended to

@@ -335,6 +335,18 @@ func TestTakeoverProposal(t *testing.T) {
 		"the route is not OpenCode": func(w *world, _ string) {
 			w.rec.reply("git show refs/remotes/origin/main:.claude/commands/_context.md", repoContext(t))
 		},
+		"only Claude pane is a verified staff pane": func(w *world, tree string) {
+			recs, err := w.store.Records(Worktree{path: tree})
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p1", 4321))
+			w.rec.reply("herdr pane list", paneListOutput([]fakePane{
+				{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: tree, Agent: "claude"},
+				{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: tree, Agent: "opencode"},
+			}))
+			w.rec.reply("herdr pane process-info --pane w1:p1", processInfoOutput("w1:p1", 1000, 4321, 4321))
+		},
 	}
 	for name, remove := range removals {
 		t.Run(name, func(t *testing.T) {
@@ -1537,6 +1549,17 @@ func TestSnapshotStaffRows(t *testing.T) {
 		row := rowOf(t, snap, "ws")
 		if row.StaffPaneProcess != StaffPaneStatusUnreadable || len(snap.Pending) != 0 {
 			t.Fatalf("row = %+v, pending = %+v; want StaffPaneStatusUnreadable and no pending", row, snap.Pending)
+		}
+	})
+
+	t.Run("unknown StaffActiveState fails closed without panic", func(t *testing.T) {
+		row := Row{State: StateProposeNext, Next: &Next{Text: "/mkarch 0001"}}
+		applyStaffRecords(workspaceStaffRead{
+			active:    StaffActiveState(99),
+			paneCheck: StaffPaneCheck{kind: StaffPaneNone},
+		}, &row)
+		if row.State != StateNeedsCheck || !row.StaffUnreadable || row.Next != nil {
+			t.Fatalf("row = %+v; want StateNeedsCheck, StaffUnreadable=true, Next=nil", row)
 		}
 	})
 }

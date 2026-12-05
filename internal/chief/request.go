@@ -650,10 +650,13 @@ func Detail(ctx context.Context, deps Deps, path string) (DetailOutcome, error) 
 		docsDir = docs.Dir
 	}
 	routing, routingErr := ReadRouting(ctx, deps.Cmds, loc.chiefTree.String())
-	d := CollectDetail(ctx, deps, loc.ws, prs[0], docsDir, routing, routingErr, ReportRecordAllowed)
+	ws, staffReason := readDetailStaffState(ctx, deps, NewHerdr(deps.Cmds), loc.ws)
+	d := CollectDetail(ctx, deps, ws, prs[0], docsDir, routing, routingErr, ReportRecordAllowed)
 	// A routing table that cannot be read has no routes: the /fixpr part is
 	// read from origin/main's commit C itself and reports its own failure.
-	d.Fixpr = collectFixpr(ctx, deps, loc, prs[0], d.View, routing)
+	locFiltered := loc
+	locFiltered.ws = ws
+	d.Fixpr = collectFixpr(ctx, deps, locFiltered, prs[0], d.View, routing, staffReason)
 	return DetailOutcome{Detail: &d}, nil
 }
 

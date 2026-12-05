@@ -266,6 +266,9 @@ type workspaceFacts struct {
 	// Takeover holds what the takeover proposal needs, read only when its
 	// other conditions hold.
 	Takeover takeoverFacts
+	// takeoverExclude is a verified staff pane ID to exclude when checking
+	// whether a Claude Code worker pane is ready for takeover.
+	takeoverExclude PaneID
 }
 
 // headState is what a worktree's HEAD is. The zero value is headUnread, the
@@ -508,14 +511,17 @@ func needsTakeoverCheck(f workspaceFacts, next *Next) bool {
 	if key != paneinput.RouteRunplanHigh && key != paneinput.RouteRunplanStandardReview {
 		return false
 	}
-	return takeoverTargetReady(f.Agents)
+	return takeoverTargetReady(f.Agents, f.takeoverExclude)
 }
 
-// takeoverTargetReady reports whether every agent accepts input and one is a
-// Claude Code agent.
-func takeoverTargetReady(agents []agentFacts) bool {
+// takeoverTargetReady reports whether every agent (other than exclude when
+// non-zero) accepts input and one is a Claude Code agent.
+func takeoverTargetReady(agents []agentFacts, exclude PaneID) bool {
 	claude := false
 	for _, a := range agents {
+		if exclude != (PaneID{}) && a.Agent.Pane == exclude {
+			continue
+		}
 		if a.Agent.Status != AgentIdle && a.Agent.Status != AgentDone {
 			return false
 		}
