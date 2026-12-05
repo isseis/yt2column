@@ -267,7 +267,8 @@ func (s *rrState) docBookkept(ctx context.Context, id, parent, path string) (boo
 // and only when the Status row changes: one approval line with a PR number at
 // the end of the change history; or, for a document without a change history
 // whose Comments was "-", blank lines, the change history heading, blank
-// lines, and one approval line with a PR number.
+// lines, and one approval line with a PR number. A document without a change
+// history whose Status row changes must get the latter.
 func linesBookkept(b, a []planmarker.DocLine, marked func(int) bool) bool {
 	if len(a) < len(b) {
 		return false
@@ -288,18 +289,19 @@ func linesBookkept(b, a []planmarker.DocLine, marked func(int) bool) bool {
 		return false
 	}
 	added := a[len(b):]
+	// A document without a change history gets one with its first status
+	// transition (the migration rule), so its approval always creates it, and
+	// only over a Comments of "-": a Comments of another value would be
+	// migrated into it, or lost.
+	if statusChanged && !hasHistory(b) {
+		return commentsNone(b) && createdHistory(added)
+	}
 	if len(added) == 0 {
 		return true
 	}
 	// The line before the appended lines kept its line end above, so it
 	// already ended with a newline.
-	if !statusChanged {
-		return false
-	}
-	if hasHistory(b) {
-		return len(added) == 1 && filledApproval(added[0])
-	}
-	return commentsNone(b) && createdHistory(added)
+	return statusChanged && len(added) == 1 && filledApproval(added[0])
 }
 
 // lineChange is what a bookkeeping change of one line kept in place is.

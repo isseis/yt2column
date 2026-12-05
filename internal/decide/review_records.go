@@ -99,7 +99,9 @@
 //         Status row changes so: blank lines, the change history heading,
 //         blank lines, and one approval line appended (anything else, such
 //         as a moved Comments or a copied approval line, is not of the
-//         shape); the line before what is appended must end with a newline;
+//         shape); a document without a change history whose Status row
+//         changes so must get the latter; the line before what is appended
+//         must end with a newline;
 //       * a change history line whose one not-yet-filled PR number marker
 //         becomes "#" and ASCII digits;
 //       * in PLAN only, a line planMarked's rule marks in place.
@@ -194,7 +196,7 @@
 //     (for merge check run records); an empty set of any of the three is a
 //     failure, and so is a heavy pattern and a light pattern that some model
 //     ID matches both, so a run record's model always names one role (this
-//     check runs whatever the SIDE, in both modes). Match model IDs without
+//     check runs whatever the SIDE, in each of these modes). Match model IDs without
 //     regex or glob evaluation ("." matches only a literal "."; a trailing-*
 //     pattern matches its literal prefix plus a 1..48-char suffix in
 //     [a-z0-9.-]). unreviewed, cli-attempts, and cross-check-fixes modes do

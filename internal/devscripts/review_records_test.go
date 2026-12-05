@@ -510,6 +510,54 @@ func bookkeepingCases() []rrCase {
 		{name: "bookkeeping two approval lines", setup: bookkept("bk-req-draft.md", "bk-req-two-approvals.md"), want: rrLast},
 		{name: "bookkeeping created history with a moved line", setup: bookkept("bk-req-nohist-draft.md", "bk-req-nohist-moved.md"), want: rrLast},
 		{name: "bookkeeping created history over an old Comments", setup: bookkept("bk-req-nohist-commented.md", "bk-req-nohist-approved.md"), want: rrLast},
+		// A document without a change history gets one with its approval.
+		{name: "bookkeeping approves without creating the change history", setup: bookkept("bk-req-nohist-draft.md", "bk-req-nohist-nohistory.md"), want: rrLast},
+		{name: "bookkeeping clears an old Comments without a change history", setup: bookkept("bk-req-nohist-commented.md", "bk-req-nohist-nohistory.md"), want: rrLast},
+		{name: "bookkeeping created history after another line", setup: bookkept("bk-req-nohist-draft.md", "bk-req-nohist-extra-before.md"), want: rrLast},
+		{name: "bookkeeping created history with a line after it", setup: bookkept("bk-req-nohist-draft.md", "bk-req-nohist-trailing.md"), want: rrLast},
+		{name: "bookkeeping approves another Status", setup: bookkept("bk-req-withdrawn.md", "bk-req-approved.md"), want: rrLast},
+		{name: "bookkeeping Reviewer without Status", setup: bookkept("bk-req-draft.md", "bk-req-reviewer-only.md"), want: rrLast},
+		{name: "bookkeeping Comments without Status", setup: bookkept("bk-req-draft.md", "bk-req-comments-only.md"), want: rrLast},
+		// Of the task directory form, but not under docs/tasks/.
+		{name: "bookkeeping outside docs/tasks", setup: func(f *rrFixture) []string {
+			const req = "0001_markers/01_requirements.md"
+			f.write(req, rrPlanSample(f.t, "bk-req-draft.md"))
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.write(req, rrPlanSample(f.t, "bk-req-approved.md"))
+			f.commit("bookkeeping")
+			return rrNone(f, "")
+		}, want: rrLast},
+		// One commit approves a document the PR touched and one it did not.
+		{name: "bookkeeping of a touched and an untouched document", setup: func(f *rrFixture) []string {
+			const arch = "docs/tasks/0001_markers/02_architecture.md"
+			f.write(rrReq, rrPlanSample(f.t, "bk-req-draft.md"))
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.git("switch", "-q", "--detach", "refs/remotes/origin/main")
+			f.write(arch, rrPlanSample(f.t, "bk-req-draft.md"))
+			f.commit("main adds the architecture")
+			next := f.head()
+			f.git("switch", "-q", "feature")
+			f.git("update-ref", "refs/remotes/origin/main", next)
+			f.merge(next)
+			f.write(rrReq, rrPlanSample(f.t, "bk-req-approved.md"))
+			f.write(arch, rrPlanSample(f.t, "bk-req-approved.md"))
+			f.commit("bookkeeping")
+			return rrNone(f, "")
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1"), f.rev("HEAD")) }},
+		// A merge commit after it ends the walk from HEAD.
+		{name: "bookkeeping before a merge commit", setup: func(f *rrFixture) []string {
+			bookkept("bk-req-draft.md", "bk-req-approved.md")(f)
+			f.git("switch", "-q", "--detach", "refs/remotes/origin/main")
+			f.write("main.txt", "main\n")
+			f.commit("main moves")
+			next := f.head()
+			f.git("switch", "-q", "feature")
+			f.git("update-ref", "refs/remotes/origin/main", next)
+			f.merge(next)
+			return rrNone(f, "")
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1"), f.rev("HEAD")) }},
 		// The Status row changes as the rule allows, and its line end too.
 		{name: "bookkeeping changes a line end", setup: func(f *rrFixture) []string {
 			f.write(rrReq, rrPlanSample(f.t, "bk-req-draft.md"))

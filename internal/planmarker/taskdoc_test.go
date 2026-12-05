@@ -36,6 +36,12 @@ var taskDocKinds = map[int]planmarker.DocLineKind{
 	46: planmarker.DocLineHistoryOther,
 	// A deeper heading stays inside the change history.
 	47: planmarker.DocLineHistoryOther,
+	// PR numbers of other forms: no digits, a letter after the digits,
+	// full-width digits, and no closing parenthesis.
+	48: planmarker.DocLineHistoryOther,
+	49: planmarker.DocLineHistoryOther,
+	50: planmarker.DocLineHistoryOther,
+	51: planmarker.DocLineHistoryOther,
 }
 
 func kindsOf(lines []planmarker.DocLine) map[int]planmarker.DocLineKind {
@@ -77,6 +83,12 @@ func TestReadTaskDoc(t *testing.T) {
 		{
 			"table after another heading", []byte("## Document Status\n\n### x\n\n| Status | `draft` |\n| Reviewer |-|\n"),
 			map[int]planmarker.DocLineKind{5: planmarker.DocLineStatusRow},
+		},
+		// A table inside a code block after the status heading is not the
+		// status table.
+		{
+			"fenced table after the status heading", []byte("## Document Status\n\n```\n| Status | `approved` |\n```\n\n| Status | `draft` |\n"),
+			map[int]planmarker.DocLineKind{7: planmarker.DocLineStatusRow},
 		},
 	}
 	for _, c := range cases {
