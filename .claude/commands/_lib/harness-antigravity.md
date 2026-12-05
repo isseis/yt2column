@@ -143,10 +143,10 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
 (checked on 2026-12-05 with Antigravity CLI 1.5.24). When a document asks
 for a limit on a command (the state check call of `_lib/decide-tool.md`,
 10 minutes on each line), make the limit this way. The limit counts from
-the start of the call, so the wait before the command becomes a background
-task is part of it: a timer started after that wait lasts only the rest of
-the limit, and a command that ends after the limit from its start is a
-failure even when it ended normally.
+the start of the call, and every step before the timer starts is part of
+it: the wait before the command becomes a background task, and the time
+between that result and the `schedule` call. A command that ends after the
+limit from its start is a failure even when it ended normally.
 
 1. Call `run_command` with `WaitMsBeforeAsync: 10000`, so a call that ends
    within 10 seconds returns at once. When the result carries no task ID,
@@ -155,15 +155,17 @@ failure even when it ended normally.
    command with `500`; a longer wait only changes when the command becomes
    the background task of step 2.)
 2. When the result carries `Tool is running as a background task with task
-   id: <ID>`, start a timer with `timer-wait` (section 9),
-   `schedule(DurationSeconds: <the limit in seconds less the wait of step
-   1>, TimerCondition: "never", Prompt: ...)`, naming the task ID in its
+   id: <ID>`, measure the time since the call started immediately before
+   this step's `schedule` call, from the two timestamps. Start a timer with
+   `timer-wait` (section 9),
+   `schedule(DurationSeconds: <the limit in seconds less that elapsed
+   time>, TimerCondition: "never", Prompt: ...)`, naming the task ID in its
    prompt, and wait for whichever comes first: the system message
    `Task id "<ID>" finished with result:`, whose `Command exited with code
-   <n>.` is the command's exit status, or the timer. Subtract the wait of
-   step 1 in full, since step 2 runs only after the call has waited that
-   long: the timer and that wait together then last no longer than the
-   limit.
+   <n>.` is the command's exit status, or the timer. The timer and the
+   elapsed time then last no longer than the limit. When no time is left,
+   start no timer and go to step 4 at once: the command has already run
+   longer than the limit.
 3. When the command finishes first, cancel the timer with
    `manage_task(Action: "kill", TaskId: <timer ID>)` and read the result.
 4. When the timer ends first, read the task's `status` with `manage_task`;
