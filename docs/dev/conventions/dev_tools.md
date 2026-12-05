@@ -197,7 +197,10 @@ A per-run tool is not subject to this section.
 A main-built tool is not subject to the rules above for installed tools. No
 user installs it, and it carries no `--protocol` number: the procedure builds
 it, at every call, from the resolved `origin/main` commit, so there is no
-installed copy whose version could differ.
+installed copy whose version could differ. The state check's later calls
+of one review run use the commit its first call resolved
+([decide-tool.md](../../../.claude/commands/_lib/decide-tool.md), "The
+state check call").
 
 An agent builds and runs a main-built tool inside a procedure only through
 its launcher script, as

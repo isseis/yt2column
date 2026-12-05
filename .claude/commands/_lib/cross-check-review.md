@@ -253,8 +253,8 @@ neither the merge-base nor a commit of `origin/main..HEAD`.
 4. Build the scope list from `git diff --name-only <RANGE>` and
    `git diff <RANGE>` ("Scope criteria").
 5. Gather the settled issues ("The prompt").
-6. Take the state ("The state check") and keep each part's hash in this
-   session's context. When the adapter's `pinned-worker` exports the git
+6. Take the state ("The state check") and keep the pinned commit and each
+   part's hash in this session's context. When the adapter's `pinned-worker` exports the git
    inputs to the scratchpad before the launch (Antigravity), export them
    before this step, so the export does not change the state taken here.
 7. Launch the cross-check worker in the background with `pinned-worker`,
@@ -612,8 +612,8 @@ cross-check partial review over the whole PR.
        `Location: <location>`,
        `Criterion: resolution|main-reference|exclusion-error`,
        `Problem: <what is wrong and the scenario>`).
-   - On a state-check difference, use no result, commit nothing, push
-     nothing, and stop with the differing part names and the stop report of
+   - On a state-check difference or a failed state-check call, use no
+     result, commit nothing, push nothing, and stop with the differing part names and the stop report of
      Entry 4's final stage.
 3. **Check the output.** When step 2 returned output (did not already set a
    `not run` STATUS such as `timeout` or `unavailable`), treat the output as
@@ -809,69 +809,42 @@ worktree; the state shared with other worktrees (other branches' refs,
 branches' `branch.<name>.*` settings) changes with other sessions' work and
 is not compared.
 
-Take the state by writing this block to a new file in the scratchpad and
-running it with `bash <file>` from the worktree root. Read the block from
-this file once, before the launch, and keep its text in this session's
-context; write every later file from that kept text, never from this file
-again nor from an earlier file: after the launch, the subagent could have
-changed either. It prints one line per part, `<part> <sha256>`:
+Take the state with the `worktree-state` subcommand of the decision tool,
+called and read as `_lib/decide-tool.md`, "The state check call", says: the
+review run's first call, before its first launch, pins the `origin/main`
+commit, and every later call of the same review run uses that commit. It prints one line per part,
+`<part> <sha256>`, eleven in all. A call that fails, a build failure
+included, cannot compare the state: stop as on a difference, as that
+section says.
 
-```bash
-set -eu -o pipefail
-export LC_ALL=C GIT_OPTIONAL_LOCKS=0
-cd "$(git rev-parse --show-toplevel)"
-part() { printf '%s %s\n' "$1" "$(shasum -a 256 | cut -c1-64)"; }
-hashes() { while IFS= read -r p; do printf '%s %s\n' "$p" "$(shasum -a 256 2>/dev/null <"$p" | cut -c1-64)"; done; }
-git for-each-ref --format='%(refname) %(objectname)' refs/replace | part replace
-d=$(git rev-parse --git-dir); for f in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG rebase-merge rebase-apply sequencer; do [ ! -e "$d/$f" ] || { echo "$f"; ls -lR "$d/$f"; find "$d/$f" -type f | sort | hashes; }; done | part ops
-b=$(git symbolic-ref -q --short HEAD || true); git config --list | awk -v cur="branch.$b." '!/^branch\./ || index($0, cur) == 1 || index($0, "branch.main.") == 1' | part config
-for f in exclude attributes sparse-checkout grafts; do p=$(git rev-parse --git-path "info/$f"); [ ! -e "$p" ] && [ ! -L "$p" ] || echo "$p"; done | hashes | part info
-h=$(git rev-parse --git-path hooks); { [ ! -d "$h" ] || { find "$h" -exec ls -ld {} +; find "$h" -print | sort | hashes; }; } | part hooks
-i=$(mktemp "${TMPDIR:-/tmp}/cross-check-index.XXXXXX"); trap 'rm -f "$i"' EXIT; cp "$(git rev-parse --git-path index)" "$i"; { git -c core.fsmonitor=false ls-files -s -z; GIT_INDEX_FILE="$i" git -c core.fsmonitor=false write-tree; } | part index
-git -c core.fsmonitor=false status --porcelain=v1 -z --untracked-files=all --ignore-submodules=none | part status
-{ git rev-parse HEAD; r=$(git symbolic-ref -q HEAD || true); echo "$r"; [ -z "$r" ] || git rev-parse --verify -q "$r"; } | part head
-git -c core.fsmonitor=false ls-files -v -z | tr '\0' '\n' | { grep -E '^[a-zS] ' || true; } | sed 's/^. //' | hashes | part flags
-{ git -c core.fsmonitor=false ls-files -z --others --ignored --exclude-standard | tr '\0' '\n' | awk '{ l = tolower($0); n = l; sub(/.*\//, "", n) } l != ".claude/settings.local.json" && (l ~ /^\.claude\// || l ~ /^\.agents\// || l == ".env" || l == ".envrc" || l == "claude.local.md" || n ~ /^(claude\.md|agents\.md|agent\.md|gemini\.md|agents\.override\.md|makefile|gnumakefile|go\.mod|go\.work)$/ || n ~ /\.(go|mk|c|h|cc|cpp|cxx|hh|hpp|hxx|m|s|sx|f|for|f90|swig|swigcxx|syso)$/)'; for t in .claude .agents; do [ ! -d "$t" ] || find "$t" -iname .git -prune -print; done; } | sort | hashes | part watched
-{ ls -ld .claude/settings.local.json 2>/dev/null || true; shasum -a 256 2>/dev/null <.claude/settings.local.json || true; } | part settings
-```
-
-The block exits with a status other than `0` when a read it needs fails;
-then the state cannot be compared: stop as on a difference. It compares
-the settings, `info`, and the hooks before it runs a git command that could
-run a hook or a filesystem monitor, and runs those commands with
-`core.fsmonitor` off.
-
-The parts follow what `fixprguard` compares for the same reason
-(`docs/dev/guides/fixprguard_guide.md`, sections 5 and 7.1), plus three it
-does not: the replace refs (`replace`), which `git show` and `git log` would
-follow; an operation in progress in this worktree's git directory (`ops`),
-which would turn the session's next commit into a merge or a cherry-pick;
-and the index's entries with the tree `git write-tree` builds from a copy
-of it (`index`), which the cached trees of the index decide and `git status`
-does not show; the copy keeps the comparison from writing to the index. Then the work tree
-(`status`), HEAD and its branch (`head`), the paths with a skip-worktree or
-assume-unchanged flag and their contents (`flags`), the settings git reads
-except other branches' (`config`), the files below `info/` that git reads
-(`info`: `exclude`, `attributes`, `sparse-checkout`, and `grafts`, each where
-`git rev-parse --git-path` puts it, when it exists or is a symbolic link,
-dangling or not), the hooks directory (`hooks`), the
-ignored files of its watch list and every entry named `.git` below `.claude/` or `.agents/` (`watched`, compared in ASCII case), and
-`.claude/settings.local.json` (`settings`). The rest of `info/` is not
-compared: git does not read it in this worktree, and it is shared state that
-other sessions change. `info/refs` in particular is rewritten by
-`git update-server-info`, which `git repack` runs by default, so an automatic
-`git gc` after a commit or fetch in any worktree changes it. The watch list
-follows `fixprguard`'s: everything below `.claude/` and `.agents/`, and the
-instruction files `CLAUDE.md`, `AGENTS.md`, `AGENT.md`, `GEMINI.md`, and
-`AGENTS.override.md` at any depth. Keep the hashes in
-this session's context, not in a file: the scratchpad is writable by the
-subagent too. When the kept block text or a kept hash is no longer in this
-session's context word for word (for example after a context compaction),
-stop as on a difference: a block read again or a hash rebuilt compares
+The tool's contract (the comment at the top of
+`internal/decide/worktree_state.go` on `origin/main`) says what each part
+records. In short, the parts follow what `fixprguard` compares for the same
+reason (`docs/dev/guides/fixprguard_guide.md`, sections 5 and 7.1): the
+settings git reads except other branches' (`config`), the five files git
+reads from the `info` places (`info`), the hooks directory (`hooks`), the
+work tree (`status`), HEAD and its branch (`head`), the paths with a
+skip-worktree or assume-unchanged flag (`flags`), the ignored files of the
+watch list and the `.git` entries git does not report (`watched`), and
+`.claude/settings.local.json` (`settings`). It adds three that `fixprguard`
+does not compare: the replace refs (`replace`), which `git show` and
+`git log` would follow; an operation in progress in this worktree's git
+directory (`ops`), which would turn the session's next commit into a merge
+or a cherry-pick; and the index's entries with the tree `git write-tree`
+builds from a copy of it (`index`), which the cached trees of the index
+decide and `git status` does not show. The tool reads the settings, `info`,
+and the hooks before it runs a git command that could run a hook or a
+filesystem monitor, and runs every git with hooks and the filesystem
+monitor off. Keep the pinned commit and the hashes in this session's
+context, not in a file: the scratchpad is writable by the subagent too.
+When the pinned commit or a kept hash is no longer in this session's
+context word for word (for example after a context compaction), stop as on
+a difference: a commit resolved again or a hash taken again compares
 nothing.
 
 - **Before the launch:** take the state (launch entry step 6). The work tree
-  is clean then (`_lib/local-cli-review.md` step 1).
+  is clean then (`_lib/local-cli-review.md` step 1). A later launch of the
+  same review run takes it with the pinned commit.
 - **Exit comparison:** at every exit of the review (the result, the timeout
   after stopping the subagent, an error, and before a second call), take the
   state again and compare every part. On any difference, use no result,

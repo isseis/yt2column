@@ -45,6 +45,15 @@ Use `Bash`.
 - Follow `.claude/commands/_context.md` ("Passing a title to `gh`") whenever
   passing a PR title to `gh` so shell expansion cannot leak environment
   variables.
+- **A time limit on one command:** when a document asks for a limit of at
+  most 10 minutes on a command (the state check call of
+  `_lib/decide-tool.md`), run it in the foreground with `Bash`'s `timeout`
+  set to that limit in milliseconds (600,000 for 10 minutes). When the
+  result says the command was stopped at the limit, treat it as the failure
+  the document names. When it says the command moved to the background
+  instead, stop it with `TaskStop` (load it with `ToolSearch`,
+  `select:TaskStop`, before its first use) and treat it as the same
+  failure.
 
 ## 5. web-lookup
 
@@ -94,24 +103,28 @@ Look up `Model` and `Verification pattern` in `.claude/commands/_context.md`
 - **Worktree state check:** take the worktree state check before launch,
   compare all parts on every exit (completion, mismatch, error, timeout, or
   caller stop), and run the post-exit comparison before subsequent commits as
-  required by the calling procedure. Keep the check script text and baseline
-  hashes in session context (never only in scratchpad). On any difference or
-  missing baseline, discard all results and stop Fail-Closed immediately.
+  required by the calling procedure, each with the state check call of
+  `_lib/decide-tool.md`. Keep the pinned commit and baseline hashes in
+  session context (never only in scratchpad). On any difference, a failed
+  call, or a missing baseline, discard all results and stop Fail-Closed
+  immediately.
 - **Timeout and retry:** pair the launch with a 30-minute (1,800-second)
   timer (`timer-wait`). Cancel the timer via `TaskStop` on every exit path.
   Retry at most once on a transient error or usage limit; never retry on model
-  mismatch, timeout, or state-check difference.
+  mismatch, timeout, state-check difference, or failed state-check call.
 - **Parallel workers (high-model review):** launch both discovery workers in
   parallel; if either fails model verification or triggers a state-check
-  difference, stop all active workers with `TaskStop`, cancel the timer, run
+  difference or a failed state-check call, stop all active workers with `TaskStop`, cancel the timer, run
   the exit state check, and stop Fail-Closed.
 - **Failure contract (never substitute another model):**
   - High-model review: Fail-Closed stop (no PR, no push, no fix commits).
   - Cross-check partial review / post-merge check: Fail-Open `not run`
     (`unavailable`, `timeout`, `wrong-model`, or `unreadable`), except a
-    state-check difference which stops Fail-Closed.
+    state-check difference or a failed state-check call, which stops
+    Fail-Closed.
   - PR-review escalation: Fail-Safe `ask` on unavailability, mismatch, timeout,
-    or invalid JSON; Fail-Closed stop on state-check difference.
+    or invalid JSON; Fail-Closed stop on a state-check difference or a failed
+    state-check call.
 - **Cost recording:** record duration (seconds from notification `duration_ms`
   or wall-clock elapsed time) and total tokens (`subagent_tokens`, or `unknown`
   when absent).
