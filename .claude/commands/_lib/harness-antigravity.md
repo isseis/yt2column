@@ -142,7 +142,11 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
 `NotificationTimeoutSeconds` only sends a notification that it still runs
 (checked on 2026-12-05 with Antigravity CLI 1.5.24). When a document asks
 for a limit on a command (the state check call of `_lib/decide-tool.md`,
-10 minutes on each line), make the limit this way:
+10 minutes on each line), make the limit this way. The limit counts from
+the start of the call, so the wait before the command becomes a background
+task is part of it: a timer started after that wait lasts only the rest of
+the limit, and a command that ends after the limit from its start is a
+failure even when it ended normally.
 
 1. Call `run_command` with `WaitMsBeforeAsync: 10000`, so a call that ends
    within 10 seconds returns at once. When the result carries no task ID,
@@ -152,11 +156,14 @@ for a limit on a command (the state check call of `_lib/decide-tool.md`,
    the background task of step 2.)
 2. When the result carries `Tool is running as a background task with task
    id: <ID>`, start a timer with `timer-wait` (section 9),
-   `schedule(DurationSeconds: <the limit in seconds>, TimerCondition:
-   "never", Prompt: ...)`, naming the task ID in its prompt, and wait for
-   whichever comes first: the system message `Task id "<ID>" finished with
-   result:`, whose `Command exited with code <n>.` is the command's exit
-   status, or the timer.
+   `schedule(DurationSeconds: <the limit in seconds less the wait of step
+   1>, TimerCondition: "never", Prompt: ...)`, naming the task ID in its
+   prompt, and wait for whichever comes first: the system message
+   `Task id "<ID>" finished with result:`, whose `Command exited with code
+   <n>.` is the command's exit status, or the timer. Subtract the wait of
+   step 1 in full, since step 2 runs only after the call has waited that
+   long: the timer and that wait together then last no longer than the
+   limit.
 3. When the command finishes first, cancel the timer with
    `manage_task(Action: "kill", TaskId: <timer ID>)` and read the result.
 4. When the timer ends first, read the task's `status` with `manage_task`;
@@ -492,7 +499,9 @@ Implements the contract of `_lib/harness.md`, "The `long-run` contract".
   because the stop does not resume the waiting session (below).
 - **CAP of 30 minutes (rules 8 and 9, item 1):** only when `run_command`
   returned a task ID, start a 30-minute timer with `timer-wait`
-  (`schedule`), naming the task ID and the per-run directory in its prompt.
+  (`schedule`), counting from the start of the call as "A time limit on one
+  command" counts it, and naming the task ID and the per-run directory in
+  its prompt.
   When the timer ends first and `status` holds no exit status, read the
   task's `manage_task` `status` first: `CANCELED` means the user already
   stopped it (`interrupted`, no kill); otherwise stop the command with
