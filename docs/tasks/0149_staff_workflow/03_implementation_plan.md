@@ -229,8 +229,8 @@
 
 - [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
 - [x] PR を作成した: https://github.com/isseis/yt2column/pull/1343
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 3: `/runpr` の staff mode
 
@@ -602,7 +602,7 @@ PR-8 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 ## 6. 実装チェックリスト (Implementation Checklist)
 
 - [x] PR-1 マージ済み（対象ステップ: 1-1）
-- [ ] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4 / 2-5 / 2-6）
+- [x] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4 / 2-5 / 2-6）
 - [ ] PR-2 のマージの後、新しい chief を入れ直した
 - [ ] PR-3 マージ済み（対象ステップ: 3-1 / 3-2）
 - [ ] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3 / 4-4 / 4-5）
@@ -681,7 +681,7 @@ Diff record (AC-06a):
 
 - Compared paths: `.claude/commands/_context.md`
 - Merge-base: `1ded4e94baf066cb2db4fae81627b19e118ea5e0`
-- Compared commit: `319884c27fa8e4e86cd1f8a932dc01c23b6c17e1`
+- Compared commit: `8034ed77a411a046048aa002a52f5c65c5cfe151`
 
 Path diff:
 
@@ -755,6 +755,7 @@ index 75e5b421126a14edc0f65ecef2958e897a8a5386..650af19e40746c6adb31e15f7485195f
 +  agent, model, or effort outside these sets) makes it send nothing.
 
  ### Harness model mapping
+
 ````
 
 ### 差分の記録（AC-20）
