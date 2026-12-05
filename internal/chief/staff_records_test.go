@@ -410,3 +410,49 @@ func TestCheckStaffPane(t *testing.T) {
 		}
 	})
 }
+
+// TestStaffPaneStatusBlocksSend checks that StaffPaneStatus.BlocksSend allows
+// only the four explicit safe statuses and fails closed for changed,
+// unreadable, and unknown values, and that both Row.suppressesSendItems and
+// applyMidTickStaffBlock share that check.
+func TestStaffPaneStatusBlocksSend(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		status StaffPaneStatus
+		want   bool
+	}{
+		{"none", StaffPaneStatusNone, false},
+		{"match", StaffPaneStatusMatch, false},
+		{"missing", StaffPaneStatusMissing, false},
+		{"no_agent", StaffPaneStatusNoAgent, false},
+		{"changed", StaffPaneStatusChanged, true},
+		{"unreadable", StaffPaneStatusUnreadable, true},
+		{"unknown", StaffPaneStatus(99), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.status.BlocksSend(); got != tc.want {
+				t.Errorf("StaffPaneStatus(%d).BlocksSend() = %v, want %v", tc.status, got, tc.want)
+			}
+			row := Row{StaffPaneProcess: tc.status}
+			if got := row.suppressesSendItems(); got != tc.want {
+				t.Errorf("Row{StaffPaneProcess:%d}.suppressesSendItems() = %v, want %v", tc.status, got, tc.want)
+			}
+		})
+	}
+
+	// applyMidTickStaffBlock treats an unknown StaffPaneStatus as already
+	// blocked and does not duplicate needs-check annotations, while a safe
+	// status transitions to StateNeedsCheck on mid-tick unreadable.
+	alreadyBlocked := Row{State: StateNeedsCheck, StaffPaneProcess: StaffPaneStatus(99)}
+	applyMidTickStaffBlock(&alreadyBlocked, &ActionResult{Outcome: OutcomeNotSent, Reason: NotSentStaffUnreadable, Detail: "unreadable"})
+	if alreadyBlocked.StaffUnreadable || len(alreadyBlocked.Unreadable) != 0 {
+		t.Errorf("already-blocked row modified: %+v", alreadyBlocked)
+	}
+
+	safe := Row{State: StateProposeNext, StaffPaneProcess: StaffPaneStatusMatch, Next: &Next{Text: "/mkarch 0001"}}
+	applyMidTickStaffBlock(&safe, &ActionResult{Outcome: OutcomeNotSent, Reason: NotSentStaffUnreadable, Detail: "unreadable"})
+	if !safe.StaffUnreadable || safe.State != StateNeedsCheck || safe.Next != nil || len(safe.Unreadable) != 1 {
+		t.Errorf("safe row after mid-tick unreadable = %+v; want StateNeedsCheck, StaffUnreadable, Next=nil", safe)
+	}
+}

@@ -332,6 +332,19 @@ func staffPaneStatusOf(kind StaffPaneCheckKind) StaffPaneStatus {
 	}
 }
 
+// BlocksSend reports whether a row with this staff pane status must suppress
+// sendable choices and be treated as unreadable. Contract: only the four
+// explicit safe statuses return false; StaffPaneStatusChanged,
+// StaffPaneStatusUnreadable, and any unknown value fail closed (return true).
+func (s StaffPaneStatus) BlocksSend() bool {
+	switch s {
+	case StaffPaneStatusNone, StaffPaneStatusMatch, StaffPaneStatusMissing, StaffPaneStatusNoAgent:
+		return false
+	default:
+		return true
+	}
+}
+
 // StaffPaneCheckKind is the outcome of verifying staff-pane.json against Herdr.
 // The zero value is StaffPaneUnreadable, which fails closed and stops chief
 // from sending to the workspace.
@@ -419,6 +432,13 @@ func (c StaffPaneCheck) FilterAgents(agents []Agent) []Agent {
 // is never treated as a missing pane; a missing records directory (records ==
 // nil with dirErr == nil) is StaffPaneNone; any unreadable record or Herdr
 // failure returns StaffPaneUnreadable.
+//
+// Because callers read the agent list before panes and process-info (across a
+// snapshot round or in readAgentsForSend), a staff agent exiting between those
+// reads leaves inAgents true while process-info already reads the shell's PGID,
+// yielding StaffPaneProcessChanged for one tick. That window is accepted
+// because it fails closed (refusing to send and marking the row needs-check)
+// and clears on the next tick once the agent list reflects the exit.
 func checkStaffPane(ctx context.Context, herdr Herdr, records *WorkspaceRecords, dirErr error, wsID string, wsAgents []Agent, readPanes func() ([]listedPane, error)) StaffPaneCheck {
 	if dirErr != nil {
 		return StaffPaneCheck{kind: StaffPaneUnreadable, detail: "the workspace's records cannot be read: " + dirErr.Error()}

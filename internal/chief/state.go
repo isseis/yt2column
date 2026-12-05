@@ -211,9 +211,7 @@ type Row struct {
 // (proposals, conflicts, reviews, resets, removals, and question relays) for
 // this row because staff is active or its records are unreadable or mismatched.
 func (r Row) suppressesSendItems() bool {
-	return r.StaffActive || r.StaffUnreadable ||
-		r.StaffPaneProcess == StaffPaneStatusChanged ||
-		r.StaffPaneProcess == StaffPaneStatusUnreadable
+	return r.StaffActive || r.StaffUnreadable || r.StaffPaneProcess.BlocksSend()
 }
 
 // agentFacts is one agent with the reading of its screen.

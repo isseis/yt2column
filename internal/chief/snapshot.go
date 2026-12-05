@@ -393,17 +393,18 @@ func readWorkspaceStaff(ctx context.Context, deps Deps, herdr Herdr, w TaskWorks
 // directory or send records cannot be read keeps ConflictRecordsUnreadable,
 // the phase that never sends, and any other conflict row takes its phase from
 // conflictPhaseOf (a stop record that cannot be read is shown by
-// StopUnreadable, not by the phase).
+// StopUnreadable, not by the phase); an unreadable records directory also
+// marks StaffUnreadable and transitions the row to StateNeedsCheck because
+// staff records cannot be read.
 func addRecords(ctx context.Context, deps Deps, git GitReader, w TaskWorkspace, row *Row, sr workspaceStaffRead) error {
 	var stopErr error
 	sends := func(string) (lastCommand, error) { return lastCommand{}, nil }
 	switch {
 	case sr.dirErr != nil:
-		// Whether the workspace is stopped cannot be told, so it is not idle
-		// and calls the human like a stopped one.
+		// Whether the workspace is stopped or staff is active cannot be told,
+		// so the row needs a check and calls the human like a stopped one.
 		row.Idle, row.StopUnreadable, stopErr = false, true, sr.dirErr
-		row.StaffPaneProcess = StaffPaneStatusUnreadable
-		sends = func(string) (lastCommand, error) { return lastCommand{}, sr.dirErr }
+		markRecordsUnreadable(row, sr.paneCheck.Detail(), sr.dirErr)
 	case sr.ok:
 		sends = sr.records.lastSentCommand
 		switch {
@@ -414,10 +415,7 @@ func addRecords(ctx context.Context, deps Deps, git GitReader, w TaskWorkspace, 
 			row.Stopped, row.Idle = sr.stop, false
 		}
 		if sr.listErr != nil {
-			// An unreadable and unlistable records directory already marks
-			// StopUnreadable and reports stopErr; keep the row's state as
-			// addRecords always has for unreadable directories.
-			row.StaffPaneProcess = StaffPaneStatusUnreadable
+			markRecordsUnreadable(row, sr.paneCheck.Detail(), sr.listErr)
 		} else {
 			applyStaffRecords(sr, row)
 		}
@@ -476,6 +474,18 @@ func applyStaffRecords(sr workspaceStaffRead, row *Row) {
 	if sr.paneCheck.BlocksSend() {
 		markRowNeedsCheck(row, sr.paneCheck.Detail())
 	}
+}
+
+// markRecordsUnreadable marks row as needs-check because the workspace's
+// records directory (including staff-active.json and staff-pane.json) could
+// not be read.
+func markRecordsUnreadable(row *Row, detail string, err error) {
+	row.StaffUnreadable = true
+	row.StaffPaneProcess = StaffPaneStatusUnreadable
+	if detail == "" && err != nil {
+		detail = "the workspace's records cannot be read: " + err.Error()
+	}
+	markRowNeedsCheck(row, detail)
 }
 
 // markRowNeedsCheck transitions row to StateNeedsCheck with reason appended to

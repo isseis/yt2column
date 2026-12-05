@@ -200,7 +200,7 @@ func applyMidTickStaffBlock(row *Row, action *ActionResult) {
 			row.Questions[i].Check = ""
 		}
 	case NotSentStaffUnreadable:
-		if row.StaffUnreadable || row.StaffPaneProcess == StaffPaneStatusChanged || row.StaffPaneProcess == StaffPaneStatusUnreadable {
+		if row.StaffUnreadable || row.StaffPaneProcess.BlocksSend() {
 			return
 		}
 		row.StaffUnreadable = true

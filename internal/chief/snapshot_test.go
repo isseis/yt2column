@@ -706,9 +706,8 @@ func TestRunningRowShowsTheLastSend(t *testing.T) {
 }
 
 // TestRecordsDirectoryUnreadable checks that a workspace whose records
-// cannot be read at all marks its stop unreadable and names it as a problem
-// of the round, and that its OpenCode row's running command is undecided as
-// unreadable, since the send records cannot be read either.
+// cannot be read at all marks its stop and staff records unreadable,
+// transitions the row to needs-check, and names it as a problem of the round.
 func TestRecordsDirectoryUnreadable(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -726,8 +725,8 @@ func TestRecordsDirectoryUnreadable(t *testing.T) {
 	}
 	snap := take(t, w)
 	row := rowOf(t, snap, "ws")
-	if row.State != StateRunning || !row.StopUnreadable || row.Urgency != UrgencyNow || row.Running != nil || row.RunningUnknown != RunningUnknownUnreadable {
-		t.Errorf("row = %+v; want running, stop unreadable, now, no command, unreadable", row)
+	if row.State != StateNeedsCheck || !row.StopUnreadable || !row.StaffUnreadable || row.StaffPaneProcess != StaffPaneStatusUnreadable || row.Urgency != UrgencyNow || row.Running != nil || len(row.Unreadable) == 0 {
+		t.Errorf("row = %+v; want needs_check, stop/staff unreadable, now, no command", row)
 	}
 	if len(snap.Problems) != 1 {
 		t.Errorf("problems = %v; want the records that cannot be read", snap.Problems)
@@ -740,8 +739,10 @@ var conflictPRJSON = strings.Replace(openPRJSON, `"MERGEABLE"`, `"CONFLICTING"`,
 // TestSnapshotConflictRow reads a workspace whose open PR GitHub lists as
 // CONFLICTING: the row is a conflict row of the phase with no send yet,
 // later and the human's, showing the PR and its head; with its records
-// directory unreadable, its phase is the one that never sends; an unreadable
-// stop record is shown as such and leaves the phase to the send records.
+// directory unreadable, its phase stays ConflictRecordsUnreadable and the row
+// transitions to needs-check because staff records cannot be read; an
+// unreadable stop record is shown as such and leaves the phase to the send
+// records.
 func TestSnapshotConflictRow(t *testing.T) {
 	t.Parallel()
 	if conflictPRJSON == openPRJSON {
@@ -774,10 +775,19 @@ func TestSnapshotConflictRow(t *testing.T) {
 		}
 		snap := take(t, w)
 		row := rowOf(t, snap, "ws")
+		out := snap.Output().Rows[0]
+		if broken == "directory" {
+			if row.State != StateNeedsCheck || row.Conflict != want || !row.StopUnreadable || !row.StaffUnreadable || row.StaffPaneProcess != StaffPaneStatusUnreadable || row.PR == nil || row.PR.Head.String() != prHead || row.Position.Progress != ProgressNeedsCheck || row.Urgency != UrgencyNow || row.Turn != TurnHuman {
+				t.Errorf("%q unreadable: row = %+v; want needs_check with ConflictRecordsUnreadable and StopUnreadable/StaffUnreadable", broken, row)
+			}
+			if out.State != "needs_check" || out.Conflict != nil || out.PR == nil || out.PR.Head != prHead || len(snap.Pending) != 0 {
+				t.Errorf("%q unreadable: output = %+v, pending = %+v", broken, out, snap.Pending)
+			}
+			continue
+		}
 		if row.State != StateConflict || row.Conflict != want || row.PR == nil || row.PR.Head.String() != prHead || row.Position.Progress != ProgressConflict {
 			t.Errorf("%q unreadable: row = %+v; want a conflict row of phase %d", broken, row, want)
 		}
-		out := snap.Output().Rows[0]
 		if out.Conflict == nil || out.Conflict.Phase != conflictPhaseName(want) || out.PR == nil || out.PR.Head != prHead || out.State != "conflict" {
 			t.Errorf("%q unreadable: output = %+v, conflict %+v, pr %+v", broken, out, out.Conflict, out.PR)
 		}
@@ -1534,6 +1544,55 @@ func TestSnapshotStaffRows(t *testing.T) {
 		}
 	})
 
+	t.Run("unreadable records dir marks question row needs_check and non-relayable", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			spoil func(t *testing.T, w *world, tree string)
+		}{
+			{"dirErr (regular file at records dir)", func(t *testing.T, w *world, tree string) {
+				badPath := filepath.Join(w.store.Dir(), workspaceDirOf(Worktree{path: tree}))
+				if err := os.WriteFile(badPath, []byte("not-a-dir"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}},
+			{"listErr (mode 0000 records dir)", func(t *testing.T, w *world, tree string) {
+				if os.Geteuid() == 0 {
+					t.Skip("root reads mode 0000 directories")
+				}
+				recs, err := w.store.Records(Worktree{path: tree})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chmod(recs.dir, 0); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Chmod(recs.dir, 0o700) })
+			}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				w := newWorld(t)
+				tree := w.add(fakeWorkspace{
+					ID: "w1", Label: "ws", Branch: taskBranch, Status: "blocked",
+					Screen: "claude-question-single.ansi", PRs: "[]",
+				})
+				tc.spoil(t, w, tree)
+
+				snap := take(t, w)
+				row := rowOf(t, snap, "ws")
+				if row.State != StateNeedsCheck || !row.StaffUnreadable || row.StaffPaneProcess != StaffPaneStatusUnreadable || len(row.Unreadable) == 0 {
+					t.Fatalf("row = %+v; want StateNeedsCheck, StaffUnreadable, StaffPaneStatusUnreadable, non-empty Unreadable", row)
+				}
+				if len(snap.Pending) != 0 {
+					t.Fatalf("pending = %+v; want none", snap.Pending)
+				}
+				out := snap.Output()
+				if len(out.Rows[0].Questions) != 1 || out.Rows[0].Questions[0].Relayable || out.Rows[0].Questions[0].Check != "" {
+					t.Errorf("row output questions = %+v; want non-relayable question consistent with pending", out.Rows[0].Questions)
+				}
+			})
+		}
+	})
+
 	t.Run("unreadable records dir suppresses sendable pending items", func(t *testing.T) {
 		w := newWorld(t)
 		tree := w.add(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch, PRs: openPRJSON})
@@ -1547,8 +1606,8 @@ func TestSnapshotStaffRows(t *testing.T) {
 
 		snap := take(t, w)
 		row := rowOf(t, snap, "ws")
-		if row.StaffPaneProcess != StaffPaneStatusUnreadable || len(snap.Pending) != 0 {
-			t.Fatalf("row = %+v, pending = %+v; want StaffPaneStatusUnreadable and no pending", row, snap.Pending)
+		if row.State != StateNeedsCheck || !row.StaffUnreadable || row.StaffPaneProcess != StaffPaneStatusUnreadable || len(snap.Pending) != 0 {
+			t.Fatalf("row = %+v, pending = %+v; want StateNeedsCheck, StaffUnreadable, StaffPaneStatusUnreadable, no pending", row, snap.Pending)
 		}
 	})
 
