@@ -871,7 +871,10 @@ its security rules in `docs/dev/security.md` §8.
   old-value table and the "Harness model mapping" table of `_context.md`,
   the output of the git commands the subcommands run (`rev-list`,
   `diff-tree`, `ls-files`, `ls-tree`, `cat-file`, and the like), the paths
-  `/fixpr` writes into the argument files, the PR facts file of
+  `/fixpr` writes into the argument files, the bookkeeping lines of a task
+  document's Document Status table and change history that a commit
+  changes, as `internal/planmarker`'s `ReadTaskDoc` classifies them (the
+  bookkeeping commits of `coverage`), the PR facts file of
   `fixpr-route` (read by `internal/fixprroute`'s `ParsePRView`), the
   names of the ADR files, and what `worktree-state` reads: the tag of each
   `git ls-files -v` item, the trailing `/` of a directory item of the
@@ -1278,10 +1281,18 @@ Only the conventions a linter does not check are worth stating:
   `**実装モデル要件**: `, `PR 構成`, `グリーンゲート`, `PR を作成した`,
   `PR がマージされた`, and `次のブランチへ切り替えた`), which the package reads
   to locate a plan's PR markers, implementation model requirement, and PR
-  progress checkboxes. Comments, identifiers, and error messages stay English,
-  and Japanese sample plans for tests live under `testdata/`, not as Go
-  literals. Reason: the plan is a Japanese document, so the literal has to
-  equal its text, as for a guard test. Boundary: `internal/decide` does not
+  progress checkboxes; and a literal that has to equal the change history
+  heading, a fixed part of an approval line, or the not-yet-filled PR number
+  marker of a task document (`## 変更履歴`, `承認（`, `、#`, `）`, and
+  `#未記入`), which the package reads to classify the lines of a task
+  document's Document Status table and change history (`ReadTaskDoc`).
+  Comments, identifiers, and error messages stay English, and Japanese sample
+  plans and task documents for tests live under `testdata/`, not as Go
+  literals. Reason: the plan and the task documents are Japanese documents, so
+  the literal has to equal their text, as for a guard test. Boundary:
+  `internal/planmarker` only classifies a task document's lines; whether a
+  commit only records a review is judged by `internal/decide`, which holds no
+  Japanese literal. `internal/decide` does not
   carry Japanese literals; the plan-text literals of the shared reading live in
   `internal/planmarker`, and those only `chief` reads stay under the task
   reader's exception below.

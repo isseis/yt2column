@@ -277,7 +277,11 @@ Run this after the calling command's last commit, with a clean working tree.
 
 2. Run CHECKS. If they fail, fix, commit, and run them again; do not go on to
    the push until they pass.
-2.5. Check the commits still awaiting local CLI review. Resolve HEAD and the
+2.5. Check the commits still awaiting local CLI review: those no review is
+   known to have seen (the `coverage` mode counts the local CLI review's seen
+   ranges, the cross-check records it counts, and the bookkeeping commits;
+   the comment at the top of `internal/decide/review_records.go` holds its
+   rules). Resolve HEAD and the
    merge-base with origin/main. Run these commands separately, as
    `_lib/decide-tool.md` says, writing the launcher to a new scratchpad file
    outside the work tree and using the full ID from the first command.

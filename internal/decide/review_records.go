@@ -2,7 +2,7 @@
 // commit messages and decides, by fixed rules, what a review gate needs to
 // know.
 //
-// Usage: decide review-records coverage <LAST_REVIEWED> <HEAD> [<PLAN>]
+// Usage: decide review-records coverage <LAST_REVIEWED> <HEAD> [<PLAN> [<SIDE>]]
 //        decide review-records unreviewed <HEAD> [<PLAN>]
 //        decide review-records cross-check <ENTRY> <HEAD> <PLAN> [<SIDE>]
 //        decide review-records fable <ENTRY> <HEAD> <PLAN> [<SIDE>]   # migration alias
@@ -13,8 +13,9 @@
 // The first argument chooses the mode; any other mode is a failure, which
 // prints nothing on standard output.
 //
-// Mode coverage: whether the local CLI review saw every commit after the last
-// completed manual PR review (.claude/commands/runpr.md, step 3, and
+// Mode coverage: whether a review saw every commit after the last completed
+// manual PR review: the local CLI review, or a cross-check partial review
+// whose record counts (.claude/commands/runpr.md, step 3, and
 // .claude/commands/_lib/local-cli-review.md, "Reading the record lines").
 //
 //   Before a PR opens, task-pr-handoff.md Part B step 2.5 calls coverage
@@ -26,6 +27,13 @@
 //   PLAN           optional: for an implementation PR, the task's
 //                  docs/tasks/<task-dir>/03_implementation_plan.md; an empty
 //                  value reads as no PLAN
+//   SIDE           optional: heavy or light, byte for byte, the side of the
+//                  PR (the PR kind of cross-check-review.md); it chooses only
+//                  which cross-check records count (below). Leaving it out
+//                  reads as heavy, the opposite of the cross-check mode's
+//                  default, so a caller written before the side existed is
+//                  judged by the side that counts fewer records; an empty
+//                  value, any other value, or a fifth argument is a failure
 //
 // Output, on standard output:
 //   ALL            every commit judged is known to be seen
@@ -49,10 +57,65 @@
 //         /runpr mark them (see planMarked below), with the line end (LF or
 //         CRLF) of every kept line unchanged; never with PLAN absent;
 //       * inside the range of a seen-range line ("Local CLI reviewed:") that
-//         passes every check below.
-//     Any other commit, a merge commit included, is not known to be seen.
-//     The "not run" lines neither cancel a seen range nor add to one, so the
-//     mode does not read them.
+//         passes every check below, under the widened START check (the
+//         cross-check mode's contract below), so a line read before a merge
+//         of origin/main moved the merge-base still counts;
+//       * inside the range of a cross-check record coverage counts (below);
+//       * a bookkeeping commit (below).
+//     A commit inside a counted range is seen whatever its parents, a merge
+//     commit included: a record written after a merge can hold it. Any other
+//     commit, a merge commit included, is not known to be seen. The local
+//     "not run" lines, the fix-range lines ("Cross-check fixes:" and "Merge
+//     gate fixes:"), and the cross-check not-run records of a reason other
+//     than "no-target" neither cancel a counted range nor add to one.
+//   - A cross-check record counts when it has the form the cross-check mode
+//     reads (below: the new or legacy prefix, run or not-run, and on
+//     "no-target" lines the form with or without "; model <model-id>"), its
+//     range passes the checks of a seen-range line under the widened START
+//     check, and it is accepted at SIDE by origin/main's _context.md
+//     patterns:
+//       * at heavy: a run record whose model ID matches a Role ==
+//         cross-check pattern, or a "no-target" not-run record whose model
+//         ID matches one (a "no-target" line without a model does not
+//         count);
+//       * at light: a run record whose model ID matches a Role ==
+//         cross-check or Role == cross-check-light pattern, or a "no-target"
+//         not-run record with or without a model.
+//     A record written before or after the PR opened counts alike.
+//   - A bookkeeping commit is a commit of /runpr's PRE_MERGE that records a
+//     review in the task documents and changes nothing else. A commit is of
+//     a bookkeeping shape when it has one parent and changes only
+//     docs/tasks/<task-dir>/01_requirements.md, 02_architecture.md, or
+//     03_implementation_plan.md, each a regular file modified in place, each
+//     only in its bookkeeping lines as planmarker.ReadTaskDoc classifies
+//     them (a document it cannot read is not), every line end unchanged:
+//       * the Status row from `draft` to `approved`;
+//       * the Review date row to a YYYY-MM-DD date, the Reviewer row to the
+//         form of a GitHub login, and the Comments row to "-", each only
+//         when the same document's Status row changes so;
+//       * one approval line with a PR number appended after the last line,
+//         when the document has a change history and its Status row
+//         changes so; when it has none, its Comments was "-", and its
+//         Status row changes so: blank lines, the change history heading,
+//         blank lines, and one approval line appended (anything else, such
+//         as a moved Comments or a copied approval line, is not of the
+//         shape); a document without a change history whose Status row
+//         changes so must get the latter; the line before what is appended
+//         must end with a newline;
+//       * a change history line whose one not-yet-filled PR number marker
+//         becomes "#" and ASCII digits;
+//       * in PLAN only, a line planMarked's rule marks in place.
+//     The Process and Created rows and every other line stay byte for byte.
+//     A commit of the shape is a bookkeeping commit when every document it
+//     changes is changed by another single-parent branch commit that is
+//     neither of the shape nor empty nor a plan checkbox commit (a review is
+//     recorded only for a document the PR touched), and every commit after
+//     it up to HEAD, walking the first parents, is a single-parent commit
+//     that is empty, a plan checkbox commit, or of the shape: the bookkeeping
+//     is the last thing /runpr writes. A later commit of the shape that does
+//     not count stays unseen itself, so it needs no stricter walk. In PLAN,
+//     only in-place markings count: a marking that inserts lines is not of
+//     the shape. The PR number and the login are checked by form only.
 //   - A seen-range line counts only when it is a whole line, from the first
 //     column, of the message of a commit in origin/main..HEAD, matching the
 //     form exactly, and when: START and END each resolve to exactly one
@@ -75,10 +138,11 @@
 //     followed (GIT_NO_REPLACE_OBJECTS, and GIT_GRAFT_FILE set to /dev/null),
 //     and a partial clone's missing object fails instead of being fetched
 //     (GIT_NO_LAZY_FETCH).
-//   - Failure: any failed git step, an argument of another form, or an
-//     origin/main that names no commit prints "PARTIAL" alone (no count), a
-//     diagnostic on standard error, and exits 1. A caller reads a status
-//     other than 0, or a first line of another form, as PARTIAL.
+//   - Failure: any failed git step, an argument of another form, an
+//     origin/main that names no commit, or a missing or malformed
+//     origin/main:.claude/commands/_context.md prints "PARTIAL" alone (no
+//     count), a diagnostic on standard error, and exits 1. A caller reads a
+//     status other than 0, or a first line of another form, as PARTIAL.
 //   - It uses no network and writes no file.
 //
 // Mode unreviewed: the commits of a PR the local CLI review did not review,
@@ -88,13 +152,10 @@
 //   HEAD   the commit to be pushed, 40 hexadecimal characters
 //   PLAN   optional, as for coverage
 //
-// unreviewed <HEAD> [<PLAN>] is coverage none <HEAD> [<PLAN>] with two
-// differences, and every other rule, output, and failure as for coverage:
-//   - a seen-range line's START also passes under the widened START check
-//     (the cross-check mode's contract below), so a line read before a merge
-//     of origin/main moved the merge-base still counts;
-//   - a merge commit inside the range of a seen-range line that passes the
-//     checks is known to be seen.
+// unreviewed <HEAD> [<PLAN>] is coverage none <HEAD> [<PLAN>] without the
+// cross-check records and the bookkeeping commits: only the local CLI
+// review's seen-range lines count, with the empty and plan checkbox commits,
+// and it does not read _context.md. Every other rule, output, and failure is as for coverage.
 //
 // Mode cross-check (alias: fable): whether the branch's last cross-check
 // partial review record still covers the branch
@@ -125,8 +186,9 @@
 //                    --topo-order
 //
 // Contract:
-//   - Model pattern validation: in cross-check (and alias fable) and
-//     review-range modes only, read origin/main:.claude/commands/_context.md
+//   - Model pattern validation: in cross-check (and alias fable),
+//     review-range, and coverage modes only, read
+//     origin/main:.claude/commands/_context.md
 //     and validate its entire "### Harness model mapping" table fail-closed
 //     before judging records. Collect all non-"-" Verification patterns for
 //     Role == cross-check (the heavy role) and Role == cross-check-light (the
@@ -134,11 +196,11 @@
 //     (for merge check run records); an empty set of any of the three is a
 //     failure, and so is a heavy pattern and a light pattern that some model
 //     ID matches both, so a run record's model always names one role (this
-//     check runs whatever the SIDE, in both modes). Match model IDs without
+//     check runs whatever the SIDE, in each of these modes). Match model IDs without
 //     regex or glob evaluation ("." matches only a literal "."; a trailing-*
 //     pattern matches its literal prefix plus a 1..48-char suffix in
-//     [a-z0-9.-]). coverage, unreviewed, cli-attempts, and cross-check-fixes
-//     modes do not read _context.md.
+//     [a-z0-9.-]). unreviewed, cli-attempts, and cross-check-fixes modes do
+//     not read _context.md.
 //   - The widened START check: a range line's START passes it when START is
 //     the merge-base of origin/main and HEAD, a commit of origin/main..HEAD,
 //     or a commit origin/main reaches such that origin/main reaches no
@@ -330,9 +392,10 @@
 // (docs/tasks/0114_fable_record_after_merge/02_architecture.md, 3.2), the
 // review-range mode's SKIP and START on the basis of the design of task 0131
 // (docs/tasks/0131_cross_check_light_role/02_architecture.md, 3.4), and the
-// cli-attempts and cross-check-fixes modes on the basis of the design of
+// cli-attempts and cross-check-fixes modes and the cross-check records and
+// SIDE and the bookkeeping commits of coverage on the basis of the design of
 // task 0151 (docs/tasks/0151_local_cli_review_per_pr/02_architecture.md,
-// 3.7.2 and 3.7.8); no command document restates them. A change to them
+// 3.7.1, 3.7.2, 3.7.4, 3.7.5, and 3.7.8); no command document restates them. A change to them
 // changes this header and the tests in internal/decide and
 // internal/devscripts/review_records_test.go together.
 //
@@ -361,7 +424,9 @@ const (
 	modeCrossCheckFixes       = "cross-check-fixes"
 	lastReviewedNone          = "none"
 	coverageMinArgs           = 2
-	coverageMaxArgs           = 3
+	coverageMaxArgs           = 4
+	coveragePlanArg           = 2
+	coverageSideArg           = 3
 	unreviewedMinArgs         = 1
 	unreviewedMaxArgs         = 2
 	crossCheckMinArgs         = 3
@@ -475,13 +540,22 @@ func validateOptionalPlan(plan string) error {
 }
 
 func rrCoverage(ctx context.Context, inv Invocation, args []string) (string, error) {
-	if len(args) != coverageMinArgs && len(args) != coverageMaxArgs {
-		return "", fmt.Errorf("%w: coverage expects 2 or 3 arguments, got %d", errUsage, len(args))
+	if len(args) < coverageMinArgs || len(args) > coverageMaxArgs {
+		return "", fmt.Errorf("%w: coverage expects 2 to 4 arguments, got %d", errUsage, len(args))
 	}
 	last, head := args[0], args[1]
 	plan := ""
-	if len(args) == coverageMaxArgs {
-		plan = args[2]
+	if len(args) > coveragePlanArg {
+		plan = args[coveragePlanArg]
+	}
+	// Leaving SIDE out reads as heavy, the side that counts fewer records, so
+	// a caller written before the side existed is not judged more loosely.
+	sd := sideHeavy
+	if len(args) > coverageSideArg {
+		var ok bool
+		if sd, ok = parseSide(args[coverageSideArg]); !ok {
+			return "", fmt.Errorf("%w: SIDE is neither heavy nor light", errUsage)
+		}
 	}
 	if last != lastReviewedNone && !isHex40(last) {
 		return "", fmt.Errorf("%w: LAST_REVIEWED is neither none nor 40 hexadecimal characters", errUsage)
@@ -493,6 +567,10 @@ func rrCoverage(ctx context.Context, inv Invocation, args []string) (string, err
 		return "", err
 	}
 	s, err := loadBranch(ctx, inv, head, plan)
+	if err != nil {
+		return "", err
+	}
+	pats, err := s.loadHarnessPatterns(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -515,7 +593,7 @@ func rrCoverage(ctx context.Context, inv Invocation, args []string) (string, err
 	if err != nil {
 		return "", err
 	}
-	return s.judgeSeen(ctx, judged, false)
+	return s.judgeSeen(ctx, judged, seenRule{coverage: true, pats: pats, side: sd})
 }
 
 func rrUnreviewed(ctx context.Context, inv Invocation, args []string) (string, error) {
@@ -541,7 +619,7 @@ func rrUnreviewed(ctx context.Context, inv Invocation, args []string) (string, e
 	if err != nil {
 		return "", err
 	}
-	return s.judgeSeen(ctx, judged, true)
+	return s.judgeSeen(ctx, judged, seenRule{})
 }
 
 // side is the PR's side for the cross-check run records: which roles' model
@@ -708,7 +786,7 @@ func (s *rrState) collectCrossCheckFixes(ctx context.Context, ordered []string) 
 			if !ok || kind != fixRangeCrossCheck {
 				continue
 			}
-			start, end, ok, err := s.checkedRange(ctx, holder, start12, end12, true)
+			start, end, ok, err := s.checkedRange(ctx, holder, start12, end12)
 			if err != nil {
 				return nil, err
 			}
@@ -909,9 +987,9 @@ func (s *rrState) resolve12(ctx context.Context, prefix string) (string, bool, e
 
 // checkedRange returns the commits the 12-hex prefixes start12 and end12 of a
 // line in the message of commit holder name, and whether the line passes the
-// checks of a seen-range line; with widen, START passes the widened START
-// check instead (the cross-check mode's contract).
-func (s *rrState) checkedRange(ctx context.Context, holder, start12, end12 string, widen bool) (start, end string, ok bool, err error) {
+// checks of a seen-range line, START under the widened START check (the
+// cross-check mode's contract).
+func (s *rrState) checkedRange(ctx context.Context, holder, start12, end12 string) (start, end string, ok bool, err error) {
 	if start, ok, err = s.resolve12(ctx, start12); err != nil || !ok {
 		return "", "", false, err
 	}
@@ -936,9 +1014,6 @@ func (s *rrState) checkedRange(ctx context.Context, holder, start12, end12 strin
 	// Widened: a START behind a merge of origin/main passes only when the
 	// range holds no commit origin/main reaches, so a range made after the
 	// merge, which holds main's commits, is still ignored.
-	if !widen {
-		return "", "", false, nil
-	}
 	if ok, err = s.g.isAncestor(ctx, start, s.originMain); err != nil || !ok {
 		return "", "", false, err
 	}
@@ -973,13 +1048,36 @@ func (s *rrState) rangeCommits(ctx context.Context, start, end string) ([]string
 	return ids, nil
 }
 
-// judgeSeen prints the result of coverage for the commits judged, oldest
-// first. widen chooses the two points where unreviewed differs: the widened
-// START check, and a merge commit inside a seen range is seen.
-func (s *rrState) judgeSeen(ctx context.Context, judged []string, widen bool) (string, error) {
-	seen, err := s.seenCommits(ctx, widen)
+// seenRule is what judgeSeen counts beyond the seen-range lines, the empty
+// commits, and the plan checkbox commits, which both modes count: the zero
+// value is the unreviewed mode's rule.
+type seenRule struct {
+	// coverage counts the ranges of the cross-check records pats and side
+	// accept, and the bookkeeping commits (bookkeeping.go).
+	coverage bool
+	pats     rrPatterns
+	side     side
+}
+
+// judgeSeen prints the result of coverage or unreviewed for the commits
+// judged, oldest first. A range line's START passes the widened START check,
+// and a commit inside a counted range is seen, a merge commit included.
+func (s *rrState) judgeSeen(ctx context.Context, judged []string, rule seenRule) (string, error) {
+	seen, err := s.seenCommits(ctx)
 	if err != nil {
 		return "", err
+	}
+	if rule.coverage {
+		if err := s.addCountedCrossCheck(ctx, rule.pats, rule.side, seen); err != nil {
+			return "", err
+		}
+		kept, err := s.bookkeepingCommits(ctx)
+		if err != nil {
+			return "", err
+		}
+		for id := range kept {
+			seen[id] = struct{}{}
+		}
 	}
 
 	var unseen []string
@@ -992,7 +1090,7 @@ func (s *rrState) judgeSeen(ctx context.Context, judged []string, widen bool) (s
 		if err != nil {
 			return "", err
 		}
-		if _, isSeen := seen[id]; isSeen && (widen || single) {
+		if _, isSeen := seen[id]; isSeen {
 			continue
 		}
 		if single {
@@ -1024,9 +1122,8 @@ func (s *rrState) commitSummaryLine(ctx context.Context, id string) ([]byte, err
 }
 
 // seenCommits returns every commit inside the range of a seen-range line of
-// a branch commit that passes the checks (widen: under the widened START
-// check).
-func (s *rrState) seenCommits(ctx context.Context, widen bool) (map[string]struct{}, error) {
+// a branch commit that passes the checks under the widened START check.
+func (s *rrState) seenCommits(ctx context.Context) (map[string]struct{}, error) {
 	seen := map[string]struct{}{}
 	for _, holder := range s.branchList {
 		c, err := s.commit(ctx, holder)
@@ -1038,23 +1135,78 @@ func (s *rrState) seenCommits(ctx context.Context, widen bool) (map[string]struc
 			if !ok {
 				continue
 			}
-			start, end, ok, err := s.checkedRange(ctx, holder, start12, end12, widen)
-			if err != nil {
+			if err := s.addRange(ctx, holder, start12, end12, seen); err != nil {
 				return nil, err
-			}
-			if !ok {
-				continue
-			}
-			ids, err := s.rangeCommits(ctx, start, end)
-			if err != nil {
-				return nil, err
-			}
-			for _, id := range ids {
-				seen[id] = struct{}{}
 			}
 		}
 	}
 	return seen, nil
+}
+
+// addRange adds to set every commit of the range start12..end12 of a line of
+// holder's message when the line passes the checks of a seen-range line under
+// the widened START check.
+func (s *rrState) addRange(ctx context.Context, holder, start12, end12 string, set map[string]struct{}) error {
+	start, end, ok, err := s.checkedRange(ctx, holder, start12, end12)
+	if err != nil || !ok {
+		return err
+	}
+	ids, err := s.rangeCommits(ctx, start, end)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		set[id] = struct{}{}
+	}
+	return nil
+}
+
+// addCountedCrossCheck adds to seen every commit inside the range of a
+// cross-check record of a branch commit that coverage counts at sd (see
+// countedAt) and that passes the checks under the widened START check.
+func (s *rrState) addCountedCrossCheck(ctx context.Context, pats rrPatterns, sd side, seen map[string]struct{}) error {
+	for _, holder := range s.branchList {
+		c, err := s.commit(ctx, holder)
+		if err != nil {
+			return err
+		}
+		for _, line := range c.lines {
+			rec, ok := parseCrossCheckRecord(line)
+			if !ok || !pats.countedAt(rec, sd) {
+				continue
+			}
+			if err := s.addRange(ctx, holder, rec.start12, rec.end12, seen); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// countedAt reports whether coverage counts the cross-check record rec at sd:
+// a run record whose model a pattern of sd accepts (runRecordAccepted), and a
+// "no-target" not-run record, at heavy only with a model a heavy pattern
+// matches, at light with or without a model. A not-run record of any other
+// reason saw nothing and never counts, and a side other than heavy or light
+// (the zero value) counts nothing.
+func (p rrPatterns) countedAt(rec crossCheckRecord, sd side) bool {
+	if sd != sideHeavy && sd != sideLight {
+		return false
+	}
+	switch rec.kind {
+	case recordRun:
+		return p.runRecordAccepted(rec.model, sd)
+	case recordNotRun:
+		if rec.reason != crossCheckNotRunNoTarget {
+			return false
+		}
+		if sd == sideHeavy {
+			return modelpattern.MatchesAny(rec.model, p.heavy)
+		}
+		return true
+	default:
+		return false
+	}
 }
 
 // knownSeenSingle reports whether a commit with the one parent is empty or a
@@ -1565,7 +1717,7 @@ func (j *crossCheckJudgment) lastRecord(ctx context.Context, ordered []string, p
 			if rec.kind == recordRun && !pats.runRecordAccepted(rec.model, sd) {
 				continue
 			}
-			start, end, ok, err := s.checkedRange(ctx, holder, rec.start12, rec.end12, true)
+			start, end, ok, err := s.checkedRange(ctx, holder, rec.start12, rec.end12)
 			if err != nil {
 				return "", "", err
 			}
@@ -1607,7 +1759,7 @@ func (s *rrState) fixesOfRecord(ctx context.Context, holder string) (map[string]
 		if !ok {
 			continue
 		}
-		start, end, ok, err := s.checkedRange(ctx, holder, start12, end12, true)
+		start, end, ok, err := s.checkedRange(ctx, holder, start12, end12)
 		if err != nil {
 			return nil, err
 		}
@@ -1739,7 +1891,7 @@ func (s *rrState) mergeFixes(ctx context.Context, holder string, named []string,
 		if !ok {
 			continue
 		}
-		start, end, ok, err := s.checkedRange(ctx, holder, start12, end12, true)
+		start, end, ok, err := s.checkedRange(ctx, holder, start12, end12)
 		if err != nil {
 			return err
 		}

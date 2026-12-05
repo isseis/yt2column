@@ -79,7 +79,7 @@ flowchart TD
     REM1["見ていないコミットの<br>クロスチェック<br>（単独の部分レビューか merge check）"]
     REM1C["その修正の<br>ローカルの CLI レビュー"]
     GUARD("文書のガード")
-    UNREV{"ローカルの CLI が<br>見ていないコミットがあるか"}
+    UNREV{"ローカルの CLI も<br>クロスチェック（重い側）も<br>見ていないコミットがあるか"}
     CLI2["そのコミットの<br>ローカルの CLI レビュー"]
     PP{"push の直前:<br>クロスチェックが見ていない<br>コミットがあるか"}
     REM2["見ていないコミットの<br>クロスチェック"]
@@ -203,7 +203,7 @@ flowchart TD
     GG2("グリーンゲート")
     REDO{"上位モデルのレビューが<br>要るか（決め直す）"}
     HIGH2["上位モデルのレビュー<br>（high）"]
-    UNREV{"ローカルの CLI が<br>見ていないコミットがあるか"}
+    UNREV{"ローカルの CLI も<br>クロスチェック（重い側）も<br>見ていないコミットがあるか"}
     CLI3["そのコミットの<br>ローカルの CLI レビュー"]
     PP{"push の直前:<br>クロスチェックが見ていない<br>コミットがあるか"}
     REM2["見ていないコミットの<br>クロスチェック"]
@@ -310,7 +310,7 @@ flowchart TD
 
 ### 1.3. PR を作成してからマージするまで（`/runpr`・`/fixpr`）
 
-人が PR をレビューしてから `/runpr` を走らせる。PR のない単独の変更では、`/runpr` が、ブランチ全体のローカルの CLI レビューと README の同期を経て、その後のコミットを CLI が見たことを確かめてから PR を作る。`/runpr` は CI とレビューのスレッドを待ち、スレッドを `/fixpr` で片付ける。`/fixpr` の各ラウンドの修正は、ローカルの CLI レビューが見る。未レビューの変更が残っていれば、エスカレーションの判定がマージの質問の勧めを決める。手動の PR レビューは、利用者がマージの質問で選んだときだけ走る。
+人が PR をレビューしてから `/runpr` を走らせる。PR のない単独の変更では、`/runpr` が、ブランチ全体のローカルの CLI レビューと README の同期を経て、その後のコミットをローカルの CLI かクロスチェック（今は重い側の記録だけ）が見たことを確かめてから PR を作る。`/runpr` は CI とレビューのスレッドを待ち、スレッドを `/fixpr` で片付ける。`/fixpr` の各ラウンドの修正は、ローカルの CLI レビューが見る。未レビューの変更が残っていれば、エスカレーションの判定がマージの質問の勧めを決める。手動の PR レビューは、利用者がマージの質問で選んだときだけ走る。
 
 ```mermaid
 flowchart TD
@@ -327,7 +327,7 @@ flowchart TD
     SCLI["ブランチ全体の<br>ローカルの CLI レビュー"]
     README{"英語版の README が<br>README.md とずれているか"}
     TR["README の同期の<br>翻訳のレビュー<br>（セッションのモデル）"]
-    SUNREV{"ローカルの CLI が<br>見ていないコミットがあるか"}
+    SUNREV{"ローカルの CLI も<br>クロスチェック（重い側）も<br>見ていないコミットがあるか"}
     SCLI2["そのコミットの<br>ローカルの CLI レビュー"]
     MKPR("PR の作成")
     HUMAN["人のレビュー<br>（/runpr を走らせる前）"]
@@ -437,7 +437,7 @@ flowchart TD
     V{"チェックポイント:<br>クロスチェックが見ていない<br>コミットがあるか"}
     STOP2("再び止まる<br>（引き継ぎの印は重ねない）")
     GUARD2("文書のガード")
-    UNREV2{"ローカルの CLI が<br>見ていないコミットがあるか"}
+    UNREV2{"ローカルの CLI も<br>クロスチェック（重い側）も<br>見ていないコミットがあるか"}
     CLI4["そのコミットの<br>ローカルの CLI レビュー"]
     PPC{"push の直前:<br>クロスチェックが見ていない<br>コミットがあるか"}
     PR((("PR の作成")))
@@ -548,7 +548,7 @@ flowchart TD
 | チェックポイントと push の直前（[cross-check-review.md](../../../.claude/commands/_lib/cross-check-review.md)） | クロスチェックが見ていないコミット | クロスチェックのワーカー（単独の部分レビュー） | 4 つの基準 | クロスチェックが見ていないコミットがあるとき | PR の種類の側（重い側か軽い側） | PR 作成前 | ハーネスの利用枠（重い側は Claude Code の利用枠で、Antigravity からは引き継ぐ。軽い側は Antigravity では Claude の利用枠。OpenCode ではなし（役割が走らない）） |
 | チェックポイントと push の直前（[cross-check-review.md](../../../.claude/commands/_lib/cross-check-review.md)） | 確かめていないマージコミット | 上位モデルのワーカー（merge check） | マージで入った食い違いや古い参照 | 記録は有効で、確かめていないマージコミットだけが残るとき | `high` | PR 作成前 | ハーネスの利用枠（Antigravity では Gemini の利用枠。OpenCode ではなし（役割が走らない）） |
 | 見ていないコミットのクロスチェックが何かを直した後（[local-cli-review.md](../../../.claude/commands/_lib/local-cli-review.md)） | 見ていないコミットのクロスチェックの修正 | CodeRabbit CLI | CodeRabbit の観点 | 見ていないコミットのクロスチェックが修正のコミットを作ったとき | CodeRabbit | PR 作成前 | CodeRabbit CLI の割り当て |
-| 文書のガードかグリーンゲートの後、push の直前の確かめの前（[task-pr-handoff.md](../../../.claude/commands/_lib/task-pr-handoff.md)） | ローカルの CLI が見ていないコミット | CodeRabbit CLI | CodeRabbit の観点 | 判定のツールが、見ていないコミットがあるとしたとき | CodeRabbit | PR 作成前 | CodeRabbit CLI の割り当て |
+| 文書のガードかグリーンゲートの後、push の直前の確かめの前（[task-pr-handoff.md](../../../.claude/commands/_lib/task-pr-handoff.md)） | ローカルの CLI もクロスチェックも見ていないコミット（`/runpr` が承認などを書き込むだけの記帳のコミットを除く。クロスチェックは重い側の役割の記録だけを数える） | CodeRabbit CLI | CodeRabbit の観点 | 判定のツールが、見ていないコミットがあるとしたとき | CodeRabbit | PR 作成前 | CodeRabbit CLI の割り当て |
 | `README.md` の同期で英語版を訳した後（[mktrans.md](../../../.claude/commands/mktrans.md)） | `README.en.md` の訳 | サブエージェント | 抜け、原文にない付け足し、誤訳、用語の不統一、読みやすさ | `README.md` が変わり、`README.en.md` がそれとずれているとき。共通の引き渡しのほか、`/runplan`・`/fixpr`・`/crosscheck` と、`/runpr`（単独の変更で PR を作る前、PR のブランチに `main` を取り込んだとき、通常の進め方へ戻したとき）も同じ下位の手順として走らせる | セッションのモデル | PR 作成前（PR を作成した後に走るとき、つまり `/fixpr`、PR のある `/runpr`、PR を作成した後の `/crosscheck` では PR 作成後） | ハーネスの利用枠（Antigravity では、セッションで選んだモデルの提供元の利用枠） |
 
 ### 2.5. `/runpr`（`/fixpr` を含む）
@@ -557,10 +557,10 @@ flowchart TD
 |---|---|---|---|---|---|---|---|
 | 作成コマンドが開いた PR では `/runpr` を走らせる前、どの PR でもマージの質問（[runpr.md](../../../.claude/commands/runpr.md)） | PR 全体 | 人 | 中身の判断、文書の承認、マージの可否、手動の PR レビューを頼むか | 毎 PR | 人 | PR 作成後 | なし（人） |
 | `/runpr` が PR を作る前（[runpr.md](../../../.claude/commands/runpr.md)） | ブランチ全体 | CodeRabbit CLI | CodeRabbit の観点 | PR のない単独の変更で、チェックアウトしているブランチのとき | CodeRabbit | PR 作成前 | CodeRabbit CLI の割り当て |
-| 上のレビューの後、PR を作る前（[task-pr-handoff.md](../../../.claude/commands/_lib/task-pr-handoff.md)） | ローカルの CLI が見ていないコミット | CodeRabbit CLI | CodeRabbit の観点 | 上と同じ単独の変更で、判定のツールが、見ていないコミットがあるとしたとき | CodeRabbit | PR 作成前 | CodeRabbit CLI の割り当て |
+| 上のレビューの後、PR を作る前（[task-pr-handoff.md](../../../.claude/commands/_lib/task-pr-handoff.md)） | ローカルの CLI もクロスチェックも見ていないコミット（記帳のコミットを除く。クロスチェックは重い側の役割の記録だけを数える） | CodeRabbit CLI | CodeRabbit の観点 | 上と同じ単独の変更で、判定のツールが、見ていないコミットがあるとしたとき | CodeRabbit | PR 作成前 | CodeRabbit CLI の割り当て |
 | `/fixpr` のラウンドが修正を push した後（[fixpr.md](../../../.claude/commands/fixpr.md)） | そのラウンドの修正のコミット | CodeRabbit CLI | CodeRabbit の観点 | ラウンドがコミットを作ったとき | CodeRabbit | PR 作成後 | CodeRabbit CLI の割り当て |
 | 戻すコミットを作った後（[runpr.md](../../../.claude/commands/runpr.md)） | 戻すコミット | CodeRabbit CLI | CodeRabbit の観点 | 3 文書の PR を、後回しのスレッドの問いかマージの質問で通常の進め方へ戻したとき（途中で止まった戻しを、次の `/runpr` が仕上げるときも） | CodeRabbit | PR 作成後 | CodeRabbit CLI の割り当て |
-| マージの質問の前（[pr-review-escalation.md](../../../.claude/commands/_lib/pr-review-escalation.md)） | 最後の手動の PR レビューから head まで（なければ `main` との分岐点から） | 上位モデルのワーカー | 5 つの基準（振る舞いや契約の変更、モジュールの境界、要件や設計の決定、信頼の境界・セキュリティ・永続性、新しい仕組み）。ワーカーは判断と当たった基準を返し、`/runpr` がそれとローカルの CLI がその範囲を見たかから、手動の PR レビューかマージかの勧めを決める | 未レビューの変更があり、待っている手動の PR レビューも、`/fixpr` にまだ渡していないスレッドもないとき | `high` | PR 作成後 | ハーネスの利用枠（Antigravity では Gemini の利用枠。OpenCode では走らせられず、PR レビューを勧める） |
+| マージの質問の前（[pr-review-escalation.md](../../../.claude/commands/_lib/pr-review-escalation.md)） | 最後の手動の PR レビューから head まで（なければ `main` との分岐点から） | 上位モデルのワーカー | 5 つの基準（振る舞いや契約の変更、モジュールの境界、要件や設計の決定、信頼の境界・セキュリティ・永続性、新しい仕組み）。ワーカーは判断と当たった基準を返し、`/runpr` がそれと、ローカルの CLI かクロスチェックの部分レビュー（重い側の役割の記録だけ）がその範囲を見たかから、手動の PR レビューかマージかの勧めを決める | 未レビューの変更があり、待っている手動の PR レビューも、`/fixpr` にまだ渡していないスレッドもないとき | `high` | PR 作成後 | ハーネスの利用枠（Antigravity では Gemini の利用枠。OpenCode では走らせられず、PR レビューを勧める） |
 | マージの質問で依頼を選んだ後（[runpr.md](../../../.claude/commands/runpr.md)、[ADR-0013](../adr/0013-review-setup.md)） | PR | 手動の PR レビュー（CodeRabbit か Sourcery AI） | 各サービスの観点 | 利用者がマージの質問で選んだとき（利用者が手で依頼を投稿したときも、`/runpr` はその完了を待つ） | CodeRabbit か Sourcery AI | PR 作成後 | CodeRabbit の PR レビューの割り当て（利用者の PR レビュー全体で共有）か、Sourcery AI の割り当て |
 
 ### 2.6. 単独のコマンド（`/crosscheck`・`/weakreview`）
@@ -629,7 +629,7 @@ flowchart TD
 
 ### 3.6. エスカレーションの判定
 
--   **受け持つもの:** 最後の手動の PR レビューの後の変更が、ローカルのレビューで代えられない種類のもの（5 つの基準）かを判定し、マージの質問の勧め（PR レビューかマージか）を決めること。信頼の境界・セキュリティ・永続性に触れる変更は、PR レビューを勧める。それ以外の基準だけに当たる変更は、ローカルの CLI がその範囲を見たかで勧めが変わる。
+-   **受け持つもの:** 最後の手動の PR レビューの後の変更が、ローカルのレビューで代えられない種類のもの（5 つの基準）かを判定し、マージの質問の勧め（PR レビューかマージか）を決めること。信頼の境界・セキュリティ・永続性に触れる変更は、PR レビューを勧める。それ以外の基準だけに当たる変更は、その範囲をローカルの CLI かクロスチェックの部分レビューが見たかで勧めが変わる。クロスチェックは、判定のツールが数える記録（`run` の記録と、理由が `no-target` の `not run` の記録）の範囲だけを見たとする。今の `/runpr` は PR の種類を渡さないので、重い側の役割の記録だけを数える。`/runpr` の記帳のコミットは問わない。
 -   **見ないもの:** 変更の中身の正しさ。判定は依頼を投稿せず、勧めを決めるだけである。
 -   **補い合い:** 手動の PR レビューの割り当てを、ローカルのレビューで足りない変更に絞って使う。判定は、セッションのモデルではなく `high` の役割で走る。軽いセッションのモデルが「要らない」と答えて関門を弱めないためである。走れないときは、PR レビューを勧める側に倒す。
 -   **正本:** [pr-review-escalation.md](../../../.claude/commands/_lib/pr-review-escalation.md)、勧めへの読み替えは [runpr.md](../../../.claude/commands/runpr.md)。
@@ -671,7 +671,7 @@ flowchart TD
 
 -   **上位モデルのレビューを走らせるか:** 実装モデル要件と、実装の記録と、済ませた記録から決める。
 -   **クロスチェックの記録が有効か:** 記録が有効か、確かめていないマージコミット（merge check が要るもの）があるかを、起動、チェックポイント、push の直前の 3 か所で判定する。`/crosscheck` は、見る範囲もこのツールで決める。
--   **どのコミットをローカルの CLI レビューが見たか:** PR を開く前のまだレビューされていないコミットのレビュー、エスカレーションの判定の後の勧め、PR の説明の未レビューの一覧が使う。
+-   **どのコミットをレビューが見たか:** ローカルの CLI の見た範囲に加え、数えるクロスチェックの記録の範囲と `/runpr` の記帳のコミットを「見た」とする（`coverage`）。数える記録は PR の種類（重い側か軽い側か）で変わり、種類を渡さない今の呼び出しでは、重い側の役割の記録だけを数える。PR を開く前のまだレビューされていないコミットのレビューと、エスカレーションの判定の後の勧めが使う。PR の説明の未レビューの一覧は、ローカルの CLI の見た範囲だけを数える（`unreviewed`）。規則の正本は `internal/decide/review_records.go` の冒頭の注釈である。
 
 ### 4.3. 判定のツールの走らせ方
 

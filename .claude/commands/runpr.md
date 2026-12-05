@@ -587,8 +587,9 @@ posts a PR review request on its own.
   is resolved, every run stops here.
 - **Escalation.** When no manual PR review is `waiting` and no unseen thread is
   left, and `LAST_REVIEWED` is behind `head` or `none` (there are unreviewed
-  changes), first decide COVERAGE, whether the local CLI review saw every
-  commit in the unreviewed range (`LAST_REVIEWED..HEAD`, or `origin/main..HEAD`
+  changes), first decide COVERAGE, whether a review (the local CLI review,
+  or a cross-check partial review whose record counts) saw every commit in
+  the unreviewed range, the bookkeeping commits aside (`LAST_REVIEWED..HEAD`, or `origin/main..HEAD`
   when `LAST_REVIEWED` is `none`), then run the escalation file and turn its
   answer into the merge question's **recommendation** (`PR レビュー` or
   `マージ`). Do both again whenever the head changes. When `LAST_REVIEWED`
@@ -621,9 +622,14 @@ posts a PR review request on its own.
     second line fails, the third exits with another status than `0` or `3`,
     or the first line is of another form. Keep the output's first line, or that it failed, for
     step 4's summary, and for `PARTIAL <n>` the `<n>` lines after it, the
-    commits not known to be seen, for the report below. The tool carries out
-    the reading of the seen-range lines (`_lib/local-cli-review.md`, "Reading
-    the record lines").
+    commits not known to be seen, for the report below. The call passes no
+    SIDE, so the tool judges the cross-check records as for a heavy-side PR.
+    What the tool counts as seen (the seen-range lines, the cross-check
+    records it counts, the bookkeeping commits of `PRE_MERGE`, and the empty
+    and plan checkbox commits) is defined by the comment at the top of
+    `internal/decide/review_records.go`, mode `coverage`, the canonical
+    statement of those rules (`_lib/local-cli-review.md`, "Reading the
+    record lines", defines the form of the lines).
   - **The recommendation.** Follow `.claude/commands/_lib/pr-review-escalation.md`
     with **PR** = `<number>`, **LAST_REVIEWED** as above (including `none`,
     which judges `$(git merge-base origin/main HEAD)..HEAD`), **HEAD** = the
