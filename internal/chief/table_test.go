@@ -145,7 +145,7 @@ func TestTableFixedWords(t *testing.T) {
 		"": "", "no_session": "セッション不明", "unsupported_path": "記録の場所が不明",
 		"unreadable": "記録を読めない", "over_cap": "記録が大きすぎる", "partial_line": "記録の書き込み中",
 		"not_task_command": "読めるタスクのコマンドなし", "no_sent_command": "送ったコマンドの記録なし（OpenCode）",
-		"panes_disagree": "pane ごとに異なる",
+		"panes_disagree": "pane ごとに異なる", "staff_pane_only": "staff の pane のみ稼働中",
 	}
 	names = namesUpToUnknown(runningUnknownName)
 	for i, name := range names {
@@ -187,6 +187,12 @@ func TestTableContent(t *testing.T) {
 		{"task done", Row{Position: Position{Progress: ProgressTaskDone}, PR: &OpenPR{Number: 9, Title: "x"}}, ""},
 		{"task done with its removal proposed", Row{Position: Position{Progress: ProgressTaskDone}, RemovalRow: true}, "削除を提案"},
 		{"removal row of another progress", Row{Position: Position{Progress: ProgressAwaitingReview}, RemovalRow: true}, ""},
+		{"running with only staff pane working", Row{Position: Position{Progress: ProgressRunning}, RunningUnknown: RunningUnknownStaffOnly}, "staff の pane のみ稼働中"},
+		{"staff active running with command", Row{StaffActive: true, Position: Position{Progress: ProgressRunprRunning}, Running: &RunningShown{Command: runpr}}, "staff 稼働中 /runpr 981"},
+		{"staff active running with only staff pane", Row{StaffActive: true, Position: Position{Progress: ProgressRunning}, RunningUnknown: RunningUnknownStaffOnly}, "staff 稼働中 staff の pane のみ稼働中"},
+		{"staff active task done", Row{StaffActive: true, Position: Position{Progress: ProgressTaskDone}}, "staff 稼働中"},
+		{"staff pane process changed", Row{StaffPaneProcess: StaffPaneStatusChanged, Position: Position{Progress: ProgressNeedsCheck}, Unreadable: []string{"pgid changed"}}, "staff の pane のプロセス不一致 pgid changed"},
+		{"staff active with process changed", Row{StaffActive: true, StaffPaneProcess: StaffPaneStatusChanged, Position: Position{Progress: ProgressNeedsCheck}, Unreadable: []string{"pgid changed"}}, "staff 稼働中 staff の pane のプロセス不一致 pgid changed"},
 		{"unknown progress", Row{Position: Position{Progress: Progress(99)}, PR: &OpenPR{Number: 9, Title: "x"}}, ""},
 	}
 	for _, tt := range tests {

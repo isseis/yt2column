@@ -303,18 +303,19 @@ func assertMainNeedsCheck(t *testing.T, r Row, why string, idle bool) {
 func TestMainRowUnreadableHistory(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		name string
+		name                string
+		branchDirUnreadable bool
 		// spoil breaks the history, given the second main worktree and the
 		// feature branch's, and returns the path the reason names.
 		spoil func(t *testing.T, store Store, main2, branch string) string
 	}{
-		{"a record of no form in another main worktree's directory", func(t *testing.T, store Store, main2, _ string) string {
+		{"a record of no form in another main worktree's directory", false, func(t *testing.T, store Store, main2, _ string) string {
 			return putTrace(t, store, Worktree{path: main2}, "trace-broken.json", []byte("{}"))
 		}},
-		{"a record of no form in a feature branch worktree's directory", func(t *testing.T, store Store, _, branch string) string {
+		{"a record of no form in a feature branch worktree's directory", false, func(t *testing.T, store Store, _, branch string) string {
 			return putTrace(t, store, Worktree{path: branch}, "trace-broken.json", []byte("{}"))
 		}},
-		{"an unlistable directory of a feature branch worktree", func(t *testing.T, store Store, _, branch string) string {
+		{"an unlistable directory of a feature branch worktree", true, func(t *testing.T, store Store, _, branch string) string {
 			if os.Geteuid() == 0 {
 				t.Skip("root lists a directory of mode 0")
 			}
@@ -351,10 +352,14 @@ func TestMainRowUnreadableHistory(t *testing.T) {
 					t.Errorf("%s = %+v; want it to need a check for %s", label, r, path)
 				}
 			}
-			// An unlistable directory also hides the branch's stop, which
-			// addRecords reports; its state and proposal stay.
 			got, want := rowOf(t, snap, "branch"), rowOf(t, before, "branch")
-			if got.State != want.State || got.Task != want.Task || !reflect.DeepEqual(got.Next, want.Next) || !slices.Equal(got.Unreadable, want.Unreadable) {
+			if c.branchDirUnreadable {
+				// An unreadable records directory also hides the branch's staff
+				// records, so addRecords marks the row needs-check.
+				if got.State != StateNeedsCheck || !got.StaffUnreadable || got.StaffPaneProcess != StaffPaneStatusUnreadable || got.Task != want.Task || got.Next != nil || len(got.Unreadable) == 0 {
+					t.Errorf("branch row = %+v; want StateNeedsCheck with StaffUnreadable and Next=nil", got)
+				}
+			} else if got.State != want.State || got.Task != want.Task || !reflect.DeepEqual(got.Next, want.Next) || !slices.Equal(got.Unreadable, want.Unreadable) {
 				t.Errorf("branch row = %+v, was %+v", got, want)
 			}
 		})

@@ -101,3 +101,94 @@ func TestProposalIdentityFollowsTheNextPR(t *testing.T) {
 		t.Errorf("identities = %v and %v, want two different ones", a, b)
 	}
 }
+
+// TestPendingStaffActiveSuppressesSendableItems checks that a staff-active row
+// produces no sendable choices (proposals, conflicts, reviews, resets,
+// removals, or auto-send fallback proposals via mergePending), while keeping
+// questions visible with Relayable=false (empty Check) and preserving urgency.
+func TestPendingStaffActiveSuppressesSendableItems(t *testing.T) {
+	t.Parallel()
+	pr := &OpenPR{Number: 42, Title: "PR"}
+	next := &Next{Kind: TaskNextRunplan, Text: "/runplan 0149", Key: "2"}
+	rows := []Row{
+		{
+			Workspace:   "/staff-q",
+			Label:       "staff-q",
+			State:       StateQuestion,
+			StaffActive: true,
+			Questions:   []QuestionItem{{Pane: "w1:p1", Question: Question{Text: "Merge?", Merge: true}, Check: "abc"}},
+			Removal:     &RemovalProposal{Workspace: "/staff-q"},
+			Resets:      []ResetItem{{Pane: testPane("w1:p1")}},
+		},
+		{
+			Workspace:   "/staff-review",
+			Label:       "staff-review",
+			State:       StateAwaitingReview,
+			StaffActive: true,
+			PR:          pr,
+			Removal:     &RemovalProposal{Workspace: "/staff-review"},
+			Resets:      []ResetItem{{Pane: testPane("w2:p1")}},
+		},
+		{
+			Workspace:   "/staff-conflict",
+			Label:       "staff-conflict",
+			State:       StateConflict,
+			Conflict:    ConflictUnsent,
+			StaffActive: true,
+			PR:          pr,
+			Offer:       &ConflictOffer{CanSend: true},
+		},
+		{
+			Workspace:   "/staff-propose",
+			Label:       "staff-propose",
+			State:       StateProposeNext,
+			StaffActive: true,
+			Next:        next,
+			Takeover:    next,
+		},
+		{
+			Workspace:       "/staff-unreadable",
+			Label:           "staff-unreadable",
+			State:           StateNeedsCheck,
+			StaffUnreadable: true,
+			Removal:         &RemovalProposal{Workspace: "/staff-unreadable"},
+		},
+	}
+	for i := range rows {
+		finishRow(&rows[i])
+	}
+	if rows[0].Urgency != UrgencyNow || rows[0].Turn != TurnHuman {
+		t.Fatalf("staff-active question row urgency/turn = %v/%v, want now/human", rows[0].Urgency, rows[0].Turn)
+	}
+	items := buildPending(rows)
+	if len(items) != 1 {
+		t.Fatalf("buildPending returned %d items (%+v), want only the non-relayable question", len(items), items)
+	}
+	if items[0].Kind != PendingMergeConfirmation || items[0].Workspace != "/staff-q" {
+		t.Errorf("item = %+v, want PendingMergeConfirmation for /staff-q", items[0])
+	}
+	if items[0].Question == nil || items[0].Question.Check != "" {
+		t.Errorf("question check = %q, want empty (non-relayable)", items[0].Question.Check)
+	}
+	out := questionOutput(*items[0].Question)
+	if out.Relayable {
+		t.Error("questionOutput.Relayable = true, want false for staff-active row")
+	}
+
+	// Extra proposals returned by applyAutoSends must be dropped for staff-active
+	// and staff-unreadable workspaces, while kept for normal workspaces.
+	normalRow := Row{Workspace: "/normal", Label: "normal", State: StateTaskDone}
+	allRows := append(slices.Clone(rows), normalRow)
+	extra := []PendingItem{
+		{ID: proposalID("/staff-propose", next), Kind: PendingProposal, Workspace: "/staff-propose", Proposal: next},
+		{ID: proposalID("/staff-unreadable", next), Kind: PendingProposal, Workspace: "/staff-unreadable", Proposal: next},
+		{ID: proposalID("/normal", next), Kind: PendingProposal, Workspace: "/normal", Proposal: next},
+	}
+	merged := mergePending(items, extra, allRows)
+	if len(merged) != 2 {
+		t.Fatalf("mergePending = %+v, want question + normal proposal only", merged)
+	}
+	if merged[1].Workspace != "/normal" || merged[1].Kind != PendingProposal {
+		t.Errorf("merged[1] = %+v, want /normal proposal", merged[1])
+	}
+}

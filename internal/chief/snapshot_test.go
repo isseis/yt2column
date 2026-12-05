@@ -293,7 +293,7 @@ func TestRunplanRouting(t *testing.T) {
 func takeoverSetup(t *testing.T) (*world, string) {
 	t.Helper()
 	w := newWorld(t)
-	context := strings.Replace(string(repoContext(t)), "| `runplan-high` | `/runplan` for the requirement `high` | Claude Code | `opus` |", "| `runplan-high` | `/runplan` for the requirement `high` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` |", 1)
+	context := strings.Replace(string(repoContext(t)), "| `runplan-high` | `/runplan` for the requirement `high` | Claude Code | `opus` | `medium` |", "| `runplan-high` | `/runplan` for the requirement `high` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` | `high` |", 1)
 	if context == string(repoContext(t)) {
 		t.Fatal("the routing row to change was not found in _context.md")
 	}
@@ -334,6 +334,18 @@ func TestTakeoverProposal(t *testing.T) {
 		},
 		"the route is not OpenCode": func(w *world, _ string) {
 			w.rec.reply("git show refs/remotes/origin/main:.claude/commands/_context.md", repoContext(t))
+		},
+		"only Claude pane is a verified staff pane": func(w *world, tree string) {
+			recs, err := w.store.Records(Worktree{path: tree})
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p1", 4321))
+			w.rec.reply("herdr pane list", paneListOutput([]fakePane{
+				{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: tree, Agent: "claude"},
+				{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: tree, Agent: "opencode"},
+			}))
+			w.rec.reply("herdr pane process-info --pane w1:p1", processInfoOutput("w1:p1", 1000, 4321, 4321))
 		},
 	}
 	for name, remove := range removals {
@@ -467,7 +479,11 @@ func TestTakeoverRefusals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	routing, err := ParseRouting([]byte(strings.Replace(string(repoContext(t)), "| `runplan-high` | `/runplan` for the requirement `high` | Claude Code | `opus` |", "| `runplan-high` | `/runplan` for the requirement `high` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` |", 1)))
+	edited := strings.Replace(string(repoContext(t)), "| `runplan-high` | `/runplan` for the requirement `high` | Claude Code | `opus` | `medium` |", "| `runplan-high` | `/runplan` for the requirement `high` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` | `high` |", 1)
+	if edited == string(repoContext(t)) {
+		t.Fatal("the routing row to change was not found in _context.md")
+	}
+	routing, err := ParseRouting([]byte(edited))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -690,9 +706,8 @@ func TestRunningRowShowsTheLastSend(t *testing.T) {
 }
 
 // TestRecordsDirectoryUnreadable checks that a workspace whose records
-// cannot be read at all marks its stop unreadable and names it as a problem
-// of the round, and that its OpenCode row's running command is undecided as
-// unreadable, since the send records cannot be read either.
+// cannot be read at all marks its stop and staff records unreadable,
+// transitions the row to needs-check, and names it as a problem of the round.
 func TestRecordsDirectoryUnreadable(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
@@ -710,8 +725,8 @@ func TestRecordsDirectoryUnreadable(t *testing.T) {
 	}
 	snap := take(t, w)
 	row := rowOf(t, snap, "ws")
-	if row.State != StateRunning || !row.StopUnreadable || row.Urgency != UrgencyNow || row.Running != nil || row.RunningUnknown != RunningUnknownUnreadable {
-		t.Errorf("row = %+v; want running, stop unreadable, now, no command, unreadable", row)
+	if row.State != StateNeedsCheck || !row.StopUnreadable || !row.StaffUnreadable || row.StaffPaneProcess != StaffPaneStatusUnreadable || row.Urgency != UrgencyNow || row.Running != nil || len(row.Unreadable) == 0 {
+		t.Errorf("row = %+v; want needs_check, stop/staff unreadable, now, no command", row)
 	}
 	if len(snap.Problems) != 1 {
 		t.Errorf("problems = %v; want the records that cannot be read", snap.Problems)
@@ -724,8 +739,10 @@ var conflictPRJSON = strings.Replace(openPRJSON, `"MERGEABLE"`, `"CONFLICTING"`,
 // TestSnapshotConflictRow reads a workspace whose open PR GitHub lists as
 // CONFLICTING: the row is a conflict row of the phase with no send yet,
 // later and the human's, showing the PR and its head; with its records
-// directory unreadable, its phase is the one that never sends; an unreadable
-// stop record is shown as such and leaves the phase to the send records.
+// directory unreadable, its phase stays ConflictRecordsUnreadable and the row
+// transitions to needs-check because staff records cannot be read; an
+// unreadable stop record is shown as such and leaves the phase to the send
+// records.
 func TestSnapshotConflictRow(t *testing.T) {
 	t.Parallel()
 	if conflictPRJSON == openPRJSON {
@@ -758,10 +775,19 @@ func TestSnapshotConflictRow(t *testing.T) {
 		}
 		snap := take(t, w)
 		row := rowOf(t, snap, "ws")
+		out := snap.Output().Rows[0]
+		if broken == "directory" {
+			if row.State != StateNeedsCheck || row.Conflict != want || !row.StopUnreadable || !row.StaffUnreadable || row.StaffPaneProcess != StaffPaneStatusUnreadable || row.PR == nil || row.PR.Head.String() != prHead || row.Position.Progress != ProgressNeedsCheck || row.Urgency != UrgencyNow || row.Turn != TurnHuman {
+				t.Errorf("%q unreadable: row = %+v; want needs_check with ConflictRecordsUnreadable and StopUnreadable/StaffUnreadable", broken, row)
+			}
+			if out.State != "needs_check" || out.Conflict != nil || out.PR == nil || out.PR.Head != prHead || len(snap.Pending) != 0 {
+				t.Errorf("%q unreadable: output = %+v, pending = %+v", broken, out, snap.Pending)
+			}
+			continue
+		}
 		if row.State != StateConflict || row.Conflict != want || row.PR == nil || row.PR.Head.String() != prHead || row.Position.Progress != ProgressConflict {
 			t.Errorf("%q unreadable: row = %+v; want a conflict row of phase %d", broken, row, want)
 		}
-		out := snap.Output().Rows[0]
 		if out.Conflict == nil || out.Conflict.Phase != conflictPhaseName(want) || out.PR == nil || out.PR.Head != prHead || out.State != "conflict" {
 			t.Errorf("%q unreadable: output = %+v, conflict %+v, pr %+v", broken, out, out.Conflict, out.PR)
 		}
@@ -1379,4 +1405,266 @@ func (w *world) readConflictConditions(tree, head string) {
 	w.git(tree, "status --porcelain --untracked-files=all", "")
 	w.git(tree, "show HEAD:"+mergemainDefPath, conflictTestDefBody)
 	w.git(tree, "show "+originMain+":"+mergemainDefPath, conflictTestDefBody)
+}
+
+// TestSnapshotStaffRows checks staff-active, unreadable staff-active, and
+// staff-pane process-changed rows in TakeSnapshot and Snapshot.Output.
+func TestSnapshotStaffRows(t *testing.T) {
+	t.Parallel()
+	t.Run("staff active question stays urgent and non-relayable", func(t *testing.T) {
+		w := newWorld(t)
+		tree := w.add(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch, Status: "blocked", Screen: "claude-merge-question.ansi"})
+		recs, err := w.store.Records(Worktree{path: tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeStaffFile(t, recs, staffActiveFile, validStaffActiveJSON("w1:p9", 4321))
+
+		snap := take(t, w)
+		row := rowOf(t, snap, "ws")
+		if !row.StaffActive || row.State != StateQuestion || row.Urgency != UrgencyNow || row.Turn != TurnHuman {
+			t.Fatalf("row = %+v; want StaffActive, StateQuestion, UrgencyNow, TurnHuman", row)
+		}
+		if len(snap.Pending) != 1 || snap.Pending[0].Kind != PendingMergeConfirmation || snap.Pending[0].Question.Check != "" {
+			t.Fatalf("pending = %+v; want non-relayable merge confirmation", snap.Pending)
+		}
+		out := snap.Output()
+		if !out.Rows[0].StaffActive || out.Rows[0].Questions[0].Relayable {
+			t.Errorf("row output = %+v; want staff_active=true and relayable=false", out.Rows[0])
+		}
+		if !slices.ContainsFunc(snap.Table, func(line string) bool { return strings.Contains(line, wordStaffActive) }) {
+			t.Errorf("table missing %q:\n%s", wordStaffActive, strings.Join(snap.Table, "\n"))
+		}
+	})
+
+	t.Run("unreadable staff-active makes row needs_check", func(t *testing.T) {
+		w := newWorld(t)
+		tree := w.add(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch, PRs: openPRJSON})
+		w.git(tree, "rev-parse HEAD", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n")
+		recs, err := w.store.Records(Worktree{path: tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeStaffFile(t, recs, staffActiveFile, []byte(`{"version":99}`))
+
+		snap := take(t, w)
+		row := rowOf(t, snap, "ws")
+		if row.State != StateNeedsCheck || !row.StaffUnreadable || len(snap.Pending) != 0 {
+			t.Fatalf("row = %+v, pending = %+v; want StateNeedsCheck and no pending", row, snap.Pending)
+		}
+	})
+
+	t.Run("staff pane process changed makes row needs_check", func(t *testing.T) {
+		w := newWorld(t)
+		tree := w.add(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch, PRs: openPRJSON})
+		w.git(tree, "rev-parse HEAD", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n")
+		recs, err := w.store.Records(Worktree{path: tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p9", 4321))
+		w.rec.reply("herdr pane list", paneListOutput([]fakePane{
+			{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: tree, Agent: "claude"},
+			{Pane: "w1:p9", Tab: "w1:t2", Workspace: "w1", Dir: tree, Agent: "claude"},
+		}))
+		w.rec.reply("herdr pane process-info --pane w1:p9", processInfoOutput("w1:p9", 1000, 9999, 9999))
+
+		snap := take(t, w)
+		row := rowOf(t, snap, "ws")
+		if row.State != StateNeedsCheck || row.StaffPaneProcess != StaffPaneStatusChanged || len(snap.Pending) != 0 {
+			t.Fatalf("row = %+v, pending = %+v; want StateNeedsCheck, StaffPaneStatusChanged, no pending", row, snap.Pending)
+		}
+		out := snap.Output()
+		if out.Rows[0].StaffPaneProcess != "changed" {
+			t.Errorf("row output StaffPaneProcess = %q, want changed", out.Rows[0].StaffPaneProcess)
+		}
+		if !slices.ContainsFunc(snap.Table, func(line string) bool { return strings.Contains(line, wordStaffPaneChanged) }) {
+			t.Errorf("table missing %q:\n%s", wordStaffPaneChanged, strings.Join(snap.Table, "\n"))
+		}
+	})
+
+	t.Run("verified staff pane question is not relayable while worker question stays relayable", func(t *testing.T) {
+		w := newWorld(t)
+		tree := w.add(fakeWorkspace{
+			ID: "w1", Label: "ws", Branch: taskBranch, Status: "blocked",
+			Screen: "claude-question-single.ansi", PRs: "[]",
+		})
+		w.agents = append(w.agents, fakeAgent{
+			Pane: "w1:p2", Workspace: "w1", Kind: "claude", Status: "blocked",
+			Dir: tree, Seq: 10, Session: "00000000-0000-4000-8000-000000000002",
+		})
+		w.rec.reply("herdr agent read w1:p2 --source visible --lines 200 --format ansi", []byte(readScreenSample(t, "claude-question-single.ansi")))
+		recs, err := w.store.Records(Worktree{path: tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p2", 4321))
+		w.rec.reply("herdr pane list", paneListOutput([]fakePane{
+			{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: tree, Agent: "claude"},
+			{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: tree, Agent: "claude"},
+		}))
+		w.rec.reply("herdr pane process-info --pane w1:p2", processInfoOutput("w1:p2", 1000, 4321, 4321))
+
+		snap := take(t, w)
+		row := rowOf(t, snap, "ws")
+		if row.State != StateQuestion || len(row.Questions) != 2 {
+			t.Fatalf("row = %+v; want StateQuestion with 2 questions", row)
+		}
+		for _, q := range row.Questions {
+			if q.Pane == "w1:p2" && q.Check != "" {
+				t.Errorf("verified staff pane question has non-empty Check %q; want non-relayable", q.Check)
+			}
+			if q.Pane == "w1:p1" && q.Check == "" {
+				t.Errorf("worker pane question lost Check; want relayable")
+			}
+		}
+	})
+
+	t.Run("traversable non-listable records dir still reads staff-active", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root lists mode 0300 directories")
+		}
+		w := newWorld(t)
+		tree := w.add(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch, PRs: openPRJSON})
+		w.git(tree, "rev-parse HEAD", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n")
+		recs, err := w.store.Records(Worktree{path: tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeStaffFile(t, recs, staffActiveFile, validStaffActiveJSON("w1:p9", 4321))
+		if err := os.Chmod(recs.dir, 0o300); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(recs.dir, 0o700) })
+
+		snap := take(t, w)
+		row := rowOf(t, snap, "ws")
+		if !row.StaffActive || len(snap.Pending) != 0 {
+			t.Fatalf("row = %+v, pending = %+v; want StaffActive=true and no pending", row, snap.Pending)
+		}
+	})
+
+	t.Run("unreadable records dir marks question row needs_check and non-relayable", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			spoil func(t *testing.T, w *world, tree string)
+		}{
+			{"dirErr (regular file at records dir)", func(t *testing.T, w *world, tree string) {
+				badPath := filepath.Join(w.store.Dir(), workspaceDirOf(Worktree{path: tree}))
+				if err := os.WriteFile(badPath, []byte("not-a-dir"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}},
+			{"listErr (mode 0000 records dir)", func(t *testing.T, w *world, tree string) {
+				if os.Geteuid() == 0 {
+					t.Skip("root reads mode 0000 directories")
+				}
+				recs, err := w.store.Records(Worktree{path: tree})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chmod(recs.dir, 0); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Chmod(recs.dir, 0o700) })
+			}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				w := newWorld(t)
+				tree := w.add(fakeWorkspace{
+					ID: "w1", Label: "ws", Branch: taskBranch, Status: "blocked",
+					Screen: "claude-question-single.ansi", PRs: "[]",
+				})
+				tc.spoil(t, w, tree)
+
+				snap := take(t, w)
+				row := rowOf(t, snap, "ws")
+				if row.State != StateNeedsCheck || !row.StaffUnreadable || row.StaffPaneProcess != StaffPaneStatusUnreadable || len(row.Unreadable) == 0 {
+					t.Fatalf("row = %+v; want StateNeedsCheck, StaffUnreadable, StaffPaneStatusUnreadable, non-empty Unreadable", row)
+				}
+				if len(snap.Pending) != 0 {
+					t.Fatalf("pending = %+v; want none", snap.Pending)
+				}
+				out := snap.Output()
+				if len(out.Rows[0].Questions) != 1 || out.Rows[0].Questions[0].Relayable || out.Rows[0].Questions[0].Check != "" {
+					t.Errorf("row output questions = %+v; want non-relayable question consistent with pending", out.Rows[0].Questions)
+				}
+			})
+		}
+	})
+
+	t.Run("unreadable records dir suppresses sendable pending items", func(t *testing.T) {
+		w := newWorld(t)
+		tree := w.add(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch, PRs: openPRJSON})
+		w.git(tree, "rev-parse HEAD", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n")
+		// Replace the workspace records directory path with a regular file so
+		// existingRecords returns dirErr.
+		badPath := filepath.Join(w.store.Dir(), workspaceDirOf(Worktree{path: tree}))
+		if err := os.WriteFile(badPath, []byte("not-a-dir"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		snap := take(t, w)
+		row := rowOf(t, snap, "ws")
+		if row.State != StateNeedsCheck || !row.StaffUnreadable || row.StaffPaneProcess != StaffPaneStatusUnreadable || len(snap.Pending) != 0 {
+			t.Fatalf("row = %+v, pending = %+v; want StateNeedsCheck, StaffUnreadable, StaffPaneStatusUnreadable, no pending", row, snap.Pending)
+		}
+	})
+
+	t.Run("unknown StaffActiveState fails closed without panic", func(t *testing.T) {
+		row := Row{State: StateProposeNext, Next: &Next{Text: "/mkarch 0001"}}
+		applyStaffRecords(workspaceStaffRead{
+			active:    StaffActiveState(99),
+			paneCheck: StaffPaneCheck{kind: StaffPaneNone},
+		}, &row)
+		if row.State != StateNeedsCheck || !row.StaffUnreadable || row.Next != nil {
+			t.Fatalf("row = %+v; want StateNeedsCheck, StaffUnreadable=true, Next=nil", row)
+		}
+	})
+
+	t.Run("working or blocked verified staff pane does not trigger takeover read", func(t *testing.T) {
+		for _, tc := range []struct {
+			name      string
+			status    string
+			screen    string
+			wantState WorkspaceState
+		}{
+			{"working staff pane keeps StateRunning", "working", "claude-working.ansi", StateRunning},
+			{"blocked staff pane keeps StateQuestion", "blocked", "claude-question-single.ansi", StateQuestion},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				w, tree := takeoverSetup(t)
+				// Add a verified staff pane w1:p3 in working/blocked state while
+				// worker panes w1:p1 (claude) and w1:p2 (opencode) remain idle.
+				w.agents = append(w.agents, fakeAgent{
+					Pane: "w1:p3", Workspace: "w1", Kind: "claude", Status: tc.status,
+					Dir: tree, Seq: 10, Session: "00000000-0000-4000-8000-000000000003",
+				})
+				w.rec.reply("herdr agent read w1:p3 --source visible --lines 200 --format ansi", []byte(readScreenSample(t, tc.screen)))
+				recs, err := w.store.Records(Worktree{path: tree})
+				if err != nil {
+					t.Fatal(err)
+				}
+				writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p3", 4321))
+				w.rec.reply("herdr pane list", paneListOutput([]fakePane{
+					{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: tree, Agent: "claude"},
+					{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: tree, Agent: "opencode"},
+					{Pane: "w1:p3", Tab: "w1:t3", Workspace: "w1", Dir: tree, Agent: "claude"},
+				}))
+				w.rec.reply("herdr pane process-info --pane w1:p3", processInfoOutput("w1:p3", 1000, 4321, 4321))
+				// Fail git rev-list --count so a spurious takeover read would
+				// append to Unreadable and overwrite StateRunning/StateQuestion.
+				w.rec.failIn(tree, "git rev-list --count refs/remotes/origin/main..HEAD", errors.New("boom"))
+
+				snap := take(t, w)
+				row := rowOf(t, snap, "ws")
+				if row.State != tc.wantState || row.Takeover != nil {
+					t.Fatalf("row = %+v; want %v and Takeover=nil", row, tc.wantState)
+				}
+				if tc.wantState == StateQuestion && len(snap.Pending) != 1 {
+					t.Fatalf("pending = %+v; want 1 non-relayable question item", snap.Pending)
+				}
+			})
+		}
+	})
 }

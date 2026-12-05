@@ -150,6 +150,11 @@ const (
 	// NotSentConditions is an automatic send whose conditions no longer held
 	// once the workspace's exclusion was taken.
 	NotSentConditions
+	// NotSentStaffActive is a workspace where a staff workflow is active.
+	NotSentStaffActive
+	// NotSentStaffUnreadable is a workspace whose staff record cannot be read
+	// or whose recorded staff pane has a mismatched process group.
+	NotSentStaffUnreadable
 )
 
 // String names the reason for the output.
@@ -176,6 +181,8 @@ func (r NotSentReason) String() string {
 		NotSentBadOption:       "bad_option",
 		NotSentAutoSendRecord:  "auto_send_record",
 		NotSentConditions:      "conditions",
+		NotSentStaffActive:     nameStaffActive,
+		NotSentStaffUnreadable: nameStaffUnreadable,
 	}
 	if name, ok := names[r]; ok {
 		return name

@@ -674,7 +674,8 @@ func (a *autoSender) consider(ctx context.Context, obs Observation) (*AutoSendRe
 	var f workspaceFacts
 	i, n := a.workspaceAt(obs.Worktree)
 	if n == 1 {
-		ws, f = &a.view.found[i], a.view.facts[i]
+		w := a.view.workerWorkspace(i)
+		ws, f = &w, a.view.workerFacts(i)
 	}
 	facts := a.gather(ctx, obs, ws, f, true)
 	facts.shared = n

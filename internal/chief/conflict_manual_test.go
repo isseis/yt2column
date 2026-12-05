@@ -638,3 +638,36 @@ func TestDetailOutputHeadIsTheViewsHead(t *testing.T) {
 		t.Errorf("pr.head = %q without a view, want the listed head %q", got, listed)
 	}
 }
+
+// TestSendMergemainSkipsVerifiedStaffPaneWhenNoWorkerClaude checks that manual
+// /mergemain never types into a verified Claude Code staff pane when the
+// workspace has no Claude Code worker pane, even when staff-pane.json appears
+// before the post-fetch agent re-read.
+func TestSendMergemainSkipsVerifiedStaffPaneWhenNoWorkerClaude(t *testing.T) {
+	t.Parallel()
+	cw := newConflictWorld(t, "claude", "opencode")
+	// Snapshot offers the item before staff-pane.json is written.
+	snap := conflictSnapshot(t, cw)
+	item := conflictItemOf(t, snap, cw.tree).ID
+	recs, err := cw.store.Records(Worktree{path: cw.tree})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cw.rec.reply("herdr pane list", paneListOutput([]fakePane{
+		{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: cw.tree, Agent: "claude"},
+		{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: cw.tree, Agent: "opencode"},
+	}))
+	cw.rec.reply("herdr pane process-info --pane w1:p1", processInfoOutput("w1:p1", 1000, 4321, 4321))
+	// Write staff-pane.json during the fetch (after settleHeld, before manual
+	// /mergemain's post-fetch agent re-read) so the post-fetch re-read itself
+	// must exclude w1:p1.
+	cw.rec.replyFunc("git fetch origin main", func() reply {
+		writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p1", 4321))
+		return reply{}
+	})
+	out, err := Send(context.Background(), cw.deps, cw.owner(), mergemainReq(t, cw, item))
+	if err != nil || len(out.Actions) != 1 || out.Actions[0].Outcome != OutcomeNotSent || out.Actions[0].Reason != NotSentConditions {
+		t.Fatalf("Send(mergemain) = %+v, %v; want not_sent/conditions", out.Actions, err)
+	}
+	assertNoPrompts(t, cw.sendWorld)
+}

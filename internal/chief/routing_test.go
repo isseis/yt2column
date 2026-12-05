@@ -31,15 +31,15 @@ func repositoryRow(t *testing.T, rowName string) string {
 func rowWithCell(t *testing.T, row string, i int, cell string) string {
 	t.Helper()
 	cells := strings.Split(row, " | ")
-	if len(cells) != 4 || i < 0 || i > 3 {
+	if len(cells) != 5 || i < 0 || i > 4 {
 		t.Fatalf("row %q cannot be edited at cell %d", row, i)
 	}
 	cells[i] = cell
 	if i == 0 {
 		cells[0] = "| " + cell
 	}
-	if i == 3 {
-		cells[3] = cell + " |"
+	if i == 4 {
+		cells[4] = cell + " |"
 	}
 	return strings.Join(cells, " | ")
 }
@@ -61,11 +61,24 @@ func TestRoutingReadsRepositoryContext(t *testing.T) {
 		if _, err := route.ModelText(); err != nil {
 			t.Errorf("route %d has no model: %v", key, err)
 		}
+		if _, err := route.EffortText(); err != nil {
+			t.Errorf("route %d has no effort: %v", key, err)
+		}
+	}
+	staff, err := routing.Staff()
+	if err != nil {
+		t.Fatalf("Staff(): %v", err)
+	}
+	if staff.Agent() != paneinput.AgentClaudeCode || staff.PatternText() == "" {
+		t.Errorf("Staff() = %d %q", staff.Agent(), staff.PatternText())
 	}
 	for _, key := range []paneinput.RouteKey{paneinput.RouteUnknown, paneinput.RouteKey(42)} {
 		if _, err := routing.Route(key); !errors.Is(err, errRouting) {
 			t.Errorf("Route(%d) error = %v, want errRouting", key, err)
 		}
+	}
+	if _, err := (Routing{}).Staff(); !errors.Is(err, errRouting) {
+		t.Errorf("zero Routing Staff() error = %v, want errRouting", err)
 	}
 }
 
@@ -87,10 +100,11 @@ func TestRoutingRowsMapToTheirKeys(t *testing.T) {
 		paneinput.RouteFixprLow:              "fixpr-low",
 		paneinput.RouteFixprOther:            "fixpr-other",
 	}
-	doc := "### Command routing\n\n| Row | Command | Agent | Model |\n|---|---|---|---|\n"
+	doc := "### Command routing\n\n| Row | Command | Agent | Model | Effort |\n|---|---|---|---|---|\n"
 	for _, name := range rows {
-		doc += "| `" + name + "` | x | OpenCode | `Model " + name + "` |\n"
+		doc += "| `" + name + "` | x | OpenCode | `Model " + name + "` | `high` |\n"
 	}
+	doc += "| `staff` | `/staff` | Claude Code | `claude-haiku-*` | `-` |\n"
 	routing, err := ParseRouting([]byte(doc))
 	if err != nil {
 		t.Fatal(err)
@@ -159,22 +173,37 @@ func TestRoutingRejects(t *testing.T) {
 	review := repositoryRow(t, "runplan-standard+high-review")
 	low := repositoryRow(t, "runplan-low")
 	runpr := repositoryRow(t, "runpr")
+	staff := repositoryRow(t, "staff")
 	edits := map[string][2]string{
 		"missing row":                            {review + "\n", ""},
+		"missing staff row":                      {staff + "\n", ""},
 		"repeated row":                           {review, review + "\n" + review},
-		"unknown row":                            {review, review + "\n| `runpr-fast` | `/runpr` | OpenCode | `a` |"},
+		"repeated staff row":                     {staff, staff + "\n" + staff},
+		"unknown row":                            {review, review + "\n| `runpr-fast` | `/runpr` | OpenCode | `a` | `high` |"},
 		"old row name":                           {review, rowWithCell(t, review, 0, "`runplan-sonnet+opus-review`")},
 		"row name not code":                      {review, rowWithCell(t, review, 0, "runplan-standard+high-review")},
 		"extra column":                           {review, review + " x |"},
+		"four columns":                           {"| Row | Command | Agent | Model | Effort |", "| Row | Command | Agent | Model |"},
 		"other agent":                            {runpr, rowWithCell(t, runpr, 2, "Codex")},
 		"Antigravity agent":                      {runpr, rowWithCell(t, runpr, 2, "Antigravity")},
 		"Claude model outside":                   {review, rowWithCell(t, rowWithCell(t, review, 2, "Claude Code"), 3, "`haiku`")},
 		"Claude model as name":                   {review, rowWithCell(t, rowWithCell(t, review, 2, "Claude Code"), 3, "`claude-sonnet-5-5`")},
 		"model not code":                         {review, rowWithCell(t, rowWithCell(t, review, 2, "Claude Code"), 3, "sonnet")},
 		"OpenCode model blank":                   {low, rowWithCell(t, rowWithCell(t, low, 2, "OpenCode"), 3, "`DeepSeek  V4.1`")},
+		"Claude effort dash":                     {review, rowWithCell(t, rowWithCell(t, review, 2, "Claude Code"), 4, "`-`")},
+		"Claude effort unknown":                  {review, rowWithCell(t, rowWithCell(t, review, 2, "Claude Code"), 4, "`ultra`")},
+		"effort not code":                        {review, rowWithCell(t, review, 4, "medium")},
+		"OpenCode effort spaces":                 {runpr, rowWithCell(t, rowWithCell(t, runpr, 2, "OpenCode"), 4, "`very high`")},
+		"staff effort non-dash":                  {staff, rowWithCell(t, staff, 4, "`medium`")},
+		"staff model dash":                       {staff, rowWithCell(t, staff, 3, "`-`")},
+		"staff model uppercase":                  {staff, rowWithCell(t, staff, 3, "`Claude-Haiku-*`")},
+		"staff model wildcard only":              {staff, rowWithCell(t, staff, 3, "`*`")},
+		"staff model double wildcard":            {staff, rowWithCell(t, staff, 3, "`claude-haiku-**`")},
+		"staff model space":                      {staff, rowWithCell(t, staff, 3, "`claude haiku`")},
+		"staff other agent":                      {staff, rowWithCell(t, staff, 2, "Codex")},
 		"empty command":                          {runpr, rowWithCell(t, runpr, 1, "")},
-		"header changed":                         {"| Row | Command | Agent | Model |", "| Row | Command | Model | Agent |"},
-		"heading twice":                          {"### PR title and squash subject\n", "### Command routing\n\n| Row | Command | Agent | Model |\n|---|---|---|---|\n\n### PR title and squash subject\n"},
+		"header changed":                         {"| Row | Command | Agent | Model | Effort |", "| Row | Command | Model | Agent | Effort |"},
+		"heading twice":                          {"### PR title and squash subject\n", "### Command routing\n\n| Row | Command | Agent | Model | Effort |\n|---|---|---|---|---|\n\n### PR title and squash subject\n"},
 		"heading missing":                        {"### Command routing\n", "### Command table\n"},
 		"missing fixpr-other row":                {repositoryRow(t, "fixpr-other") + "\n", ""},
 		"missing fixpr-documents row":            {repositoryRow(t, "fixpr-documents") + "\n", ""},
@@ -182,7 +211,7 @@ func TestRoutingRejects(t *testing.T) {
 		"missing fixpr-standard+high-review row": {repositoryRow(t, "fixpr-standard+high-review") + "\n", ""},
 		"missing fixpr-low row":                  {repositoryRow(t, "fixpr-low") + "\n", ""},
 		"repeated fixpr row":                     {repositoryRow(t, "fixpr-low"), repositoryRow(t, "fixpr-low") + "\n" + repositoryRow(t, "fixpr-low")},
-		"fixpr unknown class":                    {repositoryRow(t, "fixpr-low"), repositoryRow(t, "fixpr-low") + "\n| `fixpr-unknown` | `/fixpr` | OpenCode | `a` |"},
+		"fixpr unknown class":                    {repositoryRow(t, "fixpr-low"), repositoryRow(t, "fixpr-low") + "\n| `fixpr-unknown` | `/fixpr` | OpenCode | `a` | `high` |"},
 		"fixpr other agent":                      {repositoryRow(t, "fixpr-high"), rowWithCell(t, repositoryRow(t, "fixpr-high"), 2, "Codex")},
 		"fixpr model outside":                    {repositoryRow(t, "fixpr-documents"), rowWithCell(t, rowWithCell(t, repositoryRow(t, "fixpr-documents"), 2, "Claude Code"), 3, "`haiku`")},
 	}
@@ -294,5 +323,104 @@ func TestReadRoutingAtCommit(t *testing.T) {
 	}
 	if calls := zero.recorded(); len(calls) != 0 {
 		t.Errorf("a zero commit ran git: %+v", calls)
+	}
+}
+
+// TestRoutingStaffRow checks the staff row: prefix and literal patterns in
+// the modelpattern grammar, OpenCode as a readable non-Claude agent (the
+// restriction to Claude Code is staff-start's, not the table reader's), and
+// OpenCode routes with "-" effort.
+func TestRoutingStaffRow(t *testing.T) {
+	t.Parallel()
+	doc := string(repoContext(t))
+	staffRow := repositoryRow(t, "staff")
+
+	// Prefix pattern on Claude Code parses cleanly and matches by prefix.
+	prefixEdited := strings.Replace(doc, staffRow, rowWithCell(t, rowWithCell(t, staffRow, 2, "Claude Code"), 3, "`claude-haiku-*`"), 1)
+	r1, err := ParseRouting([]byte(prefixEdited))
+	if err != nil {
+		t.Fatalf("staff row with Claude Code and prefix pattern: %v", err)
+	}
+	staff, err := r1.Staff()
+	if err != nil || staff.Agent() != paneinput.AgentClaudeCode || staff.PatternText() != "claude-haiku-*" {
+		t.Fatalf("staff = %+v, %v; want Claude Code claude-haiku-*", staff, err)
+	}
+	if !staff.Pattern().Matches("claude-haiku-4-5") || staff.Pattern().Matches("claude-opus-4-6") {
+		t.Errorf("staff pattern %q match mismatch", staff.PatternText())
+	}
+
+	// Literal model ID and OpenCode agent both parse cleanly.
+	edited := strings.Replace(doc, staffRow, rowWithCell(t, rowWithCell(t, staffRow, 2, "OpenCode"), 3, "`deepseek-chat`"), 1)
+	if edited == doc {
+		t.Fatal("staff row not replaced")
+	}
+	r2, err := ParseRouting([]byte(edited))
+	if err != nil {
+		t.Fatalf("staff row with OpenCode and literal model: %v", err)
+	}
+	s2, err := r2.Staff()
+	if err != nil || s2.Agent() != paneinput.AgentOpenCode || s2.PatternText() != "deepseek-chat" || !s2.Pattern().Matches("deepseek-chat") {
+		t.Errorf("s2 = %+v, %v", s2, err)
+	}
+
+	// OpenCode route with "-" effort parses cleanly and matches empty status-line effort.
+	runprRow := repositoryRow(t, "runpr")
+	ocNoEffortRow := rowWithCell(t, rowWithCell(t, rowWithCell(t, runprRow, 2, "OpenCode"), 3, "`DeepSeek V4.1 Flash 1017 OpenCode Go`"), 4, "`-`")
+	noEffort := strings.Replace(doc, runprRow, ocNoEffortRow, 1)
+	if noEffort == doc {
+		t.Fatal("runpr row not replaced")
+	}
+	r3, err := ParseRouting([]byte(noEffort))
+	if err != nil {
+		t.Fatalf("OpenCode row with - effort: %v", err)
+	}
+	route, err := r3.Route(paneinput.RouteRunpr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := route.EffortText(); err != nil || got != "-" || !route.OpenCodeEffort().Matches("") || route.OpenCodeEffort().Matches("high") {
+		t.Errorf("OpenCode - effort = %q, %v", got, err)
+	}
+}
+
+// TestRoutingChiefRowsUnchanged checks that changing the staff row's model to
+// a value outside chief's Claude model grammar (such as "haiku" or a third-party
+// model ID) or changing its agent leaves all twelve chief routes unchanged.
+func TestRoutingChiefRowsUnchanged(t *testing.T) {
+	t.Parallel()
+	doc := string(repoContext(t))
+	base, err := ParseRouting([]byte(doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	staffRow := repositoryRow(t, "staff")
+	for name, editedRow := range map[string]string{
+		"haiku literal":      rowWithCell(t, staffRow, 3, "`haiku`"),
+		"third-party prefix": rowWithCell(t, staffRow, 3, "`deepseek-v4-*`"),
+		"opencode agent":     rowWithCell(t, rowWithCell(t, staffRow, 2, "OpenCode"), 3, "`deepseek-chat`"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			edited := strings.Replace(doc, staffRow, editedRow, 1)
+			if edited == doc {
+				t.Fatal("staff row not replaced")
+			}
+			got, err := ParseRouting([]byte(edited))
+			if err != nil {
+				t.Fatalf("ParseRouting: %v", err)
+			}
+			for _, key := range paneinput.RouteKeys() {
+				wantRoute, err := base.Route(key)
+				if err != nil {
+					t.Fatal(err)
+				}
+				gotRoute, err := got.Route(key)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if gotRoute != wantRoute {
+					t.Errorf("route %d = %+v, want %+v", key, gotRoute, wantRoute)
+				}
+			}
+		})
 	}
 }

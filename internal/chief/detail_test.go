@@ -787,3 +787,61 @@ func TestKeepPaneReport(t *testing.T) {
 		}
 	})
 }
+
+// TestDetailSkipsVerifiedStaffPaneInReport checks that Detail excludes a
+// verified Claude Code staff pane before CollectDetail reads pane transcripts,
+// so a staff pane is neither read as a report candidate nor allowed to collide
+// with the worker pane's report.
+func TestDetailSkipsVerifiedStaffPaneInReport(t *testing.T) {
+	t.Parallel()
+	t.Run("staff pane only yields no_claude_pane", func(t *testing.T) {
+		sw, tree := detailWorldAt(t, "", "claude", "opencode")
+		deps := sw.finish()
+		sw.endWithReport(sw.firstPane(), makerReport)
+		recs, err := deps.Store.Records(Worktree{path: tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p1", 4321))
+		sw.rec.reply("herdr pane list", paneListOutput([]fakePane{
+			{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: tree, Agent: "claude"},
+			{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: tree, Agent: "opencode"},
+		}))
+		sw.rec.reply("herdr pane process-info --pane w1:p1", processInfoOutput("w1:p1", 1000, 4321, 4321))
+
+		out, err := Detail(context.Background(), deps, tree)
+		if err != nil || out.Detail == nil {
+			t.Fatalf("Detail = %+v, %v", out, err)
+		}
+		if out.Detail.Report != ReportFromDescription || out.Detail.DescriptionReason != DescriptionReasonNoClaudePane {
+			t.Fatalf("Detail report = %s (%s); want ReportFromDescription (no_claude_pane)", out.Detail.Report, out.Detail.DescriptionReason)
+		}
+	})
+
+	t.Run("worker and staff pane with matching report uses worker pane", func(t *testing.T) {
+		sw, tree := detailWorldAt(t, "", "claude", "opencode")
+		staff := sw.addClaudePane(tree, 3)
+		deps := sw.finish()
+		sw.endWithReport(sw.firstPane(), makerReport)
+		sw.endWithReport(staff, makerReport)
+		recs, err := deps.Store.Records(Worktree{path: tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p3", 4321))
+		sw.rec.reply("herdr pane list", paneListOutput([]fakePane{
+			{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: tree, Agent: "claude"},
+			{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: tree, Agent: "opencode"},
+			{Pane: "w1:p3", Tab: "w1:t3", Workspace: "w1", Dir: tree, Agent: "claude"},
+		}))
+		sw.rec.reply("herdr pane process-info --pane w1:p3", processInfoOutput("w1:p3", 1000, 4321, 4321))
+
+		out, err := Detail(context.Background(), deps, tree)
+		if err != nil || out.Detail == nil {
+			t.Fatalf("Detail = %+v, %v", out, err)
+		}
+		if out.Detail.Report != ReportFromPane || out.Detail.record == nil || out.Detail.record.Pane != "w1:p1" {
+			t.Fatalf("Detail report = %s (%+v); want ReportFromPane from w1:p1", out.Detail.Report, out.Detail.record)
+		}
+	})
+}

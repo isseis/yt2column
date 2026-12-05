@@ -165,52 +165,52 @@
 #### ステップ 2-1：送り先の表に Effort の列と staff の行を足す
 
 -   **変えるファイル:** `internal/chief/paneinput/paneinput.go`・`paneinput_test.go`、`internal/chief/routing.go`・`routing_test.go`、`.claude/commands/_context.md`、送り先の表の 4 列の行を書き換える今のテスト（`internal/chief/send_test.go:868`、`snapshot_test.go:296`・`:470`、`fixpr_test.go:408`、`autosend_test.go:211` の `claudeRunprContext`）と、行の欄を差し替える `routing_test.go:31-45` の `rowWithCell`（`conflict_test.go:1233`、`conflict_manual_test.go:90`・`:281`・`:291` が呼ぶ）
--   [ ] 今のテストのうち、`_context.md` の 4 列の行を `strings.Replace` で書き換えるもの（上の 5 か所）を 5 列の行に合わせる。書き換えで文が実際に変わったことを確かめる処理は、`snapshot_test.go:470` だけが持たないので、そこに足す（書き換える行が見つからず、元の表のまま通ってしまうのを防ぐため。ほかの 4 か所はすでに持つ）。`rowWithCell` は 5 つの欄を受け付け、最後の欄（Effort）の後に ` |` を付ける形にする。これは型と形だけの書き換えで、期待する値は変えない。
--   [ ] `paneinput` に `ClaudeEffort`（`low`・`medium`・`high`・`xhigh`・`max`）を足し、`Route` に effort を持たせる（OpenCode は状態行と比べる語か「なし」）。
--   [ ] `ParseRouting` を 5 列の見出しと区切りだけを受け付ける形にし、Effort の値と staff の行（`StaffRoute`。Model は `internal/modelpattern` の文法）を設計書 3.12 のとおり読む。staff の行のエージェントが Claude Code でないことは表を読めない理由にしない。
--   [ ] `_context.md` の「Command routing」の表に Effort の列（決定 6 の値）と staff の行（`claude-haiku-*`、`-`）を足し、説明の行の数を 13 に改め、Effort の列と staff の行の Model の文法を書く。
--   [ ] 変えた `_context.md` に対して、`internal/planmarker`・`internal/decide` の旧値の読み方と「Harness model mapping」の読み方のテストが通ることを確かめる（設計書 3.12 の最後の項）。
--   [ ] `StaffRoute` を `guardedTypes` に足す。
--   [ ] `_context.md` の差分が、表の見出し・区切り・Effort の欄・staff の行・説明の行に限られることを、7 章の「差分の記録（AC-06a）」に書く。
+-   [x] 今のテストのうち、`_context.md` の 4 列の行を `strings.Replace` で書き換えるもの（上の 5 か所）を 5 列の行に合わせる。書き換えで文が実際に変わったことを確かめる処理は、`snapshot_test.go:470` だけが持たないので、そこに足す（書き換える行が見つからず、元の表のまま通ってしまうのを防ぐため。ほかの 4 か所はすでに持つ）。`rowWithCell` は 5 つの欄を受け付け、最後の欄（Effort）の後に ` |` を付ける形にする。これは型と形だけの書き換えで、期待する値は変えない。
+-   [x] `paneinput` に `ClaudeEffort`（`low`・`medium`・`high`・`xhigh`・`max`）を足し、`Route` に effort を持たせる（OpenCode は状態行と比べる語か「なし」）。
+-   [x] `ParseRouting` を 5 列の見出しと区切りだけを受け付ける形にし、Effort の値と staff の行（`StaffRoute`。Model は `internal/modelpattern` の文法）を設計書 3.12 のとおり読む。staff の行のエージェントが Claude Code でないことは表を読めない理由にしない。
+-   [x] `_context.md` の「Command routing」の表に Effort の列（決定 6 の値）と staff の行（`claude-haiku-*`、`-`）を足し、説明の行の数を 13 に改め、Effort の列と staff の行の Model の文法を書く。
+-   [x] 変えた `_context.md` に対して、`internal/planmarker`・`internal/decide` の旧値の読み方と「Harness model mapping」の読み方のテストが通ることを確かめる（設計書 3.12 の最後の項）。
+-   [x] `StaffRoute` を `guardedTypes` に足す。
+-   [x] `_context.md` の差分が、表の見出し・区切り・Effort の欄・staff の行・説明の行に限られることを、7 章の「差分の記録（AC-06a）」に書く。
 -   **完了の条件:** `routing_test.go` に、5 列の表、Effort の値（Claude Code の行の `-` を拒むこと、OpenCode の行と staff の行の `-` を受け付けること、staff の行の `-` 以外の値を拒むことを含む）、staff の行の文法、知らない値の拒み、chief の行の送り先が変わらないこと（staff の行の Model が `haiku` の形でも）の場合がある。
 
 #### ステップ 2-2：staff 稼働中の記録と staff の pane の記録を読む
 
 -   **変えるファイル:** `internal/chief/staff_records.go`（新）・`staff_records_test.go`（新）
--   [ ] `staff-active.json`・`staff-pane.json` の形（設計書 3.6 の表）を型にし、`internal/strictjson` で読む読み取りを作る。利用者のものでないファイル、`0600` でないファイル、シンボリックリンク、知らない項目・重なった項目・UTF-8 でない文字列、`recordLimit` を超えるものは読めないとする。
--   [ ] chief の側の判定を作る。staff 稼働中（ある・ない・読めない）と、staff の pane の記録の確かめ（設計書 3.6.2 の 5 つの場合：外す・pane がない・エージェントがいない・プロセスが違う・読めない）。`herdr pane list` が読めないときは、pane がないとしない。
--   [ ] staff の pane の記録の確かめの結果の型を `guardedTypes` に足す。
+-   [x] `staff-active.json`・`staff-pane.json` の形（設計書 3.6 の表）を型にし、`internal/strictjson` で読む読み取りを作る。利用者のものでないファイル、`0600` でないファイル、シンボリックリンク、知らない項目・重なった項目・UTF-8 でない文字列、`recordLimit` を超えるものは読めないとする。
+-   [x] chief の側の判定を作る。staff 稼働中（ある・ない・読めない）と、staff の pane の記録の確かめ（設計書 3.6.2 の 5 つの場合：外す・pane がない・エージェントがいない・プロセスが違う・読めない）。`herdr pane list` が読めないときは、pane がないとしない。
+-   [x] staff の pane の記録の確かめの結果の型を `guardedTypes` に足す。
 -   **完了の条件:** 読み取りと判定のテストが、設計書 3.6.2 の各場合と、読めない記録の各形（`recordLimit` ちょうどと 1 バイト超えを含む）を持つ。
 
 #### ステップ 2-3：行、状況の表、人の判断を待つもの、削除
 
 -   **変えるファイル:** `internal/chief/state.go`・`snapshot.go`・`table.go`・`pending.go`・`removal.go`・`output.go`・`records.go`（`isRecordFile`・`ClearRecords`。staff の pane の記録を消す記録に加える）と、それぞれのテスト、`CLAUDE.md`（状況の表の例外の固定の語）
--   [ ] 設計書 3.13 の表のうち、行の組み方、状況の表、人の判断を待つもの（自動送信が提案に戻したものを含む）、削除の候補と削除、実行中の示し方を実装する。workspace を消し終えたら、staff の pane の記録も消す。実行中の示し方のうち、ワーカーの `/runpr <PR> --staff` を作業中のコマンドとして読むことと staff の pane を読む pane から外すことは、ステップ 2-5 で作る。
--   [ ] `table.go` に足す日本語の固定の語（「staff 稼働中」、実行中の欄で staff の pane だけが動いていることを示す語、staff の pane のプロセスが記録と違うことを示す語）を挙げ、それぞれを `CLAUDE.md` の「Go Idioms」の状況の表の例外のどの種類（状態の語、凡例、実行中のコマンドを決められない理由など）に当たるかを決める。どれにも当たらない語があれば、例外の一覧に足す。日本語の語は `table.go` と `table_test.go` だけに置く。
+-   [x] 設計書 3.13 の表のうち、行の組み方、状況の表、人の判断を待つもの（自動送信が提案に戻したものを含む）、削除の候補と削除、実行中の示し方を実装する。workspace を消し終えたら、staff の pane の記録も消す。実行中の示し方のうち、ワーカーの `/runpr <PR> --staff` を作業中のコマンドとして読むことと staff の pane を読む pane から外すことは、ステップ 2-5 で作る。
+-   [x] `table.go` に足す日本語の固定の語（「staff 稼働中」、実行中の欄で staff の pane だけが動いていることを示す語、staff の pane のプロセスが記録と違うことを示す語）を挙げ、それぞれを `CLAUDE.md` の「Go Idioms」の状況の表の例外のどの種類（状態の語、凡例、実行中のコマンドを決められない理由など）に当たるかを決める。どれにも当たらない語があれば、例外の一覧に足す。日本語の語は `table.go` と `table_test.go` だけに置く。
 -   **完了の条件:** `table_test.go`・`pending_test.go`・`removal_test.go` に staff 稼働中の行の場合がある。質問で止まったワーカーの行は今のとおり急ぎの行になる。
 
 #### ステップ 2-4：chief が staff 稼働中の workspace に送らない
 
 -   **変えるファイル:** `internal/chief/request.go`（`settleHeld`）と、送る口のテスト（`send_test.go`・`relay_test.go`・`resetoffer_test.go`・`autosend_test.go`・`conflict_test.go`・`create_send_test.go`）
--   [ ] `settleHeld`（`request.go:448`）で、worktree の排他の中でエージェントを読み直した後に、staff 稼働中を読み直す。あれば `staff_active`、読めなければ `staff_unreadable` で送らない（AC-35〜AC-37、設計書 3.5）。送る口（1.4 の表）はどれもここを通るので、読み直しは 1 か所に置き、自動送信とコンフリクトの自動送信にほかの呼び出しを足さない（どちらも `autosend.go:714`・`conflict.go:679` で `holdWorkspace` を通る）。
--   [ ] staff の pane の記録の pane が Herdr にないときは、同じ場所で記録を消す（設計書 3.6.2）。
+-   [x] `settleHeld`（`request.go:448`）で、worktree の排他の中でエージェントを読み直した後に、staff 稼働中を読み直す。あれば `staff_active`、読めなければ `staff_unreadable` で送らない（AC-35〜AC-37、設計書 3.5）。送る口（1.4 の表）はどれもここを通るので、読み直しは 1 か所に置き、自動送信とコンフリクトの自動送信にほかの呼び出しを足さない（どちらも `autosend.go:714`・`conflict.go:679` で `holdWorkspace` を通る）。
+-   [x] staff の pane の記録の pane が Herdr にないときは、同じ場所で記録を消す（設計書 3.6.2）。
 -   **完了の条件:** 6 つの送る口（送信、中継、リセット、自動送信、コンフリクトの自動送信、作成の後の送信）のそれぞれに、staff 稼働中で送らない場合と、読めない記録で送らない場合のテストがある。記録がないときの今のテストは変えずに通る。
 
 #### ステップ 2-5：staff の pane を候補と作業中のコマンドの読み取りから外す
 
 -   **変えるファイル:** `internal/chief/send.go`（`targetPane`）・`running.go`・`conflict.go`（`anyMergemainRunning`・`recheck`）・`request.go`（`settleHeld`・手動の `/mergemain`）・`fixpr_send.go`・`reset.go`（リセットの対象）・`paneinput/paneinput.go` と、それぞれのテスト
--   [ ] ステップ 2-2 の判定で「外す」になった pane を、送り先とリセットの候補にも、作業中のコマンドを読む pane にも数えない（AC-36a）。プロセスが違うとき、staff の pane の記録を読めないときは、その workspace に送らず、行を要確認にする（設計書 3.6.2）。記録とプロセスの確かめは、送る口ではステップ 2-4 の排他の中の読み直しの後に読む（設計書 3.5）。
--   [ ] 外す pane は、`targetPane` などが最後に使うエージェントの一覧に当てる。`settleHeld` の後にエージェントの一覧を読み直す送る口が 3 つあり（`request.go:384-390` の手動の `/mergemain`、`fixpr_send.go:65-70` の `/fixpr`、`conflict.go:730-737` のコンフリクトの自動送信の `recheck` が `loc.ws` を置き換える）、`settleHeld` で外しただけでは読み直しが staff の pane を候補に戻すためである。エージェントの一覧を読んで staff の pane の確かめを当てる 1 つの関数を作り、`settleHeld` とこの 3 か所はそれを呼ぶ。確かめの結果（外す・プロセスが違う・読めない）は読み直すたびに作り直し、前の結果を使い回さない。
--   [ ] `/runpr` の引数（PR の番号か `<PR> --staff`）を読んで PR と種類の型を返す読み取りを `paneinput` に足し、`validRunningArg` がそれを呼んで、作業中のコマンドとして `/runpr` を示すようにする（設計書 3.7.1）。文字列を読む処理を `running.go` に置かず、PR-5 の `NewStaffRunpr` と同じパッケージに置くためである。
+-   [x] ステップ 2-2 の判定で「外す」になった pane を、送り先とリセットの候補にも、作業中のコマンドを読む pane にも数えない（AC-36a）。プロセスが違うとき、staff の pane の記録を読めないときは、その workspace に送らず、行を要確認にする（設計書 3.6.2）。記録とプロセスの確かめは、送る口ではステップ 2-4 の排他の中の読み直しの後に読む（設計書 3.5）。
+-   [x] 外す pane は、`targetPane` などが最後に使うエージェントの一覧に当てる。`settleHeld` の後にエージェントの一覧を読み直す送る口が 3 つあり（`request.go:384-390` の手動の `/mergemain`、`fixpr_send.go:65-70` の `/fixpr`、`conflict.go:730-737` のコンフリクトの自動送信の `recheck` が `loc.ws` を置き換える）、`settleHeld` で外しただけでは読み直しが staff の pane を候補に戻すためである。エージェントの一覧を読んで staff の pane の確かめを当てる 1 つの関数を作り、`settleHeld` とこの 3 か所はそれを呼ぶ。確かめの結果（外す・プロセスが違う・読めない）は読み直すたびに作り直し、前の結果を使い回さない。
+-   [x] `/runpr` の引数（PR の番号か `<PR> --staff`）を読んで PR と種類の型を返す読み取りを `paneinput` に足し、`validRunningArg` がそれを呼んで、作業中のコマンドとして `/runpr` を示すようにする（設計書 3.7.1）。文字列を読む処理を `running.go` に置かず、PR-5 の `NewStaffRunpr` と同じパッケージに置くためである。
 -   **完了の条件:** `send_test.go`・`reset_test.go`・`running_test.go`・`autosend_test.go` に、記録がある場合（外す、プロセスが違う）と記録を読めない場合を足す。上の 3 つの送る口（手動の `/mergemain`、`/fixpr`、コンフリクトの自動送信）には、確かめた Claude Code の staff の pane があり、Claude Code のワーカーの pane がない workspace で、staff の pane に何も打たない場合を `conflict_manual_test.go`・`fixpr_test.go`・`conflict_test.go` に足す。今の場合は変えずに通る。
 
 #### ステップ 2-6：プロトコル番号と文書
 
 -   **変えるファイル:** `internal/chief/records.go`（`Protocol`）、`.claude/commands/chief.md`、`docs/dev/guides/chief_guide.md`、`docs/dev/chief_architecture.md`
--   [ ] chief の `Protocol` を `origin/main` の値 + 1 にし、`chief.md` のすべての `--protocol` とガイドの値の表を合わせる。
--   [ ] `chief.md` に、staff 稼働中の行の示し方と、送る選択肢がないことを書く。
--   [ ] `chief_architecture.md` の 3.5 の判定の表に chief の送らない条件を、6.4 の記録の表に staff 稼働中の記録と staff の pane の記録の行を足す。5.4.4 の `RowOutput` に staff 稼働中と staff の pane のプロセスの項目と、staff の pane だけが動くときの実行中の値を、5.4.16 の `ActionOutput` の `reason` に `staff_active` と `staff_unreadable` を、6.6 の `remove` が消す記録に staff の pane の記録を足す（`chief_architecture.md` の冒頭の、述べる事柄を変える PR は同じ PR で直すという規則）。
--   [ ] ガイドに、新しい chief を入れ直すまで新しい表を読めないことを書く（要件書 4.4）。
+-   [x] chief の `Protocol` を `origin/main` の値 + 1 にし、`chief.md` のすべての `--protocol` とガイドの値の表を合わせる。
+-   [x] `chief.md` に、staff 稼働中の行の示し方と、送る選択肢がないことを書く。
+-   [x] `chief_architecture.md` の 3.5 の判定の表に chief の送らない条件を、6.4 の記録の表に staff 稼働中の記録と staff の pane の記録の行を足す。5.4.4 の `RowOutput` に staff 稼働中と staff の pane のプロセスの項目と、staff の pane だけが動くときの実行中の値を、5.4.16 の `ActionOutput` の `reason` に `staff_active` と `staff_unreadable` を、6.6 の `remove` が消す記録に staff の pane の記録を足す（`chief_architecture.md` の冒頭の、述べる事柄を変える PR は同じ PR で直すという規則）。
+-   [x] ガイドに、新しい chief を入れ直すまで新しい表を読めないことを書く（要件書 4.4）。
 -   **完了の条件:** `make test`・`make lint`・`make deadcode` が通る。
 
 ### PR-2 作成ポイント: chief side of staff
@@ -227,8 +227,8 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1343
 - [ ] PR がマージされた
 - [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
@@ -657,7 +657,7 @@ PR-8 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 | AC-32 | test | `chief/staff_test.go::TestStaffOutputsCarryNoWorkerText`（偽の入力に入れた固有の文字列が、記録のバイトと各サブコマンドの出力にない） | PR-6 |
 | AC-34 | static | `cmd/chief/docs_test.go` の 6.4 と 5.1 のガードのテスト（ステップ 6-3。記録の項目名と種類の名前がコードと等しい） | PR-6 |
 | AC-34 | manual | `chief_architecture.md` の 6.4 の依頼の記録の説明の文を PR-6 のレビューで読む | PR-6 |
-| AC-35・AC-36b | test | `send_test.go`・`relay_test.go`・`resetoffer_test.go`・`autosend_test.go`・`conflict_test.go`・`create_send_test.go` の staff 稼働中と読めない記録の場合（`chief/send_test.go::TestSendStaffActive` など）、`table_test.go`・`pending_test.go`・`removal_test.go` の staff 稼働中の行 | PR-2 |
+| AC-35・AC-36b | test | `send_test.go`・`relay_test.go`・`resetoffer_test.go`・`autosend_test.go`・`conflict_test.go`・`create_send_test.go` の staff 稼働中と読めない記録の場合（`chief/send_test.go::TestSendBlockedByStaffAndRemovesStaleStaffPane` など）、`table_test.go`・`pending_test.go`・`removal_test.go` の staff 稼働中の行 | PR-2 |
 | AC-37 | test | `chief/send_test.go::TestTargetPaneStaffProcessChanged`（staff の pane のプロセスが記録と違うときに送らない）、`chief/table_test.go` の要確認の行 | PR-2 |
 | AC-35・AC-36b | test | `chief/staff_integration_test.go::TestChiefAndStaffShareLock` | PR-6 |
 | AC-36 | test | `chief/autosend_test.go::TestAutoSendAfterStaffReleased` | PR-2 |
@@ -680,6 +680,82 @@ PR-8 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 Diff record (AC-06a):
 
 - Compared paths: `.claude/commands/_context.md`
+- Merge-base: `1ded4e94baf066cb2db4fae81627b19e118ea5e0`
+- Compared commit: `319884c27fa8e4e86cd1f8a932dc01c23b6c17e1`
+
+Path diff:
+
+````text
+diff --git a/.claude/commands/_context.md b/.claude/commands/_context.md
+index 75e5b421126a14edc0f65ecef2958e897a8a5386..650af19e40746c6adb31e15f7485195f13d3898b 100644
+--- a/.claude/commands/_context.md
++++ b/.claude/commands/_context.md
+@@ -181,23 +181,24 @@ command to another agent or model, edit its row here; nothing else changes.
+ This section stays outside "PR marker conventions", whose two-cell rows
+ the decision tool reads as old values.
+
+-| Row | Command | Agent | Model |
+-|---|---|---|---|
+-| `task-documents` | `/mkreq`, `/mkarch`, `/mkplan` | Claude Code | `opus` |
+-| `runplan-high` | `/runplan` for the requirement `high` | Claude Code | `opus` |
+-| `runplan-standard+high-review` | `/runplan` for the requirement `standard+high-review` | Claude Code | `sonnet` |
+-| `runplan-low` | `/runplan` for the requirement `low` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` |
+-| `runplan-takeover` | `/runplan` handed back to open the PR after an OpenCode run stopped before it | Claude Code | `sonnet` |
+-| `runpr` | `/runpr` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` |
+-| `mergemain` | `/mergemain` | Claude Code | `opus` |
+-| `fixpr-documents` | `/fixpr` for a documents PR | Claude Code | `opus` |
+-| `fixpr-high` | `/fixpr` for a plan PR of the requirement `high` | Claude Code | `opus` |
+-| `fixpr-standard+high-review` | `/fixpr` for a plan PR of the requirement `standard+high-review` | Claude Code | `opus` |
+-| `fixpr-low` | `/fixpr` for a plan PR of the requirement `low` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` |
+-| `fixpr-other` | `/fixpr` for any other PR | Claude Code | `opus` |
++| Row | Command | Agent | Model | Effort |
++|---|---|---|---|---|
++| `task-documents` | `/mkreq`, `/mkarch`, `/mkplan` | Claude Code | `opus` | `medium` |
++| `runplan-high` | `/runplan` for the requirement `high` | Claude Code | `opus` | `medium` |
++| `runplan-standard+high-review` | `/runplan` for the requirement `standard+high-review` | Claude Code | `sonnet` | `medium` |
++| `runplan-low` | `/runplan` for the requirement `low` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` | `high` |
++| `runplan-takeover` | `/runplan` handed back to open the PR after an OpenCode run stopped before it | Claude Code | `sonnet` | `medium` |
++| `runpr` | `/runpr` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` | `high` |
++| `mergemain` | `/mergemain` | Claude Code | `opus` | `medium` |
++| `fixpr-documents` | `/fixpr` for a documents PR | Claude Code | `opus` | `medium` |
++| `fixpr-high` | `/fixpr` for a plan PR of the requirement `high` | Claude Code | `opus` | `medium` |
++| `fixpr-standard+high-review` | `/fixpr` for a plan PR of the requirement `standard+high-review` | Claude Code | `opus` | `medium` |
++| `fixpr-low` | `/fixpr` for a plan PR of the requirement `low` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` | `high` |
++| `fixpr-other` | `/fixpr` for any other PR | Claude Code | `opus` | `medium` |
++| `staff` | `/staff` | Claude Code | `claude-haiku-*` | `-` |
+
+ - **Row** is the name the other tables and `chief` use for the row; `chief`
+-  reads every row, so each of the twelve rows above must stay, once. The
++  reads every row, so each of the thirteen rows above must stay, once. The
+   definition of the classes the five `fixpr-` rows name is not copied here:
+   it lives in `internal/fixprroute` and in the architecture document of the
+   task that added them, and `fixprroute.Class.RoutingRow` is the only place
+@@ -208,13 +209,23 @@ the decision tool reads as old values.
+   row is the one exception to "edit its row here; nothing else changes":
+   with OpenCode in it, the table is still read, and `chief` is to send no
+   `/mergemain`.
++- **The `staff` row** names the agent and model ID pattern for `/staff`. With
++  OpenCode in it, the table is still read so `chief`'s other rows keep working,
++  and `staff` does not start.
+ - **Agent** is `Claude Code` or `OpenCode`.
+ - **Model** is, for Claude Code, the argument of `/model` (`opus` or
+   `sonnet`); for OpenCode, the whole text its status line shows between the
+   first and the last ` · ` (after the only ` · ` for a model with no
+-  reasoning effort), printable ASCII words separated by single spaces.
++  reasoning effort), printable ASCII words separated by single spaces; for the
++  `staff` row, a model ID pattern in the grammar of `Verification pattern` in
++  "Harness model mapping" below (a literal model ID or a trailing-`*` prefix,
++  never `-`).
++- **Effort** is, for Claude Code rows, one of `low`, `medium`, `high`, `xhigh`,
++  or `max`; for OpenCode rows, a single printable ASCII word matching the text
++  after the last ` · ` of its status line, or `-` for a model with no reasoning
++  effort; for the `staff` row, `-`.
+ - A table `chief` cannot read (a missing or repeated row, another column, an
+-  agent or a model outside these sets) makes it send nothing.
++  agent, model, or effort outside these sets) makes it send nothing.
+
+ ### Harness model mapping
+````
 
 ### 差分の記録（AC-20）
 

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -382,11 +381,11 @@ func (m mergemainSend) send(ctx context.Context) ActionResult {
 	// The agents and the git state are read after the fetch, which can take
 	// long, so a pane that started working meanwhile is seen.
 	ws := m.loc.ws
-	agents, err := m.herdr.Agents(ctx)
-	if err != nil {
-		return notSent(base, NotSentUnreadable, "herdr agent list failed: "+err.Error())
+	wsAgents, reason, detail := readAgentsForSend(ctx, m.herdr, m.held, ws.ID)
+	if reason != NotSentUnknown {
+		return notSent(base, reason, detail)
 	}
-	ws.Agents = slices.DeleteFunc(agents, func(a Agent) bool { return a.Workspace != ws.ID })
+	ws.Agents = wsAgents
 	fresh := readWorkspace(ctx, m.herdr, m.git, m.tasks, ws)
 	cs := &conflictSender{a: &autoSender{deps: m.deps, view: view, herdr: m.herdr, git: m.git, tasks: m.tasks}}
 	// The branch is the one the row (and so the chosen item) was read on: a
@@ -441,10 +440,12 @@ func holdWorkspace(ctx context.Context, deps Deps, loc *located, base ActionResu
 }
 
 // settleHeld is what a send does once it holds the workspace's exclusion:
-// it settles the sends left unfinished, refuses a stopped workspace, and
-// replaces the agents of loc by a list read under the exclusion. Contract:
-// a non-nil result means nothing is to be sent; the caller still holds the
-// exclusion and closes it.
+// it settles the sends left unfinished, refuses a stopped workspace, replaces
+// the agents of loc by a list read under the exclusion, re-reads staff-active
+// (refusing when active or unreadable), and checks staff-pane.json (removing
+// a stale record whose pane is gone from Herdr and refusing when unreadable or
+// when its foreground process group changed). Contract: a non-nil result means
+// nothing is to be sent; the caller still holds the exclusion and closes it.
 func settleHeld(ctx context.Context, deps Deps, loc *located, held *HeldWorkspace, base ActionResult) *ActionResult {
 	refused := func(reason NotSentReason, detail string) *ActionResult {
 		r := notSent(base, reason, detail)
@@ -460,11 +461,11 @@ func settleHeld(ctx context.Context, deps Deps, loc *located, held *HeldWorkspac
 	case stop != nil:
 		return refused(NotSentStopped, "the workspace is stopped until release: "+stop.Reason)
 	}
-	agents, err := NewHerdr(deps.Cmds).Agents(ctx)
-	if err != nil {
-		return refused(NotSentUnreadable, "herdr agent list failed: "+err.Error())
+	wsAgents, reason, detail := readAgentsForSend(ctx, NewHerdr(deps.Cmds), held, loc.ws.ID)
+	if reason != NotSentUnknown {
+		return refused(reason, detail)
 	}
-	loc.ws.Agents = slices.DeleteFunc(agents, func(a Agent) bool { return a.Workspace != loc.ws.ID })
+	loc.ws.Agents = wsAgents
 	return nil
 }
 
@@ -649,10 +650,13 @@ func Detail(ctx context.Context, deps Deps, path string) (DetailOutcome, error) 
 		docsDir = docs.Dir
 	}
 	routing, routingErr := ReadRouting(ctx, deps.Cmds, loc.chiefTree.String())
-	d := CollectDetail(ctx, deps, loc.ws, prs[0], docsDir, routing, routingErr, ReportRecordAllowed)
+	ws, staffReason := readDetailStaffState(ctx, deps, NewHerdr(deps.Cmds), loc.ws)
+	d := CollectDetail(ctx, deps, ws, prs[0], docsDir, routing, routingErr, ReportRecordAllowed)
 	// A routing table that cannot be read has no routes: the /fixpr part is
 	// read from origin/main's commit C itself and reports its own failure.
-	d.Fixpr = collectFixpr(ctx, deps, loc, prs[0], d.View, routing)
+	locFiltered := loc
+	locFiltered.ws = ws
+	d.Fixpr = collectFixpr(ctx, deps, locFiltered, prs[0], d.View, routing, staffReason)
 	return DetailOutcome{Detail: &d}, nil
 }
 

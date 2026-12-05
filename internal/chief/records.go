@@ -26,7 +26,7 @@ import (
 // Protocol is the number of the command-line and output contract. The skill
 // that drives the tool passes the same number with --protocol, so an old
 // install is refused instead of misread.
-const Protocol = 11
+const Protocol = 12
 
 // errRecord reports a record that is not in the accepted form.
 var errRecord = errors.New("unreadable record")
@@ -1588,18 +1588,18 @@ func (r WorkspaceRecords) Created(home string) (*CreatedRecord, error) {
 // Every name that starts with tracePrefix is one, of a history record's form
 // or not, since the history reader reads such a name as an unreadable record.
 func isRecordFile(name string) bool {
-	return name == stopFile || name == createdFile ||
+	return name == stopFile || name == createdFile || name == staffPaneFile ||
 		sendFileName.MatchString(name) || detailFileName.MatchString(name) || reportFileName.MatchString(name) ||
 		skipFileName.MatchString(name) || strings.HasPrefix(name, tracePrefix)
 }
 
 // ClearRecords removes the worktree's records (its non-/mergemain sends,
-// its stop, its PR details and report records, its skip records, its
-// history records, and its created record) and leaves the exclusion's file,
-// every /mergemain send record pair, and any unreadable send start record
-// (with its end record) so a recreated worktree at the same path keeps its
-// resolution history. Contract: it needs the exclusion; the created record
-// goes last, so a clear that stops halfway still names the worktree; a
+// its stop, its staff pane record, its PR details and report records, its skip
+// records, its history records, and its created record) and leaves the
+// exclusion's file, every /mergemain send record pair, and any unreadable send
+// start record (with its end record) so a recreated worktree at the same path
+// keeps its resolution history. Contract: it needs the exclusion; the created
+// record goes last, so a clear that stops halfway still names the worktree; a
 // record already gone is not an error, any other failure is returned after
 // the rest were tried.
 func (h *HeldWorkspace) ClearRecords() error {

@@ -597,3 +597,123 @@ func TestAutoSendDropsTheSentPaneReset(t *testing.T) {
 		t.Errorf("reset items = %+v; want none for the pane sent to", items)
 	}
 }
+
+// TestOfferedResetBlockedByStaff checks that SendOfferedReset refuses when
+// staff-active.json is present or unreadable, typing nothing.
+func TestOfferedResetBlockedByStaff(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		data   []byte
+		reason NotSentReason
+	}{
+		{"staff active", validStaffActiveJSON("w1:p9", 4321), NotSentStaffActive},
+		{"staff active unreadable", []byte("{bad"), NotSentStaffUnreadable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mw := newMergeWorld(t, mkarchDocs)
+			mw.skipOpenCode()
+			check := mw.shownCheck()
+			recs, err := mw.store.Records(Worktree{path: mw.tree})
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeStaffFile(t, recs, staffActiveFile, tc.data)
+			got := mw.offeredReset(check)
+			if got.Outcome != OutcomeNotSent || got.Reason != tc.reason {
+				t.Fatalf("offeredReset = %+v; want not_sent/%v", got, tc.reason)
+			}
+			if prompts := mw.rec.prompts(); len(prompts) != 0 {
+				t.Errorf("typed %v, want nothing", prompts)
+			}
+		})
+	}
+}
+
+// TestOfferedResetStaffPane checks addResets and SendOfferedReset with
+// staff-pane.json: a verified staff pane is excluded so the worker's skipped
+// reset is still offered and sent, while process-changed and unreadable
+// staff-pane.json suppress the offer and refuse the reset.
+func TestOfferedResetStaffPane(t *testing.T) {
+	t.Parallel()
+	t.Run("verified staff pane excluded from offer and reset", func(t *testing.T) {
+		mw := newMergeWorldWith(t, mkarchDocs, "", func(sw *sendWorld) {
+			sw.byPane["w1:p1"].ran = "/mkarch 0001"
+			p := &simPane{fakeAgent: fakeAgent{
+				Pane: "w1:p3", Workspace: "w1", Kind: "claude", Status: "idle",
+				Dir: sw.byPane["w1:p1"].Dir, Seq: 10, Session: sw.newSession(),
+			}, screen: readScreenSample(t, "claude-idle.ansi")}
+			sw.panes = append(sw.panes, p)
+			sw.byPane[p.Pane] = p
+			sw.agents = append(sw.agents, p.fakeAgent)
+		})
+		mw.skipPane(mw.byPane["w1:p1"], sceneAfterRunpr, mkarchRan)
+		recs, err := mw.store.Records(Worktree{path: mw.tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p3", 4321))
+		mw.rec.reply("herdr pane list", paneListOutput([]fakePane{
+			{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: mw.tree, Agent: "claude"},
+			{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: mw.tree, Agent: "opencode"},
+			{Pane: "w1:p3", Tab: "w1:t3", Workspace: "w1", Dir: mw.tree, Agent: "claude"},
+		}))
+		mw.rec.reply("herdr pane process-info --pane w1:p3", processInfoOutput("w1:p3", 1000, 4321, 4321))
+
+		check := mw.shownCheck()
+		got := mw.offeredReset(check)
+		if got.Outcome != OutcomeSent || got.Pane != "w1:p1" {
+			t.Fatalf("offeredReset = %+v; want sent to w1:p1", got)
+		}
+		for _, p := range mw.rec.prompts() {
+			if strings.HasPrefix(p, "w1:p3 ") {
+				t.Errorf("typed into staff pane: %v", mw.rec.prompts())
+			}
+		}
+	})
+
+	for _, tc := range []struct {
+		name      string
+		wantState WorkspaceState
+		reason    NotSentReason
+		setup     func(t *testing.T, mw *mergeWorld, recs WorkspaceRecords)
+	}{
+		{"staff active suppresses addResets on awaiting_review row", StateAwaitingReview, NotSentStaffActive, func(t *testing.T, _ *mergeWorld, recs WorkspaceRecords) {
+			writeStaffFile(t, recs, staffActiveFile, validStaffActiveJSON("w1:p9", 4321))
+		}},
+		{"process group changed", StateNeedsCheck, NotSentStaffUnreadable, func(t *testing.T, mw *mergeWorld, recs WorkspaceRecords) {
+			writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p1", 4321))
+			mw.rec.reply("herdr pane list", paneListOutput([]fakePane{
+				{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: mw.tree, Agent: "claude"},
+				{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: mw.tree, Agent: "opencode"},
+			}))
+			mw.rec.reply("herdr pane process-info --pane w1:p1", processInfoOutput("w1:p1", 1000, 9999, 9999))
+		}},
+		{"unreadable staff-pane", StateNeedsCheck, NotSentStaffUnreadable, func(t *testing.T, _ *mergeWorld, recs WorkspaceRecords) {
+			writeStaffFile(t, recs, staffPaneFile, []byte("{bad"))
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mw := newMergeWorld(t, mkarchDocs)
+			mw.skipOpenCode()
+			check := mw.shownCheck()
+			recs, err := mw.store.Records(Worktree{path: mw.tree})
+			if err != nil {
+				t.Fatal(err)
+			}
+			tc.setup(t, mw, recs)
+			snap := mw.snapshot()
+			row := rowOf(t, snap, "ws")
+			if len(row.Resets) != 0 || len(resetItems(snap.Pending)) != 0 || row.State != tc.wantState {
+				t.Errorf("snapshot row=%+v pending=%+v; want state %v and no resets", row, snap.Pending, tc.wantState)
+			}
+			got := mw.offeredReset(check)
+			if got.Outcome != OutcomeNotSent || got.Reason != tc.reason {
+				t.Fatalf("offeredReset = %+v; want not_sent/%v", got, tc.reason)
+			}
+			if prompts := mw.rec.prompts(); len(prompts) != 0 {
+				t.Errorf("typed %v, want nothing", prompts)
+			}
+		})
+	}
+}

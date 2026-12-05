@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -72,9 +73,10 @@ type roundView struct {
 	paneTabs    map[string]tabID
 	paneTabsErr error
 	found       []TaskWorkspace
-	// facts and rows are parallel to found.
+	// facts, rows, and staffPanes are parallel to found.
 	facts       []workspaceFacts
 	rows        []Row
+	staffPanes  []StaffPaneCheck
 	routing     Routing
 	routingErr  error
 	old         planmarker.OldValues
@@ -84,6 +86,55 @@ type roundView struct {
 	// prStates are the states of PRs read this round outside any
 	// exclusion, by number (prState); nil until the first is read.
 	prStates map[int]prStateRead
+	// panes caches Herdr's pane list for this round; read lazily only when a
+	// workspace has a readable staff-pane.json.
+	panesRead bool
+	panes     []listedPane
+	panesErr  error
+}
+
+// readPanes returns Herdr's pane list for this round, reading it at most once.
+func (v *roundView) readPanes(ctx context.Context, herdr Herdr) ([]listedPane, error) {
+	if !v.panesRead {
+		v.panesRead = true
+		v.panes, v.panesErr = herdr.panes(ctx)
+	}
+	return v.panes, v.panesErr
+}
+
+// workerWorkspace returns view.found[i] with any verified staff pane excluded
+// from its Agents slice.
+func (v *roundView) workerWorkspace(i int) TaskWorkspace {
+	w := v.found[i]
+	if i >= 0 && i < len(v.staffPanes) {
+		w.Agents = v.staffPanes[i].FilterAgents(w.Agents)
+	}
+	return w
+}
+
+// workerFacts returns view.facts[i] with any verified staff pane excluded from
+// its Agents slice, matching workerWorkspace(i).
+func (v *roundView) workerFacts(i int) workspaceFacts {
+	f := v.facts[i]
+	if i >= 0 && i < len(v.staffPanes) {
+		f = filterFactsAgents(f, v.staffPanes[i])
+	}
+	return f
+}
+
+func filterFactsAgents(f workspaceFacts, check StaffPaneCheck) workspaceFacts {
+	if check.Kind() != StaffPaneExclude {
+		return f
+	}
+	filtered := make([]agentFacts, 0, len(f.Agents))
+	for _, af := range f.Agents {
+		if check.Excludes(af.Agent.Pane) {
+			continue
+		}
+		filtered = append(filtered, af)
+	}
+	f.Agents = filtered
+	return f
 }
 
 // prState returns PR number's state as this round read it, reading it in
@@ -230,10 +281,12 @@ func readFacts(ctx context.Context, deps Deps) (roundView, error) {
 func buildRows(ctx context.Context, deps Deps, view *roundView, history traceHistory, unread map[int]struct{}) {
 	git := NewGitReader(deps.Cmds)
 	tasks := NewTasks(deps.Cmds)
+	herdr := NewHerdr(deps.Cmds)
 	// The conflict rows' offers read the same conditions an automatic send
 	// does, through a sender that sends nothing: it has no creation
 	// exclusion and no round, and its view is the round's own.
-	offers := &conflictSender{a: &autoSender{deps: deps, view: view, herdr: NewHerdr(deps.Cmds), git: git, tasks: tasks}}
+	offers := &conflictSender{a: &autoSender{deps: deps, view: view, herdr: herdr, git: git, tasks: tasks}}
+	readPanes := func() ([]listedPane, error) { return view.readPanes(ctx, herdr) }
 	for i, w := range view.found {
 		f := view.facts[i]
 		if f.Head == headMain {
@@ -243,13 +296,22 @@ func buildRows(ctx context.Context, deps Deps, view *roundView, history traceHis
 			})
 		}
 		f = applyMainTask(ctx, tasks, f, identifyMainTask(history, w.Tree))
+		sr := readWorkspaceStaff(ctx, deps, herdr, w, readPanes)
+		if sr.paneCheck.Kind() == StaffPaneExclude {
+			f.takeoverExclude = sr.paneCheck.Pane()
+		}
 		row := classifyWorkspace(ctx, git, tasks, f, view.old, view.oldErr)
-		if err := addRecords(ctx, deps, git, w, &row); err != nil {
+		err := addRecords(ctx, deps, git, w, &row, sr)
+		paneCheck := sr.paneCheck
+		view.staffPanes = append(view.staffPanes, paneCheck)
+		workerWS := w
+		workerWS.Agents = paneCheck.FilterAgents(w.Agents)
+		if err != nil {
 			view.problems = append(view.problems, "the records of "+w.Worktree+" cannot be read: "+err.Error())
 		} else {
-			view.problems = append(view.problems, addResets(deps.Store, w, &row, view.routing)...)
+			view.problems = append(view.problems, addResets(deps.Store, workerWS, &row, view.routing)...)
 		}
-		addConflictOffer(ctx, offers, w, f, &row)
+		addConflictOffer(ctx, offers, workerWS, filterFactsAgents(f, paneCheck), &row)
 		view.facts[i] = f
 		view.rows = append(view.rows, row)
 	}
@@ -266,7 +328,7 @@ func finishSnapshot(deps Deps, owner Owner, view roundView, src tableSources, ex
 	for i := range snap.Rows {
 		finishRow(&snap.Rows[i])
 	}
-	snap.Pending = mergePending(buildPending(snap.Rows), extra)
+	snap.Pending = mergePending(buildPending(snap.Rows), extra, snap.Rows)
 	idle := idleWorkspaces(snap.Rows)
 	// Sorting before stamping gives the items first seen in this round
 	// their numbers in the order they are listed.
@@ -280,6 +342,41 @@ func finishSnapshot(deps Deps, owner Owner, view roundView, src tableSources, ex
 	// disagrees with them.
 	snap.Table, snap.TableUnreadable = layoutTable(snap.Rows, src)
 	return snap
+}
+
+type workspaceStaffRead struct {
+	records   WorkspaceRecords
+	ok        bool
+	dirErr    error
+	stop      *StopRecord
+	stopErr   error
+	listErr   error
+	active    StaffActiveState
+	activeErr error
+	paneCheck StaffPaneCheck
+}
+
+func readWorkspaceStaff(ctx context.Context, deps Deps, herdr Herdr, w TaskWorkspace, readPanes func() ([]listedPane, error)) workspaceStaffRead {
+	records, ok, dirErr := deps.Store.existingRecords(w.Tree)
+	sr := workspaceStaffRead{records: records, ok: ok, dirErr: dirErr}
+	switch {
+	case dirErr != nil:
+		sr.paneCheck = checkStaffPane(ctx, herdr, nil, dirErr, w.ID, w.Agents, nil)
+	case !ok:
+		sr.paneCheck = checkStaffPane(ctx, herdr, nil, nil, w.ID, w.Agents, nil)
+	default:
+		sr.stop, sr.stopErr = records.Stopped()
+		if sr.stopErr != nil {
+			_, sr.listErr = os.ReadDir(records.dir)
+		}
+		if sr.listErr != nil {
+			sr.paneCheck = checkStaffPane(ctx, herdr, nil, sr.listErr, w.ID, w.Agents, nil)
+		} else {
+			sr.active, _, sr.activeErr = records.StaffActive()
+			sr.paneCheck = checkStaffPane(ctx, herdr, &records, nil, w.ID, w.Agents, readPanes)
+		}
+	}
+	return sr
 }
 
 // addRecords shows a workspace's stop, on a running row the command its
@@ -296,31 +393,36 @@ func finishSnapshot(deps Deps, owner Owner, view roundView, src tableSources, ex
 // directory or send records cannot be read keeps ConflictRecordsUnreadable,
 // the phase that never sends, and any other conflict row takes its phase from
 // conflictPhaseOf (a stop record that cannot be read is shown by
-// StopUnreadable, not by the phase).
-func addRecords(ctx context.Context, deps Deps, git GitReader, w TaskWorkspace, row *Row) error {
+// StopUnreadable, not by the phase); an unreadable records directory also
+// marks StaffUnreadable and transitions the row to StateNeedsCheck because
+// staff records cannot be read.
+func addRecords(ctx context.Context, deps Deps, git GitReader, w TaskWorkspace, row *Row, sr workspaceStaffRead) error {
 	var stopErr error
 	sends := func(string) (lastCommand, error) { return lastCommand{}, nil }
-	records, ok, dirErr := deps.Store.existingRecords(w.Tree)
 	switch {
-	case dirErr != nil:
-		// Whether the workspace is stopped cannot be told, so it is not idle
-		// and calls the human like a stopped one.
-		row.Idle, row.StopUnreadable, stopErr = false, true, dirErr
-		sends = func(string) (lastCommand, error) { return lastCommand{}, dirErr }
-	case ok:
-		sends = records.lastSentCommand
-		stop, err := records.Stopped()
+	case sr.dirErr != nil:
+		// Whether the workspace is stopped or staff is active cannot be told,
+		// so the row needs a check and calls the human like a stopped one.
+		row.Idle, row.StopUnreadable, stopErr = false, true, sr.dirErr
+		markRecordsUnreadable(row, sr.paneCheck.Detail(), sr.dirErr)
+	case sr.ok:
+		sends = sr.records.lastSentCommand
 		switch {
-		case err != nil:
-			row.Idle, row.StopUnreadable, stopErr = false, true, err
-		case stop != nil:
+		case sr.stopErr != nil:
+			row.Idle, row.StopUnreadable, stopErr = false, true, sr.stopErr
+		case sr.stop != nil:
 			// A stopped workspace waits on the human's release.
-			row.Stopped, row.Idle = stop, false
+			row.Stopped, row.Idle = sr.stop, false
+		}
+		if sr.listErr != nil {
+			markRecordsUnreadable(row, sr.paneCheck.Detail(), sr.listErr)
+		} else {
+			applyStaffRecords(sr, row)
 		}
 		if stopErr == nil && row.State == StateAwaitingReview && row.PR != nil {
 			// A HEAD that cannot be read only leaves the mark off.
 			if head, err := git.Head(ctx, w.Worktree); err == nil {
-				rec, found, err := records.readDetail(row.PR.Number, head)
+				rec, found, err := sr.records.readDetail(row.PR.Number, head)
 				if err != nil {
 					return err
 				}
@@ -329,16 +431,75 @@ func addRecords(ctx context.Context, deps Deps, git GitReader, w TaskWorkspace, 
 		}
 	}
 	if row.State == StateRunning {
-		row.Running, row.RunningUnknown = runningOf(ctx, deps, w.Agents, sends)
+		row.Running, row.RunningUnknown = runningOfWorkers(ctx, deps, w.Agents, sr.paneCheck, sends)
 	}
-	if row.State == StateConflict && dirErr == nil {
-		if !ok {
+	if row.State == StateConflict && sr.dirErr == nil {
+		if !sr.ok {
 			row.Conflict = ConflictUnsent
 		} else if row.PR != nil {
-			row.Conflict = conflictPhaseOf(records, *row.PR)
+			row.Conflict = conflictPhaseOf(sr.records, *row.PR)
 		}
 	}
 	return stopErr
+}
+
+// applyStaffRecords applies the staff-active.json and staff-pane.json reads in
+// sr to row in place.
+func applyStaffRecords(sr workspaceStaffRead, row *Row) {
+	switch sr.active {
+	case StaffActiveNone:
+	case StaffActivePresent:
+		row.StaffActive = true
+		row.Idle = false
+		for i := range row.Questions {
+			row.Questions[i].Check = ""
+		}
+	default:
+		row.StaffUnreadable = true
+		msg := "the staff active record cannot be read"
+		if sr.activeErr != nil {
+			msg += ": " + sr.activeErr.Error()
+		}
+		markRowNeedsCheck(row, msg)
+	}
+	row.StaffPaneProcess = staffPaneStatusOf(sr.paneCheck.Kind())
+	if sr.paneCheck.Kind() == StaffPaneExclude {
+		staffPane := sr.paneCheck.Pane().String()
+		for i := range row.Questions {
+			if row.Questions[i].Pane == staffPane {
+				row.Questions[i].Check = ""
+			}
+		}
+	}
+	if sr.paneCheck.BlocksSend() {
+		markRowNeedsCheck(row, sr.paneCheck.Detail())
+	}
+}
+
+// markRecordsUnreadable marks row as needs-check because the workspace's
+// records directory (including staff-active.json and staff-pane.json) could
+// not be read.
+func markRecordsUnreadable(row *Row, detail string, err error) {
+	row.StaffUnreadable = true
+	row.StaffPaneProcess = StaffPaneStatusUnreadable
+	if detail == "" && err != nil {
+		detail = "the workspace's records cannot be read: " + err.Error()
+	}
+	markRowNeedsCheck(row, detail)
+}
+
+// markRowNeedsCheck transitions row to StateNeedsCheck with reason appended to
+// Unreadable and clears sendable proposals and question relay checks.
+func markRowNeedsCheck(row *Row, reason string) {
+	row.State = StateNeedsCheck
+	row.Idle = false
+	row.Next, row.Takeover = nil, nil
+	for i := range row.Questions {
+		row.Questions[i].Check = ""
+	}
+	if reason != "" {
+		row.Unreadable = append(row.Unreadable, reason)
+	}
 }
 
 // addResets offers on the row the resets its skip records name, as
@@ -362,7 +523,7 @@ func addResets(store Store, w TaskWorkspace, row *Row, routing Routing) []string
 			problems = append(problems, "the skip record "+f.path+" cannot be read, so it is not offered (remove it by hand): "+f.err.Error())
 			continue
 		}
-		if row.State == StateNeedsCheck || row.Stopped != nil {
+		if row.State == StateNeedsCheck || row.Stopped != nil || row.suppressesSendItems() {
 			continue
 		}
 		if item, _, ok := resetItemOf(w, f.rec, routing); ok {
