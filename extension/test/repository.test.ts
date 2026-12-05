@@ -254,9 +254,9 @@ describe("secret scan always runs", () => {
   it("doc-guard has no condition and greps tracked files for PEM private keys", () => {
     const job = jobLines("doc-guard");
     assert.equal(
-      job.some((line) => /^ {4}(if|needs):/.test(line)),
+      job.some((line) => /^ {4}(if|needs|continue-on-error):/.test(line)),
       false,
-      "doc-guard must not depend on another job",
+      "doc-guard must not depend on another job or be allowed to fail",
     );
     assert.ok(
       job.some((line) =>
@@ -268,20 +268,18 @@ describe("secret scan always runs", () => {
     assert.ok(job.some((line) => /^ +\*\) .*; exit 1 ;;$/.test(line)));
   });
 
-  // A failing step skips the steps after it, so only the checkout may come
-  // before the scan.
+  // A failing step skips the steps after it, so the scan is the second step,
+  // right after the checkout it reads.
   it("runs the scan right after the checkout", () => {
     const steps = jobSteps(jobLines("doc-guard"));
     const scan = steps.findIndex((step) =>
       step.includes("git grep -n -E -e '-----BEGIN [A-Z0-9 ]*PRIVATE KEY'"),
     );
-    assert.notEqual(scan, -1);
-    for (const step of steps.slice(0, scan)) {
-      assert.match(
-        step,
-        /^ {6}- name: Checkout code\n {8}uses: actions\/checkout@/,
-      );
-    }
+    assert.equal(scan, 1);
+    assert.match(
+      steps[0] ?? "",
+      /^ {6}- name: Checkout code\n {8}uses: actions\/checkout@/,
+    );
   });
 });
 
