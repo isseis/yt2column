@@ -121,10 +121,10 @@ run_traced "base1" "$tmp/base" "$tmp/base1.jsonl" "$tmp/tdir-base1"
 run_traced "base2" "$tmp/base" "$tmp/base2.jsonl" "$tmp/tdir-base2"
 run_traced "after" "$tmp/after" "$tmp/after.jsonl" "$tmp/tdir-after"
 
+snap_after=$(worktree_snapshot)
+[ "$snap_before" = "$snap_after" ] || fail "work tree state changed during cmdtrace.sh run"
+
 echo "base: $base_oid"
 echo "after: $after_oid"
 echo "packages: ${resolved_pkgs[*]}"
 "$tmp/cmdtrace" compare "$tmp/base1.jsonl" "$tmp/base2.jsonl" "$tmp/after.jsonl"
-
-snap_after=$(worktree_snapshot)
-[ "$snap_before" = "$snap_after" ] || fail "work tree state changed during cmdtrace.sh run"
