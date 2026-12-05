@@ -21,6 +21,8 @@
 #
 # Narrowing (for the breakage check only; a narrowed run is not a measurement):
 #   CHECK_PKGS="<import path> ..."  packages that `files` uses
+#   MEASURE_LOAD_TIMEOUT=<sec>      override the 600s wait cap for breakage tests
+#   MEASURE_LOAD_POLL=<sec>         override the 5s poll interval for breakage tests
 #
 # OUT must be an absolute path outside every worktree of the repository.
 # Before any work, the script copies itself and its helpers to OUT/_helpers
@@ -107,8 +109,8 @@ cd "$root"
 mkdir -p "$out"
 
 MAX_LOAD=4.0
-LOAD_TIMEOUT=600
-LOAD_POLL=5
+LOAD_TIMEOUT=${MEASURE_LOAD_TIMEOUT:-600}
+LOAD_POLL=${MEASURE_LOAD_POLL:-5}
 LAST_LOAD=""
 
 clean_check() {
@@ -380,7 +382,9 @@ EOF
 		[ -d "$d" ] || continue
 		for x in "$d"/*; do
 			n=${x##*/}
-			[ -x "$x" ] && [ ! -d "$x" ] && [ ! -e "$wrap/bin/$n" ] && ln -s ../w "$wrap/bin/$n"
+			if [ -x "$x" ] && [ ! -d "$x" ] && [ ! -e "$wrap/bin/$n" ]; then
+				ln -s ../w "$wrap/bin/$n"
+			fi
 		done
 	done
 }
