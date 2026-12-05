@@ -138,24 +138,29 @@ excluded threads). Whenever `fixprguard list` reports one or more unresolved
 threads (`trusted` true or false) — or execution would enter any of those places
 — stop immediately before entering it, report in Japanese that `/runpr` stopped
 because unresolved review threads exist, and write nothing to the PR or to any
-review thread. When a step in step 4 discards a `mergepr` preparation and
-returns to step 3 (after a manual PR review completes, `review-state` changes, a
-return to the full process finishes, or a new thread appears after PRE_MERGE),
-discard the preparation and return to step 3 first, and stop in step 3 under this
-rule if `fixprguard list` finds any unresolved thread. When no unresolved thread
-exists, staff mode still checks CI and asks the merge question in step 4 as
-usual; if the user requests a manual PR review and threads open afterward,
-returning to step 3 stops under this rule once `fixprguard list` finds them. When
-`--staff` is not passed, this paragraph does not apply and every step runs
-unchanged.
+review thread. When step 2 finds "A return in progress" whose return commit
+lists any `Returned thread:` entry that `fixprguard list` still shows
+unresolved, stop before running return steps 3–6, report the same in Japanese,
+and write nothing to the PR or to any review thread (never run `fixprguard
+reply` in return step 6 on an unresolved thread). When a step in step 4 returns
+to step 2 or step 3 (after a manual PR review completes, `review-state` changes,
+a return to the full process finishes, or a new thread appears after PRE_MERGE),
+discard any remaining `mergepr` preparation as that step says and return first,
+and stop in step 3 under this rule if `fixprguard list` finds any unresolved
+thread. When no unresolved thread exists, staff mode still checks CI and asks
+the merge question in step 4 as usual; if the user requests a manual PR review
+and threads open afterward, returning to step 3 stops under this rule once
+`fixprguard list` finds them. When `--staff` is not passed, this paragraph does
+not apply and every step runs unchanged.
 
 ## 1. Resolve the PR, and create it for a standalone change
 
 - `git fetch origin main`.
 - Resolve the PR:
   - a PR number with `--staff` (staff mode: `/runpr <number> --staff`, where
-    `<number>` is a positive ASCII decimal PR number with no leading `0` and no
-    `#`): resolve with `gh pr view <number> --json number,url,state,headRefName`
+    `<number>` is ASCII decimal digits only, with no sign, no leading `0`, no
+    `#`, and at most 9 digits, separated from `--staff` by a single ASCII
+    space): resolve with `gh pr view <number> --json number,url,state,headRefName`
     and run in staff mode (see "Staff mode" above); if no such PR exists, stop
     and report rather than treating it as a standalone change. `--staff` pairs
     only with a PR number, never with a task ID, a branch, `#<number>`, or no
