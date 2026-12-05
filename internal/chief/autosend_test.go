@@ -207,8 +207,8 @@ const unsupportedTree = "tree_w1"
 // /runpr to Claude Code.
 func claudeRunprContext(t *testing.T) []byte {
 	t.Helper()
-	row := "| `runpr` | `/runpr` | OpenCode | `" + openCodeModel + "` |"
-	routed := strings.Replace(string(repoContext(t)), row, "| `runpr` | `/runpr` | Claude Code | `sonnet` |", 1)
+	row := "| `runpr` | `/runpr` | OpenCode | `" + openCodeModel + "` | `high` |"
+	routed := strings.Replace(string(repoContext(t)), row, "| `runpr` | `/runpr` | Claude Code | `sonnet` | `medium` |", 1)
 	if routed == string(repoContext(t)) {
 		t.Fatal("the routing row to change was not found in _context.md")
 	}
@@ -1997,4 +1997,218 @@ func TestAutoSendNeverCreatesFixpr(t *testing.T) {
 		t.Fatalf("auto send = %+v; the test reached no send", res)
 	}
 	noFixprTyped(t, mw.sendWorld)
+}
+
+// TestAutoSendBlockedByStaff checks that automatic sends after a merge refuse
+// when staff-active.json is present or unreadable, typing nothing and showing
+// no proposal.
+func TestAutoSendBlockedByStaff(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		data   []byte
+		reason NotSentReason
+	}{
+		{"staff active", validStaffActiveJSON("w1:p9", 4321), NotSentStaffActive},
+		{"staff active unreadable", []byte("{bad"), NotSentStaffUnreadable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mw := newMergeWorld(t, mkarchDocs)
+			mw.tick(time.Minute)
+			mw.merge(nextBranch, "`/mkarch 0001`")
+			recs, err := mw.store.Records(Worktree{path: mw.tree})
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeStaffFile(t, recs, staffActiveFile, tc.data)
+			out := mw.tick(time.Minute)
+			res := only(t, out)
+			if sentCommand(res) || len(res.Actions) != 1 || res.Actions[0].Outcome != OutcomeNotSent || res.Actions[0].Reason != tc.reason {
+				t.Fatalf("auto send = %+v; want not_sent/%v", res, tc.reason)
+			}
+			if prompts := mw.rec.prompts(); len(prompts) != 0 {
+				t.Errorf("typed %v, want nothing", prompts)
+			}
+			if len(out.Snapshot.Pending) != 0 {
+				t.Errorf("pending = %+v, want none while staff active/unreadable", out.Snapshot.Pending)
+			}
+		})
+	}
+
+	// Mid-tick refusal: staff-active.json appears after buildRows (so the row's
+	// StaffActive/StaffUnreadable flags are still false) and before autoSender
+	// takes the exclusion; applyMidTickStaffBlock must update the row and
+	// suppress any PendingProposal.
+	for _, tc := range []struct {
+		name           string
+		data           []byte
+		reason         NotSentReason
+		wantActive     bool
+		wantUnreadable bool
+	}{
+		{"mid-tick staff active", validStaffActiveJSON("w1:p9", 4321), NotSentStaffActive, true, false},
+		{"mid-tick staff active unreadable", []byte("{bad"), NotSentStaffUnreadable, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mw := newMergeWorld(t, mkarchDocs)
+			mw.tick(time.Minute)
+			mw.merge(nextBranch, "`/mkarch 0001`")
+			recs, err := mw.store.Records(Worktree{path: mw.tree})
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Inject staff-active.json when autoSender checks the remote
+			// (after buildRows finished, before holdWorkspace/settleHeld).
+			mw.rec.replyFunc("git ls-remote origin "+remoteMainRef, func() reply {
+				writeStaffFile(t, recs, staffActiveFile, tc.data)
+				return reply{out: []byte(mainCommit + "\trefs/heads/main\n")}
+			})
+			out := mw.tick(time.Minute)
+			res := only(t, out)
+			if sentCommand(res) || len(res.Actions) != 1 || res.Actions[0].Reason != tc.reason {
+				t.Fatalf("mid-tick auto send = %+v; want %v", res, tc.reason)
+			}
+			if prompts := mw.rec.prompts(); len(prompts) != 0 {
+				t.Errorf("typed %v, want nothing", prompts)
+			}
+			if len(out.Snapshot.Pending) != 0 {
+				t.Errorf("pending = %+v, want fallback proposal suppressed on mid-tick %v", out.Snapshot.Pending, tc.reason)
+			}
+			row := rowOf(t, out.Snapshot, "ws")
+			if row.StaffActive != tc.wantActive || row.StaffUnreadable != tc.wantUnreadable {
+				t.Errorf("row = %+v; want StaffActive=%v StaffUnreadable=%v", row, tc.wantActive, tc.wantUnreadable)
+			}
+			if tc.wantUnreadable && row.State != StateNeedsCheck {
+				t.Errorf("row.State = %v, want StateNeedsCheck on mid-tick unreadable", row.State)
+			}
+		})
+	}
+}
+
+// TestAutoSendAfterStaffReleased checks that a merged PR observed while staff
+// was active is not sent until staff-active.json is removed, and is sent
+// automatically on the first tick after staff is released.
+func TestAutoSendAfterStaffReleased(t *testing.T) {
+	t.Parallel()
+	mw := newMergeWorld(t, mkarchDocs)
+	mw.tick(time.Minute)
+	mw.merge(nextBranch, "`/mkarch 0001`")
+	recs, err := mw.store.Records(Worktree{path: mw.tree})
+	if err != nil {
+		t.Fatal(err)
+	}
+	activePath := writeStaffFile(t, recs, staffActiveFile, validStaffActiveJSON("w1:p9", 4321))
+
+	blocked := mw.tick(time.Minute)
+	resBlocked := only(t, blocked)
+	if sentCommand(resBlocked) || len(resBlocked.Actions) != 1 || resBlocked.Actions[0].Reason != NotSentStaffActive {
+		t.Fatalf("while staff active: auto send = %+v; want NotSentStaffActive", resBlocked)
+	}
+	if len(mw.rec.prompts()) != 0 {
+		t.Fatalf("typed %v while staff active", mw.rec.prompts())
+	}
+
+	if err := os.Remove(activePath); err != nil {
+		t.Fatal(err)
+	}
+	released := mw.tick(time.Minute)
+	resReleased := only(t, released)
+	if !sentCommand(resReleased) {
+		t.Fatalf("after staff release: auto send = %+v; want sent", resReleased)
+	}
+	if want := []string{"w1:p1 /clear", "w1:p1 /model opus", "w1:p1 /mkarch 0001", "w1:p2 /new"}; !slices.Equal(mw.rec.prompts(), want) {
+		t.Errorf("typed %v, want %v", mw.rec.prompts(), want)
+	}
+}
+
+// TestAutoSendStaffPane checks that automatic sends skip a verified staff pane
+// when selecting the target pane, and refuse with NotSentStaffUnreadable when
+// the staff pane's foreground process group changed or staff-pane.json is
+// unreadable.
+func TestAutoSendStaffPane(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		status string
+		screen string
+	}{
+		{"skips verified idle staff pane", "idle", "claude-idle.ansi"},
+		{"skips verified working staff pane in quietness", "working", "claude-working.ansi"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mw := newMergeWorldWith(t, mkarchDocs, "", func(sw *sendWorld) {
+				p := &simPane{fakeAgent: fakeAgent{
+					Pane: "w1:p3", Workspace: "w1", Kind: "claude", Status: tc.status,
+					Dir: sw.byPane["w1:p1"].Dir, Seq: 10, Session: sw.newSession(),
+				}, screen: readScreenSample(t, tc.screen)}
+				sw.panes = append(sw.panes, p)
+				sw.byPane[p.Pane] = p
+				sw.agents = append(sw.agents, p.fakeAgent)
+			})
+			mw.tick(time.Minute)
+			mw.merge(nextBranch, "`/mkarch 0001`")
+			recs, err := mw.store.Records(Worktree{path: mw.tree})
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p3", 4321))
+			mw.rec.reply("herdr pane list", paneListOutput([]fakePane{
+				{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: mw.tree, Agent: "claude"},
+				{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: mw.tree, Agent: "opencode"},
+				{Pane: "w1:p3", Tab: "w1:t3", Workspace: "w1", Dir: mw.tree, Agent: "claude"},
+			}))
+			mw.rec.reply("herdr pane process-info --pane w1:p3", processInfoOutput("w1:p3", 1000, 4321, 4321))
+
+			res := only(t, mw.tick(time.Minute))
+			if !sentCommand(res) || res.Actions[0].Pane != "w1:p1" {
+				t.Fatalf("auto send = %+v; want sent to w1:p1", res)
+			}
+			for _, p := range mw.rec.prompts() {
+				if strings.HasPrefix(p, "w1:p3 ") {
+					t.Errorf("typed into staff pane: %v", mw.rec.prompts())
+				}
+			}
+		})
+	}
+
+	for _, tc := range []struct {
+		name        string
+		wantProcess StaffPaneStatus
+		setup       func(t *testing.T, mw *mergeWorld, recs WorkspaceRecords)
+	}{
+		{"process group changed blocks auto send", StaffPaneStatusChanged, func(t *testing.T, mw *mergeWorld, recs WorkspaceRecords) {
+			writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p1", 4321))
+			mw.rec.reply("herdr pane list", paneListOutput([]fakePane{
+				{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: mw.tree, Agent: "claude"},
+				{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: mw.tree, Agent: "opencode"},
+			}))
+			mw.rec.reply("herdr pane process-info --pane w1:p1", processInfoOutput("w1:p1", 1000, 9999, 9999))
+		}},
+		{"unreadable staff-pane blocks auto send", StaffPaneStatusUnreadable, func(t *testing.T, _ *mergeWorld, recs WorkspaceRecords) {
+			writeStaffFile(t, recs, staffPaneFile, []byte("{bad"))
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mw := newMergeWorld(t, mkarchDocs)
+			mw.tick(time.Minute)
+			mw.merge(nextBranch, "`/mkarch 0001`")
+			recs, err := mw.store.Records(Worktree{path: mw.tree})
+			if err != nil {
+				t.Fatal(err)
+			}
+			tc.setup(t, mw, recs)
+
+			out := mw.tick(time.Minute)
+			res := only(t, out)
+			if sentCommand(res) || len(res.Actions) != 1 || res.Actions[0].Reason != NotSentStaffUnreadable {
+				t.Fatalf("auto send = %+v; want NotSentStaffUnreadable", res)
+			}
+			if got := mw.rec.prompts(); len(got) != 0 {
+				t.Errorf("typed %v, want nothing", got)
+			}
+			if row := rowOf(t, out.Snapshot, "ws"); row.State != StateNeedsCheck || row.StaffPaneProcess != tc.wantProcess {
+				t.Errorf("row = %+v; want StateNeedsCheck and StaffPaneProcess %v", row, tc.wantProcess)
+			}
+		})
+	}
 }

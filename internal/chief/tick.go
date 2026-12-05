@@ -160,7 +160,12 @@ func applyAutoSends(view *roundView, store Store, results []AutoSendResult) []Pe
 			row.State, row.Next, row.Takeover = StateNeedsCheck, nil, nil
 			row.Unreadable = []string{"the automatic send failed after an input, so the workspace is stopped until release"}
 		case r.Proposal != nil:
-			extra = append(extra, PendingItem{ID: proposalID(r.Workspace, r.Proposal), Kind: PendingProposal, Workspace: r.Workspace, Label: r.Label, Proposal: r.Proposal, Reasons: r.Reasons})
+			applyMidTickStaffBlock(row, sent)
+			if !suppressesAutoSendFallback(row, sent) {
+				extra = append(extra, PendingItem{ID: proposalID(r.Workspace, r.Proposal), Kind: PendingProposal, Workspace: r.Workspace, Label: r.Label, Proposal: r.Proposal, Reasons: r.Reasons})
+			}
+		default:
+			applyMidTickStaffBlock(row, sent)
 		}
 		if row != nil && slices.ContainsFunc(r.Actions, typedInput) {
 			if err := rereadStop(view, i, store); err != nil {
@@ -169,6 +174,38 @@ func applyAutoSends(view *roundView, store Store, results []AutoSendResult) []Pe
 		}
 	}
 	return extra
+}
+
+// suppressesAutoSendFallback reports whether an unsent automatic-send proposal
+// must not be added to Pending because staff is active or its records could
+// not be read.
+func suppressesAutoSendFallback(row *Row, sent *ActionResult) bool {
+	if sent != nil && (sent.Reason == NotSentStaffActive || sent.Reason == NotSentStaffUnreadable) {
+		return true
+	}
+	return row != nil && row.suppressesSendItems()
+}
+
+// applyMidTickStaffBlock updates row when an automatic send was blocked by
+// staff records that appeared or became unreadable after buildRows.
+func applyMidTickStaffBlock(row *Row, action *ActionResult) {
+	if row == nil || action == nil || action.Outcome != OutcomeNotSent {
+		return
+	}
+	switch action.Reason {
+	case NotSentStaffActive:
+		row.StaffActive = true
+		row.Idle = false
+		for i := range row.Questions {
+			row.Questions[i].Check = ""
+		}
+	case NotSentStaffUnreadable:
+		if row.StaffUnreadable || row.StaffPaneProcess.BlocksSend() {
+			return
+		}
+		row.StaffUnreadable = true
+		markRowNeedsCheck(row, action.Detail)
+	}
 }
 
 // applyConflictSends updates the rows of the workspaces an automatic
@@ -198,6 +235,7 @@ func applyConflictSends(view *roundView, store Store, results []ConflictSendResu
 			row.State, row.ConflictReasons, row.Next, row.Takeover = StateNeedsCheck, nil, nil, nil
 			row.Unreadable = []string{"the conflict resolution send failed after an input, so the workspace is stopped until release"}
 		default:
+			applyMidTickStaffBlock(row, r.Action)
 			row.ConflictReasons = slices.Clone(r.Reasons)
 			if r.Action != nil {
 				staleOffer(row, r.Reasons)

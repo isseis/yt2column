@@ -165,7 +165,8 @@ func (r *removalReader) readIndex(ctx context.Context) (IssueIndex, error) {
 }
 
 // readRemovalCandidate returns the removal candidate of w, or nil when w is
-// not one, with the problem to show when a read failed. Contract: a
+// not one, with the problem to show when a read failed or staff records block
+// removal. Contract: a
 // workspace with no readable created record runs no command; the record
 // directory is read without being created; a record that cannot be read,
 // that names another worktree, or that names a worktree its issue's task is
@@ -185,6 +186,24 @@ func (r *removalReader) readRemovalCandidate(ctx context.Context, w TaskWorkspac
 	}
 	if rec == nil || rec.Worktree != w.Tree {
 		return nil, ""
+	}
+	activeState, _, activeErr := records.StaffActive()
+	switch activeState {
+	case StaffActiveNone:
+	case StaffActivePresent:
+		return nil, "a staff workflow is active for " + w.Worktree + ", so it cannot be removed"
+	default:
+		msg := "the staff active record of " + w.Worktree + " cannot be read, so it is not offered for removal"
+		if activeErr != nil {
+			msg += ": " + activeErr.Error()
+		}
+		return nil, msg
+	}
+	paneCheck := checkStaffPane(ctx, NewHerdr(r.cmds), &records, nil, w.ID, w.Agents, func() ([]listedPane, error) {
+		return r.readPanes(ctx)
+	})
+	if paneCheck.BlocksSend() {
+		return nil, "the staff pane record of " + w.Worktree + " blocks removal: " + paneCheck.Detail()
 	}
 	panes, err := r.readPanes(ctx)
 	if err != nil {
@@ -381,6 +400,12 @@ func addRemovals(ctx context.Context, deps Deps, view *roundView) []string {
 	r := &removalReader{cmds: deps.Cmds, store: deps.Store, home: deps.Env.Home, chiefTree: view.chiefTree}
 	var problems []string
 	for i, w := range view.found {
+		// Skip rows whose staff state already suppresses sendable choices so a
+		// second read in the same round cannot overwrite StateNeedsCheck or
+		// Unreadable via showRemovalRow while buildPending suppresses removal.
+		if view.rows[i].suppressesSendItems() {
+			continue
+		}
 		c, problem := r.readRemovalCandidate(ctx, w)
 		if problem != "" && !slices.Contains(problems, problem) {
 			problems = append(problems, problem)
@@ -454,7 +479,7 @@ var removeRefusalNames = map[RemoveRefusal]string{
 	RemoveRefusalFetchFailed:  "fetch_failed",
 	RemoveRefusalBusy:         nameBusy,
 	RemoveRefusalChecksFailed: "checks_failed",
-	RemoveRefusalChanged:      "changed",
+	RemoveRefusalChanged:      nameChanged,
 }
 
 // String returns the output spelling, "" for no refusal.
@@ -819,8 +844,10 @@ func Remove(ctx context.Context, deps Deps, path string) (RemoveOutcome, error) 
 	// that cannot be read makes the agents' check unreadable below.
 	agents, agentsErr := herdr.Agents(ctx)
 	wsAgents := slices.DeleteFunc(slices.Clone(agents), func(a Agent) bool { return a.Workspace != loc.ws.ID })
+	wsForCheck := loc.ws
+	wsForCheck.Agents = wsAgents
 	reader := &removalReader{cmds: deps.Cmds, store: deps.Store, home: deps.Env.Home, chiefTree: loc.chiefTree}
-	c, problem := reader.readRemovalCandidate(ctx, loc.ws)
+	c, problem := reader.readRemovalCandidate(ctx, wsForCheck)
 	if c == nil {
 		var unreadable []string
 		if problem != "" {

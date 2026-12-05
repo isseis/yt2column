@@ -23,6 +23,9 @@ func TestOutputValueNames(t *testing.T) {
 	if n := runningUnknownName(RunningUnknownNone); n != "" {
 		t.Fatalf("a decided command's running_unknown is %q, want empty", n)
 	}
+	if n := staffPaneProcessName(StaffPaneStatusNone); n != "" {
+		t.Fatalf("an absent staff pane record's staff_pane_process is %q, want empty", n)
+	}
 	for _, c := range []struct {
 		key string
 		// first and count are the first value listed and the number of
@@ -34,7 +37,8 @@ func TestOutputValueNames(t *testing.T) {
 		{"position.document", 0, int(PositionDocNone) + 1, func(i int) string { return positionDocumentName(PositionDocument(i)) }},
 		{"position.progress", 0, int(ProgressResolving) + 1, func(i int) string { return progressName(Progress(i)) }},
 		{"conflict.phase", 0, int(ConflictUnresolved) + 1, func(i int) string { return conflictPhaseName(ConflictPhase(i)) }},
-		{"running_unknown", 1, int(RunningUnknownPanesDisagree), func(i int) string { return runningUnknownName(RunningUnknown(i)) }},
+		{"running_unknown", 1, int(RunningUnknownStaffOnly), func(i int) string { return runningUnknownName(RunningUnknown(i)) }},
+		{"staff_pane_process", 1, int(StaffPaneStatusUnreadable), func(i int) string { return staffPaneProcessName(StaffPaneStatus(i)) }},
 		{"state", 0, int(StateConflict) + 1, func(i int) string { return WorkspaceState(i).String() }},
 		{"turn", 0, int(TurnNone) + 1, func(i int) string { return turnName(Turn(i)) }},
 	} {

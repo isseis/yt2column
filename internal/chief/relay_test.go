@@ -579,3 +579,36 @@ func TestRelayFailureAfterKeyStops(t *testing.T) {
 		})
 	}
 }
+
+// TestRelayBlockedByStaff checks that Relay refuses a workspace whose
+// staff-active.json is present or unreadable, pressing no key.
+func TestRelayBlockedByStaff(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		data   []byte
+		reason NotSentReason
+	}{
+		{"staff active", validStaffActiveJSON("w1:p9", 4321), NotSentStaffActive},
+		{"staff active unreadable", []byte("{bad"), NotSentStaffUnreadable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sw := newSendWorld(t)
+			p := sw.questionPane("claude", "claude-question-single.ansi")
+			deps := sw.finish()
+			check := sw.checkOf(p)
+			recs, err := sw.store.Records(Worktree{path: p.Dir})
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeStaffFile(t, recs, staffActiveFile, tc.data)
+			res := sw.relay(deps, check, "1=1")
+			if res.Outcome != OutcomeNotSent || res.Reason != tc.reason {
+				t.Fatalf("relay = %+v; want not_sent/%v", res, tc.reason)
+			}
+			if got := sw.rec.keys(); len(got) != 0 {
+				t.Errorf("keys = %v, want none", got)
+			}
+		})
+	}
+}

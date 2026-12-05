@@ -61,6 +61,11 @@ type RowOutput struct {
 	// ProposesRemoval marks the row of a finished task whose workspace
 	// chief made and proposes to remove; the removal item says more.
 	ProposesRemoval bool `json:"proposes_removal"`
+	// StaffActive is true when staff-active.json is present for the workspace.
+	StaffActive bool `json:"staff_active"`
+	// StaffPaneProcess is the verified state of the workspace's staff-pane.json
+	// record ("", "match", "missing", "no_agent", "changed", or "unreadable").
+	StaffPaneProcess string `json:"staff_pane_process"`
 }
 
 // PositionOutput is a row's position: the document and the progress.
@@ -321,22 +326,24 @@ func (s Snapshot) Output() SnapshotOutput {
 	}
 	for _, r := range s.Rows {
 		row := RowOutput{
-			Workspace:       r.Workspace,
-			Label:           Sanitize(r.Label),
-			Task:            r.Task,
-			State:           r.State.String(),
-			Urgency:         urgencyName(r.Urgency),
-			Turn:            turnName(r.Turn),
-			Position:        positionOutput(r.Position),
-			Next:            nextOutput(r.Next),
-			Takeover:        nextOutput(r.Takeover),
-			Unreadable:      sanitizeAll(r.Unreadable),
-			Questions:       []QuestionOutput{},
-			PR:              prOutput(r.PR),
-			Running:         runningOutput(r.Running),
-			RunningUnknown:  runningUnknownName(r.RunningUnknown),
-			Idle:            r.Idle,
-			ProposesRemoval: r.RemovalRow,
+			Workspace:        r.Workspace,
+			Label:            Sanitize(r.Label),
+			Task:             r.Task,
+			State:            r.State.String(),
+			Urgency:          urgencyName(r.Urgency),
+			Turn:             turnName(r.Turn),
+			Position:         positionOutput(r.Position),
+			Next:             nextOutput(r.Next),
+			Takeover:         nextOutput(r.Takeover),
+			Unreadable:       sanitizeAll(r.Unreadable),
+			Questions:        []QuestionOutput{},
+			PR:               prOutput(r.PR),
+			Running:          runningOutput(r.Running),
+			RunningUnknown:   runningUnknownName(r.RunningUnknown),
+			Idle:             r.Idle,
+			ProposesRemoval:  r.RemovalRow,
+			StaffActive:      r.StaffActive,
+			StaffPaneProcess: staffPaneProcessName(r.StaffPaneProcess),
 		}
 		if r.State == StateConflict {
 			row.Conflict = &ConflictOutput{Phase: conflictPhaseName(r.Conflict), Reasons: sanitizeAll(r.ConflictReasons)}
@@ -414,6 +421,9 @@ const (
 	namePathUnsupported = "unsupported_path"
 	nameBusy            = "busy"
 	nameStopped         = "stopped"
+	nameChanged         = "changed"
+	nameStaffActive     = "staff_active"
+	nameStaffUnreadable = "staff_unreadable"
 )
 
 // runningOutput converts a running command for the output. The command line
@@ -538,6 +548,29 @@ func runningUnknownName(u RunningUnknown) string {
 		return "no_sent_command"
 	case RunningUnknownPanesDisagree:
 		return "panes_disagree"
+	case RunningUnknownStaffOnly:
+		return "staff_pane_only"
+	default:
+		return unknownName
+	}
+}
+
+// staffPaneProcessName names a StaffPaneStatus value for the output, "" when
+// no staff-pane.json record exists.
+func staffPaneProcessName(p StaffPaneStatus) string {
+	switch p {
+	case StaffPaneStatusNone:
+		return ""
+	case StaffPaneStatusMatch:
+		return "match"
+	case StaffPaneStatusMissing:
+		return "missing"
+	case StaffPaneStatusNoAgent:
+		return "no_agent"
+	case StaffPaneStatusChanged:
+		return nameChanged
+	case StaffPaneStatusUnreadable:
+		return nameUnreadable
 	default:
 		return unknownName
 	}

@@ -1252,3 +1252,171 @@ func TestConflictAutoSendNeverCreatesFixpr(t *testing.T) {
 	}
 	noFixprTyped(t, cw.sendWorld)
 }
+
+// TestConflictAutoSendBlockedByStaff checks that automatic conflict resolution
+// sends nothing when staff-active.json is present or unreadable (both before
+// the round and when it becomes unreadable before the exclusion is taken).
+func TestConflictAutoSendBlockedByStaff(t *testing.T) {
+	t.Parallel()
+	t.Run("staff active", func(t *testing.T) {
+		cw := newConflictWorld(t)
+		recs, err := cw.store.Records(Worktree{path: cw.tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeStaffFile(t, recs, staffActiveFile, validStaffActiveJSON("w1:p9", 4321))
+		out := cw.tick()
+		assertNoPrompts(t, cw.sendWorld)
+		if len(out.ConflictSends) != 1 || out.ConflictSends[0].Action == nil || out.ConflictSends[0].Action.Reason != NotSentStaffActive {
+			t.Fatalf("ConflictSends = %+v; want NotSentStaffActive", out.ConflictSends)
+		}
+	})
+
+	t.Run("staff active unreadable before round", func(t *testing.T) {
+		cw := newConflictWorld(t)
+		recs, err := cw.store.Records(Worktree{path: cw.tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeStaffFile(t, recs, staffActiveFile, []byte("{bad"))
+		out := cw.tick()
+		assertNoPrompts(t, cw.sendWorld)
+		if len(out.ConflictSends) != 0 {
+			t.Errorf("ConflictSends = %+v, want none when row became needs_check", out.ConflictSends)
+		}
+		row := rowOf(t, out.Snapshot, "ws")
+		if row.State != StateNeedsCheck || !row.StaffUnreadable {
+			t.Errorf("row = %+v; want StateNeedsCheck and StaffUnreadable", row)
+		}
+	})
+
+	t.Run("staff active becomes unreadable before send lock", func(t *testing.T) {
+		cw := newConflictWorld(t)
+		recs, err := cw.store.Records(Worktree{path: cw.tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		orig := cw.rec
+		calls := 0
+		orig.replyFunc("git show HEAD:"+mergemainDefPath, func() reply {
+			calls++
+			// After buildRows' addConflictOffer and consider's gather read the
+			// definition, write an unreadable staff-active.json before send.
+			if calls == 2 {
+				writeStaffFile(t, recs, staffActiveFile, []byte("{bad"))
+			}
+			return reply{out: []byte(conflictTestDefBody)}
+		})
+		out := cw.tick()
+		assertNoPrompts(t, cw.sendWorld)
+		if len(out.ConflictSends) != 1 || out.ConflictSends[0].Action == nil || out.ConflictSends[0].Action.Reason != NotSentStaffUnreadable {
+			t.Fatalf("ConflictSends = %+v; want NotSentStaffUnreadable", out.ConflictSends)
+		}
+	})
+}
+
+// TestConflictAutoSendSkipsVerifiedStaffPaneWhenNoWorkerClaude checks that
+// automatic conflict resolution never types into a verified Claude Code staff
+// pane when no Claude Code worker pane exists, both during initial evaluation
+// and when staff-pane.json appears before conflictSender.recheck.
+func TestConflictAutoSendSkipsVerifiedStaffPaneWhenNoWorkerClaude(t *testing.T) {
+	t.Parallel()
+	t.Run("staff pane recorded before round", func(t *testing.T) {
+		cw := newConflictWorld(t, "claude", "opencode")
+		recs, err := cw.store.Records(Worktree{path: cw.tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p1", 4321))
+		cw.rec.reply("herdr pane list", paneListOutput([]fakePane{
+			{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: cw.tree, Agent: "claude"},
+			{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: cw.tree, Agent: "opencode"},
+		}))
+		cw.rec.reply("herdr pane process-info --pane w1:p1", processInfoOutput("w1:p1", 1000, 4321, 4321))
+		out := cw.tick()
+		assertNoPrompts(t, cw.sendWorld)
+		assertConflictReason(t, out, conflictReasonNoSingleClaudePane)
+	})
+
+	t.Run("staff pane recorded before recheck", func(t *testing.T) {
+		cw := newConflictWorld(t, "claude", "opencode")
+		recs, err := cw.store.Records(Worktree{path: cw.tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cw.rec.reply("herdr pane list", paneListOutput([]fakePane{
+			{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: cw.tree, Agent: "claude"},
+			{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: cw.tree, Agent: "opencode"},
+		}))
+		cw.rec.reply("herdr pane process-info --pane w1:p1", processInfoOutput("w1:p1", 1000, 4321, 4321))
+		calls := 0
+		cw.rec.replyFunc("git show HEAD:"+mergemainDefPath, func() reply {
+			calls++
+			// After buildRows' addConflictOffer and consider's gather read the
+			// definition, write staff-pane.json before recheck runs.
+			if calls == 2 {
+				writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p1", 4321))
+			}
+			return reply{out: []byte(conflictTestDefBody)}
+		})
+		out := cw.tick()
+		assertNoPrompts(t, cw.sendWorld)
+		if len(out.ConflictSends) != 1 || out.ConflictSends[0].Action == nil || out.ConflictSends[0].Action.Outcome != OutcomeNotSent || out.ConflictSends[0].Action.Reason != NotSentConditions {
+			t.Fatalf("ConflictSends = %+v; want OutcomeNotSent/NotSentConditions", out.ConflictSends)
+		}
+		assertConflictReason(t, out, conflictReasonNoSingleClaudePane)
+	})
+
+	t.Run("idle verified staff pane does not block worker mergemain", func(t *testing.T) {
+		cw := newConflictWorld(t, "claude", "claude")
+		recs, err := cw.store.Records(Worktree{path: cw.tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p2", 4321))
+		cw.rec.reply("herdr pane list", paneListOutput([]fakePane{
+			{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: cw.tree, Agent: "claude"},
+			{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: cw.tree, Agent: "claude"},
+		}))
+		cw.rec.reply("herdr pane process-info --pane w1:p2", processInfoOutput("w1:p2", 1000, 4321, 4321))
+
+		out := cw.tick()
+		if len(out.ConflictSends) != 1 || out.ConflictSends[0].Action == nil || out.ConflictSends[0].Action.Outcome != OutcomeSent || out.ConflictSends[0].Action.Pane != "w1:p1" {
+			t.Fatalf("ConflictSends = %+v; want /mergemain sent to worker w1:p1", out.ConflictSends)
+		}
+	})
+}
+
+// TestAnyMergemainRunningSkipsVerifiedStaffPane checks that a working verified
+// Claude Code staff pane in another workspace (running /staff, not a task
+// command) does not trigger mergemain_running and block automatic /mergemain
+// on a conflicting workspace.
+func TestAnyMergemainRunningSkipsVerifiedStaffPane(t *testing.T) {
+	t.Parallel()
+	cw := newConflictWorld(t)
+	tree2 := cw.addTask(fakeWorkspace{
+		ID: "w2", Label: "other", Branch: otherTaskBranch, Status: "working", Screen: "claude-working.ansi",
+		PRs: "[]",
+	}, "claude")
+	staffPane := cw.byPane["w2:p1"]
+	staffPane.Status = "working"
+	staffPane.screen = readScreenSample(t, "claude-working.ansi")
+	cw.agents[len(cw.agents)-1].Status = "working"
+	cw.deps = cw.finish()
+	cw.appendTranscript(staffPane, commandLine("/staff 99"))
+	recs2, err := cw.store.Records(Worktree{path: tree2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeStaffFile(t, recs2, staffPaneFile, validStaffPaneJSON("w2:p1", 4321))
+	cw.rec.reply("herdr pane list", paneListOutput([]fakePane{
+		{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: cw.tree, Agent: "claude"},
+		{Pane: "w2:p1", Tab: "w2:t1", Workspace: "w2", Dir: tree2, Agent: "claude"},
+	}))
+	cw.rec.reply("herdr pane process-info --pane w2:p1", processInfoOutput("w2:p1", 1000, 4321, 4321))
+
+	out := cw.tick()
+	if len(out.ConflictSends) != 1 || out.ConflictSends[0].Action == nil || out.ConflictSends[0].Action.Outcome != OutcomeSent {
+		t.Fatalf("ConflictSends = %+v; want /mergemain sent without being blocked by w2's verified staff pane", out.ConflictSends)
+	}
+}

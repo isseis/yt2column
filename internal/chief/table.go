@@ -58,6 +58,12 @@ const (
 	// wordRemoval is shown on the row of a finished task whose workspace
 	// chief made and proposes to remove (Row.RemovalRow).
 	wordRemoval = "削除を提案"
+	// wordStaffActive is shown on a row whose workspace has an active staff
+	// workflow (Row.StaffActive).
+	wordStaffActive = "staff 稼働中"
+	// wordStaffPaneChanged is shown on a row whose recorded staff pane has a
+	// foreground process group that differs from staff-pane.json.
+	wordStaffPaneChanged = "staff の pane のプロセス不一致"
 	// wordUnknown is shown for a value no word is defined for; the table
 	// never guesses what such a value means.
 	wordUnknown = "?"
@@ -272,6 +278,8 @@ func runningUnknownWord(u RunningUnknown) string {
 		return "送ったコマンドの記録なし（OpenCode）"
 	case RunningUnknownPanesDisagree:
 		return "pane ごとに異なる"
+	case RunningUnknownStaffOnly:
+		return "staff の pane のみ稼働中"
 	default:
 		return wordUnknown
 	}
@@ -312,6 +320,18 @@ func cellsOf(row Row, src tableSources, notes *[]string) rowCells {
 // row's progress, the value the status column shows, so the two columns
 // never disagree; an empty part is left out with its separator.
 func contentOf(row Row, src tableSources, notes *[]string) []cellUnit {
+	var staffActive, staffPaneChanged []cellUnit
+	if row.StaffActive {
+		staffActive = cellOf(wordStaffActive)
+	}
+	if row.StaffPaneProcess == StaffPaneStatusChanged {
+		staffPaneChanged = cellOf(wordStaffPaneChanged)
+	}
+	return joinCells(staffActive, staffPaneChanged, baseContentOf(row, src, notes))
+}
+
+// baseContentOf builds the progress-specific part of a row's content.
+func baseContentOf(row Row, src tableSources, notes *[]string) []cellUnit {
 	switch row.Position.Progress {
 	case ProgressMergeConfirmation, ProgressQuestion:
 		return questionContent(row, src, notes)

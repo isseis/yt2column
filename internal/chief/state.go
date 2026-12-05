@@ -164,6 +164,13 @@ type Row struct {
 	// StopUnreadable is true when the workspace's stop record could not be
 	// read; the row is treated like a stopped one in the urgency table.
 	StopUnreadable bool
+	// StaffActive is true when staff-active.json is present for the workspace.
+	StaffActive bool
+	// StaffUnreadable is true when staff-active.json could not be read.
+	StaffUnreadable bool
+	// StaffPaneProcess is the verified state of the workspace's staff-pane.json
+	// record, StaffPaneStatusNone when no record exists.
+	StaffPaneProcess StaffPaneStatus
 	// ReviewSkippable is the review-skippable judgment of the PR detail kept
 	// for the worktree's HEAD; false when no detail is kept for it.
 	ReviewSkippable bool
@@ -198,6 +205,13 @@ type Row struct {
 	// position is what the document rule reads, kept by classify on every
 	// path it returns by.
 	position positionFacts
+}
+
+// suppressesSendItems reports whether chief must suppress sendable choices
+// (proposals, conflicts, reviews, resets, removals, and question relays) for
+// this row because staff is active or its records are unreadable or mismatched.
+func (r Row) suppressesSendItems() bool {
+	return r.StaffActive || r.StaffUnreadable || r.StaffPaneProcess.BlocksSend()
 }
 
 // agentFacts is one agent with the reading of its screen.
@@ -250,6 +264,9 @@ type workspaceFacts struct {
 	// Takeover holds what the takeover proposal needs, read only when its
 	// other conditions hold.
 	Takeover takeoverFacts
+	// takeoverExclude is a verified staff pane ID to exclude when checking
+	// whether a Claude Code worker pane is ready for takeover.
+	takeoverExclude PaneID
 }
 
 // headState is what a worktree's HEAD is. The zero value is headUnread, the
@@ -492,16 +509,19 @@ func needsTakeoverCheck(f workspaceFacts, next *Next) bool {
 	if key != paneinput.RouteRunplanHigh && key != paneinput.RouteRunplanStandardReview {
 		return false
 	}
-	return takeoverTargetReady(f.Agents)
+	return takeoverTargetReady(f.Agents, f.takeoverExclude)
 }
 
-// takeoverTargetReady reports whether every agent accepts input and one is a
-// Claude Code agent.
-func takeoverTargetReady(agents []agentFacts) bool {
+// takeoverTargetReady reports whether every agent accepts input and at least
+// one non-excluded agent is a Claude Code agent.
+func takeoverTargetReady(agents []agentFacts, exclude PaneID) bool {
 	claude := false
 	for _, a := range agents {
 		if a.Agent.Status != AgentIdle && a.Agent.Status != AgentDone {
 			return false
+		}
+		if exclude != (PaneID{}) && a.Agent.Pane == exclude {
+			continue
 		}
 		if a.Agent.Kind == paneinput.AgentClaudeCode {
 			claude = true

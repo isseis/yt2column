@@ -1616,3 +1616,118 @@ func TestCreateToRemove(t *testing.T) {
 		t.Errorf("the next round shows rows %+v and items %+v", next.Rows, next.Pending)
 	}
 }
+
+// TestRemovalBlockedByStaffRecords checks that a workspace with an active staff
+// record, an unreadable staff-active.json, or an unreadable staff-pane.json is
+// neither proposed for removal nor removed by Remove, and that a normal removal
+// removes staff-pane.json with the other records.
+func TestRemovalBlockedByStaffRecords(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name            string
+		wantActive      bool
+		wantPaneProcess StaffPaneStatus
+		wantReason      string
+		setup           func(t *testing.T, sw *sendWorld, recs WorkspaceRecords)
+	}{
+		{"staff active", true, StaffPaneStatusNone, "staff workflow is active", func(t *testing.T, _ *sendWorld, recs WorkspaceRecords) {
+			writeStaffFile(t, recs, staffActiveFile, validStaffActiveJSON(removalWS+":p9", 4321))
+		}},
+		{"unreadable staff-active", false, StaffPaneStatusNone, "staff active record", func(t *testing.T, _ *sendWorld, recs WorkspaceRecords) {
+			writeStaffFile(t, recs, staffActiveFile, []byte("{bad"))
+		}},
+		{"unreadable staff-pane", false, StaffPaneStatusUnreadable, "staff pane record", func(t *testing.T, _ *sendWorld, recs WorkspaceRecords) {
+			writeStaffFile(t, recs, staffPaneFile, []byte("{bad"))
+		}},
+		{"staff pane process changed", false, StaffPaneStatusChanged, "staff pane record", func(t *testing.T, sw *sendWorld, recs WorkspaceRecords) {
+			writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON(removalWS+":p1", 4321))
+			sw.rec.reply("herdr pane process-info --pane "+removalWS+":p1", processInfoOutput(removalWS+":p1", 1000, 9999, 9999))
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			sw, rs := newRemovalWorld(t)
+			recs, err := sw.store.Records(Worktree{path: rs.tree})
+			if err != nil {
+				t.Fatal(err)
+			}
+			tc.setup(t, sw, recs)
+			snap := snapshotOf(t, sw)
+			row := rowOf(t, snap, removalLabel)
+			if row.Removal != nil || row.RemovalRow || len(removalItems(snap)) != 0 {
+				t.Fatalf("row.Removal=%+v, RemovalRow=%v, removalItems=%+v; want none", row.Removal, row.RemovalRow, removalItems(snap))
+			}
+			if row.State != StateNeedsCheck || row.StaffActive != tc.wantActive || row.StaffPaneProcess != tc.wantPaneProcess {
+				t.Errorf("row = %+v; want StateNeedsCheck, StaffActive=%v, StaffPaneProcess=%v", row, tc.wantActive, tc.wantPaneProcess)
+			}
+			out, err := Remove(context.Background(), sw.finish(), rs.tree)
+			if err != nil {
+				t.Fatalf("Remove error: %v", err)
+			}
+			if out.Result != RemoveRefused || out.Refusal != RemoveRefusalChecksFailed || len(out.Checks) != 1 || out.Checks[0].Check != RemovalCheckCandidate || out.Checks[0].Passed {
+				t.Errorf("Remove = %+v; want refused/checks_failed with failed candidate check", out)
+			}
+			if len(out.Checks[0].Unreadable) != 1 || !strings.Contains(out.Checks[0].Unreadable[0], tc.wantReason) {
+				t.Errorf("Remove candidate unreadable = %v; want reason containing %q", out.Checks[0].Unreadable, tc.wantReason)
+			}
+			if writes := writesOf(sw.rec); len(writes) != 0 {
+				t.Errorf("Remove ran writes %v, want none", writes)
+			}
+		})
+	}
+
+	t.Run("addRemovals skips suppressed rows without re-reading staff records", func(t *testing.T) {
+		sw, rs := newRemovalWorld(t)
+		recs, err := sw.store.Records(Worktree{path: rs.tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON(removalWS+":p1", 4321))
+		// Fail the first process-info read (during readWorkspaceStaff) and
+		// succeed on any subsequent read: addRemovals must skip the suppressed
+		// row so it neither re-reads process-info nor overwrites StateNeedsCheck
+		// and Unreadable via showRemovalRow.
+		calls := 0
+		sw.rec.replyFunc("herdr pane process-info --pane "+removalWS+":p1", func() reply {
+			calls++
+			if calls == 1 {
+				return reply{err: errInjected}
+			}
+			return reply{out: processInfoOutput(removalWS+":p1", 1000, 4321, 4321)}
+		})
+
+		snap := snapshotOf(t, sw)
+		if calls != 1 {
+			t.Errorf("process-info calls = %d, want 1 (addRemovals must skip suppressed row)", calls)
+		}
+		row := rowOf(t, snap, removalLabel)
+		if row.State != StateNeedsCheck || row.StaffPaneProcess != StaffPaneStatusUnreadable || len(row.Unreadable) == 0 || row.Removal != nil || row.RemovalRow {
+			t.Fatalf("row = %+v; want StateNeedsCheck with Unreadable preserved and no removal", row)
+		}
+		out := snap.Output()
+		if out.Rows[0].ProposesRemoval || len(removalItems(snap)) != 0 {
+			t.Errorf("ProposesRemoval=%v, removalItems=%+v; want false and none", out.Rows[0].ProposesRemoval, removalItems(snap))
+		}
+	})
+
+	t.Run("normal removal removes staff-pane.json", func(t *testing.T) {
+		cw := newCreateWorld(t, nil)
+		cw.allowRemoval()
+		if made := cw.create(createIssue); made.Result != CreateMade {
+			t.Fatalf("Create = %+v", made)
+		}
+		cw.finishTask()
+		recs, err := cw.deps.Store.Records(Worktree{path: cw.tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		panePath := writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p9", 4321))
+		out, err := Remove(context.Background(), cw.deps, cw.tree)
+		if err != nil || out.Result != RemoveDone {
+			t.Fatalf("Remove = %+v, %v; want RemoveDone", out, err)
+		}
+		if _, err := os.Lstat(panePath); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("staff-pane.json after Remove: %v, want not exist", err)
+		}
+	})
+}

@@ -181,23 +181,24 @@ command to another agent or model, edit its row here; nothing else changes.
 This section stays outside "PR marker conventions", whose two-cell rows
 the decision tool reads as old values.
 
-| Row | Command | Agent | Model |
-|---|---|---|---|
-| `task-documents` | `/mkreq`, `/mkarch`, `/mkplan` | Claude Code | `opus` |
-| `runplan-high` | `/runplan` for the requirement `high` | Claude Code | `opus` |
-| `runplan-standard+high-review` | `/runplan` for the requirement `standard+high-review` | Claude Code | `sonnet` |
-| `runplan-low` | `/runplan` for the requirement `low` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` |
-| `runplan-takeover` | `/runplan` handed back to open the PR after an OpenCode run stopped before it | Claude Code | `sonnet` |
-| `runpr` | `/runpr` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` |
-| `mergemain` | `/mergemain` | Claude Code | `opus` |
-| `fixpr-documents` | `/fixpr` for a documents PR | Claude Code | `opus` |
-| `fixpr-high` | `/fixpr` for a plan PR of the requirement `high` | Claude Code | `opus` |
-| `fixpr-standard+high-review` | `/fixpr` for a plan PR of the requirement `standard+high-review` | Claude Code | `opus` |
-| `fixpr-low` | `/fixpr` for a plan PR of the requirement `low` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` |
-| `fixpr-other` | `/fixpr` for any other PR | Claude Code | `opus` |
+| Row | Command | Agent | Model | Effort |
+|---|---|---|---|---|
+| `task-documents` | `/mkreq`, `/mkarch`, `/mkplan` | Claude Code | `opus` | `medium` |
+| `runplan-high` | `/runplan` for the requirement `high` | Claude Code | `opus` | `medium` |
+| `runplan-standard+high-review` | `/runplan` for the requirement `standard+high-review` | Claude Code | `sonnet` | `medium` |
+| `runplan-low` | `/runplan` for the requirement `low` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` | `high` |
+| `runplan-takeover` | `/runplan` handed back to open the PR after an OpenCode run stopped before it | Claude Code | `sonnet` | `medium` |
+| `runpr` | `/runpr` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` | `high` |
+| `mergemain` | `/mergemain` | Claude Code | `opus` | `medium` |
+| `fixpr-documents` | `/fixpr` for a documents PR | Claude Code | `opus` | `medium` |
+| `fixpr-high` | `/fixpr` for a plan PR of the requirement `high` | Claude Code | `opus` | `medium` |
+| `fixpr-standard+high-review` | `/fixpr` for a plan PR of the requirement `standard+high-review` | Claude Code | `opus` | `medium` |
+| `fixpr-low` | `/fixpr` for a plan PR of the requirement `low` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` | `high` |
+| `fixpr-other` | `/fixpr` for any other PR | Claude Code | `opus` | `medium` |
+| `staff` | `/staff` | Claude Code | `claude-haiku-*` | `-` |
 
 - **Row** is the name the other tables and `chief` use for the row; `chief`
-  reads every row, so each of the twelve rows above must stay, once. The
+  reads every row, so each of the thirteen rows above must stay, once. The
   definition of the classes the five `fixpr-` rows name is not copied here:
   it lives in `internal/fixprroute` and in the architecture document of the
   task that added them, and `fixprroute.Class.RoutingRow` is the only place
@@ -208,13 +209,23 @@ the decision tool reads as old values.
   row is the one exception to "edit its row here; nothing else changes":
   with OpenCode in it, the table is still read, and `chief` is to send no
   `/mergemain`.
+- **The `staff` row** names the agent and model ID pattern for `/staff`. With
+  OpenCode in it, the table is still read so `chief`'s other rows keep working,
+  and `staff` does not start.
 - **Agent** is `Claude Code` or `OpenCode`.
 - **Model** is, for Claude Code, the argument of `/model` (`opus` or
   `sonnet`); for OpenCode, the whole text its status line shows between the
   first and the last ` · ` (after the only ` · ` for a model with no
-  reasoning effort), printable ASCII words separated by single spaces.
+  reasoning effort), printable ASCII words separated by single spaces; for the
+  `staff` row, a model ID pattern in the grammar of `Verification pattern` in
+  "Harness model mapping" below (a literal model ID or a trailing-`*` prefix,
+  never `-`).
+- **Effort** is, for Claude Code rows, one of `low`, `medium`, `high`, `xhigh`,
+  or `max`; for OpenCode rows, a single printable ASCII word matching the text
+  after the last ` · ` of its status line, or `-` for a model with no reasoning
+  effort; for the `staff` row, `-`.
 - A table `chief` cannot read (a missing or repeated row, another column, an
-  agent or a model outside these sets) makes it send nothing.
+  agent, model, or effort outside these sets) makes it send nothing.
 
 ### Harness model mapping
 

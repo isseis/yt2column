@@ -171,7 +171,7 @@ func TestFixprItemIDFollowsItsElements(t *testing.T) {
 			r.Class, r.route, r.key = fixprroute.ClassDocuments, route, key
 		},
 		"model alone": func(r *FixprReading, _ *fixprPaneFacts) {
-			route, err := paneinput.NewClaudeRoute(paneinput.ClaudeModelSonnet)
+			route, err := paneinput.NewClaudeRoute(paneinput.ClaudeModelSonnet, paneinput.ClaudeEffortMedium)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -185,7 +185,11 @@ func TestFixprItemIDFollowsItsElements(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			route, err := paneinput.NewOpenCodeRoute(model)
+			effort, err := paneinput.ParseOpenCodeEffort("high")
+			if err != nil {
+				t.Fatal(err)
+			}
+			route, err := paneinput.NewOpenCodeRoute(model, effort)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -405,7 +409,7 @@ func TestFixprRoutingAgainstARepository(t *testing.T) {
 	// The branch moves the documents row of the routing table to OpenCode and
 	// commits it: the route is still read from origin/main's commit, so the
 	// branch cannot choose where /fixpr goes.
-	edited := strings.Replace(string(repoContext(t)), "| `fixpr-documents` | `/fixpr` for a documents PR | Claude Code | `opus` |", "| `fixpr-documents` | `/fixpr` for a documents PR | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` |", 1)
+	edited := strings.Replace(string(repoContext(t)), "| `fixpr-documents` | `/fixpr` for a documents PR | Claude Code | `opus` | `medium` |", "| `fixpr-documents` | `/fixpr` for a documents PR | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` | `high` |", 1)
 	if edited == string(repoContext(t)) {
 		t.Fatal("the documents row of the routing table was not found")
 	}
@@ -887,5 +891,104 @@ func TestFixprPlanValueInOutputAndBasis(t *testing.T) {
 	}
 	if b := r.basis(); b.Other != "another_task" || b.PlanPath != "" {
 		t.Errorf("another task basis = %+v", b)
+	}
+}
+
+// TestSendFixprSkipsVerifiedStaffPaneWhenNoWorkerClaude checks that /fixpr
+// never types into a verified Claude Code staff pane when no Claude Code
+// worker pane exists, including when staff-pane.json appears before
+// fixprSend.send's post-fetch agent re-read.
+func TestSendFixprSkipsVerifiedStaffPaneWhenNoWorkerClaude(t *testing.T) {
+	sw, tree, _ := fixprWorld(t, false)
+	deps := sw.finish()
+	d := detailOf(t, deps, tree)
+	item := ItemID(DetailOutcome{Detail: &d}.Output().Fixpr.Proposal.ID)
+	recs, err := sw.store.Records(Worktree{path: tree})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sw.rec.reply("herdr pane list", paneListOutput([]fakePane{
+		{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: tree, Agent: "claude"},
+	}))
+	sw.rec.reply("herdr pane process-info --pane w1:p1", processInfoOutput("w1:p1", 1000, 4321, 4321))
+	// Write staff-pane.json during the fetch inside readFixpr (after settleHeld,
+	// before fixprSend.send re-reads agents).
+	sw.rec.replyFunc("git fetch origin main", func() reply {
+		writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p1", 4321))
+		return reply{}
+	})
+	out := sendFixpr(t, deps, tree, item)
+	if len(out.Actions) != 1 || out.Actions[0].Outcome != OutcomeNotSent || out.Actions[0].Reason != NotSentNotOffered {
+		t.Fatalf("sendFixpr = %+v; want OutcomeNotSent/NotSentNotOffered", out.Actions)
+	}
+	if prompts := sw.rec.prompts(); len(prompts) != 0 {
+		t.Errorf("typed into staff pane: %v", prompts)
+	}
+}
+
+// TestCollectFixprStaffState checks that collectFixpr filters a verified staff
+// pane (even while working) the same way fixprSend.send does, and suppresses
+// sendable proposals when staff-active.json is present or staff-pane.json is
+// process-changed or unreadable.
+func TestCollectFixprStaffState(t *testing.T) {
+	t.Run("verified working staff pane still yields sendable proposal for worker", func(t *testing.T) {
+		sw, tree, _ := fixprWorld(t, false)
+		staff := &simPane{fakeAgent: fakeAgent{
+			Pane: "w1:p3", Workspace: "w1", Kind: "claude", Status: "working",
+			Dir: tree, Seq: 10, Session: sw.newSession(),
+		}, screen: readScreenSample(t, "claude-working.ansi")}
+		sw.panes = append(sw.panes, staff)
+		sw.byPane[staff.Pane] = staff
+		sw.agents = append(sw.agents, staff.fakeAgent)
+		deps := sw.finish()
+		recs, err := sw.store.Records(Worktree{path: tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p3", 4321))
+		sw.rec.reply("herdr pane list", paneListOutput([]fakePane{
+			{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: tree, Agent: "claude"},
+			{Pane: "w1:p3", Tab: "w1:t3", Workspace: "w1", Dir: tree, Agent: "claude"},
+		}))
+		sw.rec.reply("herdr pane process-info --pane w1:p3", processInfoOutput("w1:p3", 1000, 4321, 4321))
+
+		d := detailOf(t, deps, tree)
+		if d.Fixpr == nil || d.Fixpr.Proposal.Command == nil {
+			t.Fatalf("collectFixpr with working verified staff pane = %+v; want sendable proposal", d.Fixpr)
+		}
+	})
+
+	for _, tc := range []struct {
+		name       string
+		wantReason string
+		setup      func(t *testing.T, sw *sendWorld, tree string, recs WorkspaceRecords)
+	}{
+		{"staff active", fixprReasonStaffActive, func(t *testing.T, _ *sendWorld, _ string, recs WorkspaceRecords) {
+			writeStaffFile(t, recs, staffActiveFile, validStaffActiveJSON("w1:p9", 4321))
+		}},
+		{"staff pane process changed", fixprReasonStaffUnreadable, func(t *testing.T, sw *sendWorld, tree string, recs WorkspaceRecords) {
+			writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p1", 4321))
+			sw.rec.reply("herdr pane list", paneListOutput([]fakePane{
+				{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: tree, Agent: "claude"},
+			}))
+			sw.rec.reply("herdr pane process-info --pane w1:p1", processInfoOutput("w1:p1", 1000, 9999, 9999))
+		}},
+		{"unreadable staff-pane", fixprReasonStaffUnreadable, func(t *testing.T, _ *sendWorld, _ string, recs WorkspaceRecords) {
+			writeStaffFile(t, recs, staffPaneFile, []byte("{bad"))
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sw, tree, _ := fixprWorld(t, false)
+			deps := sw.finish()
+			recs, err := sw.store.Records(Worktree{path: tree})
+			if err != nil {
+				t.Fatal(err)
+			}
+			tc.setup(t, sw, tree, recs)
+			d := detailOf(t, deps, tree)
+			if d.Fixpr == nil || d.Fixpr.Proposal.Command != nil || !slices.Equal(d.Fixpr.Proposal.Reasons, []string{tc.wantReason}) {
+				t.Fatalf("collectFixpr(%s) = %+v; want non-sendable proposal with reason [%s]", tc.name, d.Fixpr, tc.wantReason)
+			}
+		})
 	}
 }

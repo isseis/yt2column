@@ -23,7 +23,7 @@ const openCodeModel = "DeepSeek V4.1 Flash 1017 OpenCode Go"
 
 func claudeRoute(t *testing.T, m paneinput.ClaudeModel) paneinput.Route {
 	t.Helper()
-	r, err := paneinput.NewClaudeRoute(m)
+	r, err := paneinput.NewClaudeRoute(m, paneinput.ClaudeEffortMedium)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,11 @@ func openCodeRoute(t *testing.T, name string) paneinput.Route {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := paneinput.NewOpenCodeRoute(m)
+	e, err := paneinput.ParseOpenCodeEffort("high")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := paneinput.NewOpenCodeRoute(m, e)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -865,7 +869,7 @@ func TestSendTakeover(t *testing.T) {
 func takeoverWorld(t *testing.T) (*sendWorld, string, Deps) {
 	t.Helper()
 	sw := newSendWorld(t)
-	routed := strings.Replace(string(repoContext(t)), "| `runplan-high` | `/runplan` for the requirement `high` | Claude Code | `opus` |", "| `runplan-high` | `/runplan` for the requirement `high` | OpenCode | `"+openCodeModel+"` |", 1)
+	routed := strings.Replace(string(repoContext(t)), "| `runplan-high` | `/runplan` for the requirement `high` | Claude Code | `opus` | `medium` |", "| `runplan-high` | `/runplan` for the requirement `high` | OpenCode | `"+openCodeModel+"` | `high` |", 1)
 	if routed == string(repoContext(t)) {
 		t.Fatal("the routing row to change was not found in _context.md")
 	}
@@ -1443,7 +1447,11 @@ func TestSendMergemainUncertainStopsWorkspace(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ocRoute, err := paneinput.NewOpenCodeRoute(ocModel)
+		ocEffort, err := paneinput.ParseOpenCodeEffort("high")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ocRoute, err := paneinput.NewOpenCodeRoute(ocModel, ocEffort)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1490,4 +1498,159 @@ func TestSendMergemainUncertainStopsWorkspace(t *testing.T) {
 			t.Errorf("conflictPhaseOf = %v, want ConflictEndedBeforeCommand", phase)
 		}
 	})
+}
+
+// TestSendBlockedByStaffAndRemovesStaleStaffPane checks that Send refuses a
+// workspace with staff-active.json (present or unreadable) under the
+// exclusion, and removes a stale staff-pane.json whose pane is gone from Herdr.
+func TestSendBlockedByStaffAndRemovesStaleStaffPane(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		data   []byte
+		reason NotSentReason
+	}{
+		{"staff active", validStaffActiveJSON("w1:p9", 4321), NotSentStaffActive},
+		{"staff active unreadable", []byte("{bad"), NotSentStaffUnreadable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sw := newSendWorld(t)
+			tree := sw.addTask(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch, Docs: &fakeDocs{Dir: taskDir, Req: reqApproved, Arch: archApproved}}, "claude")
+			deps := sw.finish()
+			req := chosenReq(t, deps, sw.owner(), tree, "mkplan")
+			recs, err := sw.store.Records(Worktree{path: tree})
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeStaffFile(t, recs, staffActiveFile, tc.data)
+			out, err := Send(context.Background(), deps, sw.owner(), req)
+			if err != nil || len(out.Actions) != 1 || out.Actions[0].Outcome != OutcomeNotSent || out.Actions[0].Reason != tc.reason {
+				t.Fatalf("Send = %+v, %v; want not_sent/%v", out, err, tc.reason)
+			}
+			if got := sw.rec.prompts(); len(got) != 0 {
+				t.Errorf("typed %v, want nothing", got)
+			}
+		})
+	}
+
+	t.Run("stale staff-pane record removed under exclusion", func(t *testing.T) {
+		sw := newSendWorld(t)
+		tree := sw.addTask(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch, Docs: &fakeDocs{Dir: taskDir, Req: reqApproved, Arch: archApproved}}, "claude")
+		deps := sw.finish()
+		req := chosenReq(t, deps, sw.owner(), tree, "mkplan")
+		recs, err := sw.store.Records(Worktree{path: tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		panePath := writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p9", 4321))
+		sw.rec.reply("herdr pane list", paneListOutput([]fakePane{
+			{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: tree, Agent: "claude"},
+		}))
+		out, err := Send(context.Background(), deps, sw.owner(), req)
+		if err != nil || len(out.Actions) != 1 || out.Actions[0].Outcome != OutcomeSent {
+			t.Fatalf("Send = %+v, %v; want sent", out, err)
+		}
+		if _, err := os.Lstat(panePath); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("stale staff-pane.json after Send: %v, want not exist", err)
+		}
+	})
+}
+
+// TestTargetPaneSkipsStaffPane checks that a verified staff pane recorded in
+// staff-pane.json is excluded from target pane selection: Send picks the lone
+// remaining worker pane when one exists, and returns NotSentPaneAmbiguous
+// without typing into the staff pane when no worker pane of that agent exists.
+func TestTargetPaneSkipsStaffPane(t *testing.T) {
+	t.Parallel()
+	t.Run("picks worker pane when verified staff pane also exists", func(t *testing.T) {
+		sw := newSendWorld(t)
+		tree := sw.addTask(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch, Docs: &fakeDocs{Dir: taskDir, Req: reqApproved, Arch: archApproved}}, "claude", "claude")
+		deps := sw.finish()
+		recs, err := sw.store.Records(Worktree{path: tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p2", 4321))
+		sw.rec.reply("herdr pane list", paneListOutput([]fakePane{
+			{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: tree, Agent: "claude"},
+			{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: tree, Agent: "claude"},
+		}))
+		sw.rec.reply("herdr pane process-info --pane w1:p2", processInfoOutput("w1:p2", 1000, 4321, 4321))
+		req := chosenReq(t, deps, sw.owner(), tree, "mkplan")
+		out, err := Send(context.Background(), deps, sw.owner(), req)
+		if err != nil || len(out.Actions) != 1 || out.Actions[0].Outcome != OutcomeSent || out.Actions[0].Pane != "w1:p1" {
+			t.Fatalf("Send = %+v, %v; want sent to w1:p1", out, err)
+		}
+		for _, p := range sw.rec.prompts() {
+			if strings.HasPrefix(p, "w1:p2 ") {
+				t.Errorf("typed into staff pane: %v", sw.rec.prompts())
+			}
+		}
+	})
+
+	t.Run("does not type into staff pane when no worker pane exists", func(t *testing.T) {
+		sw := newSendWorld(t)
+		tree := sw.addTask(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch, Docs: &fakeDocs{Dir: taskDir, Req: reqApproved, Arch: archApproved}}, "claude")
+		deps := sw.finish()
+		recs, err := sw.store.Records(Worktree{path: tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p1", 4321))
+		sw.rec.reply("herdr pane list", paneListOutput([]fakePane{
+			{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: tree, Agent: "claude"},
+		}))
+		sw.rec.reply("herdr pane process-info --pane w1:p1", processInfoOutput("w1:p1", 1000, 4321, 4321))
+		req := chosenReq(t, deps, sw.owner(), tree, "mkplan")
+		out, err := Send(context.Background(), deps, sw.owner(), req)
+		if err != nil || len(out.Actions) != 1 || out.Actions[0].Outcome != OutcomeNotSent || out.Actions[0].Reason != NotSentPaneAmbiguous {
+			t.Fatalf("Send = %+v, %v; want not_sent/pane_ambiguous", out, err)
+		}
+		if got := sw.rec.prompts(); len(got) != 0 {
+			t.Errorf("typed %v, want nothing", got)
+		}
+	})
+}
+
+// TestTargetPaneStaffProcessChanged checks that Send refuses with
+// NotSentStaffUnreadable and types nothing when the recorded staff pane's
+// foreground process group changed or staff-pane.json is unreadable.
+func TestTargetPaneStaffProcessChanged(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		panes []string
+		setup func(t *testing.T, sw *sendWorld, tree string, recs WorkspaceRecords)
+	}{
+		{"process group changed", []string{"claude", "claude"}, func(t *testing.T, sw *sendWorld, tree string, recs WorkspaceRecords) {
+			writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p2", 4321))
+			sw.rec.reply("herdr pane list", paneListOutput([]fakePane{
+				{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: tree, Agent: "claude"},
+				{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: tree, Agent: "claude"},
+			}))
+			sw.rec.reply("herdr pane process-info --pane w1:p2", processInfoOutput("w1:p2", 1000, 9999, 9999))
+		}},
+		{"unreadable staff-pane record", []string{"claude"}, func(t *testing.T, _ *sendWorld, _ string, recs WorkspaceRecords) {
+			writeStaffFile(t, recs, staffPaneFile, []byte("{bad"))
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sw := newSendWorld(t)
+			tree := sw.addTask(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch, Docs: &fakeDocs{Dir: taskDir, Req: reqApproved, Arch: archApproved}}, tc.panes...)
+			deps := sw.finish()
+			req := chosenReq(t, deps, sw.owner(), tree, "mkplan")
+			recs, err := sw.store.Records(Worktree{path: tree})
+			if err != nil {
+				t.Fatal(err)
+			}
+			tc.setup(t, sw, tree, recs)
+			out, err := Send(context.Background(), deps, sw.owner(), req)
+			if err != nil || len(out.Actions) != 1 || out.Actions[0].Outcome != OutcomeNotSent || out.Actions[0].Reason != NotSentStaffUnreadable {
+				t.Fatalf("Send = %+v, %v; want not_sent/staff_unreadable", out, err)
+			}
+			if got := sw.rec.prompts(); len(got) != 0 {
+				t.Errorf("typed %v, want nothing", got)
+			}
+		})
+	}
 }
