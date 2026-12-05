@@ -324,8 +324,8 @@ PR-3 が `main` に入った後に、シェル版のテストを消し、手順�
 
 - [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
 - [x] PR を作成した: https://github.com/isseis/yt2column/pull/1341
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] PR がマージされた
+- [-] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ---
 
@@ -411,7 +411,7 @@ PR-3 が `main` に入った後に、シェル版のテストを消し、手順�
 - [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4）
 - [x] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3）
 - [x] PR-3 マージ済み（対象ステップ: 3-1 / 3-2 / 3-3 / 3-4 / 3-5 / 3-6 / 3-7）
-- [ ] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3 / 4-4 / 4-5 / 4-6）
+- [x] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3 / 4-4 / 4-5 / 4-6）
 
 ---
 
@@ -737,13 +737,13 @@ Diff record (AC-34):
 
 - Compared paths: `.claude/commands/_lib/harness-claude.md`, `.claude/commands/_lib/harness-antigravity.md`
 - Merge-base: `7aa3a436fc55c19f83cce9cfd5a31a5e263a6a58`
-- Compared commit: `d7b7b4ef8e32e0f35f310d06ea208ab826cd79d5`
+- Compared commit: `e7ec0bcd39b51c6117e2b4434d44a16d6ec0f6ff`
 
 Path diff:
 
 ````text
 diff --git a/.claude/commands/_lib/harness-antigravity.md b/.claude/commands/_lib/harness-antigravity.md
-index 8b8f08ecb0c90b3c3e9430b93c45b0a58768ed03..6b9671cd36beb5c51a702f2a4c3a6ce5785ec0c9 100644
+index 8b8f08ecb0c90b3c3e9430b93c45b0a58768ed03..a714cde5c52d64530900e5910fd73b02b77ffd15 100644
 --- a/.claude/commands/_lib/harness-antigravity.md
 +++ b/.claude/commands/_lib/harness-antigravity.md
 @@ -98,9 +98,9 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
@@ -759,7 +759,7 @@ index 8b8f08ecb0c90b3c3e9430b93c45b0a58768ed03..6b9671cd36beb5c51a702f2a4c3a6ce5
     edits, builds, or tests onto an elevated command with `&&` or `;`.
     **`long-run` exception:** the added `; echo $? > "<dir>/status"` part of a
     `long-run` (section 11) is the only thing that may be joined with `;`,
-@@ -122,6 +122,67 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
+@@ -122,6 +122,76 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
     lets the kind be decided independently of the harness (rule 9 of
     `_lib/harness.md`, "The `long-run` contract").
 
@@ -783,7 +783,11 @@ index 8b8f08ecb0c90b3c3e9430b93c45b0a58768ed03..6b9671cd36beb5c51a702f2a4c3a6ce5
 +`NotificationTimeoutSeconds` only sends a notification that it still runs
 +(checked on 2026-12-05 with Antigravity CLI 1.5.24). When a document asks
 +for a limit on a command (the state check call of `_lib/decide-tool.md`,
-+10 minutes on each line), make the limit this way:
++10 minutes on each line), make the limit this way. The limit counts from
++the start of the call, and every step before the timer starts is part of
++it: the wait before the command becomes a background task, and the time
++between that result and the `schedule` call. A command that ends after the
++limit from its start is a failure even when it ended normally.
 +
 +1. Call `run_command` with `WaitMsBeforeAsync: 10000`, so a call that ends
 +   within 10 seconds returns at once. When the result carries no task ID,
@@ -792,12 +796,17 @@ index 8b8f08ecb0c90b3c3e9430b93c45b0a58768ed03..6b9671cd36beb5c51a702f2a4c3a6ce5
 +   command with `500`; a longer wait only changes when the command becomes
 +   the background task of step 2.)
 +2. When the result carries `Tool is running as a background task with task
-+   id: <ID>`, start a timer with `timer-wait` (section 9),
-+   `schedule(DurationSeconds: <the limit in seconds>, TimerCondition:
-+   "never", Prompt: ...)`, naming the task ID in its prompt, and wait for
-+   whichever comes first: the system message `Task id "<ID>" finished with
-+   result:`, whose `Command exited with code <n>.` is the command's exit
-+   status, or the timer.
++   id: <ID>`, measure the time since the call started immediately before
++   this step's `schedule` call, from the two timestamps. Start a timer with
++   `timer-wait` (section 9),
++   `schedule(DurationSeconds: <the limit in seconds less that elapsed
++   time>, TimerCondition: "never", Prompt: ...)`, naming the task ID in its
++   prompt, and wait for whichever comes first: the system message
++   `Task id "<ID>" finished with result:`, whose `Command exited with code
++   <n>.` is the command's exit status, or the timer. The timer and the
++   elapsed time then last no longer than the limit. When no time is left,
++   start no timer and go to step 4 at once: the command has already run
++   longer than the limit.
 +3. When the command finishes first, cancel the timer with
 +   `manage_task(Action: "kill", TaskId: <timer ID>)` and read the result.
 +4. When the timer ends first, read the task's `status` with `manage_task`;
@@ -827,7 +836,7 @@ index 8b8f08ecb0c90b3c3e9430b93c45b0a58768ed03..6b9671cd36beb5c51a702f2a4c3a6ce5
  ### Prohibited Commands
 
  Because Antigravity has no repository-enforced mechanical `deny` file, the
-@@ -211,8 +272,8 @@ subagents via `swarm` (`workspace: "inherit"`), using the `Model` from
+@@ -211,8 +281,8 @@ subagents via `swarm` (`workspace: "inherit"`), using the `Model` from
    - **Fail-Closed exception:** follow section 8 step 8 — finish killing owned
      helpers and always run the exit state check before stopping; if an
      unauthorized helper worker was detected or the exit state check reports any
@@ -838,7 +847,7 @@ index 8b8f08ecb0c90b3c3e9430b93c45b0a58768ed03..6b9671cd36beb5c51a702f2a4c3a6ce5
 
  ## 8. pinned-worker
 
-@@ -272,10 +333,12 @@ Execute every `pinned-worker` invocation in this exact sequence:
+@@ -272,10 +342,12 @@ Execute every `pinned-worker` invocation in this exact sequence:
     as a single elevated command when running a post-merge check) so `.git/index`
     is untouched after the state check and huge diffs are never truncated in the
     main conversation.
@@ -855,7 +864,7 @@ index 8b8f08ecb0c90b3c3e9430b93c45b0a58768ed03..6b9671cd36beb5c51a702f2a4c3a6ce5
  6. **Launch worker and verify JSON `"model"`:** call
     `swarm(action: "add", name: "<unique>", model: "<Model>", workspace: "inherit", brief: ...)`.
     The brief must:
-@@ -303,7 +366,7 @@ Execute every `pinned-worker` invocation in this exact sequence:
+@@ -303,7 +375,7 @@ Execute every `pinned-worker` invocation in this exact sequence:
     - On a transient `add` or execution error or usage limit: bring active
       workers to 0 (finish or kill any sibling parallel worker), run step 8's
       unauthorized-helper check and exit state check (stop Fail-Closed on any
@@ -864,7 +873,7 @@ index 8b8f08ecb0c90b3c3e9430b93c45b0a58768ed03..6b9671cd36beb5c51a702f2a4c3a6ce5
       already-running 30-minute timer active across the single retry (so total
       supervision stays bounded by 30 minutes and no duplicate timer is created;
       if `add` failed before the timer started, start the timer once the retry's
-@@ -311,7 +374,7 @@ Execute every `pinned-worker` invocation in this exact sequence:
+@@ -311,7 +383,7 @@ Execute every `pinned-worker` invocation in this exact sequence:
       the timer) and fail without substituting another model (high-model review
       → Fail-Closed stop; cross-check / post-merge check → `not run` with reason
       `unavailable`; escalation → `ask`). Never retry on model mismatch,
@@ -873,7 +882,7 @@ index 8b8f08ecb0c90b3c3e9430b93c45b0a58768ed03..6b9671cd36beb5c51a702f2a4c3a6ce5
  7. **Supervise timeout and collect output (first-turn safe, no TOCTOU):**
     - Start a 30-minute timer via `timer-wait`
       (`schedule(DurationSeconds: 1800, TimerCondition: "never", Prompt: ...)`)
-@@ -340,8 +403,8 @@ Execute every `pinned-worker` invocation in this exact sequence:
+@@ -340,8 +412,8 @@ Execute every `pinned-worker` invocation in this exact sequence:
  8. **Mandatory cleanup, unauthorized-helper check, and exit state check (on
     EVERY exit: completion, mismatch, error, timeout, or caller stop):**
     - Call `swarm(action: "kill", name: ...)` for every worker launched in this
@@ -884,7 +893,7 @@ index 8b8f08ecb0c90b3c3e9430b93c45b0a58768ed03..6b9671cd36beb5c51a702f2a4c3a6ce5
       retrying.
     - Cancel every active timer with `manage_task(Action: "kill", TaskId: ...)`
       (except when pausing to perform the single retry of step 6 with the same
-@@ -370,9 +433,9 @@ Execute every `pinned-worker` invocation in this exact sequence:
+@@ -370,9 +442,9 @@ Execute every `pinned-worker` invocation in this exact sequence:
         running it).
     - Run the exit worktree state check (including when an unauthorized helper
       was detected). If any unauthorized helper was detected, or if any part
@@ -897,6 +906,17 @@ index 8b8f08ecb0c90b3c3e9430b93c45b0a58768ed03..6b9671cd36beb5c51a702f2a4c3a6ce5
       `unavailable` exits).
  9. **Validate post framing and record cost:**
     - Across all board posts after `pre_launch_seq` (paginating `read_board`
+@@ -429,7 +501,9 @@ Implements the contract of `_lib/harness.md`, "The `long-run` contract".
+   because the stop does not resume the waiting session (below).
+ - **CAP of 30 minutes (rules 8 and 9, item 1):** only when `run_command`
+   returned a task ID, start a 30-minute timer with `timer-wait`
+-  (`schedule`), naming the task ID and the per-run directory in its prompt.
++  (`schedule`), counting from the start of the call as "A time limit on one
++  command" counts it, and naming the task ID and the per-run directory in
++  its prompt.
+   When the timer ends first and `status` holds no exit status, read the
+   task's `manage_task` `status` first: `CANCELED` means the user already
+   stopped it (`interrupted`, no kill); otherwise stop the command with
 diff --git a/.claude/commands/_lib/harness-claude.md b/.claude/commands/_lib/harness-claude.md
 index 912522cda17e03dfe88e5dccc5756837f50cb5b1..466b7f9ced6711ed5049f0814c268754b93e78fb 100644
 --- a/.claude/commands/_lib/harness-claude.md
