@@ -152,10 +152,11 @@ func buildPending(rows []Row) []PendingItem {
 		items = append(items, it)
 	}
 	for _, r := range rows {
-		if r.StaffActive {
-			// When staff is active on a workspace, chief offers no sendable
-			// choices (proposals, conflicts, reviews, resets, removals, or
-			// question relays). Questions stay visible with Relayable=false.
+		if r.suppressesSendItems() {
+			// When staff is active or its records are unreadable/mismatched,
+			// chief offers no sendable choices (proposals, conflicts, reviews,
+			// resets, removals, or question relays). Questions stay visible
+			// with Relayable=false.
 			if r.State == StateQuestion {
 				addQuestionPending(add, r, false)
 			}

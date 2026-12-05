@@ -2127,40 +2127,49 @@ func TestAutoSendAfterStaffReleased(t *testing.T) {
 // unreadable.
 func TestAutoSendStaffPane(t *testing.T) {
 	t.Parallel()
-	t.Run("skips verified staff pane", func(t *testing.T) {
-		mw := newMergeWorldWith(t, mkarchDocs, "", func(sw *sendWorld) {
-			p := &simPane{fakeAgent: fakeAgent{
-				Pane: "w1:p3", Workspace: "w1", Kind: "claude", Status: "idle",
-				Dir: sw.byPane["w1:p1"].Dir, Seq: 10, Session: sw.newSession(),
-			}, screen: readScreenSample(t, "claude-idle.ansi")}
-			sw.panes = append(sw.panes, p)
-			sw.byPane[p.Pane] = p
-			sw.agents = append(sw.agents, p.fakeAgent)
-		})
-		mw.tick(time.Minute)
-		mw.merge(nextBranch, "`/mkarch 0001`")
-		recs, err := mw.store.Records(Worktree{path: mw.tree})
-		if err != nil {
-			t.Fatal(err)
-		}
-		writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p3", 4321))
-		mw.rec.reply("herdr pane list", paneListOutput([]fakePane{
-			{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: mw.tree, Agent: "claude"},
-			{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: mw.tree, Agent: "opencode"},
-			{Pane: "w1:p3", Tab: "w1:t3", Workspace: "w1", Dir: mw.tree, Agent: "claude"},
-		}))
-		mw.rec.reply("herdr pane process-info --pane w1:p3", processInfoOutput("w1:p3", 1000, 4321, 4321))
-
-		res := only(t, mw.tick(time.Minute))
-		if !sentCommand(res) || res.Actions[0].Pane != "w1:p1" {
-			t.Fatalf("auto send = %+v; want sent to w1:p1", res)
-		}
-		for _, p := range mw.rec.prompts() {
-			if strings.HasPrefix(p, "w1:p3 ") {
-				t.Errorf("typed into staff pane: %v", mw.rec.prompts())
+	for _, tc := range []struct {
+		name   string
+		status string
+		screen string
+	}{
+		{"skips verified idle staff pane", "idle", "claude-idle.ansi"},
+		{"skips verified working staff pane in quietness", "working", "claude-working.ansi"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mw := newMergeWorldWith(t, mkarchDocs, "", func(sw *sendWorld) {
+				p := &simPane{fakeAgent: fakeAgent{
+					Pane: "w1:p3", Workspace: "w1", Kind: "claude", Status: tc.status,
+					Dir: sw.byPane["w1:p1"].Dir, Seq: 10, Session: sw.newSession(),
+				}, screen: readScreenSample(t, tc.screen)}
+				sw.panes = append(sw.panes, p)
+				sw.byPane[p.Pane] = p
+				sw.agents = append(sw.agents, p.fakeAgent)
+			})
+			mw.tick(time.Minute)
+			mw.merge(nextBranch, "`/mkarch 0001`")
+			recs, err := mw.store.Records(Worktree{path: mw.tree})
+			if err != nil {
+				t.Fatal(err)
 			}
-		}
-	})
+			writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p3", 4321))
+			mw.rec.reply("herdr pane list", paneListOutput([]fakePane{
+				{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: mw.tree, Agent: "claude"},
+				{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: mw.tree, Agent: "opencode"},
+				{Pane: "w1:p3", Tab: "w1:t3", Workspace: "w1", Dir: mw.tree, Agent: "claude"},
+			}))
+			mw.rec.reply("herdr pane process-info --pane w1:p3", processInfoOutput("w1:p3", 1000, 4321, 4321))
+
+			res := only(t, mw.tick(time.Minute))
+			if !sentCommand(res) || res.Actions[0].Pane != "w1:p1" {
+				t.Fatalf("auto send = %+v; want sent to w1:p1", res)
+			}
+			for _, p := range mw.rec.prompts() {
+				if strings.HasPrefix(p, "w1:p3 ") {
+					t.Errorf("typed into staff pane: %v", mw.rec.prompts())
+				}
+			}
+		})
+	}
 
 	for _, tc := range []struct {
 		name        string

@@ -15,6 +15,7 @@ import (
 
 	"github.com/isseis/yt2column/internal/chief/paneinput"
 	"github.com/isseis/yt2column/internal/privatefile"
+	"github.com/isseis/yt2column/internal/strictjson"
 )
 
 const (
@@ -162,27 +163,25 @@ func TestStaffRecordsStrictRead(t *testing.T) {
 	t.Run("malformed staff-active payloads", func(t *testing.T) {
 		valid := string(validStaffActiveJSON("w1:p9", 4321))
 		cases := map[string][]byte{
-			"unknown field":      []byte(strings.TrimSuffix(valid, "}") + `,"extra":1}`),
-			"duplicate field":    []byte(strings.TrimSuffix(valid, "}") + `,"pr":42}`),
-			"invalid utf8":       append([]byte(strings.TrimSuffix(valid, "}")+`,"run":"`), 0xff, '"', '}'),
-			"unpaired surrogate": []byte(strings.Replace(valid, testStaffRunID, `\uD800`, 1)),
-			"trailing data":      []byte(valid + " {}"),
-			"unsupported ver":    []byte(strings.Replace(valid, `"version":1`, `"version":2`, 1)),
-			"bad run id":         []byte(strings.Replace(valid, testStaffRunID, "not-hex", 1)),
-			"unknown workflow":   []byte(strings.Replace(valid, `"runpr"`, `"other"`, 1)),
-			"zero pr":            []byte(strings.Replace(valid, `"pr":42`, `"pr":0`, 1)),
-			"ten digit pr":       []byte(strings.Replace(valid, `"pr":42`, `"pr":1234567890`, 1)),
-			"bad pane":           []byte(strings.Replace(valid, `"w1:p9"`, `"bad"`, 1)),
-			"zero pgid":          []byte(strings.Replace(valid, `"pgid":4321`, `"pgid":0`, 1)),
-			"negative pgid":      []byte(strings.Replace(valid, `"pgid":4321`, `"pgid":-1`, 1)),
-			"float pgid":         []byte(strings.Replace(valid, `"pgid":4321`, `"pgid":4321.5`, 1)),
-			"dot zero pgid":      []byte(strings.Replace(valid, `"pgid":4321`, `"pgid":4321.0`, 1)),
-			"overflow pgid":      []byte(strings.Replace(valid, `"pgid":4321`, `"pgid":9223372036854775808`, 1)),
-			"bad blob":           []byte(strings.Replace(valid, testBlobRunpr, "short", 1)),
-			"extra start_def":    []byte(strings.Replace(valid, testBlobSet+`"}`, testBlobSet+`","x":"`+testBlobSet+`"}`, 1)),
-			"bad timestamp":      []byte(strings.Replace(valid, "2026-12-04T10:00:00Z", "not-a-time", 1)),
-			"zero timestamp":     []byte(strings.Replace(valid, "2026-12-04T10:00:00Z", "0001-01-01T00:00:00Z", 1)),
-			"missing field":      []byte(`{"version":1,"run":"` + testStaffRunID + `"}`),
+			"unknown field":    []byte(strings.TrimSuffix(valid, "}") + `,"extra":1}`),
+			"duplicate field":  []byte(strings.TrimSuffix(valid, "}") + `,"pr":42}`),
+			"trailing data":    []byte(valid + " {}"),
+			"unsupported ver":  []byte(strings.Replace(valid, `"version":1`, `"version":2`, 1)),
+			"bad run id":       []byte(strings.Replace(valid, testStaffRunID, "not-hex", 1)),
+			"unknown workflow": []byte(strings.Replace(valid, `"runpr"`, `"other"`, 1)),
+			"zero pr":          []byte(strings.Replace(valid, `"pr":42`, `"pr":0`, 1)),
+			"ten digit pr":     []byte(strings.Replace(valid, `"pr":42`, `"pr":1234567890`, 1)),
+			"bad pane":         []byte(strings.Replace(valid, `"w1:p9"`, `"bad"`, 1)),
+			"zero pgid":        []byte(strings.Replace(valid, `"pgid":4321`, `"pgid":0`, 1)),
+			"negative pgid":    []byte(strings.Replace(valid, `"pgid":4321`, `"pgid":-1`, 1)),
+			"float pgid":       []byte(strings.Replace(valid, `"pgid":4321`, `"pgid":4321.5`, 1)),
+			"dot zero pgid":    []byte(strings.Replace(valid, `"pgid":4321`, `"pgid":4321.0`, 1)),
+			"overflow pgid":    []byte(strings.Replace(valid, `"pgid":4321`, `"pgid":9223372036854775808`, 1)),
+			"bad blob":         []byte(strings.Replace(valid, testBlobRunpr, "short", 1)),
+			"extra start_def":  []byte(strings.Replace(valid, testBlobSet+`"}`, testBlobSet+`","x":"`+testBlobSet+`"}`, 1)),
+			"bad timestamp":    []byte(strings.Replace(valid, "2026-12-04T10:00:00Z", "not-a-time", 1)),
+			"zero timestamp":   []byte(strings.Replace(valid, "2026-12-04T10:00:00Z", "0001-01-01T00:00:00Z", 1)),
+			"missing field":    []byte(`{"version":1,"run":"` + testStaffRunID + `"}`),
 		}
 		for name, body := range cases {
 			t.Run(name, func(t *testing.T) {
@@ -198,19 +197,17 @@ func TestStaffRecordsStrictRead(t *testing.T) {
 	t.Run("malformed staff-pane payloads", func(t *testing.T) {
 		valid := string(validStaffPaneJSON("w1:p9", 4321))
 		cases := map[string][]byte{
-			"unknown field":      []byte(strings.TrimSuffix(valid, "}") + `,"extra":true}`),
-			"duplicate field":    []byte(strings.TrimSuffix(valid, "}") + `,"pgid":4321}`),
-			"invalid utf8":       append([]byte(`{"version":1,"pane":"w1:p9","pgid":4321,"written_at":"`), 0xff, '"', '}'),
-			"unpaired surrogate": []byte(strings.Replace(valid, `"w1:p9"`, `"\uD800"`, 1)),
-			"trailing data":      []byte(valid + " 123"),
-			"unsupported ver":    []byte(strings.Replace(valid, `"version":1`, `"version":99`, 1)),
-			"bad pane":           []byte(strings.Replace(valid, `"w1:p9"`, `"not-a-pane"`, 1)),
-			"zero pgid":          []byte(strings.Replace(valid, `"pgid":4321`, `"pgid":0`, 1)),
-			"negative pgid":      []byte(strings.Replace(valid, `"pgid":4321`, `"pgid":-5`, 1)),
-			"float pgid":         []byte(strings.Replace(valid, `"pgid":4321`, `"pgid":1.5`, 1)),
-			"overflow pgid":      []byte(strings.Replace(valid, `"pgid":4321`, `"pgid":9223372036854775808`, 1)),
-			"bad timestamp":      []byte(strings.Replace(valid, "2026-12-04T10:00:00Z", "yesterday", 1)),
-			"zero timestamp":     []byte(strings.Replace(valid, "2026-12-04T10:00:00Z", "0001-01-01T00:00:00Z", 1)),
+			"unknown field":   []byte(strings.TrimSuffix(valid, "}") + `,"extra":true}`),
+			"duplicate field": []byte(strings.TrimSuffix(valid, "}") + `,"pgid":4321}`),
+			"trailing data":   []byte(valid + " 123"),
+			"unsupported ver": []byte(strings.Replace(valid, `"version":1`, `"version":99`, 1)),
+			"bad pane":        []byte(strings.Replace(valid, `"w1:p9"`, `"not-a-pane"`, 1)),
+			"zero pgid":       []byte(strings.Replace(valid, `"pgid":4321`, `"pgid":0`, 1)),
+			"negative pgid":   []byte(strings.Replace(valid, `"pgid":4321`, `"pgid":-5`, 1)),
+			"float pgid":      []byte(strings.Replace(valid, `"pgid":4321`, `"pgid":1.5`, 1)),
+			"overflow pgid":   []byte(strings.Replace(valid, `"pgid":4321`, `"pgid":9223372036854775808`, 1)),
+			"bad timestamp":   []byte(strings.Replace(valid, "2026-12-04T10:00:00Z", "yesterday", 1)),
+			"zero timestamp":  []byte(strings.Replace(valid, "2026-12-04T10:00:00Z", "0001-01-01T00:00:00Z", 1)),
 		}
 		for name, body := range cases {
 			t.Run(name, func(t *testing.T) {
@@ -222,6 +219,48 @@ func TestStaffRecordsStrictRead(t *testing.T) {
 			})
 		}
 	})
+}
+
+// TestReadStrictObjectStringValidation directly tests readStrictObject on a
+// minimal object so invalid UTF-8 and unpaired surrogates cannot be masked by
+// higher-level field schema checks.
+func TestReadStrictObjectStringValidation(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		data    []byte
+		want    string
+		wantErr bool
+	}{
+		{"valid utf8", []byte(`{"k":"hello"}`), "hello", false},
+		{"valid surrogate pair", []byte(`{"k":"\uD83D\uDE00"}`), "\U0001F600", false},
+		{"invalid utf8 byte", append([]byte(`{"k":"a`), 0xff, 'b', '"', '}'), "", true},
+		{"unpaired high surrogate", []byte(`{"k":"\uD800"}`), "", true},
+		{"unpaired low surrogate", []byte(`{"k":"\uDC00"}`), "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			recs := newTestWorkspaceRecords(t)
+			writeStaffFile(t, recs, staffPaneFile, tc.data)
+			obj, err := recs.readStrictObject(staffPaneFile)
+			if tc.wantErr {
+				if !errors.Is(err, errRecord) {
+					t.Fatalf("readStrictObject(%s) = %v, err=%v; want errRecord", tc.name, obj, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("readStrictObject(%s) err = %v; want nil", tc.name, err)
+			}
+			fields, err := obj.CollectOnly("k")
+			if err != nil {
+				t.Fatalf("CollectOnly err = %v", err)
+			}
+			got, err := strictjson.RequiredString(fields, "k")
+			if err != nil || got != tc.want {
+				t.Fatalf("RequiredString(k) = %q, %v; want %q", got, err, tc.want)
+			}
+		})
+	}
 }
 
 // TestCheckStaffPane verifies all outcomes of staff-pane.json verification

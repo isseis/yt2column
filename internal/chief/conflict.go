@@ -489,7 +489,7 @@ func (c *conflictSender) run(ctx context.Context) []ConflictSendResult {
 			continue
 		}
 		ws := c.a.view.workerWorkspace(i)
-		wsFacts := c.a.view.facts[i]
+		wsFacts := c.a.view.workerFacts(i)
 		res, attemptedInput := c.consider(ctx, i, ws, wsFacts, *row.PR, running, sentThisRound)
 		results = append(results, res)
 		if attemptedInput {

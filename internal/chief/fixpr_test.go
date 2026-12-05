@@ -959,20 +959,21 @@ func TestCollectFixprStaffState(t *testing.T) {
 	})
 
 	for _, tc := range []struct {
-		name  string
-		setup func(t *testing.T, sw *sendWorld, tree string, recs WorkspaceRecords)
+		name       string
+		wantReason string
+		setup      func(t *testing.T, sw *sendWorld, tree string, recs WorkspaceRecords)
 	}{
-		{"staff active", func(t *testing.T, _ *sendWorld, _ string, recs WorkspaceRecords) {
+		{"staff active", fixprReasonStaffActive, func(t *testing.T, _ *sendWorld, _ string, recs WorkspaceRecords) {
 			writeStaffFile(t, recs, staffActiveFile, validStaffActiveJSON("w1:p9", 4321))
 		}},
-		{"staff pane process changed", func(t *testing.T, sw *sendWorld, tree string, recs WorkspaceRecords) {
+		{"staff pane process changed", fixprReasonStaffUnreadable, func(t *testing.T, sw *sendWorld, tree string, recs WorkspaceRecords) {
 			writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p1", 4321))
 			sw.rec.reply("herdr pane list", paneListOutput([]fakePane{
 				{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: tree, Agent: "claude"},
 			}))
 			sw.rec.reply("herdr pane process-info --pane w1:p1", processInfoOutput("w1:p1", 1000, 9999, 9999))
 		}},
-		{"unreadable staff-pane", func(t *testing.T, _ *sendWorld, _ string, recs WorkspaceRecords) {
+		{"unreadable staff-pane", fixprReasonStaffUnreadable, func(t *testing.T, _ *sendWorld, _ string, recs WorkspaceRecords) {
 			writeStaffFile(t, recs, staffPaneFile, []byte("{bad"))
 		}},
 	} {
@@ -985,8 +986,8 @@ func TestCollectFixprStaffState(t *testing.T) {
 			}
 			tc.setup(t, sw, tree, recs)
 			d := detailOf(t, deps, tree)
-			if d.Fixpr == nil || d.Fixpr.Proposal.Command != nil || !slices.Equal(d.Fixpr.Proposal.Reasons, []string{fixprReasonStopped}) {
-				t.Fatalf("collectFixpr(%s) = %+v; want non-sendable proposal with reason [%s]", tc.name, d.Fixpr, fixprReasonStopped)
+			if d.Fixpr == nil || d.Fixpr.Proposal.Command != nil || !slices.Equal(d.Fixpr.Proposal.Reasons, []string{tc.wantReason}) {
+				t.Fatalf("collectFixpr(%s) = %+v; want non-sendable proposal with reason [%s]", tc.name, d.Fixpr, tc.wantReason)
 			}
 		})
 	}

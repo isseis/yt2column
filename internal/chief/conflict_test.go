@@ -1366,6 +1366,25 @@ func TestConflictAutoSendSkipsVerifiedStaffPaneWhenNoWorkerClaude(t *testing.T) 
 		}
 		assertConflictReason(t, out, conflictReasonNoSingleClaudePane)
 	})
+
+	t.Run("idle verified staff pane does not block worker mergemain", func(t *testing.T) {
+		cw := newConflictWorld(t, "claude", "claude")
+		recs, err := cw.store.Records(Worktree{path: cw.tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p2", 4321))
+		cw.rec.reply("herdr pane list", paneListOutput([]fakePane{
+			{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: cw.tree, Agent: "claude"},
+			{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: cw.tree, Agent: "claude"},
+		}))
+		cw.rec.reply("herdr pane process-info --pane w1:p2", processInfoOutput("w1:p2", 1000, 4321, 4321))
+
+		out := cw.tick()
+		if len(out.ConflictSends) != 1 || out.ConflictSends[0].Action == nil || out.ConflictSends[0].Action.Outcome != OutcomeSent || out.ConflictSends[0].Action.Pane != "w1:p1" {
+			t.Fatalf("ConflictSends = %+v; want /mergemain sent to worker w1:p1", out.ConflictSends)
+		}
+	})
 }
 
 // TestAnyMergemainRunningSkipsVerifiedStaffPane checks that a working verified

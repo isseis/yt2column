@@ -1418,6 +1418,7 @@ func TestSnapshotStaffRows(t *testing.T) {
 	t.Run("unreadable staff-active makes row needs_check", func(t *testing.T) {
 		w := newWorld(t)
 		tree := w.add(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch, PRs: openPRJSON})
+		w.git(tree, "rev-parse HEAD", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n")
 		recs, err := w.store.Records(Worktree{path: tree})
 		if err != nil {
 			t.Fatal(err)
@@ -1434,6 +1435,7 @@ func TestSnapshotStaffRows(t *testing.T) {
 	t.Run("staff pane process changed makes row needs_check", func(t *testing.T) {
 		w := newWorld(t)
 		tree := w.add(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch, PRs: openPRJSON})
+		w.git(tree, "rev-parse HEAD", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n")
 		recs, err := w.store.Records(Worktree{path: tree})
 		if err != nil {
 			t.Fatal(err)
@@ -1456,6 +1458,85 @@ func TestSnapshotStaffRows(t *testing.T) {
 		}
 		if !slices.ContainsFunc(snap.Table, func(line string) bool { return strings.Contains(line, wordStaffPaneChanged) }) {
 			t.Errorf("table missing %q:\n%s", wordStaffPaneChanged, strings.Join(snap.Table, "\n"))
+		}
+	})
+
+	t.Run("verified staff pane question is not relayable while worker question stays relayable", func(t *testing.T) {
+		w := newWorld(t)
+		tree := w.add(fakeWorkspace{
+			ID: "w1", Label: "ws", Branch: taskBranch, Status: "blocked",
+			Screen: "claude-question-single.ansi", PRs: "[]",
+		})
+		w.agents = append(w.agents, fakeAgent{
+			Pane: "w1:p2", Workspace: "w1", Kind: "claude", Status: "blocked",
+			Dir: tree, Seq: 10, Session: "00000000-0000-4000-8000-000000000002",
+		})
+		w.rec.reply("herdr agent read w1:p2 --source visible --lines 200 --format ansi", []byte(readScreenSample(t, "claude-question-single.ansi")))
+		recs, err := w.store.Records(Worktree{path: tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p2", 4321))
+		w.rec.reply("herdr pane list", paneListOutput([]fakePane{
+			{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: tree, Agent: "claude"},
+			{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: tree, Agent: "claude"},
+		}))
+		w.rec.reply("herdr pane process-info --pane w1:p2", processInfoOutput("w1:p2", 1000, 4321, 4321))
+
+		snap := take(t, w)
+		row := rowOf(t, snap, "ws")
+		if row.State != StateQuestion || len(row.Questions) != 2 {
+			t.Fatalf("row = %+v; want StateQuestion with 2 questions", row)
+		}
+		for _, q := range row.Questions {
+			if q.Pane == "w1:p2" && q.Check != "" {
+				t.Errorf("verified staff pane question has non-empty Check %q; want non-relayable", q.Check)
+			}
+			if q.Pane == "w1:p1" && q.Check == "" {
+				t.Errorf("worker pane question lost Check; want relayable")
+			}
+		}
+	})
+
+	t.Run("traversable non-listable records dir still reads staff-active", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root lists mode 0300 directories")
+		}
+		w := newWorld(t)
+		tree := w.add(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch, PRs: openPRJSON})
+		w.git(tree, "rev-parse HEAD", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n")
+		recs, err := w.store.Records(Worktree{path: tree})
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeStaffFile(t, recs, staffActiveFile, validStaffActiveJSON("w1:p9", 4321))
+		if err := os.Chmod(recs.dir, 0o300); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(recs.dir, 0o700) })
+
+		snap := take(t, w)
+		row := rowOf(t, snap, "ws")
+		if !row.StaffActive || len(snap.Pending) != 0 {
+			t.Fatalf("row = %+v, pending = %+v; want StaffActive=true and no pending", row, snap.Pending)
+		}
+	})
+
+	t.Run("unreadable records dir suppresses sendable pending items", func(t *testing.T) {
+		w := newWorld(t)
+		tree := w.add(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch, PRs: openPRJSON})
+		w.git(tree, "rev-parse HEAD", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n")
+		// Replace the workspace records directory path with a regular file so
+		// existingRecords returns dirErr.
+		badPath := filepath.Join(w.store.Dir(), workspaceDirOf(Worktree{path: tree}))
+		if err := os.WriteFile(badPath, []byte("not-a-dir"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		snap := take(t, w)
+		row := rowOf(t, snap, "ws")
+		if row.StaffPaneProcess != StaffPaneStatusUnreadable || len(snap.Pending) != 0 {
+			t.Fatalf("row = %+v, pending = %+v; want StaffPaneStatusUnreadable and no pending", row, snap.Pending)
 		}
 	})
 }

@@ -542,7 +542,7 @@ Show, in Japanese (requirements AC-17 to AC-21, AC-23):
   after reading that diff; if the PR deletes either file, neither `/runpr` nor
   `/fixpr` runs, and the human handles the findings. Give `work_tree_dirty`,
   `threads_unreadable`, `no_unresolved_threads`, `not_awaiting_review`,
-  `no_single_pane`, `stopped`, `route_unreadable`, `pr_not_open`, and `pr_changed` as the
+  `no_single_pane`, `stopped`, `staff_active`, `staff_unreadable`, `route_unreadable`, `pr_not_open`, and `pr_changed` as the
   condition they name. When `problem` includes `work_tree_dirty`, whatever
   `undecided_reason` says, do not suggest typing `/fixpr` in the pane either,
   until the human has checked the worktree: the pane reads the worktree's

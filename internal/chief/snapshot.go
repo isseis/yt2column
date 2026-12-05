@@ -112,6 +112,31 @@ func (v *roundView) workerWorkspace(i int) TaskWorkspace {
 	return w
 }
 
+// workerFacts returns view.facts[i] with any verified staff pane excluded from
+// its Agents slice, matching workerWorkspace(i).
+func (v *roundView) workerFacts(i int) workspaceFacts {
+	f := v.facts[i]
+	if i >= 0 && i < len(v.staffPanes) {
+		f = filterFactsAgents(f, v.staffPanes[i])
+	}
+	return f
+}
+
+func filterFactsAgents(f workspaceFacts, check StaffPaneCheck) workspaceFacts {
+	if check.Kind() != StaffPaneExclude {
+		return f
+	}
+	filtered := make([]agentFacts, 0, len(f.Agents))
+	for _, af := range f.Agents {
+		if check.Excludes(af.Agent.Pane) {
+			continue
+		}
+		filtered = append(filtered, af)
+	}
+	f.Agents = filtered
+	return f
+}
+
 // prState returns PR number's state as this round read it, reading it in
 // dir and keeping it when the round has not. Contract: outside an
 // exclusion a round reads a PR's state at most once, a failed read
@@ -281,7 +306,7 @@ func buildRows(ctx context.Context, deps Deps, view *roundView, history traceHis
 		} else {
 			view.problems = append(view.problems, addResets(deps.Store, workerWS, &row, view.routing)...)
 		}
-		addConflictOffer(ctx, offers, workerWS, f, &row)
+		addConflictOffer(ctx, offers, workerWS, filterFactsAgents(f, paneCheck), &row)
 		view.facts[i] = f
 		view.rows = append(view.rows, row)
 	}
@@ -352,10 +377,14 @@ func addRecords(ctx context.Context, deps Deps, git GitReader, herdr Herdr, w Ta
 			// A stopped workspace waits on the human's release.
 			row.Stopped, row.Idle = stop, false
 		}
-		if _, listErr := os.ReadDir(records.dir); listErr != nil {
-			// An unlistable records directory already marks StopUnreadable
-			// and reports stopErr; keep the row's state as addRecords always
-			// has for unreadable directories.
+		var listErr error
+		if stopErr != nil {
+			_, listErr = os.ReadDir(records.dir)
+		}
+		if listErr != nil {
+			// An unreadable and unlistable records directory already marks
+			// StopUnreadable and reports stopErr; keep the row's state as
+			// addRecords always has for unreadable directories.
 			row.StaffPaneProcess = StaffPaneStatusUnreadable
 			paneCheck = checkStaffPane(ctx, herdr, nil, listErr, w.ID, w.Agents, nil)
 		} else {
@@ -402,6 +431,14 @@ func applyStaffRecords(ctx context.Context, herdr Herdr, records WorkspaceRecord
 	}
 	paneCheck := checkStaffPane(ctx, herdr, &records, nil, w.ID, w.Agents, readPanes)
 	row.StaffPaneProcess = staffPaneStatusOf(paneCheck.Kind())
+	if paneCheck.Kind() == StaffPaneExclude {
+		staffPane := paneCheck.Pane().String()
+		for i := range row.Questions {
+			if row.Questions[i].Pane == staffPane {
+				row.Questions[i].Check = ""
+			}
+		}
+	}
 	if paneCheck.BlocksSend() {
 		markRowNeedsCheck(row, paneCheck.Detail())
 	}

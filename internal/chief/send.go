@@ -181,8 +181,8 @@ func (r NotSentReason) String() string {
 		NotSentBadOption:       "bad_option",
 		NotSentAutoSendRecord:  "auto_send_record",
 		NotSentConditions:      "conditions",
-		NotSentStaffActive:     "staff_active",
-		NotSentStaffUnreadable: "staff_unreadable",
+		NotSentStaffActive:     nameStaffActive,
+		NotSentStaffUnreadable: nameStaffUnreadable,
 	}
 	if name, ok := names[r]; ok {
 		return name

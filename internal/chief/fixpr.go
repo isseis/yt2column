@@ -29,6 +29,8 @@ const (
 	fixprReasonNotAwaitingReview   = "not_awaiting_review"
 	fixprReasonNoSinglePane        = "no_single_pane"
 	fixprReasonStopped             = nameStopped
+	fixprReasonStaffActive         = nameStaffActive
+	fixprReasonStaffUnreadable     = nameStaffUnreadable
 	fixprReasonRouteUnreadable     = conflictReasonRouteUnreadable
 	fixprReasonPRNotOpen           = "pr_not_open"
 	fixprReasonPRChanged           = conflictReasonPRChanged
@@ -275,6 +277,9 @@ type fixprPaneFacts struct {
 	// stopped is true when the workspace is stopped, or its stop record
 	// cannot be read.
 	stopped bool
+	// staffReason is fixprReasonStaffActive or fixprReasonStaffUnreadable when
+	// staff records block sending on the workspace.
+	staffReason string
 	// laterInput is the human's input after the last condition task command
 	// in the target Claude Code pane, read when the route is Claude Code.
 	laterInput LaterInput
@@ -316,6 +321,9 @@ func (r FixprReading) propose(p fixprPaneFacts) FixprProposal {
 	}
 	if p.stopped {
 		reasons = append(reasons, fixprReasonStopped)
+	}
+	if p.staffReason != "" {
+		reasons = append(reasons, p.staffReason)
 	}
 	if r.routeOK {
 		out.Agent = r.route.Agent()
@@ -460,18 +468,23 @@ func workspaceStopped(deps Deps, tree Worktree) bool {
 func collectFixpr(ctx context.Context, deps Deps, loc located, pr OpenPR, view *prView, routing Routing) *FixprDetail {
 	git, tasks, herdr := NewGitReader(deps.Cmds), NewTasks(deps.Cmds), NewHerdr(deps.Cmds)
 	ws := loc.ws
-	staffBlocks := false
+	staffReason := ""
 	if records, ok, err := deps.Store.existingRecords(ws.Tree); err != nil {
-		staffBlocks = true
+		staffReason = fixprReasonStaffUnreadable
 	} else if ok {
-		if activeState, _, _ := records.StaffActive(); activeState != StaffActiveNone {
-			staffBlocks = true
+		activeState, _, _ := records.StaffActive()
+		switch activeState {
+		case StaffActivePresent:
+			staffReason = fixprReasonStaffActive
+		case StaffActiveNone:
+		default:
+			staffReason = fixprReasonStaffUnreadable
 		}
 		paneCheck := checkStaffPane(ctx, herdr, &records, nil, ws.ID, ws.Agents, func() ([]listedPane, error) {
 			return herdr.panes(ctx)
 		})
-		if paneCheck.BlocksSend() {
-			staffBlocks = true
+		if paneCheck.BlocksSend() && staffReason == "" {
+			staffReason = fixprReasonStaffUnreadable
 		}
 		ws.Agents = paneCheck.FilterAgents(ws.Agents)
 	}
@@ -480,6 +493,7 @@ func collectFixpr(ctx context.Context, deps Deps, loc located, pr OpenPR, view *
 	f := readWorkspace(ctx, herdr, git, tasks, ws)
 	f.Routing = routing
 	row := classifyWorkspace(ctx, git, tasks, f, old, oldErr)
-	panes := readFixprPanes(ctx, deps, ws, reading, row, staffBlocks || workspaceStopped(deps, loc.ws.Tree))
+	panes := readFixprPanes(ctx, deps, ws, reading, row, workspaceStopped(deps, loc.ws.Tree))
+	panes.staffReason = staffReason
 	return &FixprDetail{Reading: reading, Proposal: reading.propose(panes)}
 }

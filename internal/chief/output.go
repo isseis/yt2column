@@ -422,6 +422,8 @@ const (
 	nameBusy            = "busy"
 	nameStopped         = "stopped"
 	nameChanged         = "changed"
+	nameStaffActive     = "staff_active"
+	nameStaffUnreadable = "staff_unreadable"
 )
 
 // runningOutput converts a running command for the output. The command line
