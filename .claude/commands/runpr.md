@@ -128,10 +128,38 @@ declaration"), so it skips its Phase 0 and its routing guidance: step 1 and
 step 3 of this command have already checked the interaction limits and the
 mentions. The declaration holds for that one run only.
 
+**Staff mode.** When invoked with `<number> --staff` (step 1), this command runs
+in **staff mode** (separate from the `/runpr` declaration above). In staff mode,
+never run `fixpr.md`, and never enter any place below that fixes unresolved
+threads or asks the user about or acts on `fixpr`-reported or untrusted threads
+(fixing unresolved threads, `deferred` / excluded / changed threads, naming
+untrusted threads, moving deferred threads to a tracking issue, or overriding
+excluded threads). Whenever `fixprguard list` reports one or more unresolved
+threads (`trusted` true or false) — or execution would enter any of those places
+— stop immediately before entering it, report in Japanese that `/runpr` stopped
+because unresolved review threads exist, and write nothing to the PR or to any
+review thread. When a step in step 4 discards a `mergepr` preparation and
+returns to step 3 (after a manual PR review completes, `review-state` changes, a
+return to the full process finishes, or a new thread appears after PRE_MERGE),
+discard the preparation and return to step 3 first, and stop in step 3 under this
+rule if `fixprguard list` finds any unresolved thread. When no unresolved thread
+exists, staff mode still checks CI and asks the merge question in step 4 as
+usual; if the user requests a manual PR review and threads open afterward,
+returning to step 3 stops under this rule once `fixprguard list` finds them. When
+`--staff` is not passed, this paragraph does not apply and every step runs
+unchanged.
+
 ## 1. Resolve the PR, and create it for a standalone change
 
 - `git fetch origin main`.
 - Resolve the PR:
+  - a PR number with `--staff` (staff mode: `/runpr <number> --staff`, where
+    `<number>` is a positive ASCII decimal PR number with no leading `0` and no
+    `#`): resolve with `gh pr view <number> --json number,url,state,headRefName`
+    and run in staff mode (see "Staff mode" above); if no such PR exists, stop
+    and report rather than treating it as a standalone change. `--staff` pairs
+    only with a PR number, never with a task ID, a branch, `#<number>`, or no
+    PR number; stop and report on any other use of `--staff`;
   - a task ID: the current branch's PR when its head branch is named for that
     task, otherwise the open PR whose head branch is
     (`gh pr list --state open --json number,headRefName,url`, then match the
@@ -574,6 +602,9 @@ posts a PR review request on its own.
   `list`, Escalation, and CI are checked again on the new head.
   The set includes the untrusted threads (`trusted` false in `list`): `fixpr`
   reports them without processing them.
+  In staff mode, do not run `fixpr.md`: stop before entering this item whenever
+  `fixprguard list` reports any unresolved thread (`trusted` true or false; see
+  "Staff mode" above).
 - **When `fixpr` stops.** When `fixpr` stops without finishing its round —
   out-of-scope changes the user chose not to continue with, `judged-set-changed`
   (changes appeared after the judgment), `git-state-changed`, a work tree with
@@ -701,6 +732,8 @@ posts a PR review request on its own.
     command proceed to the merge.
   - When another reason to stop also holds, do not ask: stop and report every
     reason, the untrusted threads with their URLs and reasons included.
+  In staff mode, do not enter this item; stop before it as "Staff mode" above
+  says.
 - Wait for the repository's GitHub Actions CI checks on `<head>` (the agreed
   `head` from `review-state`) to finish, ignoring external reviewer CheckRuns:
 
