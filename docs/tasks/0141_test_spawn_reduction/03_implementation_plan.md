@@ -195,7 +195,7 @@ PR のレビュー（Gemini）の後に人と決めたもの（2026-12-05）:
   - ロードアベレージの確かめ（1.3 の決定 4）を、すべてのサブコマンドの各回の前に入れる。
   - `spawns` を、同じ関数の一覧で BASE と AFTER について走らせられるようにする（AC-08）。バイナリと関数の一覧は、F-002 の計測と同じく、コミットの ID ごとに置く。
   - 各判定が少なくとも 1 つの壊し方で失敗することを確かめ、7.5 の壊し確認の記録に書く。
-- [ ] **ステップ 1-2: 名前の集まりの比べと、差分の確かめを足す（AC-10・AC-16・AC-18・AC-19）**
+- [x] **ステップ 1-2: 名前の集まりの比べと、差分の確かめを足す（AC-10・AC-16・AC-18・AC-19）**
   - 対象: `_checks/names.sh`（新規）と `_checks/unchanged.sh`（新規）
   - `names.sh` は、設計書 3.4.2 のとおりに作る。
     -   BASE と AFTER で `go test -tags test -race -count=1 -json` を走らせる。`pass` と `skip` の名前の集まりを、最上位のテスト関数ごとに比べる。
@@ -634,7 +634,14 @@ PR ごとに見込みを直し、設計書 2.3 の「諮る条件」に当たれ
 -   **壊し確認:** 各判定が少なくとも 1 つの壊し方で失敗することを確かめる（ステップ 1-2）。
 -   **予定の実行:** PR ごとに、PR を作る前（ステップ 2-9・3-8・4-5）に、`/runplan` が実行する。走らせ直しは 7.5 と同じである。
 -   **テスト:** コミットしない。
--   **壊し確認の記録:** （`/runplan` が書く）
+-   **壊し確認の記録:** コミット `f5e42c46780501ef5c5860f9b3e4edc337edc8d7` の内容で、7 つの判定すべてが壊しで失敗すること（終了コード 1）を確かめた。
+    -   **作業ツリーが前と後で同じであること:** テスト実行中に作業ツリーへ未追跡ファイルを作る偽の `go` で実行し、`work tree state changed during names.sh run` で失敗（exit 1）。
+    -   **`go test` の終了コードが 0 で、`fail` の事象がないこと:** 終了コード 1 を返す偽の `go` で `go test failed`（exit 1）、終了コード 0 のまま `Action: "fail"` を出力する偽の `go` で `fail event found in go test -json output`（exit 1）。
+    -   **`go test -json` の行を読めること:** JSON でない文字列を出力する偽の `go` で `unreadable go test -json output` で失敗（exit 1）。
+    -   **`pass` の名前の集まりが、最上位のテスト関数ごとに同じであること（対応と削ったケースを当てた後）:** AFTER で `TestA/sub2` を欠落させた偽の `go` で `missing pass in AFTER` で失敗（exit 1）。
+    -   **`skip` の名前の集まりが同じであること:** BASE にあった `TestA/sk` の skip を AFTER で欠落させた偽の `go` で `missing skip in AFTER` で失敗（exit 1）。
+    -   **増えた名前が、足した名前の一覧に入っていること:** AFTER に `TestA/extra` を増やし `--added` なしで実行して `unlisted extra pass in AFTER` で失敗（exit 1）。同じ入力を `--added` に載せると通過（exit 0）。
+    -   **入力のファイル（名前の対応、削ったケース、足した名前）を読めること:** 2 列の不正な `--map`、存在しない `--deleted`、1 列の不正な `--added` のいずれも終了コード 1 で失敗。
 -   **実行の記録:** （7.2 に置く）
 
 ### 7.7. `decide` のツールのコミットの記録（PR-3、AC-17・AC-20）
@@ -690,7 +697,11 @@ PR ごとに見込みを直し、設計書 2.3 の「諮る条件」に当たれ
 -   **壊し確認:** 各判定が少なくとも 1 つの壊し方で失敗することを確かめる（ステップ 1-2）。
 -   **予定の実行:** PR ごとに、PR を作る前（ステップ 2-9・3-8・4-5）に、`/runplan` が実行する。記録の後に、比べたパスの内容が変わったときは、変えた人が実行し直す。記録だけを足すコミットでは、実行し直す必要はない（`requirements_process.md` の「`diff` verification」）。スクリプトが変わったときは、壊し確認もやり直す。
 -   **テスト:** コミットしない。
--   **壊し確認の記録:** （`/runplan` が書く）
+-   **壊し確認の記録:** コミット `f5e42c46780501ef5c5860f9b3e4edc337edc8d7` の内容で、4 つの判定すべてが壊しで失敗すること（終了コード 1）を確かめた。
+    -   **2 つのコミットを読めること:** 存在しないコミット ID `0000000000000000000000000000000000000000` を BASE に渡し、`cannot resolve BASE commit` で失敗（exit 1）。
+    -   **Makefile と `.github/workflows/` に差分がないこと:** 一時リポジトリで `Makefile` を変更した 2 コミットを比べ、`Makefile or .github/workflows/ changed` で失敗（exit 1）。
+    -   **どのツールの `const Protocol` の行も変わっていないこと:** 一時リポジトリで `internal/foo/proto.go` の `const Protocol` を `1` から `2` に変更した 2 コミットを比べ、`const Protocol declarations changed` で失敗（exit 1）。
+    -   **`decide` の契約を確かめるテストのファイルの集まりを求められ、空でないこと（差分の塊は出力として出す）:** 一時リポジトリで `internal/decide/*_test.go` と `internal/devscripts/*_test.go` が存在しないコミットを比べ、`no decide contract test files found` で失敗（exit 1）。
 -   **実行の記録:** （7.4 に置く）
 
 ## 8. 成功基準 (Success Criteria)
