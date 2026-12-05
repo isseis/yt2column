@@ -207,7 +207,7 @@ PR のレビュー（Gemini）の後に人と決めたもの（2026-12-05）:
     -   `decide` の契約を確かめるテストのファイルの差分の塊を出すこと（AC-19）。対象は、`decide` を走らせる `internal/devscripts` のテストのファイルと `internal/decide` のテストのファイルである。集まりは、BASE と AFTER のそれぞれで求めた和にする（AFTER で `decide` の呼び出しを削ったファイルも含めるため）。対象のファイルの集まりを求められないときと、空のときは止まる。
   - `names.sh` と、ステップ 1-3 の `toolcover.go`・`cmdtrace.sh` は、2 つのコミットを、作業ツリーの外の一時的な `--shared` のクローンで取り出す（`internal/coveragecompare/checkout.go` と同じ）。作業ツリーは取り出さない。
   - 各判定が少なくとも 1 つの壊し方で失敗することを確かめ、7.6 と 7.11 に書く。
-- [ ] **ステップ 1-3: ツールのコミットを確かめる一時スクリプトを足す（設計書 3.4.3・3.4.4）**
+- [x] **ステップ 1-3: ツールのコミットを確かめる一時スクリプトを足す（設計書 3.4.3・3.4.4）**
   - 対象: `_checks/toolcover.go`（新規。関数ごとのカバレッジの比べ）、`_checks/cmdtrace.sh`（新規。コマンドを記録するラッパーと、親とそのコミットでテストを走らせる手順）、`_checks/cmdtrace.go`（新規。記録の比べ）
   - 設計書 3.4.3 と 3.4.4 のとおり。実行のタイミングによってカバレッジの判定が落ちたときは、走らせ直さずに止まって人に尋ねる。
   - 各判定が少なくとも 1 つの壊し方で失敗することを確かめ、7.9 と 7.10 に書く。
@@ -666,7 +666,14 @@ PR ごとに見込みを直し、設計書 2.3 の「諮る条件」に当たれ
 -   **壊し確認:** 各判定が少なくとも 1 つの壊し方で失敗することを確かめる（ステップ 1-3）。
 -   **予定の実行:** ツールのコミットごとに、PR を作る前（ステップ 3-8・4-5）に `/runplan` が実行する。走らせ直しは 7.5 と同じである。
 -   **テスト:** コミットしない。
--   **壊し確認の記録:** （`/runplan` が書く）
+-   **壊し確認の記録:** コミット `07c2ad2656999cecb299f4c18073ab3ec7804b7e` の内容で、7 つの判定すべてが壊しで失敗すること（終了コード 1）を確かめた。
+    -   **作業ツリーが前と後で同じであること:** 実行中に作業ツリーへ未追跡ファイルを作る偽の `go` で実行し、`work tree state changed during toolcover run` で失敗（exit 1）。
+    -   **どちらの `go test` も終了コードが 0 であること:** 一時リポジトリで AFTER に失敗するテストを入れて実行し、`AFTER (...) go test failed` で失敗（exit 1）。
+    -   **プロファイルと関数の範囲を読めること:** `mode:` 行でないテキストを出力する偽の `go` で実行し、`unexpected coverage mode line` で失敗（exit 1）。
+    -   **変えた関数の実行されない文の数が増えないこと:** 一時リポジトリで `Foo` に未実行分岐を足したコミットと比べ、`changed function uncovered statements increased: foo.go::Foo (base=0 -> after=1)` で失敗（exit 1）。
+    -   **新しい関数の文が 1 つ以上実行されること:** 一時リポジトリで未呼び出しの新規関数 `Unused` を足したコミットと比べ、`new function has 0 executed statements: foo.go::Unused` で失敗（exit 1）。
+    -   **変えていない製品の関数の文のカバレッジが下がらないこと:** 一時リポジトリでテストだけを変えて未変更関数 `Bar` の分岐呼び出しを削り、`unchanged function coverage dropped: foo.go::Bar (base=3/3 -> after=2/3)` で失敗（exit 1）。
+    -   **変えていないのに AFTER で見つからない関数がないこと:** AFTER のプロファイルから未変更関数 `Bar` のブロックを削る偽の `go` で実行し、`unchanged function missing in AFTER: foo.go::Bar` で失敗（exit 1）。
 -   **実行の記録:** （7.7・7.8 に置く）
 
 ### 7.10. 一時スクリプトの記録（`_checks/cmdtrace.sh`・`cmdtrace.go`）
@@ -683,7 +690,14 @@ PR ごとに見込みを直し、設計書 2.3 の「諮る条件」に当たれ
 -   **壊し確認:** 各判定が少なくとも 1 つの壊し方で失敗することを確かめる（ステップ 1-3）。
 -   **予定の実行:** ツールのコミットごとに、PR を作る前（ステップ 3-8・4-5）に `/runplan` が実行する。走らせ直しは 7.5 と同じである。
 -   **テスト:** コミットしない。
--   **壊し確認の記録:** （`/runplan` が書く）
+-   **壊し確認の記録:** コミット `07c2ad2656999cecb299f4c18073ab3ec7804b7e` の内容で、7 つの判定すべてが壊しで失敗すること（終了コード 1）を確かめた。
+    -   **作業ツリーが前と後で同じであること:** 実行中に呼び出し元の作業ツリーへ未追跡ファイルを作るテストで実行し、`work tree state changed during cmdtrace.sh run` で失敗（exit 1）。
+    -   **どちらのテストの実行も通ること:** 一時リポジトリで AFTER に失敗するテストを入れて実行し、`go test failed for after` で失敗（exit 1）。
+    -   **記録を読めること:** JSON でない行を含む記録ファイルを `cmdtrace compare` に渡し、`unreadable trace record` で失敗（exit 1）。
+    -   **どちらの実行にも、比べるコマンドが 1 つ以上あること:** git の書き込みを一切行わないテストだけで実行し、`base1 recorded 0 compared commands` で失敗（exit 1）。
+    -   **まとまりごとの、比べるコマンドの並びが同じであること:** 一時リポジトリで AFTER に余分な `git branch extra` を足し、`deterministic group <TMP>/TestWrite<N>/001 differs between BASE (5 cmds) and AFTER (6 cmds)` で失敗（exit 1）。
+    -   **残した ref・木・インデックスが同じであること:** 一時リポジトリでコマンド引数は変えずコミットするファイル内容だけを変え、`deterministic group <TMP>/TestWrite<N>/001 differs between BASE (5 cmds) and AFTER (5 cmds)` で失敗（exit 1）。
+    -   **親の 2 回の実行で順序が決まらないまとまりが、重複を数えた集まりとして同じであること:** `base1` と `base2` で順序が逆の非決定グループを作り、重複集合が一致する AFTER では通過（exit 0）、要素がずれた AFTER では `non-deterministic group <TMP>/shared multiset differs between BASE and AFTER` で失敗（exit 1）。
 -   **実行の記録:** （7.7・7.8 に置く）
 
 ### 7.11. 一時スクリプトの記録（`_checks/unchanged.sh`）
