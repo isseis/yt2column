@@ -186,7 +186,7 @@ describe("ci runs every extension step", () => {
   });
 
   // A step that cannot fail the job does not count as running the check.
-  for (const name of ["extension", "secret-scan"]) {
+  for (const name of ["extension", "doc-guard"]) {
     it(`no step of ${name} is conditional or allowed to fail`, () => {
       for (const step of jobSteps(jobLines(name))) {
         assert.doesNotMatch(step, /^ {6}[- ] (if|continue-on-error):/m);
@@ -251,12 +251,12 @@ describe("ci runs every extension step", () => {
 });
 
 describe("secret scan always runs", () => {
-  it("secret-scan has no condition and greps tracked files for PEM private keys", () => {
-    const job = jobLines("secret-scan");
+  it("doc-guard has no condition and greps tracked files for PEM private keys", () => {
+    const job = jobLines("doc-guard");
     assert.equal(
       job.some((line) => /^ {4}(if|needs):/.test(line)),
       false,
-      "secret-scan must not depend on another job",
+      "doc-guard must not depend on another job",
     );
     assert.ok(
       job.some((line) =>
@@ -266,6 +266,22 @@ describe("secret scan always runs", () => {
     // A match (git grep status 0) and an error (above 1) both fail the job.
     assert.ok(job.some((line) => /^ +0\) .*; exit 1 ;;$/.test(line)));
     assert.ok(job.some((line) => /^ +\*\) .*; exit 1 ;;$/.test(line)));
+  });
+
+  // A failing step skips the steps after it, so only the checkout may come
+  // before the scan.
+  it("runs the scan right after the checkout", () => {
+    const steps = jobSteps(jobLines("doc-guard"));
+    const scan = steps.findIndex((step) =>
+      step.includes("git grep -n -E -e '-----BEGIN [A-Z0-9 ]*PRIVATE KEY'"),
+    );
+    assert.notEqual(scan, -1);
+    for (const step of steps.slice(0, scan)) {
+      assert.match(
+        step,
+        /^ {6}- name: Checkout code\n {8}uses: actions\/checkout@/,
+      );
+    }
   });
 });
 
