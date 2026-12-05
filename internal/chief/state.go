@@ -514,16 +514,16 @@ func needsTakeoverCheck(f workspaceFacts, next *Next) bool {
 	return takeoverTargetReady(f.Agents, f.takeoverExclude)
 }
 
-// takeoverTargetReady reports whether every agent (other than exclude when
-// non-zero) accepts input and one is a Claude Code agent.
+// takeoverTargetReady reports whether every agent accepts input and at least
+// one non-excluded agent is a Claude Code agent.
 func takeoverTargetReady(agents []agentFacts, exclude PaneID) bool {
 	claude := false
 	for _, a := range agents {
-		if exclude != (PaneID{}) && a.Agent.Pane == exclude {
-			continue
-		}
 		if a.Agent.Status != AgentIdle && a.Agent.Status != AgentDone {
 			return false
+		}
+		if exclude != (PaneID{}) && a.Agent.Pane == exclude {
+			continue
 		}
 		if a.Agent.Kind == paneinput.AgentClaudeCode {
 			claude = true

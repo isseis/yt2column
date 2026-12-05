@@ -1562,4 +1562,50 @@ func TestSnapshotStaffRows(t *testing.T) {
 			t.Fatalf("row = %+v; want StateNeedsCheck, StaffUnreadable=true, Next=nil", row)
 		}
 	})
+
+	t.Run("working or blocked verified staff pane does not trigger takeover read", func(t *testing.T) {
+		for _, tc := range []struct {
+			name      string
+			status    string
+			screen    string
+			wantState WorkspaceState
+		}{
+			{"working staff pane keeps StateRunning", "working", "claude-working.ansi", StateRunning},
+			{"blocked staff pane keeps StateQuestion", "blocked", "claude-question-single.ansi", StateQuestion},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				w, tree := takeoverSetup(t)
+				// Add a verified staff pane w1:p3 in working/blocked state while
+				// worker panes w1:p1 (claude) and w1:p2 (opencode) remain idle.
+				w.agents = append(w.agents, fakeAgent{
+					Pane: "w1:p3", Workspace: "w1", Kind: "claude", Status: tc.status,
+					Dir: tree, Seq: 10, Session: "00000000-0000-4000-8000-000000000003",
+				})
+				w.rec.reply("herdr agent read w1:p3 --source visible --lines 200 --format ansi", []byte(readScreenSample(t, tc.screen)))
+				recs, err := w.store.Records(Worktree{path: tree})
+				if err != nil {
+					t.Fatal(err)
+				}
+				writeStaffFile(t, recs, staffPaneFile, validStaffPaneJSON("w1:p3", 4321))
+				w.rec.reply("herdr pane list", paneListOutput([]fakePane{
+					{Pane: "w1:p1", Tab: "w1:t1", Workspace: "w1", Dir: tree, Agent: "claude"},
+					{Pane: "w1:p2", Tab: "w1:t2", Workspace: "w1", Dir: tree, Agent: "opencode"},
+					{Pane: "w1:p3", Tab: "w1:t3", Workspace: "w1", Dir: tree, Agent: "claude"},
+				}))
+				w.rec.reply("herdr pane process-info --pane w1:p3", processInfoOutput("w1:p3", 1000, 4321, 4321))
+				// Fail git rev-list --count so a spurious takeover read would
+				// append to Unreadable and overwrite StateRunning/StateQuestion.
+				w.rec.failIn(tree, "git rev-list --count refs/remotes/origin/main..HEAD", errors.New("boom"))
+
+				snap := take(t, w)
+				row := rowOf(t, snap, "ws")
+				if row.State != tc.wantState || row.Takeover != nil {
+					t.Fatalf("row = %+v; want %v and Takeover=nil", row, tc.wantState)
+				}
+				if tc.wantState == StateQuestion && len(snap.Pending) != 1 {
+					t.Fatalf("pending = %+v; want 1 non-relayable question item", snap.Pending)
+				}
+			})
+		}
+	})
 }
