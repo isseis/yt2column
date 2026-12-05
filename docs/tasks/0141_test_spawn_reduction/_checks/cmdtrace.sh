@@ -46,35 +46,6 @@ trap cleanup EXIT
 # Build cmdtrace.go once so the wrapper runs without per-call go run overhead.
 go build -o "$tmp/cmdtrace" "$here/cmdtrace.go" || fail "building cmdtrace.go failed"
 
-mkdir -p "$tmp/wrap"
-cat >"$tmp/wrap/git" <<EOF
-#!/bin/sh
-exec "$tmp/cmdtrace" wrap \
-	-log "\$CMDTRACE_LOG" \
-	-real-git "\$CMDTRACE_REAL_GIT" \
-	-real-gh "\$CMDTRACE_REAL_GH" \
-	-root "\$CMDTRACE_ROOT" \
-	-tmpdir "\$CMDTRACE_TMPDIR" \
-	-path "\$CMDTRACE_REAL_PATH" \
-	-tool git -- "\$@"
-EOF
-chmod +x "$tmp/wrap/git"
-
-if [ -n "$real_gh" ]; then
-	cat >"$tmp/wrap/gh" <<EOF
-#!/bin/sh
-exec "$tmp/cmdtrace" wrap \
-	-log "\$CMDTRACE_LOG" \
-	-real-git "\$CMDTRACE_REAL_GIT" \
-	-real-gh "\$CMDTRACE_REAL_GH" \
-	-root "\$CMDTRACE_ROOT" \
-	-tmpdir "\$CMDTRACE_TMPDIR" \
-	-path "\$CMDTRACE_REAL_PATH" \
-	-tool gh -- "\$@"
-EOF
-	chmod +x "$tmp/wrap/gh"
-fi
-
 make_checkout() {
 	local oid=$1 dir=$2
 	git -c core.logAllRefUpdates=false clone -q --shared --no-checkout -- "$root" "$dir" ||
@@ -95,8 +66,37 @@ mapfile -t resolved_pkgs < <(cd "$tmp/base" && go list -tags test "${pkgs[@]}") 
 
 run_traced() {
 	local label=$1 dir=$2 log_file=$3 run_tmp=$4
-	mkdir -p "$run_tmp"
+	local run_wrap="$tmp/wrap-$label"
+	mkdir -p "$run_tmp" "$run_wrap"
 	: >"$log_file"
+	# Bake all paths into the wrapper script so tests that scrub their child
+	# environment (e.g. env -i PATH=...) still pass every flag to cmdtrace.
+	cat >"$run_wrap/git" <<EOF
+#!/bin/sh
+exec "$tmp/cmdtrace" wrap \
+	-log "$log_file" \
+	-real-git "$real_git" \
+	-real-gh "$real_gh" \
+	-root "$dir" \
+	-tmpdir "$run_tmp" \
+	-path "$PATH" \
+	-tool git -- "\$@"
+EOF
+	chmod +x "$run_wrap/git"
+	if [ -n "$real_gh" ]; then
+		cat >"$run_wrap/gh" <<EOF
+#!/bin/sh
+exec "$tmp/cmdtrace" wrap \
+	-log "$log_file" \
+	-real-git "$real_git" \
+	-real-gh "$real_gh" \
+	-root "$dir" \
+	-tmpdir "$run_tmp" \
+	-path "$PATH" \
+	-tool gh -- "\$@"
+EOF
+		chmod +x "$run_wrap/gh"
+	fi
 	local p
 	for p in "${resolved_pkgs[@]}"; do
 		mapfile -t funcs < <(awk -F'\t' -v p="$p" '$1==p {print $4}' "$tmp/base-list.tsv" | sort -u)
@@ -107,13 +107,7 @@ run_traced() {
 		(
 			cd "$dir"
 			TMPDIR="$run_tmp" \
-				PATH="$tmp/wrap:$PATH" \
-				CMDTRACE_LOG="$log_file" \
-				CMDTRACE_REAL_GIT="$real_git" \
-				CMDTRACE_REAL_GH="$real_gh" \
-				CMDTRACE_REAL_PATH="$PATH" \
-				CMDTRACE_ROOT="$dir" \
-				CMDTRACE_TMPDIR="$run_tmp" \
+				PATH="$run_wrap:$PATH" \
 				go test -tags test -count=1 -run "$re" "$p"
 		) >"$tmp/test-${label}.log" 2>&1 || rc=$?
 		if [ "$rc" -ne 0 ]; then
