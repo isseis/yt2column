@@ -5,8 +5,8 @@ description: "Internal: how a procedure calls the decision tool decide through o
 # Calling the decision tool
 
 The decision tool `decide` (`cmd/decide`, `internal/decide`) makes the
-decisions a procedure must not take from the branch under review: whether the
-local CLI review saw the commits (`review-records`), whether the high-model
+decisions a procedure must not take from the branch under review: whether a
+review saw the commits (`review-records`), whether the high-model
 review runs (`high-review`), which ADR files an editorial correction may
 name (`adr-candidates`), the routing class of a PR that `/fixpr` shows
 as guidance when it is run directly (`fixpr-route`), and the hashes of this

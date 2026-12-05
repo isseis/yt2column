@@ -380,6 +380,277 @@ func rrNone(f *rrFixture, plan string) []string {
 	return args
 }
 
+// rrSided returns the arguments for LAST_REVIEWED none, HEAD, PLAN (empty
+// when plan is ""), and side.
+func rrSided(f *rrFixture, plan, side string) []string {
+	return []string{"none", f.head(), plan, side}
+}
+
+// The model IDs the cases name: one the heavy (cross-check) pattern of the
+// real _context.md matches, and one only a light (cross-check-light) pattern
+// matches.
+const (
+	rrHeavyModel = "claude-fable-example"
+	rrLightModel = "claude-opus-example"
+)
+
+// rrReq is the requirements document the bookkeeping cases write; it is not
+// on origin/main, so a branch commit adds it.
+const rrReq = "docs/tasks/0001_markers/01_requirements.md"
+
+// bookkept builds the shape of a PR the bookkeeping cases share: a commit
+// that adds the requirements sample before and the source change, a
+// seen-range line over it, and the commit that writes the sample after.
+// Only the last commit is unseen unless it is a bookkeeping commit.
+func bookkept(before, after string) func(f *rrFixture) []string {
+	return func(f *rrFixture) []string {
+		f.write(rrReq, rrPlanSample(f.t, before))
+		c1 := f.work("c1")
+		f.record("record", f.seen(f.mb, c1, "coderabbit"))
+		f.write(rrReq, rrPlanSample(f.t, after))
+		f.commit("bookkeeping")
+		return rrNone(f, "")
+	}
+}
+
+// rrLast is the output naming HEAD alone as unseen.
+func rrLast(f *rrFixture) []string { return f.partial(f.rev("HEAD")) }
+
+// bookkeepingCases are the coverage cases of the bookkeeping commits. In
+// each, the commit under test changes the Status table, which neither an
+// empty commit nor a plan checkbox commit does, and no range line holds it,
+// so only the bookkeeping rule can see it.
+func bookkeepingCases() []rrCase {
+	return []rrCase{
+		{name: "bookkeeping commit", setup: bookkept("bk-req-draft.md", "bk-req-approved.md"), want: rrAll},
+		{name: "bookkeeping marker fill only", setup: bookkept("bk-req-draft.md", "bk-req-filled.md"), want: rrAll},
+		{name: "bookkeeping creates the change history", setup: bookkept("bk-req-nohist-draft.md", "bk-req-nohist-approved.md"), want: rrAll},
+		{name: "bookkeeping sets Comments to text", setup: bookkept("bk-req-draft.md", "bk-req-comments-text.md"), want: rrLast},
+		{name: "bookkeeping sets Reviewer to a non-login", setup: bookkept("bk-req-draft.md", "bk-req-reviewer-text.md"), want: rrLast},
+		{name: "bookkeeping sets Review date in another form", setup: bookkept("bk-req-draft.md", "bk-req-date-form.md"), want: rrLast},
+		{name: "bookkeeping appends an unfilled approval line", setup: bookkept("bk-req-draft.md", "bk-req-approval-unfilled.md"), want: rrLast},
+		// A document with a change history gets an approval line with its approval.
+		{name: "bookkeeping approves without an approval line", setup: bookkept("bk-req-draft.md", "bk-req-no-approval-line.md"), want: rrLast},
+		// The task directory is not of the task directory form.
+		{name: "bookkeeping outside a task directory", setup: func(f *rrFixture) []string {
+			const req = "docs/tasks/notes/01_requirements.md"
+			f.write(req, rrPlanSample(f.t, "bk-req-draft.md"))
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.write(req, rrPlanSample(f.t, "bk-req-approved.md"))
+			f.commit("bookkeeping")
+			return rrNone(f, "")
+		}, want: rrLast},
+		// The document's mode changes with its bookkeeping lines.
+		{name: "bookkeeping changes the mode", setup: func(f *rrFixture) []string {
+			f.write(rrReq, rrPlanSample(f.t, "bk-req-draft.md"))
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.write(rrReq, rrPlanSample(f.t, "bk-req-approved.md"))
+			f.git("add", "-A")
+			f.git("update-index", "--chmod=+x", rrReq)
+			f.git("commit", "-q", "-m", "bookkeeping")
+			return rrNone(f, "")
+		}, want: rrLast},
+		// The document came from origin/main and only a marker fill, itself
+		// of the shape, changed it on the branch: neither commit touched it.
+		// A content commit between them keeps the fill out of the walk from
+		// HEAD, so only the shape of the fill keeps it from touching.
+		{name: "bookkeeping after only a marker fill", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.git("switch", "-q", "--detach", "refs/remotes/origin/main")
+			f.write(rrReq, rrPlanSample(f.t, "bk-req-draft.md"))
+			f.commit("main adds the requirements")
+			next := f.head()
+			f.git("switch", "-q", "feature")
+			f.git("update-ref", "refs/remotes/origin/main", next)
+			f.merge(next)
+			f.write(rrReq, rrPlanSample(f.t, "bk-req-filled.md"))
+			f.commit("fill the PR number")
+			fill := f.head()
+			c2 := f.work("c2")
+			f.record("record", f.seen(fill, c2, "coderabbit"))
+			f.write(rrReq, rrPlanSample(f.t, "bk-req-approved.md"))
+			f.commit("bookkeeping")
+			return rrNone(f, "")
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~4"), f.rev("HEAD~3"), f.rev("HEAD")) }},
+		// The plan came from origin/main and only the PR record of a plan
+		// without PR markers, a plan checkbox commit, changed it on the
+		// branch: that commit touched it no more than a review record does.
+		{name: "bookkeeping after only a plan checkbox commit", setup: func(f *rrFixture) []string {
+			const plan = "docs/tasks/0003_single/03_implementation_plan.md"
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.git("switch", "-q", "--detach", "refs/remotes/origin/main")
+			f.write(plan, rrPlanSample(f.t, "bk-single-draft.md"))
+			f.commit("main adds the plan")
+			next := f.head()
+			f.git("switch", "-q", "feature")
+			f.git("update-ref", "refs/remotes/origin/main", next)
+			f.merge(next)
+			f.write(plan, rrPlanSample(f.t, "bk-single-recorded-draft.md"))
+			f.commit("record the PR")
+			f.write(plan, rrPlanSample(f.t, "bk-single-recorded-approved.md"))
+			f.commit("bookkeeping")
+			return rrNone(f, plan)
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~2"), f.rev("HEAD")) }},
+		// A checkbox line marked outside a PR marker's section.
+		{name: "bookkeeping marks a checkbox outside a PR marker", setup: func(f *rrFixture) []string {
+			f.write(rrMarkersPlan, rrPlanSample(f.t, "bk-plan-outside-draft.md"))
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.write(rrMarkersPlan, rrPlanSample(f.t, "bk-plan-outside-approved.md"))
+			f.commit("bookkeeping")
+			return rrNone(f, rrMarkersPlan)
+		}, want: rrLast},
+		{name: "bookkeeping sets another Status", setup: bookkept("bk-req-draft.md", "bk-req-status-other.md"), want: rrLast},
+		{name: "bookkeeping edits a change history line", setup: bookkept("bk-req-draft.md", "bk-req-history-edited.md"), want: rrLast},
+		{name: "bookkeeping changes the Process row", setup: bookkept("bk-req-draft.md", "bk-req-process.md"), want: rrLast},
+		{name: "bookkeeping date without Status", setup: bookkept("bk-req-draft.md", "bk-req-date-only.md"), want: rrLast},
+		{name: "bookkeeping approval without Status", setup: bookkept("bk-req-draft.md", "bk-req-append-only.md"), want: rrLast},
+		{name: "bookkeeping two approval lines", setup: bookkept("bk-req-draft.md", "bk-req-two-approvals.md"), want: rrLast},
+		{name: "bookkeeping created history with a moved line", setup: bookkept("bk-req-nohist-draft.md", "bk-req-nohist-moved.md"), want: rrLast},
+		{name: "bookkeeping created history over an old Comments", setup: bookkept("bk-req-nohist-commented.md", "bk-req-nohist-approved.md"), want: rrLast},
+		// A document without a change history gets one with its approval.
+		{name: "bookkeeping approves without creating the change history", setup: bookkept("bk-req-nohist-draft.md", "bk-req-nohist-nohistory.md"), want: rrLast},
+		{name: "bookkeeping clears an old Comments without a change history", setup: bookkept("bk-req-nohist-commented.md", "bk-req-nohist-nohistory.md"), want: rrLast},
+		{name: "bookkeeping created history after another line", setup: bookkept("bk-req-nohist-draft.md", "bk-req-nohist-extra-before.md"), want: rrLast},
+		{name: "bookkeeping created history with a line after it", setup: bookkept("bk-req-nohist-draft.md", "bk-req-nohist-trailing.md"), want: rrLast},
+		{name: "bookkeeping approves another Status", setup: bookkept("bk-req-withdrawn.md", "bk-req-approved.md"), want: rrLast},
+		{name: "bookkeeping Reviewer without Status", setup: bookkept("bk-req-draft.md", "bk-req-reviewer-only.md"), want: rrLast},
+		{name: "bookkeeping Comments without Status", setup: bookkept("bk-req-draft.md", "bk-req-comments-only.md"), want: rrLast},
+		// Of the task directory form, but not under docs/tasks/.
+		{name: "bookkeeping outside docs/tasks", setup: func(f *rrFixture) []string {
+			const req = "0001_markers/01_requirements.md"
+			f.write(req, rrPlanSample(f.t, "bk-req-draft.md"))
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.write(req, rrPlanSample(f.t, "bk-req-approved.md"))
+			f.commit("bookkeeping")
+			return rrNone(f, "")
+		}, want: rrLast},
+		// One commit approves a document the PR touched and one it did not.
+		{name: "bookkeeping of a touched and an untouched document", setup: func(f *rrFixture) []string {
+			const arch = "docs/tasks/0001_markers/02_architecture.md"
+			f.write(rrReq, rrPlanSample(f.t, "bk-req-draft.md"))
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.git("switch", "-q", "--detach", "refs/remotes/origin/main")
+			f.write(arch, rrPlanSample(f.t, "bk-req-draft.md"))
+			f.commit("main adds the architecture")
+			next := f.head()
+			f.git("switch", "-q", "feature")
+			f.git("update-ref", "refs/remotes/origin/main", next)
+			f.merge(next)
+			f.write(rrReq, rrPlanSample(f.t, "bk-req-approved.md"))
+			f.write(arch, rrPlanSample(f.t, "bk-req-approved.md"))
+			f.commit("bookkeeping")
+			return rrNone(f, "")
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1"), f.rev("HEAD")) }},
+		// A merge commit after it ends the walk from HEAD.
+		{name: "bookkeeping before a merge commit", setup: func(f *rrFixture) []string {
+			bookkept("bk-req-draft.md", "bk-req-approved.md")(f)
+			f.git("switch", "-q", "--detach", "refs/remotes/origin/main")
+			f.write("main.txt", "main\n")
+			f.commit("main moves")
+			next := f.head()
+			f.git("switch", "-q", "feature")
+			f.git("update-ref", "refs/remotes/origin/main", next)
+			f.merge(next)
+			return rrNone(f, "")
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1"), f.rev("HEAD")) }},
+		// The Status row changes as the rule allows, and its line end too.
+		{name: "bookkeeping changes a line end", setup: func(f *rrFixture) []string {
+			f.write(rrReq, rrPlanSample(f.t, "bk-req-draft.md"))
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.write(rrReq, strings.Replace(rrPlanSample(f.t, "bk-req-approved.md"), "| Status | `approved` |\n", "| Status | `approved` |\r\n", 1))
+			f.commit("bookkeeping")
+			return rrNone(f, "")
+		}, want: rrLast},
+		// The appended approval line would join the last line, which has no
+		// newline. The line-end check of the kept lines rejects it, as in the
+		// case above; the case pins the contract's sentence that the line
+		// before what is appended ends with a newline.
+		{name: "bookkeeping after a last line without a newline", setup: func(f *rrFixture) []string {
+			f.write(rrReq, strings.TrimSuffix(rrPlanSample(f.t, "bk-req-draft.md"), "\n"))
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.write(rrReq, strings.TrimSuffix(rrPlanSample(f.t, "bk-req-approved.md"), "\n"))
+			f.commit("bookkeeping")
+			return rrNone(f, "")
+		}, want: rrLast},
+		// The other file changes as a task document's bookkeeping would, but
+		// it is not one of the three task documents.
+		{name: "bookkeeping with another file", setup: func(f *rrFixture) []string {
+			const notes = "docs/tasks/0001_markers/04_notes.md"
+			f.write(rrReq, rrPlanSample(f.t, "bk-req-draft.md"))
+			f.write(notes, rrPlanSample(f.t, "bk-req-draft.md"))
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.write(rrReq, rrPlanSample(f.t, "bk-req-approved.md"))
+			f.write(notes, rrPlanSample(f.t, "bk-req-approved.md"))
+			f.commit("bookkeeping")
+			return rrNone(f, "")
+		}, want: rrLast},
+		// A bookkeeping shape followed by a content commit is not at the end.
+		{name: "bookkeeping before a content commit", setup: func(f *rrFixture) []string {
+			bookkept("bk-req-draft.md", "bk-req-approved.md")(f)
+			f.work("c2")
+			return rrNone(f, "")
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1"), f.rev("HEAD")) }},
+		// An empty commit after it keeps it at the end.
+		{name: "bookkeeping before an empty commit", setup: func(f *rrFixture) []string {
+			bookkept("bk-req-draft.md", "bk-req-approved.md")(f)
+			f.record("note")
+			return rrNone(f, "")
+		}, want: rrAll},
+		// The document came from origin/main through a merge, so no
+		// single-parent branch commit touched it.
+		{name: "bookkeeping of a document the PR did not touch", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.git("switch", "-q", "--detach", "refs/remotes/origin/main")
+			f.write(rrReq, rrPlanSample(f.t, "bk-req-draft.md"))
+			f.commit("main adds the requirements")
+			next := f.head()
+			f.git("switch", "-q", "feature")
+			f.git("update-ref", "refs/remotes/origin/main", next)
+			f.merge(next)
+			f.write(rrReq, rrPlanSample(f.t, "bk-req-approved.md"))
+			f.commit("bookkeeping")
+			return rrNone(f, "")
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1"), f.rev("HEAD")) }},
+		// The plan's Status table and a PR progress checkbox in one commit;
+		// the checkbox is read only with PLAN.
+		{name: "bookkeeping of the plan with a checkbox", setup: func(f *rrFixture) []string {
+			f.write(rrMarkersPlan, rrPlanSample(f.t, "bk-plan-draft.md"))
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.write(rrMarkersPlan, rrPlanSample(f.t, "bk-plan-approved.md"))
+			f.commit("bookkeeping")
+			return rrNone(f, rrMarkersPlan)
+		}, want: rrAll},
+		{name: "bookkeeping of the plan with a checkbox without PLAN", setup: func(f *rrFixture) []string {
+			f.write(rrMarkersPlan, rrPlanSample(f.t, "bk-plan-draft.md"))
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.write(rrMarkersPlan, rrPlanSample(f.t, "bk-plan-approved.md"))
+			f.commit("bookkeeping")
+			return rrNone(f, "")
+		}, want: rrLast},
+		// Two bookkeeping commits in a row at the end.
+		{name: "two bookkeeping commits", setup: func(f *rrFixture) []string {
+			f.write(rrMarkersPlan, rrPlanSample(f.t, "bk-plan-draft.md"))
+			bookkept("bk-req-draft.md", "bk-req-approved.md")(f)
+			f.write(rrMarkersPlan, rrPlanSample(f.t, "bk-plan-approved.md"))
+			f.commit("bookkeeping of the plan")
+			return rrNone(f, rrMarkersPlan)
+		}, want: rrAll},
+	}
+}
+
 // rrSubmodule commits a submodule sub at m0 with the .gitmodules gitmodules,
 // records the commit as seen, and commits a move of sub to mb, checking that
 // plain git with the fixture's settings shows no change in the move.
@@ -409,12 +680,23 @@ func coverageCases() []rrCase {
 	return []rrCase{
 		// The commits judged.
 		{name: "no commits", setup: func(f *rrFixture) []string { return rrNone(f, "") }, want: rrAll},
-		// coverage (and unreviewed) must not depend on origin/main:_context.md.
+		// coverage reads the cross-check patterns from origin/main's
+		// _context.md, so without it the judgment fails, even when only a
+		// seen-range line is on the branch.
 		{name: "without _context.md", context: func(*testing.T) string { return "" }, setup: func(f *rrFixture) []string {
 			c1 := f.work("c1")
 			f.record("record", f.seen(f.mb, c1, "coderabbit"))
 			return rrNone(f, "")
-		}, want: rrAll},
+		}},
+		// A Harness model mapping table without a cross-check-light pattern
+		// fails it too: the patterns cannot be read.
+		{name: "_context.md without cross-check-light patterns", context: func(t *testing.T) string {
+			return replaceMappingSection(t, doctestutil.ReadDoc(t, contextPath), mappingValidTableWithout(t, "cross-check-light"))
+		}, setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			return rrNone(f, "")
+		}},
 		{name: "unseen commit", setup: func(f *rrFixture) []string {
 			f.work("c1")
 			return rrNone(f, "")
@@ -531,12 +813,13 @@ func coverageCases() []rrCase {
 			rrSubmodule(f, "[submodule \"sub\"]\n\tpath = sub\n\turl = ./sub\n")
 			return rrNone(f, "")
 		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD")) }},
+		// A merge commit inside a counted range is seen.
 		{name: "merge commit inside a seen range", setup: func(f *rrFixture) []string {
 			f.side("side", f.mb)
 			merge := f.merge("side")
 			f.record("record", f.seen(f.mb, merge, "coderabbit"))
 			return rrNone(f, "")
-		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1")) }},
+		}, want: rrAll},
 		{name: "not run lines do not cancel a seen range", setup: func(f *rrFixture) []string {
 			c1 := f.work("c1")
 			f.record("record",
@@ -602,14 +885,134 @@ func coverageCases() []rrCase {
 			return rrNone(f, "")
 		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD")) }},
 		// The shape of PR #987: a merge of origin/main moves the merge-base
-		// past the line's START. coverage keeps its START check, so the line
-		// is not read and c1 is unseen, as is the merge commit.
+		// past the line's START. The widened START check reads the line, so
+		// c1 is seen and only the merge commit, outside the range, is not.
 		{name: "seen range from the old merge-base before a merge", setup: func(f *rrFixture) []string {
 			c1 := f.work("c1")
 			f.record("record", f.seen(f.mb, c1, "coderabbit"))
 			f.mainMerge("m2")
 			return rrNone(f, "")
-		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~2"), f.rev("HEAD")) }},
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD")) }},
+		// One seen-range line over the whole branch sees the commits of the
+		// earlier phase groups, which no record of their own covers.
+		{name: "branch-wide seen range over earlier phase groups", setup: func(f *rrFixture) []string {
+			f.work("group 1")
+			f.record("implementation record", "Implementation model: x")
+			f.work("group 2")
+			f.record("record", f.seen(f.mb, f.head(), "coderabbit"))
+			return rrNone(f, "")
+		}, want: rrAll},
+		// The cross-check records coverage counts, by SIDE.
+		{name: "heavy run record at heavy", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckRun(f.mb, c1, rrHeavyModel))
+			return rrSided(f, "", "heavy")
+		}, want: rrAll},
+		{name: "legacy Fable run record at heavy", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.fableRunModel(f.mb, c1, rrHeavyModel))
+			return rrSided(f, "", "heavy")
+		}, want: rrAll},
+		{name: "light run record at heavy", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckRun(f.mb, c1, rrLightModel))
+			return rrSided(f, "", "heavy")
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1")) }},
+		{name: "light run record at light", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckRun(f.mb, c1, rrLightModel))
+			return rrSided(f, rrMarkersPlan, "light")
+		}, want: rrAll},
+		// A run record of a model no cross-check pattern matches counts at
+		// neither side.
+		{name: "run record of another model at light", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckRun(f.mb, c1, "gemini-4-neon-high"))
+			return rrSided(f, "", "light")
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1")) }},
+		// Without SIDE, coverage judges by the heavy side.
+		{name: "light run record without SIDE", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckRun(f.mb, c1, rrLightModel))
+			return rrNone(f, "")
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1")) }},
+		{name: "heavy run record without SIDE", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckRun(f.mb, c1, rrHeavyModel))
+			return rrNone(f, "")
+		}, want: rrAll},
+		{name: "no-target record with a heavy model at heavy", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckNotRunModel(f.mb, c1, "no-target", rrHeavyModel, true))
+			return rrSided(f, "", "heavy")
+		}, want: rrAll},
+		{name: "no-target record with a light model at heavy", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckNotRunModel(f.mb, c1, "no-target", rrLightModel, true))
+			return rrSided(f, "", "heavy")
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1")) }},
+		{name: "no-target record without a model at heavy", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckNotRun(f.mb, c1, "no-target", true))
+			return rrSided(f, "", "heavy")
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1")) }},
+		{name: "no-target record without a model at light", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckNotRun(f.mb, c1, "no-target", false))
+			return rrSided(f, "", "light")
+		}, want: rrAll},
+		{name: "no-target record with a light model at light", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckNotRunModel(f.mb, c1, "no-target", rrLightModel, true))
+			return rrSided(f, "", "light")
+		}, want: rrAll},
+		// A not-run record of another reason saw nothing.
+		{name: "not-run record of another reason at light", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record",
+				f.crossCheckNotRun(f.mb, c1, "unavailable", true),
+				f.fableNotRun(f.mb, c1, "timeout", false))
+			return rrSided(f, "", "light")
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1")) }},
+		// The fix-range lines declare fixes; no review saw them.
+		{name: "fix-range lines do not count", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record",
+				f.crossCheckFixes(f.mb, c1),
+				f.mergeGateFixes(f.mb, c1),
+				f.localFixesAfterAttempt(f.mb, c1))
+			return rrSided(f, "", "light")
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1")) }},
+		// The range a local CLI review did not see lies inside a later
+		// cross-check run record's range.
+		{name: "local not-run range inside a cross-check run range", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("cli record", f.localNotRun(f.mb, c1))
+			f.work("c2")
+			f.record("record", f.crossCheckRun(f.mb, f.head(), rrHeavyModel))
+			return rrSided(f, "", "heavy")
+		}, want: rrAll},
+		// A cross-check record's range passes the same checks as a
+		// seen-range line: coverage must run it through checkedRange.
+		{name: "cross-check record with START outside the branch", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckRun(f.m0, c1, rrHeavyModel))
+			return rrSided(f, "", "heavy")
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1")) }},
+		// A record written before a merge of origin/main still counts; the
+		// merge commit after it is not seen.
+		{name: "cross-check record before a merge", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckRun(f.mb, c1, rrHeavyModel))
+			f.mainMerge("m2")
+			return rrSided(f, "", "heavy")
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD")) }},
+		{name: "merge commit inside a cross-check range", setup: func(f *rrFixture) []string {
+			f.side("side", f.mb)
+			merge := f.merge("side")
+			f.record("record", f.crossCheckRun(f.mb, merge, rrHeavyModel))
+			return rrSided(f, "", "heavy")
+		}, want: rrAll},
 		// The plan checkbox commits.
 		{name: "green gate confirmed in a marker section", setup: func(f *rrFixture) []string {
 			f.plan(rrMarkersPlan, "markers-greengate.md")
@@ -779,6 +1182,15 @@ func coverageCases() []rrCase {
 		}},
 		{name: "too many arguments", setup: func(f *rrFixture) []string {
 			return append(rrNone(f, rrMarkersPlan), "extra")
+		}},
+		{name: "five arguments", setup: func(f *rrFixture) []string {
+			return append(rrSided(f, rrMarkersPlan, "heavy"), "extra")
+		}},
+		{name: "SIDE of another form", setup: func(f *rrFixture) []string {
+			return rrSided(f, rrMarkersPlan, "Heavy")
+		}},
+		{name: "empty SIDE", setup: func(f *rrFixture) []string {
+			return rrSided(f, rrMarkersPlan, "")
 		}},
 		{name: "too few arguments", setup: func(*rrFixture) []string { return []string{"none"} }},
 		{name: "no origin/main", setup: func(f *rrFixture) []string {
@@ -1123,28 +1535,41 @@ func TestReviewRecordsCoverage(t *testing.T) {
 		t.Fatalf("git is not on PATH: %v", err)
 	}
 	form := seenRangeForm(t)
-	runRRCases(t, "coverage", "PARTIAL\n", form, crossCheckForms{}, coverageCases())
+	runRRCases(t, "coverage", "PARTIAL\n", form, readCrossCheckForms(t), append(coverageCases(), bookkeepingCases()...))
 	checkConfigScenarios(t, "git config", form, crossCheckForms{},
 		"coverage", rrConfigBranch, func(*rrFixture) string { return "PARTIAL 1\n" })
 }
 
-// unreviewedOverrides are the outputs of the coverage cases that the two
-// differences of unreviewed change.
-var unreviewedOverrides = map[string]func(*rrFixture) []string{
-	// A merge commit inside a seen range is seen.
-	"merge commit inside a seen range": rrAll,
-	// The widened START check reads the line, so only the merge is unseen
-	// (the shape of PR #987).
-	"seen range from the old merge-base before a merge": func(f *rrFixture) []string {
-		return f.partial(f.rev("HEAD"))
-	},
-}
+// unreviewedOverrides are the outputs of the reused coverage cases that
+// unreviewed judges differently; none does today.
+var unreviewedOverrides = map[string]func(*rrFixture) []string{}
 
 // unreviewedCases are the cases of the unreviewed mode beyond the coverage
 // cases it reuses. Their setups return the arguments of unreviewed.
 func unreviewedCases() []rrCase {
 	head := func(f *rrFixture) []string { return []string{f.head()} }
 	return []rrCase{
+		// The cross-check records coverage counts at either side are not
+		// read: unreviewed lists the commits only the local CLI review's
+		// lines did not see.
+		{name: "cross-check records do not count", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckRun(f.mb, c1, rrHeavyModel))
+			c2 := f.work("c2")
+			f.record("record", f.crossCheckNotRunModel(c1, c2, "no-target", rrHeavyModel, true))
+			return head(f)
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~3"), f.rev("HEAD~1")) }},
+		// unreviewed lists a bookkeeping commit, which coverage counts.
+		{name: "bookkeeping commit is listed", setup: func(f *rrFixture) []string {
+			bookkept("bk-req-draft.md", "bk-req-approved.md")(f)
+			return head(f)
+		}, want: rrLast},
+		// unreviewed does not read origin/main's _context.md.
+		{name: "without _context.md", context: func(*testing.T) string { return "" }, setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			return head(f)
+		}, want: rrAll},
 		// A line from the old merge-base whose END is after the merge holds
 		// main's commits, so it is not read.
 		{name: "seen range from the old merge-base ending after a merge", setup: func(f *rrFixture) []string {

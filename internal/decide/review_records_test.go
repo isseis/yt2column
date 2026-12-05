@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/isseis/yt2column/internal/modelpattern"
 )
 
 // The review-records cases the tables of internal/devscripts/review_records_test.go
@@ -72,6 +74,33 @@ func TestReviewRecordsCrossCheckReadsContextFromOriginMain(t *testing.T) {
 	code, err := runWithErr(context.Background(), inv)
 	if want := "MISSING " + mb + "\n"; code != exitOK || err != nil || stdout.String() != want {
 		t.Errorf("got code=%d err=%v stdout=%q stderr=%q, want %q", code, err, stdout.String(), stderr.String(), want)
+	}
+}
+
+// TestReviewRecordsCoverageReadsContextFromOriginMain checks that coverage
+// reads the cross-check patterns from OriginMain's _context.md: the ref is
+// moved to a commit of main whose _context.md is removed, and the branch
+// replaces _context.md with one that has no Harness model mapping table, so
+// reading either would fail the mode instead of counting the run record.
+func TestReviewRecordsCoverageReadsContextFromOriginMain(t *testing.T) {
+	t.Parallel()
+	f, mb := setupReviewRecordsRepo(t, readTestdata(t, "markers_high.md"))
+	f.write("work.txt", []byte("step 1\n"))
+	f.write(contextDocRepoPath, []byte("no table\n"))
+	c1 := f.commit("step 1")
+	f.commit("record\n\nCross-check review: run " + mb[:12] + ".." + c1[:12] +
+		" (model claude-fable-example; fixed 0, rejected 0, deferred 0, unclear 0, invalid 0; 1s, tokens 1)")
+	head := strings.TrimSpace(f.git("rev-parse", "HEAD"))
+	f.git("switch", "-q", "--detach", mb)
+	f.git("rm", "-q", contextDocRepoPath)
+	broken := f.commit("drop _context.md")
+	f.git("switch", "-q", "feature")
+	f.git("update-ref", "refs/remotes/origin/main", broken)
+
+	inv, stdout, stderr := f.inv(mb, "review-records", "coverage", "none", head)
+	code, err := runWithErr(context.Background(), inv)
+	if code != exitOK || err != nil || stdout.String() != "ALL\n" {
+		t.Errorf("got code=%d err=%v stdout=%q stderr=%q, want ALL", code, err, stdout.String(), stderr.String())
 	}
 }
 
@@ -182,6 +211,9 @@ func TestReviewRecordsPartialCloneNoFetch(t *testing.T) {
 	origin.git("-C", bare, "config", "uploadpack.allowFilter", "true")
 	clone := filepath.Join(t.TempDir(), "clone")
 	origin.git("clone", "-q", "--filter=blob:none", "--no-checkout", "-b", "feature", "file://"+bare, clone)
+	// coverage reads _context.md before the plan, so plain git fetches that
+	// blob first, leaving the plan's blob the one the clone lacks.
+	origin.git("-C", clone, "cat-file", "blob", mb+":"+contextDocRepoPath)
 
 	inv, stdout, stderr := origin.inv(mb, "review-records", "coverage", "none", head, testPlanPath)
 	inv.Dir = clone
@@ -192,5 +224,29 @@ func TestReviewRecordsPartialCloneNoFetch(t *testing.T) {
 	}
 	if got := origin.git("-C", clone, "cat-file", "blob", head+":"+testPlanPath); !strings.Contains(got, "pull/7") {
 		t.Fatalf("plain git did not fetch the plan blob, so the case checks nothing: %q", got)
+	}
+}
+
+// TestCountedAtZeroSide checks that countedAt counts nothing for a side
+// other than heavy or light, whatever the record: the zero value fails
+// secure.
+func TestCountedAtZeroSide(t *testing.T) {
+	t.Parallel()
+	p := rrPatterns{
+		heavy: []modelpattern.Pattern{modelpattern.New("claude-fable-*")},
+		light: []modelpattern.Pattern{modelpattern.New("claude-opus-*")},
+	}
+	records := []crossCheckRecord{
+		{kind: recordRun, model: "claude-opus-example"},
+		{kind: recordNotRun, reason: crossCheckNotRunNoTarget},
+	}
+	for _, rec := range records {
+		if !p.countedAt(rec, sideLight) {
+			t.Fatalf("countedAt(%+v, light) = false, so the case checks nothing", rec)
+		}
+		var zero side
+		if p.countedAt(rec, zero) {
+			t.Errorf("countedAt(%+v, zero side) = true, want false", rec)
+		}
 	}
 }
