@@ -429,6 +429,8 @@ func bookkeepingCases() []rrCase {
 		{name: "bookkeeping sets Reviewer to a non-login", setup: bookkept("bk-req-draft.md", "bk-req-reviewer-text.md"), want: rrLast},
 		{name: "bookkeeping sets Review date in another form", setup: bookkept("bk-req-draft.md", "bk-req-date-form.md"), want: rrLast},
 		{name: "bookkeeping appends an unfilled approval line", setup: bookkept("bk-req-draft.md", "bk-req-approval-unfilled.md"), want: rrLast},
+		// A document with a change history gets an approval line with its approval.
+		{name: "bookkeeping approves without an approval line", setup: bookkept("bk-req-draft.md", "bk-req-no-approval-line.md"), want: rrLast},
 		// The task directory is not of the task directory form.
 		{name: "bookkeeping outside a task directory", setup: func(f *rrFixture) []string {
 			const req = "docs/tasks/notes/01_requirements.md"

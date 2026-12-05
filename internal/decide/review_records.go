@@ -93,15 +93,14 @@
 //       * the Review date row to a YYYY-MM-DD date, the Reviewer row to the
 //         form of a GitHub login, and the Comments row to "-", each only
 //         when the same document's Status row changes so;
-//       * one approval line with a PR number appended after the last line,
-//         when the document has a change history and its Status row
-//         changes so; when it has none, its Comments was "-", and its
-//         Status row changes so: blank lines, the change history heading,
-//         blank lines, and one approval line appended (anything else, such
-//         as a moved Comments or a copied approval line, is not of the
-//         shape); a document without a change history whose Status row
-//         changes so must get the latter; the line before what is appended
-//         must end with a newline;
+//       * nothing appended after the last line unless the Status row
+//         changes so; when it changes so, exactly one of these appended: one
+//         approval line with a PR number, when the document has a change
+//         history; blank lines, the change history heading, blank lines,
+//         and one approval line, when it has none and its Comments was "-"
+//         (anything else, such as a moved Comments, a copied approval line,
+//         or no appended approval line, is not of the shape); the line
+//         before what is appended must end with a newline;
 //       * a change history line whose one not-yet-filled PR number marker
 //         becomes "#" and ASCII digits;
 //       * in PLAN only, a line planMarked's rule marks in place.

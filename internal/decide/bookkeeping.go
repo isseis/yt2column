@@ -263,12 +263,12 @@ func (s *rrState) docBookkept(ctx context.Context, id, parent, path string) (boo
 //   - a change history line by filling its not-yet-filled PR number marker;
 //   - a line marked carries a checkbox marking.
 //
-// Its line end never changes. After the last line, only these may be added,
-// and only when the Status row changes: one approval line with a PR number at
-// the end of the change history; or, for a document without a change history
-// whose Comments was "-", blank lines, the change history heading, blank
-// lines, and one approval line with a PR number. A document without a change
-// history whose Status row changes must get the latter.
+// Its line end never changes. After the last line, nothing may be added when
+// the Status row does not change. When it changes, exactly one of these must
+// be added: for a document with a change history, one approval line with a PR
+// number at its end; for a document without one whose Comments was "-", blank
+// lines, the change history heading, blank lines, and one approval line with
+// a PR number.
 func linesBookkept(b, a []planmarker.DocLine, marked func(int) bool) bool {
 	if len(a) < len(b) {
 		return false
@@ -296,12 +296,13 @@ func linesBookkept(b, a []planmarker.DocLine, marked func(int) bool) bool {
 	if statusChanged && !hasHistory(b) {
 		return commentsNone(b) && createdHistory(added)
 	}
-	if len(added) == 0 {
-		return true
+	if !statusChanged {
+		return len(added) == 0
 	}
-	// The line before the appended lines kept its line end above, so it
-	// already ended with a newline.
-	return statusChanged && len(added) == 1 && filledApproval(added[0])
+	// A status transition appends one line to the change history, so an
+	// approval appends its approval line. The line before the appended lines
+	// kept its line end above, so it already ended with a newline.
+	return len(added) == 1 && filledApproval(added[0])
 }
 
 // lineChange is what a bookkeeping change of one line kept in place is.
