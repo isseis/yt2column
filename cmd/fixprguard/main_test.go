@@ -33,15 +33,18 @@ func validArgs() map[string][]string {
 		fingerprint = "f"
 	)
 	return map[string][]string{
-		cmdHead:       args(cmdHead, testPR),
-		cmdList:       args(cmdList, "--reviewer", testReviewer, testPR),
-		cmdBegin:      args(cmdBegin, "--reviewer", testReviewer, testPR),
-		cmdFence:      args(cmdFence, "file"),
-		cmdInspect:    args(cmdInspect, "--reviewer", testReviewer, "--baseline", baseline, testPR),
-		cmdFinish:     args(cmdFinish, "--baseline", baseline, "--judged-set", "j", testPR),
-		cmdPush:       args(cmdPush, "--baseline", baseline, "--commit", "c"),
-		cmdCheck:      args(cmdCheck, "--baseline", baseline, "--commit", "c"),
-		cmdPushReview: args(cmdPushReview, "--baseline", baseline, "--commit", "c"),
+		cmdHead:        args(cmdHead, testPR),
+		cmdList:        args(cmdList, "--reviewer", testReviewer, testPR),
+		cmdBegin:       args(cmdBegin, "--reviewer", testReviewer, testPR),
+		cmdFence:       args(cmdFence, "file"),
+		cmdInspect:     args(cmdInspect, "--reviewer", testReviewer, "--baseline", baseline, testPR),
+		cmdFinish:      args(cmdFinish, "--baseline", baseline, "--judged-set", "j", testPR),
+		cmdPush:        args(cmdPush, "--baseline", baseline, "--commit", "c"),
+		cmdCheck:       args(cmdCheck, "--baseline", baseline, "--commit", "c"),
+		cmdPushReview:  args(cmdPushReview, "--baseline", baseline, "--commit", "c"),
+		cmdReviewBegin: args(cmdReviewBegin, testPR),
+		cmdReviewCheck: args(cmdReviewCheck, "--baseline", baseline),
+		cmdReviewPush:  args(cmdReviewPush, "--baseline", baseline),
 		cmdReply: args(cmdReply, "--reviewer", testReviewer, "--thread-id", testThreadID, "--comment-id", "1",
 			"--fingerprint", fingerprint, "--body-file", "body.md", testPR),
 		cmdEditPR:   args(cmdEditPR, "--title-file", "title.txt", "--body-file", "body.md", testPR),
@@ -242,10 +245,11 @@ func TestGhTargetEnvRejected(t *testing.T) {
 	}
 	fp := strings.Repeat("a", 64)
 	lines := map[string][]string{
-		cmdHead:    args(cmdHead, testPR),
-		cmdList:    args(cmdList, "--reviewer", testReviewer, testPR),
-		cmdBegin:   args(cmdBegin, "--reviewer", testReviewer, testPR),
-		cmdInspect: args(cmdInspect, "--reviewer", testReviewer, "--baseline", validBaseline(t), "--thread", testThreadID+"="+fp, testPR),
+		cmdHead:        args(cmdHead, testPR),
+		cmdList:        args(cmdList, "--reviewer", testReviewer, testPR),
+		cmdBegin:       args(cmdBegin, "--reviewer", testReviewer, testPR),
+		cmdInspect:     args(cmdInspect, "--reviewer", testReviewer, "--baseline", validBaseline(t), "--thread", testThreadID+"="+fp, testPR),
+		cmdReviewBegin: args(cmdReviewBegin, testPR),
 		cmdReply: args(cmdReply, "--reviewer", testReviewer, "--thread-id", testThreadID, "--comment-id", "1",
 			"--fingerprint", fp, "--body-file", text, testPR),
 		cmdEditPR:   args(cmdEditPR, "--title-file", text, "--body-file", text, testPR),
@@ -2065,7 +2069,8 @@ func newOSProcessRun(t *testing.T, gh []cmdrunnertestutil.Step, makeSteps ...cmd
 	return r
 }
 
-// runProcessDirRounds runs begin/inspect/finish/push and check/push-review
+// runProcessDirRounds runs begin/inspect/finish/push, check/push-review, and
+// review-begin/review-check/review-push
 // through osEnv() against the caller's process working directory workDir
 // (main checkout or linked worktree) with an ignored nested repository,
 // .claude/settings.local.json, and a symlinked hooks directory. The caller
@@ -2234,6 +2239,54 @@ func runProcessDirRounds(t *testing.T, repo *testRepo, workDir, remoteDir, branc
 	if got := strings.TrimSpace(repo.gitIn(remoteDir, "rev-parse", "refs/heads/"+branch)); got != reviewHead {
 		t.Errorf("remote %s after push-review = %s, want %s", branch, got, reviewHead)
 	}
+
+	// 6. review-begin, a merge gate commit, review-check, review-push
+	reviewBeginRun := newOSProcessRun(t, []cmdrunnertestutil.Step{headStep(sameRepositoryHead)})
+	if code := reviewBeginRun.Run(t, args(cmdReviewBegin, testPR)...); code != exitContinue {
+		t.Fatalf("review-begin: exit %d (%s)", code, reviewBeginRun.Stderr)
+	}
+	var reviewBeginMap map[string]any
+	reviewBeginRun.Decode(t, &reviewBeginMap)
+	gateStr, _ := reviewBeginMap["baseline"].(string)
+	if _, err := fixprguard.ParseMergeGateBaseline(gateStr); err != nil {
+		t.Fatalf("review-begin baseline %q: %v", gateStr, err)
+	}
+	if got := reviewBeginMap["head"]; got != reviewHead {
+		t.Errorf("review-begin head = %v, want %s", got, reviewHead)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(beginRecordPath), "fixprguard-ignored-review-begin")); err != nil {
+		t.Errorf("review-begin record: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(workDir, testFile), []byte("merge gate fix in process dir\n"), 0o600); err != nil {
+		t.Fatalf("write merge gate edit: %v", err)
+	}
+	repo.gitIn(workDir, "add", "-A")
+	repo.gitIn(workDir, "commit", "-q", "-m", "merge gate fix")
+	gateHead := strings.TrimSpace(repo.gitIn(workDir, "rev-parse", "HEAD"))
+
+	reviewCheckRun := newOSProcessRun(t, nil)
+	if code := reviewCheckRun.Run(t, args(cmdReviewCheck, "--baseline", gateStr)...); code != exitContinue {
+		t.Fatalf("review-check: exit %d (%s)", code, reviewCheckRun.Stderr)
+	}
+	var reviewCheckMap map[string]any
+	reviewCheckRun.Decode(t, &reviewCheckMap)
+	wantReviewCheck := map[string]any{
+		"protocol": float64(fixprguard.Protocol),
+		"base":     reviewHead,
+		"head":     gateHead,
+		"commits":  float64(1),
+	}
+	if !reflect.DeepEqual(reviewCheckMap, wantReviewCheck) {
+		t.Errorf("review-check output = %#v, want %#v", reviewCheckMap, wantReviewCheck)
+	}
+
+	reviewPushRun := newOSProcessRun(t, nil)
+	if code := reviewPushRun.Run(t, args(cmdReviewPush, "--baseline", gateStr)...); code != exitContinue {
+		t.Fatalf("review-push: exit %d (%s)", code, reviewPushRun.Stderr)
+	}
+	if got := strings.TrimSpace(repo.gitIn(remoteDir, "rev-parse", "refs/heads/"+branch)); got != gateHead {
+		t.Errorf("remote %s after review-push = %s, want %s", branch, got, gateHead)
+	}
 }
 
 // setupProcessDirTargets creates the ignored nested repository and
@@ -2307,11 +2360,15 @@ func TestRunInProcessDir(t *testing.T) {
 		t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 		t.Chdir(t.TempDir())
 
-		for _, cmd := range []string{cmdCheck, cmdPushReview} {
+		for _, line := range [][]string{
+			args(cmdCheck, "--baseline", validBaseline(t), "--commit", strings.Repeat("1", 40)),
+			args(cmdPushReview, "--baseline", validBaseline(t), "--commit", strings.Repeat("1", 40)),
+			args(cmdReviewCheck, "--baseline", validMergeGateBaseline(t)),
+			args(cmdReviewPush, "--baseline", validMergeGateBaseline(t)),
+		} {
 			r := newOSProcessRun(t, nil)
-			line := args(cmd, "--baseline", validBaseline(t), "--commit", strings.Repeat("1", 40))
 			if code := r.Run(t, line...); code != exitUsage {
-				t.Errorf("%s without .git: exit %d, want %d (%s)", cmd, code, exitUsage, r.Stderr)
+				t.Errorf("%s without .git: exit %d, want %d (%s)", line[0], code, exitUsage, r.Stderr)
 			}
 		}
 		if _, err := os.Stat(countFile); !errors.Is(err, fs.ErrNotExist) {
@@ -2335,6 +2392,7 @@ func TestRunInProcessDir(t *testing.T) {
 		}{
 			{cmdInspect, args(cmdInspect, "--reviewer", testReviewer, "--baseline", validBaseline(t), testPR)},
 			{cmdCheck, args(cmdCheck, "--baseline", validBaseline(t), "--commit", strings.Repeat("1", 40))},
+			{cmdReviewCheck, args(cmdReviewCheck, "--baseline", validMergeGateBaseline(t))},
 		} {
 			r := newOSProcessRun(t, nil)
 			if code := r.Run(t, tc.line...); code != exitStop {

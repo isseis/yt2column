@@ -71,11 +71,26 @@ var restrictedFields = map[string]restrictedField{
 			"Worktree.commit": {},
 		},
 	},
+	// tokenKind is the kind of a baseline, which decides the subcommands that
+	// accept it: newBaseline sets it, and only the methods that print its
+	// token, check it, and name its record files read it, so no other path in
+	// the package can build a baseline of one kind and pass it as the other.
+	"tokenKind": {
+		typeName: "Baseline",
+		accessors: map[string]struct{}{
+			"newBaseline":          {},
+			"Baseline.String":      {},
+			"Baseline.usable":      {},
+			"Baseline.requireKind": {},
+			"Baseline.recordNames": {},
+		},
+	},
 }
 
 // restrictedFieldOwners names the types whose declarations own a field in
 // restrictedFields.
 var restrictedFieldOwners = map[string]struct{}{
+	"Baseline":    {},
 	"Reviewers":   {},
 	"WorktreeDir": {},
 	"Worktree":    {},
@@ -298,6 +313,14 @@ func TestRestrictedTypesBuiltByConstructors(t *testing.T) {
 		{"commit_limit_read_in_other_method", "func (w *Worktree) gitRaw() time.Duration { return w.commitLimit }", 1},
 		{"commit_limit_literal_in_other_function", "func f() *Worktree { return &Worktree{commitLimit: time.Hour} }", 1},
 		{"commit_limit_same_name_other_struct", "type other struct{ commitLimit time.Duration }", 1},
+		// tokenKind may be set by newBaseline and read by the methods that
+		// print, check, and name the records of a baseline only.
+		{"token_kind_declaration", "type Baseline struct{ tokenKind baselineKind }", 0},
+		{"token_kind_set_in_constructor", "func newBaseline(k baselineKind) Baseline { return Baseline{tokenKind: k} }", 0},
+		{"token_kind_read_in_require_kind", "func (b Baseline) requireKind(k baselineKind) bool { return b.tokenKind == k }", 0},
+		{"token_kind_set_in_other_method", "func (b *Baseline) widen() { b.tokenKind = baselineMergeGate }", 1},
+		{"token_kind_read_in_other_function", "func f(b Baseline) bool { return b.tokenKind == baselineRound }", 1},
+		{"token_kind_same_name_other_struct", "type other struct{ tokenKind baselineKind }", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

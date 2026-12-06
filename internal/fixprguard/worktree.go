@@ -157,6 +157,9 @@ type Inspection struct {
 // each against the scope of threads. threads comes from GitHub.ThreadPaths,
 // never from the caller's arguments. It changes nothing.
 func (w *Worktree) Inspect(ctx context.Context, base Baseline, threads []ThreadPath) (Inspection, error) {
+	if err := base.requireKind(baselineRound); err != nil {
+		return Inspection{}, err
+	}
 	if _, err := w.compareState(ctx, base, headRule{kind: headIsCommit, commit: base.head}, checkWithRemote); err != nil {
 		return Inspection{}, err
 	}
@@ -246,6 +249,9 @@ type FinishResult struct {
 // hook that rewrote it fails the run. Without a body file the commit and its
 // checks are unchanged.
 func (w *Worktree) Finish(ctx context.Context, base Baseline, judged JudgedSetID, req FinishRequest) (FinishResult, error) {
+	if err := base.requireKind(baselineRound); err != nil {
+		return FinishResult{}, err
+	}
 	if _, err := ParseJudgedSetID(string(judged)); err != nil {
 		return FinishResult{}, err
 	}
@@ -576,24 +582,45 @@ func objectID(h hash.Hash, data []byte) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// ReviewState is the output of check: the git state matches the baseline,
-// HEAD is on the baseline's branch, and HEAD continues in one line from the
-// Phase 4 commit, whose only parent is the baseline's commit.
+// ReviewState is the output of check and review-check: the git state
+// matches the baseline, HEAD is on the baseline's branch, and HEAD continues
+// in one line from the Phase 4 commit, whose only parent is the baseline's
+// commit (check), or from the baseline's commit itself (review-check).
 type ReviewState struct {
 	Protocol int    `json:"protocol"`
 	Base     string `json:"base"`    // the baseline's commit
 	Head     string `json:"head"`    // the HEAD commit that was checked
-	Commits  int    `json:"commits"` // commits after the Phase 4 commit
+	Commits  int    `json:"commits"` // commits after the Phase 4 commit, or after the baseline's commit
 }
 
-// checkReviewInput refuses, before any git runs, a Phase 4 commit not in the
-// accepted shape and a run away from the top of a work tree (no .git in dir).
-// A .git that exists in another shape is left to CheckState, which reports
-// it as a config change: rewriting it changes the state compared.
-func checkReviewInput(dir WorktreeDir, phase4 string) error {
+// checkReviewInput refuses, before any git runs, a baseline of another kind
+// than round, a Phase 4 commit not in the accepted shape, and a run away from
+// the top of a work tree (checkTopDir).
+func checkReviewInput(dir WorktreeDir, base Baseline, phase4 string) error {
+	if err := base.requireKind(baselineRound); err != nil {
+		return err
+	}
 	if !gitstate.ValidObjectID(phase4) {
 		return fmt.Errorf("%w: commit", ErrInvalidInput)
 	}
+	return checkTopDir(dir)
+}
+
+// checkMergeGateInput refuses, before any git runs, a baseline of another
+// kind than the merge gate's and a run away from the top of a work tree
+// (checkTopDir).
+func checkMergeGateInput(dir WorktreeDir, base Baseline) error {
+	if err := base.requireKind(baselineMergeGate); err != nil {
+		return err
+	}
+	return checkTopDir(dir)
+}
+
+// checkTopDir refuses a run away from the top of a work tree (no .git in
+// dir) as invalid input. A .git that exists in another shape is left to
+// CheckState, which reports it as a config change: rewriting it changes the
+// state compared.
+func checkTopDir(dir WorktreeDir) error {
 	if _, err := os.Lstat(dir.joinName(".git")); errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("%w: not at the top of a work tree", ErrInvalidInput)
 	}
@@ -605,7 +632,7 @@ func checkReviewInput(dir WorktreeDir, phase4 string) error {
 // finds the Phase 4 commit from the git state itself. It reads no push target
 // and changes nothing but the ignored stop record.
 func (w *Worktree) CheckReviewState(ctx context.Context, base Baseline, phase4 string) (ReviewState, error) {
-	if err := checkReviewInput(w.dir, phase4); err != nil {
+	if err := checkReviewInput(w.dir, base, phase4); err != nil {
 		return ReviewState{}, err
 	}
 	state, err := w.compareState(ctx, base, headRule{kind: headFollowsPhase4, commit: phase4}, checkLocal)
@@ -630,6 +657,9 @@ type PushResult struct {
 // option decides what is sent. The check is of one moment; a process that
 // rewrites the hooks between the check and the push is not stopped.
 func (w *Worktree) Push(ctx context.Context, base Baseline, commit string) (PushResult, error) {
+	if err := base.requireKind(baselineRound); err != nil {
+		return PushResult{}, err
+	}
 	if !gitstate.ValidObjectID(commit) {
 		return PushResult{}, fmt.Errorf("%w: commit", ErrInvalidInput)
 	}
@@ -667,7 +697,7 @@ func (w *Worktree) pushCommit(ctx context.Context, target pushTarget, commit str
 // one moment; a process that rewrites the configuration or the hooks between
 // the check and the push is not stopped.
 func (w *Worktree) PushReviewed(ctx context.Context, base Baseline, phase4 string) (PushResult, error) {
-	if err := checkReviewInput(w.dir, phase4); err != nil {
+	if err := checkReviewInput(w.dir, base, phase4); err != nil {
 		return PushResult{}, err
 	}
 	state, err := w.compareState(ctx, base, headRule{kind: headFollowsPhase4, commit: phase4}, checkWithRemote)
@@ -676,6 +706,63 @@ func (w *Worktree) PushReviewed(ctx context.Context, base Baseline, phase4 strin
 	}
 	if state.commits == 0 {
 		return PushResult{}, fmt.Errorf("%w: no commit after the Phase 4 commit", ErrInvalidInput)
+	}
+	if err := w.pushCommit(ctx, state.target, state.head); err != nil {
+		return PushResult{}, err
+	}
+	return PushResult{Protocol: Protocol, Pushed: true, Commit: state.head}, nil
+}
+
+// ReviewBegin checks that the work tree is clean, takes review-begin's
+// baseline (MergeGateBaseline, which stops when HEAD is not the push target's
+// OID), and writes its own begin record file. The command runs the fork check
+// between the first two, so it calls CheckClean, MergeGateBaseline and
+// WriteBeginRecord itself; ReviewBegin is the order without it.
+func (w *Worktree) ReviewBegin(ctx context.Context) (Baseline, error) {
+	if err := w.CheckClean(ctx); err != nil {
+		return Baseline{}, err
+	}
+	base, err := w.MergeGateBaseline(ctx)
+	if err != nil {
+		return Baseline{}, err
+	}
+	if err := w.WriteBeginRecord(ctx, base); err != nil {
+		return Baseline{}, err
+	}
+	return base, nil
+}
+
+// CheckAfterBaseline compares the git state with review-begin's baseline in
+// the order check does, with HEAD the baseline's commit or a line of
+// single-parent commits from it. It reads no push target and changes nothing
+// but the ignored stop record.
+func (w *Worktree) CheckAfterBaseline(ctx context.Context, base Baseline) (ReviewState, error) {
+	if err := checkMergeGateInput(w.dir, base); err != nil {
+		return ReviewState{}, err
+	}
+	state, err := w.compareState(ctx, base, headRule{kind: headFollowsBaseline, commit: base.head}, checkLocal)
+	if err != nil {
+		return ReviewState{}, err
+	}
+	return ReviewState{Protocol: Protocol, Base: base.head, Head: state.head, Commits: state.commits}, nil
+}
+
+// PushAfterBaseline checks as CheckAfterBaseline does and that the push
+// target branch is still at the baseline's commit (nobody moved it since
+// review-begin), then pushes the checked HEAD OID, never the symbolic HEAD. It
+// refuses, after the check and without pushing, when no commit follows the
+// baseline's commit. The check is of one moment; a process that rewrites the
+// configuration or the hooks between the check and the push is not stopped.
+func (w *Worktree) PushAfterBaseline(ctx context.Context, base Baseline) (PushResult, error) {
+	if err := checkMergeGateInput(w.dir, base); err != nil {
+		return PushResult{}, err
+	}
+	state, err := w.compareState(ctx, base, headRule{kind: headFollowsBaseline, commit: base.head}, checkWithRemote)
+	if err != nil {
+		return PushResult{}, err
+	}
+	if state.commits == 0 {
+		return PushResult{}, fmt.Errorf("%w: no commit after the baseline's commit", ErrInvalidInput)
 	}
 	if err := w.pushCommit(ctx, state.target, state.head); err != nil {
 		return PushResult{}, err
