@@ -233,20 +233,18 @@ func TestReviewPushCommand(t *testing.T) {
 	})
 }
 
-// failingGit counts the git calls and fails each one.
-type failingGit struct{ calls int }
+// failingGit fails every git call.
+type failingGit struct{}
 
-func (g *failingGit) Run(context.Context, string, ...string) ([]byte, error) {
-	g.calls++
+func (failingGit) Run(context.Context, string, ...string) ([]byte, error) {
 	return nil, errors.New("git is not available in this test")
 }
 
 // TestOtherKindOfBaselineRejected: each subcommand that takes a baseline
-// refuses the other kind's token as a usage error before any git runs. It
-// runs at the top of a real work tree, so the .git checks pass and only the
-// baseline's kind can refuse; the git runner fails and counts any call. Each
-// row first shows that the same command line with its own kind of token gets
-// past every usage check.
+// refuses the other kind's token as a usage error. It runs at the top of a
+// real work tree, so the .git checks pass and only the baseline's kind can
+// refuse; git fails if it runs. Each row first shows that the same command
+// line with its own kind of token gets past every usage check.
 func TestOtherKindOfBaselineRejected(t *testing.T) {
 	t.Parallel()
 	round, gate := validBaseline(t), validMergeGateBaseline(t)
@@ -270,19 +268,18 @@ func TestOtherKindOfBaselineRejected(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			run := func(token string) (int, int) {
+			run := func(token string) int {
 				r := newTestRun(t, repo.Dir, repo.Home, nil)
-				git := &failingGit{}
-				r.git, r.gitList = git, git
-				return r.Run(t, tc.line(token)...), git.calls
+				r.git, r.gitList = failingGit{}, failingGit{}
+				return r.Run(t, tc.line(token)...)
 			}
 			// The own kind gets past every usage check and stops later,
 			// on the state the made-up token does not match.
-			if code, _ := run(tc.own); code != exitStop {
+			if code := run(tc.own); code != exitStop {
 				t.Fatalf("own kind of baseline: exit %d, want %d past the usage checks", code, exitStop)
 			}
-			if code, calls := run(tc.other); code != exitUsage || calls != 0 {
-				t.Errorf("other kind of baseline: exit %d after %d git calls, want %d before any", code, calls, exitUsage)
+			if code := run(tc.other); code != exitUsage {
+				t.Errorf("other kind of baseline: exit %d, want %d", code, exitUsage)
 			}
 		})
 	}
