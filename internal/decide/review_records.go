@@ -81,8 +81,9 @@
 //         file before and after, by marking the PR progress checkboxes (the
 //         "green gate confirmed", "PR created", "PR merged", and "switched to
 //         the next branch" lines) of a PR marker's section, or of the
-//         single-PR record of a plan without markers, the way /runplan and
-//         /runpr mark them (see planMarked below), with the line end (LF or
+//         single-PR record of a plan without markers, or the "PR-<N>"
+//         merged line of the plan's PR checklist chapter, the way /runplan
+//         and /runpr mark them (see planMarked below), with the line end (LF or
 //         CRLF) of every kept line unchanged; never with PLAN absent;
 //       * inside the range of a seen-range line ("Local CLI reviewed:") that
 //         passes every check below, under the widened START check (the

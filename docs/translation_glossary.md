@@ -124,7 +124,7 @@
 | 手動の PR レビュー | manual PR review | 依頼のコメントで始まる CodeRabbit または Sourcery AI の PR レビュー。依頼のコメントは、利用者のアカウントが書いた、前後の空白を除く本文が `_context.md` の「PR reviewers」表の `Accepted requests` の値のどれかと等しいコメント。CodeRabbit・Sourcery AI とも、PR レビューはこの手動の PR レビューだけで運用する（0118 要件定義書 3.1、0138 要件定義書） |
 | 完了の印 | completion marker | 手動の PR レビューが、あるコミットまでのレビューを終えたことを示す、CodeRabbit または Sourcery AI の CheckRun の値。`fixprguard review-state` が `markers` として読む（0118 設計書 3.3） |
 | 自動の PR レビュー | automatic PR review | 依頼のコメントなしに push を契機として行われる PR レビュー。現在の運用では CodeRabbit・Sourcery AI とも行わず、`/runpr` は待たず、示さず、`fixprguard review-state` の `autoReview` の出力を無視する。完了の印にも数えない（0138 要件定義書） |
-| 試行 | attempt | ローカルの CLI レビューを 1 回試みること。CodeRabbit CLI の実行 1 回から成る。範囲ごとに 1 回（タスク 0151。以前は最大 2 回、タスク 0049） |
+| 試行 | attempt | ローカルの CLI レビューを 1 回試みること。CodeRabbit CLI の実行 1 回から成る。PR ごとに 1 回（タスク 0151。以前は最大 2 回、タスク 0049） |
 | 指摘 | finding | レビューが挙げる個々の問題。スレッドとして投稿されるものと、レビューの本文にだけ書かれるものがある |
 | （行為の動詞で書く） | cover | レビュー・テスト・検査が、コミットやコードに及ぶこと。「覆う」とは訳さず、その行為の動詞で書く（例: the CLI did not review the commit →「CLI がレビューしなかったコミット」、a test covers the branch →「テストがその分岐を確かめる」）。名詞の coverage は「カバレッジ」 |
 | スレッド | thread | PR のファイル・行に紐づくレビューコメントの連なり。`/fixpr` が処理する単位 |

@@ -1125,6 +1125,10 @@ func coverageCases() []rrCase {
 			f.plan(rrMarkersPlan, "markers-section6-merged-reworded.md")
 			return rrNone(f, rrMarkersPlan)
 		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD")) }},
+		{name: "PR merged line with another checklist chapter change", setup: func(f *rrFixture) []string {
+			f.plan(rrMarkersPlan, "markers-section6-merged-mixed.md")
+			return rrNone(f, rrMarkersPlan)
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD")) }},
 		{name: "checkbox in another chapter", setup: func(f *rrFixture) []string {
 			f.plan(rrMarkersPlan, "markers-other-chapter.md")
 			return rrNone(f, rrMarkersPlan)

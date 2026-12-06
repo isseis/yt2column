@@ -308,8 +308,6 @@ func TestMarkerHeadingRules(t *testing.T) {
 	}
 }
 
-// TestCheckboxLabel checks that each kind's label, written as an unchecked
-// checkbox line, reads back as that kind, and that CheckboxNone has no label.
 // TestIsChecklistMergedLabel: the label of a PR's line in the checklist
 // chapter is read with and without its parenthesis, and any other number,
 // spacing, or ending is not.
@@ -318,7 +316,7 @@ func TestIsChecklistMergedLabel(t *testing.T) {
 	raw := readTestdata(t, "checklist_merged.txt")
 	for i, line := range bytes.Split(bytes.TrimSuffix(raw, []byte("\n")), []byte("\n")) {
 		want, label, ok := bytes.Cut(line, []byte("|"))
-		if !ok {
+		if !ok || (string(want) != "yes" && string(want) != "no") {
 			t.Fatalf("checklist_merged.txt line %d malformed: %q", i+1, line)
 		}
 		if got := planmarker.IsChecklistMergedLabel(label); got != (string(want) == "yes") {
@@ -327,6 +325,8 @@ func TestIsChecklistMergedLabel(t *testing.T) {
 	}
 }
 
+// TestCheckboxLabel checks that each kind's label, written as an unchecked
+// checkbox line, reads back as that kind, and that CheckboxNone has no label.
 func TestCheckboxLabel(t *testing.T) {
 	t.Parallel()
 

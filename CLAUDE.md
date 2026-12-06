@@ -320,7 +320,9 @@ ignores the `autoReview` member that `fixprguard review-state` still prints
 for Sourcery AI. CodeRabbit's
 allowance is shared across the user's PR reviews. The commits made after the
 PR opens (the `/fixpr` rounds) are reviewed by the merge gate, not by the
-CodeRabbit CLI, whose allowance is separate from the PR review's.
+CodeRabbit CLI, whose allowance is separate from the PR review's; on a
+harness that cannot launch the PR kind's cross-check role, the merge gate
+records `not run` and the escalation counts those commits as unseen.
 `/runpr` never requests a PR review by itself: it turns the escalation's
 answer into a recommendation in the merge question (its "先に PR レビューを依頼"
 option) and, when the user chooses it, asks which reviewer to request
@@ -1431,9 +1433,9 @@ for the agents that read it, and the Antigravity skill entries point here.
   - running the CLI against real services (LLM API calls)
 - `git commit` and `git push` may be executed without explicit approval
 - `coderabbit review` (the local CodeRabbit CLI, a development tool used on the
-  implementation PRs and the standalone changes, not on the task-document
-  PRs) may be executed without explicit approval, although it sends the diff to
-  CodeRabbit's service
+  implementation PRs and the PRs `/runpr` creates, not on the task-document
+  PRs `/mkreq`, `/mkarch`, and `/mkplan` open) may be executed without
+  explicit approval, although it sends the diff to CodeRabbit's service
 - `numreserve task` and `numreserve adr` (the developer tool that decides a task
   or an ADR number) may be executed without explicit approval, written exactly
   in one of these two forms and run only when a procedure needs a new number
