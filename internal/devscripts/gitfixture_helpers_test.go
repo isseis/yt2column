@@ -64,11 +64,6 @@ func (f *gitFixture) setCachedRefs(head, originMain string) {
 	f.cachedOriginMainOK = originMain != ""
 }
 
-func isGitDirPath(path string) bool {
-	clean := filepath.ToSlash(filepath.Clean(filepath.FromSlash(path)))
-	return clean == ".git" || strings.HasPrefix(clean, ".git/")
-}
-
 // snapshotStore holds the fixture states that tests build once per test
 // process and copy (internal/snapshottest). TestMain sets it before any test
 // runs and closes it after the last one.
@@ -340,13 +335,33 @@ func (f *gitFixture) fastImport(commits []fastimporttest.Commit, resets []fastRe
 	return marks
 }
 
-// fastMessage formats a commit message the way git commit -m does (ensuring a
-// trailing newline).
+// fastMessage formats a commit message the way git commit -m does under its
+// default whitespace cleanup: strips trailing spaces/tabs per line while
+// preserving leading indentation, drops leading/trailing blank lines,
+// collapses consecutive blank lines, and ensures a trailing newline.
 func fastMessage(message string) []byte {
-	if !strings.HasSuffix(message, "\n") {
-		return []byte(message + "\n")
+	rawLines := strings.Split(message, "\n")
+	cleaned := make([]string, 0, len(rawLines))
+	prevEmpty := true
+	for _, line := range rawLines {
+		line = strings.TrimRight(line, " \t\r")
+		if line == "" {
+			if !prevEmpty {
+				cleaned = append(cleaned, "")
+				prevEmpty = true
+			}
+			continue
+		}
+		cleaned = append(cleaned, line)
+		prevEmpty = false
 	}
-	return []byte(message)
+	for len(cleaned) > 0 && cleaned[len(cleaned)-1] == "" {
+		cleaned = cleaned[:len(cleaned)-1]
+	}
+	if len(cleaned) == 0 {
+		return nil
+	}
+	return []byte(strings.Join(cleaned, "\n") + "\n")
 }
 
 // fastEntriesSorted converts a path-to-content map into sorted regular entries.
@@ -385,10 +400,11 @@ func (f *gitFixture) write(path, content string) {
 	f.t.Helper()
 	f.syncWorkTree()
 	f.pendingWrites = true
-	if isGitDirPath(path) {
+	clean := filepath.ToSlash(filepath.Clean(filepath.FromSlash(path)))
+	if clean == ".git" || strings.HasPrefix(clean, ".git/") {
 		f.invalidateRefCache()
 	}
-	if path == rrSource {
+	if clean == rrSource {
 		f.srcContent = content
 		f.srcKnown = true
 	}

@@ -217,7 +217,7 @@ func validateParent(p Parent) error {
 	if hasMark == hasOID {
 		return fmt.Errorf("%w: exactly one of Mark or OID must be set", errInvalidInput)
 	}
-	if hasOID && !isFullOID(p.OID) {
+	if hasOID && (!isFullOID(p.OID) || strings.Trim(p.OID, "0") == "") {
 		return fmt.Errorf("%w: invalid OID %q", errInvalidInput, p.OID)
 	}
 	return nil
@@ -232,6 +232,11 @@ func validateEntry(e Entry) error {
 	}
 	if strings.HasPrefix(e.Path, "/") {
 		return fmt.Errorf("%w: path %q starts with /", errInvalidInput, e.Path)
+	}
+	for seg := range strings.SplitSeq(e.Path, "/") {
+		if seg == "" {
+			return fmt.Errorf("%w: path %q has an empty component", errInvalidInput, e.Path)
+		}
 	}
 	switch e.Kind {
 	case Regular, Symlink:

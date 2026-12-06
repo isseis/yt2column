@@ -479,6 +479,24 @@ func TestWriteRejectsInvalidInputs(t *testing.T) {
 				c.Parents = []Parent{{OID: strings.Repeat("A", 40)}}
 			},
 		},
+		{
+			name: "parent_all_zero_oid",
+			mutate: func(c *Commit) {
+				c.Parents = []Parent{{OID: strings.Repeat("0", 40)}}
+			},
+		},
+		{
+			name: "entry_empty_path_segment",
+			mutate: func(c *Commit) {
+				c.Entries = []Entry{{Path: "docs//plan.md", Kind: Regular, Content: []byte("x")}}
+			},
+		},
+		{
+			name: "entry_trailing_slash",
+			mutate: func(c *Commit) {
+				c.Entries = []Entry{{Path: "docs/", Kind: Regular, Content: []byte("x")}}
+			},
+		},
 	}
 
 	for _, tc := range cases {
@@ -515,6 +533,7 @@ func TestWriteResetRejectsInvalidInputs(t *testing.T) {
 	}{
 		{"empty_ref", "", Parent{Mark: 1}},
 		{"invalid_parent", "refs/heads/main", Parent{}},
+		{"all_zero_oid", "refs/remotes/origin/main", Parent{OID: strings.Repeat("0", 40)}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

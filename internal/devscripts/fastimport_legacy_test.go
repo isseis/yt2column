@@ -91,35 +91,62 @@ func fullRepoHistoryShape(t *testing.T, f *gitFixture) string {
 	t.Helper()
 	f.syncWorkTree()
 	var b strings.Builder
+	const shortOIDLen = 12
 	labels := make(map[string]string)
+	shortLabels := make(map[string]string)
 	labelOf := func(oid string) string {
 		if l, ok := labels[oid]; ok {
 			return l
 		}
 		l := fmt.Sprintf("c%d", len(labels))
 		labels[oid] = l
+		if len(oid) >= shortOIDLen {
+			short := oid[:shortOIDLen]
+			if prev, exists := shortLabels[short]; exists && prev != l {
+				t.Fatalf("ambiguous 12-hex prefix %s for %s and %s", short, prev, l)
+			}
+			shortLabels[short] = l
+		}
 		return l
 	}
 	refs := strings.Fields(f.git("for-each-ref", "--format=%(refname)"))
+	commitsByRef := make([][]string, len(refs))
+	for i, ref := range refs {
+		commits := strings.Fields(f.git("rev-list", "--topo-order", ref))
+		commitsByRef[i] = commits
+		for _, c := range commits {
+			labelOf(c)
+		}
+	}
 	b.WriteString("refs:\n")
-	for _, ref := range refs {
+	for i, ref := range refs {
 		fmt.Fprintf(&b, "REF %s\n", ref)
-		for c := range strings.FieldsSeq(f.git("rev-list", "--topo-order", ref)) {
+		for _, c := range commitsByRef[i] {
 			label := labelOf(c)
 			tree := strings.TrimSpace(f.git("log", "-1", "--format=%T", c))
 			ident := strings.TrimSpace(f.git("log", "-1", "--format=%an <%ae>|%cn <%ce>", c))
 			parents := strings.Fields(f.git("log", "-1", "--format=%P", c))
 			parentLabels := make([]string, len(parents))
-			for i, p := range parents {
-				parentLabels[i] = labelOf(p)
+			for j, p := range parents {
+				parentLabels[j] = labelOf(p)
 			}
 			raw := f.git("cat-file", "commit", c)
 			_, msg, ok := strings.Cut(raw, "\n\n")
 			if !ok {
 				t.Fatalf("commit %s has no header/body separator", c)
 			}
-			msg = hex40Re.ReplaceAllString(msg, "<OID40>")
-			msg = hex12Re.ReplaceAllString(msg, "<OID12>")
+			msg = hex40Re.ReplaceAllStringFunc(msg, func(s string) string {
+				if l, ok := labels[s]; ok {
+					return "<OID40:" + l + ">"
+				}
+				return "<OID40>"
+			})
+			msg = hex12Re.ReplaceAllStringFunc(msg, func(s string) string {
+				if l, ok := shortLabels[s]; ok {
+					return "<OID12:" + l + ">"
+				}
+				return "<OID12>"
+			})
 			fmt.Fprintf(&b, "  commit %s tree=%s parents=%v ident=%s msg=%q\n", label, tree, parentLabels, ident, msg)
 		}
 	}

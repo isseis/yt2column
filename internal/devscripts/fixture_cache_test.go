@@ -187,6 +187,11 @@ func TestGitFixtureRefCacheInvalidation(t *testing.T) {
 		if got := f.originMainOID(); got != f.m0 {
 			t.Errorf("originMainOID after .git ref write = %s, want %s", got, f.m0)
 		}
+		// Re-populate HEAD cache before writing the feature ref so the next
+		// write is what invalidates cachedHeadOK.
+		if got := f.head(); got != c1 || !f.cachedHeadOK {
+			t.Fatalf("head before feature ref write = %s (cached=%v), want %s (cached=true)", got, f.cachedHeadOK, c1)
+		}
 		f.write(".git/refs/heads/feature", f.m0+"\n")
 		if got := f.head(); got != f.m0 {
 			t.Errorf("head after .git ref write = %s, want %s", got, f.m0)
