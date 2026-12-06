@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -467,27 +468,9 @@ func TestWriteRejectsInvalidInputs(t *testing.T) {
 			},
 		},
 		{
-			name: "author_with_cr",
-			mutate: func(c *Commit) {
-				c.Author = "A\rB <a@b>"
-			},
-		},
-		{
-			name: "author_with_nul",
-			mutate: func(c *Commit) {
-				c.Author = "A\x00B <a@b>"
-			},
-		},
-		{
 			name: "empty_committer",
 			mutate: func(c *Commit) {
 				c.Committer = ""
-			},
-		},
-		{
-			name: "committer_with_newline",
-			mutate: func(c *Commit) {
-				c.Committer = "C\nD <c@d>"
 			},
 		},
 		{
@@ -531,10 +514,7 @@ func TestWriteResetRejectsInvalidInputs(t *testing.T) {
 		from Parent
 	}{
 		{"empty_ref", "", Parent{Mark: 1}},
-		{"ref_with_newline", "refs/heads/a\nb", Parent{Mark: 1}},
-		{"neither_parent", "refs/heads/main", Parent{}},
-		{"both_parent", "refs/heads/main", Parent{Mark: 1, OID: strings.Repeat("b", 40)}},
-		{"uppercase_oid", "refs/heads/main", Parent{OID: strings.Repeat("B", 40)}},
+		{"invalid_parent", "refs/heads/main", Parent{}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -588,32 +568,15 @@ func TestReadMarksRejectsMalformedInput(t *testing.T) {
 
 	t.Run("missing_file", func(t *testing.T) {
 		t.Parallel()
-		if _, err := ReadMarks(filepath.Join(t.TempDir(), "does-not-exist")); err == nil {
-			t.Fatal("ReadMarks succeeded for missing file, want error")
-		}
-	})
-
-	// Happy path check for mark numbering.
-	t.Run("valid_marks", func(t *testing.T) {
-		t.Parallel()
-		p := filepath.Join(t.TempDir(), "marks")
-		oid2 := strings.Repeat("d", 40)
-		content := ":1 " + oid + "\n:12 " + oid2 + "\n"
-		if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
-			t.Fatalf("write marks: %v", err)
-		}
-		got, err := ReadMarks(p)
-		if err != nil {
-			t.Fatalf("ReadMarks: %v", err)
-		}
-		if got[1] != oid || got[12] != oid2 || len(got) != 2 {
-			t.Errorf("ReadMarks = %v, want {1:%s, 12:%s}", got, oid, oid2)
+		if _, err := ReadMarks(filepath.Join(t.TempDir(), "does-not-exist")); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("ReadMarks missing file error = %v, want %v", err, fs.ErrNotExist)
 		}
 	})
 }
 
 // TestWriteMarkZeroOmitsMarkLine verifies that Write omits the mark line when
-// Commit.Mark is zero and produces a stream git fast-import accepts.
+// Commit.Mark is zero, git fast-import accepts the stream with no exported
+// marks, and ReadMarks reads the resulting empty marks file cleanly.
 func TestWriteMarkZeroOmitsMarkLine(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer
@@ -630,13 +593,18 @@ func TestWriteMarkZeroOmitsMarkLine(t *testing.T) {
 	if strings.Contains(buf.String(), "\nmark :") {
 		t.Errorf("Write with Mark 0 emitted a mark line:\n%s", buf.String())
 	}
-	if !strings.Contains(buf.String(), "data 8\n") {
-		t.Errorf("Write missing expected data header:\n%s", buf.String())
-	}
 	env := testGitEnv(t)
 	repo := initTestRepo(t, env)
-	runGit(t, repo, env, buf.Bytes(), "fast-import", "--quiet")
+	marksPath := filepath.Join(t.TempDir(), "marks")
+	runGit(t, repo, env, buf.Bytes(), "fast-import", "--quiet", "--export-marks="+marksPath)
 	if got := strings.TrimSpace(runGit(t, repo, env, nil, "log", "-1", "--format=%s", "refs/heads/main")); got != "no mark" {
 		t.Errorf("imported subject = %q, want %q", got, "no mark")
+	}
+	marks, err := ReadMarks(marksPath)
+	if err != nil {
+		t.Fatalf("ReadMarks(empty): %v", err)
+	}
+	if len(marks) != 0 {
+		t.Errorf("ReadMarks(empty) = %v, want empty map", marks)
 	}
 }

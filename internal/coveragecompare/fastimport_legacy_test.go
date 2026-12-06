@@ -90,23 +90,33 @@ func legacyAbsentGoModCommits(r *testRepo) {
 func coverageRepoHistoryShape(t *testing.T, r *testRepo) string {
 	t.Helper()
 	var b strings.Builder
+	labels := make(map[string]string)
+	labelOf := func(oid string) string {
+		if l, ok := labels[oid]; ok {
+			return l
+		}
+		l := fmt.Sprintf("c%d", len(labels))
+		labels[oid] = l
+		return l
+	}
 	b.WriteString("refs:\n")
 	for ref := range strings.FieldsSeq(r.git("for-each-ref", "--format=%(refname)")) {
 		fmt.Fprintf(&b, "REF %s\n", ref)
 		for c := range strings.FieldsSeq(r.git("rev-list", "--topo-order", ref)) {
+			label := labelOf(c)
 			tree := strings.TrimSpace(r.git("log", "-1", "--format=%T", c))
 			ident := strings.TrimSpace(r.git("log", "-1", "--format=%an <%ae>|%cn <%ce>", c))
 			parents := strings.Fields(r.git("log", "-1", "--format=%P", c))
-			parentTrees := make([]string, len(parents))
+			parentLabels := make([]string, len(parents))
 			for i, p := range parents {
-				parentTrees[i] = strings.TrimSpace(r.git("log", "-1", "--format=%T", p))
+				parentLabels[i] = labelOf(p)
 			}
 			raw := r.git("cat-file", "commit", c)
 			_, msg, ok := strings.Cut(raw, "\n\n")
 			if !ok {
 				t.Fatalf("commit %s has no header/body separator", c)
 			}
-			fmt.Fprintf(&b, "  commit tree=%s parents=%v ident=%s msg=%q\n", tree, parentTrees, ident, msg)
+			fmt.Fprintf(&b, "  commit %s tree=%s parents=%v ident=%s msg=%q\n", label, tree, parentLabels, ident, msg)
 		}
 	}
 	b.WriteString("head: " + strings.TrimSpace(r.git("symbolic-ref", "HEAD")) + "\n")
@@ -146,52 +156,64 @@ func coverageRepoHistoryShape(t *testing.T, r *testRepo) string {
 func TestCoveragecompareFastImportMatchesLegacy(t *testing.T) {
 	t.Parallel()
 
-	t.Run("goRepo", func(t *testing.T) {
-		t.Parallel()
-		fi, _ := goRepo(t)
-		leg := legacyGoRepo(t)
-		if got, want := coverageRepoHistoryShape(t, fi), coverageRepoHistoryShape(t, leg); got != want {
-			t.Errorf("goRepo differs from legacy:\ngot:\n%s\nwant:\n%s", got, want)
-		}
-	})
-
-	t.Run("extRepo", func(t *testing.T) {
-		t.Parallel()
-		fi, _ := extRepo(t)
-		leg := legacyExtRepo(t)
-		if got, want := coverageRepoHistoryShape(t, fi), coverageRepoHistoryShape(t, leg); got != want {
-			t.Errorf("extRepo differs from legacy:\ngot:\n%s\nwant:\n%s", got, want)
-		}
-	})
-
-	t.Run("twoDeletionsRepo", func(t *testing.T) {
-		t.Parallel()
-		fi, _, _, _ := twoDeletionsRepo(t)
-		leg := legacyTwoDeletionsRepo(t)
-		if got, want := coverageRepoHistoryShape(t, fi), coverageRepoHistoryShape(t, leg); got != want {
-			t.Errorf("twoDeletionsRepo differs from legacy:\ngot:\n%s\nwant:\n%s", got, want)
-		}
-	})
-
-	t.Run("newGoModCommits", func(t *testing.T) {
-		t.Parallel()
-		fi, _ := goRepo(t)
-		newGoModCommits(fi, "go 1.21\n", "go 1.99\n")
-		leg := legacyGoRepo(t)
-		legacyNewGoModCommits(leg, "go 1.21\n", "go 1.99\n")
-		if got, want := coverageRepoHistoryShape(t, fi), coverageRepoHistoryShape(t, leg); got != want {
-			t.Errorf("newGoModCommits differs from legacy:\ngot:\n%s\nwant:\n%s", got, want)
-		}
-	})
-
-	t.Run("absentGoModCommits", func(t *testing.T) {
-		t.Parallel()
-		fi, _ := goRepo(t)
-		absentGoModCommits(fi)
-		leg := legacyGoRepo(t)
-		legacyAbsentGoModCommits(leg)
-		if got, want := coverageRepoHistoryShape(t, fi), coverageRepoHistoryShape(t, leg); got != want {
-			t.Errorf("absentGoModCommits differs from legacy:\ngot:\n%s\nwant:\n%s", got, want)
-		}
-	})
+	cases := []struct {
+		name  string
+		build func(t *testing.T) (fi, leg *testRepo)
+	}{
+		{
+			name: "goRepo",
+			build: func(t *testing.T) (*testRepo, *testRepo) {
+				t.Helper()
+				fi, _ := goRepo(t)
+				return fi, legacyGoRepo(t)
+			},
+		},
+		{
+			name: "extRepo",
+			build: func(t *testing.T) (*testRepo, *testRepo) {
+				t.Helper()
+				fi, _ := extRepo(t)
+				return fi, legacyExtRepo(t)
+			},
+		},
+		{
+			name: "twoDeletionsRepo",
+			build: func(t *testing.T) (*testRepo, *testRepo) {
+				t.Helper()
+				fi, _, _, _ := twoDeletionsRepo(t)
+				return fi, legacyTwoDeletionsRepo(t)
+			},
+		},
+		{
+			name: "newGoModCommits",
+			build: func(t *testing.T) (*testRepo, *testRepo) {
+				t.Helper()
+				fi, _ := goRepo(t)
+				newGoModCommits(fi, "go 1.21\n", "go 1.99\n")
+				leg := legacyGoRepo(t)
+				legacyNewGoModCommits(leg, "go 1.21\n", "go 1.99\n")
+				return fi, leg
+			},
+		},
+		{
+			name: "absentGoModCommits",
+			build: func(t *testing.T) (*testRepo, *testRepo) {
+				t.Helper()
+				fi, _ := goRepo(t)
+				absentGoModCommits(fi)
+				leg := legacyGoRepo(t)
+				legacyAbsentGoModCommits(leg)
+				return fi, leg
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fi, leg := tc.build(t)
+			if got, want := coverageRepoHistoryShape(t, fi), coverageRepoHistoryShape(t, leg); got != want {
+				t.Errorf("%s differs from legacy:\ngot:\n%s\nwant:\n%s", tc.name, got, want)
+			}
+		})
+	}
 }

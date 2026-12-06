@@ -83,25 +83,35 @@ func legacyRRConfigBranch(f *rrFixture) {
 	f.commit("unseen caf\u00e9")
 }
 
-// fullRepoHistoryShape describes every ref, every reachable commit's tree,
-// parent count/trees, author/committer name+email, exact message bytes
-// (with 12-hex and 40-hex commit IDs normalized), HEAD symbolic ref, index,
-// and work tree files.
+// fullRepoHistoryShape describes every ref, every reachable commit's symbolic
+// DAG label, tree, ordered parent labels, author/committer name+email, exact
+// message bytes (with 12-hex and 40-hex commit IDs normalized), HEAD symbolic
+// ref, index, and work tree files.
 func fullRepoHistoryShape(t *testing.T, f *gitFixture) string {
 	t.Helper()
 	f.syncWorkTree()
 	var b strings.Builder
+	labels := make(map[string]string)
+	labelOf := func(oid string) string {
+		if l, ok := labels[oid]; ok {
+			return l
+		}
+		l := fmt.Sprintf("c%d", len(labels))
+		labels[oid] = l
+		return l
+	}
 	refs := strings.Fields(f.git("for-each-ref", "--format=%(refname)"))
 	b.WriteString("refs:\n")
 	for _, ref := range refs {
 		fmt.Fprintf(&b, "REF %s\n", ref)
 		for c := range strings.FieldsSeq(f.git("rev-list", "--topo-order", ref)) {
+			label := labelOf(c)
 			tree := strings.TrimSpace(f.git("log", "-1", "--format=%T", c))
 			ident := strings.TrimSpace(f.git("log", "-1", "--format=%an <%ae>|%cn <%ce>", c))
 			parents := strings.Fields(f.git("log", "-1", "--format=%P", c))
-			parentTrees := make([]string, len(parents))
+			parentLabels := make([]string, len(parents))
 			for i, p := range parents {
-				parentTrees[i] = strings.TrimSpace(f.git("log", "-1", "--format=%T", p))
+				parentLabels[i] = labelOf(p)
 			}
 			raw := f.git("cat-file", "commit", c)
 			_, msg, ok := strings.Cut(raw, "\n\n")
@@ -110,7 +120,7 @@ func fullRepoHistoryShape(t *testing.T, f *gitFixture) string {
 			}
 			msg = hex40Re.ReplaceAllString(msg, "<OID40>")
 			msg = hex12Re.ReplaceAllString(msg, "<OID12>")
-			fmt.Fprintf(&b, "  commit tree=%s parents=%v ident=%s msg=%q\n", tree, parentTrees, ident, msg)
+			fmt.Fprintf(&b, "  commit %s tree=%s parents=%v ident=%s msg=%q\n", label, tree, parentLabels, ident, msg)
 		}
 	}
 	b.WriteString("head: " + strings.TrimSpace(f.git("symbolic-ref", "HEAD")) + "\n")
@@ -152,29 +162,25 @@ func TestDevscriptsFastImportMatchesLegacy(t *testing.T) {
 	realContext := doctestutil.ReadDoc(t, contextPath)
 	form := seenRangeForm(t)
 
-	t.Run("buildRRBase_with_context", func(t *testing.T) {
-		t.Parallel()
-		fiDir := t.TempDir()
-		buildRRBase(t, fiDir, realContext)
-		fi := &gitFixture{t: t, home: filepath.Join(fiDir, "home"), tmp: filepath.Join(fiDir, "tmp"), repo: filepath.Join(fiDir, "repo")}
+	for _, tc := range []struct {
+		name string
+		ctx  string
+	}{
+		{"buildRRBase_with_context", realContext},
+		{"buildRRBase_without_context", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fiDir := t.TempDir()
+			buildRRBase(t, fiDir, tc.ctx)
+			fi := &gitFixture{t: t, home: filepath.Join(fiDir, "home"), tmp: filepath.Join(fiDir, "tmp"), repo: filepath.Join(fiDir, "repo")}
 
-		leg, _ := legacyBuildRRBase(t, t.TempDir(), realContext)
-		if got, want := fullRepoHistoryShape(t, fi), fullRepoHistoryShape(t, leg); got != want {
-			t.Errorf("buildRRBase differs from legacy:\ngot:\n%s\nwant:\n%s", got, want)
-		}
-	})
-
-	t.Run("buildRRBase_without_context", func(t *testing.T) {
-		t.Parallel()
-		fiDir := t.TempDir()
-		buildRRBase(t, fiDir, "")
-		fi := &gitFixture{t: t, home: filepath.Join(fiDir, "home"), tmp: filepath.Join(fiDir, "tmp"), repo: filepath.Join(fiDir, "repo")}
-
-		leg, _ := legacyBuildRRBase(t, t.TempDir(), "")
-		if got, want := fullRepoHistoryShape(t, fi), fullRepoHistoryShape(t, leg); got != want {
-			t.Errorf("buildRRBase without context differs from legacy:\ngot:\n%s\nwant:\n%s", got, want)
-		}
-	})
+			leg, _ := legacyBuildRRBase(t, t.TempDir(), tc.ctx)
+			if got, want := fullRepoHistoryShape(t, fi), fullRepoHistoryShape(t, leg); got != want {
+				t.Errorf("%s differs from legacy:\ngot:\n%s\nwant:\n%s", tc.name, got, want)
+			}
+		})
+	}
 
 	t.Run("buildHRDBase", func(t *testing.T) {
 		t.Parallel()

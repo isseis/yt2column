@@ -9,32 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/isseis/yt2column/internal/snapshottest"
 )
-
-func TestMain(m *testing.M) {
-	os.Exit(runWithSnapshotStore(m))
-}
-
-func runWithSnapshotStore(m *testing.M) int {
-	root, err := os.MkdirTemp("", "yt2column-fixprroute-snapshots-")
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "create snapshot store directory: %v\n", err)
-		return 1
-	}
-	snapshotStore = snapshottest.NewStore(root)
-	code := m.Run()
-	if err := snapshotStore.Close(); err != nil {
-		fmt.Fprintf(os.Stderr, "close snapshot store: %v\n", err)
-		code = 1
-	}
-	if err := os.RemoveAll(root); err != nil {
-		fmt.Fprintf(os.Stderr, "remove %s: %v\n", root, err)
-		code = 1
-	}
-	return code
-}
 
 func legacyNewRepo(t *testing.T) *repo {
 	t.Helper()
@@ -103,23 +78,33 @@ func repoHistoryShape(t *testing.T, r *repo) string {
 	t.Helper()
 	r.syncWorkTree()
 	var b strings.Builder
+	labels := make(map[string]string)
+	labelOf := func(oid string) string {
+		if l, ok := labels[oid]; ok {
+			return l
+		}
+		l := fmt.Sprintf("c%d", len(labels))
+		labels[oid] = l
+		return l
+	}
 	b.WriteString("refs:\n")
 	for ref := range strings.FieldsSeq(r.git("for-each-ref", "--format=%(refname)")) {
 		fmt.Fprintf(&b, "REF %s\n", ref)
 		for c := range strings.FieldsSeq(r.git("rev-list", "--topo-order", ref)) {
+			label := labelOf(c)
 			tree := strings.TrimSpace(r.git("log", "-1", "--format=%T", c))
 			ident := strings.TrimSpace(r.git("log", "-1", "--format=%an <%ae>|%cn <%ce>", c))
 			parents := strings.Fields(r.git("log", "-1", "--format=%P", c))
-			parentTrees := make([]string, len(parents))
+			parentLabels := make([]string, len(parents))
 			for i, p := range parents {
-				parentTrees[i] = strings.TrimSpace(r.git("log", "-1", "--format=%T", p))
+				parentLabels[i] = labelOf(p)
 			}
 			raw := r.git("cat-file", "commit", c)
 			_, msg, ok := strings.Cut(raw, "\n\n")
 			if !ok {
 				t.Fatalf("commit %s has no header/body separator", c)
 			}
-			fmt.Fprintf(&b, "  commit tree=%s parents=%v ident=%s msg=%q\n", tree, parentTrees, ident, msg)
+			fmt.Fprintf(&b, "  commit %s tree=%s parents=%v ident=%s msg=%q\n", label, tree, parentLabels, ident, msg)
 		}
 	}
 	b.WriteString("head: " + strings.TrimSpace(r.git("symbolic-ref", "HEAD")) + "\n")
@@ -168,25 +153,22 @@ func TestFixprrouteFastImportMatchesLegacy(t *testing.T) {
 	t.Parallel()
 	w := readPlanWords(t)
 
-	t.Run("scenario_modify_plan", func(t *testing.T) {
-		t.Parallel()
-		s := scenario{cPlan: threeMarkers(w, "high", "", ""), hPlan: threeMarkers(w, "high", testURL, "")}
-		fi, _, _ := s.build(t)
-		leg := legacyScenarioBuild(t, s)
-		if got, want := repoHistoryShape(t, fi), repoHistoryShape(t, leg); got != want {
-			t.Errorf("scenario.build differs from legacy:\ngot:\n%s\nwant:\n%s", got, want)
-		}
-	})
-
-	t.Run("scenario_delete_plan", func(t *testing.T) {
-		t.Parallel()
-		s := scenario{cPlan: threeMarkers(w, "high", "", "")}
-		fi, _, _ := s.build(t)
-		leg := legacyScenarioBuild(t, s)
-		if got, want := repoHistoryShape(t, fi), repoHistoryShape(t, leg); got != want {
-			t.Errorf("scenario.build (delete) differs from legacy:\ngot:\n%s\nwant:\n%s", got, want)
-		}
-	})
+	for _, tc := range []struct {
+		name string
+		s    scenario
+	}{
+		{"scenario_modify_plan", scenario{cPlan: threeMarkers(w, "high", "", ""), hPlan: threeMarkers(w, "high", testURL, "")}},
+		{"scenario_delete_plan", scenario{cPlan: threeMarkers(w, "high", "", "")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fi, _, _ := tc.s.build(t)
+			leg := legacyScenarioBuild(t, tc.s)
+			if got, want := repoHistoryShape(t, fi), repoHistoryShape(t, leg); got != want {
+				t.Errorf("%s differs from legacy:\ngot:\n%s\nwant:\n%s", tc.name, got, want)
+			}
+		})
+	}
 
 	for _, change := range []string{"add", "modify", "type change"} {
 		t.Run("doc_"+change, func(t *testing.T) {

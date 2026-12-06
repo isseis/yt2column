@@ -9,9 +9,9 @@ import (
 )
 
 // TestGitFixtureRefCacheInvalidation verifies that gitFixture caches HEAD and
-// refs/remotes/origin/main across named helpers and shared snapshots, and
-// discards the cached values on every path that can mutate refs outside named
-// fast-import methods.
+// refs/remotes/origin/main across named fast-import helpers and shared
+// snapshots, and returns fresh OIDs after mutations via generic git, direct
+// commit/merge/record-fallback calls, .git/ writes, and decide tool runs.
 func TestGitFixtureRefCacheInvalidation(t *testing.T) {
 	t.Parallel()
 	form := seenRangeForm(t)
@@ -123,28 +123,7 @@ func TestGitFixtureRefCacheInvalidation(t *testing.T) {
 		}
 	})
 
-	t.Run("shared_snapshot_preserves_dirty_flag_and_syncs_work_tree", func(t *testing.T) {
-		t.Parallel()
-		realContext := doctestutil.ReadDoc(t, contextPath)
-		workCase := rrCase{
-			name: "work_dirty_snapshot",
-			prep: rrPrepShared,
-			setup: func(f *rrFixture) []string {
-				f.work("dirty-work")
-				return []string{"none", f.head()}
-			},
-		}
-		sn := loadRRCase(t, []string{"TestGitFixtureRefCacheInvalidation", workCase.name}, workCase, form, crossCheckForms{}, realContext)
-		f := rrFixtureOverGroup(t, sn, form, crossCheckForms{}, realContext)
-		if !f.workTreeDirty {
-			t.Fatal("shared snapshot copy lost workTreeDirty flag from fast-import setup")
-		}
-		if st := f.git("status", "--porcelain"); st != "" {
-			t.Errorf("git status after sync on copied snapshot = %q, want clean work tree", st)
-		}
-	})
-
-	t.Run("direct_commit_and_record_fallback_invalidate_head", func(t *testing.T) {
+	t.Run("direct_commit_merge_and_record_fallback_invalidate_head", func(t *testing.T) {
 		t.Parallel()
 		f := newRRFixture(t, form)
 		before := f.head()
@@ -172,19 +151,45 @@ func TestGitFixtureRefCacheInvalidation(t *testing.T) {
 		}
 		afterRecord := f.head()
 		if afterRecord == afterCommit || afterRecord != f.rev("HEAD") {
-			t.Errorf("head after record fallback = %s, want %s (before=%s)", afterRecord, f.rev("HEAD"), afterCommit)
+			t.Fatalf("head after record fallback = %s, want %s (before=%s)", afterRecord, f.rev("HEAD"), afterCommit)
+		}
+
+		// rrFixture.merge moves HEAD while preserving cached origin/main.
+		f.side("merge-side", f.mb)
+		mergeOID := f.merge("merge-side")
+		if mergeOID == afterRecord || mergeOID != f.rev("HEAD") {
+			t.Fatalf("head after merge = %s, want %s (before=%s)", mergeOID, f.rev("HEAD"), afterRecord)
+		}
+		if !f.cachedOriginMainOK || f.originMainOID() != f.mb {
+			t.Errorf("merge corrupted origin/main cache: ok=%v got=%s want=%s", f.cachedOriginMainOK, f.originMainOID(), f.mb)
+		}
+
+		// hrdFixture.record fallback with pendingWrites set also returns new HEAD.
+		hf := loadHRDFixture(t, doctestutil.ReadDoc(t, contextPath), markersPlanWith(t, "high"), "")
+		hBefore := hf.head()
+		hf.write("unstaged.txt", "y\n")
+		hAfter := hf.record("hrd fallback record")
+		if hAfter == hBefore || hAfter != hf.rev("HEAD") {
+			t.Errorf("hrd record fallback head = %s, want %s (before=%s)", hAfter, hf.rev("HEAD"), hBefore)
 		}
 	})
 
 	t.Run("gitdir_write_and_tool_run_invalidate_cache", func(t *testing.T) {
 		t.Parallel()
 		f := newRRFixture(t, form)
-		if !f.cachedHeadOK || !f.cachedOriginMainOK {
-			t.Fatal("cache not populated before .git write")
+		c1 := f.work("c1")
+		if !f.cachedHeadOK || !f.cachedOriginMainOK || f.head() != c1 || f.originMainOID() != f.mb {
+			t.Fatalf("cache not populated before .git ref write: headOK=%v originMainOK=%v", f.cachedHeadOK, f.cachedOriginMainOK)
 		}
-		f.write(".git/info/grafts", f.head()+"\n")
-		if f.cachedHeadOK || f.cachedOriginMainOK {
-			t.Fatalf(".git write left cache valid: headOK=%v originMainOK=%v", f.cachedHeadOK, f.cachedOriginMainOK)
+		// Mutate loose ref files directly via f.write under .git/ and verify
+		// observable reads return the new OIDs rather than cached values.
+		f.write(".git/refs/remotes/origin/main", f.m0+"\n")
+		if got := f.originMainOID(); got != f.m0 {
+			t.Errorf("originMainOID after .git ref write = %s, want %s", got, f.m0)
+		}
+		f.write(".git/refs/heads/feature", f.m0+"\n")
+		if got := f.head(); got != f.m0 {
+			t.Errorf("head after .git ref write = %s, want %s", got, f.m0)
 		}
 
 		f2 := newRRFixture(t, form)
@@ -197,4 +202,29 @@ func TestGitFixtureRefCacheInvalidation(t *testing.T) {
 			t.Fatalf("runDecideTool left cache valid: headOK=%v originMainOK=%v", f2.cachedHeadOK, f2.cachedOriginMainOK)
 		}
 	})
+}
+
+// TestSharedSnapshotPreservesWorkTreeDirty verifies that a shared case whose
+// setup leaves workTreeDirty set via fast-import starts unsynced after copy
+// and aligns cleanly to HEAD when f.git triggers syncWorkTree.
+func TestSharedSnapshotPreservesWorkTreeDirty(t *testing.T) {
+	t.Parallel()
+	form := seenRangeForm(t)
+	realContext := doctestutil.ReadDoc(t, contextPath)
+	workCase := rrCase{
+		name: "work_dirty_snapshot",
+		prep: rrPrepShared,
+		setup: func(f *rrFixture) []string {
+			f.work("dirty-work")
+			return []string{"none", f.head()}
+		},
+	}
+	sn := loadRRCase(t, []string{"TestSharedSnapshotPreservesWorkTreeDirty", workCase.name}, workCase, form, crossCheckForms{}, realContext)
+	f := rrFixtureOverGroup(t, sn, form, crossCheckForms{}, realContext)
+	if before := f.gitRaw("status", "--porcelain"); before == "" {
+		t.Fatal("copied snapshot work tree was already clean before syncWorkTree, so test checks nothing")
+	}
+	if after := f.git("status", "--porcelain"); after != "" {
+		t.Errorf("git status after sync on copied snapshot = %q, want clean work tree", after)
+	}
 }

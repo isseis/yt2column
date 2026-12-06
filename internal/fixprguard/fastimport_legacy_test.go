@@ -44,55 +44,67 @@ func legacyMergeOnHead(p reviewRound) {
 }
 
 // reviewRepoHistoryShape renders trees (normalizing each commit's own parent
-// OID when embedded in docs/notes/review.md), parents, author/committer
-// identities, commit message bytes, local and remote refs, HEAD, index, and
-// work-tree files so fast-import and legacy git helpers can be compared.
+// OID when embedded in docs/notes/review.md), ordered DAG parent labels,
+// author/committer identities, commit message bytes, local and remote refs,
+// HEAD, index, and work-tree files so fast-import and legacy git helpers can
+// be compared.
 func reviewRepoHistoryShape(t *testing.T, r *testRepo) string {
 	t.Helper()
-	var b strings.Builder
-	commitShape := func(dir, c string) string {
-		ident := strings.TrimSpace(r.gitIn(dir, "log", "-1", "--format=%an <%ae>|%cn <%ce>", c))
-		parents := strings.Fields(r.gitIn(dir, "log", "-1", "--format=%P", c))
-		raw := r.gitIn(dir, "cat-file", "commit", c)
-		_, msg, ok := strings.Cut(raw, "\n\n")
-		if !ok {
-			t.Fatalf("commit %s has no header/body separator", c)
+	renderRefs := func(dir, prefix string) string {
+		var b strings.Builder
+		labels := make(map[string]string)
+		labelOf := func(oid string) string {
+			if l, ok := labels[oid]; ok {
+				return l
+			}
+			l := fmt.Sprintf("c%d", len(labels))
+			labels[oid] = l
+			return l
 		}
-		var treeBuf strings.Builder
-		for line := range strings.SplitSeq(strings.TrimSuffix(r.gitIn(dir, "ls-tree", "-r", c), "\n"), "\n") {
-			if line == "" {
-				continue
+		for ref := range strings.FieldsSeq(r.gitIn(dir, "for-each-ref", "--format=%(refname)")) {
+			fmt.Fprintf(&b, "%s %s\n", prefix, ref)
+			for c := range strings.FieldsSeq(r.gitIn(dir, "rev-list", "--topo-order", ref)) {
+				label := labelOf(c)
+				ident := strings.TrimSpace(r.gitIn(dir, "log", "-1", "--format=%an <%ae>|%cn <%ce>", c))
+				parents := strings.Fields(r.gitIn(dir, "log", "-1", "--format=%P", c))
+				parentLabels := make([]string, len(parents))
+				for i, p := range parents {
+					parentLabels[i] = labelOf(p)
+				}
+				raw := r.gitIn(dir, "cat-file", "commit", c)
+				_, msg, ok := strings.Cut(raw, "\n\n")
+				if !ok {
+					t.Fatalf("commit %s has no header/body separator", c)
+				}
+				var treeBuf strings.Builder
+				for line := range strings.SplitSeq(strings.TrimSuffix(r.gitIn(dir, "ls-tree", "-r", c), "\n"), "\n") {
+					if line == "" {
+						continue
+					}
+					meta, path, ok := strings.Cut(line, "\t")
+					if !ok {
+						t.Fatalf("unexpected ls-tree line %q", line)
+					}
+					fields := strings.Fields(meta)
+					if path == "docs/notes/review.md" && len(parents) == 1 {
+						content := r.gitIn(dir, "cat-file", "blob", fields[2])
+						content = strings.ReplaceAll(content, parents[0], "<PARENT_OID>")
+						fmt.Fprintf(&treeBuf, "    %s %s %s=%q\n", fields[0], fields[1], path, content)
+						continue
+					}
+					fmt.Fprintf(&treeBuf, "    %s %s %s %s\n", fields[0], fields[1], fields[2], path)
+				}
+				fmt.Fprintf(&b, "  commit %s parents=%v ident=%s msg=%q\n%s", label, parentLabels, ident, msg, treeBuf.String())
 			}
-			meta, path, ok := strings.Cut(line, "\t")
-			if !ok {
-				t.Fatalf("unexpected ls-tree line %q", line)
-			}
-			fields := strings.Fields(meta)
-			if path == "docs/notes/review.md" && len(parents) == 1 {
-				content := r.gitIn(dir, "cat-file", "blob", fields[2])
-				content = strings.ReplaceAll(content, parents[0], "<PARENT_OID>")
-				fmt.Fprintf(&treeBuf, "    %s %s %s=%q\n", fields[0], fields[1], path, content)
-				continue
-			}
-			fmt.Fprintf(&treeBuf, "    %s %s %s %s\n", fields[0], fields[1], fields[2], path)
 		}
-		return fmt.Sprintf("  commit parents=%d ident=%s msg=%q\n%s", len(parents), ident, msg, treeBuf.String())
+		return b.String()
 	}
 
+	var b strings.Builder
 	b.WriteString("local-refs:\n")
-	for ref := range strings.FieldsSeq(r.Git("for-each-ref", "--format=%(refname)")) {
-		fmt.Fprintf(&b, "REF %s\n", ref)
-		for c := range strings.FieldsSeq(r.Git("rev-list", "--topo-order", ref)) {
-			b.WriteString(commitShape(r.Dir, c))
-		}
-	}
+	b.WriteString(renderRefs(r.Dir, "REF"))
 	b.WriteString("remote-refs:\n")
-	for ref := range strings.FieldsSeq(r.gitIn(r.Remote, "for-each-ref", "--format=%(refname)")) {
-		fmt.Fprintf(&b, "REMOTE %s\n", ref)
-		for c := range strings.FieldsSeq(r.gitIn(r.Remote, "rev-list", "--topo-order", ref)) {
-			b.WriteString(commitShape(r.Remote, c))
-		}
-	}
+	b.WriteString(renderRefs(r.Remote, "REMOTE"))
 	b.WriteString("head: " + strings.TrimSpace(r.Git("symbolic-ref", "HEAD")) + "\n")
 	headParents := strings.Fields(r.Git("log", "-1", "--format=%P", "HEAD"))
 	b.WriteString("index:\n")
@@ -148,40 +160,53 @@ func reviewRepoHistoryShape(t *testing.T, r *testRepo) string {
 
 // TestFixprguardFastImportMatchesLegacy verifies that fast-import review round,
 // review commit, and merge helpers match the legacy git helpers in trees,
-// parents, identities, messages, local and remote refs, HEAD, index, and work tree.
+// ordered DAG parents, identities, messages, local and remote refs, HEAD,
+// index, and work tree.
 func TestFixprguardFastImportMatchesLegacy(t *testing.T) {
 	t.Parallel()
-
-	t.Run("newReviewRound_0", func(t *testing.T) {
-		t.Parallel()
-		fi := newReviewRound(t, newTestRepo(t), 0)
-		leg := legacyNewReviewRound(t, newTestRepo(t), 0)
-		if got, want := reviewRepoHistoryShape(t, fi.r), reviewRepoHistoryShape(t, leg.r); got != want {
-			t.Errorf("newReviewRound(0) differs from legacy:\ngot:\n%s\nwant:\n%s", got, want)
-		}
-	})
-
-	t.Run("newReviewRound_3_and_addReviewCommits", func(t *testing.T) {
-		t.Parallel()
-		fi := newReviewRound(t, newTestRepo(t), 3)
-		fi.addReviewCommits(2)
-		leg := legacyNewReviewRound(t, newTestRepo(t), 3)
-		legacyAddReviewCommits(leg, 2)
-		if got, want := reviewRepoHistoryShape(t, fi.r), reviewRepoHistoryShape(t, leg.r); got != want {
-			t.Errorf("newReviewRound(3)+addReviewCommits(2) differs from legacy:\ngot:\n%s\nwant:\n%s", got, want)
-		}
-	})
-
-	t.Run("mergeOnHead_and_addReviewCommits", func(t *testing.T) {
-		t.Parallel()
-		fi := newReviewRound(t, newTestRepo(t), 0)
-		fi.mergeOnHead()
-		fi.addReviewCommits(1)
-		leg := legacyNewReviewRound(t, newTestRepo(t), 0)
-		legacyMergeOnHead(leg)
-		legacyAddReviewCommits(leg, 1)
-		if got, want := reviewRepoHistoryShape(t, fi.r), reviewRepoHistoryShape(t, leg.r); got != want {
-			t.Errorf("mergeOnHead+addReviewCommits differs from legacy:\ngot:\n%s\nwant:\n%s", got, want)
-		}
-	})
+	cases := []struct {
+		name  string
+		build func(t *testing.T) (fi, leg *testRepo)
+	}{
+		{
+			name: "newReviewRound_0",
+			build: func(t *testing.T) (*testRepo, *testRepo) {
+				t.Helper()
+				return newReviewRound(t, newTestRepo(t), 0).r, legacyNewReviewRound(t, newTestRepo(t), 0).r
+			},
+		},
+		{
+			name: "newReviewRound_3_and_addReviewCommits",
+			build: func(t *testing.T) (*testRepo, *testRepo) {
+				t.Helper()
+				fi := newReviewRound(t, newTestRepo(t), 3)
+				fi.addReviewCommits(2)
+				leg := legacyNewReviewRound(t, newTestRepo(t), 3)
+				legacyAddReviewCommits(leg, 2)
+				return fi.r, leg.r
+			},
+		},
+		{
+			name: "mergeOnHead_and_addReviewCommits",
+			build: func(t *testing.T) (*testRepo, *testRepo) {
+				t.Helper()
+				fi := newReviewRound(t, newTestRepo(t), 0)
+				fi.mergeOnHead()
+				fi.addReviewCommits(1)
+				leg := legacyNewReviewRound(t, newTestRepo(t), 0)
+				legacyMergeOnHead(leg)
+				legacyAddReviewCommits(leg, 1)
+				return fi.r, leg.r
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fi, leg := tc.build(t)
+			if got, want := reviewRepoHistoryShape(t, fi), reviewRepoHistoryShape(t, leg); got != want {
+				t.Errorf("%s differs from legacy:\ngot:\n%s\nwant:\n%s", tc.name, got, want)
+			}
+		})
+	}
 }

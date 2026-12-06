@@ -31,36 +31,43 @@ func legacyReviewRepo(t *testing.T, n int) *testRepo {
 func cmdReviewRepoShape(t *testing.T, r *testRepo) string {
 	t.Helper()
 	remote := filepath.Join(filepath.Dir(r.Dir), "remote.git")
-	commitShape := func(dir, c string) string {
-		tree := strings.TrimSpace(r.gitIn(dir, "log", "-1", "--format=%T", c))
-		ident := strings.TrimSpace(r.gitIn(dir, "log", "-1", "--format=%an <%ae>|%cn <%ce>", c))
-		parents := strings.Fields(r.gitIn(dir, "log", "-1", "--format=%P", c))
-		parentTrees := make([]string, len(parents))
-		for i, p := range parents {
-			parentTrees[i] = strings.TrimSpace(r.gitIn(dir, "log", "-1", "--format=%T", p))
+	renderRefs := func(dir, prefix string) string {
+		var b strings.Builder
+		labels := make(map[string]string)
+		labelOf := func(oid string) string {
+			if l, ok := labels[oid]; ok {
+				return l
+			}
+			l := fmt.Sprintf("c%d", len(labels))
+			labels[oid] = l
+			return l
 		}
-		raw := r.gitIn(dir, "cat-file", "commit", c)
-		_, msg, ok := strings.Cut(raw, "\n\n")
-		if !ok {
-			t.Fatalf("commit %s has no header/body separator", c)
+		for ref := range strings.FieldsSeq(r.gitIn(dir, "for-each-ref", "--format=%(refname)")) {
+			fmt.Fprintf(&b, "%s %s\n", prefix, ref)
+			for c := range strings.FieldsSeq(r.gitIn(dir, "rev-list", "--topo-order", ref)) {
+				label := labelOf(c)
+				tree := strings.TrimSpace(r.gitIn(dir, "log", "-1", "--format=%T", c))
+				ident := strings.TrimSpace(r.gitIn(dir, "log", "-1", "--format=%an <%ae>|%cn <%ce>", c))
+				parents := strings.Fields(r.gitIn(dir, "log", "-1", "--format=%P", c))
+				parentLabels := make([]string, len(parents))
+				for i, p := range parents {
+					parentLabels[i] = labelOf(p)
+				}
+				raw := r.gitIn(dir, "cat-file", "commit", c)
+				_, msg, ok := strings.Cut(raw, "\n\n")
+				if !ok {
+					t.Fatalf("commit %s has no header/body separator", c)
+				}
+				fmt.Fprintf(&b, "  commit %s tree=%s parents=%v ident=%s msg=%q\n", label, tree, parentLabels, ident, msg)
+			}
 		}
-		return fmt.Sprintf("  commit tree=%s parents=%v ident=%s msg=%q\n", tree, parentTrees, ident, msg)
+		return b.String()
 	}
 	var b strings.Builder
 	b.WriteString("local-refs:\n")
-	for ref := range strings.FieldsSeq(r.Git("for-each-ref", "--format=%(refname)")) {
-		fmt.Fprintf(&b, "REF %s\n", ref)
-		for c := range strings.FieldsSeq(r.Git("rev-list", "--topo-order", ref)) {
-			b.WriteString(commitShape(r.Dir, c))
-		}
-	}
+	b.WriteString(renderRefs(r.Dir, "REF"))
 	b.WriteString("remote-refs:\n")
-	for ref := range strings.FieldsSeq(r.gitIn(remote, "for-each-ref", "--format=%(refname)")) {
-		fmt.Fprintf(&b, "REMOTE %s\n", ref)
-		for c := range strings.FieldsSeq(r.gitIn(remote, "rev-list", "--topo-order", ref)) {
-			b.WriteString(commitShape(remote, c))
-		}
-	}
+	b.WriteString(renderRefs(remote, "REMOTE"))
 	b.WriteString("head: " + strings.TrimSpace(r.Git("symbolic-ref", "HEAD")) + "\n")
 	b.WriteString("index:\n" + r.Git("ls-files", "-s"))
 	b.WriteString("files:\n")
