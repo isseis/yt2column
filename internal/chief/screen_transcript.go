@@ -1019,9 +1019,10 @@ func isPlainUserRejection(members, blockFields map[string]strictjson.Value, isEr
 	return true
 }
 
-// isDeclaredOptionAnswer reports whether toolUseResult carries empty
-// annotations and answers matching every declared question of questions with
-// one of that question's declared option labels. A repeated consumed JSON
+// isDeclaredOptionAnswer reports whether toolUseResult carries no member other
+// than answers, annotations, and questions, empty annotations, and answers
+// matching every declared question of questions with one of that question's
+// declared option labels. A repeated consumed JSON
 // member returns ok=false so the transcript is unreadable.
 func isDeclaredOptionAnswer(members map[string]strictjson.Value, questions map[string][]string) (safe, ok bool) {
 	turVal, err := strictjson.Required(members, "toolUseResult")
@@ -1032,9 +1033,14 @@ func isDeclaredOptionAnswer(members map[string]strictjson.Value, questions map[s
 	if err != nil {
 		return false, true
 	}
-	turFields, err := turObj.Collect("answers", "annotations")
-	if err != nil {
+	if _, err := turObj.Collect("answers", "annotations"); err != nil {
 		return false, false
+	}
+	// Every sampled toolUseResult holds exactly these three members; any
+	// other member may carry the human's words, so it counts as human input.
+	turFields, err := turObj.CollectOnly("answers", "annotations", "questions")
+	if err != nil {
+		return false, true
 	}
 	annVal, err := strictjson.Required(turFields, "annotations")
 	if err != nil {

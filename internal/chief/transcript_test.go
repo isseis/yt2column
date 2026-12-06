@@ -323,6 +323,30 @@ func TestAnswerIsHumanInput(t *testing.T) {
 			wantInput: LaterInputAfter,
 		},
 		{
+			name: "AskUserQuestion with questions member matching declared option",
+			lines: []string{
+				askToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_q1","content":"ok"}]},"toolUseResult":{"questions":[],"answers":{"Proceed?":"Yes"},"annotations":{}},"permissionDecision":{"decision":"accept","source":"user_temporary"}}`,
+			},
+			wantInput: LaterInputNone,
+		},
+		{
+			name: "AskUserQuestion toolUseResult with unsampled member",
+			lines: []string{
+				askToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_q1","content":"ok"}]},"toolUseResult":{"answers":{"Proceed?":"Yes"},"annotations":{},"otherText":"please wait"},"permissionDecision":{"decision":"accept","source":"user_temporary"}}`,
+			},
+			wantInput: LaterInputAfter,
+		},
+		{
+			name: "AskUserQuestion toolUseResult with duplicate questions member",
+			lines: []string{
+				askToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_q1","content":"ok"}]},"toolUseResult":{"questions":[],"questions":[],"answers":{"Proceed?":"Yes"},"annotations":{}},"permissionDecision":{"decision":"accept","source":"user_temporary"}}`,
+			},
+			wantInput: LaterInputAfter,
+		},
+		{
 			name: "AskUserQuestion missing annotations field",
 			lines: []string{
 				askToolUse,
