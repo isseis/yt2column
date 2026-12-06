@@ -143,7 +143,7 @@ func TestWriteMatchesGit(t *testing.T) {
 	gitDir := initTestRepo(t, env)
 
 	// Paths that exercise fast-import quoting: LF, double-quote, backslash,
-	// leading space, and non-ASCII UTF-8 bytes ("日本語.txt").
+	// leading space, and non-ASCII UTF-8 bytes.
 	const (
 		pathLF       = "dir/line\nbreak.txt"
 		pathQuote    = `dir/with"quote.txt`
