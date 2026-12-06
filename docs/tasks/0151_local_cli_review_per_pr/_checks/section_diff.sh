@@ -31,7 +31,10 @@ extract() {
 	git show "$rev:$path" > "$tmp/doc" || return 1
 	n=$(grep -cE "$start" "$tmp/doc")
 	[ "$n" = 1 ] || { echo "section_diff: $path at $rev: start pattern found $n times" >&2; return 1; }
-	awk -v start="$start" -v end="$end" '
+	# The patterns go through the environment: awk -v would read their
+	# backslashes as escapes.
+	START=$start END_PATTERN=$end awk '
+		BEGIN { start = ENVIRON["START"]; end = ENVIRON["END_PATTERN"] }
 		found == 0 && $0 ~ start { found = 1; print; next }
 		found == 1 {
 			if (end == "indent2") {
