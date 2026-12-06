@@ -347,7 +347,25 @@ PR-3 の自動送信を `hold` にするのは、PR-2 のマージの後に、�
 - [ ] PR がマージされた
 - [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
-PR-4 の自動送信を `hold` にするのは、`/runplan` の前に、人が対話のセッションで標本の元になる transcript を作る必要があるためである（ステップ 4-2・4-4）。人は Claude Code のセッションで、`/effort` を 2 つの形で打ち、AskUserQuestion に選択肢・自由な文・注記つきで答え、権限の確かめを許可し、文なしと文ありで拒否する。その transcript のパスを `/runplan` に渡す。標本にするのは必要な行だけで、`testdata/README.md` の規則（識別できる情報を含めない）に従う。
+PR-4 の自動送信を `hold` にするのは、`/runplan` の前に、人が対話のセッションで標本の元になる transcript を作る必要があるためである（ステップ 4-2・4-4）。標本の元は、2026-12-06 に下の「PR-4 の標本の元」のとおりにそろえた。`/runplan` は、ステップ 4-2・4-4 の標本をこの表の行から採る。標本にするのは必要な行だけで、`testdata/README.md` の規則（識別できる情報を含めない）に従う。
+
+**PR-4 の標本の元。** 既存の transcript（`~/.claude/projects/` の下）にある形はそこから選び、ない形だけを人が作った。人が作ったのは、注記つきの答え（このタスクの対話のセッションで、エージェントが出した AskUserQuestion に人が注記を付けた）と、引数つきの `/effort` と文つきの権限の拒否（`~/tmp/staff-sample` で `claude --permission-mode default` を起動した採取用のセッション）の 3 つである。Claude Code が古い transcript を消しても採れるように、下の 8 つの元のファイルを、リポジトリの外の `~/tmp/staff-sample/sources/` に名前を変えずに写した（権限は `700` のディレクトリ）。表の「ファイル」はそのファイル名の先頭 8 文字、「行」は 1 から数えた行の番号である。
+
+| 形 | ファイル | 行 | 版 | 読んで確かめたこと |
+|---|---|---|---|---|
+| `/effort` の引数つき・`saved as your default for new sessions` | `f89f8767`（採取用のセッション） | 6〜8、11〜13 | 2.1.337 | `<command-args>` が `medium`・`high`。staff が打つ形である。stdout は `Set effort level to medium (saved as your default for new sessions): <説明>`。`/effort` の行も stdout の行も `origin` を持たない |
+| `/effort` の引数なし・`this session only` | `50f8b0ee`（タスクの worktree の対話のセッション） | 5〜7 | 2.1.333 | 選択の画面で選んだ形（`<command-args></command-args>`）。引数つきでこの形になる記録はなく、どちらの形になるかの条件は確かめていない。`origin` を持たない |
+| 人が打った文（上の 2 つとの対比） | `f89f8767` | 16、55 | 2.1.337 | `origin.kind` が `human` |
+| AskUserQuestion の選択の答え | `176418f2` | 227 | 2.1.336 | `toolUseResult.answers` の値が選択肢の `label` のどれかと全体で同じ。`annotations` は空。`permissionDecision.source` は `user_temporary`。`origin` を持たない |
+| AskUserQuestion の自由な文の答え | `b78f8bf6` | 1325 | 2.1.336 | `answers` の値の 1 つが、どの `label` とも違う。`annotations` は空。ほかは選択の答えと同じ形 |
+| AskUserQuestion の注記つきの答え | `c3d13ff1`（このタスクの対話のセッション） | 213 | 2.1.337 | `answers` の値は `label` と同じで、`annotations` の問いの値が `preview` と `notes`（人の打った文）を持つ |
+| 権限の許可（Bash） | `65ef5e80` | 259 | 2.1.335 | `permissionDecision` が `accept`・`user_temporary`（`ruleSource` は `projectSettings` の `ask` の規則）。`toolUseResult` は Bash の結果の object |
+| 権限の文のない拒否（Bash） | `f89f8767` | 44 | 2.1.337 | `toolUseResult` が文字列 `User rejected tool use`、`toolDenialKind` が `user-rejected`、`is_error` が真。`permissionDecision` を持たない |
+| 権限の文のある拒否（Bash） | `f89f8767` | 61 | 2.1.337 | `permissionDecision` が `reject`・`user_reject`、`toolDenialKind` が `user-rejected`。tool_result の文は `the user said:\n` の後に人の文を持つ。今の版の確認の画面に、文つきで拒否する選択肢はない。`No` に合わせて Tab を押すと文を打てる |
+| AskUserQuestion の文のない拒否（Esc） | `0b28f75d` | 309 | 2.1.334 | Bash の文のない拒否と同じ形 |
+| AskUserQuestion の文のある拒否（`Chat about this`） | `02051ca8` | 677 | 2.1.336 | Bash の文のある拒否と同じ形で、人の文の代わりに Claude Code の決まった文と問いの一覧を持つ |
+
+どの答えの行も `origin` を持たない。文のない拒否が `permissionDecision` を持たず、文のある拒否が持つことは、2.1.337 の同じセッション（44 行と 61 行）で確かめた。
 
 ### フェーズ 5: staff の道具の部品（祖先の照合、記録、ワークフローの定義、入力の書き手）
 
