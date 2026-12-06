@@ -640,20 +640,13 @@ func (w *Worktree) Baseline(ctx context.Context) (Baseline, error) {
 }
 
 // MergeGateBaseline takes review-begin's baseline as Baseline takes begin's,
-// and then stops with a GitStateError naming remote when the push target
-// branch is not at HEAD: a commit not pushed yet would be pushed by
+// but stops with a GitStateError naming remote, before the target files are
+// read, when the push target branch is not at HEAD: a commit not pushed yet would be pushed by
 // review-push without the merge gate having seen it. Like Baseline it only
 // reads; the caller writes the record with WriteBeginRecord before printing
 // the token.
 func (w *Worktree) MergeGateBaseline(ctx context.Context) (Baseline, error) {
-	base, err := w.baselineOf(ctx, baselineMergeGate)
-	if err != nil {
-		return Baseline{}, err
-	}
-	if base.remoteOID != base.head {
-		return Baseline{}, &GitStateError{Parts: []string{PartRemote}}
-	}
-	return base, nil
+	return w.baselineOf(ctx, baselineMergeGate)
 }
 
 // baselineOf takes a baseline of kind, as Baseline describes.
@@ -700,6 +693,11 @@ func (w *Worktree) baselineOf(ctx context.Context, kind baselineKind) (Baseline,
 	remote, err := w.remoteOID(ctx, target)
 	if err != nil {
 		return Baseline{}, err
+	}
+	// A merge gate baseline is only ever HEAD as pushed: a commit not pushed
+	// stops the run before the target files are read.
+	if kind == baselineMergeGate && remote != head {
+		return Baseline{}, &GitStateError{Parts: []string{PartRemote}}
 	}
 	state, err := w.collectTargets(ctx, defaultTargetLimits)
 	if err != nil {

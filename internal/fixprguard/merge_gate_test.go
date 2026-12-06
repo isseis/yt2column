@@ -176,6 +176,31 @@ func TestCheckAfterBaselineLine(t *testing.T) {
 	}
 }
 
+// TestCheckAfterBaselineMergeBase: the baseline's commit itself is not
+// checked, so a baseline taken on a merge (main taken into the branch) passes
+// with no commit and with commits after it.
+func TestCheckAfterBaselineMergeBase(t *testing.T) {
+	t.Parallel()
+	for _, n := range []int{0, 1} {
+		t.Run(fmt.Sprint(n), func(t *testing.T) {
+			t.Parallel()
+			r := newTestRepo(t)
+			reviewRound{r: r}.mergeOnHead()
+			r.Git("push", "-q", testRemote, "HEAD:"+headsPrefix+testBranch)
+			w, _ := newTestWorktree(t, r.Dir, r.Home)
+			base, err := w.ReviewBegin(t.Context())
+			if err != nil {
+				t.Fatalf("ReviewBegin: %v", err)
+			}
+			mergeGate{r: r, base: base}.addGateCommits(n)
+			got, err := w.CheckAfterBaseline(t.Context(), base)
+			if err != nil || got.Commits != n {
+				t.Errorf("CheckAfterBaseline = %+v, %v, want %d commits", got, err, n)
+			}
+		})
+	}
+}
+
 func TestCheckAfterBaselineStops(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

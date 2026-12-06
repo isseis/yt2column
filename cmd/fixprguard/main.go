@@ -409,8 +409,8 @@ func encode(v any) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// worktreeCommands are the subcommands that work on the work tree alone: they
-// start neither gh nor anything else the env holds.
+// worktreeCommands are the subcommands that start no gh: they take the
+// command line and the work tree only.
 var worktreeCommands = map[string]func(context.Context, invocation, *fixprguard.Worktree) (any, int, error){
 	cmdFinish:      finish,
 	cmdPush:        push,
