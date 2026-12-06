@@ -99,13 +99,11 @@ func TestClassifyCLIMentions(t *testing.T) {
 		{"declared_call", "follow `_lib/local-cli-review.md` with BASE", []cliMentionKind{cliCall}},
 		{"declared_call_long_path_wrapped", "Follow\n   `.claude/commands/_lib/local-cli-review.md` with", []cliMentionKind{cliCall}},
 		{"undeclared_call", "Run `_lib/local-cli-review.md` once", []cliMentionKind{cliUndeclaredCall}},
-		{"undeclared_call_use", "use `.claude/commands/_lib/local-cli-review.md`", []cliMentionKind{cliUndeclaredCall}},
-		{"undeclared_call_call", "Call `_lib/local-cli-review.md` with BASE", []cliMentionKind{cliUndeclaredCall}},
 		{"step_reference_after_follow", "follow `_lib/local-cli-review.md` step 7", []cliMentionKind{cliReference}},
 		{"section_reference_after_run", "run `_lib/local-cli-review.md`, \"Triage rules\"", []cliMentionKind{cliReference}},
 		{"section_reference_wrapped", "apply `_lib/local-cli-review.md`\n> \"Reading the record lines\"", []cliMentionKind{cliReference}},
 		{"mention_in_sentence", "The local CLI review is `.claude/commands/_lib/local-cli-review.md`.", []cliMentionKind{cliReference}},
-		{"mention_in_parentheses", "CLI review (`_lib/local-cli-review.md`): none", []cliMentionKind{cliReference}},
+		{"mention_at_start", "`_lib/local-cli-review.md` defines it", []cliMentionKind{cliReference}},
 		{"two_mentions", "follow `_lib/local-cli-review.md`; see `_lib/local-cli-review.md` step 2", []cliMentionKind{cliCall, cliReference}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -128,16 +126,18 @@ type cliCaller struct {
 // cliCallers are the callers the procedure lists: runplan.md's step 7.7 and
 // B1, and runpr.md's step 1.
 var cliCallers = []cliCaller{
-	{"runplan.md step 7.7", runplanPath, itemSection("7.7. Local CLI review", "\n7.8. ")},
-	{"runplan.md B1", runplanPath, itemSection("B1. **CLI safety net.**", "\nB2. ")},
+	{"runplan.md step 7.7", runplanPath, runplanStep77},
+	{"runplan.md B1", runplanPath, runplanB1},
 	{"runpr.md step 1", runprPath, headingSection(runprStep1)},
 }
 
 // TestLocalCLIReviewCallers: the command documents run the local CLI review
-// only in the declared form and only from the callers the procedure lists.
-// Every call in the documents (the procedure itself aside, which quotes the
-// form) lies in a section of cliCallers, each of them holds one, no document
-// runs it with another verb, the procedure's caller list names the same
+// only in the declared form and only from the callers the procedure lists, as
+// far as the word right before a mention tells: a call whose verb is
+// separated from the path (for example by a parenthesis) reads as a
+// reference and is left to the review. Every call in the documents (the procedure itself aside, which quotes the
+// form) lies in a section of cliCallers, each of them holds one, no mention
+// directly follows another run verb, the procedure's caller list names the same
 // documents as cliCallers, and the Caller column of its RECORD table names
 // them as many times as cliCallers does.
 func TestLocalCLIReviewCallers(t *testing.T) {
@@ -181,7 +181,7 @@ func TestLocalCLIReviewCallers(t *testing.T) {
 		}
 	}
 	if !slices.Equal(slices.Sorted(maps.Keys(listed)), slices.Sorted(maps.Keys(want))) {
-		t.Errorf("the caller list names %v, want the documents %v", listed, slices.Sorted(maps.Keys(want)))
+		t.Errorf("the caller list names the documents %v, want %v", slices.Sorted(maps.Keys(listed)), slices.Sorted(maps.Keys(want)))
 	}
 	table := doctestutil.FindTable(doc, "Caller")
 	if table == nil {

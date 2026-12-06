@@ -347,9 +347,12 @@ Execute every `pinned-worker` invocation in this exact sequence:
    the `range` and `WHOLE` forms, the three commands of section 6 over
    RANGE; in the `commits` form, not `git diff <RANGE>` but, for each
    `commit <id>` line, `GIT_OPTIONAL_LOCKS=0 git --no-replace-objects -c core.fsmonitor=false show --no-ext-diff --no-textconv <id> > "<scratchpad>/<run-id>-commit-<n>.patch"`
-   (`<n>` counting from 1), with the `--name-only` and `log` commands over
-   RANGE; and, in every form, the remerge-diff command above once per
-   `resolution <id>` line, into `<run-id>-remerge-<n>.patch`. This export
+   (`<n>` counting from 1), the files those commits change
+   (`GIT_OPTIONAL_LOCKS=0 git --no-replace-objects -c core.fsmonitor=false show --no-ext-diff --no-textconv --name-only --format= <id>`
+   for each, appended to `<run-id>-files.txt`), and the `log` command over
+   RANGE. The files of each `resolution <id>` line (its remerge-diff and the
+   diff of `main`'s side) are those Entry 5 step 2 writes to the
+   scratchpad: they are the export, so they are not exported again. This export
    runs before the state check, so `.git/index`
    is untouched after the state check and huge diffs are never truncated in the
    main conversation.

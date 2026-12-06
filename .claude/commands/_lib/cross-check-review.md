@@ -741,9 +741,11 @@ It takes:
      diff, together with the places of each `resolution <id>` and
      `reference <id>` line.
 
-   For each `resolution <M>` line, build the `resolution` places of `M` as
-   "The merge check" step 1 says (its `resolution` bullet, with the same
-   overrides and `<merge-settings>`). An empty output is a failure here: the
+   For each `resolution <M>` line, build the `resolution` places of `M` and
+   save the diff of `main`'s side as "The merge check" step 1 says (its
+   `resolution` and "The diff of `main`'s side" bullets, with the same
+   overrides and `<merge-settings>`); their files in the scratchpad are what
+   the worker reads for `M`. An empty output is a failure here: the
    decision tool's merge computation found that `M`'s tree differs. For each
    `reference <M>` line, run the `merge-reference` mode as "The merge check"
    step 1 says:

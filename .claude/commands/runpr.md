@@ -517,7 +517,8 @@ output, and reads only `state`, `reason`, `indeterminateReason`, `head`,
 `now`, `request`, `response`, `indeterminateUrls`, and `markers`.
 The command that opened the PR reviewed it before it opened; what changed
 after that, the `fixpr` rounds included, is seen by the merge gate below, the
-cross-check partial review before the merge. A manual PR review (CodeRabbit
+cross-check partial review before the merge, when it has not run yet in this
+run, and otherwise by the merge gate of the next run. A manual PR review (CodeRabbit
 or Sourcery AI) is requested only when the user chooses "先に PR レビューを依頼"
 in step 4; this step never posts a PR review request on its own.
 

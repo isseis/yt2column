@@ -175,8 +175,8 @@ func TestReviewRecordsCallSite(t *testing.T) {
 		{"handoff step 3's unreviewed", handoffPath, reviewRecordsRunUnreviewed, handoffStep3},
 		{"handoff step 3's cross-check-fixes", handoffPath, reviewRecordsRunFixes, handoffStep3},
 		{"handoff step 3's coverage", handoffPath, reviewRecordsRunTaskDocs, handoffStep3},
-		{"runplan.md's step 7.7", runplanPath, reviewRecordsRunAttempts, itemSection("7.7. Local CLI review", "\n7.8. ")},
-		{"runplan.md's B1", runplanPath, reviewRecordsRunAttempts, itemSection("B1. **CLI safety net.**", "\nB2. ")},
+		{"runplan.md's step 7.7", runplanPath, reviewRecordsRunAttempts, runplanStep77},
+		{"runplan.md's B1", runplanPath, reviewRecordsRunAttempts, runplanB1},
 		{"runpr.md's step 1", runprPath, reviewRecordsRunUnreviewed, headingSection(runprStep1)},
 		{"runpr.md's step 3 coverage", runprPath, reviewRecordsRunCoverage, headingSection(runprStep3)},
 		{"runpr.md's step 3 merge gate", runprPath, reviewRecordsRunMergeGate, headingSection(runprStep3)},
@@ -292,6 +292,13 @@ func TestRecordCommitsCheckMention(t *testing.T) {
 		}
 	}
 }
+
+// runplanStep77 and runplanB1 find runplan.md's step 7.7 and the B1 item of
+// "Before the PR", the two sections that run the local CLI review.
+var (
+	runplanStep77 = itemSection("7.7. Local CLI review", "\n7.8. ")
+	runplanB1     = itemSection("B1. **CLI safety net.**", "\nB2. ")
+)
 
 // handoffStep3 finds task-pr-handoff.md's Part B step 3, which writes the PR
 // body.
