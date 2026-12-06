@@ -796,6 +796,42 @@ find -L . -path ./.git -prune -o -type f -size +1M -print | LC_ALL=C sed 's/\^/^
 find . -path ./.git -prune -o -type l -print | LC_ALL=C sed 's/\^/^^/g' | LC_ALL=C cat -vt
 ```
 
+### 8.3 マージの前のクロスチェックが止まったとき
+
+`/runpr` のマージの前のクロスチェック（`.claude/commands/_lib/cross-check-review.md` の「Entry 5: merge gate」）が止まったとき、または `/runpr` が手順 3 の初めに push していないコミットで止まったときは、利用者が次の手順で、作業ツリーとブランチをリモートのブランチの状態に戻してから、`/runpr` をもう一度走らせる。次の実行は、マージの前のクロスチェックを始めから走らせ直す。どの場合も、手で `git push` せず、`/fixpr` も走らせない。`/fixpr` の `begin` は、HEAD がリモートのブランチより進んでいても基準値を取るので、残ったコミットを Phase 4 の push に含めてしまう。
+
+この手順が当てはまるのは、次の場合である。
+
+- `review-check` が止まり、修正が未コミットのまま残った。次の `/runpr` は、未コミットの変更で `review-begin` が止まる。
+- `review-push` が規則の名前 `push` で止まり、push が届いたか分からない（8 章の `git-failed`）。ローカルの追跡ブランチは古いままのことがあるので、それを戻す先にしない。
+- `review-check` か `review-push` が `line-too-long` で止まった（基準値の commit より後の commit が 33 個以上ある）。
+- `/runpr` が、push していないコミットがある、またはリモートのブランチと分かれていることで止まった。
+
+`ignored` で止まったときは、先に 8.1 の手順で、変わったファイルを確かめる。基準値は、`review-begin` の出力の `mg4` で始まる値である。
+
+**(a) 残ったものを調べる。** 次の手順は、Claude Code のセッションの外の端末で、作業ツリーの最上位で実行する。push 先のリモートが `origin` でなければ、`origin` をその名前に読み替える。1 行目で今のブランチの名前を取り、2 行目でリモートのブランチを取ってくる。push が届いていれば、届いた commit も取ってくる。残りの行は、未コミットの変更（未追跡のファイルを含む）、リモートのブランチにない commit とその変更、手元にないリモートの commit を示す。
+
+```sh
+branch=$(git symbolic-ref --short HEAD)
+git fetch origin "+refs/heads/$branch:refs/remotes/origin/$branch"
+git status --untracked-files=all
+git diff HEAD
+git log --stat "refs/remotes/origin/$branch..HEAD"
+git log --oneline "HEAD..refs/remotes/origin/$branch"
+```
+
+**(b) 戻す。** 次の手順は、リモートのブランチを取ってき直し、未コミットの変更（未追跡のファイルを含む）を stash に退避し、今の HEAD をブランチ `merge-gate-backup/<ブランチ>` に残してから、作業ツリーとブランチをリモートのブランチの状態にする。git が無視するファイルには触れない。退避した変更と残した commit は、中身を確かめてから、必要なければ消す（`git stash drop`、`git branch -D merge-gate-backup/<ブランチ>`）。
+
+```sh
+branch=$(git symbolic-ref --short HEAD)
+git fetch origin "+refs/heads/$branch:refs/remotes/origin/$branch"
+git stash push --include-untracked -m "merge gate leftovers on $branch"
+git branch -f "merge-gate-backup/$branch" HEAD
+git reset --hard "refs/remotes/origin/$branch"
+```
+
+戻した後、`git status` が変更を示さず、`git rev-parse HEAD` が `git ls-remote origin "refs/heads/$branch"` の OID と同じであることを確かめてから、`/runpr` を走らせ直す。push が届いていた場合は、届いた commit がそのまま残り、次のマージの前のクロスチェックがそれを含めて判定する。
+
 ## 9. ツールを変更する場合
 
 - 判定は `internal/fixprguard`、引数の解釈と呼び出しの順序は `cmd/fixprguard` にある。外部コマンドは `internal/cmdrunner` の `Runner`・`InputRunner` 越しに呼ぶ。テストでは、`gh` と `make` を `internal/cmdrunner/testutil` の fake に置き換え、git は一時ディレクトリの実際のリポジトリで試す。

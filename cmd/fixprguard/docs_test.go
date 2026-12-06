@@ -721,12 +721,122 @@ var diffLine = regexp.MustCompile(`^([0-9,]+[acd][0-9,]+|---|[<>] [0-9a-f]{64} "
 // guideBlock returns the first sh code block of the guide's subsection.
 func guideBlock(t *testing.T, rel, heading string) string {
 	t.Helper()
-	_, rest, ok := strings.Cut(subsection(readRepoFile(t, rel), heading), "\n```sh\n")
-	block, _, closed := strings.Cut(rest, "\n```\n")
-	if !ok || !closed {
+	return guideBlocks(t, rel, heading)[0]
+}
+
+// guideBlocks returns the sh code blocks of the guide's subsection, in order;
+// it fails when there is none or one is not closed.
+func guideBlocks(t *testing.T, rel, heading string) []string {
+	t.Helper()
+	var blocks []string
+	rest := subsection(readRepoFile(t, rel), heading)
+	for {
+		_, after, ok := strings.Cut(rest, "\n```sh\n")
+		if !ok {
+			break
+		}
+		block, tail, closed := strings.Cut(after, "\n```\n")
+		if !closed {
+			t.Fatalf("%s %s has an unclosed sh code block", rel, heading)
+		}
+		blocks = append(blocks, block+"\n")
+		rest = "\n" + tail
+	}
+	if len(blocks) == 0 {
 		t.Fatalf("%s %s has no sh code block", rel, heading)
 	}
-	return block + "\n"
+	return blocks
+}
+
+// TestGuideMergeGateRecovery runs the guide's 8.3 as the user would after
+// each stop the section names, and checks that review-begin then takes a baseline: the work tree
+// is clean and HEAD is the remote branch's OID, even when the local tracking
+// branch is stale. The restore keeps what it removes: the uncommitted changes
+// in the stash and the old HEAD on the backup branch. The inspection block
+// fetches the remote branch too, so it runs first only in the case without a
+// stale tracking branch; the others run the restore alone, so its own fetch
+// is what corrects the stale one.
+func TestGuideMergeGateRecovery(t *testing.T) {
+	t.Parallel()
+	blocks := guideBlocks(t, guidePath, "### 8.3")
+	if len(blocks) != 2 {
+		t.Fatalf("8.3 has %d sh blocks, want 2 (inspect, restore)", len(blocks))
+	}
+	commit := func(repo *testRepo, content string) string {
+		repo.Write(testFile, content)
+		repo.Git("commit", "-q", "-am", content)
+		return strings.TrimSpace(repo.Git("rev-parse", "HEAD"))
+	}
+	for _, tc := range []struct {
+		name    string
+		inspect bool
+		// stop leaves repo as the stop does and returns the OID the remote
+		// branch is at.
+		stop func(repo *testRepo) string
+	}{
+		{"fix_left_uncommitted", true, func(repo *testRepo) string {
+			remote := strings.TrimSpace(repo.Git("rev-parse", "HEAD"))
+			repo.Write(testFile, "fix not committed\n")
+			repo.Write("untracked.txt", "new\n")
+			return remote
+		}},
+		{"push_arrived_tracking_stale", false, func(repo *testRepo) string {
+			before := strings.TrimSpace(repo.Git("rev-parse", "HEAD"))
+			pushed := commit(repo, "gate fix\n")
+			repo.Git("push", "-q", "origin", "HEAD:refs/heads/"+testBranch)
+			repo.Git("update-ref", "refs/remotes/origin/"+testBranch, before)
+			return pushed
+		}},
+		{"line_too_long", false, func(repo *testRepo) string {
+			remote := strings.TrimSpace(repo.Git("rev-parse", "HEAD"))
+			for i := range 33 {
+				commit(repo, fmt.Sprintf("commit %d\n", i))
+			}
+			return remote
+		}},
+		{"diverged_from_remote", false, func(repo *testRepo) string {
+			base := strings.TrimSpace(repo.Git("rev-parse", "HEAD"))
+			theirs := commit(repo, "pushed elsewhere\n")
+			repo.Git("push", "-q", "origin", "HEAD:refs/heads/"+testBranch)
+			repo.Git("reset", "-q", "--hard", base)
+			repo.Git("update-ref", "refs/remotes/origin/"+testBranch, base)
+			commit(repo, "local only\n")
+			return theirs
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			repo := newTestRepo(t)
+			want := tc.stop(repo)
+			oldHead := strings.TrimSpace(repo.Git("rev-parse", "HEAD"))
+			dirty := strings.TrimSpace(repo.Git("status", "--porcelain")) != ""
+			run := blocks[1:]
+			if tc.inspect {
+				run = blocks
+			}
+			for i, block := range run {
+				cmd := exec.Command("sh", "-c", block) //nolint:gosec // the guide's own code block, run in the test's repository
+				cmd.Dir = repo.Dir
+				cmd.Env = fixprguardtest.Env(repo.Home, repo.Dir)
+				if out, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("block %d of %d: %v\n%s", i+1, len(run), err, out)
+				}
+			}
+			if got := strings.TrimSpace(repo.Git("rev-parse", "HEAD")); got != want {
+				t.Errorf("HEAD after the restore = %s, want the remote branch's %s", got, want)
+			}
+			if got := strings.TrimSpace(repo.Git("rev-parse", "merge-gate-backup/"+testBranch)); got != oldHead {
+				t.Errorf("backup branch = %s, want the old HEAD %s", got, oldHead)
+			}
+			if stashed := strings.TrimSpace(repo.Git("stash", "list")) != ""; stashed != dirty {
+				t.Errorf("stash holds an entry = %v, want %v", stashed, dirty)
+			}
+			r := newTestRun(t, repo.Dir, repo.Home, []cmdrunnertestutil.Step{headStep(sameRepositoryHead)})
+			if code := r.Run(t, args(cmdReviewBegin, testPR)...); code != exitContinue {
+				t.Errorf("review-begin after the restore: exit %d (%s)", code, r.Stderr)
+			}
+		})
+	}
 }
 
 // TestGuideIgnoredCommands runs the guide's record check of 8.1 as the user
