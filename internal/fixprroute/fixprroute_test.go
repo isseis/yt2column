@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/isseis/yt2column/internal/fastimporttest"
 	"github.com/isseis/yt2column/internal/planmarker"
 )
 
@@ -32,6 +33,24 @@ func (s scenario) run(t *testing.T) Classification {
 
 func (s scenario) build(t *testing.T) (*repo, CommitID, CommitID) {
 	t.Helper()
+	if s.edit == nil {
+		r := newEmptyRepo(t)
+		mainEntries := []fastimporttest.Entry{
+			{Path: "README.md", Kind: fastimporttest.Regular, Content: []byte("readme\n")},
+		}
+		if s.cPlan != nil {
+			mainEntries = append(mainEntries, fastimporttest.Entry{Path: testPlan, Kind: fastimporttest.Regular, Content: s.cPlan})
+		}
+		var branchEntries []fastimporttest.Entry
+		switch {
+		case s.hPlan != nil:
+			branchEntries = append(branchEntries, fastimporttest.Entry{Path: testPlan, Kind: fastimporttest.Regular, Content: s.hPlan})
+		case s.cPlan != nil:
+			branchEntries = append(branchEntries, fastimporttest.Entry{Path: testPlan, Kind: fastimporttest.Delete})
+		}
+		h, c := r.fastBuildTwoCommits(mainEntries, branchEntries, "branch")
+		return r, h, c
+	}
 	r := newRepo(t)
 	r.write("README.md", "readme\n")
 	if s.cPlan != nil {
@@ -46,9 +65,7 @@ func (s scenario) build(t *testing.T) (*repo, CommitID, CommitID) {
 	case s.cPlan != nil:
 		r.remove(testPlan)
 	}
-	if s.edit != nil {
-		s.edit(r)
-	}
+	s.edit(r)
 	return r, r.commit("branch"), c
 }
 
@@ -189,26 +206,26 @@ func TestClassifyDocumentsPR(t *testing.T) {
 // changes path as change says, with no URL line anywhere.
 func buildDocScenario(t *testing.T, path, change string) (*repo, CommitID, CommitID) {
 	t.Helper()
-	r := newRepo(t)
+	r := newEmptyRepo(t)
+	var mainEntries []fastimporttest.Entry
 	if change != "add" {
-		r.write(path, "before\n")
+		mainEntries = append(mainEntries, fastimporttest.Entry{Path: path, Kind: fastimporttest.Regular, Content: []byte("before\n")})
 	}
-	c := r.commit("main")
-	r.setOriginMain(c)
-	r.branch()
+	var branchEntries []fastimporttest.Entry
+	branchMsg := "branch"
 	switch change {
 	case "add":
-		r.write(path, "new\n")
+		branchEntries = append(branchEntries, fastimporttest.Entry{Path: path, Kind: fastimporttest.Regular, Content: []byte("new\n")})
 	case "modify":
-		r.write(path, "after\n")
+		branchEntries = append(branchEntries, fastimporttest.Entry{Path: path, Kind: fastimporttest.Regular, Content: []byte("after\n")})
 	case "type change":
-		r.remove(path)
-		link := strings.TrimSpace(r.gitInput("README.md", "hash-object", "-w", "--stdin"))
-		r.git("update-index", "--add", "--cacheinfo", "120000,"+link+","+path)
-		r.git("commit", "-q", "-m", "symlink")
-		return r, r.head(), c
+		branchEntries = append(branchEntries, fastimporttest.Entry{Path: path, Kind: fastimporttest.Symlink, Content: []byte("README.md")})
+		branchMsg = "symlink"
+	default:
+		t.Fatalf("unknown change %q", change)
 	}
-	return r, r.commit("branch"), c
+	h, c := r.fastBuildTwoCommits(mainEntries, branchEntries, branchMsg)
+	return r, h, c
 }
 
 // TestClassifyStandaloneAndDeletedDoc decides ClassOther (no_plan_line) for a
@@ -218,30 +235,21 @@ func buildDocScenario(t *testing.T, path, change string) (*repo, CommitID, Commi
 func TestClassifyStandaloneAndDeletedDoc(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name string
-		main map[string]string
-		edit func(r *repo)
+		name   string
+		main   map[string]string
+		branch []fastimporttest.Entry
 	}{
-		{"code only", nil, func(r *repo) { r.write("internal/x/x.go", "package x\n") }},
-		{"task document deleted", map[string]string{"docs/tasks/0100_sample/01_requirements.md": "req\n"}, func(r *repo) {
-			r.remove("docs/tasks/0100_sample/01_requirements.md")
-		}},
-		{"directory not of the task form", nil, func(r *repo) { r.write("docs/tasks/Sample/01_requirements.md", "x\n") }},
-		{"document nested deeper", nil, func(r *repo) { r.write("docs/tasks/0100_sample/old/02_architecture.md", "x\n") }},
-		{"another file in the task directory", nil, func(r *repo) { r.write("docs/tasks/0100_sample/design_handoff.md", "x\n") }},
+		{"code only", nil, []fastimporttest.Entry{{Path: "internal/x/x.go", Kind: fastimporttest.Regular, Content: []byte("package x\n")}}},
+		{"task document deleted", map[string]string{"docs/tasks/0100_sample/01_requirements.md": "req\n"}, []fastimporttest.Entry{{Path: "docs/tasks/0100_sample/01_requirements.md", Kind: fastimporttest.Delete}}},
+		{"directory not of the task form", nil, []fastimporttest.Entry{{Path: "docs/tasks/Sample/01_requirements.md", Kind: fastimporttest.Regular, Content: []byte("x\n")}}},
+		{"document nested deeper", nil, []fastimporttest.Entry{{Path: "docs/tasks/0100_sample/old/02_architecture.md", Kind: fastimporttest.Regular, Content: []byte("x\n")}}},
+		{"another file in the task directory", nil, []fastimporttest.Entry{{Path: "docs/tasks/0100_sample/design_handoff.md", Kind: fastimporttest.Regular, Content: []byte("x\n")}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			r := newRepo(t)
-			for path, data := range tt.main {
-				r.write(path, data)
-			}
-			c := r.commit("main")
-			r.setOriginMain(c)
-			r.branch()
-			tt.edit(r)
-			h := r.commit("branch")
+			r := newEmptyRepo(t)
+			h, c := r.fastBuildTwoCommits(sortedRegularEntries(tt.main), tt.branch, "branch")
 			wantClass(t, Classify(context.Background(), r.runner(""), facts(t, h), h, c), ClassOther, OtherNoPlanLine)
 		})
 	}
@@ -455,15 +463,21 @@ func TestClassifyReadsCommittedTreeAndEveryChange(t *testing.T) {
 	})
 	t.Run("every change is read", func(t *testing.T) {
 		t.Parallel()
-		r := newRepo(t)
-		c := r.commit("main")
-		r.setOriginMain(c)
-		r.branch()
+		r := newEmptyRepo(t)
+		entries := make([]fastimporttest.Entry, 0, 401)
 		for i := range 400 {
-			r.write(fmt.Sprintf("a/f%03d.txt", i), "x\n")
+			entries = append(entries, fastimporttest.Entry{
+				Path:    fmt.Sprintf("a/f%03d.txt", i),
+				Kind:    fastimporttest.Regular,
+				Content: []byte("x\n"),
+			})
 		}
-		r.write("docs/tasks/0100_sample/02_architecture.md", "arch\n")
-		h := r.commit("branch")
+		entries = append(entries, fastimporttest.Entry{
+			Path:    "docs/tasks/0100_sample/02_architecture.md",
+			Kind:    fastimporttest.Regular,
+			Content: []byte("arch\n"),
+		})
+		h, c := r.fastBuildTwoCommits(nil, entries, "branch")
 		wantClass(t, Classify(context.Background(), r.runner(""), facts(t, h), h, c), ClassDocuments, OtherNone)
 	})
 }
