@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/isseis/yt2column/internal/cmdrunner"
+	"github.com/isseis/yt2column/internal/fastimporttest"
 	"github.com/isseis/yt2column/internal/snapshottest"
 )
 
@@ -530,6 +531,7 @@ const (
 	fastImportMarkBase   = 1
 	fastImportMarkBranch = 2
 	fastImportMarkMain   = 3
+	takeInIdentity       = "Test <test@example.com>"
 )
 
 // Setup builds the usual history: base on main, branch from it on the PR
@@ -549,95 +551,90 @@ func (k *takeIn) Setup(base, branch, main map[string]string) (baseHead, mainOID 
 	k.t.Helper()
 	ts := time.Now().Unix()
 	var originStream bytes.Buffer
-	writeFastImportCommit(&originStream, headsPrefix+mainBranch, fastImportMarkBase, 0, "base", ts, base)
-	writeFastImportCommit(&originStream, headsPrefix+takeInBranch, fastImportMarkBranch, fastImportMarkBase, "branch", ts, branch)
-	writeFastImportCommit(&originStream, headsPrefix+mainBranch, fastImportMarkMain, fastImportMarkBase, "main", ts, main)
+	commits := []fastimporttest.Commit{
+		{
+			Ref:       headsPrefix + mainBranch,
+			Mark:      fastImportMarkBase,
+			Author:    takeInIdentity,
+			Committer: takeInIdentity,
+			Message:   []byte("base\n"),
+			Time:      ts + fastImportMarkBase,
+			Entries:   takeInFastImportEntries(base),
+		},
+		{
+			Ref:       headsPrefix + takeInBranch,
+			Mark:      fastImportMarkBranch,
+			Parents:   []fastimporttest.Parent{{Mark: fastImportMarkBase}},
+			Author:    takeInIdentity,
+			Committer: takeInIdentity,
+			Message:   []byte("branch\n"),
+			Time:      ts + fastImportMarkBranch,
+			Entries:   takeInFastImportEntries(branch),
+		},
+		{
+			Ref:       headsPrefix + mainBranch,
+			Mark:      fastImportMarkMain,
+			Parents:   []fastimporttest.Parent{{Mark: fastImportMarkBase}},
+			Author:    takeInIdentity,
+			Committer: takeInIdentity,
+			Message:   []byte("main\n"),
+			Time:      ts + fastImportMarkMain,
+			Entries:   takeInFastImportEntries(main),
+		},
+	}
+	for _, c := range commits {
+		if err := fastimporttest.Write(&originStream, c); err != nil {
+			k.t.Fatalf("write fast-import commit for %s: %v", c.Ref, err)
+		}
+	}
 
 	marksPath := filepath.Join(k.t.TempDir(), "marks")
 	k.gitInput(k.Origin, originStream.Bytes(), "fast-import", "--quiet", "--export-marks="+marksPath)
 
 	var workStream bytes.Buffer
 	workStream.Write(originStream.Bytes())
-	workStream.WriteString("reset refs/remotes/origin/" + mainBranch + "\nfrom :3\n")
-	workStream.WriteString("reset refs/remotes/origin/" + takeInBranch + "\nfrom :2\n")
+	for _, r := range []struct {
+		ref  string
+		mark int
+	}{
+		{"refs/remotes/origin/" + mainBranch, fastImportMarkMain},
+		{"refs/remotes/origin/" + takeInBranch, fastImportMarkBranch},
+	} {
+		if err := fastimporttest.WriteReset(&workStream, r.ref, fastimporttest.Parent{Mark: r.mark}); err != nil {
+			k.t.Fatalf("write fast-import reset for %s: %v", r.ref, err)
+		}
+	}
 	k.gitInput(k.Work, workStream.Bytes(), "fast-import", "--quiet")
 	k.Git("checkout", "-q", "-f", takeInBranch)
 
-	marks := readFastImportMarks(k.t, marksPath)
-	return marks[":2"], marks[":3"]
+	marks, err := fastimporttest.ReadMarks(marksPath)
+	if err != nil {
+		k.t.Fatalf("read fast-import marks: %v", err)
+	}
+	return marks[fastImportMarkBranch], marks[fastImportMarkMain]
 }
 
-// writeFastImportCommit appends one git fast-import commit command to buf.
-// parentMark == 0 writes a root commit; otherwise it writes `from :<parentMark>`.
-func writeFastImportCommit(buf *bytes.Buffer, ref string, mark, parentMark int, subject string, ts int64, files map[string]string) {
-	fmt.Fprintf(buf, "commit %s\nmark :%d\n", ref, mark)
-	fmt.Fprintf(buf, "author Test <test@example.com> %d +0000\n", ts)
-	fmt.Fprintf(buf, "committer Test <test@example.com> %d +0000\n", ts)
-	msg := subject + "\n"
-	fmt.Fprintf(buf, "data %d\n%s\n", len(msg), msg)
-	if parentMark != 0 {
-		fmt.Fprintf(buf, "from :%d\n", parentMark)
-	}
+// takeInFastImportEntries converts a takeIn file map into sorted fast-import entries.
+func takeInFastImportEntries(files map[string]string) []fastimporttest.Entry {
 	names := make([]string, 0, len(files))
 	for name := range files {
 		names = append(names, name)
 	}
 	slices.Sort(names)
+	entries := make([]fastimporttest.Entry, 0, len(names))
 	for _, name := range names {
 		content := files[name]
-		quoted := quoteFastImportPath(name)
 		if content == deletedFile {
-			fmt.Fprintf(buf, "D %s\n", quoted)
+			entries = append(entries, fastimporttest.Entry{Path: name, Kind: fastimporttest.Delete})
 			continue
 		}
 		if target, ok := strings.CutPrefix(content, symlinkPrefix); ok {
-			fmt.Fprintf(buf, "M 120000 inline %s\ndata %d\n%s\n", quoted, len(target), target)
+			entries = append(entries, fastimporttest.Entry{Path: name, Kind: fastimporttest.Symlink, Content: []byte(target)})
 			continue
 		}
-		fmt.Fprintf(buf, "M 100644 inline %s\ndata %d\n%s\n", quoted, len(content), content)
+		entries = append(entries, fastimporttest.Entry{Path: name, Kind: fastimporttest.Regular, Content: []byte(content)})
 	}
-}
-
-// quoteFastImportPath formats a slash-separated path as a C-quoted string for
-// git fast-import so spaces, quotes, backslashes, and control bytes are safe.
-func quoteFastImportPath(name string) string {
-	var b strings.Builder
-	b.WriteByte('"')
-	for i := range len(name) {
-		switch ch := name[i]; ch {
-		case '\\', '"':
-			b.WriteByte('\\')
-			b.WriteByte(ch)
-		case '\n':
-			b.WriteString(`\n`)
-		default:
-			b.WriteByte(ch)
-		}
-	}
-	b.WriteByte('"')
-	return b.String()
-}
-
-// readFastImportMarks parses a git fast-import --export-marks file into a map
-// from mark name (":1", ":2", ...) to commit OID.
-func readFastImportMarks(t *testing.T, path string) map[string]string {
-	t.Helper()
-	data, err := os.ReadFile(path) //nolint:gosec // marks file created in t.TempDir()
-	if err != nil {
-		t.Fatalf("read fast-import marks: %v", err)
-	}
-	marks := make(map[string]string)
-	for line := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n") {
-		if line == "" {
-			continue
-		}
-		mark, oid, ok := strings.Cut(line, " ")
-		if !ok || oid == "" {
-			t.Fatalf("unexpected fast-import mark line: %q", line)
-		}
-		marks[mark] = oid
-	}
-	return marks
+	return entries
 }
 
 // Tool returns the take-in tool running git in the work tree, with the fake
