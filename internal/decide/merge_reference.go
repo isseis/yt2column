@@ -38,11 +38,12 @@ type mergeReferenceResult struct {
 }
 
 // prFile is one PR-changed text file as HEAD holds it: its path, the task
-// directory it lies in ("" when none), and its lines.
+// directory it lies in ("" when none), and its content, whose lines are
+// walked over one by one and never kept.
 type prFile struct {
 	path    string
 	taskDir string
-	lines   [][]byte
+	content []byte
 }
 
 // rrMergeReference runs the merge-reference mode: MERGE, a confirmable
@@ -108,9 +109,10 @@ func rrMergeReference(ctx context.Context, inv Invocation, args []string) (strin
 // lines of the PR-changed files (the merge-base of origin/main and HEAD to
 // HEAD) that name one of them by a reference word (referenceWords). It
 // reads only object contents: no line's text leaves the function, only its
-// path and number. Contract: a PR-changed file whose first 8000 bytes hold
-// a NUL is skipped whatever its size; any other one over 4 MiB, and a path
-// with a control character, fail it (errMergeRef).
+// path and number. Contract: the PR-changed files are read and checked even
+// when main's side changed no document; a PR-changed file whose first 8000
+// bytes hold a NUL is skipped whatever its size; any other one over 4 MiB,
+// and a path with a control character, fail it (errMergeRef).
 func (s *rrState) mergeReference(ctx context.Context, base, theirs string) (mergeReferenceResult, error) {
 	out, err := s.g.run(ctx, append(append([]string{}, diffTreeArgs...), "-z", "--name-only", base, theirs)...)
 	if err != nil {
@@ -135,24 +137,26 @@ func (s *rrState) mergeReference(ctx context.Context, base, theirs string) (merg
 		res.changed = append(res.changed, p)
 		docs = append(docs, doc{words: words, taskDir: taskDir, bare: bare})
 	}
-	if len(docs) == 0 {
-		return res, nil
-	}
 	files, err := s.prChangedFiles(ctx)
 	if err != nil {
 		return mergeReferenceResult{}, err
 	}
+	if len(docs) == 0 {
+		return res, nil
+	}
 	for _, f := range files {
-		for i, line := range f.lines {
+		line := 0
+		for text := range bytes.SplitSeq(f.content, []byte("\n")) {
+			line++
 			hit := false
 			for _, d := range docs {
-				if anyWord(line, d.words) || (d.bare != nil && f.taskDir == d.taskDir && hasWord(line, d.bare)) {
+				if anyWord(text, d.words) || (d.bare != nil && f.taskDir == d.taskDir && hasWord(text, d.bare)) {
 					hit = true
 					break
 				}
 			}
 			if hit {
-				res.places = append(res.places, f.path+":"+strconv.Itoa(i+1))
+				res.places = append(res.places, f.path+":"+strconv.Itoa(line))
 			}
 		}
 	}
@@ -208,7 +212,8 @@ func isNumbered(name string, sep byte) bool {
 
 // prChangedFiles reads (once) the text files the PR changes: the paths of
 // the merge-base of origin/main and HEAD to HEAD that HEAD holds as a blob,
-// each with the task directory it lies in.
+// each with the task directory it lies in. A file's content is kept as it
+// is; its lines are walked over when it is matched, not stored.
 func (s *rrState) prChangedFiles(ctx context.Context) ([]prFile, error) {
 	if s.prFiles != nil {
 		return *s.prFiles, nil
@@ -244,7 +249,7 @@ func (s *rrState) prChangedFiles(ctx context.Context) ([]prFile, error) {
 		if len(content) > maxReferenceFileBytes {
 			return nil, fmt.Errorf("%w: %s is larger than 4 MiB", errMergeRef, p)
 		}
-		f := prFile{path: p, lines: bytes.Split(content, []byte("\n"))}
+		f := prFile{path: p, content: content}
 		if dir, _, nested := strings.Cut(strings.TrimPrefix(p, tasksDirPrefix), "/"); strings.HasPrefix(p, tasksDirPrefix) && nested {
 			f.taskDir = dir
 		}
