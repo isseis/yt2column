@@ -320,19 +320,19 @@ merge の計算、`merge-reference`、`coverage` の merge commit の分け方�
 
 `review-begin`・`review-check`・`review-push` を足し、プロトコル番号を上げる（設計書 3.9.1〜3.9.3、7.3）。
 
-- [ ] **ステップ 5-1: 0152 の PR-2 が入っていることを確かめる**
+- [x] **ステップ 5-1: 0152 の PR-2 が入っていることを確かめる**
   - `git fetch origin main` の後、`origin/main` の `internal/fixprguard` の基準値の版の接頭辞が、0152 の PR-2 の値（`v4`）であることを確かめる。違えば、何も変えずに止まり、人に尋ねる（1.4 の決定 2）。
-- [ ] **ステップ 5-2: 基準値の種類と `review-begin` を足す**
+- [x] **ステップ 5-2: 基準値の種類と `review-begin` を足す**
   - 対象: `internal/fixprguard/`、`internal/fixprguard/construction_test.go`
   - `review-begin` の基準値に、`begin` の基準値と違う版の接頭辞を与え、解析した後は型の欄（零値は受け付けない種類）で区別する。新しい欄を `restrictedFields` に、`Baseline` を `restrictedFieldOwners` に加える。
   - `review-begin` の順序、記録のファイルの名前、出力は設計書 3.9.1 のとおり。push 先のブランチの OID が HEAD と違うとき（push していないコミットがあるとき）は、今の `inspect` などが push 先の違いで返すものと同じ `git-state-changed`（`parts` は `remote`）で止まり、新しい止まる種類を足さない（1.4 の決定 12）。
   - テスト: 設計書 7.3 の `review-begin` の場合（未コミットの変更、fork、push していないコミット、別の名前の記録のファイル）。`newBaseline` の外で種類の欄を書くと、構築のガードが失敗すること。
-- [ ] **ステップ 5-3: `review-check`・`review-push` を足す**
+- [x] **ステップ 5-3: `review-check`・`review-push` を足す**
   - 対象: `internal/fixprguard/`、`cmd/fixprguard/main.go`
   - HEAD の規則 `headFollowsBaseline` と、push 先の確かめを設計書 3.9.2 のとおり足す。`specs` に 3 行を足す。各サブコマンドは、ほかの種類の基準値を入力の誤りとして拒む。0152 が `check` に足したテストのうち、比べ方が同じものは `review-check` のテストとして書く（1.4 の決定 2）。
   - テスト: 設計書 7.3 の場合（HEAD の規則の 0 個・32 個・33 個・merge commit・根のコミット、push 先の確かめ、基準値の種類の取り違えの両方向）。`cmd/fixprguard/main_test.go` の `specs` と `gh` を使うかの表に 3 行を足す。
   - ステップ 7-1 で消す `check`・`push-review` のテストのうち、残る共有の経路（`compareState`・HEAD の読み取り・push 先の解決・push）の振る舞いを確かめる場合は、ここで `review-check`・`review-push` の場合として書く。少なくとも、`internal/fixprguard/review_test.go` の、確かめた HEAD の OID を push すること（`pushes_the_checked_head`・`head_moved_after_the_check`）、明示の refspec で `remote.*.push`・`push.followTags` に左右されないこと（`explicit_refspec`）、push の失敗と `ls-remote` の失敗の区別、`.git` ファイルの壊れと作業ツリーの根の下での git の起動の回数、ブランチの切り替えと config の変更で止まる場合である。`cmd/fixprguard/main_test.go` の `TestRunInProcessDir/no_git` の繰り返し（今は `cmdCheck`・`cmdPushReview` だけ）、`runProcessDirRounds`、`TestReviewCommandsRefuse/head_rule` も、`cmdReviewCheck`・`cmdReviewPush` を対象に足す。ステップ 7-1 で古い 2 つを除いても、繰り返しが空にならないようにするためである。
-- [ ] **ステップ 5-4: プロトコル番号を上げ、ガイドに新しいサブコマンドを書く**
+- [x] **ステップ 5-4: プロトコル番号を上げ、ガイドに新しいサブコマンドを書く**
   - 対象: `internal/fixprguard/types.go`、`.claude/commands/` と `docs/dev/guides/` の `--protocol`、`docs/dev/guides/fixprguard_guide.md`
   - プロトコル番号を `origin/main` の値 + 1 にし、コマンドの定義とガイドの `--protocol`、出力の例の `"protocol":<N>`（`runpr.md` とガイド）、ガイドの 4 章の `--protocol N` の行の「現在の番号」をすべて同じ値にする（`TestDocumentedProtocolMatches`）。ガイドに 3 つのサブコマンドの節を足し、`git-state-changed` の行に `review-begin`・`review-check`・`review-push` が比べる部分を書く（`cmd/fixprguard/docs_test.go::TestGuideCoversStopKindsAndScope`）。HEAD の規則の名前は増えない（設計書 3.9.2）ので、`TestGuideListsHeadLineRules` の表は変えず、ステップ 7-1 で `check`・`push-review` だけが使う規則の行を消す。
 
