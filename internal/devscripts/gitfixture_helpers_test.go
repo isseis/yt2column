@@ -3,18 +3,24 @@
 package devscripts
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/isseis/yt2column/internal/decide"
+	"github.com/isseis/yt2column/internal/fastimporttest"
 	"github.com/isseis/yt2column/internal/snapshottest"
 )
+
+// octoIdentity is the fixed author and committer identity used by gitFixture.
+const octoIdentity = "Octo User <octo@example.invalid>"
 
 // gitFixture is a fixture git repository a test runs the decision tool or its
 // launcher on. home and tmp are the fixture's own empty HOME and TMPDIR, so
@@ -23,6 +29,12 @@ import (
 type gitFixture struct {
 	t               *testing.T
 	repo, home, tmp string
+	fastTime        int64
+	workTreeDirty   bool
+	pendingWrites   bool
+	onFeature       bool
+	srcContent      string
+	srcKnown        bool
 }
 
 // snapshotStore holds the fixture states that tests build once per test
@@ -96,10 +108,20 @@ func (f *gitFixture) env() []string {
 // failing t on an error, and returns its standard output.
 func (f *gitFixture) gitIn(dir string, args ...string) string {
 	f.t.Helper()
+	return f.gitInput(dir, nil, args...)
+}
+
+// gitInput runs git in dir with stdin (none when nil), the fixture's
+// environment, and a fixed author, failing t on an error.
+func (f *gitFixture) gitInput(dir string, stdin []byte, args ...string) string {
+	f.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", args...) //nolint:gosec // git with the test's own arguments
 	cmd.Dir = dir
+	if stdin != nil {
+		cmd.Stdin = bytes.NewReader(stdin)
+	}
 	cmd.Env = append(f.env(),
 		"GIT_AUTHOR_NAME=Octo User", "GIT_AUTHOR_EMAIL=octo@example.invalid",
 		"GIT_COMMITTER_NAME=Octo User", "GIT_COMMITTER_EMAIL=octo@example.invalid")
@@ -111,19 +133,151 @@ func (f *gitFixture) gitIn(dir string, args ...string) string {
 	return stdout.String()
 }
 
+// syncWorkTree aligns the work tree and index to HEAD when fast-import wrote
+// to the checked-out branch without checking it out yet.
+//
+// Invariant: any operation that reads the work tree or index, or commits with
+// git, runs against a work tree and index that match HEAD.
+func (f *gitFixture) syncWorkTree() {
+	f.t.Helper()
+	if !f.workTreeDirty {
+		return
+	}
+	f.workTreeDirty = false
+	f.pendingWrites = false
+	f.gitIn(f.repo, "reset", "-q", "--hard", "HEAD")
+}
+
+// gitRaw runs git in the fixture repository without syncing the work tree;
+// callers use it only for pure object/ref queries that never touch the work
+// tree or index.
+func (f *gitFixture) gitRaw(args ...string) string {
+	f.t.Helper()
+	return f.gitIn(f.repo, args...)
+}
+
 func (f *gitFixture) git(args ...string) string {
 	f.t.Helper()
+	f.syncWorkTree()
+	f.onFeature = false
+	f.srcKnown = false
 	return f.gitIn(f.repo, args...)
 }
 
 func (f *gitFixture) rev(name string) string {
 	f.t.Helper()
-	return strings.TrimSpace(f.git("rev-parse", "--verify", name))
+	return strings.TrimSpace(f.gitRaw("rev-parse", "--verify", name))
+}
+
+// nextTime returns a strictly increasing Unix timestamp for fast-import
+// commits on this fixture so commit ordering stays deterministic.
+func (f *gitFixture) nextTime() int64 {
+	now := time.Now().Unix()
+	if f.fastTime == 0 {
+		f.fastTime = now
+	} else {
+		f.fastTime++
+		if now > f.fastTime {
+			f.fastTime = now
+		}
+	}
+	return f.fastTime
+}
+
+// fastReset is a ref reset emitted at the end of a fast-import stream.
+type fastReset struct {
+	ref  string
+	from fastimporttest.Parent
+}
+
+// fastImport writes commits and resets in one git fast-import invocation and
+// returns the exported mark-to-OID map. When touchesCheckedOut is true,
+// workTreeDirty is set so any subsequent work-tree or git-commit operation
+// aligns the work tree and index to HEAD first.
+func (f *gitFixture) fastImport(commits []fastimporttest.Commit, resets []fastReset, touchesCheckedOut bool) map[int]string {
+	f.t.Helper()
+	var buf bytes.Buffer
+	for i := range commits {
+		c := commits[i]
+		if c.Author == "" {
+			c.Author = octoIdentity
+		}
+		if c.Committer == "" {
+			c.Committer = octoIdentity
+		}
+		if c.Time == 0 {
+			c.Time = f.nextTime()
+		}
+		if err := fastimporttest.Write(&buf, c); err != nil {
+			f.t.Fatalf("write fast-import commit %d (%s): %v", i, c.Ref, err)
+		}
+	}
+	for _, r := range resets {
+		if err := fastimporttest.WriteReset(&buf, r.ref, r.from); err != nil {
+			f.t.Fatalf("write fast-import reset %s: %v", r.ref, err)
+		}
+	}
+	marksPath := filepath.Join(f.t.TempDir(), "marks")
+	f.gitInput(f.repo, buf.Bytes(), "fast-import", "--quiet", "--export-marks="+marksPath)
+	marks, err := fastimporttest.ReadMarks(marksPath)
+	if err != nil {
+		f.t.Fatalf("read fast-import marks: %v", err)
+	}
+	if touchesCheckedOut {
+		f.workTreeDirty = true
+	}
+	return marks
+}
+
+// fastMessage formats a commit message the way git commit -m does (ensuring a
+// trailing newline).
+func fastMessage(message string) []byte {
+	if !strings.HasSuffix(message, "\n") {
+		return []byte(message + "\n")
+	}
+	return []byte(message)
+}
+
+// fastEntriesSorted converts a path-to-content map into sorted regular entries.
+func fastEntriesSorted(files map[string]string) []fastimporttest.Entry {
+	names := make([]string, 0, len(files))
+	for name := range files {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	entries := make([]fastimporttest.Entry, 0, len(names))
+	for _, name := range names {
+		entries = append(entries, fastimporttest.Entry{
+			Path:    name,
+			Kind:    fastimporttest.Regular,
+			Content: []byte(files[name]),
+		})
+	}
+	return entries
+}
+
+// fastCommit writes one commit via git fast-import and returns its OID.
+func (f *gitFixture) fastCommit(ref string, parents []fastimporttest.Parent, message string, entries []fastimporttest.Entry, touchesCheckedOut bool) string {
+	f.t.Helper()
+	marks := f.fastImport([]fastimporttest.Commit{{
+		Ref:     ref,
+		Mark:    1,
+		Parents: parents,
+		Message: fastMessage(message),
+		Entries: entries,
+	}}, nil, touchesCheckedOut)
+	return marks[1]
 }
 
 // write writes content to path in the work tree, creating its directory.
 func (f *gitFixture) write(path, content string) {
 	f.t.Helper()
+	f.syncWorkTree()
+	f.pendingWrites = true
+	if path == rrSource {
+		f.srcContent = content
+		f.srcKnown = true
+	}
 	full := filepath.Join(f.repo, filepath.FromSlash(path))
 	if err := os.MkdirAll(filepath.Dir(full), fixtureDirMode); err != nil {
 		f.t.Fatalf("create the directory of %s: %v", path, err)
@@ -136,8 +290,10 @@ func (f *gitFixture) write(path, content string) {
 // commit stages every change and commits it with message.
 func (f *gitFixture) commit(message string) {
 	f.t.Helper()
-	f.git("add", "-A")
-	f.git("commit", "-q", "--allow-empty", "-m", message)
+	f.syncWorkTree()
+	f.gitIn(f.repo, "add", "-A")
+	f.gitIn(f.repo, "commit", "-q", "--allow-empty", "-m", message)
+	f.pendingWrites = false
 }
 
 // scriptRunOptions changes how runDecideTool runs decide: in dir (relative

@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/isseis/yt2column/internal/fastimporttest"
 )
 
 // The documents main's side changes in the merge-reference cases, one under
@@ -221,15 +223,41 @@ func gateReview(start string, n int, form string) string {
 // mergeBase is the merge-base of origin/main and HEAD.
 func (f *rrFixture) mergeBase() string {
 	f.t.Helper()
-	return strings.TrimSpace(f.git("merge-base", "refs/remotes/origin/main", "HEAD"))
+	return strings.TrimSpace(f.gitRaw("merge-base", "refs/remotes/origin/main", "HEAD"))
 }
 
-// works commits n source changes.
+// works commits n source changes in a single fast-import stream.
 func (f *rrFixture) works(n int) {
 	f.t.Helper()
-	for i := range n {
-		f.work("c" + strconv.Itoa(i))
+	if n <= 0 {
+		return
 	}
+	if !f.onFeature || f.pendingWrites || !f.srcKnown {
+		for i := range n {
+			f.work("c" + strconv.Itoa(i))
+		}
+		return
+	}
+	head := f.head()
+	commits := make([]fastimporttest.Commit, 0, n)
+	content := f.srcContent
+	for i := range n {
+		subj := "c" + strconv.Itoa(i)
+		content += subj + "\n"
+		parent := fastimporttest.Parent{Mark: i}
+		if i == 0 {
+			parent = fastimporttest.Parent{OID: head}
+		}
+		commits = append(commits, fastimporttest.Commit{
+			Ref:     "refs/heads/feature",
+			Mark:    i + 1,
+			Parents: []fastimporttest.Parent{parent},
+			Message: fastMessage(subj),
+			Entries: []fastimporttest.Entry{{Path: rrSource, Kind: fastimporttest.Regular, Content: []byte(content)}},
+		})
+	}
+	f.fastImport(commits, nil, true)
+	f.srcContent = content
 }
 
 // commitLines are the commit lines of ids.

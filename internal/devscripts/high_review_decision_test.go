@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/isseis/yt2column/internal/doctestutil"
+	"github.com/isseis/yt2column/internal/fastimporttest"
 	"github.com/isseis/yt2column/internal/snapshottest"
 )
 
@@ -23,43 +24,74 @@ type hrdFixture struct {
 	mb string
 }
 
+// hrdBase is the value of an hrdFixture's shared state: origin/main's commit
+// and the last timestamp used to build it.
+type hrdBase struct {
+	mb       string
+	lastTime int64
+}
+
 // hrdFixtureKind is the kind of the shared state every hrdFixture starts
 // from; its value is the commit of origin/main. The key is the three contents
 // the repository holds, so it is built once per combination and copied into
 // each case (TestFixtureSnapshotsMatchRebuilt).
-var hrdFixtureKind = snapshottest.NewKind[string]("hrdFixture", nil)
+var hrdFixtureKind = snapshottest.NewKind[hrdBase]("hrdFixture", nil)
 
 // loadHRDFixture returns an hrdFixture whose origin/main holds the given
 // _context.md and plans (each omitted when "").
 func loadHRDFixture(t *testing.T, contextContent, markersPlan, singlePlan string) *hrdFixture {
 	t.Helper()
 	sn := snapshottest.Load(t, snapshotStore, hrdFixtureKind, []string{contextContent, markersPlan, singlePlan},
-		func(bt *testing.T, dir string) string {
+		func(bt *testing.T, dir string) hrdBase {
 			return buildHRDBase(bt, dir, contextContent, markersPlan, singlePlan)
 		})
-	return &hrdFixture{gitFixture: newGitFixtureFromSnapshot(t, sn), mb: sn.Value()}
+	base := sn.Value()
+	gf := newGitFixtureFromSnapshot(t, sn)
+	gf.fastTime = base.lastTime
+	gf.onFeature = true
+	gf.srcContent = "m0\n"
+	gf.srcKnown = true
+	return &hrdFixture{gitFixture: gf, mb: base.mb}
 }
 
 // buildHRDBase builds the repository of an hrdFixture under dir and returns
-// the commit of origin/main.
-func buildHRDBase(t *testing.T, dir, contextContent, markersPlan, singlePlan string) string {
+// the commit of origin/main and the timestamp used.
+//
+// Invariant: refs, commit trees, parents, author/committer, messages, index,
+// and work tree match legacyBuildHRDBase.
+func buildHRDBase(t *testing.T, dir, contextContent, markersPlan, singlePlan string) hrdBase {
 	t.Helper()
 	f := newGitFixtureIn(t, dir)
-	f.write(rrSource, "m0\n")
+	entries := []fastimporttest.Entry{
+		{Path: rrSource, Kind: fastimporttest.Regular, Content: []byte("m0\n")},
+	}
 	if contextContent != "" {
-		f.write(contextDocRepoPath, contextContent)
+		entries = append(entries, fastimporttest.Entry{Path: contextDocRepoPath, Kind: fastimporttest.Regular, Content: []byte(contextContent)})
 	}
 	if markersPlan != "" {
-		f.write(rrMarkersPlan, markersPlan)
+		entries = append(entries, fastimporttest.Entry{Path: rrMarkersPlan, Kind: fastimporttest.Regular, Content: []byte(markersPlan)})
 	}
 	if singlePlan != "" {
-		f.write(rrSinglePlan, singlePlan)
+		entries = append(entries, fastimporttest.Entry{Path: rrSinglePlan, Kind: fastimporttest.Regular, Content: []byte(singlePlan)})
 	}
-	f.commit("init origin/main")
-	mb := f.rev("HEAD")
-	f.git("update-ref", "refs/remotes/origin/main", mb)
-	f.git("switch", "-q", "-c", "feature")
-	return mb
+	marks := f.fastImport(
+		[]fastimporttest.Commit{{
+			Ref:     "refs/heads/main",
+			Mark:    1,
+			Message: fastMessage("init origin/main"),
+			Entries: entries,
+		}},
+		[]fastReset{
+			{ref: "refs/remotes/origin/main", from: fastimporttest.Parent{Mark: 1}},
+			{ref: "refs/heads/feature", from: fastimporttest.Parent{Mark: 1}},
+		},
+		false,
+	)
+	f.gitIn(f.repo, "checkout", "-q", "-f", "feature")
+	f.onFeature = true
+	f.srcContent = "m0\n"
+	f.srcKnown = true
+	return hrdBase{mb: marks[1], lastTime: f.fastTime}
 }
 
 func (f *hrdFixture) head() string {
@@ -69,6 +101,17 @@ func (f *hrdFixture) head() string {
 
 func (f *hrdFixture) work(subject string) string {
 	f.t.Helper()
+	if f.onFeature && !f.pendingWrites && f.srcKnown {
+		f.srcContent += subject + "\n"
+		return f.fastCommit(
+			"refs/heads/feature",
+			[]fastimporttest.Parent{{OID: f.head()}},
+			subject,
+			[]fastimporttest.Entry{{Path: rrSource, Kind: fastimporttest.Regular, Content: []byte(f.srcContent)}},
+			true,
+		)
+	}
+	f.syncWorkTree()
 	data, err := os.ReadFile(filepath.Join(f.repo, rrSource))
 	if err != nil {
 		f.t.Fatal(err)
@@ -84,13 +127,11 @@ func (f *hrdFixture) record(subject string, body ...string) string {
 	if len(body) > 0 {
 		message += "\n\n" + strings.Join(body, "\n")
 	}
-	f.git("commit", "-q", "--allow-empty", "-m", message)
-	return f.head()
-}
-
-func (f *hrdFixture) commitAndRev(message string) string {
-	f.t.Helper()
-	f.commit(message)
+	if f.onFeature && !f.pendingWrites {
+		return f.fastCommit("refs/heads/feature", []fastimporttest.Parent{{OID: f.head()}}, message, nil, true)
+	}
+	f.syncWorkTree()
+	f.gitIn(f.repo, "commit", "-q", "--allow-empty", "-m", message)
 	return f.head()
 }
 
@@ -341,14 +382,51 @@ func TestHighReviewDecision(t *testing.T) {
 			t.Parallel()
 			f := loadHRDFixture(t, realContext, markersPlanWith(t, "high"), "")
 			c1 := f.work("step 1")
-			f.record("record 1", "Implementation model: "+f.mb[:12]+".."+c1[:12]+" claude-opus-4-7")
-			c2 := f.work("step 2")
-			f.record("record 2", "Implementation model: "+c1[:12]+".."+c2[:12]+" claude-opus-4-6, claude-opus-4-7")
-			f.write(rrMarkersPlan, markersPlanWith(t, "high")+"\n")
-			f.commit("plan only")
-			f.write("README.en.md", "updated\n")
-			f.commit("readme only")
-			f.record("empty only")
+			f.srcContent += "step 2\n"
+			mid := f.fastImport([]fastimporttest.Commit{
+				{
+					Ref:     "refs/heads/feature",
+					Mark:    1,
+					Parents: []fastimporttest.Parent{{OID: c1}},
+					Message: fastMessage("record 1\n\nImplementation model: " + f.mb[:12] + ".." + c1[:12] + " claude-opus-4-7"),
+				},
+				{
+					Ref:     "refs/heads/feature",
+					Mark:    2,
+					Parents: []fastimporttest.Parent{{Mark: 1}},
+					Message: fastMessage("step 2"),
+					Entries: []fastimporttest.Entry{{Path: rrSource, Kind: fastimporttest.Regular, Content: []byte(f.srcContent)}},
+				},
+			}, nil, true)
+			c2 := mid[2]
+			f.fastImport([]fastimporttest.Commit{
+				{
+					Ref:     "refs/heads/feature",
+					Mark:    1,
+					Parents: []fastimporttest.Parent{{OID: c2}},
+					Message: fastMessage("record 2\n\nImplementation model: " + c1[:12] + ".." + c2[:12] + " claude-opus-4-6, claude-opus-4-7"),
+				},
+				{
+					Ref:     "refs/heads/feature",
+					Mark:    2,
+					Parents: []fastimporttest.Parent{{Mark: 1}},
+					Message: fastMessage("plan only"),
+					Entries: []fastimporttest.Entry{{Path: rrMarkersPlan, Kind: fastimporttest.Regular, Content: []byte(markersPlanWith(t, "high") + "\n")}},
+				},
+				{
+					Ref:     "refs/heads/feature",
+					Mark:    3,
+					Parents: []fastimporttest.Parent{{Mark: 2}},
+					Message: fastMessage("readme only"),
+					Entries: []fastimporttest.Entry{{Path: "README.en.md", Kind: fastimporttest.Regular, Content: []byte("updated\n")}},
+				},
+				{
+					Ref:     "refs/heads/feature",
+					Mark:    4,
+					Parents: []fastimporttest.Parent{{Mark: 3}},
+					Message: fastMessage("empty only"),
+				},
+			}, nil, true)
 			assertRun(t, f.run(rrMarkersPlan, "1", f.mb), "NONE all-high\n")
 		})
 
@@ -381,13 +459,31 @@ func TestHighReviewDecision(t *testing.T) {
 		t.Run("merge commit runs", func(t *testing.T) {
 			t.Parallel()
 			f := loadHRDFixture(t, realContext, markersPlanWith(t, "high"), "")
-			f.git("switch", "-q", "-c", "side")
-			f.write("side.txt", "side\n")
-			f.commit("side work")
-			f.git("switch", "-q", "feature")
-			f.work("feature work")
-			f.git("merge", "-q", "--no-ff", "--no-edit", "side")
-			m := f.head()
+			f.srcContent += "feature work\n"
+			marks := f.fastImport([]fastimporttest.Commit{
+				{
+					Ref:     "refs/heads/side",
+					Mark:    1,
+					Parents: []fastimporttest.Parent{{OID: f.mb}},
+					Message: fastMessage("side work"),
+					Entries: []fastimporttest.Entry{{Path: "side.txt", Kind: fastimporttest.Regular, Content: []byte("side\n")}},
+				},
+				{
+					Ref:     "refs/heads/feature",
+					Mark:    2,
+					Parents: []fastimporttest.Parent{{OID: f.mb}},
+					Message: fastMessage("feature work"),
+					Entries: []fastimporttest.Entry{{Path: rrSource, Kind: fastimporttest.Regular, Content: []byte(f.srcContent)}},
+				},
+				{
+					Ref:     "refs/heads/feature",
+					Mark:    3,
+					Parents: []fastimporttest.Parent{{Mark: 2}, {Mark: 1}},
+					Message: fastMessage("Merge branch 'side' into feature"),
+					Entries: []fastimporttest.Entry{{Path: "side.txt", Kind: fastimporttest.Regular, Content: []byte("side\n")}},
+				},
+			}, nil, true)
+			m := marks[3]
 			f.record("record", "Implementation model: "+f.mb[:12]+".."+m[:12]+" claude-opus-4-7")
 			assertRun(t, f.run(rrMarkersPlan, "1", f.mb), "RUN\n")
 		})
@@ -400,15 +496,32 @@ func TestHighReviewDecision(t *testing.T) {
 			f := loadHRDFixture(t, realContext, markersPlanWith(t, "high"), "")
 			c1 := f.work("step 1")
 			doneLine := "High review: done " + f.mb[:12] + ".." + c1[:12] + " (critical 0, major 0, minor 2)"
-			rec := f.record("record high review", doneLine)
-			f.write("README.en.md", "doc\n")
-			readme := f.commitAndRev("update readme")
-			f.write(rrMarkersPlan, markersPlanWith(t, "high")+"\n")
-			planCommit := f.commitAndRev("update plan")
+			tail := f.fastImport([]fastimporttest.Commit{
+				{
+					Ref:     "refs/heads/feature",
+					Mark:    1,
+					Parents: []fastimporttest.Parent{{OID: c1}},
+					Message: fastMessage("record high review\n\n" + doneLine),
+				},
+				{
+					Ref:     "refs/heads/feature",
+					Mark:    2,
+					Parents: []fastimporttest.Parent{{Mark: 1}},
+					Message: fastMessage("update readme"),
+					Entries: []fastimporttest.Entry{{Path: "README.en.md", Kind: fastimporttest.Regular, Content: []byte("doc\n")}},
+				},
+				{
+					Ref:     "refs/heads/feature",
+					Mark:    3,
+					Parents: []fastimporttest.Parent{{Mark: 2}},
+					Message: fastMessage("update plan"),
+					Entries: []fastimporttest.Entry{{Path: rrMarkersPlan, Kind: fastimporttest.Regular, Content: []byte(markersPlanWith(t, "high") + "\n")}},
+				},
+			}, nil, true)
 			want := "SKIP " + doneLine + "\n" +
-				rec[:12] + " record high review\n" +
-				readme[:12] + " update readme\n" +
-				planCommit[:12] + " update plan\n"
+				tail[1][:12] + " record high review\n" +
+				tail[2][:12] + " update readme\n" +
+				tail[3][:12] + " update plan\n"
 			assertRun(t, f.run(rrMarkersPlan, "1", f.mb), want)
 		})
 
