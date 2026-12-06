@@ -888,6 +888,7 @@ write a legacy line.
 | `Cross-check finding:` | `Cross-check finding: <location> criterion=<criterion> kind=<kind> severity=<severity> local=<local> handling=<handling>[ (<reason>)][: <summary>]` | each cross-check finding, fixed and `invalid` ones included |
 | `Cross-check review: checkpoint` | `Cross-check review: checkpoint` | the checkpoint entry found a valid record ("Entry 3") |
 | `Cross-check review: handoff` | `Cross-check review: handoff` | the session stopped for the handoff ("The handoff stop") |
+| `Cross-check review: merge-gate` | `Cross-check review: merge-gate` | the record commit of "Entry 5: merge gate", next to its cross-check record; the review records subcommand's `merge-gate` mode reads it to tell the gate's own fix commits (the `Merge gate fixes:` line) |
 | `Merge check: run` | `Merge check: run <MERGE> (model <model-id>; fixed <n>, rejected <n>, deferred <n>, unclear <n>, invalid <n>; <seconds>s, tokens <tokens>)` | the merge check's result went to the triage |
 | `Merge check: not run` | `Merge check: not run <MERGE> (<reason>[; <seconds>s, tokens <tokens>])` | the merge check's result did not go to the triage; the cost only when the subagent was called |
 | `Merge check scope:` | `Merge check scope: <location> (<criterion>)` | each place of the merge check's range list |

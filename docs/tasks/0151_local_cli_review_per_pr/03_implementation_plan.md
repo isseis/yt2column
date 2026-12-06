@@ -285,7 +285,7 @@ merge の計算、`merge-reference`、`coverage` の merge commit の分け方�
   - 対象: `internal/decide/review_records.go`
   - 確かめられないもの・問わないもの・問うものを設計書 3.7.4 のとおり分け、問わない merge commit を判定するコミットから外す。広げた START の確かめはステップ 3-2 で入っている。
   - テスト: 設計書 7.1 の「`coverage`」の場合のうち、問わない・問う・確かめられない merge commit と、取り込む前の記録の後の問わない merge commit（`ALL` になる）。`unreviewed` が問わない merge commit を今と同じく扱うことを、ステップ 3-2 と同じ作り方（`unreviewedCases()`、または `reused` と `unreviewedOverrides`）で確かめる。
-- [ ] **ステップ 4-4: `merge-gate` を足す**
+- [x] **ステップ 4-4: `merge-gate` を足す**
   - 対象: `internal/decide/review_records.go`、`.claude/commands/_lib/cross-check-review.md` の「Record lines」、`internal/devscripts/review_records_test.go`
   - merge-gate の印の解析を足し、「Record lines」に印の行を足す（1.4 の決定 4）。`coverage` と同じ判定の関数で、設計書 3.7.3 の出力（`SKIP`・`REVIEW`・`WHOLE`・`FAIL`）、自身の修正、見る対象の一覧、記録の START、上限、出力の順を実装する。
   - テスト: 設計書 7.1 の「`merge-gate`」の場合。50 コミットと 200 か所の上限はちょうどの値と 1 つ超えた値で、`LAST_REVIEWED` が HEAD に等しい場合も確かめる。前の `/runpr` の `merge-gate` の `not run` の記録があっても、次の実行で `REVIEW` になること。

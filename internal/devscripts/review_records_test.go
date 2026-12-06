@@ -1718,7 +1718,7 @@ func TestReviewRecordsUnreviewed(t *testing.T) {
 // failure of its mode.
 func TestReviewRecordsMode(t *testing.T) {
 	t.Parallel()
-	for _, mode := range [][]string{nil, {"Coverage"}, {"Unreviewed"}, {"Cross-check"}, {"Fable"}, {"Review-range"}, {"Cli-attempts"}, {"Cross-check-fixes"}, {"Merge-reference"}} {
+	for _, mode := range [][]string{nil, {"Coverage"}, {"Unreviewed"}, {"Cross-check"}, {"Fable"}, {"Review-range"}, {"Cli-attempts"}, {"Cross-check-fixes"}, {"Merge-reference"}, {"Merge-gate"}} {
 		f := newRRFixture(t, "")
 		run := f.runReviewRecords(mode)
 		if run.code != 1 || run.stdout != "" || run.stderr == "" {
@@ -1736,6 +1736,7 @@ func TestReviewRecordsMode(t *testing.T) {
 // legacyFable.
 type crossCheckForms struct {
 	run, notRun, checkpoint, handoff, crossCheckFixes, mergeGateFixes string
+	mergeGate                                                         string
 	localNotRun, localFixesAfterAttempt, attemptStarted               string
 	mergeRun, mergeNotRun                                             string
 }
@@ -1752,6 +1753,7 @@ func readCrossCheckForms(t *testing.T) crossCheckForms {
 			"<START12>", "<END12>", "<reason>", "[; model <model-id>]", "[; <seconds>s, tokens <tokens>]"),
 		checkpoint: recordTableForm(t, where, records, "Cross-check review: checkpoint"),
 		handoff:    recordTableForm(t, where, records, "Cross-check review: handoff"),
+		mergeGate:  recordTableForm(t, where, records, "Cross-check review: merge-gate"),
 		crossCheckFixes: recordTableForm(t, where, records, "Cross-check fixes:",
 			"<START12>", "<END12>"),
 		mergeGateFixes: recordTableForm(t, where, records, "Merge gate fixes:",

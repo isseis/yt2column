@@ -10,6 +10,7 @@
 //        decide review-records cli-attempts <HEAD>
 //        decide review-records cross-check-fixes <HEAD>
 //        decide review-records merge-reference <MERGE> <HEAD>
+//        decide review-records merge-gate <LAST_REVIEWED> <HEAD> <PLAN> <SIDE>
 //
 // The first argument chooses the mode; any other mode is a failure, which
 // prints nothing on standard output.
@@ -208,7 +209,7 @@
 //
 // Contract:
 //   - Model pattern validation: in cross-check (and alias fable),
-//     review-range, and coverage modes only, read
+//     review-range, coverage, and merge-gate modes only, read
 //     origin/main:.claude/commands/_context.md
 //     and validate its entire "### Harness model mapping" table fail-closed
 //     before judging records. Collect all non-"-" Verification patterns for
@@ -444,6 +445,66 @@
 //     standard error, and exits 1. The coverage and merge-gate modes read
 //     the same failure as an unconfirmable merge commit.
 //
+// Mode merge-gate: what the cross-check before the merge
+// (.claude/commands/_lib/cross-check-review.md, "Entry 5: merge gate") is
+// to see.
+//
+//   LAST_REVIEWED  as for coverage
+//   HEAD           as for coverage
+//   PLAN           as for coverage, but always given; an empty value reads
+//                  as no PLAN
+//   SIDE           heavy or light, byte for byte, as for coverage, but
+//                  always given
+//
+// Output, on standard output:
+//   SKIP none                   every commit coverage would judge is known
+//                               to be seen (coverage would print ALL)
+//   SKIP own-fixes              every one that is not is a fix of an earlier
+//                               merge gate (below)
+//   REVIEW <START> <n> <form>   <n> lines follow, "commit <id>",
+//                               "resolution <id>", or "reference <id>" (40
+//                               hexadecimal characters each); START is the
+//                               START of the record to write; form is range
+//                               or commits
+//   WHOLE <merge-base> <n>      the whole PR is to be seen; <n> lines
+//                               follow, only resolution and reference ones
+//
+// Contract:
+//   - The commits not known to be seen are those coverage, with the same
+//     LAST_REVIEWED, HEAD, PLAN, and SIDE, would list after PARTIAL; one
+//     function judges for both modes.
+//   - A fix of an earlier merge gate is a commit inside the range of a
+//     "Merge gate fixes: <START12>..<END12>" line of a branch commit H whose
+//     message holds the whole line "Cross-check review: merge-gate" (the
+//     merge-gate mark) and a cross-check run record whose END is that
+//     <START12>, the range passing the checks of a seen-range line under the
+//     widened START check. coverage never counts these ranges.
+//   - START is the first parent of the oldest commit not known to be seen,
+//     in git rev-list --reverse --topo-order, and form is range, when that
+//     parent is the merge-base of origin/main and HEAD or a branch commit
+//     and no merge commit of the branch lies after it. Otherwise START is
+//     the merge-base and form is commits (a merge commit not asked about
+//     counts too).
+//   - The commit lines are the single-parent branch commits, in that order,
+//     from the oldest commit not known to be seen (range) or from the oldest
+//     branch commit outside the range of every seen-range line and counted
+//     cross-check record, whatever LAST_REVIEWED is (commits), to HEAD,
+//     seen ones included. In the commits form, each asked merge commit of
+//     the branch (coverage's three kinds) adds "resolution <id>" when its
+//     merge computation differs from its tree, then "reference <id>" when
+//     merge-reference finds a place. A merge commit not asked about adds
+//     nothing. No line names a commit origin/main reaches.
+//   - WHOLE, with the resolution and reference lines of every asked merge
+//     commit of the branch, replaces REVIEW when the commits form meets an
+//     unconfirmable merge commit (an unseen one always lies after START),
+//     when the commit lines are more than 50, or when the places of the
+//     reference lines are more than 200.
+//   - Inputs, environment, plumbing, and the merge computation are as for
+//     coverage; merge-reference's reading of the PR-changed files applies.
+//   - Failure: any failure coverage has, or an argument of another form
+//     (other than four arguments, SIDE of another value), prints "FAIL"
+//     alone, a diagnostic on standard error, and exits 1.
+//
 // Where the rules are defined. The command documents define the record
 // lines and what is done with the result, and those definitions win over
 // this file: the seen-range, not-run, and attempt-started lines' forms in
@@ -557,7 +618,7 @@ func rrFailOut(mode string) string {
 		return "PARTIAL\n"
 	case modeCrossCheck, "fable":
 		return "MISSING\n"
-	case "review-range", modeCliAttempts, modeCrossCheckFixes, modeMergeReference:
+	case "review-range", modeCliAttempts, modeCrossCheckFixes, modeMergeReference, modeMergeGate:
 		return "FAIL\n"
 	default:
 		return ""
@@ -595,6 +656,8 @@ func evalReviewRecords(ctx context.Context, inv Invocation, mode string, args []
 		return rrCrossCheckFixes(ctx, inv, args[1:])
 	case modeMergeReference:
 		return rrMergeReference(ctx, inv, args[1:])
+	case modeMergeGate:
+		return rrMergeGate(ctx, inv, args[1:])
 	default:
 		name := mode
 		if name == "" {
@@ -648,26 +711,34 @@ func rrCoverage(ctx context.Context, inv Invocation, args []string) (out string,
 	if err != nil {
 		return "", err
 	}
-	excluded := []string{"^" + s.originMain}
-	if last != lastReviewedNone {
-		t, err := s.objectType(ctx, last)
-		if err != nil || t != objectCommit {
-			return "", fmt.Errorf("%w: LAST_REVIEWED names no commit", errUsage)
-		}
-		anc, err := s.g.isAncestor(ctx, last, head)
-		if err != nil {
-			return "", err
-		}
-		if !anc {
-			return "", fmt.Errorf("%w: LAST_REVIEWED is not an ancestor of HEAD", errUsage)
-		}
-		excluded = append(excluded, "^"+last)
-	}
-	judged, err := s.g.revList(ctx, append([]string{"--reverse", head}, excluded...)...)
+	judged, err := s.judgedSince(ctx, last)
 	if err != nil {
 		return "", err
 	}
 	return s.judgeSeen(ctx, judged, seenRule{coverage: true, pats: pats, side: sd})
+}
+
+// judgedSince returns the commits coverage and merge-gate judge, oldest
+// first: those of LAST_REVIEWED..HEAD that origin/main does not reach
+// (origin/main..HEAD when last is "none"). A last that names no commit or
+// is not an ancestor of HEAD is a failure.
+func (s *rrState) judgedSince(ctx context.Context, last string) ([]string, error) {
+	excluded := []string{"^" + s.originMain}
+	if last != lastReviewedNone {
+		t, err := s.objectType(ctx, last)
+		if err != nil || t != objectCommit {
+			return nil, fmt.Errorf("%w: LAST_REVIEWED names no commit", errUsage)
+		}
+		anc, err := s.g.isAncestor(ctx, last, s.head)
+		if err != nil {
+			return nil, err
+		}
+		if !anc {
+			return nil, fmt.Errorf("%w: LAST_REVIEWED is not an ancestor of HEAD", errUsage)
+		}
+		excluded = append(excluded, "^"+last)
+	}
+	return s.g.revList(ctx, append([]string{"--reverse", s.head}, excluded...)...)
 }
 
 func rrUnreviewed(ctx context.Context, inv Invocation, args []string) (string, error) {
@@ -1152,17 +1223,31 @@ type seenRule struct {
 // judged, oldest first. A range line's START passes the widened START check,
 // and a commit inside a counted range is seen, a merge commit included.
 func (s *rrState) judgeSeen(ctx context.Context, judged []string, rule seenRule) (string, error) {
-	seen, err := s.seenCommits(ctx)
+	unseen, err := s.unseenCommits(ctx, judged, rule)
 	if err != nil {
 		return "", err
 	}
+	if len(unseen) == 0 {
+		return "ALL\n", nil
+	}
+	return s.formatCommitList(ctx, "PARTIAL", unseen)
+}
+
+// unseenCommits returns the commits judged, in their order, that are not
+// known to be seen by rule; with rule.coverage, a merge commit not asked
+// about is left out (classifyMerge). coverage and merge-gate share it.
+func (s *rrState) unseenCommits(ctx context.Context, judged []string, rule seenRule) ([]string, error) {
+	seen, err := s.seenCommits(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if rule.coverage {
 		if err := s.addCountedCrossCheck(ctx, rule.pats, rule.side, seen); err != nil {
-			return "", err
+			return nil, err
 		}
 		kept, err := s.bookkeepingCommits(ctx)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		for id := range kept {
 			seen[id] = struct{}{}
@@ -1173,11 +1258,11 @@ func (s *rrState) judgeSeen(ctx context.Context, judged []string, rule seenRule)
 	for _, id := range judged {
 		c, err := s.commit(ctx, id)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		parent, single, err := c.single()
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		if _, isSeen := seen[id]; isSeen {
 			continue
@@ -1185,7 +1270,7 @@ func (s *rrState) judgeSeen(ctx context.Context, judged []string, rule seenRule)
 		if single {
 			known, err := s.knownSeenSingle(ctx, id, parent)
 			if err != nil {
-				return "", err
+				return nil, err
 			}
 			if known {
 				continue
@@ -1194,7 +1279,7 @@ func (s *rrState) judgeSeen(ctx context.Context, judged []string, rule seenRule)
 			// coverage does not judge a merge commit it does not ask about.
 			v, err := s.classifyMerge(ctx, id)
 			if err != nil {
-				return "", err
+				return nil, err
 			}
 			if v.kind == mergeNotAsked {
 				continue
@@ -1202,11 +1287,7 @@ func (s *rrState) judgeSeen(ctx context.Context, judged []string, rule seenRule)
 		}
 		unseen = append(unseen, id)
 	}
-
-	if len(unseen) == 0 {
-		return "ALL\n", nil
-	}
-	return s.formatCommitList(ctx, "PARTIAL", unseen)
+	return unseen, nil
 }
 
 // commitSummaryLine returns "<12-hex-id> <subject>" for commit id without a

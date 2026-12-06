@@ -161,3 +161,234 @@ func TestReviewRecordsMergeReference(t *testing.T) {
 	forms := readCrossCheckForms(t)
 	runRRCases(t, "merge-reference", "FAIL\n", form, forms, mergeReferenceCases())
 }
+
+// gateArgs returns the merge-gate arguments for LAST_REVIEWED none, HEAD,
+// no PLAN, and SIDE heavy.
+func gateArgs(f *rrFixture) []string {
+	return []string{"none", f.head(), "", "heavy"}
+}
+
+// gateOut is a merge-gate REVIEW or WHOLE output: header, then lines.
+func gateOut(header string, lines ...string) []string {
+	return append([]string{header}, lines...)
+}
+
+// gateReview is the REVIEW header for start, the count of lines, and form.
+func gateReview(start string, n int, form string) string {
+	return "REVIEW " + start + " " + strconv.Itoa(n) + " " + form
+}
+
+// mergeBase is the merge-base of origin/main and HEAD.
+func (f *rrFixture) mergeBase() string {
+	f.t.Helper()
+	return strings.TrimSpace(f.git("merge-base", "refs/remotes/origin/main", "HEAD"))
+}
+
+// works commits n source changes.
+func (f *rrFixture) works(n int) {
+	f.t.Helper()
+	for i := range n {
+		f.work("c" + strconv.Itoa(i))
+	}
+}
+
+// commitLines are the commit lines of ids.
+func commitLines(ids []string) []string {
+	lines := make([]string, 0, len(ids))
+	for _, id := range ids {
+		lines = append(lines, "commit "+id)
+	}
+	return lines
+}
+
+// amendMerge rewrites the merge commit at HEAD with a change of its own,
+// so git's merge of its parents is no longer its tree.
+func (f *rrFixture) amendMerge() {
+	f.t.Helper()
+	f.write(rrSource, "edited in the merge\n")
+	f.git("add", "-A")
+	f.git("commit", "-q", "--amend", "--no-edit")
+}
+
+// referencingFile commits a PR file of n lines, each naming ADR-0042.
+func (f *rrFixture) referencingFile(n int) {
+	f.t.Helper()
+	f.write("refs.txt", strings.Repeat("ADR-0042\n", n))
+	f.commit("references")
+}
+
+// adrMerge merges a commit of main adding the ADR the reference cases name.
+func (f *rrFixture) adrMerge() {
+	f.t.Helper()
+	f.mainMergeFiles("m2", map[string]string{"docs/dev/adr/0042-beta.md": "adr\n"})
+}
+
+// placesCase is a branch whose asked merge commit has n reference places
+// and no resolution of its own: the file commit, then the merge.
+func placesCase(n int) func(f *rrFixture) []string {
+	return func(f *rrFixture) []string {
+		f.referencingFile(n)
+		f.adrMerge()
+		return gateArgs(f)
+	}
+}
+
+// mergeGateCases are the merge-gate mode's cases.
+func mergeGateCases() []rrCase {
+	return []rrCase{
+		{name: "every commit seen", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			return gateArgs(f)
+		}, want: func(*rrFixture) []string { return []string{"SKIP none"} }},
+		{name: "only a merge commit not asked about after the record", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.mainMerge("m2")
+			return gateArgs(f)
+		}, want: func(*rrFixture) []string { return []string{"SKIP none"} }},
+		{name: "LAST_REVIEWED equal to HEAD", setup: func(f *rrFixture) []string {
+			f.work("c1")
+			return []string{f.head(), f.head(), "", "heavy"}
+		}, want: func(*rrFixture) []string { return []string{"SKIP none"} }},
+		{name: "only the gate's own fixes unseen", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			fix := f.work("gate fix")
+			f.record("record", f.crossCheckRun(f.mb, c1, rrHeavyModel), f.forms.mergeGate, f.mergeGateFixes(c1, fix))
+			return gateArgs(f)
+		}, want: func(*rrFixture) []string { return []string{"SKIP own-fixes"} }},
+		{name: "gate fixes without the mark are not own fixes", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.work("gate fix")
+			f.record("record", f.crossCheckRun(f.mb, c1, rrHeavyModel), f.mergeGateFixes(c1, f.rev("HEAD")))
+			return gateArgs(f)
+		}, want: func(f *rrFixture) []string {
+			return gateOut(gateReview(f.rev("HEAD~2"), 2, "range"), commitLines([]string{f.rev("HEAD~1"), f.head()})...)
+		}},
+		{name: "gate fixes starting elsewhere than the record's END are not own fixes", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			c2 := f.work("c2")
+			fix := f.work("gate fix")
+			f.record("record", f.crossCheckRun(f.mb, c2, rrHeavyModel), f.forms.mergeGate, f.mergeGateFixes(c1, fix))
+			return gateArgs(f)
+		}, want: func(f *rrFixture) []string {
+			return gateOut(gateReview(f.rev("HEAD~2"), 2, "range"), commitLines([]string{f.rev("HEAD~1"), f.head()})...)
+		}},
+		{name: "a previous merge gate's not-run record is not seen", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckNotRun(f.mb, c1, "timeout", true), f.forms.mergeGate)
+			return gateArgs(f)
+		}, want: func(f *rrFixture) []string {
+			return gateOut(gateReview(f.mb, 2, "range"), commitLines([]string{f.rev("HEAD~1"), f.head()})...)
+		}},
+		{name: "range after a record", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.work("c2")
+			return gateArgs(f)
+		}, want: func(f *rrFixture) []string {
+			return gateOut(gateReview(f.rev("HEAD~1"), 1, "range"), commitLines([]string{f.head()})...)
+		}},
+		// The oldest unseen commit's parent is the merge, so START is the
+		// merge and no merge commit lies after it.
+		{name: "range from a merge not asked about", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.mainMerge("m2")
+			f.work("c2")
+			return gateArgs(f)
+		}, want: func(f *rrFixture) []string {
+			return gateOut(gateReview(f.rev("HEAD~1"), 1, "range"), commitLines([]string{f.head()})...)
+		}},
+		// A merge not asked about after the oldest unseen commit: START is the
+		// merge-base, and the commit lines start after the record's range.
+		{name: "commits form across a merge not asked about", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.work("c2")
+			f.mainMerge("m2")
+			f.work("c3")
+			return gateArgs(f)
+		}, want: func(f *rrFixture) []string {
+			return gateOut(gateReview(f.mergeBase(), 3, "commits"),
+				commitLines([]string{f.rev("HEAD~3"), f.rev("HEAD~2"), f.head()})...)
+		}},
+		{name: "commits form with a resolution line", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.mainMerge("m2")
+			f.amendMerge()
+			f.work("c2")
+			return gateArgs(f)
+		}, want: func(f *rrFixture) []string {
+			return gateOut(gateReview(f.mergeBase(), 3, "commits"),
+				"commit "+f.rev("HEAD~2"), "resolution "+f.rev("HEAD~1"), "commit "+f.head())
+		}},
+		{name: "a merge both resolved and referenced has two lines", setup: func(f *rrFixture) []string {
+			f.referencingFile(1)
+			f.adrMerge()
+			f.amendMerge()
+			return gateArgs(f)
+		}, want: func(f *rrFixture) []string {
+			return gateOut(gateReview(f.mergeBase(), 3, "commits"),
+				"commit "+f.rev("HEAD~1"), "resolution "+f.head(), "reference "+f.head())
+		}},
+		{name: "LAST_REVIEWED does not bound the commits form", setup: func(f *rrFixture) []string {
+			f.works(2)
+			last := f.head()
+			f.work("c2")
+			f.mainMerge("m2")
+			f.work("c3")
+			return []string{last, f.head(), "", "heavy"}
+		}, want: func(f *rrFixture) []string {
+			return gateOut(gateReview(f.mergeBase(), 4, "commits"),
+				commitLines([]string{f.rev("HEAD~1^1~2"), f.rev("HEAD~1^1~1"), f.rev("HEAD~1^1"), f.head()})...)
+		}},
+		{name: "an unseen unconfirmable merge", setup: func(f *rrFixture) []string {
+			f.work("c1")
+			f.unconfirmableMerge("octopus")
+			return gateArgs(f)
+		}, want: func(f *rrFixture) []string { return []string{"WHOLE " + f.mergeBase() + " 0"} }},
+		{name: "a seen unconfirmable merge after START", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.side("side", f.mb)
+			merge := f.merge("side")
+			f.record("record", f.seen(c1, merge, "coderabbit"))
+			return gateArgs(f)
+		}, want: func(f *rrFixture) []string { return []string{"WHOLE " + f.mergeBase() + " 0"} }},
+		{name: "50 commit lines", setup: func(f *rrFixture) []string {
+			f.works(50)
+			return gateArgs(f)
+		}, want: func(f *rrFixture) []string {
+			ids := strings.Fields(f.git("rev-list", "--reverse", "HEAD", "^refs/remotes/origin/main"))
+			return gateOut(gateReview(f.mb, 50, "range"), commitLines(ids)...)
+		}},
+		{name: "51 commit lines", setup: func(f *rrFixture) []string {
+			f.works(51)
+			return gateArgs(f)
+		}, want: func(f *rrFixture) []string { return []string{"WHOLE " + f.mb + " 0"} }},
+		{name: "200 reference places", setup: placesCase(200), want: func(f *rrFixture) []string {
+			return gateOut(gateReview(f.mergeBase(), 2, "commits"), "commit "+f.rev("HEAD~1"), "reference "+f.head())
+		}},
+		{name: "201 reference places", setup: placesCase(201), want: func(f *rrFixture) []string {
+			return []string{"WHOLE " + f.mergeBase() + " 1", "reference " + f.head()}
+		}},
+		{name: "three arguments", setup: func(f *rrFixture) []string { return []string{"none", f.head(), ""} }},
+		{name: "SIDE of another value", setup: func(f *rrFixture) []string { return []string{"none", f.head(), "", "medium"} }},
+		{name: "LAST_REVIEWED not an ancestor of HEAD", setup: func(f *rrFixture) []string {
+			f.work("c1")
+			other := f.side("other", f.mb)
+			return []string{other, f.head(), "", "heavy"}
+		}},
+		{name: "PLAN of another form", setup: func(f *rrFixture) []string { return []string{"none", f.head(), "plan.md", "heavy"} }},
+	}
+}
+
+// TestReviewRecordsMergeGate runs decide's review-records merge-gate mode
+// on fixture repositories.
+func TestReviewRecordsMergeGate(t *testing.T) {
+	t.Parallel()
+	form := seenRangeForm(t)
+	forms := readCrossCheckForms(t)
+	runRRCases(t, "merge-gate", "FAIL\n", form, forms, mergeGateCases())
+}
