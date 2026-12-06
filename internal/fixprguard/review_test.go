@@ -10,6 +10,14 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/isseis/yt2column/internal/fastimporttest"
+)
+
+const (
+	fastImportMarkFirst  = 1
+	fastImportMarkSecond = 2
+	fastImportMarkThird  = 3
 )
 
 // reviewRound is a Phase 4.5 round: the baseline is taken on a commit that is
@@ -29,32 +37,109 @@ func newReviewRound(t *testing.T, r *testRepo, n int) reviewRound {
 	r.CommitAll("base")
 	r.Git("push", "-q", testRemote, "HEAD:"+headsPrefix+testBranch)
 	base := mustBaseline(t, r.Dir, r.Home)
-	r.Write(testFile, "phase 4\n")
-	r.CommitAll("phase 4")
-	phase4 := r.Head()
-	r.Git("push", "-q", testRemote, "HEAD:"+headsPrefix+testBranch)
+	marks := r.fastImport([]fastimporttest.Commit{{
+		Ref:       headsPrefix + testBranch,
+		Mark:      fastImportMarkFirst,
+		Parents:   []fastimporttest.Parent{{OID: base.head}},
+		Author:    testIdentity,
+		Committer: testIdentity,
+		Message:   []byte("phase 4\n"),
+		Time:      r.nextFastTime(),
+		Entries: []fastimporttest.Entry{{
+			Path:    testFile,
+			Kind:    fastimporttest.Regular,
+			Content: []byte("phase 4\n"),
+		}},
+	}})
+	phase4 := marks[fastImportMarkFirst]
+	r.Git("push", "-q", testRemote, phase4+":"+headsPrefix+testBranch)
 	round := reviewRound{r: r, base: base, phase4: phase4}
-	round.addReviewCommits(n)
+	if n > 0 {
+		round.addReviewCommitsFrom(phase4, n)
+	} else {
+		r.syncWorkTree()
+	}
 	return round
 }
 
 // addReviewCommits commits n times on HEAD.
 func (p reviewRound) addReviewCommits(n int) {
-	for i := range n {
-		p.r.Write("docs/notes/review.md", fmt.Sprintf("review %d after %s\n", i, p.r.Head()))
-		p.r.CommitAll("review")
+	if n == 0 {
+		return
 	}
+	p.addReviewCommitsFrom(p.r.Head(), n)
+}
+
+func (p reviewRound) addReviewCommitsFrom(prev string, n int) {
+	p.r.t.Helper()
+	for i := range n {
+		marks := p.r.fastImport([]fastimporttest.Commit{{
+			Ref:       headsPrefix + testBranch,
+			Mark:      fastImportMarkFirst,
+			Parents:   []fastimporttest.Parent{{OID: prev}},
+			Author:    testIdentity,
+			Committer: testIdentity,
+			Message:   []byte("review\n"),
+			Time:      p.r.nextFastTime(),
+			Entries: []fastimporttest.Entry{{
+				Path:    "docs/notes/review.md",
+				Kind:    fastimporttest.Regular,
+				Content: fmt.Appendf(nil, "review %d after %s\n", i, prev),
+			}},
+		}})
+		prev = marks[fastImportMarkFirst]
+	}
+	p.r.syncWorkTree()
 }
 
 // mergeOnHead makes HEAD a merge commit of a side branch made at HEAD.
 func (p reviewRound) mergeOnHead() {
-	p.r.Git("switch", "-q", "-c", "side")
-	p.r.Write("docs/notes/side.md", "side\n")
-	p.r.CommitAll("side")
-	p.r.Git("switch", "-q", testBranch)
-	p.r.Write("docs/notes/main.md", "main\n")
-	p.r.CommitAll("main")
-	p.r.Git("merge", "-q", "--no-ff", "-m", "merge", "side")
+	prev := p.r.Head()
+	p.r.fastImport([]fastimporttest.Commit{
+		{
+			Ref:       headsPrefix + "side",
+			Mark:      fastImportMarkFirst,
+			Parents:   []fastimporttest.Parent{{OID: prev}},
+			Author:    testIdentity,
+			Committer: testIdentity,
+			Message:   []byte("side\n"),
+			Time:      p.r.nextFastTime(),
+			Entries: []fastimporttest.Entry{{
+				Path:    "docs/notes/side.md",
+				Kind:    fastimporttest.Regular,
+				Content: []byte("side\n"),
+			}},
+		},
+		{
+			Ref:       headsPrefix + testBranch,
+			Mark:      fastImportMarkSecond,
+			Parents:   []fastimporttest.Parent{{OID: prev}},
+			Author:    testIdentity,
+			Committer: testIdentity,
+			Message:   []byte("main\n"),
+			Time:      p.r.nextFastTime(),
+			Entries: []fastimporttest.Entry{{
+				Path:    "docs/notes/main.md",
+				Kind:    fastimporttest.Regular,
+				Content: []byte("main\n"),
+			}},
+		},
+		{
+			Ref:       headsPrefix + testBranch,
+			Mark:      fastImportMarkThird,
+			Parents:   []fastimporttest.Parent{{Mark: fastImportMarkSecond}, {Mark: fastImportMarkFirst}},
+			Author:    testIdentity,
+			Committer: testIdentity,
+			Message:   []byte("merge\n"),
+			Time:      p.r.nextFastTime(),
+			Entries: []fastimporttest.Entry{{
+				Path:    "docs/notes/side.md",
+				Kind:    fastimporttest.Regular,
+				Content: []byte("side\n"),
+			}},
+		},
+	})
+	p.r.syncWorkTree()
 }
 
 // wantLineRule fails unless err is a head stop for rule, a rule the
@@ -282,7 +367,10 @@ func TestPushReviewed(t *testing.T) {
 		p := newReviewRound(t, newTestRepo(t), 1)
 		checked := p.r.Head()
 		w, router := newTestWorktree(t, p.r.Dir, p.r.Home)
-		router.Before = map[string]func(){gitCommand + " push": func() { p.addReviewCommits(1) }}
+		router.Before = map[string]func(){gitCommand + " push": func() {
+			p.r.Write("docs/notes/review.md", fmt.Sprintf("review 0 after %s\n", p.r.Head()))
+			p.r.CommitAll("review")
+		}}
 		got, err := w.PushReviewed(t.Context(), p.base, p.phase4)
 		if err != nil || got.Commit != checked {
 			t.Fatalf("PushReviewed = %+v, %v, want the checked commit %s", got, err, checked)

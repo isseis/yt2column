@@ -3,6 +3,7 @@
 package fixprguard
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -14,17 +15,22 @@ import (
 
 	"github.com/isseis/yt2column/internal/cmdrunner"
 	"github.com/isseis/yt2column/internal/cmdrunner/testutil"
+	"github.com/isseis/yt2column/internal/fastimporttest"
 	"github.com/isseis/yt2column/internal/fixprguard/fixprguardtest"
 )
 
 const (
-	testBranch = "feature"
-	testRemote = "origin"
+	testBranch   = "feature"
+	testRemote   = "origin"
+	testIdentity = "Test <test@example.com>"
 	// testFile is the file the initial commit holds and the threads point at.
 	testFile = "docs/notes/a.md"
 
 	// testDirMode is the mode of directories a test creates.
 	testDirMode = 0o750
+	// fastImportTimeOffset keeps fast-import commit timestamps strictly later
+	// than commits created with wall-clock time during fixture setup.
+	fastImportTimeOffset = 100
 )
 
 // configListResult is what git config --list returns when a test replaces
@@ -184,10 +190,11 @@ func gitCalls(calls []string) int {
 // turns signing off, and only hooks a test writes exist. The process's working
 // directory is not changed, so tests that use it can run in parallel.
 type testRepo struct {
-	t      *testing.T
-	Dir    string
-	Remote string
-	Home   string
+	t        *testing.T
+	Dir      string
+	Remote   string
+	Home     string
+	fastTime int64
 }
 
 // fixtureTemplate is built once by TestMain and copied by newTestRepo.
@@ -327,6 +334,50 @@ func (r *testRepo) gitIn(dir string, args ...string) string {
 		r.t.Fatalf("git %v: %v: %s", args, err, out)
 	}
 	return string(out)
+}
+
+func (r *testRepo) gitInput(stdin []byte, args ...string) string {
+	r.t.Helper()
+	cmd := exec.Command(gitCommand, args...) //nolint:gosec // test setup runs git with fixed arguments
+	cmd.Dir = r.Dir
+	cmd.Env = fixprguardtest.Env(r.Home, r.Dir)
+	cmd.Stdin = bytes.NewReader(stdin)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		r.t.Fatalf("git %v: %v: %s", args, err, out)
+	}
+	return string(out)
+}
+
+func (r *testRepo) nextFastTime() int64 {
+	if r.fastTime == 0 {
+		r.fastTime = time.Now().Unix() + fastImportTimeOffset
+	}
+	t := r.fastTime
+	r.fastTime++
+	return t
+}
+
+func (r *testRepo) fastImport(commits []fastimporttest.Commit) map[int]string {
+	r.t.Helper()
+	var buf bytes.Buffer
+	for i, c := range commits {
+		if err := fastimporttest.Write(&buf, c); err != nil {
+			r.t.Fatalf("write fast-import commit %d: %v", i, err)
+		}
+	}
+	marksPath := filepath.Join(r.t.TempDir(), "marks")
+	r.gitInput(buf.Bytes(), "fast-import", "--quiet", "--export-marks="+marksPath)
+	marks, err := fastimporttest.ReadMarks(marksPath)
+	if err != nil {
+		r.t.Fatalf("read fast-import marks: %v", err)
+	}
+	return marks
+}
+
+func (r *testRepo) syncWorkTree() {
+	r.t.Helper()
+	r.Git("reset", "-q", "--hard", "HEAD")
 }
 
 // ConfigList returns git config --list --show-origin -z as the tool reads it,

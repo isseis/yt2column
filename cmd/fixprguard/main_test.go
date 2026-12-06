@@ -22,6 +22,7 @@ import (
 
 	"github.com/isseis/yt2column/internal/cmdrunner"
 	"github.com/isseis/yt2column/internal/cmdrunner/testutil"
+	"github.com/isseis/yt2column/internal/fastimporttest"
 	"github.com/isseis/yt2column/internal/fixprguard"
 )
 
@@ -1918,17 +1919,45 @@ func reviewRepo(t *testing.T, n int) (repo *testRepo, base fixprguard.Baseline, 
 	t.Helper()
 	repo = newTestRepo(t)
 	base = repo.Begin()
-	commit := func(content string) {
-		repo.Write(testFile, content)
-		repo.Git("add", "-A")
-		repo.Git("commit", "-q", "-m", content)
-	}
-	commit("phase 4\n")
-	phase4 = strings.TrimSpace(repo.Git("rev-parse", "HEAD"))
-	repo.Git("push", "-q", "origin", "HEAD:refs/heads/"+testBranch)
+	baseHead := strings.TrimSpace(repo.Git("rev-parse", "HEAD"))
+	const fastImportMarkPhase4 = 1
+	commits := make([]fastimporttest.Commit, 0, 1+n)
+	commits = append(commits, fastimporttest.Commit{
+		Ref:       "refs/heads/" + testBranch,
+		Mark:      fastImportMarkPhase4,
+		Parents:   []fastimporttest.Parent{{OID: baseHead}},
+		Author:    testIdentity,
+		Committer: testIdentity,
+		Message:   []byte("phase 4\n"),
+		Time:      repo.nextFastTime(),
+		Entries: []fastimporttest.Entry{{
+			Path:    testFile,
+			Kind:    fastimporttest.Regular,
+			Content: []byte("phase 4\n"),
+		}},
+	})
 	for i := range n {
-		commit(fmt.Sprintf("review %d\n", i))
+		content := fmt.Sprintf("review %d\n", i)
+		parentMark := fastImportMarkPhase4 + i
+		commits = append(commits, fastimporttest.Commit{
+			Ref:       "refs/heads/" + testBranch,
+			Mark:      parentMark + 1,
+			Parents:   []fastimporttest.Parent{{Mark: parentMark}},
+			Author:    testIdentity,
+			Committer: testIdentity,
+			Message:   []byte(content),
+			Time:      repo.nextFastTime(),
+			Entries: []fastimporttest.Entry{{
+				Path:    testFile,
+				Kind:    fastimporttest.Regular,
+				Content: []byte(content),
+			}},
+		})
 	}
+	marks := repo.fastImport(commits)
+	phase4 = marks[fastImportMarkPhase4]
+	repo.Git("push", "-q", "origin", phase4+":refs/heads/"+testBranch)
+	repo.syncWorkTree()
 	return repo, base, phase4
 }
 
