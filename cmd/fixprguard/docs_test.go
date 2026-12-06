@@ -839,6 +839,57 @@ func TestGuideMergeGateRecovery(t *testing.T) {
 	}
 }
 
+// TestGuideMergeGateRestoreStops runs the restore block of 8.3 where one of
+// its steps fails: a backup branch left by an earlier recovery, and a fetch
+// that cannot reach the remote. The block stops at the failing step, so
+// HEAD stays where it was and the uncommitted fix stays in the work tree,
+// neither stashed nor discarded by a reset to the stale tracking branch.
+func TestGuideMergeGateRestoreStops(t *testing.T) {
+	t.Parallel()
+	blocks := guideBlocks(t, guidePath, "### 8.3")
+	if len(blocks) != 2 {
+		t.Fatalf("8.3 has %d sh blocks, want 2 (inspect, restore)", len(blocks))
+	}
+	const fix = "fix not committed\n"
+	for _, tc := range []struct {
+		name      string
+		breakStep func(t *testing.T, repo *testRepo)
+	}{
+		{"backup_branch_exists", func(_ *testing.T, repo *testRepo) {
+			repo.Git("branch", "merge-gate-backup/"+testBranch, "HEAD")
+		}},
+		{"fetch_fails", func(t *testing.T, repo *testRepo) {
+			repo.Git("remote", "set-url", "origin", filepath.Join(t.TempDir(), "missing.git"))
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			repo := newTestRepo(t)
+			head := strings.TrimSpace(repo.Git("rev-parse", "HEAD"))
+			repo.Git("commit", "-q", "--allow-empty", "-m", "local only")
+			local := strings.TrimSpace(repo.Git("rev-parse", "HEAD"))
+			repo.Write(testFile, fix)
+			tc.breakStep(t, repo)
+			cmd := exec.Command("sh", "-c", blocks[1]) //nolint:gosec // the guide's own code block, run in the test's repository
+			cmd.Dir = repo.Dir
+			cmd.Env = fixprguardtest.Env(repo.Home, repo.Dir)
+			if out, err := cmd.CombinedOutput(); err == nil {
+				t.Fatalf("the restore block passed\n%s", out)
+			}
+			if got := strings.TrimSpace(repo.Git("rev-parse", "HEAD")); got != local {
+				t.Errorf("HEAD = %s, want the local commit %s (the remote is at %s)", got, local, head)
+			}
+			got, err := os.ReadFile(filepath.Join(repo.Dir, testFile))
+			if err != nil || string(got) != fix {
+				t.Errorf("work tree file = %q, %v; want the uncommitted fix", got, err)
+			}
+			if list := strings.TrimSpace(repo.Git("stash", "list")); list != "" {
+				t.Errorf("stash holds %q, want no entry", list)
+			}
+		})
+	}
+}
+
 // TestGuideIgnoredCommands runs the guide's record check of 8.1 as the user
 // would, on the records of each baseline kind: begin's records after inspect
 // stopped, and review-begin's after review-check stopped. With the token the

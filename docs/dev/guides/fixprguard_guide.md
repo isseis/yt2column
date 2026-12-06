@@ -806,8 +806,16 @@ find . -path ./.git -prune -o -type l -print | LC_ALL=C sed 's/\^/^^/g' | LC_ALL
 - `review-push` が規則の名前 `push` で止まり、push が届いたか分からない（8 章の `git-failed`）。ローカルの追跡ブランチは古いままのことがあるので、それを戻す先にしない。
 - `review-check` か `review-push` が `line-too-long` で止まった（基準値の commit より後の commit が 33 個以上ある）。
 - `/runpr` が、push していないコミットがある、またはリモートのブランチと分かれていることで止まった。
+- build checks か `git commit` の `long-run` が `capped` か `interrupted` で終わった。build checks が通ったか、`git commit` が commit を作ったかは分からない。
+- `review-check` が `ignored` 以外の部分（`config`・`hooks`・`info` など）で止まった、またはワーカーの後の状態の比較が違いを示した。
 
-`ignored` で止まったときは、先に 8.1 の手順で、変わったファイルを確かめる。基準値は、`review-begin` の出力の `mg4` で始まる値である。
+先に、止まった種類ごとに次を済ませる。
+
+- `capped` か `interrupted` のとき: 止まったコマンドがもう動いていないことを確かめる。報告された実行ごとのディレクトリの `status` のファイルがあり、`ps` にそのコマンド（`make` や `git commit`）がなく、git のディレクトリに `index.lock` がないこと。止める操作が失敗した `capped` では、コマンドがまだ動いていることがある。終わるまで (a)・(b) に進まない。
+- `ignored` のとき: 8.1 の手順で、変わったファイルを確かめる。基準値は、`review-begin` の出力の `mg4` で始まる値である。
+- `config`・`hooks`・`info` の違いか、状態の比較の違いのとき: 8 章の表の `git-state-changed` の行のとおりに調べ、意図しない変更を取り除く。
+
+この手順は、ブランチをリモートのブランチの状態に戻すだけである。調べた commit を PR に残したいときは、この手順では扱わない。戻した後に人が判断する。
 
 **(a) 残ったものを調べる。** 次の手順は、Claude Code のセッションの外の端末で、作業ツリーの最上位で実行する。push 先のリモートが `origin` でなければ、`origin` をその名前に読み替える。1 行目で今のブランチの名前を取り、2 行目でリモートのブランチを取ってくる。push が届いていれば、届いた commit も取ってくる。残りの行は、未コミットの変更（未追跡のファイルを含む）、リモートのブランチにない commit とその変更、手元にないリモートの commit を示す。
 
@@ -820,13 +828,16 @@ git log --stat "refs/remotes/origin/$branch..HEAD"
 git log --oneline "HEAD..refs/remotes/origin/$branch"
 ```
 
-**(b) 戻す。** 次の手順は、リモートのブランチを取ってき直し、未コミットの変更（未追跡のファイルを含む）を stash に退避し、今の HEAD をブランチ `merge-gate-backup/<ブランチ>` に残してから、作業ツリーとブランチをリモートのブランチの状態にする。git が無視するファイルには触れない。退避した変更と残した commit は、中身を確かめてから、必要なければ消す（`git stash drop`、`git branch -D merge-gate-backup/<ブランチ>`）。
+**(b) 戻す。** 次の手順は、リモートのブランチを取ってき直し、今の HEAD をブランチ `merge-gate-backup/<ブランチ>` に残し、未コミットの変更（未追跡のファイルを含む）を stash に退避してから、作業ツリーとブランチをリモートのブランチの状態にする。git が無視するファイルには触れない。1 行目の `set -e` で、どれかの行が失敗すればそこで止まり、残りの行を走らせない（取ってこられないまま古い追跡ブランチに戻したり、退避できないまま変更を捨てたりしない）。HEAD がブランチにいないとき（detached HEAD）も、2 行目で止まる。前に作った `merge-gate-backup/<ブランチ>` が残っていれば、4 行目で、まだ何も変えずに止まるので、その中身を確かめて消してからやり直す。
+
+退避した変更と残した commit は、中身を確かめてから、必要なければ消す。stash の一覧は git のディレクトリを共有するほかの worktree のものも含むので、`git stash drop` を引数なしで実行しない。`git stash list --format='%gd %gs'` で `merge gate leftovers on <ブランチ>` の行を探し、その `stash@{n}` を名指しして消す。残した commit は `git branch -D merge-gate-backup/<ブランチ>` で消す。
 
 ```sh
+set -e
 branch=$(git symbolic-ref --short HEAD)
 git fetch origin "+refs/heads/$branch:refs/remotes/origin/$branch"
+git branch "merge-gate-backup/$branch" HEAD
 git stash push --include-untracked -m "merge gate leftovers on $branch"
-git branch -f "merge-gate-backup/$branch" HEAD
 git reset --hard "refs/remotes/origin/$branch"
 ```
 
