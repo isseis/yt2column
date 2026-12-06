@@ -184,40 +184,52 @@ func run() error {
 	}
 	slices.Sort(sortedKeys)
 
-	// A function that is gone from the coverage profile but still declared in
+	// A declaration that is gone from the coverage profile but still present in
 	// the same AFTER file lost its statements rather than being deleted; report
-	// that instead of listing it as deleted. The key now names the package, so
-	// the file's own declaration is checked by its receiver-qualified name.
-	afterFileBases := map[string]map[string]struct{}{}
-	declaredInAfterFile := func(rel, base string) (bool, error) {
-		m, ok := afterFileBases[rel]
-		if !ok {
-			m = map[string]struct{}{}
-			src, err := os.ReadFile(filepath.Join(afterDir, filepath.FromSlash(rel)))
-			if err != nil {
-				if errors.Is(err, os.ErrNotExist) {
-					afterFileBases[rel] = m
-					return false, nil
-				}
-				return false, fmt.Errorf("read AFTER %s: %w", rel, err)
-			}
-			prod, err := isGoProduct(rel, src)
-			if err != nil {
-				return false, fmt.Errorf("build constraint in AFTER %s: %w", rel, err)
-			}
-			if prod {
-				decls, err := parseGoFuncs(rel, src)
-				if err != nil {
-					return false, fmt.Errorf("parse AFTER %s: %w", rel, err)
-				}
-				for _, d := range decls {
-					m[d.base] = struct{}{}
-				}
-			}
-			afterFileBases[rel] = m
+	// that instead of listing it as deleted. A name Go allows to repeat is
+	// compared by how many declarations of it the file keeps, so deleting one
+	// of several is not mistaken for a declaration that lost its coverage.
+	fileDeclCounts := map[string]map[string]int{}
+	countDeclsInFile := func(dir, label, rel string) (map[string]int, error) {
+		cacheKey := dir + "\x00" + rel
+		if m, ok := fileDeclCounts[cacheKey]; ok {
+			return m, nil
 		}
-		_, exists := m[base]
-		return exists, nil
+		m := map[string]int{}
+		src, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				fileDeclCounts[cacheKey] = m
+				return m, nil
+			}
+			return nil, fmt.Errorf("read %s %s: %w", label, rel, err)
+		}
+		prod, err := isGoProduct(rel, src)
+		if err != nil {
+			return nil, fmt.Errorf("build constraint in %s %s: %w", label, rel, err)
+		}
+		if prod {
+			decls, err := parseGoFuncs(rel, src)
+			if err != nil {
+				return nil, fmt.Errorf("parse %s %s: %w", label, rel, err)
+			}
+			for _, d := range decls {
+				m[d.base]++
+			}
+		}
+		fileDeclCounts[cacheKey] = m
+		return m, nil
+	}
+	declaredInAfterFile := func(rel, base string) (bool, error) {
+		after, err := countDeclsInFile(afterDir, "AFTER", rel)
+		if err != nil {
+			return false, err
+		}
+		before, err := countDeclsInFile(baseDir, "BASE", rel)
+		if err != nil {
+			return false, err
+		}
+		return after[base] >= before[base], nil
 	}
 
 	for _, key := range sortedKeys {
@@ -596,10 +608,11 @@ func collectCoverage(dir, profPath string) (map[string]funcDecl, map[string]func
 
 // assignFuncKeys keys each declaration by its package and receiver-qualified
 // name, so a function moved between files of the same package still matches
-// its counterpart in the other commit. A name that Go allows to repeat (init)
-// is always identified by the file and the declaration order, even when the
-// package declares only one, so adding a second declaration does not change
-// the first one's key. The file and order are also what the diagnostic shows.
+// its counterpart in the other commit. A declaration Go allows to repeat
+// (init, a blank function, or a blank variable's function literal) is always
+// identified by the file and its order in that file, even when the package
+// declares only one, so adding another declaration does not change the first
+// one's key. The file and order are also what the diagnostic shows.
 func assignFuncKeys(funcsByFile map[string][]funcDecl) {
 	byPkg := make(map[string][]string, len(funcsByFile))
 	for rel := range funcsByFile {
@@ -626,19 +639,26 @@ func assignFuncKeys(funcsByFile map[string][]funcDecl) {
 			for i := range decls {
 				d := &decls[i]
 				d.pkg = pkg
-				if counts[d.base] == 1 && d.base != "init" && d.base != "_" {
+				if counts[d.base] == 1 && !repeatingDeclName(d.base) {
 					d.key = pkg + "::" + d.base
 					continue
 				}
 				d.key = pkg + "::" + rel + "::" + d.base
-				n := seen[d.base]
-				seen[d.base] = n + 1
+				scope := rel + "\x00" + d.base
+				n := seen[scope]
+				seen[scope] = n + 1
 				if n > 0 {
 					d.key = fmt.Sprintf("%s#%d", d.key, n)
 				}
 			}
 		}
 	}
+}
+
+// repeatingDeclName reports whether Go lets a package declare the name more
+// than once. A blank variable's function literal is keyed as "_$lit".
+func repeatingDeclName(base string) bool {
+	return base == "init" || base == "_" || base == "_$lit"
 }
 
 func parseGoFuncs(rel string, src []byte) ([]funcDecl, error) {
