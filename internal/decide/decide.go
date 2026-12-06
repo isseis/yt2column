@@ -35,6 +35,7 @@ var (
 	errGit        = errors.New("decide: a git step failed")
 	errContextDoc = errors.New("decide: origin/main's _context.md is missing or malformed")
 	errPlan       = errors.New("decide: the plan cannot be read")
+	errTmpDir     = errors.New("decide: the temporary directory cannot be used")
 )
 
 // Invocation is one run of the decision tool, as the launcher starts it.

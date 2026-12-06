@@ -57,6 +57,7 @@ EXTRACT_PATHS=(
 	internal/fixprroute
 	internal/strictjson
 	internal/gitstate
+	internal/gitmerge
 )
 
 EXIT_CODE=2
@@ -422,13 +423,16 @@ fi
 
 # Step 8: execute the built decide binary in the caller's working directory
 # with only PATH, HOME, and TMPDIR, stdin from /dev/null, and <commit> as the
-# internal first argument. Capture stderr so build-failure exec errors (126/127)
+# internal first argument. TMPDIR is the temporary directory base step 5
+# checked, as an absolute path outside the repository, so the temporary
+# object directory the tool makes for a merge computation is never inside
+# the work tree or a relative path. Capture stderr so build-failure exec errors (126/127)
 # always put "decide-launcher: build failed: exec" on line 1 of stderr.
 RUN_ERR="$WORK_DIR/run.err"
 env -i \
 	PATH="$CALLER_PATH" \
 	HOME="$CALLER_HOME" \
-	TMPDIR="$CALLER_TMPDIR" \
+	TMPDIR="$BASE_TMP_REAL" \
 	"$BIN" "$COMMIT" "$@" </dev/null 2>"$RUN_ERR" &
 CHILD_PID=$!
 wait "$CHILD_PID"

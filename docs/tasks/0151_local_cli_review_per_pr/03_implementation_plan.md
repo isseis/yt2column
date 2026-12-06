@@ -272,7 +272,7 @@
 
 merge の計算、`merge-reference`、`coverage` の merge commit の分け方、`merge-gate` を足す（設計書 3.7.3、3.7.4、3.7.6）。
 
-- [ ] **ステップ 4-1: merge の計算を足す**
+- [x] **ステップ 4-1: merge の計算を足す**
   - 対象: `internal/decide/`（merge の計算のファイル）、`.claude/commands/_lib/decide-launcher.sh`
   - `gitmerge` の拒む規則と設定で、`git merge-tree --write-tree -z` を一時的な object の格納先で走らせる（設計書 3.7.4）。格納先は `Invocation.TmpDir`（`decide.go:41`）の下に作り、終わったら消す。起動のスクリプトは、自分の作業のために確かめた一時ディレクトリ（`BASE_TMP_REAL`。呼び出し元の `TMPDIR` がなければ `/tmp`）を、ツールの `TMPDIR` として渡す。今は呼び出し元の `TMPDIR` をそのまま渡すので、`TMPDIR` が空になることがある。ツールは、`TmpDir` が空なら `os.TempDir()` などの環境を読む既定に頼らず、モードの失敗とする。`decide_launcher_test.go` を合わせる。出力は `gitmerge` の読み方で読む。
   - `EXTRACT_PATHS` に `internal/gitmerge` を足し、`TestDecideLauncherOfflineAndStdlibOnly` と `TestCheckNonStandardExact` の依存の一覧を合わせる。

@@ -874,6 +874,14 @@ type rrState struct {
 	branch     map[string]struct{}
 	branchList []string
 	commits    map[string]rrCommit
+
+	// What the merge computation (merge_compute.go) needs: the top of the
+	// work tree, git's environment, and the caller's TMPDIR; and the
+	// temporary object directory once made.
+	top     string
+	env     []string
+	tmpDir  string
+	scratch *scratchObjects
 }
 
 // loadBranch enters the top of the work tree from inv.Dir and reads, for
@@ -890,6 +898,9 @@ func loadBranch(ctx context.Context, inv Invocation, head, plan string) (*rrStat
 		head:    head,
 		plan:    plan,
 		commits: map[string]rrCommit{},
+		top:     top,
+		env:     env,
+		tmpDir:  inv.TmpDir,
 	}
 	if !isHex40(inv.OriginMain) {
 		return nil, fmt.Errorf("%w: origin/main does not name a commit", errGit)

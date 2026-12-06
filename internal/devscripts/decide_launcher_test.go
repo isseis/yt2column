@@ -68,6 +68,7 @@ const tag = %q
 func main() {
 	fmt.Printf("tag=%%s\n", tag)
 	fmt.Printf("args=%%s\n", strings.Join(os.Args[1:], "|"))
+	fmt.Printf("tmpdir=%%s\n", os.Getenv("TMPDIR"))
 	env := os.Environ()
 	sort.Strings(env)
 	for _, kv := range env {
@@ -837,6 +838,15 @@ func TestDecideLauncherEnvAndCacheIsolation(t *testing.T) {
 		})
 		if res.code != 0 || res.stderr != "" || !strings.Contains(res.stdout, "tag=reltmp-v1\n") {
 			t.Fatalf("relative TMPDIR/PATH launcher = %v, want exit 0 with tag=reltmp-v1", res)
+		}
+		// The tool gets the checked base as an absolute, resolved path, not
+		// the caller's relative TMPDIR.
+		realTmp, err := filepath.EvalSymlinks(extTmp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(res.stdout, "\ntmpdir="+realTmp+"\n") {
+			t.Errorf("relative TMPDIR launcher stdout = %q, want the line tmpdir=%s", res.stdout, realTmp)
 		}
 		assertNoLauncherTempDirLeft(t, extTmp)
 	})
