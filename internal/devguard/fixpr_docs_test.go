@@ -35,7 +35,6 @@ const (
 	fixprPhase3      = "## Phase 3 — Fix (model: default)"
 	fixprPhase35     = "## Phase 3.5 — Scope check (this session)"
 	fixprPhase4      = "## Phase 4 — Build + commit + push (this session)"
-	fixprPhase45     = "## Phase 4.5 — Local CLI review of the fix (model: default)"
 	fixprPhase5      = "## Phase 5 — Reply + resolve (this session)"
 	fixprPhase6      = "## Phase 6 — Wrap: PR description (role: low)"
 	runprStep1       = "## 1. Resolve the PR, and create it for a standalone change"
@@ -257,8 +256,6 @@ func TestFixprguardCallSites(t *testing.T) {
 		{"fixpr.md", fixpr, fixprPhase35, "fixprguard inspect "},
 		{"fixpr.md", fixpr, fixprPhase4, "fixprguard finish "},
 		{"fixpr.md", fixpr, fixprPhase4, "fixprguard push "},
-		{"fixpr.md", fixpr, fixprPhase45, "fixprguard check "},
-		{"fixpr.md", fixpr, fixprPhase45, "fixprguard push-review "},
 		{"fixpr.md", fixpr, fixprPhase5, "fixprguard reply "},
 		{"fixpr.md", fixpr, fixprPhase6, "fixprguard edit-pr "},
 		{"fixpr.md", fixpr, fixprPhase6, "fixprguard append-pr "},
@@ -838,9 +835,9 @@ func TestRemovedCommandLiterals(t *testing.T) {
 			t.Errorf("fixpr.md still passes a PR title inline: %q", strings.TrimSpace(line))
 		}
 	}
-	for _, heading := range []string{fixprPhase0, fixprPhase1, fixprPhase2, fixprPhase3, fixprPhase35, fixprPhase4, fixprPhase45, fixprPhase5, fixprPhase6} {
+	for _, heading := range []string{fixprPhase0, fixprPhase1, fixprPhase2, fixprPhase3, fixprPhase35, fixprPhase4, fixprPhase5, fixprPhase6} {
 		if strings.Contains(doctestutil.RequireSection(t, "fixpr.md", fixpr, heading), "git push") {
-			t.Errorf("fixpr.md %q pushes with git push instead of fixprguard push or push-review", heading)
+			t.Errorf("fixpr.md %q pushes with git push instead of fixprguard push", heading)
 		}
 	}
 	// The merge gate's commits are pushed only by the caller's

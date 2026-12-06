@@ -343,7 +343,7 @@ func TestDocumentedInvocationsParse(t *testing.T) {
 		rel  string
 		want []string
 	}{
-		{".claude/commands/fixpr.md", []string{cmdInteractionLimits, cmdMentions, cmdBegin, cmdFence, cmdInspect, cmdFinish, cmdPush, cmdCheck, cmdPushReview, cmdReply, cmdEditPR, cmdAppendPR}},
+		{".claude/commands/fixpr.md", []string{cmdInteractionLimits, cmdMentions, cmdBegin, cmdFence, cmdInspect, cmdFinish, cmdPush, cmdReply, cmdEditPR, cmdAppendPR}},
 		{".claude/commands/runpr.md", []string{cmdHead, cmdInteractionLimits, cmdMentions, cmdReviewState, cmdList, cmdCIChecks, cmdReply, cmdEditPR}},
 	} {
 		calls := documentedInvocations(readRepoFile(t, tc.rel))
