@@ -62,14 +62,16 @@ const (
 	cmdInspect = "inspect"
 	cmdFinish  = "finish"
 	cmdPush    = "push"
-	// cmdCheck and cmdPushReview serve /fixpr's local review phase: they
-	// compare the git state with the baseline over the Phase 4 commit, and
-	// push-review pushes the commits made after it.
-	cmdCheck      = "check"
-	cmdPushReview = "push-review"
-	cmdReply      = "reply"
-	cmdEditPR     = "edit-pr"
-	cmdAppendPR   = "append-pr"
+	// cmdReviewBegin, cmdReviewCheck and cmdReviewPush serve /runpr's merge
+	// gate: review-begin takes a baseline of its own kind at the pushed HEAD,
+	// and review-check and review-push compare the git state with it and push
+	// the commits made after it.
+	cmdReviewBegin = "review-begin"
+	cmdReviewCheck = "review-check"
+	cmdReviewPush  = "review-push"
+	cmdReply       = "reply"
+	cmdEditPR      = "edit-pr"
+	cmdAppendPR    = "append-pr"
 
 	cmdInteractionLimits = "interaction-limits"
 	cmdReviewState       = "review-state"
@@ -124,10 +126,11 @@ var specs = map[string]spec{
 	cmdInspect: {flags: []string{flagReviewer, flagBaseline, flagThread}, required: []string{flagReviewer, flagBaseline}, arg: argOptionalPR, usesGH: true},
 	cmdFinish:  {flags: []string{flagBaseline, flagJudgedSet, flagBodyFile}, required: []string{flagBaseline, flagJudgedSet}, arg: argRequiredPR},
 	cmdPush:    {flags: []string{flagBaseline, flagCommit}, required: []string{flagBaseline, flagCommit}},
-	// check and push-review take the Phase 4 commit as --commit and run no
-	// gh.
-	cmdCheck:      {flags: []string{flagBaseline, flagCommit}, required: []string{flagBaseline, flagCommit}},
-	cmdPushReview: {flags: []string{flagBaseline, flagCommit}, required: []string{flagBaseline, flagCommit}},
+	// review-begin judges no thread, so it takes no --reviewer; it runs gh
+	// for the fork check. review-check and review-push run no gh.
+	cmdReviewBegin: {arg: argOptionalPR, usesGH: true},
+	cmdReviewCheck: {flags: []string{flagBaseline}, required: []string{flagBaseline}},
+	cmdReviewPush:  {flags: []string{flagBaseline}, required: []string{flagBaseline}},
 	cmdReply: {
 		flags:    []string{flagReviewer, flagThreadID, flagCommentID, flagFingerprint, flagBodyFile, flagAccept},
 		required: []string{flagReviewer, flagThreadID, flagCommentID, flagFingerprint, flagBodyFile},
@@ -397,17 +400,25 @@ func encode(v any) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// worktreeCommands are the subcommands that start no gh: they take the
+// command line and the work tree only.
+var worktreeCommands = map[string]func(context.Context, invocation, *fixprguard.Worktree) (any, int, error){
+	cmdFinish:      finish,
+	cmdPush:        push,
+	cmdReviewCheck: reviewCheck,
+	cmdReviewPush:  reviewPush,
+}
+
 // execute runs one parsed subcommand. It returns the output (a string is
 // printed as it is) and the exit code for success.
 func execute(ctx context.Context, inv invocation, e env) (any, int, error) {
-	if specs[inv.name].usesGH {
-		for _, name := range ghTargetVariables {
-			if _, set := e.lookupEnv(name); set {
-				return nil, 0, fmt.Errorf("%w: %s is set; unset it so gh targets this work tree's repository", fixprguard.ErrInvalidInput, name)
-			}
-		}
+	if err := checkGHTarget(inv, e); err != nil {
+		return nil, 0, err
 	}
 	w := fixprguard.NewWorktree(e.dir, e.git, e.gitList, e.make)
+	if run, ok := worktreeCommands[inv.name]; ok {
+		return run(ctx, inv, w)
+	}
 	switch inv.name {
 	case cmdHead:
 		return head(ctx, inv, e)
@@ -419,14 +430,8 @@ func execute(ctx context.Context, inv invocation, e env) (any, int, error) {
 		return fence(inv, e)
 	case cmdInspect:
 		return inspect(ctx, inv, e, w)
-	case cmdFinish:
-		return finish(ctx, inv, w)
-	case cmdPush:
-		return push(ctx, inv, w)
-	case cmdCheck:
-		return check(ctx, inv, w)
-	case cmdPushReview:
-		return pushReview(ctx, inv, w)
+	case cmdReviewBegin:
+		return reviewBegin(ctx, inv, e, w)
 	case cmdReply:
 		return reply(ctx, inv, e)
 	case cmdEditPR:
@@ -444,6 +449,20 @@ func execute(ctx context.Context, inv invocation, e env) (any, int, error) {
 	default:
 		return nil, 0, errUsage
 	}
+}
+
+// checkGHTarget refuses a subcommand that starts gh while a variable that
+// would point gh at another repository is set.
+func checkGHTarget(inv invocation, e env) error {
+	if !specs[inv.name].usesGH {
+		return nil
+	}
+	for _, name := range ghTargetVariables {
+		if _, set := e.lookupEnv(name); set {
+			return fmt.Errorf("%w: %s is set; unset it so gh targets this work tree's repository", fixprguard.ErrInvalidInput, name)
+		}
+	}
+	return nil
 }
 
 // prNumber returns the PR the command line names, or, when it names none,
@@ -815,21 +834,61 @@ func push(ctx context.Context, inv invocation, w *fixprguard.Worktree) (any, int
 	return result, exitContinue, err
 }
 
-func check(ctx context.Context, inv invocation, w *fixprguard.Worktree) (any, int, error) {
-	base, err := fixprguard.ParseBaseline(inv.values[flagBaseline])
+// reviewBeginOutput is the output of review-begin.
+type reviewBeginOutput struct {
+	Protocol int                 `json:"protocol"`
+	Baseline fixprguard.Baseline `json:"baseline"`
+	Head     string              `json:"head"`
+}
+
+// reviewBegin runs in begin's order without the threads: the work tree must
+// be clean (before anything reaches GitHub), the PR head must be in this
+// repository, then the baseline is taken, which stops when HEAD is not the
+// push target's OID, and its begin record file is written before the
+// baseline is printed.
+func reviewBegin(ctx context.Context, inv invocation, e env, w *fixprguard.Worktree) (any, int, error) {
+	if err := validatePR(inv.arg); err != nil {
+		return nil, 0, err
+	}
+	g, err := fixprguard.NewGitHubWithoutReviewer(e.gh)
 	if err != nil {
 		return nil, 0, err
 	}
-	result, err := w.CheckReviewState(ctx, base, inv.values[flagCommit])
+	if err := w.CheckClean(ctx); err != nil {
+		return nil, 0, err
+	}
+	pr, err := prNumber(ctx, g, inv.arg)
+	if err != nil {
+		return nil, 0, err
+	}
+	if _, err := g.Head(ctx, pr); err != nil {
+		return nil, 0, err
+	}
+	base, err := w.MergeGateBaseline(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	if err := w.WriteBeginRecord(ctx, base); err != nil {
+		return nil, 0, err
+	}
+	return reviewBeginOutput{Protocol: fixprguard.Protocol, Baseline: base, Head: base.Commit()}, exitContinue, nil
+}
+
+func reviewCheck(ctx context.Context, inv invocation, w *fixprguard.Worktree) (any, int, error) {
+	base, err := fixprguard.ParseMergeGateBaseline(inv.values[flagBaseline])
+	if err != nil {
+		return nil, 0, err
+	}
+	result, err := w.CheckAfterBaseline(ctx, base)
 	return result, exitContinue, err
 }
 
-func pushReview(ctx context.Context, inv invocation, w *fixprguard.Worktree) (any, int, error) {
-	base, err := fixprguard.ParseBaseline(inv.values[flagBaseline])
+func reviewPush(ctx context.Context, inv invocation, w *fixprguard.Worktree) (any, int, error) {
+	base, err := fixprguard.ParseMergeGateBaseline(inv.values[flagBaseline])
 	if err != nil {
 		return nil, 0, err
 	}
-	result, err := w.PushReviewed(ctx, base, inv.values[flagCommit])
+	result, err := w.PushAfterBaseline(ctx, base)
 	return result, exitContinue, err
 }
 

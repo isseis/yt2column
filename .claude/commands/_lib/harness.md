@@ -59,9 +59,9 @@ with identical numbers and names.
 `shell-run` runs short commands, and a harness may move one that outlasts its
 foreground time limit to the background or stop it. `long-run` is for the
 commands a command definition names as long ones (today `/fixpr` names
-`fixprguard finish` in Phase 4, and, through `_lib/local-cli-review.md`'s
-**LONG_RUN_CAP**, the CodeRabbit CLI, the build checks, and `git commit` in
-Phase 4.5). It runs the command so that no time limit of the caller stops it,
+`fixprguard finish` in Phase 4, and `_lib/cross-check-review.md`, "Entry 5:
+merge gate", which `/runpr` runs, names the build checks and `git commit`).
+It runs the command so that no time limit of the caller stops it,
 waits until it ends, and returns a result whose kind the caller branches on,
 without reading the harness's own wording again. Each adapter's `11. long-run`
 says how its harness does it.
@@ -71,7 +71,7 @@ says how its harness does it.
 | Input | Value |
 |---|---|
 | COMMAND | One command and its arguments, as the calling document writes them; never change the arguments. It holds no output redirection, `&&`, `;`, pipe, or here-document. For `git commit`, write the message to a file in the scratchpad and pass it with `-F <file>`, and stage (`git add`) in an earlier, separate `shell-run`. |
-| CAP | `none`, or 30 minutes. `none` for `fixprguard finish`; 30 minutes for the Phase 4.5 commands. |
+| CAP | `none`, or 30 minutes. `none` for `fixprguard finish`; 30 minutes for the merge gate's build checks and `git commit`. |
 
 **Result.** Exactly one of three kinds, with the values of that kind:
 
@@ -103,8 +103,8 @@ says how its harness does it.
    - **Exception to "run every call as written".** This added part is an
      exception to the rule of `fixpr.md` ("The guard tool") that every
      `fixprguard` call runs as written. It applies only to the COMMAND a
-     `long-run` runs; it does not reach `check`, `push-review`, or a GUARD,
-     each of which still runs as one call of its own. Nothing but the
+     `long-run` runs; it does not reach the merge gate's GUARD
+     (`fixprguard review-check`), which still runs as one call of its own. Nothing but the
      redirection and the exit status write is added, and no other command is
      joined.
    - **Permission rules.** The permission rules of
@@ -196,15 +196,13 @@ only the stopping side's display is used, a misread display never moves the
 procedure forward.
 
 **Why a signal value is `interrupted`.** The commands named above
-(`fixprguard`, `git`, `make`, `coderabbit`) return no exit status above 128
+(`fixprguard`, `git`, `make`) return no exit status above 128
 unless a signal ended them: `fixprguard` returns `0` to `3`, `git` returns
-`128` for a fatal failure, `make` returns `2` for a failure. The range of
-`coderabbit` is not confirmed; a value above 128 it returns itself is also
-`interrupted`, which stops the procedure. Reading a signal value as
-`finished` would let a command that was stopped alone (with its shell still
-alive) be treated as an ordinary failure and the procedure go on (for
-example, the CodeRabbit CLI would be recorded as `none` and the procedure
-continued). The contract makes every way of stopping give the same kind.
+`128` for a fatal failure, `make` returns `2` for a failure. Reading a signal
+value as `finished` would let a command that was stopped alone (with its
+shell still alive) be treated as an ordinary failure and the procedure go on
+(for example, a build check of the merge gate would be read as failed and
+fixed again). The contract makes every way of stopping give the same kind.
 
 ## Self-Verification of Implementation Model
 

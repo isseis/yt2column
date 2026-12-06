@@ -35,7 +35,6 @@ const (
 	fixprPhase3      = "## Phase 3 — Fix (model: default)"
 	fixprPhase35     = "## Phase 3.5 — Scope check (this session)"
 	fixprPhase4      = "## Phase 4 — Build + commit + push (this session)"
-	fixprPhase45     = "## Phase 4.5 — Local CLI review of the fix (model: default)"
 	fixprPhase5      = "## Phase 5 — Reply + resolve (this session)"
 	fixprPhase6      = "## Phase 6 — Wrap: PR description (role: low)"
 	runprStep1       = "## 1. Resolve the PR, and create it for a standalone change"
@@ -257,8 +256,6 @@ func TestFixprguardCallSites(t *testing.T) {
 		{"fixpr.md", fixpr, fixprPhase35, "fixprguard inspect "},
 		{"fixpr.md", fixpr, fixprPhase4, "fixprguard finish "},
 		{"fixpr.md", fixpr, fixprPhase4, "fixprguard push "},
-		{"fixpr.md", fixpr, fixprPhase45, "fixprguard check "},
-		{"fixpr.md", fixpr, fixprPhase45, "fixprguard push-review "},
 		{"fixpr.md", fixpr, fixprPhase5, "fixprguard reply "},
 		{"fixpr.md", fixpr, fixprPhase6, "fixprguard edit-pr "},
 		{"fixpr.md", fixpr, fixprPhase6, "fixprguard append-pr "},
@@ -268,6 +265,9 @@ func TestFixprguardCallSites(t *testing.T) {
 		{"runpr.md", runpr, runprStep3, "fixprguard review-state "},
 		{"runpr.md", runpr, runprStep3, "fixprguard list "},
 		{"runpr.md", runpr, runprStep3, "fixprguard ci-checks "},
+		{"runpr.md", runpr, runprStep3, "fixprguard review-begin "},
+		{"runpr.md", runpr, runprStep3, "fixprguard review-check "},
+		{"runpr.md", runpr, runprStep3, "fixprguard review-push "},
 		{"runpr.md", runpr, runprStep4, "fixprguard mentions "},
 		{"runpr.md", runpr, runprStep4, "fixprguard review-state "},
 		{"runpr.md", runpr, runprStep4, "fixprguard reply "},
@@ -820,10 +820,11 @@ func contextLine(t *testing.T, doc, name string) string {
 	return ""
 }
 
-// TestRemovedCommandLiterals checks that fixpr.md runs none of the
-// hand-written commands that would bypass the guard tool: staging, committing,
-// and pushing by hand, fetching thread comments itself, and passing a PR title
-// inline.
+// TestRemovedCommandLiterals checks that fixpr.md and the merge gate of
+// cross-check-review.md run none of the hand-written commands that would
+// bypass the guard tool: staging, committing, and pushing by hand, fetching
+// thread comments itself, and passing a PR title inline (fixpr.md), and
+// pushing by hand (the merge gate, and runpr.md's step 3, which runs it).
 func TestRemovedCommandLiterals(t *testing.T) {
 	t.Parallel()
 	fixpr := doctestutil.ReadDoc(t, fixprPath)
@@ -837,42 +838,57 @@ func TestRemovedCommandLiterals(t *testing.T) {
 			t.Errorf("fixpr.md still passes a PR title inline: %q", strings.TrimSpace(line))
 		}
 	}
-	for _, heading := range []string{fixprPhase0, fixprPhase1, fixprPhase2, fixprPhase3, fixprPhase35, fixprPhase4, fixprPhase45, fixprPhase5, fixprPhase6} {
+	for _, heading := range []string{fixprPhase0, fixprPhase1, fixprPhase2, fixprPhase3, fixprPhase35, fixprPhase4, fixprPhase5, fixprPhase6} {
 		if strings.Contains(doctestutil.RequireSection(t, "fixpr.md", fixpr, heading), "git push") {
-			t.Errorf("fixpr.md %q pushes with git push instead of fixprguard push or push-review", heading)
+			t.Errorf("fixpr.md %q pushes with git push instead of fixprguard push", heading)
+		}
+	}
+	// The merge gate's commits are pushed only by runpr.md's
+	// fixprguard review-push, under the baseline review-begin took.
+	for _, site := range []struct{ name, section string }{
+		{"cross-check-review.md " + mergeGateEntry, doctestutil.RequireSection(t, "cross-check-review.md", doctestutil.ReadDoc(t, crossCheckReviewPath), mergeGateEntry)},
+		{"runpr.md " + runprStep3, doctestutil.RequireSection(t, "runpr.md", doctestutil.ReadDoc(t, runprPath), runprStep3)},
+	} {
+		if strings.Contains(site.section, "git push") {
+			t.Errorf("%q pushes with git push instead of fixprguard review-push", site.name)
 		}
 	}
 }
 
-// TestLocalReviewGuard: the guard call at the trust boundary of fixpr.md
-// Phase 4.5 is wired in. local-cli-review.md declares a GUARD input, steps 1,
-// 5, 6, and 7 (the record commit) run it (each names it; how many points
-// one step holds is read in review), and fixpr.md Phase 4.5 passes
-// fixprguard check as GUARD.
+// TestLocalReviewGuard: the guard call at the trust boundary of the merge
+// gate is wired in. cross-check-review.md's "Entry 5: merge gate" declares
+// the GUARD and ROOT inputs, its steps 1 (the start), 4 (the build checks,
+// the README sync, the staging, and the fix commits), and 5 (the record
+// commit) run GUARD (each names it; how many points one step holds is read
+// in review), and runpr.md's step 3 passes fixprguard review-check as GUARD.
 func TestLocalReviewGuard(t *testing.T) {
 	t.Parallel()
-	review := doctestutil.ReadDoc(t, localReviewPath)
-	inputs := doctestutil.RequireSection(t, "local-cli-review.md", review, "## Inputs the calling command must supply")
-	if !strings.Contains("\n"+inputs, "\n- **GUARD**") {
-		t.Error("local-cli-review.md declares no **GUARD** input")
-	}
-	procedure := doctestutil.RequireSection(t, "local-cli-review.md", review, "## Procedure")
-	for _, n := range []int{1, 5, 6, 7} {
-		step := doctestutil.ProcedureStep(procedure, n)
-		if step == "" {
-			t.Errorf("local-cli-review.md has no step %d", n)
-		} else if !strings.Contains(step, "GUARD") {
-			t.Errorf("local-cli-review.md step %d does not run GUARD", n)
+	entry := doctestutil.RequireSection(t, "cross-check-review.md", doctestutil.ReadDoc(t, crossCheckReviewPath), mergeGateEntry)
+	for _, input := range []string{"GUARD", "ROOT"} {
+		if !strings.Contains("\n"+entry, "\n- **"+input+"**") {
+			t.Errorf("cross-check-review.md %q declares no **%s** input", mergeGateEntry, input)
 		}
 	}
-	phase := flat(doctestutil.RequireSection(t, "fixpr.md", doctestutil.ReadDoc(t, fixprPath), fixprPhase45))
-	// The value passed runs to the next bold input name.
-	_, after, ok := strings.Cut(phase, "**GUARD** = ")
-	value, _, _ := strings.Cut(after, "**")
-	if !ok || !strings.Contains(value, "`fixprguard check`") {
-		t.Error("fixpr.md Phase 4.5 does not pass the fixprguard check call as **GUARD**")
+	for _, n := range []int{1, 4, 5} {
+		step := doctestutil.ProcedureStep(entry, n)
+		if step == "" {
+			t.Errorf("cross-check-review.md %q has no step %d", mergeGateEntry, n)
+		} else if !strings.Contains(step, "GUARD") {
+			t.Errorf("cross-check-review.md %q step %d does not run GUARD", mergeGateEntry, n)
+		}
+	}
+	// The value passed runs from "GUARD = " to the end of its list item.
+	step3 := flat(doctestutil.RequireSection(t, "runpr.md", doctestutil.ReadDoc(t, runprPath), runprStep3))
+	_, after, ok := strings.Cut(step3, "GUARD = ")
+	value, _, _ := strings.Cut(after, "When the entry stops")
+	if !ok || !strings.Contains(value, "fixprguard review-check ") {
+		t.Error("runpr.md step 3 does not pass the fixprguard review-check call as GUARD")
 	}
 }
+
+// mergeGateEntry is the heading of the merge gate's entry in
+// cross-check-review.md.
+const mergeGateEntry = "## Entry 5: merge gate"
 
 var (
 	// ghBodyCommandRE matches any shell command invoking gh (at command start,

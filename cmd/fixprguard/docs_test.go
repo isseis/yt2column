@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	cmdrunnertestutil "github.com/isseis/yt2column/internal/cmdrunner/testutil"
 	"github.com/isseis/yt2column/internal/doctestutil"
 	"github.com/isseis/yt2column/internal/fixprguard"
 	"github.com/isseis/yt2column/internal/fixprguard/fixprguardtest"
@@ -343,8 +344,8 @@ func TestDocumentedInvocationsParse(t *testing.T) {
 		rel  string
 		want []string
 	}{
-		{".claude/commands/fixpr.md", []string{cmdInteractionLimits, cmdMentions, cmdBegin, cmdFence, cmdInspect, cmdFinish, cmdPush, cmdCheck, cmdPushReview, cmdReply, cmdEditPR, cmdAppendPR}},
-		{".claude/commands/runpr.md", []string{cmdHead, cmdInteractionLimits, cmdMentions, cmdReviewState, cmdList, cmdCIChecks, cmdReply, cmdEditPR}},
+		{".claude/commands/fixpr.md", []string{cmdInteractionLimits, cmdMentions, cmdBegin, cmdFence, cmdInspect, cmdFinish, cmdPush, cmdReply, cmdEditPR, cmdAppendPR}},
+		{".claude/commands/runpr.md", []string{cmdHead, cmdInteractionLimits, cmdMentions, cmdReviewState, cmdList, cmdCIChecks, cmdReviewBegin, cmdReviewCheck, cmdReviewPush, cmdReply, cmdEditPR}},
 	} {
 		calls := documentedInvocations(readRepoFile(t, tc.rel))
 		seen := map[string]struct{}{}
@@ -720,21 +721,186 @@ var diffLine = regexp.MustCompile(`^([0-9,]+[acd][0-9,]+|---|[<>] [0-9a-f]{64} "
 // guideBlock returns the first sh code block of the guide's subsection.
 func guideBlock(t *testing.T, rel, heading string) string {
 	t.Helper()
-	_, rest, ok := strings.Cut(subsection(readRepoFile(t, rel), heading), "\n```sh\n")
-	block, _, closed := strings.Cut(rest, "\n```\n")
-	if !ok || !closed {
+	return guideBlocks(t, rel, heading)[0]
+}
+
+// guideBlocks returns the sh code blocks of the guide's subsection, in order;
+// it fails when there is none or one is not closed.
+func guideBlocks(t *testing.T, rel, heading string) []string {
+	t.Helper()
+	var blocks []string
+	rest := subsection(readRepoFile(t, rel), heading)
+	for {
+		_, after, ok := strings.Cut(rest, "\n```sh\n")
+		if !ok {
+			break
+		}
+		block, tail, closed := strings.Cut(after, "\n```\n")
+		if !closed {
+			t.Fatalf("%s %s has an unclosed sh code block", rel, heading)
+		}
+		blocks = append(blocks, block+"\n")
+		rest = "\n" + tail
+	}
+	if len(blocks) == 0 {
 		t.Fatalf("%s %s has no sh code block", rel, heading)
 	}
-	return block + "\n"
+	return blocks
+}
+
+// TestGuideMergeGateRecovery runs the guide's 8.3 as the user would in the
+// four states its restore treats differently (an uncommitted fix, a stale
+// tracking branch, local commits ahead of the remote, and a branch diverged
+// from it), and checks that review-begin then takes a baseline: the work tree
+// is clean and HEAD is the remote branch's OID, even when the local tracking
+// branch is stale. The restore keeps what it removes: the uncommitted changes
+// in the stash and the old HEAD on the backup branch. The inspection block
+// fetches the remote branch too, so it runs first only in the case without a
+// stale tracking branch; the others run the restore alone, so its own fetch
+// is what corrects the stale one.
+func TestGuideMergeGateRecovery(t *testing.T) {
+	t.Parallel()
+	blocks := guideBlocks(t, guidePath, "### 8.3")
+	if len(blocks) != 2 {
+		t.Fatalf("8.3 has %d sh blocks, want 2 (inspect, restore)", len(blocks))
+	}
+	commit := func(repo *testRepo, content string) string {
+		repo.Write(testFile, content)
+		repo.Git("commit", "-q", "-am", content)
+		return strings.TrimSpace(repo.Git("rev-parse", "HEAD"))
+	}
+	for _, tc := range []struct {
+		name    string
+		inspect bool
+		// stop leaves repo as the stop does and returns the OID the remote
+		// branch is at.
+		stop func(repo *testRepo) string
+	}{
+		{"fix_left_uncommitted", true, func(repo *testRepo) string {
+			remote := strings.TrimSpace(repo.Git("rev-parse", "HEAD"))
+			repo.Write(testFile, "fix not committed\n")
+			repo.Write("untracked.txt", "new\n")
+			return remote
+		}},
+		{"push_arrived_tracking_stale", false, func(repo *testRepo) string {
+			before := strings.TrimSpace(repo.Git("rev-parse", "HEAD"))
+			pushed := commit(repo, "gate fix\n")
+			repo.Git("push", "-q", "origin", "HEAD:refs/heads/"+testBranch)
+			repo.Git("update-ref", "refs/remotes/origin/"+testBranch, before)
+			return pushed
+		}},
+		{"line_too_long", false, func(repo *testRepo) string {
+			remote := strings.TrimSpace(repo.Git("rev-parse", "HEAD"))
+			for i := range 33 {
+				commit(repo, fmt.Sprintf("commit %d\n", i))
+			}
+			return remote
+		}},
+		{"diverged_from_remote", false, func(repo *testRepo) string {
+			base := strings.TrimSpace(repo.Git("rev-parse", "HEAD"))
+			theirs := commit(repo, "pushed elsewhere\n")
+			repo.Git("push", "-q", "origin", "HEAD:refs/heads/"+testBranch)
+			repo.Git("reset", "-q", "--hard", base)
+			repo.Git("update-ref", "refs/remotes/origin/"+testBranch, base)
+			commit(repo, "local only\n")
+			return theirs
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			repo := newTestRepo(t)
+			want := tc.stop(repo)
+			oldHead := strings.TrimSpace(repo.Git("rev-parse", "HEAD"))
+			dirty := strings.TrimSpace(repo.Git("status", "--porcelain")) != ""
+			run := blocks[1:]
+			if tc.inspect {
+				run = blocks
+			}
+			for i, block := range run {
+				cmd := exec.Command("sh", "-c", block) //nolint:gosec // the guide's own code block, run in the test's repository
+				cmd.Dir = repo.Dir
+				cmd.Env = fixprguardtest.Env(repo.Home, repo.Dir)
+				if out, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("block %d of %d: %v\n%s", i+1, len(run), err, out)
+				}
+			}
+			if got := strings.TrimSpace(repo.Git("rev-parse", "HEAD")); got != want {
+				t.Errorf("HEAD after the restore = %s, want the remote branch's %s", got, want)
+			}
+			if got := strings.TrimSpace(repo.Git("rev-parse", "merge-gate-backup/"+testBranch)); got != oldHead {
+				t.Errorf("backup branch = %s, want the old HEAD %s", got, oldHead)
+			}
+			if stashed := strings.TrimSpace(repo.Git("stash", "list")) != ""; stashed != dirty {
+				t.Errorf("stash holds an entry = %v, want %v", stashed, dirty)
+			}
+			r := newTestRun(t, repo.Dir, repo.Home, []cmdrunnertestutil.Step{headStep(sameRepositoryHead)})
+			if code := r.Run(t, args(cmdReviewBegin, testPR)...); code != exitContinue {
+				t.Errorf("review-begin after the restore: exit %d (%s)", code, r.Stderr)
+			}
+		})
+	}
+}
+
+// TestGuideMergeGateRestoreStops runs the restore block of 8.3 where one of
+// its steps fails: a backup branch left by an earlier recovery, and a fetch
+// that cannot reach the remote. The block stops at the failing step, so
+// HEAD stays where it was and the uncommitted fix stays in the work tree,
+// neither stashed nor discarded by a reset to the stale tracking branch.
+func TestGuideMergeGateRestoreStops(t *testing.T) {
+	t.Parallel()
+	blocks := guideBlocks(t, guidePath, "### 8.3")
+	if len(blocks) != 2 {
+		t.Fatalf("8.3 has %d sh blocks, want 2 (inspect, restore)", len(blocks))
+	}
+	const fix = "fix not committed\n"
+	for _, tc := range []struct {
+		name      string
+		breakStep func(t *testing.T, repo *testRepo)
+	}{
+		{"backup_branch_exists", func(_ *testing.T, repo *testRepo) {
+			repo.Git("branch", "merge-gate-backup/"+testBranch, "HEAD")
+		}},
+		{"fetch_fails", func(t *testing.T, repo *testRepo) {
+			repo.Git("remote", "set-url", "origin", filepath.Join(t.TempDir(), "missing.git"))
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			repo := newTestRepo(t)
+			head := strings.TrimSpace(repo.Git("rev-parse", "HEAD"))
+			repo.Git("commit", "-q", "--allow-empty", "-m", "local only")
+			local := strings.TrimSpace(repo.Git("rev-parse", "HEAD"))
+			repo.Write(testFile, fix)
+			tc.breakStep(t, repo)
+			cmd := exec.Command("sh", "-c", blocks[1]) //nolint:gosec // the guide's own code block, run in the test's repository
+			cmd.Dir = repo.Dir
+			cmd.Env = fixprguardtest.Env(repo.Home, repo.Dir)
+			if out, err := cmd.CombinedOutput(); err == nil {
+				t.Fatalf("the restore block passed\n%s", out)
+			}
+			if got := strings.TrimSpace(repo.Git("rev-parse", "HEAD")); got != local {
+				t.Errorf("HEAD = %s, want the local commit %s (the remote is at %s)", got, local, head)
+			}
+			got, err := os.ReadFile(filepath.Join(repo.Dir, testFile))
+			if err != nil || string(got) != fix {
+				t.Errorf("work tree file = %q, %v; want the uncommitted fix", got, err)
+			}
+			if list := strings.TrimSpace(repo.Git("stash", "list")); list != "" {
+				t.Errorf("stash holds %q, want no entry", list)
+			}
+		})
+	}
 }
 
 // TestGuideIgnoredCommands runs the guide's record check of 8.1 as the user
-// would, on records begin and inspect wrote: with the token begin printed it
-// reports a match and diff names the path that changed; with the begin record
-// rewritten it reports no match and runs no diff. The block prefers sha256sum
-// and falls
-// back to shasum, so it is run once with each alone on PATH; each installed
-// tool runs, and at least one must be installed.
+// would, on the records of each baseline kind: begin's records after inspect
+// stopped, and review-begin's after review-check stopped. With the token the
+// subcommand printed it reports a match and diff names the path that changed;
+// with the record the baseline was taken with rewritten it reports no match
+// and runs no diff; with a token of neither kind it says so and reads no
+// record. The block prefers sha256sum and falls back to shasum, so it is run
+// once with each alone on PATH; each installed tool runs, and at least one
+// must be installed.
 func TestGuideIgnoredCommands(t *testing.T) {
 	t.Parallel()
 	block := guideBlock(t, guidePath, "### 8.1")
@@ -762,59 +928,100 @@ func TestGuideIgnoredCommands(t *testing.T) {
 	if len(paths) == 0 {
 		t.Fatal("unsupported test environment: neither sha256sum nor shasum is installed")
 	}
-	repo := newTestRepo(t)
-	repo.Ignore("build/")
-	repo.Write("build/kept.go", "package x\n")
-	repo.Write("build/changed.go", "package x\n")
-	r := newTestRun(t, repo.Dir, repo.Home, beginSteps(threadsPage(t, false)))
-	if code := r.Run(t, args(cmdBegin, "--reviewer", testReviewer, testPR)...); code != exitContinue {
-		t.Fatalf("begin: exit %d (%s)", code, r.Stderr)
+	// ignoredRepo is a repository whose ignored build/ holds two Go files,
+	// with the commit that ignores it pushed.
+	ignoredRepo := func(t *testing.T) *testRepo {
+		repo := newTestRepo(t)
+		repo.Ignore("build/")
+		repo.Git("push", "-q")
+		repo.Write("build/kept.go", "package x\n")
+		repo.Write("build/changed.go", "package x\n")
+		return repo
 	}
-	var out beginJSON
-	r.Decode(t, &out)
-	repo.Write("build/changed.go", "package y\n")
-	inspect := newTestRun(t, repo.Dir, repo.Home, nil)
-	if code := inspect.Run(t, args(cmdInspect, "--reviewer", testReviewer, "--baseline", out.Baseline, testPR)...); code != exitStop {
-		t.Fatalf("inspect: exit %d, want %d (%s)", code, exitStop, inspect.Stderr)
-	}
-	runBlock := func(path string) string {
-		t.Helper()
-		cmd := exec.Command("sh", "-c", block) //nolint:gosec // the guide's own code block, run in the test's repository
-		cmd.Dir = repo.Dir
-		cmd.Env = append(fixprguardtest.Env(repo.Home, repo.Dir), "token="+out.Baseline, "PATH="+path)
-		got, err := cmd.Output()
-		// diff exits 1 when the records differ; any other failure is one.
-		if exitErr, ok := errors.AsType[*exec.ExitError](err); err != nil && (!ok || exitErr.ExitCode() != 1) {
-			t.Fatalf("run the block: %v\n%s", err, got)
-		}
-		return string(got)
-	}
-	for _, path := range paths {
-		got := runBlock(path)
-		if !strings.HasPrefix(got, "begin record: matches the baseline\n") || !strings.Contains(got, `"build/changed.go"`) || strings.Contains(got, `"build/kept.go"`) {
-			t.Errorf("PATH %s: block output = %q, want the match and a diff naming build/changed.go only", path, got)
-		}
-		// Each diff line is whole: a tool that wraps long lines (GNU sed's
-		// l does) would split a record line inside its path.
-		for _, line := range strings.Split(strings.TrimSuffix(got, "\n"), "\n")[1:] {
-			if !diffLine.MatchString(line) {
-				t.Errorf("PATH %s: diff line %q is not a whole diff or record line", path, line)
+	for _, tc := range []struct {
+		name string
+		// stop takes the baseline in repo, changes build/changed.go, and
+		// stops the next comparison; it returns the token and the record
+		// file the baseline was taken with.
+		stop func(t *testing.T, repo *testRepo) (token, record string)
+	}{
+		{"begin", func(t *testing.T, repo *testRepo) (string, string) {
+			r := newTestRun(t, repo.Dir, repo.Home, beginSteps(threadsPage(t, false)))
+			if code := r.Run(t, args(cmdBegin, "--reviewer", testReviewer, testPR)...); code != exitContinue {
+				t.Fatalf("begin: exit %d (%s)", code, r.Stderr)
 			}
-		}
-	}
-	f, err := os.OpenFile(filepath.Join(repo.Dir, beginRecordName), os.O_APPEND|os.O_WRONLY, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.WriteString("0 \"forged\"\n"); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.Close(); err != nil {
-		t.Fatal(err)
-	}
-	for _, path := range paths {
-		if got := runBlock(path); got != "begin record: does not match the baseline, do not trust it\n" {
-			t.Errorf("PATH %s: block output with the begin record rewritten = %q", path, got)
-		}
+			var out beginJSON
+			r.Decode(t, &out)
+			repo.Write("build/changed.go", "package y\n")
+			inspect := newTestRun(t, repo.Dir, repo.Home, nil)
+			if code := inspect.Run(t, args(cmdInspect, "--reviewer", testReviewer, "--baseline", out.Baseline, testPR)...); code != exitStop {
+				t.Fatalf("inspect: exit %d, want %d (%s)", code, exitStop, inspect.Stderr)
+			}
+			return out.Baseline, filepath.Join(repo.Dir, beginRecordName)
+		}},
+		{"review-begin", func(t *testing.T, repo *testRepo) (string, string) {
+			r := newTestRun(t, repo.Dir, repo.Home, []cmdrunnertestutil.Step{headStep(sameRepositoryHead)})
+			if code := r.Run(t, args(cmdReviewBegin, testPR)...); code != exitContinue {
+				t.Fatalf("review-begin: exit %d (%s)", code, r.Stderr)
+			}
+			var out map[string]any
+			r.Decode(t, &out)
+			token, _ := out["baseline"].(string)
+			repo.Write("build/changed.go", "package y\n")
+			check := newTestRun(t, repo.Dir, repo.Home, nil)
+			if code := check.Run(t, args(cmdReviewCheck, "--baseline", token)...); code != exitStop {
+				t.Fatalf("review-check: exit %d, want %d (%s)", code, exitStop, check.Stderr)
+			}
+			return token, reviewBeginRecord(repo)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			repo := ignoredRepo(t)
+			token, record := tc.stop(t, repo)
+			runBlock := func(path, token string) string {
+				t.Helper()
+				cmd := exec.Command("sh", "-c", block) //nolint:gosec // the guide's own code block, run in the test's repository
+				cmd.Dir = repo.Dir
+				cmd.Env = append(fixprguardtest.Env(repo.Home, repo.Dir), "token="+token, "PATH="+path)
+				got, err := cmd.Output()
+				// diff exits 1 when the records differ; any other failure is one.
+				if exitErr, ok := errors.AsType[*exec.ExitError](err); err != nil && (!ok || exitErr.ExitCode() != 1) {
+					t.Fatalf("run the block: %v\n%s", err, got)
+				}
+				return string(got)
+			}
+			for _, path := range paths {
+				got := runBlock(path, token)
+				if !strings.HasPrefix(got, "begin record: matches the baseline\n") || !strings.Contains(got, `"build/changed.go"`) || strings.Contains(got, `"build/kept.go"`) {
+					t.Errorf("PATH %s: block output = %q, want the match and a diff naming build/changed.go only", path, got)
+				}
+				// Each diff line is whole: a tool that wraps long lines (GNU sed's
+				// l does) would split a record line inside its path.
+				for _, line := range strings.Split(strings.TrimSuffix(got, "\n"), "\n")[1:] {
+					if !diffLine.MatchString(line) {
+						t.Errorf("PATH %s: diff line %q is not a whole diff or record line", path, line)
+					}
+				}
+				if got := runBlock(path, "x"+token); got != "baseline: not a v4 or mg4 token, check the value of token\n" {
+					t.Errorf("PATH %s: block output with a token of neither kind = %q", path, got)
+				}
+			}
+			f, err := os.OpenFile(record, os.O_APPEND|os.O_WRONLY, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.WriteString("0 \"forged\"\n"); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.Close(); err != nil {
+				t.Fatal(err)
+			}
+			for _, path := range paths {
+				if got := runBlock(path, token); got != "begin record: does not match the baseline, do not trust it\n" {
+					t.Errorf("PATH %s: block output with the record rewritten = %q", path, got)
+				}
+			}
+		})
 	}
 }

@@ -20,8 +20,8 @@
 // whose record counts (.claude/commands/runpr.md, step 3, and
 // .claude/commands/_lib/local-cli-review.md, "Reading the record lines").
 //
-//   Before a PR opens, task-pr-handoff.md Part B step 2.5 calls coverage
-//   with "none" to include the entire branch.
+//   Before a task-document PR opens, task-pr-handoff.md Part B step 3
+//   calls coverage with "none" to include the entire branch.
 //
 //   LAST_REVIEWED  the commit of the last completed manual PR review, 40
 //                  hexadecimal characters, or "none" when there is none
@@ -81,8 +81,9 @@
 //         file before and after, by marking the PR progress checkboxes (the
 //         "green gate confirmed", "PR created", "PR merged", and "switched to
 //         the next branch" lines) of a PR marker's section, or of the
-//         single-PR record of a plan without markers, the way /runplan and
-//         /runpr mark them (see planMarked below), with the line end (LF or
+//         single-PR record of a plan without markers, or the "PR-<N>"
+//         merged line of the plan's PR checklist chapter, the way /runplan
+//         and /runpr mark them (see planMarked below), with the line end (LF or
 //         CRLF) of every kept line unchanged; never with PLAN absent;
 //       * inside the range of a seen-range line ("Local CLI reviewed:") that
 //         passes every check below, under the widened START check (the
@@ -1506,6 +1507,9 @@ const (
 	// regionChecklist is a line of the checklist chapter (## 6) of a plan
 	// without PR markers.
 	regionChecklist
+	// regionMarkerChecklist is a line of the checklist chapter of a plan with
+	// PR markers, where only a PR's merged line may be marked.
+	regionMarkerChecklist
 )
 
 // planLine is one line of a plan as planMarked compares it.
@@ -1557,7 +1561,7 @@ func (s *rrState) readPlanLines(ctx context.Context, rev string) (lines []planLi
 	if markers > 0 {
 		for i := range lines {
 			if lines[i].region == regionChecklist {
-				lines[i].region = regionOther
+				lines[i].region = regionMarkerChecklist
 			}
 		}
 	}
@@ -1575,6 +1579,8 @@ func isChapterSix(line []byte) bool {
 // parent, changes only by marking its PR progress checkboxes:
 //   - in place, in a PR marker's section or the single-PR record, with the
 //     same list prefix before and after (see markedLine);
+//   - in place, in the checklist chapter of a plan with PR markers, a PR's
+//     merged line (see markedChecklistLine);
 //   - or by adding, in the checklist chapter of a plan without PR markers,
 //     a checked "PR created" line with its URL followed by an unchecked "PR
 //     merged" line (runplan.md step 8).
@@ -1606,7 +1612,16 @@ func linesMarked(before, after []planLine) bool {
 			if bytes.Equal(a.text, b.text) {
 				continue
 			}
-			if a.region == regionOther || !markedLine(a.text, b.text) {
+			switch a.region {
+			case regionMarker, regionChecklist:
+				if !markedLine(a.text, b.text) {
+					return false
+				}
+			case regionMarkerChecklist:
+				if !markedChecklistLine(a.text, b.text) {
+					return false
+				}
+			default:
 				return false
 			}
 			changed++
@@ -1671,6 +1686,26 @@ func markedLine(a, b []byte) bool {
 	default:
 		return false
 	}
+}
+
+// markedChecklistLine reports whether the old line a becomes the new line b
+// by marking a PR's merged line in the checklist chapter of a plan with PR
+// markers ("PR-<N> merged", planmarker.IsChecklistMergedLabel) from "[ ]" to
+// "[x]", keeping the list prefix and the rest of the line (runpr.md,
+// PRE_MERGE).
+func markedChecklistLine(a, b []byte) bool {
+	if len(a) == 0 || a[0] != '-' {
+		return false
+	}
+	i := 1
+	for i < len(a) && a[i] == ' ' {
+		i++
+	}
+	if i == 1 || !bytes.HasPrefix(a[i:], []byte("[ ] ")) || !bytes.HasPrefix(b, a[:i]) {
+		return false
+	}
+	rest := a[i+len("[ ]"):]
+	return planmarker.IsChecklistMergedLabel(rest[1:]) && bytes.Equal(b[i:], concat([]byte("[x]"), rest))
 }
 
 // isCreatedRecordLine reports whether line is the checked "PR created" line

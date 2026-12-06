@@ -481,9 +481,14 @@ func hashCapped(r io.Reader, size int64, lim targetLimits, total *int64) (string
 // baseline holds its digest, so a record rewritten or removed later shows;
 // a stop on a target file difference writes the stop record. The user
 // compares the two outside the session to find the paths that changed.
+//
+// review-begin's baseline has records of its own names, so a merge gate run
+// never replaces the records of a /fixpr round.
 const (
-	ignoredBeginRecord = "fixprguard-ignored-begin"
-	ignoredStopRecord  = "fixprguard-ignored-stop"
+	ignoredBeginRecord       = "fixprguard-ignored-begin"
+	ignoredStopRecord        = "fixprguard-ignored-stop"
+	ignoredReviewBeginRecord = "fixprguard-ignored-review-begin"
+	ignoredReviewStopRecord  = "fixprguard-ignored-review-stop"
 )
 
 // recordDigest is the SHA-256 of a record, as a shell's sha256sum or
@@ -493,11 +498,11 @@ func recordDigest(record []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// WriteBeginRecord writes the begin record file once the target files still
+// WriteBeginRecord writes the begin record file of base's kind once the target files still
 // match base: it takes the state again, and when the record's digest is not
 // base's (a target file changed after Baseline read it) it writes nothing and
 // returns a GitStateError naming ignored. It first removes both records an
-// earlier round left, so a record present later belongs to this round: a
+// earlier round of the same kind left, so a record present later belongs to this round: a
 // stop record pairs with this begin record, and a begin that stops leaves
 // none that the previous token would still match. begin calls it after Baseline and prints the baseline only after it
 // returns, so no baseline reaches the session without its record. It locates
@@ -511,7 +516,8 @@ func (w *Worktree) WriteBeginRecord(ctx context.Context, base Baseline) error {
 	if err != nil {
 		return err
 	}
-	for _, name := range []string{ignoredStopRecord, ignoredBeginRecord} {
+	beginName, stopName := base.recordNames()
+	for _, name := range []string{stopName, beginName} {
 		if err := os.Remove(filepath.Join(dirs.GitDir(), name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return errWriteBeginRecord
 		}
@@ -523,7 +529,7 @@ func (w *Worktree) WriteBeginRecord(ctx context.Context, base Baseline) error {
 	if recordDigest(state.record) != base.ignoredRecord {
 		return &GitStateError{Parts: []string{PartIgnored}}
 	}
-	if err := writeRecordFile(dirs.GitDir(), ignoredBeginRecord, state.record); err != nil {
+	if err := writeRecordFile(dirs.GitDir(), beginName, state.record); err != nil {
 		return errWriteBeginRecord
 	}
 	return nil

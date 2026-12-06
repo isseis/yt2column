@@ -7,8 +7,12 @@ description: "Internal: whether to recommend a manual PR review in runpr's merge
 Neither reviewer runs an automatic PR review in this workflow: CodeRabbit's
 are turned off (`.coderabbit.yaml`), and Sourcery AI's are kept off by its
 review label allowlist. A manual PR review (CodeRabbit or Sourcery AI) is
-requested only when the user chooses it in `runpr.md` step 4. Changes are reviewed locally with the local
-CLI review (CodeRabbit CLI; `_lib/local-cli-review.md`).
+requested only when the user chooses it in `runpr.md` step 4. Changes are
+reviewed locally: by the local CLI review (CodeRabbit CLI;
+`_lib/local-cli-review.md`) once per implementation PR and standalone
+change, and by the
+cross-check partial review (`_lib/cross-check-review.md`) before the PR
+opens and, in `runpr.md` step 3, before the merge (the merge gate).
 
 This file judges whether unreviewed changes since LAST_REVIEWED (or since the
 merge-base with `origin/main` when LAST_REVIEWED is none) are of a kind the
@@ -34,8 +38,9 @@ Recommend a manual PR review when the changes in `<range-start>..HEAD` (where
 LAST_REVIEWED is `none`) do any of these.
 The criteria that apply decide what `runpr.md` recommends from the answer:
 a change under criterion 4 recommends a PR review; for a change under the other
-criteria only, `runpr.md` decides from the local CLI review's records
-(COVERAGE) whether to recommend a PR review or merging.
+criteria only, `runpr.md` decides from the records of the local CLI review and
+of the cross-check partial review (COVERAGE) whether to recommend a PR review
+or merging.
 
 1. **Change behavior or a contract.** Observable behavior changes — error
    handling, an exported API, a wire format, configuration, the cache format —
@@ -63,15 +68,27 @@ criteria only, `runpr.md` decides from the local CLI review's records
    values decide which posts the mention check excludes;
    the `review-records` subcommand of the decision tool (`internal/decide`,
    `cmd/decide`, and `internal/planmarker`, which reads the plan's PR markers
-   and progress checkboxes for it), its `worktree-state` subcommand, which
+   and progress checkboxes for it, and `internal/gitmerge`, whose merge
+   computation decides whether a take-in's merge is asked about), its
+   `worktree-state` subcommand, which
    takes the state the review procedures compare before and after a worker,
    with `internal/gitstate`, which it shares with `fixprguard`, its launcher
    `_lib/decide-launcher.sh`,
    and `_lib/decide-tool.md`, and the way the command documents run it from
    `origin/main`; the steps of `_lib/local-cli-review.md` that decide an
    attempt's result and the ranges it covers (steps 2 and 6); the sections that
-   define the forms of the review record lines and how they are read; and
-   `fixprguard` (`review-state`, `mentions`, and `ci-checks` included). A change to another part of a
+   define the forms of the review record lines and how they are read; the
+   parts of `_lib/cross-check-review.md` that decide whether a review's
+   result is `run` or `not run` and the range it records (the merge-gate
+   mark and the fix-range lines included), and its "Scope criteria" and "The
+   prompt" (what "Entry 5: merge gate" adds to them included); the
+   conditions under which `runpr.md` step 3 runs the merge gate; the PR kind
+   table of `_lib/cross-check-review.md`, "The PR kind", and the way
+   `runpr.md` step 2 decides the PR kind (its COMMAND table); the form in
+   which the cross-check roles are checked (the `cross-check` and
+   `cross-check-light` rows of `_context.md`, "Harness model mapping"); and
+   `fixprguard` (`review-state`, `mentions`, `ci-checks`, and the merge gate's
+   `review-begin`, `review-check`, and `review-push` included). A change to another part of a
    command document is judged by the other criteria.
 5. **Add a mechanism the earlier review never saw.** A new code path, concurrency,
    or state that did not exist at `<range-start>`.
