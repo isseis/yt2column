@@ -1662,13 +1662,14 @@ func TestTargetPaneStaffProcessChanged(t *testing.T) {
 // spySendRecorder captures every callback of sendRecorder in order, without
 // writing chief's send records or stop.json.
 type spySendRecorder struct {
-	events       []string
-	typedSession []string
-	failStep     SentStep
-	failReason   NotSentReason
-	abortReason  NotSentReason
-	beginErr     error
-	typedErr     error
+	events        []string
+	typedSession  []string
+	failStep      SentStep
+	failConfirmed SentStep
+	failReason    NotSentReason
+	abortReason   NotSentReason
+	beginErr      error
+	typedErr      error
 }
 
 func (r *spySendRecorder) begin(context.Context) error {
@@ -1688,9 +1689,10 @@ func (r *spySendRecorder) typed(_ context.Context, step SentStep, session string
 	return r.typedErr
 }
 
-func (r *spySendRecorder) fail(_ context.Context, last SentStep, f *checkFailure) error {
-	r.events = append(r.events, "fail:"+last.String())
-	r.failStep = last
+func (r *spySendRecorder) fail(_ context.Context, attempted, last SentStep, f *checkFailure) error {
+	r.events = append(r.events, "fail:"+attempted.String())
+	r.failStep = attempted
+	r.failConfirmed = last
 	r.failReason = f.reason
 	return nil
 }
@@ -1831,15 +1833,16 @@ func TestSendCommandWithCustomRecorderAndWait(t *testing.T) {
 
 	t.Run("recorder and writer error paths", func(t *testing.T) {
 		cases := []struct {
-			name        string
-			makeOpts    func(sc sendContext, rec *spySendRecorder) sendOptions
-			wantOut     ActionOutcome
-			wantReason  NotSentReason
-			wantStep    SentStep
-			wantPrompts []string
-			wantEvents  []string
-			wantAbort   NotSentReason
-			wantFailSt  SentStep
+			name         string
+			makeOpts     func(sc sendContext, rec *spySendRecorder) sendOptions
+			wantOut      ActionOutcome
+			wantReason   NotSentReason
+			wantStep     SentStep
+			wantPrompts  []string
+			wantEvents   []string
+			wantAbort    NotSentReason
+			wantFailSt   SentStep
+			wantFailLast SentStep
 		}{
 			{
 				name: "nil recorder with non-nil writer fails closed",
@@ -1889,12 +1892,13 @@ func TestSendCommandWithCustomRecorderAndWait(t *testing.T) {
 					rec.typedErr = errors.New("typed record failed")
 					return sendOptions{recorder: rec, writer: sc.writer, commandStartWait: chiefCommandStartWait}
 				},
-				wantOut:     OutcomeSentThenFailed,
-				wantReason:  NotSentUnreadable,
-				wantStep:    StepClear,
-				wantPrompts: []string{"w1:p1 /clear"},
-				wantEvents:  []string{"begin", "typed:clear", "fail:clear"},
-				wantFailSt:  StepClear,
+				wantOut:      OutcomeSentThenFailed,
+				wantReason:   NotSentUnreadable,
+				wantStep:     StepClear,
+				wantPrompts:  []string{"w1:p1 /clear"},
+				wantEvents:   []string{"begin", "typed:clear", "fail:clear"},
+				wantFailSt:   StepClear,
+				wantFailLast: StepClear,
 			},
 			{
 				name: "writer refusal after first input calls fail with previous step",
@@ -1912,12 +1916,13 @@ func TestSendCommandWithCustomRecorderAndWait(t *testing.T) {
 						commandStartWait: chiefCommandStartWait,
 					}
 				},
-				wantOut:     OutcomeSentThenFailed,
-				wantReason:  NotSentUnreadable,
-				wantStep:    StepClear,
-				wantPrompts: []string{"w1:p1 /clear"},
-				wantEvents:  []string{"begin", "typed:clear", "fail:clear"},
-				wantFailSt:  StepClear,
+				wantOut:      OutcomeSentThenFailed,
+				wantReason:   NotSentUnreadable,
+				wantStep:     StepClear,
+				wantPrompts:  []string{"w1:p1 /clear"},
+				wantEvents:   []string{"begin", "typed:clear", "fail:clear"},
+				wantFailSt:   StepClear,
+				wantFailLast: StepClear,
 			},
 			{
 				name: "non-refusal Prompt error calls fail with attempted step",
@@ -1935,6 +1940,9 @@ func TestSendCommandWithCustomRecorderAndWait(t *testing.T) {
 				wantStep:   StepClear,
 				wantEvents: []string{"begin", "fail:clear"},
 				wantFailSt: StepClear,
+				// Nothing was confirmed: the write of /clear may have reached
+				// the pane, but its completion did not.
+				wantFailLast: StepUnknown,
 			},
 		}
 		for _, c := range cases {
@@ -1960,6 +1968,9 @@ func TestSendCommandWithCustomRecorderAndWait(t *testing.T) {
 				if rec.failStep != c.wantFailSt {
 					t.Errorf("failStep = %v; want %v", rec.failStep, c.wantFailSt)
 				}
+				if rec.failConfirmed != c.wantFailLast {
+					t.Errorf("failConfirmed = %v; want %v", rec.failConfirmed, c.wantFailLast)
+				}
 			})
 		}
 	})
@@ -1978,6 +1989,7 @@ func TestSendEffortStep(t *testing.T) {
 	cases := []struct {
 		name    string
 		react   func(sw *sendWorld, p *simPane, text string) error
+		setup   func(sw *sendWorld, p *simPane, deps *Deps)
 		wantOut ActionOutcome
 		wantRsn NotSentReason
 		wantSt  SentStep
@@ -1998,6 +2010,78 @@ func TestSendEffortStep(t *testing.T) {
 			},
 			wantOut: OutcomeSent,
 			prompts: []string{"w1:p1 /clear", "w1:p1 /model opus", "w1:p1 /effort high", "w1:p1 /runplan 0001"},
+		},
+		{
+			name: "earlier /effort record naming another effort is ignored",
+			setup: func(sw *sendWorld, p *simPane, deps *Deps) {
+				// The earlier record is written before the send; the switch
+				// itself is written only after the first wait, so the first
+				// read still holds only the earlier record.
+				typed, sleeps := false, 0
+				sw.react = func(p *simPane, text string) error {
+					if text == "/effort high" {
+						typed = true
+						return nil
+					}
+					if err := sw.realReact(p, text); err != nil {
+						return err
+					}
+					if text == "/model opus" {
+						return sw.writeTranscript(p, p.Session, effortSwitchLine("low", "this session only"))
+					}
+					return nil
+				}
+				deps.Sleep = func(context.Context, time.Duration) error {
+					if !typed {
+						return nil
+					}
+					sleeps++
+					if sleeps != 2 {
+						return nil
+					}
+					typed = false
+					return sw.writeTranscript(p, p.Session, effortSwitchLine("high", "saved as your default for new sessions"))
+				}
+			},
+			wantOut: OutcomeSent,
+			prompts: []string{"w1:p1 /clear", "w1:p1 /model opus", "w1:p1 /effort high", "w1:p1 /runplan 0001"},
+		},
+		{
+			name: "earlier /effort record naming the wanted effort does not confirm this switch",
+			setup: func(sw *sendWorld, p *simPane, deps *Deps) {
+				// The earlier record names the wanted effort; the switch this
+				// send makes names another, so reading the earlier record as
+				// this one would send the command unconfirmed.
+				typed, sleeps := false, 0
+				sw.react = func(p *simPane, text string) error {
+					if text == "/effort high" {
+						typed = true
+						return nil
+					}
+					if err := sw.realReact(p, text); err != nil {
+						return err
+					}
+					if text == "/model opus" {
+						return sw.writeTranscript(p, p.Session, effortSwitchLine("high", "this session only"))
+					}
+					return nil
+				}
+				deps.Sleep = func(context.Context, time.Duration) error {
+					if !typed {
+						return nil
+					}
+					sleeps++
+					if sleeps != 2 {
+						return nil
+					}
+					typed = false
+					return sw.writeTranscript(p, p.Session, effortSwitchLine("low", "saved as your default for new sessions"))
+				}
+			},
+			wantOut: OutcomeSentThenFailed,
+			wantRsn: NotSentEffortMismatch,
+			wantSt:  StepEffort,
+			prompts: []string{"w1:p1 /clear", "w1:p1 /model opus", "w1:p1 /effort high"},
 		},
 		{
 			name: "switched to another effort",
@@ -2047,6 +2131,9 @@ func TestSendEffortStep(t *testing.T) {
 			if c.react != nil {
 				sw.react = func(p *simPane, text string) error { return c.react(sw, p, text) }
 			}
+			if c.setup != nil {
+				c.setup(sw, sw.firstPane(), &deps)
+			}
 			sc := sw.sendContextOf(deps)
 			rec := &spySendRecorder{}
 			res := sc.sendCommandWith(context.Background(), runplanCmd(t), opusHigh, sendOptions{
@@ -2068,6 +2155,9 @@ func TestSendEffortStep(t *testing.T) {
 			}
 			if !slices.Equal(rec.events, wantEvents) {
 				t.Errorf("events = %v; want %v", rec.events, wantEvents)
+			}
+			if c.wantOut != OutcomeSent && rec.failConfirmed != StepModel {
+				t.Errorf("failConfirmed = %v; want the model confirmed before the effort", rec.failConfirmed)
 			}
 		})
 	}

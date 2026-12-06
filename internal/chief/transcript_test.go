@@ -661,6 +661,16 @@ func TestAnswerIsHumanInput(t *testing.T) {
 			wantWhy:   RunningUnknownUnreadable,
 		},
 		{
+			name: "duplicate permissionDecision member with userFeedback before later task command stays unreadable",
+			lines: []string{
+				bashToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_b1","content":"ok"}]},"userFeedback":"note","permissionDecision":{"decision":"accept","decision":"reject","source":"config"}}`,
+				commandLine("/runplan 0094"),
+			},
+			wantInput: LaterInputUnreadable,
+			wantWhy:   RunningUnknownUnreadable,
+		},
+		{
 			name: "duplicate toolUseResult member before later task command stays unreadable",
 			lines: []string{
 				askToolUse,

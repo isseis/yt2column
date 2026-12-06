@@ -284,9 +284,11 @@ type sendRecorder interface {
 	// typed runs after an input was confirmed, with the agent session the
 	// pane had then.
 	typed(ctx context.Context, step SentStep, session string) error
-	// fail runs when the send stopped after its first input, with the last
-	// input confirmed and the failure.
-	fail(ctx context.Context, last SentStep, f *checkFailure) error
+	// fail runs when the send stopped after its first input: attempted is
+	// the input whose confirmation failed or whose write may have reached
+	// the pane, last is the last input confirmed before it, and f is the
+	// failure.
+	fail(ctx context.Context, attempted, last SentStep, f *checkFailure) error
 	// end runs when the command was typed and confirmed to start. staff's
 	// recorder writes no assignment end here: stage 12 writes it.
 	end(ctx context.Context, last SentStep) error
@@ -342,15 +344,26 @@ func (r *chiefSendRecorder) abort(_ context.Context, _ NotSentReason, detail str
 
 func (*chiefSendRecorder) typed(context.Context, SentStep, string) error { return nil }
 
-func (r *chiefSendRecorder) fail(_ context.Context, last SentStep, f *checkFailure) error {
-	reason := fmt.Sprintf("after %s: %s: %s", last, f.reason, f.detail)
+func (r *chiefSendRecorder) fail(_ context.Context, attempted, last SentStep, f *checkFailure) error {
+	reason := stopReason(last, f)
 	if err := r.held.Stop(reason, f.screen, r.id, r.now()); err != nil {
 		return fmt.Errorf("the stop record cannot be written: %w", err)
 	}
-	if err := r.held.EndSend(r.id, OutcomeSentThenFailed.String(), reason, last, r.now()); err != nil {
+	if err := r.held.EndSend(r.id, OutcomeSentThenFailed.String(), reason, attempted, r.now()); err != nil {
 		return fmt.Errorf("the end record cannot be written: %w", err)
 	}
 	return nil
+}
+
+// stopReason names the last input confirmed before a failure in the stop
+// record; a send stopped before any input was confirmed says so rather than
+// leaving the step blank.
+func stopReason(last SentStep, f *checkFailure) string {
+	at := "with no input confirmed"
+	if last != StepUnknown {
+		at = "after " + last.String()
+	}
+	return fmt.Sprintf("%s: %s: %s", at, f.reason, f.detail)
 }
 
 func (r *chiefSendRecorder) end(_ context.Context, last SentStep) error {
@@ -726,18 +739,29 @@ func (s sendContext) run(ctx context.Context, res ActionResult, target Agent, st
 			}
 			agent, failed = s.checkPane(ctx, agent, check)
 			if failed != nil {
-				return s.fail(ctx, opts.recorder, res, last, failed)
+				return s.fail(ctx, opts.recorder, res, last, last, failed)
 			}
+		}
+		// The /effort record must be one written after this input, so the
+		// transcript's position is taken before the input is typed; a record
+		// from earlier in the session is not this switch.
+		var effortFrom int64
+		if st.kind == StepEffort {
+			pos, err := transcriptPosition(s.deps.Env, agent.Dir, agent.Session)
+			if err != nil {
+				return s.fail(ctx, opts.recorder, res, last, last, &checkFailure{reason: NotSentNoTranscript, detail: err.Error(), agent: agent})
+			}
+			effortFrom = pos
 		}
 		if failedRes, ok := s.prompt(ctx, opts, res, agent, st, last); !ok {
 			return failedRes
 		}
-		agent, failed = s.await(ctx, agent, st, route, opts)
+		agent, failed = s.await(ctx, agent, st, route, opts, effortFrom)
 		if failed != nil {
-			return s.fail(ctx, opts.recorder, res, st.kind, failed)
+			return s.fail(ctx, opts.recorder, res, st.kind, last, failed)
 		}
 		if err := opts.recorder.typed(ctx, st.kind, agent.Session); err != nil {
-			return s.fail(ctx, opts.recorder, res, st.kind, &checkFailure{reason: NotSentUnreadable, detail: err.Error(), agent: agent})
+			return s.fail(ctx, opts.recorder, res, st.kind, st.kind, &checkFailure{reason: NotSentUnreadable, detail: err.Error(), agent: agent})
 		}
 		if i+1 < len(steps) {
 			// The agent the step's wait returned stays the one the next
@@ -745,7 +769,7 @@ func (s sendContext) run(ctx context.Context, res ActionResult, target Agent, st
 			// wait still stops the send there.
 			_, failed = s.awaitAccepting(ctx, agent, st.kind)
 			if failed != nil {
-				return s.fail(ctx, opts.recorder, res, st.kind, failed)
+				return s.fail(ctx, opts.recorder, res, st.kind, st.kind, failed)
 			}
 		}
 		last = st.kind
@@ -775,20 +799,24 @@ func (s sendContext) prompt(ctx context.Context, opts sendOptions, res ActionRes
 			}
 			// The writer refused before running herdr for st, so only the
 			// previously completed step last was typed.
-			return s.fail(ctx, opts.recorder, res, last, &checkFailure{reason: NotSentUnreadable, detail: err.Error(), agent: agent}), false
+			return s.fail(ctx, opts.recorder, res, last, last, &checkFailure{reason: NotSentUnreadable, detail: err.Error(), agent: agent}), false
 		}
 		// Herdr may have typed the input before it failed, so a failed
-		// write counts as typed.
-		return s.fail(ctx, opts.recorder, res, st.kind, &checkFailure{reason: NotSentUnreadable, detail: "herdr agent prompt failed: " + err.Error(), agent: agent}), false
+		// write counts as typed; the last input confirmed before it stays
+		// the step the stop record names.
+		return s.fail(ctx, opts.recorder, res, st.kind, last, &checkFailure{reason: NotSentUnreadable, detail: "herdr agent prompt failed: " + err.Error(), agent: agent}), false
 	}
 	return res, true
 }
 
-// fail records a failure after an input through rec and fills res.
-func (s sendContext) fail(ctx context.Context, rec sendRecorder, res ActionResult, last SentStep, f *checkFailure) ActionResult {
-	res.Outcome, res.Reason, res.Step, res.Detail = OutcomeSentThenFailed, f.reason, last, f.detail
+// fail records a failure after an input through rec and fills res. attempted
+// is the input the failure was about, which the result and the end record
+// name; last is the last input confirmed before it, which the stop record
+// names.
+func (s sendContext) fail(ctx context.Context, rec sendRecorder, res ActionResult, attempted, last SentStep, f *checkFailure) ActionResult {
+	res.Outcome, res.Reason, res.Step, res.Detail = OutcomeSentThenFailed, f.reason, attempted, f.detail
 	res.Left, res.Status, res.Screen = f.left, f.agent.Status, f.screen
-	if err := rec.fail(ctx, last, f); err != nil {
+	if err := rec.fail(ctx, attempted, last, f); err != nil {
 		res.Detail += "; " + err.Error()
 	}
 	return res
@@ -818,9 +846,10 @@ func commandStartAttempts(wait time.Duration) (int, bool) {
 
 // await waits until the input of st finished: /clear gave the pane a new
 // session, /model is recorded in the new session's transcript with the
-// route's model, /new shows a new session, and the command made the agent
+// route's model, /effort is recorded after the transcript position
+// transcriptFrom, /new shows a new session, and the command made the agent
 // start. Contract: a wait that runs out is a failure, never success.
-func (s sendContext) await(ctx context.Context, before Agent, st step, route paneinput.Route, opts sendOptions) (Agent, *checkFailure) {
+func (s sendContext) await(ctx context.Context, before Agent, st step, route paneinput.Route, opts sendOptions, transcriptFrom int64) (Agent, *checkFailure) {
 	switch st.kind {
 	case StepClear:
 		return s.poll(ctx, before, NotSentNoStep, "the session did not change after /clear", func(a Agent, _ string) bool {
@@ -833,7 +862,7 @@ func (s sendContext) await(ctx context.Context, before Agent, st step, route pan
 	case StepModel:
 		return s.awaitModel(ctx, before, route.ClaudeModel())
 	case StepEffort:
-		return s.awaitEffort(ctx, before, route.ClaudeEffort())
+		return s.awaitEffort(ctx, before, route.ClaudeEffort(), transcriptFrom)
 	case StepCommand:
 		attempts, ok := commandStartAttempts(opts.commandStartWait)
 		if !ok {
@@ -905,7 +934,7 @@ func (s sendContext) pollWith(ctx context.Context, before Agent, attempts int, r
 // at once: the pane runs another model than the route's.
 func (s sendContext) awaitModel(ctx context.Context, before Agent, want paneinput.ClaudeModel) (Agent, *checkFailure) {
 	return s.awaitTranscriptSwitch(
-		ctx, before,
+		ctx, before, 0,
 		"no /model record in the transcript",
 		NotSentModelMismatch, "the transcript records a switch to another model",
 		func(data []byte) (SwitchKind, bool) {
@@ -916,11 +945,13 @@ func (s sendContext) awaitModel(ctx context.Context, before Agent, want paneinpu
 }
 
 // awaitEffort reads the new session's transcript until its /effort record
-// names want, up to transcriptReads times. A record of another effort fails
-// at once: the pane switched to another effort than the route's.
-func (s sendContext) awaitEffort(ctx context.Context, before Agent, want paneinput.ClaudeEffort) (Agent, *checkFailure) {
+// names want, up to transcriptReads times. Only the records written after
+// transcriptFrom count, so an /effort of an earlier input of the session is
+// not read as this switch. A record of another effort fails at once: the
+// pane switched to another effort than the route's.
+func (s sendContext) awaitEffort(ctx context.Context, before Agent, want paneinput.ClaudeEffort, transcriptFrom int64) (Agent, *checkFailure) {
 	return s.awaitTranscriptSwitch(
-		ctx, before,
+		ctx, before, transcriptFrom,
 		"no /effort record in the transcript",
 		NotSentEffortMismatch, "the transcript records a switch to another effort",
 		func(data []byte) (SwitchKind, bool) {
@@ -932,10 +963,13 @@ func (s sendContext) awaitEffort(ctx context.Context, before Agent, want paneinp
 
 // awaitTranscriptSwitch rereads the new session's transcript until check
 // reports SwitchFound (succeeding on match or failing immediately with
-// mismatchReason) or retries run out (NotSentNoTranscript).
+// mismatchReason) or retries run out (NotSentNoTranscript). check reads only
+// the records after transcriptFrom; a transcript shorter than it cannot hold
+// the record and is read again.
 func (s sendContext) awaitTranscriptSwitch(
 	ctx context.Context,
 	before Agent,
+	transcriptFrom int64,
 	noRecordDetail string,
 	mismatchReason NotSentReason,
 	mismatchDetail string,
@@ -955,7 +989,11 @@ func (s sendContext) awaitTranscriptSwitch(
 			why = err.Error()
 			continue
 		}
-		kind, matched := check(data)
+		if transcriptFrom > int64(len(data)) {
+			why = whyTranscriptLine
+			continue
+		}
+		kind, matched := check(data[transcriptFrom:])
 		switch {
 		case kind == SwitchFound && matched:
 			return before, nil

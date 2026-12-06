@@ -2,6 +2,8 @@ package chief
 
 import (
 	"bytes"
+	"errors"
+	"io/fs"
 	"regexp"
 	"slices"
 	"strings"
@@ -125,6 +127,26 @@ func switchedEffortValue(object strictjson.Object) (string, bool) {
 		return "", false
 	}
 	return m[1], true
+}
+
+// transcriptPosition returns the byte position of the end of session's last
+// complete line in its transcript: every record before it was written before
+// the input that follows. A transcript that does not exist yet has position 0,
+// and a last line still being written is left out so a later read from the
+// position starts at that line.
+func transcriptPosition(env Env, dir, session string) (int64, error) {
+	path, err := transcriptPath(env, dir, session)
+	if err != nil {
+		return 0, err
+	}
+	data, err := readTranscript(path, transcriptLimit)
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return int64(bytes.LastIndexByte(data, '\n') + 1), nil
 }
 
 // transcriptTypeUser is the JSON "type" value of a user line in a Claude Code
@@ -825,9 +847,15 @@ func classifyUserAnswer(members map[string]strictjson.Value, toolUses map[string
 	if !hasToolResult && !hasAnswerMeta {
 		return false, false, true
 	}
-	// Human feedback decides the line before permissionDecision is read, so
-	// a duplicate inside permissionDecision is not consumed then: the line
-	// already counts as human input, which stops staff as unreadable would.
+	// A duplicate consumed member inside permissionDecision makes the line
+	// unreadable before human feedback decides it: the requirements treat an
+	// external value with a repeated member as unreadable, and the result must
+	// not depend on whether a later task command follows.
+	if !permissionDecisionReadable(members) {
+		return false, false, false
+	}
+	// Human feedback decides the line before the rest of permissionDecision
+	// is read; the check above already made a repeated member unreadable.
 	if hasHumanFeedback(members) {
 		return true, true, true
 	}
@@ -847,6 +875,22 @@ func classifyUserAnswer(members map[string]strictjson.Value, toolUses map[string
 		return false, false, false
 	}
 	return true, !safe, true
+}
+
+// permissionDecisionReadable reports whether members' permissionDecision, when
+// present as an object, repeats no consumed member. A value of another kind is
+// left to the answer check, which counts it as human input.
+func permissionDecisionReadable(members map[string]strictjson.Value) bool {
+	pdVal, has := members["permissionDecision"]
+	if !has {
+		return true
+	}
+	pdObj, err := pdVal.AsObject()
+	if err != nil {
+		return true
+	}
+	_, err = pdObj.Collect("decision", "source")
+	return err == nil
 }
 
 // hasHumanFeedback reports whether members carries userFeedback or a
