@@ -820,10 +820,11 @@ func contextLine(t *testing.T, doc, name string) string {
 	return ""
 }
 
-// TestRemovedCommandLiterals checks that fixpr.md runs none of the
-// hand-written commands that would bypass the guard tool: staging, committing,
-// and pushing by hand, fetching thread comments itself, and passing a PR title
-// inline.
+// TestRemovedCommandLiterals checks that fixpr.md and the merge gate of
+// cross-check-review.md run none of the hand-written commands that would
+// bypass the guard tool: staging, committing, and pushing by hand, fetching
+// thread comments itself, and passing a PR title inline (fixpr.md), and
+// pushing by hand (the merge gate).
 func TestRemovedCommandLiterals(t *testing.T) {
 	t.Parallel()
 	fixpr := doctestutil.ReadDoc(t, fixprPath)
@@ -842,37 +843,40 @@ func TestRemovedCommandLiterals(t *testing.T) {
 			t.Errorf("fixpr.md %q pushes with git push instead of fixprguard push or push-review", heading)
 		}
 	}
+	// The merge gate's commits are pushed only by the caller's
+	// fixprguard review-push, under the baseline review-begin took.
+	if strings.Contains(doctestutil.RequireSection(t, "cross-check-review.md", doctestutil.ReadDoc(t, crossCheckReviewPath), mergeGateEntry), "git push") {
+		t.Errorf("cross-check-review.md %q pushes with git push instead of leaving the push to fixprguard review-push", mergeGateEntry)
+	}
 }
 
-// TestLocalReviewGuard: the guard call at the trust boundary of fixpr.md
-// Phase 4.5 is wired in. local-cli-review.md declares a GUARD input, steps 1,
-// 5, 6, and 7 (the record commit) run it (each names it; how many points
-// one step holds is read in review), and fixpr.md Phase 4.5 passes
-// fixprguard check as GUARD.
+// TestLocalReviewGuard: the guard call at the trust boundary of the merge
+// gate is wired in. cross-check-review.md's "Entry 5: merge gate" declares
+// the GUARD and ROOT inputs, and its steps 1 (the start), 4 (the build
+// checks, the README sync, the staging, and the fix commits), and 5 (the
+// record commit) run GUARD (each names it; how many points one step holds is
+// read in review).
 func TestLocalReviewGuard(t *testing.T) {
 	t.Parallel()
-	review := doctestutil.ReadDoc(t, localReviewPath)
-	inputs := doctestutil.RequireSection(t, "local-cli-review.md", review, "## Inputs the calling command must supply")
-	if !strings.Contains("\n"+inputs, "\n- **GUARD**") {
-		t.Error("local-cli-review.md declares no **GUARD** input")
-	}
-	procedure := doctestutil.RequireSection(t, "local-cli-review.md", review, "## Procedure")
-	for _, n := range []int{1, 5, 6, 7} {
-		step := doctestutil.ProcedureStep(procedure, n)
-		if step == "" {
-			t.Errorf("local-cli-review.md has no step %d", n)
-		} else if !strings.Contains(step, "GUARD") {
-			t.Errorf("local-cli-review.md step %d does not run GUARD", n)
+	entry := doctestutil.RequireSection(t, "cross-check-review.md", doctestutil.ReadDoc(t, crossCheckReviewPath), mergeGateEntry)
+	for _, input := range []string{"GUARD", "ROOT"} {
+		if !strings.Contains("\n"+entry, "\n- **"+input+"**") {
+			t.Errorf("cross-check-review.md %q declares no **%s** input", mergeGateEntry, input)
 		}
 	}
-	phase := flat(doctestutil.RequireSection(t, "fixpr.md", doctestutil.ReadDoc(t, fixprPath), fixprPhase45))
-	// The value passed runs to the next bold input name.
-	_, after, ok := strings.Cut(phase, "**GUARD** = ")
-	value, _, _ := strings.Cut(after, "**")
-	if !ok || !strings.Contains(value, "`fixprguard check`") {
-		t.Error("fixpr.md Phase 4.5 does not pass the fixprguard check call as **GUARD**")
+	for _, n := range []int{1, 4, 5} {
+		step := doctestutil.ProcedureStep(entry, n)
+		if step == "" {
+			t.Errorf("cross-check-review.md %q has no step %d", mergeGateEntry, n)
+		} else if !strings.Contains(step, "GUARD") {
+			t.Errorf("cross-check-review.md %q step %d does not run GUARD", mergeGateEntry, n)
+		}
 	}
 }
+
+// mergeGateEntry is the heading of the merge gate's entry in
+// cross-check-review.md.
+const mergeGateEntry = "## Entry 5: merge gate"
 
 var (
 	// ghBodyCommandRE matches any shell command invoking gh (at command start,
