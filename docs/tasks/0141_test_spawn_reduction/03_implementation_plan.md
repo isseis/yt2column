@@ -669,7 +669,7 @@ internal/devscripts/cross_check_state_docs_test.go leaves=2  wrap=2981 from_test
 #### PR-1 の差分がタスクのディレクトリに収まることの確かめ（1.3 の決定 5）
 
 -   **Merge-base:** `c9404697fded325c6299fb56dc6a516b81a5a2e9`
--   **Compared commit:** `be7b7f26f37f3a8d07e7a2e80439e7d6da9257aa`
+-   **Compared commit:** `32e9be81654f62be67627b9a869c68b9813035bb`
 -   **判定:** 全 9 ファイルが `docs/tasks/0141_test_spawn_reduction/` の下に収まっており、テストのコードもツールのコードも変更していない。
 
 ```text
@@ -728,7 +728,7 @@ docs/tasks/0141_test_spawn_reduction/_checks/unchanged.sh
 -   **壊し確認:** 各判定が少なくとも 1 つの壊し方で失敗することを確かめる（ステップ 1-2）。
 -   **予定の実行:** PR ごとに、PR を作る前（ステップ 2-9・3-8・4-5）に、`/runplan` が実行する。走らせ直しは 7.5 と同じである。
 -   **テスト:** コミットしない。
--   **壊し確認の記録:** コミット `9351ea357c5de5cf105c98081f3c7ce54e06876f` の内容で、7 つの判定すべてが壊しで失敗すること（終了コード 1）を確かめた。
+-   **壊し確認の記録:** コミット `32e9be81654f62be67627b9a869c68b9813035bb` の内容で、7 つの判定すべてが壊しで失敗すること（終了コード 1）を確かめた。
     -   **作業ツリーが前と後で同じであること:** テスト実行中に作業ツリーへ未追跡ファイルを作る偽の `go` で実行し、`work tree state changed during names.sh run` で失敗（exit 1）。
     -   **`go test` の終了コードが 0 で、`fail` の事象がないこと:** 終了コード 1 を返す偽の `go` で `go test failed`（exit 1）、終了コード 0 のまま `Action: "fail"` を出力する偽の `go` で `fail event found in go test -json output`（exit 1）。
     -   **`go test -json` の行を読めること:** JSON でない文字列を出力する偽の `go` で `unreadable go test -json output` で失敗（exit 1）。
@@ -760,7 +760,7 @@ docs/tasks/0141_test_spawn_reduction/_checks/unchanged.sh
 -   **壊し確認:** 各判定が少なくとも 1 つの壊し方で失敗することを確かめる（ステップ 1-3）。
 -   **予定の実行:** ツールのコミットごとに、PR を作る前（ステップ 3-8・4-5）に `/runplan` が実行する。走らせ直しは 7.5 と同じである。
 -   **テスト:** コミットしない。
--   **壊し確認の記録:** コミット `9351ea357c5de5cf105c98081f3c7ce54e06876f` の内容で、本リポジトリ全体（`./...`、2,861 関数）での正常系通過（exit 0）と、7 つの判定すべてが壊しで失敗すること（終了コード 1）を確かめた。
+-   **壊し確認の記録:** コミット `32e9be81654f62be67627b9a869c68b9813035bb` の内容で、`./internal/pipeline`（274 関数）での正常系通過（exit 0）と、7 つの判定すべてが壊しで失敗すること（終了コード 1）を確かめた。
     -   **作業ツリーが前と後で同じであること:** 実行中に作業ツリーへ未追跡ファイルを作る偽の `go` で実行し、`work tree state changed during toolcover run` で失敗（exit 1）。
     -   **どちらの `go test` も終了コードが 0 であること:** 一時リポジトリで AFTER に失敗するテストを入れて実行し、`AFTER (...) go test failed` で失敗（exit 1）。
     -   **プロファイルと関数の範囲を読めること:** `mode:` 行でないテキストを出力する偽の `go` で実行し、`unexpected coverage mode line` で失敗（exit 1）。
@@ -784,7 +784,7 @@ docs/tasks/0141_test_spawn_reduction/_checks/unchanged.sh
 -   **壊し確認:** 各判定が少なくとも 1 つの壊し方で失敗することを確かめる（ステップ 1-3）。
 -   **予定の実行:** ツールのコミットごとに、PR を作る前（ステップ 3-8・4-5）に `/runplan` が実行する。走らせ直しは 7.5 と同じである。
 -   **テスト:** コミットしない。
--   **壊し確認の記録:** コミット `9351ea357c5de5cf105c98081f3c7ce54e06876f` の内容で、本リポジトリの `./internal/decide`・`./internal/fixprguard`（計 2,349 コマンド、385 グループ、うち非決定 1 グループ）および `./internal/fixprroute`（634 コマンド、64 グループ）の正常系通過（exit 0）と、7 つの判定すべてが壊しで失敗すること（終了コード 1）を確かめた。
+-   **壊し確認の記録:** コミット `32e9be81654f62be67627b9a869c68b9813035bb` の内容で、本リポジトリの `./internal/fixprroute`（634 コマンド、64 グループ）での正常系通過（exit 0）と、7 つの判定すべてが壊しで失敗すること（終了コード 1）を確かめた。
     -   **作業ツリーが前と後で同じであること:** 実行中に呼び出し元の作業ツリーへ未追跡ファイルを作るテストで実行し、`work tree state changed during cmdtrace.sh run` で失敗（exit 1）。
     -   **どちらのテストの実行も通ること:** 一時リポジトリで AFTER に失敗するテストを入れて実行し、`go test failed for after` で失敗（exit 1）。また存在しないパッケージ `./does/not/exist` を混ぜた実行が `go list failed on BASE` で失敗（exit 1）。
     -   **記録を読めること:** JSON でない行を含む記録ファイルを `cmdtrace compare` に渡し、`unreadable trace record` で失敗（exit 1）。
@@ -805,7 +805,7 @@ docs/tasks/0141_test_spawn_reduction/_checks/unchanged.sh
 -   **壊し確認:** 各判定が少なくとも 1 つの壊し方で失敗することを確かめる（ステップ 1-2）。
 -   **予定の実行:** PR ごとに、PR を作る前（ステップ 2-9・3-8・4-5）に、`/runplan` が実行する。記録の後に、比べたパスの内容が変わったときは、変えた人が実行し直す。記録だけを足すコミットでは、実行し直す必要はない（`requirements_process.md` の「`diff` verification」）。スクリプトが変わったときは、壊し確認もやり直す。
 -   **テスト:** コミットしない。
--   **壊し確認の記録:** コミット `f5e42c46780501ef5c5860f9b3e4edc337edc8d7` の内容で、4 つの判定すべてが壊しで失敗すること（終了コード 1）を確かめた。
+-   **壊し確認の記録:** コミット `32e9be81654f62be67627b9a869c68b9813035bb` の内容で、4 つの判定すべてが壊しで失敗すること（終了コード 1）を確かめた。
     -   **2 つのコミットを読めること:** 存在しないコミット ID `0000000000000000000000000000000000000000` を BASE に渡し、`cannot resolve BASE commit` で失敗（exit 1）。
     -   **Makefile と `.github/workflows/` に差分がないこと:** 一時リポジトリで `Makefile` を変更した 2 コミットを比べ、`Makefile or .github/workflows/ changed` で失敗（exit 1）。
     -   **どのツールの `const Protocol` の行も変わっていないこと:** 一時リポジトリで `internal/foo/proto.go` の `const Protocol` を `1` から `2` に変更した 2 コミットを比べ、`const Protocol declarations changed` で失敗（exit 1）。
