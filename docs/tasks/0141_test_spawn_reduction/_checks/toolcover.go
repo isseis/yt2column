@@ -596,9 +596,10 @@ func collectCoverage(dir, profPath string) (map[string]funcDecl, map[string]func
 
 // assignFuncKeys keys each declaration by its package and receiver-qualified
 // name, so a function moved between files of the same package still matches
-// its counterpart in the other commit. A name declared more than once in a
-// package (init) is disambiguated by the file and the declaration order, which
-// is also what the diagnostic shows.
+// its counterpart in the other commit. A name that Go allows to repeat (init)
+// is always identified by the file and the declaration order, even when the
+// package declares only one, so adding a second declaration does not change
+// the first one's key. The file and order are also what the diagnostic shows.
 func assignFuncKeys(funcsByFile map[string][]funcDecl) {
 	byPkg := make(map[string][]string, len(funcsByFile))
 	for rel := range funcsByFile {
@@ -625,7 +626,7 @@ func assignFuncKeys(funcsByFile map[string][]funcDecl) {
 			for i := range decls {
 				d := &decls[i]
 				d.pkg = pkg
-				if counts[d.base] == 1 {
+				if counts[d.base] == 1 && d.base != "init" && d.base != "_" {
 					d.key = pkg + "::" + d.base
 					continue
 				}
