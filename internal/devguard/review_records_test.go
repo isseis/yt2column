@@ -156,8 +156,8 @@ func TestDecideToolCallForm(t *testing.T) {
 
 // TestReviewRecordsCallSite checks that each place that decides from the
 // review records runs the review-records subcommand through origin/main's
-// launcher: task-pr-handoff.md's Part B step 2.5 and step 3, runpr.md's step
-// 3, cross-check-review.md's validity decision, which the launch,
+// launcher: task-pr-handoff.md's Part B step 3 (its three modes),
+// runplan.md's step 7.7 and B1, runpr.md's step 3, cross-check-review.md's validity decision, which the launch,
 // checkpoint, and pre-push entries run, the merge-reference runs of its
 // merge check and merge gate, and crosscheck.md's decision have the
 // reading of the reference, the write-out, and the run on consecutive lines,
@@ -171,8 +171,11 @@ func TestReviewRecordsCallSite(t *testing.T) {
 		name, path, run string
 		section         func(*testing.T, string) string
 	}{
-		{"handoff step 2.5", handoffPath, reviewRecordsRunRemaining, itemSection("\n2.5. ", "\n2.6. ")},
-		{"handoff step 3", handoffPath, reviewRecordsRunUnreviewed, itemSection("3. Push and create the PR for the current branch.", "\n4. Run AFTER_CREATE")},
+		{"handoff step 3's unreviewed", handoffPath, reviewRecordsRunUnreviewed, handoffStep3},
+		{"handoff step 3's cross-check-fixes", handoffPath, reviewRecordsRunFixes, handoffStep3},
+		{"handoff step 3's coverage", handoffPath, reviewRecordsRunTaskDocs, handoffStep3},
+		{"runplan.md's step 7.7", runplanPath, reviewRecordsRunAttempts, itemSection("7.7. Local CLI review", "\n7.8. ")},
+		{"runplan.md's B1", runplanPath, reviewRecordsRunAttempts, itemSection("B1. **CLI safety net.**", "\nB2. ")},
 		{"runpr.md's step 3", runprPath, reviewRecordsRunCoverage, headingSection(runprStep3)},
 		{"cross-check-review.md's validity decision", crossCheckReviewPath, reviewRecordsRunCrossCheck, headingSection("## The validity decision")},
 		{"cross-check-review.md's merge check", crossCheckReviewPath, reviewRecordsRunMergeRef, headingSection("## The merge check")},
@@ -287,6 +290,10 @@ func TestRecordCommitsCheckMention(t *testing.T) {
 	}
 }
 
+// handoffStep3 finds task-pr-handoff.md's Part B step 3, which writes the PR
+// body.
+var handoffStep3 = itemSection("3. Push and create the PR for the current branch.", "\n4. Run AFTER_CREATE")
+
 // crosscheckPath is the standalone cross-check command, which runs the
 // review-range mode.
 const crosscheckPath = "../../.claude/commands/crosscheck.md"
@@ -311,7 +318,9 @@ const (
 // The runs of the review-records subcommand the command documents make.
 const (
 	reviewRecordsRunCoverage   = decideRunPrefix + "review-records coverage <LAST_REVIEWED> <HEAD> [<PLAN>]"
-	reviewRecordsRunRemaining  = decideRunPrefix + "review-records coverage none <HEAD> [<PLAN>]"
+	reviewRecordsRunTaskDocs   = decideRunPrefix + "review-records coverage none <HEAD> <PLAN> <SIDE>"
+	reviewRecordsRunAttempts   = decideRunPrefix + "review-records cli-attempts <HEAD>"
+	reviewRecordsRunFixes      = decideRunPrefix + "review-records cross-check-fixes <HEAD>"
 	reviewRecordsRunUnreviewed = decideRunPrefix + "review-records unreviewed <HEAD> <PLAN>"
 	reviewRecordsRunCrossCheck = decideRunPrefix + "review-records cross-check <ENTRY> <HEAD> <PLAN> <SIDE>"
 	reviewRecordsRunRange      = decideRunPrefix + "review-records review-range <HEAD> <PLAN> <SIDE>"
@@ -330,7 +339,8 @@ const (
 // the subcommands. The general form is approved only in
 // _lib/decide-tool.md, which binds no subcommand or argument to it.
 var decideRuns = []string{
-	reviewRecordsRunCoverage, reviewRecordsRunRemaining, reviewRecordsRunUnreviewed,
+	reviewRecordsRunCoverage, reviewRecordsRunTaskDocs, reviewRecordsRunUnreviewed,
+	reviewRecordsRunAttempts, reviewRecordsRunFixes,
 	reviewRecordsRunCrossCheck, reviewRecordsRunRange, reviewRecordsRunMergeRef,
 	highReviewDecisionRun, adrCandidatesRun, fixprRouteRun, stateRun,
 }
@@ -410,12 +420,18 @@ var buildFailureReason = regexp.MustCompile(`\bfail_build ([a-z-]+)|'decide-laun
 
 // checkDecideCallSite checks that section has the three lines of the call
 // with run as the third, on consecutive lines of a code block, and a code
-// span naming _lib/decide-tool.md.
+// span naming _lib/decide-tool.md. A section may hold several calls, so
+// every occurrence of run is looked at, not only the first write-out.
 func checkDecideCallSite(t *testing.T, name, section, run string) {
 	t.Helper()
 	blockLines, spans := doctestutil.CodeTexts(section)
-	if i := slices.Index(blockLines, decideShow); i < 1 || i+1 >= len(blockLines) ||
-		blockLines[i-1] != decideRef || blockLines[i+1] != run {
+	found := false
+	for i, line := range blockLines {
+		if line == run && i >= 2 && blockLines[i-1] == decideShow && blockLines[i-2] == decideRef {
+			found = true
+		}
+	}
+	if !found {
 		t.Errorf("%s has no code block lines %q, %q, %q in this order", name, decideRef, decideShow, run)
 	}
 	if !slices.Contains(spans, decideToolRef) {

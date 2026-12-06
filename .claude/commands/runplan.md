@@ -62,8 +62,8 @@ Work in order.
   - If its `PR を作成した` box is already checked, the PR exists (its URL is on that line). Check its state with `gh pr view <url> --json state`. If it is open, stop and tell the user to review it and run `/runpr`. If it is merged, `/runpr` has not done its bookkeeping on this branch: stop and report rather than open a second PR. If it is `CLOSED` (not merged), stop and report the cause to the user; do not create a PR, because a second PR from the same branch would leave the closed PR's URL in the plan.
   - Otherwise go to step 5a instead of step 5.
 - Otherwise, select the next implementation group: use one phase by default unless it cannot pass `make test` alone (e.g. stub-only or tightly coupled); then extend the group until it can pass. Stop the group at the next `### PR-N 作成ポイント` boundary — do not include the PR checkpoint checkboxes in the implementation group. Briefly note the reason for any grouping before starting work.
-- **The last phase group before the PR.** When the first unchecked item after the selected group is a checkbox of a `### PR-N 作成ポイント` section (in a plan without PR markers, when the selected group holds every remaining phase), the group is the last phase group before its PR: step 7.7 runs the cross-check partial review with it. Say in the step 8 summary that you judged it so. A wrong judgment falls on the safe side: the checkpoint entry (step 5a, step 8) finds the commits a record does not cover, and the standalone path of `_lib/cross-check-review.md` reviews them.
-- **No implementation record after a checkpoint mark.** On a harness that writes no implementation record (step 4.5), the "safe side" above does not hold once the branch holds a checkpoint mark (a `Cross-check review: checkpoint` or legacy `Fable review: checkpoint` line in `git log origin/main..HEAD`): only an implementation record after the mark keeps the checkpoint entry from covering a later phase group by the mark. On such a harness, treat every phase group selected after a checkpoint mark as the last phase group before its PR, so step 7.7 runs the cross-check partial review with it.
+- **The last phase group before the PR.** When the first unchecked item after the selected group is a checkbox of a `### PR-N 作成ポイント` section (in a plan without PR markers, when the selected group holds every remaining phase), the group is the last phase group before its PR: step 7.7 runs the local CLI review and the cross-check partial review with it. Say in the step 8 summary that you judged it so. A wrong judgment falls on the safe side: the checkpoint entry (step 5a, step 8) finds the commits a record does not cover, and the standalone path of `_lib/cross-check-review.md` reviews them.
+- **No implementation record after a checkpoint mark.** On a harness that writes no implementation record (step 4.5), the "safe side" above does not hold once the branch holds a checkpoint mark (a `Cross-check review: checkpoint` or legacy `Fable review: checkpoint` line in `git log origin/main..HEAD`): only an implementation record after the mark keeps the checkpoint entry from covering a later phase group by the mark. On such a harness, treat every phase group selected after a checkpoint mark as the last phase group before its PR, so step 7.7 runs the cross-check partial review with it (the local CLI review runs only when the branch carries no attempt record yet, so a second "last" group does not run it again).
 
 4.2. Show the implementation model guidance when step 4 selected a phase group or a PR checkpoint. The PR is the one whose `### PR-N 作成ポイント` marker covers the selected unit (TARGET = `N`), or, in a plan without PR markers, the plan itself (TARGET = `single`). Show, without stopping whatever they say:
    - the PR's value, read as `_context.md`, "PR marker conventions", says: for an old value, the old value and the value it is read as; for an unreadable value, its text and that it is unreadable; or that there is no value;
@@ -71,7 +71,7 @@ Work in order.
    - this session's model ID, the one the harness gives in its system prompt, or that it is unknown (always unknown on a harness that cannot verify its own model ID: `_lib/harness.md`, "Self-Verification of Implementation Model");
    - the forecast of the high-model review: run entry 1 of `.claude/commands/_lib/high-review.md` now (PLAN = the plan, TARGET, BASE = `$(git merge-base origin/main HEAD)`; step 3 fetched `origin/main`) and show its output. Before this phase group is implemented, its commits are not recorded yet, so the decision before the PR can differ: when the output is `NONE all-high` or `SKIP`, say that the review runs anyway unless every phase group of the PR, this one included, is recorded as implemented on a self-verifying `high` role model; when it is `RUN`, say that it may not run if this session runs on such a model and every other phase group of the PR is recorded as one. Step 5a or step 8 decides again before the PR opens.
 
-4.5. Record the starting commit of the phase group: `PHASE_START=$(git rev-parse HEAD)`. Keep it until the reviews in steps 7, 7.5, and 7.7 are done, and pass `${PHASE_START}..HEAD` as their commit range (step 7.7 passes `${PHASE_START}` as BASE, which the local CLI review takes as the start of the range), so the range covers exactly this phase group's commits and not the previous group's. Also note this session's model ID (the one the harness gives in its system prompt) now, and again at each commit of the phase group (steps 5, 6, 7, 7.5, and 7.7), keeping every ID seen, for the implementation record of step 7.8. When the session does not know its model ID at one of these points, or runs on a harness that cannot verify its own model ID (`_lib/harness.md`, "Self-Verification of Implementation Model": Antigravity and OpenCode), it writes no implementation record.
+4.5. Record the starting commit of the phase group: `PHASE_START=$(git rev-parse HEAD)`. Keep it until step 7.8 is done, and pass `${PHASE_START}..HEAD` as the commit range of the reviews in steps 7 and 7.5, so the range covers exactly this phase group's commits and not the previous group's (step 7.7 reviews from the merge-base instead, since the local CLI review runs once for the whole branch). Also note this session's model ID (the one the harness gives in its system prompt) now, and again at each commit of the phase group (steps 5, 6, 7, 7.5, and 7.7), keeping every ID seen, for the implementation record of step 7.8. When the session does not know its model ID at one of these points, or runs on a harness that cannot verify its own model ID (`_lib/harness.md`, "Self-Verification of Implementation Model": Antigravity and OpenCode), it writes no implementation record.
 
 5. Implement the selected phase group.
 - Follow the design in `02_architecture.md`.
@@ -117,8 +117,8 @@ Work in order.
   Part B, with **TASK_DIR** and **REPORT** as in step 1.5, and:
   - **CHECKS** = the green gate, which "Before the PR" left passing (the
     checkbox and record commits after it change only the plan or nothing, so
-    they need no rerun). When the README sync of Part B step 1 commits
-    `README.en.md`, run the green gate again on that commit. When Part B
+    they need no rerun). When the README sync of Part B (after its step 1.5)
+    commits `README.en.md`, run the green gate again on that commit. When Part B
     step 2 makes a commit to make the green gate pass (any commit that is not
     excludable, `_lib/high-review.md`, "Record lines"), redo the decision
     before the push: run entry 1 again for the new `HEAD` ("Before the PR",
@@ -128,13 +128,8 @@ Work in order.
     commit, and bring the high-model review result of PR_TEXT up to date with it,
     the new kept findings included. A commit made after `NONE all-high` is
     not covered by an implementation record, so the decision becomes `RUN`
-    unless the value is `low` or absent. Part B step 2.5 fixes and subsequent
-    CHECKS fixes do not reopen the high-model review decision in this run;
-  - **LOCAL_REVIEW** = `done`: step 7.7 reviewed each phase group of this PR,
-    and "Before the PR", B1, reviewed the whole branch when a phase group
-    was left unreviewed; Part B step 3 determines the unreviewed commits
-    from the branch's review records with the `unreviewed` mode of the
-    decision tool's `review-records` subcommand (`_lib/decide-tool.md`);
+    unless the value is `low` or absent. Later CHECKS fixes do not reopen
+    the high-model review decision in this run;
   - **CROSS_CHECK** = COMMAND `runplan`, TASK_DIR = the target task directory,
     and SELF_REJECTED = the findings steps 7 and 7.5 rejected in this
     session (empty when this session runs only the checkpoint);
@@ -284,46 +279,69 @@ Test-review checklist (use verbatim as evaluation criteria in the step 7.5 promp
 - [ ] A committed `_checks/` test is in proportion to its script and has the
       concrete reason the plan states, judged by `docs/dev/conventions/requirements_process.md`, "Temporary scripts (`_checks/`)": look for a test with no stated reason ("to rerun it after a review fix" or "to make the AC executable" alone is not one), edge-case enumeration beyond a representative case of each required property, and a test input or fixture larger than the check needs. Apply it as that section's "Scope" says; it does not apply when this phase group commits no `_checks/` test.
 
-7.7. Local CLI review and triage. Run it after step 7.5, so the local CLI review (CodeRabbit CLI) sees the code and tests as they stand after the subagent-review fixes. Follow `.claude/commands/_lib/local-cli-review.md` with **BASE** = `${PHASE_START}`, **SCOPE** = phase group, **SUMMARY** = the step 8 summary, **RECORD** = `return`. When it stops, stop this command and report as it says. Put the record lines it returns in SUMMARY, including every `Local CLI reviewed:` and `Local CLI review: not run` line, into the message of the first commit made on the branch after step 7.7 returns, which is the commit of step 7.8. For the last phase group before the PR (step 4), also pass **CROSS_CHECK** = COMMAND `runplan`, TASK_DIR = the target task directory, and SELF_REJECTED = the findings steps 7 and 7.5 rejected in this session, each as its location and your own summary: the cross-check partial review then runs in parallel with the first attempt over every commit of the PR (from the merge-base, or from the commits a valid record does not cover), and its findings join the triage. Pass no CROSS_CHECK for any other phase group. The returned record lines then include the cross-check lines (`_lib/cross-check-review.md`, "Record lines"). On a harness that cannot run the cross-check worker (OpenCode), the launch entry records `not run agent-cannot-call`. Before a commit that carries a cross-check line, run the mention check of `_lib/local-cli-review.md` step 7. Step 5a and step 8 read these lines from `git log`.
+7.7. Local CLI review and triage, for the last phase group only. Run it after step 7.5, so the local CLI review (CodeRabbit CLI) sees the code and tests as they stand after the subagent-review fixes. For any phase group other than the last phase group before the PR (step 4), skip this step: run neither the local CLI review nor the cross-check partial review, and write no `Local CLI reviewed:` or `Local CLI review: not run` line. For the last phase group, first ask the decision tool's `cli-attempts` mode whether the branch already carries a local CLI review attempt, as `_lib/decide-tool.md` says, with `<HEAD>` = `git rev-parse HEAD`:
 
-7.8. Implementation record. Make an empty commit (`git commit --allow-empty -F <file>`) whose message holds the implementation record of this phase group (`_lib/high-review.md`, "Record lines": `Implementation model: <START12>..<END12> <model-id>[, ...]`, with START = `PHASE_START`, END = `HEAD` just before this commit, and every model ID step 4.5 kept) and the record lines step 7.7 returned, the cross-check lines included. Leave the implementation record out when the session did not know its model ID at one of the points of step 4.5, or runs on a harness that cannot verify its own model ID; the phase group then stays uncovered and the high-model review runs for it. Every attempt of step 7.7 leaves a `Local CLI reviewed:` or a `Local CLI review: not run` line, so this commit is always made after step 7.7 returns. Run the check of `_lib/local-cli-review.md` step 7, "Mention check", when the message carries a cross-check line, and, when step 7.7 launched the cross-check worker, the post-exit comparison of `_lib/cross-check-review.md`, "The state check", right before the commit. Entry 1 of `_lib/high-review.md` reads the implementation records from `git log` to decide whether the high-model review runs.
+   ```bash
+   git rev-parse --verify 'refs/remotes/origin/main^{commit}'
+   git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
+   bash <launcher> --run <command-run> <origin-main-commit> review-records cli-attempts <HEAD>
+   ```
+
+   Then, by its result:
+   - **`NONE`:** make an empty commit (`git commit --allow-empty -F <file>`) whose message holds the line `Local CLI review: attempt started` and a subject line of your own that starts with no record line prefix, so a run stopped after the CLI started never starts it again. Then follow `.claude/commands/_lib/local-cli-review.md` with **BASE** = `$(git merge-base origin/main HEAD)`, **SCOPE** = branch, **SUMMARY** = the step 8 summary, **RECORD** = `return`, and **CROSS_CHECK** = COMMAND `runplan`, TASK_DIR = the target task directory, and SELF_REJECTED = the findings steps 7 and 7.5 rejected in this session, each as its location and your own summary: the cross-check partial review then runs in parallel with the attempt over every commit of the PR (from the merge-base, or from the commits a valid record does not cover), and its findings join the triage. When it stops, stop this command and report as it says.
+   - **`SOME`:** do not run the local CLI review: the PR gets one attempt. Run `_lib/cross-check-review.md`, "Launch alone", with the same CROSS_CHECK, which runs the cross-check partial review alone.
+   - **Exit `3`** (a build failure): stop as `_lib/decide-tool.md`, "A build failure", says.
+   - **Any other failure, or output other than `NONE` or `SOME`:** do not run the local CLI review, since the branch may already carry an attempt; run "Launch alone" as for `SOME`, and say in the step 8 summary that the decision failed. "Before the PR", B1, asks again.
+
+   Put the record lines the procedure returns in SUMMARY, including every `Local CLI reviewed:` and `Local CLI review: not run` line, into the message of the first commit made on the branch after step 7.7 returns, which is the commit of step 7.8. They include the cross-check lines (`_lib/cross-check-review.md`, "Record lines"). On a harness that cannot run the cross-check worker (OpenCode), the launch entry records `not run agent-cannot-call`. Before a commit that carries a cross-check line, run the mention check of `_lib/local-cli-review.md` step 7. Step 5a and step 8 read these lines from `git log`.
+
+7.8. Implementation record. Make an empty commit (`git commit --allow-empty -F <file>`) whose message holds the implementation record of this phase group (`_lib/high-review.md`, "Record lines": `Implementation model: <START12>..<END12> <model-id>[, ...]`, with START = `PHASE_START`, END = `HEAD` just before this commit, and every model ID step 4.5 kept) and the record lines step 7.7 returned, the cross-check lines included. Leave the implementation record out when the session did not know its model ID at one of the points of step 4.5, or runs on a harness that cannot verify its own model ID; the phase group then stays uncovered and the high-model review runs for it. Make this commit when it has an implementation record or record lines step 7.7 returned; with neither (for example a phase group that is not the last, on a harness that writes no implementation record), make no commit. Run the check of `_lib/local-cli-review.md` step 7, "Mention check", when the message carries a cross-check line, and, when step 7.7 launched the cross-check worker, the post-exit comparison of `_lib/cross-check-review.md`, "The state check", right before the commit. Entry 1 of `_lib/high-review.md` reads the implementation records from `git log` to decide whether the high-model review runs.
 
 8. Decide whether to continue or finish.
 - If implementation ran this iteration: summarize implementation, verified ACs, assumptions, and deferred items, the implementation model guidance of step 4.2, the implementation record of step 7.8 (or why none was written), whether the group was judged the last before its PR (step 4) and the cross-check partial review's result (its STATUS, RANGE, the counts by handling, and OUTPUT_FILE, or that a valid record covered the PR), and, when "Before the PR" (step 5a) ran, its decision and the high-model review result of its B5, plus the local CLI review result: each attempt's result and failure kind if any, each unreviewed range, and the counts of fixed, rejected, deferred, and unclear findings with the reasons for rejections and open questions.
 - If phases remain: return to step 4 without asking. The next unit is either another phase group of the same PR, or its PR checkpoint (step 5a), where this command opens the PR and stops; the reviewer's checkpoint is the PR review, not a question between phase groups.
-- If all phases are complete: for a plan without PR markers, first check `gh pr view` and `git rev-list --count origin/main..HEAD`, and stop if the branch already has a PR or has no commits; then run the checkpoint entry (`Entry 3`) of `_lib/cross-check-review.md` with **CROSS_CHECK** as step 5a does (including `MERGE` handling), before the checks of this bullet, so their single-parent commits come after the checkpoint mark. Then verify every AC in `01_requirements.md` is satisfied by the implementation and has at least one `test`, `static`, or `diff` verification, or a `manual` reading where the AC specifies only the natural-language content of a document, as labeled in the plan's Acceptance Criteria Verification section; each `diff` script was run on this branch and its output and both commit IDs are recorded in the plan, each diff record was rechecked as step 5a says (re-recorded and committed when stale), and the temporary script records were checked as step 5a's "Temporary script records" bullet says. Report the final status and any gaps. If the plan has no PR markers (a single-phase plan), open the PR with `_lib/task-pr-handoff.md` Part B as step 5a does (with its CHECKS, LOCAL_REVIEW, CROSS_CHECK, CHECKPOINT, AFTER_REMEDY, and high-model review result of PR_TEXT), with these differences: the checks of `gh pr view` and `git rev-list --count origin/main..HEAD` above stop it if the branch already has a PR or has no commits; after the checkpoint entry above, verify the green gate and run "Before the PR" with TARGET = `single`, and after `RUN` write its done record in an empty commit (`git commit --allow-empty -F <file>`), but none after `NONE` or `SKIP`; the title is a plan PR title (`_context.md`, "PR title and squash subject"): with no `推奨タイトル`, the prefix is `<type>(<task-id>): ` with a `<type>` from the prefix table that fits the change, and the summary is in Japanese; the body names the plan's main review points; **AFTER_CREATE** = append to the plan's checklist section (§6) the single-PR record `- [x] PR を作成した: <PR URL>` and `- [ ] PR がマージされた`, commit, and `git push`. `/runpr` reads that record: the PR is the task's final plan PR, so NEXT is none and the merge closes the issue.
+- If all phases are complete: for a plan without PR markers, first check `gh pr view` and `git rev-list --count origin/main..HEAD`, and stop if the branch already has a PR or has no commits; then run the checkpoint entry (`Entry 3`) of `_lib/cross-check-review.md` with **CROSS_CHECK** as step 5a does (including `MERGE` handling), before the checks of this bullet, so their single-parent commits come after the checkpoint mark. Then verify every AC in `01_requirements.md` is satisfied by the implementation and has at least one `test`, `static`, or `diff` verification, or a `manual` reading where the AC specifies only the natural-language content of a document, as labeled in the plan's Acceptance Criteria Verification section; each `diff` script was run on this branch and its output and both commit IDs are recorded in the plan, each diff record was rechecked as step 5a says (re-recorded and committed when stale), and the temporary script records were checked as step 5a's "Temporary script records" bullet says. Report the final status and any gaps. If the plan has no PR markers (a single-phase plan), open the PR with `_lib/task-pr-handoff.md` Part B as step 5a does (with its CHECKS, CROSS_CHECK, CHECKPOINT, AFTER_REMEDY, and high-model review result of PR_TEXT), with these differences: the checks of `gh pr view` and `git rev-list --count origin/main..HEAD` above stop it if the branch already has a PR or has no commits; after the checkpoint entry above, verify the green gate and run "Before the PR" with TARGET = `single`, and after `RUN` write its done record in an empty commit (`git commit --allow-empty -F <file>`), but none after `NONE` or `SKIP`; the title is a plan PR title (`_context.md`, "PR title and squash subject"): with no `推奨タイトル`, the prefix is `<type>(<task-id>): ` with a `<type>` from the prefix table that fits the change, and the summary is in Japanese; the body names the plan's main review points; **AFTER_CREATE** = append to the plan's checklist section (§6) the single-PR record `- [x] PR を作成した: <PR URL>` and `- [ ] PR がマージされた`, commit, and `git push`. `/runpr` reads that record: the PR is the task's final plan PR, so NEXT is none and the merge closes the issue.
 
 ## Before the PR
 
 Step 5a, and step 8 for a plan without PR markers, run items B1 to B5 in
 order, after the green gate and the end-of-task checks and
 before the first commit that marks the PR checkpoint. They bring implementation and review fixes into the PR before handoff.
-Part B step 2.5 checks CLI coverage of the resulting branch (ADR-0042). These items are not steps of the numbered list above: after B5,
+These items are not steps of the numbered list above: after B5,
 go back to the step that ran them.
 
-B1. **Branch review.** Skip this item when `git log origin/main..HEAD` holds a
-   done record (`_lib/high-review.md`, "Record lines", in its full form)
-   whose START is the first 12 characters of
-   `$(git merge-base origin/main HEAD)`: an earlier run got past the review,
-   and so past this item, and a fix commit made now would only reopen the
-   decision (Part B step 3 lists any unreviewed commits from the branch's
-   review records with the `unreviewed` mode of the decision tool's
-   `review-records` subcommand). Step 7.7 reviewed each phase group of this PR. A phase
-   group the CLI did not review is recorded by a `Local CLI review: not run`
-   line in a commit message after it (step 7.7); an earlier session recorded
-   it as `CodeRabbit local review: not run`. Read the lines as
-   `_lib/local-cli-review.md`, "Reading the record lines", says. Only when
-   `git log origin/main..HEAD` shows either line, review the whole branch
-   again now: follow `.claude/commands/_lib/local-cli-review.md` with
-   **BASE** = `$(git merge-base origin/main HEAD)`, **SCOPE** = branch,
-   **SUMMARY** = REPORT, **RECORD** = `commit`. When the
-   branch review stops, stop: nothing is pushed. Copy no record line of this
-   review into a commit of your own: the procedure's fix commits and its
-   record commit carry them. When it made fix commits, run the green gate,
-   the diff-record recheck, and the temporary script records check of step 5a
-   again. This review
-   comes before B2 so that its fix commits are inside the high-model review's
-   range.
+B1. **CLI safety net.** Ask the decision tool's `cli-attempts` mode whether
+   the branch carries a local CLI review attempt, as `_lib/decide-tool.md`
+   says, with `<HEAD>` = `git rev-parse HEAD`:
+
+   ```bash
+   git rev-parse --verify 'refs/remotes/origin/main^{commit}'
+   git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
+   bash <launcher> --run <command-run> <origin-main-commit> review-records cli-attempts <HEAD>
+   ```
+
+   - **`NONE`** (no phase group of this PR ran the local CLI review, for
+     example because step 4 judged none of them the last): make the
+     attempt-started commit as step 7.7 says, then follow
+     `.claude/commands/_lib/local-cli-review.md` with **BASE** =
+     `$(git merge-base origin/main HEAD)`, **SCOPE** = branch, **SUMMARY** =
+     REPORT, **RECORD** = `commit`, and no CROSS_CHECK (the checkpoint
+     entry of step 5a handles the cross-check partial review). When it
+     stops, stop: nothing is pushed. Copy no record line of this review into
+     a commit of your own: the procedure's fix commits and its record commit
+     carry them. When it made fix commits, run the green gate, the
+     diff-record recheck, and the temporary script records check of step 5a
+     again.
+   - **`SOME`:** do not run it, even when the branch holds a
+     `Local CLI review: not run` line: the PR gets one attempt, and what it
+     did not see is left to the merge gate of `/runpr`.
+   - **Exit `3`** (a build failure): stop as `_lib/decide-tool.md`, "A build
+     failure", says.
+   - **Any other failure, or output of another form:** do not run it, and
+     say in REPORT that the decision failed.
+
+   This item comes before B2 so that its fix commits are inside the
+   high-model review's range.
 B2. **Decision.** `git fetch origin main`, then run entry 1 of
    `.claude/commands/_lib/high-review.md` with PLAN = the plan, TARGET, and
    BASE = `$(git merge-base origin/main HEAD)`.
@@ -340,8 +358,8 @@ B3. **Review.** On `RUN`, run entry 2 of `_lib/high-review.md` with RANGE =
    the remaining findings and decide (`stopped-limit`); or, for
    `stopped-error`, its reason, and whether to keep or discard the
    uncommitted fix left in the working tree. Running `/runplan` again comes
-   back to this checkpoint and runs these items again from B1 (with no done
-   record yet, B1 reviews the branch again while a `not run` line is on it),
+   back to this checkpoint and runs these items again from B1 (B1 does not
+   run the local CLI review again once the branch carries an attempt record),
    then decides again in B2: the review then
    covers every commit of the PR, the fix commits made before the stop
    included, and the findings the human already rejected are read from the

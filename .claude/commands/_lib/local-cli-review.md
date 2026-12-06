@@ -286,7 +286,7 @@ of these prefixes.
 - A `Local CLI reviewed: <START12>..<END12> (coderabbit)` line names a seen range.
   It is neither a finding line nor an unreviewed range, and it does not
   cancel a `not run` line. `runpr.md` step 3 and `_lib/task-pr-handoff.md`
-  Part B step 2.5 read it through the `coverage` mode of the
+  Part B step 3 read it through the `coverage` mode of the
   `review-records` subcommand of the decision tool (`_lib/decide-tool.md`),
   which decides whether a review saw every commit after the last completed
   manual PR review (or on the branch before a PR opens). That mode counts
