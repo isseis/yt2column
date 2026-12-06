@@ -545,7 +545,7 @@ type declaredToolUse struct {
 // matchStaffSessionInputs checks a Claude Code session transcript whose
 // session ID matched the last assignment record for the pane against the
 // command staff sent. Contract: a partial trailing line, invalid JSON, a
-// repeated top-level/message/content-block consumed member, an unsampled
+// repeated consumed JSON member, an unsampled
 // origin, or an invalid sentKind/sentArg is StaffSessionInputUnreadable; the
 // session is StaffSessionInputOnlyStaff only when its scanned human inputs
 // (human-origin lines and human-input answers) consist of exactly one
@@ -725,7 +725,10 @@ func recordToolUses(members map[string]strictjson.Value, toolUses map[string]dec
 			continue
 		}
 		if name == askUserQuestionTool {
-			questions, valid := parseAskUserQuestionInput(bf["input"])
+			questions, valid, ok := parseAskUserQuestionInput(bf["input"])
+			if !ok {
+				return false
+			}
 			toolUses[id] = declaredToolUse{name: name, questions: questions, valid: valid}
 			continue
 		}
@@ -736,68 +739,69 @@ func recordToolUses(members map[string]strictjson.Value, toolUses map[string]dec
 
 // parseAskUserQuestionInput extracts the map from each declared question text
 // to its declared option labels. Duplicate question keys, empty questions, or
-// missing option labels fail closed (false).
-func parseAskUserQuestionInput(v strictjson.Value) (map[string][]string, bool) {
+// missing option labels return valid=false, ok=true; a repeated consumed JSON
+// member returns ok=false so the transcript is treated as unreadable.
+func parseAskUserQuestionInput(v strictjson.Value) (questions map[string][]string, valid, ok bool) {
 	inputObj, err := v.AsObject()
 	if err != nil {
-		return nil, false
+		return nil, false, true
 	}
 	fields, err := inputObj.Collect("questions")
 	if err != nil {
-		return nil, false
+		return nil, false, false
 	}
 	qVal, err := strictjson.Required(fields, "questions")
 	if err != nil {
-		return nil, false
+		return nil, false, true
 	}
 	qArr, err := qVal.AsArray()
 	if err != nil || len(qArr) == 0 {
-		return nil, false
+		return nil, false, true
 	}
-	questions := make(map[string][]string, len(qArr))
+	questions = make(map[string][]string, len(qArr))
 	for _, elem := range qArr {
 		qObj, err := elem.AsObject()
 		if err != nil {
-			return nil, false
+			return nil, false, true
 		}
 		qf, err := qObj.Collect("question", "options")
 		if err != nil {
-			return nil, false
+			return nil, false, false
 		}
 		qText, err := strictjson.RequiredString(qf, "question")
 		if err != nil {
-			return nil, false
+			return nil, false, true
 		}
 		if _, dup := questions[qText]; dup {
-			return nil, false
+			return nil, false, true
 		}
 		optsVal, err := strictjson.Required(qf, "options")
 		if err != nil {
-			return nil, false
+			return nil, false, true
 		}
 		optsArr, err := optsVal.AsArray()
 		if err != nil {
-			return nil, false
+			return nil, false, true
 		}
 		labels := make([]string, 0, len(optsArr))
 		for _, optElem := range optsArr {
 			optObj, err := optElem.AsObject()
 			if err != nil {
-				return nil, false
+				return nil, false, true
 			}
 			of, err := optObj.Collect("label")
 			if err != nil {
-				return nil, false
+				return nil, false, false
 			}
 			label, err := strictjson.RequiredString(of, "label")
 			if err != nil {
-				return nil, false
+				return nil, false, true
 			}
 			labels = append(labels, label)
 		}
 		questions[qText] = labels
 	}
-	return questions, true
+	return questions, true, true
 }
 
 // classifyUserAnswer decides whether a "user" line without an origin is a
@@ -824,7 +828,10 @@ func classifyUserAnswer(members map[string]strictjson.Value, toolUses map[string
 	if hasHumanFeedback(members) {
 		return true, true, true
 	}
-	blockFields, tu, isError, valid := singleToolResultBlock(blocks, hasNonObject, toolUses)
+	blockFields, tu, isError, valid, ok := singleToolResultBlock(blocks, hasNonObject, toolUses)
+	if !ok {
+		return false, false, false
+	}
 	if !valid {
 		return true, true, true
 	}
@@ -832,7 +839,11 @@ func classifyUserAnswer(members map[string]strictjson.Value, toolUses map[string
 	if !hasPD {
 		return true, !isPlainUserRejection(members, blockFields, isError), true
 	}
-	return true, !isSafePermissionDecision(pdVal, members, blockFields, tu, isError), true
+	safe, ok := isSafePermissionDecision(pdVal, members, blockFields, tu, isError)
+	if !ok {
+		return false, false, false
+	}
+	return true, !safe, true
 }
 
 // hasHumanFeedback reports whether members carries userFeedback or a
@@ -850,79 +861,84 @@ func hasHumanFeedback(members map[string]strictjson.Value) bool {
 }
 
 // singleToolResultBlock verifies that message.content holds exactly one
-// tool_result block matching a valid earlier tool_use declaration.
+// tool_result block matching a valid earlier tool_use declaration. A repeated
+// consumed JSON member returns ok=false so the transcript is unreadable.
 func singleToolResultBlock(
 	blocks []strictjson.Object,
 	hasNonObject bool,
 	toolUses map[string]declaredToolUse,
-) (blockFields map[string]strictjson.Value, tu declaredToolUse, isError, ok bool) {
+) (blockFields map[string]strictjson.Value, tu declaredToolUse, isError, valid, ok bool) {
 	if hasNonObject || len(blocks) != 1 {
-		return nil, declaredToolUse{}, false, false
+		return nil, declaredToolUse{}, false, false, true
 	}
 	fields, err := blocks[0].Collect("type", "tool_use_id", "content", "is_error")
 	if err != nil {
-		return nil, declaredToolUse{}, false, false
+		return nil, declaredToolUse{}, false, false, false
 	}
 	btype, err := strictjson.RequiredString(fields, "type")
 	if err != nil || btype != "tool_result" {
-		return nil, declaredToolUse{}, false, false
+		return nil, declaredToolUse{}, false, false, true
 	}
 	toolUseID, err := strictjson.RequiredString(fields, "tool_use_id")
 	if err != nil {
-		return nil, declaredToolUse{}, false, false
+		return nil, declaredToolUse{}, false, false, true
 	}
 	declared, found := toolUses[toolUseID]
 	if !found || !declared.valid {
-		return nil, declaredToolUse{}, false, false
+		return nil, declaredToolUse{}, false, false, true
 	}
 	if errVal, hasErr := fields["is_error"]; hasErr {
 		b, err := errVal.AsBool()
 		if err != nil {
-			return nil, declaredToolUse{}, false, false
+			return nil, declaredToolUse{}, false, false, true
 		}
 		isError = b
 	}
-	return fields, declared, isError, true
+	return fields, declared, isError, true, true
 }
 
 // isSafePermissionDecision reports whether pdVal and members match one of the
-// sampled non-human permissionDecision forms for tu.
+// sampled non-human permissionDecision forms for tu. A repeated consumed JSON
+// member returns ok=false so the transcript is unreadable.
 func isSafePermissionDecision(
 	pdVal strictjson.Value,
 	members map[string]strictjson.Value,
 	blockFields map[string]strictjson.Value,
 	tu declaredToolUse,
 	isError bool,
-) bool {
+) (safe, ok bool) {
 	pdObj, err := pdVal.AsObject()
 	if err != nil {
-		return false
+		return false, true
 	}
 	pdFields, err := pdObj.Collect("decision", "source")
 	if err != nil {
-		return false
+		return false, false
 	}
 	decision, err := strictjson.RequiredString(pdFields, "decision")
 	if err != nil {
-		return false
+		return false, true
 	}
 	source, err := strictjson.RequiredString(pdFields, "source")
 	if err != nil {
-		return false
+		return false, true
 	}
 	if decision != permissionDecisionAccept {
-		return false
+		return false, true
 	}
 	if _, hasDenial := members["toolDenialKind"]; hasDenial {
-		return false
+		return false, true
 	}
 	if tu.name == askUserQuestionTool {
 		if _, err := strictjson.RequiredString(blockFields, "content"); err != nil {
-			return false
+			return false, true
 		}
-		return source == permissionSourceUserTemporary && !isError && isDeclaredOptionAnswer(members, tu.questions)
+		if source != permissionSourceUserTemporary || isError {
+			return false, true
+		}
+		return isDeclaredOptionAnswer(members, tu.questions)
 	}
-	return source == permissionSourceConfig || source == permissionSourceUserTemporary
+	return source == permissionSourceConfig || source == permissionSourceUserTemporary, true
 }
 
 // userToolResultBlocks returns the object blocks of message.content when
@@ -962,6 +978,9 @@ func userToolResultBlocks(members map[string]strictjson.Value) (blocks []strictj
 			return nil, false, false, false
 		}
 		if t, err := strictjson.RequiredString(bf, "type"); err == nil && t == "tool_result" {
+			if _, err := obj.Collect("type", "tool_use_id", "content", "is_error"); err != nil {
+				return nil, false, false, false
+			}
 			hasToolResult = true
 		}
 		blocks = append(blocks, obj)
@@ -1002,52 +1021,56 @@ func isPlainUserRejection(members, blockFields map[string]strictjson.Value, isEr
 
 // isDeclaredOptionAnswer reports whether toolUseResult carries empty
 // annotations and answers matching every declared question of questions with
-// one of that question's declared option labels.
-func isDeclaredOptionAnswer(members map[string]strictjson.Value, questions map[string][]string) bool {
+// one of that question's declared option labels. A repeated consumed JSON
+// member returns ok=false so the transcript is unreadable.
+func isDeclaredOptionAnswer(members map[string]strictjson.Value, questions map[string][]string) (safe, ok bool) {
 	turVal, err := strictjson.Required(members, "toolUseResult")
 	if err != nil {
-		return false
+		return false, true
 	}
 	turObj, err := turVal.AsObject()
 	if err != nil {
-		return false
+		return false, true
 	}
 	turFields, err := turObj.Collect("answers", "annotations")
 	if err != nil {
-		return false
+		return false, false
 	}
 	annVal, err := strictjson.Required(turFields, "annotations")
 	if err != nil {
-		return false
+		return false, true
 	}
 	annObj, err := annVal.AsObject()
 	if err != nil {
-		return false
+		return false, true
 	}
 	if _, err := annObj.CollectOnly(); err != nil {
-		return false
+		return false, true
 	}
 	ansVal, err := strictjson.Required(turFields, "answers")
 	if err != nil {
-		return false
+		return false, true
 	}
 	ansObj, err := ansVal.AsObject()
 	if err != nil {
-		return false
+		return false, true
 	}
 	qKeys := make([]string, 0, len(questions))
 	for q := range questions {
 		qKeys = append(qKeys, q)
 	}
+	if _, err := ansObj.Collect(qKeys...); err != nil {
+		return false, false
+	}
 	answers, err := ansObj.CollectOnly(qKeys...)
 	if err != nil || len(answers) != len(questions) {
-		return false
+		return false, true
 	}
 	for q, opts := range questions {
 		ans, err := answers[q].AsString()
 		if err != nil || !slices.Contains(opts, ans) {
-			return false
+			return false, true
 		}
 	}
-	return true
+	return true, true
 }

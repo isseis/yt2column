@@ -318,7 +318,7 @@ PR-3 の自動送信を `hold` にするのは、PR-2 のマージの後に、�
 -   **変えるファイル:** `internal/chief/screen_transcript.go`・`transcript_test.go`、`internal/chief/testdata/transcript/`
 -   [x] 設計書 3.11.2 の「質問への答え」の見分けを足す。宣言した選択肢と完全に一致する答え、許可、文のない拒否だけを人の入力に数えず、自由な文の答え、注記のある答え、文のある拒否、確かめられない形の答えは人の入力に数える。chief の今の送る条件は変えない（この読み取りは PR-6 の staff だけが使う）。
 -   [x] staff 自身が送った入力の照合（設計書 3.11.2）を `screen_transcript.go` に置く。依頼の記録の終わりの `Session` のセッションの transcript と、依頼の記録の始めが持つ送ったコマンドを受け取り、そのセッションの人の `origin` を持つ行のすべてが「staff が送ったコマンドだけ」「ほかの人の入力がある」「読めない」のどれかを型で返す。transcript の中身を比べる処理を `screen` で始まるファイルの外に置かないためである（`CLAUDE.md` の画面の読み取りの例外）。
--   [x] それぞれの形の標本（AskUserQuestion の選択の答え、自由な文の答え、注記のある答え、権限の許可、文のない拒否、文のある拒否）を、人が `/runplan` の前に対話のセッションで作った transcript から採り、`internal/chief/testdata/README.md` の標本の規則に従って置く。選択肢の日本語の文は標本にだけ置き、`transcript_test.go` の Go のリテラルにしない。
+-   [x] それぞれの形の標本（AskUserQuestion の選択の答え、どの単一の label とも一致しない答え、注記のある答え、権限の許可、設定で自動許可された通常のツール呼び出し、文のない拒否、文のある拒否）を、人が `/runplan` の前に対話のセッションで作った transcript から採り、`internal/chief/testdata/README.md` の標本の規則に従って置く（単一選択の自由な文の答えは合成テストで確かめる）。選択肢の日本語の文は標本にだけ置き、`transcript_test.go` の Go のリテラルにしない。
 -   **完了の条件:** 標本の形ごとの読み取りのテストと、照合の 3 つの結果のテストがある。`make test`・`make lint` が通る。
 
 #### ステップ 4-5：画面の読み取りの例外の文
@@ -357,9 +357,10 @@ PR-4 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 | `/effort` の引数なし・`this session only` | `50f8b0ee`（タスクの worktree の対話のセッション） | 5〜7 | 2.1.333 | 選択の画面で選んだ形（`<command-args></command-args>`）。引数つきでこの形になる記録はなく、どちらの形になるかの条件は確かめていない。`origin` を持たない |
 | 人が打った文（上の 2 つとの対比） | `f89f8767` | 16、55 | 2.1.337 | `origin.kind` が `human` |
 | AskUserQuestion の選択の答え | `176418f2` | 227 | 2.1.336 | `toolUseResult.answers` の値が選択肢の `label` のどれかと全体で同じ。`annotations` は空。`permissionDecision.source` は `user_temporary`。`origin` を持たない |
-| AskUserQuestion の自由な文の答え | `b78f8bf6` | 1325 | 2.1.336 | `answers` の値の 1 つが、どの `label` とも違う。`annotations` は空。ほかは選択の答えと同じ形 |
+| AskUserQuestion のどの単一の label とも一致しない答え | `b78f8bf6` | 1318、1325 | 2.1.336 | 複数選択（`multiSelect: true`）のカンマ結合で、`answers` の値の 1 つがどの `label` とも一致しない。`annotations` は空。ほかは選択の答えと同じ形（単一選択の自由な文の答えは合成テストで確かめる） |
 | AskUserQuestion の注記つきの答え | `c3d13ff1`（このタスクの対話のセッション） | 213 | 2.1.337 | `answers` の値は `label` と同じで、`annotations` の問いの値が `preview` と `notes`（人の打った文）を持つ |
 | 権限の許可（Bash） | `65ef5e80` | 259 | 2.1.335 | `permissionDecision` が `accept`・`user_temporary`（`ruleSource` は `projectSettings` の `ask` の規則）。`toolUseResult` は Bash の結果の object |
+| 設定で自動許可された通常のツール呼び出し（Bash） | `65ef5e80` | 66〜67 | 2.1.335 | `permissionDecision` が `accept`・`config`。`toolUseResult` は Bash の結果の object |
 | 権限の文のない拒否（Bash） | `f89f8767` | 44 | 2.1.337 | `toolUseResult` が文字列 `User rejected tool use`、`toolDenialKind` が `user-rejected`、`is_error` が真。`permissionDecision` を持たない |
 | 権限の文のある拒否（Bash） | `f89f8767` | 61 | 2.1.337 | `permissionDecision` が `reject`・`user_reject`、`toolDenialKind` が `user-rejected`。tool_result の文は `the user said:\n` の後に人の文を持つ。今の版の確認の画面に、文つきで拒否する選択肢はない。`No` に合わせて Tab を押すと文を打てる |
 | AskUserQuestion の文のない拒否（Esc） | `0b28f75d` | 309 | 2.1.334 | Bash の文のない拒否と同じ形 |
