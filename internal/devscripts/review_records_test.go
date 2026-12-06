@@ -277,9 +277,18 @@ func (f *rrFixture) side(name, base string) string {
 // origin/main.
 func (f *rrFixture) mainMerge(name string) string {
 	f.t.Helper()
+	return f.mainMergeFiles(name, map[string]string{"docs/" + name + ".md": name + "\n"})
+}
+
+// mainMergeFiles is mainMerge with origin/main's commit, subject name,
+// writing files (path to content) instead.
+func (f *rrFixture) mainMergeFiles(name string, files map[string]string) string {
+	f.t.Helper()
 	first := f.head()
 	f.git("switch", "-q", "--detach", "refs/remotes/origin/main")
-	f.write("docs/"+name+".md", name+"\n")
+	for path, content := range files {
+		f.write(path, content)
+	}
 	f.commit(name)
 	next := f.head()
 	f.git("switch", "-q", "feature")
@@ -474,7 +483,7 @@ func bookkeepingCases() []rrCase {
 			f.write(rrReq, rrPlanSample(f.t, "bk-req-approved.md"))
 			f.commit("bookkeeping")
 			return rrNone(f, "")
-		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~4"), f.rev("HEAD~3"), f.rev("HEAD")) }},
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~3"), f.rev("HEAD")) }},
 		// The plan came from origin/main and only the PR record of a plan
 		// without PR markers, a plan checkbox commit, changed it on the
 		// branch: that commit touched it no more than a review record does.
@@ -494,7 +503,7 @@ func bookkeepingCases() []rrCase {
 			f.write(plan, rrPlanSample(f.t, "bk-single-recorded-approved.md"))
 			f.commit("bookkeeping")
 			return rrNone(f, plan)
-		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~2"), f.rev("HEAD")) }},
+		}, want: rrLast},
 		// A checkbox line marked outside a PR marker's section.
 		{name: "bookkeeping marks a checkbox outside a PR marker", setup: func(f *rrFixture) []string {
 			f.write(rrMarkersPlan, rrPlanSample(f.t, "bk-plan-outside-draft.md"))
@@ -547,7 +556,7 @@ func bookkeepingCases() []rrCase {
 			f.write(arch, rrPlanSample(f.t, "bk-req-approved.md"))
 			f.commit("bookkeeping")
 			return rrNone(f, "")
-		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1"), f.rev("HEAD")) }},
+		}, want: rrLast},
 		// A merge commit after it ends the walk from HEAD.
 		{name: "bookkeeping before a merge commit", setup: func(f *rrFixture) []string {
 			bookkept("bk-req-draft.md", "bk-req-approved.md")(f)
@@ -559,7 +568,7 @@ func bookkeepingCases() []rrCase {
 			f.git("update-ref", "refs/remotes/origin/main", next)
 			f.merge(next)
 			return rrNone(f, "")
-		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1"), f.rev("HEAD")) }},
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1")) }},
 		// The Status row changes as the rule allows, and its line end too.
 		{name: "bookkeeping changes a line end", setup: func(f *rrFixture) []string {
 			f.write(rrReq, rrPlanSample(f.t, "bk-req-draft.md"))
@@ -621,7 +630,7 @@ func bookkeepingCases() []rrCase {
 			f.write(rrReq, rrPlanSample(f.t, "bk-req-approved.md"))
 			f.commit("bookkeeping")
 			return rrNone(f, "")
-		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1"), f.rev("HEAD")) }},
+		}, want: rrLast},
 		// The plan's Status table and a PR progress checkbox in one commit;
 		// the checkbox is read only with PLAN.
 		{name: "bookkeeping of the plan with a checkbox", setup: func(f *rrFixture) []string {
@@ -886,13 +895,15 @@ func coverageCases() []rrCase {
 		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD")) }},
 		// The shape of PR #987: a merge of origin/main moves the merge-base
 		// past the line's START. The widened START check reads the line, so
-		// c1 is seen and only the merge commit, outside the range, is not.
+		// c1 is seen; the merge commit, outside the range, is one coverage
+		// does not ask about (git merges it into its own tree, and main
+		// changes no document), so it is not judged.
 		{name: "seen range from the old merge-base before a merge", setup: func(f *rrFixture) []string {
 			c1 := f.work("c1")
 			f.record("record", f.seen(f.mb, c1, "coderabbit"))
 			f.mainMerge("m2")
 			return rrNone(f, "")
-		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD")) }},
+		}, want: rrAll},
 		// One seen-range line over the whole branch sees the commits of the
 		// earlier phase groups, which no record of their own covers.
 		{name: "branch-wide seen range over earlier phase groups", setup: func(f *rrFixture) []string {
@@ -1000,13 +1011,54 @@ func coverageCases() []rrCase {
 			return rrSided(f, "", "heavy")
 		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD~1")) }},
 		// A record written before a merge of origin/main still counts; the
-		// merge commit after it is not seen.
+		// merge commit after it is not asked about, so it is not judged.
 		{name: "cross-check record before a merge", setup: func(f *rrFixture) []string {
 			c1 := f.work("c1")
 			f.record("record", f.crossCheckRun(f.mb, c1, rrHeavyModel))
 			f.mainMerge("m2")
 			return rrSided(f, "", "heavy")
-		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD")) }},
+		}, want: rrAll},
+		// The merge commits coverage asks about after a seen range: one whose
+		// tree is not git's merge of its parents, and one whose main side
+		// changes a document a PR-changed file names. Each is unseen.
+		{name: "asked merge with a resolution of its own", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.mainMerge("m2")
+			f.amendMerge()
+			return rrNone(f, "")
+		}, want: rrLast},
+		{name: "asked merge whose main side changes a document the PR names", setup: func(f *rrFixture) []string {
+			f.write("notes.txt", "see ADR-0042\n")
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.adrMerge()
+			return rrNone(f, "")
+		}, want: rrLast},
+		// A merge commit coverage cannot confirm is unseen: one whose merge
+		// git would run a configured driver for, and one of three parents.
+		{name: "unconfirmable merge refused by merge.default", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.mainMerge("m2")
+			f.git("config", "merge.default", "union")
+			return rrNone(f, "")
+		}, want: rrLast},
+		{name: "unconfirmable merge of three parents", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.unconfirmableMerge("octopus")
+			return rrNone(f, "")
+		}, want: rrLast},
+		// A clean merge whose merge-reference fails (a PR-changed text file
+		// over the size cap) is unconfirmable, not a merge without places.
+		{name: "unconfirmable merge whose merge-reference fails", setup: func(f *rrFixture) []string {
+			f.write("big.txt", refSized(refLimitBytes+1, -1))
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.adrMerge()
+			return rrNone(f, "")
+		}, want: rrLast},
 		{name: "merge commit inside a cross-check range", setup: func(f *rrFixture) []string {
 			f.side("side", f.mb)
 			merge := f.merge("side")
@@ -1406,6 +1458,11 @@ func runRRCases(t *testing.T, mode, failOut, form string, forms crossCheckForms,
 			}
 			args := append([]string{mode}, setupArgs...)
 			run := f.runReviewRecords(args)
+			// The mode removes the temporary object directory of its merge
+			// computation before it ends, whatever its result.
+			if left, err := os.ReadDir(f.tmp); err != nil || len(left) != 0 {
+				t.Errorf("TMPDIR after the run holds %v (read error %v), want nothing", left, err)
+			}
 			if c.want == nil {
 				if run.code != 1 || run.stdout != failOut || run.stderr == "" {
 					t.Errorf("got %v, want exit 1, output %q alone, and a diagnostic", run, failOut)
@@ -1541,8 +1598,11 @@ func TestReviewRecordsCoverage(t *testing.T) {
 }
 
 // unreviewedOverrides are the outputs of the reused coverage cases that
-// unreviewed judges differently; none does today.
-var unreviewedOverrides = map[string]func(*rrFixture) []string{}
+// unreviewed judges differently: unreviewed judges every merge commit, a
+// merge commit coverage does not ask about included.
+var unreviewedOverrides = map[string]func(*rrFixture) []string{
+	"seen range from the old merge-base before a merge": rrLast,
+}
 
 // unreviewedCases are the cases of the unreviewed mode beyond the coverage
 // cases it reuses. Their setups return the arguments of unreviewed.
@@ -1670,7 +1730,7 @@ func TestReviewRecordsUnreviewed(t *testing.T) {
 // failure of its mode.
 func TestReviewRecordsMode(t *testing.T) {
 	t.Parallel()
-	for _, mode := range [][]string{nil, {"Coverage"}, {"Unreviewed"}, {"Cross-check"}, {"Fable"}, {"Review-range"}, {"Cli-attempts"}, {"Cross-check-fixes"}} {
+	for _, mode := range [][]string{nil, {"Coverage"}, {"Unreviewed"}, {"Cross-check"}, {"Fable"}, {"Review-range"}, {"Cli-attempts"}, {"Cross-check-fixes"}, {"Merge-reference"}, {"Merge-gate"}} {
 		f := newRRFixture(t, "")
 		run := f.runReviewRecords(mode)
 		if run.code != 1 || run.stdout != "" || run.stderr == "" {
@@ -1688,6 +1748,7 @@ func TestReviewRecordsMode(t *testing.T) {
 // legacyFable.
 type crossCheckForms struct {
 	run, notRun, checkpoint, handoff, crossCheckFixes, mergeGateFixes string
+	mergeGate                                                         string
 	localNotRun, localFixesAfterAttempt, attemptStarted               string
 	mergeRun, mergeNotRun                                             string
 }
@@ -1704,6 +1765,7 @@ func readCrossCheckForms(t *testing.T) crossCheckForms {
 			"<START12>", "<END12>", "<reason>", "[; model <model-id>]", "[; <seconds>s, tokens <tokens>]"),
 		checkpoint: recordTableForm(t, where, records, "Cross-check review: checkpoint"),
 		handoff:    recordTableForm(t, where, records, "Cross-check review: handoff"),
+		mergeGate:  recordTableForm(t, where, records, "Cross-check review: merge-gate"),
 		crossCheckFixes: recordTableForm(t, where, records, "Cross-check fixes:",
 			"<START12>", "<END12>"),
 		mergeGateFixes: recordTableForm(t, where, records, "Merge gate fixes:",

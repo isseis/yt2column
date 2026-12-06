@@ -9,10 +9,13 @@
 // measurement of this worktree's git state; its contract is the comment at
 // the top of worktree_state.go. Every subcommand operates on raw bytes, never
 // reads os.Environ or standard input, writes no files, and connects to no
-// network. The one exception to "writes no files" is worktree-state's
+// network. There are two exceptions to "writes no files": worktree-state's
 // temporary directory in TMPDIR, which holds a copy of the index for git
 // write-tree and is removed before it ends on its own, and the objects that
-// write-tree adds.
+// write-tree adds; and the temporary object directory in TMPDIR to which
+// review-records' merge computation (the coverage and merge-gate modes) has
+// git merge-tree write its objects, removed before the mode ends, so the
+// repository gains nothing.
 package decide
 
 import (
@@ -35,6 +38,8 @@ var (
 	errGit        = errors.New("decide: a git step failed")
 	errContextDoc = errors.New("decide: origin/main's _context.md is missing or malformed")
 	errPlan       = errors.New("decide: the plan cannot be read")
+	errTmpDir     = errors.New("decide: the temporary directory cannot be used")
+	errMergeRef   = errors.New("decide: the merge's references cannot be judged")
 )
 
 // Invocation is one run of the decision tool, as the launcher starts it.
@@ -51,8 +56,9 @@ type Invocation struct {
 
 // Run runs one subcommand and returns the exit status, 0 or 1. It writes no
 // file (but worktree-state's temporary directory and the objects its git
-// write-tree adds), never reads standard input or os.Environ, and connects to
-// no network.
+// write-tree adds, and review-records' temporary object directory of the
+// merge computation), never reads standard input or os.Environ, and connects
+// to no network.
 func Run(ctx context.Context, inv Invocation) int {
 	code, _ := runWithErr(ctx, inv)
 	return code

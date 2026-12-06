@@ -9,6 +9,8 @@
 //        decide review-records review-range <HEAD> <PLAN> <SIDE>
 //        decide review-records cli-attempts <HEAD>
 //        decide review-records cross-check-fixes <HEAD>
+//        decide review-records merge-reference <MERGE> <HEAD>
+//        decide review-records merge-gate <LAST_REVIEWED> <HEAD> <PLAN> <SIDE>
 //
 // The first argument chooses the mode; any other mode is a failure, which
 // prints nothing on standard output.
@@ -46,7 +48,33 @@
 //     origin/main is Invocation.OriginMain, the commit the launcher resolved;
 //     refs/remotes/origin/main is not read again. A LAST_REVIEWED that is not
 //     an ancestor of HEAD (the history was rewritten, or HEAD went back
-//     behind it) is a failure: the range cannot be judged.
+//     behind it) is a failure: the range cannot be judged. A merge commit
+//     coverage does not ask about is not judged (below).
+//   - A merge commit of the range is one of three kinds:
+//       * unconfirmable: not a confirmable merge commit (the cross-check
+//         mode's contract), or one whose merge computation (below) or
+//         merge-reference (that mode's contract) fails;
+//       * not asked: confirmable, its merge computation gives its own tree,
+//         and merge-reference finds no place;
+//       * asked: any other confirmable merge commit.
+//     Only a merge commit not asked is left out of the commits judged; an
+//     asked or unconfirmable one is judged as any other commit.
+//   - The merge computation of a merge commit M: git merge-tree --write-tree
+//     -z of M's two parents under internal/gitmerge's merge configuration,
+//     with M's first parent as the tree whose attributes apply (attr.tree),
+//     run only when the parents have exactly one merge-base and
+//     internal/gitmerge's merge driver refusal rules pass for it, so no
+//     merge driver or filter command runs; a conflicted result is not M's
+//     tree. git writes its objects to a temporary object directory made
+//     under TMPDIR, with the repository's common object directory as an
+//     alternate, and the directory is removed before the mode ends; the
+//     repository's object directory gains no object and no object's content
+//     changes, though git may refresh the modification time of an object or
+//     pack the repository already holds (freshening). When a merge
+//     computation runs, an empty or relative TMPDIR, a directory that
+//     cannot be made or removed, or a common git directory that git cannot
+//     name as one absolute path or whose object directory holds ':', fails
+//     the mode.
 //   - A commit judged is known to be seen when it is any of:
 //       * empty: one parent, and no difference from it;
 //       * a plan checkbox commit: one parent, changing only PLAN, a regular
@@ -125,15 +153,22 @@
 //     origin/main..HEAD. A line that fails a check is ignored; a git step
 //     that fails while checking it is a failure of the mode, never a failed
 //     check.
-//   - Inputs: git's object database and the arguments only; no work tree
-//     file and nothing on standard input. Of the caller's environment only
+//   - Inputs: git's object database and the arguments, and, for the merge
+//     computation, the repository's info/attributes and git configuration:
+//     internal/gitmerge's refusal rules read info/attributes and the merge
+//     settings, and git merge-tree reads the repository's configuration as
+//     any git merge does, except what gitmerge.MergeConfig sets (so a local
+//     setting such as merge.renames can change git's merge); no work tree file and
+//     nothing on standard input. Of the caller's environment only
 //     Invocation's PATH, HOME, and TMPDIR reach git; the caller's GIT_
 //     variables and the global and system git configuration and attributes
 //     change nothing. Commits and blobs are read with plumbing commands
-//     (cat-file, diff-tree --raw, rev-list), so no diff driver, text
-//     conversion, or attribute applies. A submodule's change always counts
-//     (--ignore-submodules=none, so neither .gitmodules nor the
-//     configuration hides one), neither replace refs nor a grafts file are
+//     (cat-file, diff-tree --raw, rev-list), so no diff driver or text
+//     conversion applies, and no attribute applies but in the merge
+//     computation, which merges under the first parent's attributes
+//     (attr.tree) only after the refusal rules pass. A submodule's change
+//     always counts (--ignore-submodules=none, so neither .gitmodules nor
+//     the configuration hides one), neither replace refs nor a grafts file are
 //     followed (GIT_NO_REPLACE_OBJECTS, and GIT_GRAFT_FILE set to /dev/null),
 //     and a partial clone's missing object fails instead of being fetched
 //     (GIT_NO_LAZY_FETCH).
@@ -142,7 +177,10 @@
 //     origin/main:.claude/commands/_context.md prints "PARTIAL" alone (no
 //     count), a diagnostic on standard error, and exits 1. A caller reads a
 //     status other than 0, or a first line of another form, as PARTIAL.
-//   - It uses no network and writes no file.
+//   - It uses no network and writes nothing in the repository but the
+//     modification times git's freshening may refresh: the only file it
+//     writes is the temporary object directory of the merge computation
+//     under TMPDIR, which it removes.
 //
 // Mode unreviewed: the commits of a PR the local CLI review did not review,
 // for the PR description (.claude/commands/_lib/task-pr-handoff.md, Part B
@@ -186,7 +224,7 @@
 //
 // Contract:
 //   - Model pattern validation: in cross-check (and alias fable),
-//     review-range, and coverage modes only, read
+//     review-range, coverage, and merge-gate modes only, read
 //     origin/main:.claude/commands/_context.md
 //     and validate its entire "### Harness model mapping" table fail-closed
 //     before judging records. Collect all non-"-" Verification patterns for
@@ -373,6 +411,119 @@
 //     origin/main that names no commit prints "FAIL" alone, a diagnostic on
 //     standard error, and exits 1.
 //
+// Mode merge-reference: the places of a PR that name a document main's side
+// of a merge commit changed, for the merge check
+// (.claude/commands/_lib/cross-check-review.md, "The merge check").
+//
+//   MERGE  a confirmable merge commit of origin/main..HEAD (the cross-check
+//          mode's contract), 40 hexadecimal characters
+//   HEAD   the PR's head, 40 hexadecimal characters
+//
+// Output, on standard output:
+//   CHANGED <n>  <n> lines follow, each a path main's side changed: a path
+//                of the diff from the sole merge-base of MERGE's parents to
+//                its second parent under docs/dev/adr/, docs/tasks/, or
+//                .claude/commands/, in git's path order
+//   PLACES <m>   <m> lines follow, each "<path>:<line>" (the line counted
+//                from 1): a line of a PR-changed file, as HEAD holds it,
+//                that holds a reference word of a changed path, in git's
+//                path order and then line order; the line's text is never
+//                printed
+//
+// Contract:
+//   - The PR-changed files are the paths of the diff from the merge-base of
+//     origin/main and HEAD to HEAD that HEAD holds as a regular file, an
+//     executable, or a symbolic link. One whose first 8000 bytes hold a NUL
+//     (git's test for a binary file) is not read, whatever its size; any
+//     other one larger than 4 MiB fails the mode.
+//   - The reference words of a changed path are: the path; for a task
+//     document docs/tasks/<dir>/..., <dir> when it is four digits, "_", and
+//     more, and the bare file name, which counts only in a PR-changed file
+//     of the same <dir>; for an ADR docs/dev/adr/<file> whose name is four
+//     digits, "-", and more, "ADR-<digits>" and <file>; for a command
+//     definition, the path below .claude/commands/. A bare four-digit number
+//     and any other bare file name are never words.
+//   - A line holds a word when the word occurs in it with, on each side, the
+//     edge of the line or a byte that is not an ASCII letter or digit, "_",
+//     "-", or ".". Lines are split at LF; a CR before it is a delimiter.
+//   - MERGE's parents must have exactly one merge-base, and the merge driver
+//     refusal rules of internal/gitmerge (a merge attribute other than text
+//     on a path both sides changed, info/attributes, merge.default) must
+//     pass; no merge driver runs, and the mode writes nothing.
+//   - Inputs, environment, and plumbing are as for coverage, but the content
+//     of the PR-changed files is read and compared (CLAUDE.md, the decision
+//     tool's exception); _context.md is not read.
+//   - Failure: any failed git step, an argument of another form, a MERGE
+//     that is not a confirmable merge commit of the branch, a refusal, a
+//     file over the limit, a path with an ASCII control character, or an
+//     origin/main that names no commit prints "FAIL" alone, a diagnostic on
+//     standard error, and exits 1. The coverage and merge-gate modes read
+//     the same failure as an unconfirmable merge commit.
+//
+// Mode merge-gate: what the cross-check before the merge
+// (.claude/commands/_lib/cross-check-review.md, "Entry 5: merge gate") is
+// to see.
+//
+//   LAST_REVIEWED  as for coverage
+//   HEAD           as for coverage
+//   PLAN           as for coverage, but always given; an empty value reads
+//                  as no PLAN
+//   SIDE           heavy or light, byte for byte, as for coverage, but
+//                  always given
+//
+// Output, on standard output:
+//   SKIP none                   every commit coverage would judge is known
+//                               to be seen (coverage would print ALL)
+//   SKIP own-fixes              every one that is not is a fix of an earlier
+//                               merge gate (below)
+//   REVIEW <START> <n> <form>   <n> lines follow, "commit <id>",
+//                               "resolution <id>", or "reference <id>" (40
+//                               hexadecimal characters each); START is the
+//                               START of the record to write; form is range
+//                               or commits
+//   WHOLE <merge-base> <n>      the whole PR is to be seen; <n> lines
+//                               follow, only resolution and reference ones
+//
+// Contract:
+//   - The commits not known to be seen are those coverage, with the same
+//     LAST_REVIEWED, HEAD, PLAN, and SIDE, would list after PARTIAL; one
+//     function judges for both modes.
+//   - A fix of an earlier merge gate is a commit inside the range of a
+//     "Merge gate fixes: <START12>..<END12>" line of a branch commit H whose
+//     message holds the whole line "Cross-check review: merge-gate" (the
+//     merge-gate mark) and a cross-check run record coverage counts at SIDE
+//     (its model accepted, its range passing the checks) whose END is that
+//     <START12>, the range passing the checks of a seen-range line under the
+//     widened START check. coverage never counts these ranges.
+//   - START is the first parent of the oldest commit not known to be seen,
+//     in git rev-list --reverse --topo-order, and form is range, when that
+//     parent is the merge-base of origin/main and HEAD or a branch commit
+//     and no commit after it holds other than one parent header (the tool's
+//     reading of a commit, not git rev-list --merges). Otherwise START is
+//     the merge-base and form is commits (a merge commit not asked about
+//     counts too).
+//   - The commit lines are the single-parent branch commits, in that order,
+//     from the oldest commit not known to be seen (range) or from the oldest
+//     branch commit outside the range of every seen-range line and counted
+//     cross-check record, whatever LAST_REVIEWED is (commits), to HEAD,
+//     seen ones included. In the commits form, each asked merge commit of
+//     the branch (coverage's three kinds) adds "resolution <id>" when its
+//     merge computation differs from its tree, then "reference <id>" when
+//     merge-reference finds a place. A merge commit not asked about adds
+//     nothing. No line names a commit origin/main reaches.
+//   - WHOLE, with the resolution and reference lines of every asked merge
+//     commit of the branch, and the resolution line of an unconfirmable one
+//     whose merge computation differed before its merge-reference failed,
+//     replaces REVIEW when the commits form meets an
+//     unconfirmable merge commit (an unseen one always lies after START),
+//     when the commit lines are more than 50, or when the places of the
+//     reference lines are more than 200.
+//   - Inputs, environment, plumbing, and the merge computation are as for
+//     coverage; merge-reference's reading of the PR-changed files applies.
+//   - Failure: any failure coverage has, or an argument of another form
+//     (other than four arguments, SIDE of another value), prints "FAIL"
+//     alone, a diagnostic on standard error, and exits 1.
+//
 // Where the rules are defined. The command documents define the record
 // lines and what is done with the result, and those definitions win over
 // this file: the seen-range, not-run, and attempt-started lines' forms in
@@ -421,6 +572,7 @@ const (
 	modeCrossCheck            = "cross-check"
 	modeCliAttempts           = "cli-attempts"
 	modeCrossCheckFixes       = "cross-check-fixes"
+	modeMergeReference        = "merge-reference"
 	lastReviewedNone          = "none"
 	coverageMinArgs           = 2
 	coverageMaxArgs           = 4
@@ -485,7 +637,7 @@ func rrFailOut(mode string) string {
 		return "PARTIAL\n"
 	case modeCrossCheck, "fable":
 		return "MISSING\n"
-	case "review-range", modeCliAttempts, modeCrossCheckFixes:
+	case "review-range", modeCliAttempts, modeCrossCheckFixes, modeMergeReference, modeMergeGate:
 		return "FAIL\n"
 	default:
 		return ""
@@ -521,6 +673,10 @@ func evalReviewRecords(ctx context.Context, inv Invocation, mode string, args []
 		return rrCliAttempts(ctx, inv, args[1:])
 	case modeCrossCheckFixes:
 		return rrCrossCheckFixes(ctx, inv, args[1:])
+	case modeMergeReference:
+		return rrMergeReference(ctx, inv, args[1:])
+	case modeMergeGate:
+		return rrMergeGate(ctx, inv, args[1:])
 	default:
 		name := mode
 		if name == "" {
@@ -538,7 +694,7 @@ func validateOptionalPlan(plan string) error {
 	return nil
 }
 
-func rrCoverage(ctx context.Context, inv Invocation, args []string) (string, error) {
+func rrCoverage(ctx context.Context, inv Invocation, args []string) (out string, err error) {
 	if len(args) < coverageMinArgs || len(args) > coverageMaxArgs {
 		return "", fmt.Errorf("%w: coverage expects 2 to 4 arguments, got %d", errUsage, len(args))
 	}
@@ -569,30 +725,39 @@ func rrCoverage(ctx context.Context, inv Invocation, args []string) (string, err
 	if err != nil {
 		return "", err
 	}
+	defer s.closeInto(&err)
 	pats, err := s.loadHarnessPatterns(ctx)
 	if err != nil {
 		return "", err
 	}
-	excluded := []string{"^" + s.originMain}
-	if last != lastReviewedNone {
-		t, err := s.objectType(ctx, last)
-		if err != nil || t != objectCommit {
-			return "", fmt.Errorf("%w: LAST_REVIEWED names no commit", errUsage)
-		}
-		anc, err := s.g.isAncestor(ctx, last, head)
-		if err != nil {
-			return "", err
-		}
-		if !anc {
-			return "", fmt.Errorf("%w: LAST_REVIEWED is not an ancestor of HEAD", errUsage)
-		}
-		excluded = append(excluded, "^"+last)
-	}
-	judged, err := s.g.revList(ctx, append([]string{"--reverse", head}, excluded...)...)
+	judged, err := s.judgedSince(ctx, last)
 	if err != nil {
 		return "", err
 	}
 	return s.judgeSeen(ctx, judged, seenRule{coverage: true, pats: pats, side: sd})
+}
+
+// judgedSince returns the commits coverage and merge-gate judge, oldest
+// first: those of LAST_REVIEWED..HEAD that origin/main does not reach
+// (origin/main..HEAD when last is "none"). A last that names no commit or
+// is not an ancestor of HEAD is a failure.
+func (s *rrState) judgedSince(ctx context.Context, last string) ([]string, error) {
+	excluded := []string{"^" + s.originMain}
+	if last != lastReviewedNone {
+		t, err := s.objectType(ctx, last)
+		if err != nil || t != objectCommit {
+			return nil, fmt.Errorf("%w: LAST_REVIEWED names no commit", errUsage)
+		}
+		anc, err := s.g.isAncestor(ctx, last, s.head)
+		if err != nil {
+			return nil, err
+		}
+		if !anc {
+			return nil, fmt.Errorf("%w: LAST_REVIEWED is not an ancestor of HEAD", errUsage)
+		}
+		excluded = append(excluded, "^"+last)
+	}
+	return s.g.revList(ctx, append([]string{"--reverse", s.head}, excluded...)...)
 }
 
 func rrUnreviewed(ctx context.Context, inv Invocation, args []string) (string, error) {
@@ -874,6 +1039,18 @@ type rrState struct {
 	branch     map[string]struct{}
 	branchList []string
 	commits    map[string]rrCommit
+
+	// What the merge computation (merge_compute.go) needs: the top of the
+	// work tree, git's environment, and the caller's TMPDIR; and the
+	// temporary object directory once made.
+	top     string
+	env     []string
+	tmpDir  string
+	scratch *scratchObjects
+	// prFiles are the PR-changed text files merge-reference reads, once.
+	prFiles *[]prFile
+	// verdicts are the merge commits classifyMerge has judged.
+	verdicts map[string]mergeVerdict
 }
 
 // loadBranch enters the top of the work tree from inv.Dir and reads, for
@@ -890,6 +1067,9 @@ func loadBranch(ctx context.Context, inv Invocation, head, plan string) (*rrStat
 		head:    head,
 		plan:    plan,
 		commits: map[string]rrCommit{},
+		top:     top,
+		env:     env,
+		tmpDir:  inv.TmpDir,
 	}
 	if !isHex40(inv.OriginMain) {
 		return nil, fmt.Errorf("%w: origin/main does not name a commit", errGit)
@@ -1062,17 +1242,31 @@ type seenRule struct {
 // judged, oldest first. A range line's START passes the widened START check,
 // and a commit inside a counted range is seen, a merge commit included.
 func (s *rrState) judgeSeen(ctx context.Context, judged []string, rule seenRule) (string, error) {
-	seen, err := s.seenCommits(ctx)
+	unseen, err := s.unseenCommits(ctx, judged, rule)
 	if err != nil {
 		return "", err
 	}
+	if len(unseen) == 0 {
+		return "ALL\n", nil
+	}
+	return s.formatCommitList(ctx, "PARTIAL", unseen)
+}
+
+// unseenCommits returns the commits judged, in their order, that are not
+// known to be seen by rule; with rule.coverage, a merge commit not asked
+// about is left out (classifyMerge). coverage and merge-gate share it.
+func (s *rrState) unseenCommits(ctx context.Context, judged []string, rule seenRule) ([]string, error) {
+	seen, err := s.seenCommits(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if rule.coverage {
 		if err := s.addCountedCrossCheck(ctx, rule.pats, rule.side, seen); err != nil {
-			return "", err
+			return nil, err
 		}
 		kept, err := s.bookkeepingCommits(ctx)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		for id := range kept {
 			seen[id] = struct{}{}
@@ -1083,11 +1277,11 @@ func (s *rrState) judgeSeen(ctx context.Context, judged []string, rule seenRule)
 	for _, id := range judged {
 		c, err := s.commit(ctx, id)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		parent, single, err := c.single()
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		if _, isSeen := seen[id]; isSeen {
 			continue
@@ -1095,19 +1289,24 @@ func (s *rrState) judgeSeen(ctx context.Context, judged []string, rule seenRule)
 		if single {
 			known, err := s.knownSeenSingle(ctx, id, parent)
 			if err != nil {
-				return "", err
+				return nil, err
 			}
 			if known {
+				continue
+			}
+		} else if rule.coverage {
+			// coverage does not judge a merge commit it does not ask about.
+			v, err := s.classifyMerge(ctx, id)
+			if err != nil {
+				return nil, err
+			}
+			if v.kind == mergeNotAsked {
 				continue
 			}
 		}
 		unseen = append(unseen, id)
 	}
-
-	if len(unseen) == 0 {
-		return "ALL\n", nil
-	}
-	return s.formatCommitList(ctx, "PARTIAL", unseen)
+	return unseen, nil
 }
 
 // commitSummaryLine returns "<12-hex-id> <subject>" for commit id without a

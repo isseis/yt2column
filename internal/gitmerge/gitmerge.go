@@ -134,7 +134,10 @@ func RenameConfig() []string {
 
 // MergeConfig returns a fresh slice of git -c options that every controlled
 // merge, git merge-tree, and attribute check runs with: directory rename
-// detection is off, renormalize is off so no clean filter runs during merge,
+// detection is off, rename detection is on whatever the repository's
+// merge.renames or diff.renames says (so a local setting cannot turn a
+// rename/delete conflict into a clean merge), renormalize is off so no clean
+// filter runs during merge,
 // rerere is off, user attributes files are ignored, attributes come strictly
 // from attrTree (never the work tree), and rename limits match RenameConfig.
 //
@@ -147,6 +150,7 @@ func MergeConfig(attrTree string) ([]string, error) {
 	}
 	return slices.Concat([]string{
 		"-c", "merge.directoryRenames=false",
+		"-c", "merge.renames=true",
 		"-c", "merge.renormalize=false",
 		"-c", "rerere.enabled=false",
 		"-c", "core.attributesFile=/dev/null",
