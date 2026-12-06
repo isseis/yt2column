@@ -38,7 +38,7 @@
 
 作成者とは別のエージェントによる追加の PR レビュー（受け渡しのレビュー）を、独立したコマンド `/relayreview` にする。プロンプトを作るフェーズ（プロンプトのフェーズ）と、結果を取り込むフェーズ（結果のフェーズ）に分け、その間はファイルで受け渡す。レビュアーのモデルとハーネスは決め打ちしない。初めは PR を作った後だけ走らせ、mk* や `/runplan` への組み込みを妨げない形にする。結果のファイルは信頼しない入力として読み、反証を先にして、証拠のある指摘だけを採る。記録は PR 本文の決まった形の節と記録の行に残すが、判定のツール `decide` の判定にも、エスカレーションの判定にも数えない。同じ系統のレビュアーも止めず、別の系統を勧め、同じ系統であることを記録する。コマンドを呼ぶことで、その PR に限って、名前を挙げたネットワークの操作だけを承認する。修正のコミットと記録のコミットと push と PR 本文の書き換えは、Go の守りの道具 `fixprguard` を通し、受け渡しの契約（プロンプトのファイルと結果のファイルの形の取り決め）とフェーズの間の git の状態の比べも、`fixprguard` に置く。
 
--   **食い違い:** `.claude/commands/relayreview.md` と Antigravity の入口、`CLAUDE.md` のコマンドの一覧と「Tool Execution Safety」の承認、書き込みの守りの道具はまだなく、試行はメモリの手順で続いている。[review_system.md](../guides/review_system.md) は、この試行を、まだ手順として決まっていない「試行中の手順」として、扱う対象から外している。決定に合わせるのは https://github.com/isseis/yt2column/issues/1301 である。また、決定 2 は、修正のコミットにローカルの CLI レビューをかけず、マージの前のクロスチェックに見させる。これは、PR を開いた後の変更をローカルの CLI レビューで見るとする今の [ADR-0013](0013-review-setup.md) と、クロスチェックを PR を開く前に 1 回行うとする今の [ADR-0050](0050-fable-partial-review.md) と食い違う。この 2 つを変えるのはタスク 0151（[issue #1288](https://github.com/isseis/yt2column/issues/1288)）で、`/relayreview` の実装は、0151 がそれらの ADR を更新し、マージの前のクロスチェックを入れた後に行う。
+-   **食い違い:** `.claude/commands/relayreview.md` と Antigravity の入口、`CLAUDE.md` のコマンドの一覧と「Tool Execution Safety」の承認、書き込みの守りの道具はまだなく、試行はメモリの手順で続いている。[review_system.md](../guides/review_system.md) は、この試行を、まだ手順として決まっていない「試行中の手順」として、扱う対象から外している。決定に合わせるのは https://github.com/isseis/yt2column/issues/1301 である。
 
 仕様は [0154 要件定義書](../../tasks/0154_relay_review/01_requirements.md) の機能要件にある。実装の後は、手順の正本は `.claude/commands/relayreview.md` に、レビュー体制の中での位置は [review_system.md](../guides/review_system.md) にある。
 

@@ -43,7 +43,6 @@ PR を開く前に、ハーネスごとに `_context.md` が定めるクロス�
 -   **選んだもの：** タスクの PR を開くコマンド（`/mkreq`・`/mkarch`・`/mkplan`・`/runplan`）は、PR を開く前に、クロスチェックの部分レビューを行う。`/runplan` ではローカルの CLI レビューと並列に行う。タスク文書の PR（`/mkreq`・`/mkarch`・`/mkplan`）ではローカルの CLI レビューを走らせないので（[ADR-0013](0013-review-setup.md) の決定 3）、部分レビューだけを行う。
 -   **理由：** PR を開く前に直せば、人のレビューは直した後の PR から始まるためである。PR を開いたときの PR レビューはない（[ADR-0013](0013-review-setup.md)）。この理由は [0118 要件定義書](../../tasks/0118_codex_removal/01_requirements.md) で改めたもので、それまでは Codex の最初の PR レビューが修正を見ることを理由にしていた。
 -   **回数：** `/runplan` でも phase group ごとではなく、PR につき 1 回とする。費用が phase group の数だけ増えるためである。
--   **食い違い（タスク文書の PR）:** 今のコマンドの定義（`_lib/task-pr-handoff.md` の Part B step 1、`_lib/local-cli-review.md`、`_lib/cross-check-review.md`、`_lib/simple-process.md`）と `CLAUDE.md` は、タスク文書の PR でも部分レビューをローカルの CLI レビューと並列に走らせ、指摘をまとめてトリアージする。決定に合わせるのは https://github.com/isseis/yt2column/issues/1288 である。
 
 ### 2. 見る箇所を 4 つの基準に絞る
 
@@ -127,7 +126,6 @@ PR を開く前に、ハーネスごとに `_context.md` が定めるクロス�
 ### 8. PR を作成した後の修正は、マージの質問の前に部分レビューで見る（論点 10）
 
 -   **選んだもの：** `/runpr` は、マージの質問の前に部分レビューを走らせる（マージの前のクロスチェック）。見るのは、エスカレーションの判定の範囲のうち、ローカルの CLI レビューも部分レビューの記録（`run` と、理由が `no-target` の `not run`）も見たと分からない commit である。空の commit、計画書のチェックボックスだけの commit、`/runpr` の記帳の行だけの commit、問わない `origin/main` の取り込みの merge commit は、見たかを問わない（[ADR-0013](0013-review-setup.md) の決定 3）。
-    -   **食い違い:** 今のコマンドの定義（`runpr.md`、`_lib/cross-check-review.md`、`_lib/local-cli-review.md`、`crosscheck.md`）は部分レビューの修正を 2 回目の試行のローカルの CLI レビューで確かめており、マージの前のクロスチェックを持たない。決定に合わせるのは https://github.com/isseis/yt2column/issues/1288 である。
     -   **役割：** PR の種類の役割（決定 4）とし、単独の変更の PR は軽い側にする。
     -   **回数：** 1 回の `/runpr` の実行につき多くても 1 回とする。その後に同じ実行の中で入った commit は、次の `/runpr` の実行で見る。
     -   **守り：** `/fixpr` の Phase 4.5 と同じ守り（git の状態の比較と、ガードツールによる push）の下で走らせる（[ADR-0015](0015-untrusted-review-threads.md) の決定 2）。
@@ -148,7 +146,6 @@ PR を開く前に、ハーネスごとに `_context.md` が定めるクロス�
     -   **`no-target` の記録：** 照合済みのモデル ID を `run` の行と同じ形で書き、`run` の行と同じ照合で役割を読む。モデルのない古い行は、軽い側の PR でだけ数える。
     -   **PR の種類：** `/runpr` は、手順 2 が分ける PR の種類と、PR が足すタスク文書（足すものがなければ変えるもの）から、PR の種類の表の COMMAND を求める。PR を開いたコマンドの側に合わせ、`/mkplan` の PR が先行文書の字句を直しただけで重い側にならないようにする。単独の変更の行（軽い側）を、PR の種類の表に足す。
     -   **取り込みの merge：** 判定のツールが、git の計算する merge の結果との tree の比較と、`main-reference` の箇所を求める。PR を開く前の merge check も、同じ求め方を使う。照合する語は、文書をはっきり指すもの（パス、タスクのディレクトリ名、`ADR-NNNN` と ADR のファイル名、コマンドの定義の相対パス）に限り、素のファイル名と 4 桁の番号では照合しない。ただし、同じタスクのディレクトリのファイルの中では、そのタスクの文書を素のファイル名でも照合する。手で解いた箇所の差分（`git show --remerge-diff`）は、作業ツリーの属性を読まず、merge の計算と同じ木の属性と拒む規則で作る。
-        -   **食い違い:** 今の `_lib/cross-check-review.md` の「The merge check」は、`main-reference` の箇所を判定のツールに求めず、素のファイル名と 4 桁の番号でも照合し、手で解いた箇所の差分を作業ツリーの属性で作る。決定に合わせるのは https://github.com/isseis/yt2column/issues/1288 である。
     -   **範囲：** 判定のツールが、見る commit と問う merge commit の一覧を返す。記録の範囲は `main` の commit を含まない形にし、確かめられない merge commit があるとき、または対象が上限を超えるときだけ PR の全体を見る。PR の全体を見るときも、問う merge commit の手で解いた箇所と `main-reference` の箇所を渡す。
 -   **理由：** 行で宣言すれば、有効かの判定の規則 2 と規則 4 は、`Cross-check fixes:` の行を足して読むだけで済む。クロスチェックの修正を `Local CLI review: not run` の行で書かないのは、ローカルの CLI レビューを走らせないタスク文書の PR のブランチに、その行を置かないためである。PR の種類で形を書き分けないよう、どの PR でも同じ形にする。`no-target` になるのはモデルの照合を通った後だけなので、照合済みの ID を書けば役割を確かめられる。PR の種類は `/runpr` がすでにブランチから読んでおり、新しい記録の行は、それより前に開いた PR にない。`main-reference` の定義を 1 か所に置かないと、PR を開く前とマージの前で、同じ merge の扱いが食い違いうる。素のファイル名で照合すると、`01_requirements.md` のように多くのタスクが同じ名前を持つため、ほぼすべての取り込みが問うものになり、取り込む前に書いた記録を数えて見直しを省く効果がなくなる。範囲については、取り込みより前から始まる範囲の差分には `main` の変更が混ざり、判定のツールは `main` の commit を含む範囲の記録を数えない（[0151 設計書](../../tasks/0151_local_cli_review_per_pr/02_architecture.md)「設計の際に決めたこと（2026-12-03）」）。
 
