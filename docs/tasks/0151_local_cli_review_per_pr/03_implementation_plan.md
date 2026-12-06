@@ -289,7 +289,7 @@ merge の計算、`merge-reference`、`coverage` の merge commit の分け方�
   - 対象: `internal/decide/review_records.go`、`.claude/commands/_lib/cross-check-review.md` の「Record lines」、`internal/devscripts/review_records_test.go`
   - merge-gate の印の解析を足し、「Record lines」に印の行を足す（1.4 の決定 4）。`coverage` と同じ判定の関数で、設計書 3.7.3 の出力（`SKIP`・`REVIEW`・`WHOLE`・`FAIL`）、自身の修正、見る対象の一覧、記録の START、上限、出力の順を実装する。
   - テスト: 設計書 7.1 の「`merge-gate`」の場合。50 コミットと 200 か所の上限はちょうどの値と 1 つ超えた値で、`LAST_REVIEWED` が HEAD に等しい場合も確かめる。前の `/runpr` の `merge-gate` の `not run` の記録があっても、次の実行で `REVIEW` になること。
-- [ ] **ステップ 4-5: 文書を合わせる**
+- [x] **ステップ 4-5: 文書を合わせる**
   - 対象: `internal/decide/review_records.go` の冒頭の注釈、`internal/decide/decide.go` のパッケージの注釈（`:5`〜`:9`）と `Run` の注釈（`:45`〜`:46`）、`CLAUDE.md`、`.claude/commands/_context.md`、`docs/dev/adr/0050-fable-partial-review.md`、`docs/dev/adr/0013-review-setup.md`
   - 冒頭の注釈の「writes no file」「no attribute applies」と入力の項目（`review_records.go:64`、「git's object database and the arguments only」）、`decide.go` の「writes no files」を、設計書 3.7.4 のとおり、一時的な object の格納先と `info/attributes`・リポジトリの設定を読むことに合わせて書き直す。
   - `CLAUDE.md` の判定のツールの例外の範囲に、PR の変えたファイルの内容の照合と merge の計算の tree の比較を足す（設計書 3.7.6）。`_context.md` の表を確かめるモードの一覧に `merge-gate` を足す。

@@ -148,15 +148,19 @@
 //     origin/main..HEAD. A line that fails a check is ignored; a git step
 //     that fails while checking it is a failure of the mode, never a failed
 //     check.
-//   - Inputs: git's object database and the arguments only; no work tree
-//     file and nothing on standard input. Of the caller's environment only
+//   - Inputs: git's object database and the arguments, and, for the merge
+//     computation, the repository's info/attributes and git configuration
+//     that internal/gitmerge's refusal rules read; no work tree file and
+//     nothing on standard input. Of the caller's environment only
 //     Invocation's PATH, HOME, and TMPDIR reach git; the caller's GIT_
 //     variables and the global and system git configuration and attributes
 //     change nothing. Commits and blobs are read with plumbing commands
-//     (cat-file, diff-tree --raw, rev-list), so no diff driver, text
-//     conversion, or attribute applies. A submodule's change always counts
-//     (--ignore-submodules=none, so neither .gitmodules nor the
-//     configuration hides one), neither replace refs nor a grafts file are
+//     (cat-file, diff-tree --raw, rev-list), so no diff driver or text
+//     conversion applies, and no attribute applies but in the merge
+//     computation, which merges under the first parent's attributes
+//     (attr.tree) only after the refusal rules pass. A submodule's change
+//     always counts (--ignore-submodules=none, so neither .gitmodules nor
+//     the configuration hides one), neither replace refs nor a grafts file are
 //     followed (GIT_NO_REPLACE_OBJECTS, and GIT_GRAFT_FILE set to /dev/null),
 //     and a partial clone's missing object fails instead of being fetched
 //     (GIT_NO_LAZY_FETCH).
@@ -165,7 +169,9 @@
 //     origin/main:.claude/commands/_context.md prints "PARTIAL" alone (no
 //     count), a diagnostic on standard error, and exits 1. A caller reads a
 //     status other than 0, or a first line of another form, as PARTIAL.
-//   - It uses no network and writes no file.
+//   - It uses no network and writes nothing in the repository: the only
+//     file it writes is the temporary object directory of the merge
+//     computation under TMPDIR, which it removes.
 //
 // Mode unreviewed: the commits of a PR the local CLI review did not review,
 // for the PR description (.claude/commands/_lib/task-pr-handoff.md, Part B

@@ -874,7 +874,12 @@ its security rules in `docs/dev/security.md` §8.
   `/fixpr` writes into the argument files, the bookkeeping lines of a task
   document's Document Status table and change history that a commit
   changes, as `internal/planmarker`'s `ReadTaskDoc` classifies them (the
-  bookkeeping commits of `coverage`), the PR facts file of
+  bookkeeping commits of `coverage`), the content of the files a PR
+  changes, which `merge-reference` (and through it `coverage` and
+  `merge-gate`) compares with the reference words of the documents main's
+  side of a merge commit changed, the tree `git merge-tree` computes for a
+  merge commit's parents, compared with the merge commit's tree, the PR
+  facts file of
   `fixpr-route` (read by `internal/fixprroute`'s `ParsePRView`), the
   names of the ADR files, and what `worktree-state` reads: the tag of each
   `git ls-files -v` item, the trailing `/` of a directory item of the

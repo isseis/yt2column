@@ -127,7 +127,7 @@ PR を開く前に、ハーネスごとに `_context.md` が定めるクロス�
 ### 8. PR を作成した後の修正は、マージの質問の前に部分レビューで見る（論点 10）
 
 -   **選んだもの：** `/runpr` は、マージの質問の前に部分レビューを走らせる（マージの前のクロスチェック）。見るのは、エスカレーションの判定の範囲のうち、ローカルの CLI レビューも部分レビューの記録（`run` と、理由が `no-target` の `not run`）も見たと分からない commit である。空の commit、計画書のチェックボックスだけの commit、`/runpr` の記帳の行だけの commit、問わない `origin/main` の取り込みの merge commit は、見たかを問わない（[ADR-0013](0013-review-setup.md) の決定 3）。
-    -   **食い違い:** 今のコマンドの定義（`runpr.md`、`_lib/cross-check-review.md`、`_lib/local-cli-review.md`、`crosscheck.md`）は部分レビューの修正を 2 回目の試行のローカルの CLI レビューで確かめており、これらのコマンドと判定のツール（`internal/decide/review_records.go`）はマージの前のクロスチェックを持たない。決定に合わせるのは https://github.com/isseis/yt2column/issues/1288 である。
+    -   **食い違い:** 今のコマンドの定義（`runpr.md`、`_lib/cross-check-review.md`、`_lib/local-cli-review.md`、`crosscheck.md`）は部分レビューの修正を 2 回目の試行のローカルの CLI レビューで確かめており、マージの前のクロスチェックを持たない。決定に合わせるのは https://github.com/isseis/yt2column/issues/1288 である。
     -   **役割：** PR の種類の役割（決定 4）とし、単独の変更の PR は軽い側にする。
     -   **回数：** 1 回の `/runpr` の実行につき多くても 1 回とする。その後に同じ実行の中で入った commit は、次の `/runpr` の実行で見る。
     -   **守り：** `/fixpr` の Phase 4.5 と同じ守り（git の状態の比較と、ガードツールによる push）の下で走らせる（[ADR-0015](0015-untrusted-review-threads.md) の決定 2）。
