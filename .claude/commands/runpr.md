@@ -788,7 +788,8 @@ wait for CI, the merge gate, and Escalation; then step 4.
      `pwd` prints it. When it stops, or its `head` differs from the `<HEAD>`
      passed to `merge-gate`, stop `/runpr` and report; do not merge.
   3. **The review.** Run "Entry 5: merge gate" with COMMAND and TASK_DIR
-     (step 2), GATE = the `merge-gate` output, ROOT, and GUARD = this call:
+     (step 2), GATE = the `merge-gate` output, ROOT, BEGIN_HEAD =
+     `review-begin`'s `head`, and GUARD = this call:
 
      ```
      fixprguard review-check --protocol 10 --baseline <baseline>

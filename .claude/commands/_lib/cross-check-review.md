@@ -723,11 +723,19 @@ It takes:
   no further git, and return the result for the caller's report.
 - **ROOT** — the absolute path of the worktree root, which the caller
   recorded without running git. GUARD runs from it.
+- **BEGIN_HEAD** — the `head` that `review-begin` printed, which the caller
+  checked equals the HEAD it passed to the `merge-gate` mode, so GATE was
+  computed for it.
 
 1. **Start.** Look COMMAND up in "The PR kind" (a COMMAND not in it stops,
    as that section says). Run GUARD. Confirm `git status --short` is empty;
    when it is not, stop and report, committing or discarding nothing. Keep
-   HEAD_GATE = `git rev-parse HEAD`, the HEAD the worker sees.
+   HEAD_GATE = `git rev-parse HEAD`, the HEAD the worker sees. When
+   HEAD_GATE is not BEGIN_HEAD, stop this entry and the calling command,
+   run no further git, and return that HEAD moved after the baseline: GUARD
+   passes a HEAD that has moved by single-parent commits, but GATE lists
+   only what it computed for BEGIN_HEAD, so a record up to HEAD_GATE would
+   count commits no worker read.
 2. **The target.** Read GATE's first line:
    - `REVIEW <START> <n> range`: RANGE = `<START>..HEAD`, read as one diff,
      as on the standalone path.

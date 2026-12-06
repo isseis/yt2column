@@ -814,6 +814,7 @@ find . -path ./.git -prune -o -type l -print | LC_ALL=C sed 's/\^/^^/g' | LC_ALL
 - `capped` か `interrupted` のとき: 止まったコマンドがもう動いていないことを確かめる。報告された実行ごとのディレクトリの `status` のファイルがあり、`ps` にそのコマンド（`make` や `git commit`）がなく、git のディレクトリに `index.lock` がないこと。止める操作が失敗した `capped` では、コマンドがまだ動いていることがある。終わるまで (a)・(b) に進まない。
 - `ignored` のとき: 8.1 の手順で、変わったファイルを確かめる。基準値は、`review-begin` の出力の `mg4` で始まる値である。
 - `config`・`hooks`・`info` の違いか、状態の比較の違いのとき: 8 章の表の `git-state-changed` の行のとおりに調べ、意図しない変更を取り除く。
+- どの場合も、(a)・(b) の前に、hooks と config に意図しない変更がないことを確かめる。(a)・(b) の git のコマンドは hooks と config のコマンドを走らせるが、最後の `review-check` の後の変更は比べられていない（`capped`・`interrupted` の build checks は、その後にブランチのコードを走らせている）。hooks は `git rev-parse --git-path hooks` のディレクトリ、config は `git config --list --show-origin` で見る。
 
 この手順は、ブランチをリモートのブランチの状態に戻すだけである。調べた commit を PR に残したいときは、この手順では扱わない。戻した後に人が判断する。
 
@@ -828,17 +829,19 @@ git log --stat "refs/remotes/origin/$branch..HEAD"
 git log --oneline "HEAD..refs/remotes/origin/$branch"
 ```
 
-**(b) 戻す。** 次の手順は、リモートのブランチを取ってき直し、今の HEAD をブランチ `merge-gate-backup/<ブランチ>` に残し、未コミットの変更（未追跡のファイルを含む）を stash に退避してから、作業ツリーとブランチをリモートのブランチの状態にする。git が無視するファイルには触れない。1 行目の `set -e` で、どれかの行が失敗すればそこで止まり、残りの行を走らせない（取ってこられないまま古い追跡ブランチに戻したり、退避できないまま変更を捨てたりしない）。HEAD がブランチにいないとき（detached HEAD）も、2 行目で止まる。前に作った `merge-gate-backup/<ブランチ>` が残っていれば、4 行目で、まだ何も変えずに止まるので、その中身を確かめて消してからやり直す。
+**(b) 戻す。** 次の手順は、リモートのブランチを取ってき直し、今の HEAD をブランチ `merge-gate-backup/<ブランチ>` に残し、未コミットの変更（未追跡のファイルを含む）を stash に退避してから、作業ツリーとブランチをリモートのブランチの状態にする。git が無視するファイルには触れない。ブロック全体は括弧の中のサブシェルで走り、2 行目の `set -e` で、どれかの行が失敗すればそこで止まり、残りの行を走らせない（取ってこられないまま古い追跡ブランチに戻したり、退避できないまま変更を捨てたりしない）。サブシェルなので、端末に貼り付けて走らせても、失敗したときに端末のシェルは終わらず、後のコマンドにも `set -e` は残らない。HEAD がブランチにいないとき（detached HEAD）も、3 行目で止まる。前に作った `merge-gate-backup/<ブランチ>` が残っていれば、5 行目で、まだ何も変えずに止まるので、その中身を確かめて消してからやり直す。
 
 退避した変更と残した commit は、中身を確かめてから、必要なければ消す。stash の一覧は git のディレクトリを共有するほかの worktree のものも含むので、`git stash drop` を引数なしで実行しない。`git stash list --format='%gd %gs'` で `merge gate leftovers on <ブランチ>` の行を探し、その `stash@{n}` を名指しして消す。残した commit は `git branch -D merge-gate-backup/<ブランチ>` で消す。
 
 ```sh
+(
 set -e
 branch=$(git symbolic-ref --short HEAD)
 git fetch origin "+refs/heads/$branch:refs/remotes/origin/$branch"
 git branch "merge-gate-backup/$branch" HEAD
 git stash push --include-untracked -m "merge gate leftovers on $branch"
 git reset --hard "refs/remotes/origin/$branch"
+)
 ```
 
 戻した後、`git status` が変更を示さず、`git rev-parse HEAD` が `git ls-remote origin "refs/heads/$branch"` の OID と同じであることを確かめてから、`/runpr` を走らせ直す。push が届いていた場合は、届いた commit がそのまま残り、次のマージの前のクロスチェックがそれを含めて判定する。
