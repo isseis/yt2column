@@ -342,35 +342,35 @@ merge の計算、`merge-reference`、`coverage` の merge commit の分け方�
 
 CLI の呼び出し元を 2 つにし、マージの前のクロスチェックを置く（設計書 3.1〜3.6）。手順の文の詳細は設計書の各節のとおりとし、ここでは変える節と、同じ commit で直す文書のガードを挙げる。文書を変える commit は、その文書を読むガードを同じ commit で直し、どの commit でもグリーンゲートが通るようにする。
 
-- [ ] **ステップ 6-1: CLI の共有の手順を変える**
+- [x] **ステップ 6-1: CLI の共有の手順を変える**
   - 対象: `.claude/commands/_lib/local-cli-review.md`
   - 手順 6 を 1 回の試行にし、Terms・呼び出し元の一覧・RECORD の表を設計書 3.1.1〜3.1.3 のとおりにする。手順 7 の表の書く手順の欄を、変えた後の手順に合わせる。修正の範囲の行を書く。「Reading the record lines」に試行の開始の行の扱いを足す。「Triage rules」の冒頭の一覧に「Entry 5: merge gate」を足す。
   - GUARD・ROOT・出力 `HANDOFF` とその扱いを消す。`LONG_RUN_CAP` を消す（1.4 の決定 10）。
   - 同じ commit で直すガード: `internal/devguard/fixpr_docs_test.go::TestLocalReviewGuard` から、`local-cli-review.md` の GUARD と `fixpr.md` の Phase 4.5 の確かめを除く。
-- [ ] **ステップ 6-2: クロスチェックの共有の手順を変える**
+- [x] **ステップ 6-2: クロスチェックの共有の手順を変える**
   - 対象: `.claude/commands/_lib/cross-check-review.md`
   - 「The PR kind」に `standalone` の行を足す（設計書 3.5.1）。「Entry 5: merge gate」と「Launch alone」を足す（3.5.2、3.5.3）。Entry 5 の build checks と `git commit` は、CAP 30 分の `long-run` で走らせる（1.4 の決定 10）。その `long-run` が `capped` か `interrupted` で終わったときは、今の `LONG_RUN_CAP` の規則と同じく、`/runpr` をその場で止め、記録のコミットも、`review-push` も含めて git をそれ以上起動しない（1.4 の決定 10）。報告には、コマンド、種類、実行ごとのディレクトリ、`capped` なら止める操作が失敗したかを書き、ガイドの止まったときの対処（ステップ 7-3）を示す。
   - 「The standalone path」「The merge check」は CLI を呼ばず、修正を `Cross-check fixes:` の行で書く。「The merge check」の手順 1 は `main-reference` を `merge-reference` モードで得て、`git show --remerge-diff` に設計書 3.5.3 の設定を渡す。
   - 冒頭の説明、入口の表、「What the entries take and return」、「Entry 3: checkpoint」、「The handoff stop」、「Scope criteria」、「The prompt」、「Reading the record lines」を設計書 3.5.3・3.5.5 のとおりに直す。
   - 同じ commit で直すガード: `TestLocalReviewGuard` に、「Entry 5: merge gate」が GUARD と ROOT を宣言し、git を起動する各手順（build checks、README の同期、ステージ、commit）が GUARD を挙げることを足す。`TestRemovedCommandLiterals` を「Entry 5: merge gate」の節にも当て、`git push` がないことを確かめる。「The merge check」の `merge-reference` の呼び出しを、`TestDecideToolCallForm` の `decideRuns` と `TestReviewRecordsCallSite` に足す。`internal/devscripts/review_records_test.go::TestCrossCheckKindTable` に、各行の SIDE と役割が対応すること（`cross-check` と `heavy`、`cross-check-light` と `light`）と、SIDE を `coverage`・`merge-gate` も受けることを足す。`TestRecordCommitsCheckMention` に「Entry 5: merge gate」の記録の commit を足す。
-- [ ] **ステップ 6-3: `/runplan` と Part B を変える**
+- [x] **ステップ 6-3: `/runplan` と Part B を変える**
   - 対象: `.claude/commands/runplan.md`、`.claude/commands/_lib/task-pr-handoff.md`
   - `runplan.md` の手順 4・4.5・7.7・7.8・5a・8 と「Before the PR」の B1・B3 を設計書 3.2 のとおりに直し、`LOCAL_REVIEW` を渡さない。手順 7 と手順 7.5 は、手順 7.7 を指す記述だけを変える（AC-04）。
   - Part B の入力 `LOCAL_REVIEW` を消し、手順 1・1.5・2.5・3 と「Continuing after the handoff」を設計書 3.3 のとおりに直す。
   - 同じ commit で直すガード: `TestReviewRecordsCallSite` の Part B の手順 2.5 の行を除き、`cli-attempts`（`runplan.md` の手順 7.7 と B1）と、Part B の手順 3 の `unreviewed`・`cross-check-fixes`・`coverage` の行を足す。1 つの節に複数の呼び出しがあるので、`checkDecideCallSite`（`review_records_test.go:352`）が最初の書き出しだけでなく全部を見るように直す。`TestDecideToolCallForm` の `decideRuns` に、この commit で書く呼び出しを足す。
-- [ ] **ステップ 6-4: `/fixpr` の Phase 4.5 を消す**
+- [x] **ステップ 6-4: `/fixpr` の Phase 4.5 を消す**
   - 対象: `.claude/commands/fixpr.md`、`.claude/commands/_lib/harness.md`
   - 「Phase 4.5」と、その止まり方の報告と、Phase 4.5 の `long-run` の記述を消す。「Phase 4」は Phase 4.5 を指す記述だけを変える（AC-14）。Phase 4.5 を指すほかの記述を、マージの前のクロスチェックが見る形に直す（設計書 3.4）。`harness.md` の「The `long-run` contract」のうち、Phase 4.5、`check`・`push-review`、CodeRabbit CLI を述べる文（用途と CAP の行、規則 1 の例外、`interrupted` の理由）を、「Entry 5: merge gate」の build checks と `git commit` に合わせて直す（1.4 の決定 10）。
   - 同じ commit で直すガード: `TestFixprguardCallSites` の Phase 4.5 の行（`fixpr_docs_test.go:260`・`:261`）、`TestRemovedCommandLiterals` の `fixprPhase45` の見出し、`cmd/fixprguard/docs_test.go::TestDocumentedInvocationsParse` の `fixpr.md` の一覧の `cmdCheck`・`cmdPushReview`。
-- [ ] **ステップ 6-5: `/runpr` を変える**
+- [x] **ステップ 6-5: `/runpr` を変える**
   - 対象: `.claude/commands/runpr.md`
   - 「Authorization」、手順 1（単独の変更）、手順 2（PR の種類）、手順 3（順序、マージの前のクロスチェック、守りと push、止まる場合、エスカレーションの判定の SIDE、Phase 4.5 を指す記述）、手順 4（要約の kind 13、マージの前のクロスチェックの行、戻し）を、設計書 3.6 のとおりに直す。「The recommendation」の写し方は変えない（AC-30）。
   - 同じ commit で直すガード: `TestReviewRecordsCallSite` と `TestDecideToolCallForm` の `decideRuns` に、`merge-gate` と SIDE を渡す `coverage`（手順 3）と `unreviewed`（手順 1）の呼び出しを足す。`TestFixprguardCallSites` と `TestDocumentedInvocationsParse` の `runpr.md` の一覧に `review-begin`・`review-check`・`review-push` を足す。`TestLocalReviewGuard` に、`runpr.md` が `fixprguard review-check` を GUARD として渡すことを足す。`TestRemovedCommandLiterals` を `runpr.md` の手順 3 の節にも当てる。
-- [ ] **ステップ 6-6: ほかの手順の文書を合わせる**
+- [x] **ステップ 6-6: ほかの手順の文書を合わせる**
   - 対象: `.claude/commands/crosscheck.md`、`_lib/harness-antigravity.md`、`_lib/harness-claude.md`、`_lib/pr-review-escalation.md`、`_lib/triage-pattern.md`、`_lib/simple-process.md`、`_context.md` の「Guard tool」の行、`_lib/decide-tool.md`
-  - `_lib/harness-antigravity.md` は、`remerge-diff` の書き出しと、`long-run` の昇格の表・規則 1 の `.git` の置き場所の読み取り・昇格の理由・「11. long-run」のうち Phase 4.5 と CodeRabbit CLI を述べる文を直す。CodeRabbit CLI の行を除き、build checks と `git commit` は Entry 5 のものとする。作業ツリーの中のサンドボックスの実行が手順を進めない理由は、`not run` で続く Entry 5 について確かめ直す。成り立たないときは、ADR-0055 の決定 4 を変えることになるので、`runplan.md` の決定の変更として人に尋ねる。`_lib/harness-claude.md` は、「11. long-run」の CAP 30 分の用途を直す。
+  - `_lib/harness-antigravity.md` は、`remerge-diff` の書き出しと、`long-run` の昇格の表・規則 1 の `.git` の置き場所の読み取り・昇格の理由・「11. long-run」のうち Phase 4.5 と CodeRabbit CLI を述べる文を直す。CodeRabbit CLI の行を除き、build checks と `git commit` は Entry 5 のものとする。作業ツリーの中のサンドボックスの実行が手順を進めない理由は、`not run` で続く Entry 5 について確かめ直す。成り立たないときは、ADR-0055 の決定 4 を変えることになるので、`runplan.md` の決定の変更として人に尋ねる。`_lib/harness-claude.md` の「11. long-run」は CAP 30 分の用途を名指さないので、変えない。
   - 設計書 2.2 の表と 3.10 のとおりに直す。`pr-review-escalation.md` は「Criteria」の基準 4 の関門の一覧に AC-31 の 4 つと、判定のツールの項目の `internal/gitmerge`（設計書 3.10）を足し、「Criteria」の冒頭の段落の COVERAGE の説明（「for a change under the other criteria only」の文）を `coverage` が見るものに合わせる。ファイルの冒頭の、変更をローカルの CLI レビューで見るという段落も、マージの前のクロスチェックを含む形に直す（AC-37）。この段落は「Criteria」の外にあり、AC-30 の検査の外である。基準 1〜5 のほかの文は変えない（AC-30）。
-- [ ] **ステップ 6-7: 呼び出し元のガード**
+- [x] **ステップ 6-7: 呼び出し元のガード**
   - 対象: `internal/devguard/`（新しいテスト）
   - 新しいガード `TestLocalCLIReviewCallers` を足す。`local-cli-review.md` が宣言する呼び出しの形（「follow `_lib/local-cli-review.md`」）でこの手順を呼ぶコマンドの定義の節の集まりを集め、呼び出し元の一覧と RECORD の表の呼び出し元の列と比べる（1.4 の決定 9）。許すかを節ごとの一覧で決めず、名指しの直前と直後の形で決める。`local-cli-review.md` 自身は読まない（呼び出しの形を引用で持つため）。手順のパスの名指しを次の 3 つに分ける。(1) 直後に節の参照（` step <N>` か、`, "<見出し>"`・` "<見出し>"`）が続くものは参照である。(2) そうでないもののうち、直前の語が `follow` のものは呼び出しである。(3) そうでないもののうち、直前の語が手順を走らせる動詞（`run`・`use`・`invoke`・`execute`・`apply`）のものは、宣言の形でない呼び出しとして失敗とする（今の `_lib/task-pr-handoff.md` の「Run `_lib/local-cli-review.md` once」がこれに当たり、PR-5 で消える）。ほかの名指し（説明の文や表のセルの中の名指し。今の `runpr.md:9`、`_lib/pr-review-escalation.md:11`、`_lib/triage-pattern.md:7`、`_lib/cross-check-review.md:20-21` など）は参照である。照合は、語の大文字と小文字、パスの 2 つの書き方（`_lib/…` と `.claude/commands/_lib/…`）、行をまたぐ空白を同じに扱う。テストには、3 つの形と、`run` の形が失敗することを、文書のサンプルで確かめる場合を置く。呼び出し元の 2 つ（設計書 3.1.1）の 3 つの節（ステップ 6-3 の `runplan.md` の手順 7.7 と B1、ステップ 6-5 の `runpr.md` の手順 1）は、(2) の形で書く。
 
