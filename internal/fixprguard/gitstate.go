@@ -781,7 +781,20 @@ const (
 // review-check and review-push prints, in the order the guide's table lists them, so the guide can be
 // checked against them.
 func HeadLineRules() []string {
-	return []string{string(lineMergeCommit), string(lineRootCommit), string(lineNoPhase4), string(linePhase4Mismatch), string(lineTooLong)}
+	names := make([]string, 0, len(headLineRules))
+	for _, rule := range headLineRules {
+		names = append(names, string(rule))
+	}
+	return names
+}
+
+// headLineRules is the order HeadLineRules gives.
+var headLineRules = []lineRule{
+	lineMergeCommit,
+	lineRootCommit,
+	lineNoPhase4,
+	linePhase4Mismatch,
+	lineTooLong,
 }
 
 // lineError builds every head stop that carries a Rule; by convention no
@@ -854,6 +867,48 @@ func (w *Worktree) followsBaseline(ctx context.Context, base Baseline, head stri
 	}
 }
 
+// headCheck compares HEAD, the OID headState read, with one kind of head
+// rule. It returns the number of commits after the rule's anchor and the OID
+// the push target must be at.
+type headCheck func(w *Worktree, ctx context.Context, base Baseline, head string, rule headRule) (commits int, wantRemote string, err error)
+
+// headChecks maps each head rule kind to its check; a kind with no entry is
+// refused.
+var headChecks = map[headRuleKind]headCheck{
+	headIsCommit:        (*Worktree).headIsCommitCheck,
+	headFollowsPhase4:   (*Worktree).headFollowsPhase4Check,
+	headFollowsBaseline: (*Worktree).headFollowsBaselineCheck,
+}
+
+// headIsCommitCheck: HEAD is the rule's commit; the push target must be at
+// the baseline's OID.
+func (w *Worktree) headIsCommitCheck(_ context.Context, base Baseline, head string, rule headRule) (int, string, error) {
+	if head != rule.commit {
+		return 0, "", &GitStateError{Parts: []string{PartHead}}
+	}
+	return 0, base.remoteOID, nil
+}
+
+// headFollowsPhase4Check: HEAD follows the Phase 4 commit, the rule's
+// commit; the push target must be at it.
+func (w *Worktree) headFollowsPhase4Check(ctx context.Context, base Baseline, head string, rule headRule) (int, string, error) {
+	commits, err := w.followsPhase4(ctx, base, head, rule.commit)
+	if err != nil {
+		return 0, "", err
+	}
+	return commits, rule.commit, nil
+}
+
+// headFollowsBaselineCheck: HEAD is the baseline's commit or follows it; the
+// push target must be at it.
+func (w *Worktree) headFollowsBaselineCheck(ctx context.Context, base Baseline, head string, _ headRule) (int, string, error) {
+	commits, err := w.followsBaseline(ctx, base, head)
+	if err != nil {
+		return 0, "", err
+	}
+	return commits, base.head, nil
+}
+
 // checkBranch is the one place a branch difference is classified: HEAD off
 // the baseline's branch (another branch, or detached) is PartBranch, never
 // PartHead, and a caller compares HEAD only after it passes.
@@ -883,26 +938,13 @@ func (w *Worktree) compareState(ctx context.Context, base Baseline, rule headRul
 	if err := checkBranch(base, branch); err != nil {
 		return stateResult{}, err
 	}
-	var wantRemote string
-	commits := 0
-	switch rule.kind {
-	case headIsCommit:
-		if head != rule.commit {
-			return stateResult{}, &GitStateError{Parts: []string{PartHead}}
-		}
-		wantRemote = base.remoteOID
-	case headFollowsPhase4:
-		if commits, err = w.followsPhase4(ctx, base, head, rule.commit); err != nil {
-			return stateResult{}, err
-		}
-		wantRemote = rule.commit
-	case headFollowsBaseline:
-		if commits, err = w.followsBaseline(ctx, base, head); err != nil {
-			return stateResult{}, err
-		}
-		wantRemote = base.head
-	default:
+	headCheckFn, ok := headChecks[rule.kind]
+	if !ok {
 		return stateResult{}, fmt.Errorf("%w: unknown head rule", ErrInvalidInput)
+	}
+	commits, wantRemote, err := headCheckFn(w, ctx, base, head, rule)
+	if err != nil {
+		return stateResult{}, err
 	}
 	target, err := w.resolvePushTarget(ctx, branch)
 	if err != nil {
