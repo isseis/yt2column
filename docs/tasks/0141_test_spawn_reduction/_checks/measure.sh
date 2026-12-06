@@ -123,7 +123,6 @@ print_env() {
 	echo "== environment =="
 	echo "commit: $(git rev-parse HEAD)"
 	echo "helper-commit: $helper_commit"
-	echo "helper-dir: $here"
 	echo "os: $(uname -srm) $(sw_vers -productVersion 2>/dev/null || true)"
 	echo "cpu: $(sysctl -n machdep.cpu.brand_string 2>/dev/null || true) cores=$(sysctl -n hw.ncpu)"
 	echo "go: $(go version)"
@@ -204,13 +203,17 @@ build_bins_for() {
 	local oid=$1
 	shift
 	verify_commit_dir "$oid"
-	local p b
+	local p b d actual expected
 	for p in "$@"; do
+		d=$(dir_of "$oid" "$p")
+		[ -n "$d" ] || fail "unknown package $p ($oid)"
 		b=$(bin_of "$oid" "$p")
 		[ -x "$b" ] || go test -c -tags test -race -o "$b" "$p" || fail "go test -c $p ($oid)"
 		[ -x "$b" ] || fail "no test binary for $p ($oid)"
-		diff <(cd "$(dir_of "$oid" "$p")" && "$b" -test.list '.*' | grep -E '^(Test|Fuzz)' | sort) \
-			<(awk -F'\t' -v p="$p" '$1==p {print $4}' "$(list_of "$oid")" | sort) >/dev/null ||
+		actual=$(cd "$d" && "$b" -test.list '.*' | grep -E '^(Test|Fuzz)' | sort) ||
+			fail "failed to list functions of $p ($oid)"
+		expected=$(awk -F'\t' -v p="$p" '$1==p {print $4}' "$(list_of "$oid")" | sort)
+		[ "$actual" = "$expected" ] ||
 			fail "the functions of $p differ from its -test.list ($oid)"
 	done
 }
@@ -461,7 +464,8 @@ overall)
 		echo "load before round $i: $LAST_LOAD"
 		/usr/bin/time -l -o "$out/overall-$i.time" go test -tags test -race -count=1 ./... >"$out/overall-$i.log" 2>&1 ||
 			fail "go test ./... failed in round $i (see $out/overall-$i.log)"
-		read -r u s < <(time_of "$out/overall-$i.time")
+		t=$(time_of "$out/overall-$i.time")
+		read -r u s <<<"$t"
 		printf 'overall\t%s\t%s\t%s\n' "$i" "$u" "$s" | tee -a "$out/overall.tsv"
 	done
 	clean_check after
@@ -477,7 +481,9 @@ files)
 	if [ -n "${CHECK_PKGS:-}" ]; then
 		read -r -a pkg_list <<<"$CHECK_PKGS"
 	else
-		mapfile -t pkg_list < <(cut -f1 "$(list_of "$oid")" | sort -u)
+		pkg_out=$(cut -f1 "$(list_of "$oid")" | sort -u)
+		[ -n "$pkg_out" ] || fail "no packages in test list for $oid"
+		mapfile -t pkg_list <<<"$pkg_out"
 	fi
 	build_bins_for "$oid" "${pkg_list[@]}"
 	mkdir -p "$out/logs"
@@ -489,16 +495,20 @@ files)
 			log=$out/logs/setup-$(basename "$(bin_of "$oid" "$p")")-$i
 			run_bin "$oid" "$p" '^$' "$log" "$log.time" ||
 				fail "the setup run of $p failed (see $log)"
-			read -r u s < <(time_of "$log.time")
+			t=$(time_of "$log.time")
+			read -r u s <<<"$t"
 			printf 'setup\t%s\t%s\t%s\t%s\t%s\n' "$p" "$i" "$u" "$s" "$LAST_LOAD" >>"$out/setup.tsv"
 			for f in $(awk -F'\t' -v p="$p" '$1==p {print $3}' "$(list_of "$oid")" | sort -u); do
 				wait_for_load
-				mapfile -t fs < <(funcs_of "$oid" "$f")
+				fs_out=$(funcs_of "$oid" "$f")
+				[ -n "$fs_out" ] || fail "no functions for $f"
+				mapfile -t fs <<<"$fs_out"
 				log=$out/logs/$(printf '%s' "$f" | tr '/' '_')-$i
 				run_bin "$oid" "$p" "$(regexp_of "${fs[@]}")" "$log" "$log.time" ||
 					fail "$f failed in round $i (see $log)"
 				check_passed_or_skipped "$log" "$p" "${fs[@]}"
-				read -r u s < <(time_of "$log.time")
+				t=$(time_of "$log.time")
+				read -r u s <<<"$t"
 				printf 'file\t%s\t%s\t%s\t%s\t%s\n' "$f" "$i" "$u" "$s" "$LAST_LOAD" | tee -a "$out/files.tsv"
 			done
 		done
@@ -564,17 +574,22 @@ spawns)
 	oid=$(git rev-parse HEAD)
 	print_env | tee "$out/env-spawns.txt"
 	build_list_for "$oid"
-	mapfile -t pkg_list < <(for f in "$@"; do
+	pkg_raw=""
+	for f in "$@"; do
 		p=$(pkg_of_file "$oid" "$f")
 		[ -n "$p" ] || fail "unknown file $f"
-		printf '%s\n' "$p"
-	done | sort -u)
+		pkg_raw+="$p"$'\n'
+	done
+	pkg_out=$(printf '%s' "$pkg_raw" | sort -u)
+	mapfile -t pkg_list <<<"$pkg_out"
 	build_bins_for "$oid" "${pkg_list[@]}"
 	wrap=$out/wrap
 	setup_spawn_wrapper "$wrap"
 	mkdir -p "$out/spawns/$oid"
 	for f in "$@"; do
-		mapfile -t fs < <(funcs_of "$oid" "$f")
+		fs_out=$(funcs_of "$oid" "$f")
+		[ -n "$fs_out" ] || fail "no functions for $f"
+		mapfile -t fs <<<"$fs_out"
 		base=$out/spawns/$oid/$(printf '%s' "$f" | tr '/' '_')
 		run_spawns_one "$oid" "$wrap" "$base" "$f" "${fs[@]}"
 	done
@@ -608,12 +623,15 @@ spawns-pair)
 		git checkout -q --detach "$oid" || fail "checkout $oid failed"
 		build_list_for "$oid"
 		validate_func_file "$oid" "$ffile"
-		mapfile -t pkg_list < <(pkgs_for_func_file "$oid" "$ffile")
+		pkg_out=$(pkgs_for_func_file "$oid" "$ffile")
+		mapfile -t pkg_list <<<"$pkg_out"
 		build_bins_for "$oid" "${pkg_list[@]}"
 		mkdir -p "$out/spawns/$side-$oid"
-		mapfile -t flist < <(files_in_func_file "$ffile")
+		flist_out=$(files_in_func_file "$ffile")
+		mapfile -t flist <<<"$flist_out"
 		for f in "${flist[@]}"; do
-			mapfile -t fs < <(funcs_in_func_file "$ffile" "$f")
+			fs_out=$(funcs_in_func_file "$ffile" "$f")
+			mapfile -t fs <<<"$fs_out"
 			base=$out/spawns/$side-$oid/$(printf '%s' "$f" | tr '/' '_')
 			run_spawns_one "$oid" "$wrap" "$base" "$f" "${fs[@]}"
 		done
@@ -626,22 +644,30 @@ funcs)
 	oid=$(git rev-parse HEAD)
 	print_env | tee "$out/env-funcs.txt"
 	build_list_for "$oid"
-	mapfile -t pkg_list < <(for f in "$@"; do
+	pkg_raw=""
+	for f in "$@"; do
 		p=$(pkg_of_file "$oid" "$f")
 		[ -n "$p" ] || fail "unknown file $f"
-		printf '%s\n' "$p"
-	done | sort -u)
+		pkg_raw+="$p"$'\n'
+	done
+	pkg_out=$(printf '%s' "$pkg_raw" | sort -u)
+	mapfile -t pkg_list <<<"$pkg_out"
 	build_bins_for "$oid" "${pkg_list[@]}"
 	mkdir -p "$out/funcs/$oid"
 	: >"$out/funcs.tsv"
 	for f in "$@"; do
 		p=$(pkg_of_file "$oid" "$f")
-		for fn in $(funcs_of "$oid" "$f"); do
+		[ -n "$p" ] || fail "unknown file $f"
+		fs_out=$(funcs_of "$oid" "$f")
+		[ -n "$fs_out" ] || fail "no functions for $f"
+		mapfile -t fs <<<"$fs_out"
+		for fn in "${fs[@]}"; do
 			wait_for_load
-			log=$out/funcs/$oid/$fn
+			log=$out/funcs/$oid/$(printf '%s' "$f" | tr '/' '_')-$fn
 			run_bin "$oid" "$p" "^$fn\$" "$log" "$log.time" || fail "$fn failed (see $log)"
 			check_passed_or_skipped "$log" "$p" "$fn"
-			read -r u s < <(time_of "$log.time")
+			t=$(time_of "$log.time")
+			read -r u s <<<"$t"
 			printf 'func\t%s\t%s\t%s\t%s\t%s\n' "$f" "$fn" "$u" "$s" "$LAST_LOAD" | tee -a "$out/funcs.tsv"
 		done
 	done
@@ -679,20 +705,24 @@ f002)
 			if [ "$i" -eq 1 ]; then
 				build_list_for "$oid"
 				validate_func_file "$oid" "$ffile"
-				mapfile -t pkg_list < <(pkgs_for_func_file "$oid" "$ffile")
+				pkg_out=$(pkgs_for_func_file "$oid" "$ffile")
+				mapfile -t pkg_list <<<"$pkg_out"
 				build_bins_for "$oid" "${pkg_list[@]}"
 			fi
 			verify_commit_dir "$oid"
-			mapfile -t flist < <(files_in_func_file "$ffile")
+			flist_out=$(files_in_func_file "$ffile")
+			mapfile -t flist <<<"$flist_out"
 			for f in "${flist[@]}"; do
 				wait_for_load
 				p=$(pkg_of_file "$oid" "$f")
-				mapfile -t fs < <(funcs_in_func_file "$ffile" "$f")
+				fs_out=$(funcs_in_func_file "$ffile" "$f")
+				mapfile -t fs <<<"$fs_out"
 				log=$out/f002-logs/${side}-${oid}-$(printf '%s' "$f" | tr '/' '_')-$i
 				run_bin "$oid" "$p" "$(regexp_of "${fs[@]}")" "$log" "$log.time" ||
 					fail "$side $f failed in round $i (see $log)"
 				check_all_pass "$log" "$p" "${fs[@]}"
-				read -r u s < <(time_of "$log.time")
+				t=$(time_of "$log.time")
+				read -r u s <<<"$t"
 				printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$side" "$f" "$i" "$u" "$s" "$LAST_LOAD" | tee -a "$out/f002.tsv"
 			done
 		done

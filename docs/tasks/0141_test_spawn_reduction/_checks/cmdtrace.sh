@@ -61,8 +61,9 @@ make_checkout "$after_oid" "$tmp/after"
 (cd "$tmp/base" && go run "$here/listtests.go") >"$tmp/base-list.tsv" || fail "listtests failed on BASE"
 
 # Resolve input package specs to import paths using BASE's go list.
-mapfile -t resolved_pkgs < <(cd "$tmp/base" && go list -tags test "${pkgs[@]}") || fail "go list failed on BASE"
-[ "${#resolved_pkgs[@]}" -gt 0 ] || fail "no packages resolved"
+pkg_out=$(cd "$tmp/base" && go list -tags test "${pkgs[@]}") || fail "go list failed on BASE"
+[ -n "$pkg_out" ] || fail "no packages resolved"
+mapfile -t resolved_pkgs <<<"$pkg_out"
 
 run_traced() {
 	local label=$1 dir=$2 log_file=$3 run_tmp=$4
@@ -97,10 +98,11 @@ exec "$tmp/cmdtrace" wrap \
 EOF
 		chmod +x "$run_wrap/gh"
 	fi
-	local p
+	local p funcs_out
 	for p in "${resolved_pkgs[@]}"; do
-		mapfile -t funcs < <(awk -F'\t' -v p="$p" '$1==p {print $4}' "$tmp/base-list.tsv" | sort -u)
-		[ "${#funcs[@]}" -gt 0 ] || continue
+		funcs_out=$(awk -F'\t' -v p="$p" '$1==p {print $4}' "$tmp/base-list.tsv" | sort -u)
+		[ -n "$funcs_out" ] || continue
+		mapfile -t funcs <<<"$funcs_out"
 		local re
 		re="^($(printf '%s\n' "${funcs[@]}" | paste -sd'|' -))\$"
 		local rc=0

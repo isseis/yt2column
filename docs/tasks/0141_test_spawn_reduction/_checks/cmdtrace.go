@@ -31,6 +31,7 @@ import (
 var (
 	hex40RE     = regexp.MustCompile(`\b[0-9a-f]{40}\b`)
 	hex12RE     = regexp.MustCompile(`\b[0-9a-f]{12}\b`)
+	stashHexRE  = regexp.MustCompile(`(?m)^((?:WIP|index) on [^:\n]+: )[0-9a-f]{7,40}\b`)
 	oidTokenRE  = regexp.MustCompile(`\b[0-9a-f]{40}\b|\b[0-9a-f]{12}\b`)
 	tmpDigitsRE = regexp.MustCompile(`([A-Za-z_-])[0-9]{6,}(/|$)`)
 )
@@ -296,6 +297,8 @@ func cleanGitEnv(cleanPath string) []string {
 		"GIT_TERMINAL_PROMPT=0",
 		"GIT_CONFIG_NOSYSTEM=1",
 		"GIT_CONFIG_GLOBAL=/dev/null",
+		"GIT_NO_LAZY_FETCH=1",
+		"GIT_ALLOW_PROTOCOL=",
 	}
 }
 
@@ -313,6 +316,7 @@ func runRealGit(realGit, cleanPath, dir string, args ...string) ([]byte, error) 
 }
 
 func normalizeHexRuns(data []byte) []byte {
+	data = stashHexRE.ReplaceAll(data, []byte("${1}<HEX>"))
 	data = hex40RE.ReplaceAll(data, []byte("<HEX>"))
 	data = hex12RE.ReplaceAll(data, []byte("<HEX>"))
 	return data
@@ -326,7 +330,7 @@ func sha256Normalized(data []byte) string {
 func treeDigest(realGit, cleanPath, dir, treeish string) (string, error) {
 	out, err := runRealGit(realGit, cleanPath, dir, "ls-tree", "-r", "-z", treeish)
 	if err != nil {
-		return "", err
+		return "unreadable", nil
 	}
 	var buf bytes.Buffer
 	for entry := range bytes.SplitSeq(out, []byte{0}) {
@@ -346,9 +350,10 @@ func treeDigest(realGit, cleanPath, dir, treeish string) (string, error) {
 		if objType == "blob" {
 			blob, err := runRealGit(realGit, cleanPath, dir, "cat-file", "blob", oid)
 			if err != nil {
-				return "", err
+				h = "unreadable"
+			} else {
+				h = sha256Normalized(blob)
 			}
-			h = sha256Normalized(blob)
 		}
 		fmt.Fprintf(&buf, "%s %s %s %s\n", mode, objType, string(pathBytes), h)
 	}
@@ -359,11 +364,11 @@ func treeDigest(realGit, cleanPath, dir, treeish string) (string, error) {
 func commitSummary(realGit, cleanPath, dir, oid string) (string, error) {
 	tHash, err := treeDigest(realGit, cleanPath, dir, oid)
 	if err != nil {
-		return "", err
+		tHash = "unreadable"
 	}
 	raw, err := runRealGit(realGit, cleanPath, dir, "cat-file", "commit", oid)
 	if err != nil {
-		return "", err
+		return fmt.Sprintf("tree=%s unreadable-commit", tHash), nil
 	}
 	header, msg, _ := bytes.Cut(raw, []byte("\n\n"))
 	var parentTrees []string
@@ -381,6 +386,40 @@ func commitSummary(realGit, cleanPath, dir, oid string) (string, error) {
 	return fmt.Sprintf("tree=%s parents=%d[%s] msg=%s", tHash, len(parentTrees), strings.Join(parentTrees, ","), msgHash), nil
 }
 
+func tagSummary(realGit, cleanPath, dir, oid string) string {
+	raw, err := runRealGit(realGit, cleanPath, dir, "cat-file", "tag", oid)
+	if err != nil {
+		return "unreadable-tag"
+	}
+	header, msg, _ := bytes.Cut(raw, []byte("\n\n"))
+	var targetOID, targetType, tagName string
+	for line := range bytes.SplitSeq(header, []byte{'\n'}) {
+		if rest, ok := bytes.CutPrefix(line, []byte("object ")); ok {
+			targetOID = strings.TrimSpace(string(rest))
+		} else if rest, ok := bytes.CutPrefix(line, []byte("type ")); ok {
+			targetType = strings.TrimSpace(string(rest))
+		} else if rest, ok := bytes.CutPrefix(line, []byte("tag ")); ok {
+			tagName = string(normalizeHexRuns(bytes.TrimSpace(rest)))
+		}
+	}
+	targetSum := "unreadable"
+	switch targetType {
+	case "commit":
+		if cs, err := commitSummary(realGit, cleanPath, dir, targetOID); err == nil {
+			targetSum = cs
+		}
+	case "tree":
+		if th, err := treeDigest(realGit, cleanPath, dir, targetOID); err == nil {
+			targetSum = th
+		}
+	case "blob":
+		if blob, err := runRealGit(realGit, cleanPath, dir, "cat-file", "blob", targetOID); err == nil {
+			targetSum = sha256Normalized(blob)
+		}
+	}
+	return fmt.Sprintf("type=%s tag=%s target=%s msg=%s", targetType, tagName, targetSum, sha256Normalized(msg))
+}
+
 func captureRepoState(realGit, cleanPath, dir string) (string, error) {
 	if _, err := runRealGit(realGit, cleanPath, dir, "rev-parse", "--git-dir"); err != nil {
 		return "not-a-repo", nil
@@ -389,7 +428,8 @@ func captureRepoState(realGit, cleanPath, dir string) (string, error) {
 
 	// Record HEAD target/commit.
 	if sym, err := runRealGit(realGit, cleanPath, dir, "symbolic-ref", "--quiet", "HEAD"); err == nil {
-		fmt.Fprintf(&buf, "HEAD=sym:%s\n", strings.TrimSpace(string(sym)))
+		normSym := string(normalizeHexRuns([]byte(strings.TrimSpace(string(sym)))))
+		fmt.Fprintf(&buf, "HEAD=sym:%s\n", normSym)
 	} else if headOID, err := runRealGit(realGit, cleanPath, dir, "rev-parse", "--verify", "HEAD^{commit}"); err == nil {
 		cs, err := commitSummary(realGit, cleanPath, dir, strings.TrimSpace(string(headOID)))
 		if err != nil {
@@ -415,25 +455,29 @@ func captureRepoState(realGit, cleanPath, dir string) (string, error) {
 			continue
 		}
 		refName, objType, oid := parts[0], parts[1], parts[2]
+		normRef := string(normalizeHexRuns([]byte(refName)))
 		switch objType {
 		case "commit":
 			cs, err := commitSummary(realGit, cleanPath, dir, oid)
 			if err != nil {
 				return "", err
 			}
-			refLines = append(refLines, fmt.Sprintf("ref %s commit %s", refName, cs))
+			refLines = append(refLines, fmt.Sprintf("ref %s commit %s", normRef, cs))
 		case "tree":
 			th, err := treeDigest(realGit, cleanPath, dir, oid)
 			if err != nil {
 				return "", err
 			}
-			refLines = append(refLines, fmt.Sprintf("ref %s tree %s", refName, th))
+			refLines = append(refLines, fmt.Sprintf("ref %s tree %s", normRef, th))
+		case "tag":
+			refLines = append(refLines, fmt.Sprintf("ref %s tag %s", normRef, tagSummary(realGit, cleanPath, dir, oid)))
 		default:
 			raw, err := runRealGit(realGit, cleanPath, dir, "cat-file", objType, oid)
-			if err != nil {
-				return "", err
+			h := "unreadable"
+			if err == nil {
+				h = sha256Normalized(raw)
 			}
-			refLines = append(refLines, fmt.Sprintf("ref %s %s %s", refName, objType, sha256Normalized(raw)))
+			refLines = append(refLines, fmt.Sprintf("ref %s %s %s", normRef, objType, h))
 		}
 	}
 	slices.Sort(refLines)

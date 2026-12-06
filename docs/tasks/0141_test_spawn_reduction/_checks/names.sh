@@ -108,8 +108,8 @@ worktree_snapshot() {
 
 snap_before=$(worktree_snapshot)
 
-base_oid=$(git -C "$root" rev-parse --verify "${base_ref}^{commit}") || fail "cannot resolve BASE commit: $base_ref"
-after_oid=$(git -C "$root" rev-parse --verify "${after_ref}^{commit}") || fail "cannot resolve AFTER commit: $after_ref"
+base_oid=$(git -C "$root" --no-replace-objects rev-parse --verify "${base_ref}^{commit}") || fail "cannot resolve BASE commit: $base_ref"
+after_oid=$(git -C "$root" --no-replace-objects rev-parse --verify "${after_ref}^{commit}") || fail "cannot resolve AFTER commit: $after_ref"
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/names-0141.XXXXXX")
 cleanup() { rm -rf "$tmp"; }

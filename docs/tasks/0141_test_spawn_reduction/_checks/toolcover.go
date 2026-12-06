@@ -533,32 +533,69 @@ func parseGoFuncs(rel string, src []byte) ([]funcDecl, error) {
 	}
 	nameCount := map[string]int{}
 	var decls []funcDecl
-	for _, d := range parsed.Decls {
-		fn, ok := d.(*ast.FuncDecl)
-		if !ok || fn.Body == nil {
-			continue
-		}
-		base := goFuncName(fn)
+	addDecl := func(base string, startPos, endPos token.Pos) error {
 		idx := nameCount[base]
 		nameCount[base] = idx + 1
 		key := rel + "::" + base
 		if idx > 0 {
 			key = fmt.Sprintf("%s#%d", key, idx)
 		}
-		start := fset.Position(fn.Pos())
-		end := fset.Position(fn.End())
-		startOff := fset.Position(fn.Pos()).Offset
-		endOff := fset.Position(fn.End()).Offset
-		if startOff < 0 || endOff > len(src) || startOff > endOff {
-			return nil, fmt.Errorf("invalid offsets for %s in %s", key, rel)
+		start := fset.Position(startPos)
+		end := fset.Position(endPos)
+		if start.Offset < 0 || end.Offset > len(src) || start.Offset > end.Offset {
+			return fmt.Errorf("invalid offsets for %s in %s", key, rel)
 		}
 		decls = append(decls, funcDecl{
 			file:  rel,
 			key:   key,
 			start: pos{line: start.Line, col: start.Column},
 			end:   pos{line: end.Line, col: end.Column},
-			body:  string(src[startOff:endOff]),
+			body:  string(src[start.Offset:end.Offset]),
 		})
+		return nil
+	}
+	for _, d := range parsed.Decls {
+		switch decl := d.(type) {
+		case *ast.FuncDecl:
+			if decl.Body == nil {
+				continue
+			}
+			if err := addDecl(goFuncName(decl), decl.Pos(), decl.End()); err != nil {
+				return nil, err
+			}
+		case *ast.GenDecl:
+			for _, spec := range decl.Specs {
+				vs, ok := spec.(*ast.ValueSpec)
+				if !ok {
+					continue
+				}
+				var walkErr error
+				for i, val := range vs.Values {
+					varName := "_"
+					if i < len(vs.Names) {
+						varName = vs.Names[i].Name
+					} else if len(vs.Names) > 0 {
+						varName = vs.Names[0].Name
+					}
+					ast.Inspect(val, func(n ast.Node) bool {
+						if walkErr != nil {
+							return false
+						}
+						lit, ok := n.(*ast.FuncLit)
+						if !ok || lit.Body == nil {
+							return true
+						}
+						walkErr = addDecl(varName+"$lit", lit.Pos(), lit.End())
+						// Prune nested FuncLits so their blocks stay attributed
+						// to the enclosing top-level FuncLit.
+						return false
+					})
+					if walkErr != nil {
+						return nil, walkErr
+					}
+				}
+			}
+		}
 	}
 	return decls, nil
 }
