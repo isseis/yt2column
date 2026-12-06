@@ -62,6 +62,7 @@ func run() error {
 	}
 	counts := map[string]int{}
 	total := 0
+	events := 0
 	testFile := map[string]bool{}
 	sc := bufio.NewScanner(os.Stdin)
 	sc.Buffer(make([]byte, 1<<20), 1<<26)
@@ -92,6 +93,9 @@ func run() error {
 	}
 	for sc.Scan() {
 		line := sc.Text()
+		if strings.HasPrefix(line, "M=") && strings.Contains(line, " Time=") {
+			events++
+		}
 		switch {
 		case !strings.HasPrefix(line, "\t"):
 			if inTransition {
@@ -121,6 +125,9 @@ func run() error {
 		if err := flush(); err != nil {
 			return err
 		}
+	}
+	if events == 0 {
+		return errors.New("no trace events in input")
 	}
 	fmt.Printf("total\t%d\n", total)
 	keys := make([]string, 0, len(counts))

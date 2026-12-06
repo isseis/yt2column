@@ -6,7 +6,7 @@
 |---|---|
 | Status | `approved` |
 | Created | 2026-12-04 |
-| Review date | 2026-12-05 |
+| Review date | 2026-12-06 |
 | Reviewer | isseis |
 | Comments | - |
 
@@ -85,6 +85,11 @@ PR のレビュー（Gemini）の後に人と決めたもの（2026-12-05）:
     -   **理由:** 見込みは実測で外れうる。ステップ 2-9 の計測の後に設計書 2.3 の「諮る条件」に当たれば、そこで予備の手段を含めて諮る。
     -   **採らなかった案:** 予備の手段（`testsplit` の `go list` をまとめる）を今の計画に入れる案。目標を 77% に上げる案。
     -   **ADR:** なし（同上）。
+
+### 1.3.1. 実装の際に決めたこと（2026-12-06）
+
+1.  **設計書の再計測値の置き換えに伴う見込みの更新（1.3 の決定 8）:** 修正版 `measure.sh`（コミット `9351ea357c5de5cf105c98081f3c7ce54e06876f`）による選定コミット `bfa5a59593e948334b6ae08fcb5ce5f555a9056f` の再計測で、対象の 13 ファイルは同じであり、見込みは 477.04 → 約 364 コア秒（約 76.3%、目標 75% の 357.78 コア秒を約 6.3 コア秒超過）と結論が変わらないことを確認した。人の承認を得て設計書 2.1〜2.4・1.2 決定 4・8 章・付録 A を置き換えたのに合わせ、本計画 5 章の見込みも約 76.3% に合わせた。
+    -   **ADR:** なし（このタスクの計測記録の更新で、ほかのタスクを縛らない）。
 
 ### 1.4. 既存コード調査結果
 
@@ -182,7 +187,7 @@ PR のレビュー（Gemini）の後に人と決めたもの（2026-12-05）:
 
 ### フェーズ 1: 計測と確かめの一時スクリプト（設計書 3.4.1〜3.4.4）
 
-- [ ] **ステップ 1-1: `measure.sh` の欠けを直し、F-002 の計測を足す**
+- [x] **ステップ 1-1: `measure.sh` の欠けを直し、F-002 の計測を足す**
   - 対象: `docs/tasks/0141_test_spawn_reduction/_checks/measure.sh`・`forkorigin.go`・`listtests.go`
   - 設計書 3.4.1 の「直す欠け」の 4 つを直す（同じ出力先で走らせ直すと古い行が残る、`select` が数を確かめない、`spawns` の末端の名前、事象のないトレース）。
   - 最初の取り出しの前に、`measure.sh` は自分と補助を作業ツリーの外の出力先にコピーし、そこから走らせる。コピーは、測る作業ツリーを自分の場所から求めず、コピーの前に決めた最上位のパスを受け取る。出力先が、そのリポジトリのどの作業ツリー（`git worktree list`）の中にもないことを確かめる。コピーした補助のコミットを出力に書く。
@@ -195,7 +200,7 @@ PR のレビュー（Gemini）の後に人と決めたもの（2026-12-05）:
   - ロードアベレージの確かめ（1.3 の決定 4）を、すべてのサブコマンドの各回の前に入れる。
   - `spawns` を、同じ関数の一覧で BASE と AFTER について走らせられるようにする（AC-08）。バイナリと関数の一覧は、F-002 の計測と同じく、コミットの ID ごとに置く。
   - 各判定が少なくとも 1 つの壊し方で失敗することを確かめ、7.5 の壊し確認の記録に書く。
-- [ ] **ステップ 1-2: 名前の集まりの比べと、差分の確かめを足す（AC-10・AC-16・AC-18・AC-19）**
+- [x] **ステップ 1-2: 名前の集まりの比べと、差分の確かめを足す（AC-10・AC-16・AC-18・AC-19）**
   - 対象: `_checks/names.sh`（新規）と `_checks/unchanged.sh`（新規）
   - `names.sh` は、設計書 3.4.2 のとおりに作る。
     -   BASE と AFTER で `go test -tags test -race -count=1 -json` を走らせる。`pass` と `skip` の名前の集まりを、最上位のテスト関数ごとに比べる。
@@ -207,11 +212,11 @@ PR のレビュー（Gemini）の後に人と決めたもの（2026-12-05）:
     -   `decide` の契約を確かめるテストのファイルの差分の塊を出すこと（AC-19）。対象は、`decide` を走らせる `internal/devscripts` のテストのファイルと `internal/decide` のテストのファイルである。集まりは、BASE と AFTER のそれぞれで求めた和にする（AFTER で `decide` の呼び出しを削ったファイルも含めるため）。対象のファイルの集まりを求められないときと、空のときは止まる。
   - `names.sh` と、ステップ 1-3 の `toolcover.go`・`cmdtrace.sh` は、2 つのコミットを、作業ツリーの外の一時的な `--shared` のクローンで取り出す（`internal/coveragecompare/checkout.go` と同じ）。作業ツリーは取り出さない。
   - 各判定が少なくとも 1 つの壊し方で失敗することを確かめ、7.6 と 7.11 に書く。
-- [ ] **ステップ 1-3: ツールのコミットを確かめる一時スクリプトを足す（設計書 3.4.3・3.4.4）**
+- [x] **ステップ 1-3: ツールのコミットを確かめる一時スクリプトを足す（設計書 3.4.3・3.4.4）**
   - 対象: `_checks/toolcover.go`（新規。関数ごとのカバレッジの比べ）、`_checks/cmdtrace.sh`（新規。コマンドを記録するラッパーと、親とそのコミットでテストを走らせる手順）、`_checks/cmdtrace.go`（新規。記録の比べ）
   - 設計書 3.4.3 と 3.4.4 のとおり。実行のタイミングによってカバレッジの判定が落ちたときは、走らせ直さずに止まって人に尋ねる。
   - 各判定が少なくとも 1 つの壊し方で失敗することを確かめ、7.9 と 7.10 に書く。
-- [ ] **ステップ 1-4: 選定のコミットで走らせ直す（設計書 3.4.1、1.3 の決定 8）**
+- [x] **ステップ 1-4: 選定のコミットで走らせ直す（設計書 3.4.1、1.3 の決定 8）**
   - 人に機械を空けてもらってから行う。
   - `bfa5a595` を detached HEAD で取り出し、ステップ 1-1 の `_checks/` を載せた一時的なコミットを作る。名前のついたブランチは作らない。そこで `overall`・`files`・`select`・`spawns`・`funcs` を走らせる。一時的なコミットは push せず、終わったら元のブランチに戻る。`bfa5a595` と、コピーした `_checks/` を持つブランチのコミットの ID を 7.1 に書く。
   - 選ぶファイルが同じ 13 ファイルで、見込みの結論が変わらないときは、置き換える値を人に見せて尋ねる。人が認めたら、設計書 2.1〜2.3 の値とそれから求めた値（1.3 の決定 8）を直した版の値に置き換え、セッションでの再承認として記録する（1.3 の決定 8）。PR の説明にも、その決定の変更を書く。
@@ -234,10 +239,10 @@ PR のレビュー（Gemini）の後に人と決めたもの（2026-12-05）:
 
 **自動送信**: hold
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1348
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 2: テストの側（設計書 3.1、8 章の 2）
 
@@ -518,7 +523,7 @@ PR ごとに見込みを直し、設計書 2.3 の「諮る条件」に当たれ
 
 | リスク | 対策 |
 |---|---|
-| 目標に届かない（見込みは約 76.4%、1.3 の決定 2・11） | PR ごとに実測で見込みを直し、諮る条件に当たれば次の PR の前に諮る。予備の手段は `testsplit` の `go list` をまとめることである（設計書 9 章） |
+| 目標に届かない（見込みは約 76.3%、1.3 の決定 2・11、1.3.1） | PR ごとに実測で見込みを直し、諮る条件に当たれば次の PR の前に諮る。予備の手段は `testsplit` の `go list` をまとめることである（設計書 9 章） |
 | 前のコミットの ID を使う列で流れを分けると、減る量が見込みより小さくなる | ステップ 2-9 で実測し、見込みに入れる。git の起動を残す判断はコミットのメッセージに書く |
 | 流れで作った履歴が今の履歴と違い、ケースが別のものを確かめる | 補助ごとの `legacy` の比べ（フェーズ 2 の決まり）、`internal/fastimporttest` の同じであることのテスト、名前の集まり（AC-10）、前提の検査（AC-13） |
 | 取り込みの後の古い作業ツリーから、取り込みを打ち消すコミットを作る | 取り込みの後に作業ツリーとインデックスを合わせる決まり（フェーズ 2）と、`legacy` の比べのインデックスと作業ツリー |
@@ -531,7 +536,7 @@ PR ごとに見込みを直し、設計書 2.3 の「諮る条件」に当たれ
 
 ## 6. 実装チェックリスト (Implementation Checklist)
 
-- [ ] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4）
+- [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4）
 - [ ] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4 / 2-5 / 2-6 / 2-7 / 2-8 / 2-9）
 - [ ] PR-3 マージ済み（対象ステップ: 3-1 / 3-2 / 3-3 / 3-4 / 3-5 / 3-6 / 3-7 / 3-8）
 - [ ] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3 / 4-4 / 4-5）
@@ -578,7 +583,78 @@ PR ごとに見込みを直し、設計書 2.3 の「諮る条件」に当たれ
 
 ### 7.1. 計測の記録（AC-02・AC-03・AC-05〜AC-09）
 
-（`/runplan` が書く。ステップ 1-4 の選定のコミットでの走らせ直しの出力と、2 つのコミットの ID。PR ごとに、次のものを書く。計測の前の人の答え、BASE と AFTER の完全な ID、除いた関数とその PR、`measure.sh` の出力の全体、PR の割合、見込みの直しと諮るかどうか、起動の内訳、CI の記録。PR-4 の後に、このタスクの割合と、全体の CPU 時間を書く）
+#### 選定コミットでの再計測（PR-1、設計書 3.4.1・1.3 の決定 8）
+
+-   **計測前の人の確認:** 2026-12-06 に人が機械を空けたことを確認し、フェーズ 1 レビュー修正後の `measure.sh`（コミット `9351ea357c5de5cf105c98081f3c7ce54e06876f`）での再計測・記録置き換えの承認を得た。
+-   **選定のコミット:** `bfa5a59593e948334b6ae08fcb5ce5f555a9056f`
+-   **コピーした `_checks/` を持つブランチのコミット:** `6362bd35107a0890a4045d799548fd5da578583d`（`measure.sh` 最終変更 `9351ea357c5de5cf105c98081f3c7ce54e06876f`）
+-   **実行に使った一時コミット（detached HEAD、push せず破棄）:** `44b62a2a80014f8b2fca15dc2ad88987fbfc056d`
+-   **全ファイル・準備の集計:** 296 ファイル単独中央値の合計 616.68 コア秒（全体中央値との差 181.88 コア秒）、76 パッケージの準備中央値の合計 0.22 コア秒。`files` 各回前のロードアベレージは 1.25〜4.00（全回 4.0 以下）。
+-   **`measure.sh overall`（3 巡）の出力:**
+
+```text
+== environment ==
+commit: 44b62a2a80014f8b2fca15dc2ad88987fbfc056d
+helper-commit: 44b62a2a80014f8b2fca15dc2ad88987fbfc056d
+os: Darwin 25.6.0 arm64 26.6.2
+cpu: Apple M3 Pro cores=12
+go: go version go1.27.1 darwin/arm64
+path-git: /Library/Developer/CommandLineTools/usr/bin/git git version 2.50.1 (Apple Git-155)
+path-bash: /opt/homebrew/bin/bash 5.3.15(1)-release
+bin-bash: /bin/bash 3.2.57(1)-release
+GOMAXPROCS: unset
+load: { 16.80 10.95 12.60 }
+load before round 1: 3.95
+overall	1	318.01	482.21
+load before round 2: 3.96
+overall	2	321.01	469.13
+load before round 3: 3.94
+overall	3	325.90	472.66
+```
+
+-   **`measure.sh select` の出力（exit 2: 10 ファイル超のため確認停止、設計書 1.2 の決定 3 のとおり 13 ファイルを採用）:**
+
+```text
+overall: 800.22 790.14 798.56 median 798.56 half 399.28
+selected	internal/devscripts/review_records_test.go	131.91	131.91	 134.79 122.01 131.91
+selected	internal/devscripts/decide_launcher_test.go	84.33	216.24	 84.33 82.32 85.06
+selected	internal/mergepr/mergemain_test.go	51.00	267.24	 51.00 50.07 52.91
+selected	internal/fixprguard/worktree_flow_test.go	42.89	310.13	 42.59 42.89 46.20
+selected	internal/coveragecompare/run_test.go	32.36	342.49	 32.83 32.34 32.36
+selected	internal/fixprguard/review_test.go	22.37	364.86	 22.37 22.79 22.30
+selected	internal/testsplit/boundary_test.go	17.82	382.68	 17.82 18.63 17.76
+selected	internal/fixprroute/fixprroute_test.go	17.70	400.38	 17.76 17.70 17.42
+selected	internal/fixprguard/gitstate_test.go	17.12	417.50	 17.26 17.12 16.80
+selected	cmd/fixprguard/main_test.go	15.81	433.31	 17.44 15.81 15.47
+selected	internal/devscripts/high_review_decision_test.go	14.96	448.27	 15.28 14.86 14.96
+selected	internal/devguard/deadcode_test.go	14.67	462.94	 14.78 14.67 14.59
+selected	internal/devscripts/cross_check_state_docs_test.go	14.10	477.04	 14.34 13.83 14.10
+next	internal/fixprguard/ignored_test.go	11.59	488.63	 11.59 11.55 11.82
+selected files: 13
+measure: STOP: more than 10 files selected
+```
+
+-   **`measure.sh spawns`（13 ファイル）の要約（詳細表は設計書 2.2 に反映済み）:**
+
+```text
+internal/devscripts/review_records_test.go        leaves=246 wrap=8148 from_test=8142 trace=8166 (test=1061 tool=5377 shared=1728) load=1.32
+internal/devscripts/decide_launcher_test.go       leaves=23  wrap=1119 from_test=244  trace=212  (test=212  tool=0    shared=0)    load=3.86
+internal/mergepr/mergemain_test.go                leaves=95  wrap=3537 from_test=3537 trace=3566 (test=523  tool=2915 shared=128)  load=3.85
+internal/fixprguard/worktree_flow_test.go         leaves=54  wrap=3997 from_test=3975 trace=4007 (test=171  tool=3836 shared=0)    load=3.90
+internal/coveragecompare/run_test.go              leaves=41  wrap=1728 from_test=1653 trace=1792 (test=685  tool=1107 shared=0)    load=3.90
+internal/fixprguard/review_test.go                leaves=29  wrap=1303 from_test=1303 trace=1291 (test=651  tool=640  shared=0)    load=3.72
+internal/testsplit/boundary_test.go               leaves=5   wrap=304  from_test=106  trace=106  (test=8    tool=98   shared=0)    load=3.98
+internal/fixprroute/fixprroute_test.go            leaves=69  wrap=1012 from_test=1012 trace=1013 (test=774  tool=239  shared=0)    load=3.89
+internal/fixprguard/gitstate_test.go              leaves=93  wrap=1244 from_test=1244 trace=1238 (test=110  tool=1128 shared=0)    load=3.96
+cmd/fixprguard/main_test.go                       leaves=220 wrap=1563 from_test=1561 trace=1557 (test=166  tool=1391 shared=0)    load=3.97
+internal/devscripts/high_review_decision_test.go  leaves=44  wrap=1121 from_test=1121 trace=1124 (test=233  tool=706  shared=185)  load=3.59
+internal/devguard/deadcode_test.go                leaves=23  wrap=149  from_test=24   trace=24   (test=24   tool=0    shared=0)    load=3.98
+internal/devscripts/cross_check_state_docs_test.go leaves=2  wrap=2981 from_test=64   trace=64   (test=64   tool=0    shared=0)    load=3.87
+```
+
+-   **`measure.sh funcs`（13 ファイル、全 164 最上位テスト関数）:** 全 164 関数がロードアベレージ 4.0 以下（最大 3.97）で合格して計測完了した。上位の関数は `TestReviewRecordsCrossCheck`（68.36 コア秒）、`TestReviewRecordsCoverage`（32.64 コア秒）、`TestDecideLauncherEnvAndCacheIsolation`（23.12 コア秒）、`TestBoundaryJobDependencies`（16.08 コア秒）、`TestMakeDeadcodeScope`（15.81 コア秒）、`TestHighReviewDecision`（15.26 コア秒）、`TestReviewRecordsReviewRange`（14.96 コア秒）、`TestDecideLauncherBash32`（14.30 コア秒）。
+
+（PR-2〜PR-4 の計測は各実装 PR の `/runplan` がここに追記する）
 
 ### 7.2. 名前の集まりの記録（AC-10・AC-14・AC-15）
 
@@ -590,7 +666,25 @@ PR ごとに見込みを直し、設計書 2.3 の「諮る条件」に当たれ
 
 ### 7.4. 差分を読んだ記録と全体の確かめ（AC-13〜AC-16・AC-18・AC-19・AC-22）
 
-（`/runplan` が書く。前提の検査を崩した一覧と、それを書いたコミット。PR ごとの `unchanged.sh` の出力と 2 つのコミットの ID。AC-14〜AC-16 と AC-19 の差分を読んだ結果。PR-4 の `make test` と `make lint` の結果）
+#### PR-1 の差分がタスクのディレクトリに収まることの確かめ（1.3 の決定 5）
+
+-   **Merge-base:** `c9404697fded325c6299fb56dc6a516b81a5a2e9`
+-   **Compared commit:** `32e9be81654f62be67627b9a869c68b9813035bb`
+-   **判定:** 全 9 ファイルが `docs/tasks/0141_test_spawn_reduction/` の下に収まっており、テストのコードもツールのコードも変更していない。
+
+```text
+docs/tasks/0141_test_spawn_reduction/02_architecture.md
+docs/tasks/0141_test_spawn_reduction/03_implementation_plan.md
+docs/tasks/0141_test_spawn_reduction/_checks/cmdtrace.go
+docs/tasks/0141_test_spawn_reduction/_checks/cmdtrace.sh
+docs/tasks/0141_test_spawn_reduction/_checks/forkorigin.go
+docs/tasks/0141_test_spawn_reduction/_checks/measure.sh
+docs/tasks/0141_test_spawn_reduction/_checks/names.sh
+docs/tasks/0141_test_spawn_reduction/_checks/toolcover.go
+docs/tasks/0141_test_spawn_reduction/_checks/unchanged.sh
+```
+
+（PR-2〜PR-4 の記録は各実装 PR の `/runplan` がここに追記する）
 
 ### 7.5. 一時スクリプトの記録（`_checks/measure.sh`・`listtests.go`・`forkorigin.go`）
 
@@ -609,7 +703,15 @@ PR ごとに見込みを直し、設計書 2.3 の「諮る条件」に当たれ
     -   ステップ 1-4（選定のコミット）と、PR ごとに、PR を作る前（ステップ 2-9・3-8・4-5）に、人が機械を空けた後に `/runplan` が実行する。
     -   記録の後に、タスクのディレクトリの外のファイルが変わったとき（レビューの直し、`origin/main` の取り込み）は、変えた人が人に尋ねてから実行し直す。スクリプトが変わったときは、壊し確認もやり直す（`requirements_process.md` の「Temporary script record」の「Rewriting」）。
 -   **テスト:** コミットしない。
--   **壊し確認の記録:** （`/runplan` が書く）
+-   **壊し確認の記録:** コミット `9351ea357c5de5cf105c98081f3c7ce54e06876f` の内容で、8 つの判定すべてが壊しで失敗すること（終了コード 1）を確かめた。
+    -   **作業ツリーがきれいであること（前と後）:** 作業ツリーに未追跡ファイルを置いた状態で `files` を実行し、`the work tree is not clean (before)` で失敗（exit 1）。
+    -   **作業ツリーの外にコピーしたスクリプトと補助から走ること:** 出力先に作業ツリー内のパスを渡した `select` が `path must be outside every git worktree` で失敗（exit 1）。また `MEASURE_WORKTREE_ROOT` を設定して作業ツリー内の `measure.sh` を直接起動した実行も同じ理由で失敗（exit 1）。
+    -   **ロードアベレージが、待てる時間のうちに閾値以下になること:** `vm.loadavg` に `{ 99.00 99.00 99.00 }` を返す偽の `sysctl` を `PATH` の先頭に置き、`MEASURE_LOAD_TIMEOUT=1 MEASURE_LOAD_POLL=1` で `files` を実行し、`1-minute load average (99.00) stayed above 4.0 for 1s` で失敗（exit 1）。
+    -   **時間とラッパーの記録の値を読め、数であること:** `overall.tsv` に非数値 `abc` を入れた `select` が `unreadable overall row 1` で失敗（exit 1）、`files.tsv` に非数値 `xyz` を入れた `select` が `unreadable file row 1` で失敗（exit 1）。また存在しないファイル `nonexistent.go` を渡した `funcs` が `unknown file nonexistent.go` で失敗（exit 1）。
+    -   **選んだ関数がすべて `pass` で終わること:** `PATH` から `deadcode` のディレクトリを外して `internal/devguard/deadcode_test.go` の `TestMakeDeadcodeScope`（skip する）を `f002` で実行し、`TestMakeDeadcodeScope did not pass` で失敗（exit 1）。
+    -   **バイナリと関数の一覧のコミットが、取り出したコミットと同じであること:** 出力先の `commits/<oid>/commit.txt` に別のコミット ID を書いた状態で `files` を実行し、`commit marker (...) does not match checked-out commit` で失敗（exit 1）。
+    -   **トレースに事象があること:** 空入力（`/dev/null`）を `forkorigin.go` に渡し、`forkorigin: FAIL: no trace events in input` で失敗（exit 1）。
+    -   **どの終わり方でも元のブランチに戻っていること:** 現在の記録（コミット `9351ea357c5de5cf105c98081f3c7ce54e06876f`）では、想定と異なるブランチ名を渡した `f002` が `HEAD is on branch ...; expected wrong-branch` で失敗し、BASE を detached HEAD で取り出した後に存在しない関数名で失敗させた `f002` が終了コード 1 で終了した後に `HEAD` が元のブランチ `isseis/0141-test-spawn-reduction-04` へ戻っていることを確かめている。復帰の順序を直した `measure.sh` のコミットで取り直し、そのとき、元のブランチへの復帰そのものが失敗する場合を作って、復帰の判定がその失敗を報告することも確かめて、この項目を結果に置き換える。
 -   **実行の記録:** （7.1 に置く）
 
 ### 7.6. 一時スクリプトの記録（`_checks/names.sh`）
@@ -626,7 +728,14 @@ PR ごとに見込みを直し、設計書 2.3 の「諮る条件」に当たれ
 -   **壊し確認:** 各判定が少なくとも 1 つの壊し方で失敗することを確かめる（ステップ 1-2）。
 -   **予定の実行:** PR ごとに、PR を作る前（ステップ 2-9・3-8・4-5）に、`/runplan` が実行する。走らせ直しは 7.5 と同じである。
 -   **テスト:** コミットしない。
--   **壊し確認の記録:** （`/runplan` が書く）
+-   **壊し確認の記録:** コミット `32e9be81654f62be67627b9a869c68b9813035bb` の内容で、7 つの判定すべてが壊しで失敗すること（終了コード 1）を確かめた。
+    -   **作業ツリーが前と後で同じであること:** テスト実行中に作業ツリーへ未追跡ファイルを作る偽の `go` で実行し、`work tree state changed during names.sh run` で失敗（exit 1）。
+    -   **`go test` の終了コードが 0 で、`fail` の事象がないこと:** 終了コード 1 を返す偽の `go` で `go test failed`（exit 1）、終了コード 0 のまま `Action: "fail"` を出力する偽の `go` で `fail event found in go test -json output`（exit 1）。
+    -   **`go test -json` の行を読めること:** JSON でない文字列を出力する偽の `go` で `unreadable go test -json output` で失敗（exit 1）。
+    -   **`pass` の名前の集まりが、最上位のテスト関数ごとに同じであること（対応と削ったケースを当てた後）:** AFTER で `TestA/sub2` を欠落させた偽の `go` で `missing pass in AFTER` で失敗（exit 1）。
+    -   **`skip` の名前の集まりが同じであること:** BASE にあった `TestA/sk` の skip を AFTER で欠落させた偽の `go` で `missing skip in AFTER` で失敗（exit 1）。
+    -   **増えた名前が、足した名前の一覧に入っていること:** AFTER に `TestA/extra` を増やし `--added` なしで実行して `unlisted extra pass in AFTER` で失敗（exit 1）。同じ入力を `--added` に載せると通過（exit 0）。
+    -   **入力のファイル（名前の対応、削ったケース、足した名前）を読めること:** 2 列の不正な `--map`、存在しない `--deleted`、1 列の不正な `--added` のいずれも終了コード 1 で失敗。
 -   **実行の記録:** （7.2 に置く）
 
 ### 7.7. `decide` のツールのコミットの記録（PR-3、AC-17・AC-20）
@@ -651,7 +760,14 @@ PR ごとに見込みを直し、設計書 2.3 の「諮る条件」に当たれ
 -   **壊し確認:** 各判定が少なくとも 1 つの壊し方で失敗することを確かめる（ステップ 1-3）。
 -   **予定の実行:** ツールのコミットごとに、PR を作る前（ステップ 3-8・4-5）に `/runplan` が実行する。走らせ直しは 7.5 と同じである。
 -   **テスト:** コミットしない。
--   **壊し確認の記録:** （`/runplan` が書く）
+-   **壊し確認の記録:** コミット `32e9be81654f62be67627b9a869c68b9813035bb` の内容で、`./internal/pipeline`（274 関数）での正常系通過（exit 0）と、7 つの判定すべてが壊しで失敗すること（終了コード 1）を確かめた。
+    -   **作業ツリーが前と後で同じであること:** 実行中に作業ツリーへ未追跡ファイルを作る偽の `go` で実行し、`work tree state changed during toolcover run` で失敗（exit 1）。
+    -   **どちらの `go test` も終了コードが 0 であること:** 一時リポジトリで AFTER に失敗するテストを入れて実行し、`AFTER (...) go test failed` で失敗（exit 1）。
+    -   **プロファイルと関数の範囲を読めること:** `mode:` 行でないテキストを出力する偽の `go` で実行し、`unexpected coverage mode line` で失敗（exit 1）。
+    -   **変えた関数の実行されない文の数が増えないこと:** 一時リポジトリで `Foo` に未実行分岐を足したコミットと比べ、`changed function uncovered statements increased: foo.go::Foo (base=0 -> after=1)` で失敗（exit 1）。
+    -   **新しい関数の文が 1 つ以上実行されること:** 一時リポジトリで未呼び出しの新規関数 `Unused` を足したコミットと比べ、`new function has 0 executed statements: foo.go::Unused` で失敗（exit 1）。
+    -   **変えていない製品の関数の文のカバレッジが下がらないこと:** 一時リポジトリでテストだけを変えて未変更関数 `Bar` の分岐呼び出しを削り、`unchanged function coverage dropped: foo.go::Bar (base=3/3 -> after=2/3)` で失敗（exit 1）。
+    -   **変えていないのに AFTER で見つからない関数がないこと:** AFTER のプロファイルから未変更関数 `Bar` のブロックを削る偽の `go` で実行し、`unchanged function missing in AFTER: foo.go::Bar` で失敗（exit 1）。
 -   **実行の記録:** （7.7・7.8 に置く）
 
 ### 7.10. 一時スクリプトの記録（`_checks/cmdtrace.sh`・`cmdtrace.go`）
@@ -668,7 +784,14 @@ PR ごとに見込みを直し、設計書 2.3 の「諮る条件」に当たれ
 -   **壊し確認:** 各判定が少なくとも 1 つの壊し方で失敗することを確かめる（ステップ 1-3）。
 -   **予定の実行:** ツールのコミットごとに、PR を作る前（ステップ 3-8・4-5）に `/runplan` が実行する。走らせ直しは 7.5 と同じである。
 -   **テスト:** コミットしない。
--   **壊し確認の記録:** （`/runplan` が書く）
+-   **壊し確認の記録:** コミット `32e9be81654f62be67627b9a869c68b9813035bb` の内容で、本リポジトリの `./internal/fixprroute`（634 コマンド、64 グループ）での正常系通過（exit 0）と、7 つの判定すべてが壊しで失敗すること（終了コード 1）を確かめた。
+    -   **作業ツリーが前と後で同じであること:** 実行中に呼び出し元の作業ツリーへ未追跡ファイルを作るテストで実行し、`work tree state changed during cmdtrace.sh run` で失敗（exit 1）。
+    -   **どちらのテストの実行も通ること:** 一時リポジトリで AFTER に失敗するテストを入れて実行し、`go test failed for after` で失敗（exit 1）。また存在しないパッケージ `./does/not/exist` を混ぜた実行が `go list failed on BASE` で失敗（exit 1）。
+    -   **記録を読めること:** JSON でない行を含む記録ファイルを `cmdtrace compare` に渡し、`unreadable trace record` で失敗（exit 1）。
+    -   **どちらの実行にも、比べるコマンドが 1 つ以上あること:** git の書き込みを一切行わないテストだけで実行し、`base1 recorded 0 compared commands` で失敗（exit 1）。
+    -   **まとまりごとの、比べるコマンドの並びが同じであること:** 一時リポジトリで AFTER に余分な `git branch extra` を足し、`deterministic group <TMP>/TestWrite<N>/001 differs between BASE (5 cmds) and AFTER (6 cmds)` で失敗（exit 1）。
+    -   **残した ref・木・インデックスが同じであること:** 一時リポジトリでコマンド引数は変えずコミットするファイル内容だけを変え、`deterministic group <TMP>/TestWrite<N>/001 differs between BASE (5 cmds) and AFTER (5 cmds)` で失敗（exit 1）。
+    -   **親の 2 回の実行で順序が決まらないまとまりが、重複を数えた集まりとして同じであること:** `base1` と `base2` で順序が逆の非決定グループを作り、重複集合が一致する AFTER では通過（exit 0）、要素がずれた AFTER では `non-deterministic group <TMP>/shared multiset differs between BASE and AFTER` で失敗（exit 1）。
 -   **実行の記録:** （7.7・7.8 に置く）
 
 ### 7.11. 一時スクリプトの記録（`_checks/unchanged.sh`）
@@ -682,7 +805,11 @@ PR ごとに見込みを直し、設計書 2.3 の「諮る条件」に当たれ
 -   **壊し確認:** 各判定が少なくとも 1 つの壊し方で失敗することを確かめる（ステップ 1-2）。
 -   **予定の実行:** PR ごとに、PR を作る前（ステップ 2-9・3-8・4-5）に、`/runplan` が実行する。記録の後に、比べたパスの内容が変わったときは、変えた人が実行し直す。記録だけを足すコミットでは、実行し直す必要はない（`requirements_process.md` の「`diff` verification」）。スクリプトが変わったときは、壊し確認もやり直す。
 -   **テスト:** コミットしない。
--   **壊し確認の記録:** （`/runplan` が書く）
+-   **壊し確認の記録:** コミット `32e9be81654f62be67627b9a869c68b9813035bb` の内容で、4 つの判定すべてが壊しで失敗すること（終了コード 1）を確かめた。
+    -   **2 つのコミットを読めること:** 存在しないコミット ID `0000000000000000000000000000000000000000` を BASE に渡し、`cannot resolve BASE commit` で失敗（exit 1）。
+    -   **Makefile と `.github/workflows/` に差分がないこと:** 一時リポジトリで `Makefile` を変更した 2 コミットを比べ、`Makefile or .github/workflows/ changed` で失敗（exit 1）。
+    -   **どのツールの `const Protocol` の行も変わっていないこと:** 一時リポジトリで `internal/foo/proto.go` の `const Protocol` を `1` から `2` に変更した 2 コミットを比べ、`const Protocol declarations changed` で失敗（exit 1）。
+    -   **`decide` の契約を確かめるテストのファイルの集まりを求められ、空でないこと（差分の塊は出力として出す）:** 一時リポジトリで `internal/decide/*_test.go` と `internal/devscripts/*_test.go` が存在しないコミットを比べ、`no decide contract test files found` で失敗（exit 1）。
 -   **実行の記録:** （7.4 に置く）
 
 ## 8. 成功基準 (Success Criteria)
@@ -701,3 +828,6 @@ PR ごとに見込みを直し、設計書 2.3 の「諮る条件」に当たれ
 ## 変更履歴
 
 - 2026-12-05 承認（isseis、#1340）
+- 2026-12-06 セッション中の再承認：設計書の再計測値の置き換えに伴い、見込みの数値を約 76.3% に合わせた（isseis、#1348）
+- 2026-12-06 draft への戻し：ブランチ復帰の壊し確認に、復帰そのものが失敗する場合を足し、記録を取り直すことにした（#1348）
+- 2026-12-06 承認（isseis、#1348）
