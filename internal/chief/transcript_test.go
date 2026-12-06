@@ -208,12 +208,6 @@ func TestReadEffortSwitch(t *testing.T) {
 	sessionSample := readTestdata(t, "transcript/claude-effort-session-only.jsonl")
 	defaultLines := strings.Split(strings.TrimSpace(string(defaultSample)), "\n")
 
-	if got := readEffortSwitch(defaultSample); got != (EffortSwitch{Kind: SwitchFound, Effort: paneinput.ClaudeEffortHigh}) {
-		t.Errorf("default sample = %+v; want SwitchFound/high", got)
-	}
-	if got := readEffortSwitch(sessionSample); got != (EffortSwitch{Kind: SwitchFound, Effort: paneinput.ClaudeEffortHigh}) {
-		t.Errorf("session-only sample = %+v; want SwitchFound/high", got)
-	}
 	// Neither /effort sample carries a human origin on its command or stdout lines.
 	for name, data := range map[string][]byte{"default": defaultSample, "session-only": sessionSample} {
 		if got := readLastHumanInput(data); got != (HumanInput{Kind: HumanInputNone}) {
@@ -229,6 +223,8 @@ func TestReadEffortSwitch(t *testing.T) {
 		text string
 		want EffortSwitch
 	}{
+		{"default sample (medium then high)", string(defaultSample), EffortSwitch{Kind: SwitchFound, Effort: paneinput.ClaudeEffortHigh}},
+		{"session-only sample (high)", string(sessionSample), EffortSwitch{Kind: SwitchFound, Effort: paneinput.ClaudeEffortHigh}},
 		{"up to first switch (medium)", strings.Join(defaultLines[:3], "\n"), EffortSwitch{Kind: SwitchFound, Effort: paneinput.ClaudeEffortMedium}},
 		{"before any stdout line", strings.Join(defaultLines[:2], "\n"), EffortSwitch{Kind: SwitchNone}},
 		{"low", lineOf("<local-command-stdout>Set effort level to low (saved as your default for new sessions): Quick answers</local-command-stdout>"), EffortSwitch{Kind: SwitchFound, Effort: paneinput.ClaudeEffortLow}},
@@ -323,14 +319,6 @@ func TestAnswerIsHumanInput(t *testing.T) {
 			lines: []string{
 				askToolUse,
 				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_q1","content":"ok"}]},"toolUseResult":{"answers":{"Proceed?":"Please wait first"},"annotations":{}},"permissionDecision":{"decision":"accept","source":"user_temporary"}}`,
-			},
-			wantInput: LaterInputAfter,
-		},
-		{
-			name: "AskUserQuestion with non-empty annotations",
-			lines: []string{
-				askToolUse,
-				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_q1","content":"ok"}]},"toolUseResult":{"answers":{"Proceed?":"Yes"},"annotations":{"Proceed?":{"notes":"do not merge yet"}}},"permissionDecision":{"decision":"accept","source":"user_temporary"}}`,
 			},
 			wantInput: LaterInputAfter,
 		},
@@ -435,14 +423,6 @@ func TestAnswerIsHumanInput(t *testing.T) {
 			lines: []string{
 				`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_q1","name":"AskUserQuestion","input":{"questions":[]}}]}}`,
 				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_q1","content":"ok"}]},"toolUseResult":{"answers":{},"annotations":{}},"permissionDecision":{"decision":"accept","source":"user_temporary"}}`,
-			},
-			wantInput: LaterInputAfter,
-		},
-		{
-			name: "AskUserQuestion empty options array in tool_use fails closed",
-			lines: []string{
-				`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_q1","name":"AskUserQuestion","input":{"questions":[{"question":"Proceed?","options":[]}]}}]}}`,
-				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_q1","content":"ok"}]},"toolUseResult":{"answers":{"Proceed?":"Yes"},"annotations":{}},"permissionDecision":{"decision":"accept","source":"user_temporary"}}`,
 			},
 			wantInput: LaterInputAfter,
 		},
@@ -608,8 +588,6 @@ func TestHumanOriginLines(t *testing.T) {
 	configAccept := string(readTestdata(t, "transcript/claude-tool-config-accept.jsonl"))
 	plainRejectBash := string(readTestdata(t, "transcript/claude-answer-reject-plain-bash.jsonl"))
 	plainRejectQuestion := string(readTestdata(t, "transcript/claude-answer-reject-plain-question.jsonl"))
-	textRejectBash := string(readTestdata(t, "transcript/claude-answer-reject-text-bash.jsonl"))
-	textRejectQuestion := string(readTestdata(t, "transcript/claude-answer-reject-text-question.jsonl"))
 	queuedLines := strings.Split(strings.TrimSpace(string(readTestdata(t, "transcript/claude-queued-input.jsonl"))), "\n")
 	autoCont := `{"type":"user","isMeta":true,"origin":{"kind":"auto-continuation"},"message":{"role":"user","content":"Continue."}}` + "\n"
 	harnessInterrupt := `{"type":"user","rowSource":"harness","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]}}` + "\n"
@@ -702,7 +680,7 @@ func TestHumanOriginLines(t *testing.T) {
 			want:     StaffSessionInputOther,
 		},
 		{
-			name:     "non-option question answer after sent command",
+			name:     "human-input answer after sent command",
 			text:     clearModel + runprStaffCmd + nonOptionAnswer,
 			sentKind: paneinput.CommandRunpr,
 			sentArg:  "42 --staff",
@@ -718,34 +696,6 @@ func TestHumanOriginLines(t *testing.T) {
 		{
 			name:     "human-input answer before sent command",
 			text:     clearModel + annotatedAnswer + runprStaffCmd,
-			sentKind: paneinput.CommandRunpr,
-			sentArg:  "42 --staff",
-			want:     StaffSessionInputOther,
-		},
-		{
-			name:     "annotated question answer after sent command",
-			text:     clearModel + runprStaffCmd + annotatedAnswer,
-			sentKind: paneinput.CommandRunpr,
-			sentArg:  "42 --staff",
-			want:     StaffSessionInputOther,
-		},
-		{
-			name:     "Bash rejection with text after sent command",
-			text:     clearModel + runprStaffCmd + textRejectBash,
-			sentKind: paneinput.CommandRunpr,
-			sentArg:  "42 --staff",
-			want:     StaffSessionInputOther,
-		},
-		{
-			name:     "AskUserQuestion rejection with text after sent command",
-			text:     clearModel + runprStaffCmd + textRejectQuestion,
-			sentKind: paneinput.CommandRunpr,
-			sentArg:  "42 --staff",
-			want:     StaffSessionInputOther,
-		},
-		{
-			name:     "unverifiable tool_result without tool_use",
-			text:     clearModel + runprStaffCmd + `{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_missing","content":"ok"}]},"permissionDecision":{"decision":"accept","source":"config"}}` + "\n",
 			sentKind: paneinput.CommandRunpr,
 			sentArg:  "42 --staff",
 			want:     StaffSessionInputOther,

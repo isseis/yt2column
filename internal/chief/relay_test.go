@@ -640,12 +640,11 @@ func TestRelayStopUnwritten(t *testing.T) {
 	if err != nil || len(starts) != 1 || len(ends) != 0 {
 		t.Fatalf("send records = %v %v %v; want the start without an end", starts, ends, err)
 	}
-	deps.Store.beforeCreate = nil
 	held, err := recs.Lock()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = held.Close() }()
+	t.Cleanup(func() { _ = held.Close() })
 	held.beforeCreate = nil
 	if n, err := held.SettleUnfinished(deps.Now()); err != nil || n != 1 {
 		t.Fatalf("SettleUnfinished = %d, %v; want 1", n, err)

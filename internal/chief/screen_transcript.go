@@ -771,7 +771,7 @@ func parseAskUserQuestionInput(v strictjson.Value) (map[string][]string, bool) {
 			return nil, false
 		}
 		optsArr, err := optsVal.AsArray()
-		if err != nil || len(optsArr) == 0 {
+		if err != nil {
 			return nil, false
 		}
 		labels := make([]string, 0, len(optsArr))

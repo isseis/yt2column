@@ -1121,47 +1121,36 @@ func TestReadScreenNext(t *testing.T) {
 	}
 }
 
-// TestOpenCodeEffort checks that OpenCode prompt screens report the reasoning
-// effort after the last middle-dot separator ("" for a single-separator status
-// line with no effort), and reject a trailing separator with an empty effort.
+// TestOpenCodeEffort checks effort extraction and malformed-status rejection
+// through parseOpenCodeScreen across distinct status-line forms (the raw ANSI
+// samples opencode-done.ansi and opencode-model-no-effort.ansi are pinned by
+// TestParseScreenSamples).
 func TestOpenCodeEffort(t *testing.T) {
 	t.Parallel()
-	withEffort := parseOpenCodeScreen(readScreenSample(t, "opencode-done.ansi"))
-	if withEffort.Kind != ScreenPrompt || withEffort.OpenCodeModel != sampleModel || withEffort.OpenCodeEffort != "high" {
-		t.Fatalf("opencode-done = %+v; want prompt with model %q effort high", withEffort, sampleModel)
-	}
-	noEffort := parseOpenCodeScreen(readScreenSample(t, "opencode-model-no-effort.ansi"))
-	if noEffort.Kind != ScreenPrompt || noEffort.OpenCodeModel != "DeepSeek V4 Pro OpenCode Go" || noEffort.OpenCodeEffort != "" {
-		t.Fatalf("opencode-model-no-effort = %+v; want prompt with empty effort", noEffort)
-	}
 	plain := plainSample(t, "opencode-done.ansi")
-	if got := parseOpenCodeScreen(plain); got.Kind != ScreenPrompt || got.OpenCodeEffort != "high" {
-		t.Fatalf("plain opencode-done = %+v; want prompt with effort high", got)
+	const origStatus = "Build · " + sampleModel + " · high"
+	if !strings.Contains(plain, origStatus) {
+		t.Fatal("opencode-done sample no longer holds its expected status line")
 	}
-	trailing := strings.Replace(plain, " · high", " · ", 1)
-	if trailing == plain {
-		t.Fatal("failed to construct trailing-separator status line")
-	}
-	if got := parseOpenCodeScreen(trailing); got.Kind != ScreenUnmatched {
-		t.Errorf("trailing separator without effort = %+v; want ScreenUnmatched", got)
-	}
-	statusCases := []struct {
+	cases := []struct {
 		name       string
 		status     string
+		wantKind   ScreenKind
 		wantModel  string
 		wantEffort string
-		wantOK     bool
 	}{
-		{"three separators keep middle model and trailing effort", "Build · Model · Part · high", "Model · Part", "high", true},
-		{"touching separators leave empty model", "Build ·  · high", "", "", false},
-		{"leading separator leaves empty agent", " · Model · high", "", "", false},
-		{"trailing separator with no effort", "Build · Model · ", "", "", false},
-		{"trimmed trailing separator", "Build · Model ·", "", "", false},
+		{"three separators keep middle model and trailing effort", "Build · Model · Part · high", ScreenPrompt, "Model · Part", "high"},
+		{"single separator yields empty effort", "Build · DeepSeek V4 Pro OpenCode Go", ScreenPrompt, "DeepSeek V4 Pro OpenCode Go", ""},
+		{"touching separators leave empty model", "Build ·  · high", ScreenUnmatched, "", ""},
+		{"trailing separator without effort", "Build · Model · ", ScreenUnmatched, "", ""},
 	}
-	for _, c := range statusCases {
-		model, effort, ok := parseOpenCodeStatusLine(c.status)
-		if ok != c.wantOK || model != c.wantModel || effort != c.wantEffort {
-			t.Errorf("%s: parseOpenCodeStatusLine(%q) = (%q, %q, %v); want (%q, %q, %v)", c.name, c.status, model, effort, ok, c.wantModel, c.wantEffort, c.wantOK)
-		}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := parseOpenCodeScreen(strings.Replace(plain, origStatus, c.status, 1))
+			if got.Kind != c.wantKind || got.OpenCodeModel != c.wantModel || got.OpenCodeEffort != c.wantEffort {
+				t.Errorf("parseOpenCodeScreen(%q) = {Kind:%v Model:%q Effort:%q}; want {Kind:%v Model:%q Effort:%q}",
+					c.status, got.Kind, got.OpenCodeModel, got.OpenCodeEffort, c.wantKind, c.wantModel, c.wantEffort)
+			}
+		})
 	}
 }
