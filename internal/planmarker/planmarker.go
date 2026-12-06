@@ -635,8 +635,9 @@ func CheckboxLabel(kind Checkbox) []byte {
 
 // IsChecklistMergedLabel reports whether label, the text after a checkbox's
 // mark and the spaces that follow it, is the label of a PR's line in a plan's
-// PR checklist chapter: "PR-<N> マージ済み", N a positive decimal number
-// without a leading zero, followed by the end of the label or by "（".
+// PR checklist chapter: "PR-<N>" and checklistMerged, N a positive decimal
+// number without a leading zero, followed by the end of the label or by
+// fullWidthOpenParen.
 func IsChecklistMergedLabel(label []byte) bool {
 	rest, ok := bytes.CutPrefix(label, []byte("PR-"))
 	if !ok || len(rest) == 0 || rest[0] < '1' || rest[0] > '9' {
