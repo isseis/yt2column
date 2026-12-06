@@ -88,7 +88,7 @@ PR のレビュー（Gemini）の後に人と決めたもの（2026-12-05）:
 
 ### 1.3.1. 実装の際に決めたこと（2026-12-06）
 
-1.  **設計書の再計測値の置き換えに伴う見込みの更新（1.3 の決定 8）:** 修正版 `measure.sh` による選定コミット `bfa5a59593e948334b6ae08fcb5ce5f555a9056f` の再計測で、対象の 13 ファイルは同じであり、見込みは 474.68 → 約 362 コア秒（約 76.2%、目標 75% の 356.01 コア秒を約 5.7 コア秒超過）と結論が変わらないことを確認した。人の承認を得て設計書 2.1〜2.4・1.2 決定 4・8 章・付録 A を置き換えたのに合わせ、本計画 5 章の見込みも約 76.2% に合わせた。
+1.  **設計書の再計測値の置き換えに伴う見込みの更新（1.3 の決定 8）:** 修正版 `measure.sh`（コミット `9351ea357c5de5cf105c98081f3c7ce54e06876f`）による選定コミット `bfa5a59593e948334b6ae08fcb5ce5f555a9056f` の再計測で、対象の 13 ファイルは同じであり、見込みは 477.04 → 約 364 コア秒（約 76.3%、目標 75% の 357.78 コア秒を約 6.3 コア秒超過）と結論が変わらないことを確認した。人の承認を得て設計書 2.1〜2.4・1.2 決定 4・8 章・付録 A を置き換えたのに合わせ、本計画 5 章の見込みも約 76.3% に合わせた。
     -   **ADR:** なし（このタスクの計測記録の更新で、ほかのタスクを縛らない）。
 
 ### 1.4. 既存コード調査結果
@@ -523,7 +523,7 @@ PR ごとに見込みを直し、設計書 2.3 の「諮る条件」に当たれ
 
 | リスク | 対策 |
 |---|---|
-| 目標に届かない（見込みは約 76.2%、1.3 の決定 2・11、1.3.1） | PR ごとに実測で見込みを直し、諮る条件に当たれば次の PR の前に諮る。予備の手段は `testsplit` の `go list` をまとめることである（設計書 9 章） |
+| 目標に届かない（見込みは約 76.3%、1.3 の決定 2・11、1.3.1） | PR ごとに実測で見込みを直し、諮る条件に当たれば次の PR の前に諮る。予備の手段は `testsplit` の `go list` をまとめることである（設計書 9 章） |
 | 前のコミットの ID を使う列で流れを分けると、減る量が見込みより小さくなる | ステップ 2-9 で実測し、見込みに入れる。git の起動を残す判断はコミットのメッセージに書く |
 | 流れで作った履歴が今の履歴と違い、ケースが別のものを確かめる | 補助ごとの `legacy` の比べ（フェーズ 2 の決まり）、`internal/fastimporttest` の同じであることのテスト、名前の集まり（AC-10）、前提の検査（AC-13） |
 | 取り込みの後の古い作業ツリーから、取り込みを打ち消すコミットを作る | 取り込みの後に作業ツリーとインデックスを合わせる決まり（フェーズ 2）と、`legacy` の比べのインデックスと作業ツリー |
@@ -585,17 +585,17 @@ PR ごとに見込みを直し、設計書 2.3 の「諮る条件」に当たれ
 
 #### 選定コミットでの再計測（PR-1、設計書 3.4.1・1.3 の決定 8）
 
--   **計測前の人の確認:** 2026-12-06 に人が機械を空けたことを確認し、再計測開始の承認を得た。
+-   **計測前の人の確認:** 2026-12-06 に人が機械を空けたことを確認し、フェーズ 1 レビュー修正後の `measure.sh`（コミット `9351ea357c5de5cf105c98081f3c7ce54e06876f`）での再計測・記録置き換えの承認を得た。
 -   **選定のコミット:** `bfa5a59593e948334b6ae08fcb5ce5f555a9056f`
--   **コピーした `_checks/` を持つブランチのコミット:** `441cd0c31a1677b00cb3659ade33e998edacaf00`
--   **実行に使った一時コミット（detached HEAD、push せず破棄）:** `d6eba4c1b7c91313b398d98a1b1d6d14296ebed7`
--   **全ファイル・準備の集計:** 296 ファイル単独中央値の合計 613.78 コア秒（全体中央値との差 191.34 コア秒）、76 パッケージの準備中央値の合計 0.22 コア秒。`files` 各回前のロードアベレージは 1.31〜3.99（全回 4.0 以下）。
+-   **コピーした `_checks/` を持つブランチのコミット:** `6362bd35107a0890a4045d799548fd5da578583d`（`measure.sh` 最終変更 `9351ea357c5de5cf105c98081f3c7ce54e06876f`）
+-   **実行に使った一時コミット（detached HEAD、push せず破棄）:** `44b62a2a80014f8b2fca15dc2ad88987fbfc056d`
+-   **全ファイル・準備の集計:** 296 ファイル単独中央値の合計 616.68 コア秒（全体中央値との差 181.88 コア秒）、76 パッケージの準備中央値の合計 0.22 コア秒。`files` 各回前のロードアベレージは 1.25〜4.00（全回 4.0 以下）。
 -   **`measure.sh overall`（3 巡）の出力:**
 
 ```text
 == environment ==
-commit: d6eba4c1b7c91313b398d98a1b1d6d14296ebed7
-helper-commit: d6eba4c1b7c91313b398d98a1b1d6d14296ebed7
+commit: 44b62a2a80014f8b2fca15dc2ad88987fbfc056d
+helper-commit: 44b62a2a80014f8b2fca15dc2ad88987fbfc056d
 os: Darwin 25.6.0 arm64 26.6.2
 cpu: Apple M3 Pro cores=12
 go: go version go1.27.1 darwin/arm64
@@ -603,33 +603,33 @@ path-git: /Library/Developer/CommandLineTools/usr/bin/git git version 2.50.1 (Ap
 path-bash: /opt/homebrew/bin/bash 5.3.15(1)-release
 bin-bash: /bin/bash 3.2.57(1)-release
 GOMAXPROCS: unset
-load: { 4.94 2.61 2.27 }
-load before round 1: 3.80
-overall	1	320.41	542.18
-load before round 2: 3.81
-overall	2	317.94	487.18
-load before round 3: 3.79
-overall	3	301.94	467.33
+load: { 16.80 10.95 12.60 }
+load before round 1: 3.95
+overall	1	318.01	482.21
+load before round 2: 3.96
+overall	2	321.01	469.13
+load before round 3: 3.94
+overall	3	325.90	472.66
 ```
 
 -   **`measure.sh select` の出力（exit 2: 10 ファイル超のため確認停止、設計書 1.2 の決定 3 のとおり 13 ファイルを採用）:**
 
 ```text
-overall: 862.59 805.12 769.27 median 805.12 half 402.56
-selected	internal/devscripts/review_records_test.go	128.85	128.85	 128.85 125.74 130.31
-selected	internal/devscripts/decide_launcher_test.go	83.04	211.89	 83.04 82.20 85.39
-selected	internal/mergepr/mergemain_test.go	51.50	263.39	 51.50 55.00 51.35
-selected	internal/fixprguard/worktree_flow_test.go	45.49	308.88	 41.82 45.49 47.39
-selected	internal/coveragecompare/run_test.go	32.40	341.28	 31.97 32.40 32.58
-selected	internal/fixprguard/review_test.go	22.70	363.98	 23.01 22.70 22.52
-selected	internal/testsplit/boundary_test.go	17.76	381.74	 17.75 17.76 17.89
-selected	internal/fixprroute/fixprroute_test.go	17.48	399.22	 18.07 17.48 16.60
-selected	internal/fixprguard/gitstate_test.go	16.73	415.95	 16.68 17.00 16.73
-selected	cmd/fixprguard/main_test.go	15.89	431.84	 15.66 15.89 16.69
-selected	internal/devscripts/high_review_decision_test.go	14.89	446.73	 14.89 14.98 14.82
-selected	internal/devguard/deadcode_test.go	14.25	460.98	 14.15 14.25 14.25
-selected	internal/devscripts/cross_check_state_docs_test.go	13.70	474.68	 13.54 13.70 14.21
-next	internal/fixprguard/ignored_test.go	11.27	485.95	 12.22 11.27 10.50
+overall: 800.22 790.14 798.56 median 798.56 half 399.28
+selected	internal/devscripts/review_records_test.go	131.91	131.91	 134.79 122.01 131.91
+selected	internal/devscripts/decide_launcher_test.go	84.33	216.24	 84.33 82.32 85.06
+selected	internal/mergepr/mergemain_test.go	51.00	267.24	 51.00 50.07 52.91
+selected	internal/fixprguard/worktree_flow_test.go	42.89	310.13	 42.59 42.89 46.20
+selected	internal/coveragecompare/run_test.go	32.36	342.49	 32.83 32.34 32.36
+selected	internal/fixprguard/review_test.go	22.37	364.86	 22.37 22.79 22.30
+selected	internal/testsplit/boundary_test.go	17.82	382.68	 17.82 18.63 17.76
+selected	internal/fixprroute/fixprroute_test.go	17.70	400.38	 17.76 17.70 17.42
+selected	internal/fixprguard/gitstate_test.go	17.12	417.50	 17.26 17.12 16.80
+selected	cmd/fixprguard/main_test.go	15.81	433.31	 17.44 15.81 15.47
+selected	internal/devscripts/high_review_decision_test.go	14.96	448.27	 15.28 14.86 14.96
+selected	internal/devguard/deadcode_test.go	14.67	462.94	 14.78 14.67 14.59
+selected	internal/devscripts/cross_check_state_docs_test.go	14.10	477.04	 14.34 13.83 14.10
+next	internal/fixprguard/ignored_test.go	11.59	488.63	 11.59 11.55 11.82
 selected files: 13
 measure: STOP: more than 10 files selected
 ```
@@ -637,22 +637,22 @@ measure: STOP: more than 10 files selected
 -   **`measure.sh spawns`（13 ファイル）の要約（詳細表は設計書 2.2 に反映済み）:**
 
 ```text
-internal/devscripts/review_records_test.go        leaves=246 wrap=8148 from_test=8142 trace=8157 (test=1057 tool=5370 shared=1730) load=2.58
-internal/devscripts/decide_launcher_test.go       leaves=23  wrap=1118 from_test=244  trace=213  (test=213  tool=0    shared=0)    load=3.97
-internal/mergepr/mergemain_test.go                leaves=95  wrap=3537 from_test=3537 trace=3557 (test=523  tool=2906 shared=128)  load=3.86
-internal/fixprguard/worktree_flow_test.go         leaves=54  wrap=3997 from_test=3975 trace=3997 (test=171  tool=3826 shared=0)    load=3.89
-internal/coveragecompare/run_test.go              leaves=41  wrap=1728 from_test=1653 trace=1791 (test=684  tool=1107 shared=0)    load=3.72
-internal/fixprguard/review_test.go                leaves=29  wrap=1303 from_test=1303 trace=1294 (test=649  tool=645  shared=0)    load=3.88
-internal/testsplit/boundary_test.go               leaves=5   wrap=304  from_test=106  trace=106  (test=8    tool=98   shared=0)    load=3.97
-internal/fixprroute/fixprroute_test.go            leaves=69  wrap=1012 from_test=1012 trace=1013 (test=774  tool=239  shared=0)    load=3.98
-internal/fixprguard/gitstate_test.go              leaves=93  wrap=1244 from_test=1244 trace=1236 (test=111  tool=1125 shared=0)    load=4.00
-cmd/fixprguard/main_test.go                       leaves=220 wrap=1563 from_test=1561 trace=1559 (test=166  tool=1393 shared=0)    load=4.00
-internal/devscripts/high_review_decision_test.go  leaves=44  wrap=1121 from_test=1121 trace=1130 (test=233  tool=711  shared=186)  load=3.89
-internal/devguard/deadcode_test.go                leaves=23  wrap=149  from_test=24   trace=24   (test=24   tool=0    shared=0)    load=3.97
-internal/devscripts/cross_check_state_docs_test.go leaves=2  wrap=2981 from_test=64   trace=64   (test=64   tool=0    shared=0)    load=3.95
+internal/devscripts/review_records_test.go        leaves=246 wrap=8148 from_test=8142 trace=8166 (test=1061 tool=5377 shared=1728) load=1.32
+internal/devscripts/decide_launcher_test.go       leaves=23  wrap=1119 from_test=244  trace=212  (test=212  tool=0    shared=0)    load=3.86
+internal/mergepr/mergemain_test.go                leaves=95  wrap=3537 from_test=3537 trace=3566 (test=523  tool=2915 shared=128)  load=3.85
+internal/fixprguard/worktree_flow_test.go         leaves=54  wrap=3997 from_test=3975 trace=4007 (test=171  tool=3836 shared=0)    load=3.90
+internal/coveragecompare/run_test.go              leaves=41  wrap=1728 from_test=1653 trace=1792 (test=685  tool=1107 shared=0)    load=3.90
+internal/fixprguard/review_test.go                leaves=29  wrap=1303 from_test=1303 trace=1291 (test=651  tool=640  shared=0)    load=3.72
+internal/testsplit/boundary_test.go               leaves=5   wrap=304  from_test=106  trace=106  (test=8    tool=98   shared=0)    load=3.98
+internal/fixprroute/fixprroute_test.go            leaves=69  wrap=1012 from_test=1012 trace=1013 (test=774  tool=239  shared=0)    load=3.89
+internal/fixprguard/gitstate_test.go              leaves=93  wrap=1244 from_test=1244 trace=1238 (test=110  tool=1128 shared=0)    load=3.96
+cmd/fixprguard/main_test.go                       leaves=220 wrap=1563 from_test=1561 trace=1557 (test=166  tool=1391 shared=0)    load=3.97
+internal/devscripts/high_review_decision_test.go  leaves=44  wrap=1121 from_test=1121 trace=1124 (test=233  tool=706  shared=185)  load=3.59
+internal/devguard/deadcode_test.go                leaves=23  wrap=149  from_test=24   trace=24   (test=24   tool=0    shared=0)    load=3.98
+internal/devscripts/cross_check_state_docs_test.go leaves=2  wrap=2981 from_test=64   trace=64   (test=64   tool=0    shared=0)    load=3.87
 ```
 
--   **`measure.sh funcs`（13 ファイル、全 164 最上位テスト関数）:** 全 164 関数がロードアベレージ 4.0 以下で合格して計測完了した。上位の関数は `TestReviewRecordsCrossCheck`（66.03 コア秒）、`TestReviewRecordsCoverage`（32.75 コア秒）、`TestDecideLauncherEnvAndCacheIsolation`（22.59 コア秒）、`TestBoundaryJobDependencies`（15.92 コア秒）、`TestReviewRecordsReviewRange`（15.02 コア秒）、`TestDecideLauncherBash32`（14.32 コア秒）、`TestBoundaryNoHiddenReads`（13.87 コア秒）、`TestRunCleansUp`（13.45 コア秒）。
+-   **`measure.sh funcs`（13 ファイル、全 164 最上位テスト関数）:** 全 164 関数がロードアベレージ 4.0 以下（最大 3.97）で合格して計測完了した。上位の関数は `TestReviewRecordsCrossCheck`（68.36 コア秒）、`TestReviewRecordsCoverage`（32.64 コア秒）、`TestDecideLauncherEnvAndCacheIsolation`（23.12 コア秒）、`TestBoundaryJobDependencies`（16.08 コア秒）、`TestMakeDeadcodeScope`（15.81 コア秒）、`TestHighReviewDecision`（15.26 コア秒）、`TestReviewRecordsReviewRange`（14.96 コア秒）、`TestDecideLauncherBash32`（14.30 コア秒）。
 
 （PR-2〜PR-4 の計測は各実装 PR の `/runplan` がここに追記する）
 
@@ -828,4 +828,4 @@ docs/tasks/0141_test_spawn_reduction/_checks/unchanged.sh
 ## 変更履歴
 
 - 2026-12-05 承認（isseis、#1340）
-- 2026-12-06 セッション中の再承認：設計書の再計測値の置き換えに伴い、見込みの数値を約 76.2% に合わせた（isseis、#未記入）
+- 2026-12-06 セッション中の再承認：設計書の再計測値の置き換えに伴い、見込みの数値を約 76.3% に合わせた（isseis、#未記入）
