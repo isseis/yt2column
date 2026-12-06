@@ -54,7 +54,8 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
    by where `.git` is (read it as the next paragraph says):
 
    Read where `.git` is once, in a `shell-run` before the calling command's
-   first `long-run` (for `/fixpr`, before Phase 4's `finish`), and keep the
+   first `long-run` (for `/fixpr`, before Phase 4's `finish`; for `/runpr`,
+   before the merge gate's `review-begin`), and keep the
    result; never run that git command between a GUARD call and the command it
    guards. Read the output as follows: resolve the printed path (a relative
    one such as `.git` or `../.git` against the directory the command ran in)
@@ -68,27 +69,25 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
 
    | Where `.git` is | `long-run` runs elevated from the start | `long-run` runs started in the sandbox |
    |---|---|---|
-   | Outside the work tree (an external worktree such as Herdr's: the path `git rev-parse --git-common-dir` prints is not below the work tree's root) | All (`fixprguard finish`, each build check target, `git commit`, the CodeRabbit CLI) | None |
-   | Inside the work tree (the path `git rev-parse --git-common-dir` prints is below the work tree's root) | The CodeRabbit CLI | `fixprguard finish`, each build check target, `git commit` |
+   | Outside the work tree (an external worktree such as Herdr's: the path `git rev-parse --git-common-dir` prints is not below the work tree's root) | All (`fixprguard finish`, and the merge gate's build check targets and `git commit`) | None |
+   | Inside the work tree (the path `git rev-parse --git-common-dir` prints is below the work tree's root) | None | `fixprguard finish`, and the merge gate's build check targets and `git commit` |
 
    - **Why everything is elevated for an external worktree:** `finish` and the
-     Phase 4.5 `git commit` write to the external `.git`, which is an elevation
+     merge gate's `git commit` (`_lib/cross-check-review.md`, "Entry 5: merge
+     gate") write to the external `.git`, which is an elevation
      kind already. The build checks can also succeed while hiding a failure in
      the sandbox: `make fmt` hides the failure of the `git diff` that collects
      the changed Go files with `|| true`, so without access to the external
      `.git` it formats nothing and succeeds with `No changed Go files to
      format`.
-   - **Why the CodeRabbit CLI is always elevated:** it uses the network, an
-     elevation kind listed in rule 2 below. Started in the sandbox and refused, the
-     refusal would be hidden and step 2 of `_lib/local-cli-review.md` would
-     record the failure as `none` and go on, which is the side that lets the
-     procedure move forward.
    - **Why the sandboxed runs inside the work tree do not move the procedure
      forward:** `finish`, the build checks, and `git commit` use neither the
      network nor an external `.git`; a refusal still ends with a nonzero exit
      status and is treated as the failure it is (`finish` stops, the build
      checks and `git commit` count as a failed fix). None of them has a rule
-     that records a failure and goes on.
+     that records a failure and goes on: the merge gate goes on with a
+     `not run` record only when its worker cannot run, never when a build
+     check or a commit fails.
 2. **Minimal single-command elevation:** elevate with `BypassSandbox: true`
    only for command kinds that actually fail in the standard sandbox —
    specifically external git worktree `.git` access, network commands (`gh`,
@@ -338,8 +337,11 @@ Execute every `pinned-worker` invocation in this exact sequence:
    → `not run` with reason `unavailable`; escalation → `ask`).
 4. **Export git inputs directly to scratchpad (before pre-launch state
    check):** run the direct-redirect commands of section 6 (`diff`, `--name-only`,
-   `log`, plus `GIT_OPTIONAL_LOCKS=0 git --no-replace-objects -c core.fsmonitor=false show --no-ext-diff --no-textconv --remerge-diff <MERGE> > "<scratchpad>/<run-id>-remerge.patch"`
-   as a single elevated command when running a post-merge check) so `.git/index`
+   `log`, plus `GIT_OPTIONAL_LOCKS=0 git --no-replace-objects -c core.fsmonitor=false <merge-settings> show --no-ext-diff --no-textconv --remerge-diff <MERGE> > "<scratchpad>/<run-id>-remerge.patch"`
+   as a single elevated command when running a post-merge check or the
+   `resolution` places of the merge gate, where `<merge-settings>` are the
+   settings `_lib/cross-check-review.md`, "The merge check", step 1, gives,
+   the same as the decision tool's merge computation) so `.git/index`
    is untouched after the state check and huge diffs are never truncated in the
    main conversation.
 5. **Pre-launch worktree state check:** run the worktree state check with

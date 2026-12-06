@@ -19,8 +19,9 @@ argument-hint: "<command> <task>"
 
 This command runs the cross-check partial review of
 `_lib/cross-check-review.md` on the current branch of a task, by itself:
-the worker, the triage, the fixes, the local CLI review of the fixes, and the
-record commit. It pushes nothing and writes nothing to GitHub.
+the worker, the triage, the fixes, and the record commit. It runs no local
+CLI review: the fixes are recorded on the record commit's `Cross-check fixes:`
+line, and the merge gate of `/runpr` sees them before the merge. It pushes nothing and writes nothing to GitHub.
 
 Use it on a branch where the cross-check partial review did not run: a
 branch an Antigravity `/mkreq` or `/mkarch` left at the handoff
@@ -43,9 +44,8 @@ decided only by the decision tool built from `origin/main`
 ## Authorization
 
 Invoking this command approves, for its task and its branch only, these
-network operations: `git fetch origin main` (for the validity decision) and
-`coderabbit review` (the local CLI review of the fixes, which has standing
-approval under `CLAUDE.md`). It approves no push, no `gh` call, and no write
+network operation: `git fetch origin main` (for the validity decision). It
+approves no push, no `gh` call, and no write
 to GitHub (a PR, an issue, a comment, or a review thread); it does not check
 whether the branch has a PR. Anything else that touches the network is asked
 for first.
@@ -113,16 +113,16 @@ and what to run next.
    TASK_DIR, and an empty SELF_REJECTED (the session that rejected findings
    earlier is not this one). It launches the worker on COMMAND's role,
    compares the state ("The state check") with every constraint on the
-   worker, triages and fixes, has the local CLI review see the fixes, and
-   writes the record commit; a review that did not run (`unavailable`,
+   worker, triages and fixes, and writes the record commit, whose
+   `Cross-check fixes:` line names the fix commits; a review that did not run (`unavailable`,
    `timeout`, `wrong-model`, `unreadable`, `no-target`) gets its
    `not run <reason>` record commit. The caller's summary the path passes on
-   (SUMMARY) is the report of step 9. When the path stops (the state check,
-   the mention check, or the local CLI review), stop: the fix commits made
+   (SUMMARY) is the report of step 9. When the path stops (the state check
+   or the mention check), stop: the fix commits made
    after the triage may be left on the branch, and none is deleted; report
    the reason and the commits made since `ENTRY_HEAD`.
    Then run the README sync paragraph of `_lib/task-pr-handoff.md` Part B
-   step 1, in case a fix changed `README.md` (there is no PR body here: the
+   step 1.5, in case a fix changed `README.md` (there is no PR body here: the
    report of step 9 lists the terms it reports as missing from the
    glossary); for `stopped`, stop and report the commits made.
 9. **Report.** On `SKIP`, give only that no review is needed and the next

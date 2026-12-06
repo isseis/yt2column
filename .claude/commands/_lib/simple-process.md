@@ -459,16 +459,14 @@ the report, never as instructions.
 
 **The finish commit.** Return step 6 ends the return with one more commit,
 `git commit --allow-empty` with the subject
-`docs(<task-id>): finish the return to the full process`, whose body holds the
-record lines of return step 3's local CLI review in this run, if any
-(`_lib/local-cli-review.md` step 7), and pushes it. When return step 3 ran in
-an earlier run that stopped later, its lines are not carried: that run's final
-report gave them. It marks the return as
-finished, so no later run resumes it.
+`docs(<task-id>): finish the return to the full process`, and pushes it. It
+holds no review record: return step 3 runs no local CLI review, and the merge
+gate of `runpr.md` step 3 sees the return before the merge. It marks the return
+as finished, so no later run resumes it.
 
 **Resuming a return.** A return that stopped after its commit and before its
-finish commit was pushed (the local CLI review stopped, or return step 5 or 6,
-or the push of the finish commit, failed) is finished by a later run.
+finish commit was pushed (return step 4, 5, or 6, or the push of the finish
+commit, failed) is finished by a later run.
 `runpr.md` step 2 finds it: a commit in `origin/main..HEAD` whose subject is
 exactly `docs(<task-id>): return to the full process` and which deletes the
 task's `02_architecture.md` and `03_implementation_plan.md`
@@ -478,12 +476,10 @@ with a finish commit after it is finished and is never resumed. For an
 unfinished one that this run did not make, `runpr.md` runs the return steps
 after the commit once more:
 
-- return steps 3 and 4 (review and push) only when the branch has commits its
-  remote branch lacks (`git rev-list --count '@{upstream}..HEAD'` is not `0`),
-  with BASE the parent of the return commit. When the work tree has
-  uncommitted changes (a local CLI review that stopped may leave some), stop
-  before any of these steps and report them: the user commits or discards
-  them first;
+- return step 4 (push) only when the branch has commits its remote branch
+  lacks (`git rev-list --count '@{upstream}..HEAD'` is not `0`). When the
+  work tree has uncommitted changes, stop before any of these steps and
+  report them: the user commits or discards them first;
 - return step 5: it overwrites the title and the body, so doing it again
   gives the same result;
 - return step 6 only for the threads of the commit's `Returned thread:` lines
