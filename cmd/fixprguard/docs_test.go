@@ -748,8 +748,10 @@ func guideBlocks(t *testing.T, rel, heading string) []string {
 	return blocks
 }
 
-// TestGuideMergeGateRecovery runs the guide's 8.3 as the user would after
-// each stop the section names, and checks that review-begin then takes a baseline: the work tree
+// TestGuideMergeGateRecovery runs the guide's 8.3 as the user would in the
+// four states its restore treats differently (an uncommitted fix, a stale
+// tracking branch, local commits ahead of the remote, and a branch diverged
+// from it), and checks that review-begin then takes a baseline: the work tree
 // is clean and HEAD is the remote branch's OID, even when the local tracking
 // branch is stale. The restore keeps what it removes: the uncommitted changes
 // in the stash and the old HEAD on the backup branch. The inspection block
