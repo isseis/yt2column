@@ -378,24 +378,24 @@ CLI の呼び出し元を 2 つにし、マージの前のクロスチェック�
 
 ### フェーズ 7: 古いサブコマンドの削除と文書
 
-- [ ] **ステップ 7-1: `check`・`push-review` を消す**
+- [x] **ステップ 7-1: `check`・`push-review` を消す**
   - 対象: `internal/fixprguard/`、`cmd/fixprguard/`、`docs/dev/guides/fixprguard_guide.md`
-  - 2 つのサブコマンド、それだけが使うコード（`CheckReviewState`・`PushReviewed`・`headFollowsPhase4` など）、それだけを確かめるテスト、ガイドの 2 つの節と HEAD の規則の表の行（`TestGuideListsHeadLineRules`）を、1 つの削除の commit で消す（設計書 3.9.4、4.4）。
-- [ ] **ステップ 7-2: ガイドとレビュー体制のガイドを直す**
+  - 2 つのサブコマンド、それだけが使うコード（`CheckReviewState`・`PushReviewed`・`headFollowsPhase4` など）、それだけを確かめるテスト、ガイドの 2 つの節と HEAD の規則の表の行（`TestGuideListsHeadLineRules`）を、1 つの削除の commit で消す（設計書 3.9.4、4.4）。削除の commit が残る関数の中の行を変えないよう（`make coverage-compare` は、残る関数の中が変わる変更を比べずに止まる）、その前の commit で HEAD の規則の検査を規則の種類ごとの関数と表に分け、削除の commit の後の commit で、Phase 4 の commit を指すコメントを直す。
+- [x] **ステップ 7-2: ガイドとレビュー体制のガイドを直す**
   - 対象: `docs/dev/guides/fixprguard_guide.md`、`docs/dev/guides/review_system.md`、`docs/dev/guides/chief_guide.md`
   - `fixprguard_guide.md` の Phase 4.5 の記述をマージの前のクロスチェックに直す。`TestGuideIgnoredCommands` が走らせる照合の手順を、`review-begin` の基準値の記録のファイルも選ぶ形にする（設計書 3.10）。テストには、`review-begin` の基準値で `fixprguard-ignored-review-begin` と `fixprguard-ignored-review-stop` を選ぶ場合を足す（今は `begin` の場合だけである）。
   - `review_system.md` の図 1.1〜1.4、表 2.3〜2.7、節 2.1・3.1・3.3・3.4・3.6、4 章を直す（AC-35、AC-37）。`chief_guide.md` の `/fixpr` の長いコマンドの項を、`/runpr` の「Entry 5: merge gate」の `long-run` も含む形に書き直し、どの待ちが自動の `/mergemain` の送信の条件を満たしうるかを書く。
-- [ ] **ステップ 7-3: 止まったときの対処を書いて確かめる**
+- [x] **ステップ 7-3: 止まったときの対処を書いて確かめる**
   - 対象: `docs/dev/guides/fixprguard_guide.md` の止まったときの対処の章
   - 設計書 3.10 の 5 つの場合と、1.5 の I-01 の戻し方を書く。
   - 各場合の手順のコマンドが、`review-begin` が受ける状態に戻すことを、`TestGuideIgnoredCommands` と同じく、ガイドの手順のコマンドを読んで走らせるテストで確かめる。テストは `cmd/fixprguard/main_test.go` の作り方（ローカルの bare リポジトリを push 先にし、`gh` をスタブにする）で `review-begin` を走らせる。ツールをビルドして入れることはしない。
-- [ ] **ステップ 7-4: 規約・`CLAUDE.md`・用語集を直す**
+- [x] **ステップ 7-4: 規約・`CLAUDE.md`・用語集を直す**
   - 対象: `docs/dev/conventions/requirements_process.md`、`docs/dev/conventions/adr.md`、`CLAUDE.md`、`docs/translation_glossary.md`
   - 設計書 3.10 のとおりに直す（AC-37、AC-38）。`CLAUDE.md` は「Claude Commands」と「Tool Execution Safety」の `coderabbit review` の記述である。
-- [ ] **ステップ 7-5: ADR の食い違いの記述を消し、ADR と文書の食い違いを読む**
-  - PR を作る前に `git grep -nE 'issues/1288([^0-9]|$)' origin/main -- docs/dev/adr/` で食い違いの記述を探し、この PR で直るもの（ADR-0013・ADR-0015・ADR-0042・ADR-0047・ADR-0050 の 2 つ・ADR-0055）を消す（`docs/dev/conventions/adr.md` の「Discrepancy statements」）。ADR-0060 の決定の冒頭の食い違いの記述（#1301）の中の、ADR-0013・ADR-0050 と食い違うという文が古くなっていれば、編集上の訂正として消し、訂正の行を commit メッセージと PR の説明に書く（`docs/dev/conventions/adr.md` の「Editorial corrections」）。
+- [x] **ステップ 7-5: ADR の食い違いの記述を消し、ADR と文書の食い違いを読む**
+  - PR を作る前に `git grep -nE 'issues/1288([^0-9]|$)' origin/main -- docs/dev/adr/` で食い違いの記述を探し、この PR で直るもの（ADR-0013・ADR-0015・ADR-0042・ADR-0047・ADR-0050 の 3 つ・ADR-0055）を消す。ADR-0013 の記述のうち、計画書の 6 章の `PR-N マージ済み` の印を記帳の行として読まない点は、まだ直っていなかったので、判定のツールに読ませてから消す（AC-24）（`docs/dev/conventions/adr.md` の「Discrepancy statements」）。ADR-0060 の決定の冒頭の食い違いの記述（#1301）の中の、ADR-0013・ADR-0050 と食い違うという文が古くなっていれば、編集上の訂正として消し、訂正の行を commit メッセージと PR の説明に書く（`docs/dev/conventions/adr.md` の「Editorial corrections」）。
   - ADR-0013・ADR-0015・ADR-0042・ADR-0047・ADR-0050 の決定を読み、この PR の手順と食い違わないことを確かめる（AC-34）。食い違いがあれば、決定の変更として人に尋ねる。
-- [ ] **ステップ 7-6: 一時的なスクリプトを書いて走らせる**
+- [x] **ステップ 7-6: 一時的なスクリプトを書いて走らせる**
   - 対象: `docs/tasks/0151_local_cli_review_per_pr/_checks/section_diff.sh`
   - 7.2 のスクリプトを書き、壊し方の記録を書く。PR を作る前に走らせ、出力と 2 つの commit ID を 7.1 の AC-04・AC-14・AC-30 の行に書く。
 
