@@ -669,7 +669,7 @@ internal/devscripts/cross_check_state_docs_test.go leaves=2  wrap=2981 from_test
 #### PR-1 の差分がタスクのディレクトリに収まることの確かめ（1.3 の決定 5）
 
 -   **Merge-base:** `c9404697fded325c6299fb56dc6a516b81a5a2e9`
--   **Compared commit:** `3995465cac206b67996ab6ebcd4ec0dee98f3151`
+-   **Compared commit:** `9351ea357c5de5cf105c98081f3c7ce54e06876f`
 -   **判定:** 全 9 ファイルが `docs/tasks/0141_test_spawn_reduction/` の下に収まっており、テストのコードもツールのコードも変更していない。
 
 ```text
@@ -703,15 +703,15 @@ docs/tasks/0141_test_spawn_reduction/_checks/unchanged.sh
     -   ステップ 1-4（選定のコミット）と、PR ごとに、PR を作る前（ステップ 2-9・3-8・4-5）に、人が機械を空けた後に `/runplan` が実行する。
     -   記録の後に、タスクのディレクトリの外のファイルが変わったとき（レビューの直し、`origin/main` の取り込み）は、変えた人が人に尋ねてから実行し直す。スクリプトが変わったときは、壊し確認もやり直す（`requirements_process.md` の「Temporary script record」の「Rewriting」）。
 -   **テスト:** コミットしない。
--   **壊し確認の記録:** コミット `566a44d82b08c08953c0599a44883df86b451c4a` の内容で、8 つの判定すべてが壊しで失敗すること（終了コード 1）を確かめた。
+-   **壊し確認の記録:** コミット `9351ea357c5de5cf105c98081f3c7ce54e06876f` の内容で、8 つの判定すべてが壊しで失敗すること（終了コード 1）を確かめた。
     -   **作業ツリーがきれいであること（前と後）:** 作業ツリーに未追跡ファイルを置いた状態で `files` を実行し、`the work tree is not clean (before)` で失敗（exit 1）。
     -   **作業ツリーの外にコピーしたスクリプトと補助から走ること:** 出力先に作業ツリー内のパスを渡した `select` が `path must be outside every git worktree` で失敗（exit 1）。また `MEASURE_WORKTREE_ROOT` を設定して作業ツリー内の `measure.sh` を直接起動した実行も同じ理由で失敗（exit 1）。
     -   **ロードアベレージが、待てる時間のうちに閾値以下になること:** `vm.loadavg` に `{ 99.00 99.00 99.00 }` を返す偽の `sysctl` を `PATH` の先頭に置き、`MEASURE_LOAD_TIMEOUT=1 MEASURE_LOAD_POLL=1` で `files` を実行し、`1-minute load average (99.00) stayed above 4.0 for 1s` で失敗（exit 1）。
-    -   **時間とラッパーの記録の値を読め、数であること:** `overall.tsv` に非数値 `abc` を入れた `select` が `unreadable overall row 1` で失敗（exit 1）、`files.tsv` に非数値 `xyz` を入れた `select` が `unreadable file row 1` で失敗（exit 1）。
+    -   **時間とラッパーの記録の値を読め、数であること:** `overall.tsv` に非数値 `abc` を入れた `select` が `unreadable overall row 1` で失敗（exit 1）、`files.tsv` に非数値 `xyz` を入れた `select` が `unreadable file row 1` で失敗（exit 1）。また存在しないファイル `nonexistent.go` を渡した `funcs` が `unknown file nonexistent.go` で失敗（exit 1）。
     -   **選んだ関数がすべて `pass` で終わること:** `PATH` から `deadcode` のディレクトリを外して `internal/devguard/deadcode_test.go` の `TestMakeDeadcodeScope`（skip する）を `f002` で実行し、`TestMakeDeadcodeScope did not pass` で失敗（exit 1）。
     -   **バイナリと関数の一覧のコミットが、取り出したコミットと同じであること:** 出力先の `commits/<oid>/commit.txt` に別のコミット ID を書いた状態で `files` を実行し、`commit marker (...) does not match checked-out commit` で失敗（exit 1）。
     -   **トレースに事象があること:** 空入力（`/dev/null`）を `forkorigin.go` に渡し、`forkorigin: FAIL: no trace events in input` で失敗（exit 1）。
-    -   **どの終わり方でも元のブランチに戻っていること:** 想定と異なるブランチ名を渡した `f002` が `HEAD is on branch ...; expected wrong-branch` で失敗（exit 1）。また、BASE を detached HEAD で取り出した後に存在しない関数名で失敗させた `f002` が終了コード 1 で終了し、終了後に `HEAD` が元のブランチ `isseis/0141-test-spawn-reduction-04`（`566a44d82b08c08953c0599a44883df86b451c4a`）へ戻っていることを確認した。
+    -   **どの終わり方でも元のブランチに戻っていること:** 想定と異なるブランチ名を渡した `f002` が `HEAD is on branch ...; expected wrong-branch` で失敗（exit 1）。また、BASE を detached HEAD で取り出した後に存在しない関数名で失敗させた `f002` が終了コード 1 で終了し、終了後に `HEAD` が元のブランチ `isseis/0141-test-spawn-reduction-04`（`9351ea357c5de5cf105c98081f3c7ce54e06876f`）へ戻っていることを確認した。
 -   **実行の記録:** （7.1 に置く）
 
 ### 7.6. 一時スクリプトの記録（`_checks/names.sh`）
@@ -728,7 +728,7 @@ docs/tasks/0141_test_spawn_reduction/_checks/unchanged.sh
 -   **壊し確認:** 各判定が少なくとも 1 つの壊し方で失敗することを確かめる（ステップ 1-2）。
 -   **予定の実行:** PR ごとに、PR を作る前（ステップ 2-9・3-8・4-5）に、`/runplan` が実行する。走らせ直しは 7.5 と同じである。
 -   **テスト:** コミットしない。
--   **壊し確認の記録:** コミット `f5e42c46780501ef5c5860f9b3e4edc337edc8d7` の内容で、7 つの判定すべてが壊しで失敗すること（終了コード 1）を確かめた。
+-   **壊し確認の記録:** コミット `9351ea357c5de5cf105c98081f3c7ce54e06876f` の内容で、7 つの判定すべてが壊しで失敗すること（終了コード 1）を確かめた。
     -   **作業ツリーが前と後で同じであること:** テスト実行中に作業ツリーへ未追跡ファイルを作る偽の `go` で実行し、`work tree state changed during names.sh run` で失敗（exit 1）。
     -   **`go test` の終了コードが 0 で、`fail` の事象がないこと:** 終了コード 1 を返す偽の `go` で `go test failed`（exit 1）、終了コード 0 のまま `Action: "fail"` を出力する偽の `go` で `fail event found in go test -json output`（exit 1）。
     -   **`go test -json` の行を読めること:** JSON でない文字列を出力する偽の `go` で `unreadable go test -json output` で失敗（exit 1）。
@@ -760,7 +760,7 @@ docs/tasks/0141_test_spawn_reduction/_checks/unchanged.sh
 -   **壊し確認:** 各判定が少なくとも 1 つの壊し方で失敗することを確かめる（ステップ 1-3）。
 -   **予定の実行:** ツールのコミットごとに、PR を作る前（ステップ 3-8・4-5）に `/runplan` が実行する。走らせ直しは 7.5 と同じである。
 -   **テスト:** コミットしない。
--   **壊し確認の記録:** コミット `07c2ad2656999cecb299f4c18073ab3ec7804b7e` の内容で、7 つの判定すべてが壊しで失敗すること（終了コード 1）を確かめた。
+-   **壊し確認の記録:** コミット `9351ea357c5de5cf105c98081f3c7ce54e06876f` の内容で、本リポジトリ全体（`./...`、2,861 関数）での正常系通過（exit 0）と、7 つの判定すべてが壊しで失敗すること（終了コード 1）を確かめた。
     -   **作業ツリーが前と後で同じであること:** 実行中に作業ツリーへ未追跡ファイルを作る偽の `go` で実行し、`work tree state changed during toolcover run` で失敗（exit 1）。
     -   **どちらの `go test` も終了コードが 0 であること:** 一時リポジトリで AFTER に失敗するテストを入れて実行し、`AFTER (...) go test failed` で失敗（exit 1）。
     -   **プロファイルと関数の範囲を読めること:** `mode:` 行でないテキストを出力する偽の `go` で実行し、`unexpected coverage mode line` で失敗（exit 1）。
@@ -784,9 +784,9 @@ docs/tasks/0141_test_spawn_reduction/_checks/unchanged.sh
 -   **壊し確認:** 各判定が少なくとも 1 つの壊し方で失敗することを確かめる（ステップ 1-3）。
 -   **予定の実行:** ツールのコミットごとに、PR を作る前（ステップ 3-8・4-5）に `/runplan` が実行する。走らせ直しは 7.5 と同じである。
 -   **テスト:** コミットしない。
--   **壊し確認の記録:** コミット `07c2ad2656999cecb299f4c18073ab3ec7804b7e` の内容で、7 つの判定すべてが壊しで失敗すること（終了コード 1）を確かめた。
+-   **壊し確認の記録:** コミット `9351ea357c5de5cf105c98081f3c7ce54e06876f` の内容で、本リポジトリの `./internal/decide`・`./internal/fixprguard`（計 2,349 コマンド、385 グループ、うち非決定 1 グループ）および `./internal/fixprroute`（634 コマンド、64 グループ）の正常系通過（exit 0）と、7 つの判定すべてが壊しで失敗すること（終了コード 1）を確かめた。
     -   **作業ツリーが前と後で同じであること:** 実行中に呼び出し元の作業ツリーへ未追跡ファイルを作るテストで実行し、`work tree state changed during cmdtrace.sh run` で失敗（exit 1）。
-    -   **どちらのテストの実行も通ること:** 一時リポジトリで AFTER に失敗するテストを入れて実行し、`go test failed for after` で失敗（exit 1）。
+    -   **どちらのテストの実行も通ること:** 一時リポジトリで AFTER に失敗するテストを入れて実行し、`go test failed for after` で失敗（exit 1）。また存在しないパッケージ `./does/not/exist` を混ぜた実行が `go list failed on BASE` で失敗（exit 1）。
     -   **記録を読めること:** JSON でない行を含む記録ファイルを `cmdtrace compare` に渡し、`unreadable trace record` で失敗（exit 1）。
     -   **どちらの実行にも、比べるコマンドが 1 つ以上あること:** git の書き込みを一切行わないテストだけで実行し、`base1 recorded 0 compared commands` で失敗（exit 1）。
     -   **まとまりごとの、比べるコマンドの並びが同じであること:** 一時リポジトリで AFTER に余分な `git branch extra` を足し、`deterministic group <TMP>/TestWrite<N>/001 differs between BASE (5 cmds) and AFTER (6 cmds)` で失敗（exit 1）。
