@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/isseis/yt2column/internal/fastimporttest"
 	"github.com/isseis/yt2column/internal/strictjson"
 )
 
@@ -31,11 +32,17 @@ const (
 func goRepo(t *testing.T) (*testRepo, string) {
 	t.Helper()
 	r := newTestRepo(t)
-	r.write("go.mod", "module "+judgeModule+"\n\ngo 1.21\n")
-	r.write(judgeGoFile, goBaseText)
-	base := r.commitAll("base")
-	r.write(judgeGoFile, goHeadText)
-	r.commitAll("head")
+	base := r.fastBuildTwoCommits(
+		[]fastimporttest.Entry{
+			{Path: "go.mod", Kind: fastimporttest.Regular, Content: []byte("module " + judgeModule + "\n\ngo 1.21\n")},
+			{Path: judgeGoFile, Kind: fastimporttest.Regular, Content: []byte(goBaseText)},
+		},
+		"base",
+		[]fastimporttest.Entry{
+			{Path: judgeGoFile, Kind: fastimporttest.Regular, Content: []byte(goHeadText)},
+		},
+		"head",
+	)
 	return r, base
 }
 
@@ -71,14 +78,20 @@ var goDeleted = []DeletedFunc{{ID: FuncID{File: judgeGoFile, Line: 7}, Names: []
 func extRepo(t *testing.T) (*testRepo, string) {
 	t.Helper()
 	r := newTestRepo(t)
-	r.write(".gitignore", "extension/node_modules/\n")
-	r.write(nodeVersionFile, strings.TrimPrefix(fakeNodeVersion, "v")+"\n")
-	r.write(packageJSONFile, `{"packageManager":"npm@`+fakeNpmVersion+`"}`+"\n")
-	r.write(lockfileFile, "{}\n")
-	r.write(judgeExtFile, extBaseText)
-	base := r.commitAll("base")
-	r.write(judgeExtFile, extHeadText)
-	r.commitAll("head")
+	base := r.fastBuildTwoCommits(
+		[]fastimporttest.Entry{
+			{Path: ".gitignore", Kind: fastimporttest.Regular, Content: []byte("extension/node_modules/\n")},
+			{Path: nodeVersionFile, Kind: fastimporttest.Regular, Content: []byte(strings.TrimPrefix(fakeNodeVersion, "v") + "\n")},
+			{Path: packageJSONFile, Kind: fastimporttest.Regular, Content: []byte(`{"packageManager":"npm@` + fakeNpmVersion + `"}` + "\n")},
+			{Path: lockfileFile, Kind: fastimporttest.Regular, Content: []byte("{}\n")},
+			{Path: judgeExtFile, Kind: fastimporttest.Regular, Content: []byte(extBaseText)},
+		},
+		"base",
+		[]fastimporttest.Entry{
+			{Path: judgeExtFile, Kind: fastimporttest.Regular, Content: []byte(extHeadText)},
+		},
+		"head",
+	)
 	r.write("extension/node_modules/"+installedLockName, "{}\n")
 	r.write("extension/node_modules/typescript/package.json", "{}\n")
 	return r, base
@@ -813,21 +826,27 @@ func TestDiffIgnoresUserGitConfig(t *testing.T) {
 func twoDeletionsRepo(t *testing.T) (*testRepo, string, fakeBehavior, []DeletedFunc) {
 	t.Helper()
 	r := newTestRepo(t)
-	r.write("go.mod", "module "+judgeModule+"\n\ngo 1.21\n")
-	r.write(judgeGoFile, joinLines(
-		"package x", "",
-		"func A() int {", "\treturn 1", "}", "",
-		"func B() int {", "\treturn 2", "}", "",
-		"func C() int { return 3 }", "",
-		"func D() int {", "\treturn 4", "}",
-	))
-	base := r.commitAll("base")
-	r.write(judgeGoFile, joinLines(
-		"package x", "",
-		"func A() int {", "\treturn 1", "}", "",
-		"func C() int { return 3 }",
-	))
-	r.commitAll("delete B and D")
+	base := r.fastBuildTwoCommits(
+		[]fastimporttest.Entry{
+			{Path: "go.mod", Kind: fastimporttest.Regular, Content: []byte("module " + judgeModule + "\n\ngo 1.21\n")},
+			{Path: judgeGoFile, Kind: fastimporttest.Regular, Content: []byte(joinLines(
+				"package x", "",
+				"func A() int {", "\treturn 1", "}", "",
+				"func B() int {", "\treturn 2", "}", "",
+				"func C() int { return 3 }", "",
+				"func D() int {", "\treturn 4", "}",
+			))},
+		},
+		"base",
+		[]fastimporttest.Entry{
+			{Path: judgeGoFile, Kind: fastimporttest.Regular, Content: []byte(joinLines(
+				"package x", "",
+				"func A() int {", "\treturn 1", "}", "",
+				"func C() int { return 3 }",
+			))},
+		},
+		"delete B and D",
+	)
 	b := fakeBehavior{
 		GoVersion: fakeGoVersion,
 		Suites: map[string]fakeSuite{

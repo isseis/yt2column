@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/isseis/yt2column/internal/fastimporttest"
 )
 
 // TestRunPreconditions checks each check before the suites run: the run
@@ -77,11 +79,7 @@ func TestRunPreconditions(t *testing.T) {
 			return newGoModCommits(r, "go 1.21\n", "go 1.21\ngo 1.21\n")
 		}},
 		{name: "go.mod is absent at BASE", stop: StopToolchain, named: true, point: PointBase, file: "go.mod", prepare: func(r *testRepo, _ *fakeBehavior, _ string) string {
-			r.git("rm", "-q", "go.mod")
-			base := r.commitAll("no go.mod")
-			r.write("go.mod", "module "+judgeModule+"\n\ngo 1.21\n")
-			r.commitAll("go.mod again")
-			return base
+			return absentGoModCommits(r)
 		}},
 		{name: "go env prints no version", stop: StopToolchain, named: true, prepare: func(_ *testRepo, b *fakeBehavior, base string) string {
 			b.GoVersion = "devel go1.28-abcdef"
@@ -182,17 +180,70 @@ func newExtPinCommit(r *testRepo, file, content string) string {
 	return base
 }
 
+// absentGoModCommits deletes go.mod in a new BASE commit and restores it in a
+// new HEAD commit, aligning the work tree to HEAD, and returns the new BASE.
+func absentGoModCommits(r *testRepo) string {
+	r.t.Helper()
+	parent := r.rev("HEAD")
+	marks := r.fastImport([]fastimporttest.Commit{
+		{
+			Ref:       "refs/heads/main",
+			Mark:      fastImportMarkBase,
+			Parents:   []fastimporttest.Parent{{OID: parent}},
+			Author:    testGitIdentity,
+			Committer: testGitIdentity,
+			Message:   []byte("no go.mod\n"),
+			Time:      r.nextFastTime(),
+			Entries:   []fastimporttest.Entry{{Path: "go.mod", Kind: fastimporttest.Delete}},
+		},
+		{
+			Ref:       "refs/heads/main",
+			Mark:      fastImportMarkHead,
+			Parents:   []fastimporttest.Parent{{Mark: fastImportMarkBase}},
+			Author:    testGitIdentity,
+			Committer: testGitIdentity,
+			Message:   []byte("go.mod again\n"),
+			Time:      r.nextFastTime(),
+			Entries:   []fastimporttest.Entry{{Path: "go.mod", Kind: fastimporttest.Regular, Content: []byte("module " + judgeModule + "\n\ngo 1.21\n")}},
+		},
+	})
+	r.git("reset", "-q", "--hard", "HEAD")
+	return marks[fastImportMarkBase]
+}
+
 // newGoModCommits commits go.mod with the go lines baseLine and headLine
 // (empty for none) as a new BASE and a new HEAD, keeping x/x.go, and returns
 // the new BASE.
 func newGoModCommits(r *testRepo, baseLine, headLine string) string {
 	r.t.Helper()
-	r.write("go.mod", "module "+judgeModule+"\n\n"+baseLine)
-	base := r.commitAll("BASE go.mod")
-	r.write("go.mod", "module "+judgeModule+"\n\n"+headLine)
-	r.write(judgeGoFile, goHeadText+"\n")
-	r.commitAll("HEAD go.mod")
-	return base
+	parent := r.rev("HEAD")
+	marks := r.fastImport([]fastimporttest.Commit{
+		{
+			Ref:       "refs/heads/main",
+			Mark:      fastImportMarkBase,
+			Parents:   []fastimporttest.Parent{{OID: parent}},
+			Author:    testGitIdentity,
+			Committer: testGitIdentity,
+			Message:   []byte("BASE go.mod\n"),
+			Time:      r.nextFastTime(),
+			Entries:   []fastimporttest.Entry{{Path: "go.mod", Kind: fastimporttest.Regular, Content: []byte("module " + judgeModule + "\n\n" + baseLine)}},
+		},
+		{
+			Ref:       "refs/heads/main",
+			Mark:      fastImportMarkHead,
+			Parents:   []fastimporttest.Parent{{Mark: fastImportMarkBase}},
+			Author:    testGitIdentity,
+			Committer: testGitIdentity,
+			Message:   []byte("HEAD go.mod\n"),
+			Time:      r.nextFastTime(),
+			Entries: []fastimporttest.Entry{
+				{Path: "go.mod", Kind: fastimporttest.Regular, Content: []byte("module " + judgeModule + "\n\n" + headLine)},
+				{Path: judgeGoFile, Kind: fastimporttest.Regular, Content: []byte(goHeadText + "\n")},
+			},
+		},
+	})
+	r.git("reset", "-q", "--hard", "HEAD")
+	return marks[fastImportMarkBase]
 }
 
 // TestRunKeepsUserExcludesFile checks that a file the user's git ignores
