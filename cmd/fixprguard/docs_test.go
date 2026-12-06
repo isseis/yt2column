@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	cmdrunnertestutil "github.com/isseis/yt2column/internal/cmdrunner/testutil"
 	"github.com/isseis/yt2column/internal/doctestutil"
 	"github.com/isseis/yt2column/internal/fixprguard"
 	"github.com/isseis/yt2column/internal/fixprguard/fixprguardtest"
@@ -729,12 +730,14 @@ func guideBlock(t *testing.T, rel, heading string) string {
 }
 
 // TestGuideIgnoredCommands runs the guide's record check of 8.1 as the user
-// would, on records begin and inspect wrote: with the token begin printed it
-// reports a match and diff names the path that changed; with the begin record
-// rewritten it reports no match and runs no diff. The block prefers sha256sum
-// and falls
-// back to shasum, so it is run once with each alone on PATH; each installed
-// tool runs, and at least one must be installed.
+// would, on the records of each baseline kind: begin's records after inspect
+// stopped, and review-begin's after review-check stopped. With the token the
+// subcommand printed it reports a match and diff names the path that changed;
+// with the record the baseline was taken with rewritten it reports no match
+// and runs no diff; with a token of neither kind it says so and reads no
+// record. The block prefers sha256sum and falls back to shasum, so it is run
+// once with each alone on PATH; each installed tool runs, and at least one
+// must be installed.
 func TestGuideIgnoredCommands(t *testing.T) {
 	t.Parallel()
 	block := guideBlock(t, guidePath, "### 8.1")
@@ -762,59 +765,100 @@ func TestGuideIgnoredCommands(t *testing.T) {
 	if len(paths) == 0 {
 		t.Fatal("unsupported test environment: neither sha256sum nor shasum is installed")
 	}
-	repo := newTestRepo(t)
-	repo.Ignore("build/")
-	repo.Write("build/kept.go", "package x\n")
-	repo.Write("build/changed.go", "package x\n")
-	r := newTestRun(t, repo.Dir, repo.Home, beginSteps(threadsPage(t, false)))
-	if code := r.Run(t, args(cmdBegin, "--reviewer", testReviewer, testPR)...); code != exitContinue {
-		t.Fatalf("begin: exit %d (%s)", code, r.Stderr)
+	// ignoredRepo is a repository whose ignored build/ holds two Go files,
+	// with the commit that ignores it pushed.
+	ignoredRepo := func(t *testing.T) *testRepo {
+		repo := newTestRepo(t)
+		repo.Ignore("build/")
+		repo.Git("push", "-q")
+		repo.Write("build/kept.go", "package x\n")
+		repo.Write("build/changed.go", "package x\n")
+		return repo
 	}
-	var out beginJSON
-	r.Decode(t, &out)
-	repo.Write("build/changed.go", "package y\n")
-	inspect := newTestRun(t, repo.Dir, repo.Home, nil)
-	if code := inspect.Run(t, args(cmdInspect, "--reviewer", testReviewer, "--baseline", out.Baseline, testPR)...); code != exitStop {
-		t.Fatalf("inspect: exit %d, want %d (%s)", code, exitStop, inspect.Stderr)
-	}
-	runBlock := func(path string) string {
-		t.Helper()
-		cmd := exec.Command("sh", "-c", block) //nolint:gosec // the guide's own code block, run in the test's repository
-		cmd.Dir = repo.Dir
-		cmd.Env = append(fixprguardtest.Env(repo.Home, repo.Dir), "token="+out.Baseline, "PATH="+path)
-		got, err := cmd.Output()
-		// diff exits 1 when the records differ; any other failure is one.
-		if exitErr, ok := errors.AsType[*exec.ExitError](err); err != nil && (!ok || exitErr.ExitCode() != 1) {
-			t.Fatalf("run the block: %v\n%s", err, got)
-		}
-		return string(got)
-	}
-	for _, path := range paths {
-		got := runBlock(path)
-		if !strings.HasPrefix(got, "begin record: matches the baseline\n") || !strings.Contains(got, `"build/changed.go"`) || strings.Contains(got, `"build/kept.go"`) {
-			t.Errorf("PATH %s: block output = %q, want the match and a diff naming build/changed.go only", path, got)
-		}
-		// Each diff line is whole: a tool that wraps long lines (GNU sed's
-		// l does) would split a record line inside its path.
-		for _, line := range strings.Split(strings.TrimSuffix(got, "\n"), "\n")[1:] {
-			if !diffLine.MatchString(line) {
-				t.Errorf("PATH %s: diff line %q is not a whole diff or record line", path, line)
+	for _, tc := range []struct {
+		name string
+		// stop takes the baseline in repo, changes build/changed.go, and
+		// stops the next comparison; it returns the token and the record
+		// file the baseline was taken with.
+		stop func(t *testing.T, repo *testRepo) (token, record string)
+	}{
+		{"begin", func(t *testing.T, repo *testRepo) (string, string) {
+			r := newTestRun(t, repo.Dir, repo.Home, beginSteps(threadsPage(t, false)))
+			if code := r.Run(t, args(cmdBegin, "--reviewer", testReviewer, testPR)...); code != exitContinue {
+				t.Fatalf("begin: exit %d (%s)", code, r.Stderr)
 			}
-		}
-	}
-	f, err := os.OpenFile(filepath.Join(repo.Dir, beginRecordName), os.O_APPEND|os.O_WRONLY, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.WriteString("0 \"forged\"\n"); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.Close(); err != nil {
-		t.Fatal(err)
-	}
-	for _, path := range paths {
-		if got := runBlock(path); got != "begin record: does not match the baseline, do not trust it\n" {
-			t.Errorf("PATH %s: block output with the begin record rewritten = %q", path, got)
-		}
+			var out beginJSON
+			r.Decode(t, &out)
+			repo.Write("build/changed.go", "package y\n")
+			inspect := newTestRun(t, repo.Dir, repo.Home, nil)
+			if code := inspect.Run(t, args(cmdInspect, "--reviewer", testReviewer, "--baseline", out.Baseline, testPR)...); code != exitStop {
+				t.Fatalf("inspect: exit %d, want %d (%s)", code, exitStop, inspect.Stderr)
+			}
+			return out.Baseline, filepath.Join(repo.Dir, beginRecordName)
+		}},
+		{"review-begin", func(t *testing.T, repo *testRepo) (string, string) {
+			r := newTestRun(t, repo.Dir, repo.Home, []cmdrunnertestutil.Step{headStep(sameRepositoryHead)})
+			if code := r.Run(t, args(cmdReviewBegin, testPR)...); code != exitContinue {
+				t.Fatalf("review-begin: exit %d (%s)", code, r.Stderr)
+			}
+			var out map[string]any
+			r.Decode(t, &out)
+			token, _ := out["baseline"].(string)
+			repo.Write("build/changed.go", "package y\n")
+			check := newTestRun(t, repo.Dir, repo.Home, nil)
+			if code := check.Run(t, args(cmdReviewCheck, "--baseline", token)...); code != exitStop {
+				t.Fatalf("review-check: exit %d, want %d (%s)", code, exitStop, check.Stderr)
+			}
+			return token, reviewBeginRecord(repo)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			repo := ignoredRepo(t)
+			token, record := tc.stop(t, repo)
+			runBlock := func(path, token string) string {
+				t.Helper()
+				cmd := exec.Command("sh", "-c", block) //nolint:gosec // the guide's own code block, run in the test's repository
+				cmd.Dir = repo.Dir
+				cmd.Env = append(fixprguardtest.Env(repo.Home, repo.Dir), "token="+token, "PATH="+path)
+				got, err := cmd.Output()
+				// diff exits 1 when the records differ; any other failure is one.
+				if exitErr, ok := errors.AsType[*exec.ExitError](err); err != nil && (!ok || exitErr.ExitCode() != 1) {
+					t.Fatalf("run the block: %v\n%s", err, got)
+				}
+				return string(got)
+			}
+			for _, path := range paths {
+				got := runBlock(path, token)
+				if !strings.HasPrefix(got, "begin record: matches the baseline\n") || !strings.Contains(got, `"build/changed.go"`) || strings.Contains(got, `"build/kept.go"`) {
+					t.Errorf("PATH %s: block output = %q, want the match and a diff naming build/changed.go only", path, got)
+				}
+				// Each diff line is whole: a tool that wraps long lines (GNU sed's
+				// l does) would split a record line inside its path.
+				for _, line := range strings.Split(strings.TrimSuffix(got, "\n"), "\n")[1:] {
+					if !diffLine.MatchString(line) {
+						t.Errorf("PATH %s: diff line %q is not a whole diff or record line", path, line)
+					}
+				}
+				if got := runBlock(path, "x"+token); got != "baseline: not a v4 or mg4 token, check the value of token\n" {
+					t.Errorf("PATH %s: block output with a token of neither kind = %q", path, got)
+				}
+			}
+			f, err := os.OpenFile(record, os.O_APPEND|os.O_WRONLY, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.WriteString("0 \"forged\"\n"); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.Close(); err != nil {
+				t.Fatal(err)
+			}
+			for _, path := range paths {
+				if got := runBlock(path, token); got != "begin record: does not match the baseline, do not trust it\n" {
+					t.Errorf("PATH %s: block output with the record rewritten = %q", path, got)
+				}
+			}
+		})
 	}
 }

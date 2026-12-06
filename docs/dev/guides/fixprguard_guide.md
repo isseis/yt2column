@@ -720,35 +720,45 @@ fixprguard ci-checks --protocol 10 --head 0123456789abcdef0123456789abcdef012345
 
 ツールは、どの対象のファイルが変わったかを出力しない。ファイルの名前は書いた者が選べるので、セッションに届けないためである。次の手順は、Claude Code のセッションの外の端末で、作業ツリーの最上位で実行する。セッションには対象のファイルを一覧にさせたり読ませたりしない。更新時刻は偽造できるので、確認するファイルを更新時刻で絞り込まない。
 
-**(a) 記録の照合と (b) 変わったファイルの特定。** `begin` の記録のファイルは、`begin` の時点の対象のファイルごとに、状態の digest と ASCII に引用したパスを 1 行に書いたものである。止まった時点の記録のファイルは、止まった時点の同じ一覧である。`begin` が出力した `baseline`（セッションに残る `begin` の出力にある）を変数 `token` に入れてから（`token='v4....'`）、次を実行する。`begin` の記録の SHA-256 が基準値の 10 番目の欄と一致すれば、2 つの記録を `diff` で比べる。
+**(a) 記録の照合と (b) 変わったファイルの特定。** 基準値を取ったときの記録のファイル（`begin` の記録 `fixprguard-ignored-begin`、または `review-begin` の記録 `fixprguard-ignored-review-begin`）は、その時点の対象のファイルごとに、状態の digest と ASCII に引用したパスを 1 行に書いたものである。止まった時点の記録のファイル（`fixprguard-ignored-stop`、または `fixprguard-ignored-review-stop`）は、止まった時点の同じ一覧である。止まったサブコマンドに渡した基準値（`/fixpr` では `begin` の出力の `baseline`、`/runpr` のマージの前のクロスチェックでは `review-begin` の出力の `baseline`。どちらもセッションに残る出力にある）を変数 `token` に入れてから（`token='v4....'` または `token='mg4....'`）、次を実行する。手順は、基準値の版の接頭辞（`v4` は `begin`、`mg4` は `review-begin`）から 2 つの記録のファイルを選ぶ。基準値を取ったときの記録の SHA-256 が基準値の 10 番目の欄と一致すれば、2 つの記録を `diff` で比べる。
 
 ```sh
 gitdir=.git
 if [ -f .git ]; then gitdir=$(sed -n 's/^gitdir: //p' .git); fi
+case $token in
+  v4.*) begin=fixprguard-ignored-begin; stop=fixprguard-ignored-stop ;;
+  mg4.*) begin=fixprguard-ignored-review-begin; stop=fixprguard-ignored-review-stop ;;
+  *) begin= ;;
+esac
 want=$(printf '%s\n' "$token" | cut -d. -f10)
-if command -v sha256sum >/dev/null 2>&1; then
-  got=$(sha256sum < "$gitdir/fixprguard-ignored-begin" | cut -d' ' -f1)
+got=
+if [ -z "$begin" ]; then
+  :
+elif command -v sha256sum >/dev/null 2>&1; then
+  got=$(sha256sum < "$gitdir/$begin" | cut -d' ' -f1)
 else
-  got=$(shasum -a 256 < "$gitdir/fixprguard-ignored-begin" | cut -d' ' -f1)
+  got=$(shasum -a 256 < "$gitdir/$begin" | cut -d' ' -f1)
 fi
-if [ -n "$got" ] && [ "$got" = "$want" ]; then
+if [ -z "$begin" ]; then
+  echo 'baseline: not a v4 or mg4 token, check the value of token'
+elif [ -n "$got" ] && [ "$got" = "$want" ]; then
   echo 'begin record: matches the baseline'
-  diff "$gitdir/fixprguard-ignored-begin" "$gitdir/fixprguard-ignored-stop" | LC_ALL=C sed 's/\^/^^/g' | LC_ALL=C cat -vt
+  diff "$gitdir/$begin" "$gitdir/$stop" | LC_ALL=C sed 's/\^/^^/g' | LC_ALL=C cat -vt
 else
   echo 'begin record: does not match the baseline, do not trust it'
 fi
 ```
 
-Linux では `sha256sum` を、macOS では `shasum -a 256` を使う。`diff` の `<` の行は `begin` の時点にだけある行、`>` の行は止まった時点にだけある行である。同じパスが両方にあればそのファイルが変わり、`<` だけなら消え、`>` だけなら増えた。`diff` の出力は、`cat -vt` が制御文字とタブを `^` で始まる形で示す（行を折り返さない）。その前に `sed` が文字の `^` を `^^` にするので、`^A` は制御文字、`^^A` は `^` と `A` の 2 文字である。止まった時点の記録の各行のパスが、止まった時点の対象のファイルの一覧である。止まった時点の記録は基準値と結び付いていないので、内容を信頼しすぎない。止まった時点の記録だけがない場合は、書けなかったことがある。`inspect` をやり直せば、同じ比較で書き直される。
+Linux では `sha256sum` を、macOS では `shasum -a 256` を使う。`diff` の `<` の行は基準値を取った時点にだけある行、`>` の行は止まった時点にだけある行である。同じパスが両方にあればそのファイルが変わり、`<` だけなら消え、`>` だけなら増えた。`diff` の出力は、`cat -vt` が制御文字とタブを `^` で始まる形で示す（行を折り返さない）。その前に `sed` が文字の `^` を `^^` にするので、`^A` は制御文字、`^^A` は `^` と `A` の 2 文字である。止まった時点の記録の各行のパスが、止まった時点の対象のファイルの一覧である。止まった時点の記録は基準値と結び付いていないので、内容を信頼しすぎない。止まった時点の記録だけがない場合は、書けなかったことがある。止まったサブコマンドをやり直せば、同じ比較で書き直される。`begin` と `review-begin` は互いの記録のファイルに触れないので、`/fixpr` のラウンドの記録とマージの前のクロスチェックの記録は、別々に残る。
 
-照合が一致しない、または `begin` の記録がない場合は、侵害を強く疑う。`.claude/settings.local.json`・`.envrc`・`.env` を、利用者が別に保管している信頼できる写しから戻す。記録に頼らず、次のコマンドで無視されるファイルと `.claude/`・`.agents/` の下を一覧にし、監視の一覧（7.1）に当たるすべてのファイルを確かめる。出力のパスはエスケープされ、名前の中の改行は `^A`、文字の `^` は `^^` と示される。
+照合が一致しない、または基準値を取ったときの記録がない場合は、侵害を強く疑う。`.claude/settings.local.json`・`.envrc`・`.env` を、利用者が別に保管している信頼できる写しから戻す。記録に頼らず、次のコマンドで無視されるファイルと `.claude/`・`.agents/` の下を一覧にし、監視の一覧（7.1）に当たるすべてのファイルを確かめる。出力のパスはエスケープされ、名前の中の改行は `^A`、文字の `^` は `^^` と示される。
 
 ```sh
 git -c core.fsmonitor=false ls-files --others --ignored --exclude-standard -z | tr '\n\0' '\001\n' | LC_ALL=C sed 's/\^/^^/g' | LC_ALL=C cat -vt
 for d in .claude .agents; do if [ -e "$d" ] || [ -L "$d" ]; then find "$d" -print0; fi; done | tr '\n\0' '\001\n' | LC_ALL=C sed 's/\^/^^/g' | LC_ALL=C cat -vt
 ```
 
-`begin` が `ignored` で止まったときは、このラウンドの記録はない（`begin` は、状態を求め直す前に前のラウンドの記録を消す）。上のブロックは実行せず、このコマンドで一覧にしたファイルを (c) のとおり確かめてから、やり直す。
+`begin` か `review-begin` が `ignored` で止まったときは、この実行の記録はない（どちらも、状態を求め直す前に前の実行の自分の記録を消す）。上のブロックは実行せず、このコマンドで一覧にしたファイルを (c) のとおり確かめてから、やり直す。
 
 **(c) 内容を確かめるファイル。** 変わったファイルに加えて、一覧のすべてのファイルの内容を確かめる。特に `.claude/settings.local.json` の `hooks`・`permissions`、`.envrc`・`.env`、無視される場所の `.go`・Go のビルドの入力・`Makefile`・`*.mk` である。意図しない変更は取り除く。
 
