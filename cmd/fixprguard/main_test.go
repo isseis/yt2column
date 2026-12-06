@@ -2032,13 +2032,13 @@ func runProcessDirRounds(t *testing.T, repo *testRepo, workDir, remoteDir, branc
 	if code := finishRun.Run(t, args(cmdFinish, "--baseline", baselineStr, "--judged-set", judgedStr, testPR)...); code != exitContinue {
 		t.Fatalf("finish: exit %d (%s)", code, finishRun.Stderr)
 	}
-	phase4Commit := strings.TrimSpace(repo.gitIn(workDir, "rev-parse", "HEAD"))
+	finishCommit := strings.TrimSpace(repo.gitIn(workDir, "rev-parse", "HEAD"))
 	var finishMap map[string]any
 	finishRun.Decode(t, &finishMap)
 	wantFinish := map[string]any{
 		"protocol":  float64(fixprguard.Protocol),
 		"committed": true,
-		"commit":    phase4Commit,
+		"commit":    finishCommit,
 	}
 	if !reflect.DeepEqual(finishMap, wantFinish) {
 		t.Errorf("finish output = %#v, want %#v", finishMap, wantFinish)
@@ -2046,7 +2046,7 @@ func runProcessDirRounds(t *testing.T, repo *testRepo, workDir, remoteDir, branc
 
 	// 4. push
 	pushRun := newOSProcessRun(t, nil)
-	if code := pushRun.Run(t, args(cmdPush, "--baseline", baselineStr, "--commit", phase4Commit)...); code != exitContinue {
+	if code := pushRun.Run(t, args(cmdPush, "--baseline", baselineStr, "--commit", finishCommit)...); code != exitContinue {
 		t.Fatalf("push: exit %d (%s)", code, pushRun.Stderr)
 	}
 	var pushMap map[string]any
@@ -2054,13 +2054,13 @@ func runProcessDirRounds(t *testing.T, repo *testRepo, workDir, remoteDir, branc
 	wantPush := map[string]any{
 		"protocol": float64(fixprguard.Protocol),
 		"pushed":   true,
-		"commit":   phase4Commit,
+		"commit":   finishCommit,
 	}
 	if !reflect.DeepEqual(pushMap, wantPush) {
 		t.Errorf("push output = %#v, want %#v", pushMap, wantPush)
 	}
-	if got := strings.TrimSpace(repo.gitIn(remoteDir, "rev-parse", "refs/heads/"+branch)); got != phase4Commit {
-		t.Errorf("remote %s after push = %s, want %s", branch, got, phase4Commit)
+	if got := strings.TrimSpace(repo.gitIn(remoteDir, "rev-parse", "refs/heads/"+branch)); got != finishCommit {
+		t.Errorf("remote %s after push = %s, want %s", branch, got, finishCommit)
 	}
 
 	// 5. review-begin, a merge gate commit, review-check, review-push
@@ -2074,8 +2074,8 @@ func runProcessDirRounds(t *testing.T, repo *testRepo, workDir, remoteDir, branc
 	if _, err := fixprguard.ParseMergeGateBaseline(gateStr); err != nil {
 		t.Fatalf("review-begin baseline %q: %v", gateStr, err)
 	}
-	if got := reviewBeginMap["head"]; got != phase4Commit {
-		t.Errorf("review-begin head = %v, want %s", got, phase4Commit)
+	if got := reviewBeginMap["head"]; got != finishCommit {
+		t.Errorf("review-begin head = %v, want %s", got, finishCommit)
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(beginRecordPath), "fixprguard-ignored-review-begin")); err != nil {
 		t.Errorf("review-begin record: %v", err)
@@ -2095,7 +2095,7 @@ func runProcessDirRounds(t *testing.T, repo *testRepo, workDir, remoteDir, branc
 	reviewCheckRun.Decode(t, &reviewCheckMap)
 	wantReviewCheck := map[string]any{
 		"protocol": float64(fixprguard.Protocol),
-		"base":     phase4Commit,
+		"base":     finishCommit,
 		"head":     gateHead,
 		"commits":  float64(1),
 	}

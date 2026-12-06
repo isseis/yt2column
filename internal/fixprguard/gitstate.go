@@ -47,7 +47,7 @@ const (
 // The parts of the git state a baseline holds, as the stop output names them.
 const (
 	// PartHead names HEAD: it is not what the check expects (the commit, its
-	// parents, or the line from the Phase 4 commit), on the baseline's branch.
+	// parents, or the line from the baseline's commit), on the baseline's branch.
 	PartHead = "head"
 	// PartBranch names the branch HEAD is on: it differs from the baseline's
 	// branch, or HEAD is detached. HEAD itself is not compared then.
@@ -102,8 +102,7 @@ type baselineKind int
 const (
 	// The zero value is no kind.
 	_ baselineKind = iota
-	// baselineRound is begin's: inspect, finish, push, check and push-review
-	// take it.
+	// baselineRound is begin's: inspect, finish and push take it.
 	baselineRound
 	// baselineMergeGate is review-begin's: review-check and review-push take
 	// it.
@@ -737,22 +736,20 @@ type headRule struct {
 }
 
 // stateResult is what compareState checked: the push target, the HEAD OID it
-// read, and, under headFollowsPhase4, the number of commits after commit, or,
-// under headFollowsBaseline, after the baseline's commit.
+// read, and, under headFollowsBaseline, the number of commits after the
+// baseline's commit.
 type stateResult struct {
 	target  pushTarget
 	head    string
 	commits int
 }
 
-// maxReviewCommits bounds the commits after the Phase 4 commit (or, for the
-// merge gate, after the baseline's commit) that the line check walks, so a
-// long line that never reaches the baseline's commit does not run git without
-// end.
+// maxReviewCommits bounds the commits after the baseline's commit that the
+// line check walks, so a long line that never reaches the baseline's commit
+// does not run git without end.
 const maxReviewCommits = 32
 
-// lineRule names the rule a line from the Phase 4 commit, or from the
-// baseline's commit, failed. Its values
+// lineRule names the rule a line from the baseline's commit failed. Its values
 // are fixed words, never a SHA; GitStateError.Rule holds only these.
 type lineRule string
 
@@ -761,14 +758,13 @@ const (
 	lineMergeCommit lineRule = "merge-commit"
 	// lineRootCommit: a commit on the line has no parent.
 	lineRootCommit lineRule = "root-commit"
-	// lineTooLong: more than maxReviewCommits commits follow the Phase 4
-	// commit (the baseline's commit, for the merge gate), or the line does not
-	// reach the baseline's commit within them.
+	// lineTooLong: more than maxReviewCommits commits follow the baseline's
+	// commit, or the line does not reach the baseline's commit within them.
 	lineTooLong lineRule = "line-too-long"
 )
 
-// HeadLineRules lists the rule names a head stop of check, push-review,
-// review-check and review-push prints, in the order the guide's table lists them, so the guide can be
+// HeadLineRules lists the rule names a head stop of review-check and
+// review-push prints, in the order the guide's table lists them, so the guide can be
 // checked against them.
 func HeadLineRules() []string {
 	names := make([]string, 0, len(headLineRules))
@@ -791,9 +787,11 @@ func lineError(rule lineRule) *GitStateError {
 	return &GitStateError{Parts: []string{PartHead}, Rule: string(rule)}
 }
 
-// followsBaseline walks the parents from head, the OID headState read, as
-// followsPhase4 does, until it reaches the baseline's commit. Every commit
-// walked has exactly one parent. It returns the number of commits after the
+// followsBaseline walks the parents from head, the OID headState read (the
+// symbolic HEAD is never resolved again), until it reaches the baseline's
+// commit. Every commit walked has exactly one parent; commits are read with
+// commitObject, so neither replace refs nor the commit-graph can fake a
+// parent. It returns the number of commits after the
 // baseline's commit: 0 when head is that commit.
 func (w *Worktree) followsBaseline(ctx context.Context, base Baseline, head string) (int, error) {
 	oid := head

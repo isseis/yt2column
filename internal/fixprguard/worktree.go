@@ -582,15 +582,14 @@ func objectID(h hash.Hash, data []byte) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// ReviewState is the output of check and review-check: the git state
-// matches the baseline, HEAD is on the baseline's branch, and HEAD continues
-// in one line from the Phase 4 commit, whose only parent is the baseline's
-// commit (check), or from the baseline's commit itself (review-check).
+// ReviewState is the output of review-check: the git state matches the
+// baseline, HEAD is on the baseline's branch, and HEAD is the baseline's
+// commit or continues in one line from it.
 type ReviewState struct {
 	Protocol int    `json:"protocol"`
 	Base     string `json:"base"`    // the baseline's commit
 	Head     string `json:"head"`    // the HEAD commit that was checked
-	Commits  int    `json:"commits"` // commits after the Phase 4 commit, or after the baseline's commit
+	Commits  int    `json:"commits"` // commits after the baseline's commit
 }
 
 // checkMergeGateInput refuses, before any git runs, a baseline of another
@@ -681,7 +680,7 @@ func (w *Worktree) ReviewBegin(ctx context.Context) (Baseline, error) {
 }
 
 // CheckAfterBaseline compares the git state with review-begin's baseline in
-// the order check does, with HEAD the baseline's commit or a line of
+// compareState's order, with HEAD the baseline's commit or a line of
 // single-parent commits from it. It reads no push target and changes nothing
 // but the ignored stop record.
 func (w *Worktree) CheckAfterBaseline(ctx context.Context, base Baseline) (ReviewState, error) {
