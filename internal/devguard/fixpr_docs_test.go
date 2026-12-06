@@ -265,6 +265,9 @@ func TestFixprguardCallSites(t *testing.T) {
 		{"runpr.md", runpr, runprStep3, "fixprguard review-state "},
 		{"runpr.md", runpr, runprStep3, "fixprguard list "},
 		{"runpr.md", runpr, runprStep3, "fixprguard ci-checks "},
+		{"runpr.md", runpr, runprStep3, "fixprguard review-begin "},
+		{"runpr.md", runpr, runprStep3, "fixprguard review-check "},
+		{"runpr.md", runpr, runprStep3, "fixprguard review-push "},
 		{"runpr.md", runpr, runprStep4, "fixprguard mentions "},
 		{"runpr.md", runpr, runprStep4, "fixprguard review-state "},
 		{"runpr.md", runpr, runprStep4, "fixprguard reply "},
@@ -821,7 +824,7 @@ func contextLine(t *testing.T, doc, name string) string {
 // cross-check-review.md run none of the hand-written commands that would
 // bypass the guard tool: staging, committing, and pushing by hand, fetching
 // thread comments itself, and passing a PR title inline (fixpr.md), and
-// pushing by hand (the merge gate).
+// pushing by hand (the merge gate, and runpr.md's step 3, which runs it).
 func TestRemovedCommandLiterals(t *testing.T) {
 	t.Parallel()
 	fixpr := doctestutil.ReadDoc(t, fixprPath)
@@ -840,19 +843,24 @@ func TestRemovedCommandLiterals(t *testing.T) {
 			t.Errorf("fixpr.md %q pushes with git push instead of fixprguard push", heading)
 		}
 	}
-	// The merge gate's commits are pushed only by the caller's
+	// The merge gate's commits are pushed only by runpr.md's
 	// fixprguard review-push, under the baseline review-begin took.
-	if strings.Contains(doctestutil.RequireSection(t, "cross-check-review.md", doctestutil.ReadDoc(t, crossCheckReviewPath), mergeGateEntry), "git push") {
-		t.Errorf("cross-check-review.md %q pushes with git push instead of leaving the push to fixprguard review-push", mergeGateEntry)
+	for _, site := range []struct{ name, section string }{
+		{"cross-check-review.md " + mergeGateEntry, doctestutil.RequireSection(t, "cross-check-review.md", doctestutil.ReadDoc(t, crossCheckReviewPath), mergeGateEntry)},
+		{"runpr.md " + runprStep3, doctestutil.RequireSection(t, "runpr.md", doctestutil.ReadDoc(t, runprPath), runprStep3)},
+	} {
+		if strings.Contains(site.section, "git push") {
+			t.Errorf("%q pushes with git push instead of fixprguard review-push", site.name)
+		}
 	}
 }
 
 // TestLocalReviewGuard: the guard call at the trust boundary of the merge
 // gate is wired in. cross-check-review.md's "Entry 5: merge gate" declares
-// the GUARD and ROOT inputs, and its steps 1 (the start), 4 (the build
-// checks, the README sync, the staging, and the fix commits), and 5 (the
-// record commit) run GUARD (each names it; how many points one step holds is
-// read in review).
+// the GUARD and ROOT inputs, its steps 1 (the start), 4 (the build checks,
+// the README sync, the staging, and the fix commits), and 5 (the record
+// commit) run GUARD (each names it; how many points one step holds is read
+// in review), and runpr.md's step 3 passes fixprguard review-check as GUARD.
 func TestLocalReviewGuard(t *testing.T) {
 	t.Parallel()
 	entry := doctestutil.RequireSection(t, "cross-check-review.md", doctestutil.ReadDoc(t, crossCheckReviewPath), mergeGateEntry)
@@ -868,6 +876,13 @@ func TestLocalReviewGuard(t *testing.T) {
 		} else if !strings.Contains(step, "GUARD") {
 			t.Errorf("cross-check-review.md %q step %d does not run GUARD", mergeGateEntry, n)
 		}
+	}
+	// The value passed runs from "GUARD = " to the end of its list item.
+	step3 := flat(doctestutil.RequireSection(t, "runpr.md", doctestutil.ReadDoc(t, runprPath), runprStep3))
+	_, after, ok := strings.Cut(step3, "GUARD = ")
+	value, _, _ := strings.Cut(after, "When the entry stops")
+	if !ok || !strings.Contains(value, "fixprguard review-check ") {
+		t.Error("runpr.md step 3 does not pass the fixprguard review-check call as GUARD")
 	}
 }
 

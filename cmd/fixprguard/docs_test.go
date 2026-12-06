@@ -344,7 +344,7 @@ func TestDocumentedInvocationsParse(t *testing.T) {
 		want []string
 	}{
 		{".claude/commands/fixpr.md", []string{cmdInteractionLimits, cmdMentions, cmdBegin, cmdFence, cmdInspect, cmdFinish, cmdPush, cmdReply, cmdEditPR, cmdAppendPR}},
-		{".claude/commands/runpr.md", []string{cmdHead, cmdInteractionLimits, cmdMentions, cmdReviewState, cmdList, cmdCIChecks, cmdReply, cmdEditPR}},
+		{".claude/commands/runpr.md", []string{cmdHead, cmdInteractionLimits, cmdMentions, cmdReviewState, cmdList, cmdCIChecks, cmdReviewBegin, cmdReviewCheck, cmdReviewPush, cmdReply, cmdEditPR}},
 	} {
 		calls := documentedInvocations(readRepoFile(t, tc.rel))
 		seen := map[string]struct{}{}
