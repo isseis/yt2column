@@ -1487,7 +1487,11 @@ func TestSendMergemainUncertainStopsWorkspace(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		res, ok := sc.prompt(context.Background(), ActionResult{Workspace: sc.ws.Worktree, Pane: sc.ws.Agents[0].Pane.String(), Input: InputCommand, Command: "/mergemain 77"}, id, sc.ws.Agents[0], step{kind: StepCommand, prompt: typeCmd}, StepModel)
+		opts := sendOptions{
+			recorder: &chiefSendRecorder{held: held, now: deps.Now, id: id},
+			writer:   &chiefPromptWriter{writer: badWriter, held: held},
+		}
+		res, ok := sc.prompt(context.Background(), opts, ActionResult{Workspace: sc.ws.Worktree, Pane: sc.ws.Agents[0].Pane.String(), Input: InputCommand, Command: "/mergemain 77"}, sc.ws.Agents[0], step{kind: StepCommand, prompt: typeCmd}, StepModel)
 		if ok || res.Outcome != OutcomeSentThenFailed || res.Step != StepModel {
 			t.Fatalf("prompt = %+v, %v; want OutcomeSentThenFailed at StepModel", res, ok)
 		}
@@ -1653,4 +1657,682 @@ func TestTargetPaneStaffProcessChanged(t *testing.T) {
 			}
 		})
 	}
+}
+
+// spySendRecorder captures every callback of sendRecorder in order, without
+// writing chief's send records or stop.json.
+type spySendRecorder struct {
+	events        []string
+	typedSession  []string
+	failStep      SentStep
+	failConfirmed SentStep
+	failReason    NotSentReason
+	abortReason   NotSentReason
+	beginErr      error
+	typedErr      error
+}
+
+func (r *spySendRecorder) begin(context.Context) error {
+	r.events = append(r.events, "begin")
+	return r.beginErr
+}
+
+func (r *spySendRecorder) abort(_ context.Context, reason NotSentReason, _ string) error {
+	r.events = append(r.events, "abort")
+	r.abortReason = reason
+	return nil
+}
+
+func (r *spySendRecorder) typed(_ context.Context, step SentStep, session string) error {
+	r.events = append(r.events, "typed:"+step.String())
+	r.typedSession = append(r.typedSession, session)
+	return r.typedErr
+}
+
+func (r *spySendRecorder) fail(_ context.Context, attempted, last SentStep, f *checkFailure) error {
+	r.events = append(r.events, "fail:"+attempted.String())
+	r.failStep = attempted
+	r.failConfirmed = last
+	r.failReason = f.reason
+	return nil
+}
+
+func (r *spySendRecorder) end(_ context.Context, last SentStep) error {
+	r.events = append(r.events, "end:"+last.String())
+	return nil
+}
+
+// spyPromptWriter delegates to a function, allowing tests to inject refusals
+// without going through PaneWriter.
+type spyPromptWriter struct {
+	fn func(ctx context.Context, target Agent, p paneinput.Prompt) error
+}
+
+func (w spyPromptWriter) Prompt(ctx context.Context, target Agent, p paneinput.Prompt) error {
+	return w.fn(ctx, target, p)
+}
+
+// TestSendCommandWithCustomRecorderAndWait checks that sendCommandWith routes
+// all record writes through sendRecorder (recording each confirmed step and
+// the post-/clear session via typed, aborting on a pre-input refusal, and
+// writing no chief send record or stop.json) and respects commandStartWait.
+func TestSendCommandWithCustomRecorderAndWait(t *testing.T) {
+	t.Parallel()
+	t.Run("success calls begin, typed with post-/clear session, and end without chief records", func(t *testing.T) {
+		sw := newSendWorld(t)
+		sw.addTask(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch}, "claude")
+		deps := sw.finish()
+		sc := sw.sendContextOf(deps)
+		origSession := sw.firstPane().Session
+		rec := &spySendRecorder{}
+		res := sc.sendCommandWith(context.Background(), runplanCmd(t), opus(t), sendOptions{
+			recorder:         rec,
+			writer:           sc.writer,
+			commandStartWait: chiefCommandStartWait,
+		})
+		if res.Outcome != OutcomeSent {
+			t.Fatalf("result = %+v; want sent", res)
+		}
+		wantEvents := []string{"begin", "typed:clear", "typed:model", "typed:command", "end:command"}
+		if !slices.Equal(rec.events, wantEvents) {
+			t.Errorf("events = %v, want %v", rec.events, wantEvents)
+		}
+		newSession := sw.firstPane().Session
+		if newSession == origSession {
+			t.Fatal("session did not change after /clear")
+		}
+		wantSessions := []string{newSession, newSession, newSession}
+		if !slices.Equal(rec.typedSession, wantSessions) {
+			t.Errorf("typed sessions = %v, want %v", rec.typedSession, wantSessions)
+		}
+		starts, ends, err := sc.held.sendFiles()
+		if err != nil || len(starts) != 0 || len(ends) != 0 {
+			t.Errorf("chief send files = %v %v %v; want none", starts, ends, err)
+		}
+		if stop, err := sc.held.Stopped(); err != nil || stop != nil {
+			t.Errorf("stop = %+v, %v; want none", stop, err)
+		}
+	})
+
+	t.Run("commandStartWait bounds command-start polling attempts and rejects non-positive wait", func(t *testing.T) {
+		// 1 poll for /new + 1 poll for awaitAccepting after /new + ceiling(wait/500ms) command-start polls.
+		waitCases := []struct {
+			name       string
+			wait       time.Duration
+			wantSleeps int
+		}{
+			{"exact multiple 2s (4 command polls)", 2 * time.Second, 6},
+			{"non-multiple 600ms rounds up (2 command polls)", 600 * time.Millisecond, 4},
+		}
+		for _, c := range waitCases {
+			t.Run(c.name, func(t *testing.T) {
+				sw := newSendWorld(t)
+				sw.addTask(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch}, "opencode")
+				deps := sw.finish()
+				sleeps := 0
+				deps.Sleep = func(_ context.Context, d time.Duration) error {
+					if d == pollInterval {
+						sleeps++
+					}
+					return nil
+				}
+				sw.react = func(p *simPane, text string) error {
+					if text == "/new" {
+						return sw.realReact(p, text)
+					}
+					return nil
+				}
+				sc := sw.sendContextOf(deps)
+				rec := &spySendRecorder{}
+				res := sc.sendCommandWith(context.Background(), runprCmd(t), flash(t), sendOptions{
+					recorder:         rec,
+					writer:           sc.writer,
+					commandStartWait: c.wait,
+				})
+				if res.Outcome != OutcomeSentThenFailed || res.Step != StepCommand || res.Reason != NotSentNoStep {
+					t.Fatalf("result = %+v; want sent_then_failed at command/step_not_finished", res)
+				}
+				if sleeps != c.wantSleeps {
+					t.Errorf("poll sleeps = %d; want %d", sleeps, c.wantSleeps)
+				}
+				if rec.failStep != StepCommand || rec.failReason != NotSentNoStep {
+					t.Errorf("fail = (%v, %v); want (command, step_not_finished)", rec.failStep, rec.failReason)
+				}
+				if slices.Contains(rec.events, "typed:command") || rec.events[len(rec.events)-1] != "fail:command" {
+					t.Errorf("events = %v; want fail:command last and no typed:command", rec.events)
+				}
+				if stop, err := sc.held.Stopped(); err != nil || stop != nil {
+					t.Errorf("stop = %+v, %v; want none with custom recorder", stop, err)
+				}
+			})
+		}
+
+		// Non-positive wait fails closed before touching the pane or recorder.
+		for _, wait := range []time.Duration{0, -time.Second} {
+			sw := newSendWorld(t)
+			sw.addTask(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch}, "opencode")
+			deps := sw.finish()
+			sc := sw.sendContextOf(deps)
+			rec := &spySendRecorder{}
+			res := sc.sendCommandWith(context.Background(), runprCmd(t), flash(t), sendOptions{
+				recorder:         rec,
+				writer:           sc.writer,
+				commandStartWait: wait,
+			})
+			if res.Outcome != OutcomeNotSent || res.Reason != NotSentUnreadable {
+				t.Errorf("commandStartWait=%v: got %+v; want not_sent/unreadable", wait, res)
+			}
+			if got := sw.rec.prompts(); len(got) != 0 {
+				t.Errorf("commandStartWait=%v: prompts = %v; want none", wait, got)
+			}
+			if len(rec.events) != 0 {
+				t.Errorf("commandStartWait=%v: events = %v; want none", wait, rec.events)
+			}
+		}
+	})
+
+	t.Run("recorder and writer error paths", func(t *testing.T) {
+		cases := []struct {
+			name         string
+			makeOpts     func(sc sendContext, rec *spySendRecorder) sendOptions
+			wantOut      ActionOutcome
+			wantReason   NotSentReason
+			wantStep     SentStep
+			wantPrompts  []string
+			wantEvents   []string
+			wantAbort    NotSentReason
+			wantFailSt   SentStep
+			wantFailLast SentStep
+		}{
+			{
+				name: "nil recorder with non-nil writer fails closed",
+				makeOpts: func(sc sendContext, _ *spySendRecorder) sendOptions {
+					return sendOptions{writer: sc.writer, commandStartWait: chiefCommandStartWait}
+				},
+				wantOut:    OutcomeNotSent,
+				wantReason: NotSentUnreadable,
+			},
+			{
+				name: "nil writer with non-nil recorder fails closed",
+				makeOpts: func(_ sendContext, rec *spySendRecorder) sendOptions {
+					return sendOptions{recorder: rec, commandStartWait: chiefCommandStartWait}
+				},
+				wantOut:    OutcomeNotSent,
+				wantReason: NotSentUnreadable,
+			},
+			{
+				name: "recorder begin error stops before typing",
+				makeOpts: func(sc sendContext, rec *spySendRecorder) sendOptions {
+					rec.beginErr = errors.New("begin failed")
+					return sendOptions{recorder: rec, writer: sc.writer, commandStartWait: chiefCommandStartWait}
+				},
+				wantOut:    OutcomeNotSent,
+				wantReason: NotSentUnreadable,
+				wantEvents: []string{"begin"},
+			},
+			{
+				name: "writer refusal before first input calls abort",
+				makeOpts: func(_ sendContext, rec *spySendRecorder) sendOptions {
+					return sendOptions{
+						recorder: rec,
+						writer: spyPromptWriter{fn: func(context.Context, Agent, paneinput.Prompt) error {
+							return errWriteRefused
+						}},
+						commandStartWait: chiefCommandStartWait,
+					}
+				},
+				wantOut:    OutcomeNotSent,
+				wantReason: NotSentUnreadable,
+				wantEvents: []string{"begin", "abort"},
+				wantAbort:  NotSentUnreadable,
+			},
+			{
+				name: "recorder typed error fails after confirmed step",
+				makeOpts: func(sc sendContext, rec *spySendRecorder) sendOptions {
+					rec.typedErr = errors.New("typed record failed")
+					return sendOptions{recorder: rec, writer: sc.writer, commandStartWait: chiefCommandStartWait}
+				},
+				wantOut:      OutcomeSentThenFailed,
+				wantReason:   NotSentUnreadable,
+				wantStep:     StepClear,
+				wantPrompts:  []string{"w1:p1 /clear"},
+				wantEvents:   []string{"begin", "typed:clear", "fail:clear"},
+				wantFailSt:   StepClear,
+				wantFailLast: StepClear,
+			},
+			{
+				name: "writer refusal after first input calls fail with previous step",
+				makeOpts: func(sc sendContext, rec *spySendRecorder) sendOptions {
+					calls := 0
+					return sendOptions{
+						recorder: rec,
+						writer: spyPromptWriter{fn: func(ctx context.Context, target Agent, p paneinput.Prompt) error {
+							calls++
+							if calls == 2 {
+								return errWriteRefused
+							}
+							return sc.writer.Prompt(ctx, target, p)
+						}},
+						commandStartWait: chiefCommandStartWait,
+					}
+				},
+				wantOut:      OutcomeSentThenFailed,
+				wantReason:   NotSentUnreadable,
+				wantStep:     StepClear,
+				wantPrompts:  []string{"w1:p1 /clear"},
+				wantEvents:   []string{"begin", "typed:clear", "fail:clear"},
+				wantFailSt:   StepClear,
+				wantFailLast: StepClear,
+			},
+			{
+				name: "non-refusal Prompt error calls fail with attempted step",
+				makeOpts: func(_ sendContext, rec *spySendRecorder) sendOptions {
+					return sendOptions{
+						recorder: rec,
+						writer: spyPromptWriter{fn: func(context.Context, Agent, paneinput.Prompt) error {
+							return errors.New("herdr prompt failed")
+						}},
+						commandStartWait: chiefCommandStartWait,
+					}
+				},
+				wantOut:    OutcomeSentThenFailed,
+				wantReason: NotSentUnreadable,
+				wantStep:   StepClear,
+				wantEvents: []string{"begin", "fail:clear"},
+				wantFailSt: StepClear,
+				// Nothing was confirmed: the write of /clear may have reached
+				// the pane, but its completion did not.
+				wantFailLast: StepUnknown,
+			},
+		}
+		for _, c := range cases {
+			t.Run(c.name, func(t *testing.T) {
+				sw := newSendWorld(t)
+				sw.addTask(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch}, "claude")
+				deps := sw.finish()
+				sc := sw.sendContextOf(deps)
+				rec := &spySendRecorder{}
+				res := sc.sendCommandWith(context.Background(), runplanCmd(t), opus(t), c.makeOpts(sc, rec))
+				if res.Outcome != c.wantOut || res.Reason != c.wantReason || res.Step != c.wantStep {
+					t.Fatalf("result = %+v; want outcome=%v reason=%v step=%v", res, c.wantOut, c.wantReason, c.wantStep)
+				}
+				if got := sw.rec.prompts(); !slices.Equal(got, c.wantPrompts) {
+					t.Errorf("prompts = %v; want %v", got, c.wantPrompts)
+				}
+				if !slices.Equal(rec.events, c.wantEvents) {
+					t.Errorf("events = %v; want %v", rec.events, c.wantEvents)
+				}
+				if rec.abortReason != c.wantAbort {
+					t.Errorf("abortReason = %v; want %v", rec.abortReason, c.wantAbort)
+				}
+				if rec.failStep != c.wantFailSt {
+					t.Errorf("failStep = %v; want %v", rec.failStep, c.wantFailSt)
+				}
+				if rec.failConfirmed != c.wantFailLast {
+					t.Errorf("failConfirmed = %v; want %v", rec.failConfirmed, c.wantFailLast)
+				}
+			})
+		}
+	})
+}
+
+// TestSendEffortStep checks Claude Code's /effort input and transcript
+// confirmation when checkEffort is enabled, and that chief's sendCommand
+// neither types /effort nor records StepEffort.
+func TestSendEffortStep(t *testing.T) {
+	t.Parallel()
+	opusHigh, err := paneinput.NewClaudeRoute(paneinput.ClaudeModelOpus, paneinput.ClaudeEffortHigh)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name    string
+		react   func(sw *sendWorld, p *simPane, text string) error
+		setup   func(sw *sendWorld, p *simPane, deps *Deps)
+		wantOut ActionOutcome
+		wantRsn NotSentReason
+		wantSt  SentStep
+		prompts []string
+	}{
+		{
+			name:    "switched to requested effort (default note)",
+			wantOut: OutcomeSent,
+			prompts: []string{"w1:p1 /clear", "w1:p1 /model opus", "w1:p1 /effort high", "w1:p1 /runplan 0001"},
+		},
+		{
+			name: "switched to requested effort (session only)",
+			react: func(sw *sendWorld, p *simPane, text string) error {
+				if text == "/effort high" {
+					return sw.writeTranscript(p, p.Session, effortSwitchLine("high", "this session only"))
+				}
+				return sw.realReact(p, text)
+			},
+			wantOut: OutcomeSent,
+			prompts: []string{"w1:p1 /clear", "w1:p1 /model opus", "w1:p1 /effort high", "w1:p1 /runplan 0001"},
+		},
+		{
+			name: "earlier /effort record naming another effort is ignored",
+			setup: func(sw *sendWorld, p *simPane, deps *Deps) {
+				// The earlier record is written before the send; the switch
+				// itself is written only after the first wait, so the first
+				// read still holds only the earlier record.
+				typed, sleeps := false, 0
+				sw.react = func(p *simPane, text string) error {
+					if text == "/effort high" {
+						typed = true
+						return nil
+					}
+					if err := sw.realReact(p, text); err != nil {
+						return err
+					}
+					if text == "/model opus" {
+						return sw.writeTranscript(p, p.Session, effortSwitchLine("low", "this session only"))
+					}
+					return nil
+				}
+				deps.Sleep = func(context.Context, time.Duration) error {
+					if !typed {
+						return nil
+					}
+					sleeps++
+					if sleeps != 2 {
+						return nil
+					}
+					typed = false
+					return sw.writeTranscript(p, p.Session, effortSwitchLine("high", "saved as your default for new sessions"))
+				}
+			},
+			wantOut: OutcomeSent,
+			prompts: []string{"w1:p1 /clear", "w1:p1 /model opus", "w1:p1 /effort high", "w1:p1 /runplan 0001"},
+		},
+		{
+			name: "earlier /effort record naming the wanted effort does not confirm this switch",
+			setup: func(sw *sendWorld, p *simPane, deps *Deps) {
+				// The earlier record names the wanted effort; the switch this
+				// send makes names another, so reading the earlier record as
+				// this one would send the command unconfirmed.
+				typed, sleeps := false, 0
+				sw.react = func(p *simPane, text string) error {
+					if text == "/effort high" {
+						typed = true
+						return nil
+					}
+					if err := sw.realReact(p, text); err != nil {
+						return err
+					}
+					if text == "/model opus" {
+						return sw.writeTranscript(p, p.Session, effortSwitchLine("high", "this session only"))
+					}
+					return nil
+				}
+				deps.Sleep = func(context.Context, time.Duration) error {
+					if !typed {
+						return nil
+					}
+					sleeps++
+					if sleeps != 2 {
+						return nil
+					}
+					typed = false
+					return sw.writeTranscript(p, p.Session, effortSwitchLine("low", "saved as your default for new sessions"))
+				}
+			},
+			wantOut: OutcomeSentThenFailed,
+			wantRsn: NotSentEffortMismatch,
+			wantSt:  StepEffort,
+			prompts: []string{"w1:p1 /clear", "w1:p1 /model opus", "w1:p1 /effort high"},
+		},
+		{
+			name: "switched to another effort",
+			react: func(sw *sendWorld, p *simPane, text string) error {
+				if text == "/effort high" {
+					return sw.writeTranscript(p, p.Session, effortSwitchLine("low", "saved as your default for new sessions"))
+				}
+				return sw.realReact(p, text)
+			},
+			wantOut: OutcomeSentThenFailed,
+			wantRsn: NotSentEffortMismatch,
+			wantSt:  StepEffort,
+			prompts: []string{"w1:p1 /clear", "w1:p1 /model opus", "w1:p1 /effort high"},
+		},
+		{
+			name: "no /effort record in transcript",
+			react: func(sw *sendWorld, p *simPane, text string) error {
+				if text == "/effort high" {
+					return nil
+				}
+				return sw.realReact(p, text)
+			},
+			wantOut: OutcomeSentThenFailed,
+			wantRsn: NotSentNoTranscript,
+			wantSt:  StepEffort,
+			prompts: []string{"w1:p1 /clear", "w1:p1 /model opus", "w1:p1 /effort high"},
+		},
+		{
+			name: "broken transcript line after /effort",
+			react: func(sw *sendWorld, p *simPane, text string) error {
+				if text == "/effort high" {
+					return sw.writeTranscript(p, p.Session, `{"type":`)
+				}
+				return sw.realReact(p, text)
+			},
+			wantOut: OutcomeSentThenFailed,
+			wantRsn: NotSentNoTranscript,
+			wantSt:  StepEffort,
+			prompts: []string{"w1:p1 /clear", "w1:p1 /model opus", "w1:p1 /effort high"},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			sw := newSendWorld(t)
+			sw.addTask(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch}, "claude")
+			deps := sw.finish()
+			if c.react != nil {
+				sw.react = func(p *simPane, text string) error { return c.react(sw, p, text) }
+			}
+			if c.setup != nil {
+				c.setup(sw, sw.firstPane(), &deps)
+			}
+			sc := sw.sendContextOf(deps)
+			rec := &spySendRecorder{}
+			res := sc.sendCommandWith(context.Background(), runplanCmd(t), opusHigh, sendOptions{
+				recorder:         rec,
+				writer:           sc.writer,
+				commandStartWait: chiefCommandStartWait,
+				checkEffort:      true,
+			})
+			if res.Outcome != c.wantOut || res.Reason != c.wantRsn || res.Step != c.wantSt {
+				t.Fatalf("result = %+v; want outcome=%v reason=%v step=%v", res, c.wantOut, c.wantRsn, c.wantSt)
+			}
+			if got := sw.rec.prompts(); !slices.Equal(got, c.prompts) {
+				t.Errorf("prompts = %v; want %v", got, c.prompts)
+			}
+			wantEvents := []string{"begin", "typed:clear", "typed:model", "typed:effort", "typed:command", "end:command"}
+			if c.wantOut != OutcomeSent {
+				// A step whose wait failed is never reported as typed.
+				wantEvents = []string{"begin", "typed:clear", "typed:model", "fail:effort"}
+			}
+			if !slices.Equal(rec.events, wantEvents) {
+				t.Errorf("events = %v; want %v", rec.events, wantEvents)
+			}
+			if c.wantOut != OutcomeSent && rec.failConfirmed != StepModel {
+				t.Errorf("failConfirmed = %v; want the model confirmed before the effort", rec.failConfirmed)
+			}
+		})
+	}
+
+	t.Run("chief sendCommand does not type /effort or record an effort prompt", func(t *testing.T) {
+		sw := newSendWorld(t)
+		sw.addTask(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch}, "claude")
+		deps := sw.finish()
+		sc := sw.sendContextOf(deps)
+		res := sc.sendCommand(context.Background(), runplanCmd(t), opusHigh)
+		if res.Outcome != OutcomeSent {
+			t.Fatalf("result = %+v; want sent", res)
+		}
+		wantPrompts := []string{"w1:p1 /clear", "w1:p1 /model opus", "w1:p1 /runplan 0001"}
+		if got := sw.rec.prompts(); !slices.Equal(got, wantPrompts) {
+			t.Errorf("prompts = %v; want %v", got, wantPrompts)
+		}
+		starts, ends, err := sc.held.sendFiles()
+		if err != nil || len(starts) != 1 || len(ends) != 1 {
+			t.Fatalf("sendFiles = %v %v %v; want 1/1", starts, ends, err)
+		}
+		var start SendRecord
+		if err := sc.held.store().read(sendPrefix+starts[0]+startSuffix, &start); err != nil {
+			t.Fatal(err)
+		}
+		wantRecorded := []string{"/clear", "/model opus", "/runplan 0001"}
+		if !slices.Equal(start.Prompts, wantRecorded) {
+			t.Errorf("start.Prompts = %v; want %v", start.Prompts, wantRecorded)
+		}
+		var end sendEnd
+		if err := sc.held.store().read(sendPrefix+starts[0]+endSuffix, &end); err != nil {
+			t.Fatal(err)
+		}
+		if end.Step == nil || *end.Step != StepCommand.String() {
+			t.Errorf("end.Step = %v; want %q", end.Step, StepCommand.String())
+		}
+	})
+
+	t.Run("StepEffort round-trips through recordStepName and parseRecordStep", func(t *testing.T) {
+		name, ok := recordStepName(StepEffort)
+		if !ok || name != "effort" {
+			t.Fatalf("recordStepName(StepEffort) = %q, %v; want effort, true", name, ok)
+		}
+		if got, ok := parseRecordStep(name); !ok || got != StepEffort {
+			t.Errorf("parseRecordStep(%q) = %v, %v; want StepEffort, true", name, got, ok)
+		}
+	})
+}
+
+// TestSendOpenCodeEffortMatch checks OpenCode effort matching before /new and
+// before the command after /new when checkEffort is enabled, and that chief's
+// sendCommand ignores effort mismatches.
+func TestSendOpenCodeEffortMatch(t *testing.T) {
+	t.Parallel()
+	makeRoute := func(t *testing.T, model, effort string) paneinput.Route {
+		t.Helper()
+		m, err := paneinput.ParseOpenCodeModel(model)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e, err := paneinput.ParseOpenCodeEffort(effort)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := paneinput.NewOpenCodeRoute(m, e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	const noEffortModel = "DeepSeek V4 Pro OpenCode Go"
+
+	cases := []struct {
+		name     string
+		route    paneinput.Route
+		initial  string
+		afterNew string
+		wantOut  ActionOutcome
+		wantRsn  NotSentReason
+		wantSt   SentStep
+		prompts  []string
+	}{
+		{
+			name:     "matching effort",
+			route:    makeRoute(t, openCodeModel, "high"),
+			initial:  "opencode-done.ansi",
+			afterNew: "opencode-after-new.ansi",
+			wantOut:  OutcomeSent,
+			prompts:  []string{"w1:p1 /new", "w1:p1 /runpr 42"},
+		},
+		{
+			name:    "mismatched effort before /new",
+			route:   makeRoute(t, openCodeModel, "medium"),
+			initial: "opencode-done.ansi",
+			wantOut: OutcomeNotSent,
+			wantRsn: NotSentEffortMismatch,
+		},
+		{
+			name:     "effort changes after /new",
+			route:    makeRoute(t, openCodeModel, "high"),
+			initial:  "opencode-done.ansi",
+			afterNew: "opencode-after-new-low",
+			wantOut:  OutcomeSentThenFailed,
+			wantRsn:  NotSentEffortMismatch,
+			wantSt:   StepNew,
+			prompts:  []string{"w1:p1 /new"},
+		},
+		{
+			name:     "no-effort status line matches -",
+			route:    makeRoute(t, noEffortModel, "-"),
+			initial:  "opencode-model-no-effort.ansi",
+			afterNew: "opencode-model-no-effort.ansi",
+			wantOut:  OutcomeSent,
+			prompts:  []string{"w1:p1 /new", "w1:p1 /runpr 42"},
+		},
+		{
+			name:    "no-effort status line mismatches named effort",
+			route:   makeRoute(t, noEffortModel, "high"),
+			initial: "opencode-model-no-effort.ansi",
+			wantOut: OutcomeNotSent,
+			wantRsn: NotSentEffortMismatch,
+		},
+		{
+			name:    "named-effort status line mismatches -",
+			route:   makeRoute(t, openCodeModel, "-"),
+			initial: "opencode-done.ansi",
+			wantOut: OutcomeNotSent,
+			wantRsn: NotSentEffortMismatch,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			sw := newSendWorld(t)
+			sw.addTask(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch}, "opencode")
+			sw.firstPane().screen = readScreenSample(t, c.initial)
+			deps := sw.finish()
+			if c.afterNew != "" {
+				sw.react = func(p *simPane, text string) error {
+					if text == "/new" {
+						if c.afterNew == "opencode-after-new-low" {
+							p.screen = strings.Replace(readScreenSample(t, "opencode-after-new.ansi"), "high", "low", 1)
+						} else {
+							p.screen = readScreenSample(t, c.afterNew)
+						}
+						return nil
+					}
+					return sw.realReact(p, text)
+				}
+			}
+			sc := sw.sendContextOf(deps)
+			rec := &spySendRecorder{}
+			res := sc.sendCommandWith(context.Background(), runprCmd(t), c.route, sendOptions{
+				recorder:         rec,
+				writer:           sc.writer,
+				commandStartWait: chiefCommandStartWait,
+				checkEffort:      true,
+			})
+			if res.Outcome != c.wantOut || res.Reason != c.wantRsn || res.Step != c.wantSt {
+				t.Fatalf("result = %+v; want outcome=%v reason=%v step=%v", res, c.wantOut, c.wantRsn, c.wantSt)
+			}
+			if got := sw.rec.prompts(); !slices.Equal(got, c.prompts) {
+				t.Errorf("prompts = %v; want %v", got, c.prompts)
+			}
+		})
+	}
+
+	t.Run("chief sendCommand does not return NotSentEffortMismatch", func(t *testing.T) {
+		sw := newSendWorld(t)
+		sw.addTask(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch}, "opencode")
+		deps := sw.finish()
+		sc := sw.sendContextOf(deps)
+		// Route declares effort "medium" while opencode-done.ansi shows "high".
+		res := sc.sendCommand(context.Background(), runprCmd(t), makeRoute(t, openCodeModel, "medium"))
+		if res.Outcome != OutcomeSent || res.Reason != NotSentUnknown {
+			t.Errorf("chief sendCommand = %+v; want sent without effort_mismatch", res)
+		}
+	})
 }

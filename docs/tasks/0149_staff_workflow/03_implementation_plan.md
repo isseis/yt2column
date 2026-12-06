@@ -279,7 +279,7 @@ PR-3 の自動送信を `hold` にするのは、PR-2 のマージの後に、�
 #### ステップ 4-1：送信の処理を、記録の書き手と入力の書き手を受け取る形にする
 
 -   **変えるファイル:** `internal/chief/send.go` と、そのテスト
--   [ ] 設計書 3.10.1 の `sendRecorder` と `promptWriter` を足し、送信の処理（`send.go` の `run`・`prompt`・`fail` と、待ちの処理）が、記録と入力をこの 2 つだけを通して書く形にする。送信の処理が今 `HeldWorkspace` と `PaneWriter` を直に呼ぶ箇所は次の表のとおりに移す（commit `ee2d1bbe`）。
+-   [x] 設計書 3.10.1 の `sendRecorder` と `promptWriter` を足し、送信の処理（`send.go` の `run`・`prompt`・`fail` と、待ちの処理）が、記録と入力をこの 2 つだけを通して書く形にする。送信の処理が今 `HeldWorkspace` と `PaneWriter` を直に呼ぶ箇所は次の表のとおりに移す（commit `ee2d1bbe`）。
 
     | 今の呼び出し | 移す先 |
     |---|---|
@@ -290,42 +290,43 @@ PR-3 の自動送信を `hold` にするのは、PR-2 のマージの後に、�
     | `send.go:600` の `Stop` と `:604` の `EndSend`（`fail` の中） | `sendRecorder` の失敗 |
     | `send.go:550` の `EndSend` と、終わりを書けないときの `:554` の `Stop` | `sendRecorder` の終わり |
 
--   [ ] 表にない新しい呼び出しとして、各入力の待ち（`send.go:537` の `s.await`）が入力を確かめた後に、`sendRecorder` の `typed` を、その入力の種類と、そのときの pane のエージェントのセッションを渡して呼ぶ（設計書 3.10.1）。staff の書き手は、これで `/clear` の後のセッションと打った入力の並びを依頼の記録に残す。chief の書き手の `typed` は何も書かない。`removePaneSkips` を `typed` へ移さないのは、`Prompt` が通って待ちが失敗した送信でも、今は打たれた pane の飛ばしたリセットを消しており、PR-4 でこれを変えないためである。
+-   [x] 表にない新しい呼び出しとして、各入力の待ち（`send.go:537` の `s.await`）が入力を確かめた後に、`sendRecorder` の `typed` を、その入力の種類と、そのときの pane のエージェントのセッションを渡して呼ぶ（設計書 3.10.1）。staff の書き手は、これで `/clear` の後のセッションと打った入力の並びを依頼の記録に残す。chief の書き手の `typed` は何も書かない。`removePaneSkips` を `typed` へ移さないのは、`Prompt` が通って待ちが失敗した送信でも、今は打たれた pane の飛ばしたリセットを消しており、PR-4 でこれを変えないためである。
 
--   [ ] `sendContext` は、送信の処理の外の chief の処理（`relay.go:218` の中継、`reset.go:274` の `offerSkip`、`request.go:528` の `resetMaker`、`autosend.go:871` の読み直し）のために、今のとおり `HeldWorkspace` と `PaneWriter` を持つ。送信の処理を呼ぶときに、`HeldWorkspace` と `PaneWriter` を包んだ chief の書き手を渡す。中継は今の `BeginSend`・`SendKeys`・`EndSend` をそのまま使い、失敗のときに呼ぶ `fail`（`relay.go` の `StepKey` の失敗）には chief の書き手を渡して、停止を書いてから終わりを書く今の順を保つ。このため `sendContext` を作る箇所（`request.go:299`・`:410`・`:519`、`fixpr_send.go:110`、`relay.go:208`、`resetoffer.go:191`、`autosend.go:734`、`conflict.go:699`）は変えない。
--   [ ] コマンドを送った後、作業の開始を待つ時間を、送信の処理に渡す値の項目にし、chief は今の 15 秒を渡す。関数の引数にしない（`unparam` が、chief のすべての呼び出しが同じ値を渡すことを指摘するため）。
+-   [x] `sendContext` は、送信の処理の外の chief の処理（`relay.go:218` の中継、`reset.go:274` の `offerSkip`、`request.go:528` の `resetMaker`、`autosend.go:871` の読み直し）のために、今のとおり `HeldWorkspace` と `PaneWriter` を持つ。送信の処理を呼ぶときに、`HeldWorkspace` と `PaneWriter` を包んだ chief の書き手を渡す。中継は今の `BeginSend`・`SendKeys`・`EndSend` をそのまま使い、失敗のときに呼ぶ `fail`（`relay.go` の `StepKey` の失敗）には chief の書き手を渡して、停止を書いてから終わりを書く今の順を保つ。このため `sendContext` を作る箇所（`request.go:299`・`:410`・`:519`、`fixpr_send.go:110`、`relay.go:208`、`resetoffer.go:191`、`autosend.go:734`、`conflict.go:699`）は変えない。
+-   [x] コマンドを送った後、作業の開始を待つ時間を、送信の処理に渡す値の項目にし、chief は今の 15 秒を渡す。関数の引数にしない（`unparam` が、chief のすべての呼び出しが同じ値を渡すことを指摘するため）。
 -   **完了の条件:** 送信の処理を通る今のテスト（`send_test.go`・`autosend_test.go`・`conflict_test.go`・`conflict_manual_test.go`・`reset_test.go`・`resetoffer_test.go`・`relay_test.go`・`create_send_test.go`・`fixpr_test.go`・`network_test.go`）が、期待する値を変えずに通る。停止を書いてから終わりを書く順を確かめる今のテスト（`send_test.go:445` の `TestSendFailureAfterInputStops`、`:930` の `TestSendStopUnwritten`）も変えずに通る。中継の失敗でこの順を確かめるテストが `relay_test.go` になければ足す。テストの書き換えが必要なときは型の差し替えだけに限り、書き換えた行を PR の説明に挙げる。
 
 #### ステップ 4-2：effort の読み取り
 
 -   **変えるファイル:** `internal/chief/screen_transcript.go`・`transcript_test.go`、`internal/chief/screen_opencode.go`・`screen.go`・`screen_test.go`、`internal/chief/testdata/transcript/`
--   [ ] transcript の `Set effort level to <値> (...)` の行の読み取りを、`readModelSwitch` と同じ形で足す（設計書 3.11.1）。括弧の中の 2 つの形を受け付け、値は `ClaudeEffort` の 5 つのどれかと完全に一致するときだけ受け付ける。
--   [ ] `openCodePrompt` が最後の ` · ` の後の文字列を `Screen.OpenCodeEffort` として返し、区切りが 1 つの状態行は effort なしを返す。
--   [ ] `/effort` の 2 つの形と、`/effort` の行が人の `origin` を持たないことの標本を、人が `/runplan` の前に対話のセッションで作った transcript（PR-4 の印の後の段落）から採り、`testdata/transcript/` に置く（`internal/chief/testdata/README.md` の標本の規則に従う）。標本の元がないときは、`/runplan` は止めて人に尋ねる。
+-   [x] transcript の `Set effort level to <値> (...)` の行の読み取りを、`readModelSwitch` と同じ形で足す（設計書 3.11.1）。括弧の中の 2 つの形を受け付け、値は `ClaudeEffort` の 5 つのどれかと完全に一致するときだけ受け付ける。
+-   [x] `openCodePrompt` が最後の ` · ` の後の文字列を `Screen.OpenCodeEffort` として返し、区切りが 1 つの状態行は effort なしを返す。
+-   [x] `/effort` の 2 つの形と、`/effort` の行が人の `origin` を持たないことの標本を、人が `/runplan` の前に対話のセッションで作った transcript（PR-4 の印の後の段落）から採り、`testdata/transcript/` に置く（`internal/chief/testdata/README.md` の標本の規則に従う）。標本の元がないときは、`/runplan` は止めて人に尋ねる。
 -   **完了の条件:** 標本と既存の OpenCode の画面の標本（`opencode-model-no-effort.ansi` を含む）で読み取りのテストが通る。
 
 #### ステップ 4-3：`/effort` の入力と確かめ
 
 -   **変えるファイル:** `internal/chief/paneinput/paneinput.go`・`paneinput_test.go`、`internal/chief/send.go`・`send_test.go`、`internal/chief/records.go`（`recordStepName`・`parseRecordStep`）
--   [ ] `paneinput.SwitchEffort` と `SentStep` の `StepEffort` を足す。
--   [ ] Claude Code の送信で、呼び手が求めたときだけ `/model` の後に `/effort` を打ち、transcript の effort の切り替えの記録（ステップ 4-2）を `awaitModel` と同じ読み直しで確かめる処理を足す。chief は求めないので、chief の送る入力は変わらない（H-14）。
--   [ ] OpenCode の送信で、呼び手が求めたときだけ、モデルを確かめるところで状態行の effort も表と比べる。
--   [ ] `/effort` と OpenCode の effort を求めるかは、送信の処理に渡す値の項目にする（ステップ 4-1 と同じ理由）。chief は求めないので、chief の送信が `step` に `effort` を書かないことと、新しい止めた理由を返さないことのテストを足す。
+-   [x] `paneinput.SwitchEffort` と `SentStep` の `StepEffort` を足す。
+-   [x] Claude Code の送信で、呼び手が求めたときだけ `/model` の後に `/effort` を打ち、transcript の effort の切り替えの記録（ステップ 4-2）を `awaitModel` と同じ読み直しで確かめる処理を足す。chief は求めないので、chief の送る入力は変わらない（H-14）。
+-   [x] OpenCode の送信で、呼び手が求めたときだけ、モデルを確かめるところで状態行の effort も表と比べる。
+-   [x] `/effort` と OpenCode の effort を求めるかは、送信の処理に渡す値の項目にする（ステップ 4-1 と同じ理由）。chief は求めないので、chief の送信が `step` に `effort` を書かないことと、新しい止めた理由を返さないことのテストを足す。
 -   **完了の条件:** `send_test.go` に、`/effort` の入力の確かめ（切り替わった、別の値、記録がない）と OpenCode の effort の照合（合う、合わない、effort のない状態行と `-`）の場合がある。
 
 #### ステップ 4-4：質問への答えと人の入力の行の読み取り
 
 -   **変えるファイル:** `internal/chief/screen_transcript.go`・`transcript_test.go`、`internal/chief/testdata/transcript/`
--   [ ] 設計書 3.11.2 の「質問への答え」の見分けを足す。宣言した選択肢と完全に一致する答え、許可、文のない拒否だけを人の入力に数えず、自由な文の答え、注記のある答え、文のある拒否、確かめられない形の答えは人の入力に数える。chief の今の送る条件は変えない（この読み取りは PR-6 の staff だけが使う）。
--   [ ] staff 自身が送った入力の照合（設計書 3.11.2）を `screen_transcript.go` に置く。依頼の記録の終わりの `Session` のセッションの transcript と、依頼の記録の始めが持つ送ったコマンドを受け取り、そのセッションの人の `origin` を持つ行のすべてが「staff が送ったコマンドだけ」「ほかの人の入力がある」「読めない」のどれかを型で返す。transcript の中身を比べる処理を `screen` で始まるファイルの外に置かないためである（`CLAUDE.md` の画面の読み取りの例外）。
--   [ ] それぞれの形の標本（AskUserQuestion の選択の答え、自由な文の答え、注記のある答え、権限の許可、文のない拒否、文のある拒否）を、人が `/runplan` の前に対話のセッションで作った transcript から採り、`internal/chief/testdata/README.md` の標本の規則に従って置く。選択肢の日本語の文は標本にだけ置き、`transcript_test.go` の Go のリテラルにしない。
+-   [x] 設計書 3.11.2 の「質問への答え」の見分けを足す。宣言した選択肢と完全に一致する答え、許可、文のない拒否だけを人の入力に数えず、自由な文の答え、注記のある答え、文のある拒否、確かめられない形の答えは人の入力に数える。chief の今の送る条件は変えない（この読み取りは PR-6 の staff だけが使う）。
+-   [x] staff 自身が送った入力の照合（設計書 3.11.2）を `screen_transcript.go` に置く。依頼の記録の終わりの `Session` のセッションの transcript と、依頼の記録の始めが持つ送ったコマンドを受け取り、そのセッションで人の入力と判定されたもの（人の `origin` を持つ行と、質問・権限への答えのうち人の入力に数えるもの。`origin` を持たない注記つきの答えも含む）のすべてが「staff が送ったコマンドだけ」「ほかの人の入力がある」「読めない」のどれかを型で返す。`origin` を持たない注記つきの答えがあるときも「ほかの人の入力がある」（`StaffSessionInputOther`）を返す。transcript の中身を比べる処理を `screen` で始まるファイルの外に置かないためである（`CLAUDE.md` の画面の読み取りの例外）。
+-   [x] それぞれの形の標本（AskUserQuestion の選択の答え、どの単一の label とも一致しない答え、注記のある答え、権限の許可、設定で自動許可された通常のツール呼び出し、文のない拒否、文のある拒否）を、人が `/runplan` の前に対話のセッションで作った transcript から採り、`internal/chief/testdata/README.md` の標本の規則に従って置く（単一選択の自由な文の答えは合成テストで確かめる）。選択肢の日本語の文は標本にだけ置き、`transcript_test.go` の Go のリテラルにしない。
+-   [x] AskUserQuestion の `toolUseResult` は、標本のすべてが持つ `answers`・`annotations`・`questions` の 3 つのメンバーだけを受け付け、ほかのメンバーを持つ答えは人の入力に数える（クロスレビューの指摘。未知のメンバーに人の文が入っても、宣言した選択肢の答えと見誤らないため）。
 -   **完了の条件:** 標本の形ごとの読み取りのテストと、照合の 3 つの結果のテストがある。`make test`・`make lint` が通る。
 
 #### ステップ 4-5：画面の読み取りの例外の文
 
 -   **変えるファイル:** `CLAUDE.md`、`docs/dev/chief_architecture.md`
--   [ ] 「Declare, don't infer」の chief の画面の読み取りの例外の、読む中身の一覧に「OpenCode の状態行の effort」「transcript の effort の切り替えの記録」「質問への答えが宣言した選択肢か、人の文や注記を持つか」と「staff が `/clear` の後に確かめたセッションの人の `origin` を持つ行と、依頼の記録が持つ staff が送ったコマンドとの照合（合わない行と読めない行は人の入力とする）」を足す。ファイルの範囲は変えない（設計書 3.11.3）。
--   [ ] `docs/dev/chief_architecture.md` の 3.2 の取り出す内容の表に effort の切り替えの記録、質問への答え、staff が送った入力との照合を、3.3 の `Screen` に `OpenCodeEffort` を足す（ADR-0046 の、述べる事柄を変える PR は同じ PR で直すという規則）。
+-   [x] 「Declare, don't infer」の chief の画面の読み取りの例外の、読む中身の一覧に「OpenCode の状態行の effort」「transcript の effort の切り替えの記録」「質問への答えが宣言した選択肢か、人の文や注記を持つか」と「staff が `/clear` の後に確かめたセッションの人の `origin` を持つ行と、依頼の記録が持つ staff が送ったコマンドとの照合（合わない行と読めない行は人の入力とする）」を足す。ファイルの範囲は変えない（設計書 3.11.3）。
+-   [x] `docs/dev/chief_architecture.md` の 3.2 の取り出す内容の表に effort の切り替えの記録、質問への答え、staff が送った入力との照合を、3.3 の `Screen` に `OpenCodeEffort` を足す（ADR-0046 の、述べる事柄を変える PR は同じ PR で直すという規則）。
 -   **完了の条件:** `make test`・`make lint`・`make deadcode`・`make doc-guard` が通る。
 
 ### PR-4 作成ポイント: send path recorder split and effort readers
@@ -342,8 +343,8 @@ PR-3 の自動送信を `hold` にするのは、PR-2 のマージの後に、�
 
 **自動送信**: hold
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1351
 - [ ] PR がマージされた
 - [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
@@ -357,9 +358,10 @@ PR-4 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 | `/effort` の引数なし・`this session only` | `50f8b0ee`（タスクの worktree の対話のセッション） | 5〜7 | 2.1.333 | 選択の画面で選んだ形（`<command-args></command-args>`）。引数つきでこの形になる記録はなく、どちらの形になるかの条件は確かめていない。`origin` を持たない |
 | 人が打った文（上の 2 つとの対比） | `f89f8767` | 16、55 | 2.1.337 | `origin.kind` が `human` |
 | AskUserQuestion の選択の答え | `176418f2` | 227 | 2.1.336 | `toolUseResult.answers` の値が選択肢の `label` のどれかと全体で同じ。`annotations` は空。`permissionDecision.source` は `user_temporary`。`origin` を持たない |
-| AskUserQuestion の自由な文の答え | `b78f8bf6` | 1325 | 2.1.336 | `answers` の値の 1 つが、どの `label` とも違う。`annotations` は空。ほかは選択の答えと同じ形 |
+| AskUserQuestion のどの単一の label とも一致しない答え | `b78f8bf6` | 1318、1325 | 2.1.336 | 複数選択（`multiSelect: true`）のカンマ結合で、`answers` の値の 1 つがどの `label` とも一致しない。`annotations` は空。ほかは選択の答えと同じ形（単一選択の自由な文の答えは合成テストで確かめる） |
 | AskUserQuestion の注記つきの答え | `c3d13ff1`（このタスクの対話のセッション） | 213 | 2.1.337 | `answers` の値は `label` と同じで、`annotations` の問いの値が `preview` と `notes`（人の打った文）を持つ |
 | 権限の許可（Bash） | `65ef5e80` | 259 | 2.1.335 | `permissionDecision` が `accept`・`user_temporary`（`ruleSource` は `projectSettings` の `ask` の規則）。`toolUseResult` は Bash の結果の object |
+| 設定で自動許可された通常のツール呼び出し（Bash） | `65ef5e80` | 66〜67 | 2.1.335 | `permissionDecision` が `accept`・`config`。`toolUseResult` は Bash の結果の object |
 | 権限の文のない拒否（Bash） | `f89f8767` | 44 | 2.1.337 | `toolUseResult` が文字列 `User rejected tool use`、`toolDenialKind` が `user-rejected`、`is_error` が真。`permissionDecision` を持たない |
 | 権限の文のある拒否（Bash） | `f89f8767` | 61 | 2.1.337 | `permissionDecision` が `reject`・`user_reject`、`toolDenialKind` が `user-rejected`。tool_result の文は `the user said:\n` の後に人の文を持つ。今の版の確認の画面に、文つきで拒否する選択肢はない。`No` に合わせて Tab を押すと文を打てる |
 | AskUserQuestion の文のない拒否（Esc） | `0b28f75d` | 309 | 2.1.334 | Bash の文のない拒否と同じ形 |
@@ -612,6 +614,7 @@ PR-8 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 | PR-6 の後、PR-7 より先に chief の番号を上げる PR が `main` に入る | PR-7 の `staff.md` の `--protocol` が合わず、`TestDocumentedProtocolMatches` が落ちる | PR-7 は `origin/main` を取り込み、`staff.md` の番号をその時点の chief の番号に合わせる |
 | 送信の処理の差し替え（PR-4）で、入力の後の失敗の記録の順が崩れる | chief が送れたかが分からない送信を送り直しうる | 今の送信のテストを期待する値を変えずに通す。上位モデルのレビューを当てる |
 | `/effort` と質問への答えの transcript の形が標本と違う | effort を確かめられずに止まるか、人の入力を見誤る | 実際の transcript の標本で確かめ、確かめられない形は止める側に倒す（設計書 3.11） |
+| 人が答えていない形のツールの結果（`permissionDecision` のないツールのエラー、設定の拒否の規則や auto mode による拒否）を、答えの読み取りが人の入力に数える | 人が何もしていないのに、PR-6 の staff が「人の入力がある」として止まる（2026-12-06 のローカルの transcript では、設定による許可 約 6,900 件に対し 10 件） | 止める側に倒れる誤りなので PR-4 では受け入れる。PR-6 で staff がこの読み取りに頼る前に、これらの形の標本を採り、人の入力に数えないかを決める |
 | 祖先の照合が、バックグラウンドの実行や Linux で成り立たない | staff が自分の呼び出しを拒む | 設計書が macOS の Claude Code の前面とバックグラウンドで確かめた。Linux では `ps` に頼らず `/proc` を読み（1.3）、読めなければ `unverifiable` で拒み、送らない。Linux の実機での確かめは実地の確かめ（ステップ 8-1）の対象外で、Linux の利用者が最初に使うときに確かめる |
 | `runpr.md` の止まる箇所の漏れ | staff のワークフローの中で、軽いモデルのワーカーがスレッドを直してしまう | ステップ 3-1 で全行を挙げて分け、PR のレビューで読む |
 | 実装の途中で `main` の chief のプロトコル番号が先に上がる | マージのときに番号の確かめで止まる | `mergepr_guide.md` の 7 章のとおり、`origin/main` を取り込んで番号を合わせ直す |

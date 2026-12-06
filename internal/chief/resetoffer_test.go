@@ -542,6 +542,36 @@ func TestSendRemovesThePaneSkips(t *testing.T) {
 	}
 }
 
+// TestSendRemovesThePaneSkipsWhenTheWaitFails checks that the skip records
+// of the pane are removed as soon as its first input is typed, even when the
+// wait for that input then fails, and that another pane's record stays.
+func TestSendRemovesThePaneSkipsWhenTheWaitFails(t *testing.T) {
+	t.Parallel()
+	mw := newMergeWorld(t, mkarchDocs)
+	mw.skipOpenCode()
+	kept := mw.skipPane(mw.byPane["w1:p1"], sceneAfterRunpr, mkarchRan)
+	mw.rec.replyIn(mw.tree, "gh pr view 42 --json "+prViewFields, viewOf(t, "pr-view-867-open.json", nil))
+	mw.rec.replyIn(mw.tree, "gh pr checks 42 --json "+prChecksFields, readTestdata(t, "gh/pr-checks-200-fail.json"))
+	mw.react = func(p *simPane, text string) error {
+		if p.Pane == "w1:p2" {
+			// The input reaches the pane, but the pane never shows it ran.
+			return nil
+		}
+		return mw.realReact(p, text)
+	}
+	req, err := ParseSendRequest(mw.tree, "runpr", "", "42", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := Send(context.Background(), mw.deps, mw.owner(), req)
+	if err != nil || len(out.Actions) == 0 || out.Actions[0].Outcome != OutcomeSentThenFailed || out.Actions[0].Pane != "w1:p2" {
+		t.Fatalf("Send = %+v, %v; want /runpr sent to w1:p2, then failed", out, err)
+	}
+	if recs := skipsOf(t, mw.store, mw.tree); len(recs) != 1 || recs[0] != kept {
+		t.Errorf("skip records = %+v; want only w1:p1's", recs)
+	}
+}
+
 // TestChosenResetMakesTheNextSendAProposal checks that a reset the human
 // chooses after a round saw the PR merged counts as a send since then, so
 // the next command is proposed instead of sent automatically.
