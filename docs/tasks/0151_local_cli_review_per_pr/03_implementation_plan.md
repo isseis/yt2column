@@ -277,7 +277,7 @@ merge の計算、`merge-reference`、`coverage` の merge commit の分け方�
   - `gitmerge` の拒む規則と設定で、`git merge-tree --write-tree -z` を一時的な object の格納先で走らせる（設計書 3.7.4）。格納先は `Invocation.TmpDir`（`decide.go:41`）の下に作り、終わったら消す。起動のスクリプトは、自分の作業のために確かめた一時ディレクトリ（`BASE_TMP_REAL`。呼び出し元の `TMPDIR` がなければ `/tmp`）を、ツールの `TMPDIR` として渡す。今は呼び出し元の `TMPDIR` をそのまま渡すので、`TMPDIR` が空になることがある。ツールは、`TmpDir` が空なら `os.TempDir()` などの環境を読む既定に頼らず、モードの失敗とする。`decide_launcher_test.go` を合わせる。出力は `gitmerge` の読み方で読む。
   - `EXTRACT_PATHS` に `internal/gitmerge` を足し、`TestDecideLauncherOfflineAndStdlibOnly` と `TestCheckNonStandardExact` の依存の一覧を合わせる。
   - テスト: 設計書 7.1 の「merge の計算」の場合（拒む規則に当たる設定、リポジトリの object の格納先に書かないこと、linked worktree）。`TmpDir` に渡した `t.TempDir()` が終わった後に空であること。
-- [ ] **ステップ 4-2: `merge-reference` を足す**
+- [x] **ステップ 4-2: `merge-reference` を足す**
   - 対象: `internal/decide/review_records.go` ほか
   - 入力・求めるもの・読まないもの・出力は設計書 3.7.6 のとおり。照合する語と区切りは設計書の決定 12 のとおり。
   - テスト: 設計書 7.1 の「`merge-reference`」の場合。4 MiB の上限と、先頭 8000 バイトの NUL の判定は、ちょうどの値と 1 つ超えた値で確かめる。

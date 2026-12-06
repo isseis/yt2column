@@ -9,6 +9,7 @@
 //        decide review-records review-range <HEAD> <PLAN> <SIDE>
 //        decide review-records cli-attempts <HEAD>
 //        decide review-records cross-check-fixes <HEAD>
+//        decide review-records merge-reference <MERGE> <HEAD>
 //
 // The first argument chooses the mode; any other mode is a failure, which
 // prints nothing on standard output.
@@ -373,6 +374,55 @@
 //     origin/main that names no commit prints "FAIL" alone, a diagnostic on
 //     standard error, and exits 1.
 //
+// Mode merge-reference: the places of a PR that name a document main's side
+// of a merge commit changed, for the merge check
+// (.claude/commands/_lib/cross-check-review.md, "The merge check").
+//
+//   MERGE  a confirmable merge commit of origin/main..HEAD (the cross-check
+//          mode's contract), 40 hexadecimal characters
+//   HEAD   the PR's head, 40 hexadecimal characters
+//
+// Output, on standard output:
+//   CHANGED <n>  <n> lines follow, each a path main's side changed: a path
+//                of the diff from the sole merge-base of MERGE's parents to
+//                its second parent under docs/dev/adr/, docs/tasks/, or
+//                .claude/commands/, in git's path order
+//   PLACES <m>   <m> lines follow, each "<path>:<line>" (the line counted
+//                from 1): a line of a PR-changed file, as HEAD holds it,
+//                that holds a reference word of a changed path, in git's
+//                path order and then line order; the line's text is never
+//                printed
+//
+// Contract:
+//   - The PR-changed files are the paths of the diff from the merge-base of
+//     origin/main and HEAD to HEAD that HEAD holds as a regular file, an
+//     executable, or a symbolic link. One whose first 8000 bytes hold a NUL
+//     (git's test for a binary file) is not read, whatever its size; any
+//     other one larger than 4 MiB fails the mode.
+//   - The reference words of a changed path are: the path; for a task
+//     document docs/tasks/<dir>/..., <dir> when it is four digits, "_", and
+//     more, and the bare file name, which counts only in a PR-changed file
+//     of the same <dir>; for an ADR docs/dev/adr/<file> whose name is four
+//     digits, "-", and more, "ADR-<digits>" and <file>; for a command
+//     definition, the path below .claude/commands/. A bare four-digit number
+//     and any other bare file name are never words.
+//   - A line holds a word when the word occurs in it with, on each side, the
+//     edge of the line or a byte that is not an ASCII letter or digit, "_",
+//     "-", or ".". Lines are split at LF; a CR before it is a delimiter.
+//   - MERGE's parents must have exactly one merge-base, and the merge driver
+//     refusal rules of internal/gitmerge (a merge attribute other than text
+//     on a path both sides changed, info/attributes, merge.default) must
+//     pass; no merge driver runs, and the mode writes nothing.
+//   - Inputs, environment, and plumbing are as for coverage, but the content
+//     of the PR-changed files is read and compared (CLAUDE.md, the decision
+//     tool's exception); _context.md is not read.
+//   - Failure: any failed git step, an argument of another form, a MERGE
+//     that is not a confirmable merge commit of the branch, a refusal, a
+//     file over the limit, a path with an ASCII control character, or an
+//     origin/main that names no commit prints "FAIL" alone, a diagnostic on
+//     standard error, and exits 1. The coverage and merge-gate modes read
+//     the same failure as an unconfirmable merge commit.
+//
 // Where the rules are defined. The command documents define the record
 // lines and what is done with the result, and those definitions win over
 // this file: the seen-range, not-run, and attempt-started lines' forms in
@@ -421,6 +471,7 @@ const (
 	modeCrossCheck            = "cross-check"
 	modeCliAttempts           = "cli-attempts"
 	modeCrossCheckFixes       = "cross-check-fixes"
+	modeMergeReference        = "merge-reference"
 	lastReviewedNone          = "none"
 	coverageMinArgs           = 2
 	coverageMaxArgs           = 4
@@ -485,7 +536,7 @@ func rrFailOut(mode string) string {
 		return "PARTIAL\n"
 	case modeCrossCheck, "fable":
 		return "MISSING\n"
-	case "review-range", modeCliAttempts, modeCrossCheckFixes:
+	case "review-range", modeCliAttempts, modeCrossCheckFixes, modeMergeReference:
 		return "FAIL\n"
 	default:
 		return ""
@@ -521,6 +572,8 @@ func evalReviewRecords(ctx context.Context, inv Invocation, mode string, args []
 		return rrCliAttempts(ctx, inv, args[1:])
 	case modeCrossCheckFixes:
 		return rrCrossCheckFixes(ctx, inv, args[1:])
+	case modeMergeReference:
+		return rrMergeReference(ctx, inv, args[1:])
 	default:
 		name := mode
 		if name == "" {
@@ -882,6 +935,8 @@ type rrState struct {
 	env     []string
 	tmpDir  string
 	scratch *scratchObjects
+	// prFiles are the PR-changed text files merge-reference reads, once.
+	prFiles *[]prFile
 }
 
 // loadBranch enters the top of the work tree from inv.Dir and reads, for

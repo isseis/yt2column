@@ -277,9 +277,18 @@ func (f *rrFixture) side(name, base string) string {
 // origin/main.
 func (f *rrFixture) mainMerge(name string) string {
 	f.t.Helper()
+	return f.mainMergeFiles(name, map[string]string{"docs/" + name + ".md": name + "\n"})
+}
+
+// mainMergeFiles is mainMerge with origin/main's commit, subject name,
+// writing files (path to content) instead.
+func (f *rrFixture) mainMergeFiles(name string, files map[string]string) string {
+	f.t.Helper()
 	first := f.head()
 	f.git("switch", "-q", "--detach", "refs/remotes/origin/main")
-	f.write("docs/"+name+".md", name+"\n")
+	for path, content := range files {
+		f.write(path, content)
+	}
 	f.commit(name)
 	next := f.head()
 	f.git("switch", "-q", "feature")
@@ -1670,7 +1679,7 @@ func TestReviewRecordsUnreviewed(t *testing.T) {
 // failure of its mode.
 func TestReviewRecordsMode(t *testing.T) {
 	t.Parallel()
-	for _, mode := range [][]string{nil, {"Coverage"}, {"Unreviewed"}, {"Cross-check"}, {"Fable"}, {"Review-range"}, {"Cli-attempts"}, {"Cross-check-fixes"}} {
+	for _, mode := range [][]string{nil, {"Coverage"}, {"Unreviewed"}, {"Cross-check"}, {"Fable"}, {"Review-range"}, {"Cli-attempts"}, {"Cross-check-fixes"}, {"Merge-reference"}} {
 		f := newRRFixture(t, "")
 		run := f.runReviewRecords(mode)
 		if run.code != 1 || run.stdout != "" || run.stderr == "" {

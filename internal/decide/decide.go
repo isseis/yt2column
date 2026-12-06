@@ -36,6 +36,7 @@ var (
 	errContextDoc = errors.New("decide: origin/main's _context.md is missing or malformed")
 	errPlan       = errors.New("decide: the plan cannot be read")
 	errTmpDir     = errors.New("decide: the temporary directory cannot be used")
+	errMergeRef   = errors.New("decide: the merge's references cannot be judged")
 )
 
 // Invocation is one run of the decision tool, as the launcher starts it.
