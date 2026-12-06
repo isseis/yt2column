@@ -194,6 +194,9 @@ func TestDevscriptsFastImportMatchesLegacy(t *testing.T) {
 		t.Parallel()
 		fi := newRRFixtureWithContext(t, form, realContext)
 		rrConfigBranch(fi)
+		if fi.workTreeDirty {
+			t.Fatal("rrConfigBranch left workTreeDirty = true")
+		}
 
 		legGF, legBase := legacyBuildRRBase(t, t.TempDir(), realContext)
 		leg := &rrFixture{gitFixture: legGF, form: form, contextDoc: realContext, m0: legBase.m0, mb: legBase.mb}
@@ -259,6 +262,49 @@ func TestDevscriptsFastImportMatchesLegacy(t *testing.T) {
 
 		if got, want := fullRepoHistoryShape(t, fi.gitFixture), fullRepoHistoryShape(t, leg.gitFixture); got != want {
 			t.Errorf("rrFixture fast-import helpers differ from legacy:\ngot:\n%s\nwant:\n%s", got, want)
+		}
+	})
+
+	t.Run("unconfirmableMerge_octopus", func(t *testing.T) {
+		t.Parallel()
+		fi := newRRFixtureWithContext(t, form, realContext)
+		fi.work("c1")
+		fi.unconfirmableMerge("octopus")
+
+		legGF, legBase := legacyBuildRRBase(t, t.TempDir(), realContext)
+		leg := &rrFixture{gitFixture: legGF, form: form, contextDoc: realContext, m0: legBase.m0, mb: legBase.mb}
+		leg.write(rrSource, "m0\nc1\n")
+		leg.commit("c1")
+		head := leg.rev("HEAD")
+		old := leg.rev("refs/remotes/origin/main")
+		next := strings.TrimSpace(leg.git("commit-tree", leg.rev(old+"^{tree}"), "-p", old, "-m", "main moves on"))
+		leg.git("update-ref", "refs/remotes/origin/main", next)
+		merge := strings.TrimSpace(leg.git("commit-tree", leg.rev(head+"^{tree}"), "-p", head, "-p", next, "-p", old, "-m", "merge octopus"))
+		leg.git("reset", "-q", "--hard", merge)
+
+		if got, want := fullRepoHistoryShape(t, fi.gitFixture), fullRepoHistoryShape(t, leg.gitFixture); got != want {
+			t.Errorf("unconfirmableMerge(octopus) differs from legacy:\ngot:\n%s\nwant:\n%s", got, want)
+		}
+	})
+
+	t.Run("hrdFixture_work_and_record", func(t *testing.T) {
+		t.Parallel()
+		markers := markersPlanWith(t, "high")
+		single := rrPlanSample(t, "single.md")
+		fi := loadHRDFixture(t, realContext, markers, single)
+		fi.work("w1")
+		fi.work("w2")
+		fi.record("rec", "Implementation model: "+fi.mb[:12]+".."+fi.head()[:12]+" claude-opus-example")
+
+		legGF, legMB := legacyBuildHRDBase(t, t.TempDir(), realContext, markers, single)
+		legGF.write(rrSource, "m0\nw1\n")
+		legGF.commit("w1")
+		legGF.write(rrSource, "m0\nw1\nw2\n")
+		legGF.commit("w2")
+		legGF.git("commit", "-q", "--allow-empty", "-m", "rec\n\nImplementation model: "+legMB[:12]+".."+legGF.rev("HEAD")[:12]+" claude-opus-example")
+
+		if got, want := fullRepoHistoryShape(t, fi.gitFixture), fullRepoHistoryShape(t, legGF); got != want {
+			t.Errorf("hrdFixture work/record differs from legacy:\ngot:\n%s\nwant:\n%s", got, want)
 		}
 	})
 }

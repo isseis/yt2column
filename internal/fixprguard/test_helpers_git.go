@@ -326,22 +326,22 @@ func (r *testRepo) Git(args ...string) string {
 
 func (r *testRepo) gitIn(dir string, args ...string) string {
 	r.t.Helper()
-	cmd := exec.Command(gitCommand, args...) //nolint:gosec // test setup runs git with fixed arguments
-	cmd.Dir = dir
-	cmd.Env = fixprguardtest.Env(r.Home, dir)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		r.t.Fatalf("git %v: %v: %s", args, err, out)
-	}
-	return string(out)
+	return r.gitRunBytes(dir, nil, args...)
 }
 
 func (r *testRepo) gitInput(stdin []byte, args ...string) string {
 	r.t.Helper()
+	return r.gitRunBytes(r.Dir, stdin, args...)
+}
+
+func (r *testRepo) gitRunBytes(dir string, stdin []byte, args ...string) string {
+	r.t.Helper()
 	cmd := exec.Command(gitCommand, args...) //nolint:gosec // test setup runs git with fixed arguments
-	cmd.Dir = r.Dir
-	cmd.Env = fixprguardtest.Env(r.Home, r.Dir)
-	cmd.Stdin = bytes.NewReader(stdin)
+	cmd.Dir = dir
+	cmd.Env = fixprguardtest.Env(r.Home, dir)
+	if stdin != nil {
+		cmd.Stdin = bytes.NewReader(stdin)
+	}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		r.t.Fatalf("git %v: %v: %s", args, err, out)

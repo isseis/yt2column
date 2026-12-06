@@ -123,6 +123,27 @@ func TestGitFixtureRefCacheInvalidation(t *testing.T) {
 		}
 	})
 
+	t.Run("shared_snapshot_preserves_dirty_flag_and_syncs_work_tree", func(t *testing.T) {
+		t.Parallel()
+		realContext := doctestutil.ReadDoc(t, contextPath)
+		workCase := rrCase{
+			name: "work_dirty_snapshot",
+			prep: rrPrepShared,
+			setup: func(f *rrFixture) []string {
+				f.work("dirty-work")
+				return []string{"none", f.head()}
+			},
+		}
+		sn := loadRRCase(t, []string{"TestGitFixtureRefCacheInvalidation", workCase.name}, workCase, form, crossCheckForms{}, realContext)
+		f := rrFixtureOverGroup(t, sn, form, crossCheckForms{}, realContext)
+		if !f.workTreeDirty {
+			t.Fatal("shared snapshot copy lost workTreeDirty flag from fast-import setup")
+		}
+		if st := f.git("status", "--porcelain"); st != "" {
+			t.Errorf("git status after sync on copied snapshot = %q, want clean work tree", st)
+		}
+	})
+
 	t.Run("direct_commit_and_record_fallback_invalidate_head", func(t *testing.T) {
 		t.Parallel()
 		f := newRRFixture(t, form)

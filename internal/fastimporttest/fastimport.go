@@ -86,6 +86,9 @@ func Write(buf *bytes.Buffer, c Commit) error {
 	if c.Mark < 0 {
 		return fmt.Errorf("%w: negative mark %d", errInvalidInput, c.Mark)
 	}
+	if c.Time < 0 {
+		return fmt.Errorf("%w: negative timestamp %d", errInvalidInput, c.Time)
+	}
 	if err := validateHeaderField("author", c.Author); err != nil {
 		return err
 	}
@@ -168,9 +171,13 @@ func ReadMarks(path string) (map[int]string, error) {
 		return nil, fmt.Errorf("fastimporttest: read marks: %w", err)
 	}
 	marks := make(map[int]string)
-	for line := range strings.SplitSeq(strings.TrimSuffix(string(data), "\n"), "\n") {
+	raw := string(data)
+	if raw == "" {
+		return marks, nil
+	}
+	for line := range strings.SplitSeq(strings.TrimSuffix(raw, "\n"), "\n") {
 		if line == "" {
-			continue
+			return nil, fmt.Errorf("%w: empty line in marks file", errInvalidMarks)
 		}
 		rawMark, oid, ok := strings.Cut(line, " ")
 		if !ok || !strings.HasPrefix(rawMark, ":") {

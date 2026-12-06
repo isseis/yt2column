@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 )
@@ -438,15 +437,63 @@ func TestWriteRejectsInvalidInputs(t *testing.T) {
 			},
 		},
 		{
+			name: "negative_time",
+			mutate: func(c *Commit) {
+				c.Time = -1
+			},
+		},
+		{
+			name: "ref_with_cr",
+			mutate: func(c *Commit) {
+				c.Ref = "refs/heads/a\rb"
+			},
+		},
+		{
+			name: "ref_with_nul",
+			mutate: func(c *Commit) {
+				c.Ref = "refs/heads/a\x00b"
+			},
+		},
+		{
 			name: "empty_author",
 			mutate: func(c *Commit) {
 				c.Author = ""
 			},
 		},
 		{
+			name: "author_with_newline",
+			mutate: func(c *Commit) {
+				c.Author = "A\nB <a@b>"
+			},
+		},
+		{
+			name: "author_with_cr",
+			mutate: func(c *Commit) {
+				c.Author = "A\rB <a@b>"
+			},
+		},
+		{
+			name: "author_with_nul",
+			mutate: func(c *Commit) {
+				c.Author = "A\x00B <a@b>"
+			},
+		},
+		{
 			name: "empty_committer",
 			mutate: func(c *Commit) {
 				c.Committer = ""
+			},
+		},
+		{
+			name: "committer_with_newline",
+			mutate: func(c *Commit) {
+				c.Committer = "C\nD <c@d>"
+			},
+		},
+		{
+			name: "parent_uppercase_oid",
+			mutate: func(c *Commit) {
+				c.Parents = []Parent{{OID: strings.Repeat("A", 40)}}
 			},
 		},
 	}
@@ -480,23 +527,33 @@ func TestWriteResetRejectsInvalidInputs(t *testing.T) {
 
 	cases := []struct {
 		name string
-		buf  *bytes.Buffer
 		ref  string
 		from Parent
 	}{
-		{"nil_buffer", nil, "refs/heads/main", Parent{Mark: 1}},
-		{"empty_ref", &bytes.Buffer{}, "", Parent{Mark: 1}},
-		{"neither_parent", &bytes.Buffer{}, "refs/heads/main", Parent{}},
-		{"both_parent", &bytes.Buffer{}, "refs/heads/main", Parent{Mark: 1, OID: strings.Repeat("b", 40)}},
+		{"empty_ref", "", Parent{Mark: 1}},
+		{"ref_with_newline", "refs/heads/a\nb", Parent{Mark: 1}},
+		{"neither_parent", "refs/heads/main", Parent{}},
+		{"both_parent", "refs/heads/main", Parent{Mark: 1, OID: strings.Repeat("b", 40)}},
+		{"uppercase_oid", "refs/heads/main", Parent{OID: strings.Repeat("B", 40)}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if err := WriteReset(tc.buf, tc.ref, tc.from); !errors.Is(err, errInvalidInput) {
+			buf := bytes.NewBufferString("existing\n")
+			if err := WriteReset(buf, tc.ref, tc.from); !errors.Is(err, errInvalidInput) {
 				t.Fatalf("WriteReset error for %s = %v, want %v", tc.name, err, errInvalidInput)
+			}
+			if buf.String() != "existing\n" {
+				t.Errorf("WriteReset modified buffer on error for %s: %q", tc.name, buf.String())
 			}
 		})
 	}
+	t.Run("nil_buffer", func(t *testing.T) {
+		t.Parallel()
+		if err := WriteReset(nil, "refs/heads/main", Parent{Mark: 1}); !errors.Is(err, errInvalidInput) {
+			t.Fatalf("WriteReset(nil, ...) error = %v, want %v", err, errInvalidInput)
+		}
+	})
 }
 
 func TestReadMarksRejectsMalformedInput(t *testing.T) {
@@ -514,6 +571,7 @@ func TestReadMarksRejectsMalformedInput(t *testing.T) {
 		{"short_oid", ":1 deadbeef\n"},
 		{"uppercase_oid", ":1 " + strings.Repeat("A", 40) + "\n"},
 		{"duplicate_mark", ":1 " + oid + "\n:1 " + oid + "\n"},
+		{"embedded_blank_line", ":1 " + oid + "\n\n:2 " + oid + "\n"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -554,7 +612,8 @@ func TestReadMarksRejectsMalformedInput(t *testing.T) {
 	})
 }
 
-// Keep strconv used even if tests evolve; verify Write handles Mark 0 cleanly.
+// TestWriteMarkZeroOmitsMarkLine verifies that Write omits the mark line when
+// Commit.Mark is zero and produces a stream git fast-import accepts.
 func TestWriteMarkZeroOmitsMarkLine(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer
@@ -571,7 +630,13 @@ func TestWriteMarkZeroOmitsMarkLine(t *testing.T) {
 	if strings.Contains(buf.String(), "\nmark :") {
 		t.Errorf("Write with Mark 0 emitted a mark line:\n%s", buf.String())
 	}
-	if !strings.Contains(buf.String(), "data "+strconv.Itoa(len("no mark\n"))+"\n") {
+	if !strings.Contains(buf.String(), "data 8\n") {
 		t.Errorf("Write missing expected data header:\n%s", buf.String())
+	}
+	env := testGitEnv(t)
+	repo := initTestRepo(t, env)
+	runGit(t, repo, env, buf.Bytes(), "fast-import", "--quiet")
+	if got := strings.TrimSpace(runGit(t, repo, env, nil, "log", "-1", "--format=%s", "refs/heads/main")); got != "no mark" {
+		t.Errorf("imported subject = %q, want %q", got, "no mark")
 	}
 }

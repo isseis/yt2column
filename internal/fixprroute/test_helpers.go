@@ -311,17 +311,7 @@ func (r *repo) env() []string {
 
 func (r *repo) gitIn(dir string, args ...string) string {
 	r.t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", args...) //nolint:gosec // git with test fixture arguments
-	cmd.Dir = dir
-	cmd.Env = r.env()
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	if err := cmd.Run(); err != nil {
-		r.t.Fatalf("git %v: %v: %s", args, err, stderr.String())
-	}
-	return stdout.String()
+	return r.gitRunBytes(dir, nil, args...)
 }
 
 func (r *repo) git(args ...string) string {
@@ -339,12 +329,19 @@ func (r *repo) gitInput(stdin string, args ...string) string {
 
 func (r *repo) gitInputBytes(stdin []byte, args ...string) string {
 	r.t.Helper()
+	return r.gitRunBytes(r.dir, stdin, args...)
+}
+
+func (r *repo) gitRunBytes(dir string, stdin []byte, args ...string) string {
+	r.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", args...) //nolint:gosec // git with test fixture arguments
-	cmd.Dir = r.dir
+	cmd.Dir = dir
 	cmd.Env = r.env()
-	cmd.Stdin = bytes.NewReader(stdin)
+	if stdin != nil {
+		cmd.Stdin = bytes.NewReader(stdin)
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {

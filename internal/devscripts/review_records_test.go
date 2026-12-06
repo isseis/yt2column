@@ -123,6 +123,7 @@ type rrFixture struct {
 	forms      crossCheckForms
 	contextDoc string
 	m0, mb     string
+	mainMerged string
 }
 
 // sibling returns a new fixture with f's forms and contextDoc, for a setup
@@ -187,7 +188,7 @@ func newRRFixtureWithContext(t *testing.T, form, contextDoc string) *rrFixture {
 	gf.setCachedRefs(base.mb, base.mb)
 	return &rrFixture{
 		gitFixture: gf,
-		form:       form, contextDoc: contextDoc, m0: base.m0, mb: base.mb,
+		form:       form, contextDoc: contextDoc, m0: base.m0, mb: base.mb, mainMerged: base.mb,
 	}
 }
 
@@ -381,7 +382,10 @@ func (f *rrFixture) mainMerge(name string) string {
 //
 // Invariant: next advances refs/remotes/origin/main with files and merge joins
 // feature and next with git merge's default commit message, keeping the
-// confirmable-merge premise check intact.
+// confirmable-merge premise check intact. Fast-import is used only when on
+// feature with no pending writes and oldMain is already merged into feature
+// (so first's tree contains all of oldMain's files); otherwise real git merge
+// computes the three-way merge tree.
 func (f *rrFixture) mainMergeFiles(name string, files map[string]string) string {
 	f.t.Helper()
 	first := f.head()
@@ -389,15 +393,30 @@ func (f *rrFixture) mainMergeFiles(name string, files map[string]string) string 
 	if oldMain == "" {
 		oldMain = f.rev("refs/remotes/origin/main")
 	}
-	entries := fastEntriesSorted(files)
-	next := f.fastCommit("refs/remotes/origin/main", []fastimporttest.Parent{{OID: oldMain}}, name, entries, false)
-	merge := f.fastCommit(
-		"refs/heads/feature",
-		[]fastimporttest.Parent{{OID: first}, {OID: next}},
-		"Merge commit '"+next+"' into feature",
-		entries,
-		true,
-	)
+	var next, merge string
+	if f.onFeature && !f.pendingWrites && f.mainMerged != "" && oldMain == f.mainMerged {
+		entries := fastEntriesSorted(files)
+		next = f.fastCommit("refs/remotes/origin/main", []fastimporttest.Parent{{OID: oldMain}}, name, entries, false)
+		merge = f.fastCommit(
+			"refs/heads/feature",
+			[]fastimporttest.Parent{{OID: first}, {OID: next}},
+			"Merge commit '"+next+"' into feature",
+			entries,
+			true,
+		)
+		f.mainMerged = next
+	} else {
+		f.git("switch", "-q", "-d", oldMain)
+		for path, content := range files {
+			f.write(path, content)
+		}
+		f.commit(name)
+		next = f.head()
+		f.git("update-ref", "refs/remotes/origin/main", next)
+		f.git("switch", "-q", "feature")
+		f.git("merge", "-q", "--no-ff", "--no-edit", next)
+		merge = f.head()
+	}
 	parents := strings.Fields(f.gitRaw("rev-list", "--parents", "-n", "1", merge))
 	branch := strings.Fields(f.gitRaw("rev-list", merge, "^refs/remotes/origin/main"))
 	base := strings.TrimSpace(f.gitRaw("merge-base", merge, "refs/remotes/origin/main"))
@@ -422,7 +441,7 @@ func (f *rrFixture) unconfirmableMerge(shape string) string {
 	if old == "" {
 		old = f.rev("refs/remotes/origin/main")
 	}
-	if shape == "octopus" {
+	if shape == "octopus" && f.onFeature && !f.pendingWrites {
 		marks := f.fastImport([]fastimporttest.Commit{
 			{
 				Ref:     "refs/remotes/origin/main",
@@ -437,12 +456,15 @@ func (f *rrFixture) unconfirmableMerge(shape string) string {
 				Message: fastMessage("merge octopus"),
 			},
 		}, nil, true)
+		f.mainMerged = ""
 		return marks[2]
 	}
 	next := strings.TrimSpace(f.git("commit-tree", f.rev(old+"^{tree}"), "-p", old, "-m", "main moves on"))
 	f.git("update-ref", "refs/remotes/origin/main", next)
 	var parents []string
 	switch shape {
+	case "octopus":
+		parents = []string{"-p", head, "-p", next, "-p", old}
 	case "main-first":
 		parents = []string{"-p", next, "-p", head}
 	default:
@@ -451,6 +473,7 @@ func (f *rrFixture) unconfirmableMerge(shape string) string {
 	args := append([]string{"commit-tree", f.rev(head + "^{tree}")}, parents...)
 	merge := strings.TrimSpace(f.git(append(args, "-m", "merge "+shape)...))
 	f.git("reset", "-q", "--hard", merge)
+	f.mainMerged = ""
 	return merge
 }
 
@@ -1460,6 +1483,15 @@ func rrConfigScenarios() []rrConfigScenario {
 // Invariant: commits, messages, author/committer, index, and work tree match
 // legacyRRConfigBranch.
 func rrConfigBranch(f *rrFixture) []string {
+	if !f.srcKnown {
+		f.syncWorkTree()
+		data, err := os.ReadFile(filepath.Join(f.repo, rrSource))
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		f.srcContent = string(data)
+		f.srcKnown = true
+	}
 	// The attribute names a driver only the diff driver scenario defines.
 	attrOID := f.fastCommit(
 		"refs/heads/feature",
@@ -1468,14 +1500,6 @@ func rrConfigBranch(f *rrFixture) []string {
 		[]fastimporttest.Entry{{Path: ".gitattributes", Kind: fastimporttest.Regular, Content: []byte("*.md diff=upper\n")}},
 		true,
 	)
-	if !f.srcKnown {
-		data, err := os.ReadFile(filepath.Join(f.repo, rrSource))
-		if err != nil {
-			f.t.Fatal(err)
-		}
-		f.srcContent = string(data)
-		f.srcKnown = true
-	}
 	f.srcContent += "c1\n"
 	mid := f.fastImport([]fastimporttest.Commit{
 		{
@@ -1520,18 +1544,36 @@ func rrConfigBranch(f *rrFixture) []string {
 
 // rrConfigGroup is the shared state of one group of configuration scenarios:
 // the branch the build made, the arguments it returned, the commits of the
-// fixture it started from, and the cached HEAD / origin/main commit OIDs
-// observed at the end of the build (empty when uncached). The repository is
+// fixture it started from, and the fixture metadata (cached refs and lazy
+// fast-import state) observed at the end of the build. The repository is
 // under "state/repo" of the snapshot's directory.
 type rrConfigGroup struct {
-	args       []string
-	m0, mb     string
-	head       string
-	originMain string
+	args          []string
+	m0, mb        string
+	head          string
+	originMain    string
+	mainMerged    string
+	fastTime      int64
+	workTreeDirty bool
+	pendingWrites bool
+	onFeature     bool
+	srcContent    string
+	srcKnown      bool
 }
 
 func snapshotConfigGroup(f *rrFixture, args []string) rrConfigGroup {
-	g := rrConfigGroup{args: args, m0: f.m0, mb: f.mb}
+	g := rrConfigGroup{
+		args:          args,
+		m0:            f.m0,
+		mb:            f.mb,
+		mainMerged:    f.mainMerged,
+		fastTime:      f.fastTime,
+		workTreeDirty: f.workTreeDirty,
+		pendingWrites: f.pendingWrites,
+		onFeature:     f.onFeature,
+		srcContent:    f.srcContent,
+		srcKnown:      f.srcKnown,
+	}
 	if f.cachedHeadOK {
 		g.head = f.cachedHead
 	}
@@ -1539,6 +1581,16 @@ func snapshotConfigGroup(f *rrFixture, args []string) rrConfigGroup {
 		g.originMain = f.cachedOriginMain
 	}
 	return g
+}
+
+func applyConfigGroupState(gf *gitFixture, g rrConfigGroup) {
+	gf.fastTime = g.fastTime
+	gf.workTreeDirty = g.workTreeDirty
+	gf.pendingWrites = g.pendingWrites
+	gf.onFeature = g.onFeature
+	gf.srcContent = g.srcContent
+	gf.srcKnown = g.srcKnown
+	gf.setCachedRefs(g.head, g.originMain)
 }
 
 // rrConfigGroupKind is the kind of the group branches. Decide is not run
@@ -1581,7 +1633,7 @@ func newRRBuildFixture(bt *testing.T, dir, form string, forms crossCheckForms, c
 	gf.setCachedRefs(b.mb, b.mb)
 	return &rrFixture{
 		gitFixture: gf,
-		form:       form, forms: forms, contextDoc: contextDoc, m0: b.m0, mb: b.mb,
+		form:       form, forms: forms, contextDoc: contextDoc, m0: b.m0, mb: b.mb, mainMerged: b.mb,
 	}
 }
 
@@ -1590,10 +1642,10 @@ func rrFixtureOverGroup(t *testing.T, sn snapshottest.Snapshot[rrConfigGroup], f
 	t.Helper()
 	g := sn.Value()
 	gf := newGitFixtureFromSnapshotAt(t, sn, "state/repo")
-	gf.setCachedRefs(g.head, g.originMain)
+	applyConfigGroupState(gf, g)
 	return &rrFixture{
 		gitFixture: gf,
-		form:       form, forms: forms, contextDoc: contextDoc, m0: g.m0, mb: g.mb,
+		form:       form, forms: forms, contextDoc: contextDoc, m0: g.m0, mb: g.mb, mainMerged: g.mainMerged,
 	}
 }
 
@@ -1659,10 +1711,10 @@ func rrFixtureOverGroupAt(bt *testing.T, sn snapshottest.Snapshot[rrConfigGroup]
 	sn.CopyTo(bt, copyDir)
 	g := sn.Value()
 	gf := &gitFixture{t: bt, home: bt.TempDir(), tmp: bt.TempDir(), repo: filepath.Join(copyDir, "state", "repo")}
-	gf.setCachedRefs(g.head, g.originMain)
+	applyConfigGroupState(gf, g)
 	return &rrFixture{
 		gitFixture: gf,
-		form:       form, forms: forms, contextDoc: contextDoc, m0: g.m0, mb: g.mb,
+		form:       form, forms: forms, contextDoc: contextDoc, m0: g.m0, mb: g.mb, mainMerged: g.mainMerged,
 	}
 }
 

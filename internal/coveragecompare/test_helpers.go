@@ -633,17 +633,7 @@ func (r *testRepo) nextFastTime() int64 {
 
 func (r *testRepo) gitInputBytes(stdin []byte, args ...string) string {
 	r.t.Helper()
-	cmd := exec.Command("git", append([]string{"-c", noGlobalAttributes}, args...)...) //nolint:gosec // G204: test setup runs git with the test's arguments
-	cmd.Dir = r.dir
-	cmd.Stdin = bytes.NewReader(stdin)
-	cmd.Env = gitEnv(os.Environ())
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		r.t.Fatalf("git %v: %v: %s", args, err, stderr.String())
-	}
-	return string(out)
+	return r.gitRunBytes(r.dir, stdin, args...)
 }
 
 func (r *testRepo) fastImport(commits []fastimporttest.Commit) map[int]string {
@@ -702,19 +692,21 @@ func (r *testRepo) git(args ...string) string {
 // gitInput runs git in the worktree with stdin as its standard input.
 func (r *testRepo) gitInput(stdin string, args ...string) string {
 	r.t.Helper()
-	return r.gitRun(r.dir, stdin, args...)
+	return r.gitRunBytes(r.dir, []byte(stdin), args...)
 }
 
 func (r *testRepo) gitIn(dir string, args ...string) string {
 	r.t.Helper()
-	return r.gitRun(dir, "", args...)
+	return r.gitRunBytes(dir, nil, args...)
 }
 
-func (r *testRepo) gitRun(dir, stdin string, args ...string) string {
+func (r *testRepo) gitRunBytes(dir string, stdin []byte, args ...string) string {
 	r.t.Helper()
 	cmd := exec.Command("git", append([]string{"-c", noGlobalAttributes}, args...)...) //nolint:gosec // G204: test setup runs git with the test's arguments
 	cmd.Dir = dir
-	cmd.Stdin = strings.NewReader(stdin)
+	if stdin != nil {
+		cmd.Stdin = bytes.NewReader(stdin)
+	}
 	cmd.Env = gitEnv(os.Environ())
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

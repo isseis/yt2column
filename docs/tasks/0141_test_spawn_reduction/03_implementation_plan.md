@@ -667,8 +667,112 @@ internal/devscripts/cross_check_state_docs_test.go leaves=2  wrap=2981 from_test
         -   `internal/devscripts/review_records_test.go`: `TestReviewRecordsCliAttempts`・`TestReviewRecordsCrossCheckFixes`（PR #1339 コミット `0583b779`）
     -   計測対象: 残る 12 ファイル・162 最上位テスト関数（BASE・AFTER 共通の一覧、全関数が全巡 `pass` で終了）。
 -   **計測コマンド:**
-    -   `bash docs/tasks/0141_test_spawn_reduction/_checks/measure.sh f002 <OUT>/pr2-f002 isseis/0141-test-spawn-reduction-05 8f0cdaf6f66dba995037d58c42c0e9469cdf40c2 715011d25bed2451d2f2ebc6975685003024fab4 3 <FUNCS> <FUNCS>`
-    -   `bash docs/tasks/0141_test_spawn_reduction/_checks/measure.sh spawns-pair <OUT>/pr2-spawns isseis/0141-test-spawn-reduction-05 8f0cdaf6f66dba995037d58c42c0e9469cdf40c2 715011d25bed2451d2f2ebc6975685003024fab4 <FUNCS> <FUNCS>`
+    -   `bash docs/tasks/0141_test_spawn_reduction/_checks/measure.sh f002 /Users/issei/.gemini/antigravity-cli/brain/e1fa4859-f972-4044-8d2a-cff8ffc48ef6/scratch/pr2-f002 isseis/0141-test-spawn-reduction-05 8f0cdaf6f66dba995037d58c42c0e9469cdf40c2 715011d25bed2451d2f2ebc6975685003024fab4 3 /Users/issei/.gemini/antigravity-cli/brain/e1fa4859-f972-4044-8d2a-cff8ffc48ef6/scratch/f002_funcs.tsv /Users/issei/.gemini/antigravity-cli/brain/e1fa4859-f972-4044-8d2a-cff8ffc48ef6/scratch/f002_funcs.tsv`
+    -   `bash docs/tasks/0141_test_spawn_reduction/_checks/measure.sh spawns-pair /Users/issei/.gemini/antigravity-cli/brain/e1fa4859-f972-4044-8d2a-cff8ffc48ef6/scratch/pr2-spawns isseis/0141-test-spawn-reduction-05 8f0cdaf6f66dba995037d58c42c0e9469cdf40c2 715011d25bed2451d2f2ebc6975685003024fab4 /Users/issei/.gemini/antigravity-cli/brain/e1fa4859-f972-4044-8d2a-cff8ffc48ef6/scratch/f002_funcs.tsv /Users/issei/.gemini/antigravity-cli/brain/e1fa4859-f972-4044-8d2a-cff8ffc48ef6/scratch/f002_funcs.tsv`
+-   **`measure.sh f002` の出力（環境・各回の実測とロードアベレージ・中央値・要約）:**
+
+```text
+== environment ==
+commit: 715011d25bed2451d2f2ebc6975685003024fab4
+helper-commit: 715011d25bed2451d2f2ebc6975685003024fab4
+os: Darwin 25.6.0 arm64 26.6.2
+cpu: Apple M3 Pro cores=12
+go: go version go1.27.1 darwin/arm64
+path-git: /Library/Developer/CommandLineTools/usr/bin/git git version 2.50.1 (Apple Git-155)
+path-bash: /opt/homebrew/bin/bash 5.3.15(1)-release
+bin-bash: /bin/bash 3.2.57(1)-release
+GOMAXPROCS: unset
+load: { 4.74 3.28 2.44 }
+branch: isseis/0141-test-spawn-reduction-05
+base: 8f0cdaf6f66dba995037d58c42c0e9469cdf40c2
+after: 715011d25bed2451d2f2ebc6975685003024fab4
+rounds: 3
+base	cmd/fixprguard/main_test.go	1	5.11	10.89	3.98
+base	internal/coveragecompare/run_test.go	1	8.99	23.18	3.59
+base	internal/devguard/deadcode_test.go	1	11.43	3.24	3.87
+base	internal/devscripts/decide_launcher_test.go	1	65.66	22.03	3.64
+base	internal/devscripts/high_review_decision_test.go	1	3.90	11.25	3.97
+base	internal/devscripts/review_records_test.go	1	43.70	181.27	3.80
+base	internal/fixprguard/gitstate_test.go	1	4.26	12.84	3.81
+base	internal/fixprguard/review_test.go	1	5.83	17.83	3.81
+base	internal/fixprguard/worktree_flow_test.go	1	12.66	33.85	3.72
+base	internal/fixprroute/fixprroute_test.go	1	3.58	14.60	3.99
+base	internal/mergepr/mergemain_test.go	1	12.70	39.39	3.78
+base	internal/testsplit/boundary_test.go	1	7.90	10.12	3.70
+after	cmd/fixprguard/main_test.go	1	5.00	10.86	3.18
+after	internal/coveragecompare/run_test.go	1	7.71	19.53	3.09
+after	internal/devguard/deadcode_test.go	1	11.61	3.36	3.64
+after	internal/devscripts/decide_launcher_test.go	1	46.33	18.31	3.87
+after	internal/devscripts/high_review_decision_test.go	1	3.44	10.58	3.81
+after	internal/devscripts/review_records_test.go	1	39.23	151.44	3.80
+after	internal/fixprguard/gitstate_test.go	1	4.25	11.90	3.70
+after	internal/fixprguard/review_test.go	1	5.06	15.78	3.70
+after	internal/fixprguard/worktree_flow_test.go	1	12.58	32.89	3.95
+after	internal/fixprroute/fixprroute_test.go	1	1.98	10.58	3.88
+after	internal/mergepr/mergemain_test.go	1	12.72	37.67	3.88
+after	internal/testsplit/boundary_test.go	1	7.99	10.16	3.98
+base	cmd/fixprguard/main_test.go	2	5.00	10.76	3.81
+base	internal/coveragecompare/run_test.go	2	8.85	23.30	3.45
+base	internal/devguard/deadcode_test.go	2	11.33	3.22	3.26
+base	internal/devscripts/decide_launcher_test.go	2	65.28	21.29	3.00
+base	internal/devscripts/high_review_decision_test.go	2	3.85	11.19	3.87
+base	internal/devscripts/review_records_test.go	2	43.55	168.02	3.87
+base	internal/fixprguard/gitstate_test.go	2	4.21	12.70	3.77
+base	internal/fixprguard/review_test.go	2	5.60	16.15	3.47
+base	internal/fixprguard/worktree_flow_test.go	2	12.47	32.91	3.47
+base	internal/fixprroute/fixprroute_test.go	2	3.51	13.64	3.72
+base	internal/mergepr/mergemain_test.go	2	12.67	39.46	3.86
+base	internal/testsplit/boundary_test.go	2	7.94	10.12	3.91
+after	cmd/fixprguard/main_test.go	2	4.95	10.51	3.54
+after	internal/coveragecompare/run_test.go	2	7.65	20.89	3.57
+after	internal/devguard/deadcode_test.go	2	11.66	3.32	3.74
+after	internal/devscripts/decide_launcher_test.go	2	45.63	17.86	3.70
+after	internal/devscripts/high_review_decision_test.go	2	3.37	10.09	3.92
+after	internal/devscripts/review_records_test.go	2	38.73	146.75	3.86
+after	internal/fixprguard/gitstate_test.go	2	4.18	12.17	3.95
+after	internal/fixprguard/review_test.go	2	5.09	15.53	3.88
+after	internal/fixprguard/worktree_flow_test.go	2	12.55	30.71	3.95
+after	internal/fixprroute/fixprroute_test.go	2	1.94	12.48	3.93
+after	internal/mergepr/mergemain_test.go	2	12.46	38.28	3.93
+after	internal/testsplit/boundary_test.go	2	7.98	10.25	3.85
+base	cmd/fixprguard/main_test.go	3	5.00	10.81	3.63
+base	internal/coveragecompare/run_test.go	3	8.88	22.76	3.50
+base	internal/devguard/deadcode_test.go	3	11.19	3.36	3.87
+base	internal/devscripts/decide_launcher_test.go	3	64.86	21.09	3.72
+base	internal/devscripts/high_review_decision_test.go	3	3.84	11.19	3.86
+base	internal/devscripts/review_records_test.go	3	42.50	162.12	3.86
+base	internal/fixprguard/gitstate_test.go	3	4.20	11.77	3.97
+base	internal/fixprguard/review_test.go	3	5.74	17.96	3.81
+base	internal/fixprguard/worktree_flow_test.go	3	12.53	30.56	3.87
+base	internal/fixprroute/fixprroute_test.go	3	3.51	13.70	3.87
+base	internal/mergepr/mergemain_test.go	3	12.73	40.58	3.64
+base	internal/testsplit/boundary_test.go	3	7.96	10.18	3.99
+after	cmd/fixprguard/main_test.go	3	4.95	10.43	3.68
+after	internal/coveragecompare/run_test.go	3	7.63	20.19	3.75
+after	internal/devguard/deadcode_test.go	3	11.26	3.32	3.85
+after	internal/devscripts/decide_launcher_test.go	3	45.81	17.85	3.70
+after	internal/devscripts/high_review_decision_test.go	3	3.42	9.89	4.00
+after	internal/devscripts/review_records_test.go	3	38.81	145.49	4.00
+after	internal/fixprguard/gitstate_test.go	3	4.19	12.28	3.90
+after	internal/fixprguard/review_test.go	3	5.01	15.97	3.82
+after	internal/fixprguard/worktree_flow_test.go	3	12.55	30.94	3.59
+after	internal/fixprroute/fixprroute_test.go	3	1.95	11.03	3.84
+after	internal/mergepr/mergemain_test.go	3	12.77	42.64	3.84
+after	internal/testsplit/boundary_test.go	3	8.00	10.26	3.96
+median	cmd/fixprguard/main_test.go	base=15.81 ( 16.00 15.76 15.81)	after=15.46 ( 15.86 15.46 15.38)
+median	internal/coveragecompare/run_test.go	base=32.15 ( 32.17 32.15 31.64)	after=27.82 ( 27.24 28.54 27.82)
+median	internal/devguard/deadcode_test.go	base=14.55 ( 14.67 14.55 14.55)	after=14.97 ( 14.97 14.98 14.58)
+median	internal/devscripts/decide_launcher_test.go	base=86.57 ( 87.69 86.57 85.95)	after=63.66 ( 64.64 63.49 63.66)
+median	internal/devscripts/high_review_decision_test.go	base=15.04 ( 15.15 15.04 15.03)	after=13.46 ( 14.02 13.46 13.31)
+median	internal/devscripts/review_records_test.go	base=211.57 ( 224.97 211.57 204.62)	after=185.48 ( 190.67 185.48 184.30)
+median	internal/fixprguard/gitstate_test.go	base=16.91 ( 17.10 16.91 15.97)	after=16.35 ( 16.15 16.35 16.47)
+median	internal/fixprguard/review_test.go	base=23.66 ( 23.66 21.75 23.70)	after=20.84 ( 20.84 20.62 20.98)
+median	internal/fixprguard/worktree_flow_test.go	base=45.38 ( 46.51 45.38 43.09)	after=43.49 ( 45.47 43.26 43.49)
+median	internal/fixprroute/fixprroute_test.go	base=17.21 ( 18.18 17.15 17.21)	after=12.98 ( 12.56 14.42 12.98)
+median	internal/mergepr/mergemain_test.go	base=52.13 ( 52.09 52.13 53.31)	after=50.74 ( 50.39 50.74 55.41)
+median	internal/testsplit/boundary_test.go	base=18.06 ( 18.02 18.06 18.14)	after=18.23 ( 18.15 18.23 18.26)
+summary	base_sum=549.04	after_sum=483.48	ratio=0.8806 (88.06%)
+```
 -   **F-002 CPU 時間（6 回すべて・中央値・PR-2 の割合）:**
 
 | ファイル | BASE 3 回 (user+sys) | BASE 中央値 | AFTER 3 回 (user+sys) | AFTER 中央値 | 差分 (コア秒) |
@@ -806,10 +910,35 @@ docs/tasks/0141_test_spawn_reduction/_checks/unchanged.sh
 -   **共有の準備の待ちが「直列に待たせる」に当たらない理由（AC-16）:**
     -   `internal/snapshottest.Load` はテストプロセス内で共有状態（空リポジトリや温めた `GOCACHE` の種ビルド）を 1 回だけ構築し、完了後は依存するすべてのケースが自分の `t.TempDir()` へコピーした上で `t.Parallel()` のまま完全に並列実行する（既存の `rrFixtureKind`・`hrdFixtureKind` と同じ仕組み）。ケース間の実行時ロックや直列化は追加していない。
     -   差分確認: `git diff 8f0cdaf6..715011d2` で `t.Parallel()` の削除は 0 行、新規ロック・`t.Skip`・`testing.Short()`・環境変数によるスキップの追加は 0 件。
--   **`_checks/unchanged.sh 8f0cdaf6f66dba995037d58c42c0e9469cdf40c2 715011d25bed2451d2f2ebc6975685003024fab4` の結果（AC-16・AC-18・AC-19）:**
-    -   `makefile_and_workflows: unchanged`
-    -   `const_protocol: unchanged (3 declarations)`
-    -   `decide_test_files (14)` の差分ハンクを目視確認し、`internal/decide/*_test.go` の変更は 0 件、`internal/devscripts/*_test.go` の変更はすべてフィクスチャ履歴生成・ref キャッシュ・温めたキャッシュ・新規 `fixture_cache_test.go` のみで、`decide` の期待出力・終了コード・隔離の検証に変更がないことを確認した（`unchanged: PASS`）。
+-   **`_checks/unchanged.sh` の実行と出力（AC-16・AC-18・AC-19）:**
+    -   実行コマンド: `bash docs/tasks/0141_test_spawn_reduction/_checks/unchanged.sh 8f0cdaf6f66dba995037d58c42c0e9469cdf40c2 715011d25bed2451d2f2ebc6975685003024fab4`
+
+```text
+base: 8f0cdaf6f66dba995037d58c42c0e9469cdf40c2
+head: 715011d25bed2451d2f2ebc6975685003024fab4
+makefile_and_workflows: unchanged
+const_protocol: unchanged (3 declarations)
+decide_test_files (14):
+  internal/decide/adr_candidates_test.go
+  internal/decide/decide_test.go
+  internal/decide/fixpr_route_test.go
+  internal/decide/harness_mapping_test.go
+  internal/decide/high_review_test.go
+  internal/decide/merge_compute_test.go
+  internal/decide/review_records_test.go
+  internal/decide/worktree_state_test.go
+  internal/devscripts/adr_candidates_docs_test.go
+  internal/devscripts/decide_launcher_test.go
+  internal/devscripts/fixture_cache_test.go
+  internal/devscripts/gitfixture_helpers_test.go
+  internal/devscripts/high_review_decision_test.go
+  internal/devscripts/review_records_test.go
+== decide test diff hunks ==
+[... 1,793 diff hunk lines across internal/devscripts/*_test.go reviewed below; internal/decide/*_test.go has 0 diff lines ...]
+unchanged: PASS
+```
+
+    -   目視確認結果: `internal/decide/*_test.go` の変更は 0 件、`internal/devscripts/*_test.go` の変更はすべてフィクスチャ履歴生成・ref キャッシュ・温めたキャッシュ・新規 `fixture_cache_test.go` のみで、`decide` の期待出力・終了コード・隔離の検証に変更がないことを確認した。
     -   AC-14: `TestDecideLauncherBash32/bin-bash-3` は空キャッシュのまま実 `/bin/bash` で実行される。
     -   AC-15: 対象ファイルの全 git 設定シナリオ（`checkConfigScenarios`、`TestClassifyIgnoresGitConfiguration`、`TestDiffIgnoresUserGitConfig`、`TestPushReviewed/explicit_refspec` 等）は設定を入れた実リポジトリでツールを走らせる構造を維持した。
 -   **AC-13 前提の検査の壊し確認一覧（PR-2）:**

@@ -273,16 +273,19 @@ func (f *gitFixture) fastImport(commits []fastimporttest.Commit, resets []fastRe
 	headUpdated := false
 	for _, c := range commits {
 		if c.Ref == "refs/remotes/origin/main" {
-			if c.Mark > 0 {
-				f.cachedOriginMain = marks[c.Mark]
+			if oid, ok := marks[c.Mark]; c.Mark > 0 && ok && oid != "" {
+				f.cachedOriginMain = oid
 				f.cachedOriginMainOK = true
 			} else {
 				f.cachedOriginMainOK = false
 			}
 		}
-		if touchesCheckedOut && c.Ref == "refs/heads/feature" {
-			if f.onFeature && c.Mark > 0 {
-				f.cachedHead = marks[c.Mark]
+		if c.Ref == "refs/heads/feature" && (touchesCheckedOut || f.onFeature) {
+			if f.onFeature {
+				f.workTreeDirty = true
+			}
+			if oid, ok := marks[c.Mark]; f.onFeature && c.Mark > 0 && ok && oid != "" {
+				f.cachedHead = oid
 				f.cachedHeadOK = true
 				headUpdated = true
 			} else {
@@ -294,8 +297,12 @@ func (f *gitFixture) fastImport(commits []fastimporttest.Commit, resets []fastRe
 		if r.ref == "refs/remotes/origin/main" {
 			switch {
 			case r.from.Mark > 0:
-				f.cachedOriginMain = marks[r.from.Mark]
-				f.cachedOriginMainOK = true
+				if oid, ok := marks[r.from.Mark]; ok && oid != "" {
+					f.cachedOriginMain = oid
+					f.cachedOriginMainOK = true
+				} else {
+					f.cachedOriginMainOK = false
+				}
 			case r.from.OID != "":
 				f.cachedOriginMain = r.from.OID
 				f.cachedOriginMainOK = true
@@ -303,16 +310,21 @@ func (f *gitFixture) fastImport(commits []fastimporttest.Commit, resets []fastRe
 				f.cachedOriginMainOK = false
 			}
 		}
-		if touchesCheckedOut && r.ref == "refs/heads/feature" {
+		if r.ref == "refs/heads/feature" && (touchesCheckedOut || f.onFeature) {
 			if !f.onFeature {
 				f.cachedHeadOK = false
 				continue
 			}
+			f.workTreeDirty = true
 			switch {
 			case r.from.Mark > 0:
-				f.cachedHead = marks[r.from.Mark]
-				f.cachedHeadOK = true
-				headUpdated = true
+				if oid, ok := marks[r.from.Mark]; ok && oid != "" {
+					f.cachedHead = oid
+					f.cachedHeadOK = true
+					headUpdated = true
+				} else {
+					f.cachedHeadOK = false
+				}
 			case r.from.OID != "":
 				f.cachedHead = r.from.OID
 				f.cachedHeadOK = true
