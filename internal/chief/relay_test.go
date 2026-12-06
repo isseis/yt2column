@@ -632,6 +632,9 @@ func TestRelayStopUnwritten(t *testing.T) {
 	if res.Outcome != OutcomeSentThenFailed || res.Step != StepKey || res.Reason != NotSentNoStep {
 		t.Fatalf("result = %+v; want sent_then_failed after key/step_not_finished", res)
 	}
+	if got := sw.rec.keys(); !slices.Equal(got, []string{"w1:p1 2"}) {
+		t.Fatalf("keys = %v; want [w1:p1 2]", got)
+	}
 	recs, err := deps.Store.Records(Worktree{path: sw.trees["w1"]})
 	if err != nil {
 		t.Fatal(err)

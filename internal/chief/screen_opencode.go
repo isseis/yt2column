@@ -410,11 +410,15 @@ func parseOpenCodeStatusLine(status string) (model, effort string, ok bool) {
 			return "", "", false
 		}
 	}
-	// Separators that overlap or touch leave no model.
+	// Separators that overlap, touch, or surround only whitespace leave no model.
 	if lastSep <= start {
 		return "", "", false
 	}
-	return status[start:lastSep], effort, true
+	model = status[start:lastSep]
+	if strings.TrimSpace(model) == "" {
+		return "", "", false
+	}
+	return model, effort, true
 }
 
 // openCodeInput reads the input lines of the box. The input is empty when

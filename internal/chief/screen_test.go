@@ -1142,6 +1142,7 @@ func TestOpenCodeEffort(t *testing.T) {
 		{"three separators keep middle model and trailing effort", "Build · Model · Part · high", ScreenPrompt, "Model · Part", "high"},
 		{"single separator yields empty effort", "Build · DeepSeek V4 Pro OpenCode Go", ScreenPrompt, "DeepSeek V4 Pro OpenCode Go", ""},
 		{"touching separators leave empty model", "Build ·  · high", ScreenUnmatched, "", ""},
+		{"whitespace-only model between separators", "Build ·   · high", ScreenUnmatched, "", ""},
 		{"trailing separator without effort", "Build · Model · ", ScreenUnmatched, "", ""},
 	}
 	for _, c := range cases {

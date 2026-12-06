@@ -334,11 +334,13 @@ func humanInputOf(object strictjson.Object) (in HumanInput, human, ok bool) {
 	if kind != transcriptTypeUser || !hasOrigin {
 		return HumanInput{}, false, true
 	}
-	return humanUserInput(originValue, members)
+	return humanUserInput(originValue, members, false)
 }
 
-// humanUserInput reads a "user" line whose "origin" member is present.
-func humanUserInput(originValue strictjson.Value, members map[string]strictjson.Value) (in HumanInput, human, ok bool) {
+// humanUserInput reads a "user" line whose "origin" member is present. When
+// strictMessage is true (staff's reader), a repeated "content" member inside
+// message makes the line unreadable (ok = false) instead of HumanInputOther.
+func humanUserInput(originValue strictjson.Value, members map[string]strictjson.Value, strictMessage bool) (in HumanInput, human, ok bool) {
 	if human, ok := humanOriginOf(originValue); !ok || !human {
 		return HumanInput{}, false, ok
 	}
@@ -353,6 +355,9 @@ func humanUserInput(originValue strictjson.Value, members map[string]strictjson.
 	}
 	fields, err := message.Collect("content")
 	if err != nil {
+		if strictMessage {
+			return HumanInput{}, false, false
+		}
 		return other, true, true
 	}
 	content, err := strictjson.RequiredString(fields, "content")
@@ -653,7 +658,7 @@ func staffLineInput(object strictjson.Object, toolUses map[string]declaredToolUs
 		return queuedInput(members)
 	case transcriptTypeUser:
 		if originValue, hasOrigin := members["origin"]; hasOrigin {
-			return humanUserInput(originValue, members)
+			return humanUserInput(originValue, members, true)
 		}
 		isAnswer, humanAnswer, ok := classifyUserAnswer(members, toolUses)
 		if !ok {
@@ -827,7 +832,7 @@ func classifyUserAnswer(members map[string]strictjson.Value, toolUses map[string
 	if !hasPD {
 		return true, !isPlainUserRejection(members, blockFields, isError), true
 	}
-	return true, !isSafePermissionDecision(pdVal, members, tu, isError), true
+	return true, !isSafePermissionDecision(pdVal, members, blockFields, tu, isError), true
 }
 
 // hasHumanFeedback reports whether members carries userFeedback or a
@@ -885,6 +890,7 @@ func singleToolResultBlock(
 func isSafePermissionDecision(
 	pdVal strictjson.Value,
 	members map[string]strictjson.Value,
+	blockFields map[string]strictjson.Value,
 	tu declaredToolUse,
 	isError bool,
 ) bool {
@@ -911,6 +917,9 @@ func isSafePermissionDecision(
 		return false
 	}
 	if tu.name == askUserQuestionTool {
+		if _, err := strictjson.RequiredString(blockFields, "content"); err != nil {
+			return false
+		}
 		return source == permissionSourceUserTemporary && !isError && isDeclaredOptionAnswer(members, tu.questions)
 	}
 	return source == permissionSourceConfig || source == permissionSourceUserTemporary

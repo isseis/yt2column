@@ -371,6 +371,14 @@ func TestAnswerIsHumanInput(t *testing.T) {
 			wantInput: LaterInputAfter,
 		},
 		{
+			name: "AskUserQuestion missing tool_result content fails closed",
+			lines: []string{
+				askToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_q1"}]},"toolUseResult":{"answers":{"Proceed?":"Yes"},"annotations":{}},"permissionDecision":{"decision":"accept","source":"user_temporary"}}`,
+			},
+			wantInput: LaterInputAfter,
+		},
+		{
 			name: "AskUserQuestion accept with config source fails closed",
 			lines: []string{
 				askToolUse,
@@ -745,6 +753,13 @@ func TestHumanOriginLines(t *testing.T) {
 		{
 			name:     "duplicate content member in user message is unreadable",
 			text:     clearModel + runprStaffCmd + `{"type":"user","message":{"role":"user","content":"a","content":"b"}}` + "\n",
+			sentKind: paneinput.CommandRunpr,
+			sentArg:  "42 --staff",
+			want:     StaffSessionInputUnreadable,
+		},
+		{
+			name:     "duplicate content member in human-origin user message is unreadable",
+			text:     clearModel + runprStaffCmd + `{"type":"user","origin":{"kind":"human"},"message":{"role":"user","content":"a","content":"b"}}` + "\n",
 			sentKind: paneinput.CommandRunpr,
 			sentArg:  "42 --staff",
 			want:     StaffSessionInputUnreadable,
