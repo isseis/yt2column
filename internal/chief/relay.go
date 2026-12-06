@@ -271,12 +271,14 @@ func (s sendContext) relay(ctx context.Context, res ActionResult, req RelayReque
 		}
 		// Herdr may have pressed the key before it failed, so a failed write
 		// counts as sent.
-		return s.fail(res, id, StepKey, &checkFailure{reason: NotSentUnreadable, detail: "herdr agent send-keys failed: " + err.Error(), agent: a})
+		rec := &chiefSendRecorder{held: s.held, now: s.deps.Now, id: id}
+		return s.fail(ctx, rec, res, StepKey, &checkFailure{reason: NotSentUnreadable, detail: "herdr agent send-keys failed: " + err.Error(), agent: a})
 	}
 	if _, failed := s.poll(ctx, a, NotSentNoStep, "the agent did not leave the question after the key", func(now Agent, _ string) bool {
 		return now.Status != a.Status || now.StateChangeSeq != a.StateChangeSeq
 	}); failed != nil {
-		return s.fail(res, id, StepKey, failed)
+		rec := &chiefSendRecorder{held: s.held, now: s.deps.Now, id: id}
+		return s.fail(ctx, rec, res, StepKey, failed)
 	}
 	// Leaving the question shows that the key was pressed and the question
 	// is gone, not whose answer took it: an answer the human gave in the pane

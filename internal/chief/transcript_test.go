@@ -196,3 +196,505 @@ func TestReadCompleteTranscript(t *testing.T) {
 		})
 	}
 }
+
+// TestReadEffortSwitch reads the /effort records of the two sampled
+// transcripts (saved as default, and this session only) and of variants:
+// the last record decides, only the five ClaudeEffort values match whole,
+// /effort lines carry no human origin, and a broken JSON line makes the
+// transcript unreadable.
+func TestReadEffortSwitch(t *testing.T) {
+	t.Parallel()
+	defaultSample := readTestdata(t, "transcript/claude-effort-switch.jsonl")
+	sessionSample := readTestdata(t, "transcript/claude-effort-session-only.jsonl")
+	defaultLines := strings.Split(strings.TrimSpace(string(defaultSample)), "\n")
+
+	if got := readEffortSwitch(defaultSample); got != (EffortSwitch{Kind: SwitchFound, Effort: paneinput.ClaudeEffortHigh}) {
+		t.Errorf("default sample = %+v; want SwitchFound/high", got)
+	}
+	if got := readEffortSwitch(sessionSample); got != (EffortSwitch{Kind: SwitchFound, Effort: paneinput.ClaudeEffortHigh}) {
+		t.Errorf("session-only sample = %+v; want SwitchFound/high", got)
+	}
+	// Neither /effort sample carries a human origin on its command or stdout lines.
+	for name, data := range map[string][]byte{"default": defaultSample, "session-only": sessionSample} {
+		if got := readLastHumanInput(data); got != (HumanInput{Kind: HumanInputNone}) {
+			t.Errorf("%s sample: readLastHumanInput = %+v; want HumanInputNone", name, got)
+		}
+	}
+
+	lineOf := func(content string) string {
+		return `{"type":"user","message":{"role":"user","content":"` + content + `"}}` + "\n"
+	}
+	cases := []struct {
+		name string
+		text string
+		want EffortSwitch
+	}{
+		{"up to first switch (medium)", strings.Join(defaultLines[:3], "\n"), EffortSwitch{Kind: SwitchFound, Effort: paneinput.ClaudeEffortMedium}},
+		{"before any stdout line", strings.Join(defaultLines[:2], "\n"), EffortSwitch{Kind: SwitchNone}},
+		{"low", lineOf("<local-command-stdout>Set effort level to low (saved as your default for new sessions): Quick answers</local-command-stdout>"), EffortSwitch{Kind: SwitchFound, Effort: paneinput.ClaudeEffortLow}},
+		{"xhigh", lineOf("<local-command-stdout>Set effort level to xhigh (this session only): Deep analysis</local-command-stdout>"), EffortSwitch{Kind: SwitchFound, Effort: paneinput.ClaudeEffortXHigh}},
+		{"max", lineOf("<local-command-stdout>Set effort level to max (saved as your default for new sessions): Maximum effort</local-command-stdout>"), EffortSwitch{Kind: SwitchFound, Effort: paneinput.ClaudeEffortMax}},
+		{"unknown effort level", lineOf("<local-command-stdout>Set effort level to ultra (this session only): Unknown level</local-command-stdout>"), EffortSwitch{Kind: SwitchFound, Effort: paneinput.ClaudeEffortUnknown}},
+		{"wrong case effort level", lineOf("<local-command-stdout>Set effort level to High (this session only): Wrong case</local-command-stdout>"), EffortSwitch{Kind: SwitchFound, Effort: paneinput.ClaudeEffortUnknown}},
+		{"unrecognized persistence note", lineOf("<local-command-stdout>Set effort level to high (for this project): Other note</local-command-stdout>"), EffortSwitch{Kind: SwitchNone}},
+		{"missing description", lineOf("<local-command-stdout>Set effort level to high (this session only)</local-command-stdout>"), EffortSwitch{Kind: SwitchNone}},
+		{"broken JSON line", string(defaultSample) + "{\"type\":", EffortSwitch{Kind: SwitchUnreadable}},
+		{"empty transcript", "", EffortSwitch{Kind: SwitchNone}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := readEffortSwitch([]byte(c.text)); got != c.want {
+				t.Errorf("readEffortSwitch = %+v; want %+v", got, c.want)
+			}
+		})
+	}
+}
+
+// TestAnswerIsHumanInput checks that staff's answer reader accepts only the
+// sampled safe forms (declared AskUserQuestion option with empty annotations,
+// non-AskUserQuestion permission accept, plain rejection without text, and
+// automated config classifier rejection) and counts free-text answers,
+// annotated answers, rejections with text, and unverifiable shapes as human
+// input without changing chief's own readLastHumanInput.
+func TestAnswerIsHumanInput(t *testing.T) {
+	t.Parallel()
+	fixtureCases := []struct {
+		file      string
+		wantHuman bool
+	}{
+		{"claude-answer-select.jsonl", false},
+		{"claude-answer-free-text.jsonl", true},
+		{"claude-answer-annotated.jsonl", true},
+		{"claude-answer-permission-accept.jsonl", false},
+		{"claude-answer-reject-plain-bash.jsonl", false},
+		{"claude-answer-reject-plain-question.jsonl", false},
+		{"claude-answer-reject-text-bash.jsonl", true},
+		{"claude-answer-reject-text-question.jsonl", true},
+	}
+	cmdPrefix := commandLine("/runplan 0093") + "\n"
+	for _, c := range fixtureCases {
+		t.Run("fixture/"+c.file, func(t *testing.T) {
+			data := readTestdata(t, "transcript/"+c.file)
+			if got := readLastHumanInput(data); got != (HumanInput{Kind: HumanInputNone}) {
+				t.Errorf("readLastHumanInput = %+v; want HumanInputNone", got)
+			}
+			alone := readStaffRunningCommand(data)
+			wantAlone := LaterInputNoTaskEmpty
+			if c.wantHuman {
+				wantAlone = LaterInputNoTaskInput
+			}
+			if alone.input != wantAlone {
+				t.Errorf("alone readStaffRunningCommand.input = %v; want %v", alone.input, wantAlone)
+			}
+			afterCmd := readStaffRunningCommand([]byte(cmdPrefix + string(data)))
+			wantAfter := LaterInputNone
+			if c.wantHuman {
+				wantAfter = LaterInputAfter
+			}
+			if afterCmd.input != wantAfter {
+				t.Errorf("after command readStaffRunningCommand.input = %v; want %v", afterCmd.input, wantAfter)
+			}
+		})
+	}
+
+	const (
+		askToolUse  = `{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_q1","name":"AskUserQuestion","input":{"questions":[{"question":"Proceed?","header":"Confirm","multiSelect":false,"options":[{"label":"Yes","description":"Continue"},{"label":"No","description":"Stop"}]}]}}]}}`
+		bashToolUse = `{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_b1","name":"Bash","input":{"command":"go test ./..."}}]}}`
+		plainReject = `The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.`
+	)
+	synthCases := []struct {
+		name      string
+		lines     []string
+		wantInput LaterInput
+		wantWhy   RunningUnknown
+	}{
+		{
+			name: "AskUserQuestion matching declared option",
+			lines: []string{
+				askToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_q1","content":"ok"}]},"toolUseResult":{"answers":{"Proceed?":"Yes"},"annotations":{}},"permissionDecision":{"decision":"accept","source":"user_temporary"}}`,
+			},
+			wantInput: LaterInputNone,
+		},
+		{
+			name: "AskUserQuestion custom free-text answer",
+			lines: []string{
+				askToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_q1","content":"ok"}]},"toolUseResult":{"answers":{"Proceed?":"Please wait first"},"annotations":{}},"permissionDecision":{"decision":"accept","source":"user_temporary"}}`,
+			},
+			wantInput: LaterInputAfter,
+		},
+		{
+			name: "AskUserQuestion with non-empty annotations",
+			lines: []string{
+				askToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_q1","content":"ok"}]},"toolUseResult":{"answers":{"Proceed?":"Yes"},"annotations":{"Proceed?":{"notes":"do not merge yet"}}},"permissionDecision":{"decision":"accept","source":"user_temporary"}}`,
+			},
+			wantInput: LaterInputAfter,
+		},
+		{
+			name: "AskUserQuestion missing annotations field",
+			lines: []string{
+				askToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_q1","content":"ok"}]},"toolUseResult":{"answers":{"Proceed?":"Yes"}},"permissionDecision":{"decision":"accept","source":"user_temporary"}}`,
+			},
+			wantInput: LaterInputAfter,
+		},
+		{
+			name: "AskUserQuestion extra unanswered question key in answers",
+			lines: []string{
+				askToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_q1","content":"ok"}]},"toolUseResult":{"answers":{"Proceed?":"Yes","Extra?":"Yes"},"annotations":{}},"permissionDecision":{"decision":"accept","source":"user_temporary"}}`,
+			},
+			wantInput: LaterInputAfter,
+		},
+		{
+			name: "AskUserQuestion missing tool_use declaration",
+			lines: []string{
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_missing","content":"ok"}]},"toolUseResult":{"answers":{"Proceed?":"Yes"},"annotations":{}},"permissionDecision":{"decision":"accept","source":"user_temporary"}}`,
+			},
+			wantInput: LaterInputAfter,
+		},
+		{
+			name: "AskUserQuestion duplicate tool_use_id fails closed",
+			lines: []string{
+				askToolUse,
+				askToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_q1","content":"ok"}]},"toolUseResult":{"answers":{"Proceed?":"Yes"},"annotations":{}},"permissionDecision":{"decision":"accept","source":"user_temporary"}}`,
+			},
+			wantInput: LaterInputAfter,
+		},
+		{
+			name: "AskUserQuestion duplicate question text in tool_use fails closed",
+			lines: []string{
+				`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_q1","name":"AskUserQuestion","input":{"questions":[{"question":"Proceed?","options":[{"label":"Yes"}]},{"question":"Proceed?","options":[{"label":"No"}]}]}}]}}`,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_q1","content":"ok"}]},"toolUseResult":{"answers":{"Proceed?":"Yes"},"annotations":{}},"permissionDecision":{"decision":"accept","source":"user_temporary"}}`,
+			},
+			wantInput: LaterInputAfter,
+		},
+		{
+			name: "AskUserQuestion accept with is_error true fails closed",
+			lines: []string{
+				askToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_q1","is_error":true,"content":"ok"}]},"toolUseResult":{"answers":{"Proceed?":"Yes"},"annotations":{}},"permissionDecision":{"decision":"accept","source":"user_temporary"}}`,
+			},
+			wantInput: LaterInputAfter,
+		},
+		{
+			name: "AskUserQuestion accept with config source fails closed",
+			lines: []string{
+				askToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_q1","content":"ok"}]},"toolUseResult":{"answers":{"Proceed?":"Yes"},"annotations":{}},"permissionDecision":{"decision":"accept","source":"config"}}`,
+			},
+			wantInput: LaterInputAfter,
+		},
+		{
+			name: "Bash config-allowed tool call including non-zero exit error",
+			lines: []string{
+				bashToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_b1","is_error":true,"content":"Exit code 1"}]},"toolUseResult":"Error: Exit code 1","permissionDecision":{"decision":"accept","source":"config"}}`,
+			},
+			wantInput: LaterInputNone,
+		},
+		{
+			name: "Bash automated classifier denial",
+			lines: []string{
+				bashToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_b1","is_error":true,"content":"Denied by classifier"}]},"toolDenialKind":"automode-blocked","permissionDecision":{"decision":"reject","source":"config"}}`,
+			},
+			wantInput: LaterInputNone,
+		},
+		{
+			name: "Bash config reject with unsampled denial kind fails closed",
+			lines: []string{
+				bashToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_b1","is_error":true,"content":"Denied"}]},"toolDenialKind":"other-denial","permissionDecision":{"decision":"reject","source":"config"}}`,
+			},
+			wantInput: LaterInputAfter,
+		},
+		{
+			name: "plain rejection with modified content text fails closed",
+			lines: []string{
+				bashToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_b1","is_error":true,"content":"` + plainReject + ` Extra note"}]},"toolUseResult":"User rejected tool use","toolDenialKind":"user-rejected"}`,
+			},
+			wantInput: LaterInputAfter,
+		},
+		{
+			name: "plain rejection with is_error false fails closed",
+			lines: []string{
+				bashToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_b1","is_error":false,"content":"` + plainReject + `"}]},"toolUseResult":"User rejected tool use","toolDenialKind":"user-rejected"}`,
+			},
+			wantInput: LaterInputAfter,
+		},
+		{
+			name: "plain rejection with holdsPersonsWords true fails closed",
+			lines: []string{
+				bashToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_b1","is_error":true,"content":"` + plainReject + `"}]},"toolUseResult":"User rejected tool use","toolDenialKind":"user-rejected","holdsPersonsWords":true}`,
+			},
+			wantInput: LaterInputAfter,
+		},
+		{
+			name: "tool_result without permissionDecision or toolDenialKind fails closed",
+			lines: []string{
+				bashToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_b1","is_error":true,"content":"<tool_use_error>No such tool</tool_use_error>"}]},"toolUseResult":"Error: No such tool"}`,
+			},
+			wantInput: LaterInputAfter,
+		},
+		{
+			name: "multiple tool_result blocks on one line fail closed",
+			lines: []string{
+				bashToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_b1","content":"ok"},{"type":"tool_result","tool_use_id":"toolu_b1","content":"ok"}]},"permissionDecision":{"decision":"accept","source":"config"}}`,
+			},
+			wantInput: LaterInputAfter,
+		},
+		{
+			name: "non-object content element alongside tool_result fails closed",
+			lines: []string{
+				bashToolUse,
+				`{"type":"user","message":{"role":"user","content":["extra",{"type":"tool_result","tool_use_id":"toolu_b1","content":"ok"}]},"permissionDecision":{"decision":"accept","source":"config"}}`,
+			},
+			wantInput: LaterInputAfter,
+		},
+		{
+			name: "unknown permissionDecision decision fails closed",
+			lines: []string{
+				bashToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_b1","content":"ok"}]},"permissionDecision":{"decision":"defer","source":"user_temporary"}}`,
+			},
+			wantInput: LaterInputAfter,
+		},
+		{
+			name: "unknown permissionDecision source fails closed",
+			lines: []string{
+				bashToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_b1","content":"ok"}]},"permissionDecision":{"decision":"accept","source":"other"}}`,
+			},
+			wantInput: LaterInputAfter,
+		},
+		{
+			name: "duplicate top-level member makes transcript unreadable",
+			lines: []string{
+				bashToolUse,
+				`{"type":"user","permissionDecision":{"decision":"accept","source":"config"},"permissionDecision":{"decision":"accept","source":"config"},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_b1","content":"ok"}]}}`,
+			},
+			wantInput: LaterInputUnreadable,
+			wantWhy:   RunningUnknownUnreadable,
+		},
+	}
+	for _, c := range synthCases {
+		t.Run("synthetic/"+c.name, func(t *testing.T) {
+			transcript := cmdPrefix + strings.Join(c.lines, "\n") + "\n"
+			got := readStaffRunningCommand([]byte(transcript))
+			if got.input != c.wantInput || got.why != c.wantWhy {
+				t.Errorf("readStaffRunningCommand = %+v; want input=%v why=%v", got, c.wantInput, c.wantWhy)
+			}
+		})
+	}
+	t.Run("partial trailing line", func(t *testing.T) {
+		got := readStaffRunningCommand([]byte(cmdPrefix + bashToolUse))
+		if got.input != LaterInputUnreadable || got.why != RunningUnknownPartialLine {
+			t.Errorf("partial line = %+v; want LaterInputUnreadable/RunningUnknownPartialLine", got)
+		}
+	})
+}
+
+// TestHumanOriginLines verifies matchStaffSessionInputs across its three
+// outcomes: a session holding only staff's sent command (with built-in
+// /clear, /model, /effort, non-human origins, and safe answers allowed),
+// a session with any other human input or human-input answer, and an
+// unreadable transcript or invalid expected command.
+func TestHumanOriginLines(t *testing.T) {
+	t.Parallel()
+	clearModel := string(readTestdata(t, "transcript/claude-clear-model.jsonl"))
+	effortSwitch := string(readTestdata(t, "transcript/claude-effort-switch.jsonl"))
+	effortSessionOnly := string(readTestdata(t, "transcript/claude-effort-session-only.jsonl"))
+	selectAnswer := string(readTestdata(t, "transcript/claude-answer-select.jsonl"))
+	freeTextAnswer := string(readTestdata(t, "transcript/claude-answer-free-text.jsonl"))
+	annotatedAnswer := string(readTestdata(t, "transcript/claude-answer-annotated.jsonl"))
+	permAccept := string(readTestdata(t, "transcript/claude-answer-permission-accept.jsonl"))
+	plainRejectBash := string(readTestdata(t, "transcript/claude-answer-reject-plain-bash.jsonl"))
+	plainRejectQuestion := string(readTestdata(t, "transcript/claude-answer-reject-plain-question.jsonl"))
+	textRejectBash := string(readTestdata(t, "transcript/claude-answer-reject-text-bash.jsonl"))
+	textRejectQuestion := string(readTestdata(t, "transcript/claude-answer-reject-text-question.jsonl"))
+	queuedLines := strings.Split(strings.TrimSpace(string(readTestdata(t, "transcript/claude-queued-input.jsonl"))), "\n")
+	autoCont := `{"type":"user","isMeta":true,"origin":{"kind":"auto-continuation"},"message":{"role":"user","content":"Continue."}}` + "\n"
+	harnessInterrupt := `{"type":"user","rowSource":"harness","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]}}` + "\n"
+
+	runprStaffCmd := commandLine("/runpr 42 --staff") + "\n"
+	fixprCmd := commandLine("/fixpr 42") + "\n"
+
+	cases := []struct {
+		name     string
+		text     string
+		sentKind paneinput.CommandKind
+		sentArg  string
+		want     StaffSessionInputKind
+	}{
+		{
+			name:     "clear, model, effort, and /runpr <PR> --staff only",
+			text:     clearModel + effortSwitch + runprStaffCmd,
+			sentKind: paneinput.CommandRunpr,
+			sentArg:  "42 --staff",
+			want:     StaffSessionInputOnlyStaff,
+		},
+		{
+			name:     "session-only effort and /fixpr <PR> only",
+			text:     clearModel + effortSessionOnly + fixprCmd,
+			sentKind: paneinput.CommandFixpr,
+			sentArg:  "42",
+			want:     StaffSessionInputOnlyStaff,
+		},
+		{
+			name:     "sent command with safe answers, non-human origins, and harness interrupt",
+			text:     clearModel + effortSwitch + runprStaffCmd + selectAnswer + permAccept + plainRejectBash + harnessInterrupt + plainRejectQuestion + queuedLines[0] + "\n" + queuedLines[1] + "\n" + autoCont,
+			sentKind: paneinput.CommandRunpr,
+			sentArg:  "42 --staff",
+			want:     StaffSessionInputOnlyStaff,
+		},
+		{
+			name:     "empty transcript has no matching command",
+			text:     "",
+			sentKind: paneinput.CommandRunpr,
+			sentArg:  "42 --staff",
+			want:     StaffSessionInputOther,
+		},
+		{
+			name:     "built-ins only with no human command",
+			text:     clearModel + effortSwitch,
+			sentKind: paneinput.CommandRunpr,
+			sentArg:  "42 --staff",
+			want:     StaffSessionInputOther,
+		},
+		{
+			name:     "extra human typed message after sent command",
+			text:     clearModel + runprStaffCmd + typedLine("stop and check") + "\n",
+			sentKind: paneinput.CommandRunpr,
+			sentArg:  "42 --staff",
+			want:     StaffSessionInputOther,
+		},
+		{
+			name:     "queued human message while running",
+			text:     clearModel + runprStaffCmd + queuedLines[2] + "\n",
+			sentKind: paneinput.CommandRunpr,
+			sentArg:  "42 --staff",
+			want:     StaffSessionInputOther,
+		},
+		{
+			name:     "same command typed twice",
+			text:     clearModel + runprStaffCmd + runprStaffCmd,
+			sentKind: paneinput.CommandRunpr,
+			sentArg:  "42 --staff",
+			want:     StaffSessionInputOther,
+		},
+		{
+			name:     "missing --staff flag does not match",
+			text:     clearModel + commandLine("/runpr 42") + "\n",
+			sentKind: paneinput.CommandRunpr,
+			sentArg:  "42 --staff",
+			want:     StaffSessionInputOther,
+		},
+		{
+			name:     "different PR number does not match",
+			text:     clearModel + commandLine("/runpr 43 --staff") + "\n",
+			sentKind: paneinput.CommandRunpr,
+			sentArg:  "42 --staff",
+			want:     StaffSessionInputOther,
+		},
+		{
+			name:     "different command kind does not match",
+			text:     clearModel + fixprCmd,
+			sentKind: paneinput.CommandRunpr,
+			sentArg:  "42 --staff",
+			want:     StaffSessionInputOther,
+		},
+		{
+			name:     "free-text question answer after sent command",
+			text:     clearModel + runprStaffCmd + freeTextAnswer,
+			sentKind: paneinput.CommandRunpr,
+			sentArg:  "42 --staff",
+			want:     StaffSessionInputOther,
+		},
+		{
+			name:     "annotated question answer after sent command",
+			text:     clearModel + runprStaffCmd + annotatedAnswer,
+			sentKind: paneinput.CommandRunpr,
+			sentArg:  "42 --staff",
+			want:     StaffSessionInputOther,
+		},
+		{
+			name:     "Bash rejection with text after sent command",
+			text:     clearModel + runprStaffCmd + textRejectBash,
+			sentKind: paneinput.CommandRunpr,
+			sentArg:  "42 --staff",
+			want:     StaffSessionInputOther,
+		},
+		{
+			name:     "AskUserQuestion rejection with text after sent command",
+			text:     clearModel + runprStaffCmd + textRejectQuestion,
+			sentKind: paneinput.CommandRunpr,
+			sentArg:  "42 --staff",
+			want:     StaffSessionInputOther,
+		},
+		{
+			name:     "unverifiable tool_result without tool_use",
+			text:     clearModel + runprStaffCmd + `{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_missing","content":"ok"}]},"permissionDecision":{"decision":"accept","source":"config"}}` + "\n",
+			sentKind: paneinput.CommandRunpr,
+			sentArg:  "42 --staff",
+			want:     StaffSessionInputOther,
+		},
+		{
+			name:     "partial trailing line is unreadable",
+			text:     clearModel + strings.TrimSuffix(runprStaffCmd, "\n"),
+			sentKind: paneinput.CommandRunpr,
+			sentArg:  "42 --staff",
+			want:     StaffSessionInputUnreadable,
+		},
+		{
+			name:     "broken JSON line is unreadable",
+			text:     clearModel + runprStaffCmd + `{"type":` + "\n",
+			sentKind: paneinput.CommandRunpr,
+			sentArg:  "42 --staff",
+			want:     StaffSessionInputUnreadable,
+		},
+		{
+			name:     "unsampled origin kind is unreadable",
+			text:     clearModel + runprStaffCmd + `{"type":"user","origin":{"kind":"scheduled"},"message":{"role":"user","content":"ping"}}` + "\n",
+			sentKind: paneinput.CommandRunpr,
+			sentArg:  "42 --staff",
+			want:     StaffSessionInputUnreadable,
+		},
+		{
+			name:     "null origin is unreadable",
+			text:     clearModel + runprStaffCmd + `{"type":"user","origin":null,"message":{"role":"user","content":"ping"}}` + "\n",
+			sentKind: paneinput.CommandRunpr,
+			sentArg:  "42 --staff",
+			want:     StaffSessionInputUnreadable,
+		},
+		{
+			name:     "invalid sentKind is unreadable",
+			text:     clearModel + runprStaffCmd,
+			sentKind: paneinput.CommandUnknown,
+			sentArg:  "42 --staff",
+			want:     StaffSessionInputUnreadable,
+		},
+		{
+			name:     "invalid sentArg is unreadable",
+			text:     clearModel + runprStaffCmd,
+			sentKind: paneinput.CommandRunpr,
+			sentArg:  "042 --staff",
+			want:     StaffSessionInputUnreadable,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := matchStaffSessionInputs([]byte(c.text), c.sentKind, c.sentArg); got != c.want {
+				t.Errorf("matchStaffSessionInputs = %v; want %v", got, c.want)
+			}
+		})
+	}
+}

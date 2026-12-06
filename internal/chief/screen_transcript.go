@@ -64,11 +64,80 @@ func readModelSwitch(transcript []byte) ModelSwitch {
 
 // switchedModelName returns the display name of a /model record line.
 func switchedModelName(object strictjson.Object) (string, bool) {
+	content, ok := userMessageContent(object)
+	if !ok {
+		return "", false
+	}
+	m := modelSwitchRecord.FindStringSubmatch(content)
+	if m == nil {
+		return "", false
+	}
+	return m[1], true
+}
+
+// EffortSwitch is the last /effort record of a transcript. Effort is the
+// routing effort equal as a whole to the record's value, ClaudeEffortUnknown
+// when the value is none of the five Claude Code accepts.
+type EffortSwitch struct {
+	Kind   SwitchKind
+	Effort paneinput.ClaudeEffort
+}
+
+// effortSwitchRecord matches the message content Claude Code 2.1.333/2.1.337
+// wrote for /effort, as the samples show it: the effort value, one of the
+// two sampled persistence notes, and a colon-separated description.
+var effortSwitchRecord = regexp.MustCompile(`^<local-command-stdout>Set effort level to ([^\s\n]+) \((saved as your default for new sessions|this session only)\): [^\n]+</local-command-stdout>$`)
+
+// readEffortSwitch reads the last /effort record of a transcript, one JSON
+// object per line. Contract: a line that is not one JSON object makes the
+// whole transcript SwitchUnreadable; only a "user" line whose message
+// content matches one of the two sampled persistence forms is a switch, and
+// its effort is accepted only when the value equals one of the five
+// ClaudeEffort values as a whole.
+func readEffortSwitch(transcript []byte) EffortSwitch {
+	result := EffortSwitch{Kind: SwitchNone}
+	for line := range bytes.SplitSeq(transcript, []byte("\n")) {
+		if len(bytes.TrimSpace(line)) == 0 {
+			continue
+		}
+		object, err := strictjson.ParseObject(line)
+		if err != nil {
+			return EffortSwitch{}
+		}
+		raw, ok := switchedEffortValue(object)
+		if !ok {
+			continue
+		}
+		eff, _ := paneinput.ParseClaudeEffort(raw)
+		result = EffortSwitch{Kind: SwitchFound, Effort: eff}
+	}
+	return result
+}
+
+// switchedEffortValue returns the raw effort value of a /effort record line.
+func switchedEffortValue(object strictjson.Object) (string, bool) {
+	content, ok := userMessageContent(object)
+	if !ok {
+		return "", false
+	}
+	m := effortSwitchRecord.FindStringSubmatch(content)
+	if m == nil {
+		return "", false
+	}
+	return m[1], true
+}
+
+// transcriptTypeUser is the JSON "type" value of a user line in a Claude Code
+// transcript.
+const transcriptTypeUser = "user"
+
+// userMessageContent returns the string message.content of a "user" line.
+func userMessageContent(object strictjson.Object) (string, bool) {
 	members, err := object.Collect("type", "message")
 	if err != nil {
 		return "", false
 	}
-	if kind, err := strictjson.RequiredString(members, "type"); err != nil || kind != "user" {
+	if kind, err := strictjson.RequiredString(members, "type"); err != nil || kind != transcriptTypeUser {
 		return "", false
 	}
 	messageValue, err := strictjson.Required(members, "message")
@@ -87,11 +156,7 @@ func switchedModelName(object strictjson.Object) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	m := modelSwitchRecord.FindStringSubmatch(content)
-	if m == nil {
-		return "", false
-	}
-	return m[1], true
+	return content, true
 }
 
 // routingModelOf returns the routing model a display name holds as exactly
@@ -266,7 +331,7 @@ func humanInputOf(object strictjson.Object) (in HumanInput, human, ok bool) {
 		return queuedInput(members)
 	}
 	originValue, hasOrigin := members["origin"]
-	if kind != "user" || !hasOrigin {
+	if kind != transcriptTypeUser || !hasOrigin {
 		return HumanInput{}, false, true
 	}
 	if human, ok := humanOriginOf(originValue); !ok || !human {
@@ -421,4 +486,561 @@ func taskCommandOf(in HumanInput) (cmd RunningCommand, dropped, ok bool) {
 		return RunningCommand{}, false, false
 	}
 	return cmd, dropped, true
+}
+
+// Sampled field values Claude Code writes on question and permission tool
+// results (versions 2.1.334-2.1.337).
+const (
+	askUserQuestionTool           = "AskUserQuestion"
+	plainRejectToolUseResult      = "User rejected tool use"
+	plainRejectContent            = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed."
+	toolDenialUserRejected        = "user-rejected"
+	toolDenialAutomodeBlocked     = "automode-blocked"
+	permissionDecisionAccept      = "accept"
+	permissionDecisionReject      = "reject"
+	permissionSourceConfig        = "config"
+	permissionSourceUserTemporary = "user_temporary"
+)
+
+// StaffSessionInputKind is what a Claude Code session transcript holds when
+// checked against the command staff recorded sending to that session. The
+// zero value is StaffSessionInputUnreadable: a line of the transcript could
+// not be read, or the expected command did not validate, so whether the
+// session holds only staff's command cannot be told.
+type StaffSessionInputKind int
+
+const (
+	// StaffSessionInputUnreadable is a transcript that ends inside a line,
+	// has invalid JSON, repeats a consumed member, has an unsampled origin,
+	// or is checked against an invalid expected command.
+	StaffSessionInputUnreadable StaffSessionInputKind = iota
+	// StaffSessionInputOnlyStaff is a session whose human-origin lines and
+	// human-input answers consist solely of the one command staff sent.
+	StaffSessionInputOnlyStaff
+	// StaffSessionInputOther is a readable session that holds no matching
+	// command, another human-origin input, or a human-input answer (free-text
+	// answer, annotated answer, rejection with text, or an unverifiable
+	// answer shape).
+	StaffSessionInputOther
+)
+
+// declaredToolUse is a tool_use block recorded from an earlier assistant line.
+// valid is false when the same tool_use_id appeared twice or an
+// AskUserQuestion input did not match the sampled questions/options shape.
+type declaredToolUse struct {
+	name      string
+	questions map[string][]string
+	valid     bool
+}
+
+// matchStaffSessionInputs checks a Claude Code session transcript whose
+// session ID matched the last assignment record for the pane against the
+// command staff sent. Contract: a partial trailing line, invalid JSON, a
+// repeated consumed member, an unsampled origin, or an invalid sentKind/sentArg
+// is StaffSessionInputUnreadable; the session is StaffSessionInputOnlyStaff
+// only when its scanned human inputs (human-origin lines and human-input
+// answers) consist of exactly one HumanInputCommand equal as a whole to
+// sentKind and the canonical sentArg; built-in /clear, /model, and /effort
+// lines carry no origin and are ignored; any other human-origin input or
+// human-input answer (free-text answer, annotated answer, rejection with text,
+// or an unverifiable answer shape) is StaffSessionInputOther.
+func matchStaffSessionInputs(transcript []byte, sentKind paneinput.CommandKind, sentArg string) StaffSessionInputKind {
+	if len(transcript) > 0 && transcript[len(transcript)-1] != '\n' {
+		return StaffSessionInputUnreadable
+	}
+	canonicalArg, ok := validRunningArg(sentKind, sentArg)
+	if !ok {
+		return StaffSessionInputUnreadable
+	}
+	wantName := sentKind.Name()
+	count := 0
+	matched := false
+	readable := scanStaffHumanInputs(transcript, func(in HumanInput) {
+		count++
+		if count == 1 && in.Kind == HumanInputCommand && in.Name == wantName && in.Args == canonicalArg {
+			matched = true
+			return
+		}
+		matched = false
+	})
+	if !readable {
+		return StaffSessionInputUnreadable
+	}
+	if count == 1 && matched {
+		return StaffSessionInputOnlyStaff
+	}
+	return StaffSessionInputOther
+}
+
+// readStaffRunningCommand reads the condition side of a Claude Code session's
+// transcript for staff when the session does not match an assignment record.
+// Contract: identical to readRunningCommand's condition side, except that
+// question and permission answers carrying human text, annotations, or an
+// unverifiable shape are also counted as human input after the last task
+// command.
+func readStaffRunningCommand(transcript []byte) runningSide {
+	if len(transcript) > 0 && transcript[len(transcript)-1] != '\n' {
+		return runningSide{input: LaterInputUnreadable, why: RunningUnknownPartialLine}
+	}
+	var cond sideScan
+	seen := false
+	readable := scanStaffHumanInputs(transcript, func(in HumanInput) {
+		seen = true
+		c, d, ok := taskCommandOf(in)
+		if !ok || !c.Kind().IsConditionTaskCommand() {
+			cond.other()
+			return
+		}
+		cond.command(c, d)
+	})
+	if !readable {
+		return runningSide{input: LaterInputUnreadable, why: RunningUnknownUnreadable}
+	}
+	return cond.side(seen)
+}
+
+// scanStaffHumanInputs scans transcript in order, calling visit with each
+// human-origin input (by humanInputOf's rules) and each user tool_result or
+// answer line that counts as human input (as HumanInputOther). It reports
+// whether every line could be read.
+func scanStaffHumanInputs(transcript []byte, visit func(HumanInput)) bool {
+	toolUses := make(map[string]declaredToolUse)
+	for line := range bytes.SplitSeq(transcript, []byte("\n")) {
+		if len(bytes.TrimSpace(line)) == 0 {
+			continue
+		}
+		object, err := strictjson.ParseObject(line)
+		if err != nil {
+			return false
+		}
+		in, human, ok := staffLineInput(object, toolUses)
+		if !ok {
+			return false
+		}
+		if human {
+			visit(in)
+		}
+	}
+	return true
+}
+
+// staffLineInput updates toolUses from an assistant line or classifies a user
+// or attachment line for staff human-input detection.
+func staffLineInput(object strictjson.Object, toolUses map[string]declaredToolUse) (in HumanInput, human, ok bool) {
+	members, err := object.Collect(
+		"type", "origin", "message", "attachment",
+		"permissionDecision", "toolUseResult", "toolDenialKind", "userFeedback", "holdsPersonsWords",
+	)
+	if err != nil {
+		return HumanInput{}, false, false
+	}
+	kind, err := strictjson.RequiredString(members, "type")
+	if err != nil {
+		return HumanInput{}, false, false
+	}
+	switch kind {
+	case "assistant":
+		if !recordToolUses(members, toolUses) {
+			return HumanInput{}, false, false
+		}
+		return HumanInput{}, false, true
+	case "attachment":
+		return queuedInput(members)
+	case transcriptTypeUser:
+		if _, hasOrigin := members["origin"]; hasOrigin {
+			return humanInputOf(object)
+		}
+		isAnswer, humanAnswer, ok := classifyUserAnswer(members, toolUses)
+		if !ok {
+			return HumanInput{}, false, false
+		}
+		if isAnswer && humanAnswer {
+			return HumanInput{Kind: HumanInputOther}, true, true
+		}
+		return HumanInput{}, false, true
+	default:
+		return HumanInput{}, false, true
+	}
+}
+
+// recordToolUses records every tool_use block in an assistant message so later
+// tool_result lines can be verified against the declared tool name and, for
+// AskUserQuestion, the declared option labels. It returns false when a
+// consumed JSON object repeats a member.
+func recordToolUses(members map[string]strictjson.Value, toolUses map[string]declaredToolUse) bool {
+	messageVal, ok := members["message"]
+	if !ok {
+		return true
+	}
+	message, err := messageVal.AsObject()
+	if err != nil {
+		return true
+	}
+	fields, err := message.Collect("content")
+	if err != nil {
+		return false
+	}
+	contentVal, ok := fields["content"]
+	if !ok {
+		return true
+	}
+	blocks, err := contentVal.AsArray()
+	if err != nil {
+		return true
+	}
+	for _, blockVal := range blocks {
+		block, err := blockVal.AsObject()
+		if err != nil {
+			continue
+		}
+		bf, err := block.Collect("type", "id", "name", "input")
+		if err != nil {
+			return false
+		}
+		btype, err := strictjson.RequiredString(bf, "type")
+		if err != nil || btype != "tool_use" {
+			continue
+		}
+		id, err := strictjson.RequiredString(bf, "id")
+		if err != nil {
+			continue
+		}
+		if _, dup := toolUses[id]; dup {
+			toolUses[id] = declaredToolUse{valid: false}
+			continue
+		}
+		name, err := strictjson.RequiredString(bf, "name")
+		if err != nil {
+			toolUses[id] = declaredToolUse{valid: false}
+			continue
+		}
+		if name == askUserQuestionTool {
+			questions, valid := parseAskUserQuestionInput(bf["input"])
+			toolUses[id] = declaredToolUse{name: name, questions: questions, valid: valid}
+			continue
+		}
+		toolUses[id] = declaredToolUse{name: name, valid: true}
+	}
+	return true
+}
+
+// parseAskUserQuestionInput extracts the map from each declared question text
+// to its declared option labels. Duplicate question keys, empty questions, or
+// missing option labels fail closed (false).
+func parseAskUserQuestionInput(v strictjson.Value) (map[string][]string, bool) {
+	inputObj, err := v.AsObject()
+	if err != nil {
+		return nil, false
+	}
+	fields, err := inputObj.Collect("questions")
+	if err != nil {
+		return nil, false
+	}
+	qVal, err := strictjson.Required(fields, "questions")
+	if err != nil {
+		return nil, false
+	}
+	qArr, err := qVal.AsArray()
+	if err != nil || len(qArr) == 0 {
+		return nil, false
+	}
+	questions := make(map[string][]string, len(qArr))
+	for _, elem := range qArr {
+		qObj, err := elem.AsObject()
+		if err != nil {
+			return nil, false
+		}
+		qf, err := qObj.Collect("question", "options")
+		if err != nil {
+			return nil, false
+		}
+		qText, err := strictjson.RequiredString(qf, "question")
+		if err != nil {
+			return nil, false
+		}
+		if _, dup := questions[qText]; dup {
+			return nil, false
+		}
+		optsVal, err := strictjson.Required(qf, "options")
+		if err != nil {
+			return nil, false
+		}
+		optsArr, err := optsVal.AsArray()
+		if err != nil || len(optsArr) == 0 {
+			return nil, false
+		}
+		labels := make([]string, 0, len(optsArr))
+		for _, optElem := range optsArr {
+			optObj, err := optElem.AsObject()
+			if err != nil {
+				return nil, false
+			}
+			of, err := optObj.Collect("label")
+			if err != nil {
+				return nil, false
+			}
+			label, err := strictjson.RequiredString(of, "label")
+			if err != nil {
+				return nil, false
+			}
+			labels = append(labels, label)
+		}
+		questions[qText] = labels
+	}
+	return questions, true
+}
+
+// classifyUserAnswer decides whether a "user" line without an origin is a
+// tool result / answer line, and if so whether it counts as human input.
+// Contract: only the sampled safe forms are not human input:
+//   - an AskUserQuestion accept (user_temporary) with empty annotations and
+//     every answer equal as a whole to a declared option label of its tool_use;
+//   - a non-AskUserQuestion accept (config or user_temporary) without denial
+//     or human feedback fields;
+//   - a plain user rejection without text (no permissionDecision,
+//     toolDenialKind "user-rejected", exact plain toolUseResult and content);
+//   - an automated config classifier rejection (reject/config,
+//     automode-blocked) on a non-AskUserQuestion tool.
+//
+// Any other answer shape, free text, annotation, rejection with text, or
+// unverifiable tool_result counts as human input (fail closed).
+func classifyUserAnswer(members map[string]strictjson.Value, toolUses map[string]declaredToolUse) (isAnswer, humanInput, ok bool) {
+	blocks, hasToolResult, hasNonObject, contentOK := userToolResultBlocks(members)
+	if !contentOK {
+		return false, false, false
+	}
+	hasAnswerMeta := hasAnyMember(members, "permissionDecision", "toolUseResult", "toolDenialKind", "userFeedback", "holdsPersonsWords")
+	if !hasToolResult && !hasAnswerMeta {
+		return false, false, true
+	}
+	if hasHumanFeedback(members) {
+		return true, true, true
+	}
+	blockFields, tu, isError, valid := singleToolResultBlock(blocks, hasNonObject, toolUses)
+	if !valid {
+		return true, true, true
+	}
+	pdVal, hasPD := members["permissionDecision"]
+	if !hasPD {
+		return true, !isPlainUserRejection(members, blockFields, isError), true
+	}
+	return true, !isSafePermissionDecision(pdVal, members, tu, isError), true
+}
+
+// hasHumanFeedback reports whether members carries userFeedback or a
+// holdsPersonsWords value other than false.
+func hasHumanFeedback(members map[string]strictjson.Value) bool {
+	if _, hasFeedback := members["userFeedback"]; hasFeedback {
+		return true
+	}
+	if hpw, hasHPW := members["holdsPersonsWords"]; hasHPW {
+		if b, err := hpw.AsBool(); err != nil || b {
+			return true
+		}
+	}
+	return false
+}
+
+// singleToolResultBlock verifies that message.content holds exactly one
+// tool_result block matching a valid earlier tool_use declaration.
+func singleToolResultBlock(
+	blocks []strictjson.Object,
+	hasNonObject bool,
+	toolUses map[string]declaredToolUse,
+) (blockFields map[string]strictjson.Value, tu declaredToolUse, isError, ok bool) {
+	if hasNonObject || len(blocks) != 1 {
+		return nil, declaredToolUse{}, false, false
+	}
+	fields, err := blocks[0].Collect("type", "tool_use_id", "content", "is_error")
+	if err != nil {
+		return nil, declaredToolUse{}, false, false
+	}
+	btype, err := strictjson.RequiredString(fields, "type")
+	if err != nil || btype != "tool_result" {
+		return nil, declaredToolUse{}, false, false
+	}
+	toolUseID, err := strictjson.RequiredString(fields, "tool_use_id")
+	if err != nil {
+		return nil, declaredToolUse{}, false, false
+	}
+	declared, found := toolUses[toolUseID]
+	if !found || !declared.valid {
+		return nil, declaredToolUse{}, false, false
+	}
+	if errVal, hasErr := fields["is_error"]; hasErr {
+		b, err := errVal.AsBool()
+		if err != nil {
+			return nil, declaredToolUse{}, false, false
+		}
+		isError = b
+	}
+	return fields, declared, isError, true
+}
+
+// isSafePermissionDecision reports whether pdVal and members match one of the
+// sampled non-human permissionDecision forms for tu.
+func isSafePermissionDecision(
+	pdVal strictjson.Value,
+	members map[string]strictjson.Value,
+	tu declaredToolUse,
+	isError bool,
+) bool {
+	pdObj, err := pdVal.AsObject()
+	if err != nil {
+		return false
+	}
+	pdFields, err := pdObj.Collect("decision", "source")
+	if err != nil {
+		return false
+	}
+	decision, err := strictjson.RequiredString(pdFields, "decision")
+	if err != nil {
+		return false
+	}
+	source, err := strictjson.RequiredString(pdFields, "source")
+	if err != nil {
+		return false
+	}
+	switch decision {
+	case permissionDecisionAccept:
+		if _, hasDenial := members["toolDenialKind"]; hasDenial {
+			return false
+		}
+		if tu.name == askUserQuestionTool {
+			return source == permissionSourceUserTemporary && !isError && isDeclaredOptionAnswer(members, tu.questions)
+		}
+		return source == permissionSourceConfig || source == permissionSourceUserTemporary
+	case permissionDecisionReject:
+		denial, err := strictjson.RequiredString(members, "toolDenialKind")
+		return err == nil && tu.name != askUserQuestionTool && source == permissionSourceConfig && denial == toolDenialAutomodeBlocked
+	default:
+		return false
+	}
+}
+
+// userToolResultBlocks returns the object blocks of message.content when
+// content is an array, whether any block has type "tool_result", whether any
+// element was not a JSON object, and whether message and its blocks had no
+// duplicate consumed members.
+func userToolResultBlocks(members map[string]strictjson.Value) (blocks []strictjson.Object, hasToolResult, hasNonObject, ok bool) {
+	messageVal, present := members["message"]
+	if !present {
+		return nil, false, false, true
+	}
+	message, err := messageVal.AsObject()
+	if err != nil {
+		return nil, false, false, true
+	}
+	fields, err := message.Collect("content")
+	if err != nil {
+		return nil, false, false, false
+	}
+	contentVal, present := fields["content"]
+	if !present {
+		return nil, false, false, true
+	}
+	arr, err := contentVal.AsArray()
+	if err != nil {
+		return nil, false, false, true
+	}
+	blocks = make([]strictjson.Object, 0, len(arr))
+	for _, elem := range arr {
+		obj, err := elem.AsObject()
+		if err != nil {
+			hasNonObject = true
+			continue
+		}
+		bf, err := obj.Collect("type")
+		if err != nil {
+			return nil, false, false, false
+		}
+		if t, err := strictjson.RequiredString(bf, "type"); err == nil && t == "tool_result" {
+			hasToolResult = true
+		}
+		blocks = append(blocks, obj)
+	}
+	return blocks, hasToolResult, hasNonObject, true
+}
+
+// hasAnyMember reports whether members contains any of keys.
+func hasAnyMember(members map[string]strictjson.Value, keys ...string) bool {
+	for _, k := range keys {
+		if _, ok := members[k]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// isPlainUserRejection reports whether the tool_result matches the sampled
+// plain user rejection without any user-typed text.
+func isPlainUserRejection(members, blockFields map[string]strictjson.Value, isError bool) bool {
+	if !isError {
+		return false
+	}
+	denial, err := strictjson.RequiredString(members, "toolDenialKind")
+	if err != nil || denial != toolDenialUserRejected {
+		return false
+	}
+	tur, err := strictjson.RequiredString(members, "toolUseResult")
+	if err != nil || tur != plainRejectToolUseResult {
+		return false
+	}
+	content, err := strictjson.RequiredString(blockFields, "content")
+	if err != nil || content != plainRejectContent {
+		return false
+	}
+	return true
+}
+
+// isDeclaredOptionAnswer reports whether toolUseResult carries empty
+// annotations and answers matching every declared question of questions with
+// one of that question's declared option labels.
+func isDeclaredOptionAnswer(members map[string]strictjson.Value, questions map[string][]string) bool {
+	turVal, err := strictjson.Required(members, "toolUseResult")
+	if err != nil {
+		return false
+	}
+	turObj, err := turVal.AsObject()
+	if err != nil {
+		return false
+	}
+	turFields, err := turObj.Collect("answers", "annotations")
+	if err != nil {
+		return false
+	}
+	annVal, err := strictjson.Required(turFields, "annotations")
+	if err != nil {
+		return false
+	}
+	annObj, err := annVal.AsObject()
+	if err != nil {
+		return false
+	}
+	if _, err := annObj.CollectOnly(); err != nil {
+		return false
+	}
+	ansVal, err := strictjson.Required(turFields, "answers")
+	if err != nil {
+		return false
+	}
+	ansObj, err := ansVal.AsObject()
+	if err != nil {
+		return false
+	}
+	qKeys := make([]string, 0, len(questions))
+	for q := range questions {
+		qKeys = append(qKeys, q)
+	}
+	answers, err := ansObj.CollectOnly(qKeys...)
+	if err != nil || len(answers) != len(questions) {
+		return false
+	}
+	for q, opts := range questions {
+		ans, err := answers[q].AsString()
+		if err != nil || !slices.Contains(opts, ans) {
+			return false
+		}
+	}
+	return true
 }

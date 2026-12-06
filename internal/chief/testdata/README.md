@@ -217,3 +217,23 @@ CI のジョブのない PR は、採った時点のこのリポジトリにな�
 | ファイル | 中身 |
 |---|---|
 | `gh/pr-list-open-1144.json` | 開いている PR #1144 の一覧の要素。`mergeable` は `MERGEABLE` |
+
+### タスク 0149 の effort と質問・権限の答えの transcript
+
+タスク 0149 の PR-4（実装計画書のステップ 4-2・4-4）で、2026-12-06 に、Claude Code 2.1.333〜2.1.337 の既存の transcript と人が採取した transcript（計画書の「PR-4 の標本の元」）から必要な行だけを抜き出して採った。
+
+-   **削った項目。** 質問・権限の答えの標本からは、読み取りが読まない大きな項目（`serverClassifierContext`・`serverClassifierRequest`・`wireToolInputs`・`slug`、`message` の `usage`・`container`・`input_transformations`・`diagnostics`・`context_management`、`toolUseResult` の `bashEditDiff`）だけを削り、読み取りが読む項目（`type`・`origin`・`message`・`permissionDecision`・`toolUseResult`・`toolDenialKind`・`userFeedback`・`holdsPersonsWords` など）は採ったまま残した。
+-   **置き換え。** 上の「置き換えたもの」の表のとおり、ホームのパス・ログイン名・利用者名・UUID を置き換えた（UUID の通し番号は effort の標本で `201` から、答えの標本で `301` から使った）。`toolu_`・`msg_`・`req_` の ID も 24 桁の通し番号に置き換え、同じ値は同じ値に置き換えた。
+
+| ファイル | 中身 |
+|---|---|
+| `transcript/claude-effort-switch.jsonl` | 引数つき `/effort`（`medium` → `high`、`saved as your default for new sessions`、2.1.337）。どの行も `origin` を持たない |
+| `transcript/claude-effort-session-only.jsonl` | 引数なし `/effort`（`high`、`this session only`、2.1.333）。どの行も `origin` を持たない |
+| `transcript/claude-answer-select.jsonl` | AskUserQuestion の選択の答え（2.1.336）。`answers` の値が宣言した `label` と全体で一致し、`annotations` は空 |
+| `transcript/claude-answer-free-text.jsonl` | AskUserQuestion の選択肢と一致しない答え（2.1.336）。`answers` の値の 1 つがどの `label` とも一致しない |
+| `transcript/claude-answer-annotated.jsonl` | AskUserQuestion の注記つきの答え（2.1.337）。`answers` の値は `label` と一致するが、`annotations` が空でない |
+| `transcript/claude-answer-permission-accept.jsonl` | 権限の許可（Bash、`user_temporary`、2.1.335） |
+| `transcript/claude-answer-reject-plain-bash.jsonl` | 権限の文のない拒否（Bash、2.1.337）。`permissionDecision` を持たず、`toolDenialKind` が `user-rejected` |
+| `transcript/claude-answer-reject-plain-question.jsonl` | AskUserQuestion の文のない拒否（Esc、2.1.334）。Bash の文のない拒否と同じ形 |
+| `transcript/claude-answer-reject-text-bash.jsonl` | 権限の文のある拒否（Bash、2.1.337）。`permissionDecision` が `reject`・`user_reject`、`userFeedback` と `holdsPersonsWords: true` を持つ |
+| `transcript/claude-answer-reject-text-question.jsonl` | AskUserQuestion の文のある拒否（`Chat about this`、2.1.336）。Bash の文のある拒否と同じ形 |

@@ -155,6 +155,9 @@ const (
 	// NotSentStaffUnreadable is a workspace whose staff record cannot be read
 	// or whose recorded staff pane has a mismatched process group.
 	NotSentStaffUnreadable
+	// NotSentEffortMismatch is an OpenCode pane of another reasoning effort, or
+	// a Claude Code pane that switched to another effort.
+	NotSentEffortMismatch
 )
 
 // String names the reason for the output.
@@ -183,6 +186,7 @@ func (r NotSentReason) String() string {
 		NotSentConditions:      "conditions",
 		NotSentStaffActive:     nameStaffActive,
 		NotSentStaffUnreadable: nameStaffUnreadable,
+		NotSentEffortMismatch:  "effort_mismatch",
 	}
 	if name, ok := names[r]; ok {
 		return name
@@ -201,6 +205,8 @@ const (
 	StepClear
 	// StepModel is Claude Code's /model.
 	StepModel
+	// StepEffort is Claude Code's /effort.
+	StepEffort
 	// StepNew is OpenCode's /new.
 	StepNew
 	// StepCommand is the task command.
@@ -216,6 +222,8 @@ func (s SentStep) String() string {
 		return "clear"
 	case StepModel:
 		return "model"
+	case StepEffort:
+		return "effort"
 	case StepNew:
 		return "new"
 	case StepCommand:
@@ -257,9 +265,125 @@ type ActionResult struct {
 // or /new and the start of a command shows only in the agent's status, so
 // the tool reads again at pollInterval up to pollAttempts times (15 seconds).
 const (
-	pollInterval = 500 * time.Millisecond
-	pollAttempts = 30
+	pollInterval          = 500 * time.Millisecond
+	pollAttempts          = 30
+	chiefCommandStartWait = pollAttempts * pollInterval
 )
+
+// sendRecorder writes the records of one send: chief's send record and
+// stop, or staff's assignment record. The send path calls it and writes no
+// record itself.
+type sendRecorder interface {
+	// begin runs after the check before the first input passed and before
+	// that input; an error sends nothing.
+	begin(ctx context.Context) error
+	// abort runs when the send stopped after begin and before the first
+	// input was typed (the writer refused it, for example).
+	abort(ctx context.Context, reason NotSentReason, detail string) error
+	// typed runs after an input was confirmed, with the agent session the
+	// pane had then.
+	typed(ctx context.Context, step SentStep, session string) error
+	// fail runs when the send stopped after its first input, with the last
+	// input confirmed and the failure.
+	fail(ctx context.Context, last SentStep, f *checkFailure) error
+	// end runs when the command was typed and confirmed to start. staff's
+	// recorder writes no assignment end here: stage 12 writes it.
+	end(ctx context.Context, last SentStep) error
+}
+
+// promptWriter types a prompt into a task pane. PaneWriter, chiefPromptWriter,
+// and StaffPaneWriter implement it.
+type promptWriter interface {
+	Prompt(ctx context.Context, target Agent, p paneinput.Prompt) error
+}
+
+// sendOptions configures one execution of the send path: its recorder,
+// prompt writer, command-start wait, and whether effort is switched (Claude
+// Code) or matched (OpenCode). Chief leaves checkEffort false so its inputs
+// and failure reasons stay unchanged.
+type sendOptions struct {
+	recorder         sendRecorder
+	writer           promptWriter
+	commandStartWait time.Duration
+	checkEffort      bool
+}
+
+// chiefSendRecorder writes chief's send start/end records and workspace stop.
+// Contract: on failure after an input, Stop is always written before EndSend;
+// if Stop fails, EndSend is not written so the unfinished start stops the
+// workspace at the next settle.
+type chiefSendRecorder struct {
+	held  *HeldWorkspace
+	now   func() time.Time
+	build func() (SendRecord, error)
+	id    string
+}
+
+func (r *chiefSendRecorder) begin(_ context.Context) error {
+	rec, err := r.build()
+	if err != nil {
+		return err
+	}
+	id, err := r.held.BeginSend(rec, r.now())
+	if err != nil {
+		return fmt.Errorf("the send record cannot be written: %w", err)
+	}
+	r.id = id
+	return nil
+}
+
+func (r *chiefSendRecorder) abort(_ context.Context, _ NotSentReason, detail string) error {
+	if err := r.held.EndSend(r.id, OutcomeNotSent.String(), detail, StepUnknown, r.now()); err != nil {
+		return fmt.Errorf("the end record cannot be written, so the workspace will stop: %w", err)
+	}
+	return nil
+}
+
+func (*chiefSendRecorder) typed(context.Context, SentStep, string) error { return nil }
+
+func (r *chiefSendRecorder) fail(_ context.Context, last SentStep, f *checkFailure) error {
+	reason := fmt.Sprintf("after %s: %s: %s", last, f.reason, f.detail)
+	if err := r.held.Stop(reason, f.screen, r.id, r.now()); err != nil {
+		return fmt.Errorf("the stop record cannot be written: %w", err)
+	}
+	if err := r.held.EndSend(r.id, OutcomeSentThenFailed.String(), reason, last, r.now()); err != nil {
+		return fmt.Errorf("the end record cannot be written: %w", err)
+	}
+	return nil
+}
+
+func (r *chiefSendRecorder) end(_ context.Context, last SentStep) error {
+	if err := r.held.EndSend(r.id, OutcomeSent.String(), "", last, r.now()); err != nil {
+		// The start without an end would stop the workspace at the next
+		// settle; stop it now so the record and the result agree.
+		wrapped := fmt.Errorf("sent, but the end record cannot be written, so the workspace is stopped: %w", err)
+		_ = r.held.Stop(wrapped.Error(), "", r.id, r.now())
+		return wrapped
+	}
+	return nil
+}
+
+// chiefPromptWriter wraps PaneWriter and removes the pane's skipped-reset
+// records right after the first input succeeds, before waiting for it.
+type chiefPromptWriter struct {
+	writer PaneWriter
+	held   *HeldWorkspace
+	typed  bool
+}
+
+func (w *chiefPromptWriter) Prompt(ctx context.Context, target Agent, p paneinput.Prompt) error {
+	if err := w.writer.Prompt(ctx, target, p); err != nil {
+		return err
+	}
+	if !w.typed {
+		w.typed = true
+		// A reset skipped for this pane is outdated once an input reached
+		// it; a record left behind only waits for start's cleanup, so a
+		// failure here does not change the send.
+		_ = w.held.removePaneSkips(target.Pane)
+	}
+	return nil
+}
 
 // step is one input of a send and the check that it finished.
 type step struct {
@@ -304,6 +428,10 @@ type paneCheck struct {
 	// model asks that an OpenCode pane shows the route's model: before the
 	// first input and before the command after /new.
 	model paneinput.OpenCodeModel
+	// effort, when set, asks that an OpenCode pane shows the route's reasoning
+	// effort (including "-" for no effort): before the first input and before
+	// the command after /new, only when the caller enabled effort checking.
+	effort paneinput.OpenCodeEffort
 	// session, when set, asks that the pane still has this agent session:
 	// the one the previous input left, so a session changed by anyone else
 	// between two inputs stops the send.
@@ -376,6 +504,9 @@ func (s sendContext) checkPane(ctx context.Context, target Agent, check paneChec
 	if check.model != (paneinput.OpenCodeModel{}) && !check.model.Matches(screen.OpenCodeModel) {
 		return fail(NotSentModelMismatch, fmt.Sprintf("the pane shows model %q, not %q; switch it in the pane, then send again", screen.OpenCodeModel, check.model.String()))
 	}
+	if check.effort != (paneinput.OpenCodeEffort{}) && !check.effort.Matches(screen.OpenCodeEffort) {
+		return fail(NotSentEffortMismatch, fmt.Sprintf("the pane shows effort %q, not %q; switch it in the pane, then send again", screen.OpenCodeEffort, check.effort.String()))
+	}
 	return a, nil
 }
 
@@ -422,41 +553,86 @@ func inWorktree(dir, worktree string) bool {
 // OutcomeSentThenFailed; the start record is written before the first input
 // and the end record after the last.
 func (s sendContext) sendCommand(ctx context.Context, cmd paneinput.Command, route paneinput.Route) ActionResult {
+	res, target, steps, first, ok := s.prepareCommandSend(cmd, route, false)
+	if !ok {
+		return res
+	}
+	return s.chiefRun(ctx, res, target, steps, first, route, &cmd)
+}
+
+// sendCommandWith sends cmd by route to the workspace using caller-supplied
+// sendOptions (recorder, prompt writer, command-start wait, and effort check).
+func (s sendContext) sendCommandWith(ctx context.Context, cmd paneinput.Command, route paneinput.Route, opts sendOptions) ActionResult {
+	res, target, steps, first, ok := s.prepareCommandSend(cmd, route, opts.checkEffort)
+	if !ok {
+		return res
+	}
+	return s.run(ctx, res, target, steps, first, route, opts)
+}
+
+// prepareCommandSend validates target, command, and route, and assembles the
+// input sequence and initial check for a command send.
+func (s sendContext) prepareCommandSend(cmd paneinput.Command, route paneinput.Route, checkEffort bool) (res ActionResult, target Agent, steps []step, first paneCheck, ok bool) {
 	text, _ := cmd.Text()
 	model, _ := route.ModelText()
-	res := ActionResult{Workspace: s.ws.Worktree, Input: InputCommand, Command: text, Agent: route.Agent(), Model: model}
-	target, panes, ok := targetPane(s.ws, route.Agent())
-	if !ok {
+	res = ActionResult{Workspace: s.ws.Worktree, Input: InputCommand, Command: text, Agent: route.Agent(), Model: model}
+	target, panes, found := targetPane(s.ws, route.Agent())
+	if !found {
 		res.Outcome, res.Reason, res.Panes = OutcomeNotSent, NotSentPaneAmbiguous, panes
 		res.Detail = "the workspace has no single pane of the route's agent"
-		return res
+		return res, Agent{}, nil, paneCheck{}, false
 	}
 	res.Pane = target.Pane.String()
 	typeCmd, err := paneinput.TypeCommand(cmd)
 	if err != nil {
-		return notSent(res, NotSentUnreadable, "the command cannot be typed: "+err.Error())
+		return notSent(res, NotSentUnreadable, "the command cannot be typed: "+err.Error()), Agent{}, nil, paneCheck{}, false
 	}
 	if cmd.Route() == paneinput.RouteMergemain && route.Agent() != paneinput.AgentClaudeCode {
-		return notSent(res, NotSentUnreadable, "/mergemain can only be sent to Claude Code")
+		return notSent(res, NotSentUnreadable, "/mergemain can only be sent to Claude Code"), Agent{}, nil, paneCheck{}, false
 	}
-	var steps []step
-	first := paneCheck{}
 	switch route.Agent() {
 	case paneinput.AgentClaudeCode:
 		switchModel, err := paneinput.SwitchModel(route.ClaudeModel())
 		if err != nil {
-			return notSent(res, NotSentUnreadable, "the route's model cannot be typed: "+err.Error())
+			return notSent(res, NotSentUnreadable, "the route's model cannot be typed: "+err.Error()), Agent{}, nil, paneCheck{}, false
 		}
-		steps = []step{{StepClear, paneinput.ClearSession()}, {StepModel, switchModel}, {StepCommand, typeCmd}}
+		steps = []step{{StepClear, paneinput.ClearSession()}, {StepModel, switchModel}}
+		if checkEffort {
+			switchEffort, err := paneinput.SwitchEffort(route.ClaudeEffort())
+			if err != nil {
+				return notSent(res, NotSentUnreadable, "the route's effort cannot be typed: "+err.Error()), Agent{}, nil, paneCheck{}, false
+			}
+			steps = append(steps, step{StepEffort, switchEffort})
+		}
+		steps = append(steps, step{StepCommand, typeCmd})
 		first.transcript = true
 		first.session = s.fixprSession
 	case paneinput.AgentOpenCode:
 		steps = []step{{StepNew, paneinput.NewSession()}, {StepCommand, typeCmd}}
 		first.model = route.OpenCodeModel()
+		if checkEffort {
+			first.effort = route.OpenCodeEffort()
+		}
 	default:
-		return notSent(res, NotSentUnreadable, "the route has no agent")
+		return notSent(res, NotSentUnreadable, "the route has no agent"), Agent{}, nil, paneCheck{}, false
 	}
-	return s.run(ctx, res, target, steps, first, route, &cmd)
+	return res, target, steps, first, true
+}
+
+// chiefRun executes run with chief's recorder, prompt writer, and default
+// command-start wait.
+func (s sendContext) chiefRun(ctx context.Context, res ActionResult, target Agent, steps []step, first paneCheck, route paneinput.Route, cmd *paneinput.Command) ActionResult {
+	rec := &chiefSendRecorder{
+		held:  s.held,
+		now:   s.deps.Now,
+		build: func() (SendRecord, error) { return s.buildSendRecord(res, steps, cmd) },
+	}
+	writer := &chiefPromptWriter{writer: s.writer, held: s.held}
+	return s.run(ctx, res, target, steps, first, route, sendOptions{
+		recorder:         rec,
+		writer:           writer,
+		commandStartWait: chiefCommandStartWait,
+	})
 }
 
 // buildSendRecord assembles the start record for a command or reset send,
@@ -503,10 +679,12 @@ func notSent(res ActionResult, reason NotSentReason, detail string) ActionResult
 }
 
 // run types steps into target after checking it before each, waiting for
-// each to finish. cmd is the task command the steps end with, nil for a
-// reset; its kind and argument go into the send's start record, the only
-// record that declares them.
-func (s sendContext) run(ctx context.Context, res ActionResult, target Agent, steps []step, first paneCheck, route paneinput.Route, cmd *paneinput.Command) ActionResult {
+// each to finish. Every record write goes through opts.recorder and every
+// pane input through opts.writer.
+func (s sendContext) run(ctx context.Context, res ActionResult, target Agent, steps []step, first paneCheck, route paneinput.Route, opts sendOptions) ActionResult {
+	if opts.recorder == nil || opts.writer == nil {
+		return notSent(res, NotSentUnreadable, "send options lack a recorder or prompt writer")
+	}
 	agent, failed := s.checkPane(ctx, target, first)
 	if failed != nil {
 		res = notSent(res, failed.reason, failed.detail)
@@ -518,13 +696,8 @@ func (s sendContext) run(ctx context.Context, res ActionResult, target Agent, st
 			return notSent(res, reason, err.Error())
 		}
 	}
-	rec, err := s.buildSendRecord(res, steps, cmd)
-	if err != nil {
+	if err := opts.recorder.begin(ctx); err != nil {
 		return notSent(res, NotSentUnreadable, err.Error())
-	}
-	id, err := s.held.BeginSend(rec, s.deps.Now())
-	if err != nil {
-		return notSent(res, NotSentUnreadable, "the send record cannot be written: "+err.Error())
 	}
 	last := StepUnknown
 	for i, st := range steps {
@@ -532,33 +705,39 @@ func (s sendContext) run(ctx context.Context, res ActionResult, target Agent, st
 			check := paneCheck{session: agent.Session}
 			if st.kind == StepCommand && route.Agent() == paneinput.AgentOpenCode {
 				check.model = route.OpenCodeModel()
+				if opts.checkEffort {
+					check.effort = route.OpenCodeEffort()
+				}
 			}
 			agent, failed = s.checkPane(ctx, agent, check)
 			if failed != nil {
-				return s.fail(res, id, last, failed)
+				return s.fail(ctx, opts.recorder, res, last, failed)
 			}
 		}
-		if failedRes, ok := s.prompt(ctx, res, id, agent, st, last); !ok {
+		if failedRes, ok := s.prompt(ctx, opts, res, agent, st, last); !ok {
 			return failedRes
 		}
-		agent, failed = s.await(ctx, agent, st, route)
-		if failed == nil && i+1 < len(steps) {
+		agent, failed = s.await(ctx, agent, st, route, opts)
+		if failed != nil {
+			return s.fail(ctx, opts.recorder, res, st.kind, failed)
+		}
+		if err := opts.recorder.typed(ctx, st.kind, agent.Session); err != nil {
+			return s.fail(ctx, opts.recorder, res, st.kind, &checkFailure{reason: NotSentUnreadable, detail: err.Error(), agent: agent})
+		}
+		if i+1 < len(steps) {
 			// The agent the step's wait returned stays the one the next
 			// check compares with, so a session that changes during this
 			// wait still stops the send there.
 			_, failed = s.awaitAccepting(ctx, agent, st.kind)
-		}
-		if failed != nil {
-			return s.fail(res, id, st.kind, failed)
+			if failed != nil {
+				return s.fail(ctx, opts.recorder, res, st.kind, failed)
+			}
 		}
 		last = st.kind
 	}
 	res.Outcome = OutcomeSent
-	if err := s.held.EndSend(id, res.Outcome.String(), "", last, s.deps.Now()); err != nil {
-		// The start without an end would stop the workspace at the next
-		// settle; stop it now so the record and the result agree.
-		res.Detail = "sent, but the end record cannot be written, so the workspace is stopped: " + err.Error()
-		_ = s.held.Stop(res.Detail, "", id, s.deps.Now())
+	if err := opts.recorder.end(ctx, last); err != nil {
+		res.Detail = err.Error()
 	}
 	return res
 }
@@ -566,59 +745,54 @@ func (s sendContext) run(ctx context.Context, res ActionResult, target Agent, st
 // prompt types st into agent, the step after last, and returns false with
 // the result when it failed. A refusal of the writer before the first input
 // reached nothing and ends the send as not sent; any other failure counts
-// as typed. After the first input, the pane's skipped resets are removed.
-func (s sendContext) prompt(ctx context.Context, res ActionResult, id string, agent Agent, st step, last SentStep) (ActionResult, bool) {
-	if err := s.writer.Prompt(ctx, agent, st.prompt); err != nil {
+// as typed.
+func (s sendContext) prompt(ctx context.Context, opts sendOptions, res ActionResult, agent Agent, st step, last SentStep) (ActionResult, bool) {
+	if err := opts.writer.Prompt(ctx, agent, st.prompt); err != nil {
 		if errors.Is(err, errWriteRefused) {
 			if last == StepUnknown {
 				// The writer refused before running herdr: nothing reached
 				// the pane.
 				res = notSent(res, NotSentUnreadable, err.Error())
-				if eerr := s.held.EndSend(id, res.Outcome.String(), err.Error(), StepUnknown, s.deps.Now()); eerr != nil {
-					res.Detail += "; the end record cannot be written, so the workspace will stop: " + eerr.Error()
+				if aerr := opts.recorder.abort(ctx, NotSentUnreadable, err.Error()); aerr != nil {
+					res.Detail += "; " + aerr.Error()
 				}
 				return res, false
 			}
 			// The writer refused before running herdr for st, so only the
 			// previously completed step last was typed.
-			return s.fail(res, id, last, &checkFailure{reason: NotSentUnreadable, detail: err.Error(), agent: agent}), false
+			return s.fail(ctx, opts.recorder, res, last, &checkFailure{reason: NotSentUnreadable, detail: err.Error(), agent: agent}), false
 		}
 		// Herdr may have typed the input before it failed, so a failed
 		// write counts as typed.
-		return s.fail(res, id, st.kind, &checkFailure{reason: NotSentUnreadable, detail: "herdr agent prompt failed: " + err.Error(), agent: agent}), false
-	}
-	if last == StepUnknown {
-		// A reset skipped for this pane is outdated once an input reached
-		// it; a record left behind only waits for start's cleanup, so a
-		// failure here does not change the send.
-		_ = s.held.removePaneSkips(agent.Pane)
+		return s.fail(ctx, opts.recorder, res, st.kind, &checkFailure{reason: NotSentUnreadable, detail: "herdr agent prompt failed: " + err.Error(), agent: agent}), false
 	}
 	return res, true
 }
 
-// fail records a failure after an input: the stop first, then the end, so a
-// send that ended has its stop written. When the stop cannot be written the
-// end is not written either, and the start alone stops the workspace at the
-// next settle.
-func (s sendContext) fail(res ActionResult, id string, last SentStep, f *checkFailure) ActionResult {
+// fail records a failure after an input through rec and fills res.
+func (s sendContext) fail(ctx context.Context, rec sendRecorder, res ActionResult, last SentStep, f *checkFailure) ActionResult {
 	res.Outcome, res.Reason, res.Step, res.Detail = OutcomeSentThenFailed, f.reason, last, f.detail
 	res.Left, res.Status, res.Screen = f.left, f.agent.Status, f.screen
-	reason := fmt.Sprintf("after %s: %s: %s", last, f.reason, f.detail)
-	if err := s.held.Stop(reason, f.screen, id, s.deps.Now()); err != nil {
-		res.Detail += "; the stop record cannot be written: " + err.Error()
-		return res
-	}
-	if err := s.held.EndSend(id, res.Outcome.String(), reason, last, s.deps.Now()); err != nil {
-		res.Detail += "; the end record cannot be written: " + err.Error()
+	if err := rec.fail(ctx, last, f); err != nil {
+		res.Detail += "; " + err.Error()
 	}
 	return res
+}
+
+// commandStartAttempts converts a command-start wait duration into poll
+// attempts at pollInterval, rounding up. A non-positive wait fails closed.
+func commandStartAttempts(wait time.Duration) (int, bool) {
+	if wait <= 0 {
+		return 0, false
+	}
+	return int((wait + pollInterval - 1) / pollInterval), true
 }
 
 // await waits until the input of st finished: /clear gave the pane a new
 // session, /model is recorded in the new session's transcript with the
 // route's model, /new shows a new session, and the command made the agent
 // start. Contract: a wait that runs out is a failure, never success.
-func (s sendContext) await(ctx context.Context, before Agent, st step, route paneinput.Route) (Agent, *checkFailure) {
+func (s sendContext) await(ctx context.Context, before Agent, st step, route paneinput.Route, opts sendOptions) (Agent, *checkFailure) {
 	switch st.kind {
 	case StepClear:
 		return s.poll(ctx, before, NotSentNoStep, "the session did not change after /clear", func(a Agent, _ string) bool {
@@ -630,12 +804,18 @@ func (s sendContext) await(ctx context.Context, before Agent, st step, route pan
 		})
 	case StepModel:
 		return s.awaitModel(ctx, before, route.ClaudeModel())
+	case StepEffort:
+		return s.awaitEffort(ctx, before, route.ClaudeEffort())
 	case StepCommand:
+		attempts, ok := commandStartAttempts(opts.commandStartWait)
+		if !ok {
+			return before, &checkFailure{reason: NotSentUnreadable, detail: "command start wait must be positive", agent: before}
+		}
 		// Only the agent's status shows that the command started: a changed
 		// state_change_seq alone does not, since a command typed but not
 		// submitted can sit in the input line while the state changes for
 		// another reason.
-		return s.poll(ctx, before, NotSentNoStep, "the agent did not start the command", func(a Agent, _ string) bool {
+		return s.pollWith(ctx, before, attempts, NotSentNoStep, "the agent did not start the command", func(a Agent, _ string) bool {
 			return a.Status == AgentWorking || a.Status == AgentBlocked
 		})
 	default:
@@ -660,9 +840,15 @@ func (s sendContext) awaitAccepting(ctx context.Context, before Agent, kind Sent
 // poll reads the pane until done holds, up to pollAttempts times. A wait
 // that runs out fails with reason and why as its detail.
 func (s sendContext) poll(ctx context.Context, before Agent, reason NotSentReason, why string, done func(Agent, string) bool) (Agent, *checkFailure) {
+	return s.pollWith(ctx, before, pollAttempts, reason, why, done)
+}
+
+// pollWith reads the pane until done holds, up to attempts times. A wait
+// that runs out fails with reason and why as its detail.
+func (s sendContext) pollWith(ctx context.Context, before Agent, attempts int, reason NotSentReason, why string, done func(Agent, string) bool) (Agent, *checkFailure) {
 	last := before
 	var raw string
-	for range pollAttempts {
+	for range attempts {
 		if err := s.deps.Sleep(ctx, pollInterval); err != nil {
 			return last, &checkFailure{reason: NotSentNoStep, detail: err.Error(), agent: last}
 		}
@@ -690,11 +876,48 @@ func (s sendContext) poll(ctx context.Context, before Agent, reason NotSentReaso
 // names want, up to transcriptReads times. A record of another model fails
 // at once: the pane runs another model than the route's.
 func (s sendContext) awaitModel(ctx context.Context, before Agent, want paneinput.ClaudeModel) (Agent, *checkFailure) {
+	return s.awaitTranscriptSwitch(
+		ctx, before,
+		"no /model record in the transcript",
+		NotSentModelMismatch, "the transcript records a switch to another model",
+		func(data []byte) (SwitchKind, bool) {
+			got := readModelSwitch(data)
+			return got.Kind, want != paneinput.ClaudeModelUnknown && got.Model == want
+		},
+	)
+}
+
+// awaitEffort reads the new session's transcript until its /effort record
+// names want, up to transcriptReads times. A record of another effort fails
+// at once: the pane switched to another effort than the route's.
+func (s sendContext) awaitEffort(ctx context.Context, before Agent, want paneinput.ClaudeEffort) (Agent, *checkFailure) {
+	return s.awaitTranscriptSwitch(
+		ctx, before,
+		"no /effort record in the transcript",
+		NotSentEffortMismatch, "the transcript records a switch to another effort",
+		func(data []byte) (SwitchKind, bool) {
+			got := readEffortSwitch(data)
+			return got.Kind, want != paneinput.ClaudeEffortUnknown && got.Effort == want
+		},
+	)
+}
+
+// awaitTranscriptSwitch rereads the new session's transcript until check
+// reports SwitchFound (succeeding on match or failing immediately with
+// mismatchReason) or retries run out (NotSentNoTranscript).
+func (s sendContext) awaitTranscriptSwitch(
+	ctx context.Context,
+	before Agent,
+	noRecordDetail string,
+	mismatchReason NotSentReason,
+	mismatchDetail string,
+	check func([]byte) (SwitchKind, bool),
+) (Agent, *checkFailure) {
 	path, err := transcriptPath(s.deps.Env, before.Dir, before.Session)
 	if err != nil {
 		return before, &checkFailure{reason: NotSentNoTranscript, detail: err.Error(), agent: before}
 	}
-	why := "no /model record in the transcript"
+	why := noRecordDetail
 	for range transcriptReads {
 		if err := s.deps.Sleep(ctx, transcriptInterval); err != nil {
 			return before, &checkFailure{reason: NotSentNoTranscript, detail: err.Error(), agent: before}
@@ -704,13 +927,13 @@ func (s sendContext) awaitModel(ctx context.Context, before Agent, want paneinpu
 			why = err.Error()
 			continue
 		}
-		got := readModelSwitch(data)
+		kind, matched := check(data)
 		switch {
-		case got.Kind == SwitchFound && got.Model == want:
+		case kind == SwitchFound && matched:
 			return before, nil
-		case got.Kind == SwitchFound:
-			return before, &checkFailure{reason: NotSentModelMismatch, detail: "the transcript records a switch to another model", agent: before}
-		case got.Kind == SwitchUnreadable:
+		case kind == SwitchFound:
+			return before, &checkFailure{reason: mismatchReason, detail: mismatchDetail, agent: before}
+		case kind == SwitchUnreadable:
 			why = whyTranscriptLine
 		}
 	}

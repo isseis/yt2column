@@ -372,33 +372,49 @@ func openCodePrompt(lines []screenLine) Screen {
 	if !ok {
 		return unmatched
 	}
-	// The model is the text between the first and the last separator, or,
-	// for a model with no reasoning effort and so one separator (as in
-	// opencode-model-no-effort.ansi), all the text after it.
-	firstSep := strings.Index(status, openCodeModelSeparator)
-	lastSep := strings.LastIndex(status, openCodeModelSeparator)
-	if firstSep < 1 {
+	model, effort, ok := parseOpenCodeStatusLine(status)
+	if !ok {
 		return unmatched
 	}
-	start := firstSep + len(openCodeModelSeparator)
-	if lastSep == firstSep {
-		lastSep = len(status)
-	}
-	// Separators that overlap or touch leave no model.
-	if lastSep <= start {
-		return unmatched
-	}
-	model := status[start:lastSep]
 	input, ok := openCodeInput(box[1 : len(box)-openCodeBoxPadding])
 	if !ok {
 		return unmatched
 	}
 	return Screen{
-		Kind:          ScreenPrompt,
-		Input:         input,
-		OpenCodeModel: model,
-		NewSession:    openCodeNewSession(lines[:first]),
+		Kind:           ScreenPrompt,
+		Input:          input,
+		OpenCodeModel:  model,
+		OpenCodeEffort: effort,
+		NewSession:     openCodeNewSession(lines[:first]),
 	}
+}
+
+// parseOpenCodeStatusLine extracts the model and optional reasoning effort
+// from OpenCode's status line. The model is the text between the first and
+// the last separator, or, for a model with no reasoning effort and so one
+// separator (as in opencode-model-no-effort.ansi), all the text after it.
+// When there are two or more separators, the text after the last separator is
+// the reasoning effort; an empty trailing effort is rejected.
+func parseOpenCodeStatusLine(status string) (model, effort string, ok bool) {
+	firstSep := strings.Index(status, openCodeModelSeparator)
+	lastSep := strings.LastIndex(status, openCodeModelSeparator)
+	if firstSep < 1 || strings.HasSuffix(status, strings.TrimRight(openCodeModelSeparator, " ")) {
+		return "", "", false
+	}
+	start := firstSep + len(openCodeModelSeparator)
+	if lastSep == firstSep {
+		lastSep = len(status)
+	} else {
+		effort = status[lastSep+len(openCodeModelSeparator):]
+		if effort == "" {
+			return "", "", false
+		}
+	}
+	// Separators that overlap or touch leave no model.
+	if lastSep <= start {
+		return "", "", false
+	}
+	return status[start:lastSep], effort, true
 }
 
 // openCodeInput reads the input lines of the box. The input is empty when
