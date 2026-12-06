@@ -878,7 +878,8 @@ func TestFinishStopsOnIgnoredChange(t *testing.T) {
 }
 
 // TestWorktreeIgnoresProcessDir runs Worktree's Begin, Inspect, Finish, Push,
-// CheckReviewState, and PushReviewed against repository A while the process's
+// CheckReviewState, PushReviewed, ReviewBegin, CheckAfterBaseline, and
+// PushAfterBaseline against repository A while the process's
 // working directory is a different repository B. Only A and A's remote change;
 // B and B's remote stay untouched. Serial because it calls t.Chdir.
 func TestWorktreeIgnoresProcessDir(t *testing.T) {
@@ -986,6 +987,36 @@ func TestWorktreeIgnoresProcessDir(t *testing.T) {
 	}
 	if len(subRouter.Calls) != 0 {
 		t.Errorf("subW invoked git before checkReviewInput failed: %v", subRouter.Calls)
+	}
+
+	// The merge gate's calls read A as well.
+	gate, err := w.ReviewBegin(t.Context())
+	if err != nil {
+		t.Fatalf("ReviewBegin(A) = %v", err)
+	}
+	repoA.Write(testFile, "gate fix in A\n")
+	repoA.CommitAll("gate fix")
+	gateHead := repoA.Head()
+	gateState, err := w.CheckAfterBaseline(t.Context(), gate)
+	if err != nil || gateState.Head != gateHead || gateState.Commits != 1 {
+		t.Errorf("CheckAfterBaseline(A) = %+v, %v; want head=%s commits=1", gateState, err, gateHead)
+	}
+	gatePush, err := w.PushAfterBaseline(t.Context(), gate)
+	if err != nil || !gatePush.Pushed || gatePush.Commit != gateHead {
+		t.Fatalf("PushAfterBaseline(A) = %+v, %v; want pushed %s", gatePush, err, gateHead)
+	}
+	if got := repoA.RemoteHead(); got != gateHead {
+		t.Errorf("A remote after PushAfterBaseline = %s, want %s", got, gateHead)
+	}
+	gateSubW, gateSubRouter := newTestWorktree(t, filepath.Join(repoA.Dir, "docs"), repoA.Home)
+	if _, err := gateSubW.CheckAfterBaseline(t.Context(), gate); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("CheckAfterBaseline(A/docs) = %v, want ErrInvalidInput", err)
+	}
+	if _, err := gateSubW.PushAfterBaseline(t.Context(), gate); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("PushAfterBaseline(A/docs) = %v, want ErrInvalidInput", err)
+	}
+	if len(gateSubRouter.Calls) != 0 {
+		t.Errorf("a merge gate call below the top invoked git: %v", gateSubRouter.Calls)
 	}
 
 	// Verify a watched target change in A is detected against A's content
@@ -1123,6 +1154,17 @@ func TestGitCallTimeouts(t *testing.T) {
 		}
 		if n := wantGitDeadlines(t, router.Deadlines, 0); n != 0 || indexOf(router.Calls, "git push") < 0 {
 			t.Errorf("Push made %d git commit calls and calls %v, want a push and no commit", n, router.Calls)
+		}
+	})
+	t.Run("push_after_baseline", func(t *testing.T) {
+		t.Parallel()
+		g := newMergeGate(t, newTestRepo(t), 1)
+		w, router := newTestWorktree(t, g.r.Dir, g.r.Home)
+		if _, err := w.PushAfterBaseline(t.Context(), g.base); err != nil {
+			t.Fatalf("PushAfterBaseline: %v", err)
+		}
+		if n := wantGitDeadlines(t, router.Deadlines, 0); n != 0 || indexOf(router.Calls, "git push") < 0 {
+			t.Errorf("PushAfterBaseline made %d git commit calls and calls %v, want a push and no commit", n, router.Calls)
 		}
 	})
 	t.Run("push_reviewed", func(t *testing.T) {

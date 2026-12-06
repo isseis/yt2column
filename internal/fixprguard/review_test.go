@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -47,36 +46,7 @@ func (p reviewRound) addReviewCommits(n int) {
 }
 
 // mergeOnHead makes HEAD a merge commit of a side branch made at HEAD.
-func (p reviewRound) mergeOnHead() {
-	p.r.Git("switch", "-q", "-c", "side")
-	p.r.Write("docs/notes/side.md", "side\n")
-	p.r.CommitAll("side")
-	p.r.Git("switch", "-q", testBranch)
-	p.r.Write("docs/notes/main.md", "main\n")
-	p.r.CommitAll("main")
-	p.r.Git("merge", "-q", "--no-ff", "-m", "merge", "side")
-}
-
-// wantLineRule fails unless err is a head stop for rule, a rule the
-// published list (which the guide is checked against) names.
-func wantLineRule(t *testing.T, err error, rule lineRule) {
-	t.Helper()
-	wantStateParts(t, err, PartHead)
-	if stateErr, ok := errors.AsType[*GitStateError](err); ok && stateErr.Rule != string(rule) {
-		t.Errorf("rule = %q, want %q", stateErr.Rule, rule)
-	}
-	if !slices.Contains(HeadLineRules(), string(rule)) {
-		t.Errorf("rule %q is not in HeadLineRules", rule)
-	}
-}
-
-// wantNoRule fails unless err is a GitStateError without a rule.
-func wantNoRule(t *testing.T, err error) {
-	t.Helper()
-	if stateErr, ok := errors.AsType[*GitStateError](err); !ok || stateErr.Rule != "" {
-		t.Errorf("err = %v, want a GitStateError without a rule", err)
-	}
-}
+func (p reviewRound) mergeOnHead() { mergeGate{r: p.r}.mergeOnHead() }
 
 func TestCheckReviewStateLine(t *testing.T) {
 	t.Parallel()
@@ -229,36 +199,6 @@ func TestCheckReviewStateInput(t *testing.T) {
 	})
 }
 
-// TestGitStateErrorText: the one-line diagnostic is the output contract for a
-// head stop (a fixed rule word and never a SHA), so its wording is checked.
-func TestGitStateErrorText(t *testing.T) {
-	t.Parallel()
-	plain := &GitStateError{Parts: []string{PartConfig}}
-	if got, want := plain.Error(), ErrGitStateChanged.Error()+": config"; got != want {
-		t.Errorf("Error() = %q, want %q", got, want)
-	}
-	ruled := lineError(lineTooLong)
-	if got, want := ruled.Error(), ErrGitStateChanged.Error()+": head (rule "+string(lineTooLong)+")"; got != want {
-		t.Errorf("Error() = %q, want %q", got, want)
-	}
-	// The rules must be told apart by name alone.
-	rules := HeadLineRules()
-	if distinct := len(slices.Compact(slices.Sorted(slices.Values(rules)))); distinct != len(rules) {
-		t.Errorf("HeadLineRules() = %v, want distinct names", rules)
-	}
-}
-
-// failRemotePushes makes the remote refuse every push.
-func failRemotePushes(t *testing.T, r *testRepo) {
-	t.Helper()
-	hooks := filepath.Join(r.Remote, "hooks")
-	if err := os.MkdirAll(hooks, testDirMode); err != nil {
-		t.Fatal(err)
-	}
-	writeFile(t, filepath.Join(hooks, "pre-receive"), "#!/bin/sh\nexit 1\n")
-	chmod(t, filepath.Join(hooks, "pre-receive"), 0o700)
-}
-
 func TestPushReviewed(t *testing.T) {
 	t.Parallel()
 	t.Run("pushes_the_checked_head", func(t *testing.T) {
@@ -344,13 +284,6 @@ func TestPushReviewed(t *testing.T) {
 			t.Errorf("PushReviewed = %v, want a git failure of ls-remote, not of push", err)
 		}
 	})
-}
-
-func wantInvalidInput(t *testing.T, err error) {
-	t.Helper()
-	if !errors.Is(err, ErrInvalidInput) {
-		t.Errorf("err = %v, want ErrInvalidInput", err)
-	}
 }
 
 func TestPushReviewedStops(t *testing.T) {
