@@ -142,11 +142,15 @@ func (s *rrState) mergeGateTargets(ctx context.Context, unseen []string, pats rr
 	var lines []string
 	commits, places := 0, 0
 	for i, id := range ordered {
-		v, isMerge, err := s.mergeVerdictOf(ctx, id)
+		c, err := s.commit(ctx, id)
 		if err != nil {
 			return "", err
 		}
-		if !isMerge {
+		_, single, err := c.single()
+		if err != nil {
+			return "", err
+		}
+		if single {
 			if i >= from {
 				lines = append(lines, "commit "+id)
 				commits++
@@ -154,8 +158,13 @@ func (s *rrState) mergeGateTargets(ctx context.Context, unseen []string, pats rr
 			continue
 		}
 		if form != formCommits {
-			// No merge commit lies between START and HEAD.
+			// No merge commit lies between START and HEAD, so a merge
+			// before START is not classified.
 			continue
+		}
+		v, err := s.classifyMerge(ctx, id)
+		if err != nil {
+			return "", err
 		}
 		if v.kind == mergeUnconfirmable {
 			return s.mergeGateWhole(ctx, ordered)

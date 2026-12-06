@@ -71,8 +71,10 @@
 //     repository's object directory gains no object and no object's content
 //     changes, though git may refresh the modification time of an object or
 //     pack the repository already holds (freshening). When a merge
-//     computation runs, an empty or relative TMPDIR, or a directory that
-//     cannot be made or removed, fails the mode.
+//     computation runs, an empty or relative TMPDIR, a directory that
+//     cannot be made or removed, or a common git directory that git cannot
+//     name as one absolute path or whose object directory holds ':', fails
+//     the mode.
 //   - A commit judged is known to be seen when it is any of:
 //       * empty: one parent, and no difference from it;
 //       * a plan checkbox commit: one parent, changing only PLAN, a regular
@@ -152,8 +154,11 @@
 //     that fails while checking it is a failure of the mode, never a failed
 //     check.
 //   - Inputs: git's object database and the arguments, and, for the merge
-//     computation, the repository's info/attributes and git configuration
-//     that internal/gitmerge's refusal rules read; no work tree file and
+//     computation, the repository's info/attributes and git configuration:
+//     internal/gitmerge's refusal rules read info/attributes and the merge
+//     settings, and git merge-tree reads the repository's configuration as
+//     any git merge does, except what gitmerge.MergeConfig sets (so a local
+//     setting such as merge.renames can change git's merge); no work tree file and
 //     nothing on standard input. Of the caller's environment only
 //     Invocation's PATH, HOME, and TMPDIR reach git; the caller's GIT_
 //     variables and the global and system git configuration and attributes

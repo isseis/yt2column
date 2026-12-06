@@ -31,7 +31,9 @@ type scratchObjects struct {
 // directory is made at the first call of a run and removed by close. A TMPDIR
 // that is empty or relative is a failure of the mode, not a fallback to the
 // environment's default: the tool's working directory is the caller's, which
-// may be inside the work tree.
+// may be inside the work tree. So is a common git directory that git cannot
+// name as one absolute path, or whose object directory holds ':', which
+// GIT_ALTERNATE_OBJECT_DIRECTORIES cannot carry.
 func (s *rrState) mergeGit(ctx context.Context) (gitClient, error) {
 	if s.scratch != nil {
 		return s.scratch.g, nil
@@ -48,10 +50,10 @@ func (s *rrState) mergeGit(ctx context.Context) (gitClient, error) {
 		return gitClient{}, fmt.Errorf("%w: rev-parse --git-common-dir printed %q", errGit, out)
 	}
 	objects := filepath.Join(common, "objects")
-	// GIT_ALTERNATE_OBJECT_DIRECTORIES is a ':'-separated list whose entries
-	// git unquotes when they start with '"'; such a path is refused, not
-	// quoted.
-	if strings.ContainsAny(objects, ":\"") {
+	// GIT_ALTERNATE_OBJECT_DIRECTORIES is a ':'-separated list, so a path
+	// with ':' is refused, not quoted. git unquotes only an entry that
+	// starts with '"', which an absolute path never does.
+	if strings.Contains(objects, ":") {
 		return gitClient{}, fmt.Errorf("%w: the object directory %q cannot be an alternate", errGit, objects)
 	}
 	dir, err := os.MkdirTemp(s.tmpDir, scratchPrefix)
@@ -99,8 +101,9 @@ func (s *rrState) soleMergeBase(ctx context.Context, a, b string) (string, bool)
 // temporary object directory (mergeGit). ok is false when the merge cannot
 // be confirmed: p1 and p2 have other than one merge-base, a refusal rule
 // applies, git merge-tree fails or prints another form, or m's tree cannot
-// be read. A conflicted merge is not the same. err reports only that the
-// temporary object directory cannot be made, which fails the mode.
+// be read. A conflicted merge is not the same. err reports only that
+// mergeGit fails (the temporary object directory cannot be made, or the
+// object directory cannot be an alternate), which fails the mode.
 func (s *rrState) recomputedSame(ctx context.Context, m, p1, p2 string) (same, ok bool, err error) {
 	base, ok := s.soleMergeBase(ctx, p1, p2)
 	if !ok {
@@ -154,8 +157,8 @@ type mergeVerdict struct {
 }
 
 // classifyMerge returns (once per run) the verdict of the merge commit id.
-// err reports only that the temporary object directory cannot be made or
-// removed, which fails the mode; every other failure makes the merge
+// err reports only that mergeGit fails (recomputedSame), which fails the
+// mode; every other failure makes the merge
 // unconfirmable.
 func (s *rrState) classifyMerge(ctx context.Context, id string) (mergeVerdict, error) {
 	if v, ok := s.verdicts[id]; ok {

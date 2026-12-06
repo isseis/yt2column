@@ -335,3 +335,22 @@ func TestRecomputedSameTmpDir(t *testing.T) {
 		})
 	}
 }
+
+// TestMergeGateRangeFormLeavesEarlierMerges checks that merge-gate's range
+// form does not compute a merge commit before START: with a TMPDIR that
+// would fail any merge computation, the commit after a merge of main still
+// gets its REVIEW.
+func TestMergeGateRangeFormLeavesEarlierMerges(t *testing.T) {
+	t.Parallel()
+	m := newMergeShape(t, map[string]string{"m.txt": "main\n"}, map[string]string{"f.txt": "feature\n"})
+	merge := m.cleanMerge()
+	m.f.write("g.txt", []byte("after\n"))
+	c := m.f.commit("after the merge")
+	s := m.state(t, "", c)
+	s.tmpDir = ""
+	got, err := s.mergeGateTargets(context.Background(), []string{c}, rrPatterns{}, sideHeavy)
+	want := "REVIEW " + merge + " 1 range\ncommit " + c + "\n"
+	if err != nil || got != want {
+		t.Errorf("mergeGateTargets = %q, %v; want %q, nil", got, err, want)
+	}
+}

@@ -162,8 +162,9 @@ func (s *rrState) mergeReference(ctx context.Context, base, theirs string) (merg
 // referenceWords returns the words that name the document at path, when
 // path is under one of the three directories: the path itself; for a task
 // document, its task directory's name (taskDir, which must start with four
-// digits and "_"), and its bare file name as bare, which names it only in a
-// file of the same task directory; for an ADR whose file name starts with
+// digits and "_"), and its bare file name (its last path element, at any
+// depth below the task directory) as bare, which names it only in a file of
+// the same task directory; for an ADR whose file name starts with
 // four digits and "-", "ADR-<digits>" and the file name; for a command
 // definition, the path below .claude/commands/. A bare four-digit number and
 // any other bare file name are never words. ok is false for a path outside
@@ -176,9 +177,7 @@ func referenceWords(path string) (words [][]byte, taskDir string, bare []byte, o
 		if nested && isNumbered(dir, '_') {
 			words = append(words, []byte(dir))
 			taskDir = dir
-			if !strings.Contains(file, "/") {
-				bare = []byte(file)
-			}
+			bare = []byte(file[strings.LastIndexByte(file, '/')+1:])
 		}
 	case strings.HasPrefix(path, adrDirPrefix):
 		file := strings.TrimPrefix(path, adrDirPrefix)

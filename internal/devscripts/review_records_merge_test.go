@@ -103,6 +103,16 @@ func mergeReferenceCases() []rrCase {
 					"notes.txt:1", "notes.txt:2", "notes.txt:3", "notes.txt:4", "notes.txt:5", "notes.txt:11",
 				})
 		}},
+		// A task document below a subdirectory of its task directory is
+		// named by its bare file name in a file of the same task directory.
+		{name: "a nested task document by its bare name", setup: func(f *rrFixture) []string {
+			f.write("docs/tasks/0007_alpha/02_architecture.md", "see design.md\n")
+			f.write("docs/tasks/0008_other/02_architecture.md", "see design.md\n")
+			f.commit("pr files")
+			return refArgs(f, f.mainMergeFiles("main docs", map[string]string{"docs/tasks/0007_alpha/notes/design.md": "d\n"}))
+		}, want: func(*rrFixture) []string {
+			return refOutput([]string{"docs/tasks/0007_alpha/notes/design.md"}, []string{"docs/tasks/0007_alpha/02_architecture.md:1"})
+		}},
 		{name: "no document changed on main", setup: func(f *rrFixture) []string {
 			f.write("notes.txt", refOtherDoc+"\n")
 			f.commit("pr file")
