@@ -63,7 +63,7 @@ go version -m "$(command -v fixprguard)"
 
 | 項目 | 内容 |
 |---|---|
-| `--protocol N` | すべてのサブコマンドに必須。`N` がバイナリの番号と一致しなければ、終了コード `2` で止まる（古いバイナリが新しい文書の想定で判定するのを防ぐ）。現在の番号は `9` |
+| `--protocol N` | すべてのサブコマンドに必須。`N` がバイナリの番号と一致しなければ、終了コード `2` で止まる（古いバイナリが新しい文書の想定で判定するのを防ぐ）。現在の番号は `10` |
 | `--reviewer LOGIN` | `list`・`begin`・`inspect`・`reply` に 1 回以上必須、`review-state` に 1 回だけ必須で、ほかのサブコマンドには渡せない。信頼する自動レビュアーの GraphQL の `author.login`（例: `coderabbitai`・`sourcery-ai`）を、名前ごとに 1 回ずつ繰り返して渡す（例: `--reviewer <login-1> --reviewer <login-2>`）。`/fixpr`・`/runpr` が渡す名前は、`.claude/commands/_context.md` の `Automated reviewer list` のすべての名前である。渡す順序は判定に関係しない。1 つもないとき、同じ名前を 2 回以上渡したとき、名前の文法に合わないときは、使い方の誤り（終了コード `2`）になる。既定値はない |
 | `--profile PROFILE` | `review-state` に 1 回だけ必須。プロファイル名（`coderabbit` または `sourcery`）を指定する |
 | `--observed-bot PROFILE=LOGIN` | `mentions` に 1 回以上必須（プロファイルごとに繰り返せる）。観測済み定型コメント除外に使うプロファイルと GraphQL の `author.login` の組（例: `coderabbit=coderabbitai`、`sourcery=sourcery-ai`）。同じプロファイルまたは同じ login の重複は拒否する |
@@ -80,7 +80,7 @@ go version -m "$(command -v fixprguard)"
 |---|---|---|
 | `0` | 続けてよい | サブコマンドの結果 |
 | `1` | 止める | `stop`（止まった種類）と、種類ごとの詳細（8 章） |
-| `2` | 使い方の誤り（フラグ、値の文法、`--protocol` の不一致、`GH_REPO`・`GH_HOST`、空の位置引数）。ほかに、作業ツリーの最上位でない・detached HEAD・`.git` ファイルの形の誤り（`begin`）、今の場所に `.git` がないこと・`--commit` が 40 桁か 64 桁の小文字の 16 進数でないこと（`check`・`push-review`。git を起動する前に分かる）、Phase 4 の commit より後の commit がないこと（`push-review`。比べた後、push する前に分かる）と、`--comment-id` がスレッドの最初のコメントでないこと（`reply`。GitHub を読んだ後に分かる）も `2` になる。`reply` の本文、`edit-pr` のタイトルか本文が拒否するメンション（`@codex`・`@coderabbitai`・`@sourcery-ai`・`@sourceryai`）のどれかを含むことも `2` になる（GitHub に書き込む前に分かる。5 章）。`finish` の本文のファイル（`--body-file`）が受け付ける内容に合わないこと（`make` も commit もしない）、`append-pr` のファイルが受け付ける内容に合わないこと、`append-pr` が足した後の本文が 64 KiB を超えることも `2` になる（GitHub に書き込む前に分かる。5 章。今の PR 本文が既にメンションを含むときは終了コード `1` の `current-body-mention` で止まる。5 章・8 章）。次の診断は、インストール済みのツールが古いことを示す。`make install-fixprguard` で再インストールすれば直る。(a) `flag given twice: --reviewer` を含むときは、`--reviewer` の繰り返しに対応する前のツールである。(b) `finish` の診断が `flag provided but not defined: -body-file` を含むときは、`finish --body-file` に対応する前のツールである。(c) `append-pr` を呼んで、診断が `fixprguard: usage (see docs/dev/guides/fixprguard_guide.md)` だけのときは、`append-pr` を持たない前のツールの可能性がある。新しいツールも、位置引数の数の誤りなどで同じ診断を出すので、(c) は手がかりにとどまる。古いツールかどうかは、次の方法で決める。インストール済みのツールが作られたコミットは、`go version -m "$(command -v fixprguard)"` の `vcs.revision` で確かめられる（3 章）。診断が `--protocol does not match` を含むときは、インストール済みのツールと文書の番号が違う。直し方は 2 つある。(1) 番号が違うのがツールの側のとき（ツールが文書より古い場合、または番号を上げるブランチから入れたツールを、まだ古い番号を渡す別のブランチの文書で実行した場合）: その文書が渡す番号のツールを入れ直す。最新の `main` から `make install-fixprguard` を実行し、`main` がまだ古い番号のとき（番号を上げる変更がマージされていない移行期間）は、その変更のブランチの作業ツリーで実行する（3 章「番号を上げる変更での入れ直し」）。入れたら、止まったコマンドをやり直す。(2) 作業中のブランチが `main` より古いとき（新しいツールで古い文書を実行した場合）: 先にそのブランチに `main` を取り込み、同じコマンドをやり直す。`/fixpr` の最初の呼び出し（直接実行では Phase 0 の `interaction-limits`、`/runpr` の中では `begin`）と `/runpr` の最初の呼び出し（`head`）で止まるので、Phase 4 の push の前に分かる | なし |
+| `2` | 使い方の誤り（フラグ、値の文法、`--protocol` の不一致、`GH_REPO`・`GH_HOST`、空の位置引数）。ほかに、作業ツリーの最上位でない・detached HEAD・`.git` ファイルの形の誤り（`begin`）、今の場所に `.git` がないこと（`check`・`push-review`・`review-check`・`review-push`）・`--commit` が 40 桁か 64 桁の小文字の 16 進数でないこと（`check`・`push-review`）・別の種類の基準値（`review-check`・`review-push` に `begin` の基準値、ほかのサブコマンドに `review-begin` の基準値）（どれも git を起動する前に分かる）、Phase 4 の commit より後の commit がないこと（`push-review`）と基準値の commit より後の commit がないこと（`review-push`。どちらも比べた後、push する前に分かる）と、`--comment-id` がスレッドの最初のコメントでないこと（`reply`。GitHub を読んだ後に分かる）も `2` になる。`reply` の本文、`edit-pr` のタイトルか本文が拒否するメンション（`@codex`・`@coderabbitai`・`@sourcery-ai`・`@sourceryai`）のどれかを含むことも `2` になる（GitHub に書き込む前に分かる。5 章）。`finish` の本文のファイル（`--body-file`）が受け付ける内容に合わないこと（`make` も commit もしない）、`append-pr` のファイルが受け付ける内容に合わないこと、`append-pr` が足した後の本文が 64 KiB を超えることも `2` になる（GitHub に書き込む前に分かる。5 章。今の PR 本文が既にメンションを含むときは終了コード `1` の `current-body-mention` で止まる。5 章・8 章）。次の診断は、インストール済みのツールが古いことを示す。`make install-fixprguard` で再インストールすれば直る。(a) `flag given twice: --reviewer` を含むときは、`--reviewer` の繰り返しに対応する前のツールである。(b) `finish` の診断が `flag provided but not defined: -body-file` を含むときは、`finish --body-file` に対応する前のツールである。(c) `append-pr` を呼んで、診断が `fixprguard: usage (see docs/dev/guides/fixprguard_guide.md)` だけのときは、`append-pr` を持たない前のツールの可能性がある。新しいツールも、位置引数の数の誤りなどで同じ診断を出すので、(c) は手がかりにとどまる。古いツールかどうかは、次の方法で決める。インストール済みのツールが作られたコミットは、`go version -m "$(command -v fixprguard)"` の `vcs.revision` で確かめられる（3 章）。診断が `--protocol does not match` を含むときは、インストール済みのツールと文書の番号が違う。直し方は 2 つある。(1) 番号が違うのがツールの側のとき（ツールが文書より古い場合、または番号を上げるブランチから入れたツールを、まだ古い番号を渡す別のブランチの文書で実行した場合）: その文書が渡す番号のツールを入れ直す。最新の `main` から `make install-fixprguard` を実行し、`main` がまだ古い番号のとき（番号を上げる変更がマージされていない移行期間）は、その変更のブランチの作業ツリーで実行する（3 章「番号を上げる変更での入れ直し」）。入れたら、止まったコマンドをやり直す。(2) 作業中のブランチが `main` より古いとき（新しいツールで古い文書を実行した場合）: 先にそのブランチに `main` を取り込み、同じコマンドをやり直す。`/fixpr` の最初の呼び出し（直接実行では Phase 0 の `interaction-limits`、`/runpr` の中では `begin`）と `/runpr` の最初の呼び出し（`head`）で止まるので、Phase 4 の push の前に分かる | なし |
 | `3` | 利用者に確かめる（`inspect` だけ。範囲外の変更がある） | `inspect` の結果 |
 
 ## 5. サブコマンド
@@ -92,17 +92,17 @@ go version -m "$(command -v fixprguard)"
 PR の head がこのリポジトリのブランチであることを確かめる（`isCrossRepository` が真偽値の `false` で、`headRepository` があるときだけ）。fork の PR は `cross-repository` で止まる。`/runpr` は、`gh pr checkout` の前にこれを実行する。
 
 ```sh
-fixprguard head --protocol 9 42
+fixprguard head --protocol 10 42
 ```
 
-出力: `{"protocol":9,"sameRepository":true}`。副作用: GitHub の読み取りだけ。
+出力: `{"protocol":10,"sameRepository":true}`。副作用: GitHub の読み取りだけ。
 
 ### `list --reviewer LOGIN ... [PR]`
 
 未解決のスレッドを全ページ取得し（最大 2000 件。超えると `thread-cap` で止まる）、スレッドごとの信頼の判定と理由、指紋を出力する。本文は取得も出力もしない。最初に `head` と同じ確認をする。
 
 ```sh
-fixprguard list --protocol 9 --reviewer coderabbitai --reviewer sourcery-ai 42
+fixprguard list --protocol 10 --reviewer coderabbitai --reviewer sourcery-ai 42
 ```
 
 出力: `threads`（各要素は `threadId`・`url`・`trusted`・`fingerprint`・`findings`）と `permissionLookups`（権限の照会の使用回数 `used` と残り `remaining`）。`findings` の `reason` は次のいずれかである。
@@ -123,14 +123,14 @@ fixprguard list --protocol 9 --reviewer coderabbitai --reviewer sourcery-ai 42
 処理するスレッドは、信頼する著者のスレッドと、`--accept` で名指しされて指紋が現在と一致するスレッドである。`--accept` には、利用者に示した報告の出力にあるスレッド ID と指紋を渡す。
 
 ```sh
-fixprguard begin --protocol 9 --reviewer coderabbitai --reviewer sourcery-ai 42
+fixprguard begin --protocol 10 --reviewer coderabbitai --reviewer sourcery-ai 42
 ```
 
 出力の項目:
 
 | 項目 | 内容 |
 |---|---|
-| `baseline` | 基準値。`inspect`・`finish`・`push`・`check`・`push-review` に `--baseline` で渡す。`.` で分けた 9 番目の欄は対象のファイルの状態をまとめた digest、10 番目の欄は `begin` の記録のファイルの SHA-256 である（8.1） |
+| `baseline` | 基準値。`inspect`・`finish`・`push`・`check`・`push-review` に `--baseline` で渡す（`review-check`・`review-push` には渡せない）。`.` で分けた 9 番目の欄は対象のファイルの状態をまとめた digest、10 番目の欄は `begin` の記録のファイルの SHA-256 である（8.1） |
 | `number`・`capHit` | PR 番号。`capHit` が真なら、2 ページ目以降のスレッドは今回の対象外 |
 | `processCount` | 処理するスレッドの数。`0` なら処理するものはない |
 | `untrusted` | 処理しない想定外の著者のスレッド（`threadId`・`url`・`fingerprint`・`findings`）。本文はない |
@@ -146,7 +146,7 @@ fixprguard begin --protocol 9 --reviewer coderabbitai --reviewer sourcery-ai 42
 ファイルの内容を区切りのブロックで囲んで、そのまま標準出力に書く（JSON ではない）。nonce は、ファイルに含まれない値を選び直す。通常のファイル（シンボリックリンク、FIFO、デバイスでない）で 16 MiB 以下のものだけを読む。`/fixpr` は、トリアージのエージェントの出力をファイルに書き、これで囲んでから修正のエージェントに渡す。
 
 ```sh
-fixprguard fence --protocol 9 /path/to/triage.json
+fixprguard fence --protocol 10 /path/to/triage.json
 ```
 
 副作用: なし。
@@ -156,7 +156,7 @@ fixprguard fence --protocol 9 /path/to/triage.json
 修正のフェーズの後に実行する。まず config・info・hooks と対象のファイルを基準値と比べ、違えば `gh` を起動せずに `git-state-changed` で止まる。比べる順序は次のとおりである。(1) git のディレクトリの場所、config のファイルの種類、info の 5 つのファイル（共有の git ディレクトリの `info/exclude`・`info/attributes`・`info/grafts`・`shallow` と、worktree ごとの git ディレクトリの `info/sparse-checkout`）を、git を起動せずにファイルだけで比べる。info の各ファイルは、存在しないこと（途中がディレクトリでない場合を含む）・種類・9 ビットの権限・通常ファイルの中身・シンボリックリンクの向き先とたどった先（種類・権限・中身、または解決できないこと）を記録する。(2) `git config --list` で git が読む設定の値の一覧を読み、今のブランチと `main` を除く、ほかのブランチの `branch.<name>.*` の設定を除いて比べる。(3) `git rev-parse --git-path hooks` の場所にある hooks ディレクトリ自体（シンボリックリンクなら向き先を記録したうえでたどる）と、その下をたどって見つけた各エントリ（ディレクトリを指すシンボリックリンクの中へは入らない）について、相対パスと info と同じエントリの記録で比べる。(4) 対象のファイル（7.1）の状態を比べる。列挙の git が config を読むので、config と hooks が一致した後に比べる。違えば `parts` は `ignored` だけである。設定の値の一覧を変えない編集（コメント・空行・字下げだけの編集）は検出しない。ほかのブランチの設定の書き換えは、残余のリスクである（7.2）。次に、`--thread` のスレッドを GitHub から取り直して `path` を求め（指紋が違えば `thread-changed`）、作業ツリーの変更を数え上げて、範囲（6 章）と照らす。
 
 ```sh
-fixprguard inspect --protocol 9 --reviewer coderabbitai --reviewer sourcery-ai --baseline 'v4....' --thread 'PRRT_...=<指紋>' 42
+fixprguard inspect --protocol 10 --reviewer coderabbitai --reviewer sourcery-ai --baseline 'v4....' --thread 'PRRT_...=<指紋>' 42
 ```
 
 出力: `judgedSet`（判定した集合の識別子。`finish` に渡す）、`changes`（変更のあったパスの数）、`outOfScope`（範囲外の変更。各要素は `position`・`path`・`kind`（`add`・`modify`・`delete`・`other`）・`added`・`deleted`・`binary`）。`outOfScope` が空でなければ終了コード `3` で、利用者に一覧を示して続けるかを確かめる。パスの検査（6 章）に通らないパスは `path` を出さず、`position` だけで示す。
@@ -174,8 +174,8 @@ fixprguard inspect --protocol 9 --reviewer coderabbitai --reviewer sourcery-ai -
 本文のファイルは作業ツリーの外（スクラッチパッドなど）に置く。作業ツリーの中に置くと、(1) の照合が、そのファイルを判定の後に現れた変更とみなして `judged-set-changed` で止まる。空の値（`--body-file ''`）は、本文なしとは扱わず、終了コード `2` で拒否する。
 
 ```sh
-fixprguard finish --protocol 9 --baseline 'v4....' --judged-set '<judgedSet>' 42
-fixprguard finish --protocol 9 --baseline 'v4....' --judged-set '<judgedSet>' --body-file /path/to/correction.txt 42
+fixprguard finish --protocol 10 --baseline 'v4....' --judged-set '<judgedSet>' 42
+fixprguard finish --protocol 10 --baseline 'v4....' --judged-set '<judgedSet>' --body-file /path/to/correction.txt 42
 ```
 
 出力: `committed`（判定した集合が空なら `false` で、何もしない）と `commit`（作った commit の SHA。`push` に渡す）。
@@ -198,10 +198,10 @@ fixprguard finish --protocol 9 --baseline 'v4....' --judged-set '<judgedSet>' --
 `finish` が返した SHA を push する。直前に、hooks・config・info と対象のファイルが基準値と同じこと、HEAD がその SHA でその親が基準値の commit だけであること、push 先（現在のブランチについて git が解決するリモートの、同じ名前のブランチ）の OID が基準値と同じことを確かめる。明示した refspec で、タグとサブモジュールを伴わずに push する。config の比べ方は `inspect` と同じである。今のブランチと `main` を除く、ほかのブランチの `branch.<name>.*` の設定は比べず、設定の値の一覧を変えない編集は検出しない。ほかのブランチの設定の書き換えは、残余のリスクである（7.2）。
 
 ```sh
-fixprguard push --protocol 9 --baseline 'v4....' --commit '<SHA>'
+fixprguard push --protocol 10 --baseline 'v4....' --commit '<SHA>'
 ```
 
-出力: `{"protocol":9,"pushed":true,"commit":"<SHA>"}`。`ignored` で止まったときは、止まった時点の記録のファイルを書く。
+出力: `{"protocol":10,"pushed":true,"commit":"<SHA>"}`。`ignored` で止まったときは、止まった時点の記録のファイルを書く。
 
 ### `check --baseline TOKEN --commit SHA`
 
@@ -212,20 +212,54 @@ fixprguard push --protocol 9 --baseline 'v4....' --commit '<SHA>'
 比べる順序は `inspect`・`push` と同じである。(1) config・info・hooks・対象のファイル（`inspect` と同じ比べ方）、(2) index のフラグ、(3) HEAD がいるブランチ（違えば `branch` で、HEAD は比べない）、(4) HEAD。(4) では、HEAD から親をたどり、たどる各 commit の親がちょうど 1 つで、親が基準値の commit である commit（Phase 4 の commit）に着き、それが `--commit` であることを確かめる。Phase 4 の commit より後の commit は 32 個まで受け付ける。commit は replace refs を無効にした `git cat-file` で読む。通らなければ `head` で止まり、標準エラーの 1 行の診断が、当たった規則の名前（8 章）を示す。
 
 ```sh
-fixprguard check --protocol 9 --baseline 'v4....' --commit '<SHA>'
+fixprguard check --protocol 10 --baseline 'v4....' --commit '<SHA>'
 ```
 
-出力: `{"protocol":9,"base":"<SHA>","head":"<SHA>","commits":1}`。`base` は基準値の commit、`head` は比べた HEAD、`commits` は Phase 4 の commit より後の commit の数（Phase 4.5 の commit の数）である。`commits` が `0` のとき、HEAD は Phase 4 の commit である。
+出力: `{"protocol":10,"base":"<SHA>","head":"<SHA>","commits":1}`。`base` は基準値の commit、`head` は比べた HEAD、`commits` は Phase 4 の commit より後の commit の数（Phase 4.5 の commit の数）である。`commits` が `0` のとき、HEAD は Phase 4 の commit である。
 
 ### `push-review --baseline TOKEN --commit SHA`
 
 `/fixpr` の Phase 4.5 の commit を push する。`--commit` は `check` と同じく Phase 4 の commit である。`check` と同じことを比べ、さらに push 先（`push` と同じく、現在のブランチについて git が解決するリモートの、同じ名前のブランチ）の OID が `--commit` であることを確かめる（Phase 4 の push が届き、その後に誰もブランチを進めていないこと）。すべてに通ったときだけ、比べた HEAD の OID（記号の `HEAD` ではない）を、明示した refspec で、タグとサブモジュールを伴わずに push する。push 先を読んでいる間に HEAD が動いても、確かめていない commit は送らない。Phase 4 の commit より後の commit がなければ、比べた後に、push せずに終了コード `2` で止まる。`gh` は起動しない。
 
 ```sh
-fixprguard push-review --protocol 9 --baseline 'v4....' --commit '<SHA>'
+fixprguard push-review --protocol 10 --baseline 'v4....' --commit '<SHA>'
 ```
 
-出力: `{"protocol":9,"pushed":true,"commit":"<SHA>"}`。`commit` は push した HEAD の OID である。push の後にもう一度呼ぶと、push 先の OID がもう `--commit` でないので、`remote` で止まる（8 章）。
+出力: `{"protocol":10,"pushed":true,"commit":"<SHA>"}`。`commit` は push した HEAD の OID である。push の後にもう一度呼ぶと、push 先の OID がもう `--commit` でないので、`remote` で止まる（8 章）。
+
+### `review-begin [PR]`
+
+`/runpr` のマージの前のクロスチェックで、スレッドを取らずに基準値だけを取る。次の順に行う。(1) 作業ツリーに未コミットの変更（未追跡のファイルを含む）がないこと（あれば `dirty-work-tree` で止まり、GitHub に問い合わせない）。(2) `head` と同じ確認。(3) 基準値の採取（対象のファイルの状態を含む）。(4) push 先（`push` と同じく、現在のブランチについて git が解決するリモートの、同じ名前のブランチ）の OID が HEAD と同じこと。違えば（push していないコミットがある、リモートのブランチがない、など）、記録を書かずに `git-state-changed`（`remote`）で止まる。(5) `review-begin` の記録のファイルの書き込み。`--reviewer` はとらない。
+
+```sh
+fixprguard review-begin --protocol 10 42
+```
+
+出力: `{"protocol":10,"baseline":"mg4....","head":"<SHA>"}`。`baseline` は `review-check`・`review-push` に `--baseline` で渡す基準値で、`begin` の基準値とは版の接頭辞が違う（`begin` は `v4`、`review-begin` は `mg4`）。`review-check`・`review-push` は `begin` の基準値を、`inspect`・`finish`・`push`・`check`・`push-review` は `review-begin` の基準値を、git を起動する前に使い方の誤り（終了コード `2`）として拒む。欄の意味は `begin` の基準値と同じで、10 番目の欄は `review-begin` の記録のファイルの SHA-256 である。`head` は基準値の commit（基準値を取ったときの HEAD）である。
+
+副作用: GitHub と `git ls-remote` の読み取りと、作業ツリーごとの git のディレクトリへの `review-begin` の記録のファイル `fixprguard-ignored-review-begin` の書き込み（置き換え）。前の実行の記録のファイル（`fixprguard-ignored-review-begin` と止まった時点の記録 `fixprguard-ignored-review-stop`）は、対象のファイルの状態を求め直す前に消す。`/fixpr` のラウンドの記録のファイル（`fixprguard-ignored-begin`・`fixprguard-ignored-stop`）には触れない。作業ツリーと対象のファイルは変えない。
+
+### `review-check --baseline TOKEN`
+
+`/runpr` のマージの前のクロスチェックで、git を起動する前に git の状態を `review-begin` の基準値と比べる。比べるだけで、何も変えない（`ignored` で止まったときの、止まった時点の記録のファイル `fixprguard-ignored-review-stop` を除く）。`gh` を起動せず、push 先も読まない（`git ls-remote` を起動しない）。
+
+比べる順序は `check` と同じである。HEAD の規則だけが違う。(4) では、HEAD から親をたどり、たどる各 commit の親がちょうど 1 つで、基準値の commit に着くことを確かめる。基準値の commit より後の commit は 32 個まで受け付け、HEAD が基準値の commit なら `commits` を `0` として通す。通らなければ `head` で止まり、標準エラーの 1 行の診断が、当たった規則の名前（`merge-commit`・`root-commit`・`line-too-long`。8 章）を示す。
+
+```sh
+fixprguard review-check --protocol 10 --baseline 'mg4....'
+```
+
+出力: `{"protocol":10,"base":"<SHA>","head":"<SHA>","commits":1}`。`base` は基準値の commit、`head` は比べた HEAD、`commits` は基準値の commit より後の commit の数である。
+
+### `review-push --baseline TOKEN`
+
+マージの前のクロスチェックの commit を push する。`review-check` と同じことを比べ、さらに push 先の OID が基準値の commit であること（`review-begin` の後に誰もブランチを進めていないこと）を確かめる。すべてに通ったときだけ、比べた HEAD の OID（記号の `HEAD` ではない）を、明示した refspec で、タグとサブモジュールを伴わずに push する。基準値の commit より後の commit がなければ、比べた後に、push せずに終了コード `2` で止まる。`gh` は起動しない。
+
+```sh
+fixprguard review-push --protocol 10 --baseline 'mg4....'
+```
+
+出力: `{"protocol":10,"pushed":true,"commit":"<SHA>"}`。`commit` は push した HEAD の OID である。push の後にもう一度呼ぶと、push 先の OID がもう基準値の commit でないので、`remote` で止まる（8 章）。
 
 ### `reply --reviewer LOGIN ... --thread-id ID --comment-id N --fingerprint FP --body-file FILE [--accept ID=FINGERPRINT ...] [PR]`
 
@@ -234,20 +268,20 @@ fixprguard push-review --protocol 9 --baseline 'v4....' --commit '<SHA>'
 本文のファイルは、通常のファイル（最後の要素がシンボリックリンクでない）で、64 KiB 以下、空白だけでなく、NUL を含まない有効な UTF-8 でなければならない。また、拒否するメンション（`@codex`・`@coderabbitai`・`@sourcery-ai`・`@sourceryai`）を含んではならない。Sourcery AI はハイフンのある形とない形のどちらのメンションにも応じるので、両方を拒否する。比べ方は ASCII の範囲で大文字と小文字を区別しない（`@Sourcery-AI` も拒否する）部分文字列の一致で、語の境界を求めない（`@codexbot`・`a@codex.example`・`@coderabbitai-bot`・`@sourcery-aibot` も拒否する）。メンションの検査はファイルの検査の後、スレッドを読む前に行い、含むときは終了コード `2` で拒否する。利用者のアカウントの投稿が、メンションで自動レビュアーを動かさないためである。
 
 ```sh
-fixprguard reply --protocol 9 --reviewer coderabbitai --reviewer sourcery-ai --thread-id 'PRRT_...' --comment-id 123 --fingerprint '<指紋>' --body-file /path/to/reply.md 42
+fixprguard reply --protocol 10 --reviewer coderabbitai --reviewer sourcery-ai --thread-id 'PRRT_...' --comment-id 123 --fingerprint '<指紋>' --body-file /path/to/reply.md 42
 ```
 
-出力: `{"protocol":9,"written":true}`。`reply-not-resolved` で止まったときは、返信が投稿された可能性があるので、同じ返信を再び投稿しない。
+出力: `{"protocol":10,"written":true}`。`reply-not-resolved` で止まったときは、返信が投稿された可能性があるので、同じ返信を再び投稿しない。
 
 ### `edit-pr --title-file FILE --body-file FILE [PR]`
 
 PR のタイトルと本文を更新する。`/fixpr` は Phase 6 で古くなった説明を書き直すときに、`/runpr` はステップ 4 で 3 文書の PR を通常の進め方へ戻すとき（タスク 0072）に、これを使う。どちらも、送る前にタイトルと本文のファイルにメンションの確かめを行う。タイトルは `--title=<値>` の形で、本文は検査した内容を標準入力から渡す（`gh` にファイルを読み直させない）。タイトルのファイルは、本文のファイルと同じ検査に加えて、制御文字と行区切りを含まない 1 行であること。タイトルと本文のどちらかが拒否するメンション（`@codex`・`@coderabbitai`・`@sourcery-ai`・`@sourceryai`）のどれかを含むときは、`reply` の本文と同じ規則で、`gh pr edit` を起動する前に終了コード `2` で拒否する。
 
 ```sh
-fixprguard edit-pr --protocol 9 --title-file /path/to/title.txt --body-file /path/to/body.md 42
+fixprguard edit-pr --protocol 10 --title-file /path/to/title.txt --body-file /path/to/body.md 42
 ```
 
-出力: `{"protocol":9,"written":true}`。
+出力: `{"protocol":10,"written":true}`。
 
 ### `append-pr --body-file FILE [PR]`
 
@@ -258,20 +292,20 @@ PR の今の本文の末尾に、空行を挟んでファイルの内容を足�
 本文を取得してから書き込むまでの間に、ほかの人が PR の本文を編集すると、その編集は上書きされる（7.2）。
 
 ```sh
-fixprguard append-pr --protocol 9 --body-file /path/to/corrections.md 42
+fixprguard append-pr --protocol 10 --body-file /path/to/corrections.md 42
 ```
 
-出力: `{"protocol":9,"written":true}`。副作用: PR の本文の読み取りと書き込み。
+出力: `{"protocol":10,"written":true}`。副作用: PR の本文の読み取りと書き込み。
 
 ### `interaction-limits PR`
 
 リポジトリの interaction limits（10 章）と PR の作成の時刻を読み、同じ応答の `Date` ヘッダが示す GitHub の時刻と比べて、6 つの状態のどれかに分類する。`/runpr` は、ステップ 1 で `head` が通った直後、`gh pr checkout` の前に、1 回だけこれを実行する。直接実行した `/fixpr` も、Phase 0 でスレッドを読む前に 1 回だけ実行し、同じ状態で止まる。スレッドを判定しないので、`--reviewer` は渡せない。PR 番号は省略できない。
 
 ```sh
-fixprguard interaction-limits --protocol 9 42
+fixprguard interaction-limits --protocol 10 42
 ```
 
-出力: `{"protocol":9,"state":"active","expiresOn":"2027-05-02","reason":"","httpStatus":0}`。どの状態でも終了コード `0` で出力し、標準エラーには何も書かない。確かめられなかった理由は `reason` にある。
+出力: `{"protocol":10,"state":"active","expiresOn":"2027-05-02","reason":"","httpStatus":0}`。どの状態でも終了コード `0` で出力し、標準エラーには何も書かない。確かめられなかった理由は `reason` にある。
 
 | 項目 | 内容 |
 |---|---|
@@ -324,7 +358,7 @@ fixprguard interaction-limits --protocol 9 42
 手動の PR レビュー（および `sourcery` プロファイルでは `head` 上の自動の PR レビュー）の状態を読む。`/runpr` が依頼のコメント（`--request` の本文だけのコメント）を投稿した後、そのレビューが終わったかを、レビュアーの CheckRun から求める。コメントの本文からは何も読まない。スレッドを判定しないが、`--profile` と `--reviewer` は 1 回だけ渡す（対象レビュアーのプロファイルと GraphQL の `author.login`）。`--request` は受理する依頼のコメントの本文で、1 回以上繰り返し渡せる（各値は空にできず前後空白なし、1024 バイト以下、重複不可）。PR 番号は省略できない。
 
 ```sh
-fixprguard review-state --protocol 9 --profile coderabbit --reviewer coderabbitai --request 'please review' 42
+fixprguard review-state --protocol 10 --profile coderabbit --reviewer coderabbitai --request 'please review' 42
 ```
 
 読む順は、リポジトリの名前（`gh repo view`）、PR の head（`pulls/<n>` の `head.sha`）、利用者の login（`gh api user`）、会話のコメント（`issues/<n>/comments`、100 件ずつ全ページ）、PR の commit の一覧と CheckRun（GraphQL）、レビュアーの PR レビュー（`pulls/<n>/reviews`、100 件ずつ全ページ）である。REST は `gh api --include` で読み、最後に読んだ REST の応答の `Date` ヘッダを GitHub の時刻とする。`coderabbit` では依頼のコメントがなければ `none` を返して、その後の読み取りをしない。`sourcery` では依頼のコメントが 0 件でも CheckRun を読み取って `autoReview` を構築する（依頼が 0 件なら `markers` は空であり、`pulls/<n>/reviews` は読まない）。
@@ -423,7 +457,7 @@ fixprguard review-state --protocol 9 --profile coderabbit --reviewer coderabbita
 PR の会話コメント（`issues/<n>/comments`）、行コメント（`pulls/<n>/comments`）、PR レビュー（`pulls/<n>/reviews`）を厳格な JSON として全ページ読み取り（各上限 3000 件）、拒否するメンション（`@codex`・`@coderabbitai`・`@sourcery-ai`・`@sourceryai`、ASCII 大文字小文字無視・部分文字列一致）を含む項目だけを報告する。本文は一切出力しない。PR 番号は省略できない。
 
 ```sh
-fixprguard mentions --protocol 9 --observed-bot coderabbit=coderabbitai --observed-bot sourcery=sourcery-ai --request '@coderabbitai review' --request '@sourcery-ai review' --request '@sourceryai review' 42
+fixprguard mentions --protocol 10 --observed-bot coderabbit=coderabbitai --observed-bot sourcery=sourcery-ai --request '@coderabbitai review' --request '@sourcery-ai review' --request '@sourceryai review' 42
 ```
 
 次の項目はメンション報告から除外する。(1) 観測済み定型コメント: `coderabbit`（`Bot`・`<login>[bot]`、3 経路すべて）で 1 行目（末尾 `\r` 除去後）が `<!-- coderabbit-ai-generated:v1 -->` または `<!-- This is an auto-generated comment: coding agent status by CodeRabbit -->` と完全一致するもの、および `sourcery`（`Bot`・`<login>[bot]`、会話コメントのみ）で 1 行目が `<!-- Generated by <login>[bot]: start review_guide -->` または認証済み利用者の login に一致する 7 日間予算超過通知 `Sorry @<user-login>, you've used your own review budget of <数字とカンマ> diff characters for the last 7 days.` と完全一致するもの。(2) 手動依頼コメント（会話コメントのみ）: 認証済み利用者の `User` が投稿し、前後空白除去後の本文が `--request` のいずれかと完全一致するもの。
@@ -470,7 +504,7 @@ fixprguard mentions --protocol 9 --observed-bot coderabbit=coderabbitai --observ
 PR の `head` コミットに対する GitHub Actions（`checkSuite.app.slug == "github-actions"`）の CheckSuite・LATEST CheckRun だけを GraphQL で厳格に読み取り、CI の成否を返す。外部レビュアー（CodeRabbit・Sourcery AI 等）の CheckRun は無視する。`--head` に 40 桁の小文字 16 進 SHA を渡すと、`headRefOid` と一致しないときに `unreadable`（`reason: "head-changed"`）を返す。PR 番号は省略できない。
 
 ```sh
-fixprguard ci-checks --protocol 9 --head 0123456789abcdef0123456789abcdef01234567 42
+fixprguard ci-checks --protocol 10 --head 0123456789abcdef0123456789abcdef01234567 42
 ```
 
 出力: `protocol`、`state`、`reason`、`head`、`suites`、`checks`、`failing`（失敗した CheckRun または CheckSuite の `name`・`conclusion`・`url`）。どの状態でも終了コード `0` で、引数の誤りだけ終了コード `2` になる。
@@ -683,7 +717,7 @@ fixprguard ci-checks --protocol 9 --head 0123456789abcdef0123456789abcdef0123456
 |---|---|---|---|
 | `dirty-work-tree` | `begin` の時点で作業ツリーに未コミットの変更（未追跡のファイルを含む）がある | なし | `git status` で変更を調べ、捨てるか commit してからやり直す。範囲外の変更で前のラウンドを止めたときも、変更が残っているのでここで止まる |
 | `cross-repository` | PR の head が fork など別のリポジトリにある | なし | ツールでは扱わない。PR の内容を自分で確かめる |
-| `git-state-changed` | HEAD・ブランチ・push 先・hooks・config・info・対象のファイル（7.1 の監視の一覧に当たる、git が無視するファイル）のどれかが基準値と違う。config は、今のブランチと `main` を除く、ほかのブランチの `branch.<name>.*` の設定を除いた設定の値の一覧、git のディレクトリの場所、config のファイルの種類を比べる。info は、共有の git ディレクトリの `info/exclude`・`info/attributes`・`info/grafts`・`shallow` と worktree ごとの git ディレクトリの `info/sparse-checkout` の 5 つのファイル（共通のエントリの記録: 有無・種類・9 ビットの権限・通常ファイルの中身・シンボリックリンクの向き先とたどった先）と、index のフラグ（skip-worktree・assume-unchanged）を比べる。hooks は、hooks ディレクトリ（ルートがシンボリックリンクならたどる）と中の各エントリを同じエントリの記録で比べる。`begin` の後に設定の値の一覧が読めなくなった場合（構文の誤り、include の先の FIFO による時間切れなど）も含む。`finish --body-file` で、commit-msg の hook などが記録されたメッセージを変えた場合も、HEAD の違いとして含む。設定の値の一覧を変えない編集では止まらない。ほかのブランチの設定の書き換えは、残余のリスクである（7.2） | `parts`（`head`・`branch`・`remote`・`hooks`・`config`・`info`・`ignored`）。`ignored` は対象のファイルで、config・info・hooks が一致したときだけ並ぶ。`inspect`・`finish`・`push`・`push-review` はブランチ・HEAD・push 先を、`check` はブランチと HEAD を、その後に比べるので、`ignored` で止まったときは、それらを比べていない。`branch` は HEAD が基準値のブランチにない（別のブランチ、detached HEAD）ことで、このとき HEAD は比べないので `head` は並ばない。`check`・`push-review` の `head` は、HEAD が Phase 4 の commit から 1 本につながらないことで、標準エラーの規則の名前で理由が分かる（下の表）。`push-review` の `remote` は、push 先が `--commit` でないことである | 違う部分を調べる。`ignored` なら 8.1 の手順に従う。どのファイルが変わったかは出力しないので、セッションに調べさせない。`config` なら `git config --list --show-origin` で設定を、`info` なら 5 つのファイル（`info/exclude`・`info/attributes`・`info/sparse-checkout`・`info/grafts`・`shallow`）と `git ls-files -v` を調べ、意図しない hooks・config・info の変更なら取り除く。リモートが正当に進んだだけなら、作業ツリーを整理してやり直す。`finish --body-file` の後に `head` で止まったときは、commit がローカルに残っている。`git log -1 --format=%B` でメッセージを調べ、その commit を `finish` の節「制限時間と時間切れ」5 項の方法（`git reset --mixed <基準値の commit>`。`HEAD^` には頼らない）で取り消す（修正は作業ツリーに残るので、次の `begin` は `dirty-work-tree` で止まる。上の範囲外の変更の段落と同じく、調べて捨てるか commit してからやり直す）。commit-msg の hook が毎回 trailer を足す環境では、`--body-file` を渡す `finish` は必ず止まるので、その hook を外すか、訂正の行を渡さずに進める。`finish` が commit の後に `branch` で止まったとき（hook がブランチを切り替えた場合など）は、commit が基準値のブランチに残っている。取り消す前に `git switch` で基準値のブランチに戻る。`config` で止まり、`git config --list --show-origin` に VS Code の `branch.<今のブランチ>.vscode-merge-base` が新しく現れたときは、正当な書き込みである（7.2.5）。書き込みが済んでからやり直す。`push-review` を push の後にもう一度呼んだときは、push 先が進んでいるので `remote` で止まる。push が済んでいるかを `git ls-remote` で確かめる |
+| `git-state-changed` | HEAD・ブランチ・push 先・hooks・config・info・対象のファイル（7.1 の監視の一覧に当たる、git が無視するファイル）のどれかが基準値と違う。config は、今のブランチと `main` を除く、ほかのブランチの `branch.<name>.*` の設定を除いた設定の値の一覧、git のディレクトリの場所、config のファイルの種類を比べる。info は、共有の git ディレクトリの `info/exclude`・`info/attributes`・`info/grafts`・`shallow` と worktree ごとの git ディレクトリの `info/sparse-checkout` の 5 つのファイル（共通のエントリの記録: 有無・種類・9 ビットの権限・通常ファイルの中身・シンボリックリンクの向き先とたどった先）と、index のフラグ（skip-worktree・assume-unchanged）を比べる。hooks は、hooks ディレクトリ（ルートがシンボリックリンクならたどる）と中の各エントリを同じエントリの記録で比べる。`begin` の後に設定の値の一覧が読めなくなった場合（構文の誤り、include の先の FIFO による時間切れなど）も含む。`finish --body-file` で、commit-msg の hook などが記録されたメッセージを変えた場合も、HEAD の違いとして含む。設定の値の一覧を変えない編集では止まらない。ほかのブランチの設定の書き換えは、残余のリスクである（7.2） | `parts`（`head`・`branch`・`remote`・`hooks`・`config`・`info`・`ignored`）。`ignored` は対象のファイルで、config・info・hooks が一致したときだけ並ぶ。`inspect`・`finish`・`push`・`push-review`・`review-push` はブランチ・HEAD・push 先を、`check`・`review-check` はブランチと HEAD を、その後に比べるので、`ignored` で止まったときは、それらを比べていない。`branch` は HEAD が基準値のブランチにない（別のブランチ、detached HEAD）ことで、このとき HEAD は比べないので `head` は並ばない。`check`・`push-review` の `head` は、HEAD が Phase 4 の commit から 1 本につながらないことで、`review-check`・`review-push` の `head` は、HEAD が基準値の commit から 1 本につながらないことである。どちらも標準エラーの規則の名前で理由が分かる（下の表）。`push-review` の `remote` は、push 先が `--commit` でないこと、`review-push` の `remote` は、push 先が基準値の commit でないこと、`review-begin` の `remote` は、push 先が HEAD でないこと（push していないコミットがある、リモートのブランチがない、など）である | 違う部分を調べる。`ignored` なら 8.1 の手順に従う。どのファイルが変わったかは出力しないので、セッションに調べさせない。`config` なら `git config --list --show-origin` で設定を、`info` なら 5 つのファイル（`info/exclude`・`info/attributes`・`info/sparse-checkout`・`info/grafts`・`shallow`）と `git ls-files -v` を調べ、意図しない hooks・config・info の変更なら取り除く。リモートが正当に進んだだけなら、作業ツリーを整理してやり直す。`finish --body-file` の後に `head` で止まったときは、commit がローカルに残っている。`git log -1 --format=%B` でメッセージを調べ、その commit を `finish` の節「制限時間と時間切れ」5 項の方法（`git reset --mixed <基準値の commit>`。`HEAD^` には頼らない）で取り消す（修正は作業ツリーに残るので、次の `begin` は `dirty-work-tree` で止まる。上の範囲外の変更の段落と同じく、調べて捨てるか commit してからやり直す）。commit-msg の hook が毎回 trailer を足す環境では、`--body-file` を渡す `finish` は必ず止まるので、その hook を外すか、訂正の行を渡さずに進める。`finish` が commit の後に `branch` で止まったとき（hook がブランチを切り替えた場合など）は、commit が基準値のブランチに残っている。取り消す前に `git switch` で基準値のブランチに戻る。`config` で止まり、`git config --list --show-origin` に VS Code の `branch.<今のブランチ>.vscode-merge-base` が新しく現れたときは、正当な書き込みである（7.2.5）。書き込みが済んでからやり直す。`push-review`・`review-push` を push の後にもう一度呼んだときは、push 先が進んでいるので `remote` で止まる。`review-begin` が `remote` で止まったときは、push していないコミットを調べ、push するか取り除いてからやり直す。push が済んでいるかを `git ls-remote` で確かめる |
 | `judged-set-changed` | 作業ツリーや commit が判定した集合と違う（判定の後に変更が現れた、build checks が範囲内のファイルを書き換えた、commit の hook が index を書き換えた、など） | `changes`（見つかった変更の一覧） | 一覧の変更を調べる。commit が作られた後に止まったときは、その commit を調べて取り消す |
 | `thread-cap` | `list` が読むスレッドが 2000 件を超える | なし | GitHub 上でスレッドを解決して減らす |
 | `change-cap` | 変更のあるファイルが 1000 個を超える | なし | 変更を調べて減らす |
@@ -693,10 +727,10 @@ fixprguard ci-checks --protocol 9 --head 0123456789abcdef0123456789abcdef0123456
 | `current-body-mention` | `append-pr` が読んだ今の PR 本文に、拒否するメンション（`@codex`・`@coderabbitai`・`@sourcery-ai`・`@sourceryai`）が既に含まれている | なし | `append-pr` を繰り返さない。PR の説明を GitHub 上で確かめ、必要なら訂正の段落を手で追記する |
 | `response-rejected` | GitHub の呼び出しが失敗した、時間切れになった、または応答が厳格な検査や大きさの上限に通らなかった。`gh` の中の `git remote -v` が、ほかのブランチの値のない設定や `[branch ""]` の節（`git-failed` の行）で失敗した場合も含む | なし | `gh auth status` と GitHub の状態を確かめてやり直す。`git remote -v` が失敗するなら、`git-failed` の行の対処をする |
 | `build-checks-failed` | `make fmt`・`make test`・`make lint` のどれかが失敗した（出力が 64 MiB を超えた場合を含む。そのときは `output` がない） | `stage`（`fmt`・`test`・`lint`）と `output`（出力の末尾 8 KiB を区切りのブロックにしたもの） | 出力を確かめて原因を直す。`output` はコードの実行結果なので、信頼できないテキストとして扱う |
-| `git-failed` | git が失敗した、`finish` の `git commit` が 30 分の制限時間を超えた（標準エラーの診断は `commit timed out`）、出力が想定の形でない、または git のメタデータを読めなかった（追跡済みのファイルを FIFO に置き換えた、git のリポジトリの外で実行した、など）。ほかのブランチの `branch.<name>.remote`・`merge`・`pushRemote` が値なしで書かれた、`[branch ""]` の節がある、設定の値の一覧が出力の上限（64 MiB）を超えた、の各場合も含む。対象のファイルの状態を求められない場合（列挙の上限、1 つのファイルの大きさの上限、読み取る内容の合計の上限、対象のファイルやディレクトリを読み取れない、など）も含み、標準エラーの規則の名前で分かる（8.2）。`push`・`push-review` の push そのものの失敗は規則の名前 `push` で示し、そのときは push が届いたかが分からない（接続が ref の更新の後に切れた場合など）。`ls-remote` など、ほかの規則の名前の失敗では push していない | なし | `git status` が通るかを確かめる。`git config --list --show-origin` が動くかとその大きさを確かめ、値のない設定や `[branch ""]` の節があれば取り除く。規則の名前が 8.2 の表にあれば、8.2 の対処をする。`commit timed out` で止まった後は、ふつうは修正が作業ツリーに残っており、次の `begin` が `dirty-work-tree` で止まる。まずフックのプロセスが残っていないことを確かめ、修正を調べて捨てるか commit してからやり直す。`git` が commit を作った後で止められた場合は作業ツリーに変更が残らず、次の `begin` が止まらずに、その検証されていない commit を基準値に取り込む。そのため、`finish` の節の「制限時間と時間切れ」の 5 項の方法で、commit が残っていないことを確かめる |
+| `git-failed` | git が失敗した、`finish` の `git commit` が 30 分の制限時間を超えた（標準エラーの診断は `commit timed out`）、出力が想定の形でない、または git のメタデータを読めなかった（追跡済みのファイルを FIFO に置き換えた、git のリポジトリの外で実行した、など）。ほかのブランチの `branch.<name>.remote`・`merge`・`pushRemote` が値なしで書かれた、`[branch ""]` の節がある、設定の値の一覧が出力の上限（64 MiB）を超えた、の各場合も含む。対象のファイルの状態を求められない場合（列挙の上限、1 つのファイルの大きさの上限、読み取る内容の合計の上限、対象のファイルやディレクトリを読み取れない、など）も含み、標準エラーの規則の名前で分かる（8.2）。`push`・`push-review`・`review-push` の push そのものの失敗は規則の名前 `push` で示し、そのときは push が届いたかが分からない（接続が ref の更新の後に切れた場合など）。`ls-remote` など、ほかの規則の名前の失敗では push していない | なし | `git status` が通るかを確かめる。`git config --list --show-origin` が動くかとその大きさを確かめ、値のない設定や `[branch ""]` の節があれば取り除く。規則の名前が 8.2 の表にあれば、8.2 の対処をする。`commit timed out` で止まった後は、ふつうは修正が作業ツリーに残っており、次の `begin` が `dirty-work-tree` で止まる。まずフックのプロセスが残っていないことを確かめ、修正を調べて捨てるか commit してからやり直す。`git` が commit を作った後で止められた場合は作業ツリーに変更が残らず、次の `begin` が止まらずに、その検証されていない commit を基準値に取り込む。そのため、`finish` の節の「制限時間と時間切れ」の 5 項の方法で、commit が残っていないことを確かめる |
 | `failed` | 上のどれにも当たらない失敗（区切りの nonce を選べなかった、など） | なし | 標準エラーの診断を確かめる |
 
-**`head` の規則の名前。** `check`・`push-review` が `head` で止まったとき、標準エラーの 1 行の診断が、HEAD が当たった規則を `(rule <名前>)` の形で示す。SHA は出さない。`parts` は `head` のままである。
+**`head` の規則の名前。** `check`・`push-review`・`review-check`・`review-push` が `head` で止まったとき、標準エラーの 1 行の診断が、HEAD が当たった規則を `(rule <名前>)` の形で示す。SHA は出さない。`parts` は `head` のままである。`review-check`・`review-push` には `merge-commit`・`root-commit`・`line-too-long` だけが当たり、表の「Phase 4 の commit」を「基準値の commit」と読む。
 
 | 規則の名前 | 意味 |
 |---|---|
@@ -862,7 +896,7 @@ Bot が書いたメンションだけのときは、`/runpr` は URL を示し�
 | `output-form`・`date` | `gh` の版の変更による出力の形の変化、`GH_FORCE_TTY` や色を強制する環境変数（`CLICOLOR_FORCE` など） |
 | `body`・`limit`・`expires-at` | GitHub の応答の形の変化 |
 
-同じ結果は `fixprguard interaction-limits --protocol 9 <PR>` を単独で実行して確かめられる。応答そのものを見るときは、次の読むだけの呼び出しを使う（`<owner>/<repo>` は `gh repo view --json nameWithOwner` の値）。
+同じ結果は `fixprguard interaction-limits --protocol 10 <PR>` を単独で実行して確かめられる。応答そのものを見るときは、次の読むだけの呼び出しを使う（`<owner>/<repo>` は `gh repo view --json nameWithOwner` の値）。
 
 ```sh
 gh api --include repos/<owner>/<repo>/interaction-limits
