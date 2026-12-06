@@ -878,8 +878,7 @@ func TestFinishStopsOnIgnoredChange(t *testing.T) {
 }
 
 // TestWorktreeIgnoresProcessDir runs Worktree's Begin, Inspect, Finish, Push,
-// CheckReviewState, PushReviewed, ReviewBegin, CheckAfterBaseline, and
-// PushAfterBaseline against repository A while the process's
+// ReviewBegin, CheckAfterBaseline, and PushAfterBaseline against repository A while the process's
 // working directory is a different repository B. Only A and A's remote change;
 // B and B's remote stay untouched. Serial because it calls t.Chdir.
 func TestWorktreeIgnoresProcessDir(t *testing.T) {
@@ -954,39 +953,6 @@ func TestWorktreeIgnoresProcessDir(t *testing.T) {
 	}
 	if got := repoA.RemoteHead(); got != fin.Commit {
 		t.Fatalf("A remote after Push = %s, want %s", got, fin.Commit)
-	}
-
-	repoA.Write(testFile, "review fix in A\n")
-	repoA.CommitAll("review fix")
-	reviewHead := repoA.Head()
-
-	revState, err := w.CheckReviewState(t.Context(), base, fin.Commit)
-	if err != nil {
-		t.Fatalf("CheckReviewState(A) = %v", err)
-	}
-	if revState.Base != base.head || revState.Head != reviewHead || revState.Commits != 1 {
-		t.Errorf("CheckReviewState(A) = %+v, want base=%s head=%s commits=1", revState, base.head, reviewHead)
-	}
-	revPush, err := w.PushReviewed(t.Context(), base, fin.Commit)
-	if err != nil || !revPush.Pushed || revPush.Commit != reviewHead {
-		t.Fatalf("PushReviewed(A) = %+v, %v; want pushed %s", revPush, err, reviewHead)
-	}
-	if got := repoA.RemoteHead(); got != reviewHead {
-		t.Errorf("A remote after PushReviewed = %s, want %s", got, reviewHead)
-	}
-
-	// Verify checkReviewInput inspects w.dir rather than the process working
-	// directory (which has B's .git): a Worktree targeting a subdirectory of A
-	// must fail with ErrInvalidInput before invoking git.
-	subW, subRouter := newTestWorktree(t, filepath.Join(repoA.Dir, "docs"), repoA.Home)
-	if _, err := subW.CheckReviewState(t.Context(), base, fin.Commit); !errors.Is(err, ErrInvalidInput) {
-		t.Errorf("CheckReviewState(A/docs) = %v, want ErrInvalidInput", err)
-	}
-	if _, err := subW.PushReviewed(t.Context(), base, fin.Commit); !errors.Is(err, ErrInvalidInput) {
-		t.Errorf("PushReviewed(A/docs) = %v, want ErrInvalidInput", err)
-	}
-	if len(subRouter.Calls) != 0 {
-		t.Errorf("subW invoked git before checkReviewInput failed: %v", subRouter.Calls)
 	}
 
 	// The merge gate's calls read A as well.
@@ -1165,17 +1131,6 @@ func TestGitCallTimeouts(t *testing.T) {
 		}
 		if n := wantGitDeadlines(t, router.Deadlines, 0); n != 0 || indexOf(router.Calls, "git push") < 0 {
 			t.Errorf("PushAfterBaseline made %d git commit calls and calls %v, want a push and no commit", n, router.Calls)
-		}
-	})
-	t.Run("push_reviewed", func(t *testing.T) {
-		t.Parallel()
-		p := newReviewRound(t, newTestRepo(t), 1)
-		w, router := newTestWorktree(t, p.r.Dir, p.r.Home)
-		if _, err := w.PushReviewed(t.Context(), p.base, p.phase4); err != nil {
-			t.Fatalf("PushReviewed: %v", err)
-		}
-		if n := wantGitDeadlines(t, router.Deadlines, 0); n != 0 || indexOf(router.Calls, "git push") < 0 {
-			t.Errorf("PushReviewed made %d git commit calls and calls %v, want a push and no commit", n, router.Calls)
 		}
 	})
 }

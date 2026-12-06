@@ -254,8 +254,6 @@ func TestOtherKindOfBaselineRejected(t *testing.T) {
 			return args(cmdFinish, "--baseline", b, "--judged-set", strings.Repeat("a", 64), testPR)
 		}, round, gate},
 		cmdPush:        {func(b string) []string { return args(cmdPush, "--baseline", b, "--commit", commit) }, round, gate},
-		cmdCheck:       {func(b string) []string { return args(cmdCheck, "--baseline", b, "--commit", commit) }, round, gate},
-		cmdPushReview:  {func(b string) []string { return args(cmdPushReview, "--baseline", b, "--commit", commit) }, round, gate},
 		cmdReviewCheck: {func(b string) []string { return args(cmdReviewCheck, "--baseline", b) }, gate, round},
 		cmdReviewPush:  {func(b string) []string { return args(cmdReviewPush, "--baseline", b) }, gate, round},
 	} {

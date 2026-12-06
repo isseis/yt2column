@@ -62,11 +62,6 @@ const (
 	cmdInspect = "inspect"
 	cmdFinish  = "finish"
 	cmdPush    = "push"
-	// cmdCheck and cmdPushReview serve /fixpr's local review phase: they
-	// compare the git state with the baseline over the Phase 4 commit, and
-	// push-review pushes the commits made after it.
-	cmdCheck      = "check"
-	cmdPushReview = "push-review"
 	// cmdReviewBegin, cmdReviewCheck and cmdReviewPush serve /runpr's merge
 	// gate: review-begin takes a baseline of its own kind at the pushed HEAD,
 	// and review-check and review-push compare the git state with it and push
@@ -131,10 +126,6 @@ var specs = map[string]spec{
 	cmdInspect: {flags: []string{flagReviewer, flagBaseline, flagThread}, required: []string{flagReviewer, flagBaseline}, arg: argOptionalPR, usesGH: true},
 	cmdFinish:  {flags: []string{flagBaseline, flagJudgedSet, flagBodyFile}, required: []string{flagBaseline, flagJudgedSet}, arg: argRequiredPR},
 	cmdPush:    {flags: []string{flagBaseline, flagCommit}, required: []string{flagBaseline, flagCommit}},
-	// check and push-review take the Phase 4 commit as --commit and run no
-	// gh.
-	cmdCheck:      {flags: []string{flagBaseline, flagCommit}, required: []string{flagBaseline, flagCommit}},
-	cmdPushReview: {flags: []string{flagBaseline, flagCommit}, required: []string{flagBaseline, flagCommit}},
 	// review-begin judges no thread, so it takes no --reviewer; it runs gh
 	// for the fork check. review-check and review-push run no gh.
 	cmdReviewBegin: {arg: argOptionalPR, usesGH: true},
@@ -414,8 +405,6 @@ func encode(v any) ([]byte, error) {
 var worktreeCommands = map[string]func(context.Context, invocation, *fixprguard.Worktree) (any, int, error){
 	cmdFinish:      finish,
 	cmdPush:        push,
-	cmdCheck:       check,
-	cmdPushReview:  pushReview,
 	cmdReviewCheck: reviewCheck,
 	cmdReviewPush:  reviewPush,
 }
@@ -842,24 +831,6 @@ func push(ctx context.Context, inv invocation, w *fixprguard.Worktree) (any, int
 		return nil, 0, err
 	}
 	result, err := w.Push(ctx, base, inv.values[flagCommit])
-	return result, exitContinue, err
-}
-
-func check(ctx context.Context, inv invocation, w *fixprguard.Worktree) (any, int, error) {
-	base, err := fixprguard.ParseBaseline(inv.values[flagBaseline])
-	if err != nil {
-		return nil, 0, err
-	}
-	result, err := w.CheckReviewState(ctx, base, inv.values[flagCommit])
-	return result, exitContinue, err
-}
-
-func pushReview(ctx context.Context, inv invocation, w *fixprguard.Worktree) (any, int, error) {
-	base, err := fixprguard.ParseBaseline(inv.values[flagBaseline])
-	if err != nil {
-		return nil, 0, err
-	}
-	result, err := w.PushReviewed(ctx, base, inv.values[flagCommit])
 	return result, exitContinue, err
 }
 

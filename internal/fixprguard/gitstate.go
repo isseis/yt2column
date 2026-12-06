@@ -724,10 +724,6 @@ const (
 	// headIsCommit: HEAD is commit, and the push target is at the baseline's
 	// OID (inspect, finish, push).
 	headIsCommit headRuleKind = iota
-	// headFollowsPhase4: HEAD continues in one line from commit, the Phase 4
-	// commit, whose only parent is the baseline's commit; the push target is
-	// at commit (check, push-review).
-	headFollowsPhase4
 	// headFollowsBaseline: HEAD is the baseline's commit or continues in one
 	// line from it; the push target is at the baseline's commit (review-check,
 	// review-push).
@@ -765,12 +761,6 @@ const (
 	lineMergeCommit lineRule = "merge-commit"
 	// lineRootCommit: a commit on the line has no parent.
 	lineRootCommit lineRule = "root-commit"
-	// lineNoPhase4: HEAD is the baseline's commit, so there is no Phase 4
-	// commit.
-	lineNoPhase4 lineRule = "no-phase4-commit"
-	// linePhase4Mismatch: the commit whose parent is the baseline's commit is
-	// not the Phase 4 commit the caller named.
-	linePhase4Mismatch lineRule = "phase4-mismatch"
 	// lineTooLong: more than maxReviewCommits commits follow the Phase 4
 	// commit (the baseline's commit, for the merge gate), or the line does not
 	// reach the baseline's commit within them.
@@ -792,8 +782,6 @@ func HeadLineRules() []string {
 var headLineRules = []lineRule{
 	lineMergeCommit,
 	lineRootCommit,
-	lineNoPhase4,
-	linePhase4Mismatch,
 	lineTooLong,
 }
 
@@ -801,42 +789,6 @@ var headLineRules = []lineRule{
 // other code in the package sets Rule.
 func lineError(rule lineRule) *GitStateError {
 	return &GitStateError{Parts: []string{PartHead}, Rule: string(rule)}
-}
-
-// followsPhase4 walks the parents from head, the OID headState read (the
-// symbolic HEAD is never resolved again). Every commit walked has exactly one
-// parent; the first whose parent is the baseline's commit is the Phase 4
-// commit, and it must be phase4. It returns the number of commits after it.
-// Commits are read with commitObject, so neither replace refs nor the
-// commit-graph can fake a parent.
-func (w *Worktree) followsPhase4(ctx context.Context, base Baseline, head, phase4 string) (int, error) {
-	if head == base.head {
-		return 0, lineError(lineNoPhase4)
-	}
-	oid := head
-	for n := 0; ; n++ {
-		_, parents, _, err := w.commitObject(ctx, oid)
-		if err != nil {
-			return 0, err
-		}
-		switch len(parents) {
-		case 0:
-			return 0, lineError(lineRootCommit)
-		case 1:
-		default:
-			return 0, lineError(lineMergeCommit)
-		}
-		if parents[0] == base.head {
-			if oid != phase4 {
-				return 0, lineError(linePhase4Mismatch)
-			}
-			return n, nil
-		}
-		if n == maxReviewCommits {
-			return 0, lineError(lineTooLong)
-		}
-		oid = parents[0]
-	}
 }
 
 // followsBaseline walks the parents from head, the OID headState read, as
@@ -876,7 +828,6 @@ type headCheck func(w *Worktree, ctx context.Context, base Baseline, head string
 // refused.
 var headChecks = map[headRuleKind]headCheck{
 	headIsCommit:        (*Worktree).headIsCommitCheck,
-	headFollowsPhase4:   (*Worktree).headFollowsPhase4Check,
 	headFollowsBaseline: (*Worktree).headFollowsBaselineCheck,
 }
 
@@ -887,16 +838,6 @@ func (w *Worktree) headIsCommitCheck(_ context.Context, base Baseline, head stri
 		return 0, "", &GitStateError{Parts: []string{PartHead}}
 	}
 	return 0, base.remoteOID, nil
-}
-
-// headFollowsPhase4Check: HEAD follows the Phase 4 commit, the rule's
-// commit; the push target must be at it.
-func (w *Worktree) headFollowsPhase4Check(ctx context.Context, base Baseline, head string, rule headRule) (int, string, error) {
-	commits, err := w.followsPhase4(ctx, base, head, rule.commit)
-	if err != nil {
-		return 0, "", err
-	}
-	return commits, rule.commit, nil
 }
 
 // headFollowsBaselineCheck: HEAD is the baseline's commit or follows it; the

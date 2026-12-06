@@ -593,19 +593,6 @@ type ReviewState struct {
 	Commits  int    `json:"commits"` // commits after the Phase 4 commit, or after the baseline's commit
 }
 
-// checkReviewInput refuses, before any git runs, a baseline of another kind
-// than round, a Phase 4 commit not in the accepted shape, and a run away from
-// the top of a work tree (checkTopDir).
-func checkReviewInput(dir WorktreeDir, base Baseline, phase4 string) error {
-	if err := base.requireKind(baselineRound); err != nil {
-		return err
-	}
-	if !gitstate.ValidObjectID(phase4) {
-		return fmt.Errorf("%w: commit", ErrInvalidInput)
-	}
-	return checkTopDir(dir)
-}
-
 // checkMergeGateInput refuses, before any git runs, a baseline of another
 // kind than the merge gate's and a run away from the top of a work tree
 // (checkTopDir).
@@ -625,21 +612,6 @@ func checkTopDir(dir WorktreeDir) error {
 		return fmt.Errorf("%w: not at the top of a work tree", ErrInvalidInput)
 	}
 	return nil
-}
-
-// CheckReviewState compares the git state as check does. phase4 is the
-// Phase 4 commit the caller names; it only narrows the check, since the tool
-// finds the Phase 4 commit from the git state itself. It reads no push target
-// and changes nothing but the ignored stop record.
-func (w *Worktree) CheckReviewState(ctx context.Context, base Baseline, phase4 string) (ReviewState, error) {
-	if err := checkReviewInput(w.dir, base, phase4); err != nil {
-		return ReviewState{}, err
-	}
-	state, err := w.compareState(ctx, base, headRule{kind: headFollowsPhase4, commit: phase4}, checkLocal)
-	if err != nil {
-		return ReviewState{}, err
-	}
-	return ReviewState{Protocol: Protocol, Base: base.head, Head: state.head, Commits: state.commits}, nil
 }
 
 // PushResult is the output of push.
@@ -687,30 +659,6 @@ func (w *Worktree) pushCommit(ctx context.Context, target pushTarget, commit str
 	refspec := commit + ":" + headsPrefix + target.branch
 	_, err := w.git(ctx, "push", "push", "-q", "--no-follow-tags", "--recurse-submodules=no", "--", target.remote, refspec)
 	return err
-}
-
-// PushReviewed checks as CheckReviewState does and that the push target
-// branch is at phase4 (so Phase 4's push arrived and nobody moved the branch
-// since), then pushes the checked HEAD OID, never the symbolic HEAD: a HEAD
-// moved during the push target read is not sent. It refuses, after the
-// check and without pushing, when no commit follows phase4. The check is of
-// one moment; a process that rewrites the configuration or the hooks between
-// the check and the push is not stopped.
-func (w *Worktree) PushReviewed(ctx context.Context, base Baseline, phase4 string) (PushResult, error) {
-	if err := checkReviewInput(w.dir, base, phase4); err != nil {
-		return PushResult{}, err
-	}
-	state, err := w.compareState(ctx, base, headRule{kind: headFollowsPhase4, commit: phase4}, checkWithRemote)
-	if err != nil {
-		return PushResult{}, err
-	}
-	if state.commits == 0 {
-		return PushResult{}, fmt.Errorf("%w: no commit after the Phase 4 commit", ErrInvalidInput)
-	}
-	if err := w.pushCommit(ctx, state.target, state.head); err != nil {
-		return PushResult{}, err
-	}
-	return PushResult{Protocol: Protocol, Pushed: true, Commit: state.head}, nil
 }
 
 // ReviewBegin checks that the work tree is clean, takes review-begin's

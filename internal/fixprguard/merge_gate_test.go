@@ -526,8 +526,6 @@ func TestBaselineKindRefused(t *testing.T) {
 			return err
 		}},
 		{"Push", func(w *Worktree) error { _, err := w.Push(t.Context(), gate, head); return err }},
-		{"CheckReviewState", func(w *Worktree) error { _, err := w.CheckReviewState(t.Context(), gate, head); return err }},
-		{"PushReviewed", func(w *Worktree) error { _, err := w.PushReviewed(t.Context(), gate, head); return err }},
 		{"CheckAfterBaseline", func(w *Worktree) error { _, err := w.CheckAfterBaseline(t.Context(), round); return err }},
 		{"PushAfterBaseline", func(w *Worktree) error { _, err := w.PushAfterBaseline(t.Context(), round); return err }},
 		{"CheckAfterBaseline/zero", func(w *Worktree) error { _, err := w.CheckAfterBaseline(t.Context(), Baseline{}); return err }},
