@@ -125,8 +125,7 @@ func gateRepo(t *testing.T, n int) (*testRepo, fixprguard.Baseline) {
 }
 
 // TestReviewCheckCommand: review-check prints exactly protocol, base, head
-// and commits, runs no gh (the gh fake fails any call), and a head stop
-// prints exactly the rule line.
+// and commits, and runs no gh (the gh fake fails any call).
 func TestReviewCheckCommand(t *testing.T) {
 	t.Parallel()
 	t.Run("passes", func(t *testing.T) {
@@ -148,21 +147,28 @@ func TestReviewCheckCommand(t *testing.T) {
 			t.Errorf("output = %v, want %v", out, want)
 		}
 	})
+}
 
-	t.Run("head_rule", func(t *testing.T) {
-		t.Parallel()
-		repo, base := gateRepo(t, 0)
-		orphan := strings.TrimSpace(repo.Git("commit-tree", "HEAD^{tree}", "-m", "orphan"))
-		repo.Git("reset", "-q", "--hard", orphan)
-		r := newTestRun(t, repo.Dir, repo.Home, nil)
-		if code := r.Run(t, args(cmdReviewCheck, "--baseline", base.String())...); code != exitStop {
-			t.Fatalf("exit %d, want %d", code, exitStop)
-		}
-		want := "fixprguard: " + fixprguard.ErrGitStateChanged.Error() + ": " + fixprguard.PartHead + " (rule root-commit)\n"
-		if got := r.Stderr.String(); got != want {
-			t.Errorf("stderr = %q, want %q", got, want)
-		}
-	})
+// TestReviewCommandsHeadRule: a head stop of review-check and review-push
+// prints exactly the rule line.
+func TestReviewCommandsHeadRule(t *testing.T) {
+	t.Parallel()
+	for _, cmd := range []string{cmdReviewCheck, cmdReviewPush} {
+		t.Run(cmd, func(t *testing.T) {
+			t.Parallel()
+			repo, base := gateRepo(t, 0)
+			orphan := strings.TrimSpace(repo.Git("commit-tree", "HEAD^{tree}", "-m", "orphan"))
+			repo.Git("reset", "-q", "--hard", orphan)
+			r := newTestRun(t, repo.Dir, repo.Home, nil)
+			if code := r.Run(t, args(cmd, "--baseline", base.String())...); code != exitStop {
+				t.Fatalf("exit %d, want %d", code, exitStop)
+			}
+			want := "fixprguard: " + fixprguard.ErrGitStateChanged.Error() + ": " + fixprguard.PartHead + " (rule root-commit)\n"
+			if got := r.Stderr.String(); got != want {
+				t.Errorf("stderr = %q, want %q", got, want)
+			}
+		})
+	}
 }
 
 // TestReviewPushCommand: review-push prints exactly protocol, pushed and
@@ -189,21 +195,6 @@ func TestReviewPushCommand(t *testing.T) {
 		}
 	})
 
-	t.Run("head_rule", func(t *testing.T) {
-		t.Parallel()
-		repo, base := gateRepo(t, 0)
-		orphan := strings.TrimSpace(repo.Git("commit-tree", "HEAD^{tree}", "-m", "orphan"))
-		repo.Git("reset", "-q", "--hard", orphan)
-		r := newTestRun(t, repo.Dir, repo.Home, nil)
-		if code := r.Run(t, args(cmdReviewPush, "--baseline", base.String())...); code != exitStop {
-			t.Fatalf("exit %d, want %d", code, exitStop)
-		}
-		want := "fixprguard: " + fixprguard.ErrGitStateChanged.Error() + ": " + fixprguard.PartHead + " (rule root-commit)\n"
-		if got := r.Stderr.String(); got != want {
-			t.Errorf("stderr = %q, want %q", got, want)
-		}
-	})
-
 	t.Run("nothing_to_send", func(t *testing.T) {
 		t.Parallel()
 		repo, base := gateRepo(t, 0)
@@ -227,6 +218,8 @@ func TestReviewPushCommand(t *testing.T) {
 		}
 		var stopped stopJSON
 		r.Decode(t, &stopped)
+		// The rule word is the diagnostic's contract here; no error value
+		// reaches the user.
 		if stopped.Stop != fixprguard.StopGitFailed || !strings.Contains(r.Stderr.String(), "push failed") {
 			t.Errorf("stop = %+v, stderr %q, want git-failed naming push", stopped, r.Stderr)
 		}

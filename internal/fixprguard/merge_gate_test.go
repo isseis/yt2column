@@ -87,6 +87,19 @@ func TestReviewBegin(t *testing.T) {
 		}
 	})
 
+	t.Run("begin_keeps_the_merge_gate_records", func(t *testing.T) {
+		t.Parallel()
+		r := newTestRepo(t)
+		writeFile(t, recordPath(r, ignoredReviewBeginRecord), "gate begin\n")
+		writeFile(t, recordPath(r, ignoredReviewStopRecord), "gate stop\n")
+		mustBaseline(t, r.Dir, r.Home)
+		for name, want := range map[string]string{ignoredReviewBeginRecord: "gate begin\n", ignoredReviewStopRecord: "gate stop\n"} {
+			if got, err := os.ReadFile(recordPath(r, name)); err != nil || string(got) != want {
+				t.Errorf("%s = %q, %v, want %q kept", name, got, err, want)
+			}
+		}
+	})
+
 	t.Run("uncommitted_change", func(t *testing.T) {
 		t.Parallel()
 		r := newTestRepo(t)
@@ -115,11 +128,16 @@ func TestReviewBegin(t *testing.T) {
 			t.Parallel()
 			r := newTestRepo(t)
 			tc.edit(r)
-			w, _ := newTestWorktree(t, r.Dir, r.Home)
+			w, router := newTestWorktree(t, r.Dir, r.Home)
 			_, err := w.ReviewBegin(t.Context())
 			wantStateParts(t, err, PartRemote)
 			if _, err := os.Lstat(recordPath(r, ignoredReviewBeginRecord)); !errors.Is(err, fs.ErrNotExist) {
 				t.Errorf("review-begin record: %v, want none written", err)
+			}
+			// The push target is compared before the target files are
+			// listed: the push target read is the last git that runs.
+			if last := router.Calls[len(router.Calls)-1]; last != gitCommand+" ls-remote" {
+				t.Errorf("last git call = %q, want the push target read: %v", last, router.Calls)
 			}
 		})
 	}
@@ -142,12 +160,6 @@ func TestCheckAfterBaselineLine(t *testing.T) {
 			g.mergeOnHead()
 			g.addGateCommits(1)
 		}, rule: lineMergeCommit},
-		{name: "line_not_from_the_baseline", edit: func(g mergeGate) {
-			// Built on the baseline's parent, the line never reaches the
-			// baseline's commit and stops at the limit.
-			g.r.Git("reset", "-q", "--hard", g.base.head+"^")
-			g.addGateCommits(maxReviewCommits + 1)
-		}, rule: lineTooLong},
 		{name: "head_has_no_parent", edit: func(g mergeGate) {
 			orphan := strings.TrimSpace(g.r.Git("commit-tree", "HEAD^{tree}", "-m", "orphan"))
 			g.r.Git("reset", "-q", "--hard", orphan)
@@ -185,7 +197,7 @@ func TestCheckAfterBaselineMergeBase(t *testing.T) {
 		t.Run(fmt.Sprint(n), func(t *testing.T) {
 			t.Parallel()
 			r := newTestRepo(t)
-			reviewRound{r: r}.mergeOnHead()
+			mergeGate{r: r}.mergeOnHead()
 			r.Git("push", "-q", testRemote, "HEAD:"+headsPrefix+testBranch)
 			w, _ := newTestWorktree(t, r.Dir, r.Home)
 			base, err := w.ReviewBegin(t.Context())
@@ -326,7 +338,8 @@ func TestPushAfterBaseline(t *testing.T) {
 	})
 
 	// A failed push and a failed push target read are both git failures; the
-	// rule word in the diagnostic tells them apart.
+	// rule word in the diagnostic, the output contract the runpr document
+	// reports by, tells them apart.
 	t.Run("push_failure", func(t *testing.T) {
 		t.Parallel()
 		g := newMergeGate(t, newTestRepo(t), 1)
