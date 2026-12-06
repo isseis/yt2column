@@ -47,7 +47,28 @@
 //     origin/main is Invocation.OriginMain, the commit the launcher resolved;
 //     refs/remotes/origin/main is not read again. A LAST_REVIEWED that is not
 //     an ancestor of HEAD (the history was rewritten, or HEAD went back
-//     behind it) is a failure: the range cannot be judged.
+//     behind it) is a failure: the range cannot be judged. A merge commit
+//     coverage does not ask about is not judged (below).
+//   - A merge commit of the range is one of three kinds:
+//       * unconfirmable: not a confirmable merge commit (the cross-check
+//         mode's contract), or one whose merge computation (below) or
+//         merge-reference (that mode's contract) fails;
+//       * not asked: confirmable, its merge computation gives its own tree,
+//         and merge-reference finds no place;
+//       * asked: any other confirmable merge commit.
+//     Only a merge commit not asked is left out of the commits judged; an
+//     asked or unconfirmable one is judged as any other commit.
+//   - The merge computation of a merge commit M: git merge-tree --write-tree
+//     -z of M's two parents under internal/gitmerge's merge configuration,
+//     with M's first parent as the tree whose attributes apply (attr.tree),
+//     run only when the parents have exactly one merge-base and
+//     internal/gitmerge's merge driver refusal rules pass for it, so no
+//     merge driver or filter command runs; a conflicted result is not M's
+//     tree. git writes its objects to a temporary object directory made
+//     under TMPDIR, with the repository's common object directory as an
+//     alternate, and the directory is removed before the mode ends; the
+//     repository's object directory gains nothing. An empty or relative
+//     TMPDIR, or a directory that cannot be made or removed, fails the mode.
 //   - A commit judged is known to be seen when it is any of:
 //       * empty: one parent, and no difference from it;
 //       * a plan checkbox commit: one parent, changing only PLAN, a regular
@@ -591,7 +612,7 @@ func validateOptionalPlan(plan string) error {
 	return nil
 }
 
-func rrCoverage(ctx context.Context, inv Invocation, args []string) (string, error) {
+func rrCoverage(ctx context.Context, inv Invocation, args []string) (out string, err error) {
 	if len(args) < coverageMinArgs || len(args) > coverageMaxArgs {
 		return "", fmt.Errorf("%w: coverage expects 2 to 4 arguments, got %d", errUsage, len(args))
 	}
@@ -622,6 +643,7 @@ func rrCoverage(ctx context.Context, inv Invocation, args []string) (string, err
 	if err != nil {
 		return "", err
 	}
+	defer s.closeInto(&err)
 	pats, err := s.loadHarnessPatterns(ctx)
 	if err != nil {
 		return "", err
@@ -937,6 +959,8 @@ type rrState struct {
 	scratch *scratchObjects
 	// prFiles are the PR-changed text files merge-reference reads, once.
 	prFiles *[]prFile
+	// verdicts are the merge commits classifyMerge has judged.
+	verdicts map[string]mergeVerdict
 }
 
 // loadBranch enters the top of the work tree from inv.Dir and reads, for
@@ -1164,6 +1188,15 @@ func (s *rrState) judgeSeen(ctx context.Context, judged []string, rule seenRule)
 				return "", err
 			}
 			if known {
+				continue
+			}
+		} else if rule.coverage {
+			// coverage does not judge a merge commit it does not ask about.
+			v, err := s.classifyMerge(ctx, id)
+			if err != nil {
+				return "", err
+			}
+			if v.kind == mergeNotAsked {
 				continue
 			}
 		}

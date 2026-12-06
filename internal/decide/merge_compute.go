@@ -125,3 +125,90 @@ func (s *rrState) recomputedSame(ctx context.Context, m, p1, p2 string) (same, o
 	}
 	return !res.Conflicted && res.Tree == id, true, nil
 }
+
+// mergeKind is how coverage and merge-gate treat a merge commit they judge.
+// The zero value is unconfirmable, the kind that assumes least.
+type mergeKind int
+
+const (
+	// mergeUnconfirmable: not a confirmable merge commit, or its merge
+	// computation or merge-reference cannot be had.
+	mergeUnconfirmable mergeKind = iota
+	// mergeAsked: confirmable, and git's merge of its parents differs from
+	// its tree or merge-reference finds a place.
+	mergeAsked
+	// mergeNotAsked: confirmable, git's merge of its parents is its tree, and
+	// merge-reference finds no place.
+	mergeNotAsked
+)
+
+// mergeVerdict is a merge commit's kind and, for an asked one, why it is
+// asked: resolution when git's merge differs from its tree, places the
+// count of merge-reference places.
+type mergeVerdict struct {
+	kind       mergeKind
+	resolution bool
+	places     int
+}
+
+// classifyMerge returns (once per run) the verdict of the merge commit id.
+// err reports only that the temporary object directory cannot be made or
+// removed, which fails the mode; every other failure makes the merge
+// unconfirmable.
+func (s *rrState) classifyMerge(ctx context.Context, id string) (mergeVerdict, error) {
+	if v, ok := s.verdicts[id]; ok {
+		return v, nil
+	}
+	v, err := s.classifyMergeOnce(ctx, id)
+	if err != nil {
+		return mergeVerdict{}, err
+	}
+	if s.verdicts == nil {
+		s.verdicts = map[string]mergeVerdict{}
+	}
+	s.verdicts[id] = v
+	return v, nil
+}
+
+func (s *rrState) classifyMergeOnce(ctx context.Context, id string) (mergeVerdict, error) {
+	unconfirmable := mergeVerdict{kind: mergeUnconfirmable}
+	ok, err := s.confirmable(ctx, id)
+	if err != nil || !ok {
+		return unconfirmable, nil
+	}
+	c, err := s.commit(ctx, id)
+	if err != nil {
+		return unconfirmable, nil
+	}
+	p1, p2 := c.parents[0], c.parents[1]
+	same, ok, err := s.recomputedSame(ctx, id, p1, p2)
+	if err != nil {
+		return mergeVerdict{}, err
+	}
+	if !ok {
+		return unconfirmable, nil
+	}
+	base, ok := s.soleMergeBase(ctx, p1, p2)
+	if !ok {
+		return unconfirmable, nil
+	}
+	ref, err := s.mergeReference(ctx, base, p2)
+	if err != nil {
+		return unconfirmable, nil
+	}
+	v := mergeVerdict{kind: mergeAsked, resolution: !same, places: len(ref.places)}
+	if same && v.places == 0 {
+		v.kind = mergeNotAsked
+	}
+	return v, nil
+}
+
+// closeInto removes the temporary object directory and, when that fails and
+// *errp holds no error yet, reports the failure through *errp, so a run that
+// leaves the directory behind fails. A mode that may compute a merge defers
+// it.
+func (s *rrState) closeInto(errp *error) {
+	if err := s.close(); err != nil && *errp == nil {
+		*errp = err
+	}
+}

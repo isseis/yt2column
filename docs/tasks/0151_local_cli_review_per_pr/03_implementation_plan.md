@@ -281,7 +281,7 @@ merge の計算、`merge-reference`、`coverage` の merge commit の分け方�
   - 対象: `internal/decide/review_records.go` ほか
   - 入力・求めるもの・読まないもの・出力は設計書 3.7.6 のとおり。照合する語と区切りは設計書の決定 12 のとおり。
   - テスト: 設計書 7.1 の「`merge-reference`」の場合。4 MiB の上限と、先頭 8000 バイトの NUL の判定は、ちょうどの値と 1 つ超えた値で確かめる。
-- [ ] **ステップ 4-3: `coverage` で merge commit を分ける**
+- [x] **ステップ 4-3: `coverage` で merge commit を分ける**
   - 対象: `internal/decide/review_records.go`
   - 確かめられないもの・問わないもの・問うものを設計書 3.7.4 のとおり分け、問わない merge commit を判定するコミットから外す。広げた START の確かめはステップ 3-2 で入っている。
   - テスト: 設計書 7.1 の「`coverage`」の場合のうち、問わない・問う・確かめられない merge commit と、取り込む前の記録の後の問わない merge commit（`ALL` になる）。`unreviewed` が問わない merge commit を今と同じく扱うことを、ステップ 3-2 と同じ作り方（`unreviewedCases()`、または `reused` と `unreviewedOverrides`）で確かめる。
