@@ -92,6 +92,7 @@ if [ -z "${MEASURE_WORKTREE_ROOT:-}" ]; then
 	root=$(git -C "$here" rev-parse --show-toplevel) || fail "not in a git work tree"
 	root=$(cd "$root" && pwd -P)
 	assert_outside_worktrees "$out" "$root"
+	assert_outside_worktrees "$out/_helpers" "$root"
 	helper_commit=$(git -C "$root" rev-parse HEAD) || fail "cannot read HEAD"
 	mkdir -p "$out/_helpers"
 	cp "$here/measure.sh" "$here/listtests.go" "$here/forkorigin.go" "$out/_helpers/"
@@ -338,9 +339,11 @@ begin_branch_guard() {
 
 finish_branch_guard() {
 	if [ "$RESTORE_ACTIVE" -eq 1 ]; then
+		# Keep the handlers installed until the checkout has succeeded: a
+		# signal between removing them and the checkout leaves HEAD detached.
+		git -C "$root" checkout -q "$ORIG_BRANCH" || fail "failed to restore branch $ORIG_BRANCH"
 		RESTORE_ACTIVE=0
 		trap - EXIT INT TERM HUP
-		git -C "$root" checkout -q "$ORIG_BRANCH" || fail "failed to restore branch $ORIG_BRANCH"
 		local cur_br cur_hd
 		cur_br=$(git -C "$root" symbolic-ref --quiet --short HEAD || true)
 		cur_hd=$(git -C "$root" rev-parse HEAD || true)
@@ -456,6 +459,7 @@ overall)
 	rounds=$1
 	[[ "$rounds" =~ ^[0-9]+$ ]] && [ "$rounds" -ge 1 ] || fail "invalid rounds: $rounds"
 	clean_check before
+	oid=$(git rev-parse HEAD)
 	print_env | tee "$out/env-overall.txt"
 	: >"$out/overall.tsv"
 	go test -tags test -race -count=1 -exec /usr/bin/true ./... >/dev/null || fail "warm-up build"
@@ -466,7 +470,7 @@ overall)
 			fail "go test ./... failed in round $i (see $out/overall-$i.log)"
 		t=$(time_of "$out/overall-$i.time")
 		read -r u s <<<"$t"
-		printf 'overall\t%s\t%s\t%s\n' "$i" "$u" "$s" | tee -a "$out/overall.tsv"
+		printf 'overall\t%s\t%s\t%s\t%s\n' "$i" "$u" "$s" "$oid" | tee -a "$out/overall.tsv"
 	done
 	clean_check after
 	;;
@@ -509,7 +513,7 @@ files)
 				check_passed_or_skipped "$log" "$p" "${fs[@]}"
 				t=$(time_of "$log.time")
 				read -r u s <<<"$t"
-				printf 'file\t%s\t%s\t%s\t%s\t%s\n' "$f" "$i" "$u" "$s" "$LAST_LOAD" | tee -a "$out/files.tsv"
+				printf 'file\t%s\t%s\t%s\t%s\t%s\t%s\n' "$f" "$i" "$u" "$s" "$LAST_LOAD" "$oid" | tee -a "$out/files.tsv"
 			done
 		done
 	done
@@ -526,16 +530,26 @@ select)
 		}
 		FNR == 1 { fileno++ }
 		fileno == 1 {
-			if (NF != 4 || $1 != "overall" || $2 !~ /^[0-9]+$/ || !isnum($3) || !isnum($4)) {
+			if (NF != 5 || $1 != "overall" || $2 !~ /^[0-9]+$/ || !isnum($3) || !isnum($4) || $5 == "") {
 				print "measure: FAIL: unreadable overall row " FNR ": " $0 > "/dev/stderr"
+				bad = 1; exit 1
+			}
+			if (ocommit == "") ocommit = $5
+			else if (ocommit != $5) {
+				print "measure: FAIL: overall rounds measured different commits" > "/dev/stderr"
 				bad = 1; exit 1
 			}
 			ov[++no] = $3 + $4
 			next
 		}
 		{
-			if ((NF != 5 && NF != 6) || $1 != "file" || $2 == "" || $3 !~ /^[0-9]+$/ || !isnum($4) || !isnum($5) || (NF == 6 && !isnum($6))) {
+			if (NF != 7 || $1 != "file" || $2 == "" || $3 !~ /^[0-9]+$/ || !isnum($4) || !isnum($5) || !isnum($6) || $7 == "") {
 				print "measure: FAIL: unreadable file row " FNR ": " $0 > "/dev/stderr"
+				bad = 1; exit 1
+			}
+			if (fcommit[$2] == "") fcommit[$2] = $7
+			else if (fcommit[$2] != $7) {
+				print "measure: FAIL: " $2 " has rounds from different commits" > "/dev/stderr"
 				bad = 1; exit 1
 			}
 			k = $2; n[k]++; v[k, n[k]] = $4 + $5; raw[k] = raw[k] sprintf(" %.2f", $4 + $5)
@@ -543,6 +557,12 @@ select)
 		END {
 			if (bad) exit 1
 			if (no < 1 || no % 2 == 0) { print "measure: FAIL: need an odd number of overall rounds" > "/dev/stderr"; exit 1 }
+			for (k in fcommit) {
+				if (fcommit[k] != ocommit) {
+					print "measure: FAIL: " k " was measured at " fcommit[k] ", not at the overall commit " ocommit > "/dev/stderr"
+					exit 1
+				}
+			}
 			for (i = 1; i <= no; i++) { b[i] = ov[i]; ovraw = ovraw sprintf(" %.2f", ov[i]) }
 			total = med(b, no)
 			printf "overall:%s median %.2f half %.2f\n", ovraw, total, total / 2

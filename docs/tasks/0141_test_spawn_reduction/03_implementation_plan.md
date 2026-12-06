@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `approved` |
+| Status | `draft` |
 | Created | 2026-12-04 |
-| Review date | 2026-12-05 |
-| Reviewer | isseis |
-| Comments | - |
+| Review date | - |
+| Reviewer | - |
+| Comments | 決定の変更で draft に戻した：ブランチ復帰の壊し確認に、復帰そのものが失敗する場合を足し、記録を取り直すことにした |
 
 本計画の F-NNN・AC-NN は [01_requirements.md](01_requirements.md)（以下、要件書）の項番を指し、節番号は [02_architecture.md](02_architecture.md)（以下、設計書）の節を指す。用語は、要件書 6 章と設計書 1.3 のもの（対象のファイル、対象のテスト、起動、起動元の区分、1 回の実行、読み直し、重複した読み取り、まとめた読み取り、温めたキャッシュ、守り、ケースの前提の検査、BASE・AFTER）を同じ意味で使う。
 
@@ -711,7 +711,7 @@ docs/tasks/0141_test_spawn_reduction/_checks/unchanged.sh
     -   **選んだ関数がすべて `pass` で終わること:** `PATH` から `deadcode` のディレクトリを外して `internal/devguard/deadcode_test.go` の `TestMakeDeadcodeScope`（skip する）を `f002` で実行し、`TestMakeDeadcodeScope did not pass` で失敗（exit 1）。
     -   **バイナリと関数の一覧のコミットが、取り出したコミットと同じであること:** 出力先の `commits/<oid>/commit.txt` に別のコミット ID を書いた状態で `files` を実行し、`commit marker (...) does not match checked-out commit` で失敗（exit 1）。
     -   **トレースに事象があること:** 空入力（`/dev/null`）を `forkorigin.go` に渡し、`forkorigin: FAIL: no trace events in input` で失敗（exit 1）。
-    -   **どの終わり方でも元のブランチに戻っていること:** 想定と異なるブランチ名を渡した `f002` が `HEAD is on branch ...; expected wrong-branch` で失敗（exit 1）。また、BASE を detached HEAD で取り出した後に存在しない関数名で失敗させた `f002` が終了コード 1 で終了し、終了後に `HEAD` が元のブランチ `isseis/0141-test-spawn-reduction-04`（`9351ea357c5de5cf105c98081f3c7ce54e06876f`）へ戻っていることを確認した。
+    -   **どの終わり方でも元のブランチに戻っていること:** 現在の記録（コミット `9351ea357c5de5cf105c98081f3c7ce54e06876f`）では、想定と異なるブランチ名を渡した `f002` が `HEAD is on branch ...; expected wrong-branch` で失敗し、BASE を detached HEAD で取り出した後に存在しない関数名で失敗させた `f002` が終了コード 1 で終了した後に `HEAD` が元のブランチ `isseis/0141-test-spawn-reduction-04` へ戻っていることを確かめている。復帰の順序を直した `measure.sh` のコミットで取り直し、そのとき、元のブランチへの復帰そのものが失敗する場合を作って、復帰の判定がその失敗を報告することも確かめて、この項目を結果に置き換える。
 -   **実行の記録:** （7.1 に置く）
 
 ### 7.6. 一時スクリプトの記録（`_checks/names.sh`）
@@ -829,3 +829,4 @@ docs/tasks/0141_test_spawn_reduction/_checks/unchanged.sh
 
 - 2026-12-05 承認（isseis、#1340）
 - 2026-12-06 セッション中の再承認：設計書の再計測値の置き換えに伴い、見込みの数値を約 76.3% に合わせた（isseis、#未記入）
+- 2026-12-06 draft への戻し：ブランチ復帰の壊し確認に、復帰そのものが失敗する場合を足し、記録を取り直すことにした（#1348）

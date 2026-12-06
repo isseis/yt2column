@@ -52,6 +52,8 @@ func (p pos) before(q pos) bool {
 
 type funcDecl struct {
 	file  string
+	base  string
+	pkg   string
 	key   string
 	start pos
 	end   pos
@@ -154,11 +156,11 @@ func run() error {
 		return fmt.Errorf("AFTER (%s) go test failed: %w", afterOID, err)
 	}
 
-	baseFuncs, baseCov, err := collectCoverage(baseDir, baseProfPath)
+	baseFuncs, baseCov, _, err := collectCoverage(baseDir, baseProfPath)
 	if err != nil {
 		return fmt.Errorf("BASE coverage: %w", err)
 	}
-	afterFuncs, afterCov, err := collectCoverage(afterDir, afterProfPath)
+	afterFuncs, afterCov, afterDeclared, err := collectCoverage(afterDir, afterProfPath)
 	if err != nil {
 		return fmt.Errorf("AFTER coverage: %w", err)
 	}
@@ -182,15 +184,19 @@ func run() error {
 	}
 	slices.Sort(sortedKeys)
 
-	afterFileFuncs := map[string]map[string]struct{}{}
-	funcDeclaredInAfter := func(rel, key string) (bool, error) {
-		m, ok := afterFileFuncs[rel]
+	// A function that is gone from the coverage profile but still declared in
+	// the same AFTER file lost its statements rather than being deleted; report
+	// that instead of listing it as deleted. The key now names the package, so
+	// the file's own declaration is checked by its receiver-qualified name.
+	afterFileBases := map[string]map[string]struct{}{}
+	declaredInAfterFile := func(rel, base string) (bool, error) {
+		m, ok := afterFileBases[rel]
 		if !ok {
 			m = map[string]struct{}{}
 			src, err := os.ReadFile(filepath.Join(afterDir, filepath.FromSlash(rel)))
 			if err != nil {
 				if errors.Is(err, os.ErrNotExist) {
-					afterFileFuncs[rel] = m
+					afterFileBases[rel] = m
 					return false, nil
 				}
 				return false, fmt.Errorf("read AFTER %s: %w", rel, err)
@@ -205,12 +211,12 @@ func run() error {
 					return false, fmt.Errorf("parse AFTER %s: %w", rel, err)
 				}
 				for _, d := range decls {
-					m[d.key] = struct{}{}
+					m[d.base] = struct{}{}
 				}
 			}
-			afterFileFuncs[rel] = m
+			afterFileBases[rel] = m
 		}
-		_, exists := m[key]
+		_, exists := m[base]
 		return exists, nil
 	}
 
@@ -219,16 +225,18 @@ func run() error {
 		af, inAfter := afterFuncs[key]
 		switch {
 		case inBase && !inAfter:
-			if _, ok := changedGo[bf.file]; ok {
-				stillDeclared, err := funcDeclaredInAfter(bf.file, key)
-				if err != nil {
-					return err
-				}
-				if stillDeclared {
-					failures = append(failures, fmt.Sprintf("function still declared in AFTER but missing coverage blocks: %s", key))
-				} else {
-					deleted = append(deleted, key)
-				}
+			if _, stillDeclared := afterDeclared[key]; stillDeclared {
+				failures = append(failures, fmt.Sprintf("function still declared in AFTER but missing coverage blocks: %s", key))
+				continue
+			}
+			stillDeclared, err := declaredInAfterFile(bf.file, bf.base)
+			if err != nil {
+				return err
+			}
+			if stillDeclared {
+				failures = append(failures, fmt.Sprintf("function still declared in AFTER but missing coverage blocks: %s", key))
+			} else if _, ok := changedGo[bf.file]; ok {
+				deleted = append(deleted, key)
 			} else {
 				failures = append(failures, fmt.Sprintf("unchanged function missing in AFTER: %s", key))
 			}
@@ -350,15 +358,17 @@ func resolveCommit(root, ref string) (string, error) {
 }
 
 func changedGoFiles(root, baseOID, afterOID string) (map[string]struct{}, error) {
-	out, err := runGit(root, "--no-replace-objects", "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--name-only", baseOID, afterOID, "--", "*.go")
+	// -z keeps git from quoting non-ASCII paths, so each path matches the
+	// path the coverage profile reports. Split on NUL and keep the bytes as
+	// they are: trimming would break a path that starts or ends with a space.
+	out, err := runGit(root, "--no-replace-objects", "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--name-only", "-z", baseOID, afterOID, "--", "*.go")
 	if err != nil {
 		return nil, err
 	}
 	set := map[string]struct{}{}
-	for line := range strings.SplitSeq(out, "\n") {
-		line = strings.TrimSpace(line)
-		if line != "" {
-			set[line] = struct{}{}
+	for path := range strings.SplitSeq(out, "\x00") {
+		if path != "" {
+			set[path] = struct{}{}
 		}
 	}
 	return set, nil
@@ -493,34 +503,37 @@ func parseProfile(profPath, modPath string) ([]profileBlock, error) {
 	return blocks, nil
 }
 
-func collectCoverage(dir, profPath string) (map[string]funcDecl, map[string]funcCov, error) {
+func collectCoverage(dir, profPath string) (map[string]funcDecl, map[string]funcCov, map[string]struct{}, error) {
 	modPath, err := readModulePath(dir)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	blocks, err := parseProfile(profPath, modPath)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
 	filesSeen := map[string]struct{}{}
 	for _, b := range blocks {
 		filesSeen[b.file] = struct{}{}
 	}
+	files := make([]string, 0, len(filesSeen))
+	for rel := range filesSeen {
+		files = append(files, rel)
+	}
+	slices.Sort(files)
 
 	funcsByFile := map[string][]funcDecl{}
-	allFuncs := map[string]funcDecl{}
-	covByKey := map[string]funcCov{}
 	productFile := map[string]bool{}
 
-	for rel := range filesSeen {
+	for _, rel := range files {
 		src, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
 		if err != nil {
-			return nil, nil, fmt.Errorf("read %s: %w", rel, err)
+			return nil, nil, nil, fmt.Errorf("read %s: %w", rel, err)
 		}
 		prod, err := isGoProduct(rel, src)
 		if err != nil {
-			return nil, nil, fmt.Errorf("build constraint in %s: %w", rel, err)
+			return nil, nil, nil, fmt.Errorf("build constraint in %s: %w", rel, err)
 		}
 		productFile[rel] = prod
 		if !prod {
@@ -528,13 +541,21 @@ func collectCoverage(dir, profPath string) (map[string]funcDecl, map[string]func
 		}
 		decls, err := parseGoFuncs(rel, src)
 		if err != nil {
-			return nil, nil, fmt.Errorf("parse %s: %w", rel, err)
+			return nil, nil, nil, fmt.Errorf("parse %s: %w", rel, err)
 		}
 		funcsByFile[rel] = decls
-		for _, d := range decls {
+	}
+	assignFuncKeys(funcsByFile)
+
+	allFuncs := map[string]funcDecl{}
+	declared := map[string]struct{}{}
+	for _, rel := range files {
+		for _, d := range funcsByFile[rel] {
 			allFuncs[d.key] = d
+			declared[d.key] = struct{}{}
 		}
 	}
+	covByKey := map[string]funcCov{}
 
 	for _, b := range blocks {
 		if !productFile[b.file] {
@@ -551,7 +572,7 @@ func collectCoverage(dir, profPath string) (map[string]funcDecl, map[string]func
 			}
 		}
 		if matched == "" {
-			return nil, nil, fmt.Errorf("coverage block %s:%d.%d,%d.%d falls outside all functions", b.file, b.startLine, b.startCol, b.endLine, b.endCol)
+			return nil, nil, nil, fmt.Errorf("coverage block %s:%d.%d,%d.%d falls outside all functions", b.file, b.startLine, b.startCol, b.endLine, b.endCol)
 		}
 		fc := covByKey[matched]
 		fc.total += b.stmts
@@ -570,7 +591,53 @@ func collectCoverage(dir, profPath string) (map[string]funcDecl, map[string]func
 			delete(allFuncs, k)
 		}
 	}
-	return allFuncs, covByKey, nil
+	return allFuncs, covByKey, declared, nil
+}
+
+// assignFuncKeys keys each declaration by its package and receiver-qualified
+// name, so a function moved between files of the same package still matches
+// its counterpart in the other commit. A name declared more than once in a
+// package (init) is disambiguated by the file and the declaration order, which
+// is also what the diagnostic shows.
+func assignFuncKeys(funcsByFile map[string][]funcDecl) {
+	byPkg := make(map[string][]string, len(funcsByFile))
+	for rel := range funcsByFile {
+		pkg := filepath.ToSlash(filepath.Dir(rel))
+		byPkg[pkg] = append(byPkg[pkg], rel)
+	}
+	pkgs := make([]string, 0, len(byPkg))
+	for pkg := range byPkg {
+		pkgs = append(pkgs, pkg)
+	}
+	slices.Sort(pkgs)
+	for _, pkg := range pkgs {
+		files := byPkg[pkg]
+		slices.Sort(files)
+		counts := map[string]int{}
+		for _, rel := range files {
+			for _, d := range funcsByFile[rel] {
+				counts[d.base]++
+			}
+		}
+		seen := map[string]int{}
+		for _, rel := range files {
+			decls := funcsByFile[rel]
+			for i := range decls {
+				d := &decls[i]
+				d.pkg = pkg
+				if counts[d.base] == 1 {
+					d.key = pkg + "::" + d.base
+					continue
+				}
+				d.key = pkg + "::" + rel + "::" + d.base
+				n := seen[d.base]
+				seen[d.base] = n + 1
+				if n > 0 {
+					d.key = fmt.Sprintf("%s#%d", d.key, n)
+				}
+			}
+		}
+	}
 }
 
 func parseGoFuncs(rel string, src []byte) ([]funcDecl, error) {
@@ -579,23 +646,16 @@ func parseGoFuncs(rel string, src []byte) ([]funcDecl, error) {
 	if err != nil {
 		return nil, err
 	}
-	nameCount := map[string]int{}
 	var decls []funcDecl
 	addDecl := func(base string, startPos, endPos token.Pos) error {
-		idx := nameCount[base]
-		nameCount[base] = idx + 1
-		key := rel + "::" + base
-		if idx > 0 {
-			key = fmt.Sprintf("%s#%d", key, idx)
-		}
 		start := fset.Position(startPos)
 		end := fset.Position(endPos)
 		if start.Offset < 0 || end.Offset > len(src) || start.Offset > end.Offset {
-			return fmt.Errorf("invalid offsets for %s in %s", key, rel)
+			return fmt.Errorf("invalid offsets for %s in %s", base, rel)
 		}
 		decls = append(decls, funcDecl{
 			file:  rel,
-			key:   key,
+			base:  base,
 			start: pos{line: start.Line, col: start.Column},
 			end:   pos{line: end.Line, col: end.Column},
 			body:  string(src[start.Offset:end.Offset]),

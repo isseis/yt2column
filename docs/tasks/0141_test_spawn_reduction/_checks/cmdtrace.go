@@ -37,12 +37,12 @@ var (
 )
 
 type traceRecord struct {
-	Tool       string   `json:"tool"`
-	Cwd        string   `json:"cwd"`
-	Args       []string `json:"args"`
-	ExitCode   int      `json:"exit_code"`
-	StateHash  string   `json:"state_hash"`
-	PushedTree string   `json:"pushed_tree,omitempty"`
+	Tool         string   `json:"tool"`
+	Cwd          string   `json:"cwd"`
+	Args         []string `json:"args"`
+	ExitCode     int      `json:"exit_code"`
+	StateHash    string   `json:"state_hash"`
+	PushedCommit string   `json:"pushed_commit,omitempty"`
 }
 
 func main() {
@@ -120,7 +120,7 @@ func runWrap(args []string) int {
 	}
 	effDir := effectiveDir(cwd, *tool, toolArgs)
 	stateHash := ""
-	pushedTree := ""
+	pushedCommit := ""
 	if *tool == "git" && *realGit != "" {
 		var serr error
 		stateHash, serr = captureRepoState(*realGit, *cleanPath, effDir)
@@ -130,7 +130,7 @@ func runWrap(args []string) int {
 		}
 		sub, subArgs := parseGitSubcommand(toolArgs)
 		if sub == "push" {
-			pushedTree = capturePushedTree(*realGit, *cleanPath, effDir, subArgs)
+			pushedCommit = capturePushedCommit(*realGit, *cleanPath, effDir, subArgs)
 		}
 	}
 
@@ -140,12 +140,12 @@ func runWrap(args []string) int {
 		normArgs[i] = normalizePath(a, *repoRoot, *tmpDir)
 	}
 	rec := traceRecord{
-		Tool:       *tool,
-		Cwd:        normCwd,
-		Args:       normArgs,
-		ExitCode:   exitCode,
-		StateHash:  stateHash,
-		PushedTree: pushedTree,
+		Tool:         *tool,
+		Cwd:          normCwd,
+		Args:         normArgs,
+		ExitCode:     exitCode,
+		StateHash:    stateHash,
+		PushedCommit: pushedCommit,
 	}
 	if err := appendRecord(*logPath, rec); err != nil {
 		fmt.Fprintf(os.Stderr, "cmdtrace wrap: log write failed: %v\n", err)
@@ -502,11 +502,20 @@ func captureRepoState(realGit, cleanPath, dir string) (string, error) {
 		buf.WriteByte('\n')
 	}
 
-	// Record index entries for non-bare repositories.
+	// Record index entries for non-bare repositories. A failed read is not an
+	// empty index: report it so the comparison fails instead of treating an
+	// unreadable repository as unchanged.
 	bareOut, err := runRealGit(realGit, cleanPath, dir, "rev-parse", "--is-bare-repository")
-	if err == nil && strings.TrimSpace(string(bareOut)) == "true" {
+	if err != nil {
+		return "", fmt.Errorf("read bare-ness of %s: %w", dir, err)
+	}
+	if strings.TrimSpace(string(bareOut)) == "true" {
 		buf.WriteString("index=bare\n")
-	} else if idxOut, err := runRealGit(realGit, cleanPath, dir, "ls-files", "-s", "-z"); err == nil {
+	} else {
+		idxOut, err := runRealGit(realGit, cleanPath, dir, "ls-files", "-s", "-z")
+		if err != nil {
+			return "", fmt.Errorf("read index of %s: %w", dir, err)
+		}
 		for entry := range bytes.SplitSeq(idxOut, []byte{0}) {
 			if len(entry) == 0 {
 				continue
@@ -534,7 +543,12 @@ func captureRepoState(realGit, cleanPath, dir string) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
-func capturePushedTree(realGit, cleanPath, dir string, pushArgs []string) string {
+// capturePushedCommit summarizes the commit a push sends: its tree, its
+// parents' trees and its message. A commit that differs only in its author or
+// committer time therefore compares equal, while a different message, tree or
+// parent is detected even when the refspec names an OID that first appears in
+// this push.
+func capturePushedCommit(realGit, cleanPath, dir string, pushArgs []string) string {
 	// Extract positional arguments after options (remote and optional refspecs).
 	var posArgs []string
 	afterDash := false
@@ -565,11 +579,11 @@ func capturePushedTree(realGit, cleanPath, dir string, pushArgs []string) string
 	if err != nil {
 		return ""
 	}
-	th, err := treeDigest(realGit, cleanPath, dir, strings.TrimSpace(string(oidBytes)))
+	cs, err := commitSummary(realGit, cleanPath, dir, strings.TrimSpace(string(oidBytes)))
 	if err != nil {
 		return ""
 	}
-	return th
+	return cs
 }
 
 func readRecords(path string) ([]traceRecord, error) {
@@ -636,7 +650,7 @@ func formatOrderedGroup(recs []traceRecord) []string {
 		for j, a := range r.Args {
 			normArgs[j] = replaceOIDs(a)
 		}
-		lines[i] = fmt.Sprintf("%s %q exit=%d state=%s pushed=%s", r.Tool, normArgs, r.ExitCode, r.StateHash, r.PushedTree)
+		lines[i] = fmt.Sprintf("%s %q exit=%d state=%s pushed=%s", r.Tool, normArgs, r.ExitCode, r.StateHash, r.PushedCommit)
 	}
 	return lines
 }
@@ -648,7 +662,7 @@ func formatMultisetGroup(recs []traceRecord) map[string]int {
 		for j, a := range r.Args {
 			normArgs[j] = oidTokenRE.ReplaceAllString(a, "<OID>")
 		}
-		k := fmt.Sprintf("%s %q exit=%d state=%s pushed=%s", r.Tool, normArgs, r.ExitCode, r.StateHash, r.PushedTree)
+		k := fmt.Sprintf("%s %q exit=%d state=%s pushed=%s", r.Tool, normArgs, r.ExitCode, r.StateHash, r.PushedCommit)
 		counts[k]++
 	}
 	return counts
