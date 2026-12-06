@@ -666,7 +666,25 @@ internal/devscripts/cross_check_state_docs_test.go leaves=2  wrap=2981 from_test
 
 ### 7.4. 差分を読んだ記録と全体の確かめ（AC-13〜AC-16・AC-18・AC-19・AC-22）
 
-（`/runplan` が書く。前提の検査を崩した一覧と、それを書いたコミット。PR ごとの `unchanged.sh` の出力と 2 つのコミットの ID。AC-14〜AC-16 と AC-19 の差分を読んだ結果。PR-4 の `make test` と `make lint` の結果）
+#### PR-1 の差分がタスクのディレクトリに収まることの確かめ（1.3 の決定 5）
+
+-   **Merge-base:** `c9404697fded325c6299fb56dc6a516b81a5a2e9`
+-   **Compared commit:** `3995465cac206b67996ab6ebcd4ec0dee98f3151`
+-   **判定:** 全 9 ファイルが `docs/tasks/0141_test_spawn_reduction/` の下に収まっており、テストのコードもツールのコードも変更していない。
+
+```text
+docs/tasks/0141_test_spawn_reduction/02_architecture.md
+docs/tasks/0141_test_spawn_reduction/03_implementation_plan.md
+docs/tasks/0141_test_spawn_reduction/_checks/cmdtrace.go
+docs/tasks/0141_test_spawn_reduction/_checks/cmdtrace.sh
+docs/tasks/0141_test_spawn_reduction/_checks/forkorigin.go
+docs/tasks/0141_test_spawn_reduction/_checks/measure.sh
+docs/tasks/0141_test_spawn_reduction/_checks/names.sh
+docs/tasks/0141_test_spawn_reduction/_checks/toolcover.go
+docs/tasks/0141_test_spawn_reduction/_checks/unchanged.sh
+```
+
+（PR-2〜PR-4 の記録は各実装 PR の `/runplan` がここに追記する）
 
 ### 7.5. 一時スクリプトの記録（`_checks/measure.sh`・`listtests.go`・`forkorigin.go`）
 
