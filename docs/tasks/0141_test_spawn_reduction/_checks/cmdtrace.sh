@@ -21,11 +21,13 @@ root=$(git rev-parse --show-toplevel) || fail "not in a git work tree"
 root=$(cd "$root" && pwd -P)
 
 worktree_snapshot() {
-	local head sym st
+	local head sym st wt_diff idx_diff
 	head=$(git -C "$root" rev-parse HEAD) || fail "git rev-parse HEAD failed"
 	sym=$(git -C "$root" symbolic-ref --quiet HEAD || echo "(detached)")
 	st=$(git -C "$root" status --porcelain) || fail "git status failed"
-	printf 'HEAD=%s\nSYM=%s\nSTATUS:\n%s\n' "$head" "$sym" "$st"
+	wt_diff=$(git -C "$root" --no-replace-objects diff --no-color --no-ext-diff --no-textconv | shasum -a 256) || fail "git diff failed"
+	idx_diff=$(git -C "$root" --no-replace-objects diff --cached --no-color --no-ext-diff --no-textconv | shasum -a 256) || fail "git diff --cached failed"
+	printf 'HEAD=%s\nSYM=%s\nWTDIFF=%s\nIDXDIFF=%s\nSTATUS:\n%s\n' "$head" "$sym" "$wt_diff" "$idx_diff" "$st"
 }
 
 snap_before=$(worktree_snapshot)

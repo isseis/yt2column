@@ -327,6 +327,19 @@ func sha256Normalized(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
+func gitlinkSummary(realGit, cleanPath, dir, relPath, oid string) string {
+	subDir := filepath.Join(dir, filepath.FromSlash(relPath))
+	if _, err := runRealGit(realGit, cleanPath, subDir, "rev-parse", "--git-dir"); err == nil {
+		if cs, err := commitSummary(realGit, cleanPath, subDir, oid); err == nil && !strings.Contains(cs, "unreadable-commit") {
+			return "gitlink:" + cs
+		}
+	}
+	if cs, err := commitSummary(realGit, cleanPath, dir, oid); err == nil && !strings.Contains(cs, "unreadable-commit") {
+		return "gitlink:" + cs
+	}
+	return "gitlink:missing"
+}
+
 func treeDigest(realGit, cleanPath, dir, treeish string) (string, error) {
 	out, err := runRealGit(realGit, cleanPath, dir, "ls-tree", "-r", "-z", treeish)
 	if err != nil {
@@ -347,13 +360,16 @@ func treeDigest(realGit, cleanPath, dir, treeish string) (string, error) {
 		}
 		mode, objType, oid := fields[0], fields[1], fields[2]
 		h := objType
-		if objType == "blob" {
+		switch {
+		case objType == "blob":
 			blob, err := runRealGit(realGit, cleanPath, dir, "cat-file", "blob", oid)
 			if err != nil {
 				h = "unreadable"
 			} else {
 				h = sha256Normalized(blob)
 			}
+		case mode == "160000" || objType == "commit":
+			h = gitlinkSummary(realGit, cleanPath, dir, string(pathBytes), oid)
 		}
 		fmt.Fprintf(&buf, "%s %s %s %s\n", mode, objType, string(pathBytes), h)
 	}
@@ -505,7 +521,9 @@ func captureRepoState(realGit, cleanPath, dir string) (string, error) {
 			}
 			mode, oid, stage := fields[0], fields[1], fields[2]
 			h := "missing"
-			if blob, err := runRealGit(realGit, cleanPath, dir, "cat-file", "blob", oid); err == nil {
+			if mode == "160000" {
+				h = gitlinkSummary(realGit, cleanPath, dir, string(pathBytes), oid)
+			} else if blob, err := runRealGit(realGit, cleanPath, dir, "cat-file", "blob", oid); err == nil {
 				h = sha256Normalized(blob)
 			}
 			fmt.Fprintf(&buf, "idx %s %s %s %s\n", mode, stage, string(pathBytes), h)

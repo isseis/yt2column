@@ -182,13 +182,53 @@ func run() error {
 	}
 	slices.Sort(sortedKeys)
 
+	afterFileFuncs := map[string]map[string]struct{}{}
+	funcDeclaredInAfter := func(rel, key string) (bool, error) {
+		m, ok := afterFileFuncs[rel]
+		if !ok {
+			m = map[string]struct{}{}
+			src, err := os.ReadFile(filepath.Join(afterDir, filepath.FromSlash(rel)))
+			if err != nil {
+				if errors.Is(err, os.ErrNotExist) {
+					afterFileFuncs[rel] = m
+					return false, nil
+				}
+				return false, fmt.Errorf("read AFTER %s: %w", rel, err)
+			}
+			prod, err := isGoProduct(rel, src)
+			if err != nil {
+				return false, fmt.Errorf("build constraint in AFTER %s: %w", rel, err)
+			}
+			if prod {
+				decls, err := parseGoFuncs(rel, src)
+				if err != nil {
+					return false, fmt.Errorf("parse AFTER %s: %w", rel, err)
+				}
+				for _, d := range decls {
+					m[d.key] = struct{}{}
+				}
+			}
+			afterFileFuncs[rel] = m
+		}
+		_, exists := m[key]
+		return exists, nil
+	}
+
 	for _, key := range sortedKeys {
 		bf, inBase := baseFuncs[key]
 		af, inAfter := afterFuncs[key]
 		switch {
 		case inBase && !inAfter:
 			if _, ok := changedGo[bf.file]; ok {
-				deleted = append(deleted, key)
+				stillDeclared, err := funcDeclaredInAfter(bf.file, key)
+				if err != nil {
+					return err
+				}
+				if stillDeclared {
+					failures = append(failures, fmt.Sprintf("function still declared in AFTER but missing coverage blocks: %s", key))
+				} else {
+					deleted = append(deleted, key)
+				}
 			} else {
 				failures = append(failures, fmt.Sprintf("unchanged function missing in AFTER: %s", key))
 			}
@@ -290,7 +330,15 @@ func worktreeSnapshot(root string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return "HEAD=" + head + "SYM=" + sym + "STATUS=" + st, nil
+	wtDiff, err := runGit(root, "--no-replace-objects", "diff", "--no-color", "--no-ext-diff", "--no-textconv")
+	if err != nil {
+		return "", err
+	}
+	idxDiff, err := runGit(root, "--no-replace-objects", "diff", "--cached", "--no-color", "--no-ext-diff", "--no-textconv")
+	if err != nil {
+		return "", err
+	}
+	return "HEAD=" + head + "SYM=" + sym + "STATUS=" + st + "WTDIFF=" + wtDiff + "IDXDIFF=" + idxDiff, nil
 }
 
 func resolveCommit(root, ref string) (string, error) {

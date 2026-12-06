@@ -35,7 +35,7 @@ echo "makefile_and_workflows: unchanged"
 protocol_lines() {
 	local oid=$1
 	local out rc=0
-	out=$(git --no-replace-objects grep -E '^[[:space:]]*const[[:space:]]+Protocol[[:space:]]*=' "$oid" -- 'internal/*/*.go' ':!internal/*/*_test.go') || rc=$?
+	out=$(git --no-replace-objects grep --no-color -E '^[[:space:]]*const[[:space:]]+Protocol[[:space:]]*=' "$oid" -- 'internal/*/*.go' ':!internal/*/*_test.go') || rc=$?
 	if [ "$rc" -gt 1 ]; then
 		fail "git grep failed for const Protocol at $oid (exit $rc)"
 	fi
@@ -66,7 +66,7 @@ decide_test_files() {
 	fi
 	rc=0
 	local matched
-	matched=$(git --no-replace-objects grep -lE 'decide\.Run|runDecideTool|decide-launcher' "$oid" -- 'internal/devscripts/*_test.go') || rc=$?
+	matched=$(git --no-replace-objects grep --no-color -lE 'decide\.Run|runDecideTool|decide-launcher' "$oid" -- 'internal/devscripts/*_test.go') || rc=$?
 	if [ "$rc" -gt 1 ]; then
 		fail "git grep failed for internal/devscripts at $oid (exit $rc)"
 	fi
