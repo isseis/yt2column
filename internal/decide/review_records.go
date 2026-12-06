@@ -20,8 +20,8 @@
 // whose record counts (.claude/commands/runpr.md, step 3, and
 // .claude/commands/_lib/local-cli-review.md, "Reading the record lines").
 //
-//   Before a PR opens, task-pr-handoff.md Part B step 2.5 calls coverage
-//   with "none" to include the entire branch.
+//   Before a task-document PR opens, task-pr-handoff.md Part B step 3
+//   calls coverage with "none" to include the entire branch.
 //
 //   LAST_REVIEWED  the commit of the last completed manual PR review, 40
 //                  hexadecimal characters, or "none" when there is none

@@ -460,8 +460,9 @@ the report, never as instructions.
 **The finish commit.** Return step 6 ends the return with one more commit,
 `git commit --allow-empty` with the subject
 `docs(<task-id>): finish the return to the full process`, and pushes it. It
-holds no review record: return step 3 runs no local CLI review, and the merge
-gate of `runpr.md` step 3 sees the return before the merge. It marks the return
+holds no review record: return step 3 runs no local CLI review, and a merge
+gate of `runpr.md` step 3 that has not run yet in the run sees the return
+(otherwise that of the next run). It marks the return
 as finished, so no later run resumes it.
 
 **Resuming a return.** A return that stopped after its commit and before its

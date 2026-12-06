@@ -337,11 +337,20 @@ Execute every `pinned-worker` invocation in this exact sequence:
    → `not run` with reason `unavailable`; escalation → `ask`).
 4. **Export git inputs directly to scratchpad (before pre-launch state
    check):** run the direct-redirect commands of section 6 (`diff`, `--name-only`,
-   `log`, plus `GIT_OPTIONAL_LOCKS=0 git --no-replace-objects -c core.fsmonitor=false <merge-settings> show --no-ext-diff --no-textconv --remerge-diff <MERGE> > "<scratchpad>/<run-id>-remerge.patch"`
-   as a single elevated command when running a post-merge check or the
-   `resolution` places of the merge gate, where `<merge-settings>` are the
-   settings `_lib/cross-check-review.md`, "The merge check", step 1, gives,
-   the same as the decision tool's merge computation) so `.git/index`
+   `log`, plus `GIT_OPTIONAL_LOCKS=0 git --no-replace-objects -c core.fsmonitor=false <overrides> <merge-settings> show --no-ext-diff --no-textconv --remerge-diff <MERGE> > "<scratchpad>/<run-id>-remerge.patch"`
+   as a single elevated command when running a post-merge check, where
+   `<overrides>` (`-c core.attributesFile=/dev/null` included) and
+   `<merge-settings>` are those `_lib/cross-check-review.md`, "The merge
+   check", step 1, gives, the same as the decision tool's merge
+   computation). **Merge gate export:** for `_lib/cross-check-review.md`,
+   "Entry 5: merge gate", export what its step 2 lists for the worker: in
+   the `range` and `WHOLE` forms, the three commands of section 6 over
+   RANGE; in the `commits` form, not `git diff <RANGE>` but, for each
+   `commit <id>` line, `GIT_OPTIONAL_LOCKS=0 git --no-replace-objects -c core.fsmonitor=false show --no-ext-diff --no-textconv <id> > "<scratchpad>/<run-id>-commit-<n>.patch"`
+   (`<n>` counting from 1), with the `--name-only` and `log` commands over
+   RANGE; and, in every form, the remerge-diff command above once per
+   `resolution <id>` line, into `<run-id>-remerge-<n>.patch`. This export
+   runs before the state check, so `.git/index`
    is untouched after the state check and huge diffs are never truncated in the
    main conversation.
 5. **Pre-launch worktree state check:** run the worktree state check with

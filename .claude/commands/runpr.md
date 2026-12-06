@@ -158,8 +158,9 @@ to step 2 or step 3 (after a manual PR review completes, `review-state` changes,
 a return to the full process finishes, or a new thread appears after PRE_MERGE),
 discard any remaining `mergepr` preparation as that step says and return first,
 and stop in step 3 under this rule if `fixprguard list` finds any unresolved
-thread. When no unresolved thread exists, staff mode still checks CI and asks
-the merge question in step 4 as usual; if the user requests a manual PR review
+thread. When no unresolved thread exists, staff mode still checks CI, runs the
+merge gate of step 3 (which writes to no review thread), and asks the merge
+question in step 4 as usual; if the user requests a manual PR review
 and threads open afterward, returning to step 3 stops under this rule once
 `fixprguard list` finds them. When `--staff` is not passed, this paragraph does
 not apply and every step runs unchanged.
@@ -627,8 +628,8 @@ wait for CI, the merge gate, and Escalation; then step 4.
     - Either reviewer manual request had already ended in `rate-limited`,
       `skipped`, `unrecognized`, or `timed-out` before this step began:
       continue and show its state in step 4's summary.
-    - Otherwise (`completed` or `none`): continue to `LAST_REVIEWED`, review
-      threads, Escalation, and CI.
+    - Otherwise (`completed` or `none`): continue to `LAST_REVIEWED` and the
+      items after it, in the order above.
 - **LAST_REVIEWED.** Run `git fetch origin` before the ancestor checks so the
   commits in `markers` are present. Take the union of `markers` across
   CodeRabbit and Sourcery AI (both contain manual request completions only;
@@ -660,7 +661,10 @@ wait for CI, the merge gate, and Escalation; then step 4.
   set holds an ID not seen before — not merely when the count rises, since
   resolving one thread while another is added keeps the count the same.
   `fixpr` pushes a fix, which makes a new head. The merge gate below sees
-  the fix, so do not request a manual PR review of the new head.
+  the fix when it has not run yet in this run (MERGE_GATE_DONE unset);
+  otherwise the fix stays unseen in this run, COVERAGE counts it, and the
+  merge gate of the next run of this command sees it. Either way, request
+  no manual PR review here: step 4's recommendation decides.
   After `fixpr` pushes a new head, return to the start of step 3 so that
   `mentions`, `review-state` (`LAST_REVIEWED` and the manual request states),
   `list`, Escalation, and CI are checked again on the new head.
@@ -738,8 +742,8 @@ wait for CI, the merge gate, and Escalation; then step 4.
   - `reason` `rejected` or `limit`: stop and report `reason`.
   On `state == "failed"`, report each entry of `failing` (`name`, `conclusion`,
   and `url` when present) and stop rather than merge. On `state == "passed"`,
-  go on to the merge gate. A fix pushed afterwards is seen by the merge gate
-  of the next run, so run this command again.
+  go on to the merge gate. A fix pushed after this command ends is seen by
+  the merge gate of its next run, so run this command again.
 - **Merge gate.** The cross-check partial review before the merge
   (`_lib/cross-check-review.md`, "Entry 5: merge gate"). Keep two values for
   this run: MERGE_GATE_DONE, unset at the start of the run, and
@@ -851,7 +855,8 @@ wait for CI, the merge gate, and Escalation; then step 4.
     or the first line is of another form. Keep the output's first line, or that it failed, for
     step 4's summary, and for `PARTIAL <n>` the `<n>` lines after it, the
     commits not known to be seen, for the report below. When the merge
-    gate's decision failed in this round (MERGE_GATE_RESULT), COVERAGE is
+    gate's decision failed in this run, since the gate last decided
+    (MERGE_GATE_RESULT), COVERAGE is
     `PARTIAL` (no count), whatever this call prints: the range was not seen
     whole.
     What the tool counts as seen (the seen-range lines, the cross-check
@@ -1640,8 +1645,10 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
       return neither writes it into a handoff file nor replies to it again.
    2. **The return commit.** Follow `_lib/simple-process.md`, "Returning to the
       full process", with REASON, ADR_SPLIT, and THREADS.
-   3. **No local review.** Run no local CLI review of the return: the merge
-      gate of step 3 sees the return commit before the merge.
+   3. **No local review.** Run no local CLI review of the return. The merge
+      gate of step 3 sees the return commit when it has not run yet in this
+      run; otherwise COVERAGE counts the return as unseen, and the merge gate
+      of the next run of this command sees it.
    4. **Push.** `git push`. When it is rejected (the head moved), stop and
       report, keeping the local commits; do not rebase. The report says that
       a rerun cannot continue from here (step 1's `git pull --ff-only` fails

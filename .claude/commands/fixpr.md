@@ -171,7 +171,8 @@ This loop has no natural end: a review returns findings whenever it is asked.
 Stop by policy, not by exhausting findings. Neither CodeRabbit nor Sourcery AI
 runs an automatic PR review on a push, so a fix push starts no PR review; the
 round's fix is seen by the cross-check partial review `runpr.md` runs before
-the merge (the merge gate, its step 3), and `runpr.md` requests a manual PR
+the merge (the merge gate, its step 3) when the gate has not run yet in that
+run of `runpr.md`, otherwise by the gate of its next run, and `runpr.md` requests a manual PR
 review only when the user chooses it in step 4.
 
 - **Round**: one fixpr run on the PR. This run's round number is one more than

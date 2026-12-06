@@ -37,7 +37,7 @@ const (
 
 // cliRunVerbs are the verbs that run a procedure in a form other than the
 // declared one.
-var cliRunVerbs = map[string]struct{}{"run": {}, "use": {}, "invoke": {}, "execute": {}, "apply": {}}
+var cliRunVerbs = map[string]struct{}{"run": {}, "use": {}, "invoke": {}, "execute": {}, "apply": {}, "call": {}, "perform": {}}
 
 // classifyCLIMentions returns the kind of each mention of the procedure's
 // path in text, in order. It compares letters without case and whitespace
@@ -100,6 +100,7 @@ func TestClassifyCLIMentions(t *testing.T) {
 		{"declared_call_long_path_wrapped", "Follow\n   `.claude/commands/_lib/local-cli-review.md` with", []cliMentionKind{cliCall}},
 		{"undeclared_call", "Run `_lib/local-cli-review.md` once", []cliMentionKind{cliUndeclaredCall}},
 		{"undeclared_call_use", "use `.claude/commands/_lib/local-cli-review.md`", []cliMentionKind{cliUndeclaredCall}},
+		{"undeclared_call_call", "Call `_lib/local-cli-review.md` with BASE", []cliMentionKind{cliUndeclaredCall}},
 		{"step_reference_after_follow", "follow `_lib/local-cli-review.md` step 7", []cliMentionKind{cliReference}},
 		{"section_reference_after_run", "run `_lib/local-cli-review.md`, \"Triage rules\"", []cliMentionKind{cliReference}},
 		{"section_reference_wrapped", "apply `_lib/local-cli-review.md`\n> \"Reading the record lines\"", []cliMentionKind{cliReference}},
@@ -136,9 +137,9 @@ var cliCallers = []cliCaller{
 // only in the declared form and only from the callers the procedure lists.
 // Every call in the documents (the procedure itself aside, which quotes the
 // form) lies in a section of cliCallers, each of them holds one, no document
-// runs it with another verb, and the procedure's caller list and the Caller
-// column of its RECORD table name the same documents, as many times as
-// cliCallers does.
+// runs it with another verb, the procedure's caller list names the same
+// documents as cliCallers, and the Caller column of its RECORD table names
+// them as many times as cliCallers does.
 func TestLocalCLIReviewCallers(t *testing.T) {
 	t.Parallel()
 	const root = "../.."

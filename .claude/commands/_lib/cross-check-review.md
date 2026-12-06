@@ -765,14 +765,16 @@ It takes:
    and return to the caller that the gate did not run because its input
    could not be built; the caller handles it as a failure of the
    `merge-gate` mode.
-3. **Launch and collect.** Build the scope list ("Scope criteria") over
-   what the worker reads (step 2), and add the `resolution` and
-   `main-reference` places to it. Launch and collect as the standalone
-   path's step 1 does: launch entry steps 2 to 8 with the PR kind's role,
-   RANGE, and the prompt of "The prompt", then the collection entry, with
-   the same 30-minute timer. When the adapter's `pinned-worker` exports the
-   git inputs to the scratchpad (Antigravity), it exports what step 2 lists
-   for the worker to read. When this harness cannot launch the worker of the
+3. **Launch and collect.** Launch and collect as the standalone path's
+   step 1 does: launch entry steps 2, 3, and 5 to 8 with the PR kind's
+   role, RANGE, and the prompt of "The prompt", then the collection entry,
+   with the same 30-minute timer. In place of launch entry step 4, build
+   the scope list ("Scope criteria") over what the worker reads (step 2):
+   in the `commits` form, from `git show <id>` of each `commit` line, never
+   from `git diff <RANGE>`; and add the `resolution` and `main-reference`
+   places to it. When the adapter's `pinned-worker` exports the git inputs
+   to the scratchpad (Antigravity), it exports what step 2 lists for the
+   worker to read, as its merge gate export says. When this harness cannot launch the worker of the
    PR kind's role (either row of launch entry step 2), STATUS is
    `not run agent-cannot-call`; go to step 5. When the collection entry stops
    (a state difference), stop this entry and the calling command, with no
@@ -822,8 +824,9 @@ It takes:
 
 ## Scope criteria
 
-Read the diff of RANGE and match each changed place against the criteria
-below. A place is put in scope only when it meets one.
+Read the diff of RANGE (in the `commits` form of the merge gate, the diffs
+"Entry 5: merge gate" step 2 lists instead) and match each changed place
+against the criteria below. A place is put in scope only when it meets one.
 
 | Criterion | Value | Meets it | Does not |
 |---|---|---|---|
