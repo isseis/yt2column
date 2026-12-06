@@ -220,7 +220,7 @@ Herdr の `herdr agent read` は pane の高さの分の行しか返さないた
 | 人が最後に入力した行（`HumanInput`） | Claude Code が `origin: "human"` と宣言した行 | 状況の表の「実行中コマンド」と、タスクコマンド後に追加指示があったか（`＋指示`）の判定 |
 | モデル切替の記録（`ModelSwitch`） | `/model` 実行後の `<local-command-stdout>Set model to ...` 行 | 送信前の `/model` 切替が意図したモデルへ反映されたかの確認（500 ms 間隔で最大 10 回再読込） |
 | effort 切替の記録（`EffortSwitch`） | `/effort` 実行後の `<local-command-stdout>Set effort level to ...` 行 | effort の確認を求める送信で、`/effort` 切替が意図した値へ反映されたかの確認（`/model` と同じ再読込） |
-| 質問・権限への答えの分類 | `origin` を持たない `tool_result` 行と対応する `tool_use` 行 | staff の人の入力の判定（宣言した選択肢と全体で一致する答え・許可・文のない拒否・設定の自動拒否だけを人の入力に数えず、自由な文・注記・文のある拒否・確かめられない形を人の入力に数える） |
+| 質問・権限への答えの分類 | `origin` を持たない `tool_result` 行と対応する `tool_use` 行 | staff の人の入力の判定（宣言した選択肢と全体で一致する答え・許可・文のない拒否だけを人の入力に数えず、自由な文・注記・文のある拒否・確かめられない形を人の入力に数える） |
 | staff が送った入力との照合（`StaffSessionInputKind`） | `/clear` の後に確かめたセッションの人の `origin` の行と質問・権限への答え | staff の送信前に、そのセッションの人の入力が依頼の記録の送ったコマンドだけかを確かめる |
 
 ### 3.3. ほかの部分が受け取る型

@@ -230,9 +230,10 @@ CI のジョブのない PR は、採った時点のこのリポジトリにな�
 | `transcript/claude-effort-switch.jsonl` | 引数つき `/effort`（`medium` → `high`、`saved as your default for new sessions`、2.1.337）。どの行も `origin` を持たない |
 | `transcript/claude-effort-session-only.jsonl` | 引数なし `/effort`（`high`、`this session only`、2.1.333）。どの行も `origin` を持たない |
 | `transcript/claude-answer-select.jsonl` | AskUserQuestion の選択の答え（2.1.336）。`answers` の値が宣言した `label` と全体で一致し、`annotations` は空 |
-| `transcript/claude-answer-free-text.jsonl` | AskUserQuestion の選択肢と一致しない答え（2.1.336）。`answers` の値の 1 つがどの `label` とも一致しない |
+| `transcript/claude-answer-non-option.jsonl` | AskUserQuestion のどの単一の `label` とも一致しない答え（2.1.336、`b78f8bf6` 1318・1325 行。複数選択のカンマ結合で、`answers` の値の 1 つがどの `label` とも一致せず、`annotations` は空） |
 | `transcript/claude-answer-annotated.jsonl` | AskUserQuestion の注記つきの答え（2.1.337）。`answers` の値は `label` と一致するが、`annotations` が空でない |
 | `transcript/claude-answer-permission-accept.jsonl` | 権限の許可（Bash、`user_temporary`、2.1.335） |
+| `transcript/claude-tool-config-accept.jsonl` | 設定で自動許可された通常のツール呼び出し（Bash、`config`、2.1.335、`65ef5e80` 66・67 行） |
 | `transcript/claude-answer-reject-plain-bash.jsonl` | 権限の文のない拒否（Bash、2.1.337）。`permissionDecision` を持たず、`toolDenialKind` が `user-rejected` |
 | `transcript/claude-answer-reject-plain-question.jsonl` | AskUserQuestion の文のない拒否（Esc、2.1.334）。Bash の文のない拒否と同じ形 |
 | `transcript/claude-answer-reject-text-bash.jsonl` | 権限の文のある拒否（Bash、2.1.337）。`permissionDecision` が `reject`・`user_reject`、`userFeedback` と `holdsPersonsWords: true` を持つ |

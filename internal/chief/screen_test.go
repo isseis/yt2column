@@ -843,7 +843,7 @@ func TestReadRunningCommand(t *testing.T) {
 	unreadable := result{input: LaterInputUnreadable, why: RunningUnknownUnreadable}
 	samples := map[string]result{
 		"claude-answer-annotated.jsonl":             noTaskEmpty,
-		"claude-answer-free-text.jsonl":             noTaskEmpty,
+		"claude-answer-non-option.jsonl":            noTaskEmpty,
 		"claude-answer-permission-accept.jsonl":     noTaskEmpty,
 		"claude-answer-reject-plain-bash.jsonl":     noTaskEmpty,
 		"claude-answer-reject-plain-question.jsonl": noTaskEmpty,
@@ -863,6 +863,7 @@ func TestReadRunningCommand(t *testing.T) {
 		"claude-running-command.jsonl":              {text: "/runplan 0060", input: LaterInputNone},
 		"claude-runpr-report.jsonl":                 {text: "/runpr 940", input: LaterInputNone},
 		"claude-synthetic.jsonl":                    noTaskInput,
+		"claude-tool-config-accept.jsonl":           noTaskEmpty,
 	}
 	files, err := filepath.Glob(filepath.Join("testdata", "transcript", "*.jsonl"))
 	if err != nil || len(files) != len(samples) {
@@ -1143,5 +1144,24 @@ func TestOpenCodeEffort(t *testing.T) {
 	}
 	if got := parseOpenCodeScreen(trailing); got.Kind != ScreenUnmatched {
 		t.Errorf("trailing separator without effort = %+v; want ScreenUnmatched", got)
+	}
+	statusCases := []struct {
+		name       string
+		status     string
+		wantModel  string
+		wantEffort string
+		wantOK     bool
+	}{
+		{"three separators keep middle model and trailing effort", "Build · Model · Part · high", "Model · Part", "high", true},
+		{"touching separators leave empty model", "Build ·  · high", "", "", false},
+		{"leading separator leaves empty agent", " · Model · high", "", "", false},
+		{"trailing separator with no effort", "Build · Model · ", "", "", false},
+		{"trimmed trailing separator", "Build · Model ·", "", "", false},
+	}
+	for _, c := range statusCases {
+		model, effort, ok := parseOpenCodeStatusLine(c.status)
+		if ok != c.wantOK || model != c.wantModel || effort != c.wantEffort {
+			t.Errorf("%s: parseOpenCodeStatusLine(%q) = (%q, %q, %v); want (%q, %q, %v)", c.name, c.status, model, effort, ok, c.wantModel, c.wantEffort, c.wantOK)
+		}
 	}
 }

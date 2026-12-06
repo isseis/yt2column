@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -678,12 +679,26 @@ func notSent(res ActionResult, reason NotSentReason, detail string) ActionResult
 	return res
 }
 
+// validateSendOptions checks that opts has both writers and a valid
+// commandStartWait when steps contains StepCommand.
+func validateSendOptions(steps []step, opts sendOptions) (string, bool) {
+	if opts.recorder == nil || opts.writer == nil {
+		return "send options lack a recorder or prompt writer", false
+	}
+	if hasCommandStep(steps) {
+		if _, ok := commandStartAttempts(opts.commandStartWait); !ok {
+			return "command start wait must be positive", false
+		}
+	}
+	return "", true
+}
+
 // run types steps into target after checking it before each, waiting for
 // each to finish. Every record write goes through opts.recorder and every
 // pane input through opts.writer.
 func (s sendContext) run(ctx context.Context, res ActionResult, target Agent, steps []step, first paneCheck, route paneinput.Route, opts sendOptions) ActionResult {
-	if opts.recorder == nil || opts.writer == nil {
-		return notSent(res, NotSentUnreadable, "send options lack a recorder or prompt writer")
+	if detail, ok := validateSendOptions(steps, opts); !ok {
+		return notSent(res, NotSentUnreadable, detail)
 	}
 	agent, failed := s.checkPane(ctx, target, first)
 	if failed != nil {
@@ -779,13 +794,26 @@ func (s sendContext) fail(ctx context.Context, rec sendRecorder, res ActionResul
 	return res
 }
 
+// hasCommandStep reports whether steps includes StepCommand.
+func hasCommandStep(steps []step) bool {
+	return slices.ContainsFunc(steps, func(st step) bool { return st.kind == StepCommand })
+}
+
 // commandStartAttempts converts a command-start wait duration into poll
-// attempts at pollInterval, rounding up. A non-positive wait fails closed.
+// attempts at pollInterval, rounding up without integer overflow. A
+// non-positive wait fails closed.
 func commandStartAttempts(wait time.Duration) (int, bool) {
 	if wait <= 0 {
 		return 0, false
 	}
-	return int((wait + pollInterval - 1) / pollInterval), true
+	attempts := wait / pollInterval
+	if wait%pollInterval != 0 {
+		attempts++
+	}
+	if attempts > math.MaxInt {
+		return 0, false
+	}
+	return int(attempts), true
 }
 
 // await waits until the input of st finished: /clear gave the pane a new

@@ -334,6 +334,11 @@ func humanInputOf(object strictjson.Object) (in HumanInput, human, ok bool) {
 	if kind != transcriptTypeUser || !hasOrigin {
 		return HumanInput{}, false, true
 	}
+	return humanUserInput(originValue, members)
+}
+
+// humanUserInput reads a "user" line whose "origin" member is present.
+func humanUserInput(originValue strictjson.Value, members map[string]strictjson.Value) (in HumanInput, human, ok bool) {
 	if human, ok := humanOriginOf(originValue); !ok || !human {
 		return HumanInput{}, false, ok
 	}
@@ -489,15 +494,13 @@ func taskCommandOf(in HumanInput) (cmd RunningCommand, dropped, ok bool) {
 }
 
 // Sampled field values Claude Code writes on question and permission tool
-// results (versions 2.1.334-2.1.337).
+// results (versions 2.1.334-2.1.337, backed by testdata/transcript/).
 const (
 	askUserQuestionTool           = "AskUserQuestion"
 	plainRejectToolUseResult      = "User rejected tool use"
 	plainRejectContent            = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed."
 	toolDenialUserRejected        = "user-rejected"
-	toolDenialAutomodeBlocked     = "automode-blocked"
 	permissionDecisionAccept      = "accept"
-	permissionDecisionReject      = "reject"
 	permissionSourceConfig        = "config"
 	permissionSourceUserTemporary = "user_temporary"
 )
@@ -511,16 +514,17 @@ type StaffSessionInputKind int
 
 const (
 	// StaffSessionInputUnreadable is a transcript that ends inside a line,
-	// has invalid JSON, repeats a consumed member, has an unsampled origin,
-	// or is checked against an invalid expected command.
+	// has invalid JSON, repeats a top-level/message/content-block consumed
+	// member, has an unsampled origin, or is checked against an invalid
+	// expected command.
 	StaffSessionInputUnreadable StaffSessionInputKind = iota
 	// StaffSessionInputOnlyStaff is a session whose human-origin lines and
 	// human-input answers consist solely of the one command staff sent.
 	StaffSessionInputOnlyStaff
 	// StaffSessionInputOther is a readable session that holds no matching
-	// command, another human-origin input, or a human-input answer (free-text
-	// answer, annotated answer, rejection with text, or an unverifiable
-	// answer shape).
+	// command, another human-origin input, or a human-input answer (non-option
+	// or free-text answer, annotated answer, rejection with text, or an
+	// unverifiable nested tool-result structure).
 	StaffSessionInputOther
 )
 
@@ -536,14 +540,15 @@ type declaredToolUse struct {
 // matchStaffSessionInputs checks a Claude Code session transcript whose
 // session ID matched the last assignment record for the pane against the
 // command staff sent. Contract: a partial trailing line, invalid JSON, a
-// repeated consumed member, an unsampled origin, or an invalid sentKind/sentArg
-// is StaffSessionInputUnreadable; the session is StaffSessionInputOnlyStaff
-// only when its scanned human inputs (human-origin lines and human-input
-// answers) consist of exactly one HumanInputCommand equal as a whole to
-// sentKind and the canonical sentArg; built-in /clear, /model, and /effort
-// lines carry no origin and are ignored; any other human-origin input or
-// human-input answer (free-text answer, annotated answer, rejection with text,
-// or an unverifiable answer shape) is StaffSessionInputOther.
+// repeated top-level/message/content-block consumed member, an unsampled
+// origin, or an invalid sentKind/sentArg is StaffSessionInputUnreadable; the
+// session is StaffSessionInputOnlyStaff only when its scanned human inputs
+// (human-origin lines and human-input answers) consist of exactly one
+// HumanInputCommand equal as a whole to sentKind and the canonical sentArg;
+// built-in /clear, /model, and /effort lines carry no origin and are ignored;
+// any other human-origin input or human-input answer (non-option or free-text
+// answer, annotated answer, rejection with text, or an unverifiable nested
+// tool-result structure) is StaffSessionInputOther.
 func matchStaffSessionInputs(transcript []byte, sentKind paneinput.CommandKind, sentArg string) StaffSessionInputKind {
 	if len(transcript) > 0 && transcript[len(transcript)-1] != '\n' {
 		return StaffSessionInputUnreadable
@@ -647,8 +652,8 @@ func staffLineInput(object strictjson.Object, toolUses map[string]declaredToolUs
 	case "attachment":
 		return queuedInput(members)
 	case transcriptTypeUser:
-		if _, hasOrigin := members["origin"]; hasOrigin {
-			return humanInputOf(object)
+		if originValue, hasOrigin := members["origin"]; hasOrigin {
+			return humanUserInput(originValue, members)
 		}
 		isAnswer, humanAnswer, ok := classifyUserAnswer(members, toolUses)
 		if !ok {
@@ -798,9 +803,7 @@ func parseAskUserQuestionInput(v strictjson.Value) (map[string][]string, bool) {
 //   - a non-AskUserQuestion accept (config or user_temporary) without denial
 //     or human feedback fields;
 //   - a plain user rejection without text (no permissionDecision,
-//     toolDenialKind "user-rejected", exact plain toolUseResult and content);
-//   - an automated config classifier rejection (reject/config,
-//     automode-blocked) on a non-AskUserQuestion tool.
+//     toolDenialKind "user-rejected", exact plain toolUseResult and content).
 //
 // Any other answer shape, free text, annotation, rejection with text, or
 // unverifiable tool_result counts as human input (fail closed).
@@ -901,21 +904,16 @@ func isSafePermissionDecision(
 	if err != nil {
 		return false
 	}
-	switch decision {
-	case permissionDecisionAccept:
-		if _, hasDenial := members["toolDenialKind"]; hasDenial {
-			return false
-		}
-		if tu.name == askUserQuestionTool {
-			return source == permissionSourceUserTemporary && !isError && isDeclaredOptionAnswer(members, tu.questions)
-		}
-		return source == permissionSourceConfig || source == permissionSourceUserTemporary
-	case permissionDecisionReject:
-		denial, err := strictjson.RequiredString(members, "toolDenialKind")
-		return err == nil && tu.name != askUserQuestionTool && source == permissionSourceConfig && denial == toolDenialAutomodeBlocked
-	default:
+	if decision != permissionDecisionAccept {
 		return false
 	}
+	if _, hasDenial := members["toolDenialKind"]; hasDenial {
+		return false
+	}
+	if tu.name == askUserQuestionTool {
+		return source == permissionSourceUserTemporary && !isError && isDeclaredOptionAnswer(members, tu.questions)
+	}
+	return source == permissionSourceConfig || source == permissionSourceUserTemporary
 }
 
 // userToolResultBlocks returns the object blocks of message.content when
