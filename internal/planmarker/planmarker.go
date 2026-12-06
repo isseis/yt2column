@@ -52,6 +52,7 @@ var (
 	checkboxPRMerged    = []byte("PR がマージされた")
 	checkboxNextBranch  = []byte("次のブランチへ切り替えた")
 	fullWidthOpenParen  = []byte("（")
+	checklistMerged     = []byte(" マージ済み")
 )
 
 var (
@@ -630,6 +631,23 @@ func CheckboxLabel(kind Checkbox) []byte {
 	default:
 		return nil
 	}
+}
+
+// IsChecklistMergedLabel reports whether label, the text after a checkbox's
+// mark and the spaces that follow it, is the label of a PR's line in a plan's
+// PR checklist chapter: "PR-<N> マージ済み", N a positive decimal number
+// without a leading zero, followed by the end of the label or by "（".
+func IsChecklistMergedLabel(label []byte) bool {
+	rest, ok := bytes.CutPrefix(label, []byte("PR-"))
+	if !ok || len(rest) == 0 || rest[0] < '1' || rest[0] > '9' {
+		return false
+	}
+	i := 1
+	for i < len(rest) && rest[i] >= '0' && rest[i] <= '9' {
+		i++
+	}
+	rest, ok = bytes.CutPrefix(rest[i:], checklistMerged)
+	return ok && (len(rest) == 0 || bytes.HasPrefix(rest, fullWidthOpenParen))
 }
 
 func parseCheckboxPrefix(line []byte) (mark byte, label []byte, ok bool) {

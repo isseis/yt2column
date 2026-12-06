@@ -1291,7 +1291,7 @@ Only the conventions a linter does not check are worth stating:
   a heading's text or a fixed part of it, a field label, a value line's prefix,
   or a checkbox's text in an implementation plan (such as `作成ポイント`,
   `**実装モデル要件**: `, `PR 構成`, `グリーンゲート`, `PR を作成した`,
-  `PR がマージされた`, and `次のブランチへ切り替えた`), which the package reads
+  `PR がマージされた`, `次のブランチへ切り替えた`, and `マージ済み`), which the package reads
   to locate a plan's PR markers, implementation model requirement, and PR
   progress checkboxes; and a literal that has to equal the change history
   heading, a fixed part of an approval line, or the not-yet-filled PR number
