@@ -1025,16 +1025,14 @@ func coverageCases() []rrCase {
 			c1 := f.work("c1")
 			f.record("record", f.seen(f.mb, c1, "coderabbit"))
 			f.mainMerge("m2")
-			f.write(rrSource, "edited in the merge\n")
-			f.git("add", "-A")
-			f.git("commit", "-q", "--amend", "--no-edit")
+			f.amendMerge()
 			return rrNone(f, "")
 		}, want: rrLast},
 		{name: "asked merge whose main side changes a document the PR names", setup: func(f *rrFixture) []string {
 			f.write("notes.txt", "see ADR-0042\n")
 			c1 := f.work("c1")
 			f.record("record", f.seen(f.mb, c1, "coderabbit"))
-			f.mainMergeFiles("m2", map[string]string{"docs/dev/adr/0042-beta.md": "adr\n"})
+			f.adrMerge()
 			return rrNone(f, "")
 		}, want: rrLast},
 		// A merge commit coverage cannot confirm is unseen: one whose merge
@@ -1058,7 +1056,7 @@ func coverageCases() []rrCase {
 			f.write("big.txt", refSized(refLimitBytes+1, -1))
 			c1 := f.work("c1")
 			f.record("record", f.seen(f.mb, c1, "coderabbit"))
-			f.mainMergeFiles("m2", map[string]string{"docs/dev/adr/0042-beta.md": "adr\n"})
+			f.adrMerge()
 			return rrNone(f, "")
 		}, want: rrLast},
 		{name: "merge commit inside a cross-check range", setup: func(f *rrFixture) []string {

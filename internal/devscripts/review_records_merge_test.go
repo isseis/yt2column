@@ -131,9 +131,37 @@ func mergeReferenceCases() []rrCase {
 			f.git("config", "merge.default", "union")
 			return args
 		}},
+		// A merge commit of confirmable shape that HEAD does not reach: only
+		// the branch check refuses it.
 		{name: "MERGE not on the branch", setup: func(f *rrFixture) []string {
 			f.work("c1")
-			return []string{f.mb, f.head()}
+			merge := f.mainMerge("m2")
+			f.git("reset", "-q", "--hard", "HEAD^1")
+			return []string{merge, f.head()}
+		}},
+		// A criss-cross: the parents of MERGE have two merge-bases.
+		{name: "MERGE whose parents have two merge-bases", setup: func(f *rrFixture) []string {
+			b1 := f.work("b1")
+			f.git("switch", "-q", "-c", "main-side", "refs/remotes/origin/main")
+			f.write("m.txt", "m\n")
+			f.commit("m1")
+			m1 := f.head()
+			f.git("merge", "-q", "--no-ff", "--no-edit", b1)
+			y := f.head()
+			f.git("update-ref", "refs/remotes/origin/main", y)
+			f.git("switch", "-q", "-")
+			f.git("merge", "-q", "--no-ff", "--no-edit", m1)
+			f.git("merge", "-q", "--no-ff", "--no-edit", y)
+			return refArgs(f, f.head())
+		}},
+		{
+			name:  "a PR-changed path with a control character fails",
+			setup: refOneDoc("a\x01.txt", "ADR-0042\n"),
+		},
+		{name: "a changed document path with a control character fails", setup: func(f *rrFixture) []string {
+			f.write("notes.txt", "ADR-0042\n")
+			f.commit("pr file")
+			return refArgs(f, f.mainMergeFiles("main docs", map[string]string{"docs/dev/adr/0043-\x01.md": "adr\n"}))
 		}},
 		{name: "MERGE with one parent", setup: func(f *rrFixture) []string {
 			c1 := f.work("c1")
@@ -220,7 +248,7 @@ func (f *rrFixture) referencingFile(n int) {
 // adrMerge merges a commit of main adding the ADR the reference cases name.
 func (f *rrFixture) adrMerge() {
 	f.t.Helper()
-	f.mainMergeFiles("m2", map[string]string{"docs/dev/adr/0042-beta.md": "adr\n"})
+	f.mainMergeFiles("m2", map[string]string{refADR: "adr\n"})
 }
 
 // placesCase is a branch whose asked merge commit has n reference places
