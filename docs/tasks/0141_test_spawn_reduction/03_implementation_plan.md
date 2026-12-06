@@ -669,7 +669,7 @@ internal/devscripts/cross_check_state_docs_test.go leaves=2  wrap=2981 from_test
 #### PR-1 の差分がタスクのディレクトリに収まることの確かめ（1.3 の決定 5）
 
 -   **Merge-base:** `c9404697fded325c6299fb56dc6a516b81a5a2e9`
--   **Compared commit:** `9351ea357c5de5cf105c98081f3c7ce54e06876f`
+-   **Compared commit:** `be7b7f26f37f3a8d07e7a2e80439e7d6da9257aa`
 -   **判定:** 全 9 ファイルが `docs/tasks/0141_test_spawn_reduction/` の下に収まっており、テストのコードもツールのコードも変更していない。
 
 ```text
