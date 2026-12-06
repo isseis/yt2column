@@ -184,6 +184,7 @@ func newRRFixtureWithContext(t *testing.T, form, contextDoc string) *rrFixture {
 	gf.onFeature = true
 	gf.srcContent = "m0\n"
 	gf.srcKnown = true
+	gf.setCachedRefs(base.mb, base.mb)
 	return &rrFixture{
 		gitFixture: gf,
 		form:       form, contextDoc: contextDoc, m0: base.m0, mb: base.mb,
@@ -244,12 +245,8 @@ func buildRRBase(t *testing.T, dir, contextDoc string) rrBase {
 	f.onFeature = true
 	f.srcContent = "m0\n"
 	f.srcKnown = true
+	f.setCachedRefs(marks[2], marks[2])
 	return rrBase{m0: marks[1], mb: marks[2], lastTime: f.fastTime}
-}
-
-func (f *rrFixture) head() string {
-	f.t.Helper()
-	return f.rev("HEAD")
 }
 
 // work commits a change to the source file with subject and returns the
@@ -319,6 +316,7 @@ func (f *rrFixture) record(subject string, body ...string) {
 	}
 	f.syncWorkTree()
 	f.gitIn(f.repo, "commit", "-q", "--allow-empty", "-m", message)
+	f.invalidateHeadCache()
 }
 
 // seen is a seen-range line for start..end reviewed by cli, in the form of
@@ -348,9 +346,10 @@ func (f *rrFixture) plan(path, sample string) {
 // commit.
 func (f *rrFixture) merge(side string) string {
 	f.t.Helper()
-	wasOnFeature := f.onFeature
-	f.git("merge", "-q", "--no-ff", "--no-edit", side)
-	f.onFeature = wasOnFeature
+	f.syncWorkTree()
+	f.srcKnown = false
+	f.gitIn(f.repo, "merge", "-q", "--no-ff", "--no-edit", side)
+	f.invalidateHeadCache()
 	return f.head()
 }
 
@@ -386,7 +385,10 @@ func (f *rrFixture) mainMerge(name string) string {
 func (f *rrFixture) mainMergeFiles(name string, files map[string]string) string {
 	f.t.Helper()
 	first := f.head()
-	oldMain := f.rev("refs/remotes/origin/main")
+	oldMain := f.originMainOID()
+	if oldMain == "" {
+		oldMain = f.rev("refs/remotes/origin/main")
+	}
 	entries := fastEntriesSorted(files)
 	next := f.fastCommit("refs/remotes/origin/main", []fastimporttest.Parent{{OID: oldMain}}, name, entries, false)
 	merge := f.fastCommit(
@@ -416,7 +418,10 @@ func (f *rrFixture) mainMergeFiles(name string, files map[string]string) string 
 func (f *rrFixture) unconfirmableMerge(shape string) string {
 	f.t.Helper()
 	head := f.head()
-	old := f.rev("refs/remotes/origin/main")
+	old := f.originMainOID()
+	if old == "" {
+		old = f.rev("refs/remotes/origin/main")
+	}
 	if shape == "octopus" {
 		marks := f.fastImport([]fastimporttest.Commit{
 			{
@@ -1514,12 +1519,26 @@ func rrConfigBranch(f *rrFixture) []string {
 }
 
 // rrConfigGroup is the shared state of one group of configuration scenarios:
-// the branch the build made, the arguments it returned, and the commits of
-// the fixture it started from. The repository is under "state/repo" of the
-// snapshot's directory.
+// the branch the build made, the arguments it returned, the commits of the
+// fixture it started from, and the cached HEAD / origin/main commit OIDs
+// observed at the end of the build (empty when uncached). The repository is
+// under "state/repo" of the snapshot's directory.
 type rrConfigGroup struct {
-	args   []string
-	m0, mb string
+	args       []string
+	m0, mb     string
+	head       string
+	originMain string
+}
+
+func snapshotConfigGroup(f *rrFixture, args []string) rrConfigGroup {
+	g := rrConfigGroup{args: args, m0: f.m0, mb: f.mb}
+	if f.cachedHeadOK {
+		g.head = f.cachedHead
+	}
+	if f.cachedOriginMainOK {
+		g.originMain = f.cachedOriginMain
+	}
+	return g
 }
 
 // rrConfigGroupKind is the kind of the group branches. Decide is not run
@@ -1542,7 +1561,7 @@ func loadRRConfigGroup(t *testing.T, groupKey []string, form string, forms cross
 	return snapshottest.Load(t, snapshotStore, rrConfigGroupKind, groupKey, func(bt *testing.T, dir string) rrConfigGroup {
 		f := newRRBuildFixture(bt, dir, form, forms, contextDoc)
 		args := build(f)
-		return rrConfigGroup{args: args, m0: f.m0, mb: f.mb}
+		return snapshotConfigGroup(f, args)
 	})
 }
 
@@ -1555,12 +1574,14 @@ func newRRBuildFixture(bt *testing.T, dir, form string, forms crossCheckForms, c
 	stateDir := filepath.Join(dir, "state")
 	bs.CopyTo(bt, stateDir)
 	b := bs.Value()
+	gf := &gitFixture{
+		t: bt, home: bt.TempDir(), tmp: bt.TempDir(), repo: filepath.Join(stateDir, "repo"),
+		fastTime: b.lastTime, onFeature: true, srcContent: "m0\n", srcKnown: true,
+	}
+	gf.setCachedRefs(b.mb, b.mb)
 	return &rrFixture{
-		gitFixture: &gitFixture{
-			t: bt, home: bt.TempDir(), tmp: bt.TempDir(), repo: filepath.Join(stateDir, "repo"),
-			fastTime: b.lastTime, onFeature: true, srcContent: "m0\n", srcKnown: true,
-		},
-		form: form, forms: forms, contextDoc: contextDoc, m0: b.m0, mb: b.mb,
+		gitFixture: gf,
+		form:       form, forms: forms, contextDoc: contextDoc, m0: b.m0, mb: b.mb,
 	}
 }
 
@@ -1568,8 +1589,10 @@ func newRRBuildFixture(bt *testing.T, dir, form string, forms crossCheckForms, c
 func rrFixtureOverGroup(t *testing.T, sn snapshottest.Snapshot[rrConfigGroup], form string, forms crossCheckForms, contextDoc string) *rrFixture {
 	t.Helper()
 	g := sn.Value()
+	gf := newGitFixtureFromSnapshotAt(t, sn, "state/repo")
+	gf.setCachedRefs(g.head, g.originMain)
 	return &rrFixture{
-		gitFixture: newGitFixtureFromSnapshotAt(t, sn, "state/repo"),
+		gitFixture: gf,
 		form:       form, forms: forms, contextDoc: contextDoc, m0: g.m0, mb: g.mb,
 	}
 }
@@ -1635,8 +1658,10 @@ func rrFixtureOverGroupAt(bt *testing.T, sn snapshottest.Snapshot[rrConfigGroup]
 	copyDir := filepath.Join(dir, "state")
 	sn.CopyTo(bt, copyDir)
 	g := sn.Value()
+	gf := &gitFixture{t: bt, home: bt.TempDir(), tmp: bt.TempDir(), repo: filepath.Join(copyDir, "state", "repo")}
+	gf.setCachedRefs(g.head, g.originMain)
 	return &rrFixture{
-		gitFixture: &gitFixture{t: bt, home: bt.TempDir(), tmp: bt.TempDir(), repo: filepath.Join(copyDir, "state", "repo")},
+		gitFixture: gf,
 		form:       form, forms: forms, contextDoc: contextDoc, m0: g.m0, mb: g.mb,
 	}
 }
@@ -1704,7 +1729,8 @@ func loadRRCase(t *testing.T, key []string, c rrCase, form string, forms crossCh
 	t.Helper()
 	return snapshottest.Load(t, snapshotStore, rrCaseKind, key, func(bt *testing.T, dir string) rrConfigGroup {
 		bf := newRRBuildFixture(bt, dir, form, forms, contextDoc)
-		return rrConfigGroup{args: c.setup(bf), m0: bf.m0, mb: bf.mb}
+		args := c.setup(bf)
+		return snapshotConfigGroup(bf, args)
 	})
 }
 

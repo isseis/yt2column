@@ -27,14 +27,46 @@ const octoIdentity = "Octo User <octo@example.invalid>"
 // nothing of the test's own environment or configuration reaches git or the
 // tool.
 type gitFixture struct {
-	t               *testing.T
-	repo, home, tmp string
-	fastTime        int64
-	workTreeDirty   bool
-	pendingWrites   bool
-	onFeature       bool
-	srcContent      string
-	srcKnown        bool
+	t                  *testing.T
+	repo, home, tmp    string
+	fastTime           int64
+	workTreeDirty      bool
+	pendingWrites      bool
+	onFeature          bool
+	srcContent         string
+	srcKnown           bool
+	cachedHead         string
+	cachedHeadOK       bool
+	cachedOriginMain   string
+	cachedOriginMainOK bool
+}
+
+// invalidateRefCache discards both cached ref OIDs so the next read queries
+// git directly. Call it on every path that can mutate refs outside named
+// fast-import helpers.
+func (f *gitFixture) invalidateRefCache() {
+	f.cachedHeadOK = false
+	f.cachedOriginMainOK = false
+}
+
+// invalidateHeadCache discards the cached HEAD OID when a commit moves HEAD
+// without changing refs/remotes/origin/main.
+func (f *gitFixture) invalidateHeadCache() {
+	f.cachedHeadOK = false
+}
+
+// setCachedRefs seeds the ref cache with known commit OIDs (empty means
+// unknown and leaves that entry uncached).
+func (f *gitFixture) setCachedRefs(head, originMain string) {
+	f.cachedHead = head
+	f.cachedHeadOK = head != ""
+	f.cachedOriginMain = originMain
+	f.cachedOriginMainOK = originMain != ""
+}
+
+func isGitDirPath(path string) bool {
+	clean := filepath.ToSlash(filepath.Clean(filepath.FromSlash(path)))
+	return clean == ".git" || strings.HasPrefix(clean, ".git/")
 }
 
 // snapshotStore holds the fixture states that tests build once per test
@@ -161,12 +193,24 @@ func (f *gitFixture) git(args ...string) string {
 	f.syncWorkTree()
 	f.onFeature = false
 	f.srcKnown = false
+	f.invalidateRefCache()
 	return f.gitIn(f.repo, args...)
 }
 
 func (f *gitFixture) rev(name string) string {
 	f.t.Helper()
 	return strings.TrimSpace(f.gitRaw("rev-parse", "--verify", name))
+}
+
+func (f *gitFixture) head() string {
+	f.t.Helper()
+	if f.cachedHeadOK {
+		return f.cachedHead
+	}
+	h := f.rev("HEAD")
+	f.cachedHead = h
+	f.cachedHeadOK = true
+	return h
 }
 
 // nextTime returns a strictly increasing Unix timestamp for fast-import
@@ -226,6 +270,61 @@ func (f *gitFixture) fastImport(commits []fastimporttest.Commit, resets []fastRe
 	if touchesCheckedOut {
 		f.workTreeDirty = true
 	}
+	headUpdated := false
+	for _, c := range commits {
+		if c.Ref == "refs/remotes/origin/main" {
+			if c.Mark > 0 {
+				f.cachedOriginMain = marks[c.Mark]
+				f.cachedOriginMainOK = true
+			} else {
+				f.cachedOriginMainOK = false
+			}
+		}
+		if touchesCheckedOut && c.Ref == "refs/heads/feature" {
+			if f.onFeature && c.Mark > 0 {
+				f.cachedHead = marks[c.Mark]
+				f.cachedHeadOK = true
+				headUpdated = true
+			} else {
+				f.cachedHeadOK = false
+			}
+		}
+	}
+	for _, r := range resets {
+		if r.ref == "refs/remotes/origin/main" {
+			switch {
+			case r.from.Mark > 0:
+				f.cachedOriginMain = marks[r.from.Mark]
+				f.cachedOriginMainOK = true
+			case r.from.OID != "":
+				f.cachedOriginMain = r.from.OID
+				f.cachedOriginMainOK = true
+			default:
+				f.cachedOriginMainOK = false
+			}
+		}
+		if touchesCheckedOut && r.ref == "refs/heads/feature" {
+			if !f.onFeature {
+				f.cachedHeadOK = false
+				continue
+			}
+			switch {
+			case r.from.Mark > 0:
+				f.cachedHead = marks[r.from.Mark]
+				f.cachedHeadOK = true
+				headUpdated = true
+			case r.from.OID != "":
+				f.cachedHead = r.from.OID
+				f.cachedHeadOK = true
+				headUpdated = true
+			default:
+				f.cachedHeadOK = false
+			}
+		}
+	}
+	if touchesCheckedOut && !headUpdated {
+		f.cachedHeadOK = false
+	}
 	return marks
 }
 
@@ -274,6 +373,9 @@ func (f *gitFixture) write(path, content string) {
 	f.t.Helper()
 	f.syncWorkTree()
 	f.pendingWrites = true
+	if isGitDirPath(path) {
+		f.invalidateRefCache()
+	}
 	if path == rrSource {
 		f.srcContent = content
 		f.srcKnown = true
@@ -294,6 +396,7 @@ func (f *gitFixture) commit(message string) {
 	f.gitIn(f.repo, "add", "-A")
 	f.gitIn(f.repo, "commit", "-q", "--allow-empty", "-m", message)
 	f.pendingWrites = false
+	f.invalidateHeadCache()
 }
 
 // scriptRunOptions changes how runDecideTool runs decide: in dir (relative
@@ -318,6 +421,9 @@ func (r scriptRun) String() string {
 // checks for itself that origin/main names a commit.
 func (f *gitFixture) originMainOID() string {
 	f.t.Helper()
+	if f.cachedOriginMainOK {
+		return f.cachedOriginMain
+	}
 	cmd := exec.Command("git", "--no-replace-objects", "rev-parse", "--verify", "--quiet", "refs/remotes/origin/main") //nolint:gosec // git with the test's own arguments
 	cmd.Dir = f.repo
 	cmd.Env = f.env()
@@ -345,5 +451,6 @@ func (f *gitFixture) runDecideTool(originMain string, args []string, opts script
 		Stdout:     &stdout,
 		Stderr:     &stderr,
 	})
+	f.invalidateRefCache()
 	return scriptRun{code: code, stdout: stdout.String(), stderr: stderr.String()}
 }

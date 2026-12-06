@@ -1,0 +1,179 @@
+//go:build test
+
+package devscripts
+
+import (
+	"testing"
+
+	"github.com/isseis/yt2column/internal/doctestutil"
+)
+
+// TestGitFixtureRefCacheInvalidation verifies that gitFixture caches HEAD and
+// refs/remotes/origin/main across named helpers and shared snapshots, and
+// discards the cached values on every path that can mutate refs outside named
+// fast-import methods.
+func TestGitFixtureRefCacheInvalidation(t *testing.T) {
+	t.Parallel()
+	form := seenRangeForm(t)
+
+	t.Run("named_methods_keep_cache_matching_git", func(t *testing.T) {
+		t.Parallel()
+		f := newRRFixture(t, form)
+		if !f.cachedHeadOK || !f.cachedOriginMainOK {
+			t.Fatalf("newRRFixture cache not seeded: headOK=%v originMainOK=%v", f.cachedHeadOK, f.cachedOriginMainOK)
+		}
+		assertMatchesGit := func(step string) {
+			t.Helper()
+			if !f.cachedHeadOK || !f.cachedOriginMainOK {
+				t.Fatalf("%s: expected cached refs, got headOK=%v originMainOK=%v", step, f.cachedHeadOK, f.cachedOriginMainOK)
+			}
+			if got, want := f.head(), f.rev("HEAD"); got != want {
+				t.Errorf("%s: cached head = %s, git rev-parse = %s", step, got, want)
+			}
+			if got, want := f.originMainOID(), f.rev("refs/remotes/origin/main"); got != want {
+				t.Errorf("%s: cached origin/main = %s, git rev-parse = %s", step, got, want)
+			}
+		}
+		assertMatchesGit("initial")
+		f.work("c1")
+		assertMatchesGit("work")
+		f.workPair("c2", "c3")
+		assertMatchesGit("workPair")
+		f.record("rec", f.seen(f.mb, f.head(), "coderabbit"))
+		assertMatchesGit("record")
+		f.mainMerge("m1")
+		assertMatchesGit("mainMerge")
+		f.unconfirmableMerge("octopus")
+		assertMatchesGit("octopus")
+	})
+
+	t.Run("generic_git_invalidates_rr_cache", func(t *testing.T) {
+		t.Parallel()
+		f := newRRFixture(t, form)
+		c1 := f.work("c1")
+		if !f.cachedHeadOK || !f.cachedOriginMainOK {
+			t.Fatalf("cache not populated before generic git: headOK=%v originMainOK=%v", f.cachedHeadOK, f.cachedOriginMainOK)
+		}
+		if f.head() != c1 || f.originMainOID() != f.mb {
+			t.Fatalf("unexpected cached values before write: head=%s originMain=%s", f.head(), f.originMainOID())
+		}
+
+		f.git("update-ref", "refs/remotes/origin/main", f.m0)
+		f.git("reset", "-q", "--hard", f.m0)
+		if f.cachedHeadOK || f.cachedOriginMainOK {
+			t.Fatalf("generic git left cache valid: headOK=%v originMainOK=%v", f.cachedHeadOK, f.cachedOriginMainOK)
+		}
+		if got := f.originMainOID(); got != f.m0 {
+			t.Errorf("originMainOID after update-ref = %s, want %s", got, f.m0)
+		}
+		if got := f.head(); got != f.m0 {
+			t.Errorf("head after reset = %s, want %s", got, f.m0)
+		}
+	})
+
+	t.Run("generic_git_invalidates_hrd_tryRevCommit", func(t *testing.T) {
+		t.Parallel()
+		f := loadHRDFixture(t, doctestutil.ReadDoc(t, contextPath), markersPlanWith(t, "high"), "")
+		if !f.cachedOriginMainOK || f.tryRevCommit() != f.mb {
+			t.Fatalf("hrdFixture cache not seeded: originMainOK=%v got=%s want=%s", f.cachedOriginMainOK, f.tryRevCommit(), f.mb)
+		}
+		c1 := f.work("c1")
+		f.git("update-ref", "refs/remotes/origin/main", c1)
+		if f.cachedOriginMainOK {
+			t.Fatal("generic git left hrd origin/main cache valid")
+		}
+		if got := f.tryRevCommit(); got != c1 {
+			t.Errorf("tryRevCommit after update-ref = %s, want %s", got, c1)
+		}
+		// Point origin/main to a tree object; tryRevCommit must return "".
+		tree := f.rev(c1 + "^{tree}")
+		f.git("update-ref", "refs/remotes/origin/main", tree)
+		if got := f.tryRevCommit(); got != "" {
+			t.Errorf("tryRevCommit on tree ref = %q, want empty", got)
+		}
+		// Delete origin/main; tryRevCommit must return "".
+		f.git("update-ref", "-d", "refs/remotes/origin/main")
+		if got := f.tryRevCommit(); got != "" {
+			t.Errorf("tryRevCommit on deleted ref = %q, want empty", got)
+		}
+	})
+
+	t.Run("shared_snapshot_starts_cached_and_invalidates_on_write", func(t *testing.T) {
+		t.Parallel()
+		realContext := doctestutil.ReadDoc(t, contextPath)
+		rep := representativeCase(t)
+		sn := loadRRCase(t, []string{"TestGitFixtureRefCacheInvalidation", rep.name}, rep, form, crossCheckForms{}, realContext)
+		f := rrFixtureOverGroup(t, sn, form, crossCheckForms{}, realContext)
+		if !f.cachedHeadOK || !f.cachedOriginMainOK {
+			t.Fatalf("shared snapshot fixture did not start with cached refs: headOK=%v originMainOK=%v", f.cachedHeadOK, f.cachedOriginMainOK)
+		}
+		beforeHead := f.head()
+		beforeMain := f.originMainOID()
+		if beforeHead != f.rev("HEAD") || beforeMain != f.rev("refs/remotes/origin/main") {
+			t.Fatalf("seeded snapshot refs disagree with git: head=%s originMain=%s", beforeHead, beforeMain)
+		}
+
+		f.git("update-ref", "refs/remotes/origin/main", f.m0)
+		f.git("commit", "-q", "--allow-empty", "-m", "after copy")
+		if got := f.originMainOID(); got != f.m0 {
+			t.Errorf("originMainOID after write = %s, want %s", got, f.m0)
+		}
+		if got := f.head(); got == beforeHead || got != f.rev("HEAD") {
+			t.Errorf("head after commit = %s, want new HEAD %s (before=%s)", got, f.rev("HEAD"), beforeHead)
+		}
+	})
+
+	t.Run("direct_commit_and_record_fallback_invalidate_head", func(t *testing.T) {
+		t.Parallel()
+		f := newRRFixture(t, form)
+		before := f.head()
+		if !f.cachedHeadOK {
+			t.Fatal("cachedHeadOK false before commit")
+		}
+		f.write("extra.txt", "hello\n")
+		f.commit("direct commit")
+		if f.cachedHeadOK {
+			t.Fatal("commit left cachedHeadOK true")
+		}
+		afterCommit := f.head()
+		if afterCommit == before || afterCommit != f.rev("HEAD") {
+			t.Fatalf("head after commit = %s, want %s (before=%s)", afterCommit, f.rev("HEAD"), before)
+		}
+
+		// Force record's direct gitIn commit fallback by leaving pendingWrites set.
+		if !f.cachedHeadOK {
+			t.Fatal("cachedHeadOK false before record fallback")
+		}
+		f.write("unstaged.txt", "x\n")
+		f.record("fallback record")
+		if f.cachedHeadOK {
+			t.Fatal("record fallback left cachedHeadOK true")
+		}
+		afterRecord := f.head()
+		if afterRecord == afterCommit || afterRecord != f.rev("HEAD") {
+			t.Errorf("head after record fallback = %s, want %s (before=%s)", afterRecord, f.rev("HEAD"), afterCommit)
+		}
+	})
+
+	t.Run("gitdir_write_and_tool_run_invalidate_cache", func(t *testing.T) {
+		t.Parallel()
+		f := newRRFixture(t, form)
+		if !f.cachedHeadOK || !f.cachedOriginMainOK {
+			t.Fatal("cache not populated before .git write")
+		}
+		f.write(".git/info/grafts", f.head()+"\n")
+		if f.cachedHeadOK || f.cachedOriginMainOK {
+			t.Fatalf(".git write left cache valid: headOK=%v originMainOK=%v", f.cachedHeadOK, f.cachedOriginMainOK)
+		}
+
+		f2 := newRRFixture(t, form)
+		f2.work("c1")
+		if !f2.cachedHeadOK || !f2.cachedOriginMainOK {
+			t.Fatal("cache not populated before runDecideTool")
+		}
+		_ = f2.runReviewRecords([]string{"coverage", "none", f2.head()})
+		if f2.cachedHeadOK || f2.cachedOriginMainOK {
+			t.Fatalf("runDecideTool left cache valid: headOK=%v originMainOK=%v", f2.cachedHeadOK, f2.cachedOriginMainOK)
+		}
+	})
+}

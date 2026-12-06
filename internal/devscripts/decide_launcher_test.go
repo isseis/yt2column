@@ -163,6 +163,7 @@ func (f *gitFixture) runLauncher(args []string, opts launcherOptions) scriptRun 
 	var stdout, stderr strings.Builder
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err = cmd.Run()
+	f.invalidateRefCache()
 	res := scriptRun{stdout: stdout.String(), stderr: stderr.String()}
 	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 		res.code = exitErr.ExitCode()

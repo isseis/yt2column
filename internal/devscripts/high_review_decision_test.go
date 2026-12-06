@@ -51,6 +51,7 @@ func loadHRDFixture(t *testing.T, contextContent, markersPlan, singlePlan string
 	gf.onFeature = true
 	gf.srcContent = "m0\n"
 	gf.srcKnown = true
+	gf.setCachedRefs(base.mb, base.mb)
 	return &hrdFixture{gitFixture: gf, mb: base.mb}
 }
 
@@ -91,12 +92,8 @@ func buildHRDBase(t *testing.T, dir, contextContent, markersPlan, singlePlan str
 	f.onFeature = true
 	f.srcContent = "m0\n"
 	f.srcKnown = true
+	f.setCachedRefs(marks[1], marks[1])
 	return hrdBase{mb: marks[1], lastTime: f.fastTime}
-}
-
-func (f *hrdFixture) head() string {
-	f.t.Helper()
-	return f.rev("HEAD")
 }
 
 func (f *hrdFixture) work(subject string) string {
@@ -132,6 +129,7 @@ func (f *hrdFixture) record(subject string, body ...string) string {
 	}
 	f.syncWorkTree()
 	f.gitIn(f.repo, "commit", "-q", "--allow-empty", "-m", message)
+	f.invalidateHeadCache()
 	return f.head()
 }
 
@@ -145,11 +143,14 @@ func (f *hrdFixture) run(plan, target, base string) scriptRun {
 // refs/remotes/origin/main names standing for the one the launcher resolves.
 func (f *hrdFixture) runDecide(args []string) scriptRun {
 	f.t.Helper()
-	return f.runDecideTool(f.tryRevCommit("refs/remotes/origin/main"), append([]string{"high-review"}, args...), scriptRunOptions{})
+	return f.runDecideTool(f.tryRevCommit(), append([]string{"high-review"}, args...), scriptRunOptions{})
 }
 
-func (f *hrdFixture) tryRevCommit(ref string) string {
-	cmd := exec.Command("git", "--no-replace-objects", "rev-parse", "--verify", "--quiet", ref+"^{commit}")
+func (f *hrdFixture) tryRevCommit() string {
+	if f.cachedOriginMainOK {
+		return f.cachedOriginMain
+	}
+	cmd := exec.Command("git", "--no-replace-objects", "rev-parse", "--verify", "--quiet", "refs/remotes/origin/main^{commit}")
 	cmd.Dir = f.repo
 	cmd.Env = f.env()
 	out, err := cmd.Output()
