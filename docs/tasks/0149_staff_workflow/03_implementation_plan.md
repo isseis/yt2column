@@ -239,16 +239,16 @@
 #### ステップ 3-1：`fixpr` を名指す行を挙げて分ける
 
 -   **変えるファイル:** 本書（7 章の記録）
--   [ ] 実装のときの `runpr.md` から、(1) `fixpr` を含むすべての行と、(2) AC-20 が挙げる場面（未解決のスレッドの直し、deferred・除外・変わったスレッド、想定外の著者のスレッドの名指し）を扱う節のすべての行を挙げる。(2) の節は見出しで決める。行番号は merge-base の `runpr.md` のもので、merge-base の commit の ID と、挙げるのに使ったコマンドとその出力の行数を記録する。`main` を取り込んで merge-base が動いたときは、挙げ直す。
--   [ ] 挙げた行ごとに「staff mode の規則で止まる箇所」「止まる箇所ではない」のどちらかと、その理由を、7 章の「差分の記録（AC-20）」に書く（設計書 3.7.2 の「当たる箇所」は、この分類を `diff` の確かめで記録すると定める）。
+-   [x] 実装のときの `runpr.md` から、(1) `fixpr` を含むすべての行と、(2) AC-20 が挙げる場面（未解決のスレッドの直し、deferred・除外・変わったスレッド、想定外の著者のスレッドの名指し）を扱う節のすべての行を挙げる。(2) の節は見出しで決める。行番号は merge-base の `runpr.md` のもので、merge-base の commit の ID と、挙げるのに使ったコマンドとその出力の行数を記録する。`main` を取り込んで merge-base が動いたときは、挙げ直す。
+-   [x] 挙げた行ごとに「staff mode の規則で止まる箇所」「止まる箇所ではない」のどちらかと、その理由を、7 章の「差分の記録（AC-20）」に書く（設計書 3.7.2 の「当たる箇所」は、この分類を `diff` の確かめで記録すると定める）。
 -   **完了の条件:** 記録の表に、挙げたすべての行がある。
 
 #### ステップ 3-2：`runpr.md` に staff mode を足す
 
 -   **変えるファイル:** `.claude/commands/runpr.md`
--   [ ] step 1 の引数の解き方に `<PR 番号> --staff` の形を足す。
--   [ ] `/runpr` の宣言の段落の後に、staff mode の段落を 1 つ足す（設計書 3.7.2 の「止まる 1 つの規則」）。マージの質問は今のとおり人に尋ねる（AC-21）。
--   [ ] ステップ 3-1 で「止まる箇所」とした行のうち、段落の規則だけでは止まる場所が読み取れない行があれば、その行から段落への参照を足す。
+-   [x] step 1 の引数の解き方に `<PR 番号> --staff` の形を足す。
+-   [x] `/runpr` の宣言の段落の後に、staff mode の段落を 1 つ足す（設計書 3.7.2 の「止まる 1 つの規則」）。マージの質問は今のとおり人に尋ねる（AC-21）。
+-   [x] ステップ 3-1 で「止まる箇所」とした行のうち、段落の規則だけでは止まる場所が読み取れない行があれば、その行から段落への参照を足す。
 -   **完了の条件:** `make doc-guard` が通る。7 章の「差分の記録（AC-20）」と「差分の記録（AC-22）」を書く。
 
 ### PR-3 作成ポイント: runpr staff mode
@@ -265,10 +265,10 @@
 
 **自動送信**: hold
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1346
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 PR-3 の自動送信を `hold` にするのは、PR-2 のマージの後に、人が新しい chief を `main` から入れ直す必要があるためである。
 
@@ -604,7 +604,7 @@ PR-8 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 - [x] PR-1 マージ済み（対象ステップ: 1-1）
 - [x] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4 / 2-5 / 2-6）
 - [ ] PR-2 のマージの後、新しい chief を入れ直した
-- [ ] PR-3 マージ済み（対象ステップ: 3-1 / 3-2）
+- [x] PR-3 マージ済み（対象ステップ: 3-1 / 3-2）
 - [ ] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3 / 4-4 / 4-5）
 - [ ] PR-5 マージ済み（対象ステップ: 5-1 / 5-2 / 5-3 / 5-4）
 - [ ] PR-6 マージ済み（対象ステップ: 6-1 / 6-2 / 6-3）
@@ -762,9 +762,400 @@ index 75e5b421126a14edc0f65ecef2958e897a8a5386..650af19e40746c6adb31e15f7485195f
 
 記録した差分の読み取りに、挙げた行の分類を添える。比べるパスは `.claude/commands/runpr.md` だけとする。分類は、ステップ 3-1 で挙げた行（`fixpr` を含む行と、AC-20 の場面を扱う節の行）ごとに、merge-base の `runpr.md` の行番号、止まる箇所か、その理由を書く。merge-base の commit の ID と、挙げるのに使ったコマンドとその出力の行数も書く。分類の表はコードブロックに入れ、下の `Diff record (AC-20):` の行より前に置く（計画の印の語をコードブロックの外に書かないためと、記録の確かめ直しが `Diff record` の行の後のコードブロックを記録の出力として読むため）。
 
+- Merge-base: `0893827b588133c30747a046b1e75b76c9b15012`
+- 抽出 (1)（`fixpr` を含むすべての行。出力 93 行）:
+  ````bash
+  git --no-replace-objects show 0893827b588133c30747a046b1e75b76c9b15012:.claude/commands/runpr.md | grep -n 'fixpr'
+  ````
+- 抽出 (2)（AC-20 の場面を扱う節を見出しで選んだすべての行：`- **While any thread is unresolved**`〜`- **Escalation.**` の手前、`- When no manual PR review is \`waiting\` and no unseen thread is left, look at`〜`- Wait for the repository's GitHub Actions CI checks` の手前、`1. **Deferred question**`〜`2. Run \`.claude/commands/mergepr.md\`` の手前、`   - **Free-text answers.**`〜`   Each time this question is asked again` の手前。出力 245 行）:
+  ````bash
+  git --no-replace-objects show 0893827b588133c30747a046b1e75b76c9b15012:.claude/commands/runpr.md | awk '/^- \*\*While any thread is unresolved\*\*/ { on=1 } /^- \*\*Escalation\.\*\*/ { on=0 } /^- When no manual PR review is `waiting` and no unseen thread is left, look at/ { on=1 } /^- Wait for the repository'\''s GitHub Actions CI checks/ { on=0 } /^1\. \*\*Deferred question\*\*/ { on=1 } /^2\. Run `\.claude\/commands\/mergepr\.md`/ { on=0 } /^   - \*\*Free-text answers\.\*\*/ { on=1 } /^   Each time this question is asked again/ { on=0 } on { printf "%d:%s\n", NR, $0 }'
+  ````
+- 和集合の行数: 301 行（`staff mode の規則で止まる箇所` 212 行、`止まる箇所ではない` 89 行）
+
+````text
+| 行番号 | 抽出元 | 分類 | 理由 |
+|---|---|---|---|
+| 7 | (1) | 止まる箇所ではない | 冒頭の参照（fixpr.md と mergepr.md の所在） |
+| 18 | (1) | 止まる箇所ではない | 冒頭のガードツール fixprguard の説明 |
+| 23 | (1) | 止まる箇所ではない | 冒頭の不信データ規則（fixpr 報告の扱い説明） |
+| 25 | (1) | 止まる箇所ではない | 冒頭の fixprguard --protocol 規則の説明 |
+| 29 | (1) | 止まる箇所ではない | 冒頭の fixprguard --reviewer 規則の説明 |
+| 30 | (1) | 止まる箇所ではない | 冒頭の fixprguard --reviewer 対象サブコマンドの説明 |
+| 36 | (1) | 止まる箇所ではない | 冒頭の _context.md を読み直さない理由説明 |
+| 38 | (1) | 止まる箇所ではない | 冒頭の fixprguard 異常終了時の停止規則 |
+| 102 | (1) | 止まる箇所ではない | Authorization の fixprguard 操作一覧 |
+| 115 | (1) | 止まる箇所ではない | Authorization の fixprguard edit-pr 操作一覧 |
+| 119 | (1) | 止まる箇所ではない | Authorization の fixpr.md・mergepr.md 承認範囲の説明 |
+| 123 | (1) | 止まる箇所ではない | /runpr の宣言の段落（渡す PR 番号の規則） |
+| 125 | (1) | 止まる箇所ではない | /runpr の宣言の段落（fixpr.md 呼び出し時の宣言） |
+| 126 | (1) | 止まる箇所ではない | /runpr の宣言の段落（fixpr.md の宣言の節への参照） |
+| 228 | (1) | 止まる箇所ではない | step 1: fixprguard head 呼び出し（staff mode でも実行） |
+| 235 | (1) | 止まる箇所ではない | step 1: fork 拒否時の停止説明（すでに fixpr を走らせずに止まる） |
+| 243 | (1) | 止まる箇所ではない | step 1: fixprguard プロトコル不一致時の再インストール案内 |
+| 246 | (1) | 止まる箇所ではない | step 1: fixprguard_guide.md への参照 |
+| 253 | (1) | 止まる箇所ではない | step 1: fixprguard interaction-limits 呼び出し（staff mode でも実行） |
+| 258 | (1) | 止まる箇所ではない | step 1: interaction-limits は 1 回だけ読む説明 |
+| 274 | (1) | 止まる箇所ではない | step 1: 操作制限停止時の説明（すでに fixpr を走らせずに止まる） |
+| 277 | (1) | 止まる箇所ではない | step 1: fixprguard_guide.md 10 章への参照 |
+| 310 | (1) | 止まる箇所ではない | step 1: gh pr checkout の理由説明 |
+| 372 | (1) | 止まる箇所ではない | step 2: PRE_MERGE Approvals の対象説明（draft に戻された文書の例示） |
+| 435 | (1) | 止まる箇所ではない | step 3 の見出し行（本文の 564 行の直前で止まる） |
+| 441 | (1) | 止まる箇所ではない | step 3 冒頭: fixprguard review-state の autoReview 無視の説明 |
+| 445 | (1) | 止まる箇所ではない | step 3 冒頭: ローカルレビュー（fixpr Phase 4.5）の背景説明 |
+| 450 | (1) | 止まる箇所ではない | step 3: 不信入力を fixprguard 経由で読む規則 |
+| 459 | (1) | 止まる箇所ではない | step 3: fixprguard mentions 呼び出し（staff mode でも実行） |
+| 468 | (1) | 止まる箇所ではない | step 3: fixprguard review-state 呼び出し（staff mode でも実行） |
+| 474 | (1) | 止まる箇所ではない | step 3: fixprguard mentions の結果を読む記述 |
+| 481 | (1) | 止まる箇所ではない | step 3: mentions unreadable 停止時の説明（すでに fixpr を走らせずに止まる） |
+| 487 | (1) | 止まる箇所ではない | step 3: 他人メンション停止時の説明（すでに fixpr を走らせずに止まる） |
+| 555 | (1) | 止まる箇所ではない | step 3: fixprguard list 呼び出し（未解決スレッド確認のため staff mode でも実行） |
+| 564 | (1)(2) | staff mode の規則で止まる箇所 | step 3: 未解決スレッドへの fixpr.md 実行（trusted 偽も含み、564 行の直前で止まる） |
+| 565 | (2) | staff mode の規則で止まる箇所 | step 3: 未解決スレッドへの fixpr.md 実行（trusted 偽も含み、564 行の直前で止まる） |
+| 566 | (1)(2) | staff mode の規則で止まる箇所 | step 3: 未解決スレッドへの fixpr.md 実行（trusted 偽も含み、564 行の直前で止まる） |
+| 567 | (1)(2) | staff mode の規則で止まる箇所 | step 3: 未解決スレッドへの fixpr.md 実行（trusted 偽も含み、564 行の直前で止まる） |
+| 568 | (2) | staff mode の規則で止まる箇所 | step 3: 未解決スレッドへの fixpr.md 実行（trusted 偽も含み、564 行の直前で止まる） |
+| 569 | (2) | staff mode の規則で止まる箇所 | step 3: 未解決スレッドへの fixpr.md 実行（trusted 偽も含み、564 行の直前で止まる） |
+| 570 | (1)(2) | staff mode の規則で止まる箇所 | step 3: 未解決スレッドへの fixpr.md 実行（trusted 偽も含み、564 行の直前で止まる） |
+| 571 | (2) | staff mode の規則で止まる箇所 | step 3: 未解決スレッドへの fixpr.md 実行（trusted 偽も含み、564 行の直前で止まる） |
+| 572 | (1)(2) | staff mode の規則で止まる箇所 | step 3: 未解決スレッドへの fixpr.md 実行（trusted 偽も含み、564 行の直前で止まる） |
+| 573 | (2) | staff mode の規則で止まる箇所 | step 3: 未解決スレッドへの fixpr.md 実行（trusted 偽も含み、564 行の直前で止まる） |
+| 574 | (2) | staff mode の規則で止まる箇所 | step 3: 未解決スレッドへの fixpr.md 実行（trusted 偽も含み、564 行の直前で止まる） |
+| 575 | (1)(2) | staff mode の規則で止まる箇所 | step 3: 未解決スレッドへの fixpr.md 実行（trusted 偽も含み、564 行の直前で止まる） |
+| 576 | (2) | staff mode の規則で止まる箇所 | step 3: 未解決スレッドへの fixpr.md 実行（trusted 偽も含み、564 行の直前で止まる） |
+| 577 | (1)(2) | staff mode の規則で止まる箇所 | step 3: fixpr 停止時の扱い（実装 PR の除外スレッドを含む。564 行で止まるため入らない） |
+| 578 | (2) | staff mode の規則で止まる箇所 | step 3: fixpr 停止時の扱い（実装 PR の除外スレッドを含む。564 行で止まるため入らない） |
+| 579 | (2) | staff mode の規則で止まる箇所 | step 3: fixpr 停止時の扱い（実装 PR の除外スレッドを含む。564 行で止まるため入らない） |
+| 580 | (2) | staff mode の規則で止まる箇所 | step 3: fixpr 停止時の扱い（実装 PR の除外スレッドを含む。564 行で止まるため入らない） |
+| 581 | (1)(2) | staff mode の規則で止まる箇所 | step 3: fixpr 停止時の扱い（実装 PR の除外スレッドを含む。564 行で止まるため入らない） |
+| 582 | (2) | staff mode の規則で止まる箇所 | step 3: fixpr 停止時の扱い（実装 PR の除外スレッドを含む。564 行で止まるため入らない） |
+| 583 | (1)(2) | staff mode の規則で止まる箇所 | step 3: fixpr 停止時の扱い（実装 PR の除外スレッドを含む。564 行で止まるため入らない） |
+| 584 | (2) | staff mode の規則で止まる箇所 | step 3: fixpr 停止時の扱い（実装 PR の除外スレッドを含む。564 行で止まるため入らない） |
+| 585 | (2) | staff mode の規則で止まる箇所 | step 3: fixpr 停止時の扱い（実装 PR の除外スレッドを含む。564 行で止まるため入らない） |
+| 586 | (2) | staff mode の規則で止まる箇所 | step 3: fixpr 停止時の扱い（実装 PR の除外スレッドを含む。564 行で止まるため入らない） |
+| 587 | (2) | staff mode の規則で止まる箇所 | step 3: fixpr 停止時の扱い（実装 PR の除外スレッドを含む。564 行で止まるため入らない） |
+| 665 | (2) | staff mode の規則で止まる箇所 | step 3: fixpr 報告の deferred・除外・想定外の著者・変わったスレッドの扱いと再実行（564 行で止まり、到達しても直前で止まる） |
+| 666 | (1)(2) | staff mode の規則で止まる箇所 | step 3: fixpr 報告の deferred・除外・想定外の著者・変わったスレッドの扱いと再実行（564 行で止まり、到達しても直前で止まる） |
+| 667 | (2) | staff mode の規則で止まる箇所 | step 3: fixpr 報告の deferred・除外・想定外の著者・変わったスレッドの扱いと再実行（564 行で止まり、到達しても直前で止まる） |
+| 668 | (2) | staff mode の規則で止まる箇所 | step 3: fixpr 報告の deferred・除外・想定外の著者・変わったスレッドの扱いと再実行（564 行で止まり、到達しても直前で止まる） |
+| 669 | (2) | staff mode の規則で止まる箇所 | step 3: fixpr 報告の deferred・除外・想定外の著者・変わったスレッドの扱いと再実行（564 行で止まり、到達しても直前で止まる） |
+| 670 | (2) | staff mode の規則で止まる箇所 | step 3: fixpr 報告の deferred・除外・想定外の著者・変わったスレッドの扱いと再実行（564 行で止まり、到達しても直前で止まる） |
+| 671 | (1)(2) | staff mode の規則で止まる箇所 | step 3: fixpr 報告の deferred・除外・想定外の著者・変わったスレッドの扱いと再実行（564 行で止まり、到達しても直前で止まる） |
+| 672 | (2) | staff mode の規則で止まる箇所 | step 3: fixpr 報告の deferred・除外・想定外の著者・変わったスレッドの扱いと再実行（564 行で止まり、到達しても直前で止まる） |
+| 673 | (2) | staff mode の規則で止まる箇所 | step 3: fixpr 報告の deferred・除外・想定外の著者・変わったスレッドの扱いと再実行（564 行で止まり、到達しても直前で止まる） |
+| 674 | (1)(2) | staff mode の規則で止まる箇所 | step 3: fixpr 報告の deferred・除外・想定外の著者・変わったスレッドの扱いと再実行（564 行で止まり、到達しても直前で止まる） |
+| 675 | (2) | staff mode の規則で止まる箇所 | step 3: fixpr 報告の deferred・除外・想定外の著者・変わったスレッドの扱いと再実行（564 行で止まり、到達しても直前で止まる） |
+| 676 | (2) | staff mode の規則で止まる箇所 | step 3: fixpr 報告の deferred・除外・想定外の著者・変わったスレッドの扱いと再実行（564 行で止まり、到達しても直前で止まる） |
+| 677 | (2) | staff mode の規則で止まる箇所 | step 3: fixpr 報告の deferred・除外・想定外の著者・変わったスレッドの扱いと再実行（564 行で止まり、到達しても直前で止まる） |
+| 678 | (1)(2) | staff mode の規則で止まる箇所 | step 3: fixpr 報告の deferred・除外・想定外の著者・変わったスレッドの扱いと再実行（564 行で止まり、到達しても直前で止まる） |
+| 679 | (1)(2) | staff mode の規則で止まる箇所 | step 3: fixpr 報告の deferred・除外・想定外の著者・変わったスレッドの扱いと再実行（564 行で止まり、到達しても直前で止まる） |
+| 680 | (2) | staff mode の規則で止まる箇所 | step 3: fixpr 報告の deferred・除外・想定外の著者・変わったスレッドの扱いと再実行（564 行で止まり、到達しても直前で止まる） |
+| 681 | (2) | staff mode の規則で止まる箇所 | step 3: fixpr 報告の deferred・除外・想定外の著者・変わったスレッドの扱いと再実行（564 行で止まり、到達しても直前で止まる） |
+| 682 | (2) | staff mode の規則で止まる箇所 | step 3: fixpr 報告の deferred・除外・想定外の著者・変わったスレッドの扱いと再実行（564 行で止まり、到達しても直前で止まる） |
+| 683 | (2) | staff mode の規則で止まる箇所 | step 3: fixpr 報告の deferred・除外・想定外の著者・変わったスレッドの扱いと再実行（564 行で止まり、到達しても直前で止まる） |
+| 684 | (2) | staff mode の規則で止まる箇所 | step 3: fixpr 報告の deferred・除外・想定外の著者・変わったスレッドの扱いと再実行（564 行で止まり、到達しても直前で止まる） |
+| 685 | (2) | staff mode の規則で止まる箇所 | step 3: 想定外の著者のスレッドの名指しと fixpr.md 実行（564 行で止まり、到達しても直前で止まる） |
+| 686 | (2) | staff mode の規則で止まる箇所 | step 3: 想定外の著者のスレッドの名指しと fixpr.md 実行（564 行で止まり、到達しても直前で止まる） |
+| 687 | (2) | staff mode の規則で止まる箇所 | step 3: 想定外の著者のスレッドの名指しと fixpr.md 実行（564 行で止まり、到達しても直前で止まる） |
+| 688 | (2) | staff mode の規則で止まる箇所 | step 3: 想定外の著者のスレッドの名指しと fixpr.md 実行（564 行で止まり、到達しても直前で止まる） |
+| 689 | (2) | staff mode の規則で止まる箇所 | step 3: 想定外の著者のスレッドの名指しと fixpr.md 実行（564 行で止まり、到達しても直前で止まる） |
+| 690 | (2) | staff mode の規則で止まる箇所 | step 3: 想定外の著者のスレッドの名指しと fixpr.md 実行（564 行で止まり、到達しても直前で止まる） |
+| 691 | (2) | staff mode の規則で止まる箇所 | step 3: 想定外の著者のスレッドの名指しと fixpr.md 実行（564 行で止まり、到達しても直前で止まる） |
+| 692 | (2) | staff mode の規則で止まる箇所 | step 3: 想定外の著者のスレッドの名指しと fixpr.md 実行（564 行で止まり、到達しても直前で止まる） |
+| 693 | (2) | staff mode の規則で止まる箇所 | step 3: 想定外の著者のスレッドの名指しと fixpr.md 実行（564 行で止まり、到達しても直前で止まる） |
+| 694 | (2) | staff mode の規則で止まる箇所 | step 3: 想定外の著者のスレッドの名指しと fixpr.md 実行（564 行で止まり、到達しても直前で止まる） |
+| 695 | (2) | staff mode の規則で止まる箇所 | step 3: 想定外の著者のスレッドの名指しと fixpr.md 実行（564 行で止まり、到達しても直前で止まる） |
+| 696 | (1)(2) | staff mode の規則で止まる箇所 | step 3: 想定外の著者のスレッドの名指しと fixpr.md 実行（564 行で止まり、到達しても直前で止まる） |
+| 697 | (2) | staff mode の規則で止まる箇所 | step 3: 想定外の著者のスレッドの名指しと fixpr.md 実行（564 行で止まり、到達しても直前で止まる） |
+| 698 | (1)(2) | staff mode の規則で止まる箇所 | step 3: 想定外の著者のスレッドの名指しと fixpr.md 実行（564 行で止まり、到達しても直前で止まる） |
+| 699 | (2) | staff mode の規則で止まる箇所 | step 3: 想定外の著者のスレッドの名指しと fixpr.md 実行（564 行で止まり、到達しても直前で止まる） |
+| 700 | (2) | staff mode の規則で止まる箇所 | step 3: 想定外の著者のスレッドの名指しと fixpr.md 実行（564 行で止まり、到達しても直前で止まる） |
+| 701 | (2) | staff mode の規則で止まる箇所 | step 3: 想定外の著者のスレッドの名指しと fixpr.md 実行（564 行で止まり、到達しても直前で止まる） |
+| 702 | (2) | staff mode の規則で止まる箇所 | step 3: 想定外の著者のスレッドの名指しと fixpr.md 実行（564 行で止まり、到達しても直前で止まる） |
+| 703 | (2) | staff mode の規則で止まる箇所 | step 3: 想定外の著者のスレッドの名指しと fixpr.md 実行（564 行で止まり、到達しても直前で止まる） |
+| 708 | (1) | 止まる箇所ではない | step 3: fixprguard ci-checks 呼び出し（未解決スレッドがないときに実行） |
+| 721 | (1) | 止まる箇所ではない | step 3: CI 失敗後の説明（後から push した修正は fixpr がレビューする説明） |
+| 745 | (1) | 止まる箇所ではない | step 4: 質問前の fixprguard mentions 呼び出し（staff mode でも実行） |
+| 746 | (1) | 止まる箇所ではない | step 4: 質問前の fixprguard review-state 呼び出し（staff mode でも実行） |
+| 784 | (1) | staff mode の規則で止まる箇所 | step 4: review-state 変化時に準備を捨てて step 3 へ戻り fixpr を走らせる箇所（step 3 で未解決スレッドがあれば 564 行の直前で止まる） |
+| 837 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 838 | (1)(2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 839 | (1)(2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 840 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 841 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 842 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 843 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 844 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 845 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 846 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 847 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 848 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 849 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 850 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 851 | (1)(2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 852 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 853 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 854 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 855 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 856 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 857 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 858 | (1)(2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 859 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 860 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 861 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 862 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 863 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 864 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 865 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 866 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 867 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 868 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 869 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 870 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 871 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 872 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 873 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 874 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 875 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 876 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 877 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 878 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 879 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 880 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 881 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 882 | (1)(2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 883 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 884 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 885 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 886 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 887 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 888 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 889 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 890 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 891 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 892 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 893 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 894 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 895 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 896 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 897 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 898 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 899 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 900 | (1)(2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 901 | (1)(2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 902 | (1)(2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 903 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 904 | (1)(2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 905 | (1)(2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 906 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 907 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 908 | (1)(2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 909 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 910 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 911 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 912 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 913 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 914 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 915 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 916 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 917 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 918 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 919 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの質問と選択肢（step 3 で止まり、到達しても直前で止まる） |
+| 920 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 921 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 922 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 923 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 924 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 925 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 926 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 927 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 928 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 929 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 930 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 931 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 932 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 933 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 934 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 935 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 936 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 937 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 938 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 939 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 940 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 941 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 942 | (1)(2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 943 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 944 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 945 | (1)(2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 946 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 947 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 948 | (1)(2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 949 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 950 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 951 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 952 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 953 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 954 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 955 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 956 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 957 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 958 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 959 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 960 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 961 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 962 | (1)(2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 963 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 964 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 965 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 966 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 967 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 968 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 969 | (1)(2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 970 | (2) | staff mode の規則で止まる箇所 | step 4 item 1: deferred スレッドの追跡 issue への移動と返信・解決（到達しても直前で止まり何も書き込まない） |
+| 971 | (2) | 止まる箇所ではない | step 4 item 1 末尾の区切り空行 |
+| 1057 | (1) | 止まる箇所ではない | step 4 item 3: 詳細ファイルの項目（fixpr の未追記訂正。staff mode では該当なし） |
+| 1074 | (1) | 止まる箇所ではない | step 4 item 3: 詳細ファイルに fixprguard review-state の結果を書く記述 |
+| 1265 | (2) | 止まる箇所ではない | step 4 item 3: 自由記述回答全体の導入文（drop とメッセージ修正は staff mode でも有効） |
+| 1266 | (2) | 止まる箇所ではない | step 4 item 3: 自由記述回答全体の導入文（drop とメッセージ修正は staff mode でも有効） |
+| 1267 | (2) | staff mode の規則で止まる箇所 | step 4 item 3: 3 文書 PR の除外スレッドの番号上書きと fixpr.md 実行（step 3 で止まり、到達しても直前で止まる） |
+| 1268 | (2) | staff mode の規則で止まる箇所 | step 4 item 3: 3 文書 PR の除外スレッドの番号上書きと fixpr.md 実行（step 3 で止まり、到達しても直前で止まる） |
+| 1269 | (1)(2) | staff mode の規則で止まる箇所 | step 4 item 3: 3 文書 PR の除外スレッドの番号上書きと fixpr.md 実行（step 3 で止まり、到達しても直前で止まる） |
+| 1270 | (1)(2) | staff mode の規則で止まる箇所 | step 4 item 3: 3 文書 PR の除外スレッドの番号上書きと fixpr.md 実行（step 3 で止まり、到達しても直前で止まる） |
+| 1271 | (1)(2) | staff mode の規則で止まる箇所 | step 4 item 3: 3 文書 PR の除外スレッドの番号上書きと fixpr.md 実行（step 3 で止まり、到達しても直前で止まる） |
+| 1272 | (2) | staff mode の規則で止まる箇所 | step 4 item 3: 3 文書 PR の除外スレッドの番号上書きと fixpr.md 実行（step 3 で止まり、到達しても直前で止まる） |
+| 1273 | (1)(2) | staff mode の規則で止まる箇所 | step 4 item 3: 3 文書 PR の除外スレッドの番号上書きと fixpr.md 実行（step 3 で止まり、到達しても直前で止まる） |
+| 1274 | (1)(2) | staff mode の規則で止まる箇所 | step 4 item 3: 3 文書 PR の除外スレッドの番号上書きと fixpr.md 実行（step 3 で止まり、到達しても直前で止まる） |
+| 1275 | (2) | staff mode の規則で止まる箇所 | step 4 item 3: 3 文書 PR の除外スレッドの番号上書きと fixpr.md 実行（step 3 で止まり、到達しても直前で止まる） |
+| 1276 | (2) | 止まる箇所ではない | step 4 item 3: 番号回答にならない数字入力の再質問（fixpr.md を走らせず書き込みもしない） |
+| 1277 | (2) | 止まる箇所ではない | step 4 item 3: 番号回答にならない数字入力の再質問（fixpr.md を走らせず書き込みもしない） |
+| 1278 | (2) | 止まる箇所ではない | step 4 item 3: 番号回答にならない数字入力の再質問（fixpr.md を走らせず書き込みもしない） |
+| 1279 | (2) | 止まる箇所ではない | step 4 item 3: 番号回答にならない数字入力の再質問（fixpr.md を走らせず書き込みもしない） |
+| 1280 | (2) | 止まる箇所ではない | step 4 item 3: 訂正の行の drop 回答（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1281 | (2) | 止まる箇所ではない | step 4 item 3: 訂正の行の drop 回答（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1282 | (2) | 止まる箇所ではない | step 4 item 3: 訂正の行の drop 回答（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1283 | (2) | 止まる箇所ではない | step 4 item 3: 訂正の行の drop 回答（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1284 | (2) | 止まる箇所ではない | step 4 item 3: 訂正の行の drop 回答（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1285 | (2) | 止まる箇所ではない | step 4 item 3: 訂正の行の drop 回答（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1286 | (2) | 止まる箇所ではない | step 4 item 3: 訂正の行の drop 回答（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1287 | (2) | 止まる箇所ではない | step 4 item 3: 訂正の行の drop 回答（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1288 | (2) | 止まる箇所ではない | step 4 item 3: 訂正の行の drop 回答（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1289 | (2) | 止まる箇所ではない | step 4 item 3: 訂正の行の drop 回答（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1290 | (2) | 止まる箇所ではない | step 4 item 3: 訂正の行の drop 回答（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1291 | (2) | 止まる箇所ではない | step 4 item 3: 訂正の行の drop 回答（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1292 | (2) | 止まる箇所ではない | step 4 item 3: 訂正の行の drop 回答（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1293 | (2) | 止まる箇所ではない | step 4 item 3: 訂正の行の drop 回答（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1294 | (2) | 止まる箇所ではない | step 4 item 3: 訂正の行の drop 回答（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1295 | (2) | 止まる箇所ではない | step 4 item 3: 訂正の行の drop 回答（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1296 | (2) | 止まる箇所ではない | step 4 item 3: 自由記述によるマージメッセージ修正（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1297 | (2) | 止まる箇所ではない | step 4 item 3: 自由記述によるマージメッセージ修正（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1298 | (2) | 止まる箇所ではない | step 4 item 3: 自由記述によるマージメッセージ修正（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1299 | (2) | 止まる箇所ではない | step 4 item 3: 自由記述によるマージメッセージ修正（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1300 | (2) | 止まる箇所ではない | step 4 item 3: 自由記述によるマージメッセージ修正（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1301 | (2) | 止まる箇所ではない | step 4 item 3: 自由記述によるマージメッセージ修正（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1302 | (2) | 止まる箇所ではない | step 4 item 3: 自由記述によるマージメッセージ修正（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1303 | (2) | 止まる箇所ではない | step 4 item 3: 自由記述によるマージメッセージ修正（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1304 | (2) | 止まる箇所ではない | step 4 item 3: 自由記述によるマージメッセージ修正（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1305 | (2) | 止まる箇所ではない | step 4 item 3: 自由記述によるマージメッセージ修正（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1306 | (2) | 止まる箇所ではない | step 4 item 3: 自由記述によるマージメッセージ修正（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1307 | (2) | 止まる箇所ではない | step 4 item 3: 自由記述によるマージメッセージ修正（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1308 | (2) | 止まる箇所ではない | step 4 item 3: 自由記述によるマージメッセージ修正（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1309 | (2) | 止まる箇所ではない | step 4 item 3: 自由記述によるマージメッセージ修正（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1310 | (2) | 止まる箇所ではない | step 4 item 3: 自由記述によるマージメッセージ修正（スレッドや fixpr と無関係で staff mode でも有効） |
+| 1311 | (2) | 止まる箇所ではない | step 4 item 3 の Free-text answers 末尾の区切り空行 |
+| 1350 | (1) | 止まる箇所ではない | step 4 item 3: 手動 PR レビュー依頼前の fixprguard review-state 再読み取り（AC-21） |
+| 1374 | (1) | 止まる箇所ではない | step 4 item 3: 手動 PR レビュー待ちの fixprguard review-state ポーリング（AC-21） |
+| 1375 | (1) | 止まる箇所ではない | step 4 item 3: 手動 PR レビュー待ちの fixprguard mentions ポーリング（AC-21） |
+| 1391 | (1) | staff mode の規則で止まる箇所 | step 4 item 3: 手動 PR レビュー完了後に step 3 へ戻り fixpr を走らせる箇所（AC-21。未解決スレッドが開いていれば 564 行の直前で止まる） |
+| 1410 | (1) | 止まる箇所ではない | step 4 item 3: 手動 PR レビュー停止表の fixprguard 更新案内 |
+| 1433 | (1) | 止まる箇所ではない | step 4 item 3: 通常の進め方へ戻す手順 1（THREADS は fixpr 報告由来のため staff mode では空） |
+| 1435 | (1) | 止まる箇所ではない | step 4 item 3: 通常の進め方へ戻す手順 1（fixprguard list で未解決に絞る説明） |
+| 1439 | (1) | 止まる箇所ではない | step 4 item 3: 通常の進め方へ戻す手順 1 の fixprguard list 呼び出し |
+| 1474 | (1) | 止まる箇所ではない | step 4 item 3: 通常の進め方へ戻す手順 5（fixprguard edit-pr の末尾改行拒否の説明） |
+| 1488 | (1) | 止まる箇所ではない | step 4 item 3: 通常の進め方へ戻す手順 5 の fixprguard edit-pr 呼び出し |
+| 1498 | (1) | staff mode の規則で止まる箇所 | step 4 item 3: 通常の進め方へ戻す手順 6（step 2 の戻し再開経路で Returned thread の未解決スレッドを fixprguard list で絞る箇所。staff mode では未解決があれば戻し手順 3〜6 の前に止まる） |
+| 1506 | (1) | staff mode の規則で止まる箇所 | step 4 item 3: 通常の進め方へ戻す手順 6 の fixprguard reply 呼び出し（step 2 の戻し再開経路で未解決スレッドへ返信しうるため、staff mode では未解決があれば戻し手順 3〜6 の前に止まり書き込まない） |
+| 1524 | (1) | staff mode の規則で止まる箇所 | step 4 item 3: 通常の進め方へ戻す手順 7 で step 3 へ戻り除外スレッドに fixpr を再実行する記述（step 3 で未解決スレッドがあれば 564 行の直前で止まる） |
+| 1554 | (1) | 止まる箇所ではない | step 4 item 4: PRE_MERGE push 後の fixprguard list 呼び出し（新スレッド検知のため staff mode でも実行） |
+| 1557 | (1) | staff mode の規則で止まる箇所 | step 4 item 4: 新スレッド検知時に準備を捨てて step 3 へ戻り fixpr 等で扱う記述（step 3 で 564 行の直前で止まる） |
+````
+
 Diff record (AC-20):
 
 - Compared paths: `.claude/commands/runpr.md`
+- Merge-base: `0893827b588133c30747a046b1e75b76c9b15012`
+- Compared commit: `526153eb05765b351edc5c5e7efa0fbe0f00f877`
+
+Path diff:
+
+````text
+diff --git a/.claude/commands/runpr.md b/.claude/commands/runpr.md
+index 3c7b68a40be6caefe9d96a252b523e04093e6741..0851a9a205fc6caa46f51c4db5bccf24d71aa159 100644
+--- a/.claude/commands/runpr.md
++++ b/.claude/commands/runpr.md
+@@ -128,10 +128,43 @@ declaration"), so it skips its Phase 0 and its routing guidance: step 1 and
+ step 3 of this command have already checked the interaction limits and the
+ mentions. The declaration holds for that one run only.
+
++**Staff mode.** When invoked with `<number> --staff` (step 1), this command runs
++in **staff mode** (separate from the `/runpr` declaration above). In staff mode,
++never run `fixpr.md`, and never enter any place below that fixes unresolved
++threads or asks the user about or acts on `fixpr`-reported or untrusted threads
++(fixing unresolved threads, `deferred` / excluded / changed threads, naming
++untrusted threads, moving deferred threads to a tracking issue, or overriding
++excluded threads). Whenever `fixprguard list` reports one or more unresolved
++threads (`trusted` true or false) — or execution would enter any of those places
++— stop immediately before entering it, report in Japanese that `/runpr` stopped
++because unresolved review threads exist, and write nothing to the PR or to any
++review thread. When step 2 finds "A return in progress" whose return commit
++lists any `Returned thread:` entry that `fixprguard list` still shows
++unresolved, stop before running return steps 3–6, report the same in Japanese,
++and write nothing to the PR or to any review thread (never run `fixprguard
++reply` in return step 6 on an unresolved thread). When a step in step 4 returns
++to step 2 or step 3 (after a manual PR review completes, `review-state` changes,
++a return to the full process finishes, or a new thread appears after PRE_MERGE),
++discard any remaining `mergepr` preparation as that step says and return first,
++and stop in step 3 under this rule if `fixprguard list` finds any unresolved
++thread. When no unresolved thread exists, staff mode still checks CI and asks
++the merge question in step 4 as usual; if the user requests a manual PR review
++and threads open afterward, returning to step 3 stops under this rule once
++`fixprguard list` finds them. When `--staff` is not passed, this paragraph does
++not apply and every step runs unchanged.
++
+ ## 1. Resolve the PR, and create it for a standalone change
+
+ - `git fetch origin main`.
+ - Resolve the PR:
++  - a PR number with `--staff` (staff mode: `/runpr <number> --staff`, where
++    `<number>` is ASCII decimal digits only, with no sign, no leading `0`, no
++    `#`, and at most 9 digits, separated from `--staff` by a single ASCII
++    space): resolve with `gh pr view <number> --json number,url,state,headRefName`
++    and run in staff mode (see "Staff mode" above); if no such PR exists, stop
++    and report rather than treating it as a standalone change. `--staff` pairs
++    only with a PR number, never with a task ID, a branch, `#<number>`, or no
++    PR number; stop and report on any other use of `--staff`;
+   - a task ID: the current branch's PR when its head branch is named for that
+     task, otherwise the open PR whose head branch is
+     (`gh pr list --state open --json number,headRefName,url`, then match the
+@@ -574,6 +607,9 @@ posts a PR review request on its own.
+   `list`, Escalation, and CI are checked again on the new head.
+   The set includes the untrusted threads (`trusted` false in `list`): `fixpr`
+   reports them without processing them.
++  In staff mode, do not run `fixpr.md`: stop before entering this item whenever
++  `fixprguard list` reports any unresolved thread (`trusted` true or false; see
++  "Staff mode" above).
+ - **When `fixpr` stops.** When `fixpr` stops without finishing its round —
+   out-of-scope changes the user chose not to continue with, `judged-set-changed`
+   (changes appeared after the judgment), `git-state-changed`, a work tree with
+@@ -701,6 +737,8 @@ posts a PR review request on its own.
+     command proceed to the merge.
+   - When another reason to stop also holds, do not ask: stop and report every
+     reason, the untrusted threads with their URLs and reasons included.
++  In staff mode, do not enter this item; stop before it as "Staff mode" above
++  says.
+ - Wait for the repository's GitHub Actions CI checks on `<head>` (the agreed
+   `head` from `review-state`) to finish, ignoring external reviewer CheckRuns:
+
+````
 
 ### 差分の記録（AC-22）
 
@@ -773,6 +1164,80 @@ Diff record (AC-20):
 Diff record (AC-22):
 
 - Compared paths: `.claude/commands/runpr.md`
+- Merge-base: `0893827b588133c30747a046b1e75b76c9b15012`
+- Compared commit: `526153eb05765b351edc5c5e7efa0fbe0f00f877`
+
+Path diff:
+
+````text
+diff --git a/.claude/commands/runpr.md b/.claude/commands/runpr.md
+index 3c7b68a40be6caefe9d96a252b523e04093e6741..0851a9a205fc6caa46f51c4db5bccf24d71aa159 100644
+--- a/.claude/commands/runpr.md
++++ b/.claude/commands/runpr.md
+@@ -128,10 +128,43 @@ declaration"), so it skips its Phase 0 and its routing guidance: step 1 and
+ step 3 of this command have already checked the interaction limits and the
+ mentions. The declaration holds for that one run only.
+
++**Staff mode.** When invoked with `<number> --staff` (step 1), this command runs
++in **staff mode** (separate from the `/runpr` declaration above). In staff mode,
++never run `fixpr.md`, and never enter any place below that fixes unresolved
++threads or asks the user about or acts on `fixpr`-reported or untrusted threads
++(fixing unresolved threads, `deferred` / excluded / changed threads, naming
++untrusted threads, moving deferred threads to a tracking issue, or overriding
++excluded threads). Whenever `fixprguard list` reports one or more unresolved
++threads (`trusted` true or false) — or execution would enter any of those places
++— stop immediately before entering it, report in Japanese that `/runpr` stopped
++because unresolved review threads exist, and write nothing to the PR or to any
++review thread. When step 2 finds "A return in progress" whose return commit
++lists any `Returned thread:` entry that `fixprguard list` still shows
++unresolved, stop before running return steps 3–6, report the same in Japanese,
++and write nothing to the PR or to any review thread (never run `fixprguard
++reply` in return step 6 on an unresolved thread). When a step in step 4 returns
++to step 2 or step 3 (after a manual PR review completes, `review-state` changes,
++a return to the full process finishes, or a new thread appears after PRE_MERGE),
++discard any remaining `mergepr` preparation as that step says and return first,
++and stop in step 3 under this rule if `fixprguard list` finds any unresolved
++thread. When no unresolved thread exists, staff mode still checks CI and asks
++the merge question in step 4 as usual; if the user requests a manual PR review
++and threads open afterward, returning to step 3 stops under this rule once
++`fixprguard list` finds them. When `--staff` is not passed, this paragraph does
++not apply and every step runs unchanged.
++
+ ## 1. Resolve the PR, and create it for a standalone change
+
+ - `git fetch origin main`.
+ - Resolve the PR:
++  - a PR number with `--staff` (staff mode: `/runpr <number> --staff`, where
++    `<number>` is ASCII decimal digits only, with no sign, no leading `0`, no
++    `#`, and at most 9 digits, separated from `--staff` by a single ASCII
++    space): resolve with `gh pr view <number> --json number,url,state,headRefName`
++    and run in staff mode (see "Staff mode" above); if no such PR exists, stop
++    and report rather than treating it as a standalone change. `--staff` pairs
++    only with a PR number, never with a task ID, a branch, `#<number>`, or no
++    PR number; stop and report on any other use of `--staff`;
+   - a task ID: the current branch's PR when its head branch is named for that
+     task, otherwise the open PR whose head branch is
+     (`gh pr list --state open --json number,headRefName,url`, then match the
+@@ -574,6 +607,9 @@ posts a PR review request on its own.
+   `list`, Escalation, and CI are checked again on the new head.
+   The set includes the untrusted threads (`trusted` false in `list`): `fixpr`
+   reports them without processing them.
++  In staff mode, do not run `fixpr.md`: stop before entering this item whenever
++  `fixprguard list` reports any unresolved thread (`trusted` true or false; see
++  "Staff mode" above).
+ - **When `fixpr` stops.** When `fixpr` stops without finishing its round —
+   out-of-scope changes the user chose not to continue with, `judged-set-changed`
+   (changes appeared after the judgment), `git-state-changed`, a work tree with
+@@ -701,6 +737,8 @@ posts a PR review request on its own.
+     command proceed to the merge.
+   - When another reason to stop also holds, do not ask: stop and report every
+     reason, the untrusted threads with their URLs and reasons included.
++  In staff mode, do not enter this item; stop before it as "Staff mode" above
++  says.
+ - Wait for the repository's GitHub Actions CI checks on `<head>` (the agreed
+   `head` from `review-state`) to finish, ignoring external reviewer CheckRuns:
+
+````
 
 ### 差分の記録（AC-39）
 
