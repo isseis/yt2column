@@ -363,6 +363,34 @@ func mergeGateCases() []rrCase {
 			f.unconfirmableMerge("octopus")
 			return gateArgs(f)
 		}, want: func(f *rrFixture) []string { return []string{"WHOLE " + f.mergeBase() + " 0"} }},
+		{name: "an unseen merge whose merge-reference fails", setup: func(f *rrFixture) []string {
+			f.write("big.txt", refSized(refLimitBytes+1, -1))
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.adrMerge()
+			return gateArgs(f)
+		}, want: func(f *rrFixture) []string { return []string{"WHOLE " + f.mergeBase() + " 0"} }},
+		// WHOLE still names the asked merge commits of the branch.
+		{name: "WHOLE with an asked merge before an unconfirmable one", setup: func(f *rrFixture) []string {
+			f.referencingFile(1)
+			f.adrMerge()
+			f.unconfirmableMerge("octopus")
+			return gateArgs(f)
+		}, want: func(f *rrFixture) []string {
+			return gateOut("WHOLE "+f.mergeBase()+" 1", "reference "+f.rev("HEAD^1"))
+		}},
+		// The gate's earlier fixes after the oldest unseen commit are commit
+		// lines, so they never enter a record range unseen.
+		{name: "the gate's own fixes beside another unseen commit", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			fix := f.work("gate fix")
+			f.record("record", f.crossCheckRun(f.mb, c1, rrHeavyModel), f.forms.mergeGate, f.mergeGateFixes(c1, fix))
+			f.work("c2")
+			return gateArgs(f)
+		}, want: func(f *rrFixture) []string {
+			return gateOut(gateReview(f.rev("HEAD~3"), 3, "range"),
+				commitLines([]string{f.rev("HEAD~2"), f.rev("HEAD~1"), f.head()})...)
+		}},
 		{name: "a seen unconfirmable merge after START", setup: func(f *rrFixture) []string {
 			c1 := f.work("c1")
 			f.side("side", f.mb)

@@ -1052,6 +1052,15 @@ func coverageCases() []rrCase {
 			f.unconfirmableMerge("octopus")
 			return rrNone(f, "")
 		}, want: rrLast},
+		// A clean merge whose merge-reference fails (a PR-changed text file
+		// over the size cap) is unconfirmable, not a merge without places.
+		{name: "unconfirmable merge whose merge-reference fails", setup: func(f *rrFixture) []string {
+			f.write("big.txt", refSized(refLimitBytes+1, -1))
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.mainMergeFiles("m2", map[string]string{"docs/dev/adr/0042-beta.md": "adr\n"})
+			return rrNone(f, "")
+		}, want: rrLast},
 		{name: "merge commit inside a cross-check range", setup: func(f *rrFixture) []string {
 			f.side("side", f.mb)
 			merge := f.merge("side")
@@ -1451,6 +1460,11 @@ func runRRCases(t *testing.T, mode, failOut, form string, forms crossCheckForms,
 			}
 			args := append([]string{mode}, setupArgs...)
 			run := f.runReviewRecords(args)
+			// The mode removes the temporary object directory of its merge
+			// computation before it ends, whatever its result.
+			if left, err := os.ReadDir(f.tmp); err != nil || len(left) != 0 {
+				t.Errorf("TMPDIR after the run holds %v (read error %v), want nothing", left, err)
+			}
 			if c.want == nil {
 				if run.code != 1 || run.stdout != failOut || run.stderr == "" {
 					t.Errorf("got %v, want exit 1, output %q alone, and a diagnostic", run, failOut)

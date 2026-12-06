@@ -68,8 +68,11 @@
 //     tree. git writes its objects to a temporary object directory made
 //     under TMPDIR, with the repository's common object directory as an
 //     alternate, and the directory is removed before the mode ends; the
-//     repository's object directory gains nothing. An empty or relative
-//     TMPDIR, or a directory that cannot be made or removed, fails the mode.
+//     repository's object directory gains no object and no object's content
+//     changes, though git may refresh the modification time of an object or
+//     pack the repository already holds (freshening). When a merge
+//     computation runs, an empty or relative TMPDIR, or a directory that
+//     cannot be made or removed, fails the mode.
 //   - A commit judged is known to be seen when it is any of:
 //       * empty: one parent, and no difference from it;
 //       * a plan checkbox commit: one parent, changing only PLAN, a regular
@@ -169,9 +172,10 @@
 //     origin/main:.claude/commands/_context.md prints "PARTIAL" alone (no
 //     count), a diagnostic on standard error, and exits 1. A caller reads a
 //     status other than 0, or a first line of another form, as PARTIAL.
-//   - It uses no network and writes nothing in the repository: the only
-//     file it writes is the temporary object directory of the merge
-//     computation under TMPDIR, which it removes.
+//   - It uses no network and writes nothing in the repository but the
+//     modification times git's freshening may refresh: the only file it
+//     writes is the temporary object directory of the merge computation
+//     under TMPDIR, which it removes.
 //
 // Mode unreviewed: the commits of a PR the local CLI review did not review,
 // for the PR description (.claude/commands/_lib/task-pr-handoff.md, Part B

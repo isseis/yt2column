@@ -25,7 +25,9 @@ type scratchObjects struct {
 // mergeGit returns the client git merge-tree runs with. Contract: every
 // object it writes goes to a temporary object directory made under the
 // caller's TMPDIR, with the repository's own object directory as an
-// alternate, so the repository's object directory gains nothing; the
+// alternate, so the repository's object directory gains no object and no
+// object's content changes (git may still refresh the modification time of
+// an object or pack it already holds, which no setting turns off); the
 // directory is made at the first call of a run and removed by close. A TMPDIR
 // that is empty or relative is a failure of the mode, not a fallback to the
 // environment's default: the tool's working directory is the caller's, which
