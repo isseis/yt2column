@@ -1144,6 +1144,7 @@ func TestOpenCodeEffort(t *testing.T) {
 		{"touching separators leave empty model", "Build ·  · high", ScreenUnmatched, "", ""},
 		{"whitespace-only model between separators", "Build ·   · high", ScreenUnmatched, "", ""},
 		{"trailing separator without effort", "Build · Model · ", ScreenUnmatched, "", ""},
+		{"whitespace-only effort after a tab", "Build · Model · \t", ScreenUnmatched, "", ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

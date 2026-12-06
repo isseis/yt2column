@@ -406,7 +406,7 @@ func parseOpenCodeStatusLine(status string) (model, effort string, ok bool) {
 		lastSep = len(status)
 	} else {
 		effort = status[lastSep+len(openCodeModelSeparator):]
-		if effort == "" {
+		if strings.TrimSpace(effort) == "" {
 			return "", "", false
 		}
 	}

@@ -1796,6 +1796,9 @@ func TestSendCommandWithCustomRecorderAndWait(t *testing.T) {
 				if rec.failStep != StepCommand || rec.failReason != NotSentNoStep {
 					t.Errorf("fail = (%v, %v); want (command, step_not_finished)", rec.failStep, rec.failReason)
 				}
+				if slices.Contains(rec.events, "typed:command") || rec.events[len(rec.events)-1] != "fail:command" {
+					t.Errorf("events = %v; want fail:command last and no typed:command", rec.events)
+				}
 				if stop, err := sc.held.Stopped(); err != nil || stop != nil {
 					t.Errorf("stop = %+v, %v; want none with custom recorder", stop, err)
 				}
@@ -2058,11 +2061,13 @@ func TestSendEffortStep(t *testing.T) {
 			if got := sw.rec.prompts(); !slices.Equal(got, c.prompts) {
 				t.Errorf("prompts = %v; want %v", got, c.prompts)
 			}
-			if c.wantOut == OutcomeSent {
-				wantEvents := []string{"begin", "typed:clear", "typed:model", "typed:effort", "typed:command", "end:command"}
-				if !slices.Equal(rec.events, wantEvents) {
-					t.Errorf("events = %v; want %v", rec.events, wantEvents)
-				}
+			wantEvents := []string{"begin", "typed:clear", "typed:model", "typed:effort", "typed:command", "end:command"}
+			if c.wantOut != OutcomeSent {
+				// A step whose wait failed is never reported as typed.
+				wantEvents = []string{"begin", "typed:clear", "typed:model", "fail:effort"}
+			}
+			if !slices.Equal(rec.events, wantEvents) {
+				t.Errorf("events = %v; want %v", rec.events, wantEvents)
 			}
 		})
 	}

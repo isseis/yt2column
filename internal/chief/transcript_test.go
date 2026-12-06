@@ -382,7 +382,9 @@ func TestAnswerIsHumanInput(t *testing.T) {
 			name: "AskUserQuestion duplicate question text in tool_use fails closed",
 			lines: []string{
 				`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_q1","name":"AskUserQuestion","input":{"questions":[{"question":"Proceed?","options":[{"label":"Yes"}]},{"question":"Proceed?","options":[{"label":"No"}]}]}}]}}`,
-				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_q1","content":"ok"}]},"toolUseResult":{"answers":{"Proceed?":"Yes"},"annotations":{}},"permissionDecision":{"decision":"accept","source":"user_temporary"}}`,
+				// "No" is the last duplicate's option, so only the duplicate
+				// check makes this answer human input.
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_q1","content":"ok"}]},"toolUseResult":{"answers":{"Proceed?":"No"},"annotations":{}},"permissionDecision":{"decision":"accept","source":"user_temporary"}}`,
 			},
 			wantInput: LaterInputAfter,
 		},
@@ -545,6 +547,30 @@ func TestAnswerIsHumanInput(t *testing.T) {
 			wantInput: LaterInputAfter,
 		},
 		{
+			name: "plain rejection with another toolDenialKind fails closed",
+			lines: []string{
+				bashToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_b1","is_error":true,"content":"` + plainReject + `"}]},"toolUseResult":"User rejected tool use","toolDenialKind":"other"}`,
+			},
+			wantInput: LaterInputAfter,
+		},
+		{
+			name: "plain rejection with another toolUseResult fails closed",
+			lines: []string{
+				bashToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_b1","is_error":true,"content":"` + plainReject + `"}]},"toolUseResult":"User rejected tool use: wait for me","toolDenialKind":"user-rejected"}`,
+			},
+			wantInput: LaterInputAfter,
+		},
+		{
+			name: "accept with toolDenialKind fails closed",
+			lines: []string{
+				bashToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_b1","content":"ok"}]},"permissionDecision":{"decision":"accept","source":"config"},"toolDenialKind":"user-rejected"}`,
+			},
+			wantInput: LaterInputAfter,
+		},
+		{
 			name: "multiple tool_result blocks on one line fail closed",
 			lines: []string{
 				bashToolUse,
@@ -590,6 +616,35 @@ func TestAnswerIsHumanInput(t *testing.T) {
 			lines: []string{
 				bashToolUse,
 				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_b1","tool_use_id":"toolu_b2","content":"ok"}]},"permissionDecision":{"decision":"accept","source":"config"}}`,
+				commandLine("/runplan 0094"),
+			},
+			wantInput: LaterInputUnreadable,
+			wantWhy:   RunningUnknownUnreadable,
+		},
+		{
+			name: "duplicate tool_use_id in the tool_result of a two-block line stays unreadable",
+			lines: []string{
+				bashToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"text","text":"x"},{"type":"tool_result","tool_use_id":"toolu_b1","tool_use_id":"toolu_b2","content":"ok"}]},"permissionDecision":{"decision":"accept","source":"config"}}`,
+				commandLine("/runplan 0094"),
+			},
+			wantInput: LaterInputUnreadable,
+			wantWhy:   RunningUnknownUnreadable,
+		},
+		{
+			name: "duplicate tool_use_id in a single non-tool_result block with answer fields stays unreadable",
+			lines: []string{
+				bashToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"text","tool_use_id":"toolu_b1","tool_use_id":"toolu_b2","content":"ok"}]},"permissionDecision":{"decision":"accept","source":"config"}}`,
+				commandLine("/runplan 0094"),
+			},
+			wantInput: LaterInputUnreadable,
+			wantWhy:   RunningUnknownUnreadable,
+		},
+		{
+			name: "duplicate content in an assistant message stays unreadable",
+			lines: []string{
+				`{"type":"assistant","message":{"role":"assistant","content":[],"content":[]}}`,
 				commandLine("/runplan 0094"),
 			},
 			wantInput: LaterInputUnreadable,

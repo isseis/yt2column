@@ -825,6 +825,9 @@ func classifyUserAnswer(members map[string]strictjson.Value, toolUses map[string
 	if !hasToolResult && !hasAnswerMeta {
 		return false, false, true
 	}
+	// Human feedback decides the line before permissionDecision is read, so
+	// a duplicate inside permissionDecision is not consumed then: the line
+	// already counts as human input, which stops staff as unreadable would.
 	if hasHumanFeedback(members) {
 		return true, true, true
 	}
