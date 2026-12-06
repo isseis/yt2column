@@ -491,13 +491,15 @@
 //   - A fix of an earlier merge gate is a commit inside the range of a
 //     "Merge gate fixes: <START12>..<END12>" line of a branch commit H whose
 //     message holds the whole line "Cross-check review: merge-gate" (the
-//     merge-gate mark) and a cross-check run record whose END is that
+//     merge-gate mark) and a cross-check run record coverage counts at SIDE
+//     (its model accepted, its range passing the checks) whose END is that
 //     <START12>, the range passing the checks of a seen-range line under the
 //     widened START check. coverage never counts these ranges.
 //   - START is the first parent of the oldest commit not known to be seen,
 //     in git rev-list --reverse --topo-order, and form is range, when that
 //     parent is the merge-base of origin/main and HEAD or a branch commit
-//     and no merge commit of the branch lies after it. Otherwise START is
+//     and no commit after it holds other than one parent header (the tool's
+//     reading of a commit, not git rev-list --merges). Otherwise START is
 //     the merge-base and form is commits (a merge commit not asked about
 //     counts too).
 //   - The commit lines are the single-parent branch commits, in that order,
@@ -510,7 +512,9 @@
 //     merge-reference finds a place. A merge commit not asked about adds
 //     nothing. No line names a commit origin/main reaches.
 //   - WHOLE, with the resolution and reference lines of every asked merge
-//     commit of the branch, replaces REVIEW when the commits form meets an
+//     commit of the branch, and the resolution line of an unconfirmable one
+//     whose merge computation differed before its merge-reference failed,
+//     replaces REVIEW when the commits form meets an
 //     unconfirmable merge commit (an unseen one always lies after START),
 //     when the commit lines are more than 50, or when the places of the
 //     reference lines are more than 200.

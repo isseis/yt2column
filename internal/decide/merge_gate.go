@@ -61,7 +61,7 @@ func rrMergeGate(ctx context.Context, inv Invocation, args []string) (out string
 	if len(unseen) == 0 {
 		return "SKIP none\n", nil
 	}
-	own, err := s.ownMergeGateFixes(ctx)
+	own, err := s.ownMergeGateFixes(ctx, pats, sd)
 	if err != nil {
 		return "", err
 	}
@@ -73,9 +73,10 @@ func rrMergeGate(ctx context.Context, inv Invocation, args []string) (out string
 
 // ownMergeGateFixes returns the commits inside the range of a "Merge gate
 // fixes: S..E" line of a branch commit H that holds the merge-gate mark,
-// whose S is the END of a cross-check run record of H, and whose range
+// whose S is the END of a cross-check run record of H that coverage counts
+// at sd (its model accepted, its range passing the checks), and whose range
 // passes the checks of a seen-range line under the widened START check.
-func (s *rrState) ownMergeGateFixes(ctx context.Context) (map[string]struct{}, error) {
+func (s *rrState) ownMergeGateFixes(ctx context.Context, pats rrPatterns, sd side) (map[string]struct{}, error) {
 	own := map[string]struct{}{}
 	for _, holder := range s.branchList {
 		c, err := s.commit(ctx, holder)
@@ -87,7 +88,15 @@ func (s *rrState) ownMergeGateFixes(ctx context.Context) (map[string]struct{}, e
 		}
 		runEnds := map[string]struct{}{}
 		for _, line := range c.lines {
-			if rec, ok := parseCrossCheckRecord(line); ok && rec.kind == recordRun {
+			rec, ok := parseCrossCheckRecord(line)
+			if !ok || rec.kind != recordRun || !pats.runRecordAccepted(rec.model, sd) {
+				continue
+			}
+			_, _, ok, err := s.checkedRange(ctx, holder, rec.start12, rec.end12)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
 				runEnds[rec.end12] = struct{}{}
 			}
 		}
@@ -194,11 +203,29 @@ func (s *rrState) mergeGateStart(ctx context.Context, ordered []string, oldest i
 	}
 	parentOK := len(c.parents) > 0 && (c.parents[0] == s.mergeBase || s.inBranch(c.parents[0]))
 	if parentOK {
-		merges, err := s.g.revList(ctx, "--merges", s.head, "^"+c.parents[0], "^"+s.originMain)
+		// A commit is a merge here by the tool's own reading (rrCommit.single),
+		// as in the loop of mergeGateTargets, never by git rev-list --merges,
+		// which can read one parent where the headers name two.
+		after, err := s.g.revList(ctx, s.head, "^"+c.parents[0], "^"+s.originMain)
 		if err != nil {
 			return "", "", 0, err
 		}
-		if len(merges) == 0 {
+		linear := true
+		for _, id := range after {
+			ac, err := s.commit(ctx, id)
+			if err != nil {
+				return "", "", 0, err
+			}
+			_, single, err := ac.single()
+			if err != nil {
+				return "", "", 0, err
+			}
+			if !single {
+				linear = false
+				break
+			}
+		}
+		if linear {
 			return c.parents[0], formRange, oldest, nil
 		}
 	}
@@ -246,18 +273,16 @@ func (s *rrState) mergeVerdictOf(ctx context.Context, id string) (mergeVerdict, 
 	return v, true, err
 }
 
-// mergeLines are the lines of an asked merge commit: resolution when its
-// merge differs from its tree, then reference when merge-reference finds a
-// place; none for a merge commit of another kind.
+// mergeLines are the lines of a merge commit: resolution when its merge is
+// known to differ from its tree (an asked one, or an unconfirmable one whose
+// merge-reference failed after the merge computation), then reference when
+// it is asked and merge-reference finds a place.
 func mergeLines(id string, v mergeVerdict) []string {
-	if v.kind != mergeAsked {
-		return nil
-	}
 	var lines []string
 	if v.resolution {
 		lines = append(lines, "resolution "+id)
 	}
-	if v.places > 0 {
+	if v.kind == mergeAsked && v.places > 0 {
 		lines = append(lines, "reference "+id)
 	}
 	return lines

@@ -3,6 +3,8 @@
 package devscripts
 
 import (
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -261,6 +263,42 @@ func (f *rrFixture) adrMerge() {
 	f.mainMergeFiles("m2", map[string]string{refADR: "adr\n"})
 }
 
+// renameDeleteMerge deletes src.txt on the branch (seen by a record), renames
+// it on main, and merges main keeping main's renamed file: a hand resolution
+// of a rename/delete conflict, whose tree is main's.
+func (f *rrFixture) renameDeleteMerge() {
+	f.t.Helper()
+	f.git("rm", "-q", rrSource)
+	f.commit("delete the source")
+	f.record("record", f.seen(f.mb, f.head(), "coderabbit"))
+	head := f.head()
+	f.git("switch", "-q", "-c", "main-side", "refs/remotes/origin/main")
+	f.git("mv", rrSource, "moved.txt")
+	f.commit("rename the source")
+	tip := f.head()
+	f.git("update-ref", "refs/remotes/origin/main", tip)
+	f.git("switch", "-q", "-")
+	merge := strings.TrimSpace(f.git("commit-tree", tip+"^{tree}", "-p", head, "-p", tip, "-m", "merge main"))
+	f.git("reset", "-q", "--hard", merge)
+}
+
+// craftedCommit commits HEAD's tree as a commit object whose second parent
+// header follows the committer line: git reads one parent, the tool's
+// header count two.
+func (f *rrFixture) craftedCommit() string {
+	f.t.Helper()
+	head := f.head()
+	body := "tree " + f.rev(head+"^{tree}") + "\nparent " + head +
+		"\nauthor A <a@example.com> 0 +0000\ncommitter A <a@example.com> 0 +0000\nparent " + head + "\n\ncrafted\n"
+	path := filepath.Join(f.t.TempDir(), "crafted")
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		f.t.Fatal(err)
+	}
+	id := strings.TrimSpace(f.git("hash-object", "-t", "commit", "-w", "--literally", path))
+	f.git("reset", "-q", "--hard", id)
+	return id
+}
+
 // placesCase is a branch whose asked merge commit has n reference places
 // and no resolution of its own: the file commit, then the merge.
 func placesCase(n int) func(f *rrFixture) []string {
@@ -408,6 +446,56 @@ func mergeGateCases() []rrCase {
 			f.adrMerge()
 			return gateArgs(f)
 		}, want: func(f *rrFixture) []string { return []string{"WHOLE " + f.mergeBase() + " 0"} }},
+		// A run record the merge gate's mark holds counts for own fixes only
+		// when coverage would count it at SIDE: a light model at heavy does
+		// not, nor does a range that fails the checks.
+		{name: "gate fixes beside a run record of a light model at heavy", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("seen", f.seen(f.mb, c1, "coderabbit"))
+			fix := f.work("gate fix")
+			f.record("record", f.forms.mergeGate, f.crossCheckRun(c1, c1, rrLightModel), f.mergeGateFixes(c1, fix))
+			return gateArgs(f)
+		}, want: func(f *rrFixture) []string {
+			return gateOut(gateReview(f.rev("HEAD~2"), 2, "range"), commitLines([]string{f.rev("HEAD~1"), f.head()})...)
+		}},
+		{name: "gate fixes beside a run record whose range fails the checks", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("seen", f.seen(f.mb, c1, "coderabbit"))
+			fix := f.work("gate fix")
+			f.record("record", f.forms.mergeGate, f.crossCheckRun(strings.Repeat("0", 40), c1, rrHeavyModel), f.mergeGateFixes(c1, fix))
+			return gateArgs(f)
+		}, want: func(f *rrFixture) []string {
+			return gateOut(gateReview(f.rev("HEAD~2"), 2, "range"), commitLines([]string{f.rev("HEAD~1"), f.head()})...)
+		}},
+		// A commit git reads with one parent but whose headers name two is
+		// not a single-parent commit to the tool: the range form must not
+		// drop it.
+		{name: "an unseen commit with a parent header after the committer", setup: func(f *rrFixture) []string {
+			f.work("c1")
+			f.craftedCommit()
+			return gateArgs(f)
+		}, want: func(f *rrFixture) []string { return []string{"WHOLE " + f.mergeBase() + " 0"} }},
+		// A merge whose resolution is known keeps its resolution line when
+		// merge-reference fails and makes it unconfirmable.
+		{name: "WHOLE keeps the resolution of a merge whose merge-reference fails", setup: func(f *rrFixture) []string {
+			f.write("big.txt", refSized(refLimitBytes+1, -1))
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.adrMerge()
+			f.amendMerge()
+			return gateArgs(f)
+		}, want: func(f *rrFixture) []string {
+			return gateOut("WHOLE "+f.mergeBase()+" 1", "resolution "+f.head())
+		}},
+		// A local merge.renames=false must not turn a hand resolution of a
+		// rename/delete conflict into git's own merge.
+		{name: "a rename/delete resolution under a local merge.renames=false", setup: func(f *rrFixture) []string {
+			f.renameDeleteMerge()
+			f.git("config", "merge.renames", "false")
+			return gateArgs(f)
+		}, want: func(f *rrFixture) []string {
+			return gateOut(gateReview(f.mergeBase(), 2, "commits"), "commit "+f.rev("HEAD^1"), "resolution "+f.head())
+		}},
 		// WHOLE still names the asked merge commits of the branch.
 		{name: "WHOLE with an asked merge before an unconfirmable one", setup: func(f *rrFixture) []string {
 			f.referencingFile(1)

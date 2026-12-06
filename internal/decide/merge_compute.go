@@ -147,9 +147,10 @@ const (
 	mergeNotAsked
 )
 
-// mergeVerdict is a merge commit's kind and, for an asked one, why it is
-// asked: resolution when git's merge differs from its tree, places the
-// count of merge-reference places.
+// mergeVerdict is a merge commit's kind and why: resolution when git's
+// merge differs from its tree (for an asked one, or an unconfirmable one
+// whose merge-reference failed after the merge computation), places the
+// count of merge-reference places (an asked one only).
 type mergeVerdict struct {
 	kind       mergeKind
 	resolution bool
@@ -199,7 +200,9 @@ func (s *rrState) classifyMergeOnce(ctx context.Context, id string) (mergeVerdic
 	}
 	ref, err := s.mergeReference(ctx, base, p2)
 	if err != nil {
-		return unconfirmable, nil
+		// The merge computation's difference is still known: keep it, so a
+		// WHOLE names the resolution.
+		return mergeVerdict{kind: mergeUnconfirmable, resolution: !same}, nil
 	}
 	v := mergeVerdict{kind: mergeAsked, resolution: !same, places: len(ref.places)}
 	if same && v.places == 0 {
