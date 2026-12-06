@@ -83,7 +83,7 @@ func mergeReferenceCases() []rrCase {
 				"xADR-0042",
 				"ADR-00421",
 				"ADR-0042-beta",
-				"日本語ADR-0042。",
+				"\u00e9ADR-0042\u3002",
 				"foo_lib/gamma.md",
 				"ADR-0042.",
 				"",
@@ -277,6 +277,20 @@ func mergeGateCases() []rrCase {
 		{name: "a previous merge gate's not-run record is not seen", setup: func(f *rrFixture) []string {
 			c1 := f.work("c1")
 			f.record("record", f.crossCheckNotRun(f.mb, c1, "timeout", true), f.forms.mergeGate)
+			return gateArgs(f)
+		}, want: func(f *rrFixture) []string {
+			return gateOut(gateReview(f.mb, 2, "range"), commitLines([]string{f.rev("HEAD~1"), f.head()})...)
+		}},
+		// SIDE chooses which cross-check records count, as for coverage: a
+		// run record of a light model counts at light only.
+		{name: "a light model's record at light", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckRun(f.mb, c1, rrLightModel))
+			return []string{"none", f.head(), "", "light"}
+		}, want: func(*rrFixture) []string { return []string{"SKIP none"} }},
+		{name: "a light model's record at heavy", setup: func(f *rrFixture) []string {
+			c1 := f.work("c1")
+			f.record("record", f.crossCheckRun(f.mb, c1, rrLightModel))
 			return gateArgs(f)
 		}, want: func(f *rrFixture) []string {
 			return gateOut(gateReview(f.mb, 2, "range"), commitLines([]string{f.rev("HEAD~1"), f.head()})...)
