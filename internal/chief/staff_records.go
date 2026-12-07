@@ -2,14 +2,18 @@ package chief
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"time"
 
+	"github.com/isseis/yt2column/internal/chief/paneinput"
 	"github.com/isseis/yt2column/internal/fixprguard"
 	"github.com/isseis/yt2column/internal/privatefile"
 	"github.com/isseis/yt2column/internal/strictjson"
@@ -527,4 +531,791 @@ func readAgentsForSend(ctx context.Context, herdr Herdr, held *HeldWorkspace, ws
 		return nil, NotSentStaffUnreadable, detail
 	}
 	return paneCheck.FilterAgents(wsAgents), NotSentUnknown, ""
+}
+
+// The file names of the staff records other than staff-active.json and
+// staff-pane.json. A run's records carry its run ID, and an assignment or a
+// wait its number within the run, in decimal without a leading zero.
+var (
+	assignmentFileName = regexp.MustCompile(`^assign-([0-9a-f]{32})-([1-9][0-9]{0,8})-(start|end)\.json$`)
+	staffWaitFileName  = regexp.MustCompile(`^staff-wait-([0-9a-f]{32})-([1-9][0-9]{0,8})\.json$`)
+	staffRunEndName    = regexp.MustCompile(`^staff-end-([0-9a-f]{32})\.json$`)
+)
+
+// staffRecordMaxAge is how long chief's start keeps a finished staff record.
+const staffRecordMaxAge = 14 * 24 * time.Hour
+
+// The parts of an assignment record, in its file name.
+const (
+	partStart = "start"
+	partEnd   = "end"
+)
+
+func assignmentFile(run string, seq int, part string) string {
+	return fmt.Sprintf("assign-%s-%d-%s.json", run, seq, part)
+}
+
+func staffWaitFile(run string, seq int) string {
+	return fmt.Sprintf("staff-wait-%s-%d.json", run, seq)
+}
+
+func staffRunEndFile(run string) string { return "staff-end-" + run + ".json" }
+
+// The names a staff record keeps for a kind the code holds as a type.
+const (
+	assignmentResultOutcome  = "outcome"
+	assignmentResultStopped  = "stopped"
+	assignmentResultReleased = "released"
+	staffNextEnd             = "end"
+	staffNextStop            = "stop"
+	staffWaitBeforeSend      = "before_send"
+	staffWaitAssignmentEnd   = "assignment_end"
+	staffRunEnded            = "ended"
+	staffRunStopped          = "stopped"
+	staffRunReleased         = "released"
+	prStateOpen              = "open"
+	prStateMerged            = "merged"
+	prStateClosed            = "closed"
+)
+
+// commitIDForm is a full lowercase SHA-1 commit ID.
+var commitIDForm = gitBlobIDForm
+
+// AssignmentStart is written before the first input of an assignment. The
+// string fields that name a kind hold one of the names chief_architecture.md
+// chapter 6 lists for that kind; none holds text from a screen, a report, or
+// a PR's title, description, or threads.
+type AssignmentStart struct {
+	Version  int       `json:"version"`
+	Run      string    `json:"run"`
+	Seq      int       `json:"seq"`
+	Workflow string    `json:"workflow"`
+	Step     string    `json:"step"`
+	Branch   string    `json:"branch"`
+	PR       *int      `json:"pr"`
+	Command  string    `json:"command"`
+	Pane     string    `json:"pane"`
+	Agent    string    `json:"agent"`
+	Model    string    `json:"model"`
+	Effort   string    `json:"effort"`
+	Head     string    `json:"head"`
+	Threads  int       `json:"threads"`
+	Class    *string   `json:"class"`
+	SentAt   time.Time `json:"sent_at"`
+}
+
+// AssignmentEnd is written when the assignment ended or the workflow
+// stopped with the assignment's inputs settled.
+type AssignmentEnd struct {
+	Version int       `json:"version"`
+	Run     string    `json:"run"`
+	Seq     int       `json:"seq"`
+	EndedAt time.Time `json:"ended_at"`
+	Session *string   `json:"session"`
+	Inputs  []string  `json:"inputs"`
+	State   *string   `json:"state"`
+	Head    *string   `json:"head"`
+	Threads *int      `json:"threads"`
+	Result  string    `json:"result"`
+	Outcome *string   `json:"outcome"`
+	Stop    *string   `json:"stop"`
+	Next    *string   `json:"next"`
+}
+
+// Assignment is one assignment record: its start and, once written, its end.
+type Assignment struct {
+	Start AssignmentStart
+	End   *AssignmentEnd
+}
+
+// StaffWait is the record of one waiting_human answer: the phase it waited
+// in, the largest assignment number of the run when it was made, the
+// assignment whose end it waited for with that assignment's session and
+// inputs, and the time waited without the time stopped on a question.
+type StaffWait struct {
+	Version       int       `json:"version"`
+	Run           string    `json:"run"`
+	Seq           int       `json:"seq"`
+	Phase         string    `json:"phase"`
+	MaxAssignment int       `json:"max_assignment"`
+	Assignment    *int      `json:"assignment"`
+	Session       *string   `json:"session"`
+	Inputs        []string  `json:"inputs"`
+	WaitedMillis  int64     `json:"waited_ms"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
+// StaffRunEnd is the record of how a run ended, written just before its
+// staff-active record is removed, so a run that sent nothing keeps its
+// reason too.
+type StaffRunEnd struct {
+	Version int       `json:"version"`
+	Run     string    `json:"run"`
+	PR      int       `json:"pr"`
+	Result  string    `json:"result"`
+	Stop    *string   `json:"stop"`
+	At      time.Time `json:"at"`
+}
+
+// recordFault is a staff record that is not of its form.
+func recordFault(file, format string, args ...any) error {
+	return fmt.Errorf("%w: %s: %s", errRecord, file, fmt.Sprintf(format, args...))
+}
+
+// checkInputs checks the SentStep names of the inputs typed.
+func checkInputs(file string, inputs []string) error {
+	if inputs == nil {
+		return recordFault(file, "inputs missing")
+	}
+	for _, in := range inputs {
+		if s, ok := parseRecordStep(in); !ok || s == StepUnknown {
+			return recordFault(file, "unknown input")
+		}
+	}
+	return nil
+}
+
+func (a AssignmentStart) check() error {
+	file := assignmentFile(a.Run, a.Seq, partStart)
+	if a.Version != staffRecordVersion || !staffRunIDForm.MatchString(a.Run) || a.Seq <= 0 {
+		return recordFault(file, "version, run, or number")
+	}
+	if err := a.checkStep(file); err != nil {
+		return err
+	}
+	if a.Branch == "" {
+		return recordFault(file, "no branch")
+	}
+	if a.PR != nil {
+		if _, err := fixprguard.ParsePRNumber(strconv.Itoa(*a.PR)); err != nil {
+			return recordFault(file, "invalid pr")
+		}
+	}
+	if _, err := ParsePaneID(a.Pane); err != nil {
+		return recordFault(file, "invalid pane")
+	}
+	if a.Agent != agentLabel(paneinput.AgentClaudeCode) && a.Agent != agentLabel(paneinput.AgentOpenCode) {
+		return recordFault(file, "unknown agent")
+	}
+	if a.Model == "" || a.Effort == "" {
+		return recordFault(file, "no model or effort")
+	}
+	if !commitIDForm.MatchString(a.Head) || a.Threads < 0 {
+		return recordFault(file, "invalid head or threads")
+	}
+	if a.SentAt.IsZero() {
+		return recordFault(file, "no time")
+	}
+	return nil
+}
+
+// checkStep checks the workflow, the step, the command the step sends, and
+// the class, which goes with the fixpr step and only with it.
+func (a AssignmentStart) checkStep(file string) error {
+	if a.Workflow != WorkflowRunpr.Name() {
+		return recordFault(file, "unknown workflow")
+	}
+	step, ok := parseWorkflowStep(a.Step)
+	if !ok {
+		return recordFault(file, "unknown step")
+	}
+	spec, ok := runprWorkflow().Step(step)
+	if !ok || a.Command != spec.command.Name() {
+		return recordFault(file, "the command is not the step's")
+	}
+	if (step == WorkflowStepFixpr) != (a.Class != nil) {
+		return recordFault(file, "the class goes with the fixpr step only")
+	}
+	if a.Class != nil {
+		if _, ok := parseFixprClass(*a.Class); !ok {
+			return recordFault(file, "unknown class")
+		}
+	}
+	return nil
+}
+
+func (e AssignmentEnd) check() error {
+	file := assignmentFile(e.Run, e.Seq, partEnd)
+	if e.Version != staffRecordVersion || !staffRunIDForm.MatchString(e.Run) || e.Seq <= 0 || e.EndedAt.IsZero() {
+		return recordFault(file, "version, run, number, or time")
+	}
+	if e.Session != nil && *e.Session == "" {
+		return recordFault(file, "empty session")
+	}
+	if err := checkInputs(file, e.Inputs); err != nil {
+		return err
+	}
+	if e.State != nil && *e.State != prStateOpen && *e.State != prStateMerged && *e.State != prStateClosed {
+		return recordFault(file, "unknown state")
+	}
+	if (e.Head != nil && !commitIDForm.MatchString(*e.Head)) || (e.Threads != nil && *e.Threads < 0) {
+		return recordFault(file, "invalid head or threads")
+	}
+	return e.checkResult(file)
+}
+
+// checkResult checks the result with the outcome or the stop reason that
+// goes with it, and the next step decided then.
+func (e AssignmentEnd) checkResult(file string) error {
+	if e.Next != nil {
+		if _, ok := parseWorkflowStep(*e.Next); !ok && *e.Next != staffNextEnd && *e.Next != staffNextStop {
+			return recordFault(file, "unknown next")
+		}
+	}
+	switch e.Result {
+	case assignmentResultOutcome:
+		if e.Outcome == nil || e.Stop != nil {
+			return recordFault(file, "an outcome end holds an outcome only")
+		}
+		if _, ok := parseAssignmentOutcome(*e.Outcome); !ok {
+			return recordFault(file, "unknown outcome")
+		}
+	case assignmentResultStopped:
+		if e.Stop == nil || e.Outcome != nil {
+			return recordFault(file, "a stopped end holds a stop reason only")
+		}
+		if _, ok := parseStaffStopReason(*e.Stop); !ok {
+			return recordFault(file, "unknown stop reason")
+		}
+	case assignmentResultReleased:
+		if e.Outcome != nil || e.Stop != nil {
+			return recordFault(file, "a released end holds neither")
+		}
+	default:
+		return recordFault(file, "unknown result")
+	}
+	return nil
+}
+
+func (w StaffWait) check() error {
+	file := staffWaitFile(w.Run, w.Seq)
+	if w.Version != staffRecordVersion || !staffRunIDForm.MatchString(w.Run) || w.Seq <= 0 || w.CreatedAt.IsZero() {
+		return recordFault(file, "version, run, number, or time")
+	}
+	if w.MaxAssignment < 0 || w.WaitedMillis < 0 {
+		return recordFault(file, "negative number")
+	}
+	if err := checkInputs(file, w.Inputs); err != nil {
+		return err
+	}
+	if w.Session != nil && *w.Session == "" {
+		return recordFault(file, "empty session")
+	}
+	switch w.Phase {
+	case staffWaitBeforeSend:
+		if w.Assignment != nil || w.Session != nil || len(w.Inputs) != 0 {
+			return recordFault(file, "a wait before a send holds no assignment")
+		}
+	case staffWaitAssignmentEnd:
+		if w.Assignment == nil || *w.Assignment <= 0 || *w.Assignment > w.MaxAssignment {
+			return recordFault(file, "a wait for an end names an assignment of the run")
+		}
+	default:
+		return recordFault(file, "unknown phase")
+	}
+	return nil
+}
+
+func (e StaffRunEnd) check() error {
+	file := staffRunEndFile(e.Run)
+	if e.Version != staffRecordVersion || !staffRunIDForm.MatchString(e.Run) || e.At.IsZero() {
+		return recordFault(file, "version, run, or time")
+	}
+	if _, err := fixprguard.ParsePRNumber(strconv.Itoa(e.PR)); err != nil {
+		return recordFault(file, "invalid pr")
+	}
+	switch e.Result {
+	case staffRunEnded, staffRunReleased:
+		if e.Stop != nil {
+			return recordFault(file, "only a stopped run holds a stop reason")
+		}
+	case staffRunStopped:
+		if e.Stop == nil {
+			return recordFault(file, "a stopped run holds its stop reason")
+		}
+		if _, ok := parseStaffStopReason(*e.Stop); !ok {
+			return recordFault(file, "unknown stop reason")
+		}
+	default:
+		return recordFault(file, "unknown result")
+	}
+	return nil
+}
+
+// createStaffRecord checks rec and writes it as name without overwriting:
+// Contract: a record of another form is never written, and a name that
+// exists already is privatefile.ErrExist with the old record kept.
+func (h *HeldWorkspace) createStaffRecord(name string, rec interface{ check() error }) error {
+	if err := rec.check(); err != nil {
+		return err
+	}
+	return h.store().create(name, rec)
+}
+
+// CreateStaffActive writes staff-active.json. Contract: it never overwrites
+// one that exists (privatefile.ErrExist), and writes only a record its
+// strict reader reads back.
+func (h *HeldWorkspace) CreateStaffActive(rec StaffActiveRecord) error {
+	data := staffActiveJSON{
+		Version: staffRecordVersion, Run: rec.Run, Workflow: rec.Workflow, PR: rec.PR,
+		Pane: rec.Pane.String(), PGID: rec.PGID,
+		StartDefs: staffStartDefsJSON{RunprMD: rec.StartDefs.RunprMD, FixprMD: rec.StartDefs.FixprMD, SettingsJSON: rec.StartDefs.SettingsJSON},
+		StartedAt: rec.StartedAt.UTC(),
+	}
+	return h.createStaffRecord(staffActiveFile, data)
+}
+
+// staffActiveJSON is the written form of staff-active.json.
+type staffActiveJSON struct {
+	Version   int                `json:"version"`
+	Run       string             `json:"run"`
+	Workflow  string             `json:"workflow"`
+	PR        int                `json:"pr"`
+	Pane      string             `json:"pane"`
+	PGID      int64              `json:"pgid"`
+	StartDefs staffStartDefsJSON `json:"start_defs"`
+	StartedAt time.Time          `json:"started_at"`
+}
+
+type staffStartDefsJSON struct {
+	RunprMD      string `json:"runpr_md"`
+	FixprMD      string `json:"fixpr_md"`
+	SettingsJSON string `json:"settings_json"`
+}
+
+func (a staffActiveJSON) check() error {
+	if a.Version != staffRecordVersion || !staffRunIDForm.MatchString(a.Run) || a.Workflow != staffWorkflowRunpr {
+		return recordFault(staffActiveFile, "version, run, or workflow")
+	}
+	if _, err := fixprguard.ParsePRNumber(strconv.Itoa(a.PR)); err != nil {
+		return recordFault(staffActiveFile, "invalid pr")
+	}
+	if _, err := ParsePaneID(a.Pane); err != nil || a.PGID <= 0 {
+		return recordFault(staffActiveFile, "invalid pane or process group")
+	}
+	for _, blob := range []string{a.StartDefs.RunprMD, a.StartDefs.FixprMD, a.StartDefs.SettingsJSON} {
+		if !gitBlobIDForm.MatchString(blob) {
+			return recordFault(staffActiveFile, "a definition is not a git blob ID")
+		}
+	}
+	if a.StartedAt.IsZero() {
+		return recordFault(staffActiveFile, "no time")
+	}
+	return nil
+}
+
+// staffPaneJSON is the written form of staff-pane.json.
+type staffPaneJSON struct {
+	Version   int       `json:"version"`
+	Pane      string    `json:"pane"`
+	PGID      int64     `json:"pgid"`
+	WrittenAt time.Time `json:"written_at"`
+}
+
+// ReplaceStaffPane writes staff-pane.json in place of the one there, if
+// any, by renaming a new file over it. Contract: there is no moment without
+// a staff pane record, since a crash between a removal and a creation would
+// let chief count the staff pane as a destination; a record of another form
+// is never written; a symbolic link or a file another user owns in its place
+// is refused and kept.
+func (h *HeldWorkspace) ReplaceStaffPane(rec StaffPaneRecord) error {
+	if _, err := ParsePaneID(rec.Pane.String()); err != nil || rec.PGID <= 0 || rec.WrittenAt.IsZero() {
+		return recordFault(staffPaneFile, "invalid pane, process group, or time")
+	}
+	if h.beforeCreate != nil {
+		if err := h.beforeCreate(staffPaneFile); err != nil {
+			return err
+		}
+	}
+	data, err := json.Marshal(staffPaneJSON{Version: staffRecordVersion, Pane: rec.Pane.String(), PGID: rec.PGID, WrittenAt: rec.WrittenAt.UTC()})
+	if err != nil {
+		return err
+	}
+	return privatefile.Replace(filepath.Join(h.dir, staffPaneFile), data)
+}
+
+// BeginAssignment writes the start of an assignment. Contract: it is written
+// before the assignment's first input, so nothing may be typed when it
+// fails; an assignment's start is never overwritten.
+func (h *HeldWorkspace) BeginAssignment(rec AssignmentStart) error {
+	return h.createStaffRecord(assignmentFile(rec.Run, rec.Seq, partStart), rec)
+}
+
+// EndAssignment writes the end of an assignment, never over one that exists.
+func (h *HeldWorkspace) EndAssignment(rec AssignmentEnd) error {
+	return h.createStaffRecord(assignmentFile(rec.Run, rec.Seq, partEnd), rec)
+}
+
+// CreateStaffWait writes a wait record, never over one that exists.
+func (h *HeldWorkspace) CreateStaffWait(rec StaffWait) error {
+	return h.createStaffRecord(staffWaitFile(rec.Run, rec.Seq), rec)
+}
+
+// CreateStaffRunEnd writes a run's end record, never over one that exists
+// (privatefile.ErrExist: an earlier release wrote it already).
+func (h *HeldWorkspace) CreateStaffRunEnd(rec StaffRunEnd) error {
+	return h.createStaffRecord(staffRunEndFile(rec.Run), rec)
+}
+
+// readStaffRecord reads name strictly into the members keys lists. Every
+// member is required (null where a field may be absent): a missing member is
+// the zero strictjson.Value, which no staffFields reader accepts.
+func (r WorkspaceRecords) readStaffRecord(name string, keys ...string) (map[string]strictjson.Value, error) {
+	obj, err := r.readStrictObject(name)
+	if err != nil {
+		return nil, err
+	}
+	fields, err := obj.CollectOnly(keys...)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %s: %w", errRecord, name, err)
+	}
+	return fields, nil
+}
+
+// staffFields reads the members of a staff record by their kinds, keeping
+// the first fault.
+type staffFields struct {
+	file   string
+	fields map[string]strictjson.Value
+	err    error
+}
+
+func (f *staffFields) fail(key string) {
+	if f.err == nil {
+		f.err = recordFault(f.file, "invalid %s", key)
+	}
+}
+
+func (f *staffFields) str(key string) string {
+	s, err := f.fields[key].AsString()
+	if err != nil {
+		f.fail(key)
+	}
+	return s
+}
+
+func (f *staffFields) optStr(key string) *string {
+	if f.fields[key].IsNull() {
+		return nil
+	}
+	s := f.str(key)
+	return &s
+}
+
+func (f *staffFields) num(key string) int64 {
+	n, err := f.fields[key].AsNonNegativeInt64()
+	if err != nil {
+		f.fail(key)
+	}
+	return n
+}
+
+func (f *staffFields) optInt(key string) *int {
+	if f.fields[key].IsNull() {
+		return nil
+	}
+	n := int(f.num(key))
+	return &n
+}
+
+func (f *staffFields) when(key string) time.Time {
+	t, err := time.Parse(time.RFC3339Nano, f.str(key))
+	if err != nil {
+		f.fail(key)
+	}
+	return t
+}
+
+func (f *staffFields) steps(key string) []string {
+	arr, err := f.fields[key].AsArray()
+	if err != nil {
+		f.fail(key)
+		return nil
+	}
+	out := make([]string, 0, len(arr))
+	for _, v := range arr {
+		s, err := v.AsString()
+		if err != nil {
+			f.fail(key)
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+// ReadAssignment reads the assignment seq of run strictly: its start, and
+// its end when written. Contract: a missing start is privatefile.ErrNotExist;
+// a record of another form, a member the reader does not know or sees twice,
+// a string that is not UTF-8, or a start and an end of another run or
+// number is unreadable (errRecord).
+func (r WorkspaceRecords) ReadAssignment(run string, seq int) (Assignment, error) {
+	name := assignmentFile(run, seq, partStart)
+	fields, err := r.readStaffRecord(name, "version", "run", "seq", "workflow", "step", "branch", "pr", "command", "pane", "agent", "model", "effort", "head", "threads", "class", "sent_at")
+	if err != nil {
+		return Assignment{}, err
+	}
+	f := staffFields{file: name, fields: fields}
+	start := AssignmentStart{
+		Version: int(f.num("version")), Run: f.str("run"), Seq: int(f.num("seq")),
+		Workflow: f.str("workflow"), Step: f.str("step"), Branch: f.str("branch"), PR: f.optInt("pr"),
+		Command: f.str("command"), Pane: f.str("pane"), Agent: f.str("agent"), Model: f.str("model"),
+		Effort: f.str("effort"), Head: f.str("head"), Threads: int(f.num("threads")), Class: f.optStr("class"),
+		SentAt: f.when("sent_at"),
+	}
+	if f.err != nil {
+		return Assignment{}, f.err
+	}
+	if err := start.check(); err != nil {
+		return Assignment{}, err
+	}
+	if start.Run != run || start.Seq != seq {
+		return Assignment{}, recordFault(name, "another run or number")
+	}
+	end, err := r.readAssignmentEnd(run, seq)
+	if err != nil {
+		return Assignment{}, err
+	}
+	return Assignment{Start: start, End: end}, nil
+}
+
+func (r WorkspaceRecords) readAssignmentEnd(run string, seq int) (*AssignmentEnd, error) {
+	name := assignmentFile(run, seq, partEnd)
+	fields, err := r.readStaffRecord(name, "version", "run", "seq", "ended_at", "session", "inputs", "state", "head", "threads", "result", "outcome", "stop", "next")
+	if errors.Is(err, privatefile.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	f := staffFields{file: name, fields: fields}
+	end := AssignmentEnd{
+		Version: int(f.num("version")), Run: f.str("run"), Seq: int(f.num("seq")), EndedAt: f.when("ended_at"),
+		Session: f.optStr("session"), Inputs: f.steps("inputs"), State: f.optStr("state"), Head: f.optStr("head"),
+		Threads: f.optInt("threads"), Result: f.str("result"), Outcome: f.optStr("outcome"), Stop: f.optStr("stop"),
+		Next: f.optStr("next"),
+	}
+	if f.err != nil {
+		return nil, f.err
+	}
+	if err := end.check(); err != nil {
+		return nil, err
+	}
+	if end.Run != run || end.Seq != seq {
+		return nil, recordFault(name, "another run or number")
+	}
+	return &end, nil
+}
+
+// runNumbers lists, in order, the numbers of run's records whose names
+// match form (the run in its first group, the number in its second, and, for
+// an assignment, only its start).
+func (r WorkspaceRecords) runNumbers(run string, form *regexp.Regexp) ([]int, error) {
+	entries, err := os.ReadDir(r.dir)
+	if err != nil {
+		return nil, err
+	}
+	var seqs []int
+	for _, e := range entries {
+		m := form.FindStringSubmatch(e.Name())
+		if m == nil || m[1] != run || (len(m) > 3 && m[3] != partStart) {
+			continue
+		}
+		n, err := strconv.Atoi(m[2])
+		if err != nil {
+			return nil, recordFault(e.Name(), "number")
+		}
+		seqs = append(seqs, n)
+	}
+	slices.Sort(seqs)
+	return seqs, nil
+}
+
+// Assignments reads every assignment of run strictly, in order of number.
+// Contract: one unreadable record makes the whole list unreadable, never
+// read in part, so a /fixpr is never counted short.
+func (r WorkspaceRecords) Assignments(run string) ([]Assignment, error) {
+	seqs, err := r.runNumbers(run, assignmentFileName)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Assignment, 0, len(seqs))
+	for _, seq := range seqs {
+		a, err := r.ReadAssignment(run, seq)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+// StaffWaits reads every wait record of run strictly, in order of number,
+// with the same contract as Assignments.
+func (r WorkspaceRecords) StaffWaits(run string) ([]StaffWait, error) {
+	seqs, err := r.runNumbers(run, staffWaitFileName)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]StaffWait, 0, len(seqs))
+	for _, seq := range seqs {
+		name := staffWaitFile(run, seq)
+		fields, err := r.readStaffRecord(name, "version", "run", "seq", "phase", "max_assignment", "assignment", "session", "inputs", "waited_ms", "created_at")
+		if err != nil {
+			return nil, err
+		}
+		f := staffFields{file: name, fields: fields}
+		w := StaffWait{
+			Version: int(f.num("version")), Run: f.str("run"), Seq: int(f.num("seq")), Phase: f.str("phase"),
+			MaxAssignment: int(f.num("max_assignment")), Assignment: f.optInt("assignment"), Session: f.optStr("session"),
+			Inputs: f.steps("inputs"), WaitedMillis: f.num("waited_ms"), CreatedAt: f.when("created_at"),
+		}
+		if f.err != nil {
+			return nil, f.err
+		}
+		if err := w.check(); err != nil {
+			return nil, err
+		}
+		if w.Run != run || w.Seq != seq {
+			return nil, recordFault(name, "another run or number")
+		}
+		out = append(out, w)
+	}
+	return out, nil
+}
+
+// ReadStaffRunEnd reads run's end record strictly, nil when none is written.
+func (r WorkspaceRecords) ReadStaffRunEnd(run string) (*StaffRunEnd, error) {
+	name := staffRunEndFile(run)
+	fields, err := r.readStaffRecord(name, "version", "run", "pr", "result", "stop", "at")
+	if errors.Is(err, privatefile.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	f := staffFields{file: name, fields: fields}
+	e := StaffRunEnd{Version: int(f.num("version")), Run: f.str("run"), PR: int(f.num("pr")), Result: f.str("result"), Stop: f.optStr("stop"), At: f.when("at")}
+	if f.err != nil {
+		return nil, f.err
+	}
+	if err := e.check(); err != nil {
+		return nil, err
+	}
+	if e.Run != run {
+		return nil, recordFault(name, "another run")
+	}
+	return &e, nil
+}
+
+// cleanupStaffRecords removes the staff records chief's start may remove:
+// the assignments with an end, the waits, and the run ends written more
+// than staffRecordMaxAge before now, of runs other than the active one.
+// Contract: an assignment without an end, a record of the active run, the
+// staff-active and staff-pane records are never removed; when the
+// staff-active record cannot be read, nothing is removed; an assignment's
+// start goes before its end, so a stop halfway never leaves a start without
+// its end (an end alone is harmless, while a start alone would read as a
+// send whose arrival is unknown); an unreadable record is kept and reported.
+func (h *HeldWorkspace) cleanupStaffRecords(now time.Time) error {
+	current, err := h.activeStaffRun()
+	if err != nil {
+		return fmt.Errorf("the staff records are kept: %w", err)
+	}
+	entries, err := os.ReadDir(h.dir)
+	if err != nil {
+		return err
+	}
+	old := func(t time.Time) bool { return now.Sub(t) > staffRecordMaxAge }
+	var errs []error
+	remove := func(name string) bool {
+		if err := privatefile.Remove(filepath.Join(h.dir, name)); err != nil && !errors.Is(err, privatefile.ErrNotExist) {
+			errs = append(errs, err)
+			return false
+		}
+		return true
+	}
+	waitRuns := map[string]struct{}{}
+	for _, e := range entries {
+		name := e.Name()
+		if m := assignmentFileName.FindStringSubmatch(name); m != nil {
+			if m[1] != current && m[3] == partStart {
+				if err := h.cleanupAssignment(m[1], m[2], old, remove); err != nil {
+					errs = append(errs, err)
+				}
+			}
+			continue
+		}
+		if m := staffWaitFileName.FindStringSubmatch(name); m != nil && m[1] != current {
+			waitRuns[m[1]] = struct{}{}
+			continue
+		}
+		if m := staffRunEndName.FindStringSubmatch(name); m != nil && m[1] != current {
+			if err := h.cleanupRunEnd(m[1], old, remove); err != nil {
+				errs = append(errs, err)
+			}
+		}
+	}
+	for _, run := range slices.Sorted(maps.Keys(waitRuns)) {
+		waits, err := h.StaffWaits(run)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		for _, w := range waits {
+			if old(w.CreatedAt) {
+				remove(staffWaitFile(run, w.Seq))
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// activeStaffRun returns the run of the staff-active record, "" when there
+// is none, and an error when it cannot be read.
+func (r WorkspaceRecords) activeStaffRun() (string, error) {
+	state, active, err := r.StaffActive()
+	switch {
+	case state == StaffActiveUnreadable && err == nil:
+		return "", recordFault(staffActiveFile, "unreadable")
+	case state == StaffActiveUnreadable:
+		return "", err
+	case active == nil:
+		return "", nil
+	default:
+		return active.Run, nil
+	}
+}
+
+// cleanupAssignment removes the assignment seqText of run when it has an end
+// that old says is old, its start first. An unreadable assignment is kept
+// and returned as an error.
+func (h *HeldWorkspace) cleanupAssignment(run, seqText string, old func(time.Time) bool, remove func(string) bool) error {
+	seq, err := strconv.Atoi(seqText)
+	if err != nil {
+		return recordFault(assignmentFile(run, 0, partStart), "number")
+	}
+	a, err := h.ReadAssignment(run, seq)
+	if err != nil {
+		return err
+	}
+	if a.End == nil || !old(a.End.EndedAt) {
+		return nil
+	}
+	if remove(assignmentFile(run, seq, partStart)) {
+		remove(assignmentFile(run, seq, partEnd))
+	}
+	return nil
+}
+
+// cleanupRunEnd removes run's end record when old says it is old. An
+// unreadable record is kept and returned as an error.
+func (h *HeldWorkspace) cleanupRunEnd(run string, old func(time.Time) bool, remove func(string) bool) error {
+	e, err := h.ReadStaffRunEnd(run)
+	if err != nil {
+		return err
+	}
+	if e != nil && old(e.At) {
+		remove(staffRunEndFile(run))
+	}
+	return nil
 }

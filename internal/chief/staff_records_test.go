@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -455,4 +456,485 @@ func TestStaffPaneStatusBlocksSend(t *testing.T) {
 	if !safe.StaffUnreadable || safe.State != StateNeedsCheck || safe.Next != nil || len(safe.Unreadable) != 1 {
 		t.Errorf("safe row after mid-tick unreadable = %+v; want StateNeedsCheck, StaffUnreadable, Next=nil", safe)
 	}
+}
+
+const otherStaffRunID = "fedcba9876543210fedcba9876543210"
+
+var staffTestTime = time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+
+// heldStaffRecords returns the held records of a new worktree directory.
+func heldStaffRecords(t *testing.T) *HeldWorkspace {
+	t.Helper()
+	held, err := newTestWorkspaceRecords(t).Lock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = held.Close() })
+	return held
+}
+
+func validAssignmentStart(run string, seq int, step WorkflowStep) AssignmentStart {
+	a := AssignmentStart{
+		Version: 1, Run: run, Seq: seq, Workflow: "runpr", Step: step.Name(), Branch: "isseis/0149-x", PR: new(42),
+		Command: "runpr", Pane: "w1:p2", Agent: "claude_code", Model: "opus", Effort: "medium",
+		Head: strings.Repeat("a", 40), Threads: 0, SentAt: staffTestTime,
+	}
+	if step == WorkflowStepFixpr {
+		a.Command, a.Class, a.Threads = "fixpr", new("high"), 2
+	}
+	return a
+}
+
+func validAssignmentEnd(run string, seq int, ended time.Time) AssignmentEnd {
+	return AssignmentEnd{
+		Version: 1, Run: run, Seq: seq, EndedAt: ended, Session: new("session-1"), Inputs: []string{"clear", "command"},
+		State: new("open"), Head: new(strings.Repeat("b", 40)), Threads: new(0),
+		Result: "outcome", Outcome: new("no_threads"), Next: new("runpr"),
+	}
+}
+
+func validStaffWait(run string, seq int, created time.Time) StaffWait {
+	return StaffWait{
+		Version: 1, Run: run, Seq: seq, Phase: "assignment_end", MaxAssignment: 1, Assignment: new(1),
+		Session: new("session-1"), Inputs: []string{"clear"}, WaitedMillis: 1500, CreatedAt: created,
+	}
+}
+
+func validStaffRunEnd(run string, at time.Time) StaffRunEnd {
+	return StaffRunEnd{Version: 1, Run: run, PR: 42, Result: "stopped", Stop: new("threads_left"), At: at}
+}
+
+func readFile(t *testing.T, dir, name string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(dir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+// TestStaffActiveNotOverwritten checks that staff-active.json is written in
+// the form its strict reader reads back and never over one that exists.
+func TestStaffActiveNotOverwritten(t *testing.T) {
+	t.Parallel()
+	held := heldStaffRecords(t)
+	pane, err := ParsePaneID("w1:p9")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := StaffActiveRecord{
+		Run: testStaffRunID, Workflow: "runpr", PR: 42, Pane: pane, PGID: 4321,
+		StartDefs: StaffStartDefs{RunprMD: testBlobRunpr, FixprMD: testBlobFixpr, SettingsJSON: testBlobSet}, StartedAt: staffTestTime,
+	}
+	if err := held.CreateStaffActive(rec); err != nil {
+		t.Fatal(err)
+	}
+	state, got, err := held.StaffActive()
+	rec.Version = 1
+	if err != nil || state != StaffActivePresent || *got != rec {
+		t.Fatalf("read back %v, %+v, %v; want %+v", state, got, err, rec)
+	}
+	before := readFile(t, held.dir, staffActiveFile)
+	other := rec
+	other.Run = otherStaffRunID
+	if err := held.CreateStaffActive(other); !errors.Is(err, privatefile.ErrExist) {
+		t.Errorf("second create: %v, want ErrExist", err)
+	}
+	if after := readFile(t, held.dir, staffActiveFile); after != before {
+		t.Errorf("the record changed: %s", after)
+	}
+	bad := rec
+	bad.PGID = 0
+	if err := heldStaffRecords(t).CreateStaffActive(bad); !errors.Is(err, errRecord) {
+		t.Errorf("a record of another form: %v, want errRecord", err)
+	}
+}
+
+// TestStaffPaneReplaced checks that staff-pane.json is replaced by rename,
+// read back in its strict form, and that a symbolic link in its place is
+// refused and kept.
+func TestStaffPaneReplaced(t *testing.T) {
+	t.Parallel()
+	held := heldStaffRecords(t)
+	write := func(pane string, pgid int64) error {
+		id, err := ParsePaneID(pane)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return held.ReplaceStaffPane(StaffPaneRecord{Pane: id, PGID: pgid, WrittenAt: staffTestTime})
+	}
+	if err := write("w1:p1", 900); err != nil {
+		t.Fatal(err)
+	}
+	if err := write("w1:p1", 905); err != nil {
+		t.Fatalf("replacing: %v", err)
+	}
+	got, err := held.StaffPane()
+	if err != nil || got == nil || got.Pane.String() != "w1:p1" || got.PGID != 905 || !got.WrittenAt.Equal(staffTestTime) {
+		t.Fatalf("read back %+v, %v; want w1:p1 and 905", got, err)
+	}
+	if err := write("w1:p1", 0); !errors.Is(err, errRecord) {
+		t.Errorf("a record of another form: %v, want errRecord", err)
+	}
+	// A link in its place is refused, and the link is kept.
+	path := filepath.Join(held.dir, staffPaneFile)
+	target := filepath.Join(t.TempDir(), "target")
+	if err := os.WriteFile(target, validStaffPaneJSON("w1:p1", 900), privatefile.Mode); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, path); err != nil {
+		t.Fatal(err)
+	}
+	var unsafe *privatefile.UnsafeError
+	if err := write("w1:p1", 910); !errors.As(err, &unsafe) {
+		t.Errorf("over a link: %v, want UnsafeError", err)
+	}
+	if fi, err := os.Lstat(path); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("the link was not kept: %v", err)
+	}
+}
+
+// TestAssignmentRecordNotOverwritten checks that an assignment's start and
+// end are written in the form their strict reader reads back, never over
+// ones that exist, and listed in order of number.
+func TestAssignmentRecordNotOverwritten(t *testing.T) {
+	t.Parallel()
+	held := heldStaffRecords(t)
+	first := validAssignmentStart(testStaffRunID, 2, WorkflowStepFixpr)
+	if err := held.BeginAssignment(first); err != nil {
+		t.Fatal(err)
+	}
+	second := validAssignmentStart(testStaffRunID, 10, WorkflowStepRunpr)
+	if err := held.BeginAssignment(second); err != nil {
+		t.Fatal(err)
+	}
+	end := validAssignmentEnd(testStaffRunID, 2, staffTestTime.Add(time.Hour))
+	if err := held.EndAssignment(end); err != nil {
+		t.Fatal(err)
+	}
+	// Another run's assignment is not listed with this run's.
+	if err := held.BeginAssignment(validAssignmentStart(otherStaffRunID, 1, WorkflowStepRunpr)); err != nil {
+		t.Fatal(err)
+	}
+	before := recordsSnapshot(t, held.WorkspaceRecords)
+	again := first
+	again.Threads = 7
+	if err := held.BeginAssignment(again); !errors.Is(err, privatefile.ErrExist) {
+		t.Errorf("second start: %v, want ErrExist", err)
+	}
+	if err := held.EndAssignment(end); !errors.Is(err, privatefile.ErrExist) {
+		t.Errorf("second end: %v, want ErrExist", err)
+	}
+	if after := recordsSnapshot(t, held.WorkspaceRecords); !maps.Equal(after, before) {
+		t.Error("a record changed")
+	}
+	got, err := held.Assignments(testStaffRunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Start.Seq != 2 || got[1].Start.Seq != 10 {
+		t.Fatalf("assignments = %+v, want 2 then 10", got)
+	}
+	if got[0].End == nil || got[1].End != nil {
+		t.Errorf("ends = %v, %v; want the first only", got[0].End, got[1].End)
+	}
+	if *got[0].Start.Class != "high" || got[0].Start.Step != "fixpr" || !slices.Equal(got[0].End.Inputs, end.Inputs) || *got[0].End.Outcome != "no_threads" {
+		t.Errorf("read back %+v / %+v", got[0].Start, *got[0].End)
+	}
+}
+
+// TestStaffRecordsRejectOtherForms checks that a record of another form is
+// never written: each change breaks one rule of its kind.
+func TestStaffRecordsRejectOtherForms(t *testing.T) {
+	t.Parallel()
+	starts := map[string]func(a *AssignmentStart){
+		"run":                func(a *AssignmentStart) { a.Run = "x" },
+		"number":             func(a *AssignmentStart) { a.Seq = 0 },
+		"workflow":           func(a *AssignmentStart) { a.Workflow = "fixpr" },
+		"step":               func(a *AssignmentStart) { a.Step = "mergemain" },
+		"command":            func(a *AssignmentStart) { a.Command = "fixpr" },
+		"branch":             func(a *AssignmentStart) { a.Branch = "" },
+		"pr":                 func(a *AssignmentStart) { a.PR = new(0) },
+		"pane":               func(a *AssignmentStart) { a.Pane = "p2" },
+		"agent":              func(a *AssignmentStart) { a.Agent = "codex" },
+		"head":               func(a *AssignmentStart) { a.Head = "abc" },
+		"class on runpr":     func(a *AssignmentStart) { a.Class = new("high") },
+		"time":               func(a *AssignmentStart) { a.SentAt = time.Time{} },
+		"negative threads":   func(a *AssignmentStart) { a.Threads = -1 },
+		"model":              func(a *AssignmentStart) { a.Model = "" },
+		"version":            func(a *AssignmentStart) { a.Version = 2 },
+		"effort":             func(a *AssignmentStart) { a.Effort = "" },
+		"no PR is accepted":  nil,
+		"fixpr has no class": nil,
+	}
+	for name, change := range starts {
+		a := validAssignmentStart(testStaffRunID, 1, WorkflowStepRunpr)
+		switch name {
+		case "no PR is accepted":
+			a.PR = nil
+			if err := heldStaffRecords(t).BeginAssignment(a); err != nil {
+				t.Errorf("%s: %v", name, err)
+			}
+			continue
+		case "fixpr has no class":
+			a = validAssignmentStart(testStaffRunID, 1, WorkflowStepFixpr)
+			a.Class = nil
+		default:
+			change(&a)
+		}
+		if err := heldStaffRecords(t).BeginAssignment(a); !errors.Is(err, errRecord) {
+			t.Errorf("start %s: %v, want errRecord", name, err)
+		}
+	}
+	ends := map[string]func(e *AssignmentEnd){
+		"input":                func(e *AssignmentEnd) { e.Inputs = []string{"none"} },
+		"no inputs":            func(e *AssignmentEnd) { e.Inputs = nil },
+		"state":                func(e *AssignmentEnd) { e.State = new("draft") },
+		"result":               func(e *AssignmentEnd) { e.Result = "done" },
+		"outcome and stop":     func(e *AssignmentEnd) { e.Stop = new("timeout") },
+		"stopped without stop": func(e *AssignmentEnd) { e.Result, e.Outcome = "stopped", nil },
+		"unknown stop":         func(e *AssignmentEnd) { e.Result, e.Outcome, e.Stop = "stopped", nil, new("other") },
+		"released with one":    func(e *AssignmentEnd) { e.Result = "released" },
+		"unreadable outcome":   func(e *AssignmentEnd) { e.Outcome = new("unreadable") },
+		"next":                 func(e *AssignmentEnd) { e.Next = new("again") },
+		"empty session":        func(e *AssignmentEnd) { e.Session = new("") },
+	}
+	for name, change := range ends {
+		e := validAssignmentEnd(testStaffRunID, 1, staffTestTime)
+		change(&e)
+		if err := heldStaffRecords(t).EndAssignment(e); !errors.Is(err, errRecord) {
+			t.Errorf("end %s: %v, want errRecord", name, err)
+		}
+	}
+	waits := map[string]func(w *StaffWait){
+		"phase":                    func(w *StaffWait) { w.Phase = "later" },
+		"assignment past the last": func(w *StaffWait) { w.Assignment = new(2) },
+		"before send with inputs":  func(w *StaffWait) { w.Phase, w.Assignment, w.Session = "before_send", nil, nil },
+		"negative wait":            func(w *StaffWait) { w.WaitedMillis = -1 },
+	}
+	for name, change := range waits {
+		w := validStaffWait(testStaffRunID, 1, staffTestTime)
+		change(&w)
+		if err := heldStaffRecords(t).CreateStaffWait(w); !errors.Is(err, errRecord) {
+			t.Errorf("wait %s: %v, want errRecord", name, err)
+		}
+	}
+	runEnds := map[string]func(e *StaffRunEnd){
+		"stopped without a reason": func(e *StaffRunEnd) { e.Stop = nil },
+		"ended with a reason":      func(e *StaffRunEnd) { e.Result = "ended" },
+		"result":                   func(e *StaffRunEnd) { e.Result = "gone" },
+		"pr":                       func(e *StaffRunEnd) { e.PR = 0 },
+	}
+	for name, change := range runEnds {
+		e := validStaffRunEnd(testStaffRunID, staffTestTime)
+		change(&e)
+		if err := heldStaffRecords(t).CreateStaffRunEnd(e); !errors.Is(err, errRecord) {
+			t.Errorf("run end %s: %v, want errRecord", name, err)
+		}
+	}
+}
+
+// TestStaffWaitAndRunEndRecords checks that a wait and a run end are read
+// back in their strict form and never written over ones that exist.
+func TestStaffWaitAndRunEndRecords(t *testing.T) {
+	t.Parallel()
+	held := heldStaffRecords(t)
+	before := validStaffWait(testStaffRunID, 1, staffTestTime)
+	before.Phase, before.Assignment, before.Session, before.Inputs, before.MaxAssignment = "before_send", nil, nil, []string{}, 0
+	for _, w := range []StaffWait{before, validStaffWait(testStaffRunID, 2, staffTestTime)} {
+		if err := held.CreateStaffWait(w); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := held.CreateStaffWait(validStaffWait(testStaffRunID, 2, staffTestTime)); !errors.Is(err, privatefile.ErrExist) {
+		t.Errorf("second wait: %v, want ErrExist", err)
+	}
+	waits, err := held.StaffWaits(testStaffRunID)
+	if err != nil || len(waits) != 2 || waits[0].Phase != "before_send" || *waits[1].Assignment != 1 || waits[1].WaitedMillis != 1500 {
+		t.Fatalf("waits = %+v, %v", waits, err)
+	}
+	if got, err := held.ReadStaffRunEnd(testStaffRunID); err != nil || got != nil {
+		t.Fatalf("no run end: %+v, %v", got, err)
+	}
+	if err := held.CreateStaffRunEnd(validStaffRunEnd(testStaffRunID, staffTestTime)); err != nil {
+		t.Fatal(err)
+	}
+	if err := held.CreateStaffRunEnd(validStaffRunEnd(testStaffRunID, staffTestTime)); !errors.Is(err, privatefile.ErrExist) {
+		t.Errorf("second run end: %v, want ErrExist", err)
+	}
+	got, err := held.ReadStaffRunEnd(testStaffRunID)
+	if err != nil || got == nil || *got.Stop != "threads_left" || got.PR != 42 {
+		t.Fatalf("run end = %+v, %v", got, err)
+	}
+}
+
+// TestStaffRecordsStrictReadOfRun checks that the readers of the run's
+// records refuse a member they do not know or see twice, a string that is
+// not UTF-8, a missing member, and a record naming another run, and that one
+// such record makes the whole list unreadable.
+func TestStaffRecordsStrictReadOfRun(t *testing.T) {
+	t.Parallel()
+	start := `{"version":1,"run":"` + testStaffRunID + `","seq":1,"workflow":"runpr","step":"runpr","branch":"b","pr":42,"command":"runpr","pane":"w1:p2","agent":"claude_code","model":"opus","effort":"medium","head":"` + strings.Repeat("a", 40) + `","threads":0,"class":null,"sent_at":"2026-12-04T10:00:00Z"}`
+	cases := map[string]struct {
+		name string
+		data string
+		read func(r WorkspaceRecords) error
+	}{
+		"unknown member":     {"start", strings.Replace(start, `"threads":0`, `"threads":0,"title":"x"`, 1), nil},
+		"member twice":       {"start", strings.Replace(start, `"threads":0`, `"threads":0,"threads":1`, 1), nil},
+		"not UTF-8":          {"start", strings.Replace(start, `"branch":"b"`, "\"branch\":\"b\xff\"", 1), nil},
+		"missing member":     {"start", strings.Replace(start, `"class":null,`, ``, 1), nil},
+		"another run":        {"start", strings.Replace(start, testStaffRunID, otherStaffRunID, 1), nil},
+		"wrong kind":         {"start", strings.Replace(start, `"threads":0`, `"threads":"0"`, 1), nil},
+		"trailing data":      {"start", start + "{}", nil},
+		"end unknown member": {"end", `{"version":1,"run":"` + testStaffRunID + `","seq":1,"ended_at":"2026-12-04T10:00:00Z","session":null,"inputs":[],"state":null,"head":null,"threads":null,"result":"released","outcome":null,"stop":null,"next":null,"screen":"x"}`, nil},
+		"wait member twice": {"wait", `{"version":1,"version":1,"run":"` + testStaffRunID + `","seq":1,"phase":"before_send","max_assignment":0,"assignment":null,"session":null,"inputs":[],"waited_ms":0,"created_at":"2026-12-04T10:00:00Z"}`, func(r WorkspaceRecords) error {
+			_, err := r.StaffWaits(testStaffRunID)
+			return err
+		}},
+		"run end not UTF-8": {"run end", "{\"version\":1,\"run\":\"" + testStaffRunID + "\",\"pr\":42,\"result\":\"ended\",\"stop\":null,\"at\":\"2026-12-04T10:00:00Z\xff\"}", func(r WorkspaceRecords) error {
+			_, err := r.ReadStaffRunEnd(testStaffRunID)
+			return err
+		}},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			held := heldStaffRecords(t)
+			// A readable first assignment, so the list fails as a whole.
+			if err := held.BeginAssignment(validAssignmentStart(testStaffRunID, 2, WorkflowStepRunpr)); err != nil {
+				t.Fatal(err)
+			}
+			switch c.name {
+			case "start":
+				writeStaffFile(t, held.WorkspaceRecords, assignmentFile(testStaffRunID, 1, "start"), []byte(c.data))
+			case "end":
+				if err := held.BeginAssignment(validAssignmentStart(testStaffRunID, 1, WorkflowStepRunpr)); err != nil {
+					t.Fatal(err)
+				}
+				writeStaffFile(t, held.WorkspaceRecords, assignmentFile(testStaffRunID, 1, "end"), []byte(c.data))
+			case "wait":
+				writeStaffFile(t, held.WorkspaceRecords, staffWaitFile(testStaffRunID, 1), []byte(c.data))
+			case "run end":
+				writeStaffFile(t, held.WorkspaceRecords, staffRunEndFile(testStaffRunID), []byte(c.data))
+			}
+			read := c.read
+			if read == nil {
+				read = func(r WorkspaceRecords) error {
+					got, err := r.Assignments(testStaffRunID)
+					if err == nil {
+						t.Errorf("read %+v", got)
+					}
+					return err
+				}
+			}
+			if err := read(held.WorkspaceRecords); !errors.Is(err, errRecord) {
+				t.Errorf("error = %v, want errRecord", err)
+			}
+		})
+	}
+}
+
+// TestCleanupStaffRecords checks what chief's start removes of the staff
+// records and what it keeps: records of exactly 14 days are kept and older
+// ones removed; an assignment without an end, every record of the active
+// run, and the staff-active and staff-pane records are kept; and nothing is
+// removed while the staff-active record cannot be read.
+func TestCleanupStaffRecords(t *testing.T) {
+	t.Parallel()
+	now := staffTestTime.Add(30 * 24 * time.Hour)
+	exactly := now.Add(-staffRecordMaxAge)
+	older := exactly.Add(-time.Nanosecond)
+	const (
+		runOld = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+		runNew = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	)
+	setup := func(t *testing.T, active []byte) *HeldWorkspace {
+		t.Helper()
+		held := heldStaffRecords(t)
+		for _, run := range []string{runOld, runNew, testStaffRunID} {
+			ended := older
+			if run == runNew {
+				ended = exactly
+			}
+			// 1: ended; 2: no end.
+			for seq := 1; seq <= 2; seq++ {
+				if err := held.BeginAssignment(validAssignmentStart(run, seq, WorkflowStepRunpr)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := held.EndAssignment(validAssignmentEnd(run, 1, ended)); err != nil {
+				t.Fatal(err)
+			}
+			if err := held.CreateStaffWait(validStaffWait(run, 1, ended)); err != nil {
+				t.Fatal(err)
+			}
+			if err := held.CreateStaffRunEnd(validStaffRunEnd(run, ended)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if active != nil {
+			writeStaffFile(t, held.WorkspaceRecords, staffActiveFile, active)
+		}
+		writeStaffFile(t, held.WorkspaceRecords, staffPaneFile, validStaffPaneJSON("w1:p1", 900))
+		return held
+	}
+
+	t.Run("removes only old finished records of other runs", func(t *testing.T) {
+		t.Parallel()
+		// The active run is testStaffRunID, whose records are all old.
+		held := setup(t, validStaffActiveJSON("w1:p1", 900))
+		before := recordsSnapshot(t, held.WorkspaceRecords)
+		if _, err := held.cleanup(now); err != nil {
+			t.Fatal(err)
+		}
+		got := slices.Sorted(maps.Keys(recordsSnapshot(t, held.WorkspaceRecords)))
+		// Only runOld's ended assignment, wait, and run end are older than
+		// 14 days and of a run that is not active.
+		for _, name := range []string{assignmentFile(runOld, 1, "start"), assignmentFile(runOld, 1, "end"), staffWaitFile(runOld, 1), staffRunEndFile(runOld)} {
+			delete(before, name)
+		}
+		if want := slices.Sorted(maps.Keys(before)); !slices.Equal(got, want) {
+			t.Errorf("left %v\nwant %v", got, want)
+		}
+	})
+	t.Run("removes old records of every run when no run is active", func(t *testing.T) {
+		t.Parallel()
+		held := setup(t, nil)
+		if _, err := held.cleanup(now); err != nil {
+			t.Fatal(err)
+		}
+		left := recordsSnapshot(t, held.WorkspaceRecords)
+		if _, ok := left[staffRunEndFile(testStaffRunID)]; ok {
+			t.Error("the old run end of a run no longer active was kept")
+		}
+		if _, ok := left[assignmentFile(testStaffRunID, 2, "start")]; !ok {
+			t.Error("an assignment without an end was removed")
+		}
+	})
+	t.Run("keeps everything when the active record cannot be read", func(t *testing.T) {
+		t.Parallel()
+		held := setup(t, []byte(`{"version":1}`))
+		before := recordsSnapshot(t, held.WorkspaceRecords)
+		if _, err := held.cleanup(now); !errors.Is(err, errRecord) {
+			t.Errorf("error = %v, want errRecord", err)
+		}
+		if after := recordsSnapshot(t, held.WorkspaceRecords); !maps.Equal(after, before) {
+			t.Error("records were removed")
+		}
+	})
+	t.Run("keeps an unreadable record and reports it", func(t *testing.T) {
+		t.Parallel()
+		held := setup(t, nil)
+		writeStaffFile(t, held.WorkspaceRecords, staffRunEndFile(runOld), []byte(`{}`))
+		if _, err := held.cleanup(now); !errors.Is(err, errRecord) {
+			t.Errorf("error = %v, want errRecord", err)
+		}
+		if _, ok := recordsSnapshot(t, held.WorkspaceRecords)[staffRunEndFile(runOld)]; !ok {
+			t.Error("the unreadable record was removed")
+		}
+	})
 }

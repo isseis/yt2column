@@ -104,3 +104,33 @@ func TestCommandsRejectRelativeDir(t *testing.T) {
 		t.Errorf("ran %v", calls)
 	}
 }
+
+// TestPSRunsTheFixedProgram checks the ps call the ancestry check makes: the
+// absolute /bin/ps whatever PATH says, with the C locale and none of the
+// process environment, with its own time limit and output cap.
+func TestPSRunsTheFixedProgram(t *testing.T) {
+	t.Parallel()
+	environ := []string{"PATH=/tmp/fake-bin:/usr/bin", "LC_ALL=fr_FR.UTF-8", "KEEP=1"}
+	rec := newRecorder(t)
+	rec.reply("/bin/ps -A -o pid=,ppid=", []byte("    1     0\n"))
+	if out, err := rec.commands(environ).ps(context.Background()); err != nil || string(out) != "    1     0\n" {
+		t.Fatalf("ps = %q, %v", out, err)
+	}
+	calls := rec.recorded()
+	if len(calls) != 1 {
+		t.Fatalf("ran %d commands, want 1", len(calls))
+	}
+	c := calls[0]
+	if c.name != "/bin/ps" || !slices.Equal(c.args, []string{"-A", "-o", "pid=,ppid="}) || c.dir != "" {
+		t.Errorf("ran %q %v in %q; want /bin/ps -A -o pid=,ppid= with no directory", c.name, c.args, c.dir)
+	}
+	if !slices.Equal(c.env, []string{"LC_ALL=C"}) {
+		t.Errorf("env = %v, want only LC_ALL=C", c.env)
+	}
+	if c.maxOutput != psMaxOutput || psMaxOutput >= commandMaxOutput {
+		t.Errorf("output cap = %d, want psMaxOutput %d, below the general cap", c.maxOutput, psMaxOutput)
+	}
+	if c.limit <= 0 || c.limit > psTimeout || c.limit < psTimeout-time.Second {
+		t.Errorf("time left = %v, want just under %v", c.limit, psTimeout)
+	}
+}

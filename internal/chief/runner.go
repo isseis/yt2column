@@ -17,7 +17,7 @@ import (
 // recorder that never starts a process.
 type RunnerFactory func(cmdrunner.Options) cmdrunner.Runner
 
-// Commands runs herdr, git, and gh. It is the only path by which this package
+// Commands runs herdr, git, gh, and ps. It is the only path by which this package
 // starts an external command, so every command gets a time limit, an output
 // cap, and the environment chosen here.
 type Commands struct {
@@ -44,12 +44,18 @@ const (
 	// own --timeout (agentStartWait) for the agent to take input; the margin
 	// lets Herdr answer before the tool stops it.
 	agentStartTimeout = 75 * time.Second
+	// psTimeout bounds the one process list the ancestry check reads.
+	psTimeout = 10 * time.Second
 )
 
 // commandMaxOutput caps each of a command's standard output and standard
 // error. The largest output read is a pane screen (tens of KiB) or a PR's
 // JSON; anything near the cap is not one of them.
 const commandMaxOutput = 4 << 20
+
+// psMaxOutput caps the process list: a line is two numbers of at most a few
+// digits each, so the cap holds tens of thousands of processes.
+const psMaxOutput = 1 << 20
 
 // commandWaitDelay bounds the wait for a command's output after its time
 // limit stops it.
@@ -61,6 +67,18 @@ const (
 	gitProgram   = "git"
 	ghProgram    = "gh"
 )
+
+// psProgram is the process lister the ancestry check runs on macOS. It is the
+// system's fixed absolute path, never one looked up on PATH, so a ps the
+// caller put on PATH is not run.
+const psProgram = "/bin/ps"
+
+// psArgs list every process as its ID and its parent's ID, without a header.
+var psArgs = []string{"-A", "-o", "pid=,ppid="}
+
+// psEnv is the whole environment ps runs with: none of the caller's
+// variables, and the C locale, so the columns do not depend on the user's.
+var psEnv = []string{"LC_ALL=C"}
 
 // ghTargetVariables point gh at another repository or host than the work
 // tree's remote; chief removes them so a PR is always the task worktree's own.
@@ -127,6 +145,13 @@ func (c Commands) gh(ctx context.Context, dir string, args ...string) ([]byte, e
 		return slices.Contains(ghTargetVariables, name)
 	})
 	return c.run(ctx, ghTimeout, dir, env, ghProgram, args)
+}
+
+// ps runs psProgram with psArgs and returns its standard output. Contract: it
+// runs the absolute psProgram, never a ps found on PATH, with psEnv and none
+// of the process environment, within psTimeout and psMaxOutput.
+func (c Commands) ps(ctx context.Context) ([]byte, error) {
+	return c.runCapped(ctx, psTimeout, psMaxOutput, "", slices.Clone(psEnv), psProgram, slices.Clone(psArgs))
 }
 
 func (c Commands) run(ctx context.Context, limit time.Duration, dir string, env []string, name string, args []string) ([]byte, error) {

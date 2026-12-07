@@ -897,7 +897,7 @@ func (r WorkspaceRecords) sendFiles() (starts []string, ends map[string]struct{}
 		if m == nil {
 			continue
 		}
-		if m[2] == "start" {
+		if m[2] == partStart {
 			starts = append(starts, m[1])
 		} else {
 			ends[m[1]] = struct{}{}
@@ -1081,8 +1081,9 @@ func (r WorkspaceRecords) SentCommandSince(t time.Time, command string) (bool, e
 const sendKeepAge = observeWindow + carryWindow
 
 // cleanup removes the sends whose start and end are both written and that
-// started more than sendKeepAge before now, and the PR details and report
-// records older than detailMaxAge. A start without an end, a /mergemain send,
+// started more than sendKeepAge before now, the PR details and report
+// records older than detailMaxAge, and the old staff records
+// (cleanupStaffRecords). A start without an end, a /mergemain send,
 // and an unreadable start record (which may be a /mergemain send) are never
 // removed.
 func (h *HeldWorkspace) cleanup(now time.Time) (int, error) {
@@ -1140,6 +1141,11 @@ func (h *HeldWorkspace) cleanup(now time.Time) (int, error) {
 	n, err := h.removeOldSkips(now)
 	removed += n
 	if err != nil {
+		errs = append(errs, err)
+	}
+	// The staff records are not counted: the count is of the sends and
+	// details, as start's output says.
+	if err := h.cleanupStaffRecords(now); err != nil {
 		errs = append(errs, err)
 	}
 	return removed, errors.Join(errs...)

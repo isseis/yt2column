@@ -176,6 +176,36 @@ func TestCommandText(t *testing.T) {
 	}
 }
 
+// TestNewStaffRunpr checks the staff /runpr: it types the PR with --staff,
+// goes by the runpr row as chief's /runpr does, gives the argument
+// ParseRunprArg reads as staff mode, and needs a PR.
+func TestNewStaffRunpr(t *testing.T) {
+	c, err := paneinput.NewStaffRunpr(mustPR(t, "870"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prompt, err := paneinput.TypeCommand(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text, err := prompt.Text(); err != nil || text != "/runpr 870 --staff" {
+		t.Errorf("typed %q, %v; want /runpr 870 --staff", text, err)
+	}
+	if c.Route() != paneinput.RouteRunpr {
+		t.Errorf("Route() = %d, want the runpr row", c.Route())
+	}
+	kind, arg, err := c.Parts()
+	if err != nil || kind != paneinput.CommandRunpr || arg != "870 --staff" {
+		t.Fatalf("Parts() = %d, %q, %v; want runpr and 870 --staff", kind, arg, err)
+	}
+	if parsed, err := paneinput.ParseRunprArg(arg); err != nil || parsed.Mode() != paneinput.RunprModeStaff || parsed.PR() != mustPR(t, "870") {
+		t.Errorf("ParseRunprArg(%q) = %+v, %v; want PR 870 in staff mode", arg, parsed, err)
+	}
+	if _, err := paneinput.NewStaffRunpr(fixprguard.PRNumber{}); !errors.Is(err, paneinput.ErrInvalid) {
+		t.Errorf("without a PR: error = %v, want ErrInvalid", err)
+	}
+}
+
 // TestParseCommandKind checks that each kind's name reads back as the kind
 // and that no other text, a near miss included, reads as one.
 func TestParseCommandKind(t *testing.T) {
