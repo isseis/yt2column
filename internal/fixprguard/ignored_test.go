@@ -954,7 +954,7 @@ func TestCheckStateIgnoredChanges(t *testing.T) {
 			base := mustBaseline(t, r.Dir, r.Home)
 			tc.after(t, r)
 			w, _ := newTestWorktree(t, r.Dir, r.Home)
-			err := w.CheckState(t.Context(), base)
+			err := w.CheckState(t.Context(), base, base.Records())
 			if !tc.stops {
 				if err != nil {
 					t.Errorf("CheckState = %v, want nil", err)
@@ -972,7 +972,7 @@ func TestCheckStateIgnoredChanges(t *testing.T) {
 		r.WriteHook("pre-commit", "exit 0\n")
 		r.Write(gitstate.SettingsLocalPath, "{}")
 		w, router := newTestWorktree(t, r.Dir, r.Home)
-		wantStateParts(t, w.CheckState(t.Context(), base), PartHooks)
+		wantStateParts(t, w.CheckState(t.Context(), base, base.Records()), PartHooks)
 		if slices.Contains(router.Calls, gitCommand+" ls-files") {
 			t.Errorf("calls = %v, want no listing of ignored files", router.Calls)
 		}
@@ -1037,7 +1037,7 @@ func TestBeginWithTargets(t *testing.T) {
 	if got, want := recordPaths(t, record), []string{gitstate.SettingsLocalPath, ".envrc"}; !slices.Equal(got, want) {
 		t.Errorf("record paths = %q, want %q", got, want)
 	}
-	if err := w.CheckState(t.Context(), base); err != nil {
+	if err := w.CheckState(t.Context(), base, base.Records()); err != nil {
 		t.Errorf("CheckState right after begin = %v, want nil", err)
 	}
 }
@@ -1088,7 +1088,7 @@ func TestIgnoredRecordFiles(t *testing.T) {
 		writeFile(t, gitDir(r, ignoredBeginRecord), "earlier round\n")
 		writeFile(t, gitDir(r, ignoredStopRecord), "earlier round\n")
 		r.Write("build/x.go", "package x\n")
-		wantStateParts(t, w.WriteBeginRecord(t.Context(), base), PartIgnored)
+		wantStateParts(t, w.WriteBeginRecord(t.Context(), base, base.Records()), PartIgnored)
 		for _, name := range []string{ignoredBeginRecord, ignoredStopRecord} {
 			if _, err := os.Lstat(gitDir(r, name)); !errors.Is(err, fs.ErrNotExist) {
 				t.Errorf("%s: %v, want none left", name, err)
@@ -1101,7 +1101,7 @@ func TestIgnoredRecordFiles(t *testing.T) {
 		base := mustBaseline(t, r.Dir, r.Home)
 		r.Write("build/x.go", "package x\n")
 		w, _ := newTestWorktree(t, r.Dir, r.Home)
-		wantStateParts(t, w.CheckState(t.Context(), base), PartIgnored)
+		wantStateParts(t, w.CheckState(t.Context(), base, base.Records()), PartIgnored)
 		begin, err := os.ReadFile(gitDir(r, ignoredBeginRecord))
 		if err != nil {
 			t.Fatal(err)
@@ -1140,7 +1140,7 @@ func TestIgnoredRecordFiles(t *testing.T) {
 			t.Fatalf("Baseline: %v", err)
 		}
 		chmodForTest(t, filepath.Join(r.Dir, ".git"), 0o555)
-		if err := w.WriteBeginRecord(t.Context(), base); !errors.Is(err, errWriteBeginRecord) {
+		if err := w.WriteBeginRecord(t.Context(), base, base.Records()); !errors.Is(err, errWriteBeginRecord) {
 			t.Errorf("WriteBeginRecord = %v, want %v", err, errWriteBeginRecord)
 		}
 		if _, err := os.Lstat(gitDir(r, ignoredBeginRecord)); !errors.Is(err, fs.ErrNotExist) {
@@ -1163,7 +1163,7 @@ func TestIgnoredRecordFiles(t *testing.T) {
 			writeFile(t, filepath.Join(gitDir(r, name), "keep"), "x")
 		}
 		blockName(ignoredBeginRecord)
-		if err := w.WriteBeginRecord(t.Context(), base); !errors.Is(err, errWriteBeginRecord) {
+		if err := w.WriteBeginRecord(t.Context(), base, base.Records()); !errors.Is(err, errWriteBeginRecord) {
 			t.Errorf("WriteBeginRecord = %v, want %v", err, errWriteBeginRecord)
 		}
 		blockName(ignoredStopRecord)
@@ -1172,14 +1172,14 @@ func TestIgnoredRecordFiles(t *testing.T) {
 		if err := os.RemoveAll(gitDir(r, ignoredBeginRecord)); err != nil {
 			t.Fatal(err)
 		}
-		if err := w.WriteBeginRecord(t.Context(), base); !errors.Is(err, errWriteBeginRecord) {
+		if err := w.WriteBeginRecord(t.Context(), base, base.Records()); !errors.Is(err, errWriteBeginRecord) {
 			t.Errorf("WriteBeginRecord with the stop record blocked = %v, want %v", err, errWriteBeginRecord)
 		}
 		if _, err := os.Lstat(gitDir(r, ignoredBeginRecord)); !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("begin record: %v, want none written", err)
 		}
 		r.Write("build/x.go", "package x\n")
-		wantStateParts(t, w.CheckState(t.Context(), base), PartIgnored)
+		wantStateParts(t, w.CheckState(t.Context(), base, base.Records()), PartIgnored)
 		if temps := recordTemps(t, filepath.Join(r.Dir, ".git")); len(temps) != 0 {
 			t.Errorf("temporary files left: %q", temps)
 		}

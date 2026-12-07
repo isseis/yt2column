@@ -315,3 +315,31 @@ func HooksDigest(dir string) (string, error) {
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
+
+// operationNames are the files and directories of an operation in progress
+// (a merge, a cherry-pick, a revert, a bisect, a rebase, a sequencer run) in
+// the per-worktree git directory, in the order OpsDigest records them.
+var operationNames = []string{
+	"MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG",
+	"rebase-merge", "rebase-apply", "sequencer",
+}
+
+// OpsDigest records each operation-in-progress name of d's per-worktree git
+// directory with DirDigest and returns the SHA-256 of the record. A link at
+// the name is recorded as WriteEntry records a link: its text and its
+// target's record, which for a regular file includes the content digest and
+// for a directory only its type and permissions (the directory is not
+// walked). A zero d is ErrRead; otherwise its error is DirDigest's.
+func OpsDigest(d Dirs) (string, error) {
+	if !d.usable() {
+		return "", ErrRead
+	}
+	h := sha256.New()
+	for _, name := range operationNames {
+		WriteField(h, name)
+		if err := DirDigest(h, filepath.Join(d.GitDir(), name), false); err != nil {
+			return "", err
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}

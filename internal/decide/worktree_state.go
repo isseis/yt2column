@@ -276,13 +276,6 @@ var stateAdviceOff = []string{
 	"-c", "advice.sparseIndexExpanded=false",
 }
 
-// opsNames are the files and directories of an operation in progress in the
-// per-worktree git directory.
-var opsNames = []string{
-	"MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG",
-	"rebase-merge", "rebase-apply", "sequencer",
-}
-
 // infoGitPaths are the --git-path names of the info files, in
 // gitstate.InfoFiles order.
 var infoGitPaths = map[gitstate.InfoFile]string{
@@ -802,14 +795,11 @@ func (r *stateRun) replace(ctx context.Context) (string, error) {
 // ops records each operation-in-progress name in the per-worktree git
 // directory, a link at the root recorded as a link.
 func (r *stateRun) ops(context.Context) (string, error) {
-	h := sha256.New()
-	for _, name := range opsNames {
-		gitstate.WriteField(h, name)
-		if err := gitstate.DirDigest(h, filepath.Join(r.dirs.GitDir(), name), false); err != nil {
-			return "", readFailure(partOps, err)
-		}
+	sum, err := gitstate.OpsDigest(r.dirs)
+	if err != nil {
+		return "", readFailure(partOps, err)
 	}
-	return digestOf(h), nil
+	return sum, nil
 }
 
 // head records the commit HEAD names, the ref it points at, and that ref's

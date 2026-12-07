@@ -285,12 +285,12 @@ func TestBaselineDetectsChange(t *testing.T) {
 			}
 			base := mustBaseline(t, dir, r.Home)
 			w, _ := newTestWorktree(t, dir, r.Home)
-			if _, err := w.compareState(t.Context(), base, headRule{kind: headIsCommit, commit: base.head}, checkWithRemote); err != nil {
+			if _, err := w.compareState(t.Context(), base, base.Records(), headRule{kind: headIsCommit, commit: base.head}, checkWithRemote); err != nil {
 				t.Fatalf("compareState before the edit = %v", err)
 			}
 			tc.edit(t, r)
 			w, router := newTestWorktree(t, dir, r.Home)
-			_, err := w.compareState(t.Context(), base, headRule{kind: headIsCommit, commit: base.head}, checkWithRemote)
+			_, err := w.compareState(t.Context(), base, base.Records(), headRule{kind: headIsCommit, commit: base.head}, checkWithRemote)
 			wantStateParts(t, err, tc.parts...)
 			wantLayer(t, tc.layer, router.Calls)
 		})
@@ -303,7 +303,7 @@ func TestBaselineDetectsChange(t *testing.T) {
 		r := newTestRepo(t)
 		base := mustBaseline(t, r.Dir, r.Home)
 		w, router := newTestWorktree(t, r.Dir, r.Home)
-		_, err := w.compareState(t.Context(), base, headRule{kind: headRuleKind(-1), commit: base.head}, checkWithRemote)
+		_, err := w.compareState(t.Context(), base, base.Records(), headRule{kind: headRuleKind(-1), commit: base.head}, checkWithRemote)
 		if !errors.Is(err, ErrInvalidInput) {
 			t.Errorf("compareState = %v, want ErrInvalidInput", err)
 		}
@@ -355,7 +355,7 @@ func TestBaselineIgnoresIndexAndFetchHead(t *testing.T) {
 		t.Fatal("the index did not change")
 	}
 	w, _ := newTestWorktree(t, r.Dir, r.Home)
-	if _, err := w.compareState(t.Context(), base, headRule{kind: headIsCommit, commit: base.head}, checkWithRemote); err != nil {
+	if _, err := w.compareState(t.Context(), base, base.Records(), headRule{kind: headIsCommit, commit: base.head}, checkWithRemote); err != nil {
 		t.Errorf("compareState = %v, want nil", err)
 	}
 }
@@ -403,7 +403,7 @@ func TestBaselineMalformedRejected(t *testing.T) {
 	t.Run("zero_baseline", func(t *testing.T) {
 		t.Parallel()
 		w, router := newTestWorktree(t, t.TempDir(), t.TempDir())
-		if err := w.CheckState(t.Context(), Baseline{}); !errors.Is(err, ErrInvalidInput) {
+		if err := w.CheckState(t.Context(), Baseline{}, RecordNames{}); !errors.Is(err, ErrInvalidInput) {
 			t.Errorf("CheckState(zero) = %v, want ErrInvalidInput", err)
 		}
 		if n := gitCalls(router.Calls); n != 0 {
@@ -556,12 +556,12 @@ func TestOtherBranchConfigIgnored(t *testing.T) {
 			}
 			w, _ := newTestWorktree(t, r.Dir, r.Home)
 			if tc.checkOnly {
-				if err := w.CheckState(t.Context(), base); err != nil {
+				if err := w.CheckState(t.Context(), base, base.Records()); err != nil {
 					t.Errorf("CheckState = %v, want nil", err)
 				}
 				return
 			}
-			if _, err := w.compareState(t.Context(), base, headRule{kind: headIsCommit, commit: base.head}, checkWithRemote); err != nil {
+			if _, err := w.compareState(t.Context(), base, base.Records(), headRule{kind: headIsCommit, commit: base.head}, checkWithRemote); err != nil {
 				t.Errorf("compareState = %v, want nil", err)
 			}
 		})
@@ -576,7 +576,7 @@ func TestConfigListUnreadable(t *testing.T) {
 	base := mustBaseline(t, r.Dir, r.Home)
 	appendFile(t, filepath.Join(r.Dir, ".git", "config"), "[core\n")
 	w, router := newTestWorktree(t, r.Dir, r.Home)
-	wantStateParts(t, w.CheckState(t.Context(), base), PartConfig)
+	wantStateParts(t, w.CheckState(t.Context(), base, base.Records()), PartConfig)
 	if !slices.Equal(router.Calls, []string{gitConfigList}) {
 		t.Errorf("calls = %v, want git config --list only", router.Calls)
 	}
@@ -626,7 +626,7 @@ func TestConfigListFailureKinds(t *testing.T) {
 		base := mustBaseline(t, r.Dir, r.Home)
 		w, router := newTestWorktree(t, r.Dir, r.Home)
 		router.ConfigList = &malformed
-		wantStateParts(t, w.CheckState(t.Context(), base), PartConfig)
+		wantStateParts(t, w.CheckState(t.Context(), base, base.Records()), PartConfig)
 		if !slices.Equal(router.Calls, []string{gitConfigList}) {
 			t.Errorf("calls = %v, want git config --list only", router.Calls)
 		}
@@ -641,7 +641,7 @@ func TestConfigListFailureKinds(t *testing.T) {
 		base := mustBaseline(t, r.Dir, r.Home)
 		w, router := newTestWorktree(t, r.Dir, r.Home)
 		router.ConfigList = &configListResult{Err: errors.Join(fmt.Errorf("git: %w", cmdrunner.ErrOutputTooLarge), exit(1))}
-		err := w.CheckState(t.Context(), base)
+		err := w.CheckState(t.Context(), base, base.Records())
 		if _, isState := errors.AsType[*GitStateError](err); isState || !errors.Is(err, ErrGitFailed) {
 			t.Errorf("CheckState = %v, want ErrGitFailed and no *GitStateError", err)
 		}
@@ -960,12 +960,12 @@ func TestHooksLoopAndInfoNonDirRecorded(t *testing.T) {
 			tc.setup(t, r)
 			base := mustBaseline(t, r.Dir, r.Home)
 			w, _ := newTestWorktree(t, r.Dir, r.Home)
-			if err := w.CheckState(t.Context(), base); err != nil {
+			if err := w.CheckState(t.Context(), base, base.Records()); err != nil {
 				t.Fatalf("CheckState while unchanged = %v, want nil", err)
 			}
 			tc.edit(t, r)
 			w, router := newTestWorktree(t, r.Dir, r.Home)
-			wantStateParts(t, w.CheckState(t.Context(), base), tc.part)
+			wantStateParts(t, w.CheckState(t.Context(), base, base.Records()), tc.part)
 			wantLayer(t, tc.layer, router.Calls)
 		})
 	}

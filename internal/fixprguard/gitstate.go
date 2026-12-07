@@ -29,6 +29,14 @@ const (
 	// baseline. It differs from baselineVersion, so neither subcommand family
 	// accepts the other's token; when the fields change, both change.
 	mergeGateBaselineVersion = "mg4"
+	// relayBaselineVersion prefixes the baseline a relay review's take token
+	// holds. It differs from the other two, so no subcommand family accepts
+	// another's baseline; when the fields change, all three change.
+	relayBaselineVersion = "rb4"
+	// relayBaselineVersionPrefix starts every relay baseline version, so a
+	// take token made by a tool of another baseline version is stale, not
+	// malformed.
+	relayBaselineVersionPrefix = "rb"
 	// baselineFields is the number of "."-separated fields after the version.
 	baselineFields = 9
 	// noRemoteBranch stands for a push target branch that does not exist yet.
@@ -107,6 +115,9 @@ const (
 	// baselineMergeGate is review-begin's: review-check and review-push take
 	// it.
 	baselineMergeGate
+	// baselineRelay is the one a relay review's take token holds: only the
+	// relay subcommands take it, through RelayToken.
+	baselineRelay
 )
 
 // version is the token prefix of the kind; it is empty for no kind.
@@ -116,6 +127,8 @@ func (k baselineKind) version() string {
 		return baselineVersion
 	case baselineMergeGate:
 		return mergeGateBaselineVersion
+	case baselineRelay:
+		return relayBaselineVersion
 	default:
 		return ""
 	}
@@ -123,7 +136,8 @@ func (k baselineKind) version() string {
 
 // records names the kind's begin and stop record files, so a merge gate run
 // never replaces the records of a /fixpr round, nor the other way round. It
-// returns empty names for no kind.
+// returns empty names for no kind and for the relay kind, whose records are
+// named per prompt.
 func (k baselineKind) records() (begin, stop string) {
 	switch k {
 	case baselineRound:
@@ -199,8 +213,23 @@ func (b Baseline) requireKind(kind baselineKind) error {
 	return nil
 }
 
-// recordNames names the begin and stop record files of the baseline's kind.
-func (b Baseline) recordNames() (begin, stop string) { return b.tokenKind.records() }
+// Records names the begin and stop record files of the baseline's kind.
+func (b Baseline) Records() RecordNames {
+	begin, stop := b.tokenKind.records()
+	return RecordNames{begin: begin, stop: stop}
+}
+
+// RecordNames names a begin record file and its stop record file in the
+// per-worktree git directory. The caller chooses them: a /fixpr round and a
+// merge gate run use their kind's fixed names (Baseline.Records), and a relay
+// review uses the names of its prompt (relayRecords), so one prompt's records
+// never replace another's. The zero value is not usable.
+type RecordNames struct {
+	begin string
+	stop  string
+}
+
+func (n RecordNames) usable() bool { return n.begin != "" && n.stop != "" }
 
 func validHex(s string, n int) bool {
 	if len(s) != n {
@@ -443,9 +472,12 @@ func (w *Worktree) hooksState(ctx context.Context) (string, error) {
 // compares HEAD and the push target only after CheckState. A target file differing writes
 // the stop record file for the user to compare with the begin record. Every
 // subcommand that launches git or gh after begin calls it first.
-func (w *Worktree) CheckState(ctx context.Context, base Baseline) error {
+func (w *Worktree) CheckState(ctx context.Context, base Baseline, records RecordNames) error {
 	if !base.usable() {
 		return fmt.Errorf("%w: baseline", ErrInvalidInput)
+	}
+	if !records.usable() {
+		return fmt.Errorf("%w: record names", ErrInvalidInput)
 	}
 	dirs, err := locateGitDirs(w.dir)
 	if err != nil {
@@ -489,8 +521,7 @@ func (w *Worktree) CheckState(ctx context.Context, base Baseline) error {
 		// The stop is the same whether or not the record is written: it only
 		// helps the user find what changed, and the next inspect writes it
 		// again.
-		_, stop := base.recordNames()
-		_ = writeRecordFile(dirs.GitDir(), stop, state.record)
+		_ = writeRecordFile(dirs.GitDir(), records.stop, state.record)
 		return &GitStateError{Parts: []string{PartIgnored}}
 	}
 	return nil
@@ -863,9 +894,22 @@ func checkBranch(base Baseline, branch string) error {
 // push target branch's OID with the OID rule names. Each step runs only when
 // the steps before it pass, so a rewritten configuration runs no git but
 // git config --list.
-func (w *Worktree) compareState(ctx context.Context, base Baseline, rule headRule, check stateCheck) (stateResult, error) {
-	if err := w.CheckState(ctx, base); err != nil {
+func (w *Worktree) compareState(ctx context.Context, base Baseline, records RecordNames, rule headRule, check stateCheck) (stateResult, error) {
+	return w.compareStateWith(ctx, base, records, nil, rule, check)
+}
+
+// compareStateWith is compareState with extra, when not nil, run right after
+// CheckState and before the index flags, the branch, HEAD, and the push
+// target: a relay review compares the git state outside the baseline there,
+// so a difference in it is reported before a branch or HEAD difference.
+func (w *Worktree) compareStateWith(ctx context.Context, base Baseline, records RecordNames, extra func(context.Context) error, rule headRule, check stateCheck) (stateResult, error) {
+	if err := w.CheckState(ctx, base, records); err != nil {
 		return stateResult{}, err
+	}
+	if extra != nil {
+		if err := extra(ctx); err != nil {
+			return stateResult{}, err
+		}
 	}
 	if err := w.checkIndexFlags(ctx); err != nil {
 		return stateResult{}, err

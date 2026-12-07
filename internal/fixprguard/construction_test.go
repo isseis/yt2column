@@ -20,12 +20,15 @@ var restrictedConstructors = map[string]map[string]struct{}{
 	"Baseline":    {"newBaseline": {}},
 	"Reviewers":   {"ParseReviewers": {}},
 	"WorktreeDir": {"CurrentDir": {}, "NewWorktreeDir": {}},
+	// A prompt ID is either parsed or drawn from a random source.
+	"RelayPromptID": {"ParseRelayPromptID": {}, "newRelayPromptID": {}},
+	"RelayToken":    {"newRelayToken": {}},
 }
 
 // zeroLiteralAllowed names the restricted types whose empty literal T{} may
 // appear anywhere: its zero value fails usable(), which every method checks,
 // so only a literal that sets fields could build a usable value.
-var zeroLiteralAllowed = map[string]struct{}{"Baseline": {}}
+var zeroLiteralAllowed = map[string]struct{}{"Baseline": {}, "RelayToken": {}}
 
 // restrictedField describes a struct field whose references are restricted to
 // a closed set of functions and methods (constructors and designated methods).
@@ -82,7 +85,56 @@ var restrictedFields = map[string]restrictedField{
 			"Baseline.String":      {},
 			"Baseline.usable":      {},
 			"Baseline.requireKind": {},
-			"Baseline.recordNames": {},
+			"Baseline.Records":     {},
+		},
+	},
+	// promptIDValue is a prompt ID's text: only the two constructors set
+	// it, so no code can name a prompt with an ID of another shape.
+	"promptIDValue": {
+		typeName: "RelayPromptID",
+		accessors: map[string]struct{}{
+			"ParseRelayPromptID":   {},
+			"newRelayPromptID":     {},
+			"RelayPromptID.String": {},
+			"RelayPromptID.usable": {},
+		},
+	},
+	// The fields of a take token: newRelayToken sets them together, so no
+	// code can pair a token with a baseline, a prompt, a prompt digest, or
+	// a state outside the baseline it was not made with.
+	"relayBase": {
+		typeName: "RelayToken",
+		accessors: map[string]struct{}{
+			"newRelayToken":       {},
+			"RelayToken.String":   {},
+			"RelayToken.usable":   {},
+			"RelayToken.Baseline": {},
+		},
+	},
+	"relayPrompt": {
+		typeName: "RelayToken",
+		accessors: map[string]struct{}{
+			"newRelayToken":       {},
+			"RelayToken.String":   {},
+			"RelayToken.usable":   {},
+			"RelayToken.PromptID": {},
+		},
+	},
+	"promptDigest": {
+		typeName: "RelayToken",
+		accessors: map[string]struct{}{
+			"newRelayToken":           {},
+			"RelayToken.String":       {},
+			"RelayToken.usable":       {},
+			"RelayToken.PromptDigest": {},
+		},
+	},
+	"extraState": {
+		typeName: "RelayToken",
+		accessors: map[string]struct{}{
+			"newRelayToken":     {},
+			"RelayToken.String": {},
+			"RelayToken.extra":  {},
 		},
 	},
 }
@@ -90,10 +142,12 @@ var restrictedFields = map[string]restrictedField{
 // restrictedFieldOwners names the types whose declarations own a field in
 // restrictedFields.
 var restrictedFieldOwners = map[string]struct{}{
-	"Baseline":    {},
-	"Reviewers":   {},
-	"WorktreeDir": {},
-	"Worktree":    {},
+	"Baseline":      {},
+	"Reviewers":     {},
+	"WorktreeDir":   {},
+	"Worktree":      {},
+	"RelayPromptID": {},
+	"RelayToken":    {},
 }
 
 func constructorAllowed(typeName, owner string) bool {
@@ -321,6 +375,17 @@ func TestRestrictedTypesBuiltByConstructors(t *testing.T) {
 		{"token_kind_set_in_other_method", "func (b *Baseline) widen() { b.tokenKind = baselineMergeGate }", 1},
 		{"token_kind_read_in_other_function", "func f(b Baseline) bool { return b.tokenKind == baselineRound }", 1},
 		{"token_kind_same_name_other_struct", "type other struct{ tokenKind baselineKind }", 1},
+		// A prompt ID and a take token are built by their constructors only.
+		{"prompt_id_parse", "func ParseRelayPromptID(s string) (RelayPromptID, error) { return RelayPromptID{promptIDValue: s}, nil }", 0},
+		{"prompt_id_literal_elsewhere", "func f(s string) RelayPromptID { return RelayPromptID{promptIDValue: s} }", 2},
+		{"prompt_id_zero_literal", "func f() RelayPromptID { return RelayPromptID{} }", 1},
+		{"prompt_id_field_read", "func f(p RelayPromptID) string { return p.promptIDValue }", 1},
+		{"relay_token_constructor", "func newRelayToken(b Baseline) RelayToken { return RelayToken{relayBase: b} }", 0},
+		{"relay_token_zero_literal", "func ParseRelayToken() (RelayToken, error) { return RelayToken{}, nil }", 0},
+		{"relay_token_literal_elsewhere", "func f(b Baseline) RelayToken { return RelayToken{relayBase: b} }", 2},
+		{"relay_token_field_set", "func (t *RelayToken) swap(b Baseline) { t.relayBase = b }", 1},
+		{"relay_token_digest_set", "func (t *RelayToken) swap(d string) { t.promptDigest = d }", 1},
+		{"relay_token_extra_read", "func f(t RelayToken) relayExtraState { return t.extraState }", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

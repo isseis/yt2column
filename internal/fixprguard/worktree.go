@@ -108,7 +108,7 @@ func (w *Worktree) Begin(ctx context.Context) (Baseline, error) {
 	if err != nil {
 		return Baseline{}, err
 	}
-	if err := w.WriteBeginRecord(ctx, base); err != nil {
+	if err := w.WriteBeginRecord(ctx, base, base.Records()); err != nil {
 		return Baseline{}, err
 	}
 	return base, nil
@@ -160,7 +160,7 @@ func (w *Worktree) Inspect(ctx context.Context, base Baseline, threads []ThreadP
 	if err := base.requireKind(baselineRound); err != nil {
 		return Inspection{}, err
 	}
-	if _, err := w.compareState(ctx, base, headRule{kind: headIsCommit, commit: base.head}, checkWithRemote); err != nil {
+	if _, err := w.compareState(ctx, base, base.Records(), headRule{kind: headIsCommit, commit: base.head}, checkWithRemote); err != nil {
 		return Inspection{}, err
 	}
 	changes, err := w.changesAgainst(ctx, base)
@@ -292,7 +292,7 @@ func (w *Worktree) Finish(ctx context.Context, base Baseline, judged JudgedSetID
 	}
 	// make test may have rewritten the configuration; stop before make lint
 	// runs git with it.
-	if err := w.CheckState(ctx, base); err != nil {
+	if err := w.CheckState(ctx, base, base.Records()); err != nil {
 		return FinishResult{}, err
 	}
 	if err := w.runMake(ctx, StageLint); err != nil {
@@ -365,7 +365,7 @@ func commitMessage(req FinishRequest) (finishMessage, error) {
 // target branch, which finish does not touch) and lists the changes against
 // the baseline's commit.
 func (w *Worktree) checkedChanges(ctx context.Context, base Baseline) ([]change, error) {
-	if _, err := w.compareState(ctx, base, headRule{kind: headIsCommit, commit: base.head}, checkLocal); err != nil {
+	if _, err := w.compareState(ctx, base, base.Records(), headRule{kind: headIsCommit, commit: base.head}, checkLocal); err != nil {
 		return nil, err
 	}
 	return w.changesAgainst(ctx, base)
@@ -418,7 +418,7 @@ func (w *Worktree) stage(ctx context.Context, base Baseline, want []change) erro
 	if _, err := w.git(ctx, "add", append([]string{"--literal-pathspecs", "add", "--"}, changePaths(want)...)...); err != nil {
 		return w.undoStage(ctx, base, err)
 	}
-	if err := w.CheckState(ctx, base); err != nil {
+	if err := w.CheckState(ctx, base, base.Records()); err != nil {
 		return err
 	}
 	if err := w.checkStaged(ctx, want); err != nil {
@@ -459,7 +459,7 @@ func (w *Worktree) checkStaged(ctx context.Context, want []change) error {
 // (a change, or git failing to answer), no further git runs and the staging
 // is left for the user to inspect.
 func (w *Worktree) undoStage(ctx context.Context, base Baseline, cause error) error {
-	if err := w.CheckState(ctx, base); err != nil {
+	if err := w.CheckState(ctx, base, base.Records()); err != nil {
 		return errors.Join(err, cause)
 	}
 	_, err := w.git(ctx, "reset", "reset", "-q", "--")
@@ -477,7 +477,7 @@ func (w *Worktree) undoStage(ctx context.Context, base Baseline, cause error) er
 // message is pinned, the stored message must also be its text; a commit whose
 // message differs is not the commit finish made, as a wrong parent is not.
 func (w *Worktree) checkCommit(ctx context.Context, base Baseline, want []change, message finishMessage) (string, error) {
-	if err := w.CheckState(ctx, base); err != nil {
+	if err := w.CheckState(ctx, base, base.Records()); err != nil {
 		return "", err
 	}
 	commit, branch, err := w.headState(ctx)
@@ -634,7 +634,7 @@ func (w *Worktree) Push(ctx context.Context, base Baseline, commit string) (Push
 	if !gitstate.ValidObjectID(commit) {
 		return PushResult{}, fmt.Errorf("%w: commit", ErrInvalidInput)
 	}
-	state, err := w.compareState(ctx, base, headRule{kind: headIsCommit, commit: commit}, checkWithRemote)
+	state, err := w.compareState(ctx, base, base.Records(), headRule{kind: headIsCommit, commit: commit}, checkWithRemote)
 	if err != nil {
 		return PushResult{}, err
 	}
@@ -673,7 +673,7 @@ func (w *Worktree) ReviewBegin(ctx context.Context) (Baseline, error) {
 	if err != nil {
 		return Baseline{}, err
 	}
-	if err := w.WriteBeginRecord(ctx, base); err != nil {
+	if err := w.WriteBeginRecord(ctx, base, base.Records()); err != nil {
 		return Baseline{}, err
 	}
 	return base, nil
@@ -687,7 +687,7 @@ func (w *Worktree) CheckAfterBaseline(ctx context.Context, base Baseline) (Revie
 	if err := checkMergeGateInput(w.dir, base); err != nil {
 		return ReviewState{}, err
 	}
-	state, err := w.compareState(ctx, base, headRule{kind: headFollowsBaseline, commit: base.head}, checkLocal)
+	state, err := w.compareState(ctx, base, base.Records(), headRule{kind: headFollowsBaseline, commit: base.head}, checkLocal)
 	if err != nil {
 		return ReviewState{}, err
 	}
@@ -704,7 +704,7 @@ func (w *Worktree) PushAfterBaseline(ctx context.Context, base Baseline) (PushRe
 	if err := checkMergeGateInput(w.dir, base); err != nil {
 		return PushResult{}, err
 	}
-	state, err := w.compareState(ctx, base, headRule{kind: headFollowsBaseline, commit: base.head}, checkWithRemote)
+	state, err := w.compareState(ctx, base, base.Records(), headRule{kind: headFollowsBaseline, commit: base.head}, checkWithRemote)
 	if err != nil {
 		return PushResult{}, err
 	}

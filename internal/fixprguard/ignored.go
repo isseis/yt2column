@@ -498,25 +498,28 @@ func recordDigest(record []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// WriteBeginRecord writes the begin record file of base's kind once the target files still
+// WriteBeginRecord writes the begin record file records names once the target files still
 // match base: it takes the state again, and when the record's digest is not
 // base's (a target file changed after Baseline read it) it writes nothing and
 // returns a GitStateError naming ignored. It first removes both records an
-// earlier round of the same kind left, so a record present later belongs to this round: a
+// earlier round with the same names left, so a record present later belongs to this round: a
 // stop record pairs with this begin record, and a begin that stops leaves
 // none that the previous token would still match. begin calls it after Baseline and prints the baseline only after it
 // returns, so no baseline reaches the session without its record. It locates
 // the git directories again: nothing runs between the two calls that could
 // move them, and CheckState holds their location to the baseline later.
-func (w *Worktree) WriteBeginRecord(ctx context.Context, base Baseline) error {
+func (w *Worktree) WriteBeginRecord(ctx context.Context, base Baseline, records RecordNames) error {
 	if !base.usable() {
 		return fmt.Errorf("%w: baseline", ErrInvalidInput)
+	}
+	if !records.usable() {
+		return fmt.Errorf("%w: record names", ErrInvalidInput)
 	}
 	dirs, err := locateGitDirs(w.dir)
 	if err != nil {
 		return err
 	}
-	beginName, stopName := base.recordNames()
+	beginName, stopName := records.begin, records.stop
 	for _, name := range []string{stopName, beginName} {
 		if err := os.Remove(filepath.Join(dirs.GitDir(), name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return errWriteBeginRecord

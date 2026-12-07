@@ -146,6 +146,15 @@ func TestLocationsDigestRejectsZeroDirs(t *testing.T) {
 	}
 }
 
+// TestOpsDigestRejectsZeroDirs: OpsDigest, like the other readers of a
+// Dirs, refuses the zero value instead of reading the current directory.
+func TestOpsDigestRejectsZeroDirs(t *testing.T) {
+	t.Parallel()
+	if _, err := OpsDigest(Dirs{}); !errors.Is(err, ErrRead) {
+		t.Errorf("OpsDigest(Dirs{}) = %v, want ErrRead", err)
+	}
+}
+
 // TestOpenRegular: a FIFO is refused without waiting, a link is refused
 // unless followed, and a missing file keeps the OS's error.
 func TestOpenRegular(t *testing.T) {
