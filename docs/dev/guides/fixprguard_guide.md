@@ -833,7 +833,7 @@ git log --stat "refs/remotes/origin/$branch..HEAD"
 git log --oneline "HEAD..refs/remotes/origin/$branch"
 ```
 
-**(b) 戻す。** 次の手順は、リモートのブランチを取ってき直し、今の HEAD をブランチ `merge-gate-backup/<ブランチ>` に残し、未コミットの変更（未追跡のファイルを含む）を stash に退避してから、作業ツリーとブランチをリモートのブランチの状態にする。git が無視するファイルは退避しない（`--include-untracked` も退避用のブランチも、無視するファイルを残さない）。そのため、リモートのブランチが追跡するパスに無視されるファイルがあると、`git reset --hard` がそれを上書きするか消してしまう。たとえば、push していない commit が追跡されていたファイルを消し、そのパスを無視の対象にして、新しい内容を置いた場合である。5 行目と 6 行目は、無視されるファイルのうちリモートのブランチが追跡するパスにあるものを列挙し、1 つでもあれば、まだ何も変えずにそれを示して止まる。この確かめは同じパスだけを比べる。リモートのブランチがファイルとして追跡するパスの下にある無視されるファイル（ファイルとディレクトリの食い違い）と、大文字と小文字だけが違うパスにある無視されるファイル（macOS の既定のファイルシステム）は見つけない。そうしたファイルに心当たりがあれば、(b) の前に同じように作業ツリーの外へ移す。止まったときは、示されたファイルを作業ツリーの外の `../merge-gate-ignored-<ブランチ>/` に同じ相対パスで移してから、(b) をやり直す。移せないとき、または移してよいか分からないときは、(b) を進めず、利用者が判断する。ブロック全体は括弧の中のサブシェルで走り、2 行目の `set -e` で、どれかの行が失敗すればそこで止まり、残りの行を走らせない（取ってこられないまま古い追跡ブランチに戻したり、退避できないまま変更を捨てたりしない）。サブシェルなので、端末に貼り付けて走らせても、失敗したときに端末のシェルは終わらず、後のコマンドにも `set -e` は残らない。HEAD がブランチにいないとき（detached HEAD）も、3 行目で止まる。前に作った `merge-gate-backup/<ブランチ>` が残っていれば、7 行目で、まだ何も変えずに止まるので、その中身を確かめて消してからやり直す。
+**(b) 戻す。** 次の手順は、リモートのブランチを取ってき直し、今の HEAD をブランチ `merge-gate-backup/<ブランチ>` に残し、未コミットの変更（未追跡のファイルを含む）を stash に退避してから、作業ツリーとブランチをリモートのブランチの状態にする。git が無視するファイルは退避しない（`--include-untracked` も退避用のブランチも、無視するファイルを残さない）。そのため、リモートのブランチか今の HEAD が追跡するパスに無視されるファイルがあると、`git reset --hard` か、stash が作業ツリーを HEAD に戻す操作が、それを上書きするか消してしまう。たとえば、push していない commit が追跡されていたファイルを消し、そのパスを無視の対象にして、新しい内容を置いた場合（リモートのブランチが追跡する）や、HEAD が追跡するファイルの削除をステージし、同じパスに無視されるファイルを置いた場合（HEAD が追跡する）である。5 行目と 6 行目は、無視されるファイルのうちリモートのブランチか今の HEAD が追跡するパスにあるものを列挙し、1 つでもあれば、まだ何も変えずにそれを示して止まる。この確かめは同じパスだけを比べる。どちらかがファイルとして追跡するパスの下にある無視されるファイル（ファイルとディレクトリの食い違い）と、大文字と小文字だけが違うパスにある無視されるファイル（macOS の既定のファイルシステム）は見つけない。そうしたファイルに心当たりがあれば、(b) の前に同じように作業ツリーの外へ移す。止まったときは、示されたファイルを作業ツリーの外の `../merge-gate-ignored-<ブランチ>/` に同じ相対パスで移してから、(b) をやり直す。移せないとき、または移してよいか分からないときは、(b) を進めず、利用者が判断する。ブロック全体は括弧の中のサブシェルで走り、2 行目の `set -e` で、どれかの行が失敗すればそこで止まり、残りの行を走らせない（取ってこられないまま古い追跡ブランチに戻したり、退避できないまま変更を捨てたりしない）。サブシェルなので、端末に貼り付けて走らせても、失敗したときに端末のシェルは終わらず、後のコマンドにも `set -e` は残らない。HEAD がブランチにいないとき（detached HEAD）も、3 行目で止まる。前に作った `merge-gate-backup/<ブランチ>` が残っていれば、7 行目で、まだ何も変えずに止まるので、その中身を確かめて消してからやり直す。
 
 退避した変更と残した commit は、中身を確かめてから、必要なければ消す。stash の一覧は git のディレクトリを共有するほかの worktree のものも含むので、`git stash drop` を引数なしで実行しない。`git stash list --format='%gd %gs'` で `merge gate leftovers on <ブランチ>` の行を探し、その `stash@{n}` を名指しして消す。残した commit は `git branch -D merge-gate-backup/<ブランチ>` で消す。
 
@@ -842,7 +842,7 @@ git log --oneline "HEAD..refs/remotes/origin/$branch"
 set -e
 branch=$(git symbolic-ref --short HEAD)
 git fetch origin "+refs/heads/$branch:refs/remotes/origin/$branch"
-clash=$(git -c core.fsmonitor=false ls-files -z --others --ignored --exclude-standard | xargs -0 -r git ls-tree --name-only "refs/remotes/origin/$branch" --)
+clash=$(git -c core.fsmonitor=false ls-files -z --others --ignored --exclude-standard | xargs -0 -r git ls-tree --name-only "refs/remotes/origin/$branch" -- && git -c core.fsmonitor=false ls-files -z --others --ignored --exclude-standard | xargs -0 -r git ls-tree --name-only HEAD --)
 if [ -n "$clash" ]; then printf '%s\n' "$clash" | LC_ALL=C sed 's/\^/^^/g' | LC_ALL=C cat -vt; exit 1; fi
 git branch "merge-gate-backup/$branch" HEAD
 git stash push --include-untracked -m "merge gate leftovers on $branch"

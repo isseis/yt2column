@@ -842,8 +842,9 @@ func TestGuideMergeGateRecovery(t *testing.T) {
 }
 
 // TestGuideMergeGateRestoreStops runs the restore block of 8.3 where one of
-// its steps fails: a backup branch left by an earlier recovery, and a fetch
-// that cannot reach the remote. The block stops at the failing step, so
+// its steps fails: a backup branch left by an earlier recovery, a fetch that
+// cannot reach the remote, and an ignored file at a path that only the
+// remote branch, or only HEAD, tracks. The block stops at the failing step, so
 // HEAD stays where it was and the uncommitted fix stays in the work tree,
 // neither stashed nor discarded by a reset to the stale tracking branch.
 func TestGuideMergeGateRestoreStops(t *testing.T) {
@@ -863,15 +864,35 @@ func TestGuideMergeGateRestoreStops(t *testing.T) {
 		{"fetch_fails", func(t *testing.T, repo *testRepo) {
 			repo.Git("remote", "set-url", "origin", filepath.Join(t.TempDir(), "missing.git"))
 		}},
+		// The remote branch alone tracks the ignored file: a local commit
+		// stopped tracking it.
+		{"ignored_at_remote_path", func(t *testing.T, repo *testRepo) {
+			repo.Git("rm", "-q", "--cached", testFile)
+			repo.Git("commit", "-q", "-m", "untrack")
+			ignorePath(t, repo, testFile)
+		}},
+		// HEAD alone tracks the ignored file: its deletion is staged, so the
+		// stash would restore HEAD's file over it.
+		{"ignored_at_head_path", func(t *testing.T, repo *testRepo) {
+			const name = "docs/notes/local.md"
+			repo.Write(name, "committed locally\n")
+			repo.Git("add", name)
+			repo.Git("commit", "-q", "-m", "local file")
+			if got := repo.Git("ls-tree", "--name-only", "refs/remotes/origin/"+testBranch, "--", name); got != "" {
+				t.Fatalf("the remote branch tracks %s: %q", name, got)
+			}
+			repo.Git("rm", "-q", "--cached", name)
+			ignorePath(t, repo, name)
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			repo := newTestRepo(t)
 			head := strings.TrimSpace(repo.Git("rev-parse", "HEAD"))
 			repo.Git("commit", "-q", "--allow-empty", "-m", "local only")
-			local := strings.TrimSpace(repo.Git("rev-parse", "HEAD"))
 			repo.Write(testFile, fix)
 			tc.breakStep(t, repo)
+			local := strings.TrimSpace(repo.Git("rev-parse", "HEAD"))
 			cmd := exec.Command("sh", "-c", blocks[1]) //nolint:gosec // the guide's own code block, run in the test's repository
 			cmd.Dir = repo.Dir
 			cmd.Env = fixprguardtest.Env(repo.Home, repo.Dir)
@@ -889,6 +910,32 @@ func TestGuideMergeGateRestoreStops(t *testing.T) {
 				t.Errorf("stash holds %q, want no entry", list)
 			}
 		})
+	}
+}
+
+// ignorePath makes git ignore name in repo through the repository's
+// info/exclude file.
+func ignorePath(t *testing.T, repo *testRepo, name string) {
+	t.Helper()
+	exclude := strings.TrimSpace(repo.Git("rev-parse", "--git-path", "info/exclude"))
+	if !filepath.IsAbs(exclude) {
+		exclude = filepath.Join(repo.Dir, exclude)
+	}
+	if err := os.MkdirAll(filepath.Dir(exclude), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(exclude, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString("/" + name + "\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got := repo.Git("ls-files", "--others", "--ignored", "--exclude-standard", "--", name); strings.TrimSpace(got) != name {
+		t.Fatalf("git does not list %s as ignored: %q", name, got)
 	}
 }
 

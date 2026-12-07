@@ -749,11 +749,13 @@ It takes:
      diff, together with the places of each `resolution <id>` and
      `reference <id>` line.
 
-   For each `resolution <M>` line, build the `resolution` places of `M` and
-   save the diff of `main`'s side as "The merge check" step 1 says (its
-   `resolution` and "The diff of `main`'s side" bullets, with the same
-   overrides and `<merge-settings>`); their files in the scratchpad are what
-   the worker reads for `M`. An empty output is a failure here: the
+   For each merge commit `M` of a `resolution <M>` or `reference <M>` line,
+   save the diff of `main`'s side once, as "The merge check" step 1 says
+   (its "The diff of `main`'s side" bullet, with the same overrides). For
+   each `resolution <M>` line, also build the `resolution` places of `M` as
+   its `resolution` bullet says (with the same overrides and
+   `<merge-settings>`). These files in the scratchpad are what the worker
+   reads for `M`. An empty output of the re-merge is a failure here: the
    decision tool's merge computation found that `M`'s tree differs. For each
    `reference <M>` line, run the `merge-reference` mode as "The merge check"
    step 1 says:
@@ -894,8 +896,9 @@ part is a summary:
   those commits change, and the instruction never to read
   `git diff <RANGE>`. When the merge gate has `resolution` or
   `main-reference` places: each merge commit's full ID, the scratchpad files
-  that hold its `git show --remerge-diff` output and the diff of `main`'s
-  side, and its `main`-changed documents, with the instruction to read those
+  that hold the diff of `main`'s side and, for a merge commit with
+  `resolution` places, its `git show --remerge-diff` output, and its
+  `main`-changed documents, with the instruction to read those
   files and never run `git show --remerge-diff` itself (which writes
   temporary objects under `.git/objects`).
 - **Left out.** The places left out with their reasons. When the worker judges
