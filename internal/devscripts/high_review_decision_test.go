@@ -47,11 +47,7 @@ func loadHRDFixture(t *testing.T, contextContent, markersPlan, singlePlan string
 		})
 	base := sn.Value()
 	gf := newGitFixtureFromSnapshot(t, sn)
-	gf.fastTime = base.lastTime
-	gf.onFeature = true
-	gf.srcContent = "m0\n"
-	gf.srcKnown = true
-	gf.setCachedRefs(base.mb, base.mb)
+	gf.initFeatureShadow(base.lastTime, base.mb, base.mb)
 	return &hrdFixture{gitFixture: gf, mb: base.mb}
 }
 
@@ -89,10 +85,7 @@ func buildHRDBase(t *testing.T, dir, contextContent, markersPlan, singlePlan str
 		false,
 	)
 	f.gitIn(f.repo, "checkout", "-q", "-f", "feature")
-	f.onFeature = true
-	f.srcContent = "m0\n"
-	f.srcKnown = true
-	f.setCachedRefs(marks[1], marks[1])
+	f.initFeatureShadow(f.fastTime, marks[1], marks[1])
 	return hrdBase{mb: marks[1], lastTime: f.fastTime}
 }
 
@@ -760,13 +753,7 @@ func TestHighReviewDecision(t *testing.T) {
 			t.Run("symlinked single plan at HEAD without origin/main plan", func(t *testing.T) {
 				t.Parallel()
 				f := loadHRDFixture(t, realContext, "", "")
-				linkPath := filepath.Join(f.repo, rrSinglePlan)
-				if err := os.MkdirAll(filepath.Dir(linkPath), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.Symlink("target.md", linkPath); err != nil {
-					t.Fatal(err)
-				}
+				f.symlink(rrSinglePlan, "target.md")
 				f.commit("add symlinked single plan")
 				assertFailureRun(t, f.run(rrSinglePlan, "single", f.mb), "PLAN at HEAD is not a regular file")
 			})
@@ -774,19 +761,11 @@ func TestHighReviewDecision(t *testing.T) {
 			t.Run("symlinked plan at origin/main", func(t *testing.T) {
 				t.Parallel()
 				f := loadHRDFixture(t, realContext, "", "")
-				linkPath := filepath.Join(f.repo, rrSinglePlan)
-				if err := os.MkdirAll(filepath.Dir(linkPath), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.Symlink("target.md", linkPath); err != nil {
-					t.Fatal(err)
-				}
+				f.symlink(rrSinglePlan, "target.md")
 				f.commit("add symlinked plan to origin/main")
 				f.mb = f.head()
 				f.git("update-ref", "refs/remotes/origin/main", f.mb)
-				if err := os.Remove(linkPath); err != nil {
-					t.Fatal(err)
-				}
+				f.remove(rrSinglePlan)
 				f.write(rrSinglePlan, singlePlanWith(t, "low"))
 				f.commit("replace symlink with regular low plan")
 				assertFailureRun(t, f.run(rrSinglePlan, "single", f.mb), "PLAN at origin/main is not a regular file")

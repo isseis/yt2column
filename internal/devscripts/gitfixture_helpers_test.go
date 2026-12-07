@@ -35,10 +35,83 @@ type gitFixture struct {
 	onFeature          bool
 	srcContent         string
 	srcKnown           bool
+	featurePaths       map[string]struct{}
+	featurePathsKnown  bool
 	cachedHead         string
 	cachedHeadOK       bool
 	cachedOriginMain   string
 	cachedOriginMainOK bool
+}
+
+// cleanFixturePath normalizes a slash-separated repository path.
+func cleanFixturePath(path string) string {
+	return filepath.ToSlash(filepath.Clean(filepath.FromSlash(path)))
+}
+
+// isGitPath reports whether a cleaned repository path points to .git or an
+// entry inside it.
+func isGitPath(clean string) bool {
+	return clean == ".git" || strings.HasPrefix(clean, ".git/")
+}
+
+// invalidateGitState discards every piece of fast-import shadow state
+// (checked-out branch assumption, tracked feature-touched paths, cached
+// src.txt content, and cached ref OIDs) so subsequent helpers fall back to
+// plain git until state is known again.
+func (f *gitFixture) invalidateGitState() {
+	f.onFeature = false
+	f.srcKnown = false
+	f.featurePathsKnown = false
+	f.featurePaths = nil
+	f.invalidateRefCache()
+}
+
+// initFeatureShadow initializes the fast-import shadow state for a fixture
+// freshly checked out on branch feature at head/originMain with the base
+// src.txt content ("m0\n") and no feature-only commits yet.
+func (f *gitFixture) initFeatureShadow(lastTime int64, head, originMain string) {
+	f.fastTime = lastTime
+	f.onFeature = true
+	f.srcContent = "m0\n"
+	f.srcKnown = true
+	f.featurePaths = nil
+	f.featurePathsKnown = true
+	f.setCachedRefs(head, originMain)
+}
+
+// recordFeaturePath adds a cleaned path to the set of paths modified on
+// feature since the last merged origin/main when tracking is active.
+func (f *gitFixture) recordFeaturePath(clean string) {
+	if !f.featurePathsKnown {
+		return
+	}
+	if f.featurePaths == nil {
+		f.featurePaths = make(map[string]struct{})
+	}
+	f.featurePaths[clean] = struct{}{}
+}
+
+// featurePathsDisjoint reports whether feature-touched path tracking is active
+// and every key in files is a canonical work-tree path that neither equals nor
+// shares a file/directory prefix with any path touched on feature since the
+// last merged origin/main.
+func (f *gitFixture) featurePathsDisjoint(files map[string]string) bool {
+	if !f.featurePathsKnown {
+		return false
+	}
+	for rawPath := range files {
+		clean := cleanFixturePath(rawPath)
+		if rawPath != clean || clean == "" || clean == "." || strings.HasPrefix(clean, "/") ||
+			clean == ".." || strings.HasPrefix(clean, "../") || isGitPath(clean) {
+			return false
+		}
+		for touched := range f.featurePaths {
+			if clean == touched || strings.HasPrefix(clean, touched+"/") || strings.HasPrefix(touched, clean+"/") {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // invalidateRefCache discards both cached ref OIDs so the next read queries
@@ -186,9 +259,7 @@ func (f *gitFixture) gitRaw(args ...string) string {
 func (f *gitFixture) git(args ...string) string {
 	f.t.Helper()
 	f.syncWorkTree()
-	f.onFeature = false
-	f.srcKnown = false
-	f.invalidateRefCache()
+	f.invalidateGitState()
 	return f.gitIn(f.repo, args...)
 }
 
@@ -275,16 +346,26 @@ func (f *gitFixture) fastImport(commits []fastimporttest.Commit, resets []fastRe
 				f.cachedOriginMainOK = false
 			}
 		}
-		if c.Ref == "refs/heads/feature" && (touchesCheckedOut || f.onFeature) {
-			if f.onFeature {
-				f.workTreeDirty = true
-			}
-			if oid, ok := marks[c.Mark]; f.onFeature && c.Mark > 0 && ok && oid != "" {
-				f.cachedHead = oid
-				f.cachedHeadOK = true
-				headUpdated = true
+		if c.Ref == "refs/heads/feature" {
+			if len(c.Parents) == 1 {
+				for _, e := range c.Entries {
+					f.recordFeaturePath(cleanFixturePath(e.Path))
+				}
 			} else {
-				f.cachedHeadOK = false
+				f.featurePathsKnown = false
+				f.featurePaths = nil
+			}
+			if touchesCheckedOut || f.onFeature {
+				if f.onFeature {
+					f.workTreeDirty = true
+				}
+				if oid, ok := marks[c.Mark]; f.onFeature && c.Mark > 0 && ok && oid != "" {
+					f.cachedHead = oid
+					f.cachedHeadOK = true
+					headUpdated = true
+				} else {
+					f.cachedHeadOK = false
+				}
 			}
 		}
 	}
@@ -305,27 +386,31 @@ func (f *gitFixture) fastImport(commits []fastimporttest.Commit, resets []fastRe
 				f.cachedOriginMainOK = false
 			}
 		}
-		if r.ref == "refs/heads/feature" && (touchesCheckedOut || f.onFeature) {
-			if !f.onFeature {
-				f.cachedHeadOK = false
-				continue
-			}
-			f.workTreeDirty = true
-			switch {
-			case r.from.Mark > 0:
-				if oid, ok := marks[r.from.Mark]; ok && oid != "" {
-					f.cachedHead = oid
+		if r.ref == "refs/heads/feature" {
+			f.featurePathsKnown = false
+			f.featurePaths = nil
+			if touchesCheckedOut || f.onFeature {
+				if !f.onFeature {
+					f.cachedHeadOK = false
+					continue
+				}
+				f.workTreeDirty = true
+				switch {
+				case r.from.Mark > 0:
+					if oid, ok := marks[r.from.Mark]; ok && oid != "" {
+						f.cachedHead = oid
+						f.cachedHeadOK = true
+						headUpdated = true
+					} else {
+						f.cachedHeadOK = false
+					}
+				case r.from.OID != "":
+					f.cachedHead = r.from.OID
 					f.cachedHeadOK = true
 					headUpdated = true
-				} else {
+				default:
 					f.cachedHeadOK = false
 				}
-			case r.from.OID != "":
-				f.cachedHead = r.from.OID
-				f.cachedHeadOK = true
-				headUpdated = true
-			default:
-				f.cachedHeadOK = false
 			}
 		}
 	}
@@ -400,13 +485,15 @@ func (f *gitFixture) write(path, content string) {
 	f.t.Helper()
 	f.syncWorkTree()
 	f.pendingWrites = true
-	clean := filepath.ToSlash(filepath.Clean(filepath.FromSlash(path)))
-	if clean == ".git" || strings.HasPrefix(clean, ".git/") {
-		f.invalidateRefCache()
-	}
-	if clean == rrSource {
-		f.srcContent = content
-		f.srcKnown = true
+	clean := cleanFixturePath(path)
+	if isGitPath(clean) {
+		f.invalidateGitState()
+	} else {
+		f.recordFeaturePath(clean)
+		if clean == rrSource && f.onFeature {
+			f.srcContent = content
+			f.srcKnown = true
+		}
 	}
 	full := filepath.Join(f.repo, filepath.FromSlash(path))
 	if err := os.MkdirAll(filepath.Dir(full), fixtureDirMode); err != nil {
@@ -417,7 +504,61 @@ func (f *gitFixture) write(path, content string) {
 	}
 }
 
-// commit stages every change and commits it with message.
+// mutateWorkTree aligns any lazy fast-import state to HEAD before invoking
+// fn(f.repo) for direct filesystem edits (such as os.WriteFile, os.Symlink, or
+// os.Remove), then marks pendingWrites and invalidates cached source and
+// feature-path state so commit stages the edits instead of resetting them away.
+func (f *gitFixture) mutateWorkTree(fn func(repo string)) {
+	f.t.Helper()
+	f.syncWorkTree()
+	fn(f.repo)
+	f.pendingWrites = true
+	f.srcKnown = false
+	f.featurePathsKnown = false
+	f.featurePaths = nil
+}
+
+// symlink creates a symbolic link at path in the work tree pointing to target,
+// creating its parent directory after syncing any lazy fast-import state.
+func (f *gitFixture) symlink(path, target string) {
+	f.t.Helper()
+	clean := cleanFixturePath(path)
+	f.mutateWorkTree(func(repo string) {
+		full := filepath.Join(repo, filepath.FromSlash(path))
+		if err := os.MkdirAll(filepath.Dir(full), fixtureDirMode); err != nil {
+			f.t.Fatalf("create the directory of %s: %v", path, err)
+		}
+		if err := os.Symlink(target, full); err != nil {
+			f.t.Fatalf("symlink %s -> %s: %v", path, target, err)
+		}
+	})
+	if isGitPath(clean) {
+		f.invalidateGitState()
+	}
+}
+
+// remove removes path from the work tree after syncing any lazy fast-import
+// state.
+func (f *gitFixture) remove(path string) {
+	f.t.Helper()
+	clean := cleanFixturePath(path)
+	f.mutateWorkTree(func(repo string) {
+		full := filepath.Join(repo, filepath.FromSlash(path))
+		if err := os.Remove(full); err != nil {
+			f.t.Fatalf("remove %s: %v", path, err)
+		}
+	})
+	if isGitPath(clean) {
+		f.invalidateGitState()
+	}
+}
+
+// commit stages every work-tree change made through fixture helpers (write,
+// symlink, remove, mutateWorkTree, or git) and commits it with message.
+// Callers must not mutate files under f.repo directly via os.WriteFile or
+// os.Remove after a fast-import helper without going through those helpers:
+// syncWorkTree runs git reset --hard HEAD when workTreeDirty is set, which
+// would discard unsynced direct edits before staging.
 func (f *gitFixture) commit(message string) {
 	f.t.Helper()
 	f.syncWorkTree()

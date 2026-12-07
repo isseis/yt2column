@@ -3,6 +3,7 @@
 package devscripts
 
 import (
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -181,11 +182,7 @@ func newRRFixtureWithContext(t *testing.T, form, contextDoc string) *rrFixture {
 	sn := loadRRBase(t, contextDoc)
 	base := sn.Value()
 	gf := newGitFixtureFromSnapshot(t, sn)
-	gf.fastTime = base.lastTime
-	gf.onFeature = true
-	gf.srcContent = "m0\n"
-	gf.srcKnown = true
-	gf.setCachedRefs(base.mb, base.mb)
+	gf.initFeatureShadow(base.lastTime, base.mb, base.mb)
 	return &rrFixture{
 		gitFixture: gf,
 		form:       form, contextDoc: contextDoc, m0: base.m0, mb: base.mb, mainMerged: base.mb,
@@ -243,10 +240,7 @@ func buildRRBase(t *testing.T, dir, contextDoc string) rrBase {
 		false,
 	)
 	f.gitIn(f.repo, "checkout", "-q", "-f", "feature")
-	f.onFeature = true
-	f.srcContent = "m0\n"
-	f.srcKnown = true
-	f.setCachedRefs(marks[2], marks[2])
+	f.initFeatureShadow(f.fastTime, marks[2], marks[2])
 	return rrBase{m0: marks[1], mb: marks[2], lastTime: f.fastTime}
 }
 
@@ -349,6 +343,8 @@ func (f *rrFixture) merge(side string) string {
 	f.t.Helper()
 	f.syncWorkTree()
 	f.srcKnown = false
+	f.featurePathsKnown = false
+	f.featurePaths = nil
 	f.gitIn(f.repo, "merge", "-q", "--no-ff", "--no-edit", side)
 	f.invalidateHeadCache()
 	return f.head()
@@ -383,9 +379,9 @@ func (f *rrFixture) mainMerge(name string) string {
 // Invariant: next advances refs/remotes/origin/main with files and merge joins
 // feature and next with git merge's default commit message, keeping the
 // confirmable-merge premise check intact. Fast-import is used only when on
-// feature with no pending writes and oldMain is already merged into feature
-// (so first's tree contains all of oldMain's files); otherwise real git merge
-// computes the three-way merge tree.
+// feature with no pending writes, oldMain is already merged into feature, and
+// every path in files is known not to overlap with any path touched on feature
+// since oldMain; otherwise real git merge computes the three-way merge tree.
 func (f *rrFixture) mainMergeFiles(name string, files map[string]string) string {
 	f.t.Helper()
 	first := f.head()
@@ -394,9 +390,10 @@ func (f *rrFixture) mainMergeFiles(name string, files map[string]string) string 
 		oldMain = f.rev("refs/remotes/origin/main")
 	}
 	var next, merge string
-	if f.onFeature && !f.pendingWrites && f.mainMerged != "" && oldMain == f.mainMerged {
+	if f.onFeature && !f.pendingWrites && f.mainMerged != "" && oldMain == f.mainMerged && f.featurePathsDisjoint(files) {
 		entries := fastEntriesSorted(files)
 		next = f.fastCommit("refs/remotes/origin/main", []fastimporttest.Parent{{OID: oldMain}}, name, entries, false)
+		savedPaths, savedKnown := f.featurePaths, f.featurePathsKnown
 		merge = f.fastCommit(
 			"refs/heads/feature",
 			[]fastimporttest.Parent{{OID: first}, {OID: next}},
@@ -404,6 +401,8 @@ func (f *rrFixture) mainMergeFiles(name string, files map[string]string) string 
 			entries,
 			true,
 		)
+		f.featurePaths = savedPaths
+		f.featurePathsKnown = savedKnown
 		f.mainMerged = next
 	} else {
 		f.git("switch", "-q", "-d", oldMain)
@@ -416,6 +415,13 @@ func (f *rrFixture) mainMergeFiles(name string, files map[string]string) string 
 		f.git("switch", "-q", "feature")
 		f.git("merge", "-q", "--no-ff", "--no-edit", next)
 		merge = f.head()
+		f.mainMerged = ""
+	}
+	for path := range files {
+		if cleanFixturePath(path) == rrSource {
+			f.srcKnown = false
+			break
+		}
 	}
 	parents := strings.Fields(f.gitRaw("rev-list", "--parents", "-n", "1", merge))
 	branch := strings.Fields(f.gitRaw("rev-list", merge, "^refs/remotes/origin/main"))
@@ -1581,31 +1587,35 @@ func rrConfigBranch(f *rrFixture) []string {
 // fast-import state) observed at the end of the build. The repository is
 // under "state/repo" of the snapshot's directory.
 type rrConfigGroup struct {
-	args          []string
-	m0, mb        string
-	head          string
-	originMain    string
-	mainMerged    string
-	fastTime      int64
-	workTreeDirty bool
-	pendingWrites bool
-	onFeature     bool
-	srcContent    string
-	srcKnown      bool
+	args              []string
+	m0, mb            string
+	head              string
+	originMain        string
+	mainMerged        string
+	fastTime          int64
+	workTreeDirty     bool
+	pendingWrites     bool
+	onFeature         bool
+	srcContent        string
+	srcKnown          bool
+	featurePaths      map[string]struct{}
+	featurePathsKnown bool
 }
 
 func snapshotConfigGroup(f *rrFixture, args []string) rrConfigGroup {
 	g := rrConfigGroup{
-		args:          args,
-		m0:            f.m0,
-		mb:            f.mb,
-		mainMerged:    f.mainMerged,
-		fastTime:      f.fastTime,
-		workTreeDirty: f.workTreeDirty,
-		pendingWrites: f.pendingWrites,
-		onFeature:     f.onFeature,
-		srcContent:    f.srcContent,
-		srcKnown:      f.srcKnown,
+		args:              args,
+		m0:                f.m0,
+		mb:                f.mb,
+		mainMerged:        f.mainMerged,
+		fastTime:          f.fastTime,
+		workTreeDirty:     f.workTreeDirty,
+		pendingWrites:     f.pendingWrites,
+		onFeature:         f.onFeature,
+		srcContent:        f.srcContent,
+		srcKnown:          f.srcKnown,
+		featurePaths:      maps.Clone(f.featurePaths),
+		featurePathsKnown: f.featurePathsKnown,
 	}
 	if f.cachedHeadOK {
 		g.head = f.cachedHead
@@ -1623,15 +1633,20 @@ func applyConfigGroupState(gf *gitFixture, g rrConfigGroup) {
 	gf.onFeature = g.onFeature
 	gf.srcContent = g.srcContent
 	gf.srcKnown = g.srcKnown
+	gf.featurePaths = maps.Clone(g.featurePaths)
+	gf.featurePathsKnown = g.featurePathsKnown
 	gf.setCachedRefs(g.head, g.originMain)
+}
+
+func cloneConfigGroup(g rrConfigGroup) rrConfigGroup {
+	g.args = slices.Clone(g.args)
+	g.featurePaths = maps.Clone(g.featurePaths)
+	return g
 }
 
 // rrConfigGroupKind is the kind of the group branches. Decide is not run
 // while one is built (the build only makes commits).
-var rrConfigGroupKind = snapshottest.NewKind("rrConfigBranch", func(g rrConfigGroup) rrConfigGroup {
-	g.args = slices.Clone(g.args)
-	return g
-})
+var rrConfigGroupKind = snapshottest.NewKind("rrConfigBranch", cloneConfigGroup)
 
 // rrBeforeRunKind is the kind of the runs without a setting: what decide
 // printed and returned on a group's branch, run once per group.
@@ -1661,9 +1676,8 @@ func newRRBuildFixture(bt *testing.T, dir, form string, forms crossCheckForms, c
 	b := bs.Value()
 	gf := &gitFixture{
 		t: bt, home: bt.TempDir(), tmp: bt.TempDir(), repo: filepath.Join(stateDir, "repo"),
-		fastTime: b.lastTime, onFeature: true, srcContent: "m0\n", srcKnown: true,
 	}
-	gf.setCachedRefs(b.mb, b.mb)
+	gf.initFeatureShadow(b.lastTime, b.mb, b.mb)
 	return &rrFixture{
 		gitFixture: gf,
 		form:       form, forms: forms, contextDoc: contextDoc, m0: b.m0, mb: b.mb, mainMerged: b.mb,
@@ -1822,10 +1836,7 @@ func loadRRCase(t *testing.T, key []string, c rrCase, form string, forms crossCh
 // rrCaseKind is the kind of the prepared state of a shared case; it reuses
 // rrConfigGroup's shape (the arguments setup returned and the fixture's
 // commits).
-var rrCaseKind = snapshottest.NewKind("rrCase", func(g rrConfigGroup) rrConfigGroup {
-	g.args = slices.Clone(g.args)
-	return g
-})
+var rrCaseKind = snapshottest.NewKind("rrCase", cloneConfigGroup)
 
 // patternOverlapCase is a _context.md whose heavy (cross-check) and light
 // (cross-check-light) patterns either can match one model ID (overlap) or
@@ -3302,13 +3313,7 @@ func TestReviewRecordsCrossCheck(t *testing.T) {
 		t.Run("symlinked _context.md on origin/main", func(t *testing.T) {
 			t.Parallel()
 			f := newRRFixtureWithContext(t, form, "")
-			linkPath := filepath.Join(f.repo, filepath.FromSlash(contextDocRepoPath))
-			if err := os.MkdirAll(filepath.Dir(linkPath), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Symlink("target.md", linkPath); err != nil {
-				t.Fatal(err)
-			}
+			f.symlink(contextDocRepoPath, "target.md")
 			f.commit("add symlinked context")
 			f.mb = f.head()
 			f.git("update-ref", "refs/remotes/origin/main", f.mb)
