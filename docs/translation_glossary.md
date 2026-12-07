@@ -112,7 +112,7 @@
 | 進め方の記録 | process record | 要件定義書の状態表の `Process` 行。値は `` `simple` `` か `` `full` ``。値と記録の状態は `requirements_process.md`「Document Status Format」の「Process record」に定める |
 | 対処 | remedy | 問題が起きたときに開発者が取る手順。見出しでは "What to Do When ..." とする |
 | 高圧縮ファイル爆弾 | decompression bomb | 展開すると膨大なサイズになり、メモリなどを使い切らせる圧縮データ、およびそれを使った攻撃。HTTP 応答の gzip も含む。旧称: 圧縮爆弾 |
-| フェーズ | phase | `/fixpr` を構成する処理の単位（Phase 1〜6 と、その間の Phase 3.5・4.5。取得・トリアージ・修正・範囲の確認・build と push・ローカルのレビュー・返信と解決・PR の説明の確認）。`/relayreview` では、プロンプトを作るプロンプトのフェーズ（prompt phase）と、結果のファイルを取り込む結果のフェーズ（take phase）の 2 つ（タスク 0154）。staff の道具では、`staff-next` の 1 回の呼び出しが順に行う処理の単位（照合から結果の読み取りまでのフェーズ 1〜12）と、`staff-release` が順に行う処理の単位（タスク 0149 設計書 3.9・3.10）。「段」とは書かない。パイプラインの「ステージ」（stage）とは区別する |
+| フェーズ | phase | `/fixpr` を構成する処理の単位（Phase 1〜6 と、その間の Phase 3.5。取得・トリアージ・修正・範囲の確認・build と push・返信と解決・PR の説明の確認）。`/relayreview` では、プロンプトを作るプロンプトのフェーズ（prompt phase）と、結果のファイルを取り込む結果のフェーズ（take phase）の 2 つ（タスク 0154）。staff の道具では、`staff-next` の 1 回の呼び出しが順に行う処理の単位（照合から結果の読み取りまでのフェーズ 1〜12）と、`staff-release` が順に行う処理の単位（タスク 0149 設計書 3.9・3.10）。「段」とは書かない。パイプラインの「ステージ」（stage）とは区別する |
 | 信頼する著者 | trusted author | リポジトリへの書き込み権限（write・maintain・admin）を持つ、Bot でないアカウントと、自動レビュアーの一覧のどれかの名前の Bot のアカウント |
 | 自動レビュアー | automated reviewer | PR にレビューのスレッドを投稿する Bot |
 | 自動レビュアーの一覧 | automated reviewer list | `.claude/commands/_context.md` の「Automated reviewer list」に定める、スレッドを信頼する自動レビュアーの名前（GraphQL の `author.login` の形）の一覧。`fixprguard` には `--reviewer` で 1 つずつ渡す |
@@ -124,7 +124,7 @@
 | 手動の PR レビュー | manual PR review | 依頼のコメントで始まる CodeRabbit または Sourcery AI の PR レビュー。依頼のコメントは、利用者のアカウントが書いた、前後の空白を除く本文が `_context.md` の「PR reviewers」表の `Accepted requests` の値のどれかと等しいコメント。CodeRabbit・Sourcery AI とも、PR レビューはこの手動の PR レビューだけで運用する（0118 要件定義書 3.1、0138 要件定義書） |
 | 完了の印 | completion marker | 手動の PR レビューが、あるコミットまでのレビューを終えたことを示す、CodeRabbit または Sourcery AI の CheckRun の値。`fixprguard review-state` が `markers` として読む（0118 設計書 3.3） |
 | 自動の PR レビュー | automatic PR review | 依頼のコメントなしに push を契機として行われる PR レビュー。現在の運用では CodeRabbit・Sourcery AI とも行わず、`/runpr` は待たず、示さず、`fixprguard review-state` の `autoReview` の出力を無視する。完了の印にも数えない（0138 要件定義書） |
-| 試行 | attempt | ローカルの CLI レビューを 1 回試みること。CodeRabbit CLI の実行 1 回から成る。範囲ごとに最大 2 回（タスク 0049） |
+| 試行 | attempt | ローカルの CLI レビューを 1 回試みること。CodeRabbit CLI の実行 1 回から成る。PR ごとに 1 回（タスク 0151。以前は最大 2 回、タスク 0049） |
 | 指摘 | finding | レビューが挙げる個々の問題。スレッドとして投稿されるものと、レビューの本文にだけ書かれるものがある |
 | （行為の動詞で書く） | cover | レビュー・テスト・検査が、コミットやコードに及ぶこと。「覆う」とは訳さず、その行為の動詞で書く（例: the CLI did not review the commit →「CLI がレビューしなかったコミット」、a test covers the branch →「テストがその分岐を確かめる」）。名詞の coverage は「カバレッジ」 |
 | スレッド | thread | PR のファイル・行に紐づくレビューコメントの連なり。`/fixpr` が処理する単位 |
@@ -219,9 +219,10 @@
 | staff の `/runpr` | staff `/runpr` | staff が runpr の手順で送る `/runpr`。`fixpr.md` を走らせず、未解決のスレッドがあれば止まる。0143 の「`/runpr` から呼ばれたことの宣言」とは別のものである（0149 要件定義書 F-004） |
 | staff 稼働中 | staff active | workspace で staff がワークフローを進めている状態。この間、chief はその workspace に何も送らない（ADR-0046、0149 要件定義書 F-008） |
 | 上位モデルのレビュー | high-model review | ハーネスの `high` 役割のモデルで行う、正しさのレビューと弱いモデルの失敗のレビューの組（`_lib/high-review.md`）。旧称: Opus のレビュー |
-| クロスチェックの部分レビュー | cross-check partial review | タスクの PR を開く前に、4 つの基準に当たる箇所に絞って行う部分レビュー（`_lib/cross-check-review.md`）。PR の種類に応じて、重い側の役割か軽い側の役割のモデルで行う。旧称: Fable の部分レビュー |
+| クロスチェックの部分レビュー | cross-check partial review | 4 つの基準に当たる箇所に絞って行う部分レビュー（`_lib/cross-check-review.md`）。タスクの PR を開く前に行うものと、PR を作成した後に `/runpr` が行うマージの前のクロスチェックがある。PR の種類に応じて、重い側の役割か軽い側の役割のモデルで行う。旧称: Fable の部分レビュー |
+| マージの前のクロスチェック | merge gate | `/runpr` がマージの質問の前に、エスカレーションの判定の範囲のうち、記録から「見た」と分からないコミットを見る、クロスチェックの部分レビュー（`_lib/cross-check-review.md` の「Entry 5: merge gate」）。1 回の実行で最大 1 回走り、修正は `fixprguard review-push` で push する（タスク 0151） |
 | 重い側の役割（重い側） | heavy role | 要件・設計・3 文書の PR（`/mkreq`・`/mkarch`）のクロスチェックの部分レビューに使う役割 `cross-check`。Claude Code・Antigravity とも `fable` を割り当て、Antigravity からは起動しない（タスク 0131） |
-| 軽い側の役割（軽い側） | light role | 計画書だけの PR と実装の PR（`/mkplan`・`/runplan`）のクロスチェックの部分レビューに使う役割 `cross-check-light`。Claude Code では `opus`（effort `high`）、Antigravity では `claude-opus-5-5-high` を割り当てる（タスク 0131） |
+| 軽い側の役割（軽い側） | light role | 計画書だけの PR と実装の PR（`/mkplan`・`/runplan`）と、タスクを持たない単独の変更の PR（`/runpr` のマージの前のクロスチェック）のクロスチェックの部分レビューに使う役割 `cross-check-light`。Claude Code では `opus`（effort `high`）、Antigravity では `claude-opus-5-5-high` を割り当てる（タスク 0131） |
 | 引き継ぎ | handoff | Antigravity のセッションが重い側の部分レビューに達して push の前に止まり、利用者が Claude Code で `/crosscheck` を走らせ、Antigravity で同じコマンドを再実行して続ける一連の流れ（`_lib/cross-check-review.md`「The handoff stop」、タスク 0131） |
 | スクラッチパッド | scratchpad | 作業ツリーの外にある、セッション専用の一時ファイル置き場。追跡もコミットもしない |
 | 一時スクリプト | temporary script | タスクの `docs/tasks/NNNN_<name>/_checks/` に置くスクリプトと、その補助のファイル（データのファイル、テストの入力など）。用途（`diff` の確かめ、移行ゲート、前提の確認など）を問わない。`make test` も CI も実行しない（タスク 0124） |

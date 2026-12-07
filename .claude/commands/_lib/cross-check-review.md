@@ -8,27 +8,37 @@ The cross-check partial review has a worker running on the model of the
 harness's row for the role the PR kind names ("The PR kind": `cross-check`,
 the heavy role, or `cross-check-light`, the light role; `_context.md`,
 "Harness model mapping") review,
-before a task PR opens, only the places of the PR that meet one of four criteria
-("Scope criteria"), each with a narrow role. Its findings join the triage of
-the local CLI review (`_lib/local-cli-review.md`, "Triage rules"), so the
-fixes pass local CLI review and human review starts from the fixed PR.
+before a task PR opens, or before `/runpr` merges a PR (the merge gate), only
+the places of the PR that meet one of four criteria ("Scope criteria"), each
+with a narrow role. On the last phase group of an implementation PR its
+findings join the triage of the local CLI review
+(`_lib/local-cli-review.md`, "Triage rules"); everywhere else the session
+triages them alone by the same rules, and records its fixes on a
+`Cross-check fixes:` or `Merge gate fixes:` line ("Record lines") without
+running the CLI on them. Human review starts from the fixed PR.
 
-This file defines the procedure once. It has four entry points:
+This file defines the procedure once. It has six entry points:
 
 | Entry | Called by | What it does |
 |---|---|---|
-| Launch | `_lib/local-cli-review.md` step 1, when CROSS_CHECK is given, before the first attempt | Decides whether a valid record exists ("The validity decision"); when none does and the decision is not `MERGE`, builds the scope list, takes the state, and launches the cross-check worker in the background, or decides why it does not run |
-| Collection | `_lib/local-cli-review.md`, before the triage of the first attempt (also when the first attempt is `none`) | Waits for the cross-check worker, checks the state, the model, and the output, and returns the findings for the triage |
+| Launch | `_lib/local-cli-review.md` step 1, when CROSS_CHECK is given (only `runplan.md` step 7.7 gives it), before the attempt | Decides whether a valid record exists ("The validity decision"); when none does and the decision is not `MERGE`, builds the scope list, takes the state, and launches the cross-check worker in the background, or decides why it does not run |
+| Collection | `_lib/local-cli-review.md`, before the triage of the attempt (also when the attempt is `none`) | Waits for the cross-check worker, checks the state, the model, and the output, and returns the findings for the triage |
 | Checkpoint | `runplan.md` step 5a and step 8, before the green gate; `_lib/task-pr-handoff.md` Part B step 1.5, before CHECKS | Decides whether a valid record exists; on `MISSING` or `MERGE`, runs the remedy (the standalone path or the merge check), or stops for the handoff ("The handoff stop"), checks again, and on `VALID` leaves the checkpoint mark |
-| Pre-push | `_lib/task-pr-handoff.md` Part B step 2.6, after CHECKS and step 2.5, right before push | Two stages: the first decides whether a valid record exists (returning `D` on `VALID`, otherwise running the remedy or stopping for the handoff); the final stage, after the caller's re-checks, decides again and returns `D` on `VALID` or stops without pushing |
+| Launch alone | `runplan.md` step 7.7, when the branch already carries a local CLI review attempt | Decides whether a valid record exists; on `MISSING`, runs the standalone path and leaves its record lines to the caller's next commit ("Launch alone") |
+| Pre-push | `_lib/task-pr-handoff.md` Part B step 2.6, right before push | Two stages: the first decides whether a valid record exists (returning `D` on `VALID`, otherwise running the remedy or stopping for the handoff); the final stage, after the caller's re-checks, decides again and returns `D` on `VALID` or stops without pushing |
+| Merge gate | `runpr.md` step 3, before the merge, under the guard tool's `review-check` | Reviews what the decision tool's `merge-gate` mode lists, triages and fixes, and makes the record commit, pushing nothing ("Entry 5: merge gate") |
 
-Two task PRs pass CROSS_CHECK to the local CLI review: a task-document PR
-(`_lib/task-pr-handoff.md` Part B step 1) and the last phase group of an
-implementation PR (`runplan.md` step 7.7). A PR gets one cross-check partial
-review, plus one more for commits a valid record does not cover ("The
+Only the last phase group of an implementation PR passes CROSS_CHECK to the
+local CLI review (`runplan.md` step 7.7, when the branch carries no local CLI
+review attempt yet); when it carries one, step 7.7 runs "Launch alone"
+instead. A task-document PR gets its cross-check partial review from the
+remedy of the checkpoint entry (`_lib/task-pr-handoff.md` Part B step 1.5),
+on the standalone path. A PR gets one cross-check partial review before it
+opens, plus one more for commits a valid record does not cover ("The
 validity decision"), or a merge check ("The merge check") when only
-unconfirmed confirmable merge commits remain. Neither procedure runs again
-after the fixes of its own triage.
+unconfirmed confirmable merge commits remain; before the merge, `/runpr`
+runs the merge gate over what no review is known to have seen. None of
+these procedures runs again after the fixes of its own triage.
 
 This file and the prompt it builds never name a concrete model ID (one that
 carries a model version). A worker that does not run on its role's model
@@ -47,8 +57,8 @@ CROSS_CHECK, the input a caller passes, is these three values:
 
 | Input | Meaning |
 |---|---|
-| COMMAND | The name of the command whose PR this is: `mkreq`, `mkarch`, `mkplan`, or `runplan`. It decides the PR kind ("The PR kind") |
-| TASK_DIR | The task directory. The prior documents and the settled issues are read from it, and PLAN, its `03_implementation_plan.md`, is passed to the validity decision (the path is known even before the plan exists) |
+| COMMAND | The name of the command whose PR this is: `mkreq`, `mkarch`, `mkplan`, or `runplan`, or `standalone` for a change without a task. It decides the PR kind ("The PR kind") |
+| TASK_DIR | The task directory. The prior documents and the settled issues are read from it, and PLAN, its `03_implementation_plan.md`, is passed to the validity decision (the path is known even before the plan exists). Not given for COMMAND `standalone`, and not given to the merge gate when the caller cannot tell the task ("Entry 5: merge gate") |
 | SELF_REJECTED | The findings this session rejected in its earlier reviews (the self-review, the subagent reviews), each as its location and a summary in your own words; empty when there are none |
 
 ### The PR kind
@@ -66,8 +76,11 @@ role, or a KIND.
 | `mkarch` | `heavy` | `cross-check` | `documents` |
 | `mkplan` | `light` | `cross-check-light` | `documents` |
 | `runplan` | `light` | `cross-check-light` | `implementation` |
+| `standalone` | `light` | `cross-check-light` | `standalone` |
 
-`/mkreq` passes `mkreq` in the full and the simple process alike. A COMMAND
+`/mkreq` passes `mkreq` in the full and the simple process alike. Only the
+merge gate takes `standalone` (`runpr.md` step 3 derives COMMAND from the
+kind of the PR). A COMMAND
 that is not in the table is a mistake in the procedure: launch no worker,
 run no validity decision, write no record, and stop the calling command,
 reporting the value; never read it as either side.
@@ -88,9 +101,8 @@ SELF_REJECTED = the findings steps 7 and 7.5 rejected in this session
 (empty when the session runs the checkpoint alone); `_lib/task-pr-handoff.md`
 Part B passes its caller's CROSS_CHECK.
 
-The launch entry returns nothing to its caller but `HANDOFF` when it stops
-for the handoff ("The handoff stop"), with no RANGE or STATUS. The
-collection entry and the standalone path return:
+The launch entry returns nothing to its caller. The collection entry, the
+standalone path, and the merge gate return:
 
 | Output | Meaning |
 |---|---|
@@ -103,9 +115,9 @@ collection entry and the standalone path return:
 | SCOPE_LIST | The scope list ("Scope criteria") |
 | OUTPUT_FILE | The scratchpad file that holds the worker's whole output, for the user to look at; it never goes into a commit |
 
-When the launch entry finds a valid record (`VALID`) or `MERGE`, or returns
-`HANDOFF` ("The handoff stop"), and launches nothing, the collection entry
-does nothing, and the local CLI review goes on as without CROSS_CHECK.
+When the launch entry finds a valid record (`VALID`) or `MERGE` and
+launches nothing, the collection entry does nothing, and the local CLI
+review goes on as without CROSS_CHECK.
 
 ## Authorization and constraints
 
@@ -245,7 +257,7 @@ neither the merge-base nor a commit of `origin/main..HEAD`.
 
    | Case | Handling |
    |---|---|
-   | This harness has the PR kind's role row, and its `Launch` is `none` (the heavy role on Antigravity) | The handoff: return `HANDOFF` to the caller and write no `not run` record ("The handoff stop"). The exception is the standalone path run as the fallback of "The merge check" step 1 (its git failure), which records `not run agent-cannot-call` as the next row does ("The handoff stop") |
+   | This harness has the PR kind's role row, and its `Launch` is `none` (the heavy role on Antigravity) | STATUS is `not run agent-cannot-call`, as in the next row. The checkpoint and pre-push entries never come here this way: they take the handoff before they run the standalone path ("The handoff stop"). It is reached by the merge gate and by the standalone path run as the fallback of "The merge check" step 1 (its git failure) |
    | This harness has no row for that role, or the adapter cannot launch its worker in this context (`_lib/harness.md`, "OpenCode Fallback Rules", or an adapter's rule for a context without its worker launcher; for example `/runplan` running on OpenCode, or a nested `invoke_subagent`) | STATUS is `not run agent-cannot-call`, and the collection entry returns it with RANGE, no COST, and the scope list left out |
 3. When this session launched a cross-check worker or a timer in an earlier
    run that may still be running, stop them as the adapter's `pinned-worker`
@@ -266,15 +278,15 @@ neither the merge-base nor a commit of `origin/main..HEAD`.
    (a task ID or a worker name) and the time of the launch.
 8. Keep the handle of the 30-minute timer the adapter's `pinned-worker`
    starts with the launch (`timer-wait`); start no second one. The caller
-   then runs the first attempt of the local CLI review in the
+   then runs the attempt of the local CLI review in the
    foreground.
 
 From the launch to the exit of the collection entry, make no commit.
 
 ## Entry 2: collection
 
-When the launch entry found a valid record (`VALID`) or `MERGE`, or returned
-`HANDOFF`, and launched nothing, return at once with nothing.
+When the launch entry found a valid record (`VALID`) or `MERGE` and
+launched nothing, return at once with nothing.
 
 When it decided `not run agent-cannot-call`, return that STATUS with RANGE.
 
@@ -316,32 +328,52 @@ stop the worker and the timer as the adapter says, run the exit comparison
 result, and record nothing: a run of the command again launches the worker
 again.
 
+## Launch alone
+
+`runplan.md` step 7.7 runs it in place of the local CLI review's launch,
+when the branch already carries a local CLI review attempt (the decision
+tool's `cli-attempts` mode printed `SOME`), so the cross-check partial review
+runs without the CLI. It takes CROSS_CHECK from its caller.
+
+1. Look COMMAND up in "The PR kind", and run "The validity decision" with
+   `<ENTRY>` = `launch` (as launch entry step 1 does).
+2. On `VALID` or `MERGE`, do nothing and return: as for the launch entry,
+   unconfirmed merge commits are left to the merge check of the checkpoint
+   entry (`runplan.md` step 5a).
+3. On `MISSING <START>`, run "The standalone path" with RANGE =
+   `<START>..HEAD` and the caller's CROSS_CHECK, but make no record commit:
+   return its record lines (its step 4) to the caller, whose next commit
+   (`runplan.md` step 7.8) carries them, as a local CLI review with RECORD
+   `return` leaves its lines.
+
 ## The standalone path
 
-The checkpoint entry, the pre-push entry, and "The merge check" (when the
-range commands fail) run it with RANGE from the caller (`<START>..HEAD` from
-the validity decision, or `<merge-base>..HEAD`).
+The checkpoint entry, the pre-push entry, "Launch alone", `/crosscheck`, and
+"The merge check" (when its range commands fail) run it with RANGE from the
+caller (`<START>..HEAD` from the validity decision, or `<merge-base>..HEAD`).
 
 1. Confirm `git status --short` is empty; when it is not, stop and report,
    committing or discarding nothing. Launch with the caller's RANGE (launch
    entry steps 2 to 8; there is no local CLI review to run in parallel), and
    collect (the collection entry).
 2. Triage the worker's findings alone by `_lib/local-cli-review.md`, "Triage
-   rules", and fix as its step 5 says.
-3. When something was fixed, follow `_lib/local-cli-review.md` with **BASE**
-   = the HEAD before the first fix, **SCOPE** = the cross-check fixes,
-   **SUMMARY** = the caller's summary, and **RECORD** = `return`, without
-   CROSS_CHECK. When its attempt is `none`, its Terms give the fix range as a
-   `Local CLI review: not run` line.
-4. Write the record lines it returned and the cross-check lines of "Record lines"
-   in one record commit: an empty commit (`git commit --allow-empty -F
-   <file>`) with a subject line of your own that starts with no record line
-   prefix, after the check of `_lib/local-cli-review.md` step 7, "Mention
-   check" (as "Record lines" says), and the post-exit comparison of "The
-   state check".
+   rules", and fix and commit as its step 5 says, with no local CLI review
+   record line in the fix commits. Do not run the local CLI review on the
+   fixes.
+3. When something was fixed, the record holds a `Cross-check fixes:` line
+   ("Record lines") from the HEAD before the first fix to the HEAD after the
+   last one. The validity decision reads it as a fix of the same run (rule
+   2).
+4. Write the `Cross-check fixes:` line, when there is one, and the
+   cross-check lines of "Record lines" in one record commit: an empty commit
+   (`git commit --allow-empty -F <file>`) with a subject line of your own
+   that starts with no record line prefix, after the check of
+   `_lib/local-cli-review.md` step 7, "Mention check" (as "Record lines"
+   says), and the post-exit comparison of "The state check". Under "Launch
+   alone", return the lines instead, and make no commit.
 
-When the path stops (the state check, the mention check, or the local CLI
-review stops), push nothing and do not open the PR.
+When the path stops (the state check or the mention check), push nothing and
+do not open the PR.
 
 ## Entry 3: checkpoint
 
@@ -359,10 +391,10 @@ Takes CROSS_CHECK (`COMMAND`, `TASK_DIR`, `SELF_REJECTED`) from its caller.
      CROSS_CHECK;
    - on `MERGE <n>`, run "The merge check" once for each listed merge commit,
      oldest first (in the order printed).
-   When the remedy stops (dirty work tree, state check, mention check, or
-   local CLI review stopped), push nothing, do not open the PR, and stop and
-   report the stop reason, the current `HEAD`, and the commits created since
-   `ENTRY_HEAD` (`git log --format='%h %s' <ENTRY_HEAD>..HEAD`).
+   When the remedy stops (dirty work tree, state check, or mention check),
+   push nothing, do not open the PR, and stop and report the stop reason,
+   the current `HEAD`, and the commits created since `ENTRY_HEAD`
+   (`git log --format='%h %s' <ENTRY_HEAD>..HEAD`).
    Then run "The validity decision" again with `<ENTRY>` = `checkpoint`.
    When it prints `VALID`, go on. Otherwise (`MISSING`, `MERGE`, or a
    failure: a command failed, the third line exited with a status other than
@@ -378,8 +410,7 @@ Takes CROSS_CHECK (`COMMAND`, `TASK_DIR`, `SELF_REJECTED`) from its caller.
    single-parent commits made after the mark — green-gate fixes, end-of-task
    check fixes, the diff-record recheck, the commits of "Before the PR",
    task-document PR CHECKS fixes in `_lib/task-pr-handoff.md` Part B step 2,
-   local CLI coverage fixes and record commits in Part B step 2.5, and the
-   remedy and re-check commits of Part B step 2.6 — do not invalidate the
+   and the remedy and re-check commits of Part B step 2.6 — do not invalidate the
    record (a merge commit after the mark still waits for the merge check).
 
 ## Entry 4: pre-push
@@ -405,9 +436,8 @@ them, the caller runs its re-checks (AFTER_REMEDY, README sync, and CHECKS).
      merge commit, oldest first. When the cross-check worker or the merge
      check does not run (`not run`),
      do not stop: its record commit records `not run` and execution
-     continues. When the remedy stops (dirty work tree, state check, mention
-     check, or local CLI review stopped), push nothing, do not open the PR,
-     and stop and report the stop reason, the current `HEAD`, and the
+     continues. When the remedy stops (dirty work tree, state check, or
+     mention check), push nothing, do not open the PR, and stop and report the stop reason, the current `HEAD`, and the
      commits created since `ENTRY_HEAD`
      (`git log --format='%h %s' <ENTRY_HEAD>..HEAD`). Otherwise return
      `REMEDY` = `done` and `ENTRY_HEAD` to the caller for its re-checks.
@@ -438,12 +468,13 @@ just before the PR ("Running again after the handoff").
 
 **Where it is entered.** Only these places enter it, and only when the
 validity decision's result is `MISSING <START>` and the PR kind's role row
-has `Launch` `none` (launch entry step 2, its first row):
+has `Launch` `none` (launch entry step 2, its first row). A task-document PR
+on such a harness stops at the first of them, since its branch holds no
+cross-check record before the PR opens:
 
 | Place | What happens |
 |---|---|
-| The launch entry, in the local CLI review of `_lib/task-pr-handoff.md` Part B step 1 | Launch no worker and return `HANDOFF`. The collection entry does nothing, and the local CLI review goes on as without CROSS_CHECK and makes its record commit, which holds no cross-check line. It returns `HANDOFF` to its caller, and Part B step 1 runs "How to stop" below before the README sync |
-| The checkpoint entry (Part B step 1.5), at its first decision (Entry 3 step 1) | Run no standalone path; run "How to stop" below |
+| The checkpoint entry (Part B step 1.5), at its first decision (Entry 3 step 1) | Run no standalone path; run "How to stop" below, before the README sync of Part B |
 | The first stage of the pre-push entry (Part B step 2.6) | The same as the checkpoint entry |
 
 `VALID` and `MERGE` are not a handoff; the merge check of `MERGE` runs, as
@@ -465,8 +496,8 @@ remedy that was the merge check, since a first decision that reads
 **A git failure of the merge check.** When the merge check's range commands
 fail and it falls back to the standalone path ("The merge check", step 1),
 the standalone path on a heavy PR on Antigravity does not hand off: it
-records `not run agent-cannot-call` and goes on (the exception of launch
-entry step 2's first row). Handing off would loop: `/crosscheck` would find
+records `not run agent-cannot-call` and goes on (launch entry step 2's
+first row). Handing off would loop: `/crosscheck` would find
 the last record a valid run record with only the merge waiting and print
 that no review is needed, and the command run again would stop at the same
 place. Stopping without a handoff is not taken either: task 0114 rejected a
@@ -511,8 +542,8 @@ Whether the command run again may go on, and how, is defined by
 only the mark and how the validity decision treats the run again:
 
 - **After `/crosscheck`.** The commits after `/crosscheck`'s record are its
-  own fixes, inside the seen range of its record commit, and that record
-  commit, which is empty. The checkpoint entry of the run again finds the
+  own fixes, inside the range of the `Cross-check fixes:` line of its record
+  commit, and that record commit, which is empty. The checkpoint entry of the run again finds the
   record valid and leaves the checkpoint mark, so the commits made after it
   (CHECKS fixes and the like) do not invalidate the record and the run does
   not stop here again.
@@ -538,12 +569,36 @@ cross-check partial review over the whole PR.
 
 1. **Confirm clean tree and build the range list.** Confirm `git status --short`
    is empty; when it is not, stop and report without committing or discarding
-   anything. Run the commands below with the fixed git overrides
-   (`-c core.attributesFile=/dev/null -c core.quotePath=true -c diff.relative=false -c diff.noprefix=false -c color.ui=false -c log.showSignature=false -c advice.graftFileDeprecated=false -c i18n.logOutputEncoding=UTF-8`),
-   writing each command's stdout and stderr to separate new files in the
-   scratchpad outside the work tree:
+   anything. Then:
+   - **`main-reference` (PR places referencing documents `main` brought in):**
+     run the `merge-reference` mode of the decision tool, as
+     `_lib/decide-tool.md` says, with `<MERGE>` = `M` and `<HEAD>` =
+     `git rev-parse HEAD`, before any git command of this step:
+
+     ```bash
+     git rev-parse --verify 'refs/remotes/origin/main^{commit}'
+     git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
+     bash <launcher> --run <command-run> <origin-main-commit> review-records merge-reference <MERGE> <HEAD>
+     ```
+
+     On exit `3` (a build failure), stop as `_lib/decide-tool.md`, "A build
+     failure", says. The `CHANGED` paths are the `main`-changed documents
+     list, and each `PLACES` line (`<path>:<line>`) is a place with criterion
+     `main-reference`. Any other failure, or output of another form, is a
+     git failure (below): the mode also fails when `M` meets a refusal rule
+     of `internal/gitmerge` (a merge driver other than `text`,
+     `info/attributes`, `merge.default`).
+   - Run the commands below with the fixed git overrides
+     (`-c core.attributesFile=/dev/null -c core.quotePath=true -c diff.relative=false -c diff.noprefix=false -c color.ui=false -c log.showSignature=false -c advice.graftFileDeprecated=false -c i18n.logOutputEncoding=UTF-8`),
+     writing each command's stdout and stderr to separate new files in the
+     scratchpad outside the work tree.
    - **`resolution` (places resolved by hand):** run
-     `git <overrides> show --remerge-diff --format= --no-color --no-textconv --no-ext-diff <M>`.
+     `git <overrides> <merge-settings> show --remerge-diff --format= --no-color --no-textconv --no-ext-diff <M>`,
+     where `<merge-settings>` are the settings of the decision tool's merge
+     computation (`internal/gitmerge`), so the re-merge reads the attributes
+     of `M`'s first parent's tree only, never the work tree's
+     `.gitattributes`:
+     `-c attr.tree=<M>^1 -c merge.directoryRenames=false -c merge.renames=true -c merge.renormalize=false -c rerere.enabled=false -c merge.renameLimit=7000 -c diff.renameLimit=7000`.
      For each diff hunk, add `<path>:<start>-<end>` (lines in `M`'s tree)
      with criterion `resolution`. For a file that carries a `remerge CONFLICT`
      header with no hunk (binary, mode, or rename conflict), or a file absent
@@ -552,29 +607,21 @@ cross-check partial review over the whole PR.
      `resolution` (instructing the subagent to read a deleted file from
      `<M>^1`'s tree). When the output is empty, there are no `resolution`
      places.
-   - **`main-reference` (PR places referencing documents `main` brought in):**
-     run `git <overrides> diff --name-only --no-color --no-textconv --no-ext-diff <M>^1...<M>^2`
-     and keep only the paths under `docs/dev/adr/`, `docs/tasks/`, or
-     `.claude/commands/` (the `main`-changed documents list). Save
+   - **The diff of `main`'s side:** save
      `git <overrides> diff --no-color --no-textconv --no-ext-diff <M>^1...<M>^2`
-     to a scratchpad file for the subagent to read. List PR-changed files with
-     `git <overrides> diff --name-only --no-color --no-textconv --no-ext-diff <merge-base>..HEAD`
-     (where `<merge-base>` = `git merge-base origin/main HEAD`). Search those
-     PR-changed files for references to any path, basename, ADR number
-     (`ADR-NNNN`), or task number (`NNNN` of the task directory) in the
-     `main`-changed documents list, and add each matching place
-     (`<path>:<start>-<end>`, `<path>#<heading>`, or `<path>`) with criterion
-     `main-reference`.
+     to a scratchpad file for the subagent to read.
    - **Empty range list:** when neither `resolution` nor `main-reference` has
      any place, still run the merge check (there is no `no-target` reason)
      and pass the `main`-changed documents list so the subagent confirms
      nothing was missed.
-   - **Git failure (fallback to the cross-check partial review):** if any command above exits with a
-     status other than `0` or writes anything to standard error, do not run
-     the merge check and write no merge check record; instead, run "The
-     standalone path" with RANGE = `<merge-base>..HEAD` and the caller's
-     CROSS_CHECK, and skip any remaining merge commits in the current loop (the
-     standalone path's record at `HEAD` covers them).
+   - **Git failure (fallback to the cross-check partial review):** if the
+     `merge-reference` mode fails as above, or any git command above exits
+     with a status other than `0` or writes anything to standard error, do
+     not run the merge check and write no merge check record; instead, run
+     "The standalone path" with RANGE = `<merge-base>..HEAD` (where
+     `<merge-base>` = `git merge-base origin/main HEAD`) and the caller's
+     CROSS_CHECK, and skip any remaining merge commits in the current loop
+     (the standalone path's record at `HEAD` covers them).
 2. **Launch, wait, and collect.**
    - When this harness cannot run `pinned-worker` with the role `high` (for
      example `/runplan` running on OpenCode), do not launch: STATUS is
@@ -634,15 +681,16 @@ cross-check partial review over the whole PR.
      INVALID with that reason. When you confirm such a finding yourself and
      restate it at a valid location, it goes to FINDINGS like the others.
    When neither step 2 nor step 3 set a `not run` STATUS, STATUS is `run`.
-4. **Triage, fix, and review fixes.** When STATUS is `run`, triage FINDINGS
-   by `_lib/local-cli-review.md`, "Triage rules", and fix as its step 5 says
+4. **Triage and fix.** When STATUS is `run`, triage FINDINGS by
+   `_lib/local-cli-review.md`, "Triage rules", and fix and commit as its
+   step 5 says, with no local CLI review record line in the fix commits
    (running the post-exit comparison of "The state check" before each fix
-   commit). When something was fixed, follow `_lib/local-cli-review.md` with
-   **BASE** = the `HEAD` before the first fix, **SCOPE** = the merge check
-   fixes, **SUMMARY** = the caller's summary, and **RECORD** = `return`,
-   without CROSS_CHECK. When the local CLI review stops, push nothing and stop.
-5. **Record commit.** Write the record lines the local CLI review returned
-   (if any) and this merge check's lines of "Record lines"
+   commit). Do not run the local CLI review on the fixes. When something was
+   fixed, the record commit holds a `Cross-check fixes:` line ("Record
+   lines") from the `HEAD` before the first fix to the `HEAD` after the last
+   one; the validity decision reads it as a fix of the merge check (rule 4).
+5. **Record commit.** Write the `Cross-check fixes:` line (if any) and this
+   merge check's lines of "Record lines"
    (`Merge check: run` or `Merge check: not run`, `Merge check scope:`, and
    `Merge check finding:`, fixed and `invalid` ones included) in one empty
    commit (`git commit --allow-empty -F <file>`) with a subject line of your
@@ -652,15 +700,150 @@ cross-check partial review over the whole PR.
    state check". On `not run`, do not stop: the record names `M`, so `M`
    counts as confirmed and execution continues.
 
+## Entry 5: merge gate
+
+`runpr.md` step 3 runs it before the merge, after the decision tool's
+`merge-gate` mode printed `REVIEW` or `WHOLE` and the guard tool's
+`review-begin` took its baseline. It reviews what no review is known to have
+seen, triages and fixes, and makes the record commit. It pushes nothing: the
+caller pushes with the guard tool's `review-push`.
+
+It takes:
+
+- **COMMAND** and **TASK_DIR** — as in "Inputs and outputs". `runpr.md`
+  step 3 derives COMMAND from the kind of the PR, and passes no TASK_DIR when
+  it cannot tell the task. SELF_REJECTED is empty.
+- **GATE** — the output of the `merge-gate` mode: its first line and its
+  `<n>` lines.
+- **GUARD** — the guard tool's `review-check` call the caller passes
+  (`fixprguard review-check --protocol <N> --baseline <token>`). Run it, each
+  time as a call of its own from ROOT, where the steps below say. Go on only
+  when it exits 0; on any other result (exit code 1, 2, or 3, a signal, or
+  output that cannot be read), stop this entry and the calling command, run
+  no further git, and return the result for the caller's report.
+- **ROOT** — the absolute path of the worktree root, which the caller
+  recorded without running git. GUARD runs from it.
+- **BEGIN_HEAD** — the `head` that `review-begin` printed, which the caller
+  checked equals the HEAD it passed to the `merge-gate` mode, so GATE was
+  computed for it.
+
+1. **Start.** Look COMMAND up in "The PR kind" (a COMMAND not in it stops,
+   as that section says). Run GUARD. Confirm `git status --short` is empty;
+   when it is not, stop and report, committing or discarding nothing. Keep
+   HEAD_GATE = `git rev-parse HEAD`, the HEAD the worker sees. When
+   HEAD_GATE is not BEGIN_HEAD, stop this entry and the calling command,
+   run no further git, and return that HEAD moved after the baseline: GUARD
+   passes a HEAD that has moved by single-parent commits, but GATE lists
+   only what it computed for BEGIN_HEAD, so a record up to HEAD_GATE would
+   count commits no worker read.
+2. **The target.** Read GATE's first line:
+   - `REVIEW <START> <n> range`: RANGE = `<START>..HEAD`, read as one diff,
+     as on the standalone path.
+   - `REVIEW <START> <n> commits`: RANGE = `<START>..HEAD` is the range of
+     the record. The worker reads, in place of `git diff <RANGE>`, the diff
+     of each `commit <id>` line (`git show <id>`) and the places of each
+     merge commit of a `resolution <id>` or `reference <id>` line. It never
+     reads `git diff <START>..HEAD`: START is then the merge-base, and that
+     diff would hold the PR's commits already seen.
+   - `WHOLE <merge-base> <n>`: RANGE = `<merge-base>..HEAD`, read as one
+     diff, together with the places of each `resolution <id>` and
+     `reference <id>` line.
+
+   For each merge commit `M` of a `resolution <M>` or `reference <M>` line,
+   save the diff of `main`'s side once, as "The merge check" step 1 says
+   (its "The diff of `main`'s side" bullet, with the same overrides). For
+   each `resolution <M>` line, also build the `resolution` places of `M` as
+   its `resolution` bullet says (with the same overrides and
+   `<merge-settings>`). These files in the scratchpad are what the worker
+   reads for `M`. An empty output of the re-merge is a failure here: the
+   decision tool's merge computation found that `M`'s tree differs. For each
+   `reference <M>` line, run the `merge-reference` mode as "The merge check"
+   step 1 says:
+
+   ```bash
+   git rev-parse --verify 'refs/remotes/origin/main^{commit}'
+   git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
+   bash <launcher> --run <command-run> <origin-main-commit> review-records merge-reference <MERGE> <HEAD>
+   ```
+
+   with `<MERGE>` = `M` and `<HEAD>` = HEAD_GATE (`_lib/decide-tool.md`).
+   Its `PLACES` are places with criterion `main-reference`, and its
+   `CHANGED` paths are `M`'s `main`-changed documents. When the `PLACES` of
+   all `reference` lines are more than 200 (the bound past which the mode
+   prints `WHOLE`), pass the `CHANGED` paths of each in their place, as the
+   documents the worker checks the PR against. On exit `3` of the decision
+   tool, stop as `_lib/decide-tool.md`, "A build failure", says. On any
+   other failure of a command of this step, make no record and no commit,
+   and return to the caller that the gate did not run because its input
+   could not be built; the caller handles it as a failure of the
+   `merge-gate` mode.
+3. **Launch and collect.** Launch and collect as the standalone path's
+   step 1 does: launch entry steps 2, 3, and 5 to 8 with the PR kind's
+   role, RANGE, and the prompt of "The prompt", then the collection entry,
+   with the same 30-minute timer. In place of launch entry step 4, build
+   the scope list ("Scope criteria") over what the worker reads (step 2):
+   in the `commits` form, from `git show <id>` of each `commit` line, never
+   from `git diff <RANGE>`; and add the `resolution` and `main-reference`
+   places to it. When the adapter's `pinned-worker` exports the git inputs
+   to the scratchpad (Antigravity), it exports what step 2 lists for the
+   worker to read, as its merge gate export says. When this harness cannot launch the worker of the
+   PR kind's role (either row of launch entry step 2), STATUS is
+   `not run agent-cannot-call`; go to step 5. When the collection entry stops
+   (a state difference), stop this entry and the calling command, with no
+   commit.
+4. **Triage and fix.** When STATUS is `run`, triage FINDINGS alone by
+   `_lib/local-cli-review.md`, "Triage rules", and fix and commit as its
+   step 5 says, with these differences:
+   - Do not run the local CLI review, and write no record line in a fix
+     commit.
+   - Run GUARD before the build checks, again before the README sync check
+     when that check runs, and again right before staging; between that last
+     GUARD and the commit, run no git but the staging and the commit.
+   - Run each target of the build checks, and each `git commit`, as one
+     `long-run` (`_lib/harness.md`, "The `long-run` contract") with CAP 30
+     minutes. For a commit, stage in an earlier, separate `shell-run`, write
+     the message to a file in the scratchpad, and run `git commit -F <file>`
+     as the `long-run`. On `finished`, read the exit status and the output
+     from the per-run directory's `stdout` and `stderr` as a `shell-run`'s;
+     on `capped` or `interrupted`, see step 6.
+   - Run the post-exit comparison of "The state check" right before each
+     commit.
+5. **Record commit.** Write in one message, with a subject line of your own
+   that starts with no record line prefix: the cross-check lines of "Record
+   lines" with the range `<START12>..<HEAD_GATE12>` (START from RANGE: the
+   record's START the tool printed, to the HEAD the worker saw; the same for
+   `not run agent-cannot-call`); the `Merge gate fixes:` line from HEAD_GATE
+   to the HEAD after the last fix, when something was fixed; and the
+   merge-gate mark `Cross-check review: merge-gate`. Run the check of
+   `_lib/local-cli-review.md` step 7, "Mention check", on the message file
+   and, when the worker was launched, the post-exit comparison of "The state
+   check". Then run GUARD, and run `git commit --allow-empty -F <file>` as
+   one `long-run` with CAP 30 minutes. A `not run` STATUS does not stop this
+   step: the record commit records it.
+6. **A `capped` or `interrupted` `long-run`.** When a `long-run` of step 4
+   or 5 returns `capped` or `interrupted`, stop this entry and the calling
+   command at once and run no further git, whatever the command was: no
+   record commit, no GUARD, and no `review-push`. A `capped` run whose stop
+   operation failed may still be running, and of the others it is not known
+   whether the build check passed or whether `git commit` made a commit.
+   Return, for the caller's report: the command (for a build check, its
+   target's name), the kind, the per-run directory, for `capped` whether the
+   stop operation failed, and that the recovery is in
+   `docs/dev/guides/fixprguard_guide.md`, chapter 8.
+7. **Return.** Push nothing. Return STATUS, RANGE (cut at HEAD_GATE), and the
+   fix range or that there is none, to the caller, which pushes with
+   `review-push` (`runpr.md` step 3).
+
 ## Scope criteria
 
-Read the diff of RANGE and match each changed place against the criteria
-below. A place is put in scope only when it meets one.
+Read the diff of RANGE (in the `commits` form of the merge gate, the diffs
+"Entry 5: merge gate" step 2 lists instead) and match each changed place
+against the criteria below. A place is put in scope only when it meets one.
 
 | Criterion | Value | Meets it | Does not |
 |---|---|---|---|
 | 1. Trust boundary | `trust-boundary` | A step or code that handles a secret, sends data off the machine, posts to GitHub, types into another agent's pane, deletes a file or a ref, or has another side effect that cannot be undone; a change to a review gate (`_lib/pr-review-escalation.md`, criterion 4) | Prose that only names such an action; a test's name |
-| 2. Prior documents | `prior-docs` | KIND `documents`: the documents this PR adds or changes, checked against the approved prior documents, the ADRs, and the other task documents of the same PR (for a three-document PR, the conflicts among the three). KIND `implementation`: a point the prior documents leave open, interpret, or depart from | KIND `implementation`: a place written as the prior documents decide |
+| 2. Prior documents | `prior-docs` | KIND `documents`: the documents this PR adds or changes, checked against the approved prior documents, the ADRs, and the other task documents of the same PR (for a three-document PR, the conflicts among the three). KIND `implementation`: a point the prior documents leave open, interpret, or depart from. KIND `standalone`: a point that contradicts or departs from the ADRs and task documents the change refers to, which stand for the prior documents of a change without a task | KIND `implementation` and `standalone`: a place written as the prior documents decide |
 | 3. External claim | `external-claim` | A sentence or code that rests on how an outside tool, API, or service behaves (what a flag does, what form an output has) | A description of code in the repository |
 | 4. Undecided choice | `undecided-choice` | A decision written in a `…で決めたこと` section without a human's answer; a PR boundary or a value chosen without asking | A decision with the human's answer recorded |
 
@@ -672,6 +855,12 @@ space in a heading becomes `_`).
 
 When no place meets a criterion, launch the cross-check worker all the same, with only the
 places left out and their reasons to check.
+
+In the merge gate, the scope list also holds each `resolution` place with
+criterion `resolution` and each `main-reference` place with criterion
+`main-reference` ("Entry 5: merge gate", step 2). They are always put in
+scope, so a merge gate with any of them is never `no-target`, as the merge
+check has no `no-target`.
 
 ## The prompt
 
@@ -688,7 +877,13 @@ part is a summary:
   - `external-claim`: confirm the claim by an experiment outside the work
     tree, or by the repository's documents or a local tool's help;
   - `undecided-choice`: find a choice that needed the human's answer, or
-    whose stated reason does not hold.
+    whose stated reason does not hold;
+  - `resolution` (merge gate only): check that neither side's intent was
+    lost and the resolution does not contradict either side's documents or
+    code, besides criteria 1 to 4;
+  - `main-reference` (merge gate only): check that the PR's documents or
+    code do not contradict the ADRs, prior task documents, or command
+    definitions `main` brought in, besides criteria 1 to 4.
 
   Do not give a general correctness review or a weak-model failure review:
   those are the high-model review's.
@@ -696,6 +891,16 @@ part is a summary:
   `git diff <RANGE>` and `git log <RANGE>` itself, or, when the adapter's
   `pinned-worker` exports them to the scratchpad (Antigravity), to read the
   exported files in full instead. The places in scope with their criteria.
+  In the merge gate's `commits` form, in place of the diff of RANGE: each
+  commit ID with the instruction to read `git show <id>`, the list of files
+  those commits change, and the instruction never to read
+  `git diff <RANGE>`. When the merge gate has `resolution` or
+  `main-reference` places: each merge commit's full ID, the scratchpad files
+  that hold the diff of `main`'s side and, for a merge commit with
+  `resolution` places, its `git show --remerge-diff` output, and its
+  `main`-changed documents, with the instruction to read those
+  files and never run `git show --remerge-diff` itself (which writes
+  temporary objects under `.git/objects`).
 - **Left out.** The places left out with their reasons. When the worker judges
   that a left-out place meets a criterion, it reviews that place too and
   reports the wrong exclusion as a finding with criterion `exclusion-error`.
@@ -756,7 +961,9 @@ part is a summary:
   Problem: <what is wrong and the scenario>
   ```
 
-  With no finding, the findings part is `No findings.` alone.
+  In the merge gate, `Criterion` may also be `resolution` or
+  `main-reference`. With no finding, the findings part is `No findings.`
+  alone.
 
 ## Checking the output
 
@@ -786,11 +993,13 @@ location and your own words.
 2. **The form.** The rest (the output after the model declaration, or the
    whole output when there is none) is `No findings.` alone, or at most 30
    blocks of the four lines of "The prompt", in that order, separated by
-   blank lines or not. Anything else, more than 30 blocks included, makes
+   blank lines or not (`Criterion` `resolution` and `main-reference` only in
+   the merge gate). Anything else, more than 30 blocks included, makes
    STATUS `not run unreadable`.
 3. **Each finding.** A finding whose location is not in a file changed
-   between the merge-base and HEAD, or whose location or severity cannot be
-   read, goes to INVALID with that reason. When you confirm such a finding
+   between the merge-base and HEAD (in the merge gate, nor a path of its
+   `resolution` places), or whose location or severity cannot be read, goes
+   to INVALID with that reason. When you confirm such a finding
    yourself and restate it at a location in a changed file, it goes to
    FINDINGS like the others.
 
@@ -907,12 +1116,10 @@ The values of the cross-check lines:
   passed), `wrong-model` (another model, or a model declaration of another
   form), `unreadable` (the rest of the output is of another form),
   `agent-cannot-call` (this harness cannot run the worker of the PR kind's
-  role, as the second row of launch entry step 2 says, or the exception of
-  its first row: the standalone path run as the fallback of "The merge
-  check" on a PR whose role row has `Launch` `none`).
+  role: either row of launch entry step 2).
 - `<criterion>`: `trust-boundary`, `prior-docs`, `external-claim`,
   `undecided-choice`, `exclusion-error` (a place left out wrongly), or
-  `unreadable`. A finding takes the criterion of the scope line whose place
+  `unreadable`; in the merge gate also `resolution` and `main-reference`. A finding takes the criterion of the scope line whose place
   holds its location; a finding at a left-out place takes
   `exclusion-error`.
 - `<kind>`: from the location's path, the first row that matches:
@@ -934,8 +1141,8 @@ The values of the cross-check lines:
 - `<severity>`: `critical`, `major`, `minor`, or `unreadable`.
 - `<local>`: `same` when the triage merged the finding with a local CLI
   review finding as one; `n/a` when the location is outside the range of
-  the parallel first attempt (BASE..HEAD1), when that attempt is `none`, or
-  on the standalone path; `none` otherwise. A location with lines is inside
+  the parallel attempt (BASE..HEAD1), when that attempt is `none`, on the
+  standalone path, or in the merge gate; `none` otherwise. A location with lines is inside
   when its lines overlap a hunk of `git diff -U0 <BASE>..<HEAD1> -- <path>`;
   a location without lines, when the file changed in BASE..HEAD1.
 - `<handling>`: `fixed` (fixed after the triage), `rejected` (the triage
@@ -947,8 +1154,10 @@ The values of the cross-check lines:
   <what happened>`); an `unclear` reason says what could not be confirmed;
   an `invalid` reason says why the finding was not read.
 - `<location>`: built from values you checked, never copied from the output:
-  the path only when it equals a path changed between the merge-base and
-  HEAD (otherwise `(not in range)`), the lines as numbers only, a heading
+  the path only when it is a path step 3 of "Checking the output" accepts
+  (a path changed between the merge-base and HEAD, and in the merge gate
+  also a path of its `resolution` places; otherwise `(not in range)`), the
+  lines as numbers only, a heading
   only when the file has it (otherwise the path alone). A finding whose
   location cannot be read is written `(unreadable)`, with `criterion` and
   `kind` `unreadable`.
@@ -989,7 +1198,10 @@ review, `_lib/local-cli-review.md` step 7), never in a fix commit: that
 commit's ranges are how "The validity decision" tells the fixes of the same
 run. That is the local CLI review's record commit, or, when its RECORD is
 `return`, the caller's next commit (`runplan.md` step 7.8); on the standalone
-path, its own record commit. The cross-check lines of a record that launched
+path, its own record commit, or under "Launch alone" the caller's next
+commit; in the merge gate, its record commit, with the merge-gate mark. The
+`Cross-check fixes:` and `Merge gate fixes:` lines go in the same commit as
+the record whose fixes they range over. The cross-check lines of a record that launched
 nothing (`VALID` or `MERGE`) are not written. Merge check lines go in the
 merge check's own empty record commit together with the seen-range lines
 returned by its fix review (if any), never in a fix commit, so rule 4 can
@@ -1021,6 +1233,13 @@ stands for:
 - A `Cross-check review: handoff` line is not a record either: it marks where
   a session stopped for the handoff ("The handoff stop"), and it does not
   change which cross-check record is the last or whether it is valid.
+- A `Cross-check fixes:` or `Merge gate fixes:` line is not a record: it
+  gives the range of the fixes of the record in the same commit.
+- A `Cross-check review: merge-gate` line is not a record: it marks the
+  record commit of the merge gate. `runpr.md` uses it to show the records
+  made before the PR opened apart from those made before the merge.
+- A `Cross-check review: not run` line with reason `no-target` is a record
+  with or without its `model <model-id>` field.
 - A `Merge check: run` or `Merge check: not run` line is a **merge check
   record**, one per merge check. The `Merge check scope:` and `Merge check
   finding:` lines of the same commit are its range list and findings. They

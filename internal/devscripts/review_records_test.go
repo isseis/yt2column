@@ -513,6 +513,25 @@ func bookkeepingCases() []rrCase {
 			f.commit("bookkeeping")
 			return rrNone(f, rrMarkersPlan)
 		}, want: rrLast},
+		// The checklist chapter of a plan with PR markers takes only a PR's
+		// merged line, as a plan checkbox commit does: a "PR created" line
+		// marked there with its URL is not a bookkeeping change.
+		{name: "bookkeeping marks PR created in the checklist chapter of a plan with markers", setup: func(f *rrFixture) []string {
+			f.write(rrMarkersPlan, rrPlanSample(f.t, "bk-plan-outside-draft.md"))
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.write(rrMarkersPlan, rrPlanSample(f.t, "bk-plan-section6-approved.md"))
+			f.commit("bookkeeping")
+			return rrNone(f, rrMarkersPlan)
+		}, want: rrLast},
+		{name: "bookkeeping marks a PR merged line in the checklist chapter of a plan with markers", setup: func(f *rrFixture) []string {
+			f.write(rrMarkersPlan, rrPlanSample(f.t, "bk-plan-outside-draft.md"))
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.write(rrMarkersPlan, rrPlanSample(f.t, "bk-plan-section6-merged-approved.md"))
+			f.commit("bookkeeping")
+			return rrNone(f, rrMarkersPlan)
+		}, want: rrAll},
 		{name: "bookkeeping sets another Status", setup: bookkept("bk-req-draft.md", "bk-req-status-other.md"), want: rrLast},
 		{name: "bookkeeping edits a change history line", setup: bookkept("bk-req-draft.md", "bk-req-history-edited.md"), want: rrLast},
 		{name: "bookkeeping changes the Process row", setup: bookkept("bk-req-draft.md", "bk-req-process.md"), want: rrLast},
@@ -1113,6 +1132,20 @@ func coverageCases() []rrCase {
 		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD")) }},
 		{name: "checkbox in the checklist chapter of a plan with markers", setup: func(f *rrFixture) []string {
 			f.plan(rrMarkersPlan, "markers-section6.md")
+			return rrNone(f, rrMarkersPlan)
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD")) }},
+		// runpr.md's PRE_MERGE also marks the PR's line of the checklist
+		// chapter; only that mark, with the rest of the line kept, is one.
+		{name: "PR merged line in the checklist chapter of a plan with markers", setup: func(f *rrFixture) []string {
+			f.plan(rrMarkersPlan, "markers-section6-merged.md")
+			return rrNone(f, rrMarkersPlan)
+		}, want: rrAll},
+		{name: "PR merged line reworded in the checklist chapter", setup: func(f *rrFixture) []string {
+			f.plan(rrMarkersPlan, "markers-section6-merged-reworded.md")
+			return rrNone(f, rrMarkersPlan)
+		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD")) }},
+		{name: "PR merged line with another checklist chapter change", setup: func(f *rrFixture) []string {
+			f.plan(rrMarkersPlan, "markers-section6-merged-mixed.md")
 			return rrNone(f, rrMarkersPlan)
 		}, want: func(f *rrFixture) []string { return f.partial(f.rev("HEAD")) }},
 		{name: "checkbox in another chapter", setup: func(f *rrFixture) []string {
@@ -3271,10 +3304,13 @@ func TestReviewRecordsReviewRange(t *testing.T) {
 // cross-check-review.md against what reads them: each Role must be a Role of
 // the real _context.md's "Harness model mapping" table, so no PR kind names
 // a role no harness has a row for (which the launch entry would record as
-// not run agent-cannot-call, opening every such PR without a review), and
-// each SIDE must be a value decide's review-records accepts as the
-// cross-check mode's fourth argument. The side is checked by running decide,
-// not against a copy of the accepted values.
+// not run agent-cannot-call, opening every such PR without a review); each
+// SIDE must go with its Role (heavy with cross-check, light with
+// cross-check-light), since the validity decision counts a record at a side
+// by the model of that side's role; and each SIDE must be a value decide's
+// review-records accepts as the side of the cross-check, coverage, and
+// merge-gate modes, which the procedures pass it to. The side is checked by
+// running decide, not against a copy of the accepted values.
 func TestCrossCheckKindTable(t *testing.T) {
 	t.Parallel()
 	section := doctestutil.RequireSection(t, "cross-check-review.md", doctestutil.ReadDoc(t, crossCheckReviewPath), "### The PR kind")
@@ -3304,12 +3340,20 @@ func TestCrossCheckKindTable(t *testing.T) {
 		if _, ok := roles[doctestutil.StripBackticks(row[roleCol])]; !ok {
 			t.Errorf("PR kind %s names the role %s, which no row of _context.md's mapping table has", command, row[roleCol])
 		}
-		side := doctestutil.StripBackticks(row[sideCol])
+		side, role := doctestutil.StripBackticks(row[sideCol]), doctestutil.StripBackticks(row[roleCol])
+		if want := map[string]string{"heavy": "cross-check", "light": "cross-check-light"}[side]; want != role {
+			t.Errorf("PR kind %s names the side %q with the role %q; that side goes with the role %q", command, side, role, want)
+		}
 		f := newRRFixture(t, form)
 		f.work("c1")
-		run := f.runReviewRecords([]string{"cross-check", "launch", f.head(), rrMarkersPlan, side})
-		if run.code != 0 {
-			t.Errorf("PR kind %s names the side %q, which the cross-check mode rejects: %v", command, side, run)
+		for _, args := range [][]string{
+			{"cross-check", "launch", f.head(), rrMarkersPlan, side},
+			{"coverage", "none", f.head(), rrMarkersPlan, side},
+			{"merge-gate", "none", f.head(), rrMarkersPlan, side},
+		} {
+			if run := f.runReviewRecords(args); run.code != 0 {
+				t.Errorf("PR kind %s names the side %q, which the %s mode rejects: %v", command, side, args[0], run)
+			}
 		}
 	}
 }

@@ -44,9 +44,9 @@
 
 ### 1.1. 文書の PR
 
-文書のコマンド（`/mkreq`・`/mkarch`・`/mkplan`）は、人に未決の判断を問うてから文書を書き、セルフレビューと `japrose` を経て、共通の引き渡しに入る。承認済みの計画書に PR の境界を入れる経路（[pr-boundaries.md](../../../.claude/commands/_lib/pr-boundaries.md)）は共通の引き渡しを通らず、`/runpr` の作成の経路で PR を開く。共通の引き渡しでは、ブランチ全体のローカルの CLI レビューとクロスチェックの部分レビューが並行して走る。その後、チェックポイントと push の直前の 2 か所で、クロスチェックの記録を確かめる。クロスチェックが見ていないコミットがあれば、そのコミットをクロスチェックで見直す（見ていないコミットのクロスチェック）。
+文書のコマンド（`/mkreq`・`/mkarch`・`/mkplan`）は、人に未決の判断を問うてから文書を書き、セルフレビューと `japrose` を経て、共通の引き渡しに入る。承認済みの計画書に PR の境界を入れる経路（[pr-boundaries.md](../../../.claude/commands/_lib/pr-boundaries.md)）は共通の引き渡しを通らず、`/runpr` の作成の経路で PR を開く。共通の引き渡しは、ローカルの CLI レビューを走らせない。PR を開く前のレビューは、クロスチェックの部分レビューだけである。チェックポイントでクロスチェックの記録を確かめ、クロスチェックが見ていないコミットがあれば、部分レビューを単独で走らせる（単独の経路）。新しいブランチには記録がないので、初めのチェックポイントで必ず走る。指摘はセッションが単独でトリアージし、直したコミットは修正の範囲として記録に残る。その修正を PR を開く前に見直すレビューはなく、`/runpr` のマージの前のクロスチェック（1.3）が見る。push の直前にもう一度、クロスチェックの記録を確かめる。
 
-一度で走り切れば、クロスチェックが見ていないコミットは残らない。ここでの「見た」は記録があることで、クロスチェックが走れずに「走らなかった」と記録した範囲も含む。その範囲は実際には見られないまま、PR の説明に「走らなかった」の行として載り、単独の `/crosscheck` で見直せる（2.6）。クロスチェックの記録を確かめる 3 つの判定は、記録を残さずに止まった範囲（引き継ぎなど）と、走らせ直す前にブランチに入ったコミット（人の手直し、前の実行の途中までのコミット、`main` の取り込みのマージコミット）を拾うためにある。
+ここでの「見た」は記録があることで、クロスチェックが走れずに「走らなかった」と記録した範囲も含む。その範囲は実際には見られないまま、PR の説明に「走らなかった」の行として載り、単独の `/crosscheck` で見直せる（2.6）。チェックポイントと push の直前の判定は、記録を残さずに止まった範囲（引き継ぎなど）と、走らせ直す前にブランチに入ったコミット（人の手直し、前の実行の途中までのコミット、`main` の取り込みのマージコミット）を拾うためにある。
 
 ```mermaid
 flowchart TD
@@ -69,27 +69,20 @@ flowchart TD
     PERDOC["文書ごとに、それぞれの<br>コマンドのレビュー<br>（セッションのモデル）"]
     JA["japrose<br>（standard）"]
     COMMIT("修正のコミット")
-    CLI["ブランチ全体の<br>ローカルの CLI レビュー"]
-    XCQ{"クロスチェックが見ていない<br>コミットがあるか"}
-    XC["クロスチェックの部分レビュー<br>（/mkreq・/mkarch は重い側、<br>/mkplan は軽い側）"]
+    CP{"チェックポイント:<br>クロスチェックが見ていない<br>コミットがあるか"}
+    XC["クロスチェックの部分レビュー<br>（単独の経路。/mkreq・/mkarch は<br>重い側、/mkplan は軽い側）"]
+    MC["merge check<br>（high）"]
     TRI("指摘のトリアージと修正<br>（セッションのモデル）")
     README{"英語版の README が<br>README.md とずれているか"}
     TR["README の同期の<br>翻訳のレビュー<br>（セッションのモデル）"]
-    CP{"チェックポイント:<br>クロスチェックが見ていない<br>コミットがあるか"}
-    REM1["見ていないコミットの<br>クロスチェック<br>（単独の部分レビューか merge check）"]
-    REM1C["その修正の<br>ローカルの CLI レビュー"]
     GUARD("文書のガード")
-    UNREV{"ローカルの CLI も<br>クロスチェック（重い側）も<br>見ていないコミットがあるか"}
-    CLI2["そのコミットの<br>ローカルの CLI レビュー"]
     PP{"push の直前:<br>クロスチェックが見ていない<br>コミットがあるか"}
-    REM2["見ていないコミットの<br>クロスチェック"]
-    REM2C["その修正の<br>ローカルの CLI レビュー"]
+    REM2["見ていないコミットの<br>クロスチェック<br>（単独の部分レビューか merge check）"]
     RECHK("README の同期・文書のガード・<br>記録の最後の確かめ")
     PR((("PR の作成")))
     STOP1((("止まる")))
     STOP2((("止まる")))
     STOP3((("止まる")))
-    STOP4((("止まる")))
 
     START --> ASK
     ASK --> WRITE
@@ -105,43 +98,33 @@ flowchart TD
     THREE --> JA
     PERDOC --> JA
     JA --> COMMIT
-    COMMIT -->|"並行"| CLI
-    COMMIT -->|"並行"| XCQ
-    XCQ -->|"ある"| XC
-    XCQ -->|"ない"| TRI
-    CLI --> TRI
-    CLI -.->|"走れなければ<br>not run を記録"| TRI
+    COMMIT --> CP
+    CP -->|"ある<br>（新しいブランチでは必ず）"| XC
+    CP -->|"未確認の<br>マージコミットだけがある"| MC
+    CP -->|"なく、未確認の<br>マージコミットもない"| README
     XC --> TRI
-    XC -.->|"走れなければ<br>not run を記録"| TRI
-    TRI --> README
+    XC -.->|"走れなければ<br>not run を記録"| README
+    MC --> TRI
+    MC -.->|"走れなければ<br>not run を記録"| README
+    TRI -->|"修正の範囲を記録"| README
     README -->|"はい"| TR
-    README -->|"いいえ"| CP
-    TR --> CP
-    CP -->|"あるか、未確認の<br>マージコミットがある"| REM1
-    CP -->|"なく、未確認の<br>マージコミットもない"| GUARD
-    REM1 --> REM1C
-    REM1C -->|"README の同期を確かめ直す"| GUARD
-    GUARD --> UNREV
-    UNREV -->|"ある"| CLI2
-    UNREV -->|"ない"| PP
-    CLI2 --> PP
+    README -->|"いいえ"| GUARD
+    TR --> GUARD
+    GUARD -->|"落ちれば直して<br>やり直す"| GUARD
+    GUARD --> PP
     PP -->|"あるか、未確認の<br>マージコミットがある"| REM2
     PP -->|"なく、未確認の<br>マージコミットもない"| PR
-    REM2 --> REM2C
-    REM2C --> RECHK
+    REM2 --> RECHK
     RECHK --> PR
-    GUARD -->|"落ちれば直して<br>やり直す"| GUARD
     TRI --> STOP1
     TR --> STOP2
-    REM1C --> STOP3
-    RECHK --> STOP4
+    RECHK --> STOP3
 
     class START,PR neutral
     class ASK human
-    class STOP1,STOP2,STOP3,STOP4 stopnode
-    class WRITE,SELF,PRB,THREE,PERDOC,JA,XC,TRI,TR,REM1,REM2,SIMPLE,PHASES,RISK agent
-    class CLI,CLI2,REM1C,REM2C external
-    class COMMIT,XCQ,README,CP,GUARD,UNREV,PP,RECHK determ
+    class STOP1,STOP2,STOP3 stopnode
+    class WRITE,SELF,PRB,THREE,PERDOC,JA,XC,MC,TRI,TR,REM2,SIMPLE,PHASES,RISK agent
+    class COMMIT,CP,README,GUARD,PP,RECHK determ
 
     subgraph LegendActor["Legend: 誰が行うか（色）"]
         direction TB
@@ -156,15 +139,17 @@ flowchart TD
     class L3 external
     class L4 determ
     class L5,L6,L7 neutral
-    linkStyle 40,41,42,43 stroke:#bbbbbb,stroke-width:1px;
+    linkStyle 32,33,34 stroke:#bbbbbb,stroke-width:1px;
 ```
 
--   **見ていないコミットのクロスチェック:** クロスチェックが見ていないコミットがあれば、単独の部分レビューを走らせる。確かめていないマージコミットだけが残っていれば、merge check を走らせる。
--   **Antigravity の重い側:** `/mkreq`・`/mkarch` を Antigravity で走らせると、重い側のクロスチェックを起動できないので、push の前に止まって Claude Code に引き継ぐ（1.4）。
+-   **ローカルの CLI レビューは走らない:** `/mkreq`・`/mkarch`・`/mkplan` が開くタスク文書の PR では、CodeRabbit CLI は PR を開く前にも、PR を作成した後にも見ない。例外は、承認済みの計画書に PR の境界を入れる経路である。この経路は `/runpr` の単独の変更の作成の経路で PR を開くので、PR を開く前にローカルの CLI レビューが走り、クロスチェックの部分レビューは走らない。
+-   **見ていないコミットのクロスチェック:** チェックポイントと push の直前で、クロスチェックが見ていないコミットがあれば、単独の部分レビューを走らせる。確かめていないマージコミットだけが残っていれば、merge check を走らせる。
+-   **チェックポイントの後のコミット:** README の同期と文書のガードの修正は、チェックポイントの印の後にあるので、クロスチェックの記録を無効にしない。どのレビューも見ていないまま PR に入り、PR の説明に挙がる。マージの前のクロスチェックが見る。
+-   **Antigravity の重い側:** `/mkreq`・`/mkarch` を Antigravity で走らせると、重い側のクロスチェックを起動できないので、チェックポイントで push の前に止まって Claude Code に引き継ぐ（1.4）。
 
 ### 1.2. 実装の PR（`/runplan`）
 
-`/runplan` は、フェーズグループごとに、コードのレビュー、テストのレビュー、ローカルの CLI レビューを走らせる。実装が決定の変更に当たれば、実装を止めて人に問う。PR の前の最後のフェーズグループでは、ローカルの CLI レビューと軽い側のクロスチェックの部分レビューが並行する。PR のチェックポイントでは、クロスチェックの記録を確かめた後、グリーンゲートを通し、PR の前の手順（ブランチ全体のローカルの CLI レビューと上位モデルのレビュー、どちらも条件付き）を経て、共通の引き渡しに合流する。
+`/runplan` は、フェーズグループごとに、コードのレビューとテストのレビューを走らせる。実装が決定の変更に当たれば、実装を止めて人に問う。PR の前の最後のフェーズグループでは、ブランチ全体のローカルの CLI レビューと軽い側のクロスチェックの部分レビューが並行する。ローカルの CLI レビューは PR ごとに 1 回の試行で、ブランチに試行の記録がすでにあれば走らせず、クロスチェックだけを走らせる。PR のチェックポイントでは、クロスチェックの記録を確かめた後、グリーンゲートを通し、PR の前の手順（ローカルの CLI レビューの安全網と上位モデルのレビュー、どちらも条件付き）を経て、共通の引き渡しに合流する。
 
 ```mermaid
 flowchart TD
@@ -183,8 +168,8 @@ flowchart TD
     TESTQ{"テストを<br>足したか変えたか"}
     TEST["テストのレビュー<br>（セッションのモデル）"]
     LAST{"PR の前の最後の<br>フェーズグループか"}
-    CLI["フェーズグループの<br>ローカルの CLI レビュー"]
-    CLI2["フェーズグループの<br>ローカルの CLI レビュー"]
+    ATT{"ブランチに、ローカルの CLI の<br>試行の記録があるか"}
+    CLI["ブランチ全体の<br>ローカルの CLI レビュー<br>（PR ごとに 1 回の試行）"]
     XCQ{"クロスチェックが見ていない<br>コミットがあるか"}
     XC["軽い側のクロスチェックの<br>部分レビュー（PR の全コミット）"]
     TRI("指摘のトリアージと修正<br>（セッションのモデル）")
@@ -192,23 +177,19 @@ flowchart TD
     NEXT{"次は何か"}
     CP{"チェックポイント:<br>クロスチェックが見ていない<br>コミットがあるか"}
     REM1["見ていないコミットの<br>クロスチェック<br>（単独の部分レビューか merge check）"]
-    REM1C["その修正の<br>ローカルの CLI レビュー"]
     GG("グリーンゲート")
-    B1{"ブランチに、ローカルの CLI が<br>見なかった範囲の記録があるか"}
+    B1{"安全網: ブランチに、<br>ローカルの CLI の<br>試行の記録があるか"}
     BCLI["ブランチ全体の<br>ローカルの CLI レビュー"]
-    B2{"上位モデルのレビューが要るか<br>（実装モデル要件と実装の記録）"}
+    B2{"上位モデルのレビューが必要か<br>（実装モデル要件と実装の記録）"}
     HIGH["上位モデルのレビュー<br>（high）"]
     README{"英語版の README が<br>README.md とずれているか"}
     TR["README の同期の<br>翻訳のレビュー<br>（セッションのモデル）"]
     GG2("グリーンゲート")
-    REDO{"上位モデルのレビューが<br>要るか（決め直す）"}
+    REDO{"上位モデルのレビューが<br>必要か（決め直す）"}
     HIGH2["上位モデルのレビュー<br>（high）"]
-    UNREV{"ローカルの CLI も<br>クロスチェック（重い側）も<br>見ていないコミットがあるか"}
-    CLI3["そのコミットの<br>ローカルの CLI レビュー"]
     PP{"push の直前:<br>クロスチェックが見ていない<br>コミットがあるか"}
     REM2["見ていないコミットの<br>クロスチェック"]
-    REM2C["その修正の<br>ローカルの CLI レビュー"]
-    REDO2{"上位モデルのレビューが<br>要るか（決め直す）"}
+    REDO2{"上位モデルのレビューが<br>必要か（決め直す）"}
     HIGH3["上位モデルのレビュー<br>（high）"]
     RECHK("README の同期・グリーンゲート・<br>記録の最後の確かめ")
     PR((("PR の作成")))
@@ -227,53 +208,49 @@ flowchart TD
     TESTQ -->|"はい"| TEST
     TESTQ -->|"いいえ"| LAST
     TEST --> LAST
-    LAST -->|"いいえ"| CLI
-    LAST -->|"はい（並行）"| CLI2
-    LAST -->|"はい（並行）"| XCQ
+    LAST -->|"いいえ"| REC
+    LAST -->|"はい"| ATT
+    ATT -->|"ない（並行）"| CLI
+    ATT -->|"ない（並行）"| XCQ
+    ATT -->|"ある（CLI は<br>走らせない）"| XCQ
     XCQ -->|"ある"| XC
     XCQ -->|"ない"| TRI
-    CLI2 --> TRI
-    CLI2 -.->|"走れなければ<br>not run を記録"| TRI
+    CLI --> TRI
+    CLI -.->|"走れなければ<br>not run を記録"| TRI
     XC --> TRI
     XC -.->|"走れなければ<br>not run を記録"| TRI
-    CLI --> REC
-    CLI -.->|"走れなければ<br>not run を記録"| REC
     TRI --> REC
     REC --> NEXT
     NEXT -->|"同じ PR のフェーズグループ"| IMPL
     NEXT -->|"PR のチェックポイント"| CP
     CP -->|"あるか、未確認の<br>マージコミットがある"| REM1
     CP -->|"なく、未確認の<br>マージコミットもない"| GG
-    REM1 --> REM1C
-    REM1C --> GG
+    REM1 --> GG
     GG -->|"落ちれば直して<br>やり直す"| GG
     GG --> B1
-    B1 -->|"ある"| BCLI
-    B1 -->|"ない"| B2
+    B1 -->|"ない"| BCLI
+    B1 -->|"ある"| B2
     BCLI --> B2
-    B2 -->|"要る"| HIGH
-    B2 -->|"要らない"| README
+    BCLI -.->|"走れなければ<br>not run を記録"| B2
+    B2 -->|"必要"| HIGH
+    B2 -->|"必要ない"| README
     HIGH --> README
     README -->|"はい"| TR
     README -->|"いいえ"| GG2
     TR --> GG2
     GG2 -->|"直すコミットができた"| REDO
-    GG2 -->|"通った"| UNREV
-    REDO -->|"要る"| HIGH2
-    REDO -->|"要らない"| UNREV
-    HIGH2 --> UNREV
-    UNREV -->|"ある"| CLI3
-    UNREV -->|"ない"| PP
-    CLI3 --> PP
+    GG2 -->|"通った"| PP
+    REDO -->|"必要"| HIGH2
+    REDO -->|"必要ない"| PP
+    HIGH2 --> PP
     PP -->|"あるか、未確認の<br>マージコミットがある"| REM2
     PP -->|"なく、未確認の<br>マージコミットもない"| PR
-    REM2 --> REM2C
-    REM2C --> REDO2
-    REDO2 -->|"要る"| HIGH3
-    REDO2 -->|"要らない"| RECHK
+    REM2 --> REDO2
+    REDO2 -->|"必要"| HIGH3
+    REDO2 -->|"必要ない"| RECHK
     HIGH3 --> RECHK
     RECHK --> PR
-    REM1C --> STOP1
+    REM1 --> STOP1
     HIGH --> STOP2
     TR --> STOP3
     BCLI --> STOP4
@@ -282,9 +259,9 @@ flowchart TD
     class START,PR neutral
     class ASK human
     class STOP1,STOP2,STOP3,STOP4,STOP5 stopnode
-    class IMPL,DCQ,CODE,TESTQ,TEST,LAST,XC,TRI,NEXT,REM1,B1,HIGH,TR,HIGH2,REM2,HIGH3 agent
-    class CLI,CLI2,REM1C,BCLI,CLI3,REM2C external
-    class XCQ,REC,CP,GG,B2,README,GG2,REDO,UNREV,PP,REDO2,RECHK determ
+    class IMPL,DCQ,CODE,TESTQ,TEST,LAST,XC,TRI,NEXT,REM1,HIGH,TR,HIGH2,REM2,HIGH3 agent
+    class CLI,BCLI external
+    class ATT,XCQ,REC,CP,GG,B1,B2,README,GG2,REDO,PP,REDO2,RECHK determ
 
     subgraph LegendActor["Legend: 誰が行うか（色）"]
         direction TB
@@ -299,18 +276,20 @@ flowchart TD
     class L3 external
     class L4 determ
     class L5,L6,L7 neutral
-    linkStyle 55,56,57,58,59 stroke:#bbbbbb,stroke-width:1px;
+    linkStyle 51,52,53,54,55 stroke:#bbbbbb,stroke-width:1px;
 ```
 
--   **共通の引き渡しとの違い:** README の同期から後は、共通の引き渡しと同じである。ただし、`/runplan` では、共通の引き渡しの初めのブランチ全体のローカルの CLI レビューと、それと並行するクロスチェックは走らない。フェーズグループごとのレビューが、その代わりである。
--   **チェックポイントを置く位置:** チェックポイントは、グリーンゲートと上位モデルのレビューより前にある。merge check の修正を、上位モデルのレビューの範囲に入れるためである。
+-   **ローカルの CLI レビューは PR ごとに 1 回:** 試行は、ブランチ全体（`main` との分岐点から）を 1 回だけ見る。始める前に「試行を始めた」印の空のコミットを作るので、試行の途中で止まった実行を走らせ直しても、CLI をもう一度呼ばない。CLI が失敗しても待たず、呼び直さずに「走らなかった」を記録する。トリアージで直したコミットも CLI に見せず、その範囲を「走らなかった」として記録する。それらは `/runpr` のマージの前のクロスチェック（1.3）が見る。
+-   **安全網:** どのフェーズグループも最後と判断されず、ブランチに試行の記録がないまま PR のチェックポイントに来たときだけ、PR の前の手順の初めにブランチ全体のローカルの CLI レビューを走らせる。試行の記録があれば、「走らなかった」の記録しかなくても走らせ直さない。
+-   **共通の引き渡しとの違い:** README の同期から後は、共通の引き渡しと同じである。ただし、`/runplan` では、共通の引き渡しのチェックポイントを PR のチェックポイントで先に済ませているので、引き渡しの中ではもう一度走らせない。
+-   **チェックポイントを置く位置:** チェックポイントは、グリーンゲートと上位モデルのレビューより前にある。見ていないコミットのクロスチェックの修正を、上位モデルのレビューの範囲に入れるためである。
 -   **上位モデルのレビューは走れなければ止まる:** ほかのレビューと違い、走れなかったときに「走らなかった」を記録して先へ進むことはせず、PR を開かずに止まる。
--   **エージェントが決める条件:** 「テストを足したか変えたか」「PR の前の最後のフェーズグループか」「次は何か」「ブランチに、ローカルの CLI が見なかった範囲の記録があるか」は、セッションのモデルが計画やコミットの記録を読んで決める。判定のツールは使わない。
--   **実装の記録を書けないハーネス:** Antigravity と OpenCode は、自分のモデルを確かめられないので、実装の記録を書かない。そのため、チェックポイントの印の後に選んだどのフェーズグループも、PR の前の最後のフェーズグループとして扱い、軽い側のクロスチェックを走らせる。
+-   **エージェントが決める条件と、ツールが決める条件:** 「テストを足したか変えたか」「PR の前の最後のフェーズグループか」「次は何か」は、セッションのモデルが計画やコミットの記録を読んで決める。試行の記録があるかは、判定のツールが決める（`cli-attempts`、4.2）。
+-   **実装の記録を書けないハーネス:** Antigravity と OpenCode は、自分のモデルを確かめられないので、実装の記録を書かない。そのため、チェックポイントの印の後に選んだどのフェーズグループも、PR の前の最後のフェーズグループとして扱い、軽い側のクロスチェックを走らせる。ローカルの CLI レビューは、試行の記録があるので 2 回目からは走らない。
 
 ### 1.3. PR を作成してからマージするまで（`/runpr`・`/fixpr`）
 
-人が PR をレビューしてから `/runpr` を走らせる。PR のない単独の変更では、`/runpr` が、ブランチ全体のローカルの CLI レビューと README の同期を経て、その後のコミットをローカルの CLI かクロスチェック（今は重い側の記録だけ）が見たことを確かめてから PR を作る。`/runpr` は CI とレビューのスレッドを待ち、スレッドを `/fixpr` で片付ける。`/fixpr` の各ラウンドの修正は、ローカルの CLI レビューが見る。未レビューの変更が残っていれば、エスカレーションの判定がマージの質問の勧めを決める。手動の PR レビューは、利用者がマージの質問で選んだときだけ走る。
+人が PR をレビューしてから `/runpr` を走らせる。PR のない単独の変更では、`/runpr` が、ブランチ全体のローカルの CLI レビュー（1 回の試行）と README の同期を経て PR を作る。ローカルの CLI が見なかったコミットは、PR の説明に挙げるだけで、見直さない。`/runpr` は手動の PR レビューとレビューのスレッドを待ち、スレッドを `/fixpr` で片付け、CI を待つ。`/fixpr` の修正をその場で見るレビューはない。CI が通った後、最後の手動の PR レビューの後に未レビューの変更があれば、マージの前のクロスチェックが、記録から「見た」と分からないコミットを見る。マージの前のクロスチェックは 1 回の `/runpr` で最大 1 回走り、その修正と記録を push した後、新しい head で CI とスレッドを確かめ直す。その後、エスカレーションの判定がマージの質問の勧めを決める。手動の PR レビューは、利用者がマージの質問で選んだときだけ走る。
 
 ```mermaid
 flowchart TD
@@ -324,28 +303,30 @@ flowchart TD
     START(("/runpr の開始<br>（走らせ直しを含む）"))
     HAS{"PR があるか"}
     COQ{"チェックアウトした<br>ブランチか"}
-    SCLI["ブランチ全体の<br>ローカルの CLI レビュー"]
+    SCLI["ブランチ全体の<br>ローカルの CLI レビュー<br>（1 回の試行）"]
     README{"英語版の README が<br>README.md とずれているか"}
     TR["README の同期の<br>翻訳のレビュー<br>（セッションのモデル）"]
-    SUNREV{"ローカルの CLI も<br>クロスチェック（重い側）も<br>見ていないコミットがあるか"}
-    SCLI2["そのコミットの<br>ローカルの CLI レビュー"]
-    MKPR("PR の作成")
+    MKPR("PR の作成<br>（ローカルの CLI が見なかった<br>コミットを説明に挙げる）")
     HUMAN["人のレビュー<br>（/runpr を走らせる前）"]
-    WAIT("CI とレビューのスレッドを待つ<br>（手で投稿した依頼の PR レビューも待つ）")
+    WAIT("手動の PR レビューと<br>レビューのスレッドを待つ")
     THR{"未解決で、/fixpr に<br>まだ渡していない<br>スレッドがあるか"}
     FIX("/fixpr のラウンドの<br>トリアージと修正<br>（セッションのモデル）")
-    FCQ{"ラウンドが<br>コミットを作ったか"}
-    FCLI["修正の<br>ローカルの CLI レビュー"]
+    CI("CI を待つ")
+    GQ{"マージの前のクロスチェックを<br>走らせるか（未レビューの変更があり、<br>この実行でまだ走らせず、<br>見ていないコミットがある）"}
+    GATE["マージの前のクロスチェック<br>（PR の種類の側）"]
+    GPUSH("修正と記録の push<br>（fixprguard review-push）")
     UNR{"最後の手動の PR レビューの後に<br>未レビューの変更があるか"}
+    COV("記録から「見た」かの判定<br>（coverage）")
     ESC["エスカレーションの判定<br>（high）"]
     MQ{"マージの質問"}
     MAN["手動の PR レビュー<br>（CodeRabbit か Sourcery AI）"]
-    RET["戻すコミットの<br>ローカルの CLI レビュー"]
+    RET("通常の進め方へ戻す<br>（3 文書の PR）")
     MERGE((("マージ")))
     STOP1((("止まる")))
     STOP2((("止まる")))
     STOP3((("止まる")))
     STOP4((("止まる")))
+    STOP5((("止まる")))
 
     START --> HAS
     HAS -->|"ない（単独の変更）"| COQ
@@ -354,23 +335,24 @@ flowchart TD
     SCLI --> README
     SCLI -.->|"走れなければ<br>not run を記録"| README
     README -->|"はい"| TR
-    README -->|"いいえ"| SUNREV
-    TR --> SUNREV
-    SUNREV -->|"ある"| SCLI2
-    SUNREV -->|"ない"| MKPR
-    SCLI2 --> MKPR
+    README -->|"いいえ"| MKPR
+    TR --> MKPR
     MKPR --> WAIT
     HAS -->|"ある（作成コマンドが開いた）"| HUMAN
     HUMAN --> WAIT
     WAIT --> THR
     THR -->|"ある"| FIX
-    FIX --> FCQ
-    FCQ -->|"はい"| FCLI
-    FCQ -->|"いいえ"| THR
-    FCLI -->|"新しい head で確かめ直す"| WAIT
-    THR -->|"ない"| UNR
-    UNR -->|"ある"| ESC
+    FIX -->|"push の後、新しい head で<br>確かめ直す"| WAIT
+    THR -->|"ない"| CI
+    CI --> GQ
+    GQ -->|"走らせる"| GATE
+    GATE --> GPUSH
+    GATE -.->|"走れなければ<br>not run を記録"| GPUSH
+    GPUSH -->|"新しい head で<br>確かめ直す"| WAIT
+    GQ -->|"走らせない"| UNR
+    UNR -->|"ある"| COV
     UNR -->|"ない"| MQ
+    COV --> ESC
     ESC --> MQ
     ESC -.->|"走れなければ<br>PR レビューを勧める"| MQ
     MQ -->|"先に PR レビューを依頼"| MAN
@@ -382,13 +364,14 @@ flowchart TD
     FIX --> STOP2
     SCLI --> STOP3
     TR --> STOP4
+    GATE --> STOP5
 
     class START,MERGE neutral
     class HUMAN,MQ human
-    class STOP1,STOP2,STOP3,STOP4 stopnode
-    class MKPR,FIX,ESC,TR agent
-    class SCLI,SCLI2,FCLI,MAN,RET external
-    class HAS,COQ,README,SUNREV,WAIT,THR,FCQ,UNR determ
+    class STOP1,STOP2,STOP3,STOP4,STOP5 stopnode
+    class MKPR,FIX,ESC,TR,GATE,RET agent
+    class SCLI,MAN external
+    class HAS,COQ,README,WAIT,THR,CI,GQ,GPUSH,UNR,COV determ
 
     subgraph LegendActor["Legend: 誰が行うか（色）"]
         direction TB
@@ -403,16 +386,19 @@ flowchart TD
     class L3 external
     class L4 determ
     class L5,L6,L7 neutral
-    linkStyle 31,32,33,34 stroke:#bbbbbb,stroke-width:1px;
+    linkStyle 32,33,34,35,36 stroke:#bbbbbb,stroke-width:1px;
 ```
 
--   **人の判断:** マージの質問に答えるのは人である。マージ、文書の承認、手動の PR レビューの依頼、簡易な進め方から通常の進め方へ戻すことは、この答えで決まる。通常の進め方へ戻すことは、マージの質問の前の、後回しのスレッドの問いでも選べる。
+-   **人の判断:** マージの質問に答えるのは人である。マージ、文書の承認、手動の PR レビューの依頼、簡易な進め方から通常の進め方へ戻すことは、この答えで決まる。通常の進め方へ戻すことは、マージの質問の前の、後回しのスレッドの問いでも選べる。マージの質問の要約は、記録から「見た」かの判定と、マージの前のクロスチェックの結果（走らせなかったときはその理由）を示す。
+-   **マージの前のクロスチェックが見るもの:** 判定のツール（`merge-gate`、4.2）が、エスカレーションの判定と同じ範囲のうち、ローカルの CLI レビューかクロスチェックの記録から「見た」と分からないコミットを挙げる。`/fixpr` の修正、共通の引き渡しのチェックポイントの後のコミット、ローカルの CLI レビューの後の修正、通常の進め方へ戻すコミットは、ここで見る。確かめる必要のあるマージコミットは、手で解決した箇所と `main` が持ち込んだ文書を参照する箇所も見る。見ていないコミットが前のマージの前のクロスチェックの修正だけなら、走らせない。
+-   **一度走った後の変更:** マージの前のクロスチェックが走った後の `/fixpr` の修正などは、その実行では見られず、未レビューの変更として記録の判定に数えられる。`/runpr` をもう一度走らせると、その実行のマージの前のクロスチェックが見る。
+-   **守り:** マージの前のクロスチェックの修正と記録のコミットは、`fixprguard` の `review-begin` で取った基準と git の状態を比べながら作り（`review-check`）、`review-push` だけが push する。
 -   **エスカレーションの判定の役目:** 判定は勧めを決めるだけで、手動の PR レビューの依頼を自分では投稿しない。判定が走れなかったときは、PR レビューを勧める側に倒す。
--   **止まる箇所:** 待つ間には、CI の失敗、ほかの人の書き込み、未解決のまま残るスレッドなどで止まる。`/fixpr` のラウンドは、範囲の外の変更、ビルドの失敗、実装の PR での除外のスレッドなどで止まる。
+-   **止まる箇所:** 待つ間には、CI の失敗、ほかの人の書き込み、未解決のまま残るスレッドなどで止まる。`/fixpr` のラウンドは、範囲の外の変更、ビルドの失敗、実装の PR での除外のスレッドなどで止まる。マージの前のクロスチェックは、守りの比べ合わせで状態が違ったとき、ワーカーの前後で状態が変わったとき、長いコマンドが制限時間で止められたときに止まる。
 
 ### 1.4. Antigravity での引き継ぎ
 
-Antigravity は重い側の役割を起動できない。そのため、Antigravity の `/mkreq`・`/mkarch` は、重い側のクロスチェックが要るところで push の前に止まり、Claude Code に引き継ぐ。利用者は、同じ作業ツリーの同じブランチで、Claude Code の `/crosscheck` を走らせ、その後で Antigravity の同じコマンドを走らせ直す。軽い側のクロスチェック（`/mkplan`・`/runplan`）は、Antigravity でも Claude の利用枠で走る。利用枠が尽きていれば止まらず、「走らなかった」を記録して先へ進む（1.1・1.2 の点線）。
+Antigravity は重い側の役割を起動できない。そのため、Antigravity の `/mkreq`・`/mkarch` は、共通の引き渡しのチェックポイントで重い側のクロスチェックが必要になると、push の前に止まり、Claude Code に引き継ぐ。利用者は、同じ作業ツリーの同じブランチで、Claude Code の `/crosscheck` を走らせ、その後で Antigravity の同じコマンドを走らせ直す。軽い側のクロスチェック（`/mkplan`・`/runplan`）は、Antigravity でも Claude の利用枠で走る。利用枠が尽きていれば止まらず、「走らなかった」を記録して先へ進む（1.1・1.2 の点線）。
 
 ```mermaid
 flowchart TD
@@ -424,54 +410,44 @@ flowchart TD
 
     AG(("Antigravity で<br>/mkreq か /mkarch<br>を開始"))
     SELF["セルフレビューと japrose<br>（セッションのモデル、standard）"]
-    CLI["ブランチ全体の<br>ローカルの CLI レビュー<br>（クロスチェックは起動しない）"]
-    STOP("push の前に止まり、<br>引き継ぎの印をコミット")
+    STOP("チェックポイントで<br>push の前に止まり、<br>引き継ぎの印をコミット")
     CC("利用者が Claude Code で<br>/crosscheck を走らせる")
     XC["重い側のクロスチェックの<br>部分レビュー"]
-    FQ{"指摘を直したか"}
-    FIXCLI["修正の<br>ローカルの CLI レビュー"]
-    REC("記録のコミット（push しない）")
+    TRI("指摘のトリアージと修正<br>（セッションのモデル）")
+    REC("記録のコミット<br>（修正の範囲を含む。push しない）")
     AG2("利用者が Antigravity で<br>同じコマンドを走らせ直す")
-    README{"英語版の README が<br>README.md とずれているか"}
-    TR["README の同期の<br>翻訳のレビュー<br>（セッションのモデル）"]
     V{"チェックポイント:<br>クロスチェックが見ていない<br>コミットがあるか"}
     STOP2("再び止まる<br>（引き継ぎの印は重ねない）")
+    README{"英語版の README が<br>README.md とずれているか"}
+    TR["README の同期の<br>翻訳のレビュー<br>（セッションのモデル）"]
     GUARD2("文書のガード")
-    UNREV2{"ローカルの CLI も<br>クロスチェック（重い側）も<br>見ていないコミットがあるか"}
-    CLI4["そのコミットの<br>ローカルの CLI レビュー"]
     PPC{"push の直前:<br>クロスチェックが見ていない<br>コミットがあるか"}
     PR((("PR の作成")))
 
     AG --> SELF
-    SELF --> CLI
-    CLI --> STOP
+    SELF --> STOP
     STOP --> CC
     CC --> XC
-    XC --> FQ
-    FQ -->|"はい"| FIXCLI
-    FQ -->|"いいえ"| REC
-    FIXCLI --> REC
+    XC --> TRI
+    XC -.->|"走れなければ<br>not run を記録"| REC
+    TRI --> REC
     REC --> AG2
-    AG2 --> README
-    README -->|"はい"| TR
-    README -->|"いいえ"| V
-    TR --> V
+    AG2 --> V
     V -->|"ある（/crosscheck を<br>走らせていない）"| STOP2
     STOP2 --> CC
-    V -->|"ない"| GUARD2
+    V -->|"ない"| README
+    README -->|"はい"| TR
+    README -->|"いいえ"| GUARD2
+    TR --> GUARD2
     GUARD2 -->|"落ちれば直して<br>やり直す"| GUARD2
-    GUARD2 --> UNREV2
-    UNREV2 -->|"ある"| CLI4
-    UNREV2 -->|"ない"| PPC
-    CLI4 --> PPC
+    GUARD2 --> PPC
     PPC -->|"ある"| STOP2
     PPC -->|"ない"| PR
 
     class AG,PR neutral
     class CC,AG2 human
-    class SELF,XC,FQ,TR agent
-    class CLI,FIXCLI,CLI4 external
-    class STOP,REC,README,V,STOP2,GUARD2,UNREV2,PPC determ
+    class SELF,XC,TRI,TR agent
+    class STOP,REC,V,STOP2,README,GUARD2,PPC determ
 
     subgraph LegendActor["Legend: 誰が行うか（色）"]
         direction TB
@@ -488,9 +464,11 @@ flowchart TD
     class L5,L6,L7 neutral
 ```
 
--   **止まる場所:** 共通の引き渡しの初めのローカルの CLI レビューの後に加え、チェックポイントと push の直前の確かめでクロスチェックが見ていないコミットがあると分かったときにも止まる。ここでの「止まる」は例外ではなく、引き継ぎの手順の一部である。
--   **走らせ直したとき:** 決定を問い直さず、文書も書き直さない。初めのローカルの CLI レビューも走らせず、README の同期から先に進む。
+-   **止まる場所:** 新しいブランチにはクロスチェックの記録がないので、初めの実行は共通の引き渡しのチェックポイントで、README の同期の前に止まる。走らせ直した後も、チェックポイントか push の直前の確かめでクロスチェックが見ていないコミットがあると分かれば、再び止まる。ここでの「止まる」は例外ではなく、引き継ぎの手順の一部である。
+-   **`/crosscheck` の修正:** `/crosscheck` は、指摘を直したコミットを記録のコミットの修正の範囲に残し、ローカルの CLI レビューには見せない。マージの前のクロスチェックが見る。
+-   **走らせ直したとき:** 決定を問い直さず、文書も書き直さず、共通の引き渡しを初めから進める。チェックポイントは `/crosscheck` の記録を有効と読み、チェックポイントの印を残す。
 -   **走らなかった記録:** `/crosscheck` が「走らなかった」記録を残したときも、判定はそれを記録として数えるので、走らせ直したコマンドは PR を開く。PR の説明に、走らなかったことと理由が載る。
+-   **マージの前のクロスチェックは引き継がない:** 重い側の PR（`/mkreq`・`/mkarch` の PR）で `/runpr` を Antigravity で走らせると、マージの前のクロスチェックは止まらずに「走らなかった」（`agent-cannot-call`）を記録して先へ進む。マージの質問の要約は、Claude Code で `/runpr` を走らせると走ることを示す。OpenCode では、どちらの側の PR でも同じである。
 
 ## 2. コマンド別のレビューの一覧
 
@@ -507,10 +485,10 @@ flowchart TD
     -   **セッションのモデル:** コマンドを走らせているセッションのモデル。サブエージェントは、ふつうこのモデルを引き継ぐ。
     -   **`standard`・`high`:** `.claude/commands/_context.md` の「Harness model mapping」の役割。
     -   **重い側・軽い側:** クロスチェックの部分レビューの役割（`cross-check`・`cross-check-light`）。
--   **時点:** レビューが PR の作成の前に走るか、後に走るか。「PR 作成前」は、PR を開く前に走るレビューである。「PR 作成後」は、PR を作成した後に走るレビューである。手動の PR レビューと人のレビューのほか、`/runpr` の中で開発者の手元で走るもの（`/fixpr` の修正のローカルの CLI レビュー、エスカレーションの判定など）も含む。利用者が走らせる単独のコマンドは「走らせた時点による」。PR を開く前のレビューの偏りは、「PR 作成前」の行で見る。
+-   **時点:** レビューが PR の作成の前に走るか、後に走るか。「PR 作成前」は、PR を開く前に走るレビューである。「PR 作成後」は、PR を作成した後に走るレビューである。手動の PR レビューと人のレビューのほか、`/runpr` の中で開発者の手元で走るもの（マージの前のクロスチェック、エスカレーションの判定）も含む。利用者が走らせる単独のコマンドは「走らせた時点による」。PR を開く前のレビューの偏りは、「PR 作成前」の行で見る。
 -   **消費する利用枠:** そのレビューが消費する利用枠。
     -   **利用枠:** ハーネスの利用枠、CodeRabbit CLI の割り当て、CodeRabbit の PR レビューの割り当て、Sourcery AI の割り当て、なし（人）、なし（役割が走らない）のどれか。CodeRabbit CLI の割り当ては、PR レビューの割り当てとは別である。CodeRabbit の PR レビューの割り当ては、利用者の PR レビュー全体で共有する。
-    -   **Antigravity のハーネスの利用枠:** Gemini の利用枠と Claude の利用枠が別である。Claude の利用枠は、軽い側のクロスチェックと、利用者が Claude のモデルを選んだセッションが消費する。行ごとの書き分けは、2.7 の対応表で系統を引いて読む（Gemini の系統の行は Gemini の利用枠、Anthropic の系統の行は Claude の利用枠）。
+    -   **Antigravity のハーネスの利用枠:** Gemini の利用枠と Claude の利用枠が別である。Claude の利用枠は、軽い側のクロスチェック（軽い側の PR のマージの前のクロスチェックを含む）と、利用者が Claude のモデルを選んだセッションが消費する。行ごとの書き分けは、2.7 の対応表で系統を引いて読む（Gemini の系統の行は Gemini の利用枠、Anthropic の系統の行は Claude の利用枠）。
 -   **確かめ直し:** セルフレビュー・コードのレビュー・テストのレビュー・`japrose`・README の同期の翻訳のレビューは、Critical か Major の指摘を直した後、確かめ直しのレビューを走らせる（[review-subagent-pattern.md](../../../.claude/commands/_lib/review-subagent-pattern.md)）。確かめ直しは、セッションが `high` の役割のモデルだと確かめられるときは `standard` の役割で走り、そうでないときはセッションのモデルで走る。ただし、役割を決めて走るレビュー（`japrose` は `standard`）は、確かめ直しも同じ役割で走る。
 
 ### 2.2. 文書のコマンド（`/mkreq`・`/mkarch`・`/mkplan`、簡易な進め方）
@@ -531,44 +509,39 @@ flowchart TD
 |---|---|---|---|---|---|---|---|
 | フェーズグループを実装した後（[runplan.md](../../../.claude/commands/runplan.md)） | フェーズグループのコードの変更 | サブエージェント | 設計との一致、AC の確かめ、テストの網羅、再実装、新しく書いた成果物の確かめ | 毎フェーズグループ | セッションのモデル | PR 作成前 | ハーネスの利用枠（Antigravity では、セッションで選んだモデルの提供元の利用枠） |
 | コードのレビューの後（[runplan.md](../../../.claude/commands/runplan.md)） | フェーズグループのテストの変更 | サブエージェント | 重複したテスト、自明なテスト、エラーの文字列の照合、テストの規則（壊すと落ちるか など） | フェーズグループがテストを足すか変えたとき | セッションのモデル | PR 作成前 | ハーネスの利用枠（Antigravity では、セッションで選んだモデルの提供元の利用枠） |
-| テストのレビューの後（[local-cli-review.md](../../../.claude/commands/_lib/local-cli-review.md)） | フェーズグループのコミット | CodeRabbit CLI | CodeRabbit の観点（`CLAUDE.md` を規則として渡す） | 毎フェーズグループ | CodeRabbit | PR 作成前 | CodeRabbit CLI の割り当て |
-| ローカルの CLI レビューと並行（[cross-check-review.md](../../../.claude/commands/_lib/cross-check-review.md)） | PR の全コミットのうち、4 つの基準に当たる箇所 | クロスチェックのワーカー | 信頼の境界、前の文書が決めていない点や離れた点、外部の振る舞いについての主張、人に問わずに決めたこと | PR の前の最後のフェーズグループで、クロスチェックが見ていないコミットがあるとき（実装の記録を書けないハーネスでは、チェックポイントの印の後のどのフェーズグループでも） | 軽い側 | PR 作成前 | ハーネスの利用枠（Antigravity では Claude の利用枠。OpenCode ではなし（役割が走らない）） |
+| PR の前の最後のフェーズグループで、テストのレビューの後（[runplan.md](../../../.claude/commands/runplan.md)、[local-cli-review.md](../../../.claude/commands/_lib/local-cli-review.md)） | ブランチ全体（`main` との分岐点から） | CodeRabbit CLI | CodeRabbit の観点（`CLAUDE.md` を規則として渡す） | ブランチにローカルの CLI の試行の記録がないとき。PR ごとに 1 回の試行で、失敗しても呼び直さず、トリアージの修正も CLI に見せない | CodeRabbit | PR 作成前 | CodeRabbit CLI の割り当て |
+| ローカルの CLI レビューと並行。試行の記録がすでにあれば単独で（[cross-check-review.md](../../../.claude/commands/_lib/cross-check-review.md)） | PR の全コミットのうち、4 つの基準に当たる箇所 | クロスチェックのワーカー | 信頼の境界、前の文書が決めていない点や離れた点、外部の振る舞いについての主張、人に問わずに決めたこと | PR の前の最後のフェーズグループで、クロスチェックが見ていないコミットがあるとき（実装の記録を書けないハーネスでは、チェックポイントの印の後のどのフェーズグループでも） | 軽い側 | PR 作成前 | ハーネスの利用枠（Antigravity では Claude の利用枠。OpenCode ではなし（役割が走らない）） |
 | PR のチェックポイントで、グリーンゲートの前（[cross-check-review.md](../../../.claude/commands/_lib/cross-check-review.md)） | クロスチェックが見ていないコミット | クロスチェックのワーカー（単独の部分レビュー） | 部分レビューと同じ | クロスチェックが見ていないコミットがあるとき | 軽い側 | PR 作成前 | ハーネスの利用枠（Antigravity では Claude の利用枠。OpenCode ではなし（役割が走らない）） |
 | PR のチェックポイントで、グリーンゲートの前（[cross-check-review.md](../../../.claude/commands/_lib/cross-check-review.md)） | 確かめていないマージコミット（手で解決した箇所と、`main` が持ち込んだ文書を参照する箇所） | 上位モデルのワーカー（merge check） | マージで入った食い違いや古い参照 | 記録は有効で、確かめていないマージコミットだけが残るとき | `high` | PR 作成前 | ハーネスの利用枠（Antigravity では Gemini の利用枠。OpenCode ではなし（役割が走らない）） |
-| 見ていないコミットのクロスチェックが何かを直した後（[local-cli-review.md](../../../.claude/commands/_lib/local-cli-review.md)） | 見ていないコミットのクロスチェックの修正 | CodeRabbit CLI | CodeRabbit の観点 | 単独の部分レビューか merge check が修正のコミットを作ったとき | CodeRabbit | PR 作成前 | CodeRabbit CLI の割り当て |
-| グリーンゲートの後、上位モデルのレビューの前（[runplan.md](../../../.claude/commands/runplan.md)） | ブランチ全体 | CodeRabbit CLI | CodeRabbit の観点 | ブランチに、ローカルの CLI が見なかった範囲の記録（CLI の失敗のほか、2 回目の試行の後の修正の記録も含む）があるとき。今の `main` との分岐点から始まる、上位モデルのレビューを済ませた記録があれば走らない | CodeRabbit | PR 作成前 | CodeRabbit CLI の割り当て |
+| グリーンゲートの後、上位モデルのレビューの前（安全網。[runplan.md](../../../.claude/commands/runplan.md)） | ブランチ全体 | CodeRabbit CLI | CodeRabbit の観点 | ブランチにローカルの CLI の試行の記録がないとき（どのフェーズグループも PR の前の最後と判断されなかったときなど）。試行の記録があれば、「走らなかった」の記録しかなくても走らない | CodeRabbit | PR 作成前 | CodeRabbit CLI の割り当て |
 | PR を開く前（[high-review.md](../../../.claude/commands/_lib/high-review.md)） | PR の全コミット | 上位モデルのワーカー 2 体（並行）。確かめ直しも上位モデル | 正しさ（バグ、要件・設計・計画との食い違い）と、弱いモデルの失敗（字面の指示を満たして判断を落とすこと）。再利用・簡素化・効率は見ない | 実装モデル要件が `high`・`standard+high-review`・読めない値で、済ませた記録がなく、除外できるコミット（空のコミットと、計画書か `README.en.md` だけを変えるコミット）を除くコミットのうち、`high` の役割で実装した記録（自分のモデルを確かめられるハーネスのもの）の範囲に入らないものが 1 つでもあるとき。共通の引き渡しで、グリーンゲートを通す修正のコミットができたときと、見ていないコミットのクロスチェックを走らせたときは決め直す | `high` | PR 作成前 | ハーネスの利用枠（Antigravity では Gemini の利用枠。OpenCode では走らせられず、PR を開かずに止まる） |
 
 ### 2.4. 共通の引き渡し（`_lib/task-pr-handoff.md` の Part B）
 
+共通の引き渡しは、ローカルの CLI レビューを走らせない。タスク文書の PR では、CodeRabbit CLI はどの時点でも見ない。
+
 | タイミング | 対象 | 実施者 | 観点 | 走る条件 | 系統 | 時点 | 消費する利用枠 |
 |---|---|---|---|---|---|---|---|
-| セルフレビューと `japrose` の修正をコミットした後（[task-pr-handoff.md](../../../.claude/commands/_lib/task-pr-handoff.md)） | ブランチ全体 | CodeRabbit CLI | CodeRabbit の観点 | 文書のコマンドだけ（`/runplan` はフェーズグループごとに済ませている）。引き継ぎの後に走らせ直したときは走らない | CodeRabbit | PR 作成前 | CodeRabbit CLI の割り当て |
-| 上のローカルの CLI レビューと並行（[cross-check-review.md](../../../.claude/commands/_lib/cross-check-review.md)） | ブランチのうち、4 つの基準に当たる箇所（文書のコマンドでは、前の文書・ADR・同じ PR のほかの文書との食い違い） | クロスチェックのワーカー | 4 つの基準 | 文書のコマンドだけで、クロスチェックが見ていないコミットがあるとき。`/mkreq`・`/mkarch` は重い側、`/mkplan` は軽い側 | 重い側か軽い側 | PR 作成前 | ハーネスの利用枠（重い側は Claude Code の利用枠で、Antigravity からは引き継ぐ。軽い側は Antigravity では Claude の利用枠。OpenCode ではどちらもなし（役割が走らない）） |
-| チェックポイントと push の直前（[cross-check-review.md](../../../.claude/commands/_lib/cross-check-review.md)） | クロスチェックが見ていないコミット | クロスチェックのワーカー（単独の部分レビュー） | 4 つの基準 | クロスチェックが見ていないコミットがあるとき | PR の種類の側（重い側か軽い側） | PR 作成前 | ハーネスの利用枠（重い側は Claude Code の利用枠で、Antigravity からは引き継ぐ。軽い側は Antigravity では Claude の利用枠。OpenCode ではなし（役割が走らない）） |
+| チェックポイント（Part B の手順 1.5）。セルフレビューと `japrose` の修正をコミットした後（[task-pr-handoff.md](../../../.claude/commands/_lib/task-pr-handoff.md)、[cross-check-review.md](../../../.claude/commands/_lib/cross-check-review.md)） | クロスチェックが見ていないコミットのうち、4 つの基準に当たる箇所（文書のコマンドでは、前の文書・ADR・同じ PR のほかの文書との食い違い） | クロスチェックのワーカー（単独の経路。指摘はセッションが単独でトリアージし、修正は記録の修正の範囲に残す） | 4 つの基準 | 文書のコマンドで、クロスチェックが見ていないコミットがあるとき（新しいブランチでは必ず）。`/mkreq`・`/mkarch` は重い側、`/mkplan` は軽い側。`/runplan` は PR のチェックポイントで済ませているので、ここでは走らない | 重い側か軽い側 | PR 作成前 | ハーネスの利用枠（重い側は Claude Code の利用枠で、Antigravity からは引き継ぐ。軽い側は Antigravity では Claude の利用枠。OpenCode ではどちらもなし（役割が走らない）） |
+| push の直前（Part B の手順 2.6。[cross-check-review.md](../../../.claude/commands/_lib/cross-check-review.md)） | クロスチェックが見ていないコミット | クロスチェックのワーカー（単独の経路） | 4 つの基準 | クロスチェックが見ていないコミットがあるとき | PR の種類の側（重い側か軽い側） | PR 作成前 | ハーネスの利用枠（重い側は Claude Code の利用枠で、Antigravity からは引き継ぐ。軽い側は Antigravity では Claude の利用枠。OpenCode ではなし（役割が走らない）） |
 | チェックポイントと push の直前（[cross-check-review.md](../../../.claude/commands/_lib/cross-check-review.md)） | 確かめていないマージコミット | 上位モデルのワーカー（merge check） | マージで入った食い違いや古い参照 | 記録は有効で、確かめていないマージコミットだけが残るとき | `high` | PR 作成前 | ハーネスの利用枠（Antigravity では Gemini の利用枠。OpenCode ではなし（役割が走らない）） |
-| 見ていないコミットのクロスチェックが何かを直した後（[local-cli-review.md](../../../.claude/commands/_lib/local-cli-review.md)） | 見ていないコミットのクロスチェックの修正 | CodeRabbit CLI | CodeRabbit の観点 | 見ていないコミットのクロスチェックが修正のコミットを作ったとき | CodeRabbit | PR 作成前 | CodeRabbit CLI の割り当て |
-| 文書のガードかグリーンゲートの後、push の直前の確かめの前（[task-pr-handoff.md](../../../.claude/commands/_lib/task-pr-handoff.md)） | ローカルの CLI もクロスチェックも見ていないコミット（`/runpr` が承認などを書き込むだけの記帳のコミットを除く。クロスチェックは重い側の役割の記録だけを数える） | CodeRabbit CLI | CodeRabbit の観点 | 判定のツールが、見ていないコミットがあるとしたとき | CodeRabbit | PR 作成前 | CodeRabbit CLI の割り当て |
-| `README.md` の同期で英語版を訳した後（[mktrans.md](../../../.claude/commands/mktrans.md)） | `README.en.md` の訳 | サブエージェント | 抜け、原文にない付け足し、誤訳、用語の不統一、読みやすさ | `README.md` が変わり、`README.en.md` がそれとずれているとき。共通の引き渡しのほか、`/runplan`・`/fixpr`・`/crosscheck` と、`/runpr`（単独の変更で PR を作る前、PR のブランチに `main` を取り込んだとき、通常の進め方へ戻したとき）も同じ下位の手順として走らせる | セッションのモデル | PR 作成前（PR を作成した後に走るとき、つまり `/fixpr`、PR のある `/runpr`、PR を作成した後の `/crosscheck` では PR 作成後） | ハーネスの利用枠（Antigravity では、セッションで選んだモデルの提供元の利用枠） |
+| `README.md` の同期で英語版を訳した後（[mktrans.md](../../../.claude/commands/mktrans.md)） | `README.en.md` の訳 | サブエージェント | 抜け、原文にない付け足し、誤訳、用語の不統一、読みやすさ | `README.md` が変わり、`README.en.md` がそれとずれているとき。共通の引き渡しのほか、`/runplan`・`/fixpr`・`/crosscheck` と、`/runpr`（単独の変更で PR を作る前、PR のブランチに `main` を取り込んだとき、通常の進め方へ戻したとき、マージの前のクロスチェックの修正が `README.md` を変えたとき）も同じ下位の手順として走らせる | セッションのモデル | PR 作成前（PR を作成した後に走るとき、つまり `/fixpr`、PR のある `/runpr`、PR を作成した後の `/crosscheck` では PR 作成後） | ハーネスの利用枠（Antigravity では、セッションで選んだモデルの提供元の利用枠） |
 
 ### 2.5. `/runpr`（`/fixpr` を含む）
 
 | タイミング | 対象 | 実施者 | 観点 | 走る条件 | 系統 | 時点 | 消費する利用枠 |
 |---|---|---|---|---|---|---|---|
 | 作成コマンドが開いた PR では `/runpr` を走らせる前、どの PR でもマージの質問（[runpr.md](../../../.claude/commands/runpr.md)） | PR 全体 | 人 | 中身の判断、文書の承認、マージの可否、手動の PR レビューを頼むか | 毎 PR | 人 | PR 作成後 | なし（人） |
-| `/runpr` が PR を作る前（[runpr.md](../../../.claude/commands/runpr.md)） | ブランチ全体 | CodeRabbit CLI | CodeRabbit の観点 | PR のない単独の変更で、チェックアウトしているブランチのとき | CodeRabbit | PR 作成前 | CodeRabbit CLI の割り当て |
-| 上のレビューの後、PR を作る前（[task-pr-handoff.md](../../../.claude/commands/_lib/task-pr-handoff.md)） | ローカルの CLI もクロスチェックも見ていないコミット（記帳のコミットを除く。クロスチェックは重い側の役割の記録だけを数える） | CodeRabbit CLI | CodeRabbit の観点 | 上と同じ単独の変更で、判定のツールが、見ていないコミットがあるとしたとき | CodeRabbit | PR 作成前 | CodeRabbit CLI の割り当て |
-| `/fixpr` のラウンドが修正を push した後（[fixpr.md](../../../.claude/commands/fixpr.md)） | そのラウンドの修正のコミット | CodeRabbit CLI | CodeRabbit の観点 | ラウンドがコミットを作ったとき | CodeRabbit | PR 作成後 | CodeRabbit CLI の割り当て |
-| 戻すコミットを作った後（[runpr.md](../../../.claude/commands/runpr.md)） | 戻すコミット | CodeRabbit CLI | CodeRabbit の観点 | 3 文書の PR を、後回しのスレッドの問いかマージの質問で通常の進め方へ戻したとき（途中で止まった戻しを、次の `/runpr` が仕上げるときも） | CodeRabbit | PR 作成後 | CodeRabbit CLI の割り当て |
-| マージの質問の前（[pr-review-escalation.md](../../../.claude/commands/_lib/pr-review-escalation.md)） | 最後の手動の PR レビューから head まで（なければ `main` との分岐点から） | 上位モデルのワーカー | 5 つの基準（振る舞いや契約の変更、モジュールの境界、要件や設計の決定、信頼の境界・セキュリティ・永続性、新しい仕組み）。ワーカーは判断と当たった基準を返し、`/runpr` がそれと、ローカルの CLI かクロスチェックの部分レビュー（重い側の役割の記録だけ）がその範囲を見たかから、手動の PR レビューかマージかの勧めを決める | 未レビューの変更があり、待っている手動の PR レビューも、`/fixpr` にまだ渡していないスレッドもないとき | `high` | PR 作成後 | ハーネスの利用枠（Antigravity では Gemini の利用枠。OpenCode では走らせられず、PR レビューを勧める） |
+| `/runpr` が PR を作る前（[runpr.md](../../../.claude/commands/runpr.md)） | ブランチ全体 | CodeRabbit CLI | CodeRabbit の観点 | PR のない単独の変更で、チェックアウトしているブランチのとき。1 回の試行で、失敗しても呼び直さず、トリアージの修正も CLI に見せない。見なかったコミットは PR の説明に挙げるだけである | CodeRabbit | PR 作成前 | CodeRabbit CLI の割り当て |
+| CI が通った後、エスカレーションの判定の前（[runpr.md](../../../.claude/commands/runpr.md)、[cross-check-review.md](../../../.claude/commands/_lib/cross-check-review.md) の「Entry 5: merge gate」） | 最後の手動の PR レビューから head まで（なければ `main` との分岐点から）のうち、ローカルの CLI レビューかクロスチェックの記録から「見た」と分からないコミット（判定のツールが範囲かコミットの一覧で挙げる。確かめる必要のあるマージコミットの、手で解決した箇所と `main` が持ち込んだ文書を参照する箇所を含む） | クロスチェックのワーカー（マージの前のクロスチェック。指摘はセッションが単独でトリアージする） | 4 つの基準と、マージコミットの解決と参照の食い違い | 未レビューの変更があり、待っている手動の PR レビューも、`/fixpr` にまだ渡していないスレッドもなく、手元の HEAD が PR の head と一致し、判定のツールが見るものを挙げたとき。1 回の `/runpr` で最大 1 回。見ていないコミットが前のマージの前のクロスチェックの修正だけなら走らない | PR の種類の側（重い側か軽い側） | PR 作成後 | ハーネスの利用枠（重い側は Claude Code だけで走り、Antigravity では走らずに記録だけ残す。軽い側は Antigravity では Claude の利用枠。OpenCode ではどちらもなし（役割が走らず、記録だけ残す）） |
+| マージの質問の前（[pr-review-escalation.md](../../../.claude/commands/_lib/pr-review-escalation.md)） | 最後の手動の PR レビューから head まで（なければ `main` との分岐点から） | 上位モデルのワーカー | 5 つの基準（振る舞いや契約の変更、モジュールの境界、要件や設計の決定、信頼の境界・セキュリティ・永続性、新しい仕組み）。ワーカーは判断と当たった基準を返し、`/runpr` がそれと、ローカルの CLI かクロスチェックの部分レビュー（PR の種類の側で数える記録）がその範囲を見たかから、手動の PR レビューかマージかの勧めを決める | マージの前のクロスチェックの後で、未レビューの変更があり、待っている手動の PR レビューも、`/fixpr` にまだ渡していないスレッドもないとき | `high` | PR 作成後 | ハーネスの利用枠（Antigravity では Gemini の利用枠。OpenCode では走らせられず、PR レビューを勧める） |
 | マージの質問で依頼を選んだ後（[runpr.md](../../../.claude/commands/runpr.md)、[ADR-0013](../adr/0013-review-setup.md)） | PR | 手動の PR レビュー（CodeRabbit か Sourcery AI） | 各サービスの観点 | 利用者がマージの質問で選んだとき（利用者が手で依頼を投稿したときも、`/runpr` はその完了を待つ） | CodeRabbit か Sourcery AI | PR 作成後 | CodeRabbit の PR レビューの割り当て（利用者の PR レビュー全体で共有）か、Sourcery AI の割り当て |
 
 ### 2.6. 単独のコマンド（`/crosscheck`・`/weakreview`）
 
 | タイミング | 対象 | 実施者 | 観点 | 走る条件 | 系統 | 時点 | 消費する利用枠 |
 |---|---|---|---|---|---|---|---|
-| 利用者が走らせたとき（[crosscheck.md](../../../.claude/commands/crosscheck.md)） | 判定のツールが決める範囲のうち、4 つの基準に当たる箇所 | クロスチェックのワーカー | 4 つの基準 | 判定のツールがレビューを要るとしたとき（クロスチェックが見ていないコミットがあるとき）。主な使いどころは、引き継ぎで止まったブランチと、記録が「走らなかった」のブランチである | 引数のコマンドの側（重い側か軽い側） | 走らせた時点による | ハーネスの利用枠（重い側は Claude Code だけで走る。軽い側は Antigravity では Claude の利用枠。起動できないハーネスでは、記録を残さずに止まる） |
-| `/crosscheck` の修正の後（[crosscheck.md](../../../.claude/commands/crosscheck.md)） | 部分レビューの修正 | CodeRabbit CLI | CodeRabbit の観点 | 部分レビューが修正のコミットを作ったとき | CodeRabbit | 走らせた時点による | CodeRabbit CLI の割り当て |
+| 利用者が走らせたとき（[crosscheck.md](../../../.claude/commands/crosscheck.md)） | 判定のツールが決める範囲のうち、4 つの基準に当たる箇所 | クロスチェックのワーカー | 4 つの基準 | 判定のツールがレビューを必要としたとき（クロスチェックが見ていないコミットがあるとき）。主な使いどころは、引き継ぎで止まったブランチと、記録が「走らなかった」のブランチである | 引数のコマンドの側（重い側か軽い側） | 走らせた時点による | ハーネスの利用枠（重い側は Claude Code だけで走る。軽い側は Antigravity では Claude の利用枠。起動できないハーネスでは、記録を残さずに止まる） |
 | 利用者が走らせたとき（[weakreview.md](../../../.claude/commands/weakreview.md)） | 指定の範囲（既定は今のブランチ） | 上位モデルのワーカー 2 体（並行） | 上位モデルのレビューと同じ（正しさと弱いモデルの失敗） | 利用者が走らせたとき（軽いモデルで実装した後、マージの前を想定する） | `high` | 走らせた時点による | ハーネスの利用枠（Antigravity では Gemini の利用枠。OpenCode では走らせられず、止まる） |
 
 ### 2.7. 役割とハーネスと系統の対応表
@@ -581,11 +554,11 @@ flowchart TD
 | `standard` | Anthropic（Sonnet） | Gemini（Neon。`japrose` と確かめ直しは、Gemini を起動できないときセッションのモデルで走る） | 役割では起動しない。サブエージェントは DeepSeek（Flash）で走る |
 | `low` | Anthropic（Haiku） | Gemini（Hydrogen） | 役割では起動しない。サブエージェントは DeepSeek（Flash）で走る |
 | `high` | Anthropic（Opus） | Gemini（Neon） | 起動できない。上位モデルのレビューは止まり、エスカレーションの判定は PR レビューを勧め、merge check は走らずに記録だけ残す |
-| 重い側（`cross-check`） | Anthropic（Fable） | 起動できない。引き継ぎで Claude Code に渡す（単独の `/crosscheck` は記録を残さずに止まる） | 起動できない。走らずに記録だけ残す（単独の `/crosscheck` は記録を残さずに止まる） |
+| 重い側（`cross-check`） | Anthropic（Fable） | 起動できない。PR を開く前は引き継ぎで Claude Code に渡す（単独の `/crosscheck` は記録を残さずに止まる）。マージの前のクロスチェックは走らずに記録だけ残す | 起動できない。走らずに記録だけ残す（単独の `/crosscheck` は記録を残さずに止まる） |
 | 軽い側（`cross-check-light`） | Anthropic（Opus） | Anthropic（Opus） | 起動できない。走らずに記録だけ残す（単独の `/crosscheck` は記録を残さずに止まる） |
 
 -   **同じ系統の中の違い:** Claude Code では、どの役割も Anthropic で、セッションのモデルと同じ系統である。補い合いは、系統の違いではなく系列の違い（Opus で書いたものを Fable が見る、など）による。系統の違いで補い合うのは、Antigravity（Gemini と Anthropic）と、外部のサービス（CodeRabbit、Sourcery AI）である。
--   **モデルの版と ID:** 各役割のモデルの版と ID は、[_context.md](../../../.claude/commands/_context.md) の「Harness model mapping」にある。どのコマンドを既定でどのハーネスとモデルで走らせるかは、同じファイルの「Command routing」にある。たとえば、`/runpr` と、実装モデル要件が `low` の `/runplan` は、既定で OpenCode に送る。OpenCode の `/runplan` が PR を開く前に止まったときに、PR を開くために引き継ぐ先も「Command routing」にある。
+-   **モデルの版と ID:** 各役割のモデルの版と ID は、[_context.md](../../../.claude/commands/_context.md) の「Harness model mapping」にある。どのコマンドを既定でどのハーネスとモデルで走らせるかは、同じファイルの「Command routing」にある。たとえば、`/runpr` と、実装モデル要件が `low` の `/runplan` は、既定で OpenCode に送る。OpenCode の `/runpr` では、マージの前のクロスチェックは走らずに記録だけ残し、マージの質問の要約は、Claude Code で `/runpr` を走らせると走ることを示す。OpenCode の `/runplan` が PR を開く前に止まったときに、PR を開くために引き継ぐ先も「Command routing」にある。
 -   **ハーネスごとの起動の仕組み:** [harness.md](../../../.claude/commands/_lib/harness.md) と、各ハーネスのアダプタ（[harness-claude.md](../../../.claude/commands/_lib/harness-claude.md)・[harness-antigravity.md](../../../.claude/commands/_lib/harness-antigravity.md)）にある。OpenCode にはアダプタがなく、`harness.md` の OpenCode の決まりに従う。
 
 ## 3. レビューの種類ごとの役割分担
@@ -595,8 +568,8 @@ flowchart TD
 ### 3.1. セルフレビュー（単体のレビュー、パネルのレビュー）
 
 -   **受け持つもの:** 作成コマンドが書いた文書（実装では、フェーズグループのコードとテスト）が、そのコマンドのチェックリストを満たすか。パネルのレビューは、2 人のレビュアーに受け持ちを分けて深く見る（設計書では設計者と SRE、計画書では実装と検証）。
--   **見ないもの:** 日本語の文章の質（`japrose`）。セッションと違う系統の目（ローカルの CLI レビュー）。
--   **補い合い:** 書いたセッションと同じ系統で走るので、同じ見落としをしやすい。CodeRabbit CLI は別の系統で、クロスチェックの部分レビューは別の役割と絞った範囲で、それを補う。Claude Code では、クロスチェックの部分レビューもセッションと同じ Anthropic の系統である。
+-   **見ないもの:** 日本語の文章の質（`japrose`）。セッションと違う系統の目（実装の PR と単独の変更では、ローカルの CLI レビュー）。
+-   **補い合い:** 書いたセッションと同じ系統で走るので、同じ見落としをしやすい。実装の PR では、CodeRabbit CLI が別の系統で、クロスチェックの部分レビューが別の役割と絞った範囲で、それを補う。タスク文書の PR では、CodeRabbit CLI は見ず、補うのはクロスチェックの部分レビューだけである。Claude Code では、クロスチェックの部分レビューもセッションと同じ Anthropic の系統なので、タスク文書の PR に別の系統の目が入るのは、利用者が手動の PR レビューを依頼したときだけである。
 -   **正本:** [review-subagent-pattern.md](../../../.claude/commands/_lib/review-subagent-pattern.md)、各コマンドの定義（[mkreq.md](../../../.claude/commands/mkreq.md)・[mkarch.md](../../../.claude/commands/mkarch.md)・[mkplan.md](../../../.claude/commands/mkplan.md)・[runplan.md](../../../.claude/commands/runplan.md)）、PR の境界のレビューの [pr-boundaries.md](../../../.claude/commands/_lib/pr-boundaries.md)、簡易な進め方の [simple-process.md](../../../.claude/commands/_lib/simple-process.md)。
 
 ### 3.2. `japrose`
@@ -608,17 +581,17 @@ flowchart TD
 
 ### 3.3. ローカルの CLI レビュー
 
--   **受け持つもの:** コミット済みの変更を、Claude 以外のモデルの CLI（CodeRabbit CLI）で見ること。指摘はトリアージし、直すか、理由を添えて退けるか、後回しにする。
--   **見ないもの:** 手順が渡す前の文書やチェックリストに照らした判断。CodeRabbit は、規則として `CLAUDE.md` を受け取るだけである。
--   **補い合い:** セッションのモデルと違う系統で、セルフレビューやコードのレビューの見落としを補う。PR を作成した後の変更（`/fixpr` の修正など）は、自動の PR レビューがなく、手動の PR レビューも依頼されるまで見ないので、このレビューが見る。どのコミットを見たかは記録に残り、判定のツールが、まだ見ていないコミットのレビューとエスカレーションの判定に使う。
+-   **受け持つもの:** コミット済みの変更を、Claude 以外のモデルの CLI（CodeRabbit CLI）で見ること。PR ごとに 1 回、ブランチ全体を 1 回の試行で見る。走るのは、`/runplan` の PR の前の最後のフェーズグループ（そこで走らなかったときは、PR の前の手順の安全網）と、`/runpr` が単独の変更の PR を作る前だけである。指摘はトリアージし、直すか、理由を添えて退けるか、後回しにする。
+-   **見ないもの:** タスク文書の PR（`/mkreq`・`/mkarch`・`/mkplan`、簡易な進め方の 3 文書）。PR を作成した後の変更（`/fixpr` の修正、通常の進め方へ戻すコミット）と、クロスチェックの修正。試行の後のトリアージの修正（「走らなかった」として記録する）。手順が渡す前の文書やチェックリストに照らした判断。CodeRabbit は、規則として `CLAUDE.md` を受け取るだけである。
+-   **補い合い:** セッションのモデルと違う系統で、セルフレビューやコードのレビューの見落としを補う。CLI が失敗しても待たず、呼び直さないので、割り当てが切れているときは見られないまま進む。CLI が見ない変更は、マージの前のクロスチェックが見る。どのコミットを見たかは記録に残り、判定のツールが、マージの前のクロスチェックの対象とエスカレーションの判定に使う。
 -   **正本:** [local-cli-review.md](../../../.claude/commands/_lib/local-cli-review.md)、指摘の分類は [triage-pattern.md](../../../.claude/commands/_lib/triage-pattern.md)。
 
-### 3.4. クロスチェックの部分レビュー（重い側、軽い側、merge check）
+### 3.4. クロスチェックの部分レビュー（重い側、軽い側、merge check、マージの前のクロスチェック）
 
--   **受け持つもの:** PR の変更のうち、4 つの基準（信頼の境界、前の文書、外部の振る舞いについての主張、人に問わずに決めたこと）に当たる箇所だけ。PR の種類によって、重い側（要件・設計・3 文書の PR）か軽い側（計画書だけの PR と実装の PR）の役割で走る。merge check は、確かめていないマージコミットについて、手で解決した箇所と `main` が持ち込んだ文書を参照する箇所を、`high` の役割で見る。
+-   **受け持つもの:** PR の変更のうち、4 つの基準（信頼の境界、前の文書、外部の振る舞いについての主張、人に問わずに決めたこと）に当たる箇所だけ。PR の種類によって、重い側（要件・設計・3 文書の PR）か軽い側（計画書だけの PR と実装の PR）の役割で走る。merge check は、確かめていないマージコミットについて、手で解決した箇所と `main` が持ち込んだ文書を参照する箇所を、`high` の役割で見る。マージの前のクロスチェックは、`/runpr` がマージの質問の前に、記録から「見た」と分からないコミットを、PR の種類の側の役割で見る。確かめる必要のあるマージコミットは、手で解決した箇所と `main` が持ち込んだ文書を参照する箇所も見る。
 -   **見ないもの:** 4 つの基準に当たらない箇所。範囲を絞ることで、費用を抑えて深く見る。
--   **補い合い:** ローカルの CLI レビューと並行して走り、指摘はそのトリアージに加わる。修正はローカルの CLI レビューが見るので、人のレビューは直った PR から始まる。全体を見るレビュー（セルフレビュー、ローカルの CLI レビュー）に対し、判断の誤りが重い箇所を別の役割で絞って見る。クロスチェックが見ていないコミットを残したまま PR を開かないように、チェックポイントと push の直前で記録を確かめる。走れないときは止めずに「走らなかった」と記録し、PR の説明に載せる（Antigravity の重い側だけは引き継ぐ）。この記録も有効な記録として数えるので、その範囲は見られないまま PR に入る。
--   **正本:** [cross-check-review.md](../../../.claude/commands/_lib/cross-check-review.md)、単独で走らせる [crosscheck.md](../../../.claude/commands/crosscheck.md)。
+-   **補い合い:** 実装の PR の最後のフェーズグループでは、ローカルの CLI レビューと並行して走り、指摘はそのトリアージに加わる。そのほか（タスク文書の PR、見ていないコミットのクロスチェック、`/crosscheck`、マージの前のクロスチェック）では単独で走り、セッションが指摘を単独でトリアージする。直したコミットは、記録の修正の範囲（`Cross-check fixes:`、`Merge gate fixes:`）に残る。タスク文書の PR では、PR を開く前にはどのレビューもそれを見直さない。実装の PR では、上位モデルのレビューが走るとき（実装モデル要件が `high`・`standard+high-review`・読めないもののどれかで、上位モデルで実装したと記録されていないコミットがあるとき）、チェックポイントのクロスチェックの修正を含むブランチ全体を、その後で見る（1.2 の「チェックポイントを置く位置」）。どのフェーズグループも最後と判断されず、ブランチにローカルの CLI レビューの試行の記録がないときは、チェックポイントの安全網（1.2）の CLI レビューが、その修正を含むブランチ全体を見る。上位モデルのレビューもこの安全網も走らないときは、PR を開く前にはどのレビューも見直さない。その修正と PR を作成した後の変更は、マージの前のクロスチェックが見る。ただし、マージの前のクロスチェック自身の修正を見る自動のレビューはない。全体を見るレビュー（セルフレビュー、ローカルの CLI レビュー）に対し、判断の誤りが重い箇所を別の役割で絞って見る。クロスチェックが見ていないコミットを残したまま PR を開かないように、チェックポイントと push の直前で記録を確かめる。走れないときは止めずに「走らなかった」と記録し、PR の説明に載せる（PR を開く前の Antigravity の重い側だけは引き継ぐ）。この記録も有効な記録として数えるので、その範囲は見られないまま PR に入る。
+-   **正本:** [cross-check-review.md](../../../.claude/commands/_lib/cross-check-review.md)、単独で走らせる [crosscheck.md](../../../.claude/commands/crosscheck.md)、マージの前のクロスチェックを走らせる条件と守りは [runpr.md](../../../.claude/commands/runpr.md)。
 
 ### 3.5. 上位モデルのレビュー（`/weakreview` で単独に走らせる場合を含む）
 
@@ -629,9 +602,9 @@ flowchart TD
 
 ### 3.6. エスカレーションの判定
 
--   **受け持つもの:** 最後の手動の PR レビューの後の変更が、ローカルのレビューで代えられない種類のもの（5 つの基準）かを判定し、マージの質問の勧め（PR レビューかマージか）を決めること。信頼の境界・セキュリティ・永続性に触れる変更は、PR レビューを勧める。それ以外の基準だけに当たる変更は、その範囲をローカルの CLI かクロスチェックの部分レビューが見たかで勧めが変わる。クロスチェックは、判定のツールが数える記録（`run` の記録と、理由が `no-target` の `not run` の記録）の範囲だけを見たとする。今の `/runpr` は PR の種類を渡さないので、重い側の役割の記録だけを数える。`/runpr` の記帳のコミットは問わない（記帳のコミットに数えるものは 4.2 節の「どのコミットをレビューが見たか」にある）。
+-   **受け持つもの:** 最後の手動の PR レビューの後の変更が、ローカルのレビューで代えられない種類のもの（5 つの基準）かを判定し、マージの質問の勧め（PR レビューかマージか）を決めること。信頼の境界・セキュリティ・永続性に触れる変更は、PR レビューを勧める。それ以外の基準だけに当たる変更は、その範囲をローカルの CLI かクロスチェックの部分レビュー（マージの前のクロスチェックを含む）が見たかで勧めが変わる。クロスチェックは、判定のツールが PR の種類の側で数える記録（`run` の記録と、理由が `no-target` の `not run` の記録）の範囲だけを見たとする。どの記録を数えるかは 4.2 にある。`/runpr` の記帳のコミットは問わない（記帳のコミットに数えるものも 4.2 節の「どのコミットをレビューが見たか」にある）。マージの前のクロスチェック自身の修正は「見た」に数えない。マージの前のクロスチェックの判定が失敗したときと、手元の HEAD が PR の head と違うときは、範囲のすべてを見たとはしない。マージの質問の要約は、この判定（`記録で判定`）と、クロスチェックの記録の結果を、PR を開く前のものとマージの前のものに分けて示す。
 -   **見ないもの:** 変更の中身の正しさ。判定は依頼を投稿せず、勧めを決めるだけである。
--   **補い合い:** 手動の PR レビューの割り当てを、ローカルのレビューで足りない変更に絞って使う。判定は、セッションのモデルではなく `high` の役割で走る。軽いセッションのモデルが「要らない」と答えて関門を弱めないためである。走れないときは、PR レビューを勧める側に倒す。
+-   **補い合い:** 手動の PR レビューの割り当てを、ローカルのレビューで足りない変更に絞って使う。判定は、セッションのモデルではなく `high` の役割で走る。軽いセッションのモデルが「必要ない」と答えて関門を弱めないためである。走れないときは、PR レビューを勧める側に倒す。
 -   **正本:** [pr-review-escalation.md](../../../.claude/commands/_lib/pr-review-escalation.md)、勧めへの読み替えは [runpr.md](../../../.claude/commands/runpr.md)。
 
 ### 3.7. 手動の PR レビュー
@@ -645,7 +618,7 @@ flowchart TD
 
 -   **受け持つもの:** PR の中身の判断と、マージの質問への答え。文書の PR では、文書を承認する。簡易な進め方では、3 文書を 1 回の答えで承認するか、通常の進め方へ戻す。作成コマンドが人に問わずに決めたことも、ここで確かめる。
 -   **見ないもの:** 機械が確かめられる細部。ほかのレビューが、人のレビューの前に直しておく。
--   **補い合い:** すべての自動のレビューの後に、最後の判断として置かれる。手動の PR レビューを頼むかも、エスカレーションの判定の勧めを見て人が決める。
+-   **補い合い:** すべての自動のレビューの後に、最後の判断として置かれる。手動の PR レビューを頼むかも、エスカレーションの判定の勧めと、マージの前のクロスチェックの結果を見て人が決める。
 -   **正本:** [runpr.md](../../../.claude/commands/runpr.md)、承認の流れは [requirements_process.md](../conventions/requirements_process.md) の「Review Flow」と「Simple Process」。
 
 ### 3.9. README の同期の翻訳のレビュー
@@ -657,12 +630,13 @@ flowchart TD
 
 ## 4. 記録と判定
 
-各レビューは、コミットメッセージに記録行を残す。判定のツール `decide` は、ブランチの記録行を読み、レビューを走らせるか、記録が有効か、どのコミットをレビュー済みとみなすかを決める。記録行の文法は本書に書かない。各手順の記録行の節（[local-cli-review.md](../../../.claude/commands/_lib/local-cli-review.md)・[cross-check-review.md](../../../.claude/commands/_lib/cross-check-review.md)・[high-review.md](../../../.claude/commands/_lib/high-review.md) の「Record lines」）と [decide-tool.md](../../../.claude/commands/_lib/decide-tool.md) を参照する。
+各レビューは、コミットメッセージに記録行を残す。判定のツール `decide` は、ブランチの記録行を読み、レビューを走らせるか、記録が有効か、どのコミットをレビュー済みとみなすか、マージの前のクロスチェックが何を見るかを決める。記録行の文法は本書に書かない。各手順の記録行の節（[local-cli-review.md](../../../.claude/commands/_lib/local-cli-review.md)・[cross-check-review.md](../../../.claude/commands/_lib/cross-check-review.md)・[high-review.md](../../../.claude/commands/_lib/high-review.md) の「Record lines」）と [decide-tool.md](../../../.claude/commands/_lib/decide-tool.md) を参照する。
 
 ### 4.1. 記録行の種類
 
--   **ローカルの CLI レビュー:** 見た範囲、見なかった範囲（CLI の失敗のほか、2 回目の試行の後の修正）、退けた・後回しにした・判断のつかない指摘。見た範囲は、後のレビューの要否の判定に使う。後回しにした指摘と判断のつかない指摘は、PR の説明に載せる。退けた指摘はコミットメッセージにだけ残る。
--   **クロスチェックの部分レビュー:** 走ったか（走らなかったときは理由）、見た範囲、基準に当たる箇所と外した箇所の一覧、指摘。加えて、チェックポイントで記録を確かめたことを示す印と、Antigravity で引き継ぎのために止まったことを示す印がある。
+-   **ローカルの CLI レビュー:** 見た範囲、見なかった範囲（CLI の失敗のほか、試行の後のトリアージの修正）、退けた・後回しにした・判断のつかない指摘。加えて、`/runplan` が CLI を呼ぶ直前に空のコミットに残す、試行を始めたことを示す印がある。見た範囲は、マージの前のクロスチェックの対象とエスカレーションの判定に使う。試行の記録（見た範囲、CLI の失敗の範囲、試行を始めた印）は、CLI をもう一度呼ぶかの判定に使う。後回しにした指摘と判断のつかない指摘は、PR の説明に載せる。退けた指摘はコミットメッセージにだけ残る。
+-   **クロスチェックの部分レビュー:** 走ったか（走らなかったときは理由）、見た範囲、基準に当たる箇所と外した箇所の一覧、指摘。単独の経路と merge check の修正の範囲（`Cross-check fixes:`）もある。加えて、チェックポイントで記録を確かめたことを示す印と、Antigravity で引き継ぎのために止まったことを示す印がある。
+-   **マージの前のクロスチェック:** クロスチェックの部分レビューと同じ記録に、マージの前のクロスチェックの記録であることを示す印（`Cross-check review: merge-gate`）と、その修正の範囲（`Merge gate fixes:`）を加えて、1 つの記録のコミットに残す。印は、マージの質問の要約が PR を開く前の記録とマージの前の記録を分けることと、判定のツールが前のマージの前のクロスチェックの修正を見分けることに使う。
 -   **merge check:** 走ったか、確かめたマージコミット、見た箇所、指摘。
 -   **上位モデルのレビュー:** レビューを済ませたことを示して再実行を省く記録と、人が退けた指摘を後のレビューに伝える記録の 2 種類がある。
 -   **実装の記録:** フェーズグループの範囲と、それを実装したモデル。自分のモデルを確かめられるハーネス（Claude Code）だけが書く。
@@ -670,9 +644,13 @@ flowchart TD
 ### 4.2. 判定のツール `decide` が決めること
 
 -   **上位モデルのレビューを走らせるか:** 実装モデル要件と、実装の記録と、済ませた記録から決める。
--   **クロスチェックの記録が有効か:** 記録が有効か、確かめていないマージコミット（merge check が要るもの）があるかを、起動、チェックポイント、push の直前の 3 か所で判定する。`/crosscheck` は、見る範囲もこのツールで決める。
--   **どのコミットをレビューが見たか:** ローカルの CLI の見た範囲に加え、数えるクロスチェックの記録の範囲と `/runpr` の記帳のコミットを「見た」とする（`coverage`）。記帳のコミットに数えるのは、条件を満たすコミットだけである。計画書の PR の `PRE_MERGE` が §6 の `PR-N マージ済み` の印も付けるコミットは記帳のコミットに数えないので、ほかの記録がなければ、マージをやめた後の再実行でも見ていないコミットとして残る。この食い違いは [ADR-0013](../adr/0013-review-setup.md) の「食い違い」に記録してある。数える記録は PR の種類（重い側か軽い側か）で変わり、種類を渡さない今の呼び出しでは、重い側の役割の記録だけを数える。PR を開く前のまだレビューされていないコミットのレビューと、エスカレーションの判定の後の勧めが使う。PR の説明の未レビューの一覧は、ローカルの CLI の見た範囲だけを数える（`unreviewed`）。規則の正本は `internal/decide/review_records.go` の冒頭の注釈である。
--   **ワーカーの前後で状態が変わったかを比べるハッシュ:** モデルを固定したワーカー（クロスチェックの部分レビュー、merge check、上位モデルのレビュー、エスカレーション）と、Antigravity で役割のモデルを使うサブエージェントの前後で、この worktree の git の状態をとってハッシュにする（`worktree-state`）。比べるのは手順で、ツールは比べない。1 回のレビューの実行のどの呼び出しも、ワーカーの起動の前に解決した同じ `origin/main` のコミットからビルドする。
+-   **クロスチェックの記録が有効か:** 記録が有効か、確かめていないマージコミット（merge check が必要なもの）があるかを、起動（`/runplan` の最後のフェーズグループ）、チェックポイント、push の直前で判定する（`cross-check`）。`/crosscheck` は、見る範囲もこのツールで決める。
+-   **ローカルの CLI の試行の記録があるか:** `/runplan` の最後のフェーズグループと PR の前の手順の安全網が、CLI を呼ぶかを決めるために問う（`cli-attempts`）。見た範囲、CLI の失敗の範囲、試行を始めた印のどれかがあれば、試行の記録があるとする。修正の範囲の行は数えない。
+-   **どのコミットをレビューが見たか:** ローカルの CLI の見た範囲に加え、数えるクロスチェックの記録の範囲、空のコミット、計画書のチェックボックスだけのコミット、`/runpr` の記帳のコミットを「見た」とする（`coverage`）。記帳のコミットは、`PRE_MERGE` が承認などを書き込むだけのコミットで、その後に記帳のコミット・空のコミット・計画書のチェックボックスだけのコミットしかないものだけを数える。数えるクロスチェックの記録は、呼び出しが渡す PR の種類の側で変わる。重い側では重い側の役割の記録だけを、軽い側では両方の役割の記録を数える。修正の範囲の行（`Cross-check fixes:`・`Merge gate fixes:`）と、ローカルの CLI の「走らなかった」の範囲は、「見た」に数えない。エスカレーションの判定の前（`/runpr`）と、タスク文書の PR の説明でどのレビューも見ていないコミットを挙げるとき（共通の引き渡し）に使う。規則の正本は `internal/decide/review_records.go` の冒頭の注釈である。
+-   **ローカルの CLI が見なかったコミット:** 実装の PR と単独の変更の PR の説明に挙げる未レビューの一覧は、ローカルの CLI の見た範囲だけを数える（`unreviewed`）。
+-   **クロスチェックの修正のコミット:** タスク文書の PR の説明に、PR を開く前のクロスチェックの指摘を直したコミットを挙げる（`cross-check-fixes`）。
+-   **マージの前のクロスチェックが何を見るか:** `coverage` と同じ範囲と規則で「見た」と分からないコミットを挙げ、それが前のマージの前のクロスチェックの修正だけなら走らせないとし、そうでなければ、見る範囲（記録の始まりから head まで）か、見るコミットの一覧と、確かめる必要のあるマージコミットを返す（`merge-gate`）。一覧が大きすぎるときや、確かめられないマージコミットがあるときは、PR 全体を見るとする。マージコミットのうち、`main` が持ち込んだ文書を参照する PR の箇所は、merge check と同じく `merge-reference` が探す。
+-   **ワーカーの前後で状態が変わったかを比べるハッシュ:** モデルを固定したワーカー（クロスチェックの部分レビュー、マージの前のクロスチェック、merge check、上位モデルのレビュー、エスカレーション）と、Antigravity で役割のモデルを使うサブエージェントの前後で、この worktree の git の状態をとってハッシュにする（`worktree-state`）。比べるのは手順で、ツールは比べない。1 回のレビューの実行のどの呼び出しも、ワーカーの起動の前に解決した同じ `origin/main` のコミットからビルドする。
 
 ### 4.3. 判定のツールの走らせ方
 
@@ -687,13 +665,13 @@ flowchart TD
 | [mkreq.md](../../../.claude/commands/mkreq.md)・[mkarch.md](../../../.claude/commands/mkarch.md)・[mkplan.md](../../../.claude/commands/mkplan.md) | 文書のコマンドのセルフレビュー |
 | [pr-boundaries.md](../../../.claude/commands/_lib/pr-boundaries.md) | PR の境界のレビュー |
 | [simple-process.md](../../../.claude/commands/_lib/simple-process.md) | 簡易な進め方の 3 文書のレビュー |
-| [runplan.md](../../../.claude/commands/runplan.md) | フェーズグループごとのレビュー、PR の前の手順 |
+| [runplan.md](../../../.claude/commands/runplan.md) | フェーズグループごとのレビュー、最後のフェーズグループのローカルの CLI レビュー、PR の前の手順 |
 | [task-pr-handoff.md](../../../.claude/commands/_lib/task-pr-handoff.md) | 共通の引き渡し（Part B） |
-| [runpr.md](../../../.claude/commands/runpr.md)・[fixpr.md](../../../.claude/commands/fixpr.md) | PR を作成してからマージするまでのレビュー |
+| [runpr.md](../../../.claude/commands/runpr.md)・[fixpr.md](../../../.claude/commands/fixpr.md) | PR を作成してからマージするまでのレビュー（マージの前のクロスチェックを走らせる条件と守りを含む） |
 | [review-subagent-pattern.md](../../../.claude/commands/_lib/review-subagent-pattern.md) | サブエージェントのレビューの共通の手順（単体、パネル、確かめ直し） |
 | [japrose.md](../../../.claude/commands/japrose.md) | 日本語の文章の質のレビュー |
 | [local-cli-review.md](../../../.claude/commands/_lib/local-cli-review.md)・[triage-pattern.md](../../../.claude/commands/_lib/triage-pattern.md) | ローカルの CLI レビューと指摘のトリアージ |
-| [cross-check-review.md](../../../.claude/commands/_lib/cross-check-review.md)・[crosscheck.md](../../../.claude/commands/crosscheck.md) | クロスチェックの部分レビュー、merge check、引き継ぎ |
+| [cross-check-review.md](../../../.claude/commands/_lib/cross-check-review.md)・[crosscheck.md](../../../.claude/commands/crosscheck.md) | クロスチェックの部分レビュー、merge check、マージの前のクロスチェック、引き継ぎ |
 | [high-review.md](../../../.claude/commands/_lib/high-review.md)・[weakreview.md](../../../.claude/commands/weakreview.md) | 上位モデルのレビュー |
 | [pr-review-escalation.md](../../../.claude/commands/_lib/pr-review-escalation.md) | エスカレーションの判定 |
 | [mktrans.md](../../../.claude/commands/mktrans.md) | README の同期の翻訳のレビュー |
@@ -705,11 +683,11 @@ flowchart TD
 
 | 正本 | 何の正本か |
 |---|---|
-| [ADR-0013](../adr/0013-review-setup.md) | PR レビュー（CodeRabbit と Sourcery AI の手動の併用）とローカルの CLI レビューの体制、本書の保守の決まり |
+| [ADR-0013](../adr/0013-review-setup.md) | PR レビュー（CodeRabbit と Sourcery AI の手動の併用）とローカルの CLI レビューの体制（PR ごとに 1 回の試行、PR を作成した後の変更をマージの前のクロスチェックで見ること）、本書の保守の決まり |
 | [ADR-0014](../adr/0014-deterministic-checks-in-go.md) | 決定的な判定をテストのある Go の開発ツールに置く方針（判定のツール `decide` など） |
 | [ADR-0015](../adr/0015-untrusted-review-threads.md) | レビューのスレッドと Bot への依頼を信頼しない扱い |
 | [ADR-0042](../adr/0042-implementation-model-tiers.md) | 実装モデル要件と、上位モデルのレビューを走らせる条件 |
 | [ADR-0047](../adr/0047-runpr-merge-question.md) | `/runpr` のマージの質問の形 |
-| [ADR-0050](../adr/0050-fable-partial-review.md) | クロスチェックの部分レビューと、Antigravity の重い側の引き継ぎ |
+| [ADR-0050](../adr/0050-fable-partial-review.md) | クロスチェックの部分レビュー、マージの前のクロスチェック、Antigravity の重い側の引き継ぎ |
 | [ADR-0055](../adr/0055-harness-independent-commands.md) | 手順の正本をハーネスから切り離し、ハーネスごとの差をアダプタに置く方針 |
 | [requirements_process.md](../conventions/requirements_process.md) の「Review Flow」と「Simple Process」 | 文書の承認の流れ（通常の進め方と簡易な進め方） |

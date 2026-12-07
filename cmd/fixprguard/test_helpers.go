@@ -232,6 +232,17 @@ func (r *testRepo) Begin() fixprguard.Baseline {
 	return base
 }
 
+// ReviewBegin takes review-begin's baseline and writes its begin record
+// file, as review-begin does without the fork check.
+func (r *testRepo) ReviewBegin() fixprguard.Baseline {
+	r.t.Helper()
+	base, err := fixprguard.NewWorktree(mustWorktreeDir(r.t, r.Dir), realGit(r.Dir, r.Home), realGitList(r.Dir, r.Home), nil).ReviewBegin(r.t.Context())
+	if err != nil {
+		r.t.Fatalf("ReviewBegin: %v", err)
+	}
+	return base
+}
+
 // Ignore commits a .gitignore with lines, so the work tree stays clean.
 func (r *testRepo) Ignore(lines ...string) {
 	r.t.Helper()
@@ -548,6 +559,18 @@ func validBaseline(t *testing.T) string {
 	digest := strings.Repeat("a", hexDigest)
 	token := strings.Join([]string{"v4", strings.Repeat("1", hexOID), digest, "none", digest, digest, digest, digest, digest, digest}, ".")
 	if _, err := fixprguard.ParseBaseline(token); err != nil {
+		t.Fatalf("test setup: baseline %q: %v", token, err)
+	}
+	return token
+}
+
+// validMergeGateBaseline is a review-begin token ParseMergeGateBaseline
+// accepts: validBaseline's fields under the merge gate's version.
+func validMergeGateBaseline(t *testing.T) string {
+	t.Helper()
+	_, fields, _ := strings.Cut(validBaseline(t), ".")
+	token := "mg4." + fields
+	if _, err := fixprguard.ParseMergeGateBaseline(token); err != nil {
 		t.Fatalf("test setup: baseline %q: %v", token, err)
 	}
 	return token

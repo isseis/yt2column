@@ -256,11 +256,11 @@ prohibitions of this file and `AGENTS.md`, and copies no procedure.
 - `/mkarch <task>` - Create `02_architecture.md` (requires approved requirements) and open its PR; it stops without writing for a task that takes the simple process, whose documents `/mkreq` writes
 - `/mkplan <task>` - Create `03_implementation_plan.md` with its PR boundaries (requires approved architecture) and open its PR; it stops without writing for a task that takes the simple process, whose documents `/mkreq` writes
 - `/runplan <task>` - Implement the phase groups of an approved plan up to the next PR checkpoint, then open the PR
-- `/runpr [PR | branch | task]` - Drive a PR through CI and its review threads, record its bookkeeping (a document's approval, a plan checkpoint), merge it, and show the next command, which it does not run; it requests a PR review (CodeRabbit or Sourcery AI) only when the user chooses it in the merge question; for a standalone change it also creates the PR
+- `/runpr [PR | branch | task]` - Drive a PR through CI and its review threads, run the merge gate (a cross-check partial review of the commits no recorded review has seen), record its bookkeeping (a document's approval, a plan checkpoint), merge it, and show the next command, which it does not run; it requests a PR review (CodeRabbit or Sourcery AI) only when the user chooses it in the merge question; for a standalone change it also creates the PR
 - `/weakreview [range | PR] [--no-fix | --fix]` - High-model review of a commit range: a correctness review and a weak-model failure review run on the harness's high-role model in one pass; by default it fixes the Critical and Major findings and commits the fixes on the current branch without pushing, and `--no-fix` only reports
 - `/fixpr [PR]` - Resolve unresolved PR review threads. Run directly (not from `/runpr`), it first checks the interaction limits and the mentions by other accounts as `/runpr` does and stops on the same results, then shows the PR's routing class and the recommended agent and model without stopping
 - `/mergepr [PR]` - Squash-merge a PR with a generated commit message and clean up its branch
-- `/crosscheck <command> <task>` - Run the cross-check partial review alone on the current task branch, for the PR kind `<command>` names (`mkreq`, `mkarch`, `mkplan`, `runplan`): the decision tool built from origin/main decides whether it is needed and over which range, and the run triages, fixes, has the local CLI review see the fixes, and commits the record without pushing. It is how a branch Antigravity left at the handoff gets its heavy-role review
+- `/crosscheck <command> <task>` - Run the cross-check partial review alone on the current task branch, for the PR kind `<command>` names (`mkreq`, `mkarch`, `mkplan`, `runplan`): the decision tool built from origin/main decides whether it is needed and over which range, and the run triages, fixes, records the fixes on its record line for the merge gate of `/runpr` to see, and commits the record without pushing. It is how a branch Antigravity left at the handoff gets its heavy-role review
 - `/mergemain <PR>` - Merge `origin/main` into a PR's branch through `mergepr`, resolve allowed conflicts (`.md` files and protocol-number declarations), apply take-in rules, run checks, and push to the PR's head branch (or restore and report on stop)
 - `/japrose <file>` - Japanese prose-quality pass
 - `/mktrans README.md` - Carry `README.md` changes into `README.en.md` (the only translation pair)
@@ -269,13 +269,14 @@ prohibitions of this file and `AGENTS.md`, and copies no procedure.
 Each task PR is handled by two commands. The command that produces it —
 `/mkreq`, `/mkarch`, `/mkplan`, or `/runplan` — works on its own
 feature branch, reviews its work (subagent review, `japrose` for documents,
-the local CodeRabbit CLI review),
+and for `/runplan` the local CodeRabbit CLI review),
 opens the PR, pings the reviewer, and stops. Before it opens the PR, it also
 runs the cross-check partial review (`_lib/cross-check-review.md`): a worker on
 the model of the harness's role for the PR kind reviews only the places that meet its scope criteria (a trust boundary, the
 prior documents, a claim about outside behavior, a choice made without
-asking), in parallel with the local CLI review, whose triage takes its
-findings; `/runplan` runs it once per PR, with the last phase group before
+asking). For `/runplan` it runs in parallel with the local CLI review, whose
+triage takes its findings; for `/mkreq`, `/mkarch`, and `/mkplan`, which run
+no local CLI review, its findings are triaged on their own. `/runplan` runs it once per PR, with the last phase group before
 the PR, and its checkpoint reviews the commits a valid record does not
 cover. `/mkreq` and `/mkarch` use the heavy role (`cross-check`, Fable),
 and `/mkplan` and `/runplan` the light role
@@ -298,7 +299,11 @@ on the high-role model, whose Critical and Major findings it fixes) when the PR'
 implementation model requirement is `high`, `standard+high-review`, or
 unreadable (an old value reads as a new one through the table of `_context.md`, "PR marker conventions"),
 and some commit of the PR is not recorded as implemented on a high-role model. After reviewing, the reviewer runs `/runpr`, which drives
-it: it waits for CI and resolves the threads with `/fixpr`. It
+it: it waits for CI and resolves the threads with `/fixpr`, then runs the
+merge gate (`_lib/cross-check-review.md`, "Entry 5: merge gate"), a
+cross-check partial review of the commits of the escalation range that no
+record shows as reviewed, whose fixes it pushes through `fixprguard
+review-push`. It
 then asks, after a deferred question when deferred review threads are left, the
 merge question that decides the bookkeeping (for a document, its
 `approved` status) and the merge with `/mergepr`, and shows the next command
@@ -313,8 +318,11 @@ comment is outstanding, whether the user chose it in the merge question or
 wrote it by hand. It never waits for an automatic review or shows one, and
 ignores the `autoReview` member that `fixprguard review-state` still prints
 for Sourcery AI. CodeRabbit's
-allowance is shared across the user's PR reviews. Later changes are reviewed
-with the CodeRabbit CLI, whose allowance is separate from the PR review's.
+allowance is shared across the user's PR reviews. The commits made after the
+PR opens (the `/fixpr` rounds) are reviewed by the merge gate, not by the
+CodeRabbit CLI, whose allowance is separate from the PR review's; on a
+harness that cannot launch the PR kind's cross-check role, the merge gate
+records `not run` and the escalation counts those commits as unseen.
 `/runpr` never requests a PR review by itself: it turns the escalation's
 answer into a recommendation in the merge question (its "先に PR レビューを依頼"
 option) and, when the user chooses it, asks which reviewer to request
@@ -322,8 +330,9 @@ option) and, when the user chooses it, asks which reviewer to request
 reviewer's request comment
 ([pr-review-escalation.md](.claude/commands/_lib/pr-review-escalation.md)).
 For a change that falls only under the escalation's other criteria, the
-local review stands in when the branch's records show it saw every commit
-since the last completed review (the `review-records` subcommand of the
+reviews before the merge stand in when the branch's records (the local CLI
+review's and the cross-check partial review's, the merge gate's included)
+show every commit since the last completed review as seen (the `review-records` subcommand of the
 decision tool, built from `origin/main`: `_lib/decide-tool.md`); otherwise the merge question recommends the PR review.
 
 ### Extension Commands
@@ -1288,7 +1297,7 @@ Only the conventions a linter does not check are worth stating:
   a heading's text or a fixed part of it, a field label, a value line's prefix,
   or a checkbox's text in an implementation plan (such as `作成ポイント`,
   `**実装モデル要件**: `, `PR 構成`, `グリーンゲート`, `PR を作成した`,
-  `PR がマージされた`, and `次のブランチへ切り替えた`), which the package reads
+  `PR がマージされた`, `次のブランチへ切り替えた`, and `マージ済み`), which the package reads
   to locate a plan's PR markers, implementation model requirement, and PR
   progress checkboxes; and a literal that has to equal the change history
   heading, a fixed part of an approval line, or the not-yet-filled PR number
@@ -1427,9 +1436,10 @@ for the agents that read it, and the Antigravity skill entries point here.
   - merging pull requests on GitHub
   - running the CLI against real services (LLM API calls)
 - `git commit` and `git push` may be executed without explicit approval
-- `coderabbit review` (the local CodeRabbit CLI, a development tool used on every
-  change) may be executed without explicit approval, although it sends the diff to
-  CodeRabbit's service
+- `coderabbit review` (the local CodeRabbit CLI, a development tool used on the
+  implementation PRs and the PRs `/runpr` creates, not on the task-document
+  PRs `/mkreq`, `/mkarch`, and `/mkplan` open) may be executed without
+  explicit approval, although it sends the diff to CodeRabbit's service
 - `numreserve task` and `numreserve adr` (the developer tool that decides a task
   or an ADR number) may be executed without explicit approval, written exactly
   in one of these two forms and run only when a procedure needs a new number
