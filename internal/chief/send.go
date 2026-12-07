@@ -747,7 +747,7 @@ func (s sendContext) run(ctx context.Context, res ActionResult, target Agent, st
 		// from earlier in the session is not this switch.
 		var effortFrom int64
 		if st.kind == StepEffort {
-			pos, err := transcriptPosition(s.deps.Env, agent.Dir, agent.Session)
+			pos, err := transcriptPosition(ctx, s.deps.Sleep, s.deps.Env, agent.Dir, agent.Session)
 			if err != nil {
 				return s.fail(ctx, opts.recorder, res, last, last, &checkFailure{reason: NotSentNoTranscript, detail: err.Error(), agent: agent})
 			}

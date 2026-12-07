@@ -691,6 +691,56 @@ func TestAnswerIsHumanInput(t *testing.T) {
 			wantWhy:   RunningUnknownUnreadable,
 		},
 		{
+			name: "duplicate consumed question key in answers with userFeedback before later task command stays unreadable",
+			lines: []string{
+				askToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_q1","content":"ok"}]},"userFeedback":"note","toolUseResult":{"answers":{"Proceed?":"Yes","Proceed?":"No"},"annotations":{}},"permissionDecision":{"decision":"accept","source":"user_temporary"}}`,
+				commandLine("/runplan 0094"),
+			},
+			wantInput: LaterInputUnreadable,
+			wantWhy:   RunningUnknownUnreadable,
+		},
+		{
+			name: "duplicate toolUseResult member with userFeedback before later task command stays unreadable",
+			lines: []string{
+				askToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_q1","content":"ok"}]},"userFeedback":"note","toolUseResult":{"answers":{"Proceed?":"Yes"},"answers":{"Proceed?":"No"},"annotations":{}},"permissionDecision":{"decision":"accept","source":"user_temporary"}}`,
+				commandLine("/runplan 0094"),
+			},
+			wantInput: LaterInputUnreadable,
+			wantWhy:   RunningUnknownUnreadable,
+		},
+		{
+			name: "duplicate consumed question key in answers with holdsPersonsWords true before later task command stays unreadable",
+			lines: []string{
+				askToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_q1","content":"ok"}]},"holdsPersonsWords":true,"toolUseResult":{"answers":{"Proceed?":"Yes","Proceed?":"No"},"annotations":{}},"permissionDecision":{"decision":"accept","source":"user_temporary"}}`,
+				commandLine("/runplan 0094"),
+			},
+			wantInput: LaterInputUnreadable,
+			wantWhy:   RunningUnknownUnreadable,
+		},
+		{
+			name: "duplicate consumed question key in answers with non-empty annotations before later task command stays unreadable",
+			lines: []string{
+				askToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_q1","content":"ok"}]},"toolUseResult":{"answers":{"Proceed?":"Yes","Proceed?":"No"},"annotations":{"Proceed?":{"notes":"hi"}}},"permissionDecision":{"decision":"accept","source":"user_temporary"}}`,
+				commandLine("/runplan 0094"),
+			},
+			wantInput: LaterInputUnreadable,
+			wantWhy:   RunningUnknownUnreadable,
+		},
+		{
+			name: "duplicate toolUseResult annotations member with userFeedback before later task command stays unreadable",
+			lines: []string{
+				askToolUse,
+				`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_q1","content":"ok"}]},"userFeedback":"note","toolUseResult":{"answers":{"Proceed?":"Yes"},"annotations":{},"annotations":{}},"permissionDecision":{"decision":"accept","source":"user_temporary"}}`,
+				commandLine("/runplan 0094"),
+			},
+			wantInput: LaterInputUnreadable,
+			wantWhy:   RunningUnknownUnreadable,
+		},
+		{
 			name: "duplicate AskUserQuestion input questions member before later task command stays unreadable",
 			lines: []string{
 				`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_q1","name":"AskUserQuestion","input":{"questions":[],"questions":[{"question":"Proceed?","options":[{"label":"Yes"}]}]}}]}}`,
@@ -937,6 +987,13 @@ func TestHumanOriginLines(t *testing.T) {
 		{
 			name:     "duplicate answers key in toolUseResult is unreadable",
 			text:     clearModel + runprStaffCmd + `{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_q1","name":"AskUserQuestion","input":{"questions":[{"question":"Proceed?","options":[{"label":"Yes"}]}]}}]}}` + "\n" + `{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_q1","content":"ok"}]},"toolUseResult":{"answers":{"Proceed?":"Yes","Proceed?":"No"},"annotations":{}},"permissionDecision":{"decision":"accept","source":"user_temporary"}}` + "\n",
+			sentKind: paneinput.CommandRunpr,
+			sentArg:  "42 --staff",
+			want:     StaffSessionInputUnreadable,
+		},
+		{
+			name:     "duplicate answers key in toolUseResult with userFeedback is unreadable",
+			text:     clearModel + runprStaffCmd + `{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_q1","name":"AskUserQuestion","input":{"questions":[{"question":"Proceed?","options":[{"label":"Yes"}]}]}}]}}` + "\n" + `{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_q1","content":"ok"}]},"userFeedback":"note","toolUseResult":{"answers":{"Proceed?":"Yes","Proceed?":"No"},"annotations":{}},"permissionDecision":{"decision":"accept","source":"user_temporary"}}` + "\n",
 			sentKind: paneinput.CommandRunpr,
 			sentArg:  "42 --staff",
 			want:     StaffSessionInputUnreadable,

@@ -2,11 +2,13 @@ package chief
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io/fs"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/isseis/yt2column/internal/chief/paneinput"
 	"github.com/isseis/yt2column/internal/strictjson"
@@ -129,24 +131,26 @@ func switchedEffortValue(object strictjson.Object) (string, bool) {
 	return m[1], true
 }
 
-// transcriptPosition returns the byte position of the end of session's last
-// complete line in its transcript: every record before it was written before
-// the input that follows. A transcript that does not exist yet has position 0,
-// and a last line still being written is left out so a later read from the
-// position starts at that line.
-func transcriptPosition(env Env, dir, session string) (int64, error) {
+// transcriptPosition returns the byte position of the end of session's
+// transcript once its last line ends in a newline: every record before it was
+// written before the input that follows. A transcript that does not exist yet
+// has position 0. A last line still being written is awaited with
+// readCompleteTranscript, and one that still does not end in a newline fails
+// with errPartialLine so a pre-existing partial line is never included in the
+// range read after the input.
+func transcriptPosition(ctx context.Context, sleep func(context.Context, time.Duration) error, env Env, dir, session string) (int64, error) {
 	path, err := transcriptPath(env, dir, session)
 	if err != nil {
 		return 0, err
 	}
-	data, err := readTranscript(path, transcriptLimit)
+	data, err := readCompleteTranscript(ctx, sleep, path, transcriptLimit)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}
 	if err != nil {
 		return 0, err
 	}
-	return int64(bytes.LastIndexByte(data, '\n') + 1), nil
+	return int64(len(data)), nil
 }
 
 // transcriptTypeUser is the JSON "type" value of a user line in a Claude Code
@@ -524,6 +528,7 @@ func taskCommandOf(in HumanInput) (cmd RunningCommand, dropped, ok bool) {
 // results (versions 2.1.334-2.1.337, backed by testdata/transcript/).
 const (
 	askUserQuestionTool           = "AskUserQuestion"
+	blockTypeToolResult           = "tool_result"
 	plainRejectToolUseResult      = "User rejected tool use"
 	plainRejectContent            = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed."
 	toolDenialUserRejected        = "user-rejected"
@@ -847,21 +852,22 @@ func classifyUserAnswer(members map[string]strictjson.Value, toolUses map[string
 	if !hasToolResult && !hasAnswerMeta {
 		return false, false, true
 	}
-	// A duplicate consumed member inside permissionDecision makes the line
-	// unreadable before human feedback decides it: the requirements treat an
-	// external value with a repeated member as unreadable, and the result must
-	// not depend on whether a later task command follows.
-	if !permissionDecisionReadable(members) {
-		return false, false, false
-	}
-	// Human feedback decides the line before the rest of permissionDecision
-	// is read; the check above already made a repeated member unreadable.
-	if hasHumanFeedback(members) {
-		return true, true, true
-	}
+	// Check every consumed nested object for repeated members before any
+	// human-input decision returns early: the requirements treat an external
+	// value with a repeated consumed member as unreadable, and the result
+	// must not depend on whether a later task command follows.
 	blockFields, tu, isError, valid, ok := singleToolResultBlock(blocks, hasNonObject, toolUses)
 	if !ok {
 		return false, false, false
+	}
+	if !permissionDecisionReadable(members) {
+		return false, false, false
+	}
+	if !toolUseResultReadable(members, referencedQuestionKeys(blocks, toolUses)) {
+		return false, false, false
+	}
+	if hasHumanFeedback(members) {
+		return true, true, true
 	}
 	if !valid {
 		return true, true, true
@@ -891,6 +897,71 @@ func permissionDecisionReadable(members map[string]strictjson.Value) bool {
 	}
 	_, err = pdObj.Collect("decision", "source")
 	return err == nil
+}
+
+// toolUseResultReadable reports whether members' toolUseResult, when present
+// as an object, repeats no consumed member, and whether its answers object
+// repeats none of questionKeys. A value of another kind is left to the answer
+// check, which counts it as human input or matches a plain rejection.
+func toolUseResultReadable(members map[string]strictjson.Value, questionKeys []string) bool {
+	turVal, has := members["toolUseResult"]
+	if !has {
+		return true
+	}
+	turObj, err := turVal.AsObject()
+	if err != nil {
+		return true
+	}
+	turFields, err := turObj.Collect("answers", "annotations")
+	if err != nil {
+		return false
+	}
+	if len(questionKeys) == 0 {
+		return true
+	}
+	ansVal, hasAns := turFields["answers"]
+	if !hasAns {
+		return true
+	}
+	ansObj, err := ansVal.AsObject()
+	if err != nil {
+		return true
+	}
+	_, err = ansObj.Collect(questionKeys...)
+	return err == nil
+}
+
+// referencedQuestionKeys returns the distinct declared AskUserQuestion
+// question texts referenced by any tool_result block in blocks.
+func referencedQuestionKeys(blocks []strictjson.Object, toolUses map[string]declaredToolUse) []string {
+	var keys []string
+	seen := make(map[string]struct{})
+	for _, block := range blocks {
+		bf, err := block.Collect("type", "tool_use_id")
+		if err != nil {
+			continue
+		}
+		btype, err := strictjson.RequiredString(bf, "type")
+		if err != nil || btype != blockTypeToolResult {
+			continue
+		}
+		toolUseID, err := strictjson.RequiredString(bf, "tool_use_id")
+		if err != nil {
+			continue
+		}
+		declared, found := toolUses[toolUseID]
+		if !found || !declared.valid || declared.name != askUserQuestionTool {
+			continue
+		}
+		for q := range declared.questions {
+			if _, dup := seen[q]; dup {
+				continue
+			}
+			seen[q] = struct{}{}
+			keys = append(keys, q)
+		}
+	}
+	return keys
 }
 
 // hasHumanFeedback reports whether members carries userFeedback or a
@@ -923,7 +994,7 @@ func singleToolResultBlock(
 		return nil, declaredToolUse{}, false, false, false
 	}
 	btype, err := strictjson.RequiredString(fields, "type")
-	if err != nil || btype != "tool_result" {
+	if err != nil || btype != blockTypeToolResult {
 		return nil, declaredToolUse{}, false, false, true
 	}
 	toolUseID, err := strictjson.RequiredString(fields, "tool_use_id")
@@ -1024,7 +1095,7 @@ func userToolResultBlocks(members map[string]strictjson.Value) (blocks []strictj
 		if err != nil {
 			return nil, false, false, false
 		}
-		if t, err := strictjson.RequiredString(bf, "type"); err == nil && t == "tool_result" {
+		if t, err := strictjson.RequiredString(bf, "type"); err == nil && t == blockTypeToolResult {
 			if _, err := obj.Collect("type", "tool_use_id", "content", "is_error"); err != nil {
 				return nil, false, false, false
 			}

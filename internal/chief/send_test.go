@@ -1985,6 +1985,15 @@ func TestSendEffortStep(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	appendRawTranscript := func(sw *sendWorld, p *simPane, raw string) error {
+		f, err := os.OpenFile(sw.transcript(p, p.Session), os.O_APPEND|os.O_WRONLY, 0o600)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = f.Close() }()
+		_, err = f.WriteString(raw)
+		return err
+	}
 
 	cases := []struct {
 		name    string
@@ -2122,6 +2131,135 @@ func TestSendEffortStep(t *testing.T) {
 			wantSt:  StepEffort,
 			prompts: []string{"w1:p1 /clear", "w1:p1 /model opus", "w1:p1 /effort high"},
 		},
+		{
+			name: "incomplete earlier /effort record completes before /effort is typed",
+			setup: func(sw *sendWorld, p *simPane, deps *Deps) {
+				older := effortSwitchLine("low", "this session only")
+				head, tail, _ := strings.Cut(older, ": ")
+				afterModel, partialPending, typed := false, false, false
+				modelSleeps, effortSleeps := 0, 0
+				sw.react = func(p *simPane, text string) error {
+					if text == "/effort high" {
+						typed = true
+						return nil
+					}
+					if err := sw.realReact(p, text); err != nil {
+						return err
+					}
+					if text == "/model opus" {
+						afterModel = true
+					}
+					return nil
+				}
+				deps.Sleep = func(context.Context, time.Duration) error {
+					if afterModel {
+						modelSleeps++
+						if modelSleeps == 2 {
+							afterModel = false
+							partialPending = true
+							return appendRawTranscript(sw, p, head)
+						}
+						return nil
+					}
+					if partialPending {
+						partialPending = false
+						return appendRawTranscript(sw, p, ": "+tail+"\n")
+					}
+					if !typed {
+						return nil
+					}
+					effortSleeps++
+					if effortSleeps != 2 {
+						return nil
+					}
+					typed = false
+					return sw.writeTranscript(p, p.Session, effortSwitchLine("high", "saved as your default for new sessions"))
+				}
+			},
+			wantOut: OutcomeSent,
+			prompts: []string{"w1:p1 /clear", "w1:p1 /model opus", "w1:p1 /effort high", "w1:p1 /runplan 0001"},
+		},
+		{
+			name: "incomplete earlier /effort record matching wanted effort does not confirm this switch",
+			setup: func(sw *sendWorld, p *simPane, deps *Deps) {
+				older := effortSwitchLine("high", "this session only")
+				head, tail, _ := strings.Cut(older, ": ")
+				afterModel, partialPending, typed := false, false, false
+				modelSleeps, effortSleeps := 0, 0
+				sw.react = func(p *simPane, text string) error {
+					if text == "/effort high" {
+						typed = true
+						return nil
+					}
+					if err := sw.realReact(p, text); err != nil {
+						return err
+					}
+					if text == "/model opus" {
+						afterModel = true
+					}
+					return nil
+				}
+				deps.Sleep = func(context.Context, time.Duration) error {
+					if afterModel {
+						modelSleeps++
+						if modelSleeps == 2 {
+							afterModel = false
+							partialPending = true
+							return appendRawTranscript(sw, p, head)
+						}
+						return nil
+					}
+					if partialPending {
+						partialPending = false
+						return appendRawTranscript(sw, p, ": "+tail+"\n")
+					}
+					if !typed {
+						return nil
+					}
+					effortSleeps++
+					if effortSleeps != 2 {
+						return nil
+					}
+					typed = false
+					return sw.writeTranscript(p, p.Session, effortSwitchLine("low", "saved as your default for new sessions"))
+				}
+			},
+			wantOut: OutcomeSentThenFailed,
+			wantRsn: NotSentEffortMismatch,
+			wantSt:  StepEffort,
+			prompts: []string{"w1:p1 /clear", "w1:p1 /model opus", "w1:p1 /effort high"},
+		},
+		{
+			name: "unterminated trailing line before /effort fails before typing /effort",
+			setup: func(sw *sendWorld, p *simPane, deps *Deps) {
+				afterModel := false
+				modelSleeps := 0
+				sw.react = func(p *simPane, text string) error {
+					if err := sw.realReact(p, text); err != nil {
+						return err
+					}
+					if text == "/model opus" {
+						afterModel = true
+					}
+					return nil
+				}
+				deps.Sleep = func(context.Context, time.Duration) error {
+					if !afterModel {
+						return nil
+					}
+					modelSleeps++
+					if modelSleeps == 2 {
+						afterModel = false
+						return appendRawTranscript(sw, p, `{"type":`)
+					}
+					return nil
+				}
+			},
+			wantOut: OutcomeSentThenFailed,
+			wantRsn: NotSentNoTranscript,
+			wantSt:  StepModel,
+			prompts: []string{"w1:p1 /clear", "w1:p1 /model opus"},
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -2151,7 +2289,7 @@ func TestSendEffortStep(t *testing.T) {
 			wantEvents := []string{"begin", "typed:clear", "typed:model", "typed:effort", "typed:command", "end:command"}
 			if c.wantOut != OutcomeSent {
 				// A step whose wait failed is never reported as typed.
-				wantEvents = []string{"begin", "typed:clear", "typed:model", "fail:effort"}
+				wantEvents = []string{"begin", "typed:clear", "typed:model", "fail:" + c.wantSt.String()}
 			}
 			if !slices.Equal(rec.events, wantEvents) {
 				t.Errorf("events = %v; want %v", rec.events, wantEvents)
