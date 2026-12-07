@@ -50,6 +50,7 @@ type wantScreen struct {
 	inputEmpty bool
 	inputLeft  string
 	model      string
+	effort     string
 	newSession bool
 	// cursor is the option the selection is on, read for single-select
 	// questions only.
@@ -162,12 +163,12 @@ var claudeScreenWants = map[string]wantScreen{
 }
 
 var openCodeScreenWants = map[string]wantScreen{
-	"opencode-done.ansi":      {kind: ScreenPrompt, inputEmpty: true, model: sampleModel},
-	"opencode-after-new.ansi": {kind: ScreenPrompt, inputEmpty: true, model: sampleModel, newSession: true},
+	"opencode-done.ansi":      {kind: ScreenPrompt, inputEmpty: true, model: sampleModel, effort: "high"},
+	"opencode-after-new.ansi": {kind: ScreenPrompt, inputEmpty: true, model: sampleModel, effort: "high", newSession: true},
 	// A model with no reasoning effort: one separator on the status line.
-	"opencode-model-no-effort.ansi":        {kind: ScreenPrompt, inputEmpty: true, model: "DeepSeek V4 Pro OpenCode Go", newSession: true},
-	"opencode-input-left.ansi":             {kind: ScreenPrompt, inputLeft: "unsent draft text", model: sampleModel},
-	"opencode-runpr-report.txt":            {kind: ScreenPrompt, inputEmpty: true, model: sampleModel},
+	"opencode-model-no-effort.ansi":        {kind: ScreenPrompt, inputEmpty: true, model: "DeepSeek V4 Pro OpenCode Go", effort: "", newSession: true},
+	"opencode-input-left.ansi":             {kind: ScreenPrompt, inputLeft: "unsent draft text", model: sampleModel, effort: "high"},
+	"opencode-runpr-report.txt":            {kind: ScreenPrompt, inputEmpty: true, model: sampleModel, effort: "high"},
 	"opencode-question-single.ansi":        openCodeFruitSingle,
 	"opencode-question-single-cursor.ansi": withCursor(openCodeFruitSingle, 3),
 	"opencode-question-multi.ansi": {
@@ -292,8 +293,8 @@ func checkScreen(t *testing.T, got Screen, want wantScreen) {
 		if got.Input != (InputLine{Empty: want.inputEmpty, Left: want.inputLeft}) {
 			t.Errorf("Input = %+v, want empty %v left %q", got.Input, want.inputEmpty, want.inputLeft)
 		}
-		if got.OpenCodeModel != want.model || got.NewSession != want.newSession {
-			t.Errorf("model %q new session %v, want %q %v", got.OpenCodeModel, got.NewSession, want.model, want.newSession)
+		if got.OpenCodeModel != want.model || got.OpenCodeEffort != want.effort || got.NewSession != want.newSession {
+			t.Errorf("model %q effort %q new session %v, want %q %q %v", got.OpenCodeModel, got.OpenCodeEffort, got.NewSession, want.model, want.effort, want.newSession)
 		}
 		return
 	}
@@ -841,17 +842,28 @@ func TestReadRunningCommand(t *testing.T) {
 	noTaskInput := result{input: LaterInputNoTaskInput, why: RunningUnknownNotTaskCommand}
 	unreadable := result{input: LaterInputUnreadable, why: RunningUnknownUnreadable}
 	samples := map[string]result{
-		"claude-auto-continuation.jsonl":    noTaskEmpty,
-		"claude-clear-model.jsonl":          noTaskEmpty,
-		"claude-command-report.jsonl":       {text: "/mkplan 0095", input: LaterInputAfter},
-		"claude-compact.jsonl":              noTaskEmpty,
-		"claude-human-input.jsonl":          {text: "/runplan 0088", input: LaterInputAfter},
-		"claude-queued-input.jsonl":         noTaskInput,
-		"claude-recap-notification.jsonl":   noTaskEmpty,
-		"claude-running-after-answer.jsonl": {text: "/runplan 0093", input: LaterInputNone},
-		"claude-running-command.jsonl":      {text: "/runplan 0060", input: LaterInputNone},
-		"claude-runpr-report.jsonl":         {text: "/runpr 940", input: LaterInputNone},
-		"claude-synthetic.jsonl":            noTaskInput,
+		"claude-answer-annotated.jsonl":             noTaskEmpty,
+		"claude-answer-non-option.jsonl":            noTaskEmpty,
+		"claude-answer-permission-accept.jsonl":     noTaskEmpty,
+		"claude-answer-reject-plain-bash.jsonl":     noTaskEmpty,
+		"claude-answer-reject-plain-question.jsonl": noTaskEmpty,
+		"claude-answer-reject-text-bash.jsonl":      noTaskEmpty,
+		"claude-answer-reject-text-question.jsonl":  noTaskEmpty,
+		"claude-answer-select.jsonl":                noTaskEmpty,
+		"claude-auto-continuation.jsonl":            noTaskEmpty,
+		"claude-clear-model.jsonl":                  noTaskEmpty,
+		"claude-command-report.jsonl":               {text: "/mkplan 0095", input: LaterInputAfter},
+		"claude-compact.jsonl":                      noTaskEmpty,
+		"claude-effort-session-only.jsonl":          noTaskEmpty,
+		"claude-effort-switch.jsonl":                noTaskEmpty,
+		"claude-human-input.jsonl":                  {text: "/runplan 0088", input: LaterInputAfter},
+		"claude-queued-input.jsonl":                 noTaskInput,
+		"claude-recap-notification.jsonl":           noTaskEmpty,
+		"claude-running-after-answer.jsonl":         {text: "/runplan 0093", input: LaterInputNone},
+		"claude-running-command.jsonl":              {text: "/runplan 0060", input: LaterInputNone},
+		"claude-runpr-report.jsonl":                 {text: "/runpr 940", input: LaterInputNone},
+		"claude-synthetic.jsonl":                    noTaskInput,
+		"claude-tool-config-accept.jsonl":           noTaskEmpty,
 	}
 	files, err := filepath.Glob(filepath.Join("testdata", "transcript", "*.jsonl"))
 	if err != nil || len(files) != len(samples) {
@@ -1106,5 +1118,41 @@ func TestReadScreenNext(t *testing.T) {
 	}
 	if _, ok := readScreenNext("NEXT: /mkplan 0007\x1b[2J"); ok {
 		t.Error("a screen with a non-SGR escape was read")
+	}
+}
+
+// TestOpenCodeEffort checks effort extraction and malformed-status rejection
+// through parseOpenCodeScreen across distinct status-line forms (the raw ANSI
+// samples opencode-done.ansi and opencode-model-no-effort.ansi are pinned by
+// TestParseScreenSamples).
+func TestOpenCodeEffort(t *testing.T) {
+	t.Parallel()
+	plain := plainSample(t, "opencode-done.ansi")
+	const origStatus = "Build · " + sampleModel + " · high"
+	if !strings.Contains(plain, origStatus) {
+		t.Fatal("opencode-done sample no longer holds its expected status line")
+	}
+	cases := []struct {
+		name       string
+		status     string
+		wantKind   ScreenKind
+		wantModel  string
+		wantEffort string
+	}{
+		{"three separators keep middle model and trailing effort", "Build · Model · Part · high", ScreenPrompt, "Model · Part", "high"},
+		{"single separator yields empty effort", "Build · DeepSeek V4 Pro OpenCode Go", ScreenPrompt, "DeepSeek V4 Pro OpenCode Go", ""},
+		{"touching separators leave empty model", "Build ·  · high", ScreenUnmatched, "", ""},
+		{"whitespace-only model between separators", "Build ·   · high", ScreenUnmatched, "", ""},
+		{"trailing separator without effort", "Build · Model · ", ScreenUnmatched, "", ""},
+		{"whitespace-only effort after a tab", "Build · Model · \t", ScreenUnmatched, "", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := parseOpenCodeScreen(strings.Replace(plain, origStatus, c.status, 1))
+			if got.Kind != c.wantKind || got.OpenCodeModel != c.wantModel || got.OpenCodeEffort != c.wantEffort {
+				t.Errorf("parseOpenCodeScreen(%q) = {Kind:%v Model:%q Effort:%q}; want {Kind:%v Model:%q Effort:%q}",
+					c.status, got.Kind, got.OpenCodeModel, got.OpenCodeEffort, c.wantKind, c.wantModel, c.wantEffort)
+			}
+		})
 	}
 }

@@ -281,9 +281,11 @@ func TestConstructorsRejectInvalid(t *testing.T) {
 			_, err := paneinput.NewOpenCodeRoute(m, paneinput.OpenCodeEffort{})
 			return err
 		},
-		"model switch zero":         func() error { _, err := paneinput.SwitchModel(paneinput.ClaudeModelUnknown); return err },
-		"model switch out of range": func() error { _, err := paneinput.SwitchModel(paneinput.ClaudeModel(-1)); return err },
-		"command prompt of zero":    func() error { _, err := paneinput.TypeCommand(paneinput.Command{}); return err },
+		"model switch zero":          func() error { _, err := paneinput.SwitchModel(paneinput.ClaudeModelUnknown); return err },
+		"model switch out of range":  func() error { _, err := paneinput.SwitchModel(paneinput.ClaudeModel(-1)); return err },
+		"effort switch zero":         func() error { _, err := paneinput.SwitchEffort(paneinput.ClaudeEffortUnknown); return err },
+		"effort switch out of range": func() error { _, err := paneinput.SwitchEffort(paneinput.ClaudeEffort(99)); return err },
+		"command prompt of zero":     func() error { _, err := paneinput.TypeCommand(paneinput.Command{}); return err },
 	}
 	for name, call := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -333,13 +335,30 @@ func TestPromptText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for want, p := range map[string]paneinput.Prompt{
+	prompts := map[string]paneinput.Prompt{
 		"/clear":        paneinput.ClearSession(),
 		"/new":          paneinput.NewSession(),
 		"/model opus":   opus,
 		"/model sonnet": sonnet,
 		"/runplan 0088": command,
+	}
+	for _, eff := range []struct {
+		level paneinput.ClaudeEffort
+		want  string
+	}{
+		{paneinput.ClaudeEffortLow, "/effort low"},
+		{paneinput.ClaudeEffortMedium, "/effort medium"},
+		{paneinput.ClaudeEffortHigh, "/effort high"},
+		{paneinput.ClaudeEffortXHigh, "/effort xhigh"},
+		{paneinput.ClaudeEffortMax, "/effort max"},
 	} {
+		p, err := paneinput.SwitchEffort(eff.level)
+		if err != nil {
+			t.Fatalf("SwitchEffort(%v): %v", eff.level, err)
+		}
+		prompts[eff.want] = p
+	}
+	for want, p := range prompts {
 		if got, err := p.Text(); err != nil || got != want {
 			t.Errorf("Text() = %q, %v; want %q", got, err, want)
 		}

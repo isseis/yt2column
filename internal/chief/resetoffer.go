@@ -215,5 +215,5 @@ func sendReset(ctx context.Context, deps Deps, owner Owner, loc *located, held *
 		return NotSentUnknown, nil
 	}
 	seq := target.StateChangeSeq
-	return sc.run(ctx, res, target, []step{st}, paneCheck{session: target.Session, seq: &seq}, route, nil)
+	return sc.chiefRun(ctx, res, target, []step{st}, paneCheck{session: target.Session, seq: &seq}, route, nil)
 }
