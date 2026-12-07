@@ -300,6 +300,8 @@ func TestRelayResultMalformed(t *testing.T) {
 		{"path_leading_slash", loc("/docs/a.md")},
 		{"path_empty_element", loc("docs//a.md")},
 		{"commit_not_in_range", loc(relayLocationCommitPrefix + resultTestBase)},
+		// pr-body is matched whole: with a line it is not the PR body.
+		{"pr_body_with_line", loc(relayLocationPRBody + ":1")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -335,6 +337,7 @@ func TestCompareFamilyAndSeries(t *testing.T) {
 		wantSeries Comparison
 	}{
 		{"no_model", a, "", opus, nil, ComparisonNone, ComparisonNone},
+		{"no_model_series_unknown", a, "", relayinputs.Series{}, nil, ComparisonNone, ComparisonNone},
 		// The series answer was for the chosen family, so a reviewer that
 		// declares another family is incomparable by series on either side.
 		{"declared_not_chosen_same_family", g, a, opus, []relayModel{m(g, "opus")}, ComparisonSame, ComparisonIncomparable},

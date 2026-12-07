@@ -702,6 +702,7 @@ func TestRecordNamesRequired(t *testing.T) {
 // back, so build/ holds no prompt without a token and a begin record.
 func TestRelayPromptRemovesPromptOnStop(t *testing.T) {
 	t.Parallel()
+	requireNonRoot(t)
 	r := newRelayRepo(t)
 	files := formatRelayFiles(t, relayTestInputs(t, r), relayinputs.Answers{ReviewerFamily: relayinputs.FamilyGemini})
 	w, _ := newTestWorktree(t, r.Dir, r.Home)
