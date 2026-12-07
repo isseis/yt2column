@@ -250,3 +250,108 @@ func TestCountedAtZeroSide(t *testing.T) {
 		}
 	}
 }
+
+// TestReviewRecordsIgnoresRelayReviewLines checks that an empty commit holding
+// a "Relay review: run ..." record line does not alter any review-records mode,
+// while a contentful relay-review fix commit still counts as unseen by the
+// local CLI review.
+func TestReviewRecordsIgnoresRelayReviewLines(t *testing.T) {
+	t.Parallel()
+
+	relayLine := func(start, end string) string {
+		return "Relay review: run " + start[:12] + ".." + end[:12] +
+			" (prompt relay-0123456789abcdef; kind code; reviewer Gemini; author different; cross-check none; necessary 1, optional 0, rejected 0, unverified 0, malformed 0; fixed F1)"
+	}
+
+	t.Run("empty relay record leaves all modes unchanged", func(t *testing.T) {
+		t.Parallel()
+		f, mb := setupReviewRecordsRepo(t, readTestdata(t, "markers_high.md"))
+		f.write("work.txt", []byte("step 1\n"))
+		c1 := f.commit("step 1")
+
+		modes := []struct {
+			name string
+			args func(head string) []string
+		}{
+			{"coverage", func(h string) []string {
+				return []string{"review-records", "coverage", "none", h, testPlanPath, "heavy"}
+			}},
+			{"unreviewed", func(h string) []string { return []string{"review-records", "unreviewed", h, testPlanPath} }},
+			{"cross-check", func(h string) []string {
+				return []string{"review-records", "cross-check", "launch", h, testPlanPath, "heavy"}
+			}},
+			{"review-range", func(h string) []string { return []string{"review-records", "review-range", h, testPlanPath, "heavy"} }},
+			{"cli-attempts", func(h string) []string { return []string{"review-records", "cli-attempts", h} }},
+			{"cross-check-fixes", func(h string) []string { return []string{"review-records", "cross-check-fixes", h} }},
+		}
+
+		before := make(map[string]string, len(modes))
+		for _, m := range modes {
+			inv, stdout, stderr := f.inv(mb, m.args(c1)...)
+			code, err := runWithErr(context.Background(), inv)
+			if code != exitOK || err != nil || stderr.Len() != 0 {
+				t.Fatalf("before %s: code=%d err=%v stderr=%q", m.name, code, err, stderr.String())
+			}
+			before[m.name] = stdout.String()
+		}
+
+		head := f.commit("chore: record relay review relay-0123456789abcdef\n\n" + relayLine(mb, c1))
+
+		for _, m := range modes {
+			inv, stdout, stderr := f.inv(mb, m.args(head)...)
+			code, err := runWithErr(context.Background(), inv)
+			if code != exitOK || err != nil || stderr.Len() != 0 {
+				t.Fatalf("after %s: code=%d err=%v stderr=%q", m.name, code, err, stderr.String())
+			}
+			if stdout.String() != before[m.name] {
+				t.Errorf("%s changed after empty Relay review commit:\nbefore: %q\nafter:  %q", m.name, before[m.name], stdout.String())
+			}
+		}
+
+		// merge-gate on an uncovered branch still requires REVIEW (never suppressed to SKIP).
+		invUncov, outUncov, errUncov := f.inv(mb, "review-records", "merge-gate", "none", head, testPlanPath, "heavy")
+		wantUncov := "REVIEW " + mb + " 2 range\ncommit " + c1 + "\ncommit " + head + "\n"
+		if code, err := runWithErr(context.Background(), invUncov); code != exitOK || err != nil || outUncov.String() != wantUncov || errUncov.Len() != 0 {
+			t.Errorf("uncovered merge-gate: code=%d err=%v stdout=%q stderr=%q, want %q", code, err, outUncov.String(), errUncov.String(), wantUncov)
+		}
+
+		// merge-gate on a covered branch remains SKIP none after an empty Relay review commit.
+		f2, mb2 := setupReviewRecordsRepo(t, readTestdata(t, "markers_high.md"))
+		f2.write("work.txt", []byte("step 1\n"))
+		c2 := f2.commit("step 1")
+		seenHead := f2.commit("chore: local cli\n\n" + seenLine(mb2, c2))
+		invBefore, outBefore, errBefore := f2.inv(mb2, "review-records", "merge-gate", "none", seenHead, testPlanPath, "heavy")
+		if code, err := runWithErr(context.Background(), invBefore); code != exitOK || err != nil || outBefore.String() != "SKIP none\n" || errBefore.Len() != 0 {
+			t.Fatalf("before merge-gate: code=%d err=%v stdout=%q stderr=%q", code, err, outBefore.String(), errBefore.String())
+		}
+		afterHead := f2.commit("chore: record relay review relay-0123456789abcdef\n\n" + relayLine(mb2, c2))
+		invAfter, outAfter, errAfter := f2.inv(mb2, "review-records", "merge-gate", "none", afterHead, testPlanPath, "heavy")
+		if code, err := runWithErr(context.Background(), invAfter); code != exitOK || err != nil || outAfter.String() != "SKIP none\n" || errAfter.Len() != 0 {
+			t.Errorf("after merge-gate: code=%d err=%v stdout=%q stderr=%q, want SKIP none", code, err, outAfter.String(), errAfter.String())
+		}
+	})
+
+	t.Run("relay fix commit counts as unseen by local CLI", func(t *testing.T) {
+		t.Parallel()
+		f, mb := setupReviewRecordsRepo(t, readTestdata(t, "markers_high.md"))
+		f.write("work.txt", []byte("step 1\n"))
+		c1 := f.commit("step 1")
+		f.commit("chore: local cli\n\n" + seenLine(mb, c1))
+
+		f.write("work.txt", []byte("step 1 fixed\n"))
+		cFix := f.commit("fix: address relay review relay-0123456789abcdef on PR #7\n\nF1: fix edge case")
+		head := f.commit("chore: record relay review relay-0123456789abcdef\n\n" + relayLine(mb, c1))
+
+		want := "PARTIAL 1\n" + cFix[:12] + " fix: address relay review relay-0123456789abcdef on PR #7\n"
+		for _, args := range [][]string{
+			{"review-records", "coverage", "none", head, testPlanPath, "heavy"},
+			{"review-records", "unreviewed", head, testPlanPath},
+		} {
+			inv, stdout, stderr := f.inv(mb, args...)
+			code, err := runWithErr(context.Background(), inv)
+			if code != exitOK || err != nil || stdout.String() != want || stderr.Len() != 0 {
+				t.Errorf("%v: code=%d err=%v stdout=%q stderr=%q, want %q", args, code, err, stdout.String(), stderr.String(), want)
+			}
+		}
+	})
+}

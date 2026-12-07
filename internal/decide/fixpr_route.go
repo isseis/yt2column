@@ -69,7 +69,6 @@
 package decide
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -78,12 +77,11 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/isseis/yt2column/internal/cmdrunner"
 	"github.com/isseis/yt2column/internal/fixprroute"
 	"github.com/isseis/yt2column/internal/planmarker"
+	"github.com/isseis/yt2column/internal/relayinputs"
 )
 
 const (
@@ -219,26 +217,10 @@ func formatValue(r planmarker.Reading) string {
 	}
 }
 
-// escapeValue keeps text on one line: a backslash is \\, a byte that is not
-// UTF-8 or an ASCII control character is \xHH, and any other control or
-// format character or a line or paragraph separator is \u+HHHH.
+// escapeValue delegates to relayinputs.EscapeValue so both subcommands share
+// one escaping rule.
 func escapeValue(text []byte) string {
-	var b bytes.Buffer
-	for len(text) > 0 {
-		r, size := utf8.DecodeRune(text)
-		switch {
-		case r == utf8.RuneError && size <= 1, r < utf8.RuneSelf && (r < 0x20 || r == 0x7f):
-			fmt.Fprintf(&b, `\x%02x`, text[0])
-		case r == '\\':
-			b.WriteString(`\\`)
-		case unicode.IsControl(r), unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp):
-			fmt.Fprintf(&b, `\u+%04X`, r)
-		default:
-			b.Write(text[:size])
-		}
-		text = text[size:]
-	}
-	return b.String()
+	return relayinputs.EscapeValue(text)
 }
 
 // fixprRouteGit is the GitRunner of fixpr-route: git in the caller's working

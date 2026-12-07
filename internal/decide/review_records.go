@@ -2518,7 +2518,7 @@ func parseCrossCheckRun(line []byte) (crossCheckRecord, bool) {
 			return crossCheckRecord{}, false
 		}
 		model, ok := r.untilSemicolon()
-		if !ok || !r.runTail() {
+		if !ok || !isRecordModelID(model) || !r.runTail() {
 			return crossCheckRecord{}, false
 		}
 		return crossCheckRecord{start12: start12, end12: end12, kind: recordRun, model: string(model)}, true

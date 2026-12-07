@@ -12,7 +12,8 @@ reviews and the fix commits of a task-document PR (`review-records`),
 whether the high-model
 review runs (`high-review`), which ADR files an editorial correction may
 name (`adr-candidates`), the routing class of a PR that `/fixpr` shows
-as guidance when it is run directly (`fixpr-route`), and the hashes of this
+as guidance when it is run directly (`fixpr-route`), the inputs of
+`/relayreview`'s prompt phase (`relay-inputs`), and the hashes of this
 worktree's state that a review run compares before and after a worker
 (`worktree-state`). It is a main-built tool
 (`docs/dev/conventions/dev_tools.md`, "Kinds of tools"): nobody installs it,
@@ -85,7 +86,7 @@ there.
 | Exit | Meaning | Reading |
 |---|---|---|
 | `0`, `1` | `decide` ran and exited with that status; standard output is its output | As the caller says, by the subcommand's contract |
-| `2` | The launch or the run failed (bad arguments, a git failure, a rejected tree entry, an abnormal exit of `decide` such as a panic, or a signal) | As the caller reads any other failure: its safe-side outcome |
+| `2` | The launch or the run failed (bad arguments, a git failure, a rejected tree entry, an abnormal exit of `decide` such as a panic, or a signal) | As the caller reads any other failure: its safe-side outcome (for `relay-inputs`, which has no safe-side outcome, stop and report) |
 | `3` | The tool could not be built; standard output is empty, and the first line of standard error is `decide-launcher: build failed: <reason>` | A build failure: stop, as below |
 
 ## A build failure
@@ -200,8 +201,8 @@ are in `_lib/cross-check-review.md`, "The state check".
 Each subcommand's arguments, output, exit status, inputs, and failures are
 defined in the comment at the top of its source on `origin/main`:
 `internal/decide/review_records.go`, `internal/decide/high_review.go`,
-`internal/decide/adr_candidates.go`, `internal/decide/fixpr_route.go`, and
-`internal/decide/worktree_state.go`.
+`internal/decide/adr_candidates.go`, `internal/decide/fixpr_route.go`,
+`internal/decide/relay_inputs.go`, and `internal/decide/worktree_state.go`.
 The launcher's are in the comment at the
 top of `.claude/commands/_lib/decide-launcher.sh`.
 

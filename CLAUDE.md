@@ -881,7 +881,8 @@ its security rules in `docs/dev/security.md` §8.
   `_lib/cross-check-review.md`, and `_lib/high-review.md`, "Record lines"),
   the PR markers, implementation model requirement, and PR progress
   checkboxes of a plan (`_context.md`, "PR marker conventions"), the
-  old-value table and the "Harness model mapping" table of `_context.md`,
+  old-value table, the "Harness model mapping" table, and the "Model families"
+  table of `_context.md`,
   the output of the git commands the subcommands run (`rev-list`,
   `diff-tree`, `ls-files`, `ls-tree`, `cat-file`, and the like), the paths
   `/fixpr` writes into the argument files, the bookkeeping lines of a task
@@ -894,7 +895,10 @@ its security rules in `docs/dev/security.md` §8.
   merge commit's parents, compared with the merge commit's tree, the PR
   facts file of
   `fixpr-route` (read by `internal/fixprroute`'s `ParsePRView`), the
-  names of the ADR files, and what `worktree-state` reads: the tag of each
+  names of the ADR files, what `relay-inputs` reads (classifying changed
+  paths into PR kinds and selecting same-directory same-extension nearby
+  files, and looking up recorded model IDs in `_context.md`'s "Model families"
+  table), and what `worktree-state` reads: the tag of each
   `git ls-files -v` item, the trailing `/` of a directory item of the
   ignored-file listing (read by `internal/gitstate`), the ref name
   `git symbolic-ref` prints and the branch name of a `branch.` setting
@@ -913,7 +917,9 @@ its security rules in `docs/dev/security.md` §8.
   and reading them is the decision itself. Boundary: an input of a form the
   tool does not accept is a failure of the tool or the safe-side result its
   contract defines (the comment at the top of each subcommand's source),
-  compared as bytes and never repaired.
+  compared as bytes and never repaired; in `relay-inputs`, a model ID that
+  matches no row of the "Model families" table maps to `unknown` and is
+  never inferred from its text.
   Exception: `internal/fixprroute` chooses behavior by inspecting the
   content of a PR's diff, of implementation plans, of git's output, and of
   the PR's head branch name, to decide the routing class `/fixpr`'s

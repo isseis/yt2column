@@ -3,9 +3,10 @@
 //
 // Three subcommands (high-review, review-records, adr-candidates) moved shell
 // scripts into Go: each preserves the exact argument, stdout, stderr-prefix,
-// and exit-status contract of the script it replaces. fixpr-route is a new
-// decision with no script before it; its contract is the comment at the top
-// of fixpr_route.go. worktree-state is not a decision but the state check's
+// and exit-status contract of the script it replaces. fixpr-route and
+// relay-inputs are new subcommands with no script before them; their contracts
+// are the comments at the top of fixpr_route.go and relay_inputs.go.
+// worktree-state is not a decision but the state check's
 // measurement of this worktree's git state; its contract is the comment at
 // the top of worktree_state.go. Every subcommand operates on raw bytes, never
 // reads os.Environ or standard input, writes no files, and connects to no
@@ -85,6 +86,8 @@ func runWithErr(ctx context.Context, inv Invocation) (int, error) {
 		return runReviewRecords(ctx, inv, inv.Args[1:])
 	case "fixpr-route":
 		return runFixprRoute(ctx, inv, inv.Args[1:])
+	case "relay-inputs":
+		return runRelayInputs(ctx, inv, inv.Args[1:])
 	case "worktree-state":
 		return runWorktreeState(ctx, inv, inv.Args[1:])
 	default:

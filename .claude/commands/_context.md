@@ -284,6 +284,40 @@ Strict grammar (validated fail-closed across the whole table by the decision too
   `cross-check` pattern and a `cross-check-light` pattern can match the same
   model ID (so a run record's model names one role).
 
+### Model families
+
+The mapping from a recorded model ID to its provider family and model series.
+The `relay-inputs` subcommand of the decision tool (`_lib/decide-tool.md`)
+reads this table from `origin/main`'s copy of this file to classify author and
+cross-check model IDs without inferring family or series from free-form model
+strings. It sits in its own section outside "PR marker conventions", "Command
+routing", and "Harness model mapping", with `Model pattern` as its first column
+header, so `ParseOldValues`, `ParseRouting`, `parseHarnessMapping`, and
+`contextRow` do not scan it.
+
+| Model pattern | Family | Series |
+|---|---|---|
+| `claude-opus-*` | `Anthropic` | `Opus` |
+| `claude-sonnet-*` | `Anthropic` | `Sonnet` |
+| `claude-haiku-*` | `Anthropic` | `Haiku` |
+| `claude-fable-*` | `Anthropic` | `Fable` |
+| `gemini-4-neon-*` | `Gemini` | `Neon` |
+| `gemini-4-hydrogen-*` | `Gemini` | `Hydrogen` |
+
+Strict grammar (validated fail-closed across the whole table by the `relay-inputs` subcommand of the decision tool):
+
+- Exactly one unfenced `### Model families` heading in this file, with the
+  fixed three-column header `| Model pattern | Family | Series |` and separator
+  `|---|---|---|`, at least one data row, and every data cell wrapped in a
+  single code span (no embedded backquote or `|`).
+- **Model pattern**: the same grammar as `Verification pattern` in "Harness
+  model mapping" above (a literal exact match or a trailing-`*` prefix; `-` is
+  not accepted), matched by bytes only without regex or glob evaluation.
+- **Family**: one of `Anthropic`, `Gemini`, `DeepSeek`, `OpenAI`, or `Other`.
+- **Series**: 1 to 32 ASCII letters, digits, or `-`, and never `unknown`.
+- No duplicate patterns and no two patterns that can match the same model ID.
+- A model ID that matches no row maps to `unknown` for both family and series.
+
 ### PR title and squash subject
 
 A PR title is written in Japanese, like everything else on GitHub

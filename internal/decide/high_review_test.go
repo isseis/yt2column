@@ -290,3 +290,77 @@ func TestHighReviewOverlappingPlanPathRejected(t *testing.T) {
 			code, stdout.String(), err, stderr.String())
 	}
 }
+
+// TestHighReviewIgnoresRelayReviewLines checks that an empty commit carrying a
+// "Relay review: run ..." record line neither satisfies high-review coverage
+// nor invalidates existing all-high or SKIP decisions.
+func TestHighReviewIgnoresRelayReviewLines(t *testing.T) {
+	t.Parallel()
+
+	relayLine := func(start, end string) string {
+		return "Relay review: run " + start[:12] + ".." + end[:12] +
+			" (prompt relay-0123456789abcdef; kind code; reviewer Gemini; author different; cross-check none; necessary 1, optional 0, rejected 0, unverified 0, malformed 0; fixed F1)"
+	}
+
+	cases := []struct {
+		name  string
+		setup func(f *repoFixture, mb, c1 string) (wantExact, wantPrefix string)
+	}{
+		{
+			name: "uncovered branch stays RUN",
+			setup: func(f *repoFixture, mb, c1 string) (string, string) {
+				f.commit("chore: record relay review\n\n" + relayLine(mb, c1))
+				return "RUN\n", ""
+			},
+		},
+		{
+			name: "all-high branch stays NONE all-high",
+			setup: func(f *repoFixture, mb, c1 string) (string, string) {
+				f.commit("chore: impl\n\nImplementation model: " + mb[:12] + ".." + c1[:12] + " claude-opus-4-7")
+				f.commit("chore: record relay review\n\n" + relayLine(mb, c1))
+				return "NONE all-high\n", ""
+			},
+		},
+		{
+			name: "SKIP branch stays SKIP",
+			setup: func(f *repoFixture, mb, c1 string) (string, string) {
+				doneLine := "High review: done " + mb[:12] + ".." + c1[:12] + " (critical 0, major 0, minor 0)"
+				f.commit("chore: high review done\n\n" + doneLine)
+				f.commit("chore: record relay review\n\n" + relayLine(mb, c1))
+				return "", "SKIP " + doneLine + "\n"
+			},
+		},
+		{
+			name: "relay fix commit reopens high-review to RUN",
+			setup: func(f *repoFixture, mb, c1 string) (string, string) {
+				f.commit("chore: impl\n\nImplementation model: " + mb[:12] + ".." + c1[:12] + " claude-opus-4-7")
+				f.write("work.txt", []byte("step 1 fixed\n"))
+				f.commit("fix: address relay review relay-0123456789abcdef on PR #7\n\nF1: fix edge case")
+				f.commit("chore: record relay review\n\n" + relayLine(mb, c1))
+				return "RUN\n", ""
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f, mb := setupHighReviewRepo(t, readTestdata(t, "markers_high.md"))
+			f.write("work.txt", []byte("step 1\n"))
+			c1 := f.commit("step 1")
+			wantExact, wantPrefix := tc.setup(f, mb, c1)
+
+			inv, stdout, stderr := f.inv(mb, "high-review", testPlanPath, "1", mb)
+			code, err := runWithErr(context.Background(), inv)
+			if code != exitOK || err != nil || stderr.Len() != 0 {
+				t.Fatalf("got code=%d err=%v stdout=%q stderr=%q", code, err, stdout.String(), stderr.String())
+			}
+			if wantExact != "" && stdout.String() != wantExact {
+				t.Errorf("stdout = %q, want %q", stdout.String(), wantExact)
+			}
+			if wantPrefix != "" && !strings.HasPrefix(stdout.String(), wantPrefix) {
+				t.Errorf("stdout = %q, want prefix %q", stdout.String(), wantPrefix)
+			}
+		})
+	}
+}
