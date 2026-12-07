@@ -162,18 +162,18 @@
   - テスト: 正しい表、形の誤り、同じパターン、重なるパターンの組、表にない ID。リポジトリの本物の `_context.md` の表を読み、全体の検査を通り、設計書 3.3 の初めの行の各パターンが表の系統を返すこと。`_context.md` の既存の読み手のテスト（`internal/planmarker`・`internal/chief`・`internal/decide`・`internal/devguard`・`cmd/fixprguard`）が、表を足した後も通ることを `make test` で確かめる。
   - `internal/decide` が初めて `internal/relayinputs` を読み込む commit（`Family` を使うこのステップ）で、`EXTRACT_PATHS` に `internal/relayinputs` を足し、`TestCheckNonStandardExact` の `./internal/decide` の依存の集合にも足す（1.3）。pre-commit のフックがコミットごとに `go test -tags test -race -v ./...` を走らせる（`.pre-commit-config.yaml:12`）ので、別の commit に分けない。
   - 完了の条件: `make test` が通る（`internal/devscripts` と `internal/godepstest` を含む）。
-- [ ] **ステップ 1-4: `decide relay-inputs` を足す**（設計書 3.2・3.4）
+- [x] **ステップ 1-4: `decide relay-inputs` を足す**（設計書 3.2・3.4）
   - 対象: `internal/decide/relay_inputs.go`・`relay_inputs_test.go`（新規）、`internal/decide/decide.go`
   - 契約（入力、出力の行、失敗、安全側の結果がないこと）をソースの冒頭の注記に書く（`dev_tools.md` の Rule 4）。`decide.go` の振り分けに `relay-inputs` を足す。
   - 記録の行の形と範囲の確かめ、古い形の行は、既存の `review-records` と `high-review` の読み取りを使い回す。中身のないコミットは `cross-check` モードの規則 1 と同じ規則で決め、計画書のパスが 2 つ以上当たるときは中身のあるコミットとする（設計書 3.2）。
   - PR の種類は設計書 3.4 の表、周りのファイルは同じ節の規則（100 件の上限と `nearby-truncated`）で決める。パスとモデルの ID は `escapeValue` と同じ規則で引用して出す。
   - テスト（設計書 7 章）: 範囲、作成者の記録（複数の ID を持つ行を含む）と `author missing`、中身のないコミットの除き方（計画書のチェックボックスと、ほかの行の変更）、クロスチェックの `run` と `not run`、`scope-in` と `must-see`、古い形の行、PR の種類（表のすべての行）、周りのファイルと上限（100 件と 101 件）、表にない ID の `unknown`、表の形の誤りでの `FAIL`、引数の誤り。PR の種類の表は、先に当たる行が勝つこと（`docs/dev/conventions/` の `.md`、`_checks/` の下の `.md`、`INSTALL.md` など、2 つの行に当たりうるパス）、計画書のパスが 2 つ以上当たるコミット、`README.en.md` だけを変えたコミットを含める。
   - 完了の条件: `make test` が通る。
-- [ ] **ステップ 1-5: `decide` が受け渡しのレビューの記録の行を数えないことを固定する**（設計書 3.7・7 章）
+- [x] **ステップ 1-5: `decide` が受け渡しのレビューの記録の行を数えないことを固定する**（設計書 3.7・7 章）
   - 対象: `internal/decide/review_records_test.go`、`internal/decide/high_review_test.go`
   - 同じ枝に、`Relay review: run …`（設計書 3.7 の形）の行を持つ空のコミットを足しても、`review-records` の各モードと `high-review` の出力が変わらないことを確かめる。修正のコミットに当たる中身のあるコミットは、ローカルの CLI が見ていないコミットとして数えられることも確かめる（要件書 AC-30）。
   - 完了の条件: 2 つのテストが通る。
-- [ ] **ステップ 1-6: 起動スクリプトと `decide` の文書を合わせる**（設計書 2.2・3.12）
+- [x] **ステップ 1-6: 起動スクリプトと `decide` の文書を合わせる**（設計書 2.2・3.12）
   - 対象: `internal/devscripts/decide_launcher_test.go`、`internal/devguard/review_records_test.go`、`.claude/commands/_lib/decide-tool.md`、`docs/dev/conventions/dev_tools.md`、`docs/dev/conventions/package_reference.md`、`CLAUDE.md`
   - `TestDecideLauncherRealDecide` に、本物の `_context.md` で `relay-inputs` を走らせ、`OK v1` と表の系統を出すことの確かめを足す（1.3）。
   - `decide-tool.md` には、ほかのサブコマンドと同じく、サブコマンドの名前だけのコードスパン（`relay-inputs`）を書き、「The contract」の契約の置き場所の一覧に `internal/decide/relay_inputs.go` を足す。`internal/devguard/review_records_test.go` では、`namesDecideTool` のサブコマンドの語に `relay-inputs` を、`decideToolNames` に `relay-inputs` と `internal/decide/relay_inputs.go` を足す（1.3）。
@@ -461,21 +461,21 @@
 |---|---|---|---|
 | AC-01 | test | `internal/fixprguard/relay_take_test.go`（`relay-check` の引数の形と止まる条件）、`relay_prompt_test.go`（`relay-prompt` の確かめ直し）、`cmd/fixprguard/main_test.go`（引数の形の誤り） | PR-2・PR-3 |
 | AC-01 | manual | `relayreview.md` の引数の数の確かめ | PR-4 |
-| AC-02 | test | `internal/decide/relay_inputs_test.go`（範囲、変えたファイル、周りのファイル、作成者とクロスチェック、`scope-in`）、`internal/fixprguard/relay_prompt_test.go`（値の区画） | PR-1・PR-2 |
+| AC-02 | test | `internal/decide/relay_inputs_test.go::TestRelayInputsRecordsAndContentless`・`TestRelayInputsNearbyCapAndDeleted`・`TestParseCrossCheckScopeIn`（範囲、変えたファイル、周りのファイル、作成者とクロスチェック、`scope-in`）、`internal/fixprguard/relay_prompt_test.go`（値の区画） | PR-1・PR-2 |
 | AC-02 | manual | `relayreview.md` の材料（設計の節、`レビュー観点`、決まった事項）の書き方 | PR-4 |
 | AC-03 | test | `internal/fixprguard/relay_prompt_test.go`（禁止事項の区画が値の区画の後にあり、材料の前にあること） | PR-2 |
 | AC-03 | manual | 禁止事項の区画の文（`internal/fixprguard` の定数） | PR-2 |
-| AC-04 | test | `internal/decide/relay_inputs_test.go`（PR の種類の表のすべての行） | PR-1 |
+| AC-04 | test | `internal/decide/relay_inputs_test.go::TestRelayInputsPRKinds`（PR の種類の表のすべての行） | PR-1 |
 | AC-04 | manual | `relayreview.md` の種類ごとの役割と観点の文 | PR-4 |
 | AC-05・AC-06・AC-07 | test | `internal/fixprguard/relay_result_test.go`（ステップ 2-3 の形の区画に従って作った結果のファイルが受け付けられること）、`relay_prompt_test.go`（形の区画が定義の値をすべて含むこと） | PR-2 |
 | AC-05・AC-06・AC-07 | manual | 形の区画の文 | PR-2 |
 | AC-08 | test | `internal/fixprguard/relay_files_test.go`、`relay_prompt_test.go`（`build/` の条件、書くのはプロンプトのファイルだけであること） | PR-2 |
 | AC-09 | test | `internal/fixprguard/relay_prompt_test.go`（識別子とパスの出力） | PR-2 |
 | AC-09 | manual | `relayreview.md` の利用者に示すこと、7.3 の結合の確かめ | PR-4 |
-| AC-10 | test | `internal/decide/relay_inputs_test.go`（記録の読み方、`author missing`、中身のないコミット、複数のモデル）、`internal/decide/model_families_test.go`（本物の `_context.md` の表を含む）、`internal/devscripts/decide_launcher_test.go::TestDecideLauncherRealDecide` | PR-1 |
-| AC-11 | test | `internal/decide/relay_inputs_test.go`（PR の種類） | PR-1 |
+| AC-10 | test | `internal/decide/relay_inputs_test.go::TestRelayInputsRecordsAndContentless`・`TestRelayInputsLegacyFableLines`・`TestRelayInputsTwoChangedPlansNotContentless`・`TestRelayInputsReadmeEnOnlyCommit`・`TestRelayInputsFailures`（記録の読み方、`author missing`、中身のないコミット、複数のモデル）、`internal/decide/model_families_test.go::TestParseModelFamiliesLookup`・`TestParseModelFamiliesGrammar`・`TestRealContextModelFamilies`（本物の `_context.md` の表を含む）、`internal/relayinputs/relayinputs_test.go::TestParseFamily`・`TestParseSeries`・`TestInputsRoundTrip`・`TestAnswersRoundTrip`、`internal/devscripts/decide_launcher_test.go::TestDecideLauncherRealDecide` | PR-1 |
+| AC-11 | test | `internal/decide/relay_inputs_test.go::TestRelayInputsPRKinds`（PR の種類） | PR-1 |
 | AC-11 | manual | `relayreview.md` の系統の問いと勧めの書き分け | PR-4 |
-| AC-12 | test | `internal/decide/relay_inputs_test.go`（`scope-in`・`must-see`）、`internal/fixprguard/relay_prompt_test.go`（観点を変えたかの決定） | PR-1・PR-2 |
+| AC-12 | test | `internal/decide/relay_inputs_test.go::TestRelayInputsRecordsAndContentless`・`TestRelayInputsLegacyFableLines`・`TestParseCrossCheckScopeIn`（`scope-in`・`must-see`）、`internal/fixprguard/relay_prompt_test.go`（観点を変えたかの決定） | PR-1・PR-2 |
 | AC-12 | manual | `relayreview.md` の材料の書き方 | PR-4 |
 | AC-13 | test | `internal/fixprguard/relay_result_test.go`（系統と系列の比べ、`Other`、宣言の系統と選んだ系統の違い）、`relay_prompt_test.go`（値の区画の往復と拒否） | PR-2 |
 | AC-13 | manual | `relayreview.md` の小見出しの系統・系列・比べの書き方 | PR-4 |
@@ -502,7 +502,7 @@
 | AC-28 | test | `internal/fixprguard/relay_finish_test.go`・`relay_record_test.go`・`relay_section_test.go`（言及、`@`、`<`、閉じるキーワード、`current-body-mention`、`--check`） | PR-3 |
 | AC-29 | test | `internal/fixprguard/relay_section_test.go`（push の後に記録のコミットを `--expect-head` に渡して書けること） | PR-3 |
 | AC-29 | manual | `relayreview.md` と `fixprguard_guide.md` の止まった後の仕上げ | PR-3・PR-4 |
-| AC-30 | test | `internal/fixprguard/relay_record_test.go`（記録の行の形、`decide` の接頭辞と重ならないこと）、`internal/decide/review_records_test.go`・`high_review_test.go`（数えないこと） | PR-1・PR-3 |
+| AC-30 | test | `internal/fixprguard/relay_record_test.go`（記録の行の形、`decide` の接頭辞と重ならないこと）、`internal/decide/review_records_test.go::TestReviewRecordsIgnoresRelayReviewLines`・`internal/decide/high_review_test.go::TestHighReviewIgnoresRelayReviewLines`（数えないこと） | PR-1・PR-3 |
 | AC-31 | manual | `relayreview.md` の終わりの報告、7.3 の結合の確かめ | PR-4 |
 | AC-32 | static | `internal/devguard/skills_docs_test.go::TestSkillsMatchCommands` | PR-4 |
 | AC-32 | manual | `relayreview.md` が抽象操作だけで書かれていること | PR-4 |

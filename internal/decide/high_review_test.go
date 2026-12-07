@@ -290,3 +290,61 @@ func TestHighReviewOverlappingPlanPathRejected(t *testing.T) {
 			code, stdout.String(), err, stderr.String())
 	}
 }
+
+// TestHighReviewIgnoresRelayReviewLines checks that an empty commit carrying a
+// "Relay review: run ..." record line neither satisfies high-review coverage
+// nor invalidates existing all-high or SKIP decisions.
+func TestHighReviewIgnoresRelayReviewLines(t *testing.T) {
+	t.Parallel()
+
+	relayLine := func(start, end string) string {
+		return "Relay review: run " + start[:12] + ".." + end[:12] +
+			" (prompt relay-0123456789abcdef; kind code; reviewer Gemini; author different; cross-check none; necessary 1, optional 0, rejected 0, unverified 0, malformed 0; fixed F1)"
+	}
+
+	t.Run("uncovered branch stays RUN", func(t *testing.T) {
+		t.Parallel()
+		f, mb := setupHighReviewRepo(t, readTestdata(t, "markers_high.md"))
+		f.write("work.txt", []byte("step 1\n"))
+		c1 := f.commit("step 1")
+		f.commit("chore: record relay review\n\n" + relayLine(mb, c1))
+
+		inv, stdout, stderr := f.inv(mb, "high-review", testPlanPath, "1", mb)
+		code, err := runWithErr(context.Background(), inv)
+		if code != exitOK || err != nil || stdout.String() != "RUN\n" || stderr.Len() != 0 {
+			t.Errorf("got code=%d err=%v stdout=%q stderr=%q, want RUN", code, err, stdout.String(), stderr.String())
+		}
+	})
+
+	t.Run("all-high branch stays NONE all-high", func(t *testing.T) {
+		t.Parallel()
+		f, mb := setupHighReviewRepo(t, readTestdata(t, "markers_high.md"))
+		f.write("work.txt", []byte("step 1\n"))
+		c1 := f.commit("step 1")
+		f.commit("chore: impl\n\nImplementation model: " + mb[:12] + ".." + c1[:12] + " claude-opus-4-7")
+		f.commit("chore: record relay review\n\n" + relayLine(mb, c1))
+
+		inv, stdout, stderr := f.inv(mb, "high-review", testPlanPath, "1", mb)
+		code, err := runWithErr(context.Background(), inv)
+		if code != exitOK || err != nil || stdout.String() != "NONE all-high\n" || stderr.Len() != 0 {
+			t.Errorf("got code=%d err=%v stdout=%q stderr=%q, want NONE all-high", code, err, stdout.String(), stderr.String())
+		}
+	})
+
+	t.Run("relay fix commit reopens high-review to RUN", func(t *testing.T) {
+		t.Parallel()
+		f, mb := setupHighReviewRepo(t, readTestdata(t, "markers_high.md"))
+		f.write("work.txt", []byte("step 1\n"))
+		c1 := f.commit("step 1")
+		f.commit("chore: impl\n\nImplementation model: " + mb[:12] + ".." + c1[:12] + " claude-opus-4-7")
+		f.write("work.txt", []byte("step 1 fixed\n"))
+		f.commit("fix: address relay review relay-0123456789abcdef on PR #7\n\nF1: fix edge case")
+		f.commit("chore: record relay review\n\n" + relayLine(mb, c1))
+
+		inv, stdout, stderr := f.inv(mb, "high-review", testPlanPath, "1", mb)
+		code, err := runWithErr(context.Background(), inv)
+		if code != exitOK || err != nil || stdout.String() != "RUN\n" || stderr.Len() != 0 {
+			t.Errorf("got code=%d err=%v stdout=%q stderr=%q, want RUN", code, err, stdout.String(), stderr.String())
+		}
+	})
+}

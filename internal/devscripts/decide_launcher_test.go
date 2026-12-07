@@ -278,6 +278,18 @@ func TestDecideLauncherRealDecide(t *testing.T) {
 	if res5.code != 1 || res5.stdout != "" || res5.stderr != "decide: worktree-state: arguments of another form\n" {
 		t.Fatalf("worktree-state extra via launcher = %v, want exit 1 with the arguments line", res5)
 	}
+
+	// relay-inputs builds with internal/relayinputs, validates the real
+	// _context.md Model families table, and resolves a recorded model ID.
+	f.commit("docs: update alpha ADR")
+	c1 := f.rev("HEAD")
+	f.git("commit", "-q", "--allow-empty", "-m", "chore: record impl\n\nImplementation model: "+om[:12]+".."+c1[:12]+" claude-opus-4-7")
+	head := f.rev("HEAD")
+	res6 := f.runLauncher([]string{"--run", "real-run-1", om, "relay-inputs", head}, launcherOptions{})
+	wantAuthor := "author record claude-opus-4-7 Anthropic Opus " + om[:12] + ".." + c1[:12]
+	if res6.code != 0 || res6.stderr != "" || !strings.HasPrefix(res6.stdout, "OK v1\n") || !strings.Contains(res6.stdout, wantAuthor+"\n") {
+		t.Fatalf("relay-inputs via launcher = %v, want exit 0 with OK v1 and %q", res6, wantAuthor)
+	}
 }
 
 // worktreeStateLines is the whole output of decide worktree-state: the
