@@ -993,7 +993,7 @@ func TestWorktreeIgnoresProcessDir(t *testing.T) {
 		t.Fatalf("second Begin(A) = %v", err)
 	}
 	repoA.Write("build/a.go", "package a\n// changed\n")
-	wantStateParts(t, w.CheckState(t.Context(), base2), PartIgnored)
+	wantStateParts(t, w.CheckState(t.Context(), base2, base2.Records()), PartIgnored)
 
 	// Verify B and its remote were never touched.
 	if got := repoB.Head(); got != bHeadBefore {

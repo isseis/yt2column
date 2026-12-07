@@ -85,7 +85,7 @@ var restrictedFields = map[string]restrictedField{
 			"Baseline.String":      {},
 			"Baseline.usable":      {},
 			"Baseline.requireKind": {},
-			"Baseline.recordNames": {},
+			"Baseline.Records":     {},
 		},
 	},
 	// promptIDValue is a prompt ID's text: only the two constructors set

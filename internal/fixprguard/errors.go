@@ -68,6 +68,25 @@ var (
 	// regular file (a symbolic link, a directory, a FIFO), build/ that is a
 	// link or not a directory, or a file name that is already taken.
 	ErrNotRegular = errors.New("handoff file is not a regular file")
+	// ErrPRClosed reports a PR that is not open.
+	ErrPRClosed = errors.New("PR is not open")
+	// ErrBaseNotMain reports a PR whose base branch is not main.
+	ErrBaseNotMain = errors.New("PR base is not main")
+	// ErrWrongBranch reports a checked-out branch that is not the PR's head
+	// branch.
+	ErrWrongBranch = errors.New("not on the PR head branch")
+	// ErrHeadDrift reports a HEAD, a push target, or a PR head that is not
+	// the commit the relay review is anchored at.
+	ErrHeadDrift = errors.New("head drifted from the prompt head")
+	// ErrInputsVersion reports a decide relay-inputs output of a format
+	// version this tool does not know.
+	ErrInputsVersion = errors.New("relay-inputs output version unknown")
+	// ErrPromptChanged reports a prompt file whose digest is not the one the
+	// take token holds, or whose value section does not read back.
+	ErrPromptChanged = errors.New("prompt file changed")
+	// ErrOpenPrompts reports the begin records of other relay prompts still
+	// in the git directory; an *OpenPromptsError lists them.
+	ErrOpenPrompts = errors.New("other relay prompts are open")
 
 	// errMention rejects post text that contains any mention in
 	// RejectedMentions: a post from the user's account must not invoke an

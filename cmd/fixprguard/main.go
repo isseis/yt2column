@@ -707,7 +707,7 @@ func begin(ctx context.Context, inv invocation, e env, w *fixprguard.Worktree) (
 	}
 	// The record is written before the baseline is printed, so no baseline
 	// reaches the session without the record it names.
-	if err := w.WriteBeginRecord(ctx, base); err != nil {
+	if err := w.WriteBeginRecord(ctx, base, base.Records()); err != nil {
 		return nil, 0, err
 	}
 	round, err := g.Begin(ctx, pr, named)
@@ -780,7 +780,7 @@ func inspect(ctx context.Context, inv invocation, e env, w *fixprguard.Worktree)
 	if err != nil {
 		return nil, 0, err
 	}
-	if err := w.CheckState(ctx, base); err != nil {
+	if err := w.CheckState(ctx, base, base.Records()); err != nil {
 		return nil, 0, err
 	}
 	pr, err := prNumber(ctx, g, inv.arg)
@@ -868,7 +868,7 @@ func reviewBegin(ctx context.Context, inv invocation, e env, w *fixprguard.Workt
 	if err != nil {
 		return nil, 0, err
 	}
-	if err := w.WriteBeginRecord(ctx, base); err != nil {
+	if err := w.WriteBeginRecord(ctx, base, base.Records()); err != nil {
 		return nil, 0, err
 	}
 	return reviewBeginOutput{Protocol: fixprguard.Protocol, Baseline: base, Head: base.Commit()}, exitContinue, nil

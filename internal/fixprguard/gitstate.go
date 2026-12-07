@@ -136,7 +136,8 @@ func (k baselineKind) version() string {
 
 // records names the kind's begin and stop record files, so a merge gate run
 // never replaces the records of a /fixpr round, nor the other way round. It
-// returns empty names for no kind.
+// returns empty names for no kind and for the relay kind, whose records are
+// named per prompt.
 func (k baselineKind) records() (begin, stop string) {
 	switch k {
 	case baselineRound:
@@ -212,8 +213,23 @@ func (b Baseline) requireKind(kind baselineKind) error {
 	return nil
 }
 
-// recordNames names the begin and stop record files of the baseline's kind.
-func (b Baseline) recordNames() (begin, stop string) { return b.tokenKind.records() }
+// Records names the begin and stop record files of the baseline's kind.
+func (b Baseline) Records() RecordNames {
+	begin, stop := b.tokenKind.records()
+	return RecordNames{begin: begin, stop: stop}
+}
+
+// RecordNames names a begin record file and its stop record file in the
+// per-worktree git directory. The caller chooses them: a /fixpr round and a
+// merge gate run use their kind's fixed names (Baseline.Records), and a relay
+// review uses the names of its prompt (relayRecords), so one prompt's records
+// never replace another's. The zero value is not usable.
+type RecordNames struct {
+	begin string
+	stop  string
+}
+
+func (n RecordNames) usable() bool { return n.begin != "" && n.stop != "" }
 
 func validHex(s string, n int) bool {
 	if len(s) != n {
@@ -456,9 +472,12 @@ func (w *Worktree) hooksState(ctx context.Context) (string, error) {
 // compares HEAD and the push target only after CheckState. A target file differing writes
 // the stop record file for the user to compare with the begin record. Every
 // subcommand that launches git or gh after begin calls it first.
-func (w *Worktree) CheckState(ctx context.Context, base Baseline) error {
+func (w *Worktree) CheckState(ctx context.Context, base Baseline, records RecordNames) error {
 	if !base.usable() {
 		return fmt.Errorf("%w: baseline", ErrInvalidInput)
+	}
+	if !records.usable() {
+		return fmt.Errorf("%w: record names", ErrInvalidInput)
 	}
 	dirs, err := locateGitDirs(w.dir)
 	if err != nil {
@@ -502,8 +521,7 @@ func (w *Worktree) CheckState(ctx context.Context, base Baseline) error {
 		// The stop is the same whether or not the record is written: it only
 		// helps the user find what changed, and the next inspect writes it
 		// again.
-		_, stop := base.recordNames()
-		_ = writeRecordFile(dirs.GitDir(), stop, state.record)
+		_ = writeRecordFile(dirs.GitDir(), records.stop, state.record)
 		return &GitStateError{Parts: []string{PartIgnored}}
 	}
 	return nil
@@ -876,8 +894,8 @@ func checkBranch(base Baseline, branch string) error {
 // push target branch's OID with the OID rule names. Each step runs only when
 // the steps before it pass, so a rewritten configuration runs no git but
 // git config --list.
-func (w *Worktree) compareState(ctx context.Context, base Baseline, rule headRule, check stateCheck) (stateResult, error) {
-	if err := w.CheckState(ctx, base); err != nil {
+func (w *Worktree) compareState(ctx context.Context, base Baseline, records RecordNames, rule headRule, check stateCheck) (stateResult, error) {
+	if err := w.CheckState(ctx, base, records); err != nil {
 		return stateResult{}, err
 	}
 	if err := w.checkIndexFlags(ctx); err != nil {
