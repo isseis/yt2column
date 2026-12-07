@@ -601,6 +601,22 @@ its security rules in `docs/dev/security.md` §8.
   is not excluded (a `User` with a matching login or a non-matching header is
   never excluded), bodies are compared without repair, and the output carries
   only source, URL, timestamps, and author booleans, never body text.
+  The same exception covers the relay review's result file
+  (`internal/fixprguard/relay_result.go`): `checkRelayResult` chooses
+  behavior by inspecting the content of the file a reviewer in another
+  service writes. Scope: its encoding, the header's items and values, the
+  finding delimiter lines, the field heading lines, the code block runs that
+  hide those lines, and a location's form (a path with an optional line or
+  line range, `pr-body`, or `commit:` and an object ID), compared with the
+  paths and commits git lists for the range. Reason: the file is written by
+  a reviewer outside the trust boundary, an external value the tool cannot
+  express in a type, and reading it is the purpose of `relay-take`.
+  Boundary: a file that breaks a rule is rejected by the rule's name, never
+  repaired, and no value of it reaches the error; a finding whose fields or
+  location do not pass is reported by its number only; the output carries
+  only the header's model and family and the findings' locations and
+  severities, whose forms the check confirmed, and a finding's text goes
+  only to the findings file, inside a `Fence` block.
   Exception: `internal/gitstate`, the reading of git state that `fixprguard`
   and the decision tool's state check share, chooses behavior by inspecting
   the content of the files and git output it reads. Scope: the `.git` file's

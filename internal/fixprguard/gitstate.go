@@ -895,8 +895,21 @@ func checkBranch(base Baseline, branch string) error {
 // the steps before it pass, so a rewritten configuration runs no git but
 // git config --list.
 func (w *Worktree) compareState(ctx context.Context, base Baseline, records RecordNames, rule headRule, check stateCheck) (stateResult, error) {
+	return w.compareStateWith(ctx, base, records, nil, rule, check)
+}
+
+// compareStateWith is compareState with extra, when not nil, run right after
+// CheckState and before the index flags, the branch, HEAD, and the push
+// target: a relay review compares the git state outside the baseline there,
+// so a difference in it is reported before a branch or HEAD difference.
+func (w *Worktree) compareStateWith(ctx context.Context, base Baseline, records RecordNames, extra func(context.Context) error, rule headRule, check stateCheck) (stateResult, error) {
 	if err := w.CheckState(ctx, base, records); err != nil {
 		return stateResult{}, err
+	}
+	if extra != nil {
+		if err := extra(ctx); err != nil {
+			return stateResult{}, err
+		}
 	}
 	if err := w.checkIndexFlags(ctx); err != nil {
 		return stateResult{}, err
