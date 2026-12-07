@@ -18,20 +18,37 @@
 
 表示用の Markdown の無害化には、入力を 4 倍にしたときの処理時間の比が 8 未満であることを確かめる線形時間のテストがある。このテストは、`-race` 付きと `-race` なしの全体の実行の中で、ほかのパッケージのテストと並行に走っていた。#1166 の並列化で同時に走るパッケージが増え、`-race` 付きの全体の実行で、CPU の競合のために時間比（4 倍の入力と元の入力の処理時間の比）が 11.3 になって失敗した。時間比の余裕は、線形の処理で期待される約 4 倍に対して 8 倍で、約 2 倍しかない（[0133 要件定義書](../../tasks/0133_linear_time_test_norace/01_requirements.md) §1）。
 
+**決めることと選択肢:**
+
+- **論点 1（テストの実行経路のフラグの `-v`）:** `make test` の 1 つ目の `go test` と、それと同じフラグで走らせる実行経路（pre-commit の `go-test` フック、`make doc-guard`、製品側と開発側の手元用のターゲット）に `-v` を付けるか。`fixprguard finish` は、失敗した make のターゲットの出力の末尾だけを返す。`-v` があると、失敗したパッケージより後ろのパッケージの通ったテストのログが末尾を埋め、失敗したテストとパッケージの行を押し出す（PR #1352）。選択肢は次の 4 つである。
+  - `-v` を付けたままそろえる。
+  - `-v` を外してそろえる。
+  - `-v` を残し、出力から失敗箇所を取り出す。
+  - `finish` だけを `-v` なしの別のターゲットで走らせる。
+
 ## 決定
 
 `make deadcode` の解析範囲と実行場所、通常のテスト実行経路での `-race` とフラグの統一、および時間の判定を `-race` なしで行う規則を次のとおり定める。
 
 - **解析の起点と失敗条件:** `make deadcode` は、モジュール全体と、`test`・`integration` のタグのテストを起点に、到達できない関数を報告し、出力があれば失敗する。どの `main` パッケージから届く関数も、どのテストから届く関数も到達できると数え、本当に到達できない関数をノイズに紛れさせないためである。失敗させるのは、報告の有無を終了コードで示し、タスクの完了の条件に使えるようにするためである（[0047 要件定義書](../../tasks/0047_deadcode_scope/01_requirements.md)「issue #361 で決めたこと」「要件定義の際に決めたこと（2026-10-28）」）。合否は終了コードと出力の有無だけで決め、出力の中身を読まない。解析の範囲と失敗の条件は、[CLAUDE.md](../../../CLAUDE.md) の「Code Quality」の `make deadcode` の項に従う。
 - **`make deadcode` の実行場所:** `make deadcode` は手元で実行するターゲットで、CI では実行しない。CI で実行するには、CI の環境に `deadcode` コマンドを入れる手順とその版の固定が要り、issue がそれを求めていなかったためである（0047 要件定義書「要件定義の際に決めたこと（2026-10-28）」）。
-- **通常テスト実行経路の `-race` とフラグの統一:** `make test`・pre-commit の `go-test` フック・CI の製品側と開発側のテストのジョブ（[ADR-0057](0057-product-dev-test-split.md)）のすべてを `-race` 付きにそろえ、pre-commit の `go-test` フックは `make test` の 1 つ目の `go test` コマンドと同じフラグ（`-tags test -race -v ./...`）で実行する。製品側と開発側それぞれの手元用の make のターゲットも、同じフラグで走らせる（[0140 要件定義書](../../tasks/0140_dev_tool_test_split/01_requirements.md) AC-31）。コミット前にデータ競合を検出し、`make test` と pre-commit の間でビルドキャッシュとテスト結果キャッシュを共有するためである（[0135 要件定義書](../../tasks/0135_unify_test_race/01_requirements.md)「要件定義の際に決めたこと（2026-11-29）」）。設定の正本は [Makefile](../../../Makefile)・[.pre-commit-config.yaml](../../../.pre-commit-config.yaml)・[.github/workflows/ci.yml](../../../.github/workflows/ci.yml) に置き、説明は [CLAUDE.md](../../../CLAUDE.md) の「Test Commands」と「Development Notes」に置く。
+- **通常テスト実行経路の `-race` とフラグの統一:** `make test`・pre-commit の `go-test` フック・CI の製品側と開発側のテストのジョブ（[ADR-0057](0057-product-dev-test-split.md)）のすべてを `-race` 付きにそろえ、pre-commit の `go-test` フックは `make test` の 1 つ目の `go test` コマンドと同じフラグ（`-tags test -race ./...`）で実行する。製品側と開発側それぞれの手元用の make のターゲットも、同じフラグで走らせる（[0140 要件定義書](../../tasks/0140_dev_tool_test_split/01_requirements.md) AC-31）。コミット前にデータ競合を検出し、`make test` と pre-commit の間でビルドキャッシュとテスト結果キャッシュを共有するためである（[0135 要件定義書](../../tasks/0135_unify_test_race/01_requirements.md)「要件定義の際に決めたこと（2026-11-29）」）。設定の正本は [Makefile](../../../Makefile)・[.pre-commit-config.yaml](../../../.pre-commit-config.yaml)・[.github/workflows/ci.yml](../../../.github/workflows/ci.yml) に置き、説明は [CLAUDE.md](../../../CLAUDE.md) の「Test Commands」と「Development Notes」に置く。
 - **pre-commit の `go-test` フックの `PATH`:** pre-commit の `go-test` フックは、`go test` を `tools/without-git-exec-path.sh` 経由で走らせ、git がフックのために `PATH` の先頭に加えた `git --exec-path` の項目を外す。Go のテスト結果キャッシュはテストが読んだ環境変数の値を鍵に含め、コマンドを探すテストは `PATH` を読むので、フラグをそろえても `PATH` が違えば、そのパッケージは `make test` の直後でも走り直すためである。外すのは、先頭の項目が `git --exec-path` の出力と一致するときのその 1 項目だけで、git が加えたものを戻すだけにとどめる。スクリプトの説明は [tools_guide.md](../guides/tools_guide.md) にある。
-- **文書ガードの `-race`:** 手元で文書ガードを走らせる `make doc-guard` は、`make test` の 1 つ目の `go test` コマンドと同じフラグ（`-tags test -race -v`）で走らせる。直前の `make test` のビルドキャッシュとテスト結果キャッシュを使えるようにするためである。同じシェルから走らせた pre-commit の `go-test` フックの後でも、ビルドキャッシュとテスト結果キャッシュを使える（[0139 要件定義書](../../tasks/0139_doc_guard_make_target/01_requirements.md)「要件定義の際に決めたこと（2026-11-30）」）。CI の `doc-guard` ジョブが走らせる `make doc-guard-ci` は `-race` 統一の対象外とし、`-race` なしで走らせる。文書のみの変更を含む全 PR で走る軽量チェックであり、`-race` ビルドの費用を負わせないためである（[0135 要件定義書](../../tasks/0135_unify_test_race/01_requirements.md)「要件定義の際に決めたこと（2026-11-29）」）。仕様は [Makefile](../../../Makefile) の `doc-guard` と `doc-guard-ci` にある。
+- **文書ガードの `-race`:** 手元で文書ガードを走らせる `make doc-guard` は、`make test` の 1 つ目の `go test` コマンドと同じフラグ（`-tags test -race`）で走らせる。直前の `make test` のビルドキャッシュとテスト結果キャッシュを使えるようにするためである。同じシェルから走らせた pre-commit の `go-test` フックの後でも、ビルドキャッシュとテスト結果キャッシュを使える（[0139 要件定義書](../../tasks/0139_doc_guard_make_target/01_requirements.md)「要件定義の際に決めたこと（2026-11-30）」）。CI の `doc-guard` ジョブが走らせる `make doc-guard-ci` は `-race` 統一の対象外とし、`-race` なしで走らせる。文書のみの変更を含む全 PR で走る軽量チェックであり、`-race` ビルドの費用を負わせないためである（[0135 要件定義書](../../tasks/0135_unify_test_race/01_requirements.md)「要件定義の際に決めたこと（2026-11-29）」）。仕様は [Makefile](../../../Makefile) の `doc-guard` と `doc-guard-ci` にある。
 - **パーサの時間の期限:** パーサの時間の期限は、`-race` なしのビルドだけで確かめる。`make test` は、`-race` 付きの実行の後に `make test-parse-norace` を実行し、そこで時間を確かめる。CI の製品側のテストのジョブも別の手順として同じターゲットを実行する（[.github/workflows/ci.yml](../../../.github/workflows/ci.yml)）。期限が守るのは本番の解析（拡張の記事生成モジュールと CLI）で、本番は `-race` なしでビルドされ、`-race` 付きのビルドの時間は本番のパーサの性能を表さないためである（[0039 要件定義書](../../tasks/0039_large_input_test_timeout/01_requirements.md)「要件定義の際に決めたこと（2026-10-23）」）。`make test` と `make test-parse-norace` の振る舞いは、[CLAUDE.md](../../../CLAUDE.md) の「Test Commands」の `make test` と `make test-parse-norace` の項に従う。
 - **線形時間のテストの時間比:** 線形時間のテストの時間比は、`make test-parse-norace` の実行だけで判定する。判定は、`-race` なしのビルドで、テストの環境変数が判定を求めるときだけ行い、その環境変数はこのターゲットだけが設定する。ターゲットは、時間を確かめる 2 つのテストを、ほかのテストと並行に走らせずに 1 つずつ走らせる。全体の実行（`-race` 付きと `-race` なし）では、同時に走るほかのパッケージとの CPU の競合で時間比がぶれ、テストの並列化を進めるほど競合が強まるためである。ビルドタグだけで切り替えると、`-race` なしの全体の実行（`go test ./...` や `make coverage-compare`）で判定し続けてしまう（[0133 要件定義書](../../tasks/0133_linear_time_test_norace/01_requirements.md)「要件定義の際に決めたこと（2026-11-28）」）。環境変数の名前と値、ターゲットのレシピは、[0133 設計書](../../tasks/0133_linear_time_test_norace/02_architecture.md)「設計の際に決めたこと（2026-11-28）」に定める。
 - **`-race` 付きのビルドでの確認の継続:** `-race` 付きのビルドでも、時間以外は確かめ続ける。パーサのテストは、どちらのビルドでも、解析の成功、セグメントの数、メモリの確保量の上限を確かめる。ビルドごとに違う値は、ビルドタグ `race` と `!race` のテストのファイルに置く。手元の計測ではメモリの確保量が単独の実行と並行の実行で 1% 未満しか違わず、0015 が確かめようとした性質（メモリの確保量が入力の長さに比例すること）を、時間の上限を持たずに確かめ続けられるためである（0039 要件定義書「要件定義の際に決めたこと（2026-10-23）」）。
 - **時間比を判定しないときの線形時間テスト:** 線形時間のテストは、時間比を判定しないときも、無害化が成功することと出力の契約を確かめる。`-race` 付きのビルドと、環境変数のない `-race` なしの実行でも、意味のある確認を残すためである（[0133 要件定義書](../../tasks/0133_linear_time_test_norace/01_requirements.md)「要件定義の際に決めたこと（2026-11-28）」）。
 - **`-race` 付きのビルドの入力の大きさ:** `-race` 付きのビルドでは、4 MiB より小さい入力で確かめる。4 MiB の入力での確認は `-race` なしのビルドだけが行う。入力の大きさは、確保量が入力の長さの 2 乗に比例するように解析を壊したとき、4 MiB の入力と同じく確保量の上限を超えて失敗する大きさにする。実際に解析を壊して、失敗することを確かめる（[0129 要件定義書](../../tasks/0129_race_test_speedup/01_requirements.md) の AC-03）。`-race` 付きのビルドの時間は本番の性能を表さない。また、4 MiB の入力での確保量は `-race` なしのビルドがより厳しい上限で確かめ続けるので、`-race` 付きのビルドで 4 MiB の入力を解析しても、その時間に見合う確認は得られないためである（[0129 要件定義書](../../tasks/0129_race_test_speedup/01_requirements.md)「要件定義の際に決めたこと（2026-11-26）」）。
+
+### 1. テストの実行経路のフラグに `-v` を付けない（論点 1）
+
+`make test` の 1 つ目の `go test` と、それと同じフラグで走らせる実行経路（pre-commit の `go-test` フック、`make doc-guard`、製品側と開発側の手元用のターゲット）から `-v` を外し、`-tags test -race` にそろえる。理由は次の 2 つである（[0155 要件定義書](../../tasks/0155_build_check_failure_log/01_requirements.md)「issue #1356 で決めたこと」「要件定義の際に決めたこと（2026-12-07）」）。
+
+- **失敗箇所が末尾に残る:** `-v` がなければ、失敗したパッケージより後ろのパッケージの出力は 1 パッケージ 1 行に収まる。出力の中身を解析しなくても、`fixprguard finish` が返す末尾に失敗したテストとパッケージの行が残る。
+- **キャッシュの共有を保つ:** すべての実行経路から同時に外すので、フラグは一致したままであり、ビルドキャッシュとテスト結果キャッシュの共有は変わらない。
+
+`make test-parse-norace` と `make readme-sync-check` は `-v` を残す。どちらも `-run` で 1〜2 個のテストだけを走らせるので出力が小さく、`make test` の 1 つ目の `go test` とキャッシュを共有する対象でもないためである。`make readme-sync-check` は、`-v` の出す行でテストが走ったことを確かめている。フラグの正本は [Makefile](../../../Makefile) と [.pre-commit-config.yaml](../../../.pre-commit-config.yaml) にある。
 
 ## 採らなかった案
 
@@ -44,7 +61,6 @@
 - **`make test` 内のリポジトリ自身への `make deadcode` テスト:** 検査が働くのは `deadcode` コマンドのある手元だけで、`deadcode` コマンドのない CI との差が大きくなる（[0047 設計書](../../tasks/0047_deadcode_scope/02_architecture.md)「1.2. 設計の際に決めたこと（2026-10-28）」）。
 - **pre-commit の `-race` なしの維持:** ビルドキャッシュとテスト結果キャッシュの二重化が残り、コミット前にデータ競合を検出できない。実測で `-race` の実時間増は平均 +10.8% に収まった（[0135 要件定義書](../../tasks/0135_unify_test_race/01_requirements.md)「要件定義の際に決めたこと（2026-11-29）」）。
 - **pre-commit の `-race` 付き・`-v` なしでの実行:** Go のテスト結果キャッシュは `-v` を鍵に含めるため、`make test`（`-v` あり）の直後でもキャッシュヒット 0/65 件となり全パッケージが再実行された（[0135 要件定義書](../../tasks/0135_unify_test_race/01_requirements.md) §1）。
-- **`make test` からの `-v` 削除による `-v` なし統一:** 既存の `make test` の出力形式が変わる。pre-commit は成功時の出力を抑止するため、`-v` を付けても通常時の出力は増えない（[0135 要件定義書](../../tasks/0135_unify_test_race/01_requirements.md)「要件定義の際に決めたこと（2026-11-29）」）。
 - **フックでの `PATH` の固定値への置き換え:** `make test` とフックの両方で `PATH` を決まった値にすれば、シェルが違ってもキャッシュを共有できる。しかし、テストが探すコマンド（git・make・bash 4 以降・jq など）の置き場所は開発者の環境ごとに違い、リポジトリが固定値を持てない。
 - **シェルごとに変わる `PATH` の項目（fnm の `fnm_multishells` など）の除去:** 特定の道具の項目の形をリポジトリが読むことになり、開発者の環境に依存する。シェルが違うときのキャッシュの共有は、開発者の環境の設定で解く。
 - **CI の `doc-guard` ジョブへの `-race` 追加:** 文書のみの PR でも `-race` 付きビルドが走り、CI の実行時間とビルド費用が増える（[0135 要件定義書](../../tasks/0135_unify_test_race/01_requirements.md)「要件定義の際に決めたこと（2026-11-29）」）。
@@ -61,6 +77,12 @@
 - **`test-parse-norace` の汎用名への改名:** `CLAUDE.md`、この ADR、ガードのテスト、CI の手順の名前をまとめて変えることになる（[0133 要件定義書](../../tasks/0133_linear_time_test_norace/01_requirements.md)「要件定義の際に決めたこと（2026-11-28）」）。
 - **時間確認の別テスト関数への分離:** 7 つの入力を作る処理と解析を、2 つのテストで重複させる（[0039 設計書](../../tasks/0039_large_input_test_timeout/02_architecture.md)「1.2. 設計の際に決めたこと（2026-10-23）」）。
 
+### テストの実行経路のフラグの `-v`（決定 1）
+
+- **`-v` を付けたままの統一:** 0135 の決定である。`fixprguard finish` が返す出力の末尾を、失敗したパッケージより後ろのパッケージの通ったテストのログが埋め、失敗したテストとパッケージの行を押し出す（[0155 要件定義書](../../tasks/0155_build_check_failure_log/01_requirements.md) §1）。
+- **出力からの失敗箇所の抽出:** `--- FAIL:` などの行を出力から取り出すと、信頼できない出力の中身で振る舞いを選ぶことになる。そのため、`CLAUDE.md` の「Declare, don't infer」に新しい例外の項が必要になる。実行されたコードは偽の失敗の行も出せ、Go の出力の形式に追従する保守も続く（[0155 要件定義書](../../tasks/0155_build_check_failure_log/01_requirements.md)「issue #1356 で決めたこと」）。
+- **`finish` だけを `-v` なしの別のターゲットで走らせる:** `finish` の `git commit` が pre-commit の `go-test` フックを走らせる。フラグが違うとキャッシュが効かず、`-race` 付きの全テストを commit のたびにやり直すことになる（[0155 要件定義書](../../tasks/0155_build_check_failure_log/01_requirements.md)「issue #1356 で決めたこと」）。
+
 ## 結果
 
 この決定により、テスト実行と静的確認の運用は次の制約とコストを負う。
@@ -76,6 +98,7 @@
 - 表示用の Markdown の無害化が入力の長さの 2 乗に比例する時間に劣化しても、全体の実行では見つからない。`make test-parse-norace` の実行だけが見つける。
 - パーサの期限はビルドタグだけで切り替えるので、`-race` なしの全体の実行でも確かめ続ける。線形時間の時間比とは、判定する実行が違う。
 - 期限はネイティブのビルドで確かめる。拡張の記事生成モジュールでの解析の時間は測っていない。WASM の解析はネイティブより遅くなりうるが、桁の違う劣化を見つけるという期限の目的は変わらない。
+- 手元の `make test` とそれにそろえる実行経路は、通ったテストの `t.Log` と skip の表示を出さない。それを見るときは、`go test` に `-v` を付けて直接走らせる。失敗したテストの出力は、`-v` がなくても出る。
 
 ## 経緯
 
@@ -90,3 +113,4 @@
 - 2026-11-30 文書ガードを make のターゲットにし、手元の `make doc-guard` を `make test` と同じ `-tags test -race -v` で、CI の `make doc-guard-ci` を `-race` なしで走らせることにした（[0139 要件定義書](../../tasks/0139_doc_guard_make_target/01_requirements.md)「要件定義の際に決めたこと（2026-11-30）」）
 - 2026-11-30 CI の `Test` ジョブを製品側と開発側の 2 つのテストのジョブに分け、どちらも `-race` 付きにし、製品側と開発側それぞれの手元用のターゲットを `make test` と同じフラグで走らせることにした（[0140 要件定義書](../../tasks/0140_dev_tool_test_split/01_requirements.md)「要件定義の際に決めたこと（2026-11-30）」）
 - 2026-12-01 pre-commit の `go-test` フックは、git がフックのために `PATH` の先頭に加えた `git --exec-path` の項目を外して `go test` を走らせることにした。`make test` と同じシェルから走らせたフックが、`PATH` を読むパッケージのテスト結果キャッシュも使えるようにするためである（[PR #1253](https://github.com/isseis/yt2column/pull/1253)）
+- 2026-12-07 `make test` の 1 つ目の `go test`・pre-commit の `go-test` フック・`make doc-guard`・製品側と開発側の手元用のターゲットのフラグから `-v` を外し、`-tags test -race` にそろえることにした。`fixprguard finish` が返す出力の末尾に、失敗したテストとパッケージの行を残すためである（[0155 要件定義書](../../tasks/0155_build_check_failure_log/01_requirements.md)「要件定義の際に決めたこと（2026-12-07）」）
