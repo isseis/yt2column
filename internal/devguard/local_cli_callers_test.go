@@ -138,9 +138,10 @@ var cliCallers = []cliCaller{
 // callerPairs returns, for an entry of the procedure that names callers (a
 // caller list item or a RECORD table cell), the callers of cliCallers it
 // names: those whose document is the entry's first code span and whose label
-// follows it as a whole identifier. ok is false when the entry names a
-// caller's document but none of its sections, so an entry whose section
-// identifier changed is not read as naming nothing.
+// follows it as a whole identifier. ok is false when the entry's first code
+// span is not a caller's document, or names a caller's document but none of
+// its sections, so neither an entry naming another document nor one whose
+// section identifier changed is read as naming nothing.
 func callerPairs(entry string) (names []string, ok bool) {
 	entry = flat(entry)
 	file, found := doctestutil.FirstCodeSpan(entry)
@@ -158,7 +159,7 @@ func callerPairs(entry string) (names []string, ok bool) {
 			names = append(names, c.name())
 		}
 	}
-	return names, !callerDoc || len(names) > 0
+	return names, callerDoc && len(names) > 0
 }
 
 // containsIdentifier reports whether label occurs in text with no letter or
@@ -199,7 +200,7 @@ func TestCallerPairs(t *testing.T) {
 		{"longer_step_number", "`runpr.md` step 10", nil, false},
 		{"sub_step", "`runpr.md` step 1.2", nil, false},
 		{"section_renamed", "`runplan.md` step 7.8", nil, false},
-		{"other_document", "`fixpr.md` step 1", nil, true},
+		{"other_document", "`fixpr.md` step 1", nil, false},
 		{"no_document", "none", nil, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -277,7 +278,7 @@ func TestLocalCLIReviewCallers(t *testing.T) {
 	for _, item := range listItems(intro) {
 		names, ok := callerPairs(item)
 		if !ok {
-			t.Errorf("the caller list item %q names a caller's document but none of its caller sections", flat(item))
+			t.Errorf("the caller list item %q names no caller section of a caller's document", flat(item))
 		}
 		for _, n := range names {
 			listed[n]++
@@ -295,7 +296,7 @@ func TestLocalCLIReviewCallers(t *testing.T) {
 	for _, row := range table[1:] {
 		names, ok := callerPairs(row[column])
 		if !ok {
-			t.Errorf("the RECORD table's Caller cell %q names a caller's document but none of its caller sections", row[column])
+			t.Errorf("the RECORD table's Caller cell %q names no caller section of a caller's document", row[column])
 		}
 		for _, n := range names {
 			rows[n]++
