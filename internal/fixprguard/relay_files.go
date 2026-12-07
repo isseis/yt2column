@@ -32,8 +32,10 @@ var errRelayFile = errors.New("handoff file operation failed")
 // symbolic link, so every later name is opened inside the directory that was
 // checked. build/ is first opened with O_DIRECTORY|O_NOFOLLOW, which fails on
 // a link and on anything that is not a directory; os.OpenRoot then opens the
-// same name, and the two must be the same file, so a link swapped in between
-// the two opens is refused. With create, a missing build/ is created first
+// same name, and the two must be the same file, so a directory or link
+// swapped in between the two opens is refused. os.OpenRoot follows a link and
+// opens with blocking, so a FIFO swapped in there can make it wait; it never
+// passes the comparison. With create, a missing build/ is created first
 // (os.Mkdir does not follow a link at the name: one there makes it fail).
 // Contract: a missing build/ is ErrMissingFile (without create); build/ that
 // is a link or not a directory is ErrNotRegular; any other failure is

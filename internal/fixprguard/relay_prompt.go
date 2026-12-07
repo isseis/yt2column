@@ -177,7 +177,10 @@ func (w *Worktree) writeRelayPrompt(ctx context.Context, pr relayPR, values rela
 	if err != nil {
 		return RelayPromptResult{}, err
 	}
-	// HEAD moved between the checks and the baseline.
+	// The branch or HEAD moved between the checks and the baseline.
+	if base.branch != digestString(pr.headBranch) {
+		return RelayPromptResult{}, ErrWrongBranch
+	}
 	if base.head != values.rng.Head {
 		return RelayPromptResult{}, ErrHeadDrift
 	}

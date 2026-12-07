@@ -244,6 +244,7 @@ func TestRelayResultRejected(t *testing.T) {
 		{"first_is_not_one", validHeader() + finding(2, "docs/a.md:1"), RejectFindings},
 		{"number_skipped", validHeader() + finding(1, "docs/a.md:1") + finding(3, "docs/a.md:1"), RejectFindings},
 		{"leading_zero", validHeader() + strings.Replace(findings(1), "### F1", "### F01", 1), RejectFindings},
+		{"leading_zero_after_a_finding", validHeader() + findings(1) + "### F02\n", RejectFindings},
 		{"no_findings_then_finding", validHeader() + relayNoFindings + "\n" + findings(1), RejectFindings},
 		{"text_after_no_findings", validHeader() + relayNoFindings + "\nmore\n", RejectFindings},
 		{"text_before_first_finding", validHeader() + "Summary\n" + findings(1), RejectFindings},
@@ -406,7 +407,7 @@ func TestRelayFormatSectionAccepted(t *testing.T) {
 	header = strings.NewReplacer("<your model>", "gemini-3-pro", "<your family>", "Gemini").Replace(header)
 	var finding strings.Builder
 	finding.WriteString(relayFindingPrefix + "1\n")
-	fieldLine := regexp.MustCompile(`(?m)^- ([A-Z][A-Za-z-]*) \((?:required|optional)\): `)
+	fieldLine := regexp.MustCompile(`(?m)^- ([A-Z][A-Za-z-]*) \((required|optional)\): `)
 	matches := fieldLine.FindAllStringSubmatch(rest, -1)
 	if len(matches) != len(relayFields()) {
 		t.Fatalf("the section lists %d fields, want %d", len(matches), len(relayFields()))
@@ -421,11 +422,23 @@ func TestRelayFormatSectionAccepted(t *testing.T) {
 		}
 		fmt.Fprintf(&finding, "%s: %s\n", m[1], value)
 	}
+	// A second finding holds only the fields the section marks required.
+	fmt.Fprintf(&finding, "%s2\n", relayFindingPrefix)
+	for _, m := range matches {
+		if m[2] != "required" {
+			continue
+		}
+		value := "text"
+		if m[1] == relayFieldLocation {
+			value = relayLocationPRBody
+		}
+		fmt.Fprintf(&finding, "%s: %s\n", m[1], value)
+	}
 	got, err := checkRelayResult([]byte(header+"\n"+finding.String()), values, resultTestLocations())
 	if err != nil {
 		t.Fatalf("checkRelayResult: %v", err)
 	}
-	if len(got.findings) != 1 || got.malformed != nil {
+	if len(got.findings) != 2 || got.malformed != nil {
 		t.Errorf("result = %+v", got)
 	}
 }

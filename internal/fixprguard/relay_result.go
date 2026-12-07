@@ -359,7 +359,9 @@ func relayHeaderFrom(values map[string]string) (relayHeader, error) {
 var relayHeaderLine = regexp.MustCompile(`^Relay-Review-(?:[A-Za-z-]+: |End$)`)
 
 // relayDelimiter matches a finding's delimiter line and captures its number.
-var relayDelimiter = regexp.MustCompile(`^### F([1-9][0-9]{0,8})$`)
+// A number with a leading zero is still a delimiter, so the sequence check
+// rejects it instead of reading the line as text of the finding before it.
+var relayDelimiter = regexp.MustCompile(`^### F([0-9]{1,9})$`)
 
 // relayFence tells a code block's opening line and returns its character and
 // its length; a line that is not one returns zero.

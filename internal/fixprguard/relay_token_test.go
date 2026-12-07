@@ -152,28 +152,28 @@ func TestRelayExtraParts(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		linked bool
-		change func(r *testRepo, dir string)
+		change func(t *testing.T, r *testRepo, dir string)
 		want   []string
 	}{
-		{"unchanged", false, func(*testRepo, string) {}, nil},
-		{"replace_ref", false, func(r *testRepo, _ string) { replaceRef(r) }, []string{PartReplace}},
-		{"merge_in_progress", false, func(r *testRepo, _ string) {
+		{"unchanged", false, func(*testing.T, *testRepo, string) {}, nil},
+		{"replace_ref", false, func(_ *testing.T, r *testRepo, _ string) { replaceRef(r) }, []string{PartReplace}},
+		{"merge_in_progress", false, func(t *testing.T, r *testRepo, _ string) {
 			writeFile(t, filepath.Join(r.Dir, ".git", "MERGE_HEAD"), r.Head()+"\n")
 		}, []string{PartOps}},
-		{"rebase_directory", false, func(r *testRepo, _ string) {
+		{"rebase_directory", false, func(t *testing.T, r *testRepo, _ string) {
 			mkdir(t, filepath.Join(r.Dir, ".git", "rebase-merge"))
 		}, []string{PartOps}},
-		{"both", false, func(r *testRepo, _ string) {
+		{"both", false, func(t *testing.T, r *testRepo, _ string) {
 			replaceRef(r)
 			writeFile(t, filepath.Join(r.Dir, ".git", "CHERRY_PICK_HEAD"), r.Head()+"\n")
 		}, []string{PartReplace, PartOps}},
-		{"linked_own_git_dir", true, func(r *testRepo, _ string) {
+		{"linked_own_git_dir", true, func(t *testing.T, r *testRepo, _ string) {
 			writeFile(t, filepath.Join(r.Dir, ".git", "worktrees", "linked", "MERGE_HEAD"), r.Head()+"\n")
 		}, []string{PartOps}},
-		{"linked_other_worktree", true, func(r *testRepo, _ string) {
+		{"linked_other_worktree", true, func(t *testing.T, r *testRepo, _ string) {
 			writeFile(t, filepath.Join(r.Dir, ".git", "MERGE_HEAD"), r.Head()+"\n")
 		}, nil},
-		{"linked_shared_replace_ref", true, func(r *testRepo, _ string) { replaceRef(r) }, []string{PartReplace}},
+		{"linked_shared_replace_ref", true, func(_ *testing.T, r *testRepo, _ string) { replaceRef(r) }, []string{PartReplace}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -188,7 +188,7 @@ func TestRelayExtraParts(t *testing.T) {
 			if err != nil {
 				t.Fatalf("relayExtra: %v", err)
 			}
-			tc.change(r, dir)
+			tc.change(t, r, dir)
 			err = w.compareRelayExtra(t.Context(), want)
 			if tc.want == nil {
 				if err != nil {

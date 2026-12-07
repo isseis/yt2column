@@ -215,6 +215,13 @@ func TestRelayTakeStops(t *testing.T) {
 		{"wrong_branch_on_github", nil, pr("OPEN", "main", "elsewhere", promptHead, false), ErrWrongBranch, false},
 		{"head_drift_on_github", nil, pr("OPEN", "main", testBranch, func(k relayTake) string { return k.r.base }, false), ErrHeadDrift, false},
 		{"findings_out_taken", nil, open, ErrNotRegular, true},
+		// The same branch and head in another repository: the prompt names
+		// another PR.
+		{"prompt_for_another_pr", nil, func(k relayTake) []cmdrunnertestutil.Step {
+			other := repoStep()
+			other.Out = `{"nameWithOwner":"someone/else"}`
+			return []cmdrunnertestutil.Step{other, prViewStep(relayPRFields, openPRJSON(k.r), nil)}
+		}, ErrInvalidInput, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -382,7 +389,17 @@ func TestRelayLocations(t *testing.T) {
 	r.Write(".gitignore", "build/\nignored.md\n")
 	r.Write("ignored.md", "x\n")
 	r.Git("add", "-f", "ignored.md")
+	r.Write(".gitignore", "build/\nignored.md\nplanted.log\n")
+	r.Write("planted.log", "x\n")
+	r.Write("gone.md", "x\n")
+	r.Git("add", "-f", "planted.log")
 	r.CommitAll("track an ignored file")
+	base := r.Head()
+	r.Git("rm", "-q", "planted.log", "gone.md")
+	r.CommitAll("delete two files")
+	// An ignored file written where the range deleted one: the status stays
+	// clean, and the path must not name it.
+	r.Write("planted.log", "x\n")
 	blob := strings.TrimSpace(r.Git("hash-object", "-w", "--stdin", "--path", "x"))
 	tree := strings.TrimSpace(r.Git("write-tree"))
 	sub := strings.TrimSpace(runGitStdin(t, r, "100644 blob "+blob+"\tx\n", "mktree"))
@@ -392,24 +409,24 @@ func TestRelayLocations(t *testing.T) {
 	head := strings.TrimSpace(r.Git("commit-tree", crafted, "-p", r.Head(), "-m", "crafted"))
 	r.Write("untracked.md", "x\n")
 	w, _ := newTestWorktree(t, r.Dir, r.Home)
-	loc, err := w.relayLocations(t.Context(), relayinputs.CommitRange{Base: r.base, Head: head})
+	loc, err := w.relayLocations(t.Context(), relayinputs.CommitRange{Base: base, Head: head})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{testFile, ".gitignore"} {
+	for _, p := range []string{testFile, ".gitignore", "gone.md"} {
 		if _, ok := loc.paths[p]; !ok {
 			t.Errorf("%s is not a location", p)
 		}
 	}
-	for _, p := range []string{"ignored.md", ".git", "sub/.GIT/x", "untracked.md"} {
+	for _, p := range []string{"ignored.md", ".git", "sub/.GIT/x", "untracked.md", "planted.log"} {
 		if _, ok := loc.paths[p]; ok {
 			t.Errorf("%s is a location", p)
 		}
 	}
-	if _, ok := loc.commits[head]; !ok || len(loc.commits) != 3 {
+	if _, ok := loc.commits[head]; !ok || len(loc.commits) != 2 {
 		t.Errorf("commits = %v", loc.commits)
 	}
-	if _, ok := loc.commits[r.base]; ok {
+	if _, ok := loc.commits[base]; ok {
 		t.Errorf("the range's base is a location")
 	}
 }

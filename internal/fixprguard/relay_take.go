@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"slices"
 	"strings"
 
@@ -115,9 +117,11 @@ func relayGitStateStop(err error) error {
 //  3. the prompt file's digest is the token's, and its value section reads
 //     back (ErrPromptChanged);
 //  4. the PR on GitHub (relayPRConditions), the PR's head branch against the
-//     checked-out branch (ErrWrongBranch), and its head commit against the
-//     prompt's head (ErrHeadDrift);
-//  5. the result file (checkRelayResult);
+//     checked-out branch (ErrWrongBranch), its head commit against the
+//     prompt's head (ErrHeadDrift), and its URL against the prompt's
+//     (ErrInvalidInput);
+//  5. the locations, read with the work tree checked clean again after
+//     them, and the result file (checkRelayResult);
 //  6. the findings file is created new (ErrNotRegular when the path is
 //     taken).
 func (w *Worktree) RelayTake(ctx context.Context, gh *GitHub, req RelayTakeRequest) (TakeResult, error) {
@@ -156,8 +160,18 @@ func (w *Worktree) RelayTake(ctx context.Context, gh *GitHub, req RelayTakeReque
 	if pr.headOID != values.rng.Head {
 		return TakeResult{}, ErrHeadDrift
 	}
+	// The prompt was made for this PR: its URL is built the same way from
+	// the repository and the number, whether the PR was named by either.
+	if pr.url != values.prURL {
+		return TakeResult{}, fmt.Errorf("%w: the prompt is for another PR", ErrInvalidInput)
+	}
 	loc, err := w.relayLocations(ctx, values.rng)
 	if err != nil {
+		return TakeResult{}, err
+	}
+	// The locations were read from the work tree checked clean above; a
+	// change since then stops the take.
+	if err := w.CheckClean(ctx); err != nil {
 		return TakeResult{}, err
 	}
 	result, err := checkRelayResult(resultData, values, loc)
@@ -209,31 +223,41 @@ func relayPromptValues(data []byte, token RelayToken) (relayValues, error) {
 	return values, nil
 }
 
-// relayLocations lists what a location may name: the paths the range changed
-// or git tracks at HEAD, less the tracked paths git's ignore rules match and
-// any path with a .git element, and the commits of the range. It runs only after the
+// relayLocations lists what a location may name: the paths git tracks at HEAD
+// and the paths the range deleted while nothing is at them in the work tree,
+// less the tracked paths git's ignore rules match and any path with a .git
+// element, and the commits of the range. It runs only after the
 // git state matched the baseline.
 func (w *Worktree) relayLocations(ctx context.Context, rng relayinputs.CommitRange) (relayLocations, error) {
 	loc := relayLocations{paths: map[string]struct{}{}, commits: map[string]struct{}{}}
-	listings := []struct {
-		rule string
-		args []string
-	}{
-		{"diff-tree range", []string{"diff-tree", "-r", "--no-renames", "--name-only", "-z", rng.Base, rng.Head}},
-		{"ls-tree HEAD", []string{"ls-tree", "-r", "-z", "--name-only", rng.Head}},
+	underGitDir := func(p string) bool {
+		return slices.ContainsFunc(strings.Split(p, "/"), func(e string) bool { return strings.EqualFold(e, gitDirElement) })
 	}
-	for _, l := range listings {
-		out, err := w.git(ctx, l.rule, l.args...)
-		if err != nil {
-			return relayLocations{}, err
-		}
-		for _, p := range splitNUL(out) {
-			if !slices.ContainsFunc(strings.Split(p, "/"), func(e string) bool { return strings.EqualFold(e, gitDirElement) }) {
-				loc.paths[p] = struct{}{}
-			}
+	out, err := w.git(ctx, "ls-tree HEAD", "ls-tree", "-r", "-z", "--name-only", rng.Head)
+	if err != nil {
+		return relayLocations{}, err
+	}
+	for _, p := range splitNUL(out) {
+		if !underGitDir(p) {
+			loc.paths[p] = struct{}{}
 		}
 	}
-	out, err := w.git(ctx, "ls-files ignored", "ls-files", "-z", "--cached", "--ignored", "--exclude-standard")
+	out, err = w.git(ctx, "diff-tree range", "diff-tree", "-r", "--no-renames", "--name-only", "-z", rng.Base, rng.Head)
+	if err != nil {
+		return relayLocations{}, err
+	}
+	for _, p := range splitNUL(out) {
+		if _, atHead := loc.paths[p]; atHead || underGitDir(p) {
+			continue
+		}
+		// The range deleted p. The work tree is clean, so anything at p is a
+		// file git ignores, which a reviewer could have written: p names it
+		// only while nothing is there.
+		if _, err := os.Lstat(w.dir.joinName(p)); errors.Is(err, fs.ErrNotExist) {
+			loc.paths[p] = struct{}{}
+		}
+	}
+	out, err = w.git(ctx, "ls-files ignored", "ls-files", "-z", "--cached", "--ignored", "--exclude-standard")
 	if err != nil {
 		return relayLocations{}, err
 	}
