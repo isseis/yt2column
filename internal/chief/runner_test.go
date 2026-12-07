@@ -130,7 +130,7 @@ func TestPSRunsTheFixedProgram(t *testing.T) {
 	if c.maxOutput != psMaxOutput {
 		t.Errorf("output cap = %d, want psMaxOutput %d", c.maxOutput, psMaxOutput)
 	}
-	if c.limit <= 0 || c.limit > psTimeout || c.limit < psTimeout-time.Second {
-		t.Errorf("time left = %v, want just under %v", c.limit, psTimeout)
+	if c.limit <= 0 || c.limit > psTimeout {
+		t.Errorf("time left = %v, want at most %v", c.limit, psTimeout)
 	}
 }

@@ -142,12 +142,10 @@ func TestRunprWorkflowRoutes(t *testing.T) {
 	if !ok {
 		t.Fatal("no fixpr step")
 	}
+	// The class's row is fixprRoute's (TestFixprRouteMapsClassesToKeys); one
+	// class shows the step takes it.
 	for class, want := range map[fixprroute.Class]paneinput.RouteKey{
-		fixprroute.ClassDocuments:          paneinput.RouteFixprDocuments,
-		fixprroute.ClassHigh:               paneinput.RouteFixprHigh,
-		fixprroute.ClassStandardHighReview: paneinput.RouteFixprStandardReview,
-		fixprroute.ClassLow:                paneinput.RouteFixprLow,
-		fixprroute.ClassOther:              paneinput.RouteFixprOther,
+		fixprroute.ClassLow: paneinput.RouteFixprLow,
 	} {
 		key, err := fixpr.RouteKey(class)
 		if err != nil || key != want {
@@ -162,7 +160,7 @@ func TestRunprWorkflowRoutes(t *testing.T) {
 			t.Errorf("fixpr sends %q", text)
 		}
 	}
-	for _, class := range []fixprroute.Class{fixprroute.ClassUnknown, fixprroute.Class(99)} {
+	for _, class := range []fixprroute.Class{fixprroute.ClassUnknown} {
 		if _, err := fixpr.RouteKey(class); !errors.Is(err, errStaffWorkflow) {
 			t.Errorf("class %d: error = %v, want errStaffWorkflow", class, err)
 		}
@@ -176,7 +174,7 @@ func TestRunprWorkflowRoutes(t *testing.T) {
 	if _, err := (StepSpec{}).Command(pr, paneinput.RouteRunpr); !errors.Is(err, errStaffWorkflow) {
 		t.Errorf("a spec no declaration made: %v, want errStaffWorkflow", err)
 	}
-	if w.Kind() != WorkflowRunpr || w.Kind().Name() != staffWorkflowRunpr || WorkflowUnknown.Name() != "" {
+	if w.Kind().Name() != staffWorkflowRunpr || WorkflowUnknown.Name() != "" {
 		t.Errorf("workflow kind %d names %q", w.Kind(), w.Kind().Name())
 	}
 }

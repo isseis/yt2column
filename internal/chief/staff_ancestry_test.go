@@ -420,8 +420,24 @@ func TestCheckStaffReleaseCaller(t *testing.T) {
 			pass: &staffProcess{pane: PaneID{id: "w1:p3"}, pgid: 820}, viaShell: true,
 		},
 		{
-			name: "a shell pane when only an unfinished assignment is left", panes: ancestryPanes, ps: shellPS, ppid: 830,
+			name: "a shell pane when no staff record is left", panes: ancestryPanes, ps: shellPS, ppid: 830,
 			pass: &staffProcess{pane: PaneID{id: "w1:p3"}, pgid: 820}, viaShell: true,
+		},
+		{
+			// The tool runs under the staff pane's shell only, not under
+			// its recorded process: the shell of the recorded pane passes.
+			name: "the recorded staff pane's shell", active: validStaffActiveJSON("w1:p1", 900), panes: ancestryPanes, ps: standardPS + "  961   800\n", ppid: 961,
+			pass: &staffProcess{pane: PaneID{id: "w1:p1"}, pgid: 900},
+		},
+		{
+			// Two shell panes of the workspace are ancestors: which one is
+			// the caller cannot be told.
+			name: "two shell panes after the staff pane is gone", active: validStaffActiveJSON("w1:p9", 900), ps: shellPS, ppid: 830,
+			panes: append(slices.Clone(ancestryPanes), fakePane{Pane: "w1:p4", Tab: "w1:t1", Workspace: "w1", Dir: "/work/tree"}),
+			setup: func(w *ancestryWorld) {
+				w.rec.reply("herdr pane process-info --pane w1:p4", processInfoOutput("w1:p4", 700, 700, 700))
+			},
+			want: AncestryUnverifiable,
 		},
 		{
 			// The worker's pane has an agent, so its shell never passes.

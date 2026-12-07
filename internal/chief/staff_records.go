@@ -1299,8 +1299,12 @@ func (h *HeldWorkspace) cleanupAssignment(run, seqText, part string, old func(ti
 		return recordFault(assignmentFile(run, 0, part), "number")
 	}
 	if part == partEnd {
-		if _, err := os.Lstat(filepath.Join(h.dir, assignmentFile(run, seq, partStart))); !errors.Is(err, fs.ErrNotExist) {
+		_, err := os.Lstat(filepath.Join(h.dir, assignmentFile(run, seq, partStart)))
+		switch {
+		case err == nil:
 			return nil // the start's turn removes both
+		case !errors.Is(err, fs.ErrNotExist):
+			return err
 		}
 		end, err := h.readAssignmentEnd(run, seq)
 		if err != nil {

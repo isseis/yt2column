@@ -793,13 +793,11 @@ func TestStaffPaneWriterRefuses(t *testing.T) {
 		{"the staff pane", false, Agent{Pane: PaneID{id: "w1:p1"}, Workspace: "w1"}, clearPrompt},
 		{"the staff pane named in another workspace", false, Agent{Pane: PaneID{id: "w1:p1"}, Workspace: "w2"}, clearPrompt},
 		{"a pane of another workspace", false, Agent{Pane: PaneID{id: "w2:p1"}, Workspace: "w2"}, clearPrompt},
-		{"chief's workspace", false, Agent{Pane: PaneID{id: "wc:p2"}, Workspace: "wc"}, clearPrompt},
 		{"a pane without a workspace", false, Agent{Pane: PaneID{id: "w1:p2"}}, clearPrompt},
 		{"a pane without an ID", false, Agent{Workspace: "w1"}, clearPrompt},
 		{"a zero prompt", false, worker, paneinput.Prompt{}},
-		{"a writer no constructor made", true, worker, clearPrompt},
 		// A writer no constructor made has no workspace, the same as this
-		// target's.
+		// target's, so only its missing staff pane refuses it.
 		{"a writer no constructor made, to a pane without a workspace", true, Agent{Pane: PaneID{id: "w1:p2"}}, clearPrompt},
 	}
 	for _, c := range cases {

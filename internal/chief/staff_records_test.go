@@ -588,8 +588,7 @@ func TestStaffPaneReplaced(t *testing.T) {
 	if err := os.Symlink(target, path); err != nil {
 		t.Fatal(err)
 	}
-	var unsafe *privatefile.UnsafeError
-	if err := write("w1:p1", 910); !errors.As(err, &unsafe) {
+	if _, ok := errors.AsType[*privatefile.UnsafeError](write("w1:p1", 910)); !ok {
 		t.Errorf("over a link: %v, want UnsafeError", err)
 	}
 	if fi, err := os.Lstat(path); err != nil || fi.Mode()&os.ModeSymlink == 0 {

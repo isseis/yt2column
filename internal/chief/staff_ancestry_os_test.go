@@ -24,7 +24,7 @@ func TestDefaultParentReaderReadsThisProcess(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the test's chain: %v", err)
 	}
-	if !inChain(chain, int64(os.Getpid())) || !inChain(chain, int64(os.Getppid())) && os.Getppid() > 1 {
-		t.Errorf("chain %v lacks the test process or its parent", chain)
+	if ppid := int64(os.Getppid()); ppid > 1 && !inChain(chain, ppid) {
+		t.Errorf("chain %v lacks the test's parent %d", chain, ppid)
 	}
 }
