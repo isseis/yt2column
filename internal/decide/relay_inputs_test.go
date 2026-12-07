@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/isseis/yt2column/internal/relayinputs"
@@ -394,6 +395,125 @@ func TestRelayInputsFailures(t *testing.T) {
 	})
 }
 
+func TestRelayInputsRecordValidationAndBoundaries(t *testing.T) {
+	t.Parallel()
+
+	t.Run("malformed cross-check model IDs are ignored", func(t *testing.T) {
+		t.Parallel()
+		f := newRepoFixture(t)
+		f.write(contextDocRepoPath, []byte(relayValidContext))
+		base := f.commit("base")
+
+		f.git("switch", "-q", "-c", "feature")
+		f.write("a.go", []byte("package a\n"))
+		c1 := f.commit("c1")
+		f.commit("chore: valid cc\n\nCross-check review: run " + base[:12] + ".." + c1[:12] +
+			" (model claude-opus-4-7; fixed 0, rejected 0, deferred 0, unclear 0, invalid 0; 5s, tokens 100)")
+		f.write("b.go", []byte("package a\n"))
+		c2 := f.commit("c2")
+		// Space and control byte in model must be ignored rather than failing or advancing lastRunEnd.
+		head := f.commit("chore: bad cc\n\n" +
+			"Cross-check review: run " + c1[:12] + ".." + c2[:12] +
+			" (model DeepSeek V4.1; fixed 0, rejected 0, deferred 0, unclear 0, invalid 0; 5s, tokens 100)\n" +
+			"Cross-check review: run " + c1[:12] + ".." + c2[:12] +
+			" (model bad\x01id; fixed 0, rejected 0, deferred 0, unclear 0, invalid 0; 5s, tokens 100)\n" +
+			"Cross-check scope: in b.go:1-2 (trust-boundary)")
+
+		got := runRelayInputsParsed(t, f, base, head)
+		if len(got.CrossCheckRuns) != 1 || got.CrossCheckRuns[0].Model != "claude-opus-4-7" {
+			t.Errorf("CrossCheckRuns = %+v, want only claude-opus-4-7", got.CrossCheckRuns)
+		}
+		if len(got.ScopeIns) != 0 {
+			t.Errorf("ScopeIns = %+v, want none from malformed run commit", got.ScopeIns)
+		}
+		if !slices.Equal(got.MustSee, []string{c2}) {
+			t.Errorf("MustSee = %v, want [%s]", got.MustSee, c2)
+		}
+	})
+
+	t.Run("reads context doc only from origin/main", func(t *testing.T) {
+		t.Parallel()
+		f := newRepoFixture(t)
+		f.write(contextDocRepoPath, []byte(relayValidContext))
+		base := f.commit("base")
+
+		f.git("switch", "-q", "-c", "feature")
+		// Break _context.md both in HEAD and in the working tree.
+		f.write(contextDocRepoPath, []byte("broken context on branch\n"))
+		c1 := f.commit("edit context on branch")
+		head := f.commit("chore: impl\n\nImplementation model: " + base[:12] + ".." + c1[:12] + " claude-opus-4-7")
+		f.write(contextDocRepoPath, []byte("broken context in worktree\n"))
+
+		got := runRelayInputsParsed(t, f, base, head)
+		if len(got.Authors) != 1 || got.Authors[0].Family != relayinputs.FamilyAnthropic || got.Authors[0].Series != mustRelaySeries(t, "Opus") {
+			t.Errorf("Authors = %+v, want Anthropic Opus from origin/main _context.md", got.Authors)
+		}
+		if len(got.MustSee) != 0 {
+			t.Errorf("MustSee = %v, want empty when no cross-check record exists", got.MustSee)
+		}
+	})
+
+	t.Run("invalid ranges and their scope-in are skipped", func(t *testing.T) {
+		t.Parallel()
+		f := newRepoFixture(t)
+		f.write(contextDocRepoPath, []byte(relayValidContext))
+		base := f.commit("base")
+
+		f.git("switch", "-q", "-c", "feature")
+		f.write("a.go", []byte("package a\n"))
+		c1 := f.commit("c1")
+		// Reversed range c1..base fails checkedRange.
+		head := f.commit("chore: bad ranges\n\n" +
+			"Implementation model: " + c1[:12] + ".." + base[:12] + " claude-opus-4-7\n" +
+			"Cross-check review: run " + c1[:12] + ".." + base[:12] +
+			" (model claude-opus-4-7; fixed 0, rejected 0, deferred 0, unclear 0, invalid 0; 5s, tokens 100)\n" +
+			"Cross-check scope: in a.go:1-2 (trust-boundary)")
+
+		got := runRelayInputsParsed(t, f, base, head)
+		if len(got.Authors) != 0 || len(got.CrossCheckRuns) != 0 || len(got.ScopeIns) != 0 {
+			t.Errorf("got authors=%+v runs=%+v scopes=%+v, want all empty", got.Authors, got.CrossCheckRuns, got.ScopeIns)
+		}
+		if !slices.Equal(got.MissingAuthors, []string{c1}) {
+			t.Errorf("MissingAuthors = %v, want [%s]", got.MissingAuthors, c1)
+		}
+	})
+
+	t.Run("merge commit is non-contentless and widened START still validates", func(t *testing.T) {
+		t.Parallel()
+		f := newRepoFixture(t)
+		f.write(contextDocRepoPath, []byte(relayValidContext))
+		base := f.commit("base")
+
+		f.git("switch", "-q", "-c", "feature")
+		f.write("feat.go", []byte("package feat\n"))
+		c1 := f.commit("feat 1")
+		// Record made against pre-merge base.
+		f.commit("chore: impl\n\nImplementation model: " + base[:12] + ".." + c1[:12] + " claude-sonnet-4-6")
+
+		// Advance main and merge into feature.
+		f.git("switch", "-q", "main")
+		f.write("main.txt", []byte("from main\n"))
+		newMain := f.commit("main advance")
+
+		f.git("switch", "-q", "feature")
+		f.git("merge", "-q", "--no-ff", "-m", "merge main", "main")
+		mergeCommit := strings.TrimSpace(f.git("rev-parse", "HEAD"))
+
+		got := runRelayInputsParsed(t, f, newMain, mergeCommit)
+		if got.Range.Base != newMain || got.Range.Head != mergeCommit {
+			t.Errorf("Range = %+v, want %s..%s", got.Range, newMain, mergeCommit)
+		}
+		// Pre-merge Implementation model record still validates via widened START.
+		if len(got.Authors) != 1 || got.Authors[0].Model != "claude-sonnet-4-6" {
+			t.Errorf("Authors = %+v, want pre-merge claude-sonnet-4-6", got.Authors)
+		}
+		// c1 is covered by the widened record; mergeCommit is non-contentless and uncovered.
+		if !slices.Equal(got.MissingAuthors, []string{mergeCommit}) {
+			t.Errorf("MissingAuthors = %v, want [%s]", got.MissingAuthors, mergeCommit)
+		}
+	})
+}
+
 func TestParseCrossCheckScopeIn(t *testing.T) {
 	t.Parallel()
 
@@ -407,8 +527,14 @@ func TestParseCrossCheckScopeIn(t *testing.T) {
 		{"Cross-check scope: out internal/foo.go (unchanged)", false, ""},
 		{"Cross-check scope: in missing-paren", false, ""},
 		{"Cross-check scope: in  (trust-boundary)", false, ""},
+		{"Cross-check scope: in   (trust-boundary)", false, ""},
+		{"Cross-check scope: in  a.go (trust-boundary)", false, ""},
+		{"Cross-check scope: in a.go  (trust-boundary)", false, ""},
 		{"Cross-check scope: in a.go ()", false, ""},
 		{"Cross-check scope: in a.go (bad space)", false, ""},
+		{"Cross-check scope: in a.go (\x00)", false, ""},
+		{"Cross-check scope: in a.go (\xff)", false, ""},
+		{"Cross-check scope: in a.go (Upper)", false, ""},
 	}
 	for _, tc := range cases {
 		loc, ok := parseCrossCheckScopeIn([]byte(tc.line))

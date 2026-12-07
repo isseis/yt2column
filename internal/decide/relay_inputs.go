@@ -214,7 +214,7 @@ func listChangedPaths(ctx context.Context, s *rrState) ([]string, error) {
 func singleChangedPlanPath(changed []string) string {
 	matched := ""
 	for _, p := range changed {
-		if !isTaskPlanPath(p) {
+		if !isPlanPath(p) {
 			continue
 		}
 		if matched != "" {
@@ -223,15 +223,6 @@ func singleChangedPlanPath(changed []string) string {
 		matched = p
 	}
 	return matched
-}
-
-func isTaskPlanPath(p string) bool {
-	rest, ok := strings.CutPrefix(p, planPathPrefix)
-	if !ok {
-		return false
-	}
-	dir, tail, ok := strings.Cut(rest, "/")
-	return ok && dir != "" && tail == "03_implementation_plan.md"
 }
 
 func isTaskChecksPath(p string) bool {
@@ -431,27 +422,6 @@ func collectUncoveredRelayCommits(
 	afterLastRun map[string]struct{},
 	notRunCommits map[string]struct{},
 ) ([]string, []string, error) {
-	contentlessCache := map[string]bool{}
-	isContentless := func(id string) (bool, error) {
-		if v, ok := contentlessCache[id]; ok {
-			return v, nil
-		}
-		cm, err := s.commit(ctx, id)
-		if err != nil {
-			return false, err
-		}
-		if len(cm.parents) != 1 || cm.parentLines != 1 {
-			contentlessCache[id] = false
-			return false, nil
-		}
-		v, err := s.contentless(ctx, id, cm.parents[0])
-		if err != nil {
-			return false, err
-		}
-		contentlessCache[id] = v
-		return v, nil
-	}
-
 	var missing, mustSee []string
 	for _, c := range ordered {
 		_, cov := authorCovered[c]
@@ -462,12 +432,22 @@ func collectUncoveredRelayCommits(
 		if !needAuthor && !needMustSee {
 			continue
 		}
-		cl, err := isContentless(c)
+		cm, err := s.commit(ctx, c)
 		if err != nil {
 			return nil, nil, err
 		}
-		if cl {
-			continue
+		parent, single, err := cm.single()
+		if err != nil {
+			return nil, nil, err
+		}
+		if single {
+			cl, err := s.contentless(ctx, c, parent)
+			if err != nil {
+				return nil, nil, err
+			}
+			if cl {
+				continue
+			}
 		}
 		if needAuthor {
 			missing = append(missing, c)
@@ -586,9 +566,28 @@ func parseCrossCheckScopeIn(line []byte) ([]byte, bool) {
 		return nil, false
 	}
 	loc := rest[:idx]
+	if len(bytes.TrimSpace(loc)) == 0 || isASCIIEdgeSpace(loc[0]) || isASCIIEdgeSpace(loc[len(loc)-1]) {
+		return nil, false
+	}
 	crit := rest[idx+2 : len(rest)-1]
-	if len(crit) == 0 || bytes.ContainsAny(crit, " ()\t\r\n") {
+	if !isScopeCriterion(crit) {
 		return nil, false
 	}
 	return loc, true
+}
+
+func isASCIIEdgeSpace(b byte) bool {
+	return b == ' ' || b == '\t' || b == '\r' || b == '\n'
+}
+
+func isScopeCriterion(b []byte) bool {
+	if len(b) == 0 {
+		return false
+	}
+	for _, c := range b {
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' {
+			return false
+		}
+	}
+	return true
 }

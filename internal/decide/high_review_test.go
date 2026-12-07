@@ -331,6 +331,22 @@ func TestHighReviewIgnoresRelayReviewLines(t *testing.T) {
 		}
 	})
 
+	t.Run("SKIP branch stays SKIP", func(t *testing.T) {
+		t.Parallel()
+		f, mb := setupHighReviewRepo(t, readTestdata(t, "markers_high.md"))
+		f.write("work.txt", []byte("step 1\n"))
+		c1 := f.commit("step 1")
+		doneLine := "High review: done " + mb[:12] + ".." + c1[:12] + " (critical 0, major 0, minor 0)"
+		f.commit("chore: high review done\n\n" + doneLine)
+		f.commit("chore: record relay review\n\n" + relayLine(mb, c1))
+
+		inv, stdout, stderr := f.inv(mb, "high-review", testPlanPath, "1", mb)
+		code, err := runWithErr(context.Background(), inv)
+		if code != exitOK || err != nil || !strings.HasPrefix(stdout.String(), "SKIP "+doneLine+"\n") || stderr.Len() != 0 {
+			t.Errorf("got code=%d err=%v stdout=%q stderr=%q, want SKIP %s", code, err, stdout.String(), stderr.String(), doneLine)
+		}
+	})
+
 	t.Run("relay fix commit reopens high-review to RUN", func(t *testing.T) {
 		t.Parallel()
 		f, mb := setupHighReviewRepo(t, readTestdata(t, "markers_high.md"))
