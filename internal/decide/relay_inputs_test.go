@@ -310,15 +310,24 @@ func TestRelayInputsPRKinds(t *testing.T) {
 func TestRelayInputsNearbyCapAndDeleted(t *testing.T) {
 	t.Parallel()
 
-	for _, count := range []int{100, 101} {
-		t.Run(fmt.Sprintf("nearby_%d", count), func(t *testing.T) {
+	cases := []struct {
+		count         int
+		wantNearbyLen int
+		wantTruncated int
+	}{
+		{count: 100, wantNearbyLen: 100, wantTruncated: 0},
+		{count: 101, wantNearbyLen: 100, wantTruncated: 1},
+	}
+
+	for _, tc := range cases {
+		t.Run(fmt.Sprintf("nearby_%d", tc.count), func(t *testing.T) {
 			t.Parallel()
 			f := newRepoFixture(t)
 			f.write(contextDocRepoPath, []byte(relayValidContext))
 			f.write("pkg/changed.go", []byte("package pkg\n"))
 			f.write("del/removed.go", []byte("package del\n"))
 			f.write("del/sibling.go", []byte("package del\n"))
-			for i := range count {
+			for i := range tc.count {
 				f.write(fmt.Sprintf("pkg/f%03d.go", i), []byte("package pkg\n"))
 			}
 			base := f.commit("base")
@@ -329,12 +338,15 @@ func TestRelayInputsNearbyCapAndDeleted(t *testing.T) {
 			head := f.commit("edit and delete")
 
 			got := runRelayInputsParsed(t, f, base, head)
-			if len(got.Nearby) != maxNearbyFiles {
-				t.Errorf("len(Nearby) = %d, want %d", len(got.Nearby), maxNearbyFiles)
+			wantChanged := []string{"del/removed.go", "pkg/changed.go"}
+			if !slices.Equal(got.Changed, wantChanged) {
+				t.Errorf("Changed = %v, want %v", got.Changed, wantChanged)
 			}
-			wantTrunc := count - maxNearbyFiles
-			if got.NearbyTruncated != wantTrunc {
-				t.Errorf("NearbyTruncated = %d, want %d", got.NearbyTruncated, wantTrunc)
+			if len(got.Nearby) != tc.wantNearbyLen {
+				t.Errorf("len(Nearby) = %d, want %d", len(got.Nearby), tc.wantNearbyLen)
+			}
+			if got.NearbyTruncated != tc.wantTruncated {
+				t.Errorf("NearbyTruncated = %d, want %d", got.NearbyTruncated, tc.wantTruncated)
 			}
 			// Deleted file's sibling must not be selected as nearby.
 			if slices.Contains(got.Nearby, "del/sibling.go") {
