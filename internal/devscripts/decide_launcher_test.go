@@ -143,7 +143,8 @@ func buildWarmLauncherCache(bt *testing.T, dir string) warmLauncherCache {
 // tmpDir/decide-launcher-cache-<uid>/<runID> with owner-only permissions and
 // verifies pre-build cache placement. The returned function must be called
 // immediately after the case's first launcher invocation to verify that the
-// build reused the warm cache (1 <= added < 10% of seedCount, no sibling dir).
+// build reused the warm cache (every seed file kept, 1 <= added < 10% of
+// seedCount, no sibling dir).
 func seedWarmLauncherCache(t *testing.T, tmpDir, runID string) func() {
 	t.Helper()
 	sn := snapshottest.Load(t, snapshotStore, warmLauncherCacheKind, nil, buildWarmLauncherCache)
@@ -169,6 +170,14 @@ func seedWarmLauncherCache(t *testing.T, tmpDir, runID string) func() {
 		t.Helper()
 		assertOnlyRunDirInCacheRoot(t, cacheRoot, runID)
 		afterFiles := listGoCacheHexFiles(t, runDir)
+		// Cache file names are content addressed, so a cold build into an
+		// emptied or recreated run dir writes most of the seed's names again
+		// and adds few. Only a build that kept the copy keeps all of them.
+		for name := range beforeFiles {
+			if _, ok := afterFiles[name]; !ok {
+				t.Fatalf("warm cache premise failed for run %s: seed file %s is gone after the build, so the build did not reuse the copy", runID, name)
+			}
+		}
 		added := 0
 		for name := range afterFiles {
 			if _, ok := beforeFiles[name]; !ok {

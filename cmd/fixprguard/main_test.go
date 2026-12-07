@@ -1915,6 +1915,12 @@ func mustParsePR(t *testing.T) fixprguard.PRNumber {
 // reviewRepo is a repository after Phase 4: the baseline taken as begin does,
 // then the Phase 4 commit made and pushed to origin's branch (without -u, so
 // the configuration does not change), then n commits on top.
+//
+// Unlike the git-built history it replaces, the Phase 4 commit and the n
+// commits are written in one fast-import stream and the push comes after
+// them. The push names the Phase 4 commit by its ID, so origin's branch ends
+// where a push between them left it, and no commit reads a pushed state;
+// TestCmdFixprguardFastImportMatchesLegacy compares the two.
 func reviewRepo(t *testing.T, n int) (repo *testRepo, base fixprguard.Baseline, phase4 string) {
 	t.Helper()
 	repo = newTestRepo(t)

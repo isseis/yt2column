@@ -72,7 +72,9 @@ type Commit struct {
 
 // Write appends c to buf as git fast-import commands. It returns an error
 // for an entry of the zero kind, a parent with both or neither field set,
-// or a path fast-import cannot carry.
+// or a path that is empty, holds NUL, starts with '/', or has an empty
+// component. It does not check the other paths git refuses (a '.', '..',
+// or '.git' component): fast-import stops on those itself.
 //
 // Invariant: validation completes before any bytes are appended to buf, so a
 // failed Write leaves buf unchanged.

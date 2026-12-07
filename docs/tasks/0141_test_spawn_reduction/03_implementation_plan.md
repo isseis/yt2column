@@ -794,7 +794,7 @@ summary	base_sum=549.04	after_sum=483.48	ratio=0.8806 (88.06%)
 -   **PR-2 の割合 / 累計のタスク割合:** `483.48 / 549.04 = 0.8806`（**88.06%**）。
 -   **見込みの直し（設計書 2.3「確かめる時点」）と人への相談結果（AC-06）:**
     -   実測の起動 1 回あたり CPU: `review_records_test.go` 13.71 ms（-26.09 / -1,903）、`high_review_decision_test.go` 7.15 ms（-1.58 / -221）、`fixprguard/review_test.go` 10.60 ms（-2.82 / -266）、`coveragecompare/run_test.go` 11.86 ms（-4.33 / -365）、`fixprroute_test.go` 7.43 ms（-4.23 / -569）。
-    -   PR-3（`decide` `cat-file --batch`）見込み直し: `review_records_test.go` の正味削減約 2,700〜3,100 回 × 13.71 ms − batch 費用（約 35〜40 コア秒）＋ `high_review_decision_test.go` の約 320 回 × 7.15 ms（約 2 コア秒）＝計 **約 37〜42 コア秒**（中央値想定約 40 コア秒、PR-3 割合約 91.7%）。
+    -   PR-3（`decide` `cat-file --batch`）見込み直し: `review_records_test.go` の正味削減約 2,700〜3,100 回 × 13.71 ms（約 37〜42 コア秒）から batch 費用を引いた小計約 35〜40 コア秒に、`high_review_decision_test.go` の約 320 回 × 7.15 ms（約 2 コア秒）を足して、計 **約 37〜42 コア秒**（中央値想定約 40 コア秒、PR-3 割合約 91.7%）。
     -   PR-4（`fixprguard` push 先）見込み直し: 4 ファイルの `git config --get` 削減約 1,300 回 × 上限 10.60 ms ≒ **約 12〜14 コア秒**（中央値想定約 13 コア秒、PR-4 割合約 97.1%）。
     -   タスク全体の見込み積: `483.48 - 40 - 13 = 430.48` / `549.04` = **約 78.4%**（範囲 77.9%〜79.1%）。#1339 による `TestReviewRecordsCrossCheck` 拡大（分母 477.04 → 549.04）およびテスト側 5 ファイルの 1 起動単価の下振れにより目標 75% を超過し、設計書 2.3 の諮る条件に該当した。
     -   **人の判断（2026-12-07）:** PR-2 をこのまま進め、予備の手段（`testsplit` の `go list` 統合、約 -10 コア秒）の採否や目標値の見直しは PR-3 実測後に判断する。
@@ -953,6 +953,19 @@ docs/tasks/0141_test_spawn_reduction/_checks/unchanged.sh
 | `4d9619f1` | `internal/devscripts/decide_launcher_test.go` 温めたキャッシュ前提（コピー欠落） | `sn.CopyTo` を省略 → `has 0 hex files, want 415` で失敗 |
 | `4d9619f1` | `internal/devscripts/decide_launcher_test.go` 温めたキャッシュ前提（別 run-ID 配置） | 誤った run-ID ディレクトリへ配置 → 事前検査（`entries = [clean-1-wrong], want only [clean-1]`）および事後検査（`entries = [clean-1 clean-1-wrong]`）で失敗 |
 | `4d9619f1` | `internal/devscripts/decide_launcher_test.go` 種ビルドの作業ツリー/`PATH` 非書込 | 種ビルド中に作業ツリーまたは `callerGoBin` へ書き込み → `buildWarmLauncherCache` が失敗し依存ケースすべてへ伝播 |
+| クロスチェックの修正 | `internal/devscripts/decide_launcher_test.go` 温めたキャッシュ前提（種のファイルがビルド後も残る） | ビルド前に実行のディレクトリを空にする → `seed file ... is gone after the build, so the build did not reuse the copy` で失敗。この検査を外すと、増えたファイルの数の検査だけでは通ることも確かめた |
+
+クロスチェックの部分レビューの指摘を受けて、`ebb385bb` が準備を流れに移した `review_records_test.go` の付録 C の前提の検査のうち、上の 2 件のほかの検査も崩した（クロスチェックの後に実施。行は今のファイルの行）。どれも、ケースの名前を指定してテストを走らせると、その検査のメッセージで失敗した。
+
+| 前提の検査 | 壊し方と失敗結果 |
+|---|---|
+| `:984` replace ref が普通の git から c1 の変更を隠す（付録 C の `:503`） | `git replace` を外す → `the replace ref does not hide c1's change from plain git` で失敗 |
+| `:1409` 属性で普通の git が計画をバイナリとして示す（同 `:741`） | 属性を `*.txt binary` に変える → `the attributes do not make plain git show the plan as binary` で失敗 |
+| `:2521` x の親が m2 で merge-base が m3 である（同 `:1586`） | `side` の起点を m3 に変える → `x's parent is not m2 or the merge-base is not m3` で失敗 |
+| `:2604` 属性で普通の git が計画をバイナリとして示す（同 `:1669`） | 属性を `*.txt binary` に変える → `:1409` と同じメッセージで失敗 |
+| `:3026` replace ref がマージの 2 つめの親を変える（同 `:2054`） | `git replace --graft` を外す → `the replace ref does not change the merge's second parent for plain git` で失敗 |
+| `:3041` graft のファイルがマージの 2 つめの親を変える（同 `:2069`） | graft のファイルを書かない → `the grafts file does not change the merge's second parent for plain git` で失敗 |
+| `:3067` 作ったコミットの親を git がちょうど 1 つ読む（同 `:2095`） | 2 つめの `parent` の行を `author` の前に移す → `git reads 2 parents of the crafted commit, not one` で失敗 |
 
 （PR-3〜PR-4 の記録は各実装 PR の `/runplan` がここに追記する）
 

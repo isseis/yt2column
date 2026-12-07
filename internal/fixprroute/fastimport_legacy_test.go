@@ -66,7 +66,10 @@ func legacyBuildDocScenario(t *testing.T, path, change string) *repo {
 		link := strings.TrimSpace(r.gitInput("README.md", "hash-object", "-w", "--stdin"))
 		r.git("update-index", "--add", "--cacheinfo", "120000,"+link+","+path)
 		r.git("commit", "-q", "-m", "symlink")
-		// update-index only modifies the index; check out HEAD so work tree matches.
+		// The git-built fixture this replaces stopped here, with the symlink
+		// in the index and no file at path in the work tree. The fast-import
+		// fixture checks the symlink out instead. Classify reads commits
+		// only, so the comparison checks out HEAD here to compare the rest.
 		r.git("checkout", "-q", "-f", "HEAD")
 		return r
 	}
