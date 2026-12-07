@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -31,7 +32,7 @@ var (
 	// staffRunIDForm is the opaque run ID format (128-bit random hex).
 	staffRunIDForm = regexp.MustCompile(`^[0-9a-f]{32}$`)
 	// gitBlobIDForm is a 40-hex lowercase SHA-1 git blob object ID.
-	gitBlobIDForm = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	gitBlobIDForm = commitID
 )
 
 // StaffStartDefs holds the git blob IDs of the definition files captured when
@@ -578,8 +579,10 @@ const (
 	prStateClosed            = "closed"
 )
 
-// commitIDForm is a full lowercase SHA-1 commit ID.
-var commitIDForm = gitBlobIDForm
+// staffValueForm is the form of a value a staff record keeps from git or the
+// routing table (a branch, a model, an effort): printable ASCII without a
+// blank, so no newline or control character is written or read back.
+var staffValueForm = regexp.MustCompile(`^[!-~]+$`)
 
 // AssignmentStart is written before the first input of an assignment. The
 // string fields that name a kind hold one of the names chief_architecture.md
@@ -683,8 +686,8 @@ func (a AssignmentStart) check() error {
 	if err := a.checkStep(file); err != nil {
 		return err
 	}
-	if a.Branch == "" {
-		return recordFault(file, "no branch")
+	if !staffValueForm.MatchString(a.Branch) {
+		return recordFault(file, "invalid branch")
 	}
 	if a.PR != nil {
 		if _, err := fixprguard.ParsePRNumber(strconv.Itoa(*a.PR)); err != nil {
@@ -697,10 +700,10 @@ func (a AssignmentStart) check() error {
 	if a.Agent != agentLabel(paneinput.AgentClaudeCode) && a.Agent != agentLabel(paneinput.AgentOpenCode) {
 		return recordFault(file, "unknown agent")
 	}
-	if a.Model == "" || a.Effort == "" {
-		return recordFault(file, "no model or effort")
+	if !staffValueForm.MatchString(a.Model) || !staffValueForm.MatchString(a.Effort) {
+		return recordFault(file, "invalid model or effort")
 	}
-	if !commitIDForm.MatchString(a.Head) || a.Threads < 0 {
+	if !commitID.MatchString(a.Head) || a.Threads < 0 {
 		return recordFault(file, "invalid head or threads")
 	}
 	if a.SentAt.IsZero() {
@@ -748,7 +751,7 @@ func (e AssignmentEnd) check() error {
 	if e.State != nil && *e.State != prStateOpen && *e.State != prStateMerged && *e.State != prStateClosed {
 		return recordFault(file, "unknown state")
 	}
-	if (e.Head != nil && !commitIDForm.MatchString(*e.Head)) || (e.Threads != nil && *e.Threads < 0) {
+	if (e.Head != nil && !commitID.MatchString(*e.Head)) || (e.Threads != nil && *e.Threads < 0) {
 		return recordFault(file, "invalid head or threads")
 	}
 	return e.checkResult(file)
@@ -1238,8 +1241,8 @@ func (h *HeldWorkspace) cleanupStaffRecords(now time.Time) error {
 	for _, e := range entries {
 		name := e.Name()
 		if m := assignmentFileName.FindStringSubmatch(name); m != nil {
-			if m[1] != current && m[3] == partStart {
-				if err := h.cleanupAssignment(m[1], m[2], old, remove); err != nil {
+			if m[1] != current {
+				if err := h.cleanupAssignment(m[1], m[2], m[3], old, remove); err != nil {
 					errs = append(errs, err)
 				}
 			}
@@ -1287,12 +1290,26 @@ func (r WorkspaceRecords) activeStaffRun() (string, error) {
 }
 
 // cleanupAssignment removes the assignment seqText of run when it has an end
-// that old says is old, its start first. An unreadable assignment is kept
-// and returned as an error.
-func (h *HeldWorkspace) cleanupAssignment(run, seqText string, old func(time.Time) bool, remove func(string) bool) error {
+// that old says is old, its start first; part is the file found. An end
+// whose start is gone (a cleanup that stopped between the two) is removed
+// alone when old. An unreadable assignment is kept and returned as an error.
+func (h *HeldWorkspace) cleanupAssignment(run, seqText, part string, old func(time.Time) bool, remove func(string) bool) error {
 	seq, err := strconv.Atoi(seqText)
 	if err != nil {
-		return recordFault(assignmentFile(run, 0, partStart), "number")
+		return recordFault(assignmentFile(run, 0, part), "number")
+	}
+	if part == partEnd {
+		if _, err := os.Lstat(filepath.Join(h.dir, assignmentFile(run, seq, partStart))); !errors.Is(err, fs.ErrNotExist) {
+			return nil // the start's turn removes both
+		}
+		end, err := h.readAssignmentEnd(run, seq)
+		if err != nil {
+			return err
+		}
+		if end != nil && old(end.EndedAt) {
+			remove(assignmentFile(run, seq, partEnd))
+		}
+		return nil
 	}
 	a, err := h.ReadAssignment(run, seq)
 	if err != nil {

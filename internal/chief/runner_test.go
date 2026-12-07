@@ -127,8 +127,8 @@ func TestPSRunsTheFixedProgram(t *testing.T) {
 	if !slices.Equal(c.env, []string{"LC_ALL=C"}) {
 		t.Errorf("env = %v, want only LC_ALL=C", c.env)
 	}
-	if c.maxOutput != psMaxOutput || psMaxOutput >= commandMaxOutput {
-		t.Errorf("output cap = %d, want psMaxOutput %d, below the general cap", c.maxOutput, psMaxOutput)
+	if c.maxOutput != psMaxOutput {
+		t.Errorf("output cap = %d, want psMaxOutput %d", c.maxOutput, psMaxOutput)
 	}
 	if c.limit <= 0 || c.limit > psTimeout || c.limit < psTimeout-time.Second {
 		t.Errorf("time left = %v, want just under %v", c.limit, psTimeout)

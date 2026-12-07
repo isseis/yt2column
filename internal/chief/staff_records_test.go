@@ -665,6 +665,9 @@ func TestStaffRecordsRejectOtherForms(t *testing.T) {
 		"time":               func(a *AssignmentStart) { a.SentAt = time.Time{} },
 		"negative threads":   func(a *AssignmentStart) { a.Threads = -1 },
 		"model":              func(a *AssignmentStart) { a.Model = "" },
+		"model with a blank": func(a *AssignmentStart) { a.Model = "opus 5" },
+		"branch with a line": func(a *AssignmentStart) { a.Branch = "b\nx" },
+		"effort with a tab":  func(a *AssignmentStart) { a.Effort = "\thigh" },
 		"version":            func(a *AssignmentStart) { a.Version = 2 },
 		"effort":             func(a *AssignmentStart) { a.Effort = "" },
 		"no PR is accepted":  nil,
@@ -924,6 +927,24 @@ func TestCleanupStaffRecords(t *testing.T) {
 		}
 		if after := recordsSnapshot(t, held.WorkspaceRecords); !maps.Equal(after, before) {
 			t.Error("records were removed")
+		}
+	})
+	t.Run("removes an old end left without its start", func(t *testing.T) {
+		t.Parallel()
+		held := setup(t, validStaffActiveJSON("w1:p1", 900))
+		for _, run := range []string{runNew, runOld, testStaffRunID} {
+			if err := os.Remove(filepath.Join(held.dir, assignmentFile(run, 1, partStart))); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := held.cleanup(now); err != nil {
+			t.Fatal(err)
+		}
+		left := recordsSnapshot(t, held.WorkspaceRecords)
+		for run, kept := range map[string]bool{runOld: false, runNew: true, testStaffRunID: true} {
+			if _, ok := left[assignmentFile(run, 1, partEnd)]; ok != kept {
+				t.Errorf("the end of %s left alone: kept %v, want %v", run, ok, kept)
+			}
 		}
 	})
 	t.Run("keeps an unreadable record and reports it", func(t *testing.T) {

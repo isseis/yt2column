@@ -61,15 +61,30 @@ func TestRunprWorkflowTransitions(t *testing.T) {
 	}
 }
 
-// TestRunprWorkflowFixprCap checks the /fixpr cap: counted from the fixpr
-// assignments of the run, the third is still sent and the fourth is not.
+// TestRunprWorkflowFixprCap checks the /fixpr cap, counted from the run's
+// assignment records as written and read back: the third /fixpr is still
+// sent and the fourth is not, only fixpr assignments count, and an
+// assignment whose step cannot be read stops the run.
 func TestRunprWorkflowFixprCap(t *testing.T) {
 	t.Parallel()
 	w := runprWorkflow()
-	runs := func(fixprs int) []WorkflowStep {
-		var done []WorkflowStep
+	// records writes fixprs pairs of a fixpr and a runpr assignment, then
+	// reads the run's assignments back.
+	records := func(t *testing.T, fixprs int, extra ...WorkflowStep) []Assignment {
+		t.Helper()
+		held := heldStaffRecords(t)
+		var steps []WorkflowStep
 		for range fixprs {
-			done = append(done, WorkflowStepFixpr, WorkflowStepRunpr)
+			steps = append(steps, WorkflowStepFixpr, WorkflowStepRunpr)
+		}
+		for i, s := range append(steps, extra...) {
+			if err := held.BeginAssignment(validAssignmentStart(testStaffRunID, i+1, s)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		done, err := held.Assignments(testStaffRunID)
+		if err != nil {
+			t.Fatal(err)
 		}
 		return done
 	}
@@ -79,18 +94,22 @@ func TestRunprWorkflowFixprCap(t *testing.T) {
 		3: {Kind: TransitionStop, Stop: StaffStopFixprCap},
 		4: {Kind: TransitionStop, Stop: StaffStopFixprCap},
 	} {
-		if got := w.Decide(WorkflowStepRunpr, AssignmentOutcomeThreads, runs(fixprs)); got != want {
+		if got := w.Decide(WorkflowStepRunpr, AssignmentOutcomeThreads, records(t, fixprs)); got != want {
 			t.Errorf("after %d /fixpr: %+v, want %+v", fixprs, got, want)
 		}
 	}
-	// Only fixpr assignments count: many runpr assignments do not reach it.
-	many := []WorkflowStep{WorkflowStepRunpr, WorkflowStepRunpr, WorkflowStepRunpr, WorkflowStepRunpr}
+	many := records(t, 0, WorkflowStepRunpr, WorkflowStepRunpr, WorkflowStepRunpr, WorkflowStepRunpr)
 	if got := w.Decide(WorkflowStepRunpr, AssignmentOutcomeThreads, many); got.Kind != TransitionNext {
 		t.Errorf("after four /runpr: %+v, want the fixpr step", got)
 	}
 	// The cap holds only for the transition that declares it.
-	if got := w.Decide(WorkflowStepNone, AssignmentOutcomeThreads, runs(3)); got.Kind != TransitionNext {
+	if got := w.Decide(WorkflowStepNone, AssignmentOutcomeThreads, records(t, 3)); got.Kind != TransitionNext {
 		t.Errorf("the start after three /fixpr: %+v, want the fixpr step", got)
+	}
+	bad := records(t, 1)
+	bad[0].Start.Step = "mergemain"
+	if got := w.Decide(WorkflowStepRunpr, AssignmentOutcomeThreads, bad); got != (WorkflowDecision{Kind: TransitionStop, Stop: StaffStopUnreadable}) {
+		t.Errorf("an assignment of an unreadable step: %+v, want unreadable", got)
 	}
 }
 

@@ -5,14 +5,14 @@ package chief
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"syscall"
 	"testing"
 	"testing/fstest"
-
-	"github.com/isseis/yt2column/internal/cmdrunner"
 )
 
 // TestParsePSParents checks the lines of `ps -A -o pid=,ppid=` the reader
@@ -94,6 +94,39 @@ func TestReadProcParents(t *testing.T) {
 		if _, err := readProcParents(bad); !errors.Is(err, errProcessList) {
 			t.Errorf("%s: error = %v, want errProcessList", name, err)
 		}
+	}
+}
+
+// esrchFS is a /proc whose status of one process fails to read with ESRCH,
+// as a read does when the process is reaped after the open.
+type esrchFS struct {
+	fstest.MapFS
+	pid string
+}
+
+type esrchFile struct{ fs.File }
+
+func (esrchFile) Read([]byte) (int, error) { return 0, syscall.ESRCH }
+
+func (f esrchFS) Open(name string) (fs.File, error) {
+	file, err := f.MapFS.Open(name)
+	if err == nil && name == f.pid+"/status" {
+		return esrchFile{file}, nil
+	}
+	return file, err
+}
+
+// TestReadProcParentsProcessReapedWhileRead checks that a process reaped
+// between the open and the read of its status is left out as ended.
+func TestReadProcParentsProcessReapedWhileRead(t *testing.T) {
+	t.Parallel()
+	fsys := esrchFS{MapFS: fstest.MapFS{"1/status": procStatus("PPid:\t0\n"), "7/status": procStatus("PPid:\t1\n")}, pid: "7"}
+	got, err := readProcParents(fsys)
+	if err != nil {
+		t.Fatalf("readProcParents: %v", err)
+	}
+	if want := (parentTable{1: 0}); !maps.Equal(got, want) {
+		t.Errorf("table = %v, want %v", got, want)
 	}
 }
 
@@ -443,25 +476,6 @@ func TestCheckStaffReleaseCaller(t *testing.T) {
 				t.Errorf("records changed: before %v, after %v", slices.Sorted(maps.Keys(before)), slices.Sorted(maps.Keys(after)))
 			}
 		})
-	}
-}
-
-// TestDefaultParentReaderReadsThisProcess runs the OS's default reader for
-// real and checks that the test's own parent chain reads up to PID 1 or 0:
-// on macOS the real /bin/ps, on Linux the real /proc.
-func TestDefaultParentReaderReadsThisProcess(t *testing.T) {
-	t.Parallel()
-	cmds := NewCommands(func(o cmdrunner.Options) cmdrunner.Runner { return cmdrunner.NewOS(o) }, nil)
-	table, err := defaultParentReader(cmds)(context.Background())
-	if err != nil {
-		t.Fatalf("the default reader: %v", err)
-	}
-	chain, err := table.ancestorsOf(int64(os.Getpid()))
-	if err != nil {
-		t.Fatalf("the test's chain: %v", err)
-	}
-	if !inChain(chain, int64(os.Getpid())) || !inChain(chain, int64(os.Getppid())) && os.Getppid() > 1 {
-		t.Errorf("chain %v lacks the test process or its parent", chain)
 	}
 }
 

@@ -22,7 +22,7 @@ type staffReact func(sw *sendWorld, held *HeldWorkspace, p *simPane, text string
 // staffSend runs the send path of /runpr in a world of one task pane of
 // agent ("claude" or "opencode") with staff's recorder. react, when set,
 // replaces what typing does; writer, when set, replaces the writer.
-func staffSend(t *testing.T, agent string, react staffReact, writer promptWriter) (sendContext, *staffSendRecorder, ActionResult) {
+func staffSend(t *testing.T, agent string, react staffReact, writer func(sc sendContext) promptWriter) (sendContext, *staffSendRecorder, ActionResult) {
 	t.Helper()
 	sw := newSendWorld(t)
 	sw.addTask(fakeWorkspace{ID: "w1", Label: "ws", Branch: taskBranch}, agent)
@@ -35,14 +35,15 @@ func staffSend(t *testing.T, agent string, react staffReact, writer promptWriter
 	if err != nil {
 		t.Fatal(err)
 	}
-	if writer == nil {
-		writer = sc.writer
+	w := promptWriter(sc.writer)
+	if writer != nil {
+		w = writer(sc)
 	}
 	route := opus(t)
 	if agent == "opencode" {
 		route = flash(t)
 	}
-	res := sc.sendCommandWith(context.Background(), runprCmd(t), route, sendOptions{recorder: rec, writer: writer, commandStartWait: chiefCommandStartWait})
+	res := sc.sendCommandWith(context.Background(), runprCmd(t), route, sendOptions{recorder: rec, writer: w, commandStartWait: chiefCommandStartWait})
 	return sc, rec, res
 }
 
@@ -99,6 +100,33 @@ func TestStaffRecorderWritesStartBeforeInput(t *testing.T) {
 	requireNoChiefRecords(t, sc)
 }
 
+// TestStaffSendThroughStaffWriter checks that the send path types through
+// staff's writer into the worker pane of staff's workspace, and that the
+// same send names the staff pane only to be refused with nothing typed.
+func TestStaffSendThroughStaffWriter(t *testing.T) {
+	t.Parallel()
+	staffWriter := func(staffPane string) func(sc sendContext) promptWriter {
+		return func(sc sendContext) promptWriter {
+			w, err := NewStaffPaneWriter(sc.deps.Cmds, staffCaller{process: staffProcess{pane: PaneID{id: staffPane}, pgid: 900}}, "w1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return w
+		}
+	}
+	sc, _, res := staffSend(t, "claude", nil, staffWriter("w1:p99"))
+	if res.Outcome != OutcomeSent {
+		t.Fatalf("result = %+v; want sent", res)
+	}
+	requireNoChiefRecords(t, sc)
+	pane := sc.ws.Agents[0].Pane.String()
+	sc, _, res = staffSend(t, "claude", nil, staffWriter(pane))
+	if res.Outcome != OutcomeNotSent {
+		t.Fatalf("to the staff pane: %+v; want not_sent", res)
+	}
+	requireNoChiefRecords(t, sc)
+}
+
 // TestStaffRecorderNeverWritesStop checks that staff's recorder writes no
 // stop.json and no chief send record whatever the send ends with: a failure
 // after an input leaves the start without an end, so whether the input
@@ -149,7 +177,7 @@ func TestStaffRecorderNeverWritesStop(t *testing.T) {
 	t.Run("a refusal before the first input", func(t *testing.T) {
 		t.Parallel()
 		refuse := spyPromptWriter{fn: func(context.Context, Agent, paneinput.Prompt) error { return errWriteRefused }}
-		sc, _, res := staffSend(t, "claude", nil, refuse)
+		sc, _, res := staffSend(t, "claude", nil, func(sendContext) promptWriter { return refuse })
 		if res.Outcome != OutcomeNotSent {
 			t.Fatalf("result = %+v; want not_sent", res)
 		}

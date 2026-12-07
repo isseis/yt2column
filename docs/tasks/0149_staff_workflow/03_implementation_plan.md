@@ -399,7 +399,7 @@ PR-4 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 
 #### ステップ 5-4：staff の入力の書き手と記録の書き手
 
--   **変えるファイル:** `internal/chief/herdr.go`・`herdr_test.go`、`internal/chief/paneinput/paneinput.go`・`paneinput_test.go`、`internal/chief/staff_send.go`（新）・`staff_send_test.go`（新）
+-   **変えるファイル:** `internal/chief/herdr_test.go`、`internal/chief/paneinput/paneinput.go`・`paneinput_test.go`、`internal/chief/staff_send.go`（新）・`staff_send_test.go`（新）
 -   [x] `StaffPaneWriter`（staff の pane とほかの workspace の pane を拒み、キーを押す口を持たない）と、`paneinput.NewStaffRunpr` を足す。
 -   [x] staff の記録の書き手（`sendRecorder`。依頼の記録の始めを書き、送信の停止を書かない）を足す。
 -   [x] `StaffPaneWriter` と staff の記録の書き手を `guardedTypes` に足す。このガードは、構築子の外での項目への代入をメソッドの中でも拒む（`construction_test.go:86-111`）。staff の記録の書き手が送信の間に変える値（打った入力の並び、`/clear` の後のセッション）は、書き手が指す別の守らない型に持たせ、書き手の型の項目には構築子の外で代入しない。`running_test.go` の `TestRunningCommandTextMatchesThePaneInput` に `NewStaffRunpr` の行を足す。

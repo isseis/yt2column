@@ -346,13 +346,14 @@ type WorkflowDecision struct {
 }
 
 // Decide returns what follows when step ended with outcome, in a run whose
-// assignment records hold the steps done, in order (the point before the
-// first step when there is none). Contract: a pair the table does not list,
-// a next step the workflow does not declare, and an unreadable outcome stop
-// as StaffStopUnreadable; a capped transition stops with its cap's reason
-// when done already holds capLimit assignments of the next step, so the
-// assignment past the cap is never sent.
-func (w StaffWorkflow) Decide(step WorkflowStep, outcome AssignmentOutcome, done []WorkflowStep) WorkflowDecision {
+// assignment records are done (WorkspaceRecords.Assignments; none before the
+// first step). Contract: a pair the table does not list, a next step the
+// workflow does not declare, an unreadable outcome, and an assignment whose
+// step cannot be read stop as StaffStopUnreadable; a capped transition stops
+// with its cap's reason when done already holds capLimit assignments of the
+// next step, so the assignment past the cap is never sent. The count is read
+// from the records each time and kept nowhere else.
+func (w StaffWorkflow) Decide(step WorkflowStep, outcome AssignmentOutcome, done []Assignment) WorkflowDecision {
 	t, ok := w.table[stepOutcome{step: step, outcome: outcome}]
 	if !ok {
 		return WorkflowDecision{Kind: TransitionStop, Stop: StaffStopUnreadable}
@@ -367,7 +368,11 @@ func (w StaffWorkflow) Decide(step WorkflowStep, outcome AssignmentOutcome, done
 		if t.capLimit > 0 {
 			n := 0
 			for _, d := range done {
-				if d == t.next {
+				s, ok := parseWorkflowStep(d.Start.Step)
+				if !ok {
+					return WorkflowDecision{Kind: TransitionStop, Stop: StaffStopUnreadable}
+				}
+				if s == t.next {
 					n++
 				}
 			}

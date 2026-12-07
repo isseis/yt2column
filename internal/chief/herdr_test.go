@@ -842,7 +842,7 @@ func TestStaffPaneWriterRefuses(t *testing.T) {
 		for _, args := range []struct {
 			caller staffCaller
 			ws     string
-		}{{staffCaller{}, "w1"}, {staff, ""}, {staff, "-x"}} {
+		}{{staffCaller{}, "w1"}, {staff, ""}, {staff, "-x"}, {staffCaller{process: staff.process, viaShell: true}, "w1"}} {
 			if _, err := NewStaffPaneWriter(Commands{}, args.caller, args.ws); !errors.Is(err, errWriteRefused) {
 				t.Errorf("NewStaffPaneWriter(%+v, %q) = %v, want errWriteRefused", args.caller, args.ws, err)
 			}

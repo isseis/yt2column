@@ -22,10 +22,11 @@ type StaffPaneWriter struct {
 // NewStaffPaneWriter returns the writer for the staff whose pane the
 // ancestry check identified as caller, in workspace. Both must be known:
 // without them the staff pane and the other workspaces could not be told
-// apart from the worker panes.
+// apart from the worker panes. A caller that passed only by a shell pane
+// (staff-release after the staff pane is gone) gets none: it never sends.
 func NewStaffPaneWriter(cmds Commands, caller staffCaller, workspace string) (StaffPaneWriter, error) {
 	pane := caller.Process().pane
-	if pane.id == "" || !workspaceIDForm.MatchString(workspace) {
+	if pane.id == "" || caller.ViaShell() || !workspaceIDForm.MatchString(workspace) {
 		return StaffPaneWriter{}, fmt.Errorf("%w: staff's pane or workspace is unknown", errWriteRefused)
 	}
 	return StaffPaneWriter{cmds: cmds, staffPane: pane, workspace: workspace}, nil
@@ -114,6 +115,12 @@ func (r *staffSendRecorder) typed(_ context.Context, step SentStep, session stri
 func (*staffSendRecorder) fail(context.Context, SentStep, SentStep, *checkFailure) error { return nil }
 
 func (*staffSendRecorder) end(context.Context, SentStep) error { return nil }
+
+// StaffPaneWriter and staffSendRecorder are what the send path takes.
+var (
+	_ promptWriter = (*StaffPaneWriter)(nil)
+	_ sendRecorder = (*staffSendRecorder)(nil)
+)
 
 // Inputs returns the names of the inputs typed and confirmed, in order, the
 // form an assignment's end keeps.

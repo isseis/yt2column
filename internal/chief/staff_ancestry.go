@@ -10,6 +10,7 @@ import (
 	"path"
 	"regexp"
 	"strconv"
+	"syscall"
 )
 
 // The ancestry check decides whether a staff subcommand was called by the
@@ -197,7 +198,7 @@ func readProcParents(fsys fs.FS) (parentTable, error) {
 }
 
 // readProcPPid returns the parent's ID from the status file of process pid,
-// or ended when the file is gone.
+// or ended when the file is gone or the process ended while it was read.
 func readProcPPid(fsys fs.FS, pid string) (ppid string, ended bool, err error) {
 	f, err := fsys.Open(path.Join(pid, "status"))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -208,6 +209,10 @@ func readProcPPid(fsys fs.FS, pid string) (ppid string, ended bool, err error) {
 	}
 	defer func() { _ = f.Close() }()
 	data, err := io.ReadAll(io.LimitReader(f, procStatusLimit+1))
+	if errors.Is(err, syscall.ESRCH) {
+		// The process was reaped between the open and the read.
+		return "", true, nil
+	}
 	if err != nil {
 		return "", false, fmt.Errorf("%w: process %s: %w", errProcessList, pid, err)
 	}
