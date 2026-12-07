@@ -27,10 +27,10 @@
 - **PR の数:** 実装は 1 つの PR にする（設計書 §8）。フェーズは、設計書 §8 の依存の順（フラグ → 上限 → 一時スクリプト）に 3 つに分ける。
 - **1 つのコミットで変えるもの:** `Makefile`・`.pre-commit-config.yaml`・`internal/devguard/makefile_test.go` の 3 つは、同じコミットで変える（設計書 §7.1）。
 - **契約を変えない:** `finish` の出力の形、番兵、終了コード、プロトコル番号は変えない。`.claude/commands/fixpr.md`・`runpr.md` も変えない（設計書 §1.1）。
-- **テストの壊し確認:** 追加・変更するテストは、守る実装を壊して失敗することを確かめ、そのことを commit メッセージに書く（`CLAUDE.md` の「Testing Strategy」）。壊し方は本書に並べない。
-- **変更の前後の関係の確かめ方:** 文書の小さな差分（AC-11・AC-12・AC-13）は、記録した差分の読み取りで確かめる。`Makefile`・`.pre-commit-config.yaml`・Go のファイルの差分（AC-04・AC-05・AC-09）は、文書の変更ではないので、`_checks/` のスクリプトで確かめる（[requirements_process.md](../../dev/conventions/requirements_process.md) §4「`diff` verification」の「Recorded diff reading」は文書の変更に限られる）。
-- **一時スクリプトの言語:** 3 つのスクリプトはどれもシェル（bash）で書く。`git`・`make`・`go list`・`tail -c`・`grep` で足り、ほかの言語を使う理由がない。想定運用環境は既定（手元の作業ツリー）で、テストはコミットしない（設計書 §7.3）。
-- **上限のテストの形:** 16,384 バイトを超える事例と 16,384 バイト以下の事例は、`TestFinishBuildCheckFailureOutput` を表駆動にして、その行にする。どの行も同じ準備（`prepareRound`・失敗する make のステップ）と同じ取り出し（区切りのブロックの中身）を使うからである。
+- **テストの壊し確認:** 追加・変更するテストは、守る実装を壊して失敗することを確かめ、そのことを commit メッセージに書く（`CLAUDE.md` の「Testing Strategy」）。壊し方は本書に並べない（設計書 §7.1）。
+- **変更の前後の関係の確かめ方:** 文書の小さな差分（AC-11・AC-12・AC-13）は、記録した差分の読み取りで確かめる。`Makefile`・`.pre-commit-config.yaml`・Go のファイルの差分（AC-04・AC-05・AC-09）と、キャッシュの共有の前後の比較（AC-06）は、`_checks/` のスクリプトで確かめる。記録した差分の読み取りは文書の変更にしか使えないからである（[requirements_process.md](../../dev/conventions/requirements_process.md) §4「`diff` verification」の「Recorded diff reading」）。
+- **一時スクリプトの言語:** 3 つのスクリプトはどれもシェル（`#!/bin/bash`）で書く。`git`・`make`・`go list`・`tail -c`・`grep` で足り、ほかの言語を使う理由がない。macOS の `/bin/bash` は 3.2 なので、連想配列や `mapfile` など、3.2 にない機能は使わない。想定運用環境は既定（手元の作業ツリー）で、テストはコミットしない（設計書 §7.3）。
+- **上限のテストの形:** 16,384 バイトを超える場合と 16,384 バイト以下の場合は、`TestFinishBuildCheckFailureOutput` を表駆動にし、表の行として持たせる。どの行も同じ準備（`prepareRound`・失敗する make のステップ）と同じ取り出し（区切りのブロックの中身）を使うからである。
 - **Go のソースの言語:** コメント・識別子・文字列リテラルは英語で書く。日本語のリテラルは足さない。
 
 ### 1.3 計画の際に決めたこと（2026-12-08）
@@ -39,6 +39,8 @@
   - 呼び出し元の作業ツリーを変えない。
   - レビューでスクリプトが変わっても、基点の側を測り直せる。
   - ローカルのパスからの clone なのでネットワークを使わない。`git worktree add` は、エージェントには禁じられている（`.claude/commands/_lib/harness-claude.md` の「shell-run」）ので使わない。
+
+  この前提は、計画を書く際に一度確かめた（2026-12-08）。`$TMPDIR` の下へのローカルの `git clone` で `377a03cd` を checkout し、そこで `make test` を走らせると、終了コード 0 で通った（`ok` の行は 82 行）。
 
   採らなかった案は、実装を始める前に、今の作業ツリーで変更の前を 1 回測る案である。スクリプトが変わったときに測り直せない。ADR: なし（このタスクの確かめ方の選択で、ほかのタスクを縛らない）。
 - **区切りのブロックを作れなかった分岐のテスト（設計書 §7.4）:** `finish` からこの分岐（`internal/fixprguard/worktree.go:397-400`）を通すテストを足す。人が推奨案を選んだ。理由: AC-08 の 3 つの場合のうち、この分岐だけは `finish` から確かめるテストがない。`Worktree.rand` は同じパッケージのフィールド（`worktree.go:68`）なので、失敗する reader に差し替える小さなテストで足りる。ADR: なし（テストの追加で、ほかのタスクを縛らない）。
@@ -62,9 +64,9 @@
   - `TestMakeTestRunsParseNorace`（`internal/transcript/makefile_test.go:106`）は、`make test` が続けて `make test-parse-norace` を走らせることを確かめる。
 
   `internal/transcript/makefile_test.go:59` の `-v` は `make test-parse-norace` のフラグで、変えない。
-- **`-v` の出力を読むもの:** `make doc-guard` のレシピ（`Makefile:188-194`）は、成功したときに `^ok` の行だけを出す。`TestMakeDocGuardOutput`（`internal/devguard/makefile_test.go:130`）の偽の `go` は `-v` の形の行を出すが、絞り込みを確かめる入力なので変えない（設計書 §3.2）。`Makefile`・`.github/workflows/`・`tools/` に、`=== RUN`・`--- PASS` を読むものはない。
+- **`-v` の出力を読むもの:** `make doc-guard` のレシピ（`Makefile:188-194`）は、成功したときに `^ok` の行だけを出す。`TestMakeDocGuardOutput`（`internal/devguard/makefile_test.go:130`）の偽の `go` は `-v` の形の行を出すが、絞り込みを確かめる入力なので変えない（設計書 §3.2）。`.github/workflows/`・`tools/` に、`=== RUN`・`--- PASS` を読むものはない。`Makefile` で読むのは `make readme-sync-check`（`Makefile:166-169`）だけで、このターゲットは `-v` を残す。
 - **`finish` の失敗の経路:** `runMake`（`internal/fixprguard/worktree.go:385-402`）は、`cmdrunner.ExitError` のときだけ出力の末尾を区切りのブロックにする。make を起動できなかったときと、出力が 64 MiB を超えたとき（`internal/cmdrunner/runner.go:115-117` は `ErrOutputTooLarge` を返し、`ExitError` を返さない）は、`:392-395` の分岐を通る。この分岐は `TestFinishBuildCheckRunnerFailure`（`internal/fixprguard/worktree_flow_test.go:374`）が確かめる。区切りのブロックを作れなかったとき（`:397-400`）は、`finish` から確かめるテストがない。
-- **使い回すテストの補助:** `prepareRound`・`makeStep`・`prepared.finish`（`internal/fixprguard/worktree_flow_test.go`）と `newTestWorktree`（`internal/fixprguard/test_helpers_git.go:412`）がある。`Fence` に失敗させる reader は、`fence_test.go` の `TestFenceGivesUp` が使う `fixedNonces` がある。新しいテストの補助のファイルは要らない。
+- **使い回すテストの補助:** `prepareRound`・`prepared.finish`（`internal/fixprguard/worktree_flow_test.go`）、`newTestWorktree`（`internal/fixprguard/test_helpers_git.go:412`）、`makeStep`（`test_helpers_git.go:454`）がある。`prepared.finish` は `Worktree` を作ってすぐに `Finish` を呼ぶので、`Worktree.rand` を差し替えるテストには使えない。`Fence` に失敗させる reader は、`fence_test.go` の `TestFenceGivesUp` が使う `fixedNonces` がある。新しいテストの補助のファイルは要らない。
 - **JSON に移す処理:** `stopOutput`（`cmd/fixprguard/main.go:377-390`）は `BuildCheckError` の中身を移すだけである。その事例は `TestStopOutputDetails` の `build_output`（`cmd/fixprguard/main_test.go:1446`）が確かめ、終了コードは `fixprguard.StopBuildChecksFailed` の事例（`:1232`）が確かめる。どちらも変えずに通る。
 - **プロトコル番号:** `const Protocol = 10`（`internal/fixprguard/types.go:21`）。変えない。
 - **ADR-0038 の食い違いの項:** 「決定」の `:47` にある。#1356 にリンクする項は、`origin/main` ではこの 1 つだけである（`git grep -nE 'issues/1356([^0-9]|$)' 377a03cd -- docs/dev/adr/` の結果は `:47` の 1 行）。そのほかの AC-13 の項目は、要件定義書の PR が書き終えている（`:40`〜`:46`・`:76`〜`:80`・`:94`・`:110`）。
@@ -89,7 +91,8 @@
 - [ ] `.pre-commit-config.yaml:12` の `entry: tools/without-git-exec-path.sh go test -tags test -race -v ./...` を `entry: tools/without-git-exec-path.sh go test -tags test -race ./...` にする。
 - [ ] `internal/devguard/makefile_test.go:40` の `const wantTest = "go test -tags test -race -v ./..."` を `const wantTest = "go test -tags test -race ./..."` にする。確かめる項目は変えない。
 - [ ] 3 つのファイルのコメントを読み、`-v` があることに頼る記述があれば直す（設計書 §3.2 は、直すコメントを見込んでいない）。直したコメントは、コミットメッセージに書く。
-- [ ] `TestPreCommitGoTestMatchesMakeTest` が、`Makefile` か `.pre-commit-config.yaml` の一方だけを元に戻したときに失敗することを確かめ、コミットメッセージに書く。
+- [ ] `TestPreCommitGoTestMatchesMakeTest` の壊し確認をして、コミットメッセージに書く。
+- [ ] 6 行を変えた後、コミットの前に、コミットするのと同じシェルで `make test` を走らせる。フックはその結果のキャッシュを使える。
 
 **完了条件:** `make test` と `make lint` が通る。この変更の後の最初の `make test` は、全パッケージを走らせ直す（要件定義書 §4.1）。
 
@@ -118,21 +121,33 @@
 
 - [ ] `internal/fixprguard/worktree.go:33` の `maxBuildOutputTail = 8 << 10` を `maxBuildOutputTail = 16 << 10` にする。直前のコメント（`:31-32`）は変えない。
 
+**完了条件:** `make test` が通る。
+
 #### ステップ 2-2：`TestFinishBuildCheckFailureOutput` を表駆動にする
 
 設計書 §7.1 のとおりに改める。
 
 - [ ] 期待する長さと末尾を、定数 `maxBuildOutputTail` ではなく、テストの中に書いた値 16,384 で求める。
+- [ ] どの行も、標準エラー出力は空にせず、改行で終わらない値にする（連結が改行で終わらないようにするため）。`Fence` は、改行で終わらないデータに改行を足すので（`internal/fixprguard/fence.go:49-51`）、そうしておけば区切りのブロックの中身を一意に取り出せる。
 - [ ] 16,384 バイトを超える行を作る。標準出力だけでは 16,384 バイト以下で、標準出力と標準エラー出力の連結が 16,384 バイトを超えるようにする。標準出力は、切り出す位置の前と後で違う内容にする。区切りのブロックの中身が、連結の末尾 16,384 バイトとバイト単位で一致することを確かめる。
-- [ ] 連結がちょうど 16,384 バイトの行と、16,384 バイトより短い行を作る。区切りのブロックの中身が、連結の全体と一致することを確かめる。入力は改行で終わらない値にする（`Fence` は、改行で終わらないデータに改行を足す。`internal/fixprguard/fence.go:49-51`）。
+- [ ] 連結がちょうど 16,384 バイトの行と、16,384 バイトより短い行を作る。区切りのブロックの中身が、連結の全体と一致することを確かめる。
 - [ ] 今の確かめ（区切りの行、`stage` が `test` であること、コミットしないこと）は、どの行でも残す。
-- [ ] 上限を `8 << 10` に戻すと失敗すること、切り出しを連結ではなく標準出力だけに対して行うと失敗することを確かめ、コミットメッセージに書く。
+- [ ] 壊し確認をして、コミットメッセージに書く。
+
+**完了条件:** 3 つの行が通り、`make test` が通る。
 
 #### ステップ 2-3：区切りのブロックを作れなかったときのテストを足す
 
-- [ ] `internal/fixprguard/worktree_flow_test.go` に、`Worktree.rand` を失敗する reader（`fixedNonces` で作れる）に差し替えたうえで、`test` の `stage` の make を失敗させるテストを足す。名前は `TestFinishBuildCheckFenceFailure` とする。
+- [ ] `internal/fixprguard/worktree_flow_test.go` に、`test` の `stage` の make を失敗させるテスト `TestFinishBuildCheckFenceFailure` を足す。手順は次のとおりである。
+  - 基準値と判定した集合は `prepareRound` で用意する。
+  - `newTestWorktree` で `Worktree` を作り、`Worktree.rand` を失敗する reader に差し替える（`fixedNonces` に何も渡さなければ、最初の読み取りが `io.EOF` で失敗する）。
+  - `fmt` の make は成功させ、`test` の make は `TestFinishBuildCheckFailureOutput` と同じく `*cmdrunner.ExitError` で失敗させたうえで、`Finish` を直接呼ぶ。
+
+  make を起動できなかったときの分岐（`worktree.go:392-395`）も、`ErrBuildChecksFailed` を返し、`*BuildCheckError` を返さない。そのため、入力は `Fence` の失敗の分岐だけを通るものにする。
 - [ ] このテストは、エラーが `ErrBuildChecksFailed` であること、`*BuildCheckError` でないこと（`stage` と `output` を持たない）、コミットしないことを確かめる。
-- [ ] `runMake` の `Fence` の失敗の分岐（`internal/fixprguard/worktree.go:398-400`）を、`BuildCheckError` を返す形に変えると失敗することを確かめ、コミットメッセージに書く。
+- [ ] 壊し確認をして、コミットメッセージに書く。
+
+**完了条件:** `TestFinishBuildCheckFenceFailure` が通る。
 
 #### ステップ 2-4：ガイドの上限の値を直す
 
@@ -149,10 +164,11 @@
 #### ステップ 3-1：差分の範囲を確かめるスクリプト（AC-04・AC-05・AC-09）
 
 - [ ] `_checks/diff_scope.sh` を書く。マージの基点と、比べるコミットを引数で受け取り、2 つのコミットの間の差分について、次の確かめを行う。
-  - `makefile-precommit`: `Makefile` と `.pre-commit-config.yaml` の差分が、ステップ 1-1 の 5 か所から `-v` を除くことと、コメントの行の直しに限られる。
-  - `guard-test`: `internal/devguard/makefile_test.go` の差分が、`wantTest` の値から `-v` を除くことと、コメントの行の直しに限られる。
+  - `makefile-precommit`: `Makefile` と `.pre-commit-config.yaml` の差分が、ステップ 1-1 の 5 か所から `-v` を除くことと、コメントの行の直しに限られる。5 か所の `-v` の削除は、どれも差分にある。
+  - `guard-test`: `internal/devguard/makefile_test.go` の差分が、`wantTest` の値から `-v` を除くことと、コメントの行の直しに限られ、`wantTest` の変更は差分にある。`internal/devguard/` と `internal/doctestutil/` の下で差分を持つファイルは、`makefile_test.go` だけである。つまり、`wantGoTestFlags` を持つ `product_dev_targets_test.go` と、`internal/doctestutil/` などにあるフラグを読む補助の関数は、差分に入らない。
   - `contract-unchanged`: `.claude/commands/fixpr.md`・`.claude/commands/runpr.md`・`internal/fixprguard/types.go` に差分がない。
 - [ ] コミットを読めないとき、ファイルを読めないときは、通ったと報告しない。
+- [ ] このスクリプトは作業ツリーを読まないので、壊し確認の壊し方は、引数に渡すコミットの組で作る（確かめの条件を満たさないことが分かっている既存のコミットの組など）。
 
 #### ステップ 3-2：失敗箇所が末尾に残ることを確かめるスクリプト（AC-10）
 
@@ -164,19 +180,27 @@
 
 #### ステップ 3-3：キャッシュの共有を確かめるスクリプト（AC-06）
 
-- [ ] `_checks/cache_set.sh` を書く。マージの基点と比べるコミットを引数で受け取る。それぞれのコミットについて、1.3 の決定のとおり一時 clone で、設計書 §7.3「AC-06 の確かめ」の手順を行い、次の確かめを行う。
-  - `result-lines`: `go list -tags test ./...` が挙げる各パッケージについて、2 回目の `go test` の出力から結果の行（行頭が `ok` か `?` の行）をちょうど 1 行ずつ取り出せる。`go list` は 1 つ以上のパッケージを挙げる。2 回目の `go test` は終了コード 0 で終わる。
+- [ ] `_checks/cache_set.sh` を書く。マージの基点と比べるコミットを引数で受け取る。それぞれのコミットについて、§1.3 の決定のとおり一時 clone で、設計書 §7.3「AC-06 の確かめ」の手順を行い、次の確かめを行う。
+  - `result-lines`: 1 回目の `make test` と 2 回目の `go test` が、どちらも終了コード 0 で終わる。`go list -tags test ./...` は 1 つ以上のパッケージを挙げ、その各パッケージについて、2 回目の `go test` の出力から結果の行（行頭が `ok` か `?` の行）をちょうど 1 行ずつ取り出せる。
   - `base-cache-works`: マージの基点の 2 回目の実行で、テストを持つパッケージの少なくとも 1 つが `(cached)` である。
   - `subset`: 比べるコミットの `(cached)` でないパッケージの集合が、マージの基点の集合と同じか、その一部である。
 - [ ] 2 回目に走らせるコマンドは、測る側の clone の `make -n test` が出す 1 つ目の `go test` から読み、フラグを決め打ちにしない（設計書 §7.3）。`make test` と 2 回目の `go test` は、スクリプトを走らせたシェルの `PATH` で走らせる。
-- [ ] clone はネットワークを使わないローカルのパスから作る。一時ディレクトリは、スクリプトがどう終わっても消す。呼び出し元の作業ツリーとリポジトリの参照は変えない。
+- [ ] clone はネットワークを使わないローカルのパスから作る。clone は、スクリプトがどう終わっても消す。呼び出し元の作業ツリーとリポジトリの参照は変えない。
+- [ ] スクリプトを、測る段と判定する段に分ける。
+  - 測る段は、各コミットの `go list` の出力、`make test` の終了コード、2 回目の `go test` の出力と終了コードを、作業ツリーの外のディレクトリに残し、その場所を出力する。
+  - 判定する段は、残したファイルだけを読み、測る段なしでも走らせられるようにする。2 つの `(cached)` でないパッケージの集合も出力する。
+  - 測る段は、1 つのコミットにつき新しいディレクトリでの `-race` 付きのビルドと全テストを含むので、1 回で 10 分を超えうる。そこで、コミットしたスクリプトで測る段を 1 回だけ走らせ、その結果を壊し確認と予定の実行の両方に使う。
+  - 壊し確認は、残したファイルの写しを変えて判定する段に与える。予定の実行の記録は、変えていない元のファイルを判定する段に与えた結果とする。
+- [ ] 測定のファイルは `$TMPDIR` の下に置く。走らせた者は、§7.2 と §7.4 の記録をコミットした後で、そのディレクトリを消す。
 
 #### ステップ 3-4：壊し確認と実行の記録
 
-- [ ] 3 つのスクリプトを先にコミットし、作業ツリーに変更がない状態で、各確かめが少なくとも 1 つの壊し方で失敗することを確かめる。結果は §7.2 の一時スクリプトの記録に書く。壊すための変更は、次の手順の前に戻す。
-- [ ] §7.2 の「予定の実行」のとおりに 3 つのスクリプトを走らせ、実行の記録を書いてコミットする。`make test` を含む `failure_tail.sh` と `cache_set.sh` は、合わせて数分から十数分かかる。10 分以上の制限時間で走らせるか、バックグラウンドで走らせる。
+- [ ] 3 つのスクリプトを先にコミットし、作業ツリーに変更がない状態で、各確かめが少なくとも 1 つの壊し方で失敗することを確かめる。結果は §7.2 の一時スクリプトの記録に書く。`failure_tail.sh` の壊し方は作業ツリーの変更で作り、次の手順の前に戻す。`diff_scope.sh` と `cache_set.sh` は作業ツリーを読まないので、壊し方は、ステップ 3-1・3-3 のとおり、引数のコミットの組か、作業ツリーの外に残した測定のファイルで作る。どちらも作業ツリーにもリポジトリにも何も残さない。
+- [ ] §7.2 の「予定の実行」のとおりに 3 つのスクリプトを走らせ、実行の記録を書いてコミットする。`make test` を含む `failure_tail.sh` と `cache_set.sh` は、合わせて十数分から 30 分ほどかかるので、バックグラウンドで走らせる。負荷による時間の判定の揺れを避けるため、2 つのスクリプトは同時に走らせず、1 つずつ走らせる（`cache_set.sh` は、2 つのコミットを 1 つずつ測る）。
 - [ ] 実行が通らなかったときは、[requirements_process.md](../../dev/conventions/requirements_process.md)「A run that fails」に従い、原因を調べて実装か前提を直し、そのコミットの後で走らせ直す。
 - [ ] AC-11・AC-12・AC-13 の記録した差分の読み取りを、§7.3 の形で記録する。
+
+**フェーズ 3 の完了条件:** 各確かめの壊しの記録（確かめた内容のコミットの ID、壊し方、終了コード）と、3 つのスクリプトの実行の記録（コミットの ID と結果）が §7 にある。`diff_scope.sh` と `cache_set.sh` の出力と 2 つのコミットの ID が §7.4 にある。§7.3 の差分の記録がある。走らせた後の `git status --short` が空である。
 
 ### PR-1 作成ポイント: flags, output tail, and checks
 
@@ -184,11 +208,11 @@
 
 **推奨タイトル**: `fix(0155): finish の build-checks-failed の出力に失敗したテストとパッケージを残す`
 
-**レビュー観点**: 5 つの実行経路のフラグと TestPreCommitGoTestMatchesMakeTest の期待値が一致していること / TestFinishBuildCheckFailureOutput の行が、上限の値と、連結に対する切り出しの位置を確かめていること / 3 つの一時スクリプトのフェイルクローズと後始末、および記録 / ADR-0038 の食い違いの項の削除を編集上の訂正として記録していること
+**レビュー観点**: `-v` を外すのが 5 つの実行経路だけで、test-parse-norace・readme-sync-check・結合テストのターゲットは変えていないこと / TestFinishBuildCheckFailureOutput の行が、上限の値と、連結に対する切り出しの位置を確かめていること / 3 つの一時スクリプトのフェイルクローズと後始末、および記録 / ADR-0038 の食い違いの項の削除を編集上の訂正として記録していること
 
 **実装モデル要件**: standard+high-review
 
-**判定理由**: ステップ 3-2・3-3 の一時スクリプトは、`-v` 付きの出力からの結果の行の取り出し、一時 clone、作業ツリーに置くファイルの後始末を持つ。フェイルクローズが要の複雑なステップで、軽いモデルでは、読めない出力で通ったと報告したり、作業ツリーにファイルを残したりするおそれがある
+**判定理由**: PR の最後に置いた複雑なステップ（ステップ 3-3 の一時スクリプトはマージの基点の `-v` 付きの出力の読み取りをフェイルクローズで行い、ステップ 3-2・3-3 の一時スクリプトは置いたファイルと一時 clone をどの終わり方でも消す）に当たる。軽いモデルでは、読めない出力で通ったと報告したり、作業ツリーにファイルを残したりするおそれがある
 
 **自動送信**: auto
 
@@ -226,15 +250,15 @@ M3 の `cache_set.sh` と `failure_tail.sh` は、M1 と M2 の後に走らせ�
   - `finish` の失敗と JSON への移し: `TestFinishBuildCheckRunnerFailure`、`cmd/fixprguard/main_test.go` の `TestStopOutputDetails` と終了コードの事例。
   - ADR の書式: `TestADRRecords`。
 - **結合テスト:** 恒久の結合テストは足さない。実際の `make test` を走らせる確かめは、一時スクリプト `failure_tail.sh`（AC-10）と `cache_set.sh`（AC-06）で、PR で 1 回行う（設計書 §7.2・§7.3）。
-- **後方互換:** `finish` の出力の形・番兵・終了コードは変わらない。これは上の既存のテストが通り続けることで確かめる。プロトコル番号と手順書に差分がないことは、`diff_scope.sh` が確かめる（AC-08・AC-09）。
+- **後方互換:** `finish` の出力の形・番兵・終了コードは変わらない。これは上の既存のテストが通り続けることで確かめる。これは AC-08 の確かめである。プロトコル番号と手順書に差分がないことは、`diff_scope.sh` が確かめる（AC-09）。
 - **セキュリティ:** 出力を区切りのブロックで返すことは、`TestFinishBuildCheckFailureOutput` の区切りの確かめと `fence_test.go` の既存のテストが確かめ続ける（設計書 §7.5）。
 
 ## 5. リスク管理
 
 | リスク | 対策 |
 |---|---|
-| フラグの変更の後、最初の `make test` と pre-commit のフックが全パッケージを走らせ直し、ステップ 1-1 のコミットが遅くなる | 想定どおりの 1 回だけのコストとして受け入れる（要件定義書 §4.1）。ステップ 1-1 の前に `make test` を走らせておけば、フックはその結果を使える |
-| `cache_set.sh` の一時 clone で、作業ツリーにだけある無視されたファイルに頼るテストが落ちる | スクリプトは通ったと報告しない。「A run that fails」に従い、原因を調べて前提かスクリプトを直し、記録を書き直す |
+| フラグの変更の後、最初の `make test` と pre-commit のフックが全パッケージを走らせ直し、ステップ 1-1 のコミットが遅くなる | 想定どおりの 1 回だけのコストとして受け入れる（要件定義書 §4.1）。ステップ 1-1 の 6 行を変えた後、コミットの前に同じシェルで `make test` を走らせておけば、フックはその結果を使える |
+| `cache_set.sh` の一時 clone で、作業ツリーにだけある無視されたファイルに頼るテストが落ちる（`377a03cd` では通ることを確かめた。§1.3） | スクリプトは通ったと報告しない。「A run that fails」に従い、原因を調べて前提かスクリプトを直し、記録を書き直す |
 | `failure_tail.sh` が途中で止まり、置いたテストのファイルが作業ツリーに残る | スクリプトがどう終わっても消す（ステップ 3-2）。走らせた後に `git status --short` が空であることを確かめる |
 | マージの前に作られた PR のブランチは、`main` を取り込むまで `-v` 付きで `make test` を走らせる | 受け入れる（設計書 §8）。利用者への説明は PR の説明に書く |
 | インストール済みの `fixprguard` は、入れ直すまで 8 KiB の末尾を返す | マージの後に、利用者が最新の `main` から `make install-fixprguard` を実行する（§9）。プロトコル番号は上げないので、古いバイナリも動く |
@@ -255,12 +279,12 @@ M3 の `cache_set.sh` と `failure_tail.sh` は、M1 と M2 の後に走らせ�
 | AC-01 | static | `internal/devguard/makefile_test.go::TestPreCommitGoTestMatchesMakeTest`（`make test` の 1 つ目の `go test` が `go test -tags test -race ./...` であること）、`internal/transcript/makefile_test.go::TestMakeTestRunsParseNorace`（その後に `make test-parse-norace` を走らせること） | ステップ 1-1 |
 | AC-02 | static | `internal/devguard/makefile_test.go::TestPreCommitGoTestMatchesMakeTest`（フックの `entry`） | ステップ 1-1 |
 | AC-03 | static | `internal/devguard/makefile_test.go::TestMakeDocGuardTargets`、`internal/devguard/product_dev_targets_test.go::TestProductDevMakeTargetsRunTestsplit` | ステップ 1-1 |
-| AC-04 | diff | `_checks/diff_scope.sh` の `makefile-precommit`（§7.2 の記録） | ステップ 1-1 |
-| AC-05 | static・diff | static: AC-01・AC-03 の 3 つのテストが `make test` で通ること。diff: `_checks/diff_scope.sh` の `guard-test`（§7.2 の記録） | ステップ 1-1 |
-| AC-06 | test | `_checks/cache_set.sh`（§7.2 の記録） | ステップ 1-1 |
+| AC-04 | diff | `_checks/diff_scope.sh` の `makefile-precommit`（§7.4） | ステップ 1-1 |
+| AC-05 | static・diff | static: AC-01・AC-03 の 4 つのテストが `make test` で通ること。diff: `_checks/diff_scope.sh` の `guard-test`（`makefile_test.go` の差分の範囲と、`product_dev_targets_test.go`・補助の関数を変えていないこと。§7.4） | ステップ 1-1 |
+| AC-06 | diff | `_checks/cache_set.sh`（マージの基点と比べるコミットの比較。§7.4） | ステップ 1-1 |
 | AC-07 | test | `internal/fixprguard/worktree_flow_test.go::TestFinishBuildCheckFailureOutput`（上限を超える行、ちょうど 16,384 バイトの行、短い行） | ステップ 2-1・2-2 |
 | AC-08 | test | 区切りのブロックの `output` を持つ場合は `internal/fixprguard/worktree_flow_test.go::TestFinishBuildCheckFailureOutput` と `cmd/fixprguard/main_test.go::TestStopOutputDetails`。make を起動できなかった場合と 64 MiB を超えた場合は `internal/fixprguard/worktree_flow_test.go::TestFinishBuildCheckRunnerFailure`。区切りのブロックを作れなかった場合は `internal/fixprguard/worktree_flow_test.go::TestFinishBuildCheckFenceFailure`。終了コードは `cmd/fixprguard/main_test.go` の `StopBuildChecksFailed` の事例 | ステップ 2-3 |
-| AC-09 | diff | `_checks/diff_scope.sh` の `contract-unchanged`（§7.2 の記録） | なし（変えないこと） |
+| AC-09 | diff | `_checks/diff_scope.sh` の `contract-unchanged`（§7.4） | なし（変えないこと） |
 | AC-10 | test | `_checks/failure_tail.sh`（§7.2 の記録） | ステップ 1-1・2-1 |
 | AC-11 | diff・manual | diff: 記録した差分の読み取り（§7.3、比べるパス `docs/dev/guides/fixprguard_guide.md`）。manual: PR のレビューで、行の内容が実装と合うことを読む（設計書 §1.4 H-03） | ステップ 2-4 |
 | AC-12 | diff | 記録した差分の読み取り（§7.3、比べるパス `CLAUDE.md`） | ステップ 1-2 |
@@ -275,7 +299,7 @@ M3 の `cache_set.sh` と `failure_tail.sh` は、M1 と M2 の後に走らせ�
 - **予定の実行:** PR を作る前に、`/runplan` のエージェントが、フェーズ 1・2 を終えたコミットを比べるコミットにして 1 回走らせる。
 - **テスト:** コミットしない。
 - **壊しの記録:** （`/runplan` が書く）
-- **実行の記録:** （`/runplan` が書く。マージの基点と比べるコミットの ID、出力を残す）
+- **実行の記録:** （`/runplan` が書く。出力と 2 つのコミットの ID は §7.4 に残し、ここからはそれを指す）
 
 #### `_checks/failure_tail.sh`
 
@@ -293,7 +317,7 @@ M3 の `cache_set.sh` と `failure_tail.sh` は、M1 と M2 の後に走らせ�
 - **予定の実行:** PR を作る前に、`/runplan` のエージェントが、フェーズ 1・2 を終えたコミットを比べるコミットにして 1 回走らせる。
 - **テスト:** コミットしない。
 - **壊しの記録:** （`/runplan` が書く）
-- **実行の記録:** （`/runplan` が書く。マージの基点と比べるコミットの ID、2 つの集合を残す）
+- **実行の記録:** （`/runplan` が書く。出力（2 つの集合を含む）と 2 つのコミットの ID は §7.4 に残し、ここからはそれを指す）
 
 ### 7.3 記録した差分の読み取り
 
@@ -310,6 +334,10 @@ Diff record (AC-12):
 Diff record (AC-13):
 
 - Compared paths: `docs/dev/adr/0038-deadcode-and-race-free-timing.md`
+
+### 7.4 diff スクリプトの出力
+
+`diff_scope.sh`（AC-04・AC-05・AC-09）と `cache_set.sh`（AC-06）は `diff` の確かめのスクリプトなので、`/runplan` が、出力の全体と、マージの基点と比べるコミットの ID をここに記録する（[requirements_process.md](../../dev/conventions/requirements_process.md) §4「`diff` verification」の「Script」）。出力はコードブロックに入れる。
 
 ## 8. 成功基準
 
