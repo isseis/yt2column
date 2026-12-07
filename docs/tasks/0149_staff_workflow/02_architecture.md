@@ -243,7 +243,7 @@ flowchart LR
 | staff のサブコマンドの入口 | `cmd/chief/main.go`（変更） | `staff-start`・`staff-next`・`staff-release` の引数の確かめと振り分け。chief のロックの持ち主の確かめを当てない |
 | staff の本体 | `internal/chief` の `staff` で始まるファイル（新） | ワークフローの定義、次の手順の決定、送る前の確かめ、依頼、待ち受け、記録、祖先の照合、解除 |
 | 送信の処理 | `internal/chief/send.go`（変更） | 記録の書き手と入力の書き手を受け取る形にし（3.10.1）、`/effort` の入力を足す |
-| 入力を打つ口と Herdr の読み取り | `internal/chief/herdr.go`（変更） | `StaffPaneWriter`、`pane process-info` の読み取りの使い回し |
+| 入力を打つ口と Herdr の読み取り | `internal/chief/staff_send.go`（新）・`internal/chief/herdr.go`（変更） | `StaffPaneWriter`（`staff_send.go`）、`pane process-info` の読み取りの使い回し |
 | 外部のコマンドの実行 | `internal/chief/runner.go`（変更） | 絶対パスの `ps` を走らせる口を足す（今は herdr・git・gh だけ）。macOS の親の一覧だけが使う |
 | 出力の型 | `internal/chief/output.go`（変更） | `StaffStartOutput`・`StaffNextOutput`・`StaffReleaseOutput` |
 | 画面と transcript の読み取り | `internal/chief/screen.go`・`screen_transcript.go`・`screen_opencode.go`（変更） | `Screen.OpenCodeEffort`、effort の切り替えの記録、状態行の effort、質問への答えの見分け |

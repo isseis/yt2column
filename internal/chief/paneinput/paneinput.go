@@ -578,6 +578,8 @@ type Command struct {
 	issue IssueNumber
 	pr    fixprguard.PRNumber
 	route RouteKey
+	// staff marks the staff /runpr, which carries --staff after the PR.
+	staff bool
 }
 
 // NewMkreq returns /mkreq <issue>.
@@ -615,6 +617,16 @@ func NewRunpr(pr fixprguard.PRNumber) (Command, error) {
 		return Command{}, fmt.Errorf("%w: /runpr without a PR number", ErrInvalid)
 	}
 	return Command{kind: CommandRunpr, pr: pr, route: RouteRunpr}, nil
+}
+
+// NewStaffRunpr returns /runpr <pr> --staff, the /runpr staff sends: the same
+// command and routing row as NewRunpr's, told apart by its constructor and
+// never by text, so chief, which builds only NewRunpr's, never types it.
+func NewStaffRunpr(pr fixprguard.PRNumber) (Command, error) {
+	if pr == (fixprguard.PRNumber{}) {
+		return Command{}, fmt.Errorf("%w: /runpr without a PR number", ErrInvalid)
+	}
+	return Command{kind: CommandRunpr, pr: pr, route: RouteRunpr, staff: true}, nil
 }
 
 // NewMergemain returns /mergemain <pr>.
@@ -671,7 +683,7 @@ func (c Command) Text() (string, error) {
 		if c.pr == (fixprguard.PRNumber{}) {
 			break
 		}
-		return "/runpr " + c.pr.String(), nil
+		return "/runpr " + c.runprArg(), nil
 	case CommandMergemain:
 		if c.pr == (fixprguard.PRNumber{}) {
 			break
@@ -699,11 +711,23 @@ func (c Command) Parts() (CommandKind, string, error) {
 		return c.kind, c.issue.String(), nil
 	case CommandMkarch, CommandMkplan, CommandRunplan:
 		return c.kind, c.task.String(), nil
-	case CommandRunpr, CommandMergemain, CommandFixpr:
+	case CommandRunpr:
+		return c.kind, c.runprArg(), nil
+	case CommandMergemain, CommandFixpr:
 		return c.kind, c.pr.String(), nil
 	default:
 		return CommandUnknown, "", fmt.Errorf("%w: command %d", ErrInvalid, int(c.kind))
 	}
+}
+
+// runprArg returns the argument of a /runpr: the PR, and --staff after it
+// for the staff /runpr, in the form ParseRunprArg reads.
+func (c Command) runprArg() string {
+	mode := RunprModeNormal
+	if c.staff {
+		mode = RunprModeStaff
+	}
+	return RunprArg{pr: c.pr, mode: mode}.String()
 }
 
 func (c Command) taskText(prefix string) (string, error) {

@@ -1110,3 +1110,185 @@ func TestRemove(t *testing.T) {
 		})
 	}
 }
+
+// TestReplace checks that Replace creates a missing file and replaces one of
+// the accepted shape with exactly mode 0600 under umasks that drop an owner
+// bit, and leaves no temporary name behind.
+func TestReplace(t *testing.T) {
+	for _, mask := range []int{0o400, 0o200, 0o077} {
+		t.Run(fmt.Sprintf("umask %04o", mask), func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "config.env")
+			for _, content := range []string{"first", "second"} {
+				var err error
+				withUmask(mask, func() { err = Replace(path, []byte(content)) })
+				if err != nil {
+					t.Fatalf("Replace(%q): %v", content, err)
+				}
+				if got := readFile(t, path); string(got) != content {
+					t.Errorf("content = %q, want %q", got, content)
+				}
+				if mode := lstat(t, path).Mode(); mode != Mode {
+					t.Errorf("mode = %v, want %v", mode, Mode)
+				}
+				requireNoTemp(t, dir)
+			}
+		})
+	}
+}
+
+// TestReplaceRefusesUnsafe checks that a name of a shape Read refuses is not
+// replaced: what is there is left unchanged with the refusal Read gives, and
+// no temporary name is left.
+func TestReplaceRefusesUnsafe(t *testing.T) {
+	skipIfRoot(t)
+	const old = "old"
+	cases := []struct {
+		name   string
+		setup  func(t *testing.T, path string)
+		reason UnsafeReason
+		mode   fs.FileMode
+		check  func(t *testing.T, path string)
+	}{
+		{
+			name: "symbolic link to an accepted file",
+			setup: func(t *testing.T, path string) {
+				writeFile(t, filepath.Join(filepath.Dir(path), "target"), []byte(old), Mode)
+				if err := os.Symlink("target", path); err != nil {
+					t.Fatal(err)
+				}
+			},
+			reason: ReasonSymlink,
+			check: func(t *testing.T, path string) {
+				if target, err := os.Readlink(path); err != nil || target != "target" {
+					t.Errorf("Readlink = (%q, %v), want the link unchanged", target, err)
+				}
+				if got := readFile(t, filepath.Join(filepath.Dir(path), "target")); string(got) != old {
+					t.Errorf("target content = %q, want %q", got, old)
+				}
+			},
+		},
+		{
+			name: "directory",
+			setup: func(t *testing.T, path string) {
+				if err := os.Mkdir(path, 0o700); err != nil {
+					t.Fatal(err)
+				}
+			},
+			reason: ReasonNotRegular,
+			check: func(t *testing.T, path string) {
+				if !lstat(t, path).IsDir() {
+					t.Error("the directory was replaced")
+				}
+			},
+		},
+		{
+			name:   "file of another mode",
+			setup:  func(t *testing.T, path string) { writeFile(t, path, []byte(old), 0o644) },
+			reason: ReasonMode,
+			mode:   0o644,
+			check:  requireUnchangedFile(old),
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "config.env")
+			c.setup(t, path)
+			requireUnsafe(t, Replace(path, []byte("new")), path, c.reason, c.mode)
+			c.check(t, path)
+			requireNoTemp(t, dir)
+		})
+	}
+}
+
+// TestReplaceDoesNotFollowALinkPutAfterTheCheck puts a symbolic link at the
+// path after Replace's Lstat found an accepted file, and checks that the
+// rename replaces the link itself: the file the link points to is unchanged.
+func TestReplaceDoesNotFollowALinkPutAfterTheCheck(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.env")
+	target := filepath.Join(dir, "target")
+	writeFile(t, path, []byte("old"), Mode)
+	writeFile(t, target, []byte("target"), Mode)
+	setHookForTest(t, func(point hookPoint, _ string) error {
+		if point == hookReplaceAfterLstat {
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink("target", path); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return nil
+	})
+	if err := Replace(path, []byte("new")); err != nil {
+		t.Fatalf("Replace: %v", err)
+	}
+	if got := readFile(t, target); string(got) != "target" {
+		t.Errorf("the link's target = %q, want it unchanged", got)
+	}
+	if mode := lstat(t, path).Mode(); mode != Mode {
+		t.Errorf("path mode = %v, want the new regular file", mode)
+	}
+	if got := readFile(t, path); string(got) != "new" {
+		t.Errorf("content = %q, want %q", got, "new")
+	}
+}
+
+// TestReplaceFailureKeepsTheOldFile fails each step after the temporary file
+// is made and checks that the old file is still whole and no temporary name
+// is left, including when os.Rename itself fails.
+func TestReplaceFailureKeepsTheOldFile(t *testing.T) {
+	for _, step := range []struct {
+		name  string
+		point hookPoint
+	}{
+		{"write fails", hookCreateBeforeWrite},
+		{"sync fails", hookCreateBeforeSync},
+		{"before rename fails", hookReplaceBeforeRename},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "config.env")
+			writeFile(t, path, []byte("old"), Mode)
+			setHookForTest(t, failAt(step.point))
+			if err := Replace(path, []byte("new")); !errors.Is(err, errInjected) {
+				t.Fatalf("Replace: error = %v, want the injected failure", err)
+			}
+			if got := readFile(t, path); string(got) != "old" {
+				t.Errorf("content = %q, want the old file", got)
+			}
+			requireNoTemp(t, dir)
+		})
+	}
+	t.Run("os.Rename fails", func(t *testing.T) {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "config.env")
+		writeFile(t, path, []byte("old"), Mode)
+		setHookForTest(t, func(point hookPoint, _ string) error {
+			if point == hookReplaceAfterLstat {
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(path, DirMode); err != nil {
+					t.Fatal(err)
+				}
+			}
+			return nil
+		})
+		err := Replace(path, []byte("new"))
+		pathErr, ok := errors.AsType[*fs.PathError](err)
+		linkErr, linkOK := errors.AsType[*os.LinkError](err)
+		// Renaming a regular file onto a directory fails with EISDIR on Linux
+		// and EEXIST on macOS APFS.
+		isRenameDirErr := errors.Is(err, syscall.EISDIR) || errors.Is(err, syscall.EEXIST)
+		if !ok || pathErr.Op != opReplace || pathErr.Path != path || !linkOK || linkErr.Op != "rename" || linkErr.New != path || !isRenameDirErr {
+			t.Fatalf("Replace: error = %v, want *fs.PathError{Op: %q, Path: %q} wrapping rename *os.LinkError (EISDIR or EEXIST)", err, opReplace, path)
+		}
+		if !lstat(t, path).IsDir() {
+			t.Error("the directory was replaced")
+		}
+		requireNoTemp(t, dir)
+	})
+}

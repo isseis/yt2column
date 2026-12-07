@@ -36,6 +36,9 @@ const opRead = "read"
 // opCreate is the operation an *fs.PathError from Create names.
 const opCreate = "create"
 
+// opReplace is the operation an *fs.PathError from Replace names.
+const opReplace = "replace"
+
 // opMkdir is the operation an *fs.PathError from MkdirBelow names.
 const opMkdir = "mkdir"
 
@@ -167,6 +170,12 @@ const (
 	// hookMkdirAfterMkdir runs in MkdirBelow after each directory it creates,
 	// with the directory.
 	hookMkdirAfterMkdir
+	// hookReplaceAfterLstat runs in Replace after the path's Lstat, with the
+	// path.
+	hookReplaceAfterLstat
+	// hookReplaceBeforeRename runs in Replace before the temporary file is
+	// renamed over the path, with the temporary name.
+	hookReplaceBeforeRename
 )
 
 // hook runs at each hookPoint. A non-nil error is returned as the failure of
@@ -384,6 +393,61 @@ func removeTemp(temp string) error {
 		return err
 	}
 	return os.Remove(temp)
+}
+
+// Replace puts a file with exactly Mode at path, holding content, in place
+// of the file already there, or creates it when nothing is there.
+//
+// Contract: only a file of the shape Read accepts is replaced: a symbolic
+// link, a file that is not regular, a file of another owner, or a file of
+// another mode at path is refused with the *UnsafeError Read would give, and
+// left as it is. The existing file's shape is judged by Lstat before the
+// rename, so a file swapped at path between the check and the rename can
+// still be replaced; preventing concurrent changes to path relies on an
+// owner-only directory and caller-side exclusion shared by every operation
+// that mutates path (the same directory trust Remove and Create rely on).
+// The content is written and synced under a temporary name in the same
+// directory, with exactly Mode whatever the umask, and renamed over path, so
+// a reader sees either the old file or the new one whole, even after the
+// process is killed; the rename replaces a name and never follows a link put
+// there after the check. The temporary name is removed on every failure; when
+// that fails too, the error is a *LeftoverError naming it.
+func Replace(path string, content []byte) error {
+	info, err := os.Lstat(path)
+	switch {
+	case err == nil:
+		if err := refusal(path, info); err != nil {
+			return err
+		}
+	case errors.Is(err, fs.ErrNotExist):
+	default:
+		return err
+	}
+	if err := hook(hookReplaceAfterLstat, path); err != nil {
+		return err
+	}
+	file, err := os.CreateTemp(filepath.Dir(path), tempPrefix(path)+"*")
+	if err != nil {
+		return err
+	}
+	temp := file.Name()
+	err = writeTemp(file, content)
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = hook(hookReplaceBeforeRename, temp)
+	}
+	if err == nil {
+		if err = os.Rename(temp, path); err == nil {
+			return nil
+		}
+		err = &fs.PathError{Op: opReplace, Path: path, Err: err}
+	}
+	if removeErr := os.Remove(temp); removeErr != nil {
+		return &LeftoverError{Err: err, Temp: temp, RemoveErr: removeErr}
+	}
+	return err
 }
 
 // MkdirBelow creates base/names[0], base/names[0]/names[1], ... that do not

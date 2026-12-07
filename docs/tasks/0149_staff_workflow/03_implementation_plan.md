@@ -100,7 +100,7 @@
 | `state.go`・`snapshot.go`・`pending.go`・`table.go`・`removal.go` | 同上 | 行の印、選択肢を作らない、削除の候補にしない | PR-2 |
 | `internal/chief/records.go:1086` の `cleanup` | staff の記録を知らない | 依頼の記録・待ちの記録・run の終わりの記録の片付け | PR-5 |
 | `internal/chief/runner.go:78-136` | herdr・git・gh だけ | 絶対パスの `ps` を走らせる口（macOS の親の一覧だけが使う） | PR-5 |
-| `internal/chief/herdr.go:465-520` の `PaneWriter` | chief の workspace を拒む | `StaffPaneWriter` を足す | PR-5 |
+| `internal/chief/herdr.go:465-520` の `PaneWriter` | chief の workspace を拒む | `StaffPaneWriter` を新しい `internal/chief/staff_send.go` に足す | PR-5 |
 | `internal/privatefile` | 上書きしない作成（`Create`）だけ | 所有者だけが読める一時のファイルからの rename による置き換え（`Replace`） | PR-5 |
 | `internal/chief/construction_test.go:20` の `guardedTypes` | 今の型だけ | 新しい型を、その型を足す PR で足す（下の「型の構築の経路」） | PR-2・5 |
 | `cmd/chief/main.go:163-230` | どのサブコマンドも `ResolveOwner` を通り、`start` 以外はロックの持ち主を確かめる | staff のサブコマンドはその前で振り分け、どちらも行わない（設計書 3.2.1） | PR-6 |
@@ -375,34 +375,34 @@ PR-4 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 
 #### ステップ 5-1：祖先の照合
 
--   **変えるファイル:** `internal/chief/runner.go`・`runner_test.go`、`internal/chief/staff_ancestry.go`（新）・`staff_ancestry_test.go`（新）、OS ごとの既定の一覧の作り方を選ぶファイル（新。`staff_ancestry_darwin.go`・`staff_ancestry_linux.go`・`staff_ancestry_other.go`）
--   [ ] `/bin/ps -A -o pid=,ppid=` を絶対パスで走らせる口を `Commands` に足す（`PATH` から探さない）。
--   [ ] 親の一覧の作り方を 2 つ作る（設計書 3.3）。`ps` の出力から作るものと、`fs.FS` として渡した `/proc` から作るもの（本番は `os.DirFS("/proc")`）である。どちらもビルドタグのないファイルに置き、OS によらずテストで走らせる。ビルドタグのファイルには、その OS の既定の作り方を選ぶ 1 つの関数だけを置く（macOS は `ps`、Linux は `/proc`、ほかの OS は `unverifiable` を返すもの）。テストと結合のテストは、既定に頼らず作り方を明示して渡す。
--   [ ] 設計書 3.3 の読み方、たどり方、`staff-start`・`staff-next`・`staff-release` の照合を作る。照合に通らないときと値を読めないときは、記録に何も書かない。
--   [ ] `ps` の口にも、今の herdr・git・gh の口と同じ守り（決まった環境、出力の上限、時間の上限）を当てる。
--   [ ] 照合に通ったことを、後の処理が値として受け取る型（照合の結果）で表すときは、その型を `guardedTypes` に足し、照合の関数だけを構築子にする。
+-   **変えるファイル:** `internal/chief/runner.go`・`runner_test.go`・`test_helpers.go`、`internal/chief/staff_ancestry.go`（新）・`staff_ancestry_test.go`（新）、OS ごとの既定の一覧の作り方を選ぶファイル（新。`staff_ancestry_darwin.go`・`staff_ancestry_linux.go`・`staff_ancestry_other.go`）
+-   [x] `/bin/ps -A -o pid=,ppid=` を絶対パスで走らせる口を `Commands` に足す（`PATH` から探さない）。
+-   [x] 親の一覧の作り方を 2 つ作る（設計書 3.3）。`ps` の出力から作るものと、`fs.FS` として渡した `/proc` から作るもの（本番は `os.DirFS("/proc")`）である。どちらもビルドタグのないファイルに置き、OS によらずテストで走らせる。ビルドタグのファイルには、その OS の既定の作り方を選ぶ 1 つの関数だけを置く（macOS は `ps`、Linux は `/proc`、ほかの OS は `unverifiable` を返すもの）。テストと結合のテストは、既定に頼らず作り方を明示して渡す。
+-   [x] 設計書 3.3 の読み方、たどり方、`staff-start`・`staff-next`・`staff-release` の照合を作る。照合に通らないときと値を読めないときは、記録に何も書かない。
+-   [x] `ps` の口にも、今の herdr・git・gh の口と同じ守り（決まった環境、出力の上限、時間の上限）を当てる。
+-   [x] 照合に通ったことを、後の処理が値として受け取る型（照合の結果）で表すときは、その型を `guardedTypes` に足し、照合の関数だけを構築子にする。
 -   **完了の条件:** 設計書 7.1 の「祖先の照合」の場合（祖先である、`HERDR_PANE_ID` を偽る、`PATH` の `ps` を偽る、前面のプロセスグループが違う、輪、一覧にない PID、形の違う行、先頭の空白のある正しい行、照合に通らないときに記録が変わらない）と、`/proc` の読み取りの場合（正しい `status`、`PPid:` の行がない・2 つある・数でない、なめた後に消えたプロセス、10 進でない名前のディレクトリを読まない）のテストがある。`PATH` を偽るテストは、偽の runner で走らせるパスが `/bin/ps` であることを確かめ、本物の `ps` を走らせない。`runner_test.go` に `ps` の口の環境・出力の上限・時間の上限の場合がある。`GOOS=linux` と `GOOS=darwin` のどちらでも `go build ./cmd/chief` と `go vet -tags test ./internal/chief/` が通る。
 
 #### ステップ 5-2：staff の記録の書き込みと片付け
 
--   **変えるファイル:** `internal/chief/staff_records.go`・`staff_records_test.go`、`internal/chief/records.go`（`cleanup`）・`records_test.go`、`internal/privatefile/privatefile.go`・`privatefile_test.go`、`docs/dev/security.md`（8.2）、`docs/dev/conventions/package_reference.md`、`docs/dev/chief_architecture.md`
--   [ ] 依頼の記録（`AssignmentStart`・`AssignmentEnd`）、待ちの記録、run の終わりの記録の形と、上書きしない作成と strict な読み取りを足す。staff 稼働中の記録を上書きしない形で作り、staff の pane の記録を一時の名前から rename で置き換える書き込みを足す（設計書 3.6）。rename での置き換えは `internal/privatefile` に `Replace` として足す。同じディレクトリに `0600` の一時のファイルを上書きせずに作って書き、置き換える先がシンボリックリンクや所有者の違うファイルなら拒み、rename で置き換える。`security.md` の 8.2 の「上書きしない」の規則に置き換えの規則を足し、`package_reference.md` の `internal/privatefile` の行に `Replace` を足す。
--   [ ] chief の `start` の片付けに、設計書 3.13 の「片付け」の行のとおり staff の記録の片付けを足す（14 日、今の run と終わりのない記録は消さない、始めを先に消す）。`start` の出力の項目は変えない。`docs/dev/chief_architecture.md` の `start` の説明と 6 章の記録の片付けの説明に、staff の記録の片付けを足す。
+-   **変えるファイル:** `internal/chief/staff_records.go`・`staff_records_test.go`、`internal/chief/records.go`（`cleanup`）、`internal/privatefile/privatefile.go`・`privatefile_test.go`、`docs/dev/security.md`（8.2）、`docs/dev/conventions/package_reference.md`、`docs/dev/chief_architecture.md`
+-   [x] 依頼の記録（`AssignmentStart`・`AssignmentEnd`）、待ちの記録、run の終わりの記録の形と、上書きしない作成と strict な読み取りを足す。staff 稼働中の記録を上書きしない形で作り、staff の pane の記録を一時の名前から rename で置き換える書き込みを足す（設計書 3.6）。rename での置き換えは `internal/privatefile` に `Replace` として足す。同じディレクトリに `0600` の一時のファイルを上書きせずに作って書き、置き換える先がシンボリックリンクや所有者の違うファイルなら拒み、rename で置き換える。`security.md` の 8.2 の「上書きしない」の規則に置き換えの規則を足し、`package_reference.md` の `internal/privatefile` の行に `Replace` を足す。
+-   [x] chief の `start` の片付けに、設計書 3.13 の「片付け」の行のとおり staff の記録の片付けを足す（14 日、今の run と終わりのない記録は消さない、始めを先に消す）。`start` の出力の項目は変えない。`docs/dev/chief_architecture.md` の `start` の説明と 6 章の記録の片付けの説明に、staff の記録の片付けを足す。
 -   **完了の条件:** 上書きしないこと、rename での置き換え（`privatefile_test.go` を含む）、strict な読み取りの拒み、片付けが残すもの（14 日ちょうどと超えた場合を含む）のテストがある。
 
 #### ステップ 5-3：ワークフローの定義
 
 -   **変えるファイル:** `internal/chief/staff_workflow.go`（新）・`staff_workflow_test.go`（新）
--   [ ] 設計書 3.1 の型と、runpr のワークフローの 2 つの表を 1 か所の値として宣言する。`/fixpr` の回数は依頼の記録の数で数える。
--   [ ] `StaffWorkflow`・`StepSpec`・`Transition` を `guardedTypes` に足し、宣言する関数だけを構築子にする。
+-   [x] 設計書 3.1 の型と、runpr のワークフローの 2 つの表を 1 か所の値として宣言する。`/fixpr` の回数は依頼の記録の数で数える。
+-   [x] `StaffWorkflow`・`StepSpec`・`Transition` を `guardedTypes` に足し、宣言する関数だけを構築子にする。
 -   **完了の条件:** 遷移の表のすべての組、表にない組が「読めない」で止めること、3 回で止まり 4 回目を送らないことのテストがある。
 
 #### ステップ 5-4：staff の入力の書き手と記録の書き手
 
--   **変えるファイル:** `internal/chief/herdr.go`・`herdr_test.go`、`internal/chief/paneinput/paneinput.go`・`paneinput_test.go`、`internal/chief/staff_send.go`（新）・`staff_send_test.go`（新）
--   [ ] `StaffPaneWriter`（staff の pane とほかの workspace の pane を拒み、キーを押す口を持たない）と、`paneinput.NewStaffRunpr` を足す。
--   [ ] staff の記録の書き手（`sendRecorder`。依頼の記録の始めを書き、送信の停止を書かない）を足す。
--   [ ] `StaffPaneWriter` と staff の記録の書き手を `guardedTypes` に足す。このガードは、構築子の外での項目への代入をメソッドの中でも拒む（`construction_test.go:86-111`）。staff の記録の書き手が送信の間に変える値（打った入力の並び、`/clear` の後のセッション）は、書き手が指す別の守らない型に持たせ、書き手の型の項目には構築子の外で代入しない。`running_test.go` の `TestRunningCommandTextMatchesThePaneInput` に `NewStaffRunpr` の行を足す。
+-   **変えるファイル:** `internal/chief/herdr_test.go`、`internal/chief/paneinput/paneinput.go`・`paneinput_test.go`、`internal/chief/staff_send.go`（新）・`staff_send_test.go`（新）
+-   [x] `StaffPaneWriter`（staff の pane とほかの workspace の pane を拒み、キーを押す口を持たない）と、`paneinput.NewStaffRunpr` を足す。
+-   [x] staff の記録の書き手（`sendRecorder`。依頼の記録の始めを書き、送信の停止を書かない）を足す。
+-   [x] `StaffPaneWriter` と staff の記録の書き手を `guardedTypes` に足す。このガードは、構築子の外での項目への代入をメソッドの中でも拒む（`construction_test.go:86-111`）。staff の記録の書き手が送信の間に変える値（打った入力の並び、`/clear` の後のセッション）は、書き手が指す別の守らない型に持たせ、書き手の型の項目には構築子の外で代入しない。`running_test.go` の `TestRunningCommandTextMatchesThePaneInput` に `NewStaffRunpr` の行を足す。
 -   **完了の条件:** `herdr_test.go` に拒む pane の場合、`paneinput_test.go` に `/runpr <PR> --staff` の組み立ての場合がある。staff の記録の書き手のテストが、停止の記録（`stop.json`）を書かないことと、偽の Herdr が最初の入力を受け取った時点で依頼の記録の始めがすでにあることを確かめる（AC-30）。`make test`・`make lint`・`make deadcode` が通る。
 
 ### PR-5 作成ポイント: staff building blocks
@@ -419,10 +419,10 @@ PR-4 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1353
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 6: staff のサブコマンド
 
@@ -627,7 +627,7 @@ PR-8 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 - [ ] PR-2 のマージの後、新しい chief を入れ直した
 - [x] PR-3 マージ済み（対象ステップ: 3-1 / 3-2）
 - [x] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3 / 4-4 / 4-5）
-- [ ] PR-5 マージ済み（対象ステップ: 5-1 / 5-2 / 5-3 / 5-4）
+- [x] PR-5 マージ済み（対象ステップ: 5-1 / 5-2 / 5-3 / 5-4）
 - [ ] PR-6 マージ済み（対象ステップ: 6-1 / 6-2 / 6-3）
 - [ ] PR-6 のマージの後、新しい chief を入れ直した
 - [ ] PR-7 マージ済み（対象ステップ: 7-1 / 7-2 / 7-3）

@@ -215,6 +215,8 @@ type recordedCall struct {
 	// limit is the time left before the command's context deadline when it
 	// ran, or zero when the context had none.
 	limit time.Duration
+	// maxOutput is the output cap the command ran with.
+	maxOutput int
 }
 
 // line returns the command line used as a reply key: the name and the args.
@@ -241,6 +243,7 @@ var readOnlyCommands = map[string][][]string{
 	herdrProgram: {{herdrAgent, "list"}, {herdrAgent, "get"}, {herdrAgent, "read"}, {"workspace", "list"}, {"pane", "list"}, {"pane", "process-info"}, {"pane", "layout"}, {"tab", "list"}}, //nolint:goconst // each pair names one herdr operation
 	gitProgram:   {{"show"}, {"ls-tree"}, {"rev-parse"}, {"rev-list", "--count"}, {"fetch", remoteOrigin, "main"}, {"ls-remote", remoteOrigin, "refs/heads/main"}, {"status", "--porcelain"}, {gitWorktree, "list"}, {"merge-base", "--is-ancestor"}, {"rev-list", "--parents"}, {"fetch", "--no-tags", "--no-prune", "--no-write-fetch-head", "--refmap=", remoteOrigin}},
 	ghProgram:    {{"pr", "list"}, {"pr", "view"}, {"pr", "checks"}},
+	psProgram:    {psArgs},
 }
 
 // issueNumberField is the one value `gh api graphql` may be given for the
@@ -579,7 +582,7 @@ type recordingRunner struct {
 func (rr recordingRunner) Run(ctx context.Context, name string, args ...string) ([]byte, error) {
 	r := rr.r
 	r.t.Helper()
-	call := recordedCall{name: name, args: slices.Clone(args), dir: rr.opts.Dir, env: slices.Clone(rr.opts.Env)}
+	call := recordedCall{name: name, args: slices.Clone(args), dir: rr.opts.Dir, env: slices.Clone(rr.opts.Env), maxOutput: rr.opts.MaxOutput}
 	if deadline, ok := ctx.Deadline(); ok {
 		call.limit = time.Until(deadline)
 	}

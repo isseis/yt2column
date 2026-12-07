@@ -100,6 +100,7 @@ func TestRunningCommandTextMatchesThePaneInput(t *testing.T) {
 	mkplan := must(paneinput.NewMkplan(task))
 	runplan := must(paneinput.NewRunplan(task, paneinput.RouteRunplanHigh))
 	runpr := must(paneinput.NewRunpr(pr))
+	staffRunpr := must(paneinput.NewStaffRunpr(pr))
 	mergemain := must(paneinput.NewMergemain(pr))
 	cases := []struct {
 		kind paneinput.CommandKind
@@ -111,6 +112,7 @@ func TestRunningCommandTextMatchesThePaneInput(t *testing.T) {
 		{paneinput.CommandMkplan, "0093", mkplan},
 		{paneinput.CommandRunplan, "0093", runplan},
 		{paneinput.CommandRunpr, "926", runpr},
+		{paneinput.CommandRunpr, "926 --staff", staffRunpr},
 		{paneinput.CommandMergemain, "926", mergemain},
 	}
 	for _, c := range cases {

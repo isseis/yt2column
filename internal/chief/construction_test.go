@@ -38,6 +38,19 @@ var guardedTypes = map[string][]string{
 	// StaffPaneCheck decides whether chief excludes a pane from candidates or
 	// blocks sending, so only checkStaffPane may make one.
 	"StaffPaneCheck": {"checkStaffPane"},
+	// A staff caller is what the ancestry check passed, and staff writes its
+	// records and sends only for one, so only the three checks may make one.
+	"staffCaller": {"identifyStaffCaller", "checkStaffNextCaller", "checkStaffReleaseCaller"},
+	// The workflow is declared in one place, so only that declaration may
+	// make its definition, steps, and transitions.
+	"StaffWorkflow": {"runprWorkflow"},
+	"StepSpec":      {"runprWorkflow"},
+	"Transition":    {"runprWorkflow"},
+	// staff's writer refuses the staff pane and the other workspaces only as
+	// its constructor set it, and staff's recorder writes the assignment it
+	// was made for.
+	"StaffPaneWriter":   {"NewStaffPaneWriter"},
+	"staffSendRecorder": {"newStaffSendRecorder"},
 }
 
 // emptyImporter gives every import an empty package, so type checking of
