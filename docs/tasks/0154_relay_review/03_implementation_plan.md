@@ -115,6 +115,24 @@
 
 （`/runplan` が、実装の際に人と決めたことと、この計画が記録を求める確かめの結果（ステップ 1-1・2-2・3-1）を、ここに記録する。）
 
+-   **ステップ 1-1 始める前の確かめ（2026-12-07、基準 `origin/main` コミット `3f36e81b5047447f0aa88d7038a69fe7d98c9d5a`）:**
+    -   **タスク 0151:** `docs/tasks/0151_local_cli_review_per_pr/03_implementation_plan.md` が存在し、最後の PR である PR-5（#1350）の `PR がマージされた` に `[x]` があり、マージの前のクロスチェックが入っている。
+    -   **`fixprguard` とタスク 0151・0152 の変更点:**
+        -   プロトコル番号: `const Protocol = 10`（`internal/fixprguard/types.go:21`）。`--protocol 10` を書く現行仕様文書は `.claude/commands/fixpr.md`、`.claude/commands/runpr.md`、`docs/dev/guides/fixprguard_guide.md`。
+        -   基準値の種類と版: `baselineVersion = "v4"`（`baselineRound`、`begin`）と `mergeGateBaselineVersion = "mg4"`（`baselineMergeGate`、`review-begin`）（`internal/fixprguard/gitstate.go:27,31,100-122`）。`Baseline.requireKind`（`:195`）・`Baseline.recordNames`（`:203`）が種類ごとの記録名 `fixprguard-ignored-begin`/`-stop`、`fixprguard-ignored-review-begin`/`-stop`（`internal/fixprguard/ignored.go:488-491`）を選ぶ。
+        -   記録と状態: `Worktree.Begin`（`worktree.go:103`）、`Worktree.ReviewBegin`（`worktree.go:668`）、`Worktree.CheckState`（`gitstate.go:446`）、`compareState`（`gitstate.go:866`）、`WriteBeginRecord`（`ignored.go:511`、`cmd/fixprguard/main.go:710,871`）。`WriteBeginRecord` と `CheckState` は `base.recordNames()` から記録名を得る形であり、ステップ 2-3 でプロンプトごとの記録名を受け取れる形に広げる。
+        -   HEAD の規則: `headRuleKind` は `headIsCommit` と `headFollowsBaseline`（`gitstate.go:720-730`、`headChecks` `:827-830`）。`HeadLineRules()`（`:769`）は `merge-commit`・`root-commit`・`line-too-long`。`check`・`push-review` は 0151 で削除済み。
+        -   そのほかの位置: `Worktree.Inspect`（`worktree.go:159`）、`ParseJudgedSetID`/`judgedSetID`（`changes.go:89,98`）、`isExecutionRelated`（`scope.go:137`）、`FinishRequest`/`Worktree.Finish`/`checkCommit`（`worktree.go:220,251,479`）、`Worktree.Push`/`pushCommit`（`worktree.go:630,657`）、`maxTextFileBytes`/`readTextFile`/`checkCommitBody`/`AppendPR`/`appendParagraph`（`write.go:18,28,125,396,430`）、`Fence`（`fence.go:33`）、`ParsePRNumber`（`types.go:134`）、`StopKinds`（`errors.go:106`）、`GitStateParts`（`gitstate.go:65`）。テスト: `cmd/fixprguard/docs_test.go`（`TestGuideCoversStopKindsAndScope` `:59`、`TestDocumentedInvocationsParse` `:341`、`TestDocumentedProtocolMatches` `:508`）、`cmd/fixprguard/main_test.go`（`TestStopKinds` `:1132`）。
+        -   タスク 0152（PR-1〜PR-4 すべてマージ済み）で `internal/gitstate` に移った読み取り: `Locate`・`OpenRegular`・`LocationsDigest`（`internal/gitstate/gitstate.go:72,140,215`）、`InfoFiles`/`Dirs.Path`/`WriteEntry`/`InfoDigest`/`DirDigest`/`HooksDigest`（`internal/gitstate/entry.go:44,61,151,231,268,311`）、`IsWatched`/`WatchTopDirs`/`SettingsLocalPath`（`internal/gitstate/watch.go:47,51,82`）、`ParseIgnoredListing`（`listing.go:13`）、`ParseConfigList`（`configlist.go:68`）、`ValidObjectID`（`oid.go:10`）。`InfoDigest` がすでに `exclude`・`attributes`・`sparse-checkout`・`grafts`・`shallow` の 5 つの `info` ファイルを基準値 `v4` に含めて読むため、ステップ 2-1 で基準値の外に追加する部分は `replace` と `ops`（`gitstate.DirDigest` を使い回す）である。
+    -   **`decide`・起動スクリプト・ガードのテスト:**
+        -   `internal/decide/decide.go:79-94` に 5 つのサブコマンド（`high-review`・`adr-candidates`・`review-records`・`fixpr-route`・`worktree-state`）。
+        -   `parseImplRecordLine`（`internal/decide/high_review.go:552`）、`parseDoneRecordLine`（`high_review.go:502`）。
+        -   `internal/decide/review_records.go`: 記録の行の接頭辞（`:610-625`）、中身のないコミットの規則（規則 1 の注釈 `:280`、`emptyCommit` `:1425`、`planMarked` `:1590`）、`patternsOverlap`（`:1870`）。
+        -   モデルの ID の照合は `internal/modelpattern/modelpattern.go`（`Pattern`・`New`・`ValidLiteral`・`ValidPrefix`・`MatchesAny`）に移り、`parseHarnessMapping` は `internal/decide/harness_mapping.go:64`。
+        -   `escapeValue`（`internal/decide/fixpr_route.go:225`）、`newRepoFixture`（`internal/decide/test_helpers.go:47`）。
+        -   `EXTRACT_PATHS`（`.claude/commands/_lib/decide-launcher.sh:49-61`）は 11 パス（`go.mod`、`cmd/decide`、`internal/decide`、`internal/modelpattern`、`internal/planmarker`、`internal/cmdrunner`、`internal/tasknaming`、`internal/fixprroute`、`internal/strictjson`、`internal/gitstate`、`internal/gitmerge`）。
+        -   ガードのテスト: `TestDecideLauncherRealDecide`（`internal/devscripts/decide_launcher_test.go:228`）、`TestDecideLauncherOfflineAndStdlibOnly`（`:290`）、`TestCheckNonStandardExact`（`internal/godepstest/godepstest_test.go:120-135`）、`TestDecideToolCallForm`（`internal/devguard/review_records_test.go:31`）、`TestRecordLinePrefixesDistinct`（`:202`）、`decideRuns`（`:352`）、`decideToolNames`（`:396`）、`namesDecideTool`（`:409`）、`postingCommand`/`TestPostingCommandsInventory`（`review_mention_docs_test.go:195,260`）、`TestInstructionDocPaths`（`docpaths_test.go:38`）、`TestFixprguardCallSites`（`fixpr_docs_test.go:245`）、`TestSkillsMatchCommands`（`skills_docs_test.go:201`）、`TestPackageReferenceListsPackages`（`internal/pipeline/pipeline_test.go:633`）。
+
 ---
 
 ## 2. 実装ステップ
@@ -125,13 +143,13 @@
 
 プロンプトのフェーズの材料を読む `decide relay-inputs` を足す（設計書 3.2〜3.4、8 章 1）。
 
-- [ ] **ステップ 1-1: 始める前の確かめ**
+- [x] **ステップ 1-1: 始める前の確かめ**
   - `git fetch origin main` の後、`origin/main` で次のことを確かめ、1.5 に記録する。
     -   タスク 0151 の計画書があり、その最後の PR の `PR がマージされた` に印があること（マージの前のクロスチェックが入っていること）。入っていなければ、実装を始めずに止まり、人に報告する。
     -   1.3 の `fixprguard` の `file:line`、プロトコル番号、記録の名前、HEAD の規則と基準値の種類を、0151 の後の `origin/main` で読み直し、移った先と足された仕組み（0151 の記録の名前の引数、`review-begin` の基準値の種類と HEAD の規則）を 1.5 に書く。タスク 0152 が `main` に入っていれば、`internal/gitstate` に移った読み取り（置き換えの ref、進行中の操作、基準値の `info` の部分のファイル）も書く。ステップ 2-1・2-3・2-6 は、ここで書いた仕組みを使い回す。
     -   1.3 の `decide` と起動スクリプトとガードのテストの `file:line` が、`origin/main` でも同じ箇所を指すこと。違えば、読み直した箇所を 1.5 に書く。
   - 完了の条件: 1.5 に、確かめた `origin/main` のコミットと、上の 3 つの結果がある。
-- [ ] **ステップ 1-2: `internal/relayinputs` を足す**（設計書 2.1・3.2・3.14）
+- [x] **ステップ 1-2: `internal/relayinputs` を足す**（設計書 2.1・3.2・3.14）
   - 対象: `internal/relayinputs/*.go`・`*_test.go`（新規）、`docs/dev/conventions/package_reference.md`
   - `Family`（5 つの値だけ）・`Series`（1〜32 文字の英数字と `-`）・`PRKind`、`relay-inputs` の出力の行（1 行目の `OK v1` と設計書 3.2 の表の行）と答えのファイルの行の書き出しと読み取りを書く。モデルの値は、答えのファイルでは行の最後に置き、行の終わりまでを値とする（設計書 3.5）。
   - テスト: 系統と系列の形、出力の行と答えの行の往復、知らない版・知らない行・形の誤り・過不足の拒否（設計書 7 章）。
