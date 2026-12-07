@@ -205,13 +205,13 @@
 
 受け渡しの検査とすべての書き込みを `fixprguard` に足す（設計書 3.1・3.5〜3.8、8 章 2）。PR-2 は検査の側を `internal/fixprguard` の中だけに足し、PR-3 は書き込みの側と `cmd/fixprguard` の配線を足す（1.4 の決定 1）。
 
-- [ ] **ステップ 2-1: 識別子と、基準値の外の git の状態**（設計書 3.1・3.6.1・3.14）
+- [x] **ステップ 2-1: 識別子と、基準値の外の git の状態**（設計書 3.1・3.6.1・3.14）
   - 対象: `internal/fixprguard/relay_token.go`・`relay_token_test.go`（新規）、`internal/fixprguard/errors.go`
-  - プロンプトの識別子（暗号論的な乱数から作る）と受け渡しの識別子（版、プロンプトの識別子、プロンプトのファイルの SHA-256、`fixprguard` の基準値、基準値の外の git の状態の要約値）の組み立てと読み取りを書く。基準値の外の要約値は、`replace`・`ops`・`info` の部分ごとの SHA-256 の組にする。設計書 3.6.1 が、違ったときに `parts` で部分の名前を示すことを求めるためで、1 つの要約値では、どの部分が違ったかを示せない（設計書 3.1・3.14 の「要約値」を、部分ごとの値の組と読む）。文字と長さの上限は設計書 3.1 のとおりである。
-  - 基準値の外の git の状態（置き換えの ref、進行中の操作のファイル、`info/grafts`・`info/sparse-checkout`）の要約値を書く（設計書 3.6.1）。タスク 0152 の `internal/gitstate` が `main` にあれば、その `DirDigest`（進行中の操作のファイル）と `InfoDigest` を使い回し、基準値がすでに読むファイルは足さない（ステップ 1-1 の記録）。0152 の設計では、置き換えの ref の要約（`git for-each-ref`）は `internal/gitstate` に入らない（0152 設計書の `decide worktree-state` の表）ので、置き換えの ref の要約はこのステップで書く。`info/sparse-checkout` は worktree ごとの git ディレクトリ、`info/grafts` は共通の git ディレクトリにあるので、`git rev-parse --git-path` と同じ場所を読む。`parts` の名前は、設計書 3.6.1 のとおり `replace`・`ops`・`info` にする。`info` は、基準値の `PartInfo`（`gitstate.go:62`。`info/exclude`・`info/attributes`）と同じ名前になるが、どちらも git が読む `info/` の下のファイルの変化を表し、対処も同じなので、同じ名前を使う（クロスチェックの状態チェックの `info` の部分と同じ範囲になる）。
+  - プロンプトの識別子（暗号論的な乱数から作る）と受け渡しの識別子（版、プロンプトの識別子、プロンプトのファイルの SHA-256、`fixprguard` の基準値、基準値の外の git の状態の要約値）の組み立てと読み取りを書く。基準値の外の要約値は、`replace`・`ops` の部分ごとの SHA-256 の組にする。設計書 3.6.1 が、違ったときに `parts` で部分の名前を示すことを求めるためで、1 つの要約値では、どの部分が違ったかを示せない（設計書 3.1・3.14 の「要約値」を、部分ごとの値の組と読む）。`info/grafts`・`info/sparse-checkout` は、基準値 `v4` の `info` がすでに読む（ステップ 1-1 の記録）ので、組に入れない。違ったときは、基準値の `info` の部分として示される。文字と長さの上限は設計書 3.1 のとおりである。
+  - 基準値の外の git の状態（置き換えの ref、進行中の操作のファイル）の要約値を書く（設計書 3.6.1）。タスク 0152 の `internal/gitstate` が `main` にあれば、その `DirDigest`（進行中の操作のファイル）を使い回し、基準値がすでに読むファイル（`InfoDigest` の 5 つの `info` ファイル）は足さない（ステップ 1-1 の記録）。進行中の操作のファイルの読み方は、`decide worktree-state` と共有するため、`internal/gitstate` の `OpsDigest` に移す。0152 の設計では、置き換えの ref の要約（`git for-each-ref`）は `internal/gitstate` に入らない（0152 設計書の `decide worktree-state` の表）ので、置き換えの ref の要約はこのステップで書く。`parts` の名前は、設計書 3.6.1 のとおり `replace`・`ops`・`info` である。`info` は基準値の `PartInfo` で、`InfoDigest` が `info/sparse-checkout` を worktree ごとの git ディレクトリから、`info/grafts` を共通の git ディレクトリから読む（クロスチェックの状態チェックの `info` の部分と同じ範囲になる）。
   - 4 章の番兵のうち、この PR で使うものを `errors.go` に足す。PR-2 では、`StopKinds()`・`GitStateParts()` の一覧に新しい値を登録しない。一覧への登録は、ガイドと `cmd` の場面を足すステップ 2-10 で行う（1.3 の「止まる種類と、ガイドとの照合」）。PR-2 の中のテストは、番兵を `errors.Is` で確かめる。
   - `RelayPromptID`・`RelayToken` を `construction_test.go` の `restrictedConstructors`・`restrictedFields` に足し、ゼロ値を使えない値にする（1.3 の「作り方の経路」）。
-  - テスト: 往復、形の誤り（文字、長さ、欠けた部分）、版の違いと基準値の版の違いの `token-stale`、基準値の外の各部分だけを変えたとき、その部分の名前だけが違うと分かること、リンクした worktree で `info/sparse-checkout` と `info/grafts` を読む場所、ゼロ値の識別子を拒むこと。
+  - テスト: 往復、形の誤り（文字、長さ、欠けた部分）、版の違いと基準値の版の違いの `token-stale`、基準値の外の各部分だけを変えたとき、その部分の名前だけが違うと分かること、リンクした worktree で進行中の操作のファイルを読む場所（worktree ごとの git ディレクトリ）と置き換えの ref（共通）、ゼロ値の識別子を拒むこと。
 - [ ] **ステップ 2-2: 受け渡しのファイルの読み書き**（設計書 3.1）
   - 対象: `internal/fixprguard/relay_files.go`・`relay_files_test.go`（新規）
   - `build/` の下の書き込み（リンクをたどらない開き方、一時のファイル、既存の名前を置き換えない付け替え、`build/` がないときの作成）と、リンクをたどらない読み取りを書く。`--findings-out` のファイルは、同じ名前があれば止まる形で新しく作る。方法は次のとおりにする（1.3）。

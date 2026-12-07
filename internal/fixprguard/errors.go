@@ -57,6 +57,10 @@ var (
 	// ErrGitFailed reports a git command that failed or whose output was not
 	// in the expected shape, and a git metadata file that could not be read.
 	ErrGitFailed = errors.New("git command failed")
+	// ErrTokenStale reports a relay review's take token made by another
+	// version of the tool: its own version, or its baseline's, is not this
+	// tool's, so the state it holds cannot be compared.
+	ErrTokenStale = errors.New("relay token is stale")
 
 	// errMention rejects post text that contains any mention in
 	// RejectedMentions: a post from the user's account must not invoke an

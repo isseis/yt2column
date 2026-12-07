@@ -29,6 +29,14 @@ const (
 	// baseline. It differs from baselineVersion, so neither subcommand family
 	// accepts the other's token; when the fields change, both change.
 	mergeGateBaselineVersion = "mg4"
+	// relayBaselineVersion prefixes the baseline a relay review's take token
+	// holds. It differs from the other two, so no subcommand family accepts
+	// another's baseline; when the fields change, all three change.
+	relayBaselineVersion = "rb4"
+	// relayBaselineVersionPrefix starts every relay baseline version, so a
+	// take token made by a tool of another baseline version is stale, not
+	// malformed.
+	relayBaselineVersionPrefix = "rb"
 	// baselineFields is the number of "."-separated fields after the version.
 	baselineFields = 9
 	// noRemoteBranch stands for a push target branch that does not exist yet.
@@ -107,6 +115,9 @@ const (
 	// baselineMergeGate is review-begin's: review-check and review-push take
 	// it.
 	baselineMergeGate
+	// baselineRelay is the one a relay review's take token holds: only the
+	// relay subcommands take it, through RelayToken.
+	baselineRelay
 )
 
 // version is the token prefix of the kind; it is empty for no kind.
@@ -116,6 +127,8 @@ func (k baselineKind) version() string {
 		return baselineVersion
 	case baselineMergeGate:
 		return mergeGateBaselineVersion
+	case baselineRelay:
+		return relayBaselineVersion
 	default:
 		return ""
 	}
