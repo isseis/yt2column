@@ -796,7 +796,7 @@ summary	base_sum=549.04	after_sum=483.48	ratio=0.8806 (88.06%)
     -   実測の起動 1 回あたり CPU: `review_records_test.go` 13.71 ms（-26.09 / -1,903）、`high_review_decision_test.go` 7.15 ms（-1.58 / -221）、`fixprguard/review_test.go` 10.60 ms（-2.82 / -266）、`coveragecompare/run_test.go` 11.86 ms（-4.33 / -365）、`fixprroute_test.go` 7.43 ms（-4.23 / -569）。
     -   PR-3（`decide` `cat-file --batch`）見込み直し: `review_records_test.go` の正味削減約 2,700〜3,100 回 × 13.71 ms − batch 費用（約 35〜40 コア秒）＋ `high_review_decision_test.go` の約 320 回 × 7.15 ms（約 2 コア秒）＝計 **約 37〜42 コア秒**（中央値想定約 40 コア秒、PR-3 割合約 91.7%）。
     -   PR-4（`fixprguard` push 先）見込み直し: 4 ファイルの `git config --get` 削減約 1,300 回 × 上限 10.60 ms ≒ **約 12〜14 コア秒**（中央値想定約 13 コア秒、PR-4 割合約 97.1%）。
-    -   タスク全体の見込み積: `483.48 - 40 - 13 = 430.48` / `549.04` = **約 78.4%**（範囲 77.9%〜79.5%）。#1339 による `TestReviewRecordsCrossCheck` 拡大（分母 477.04 → 549.04）およびテスト側 5 ファイルの 1 起動単価の下振れにより目標 75% を超過し、設計書 2.3 の諮る条件に該当した。
+    -   タスク全体の見込み積: `483.48 - 40 - 13 = 430.48` / `549.04` = **約 78.4%**（範囲 77.9%〜79.1%）。#1339 による `TestReviewRecordsCrossCheck` 拡大（分母 477.04 → 549.04）およびテスト側 5 ファイルの 1 起動単価の下振れにより目標 75% を超過し、設計書 2.3 の諮る条件に該当した。
     -   **人の判断（2026-12-07）:** PR-2 をこのまま進め、予備の手段（`testsplit` の `go list` 統合、約 -10 コア秒）の採否や目標値の見直しは PR-3 実測後に判断する。
 -   **AC-08 起動の内訳（BASE `8f0cdaf6` vs AFTER `715011d2`）:**
 
@@ -847,7 +847,7 @@ summary	base_sum=549.04	after_sum=483.48	ratio=0.8806 (88.06%)
 -   **新しく足した最上位テスト関数（AC-10 により BASE 比較対象外、新規ファイルに配置）:**
     -   `internal/fastimporttest/fastimport_test.go`: `TestWriteMatchesGit`・`TestWriteRejectsInvalidInputs`・`TestWriteResetRejectsInvalidInputs`・`TestReadMarksRejectsMalformedInput`・`TestWriteMarkZeroOmitsMarkLine`
     -   `internal/devscripts/fastimport_legacy_test.go`: `TestDevscriptsFastImportMatchesLegacy`
-    -   `internal/devscripts/fixture_cache_test.go`: `TestGitFixtureRefCacheInvalidation`
+    -   `internal/devscripts/fixture_cache_test.go`: `TestGitFixtureRefCacheInvalidation`・`TestSharedSnapshotPreservesWorkTreeDirty`
     -   `internal/fixprroute/fastimport_legacy_test.go`: `TestFixprrouteFastImportMatchesLegacy`
     -   `internal/fixprguard/fastimport_legacy_test.go`: `TestFixprguardFastImportMatchesLegacy`
     -   `cmd/fixprguard/fastimport_legacy_test.go`: `TestCmdFixprguardFastImportMatchesLegacy`
@@ -857,8 +857,8 @@ summary	base_sum=549.04	after_sum=483.48	ratio=0.8806 (88.06%)
 ```text
 compared_top_funcs=539 base_pass=4099 base_skip=0
 base: 8f0cdaf6f66dba995037d58c42c0e9469cdf40c2
-after: 715011d25bed2451d2f2ebc6975685003024fab4
-packages: github.com/isseis/yt2column/cmd/fixprguard github.com/isseis/yt2column/internal/coveragecompare github.com/isseis/yt2column/internal/devguard github.com/isseis/yt2column/internal/devscripts github.com/isseis/yt2column/internal/fixprguard github.com/isseis/yt2column/internal/fixprroute github.com/isseis/yt2column/internal/mergepr github.com/isseis/yt2column/internal/pipeline github.com/isseis/yt2column/internal/testsplit
+after: bd2475971369dce046b654533c4018f1b94c26c9
+packages: ./cmd/fixprguard ./internal/coveragecompare ./internal/devguard ./internal/devscripts ./internal/fixprguard ./internal/fixprroute ./internal/mergepr ./internal/pipeline ./internal/testsplit
 names: PASS
 ```
 
@@ -866,15 +866,15 @@ names: PASS
 
 #### PR-2（AC-12: テストのみを変更したコミット範囲）
 
--   **対象範囲:** `8f0cdaf6f66dba995037d58c42c0e9469cdf40c2..715011d25bed2451d2f2ebc6975685003024fab4`（全 9 コミット: ステップ 2-1〜2-8 および ASCII コメント修正。`_checks/` 配下の Go ファイル変更なし）
+-   **対象範囲:** `8f0cdaf6f66dba995037d58c42c0e9469cdf40c2..f0f3e408a605f1cf0d754feeaa849226335e9dc2`（最新コードコミット `bd2475971369dce046b654533c4018f1b94c26c9`、ステップ 2-1〜2-8・ASCII 修正・レビュー修正。`_checks/` 配下の Go ファイル変更なし）
 -   **`make coverage-compare BASE=8f0cdaf6f66dba995037d58c42c0e9469cdf40c2` の出力:**
 
 ```text
 target    make coverage-compare BASE="8f0cdaf6f66dba995037d58c42c0e9469cdf40c2"
 base      8f0cdaf6f66dba995037d58c42c0e9469cdf40c2
-head      715011d25bed2451d2f2ebc6975685003024fab4 tree faea8698b6ea6a9061894d16bf039900f5dc5c31
+head      f0f3e408a605f1cf0d754feeaa849226335e9dc2 tree 7d9a25a6fe78e0a3a016b12bf9e1a8b2a2d8801e
 toolchain go1.27.1
-tests     base 2164 head 2175
+tests     base 2164 head 2176
 files     base 240 head 240
 functions base 2973 head 2973
 deleted   0
@@ -909,34 +909,34 @@ docs/tasks/0141_test_spawn_reduction/_checks/unchanged.sh
     -   `internal/devscripts/decide_launcher_test.go`: 温めたキャッシュを適用したのは 4 ケース（`TestDecideLauncherTreeIsolation` の隔離サブテスト、`TestDecideLauncherNoWorktreeOrPathWrite`、`TestDecideLauncherExitCodes` の `exit1`/`exit3`/`panic` サブテストの初回呼び出し、`TestDecideLauncherBash32/path-bash`）。空キャッシュのまま残したのは `TestDecideLauncherEnvAndCacheIsolation` 全 4 サブテスト、`TestDecideLauncherExitCodes` のビルド失敗系、`TestDecideLauncherBash32/bin-bash-3`、`TestDecideLauncherRealDecide`（本物の `decide` を自前の run キャッシュで再利用）。
 -   **共有の準備の待ちが「直列に待たせる」に当たらない理由（AC-16）:**
     -   `internal/snapshottest.Load` はテストプロセス内で共有状態（空リポジトリや温めた `GOCACHE` の種ビルド）を 1 回だけ構築し、完了後は依存するすべてのケースが自分の `t.TempDir()` へコピーした上で `t.Parallel()` のまま完全に並列実行する（既存の `rrFixtureKind`・`hrdFixtureKind` と同じ仕組み）。ケース間の実行時ロックや直列化は追加していない。
-    -   差分確認: `git diff 8f0cdaf6..715011d2` で `t.Parallel()` の削除は 0 行、新規ロック・`t.Skip`・`testing.Short()`・環境変数によるスキップの追加は 0 件。
+    -   差分確認: `git diff 8f0cdaf6..bd247597` で `t.Parallel()` の削除は 0 行、新規ロック・`t.Skip`・`testing.Short()`・環境変数によるスキップの追加は 0 件。
 -   **`_checks/unchanged.sh` の実行と出力（AC-16・AC-18・AC-19）:**
-    -   実行コマンド: `bash docs/tasks/0141_test_spawn_reduction/_checks/unchanged.sh 8f0cdaf6f66dba995037d58c42c0e9469cdf40c2 715011d25bed2451d2f2ebc6975685003024fab4`
+    -   実行コマンド: `bash docs/tasks/0141_test_spawn_reduction/_checks/unchanged.sh 8f0cdaf6f66dba995037d58c42c0e9469cdf40c2 bd2475971369dce046b654533c4018f1b94c26c9`
 
-```text
-base: 8f0cdaf6f66dba995037d58c42c0e9469cdf40c2
-head: 715011d25bed2451d2f2ebc6975685003024fab4
-makefile_and_workflows: unchanged
-const_protocol: unchanged (3 declarations)
-decide_test_files (14):
-  internal/decide/adr_candidates_test.go
-  internal/decide/decide_test.go
-  internal/decide/fixpr_route_test.go
-  internal/decide/harness_mapping_test.go
-  internal/decide/high_review_test.go
-  internal/decide/merge_compute_test.go
-  internal/decide/review_records_test.go
-  internal/decide/worktree_state_test.go
-  internal/devscripts/adr_candidates_docs_test.go
-  internal/devscripts/decide_launcher_test.go
-  internal/devscripts/fixture_cache_test.go
-  internal/devscripts/gitfixture_helpers_test.go
-  internal/devscripts/high_review_decision_test.go
-  internal/devscripts/review_records_test.go
-== decide test diff hunks ==
-[... 1,793 diff hunk lines across internal/devscripts/*_test.go reviewed below; internal/decide/*_test.go has 0 diff lines ...]
-unchanged: PASS
-```
+    ```text
+    base: 8f0cdaf6f66dba995037d58c42c0e9469cdf40c2
+    head: bd2475971369dce046b654533c4018f1b94c26c9
+    makefile_and_workflows: unchanged
+    const_protocol: unchanged (3 declarations)
+    decide_test_files (14):
+      internal/decide/adr_candidates_test.go
+      internal/decide/decide_test.go
+      internal/decide/fixpr_route_test.go
+      internal/decide/harness_mapping_test.go
+      internal/decide/high_review_test.go
+      internal/decide/merge_compute_test.go
+      internal/decide/review_records_test.go
+      internal/decide/worktree_state_test.go
+      internal/devscripts/adr_candidates_docs_test.go
+      internal/devscripts/decide_launcher_test.go
+      internal/devscripts/fixture_cache_test.go
+      internal/devscripts/gitfixture_helpers_test.go
+      internal/devscripts/high_review_decision_test.go
+      internal/devscripts/review_records_test.go
+    == decide test diff hunks ==
+    [... 1,943 diff hunk lines across internal/devscripts/*_test.go reviewed below; internal/decide/*_test.go has 0 diff lines ...]
+    unchanged: PASS
+    ```
 
     -   目視確認結果: `internal/decide/*_test.go` の変更は 0 件、`internal/devscripts/*_test.go` の変更はすべてフィクスチャ履歴生成・ref キャッシュ・温めたキャッシュ・新規 `fixture_cache_test.go` のみで、`decide` の期待出力・終了コード・隔離の検証に変更がないことを確認した。
     -   AC-14: `TestDecideLauncherBash32/bin-bash-3` は空キャッシュのまま実 `/bin/bash` で実行される。
