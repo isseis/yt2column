@@ -74,7 +74,8 @@ type Commit struct {
 // for an entry of the zero kind, a parent with both or neither field set,
 // or a path that is empty, holds NUL, starts with '/', or has an empty
 // component. It does not check the other paths git refuses (a '.', '..',
-// or '.git' component): fast-import stops on those itself.
+// or '.git' component), so callers must not pass them: fast-import of git
+// 2.50 stops on them, but an older git may write them into the tree.
 //
 // Invariant: validation completes before any bytes are appended to buf, so a
 // failed Write leaves buf unchanged.
