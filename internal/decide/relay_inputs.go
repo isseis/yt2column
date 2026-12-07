@@ -101,7 +101,10 @@ func runRelayInputs(ctx context.Context, inv Invocation, args []string) (int, er
 		_, _ = fmt.Fprint(inv.Stdout, relayInputsFailOut)
 		return exitFail, err
 	}
-	_, _ = inv.Stdout.Write(out)
+	if _, err := inv.Stdout.Write(out); err != nil {
+		_, _ = fmt.Fprintf(inv.Stderr, "%s%s\n", relayInputsStderrPrefix, errMsg(err))
+		return exitFail, err
+	}
 	return exitOK, nil
 }
 
@@ -301,11 +304,16 @@ func collectNearbyPaths(ctx context.Context, s *rrState, changed []string) (near
 	}
 
 	nearbySet := map[string]struct{}{}
+	seenKeys := map[dirExtKey]struct{}{}
 	for _, p := range changed {
 		if _, exists := trackedSet[p]; !exists {
 			continue
 		}
 		key := dirExtKey{dir: path.Dir(p), ext: path.Ext(p)}
+		if _, done := seenKeys[key]; done {
+			continue
+		}
+		seenKeys[key] = struct{}{}
 		for _, cand := range byDirExt[key] {
 			if _, isChanged := changedSet[cand]; isChanged {
 				continue

@@ -395,6 +395,33 @@ func TestRelayInputsFailures(t *testing.T) {
 			t.Errorf("no changes = code %d, err %v, stdout %q, stderr %q", code, err, stdout.String(), stderr.String())
 		}
 	})
+
+	t.Run("stdout write failure returns exitFail without appending FAIL", func(t *testing.T) {
+		t.Parallel()
+		f := newRepoFixture(t)
+		f.write(contextDocRepoPath, []byte(relayValidContext))
+		base := f.commit("base")
+		f.git("switch", "-q", "-c", "feature")
+		f.write("a.go", []byte("package a\n"))
+		head := f.commit("change")
+
+		inv, _, stderr := f.inv(base, "relay-inputs", head)
+		fw := &countingFailWriter{}
+		inv.Stdout = fw
+		code, err := runWithErr(context.Background(), inv)
+		if code != exitFail || !errors.Is(err, errClosed) || fw.writes != 1 || stderr.Len() == 0 {
+			t.Errorf("stdout failure = code %d, err %v, writes %d, stderr %q", code, err, fw.writes, stderr.String())
+		}
+	})
+}
+
+type countingFailWriter struct {
+	writes int
+}
+
+func (w *countingFailWriter) Write(p []byte) (int, error) {
+	w.writes++
+	return failingWriter{}.Write(p)
 }
 
 func TestRelayInputsRecordValidationAndBoundaries(t *testing.T) {
