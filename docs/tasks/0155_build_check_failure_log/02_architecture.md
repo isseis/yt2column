@@ -116,7 +116,6 @@ flowchart TD
 - **ガイドの値を照合しないこと（H-03）:** [fixprguard_guide.md](../../dev/guides/fixprguard_guide.md) の 8 章の上限の値を実装と照合する文書のテストは足さず、PR のレビューで読む（`manual`）。人が推奨案を選んだ。理由は次のとおりである。
   - `CLAUDE.md` の「Testing Strategy」は、文書に書いた値を変えるときは対応するテストが必要だとする一方で、誤りが起きにくい、害が小さい、または維持の費用が見合わない文書の確かめは足さないとも定めている（[ADR-0016](../../dev/adr/0016-document-test-policy.md)）。この値には後者が当たると判断した。
   - この値はめったに変わらず、ずれたときの害は、ガイドの数字が古くなることにとどまる。`/fixpr` も文書のガードも、この値を読まない（要件定義書「プロトコル番号」）。
-  - `maxBuildOutputTail` は `internal/fixprguard` の公開していない定数であり、ガイドを読むガードは `cmd/fixprguard` にある。照合するには定数を公開する必要があり、`CLAUDE.md` の「Keep internals unobservable」に反する。
 
   ADR: なし（ADR-0016 の既存の規則を当てはめる判断である）。
 - **各ハーネスで `finish` の出力がまるごと届くこと（H-04）:** 16 KiB の `output` を持つ JSON を 3 つのハーネスのファイルを読むツールで読ませ、末尾まで届くことを確かめた。人が推奨案を選んだ。推奨案は、まだ確かめていなかった OpenCode と Antigravity を人が実機で確かめることである。Claude Code は、本書を書いたセッションが先に確かめていた。結果と、確かめていない読み方は §6.2 に記録する。`fixpr.md` は変えない（AC-09）。ADR: なし（確かめた結果の記録で、決定を変えない）。
@@ -358,12 +357,16 @@ flowchart LR
 **シェルで読む場合:** Claude Code は、シェルのコマンドの出力が約 30,000 文字を超えると、先頭の約 2 KB だけを会話に入れる（要件定義書 §1）。17,302 文字の JSON はこの上限より小さい。OpenCode と Antigravity のシェルの出力の上限は確かめていない。
 
 **確かめていない場合（受け入れるリスク）:** 次の場合は、エージェントに `output` の末尾が届かないことがありうる。
-- **エスケープで長くなる出力:** 制御文字が多い出力は、JSON のエスケープで長くなる（各バイトが `\u0001` などの 6 文字になる）。16,384 バイトがすべて制御文字なら約 98,000 文字になる。`%q` で書いた表駆動テストの差分のように `\` と `"` が多い出力も、1 文字が 2 文字になる。ファイルを読むツールがどの長さまで読めるかは、確かめていない。分かっているのは、Antigravity の `read_file` が 1 回に返すのが 46,080 バイトで、超える分はページ送りで読むことだけである（`.claude/commands/_lib/harness-antigravity.md:26-28`）。JSON は 1 行なので、行の範囲を指定して分けて読むこともできない。今の 8 KiB でも、制御文字だけの出力は約 49,000 文字になり、同じことが起きうる。
+- **エスケープで長くなる出力:** 制御文字が多い出力は、JSON のエスケープで長くなる（各バイトが `\u0001` などの 6 文字になる）。16,384 バイトがすべて制御文字なら約 98,000 文字になる。`%q` で書いた表駆動テストの差分のように `\` と `"` が多い出力も、1 文字が 2 文字になる。ファイルを読むツールの上限で分かっているのは、次の 2 つである。Antigravity の `read_file` は、1 回に 800 行か 46,080 バイトまでを返し、超える分は `ByteOffset` でページ送りして読める（`.claude/commands/_lib/harness-antigravity.md:26-28`）。OpenCode（v2.4.3）の `read` は、インストール済みのバイナリの中身を読むと、1 回に 51,200 バイトまでを返し、上限を超える長さの 1 行は先頭の 2,000 文字だけを返す。位置は行で指定するので、その 1 行の続きは読めない（走らせて確かめてはいない）。Claude Code の Read が長い 1 行をどこまで返すかは、確かめていない。今の 8 KiB でも、制御文字だけの出力は約 49,000 文字になり、同じことが起きうる。
 - **シェルで読み、出力が上限を超える場合:** 上の「シェルで読む場合」の段落のとおりである。
 
-どの場合も、`/fixpr` が失敗を通ったと読み違えることはない（§4）。これらは受け入れる（要件定義書 §2.3「大きな失敗の出力をすべて残すこと」で範囲外とした）。全出力をファイルに残す方法は、足りないと分かったときに別の issue で扱う。
+本書は、これらの場合のために `fixpr.md` の読み方を変えないと判断する（H-04 の候補の「読み方を変える必要があるかを判断し」に当たる判断である）。理由は次の 2 つである。
+- ふつうの `go test` の出力を持つ JSON は、3 つのハーネスのどれでもファイルを読むツールで届くことを確かめた。
+- 届かない場合も、`/fixpr` が失敗を通ったと読み違えることはなく、安全側に止まる。止まったときの報告が示す実行ごとのディレクトリで、人が出力を読める（§4）。
 
-**実際の経路の確かめ:** 本書の確かめは、作った JSON を使った。実際の `finish` が実際の `make test` の失敗で返す JSON を、エージェントが読む経路は、マージの前には確かめない。理由は、エージェントが `fixprguard` をビルドもインストールもせず（`CLAUDE.md` の「Tool Execution Safety」）、マージの前に使えるのが、末尾の上限が 8 KiB の `main` のバイナリだけだからである。そのため、AC-10 の一時スクリプトは `finish` を呼ばず、`finish` と同じ方法で末尾を取り出す（§7.3）。
+この判断は、本書の PR の承認で人が認める。全出力をファイルに残す方法は、足りないと分かったときに別の issue で扱う。
+
+**実際の経路の確かめ:** 本書の確かめは、作った JSON を使った。実際の `finish` が実際の `make test` の失敗で返す JSON を、エージェントが読む経路は、マージの前には確かめない。理由は次のとおりである。インストール済みのツールは `main` から作られ、末尾の上限が 8 KiB である。ブランチのツールは、開発のための例外（`docs/dev/conventions/dev_tools.md`「Development exception」）でビルドして走らせられる。しかし、`finish` は `begin` が作る基準値を必要とし、`begin` は PR を GitHub から読む（`docs/dev/guides/fixprguard_guide.md:142`）。ネットワークを使う操作には人の承認が必要なので（`CLAUDE.md` の「Tool Execution Safety」）、本書はこの経路の確かめを求めない。そのため、AC-10 の一時スクリプトは `finish` を呼ばず、`finish` と同じ方法で末尾を取り出す（§7.3）。
 
 ## 7. テスト戦略 (Test Strategy)
 
@@ -376,7 +379,7 @@ flowchart LR
 
 どのテストも、`CLAUDE.md` の「Testing Strategy」に従い、対応する実装を壊して失敗することを確かめる（壊し確認）。壊し方は計画に並べない。
 
-**1 つのコミットで変えるもの:** `Makefile`・`.pre-commit-config.yaml`・`internal/devguard/makefile_test.go` の 3 つは、同じコミットで変える。分けると、途中のコミットで `TestPreCommitGoTestMatchesMakeTest` が失敗し、`make test` が通らない。ただし pre-commit の `go-test` フックは Go のファイルを変えるコミットだけで走る（`.pre-commit-config.yaml:14` の `types: [go]`）ので、分けた場合にフックが止めるのは、`makefile_test.go` を含むコミットだけである。
+**1 つのコミットで変えるもの:** `Makefile`・`.pre-commit-config.yaml`・`internal/devguard/makefile_test.go` の 3 つは、同じコミットで変える。分けると、途中のコミットで `TestPreCommitGoTestMatchesMakeTest` が失敗し、`make test` が通らない。ただし pre-commit の `go-test` フックは Go のファイルを変えるコミットだけで走る（`.pre-commit-config.yaml:14` の `types: [go]`）ので、分けた場合にフックが止めるのは、`makefile_test.go` を含むコミットだけである。また、pre-commit は、`.pre-commit-config.yaml` の変更がステージされていない間、どのコミットも拒む（pre-commit 4.3.0 の `commands/run.py:352-354`）。
 
 ### 7.2. 結合テスト
 
@@ -396,13 +399,13 @@ flowchart LR
 
 - **何をするか:** 変更の前（マージの基点）と後（PR の head）のそれぞれで、次の手順を行う。まず `make test` を走らせ、通ることを確かめる。次に、同じシェルから同じ `PATH` で 1 つ目の `go test` をもう一度走らせ、結果が `(cached)` にならないパッケージの集合を取り出す。もう一度走らせるコマンドは、確かめる側の作業ツリーの `make -n test` から読む（変更の前では `-v` 付き、後では `-v` なしになる。フラグを決め打ちにすると、変更の前の集合を違うフラグで測ることになる）。確かめるのは次の 2 点である。(1) 変更の後の集合が、変更の前の集合と同じか、その一部であること。(2) 変更の前の 2 回目の実行で、テストを持つパッケージの少なくとも 1 つが `(cached)` であること。
 - **フェイルクローズ:** 変更の前の出力は `-v` 付きなので、テストのログが結果の行と混ざる。結果の行は、`go list -tags test ./...` が挙げるパッケージごとに、ちょうど 1 行ずつ取り出す。ちょうど 1 行にならないパッケージがあるときは、通ったと報告しない。
-- **結果が揺れたとき:** 健全な変更でも、どのパッケージが `(cached)` にならないかは実行ごとに揺れうる。集合の比較で失敗したときは、内容を変えずにもう一度走らせ、すべての実行を実行の記録に書く。
+- **失敗したとき:** [requirements_process.md](../../dev/conventions/requirements_process.md)「A run that fails」に従う。原因を調べて実装か前提を直し、その内容をコミットしてから走らせ直す。内容を変えずに走らせ直し、通った実行だけを採ることはしない。
 - **計画で決めること:** マージの基点の状態をどう用意するか（呼び出し元を汚さない方法を含む）。
 
 ### 7.4. そのほかの確かめ
 
 - **AC-01・AC-03:** フラグは `TestPreCommitGoTestMatchesMakeTest`・`TestMakeDocGuardTargets`・`wantGoTestFlags` を使う検査が確かめる。`make test` が続けて `make test-parse-norace` を走らせることは、`Makefile` の差分（AC-04）で変わらないことを確かめる。
-- **AC-08:** 区切りのブロックの `output` を持つ場合は `TestFinishBuildCheckFailureOutput` と `cmd/fixprguard/main_test.go` の `build_output` の事例が確かめる。make を起動できなかった場合と 64 MiB を超えた場合は、どちらも `cmdrunner.ExitError` でない失敗として `TestFinishBuildCheckRunnerFailure` の経路を通る（`internal/fixprguard/worktree.go:392-395`）。区切りのブロックを作れなかった場合は、`Fence` の既存のテスト（`internal/fixprguard/fence_test.go`）が確かめる。いずれもこのタスクで変えない振る舞いである。
+- **AC-08:** 区切りのブロックの `output` を持つ場合は `TestFinishBuildCheckFailureOutput` と `cmd/fixprguard/main_test.go` の `build_output` の事例が確かめる。make を起動できなかった場合と 64 MiB を超えた場合は、どちらも `cmdrunner.ExitError` でない失敗として `TestFinishBuildCheckRunnerFailure` の経路を通る（`internal/fixprguard/worktree.go:392-395`）。区切りのブロックを作れなかった場合は、`Fence` 単体の失敗を `internal/fixprguard/fence_test.go` が確かめるだけで、`finish` からこの分岐（`internal/fixprguard/worktree.go:397-400`）を通すテストはない。いずれもこのタスクで変えない振る舞いである。この分岐のテストを足すかどうかは、計画で決める。
 - **そのほか:** `diff`・`static`・`manual` の確かめ（AC-04・AC-05 の差分、AC-09・AC-11・AC-12・AC-13 など）をどんな形にするか（記録した差分の読み取りにするか、スクリプトにするか）は、計画で決める。AC-11 の値の照合は、§1.4 のとおり文書のテストにせず、PR のレビューで読む。
 
 ### 7.5. セキュリティのテスト
