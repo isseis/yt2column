@@ -245,8 +245,9 @@ func TestRelayPromptConditions(t *testing.T) {
 	}
 }
 
-// TestRelayPromptInputs: the files, the answers, and the model values are
-// checked before GitHub is read, and a failure writes nothing.
+// TestRelayPromptInputs: the files are read before GitHub, the answers and
+// model values are checked before anything is written, and a failure writes
+// nothing.
 func TestRelayPromptInputs(t *testing.T) {
 	t.Parallel()
 	gemini := relayinputs.Answers{ReviewerFamily: relayinputs.FamilyGemini}
@@ -403,12 +404,7 @@ func TestRelayPromptOpenWindow(t *testing.T) {
 	}
 	firstRecord := readTestFile(t, filepath.Join(r.Dir, ".git", relayRecords(first.PromptID).begin))
 
-	fake := cmdrunnertestutil.New(t, repoStep(), prViewStep(relayPRFields, openPRJSON(r), nil))
-	g, err := NewGitHubWithoutReviewer(fake)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = w.RelayPrompt(t.Context(), g, files.request(t))
+	_, err = w.RelayPrompt(t.Context(), relayGitHub(t, openPRJSON(r)), files.request(t))
 	open, ok := errors.AsType[*OpenPromptsError](err)
 	if !ok || !slices.Equal(open.IDs, []RelayPromptID{first.PromptID}) {
 		t.Fatalf("second RelayPrompt = %v, want the first prompt listed", err)
@@ -698,5 +694,23 @@ func TestRecordNamesRequired(t *testing.T) {
 	}
 	if n := gitCalls(router.Calls); n != 0 {
 		t.Errorf("ran git %d times", n)
+	}
+}
+
+// TestRelayPromptRemovesPromptOnStop: a stop after the prompt file is
+// written (here the begin record cannot be written) takes the prompt file
+// back, so build/ holds no prompt without a token and a begin record.
+func TestRelayPromptRemovesPromptOnStop(t *testing.T) {
+	t.Parallel()
+	r := newRelayRepo(t)
+	files := formatRelayFiles(t, relayTestInputs(t, r), relayinputs.Answers{ReviewerFamily: relayinputs.FamilyGemini})
+	w, _ := newTestWorktree(t, r.Dir, r.Home)
+	chmodForTest(t, filepath.Join(r.Dir, ".git"), 0o555)
+	_, err := w.RelayPrompt(t.Context(), relayGitHub(t, openPRJSON(r)), files.request(t))
+	if !errors.Is(err, errWriteBeginRecord) {
+		t.Fatalf("RelayPrompt = %v, want %v", err, errWriteBeginRecord)
+	}
+	if build, records := relayWritten(t, r); len(build) != 0 || records != nil {
+		t.Errorf("written: build/ %v, records %v", build, records)
 	}
 }

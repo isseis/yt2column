@@ -92,7 +92,7 @@ func TestRelayTakeAccepted(t *testing.T) {
 	want := []FindingIndex{{Number: 1, Kind: LocationFileLines, Path: testFile, Start: 1, End: 1, Severity: "medium"}}
 	if !slices.Equal(res.Findings, want) || len(res.Malformed) != 0 || res.PromptHead != k.r.head ||
 		res.PromptCreated != "2026-12-07T08:09:10Z" || res.Model != "gemini-3-pro" || res.FamilyDiffers ||
-		res.Family != relayinputs.FamilyGemini || res.PerspectiveChanged || res.AuthorSeries != ComparisonDifferent ||
+		res.Family != relayinputs.FamilyGemini || res.PerspectiveChanged || res.AuthorSeries != ComparisonIncomparable || res.CrossSeries != ComparisonIncomparable ||
 		res.Author != ComparisonDifferent || res.CrossCheck != ComparisonDifferent || res.FindingsFile != out ||
 		res.ResultDigest != recordDigest([]byte(k.validResult())) {
 		t.Errorf("result = %+v", res)
@@ -177,24 +177,26 @@ func TestRelayTakeStops(t *testing.T) {
 		change func(t *testing.T, k relayTake)
 		gh     func(k relayTake) []cmdrunnertestutil.Step
 		want   error
+		// outTaken puts a file at the findings path before the take.
+		outTaken bool
 	}{
-		{"wrong_branch_local", func(_ *testing.T, k relayTake) { k.r.Git("checkout", "-q", "-b", "elsewhere") }, none, ErrWrongBranch},
+		{"wrong_branch_local", func(_ *testing.T, k relayTake) { k.r.Git("checkout", "-q", "-b", "elsewhere") }, none, ErrWrongBranch, false},
 		{"head_drift_local", func(_ *testing.T, k relayTake) {
 			k.r.Write("docs/notes/new.md", "x\n")
 			k.r.CommitAll("moved")
-		}, none, ErrHeadDrift},
+		}, none, ErrHeadDrift, false},
 		{"head_drift_remote", func(_ *testing.T, k relayTake) {
 			k.r.Write("docs/notes/new.md", "x\n")
 			k.r.CommitAll("moved")
 			k.r.Git("push", "-q", testRemote, testBranch)
 			k.r.Git("reset", "-q", "--hard", k.r.head)
-		}, none, ErrHeadDrift},
-		{"dirty_work_tree", func(t *testing.T, k relayTake) { writeFile(t, filepath.Join(k.r.Dir, "untracked.txt"), "x\n") }, none, ErrDirtyWorkTree},
+		}, none, ErrHeadDrift, false},
+		{"dirty_work_tree", func(t *testing.T, k relayTake) { writeFile(t, filepath.Join(k.r.Dir, "untracked.txt"), "x\n") }, none, ErrDirtyWorkTree, false},
 		{"result_missing", func(t *testing.T, k relayTake) {
 			if err := os.Remove(filepath.Join(k.r.Dir, k.prompt.ResultFile)); err != nil {
 				t.Fatal(err)
 			}
-		}, none, ErrMissingFile},
+		}, none, ErrMissingFile, false},
 		{"result_is_a_link", func(t *testing.T, k relayTake) {
 			target := filepath.Join(t.TempDir(), "outside.md")
 			writeFile(t, target, k.validResult())
@@ -203,16 +205,16 @@ func TestRelayTakeStops(t *testing.T) {
 				t.Fatal(err)
 			}
 			symlink(t, target, name)
-		}, none, ErrNotRegular},
+		}, none, ErrNotRegular, false},
 		{"prompt_changed", func(t *testing.T, k relayTake) {
 			appendFile(t, filepath.Join(k.r.Dir, k.prompt.PromptFile), "more\n")
-		}, none, ErrPromptChanged},
-		{"pr_closed", nil, pr("CLOSED", "main", testBranch, promptHead, false), ErrPRClosed},
-		{"base_not_main", nil, pr("OPEN", "release", testBranch, promptHead, false), ErrBaseNotMain},
-		{"cross_repository", nil, pr("OPEN", "main", testBranch, promptHead, true), ErrCrossRepository},
-		{"wrong_branch_on_github", nil, pr("OPEN", "main", "elsewhere", promptHead, false), ErrWrongBranch},
-		{"head_drift_on_github", nil, pr("OPEN", "main", testBranch, func(k relayTake) string { return k.r.base }, false), ErrHeadDrift},
-		{"findings_out_taken", nil, open, ErrNotRegular},
+		}, none, ErrPromptChanged, false},
+		{"pr_closed", nil, pr("CLOSED", "main", testBranch, promptHead, false), ErrPRClosed, false},
+		{"base_not_main", nil, pr("OPEN", "release", testBranch, promptHead, false), ErrBaseNotMain, false},
+		{"cross_repository", nil, pr("OPEN", "main", testBranch, promptHead, true), ErrCrossRepository, false},
+		{"wrong_branch_on_github", nil, pr("OPEN", "main", "elsewhere", promptHead, false), ErrWrongBranch, false},
+		{"head_drift_on_github", nil, pr("OPEN", "main", testBranch, func(k relayTake) string { return k.r.base }, false), ErrHeadDrift, false},
+		{"findings_out_taken", nil, open, ErrNotRegular, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -230,7 +232,7 @@ func TestRelayTakeStops(t *testing.T) {
 				t.Fatal(err)
 			}
 			out := filepath.Join(t.TempDir(), "findings.md")
-			if tc.name == "findings_out_taken" {
+			if tc.outTaken {
 				writeFile(t, out, "earlier\n")
 			}
 			_, err = k.w.RelayTake(t.Context(), g, RelayTakeRequest{PR: arg, Token: k.prompt.Token, FindingsOut: out})
@@ -240,7 +242,7 @@ func TestRelayTakeStops(t *testing.T) {
 			if errors.Is(err, ErrGitStateChanged) {
 				t.Errorf("also a git state stop: %v", err)
 			}
-			if tc.name == "findings_out_taken" {
+			if tc.outTaken {
 				if got := readTestFile(t, out); got != "earlier\n" {
 					t.Errorf("the findings path was written: %q", got)
 				}
@@ -322,7 +324,7 @@ func TestRelayTakeRejectsWithoutEcho(t *testing.T) {
 }
 
 // TestRelayCheck: the conditions a relay review starts from, with nothing
-// written.
+// written in build/ or the git directory.
 func TestRelayCheck(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -362,6 +364,9 @@ func TestRelayCheck(t *testing.T) {
 			}
 			if err == nil && (res.PR != 42 || res.Head != r.head) {
 				t.Errorf("result = %+v", res)
+			}
+			if build, records := relayWritten(t, r); build != nil || records != nil {
+				t.Errorf("written: build/ %v, records %v", build, records)
 			}
 		})
 	}

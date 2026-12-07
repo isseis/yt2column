@@ -127,9 +127,10 @@ func (g *GitHub) relayPRConditions(ctx context.Context, arg RelayPRArg) (relayPR
 	return relayPR{number: arg.number, url: url, headBranch: headBranch, headOID: headOID}, nil
 }
 
-// relayPRMembers checks the members of gh pr view in order: their shape
-// (ErrResponseRejected), the state, the base, and the head repository. It
-// returns the head branch and commit.
+// relayPRMembers checks the members of gh pr view in order: the shape of the
+// four string members (ErrResponseRejected), the state, the base, the shape
+// of isCrossRepository and headRepository (ErrResponseRejected), and the
+// head repository. It returns the head branch and commit.
 func relayPRMembers(members map[string]strictjson.Value) (headBranch, headOID string, err error) {
 	var text [4]string
 	for i, key := range []string{"state", "baseRefName", "headRefName", "headRefOid"} {

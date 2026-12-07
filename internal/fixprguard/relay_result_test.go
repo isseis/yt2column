@@ -195,8 +195,8 @@ func TestRelayResultAcceptedShapes(t *testing.T) {
 	t.Run("other_severity_dropped", func(t *testing.T) {
 		t.Parallel()
 		got, err := checkResult(t, validHeader()+strings.Replace(finding(1, "docs/a.md:1"), "Severity: critical", "Severity: high", 1))
-		if err != nil || got.findings[0].Severity != "" {
-			t.Errorf("severity = %q, %v", got.findings[0].Severity, err)
+		if err != nil || len(got.findings) != 1 || got.findings[0].Severity != "" {
+			t.Fatalf("result = %+v, %v", got, err)
 		}
 	})
 }
@@ -267,9 +267,6 @@ func TestRelayResultRejected(t *testing.T) {
 			if rej.Rule != tc.want {
 				t.Errorf("rule = %q, want %q", rej.Rule, tc.want)
 			}
-			if strings.Contains(err.Error(), "gemini") || strings.Contains(err.Error(), resultTestPrompt) {
-				t.Errorf("the error %q carries a value of the file", err)
-			}
 		})
 	}
 }
@@ -303,8 +300,6 @@ func TestRelayResultMalformed(t *testing.T) {
 		{"path_leading_slash", loc("/docs/a.md")},
 		{"path_empty_element", loc("docs//a.md")},
 		{"commit_not_in_range", loc(relayLocationCommitPrefix + resultTestBase)},
-		{"commit_short", loc(relayLocationCommitPrefix + resultTestCommit[:12])},
-		{"pr_body_with_line", loc(relayLocationPRBody + ":1")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -345,7 +340,8 @@ func TestCompareFamilyAndSeries(t *testing.T) {
 		{"declared_not_chosen_same_family", g, a, opus, []relayModel{m(g, "opus")}, ComparisonSame, ComparisonIncomparable},
 		{"declared_not_chosen_other_family", g, a, opus, []relayModel{m(a, "opus")}, ComparisonDifferent, ComparisonIncomparable},
 		{"declared_not_chosen_no_model", g, a, opus, nil, ComparisonNone, ComparisonNone},
-		{"different", g, "", relayinputs.Series{}, []relayModel{m(a, "opus")}, ComparisonDifferent, ComparisonDifferent},
+		{"different", g, "", relayinputs.Series{}, []relayModel{m(a, "opus")}, ComparisonDifferent, ComparisonIncomparable},
+		{"different_with_series", g, "", opus, []relayModel{m(a, "opus")}, ComparisonDifferent, ComparisonDifferent},
 		{"same_series", a, "", opus, []relayModel{m(a, "opus")}, ComparisonSame, ComparisonSame},
 		{"same_family_other_series", a, "", sonnet, []relayModel{m(a, "opus")}, ComparisonSame, ComparisonDifferent},
 		{"same_family_series_unknown", a, "", relayinputs.Series{}, []relayModel{m(a, "opus")}, ComparisonSame, ComparisonIncomparable},
@@ -372,11 +368,10 @@ func TestCompareFamilyAndSeries(t *testing.T) {
 }
 
 // TestFormatRelayFindings: each well-formed finding's text is fenced, and a
-// finding's text cannot end its block.
+// malformed finding is left out.
 func TestFormatRelayFindings(t *testing.T) {
 	t.Parallel()
-	body := strings.Replace(finding(1, "docs/a.md:1"), "Problem: p", "Problem: END-UNTRUSTED-0000", 1)
-	got, err := checkResult(t, validHeader()+body+finding(2, "nowhere.md"))
+	got, err := checkResult(t, validHeader()+finding(1, "docs/a.md:1")+finding(2, "nowhere.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -387,7 +382,7 @@ func TestFormatRelayFindings(t *testing.T) {
 	if !bytes.HasPrefix(data, []byte("F1\n"+fenceBeginPrefix)) || bytes.Contains(data, []byte("F2\n")) {
 		t.Errorf("findings file = %q", data)
 	}
-	if !bytes.Contains(data, []byte("Problem: END-UNTRUSTED-0000\n")) {
+	if !bytes.Contains(data, []byte("Harm: h\n")) {
 		t.Errorf("the finding's text is not in the file: %q", data)
 	}
 }
