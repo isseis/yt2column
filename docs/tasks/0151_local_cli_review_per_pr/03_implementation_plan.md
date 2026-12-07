@@ -582,6 +582,7 @@ CLI の呼び出し元を 2 つにし、マージの前のクロスチェック�
     -   `fixpr`: 始まりのパターンを `^## ` にした（始まりの印が 1 回でない）。`fixpr: FAIL (section not found)` を出し、終了コード 1。
     -   `escalation`: 始まりのパターンを `^## Criterion$` にした（始まりの印がない）。`escalation: FAIL (section not found)` を出し、終了コード 1。
     -   `recommendation`: 取り出す節を、2 つの commit で違う `runpr.md` の `## 3. ` の節にした。`recommendation: FAIL (the section differs)` を出し、終了コード 1。
+    -   `diff` が比べられないとき: PR のレビューの修正で、`diff` の終了値が 0（同じ）と 1（違う）のどちらでもない検査を失敗にした。`PATH` の先頭に、終了値 2 で終わる `diff` を置いて走らせた。4 つの検査とも `FAIL (diff exited 2)` を出し、終了コード 1。修正の前は、同じ壊し方で `runplan`・`fixpr`・`escalation` が `OK` を出していた。
 -   **実行の記録:** PR-5 を作る前の実行。1 回目は commit `2436b5f99496065ff1f24b2c8222499d94766e5b` で、終了コード 0（4 つの検査とも `OK`）。その後、クロスチェックの部分レビューの修正で `runpr.md` の手順 3（「The recommendation」の外）が変わったので、走らせ直した。2 回目は commit `03edb0bd1e74af598dc4605e6278dcdedb922a35` で、終了コード 0（4 つの検査とも `OK`）。2 回目の出力は、`head` の行のほかは 1 回目と同じである。マージベースはどちらも `a1ce62dd7057466268346226c46f551dcc2ade5d`。出力は下のとおりで（行末の空白は pre-commit の hook が取り除いた）、読みは 7.1 の AC-04・AC-14・AC-30 の行にある。
 
 ```text

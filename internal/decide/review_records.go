@@ -1612,16 +1612,7 @@ func linesMarked(before, after []planLine) bool {
 			if bytes.Equal(a.text, b.text) {
 				continue
 			}
-			switch a.region {
-			case regionMarker, regionChecklist:
-				if !markedLine(a.text, b.text) {
-					return false
-				}
-			case regionMarkerChecklist:
-				if !markedChecklistLine(a.text, b.text) {
-					return false
-				}
-			default:
+			if !planLineMarked(a, b) {
 				return false
 			}
 			changed++
@@ -1647,6 +1638,24 @@ func linesMarked(before, after []planLine) bool {
 		}
 	}
 	return true
+}
+
+// planLineMarked reports whether the plan line a becomes b in place by a
+// marking its region allows: markedLine in a PR marker's section and the
+// checklist chapter of a plan without PR markers, markedChecklistLine in the
+// checklist chapter of a plan with PR markers, and none elsewhere. The
+// caller has checked that a and b lie in the same region. planMarked and
+// docBookkept share it, so a bookkeeping commit marks no box a plan checkbox
+// commit could not.
+func planLineMarked(a, b planLine) bool {
+	switch a.region {
+	case regionMarker, regionChecklist:
+		return markedLine(a.text, b.text)
+	case regionMarkerChecklist:
+		return markedChecklistLine(a.text, b.text)
+	default:
+		return false
+	}
 }
 
 // markedLine reports whether the old line a becomes the new line b by a

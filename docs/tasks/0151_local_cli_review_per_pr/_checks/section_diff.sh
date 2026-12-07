@@ -6,7 +6,8 @@
 # Each check takes its section from the line that matches its start pattern,
 # which must occur exactly once, up to the line before its end, found after
 # the start. It prints the diff of the two sections, made visible with
-# cat -v. A check that cannot find its section prints no diff and fails.
+# cat -v. A check that cannot find its section, or whose diff exits with a
+# status other than 0 (same) or 1 (different), prints no diff and fails.
 # The recommendation check fails when its section differs.
 #
 # Usage: run from the work tree's top, with origin/main fetched:
@@ -56,8 +57,15 @@ check() {
 		status=1
 		return
 	fi
-	if diff -u "$tmp/a" "$tmp/b" > "$tmp/d"; then
+	rc=0
+	diff -u "$tmp/a" "$tmp/b" > "$tmp/d" || rc=$?
+	if [ "$rc" -eq 0 ]; then
 		echo "$name: no difference"
+	elif [ "$rc" -ne 1 ]; then
+		# diff exits 1 for a difference and above 1 when it could not compare.
+		echo "$name: FAIL (diff exited $rc)"
+		status=1
+		return
 	else
 		sed '1,2d' "$tmp/d" | cat -v
 		if [ -n "$same" ]; then

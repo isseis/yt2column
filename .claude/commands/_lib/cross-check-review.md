@@ -1151,8 +1151,10 @@ The values of the cross-check lines:
   <what happened>`); an `unclear` reason says what could not be confirmed;
   an `invalid` reason says why the finding was not read.
 - `<location>`: built from values you checked, never copied from the output:
-  the path only when it equals a path changed between the merge-base and
-  HEAD (otherwise `(not in range)`), the lines as numbers only, a heading
+  the path only when it is a path step 3 of "Checking the output" accepts
+  (a path changed between the merge-base and HEAD, and in the merge gate
+  also a path of its `resolution` places; otherwise `(not in range)`), the
+  lines as numbers only, a heading
   only when the file has it (otherwise the path alone). A finding whose
   location cannot be read is written `(unreadable)`, with `criterion` and
   `kind` `unreadable`.

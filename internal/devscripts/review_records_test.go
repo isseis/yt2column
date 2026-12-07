@@ -513,6 +513,25 @@ func bookkeepingCases() []rrCase {
 			f.commit("bookkeeping")
 			return rrNone(f, rrMarkersPlan)
 		}, want: rrLast},
+		// The checklist chapter of a plan with PR markers takes only a PR's
+		// merged line, as a plan checkbox commit does: a "PR created" line
+		// marked there with its URL is not a bookkeeping change.
+		{name: "bookkeeping marks PR created in the checklist chapter of a plan with markers", setup: func(f *rrFixture) []string {
+			f.write(rrMarkersPlan, rrPlanSample(f.t, "bk-plan-outside-draft.md"))
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.write(rrMarkersPlan, rrPlanSample(f.t, "bk-plan-section6-approved.md"))
+			f.commit("bookkeeping")
+			return rrNone(f, rrMarkersPlan)
+		}, want: rrLast},
+		{name: "bookkeeping marks a PR merged line in the checklist chapter of a plan with markers", setup: func(f *rrFixture) []string {
+			f.write(rrMarkersPlan, rrPlanSample(f.t, "bk-plan-outside-draft.md"))
+			c1 := f.work("c1")
+			f.record("record", f.seen(f.mb, c1, "coderabbit"))
+			f.write(rrMarkersPlan, rrPlanSample(f.t, "bk-plan-section6-merged-approved.md"))
+			f.commit("bookkeeping")
+			return rrNone(f, rrMarkersPlan)
+		}, want: rrAll},
 		{name: "bookkeeping sets another Status", setup: bookkept("bk-req-draft.md", "bk-req-status-other.md"), want: rrLast},
 		{name: "bookkeeping edits a change history line", setup: bookkept("bk-req-draft.md", "bk-req-history-edited.md"), want: rrLast},
 		{name: "bookkeeping changes the Process row", setup: bookkept("bk-req-draft.md", "bk-req-process.md"), want: rrLast},

@@ -416,9 +416,9 @@ Run this after the calling command's last commit, with a clean working tree.
        On exit `0` with `ALL` alone, name none. On exit `0` with
        `PARTIAL <n>` and exactly `<n>` lines of the form
        `<12-hex-id> <subject>`, name those commits as seen by no review. On
-       any other outcome but exit `3`, name every commit of the
-       `cross-check-fixes` list (every commit of `origin/main..<D>` when
-       that list could not be read) as seen by no review. Add one sentence:
+       any other outcome but exit `3`, list every commit of
+       `origin/main..<D>`, as the `runplan` branch above does, and state
+       that which commits no review saw could not be determined. Add one sentence:
        the commits after the checkpoint mark (CHECKS fixes, the README sync,
        and the fixes of step 2.6's re-checks) — those `coverage` listed, or
        all of them when it failed — are seen by no review until the merge

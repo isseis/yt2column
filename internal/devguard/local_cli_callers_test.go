@@ -116,19 +116,119 @@ func TestClassifyCLIMentions(t *testing.T) {
 }
 
 // cliCaller is a section of a command document that runs the local CLI
-// review.
+// review. label is the section's identifier as the procedure's caller list
+// and RECORD table write it after the document's name.
 type cliCaller struct {
-	name    string
+	label   string
 	path    string
 	section func(t *testing.T, doc string) string
 }
 
+// name is the caller as the messages name it: its document and its section.
+func (c cliCaller) name() string { return path.Base(c.path) + " " + c.label }
+
 // cliCallers are the callers the procedure lists: runplan.md's step 7.7 and
 // B1, and runpr.md's step 1.
 var cliCallers = []cliCaller{
-	{"runplan.md step 7.7", runplanPath, runplanStep77},
-	{"runplan.md B1", runplanPath, runplanB1},
-	{"runpr.md step 1", runprPath, headingSection(runprStep1)},
+	{"step 7.7", runplanPath, runplanStep77},
+	{"B1", runplanPath, runplanB1},
+	{"step 1", runprPath, headingSection(runprStep1)},
+}
+
+// callerPairs returns, for an entry of the procedure that names callers (a
+// caller list item or a RECORD table cell), the callers of cliCallers it
+// names: those whose document is the entry's first code span and whose label
+// follows it as a whole identifier. ok is false when the entry names a
+// caller's document but none of its sections, so an entry whose section
+// identifier changed is not read as naming nothing.
+func callerPairs(entry string) (names []string, ok bool) {
+	entry = flat(entry)
+	file, found := doctestutil.FirstCodeSpan(entry)
+	if !found {
+		return nil, true
+	}
+	_, rest, _ := strings.Cut(entry, "`"+file+"`")
+	callerDoc := false
+	for _, c := range cliCallers {
+		if path.Base(c.path) != file {
+			continue
+		}
+		callerDoc = true
+		if containsIdentifier(rest, c.label) {
+			names = append(names, c.name())
+		}
+	}
+	return names, !callerDoc || len(names) > 0
+}
+
+// containsIdentifier reports whether label occurs in text with no letter or
+// digit right before it, and neither a letter or digit nor a '.' followed by
+// a digit right after it, so "step 1" matches neither "step 10" nor
+// "step 1.2".
+func containsIdentifier(text, label string) bool {
+	for from := 0; ; {
+		at := strings.Index(text[from:], label)
+		if at < 0 {
+			return false
+		}
+		start, end := from+at, from+at+len(label)
+		before := start == 0 || !isIdentRune(rune(text[start-1]))
+		after := end == len(text) || !isIdentRune(rune(text[end])) &&
+			(text[end] != '.' || end+1 == len(text) || !unicode.IsDigit(rune(text[end+1])))
+		if before && after {
+			return true
+		}
+		from = start + 1
+	}
+}
+
+// isIdentRune reports whether r continues a section identifier.
+func isIdentRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
+
+// TestCallerPairs: an entry names a caller only by its document and its
+// section identifier together.
+func TestCallerPairs(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, entry string
+		want        []string
+		ok          bool
+	}{
+		{"two_sections_wrapped", "`runplan.md` step 7.7, and \"Before\n  the PR\", B1 (the net)", []string{"runplan.md step 7.7", "runplan.md B1"}, true},
+		{"one_section", "`runpr.md` step 1 (a standalone change)", []string{"runpr.md step 1"}, true},
+		{"longer_step_number", "`runpr.md` step 10", nil, false},
+		{"sub_step", "`runpr.md` step 1.2", nil, false},
+		{"section_renamed", "`runplan.md` step 7.8", nil, false},
+		{"other_document", "`fixpr.md` step 1", nil, true},
+		{"no_document", "none", nil, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, ok := callerPairs(tc.entry)
+			if !slices.Equal(got, tc.want) || ok != tc.ok {
+				t.Errorf("callerPairs(%q) = %v, %v, want %v, %v", tc.entry, got, ok, tc.want, tc.ok)
+			}
+		})
+	}
+}
+
+// listItems returns the items of the bulleted lists in text, each with its
+// indented continuation lines.
+func listItems(text string) []string {
+	var items []string
+	open := false
+	for line := range strings.Lines(text) {
+		switch {
+		case strings.HasPrefix(line, "- "):
+			items = append(items, strings.TrimPrefix(line, "- "))
+			open = true
+		case open && strings.HasPrefix(line, "  "):
+			items[len(items)-1] += line
+		default:
+			open = false
+		}
+	}
+	return items
 }
 
 // TestLocalCLIReviewCallers: the command documents run the local CLI review
@@ -137,9 +237,10 @@ var cliCallers = []cliCaller{
 // separated from the path (for example by a parenthesis) reads as a
 // reference and is left to the review. Every call in the documents (the procedure itself aside, which quotes the
 // form) lies in a section of cliCallers, each of them holds one, no mention
-// directly follows another run verb, the procedure's caller list names the same
-// documents as cliCallers, and the Caller column of its RECORD table names
-// them as many times as cliCallers does.
+// directly follows another run verb, and the procedure's caller list and the
+// Caller column of its RECORD table each name every caller of cliCallers,
+// by its document and its section, exactly once and no other section of a
+// caller's document.
 func TestLocalCLIReviewCallers(t *testing.T) {
 	t.Parallel()
 	const root = "../.."
@@ -147,7 +248,7 @@ func TestLocalCLIReviewCallers(t *testing.T) {
 	for _, c := range cliCallers {
 		calls := countCLIMentions(classifyCLIMentions(c.section(t, doctestutil.ReadDoc(t, c.path))), cliCall)
 		if calls == 0 {
-			t.Errorf("%s does not follow %s", c.name, localCLIReviewName)
+			t.Errorf("%s does not follow %s", c.name(), localCLIReviewName)
 		}
 		inSections[path.Base(c.path)] += calls
 	}
@@ -168,20 +269,22 @@ func TestLocalCLIReviewCallers(t *testing.T) {
 
 	want := map[string]int{}
 	for _, c := range cliCallers {
-		want[path.Base(c.path)]++
+		want[c.name()] = 1
 	}
 	doc := doctestutil.ReadDoc(t, localCLIReviewPath)
 	intro, _, _ := strings.Cut(doc, "\n## ")
 	listed := map[string]int{}
-	for line := range strings.Lines(intro) {
-		if rest, ok := strings.CutPrefix(line, "- "); ok {
-			if file, ok := doctestutil.FirstCodeSpan(rest); ok {
-				listed[file]++
-			}
+	for _, item := range listItems(intro) {
+		names, ok := callerPairs(item)
+		if !ok {
+			t.Errorf("the caller list item %q names a caller's document but none of its caller sections", flat(item))
+		}
+		for _, n := range names {
+			listed[n]++
 		}
 	}
-	if !slices.Equal(slices.Sorted(maps.Keys(listed)), slices.Sorted(maps.Keys(want))) {
-		t.Errorf("the caller list names the documents %v, want %v", slices.Sorted(maps.Keys(listed)), slices.Sorted(maps.Keys(want)))
+	if !maps.Equal(listed, want) {
+		t.Errorf("the caller list names %v, want %v", listed, want)
 	}
 	table := doctestutil.FindTable(doc, "Caller")
 	if table == nil {
@@ -190,8 +293,12 @@ func TestLocalCLIReviewCallers(t *testing.T) {
 	column := doctestutil.ColumnIndex(table[0], "Caller")
 	rows := map[string]int{}
 	for _, row := range table[1:] {
-		if file, ok := doctestutil.FirstCodeSpan(row[column]); ok {
-			rows[file]++
+		names, ok := callerPairs(row[column])
+		if !ok {
+			t.Errorf("the RECORD table's Caller cell %q names a caller's document but none of its caller sections", row[column])
+		}
+		for _, n := range names {
+			rows[n]++
 		}
 	}
 	if !maps.Equal(rows, want) {
