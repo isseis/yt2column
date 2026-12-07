@@ -160,6 +160,11 @@ func relayPRMembers(members map[string]strictjson.Value) (headBranch, headOID st
 	if !ok {
 		return "", "", rejected("pr view headRepository")
 	}
+	// A PR from a deleted fork has a null head repository: the flag alone
+	// makes it cross-repository. A same-repository PR must name an object.
+	if isCross && head.IsNull() {
+		return "", "", ErrCrossRepository
+	}
 	if _, err := head.AsObject(); err != nil {
 		return "", "", rejected("pr view headRepository")
 	}

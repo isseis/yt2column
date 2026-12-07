@@ -245,6 +245,7 @@ func TestRelayResultRejected(t *testing.T) {
 		{"number_skipped", validHeader() + finding(1, "docs/a.md:1") + finding(3, "docs/a.md:1"), RejectFindings},
 		{"leading_zero", validHeader() + strings.Replace(findings(1), "### F1", "### F01", 1), RejectFindings},
 		{"leading_zero_after_a_finding", validHeader() + findings(1) + "### F02\n", RejectFindings},
+		{"ten_digits_after_a_finding", validHeader() + findings(1) + "### F0000000002\n", RejectFindings},
 		{"no_findings_then_finding", validHeader() + relayNoFindings + "\n" + findings(1), RejectFindings},
 		{"text_after_no_findings", validHeader() + relayNoFindings + "\nmore\n", RejectFindings},
 		{"text_before_first_finding", validHeader() + "Summary\n" + findings(1), RejectFindings},

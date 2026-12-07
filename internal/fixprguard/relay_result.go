@@ -249,8 +249,8 @@ type relayResult struct {
 // checkRelayResult checks a result file against the prompt's values. Contract:
 // the file is untrusted. It is accepted only in the form the prompt's format
 // section gives, and never repaired; a rejection names only the rule
-// (encoding, too-large, header, prompt-id, range, findings, in that order of
-// checking), and a finding whose fields do not pass is returned by number
+// (too-large, encoding, header, prompt-id, range, findings, in that order of
+// checking: a file cut at the cap may end inside a UTF-8 sequence), and a finding whose fields do not pass is returned by number
 // only. data holds at most maxRelayResultBytes+1 bytes of the file.
 func checkRelayResult(data []byte, values relayValues, loc relayLocations) (relayResult, error) {
 	if len(data) > maxRelayResultBytes {
@@ -359,9 +359,10 @@ func relayHeaderFrom(values map[string]string) (relayHeader, error) {
 var relayHeaderLine = regexp.MustCompile(`^Relay-Review-(?:[A-Za-z-]+: |End$)`)
 
 // relayDelimiter matches a finding's delimiter line and captures its number.
-// A number with a leading zero is still a delimiter, so the sequence check
-// rejects it instead of reading the line as text of the finding before it.
-var relayDelimiter = regexp.MustCompile(`^### F([0-9]{1,9})$`)
+// A number with a leading zero or of any length is still a delimiter, so the
+// sequence check (a string comparison) rejects it instead of reading the line
+// as text of the finding before it.
+var relayDelimiter = regexp.MustCompile(`^### F([0-9]+)$`)
 
 // relayFence tells a code block's opening line and returns its character and
 // its length; a line that is not one returns zero.

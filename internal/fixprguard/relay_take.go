@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/isseis/yt2column/internal/gitstate"
 	"github.com/isseis/yt2column/internal/relayinputs"
@@ -253,7 +254,8 @@ func (w *Worktree) relayLocations(ctx context.Context, rng relayinputs.CommitRan
 		// The range deleted p. The work tree is clean, so anything at p is a
 		// file git ignores, which a reviewer could have written: p names it
 		// only while nothing is there.
-		if _, err := os.Lstat(w.dir.joinName(p)); errors.Is(err, fs.ErrNotExist) {
+		// ENOTDIR: the range made a parent of p a file, so nothing can be at p.
+		if _, err := os.Lstat(w.dir.joinName(p)); errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
 			loc.paths[p] = struct{}{}
 		}
 	}

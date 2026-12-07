@@ -353,6 +353,16 @@ func TestRelayCheck(t *testing.T) {
 		{"head_repository_null", func(r relayRepo) string {
 			return strings.Replace(openPRJSON(r), `"headRepository":{"id":"R"}`, `"headRepository":null`, 1)
 		}, false, ErrResponseRejected},
+		// A PR from a deleted fork: GitHub gives no head repository, and the
+		// flag alone makes it a cross-repository PR.
+		{"cross_head_repository_null", func(r relayRepo) string {
+			return strings.Replace(strings.Replace(openPRJSON(r), `"headRepository":{"id":"R"}`, `"headRepository":null`, 1),
+				`"isCrossRepository":false`, `"isCrossRepository":true`, 1)
+		}, false, ErrCrossRepository},
+		{"cross_head_repository_string", func(r relayRepo) string {
+			return strings.Replace(strings.Replace(openPRJSON(r), `"headRepository":{"id":"R"}`, `"headRepository":"R"`, 1),
+				`"isCrossRepository":false`, `"isCrossRepository":true`, 1)
+		}, false, ErrResponseRejected},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -392,11 +402,15 @@ func TestRelayLocations(t *testing.T) {
 	r.Write(".gitignore", "build/\nignored.md\nplanted.log\n")
 	r.Write("planted.log", "x\n")
 	r.Write("gone.md", "x\n")
+	r.Write("dir/old.md", "x\n")
 	r.Git("add", "-f", "planted.log")
 	r.CommitAll("track an ignored file")
 	base := r.Head()
-	r.Git("rm", "-q", "planted.log", "gone.md")
-	r.CommitAll("delete two files")
+	r.Git("rm", "-q", "planted.log", "gone.md", "dir/old.md")
+	// The range replaces the directory with a file: dir/old.md is deleted,
+	// and nothing can be at it (lstat says ENOTDIR, not ENOENT).
+	r.Write("dir", "x\n")
+	r.CommitAll("delete three files")
 	// An ignored file written where the range deleted one: the status stays
 	// clean, and the path must not name it.
 	r.Write("planted.log", "x\n")
@@ -413,7 +427,7 @@ func TestRelayLocations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{testFile, ".gitignore", "gone.md"} {
+	for _, p := range []string{testFile, ".gitignore", "gone.md", "dir/old.md"} {
 		if _, ok := loc.paths[p]; !ok {
 			t.Errorf("%s is not a location", p)
 		}

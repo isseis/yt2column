@@ -326,8 +326,12 @@ var operationNames = []string{
 
 // OpsDigest records each operation-in-progress name of d's per-worktree git
 // directory with DirDigest (a link at the name recorded as a link, never
-// followed) and returns the SHA-256 of the record. Its error is DirDigest's.
+// followed) and returns the SHA-256 of the record. A zero d is ErrRead;
+// otherwise its error is DirDigest's.
 func OpsDigest(d Dirs) (string, error) {
+	if !d.usable() {
+		return "", ErrRead
+	}
 	h := sha256.New()
 	for _, name := range operationNames {
 		WriteField(h, name)
