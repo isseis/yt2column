@@ -3,6 +3,7 @@
 package devscripts
 
 import (
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/isseis/yt2column/internal/doctestutil"
+	"github.com/isseis/yt2column/internal/fastimporttest"
 	"github.com/isseis/yt2column/internal/snapshottest"
 )
 
@@ -122,6 +124,7 @@ type rrFixture struct {
 	forms      crossCheckForms
 	contextDoc string
 	m0, mb     string
+	mainMerged string
 }
 
 // sibling returns a new fixture with f's forms and contextDoc, for a setup
@@ -158,8 +161,12 @@ func newRRFixture(t *testing.T, form string) *rrFixture {
 	return newRRFixtureWithContext(t, form, doctestutil.ReadDoc(t, contextPath))
 }
 
-// rrBase is the value of an rrFixture's shared state: the two commits of main.
-type rrBase struct{ m0, mb string }
+// rrBase is the value of an rrFixture's shared state: the two commits of main
+// and the last commit timestamp used to build them.
+type rrBase struct {
+	m0, mb   string
+	lastTime int64
+}
 
 // rrFixtureKind is the kind of the shared state every rrFixture starts from.
 // Its key is the content of _context.md (the plan samples are fixed files of
@@ -174,9 +181,11 @@ func newRRFixtureWithContext(t *testing.T, form, contextDoc string) *rrFixture {
 	t.Helper()
 	sn := loadRRBase(t, contextDoc)
 	base := sn.Value()
+	gf := newGitFixtureFromSnapshot(t, sn)
+	gf.initFeatureShadow(base.lastTime, base.mb, base.mb)
 	return &rrFixture{
-		gitFixture: newGitFixtureFromSnapshot(t, sn),
-		form:       form, contextDoc: contextDoc, m0: base.m0, mb: base.mb,
+		gitFixture: gf,
+		form:       form, contextDoc: contextDoc, m0: base.m0, mb: base.mb, mainMerged: base.mb,
 	}
 }
 
@@ -191,33 +200,65 @@ func loadRRBase(t *testing.T, contextDoc string) snapshottest.Snapshot[rrBase] {
 // buildRRBase builds the repository of an rrFixture under dir: main has two
 // commits (m0, then mb, which adds the plans and _context.md when provided),
 // refs/remotes/origin/main points at mb, and the branch feature forks from it.
+//
+// Invariant: refs, commit trees, parents, author/committer, messages, index,
+// and work tree match legacyBuildRRBase.
 func buildRRBase(t *testing.T, dir, contextDoc string) rrBase {
 	t.Helper()
 	f := newGitFixtureIn(t, dir)
-	f.write(rrSource, "m0\n")
-	f.commit("m0")
-	m0 := f.rev("HEAD")
-	f.write(rrMarkersPlan, rrPlanSample(t, "markers.md"))
-	f.write(rrSinglePlan, rrPlanSample(t, "single.md"))
-	if contextDoc != "" {
-		f.write(contextDocRepoPath, contextDoc)
+	mbEntries := []fastimporttest.Entry{
+		{Path: rrMarkersPlan, Kind: fastimporttest.Regular, Content: []byte(rrPlanSample(t, "markers.md"))},
+		{Path: rrSinglePlan, Kind: fastimporttest.Regular, Content: []byte(rrPlanSample(t, "single.md"))},
 	}
-	f.commit("add the plans")
-	mb := f.rev("HEAD")
-	f.git("update-ref", "refs/remotes/origin/main", mb)
-	f.git("switch", "-q", "-c", "feature")
-	return rrBase{m0: m0, mb: mb}
-}
-
-func (f *rrFixture) head() string {
-	f.t.Helper()
-	return f.rev("HEAD")
+	if contextDoc != "" {
+		mbEntries = append(mbEntries, fastimporttest.Entry{
+			Path:    contextDocRepoPath,
+			Kind:    fastimporttest.Regular,
+			Content: []byte(contextDoc),
+		})
+	}
+	marks := f.fastImport(
+		[]fastimporttest.Commit{
+			{
+				Ref:     "refs/heads/main",
+				Mark:    1,
+				Message: fastMessage("m0"),
+				Entries: []fastimporttest.Entry{{Path: rrSource, Kind: fastimporttest.Regular, Content: []byte("m0\n")}},
+			},
+			{
+				Ref:     "refs/heads/main",
+				Mark:    2,
+				Parents: []fastimporttest.Parent{{Mark: 1}},
+				Message: fastMessage("add the plans"),
+				Entries: mbEntries,
+			},
+		},
+		[]fastReset{
+			{ref: "refs/remotes/origin/main", from: fastimporttest.Parent{Mark: 2}},
+			{ref: "refs/heads/feature", from: fastimporttest.Parent{Mark: 2}},
+		},
+		false,
+	)
+	f.gitIn(f.repo, "checkout", "-q", "-f", "feature")
+	f.initFeatureShadow(f.fastTime, marks[2], marks[2])
+	return rrBase{m0: marks[1], mb: marks[2], lastTime: f.fastTime}
 }
 
 // work commits a change to the source file with subject and returns the
 // commit.
 func (f *rrFixture) work(subject string) string {
 	f.t.Helper()
+	if f.onFeature && !f.pendingWrites && f.srcKnown {
+		f.srcContent += subject + "\n"
+		return f.fastCommit(
+			"refs/heads/feature",
+			[]fastimporttest.Parent{{OID: f.head()}},
+			subject,
+			[]fastimporttest.Entry{{Path: rrSource, Kind: fastimporttest.Regular, Content: []byte(f.srcContent)}},
+			true,
+		)
+	}
+	f.syncWorkTree()
 	data, err := os.ReadFile(filepath.Join(f.repo, rrSource))
 	if err != nil {
 		f.t.Fatal(err)
@@ -227,6 +268,36 @@ func (f *rrFixture) work(subject string) string {
 	return f.head()
 }
 
+// workPair commits two consecutive source changes in a single fast-import
+// stream and returns both commit IDs.
+func (f *rrFixture) workPair(first, second string) (string, string) {
+	f.t.Helper()
+	if !f.onFeature || f.pendingWrites || !f.srcKnown {
+		return f.work(first), f.work(second)
+	}
+	head := f.head()
+	c1Content := f.srcContent + first + "\n"
+	c2Content := c1Content + second + "\n"
+	marks := f.fastImport([]fastimporttest.Commit{
+		{
+			Ref:     "refs/heads/feature",
+			Mark:    1,
+			Parents: []fastimporttest.Parent{{OID: head}},
+			Message: fastMessage(first),
+			Entries: []fastimporttest.Entry{{Path: rrSource, Kind: fastimporttest.Regular, Content: []byte(c1Content)}},
+		},
+		{
+			Ref:     "refs/heads/feature",
+			Mark:    2,
+			Parents: []fastimporttest.Parent{{Mark: 1}},
+			Message: fastMessage(second),
+			Entries: []fastimporttest.Entry{{Path: rrSource, Kind: fastimporttest.Regular, Content: []byte(c2Content)}},
+		},
+	}, nil, true)
+	f.srcContent = c2Content
+	return marks[1], marks[2]
+}
+
 // record makes an empty commit whose message is subject and body.
 func (f *rrFixture) record(subject string, body ...string) {
 	f.t.Helper()
@@ -234,7 +305,13 @@ func (f *rrFixture) record(subject string, body ...string) {
 	if len(body) > 0 {
 		message += "\n\n" + strings.Join(body, "\n")
 	}
-	f.git("commit", "-q", "--allow-empty", "-m", message)
+	if f.onFeature && !f.pendingWrites {
+		f.fastCommit("refs/heads/feature", []fastimporttest.Parent{{OID: f.head()}}, message, nil, true)
+		return
+	}
+	f.syncWorkTree()
+	f.gitIn(f.repo, "commit", "-q", "--allow-empty", "-m", message)
+	f.invalidateHeadCache()
 }
 
 // seen is a seen-range line for start..end reviewed by cli, in the form of
@@ -246,6 +323,16 @@ func (f *rrFixture) seen(start, end, cli string) string {
 // plan writes the sample to the plan at path and commits it alone.
 func (f *rrFixture) plan(path, sample string) {
 	f.t.Helper()
+	if f.onFeature && !f.pendingWrites {
+		f.fastCommit(
+			"refs/heads/feature",
+			[]fastimporttest.Parent{{OID: f.head()}},
+			"update the plan with "+sample,
+			[]fastimporttest.Entry{{Path: path, Kind: fastimporttest.Regular, Content: []byte(rrPlanSample(f.t, sample))}},
+			true,
+		)
+		return
+	}
 	f.write(path, rrPlanSample(f.t, sample))
 	f.commit("update the plan with " + sample)
 }
@@ -254,7 +341,12 @@ func (f *rrFixture) plan(path, sample string) {
 // commit.
 func (f *rrFixture) merge(side string) string {
 	f.t.Helper()
-	f.git("merge", "-q", "--no-ff", "--no-edit", side)
+	f.syncWorkTree()
+	f.srcKnown = false
+	f.featurePathsKnown = false
+	f.featurePaths = nil
+	f.gitIn(f.repo, "merge", "-q", "--no-ff", "--no-edit", side)
+	f.invalidateHeadCache()
 	return f.head()
 }
 
@@ -262,12 +354,13 @@ func (f *rrFixture) merge(side string) string {
 // to its own file, comes back to feature, and returns the commit.
 func (f *rrFixture) side(name, base string) string {
 	f.t.Helper()
-	f.git("switch", "-q", "-c", name, base)
-	f.write(name+".txt", name+"\n")
-	f.commit(name)
-	commit := f.head()
-	f.git("switch", "-q", "feature")
-	return commit
+	return f.fastCommit(
+		"refs/heads/"+name,
+		[]fastimporttest.Parent{{OID: base}},
+		name,
+		[]fastimporttest.Entry{{Path: name + ".txt", Kind: fastimporttest.Regular, Content: []byte(name + "\n")}},
+		false,
+	)
 }
 
 // mainMerge moves origin/main on by a commit adding docs/<name>.md, merges it
@@ -282,21 +375,57 @@ func (f *rrFixture) mainMerge(name string) string {
 
 // mainMergeFiles is mainMerge with origin/main's commit, subject name,
 // writing files (path to content) instead.
+//
+// Invariant: next advances refs/remotes/origin/main with files and merge joins
+// feature and next with git merge's default commit message, keeping the
+// confirmable-merge premise check intact. Fast-import is used only when on
+// feature with no pending writes, oldMain is already merged into feature, and
+// every path in files is known not to overlap with any path touched on feature
+// since oldMain; otherwise real git merge computes the three-way merge tree.
 func (f *rrFixture) mainMergeFiles(name string, files map[string]string) string {
 	f.t.Helper()
 	first := f.head()
-	f.git("switch", "-q", "--detach", "refs/remotes/origin/main")
-	for path, content := range files {
-		f.write(path, content)
+	oldMain := f.originMainOID()
+	if oldMain == "" {
+		oldMain = f.rev("refs/remotes/origin/main")
 	}
-	f.commit(name)
-	next := f.head()
-	f.git("switch", "-q", "feature")
-	f.git("update-ref", "refs/remotes/origin/main", next)
-	merge := f.merge(next)
-	parents := strings.Fields(f.git("rev-list", "--parents", "-n", "1", merge))
-	branch := strings.Fields(f.git("rev-list", merge, "^refs/remotes/origin/main"))
-	base := strings.TrimSpace(f.git("merge-base", merge, "refs/remotes/origin/main"))
+	var next, merge string
+	if f.onFeature && !f.pendingWrites && f.mainMerged != "" && oldMain == f.mainMerged && f.featurePathsDisjoint(files) {
+		entries := fastEntriesSorted(files)
+		next = f.fastCommit("refs/remotes/origin/main", []fastimporttest.Parent{{OID: oldMain}}, name, entries, false)
+		savedPaths, savedKnown := f.featurePaths, f.featurePathsKnown
+		merge = f.fastCommit(
+			"refs/heads/feature",
+			[]fastimporttest.Parent{{OID: first}, {OID: next}},
+			"Merge commit '"+next+"' into feature",
+			entries,
+			true,
+		)
+		f.featurePaths = savedPaths
+		f.featurePathsKnown = savedKnown
+		f.mainMerged = next
+	} else {
+		f.git("switch", "-q", "-d", oldMain)
+		for path, content := range files {
+			f.write(path, content)
+		}
+		f.commit(name)
+		next = f.head()
+		f.git("update-ref", "refs/remotes/origin/main", next)
+		f.git("switch", "-q", "feature")
+		f.git("merge", "-q", "--no-ff", "--no-edit", next)
+		merge = f.head()
+		f.mainMerged = ""
+	}
+	for path := range files {
+		if cleanFixturePath(path) == rrSource {
+			f.srcKnown = false
+			break
+		}
+	}
+	parents := strings.Fields(f.gitRaw("rev-list", "--parents", "-n", "1", merge))
+	branch := strings.Fields(f.gitRaw("rev-list", merge, "^refs/remotes/origin/main"))
+	base := strings.TrimSpace(f.gitRaw("merge-base", merge, "refs/remotes/origin/main"))
 	if len(parents) != 3 || parents[1] != first || parents[2] != next ||
 		(!slices.Contains(branch, first) && first != base) {
 		f.t.Fatalf("the merge of origin/main %v is not a confirmable merge commit, so the case checks nothing", parents)
@@ -314,7 +443,28 @@ func (f *rrFixture) mainMergeFiles(name string, files map[string]string) string 
 func (f *rrFixture) unconfirmableMerge(shape string) string {
 	f.t.Helper()
 	head := f.head()
-	old := f.rev("refs/remotes/origin/main")
+	old := f.originMainOID()
+	if old == "" {
+		old = f.rev("refs/remotes/origin/main")
+	}
+	if shape == "octopus" && f.onFeature && !f.pendingWrites {
+		marks := f.fastImport([]fastimporttest.Commit{
+			{
+				Ref:     "refs/remotes/origin/main",
+				Mark:    1,
+				Parents: []fastimporttest.Parent{{OID: old}},
+				Message: fastMessage("main moves on"),
+			},
+			{
+				Ref:     "refs/heads/feature",
+				Mark:    2,
+				Parents: []fastimporttest.Parent{{OID: head}, {Mark: 1}, {OID: old}},
+				Message: fastMessage("merge octopus"),
+			},
+		}, nil, true)
+		f.mainMerged = ""
+		return marks[2]
+	}
 	next := strings.TrimSpace(f.git("commit-tree", f.rev(old+"^{tree}"), "-p", old, "-m", "main moves on"))
 	f.git("update-ref", "refs/remotes/origin/main", next)
 	var parents []string
@@ -329,6 +479,7 @@ func (f *rrFixture) unconfirmableMerge(shape string) string {
 	args := append([]string{"commit-tree", f.rev(head + "^{tree}")}, parents...)
 	merge := strings.TrimSpace(f.git(append(args, "-m", "merge "+shape)...))
 	f.git("reset", "-q", "--hard", merge)
+	f.mainMerged = ""
 	return merge
 }
 
@@ -338,9 +489,9 @@ func (f *rrFixture) unconfirmableMerge(shape string) string {
 func (f *rrFixture) partial(ids ...string) []string {
 	f.t.Helper()
 	out := []string{"PARTIAL " + strconv.Itoa(len(ids))}
-	for c := range strings.FieldsSeq(f.git("rev-list", "--reverse", "HEAD", "^refs/remotes/origin/main")) {
+	for c := range strings.FieldsSeq(f.gitRaw("rev-list", "--reverse", "HEAD", "^refs/remotes/origin/main")) {
 		if slices.Contains(ids, c) {
-			subject := strings.TrimSpace(f.git("log", "-1", "--format=%s", c))
+			subject := strings.TrimSpace(f.gitRaw("log", "-1", "--format=%s", c))
 			out = append(out, c[:12]+" "+subject)
 		}
 	}
@@ -413,6 +564,35 @@ const rrReq = "docs/tasks/0001_markers/01_requirements.md"
 // Only the last commit is unseen unless it is a bookkeeping commit.
 func bookkept(before, after string) func(f *rrFixture) []string {
 	return func(f *rrFixture) []string {
+		if f.onFeature && !f.pendingWrites && f.srcKnown {
+			f.srcContent += "c1\n"
+			c1 := f.fastCommit(
+				"refs/heads/feature",
+				[]fastimporttest.Parent{{OID: f.head()}},
+				"c1",
+				[]fastimporttest.Entry{
+					{Path: rrReq, Kind: fastimporttest.Regular, Content: []byte(rrPlanSample(f.t, before))},
+					{Path: rrSource, Kind: fastimporttest.Regular, Content: []byte(f.srcContent)},
+				},
+				true,
+			)
+			marks := f.fastImport([]fastimporttest.Commit{
+				{
+					Ref:     "refs/heads/feature",
+					Mark:    1,
+					Parents: []fastimporttest.Parent{{OID: c1}},
+					Message: fastMessage("record\n\n" + f.seen(f.mb, c1, "coderabbit")),
+				},
+				{
+					Ref:     "refs/heads/feature",
+					Mark:    2,
+					Parents: []fastimporttest.Parent{{Mark: 1}},
+					Message: fastMessage("bookkeeping"),
+					Entries: []fastimporttest.Entry{{Path: rrReq, Kind: fastimporttest.Regular, Content: []byte(rrPlanSample(f.t, after))}},
+				},
+			}, nil, true)
+			return []string{"none", marks[2]}
+		}
 		f.write(rrReq, rrPlanSample(f.t, before))
 		c1 := f.work("c1")
 		f.record("record", f.seen(f.mb, c1, "coderabbit"))
@@ -926,11 +1106,34 @@ func coverageCases() []rrCase {
 		// One seen-range line over the whole branch sees the commits of the
 		// earlier phase groups, which no record of their own covers.
 		{name: "branch-wide seen range over earlier phase groups", setup: func(f *rrFixture) []string {
-			f.work("group 1")
-			f.record("implementation record", "Implementation model: x")
-			f.work("group 2")
-			f.record("record", f.seen(f.mb, f.head(), "coderabbit"))
-			return rrNone(f, "")
+			head := f.head()
+			s1 := f.srcContent + "group 1\n"
+			s2 := s1 + "group 2\n"
+			marks := f.fastImport([]fastimporttest.Commit{
+				{
+					Ref:     "refs/heads/feature",
+					Mark:    1,
+					Parents: []fastimporttest.Parent{{OID: head}},
+					Message: fastMessage("group 1"),
+					Entries: []fastimporttest.Entry{{Path: rrSource, Kind: fastimporttest.Regular, Content: []byte(s1)}},
+				},
+				{
+					Ref:     "refs/heads/feature",
+					Mark:    2,
+					Parents: []fastimporttest.Parent{{Mark: 1}},
+					Message: fastMessage("implementation record\n\nImplementation model: x"),
+				},
+				{
+					Ref:     "refs/heads/feature",
+					Mark:    3,
+					Parents: []fastimporttest.Parent{{Mark: 2}},
+					Message: fastMessage("group 2"),
+					Entries: []fastimporttest.Entry{{Path: rrSource, Kind: fastimporttest.Regular, Content: []byte(s2)}},
+				},
+			}, nil, true)
+			f.srcContent = s2
+			rec := f.fastCommit("refs/heads/feature", []fastimporttest.Parent{{OID: marks[3]}}, "record\n\n"+f.seen(f.mb, marks[3], "coderabbit"), nil, true)
+			return []string{"none", rec}
 		}, want: rrAll},
 		// The cross-check records coverage counts, by SIDE.
 		{name: "heavy run record at heavy", setup: func(f *rrFixture) []string {
@@ -1315,34 +1518,135 @@ func rrConfigScenarios() []rrConfigScenario {
 // plan checkbox commit, a seen commit, and an unseen commit whose file name
 // and subject are not ASCII (so core.quotePath and i18n.logOutputEncoding
 // change plain git's output).
+//
+// Invariant: commits, messages, author/committer, index, and work tree match
+// legacyRRConfigBranch.
 func rrConfigBranch(f *rrFixture) []string {
+	if !f.srcKnown {
+		f.syncWorkTree()
+		data, err := os.ReadFile(filepath.Join(f.repo, rrSource))
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		f.srcContent = string(data)
+		f.srcKnown = true
+	}
 	// The attribute names a driver only the diff driver scenario defines.
-	f.write(".gitattributes", "*.md diff=upper\n")
-	f.commit("attributes")
-	f.record("record", f.seen(f.mb, f.head(), "coderabbit"))
-	f.plan(rrMarkersPlan, "markers-created.md")
-	c := f.work("c1")
-	f.record("record", f.seen(f.mb, c, "coderabbit"))
-	f.write("caf\u00e9.txt", "x\n")
-	f.commit("unseen caf\u00e9")
-	return rrNone(f, rrMarkersPlan)
+	attrOID := f.fastCommit(
+		"refs/heads/feature",
+		[]fastimporttest.Parent{{OID: f.head()}},
+		"attributes",
+		[]fastimporttest.Entry{{Path: ".gitattributes", Kind: fastimporttest.Regular, Content: []byte("*.md diff=upper\n")}},
+		true,
+	)
+	f.srcContent += "c1\n"
+	mid := f.fastImport([]fastimporttest.Commit{
+		{
+			Ref:     "refs/heads/feature",
+			Mark:    1,
+			Parents: []fastimporttest.Parent{{OID: attrOID}},
+			Message: fastMessage("record\n\n" + f.seen(f.mb, attrOID, "coderabbit")),
+		},
+		{
+			Ref:     "refs/heads/feature",
+			Mark:    2,
+			Parents: []fastimporttest.Parent{{Mark: 1}},
+			Message: fastMessage("update the plan with markers-created.md"),
+			Entries: []fastimporttest.Entry{{Path: rrMarkersPlan, Kind: fastimporttest.Regular, Content: []byte(rrPlanSample(f.t, "markers-created.md"))}},
+		},
+		{
+			Ref:     "refs/heads/feature",
+			Mark:    3,
+			Parents: []fastimporttest.Parent{{Mark: 2}},
+			Message: fastMessage("c1"),
+			Entries: []fastimporttest.Entry{{Path: rrSource, Kind: fastimporttest.Regular, Content: []byte(f.srcContent)}},
+		},
+	}, nil, true)
+	tail := f.fastImport([]fastimporttest.Commit{
+		{
+			Ref:     "refs/heads/feature",
+			Mark:    1,
+			Parents: []fastimporttest.Parent{{OID: mid[3]}},
+			Message: fastMessage("record\n\n" + f.seen(f.mb, mid[3], "coderabbit")),
+		},
+		{
+			Ref:     "refs/heads/feature",
+			Mark:    2,
+			Parents: []fastimporttest.Parent{{Mark: 1}},
+			Message: fastMessage("unseen caf\u00e9"),
+			Entries: []fastimporttest.Entry{{Path: "caf\u00e9.txt", Kind: fastimporttest.Regular, Content: []byte("x\n")}},
+		},
+	}, nil, true)
+	f.syncWorkTree()
+	return []string{"none", tail[2], rrMarkersPlan}
 }
 
 // rrConfigGroup is the shared state of one group of configuration scenarios:
-// the branch the build made, the arguments it returned, and the commits of
-// the fixture it started from. The repository is under "state/repo" of the
-// snapshot's directory.
+// the branch the build made, the arguments it returned, the commits of the
+// fixture it started from, and the fixture metadata (cached refs and lazy
+// fast-import state) observed at the end of the build. The repository is
+// under "state/repo" of the snapshot's directory.
 type rrConfigGroup struct {
-	args   []string
-	m0, mb string
+	args              []string
+	m0, mb            string
+	head              string
+	originMain        string
+	mainMerged        string
+	fastTime          int64
+	workTreeDirty     bool
+	pendingWrites     bool
+	onFeature         bool
+	srcContent        string
+	srcKnown          bool
+	featurePaths      map[string]struct{}
+	featurePathsKnown bool
+}
+
+func snapshotConfigGroup(f *rrFixture, args []string) rrConfigGroup {
+	g := rrConfigGroup{
+		args:              args,
+		m0:                f.m0,
+		mb:                f.mb,
+		mainMerged:        f.mainMerged,
+		fastTime:          f.fastTime,
+		workTreeDirty:     f.workTreeDirty,
+		pendingWrites:     f.pendingWrites,
+		onFeature:         f.onFeature,
+		srcContent:        f.srcContent,
+		srcKnown:          f.srcKnown,
+		featurePaths:      maps.Clone(f.featurePaths),
+		featurePathsKnown: f.featurePathsKnown,
+	}
+	if f.cachedHeadOK {
+		g.head = f.cachedHead
+	}
+	if f.cachedOriginMainOK {
+		g.originMain = f.cachedOriginMain
+	}
+	return g
+}
+
+func applyConfigGroupState(gf *gitFixture, g rrConfigGroup) {
+	gf.fastTime = g.fastTime
+	gf.workTreeDirty = g.workTreeDirty
+	gf.pendingWrites = g.pendingWrites
+	gf.onFeature = g.onFeature
+	gf.srcContent = g.srcContent
+	gf.srcKnown = g.srcKnown
+	gf.featurePaths = maps.Clone(g.featurePaths)
+	gf.featurePathsKnown = g.featurePathsKnown
+	gf.setCachedRefs(g.head, g.originMain)
+}
+
+func cloneConfigGroup(g rrConfigGroup) rrConfigGroup {
+	g.args = slices.Clone(g.args)
+	g.featurePaths = maps.Clone(g.featurePaths)
+	return g
 }
 
 // rrConfigGroupKind is the kind of the group branches. Decide is not run
 // while one is built (the build only makes commits).
-var rrConfigGroupKind = snapshottest.NewKind("rrConfigBranch", func(g rrConfigGroup) rrConfigGroup {
-	g.args = slices.Clone(g.args)
-	return g
-})
+var rrConfigGroupKind = snapshottest.NewKind("rrConfigBranch", cloneConfigGroup)
 
 // rrBeforeRunKind is the kind of the runs without a setting: what decide
 // printed and returned on a group's branch, run once per group.
@@ -1357,7 +1661,7 @@ func loadRRConfigGroup(t *testing.T, groupKey []string, form string, forms cross
 	return snapshottest.Load(t, snapshotStore, rrConfigGroupKind, groupKey, func(bt *testing.T, dir string) rrConfigGroup {
 		f := newRRBuildFixture(bt, dir, form, forms, contextDoc)
 		args := build(f)
-		return rrConfigGroup{args: args, m0: f.m0, mb: f.mb}
+		return snapshotConfigGroup(f, args)
 	})
 }
 
@@ -1370,9 +1674,13 @@ func newRRBuildFixture(bt *testing.T, dir, form string, forms crossCheckForms, c
 	stateDir := filepath.Join(dir, "state")
 	bs.CopyTo(bt, stateDir)
 	b := bs.Value()
+	gf := &gitFixture{
+		t: bt, home: bt.TempDir(), tmp: bt.TempDir(), repo: filepath.Join(stateDir, "repo"),
+	}
+	gf.initFeatureShadow(b.lastTime, b.mb, b.mb)
 	return &rrFixture{
-		gitFixture: &gitFixture{t: bt, home: bt.TempDir(), tmp: bt.TempDir(), repo: filepath.Join(stateDir, "repo")},
-		form:       form, forms: forms, contextDoc: contextDoc, m0: b.m0, mb: b.mb,
+		gitFixture: gf,
+		form:       form, forms: forms, contextDoc: contextDoc, m0: b.m0, mb: b.mb, mainMerged: b.mb,
 	}
 }
 
@@ -1380,9 +1688,11 @@ func newRRBuildFixture(bt *testing.T, dir, form string, forms crossCheckForms, c
 func rrFixtureOverGroup(t *testing.T, sn snapshottest.Snapshot[rrConfigGroup], form string, forms crossCheckForms, contextDoc string) *rrFixture {
 	t.Helper()
 	g := sn.Value()
+	gf := newGitFixtureFromSnapshotAt(t, sn, "state/repo")
+	applyConfigGroupState(gf, g)
 	return &rrFixture{
-		gitFixture: newGitFixtureFromSnapshotAt(t, sn, "state/repo"),
-		form:       form, forms: forms, contextDoc: contextDoc, m0: g.m0, mb: g.mb,
+		gitFixture: gf,
+		form:       form, forms: forms, contextDoc: contextDoc, m0: g.m0, mb: g.mb, mainMerged: g.mainMerged,
 	}
 }
 
@@ -1447,9 +1757,11 @@ func rrFixtureOverGroupAt(bt *testing.T, sn snapshottest.Snapshot[rrConfigGroup]
 	copyDir := filepath.Join(dir, "state")
 	sn.CopyTo(bt, copyDir)
 	g := sn.Value()
+	gf := &gitFixture{t: bt, home: bt.TempDir(), tmp: bt.TempDir(), repo: filepath.Join(copyDir, "state", "repo")}
+	applyConfigGroupState(gf, g)
 	return &rrFixture{
-		gitFixture: &gitFixture{t: bt, home: bt.TempDir(), tmp: bt.TempDir(), repo: filepath.Join(copyDir, "state", "repo")},
-		form:       form, forms: forms, contextDoc: contextDoc, m0: g.m0, mb: g.mb,
+		gitFixture: gf,
+		form:       form, forms: forms, contextDoc: contextDoc, m0: g.m0, mb: g.mb, mainMerged: g.mainMerged,
 	}
 }
 
@@ -1516,17 +1828,15 @@ func loadRRCase(t *testing.T, key []string, c rrCase, form string, forms crossCh
 	t.Helper()
 	return snapshottest.Load(t, snapshotStore, rrCaseKind, key, func(bt *testing.T, dir string) rrConfigGroup {
 		bf := newRRBuildFixture(bt, dir, form, forms, contextDoc)
-		return rrConfigGroup{args: c.setup(bf), m0: bf.m0, mb: bf.mb}
+		args := c.setup(bf)
+		return snapshotConfigGroup(bf, args)
 	})
 }
 
 // rrCaseKind is the kind of the prepared state of a shared case; it reuses
 // rrConfigGroup's shape (the arguments setup returned and the fixture's
 // commits).
-var rrCaseKind = snapshottest.NewKind("rrCase", func(g rrConfigGroup) rrConfigGroup {
-	g.args = slices.Clone(g.args)
-	return g
-})
+var rrCaseKind = snapshottest.NewKind("rrCase", cloneConfigGroup)
 
 // patternOverlapCase is a _context.md whose heavy (cross-check) and light
 // (cross-check-light) patterns either can match one model ID (overlap) or
@@ -1928,6 +2238,16 @@ func (f *rrFixture) localFixesAfterAttempt(start, end string) string {
 // readme commits a change to README.en.md alone.
 func (f *rrFixture) readme(content string) {
 	f.t.Helper()
+	if f.onFeature && !f.pendingWrites {
+		f.fastCommit(
+			"refs/heads/feature",
+			[]fastimporttest.Parent{{OID: f.head()}},
+			"sync README.en.md",
+			[]fastimporttest.Entry{{Path: "README.en.md", Kind: fastimporttest.Regular, Content: []byte(content)}},
+			true,
+		)
+		return
+	}
 	f.write("README.en.md", content)
 	f.commit("sync README.en.md")
 }
@@ -2126,60 +2446,51 @@ func crossCheckCases() []rrCase {
 		}, want: func(f *rrFixture) []string { return []string{"MISSING " + f.rev("HEAD~3")} }},
 		// The fixes of the same run.
 		{name: "fix inside a seen range of the record's commit", setup: func(f *rrFixture) []string {
-			c1 := f.work("c1")
-			fix := f.work("fix")
+			c1, fix := f.workPair("c1", "fix")
 			f.record("record", f.fableRun(f.mb, c1), f.seen(f.mb, fix, "coderabbit"))
 			return launch(f)
 		}, want: rrValid},
 		{name: "fix inside a not-run line of the record's commit", setup: func(f *rrFixture) []string {
-			c1 := f.work("c1")
-			fix := f.work("fix")
+			c1, fix := f.workPair("c1", "fix")
 			f.record("record", f.fableRun(f.mb, c1), f.localNotRun(c1, fix))
 			return launch(f)
 		}, want: rrValid},
 		{name: "fix inside a fixes-after-the-attempt line of the record's commit", setup: func(f *rrFixture) []string {
-			c1 := f.work("c1")
-			fix := f.work("fix")
+			c1, fix := f.workPair("c1", "fix")
 			f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"), f.localFixesAfterAttempt(c1, fix))
 			return launch(f)
 		}, want: rrValid},
 		{name: "fix inside a Cross-check fixes line of the record's commit", setup: func(f *rrFixture) []string {
-			c1 := f.work("c1")
-			fix := f.work("fix")
+			c1, fix := f.workPair("c1", "fix")
 			f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"), f.crossCheckFixes(c1, fix))
 			return launch(f)
 		}, want: rrValid},
 		{name: "fix inside a Cross-check fixes line before a merge", setup: func(f *rrFixture) []string {
-			c1 := f.work("c1")
-			fix := f.work("fix")
+			c1, fix := f.workPair("c1", "fix")
 			f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"), f.crossCheckFixes(f.mb, fix))
 			f.mainMerge("m2")
 			return launch(f)
 		}, want: func(f *rrFixture) []string { return []string{"MERGE 1", f.head()} }},
 		{name: "fix inside a Merge gate fixes line of the record's commit rejected", setup: func(f *rrFixture) []string {
-			c1 := f.work("c1")
-			fix := f.work("fix")
+			c1, fix := f.workPair("c1", "fix")
 			f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"), f.mergeGateFixes(c1, fix))
 			return launch(f)
 		}, want: rrMissing("HEAD~2")},
 		{name: "fix inside a malformed Cross-check fixes line rejected", setup: func(f *rrFixture) []string {
-			c1 := f.work("c1")
-			fix := f.work("fix")
+			c1, fix := f.workPair("c1", "fix")
 			line := f.crossCheckFixes(c1, fix)
 			f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"),
 				"  "+line, line+" extra", "see "+line)
 			return launch(f)
 		}, want: rrMissing("HEAD~2")},
 		{name: "fix inside a local not-run line with nested parentheses", setup: func(f *rrFixture) []string {
-			c1 := f.work("c1")
-			fix := f.work("fix")
+			c1, fix := f.workPair("c1", "fix")
 			f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"),
 				f.localNotRunKind(c1, fix, "other (retry)"))
 			return launch(f)
 		}, want: rrValid},
 		{name: "fix inside a malformed local not-run line rejected", setup: func(f *rrFixture) []string {
-			c1 := f.work("c1")
-			fix := f.work("fix")
+			c1, fix := f.workPair("c1", "fix")
 			base := f.localNotRun(c1, fix)
 			f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"),
 				strings.TrimSuffix(base, ")"),
@@ -2187,39 +2498,33 @@ func crossCheckCases() []rrCase {
 			return launch(f)
 		}, want: rrMissing("HEAD~2")},
 		{name: "fix inside a Cross-check fixes line of a later commit rejected", setup: func(f *rrFixture) []string {
-			c1 := f.work("c1")
-			fix := f.work("fix")
+			c1, fix := f.workPair("c1", "fix")
 			f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"))
 			f.record("fixes", f.crossCheckFixes(c1, fix))
 			return launch(f)
 		}, want: rrMissing("HEAD~3")},
 		{name: "fix inside a codex seen range of the record's commit", setup: func(f *rrFixture) []string {
-			c1 := f.work("c1")
-			fix := f.work("fix")
+			c1, fix := f.workPair("c1", "fix")
 			f.record("record", f.fableRun(f.mb, c1), f.seen(f.mb, fix, "codex"))
 			return launch(f)
 		}, want: rrMissing("HEAD~2")},
 		{name: "fix with codex and coderabbit seen ranges on the record's commit", setup: func(f *rrFixture) []string {
-			c1 := f.work("c1")
-			fix := f.work("fix")
+			c1, fix := f.workPair("c1", "fix")
 			f.record("record", f.fableRun(f.mb, c1), f.seen(f.mb, fix, "codex"), f.seen(f.mb, fix, "coderabbit"))
 			return launch(f)
 		}, want: rrValid},
 		{name: "fix with codex seen range and not-run line on the record's commit", setup: func(f *rrFixture) []string {
-			c1 := f.work("c1")
-			fix := f.work("fix")
+			c1, fix := f.workPair("c1", "fix")
 			f.record("record", f.fableRun(f.mb, c1), f.seen(f.mb, fix, "codex"), f.localNotRun(c1, fix))
 			return launch(f)
 		}, want: rrValid},
 		{name: "fix outside every range of the record's commit", setup: func(f *rrFixture) []string {
-			c1 := f.work("c1")
-			f.work("fix")
+			c1, _ := f.workPair("c1", "fix")
 			f.record("record", f.fableRun(f.mb, c1), f.seen(f.mb, c1, "coderabbit"))
 			return launch(f)
 		}, want: rrMissing("HEAD~2")},
 		{name: "fix inside a range of a later commit", setup: func(f *rrFixture) []string {
-			c1 := f.work("c1")
-			fix := f.work("fix")
+			c1, fix := f.workPair("c1", "fix")
 			f.record("record", f.fableRun(f.mb, c1))
 			f.record("record", f.seen(f.mb, fix, "coderabbit"))
 			return launch(f)
@@ -3008,13 +3313,7 @@ func TestReviewRecordsCrossCheck(t *testing.T) {
 		t.Run("symlinked _context.md on origin/main", func(t *testing.T) {
 			t.Parallel()
 			f := newRRFixtureWithContext(t, form, "")
-			linkPath := filepath.Join(f.repo, filepath.FromSlash(contextDocRepoPath))
-			if err := os.MkdirAll(filepath.Dir(linkPath), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Symlink("target.md", linkPath); err != nil {
-				t.Fatal(err)
-			}
+			f.symlink(contextDocRepoPath, "target.md")
 			f.commit("add symlinked context")
 			f.mb = f.head()
 			f.git("update-ref", "refs/remotes/origin/main", f.mb)
@@ -3461,7 +3760,7 @@ func crossCheckFixesCases() []rrCase {
 	list := func(f *rrFixture, ids ...string) []string {
 		out := []string{"LIST " + strconv.Itoa(len(ids))}
 		for _, id := range ids {
-			subject := strings.TrimSpace(f.git("log", "-1", "--format=%s", id))
+			subject := strings.TrimSpace(f.gitRaw("log", "-1", "--format=%s", id))
 			out = append(out, id[:12]+" "+subject)
 		}
 		return out

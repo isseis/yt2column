@@ -18,6 +18,9 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/isseis/yt2column/internal/fastimporttest"
+	"github.com/isseis/yt2column/internal/snapshottest"
 )
 
 const (
@@ -26,6 +29,12 @@ const (
 	// testExtensionDir is the checkout extension directory the TAP parser
 	// tests give parseTAP.
 	testExtensionDir = "/checkout/extension"
+	// testGitIdentity matches the repository user.name and user.email configured
+	// by newTestRepo.
+	testGitIdentity    = "Test <test@example.com>"
+	fastImportBaseTime = int64(1800000000)
+	fastImportMarkBase = 1
+	fastImportMarkHead = 2
 )
 
 // requireStop fails the test unless err is an unreadable StopError at point and
@@ -148,7 +157,11 @@ var gitNames = []string{"git", "git-upload-pack"}
 
 // fakeBinDir is the only directory on the test process's PATH: it holds the
 // fakes and links to the real git programs.
-var fakeBinDir string
+var (
+	fakeBinDir            string
+	repoSnapshotStore     *snapshottest.Store
+	emptyRepoSnapshotKind = snapshottest.NewKind("empty-repo", func(m struct{}) struct{} { return m })
+)
 
 // fakeMain is what TestMain runs. A start as a fake exits here through
 // syscall.Exit, so a race-enabled binary skips the second it otherwise sleeps
@@ -163,7 +176,22 @@ func fakeMain(m *testing.M) int {
 		fmt.Fprintf(os.Stderr, "coveragecompare tests: %v\n", err)
 		return 1
 	}
+	snapDir, err := os.MkdirTemp("", "coveragecompare-snapshots-")
+	if err != nil {
+		_ = os.RemoveAll(dir)
+		fmt.Fprintf(os.Stderr, "coveragecompare tests: create snapshot dir: %v\n", err)
+		return 1
+	}
+	repoSnapshotStore = snapshottest.NewStore(snapDir)
 	code := m.Run()
+	if err := repoSnapshotStore.Close(); err != nil {
+		fmt.Fprintf(os.Stderr, "coveragecompare tests: close snapshot store: %v\n", err)
+		code = 1
+	}
+	if err := os.RemoveAll(snapDir); err != nil {
+		fmt.Fprintf(os.Stderr, "coveragecompare tests: remove snapshot dir: %v\n", err)
+		code = 1
+	}
 	_ = os.RemoveAll(dir)
 	return code
 }
@@ -567,8 +595,20 @@ func (f *fakeEnv) requireTmpEmpty() {
 
 // testRepo is a temporary git repository on branch main.
 type testRepo struct {
-	t   *testing.T
-	dir string // the worktree root, with its symbolic links resolved
+	t        *testing.T
+	dir      string // the worktree root, with its symbolic links resolved
+	fastTime int64
+}
+
+func buildEmptyTestRepo(t *testing.T, dir string) struct{} {
+	t.Helper()
+	r := &testRepo{t: t, dir: filepath.Join(dir, "repo")}
+	r.gitIn(filepath.Dir(r.dir), "init", "-q", "--template=", "-b", "main", r.dir)
+	r.git("config", "user.name", "Test")
+	r.git("config", "user.email", "test@example.com")
+	r.git("config", "commit.gpgSign", "false")
+	r.git("config", "tag.gpgSign", "false")
+	return struct{}{}
 }
 
 // newTestRepo creates an empty repository. Its git reads neither the user's
@@ -576,13 +616,71 @@ type testRepo struct {
 // signed.
 func newTestRepo(t *testing.T) *testRepo {
 	t.Helper()
-	r := &testRepo{t: t, dir: filepath.Join(resolvedTempDir(t), "repo")}
-	r.gitIn(filepath.Dir(r.dir), "init", "-q", "--template=", "-b", "main", r.dir)
-	r.git("config", "user.name", "Test")
-	r.git("config", "user.email", "test@example.com")
-	r.git("config", "commit.gpgSign", "false")
-	r.git("config", "tag.gpgSign", "false")
-	return r
+	sn := snapshottest.Load(t, repoSnapshotStore, emptyRepoSnapshotKind, nil, buildEmptyTestRepo)
+	copied := filepath.Join(resolvedTempDir(t), "state")
+	sn.CopyTo(t, copied)
+	return &testRepo{t: t, dir: filepath.Join(copied, "repo")}
+}
+
+func (r *testRepo) nextFastTime() int64 {
+	if r.fastTime == 0 {
+		r.fastTime = fastImportBaseTime
+	}
+	t := r.fastTime
+	r.fastTime++
+	return t
+}
+
+func (r *testRepo) gitInputBytes(stdin []byte, args ...string) string {
+	r.t.Helper()
+	return r.gitRunBytes(r.dir, stdin, args...)
+}
+
+func (r *testRepo) fastImport(commits []fastimporttest.Commit) map[int]string {
+	r.t.Helper()
+	var buf bytes.Buffer
+	for i, c := range commits {
+		if err := fastimporttest.Write(&buf, c); err != nil {
+			r.t.Fatalf("write fast-import commit %d: %v", i, err)
+		}
+	}
+	marksPath := filepath.Join(r.t.TempDir(), "marks")
+	r.gitInputBytes(buf.Bytes(), "fast-import", "--quiet", "--export-marks="+marksPath)
+	marks, err := fastimporttest.ReadMarks(marksPath)
+	if err != nil {
+		r.t.Fatalf("read fast-import marks: %v", err)
+	}
+	return marks
+}
+
+// fastBuildTwoCommits imports a base commit and a head commit on refs/heads/main
+// in one git fast-import call, aligns the work tree and index to HEAD, and
+// returns the base commit OID.
+func (r *testRepo) fastBuildTwoCommits(baseEntries []fastimporttest.Entry, baseMsg string, headEntries []fastimporttest.Entry, headMsg string) string {
+	r.t.Helper()
+	marks := r.fastImport([]fastimporttest.Commit{
+		{
+			Ref:       "refs/heads/main",
+			Mark:      fastImportMarkBase,
+			Author:    testGitIdentity,
+			Committer: testGitIdentity,
+			Message:   []byte(baseMsg + "\n"),
+			Time:      r.nextFastTime(),
+			Entries:   baseEntries,
+		},
+		{
+			Ref:       "refs/heads/main",
+			Mark:      fastImportMarkHead,
+			Parents:   []fastimporttest.Parent{{Mark: fastImportMarkBase}},
+			Author:    testGitIdentity,
+			Committer: testGitIdentity,
+			Message:   []byte(headMsg + "\n"),
+			Time:      r.nextFastTime(),
+			Entries:   headEntries,
+		},
+	})
+	r.git("checkout", "-q", "-f", "main")
+	return marks[fastImportMarkBase]
 }
 
 // git runs git in the worktree for the test's setup and returns its output.
@@ -594,19 +692,21 @@ func (r *testRepo) git(args ...string) string {
 // gitInput runs git in the worktree with stdin as its standard input.
 func (r *testRepo) gitInput(stdin string, args ...string) string {
 	r.t.Helper()
-	return r.gitRun(r.dir, stdin, args...)
+	return r.gitRunBytes(r.dir, []byte(stdin), args...)
 }
 
 func (r *testRepo) gitIn(dir string, args ...string) string {
 	r.t.Helper()
-	return r.gitRun(dir, "", args...)
+	return r.gitRunBytes(dir, nil, args...)
 }
 
-func (r *testRepo) gitRun(dir, stdin string, args ...string) string {
+func (r *testRepo) gitRunBytes(dir string, stdin []byte, args ...string) string {
 	r.t.Helper()
 	cmd := exec.Command("git", append([]string{"-c", noGlobalAttributes}, args...)...) //nolint:gosec // G204: test setup runs git with the test's arguments
 	cmd.Dir = dir
-	cmd.Stdin = strings.NewReader(stdin)
+	if stdin != nil {
+		cmd.Stdin = bytes.NewReader(stdin)
+	}
 	cmd.Env = gitEnv(os.Environ())
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -636,12 +736,11 @@ func (r *testRepo) writeGitDir(rel, content string) {
 	r.write(filepath.Join(".git", rel), content)
 }
 
-// commitAll commits every change and returns the new HEAD.
-func (r *testRepo) commitAll(message string) string {
+// commitAll commits every change.
+func (r *testRepo) commitAll(message string) {
 	r.t.Helper()
 	r.git("add", "-A")
 	r.git("commit", "-q", "--allow-empty", "-m", message)
-	return r.rev("HEAD")
 }
 
 // rev returns the full ID rev names.

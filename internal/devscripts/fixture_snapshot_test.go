@@ -129,9 +129,13 @@ func TestFixtureSnapshotsMatchRebuilt(t *testing.T) {
 				form := seenRangeForm(t)
 				return rebuiltFixture(t, func(bt *testing.T, dir string) {
 					b := buildRRBase(bt, dir, realContext)
+					gf := &gitFixture{
+						t: bt, home: filepath.Join(dir, "home"), tmp: filepath.Join(dir, "tmp"), repo: filepath.Join(dir, "repo"),
+					}
+					gf.initFeatureShadow(b.lastTime, b.mb, b.mb)
 					f := &rrFixture{
-						gitFixture: &gitFixture{t: bt, home: filepath.Join(dir, "home"), tmp: filepath.Join(dir, "tmp"), repo: filepath.Join(dir, "repo")},
-						form:       form, contextDoc: realContext, m0: b.m0, mb: b.mb,
+						gitFixture: gf,
+						form:       form, contextDoc: realContext, m0: b.m0, mb: b.mb, mainMerged: b.mb,
 					}
 					rrConfigBranch(f)
 				})
@@ -150,9 +154,13 @@ func TestFixtureSnapshotsMatchRebuilt(t *testing.T) {
 				form := seenRangeForm(t)
 				return rebuiltFixture(t, func(bt *testing.T, dir string) {
 					b := buildRRBase(bt, dir, realContext)
+					gf := &gitFixture{
+						t: bt, home: filepath.Join(dir, "home"), tmp: filepath.Join(dir, "tmp"), repo: filepath.Join(dir, "repo"),
+					}
+					gf.initFeatureShadow(b.lastTime, b.mb, b.mb)
 					f := &rrFixture{
-						gitFixture: &gitFixture{t: bt, home: filepath.Join(dir, "home"), tmp: filepath.Join(dir, "tmp"), repo: filepath.Join(dir, "repo")},
-						form:       form, contextDoc: realContext, m0: b.m0, mb: b.mb,
+						gitFixture: gf,
+						form:       form, contextDoc: realContext, m0: b.m0, mb: b.mb, mainMerged: b.mb,
 					}
 					representativeCase(bt).setup(f)
 				})

@@ -11,9 +11,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/isseis/yt2column/internal/fastimporttest"
+	"github.com/isseis/yt2column/internal/snapshottest"
 )
 
 // planWords holds the Japanese words of an implementation plan the tests
@@ -122,29 +126,172 @@ func (b *planBuilder) bytes() []byte { return []byte(b.buf.String()) }
 // testContext is a _context.md with the old-value table the tests read.
 const testContext = "### PR marker conventions\n\n| Old value | Read as |\n|---|---|\n| `opus` | `high` |\n| `sonnet` | `low` |\n\n### Command routing\n"
 
+const (
+	repoDirMode  = 0o750
+	octoIdentity = "Octo User <octo@example.invalid>"
+)
+
+var (
+	snapshotStore *snapshottest.Store
+	emptyRepoKind = snapshottest.NewKind[struct{}]("empty fixprroute repo", nil)
+)
+
 // repo is a git repository the tests classify in.
 type repo struct {
-	t    *testing.T
-	dir  string
-	home string
+	t             *testing.T
+	dir           string
+	home          string
+	fastTime      int64
+	workTreeDirty bool
+	checkedOut    string
 }
 
-const repoDirMode = 0o750
-
-func newRepo(t *testing.T) *repo {
+func buildEmptyRepo(t *testing.T, dir string) {
 	t.Helper()
-	root := t.TempDir()
-	r := &repo{t: t, dir: filepath.Join(root, "repo"), home: filepath.Join(root, "home")}
-	for _, d := range []string{r.dir, r.home} {
+	repoDir := filepath.Join(dir, "repo")
+	home := filepath.Join(t.TempDir(), "home")
+	for _, d := range []string{repoDir, home} {
 		if err := os.MkdirAll(d, repoDirMode); err != nil {
 			t.Fatal(err)
 		}
 	}
+	r := &repo{t: t, dir: repoDir, home: home}
 	r.git("init", "-q", "-b", "main")
 	r.git("config", "gc.auto", "0")
 	r.git("config", "maintenance.auto", "false")
+}
+
+func newEmptyRepo(t *testing.T) *repo {
+	t.Helper()
+	root := t.TempDir()
+	home := filepath.Join(root, "home")
+	if err := os.MkdirAll(home, repoDirMode); err != nil {
+		t.Fatal(err)
+	}
+	sn := snapshottest.Load(t, snapshotStore, emptyRepoKind, nil, func(bt *testing.T, dir string) struct{} {
+		buildEmptyRepo(bt, dir)
+		return struct{}{}
+	})
+	copied := filepath.Join(root, "state")
+	sn.CopyTo(t, copied)
+	return &repo{t: t, dir: filepath.Join(copied, "repo"), home: home}
+}
+
+func newRepo(t *testing.T) *repo {
+	t.Helper()
+	r := newEmptyRepo(t)
 	r.write(contextPath, testContext)
 	return r
+}
+
+func (r *repo) nextTime() int64 {
+	now := time.Now().Unix()
+	if r.fastTime == 0 {
+		r.fastTime = now
+	} else {
+		r.fastTime++
+		if now > r.fastTime {
+			r.fastTime = now
+		}
+	}
+	return r.fastTime
+}
+
+// syncWorkTree aligns HEAD, index, and work tree after fast-import wrote
+// refs/heads/main and refs/heads/<testBranch> without checking out yet.
+//
+// Invariant: any subsequent git command or work-tree edit observes the same
+// checked-out branch, index, and work tree as legacy git setup.
+func (r *repo) syncWorkTree() {
+	r.t.Helper()
+	if !r.workTreeDirty {
+		return
+	}
+	branch := r.checkedOut
+	if branch == "" {
+		branch = testBranch
+	}
+	r.workTreeDirty = false
+	r.gitIn(r.dir, "checkout", "-q", "-f", branch)
+}
+
+const (
+	fastImportMarkMain   = 1
+	fastImportMarkBranch = 2
+)
+
+// fastBuildTwoCommits populates main (and refs/remotes/origin/main) with
+// contextPath plus mainEntries and testBranch with branchEntries in one
+// git fast-import invocation, returning (branchHead, mainHead).
+func (r *repo) fastBuildTwoCommits(mainEntries, branchEntries []fastimporttest.Entry, branchMsg string) (CommitID, CommitID) {
+	r.t.Helper()
+	allMain := append([]fastimporttest.Entry{
+		{Path: contextPath, Kind: fastimporttest.Regular, Content: []byte(testContext)},
+	}, mainEntries...)
+	var buf bytes.Buffer
+	commits := []fastimporttest.Commit{
+		{
+			Ref:       "refs/heads/main",
+			Mark:      fastImportMarkMain,
+			Author:    octoIdentity,
+			Committer: octoIdentity,
+			Message:   []byte("main\n"),
+			Time:      r.nextTime(),
+			Entries:   allMain,
+		},
+		{
+			Ref:       "refs/heads/" + testBranch,
+			Mark:      fastImportMarkBranch,
+			Parents:   []fastimporttest.Parent{{Mark: fastImportMarkMain}},
+			Author:    octoIdentity,
+			Committer: octoIdentity,
+			Message:   []byte(branchMsg + "\n"),
+			Time:      r.nextTime(),
+			Entries:   branchEntries,
+		},
+	}
+	for i, c := range commits {
+		if err := fastimporttest.Write(&buf, c); err != nil {
+			r.t.Fatalf("write fast-import commit %d: %v", i, err)
+		}
+	}
+	if err := fastimporttest.WriteReset(&buf, "refs/remotes/origin/main", fastimporttest.Parent{Mark: fastImportMarkMain}); err != nil {
+		r.t.Fatalf("write fast-import reset: %v", err)
+	}
+	marksPath := filepath.Join(r.t.TempDir(), "marks")
+	r.gitInputBytes(buf.Bytes(), "fast-import", "--quiet", "--export-marks="+marksPath)
+	marks, err := fastimporttest.ReadMarks(marksPath)
+	if err != nil {
+		r.t.Fatalf("read fast-import marks: %v", err)
+	}
+	r.workTreeDirty = true
+	r.checkedOut = testBranch
+	mainID, err := ParseCommitID(marks[fastImportMarkMain])
+	if err != nil {
+		r.t.Fatalf("parse main OID: %v", err)
+	}
+	branchID, err := ParseCommitID(marks[fastImportMarkBranch])
+	if err != nil {
+		r.t.Fatalf("parse branch OID: %v", err)
+	}
+	return branchID, mainID
+}
+
+func sortedRegularEntries(files map[string]string) []fastimporttest.Entry {
+	names := make([]string, 0, len(files))
+	for name := range files {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	entries := make([]fastimporttest.Entry, 0, len(names))
+	for _, name := range names {
+		entries = append(entries, fastimporttest.Entry{
+			Path:    name,
+			Kind:    fastimporttest.Regular,
+			Content: []byte(files[name]),
+		})
+	}
+	return entries
 }
 
 func (r *repo) env() []string {
@@ -162,30 +309,39 @@ func (r *repo) env() []string {
 	}
 }
 
+func (r *repo) gitIn(dir string, args ...string) string {
+	r.t.Helper()
+	return r.gitRunBytes(dir, nil, args...)
+}
+
 func (r *repo) git(args ...string) string {
 	r.t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", args...) //nolint:gosec // git with test fixture arguments
-	cmd.Dir = r.dir
-	cmd.Env = r.env()
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	if err := cmd.Run(); err != nil {
-		r.t.Fatalf("git %v: %v: %s", args, err, stderr.String())
-	}
-	return stdout.String()
+	r.syncWorkTree()
+	return r.gitIn(r.dir, args...)
 }
 
 // gitInput runs git with stdin as its standard input.
 func (r *repo) gitInput(stdin string, args ...string) string {
 	r.t.Helper()
+	r.syncWorkTree()
+	return r.gitInputBytes([]byte(stdin), args...)
+}
+
+func (r *repo) gitInputBytes(stdin []byte, args ...string) string {
+	r.t.Helper()
+	return r.gitRunBytes(r.dir, stdin, args...)
+}
+
+func (r *repo) gitRunBytes(dir string, stdin []byte, args ...string) string {
+	r.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", args...) //nolint:gosec // git with test fixture arguments
-	cmd.Dir = r.dir
+	cmd.Dir = dir
 	cmd.Env = r.env()
-	cmd.Stdin = strings.NewReader(stdin)
+	if stdin != nil {
+		cmd.Stdin = bytes.NewReader(stdin)
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
@@ -196,6 +352,7 @@ func (r *repo) gitInput(stdin string, args ...string) string {
 
 func (r *repo) write(rel, data string) {
 	r.t.Helper()
+	r.syncWorkTree()
 	full := filepath.Join(r.dir, filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(full), repoDirMode); err != nil {
 		r.t.Fatal(err)
@@ -208,6 +365,7 @@ func (r *repo) write(rel, data string) {
 // symlink replaces the file at rel with a symbolic link to target.
 func (r *repo) symlink(target, rel string) {
 	r.t.Helper()
+	r.syncWorkTree()
 	full := filepath.Join(r.dir, filepath.FromSlash(rel))
 	if err := os.Remove(full); err != nil && !errors.Is(err, os.ErrNotExist) {
 		r.t.Fatal(err)
@@ -222,6 +380,7 @@ func (r *repo) symlink(target, rel string) {
 
 func (r *repo) remove(rel string) {
 	r.t.Helper()
+	r.syncWorkTree()
 	if err := os.Remove(filepath.Join(r.dir, filepath.FromSlash(rel))); err != nil {
 		r.t.Fatal(err)
 	}

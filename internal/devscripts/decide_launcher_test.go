@@ -21,9 +21,174 @@ import (
 
 	"github.com/isseis/yt2column/internal/doctestutil"
 	"github.com/isseis/yt2column/internal/godepstest"
+	"github.com/isseis/yt2column/internal/snapshottest"
 )
 
-const decideLauncherPath = "../../.claude/commands/_lib/decide-launcher.sh"
+const (
+	decideLauncherPath     = "../../.claude/commands/_lib/decide-launcher.sh"
+	warmCacheSeedTag       = "warm-cache-seed"
+	warmCacheSeedRunID     = "warm-seed"
+	hexBucketNameLen       = 2
+	warmCacheMaxAddedDenom = 10
+)
+
+type warmLauncherCache struct {
+	entryCount int
+}
+
+var warmLauncherCacheKind = snapshottest.NewKind[warmLauncherCache]("warmLauncherCache", nil)
+
+func isHex2Dir(name string) bool {
+	if len(name) != hexBucketNameLen {
+		return false
+	}
+	for i := range hexBucketNameLen {
+		c := name[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+func listGoCacheHexFiles(t *testing.T, runDir string) map[string]struct{} {
+	t.Helper()
+	buckets, err := os.ReadDir(runDir)
+	if err != nil {
+		t.Fatalf("read cache dir %s: %v", runDir, err)
+	}
+	files := make(map[string]struct{})
+	for _, b := range buckets {
+		if !b.IsDir() || !isHex2Dir(b.Name()) {
+			continue
+		}
+		entries, err := os.ReadDir(filepath.Join(runDir, b.Name()))
+		if err != nil {
+			t.Fatalf("read cache bucket %s/%s: %v", runDir, b.Name(), err)
+		}
+		for _, e := range entries {
+			if !e.IsDir() {
+				files[b.Name()+"/"+e.Name()] = struct{}{}
+			}
+		}
+	}
+	return files
+}
+
+func assertOnlyRunDirInCacheRoot(t *testing.T, cacheRoot, runID string) {
+	t.Helper()
+	entries, err := os.ReadDir(cacheRoot)
+	if err != nil {
+		t.Fatalf("read cache root %s: %v", cacheRoot, err)
+	}
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	if len(names) != 1 || names[0] != runID {
+		t.Fatalf("cache root %s entries = %v, want only [%s]", cacheRoot, names, runID)
+	}
+}
+
+func assertNoWorktreeOrPathWriteRun(t *testing.T, f *launcherFixture, runID string) scriptRun {
+	t.Helper()
+	callerGoPath := t.TempDir()
+	callerGoBin := filepath.Join(callerGoPath, "bin")
+	if err := os.MkdirAll(callerGoBin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	beforeStatus := f.git("status", "--porcelain", "--untracked-files=all")
+
+	res := f.runLauncher([]string{"--run", runID, f.commitID, "probe"}, launcherOptions{
+		pathEnv:  callerGoBin + ":" + os.Getenv("PATH"),
+		extraEnv: []string{"GOPATH=" + callerGoPath},
+	})
+	if res.code != 0 || res.stderr != "" {
+		t.Fatalf("launcher = %v, want exit 0", res)
+	}
+	if afterStatus := f.git("status", "--porcelain", "--untracked-files=all"); afterStatus != beforeStatus {
+		t.Fatalf("worktree changed: before=%q after=%q", beforeStatus, afterStatus)
+	}
+	if entries, err := os.ReadDir(callerGoBin); err != nil || len(entries) != 0 {
+		t.Fatalf("caller GOPATH/bin changed: entries=%d err=%v", len(entries), err)
+	}
+	if entries, err := os.ReadDir(filepath.Join(f.home, "go", "bin")); !errors.Is(err, fs.ErrNotExist) && (err != nil || len(entries) != 0) {
+		t.Fatalf("caller HOME/go/bin written: entries=%d err=%v", len(entries), err)
+	}
+	return res
+}
+
+// buildWarmLauncherCache runs an empty-cache build of the tiny decide fixture
+// under no-worktree/no-PATH-write checks with a tag distinct from every test
+// case, and copies the resulting per-run GOCACHE into dir. Never skips.
+func buildWarmLauncherCache(bt *testing.T, dir string) warmLauncherCache {
+	bt.Helper()
+	f := newTinyDecideFixture(bt, warmCacheSeedTag)
+	res := assertNoWorktreeOrPathWriteRun(bt, f, warmCacheSeedRunID)
+	if !strings.Contains(res.stdout, "tag="+warmCacheSeedTag+"\n") {
+		bt.Fatalf("warm cache seed stdout = %q, want tag=%s", res.stdout, warmCacheSeedTag)
+	}
+	srcRunDir := filepath.Join(f.tmp, fmt.Sprintf("decide-launcher-cache-%d", os.Getuid()), warmCacheSeedRunID)
+	seedCount := len(listGoCacheHexFiles(bt, srcRunDir))
+	if seedCount == 0 {
+		bt.Fatalf("warm cache seed build produced 0 hex cache files in %s", srcRunDir)
+	}
+	if err := os.CopyFS(dir, os.DirFS(srcRunDir)); err != nil {
+		bt.Fatalf("copy warm launcher cache into snapshot dir: %v", err)
+	}
+	return warmLauncherCache{entryCount: seedCount}
+}
+
+// seedWarmLauncherCache copies the shared warm tiny-decide GOCACHE into
+// tmpDir/decide-launcher-cache-<uid>/<runID> with owner-only permissions and
+// verifies pre-build cache placement. The returned function must be called
+// immediately after the case's first launcher invocation to verify that the
+// build reused the warm cache (every seed file kept, 1 <= added < 10% of
+// seedCount, no sibling dir).
+func seedWarmLauncherCache(t *testing.T, tmpDir, runID string) func() {
+	t.Helper()
+	sn := snapshottest.Load(t, snapshotStore, warmLauncherCacheKind, nil, buildWarmLauncherCache)
+	seedCount := sn.Value().entryCount
+	cacheRoot := filepath.Join(tmpDir, fmt.Sprintf("decide-launcher-cache-%d", os.Getuid()))
+	if err := os.MkdirAll(cacheRoot, 0o700); err != nil {
+		t.Fatalf("create cache root %s: %v", cacheRoot, err)
+	}
+	runDir := filepath.Join(cacheRoot, runID)
+	sn.CopyTo(t, runDir)
+	if err := os.Chmod(cacheRoot, 0o700); err != nil {
+		t.Fatalf("chmod cache root %s: %v", cacheRoot, err)
+	}
+	if err := os.Chmod(runDir, 0o700); err != nil {
+		t.Fatalf("chmod run cache dir %s: %v", runDir, err)
+	}
+	assertOnlyRunDirInCacheRoot(t, cacheRoot, runID)
+	beforeFiles := listGoCacheHexFiles(t, runDir)
+	if seedCount == 0 || len(beforeFiles) != seedCount {
+		t.Fatalf("warm cache copy in %s has %d hex files, want %d", runDir, len(beforeFiles), seedCount)
+	}
+	return func() {
+		t.Helper()
+		assertOnlyRunDirInCacheRoot(t, cacheRoot, runID)
+		afterFiles := listGoCacheHexFiles(t, runDir)
+		// Cache file names are content addressed, so a cold build into an
+		// emptied or recreated run dir writes most of the seed's names again
+		// and adds few. Only a build that kept the copy keeps all of them.
+		for name := range beforeFiles {
+			if _, ok := afterFiles[name]; !ok {
+				t.Fatalf("warm cache premise failed for run %s: seed file %s is gone after the build, so the build did not reuse the copy", runID, name)
+			}
+		}
+		added := 0
+		for name := range afterFiles {
+			if _, ok := beforeFiles[name]; !ok {
+				added++
+			}
+		}
+		if added < 1 || added*warmCacheMaxAddedDenom >= seedCount {
+			t.Fatalf("warm cache premise failed for run %s: added %d hex files (seed=%d, want 1 <= added < 10%% of seed)", runID, added, seedCount)
+		}
+	}
+}
 
 // parseLauncherExtractPaths reads the EXTRACT_PATHS=( ... ) list from
 // decide-launcher.sh so tests fail if the script and ./cmd/decide's
@@ -163,6 +328,7 @@ func (f *gitFixture) runLauncher(args []string, opts launcherOptions) scriptRun 
 	var stdout, stderr strings.Builder
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err = cmd.Run()
+	f.invalidateRefCache()
 	res := scriptRun{stdout: stdout.String(), stderr: stderr.String()}
 	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 		res.code = exitErr.ExitCode()
@@ -468,10 +634,12 @@ func TestDecideLauncherTreeIsolation(t *testing.T) {
 		f.write("cmd/decide/main.go", tinyDecideSource("worktree-poison"))
 		f.write("sub/dir/marker.txt", "x\n")
 
+		verifyWarm := seedWarmLauncherCache(t, f.tmp, "iso-1")
 		res := f.runLauncher([]string{"--run", "iso-1", f.commitID, "probe", "arg1"}, launcherOptions{dir: "sub/dir"})
 		if res.code != 0 || res.stderr != "" {
 			t.Fatalf("launcher = %v, want exit 0", res)
 		}
+		verifyWarm()
 		if !strings.Contains(res.stdout, "tag=committed-v1\n") {
 			t.Errorf("stdout = %q, want tag=committed-v1", res.stdout)
 		}
@@ -532,29 +700,9 @@ func TestDecideLauncherNoWorktreeOrPathWrite(t *testing.T) {
 	t.Parallel()
 	f := newTinyDecideFixture(t, "clean-v1")
 
-	callerGoPath := t.TempDir()
-	callerGoBin := filepath.Join(callerGoPath, "bin")
-	if err := os.MkdirAll(callerGoBin, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	beforeStatus := f.git("status", "--porcelain", "--untracked-files=all")
-
-	res := f.runLauncher([]string{"--run", "clean-1", f.commitID, "probe"}, launcherOptions{
-		pathEnv:  callerGoBin + ":" + os.Getenv("PATH"),
-		extraEnv: []string{"GOPATH=" + callerGoPath},
-	})
-	if res.code != 0 || res.stderr != "" {
-		t.Fatalf("launcher = %v, want exit 0", res)
-	}
-	if afterStatus := f.git("status", "--porcelain", "--untracked-files=all"); afterStatus != beforeStatus {
-		t.Errorf("worktree changed: before=%q after=%q", beforeStatus, afterStatus)
-	}
-	if entries, err := os.ReadDir(callerGoBin); err != nil || len(entries) != 0 {
-		t.Errorf("caller GOPATH/bin changed: entries=%d err=%v", len(entries), err)
-	}
-	if entries, err := os.ReadDir(filepath.Join(f.home, "go", "bin")); !errors.Is(err, fs.ErrNotExist) && (err != nil || len(entries) != 0) {
-		t.Errorf("caller HOME/go/bin written: entries=%d err=%v", len(entries), err)
-	}
+	verifyWarm := seedWarmLauncherCache(t, f.tmp, "clean-1")
+	_ = assertNoWorktreeOrPathWriteRun(t, f, "clean-1")
+	verifyWarm()
 
 	// TMPDIR inside worktree or .git must be rejected with exit 3 (temp-dir).
 	inWorktree := filepath.Join(f.repo, "nested-tmp")
@@ -967,10 +1115,12 @@ exit 0
 	t.Run("decide exit 1 passes through and abnormal exits normalize to exit 2", func(t *testing.T) {
 		t.Parallel()
 		f := newTinyDecideFixture(t, "v1")
+		verifyWarm := seedWarmLauncherCache(t, f.tmp, "rc-1")
 		res1 := f.runLauncher([]string{"--run", "rc-1", f.commitID, "exit1"}, launcherOptions{})
 		if res1.code != 1 || !strings.Contains(res1.stdout, "tag=v1\n") {
 			t.Errorf("decide exit 1 = %v, want exit 1 with stdout", res1)
 		}
+		verifyWarm()
 		// Both exit 3 (non-2 exit code that would spoof a build failure if not
 		// normalized) and panic must normalize to exit 2 with the observable
 		// abnormal-exit diagnostic prefix on stderr line 1.
@@ -1066,9 +1216,16 @@ func TestDecideLauncherBash32(t *testing.T) {
 		t.Run(b.name, func(t *testing.T) {
 			t.Parallel()
 			f := newTinyDecideFixture(t, "bash32-v1")
+			var verifyWarm func()
+			if b.name == "path-bash" {
+				verifyWarm = seedWarmLauncherCache(t, f.tmp, "bash32-run")
+			}
 			res := f.runLauncher([]string{"--run", "bash32-run", f.commitID, "probe"}, launcherOptions{bash: b.path})
 			if res.code != 0 || res.stderr != "" || !strings.Contains(res.stdout, "tag=bash32-v1\n") {
 				t.Errorf("%s (%s): got %v, want exit 0 tag=bash32-v1", b.name, b.path, res)
+			}
+			if verifyWarm != nil {
+				verifyWarm()
 			}
 		})
 	}

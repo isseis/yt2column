@@ -254,7 +254,7 @@ PR のレビュー（Gemini）の後に人と決めたもの（2026-12-05）:
 -   **前提の検査を崩す（AC-13）:** そのステップが変える準備に当たる設計書付録 C の前提の検査を挙げる。崩して失敗することを確かめ、そのコミットのメッセージに書く。
 -   **lint:** `_test.go` でない補助（`internal/fastimporttest` を含む）で、git の起動や印のファイルの読み取りを gosec が指すときは、その呼び出しだけに `//nolint:gosec` と理由を添える（1.4 の「gosec の先例」、`internal/mergepr/test_helpers_git.go:625`）。
 
-- [ ] **ステップ 2-1: `internal/fastimporttest` を作る**
+- [x] **ステップ 2-1: `internal/fastimporttest` を作る**
   - 対象: `internal/fastimporttest/`（新規。`//go:build test` のファイルだけ）、`internal/pipeline/pipeline_test.go`（`testOnlyPackageDirs`）、`docs/dev/conventions/package_reference.md`
   - 設計書 3.1.1 の `EntryKind`・`Entry`・`Parent`・`Commit`・`Write` を置く。
     -   マージ（2 つ目の親）と、ID で指す親を書けるようにする。
@@ -266,30 +266,30 @@ PR のレビュー（Gemini）の後に人と決めたもの（2026-12-05）:
     -   設計書 3.1.1 の「同じであることの確かめ」のテスト。種類ごとに 1 つずつと、引用が要るパス（LF・`"`・`\`・先頭の空白・ASCII でない文字）を含める。
     -   拒否のテスト（零値の `EntryKind`、2 つとも、またはどちらも設定した `Parent`、NUL を含むパス）。
   - `testOnlyPackageDirs` と `package_reference.md` に足す（`TestFakesCarryBuildTag`・`TestPackageReferenceListsPackages`）。
-- [ ] **ステップ 2-2: `internal/mergepr` のテストの補助を `internal/fastimporttest` に替える**
+- [x] **ステップ 2-2: `internal/mergepr` のテストの補助を `internal/fastimporttest` に替える**
   - 対象: `internal/mergepr/test_helpers_git.go`
   - `Setup` が `fastimporttest.Write` と印を読む関数を使うようにする。`writeFastImportCommit`・`quoteFastImportPath`・`readFastImportMarks` を消す。`setup_matches_legacy` は変えずに残す（設計書 3.1.1）。
-- [ ] **ステップ 2-3: `internal/devscripts` の履歴を流れで作る**
+- [x] **ステップ 2-3: `internal/devscripts` の履歴を流れで作る**
   - 対象: `internal/devscripts/gitfixture_helpers_test.go`・`review_records_test.go`・`high_review_decision_test.go`
   - 続けて複数のコミットを作る箇所を、`fastimporttest.Write` の取り込みに替える。対象は、`buildRRBase`・`buildHRDBase` と、ケースの準備のコミットの列（例: `review_records_test.go:690-694`、`rrConfigBranch` `:806-815`、`high_review_decision_test.go:343-351`）である。
   - 1.4 の「git の起動を残す箇所」に当たる箇所と、作った後の作業ツリー・インデックス・設定・フックに依る箇所は残す（設計書 3.1.1）。移さない箇所の判断は、コミットのメッセージに書く。
-- [ ] **ステップ 2-4: `internal/fixprroute` の履歴を流れで作る**
+- [x] **ステップ 2-4: `internal/fixprroute` の履歴を流れで作る**
   - 対象: `internal/fixprroute/test_helpers.go`・`fixprroute_test.go`
   - main のコミット、`setOriginMain`、枝、枝のコミットの列（例: `fixprroute_test.go:33-53`・`:190-212`）を流れに替える。1.4 の「git の起動を残す箇所」と、`TestClassifyIgnoresGitConfiguration`（`:477`）の作りは残す。
-- [ ] **ステップ 2-5: `internal/fixprguard` と `cmd/fixprguard` の履歴を流れで作る**
+- [x] **ステップ 2-5: `internal/fixprguard` と `cmd/fixprguard` の履歴を流れで作る**
   - 対象: `internal/fixprguard/test_helpers_git.go`・`review_test.go`、`cmd/fixprguard/test_helpers.go`・`main_test.go`
   - 基準の記録や `push` を挟まないコミットの列を流れに替える。`addReviewCommits` は前のコミットの ID を中身に書くので、フェーズ 2 の決まりのとおり分けるか、git の起動を残す。`Before` のフックの中で呼ぶ箇所（`review_test.go:285`）と、作業ツリー・インデックス・フックに依る箇所は残す。
-- [ ] **ステップ 2-6: `internal/coveragecompare` の履歴を流れで作る**
+- [x] **ステップ 2-6: `internal/coveragecompare` の履歴を流れで作る**
   - 対象: `internal/coveragecompare/test_helpers.go`・`run_test.go`・`precheck_test.go`
   - `goRepo`・`extRepo`・`twoDeletionsRepo` などのコミットの列を流れに替える。ツールはきれいな作業ツリーを求めるので、取り込んだ後に作業ツリーとインデックスを HEAD に合わせる。
-- [ ] **ステップ 2-7: `internal/devscripts` の重複した読み取りを除く**
+- [x] **ステップ 2-7: `internal/devscripts` の重複した読み取りを除く**
   - 対象: `internal/devscripts/gitfixture_helpers_test.go`・`review_records_test.go`・`high_review_decision_test.go`
   - 設計書 3.1.2 のとおり、`refs/remotes/origin/main` と HEAD の値を覚える。
     -   覚えるのは、名前のついたメソッドが書いた時と、共有の準備のコピーでフィクスチャを始めた時（準備を作ったときに記録した値）である。
     -   捨てるのは、ほかの経路で ref が変わりうる時である。1.4 の「名前のついたメソッドを通らない ref の書き込み」と「フィクスチャの外の書き込み」の経路のすべてで捨てる。
   - `originMainOID` と `tryRevCommit` は読むだけなので、覚えた値から読むようにする。
   - 捨てることを確かめるテストを足す。直の起動の経路と、汎用の `git` の経路の両方を確かめる。共有の準備の値で始めたフィクスチャが、ケースの書き込みの後に古い値を返さないことも確かめる。テストは、書く前に値を覚えていることを確かめてから、書いた後に新しい値を読むことを確かめる。捨てる処理を外すと失敗することを確かめ、コミットのメッセージに書く。
-- [ ] **ステップ 2-8: `decide_launcher_test.go` に温めたキャッシュを入れる**
+- [x] **ステップ 2-8: `decide_launcher_test.go` に温めたキャッシュを入れる**
   - 対象: `internal/devscripts/decide_launcher_test.go`
   - 始める時点の `origin/main` で、温めたキャッシュが依る起動スクリプトの振る舞い（キャッシュの場所、`TMPDIR` の渡し方、`EXTRACT_PATHS`）と `decide_launcher_test.go` を洗い直す（1.3 の決定 3）。設計書 3.1.3 の前提が崩れていれば、作業を止めて人に諮る。結果は 7.4 に書く。
   - 設計書 3.1.3 のとおり。キャッシュを作る実行、コピー先と権限、前提の検査を置く。キャッシュを作る実行は、温めたキャッシュを使うどのケースとも違うタグを使う。前提の検査の増えた数は、ケースの最初の起動スクリプトの呼び出しで数える。
@@ -305,7 +305,7 @@ PR のレビュー（Gemini）の後に人と決めたもの（2026-12-05）:
     -   キャッシュを作る実行で、起動スクリプトが作業ツリーか `PATH` に書く。今は `TestDecideLauncherNoWorktreeOrPathWrite`（`:499`、`7aa3a436` では `:518`）が確かめているので、温めたキャッシュの構築に移っても見逃さないことを確かめる。
   - 前提の検査の値（増えるキャッシュのファイルの数など）が本物の実行で成り立たないときは、作業を止めて人に諮る。
   - 共有の準備を待つことが「直列に待たせる」に当たらないと判断した理由を、7.4 に書く（AC-16）。
-- [ ] **ステップ 2-9: PR-2 の計測と確かめを記録する**
+- [x] **ステップ 2-9: PR-2 の計測と確かめを記録する**
   - PR を作る前の `origin/main` を取り込み、ステップ 2-8 の洗い直しをもう一度する（1.3 の決定 3）。
   - 人に機械を空けてもらってから、ステップ 1-1・1-2 のスクリプトを走らせる。記録は 7 章の各節に書く。
   - F-002 の計測、PR の割合、見込みの直し（設計書 2.3 の「確かめる時点」）を 7.1 に書く。流れを分けたことで減る量が変わったときは、それも見込みに入れる。諮る条件に当たれば、PR を作る前に止まって諮る。
@@ -332,10 +332,10 @@ PR のレビュー（Gemini）の後に人と決めたもの（2026-12-05）:
 
 **自動送信**: hold
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1352
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 3: `decide` のまとめた読み取り（設計書 3.2.1・3.4.3〜3.4.5・3.5.1、8 章の 3）
 
@@ -537,7 +537,7 @@ PR ごとに見込みを直し、設計書 2.3 の「諮る条件」に当たれ
 ## 6. 実装チェックリスト (Implementation Checklist)
 
 - [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4）
-- [ ] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4 / 2-5 / 2-6 / 2-7 / 2-8 / 2-9）
+- [x] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4 / 2-5 / 2-6 / 2-7 / 2-8 / 2-9）
 - [ ] PR-3 マージ済み（対象ステップ: 3-1 / 3-2 / 3-3 / 3-4 / 3-5 / 3-6 / 3-7 / 3-8）
 - [ ] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3 / 4-4 / 4-5）
 
@@ -654,15 +654,255 @@ internal/devscripts/cross_check_state_docs_test.go leaves=2  wrap=2981 from_test
 
 -   **`measure.sh funcs`（13 ファイル、全 164 最上位テスト関数）:** 全 164 関数がロードアベレージ 4.0 以下（最大 3.97）で合格して計測完了した。上位の関数は `TestReviewRecordsCrossCheck`（68.36 コア秒）、`TestReviewRecordsCoverage`（32.64 コア秒）、`TestDecideLauncherEnvAndCacheIsolation`（23.12 コア秒）、`TestBoundaryJobDependencies`（16.08 コア秒）、`TestMakeDeadcodeScope`（15.81 コア秒）、`TestHighReviewDecision`（15.26 コア秒）、`TestReviewRecordsReviewRange`（14.96 コア秒）、`TestDecideLauncherBash32`（14.30 コア秒）。
 
-（PR-2〜PR-4 の計測は各実装 PR の `/runplan` がここに追記する）
+#### PR-2（フェーズ 2: テストの側）の計測（F-002・AC-06〜AC-08）
+
+-   **計測前の人の確認:** 2026-12-07 に人が機械を空けたことを確認してから `measure.sh f002`（3 巡）と `measure.sh spawns-pair` を連続実行した。
+-   **BASE コミット:** `8f0cdaf6f66dba995037d58c42c0e9469cdf40c2`（`origin/main` との merge-base）
+-   **AFTER コミット:** `715011d25bed2451d2f2ebc6975685003024fab4`（PR-2 のテスト変更をすべて含むコミット）
+-   **計測環境:** Darwin 25.6.0 arm64 26.6.2 / Apple M3 Pro (`cores=12`) / `go version go1.27.1 darwin/arm64` / `path-git: /Library/Developer/CommandLineTools/usr/bin/git git version 2.50.1 (Apple Git-155)` / `path-bash: /opt/homebrew/bin/bash 5.3.15(1)-release` / `bin-bash: /bin/bash 3.2.57(1)-release` / `GOMAXPROCS: unset`（全回ロードアベレージ 4.00 以下で計測）
+-   **選定コミット以降の差分による対象関数の調整（F-002）:**
+    -   削除された対象ファイル（本タスク外）: `internal/devscripts/cross_check_state_docs_test.go`（2 関数: `TestCrossCheckStateCheckBlock`・`TestCrossCheckStateCheckInfoInLinkedWorktree`、PR #1341 コミット `3613e4ab` で削除）。
+    -   除外した追加関数（本タスク外、計 3 関数）:
+        -   `internal/mergepr/mergemain_test.go`: `TestMergemainMergeIgnoresRerere`（PR #1331 コミット `25af738c`）
+        -   `internal/devscripts/review_records_test.go`: `TestReviewRecordsCliAttempts`・`TestReviewRecordsCrossCheckFixes`（PR #1339 コミット `0583b779`）
+    -   計測対象: 残る 12 ファイル・162 最上位テスト関数（BASE・AFTER 共通の一覧、全関数が全巡 `pass` で終了）。
+-   **計測コマンド:**
+    -   `bash docs/tasks/0141_test_spawn_reduction/_checks/measure.sh f002 /Users/issei/.gemini/antigravity-cli/brain/e1fa4859-f972-4044-8d2a-cff8ffc48ef6/scratch/pr2-f002 isseis/0141-test-spawn-reduction-05 8f0cdaf6f66dba995037d58c42c0e9469cdf40c2 715011d25bed2451d2f2ebc6975685003024fab4 3 /Users/issei/.gemini/antigravity-cli/brain/e1fa4859-f972-4044-8d2a-cff8ffc48ef6/scratch/f002_funcs.tsv /Users/issei/.gemini/antigravity-cli/brain/e1fa4859-f972-4044-8d2a-cff8ffc48ef6/scratch/f002_funcs.tsv`
+    -   `bash docs/tasks/0141_test_spawn_reduction/_checks/measure.sh spawns-pair /Users/issei/.gemini/antigravity-cli/brain/e1fa4859-f972-4044-8d2a-cff8ffc48ef6/scratch/pr2-spawns isseis/0141-test-spawn-reduction-05 8f0cdaf6f66dba995037d58c42c0e9469cdf40c2 715011d25bed2451d2f2ebc6975685003024fab4 /Users/issei/.gemini/antigravity-cli/brain/e1fa4859-f972-4044-8d2a-cff8ffc48ef6/scratch/f002_funcs.tsv /Users/issei/.gemini/antigravity-cli/brain/e1fa4859-f972-4044-8d2a-cff8ffc48ef6/scratch/f002_funcs.tsv`
+-   **`measure.sh f002` の出力（環境・各回の実測とロードアベレージ・中央値・要約）:**
+
+```text
+== environment ==
+commit: 715011d25bed2451d2f2ebc6975685003024fab4
+helper-commit: 715011d25bed2451d2f2ebc6975685003024fab4
+os: Darwin 25.6.0 arm64 26.6.2
+cpu: Apple M3 Pro cores=12
+go: go version go1.27.1 darwin/arm64
+path-git: /Library/Developer/CommandLineTools/usr/bin/git git version 2.50.1 (Apple Git-155)
+path-bash: /opt/homebrew/bin/bash 5.3.15(1)-release
+bin-bash: /bin/bash 3.2.57(1)-release
+GOMAXPROCS: unset
+load: { 4.74 3.28 2.44 }
+branch: isseis/0141-test-spawn-reduction-05
+base: 8f0cdaf6f66dba995037d58c42c0e9469cdf40c2
+after: 715011d25bed2451d2f2ebc6975685003024fab4
+rounds: 3
+base	cmd/fixprguard/main_test.go	1	5.11	10.89	3.98
+base	internal/coveragecompare/run_test.go	1	8.99	23.18	3.59
+base	internal/devguard/deadcode_test.go	1	11.43	3.24	3.87
+base	internal/devscripts/decide_launcher_test.go	1	65.66	22.03	3.64
+base	internal/devscripts/high_review_decision_test.go	1	3.90	11.25	3.97
+base	internal/devscripts/review_records_test.go	1	43.70	181.27	3.80
+base	internal/fixprguard/gitstate_test.go	1	4.26	12.84	3.81
+base	internal/fixprguard/review_test.go	1	5.83	17.83	3.81
+base	internal/fixprguard/worktree_flow_test.go	1	12.66	33.85	3.72
+base	internal/fixprroute/fixprroute_test.go	1	3.58	14.60	3.99
+base	internal/mergepr/mergemain_test.go	1	12.70	39.39	3.78
+base	internal/testsplit/boundary_test.go	1	7.90	10.12	3.70
+after	cmd/fixprguard/main_test.go	1	5.00	10.86	3.18
+after	internal/coveragecompare/run_test.go	1	7.71	19.53	3.09
+after	internal/devguard/deadcode_test.go	1	11.61	3.36	3.64
+after	internal/devscripts/decide_launcher_test.go	1	46.33	18.31	3.87
+after	internal/devscripts/high_review_decision_test.go	1	3.44	10.58	3.81
+after	internal/devscripts/review_records_test.go	1	39.23	151.44	3.80
+after	internal/fixprguard/gitstate_test.go	1	4.25	11.90	3.70
+after	internal/fixprguard/review_test.go	1	5.06	15.78	3.70
+after	internal/fixprguard/worktree_flow_test.go	1	12.58	32.89	3.95
+after	internal/fixprroute/fixprroute_test.go	1	1.98	10.58	3.88
+after	internal/mergepr/mergemain_test.go	1	12.72	37.67	3.88
+after	internal/testsplit/boundary_test.go	1	7.99	10.16	3.98
+base	cmd/fixprguard/main_test.go	2	5.00	10.76	3.81
+base	internal/coveragecompare/run_test.go	2	8.85	23.30	3.45
+base	internal/devguard/deadcode_test.go	2	11.33	3.22	3.26
+base	internal/devscripts/decide_launcher_test.go	2	65.28	21.29	3.00
+base	internal/devscripts/high_review_decision_test.go	2	3.85	11.19	3.87
+base	internal/devscripts/review_records_test.go	2	43.55	168.02	3.87
+base	internal/fixprguard/gitstate_test.go	2	4.21	12.70	3.77
+base	internal/fixprguard/review_test.go	2	5.60	16.15	3.47
+base	internal/fixprguard/worktree_flow_test.go	2	12.47	32.91	3.47
+base	internal/fixprroute/fixprroute_test.go	2	3.51	13.64	3.72
+base	internal/mergepr/mergemain_test.go	2	12.67	39.46	3.86
+base	internal/testsplit/boundary_test.go	2	7.94	10.12	3.91
+after	cmd/fixprguard/main_test.go	2	4.95	10.51	3.54
+after	internal/coveragecompare/run_test.go	2	7.65	20.89	3.57
+after	internal/devguard/deadcode_test.go	2	11.66	3.32	3.74
+after	internal/devscripts/decide_launcher_test.go	2	45.63	17.86	3.70
+after	internal/devscripts/high_review_decision_test.go	2	3.37	10.09	3.92
+after	internal/devscripts/review_records_test.go	2	38.73	146.75	3.86
+after	internal/fixprguard/gitstate_test.go	2	4.18	12.17	3.95
+after	internal/fixprguard/review_test.go	2	5.09	15.53	3.88
+after	internal/fixprguard/worktree_flow_test.go	2	12.55	30.71	3.95
+after	internal/fixprroute/fixprroute_test.go	2	1.94	12.48	3.93
+after	internal/mergepr/mergemain_test.go	2	12.46	38.28	3.93
+after	internal/testsplit/boundary_test.go	2	7.98	10.25	3.85
+base	cmd/fixprguard/main_test.go	3	5.00	10.81	3.63
+base	internal/coveragecompare/run_test.go	3	8.88	22.76	3.50
+base	internal/devguard/deadcode_test.go	3	11.19	3.36	3.87
+base	internal/devscripts/decide_launcher_test.go	3	64.86	21.09	3.72
+base	internal/devscripts/high_review_decision_test.go	3	3.84	11.19	3.86
+base	internal/devscripts/review_records_test.go	3	42.50	162.12	3.86
+base	internal/fixprguard/gitstate_test.go	3	4.20	11.77	3.97
+base	internal/fixprguard/review_test.go	3	5.74	17.96	3.81
+base	internal/fixprguard/worktree_flow_test.go	3	12.53	30.56	3.87
+base	internal/fixprroute/fixprroute_test.go	3	3.51	13.70	3.87
+base	internal/mergepr/mergemain_test.go	3	12.73	40.58	3.64
+base	internal/testsplit/boundary_test.go	3	7.96	10.18	3.99
+after	cmd/fixprguard/main_test.go	3	4.95	10.43	3.68
+after	internal/coveragecompare/run_test.go	3	7.63	20.19	3.75
+after	internal/devguard/deadcode_test.go	3	11.26	3.32	3.85
+after	internal/devscripts/decide_launcher_test.go	3	45.81	17.85	3.70
+after	internal/devscripts/high_review_decision_test.go	3	3.42	9.89	4.00
+after	internal/devscripts/review_records_test.go	3	38.81	145.49	4.00
+after	internal/fixprguard/gitstate_test.go	3	4.19	12.28	3.90
+after	internal/fixprguard/review_test.go	3	5.01	15.97	3.82
+after	internal/fixprguard/worktree_flow_test.go	3	12.55	30.94	3.59
+after	internal/fixprroute/fixprroute_test.go	3	1.95	11.03	3.84
+after	internal/mergepr/mergemain_test.go	3	12.77	42.64	3.84
+after	internal/testsplit/boundary_test.go	3	8.00	10.26	3.96
+median	cmd/fixprguard/main_test.go	base=15.81 ( 16.00 15.76 15.81)	after=15.46 ( 15.86 15.46 15.38)
+median	internal/coveragecompare/run_test.go	base=32.15 ( 32.17 32.15 31.64)	after=27.82 ( 27.24 28.54 27.82)
+median	internal/devguard/deadcode_test.go	base=14.55 ( 14.67 14.55 14.55)	after=14.97 ( 14.97 14.98 14.58)
+median	internal/devscripts/decide_launcher_test.go	base=86.57 ( 87.69 86.57 85.95)	after=63.66 ( 64.64 63.49 63.66)
+median	internal/devscripts/high_review_decision_test.go	base=15.04 ( 15.15 15.04 15.03)	after=13.46 ( 14.02 13.46 13.31)
+median	internal/devscripts/review_records_test.go	base=211.57 ( 224.97 211.57 204.62)	after=185.48 ( 190.67 185.48 184.30)
+median	internal/fixprguard/gitstate_test.go	base=16.91 ( 17.10 16.91 15.97)	after=16.35 ( 16.15 16.35 16.47)
+median	internal/fixprguard/review_test.go	base=23.66 ( 23.66 21.75 23.70)	after=20.84 ( 20.84 20.62 20.98)
+median	internal/fixprguard/worktree_flow_test.go	base=45.38 ( 46.51 45.38 43.09)	after=43.49 ( 45.47 43.26 43.49)
+median	internal/fixprroute/fixprroute_test.go	base=17.21 ( 18.18 17.15 17.21)	after=12.98 ( 12.56 14.42 12.98)
+median	internal/mergepr/mergemain_test.go	base=52.13 ( 52.09 52.13 53.31)	after=50.74 ( 50.39 50.74 55.41)
+median	internal/testsplit/boundary_test.go	base=18.06 ( 18.02 18.06 18.14)	after=18.23 ( 18.15 18.23 18.26)
+summary	base_sum=549.04	after_sum=483.48	ratio=0.8806 (88.06%)
+```
+-   **F-002 CPU 時間（6 回すべて・中央値・PR-2 の割合）:**
+
+| ファイル | BASE 3 回 (user+sys) | BASE 中央値 | AFTER 3 回 (user+sys) | AFTER 中央値 | 差分 (コア秒) |
+|---|---:|---:|---:|---:|---:|
+| `cmd/fixprguard/main_test.go` | 16.00 / 15.76 / 15.81 | 15.81 | 15.86 / 15.46 / 15.38 | 15.46 | -0.35 |
+| `internal/coveragecompare/run_test.go` | 32.17 / 32.15 / 31.64 | 32.15 | 27.24 / 28.54 / 27.82 | 27.82 | -4.33 |
+| `internal/devguard/deadcode_test.go` | 14.67 / 14.55 / 14.55 | 14.55 | 14.97 / 14.98 / 14.58 | 14.97 | +0.42 |
+| `internal/devscripts/decide_launcher_test.go` | 87.69 / 86.57 / 85.95 | 86.57 | 64.64 / 63.49 / 63.66 | 63.66 | -22.91 |
+| `internal/devscripts/high_review_decision_test.go` | 15.15 / 15.04 / 15.03 | 15.04 | 14.02 / 13.46 / 13.31 | 13.46 | -1.58 |
+| `internal/devscripts/review_records_test.go` | 224.97 / 211.57 / 204.62 | 211.57 | 190.67 / 185.48 / 184.30 | 185.48 | -26.09 |
+| `internal/fixprguard/gitstate_test.go` | 17.10 / 16.91 / 15.97 | 16.91 | 16.15 / 16.35 / 16.47 | 16.35 | -0.56 |
+| `internal/fixprguard/review_test.go` | 23.66 / 21.75 / 23.70 | 23.66 | 20.84 / 20.62 / 20.98 | 20.84 | -2.82 |
+| `internal/fixprguard/worktree_flow_test.go` | 46.51 / 45.38 / 43.09 | 45.38 | 45.47 / 43.26 / 43.49 | 43.49 | -1.89 |
+| `internal/fixprroute/fixprroute_test.go` | 18.18 / 17.15 / 17.21 | 17.21 | 12.56 / 14.42 / 12.98 | 12.98 | -4.23 |
+| `internal/mergepr/mergemain_test.go` | 52.09 / 52.13 / 53.31 | 52.13 | 50.39 / 50.74 / 55.41 | 50.74 | -1.39 |
+| `internal/testsplit/boundary_test.go` | 18.02 / 18.06 / 18.14 | 18.06 | 18.15 / 18.23 / 18.26 | 18.23 | +0.17 |
+| **合計** | | **549.04** | | **483.48** | **-65.56** |
+
+-   **PR-2 の割合 / 累計のタスク割合:** `483.48 / 549.04 = 0.8806`（**88.06%**）。
+-   **見込みの直し（設計書 2.3「確かめる時点」）と人への相談結果（AC-06）:**
+    -   実測の起動 1 回あたり CPU: `review_records_test.go` 13.71 ms（-26.09 / -1,903）、`high_review_decision_test.go` 7.15 ms（-1.58 / -221）、`fixprguard/review_test.go` 10.60 ms（-2.82 / -266）、`coveragecompare/run_test.go` 11.86 ms（-4.33 / -365）、`fixprroute_test.go` 7.43 ms（-4.23 / -569）。
+    -   PR-3（`decide` `cat-file --batch`）見込み直し: `review_records_test.go` の正味削減約 2,700〜3,100 回 × 13.71 ms（約 37〜42 コア秒）から batch 費用を引いた小計約 35〜40 コア秒に、`high_review_decision_test.go` の約 320 回 × 7.15 ms（約 2 コア秒）を足して、計 **約 37〜42 コア秒**（中央値想定約 40 コア秒、PR-3 割合約 91.7%）。
+    -   PR-4（`fixprguard` push 先）見込み直し: 4 ファイルの `git config --get` 削減約 1,300 回 × 上限 10.60 ms ≒ **約 12〜14 コア秒**（中央値想定約 13 コア秒、PR-4 割合約 97.1%）。
+    -   タスク全体の見込み積: `483.48 - 40 - 13 = 430.48` / `549.04` = **約 78.4%**（範囲 77.9%〜79.1%）。#1339 による `TestReviewRecordsCrossCheck` 拡大（分母 477.04 → 549.04）およびテスト側 5 ファイルの 1 起動単価の下振れにより目標 75% を超過し、設計書 2.3 の諮る条件に該当した。
+    -   **人の判断（2026-12-07）:** PR-2 をこのまま進め、予備の手段（`testsplit` の `go list` 統合、約 -10 コア秒）の採否や目標値の見直しは PR-3 実測後に判断する。
+-   **AC-08 起動の内訳（BASE `8f0cdaf6` vs AFTER `715011d2`）:**
+
+| ファイル | 側 | 末端数 | 総起動 (wrapper) | 1 ケースあたり | コマンド別内訳 | 起動元 (trace: test / tool) | 共有準備 (trace: shared) |
+|---|---|---:|---:|---:|---|---|---:|
+| `cmd/fixprguard/main_test.go` | BASE | 220 | 1,563 | 7.1 | git:1561, env:2 | test:166 / tool:1385 | 0 |
+| `cmd/fixprguard/main_test.go` | AFTER | 220 | 1,551 | 7.0 | git:1549, env:2 | test:154 / tool:1389 | 0 |
+| `internal/coveragecompare/run_test.go` | BASE | 41 | 1,728 | 42.1 | git:1728 | test:683 / tool:1105 | 0 |
+| `internal/coveragecompare/run_test.go` | AFTER | 41 | 1,363 | 33.2 | git:1363 | test:314 / tool:1107 | 5 |
+| `internal/devguard/deadcode_test.go` | BASE | 23 | 149 | 6.5 | cat:42, go:31, mktemp:31, make:19, rm:16, deadcode:10 | test:24 / tool:0 | 0 |
+| `internal/devguard/deadcode_test.go` | AFTER | 23 | 149 | 6.5 | cat:42, go:31, mktemp:31, make:19, rm:16, deadcode:10 | test:24 / tool:0 | 0 |
+| `internal/devscripts/decide_launcher_test.go` | BASE | 23 | 1,548 | 67.3 | git:565, env:425, mkdir:283, rm:77, ls:53, bash:36, id:26, mktemp:26, touch:25, go:23, cat:4, find:3, chmod:1, sleep:1 | test:213 / tool:0 | 0 |
+| `internal/devscripts/decide_launcher_test.go` | AFTER | 23 | 1,580 | 68.7 | git:580, env:435, mkdir:281, rm:80, ls:55, bash:37, id:27, mktemp:27, touch:26, go:24, cat:4, find:3, chmod:1 | test:214 / tool:0 | 9 |
+| `internal/devscripts/high_review_decision_test.go` | BASE | 44 | 1,121 | 25.5 | git:1121 | test:234 / tool:707 | 184 |
+| `internal/devscripts/high_review_decision_test.go` | AFTER | 44 | 900 | 20.5 | git:900 | test:80 / tool:709 | 115 |
+| `internal/devscripts/review_records_test.go` | BASE | 338 | 12,363 | 36.6 | git:12357, tr:4, true:2 | test:1352 / tool:8515 | 2,533 |
+| `internal/devscripts/review_records_test.go` | AFTER | 338 | 10,460 | 30.9 | git:10454, tr:4, true:2 | test:752 / tool:8510 | 1,222 |
+| `internal/fixprguard/gitstate_test.go` | BASE | 93 | 1,244 | 13.4 | git:1244 | test:111 / tool:1132 | 0 |
+| `internal/fixprguard/gitstate_test.go` | AFTER | 93 | 1,244 | 13.4 | git:1244 | test:111 / tool:1124 | 0 |
+| `internal/fixprguard/review_test.go` | BASE | 29 | 1,303 | 44.9 | git:1303 | test:651 / tool:643 | 0 |
+| `internal/fixprguard/review_test.go` | AFTER | 29 | 1,037 | 35.8 | git:1037 | test:385 / tool:640 | 0 |
+| `internal/fixprguard/worktree_flow_test.go` | BASE | 54 | 3,997 | 74.0 | git:3975, sed:22 | test:171 / tool:3815 | 0 |
+| `internal/fixprguard/worktree_flow_test.go` | AFTER | 54 | 3,994 | 74.0 | git:3972, sed:22 | test:167 / tool:3834 | 0 |
+| `internal/fixprroute/fixprroute_test.go` | BASE | 69 | 1,012 | 14.7 | git:1012 | test:774 / tool:239 | 0 |
+| `internal/fixprroute/fixprroute_test.go` | AFTER | 69 | 443 | 6.4 | git:443 | test:201 / tool:240 | 3 |
+| `internal/mergepr/mergemain_test.go` | BASE | 95 | 3,711 | 39.1 | git:3711 | test:519 / tool:3084 | 136 |
+| `internal/mergepr/mergemain_test.go` | AFTER | 95 | 3,711 | 39.1 | git:3711 | test:522 / tool:3088 | 136 |
+| `internal/testsplit/boundary_test.go` | BASE | 5 | 304 | 60.8 | git:200, go:104 | test:8 / tool:98 | 0 |
+| `internal/testsplit/boundary_test.go` | AFTER | 5 | 304 | 60.8 | git:200, go:104 | test:8 / tool:98 | 0 |
+
+（PR-3〜PR-4 の計測は各実装 PR の `/runplan` がここに追記する。PR-2 の CI 記録 AC-09 は PR 作成後に追記する）
 
 ### 7.2. 名前の集まりの記録（AC-10・AC-14・AC-15）
 
-（`/runplan` が書く。PR ごとに、走らせたパッケージの一覧とそれを求めたコマンド、名前の対応、足した名前とその理由、`names.sh` の出力と 2 つのコミットの ID）
+#### PR-2（BASE `8f0cdaf6f66dba995037d58c42c0e9469cdf40c2` → AFTER `bd2475971369dce046b654533c4018f1b94c26c9`）
+
+-   **走らせたパッケージの算出（AC-10 の 4 区分、ステップ 1-2）:**
+    1.  **対象のテストのパッケージ（8）:** 設計書 2.1 の選定 13 ファイルから本タスク外で削除された `internal/devscripts/cross_check_state_docs_test.go`（#1341）を除いた 12 ファイルが属する 8 パッケージ。
+        -   算出コマンド: `go list -tags test -f '{{.ImportPath}}' ./cmd/fixprguard ./internal/coveragecompare ./internal/devguard ./internal/devscripts ./internal/fixprguard ./internal/fixprroute ./internal/mergepr ./internal/testsplit`
+        -   結果（8）: `cmd/fixprguard`・`internal/coveragecompare`・`internal/devguard`・`internal/devscripts`・`internal/fixprguard`・`internal/fixprroute`・`internal/mergepr`・`internal/testsplit`
+    2.  **変えた補助の関数を使うテストのパッケージ:** PR-2 が新設・変更したパッケージ横断の補助は `internal/fastimporttest` のみ（各パッケージ内の `test_helpers*.go`・`*_test.go` の変更はいずれも非公開補助で、呼び出し元は自パッケージ内に閉じる）。
+        -   算出コマンド: `go list -tags test -f '{{.ImportPath}} {{.Imports}} {{.TestImports}} {{.XTestImports}}' ./... | grep -E 'github\.com/isseis/yt2column/internal/fastimporttest([ \]])' | awk '{print $1}' | sort -u`
+        -   結果（`bd247597` 時点の 6 パッケージ。すべて区分 1 に含まれる）: `cmd/fixprguard`・`internal/coveragecompare`・`internal/devscripts`・`internal/fixprguard`・`internal/fixprroute`・`internal/mergepr`（なお `origin/main` `3f36e81b` を取り込んだ `af1cfc75` 以降は、`cmd/fixprguard`・`internal/fixprguard` を除いた 4 パッケージ）
+    3.  **PR-2 がテストを変えたパッケージ（BASE 存在分、7）:** BASE〜AFTER 間で `.go` ファイルに差分があり、BASE に存在するパッケージ。
+        -   算出コマンド: `git diff --name-only 8f0cdaf6f66dba995037d58c42c0e9469cdf40c2..bd2475971369dce046b654533c4018f1b94c26c9 -- '*.go' | xargs -n1 dirname | sort -u | while read -r d; do git cat-file -e "8f0cdaf6f66dba995037d58c42c0e9469cdf40c2:$d" 2>/dev/null && printf './%s\n' "$d"; done | xargs go list -tags test -f '{{.ImportPath}}'`
+        -   結果（7）: `cmd/fixprguard`・`internal/coveragecompare`・`internal/devscripts`・`internal/fixprguard`・`internal/fixprroute`・`internal/mergepr`・`internal/pipeline`（`pipeline_test.go` の `testOnlyPackageDirs` 更新。新規の `internal/fastimporttest` は BASE に存在せず比較対象外）
+    4.  **PR-2 が変えたツールのパッケージに依るテストのパッケージ（0）:** PR-2 はツール・製品パッケージ（共有の `internal/cmdrunner`・`internal/gitstate` を含む）を変更していない。
+        -   算出コマンド: `git diff --name-only 8f0cdaf6f66dba995037d58c42c0e9469cdf40c2..bd2475971369dce046b654533c4018f1b94c26c9 -- '*.go' | grep -Ev '_test\.go$|/test_helpers[^/]*\.go$|^internal/fastimporttest/'`（出力 0 行のため、依存探索の `go list` 対象なし）
+    -   **4 区分の和集合（計 9 パッケージ）:** `./cmd/fixprguard`・`./internal/coveragecompare`・`./internal/devguard`・`./internal/devscripts`・`./internal/fixprguard`・`./internal/fixprroute`・`./internal/mergepr`・`./internal/pipeline`・`./internal/testsplit` を対象として `names.sh` を実行した。
+-   **名前の対応（`--map`）:** なし（既存の最上位テスト関数の移動・分割・改名なし）。
+-   **削ったケース（`--deleted`）:** なし。
+-   **既存最上位テスト関数の下に足した名前（`--added`）:**
+    -   `github.com/isseis/yt2column/internal/pipeline	TestFakesCarryBuildTag/../../internal/fastimporttest/fastimport.go`（理由: ステップ 2-1 で追加したテスト専用パッケージ `internal/fastimporttest` を `testOnlyPackageDirs` に登録したため、`TestFakesCarryBuildTag` が同ファイルの `//go:build test` 制約を検証するサブテストが増えた）
+-   **新しく足した最上位テスト関数（AC-10 により BASE 比較対象外、新規ファイルに配置）:**
+    -   `internal/fastimporttest/fastimport_test.go`: `TestWriteMatchesGit`・`TestWriteRejectsInvalidInputs`・`TestWriteResetRejectsInvalidInputs`・`TestReadMarksRejectsMalformedInput`・`TestWriteMarkZeroOmitsMarkLine`
+    -   `internal/devscripts/fastimport_legacy_test.go`: `TestDevscriptsFastImportMatchesLegacy`
+    -   `internal/devscripts/fixture_cache_test.go`: `TestGitFixtureRefCacheInvalidation`・`TestSharedSnapshotPreservesWorkTreeDirty`・`TestGitFixtureShadowStateInvalidation`
+    -   `internal/fixprroute/fastimport_legacy_test.go`: `TestFixprrouteFastImportMatchesLegacy`
+    -   `internal/fixprguard/fastimport_legacy_test.go`: `TestFixprguardFastImportMatchesLegacy`
+    -   `cmd/fixprguard/fastimport_legacy_test.go`: `TestCmdFixprguardFastImportMatchesLegacy`
+    -   `internal/coveragecompare/fastimport_legacy_test.go`: `TestCoveragecompareFastImportMatchesLegacy`
+-   **`_checks/names.sh` の出力:**
+
+```text
+compared_top_funcs=539 base_pass=4099 base_skip=0
+base: 8f0cdaf6f66dba995037d58c42c0e9469cdf40c2
+after: bd2475971369dce046b654533c4018f1b94c26c9
+packages: ./cmd/fixprguard ./internal/coveragecompare ./internal/devguard ./internal/devscripts ./internal/fixprguard ./internal/fixprroute ./internal/mergepr ./internal/pipeline ./internal/testsplit
+names: PASS
+```
 
 ### 7.3. カバレッジの比べの記録（AC-11・AC-12）
 
-（`/runplan` が書く。PR ごとに、テストだけを変えたコミットが続く範囲と、`make coverage-compare` の出力の最後の行まで）
+#### PR-2（AC-12: テストのみを変更したコミット範囲）
+
+-   **初回チェックポイント範囲:** `8f0cdaf6f66dba995037d58c42c0e9469cdf40c2..f0f3e408a605f1cf0d754feeaa849226335e9dc2`（最新コードコミット `bd2475971369dce046b654533c4018f1b94c26c9`、ステップ 2-1〜2-8・ASCII 修正・レビュー修正。`_checks/` 配下の Go ファイル変更なし）
+-   **`make coverage-compare BASE=8f0cdaf6f66dba995037d58c42c0e9469cdf40c2` の出力:**
+
+```text
+target    make coverage-compare BASE="8f0cdaf6f66dba995037d58c42c0e9469cdf40c2"
+base      8f0cdaf6f66dba995037d58c42c0e9469cdf40c2
+head      f0f3e408a605f1cf0d754feeaa849226335e9dc2 tree 7d9a25a6fe78e0a3a016b12bf9e1a8b2a2d8801e
+toolchain go1.27.1
+tests     base 2164 head 2176
+files     base 240 head 240
+functions base 2973 head 2973
+deleted   0
+no compared function lost coverage
+coverage-compare: PASS
+```
+
+-   **後続テスト変更・`origin/main` 取り込みを含む累計範囲:** `3f36e81b5047447f0aa88d7038a69fe7d98c9d5a..47b507f177ebecff8938c5f7a383aafc481e2197`（`f0f3e408` 以降のテスト変更 `57275213`（`decide_launcher_test.go` 等）・`7ffdddc4` および `origin/main` `3f36e81b` の取り込み `af1cfc75` を含む PR-2 全テスト変更範囲。`_checks/` 配下の Go ファイル変更なし）
+-   **`make coverage-compare BASE=3f36e81b5047447f0aa88d7038a69fe7d98c9d5a` の出力:**
+
+```text
+target    make coverage-compare BASE="3f36e81b5047447f0aa88d7038a69fe7d98c9d5a"
+base      3f36e81b5047447f0aa88d7038a69fe7d98c9d5a
+head      47b507f177ebecff8938c5f7a383aafc481e2197 tree 163847d30b8b52fbd394e47104d979a0f43d0f73
+toolchain go1.27.1
+tests     base 2184 head 2194
+files     base 240 head 240
+functions base 3031 head 3031
+deleted   0
+no compared function lost coverage
+coverage-compare: PASS
+```
 
 ### 7.4. 差分を読んだ記録と全体の確かめ（AC-13〜AC-16・AC-18・AC-19・AC-22）
 
@@ -684,7 +924,2025 @@ docs/tasks/0141_test_spawn_reduction/_checks/toolcover.go
 docs/tasks/0141_test_spawn_reduction/_checks/unchanged.sh
 ```
 
-（PR-2〜PR-4 の記録は各実装 PR の `/runplan` がここに追記する）
+#### PR-2 の洗い直し・差分確認・前提検査の壊し確認（AC-13〜AC-16・AC-18・AC-19）
+
+-   **ステップ 2-8 の `origin/main` 洗い直し（`8f0cdaf6f66dba995037d58c42c0e9469cdf40c2`、PR 作成前も `git fetch origin main` で同一コミットを確認）:**
+    -   `.claude/commands/_lib/decide-launcher.sh`: キャッシュ根 `${BASE_TMP_NORM}/decide-launcher-cache-${UID_NUM}`（`:248`）・実行ディレクトリ `${CACHE_ROOT_REAL}/${RUN_ID}`（`:259`）・本人書込権限検査 `is_dir_owner_only_writable`（`:252`・`:263`）・`GOCACHE="$RUN_DIR_REAL"`（`:400`）・`TMPDIR="$BASE_TMP_REAL"`（`:435`）・`EXTRACT_PATHS`（`:49-61`、`go.mod` と `cmd/decide` を含む 11 パス）がいずれも設計書 3.1.3 の前提どおりであることを確認した。
+    -   `internal/devscripts/decide_launcher_test.go`: 温めたキャッシュを適用したのは 4 ケース（`TestDecideLauncherTreeIsolation` の隔離サブテスト、`TestDecideLauncherNoWorktreeOrPathWrite`、`TestDecideLauncherExitCodes` の `exit1`/`exit3`/`panic` サブテストの初回呼び出し、`TestDecideLauncherBash32/path-bash`）。空キャッシュのまま残したのは `TestDecideLauncherEnvAndCacheIsolation` 全 4 サブテスト、`TestDecideLauncherExitCodes` のビルド失敗系、`TestDecideLauncherBash32/bin-bash-3`、`TestDecideLauncherRealDecide`（本物の `decide` を自前の run キャッシュで再利用）。
+-   **共有の準備の待ちが「直列に待たせる」に当たらない理由（AC-16）:**
+    -   `internal/snapshottest.Load` はテストプロセス内で共有状態（空リポジトリや温めた `GOCACHE` の種ビルド）を 1 回だけ構築し、完了後は依存するすべてのケースが自分の `t.TempDir()` へコピーした上で `t.Parallel()` のまま完全に並列実行する（既存の `rrFixtureKind`・`hrdFixtureKind` と同じ仕組み）。ケース間の実行時ロックや直列化は追加していない。
+    -   差分確認: `git diff 8f0cdaf6..bd247597` で `t.Parallel()` の削除は 0 行、新規ロック・`t.Skip`・`testing.Short()`・環境変数によるスキップの追加は 0 件。
+-   **`_checks/unchanged.sh` の実行と出力（AC-16・AC-18・AC-19）:**
+    -   Merge-base: `3f36e81b5047447f0aa88d7038a69fe7d98c9d5a`
+    -   Compared commit: `47b507f177ebecff8938c5f7a383aafc481e2197`
+    -   実行コマンド: `bash docs/tasks/0141_test_spawn_reduction/_checks/unchanged.sh 3f36e81b5047447f0aa88d7038a69fe7d98c9d5a 47b507f177ebecff8938c5f7a383aafc481e2197`
+
+````text
+base: 3f36e81b5047447f0aa88d7038a69fe7d98c9d5a
+head: 47b507f177ebecff8938c5f7a383aafc481e2197
+makefile_and_workflows: unchanged
+const_protocol: unchanged (3 declarations)
+decide_test_files (14):
+  internal/decide/adr_candidates_test.go
+  internal/decide/decide_test.go
+  internal/decide/fixpr_route_test.go
+  internal/decide/harness_mapping_test.go
+  internal/decide/high_review_test.go
+  internal/decide/merge_compute_test.go
+  internal/decide/review_records_test.go
+  internal/decide/worktree_state_test.go
+  internal/devscripts/adr_candidates_docs_test.go
+  internal/devscripts/decide_launcher_test.go
+  internal/devscripts/fixture_cache_test.go
+  internal/devscripts/gitfixture_helpers_test.go
+  internal/devscripts/high_review_decision_test.go
+  internal/devscripts/review_records_test.go
+== decide test diff hunks ==
+diff --git a/internal/devscripts/decide_launcher_test.go b/internal/devscripts/decide_launcher_test.go
+index 4ce49d7d..e3d65b95 100644
+--- a/internal/devscripts/decide_launcher_test.go
++++ b/internal/devscripts/decide_launcher_test.go
+@@ -21,9 +21,174 @@ import (
+
+ 	"github.com/isseis/yt2column/internal/doctestutil"
+ 	"github.com/isseis/yt2column/internal/godepstest"
++	"github.com/isseis/yt2column/internal/snapshottest"
+ )
+
+-const decideLauncherPath = "../../.claude/commands/_lib/decide-launcher.sh"
++const (
++	decideLauncherPath     = "../../.claude/commands/_lib/decide-launcher.sh"
++	warmCacheSeedTag       = "warm-cache-seed"
++	warmCacheSeedRunID     = "warm-seed"
++	hexBucketNameLen       = 2
++	warmCacheMaxAddedDenom = 10
++)
++
++type warmLauncherCache struct {
++	entryCount int
++}
++
++var warmLauncherCacheKind = snapshottest.NewKind[warmLauncherCache]("warmLauncherCache", nil)
++
++func isHex2Dir(name string) bool {
++	if len(name) != hexBucketNameLen {
++		return false
++	}
++	for i := range hexBucketNameLen {
++		c := name[i]
++		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
++			return false
++		}
++	}
++	return true
++}
++
++func listGoCacheHexFiles(t *testing.T, runDir string) map[string]struct{} {
++	t.Helper()
++	buckets, err := os.ReadDir(runDir)
++	if err != nil {
++		t.Fatalf("read cache dir %s: %v", runDir, err)
++	}
++	files := make(map[string]struct{})
++	for _, b := range buckets {
++		if !b.IsDir() || !isHex2Dir(b.Name()) {
++			continue
++		}
++		entries, err := os.ReadDir(filepath.Join(runDir, b.Name()))
++		if err != nil {
++			t.Fatalf("read cache bucket %s/%s: %v", runDir, b.Name(), err)
++		}
++		for _, e := range entries {
++			if !e.IsDir() {
++				files[b.Name()+"/"+e.Name()] = struct{}{}
++			}
++		}
++	}
++	return files
++}
++
++func assertOnlyRunDirInCacheRoot(t *testing.T, cacheRoot, runID string) {
++	t.Helper()
++	entries, err := os.ReadDir(cacheRoot)
++	if err != nil {
++		t.Fatalf("read cache root %s: %v", cacheRoot, err)
++	}
++	names := make([]string, 0, len(entries))
++	for _, e := range entries {
++		names = append(names, e.Name())
++	}
++	if len(names) != 1 || names[0] != runID {
++		t.Fatalf("cache root %s entries = %v, want only [%s]", cacheRoot, names, runID)
++	}
++}
++
++func assertNoWorktreeOrPathWriteRun(t *testing.T, f *launcherFixture, runID string) scriptRun {
++	t.Helper()
++	callerGoPath := t.TempDir()
++	callerGoBin := filepath.Join(callerGoPath, "bin")
++	if err := os.MkdirAll(callerGoBin, 0o700); err != nil {
++		t.Fatal(err)
++	}
++	beforeStatus := f.git("status", "--porcelain", "--untracked-files=all")
++
++	res := f.runLauncher([]string{"--run", runID, f.commitID, "probe"}, launcherOptions{
++		pathEnv:  callerGoBin + ":" + os.Getenv("PATH"),
++		extraEnv: []string{"GOPATH=" + callerGoPath},
++	})
++	if res.code != 0 || res.stderr != "" {
++		t.Fatalf("launcher = %v, want exit 0", res)
++	}
++	if afterStatus := f.git("status", "--porcelain", "--untracked-files=all"); afterStatus != beforeStatus {
++		t.Fatalf("worktree changed: before=%q after=%q", beforeStatus, afterStatus)
++	}
++	if entries, err := os.ReadDir(callerGoBin); err != nil || len(entries) != 0 {
++		t.Fatalf("caller GOPATH/bin changed: entries=%d err=%v", len(entries), err)
++	}
++	if entries, err := os.ReadDir(filepath.Join(f.home, "go", "bin")); !errors.Is(err, fs.ErrNotExist) && (err != nil || len(entries) != 0) {
++		t.Fatalf("caller HOME/go/bin written: entries=%d err=%v", len(entries), err)
++	}
++	return res
++}
++
++// buildWarmLauncherCache runs an empty-cache build of the tiny decide fixture
++// under no-worktree/no-PATH-write checks with a tag distinct from every test
++// case, and copies the resulting per-run GOCACHE into dir. Never skips.
++func buildWarmLauncherCache(bt *testing.T, dir string) warmLauncherCache {
++	bt.Helper()
++	f := newTinyDecideFixture(bt, warmCacheSeedTag)
++	res := assertNoWorktreeOrPathWriteRun(bt, f, warmCacheSeedRunID)
++	if !strings.Contains(res.stdout, "tag="+warmCacheSeedTag+"\n") {
++		bt.Fatalf("warm cache seed stdout = %q, want tag=%s", res.stdout, warmCacheSeedTag)
++	}
++	srcRunDir := filepath.Join(f.tmp, fmt.Sprintf("decide-launcher-cache-%d", os.Getuid()), warmCacheSeedRunID)
++	seedCount := len(listGoCacheHexFiles(bt, srcRunDir))
++	if seedCount == 0 {
++		bt.Fatalf("warm cache seed build produced 0 hex cache files in %s", srcRunDir)
++	}
++	if err := os.CopyFS(dir, os.DirFS(srcRunDir)); err != nil {
++		bt.Fatalf("copy warm launcher cache into snapshot dir: %v", err)
++	}
++	return warmLauncherCache{entryCount: seedCount}
++}
++
++// seedWarmLauncherCache copies the shared warm tiny-decide GOCACHE into
++// tmpDir/decide-launcher-cache-<uid>/<runID> with owner-only permissions and
++// verifies pre-build cache placement. The returned function must be called
++// immediately after the case's first launcher invocation to verify that the
++// build reused the warm cache (every seed file kept, 1 <= added < 10% of
++// seedCount, no sibling dir).
++func seedWarmLauncherCache(t *testing.T, tmpDir, runID string) func() {
++	t.Helper()
++	sn := snapshottest.Load(t, snapshotStore, warmLauncherCacheKind, nil, buildWarmLauncherCache)
++	seedCount := sn.Value().entryCount
++	cacheRoot := filepath.Join(tmpDir, fmt.Sprintf("decide-launcher-cache-%d", os.Getuid()))
++	if err := os.MkdirAll(cacheRoot, 0o700); err != nil {
++		t.Fatalf("create cache root %s: %v", cacheRoot, err)
++	}
++	runDir := filepath.Join(cacheRoot, runID)
++	sn.CopyTo(t, runDir)
++	if err := os.Chmod(cacheRoot, 0o700); err != nil {
++		t.Fatalf("chmod cache root %s: %v", cacheRoot, err)
++	}
++	if err := os.Chmod(runDir, 0o700); err != nil {
++		t.Fatalf("chmod run cache dir %s: %v", runDir, err)
++	}
++	assertOnlyRunDirInCacheRoot(t, cacheRoot, runID)
++	beforeFiles := listGoCacheHexFiles(t, runDir)
++	if seedCount == 0 || len(beforeFiles) != seedCount {
++		t.Fatalf("warm cache copy in %s has %d hex files, want %d", runDir, len(beforeFiles), seedCount)
++	}
++	return func() {
++		t.Helper()
++		assertOnlyRunDirInCacheRoot(t, cacheRoot, runID)
++		afterFiles := listGoCacheHexFiles(t, runDir)
++		// Cache file names are content addressed, so a cold build into an
++		// emptied or recreated run dir writes most of the seed's names again
++		// and adds few. Only a build that kept the copy keeps all of them.
++		for name := range beforeFiles {
++			if _, ok := afterFiles[name]; !ok {
++				t.Fatalf("warm cache premise failed for run %s: seed file %s is gone after the build, so the build did not reuse the copy", runID, name)
++			}
++		}
++		added := 0
++		for name := range afterFiles {
++			if _, ok := beforeFiles[name]; !ok {
++				added++
++			}
++		}
++		if added < 1 || added*warmCacheMaxAddedDenom >= seedCount {
++			t.Fatalf("warm cache premise failed for run %s: added %d hex files (seed=%d, want 1 <= added < 10%% of seed)", runID, added, seedCount)
++		}
++	}
++}
+
+ // parseLauncherExtractPaths reads the EXTRACT_PATHS=( ... ) list from
+ // decide-launcher.sh so tests fail if the script and ./cmd/decide's
+@@ -163,6 +328,7 @@ func (f *gitFixture) runLauncher(args []string, opts launcherOptions) scriptRun
+ 	var stdout, stderr strings.Builder
+ 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+ 	err = cmd.Run()
++	f.invalidateRefCache()
+ 	res := scriptRun{stdout: stdout.String(), stderr: stderr.String()}
+ 	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
+ 		res.code = exitErr.ExitCode()
+@@ -456,10 +622,12 @@ func TestDecideLauncherTreeIsolation(t *testing.T) {
+ 		f.write("cmd/decide/main.go", tinyDecideSource("worktree-poison"))
+ 		f.write("sub/dir/marker.txt", "x\n")
+
++		verifyWarm := seedWarmLauncherCache(t, f.tmp, "iso-1")
+ 		res := f.runLauncher([]string{"--run", "iso-1", f.commitID, "probe", "arg1"}, launcherOptions{dir: "sub/dir"})
+ 		if res.code != 0 || res.stderr != "" {
+ 			t.Fatalf("launcher = %v, want exit 0", res)
+ 		}
++		verifyWarm()
+ 		if !strings.Contains(res.stdout, "tag=committed-v1\n") {
+ 			t.Errorf("stdout = %q, want tag=committed-v1", res.stdout)
+ 		}
+@@ -520,29 +688,9 @@ func TestDecideLauncherNoWorktreeOrPathWrite(t *testing.T) {
+ 	t.Parallel()
+ 	f := newTinyDecideFixture(t, "clean-v1")
+
+-	callerGoPath := t.TempDir()
+-	callerGoBin := filepath.Join(callerGoPath, "bin")
+-	if err := os.MkdirAll(callerGoBin, 0o700); err != nil {
+-		t.Fatal(err)
+-	}
+-	beforeStatus := f.git("status", "--porcelain", "--untracked-files=all")
+-
+-	res := f.runLauncher([]string{"--run", "clean-1", f.commitID, "probe"}, launcherOptions{
+-		pathEnv:  callerGoBin + ":" + os.Getenv("PATH"),
+-		extraEnv: []string{"GOPATH=" + callerGoPath},
+-	})
+-	if res.code != 0 || res.stderr != "" {
+-		t.Fatalf("launcher = %v, want exit 0", res)
+-	}
+-	if afterStatus := f.git("status", "--porcelain", "--untracked-files=all"); afterStatus != beforeStatus {
+-		t.Errorf("worktree changed: before=%q after=%q", beforeStatus, afterStatus)
+-	}
+-	if entries, err := os.ReadDir(callerGoBin); err != nil || len(entries) != 0 {
+-		t.Errorf("caller GOPATH/bin changed: entries=%d err=%v", len(entries), err)
+-	}
+-	if entries, err := os.ReadDir(filepath.Join(f.home, "go", "bin")); !errors.Is(err, fs.ErrNotExist) && (err != nil || len(entries) != 0) {
+-		t.Errorf("caller HOME/go/bin written: entries=%d err=%v", len(entries), err)
+-	}
++	verifyWarm := seedWarmLauncherCache(t, f.tmp, "clean-1")
++	_ = assertNoWorktreeOrPathWriteRun(t, f, "clean-1")
++	verifyWarm()
+
+ 	// TMPDIR inside worktree or .git must be rejected with exit 3 (temp-dir).
+ 	inWorktree := filepath.Join(f.repo, "nested-tmp")
+@@ -955,10 +1103,12 @@ exit 0
+ 	t.Run("decide exit 1 passes through and abnormal exits normalize to exit 2", func(t *testing.T) {
+ 		t.Parallel()
+ 		f := newTinyDecideFixture(t, "v1")
++		verifyWarm := seedWarmLauncherCache(t, f.tmp, "rc-1")
+ 		res1 := f.runLauncher([]string{"--run", "rc-1", f.commitID, "exit1"}, launcherOptions{})
+ 		if res1.code != 1 || !strings.Contains(res1.stdout, "tag=v1\n") {
+ 			t.Errorf("decide exit 1 = %v, want exit 1 with stdout", res1)
+ 		}
++		verifyWarm()
+ 		// Both exit 3 (non-2 exit code that would spoof a build failure if not
+ 		// normalized) and panic must normalize to exit 2 with the observable
+ 		// abnormal-exit diagnostic prefix on stderr line 1.
+@@ -1054,10 +1204,17 @@ func TestDecideLauncherBash32(t *testing.T) {
+ 		t.Run(b.name, func(t *testing.T) {
+ 			t.Parallel()
+ 			f := newTinyDecideFixture(t, "bash32-v1")
++			var verifyWarm func()
++			if b.name == "path-bash" {
++				verifyWarm = seedWarmLauncherCache(t, f.tmp, "bash32-run")
++			}
+ 			res := f.runLauncher([]string{"--run", "bash32-run", f.commitID, "probe"}, launcherOptions{bash: b.path})
+ 			if res.code != 0 || res.stderr != "" || !strings.Contains(res.stdout, "tag=bash32-v1\n") {
+ 				t.Errorf("%s (%s): got %v, want exit 0 tag=bash32-v1", b.name, b.path, res)
+ 			}
++			if verifyWarm != nil {
++				verifyWarm()
++			}
+ 		})
+ 	}
+ }
+diff --git a/internal/devscripts/fixture_cache_test.go b/internal/devscripts/fixture_cache_test.go
+new file mode 100644
+index 00000000..931d5b84
+--- /dev/null
++++ b/internal/devscripts/fixture_cache_test.go
+@@ -0,0 +1,235 @@
++//go:build test
++
++package devscripts
++
++import (
++	"testing"
++
++	"github.com/isseis/yt2column/internal/doctestutil"
++)
++
++// TestGitFixtureRefCacheInvalidation verifies that gitFixture caches HEAD and
++// refs/remotes/origin/main across named fast-import helpers and shared
++// snapshots, and returns fresh OIDs after mutations via generic git, direct
++// commit/merge/record-fallback calls, .git/ writes, and decide tool runs.
++func TestGitFixtureRefCacheInvalidation(t *testing.T) {
++	t.Parallel()
++	form := seenRangeForm(t)
++
++	t.Run("named_methods_keep_cache_matching_git", func(t *testing.T) {
++		t.Parallel()
++		f := newRRFixture(t, form)
++		if !f.cachedHeadOK || !f.cachedOriginMainOK {
++			t.Fatalf("newRRFixture cache not seeded: headOK=%v originMainOK=%v", f.cachedHeadOK, f.cachedOriginMainOK)
++		}
++		assertMatchesGit := func(step string) {
++			t.Helper()
++			if !f.cachedHeadOK || !f.cachedOriginMainOK {
++				t.Fatalf("%s: expected cached refs, got headOK=%v originMainOK=%v", step, f.cachedHeadOK, f.cachedOriginMainOK)
++			}
++			if got, want := f.head(), f.rev("HEAD"); got != want {
++				t.Errorf("%s: cached head = %s, git rev-parse = %s", step, got, want)
++			}
++			if got, want := f.originMainOID(), f.rev("refs/remotes/origin/main"); got != want {
++				t.Errorf("%s: cached origin/main = %s, git rev-parse = %s", step, got, want)
++			}
++		}
++		assertMatchesGit("initial")
++		f.work("c1")
++		assertMatchesGit("work")
++		f.workPair("c2", "c3")
++		assertMatchesGit("workPair")
++		f.record("rec", f.seen(f.mb, f.head(), "coderabbit"))
++		assertMatchesGit("record")
++		f.mainMerge("m1")
++		assertMatchesGit("mainMerge")
++		f.unconfirmableMerge("octopus")
++		assertMatchesGit("octopus")
++	})
++
++	t.Run("generic_git_invalidates_rr_cache", func(t *testing.T) {
++		t.Parallel()
++		f := newRRFixture(t, form)
++		c1 := f.work("c1")
++		if !f.cachedHeadOK || !f.cachedOriginMainOK {
++			t.Fatalf("cache not populated before generic git: headOK=%v originMainOK=%v", f.cachedHeadOK, f.cachedOriginMainOK)
++		}
++		if f.head() != c1 || f.originMainOID() != f.mb {
++			t.Fatalf("unexpected cached values before write: head=%s originMain=%s", f.head(), f.originMainOID())
++		}
++
++		f.git("update-ref", "refs/remotes/origin/main", f.m0)
++		f.git("reset", "-q", "--hard", f.m0)
++		if f.cachedHeadOK || f.cachedOriginMainOK {
++			t.Fatalf("generic git left cache valid: headOK=%v originMainOK=%v", f.cachedHeadOK, f.cachedOriginMainOK)
++		}
++		if got := f.originMainOID(); got != f.m0 {
++			t.Errorf("originMainOID after update-ref = %s, want %s", got, f.m0)
++		}
++		if got := f.head(); got != f.m0 {
++			t.Errorf("head after reset = %s, want %s", got, f.m0)
++		}
++	})
++
++	t.Run("generic_git_invalidates_hrd_tryRevCommit", func(t *testing.T) {
++		t.Parallel()
++		f := loadHRDFixture(t, doctestutil.ReadDoc(t, contextPath), markersPlanWith(t, "high"), "")
++		if !f.cachedOriginMainOK || f.tryRevCommit() != f.mb {
++			t.Fatalf("hrdFixture cache not seeded: originMainOK=%v got=%s want=%s", f.cachedOriginMainOK, f.tryRevCommit(), f.mb)
++		}
++		c1 := f.work("c1")
++		f.git("update-ref", "refs/remotes/origin/main", c1)
++		if f.cachedOriginMainOK {
++			t.Fatal("generic git left hrd origin/main cache valid")
++		}
++		if got := f.tryRevCommit(); got != c1 {
++			t.Errorf("tryRevCommit after update-ref = %s, want %s", got, c1)
++		}
++		// Point origin/main to a tree object; tryRevCommit must return "".
++		tree := f.rev(c1 + "^{tree}")
++		f.git("update-ref", "refs/remotes/origin/main", tree)
++		if got := f.tryRevCommit(); got != "" {
++			t.Errorf("tryRevCommit on tree ref = %q, want empty", got)
++		}
++		// Delete origin/main; tryRevCommit must return "".
++		f.git("update-ref", "-d", "refs/remotes/origin/main")
++		if got := f.tryRevCommit(); got != "" {
++			t.Errorf("tryRevCommit on deleted ref = %q, want empty", got)
++		}
++	})
++
++	t.Run("shared_snapshot_starts_cached_and_invalidates_on_write", func(t *testing.T) {
++		t.Parallel()
++		realContext := doctestutil.ReadDoc(t, contextPath)
++		rep := representativeCase(t)
++		sn := loadRRCase(t, []string{"TestGitFixtureRefCacheInvalidation", rep.name}, rep, form, crossCheckForms{}, realContext)
++		f := rrFixtureOverGroup(t, sn, form, crossCheckForms{}, realContext)
++		if !f.cachedHeadOK || !f.cachedOriginMainOK {
++			t.Fatalf("shared snapshot fixture did not start with cached refs: headOK=%v originMainOK=%v", f.cachedHeadOK, f.cachedOriginMainOK)
++		}
++		beforeHead := f.head()
++		beforeMain := f.originMainOID()
++		if beforeHead != f.rev("HEAD") || beforeMain != f.rev("refs/remotes/origin/main") {
++			t.Fatalf("seeded snapshot refs disagree with git: head=%s originMain=%s", beforeHead, beforeMain)
++		}
++
++		f.git("update-ref", "refs/remotes/origin/main", f.m0)
++		f.git("commit", "-q", "--allow-empty", "-m", "after copy")
++		if got := f.originMainOID(); got != f.m0 {
++			t.Errorf("originMainOID after write = %s, want %s", got, f.m0)
++		}
++		if got := f.head(); got == beforeHead || got != f.rev("HEAD") {
++			t.Errorf("head after commit = %s, want new HEAD %s (before=%s)", got, f.rev("HEAD"), beforeHead)
++		}
++	})
++
++	t.Run("direct_commit_merge_and_record_fallback_invalidate_head", func(t *testing.T) {
++		t.Parallel()
++		f := newRRFixture(t, form)
++		before := f.head()
++		if !f.cachedHeadOK {
++			t.Fatal("cachedHeadOK false before commit")
++		}
++		f.write("extra.txt", "hello\n")
++		f.commit("direct commit")
++		if f.cachedHeadOK {
++			t.Fatal("commit left cachedHeadOK true")
++		}
++		afterCommit := f.head()
++		if afterCommit == before || afterCommit != f.rev("HEAD") {
++			t.Fatalf("head after commit = %s, want %s (before=%s)", afterCommit, f.rev("HEAD"), before)
++		}
++
++		// Force record's direct gitIn commit fallback by leaving pendingWrites set.
++		if !f.cachedHeadOK {
++			t.Fatal("cachedHeadOK false before record fallback")
++		}
++		f.write("unstaged.txt", "x\n")
++		f.record("fallback record")
++		if f.cachedHeadOK {
++			t.Fatal("record fallback left cachedHeadOK true")
++		}
++		afterRecord := f.head()
++		if afterRecord == afterCommit || afterRecord != f.rev("HEAD") {
++			t.Fatalf("head after record fallback = %s, want %s (before=%s)", afterRecord, f.rev("HEAD"), afterCommit)
++		}
++
++		// rrFixture.merge moves HEAD while preserving cached origin/main.
++		f.side("merge-side", f.mb)
++		mergeOID := f.merge("merge-side")
++		if mergeOID == afterRecord || mergeOID != f.rev("HEAD") {
++			t.Fatalf("head after merge = %s, want %s (before=%s)", mergeOID, f.rev("HEAD"), afterRecord)
++		}
++		if !f.cachedOriginMainOK || f.originMainOID() != f.mb {
++			t.Errorf("merge corrupted origin/main cache: ok=%v got=%s want=%s", f.cachedOriginMainOK, f.originMainOID(), f.mb)
++		}
++
++		// hrdFixture.record fallback with pendingWrites set also returns new HEAD.
++		hf := loadHRDFixture(t, doctestutil.ReadDoc(t, contextPath), markersPlanWith(t, "high"), "")
++		hBefore := hf.head()
++		hf.write("unstaged.txt", "y\n")
++		hAfter := hf.record("hrd fallback record")
++		if hAfter == hBefore || hAfter != hf.rev("HEAD") {
++			t.Errorf("hrd record fallback head = %s, want %s (before=%s)", hAfter, hf.rev("HEAD"), hBefore)
++		}
++	})
++
++	t.Run("gitdir_write_and_tool_run_invalidate_cache", func(t *testing.T) {
++		t.Parallel()
++		f := newRRFixture(t, form)
++		c1 := f.work("c1")
++		if !f.cachedHeadOK || !f.cachedOriginMainOK || f.head() != c1 || f.originMainOID() != f.mb {
++			t.Fatalf("cache not populated before .git ref write: headOK=%v originMainOK=%v", f.cachedHeadOK, f.cachedOriginMainOK)
++		}
++		// Mutate loose ref files directly via f.write under .git/ and verify
++		// observable reads return the new OIDs rather than cached values.
++		f.write(".git/refs/remotes/origin/main", f.m0+"\n")
++		if got := f.originMainOID(); got != f.m0 {
++			t.Errorf("originMainOID after .git ref write = %s, want %s", got, f.m0)
++		}
++		// Re-populate HEAD cache before writing the feature ref so the next
++		// write is what invalidates cachedHeadOK.
++		if got := f.head(); got != c1 || !f.cachedHeadOK {
++			t.Fatalf("head before feature ref write = %s (cached=%v), want %s (cached=true)", got, f.cachedHeadOK, c1)
++		}
++		f.write(".git/refs/heads/feature", f.m0+"\n")
++		if got := f.head(); got != f.m0 {
++			t.Errorf("head after .git ref write = %s, want %s", got, f.m0)
++		}
++
++		f2 := newRRFixture(t, form)
++		f2.work("c1")
++		if !f2.cachedHeadOK || !f2.cachedOriginMainOK {
++			t.Fatal("cache not populated before runDecideTool")
++		}
++		_ = f2.runReviewRecords([]string{"coverage", "none", f2.head()})
++		if f2.cachedHeadOK || f2.cachedOriginMainOK {
++			t.Fatalf("runDecideTool left cache valid: headOK=%v originMainOK=%v", f2.cachedHeadOK, f2.cachedOriginMainOK)
++		}
++	})
++}
++
++// TestSharedSnapshotPreservesWorkTreeDirty verifies that a shared case whose
++// setup leaves workTreeDirty set via fast-import starts unsynced after copy
++// and aligns cleanly to HEAD when f.git triggers syncWorkTree.
++func TestSharedSnapshotPreservesWorkTreeDirty(t *testing.T) {
++	t.Parallel()
++	form := seenRangeForm(t)
++	realContext := doctestutil.ReadDoc(t, contextPath)
++	workCase := rrCase{
++		name: "work_dirty_snapshot",
++		prep: rrPrepShared,
++		setup: func(f *rrFixture) []string {
++			f.work("dirty-work")
++			return []string{"none", f.head()}
++		},
++	}
++	sn := loadRRCase(t, []string{"TestSharedSnapshotPreservesWorkTreeDirty", workCase.name}, workCase, form, crossCheckForms{}, realContext)
++	f := rrFixtureOverGroup(t, sn, form, crossCheckForms{}, realContext)
++	if before := f.gitRaw("status", "--porcelain"); before == "" {
++		t.Fatal("copied snapshot work tree was already clean before syncWorkTree, so test checks nothing")
++	}
++	if after := f.git("status", "--porcelain"); after != "" {
++		t.Errorf("git status after sync on copied snapshot = %q, want clean work tree", after)
++	}
++}
+diff --git a/internal/devscripts/gitfixture_helpers_test.go b/internal/devscripts/gitfixture_helpers_test.go
+index cdb3c0c8..697f2b08 100644
+--- a/internal/devscripts/gitfixture_helpers_test.go
++++ b/internal/devscripts/gitfixture_helpers_test.go
+@@ -3,26 +3,65 @@
+ package devscripts
+
+ import (
++	"bytes"
+ 	"context"
+ 	"fmt"
+ 	"os"
+ 	"os/exec"
+ 	"path/filepath"
++	"slices"
+ 	"strings"
+ 	"testing"
+ 	"time"
+
+ 	"github.com/isseis/yt2column/internal/decide"
++	"github.com/isseis/yt2column/internal/fastimporttest"
+ 	"github.com/isseis/yt2column/internal/snapshottest"
+ )
+
++// octoIdentity is the fixed author and committer identity used by gitFixture.
++const octoIdentity = "Octo User <octo@example.invalid>"
++
+ // gitFixture is a fixture git repository a test runs the decision tool or its
+ // launcher on. home and tmp are the fixture's own empty HOME and TMPDIR, so
+ // nothing of the test's own environment or configuration reaches git or the
+ // tool.
+ type gitFixture struct {
+-	t               *testing.T
+-	repo, home, tmp string
++	t                  *testing.T
++	repo, home, tmp    string
++	fastTime           int64
++	workTreeDirty      bool
++	pendingWrites      bool
++	onFeature          bool
++	srcContent         string
++	srcKnown           bool
++	cachedHead         string
++	cachedHeadOK       bool
++	cachedOriginMain   string
++	cachedOriginMainOK bool
++}
++
++// invalidateRefCache discards both cached ref OIDs so the next read queries
++// git directly. Call it on every path that can mutate refs outside named
++// fast-import helpers.
++func (f *gitFixture) invalidateRefCache() {
++	f.cachedHeadOK = false
++	f.cachedOriginMainOK = false
++}
++
++// invalidateHeadCache discards the cached HEAD OID when a commit moves HEAD
++// without changing refs/remotes/origin/main.
++func (f *gitFixture) invalidateHeadCache() {
++	f.cachedHeadOK = false
++}
++
++// setCachedRefs seeds the ref cache with known commit OIDs (empty means
++// unknown and leaves that entry uncached).
++func (f *gitFixture) setCachedRefs(head, originMain string) {
++	f.cachedHead = head
++	f.cachedHeadOK = head != ""
++	f.cachedOriginMain = originMain
++	f.cachedOriginMainOK = originMain != ""
+ }
+
+ // snapshotStore holds the fixture states that tests build once per test
+@@ -95,11 +134,21 @@ func (f *gitFixture) env() []string {
+ // gitIn runs git in dir with the fixture's environment and a fixed author,
+ // failing t on an error, and returns its standard output.
+ func (f *gitFixture) gitIn(dir string, args ...string) string {
++	f.t.Helper()
++	return f.gitInput(dir, nil, args...)
++}
++
++// gitInput runs git in dir with stdin (none when nil), the fixture's
++// environment, and a fixed author, failing t on an error.
++func (f *gitFixture) gitInput(dir string, stdin []byte, args ...string) string {
+ 	f.t.Helper()
+ 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+ 	defer cancel()
+ 	cmd := exec.CommandContext(ctx, "git", args...) //nolint:gosec // git with the test's own arguments
+ 	cmd.Dir = dir
++	if stdin != nil {
++		cmd.Stdin = bytes.NewReader(stdin)
++	}
+ 	cmd.Env = append(f.env(),
+ 		"GIT_AUTHOR_NAME=Octo User", "GIT_AUTHOR_EMAIL=octo@example.invalid",
+ 		"GIT_COMMITTER_NAME=Octo User", "GIT_COMMITTER_EMAIL=octo@example.invalid")
+@@ -111,19 +160,254 @@ func (f *gitFixture) gitIn(dir string, args ...string) string {
+ 	return stdout.String()
+ }
+
++// syncWorkTree aligns the work tree and index to HEAD when fast-import wrote
++// to the checked-out branch without checking it out yet.
++//
++// Invariant: any operation that reads the work tree or index, or commits with
++// git, runs against a work tree and index that match HEAD.
++func (f *gitFixture) syncWorkTree() {
++	f.t.Helper()
++	if !f.workTreeDirty {
++		return
++	}
++	f.workTreeDirty = false
++	f.pendingWrites = false
++	f.gitIn(f.repo, "reset", "-q", "--hard", "HEAD")
++}
++
++// gitRaw runs git in the fixture repository without syncing the work tree;
++// callers use it only for pure object/ref queries that never touch the work
++// tree or index.
++func (f *gitFixture) gitRaw(args ...string) string {
++	f.t.Helper()
++	return f.gitIn(f.repo, args...)
++}
++
+ func (f *gitFixture) git(args ...string) string {
+ 	f.t.Helper()
++	f.syncWorkTree()
++	f.onFeature = false
++	f.srcKnown = false
++	f.invalidateRefCache()
+ 	return f.gitIn(f.repo, args...)
+ }
+
+ func (f *gitFixture) rev(name string) string {
+ 	f.t.Helper()
+-	return strings.TrimSpace(f.git("rev-parse", "--verify", name))
++	return strings.TrimSpace(f.gitRaw("rev-parse", "--verify", name))
++}
++
++func (f *gitFixture) head() string {
++	f.t.Helper()
++	if f.cachedHeadOK {
++		return f.cachedHead
++	}
++	h := f.rev("HEAD")
++	f.cachedHead = h
++	f.cachedHeadOK = true
++	return h
++}
++
++// nextTime returns a strictly increasing Unix timestamp for fast-import
++// commits on this fixture so commit ordering stays deterministic.
++func (f *gitFixture) nextTime() int64 {
++	now := time.Now().Unix()
++	if f.fastTime == 0 {
++		f.fastTime = now
++	} else {
++		f.fastTime++
++		if now > f.fastTime {
++			f.fastTime = now
++		}
++	}
++	return f.fastTime
++}
++
++// fastReset is a ref reset emitted at the end of a fast-import stream.
++type fastReset struct {
++	ref  string
++	from fastimporttest.Parent
++}
++
++// fastImport writes commits and resets in one git fast-import invocation and
++// returns the exported mark-to-OID map. When touchesCheckedOut is true,
++// workTreeDirty is set so any subsequent work-tree or git-commit operation
++// aligns the work tree and index to HEAD first.
++func (f *gitFixture) fastImport(commits []fastimporttest.Commit, resets []fastReset, touchesCheckedOut bool) map[int]string {
++	f.t.Helper()
++	var buf bytes.Buffer
++	for i := range commits {
++		c := commits[i]
++		if c.Author == "" {
++			c.Author = octoIdentity
++		}
++		if c.Committer == "" {
++			c.Committer = octoIdentity
++		}
++		if c.Time == 0 {
++			c.Time = f.nextTime()
++		}
++		if err := fastimporttest.Write(&buf, c); err != nil {
++			f.t.Fatalf("write fast-import commit %d (%s): %v", i, c.Ref, err)
++		}
++	}
++	for _, r := range resets {
++		if err := fastimporttest.WriteReset(&buf, r.ref, r.from); err != nil {
++			f.t.Fatalf("write fast-import reset %s: %v", r.ref, err)
++		}
++	}
++	marksPath := filepath.Join(f.t.TempDir(), "marks")
++	f.gitInput(f.repo, buf.Bytes(), "fast-import", "--quiet", "--export-marks="+marksPath)
++	marks, err := fastimporttest.ReadMarks(marksPath)
++	if err != nil {
++		f.t.Fatalf("read fast-import marks: %v", err)
++	}
++	if touchesCheckedOut {
++		f.workTreeDirty = true
++	}
++	headUpdated := false
++	for _, c := range commits {
++		if c.Ref == "refs/remotes/origin/main" {
++			if oid, ok := marks[c.Mark]; c.Mark > 0 && ok && oid != "" {
++				f.cachedOriginMain = oid
++				f.cachedOriginMainOK = true
++			} else {
++				f.cachedOriginMainOK = false
++			}
++		}
++		if c.Ref == "refs/heads/feature" && (touchesCheckedOut || f.onFeature) {
++			if f.onFeature {
++				f.workTreeDirty = true
++			}
++			if oid, ok := marks[c.Mark]; f.onFeature && c.Mark > 0 && ok && oid != "" {
++				f.cachedHead = oid
++				f.cachedHeadOK = true
++				headUpdated = true
++			} else {
++				f.cachedHeadOK = false
++			}
++		}
++	}
++	for _, r := range resets {
++		if r.ref == "refs/remotes/origin/main" {
++			switch {
++			case r.from.Mark > 0:
++				if oid, ok := marks[r.from.Mark]; ok && oid != "" {
++					f.cachedOriginMain = oid
++					f.cachedOriginMainOK = true
++				} else {
++					f.cachedOriginMainOK = false
++				}
++			case r.from.OID != "":
++				f.cachedOriginMain = r.from.OID
++				f.cachedOriginMainOK = true
++			default:
++				f.cachedOriginMainOK = false
++			}
++		}
++		if r.ref == "refs/heads/feature" && (touchesCheckedOut || f.onFeature) {
++			if !f.onFeature {
++				f.cachedHeadOK = false
++				continue
++			}
++			f.workTreeDirty = true
++			switch {
++			case r.from.Mark > 0:
++				if oid, ok := marks[r.from.Mark]; ok && oid != "" {
++					f.cachedHead = oid
++					f.cachedHeadOK = true
++					headUpdated = true
++				} else {
++					f.cachedHeadOK = false
++				}
++			case r.from.OID != "":
++				f.cachedHead = r.from.OID
++				f.cachedHeadOK = true
++				headUpdated = true
++			default:
++				f.cachedHeadOK = false
++			}
++		}
++	}
++	if touchesCheckedOut && !headUpdated {
++		f.cachedHeadOK = false
++	}
++	return marks
++}
++
++// fastMessage formats a commit message the way git commit -m does under its
++// default whitespace cleanup: strips trailing spaces/tabs per line while
++// preserving leading indentation, drops leading/trailing blank lines,
++// collapses consecutive blank lines, and ensures a trailing newline.
++func fastMessage(message string) []byte {
++	rawLines := strings.Split(message, "\n")
++	cleaned := make([]string, 0, len(rawLines))
++	prevEmpty := true
++	for _, line := range rawLines {
++		line = strings.TrimRight(line, " \t\r")
++		if line == "" {
++			if !prevEmpty {
++				cleaned = append(cleaned, "")
++				prevEmpty = true
++			}
++			continue
++		}
++		cleaned = append(cleaned, line)
++		prevEmpty = false
++	}
++	for len(cleaned) > 0 && cleaned[len(cleaned)-1] == "" {
++		cleaned = cleaned[:len(cleaned)-1]
++	}
++	if len(cleaned) == 0 {
++		return nil
++	}
++	return []byte(strings.Join(cleaned, "\n") + "\n")
++}
++
++// fastEntriesSorted converts a path-to-content map into sorted regular entries.
++func fastEntriesSorted(files map[string]string) []fastimporttest.Entry {
++	names := make([]string, 0, len(files))
++	for name := range files {
++		names = append(names, name)
++	}
++	slices.Sort(names)
++	entries := make([]fastimporttest.Entry, 0, len(names))
++	for _, name := range names {
++		entries = append(entries, fastimporttest.Entry{
++			Path:    name,
++			Kind:    fastimporttest.Regular,
++			Content: []byte(files[name]),
++		})
++	}
++	return entries
++}
++
++// fastCommit writes one commit via git fast-import and returns its OID.
++func (f *gitFixture) fastCommit(ref string, parents []fastimporttest.Parent, message string, entries []fastimporttest.Entry, touchesCheckedOut bool) string {
++	f.t.Helper()
++	marks := f.fastImport([]fastimporttest.Commit{{
++		Ref:     ref,
++		Mark:    1,
++		Parents: parents,
++		Message: fastMessage(message),
++		Entries: entries,
++	}}, nil, touchesCheckedOut)
++	return marks[1]
+ }
+
+ // write writes content to path in the work tree, creating its directory.
+ func (f *gitFixture) write(path, content string) {
+ 	f.t.Helper()
++	f.syncWorkTree()
++	f.pendingWrites = true
++	clean := filepath.ToSlash(filepath.Clean(filepath.FromSlash(path)))
++	if clean == ".git" || strings.HasPrefix(clean, ".git/") {
++		f.invalidateRefCache()
++	}
++	if clean == rrSource {
++		f.srcContent = content
++		f.srcKnown = true
++	}
+ 	full := filepath.Join(f.repo, filepath.FromSlash(path))
+ 	if err := os.MkdirAll(filepath.Dir(full), fixtureDirMode); err != nil {
+ 		f.t.Fatalf("create the directory of %s: %v", path, err)
+@@ -136,8 +420,11 @@ func (f *gitFixture) write(path, content string) {
+ // commit stages every change and commits it with message.
+ func (f *gitFixture) commit(message string) {
+ 	f.t.Helper()
+-	f.git("add", "-A")
+-	f.git("commit", "-q", "--allow-empty", "-m", message)
++	f.syncWorkTree()
++	f.gitIn(f.repo, "add", "-A")
++	f.gitIn(f.repo, "commit", "-q", "--allow-empty", "-m", message)
++	f.pendingWrites = false
++	f.invalidateHeadCache()
+ }
+
+ // scriptRunOptions changes how runDecideTool runs decide: in dir (relative
+@@ -162,6 +449,9 @@ func (r scriptRun) String() string {
+ // checks for itself that origin/main names a commit.
+ func (f *gitFixture) originMainOID() string {
+ 	f.t.Helper()
++	if f.cachedOriginMainOK {
++		return f.cachedOriginMain
++	}
+ 	cmd := exec.Command("git", "--no-replace-objects", "rev-parse", "--verify", "--quiet", "refs/remotes/origin/main") //nolint:gosec // git with the test's own arguments
+ 	cmd.Dir = f.repo
+ 	cmd.Env = f.env()
+@@ -189,5 +479,6 @@ func (f *gitFixture) runDecideTool(originMain string, args []string, opts script
+ 		Stdout:     &stdout,
+ 		Stderr:     &stderr,
+ 	})
++	f.invalidateRefCache()
+ 	return scriptRun{code: code, stdout: stdout.String(), stderr: stderr.String()}
+ }
+diff --git a/internal/devscripts/high_review_decision_test.go b/internal/devscripts/high_review_decision_test.go
+index e5226d16..b6d8d1a6 100644
+--- a/internal/devscripts/high_review_decision_test.go
++++ b/internal/devscripts/high_review_decision_test.go
+@@ -10,6 +10,7 @@ import (
+ 	"testing"
+
+ 	"github.com/isseis/yt2column/internal/doctestutil"
++	"github.com/isseis/yt2column/internal/fastimporttest"
+ 	"github.com/isseis/yt2column/internal/snapshottest"
+ )
+
+@@ -23,52 +24,91 @@ type hrdFixture struct {
+ 	mb string
+ }
+
++// hrdBase is the value of an hrdFixture's shared state: origin/main's commit
++// and the last timestamp used to build it.
++type hrdBase struct {
++	mb       string
++	lastTime int64
++}
++
+ // hrdFixtureKind is the kind of the shared state every hrdFixture starts
+ // from; its value is the commit of origin/main. The key is the three contents
+ // the repository holds, so it is built once per combination and copied into
+ // each case (TestFixtureSnapshotsMatchRebuilt).
+-var hrdFixtureKind = snapshottest.NewKind[string]("hrdFixture", nil)
++var hrdFixtureKind = snapshottest.NewKind[hrdBase]("hrdFixture", nil)
+
+ // loadHRDFixture returns an hrdFixture whose origin/main holds the given
+ // _context.md and plans (each omitted when "").
+ func loadHRDFixture(t *testing.T, contextContent, markersPlan, singlePlan string) *hrdFixture {
+ 	t.Helper()
+ 	sn := snapshottest.Load(t, snapshotStore, hrdFixtureKind, []string{contextContent, markersPlan, singlePlan},
+-		func(bt *testing.T, dir string) string {
++		func(bt *testing.T, dir string) hrdBase {
+ 			return buildHRDBase(bt, dir, contextContent, markersPlan, singlePlan)
+ 		})
+-	return &hrdFixture{gitFixture: newGitFixtureFromSnapshot(t, sn), mb: sn.Value()}
++	base := sn.Value()
++	gf := newGitFixtureFromSnapshot(t, sn)
++	gf.fastTime = base.lastTime
++	gf.onFeature = true
++	gf.srcContent = "m0\n"
++	gf.srcKnown = true
++	gf.setCachedRefs(base.mb, base.mb)
++	return &hrdFixture{gitFixture: gf, mb: base.mb}
+ }
+
+ // buildHRDBase builds the repository of an hrdFixture under dir and returns
+-// the commit of origin/main.
+-func buildHRDBase(t *testing.T, dir, contextContent, markersPlan, singlePlan string) string {
++// the commit of origin/main and the timestamp used.
++//
++// Invariant: refs, commit trees, parents, author/committer, messages, index,
++// and work tree match legacyBuildHRDBase.
++func buildHRDBase(t *testing.T, dir, contextContent, markersPlan, singlePlan string) hrdBase {
+ 	t.Helper()
+ 	f := newGitFixtureIn(t, dir)
+-	f.write(rrSource, "m0\n")
++	entries := []fastimporttest.Entry{
++		{Path: rrSource, Kind: fastimporttest.Regular, Content: []byte("m0\n")},
++	}
+ 	if contextContent != "" {
+-		f.write(contextDocRepoPath, contextContent)
++		entries = append(entries, fastimporttest.Entry{Path: contextDocRepoPath, Kind: fastimporttest.Regular, Content: []byte(contextContent)})
+ 	}
+ 	if markersPlan != "" {
+-		f.write(rrMarkersPlan, markersPlan)
++		entries = append(entries, fastimporttest.Entry{Path: rrMarkersPlan, Kind: fastimporttest.Regular, Content: []byte(markersPlan)})
+ 	}
+ 	if singlePlan != "" {
+-		f.write(rrSinglePlan, singlePlan)
++		entries = append(entries, fastimporttest.Entry{Path: rrSinglePlan, Kind: fastimporttest.Regular, Content: []byte(singlePlan)})
+ 	}
+-	f.commit("init origin/main")
+-	mb := f.rev("HEAD")
+-	f.git("update-ref", "refs/remotes/origin/main", mb)
+-	f.git("switch", "-q", "-c", "feature")
+-	return mb
+-}
+-
+-func (f *hrdFixture) head() string {
+-	f.t.Helper()
+-	return f.rev("HEAD")
++	marks := f.fastImport(
++		[]fastimporttest.Commit{{
++			Ref:     "refs/heads/main",
++			Mark:    1,
++			Message: fastMessage("init origin/main"),
++			Entries: entries,
++		}},
++		[]fastReset{
++			{ref: "refs/remotes/origin/main", from: fastimporttest.Parent{Mark: 1}},
++			{ref: "refs/heads/feature", from: fastimporttest.Parent{Mark: 1}},
++		},
++		false,
++	)
++	f.gitIn(f.repo, "checkout", "-q", "-f", "feature")
++	f.onFeature = true
++	f.srcContent = "m0\n"
++	f.srcKnown = true
++	f.setCachedRefs(marks[1], marks[1])
++	return hrdBase{mb: marks[1], lastTime: f.fastTime}
+ }
+
+ func (f *hrdFixture) work(subject string) string {
+ 	f.t.Helper()
++	if f.onFeature && !f.pendingWrites && f.srcKnown {
++		f.srcContent += subject + "\n"
++		return f.fastCommit(
++			"refs/heads/feature",
++			[]fastimporttest.Parent{{OID: f.head()}},
++			subject,
++			[]fastimporttest.Entry{{Path: rrSource, Kind: fastimporttest.Regular, Content: []byte(f.srcContent)}},
++			true,
++		)
++	}
++	f.syncWorkTree()
+ 	data, err := os.ReadFile(filepath.Join(f.repo, rrSource))
+ 	if err != nil {
+ 		f.t.Fatal(err)
+@@ -84,13 +124,12 @@ func (f *hrdFixture) record(subject string, body ...string) string {
+ 	if len(body) > 0 {
+ 		message += "\n\n" + strings.Join(body, "\n")
+ 	}
+-	f.git("commit", "-q", "--allow-empty", "-m", message)
+-	return f.head()
+-}
+-
+-func (f *hrdFixture) commitAndRev(message string) string {
+-	f.t.Helper()
+-	f.commit(message)
++	if f.onFeature && !f.pendingWrites {
++		return f.fastCommit("refs/heads/feature", []fastimporttest.Parent{{OID: f.head()}}, message, nil, true)
++	}
++	f.syncWorkTree()
++	f.gitIn(f.repo, "commit", "-q", "--allow-empty", "-m", message)
++	f.invalidateHeadCache()
+ 	return f.head()
+ }
+
+@@ -104,11 +143,14 @@ func (f *hrdFixture) run(plan, target, base string) scriptRun {
+ // refs/remotes/origin/main names standing for the one the launcher resolves.
+ func (f *hrdFixture) runDecide(args []string) scriptRun {
+ 	f.t.Helper()
+-	return f.runDecideTool(f.tryRevCommit("refs/remotes/origin/main"), append([]string{"high-review"}, args...), scriptRunOptions{})
++	return f.runDecideTool(f.tryRevCommit(), append([]string{"high-review"}, args...), scriptRunOptions{})
+ }
+
+-func (f *hrdFixture) tryRevCommit(ref string) string {
+-	cmd := exec.Command("git", "--no-replace-objects", "rev-parse", "--verify", "--quiet", ref+"^{commit}")
++func (f *hrdFixture) tryRevCommit() string {
++	if f.cachedOriginMainOK {
++		return f.cachedOriginMain
++	}
++	cmd := exec.Command("git", "--no-replace-objects", "rev-parse", "--verify", "--quiet", "refs/remotes/origin/main^{commit}")
+ 	cmd.Dir = f.repo
+ 	cmd.Env = f.env()
+ 	out, err := cmd.Output()
+@@ -341,14 +383,51 @@ func TestHighReviewDecision(t *testing.T) {
+ 			t.Parallel()
+ 			f := loadHRDFixture(t, realContext, markersPlanWith(t, "high"), "")
+ 			c1 := f.work("step 1")
+-			f.record("record 1", "Implementation model: "+f.mb[:12]+".."+c1[:12]+" claude-opus-4-7")
+-			c2 := f.work("step 2")
+-			f.record("record 2", "Implementation model: "+c1[:12]+".."+c2[:12]+" claude-opus-4-6, claude-opus-4-7")
+-			f.write(rrMarkersPlan, markersPlanWith(t, "high")+"\n")
+-			f.commit("plan only")
+-			f.write("README.en.md", "updated\n")
+-			f.commit("readme only")
+-			f.record("empty only")
++			f.srcContent += "step 2\n"
++			mid := f.fastImport([]fastimporttest.Commit{
++				{
++					Ref:     "refs/heads/feature",
++					Mark:    1,
++					Parents: []fastimporttest.Parent{{OID: c1}},
++					Message: fastMessage("record 1\n\nImplementation model: " + f.mb[:12] + ".." + c1[:12] + " claude-opus-4-7"),
++				},
++				{
++					Ref:     "refs/heads/feature",
++					Mark:    2,
++					Parents: []fastimporttest.Parent{{Mark: 1}},
++					Message: fastMessage("step 2"),
++					Entries: []fastimporttest.Entry{{Path: rrSource, Kind: fastimporttest.Regular, Content: []byte(f.srcContent)}},
++				},
++			}, nil, true)
++			c2 := mid[2]
++			f.fastImport([]fastimporttest.Commit{
++				{
++					Ref:     "refs/heads/feature",
++					Mark:    1,
++					Parents: []fastimporttest.Parent{{OID: c2}},
++					Message: fastMessage("record 2\n\nImplementation model: " + c1[:12] + ".." + c2[:12] + " claude-opus-4-6, claude-opus-4-7"),
++				},
++				{
++					Ref:     "refs/heads/feature",
++					Mark:    2,
++					Parents: []fastimporttest.Parent{{Mark: 1}},
++					Message: fastMessage("plan only"),
++					Entries: []fastimporttest.Entry{{Path: rrMarkersPlan, Kind: fastimporttest.Regular, Content: []byte(markersPlanWith(t, "high") + "\n")}},
++				},
++				{
++					Ref:     "refs/heads/feature",
++					Mark:    3,
++					Parents: []fastimporttest.Parent{{Mark: 2}},
++					Message: fastMessage("readme only"),
++					Entries: []fastimporttest.Entry{{Path: "README.en.md", Kind: fastimporttest.Regular, Content: []byte("updated\n")}},
++				},
++				{
++					Ref:     "refs/heads/feature",
++					Mark:    4,
++					Parents: []fastimporttest.Parent{{Mark: 3}},
++					Message: fastMessage("empty only"),
++				},
++			}, nil, true)
+ 			assertRun(t, f.run(rrMarkersPlan, "1", f.mb), "NONE all-high\n")
+ 		})
+
+@@ -381,13 +460,31 @@ func TestHighReviewDecision(t *testing.T) {
+ 		t.Run("merge commit runs", func(t *testing.T) {
+ 			t.Parallel()
+ 			f := loadHRDFixture(t, realContext, markersPlanWith(t, "high"), "")
+-			f.git("switch", "-q", "-c", "side")
+-			f.write("side.txt", "side\n")
+-			f.commit("side work")
+-			f.git("switch", "-q", "feature")
+-			f.work("feature work")
+-			f.git("merge", "-q", "--no-ff", "--no-edit", "side")
+-			m := f.head()
++			f.srcContent += "feature work\n"
++			marks := f.fastImport([]fastimporttest.Commit{
++				{
++					Ref:     "refs/heads/side",
++					Mark:    1,
++					Parents: []fastimporttest.Parent{{OID: f.mb}},
++					Message: fastMessage("side work"),
++					Entries: []fastimporttest.Entry{{Path: "side.txt", Kind: fastimporttest.Regular, Content: []byte("side\n")}},
++				},
++				{
++					Ref:     "refs/heads/feature",
++					Mark:    2,
++					Parents: []fastimporttest.Parent{{OID: f.mb}},
++					Message: fastMessage("feature work"),
++					Entries: []fastimporttest.Entry{{Path: rrSource, Kind: fastimporttest.Regular, Content: []byte(f.srcContent)}},
++				},
++				{
++					Ref:     "refs/heads/feature",
++					Mark:    3,
++					Parents: []fastimporttest.Parent{{Mark: 2}, {Mark: 1}},
++					Message: fastMessage("Merge branch 'side' into feature"),
++					Entries: []fastimporttest.Entry{{Path: "side.txt", Kind: fastimporttest.Regular, Content: []byte("side\n")}},
++				},
++			}, nil, true)
++			m := marks[3]
+ 			f.record("record", "Implementation model: "+f.mb[:12]+".."+m[:12]+" claude-opus-4-7")
+ 			assertRun(t, f.run(rrMarkersPlan, "1", f.mb), "RUN\n")
+ 		})
+@@ -400,15 +497,32 @@ func TestHighReviewDecision(t *testing.T) {
+ 			f := loadHRDFixture(t, realContext, markersPlanWith(t, "high"), "")
+ 			c1 := f.work("step 1")
+ 			doneLine := "High review: done " + f.mb[:12] + ".." + c1[:12] + " (critical 0, major 0, minor 2)"
+-			rec := f.record("record high review", doneLine)
+-			f.write("README.en.md", "doc\n")
+-			readme := f.commitAndRev("update readme")
+-			f.write(rrMarkersPlan, markersPlanWith(t, "high")+"\n")
+-			planCommit := f.commitAndRev("update plan")
++			tail := f.fastImport([]fastimporttest.Commit{
++				{
++					Ref:     "refs/heads/feature",
++					Mark:    1,
++					Parents: []fastimporttest.Parent{{OID: c1}},
++					Message: fastMessage("record high review\n\n" + doneLine),
++				},
++				{
++					Ref:     "refs/heads/feature",
++					Mark:    2,
++					Parents: []fastimporttest.Parent{{Mark: 1}},
++					Message: fastMessage("update readme"),
++					Entries: []fastimporttest.Entry{{Path: "README.en.md", Kind: fastimporttest.Regular, Content: []byte("doc\n")}},
++				},
++				{
++					Ref:     "refs/heads/feature",
++					Mark:    3,
++					Parents: []fastimporttest.Parent{{Mark: 2}},
++					Message: fastMessage("update plan"),
++					Entries: []fastimporttest.Entry{{Path: rrMarkersPlan, Kind: fastimporttest.Regular, Content: []byte(markersPlanWith(t, "high") + "\n")}},
++				},
++			}, nil, true)
+ 			want := "SKIP " + doneLine + "\n" +
+-				rec[:12] + " record high review\n" +
+-				readme[:12] + " update readme\n" +
+-				planCommit[:12] + " update plan\n"
++				tail[1][:12] + " record high review\n" +
++				tail[2][:12] + " update readme\n" +
++				tail[3][:12] + " update plan\n"
+ 			assertRun(t, f.run(rrMarkersPlan, "1", f.mb), want)
+ 		})
+
+diff --git a/internal/devscripts/review_records_test.go b/internal/devscripts/review_records_test.go
+index 82206528..42d7cc5e 100644
+--- a/internal/devscripts/review_records_test.go
++++ b/internal/devscripts/review_records_test.go
+@@ -12,6 +12,7 @@ import (
+ 	"testing"
+
+ 	"github.com/isseis/yt2column/internal/doctestutil"
++	"github.com/isseis/yt2column/internal/fastimporttest"
+ 	"github.com/isseis/yt2column/internal/snapshottest"
+ )
+
+@@ -122,6 +123,7 @@ type rrFixture struct {
+ 	forms      crossCheckForms
+ 	contextDoc string
+ 	m0, mb     string
++	mainMerged string
+ }
+
+ // sibling returns a new fixture with f's forms and contextDoc, for a setup
+@@ -158,8 +160,12 @@ func newRRFixture(t *testing.T, form string) *rrFixture {
+ 	return newRRFixtureWithContext(t, form, doctestutil.ReadDoc(t, contextPath))
+ }
+
+-// rrBase is the value of an rrFixture's shared state: the two commits of main.
+-type rrBase struct{ m0, mb string }
++// rrBase is the value of an rrFixture's shared state: the two commits of main
++// and the last commit timestamp used to build them.
++type rrBase struct {
++	m0, mb   string
++	lastTime int64
++}
+
+ // rrFixtureKind is the kind of the shared state every rrFixture starts from.
+ // Its key is the content of _context.md (the plan samples are fixed files of
+@@ -174,9 +180,15 @@ func newRRFixtureWithContext(t *testing.T, form, contextDoc string) *rrFixture {
+ 	t.Helper()
+ 	sn := loadRRBase(t, contextDoc)
+ 	base := sn.Value()
++	gf := newGitFixtureFromSnapshot(t, sn)
++	gf.fastTime = base.lastTime
++	gf.onFeature = true
++	gf.srcContent = "m0\n"
++	gf.srcKnown = true
++	gf.setCachedRefs(base.mb, base.mb)
+ 	return &rrFixture{
+-		gitFixture: newGitFixtureFromSnapshot(t, sn),
+-		form:       form, contextDoc: contextDoc, m0: base.m0, mb: base.mb,
++		gitFixture: gf,
++		form:       form, contextDoc: contextDoc, m0: base.m0, mb: base.mb, mainMerged: base.mb,
+ 	}
+ }
+
+@@ -191,33 +203,68 @@ func loadRRBase(t *testing.T, contextDoc string) snapshottest.Snapshot[rrBase] {
+ // buildRRBase builds the repository of an rrFixture under dir: main has two
+ // commits (m0, then mb, which adds the plans and _context.md when provided),
+ // refs/remotes/origin/main points at mb, and the branch feature forks from it.
++//
++// Invariant: refs, commit trees, parents, author/committer, messages, index,
++// and work tree match legacyBuildRRBase.
+ func buildRRBase(t *testing.T, dir, contextDoc string) rrBase {
+ 	t.Helper()
+ 	f := newGitFixtureIn(t, dir)
+-	f.write(rrSource, "m0\n")
+-	f.commit("m0")
+-	m0 := f.rev("HEAD")
+-	f.write(rrMarkersPlan, rrPlanSample(t, "markers.md"))
+-	f.write(rrSinglePlan, rrPlanSample(t, "single.md"))
++	mbEntries := []fastimporttest.Entry{
++		{Path: rrMarkersPlan, Kind: fastimporttest.Regular, Content: []byte(rrPlanSample(t, "markers.md"))},
++		{Path: rrSinglePlan, Kind: fastimporttest.Regular, Content: []byte(rrPlanSample(t, "single.md"))},
++	}
+ 	if contextDoc != "" {
+-		f.write(contextDocRepoPath, contextDoc)
++		mbEntries = append(mbEntries, fastimporttest.Entry{
++			Path:    contextDocRepoPath,
++			Kind:    fastimporttest.Regular,
++			Content: []byte(contextDoc),
++		})
+ 	}
+-	f.commit("add the plans")
+-	mb := f.rev("HEAD")
+-	f.git("update-ref", "refs/remotes/origin/main", mb)
+-	f.git("switch", "-q", "-c", "feature")
+-	return rrBase{m0: m0, mb: mb}
+-}
+-
+-func (f *rrFixture) head() string {
+-	f.t.Helper()
+-	return f.rev("HEAD")
++	marks := f.fastImport(
++		[]fastimporttest.Commit{
++			{
++				Ref:     "refs/heads/main",
++				Mark:    1,
++				Message: fastMessage("m0"),
++				Entries: []fastimporttest.Entry{{Path: rrSource, Kind: fastimporttest.Regular, Content: []byte("m0\n")}},
++			},
++			{
++				Ref:     "refs/heads/main",
++				Mark:    2,
++				Parents: []fastimporttest.Parent{{Mark: 1}},
++				Message: fastMessage("add the plans"),
++				Entries: mbEntries,
++			},
++		},
++		[]fastReset{
++			{ref: "refs/remotes/origin/main", from: fastimporttest.Parent{Mark: 2}},
++			{ref: "refs/heads/feature", from: fastimporttest.Parent{Mark: 2}},
++		},
++		false,
++	)
++	f.gitIn(f.repo, "checkout", "-q", "-f", "feature")
++	f.onFeature = true
++	f.srcContent = "m0\n"
++	f.srcKnown = true
++	f.setCachedRefs(marks[2], marks[2])
++	return rrBase{m0: marks[1], mb: marks[2], lastTime: f.fastTime}
+ }
+
+ // work commits a change to the source file with subject and returns the
+ // commit.
+ func (f *rrFixture) work(subject string) string {
+ 	f.t.Helper()
++	if f.onFeature && !f.pendingWrites && f.srcKnown {
++		f.srcContent += subject + "\n"
++		return f.fastCommit(
++			"refs/heads/feature",
++			[]fastimporttest.Parent{{OID: f.head()}},
++			subject,
++			[]fastimporttest.Entry{{Path: rrSource, Kind: fastimporttest.Regular, Content: []byte(f.srcContent)}},
++			true,
++		)
++	}
++	f.syncWorkTree()
+ 	data, err := os.ReadFile(filepath.Join(f.repo, rrSource))
+ 	if err != nil {
+ 		f.t.Fatal(err)
+@@ -227,6 +274,36 @@ func (f *rrFixture) work(subject string) string {
+ 	return f.head()
+ }
+
++// workPair commits two consecutive source changes in a single fast-import
++// stream and returns both commit IDs.
++func (f *rrFixture) workPair(first, second string) (string, string) {
++	f.t.Helper()
++	if !f.onFeature || f.pendingWrites || !f.srcKnown {
++		return f.work(first), f.work(second)
++	}
++	head := f.head()
++	c1Content := f.srcContent + first + "\n"
++	c2Content := c1Content + second + "\n"
++	marks := f.fastImport([]fastimporttest.Commit{
++		{
++			Ref:     "refs/heads/feature",
++			Mark:    1,
++			Parents: []fastimporttest.Parent{{OID: head}},
++			Message: fastMessage(first),
++			Entries: []fastimporttest.Entry{{Path: rrSource, Kind: fastimporttest.Regular, Content: []byte(c1Content)}},
++		},
++		{
++			Ref:     "refs/heads/feature",
++			Mark:    2,
++			Parents: []fastimporttest.Parent{{Mark: 1}},
++			Message: fastMessage(second),
++			Entries: []fastimporttest.Entry{{Path: rrSource, Kind: fastimporttest.Regular, Content: []byte(c2Content)}},
++		},
++	}, nil, true)
++	f.srcContent = c2Content
++	return marks[1], marks[2]
++}
++
+ // record makes an empty commit whose message is subject and body.
+ func (f *rrFixture) record(subject string, body ...string) {
+ 	f.t.Helper()
+@@ -234,7 +311,13 @@ func (f *rrFixture) record(subject string, body ...string) {
+ 	if len(body) > 0 {
+ 		message += "\n\n" + strings.Join(body, "\n")
+ 	}
+-	f.git("commit", "-q", "--allow-empty", "-m", message)
++	if f.onFeature && !f.pendingWrites {
++		f.fastCommit("refs/heads/feature", []fastimporttest.Parent{{OID: f.head()}}, message, nil, true)
++		return
++	}
++	f.syncWorkTree()
++	f.gitIn(f.repo, "commit", "-q", "--allow-empty", "-m", message)
++	f.invalidateHeadCache()
+ }
+
+ // seen is a seen-range line for start..end reviewed by cli, in the form of
+@@ -246,6 +329,16 @@ func (f *rrFixture) seen(start, end, cli string) string {
+ // plan writes the sample to the plan at path and commits it alone.
+ func (f *rrFixture) plan(path, sample string) {
+ 	f.t.Helper()
++	if f.onFeature && !f.pendingWrites {
++		f.fastCommit(
++			"refs/heads/feature",
++			[]fastimporttest.Parent{{OID: f.head()}},
++			"update the plan with "+sample,
++			[]fastimporttest.Entry{{Path: path, Kind: fastimporttest.Regular, Content: []byte(rrPlanSample(f.t, sample))}},
++			true,
++		)
++		return
++	}
+ 	f.write(path, rrPlanSample(f.t, sample))
+ 	f.commit("update the plan with " + sample)
+ }
+@@ -254,7 +347,10 @@ func (f *rrFixture) plan(path, sample string) {
+ // commit.
+ func (f *rrFixture) merge(side string) string {
+ 	f.t.Helper()
+-	f.git("merge", "-q", "--no-ff", "--no-edit", side)
++	f.syncWorkTree()
++	f.srcKnown = false
++	f.gitIn(f.repo, "merge", "-q", "--no-ff", "--no-edit", side)
++	f.invalidateHeadCache()
+ 	return f.head()
+ }
+
+@@ -262,12 +358,13 @@ func (f *rrFixture) merge(side string) string {
+ // to its own file, comes back to feature, and returns the commit.
+ func (f *rrFixture) side(name, base string) string {
+ 	f.t.Helper()
+-	f.git("switch", "-q", "-c", name, base)
+-	f.write(name+".txt", name+"\n")
+-	f.commit(name)
+-	commit := f.head()
+-	f.git("switch", "-q", "feature")
+-	return commit
++	return f.fastCommit(
++		"refs/heads/"+name,
++		[]fastimporttest.Parent{{OID: base}},
++		name,
++		[]fastimporttest.Entry{{Path: name + ".txt", Kind: fastimporttest.Regular, Content: []byte(name + "\n")}},
++		false,
++	)
+ }
+
+ // mainMerge moves origin/main on by a commit adding docs/<name>.md, merges it
+@@ -282,21 +379,47 @@ func (f *rrFixture) mainMerge(name string) string {
+
+ // mainMergeFiles is mainMerge with origin/main's commit, subject name,
+ // writing files (path to content) instead.
++//
++// Invariant: next advances refs/remotes/origin/main with files and merge joins
++// feature and next with git merge's default commit message, keeping the
++// confirmable-merge premise check intact. Fast-import is used only when on
++// feature with no pending writes and oldMain is already merged into feature
++// (so first's tree contains all of oldMain's files); otherwise real git merge
++// computes the three-way merge tree.
+ func (f *rrFixture) mainMergeFiles(name string, files map[string]string) string {
+ 	f.t.Helper()
+ 	first := f.head()
+-	f.git("switch", "-q", "--detach", "refs/remotes/origin/main")
+-	for path, content := range files {
+-		f.write(path, content)
+-	}
+-	f.commit(name)
+-	next := f.head()
+-	f.git("switch", "-q", "feature")
+-	f.git("update-ref", "refs/remotes/origin/main", next)
+-	merge := f.merge(next)
+-	parents := strings.Fields(f.git("rev-list", "--parents", "-n", "1", merge))
+-	branch := strings.Fields(f.git("rev-list", merge, "^refs/remotes/origin/main"))
+-	base := strings.TrimSpace(f.git("merge-base", merge, "refs/remotes/origin/main"))
++	oldMain := f.originMainOID()
++	if oldMain == "" {
++		oldMain = f.rev("refs/remotes/origin/main")
++	}
++	var next, merge string
++	if f.onFeature && !f.pendingWrites && f.mainMerged != "" && oldMain == f.mainMerged {
++		entries := fastEntriesSorted(files)
++		next = f.fastCommit("refs/remotes/origin/main", []fastimporttest.Parent{{OID: oldMain}}, name, entries, false)
++		merge = f.fastCommit(
++			"refs/heads/feature",
++			[]fastimporttest.Parent{{OID: first}, {OID: next}},
++			"Merge commit '"+next+"' into feature",
++			entries,
++			true,
++		)
++		f.mainMerged = next
++	} else {
++		f.git("switch", "-q", "-d", oldMain)
++		for path, content := range files {
++			f.write(path, content)
++		}
++		f.commit(name)
++		next = f.head()
++		f.git("update-ref", "refs/remotes/origin/main", next)
++		f.git("switch", "-q", "feature")
++		f.git("merge", "-q", "--no-ff", "--no-edit", next)
++		merge = f.head()
++	}
++	parents := strings.Fields(f.gitRaw("rev-list", "--parents", "-n", "1", merge))
++	branch := strings.Fields(f.gitRaw("rev-list", merge, "^refs/remotes/origin/main"))
++	base := strings.TrimSpace(f.gitRaw("merge-base", merge, "refs/remotes/origin/main"))
+ 	if len(parents) != 3 || parents[1] != first || parents[2] != next ||
+ 		(!slices.Contains(branch, first) && first != base) {
+ 		f.t.Fatalf("the merge of origin/main %v is not a confirmable merge commit, so the case checks nothing", parents)
+@@ -314,7 +437,28 @@ func (f *rrFixture) mainMergeFiles(name string, files map[string]string) string
+ func (f *rrFixture) unconfirmableMerge(shape string) string {
+ 	f.t.Helper()
+ 	head := f.head()
+-	old := f.rev("refs/remotes/origin/main")
++	old := f.originMainOID()
++	if old == "" {
++		old = f.rev("refs/remotes/origin/main")
++	}
++	if shape == "octopus" && f.onFeature && !f.pendingWrites {
++		marks := f.fastImport([]fastimporttest.Commit{
++			{
++				Ref:     "refs/remotes/origin/main",
++				Mark:    1,
++				Parents: []fastimporttest.Parent{{OID: old}},
++				Message: fastMessage("main moves on"),
++			},
++			{
++				Ref:     "refs/heads/feature",
++				Mark:    2,
++				Parents: []fastimporttest.Parent{{OID: head}, {Mark: 1}, {OID: old}},
++				Message: fastMessage("merge octopus"),
++			},
++		}, nil, true)
++		f.mainMerged = ""
++		return marks[2]
++	}
+ 	next := strings.TrimSpace(f.git("commit-tree", f.rev(old+"^{tree}"), "-p", old, "-m", "main moves on"))
+ 	f.git("update-ref", "refs/remotes/origin/main", next)
+ 	var parents []string
+@@ -329,6 +473,7 @@ func (f *rrFixture) unconfirmableMerge(shape string) string {
+ 	args := append([]string{"commit-tree", f.rev(head + "^{tree}")}, parents...)
+ 	merge := strings.TrimSpace(f.git(append(args, "-m", "merge "+shape)...))
+ 	f.git("reset", "-q", "--hard", merge)
++	f.mainMerged = ""
+ 	return merge
+ }
+
+@@ -338,9 +483,9 @@ func (f *rrFixture) unconfirmableMerge(shape string) string {
+ func (f *rrFixture) partial(ids ...string) []string {
+ 	f.t.Helper()
+ 	out := []string{"PARTIAL " + strconv.Itoa(len(ids))}
+-	for c := range strings.FieldsSeq(f.git("rev-list", "--reverse", "HEAD", "^refs/remotes/origin/main")) {
++	for c := range strings.FieldsSeq(f.gitRaw("rev-list", "--reverse", "HEAD", "^refs/remotes/origin/main")) {
+ 		if slices.Contains(ids, c) {
+-			subject := strings.TrimSpace(f.git("log", "-1", "--format=%s", c))
++			subject := strings.TrimSpace(f.gitRaw("log", "-1", "--format=%s", c))
+ 			out = append(out, c[:12]+" "+subject)
+ 		}
+ 	}
+@@ -413,6 +558,35 @@ const rrReq = "docs/tasks/0001_markers/01_requirements.md"
+ // Only the last commit is unseen unless it is a bookkeeping commit.
+ func bookkept(before, after string) func(f *rrFixture) []string {
+ 	return func(f *rrFixture) []string {
++		if f.onFeature && !f.pendingWrites && f.srcKnown {
++			f.srcContent += "c1\n"
++			c1 := f.fastCommit(
++				"refs/heads/feature",
++				[]fastimporttest.Parent{{OID: f.head()}},
++				"c1",
++				[]fastimporttest.Entry{
++					{Path: rrReq, Kind: fastimporttest.Regular, Content: []byte(rrPlanSample(f.t, before))},
++					{Path: rrSource, Kind: fastimporttest.Regular, Content: []byte(f.srcContent)},
++				},
++				true,
++			)
++			marks := f.fastImport([]fastimporttest.Commit{
++				{
++					Ref:     "refs/heads/feature",
++					Mark:    1,
++					Parents: []fastimporttest.Parent{{OID: c1}},
++					Message: fastMessage("record\n\n" + f.seen(f.mb, c1, "coderabbit")),
++				},
++				{
++					Ref:     "refs/heads/feature",
++					Mark:    2,
++					Parents: []fastimporttest.Parent{{Mark: 1}},
++					Message: fastMessage("bookkeeping"),
++					Entries: []fastimporttest.Entry{{Path: rrReq, Kind: fastimporttest.Regular, Content: []byte(rrPlanSample(f.t, after))}},
++				},
++			}, nil, true)
++			return []string{"none", marks[2]}
++		}
+ 		f.write(rrReq, rrPlanSample(f.t, before))
+ 		c1 := f.work("c1")
+ 		f.record("record", f.seen(f.mb, c1, "coderabbit"))
+@@ -926,11 +1100,34 @@ func coverageCases() []rrCase {
+ 		// One seen-range line over the whole branch sees the commits of the
+ 		// earlier phase groups, which no record of their own covers.
+ 		{name: "branch-wide seen range over earlier phase groups", setup: func(f *rrFixture) []string {
+-			f.work("group 1")
+-			f.record("implementation record", "Implementation model: x")
+-			f.work("group 2")
+-			f.record("record", f.seen(f.mb, f.head(), "coderabbit"))
+-			return rrNone(f, "")
++			head := f.head()
++			s1 := f.srcContent + "group 1\n"
++			s2 := s1 + "group 2\n"
++			marks := f.fastImport([]fastimporttest.Commit{
++				{
++					Ref:     "refs/heads/feature",
++					Mark:    1,
++					Parents: []fastimporttest.Parent{{OID: head}},
++					Message: fastMessage("group 1"),
++					Entries: []fastimporttest.Entry{{Path: rrSource, Kind: fastimporttest.Regular, Content: []byte(s1)}},
++				},
++				{
++					Ref:     "refs/heads/feature",
++					Mark:    2,
++					Parents: []fastimporttest.Parent{{Mark: 1}},
++					Message: fastMessage("implementation record\n\nImplementation model: x"),
++				},
++				{
++					Ref:     "refs/heads/feature",
++					Mark:    3,
++					Parents: []fastimporttest.Parent{{Mark: 2}},
++					Message: fastMessage("group 2"),
++					Entries: []fastimporttest.Entry{{Path: rrSource, Kind: fastimporttest.Regular, Content: []byte(s2)}},
++				},
++			}, nil, true)
++			f.srcContent = s2
++			rec := f.fastCommit("refs/heads/feature", []fastimporttest.Parent{{OID: marks[3]}}, "record\n\n"+f.seen(f.mb, marks[3], "coderabbit"), nil, true)
++			return []string{"none", rec}
+ 		}, want: rrAll},
+ 		// The cross-check records coverage counts, by SIDE.
+ 		{name: "heavy run record at heavy", setup: func(f *rrFixture) []string {
+@@ -1315,26 +1512,118 @@ func rrConfigScenarios() []rrConfigScenario {
+ // plan checkbox commit, a seen commit, and an unseen commit whose file name
+ // and subject are not ASCII (so core.quotePath and i18n.logOutputEncoding
+ // change plain git's output).
++//
++// Invariant: commits, messages, author/committer, index, and work tree match
++// legacyRRConfigBranch.
+ func rrConfigBranch(f *rrFixture) []string {
++	if !f.srcKnown {
++		f.syncWorkTree()
++		data, err := os.ReadFile(filepath.Join(f.repo, rrSource))
++		if err != nil {
++			f.t.Fatal(err)
++		}
++		f.srcContent = string(data)
++		f.srcKnown = true
++	}
+ 	// The attribute names a driver only the diff driver scenario defines.
+-	f.write(".gitattributes", "*.md diff=upper\n")
+-	f.commit("attributes")
+-	f.record("record", f.seen(f.mb, f.head(), "coderabbit"))
+-	f.plan(rrMarkersPlan, "markers-created.md")
+-	c := f.work("c1")
+-	f.record("record", f.seen(f.mb, c, "coderabbit"))
+-	f.write("caf\u00e9.txt", "x\n")
+-	f.commit("unseen caf\u00e9")
+-	return rrNone(f, rrMarkersPlan)
++	attrOID := f.fastCommit(
++		"refs/heads/feature",
++		[]fastimporttest.Parent{{OID: f.head()}},
++		"attributes",
++		[]fastimporttest.Entry{{Path: ".gitattributes", Kind: fastimporttest.Regular, Content: []byte("*.md diff=upper\n")}},
++		true,
++	)
++	f.srcContent += "c1\n"
++	mid := f.fastImport([]fastimporttest.Commit{
++		{
++			Ref:     "refs/heads/feature",
++			Mark:    1,
++			Parents: []fastimporttest.Parent{{OID: attrOID}},
++			Message: fastMessage("record\n\n" + f.seen(f.mb, attrOID, "coderabbit")),
++		},
++		{
++			Ref:     "refs/heads/feature",
++			Mark:    2,
++			Parents: []fastimporttest.Parent{{Mark: 1}},
++			Message: fastMessage("update the plan with markers-created.md"),
++			Entries: []fastimporttest.Entry{{Path: rrMarkersPlan, Kind: fastimporttest.Regular, Content: []byte(rrPlanSample(f.t, "markers-created.md"))}},
++		},
++		{
++			Ref:     "refs/heads/feature",
++			Mark:    3,
++			Parents: []fastimporttest.Parent{{Mark: 2}},
++			Message: fastMessage("c1"),
++			Entries: []fastimporttest.Entry{{Path: rrSource, Kind: fastimporttest.Regular, Content: []byte(f.srcContent)}},
++		},
++	}, nil, true)
++	tail := f.fastImport([]fastimporttest.Commit{
++		{
++			Ref:     "refs/heads/feature",
++			Mark:    1,
++			Parents: []fastimporttest.Parent{{OID: mid[3]}},
++			Message: fastMessage("record\n\n" + f.seen(f.mb, mid[3], "coderabbit")),
++		},
++		{
++			Ref:     "refs/heads/feature",
++			Mark:    2,
++			Parents: []fastimporttest.Parent{{Mark: 1}},
++			Message: fastMessage("unseen caf\u00e9"),
++			Entries: []fastimporttest.Entry{{Path: "caf\u00e9.txt", Kind: fastimporttest.Regular, Content: []byte("x\n")}},
++		},
++	}, nil, true)
++	f.syncWorkTree()
++	return []string{"none", tail[2], rrMarkersPlan}
+ }
+
+ // rrConfigGroup is the shared state of one group of configuration scenarios:
+-// the branch the build made, the arguments it returned, and the commits of
+-// the fixture it started from. The repository is under "state/repo" of the
+-// snapshot's directory.
++// the branch the build made, the arguments it returned, the commits of the
++// fixture it started from, and the fixture metadata (cached refs and lazy
++// fast-import state) observed at the end of the build. The repository is
++// under "state/repo" of the snapshot's directory.
+ type rrConfigGroup struct {
+-	args   []string
+-	m0, mb string
++	args          []string
++	m0, mb        string
++	head          string
++	originMain    string
++	mainMerged    string
++	fastTime      int64
++	workTreeDirty bool
++	pendingWrites bool
++	onFeature     bool
++	srcContent    string
++	srcKnown      bool
++}
++
++func snapshotConfigGroup(f *rrFixture, args []string) rrConfigGroup {
++	g := rrConfigGroup{
++		args:          args,
++		m0:            f.m0,
++		mb:            f.mb,
++		mainMerged:    f.mainMerged,
++		fastTime:      f.fastTime,
++		workTreeDirty: f.workTreeDirty,
++		pendingWrites: f.pendingWrites,
++		onFeature:     f.onFeature,
++		srcContent:    f.srcContent,
++		srcKnown:      f.srcKnown,
++	}
++	if f.cachedHeadOK {
++		g.head = f.cachedHead
++	}
++	if f.cachedOriginMainOK {
++		g.originMain = f.cachedOriginMain
++	}
++	return g
++}
++
++func applyConfigGroupState(gf *gitFixture, g rrConfigGroup) {
++	gf.fastTime = g.fastTime
++	gf.workTreeDirty = g.workTreeDirty
++	gf.pendingWrites = g.pendingWrites
++	gf.onFeature = g.onFeature
++	gf.srcContent = g.srcContent
++	gf.srcKnown = g.srcKnown
++	gf.setCachedRefs(g.head, g.originMain)
+ }
+
+ // rrConfigGroupKind is the kind of the group branches. Decide is not run
+@@ -1357,7 +1646,7 @@ func loadRRConfigGroup(t *testing.T, groupKey []string, form string, forms cross
+ 	return snapshottest.Load(t, snapshotStore, rrConfigGroupKind, groupKey, func(bt *testing.T, dir string) rrConfigGroup {
+ 		f := newRRBuildFixture(bt, dir, form, forms, contextDoc)
+ 		args := build(f)
+-		return rrConfigGroup{args: args, m0: f.m0, mb: f.mb}
++		return snapshotConfigGroup(f, args)
+ 	})
+ }
+
+@@ -1370,9 +1659,14 @@ func newRRBuildFixture(bt *testing.T, dir, form string, forms crossCheckForms, c
+ 	stateDir := filepath.Join(dir, "state")
+ 	bs.CopyTo(bt, stateDir)
+ 	b := bs.Value()
++	gf := &gitFixture{
++		t: bt, home: bt.TempDir(), tmp: bt.TempDir(), repo: filepath.Join(stateDir, "repo"),
++		fastTime: b.lastTime, onFeature: true, srcContent: "m0\n", srcKnown: true,
++	}
++	gf.setCachedRefs(b.mb, b.mb)
+ 	return &rrFixture{
+-		gitFixture: &gitFixture{t: bt, home: bt.TempDir(), tmp: bt.TempDir(), repo: filepath.Join(stateDir, "repo")},
+-		form:       form, forms: forms, contextDoc: contextDoc, m0: b.m0, mb: b.mb,
++		gitFixture: gf,
++		form:       form, forms: forms, contextDoc: contextDoc, m0: b.m0, mb: b.mb, mainMerged: b.mb,
+ 	}
+ }
+
+@@ -1380,9 +1674,11 @@ func newRRBuildFixture(bt *testing.T, dir, form string, forms crossCheckForms, c
+ func rrFixtureOverGroup(t *testing.T, sn snapshottest.Snapshot[rrConfigGroup], form string, forms crossCheckForms, contextDoc string) *rrFixture {
+ 	t.Helper()
+ 	g := sn.Value()
++	gf := newGitFixtureFromSnapshotAt(t, sn, "state/repo")
++	applyConfigGroupState(gf, g)
+ 	return &rrFixture{
+-		gitFixture: newGitFixtureFromSnapshotAt(t, sn, "state/repo"),
+-		form:       form, forms: forms, contextDoc: contextDoc, m0: g.m0, mb: g.mb,
++		gitFixture: gf,
++		form:       form, forms: forms, contextDoc: contextDoc, m0: g.m0, mb: g.mb, mainMerged: g.mainMerged,
+ 	}
+ }
+
+@@ -1447,9 +1743,11 @@ func rrFixtureOverGroupAt(bt *testing.T, sn snapshottest.Snapshot[rrConfigGroup]
+ 	copyDir := filepath.Join(dir, "state")
+ 	sn.CopyTo(bt, copyDir)
+ 	g := sn.Value()
++	gf := &gitFixture{t: bt, home: bt.TempDir(), tmp: bt.TempDir(), repo: filepath.Join(copyDir, "state", "repo")}
++	applyConfigGroupState(gf, g)
+ 	return &rrFixture{
+-		gitFixture: &gitFixture{t: bt, home: bt.TempDir(), tmp: bt.TempDir(), repo: filepath.Join(copyDir, "state", "repo")},
+-		form:       form, forms: forms, contextDoc: contextDoc, m0: g.m0, mb: g.mb,
++		gitFixture: gf,
++		form:       form, forms: forms, contextDoc: contextDoc, m0: g.m0, mb: g.mb, mainMerged: g.mainMerged,
+ 	}
+ }
+
+@@ -1516,7 +1814,8 @@ func loadRRCase(t *testing.T, key []string, c rrCase, form string, forms crossCh
+ 	t.Helper()
+ 	return snapshottest.Load(t, snapshotStore, rrCaseKind, key, func(bt *testing.T, dir string) rrConfigGroup {
+ 		bf := newRRBuildFixture(bt, dir, form, forms, contextDoc)
+-		return rrConfigGroup{args: c.setup(bf), m0: bf.m0, mb: bf.mb}
++		args := c.setup(bf)
++		return snapshotConfigGroup(bf, args)
+ 	})
+ }
+
+@@ -1928,6 +2227,16 @@ func (f *rrFixture) localFixesAfterAttempt(start, end string) string {
+ // readme commits a change to README.en.md alone.
+ func (f *rrFixture) readme(content string) {
+ 	f.t.Helper()
++	if f.onFeature && !f.pendingWrites {
++		f.fastCommit(
++			"refs/heads/feature",
++			[]fastimporttest.Parent{{OID: f.head()}},
++			"sync README.en.md",
++			[]fastimporttest.Entry{{Path: "README.en.md", Kind: fastimporttest.Regular, Content: []byte(content)}},
++			true,
++		)
++		return
++	}
+ 	f.write("README.en.md", content)
+ 	f.commit("sync README.en.md")
+ }
+@@ -2126,60 +2435,51 @@ func crossCheckCases() []rrCase {
+ 		}, want: func(f *rrFixture) []string { return []string{"MISSING " + f.rev("HEAD~3")} }},
+ 		// The fixes of the same run.
+ 		{name: "fix inside a seen range of the record's commit", setup: func(f *rrFixture) []string {
+-			c1 := f.work("c1")
+-			fix := f.work("fix")
++			c1, fix := f.workPair("c1", "fix")
+ 			f.record("record", f.fableRun(f.mb, c1), f.seen(f.mb, fix, "coderabbit"))
+ 			return launch(f)
+ 		}, want: rrValid},
+ 		{name: "fix inside a not-run line of the record's commit", setup: func(f *rrFixture) []string {
+-			c1 := f.work("c1")
+-			fix := f.work("fix")
++			c1, fix := f.workPair("c1", "fix")
+ 			f.record("record", f.fableRun(f.mb, c1), f.localNotRun(c1, fix))
+ 			return launch(f)
+ 		}, want: rrValid},
+ 		{name: "fix inside a fixes-after-the-attempt line of the record's commit", setup: func(f *rrFixture) []string {
+-			c1 := f.work("c1")
+-			fix := f.work("fix")
++			c1, fix := f.workPair("c1", "fix")
+ 			f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"), f.localFixesAfterAttempt(c1, fix))
+ 			return launch(f)
+ 		}, want: rrValid},
+ 		{name: "fix inside a Cross-check fixes line of the record's commit", setup: func(f *rrFixture) []string {
+-			c1 := f.work("c1")
+-			fix := f.work("fix")
++			c1, fix := f.workPair("c1", "fix")
+ 			f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"), f.crossCheckFixes(c1, fix))
+ 			return launch(f)
+ 		}, want: rrValid},
+ 		{name: "fix inside a Cross-check fixes line before a merge", setup: func(f *rrFixture) []string {
+-			c1 := f.work("c1")
+-			fix := f.work("fix")
++			c1, fix := f.workPair("c1", "fix")
+ 			f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"), f.crossCheckFixes(f.mb, fix))
+ 			f.mainMerge("m2")
+ 			return launch(f)
+ 		}, want: func(f *rrFixture) []string { return []string{"MERGE 1", f.head()} }},
+ 		{name: "fix inside a Merge gate fixes line of the record's commit rejected", setup: func(f *rrFixture) []string {
+-			c1 := f.work("c1")
+-			fix := f.work("fix")
++			c1, fix := f.workPair("c1", "fix")
+ 			f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"), f.mergeGateFixes(c1, fix))
+ 			return launch(f)
+ 		}, want: rrMissing("HEAD~2")},
+ 		{name: "fix inside a malformed Cross-check fixes line rejected", setup: func(f *rrFixture) []string {
+-			c1 := f.work("c1")
+-			fix := f.work("fix")
++			c1, fix := f.workPair("c1", "fix")
+ 			line := f.crossCheckFixes(c1, fix)
+ 			f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"),
+ 				"  "+line, line+" extra", "see "+line)
+ 			return launch(f)
+ 		}, want: rrMissing("HEAD~2")},
+ 		{name: "fix inside a local not-run line with nested parentheses", setup: func(f *rrFixture) []string {
+-			c1 := f.work("c1")
+-			fix := f.work("fix")
++			c1, fix := f.workPair("c1", "fix")
+ 			f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"),
+ 				f.localNotRunKind(c1, fix, "other (retry)"))
+ 			return launch(f)
+ 		}, want: rrValid},
+ 		{name: "fix inside a malformed local not-run line rejected", setup: func(f *rrFixture) []string {
+-			c1 := f.work("c1")
+-			fix := f.work("fix")
++			c1, fix := f.workPair("c1", "fix")
+ 			base := f.localNotRun(c1, fix)
+ 			f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"),
+ 				strings.TrimSuffix(base, ")"),
+@@ -2187,39 +2487,33 @@ func crossCheckCases() []rrCase {
+ 			return launch(f)
+ 		}, want: rrMissing("HEAD~2")},
+ 		{name: "fix inside a Cross-check fixes line of a later commit rejected", setup: func(f *rrFixture) []string {
+-			c1 := f.work("c1")
+-			fix := f.work("fix")
++			c1, fix := f.workPair("c1", "fix")
+ 			f.record("record", f.crossCheckRun(f.mb, c1, "claude-fable-example"))
+ 			f.record("fixes", f.crossCheckFixes(c1, fix))
+ 			return launch(f)
+ 		}, want: rrMissing("HEAD~3")},
+ 		{name: "fix inside a codex seen range of the record's commit", setup: func(f *rrFixture) []string {
+-			c1 := f.work("c1")
+-			fix := f.work("fix")
++			c1, fix := f.workPair("c1", "fix")
+ 			f.record("record", f.fableRun(f.mb, c1), f.seen(f.mb, fix, "codex"))
+ 			return launch(f)
+ 		}, want: rrMissing("HEAD~2")},
+ 		{name: "fix with codex and coderabbit seen ranges on the record's commit", setup: func(f *rrFixture) []string {
+-			c1 := f.work("c1")
+-			fix := f.work("fix")
++			c1, fix := f.workPair("c1", "fix")
+ 			f.record("record", f.fableRun(f.mb, c1), f.seen(f.mb, fix, "codex"), f.seen(f.mb, fix, "coderabbit"))
+ 			return launch(f)
+ 		}, want: rrValid},
+ 		{name: "fix with codex seen range and not-run line on the record's commit", setup: func(f *rrFixture) []string {
+-			c1 := f.work("c1")
+-			fix := f.work("fix")
++			c1, fix := f.workPair("c1", "fix")
+ 			f.record("record", f.fableRun(f.mb, c1), f.seen(f.mb, fix, "codex"), f.localNotRun(c1, fix))
+ 			return launch(f)
+ 		}, want: rrValid},
+ 		{name: "fix outside every range of the record's commit", setup: func(f *rrFixture) []string {
+-			c1 := f.work("c1")
+-			f.work("fix")
++			c1, _ := f.workPair("c1", "fix")
+ 			f.record("record", f.fableRun(f.mb, c1), f.seen(f.mb, c1, "coderabbit"))
+ 			return launch(f)
+ 		}, want: rrMissing("HEAD~2")},
+ 		{name: "fix inside a range of a later commit", setup: func(f *rrFixture) []string {
+-			c1 := f.work("c1")
+-			fix := f.work("fix")
++			c1, fix := f.workPair("c1", "fix")
+ 			f.record("record", f.fableRun(f.mb, c1))
+ 			f.record("record", f.seen(f.mb, fix, "coderabbit"))
+ 			return launch(f)
+@@ -3461,7 +3755,7 @@ func crossCheckFixesCases() []rrCase {
+ 	list := func(f *rrFixture, ids ...string) []string {
+ 		out := []string{"LIST " + strconv.Itoa(len(ids))}
+ 		for _, id := range ids {
+-			subject := strings.TrimSpace(f.git("log", "-1", "--format=%s", id))
++			subject := strings.TrimSpace(f.gitRaw("log", "-1", "--format=%s", id))
+ 			out = append(out, id[:12]+" "+subject)
+ 		}
+ 		return out
+unchanged: PASS
+````
+
+-   目視確認結果（`3f36e81b..47b507f1`）: `internal/decide/*_test.go` の変更は 0 件、`internal/devscripts/*_test.go` の変更はすべてフィクスチャ履歴生成・ref キャッシュ・温めたキャッシュ（`57275213` の種ファイル残存検査の強化を含む）・新規 `fixture_cache_test.go` のみで、`decide` の期待出力・終了コード・隔離の検証に変更がないことを確認した。
+-   AC-14: `TestDecideLauncherBash32/bin-bash-3` は空キャッシュのまま実 `/bin/bash` で実行される。
+-   AC-15: 対象ファイルの全 git 設定シナリオ（`checkConfigScenarios`、`TestClassifyIgnoresGitConfiguration`、`TestDiffIgnoresUserGitConfig`、`TestPushReviewed/explicit_refspec` 等）は設定を入れた実リポジトリでツールを走らせる構造を維持した。
+-   **AC-13 前提の検査の壊し確認一覧（PR-2）:**
+
+| コミット | 対象・前提の検査 | 壊し方と失敗結果 |
+|---|---|---|
+| `3441c459` | `internal/fastimporttest` 出力整合・入力拒否 | 根リセット省略、`EntryKind` 零値許容、`Parent` 不正許容、パス内 NUL 許容のいずれも該当テストが失敗 |
+| `ebb385bb` | `review_records_test.go` `mainMergeFiles`（confirmable merge 前提） | 親の順序を入れ替え → `is not a confirmable merge commit, so the case checks nothing` で失敗 |
+| `ebb385bb` | `review_records_test.go` `rrConfigBranch`（`core.quotePath` 変化前提） | 非 ASCII パスを ASCII へ変更 → `core.quotePath does not change plain git's output ..., so the scenario checks nothing` で失敗 |
+| `e2afef80` | `internal/fixprguard/review_test.go` `TestPushReviewed/head_moved_after_the_check`（push 前 HEAD 移動前提） | `Before` フックを no-op 化 → `HEAD did not move before the push` で失敗 |
+| `2d7d7f4a` | `internal/devscripts/fixture_cache_test.go` ref キャッシュ無効化 | `invalidateRefCache` / `invalidateHeadCache` を no-op 化 → 全 5 無効化サブテストが失敗 |
+| `4d9619f1` | `internal/devscripts/decide_launcher_test.go` 温めたキャッシュ前提（コピー欠落） | `sn.CopyTo` を省略 → `has 0 hex files, want 415` で失敗 |
+| `4d9619f1` | `internal/devscripts/decide_launcher_test.go` 温めたキャッシュ前提（別 run-ID 配置） | 誤った run-ID ディレクトリへ配置 → 事前検査（`entries = [clean-1-wrong], want only [clean-1]`）および事後検査（`entries = [clean-1 clean-1-wrong]`）で失敗 |
+| `4d9619f1` | `internal/devscripts/decide_launcher_test.go` 種ビルドの作業ツリー/`PATH` 非書込 | 種ビルド中に作業ツリーまたは `callerGoBin` へ書き込み → `buildWarmLauncherCache` が失敗し依存ケースすべてへ伝播 |
+| クロスチェックの修正 | `internal/devscripts/decide_launcher_test.go` 温めたキャッシュ前提（種のファイルがビルド後も残る） | ビルド前に実行のディレクトリを空にする → `seed file ... is gone after the build, so the build did not reuse the copy` で失敗。この検査を外すと、増えたファイルの数の検査だけでは通ることも確かめた |
+
+クロスチェックの部分レビューの指摘を受けて、`ebb385bb` が準備を流れに移した `review_records_test.go` の付録 C の前提の検査のうち、上の 2 件のほかの検査も崩した（クロスチェックの後に実施。行は今のファイルの行）。どれも、ケースの名前を指定してテストを走らせると、その検査のメッセージで失敗した。
+
+| 前提の検査 | 壊し方と失敗結果 |
+|---|---|
+| `:984` replace ref が普通の git から c1 の変更を隠す（付録 C の `:503`） | `git replace` を外す → `the replace ref does not hide c1's change from plain git` で失敗 |
+| `:1409` 属性で普通の git が計画をバイナリとして示す（同 `:741`） | 属性を `*.txt binary` に変える → `the attributes do not make plain git show the plan as binary` で失敗 |
+| `:2521` x の親が m2 で merge-base が m3 である（同 `:1586`） | `side` の起点を m3 に変える → `x's parent is not m2 or the merge-base is not m3` で失敗 |
+| `:2604` 属性で普通の git が計画をバイナリとして示す（同 `:1669`） | 属性を `*.txt binary` に変える → `:1409` と同じメッセージで失敗 |
+| `:3026` replace ref がマージの 2 つめの親を変える（同 `:2054`） | `git replace --graft` を外す → `the replace ref does not change the merge's second parent for plain git` で失敗 |
+| `:3041` graft のファイルがマージの 2 つめの親を変える（同 `:2069`） | graft のファイルを書かない → `the grafts file does not change the merge's second parent for plain git` で失敗 |
+| `:3067` 作ったコミットの親を git がちょうど 1 つ読む（同 `:2095`） | 2 つめの `parent` の行を `author` の前に移す → `git reads 2 parents of the crafted commit, not one` で失敗 |
+
+（PR-3〜PR-4 の記録は各実装 PR の `/runplan` がここに追記する）
 
 ### 7.5. 一時スクリプトの記録（`_checks/measure.sh`・`listtests.go`・`forkorigin.go`）
 
