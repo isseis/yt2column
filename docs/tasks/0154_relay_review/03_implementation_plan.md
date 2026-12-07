@@ -461,34 +461,34 @@
 
 | AC | 種類 | 検証 | PR |
 |---|---|---|---|
-| AC-01 | test | `internal/fixprguard/relay_take_test.go`（`relay-check` の引数の形と止まる条件）、`relay_prompt_test.go`（`relay-prompt` の確かめ直し）、`cmd/fixprguard/main_test.go`（引数の形の誤り） | PR-2・PR-3 |
+| AC-01 | test | `internal/fixprguard/relay_take_test.go::TestRelayCheck`・`TestRelayTakeStops`、`relay_prompt_test.go::TestParseRelayPRArg`（`relay-check` の引数の形と止まる条件）、`relay_prompt_test.go::TestRelayPromptConditions`（`relay-prompt` の確かめ直し）、`cmd/fixprguard/main_test.go`（引数の形の誤り） | PR-2・PR-3 |
 | AC-01 | manual | `relayreview.md` の引数の数の確かめ | PR-4 |
-| AC-02 | test | `internal/decide/relay_inputs_test.go::TestRelayInputsRecordsAndContentless`・`TestRelayInputsNearbyCapAndDeleted`・`TestParseCrossCheckScopeIn`（範囲、変えたファイル、周りのファイル、作成者とクロスチェック、`scope-in`）、`internal/fixprguard/relay_prompt_test.go`（値の区画） | PR-1・PR-2 |
+| AC-02 | test | `internal/decide/relay_inputs_test.go::TestRelayInputsRecordsAndContentless`・`TestRelayInputsNearbyCapAndDeleted`・`TestParseCrossCheckScopeIn`（範囲、変えたファイル、周りのファイル、作成者とクロスチェック、`scope-in`）、`internal/fixprguard/relay_prompt_test.go::TestRelayPromptWrites`・`TestRelayValuesRoundTrip`（値の区画） | PR-1・PR-2 |
 | AC-02 | manual | `relayreview.md` の材料（設計の節、`レビュー観点`、決まった事項）の書き方 | PR-4 |
-| AC-03 | test | `internal/fixprguard/relay_prompt_test.go`（禁止事項の区画が値の区画の後にあり、材料の前にあること） | PR-2 |
+| AC-03 | test | `internal/fixprguard/relay_prompt_test.go::TestRelayPromptWrites`（禁止事項の区画が値の区画の後にあり、材料の前にあること） | PR-2 |
 | AC-03 | manual | 禁止事項の区画の文（`internal/fixprguard` の定数） | PR-2 |
 | AC-04 | test | `internal/decide/relay_inputs_test.go::TestRelayInputsPRKinds`（PR の種類の表のすべての行） | PR-1 |
 | AC-04 | manual | `relayreview.md` の種類ごとの役割と観点の文 | PR-4 |
-| AC-05・AC-06・AC-07 | test | `internal/fixprguard/relay_result_test.go`（ステップ 2-3 の形の区画に従って作った結果のファイルが受け付けられること）、`relay_prompt_test.go`（形の区画が定義の値をすべて含むこと） | PR-2 |
+| AC-05・AC-06・AC-07 | test | `internal/fixprguard/relay_result_test.go::TestRelayFormatSectionAccepted`・`TestRelayResultAccepted`（ステップ 2-3 の形の区画に従って作った結果のファイルが受け付けられること）、`relay_prompt_test.go::TestRelayFormatSectionHoldsDefinitions`（形の区画が定義の値をすべて含むこと） | PR-2 |
 | AC-05・AC-06・AC-07 | manual | 形の区画の文 | PR-2 |
-| AC-08 | test | `internal/fixprguard/relay_files_test.go`、`relay_prompt_test.go`（`build/` の条件、書くのはプロンプトのファイルだけであること） | PR-2 |
-| AC-09 | test | `internal/fixprguard/relay_prompt_test.go`（識別子とパスの出力） | PR-2 |
+| AC-08 | test | `internal/fixprguard/relay_files_test.go::TestOpenBuildDir`・`TestWriteBuildFile`・`TestReadBuildFile`・`TestCreateNewFile`、`relay_prompt_test.go::TestRelayPromptWrites`・`TestRelayPromptConditions`・`TestRelayPromptRemovesPromptOnStop`（`build/` の条件、書くのはプロンプトのファイルだけであること） | PR-2 |
+| AC-09 | test | `internal/fixprguard/relay_prompt_test.go::TestRelayPromptWrites`（識別子とパスの出力） | PR-2 |
 | AC-09 | manual | `relayreview.md` の利用者に示すこと、7.3 の結合の確かめ | PR-4 |
 | AC-10 | test | `internal/decide/relay_inputs_test.go::TestRelayInputsRecordsAndContentless`・`TestRelayInputsLegacyFableLines`・`TestRelayInputsTwoChangedPlansNotContentless`・`TestRelayInputsReadmeEnOnlyCommit`・`TestRelayInputsFailures`（記録の読み方、`author missing`、中身のないコミット、複数のモデル）、`internal/decide/model_families_test.go::TestParseModelFamiliesLookup`・`TestParseModelFamiliesGrammar`・`TestRealContextModelFamilies`（本物の `_context.md` の表を含む）、`internal/relayinputs/relayinputs_test.go::TestParseFamily`・`TestParseSeries`・`TestInputsRoundTrip`・`TestAnswersRoundTrip`、`internal/devscripts/decide_launcher_test.go::TestDecideLauncherRealDecide` | PR-1 |
 | AC-11 | test | `internal/decide/relay_inputs_test.go::TestRelayInputsPRKinds`（PR の種類） | PR-1 |
 | AC-11 | manual | `relayreview.md` の系統の問いと勧めの書き分け | PR-4 |
-| AC-12 | test | `internal/decide/relay_inputs_test.go::TestRelayInputsRecordsAndContentless`・`TestRelayInputsLegacyFableLines`・`TestParseCrossCheckScopeIn`（`scope-in`・`must-see`）、`internal/fixprguard/relay_prompt_test.go`（観点を変えたかの決定） | PR-1・PR-2 |
+| AC-12 | test | `internal/decide/relay_inputs_test.go::TestRelayInputsRecordsAndContentless`・`TestRelayInputsLegacyFableLines`・`TestParseCrossCheckScopeIn`（`scope-in`・`must-see`）、`internal/fixprguard/relay_prompt_test.go::TestRelayReasons`・`TestRelayPromptAnswered`（観点を変えたかの決定） | PR-1・PR-2 |
 | AC-12 | manual | `relayreview.md` の材料の書き方 | PR-4 |
-| AC-13 | test | `internal/fixprguard/relay_result_test.go`（系統と系列の比べ、`Other`、宣言の系統と選んだ系統の違い）、`relay_prompt_test.go`（値の区画の往復と拒否） | PR-2 |
+| AC-13 | test | `internal/fixprguard/relay_result_test.go::TestCompareFamilyAndSeries`、`relay_take_test.go::TestRelayTakeFamilyDiffers`（系統と系列の比べ、`Other`、宣言の系統と選んだ系統の違い）、`relay_prompt_test.go::TestRelayValuesRoundTrip`（値の区画の往復と拒否） | PR-2 |
 | AC-13 | manual | `relayreview.md` の小見出しの系統・系列・比べの書き方 | PR-4 |
-| AC-14 | test | `internal/fixprguard/relay_token_test.go`（識別子の形）、`cmd/fixprguard/main_test.go`（`relay-take` の引数）、`cmd/fixprguard/docs_test.go::TestDocumentedInvocationsParse`（`relayreview.md` の呼び出し） | PR-2・PR-3・PR-4 |
+| AC-14 | test | `internal/fixprguard/relay_token_test.go::TestRelayPromptID`・`TestRelayTokenRoundTrip`・`TestRelayTokenMalformed`（識別子の形）、`cmd/fixprguard/main_test.go`（`relay-take` の引数）、`cmd/fixprguard/docs_test.go::TestDocumentedInvocationsParse`（`relayreview.md` の呼び出し） | PR-2・PR-3・PR-4 |
 | AC-14 | manual | `relayreview.md` の 2 つ目の引数によるフェーズの選び方 | PR-4 |
-| AC-15 | test | `internal/fixprguard/relay_take_test.go`（`missing-file`・`not-regular`・`prompt-changed`、AC-01 の条件）、`relay_prompt_test.go`（値の区画の読み戻し）、`cmd/fixprguard/main_test.go::TestStopKinds` | PR-2・PR-3 |
+| AC-15 | test | `internal/fixprguard/relay_take_test.go::TestRelayTakeStops`・`TestRelayTakeStateFirst`（`missing-file`・`not-regular`・`prompt-changed`、AC-01 の条件）、`relay_prompt_test.go::TestRelayValuesRoundTrip`（値の区画の読み戻し）、`cmd/fixprguard/main_test.go::TestStopKinds` | PR-2・PR-3 |
 | AC-15 | static | `internal/devguard/fixpr_docs_test.go`（結果のフェーズの最初の起動が `relay-take` であること） | PR-4 |
-| AC-16 | test | `internal/fixprguard/relay_take_test.go`（`head-drift`）、`relay_section_test.go`（push と書き込みと `--check` の直前の確かめ。`pr-closed`・`base-not-main`・`cross-repository`） | PR-2・PR-3 |
-| AC-17・AC-18 | test | `internal/fixprguard/relay_result_test.go`（規則ごと）、`cmd/fixprguard/main_test.go`（規則の名前の出力、目印を出さないこと） | PR-2・PR-3 |
-| AC-19 | test | `internal/fixprguard/relay_result_test.go`（形の合わない指摘） | PR-2 |
-| AC-20 | test | `internal/fixprguard/relay_take_test.go`（返す値と誤りに本文が出ないこと、指摘のファイルの区切り）、`cmd/fixprguard/main_test.go`（標準出力と標準エラー出力）、`relay_finish_test.go`（本文の行の形） | PR-2・PR-3 |
+| AC-16 | test | `internal/fixprguard/relay_take_test.go::TestRelayTakeStops`・`TestRelayGitStateStop`（`head-drift`）、`relay_section_test.go`（push と書き込みと `--check` の直前の確かめ。`pr-closed`・`base-not-main`・`cross-repository`） | PR-2・PR-3 |
+| AC-17・AC-18 | test | `internal/fixprguard/relay_result_test.go::TestRelayResultRejected`・`TestRelayResultAcceptedShapes`、`relay_take_test.go::TestRelayTakeRejectsWithoutEcho`（規則ごと）、`cmd/fixprguard/main_test.go`（規則の名前の出力、目印を出さないこと） | PR-2・PR-3 |
+| AC-19 | test | `internal/fixprguard/relay_result_test.go::TestRelayResultMalformed`、`relay_take_test.go::TestRelayLocations`（形の合わない指摘） | PR-2 |
+| AC-20 | test | `internal/fixprguard/relay_take_test.go::TestRelayTakeAccepted`・`TestRelayTakeRejectsWithoutEcho`、`relay_result_test.go::TestFormatRelayFindings`（返す値と誤りに本文が出ないこと、指摘のファイルの区切り）、`cmd/fixprguard/main_test.go`（標準出力と標準エラー出力）、`relay_finish_test.go`（本文の行の形） | PR-2・PR-3 |
 | AC-20 | static | `internal/devguard/fixpr_docs_test.go`（`relayreview.md` が書き込みのコマンドを直接書かないこと）、`internal/devguard/review_mention_docs_test.go::TestPostingCommandsInventory`・`TestMentionsOnlyInAllowedRows` | PR-4 |
 | AC-20 | manual | `relayreview.md` の写さない指示 | PR-4 |
 | AC-21・AC-22 | manual | `relayreview.md` の反証と証拠と実験の写しの指示 | PR-4 |
