@@ -1,7 +1,7 @@
 // Subcommand relay-inputs reads the inputs of /relayreview's prompt phase from
 // git's object database and origin/main's .claude/commands/_context.md
 // "### Model families" table (docs/tasks/0154_relay_review/02_architecture.md
-// §3.2–§3.4).
+// sections 3.2-3.4).
 //
 // Usage: decide relay-inputs <HEAD>
 //
@@ -51,7 +51,7 @@
 //     follows the last valid cross-check run record's END (HEAD ^END ^origin/main)
 //     or lies in any valid cross-check not-run record's range.
 //   - PR kinds: classified per changed path by first match of the table in
-//     02_architecture.md §3.4 (instructions, docs/tasks/*/_checks/ as code,
+//     02_architecture.md section 3.4 (instructions, docs/tasks/*/_checks/ as code,
 //     docs/ or *.md as docs, everything else as code). At least one changed
 //     path is required.
 //   - Nearby files: for each changed path still tracked at HEAD, every other
@@ -244,7 +244,7 @@ func isTaskChecksPath(p string) bool {
 }
 
 // classifyPRKind returns the PRKind of one repository-relative path by the
-// first matching row of 02_architecture.md §3.4.
+// first matching row of 02_architecture.md section 3.4.
 func classifyPRKind(p string) relayinputs.PRKind {
 	switch {
 	case strings.HasPrefix(p, ".claude/"),
