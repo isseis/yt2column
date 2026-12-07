@@ -20,7 +20,7 @@
 PR #1352 の `/runpr` で、`/fixpr` の Phase 4 の `fixprguard finish` が `build-checks-failed` を返したが、その `output` から失敗の原因を読み取れなかった。現行の構造は次のとおりである。
 
 - `finish` は、失敗した make のターゲットの標準出力と標準エラー出力をこの順に連結し、その末尾 8 KiB（`maxBuildOutputTail`、`internal/fixprguard/worktree.go:31-33`）だけを区切りのブロック（§6 で定義）にして返す（`runMake`、`internal/fixprguard/worktree.go:385-401`）。
-- `make test` の 1 つ目のコマンドは `go test -tags test -race -v ./...` である（`Makefile:95-96`）。`go test` は、複数のパッケージを渡されると、パッケージの順に結果を出力する。通ったパッケージについては、`-v` がなければ `ok` の要約の行だけを出力し、`-v` があれば通ったテストの出力も出す（`go help test` の「package list mode」）。先に走るパッケージ（#1352 では `internal/devscripts`）が失敗すると、後続のパッケージの `-v` による通ったテストのログが末尾 8 KiB を埋める。その結果、`--- FAIL:` の行と失敗したパッケージの名前が押し出される。
+- `make test` の 1 つ目のコマンドは `go test -tags test -race -v ./...` である（`Makefile:95-96`）。`go test` は、複数のパッケージを渡されると、パッケージの順に結果を出力する。通ったパッケージについては、`-v` がなければ `ok` の要約の行だけを出力し、`-v` があれば通ったテストの出力も出す（`go help test` の「package list mode」）。パッケージは並行に走りうるが、結果はパッケージの並びの順に出力される。並びの前の方のパッケージ（#1352 では `internal/devscripts`）が失敗すると、並びでその後ろにあるパッケージの `-v` による通ったテストのログが末尾 8 KiB を埋める。その結果、`--- FAIL:` の行と失敗したパッケージの名前が押し出される。
 - 標準エラー出力は連結の後ろ側に来るので、make のエラーの行などは末尾に残る。`fmt`・`lint` の `stage`（§6 で定義）は出力が小さく、実際に困るのはほぼ `test` の `stage` である（issue #1356）。
 - pre-commit の `go-test` フック（`.pre-commit-config.yaml:10-15`）は、`make test` の 1 つ目のコマンドと同じフラグで `go test` を走らせる。`make doc-guard`（`Makefile:187-194`）、`make test-product`（`Makefile:130-132`）、`make test-dev`（`Makefile:134-135`）も同じフラグで走らせる。これらの一致は、いずれもガードのテストが確かめている（`internal/devguard/makefile_test.go:38-64` の `TestPreCommitGoTestMatchesMakeTest`、`:86-124` の `TestMakeDocGuardTargets`、`internal/devguard/product_dev_targets_test.go:38-46` の `wantGoTestFlags`）。フラグを文字列で持つテストは `TestPreCommitGoTestMatchesMakeTest` だけで（期待値は `internal/devguard/makefile_test.go:40`）、ほかの 2 つのテストは、`make test` のフラグを実行のたびに読んで比べる。Go はフラグをビルドキャッシュとテスト結果キャッシュの鍵に含めるので、フラグをそろえるとキャッシュを共有できる（[ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md)）。
 - [ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md) は、「`make test` から `-v` を外して `-v` なしにそろえる」案を採らなかった案として記録している。その項が挙げる理由は、既存の `make test` の出力の形が変わることである（ADR-0038 の「採らなかった案」）。
@@ -107,12 +107,12 @@ PR #1352 の `/runpr` で、`/fixpr` の Phase 4 の `fixprguard finish` が `bu
 
 - **AC-01**: `make test` の 1 つ目の `go test` コマンドは `go test -tags test -race ./...` である。`make test` は、その後に `make test-parse-norace` を今までどおり走らせる。
 - **AC-02**: pre-commit の `go-test` フックの `entry` は `tools/without-git-exec-path.sh go test -tags test -race ./...` である。
-- **AC-03**: `make doc-guard`・`make test-product`・`make test-dev` が走らせる `go test` のフラグは、`make test` の 1 つ目の `go test` コマンドのフラグ（`-tags test -race`）と一致する。
+- **AC-03**: `make doc-guard` と `make test-dev` が走らせる `go test`、および `make test-product` の製品側のパッケージの `go test`（その後に走らせる `make test-parse-norace` は除く）のフラグは、`make test` の 1 つ目の `go test` コマンドのフラグ（`-tags test -race`）と一致する。
 - **AC-04**: `Makefile` と `.pre-commit-config.yaml` の差分は、次の 2 つに限られる。
   - `make test` の 1 つ目の `go test`、`make test-product`、`make test-dev`、`make doc-guard` の各レシピと、pre-commit の `go-test` フックの `entry`、合わせて 5 か所から `-v` を除くこと。
   - それに伴って、フラグや出力を説明するコメントを直すこと。
 - **AC-05**: フラグの一致を確かめる既存のガードのテストは、新しいフラグで通る。`TestPreCommitGoTestMatchesMakeTest` の差分は、期待する値（`internal/devguard/makefile_test.go:40`）から `-v` を除くことと、それに伴うコメントの直しに限られ、確かめる項目は減らさない。`TestMakeDocGuardTargets` と `wantGoTestFlags`（`internal/devguard/product_dev_targets_test.go:38-46`）を使う検査は、変えずに通る。
-- **AC-06**: 変更の前と後のそれぞれで、次の手順を行う。まず `make test` を走らせて通す。次に、ファイルを変えず、同じシェルから同じ `PATH` で、その `make test` の 1 つ目の `go test` コマンドをもう一度走らせる。この 2 回目の実行で結果が `(cached)` にならないパッケージの集合は、変更の後のほうが、変更の前と同じか、変更の前の集合の一部である。
+- **AC-06**: 変更の前と後のそれぞれで、次の手順を行う。まず `make test` を走らせて通す。次に、ファイルを変えず、同じシェルから同じ `PATH` で、その `make test` の 1 つ目の `go test` コマンドをもう一度走らせる。この 2 回目の実行で結果が `(cached)` にならないパッケージの集合は、変更の後のほうが、変更の前と同じか、変更の前の集合の一部である。また、変更の前の 2 回目の実行で、テストを持つパッケージの少なくとも 1 つの結果が `(cached)` である（テスト結果キャッシュが効いていない環境で比べても、この AC は確かめたことにならない）。
 
 #### F-002: `finish` が返す出力の末尾を 16 KiB にする
 
@@ -121,12 +121,12 @@ PR #1352 の `/runpr` で、`/fixpr` の Phase 4 の `fixprguard finish` が `bu
 **Acceptance Criteria**:
 
 - **AC-07**: `finish` が走らせた make のターゲットが失敗したとき、`output` は、そのターゲットの標準出力と標準エラー出力をこの順に連結した出力の末尾 16,384 バイトを区切りのブロックにしたものである。連結した出力が 16,384 バイト以下なら、その全体を区切りのブロックにしたものである。ここでのバイト列は、JSON に書く前のものである。JSON に書くときの扱いは §3.2 のとおりで、変わらない。
-- **AC-08**: `build-checks-failed` の出力の形は変わらない。標準出力の JSON の `stop` は `build-checks-failed` で、`stage`（`fmt`・`test`・`lint`）と区切りのブロックの `output` を持つ。次の場合は、`output` を持たないことも、終了コードも変わらない。
+- **AC-08**: `build-checks-failed` の出力の形は変わらない。make のターゲットが失敗したとき、標準出力の JSON の `stop` は `build-checks-failed` で、`stage`（`fmt`・`test`・`lint`）と区切りのブロックの `output` を持つ。次の場合は、標準出力の JSON の `stop` は `build-checks-failed` で、`stage` と `output` のどちらも持たない（`cmd/fixprguard/main.go:377-390` の `stopOutput`）。この振る舞いも、終了コードも変わらない。
   - make を起動できなかったとき。
-  - 出力が 64 MiB の上限を超えたとき。
-  - 区切りのブロックを作れなかったとき（出力に含まれない nonce を選べなかったとき。`internal/fixprguard/worktree.go:397-399`）。
+  - 標準出力と標準エラー出力のどちらかが 64 MiB の上限を超えたとき（上限は、それぞれに別にかかる。`internal/cmdrunner/runner.go:107-117`）。
+  - 区切りのブロックを作れなかったとき（乱数を読めなかったとき、または出力に含まれない nonce を選べなかったとき。`internal/fixprguard/fence.go:33-58`、`internal/fixprguard/worktree.go:397-399`）。
 - **AC-09**: `fixprguard` のプロトコル番号は `origin/main` の値（作成時点で `10`）のままである。`.claude/commands/fixpr.md` と `.claude/commands/runpr.md` に差分はない。
-- **AC-10**: 実装を終えたリポジトリで、`go list ./...` が最初に挙げるテストを持つパッケージのテストを 1 つだけ失敗させ、ほかのテストはすべて通る状態で `make test` を走らせる。失敗させるテストは、`t.Error` を 1 回呼ぶだけのものとする。このとき、`make test` の標準出力と標準エラー出力をこの順に連結したものの末尾 16,384 バイトに、失敗したテストの `--- FAIL: <テスト名>` の行と、失敗したパッケージの `FAIL` の行（`FAIL` とタブとパッケージのインポートパス）の両方が含まれる。
+- **AC-10**: 実装を終えたリポジトリで、`go list -tags test ./...` が最初に挙げるテストを持つパッケージのテストを 1 つだけ失敗させ、ほかのテストはすべて通る状態で `make test` を走らせる。失敗させるテストは、`t.Error` を 1 回呼ぶだけのものとする。このとき、`make test` の標準出力と標準エラー出力をこの順に連結したものの末尾 16,384 バイトに、失敗したテストの `--- FAIL: <テスト名>` の行と、失敗したパッケージの `FAIL` の行（`FAIL` とタブとパッケージのインポートパス）の両方が含まれる。
 
 **末尾に残らない場合:** 末尾の 16 KiB は、失敗したパッケージの `FAIL` の行より後ろの出力と、そのパッケージ自身の出力とで分け合う。後ろの出力は、ほかのパッケージがすべて通れば 1 パッケージ 1 行である（§1 の背景の計測で全体 4,850 バイト）。次の場合、`output` から読み取れるものは限られる。本タスクはこれらを直さず、受け入れる（§2.3「大きな失敗の出力をすべて残すこと」）。
 
@@ -145,9 +145,10 @@ PR #1352 の `/runpr` で、`/fixpr` の Phase 4 の `fixprguard finish` が `bu
 - **AC-13**: [ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md) は、次のものを持つ。
   - 「背景」の終わりに、ラベル「決めることと選択肢」の項目。その項目は、論点を足したタスクを述べる文と、それより前の決定の論点がこの形で記録されていないことを述べる文で始まる。その後に、番号付きの論点 1（テストの実行経路のフラグの `-v`）とその選択肢が続く。
   - 「決定」の既存の文のうち、テストの実行経路のフラグを書いた箇所が `-tags test -race` を書くこと。
-  - 「決定」の既存の文の後に、見出し `### 1.` で始まり `（論点 1）` で終わる小見出し。その下に、選んだもの（`-v` を外してそろえること）と理由の項目を持つ。
+  - 「決定」の既存の文の後に、見出し `### 1.` で始まり `（論点 1）` で終わる小見出し。その下に、選んだもの（`-v` を外してそろえることと、`make test-parse-norace` と `make readme-sync-check` には `-v` を残すこと）と、それぞれの理由の項目を持つ。
   - 「採らなかった案」の既存の文の後に、`（決定 1）` で終わる小見出し。その下に、`-v` を付けたままでの統一と、issue #1356 で採らなかった 2 つの案（出力からの失敗箇所の抽出、`finish` だけの別ターゲット）を、それぞれの理由とともに持つ。
   - 「採らなかった案」の、`make test` が `-v` のままで pre-commit だけを `-v` なしにする案であると読める題名と文の項（元の「pre-commit の `-race` 付き・`-v` なしでの実行」の項）。「採らなかった案」には、「`make test` からの `-v` 削除による `-v` なし統一」の項はない。
+  - 「結果」に、手元の `make test` が通ったテストの `t.Log` とスキップの表示を出さなくなることと、それを見る方法の項。
   - 「経緯」の終わりに、この変更の項と、本書へのリンク。
   - 「決定」に、issue #1356 へリンクした食い違いの項がないこと（本書の PR が足し、実装の PR が除く。[adr.md](../../dev/conventions/adr.md) の「Discrepancy statements」）。
 
@@ -156,7 +157,7 @@ PR #1352 の `/runpr` で、`/fixpr` の Phase 4 の `fixprguard finish` が `bu
 本タスクで扱う信頼できない入力は、`finish` が走らせる make のターゲットの出力である。これは、`/fixpr` の修正が変えたかもしれないコードを実行した結果である。
 
 - **受け付ける形:** 任意のバイト列。`finish` は出力の中身を解析せず、中身で振る舞いを選ばない（issue #1356 で決めたこと）。
-- **大きさの上限:** 既存の 64 MiB の上限（`cmd/fixprguard/main.go:46-49` の `makeMaxOutput`）は変えない。返すのは連結の末尾 16,384 バイトだけである（AC-07）。
+- **大きさの上限:** 標準出力と標準エラー出力のそれぞれにかかる既存の 64 MiB の上限（`cmd/fixprguard/main.go:46-49` の `makeMaxOutput`）は変えない。返すのは連結の末尾 16,384 バイトだけである（AC-07）。
 - **番兵:** 失敗は、今と同じ番兵 `ErrBuildChecksFailed`（`internal/fixprguard/errors.go:56`）で表し、標準出力の `stop` は `build-checks-failed` である。新しい拒否の理由と番兵は足さない（AC-08）。
 - **標準ライブラリによる置き換え:** 末尾はバイトの位置で切るので（`internal/fixprguard/worktree.go:397`）、先頭が UTF-8 の文字の途中から始まりうる。`output` を JSON に書くとき、`encoding/json` は UTF-8 として不正なバイト（切り落とされた文字の残りの断片を含む）を U+FFFD に置き換える（`cmd/fixprguard/main.go:392-401`）。これは今の振る舞いで、本タスクは変えない。理由: `output` は人とエージェントが読むためのデータで、どの判定もその値を使わない。拒否すると、失敗の手がかりをまるごと失う。
 - **返し方:** 区切りのブロック（`BEGIN-UNTRUSTED-<nonce>` と `END-UNTRUSTED-<nonce>` の行で囲んだもの）で返す既存の契約を変えない（AC-07・AC-08）。

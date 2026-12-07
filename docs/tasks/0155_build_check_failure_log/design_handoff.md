@@ -10,7 +10,7 @@
 - 手で走らせて結果を計画書に記録する。
 - 一時スクリプト（`_checks/`）にする。この場合は、[requirements_process.md](../../dev/conventions/requirements_process.md)「Temporary scripts (`_checks/`)」の 4 つの性質に従う。テストを失敗させる変更は作業ツリーに残さない。
 
-失敗させるパッケージは、`go list ./...` が最初に挙げるテストを持つパッケージとする。末尾を取り出す方法は `finish` と同じ（標準出力、標準エラー出力の順に連結して末尾 16,384 バイト）にする。
+失敗させるパッケージは、`go list -tags test ./...` が最初に挙げるテストを持つパッケージとする（`-tags test` がないと、`//go:build test` のテストのファイルが数えられない）。末尾を取り出す方法は `finish` と同じ（標準出力、標準エラー出力の順に連結して末尾 16,384 バイト）にする。
 **関連:** F-002、AC-10
 
 ## H-02: 上限の値（16 KiB）の確かめ方
@@ -33,7 +33,7 @@
 
 ## H-04: 各ハーネスで `finish` の出力がエージェントにまるごと届くか
 
-**懸念:** `finish` は結果を 1 行の JSON で標準出力に書き、`/fixpr` はそれを `long-run` の実行ごとのディレクトリの `stdout` から読む（`.claude/commands/_lib/harness.md`「The `long-run` contract」）。Claude Code は、シェルの出力が約 30,000 文字を超えると先頭の約 2 KB だけを会話に入れる（要件定義書の §1 の背景）。Read ツールで読んだときに長い 1 行がどこまで会話に入るかは確かめていない。16 KiB の `output` は、JSON のエスケープの後も約 18,000 文字という見込み（確かめていない）だが、エスケープで長くなる文字（制御文字の `\u00XX` など）が多い出力ではもっと長くなる。Antigravity と OpenCode の上限は確かめていない。
+**懸念:** `finish` は結果を 1 行の JSON で標準出力に書き、`/fixpr` はそれを `long-run` の実行ごとのディレクトリの `stdout` から読む（`.claude/commands/_lib/harness.md`「The `long-run` contract」）。Claude Code は、シェルの出力が約 30,000 文字を超えると先頭の約 2 KB だけを会話に入れる（要件定義書の §1 の背景）。Read ツールで読んだときに長い 1 行がどこまで会話に入るかは確かめていない。16 KiB の `output` は、JSON のエスケープの後も約 18,000 文字という見込み（確かめていない）だが、エスケープで長くなる文字（制御文字の `\u00XX` など）が多い出力ではもっと長くなる。Antigravity の `read_file` は 1 回で最大 800 行または 46,080 バイトを返し、超える分はページ送りで読む（`.claude/commands/_lib/harness-antigravity.md`「file-io」）。不正な UTF-8 や制御文字の多い 16 KiB の `output` は、JSON にすると 46,080 バイトを超えうる。OpenCode の上限は確かめていない。また、届いた JSON が途中で切れていれば、`/fixpr` はそれを JSON として読めず、`build-checks-failed` ではなく `finish` の結果を読めない停止として扱う（`.claude/commands/fixpr.md` Phase 4 の「`finish` interrupted or unreadable」）。
 **重要な理由:** エージェントに届くのが `output` の先頭だけなら、失敗の行がある末尾の終わりが読まれず、issue #1356 の目的を果たせない。AC-09 は `.claude/commands/fixpr.md` を変えないと定めている。
 **候補:** 設計で、Claude Code・Antigravity・OpenCode のそれぞれについて、`/fixpr` が `stdout` を読む方法で 16 KiB の `output` を持つ JSON がまるごと会話に入るかを確かめる。入らないハーネスがあれば、読み方を変える必要があるかを判断し、`fixpr.md` を変える必要があるなら要件定義書の決定の変更として扱う。
 **関連:** F-002、AC-07、AC-09、§4.1
