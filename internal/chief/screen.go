@@ -103,6 +103,10 @@ type Screen struct {
 	// the only one, for a model with no reasoning effort) of an
 	// OpenCode status line, compared whole with the routing table.
 	OpenCodeModel string
+	// OpenCodeEffort is the text after the last " · " of an OpenCode status
+	// line, or "" when the status line has only one separator (a model with
+	// no reasoning effort).
+	OpenCodeEffort string
 	// NewSession is true when an OpenCode prompt screen holds no
 	// conversation, the screen after /new.
 	NewSession bool

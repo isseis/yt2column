@@ -22,7 +22,6 @@ import (
 
 	"github.com/isseis/yt2column/internal/cmdrunner"
 	"github.com/isseis/yt2column/internal/cmdrunner/testutil"
-	"github.com/isseis/yt2column/internal/fastimporttest"
 	"github.com/isseis/yt2column/internal/fixprguard"
 )
 
@@ -34,15 +33,16 @@ func validArgs() map[string][]string {
 		fingerprint = "f"
 	)
 	return map[string][]string{
-		cmdHead:       args(cmdHead, testPR),
-		cmdList:       args(cmdList, "--reviewer", testReviewer, testPR),
-		cmdBegin:      args(cmdBegin, "--reviewer", testReviewer, testPR),
-		cmdFence:      args(cmdFence, "file"),
-		cmdInspect:    args(cmdInspect, "--reviewer", testReviewer, "--baseline", baseline, testPR),
-		cmdFinish:     args(cmdFinish, "--baseline", baseline, "--judged-set", "j", testPR),
-		cmdPush:       args(cmdPush, "--baseline", baseline, "--commit", "c"),
-		cmdCheck:      args(cmdCheck, "--baseline", baseline, "--commit", "c"),
-		cmdPushReview: args(cmdPushReview, "--baseline", baseline, "--commit", "c"),
+		cmdHead:        args(cmdHead, testPR),
+		cmdList:        args(cmdList, "--reviewer", testReviewer, testPR),
+		cmdBegin:       args(cmdBegin, "--reviewer", testReviewer, testPR),
+		cmdFence:       args(cmdFence, "file"),
+		cmdInspect:     args(cmdInspect, "--reviewer", testReviewer, "--baseline", baseline, testPR),
+		cmdFinish:      args(cmdFinish, "--baseline", baseline, "--judged-set", "j", testPR),
+		cmdPush:        args(cmdPush, "--baseline", baseline, "--commit", "c"),
+		cmdReviewBegin: args(cmdReviewBegin, testPR),
+		cmdReviewCheck: args(cmdReviewCheck, "--baseline", baseline),
+		cmdReviewPush:  args(cmdReviewPush, "--baseline", baseline),
 		cmdReply: args(cmdReply, "--reviewer", testReviewer, "--thread-id", testThreadID, "--comment-id", "1",
 			"--fingerprint", fingerprint, "--body-file", "body.md", testPR),
 		cmdEditPR:   args(cmdEditPR, "--title-file", "title.txt", "--body-file", "body.md", testPR),
@@ -243,10 +243,11 @@ func TestGhTargetEnvRejected(t *testing.T) {
 	}
 	fp := strings.Repeat("a", 64)
 	lines := map[string][]string{
-		cmdHead:    args(cmdHead, testPR),
-		cmdList:    args(cmdList, "--reviewer", testReviewer, testPR),
-		cmdBegin:   args(cmdBegin, "--reviewer", testReviewer, testPR),
-		cmdInspect: args(cmdInspect, "--reviewer", testReviewer, "--baseline", validBaseline(t), "--thread", testThreadID+"="+fp, testPR),
+		cmdHead:        args(cmdHead, testPR),
+		cmdList:        args(cmdList, "--reviewer", testReviewer, testPR),
+		cmdBegin:       args(cmdBegin, "--reviewer", testReviewer, testPR),
+		cmdInspect:     args(cmdInspect, "--reviewer", testReviewer, "--baseline", validBaseline(t), "--thread", testThreadID+"="+fp, testPR),
+		cmdReviewBegin: args(cmdReviewBegin, testPR),
 		cmdReply: args(cmdReply, "--reviewer", testReviewer, "--thread-id", testThreadID, "--comment-id", "1",
 			"--fingerprint", fp, "--body-file", text, testPR),
 		cmdEditPR:   args(cmdEditPR, "--title-file", text, "--body-file", text, testPR),
@@ -1912,172 +1913,6 @@ func mustParsePR(t *testing.T) fixprguard.PRNumber {
 	return pr
 }
 
-// reviewRepo is a repository after Phase 4: the baseline taken as begin does,
-// then the Phase 4 commit made and pushed to origin's branch (without -u, so
-// the configuration does not change), then n commits on top.
-//
-// Unlike the git-built history it replaces, the Phase 4 commit and the n
-// commits are written in one fast-import stream and the push comes after
-// them. The push names the Phase 4 commit by its ID, so origin's branch ends
-// where a push between them left it, and no commit reads a pushed state;
-// TestCmdFixprguardFastImportMatchesLegacy compares the two.
-func reviewRepo(t *testing.T, n int) (repo *testRepo, base fixprguard.Baseline, phase4 string) {
-	t.Helper()
-	repo = newTestRepo(t)
-	base = repo.Begin()
-	baseHead := strings.TrimSpace(repo.Git("rev-parse", "HEAD"))
-	const fastImportMarkPhase4 = 1
-	commits := make([]fastimporttest.Commit, 0, 1+n)
-	commits = append(commits, fastimporttest.Commit{
-		Ref:       "refs/heads/" + testBranch,
-		Mark:      fastImportMarkPhase4,
-		Parents:   []fastimporttest.Parent{{OID: baseHead}},
-		Author:    testIdentity,
-		Committer: testIdentity,
-		Message:   []byte("phase 4\n"),
-		Time:      repo.nextFastTime(),
-		Entries: []fastimporttest.Entry{{
-			Path:    testFile,
-			Kind:    fastimporttest.Regular,
-			Content: []byte("phase 4\n"),
-		}},
-	})
-	for i := range n {
-		content := fmt.Sprintf("review %d\n", i)
-		parentMark := fastImportMarkPhase4 + i
-		commits = append(commits, fastimporttest.Commit{
-			Ref:       "refs/heads/" + testBranch,
-			Mark:      parentMark + 1,
-			Parents:   []fastimporttest.Parent{{Mark: parentMark}},
-			Author:    testIdentity,
-			Committer: testIdentity,
-			Message:   []byte(content),
-			Time:      repo.nextFastTime(),
-			Entries: []fastimporttest.Entry{{
-				Path:    testFile,
-				Kind:    fastimporttest.Regular,
-				Content: []byte(content),
-			}},
-		})
-	}
-	marks := repo.fastImport(commits)
-	phase4 = marks[fastImportMarkPhase4]
-	repo.Git("push", "-q", "origin", phase4+":refs/heads/"+testBranch)
-	repo.syncWorkTree()
-	return repo, base, phase4
-}
-
-// TestCheckCommand: check prints exactly protocol, base, head and commits,
-// runs no gh (the gh fake fails any call), and stops on a branch switch with
-// the part branch.
-func TestCheckCommand(t *testing.T) {
-	t.Parallel()
-	repo, base, phase4 := reviewRepo(t, 2)
-	r := newTestRun(t, repo.Dir, repo.Home, nil)
-	if code := r.Run(t, args(cmdCheck, "--baseline", base.String(), "--commit", phase4)...); code != exitContinue {
-		t.Fatalf("check: exit %d (%s)", code, r.Stderr)
-	}
-	var out map[string]any
-	r.Decode(t, &out)
-	want := map[string]any{
-		"protocol": float64(fixprguard.Protocol),
-		"base":     strings.TrimSpace(repo.Git("rev-parse", "HEAD~3")),
-		"head":     strings.TrimSpace(repo.Git("rev-parse", "HEAD")),
-		"commits":  float64(2),
-	}
-	if !reflect.DeepEqual(out, want) {
-		t.Errorf("output = %v, want %v", out, want)
-	}
-
-	repo.Git("switch", "-q", "-c", "other")
-	r = newTestRun(t, repo.Dir, repo.Home, nil)
-	if code := r.Run(t, args(cmdCheck, "--baseline", base.String(), "--commit", phase4)...); code != exitStop {
-		t.Fatalf("check after a branch switch: exit %d, want %d", code, exitStop)
-	}
-	var stopped stopJSON
-	r.Decode(t, &stopped)
-	if stopped.Stop != fixprguard.StopGitStateChanged || !slices.Equal(stopped.Parts, []string{fixprguard.PartBranch}) {
-		t.Errorf("stop = %+v, want git-state-changed on branch", stopped)
-	}
-}
-
-// TestPushReviewCommand: push-review prints exactly protocol, pushed and
-// commit, and names the rule push when the push itself fails, the word the
-// fixpr document reports an unknown push result by.
-func TestPushReviewCommand(t *testing.T) {
-	t.Parallel()
-	t.Run("pushes", func(t *testing.T) {
-		t.Parallel()
-		repo, base, phase4 := reviewRepo(t, 1)
-		r := newTestRun(t, repo.Dir, repo.Home, nil)
-		if code := r.Run(t, args(cmdPushReview, "--baseline", base.String(), "--commit", phase4)...); code != exitContinue {
-			t.Fatalf("push-review: exit %d (%s)", code, r.Stderr)
-		}
-		var out map[string]any
-		r.Decode(t, &out)
-		want := map[string]any{
-			"protocol": float64(fixprguard.Protocol),
-			"pushed":   true,
-			"commit":   strings.TrimSpace(repo.Git("rev-parse", "HEAD")),
-		}
-		if !reflect.DeepEqual(out, want) {
-			t.Errorf("output = %v, want %v", out, want)
-		}
-	})
-
-	t.Run("push_failure", func(t *testing.T) {
-		t.Parallel()
-		repo, base, phase4 := reviewRepo(t, 1)
-		hooks := filepath.Join(filepath.Dir(repo.Dir), "remote.git", "hooks")
-		repo.Write("../remote.git/hooks/pre-receive", "#!/bin/sh\nexit 1\n")
-		if err := os.Chmod(filepath.Join(hooks, "pre-receive"), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		r := newTestRun(t, repo.Dir, repo.Home, nil)
-		if code := r.Run(t, args(cmdPushReview, "--baseline", base.String(), "--commit", phase4)...); code != exitStop {
-			t.Fatalf("push-review: exit %d, want %d", code, exitStop)
-		}
-		var stopped stopJSON
-		r.Decode(t, &stopped)
-		// The rule word is the diagnostic's contract here; no error value
-		// reaches the user.
-		if stopped.Stop != fixprguard.StopGitFailed || !strings.Contains(r.Stderr.String(), "push failed") {
-			t.Errorf("stop = %+v, stderr %q, want git-failed naming push", stopped, r.Stderr)
-		}
-	})
-}
-
-// TestReviewCommandsRefuse: for check, a malformed --commit is a usage
-// error, and a head stop prints exactly the rule line: the rule word and no
-// SHA, the diagnostic's contract. push-review is the same wrapper around the
-// library and shares the mapping and the output. A run below the top is left
-// to the library tests, which tell its layers apart.
-func TestReviewCommandsRefuse(t *testing.T) {
-	t.Parallel()
-	t.Run(cmdCheck+"/commit_malformed", func(t *testing.T) {
-		t.Parallel()
-		repo, base, phase4 := reviewRepo(t, 1)
-		r := newTestRun(t, repo.Dir, repo.Home, nil)
-		if code := r.Run(t, args(cmdCheck, "--baseline", base.String(), "--commit", strings.ToUpper(phase4))...); code != exitUsage {
-			t.Errorf("exit %d, want %d (%s)", code, exitUsage, r.Stderr)
-		}
-	})
-	t.Run(cmdCheck+"/head_rule", func(t *testing.T) {
-		t.Parallel()
-		repo, base, _ := reviewRepo(t, 1)
-		// Naming the review commit as the Phase 4 commit fails the line.
-		wrong := strings.TrimSpace(repo.Git("rev-parse", "HEAD"))
-		r := newTestRun(t, repo.Dir, repo.Home, nil)
-		if code := r.Run(t, args(cmdCheck, "--baseline", base.String(), "--commit", wrong)...); code != exitStop {
-			t.Fatalf("exit %d, want %d", code, exitStop)
-		}
-		want := "fixprguard: " + fixprguard.ErrGitStateChanged.Error() + ": " + fixprguard.PartHead + " (rule phase4-mismatch)\n"
-		if got := r.Stderr.String(); got != want {
-			t.Errorf("stderr = %q, want %q", got, want)
-		}
-	})
-}
-
 // newOSProcessRun starts from osEnv() so dir, git, and gitList are the
 // production implementations bound to the process's working directory and
 // environment, replacing only gh, make, stdio, and lookupEnv (keeping GH_REPO
@@ -2100,7 +1935,8 @@ func newOSProcessRun(t *testing.T, gh []cmdrunnertestutil.Step, makeSteps ...cmd
 	return r
 }
 
-// runProcessDirRounds runs begin/inspect/finish/push and check/push-review
+// runProcessDirRounds runs begin/inspect/finish/push and
+// review-begin/review-check/review-push
 // through osEnv() against the caller's process working directory workDir
 // (main checkout or linked worktree) with an ignored nested repository,
 // .claude/settings.local.json, and a symlinked hooks directory. The caller
@@ -2108,7 +1944,6 @@ func newOSProcessRun(t *testing.T, gh []cmdrunnertestutil.Step, makeSteps ...cmd
 func runProcessDirRounds(t *testing.T, repo *testRepo, workDir, remoteDir, branch, beginRecordPath string) {
 	t.Helper()
 
-	baseHead := strings.TrimSpace(repo.gitIn(workDir, "rev-parse", "HEAD"))
 	th := reviewerThread("please fix")
 	thread := accept(t, th)
 
@@ -2197,13 +2032,13 @@ func runProcessDirRounds(t *testing.T, repo *testRepo, workDir, remoteDir, branc
 	if code := finishRun.Run(t, args(cmdFinish, "--baseline", baselineStr, "--judged-set", judgedStr, testPR)...); code != exitContinue {
 		t.Fatalf("finish: exit %d (%s)", code, finishRun.Stderr)
 	}
-	phase4Commit := strings.TrimSpace(repo.gitIn(workDir, "rev-parse", "HEAD"))
+	finishCommit := strings.TrimSpace(repo.gitIn(workDir, "rev-parse", "HEAD"))
 	var finishMap map[string]any
 	finishRun.Decode(t, &finishMap)
 	wantFinish := map[string]any{
 		"protocol":  float64(fixprguard.Protocol),
 		"committed": true,
-		"commit":    phase4Commit,
+		"commit":    finishCommit,
 	}
 	if !reflect.DeepEqual(finishMap, wantFinish) {
 		t.Errorf("finish output = %#v, want %#v", finishMap, wantFinish)
@@ -2211,7 +2046,7 @@ func runProcessDirRounds(t *testing.T, repo *testRepo, workDir, remoteDir, branc
 
 	// 4. push
 	pushRun := newOSProcessRun(t, nil)
-	if code := pushRun.Run(t, args(cmdPush, "--baseline", baselineStr, "--commit", phase4Commit)...); code != exitContinue {
+	if code := pushRun.Run(t, args(cmdPush, "--baseline", baselineStr, "--commit", finishCommit)...); code != exitContinue {
 		t.Fatalf("push: exit %d (%s)", code, pushRun.Stderr)
 	}
 	var pushMap map[string]any
@@ -2219,55 +2054,61 @@ func runProcessDirRounds(t *testing.T, repo *testRepo, workDir, remoteDir, branc
 	wantPush := map[string]any{
 		"protocol": float64(fixprguard.Protocol),
 		"pushed":   true,
-		"commit":   phase4Commit,
+		"commit":   finishCommit,
 	}
 	if !reflect.DeepEqual(pushMap, wantPush) {
 		t.Errorf("push output = %#v, want %#v", pushMap, wantPush)
 	}
-	if got := strings.TrimSpace(repo.gitIn(remoteDir, "rev-parse", "refs/heads/"+branch)); got != phase4Commit {
-		t.Errorf("remote %s after push = %s, want %s", branch, got, phase4Commit)
+	if got := strings.TrimSpace(repo.gitIn(remoteDir, "rev-parse", "refs/heads/"+branch)); got != finishCommit {
+		t.Errorf("remote %s after push = %s, want %s", branch, got, finishCommit)
 	}
 
-	// 5. review commit, check, push-review
-	if err := os.WriteFile(filepath.Join(workDir, testFile), []byte("review fix in process dir\n"), 0o600); err != nil {
-		t.Fatalf("write review edit: %v", err)
+	// 5. review-begin, a merge gate commit, review-check, review-push
+	reviewBeginRun := newOSProcessRun(t, []cmdrunnertestutil.Step{headStep(sameRepositoryHead)})
+	if code := reviewBeginRun.Run(t, args(cmdReviewBegin, testPR)...); code != exitContinue {
+		t.Fatalf("review-begin: exit %d (%s)", code, reviewBeginRun.Stderr)
+	}
+	var reviewBeginMap map[string]any
+	reviewBeginRun.Decode(t, &reviewBeginMap)
+	gateStr, _ := reviewBeginMap["baseline"].(string)
+	if _, err := fixprguard.ParseMergeGateBaseline(gateStr); err != nil {
+		t.Fatalf("review-begin baseline %q: %v", gateStr, err)
+	}
+	if got := reviewBeginMap["head"]; got != finishCommit {
+		t.Errorf("review-begin head = %v, want %s", got, finishCommit)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(beginRecordPath), "fixprguard-ignored-review-begin")); err != nil {
+		t.Errorf("review-begin record: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(workDir, testFile), []byte("merge gate fix in process dir\n"), 0o600); err != nil {
+		t.Fatalf("write merge gate edit: %v", err)
 	}
 	repo.gitIn(workDir, "add", "-A")
-	repo.gitIn(workDir, "commit", "-q", "-m", "review fix")
-	reviewHead := strings.TrimSpace(repo.gitIn(workDir, "rev-parse", "HEAD"))
+	repo.gitIn(workDir, "commit", "-q", "-m", "merge gate fix")
+	gateHead := strings.TrimSpace(repo.gitIn(workDir, "rev-parse", "HEAD"))
 
-	checkRun := newOSProcessRun(t, nil)
-	if code := checkRun.Run(t, args(cmdCheck, "--baseline", baselineStr, "--commit", phase4Commit)...); code != exitContinue {
-		t.Fatalf("check: exit %d (%s)", code, checkRun.Stderr)
+	reviewCheckRun := newOSProcessRun(t, nil)
+	if code := reviewCheckRun.Run(t, args(cmdReviewCheck, "--baseline", gateStr)...); code != exitContinue {
+		t.Fatalf("review-check: exit %d (%s)", code, reviewCheckRun.Stderr)
 	}
-	var checkMap map[string]any
-	checkRun.Decode(t, &checkMap)
-	wantCheck := map[string]any{
+	var reviewCheckMap map[string]any
+	reviewCheckRun.Decode(t, &reviewCheckMap)
+	wantReviewCheck := map[string]any{
 		"protocol": float64(fixprguard.Protocol),
-		"base":     baseHead,
-		"head":     reviewHead,
+		"base":     finishCommit,
+		"head":     gateHead,
 		"commits":  float64(1),
 	}
-	if !reflect.DeepEqual(checkMap, wantCheck) {
-		t.Errorf("check output = %#v, want %#v", checkMap, wantCheck)
+	if !reflect.DeepEqual(reviewCheckMap, wantReviewCheck) {
+		t.Errorf("review-check output = %#v, want %#v", reviewCheckMap, wantReviewCheck)
 	}
 
-	pushReviewRun := newOSProcessRun(t, nil)
-	if code := pushReviewRun.Run(t, args(cmdPushReview, "--baseline", baselineStr, "--commit", phase4Commit)...); code != exitContinue {
-		t.Fatalf("push-review: exit %d (%s)", code, pushReviewRun.Stderr)
+	reviewPushRun := newOSProcessRun(t, nil)
+	if code := reviewPushRun.Run(t, args(cmdReviewPush, "--baseline", gateStr)...); code != exitContinue {
+		t.Fatalf("review-push: exit %d (%s)", code, reviewPushRun.Stderr)
 	}
-	var pushReviewMap map[string]any
-	pushReviewRun.Decode(t, &pushReviewMap)
-	wantPushReview := map[string]any{
-		"protocol": float64(fixprguard.Protocol),
-		"pushed":   true,
-		"commit":   reviewHead,
-	}
-	if !reflect.DeepEqual(pushReviewMap, wantPushReview) {
-		t.Errorf("push-review output = %#v, want %#v", pushReviewMap, wantPushReview)
-	}
-	if got := strings.TrimSpace(repo.gitIn(remoteDir, "rev-parse", "refs/heads/"+branch)); got != reviewHead {
-		t.Errorf("remote %s after push-review = %s, want %s", branch, got, reviewHead)
+	if got := strings.TrimSpace(repo.gitIn(remoteDir, "rev-parse", "refs/heads/"+branch)); got != gateHead {
+		t.Errorf("remote %s after review-push = %s, want %s", branch, got, gateHead)
 	}
 }
 
@@ -2342,11 +2183,13 @@ func TestRunInProcessDir(t *testing.T) {
 		t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 		t.Chdir(t.TempDir())
 
-		for _, cmd := range []string{cmdCheck, cmdPushReview} {
+		for _, line := range [][]string{
+			args(cmdReviewCheck, "--baseline", validMergeGateBaseline(t)),
+			args(cmdReviewPush, "--baseline", validMergeGateBaseline(t)),
+		} {
 			r := newOSProcessRun(t, nil)
-			line := args(cmd, "--baseline", validBaseline(t), "--commit", strings.Repeat("1", 40))
 			if code := r.Run(t, line...); code != exitUsage {
-				t.Errorf("%s without .git: exit %d, want %d (%s)", cmd, code, exitUsage, r.Stderr)
+				t.Errorf("%s without .git: exit %d, want %d (%s)", line[0], code, exitUsage, r.Stderr)
 			}
 		}
 		if _, err := os.Stat(countFile); !errors.Is(err, fs.ErrNotExist) {
@@ -2369,7 +2212,7 @@ func TestRunInProcessDir(t *testing.T) {
 			line []string
 		}{
 			{cmdInspect, args(cmdInspect, "--reviewer", testReviewer, "--baseline", validBaseline(t), testPR)},
-			{cmdCheck, args(cmdCheck, "--baseline", validBaseline(t), "--commit", strings.Repeat("1", 40))},
+			{cmdReviewCheck, args(cmdReviewCheck, "--baseline", validMergeGateBaseline(t))},
 		} {
 			r := newOSProcessRun(t, nil)
 			if code := r.Run(t, tc.line...); code != exitStop {

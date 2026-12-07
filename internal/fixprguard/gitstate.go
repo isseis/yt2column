@@ -22,9 +22,13 @@ const (
 	// Worktree.commitLimit instead.
 	gitTimeout = 2 * time.Minute
 
-	// baselineVersion prefixes the baseline token, so a token of another
-	// shape is rejected rather than misread.
+	// baselineVersion prefixes the token of begin's baseline, so a token of
+	// another shape is rejected rather than misread.
 	baselineVersion = "v4"
+	// mergeGateBaselineVersion prefixes the token of review-begin's
+	// baseline. It differs from baselineVersion, so neither subcommand family
+	// accepts the other's token; when the fields change, both change.
+	mergeGateBaselineVersion = "mg4"
 	// baselineFields is the number of "."-separated fields after the version.
 	baselineFields = 9
 	// noRemoteBranch stands for a push target branch that does not exist yet.
@@ -43,7 +47,7 @@ const (
 // The parts of the git state a baseline holds, as the stop output names them.
 const (
 	// PartHead names HEAD: it is not what the check expects (the commit, its
-	// parents, or the line from the Phase 4 commit), on the baseline's branch.
+	// parents, or the line from the baseline's commit), on the baseline's branch.
 	PartHead = "head"
 	// PartBranch names the branch HEAD is on: it differs from the baseline's
 	// branch, or HEAD is detached. HEAD itself is not compared then.
@@ -73,7 +77,13 @@ func GitStateParts() []string {
 // record file, which lists each target file's path and entry digest; neither
 // names a file. The session keeps it as a token and passes it back; it is
 // parsed strictly, never repaired. The zero value is not usable.
+//
+// A baseline is of one kind (baselineKind), which its token's version prefix
+// carries: begin's, for a /fixpr round, or review-begin's, for /runpr's merge
+// gate. Each subcommand that takes a baseline accepts one kind only and
+// refuses the other as invalid input.
 type Baseline struct {
+	tokenKind     baselineKind
 	head          string
 	branch        string
 	remoteOID     string
@@ -85,23 +95,71 @@ type Baseline struct {
 	ignoredRecord string
 }
 
-// newBaseline is the only constructor; ParseBaseline and Worktree.Baseline
-// both use it.
-func newBaseline(head, branch, remoteOID, hooks, config, configList, info, ignored, ignoredRecord string) Baseline {
+// baselineKind says which subcommands a baseline is for. The zero value is
+// no kind: no subcommand accepts it.
+type baselineKind int
+
+const (
+	// The zero value is no kind.
+	_ baselineKind = iota
+	// baselineRound is begin's: inspect, finish and push take it.
+	baselineRound
+	// baselineMergeGate is review-begin's: review-check and review-push take
+	// it.
+	baselineMergeGate
+)
+
+// version is the token prefix of the kind; it is empty for no kind.
+func (k baselineKind) version() string {
+	switch k {
+	case baselineRound:
+		return baselineVersion
+	case baselineMergeGate:
+		return mergeGateBaselineVersion
+	default:
+		return ""
+	}
+}
+
+// records names the kind's begin and stop record files, so a merge gate run
+// never replaces the records of a /fixpr round, nor the other way round. It
+// returns empty names for no kind.
+func (k baselineKind) records() (begin, stop string) {
+	switch k {
+	case baselineRound:
+		return ignoredBeginRecord, ignoredStopRecord
+	case baselineMergeGate:
+		return ignoredReviewBeginRecord, ignoredReviewStopRecord
+	default:
+		return "", ""
+	}
+}
+
+// newBaseline is the only constructor; ParseBaseline, ParseMergeGateBaseline
+// and Worktree.baselineOf use it.
+func newBaseline(kind baselineKind, head, branch, remoteOID, hooks, config, configList, info, ignored, ignoredRecord string) Baseline {
 	return Baseline{
-		head: head, branch: branch, remoteOID: remoteOID, hooks: hooks, config: config, configList: configList, info: info,
+		tokenKind: kind,
+		head:      head, branch: branch, remoteOID: remoteOID, hooks: hooks, config: config, configList: configList, info: info,
 		ignored: ignored, ignoredRecord: ignoredRecord,
 	}
 }
 
-// ParseBaseline parses a token String produced, rejecting any other shape
-// with ErrInvalidInput.
-func ParseBaseline(s string) (Baseline, error) {
+// ParseBaseline parses the token of begin's baseline, rejecting any other
+// shape, review-begin's token included, with ErrInvalidInput.
+func ParseBaseline(s string) (Baseline, error) { return parseBaseline(s, baselineRound) }
+
+// ParseMergeGateBaseline parses the token of review-begin's baseline,
+// rejecting any other shape, begin's token included, with ErrInvalidInput.
+func ParseMergeGateBaseline(s string) (Baseline, error) { return parseBaseline(s, baselineMergeGate) }
+
+// parseBaseline parses a token String produced for a baseline of kind.
+func parseBaseline(s string, kind baselineKind) (Baseline, error) {
 	parts := strings.Split(s, ".")
-	if len(parts) != baselineFields+1 || parts[0] != baselineVersion {
+	if len(parts) != baselineFields+1 || parts[0] != kind.version() {
 		return Baseline{}, fmt.Errorf("%w: baseline shape", ErrInvalidInput)
 	}
-	b := newBaseline(parts[1], parts[2], parts[3], parts[4], parts[5], parts[6], parts[7], parts[8], parts[9])
+	b := newBaseline(kind, parts[1], parts[2], parts[3], parts[4], parts[5], parts[6], parts[7], parts[8], parts[9])
 	if !gitstate.ValidObjectID(b.head) || (b.remoteOID != noRemoteBranch && !gitstate.ValidObjectID(b.remoteOID)) {
 		return Baseline{}, fmt.Errorf("%w: baseline object ID", ErrInvalidInput)
 	}
@@ -119,14 +177,30 @@ func (b Baseline) String() string {
 		return ""
 	}
 	return strings.Join([]string{
-		baselineVersion, b.head, b.branch, b.remoteOID, b.hooks, b.config, b.configList, b.info, b.ignored, b.ignoredRecord,
+		b.tokenKind.version(), b.head, b.branch, b.remoteOID, b.hooks, b.config, b.configList, b.info, b.ignored, b.ignoredRecord,
 	}, ".")
 }
+
+// Commit returns the baseline's HEAD commit; it is empty for the zero
+// Baseline.
+func (b Baseline) Commit() string { return b.head }
 
 // MarshalText writes the token form.
 func (b Baseline) MarshalText() ([]byte, error) { return []byte(b.String()), nil }
 
-func (b Baseline) usable() bool { return b.head != "" }
+func (b Baseline) usable() bool { return b.head != "" && b.tokenKind.version() != "" }
+
+// requireKind refuses, as invalid input, a baseline that is not usable or not
+// of kind, before the caller runs any git.
+func (b Baseline) requireKind(kind baselineKind) error {
+	if !b.usable() || b.tokenKind != kind {
+		return fmt.Errorf("%w: baseline kind", ErrInvalidInput)
+	}
+	return nil
+}
+
+// recordNames names the begin and stop record files of the baseline's kind.
+func (b Baseline) recordNames() (begin, stop string) { return b.tokenKind.records() }
 
 func validHex(s string, n int) bool {
 	if len(s) != n {
@@ -415,7 +489,8 @@ func (w *Worktree) CheckState(ctx context.Context, base Baseline) error {
 		// The stop is the same whether or not the record is written: it only
 		// helps the user find what changed, and the next inspect writes it
 		// again.
-		_ = writeRecordFile(dirs.GitDir(), ignoredStopRecord, state.record)
+		_, stop := base.recordNames()
+		_ = writeRecordFile(dirs.GitDir(), stop, state.record)
 		return &GitStateError{Parts: []string{PartIgnored}}
 	}
 	return nil
@@ -553,13 +628,28 @@ func (w *Worktree) checkIndexFlags(ctx context.Context) error {
 	return nil
 }
 
-// Baseline takes the git state the later subcommands compare with. It stops
-// when HEAD is not on a branch or an index entry hides changes, because the
-// later checks could not see past either. The target files come last, as in
-// CheckState. It only reads: a caller that prints the token calls
-// WriteBeginRecord first, as begin and Begin do, so no token names a record
-// that was never written.
+// Baseline takes begin's baseline: the git state the later subcommands of a
+// /fixpr round compare with. It stops when HEAD is not on a branch or an
+// index entry hides changes, because the later checks could not see past
+// either. The target files come last, as in CheckState. It only reads: a
+// caller that prints the token calls WriteBeginRecord first, as begin and
+// Begin do, so no token names a record that was never written.
 func (w *Worktree) Baseline(ctx context.Context) (Baseline, error) {
+	return w.baselineOf(ctx, baselineRound)
+}
+
+// MergeGateBaseline takes review-begin's baseline as Baseline takes begin's,
+// but stops with a GitStateError naming remote, before the target files are
+// read, when the push target branch is not at HEAD: a commit not pushed yet would be pushed by
+// review-push without the merge gate having seen it. Like Baseline it only
+// reads; the caller writes the record with WriteBeginRecord before printing
+// the token.
+func (w *Worktree) MergeGateBaseline(ctx context.Context) (Baseline, error) {
+	return w.baselineOf(ctx, baselineMergeGate)
+}
+
+// baselineOf takes a baseline of kind, as Baseline describes.
+func (w *Worktree) baselineOf(ctx context.Context, kind baselineKind) (Baseline, error) {
 	dirs, err := locateGitDirs(w.dir)
 	if err != nil {
 		return Baseline{}, err
@@ -603,11 +693,16 @@ func (w *Worktree) Baseline(ctx context.Context) (Baseline, error) {
 	if err != nil {
 		return Baseline{}, err
 	}
+	// A merge gate baseline is only ever HEAD as pushed: a commit not pushed
+	// stops the run before the target files are read.
+	if kind == baselineMergeGate && remote != head {
+		return Baseline{}, &GitStateError{Parts: []string{PartRemote}}
+	}
 	state, err := w.collectTargets(ctx, defaultTargetLimits)
 	if err != nil {
 		return Baseline{}, err
 	}
-	return newBaseline(head, branchDigest, remote, hooks, config, list, info, state.digest, recordDigest(state.record)), nil
+	return newBaseline(kind, head, branchDigest, remote, hooks, config, list, info, state.digest, recordDigest(state.record)), nil
 }
 
 // stateCheck selects the parts compareState reads besides the files. The zero
@@ -628,10 +723,10 @@ const (
 	// headIsCommit: HEAD is commit, and the push target is at the baseline's
 	// OID (inspect, finish, push).
 	headIsCommit headRuleKind = iota
-	// headFollowsPhase4: HEAD continues in one line from commit, the Phase 4
-	// commit, whose only parent is the baseline's commit; the push target is
-	// at commit (check, push-review).
-	headFollowsPhase4
+	// headFollowsBaseline: HEAD is the baseline's commit or continues in one
+	// line from it; the push target is at the baseline's commit (review-check,
+	// review-push).
+	headFollowsBaseline
 )
 
 // headRule pairs the kind with the commit it is anchored at.
@@ -641,19 +736,20 @@ type headRule struct {
 }
 
 // stateResult is what compareState checked: the push target, the HEAD OID it
-// read, and, under headFollowsPhase4, the number of commits after commit.
+// read, and, under headFollowsBaseline, the number of commits after the
+// baseline's commit.
 type stateResult struct {
 	target  pushTarget
 	head    string
 	commits int
 }
 
-// maxReviewCommits bounds the commits after the Phase 4 commit that the line
-// check walks, so a long line that never reaches the baseline's commit does
-// not run git without end.
+// maxReviewCommits bounds the commits after the baseline's commit that the
+// line check walks, so a long line that never reaches the baseline's commit
+// does not run git without end.
 const maxReviewCommits = 32
 
-// lineRule names the rule a line from the Phase 4 commit failed. Its values
+// lineRule names the rule a line from the baseline's commit failed. Its values
 // are fixed words, never a SHA; GitStateError.Rule holds only these.
 type lineRule string
 
@@ -662,22 +758,27 @@ const (
 	lineMergeCommit lineRule = "merge-commit"
 	// lineRootCommit: a commit on the line has no parent.
 	lineRootCommit lineRule = "root-commit"
-	// lineNoPhase4: HEAD is the baseline's commit, so there is no Phase 4
-	// commit.
-	lineNoPhase4 lineRule = "no-phase4-commit"
-	// linePhase4Mismatch: the commit whose parent is the baseline's commit is
-	// not the Phase 4 commit the caller named.
-	linePhase4Mismatch lineRule = "phase4-mismatch"
-	// lineTooLong: more than maxReviewCommits commits follow the Phase 4
+	// lineTooLong: more than maxReviewCommits commits follow the baseline's
 	// commit, or the line does not reach the baseline's commit within them.
 	lineTooLong lineRule = "line-too-long"
 )
 
-// HeadLineRules lists the rule names a head stop of check and push-review
-// prints, in the order the guide's table lists them, so the guide can be
+// HeadLineRules lists the rule names a head stop of review-check and
+// review-push prints, in the order the guide's table lists them, so the guide can be
 // checked against them.
 func HeadLineRules() []string {
-	return []string{string(lineMergeCommit), string(lineRootCommit), string(lineNoPhase4), string(linePhase4Mismatch), string(lineTooLong)}
+	names := make([]string, 0, len(headLineRules))
+	for _, rule := range headLineRules {
+		names = append(names, string(rule))
+	}
+	return names
+}
+
+// headLineRules is the order HeadLineRules gives.
+var headLineRules = []lineRule{
+	lineMergeCommit,
+	lineRootCommit,
+	lineTooLong,
 }
 
 // lineError builds every head stop that carries a Rule; by convention no
@@ -686,18 +787,21 @@ func lineError(rule lineRule) *GitStateError {
 	return &GitStateError{Parts: []string{PartHead}, Rule: string(rule)}
 }
 
-// followsPhase4 walks the parents from head, the OID headState read (the
-// symbolic HEAD is never resolved again). Every commit walked has exactly one
-// parent; the first whose parent is the baseline's commit is the Phase 4
-// commit, and it must be phase4. It returns the number of commits after it.
-// Commits are read with commitObject, so neither replace refs nor the
-// commit-graph can fake a parent.
-func (w *Worktree) followsPhase4(ctx context.Context, base Baseline, head, phase4 string) (int, error) {
-	if head == base.head {
-		return 0, lineError(lineNoPhase4)
-	}
+// followsBaseline walks the parents from head, the OID headState read (the
+// symbolic HEAD is never resolved again), until it reaches the baseline's
+// commit. Every commit walked has exactly one parent; commits are read with
+// commitObject, so neither replace refs nor the commit-graph can fake a
+// parent. It returns the number of commits after the
+// baseline's commit: 0 when head is that commit.
+func (w *Worktree) followsBaseline(ctx context.Context, base Baseline, head string) (int, error) {
 	oid := head
 	for n := 0; ; n++ {
+		if oid == base.head {
+			return n, nil
+		}
+		if n == maxReviewCommits {
+			return 0, lineError(lineTooLong)
+		}
 		_, parents, _, err := w.commitObject(ctx, oid)
 		if err != nil {
 			return 0, err
@@ -709,17 +813,39 @@ func (w *Worktree) followsPhase4(ctx context.Context, base Baseline, head, phase
 		default:
 			return 0, lineError(lineMergeCommit)
 		}
-		if parents[0] == base.head {
-			if oid != phase4 {
-				return 0, lineError(linePhase4Mismatch)
-			}
-			return n, nil
-		}
-		if n == maxReviewCommits {
-			return 0, lineError(lineTooLong)
-		}
 		oid = parents[0]
 	}
+}
+
+// headCheck compares HEAD, the OID headState read, with one kind of head
+// rule. It returns the number of commits after the rule's anchor and the OID
+// the push target must be at.
+type headCheck func(w *Worktree, ctx context.Context, base Baseline, head string, rule headRule) (commits int, wantRemote string, err error)
+
+// headChecks maps each head rule kind to its check; a kind with no entry is
+// refused.
+var headChecks = map[headRuleKind]headCheck{
+	headIsCommit:        (*Worktree).headIsCommitCheck,
+	headFollowsBaseline: (*Worktree).headFollowsBaselineCheck,
+}
+
+// headIsCommitCheck: HEAD is the rule's commit; the push target must be at
+// the baseline's OID.
+func (w *Worktree) headIsCommitCheck(_ context.Context, base Baseline, head string, rule headRule) (int, string, error) {
+	if head != rule.commit {
+		return 0, "", &GitStateError{Parts: []string{PartHead}}
+	}
+	return 0, base.remoteOID, nil
+}
+
+// headFollowsBaselineCheck: HEAD is the baseline's commit or follows it; the
+// push target must be at it.
+func (w *Worktree) headFollowsBaselineCheck(ctx context.Context, base Baseline, head string, _ headRule) (int, string, error) {
+	commits, err := w.followsBaseline(ctx, base, head)
+	if err != nil {
+		return 0, "", err
+	}
+	return commits, base.head, nil
 }
 
 // checkBranch is the one place a branch difference is classified: HEAD off
@@ -751,21 +877,13 @@ func (w *Worktree) compareState(ctx context.Context, base Baseline, rule headRul
 	if err := checkBranch(base, branch); err != nil {
 		return stateResult{}, err
 	}
-	var wantRemote string
-	commits := 0
-	switch rule.kind {
-	case headIsCommit:
-		if head != rule.commit {
-			return stateResult{}, &GitStateError{Parts: []string{PartHead}}
-		}
-		wantRemote = base.remoteOID
-	case headFollowsPhase4:
-		if commits, err = w.followsPhase4(ctx, base, head, rule.commit); err != nil {
-			return stateResult{}, err
-		}
-		wantRemote = rule.commit
-	default:
+	headCheckFn, ok := headChecks[rule.kind]
+	if !ok {
 		return stateResult{}, fmt.Errorf("%w: unknown head rule", ErrInvalidInput)
+	}
+	commits, wantRemote, err := headCheckFn(w, ctx, base, head, rule)
+	if err != nil {
+		return stateResult{}, err
 	}
 	target, err := w.resolvePushTarget(ctx, branch)
 	if err != nil {

@@ -211,7 +211,7 @@ Herdr の `herdr agent read` は pane の高さの分の行しか返さないた
 ### 3.2. 読み取る構成要素と transcript から取り出す内容
 
 - **画面の読み取り**: `internal/chief` の `screen.go`・`screen_ansi.go`・`screen_claude.go`・`screen_opencode.go`・`screen_report.go` が担当する。`chief` コマンドは `herdr agent read` で読んだ画面を標本から採った形に照合して `Screen` にする。
-- **transcript の読み取り**: `transcript.go`・`screen_transcript.go`・`screen_transcript_report.go` が担当する。各行を `strictjson` で 1 つの JSON オブジェクトとして読み、次の 4 つを取り出す。
+- **transcript の読み取り**: `transcript.go`・`screen_transcript.go`・`screen_transcript_report.go` が担当する。各行を `strictjson` で 1 つの JSON オブジェクトとして読み、次を取り出す。
 
 | 取り出す内容 | transcript 上の根拠 | 主な用途 |
 |---|---|---|
@@ -219,18 +219,23 @@ Herdr の `herdr agent read` は pane の高さの分の行しか返さないた
 | PR の記録 | `pr-link` 行 | そのセッションが作成・操作した PR 番号の特定（`detail` やリセット対象の照合） |
 | 人が最後に入力した行（`HumanInput`） | Claude Code が `origin: "human"` と宣言した行 | 状況の表の「実行中コマンド」と、タスクコマンド後に追加指示があったか（`＋指示`）の判定 |
 | モデル切替の記録（`ModelSwitch`） | `/model` 実行後の `<local-command-stdout>Set model to ...` 行 | 送信前の `/model` 切替が意図したモデルへ反映されたかの確認（500 ms 間隔で最大 10 回再読込） |
+| effort 切替の記録（`EffortSwitch`） | `/effort` 実行後の `<local-command-stdout>Set effort level to ...` 行 | effort の確認を求める送信で、`/effort` 切替が意図した値へ反映されたかの確認（`/model` と同じ再読込） |
+| 質問・権限への答えの分類 | `origin` を持たない `tool_result` 行と対応する `tool_use` 行 | staff の人の入力の判定（宣言した選択肢と全体で一致する答え・許可・文のない拒否だけを人の入力に数えず、自由な文・注記・文のある拒否・確かめられない形を人の入力に数える） |
+| staff が送った入力との照合（`StaffSessionInputKind`） | `/clear` の後に確かめたセッションの人の `origin` の行と質問・権限への答え | staff の送信前に、そのセッションの人の入力が依頼の記録の送ったコマンドだけかを確かめる |
 
 ### 3.3. ほかの部分が受け取る型
 
 判定は、次の型が持つ値だけを使う。
 
-- `Screen`。`Kind`（`ScreenPrompt`・`ScreenQuestion`・`ScreenUnmatched`）、`Question`、`Input`（入力欄に残っている文字）、`OpenCodeModel`（OpenCode の状態の行のモデル）、`NewSession`（`/new` の後の、会話のない画面）を持つ。
+- `Screen`。`Kind`（`ScreenPrompt`・`ScreenQuestion`・`ScreenUnmatched`）、`Question`、`Input`（入力欄に残っている文字）、`OpenCodeModel`（OpenCode の状態の行のモデル）、`OpenCodeEffort`（OpenCode の状態の行の effort）、`NewSession`（`/new` の後の、会話のない画面）を持つ。
 - `Question`。`Kind`（`QuestionSingle`・`QuestionMulti`・`QuestionTabs`・`QuestionPermission`）、`Relay`（中継できるか）、`Merge`（`/runpr` のマージの確認か）、`Text`、`Options`、`Tabs`、`Cursor`（選択の位置。中継の照合値にだけ入る）を持つ。
 - `HumanInput`。人が最後に入力した行が、読めるタスクのコマンドか、そのほかの入力か。
 - `ModelSwitch`。最後に記録された `/model` 切替先のモデル（または未記録・読めない）。
+- `EffortSwitch`。最後に記録された `/effort` 切替先の effort（または未記録・読めない）。
+- `StaffSessionInputKind`。`/clear` の後に確かめたセッションの人の入力が、staff が送ったコマンドだけか、ほかの人の入力があるか、読めないか。
 - 報告の本文と、PR の記録が名指す PR の番号。
 
-画面の生の文字列を、判定の条件には使わない。例外は 2 つある。中継の照合値は、人に示した質問と選択肢から作り、送る直前に読み直した画面から作った値と比べる。OpenCode の pane では、モデルを状態の行の `OpenCodeModel` と送り先の表の値の全体で比べる。
+画面の生の文字列を、判定の条件には使わない。例外は 2 つある。中継の照合値は、人に示した質問と選択肢から作り、送る直前に読み直した画面から作った値と比べる。OpenCode の pane では、モデル（および effort の確認を求めるときは effort）を状態の行の `OpenCodeModel`・`OpenCodeEffort` と送り先の表の値の全体で比べる。
 
 ### 3.4. 読めない画面・transcript の扱いと標本
 

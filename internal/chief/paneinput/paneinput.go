@@ -726,15 +726,18 @@ const (
 	PromptNew
 	// PromptModel is Claude Code's /model <model>.
 	PromptModel
+	// PromptEffort is Claude Code's /effort <effort>.
+	PromptEffort
 	// PromptCommand is a task command.
 	PromptCommand
 )
 
-// Prompt is one line chief types into a pane: a reset, a model switch, or a
-// task command. Only its constructors make one.
+// Prompt is one line chief or staff types into a pane: a reset, a model or
+// effort switch, or a task command. Only its constructors make one.
 type Prompt struct {
 	kind    PromptKind
 	model   ClaudeModel
+	effort  ClaudeEffort
 	command Command
 }
 
@@ -750,6 +753,14 @@ func SwitchModel(m ClaudeModel) (Prompt, error) {
 		return Prompt{}, err
 	}
 	return Prompt{kind: PromptModel, model: m}, nil
+}
+
+// SwitchEffort returns Claude Code's /effort <e>.
+func SwitchEffort(e ClaudeEffort) (Prompt, error) {
+	if _, err := e.argument(); err != nil {
+		return Prompt{}, err
+	}
+	return Prompt{kind: PromptEffort, effort: e}, nil
 }
 
 // TypeCommand returns the line that submits c.
@@ -774,6 +785,12 @@ func (p Prompt) Text() (string, error) {
 			return "", err
 		}
 		return "/model " + arg, nil
+	case PromptEffort:
+		arg, err := p.effort.argument()
+		if err != nil {
+			return "", err
+		}
+		return "/effort " + arg, nil
 	case PromptCommand:
 		return p.command.Text()
 	default:

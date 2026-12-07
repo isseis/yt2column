@@ -237,7 +237,7 @@ func (s sendContext) resetAfterRunpr(ctx context.Context, runprPane string, pr O
 		return notSent(res, reason, detail), resetSkip{}
 	}
 	seq := a.StateChangeSeq
-	return s.run(ctx, res, a, []step{st}, paneCheck{session: a.Session, seq: &seq}, route, nil), resetSkip{}
+	return s.chiefRun(ctx, res, a, []step{st}, paneCheck{session: a.Session, seq: &seq}, route, nil), resetSkip{}
 }
 
 // detailSkip is the skip of a reset whose kept PR detail has no report from

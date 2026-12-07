@@ -789,7 +789,7 @@ func recordStepName(s SentStep) (string, bool) {
 	switch s {
 	case StepUnknown:
 		return nameNone, true
-	case StepClear, StepModel, StepNew, StepCommand, StepKey:
+	case StepClear, StepModel, StepEffort, StepNew, StepCommand, StepKey:
 		return s.String(), true
 	default:
 		return "", false
@@ -805,6 +805,8 @@ func parseRecordStep(name string) (SentStep, bool) {
 		return StepClear, true
 	case StepModel.String():
 		return StepModel, true
+	case StepEffort.String():
+		return StepEffort, true
 	case StepNew.String():
 		return StepNew, true
 	case StepCommand.String():

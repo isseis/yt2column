@@ -48,7 +48,6 @@ GitHub App として入っている自動レビュアー（CodeRabbit・Sourcery
 -   **fix round の push:** fix round の push はすべてガードツールが行う。修正を確定する Phase 4 のコミットでは、セッションからの引数を信じずガードツールが git の状態から対象を求める。`/runpr` がマージの質問の前に走らせるマージの前のクロスチェック（fix round のない PR でも走る）は、決定 2 の守りの下で走る。
     -   理由: Phase 4 の後に書き換えられた hooks や config を実行させないためである。
     -   正本: [fixprguard_guide.md](../guides/fixprguard_guide.md) の 5 章・7.1「保証すること」、[0076 要件定義書](../../tasks/0076_fixpr_local_review_guard/01_requirements.md) §3、[0076 設計書](../../tasks/0076_fixpr_local_review_guard/02_architecture.md) §3。
-    -   **食い違い:** 今のコマンドの定義（`runpr.md`）とガードツールの手引き（`docs/dev/guides/fixprguard_guide.md`）は、マージの前のクロスチェックを持たず、ガードツールの基準値を `/fixpr` の Phase 4.5 のためだけに使う。スレッドを取らずに基準値だけを取るサブコマンドと、基準値の commit の後を起点にするサブコマンドも持たない。決定に合わせるのは https://github.com/isseis/yt2column/issues/1288 である。
 -   **fork の PR の拒否:** fork の PR では、`/fixpr` と `/runpr` は何もせずに止まる。
     -   理由: head を外部の人が管理すると、チェックアウトした `CLAUDE.md` や `.claude/commands/` そのものが攻撃者のものになり、本 ADR のどの守りも働かないためである。
     -   正本: [.claude/commands/runpr.md](../../../.claude/commands/runpr.md) の step 1、[fixprguard_guide.md](../guides/fixprguard_guide.md) の 5 章 `head`・`begin`。
@@ -67,10 +66,10 @@ GitHub App として入っている自動レビュアー（CodeRabbit・Sourcery
 -   **選んだもの：** `/fixpr` を直接実行したときは、スレッドを読む前に、`/runpr` と同じく `fixprguard interaction-limits` で interaction limits の状態を、`fixprguard mentions` でほかのアカウントのメンションを確かめる。`/runpr` が止まる結果のときは、何も直さず、返信もせずに止まる。`/runpr` の中で走るときは、`/runpr` が確かめているので行わない。
 -   **理由：** chief がレビューの指摘への対応として `/fixpr` を単独で送るようになり（[ADR-0046](0046-chief-of-staff.md)）、確かめを足さないと、interaction limits が外れている間に外部の人が自動レビュアーを通して届けた指示を、`/runpr` なら止まる状態のまま直して push しうるためである。確かめを `/fixpr` 自身に置けば、人が手で実行したときの穴もふさがる（[0143 要件定義書](../../tasks/0143_fixpr_routing/01_requirements.md)「要件定義の際に決めたこと（2026-12-01）」）。
 
-### 2. マージの前のクロスチェックは、Phase 4.5 と同じ守りの下で走らせる（論点 2）
+### 2. マージの前のクロスチェックは、git の状態の比較とガードツールによる push の守りの下で走らせる（論点 2）
 
 -   **選んだもの：** `/runpr` がマージの質問の前に走らせるクロスチェックの部分レビューでは、始める前に基準値を記録しておき、手順が定める git の起動と push の前に、その基準値と今の git の状態を比べ、違えば止める。修正の commit と、レビューの記録を残す commit の push は、ガードツールが行う。
--   **理由：** クロスチェックの修正には、スレッドの `path` も、セッションとは別に変更対象を判定する仕組みもなく、セッション自身も信頼できないテキスト（クロスチェックのワーカーの出力）の影響を受けうる。そのため、Phase 4.5 の守りを緩めず、同じ守りの下に置く（[0151 要件定義書](../../tasks/0151_local_cli_review_per_pr/01_requirements.md)「要件定義の際に決めたこと（2026-12-02）」）。
+-   **理由：** クロスチェックの修正には、スレッドの `path` も、セッションとは別に変更対象を判定する仕組みもなく、セッション自身も信頼できないテキスト（クロスチェックのワーカーの出力）の影響を受けうる。そのため、それまで Phase 4.5 にかけていた守り（git の状態の比較とガードツールによる push）を緩めず、同じ守りを `review-begin`・`review-check`・`review-push` でかける（[0151 要件定義書](../../tasks/0151_local_cli_review_per_pr/01_requirements.md)「要件定義の際に決めたこと（2026-12-02）」）。
 
 ### 3. ガードツールに、スレッドを取らない基準値の採取と、基準値の commit の後を起点にする形を足す（論点 3）
 

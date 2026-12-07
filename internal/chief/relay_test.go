@@ -612,3 +612,77 @@ func TestRelayBlockedByStaff(t *testing.T) {
 		})
 	}
 }
+
+// TestRelayStopUnwritten checks a relay failure after pressing the key when
+// the stop record cannot be written: the end record is not written either, so
+// the unfinished start alone stops the workspace at the next settle.
+func TestRelayStopUnwritten(t *testing.T) {
+	t.Parallel()
+	sw := newSendWorld(t)
+	p := sw.questionPane("claude", "claude-question-single.ansi")
+	deps := sw.finish()
+	sw.keyReact = func(*simPane, string) error { return nil }
+	stopAttempts := 0
+	deps.Store.beforeCreate = func(name string) error {
+		if name == stopFile {
+			stopAttempts++
+			return errNoReply
+		}
+		return nil
+	}
+	res := sw.relay(deps, sw.checkOf(p), "1=2")
+	if res.Outcome != OutcomeSentThenFailed || res.Step != StepKey || res.Reason != NotSentNoStep {
+		t.Fatalf("result = %+v; want sent_then_failed after key/step_not_finished", res)
+	}
+	if got := sw.rec.keys(); !slices.Equal(got, []string{"w1:p1 2"}) {
+		t.Fatalf("keys = %v; want [w1:p1 2]", got)
+	}
+	recs, err := deps.Store.Records(Worktree{path: sw.trees["w1"]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	starts, ends, err := recs.sendFiles()
+	if err != nil || len(starts) != 1 || len(ends) != 0 {
+		t.Fatalf("send records = %v %v %v; want the start without an end", starts, ends, err)
+	}
+	if stopAttempts != 1 {
+		t.Fatalf("stop record creation attempts = %d; want 1 before recovery", stopAttempts)
+	}
+	held, err := recs.Lock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = held.Close() })
+	held.beforeCreate = nil
+	if n, err := held.SettleUnfinished(deps.Now()); err != nil || n != 1 {
+		t.Fatalf("SettleUnfinished = %d, %v; want 1", n, err)
+	}
+	if stop, _ := held.Stopped(); stop == nil {
+		t.Error("the unfinished relay start did not stop the workspace")
+	}
+}
+
+// TestRelayFailureWritesStopBeforeEnd checks a relay failure after the key when
+// the records can be written: the stop is written before the end, the order
+// the send path keeps, so a failure between the two still stops the workspace.
+func TestRelayFailureWritesStopBeforeEnd(t *testing.T) {
+	t.Parallel()
+	sw := newSendWorld(t)
+	p := sw.questionPane("claude", "claude-question-single.ansi")
+	deps := sw.finish()
+	sw.keyReact = func(*simPane, string) error { return nil }
+	var created []string
+	deps.Store.beforeCreate = func(name string) error {
+		created = append(created, name)
+		return nil
+	}
+	res := sw.relay(deps, sw.checkOf(p), "1=2")
+	if res.Outcome != OutcomeSentThenFailed || res.Step != StepKey || res.Reason != NotSentNoStep {
+		t.Fatalf("result = %+v; want sent_then_failed after key/step_not_finished", res)
+	}
+	stopAt := slices.Index(created, stopFile)
+	endAt := slices.IndexFunc(created, func(n string) bool { return strings.HasSuffix(n, endSuffix) })
+	if stopAt < 0 || endAt < 0 || stopAt > endAt {
+		t.Errorf("records created %v; want the stop before the end", created)
+	}
+}

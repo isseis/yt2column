@@ -532,7 +532,8 @@ script that judges it.
 - the PR boundaries of `03_implementation_plan.md`, as `/mkplan` writes them,
   with no limit on the number of implementation PRs;
 - the steps of the Japanese prose pass (`japrose`) over the three documents
-  and the ADR changes, and of the local CLI review, before the PR is opened.
+  and the ADR changes, and of the cross-check partial review, before the PR
+  is opened.
 
 **May be omitted.** A document of the simple process may omit:
 

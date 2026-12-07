@@ -138,6 +138,11 @@ func switchLine(shown string) string {
 	return fmt.Sprintf(`{"type":"user","message":{"role":"user","content":"<local-command-stdout>Set model to `+"`%s`"+` and saved as your default for new sessions</local-command-stdout>"}}`, shown)
 }
 
+// effortSwitchLine is the transcript record of /effort to level with note.
+func effortSwitchLine(level, note string) string {
+	return fmt.Sprintf(`{"type":"user","message":{"role":"user","content":"<local-command-stdout>Set effort level to %s (%s): Sample description</local-command-stdout>"}}`, level, note)
+}
+
 // commandLine is the transcript record of a custom command the human typed,
 // in the sampled form.
 func commandLine(command string) string {
@@ -204,6 +209,9 @@ func (sw *sendWorld) realReact(p *simPane, text string) error {
 	case p.Kind == "claude" && strings.HasPrefix(text, "/model "):
 		p.screen = readScreenSample(sw.t, "claude-after-model.ansi")
 		return sw.writeTranscript(p, p.Session, switchLine(modelNames[strings.TrimPrefix(text, "/model ")]))
+	case p.Kind == "claude" && strings.HasPrefix(text, "/effort "):
+		level := strings.TrimPrefix(text, "/effort ")
+		return sw.writeTranscript(p, p.Session, effortSwitchLine(level, "saved as your default for new sessions"))
 	case p.Kind == "opencode" && text == "/new":
 		p.screen = readScreenSample(sw.t, "opencode-after-new.ansi")
 		return nil

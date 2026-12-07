@@ -12,11 +12,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/isseis/yt2column/internal/cmdrunner"
 	"github.com/isseis/yt2column/internal/cmdrunner/testutil"
-	"github.com/isseis/yt2column/internal/fastimporttest"
 	"github.com/isseis/yt2column/internal/fixprguard"
 	"github.com/isseis/yt2column/internal/fixprguard/fixprguardtest"
 )
@@ -28,10 +26,6 @@ const (
 	// pass two --reviewer flags.
 	testSecondReviewer = "second-reviewer-bot"
 	testBranch         = "feature"
-	testIdentity       = "Test <test@example.com>"
-	// fastImportTimeOffset keeps fast-import commit timestamps strictly later
-	// than commits created with wall-clock time during fixture setup.
-	fastImportTimeOffset = 100
 	// testRequest is the text of a review request comment in the tests, and
 	// testSecret stands for text GitHub returned that must reach no output.
 	testRequest = "please review"
@@ -55,10 +49,9 @@ const (
 // user's git configuration (commit signing, hooks) cannot reach the test. The
 // process's working directory is not changed.
 type testRepo struct {
-	t        *testing.T
-	Dir      string
-	Home     string
-	fastTime int64
+	t    *testing.T
+	Dir  string
+	Home string
 }
 
 // fixtureTemplate is built once by TestMain and copied by newTestRepo.
@@ -175,58 +168,14 @@ func (r *testRepo) Git(args ...string) string {
 
 func (r *testRepo) gitIn(dir string, args ...string) string {
 	r.t.Helper()
-	return r.gitRunBytes(dir, nil, args...)
-}
-
-func (r *testRepo) gitInput(stdin []byte, args ...string) string {
-	r.t.Helper()
-	return r.gitRunBytes(r.Dir, stdin, args...)
-}
-
-func (r *testRepo) gitRunBytes(dir string, stdin []byte, args ...string) string {
-	r.t.Helper()
 	cmd := exec.Command("git", args...) //nolint:gosec // test setup runs git with fixed arguments
 	cmd.Dir = dir
 	cmd.Env = fixprguardtest.Env(r.Home, dir)
-	if stdin != nil {
-		cmd.Stdin = bytes.NewReader(stdin)
-	}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		r.t.Fatalf("git %v: %v: %s", args, err, out)
 	}
 	return string(out)
-}
-
-func (r *testRepo) nextFastTime() int64 {
-	if r.fastTime == 0 {
-		r.fastTime = time.Now().Unix() + fastImportTimeOffset
-	}
-	t := r.fastTime
-	r.fastTime++
-	return t
-}
-
-func (r *testRepo) fastImport(commits []fastimporttest.Commit) map[int]string {
-	r.t.Helper()
-	var buf bytes.Buffer
-	for i, c := range commits {
-		if err := fastimporttest.Write(&buf, c); err != nil {
-			r.t.Fatalf("write fast-import commit %d: %v", i, err)
-		}
-	}
-	marksPath := filepath.Join(r.t.TempDir(), "marks")
-	r.gitInput(buf.Bytes(), "fast-import", "--quiet", "--export-marks="+marksPath)
-	marks, err := fastimporttest.ReadMarks(marksPath)
-	if err != nil {
-		r.t.Fatalf("read fast-import marks: %v", err)
-	}
-	return marks
-}
-
-func (r *testRepo) syncWorkTree() {
-	r.t.Helper()
-	r.Git("reset", "-q", "--hard", "HEAD")
 }
 
 // Write writes a file in the work tree, creating its directory.
@@ -279,6 +228,17 @@ func (r *testRepo) Begin() fixprguard.Baseline {
 	base, err := fixprguard.NewWorktree(mustWorktreeDir(r.t, r.Dir), realGit(r.Dir, r.Home), realGitList(r.Dir, r.Home), nil).Begin(r.t.Context())
 	if err != nil {
 		r.t.Fatalf("Begin: %v", err)
+	}
+	return base
+}
+
+// ReviewBegin takes review-begin's baseline and writes its begin record
+// file, as review-begin does without the fork check.
+func (r *testRepo) ReviewBegin() fixprguard.Baseline {
+	r.t.Helper()
+	base, err := fixprguard.NewWorktree(mustWorktreeDir(r.t, r.Dir), realGit(r.Dir, r.Home), realGitList(r.Dir, r.Home), nil).ReviewBegin(r.t.Context())
+	if err != nil {
+		r.t.Fatalf("ReviewBegin: %v", err)
 	}
 	return base
 }
@@ -599,6 +559,18 @@ func validBaseline(t *testing.T) string {
 	digest := strings.Repeat("a", hexDigest)
 	token := strings.Join([]string{"v4", strings.Repeat("1", hexOID), digest, "none", digest, digest, digest, digest, digest, digest}, ".")
 	if _, err := fixprguard.ParseBaseline(token); err != nil {
+		t.Fatalf("test setup: baseline %q: %v", token, err)
+	}
+	return token
+}
+
+// validMergeGateBaseline is a review-begin token ParseMergeGateBaseline
+// accepts: validBaseline's fields under the merge gate's version.
+func validMergeGateBaseline(t *testing.T) string {
+	t.Helper()
+	_, fields, _ := strings.Cut(validBaseline(t), ".")
+	token := "mg4." + fields
+	if _, err := fixprguard.ParseMergeGateBaseline(token); err != nil {
 		t.Fatalf("test setup: baseline %q: %v", token, err)
 	}
 	return token

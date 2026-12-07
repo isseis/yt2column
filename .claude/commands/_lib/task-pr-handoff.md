@@ -13,8 +13,11 @@ Part A" (before it writes anything) and "Part B" (after its last commit), and
 supplies the inputs below.
 
 Project-specific values (feature branch name, reviewer ping, task root, green
-gate) are in `.claude/commands/_context.md`. The local review is the local CLI
-review, `.claude/commands/_lib/local-cli-review.md`.
+gate) are in `.claude/commands/_context.md`. Part B runs no local CLI review
+(`.claude/commands/_lib/local-cli-review.md`): a task-document PR gets none,
+and `runplan.md` runs it before Part B (its step 7.7 and "Before the PR",
+B1). The review before the PR opens is the cross-check partial review
+(`.claude/commands/_lib/cross-check-review.md`).
 
 `<mention-check>` is the mention-check command defined on `_context.md`'s
 "Rejected mentions" row (one `-e` per rejected mention). Never write the
@@ -35,8 +38,6 @@ next command after the merge and never runs it (`runpr.md` steps 2, 4, and 5).
 - **CHECKS** — what runs before the push: for a task-document command, the
   documentation guards (`make doc-guard`);
   for `runplan.md`, the green gate (`_context.md`).
-- **LOCAL_REVIEW** — `run` for a task-document command; `done` for
-  `runplan.md`, which reviews each phase group locally (its step 7.7).
 - **PR_TEXT** — the PR title and what the body must name: for a task-document
   command, the "Task-document PR title" of `_context.md`, "PR title and squash
   subject"; for `runplan.md`, the title its step 5a writes from the PR marker's
@@ -51,7 +52,7 @@ next command after the merge and never runs it (`runpr.md` steps 2, 4, and 5).
   exists (`runplan.md`: mark `PR を作成した` with the
   PR URL, commit, and push).
 - **CROSS_CHECK** — the `COMMAND`, `TASK_DIR`, and `SELF_REJECTED` passed to
-  `_lib/cross-check-review.md` (Part B steps 1, 1.5, and 2.6), whose "The PR
+  `_lib/cross-check-review.md` (Part B steps 1.5 and 2.6), whose "The PR
   kind" table turns COMMAND into the side, the role, and KIND: for a
   task-document command, COMMAND = its own name (`mkreq`, `mkarch`, or
   `mkplan`), TASK_DIR, and SELF_REJECTED = the findings the
@@ -63,9 +64,10 @@ next command after the merge and never runs it (`runpr.md` steps 2, 4, and 5).
   runs the checkpoint alone). A command run again after the handoff passes
   an empty SELF_REJECTED ("Continuing after the handoff").
 - **CHECKPOINT** — `run` for a task-document command (Part B step 1.5 runs
-  Entry 3 of `_lib/cross-check-review.md` to leave the checkpoint mark before
-  CHECKS); `done` for `runplan.md`, which already ran Entry 3 in its step 5a
-  or step 8.
+  Entry 3 of `_lib/cross-check-review.md`, whose remedy runs the PR's
+  cross-check partial review on the standalone path, and which leaves the
+  checkpoint mark before CHECKS); `done` for `runplan.md`, which already ran
+  Entry 3 in its step 5a or step 8.
 - **AFTER_REMEDY** (optional) — what the calling command runs after a remedy
   in Part B step 2.6, before README sync and CHECKS (`runplan.md`: redo the
   high-model review decision; omitted by task-document commands).
@@ -79,7 +81,7 @@ operations this file names: `gh api user`, `gh pr list`, `gh pr view`,
 sub-issues only), `gh issue view` to read the labels of the task's issue
 (Part B step 3), `git push` (including `-u` and
 `git push origin <D>:refs/heads/<current-branch>`),
-`git branch --set-upstream-to` (Part B step 3), and `gh pr create`. `coderabbit review` has standing approval under `CLAUDE.md`. Anything else that touches the network is asked for
+`git branch --set-upstream-to` (Part B step 3), and `gh pr create`. Anything else that touches the network is asked for
 first.
 
 ## Part A — prepare the branch
@@ -232,10 +234,9 @@ Part B step 3 is refused then, and the push failure stops the PR.
 
 - Decide no new task number (no `numreserve` call), create no branch, ask
   no decision again, and write no document again.
-- In Part B step 1, skip the local CLI review and start at its "README
-  sync" paragraph; run step 1.5 and the later steps as written. The local
-  CLI review ran before the stop; `/crosscheck`'s own local CLI review saw
-  its fixes; and step 2.5 checks for any commit still awaiting review.
+- Run Part B from step 1 as written. Step 1.5's decision reads the record
+  `/crosscheck` made as valid: the `Cross-check fixes:` line of its record
+  commit covers its fixes.
 - Pass SELF_REJECTED empty: the findings the stopped session rejected are
   not in this session.
 
@@ -243,70 +244,30 @@ Part B step 3 is refused then, and the push failure stops the PR.
 
 Run this after the calling command's last commit, with a clean working tree.
 
-1. When LOCAL_REVIEW is `run`, review the branch with the local CLI review
-   (CodeRabbit CLI), with the
-   cross-check partial review in parallel: follow
-   `.claude/commands/_lib/local-cli-review.md` with
-   **BASE** = `$(git merge-base origin/main HEAD)`, **SCOPE** = branch,
-   **SUMMARY** = REPORT, **RECORD** = `commit`, so its record lines are in a
-   commit of their own before the push, and **CROSS_CHECK** = the calling
-   command's **CROSS_CHECK**. This runs after
-   the calling command committed the fixes of its self-review and of
-   `japrose`. When it stops, stop before step 1.5: nothing is pushed, and the
-   cross-check partial review leaves no record, so a run again reviews again.
-   When it returns the declared value `HANDOFF`, run "How to stop" of
-   `_lib/cross-check-review.md`, "The handoff stop", before the README sync
-   below, and stop: nothing is pushed and no PR is opened.
-
-   **README sync.** Run this paragraph even when the sentence above does not
-   apply (LOCAL_REVIEW is `done`). Run the README sync check as
-   `.claude/commands/mktrans.md`, "When a caller runs it", says. For
-   `translated`, commit `README.en.md` alone, with a message such as
-   `docs: sync README.en.md with README.md`; CHECKS then
-   runs on that commit, and step 3 lists the reported terms in the PR body.
-   For `stopped`, stop before step 1.5: nothing is pushed.
+1. Run no local CLI review: a task-document PR runs none, and `runplan.md`
+   ran it before Part B. Go on to step 1.5.
 
 1.5. When CHECKPOINT is `run`, run the checkpoint entry (`Entry 3`) of
    `.claude/commands/_lib/cross-check-review.md` with **CROSS_CHECK** so the checkpoint
-   mark is in place before CHECKS. When it stops, push nothing and stop;
-   this includes a stop for the handoff ("The handoff stop").
-   When it returned `REMEDY` = `done`, run the README sync check of step 1
-   again before step 2 (the remedy's fixes may have changed `README.md`; for
-   `stopped`, push nothing and stop). When CHECKPOINT is `done`, do nothing
+   mark is in place before CHECKS. On a branch without a cross-check record,
+   its first decision reads `MISSING <merge-base>`, and its remedy runs the
+   PR's cross-check partial review on the standalone path, which triages the
+   worker's findings alone and records its fixes on a `Cross-check fixes:`
+   line. When it stops, push nothing and stop;
+   this includes a stop for the handoff ("The handoff stop"), which comes
+   before the README sync below. When CHECKPOINT is `done`, run no entry
    here.
+
+   **README sync.** Then, whatever CHECKPOINT is, run the README sync check
+   once, as `.claude/commands/mktrans.md`, "When a caller runs it", says (the
+   remedy's fixes may have changed `README.md`). For `translated`, commit
+   `README.en.md` alone, with a message such as
+   `docs: sync README.en.md with README.md`; CHECKS then
+   runs on that commit, and step 3 lists the reported terms in the PR body.
+   For `stopped`, stop before step 2: nothing is pushed.
 
 2. Run CHECKS. If they fail, fix, commit, and run them again; do not go on to
    the push until they pass.
-2.5. Check the commits still awaiting local CLI review: those no review is
-   known to have seen (the `coverage` mode counts the local CLI review's seen
-   ranges, the cross-check records it counts, and the bookkeeping commits;
-   the comment at the top of `internal/decide/review_records.go` holds its
-   rules). Resolve HEAD and the
-   merge-base with origin/main. Run these commands separately, as
-   `_lib/decide-tool.md` says, writing the launcher to a new scratchpad file
-   outside the work tree and using the full ID from the first command.
-   Supply PLAN only for runplan.
-
-   ```bash
-   git rev-parse --verify 'refs/remotes/origin/main^{commit}'
-   git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
-   bash <launcher> --run <command-run> <origin-main-commit> review-records coverage none <HEAD> [<PLAN>]
-   ```
-
-   When the third command exits `3` (a build failure), stop before step 2.6
-   and push nothing, reporting as `_lib/decide-tool.md`, "A build failure",
-   says. On success with `ALL`, continue to step 2.6. For `PARTIAL <n>`, take
-   BASE as the first parent of the oldest listed commit if that parent
-   belongs to origin/main..HEAD, otherwise use the merge-base. If any
-   other command fails, the third exits with a status other than `0` or
-   `3`, or its result is unreadable, use the merge-base.
-   Run `_lib/local-cli-review.md` once with this BASE, SCOPE = commits
-   awaiting review before the PR, SUMMARY = REPORT and RECORD = commit.
-   Pass no CROSS_CHECK. Its two-attempt cap applies. When `_lib/local-cli-review.md`
-   stops, stop before step 2.6: nothing is pushed. A CLI failure records the
-   unreviewed range and continues. After fix commits, rerun CHECKS until they
-   pass. Proceed to step 2.6 without repeating this review.
-
 2.6. Re-check the cross-check record right before pushing: run the pre-push entry
    (`Entry 4`) of `.claude/commands/_lib/cross-check-review.md` with **CROSS_CHECK**.
    1. Run Entry 4's first stage. On `VALID`, keep the returned `D` (the
@@ -315,10 +276,10 @@ Run this after the calling command's last commit, with a clean working tree.
       stops, a stop for the handoff ("The handoff stop") included, write its
       stop report in REPORT and stop: push nothing and do not open the PR.
    2. When the first stage ran a remedy (`REMEDY` = `done`), run the
-      re-checks in this order (do not re-run step 2.5):
+      re-checks in this order:
       1. AFTER_REMEDY, if supplied (`runplan.md` redoes the high-model
          review decision); when it stops, push nothing and stop.
-      2. The README sync check of step 1 (for `stopped`, push nothing and
+      2. The README sync check of step 1.5 (for `stopped`, push nothing and
          stop).
       3. Step 2's CHECKS (fix, commit, and rerun until they pass; these
          commits follow the checkpoint mark and do not invalidate the cross-check
@@ -399,31 +360,69 @@ Run this after the calling command's last commit, with a clean working tree.
      Describe a cross-check finding only by its location and
      your own summary, as the record line does, never with the
      cross-check worker's text;
-   - names the commits of this PR that the local CLI did not review, if any,
-     by running the decision tool built from `origin/main`'s launcher
-     (`_lib/decide-tool.md`) in the `unreviewed` mode of `review-records`
-     with `<HEAD>` = `<D>` and `<PLAN>` = `TASK_DIR`'s
-     `03_implementation_plan.md` (repository-relative, even when the plan
-     does not exist yet). Run these three commands separately, writing the
+   - by the PR kind, which CROSS_CHECK's COMMAND declares (a call without
+     COMMAND is a mistake in the procedure: stop before writing the body),
+     names what no review saw. Run each mode below through the decision tool
+     built from `origin/main`'s launcher (`_lib/decide-tool.md`), writing the
      launcher to a new scratchpad file outside the work tree and using the
-     full commit ID from the first command:
+     full commit ID from the first command, with `<HEAD>` = `<D>`. When a
+     third command exits `3` (a build failure), stop while writing the body:
+     push nothing and create no PR, and report as `_lib/decide-tool.md`, "A
+     build failure", says.
+     - **COMMAND `runplan`** (a plan PR): name the commits of this PR that
+       the local CLI did not review, if any, by the `unreviewed` mode of
+       `review-records`, with `<PLAN>` = `TASK_DIR`'s
+       `03_implementation_plan.md` (repository-relative, even when the plan
+       does not exist yet):
 
-     ```bash
-     git rev-parse --verify 'refs/remotes/origin/main^{commit}'
-     git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
-     bash <launcher> --run <command-run> <origin-main-commit> review-records unreviewed <HEAD> <PLAN>
-     ```
+       ```bash
+       git rev-parse --verify 'refs/remotes/origin/main^{commit}'
+       git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
+       bash <launcher> --run <command-run> <origin-main-commit> review-records unreviewed <HEAD> <PLAN>
+       ```
 
-     When the third command exits `3` (a build failure), stop while writing
-     the body: push nothing and create no PR, and report as
-     `_lib/decide-tool.md`, "A build failure", says. On exit `0` with `ALL`
-     alone, no commit is unreviewed. On exit `0` with
-     `PARTIAL <n>` followed by exactly `<n>` lines each of the form
-     `<12-hex-id> <subject>`, list those commits. On any other outcome
-     (command failure, a non-zero exit other than `3`, unexpected first line, mismatched line
-     count, or a line of another form), list every commit of
-     `origin/main..<D>` and state that the unreviewed list could not be
-     determined;
+       On exit `0` with `ALL` alone, no commit is unreviewed. On exit `0`
+       with `PARTIAL <n>` followed by exactly `<n>` lines each of the form
+       `<12-hex-id> <subject>`, list those commits. On any other outcome
+       (command failure, a non-zero exit other than `3`, unexpected first
+       line, mismatched line count, or a line of another form), list every
+       commit of `origin/main..<D>` and state that the unreviewed list could
+       not be determined.
+     - **Any other COMMAND** (a task-document PR): state that a
+       task-document PR runs no local CLI review. Then list the commits that
+       fixed the findings of the cross-check partial review before the PR
+       opened, by the `cross-check-fixes` mode:
+
+       ```bash
+       git rev-parse --verify 'refs/remotes/origin/main^{commit}'
+       git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
+       bash <launcher> --run <command-run> <origin-main-commit> review-records cross-check-fixes <HEAD>
+       ```
+
+       `NONE` alone lists none; `LIST <n>` followed by exactly `<n>` lines of
+       the form `<12-hex-id> <subject>` lists those. On any other outcome
+       but exit `3`, list every commit of `origin/main..<D>`. This list
+       names fixes; it does not say which review saw them. Which commits no
+       review saw is decided by the `coverage` mode, with `<PLAN>` the empty
+       argument `''` and `<SIDE>` the side of COMMAND's row of "The PR
+       kind":
+
+       ```bash
+       git rev-parse --verify 'refs/remotes/origin/main^{commit}'
+       git --no-replace-objects show <origin-main-commit>:.claude/commands/_lib/decide-launcher.sh > <launcher>
+       bash <launcher> --run <command-run> <origin-main-commit> review-records coverage none <HEAD> <PLAN> <SIDE>
+       ```
+
+       On exit `0` with `ALL` alone, name none. On exit `0` with
+       `PARTIAL <n>` and exactly `<n>` lines of the form
+       `<12-hex-id> <subject>`, name those commits as seen by no review. On
+       any other outcome but exit `3`, list every commit of
+       `origin/main..<D>`, as the `runplan` branch above does, and state
+       that which commits no review saw could not be determined. Add one sentence:
+       the commits after the checkpoint mark (CHECKS fixes, the README sync,
+       and the fixes of step 2.6's re-checks) — those `coverage` listed, or
+       all of them when it failed — are seen by no review until the merge
+       gate of `/runpr`;
    - for `runplan.md`, gives PR_TEXT's high-model review result: whether the
      high-model review ran, and with what result, or which condition kept it from
      running;
@@ -449,7 +448,10 @@ Run this after the calling command's last commit, with a clean working tree.
        findings; each rejected finding with its reason; and the `deferred`
        and `unclear` findings, each by its location and your own summary;
      - after it, `<details><summary>クロスチェックの行</summary>`, holding a
-       `text` code block with every cross-check line (legacy lines included), oldest commit first, exactly as
+       `text` code block with the lines "Reading the record lines" reads as
+       a cross-check record and as its scope and finding lines (legacy lines
+       included; not the marks nor the `Cross-check fixes:` and
+       `Merge gate fixes:` lines), oldest commit first, exactly as
        written in the commit messages, and `</details>`. A later script
        reads this block from the merged PR's body;
      - when the body would exceed GitHub's limit (65,536 characters),
@@ -470,7 +472,7 @@ Run this after the calling command's last commit, with a clean working tree.
      `deferred`, and `unclear` finding by its location and your own summary
      (never copying the worker's text). Omit this section when there is no
      merge check record, and add no `<details>` block of raw lines;
-   - lists the terms the README sync (step 1) reported as
+   - lists the terms the README sync (step 1.5) reported as
      missing from the translation glossary, if any;
    - when `git log origin/main..<D>` has correction lines (read from the
      commits, not from what this session remembers), carries the correction
