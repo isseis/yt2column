@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-12-07 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-07 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -209,3 +209,7 @@ PR #1352 の `/runpr` で、`/fixpr` の Phase 4 の `fixprguard finish` が `bu
 - **ビルドキャッシュ:** Go が、フラグなどを鍵に、パッケージのビルドの結果を保存して再利用する仕組み。
 - **テスト結果キャッシュ:** Go が、フラグ・環境変数・読んだファイルなどを鍵に、パッケージのテストの結果を保存して再利用する仕組み。鍵が一致すると、そのパッケージの結果は `(cached)` と表示される。
 - 用語は [translation_glossary.md](../../translation_glossary.md) と統一する。
+
+## 変更履歴
+
+- 2026-12-07 承認（isseis、#1357）
