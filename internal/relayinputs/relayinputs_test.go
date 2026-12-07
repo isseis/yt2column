@@ -5,6 +5,7 @@ package relayinputs
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -29,14 +30,15 @@ func mustSeries(t *testing.T, s string) Series {
 func TestParseFamily(t *testing.T) {
 	t.Parallel()
 
-	for _, want := range Families() {
+	wantFamilies := []Family{FamilyAnthropic, FamilyGemini, FamilyDeepSeek, FamilyOpenAI, FamilyOther}
+	if !slices.Equal(Families(), wantFamilies) {
+		t.Fatalf("Families() = %v, want %v", Families(), wantFamilies)
+	}
+	for _, want := range wantFamilies {
 		got, err := ParseFamily(string(want))
 		if err != nil || got != want {
 			t.Errorf("ParseFamily(%q) = %q, %v; want %q, nil", want, got, err, want)
 		}
-	}
-	if len(Families()) != 5 {
-		t.Fatalf("len(Families()) = %d, want 5", len(Families()))
 	}
 
 	invalid := []string{"", "anthropic", "ANTHROPIC", "Anthropic ", " Anthropic", "unknown", "Claude", "Google"}
@@ -70,7 +72,7 @@ func TestParseSeries(t *testing.T) {
 		"Opus.4",
 		"Opus/4",
 		"Opus\n",
-		"シリーズ",
+		"\u9ad8",
 	}
 	for _, s := range invalid {
 		if _, err := ParseSeries(s); !errors.Is(err, ErrInvalid) {
@@ -117,9 +119,10 @@ func TestEscapeValue(t *testing.T) {
 		{"plain", []byte("internal/decide/relay_inputs.go"), "internal/decide/relay_inputs.go"},
 		{"backslash", []byte(`a\b`), `a\\b`},
 		{"ascii control", []byte("a\nb\tc\x00\x7f"), `a\x0ab\x09c\x00\x7f`},
+		{"c1 control", []byte("a\u0085b"), `a\u+0085b`},
 		{"invalid utf8", []byte{0xff, 'x'}, `\xffx`},
 		{"bidi format and line sep", []byte("a\u202eb\u2028c\u2029d"), `a\u+202Eb\u+2028c\u+2029d`},
-		{"valid utf8 kept", []byte("日本語/file.md"), "日本語/file.md"},
+		{"valid utf8 kept", []byte("\u9ad8/file.md"), "\u9ad8/file.md"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -346,7 +349,7 @@ func TestParseAnswersRejects(t *testing.T) {
 		{"duplicate author commit", []byte("author " + testMid40 + " Gemini Neon M1\nauthor " + testMid40 + " Gemini Neon M2\nreviewer-family Gemini\n")},
 		{"leading space in model", []byte("author " + testMid40 + " Gemini Neon  M1\nreviewer-family Gemini\n")},
 		{"trailing space in model", []byte("author " + testMid40 + " Gemini Neon M1 \nreviewer-family Gemini\n")},
-		{"non-ascii in model", []byte("author " + testMid40 + " Gemini Neon モデル\nreviewer-family Gemini\n")},
+		{"non-ascii in model", []byte("author " + testMid40 + " Gemini Neon \u9ad8\nreviewer-family Gemini\n")},
 		{"bad family", []byte("reviewer-family Unknown\n")},
 		{"bad series", []byte("reviewer-family Gemini\nreviewer-series unknown\n")},
 		{"bad commit oid", []byte("author short Gemini Neon M1\nreviewer-family Gemini\n")},

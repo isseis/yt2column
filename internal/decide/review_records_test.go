@@ -308,6 +308,13 @@ func TestReviewRecordsIgnoresRelayReviewLines(t *testing.T) {
 			}
 		}
 
+		// merge-gate on an uncovered branch still requires REVIEW (never suppressed to SKIP).
+		invUncov, outUncov, errUncov := f.inv(mb, "review-records", "merge-gate", "none", head, testPlanPath, "heavy")
+		wantUncov := "REVIEW " + mb + " 2 range\ncommit " + c1 + "\ncommit " + head + "\n"
+		if code, err := runWithErr(context.Background(), invUncov); code != exitOK || err != nil || outUncov.String() != wantUncov || errUncov.Len() != 0 {
+			t.Errorf("uncovered merge-gate: code=%d err=%v stdout=%q stderr=%q, want %q", code, err, outUncov.String(), errUncov.String(), wantUncov)
+		}
+
 		// merge-gate on a covered branch remains SKIP none after an empty Relay review commit.
 		f2, mb2 := setupReviewRecordsRepo(t, readTestdata(t, "markers_high.md"))
 		f2.write("work.txt", []byte("step 1\n"))

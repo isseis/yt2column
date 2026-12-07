@@ -89,7 +89,7 @@ func TestRelayInputsRecordsAndContentless(t *testing.T) {
 	f.write("internal/foo/a.go", []byte("package foo\n// v3\n"))
 	cAfter := f.commit("fix: after run")
 
-	// Not-run cross-check record covering cPlanContent..cAfter with a scope-in line
+	// Not-run cross-check record covering c1..cPlanContent with a scope-in line
 	// that MUST NOT be emitted.
 	head := f.commit(fmt.Sprintf(
 		"chore: cross-check not run\n\n"+
@@ -186,10 +186,12 @@ func TestRelayInputsLegacyFableLines(t *testing.T) {
 	))
 	f.write("a.go", []byte("package a\n// 2\n"))
 	c2 := f.commit("c2")
+	// Legacy not-run covers base..c1 (so c1 enters MustSee solely via notRunCommits)
+	// while c2 follows c1 (so c2 enters MustSee solely via afterLastRun).
 	head := f.commit(fmt.Sprintf(
 		"chore: legacy fable not run\n\n"+
 			"Fable review: not run %s..%s (not-fable; 5s, tokens 10)\n",
-		c1[:12], c2[:12],
+		base[:12], c1[:12],
 	))
 
 	got := runRelayInputsParsed(t, f, base, head)
@@ -205,8 +207,8 @@ func TestRelayInputsLegacyFableLines(t *testing.T) {
 	if !reflect.DeepEqual(got.ScopeIns, wantScopes) {
 		t.Errorf("ScopeIns = %+v, want %+v", got.ScopeIns, wantScopes)
 	}
-	if !slices.Equal(got.MustSee, []string{c2}) {
-		t.Errorf("MustSee = %v, want [%s]", got.MustSee, c2)
+	if !slices.Equal(got.MustSee, []string{c1, c2}) {
+		t.Errorf("MustSee = %v, want [%s %s]", got.MustSee, c1, c2)
 	}
 }
 
