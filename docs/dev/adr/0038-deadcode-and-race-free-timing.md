@@ -41,9 +41,10 @@
 
 -   **選んだもの：** `make test` の 1 つ目の `go test` と、それと同じフラグで走らせる実行経路（pre-commit の `go-test` フック、`make doc-guard`、製品側と開発側の手元用のターゲット）から `-v` を外し、`-tags test -race` にそろえる。`make test-parse-norace` と `make readme-sync-check` は `-v` を残す。フラグの正本は [Makefile](../../../Makefile) と [.pre-commit-config.yaml](../../../.pre-commit-config.yaml) にある。
 -   **理由：** 次の 3 つである（[0155 要件定義書](../../tasks/0155_build_check_failure_log/01_requirements.md)「issue #1356 で決めたこと」「要件定義の際に決めたこと（2026-12-07）」）。
-    -   `-v` がなければ、通ったパッケージの出力は 1 パッケージ 1 行に収まる。出力の中身を解析しなくても、`fixprguard finish` が返す末尾には、失敗したパッケージの行が残る。そのパッケージの出力が末尾に収まる限り、失敗したテストの行も残る。
+    -   `-v` がなければ、通ったパッケージの出力は 1 パッケージ 1 行に収まる。出力の中身を解析しなくても、失敗したパッケージが 1 つなら、`fixprguard finish` が返す末尾にそのパッケージの行が残る。そのパッケージの出力が末尾に収まる限り、失敗したテストの行も残る。
     -   すべての実行経路から同時に外すので、フラグは一致したままであり、ビルドキャッシュとテスト結果キャッシュの共有は変わらない。
     -   `make test-parse-norace` と `make readme-sync-check` は、`-run` で 1〜2 個のテストだけを走らせるので出力が小さく、`make test` の 1 つ目の `go test` とキャッシュを共有する対象でもない。`make readme-sync-check` は、`-v` の出す行でテストが走ったことを確かめている。
+-   **食い違い：** 今の [Makefile](../../../Makefile)・[.pre-commit-config.yaml](../../../.pre-commit-config.yaml)・[CLAUDE.md](../../../CLAUDE.md)・`internal/devguard`（pre-commit のフックとフラグの一致を確かめるテストの期待値）は、まだ `-v` を付けている。この決定と上の「通常テスト実行経路の `-race` とフラグの統一」「文書ガードの `-race`」の項、「結果」の `-v` の項に合わせるのは [#1356](https://github.com/isseis/yt2column/issues/1356) である。
 
 ## 採らなかった案
 

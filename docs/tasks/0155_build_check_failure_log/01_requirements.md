@@ -53,10 +53,10 @@ PR #1352 の `/runpr` で、`/fixpr` の Phase 4 の `fixprguard finish` が `bu
 - **進め方:** 通常の進め方（`full`）で進める。人が推奨案を選んだ。理由: 本タスクは `fixprguard` の定数を変え、エージェントに返す信頼できないテキストの量を 8 KiB から 16 KiB に増やす（最初の質問の時点では 32 KiB だった。§1「末尾の上限の値」）。これが開発ツールの信頼の境界（[ADR-0015](../../dev/adr/0015-untrusted-review-threads.md)）に影響するかは判断に迷う。さらに、[ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md) の決定（`-v` 付きでの統一）を変える。ADR: なし（進め方の選択はこのタスクの中で閉じる）。
 - **除外の判断:** 簡易な進め方の除外に当たると判断した。[requirements_process.md](../../dev/conventions/requirements_process.md)「Simple Process」の「Excluded changes」は、`fixprguard` の変更を開発ツールの信頼の境界を変える変更の例に挙げ、迷うときは除外と判断するとしているためである。人はこの判断を覆していない。ADR: なし。
 - **`-v` を外す範囲:** `make test` の 1 つ目の `go test`、pre-commit の `go-test` フック、`make doc-guard`、`make test-product`、`make test-dev` の 5 つから `-v` を外し、`-tags test -race` にそろえる。人が推奨案を選んだ（2026-12-07 の質問の説明で、この範囲になることを示した）。理由: issue #1356 が挙げるのは `make test` とフックだけだが、`make doc-guard`・`make test-product`・`make test-dev` は [ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md) の決定で `make test` の 1 つ目の `go test` と同じフラグに固定されており、ガードのテスト（`TestMakeDocGuardTargets`、`wantGoTestFlags`）がその一致を確かめている。そろえたままにすれば、ビルドキャッシュとテスト結果キャッシュの共有が保たれる。ADR: [ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md) を更新する（採らなかった案としていた「`-v` なしでの統一」を決定にするので、既存の ADR の決定の変更に当たる）。
-- **`-v` を残すターゲット:** `make test-parse-norace` と `make readme-sync-check` は `-v` を残す。人が推奨案を選んだ（同じ質問の説明で示した）。理由: どちらも `-run` で 1〜2 個のテストだけを走らせるので出力が小さく、末尾から失敗箇所が押し出されない。また `make readme-sync-check` は `-v` の出す `--- PASS`・`--- SKIP` の行でテストが走ったことを確かめている（`Makefile:166-169`）。どちらも `make test` の 1 つ目の `go test` とキャッシュを共有する対象ではない。ADR: なし（変更しない範囲の確認であり、このタスクの中で閉じる）。
+- **`-v` を残すターゲット:** `make test-parse-norace` と `make readme-sync-check` は `-v` を残す。人が推奨案を選んだ（同じ質問の説明で示した）。理由: どちらも `-run` で 1〜2 個のテストだけを走らせるので出力が小さく、末尾から失敗箇所が押し出されない。また `make readme-sync-check` は `-v` の出す `--- PASS`・`--- SKIP` の行でテストが走ったことを確かめている（`Makefile:166-169`）。どちらも `make test` の 1 つ目の `go test` とキャッシュを共有する対象ではない。ADR: [ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md) の決定 1 に、`-v` を外す範囲とあわせて書く。
 - **末尾の上限の値:** `maxBuildOutputTail` を 8 KiB から 16 KiB（16,384 バイト）にする。最初の質問では人が 32 KiB を選んだが、本書の自己レビューで次の 2 つ目の理由に気づき、もう一度尋ねて 16 KiB に改めた。理由は次の 2 つである。
   - `-v` なしでは、失敗したパッケージより後ろの出力は 1 パッケージ 1 行で、全パッケージの行を合わせても 4,850 バイトだった（§1 の背景の計測）。16 KiB なら、失敗したパッケージ自身の出力に約 11 KiB を残せる。
-  - `output` は JSON の中でエスケープされるので、32 KiB の末尾は 33,000〜35,000 文字ほどになり、Claude Code がシェルの出力をファイルに退避する約 30,000 文字を超える。そうなると、エージェントの会話には先頭の約 2 KB だけが入り、失敗の行がある末尾の終わりは入らない。16 KiB ならエスケープの後も約 18,000 文字で、この上限に収まり、`.claude/commands/fixpr.md` の読み方を変えずに済む。
+  - `output` は JSON の中でエスケープされるので、32 KiB の末尾は 33,000〜35,000 文字ほどになり、Claude Code がシェルの出力をファイルに退避する約 30,000 文字を超える。そうなると、エージェントの会話には先頭の約 2 KB だけが入り、失敗の行がある末尾の終わりは入らない。16 KiB なら、ふつうの `go test` の出力ではエスケープの後も約 18,000 文字の見込みで、この上限に収まり、`.claude/commands/fixpr.md` の読み方を変えずに済む。ただし、引用符・改行・制御文字の多い出力はエスケープで長くなり、16 KiB でも上限を超えうる。ハーネスごとに出力がまるごと届くかは、設計で確かめる（[design_handoff.md](design_handoff.md) H-04）。
 
   ADR: なし（`fixprguard` の中の 1 つの定数の値で、ほかのタスクや構成要素を縛らない）。
 - **全出力をファイルに保存する補足案（範囲外）:** 全出力を本人だけが読めるファイル（`internal/privatefile`）として実行ごとのディレクトリに保存し、`finish` がそのパスを返す案（issue #1356 の補足案）は、このタスクでは扱わない。人が推奨案を選んだ。理由: `-v` を外すだけで #1352 の問題は解消する見込みである。補足案は `finish` の出力に新しいメンバを足すので契約が変わり、ファイルの置き場所・消し方も決める必要がある。足りないと分かったときに別の issue で扱う。ADR: なし（範囲の選択はこのタスクの中で閉じる）。
@@ -143,12 +143,13 @@ PR #1352 の `/runpr` で、`/fixpr` の Phase 4 の `fixprguard finish` が `bu
 - **AC-11**: [fixprguard_guide.md](../../dev/guides/fixprguard_guide.md) の 8 章の `build-checks-failed` の行は、`output` が出力の末尾 16 KiB を区切りのブロックにしたものであると書く。ガイドの差分は、この行の上限の値を 8 KiB から 16 KiB に変えることに限られる。
 - **AC-12**: `CLAUDE.md` の差分は、`make test` の 1 つ目の `go test` コマンドとそれにそろえるフラグを書いた箇所（「Test Commands」の `make test-product` の項と pre-commit の `go-test` フックの項、「Development Notes」の pre-commit の `go test` の記述）から、`-v` を除くことに限られる。
 - **AC-13**: [ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md) は、次のものを持つ。
-  - 「背景」の終わりに、ラベル「決めることと選択肢」の項目。その項目の最初の文は、論点を足したタスクと、それより前の決定の論点がこの形で記録されていないことを述べる。その後に、番号付きの論点 1（テストの実行経路のフラグの `-v`）とその選択肢が続く。
+  - 「背景」の終わりに、ラベル「決めることと選択肢」の項目。その項目は、論点を足したタスクを述べる文と、それより前の決定の論点がこの形で記録されていないことを述べる文で始まる。その後に、番号付きの論点 1（テストの実行経路のフラグの `-v`）とその選択肢が続く。
   - 「決定」の既存の文のうち、テストの実行経路のフラグを書いた箇所が `-tags test -race` を書くこと。
   - 「決定」の既存の文の後に、見出し `### 1.` で始まり `（論点 1）` で終わる小見出し。その下に、選んだもの（`-v` を外してそろえること）と理由の項目を持つ。
   - 「採らなかった案」の既存の文の後に、`（決定 1）` で終わる小見出し。その下に、`-v` を付けたままでの統一と、issue #1356 で採らなかった 2 つの案（出力からの失敗箇所の抽出、`finish` だけの別ターゲット）を、それぞれの理由とともに持つ。
   - 「採らなかった案」の、`make test` が `-v` のままで pre-commit だけを `-v` なしにする案であると読める題名と文の項（元の「pre-commit の `-race` 付き・`-v` なしでの実行」の項）。「採らなかった案」には、「`make test` からの `-v` 削除による `-v` なし統一」の項はない。
   - 「経緯」の終わりに、この変更の項と、本書へのリンク。
+  - 「決定」に、issue #1356 へリンクした食い違いの項がないこと（本書の PR が足し、実装の PR が除く。[adr.md](../../dev/conventions/adr.md) の「Discrepancy statements」）。
 
 ### 3.2. 信頼できない入力の境界 (Untrusted Input Boundaries)
 
@@ -166,7 +167,7 @@ PR #1352 の `/runpr` で、`/fixpr` の Phase 4 の `fixprguard finish` が `bu
 
 - `-v` は `go test` の表示を変えるフラグで（`go help testflag`）、外してもテストの実行時間は変わらない。出力が減るだけである。
 - 変更の後、最初の `make test` と pre-commit の `go-test` フックは、`-v` 付きで作られたテスト結果キャッシュを使えないので、1 回だけ全パッケージを走らせ直す。その後は、`make test` と同じシェルから走らせた実行経路の間で、今と同じようにビルドキャッシュとテスト結果キャッシュを共有する（AC-06）。
-- `finish` が返す 16 KiB の `output` は、JSON のエスケープの後も、Claude Code がシェルの出力をファイルに退避する大きさ（約 30,000 文字）より小さい（§1「末尾の上限の値」）。ほかのハーネスで出力がエージェントにまるごと届くかは、設計で確かめる（[design_handoff.md](design_handoff.md) H-04）。
+- `finish` が返す 16 KiB の `output` は、ふつうの `go test` の出力なら、JSON のエスケープの後も、Claude Code がシェルの出力をファイルに退避する大きさ（約 30,000 文字）より小さい見込みである（§1「末尾の上限の値」）。エスケープで長くなる文字の多い出力の扱いと、Claude Code を含む各ハーネスで出力がエージェントにまるごと届くかは、設計で確かめる（[design_handoff.md](design_handoff.md) H-04）。
 
 ### 4.2. セキュリティ (Security)
 
