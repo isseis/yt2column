@@ -108,8 +108,14 @@ func TestRunprWorkflowFixprCap(t *testing.T) {
 	}
 	bad := records(t, 1)
 	bad[0].Start.Step = "mergemain"
-	if got := w.Decide(WorkflowStepRunpr, AssignmentOutcomeThreads, bad); got != (WorkflowDecision{Kind: TransitionStop, Stop: StaffStopUnreadable}) {
-		t.Errorf("an assignment of an unreadable step: %+v, want unreadable", got)
+	for _, from := range []WorkflowStep{WorkflowStepRunpr, WorkflowStepFixpr} {
+		outcome := AssignmentOutcomeThreads
+		if from == WorkflowStepFixpr {
+			outcome = AssignmentOutcomeNoThreads
+		}
+		if got := w.Decide(from, outcome, bad); got != (WorkflowDecision{Kind: TransitionStop, Stop: StaffStopUnreadable}) {
+			t.Errorf("after %s with an assignment of an unreadable step: %+v, want unreadable", from.Name(), got)
+		}
 	}
 }
 

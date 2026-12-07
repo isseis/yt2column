@@ -170,8 +170,9 @@ const procStatusLimit = 64 << 10
 
 // readProcParents lists the processes of fsys once and reads each one's
 // parent from its status file. Contract: only a name of procPIDName is read;
-// a process whose status is gone after the listing (it ended) is left out of
-// the table; a status file with no PPid: line, more than one, or one of
+// a process whose status is gone after the listing (it ended), or hidden
+// from this user (hidepid), is left out of the table, so a walk that reaches
+// it fails as a parent not listed; a status file with no PPid: line, more than one, or one of
 // another form is unreadable, and so is any other failure.
 func readProcParents(fsys fs.FS) (parentTable, error) {
 	entries, err := fs.ReadDir(fsys, ".")
@@ -201,7 +202,8 @@ func readProcParents(fsys fs.FS) (parentTable, error) {
 // or ended when the file is gone or the process ended while it was read.
 func readProcPPid(fsys fs.FS, pid string) (ppid string, ended bool, err error) {
 	f, err := fsys.Open(path.Join(pid, "status"))
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) {
+		// Ended, or another user's process that hidepid hides.
 		return "", true, nil
 	}
 	if err != nil {

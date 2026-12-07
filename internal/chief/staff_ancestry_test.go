@@ -7,8 +7,6 @@ import (
 	"errors"
 	"io/fs"
 	"maps"
-	"os"
-	"path/filepath"
 	"slices"
 	"syscall"
 	"testing"
@@ -114,6 +112,37 @@ func (f esrchFS) Open(name string) (fs.File, error) {
 		return esrchFile{file}, nil
 	}
 	return file, err
+}
+
+// hiddenFS is a /proc whose status of one process cannot be opened, as
+// hidepid makes another user's process.
+type hiddenFS struct {
+	fstest.MapFS
+	pid string
+}
+
+func (f hiddenFS) Open(name string) (fs.File, error) {
+	if name == f.pid+"/status" {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrPermission}
+	}
+	return f.MapFS.Open(name)
+}
+
+// TestReadProcParentsHiddenProcess checks that a process hidepid hides is
+// left out of the table, and that a walk reaching it is unreadable.
+func TestReadProcParentsHiddenProcess(t *testing.T) {
+	t.Parallel()
+	fsys := hiddenFS{MapFS: fstest.MapFS{"1/status": procStatus("PPid:\t0\n"), "5/status": procStatus("PPid:\t1\n"), "7/status": procStatus("PPid:\t5\n")}, pid: "5"}
+	got, err := readProcParents(fsys)
+	if err != nil {
+		t.Fatalf("readProcParents: %v", err)
+	}
+	if want := (parentTable{1: 0, 7: 5}); !maps.Equal(got, want) {
+		t.Errorf("table = %v, want %v", got, want)
+	}
+	if _, err := got.ancestorsOf(7); !errors.Is(err, errProcessList) {
+		t.Errorf("walk through the hidden process: %v, want errProcessList", err)
+	}
 }
 
 // TestReadProcParentsProcessReapedWhileRead checks that a process reaped
@@ -278,29 +307,6 @@ func TestIdentifyStaffCaller(t *testing.T) {
 		_, err := identifyStaffCaller(context.Background(), w.a, candidates(t))
 		requireRefusal(t, err, AncestryUnverifiable)
 	})
-}
-
-// recordsSnapshot returns the names and contents of the files in records'
-// directory, a directory (an exclusion) by its name.
-func recordsSnapshot(t *testing.T, records WorkspaceRecords) map[string]string {
-	t.Helper()
-	entries, err := os.ReadDir(records.dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out := map[string]string{}
-	for _, e := range entries {
-		if e.IsDir() {
-			out[e.Name()] = "<directory>"
-			continue
-		}
-		data, err := os.ReadFile(filepath.Join(records.dir, e.Name()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		out[e.Name()] = string(data)
-	}
-	return out
 }
 
 // TestStaffNextRefusesOtherPane checks the staff-next check against the

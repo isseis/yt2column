@@ -100,7 +100,7 @@
 | `state.go`・`snapshot.go`・`pending.go`・`table.go`・`removal.go` | 同上 | 行の印、選択肢を作らない、削除の候補にしない | PR-2 |
 | `internal/chief/records.go:1086` の `cleanup` | staff の記録を知らない | 依頼の記録・待ちの記録・run の終わりの記録の片付け | PR-5 |
 | `internal/chief/runner.go:78-136` | herdr・git・gh だけ | 絶対パスの `ps` を走らせる口（macOS の親の一覧だけが使う） | PR-5 |
-| `internal/chief/herdr.go:465-520` の `PaneWriter` | chief の workspace を拒む | `StaffPaneWriter` を足す | PR-5 |
+| `internal/chief/herdr.go:465-520` の `PaneWriter` | chief の workspace を拒む | `StaffPaneWriter` を新しい `internal/chief/staff_send.go` に足す | PR-5 |
 | `internal/privatefile` | 上書きしない作成（`Create`）だけ | 所有者だけが読める一時のファイルからの rename による置き換え（`Replace`） | PR-5 |
 | `internal/chief/construction_test.go:20` の `guardedTypes` | 今の型だけ | 新しい型を、その型を足す PR で足す（下の「型の構築の経路」） | PR-2・5 |
 | `cmd/chief/main.go:163-230` | どのサブコマンドも `ResolveOwner` を通り、`start` 以外はロックの持ち主を確かめる | staff のサブコマンドはその前で振り分け、どちらも行わない（設計書 3.2.1） | PR-6 |

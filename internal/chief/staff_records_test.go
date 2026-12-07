@@ -607,6 +607,7 @@ func TestAssignmentRecordNotOverwritten(t *testing.T) {
 		t.Fatal(err)
 	}
 	second := validAssignmentStart(testStaffRunID, 10, WorkflowStepRunpr)
+	second.Branch = "isseis/caf\u00e9" // git accepts a branch name beyond ASCII
 	if err := held.BeginAssignment(second); err != nil {
 		t.Fatal(err)
 	}
@@ -806,18 +807,19 @@ func TestStaffRecordsStrictReadOfRun(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			held := heldStaffRecords(t)
-			// A readable first assignment, so the list fails as a whole.
-			if err := held.BeginAssignment(validAssignmentStart(testStaffRunID, 2, WorkflowStepRunpr)); err != nil {
+			// A readable first assignment, read before the bad one, so the
+			// list fails as a whole and returns nothing of it.
+			if err := held.BeginAssignment(validAssignmentStart(testStaffRunID, 1, WorkflowStepRunpr)); err != nil {
 				t.Fatal(err)
 			}
 			switch c.name {
 			case "start":
-				writeStaffFile(t, held.WorkspaceRecords, assignmentFile(testStaffRunID, 1, "start"), []byte(c.data))
+				writeStaffFile(t, held.WorkspaceRecords, assignmentFile(testStaffRunID, 2, "start"), []byte(c.data))
 			case "end":
-				if err := held.BeginAssignment(validAssignmentStart(testStaffRunID, 1, WorkflowStepRunpr)); err != nil {
+				if err := held.BeginAssignment(validAssignmentStart(testStaffRunID, 2, WorkflowStepRunpr)); err != nil {
 					t.Fatal(err)
 				}
-				writeStaffFile(t, held.WorkspaceRecords, assignmentFile(testStaffRunID, 1, "end"), []byte(c.data))
+				writeStaffFile(t, held.WorkspaceRecords, assignmentFile(testStaffRunID, 2, "end"), []byte(c.data))
 			case "wait":
 				writeStaffFile(t, held.WorkspaceRecords, staffWaitFile(testStaffRunID, 1), []byte(c.data))
 			case "run end":
@@ -827,7 +829,7 @@ func TestStaffRecordsStrictReadOfRun(t *testing.T) {
 			if read == nil {
 				read = func(r WorkspaceRecords) error {
 					got, err := r.Assignments(testStaffRunID)
-					if err == nil {
+					if got != nil {
 						t.Errorf("read %+v", got)
 					}
 					return err
@@ -840,6 +842,24 @@ func TestStaffRecordsStrictReadOfRun(t *testing.T) {
 	}
 }
 
+// TestStaffRecordOverTheSizeIsNotWritten checks that a record the reader
+// would refuse for its size is not written, so a run's list stays readable.
+func TestStaffRecordOverTheSizeIsNotWritten(t *testing.T) {
+	t.Parallel()
+	held := heldStaffRecords(t)
+	if err := held.BeginAssignment(validAssignmentStart(testStaffRunID, 1, WorkflowStepRunpr)); err != nil {
+		t.Fatal(err)
+	}
+	end := validAssignmentEnd(testStaffRunID, 1, staffTestTime.Add(time.Hour))
+	end.Session = new(strings.Repeat("s", recordLimit))
+	if err := held.EndAssignment(end); !errors.Is(err, errRecord) {
+		t.Fatalf("EndAssignment = %v, want errRecord", err)
+	}
+	if _, ok := recordsSnapshot(t, held.WorkspaceRecords)[assignmentFile(testStaffRunID, 1, partEnd)]; ok {
+		t.Error("the end over the size was written")
+	}
+}
+
 // TestCleanupStaffRecords checks what chief's start removes of the staff
 // records and what it keeps: records of exactly 14 days are kept and older
 // ones removed; an assignment without an end, every record of the active
@@ -848,7 +868,9 @@ func TestStaffRecordsStrictReadOfRun(t *testing.T) {
 func TestCleanupStaffRecords(t *testing.T) {
 	t.Parallel()
 	now := staffTestTime.Add(30 * 24 * time.Hour)
-	exactly := now.Add(-staffRecordMaxAge)
+	// The 14 days are written apart from the constant, so a change of it
+	// fails this test.
+	exactly := now.Add(-14 * 24 * time.Hour)
 	older := exactly.Add(-time.Nanosecond)
 	const (
 		runOld = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -957,4 +979,27 @@ func TestCleanupStaffRecords(t *testing.T) {
 			t.Error("the unreadable record was removed")
 		}
 	})
+}
+
+// recordsSnapshot returns the names and contents of the files in records'
+// directory, a directory (an exclusion) by its name.
+func recordsSnapshot(t *testing.T, records WorkspaceRecords) map[string]string {
+	t.Helper()
+	entries, err := os.ReadDir(records.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, e := range entries {
+		if e.IsDir() {
+			out[e.Name()] = "<directory>"
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(records.dir, e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[e.Name()] = string(data)
+	}
+	return out
 }

@@ -12,7 +12,10 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/isseis/yt2column/internal/chief/paneinput"
 	"github.com/isseis/yt2column/internal/fixprguard"
@@ -579,10 +582,16 @@ const (
 	prStateClosed            = "closed"
 )
 
-// staffValueForm is the form of a value a staff record keeps from git or the
-// routing table (a branch, a model, an effort): printable ASCII without a
-// blank, so no newline or control character is written or read back.
-var staffValueForm = regexp.MustCompile(`^[!-~]+$`)
+// validStaffValue reports whether s may be a value a staff record keeps
+// from git or the routing table (a branch, a model, an effort): non-empty
+// UTF-8 without a blank or a control character, so no newline is written or
+// read back; a branch git accepts holds neither.
+func validStaffValue(s string) bool {
+	if s == "" || !utf8.ValidString(s) {
+		return false
+	}
+	return !strings.ContainsFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) })
+}
 
 // AssignmentStart is written before the first input of an assignment. The
 // string fields that name a kind hold one of the names chief_architecture.md
@@ -686,7 +695,7 @@ func (a AssignmentStart) check() error {
 	if err := a.checkStep(file); err != nil {
 		return err
 	}
-	if !staffValueForm.MatchString(a.Branch) {
+	if !validStaffValue(a.Branch) {
 		return recordFault(file, "invalid branch")
 	}
 	if a.PR != nil {
@@ -700,7 +709,7 @@ func (a AssignmentStart) check() error {
 	if a.Agent != agentLabel(paneinput.AgentClaudeCode) && a.Agent != agentLabel(paneinput.AgentOpenCode) {
 		return recordFault(file, "unknown agent")
 	}
-	if !staffValueForm.MatchString(a.Model) || !staffValueForm.MatchString(a.Effort) {
+	if !validStaffValue(a.Model) || !validStaffValue(a.Effort) {
 		return recordFault(file, "invalid model or effort")
 	}
 	if !commitID.MatchString(a.Head) || a.Threads < 0 {
@@ -851,6 +860,14 @@ func (e StaffRunEnd) check() error {
 func (h *HeldWorkspace) createStaffRecord(name string, rec interface{ check() error }) error {
 	if err := rec.check(); err != nil {
 		return err
+	}
+	data, err := json.Marshal(rec)
+	if err != nil {
+		return err
+	}
+	if len(data) > recordLimit {
+		// The reader refuses a record over the limit.
+		return recordFault(name, "over the size of a record")
 	}
 	return h.store().create(name, rec)
 }

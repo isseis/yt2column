@@ -358,6 +358,14 @@ func (w StaffWorkflow) Decide(step WorkflowStep, outcome AssignmentOutcome, done
 	if !ok {
 		return WorkflowDecision{Kind: TransitionStop, Stop: StaffStopUnreadable}
 	}
+	steps := make([]WorkflowStep, 0, len(done))
+	for _, d := range done {
+		s, ok := parseWorkflowStep(d.Start.Step)
+		if !ok {
+			return WorkflowDecision{Kind: TransitionStop, Stop: StaffStopUnreadable}
+		}
+		steps = append(steps, s)
+	}
 	switch t.kind {
 	case TransitionEnd:
 		return WorkflowDecision{Kind: TransitionEnd}
@@ -367,11 +375,7 @@ func (w StaffWorkflow) Decide(step WorkflowStep, outcome AssignmentOutcome, done
 		}
 		if t.capLimit > 0 {
 			n := 0
-			for _, d := range done {
-				s, ok := parseWorkflowStep(d.Start.Step)
-				if !ok {
-					return WorkflowDecision{Kind: TransitionStop, Stop: StaffStopUnreadable}
-				}
+			for _, s := range steps {
 				if s == t.next {
 					n++
 				}
