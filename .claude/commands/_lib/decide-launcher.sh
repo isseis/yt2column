@@ -58,6 +58,7 @@ EXTRACT_PATHS=(
 	internal/strictjson
 	internal/gitstate
 	internal/gitmerge
+	internal/relayinputs
 )
 
 EXIT_CODE=2

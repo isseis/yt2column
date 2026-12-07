@@ -155,7 +155,7 @@
   - テスト: 系統と系列の形、出力の行と答えの行の往復、知らない版・知らない行・形の誤り・過不足の拒否（設計書 7 章）。
   - 同じ commit で `package_reference.md` に `internal/relayinputs` の行を足す。
   - 完了の条件: `go test -tags test ./internal/relayinputs/` と `TestPackageReferenceListsPackages` が通る。
-- [ ] **ステップ 1-3: 「Model families」の表と、その読み取りを足す**（設計書 3.3）
+- [x] **ステップ 1-3: 「Model families」の表と、その読み取りを足す**（設計書 3.3）
   - 対象: `.claude/commands/_context.md`、`internal/decide/model_families.go`・`model_families_test.go`（新規）、`.claude/commands/_lib/decide-launcher.sh`、`internal/godepstest/godepstest_test.go`
   - `_context.md` の「Harness model mapping」の後に `### Model families` の節を足し、設計書 3.3 の初めの行を書く。
   - 表を読み、全体を検査する関数を書く。モデルの ID の照合と重なりの検査は `modelPattern` と `patternsOverlap` を使い回す。表にない ID は `unknown` を返す。
