@@ -87,6 +87,9 @@ var (
 	// ErrOpenPrompts reports the begin records of other relay prompts still
 	// in the git directory; an *OpenPromptsError lists them.
 	ErrOpenPrompts = errors.New("other relay prompts are open")
+	// ErrResultRejected reports a result file of another form; a
+	// *ResultRejectedError names the rule.
+	ErrResultRejected = errors.New("result file rejected")
 
 	// errMention rejects post text that contains any mention in
 	// RejectedMentions: a post from the user's account must not invoke an

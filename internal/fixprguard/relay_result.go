@@ -1,8 +1,17 @@
 package fixprguard
 
 import (
+	"bytes"
+	"fmt"
+	"io"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/isseis/yt2column/internal/relayinputs"
 )
 
 // The result file's fixed words. The prompt's result format section and the
@@ -136,4 +145,499 @@ func validRelayModel(s string) bool {
 		}
 	}
 	return !strings.ContainsAny(s, relayModelRejectedChars) && !closingReference.MatchString(s)
+}
+
+// RelayRejection names the rule a result file broke. A rejection refuses the
+// whole file: no finding of it is judged.
+type RelayRejection string
+
+// The rules a result file is rejected by.
+const (
+	RejectEncoding RelayRejection = "encoding"
+	RejectTooLarge RelayRejection = "too-large"
+	RejectHeader   RelayRejection = "header"
+	RejectPromptID RelayRejection = "prompt-id"
+	RejectRange    RelayRejection = "range"
+	RejectFindings RelayRejection = "findings"
+)
+
+// ResultRejectedError is a rejected result file. It names the rule only,
+// never a value of the file.
+type ResultRejectedError struct {
+	Rule RelayRejection
+}
+
+func (e *ResultRejectedError) Error() string {
+	return ErrResultRejected.Error() + ": " + string(e.Rule)
+}
+
+// Unwrap lets errors.Is match ErrResultRejected.
+func (e *ResultRejectedError) Unwrap() error { return ErrResultRejected }
+
+func rejectResult(rule RelayRejection) error { return &ResultRejectedError{Rule: rule} }
+
+// LocationKind is the kind of a finding's location. The zero value is not a
+// kind.
+type LocationKind int
+
+// The location kinds.
+const (
+	LocationInvalid LocationKind = iota
+	LocationFileLines
+	LocationFile
+	LocationPRBody
+	LocationCommit
+)
+
+// MarshalText names the kind for the JSON output.
+func (k LocationKind) MarshalText() ([]byte, error) {
+	switch k {
+	case LocationFileLines:
+		return []byte("file-lines"), nil
+	case LocationFile:
+		return []byte("file"), nil
+	case LocationPRBody:
+		return []byte("pr-body"), nil
+	case LocationCommit:
+		return []byte("commit"), nil
+	default:
+		return nil, errUnknownEnum
+	}
+}
+
+// FindingIndex is one well-formed finding's number, location, and the
+// reviewer's severity (empty when it gave none, or a value not one of the
+// three). Path is set for the two file kinds, Start and End for file lines,
+// and Commit for a commit message.
+type FindingIndex struct {
+	Number   int          `json:"number"`
+	Kind     LocationKind `json:"kind"`
+	Path     string       `json:"path,omitempty"`
+	Start    int          `json:"start,omitempty"`
+	End      int          `json:"end,omitempty"`
+	Commit   string       `json:"commit,omitempty"`
+	Severity string       `json:"severity,omitempty"`
+}
+
+// relayLocations is what a location must name: a path the range changed or
+// that git tracks at HEAD (git-ignored paths and paths under .git left out by
+// the caller), and a commit of the range.
+type relayLocations struct {
+	paths   map[string]struct{}
+	commits map[string]struct{}
+}
+
+// relayFinding is one finding of a result file: its number and its text
+// after the delimiter line.
+type relayFinding struct {
+	number int
+	lines  []string
+}
+
+// relayResult is a result file that passed the check.
+type relayResult struct {
+	model  string
+	family relayinputs.Family
+	// findings are the well-formed findings, in order.
+	findings []FindingIndex
+	// bodies are the texts of the well-formed findings, in the same order.
+	bodies []string
+	// malformed are the numbers of the findings whose fields do not pass.
+	malformed []int
+}
+
+// checkRelayResult checks a result file against the prompt's values. Contract:
+// the file is untrusted. It is accepted only in the form the prompt's format
+// section gives, and never repaired; a rejection names only the rule
+// (encoding, too-large, header, prompt-id, range, findings, in that order of
+// checking), and a finding whose fields do not pass is returned by number
+// only. data holds at most maxRelayResultBytes+1 bytes of the file.
+func checkRelayResult(data []byte, values relayValues, loc relayLocations) (relayResult, error) {
+	if len(data) > maxRelayResultBytes {
+		return relayResult{}, rejectResult(RejectTooLarge)
+	}
+	if !validRelayEncoding(data) {
+		return relayResult{}, rejectResult(RejectEncoding)
+	}
+	lines := strings.Split(string(data), "\n")
+	if lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+	header, rest, err := parseRelayHeader(lines)
+	if err != nil {
+		return relayResult{}, err
+	}
+	if header.prompt != values.prompt.String() {
+		return relayResult{}, rejectResult(RejectPromptID)
+	}
+	if header.rng != values.rng.Base+".."+values.rng.Head {
+		return relayResult{}, rejectResult(RejectRange)
+	}
+	findings, err := splitRelayFindings(rest)
+	if err != nil {
+		return relayResult{}, err
+	}
+	result := relayResult{model: header.model, family: header.family}
+	for _, f := range findings {
+		index, body, ok := checkRelayFinding(f, loc)
+		if !ok {
+			result.malformed = append(result.malformed, f.number)
+			continue
+		}
+		result.findings = append(result.findings, index)
+		result.bodies = append(result.bodies, body)
+	}
+	return result, nil
+}
+
+// utf8BOM is the byte order mark in UTF-8.
+const utf8BOM = "\xef\xbb\xbf"
+
+// validRelayEncoding reports valid UTF-8 with no byte order mark and no
+// control character but line feed and tab (NUL, CR, DEL, and C1 included).
+func validRelayEncoding(data []byte) bool {
+	if !utf8.Valid(data) || bytes.HasPrefix(data, []byte(utf8BOM)) {
+		return false
+	}
+	return !strings.ContainsFunc(string(data), func(r rune) bool {
+		return r != '\n' && r != '\t' && unicode.IsControl(r)
+	})
+}
+
+// relayHeader is the header of a result file once each item passed its form.
+type relayHeader struct {
+	model  string
+	family relayinputs.Family
+	rng    string
+	prompt string
+}
+
+// relayRangeForm is the form of the header's range.
+var relayRangeForm = regexp.MustCompile(`^[0-9a-f]{40}\.\.[0-9a-f]{40}$`)
+
+// parseRelayHeader reads the header from the first line: the four items, each
+// once, in any order, with no other line, ended by relayHeaderEnd. Anything
+// else, and an item value of another form, is the header rule. It returns the
+// lines after the end line.
+func parseRelayHeader(lines []string) (relayHeader, []string, error) {
+	values := map[string]string{}
+	for i, line := range lines {
+		if line == relayHeaderEnd {
+			if len(values) != len(relayHeaderItems()) {
+				return relayHeader{}, nil, rejectResult(RejectHeader)
+			}
+			h, err := relayHeaderFrom(values)
+			return h, lines[i+1:], err
+		}
+		name, value, ok := strings.Cut(line, ": ")
+		if !ok || !slices.Contains(relayHeaderItems(), name) {
+			return relayHeader{}, nil, rejectResult(RejectHeader)
+		}
+		if _, dup := values[name]; dup {
+			return relayHeader{}, nil, rejectResult(RejectHeader)
+		}
+		values[name] = value
+	}
+	return relayHeader{}, nil, rejectResult(RejectHeader)
+}
+
+func relayHeaderFrom(values map[string]string) (relayHeader, error) {
+	h := relayHeader{model: values[relayHeaderModel], rng: values[relayHeaderRange], prompt: values[relayHeaderPrompt]}
+	family, err := relayinputs.ParseFamily(values[relayHeaderFamily])
+	if err != nil || !validRelayModel(h.model) || !relayRangeForm.MatchString(h.rng) {
+		return relayHeader{}, rejectResult(RejectHeader)
+	}
+	if _, err := ParseRelayPromptID(h.prompt); err != nil {
+		return relayHeader{}, rejectResult(RejectHeader)
+	}
+	h.family = family
+	return h, nil
+}
+
+// relayHeaderLine matches a line in the form of a header item or the end
+// line; one inside a finding, outside a code block, rejects the file.
+var relayHeaderLine = regexp.MustCompile(`^Relay-Review-(?:[A-Za-z-]+: |End$)`)
+
+// relayDelimiter matches a finding's delimiter line and captures its number.
+var relayDelimiter = regexp.MustCompile(`^### F([1-9][0-9]{0,8})$`)
+
+// relayFence tells a code block's opening line and returns its character and
+// its length; a line that is not one returns zero.
+func relayFence(line string) (byte, int) {
+	if line == "" || (line[0] != '`' && line[0] != '~') {
+		return 0, 0
+	}
+	n := len(line) - len(strings.TrimLeft(line, line[:1]))
+	if n < relayMinFence {
+		return 0, 0
+	}
+	return line[0], n
+}
+
+// closesFence reports whether line is only c, at least n times.
+func closesFence(line string, c byte, n int) bool {
+	return len(line) >= n && strings.Trim(line, string(c)) == ""
+}
+
+// splitRelayFindings reads what follows the header: empty lines, then
+// either relayNoFindings alone (with only empty lines after it) or findings
+// numbered from 1, at most maxRelayFindings. Outside a code block, a header
+// item or relayNoFindings inside a finding, a delimiter out of sequence, a
+// non-empty line before the first finding, and a code block left open are
+// the findings rule.
+func splitRelayFindings(lines []string) ([]relayFinding, error) {
+	i := 0
+	for i < len(lines) && lines[i] == "" {
+		i++
+	}
+	if i == len(lines) {
+		return nil, rejectResult(RejectFindings)
+	}
+	if lines[i] == relayNoFindings {
+		for _, line := range lines[i+1:] {
+			if line != "" {
+				return nil, rejectResult(RejectFindings)
+			}
+		}
+		return nil, nil
+	}
+	var findings []relayFinding
+	var fence byte
+	var fenceLen int
+	for _, line := range lines[i:] {
+		if fence != 0 {
+			if closesFence(line, fence, fenceLen) {
+				fence = 0
+			}
+			findings[len(findings)-1].lines = append(findings[len(findings)-1].lines, line)
+			continue
+		}
+		if m := relayDelimiter.FindStringSubmatch(line); m != nil {
+			if m[1] != strconv.Itoa(len(findings)+1) || len(findings) == maxRelayFindings {
+				return nil, rejectResult(RejectFindings)
+			}
+			findings = append(findings, relayFinding{number: len(findings) + 1})
+			continue
+		}
+		if findings == nil || line == relayNoFindings || relayHeaderLine.MatchString(line) {
+			return nil, rejectResult(RejectFindings)
+		}
+		fence, fenceLen = relayFence(line)
+		findings[len(findings)-1].lines = append(findings[len(findings)-1].lines, line)
+	}
+	if fence != 0 {
+		return nil, rejectResult(RejectFindings)
+	}
+	return findings, nil
+}
+
+// relayFieldLine matches a line that starts a field: a word of ASCII letters
+// and '-' starting with a capital letter, a colon, and a space.
+var relayFieldLine = regexp.MustCompile(`^([A-Z][A-Za-z-]*): `)
+
+// checkRelayFinding reads a finding's fields. A code block opens only at the
+// start of a line, as splitRelayFindings reads it. Outside a code block, a line in
+// the form of relayFieldLine starts a field (a heading not among relayFields
+// is an unknown field), and other lines continue the field before them. The
+// finding is well-formed when no non-empty line comes before the first
+// field, no field is unknown or repeated, every required field is there, no
+// field's value is blank, and the location passes. It returns the index and
+// the finding's text.
+func checkRelayFinding(f relayFinding, loc relayLocations) (FindingIndex, string, bool) {
+	known := map[string]relayField{}
+	for _, field := range relayFields() {
+		known[field.name] = field
+	}
+	values := map[string]*strings.Builder{}
+	var current *strings.Builder
+	var fence byte
+	var fenceLen int
+	for _, line := range f.lines {
+		if fence == 0 {
+			if m := relayFieldLine.FindStringSubmatch(line); m != nil {
+				if _, ok := known[m[1]]; !ok {
+					return FindingIndex{}, "", false
+				}
+				if _, dup := values[m[1]]; dup {
+					return FindingIndex{}, "", false
+				}
+				current = &strings.Builder{}
+				current.WriteString(strings.TrimPrefix(line, m[0]))
+				values[m[1]] = current
+				continue
+			}
+			fence, fenceLen = relayFence(line)
+		} else if closesFence(line, fence, fenceLen) {
+			fence = 0
+		}
+		if current == nil {
+			if line != "" {
+				return FindingIndex{}, "", false
+			}
+			continue
+		}
+		current.WriteString("\n" + line)
+	}
+	for _, field := range relayFields() {
+		v, ok := values[field.name]
+		if (field.required && !ok) || (ok && strings.TrimSpace(v.String()) == "") {
+			return FindingIndex{}, "", false
+		}
+	}
+	index, ok := parseRelayLocation(strings.TrimSpace(values[relayFieldLocation].String()), loc)
+	if !ok {
+		return FindingIndex{}, "", false
+	}
+	index.Number = f.number
+	if v, ok := values[relayFieldSeverity]; ok {
+		sev := strings.TrimSpace(v.String())
+		if slices.ContainsFunc(relaySeverities(), func(s relaySeverity) bool { return s.value == sev }) {
+			index.Severity = sev
+		}
+	}
+	return index, strings.Join(f.lines, "\n"), true
+}
+
+// relayLineNumber matches a line number: 1 or more, no leading zero, at most
+// nine digits.
+var relayLineNumber = regexp.MustCompile(`^[1-9][0-9]{0,8}$`)
+
+// parseRelayLocation reads a location in the order of relayLocationForms.
+// The value holds no white space, control character, non-ASCII character, or
+// relayLocationRejectedChars, and is at most maxRelayLocationLength bytes.
+func parseRelayLocation(s string, loc relayLocations) (FindingIndex, bool) {
+	if s == "" || len(s) > maxRelayLocationLength || strings.ContainsAny(s, relayLocationRejectedChars) {
+		return FindingIndex{}, false
+	}
+	for i := range len(s) {
+		if c := s[i]; c <= ' ' || c > '~' {
+			return FindingIndex{}, false
+		}
+	}
+	if s == relayLocationPRBody {
+		return FindingIndex{Kind: LocationPRBody}, true
+	}
+	if commit, ok := strings.CutPrefix(s, relayLocationCommitPrefix); ok && validHex(commit, sha1OIDLength) {
+		if _, inRange := loc.commits[commit]; !inRange {
+			return FindingIndex{}, false
+		}
+		return FindingIndex{Kind: LocationCommit, Commit: commit}, true
+	}
+	if i := strings.LastIndexByte(s, ':'); i >= 0 {
+		path, lines := s[:i], s[i+1:]
+		startText, endText, isRange := strings.Cut(lines, "-")
+		if !isRange {
+			endText = startText
+		}
+		if relayLineNumber.MatchString(startText) && relayLineNumber.MatchString(endText) {
+			start, _ := strconv.Atoi(startText)
+			end, _ := strconv.Atoi(endText)
+			if start > end || !relayPathKnown(path, loc) {
+				return FindingIndex{}, false
+			}
+			return FindingIndex{Kind: LocationFileLines, Path: path, Start: start, End: end}, true
+		}
+	}
+	if !relayPathKnown(s, loc) {
+		return FindingIndex{}, false
+	}
+	return FindingIndex{Kind: LocationFile, Path: s}, true
+}
+
+// relayPathKnown reports a repository-relative path with no "." or ".."
+// element, no empty element, and no leading "/", that names a file the range
+// changed or git tracks at HEAD.
+func relayPathKnown(path string, loc relayLocations) bool {
+	for elem := range strings.SplitSeq(path, "/") {
+		if elem == "" || elem == "." || elem == ".." {
+			return false
+		}
+	}
+	_, ok := loc.paths[path]
+	return ok
+}
+
+// Comparison is the result of comparing the reviewer's family or series with
+// one side's models (the authors, or the cross-checks). The zero value is
+// invalid and never written.
+type Comparison int
+
+// The comparison results.
+const (
+	ComparisonInvalid Comparison = iota
+	// ComparisonNone: the side has no model.
+	ComparisonNone
+	// ComparisonDifferent: no model of the side is the same.
+	ComparisonDifferent
+	// ComparisonIncomparable: no model is the same, and Other is on one side
+	// of a comparison, or the reviewer's series is not known.
+	ComparisonIncomparable
+	// ComparisonSame: a model of the side is the same.
+	ComparisonSame
+)
+
+// MarshalText names the result for the JSON output.
+func (c Comparison) MarshalText() ([]byte, error) {
+	switch c {
+	case ComparisonNone:
+		return []byte("none"), nil
+	case ComparisonDifferent:
+		return []byte("different"), nil
+	case ComparisonIncomparable:
+		return []byte("incomparable"), nil
+	case ComparisonSame:
+		return []byte("same"), nil
+	default:
+		return nil, errUnknownEnum
+	}
+}
+
+// compareFamily compares the reviewer's family with every model of a side:
+// the same when one model's family is the same (sameFamily; Other is never
+// the same), else incomparable when Other is on either side of a
+// comparison, else different; none when the side has no model.
+func compareFamily(reviewer relayinputs.Family, models []relayModel) Comparison {
+	switch {
+	case len(models) == 0:
+		return ComparisonNone
+	case slices.ContainsFunc(models, func(m relayModel) bool { return sameFamily(reviewer, m.family) }):
+		return ComparisonSame
+	case reviewer == relayinputs.FamilyOther || slices.ContainsFunc(models, func(m relayModel) bool { return m.family == relayinputs.FamilyOther }):
+		return ComparisonIncomparable
+	default:
+		return ComparisonDifferent
+	}
+}
+
+// compareSeries compares the series only where the families are the same: a
+// family result other than same is the series result too. With the same
+// family, a model of that family with the reviewer's series is the same, an
+// unknown reviewer series (the user was asked for one only when the
+// perspective changed) is incomparable, and otherwise it is different.
+func compareSeries(reviewer relayinputs.Family, series relayinputs.Series, models []relayModel) Comparison {
+	if c := compareFamily(reviewer, models); c != ComparisonSame {
+		return c
+	}
+	if series.IsZero() {
+		return ComparisonIncomparable
+	}
+	if slices.ContainsFunc(models, func(m relayModel) bool { return sameFamily(reviewer, m.family) && m.series == series }) {
+		return ComparisonSame
+	}
+	return ComparisonDifferent
+}
+
+// formatRelayFindings writes the findings file: for each well-formed finding,
+// a line F<n> and its text inside a Fence block, so the session reads the
+// text as data and no line of it can end the block.
+func formatRelayFindings(r relayResult, rand io.Reader) ([]byte, error) {
+	var b bytes.Buffer
+	for i, f := range r.findings {
+		block, err := Fence([]byte(r.bodies[i]), rand)
+		if err != nil {
+			return nil, err
+		}
+		fmt.Fprintf(&b, "F%d\n%s", f.Number, block.Text)
+	}
+	return b.Bytes(), nil
 }
