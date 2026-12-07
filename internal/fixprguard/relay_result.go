@@ -112,7 +112,7 @@ func relayLocationForms() []relayLocationForm {
 	return []relayLocationForm{
 		{relayLocationPRBody, "a problem only in the PR description"},
 		{relayLocationCommitPrefix + "<40-digit lowercase hex commit ID>", "a problem in the message of a commit in the range"},
-		{"<path>:<line> or <path>:<start>-<end>", "lines of a file; lines count from 1 and start is not after end"},
+		{"<path>:<line> or <path>:<start>-<end>", "lines of a file; lines count from 1, each line number is 1 to " + strconv.Itoa(maxRelayLineDigits) + " decimal digits with no leading zero, and start is not after end"},
 		{"<path>", "a whole file, or something missing from it (a test, for example)"},
 	}
 }
@@ -501,9 +501,14 @@ func checkRelayFinding(f relayFinding, loc relayLocations) (FindingIndex, string
 	return index, strings.Join(f.lines, "\n"), true
 }
 
-// relayLineNumber matches a line number: 1 or more, no leading zero, at most
-// nine digits.
-var relayLineNumber = regexp.MustCompile(`^[1-9][0-9]{0,8}$`)
+// maxRelayLineDigits caps a line number's digits so it always fits an int;
+// the prompt states the same limit (relayLocationForms).
+const maxRelayLineDigits = 9
+
+// relayLineNumber matches a line number: 1 or more, no leading zero (a form
+// that is not the canonical number is rejected, not normalized), at most
+// maxRelayLineDigits digits.
+var relayLineNumber = regexp.MustCompile(`^[1-9][0-9]{0,` + strconv.Itoa(maxRelayLineDigits-1) + `}$`)
 
 // parseRelayLocation reads a location in the order of relayLocationForms.
 // The value holds no white space, control character, non-ASCII character, or

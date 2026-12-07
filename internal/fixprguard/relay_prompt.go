@@ -476,7 +476,7 @@ func relayFormatSection(v relayValues, resultFile string) string {
 	for _, l := range relayLocationForms() {
 		fmt.Fprintf(&b, "- `%s`: %s.\n", l.form, l.meaning)
 	}
-	b.WriteString("\nA path is relative to the repository, with no `.` or `..` element and no leading `/`, and names a file the range changed or that git tracks at HEAD.\n\n")
+	b.WriteString("\nA path is relative to the repository, with no empty, `.`, or `..` element and no leading `/`. It names a file git tracks at HEAD, or a file the range deleted while nothing is at that path in the work tree. It never names a path git's ignore rules match, or a path with a `.git` element in any letter case.\n\n")
 	fmt.Fprintf(&b, "A line starting with %d or more backticks or tildes opens a code block, closed by a line of only the same character, at least as many. A run after a field's heading, on the same line, opens none: start a code block on a line of its own. Close every code block; one left open rejects the whole file. Inside one, no line is read as a finding, a field, a header item, or `%s`.\n\n", relayMinFence, relayNoFindings)
 	fmt.Fprintf(&b, "The file is valid UTF-8 of at most %d bytes, with no byte order mark, no NUL, and no control character other than line feed and tab.\n", maxRelayResultBytes)
 	return b.String()

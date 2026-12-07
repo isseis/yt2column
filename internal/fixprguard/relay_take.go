@@ -121,8 +121,9 @@ func relayGitStateStop(err error) error {
 //     checked-out branch (ErrWrongBranch), its head commit against the
 //     prompt's head (ErrHeadDrift), and its URL against the prompt's
 //     (ErrInvalidInput);
-//  5. the locations, read with the work tree checked clean again after
-//     them, and the result file (checkRelayResult);
+//  5. the locations, read with the git state compared with the baseline
+//     again (as in 1) and the work tree checked clean again after them,
+//     and the result file (checkRelayResult);
 //  6. the findings file is created new (ErrNotRegular when the path is
 //     taken).
 func (w *Worktree) RelayTake(ctx context.Context, gh *GitHub, req RelayTakeRequest) (TakeResult, error) {
@@ -135,11 +136,14 @@ func (w *Worktree) RelayTake(ctx context.Context, gh *GitHub, req RelayTakeReque
 	}
 	id := req.Token.PromptID()
 	extra := func(ctx context.Context) error { return w.compareRelayExtra(ctx, req.Token.extra()) }
-	_, err := w.compareStateWith(ctx, base, relayRecords(id), extra, headRule{kind: headIsCommit, commit: base.head}, checkWithRemote)
-	if err != nil {
-		return TakeResult{}, relayGitStateStop(err)
+	checkState := func() error {
+		_, err := w.compareStateWith(ctx, base, relayRecords(id), extra, headRule{kind: headIsCommit, commit: base.head}, checkWithRemote)
+		if err != nil {
+			return relayGitStateStop(err)
+		}
+		return w.CheckClean(ctx)
 	}
-	if err := w.CheckClean(ctx); err != nil {
+	if err := checkState(); err != nil {
 		return TakeResult{}, err
 	}
 	promptData, resultData, err := w.readRelayFiles(req.PR.number, id)
@@ -154,7 +158,8 @@ func (w *Worktree) RelayTake(ctx context.Context, gh *GitHub, req RelayTakeReque
 	if err != nil {
 		return TakeResult{}, err
 	}
-	// The git state matched, so the checked-out branch is the baseline's.
+	// The git state matched, so the checked-out branch is the baseline's
+	// (compared again after the locations, as gh may have waited long).
 	if digestString(pr.headBranch) != base.branch {
 		return TakeResult{}, ErrWrongBranch
 	}
@@ -170,9 +175,10 @@ func (w *Worktree) RelayTake(ctx context.Context, gh *GitHub, req RelayTakeReque
 	if err != nil {
 		return TakeResult{}, err
 	}
-	// The locations were read from the work tree checked clean above; a
-	// change since then stops the take.
-	if err := w.CheckClean(ctx); err != nil {
+	// CheckClean alone misses a switch to another clean branch or HEAD while
+	// gh ran, so the whole state is compared again before the result is
+	// judged against the locations read from it.
+	if err := checkState(); err != nil {
 		return TakeResult{}, err
 	}
 	result, err := checkRelayResult(resultData, values, loc)

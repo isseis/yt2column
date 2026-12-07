@@ -46,12 +46,14 @@ func ParseRelayPRArg(s string) (RelayPRArg, error) {
 		}
 		return RelayPRArg{number: pr}, nil
 	}
-	repoPart, digits, ok := strings.Cut(rest, relayPRURLPull)
-	if !ok {
+	// Split into exactly four elements, not at the first "/pull/", so a
+	// repository named "pull" is read as the repository.
+	parts := strings.Split(rest, "/")
+	if len(parts) != 4 || "/"+parts[2]+"/" != relayPRURLPull {
 		return RelayPRArg{}, fmt.Errorf("%w: PR URL", ErrInvalidInput)
 	}
-	owner, repo, ok := strings.Cut(repoPart, "/")
-	if !ok || !validRepoName(owner, false) || !validRepoName(repo, true) {
+	owner, repo, digits := parts[0], parts[1], parts[3]
+	if !validRepoName(owner, false) || !validRepoName(repo, true) {
 		return RelayPRArg{}, fmt.Errorf("%w: PR URL repository", ErrInvalidInput)
 	}
 	pr, err := ParsePRNumber(digits)

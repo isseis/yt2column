@@ -172,6 +172,15 @@ func TestRelayTakeStops(t *testing.T) {
 		}
 	}
 	promptHead := func(k relayTake) string { return k.r.head }
+	// whileGH makes a change while gh answers the PR view: a check made only
+	// before gh would miss it.
+	whileGH := func(change func(k relayTake)) func(k relayTake) []cmdrunnertestutil.Step {
+		return func(k relayTake) []cmdrunnertestutil.Step {
+			steps := open(k)
+			steps[len(steps)-1].Effect = func() error { change(k); return nil }
+			return steps
+		}
+	}
 	for _, tc := range []struct {
 		name   string
 		change func(t *testing.T, k relayTake)
@@ -215,6 +224,13 @@ func TestRelayTakeStops(t *testing.T) {
 		{"wrong_branch_on_github", nil, pr("OPEN", "main", "elsewhere", promptHead, false), ErrWrongBranch, false},
 		{"head_drift_on_github", nil, pr("OPEN", "main", testBranch, func(k relayTake) string { return k.r.base }, false), ErrHeadDrift, false},
 		{"findings_out_taken", nil, open, ErrNotRegular, true},
+		// A switch to another clean branch or HEAD while gh ran leaves the
+		// work tree clean, so only comparing the state again stops it.
+		{"wrong_branch_while_gh", nil, whileGH(func(k relayTake) { k.r.Git("checkout", "-q", "-b", "elsewhere") }), ErrWrongBranch, false},
+		{"head_drift_while_gh", nil, whileGH(func(k relayTake) {
+			k.r.Write("docs/notes/new.md", "x\n")
+			k.r.CommitAll("moved")
+		}), ErrHeadDrift, false},
 		// The same branch and head in another repository: the prompt names
 		// another PR.
 		{"prompt_for_another_pr", nil, func(k relayTake) []cmdrunnertestutil.Step {

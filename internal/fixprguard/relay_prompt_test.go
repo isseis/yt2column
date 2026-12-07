@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -132,12 +133,16 @@ func openPRJSON(r relayRepo) string { return relayPRJSON("OPEN", "main", testBra
 // relay records in the git directory.
 func relayWritten(t *testing.T, r relayRepo) (build, records []string) {
 	t.Helper()
-	if entries, err := os.ReadDir(filepath.Join(r.Dir, relayBuildDir)); err == nil {
-		for _, e := range entries {
-			build = append(build, e.Name())
-		}
+	// Only a missing build/ means nothing was written; any other read
+	// failure (such as build being a file) must not pass as an empty list.
+	entries, err := os.ReadDir(filepath.Join(r.Dir, relayBuildDir))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("read %s: %v", relayBuildDir, err)
 	}
-	entries, err := os.ReadDir(filepath.Join(r.Dir, ".git"))
+	for _, e := range entries {
+		build = append(build, e.Name())
+	}
+	entries, err = os.ReadDir(filepath.Join(r.Dir, ".git"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -645,6 +650,10 @@ func TestParseRelayPRArg(t *testing.T) {
 		if _, err := ParseRelayPRArg(s); err != nil {
 			t.Errorf("ParseRelayPRArg(%q) = %v", s, err)
 		}
+	}
+	// A repository named "pull" is the repository, not the separator.
+	if arg, err := ParseRelayPRArg("https://github.com/acme/pull/pull/42"); err != nil || arg.owner != "acme" || arg.repo != "pull" || arg.number.String() != "42" {
+		t.Errorf("ParseRelayPRArg(repository pull) = %+v, %v", arg, err)
 	}
 	for _, s := range []string{
 		"", "-1", "0", "42a", "#42",

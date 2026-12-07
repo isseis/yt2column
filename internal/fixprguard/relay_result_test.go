@@ -169,6 +169,7 @@ func TestRelayResultAcceptedShapes(t *testing.T) {
 		{"optional_fields_left_out", validHeader() + "### F1\nLocation: pr-body\nProblem: p\nIntroduced: pre-existing\nHarm: h\nVerification: v\n", 1},
 		{"empty_lines_before_first_field", validHeader() + "### F1\n\nLocation: pr-body\nProblem: p\nIntroduced: x\nHarm: h\nVerification: v\n", 1},
 		{"location_at_length_cap", validHeader() + finding(1, capPath), 1},
+		{"line_at_digit_cap", validHeader() + finding(1, "docs/a.md:"+strings.Repeat("9", maxRelayLineDigits)), 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -188,8 +189,14 @@ func TestRelayResultAcceptedShapes(t *testing.T) {
 		if len(data) != maxRelayResultBytes {
 			t.Fatalf("size = %d", len(data))
 		}
-		if _, err := checkResult(t, data); err != nil {
-			t.Errorf("checkRelayResult = %v", err)
+		// A nil error alone would pass a take that sorted the only finding
+		// into malformed; F1 must be taken.
+		got, err := checkResult(t, data)
+		if err != nil {
+			t.Fatalf("checkRelayResult = %v", err)
+		}
+		if len(got.findings) != 1 || got.findings[0].Number != 1 || got.malformed != nil {
+			t.Errorf("findings = %+v, malformed = %v", got.findings, got.malformed)
 		}
 	})
 	t.Run("other_severity_dropped", func(t *testing.T) {
@@ -294,6 +301,7 @@ func TestRelayResultMalformed(t *testing.T) {
 		{"location_over_cap", loc(overCapPath)},
 		{"line_zero", loc("docs/a.md:0")},
 		{"line_leading_zero", loc("docs/a.md:01")},
+		{"line_over_digit_cap", loc("docs/a.md:1" + strings.Repeat("0", maxRelayLineDigits))},
 		{"start_after_end", loc("docs/a.md:5-3")},
 		{"path_unknown", loc("docs/b.md:1")},
 		{"path_unknown_file", loc("docs/b.md")},

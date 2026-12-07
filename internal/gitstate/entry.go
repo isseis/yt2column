@@ -325,9 +325,11 @@ var operationNames = []string{
 }
 
 // OpsDigest records each operation-in-progress name of d's per-worktree git
-// directory with DirDigest (a link at the name recorded as a link, never
-// followed) and returns the SHA-256 of the record. A zero d is ErrRead;
-// otherwise its error is DirDigest's.
+// directory with DirDigest and returns the SHA-256 of the record. A link at
+// the name is recorded as WriteEntry records a link: its text and its
+// target's record, which for a regular file includes the content digest and
+// for a directory only its type and permissions (the directory is not
+// walked). A zero d is ErrRead; otherwise its error is DirDigest's.
 func OpsDigest(d Dirs) (string, error) {
 	if !d.usable() {
 		return "", ErrRead
