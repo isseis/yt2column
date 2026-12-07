@@ -401,12 +401,17 @@ func removeTemp(temp string) error {
 // Contract: only a file of the shape Read accepts is replaced: a symbolic
 // link, a file that is not regular, a file of another owner, or a file of
 // another mode at path is refused with the *UnsafeError Read would give, and
-// left as it is. The content is written and synced under a temporary name in
-// the same directory, with exactly Mode whatever the umask, and renamed over
-// path, so a reader sees either the old file or the new one whole, even after
-// the process is killed; the rename replaces a name and never follows a link
-// put there after the check. The temporary name is removed on every failure;
-// when that fails too, the error is a *LeftoverError naming it.
+// left as it is. The existing file's shape is judged by Lstat before the
+// rename, so a file swapped at path between the check and the rename can
+// still be replaced; preventing concurrent changes to path relies on an
+// owner-only directory and caller-side exclusion shared by every operation
+// that mutates path (the same directory trust Remove and Create rely on).
+// The content is written and synced under a temporary name in the same
+// directory, with exactly Mode whatever the umask, and renamed over path, so
+// a reader sees either the old file or the new one whole, even after the
+// process is killed; the rename replaces a name and never follows a link put
+// there after the check. The temporary name is removed on every failure; when
+// that fails too, the error is a *LeftoverError naming it.
 func Replace(path string, content []byte) error {
 	info, err := os.Lstat(path)
 	switch {

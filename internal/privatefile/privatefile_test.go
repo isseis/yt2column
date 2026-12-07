@@ -1238,7 +1238,7 @@ func TestReplaceDoesNotFollowALinkPutAfterTheCheck(t *testing.T) {
 
 // TestReplaceFailureKeepsTheOldFile fails each step after the temporary file
 // is made and checks that the old file is still whole and no temporary name
-// is left.
+// is left, including when os.Rename itself fails.
 func TestReplaceFailureKeepsTheOldFile(t *testing.T) {
 	for _, step := range []struct {
 		name  string
@@ -1246,7 +1246,7 @@ func TestReplaceFailureKeepsTheOldFile(t *testing.T) {
 	}{
 		{"write fails", hookCreateBeforeWrite},
 		{"sync fails", hookCreateBeforeSync},
-		{"rename fails", hookReplaceBeforeRename},
+		{"before rename fails", hookReplaceBeforeRename},
 	} {
 		t.Run(step.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -1262,4 +1262,33 @@ func TestReplaceFailureKeepsTheOldFile(t *testing.T) {
 			requireNoTemp(t, dir)
 		})
 	}
+	t.Run("os.Rename fails", func(t *testing.T) {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "config.env")
+		writeFile(t, path, []byte("old"), Mode)
+		setHookForTest(t, func(point hookPoint, _ string) error {
+			if point == hookReplaceAfterLstat {
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(path, DirMode); err != nil {
+					t.Fatal(err)
+				}
+			}
+			return nil
+		})
+		err := Replace(path, []byte("new"))
+		pathErr, ok := errors.AsType[*fs.PathError](err)
+		linkErr, linkOK := errors.AsType[*os.LinkError](err)
+		// Renaming a regular file onto a directory fails with EISDIR on Linux
+		// and EEXIST on macOS APFS.
+		isRenameDirErr := errors.Is(err, syscall.EISDIR) || errors.Is(err, syscall.EEXIST)
+		if !ok || pathErr.Op != opReplace || pathErr.Path != path || !linkOK || linkErr.Op != "rename" || linkErr.New != path || !isRenameDirErr {
+			t.Fatalf("Replace: error = %v, want *fs.PathError{Op: %q, Path: %q} wrapping rename *os.LinkError (EISDIR or EEXIST)", err, opReplace, path)
+		}
+		if !lstat(t, path).IsDir() {
+			t.Error("the directory was replaced")
+		}
+		requireNoTemp(t, dir)
+	})
 }

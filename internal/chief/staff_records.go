@@ -582,10 +582,9 @@ const (
 	prStateClosed            = "closed"
 )
 
-// validStaffValue reports whether s may be a value a staff record keeps
-// from git or the routing table (a branch, a model, an effort): non-empty
-// UTF-8 without a blank or a control character, so no newline is written or
-// read back; a branch git accepts holds neither.
+// validStaffValue reports whether s may be a branch name a staff record keeps
+// from git: non-empty UTF-8 without a blank or a control character, so no
+// newline is written or read back; a branch git accepts holds neither.
 func validStaffValue(s string) bool {
 	if s == "" || !utf8.ValidString(s) {
 		return false
@@ -706,11 +705,23 @@ func (a AssignmentStart) check() error {
 	if _, err := ParsePaneID(a.Pane); err != nil {
 		return recordFault(file, "invalid pane")
 	}
-	if a.Agent != agentLabel(paneinput.AgentClaudeCode) && a.Agent != agentLabel(paneinput.AgentOpenCode) {
+	switch a.Agent {
+	case agentLabel(paneinput.AgentClaudeCode):
+		if _, err := paneinput.ParseClaudeModel(a.Model); err != nil {
+			return recordFault(file, "invalid model")
+		}
+		if _, err := paneinput.ParseClaudeEffort(a.Effort); err != nil {
+			return recordFault(file, "invalid effort")
+		}
+	case agentLabel(paneinput.AgentOpenCode):
+		if _, err := paneinput.ParseOpenCodeModel(a.Model); err != nil {
+			return recordFault(file, "invalid model")
+		}
+		if _, err := paneinput.ParseOpenCodeEffort(a.Effort); err != nil {
+			return recordFault(file, "invalid effort")
+		}
+	default:
 		return recordFault(file, "unknown agent")
-	}
-	if !validStaffValue(a.Model) || !validStaffValue(a.Effort) {
-		return recordFault(file, "invalid model or effort")
 	}
 	if !commitID.MatchString(a.Head) || a.Threads < 0 {
 		return recordFault(file, "invalid head or threads")
@@ -933,11 +944,12 @@ type staffPaneJSON struct {
 }
 
 // ReplaceStaffPane writes staff-pane.json in place of the one there, if
-// any, by renaming a new file over it. Contract: there is no moment without
-// a staff pane record, since a crash between a removal and a creation would
-// let chief count the staff pane as a destination; a record of another form
-// is never written; a symbolic link or a file another user owns in its place
-// is refused and kept.
+// any, by renaming a new file over it under the workspace's exclusion (the
+// same exclusion RemoveStaffPane and ClearRecords hold). Contract: there is
+// no moment without a staff pane record, since a crash between a removal and
+// a creation would let chief count the staff pane as a destination; a record
+// of another form is never written; a symbolic link or a file another user
+// owns in its place is refused and kept.
 func (h *HeldWorkspace) ReplaceStaffPane(rec StaffPaneRecord) error {
 	if _, err := ParsePaneID(rec.Pane.String()); err != nil || rec.PGID <= 0 || rec.WrittenAt.IsZero() {
 		return recordFault(staffPaneFile, "invalid pane, process group, or time")

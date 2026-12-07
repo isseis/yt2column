@@ -608,6 +608,9 @@ func TestAssignmentRecordNotOverwritten(t *testing.T) {
 	}
 	second := validAssignmentStart(testStaffRunID, 10, WorkflowStepRunpr)
 	second.Branch = "isseis/caf\u00e9" // git accepts a branch name beyond ASCII
+	second.Agent = agentLabel(paneinput.AgentOpenCode)
+	second.Model = "DeepSeek V4.1 Flash 1017 OpenCode Go"
+	second.Effort = "-"
 	if err := held.BeginAssignment(second); err != nil {
 		t.Fatal(err)
 	}
@@ -644,6 +647,9 @@ func TestAssignmentRecordNotOverwritten(t *testing.T) {
 	if *got[0].Start.Class != "high" || got[0].Start.Step != "fixpr" || !slices.Equal(got[0].End.Inputs, end.Inputs) || *got[0].End.Outcome != "no_threads" {
 		t.Errorf("read back %+v / %+v", got[0].Start, *got[0].End)
 	}
+	if got[1].Start.Agent != second.Agent || got[1].Start.Model != second.Model || got[1].Start.Effort != second.Effort {
+		t.Errorf("read back opencode %+v", got[1].Start)
+	}
 }
 
 // TestStaffRecordsRejectOtherForms checks that a record of another form is
@@ -651,21 +657,30 @@ func TestAssignmentRecordNotOverwritten(t *testing.T) {
 func TestStaffRecordsRejectOtherForms(t *testing.T) {
 	t.Parallel()
 	starts := map[string]func(a *AssignmentStart){
-		"run":                func(a *AssignmentStart) { a.Run = "x" },
-		"number":             func(a *AssignmentStart) { a.Seq = 0 },
-		"workflow":           func(a *AssignmentStart) { a.Workflow = "fixpr" },
-		"step":               func(a *AssignmentStart) { a.Step = "mergemain" },
-		"command":            func(a *AssignmentStart) { a.Command = "fixpr" },
-		"branch":             func(a *AssignmentStart) { a.Branch = "" },
-		"pr":                 func(a *AssignmentStart) { a.PR = new(0) },
-		"pane":               func(a *AssignmentStart) { a.Pane = "p2" },
-		"agent":              func(a *AssignmentStart) { a.Agent = "codex" },
-		"head":               func(a *AssignmentStart) { a.Head = "abc" },
-		"class on runpr":     func(a *AssignmentStart) { a.Class = new("high") },
-		"time":               func(a *AssignmentStart) { a.SentAt = time.Time{} },
-		"negative threads":   func(a *AssignmentStart) { a.Threads = -1 },
-		"model":              func(a *AssignmentStart) { a.Model = "" },
-		"model with a blank": func(a *AssignmentStart) { a.Model = "opus 5" },
+		"run":                              func(a *AssignmentStart) { a.Run = "x" },
+		"number":                           func(a *AssignmentStart) { a.Seq = 0 },
+		"workflow":                         func(a *AssignmentStart) { a.Workflow = "fixpr" },
+		"step":                             func(a *AssignmentStart) { a.Step = "mergemain" },
+		"command":                          func(a *AssignmentStart) { a.Command = "fixpr" },
+		"branch":                           func(a *AssignmentStart) { a.Branch = "" },
+		"pr":                               func(a *AssignmentStart) { a.PR = new(0) },
+		"pane":                             func(a *AssignmentStart) { a.Pane = "p2" },
+		"agent":                            func(a *AssignmentStart) { a.Agent = "codex" },
+		"head":                             func(a *AssignmentStart) { a.Head = "abc" },
+		"class on runpr":                   func(a *AssignmentStart) { a.Class = new("high") },
+		"time":                             func(a *AssignmentStart) { a.SentAt = time.Time{} },
+		"negative threads":                 func(a *AssignmentStart) { a.Threads = -1 },
+		"model":                            func(a *AssignmentStart) { a.Model = "" },
+		"model with a blank":               func(a *AssignmentStart) { a.Model = "opus 5" },
+		"claude unknown model":             func(a *AssignmentStart) { a.Model = "DeepSeek V4.1 Flash 1017 OpenCode Go" },
+		"claude unknown effort":            func(a *AssignmentStart) { a.Effort = "-" },
+		"opencode model with a line":       func(a *AssignmentStart) { a.Agent = agentLabel(paneinput.AgentOpenCode); a.Model = "DeepSeek\nV4.1" },
+		"opencode model with double space": func(a *AssignmentStart) { a.Agent = agentLabel(paneinput.AgentOpenCode); a.Model = "DeepSeek  V4.1" },
+		"opencode effort with a blank": func(a *AssignmentStart) {
+			a.Agent = agentLabel(paneinput.AgentOpenCode)
+			a.Model = "DeepSeek V4.1"
+			a.Effort = "high low"
+		},
 		"branch with a line": func(a *AssignmentStart) { a.Branch = "b\nx" },
 		"effort with a tab":  func(a *AssignmentStart) { a.Effort = "\thigh" },
 		"version":            func(a *AssignmentStart) { a.Version = 2 },
@@ -780,28 +795,31 @@ func TestStaffWaitAndRunEndRecords(t *testing.T) {
 // such record makes the whole list unreadable.
 func TestStaffRecordsStrictReadOfRun(t *testing.T) {
 	t.Parallel()
-	start := `{"version":1,"run":"` + testStaffRunID + `","seq":1,"workflow":"runpr","step":"runpr","branch":"b","pr":42,"command":"runpr","pane":"w1:p2","agent":"claude_code","model":"opus","effort":"medium","head":"` + strings.Repeat("a", 40) + `","threads":0,"class":null,"sent_at":"2026-12-04T10:00:00Z"}`
+	start := `{"version":1,"run":"` + testStaffRunID + `","seq":2,"workflow":"runpr","step":"runpr","branch":"b","pr":42,"command":"runpr","pane":"w1:p2","agent":"claude_code","model":"opus","effort":"medium","head":"` + strings.Repeat("a", 40) + `","threads":0,"class":null,"sent_at":"2026-12-04T10:00:00Z"}`
+	readRunEnd := func(r WorkspaceRecords) error {
+		_, err := r.ReadStaffRunEnd(testStaffRunID)
+		return err
+	}
 	cases := map[string]struct {
-		name string
-		data string
-		read func(r WorkspaceRecords) error
+		name    string
+		data    string
+		wantErr string
+		read    func(r WorkspaceRecords) error
 	}{
-		"unknown member":     {"start", strings.Replace(start, `"threads":0`, `"threads":0,"title":"x"`, 1), nil},
-		"member twice":       {"start", strings.Replace(start, `"threads":0`, `"threads":0,"threads":1`, 1), nil},
-		"not UTF-8":          {"start", strings.Replace(start, `"branch":"b"`, "\"branch\":\"b\xff\"", 1), nil},
-		"missing member":     {"start", strings.Replace(start, `"class":null,`, ``, 1), nil},
-		"another run":        {"start", strings.Replace(start, testStaffRunID, otherStaffRunID, 1), nil},
-		"wrong kind":         {"start", strings.Replace(start, `"threads":0`, `"threads":"0"`, 1), nil},
-		"trailing data":      {"start", start + "{}", nil},
-		"end unknown member": {"end", `{"version":1,"run":"` + testStaffRunID + `","seq":1,"ended_at":"2026-12-04T10:00:00Z","session":null,"inputs":[],"state":null,"head":null,"threads":null,"result":"released","outcome":null,"stop":null,"next":null,"screen":"x"}`, nil},
-		"wait member twice": {"wait", `{"version":1,"version":1,"run":"` + testStaffRunID + `","seq":1,"phase":"before_send","max_assignment":0,"assignment":null,"session":null,"inputs":[],"waited_ms":0,"created_at":"2026-12-04T10:00:00Z"}`, func(r WorkspaceRecords) error {
+		"unknown member":     {"start", strings.Replace(start, `"threads":0`, `"threads":0,"title":"x"`, 1), "", nil},
+		"member twice":       {"start", strings.Replace(start, `"threads":0`, `"threads":0,"threads":1`, 1), "", nil},
+		"not UTF-8":          {"start", strings.Replace(start, `"branch":"b"`, "\"branch\":\"b\xff\"", 1), "UTF-8", nil},
+		"missing member":     {"start", strings.Replace(start, `"class":null,`, ``, 1), "", nil},
+		"another run":        {"start", strings.Replace(start, testStaffRunID, otherStaffRunID, 1), "", nil},
+		"wrong kind":         {"start", strings.Replace(start, `"threads":0`, `"threads":"0"`, 1), "", nil},
+		"trailing data":      {"start", start + "{}", "", nil},
+		"end unknown member": {"end", `{"version":1,"run":"` + testStaffRunID + `","seq":2,"ended_at":"2026-12-04T10:00:00Z","session":null,"inputs":[],"state":null,"head":null,"threads":null,"result":"released","outcome":null,"stop":null,"next":null,"screen":"x"}`, "", nil},
+		"wait member twice": {"wait", `{"version":1,"version":1,"run":"` + testStaffRunID + `","seq":1,"phase":"before_send","max_assignment":0,"assignment":null,"session":null,"inputs":[],"waited_ms":0,"created_at":"2026-12-04T10:00:00Z"}`, "", func(r WorkspaceRecords) error {
 			_, err := r.StaffWaits(testStaffRunID)
 			return err
 		}},
-		"run end not UTF-8": {"run end", "{\"version\":1,\"run\":\"" + testStaffRunID + "\",\"pr\":42,\"result\":\"ended\",\"stop\":null,\"at\":\"2026-12-04T10:00:00Z\xff\"}", func(r WorkspaceRecords) error {
-			_, err := r.ReadStaffRunEnd(testStaffRunID)
-			return err
-		}},
+		"run end member twice": {"run end", `{"version":1,"version":1,"run":"` + testStaffRunID + `","pr":42,"result":"ended","stop":null,"at":"2026-12-04T10:00:00Z"}`, "", readRunEnd},
+		"run end not UTF-8":    {"run end", "{\"version\":1,\"run\":\"" + testStaffRunID + "\",\"pr\":42,\"result\":\"ended\",\"stop\":null,\"at\":\"2026-12-04T10:00:00Z\xff\"}", "UTF-8", readRunEnd},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -835,8 +853,12 @@ func TestStaffRecordsStrictReadOfRun(t *testing.T) {
 					return err
 				}
 			}
-			if err := read(held.WorkspaceRecords); !errors.Is(err, errRecord) {
+			err := read(held.WorkspaceRecords)
+			if !errors.Is(err, errRecord) {
 				t.Errorf("error = %v, want errRecord", err)
+			}
+			if c.wantErr != "" && (err == nil || !strings.Contains(err.Error(), c.wantErr)) {
+				t.Errorf("error = %v, want %q", err, c.wantErr)
 			}
 		})
 	}
