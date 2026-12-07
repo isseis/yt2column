@@ -61,6 +61,13 @@ var (
 	// version of the tool: its own version, or its baseline's, is not this
 	// tool's, so the state it holds cannot be compared.
 	ErrTokenStale = errors.New("relay token is stale")
+	// ErrMissingFile reports a relay review's handoff file, or build/, that
+	// does not exist.
+	ErrMissingFile = errors.New("handoff file missing")
+	// ErrNotRegular reports a relay review's handoff file that is not a
+	// regular file (a symbolic link, a directory, a FIFO), build/ that is a
+	// link or not a directory, or a file name that is already taken.
+	ErrNotRegular = errors.New("handoff file is not a regular file")
 
 	// errMention rejects post text that contains any mention in
 	// RejectedMentions: a post from the user's account must not invoke an

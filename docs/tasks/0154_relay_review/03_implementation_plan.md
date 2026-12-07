@@ -133,6 +133,7 @@
         -   `EXTRACT_PATHS`（`.claude/commands/_lib/decide-launcher.sh:49-61`）は 11 パス（`go.mod`、`cmd/decide`、`internal/decide`、`internal/modelpattern`、`internal/planmarker`、`internal/cmdrunner`、`internal/tasknaming`、`internal/fixprroute`、`internal/strictjson`、`internal/gitstate`、`internal/gitmerge`）。
         -   ガードのテスト: `TestDecideLauncherRealDecide`（`internal/devscripts/decide_launcher_test.go:228`）、`TestDecideLauncherOfflineAndStdlibOnly`（`:290`）、`TestCheckNonStandardExact`（`internal/godepstest/godepstest_test.go:120-135`）、`TestDecideToolCallForm`（`internal/devguard/review_records_test.go:31`）、`TestRecordLinePrefixesDistinct`（`:202`）、`decideRuns`（`:352`）、`decideToolNames`（`:396`）、`namesDecideTool`（`:409`）、`postingCommand`/`TestPostingCommandsInventory`（`review_mention_docs_test.go:195,260`）、`TestInstructionDocPaths`（`docpaths_test.go:38`）、`TestFixprguardCallSites`（`fixpr_docs_test.go:245`）、`TestSkillsMatchCommands`（`skills_docs_test.go:201`）、`TestPackageReferenceListsPackages`（`internal/pipeline/pipeline_test.go:633`）。
 -   **ステップ 1-4 の実装で決めたこと（人には問うていない。PR のレビューで確かめる）:** `relay-inputs` は、中身のないコミット（設計書 3.2 の「記録の行の読み方」）を、`author missing` だけでなく `must-see` からも除く（`internal/decide/relay_inputs.go` の `collectUncoveredRelayCommits`）。設計書 3.2 の表と要件 AC-12 は、`must-see` に中身のないコミットを除くかを書いていない。除く理由: 最後の `run` の記録の後には、記録のコミット（空のコミット）や計画書のチェックボックスだけを付けるコミットが必ず続くので、除かなければそれらが毎回 `must-see` に並ぶ。`review-records` の `cross-check` モードも、同じ規則 1 で、これらのコミットをクロスチェックが見る必要のないコミットとしている。`README.en.md` だけを変えるコミットも同じ規則で除かれるが、`README.md` の変更を訳したものであり、`README.md` の変更のコミットは `must-see` に残る。
+-   **ステップ 2-2 の `build/` の下の読み書きの確かめ（2026-12-07）:** `go.mod` の版は `go 1.26.5`、手元のツールチェーンは `go1.27.1 darwin/arm64`（macOS 26.6.2）。`os.OpenRoot`・`Root.Link`・`Root.Lstat`・`Root.OpenFile` と `syscall.O_DIRECTORY`・`O_NOFOLLOW`・`O_NONBLOCK` はこの版で使え、`relay_files_test.go` の `TestOpenBuildDir`・`TestWriteBuildFile`・`TestReadBuildFile`・`TestCreateNewFile` が手元の macOS で通った。Linux での結果は、PR-2 の CI の結果を見てから書き足す。
 
 ---
 
@@ -212,7 +213,7 @@
   - 4 章の番兵のうち、この PR で使うものを `errors.go` に足す。PR-2 では、`StopKinds()`・`GitStateParts()` の一覧に新しい値を登録しない。一覧への登録は、ガイドと `cmd` の場面を足すステップ 2-10 で行う（1.3 の「止まる種類と、ガイドとの照合」）。PR-2 の中のテストは、番兵を `errors.Is` で確かめる。
   - `RelayPromptID`・`RelayToken` を `construction_test.go` の `restrictedConstructors`・`restrictedFields` に足し、ゼロ値を使えない値にする（1.3 の「作り方の経路」）。
   - テスト: 往復、形の誤り（文字、長さ、欠けた部分）、版の違いと基準値の版の違いの `token-stale`、基準値の外の各部分だけを変えたとき、その部分の名前だけが違うと分かること、リンクした worktree で進行中の操作のファイルを読む場所（worktree ごとの git ディレクトリ）と置き換えの ref（共通）、ゼロ値の識別子を拒むこと。
-- [ ] **ステップ 2-2: 受け渡しのファイルの読み書き**（設計書 3.1）
+- [x] **ステップ 2-2: 受け渡しのファイルの読み書き**（設計書 3.1）
   - 対象: `internal/fixprguard/relay_files.go`・`relay_files_test.go`（新規）
   - `build/` の下の書き込み（リンクをたどらない開き方、一時のファイル、既存の名前を置き換えない付け替え、`build/` がないときの作成）と、リンクをたどらない読み取りを書く。`--findings-out` のファイルは、同じ名前があれば止まる形で新しく作る。方法は次のとおりにする（1.3）。
     -   `build/` を `O_DIRECTORY|O_NOFOLLOW` で開き、`os.OpenRoot` で開いたものと `os.SameFile` で同じことを確かめる。違えば止まる。以後の名前は、その `*os.Root` から開く。
