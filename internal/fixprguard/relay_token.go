@@ -97,14 +97,14 @@ type relayExtraState struct {
 type RelayToken struct {
 	relayPrompt  RelayPromptID
 	promptDigest string
-	relayExtra   relayExtraState
+	extraState   relayExtraState
 	relayBase    Baseline
 }
 
 // newRelayToken is the only constructor; ParseRelayToken and the prompt
 // phase use it.
 func newRelayToken(prompt RelayPromptID, promptDigest string, extra relayExtraState, base Baseline) RelayToken {
-	return RelayToken{relayPrompt: prompt, promptDigest: promptDigest, relayExtra: extra, relayBase: base}
+	return RelayToken{relayPrompt: prompt, promptDigest: promptDigest, extraState: extra, relayBase: base}
 }
 
 // ParseRelayToken parses a take token. A token that is too long, holds a
@@ -156,7 +156,7 @@ func (t RelayToken) String() string {
 		return ""
 	}
 	return strings.Join([]string{
-		relayTokenVersion, t.relayPrompt.String(), t.promptDigest, t.relayExtra.replace, t.relayExtra.ops, t.relayBase.String(),
+		relayTokenVersion, t.relayPrompt.String(), t.promptDigest, t.extraState.replace, t.extraState.ops, t.relayBase.String(),
 	}, ".")
 }
 
@@ -169,6 +169,9 @@ func (t RelayToken) PromptID() RelayPromptID { return t.relayPrompt }
 
 // PromptDigest returns the SHA-256 of the prompt file, hex-encoded.
 func (t RelayToken) PromptDigest() string { return t.promptDigest }
+
+// extra returns the git state outside the baseline the token holds.
+func (t RelayToken) extra() relayExtraState { return t.extraState }
 
 // Baseline returns the baseline of the git state the token holds. A stop on
 // a target file difference prints it, so the user can compare the records as

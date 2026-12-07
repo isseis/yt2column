@@ -3,8 +3,6 @@ package fixprguard
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -166,6 +164,15 @@ func (w *Worktree) writeRelayPrompt(ctx context.Context, pr relayPR, values rela
 	if err := writeBuildFile(root, promptName, content, w.rand); err != nil {
 		return RelayPromptResult{}, err
 	}
+	// A stop after the write takes the prompt file back, so build/ holds no
+	// prompt without a token and a begin record. The name was created new,
+	// so it is this run's file.
+	written := false
+	defer func() {
+		if !written {
+			_ = root.Remove(promptName)
+		}
+	}()
 	base, err := w.baselineOf(ctx, baselineRelay)
 	if err != nil {
 		return RelayPromptResult{}, err
@@ -181,13 +188,13 @@ func (w *Worktree) writeRelayPrompt(ctx context.Context, pr relayPR, values rela
 	if err := w.WriteBeginRecord(ctx, base, relayRecords(id)); err != nil {
 		return RelayPromptResult{}, err
 	}
-	sum := sha256.Sum256(content)
+	written = true
 	return RelayPromptResult{
 		PR:                 pr.number,
 		PromptID:           id,
 		PromptFile:         relayBuildDir + "/" + promptName,
 		ResultFile:         resultFile,
-		Token:              newRelayToken(id, hex.EncodeToString(sum[:]), extra, base),
+		Token:              newRelayToken(id, recordDigest(content), extra, base),
 		Head:               base.head,
 		PerspectiveChanged: values.perspectiveChanged(),
 	}, nil
@@ -446,10 +453,10 @@ func relayFormatSection(v relayValues, resultFile string) string {
 	for _, f := range relayinputs.Families() {
 		families = append(families, string(f))
 	}
-	fmt.Fprintf(&b, "- %s: your model's name, 1 to %d printable ASCII characters, with none of %s.\n", relayHeaderModel, maxRelayModelLength, relayModelRejectedChars)
+	fmt.Fprintf(&b, "- %s: your model's name, 1 to %d printable ASCII characters, with no leading or trailing space, none of %s, and no word that closes an issue (such as fixes) followed by an issue reference.\n", relayHeaderModel, maxRelayModelLength, relayModelRejectedChars)
 	fmt.Fprintf(&b, "- %s: one of %s, exactly.\n", relayHeaderFamily, strings.Join(families, ", "))
 	fmt.Fprintf(&b, "- %s and %s: copy the values above exactly.\n\n", relayHeaderRange, relayHeaderPrompt)
-	fmt.Fprintf(&b, "After the header, write either the one line `%s` or 1 to %d findings, with only empty lines between the header and them. Start each finding with the line `%s<n>`, n counting from 1. A finding runs to the next such line or to the end of the file.\n\n", relayNoFindings, maxRelayFindings, relayFindingPrefix)
+	fmt.Fprintf(&b, "After the header, write either the one line `%s` or 1 to %d findings, with only empty lines between the header and them. Start each finding with the line `%s<n>`, n counting from 1, and put its first field right after it, with only empty lines between. A finding runs to the next such line or to the end of the file. Outside a code block, a finding holds no header line and no `%s` line; such a line rejects the whole file.\n\n", relayNoFindings, maxRelayFindings, relayFindingPrefix, relayNoFindings)
 	b.WriteString("Each finding holds these fields, each at most once, each starting at the beginning of a line as `<Field>: <value>`. A value continues on the following lines until the next field or the end of the finding. Do not start a continuation line with a capitalized word followed by a colon and a space; indent such a line with a space.\n\n")
 	for _, f := range relayFields() {
 		need := "optional"
@@ -467,7 +474,7 @@ func relayFormatSection(v relayValues, resultFile string) string {
 		fmt.Fprintf(&b, "- `%s`: %s.\n", l.form, l.meaning)
 	}
 	b.WriteString("\nA path is relative to the repository, with no `.` or `..` element and no leading `/`, and names a file the range changed or that git tracks at HEAD.\n\n")
-	fmt.Fprintf(&b, "A line starting with %d or more backticks or tildes opens a code block, closed by a line of only the same character, at least as many. Close every code block. Inside one, no line is read as a finding, a field, a header item, or `%s`.\n\n", relayMinFence, relayNoFindings)
+	fmt.Fprintf(&b, "A line starting with %d or more backticks or tildes opens a code block, closed by a line of only the same character, at least as many. A run after a field's heading, on the same line, opens none: start a code block on a line of its own. Close every code block; one left open rejects the whole file. Inside one, no line is read as a finding, a field, a header item, or `%s`.\n\n", relayMinFence, relayNoFindings)
 	fmt.Fprintf(&b, "The file is valid UTF-8 of at most %d bytes, with no byte order mark, no NUL, and no control character other than line feed and tab.\n", maxRelayResultBytes)
 	return b.String()
 }

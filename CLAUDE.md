@@ -616,7 +616,15 @@ its security rules in `docs/dev/security.md` §8.
   location do not pass is reported by its number only; the output carries
   only the header's model and family and the findings' locations and
   severities, whose forms the check confirmed, and a finding's text goes
-  only to the findings file, inside a `Fence` block.
+  only to the findings file, inside a `Fence` block. The relay subcommands
+  also read, each in one fixed form: the PR argument (a number or a pull
+  request URL of the repository, `ParseRelayPRArg`), the prompt file's value
+  section the tool wrote (`parseRelayValues`, after the token's digest
+  matched), the names of the relay record files in the git directory
+  (`checkOpenPrompts`), and the paths and commits git lists for the range
+  (`relayLocations`). A PR argument, a value section, or git output of
+  another form stops the subcommand; a record file name of another form is
+  not a prompt's record and is not counted.
   Exception: `internal/gitstate`, the reading of git state that `fixprguard`
   and the decision tool's state check share, chooses behavior by inspecting
   the content of the files and git output it reads. Scope: the `.git` file's

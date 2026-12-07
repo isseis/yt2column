@@ -2,8 +2,6 @@ package fixprguard
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
@@ -18,7 +16,8 @@ const (
 	// most maxTextFileBytes and the parts the tool writes are a few KiB, so a
 	// larger file was not written by relay-prompt.
 	maxRelayPromptBytes = 4 * maxTextFileBytes
-	// gitDirElement is the first path element no location may name.
+	// gitDirElement is the path element no location may hold, in any ASCII
+	// case (a crafted tree can hold one at any depth).
 	gitDirElement = ".git"
 )
 
@@ -95,7 +94,7 @@ func relayGitStateStop(err error) error {
 	switch {
 	case slices.Equal(stateErr.Parts, []string{PartBranch}):
 		return fmt.Errorf("%w: branch", ErrWrongBranch)
-	case !slices.ContainsFunc(stateErr.Parts, func(p string) bool { return p != PartHead && p != PartRemote }):
+	case len(stateErr.Parts) > 0 && !slices.ContainsFunc(stateErr.Parts, func(p string) bool { return p != PartHead && p != PartRemote }):
 		return fmt.Errorf("%w: %s", ErrHeadDrift, strings.Join(stateErr.Parts, ","))
 	default:
 		return err
@@ -130,7 +129,7 @@ func (w *Worktree) RelayTake(ctx context.Context, gh *GitHub, req RelayTakeReque
 		return TakeResult{}, err
 	}
 	id := req.Token.PromptID()
-	extra := func(ctx context.Context) error { return w.compareRelayExtra(ctx, req.Token.relayExtra) }
+	extra := func(ctx context.Context) error { return w.compareRelayExtra(ctx, req.Token.extra()) }
 	_, err := w.compareStateWith(ctx, base, relayRecords(id), extra, headRule{kind: headIsCommit, commit: base.head}, checkWithRemote)
 	if err != nil {
 		return TakeResult{}, relayGitStateStop(err)
@@ -197,7 +196,7 @@ func (w *Worktree) readRelayFiles(pr PRNumber, id RelayPromptID) (prompt, result
 // relayPromptValues compares the prompt file with the token's digest and
 // reads its value section back; the section must name the token's prompt.
 func relayPromptValues(data []byte, token RelayToken) (relayValues, error) {
-	if len(data) > maxRelayPromptBytes || digestHex(data) != token.PromptDigest() {
+	if len(data) > maxRelayPromptBytes || recordDigest(data) != token.PromptDigest() {
 		return relayValues{}, ErrPromptChanged
 	}
 	values, err := parseRelayValues(data)
@@ -210,15 +209,9 @@ func relayPromptValues(data []byte, token RelayToken) (relayValues, error) {
 	return values, nil
 }
 
-// digestHex is the hex SHA-256 of data.
-func digestHex(data []byte) string {
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:])
-}
-
 // relayLocations lists what a location may name: the paths the range changed
 // or git tracks at HEAD, less the tracked paths git's ignore rules match and
-// any path under .git, and the commits of the range. It runs only after the
+// any path with a .git element, and the commits of the range. It runs only after the
 // git state matched the baseline.
 func (w *Worktree) relayLocations(ctx context.Context, rng relayinputs.CommitRange) (relayLocations, error) {
 	loc := relayLocations{paths: map[string]struct{}{}, commits: map[string]struct{}{}}
@@ -235,7 +228,7 @@ func (w *Worktree) relayLocations(ctx context.Context, rng relayinputs.CommitRan
 			return relayLocations{}, err
 		}
 		for _, p := range splitNUL(out) {
-			if p != gitDirElement && !strings.HasPrefix(p, gitDirElement+"/") {
+			if !slices.ContainsFunc(strings.Split(p, "/"), func(e string) bool { return strings.EqualFold(e, gitDirElement) }) {
 				loc.paths[p] = struct{}{}
 			}
 		}
@@ -282,11 +275,11 @@ func takeResultOf(pr relayPR, v relayValues, r relayResult, findingsFile string,
 		PerspectiveChanged: v.perspectiveChanged(),
 		Author:             compareFamily(r.family, v.authors),
 		CrossCheck:         compareFamily(r.family, v.crossChecks),
-		AuthorSeries:       compareSeries(r.family, v.reviewerSeries, v.authors),
-		CrossSeries:        compareSeries(r.family, v.reviewerSeries, v.crossChecks),
+		AuthorSeries:       compareSeries(r.family, v.reviewerFamily, v.reviewerSeries, v.authors),
+		CrossSeries:        compareSeries(r.family, v.reviewerFamily, v.reviewerSeries, v.crossChecks),
 		Findings:           findings,
 		Malformed:          malformed,
 		FindingsFile:       findingsFile,
-		ResultDigest:       digestHex(resultData),
+		ResultDigest:       recordDigest(resultData),
 	}
 }

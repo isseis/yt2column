@@ -4,8 +4,6 @@ package fixprguard
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -178,7 +176,7 @@ func TestRelayPromptWrites(t *testing.T) {
 	}
 	// The token holds the prompt file's digest and parses back.
 	token, err := ParseRelayToken(res.Token.String())
-	if err != nil || token.PromptDigest() != digestBytes([]byte(content)) || token.PromptID() != res.PromptID {
+	if err != nil || token.PromptDigest() != recordDigest([]byte(content)) || token.PromptID() != res.PromptID {
 		t.Errorf("token = %q, %v", res.Token.String(), err)
 	}
 	// The sections come in their order after the value section.
@@ -191,19 +189,17 @@ func TestRelayPromptWrites(t *testing.T) {
 		}
 		last = i
 	}
-	_, records := relayWritten(t, r)
+	build, records := relayWritten(t, r)
 	if want := []string{relayRecords(res.PromptID).begin}; !slices.Equal(records, want) {
 		t.Errorf("records = %v, want %v", records, want)
+	}
+	if want := []string{filepath.Base(res.PromptFile)}; !slices.Equal(build, want) {
+		t.Errorf("build/ = %v, want only the prompt file %v", build, want)
 	}
 	// The prompt file did not change the git state the token holds.
 	if err := w.CheckState(t.Context(), token.Baseline(), relayRecords(res.PromptID)); err != nil {
 		t.Errorf("CheckState after the prompt = %v", err)
 	}
-}
-
-func digestBytes(b []byte) string {
-	sum := sha256.Sum256(b)
-	return hex.EncodeToString(sum[:])
 }
 
 // TestRelayPromptConditions: each condition stops the prompt before anything

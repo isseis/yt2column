@@ -92,8 +92,9 @@ func TestRelayTakeAccepted(t *testing.T) {
 	want := []FindingIndex{{Number: 1, Kind: LocationFileLines, Path: testFile, Start: 1, End: 1, Severity: "medium"}}
 	if !slices.Equal(res.Findings, want) || len(res.Malformed) != 0 || res.PromptHead != k.r.head ||
 		res.PromptCreated != "2026-12-07T08:09:10Z" || res.Model != "gemini-3-pro" || res.FamilyDiffers ||
+		res.Family != relayinputs.FamilyGemini || res.PerspectiveChanged || res.AuthorSeries != ComparisonDifferent ||
 		res.Author != ComparisonDifferent || res.CrossCheck != ComparisonDifferent || res.FindingsFile != out ||
-		res.ResultDigest != digestHex([]byte(k.validResult())) {
+		res.ResultDigest != recordDigest([]byte(k.validResult())) {
 		t.Errorf("result = %+v", res)
 	}
 	findings := readTestFile(t, out)
@@ -335,6 +336,14 @@ func TestRelayCheck(t *testing.T) {
 		{"wrong_branch", func(r relayRepo) string { return relayPRJSON("OPEN", "main", "other", r.head, false) }, false, ErrWrongBranch},
 		{"head_drift", func(r relayRepo) string { return relayPRJSON("OPEN", "main", testBranch, r.base, false) }, false, ErrHeadDrift},
 		{"dirty", openPRJSON, true, ErrDirtyWorkTree},
+		// A cross-repository flag of another shape is a rejected response,
+		// not a cross-repository PR.
+		{"cross_flag_not_bool", func(r relayRepo) string {
+			return strings.Replace(openPRJSON(r), `"isCrossRepository":false`, `"isCrossRepository":"false"`, 1)
+		}, false, ErrResponseRejected},
+		{"head_repository_null", func(r relayRepo) string {
+			return strings.Replace(openPRJSON(r), `"headRepository":{"id":"R"}`, `"headRepository":null`, 1)
+		}, false, ErrResponseRejected},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -348,7 +357,7 @@ func TestRelayCheck(t *testing.T) {
 			}
 			w, _ := newTestWorktree(t, r.Dir, r.Home)
 			res, err := w.RelayCheck(t.Context(), relayGitHub(t, tc.pr(r)), arg)
-			if !errors.Is(err, tc.want) {
+			if !errors.Is(err, tc.want) || (tc.want == ErrResponseRejected && errors.Is(err, ErrCrossRepository)) {
 				t.Fatalf("RelayCheck = %v, want %v", err, tc.want)
 			}
 			if err == nil && (res.PR != 42 || res.Head != r.head) {
@@ -371,7 +380,9 @@ func TestRelayLocations(t *testing.T) {
 	r.CommitAll("track an ignored file")
 	blob := strings.TrimSpace(r.Git("hash-object", "-w", "--stdin", "--path", "x"))
 	tree := strings.TrimSpace(r.Git("write-tree"))
-	listing := r.Git("ls-tree", tree) + "100644 blob " + blob + "\t.git\n"
+	sub := strings.TrimSpace(runGitStdin(t, r, "100644 blob "+blob+"\tx\n", "mktree"))
+	nested := strings.TrimSpace(runGitStdin(t, r, "040000 tree "+sub+"\t.GIT\n", "mktree"))
+	listing := r.Git("ls-tree", tree) + "100644 blob " + blob + "\t.git\n" + "040000 tree " + nested + "\tsub\n"
 	crafted := strings.TrimSpace(runGitStdin(t, r, listing, "mktree"))
 	head := strings.TrimSpace(r.Git("commit-tree", crafted, "-p", r.Head(), "-m", "crafted"))
 	r.Write("untracked.md", "x\n")
@@ -385,7 +396,7 @@ func TestRelayLocations(t *testing.T) {
 			t.Errorf("%s is not a location", p)
 		}
 	}
-	for _, p := range []string{"ignored.md", ".git", "untracked.md"} {
+	for _, p := range []string{"ignored.md", ".git", "sub/.GIT/x", "untracked.md"} {
 		if _, ok := loc.paths[p]; ok {
 			t.Errorf("%s is a location", p)
 		}
@@ -410,4 +421,53 @@ func runGitStdin(t *testing.T, r relayRepo, stdin string, args ...string) string
 		t.Fatalf("git %v: %v", args, err)
 	}
 	return string(out)
+}
+
+// TestRelayTakeFamilyDiffers: a reviewer that declares a family other than
+// the one the user chose is reported, and its series is not compared.
+func TestRelayTakeFamilyDiffers(t *testing.T) {
+	t.Parallel()
+	k := newRelayTake(t)
+	k.writeResult(t, strings.Replace(k.validResult(), "Relay-Review-Family: Gemini", "Relay-Review-Family: Anthropic", 1))
+	res, _, err := k.run(t, ghSteps(openPRJSON(k.r))...)
+	if err != nil {
+		t.Fatalf("RelayTake: %v", err)
+	}
+	if !res.FamilyDiffers || res.Family != relayinputs.FamilyAnthropic || res.Author != ComparisonSame ||
+		res.AuthorSeries != ComparisonIncomparable || res.CrossSeries != ComparisonIncomparable {
+		t.Errorf("result = %+v", res)
+	}
+}
+
+// TestRelayGitStateStop: only a difference in the branch alone, or in HEAD
+// and the push target alone, is sorted out of git-state-changed; any other
+// part, and a difference that names no part, stays one.
+func TestRelayGitStateStop(t *testing.T) {
+	t.Parallel()
+	other := errors.New("other")
+	for _, tc := range []struct {
+		name  string
+		err   error
+		want  error
+		state bool
+	}{
+		{"branch", &GitStateError{Parts: []string{PartBranch}}, ErrWrongBranch, false},
+		{"head", &GitStateError{Parts: []string{PartHead}}, ErrHeadDrift, false},
+		{"head_and_remote", &GitStateError{Parts: []string{PartHead, PartRemote}}, ErrHeadDrift, false},
+		{"branch_and_head", &GitStateError{Parts: []string{PartBranch, PartHead}}, ErrGitStateChanged, true},
+		{"head_and_config", &GitStateError{Parts: []string{PartHead, PartConfig}}, ErrGitStateChanged, true},
+		{"no_part", &GitStateError{}, ErrGitStateChanged, true},
+		{"not_a_state_error", other, other, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := relayGitStateStop(tc.err)
+			if !errors.Is(got, tc.want) {
+				t.Errorf("relayGitStateStop = %v, want %v", got, tc.want)
+			}
+			if tc.state != errors.Is(got, ErrGitStateChanged) || (tc.state && (errors.Is(got, ErrHeadDrift) || errors.Is(got, ErrWrongBranch))) {
+				t.Errorf("relayGitStateStop = %v: git-state-changed is %t", got, errors.Is(got, ErrGitStateChanged))
+			}
+		})
+	}
 }

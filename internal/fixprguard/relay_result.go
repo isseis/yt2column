@@ -609,15 +609,25 @@ func compareFamily(reviewer relayinputs.Family, models []relayModel) Comparison 
 	}
 }
 
-// compareSeries compares the series only where the families are the same: a
-// family result other than same is the series result too. With the same
-// family, a model of that family with the reviewer's series is the same, an
-// unknown reviewer series (the user was asked for one only when the
-// perspective changed) is incomparable, and otherwise it is different.
-func compareSeries(reviewer relayinputs.Family, series relayinputs.Series, models []relayModel) Comparison {
-	if c := compareFamily(reviewer, models); c != ComparisonSame {
+// compareSeries compares the reviewer's series, which the user answered for
+// the family they chose, with one side's models. A side with no model is
+// none. A declared family other than the chosen one is incomparable, as the
+// answer was about another family. Otherwise a family result other than same
+// is the series result too. With the same family, an unknown reviewer series
+// (the user was asked for one only when the perspective changed) is
+// incomparable, a model of that family with the reviewer's series is the
+// same, and otherwise it is different.
+func compareSeries(declared, chosen relayinputs.Family, series relayinputs.Series, models []relayModel) Comparison {
+	c := compareFamily(declared, models)
+	switch {
+	case c == ComparisonNone:
+		return c
+	case declared != chosen:
+		return ComparisonIncomparable
+	case c != ComparisonSame:
 		return c
 	}
+	reviewer := declared
 	if series.IsZero() {
 		return ComparisonIncomparable
 	}

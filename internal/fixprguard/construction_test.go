@@ -99,8 +99,9 @@ var restrictedFields = map[string]restrictedField{
 			"RelayPromptID.usable": {},
 		},
 	},
-	// relayBase is the baseline a take token holds: newRelayToken sets it,
-	// so no code can pair a token with a baseline it was not made with.
+	// The fields of a take token: newRelayToken sets them together, so no
+	// code can pair a token with a baseline, a prompt, a prompt digest, or
+	// a state outside the baseline it was not made with.
 	"relayBase": {
 		typeName: "RelayToken",
 		accessors: map[string]struct{}{
@@ -108,6 +109,32 @@ var restrictedFields = map[string]restrictedField{
 			"RelayToken.String":   {},
 			"RelayToken.usable":   {},
 			"RelayToken.Baseline": {},
+		},
+	},
+	"relayPrompt": {
+		typeName: "RelayToken",
+		accessors: map[string]struct{}{
+			"newRelayToken":       {},
+			"RelayToken.String":   {},
+			"RelayToken.usable":   {},
+			"RelayToken.PromptID": {},
+		},
+	},
+	"promptDigest": {
+		typeName: "RelayToken",
+		accessors: map[string]struct{}{
+			"newRelayToken":           {},
+			"RelayToken.String":       {},
+			"RelayToken.usable":       {},
+			"RelayToken.PromptDigest": {},
+		},
+	},
+	"extraState": {
+		typeName: "RelayToken",
+		accessors: map[string]struct{}{
+			"newRelayToken":     {},
+			"RelayToken.String": {},
+			"RelayToken.extra":  {},
 		},
 	},
 }
@@ -357,6 +384,8 @@ func TestRestrictedTypesBuiltByConstructors(t *testing.T) {
 		{"relay_token_zero_literal", "func ParseRelayToken() (RelayToken, error) { return RelayToken{}, nil }", 0},
 		{"relay_token_literal_elsewhere", "func f(b Baseline) RelayToken { return RelayToken{relayBase: b} }", 2},
 		{"relay_token_field_set", "func (t *RelayToken) swap(b Baseline) { t.relayBase = b }", 1},
+		{"relay_token_digest_set", "func (t *RelayToken) swap(d string) { t.promptDigest = d }", 1},
+		{"relay_token_extra_read", "func f(t RelayToken) relayExtraState { return t.extraState }", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

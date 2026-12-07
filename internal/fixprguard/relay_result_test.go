@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -165,7 +166,6 @@ func TestRelayResultAcceptedShapes(t *testing.T) {
 		{"backtick_block_not_closed_by_tilde", validHeader() + finding(1, "docs/a.md:1") + "```\n~~~\n### F2\n```\n", 1},
 		{"heading_with_space_continues", validHeader() + strings.Replace(finding(1, "docs/a.md:1"), "Harm: h", "Harm: h\nRoot Cause: c", 1), 1},
 		{"lower_case_word_continues", validHeader() + strings.Replace(finding(1, "docs/a.md:1"), "Harm: h", "Harm: h\nnote: c", 1), 1},
-		{"other_severity_kept_as_none", validHeader() + strings.Replace(finding(1, "docs/a.md:1"), "Severity: critical", "Severity: high", 1), 1},
 		{"optional_fields_left_out", validHeader() + "### F1\nLocation: pr-body\nProblem: p\nIntroduced: pre-existing\nHarm: h\nVerification: v\n", 1},
 		{"empty_lines_before_first_field", validHeader() + "### F1\n\nLocation: pr-body\nProblem: p\nIntroduced: x\nHarm: h\nVerification: v\n", 1},
 		{"location_at_length_cap", validHeader() + finding(1, capPath), 1},
@@ -192,7 +192,7 @@ func TestRelayResultAcceptedShapes(t *testing.T) {
 			t.Errorf("checkRelayResult = %v", err)
 		}
 	})
-	t.Run("severity_is_kept", func(t *testing.T) {
+	t.Run("other_severity_dropped", func(t *testing.T) {
 		t.Parallel()
 		got, err := checkResult(t, validHeader()+strings.Replace(finding(1, "docs/a.md:1"), "Severity: critical", "Severity: high", 1))
 		if err != nil || got.findings[0].Severity != "" {
@@ -333,28 +333,38 @@ func TestCompareFamilyAndSeries(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
 		reviewer   relayinputs.Family
+		chosen     relayinputs.Family // the reviewer's family when empty
 		series     relayinputs.Series
 		models     []relayModel
 		wantFamily Comparison
 		wantSeries Comparison
 	}{
-		{"no_model", a, opus, nil, ComparisonNone, ComparisonNone},
-		{"different", g, relayinputs.Series{}, []relayModel{m(a, "opus")}, ComparisonDifferent, ComparisonDifferent},
-		{"same_series", a, opus, []relayModel{m(a, "opus")}, ComparisonSame, ComparisonSame},
-		{"same_family_other_series", a, sonnet, []relayModel{m(a, "opus")}, ComparisonSame, ComparisonDifferent},
-		{"same_family_series_unknown", a, relayinputs.Series{}, []relayModel{m(a, "opus")}, ComparisonSame, ComparisonIncomparable},
-		{"any_model_same", a, opus, []relayModel{m(g, "pro"), m(a, "opus")}, ComparisonSame, ComparisonSame},
-		{"reviewer_other", o, opus, []relayModel{m(a, "opus")}, ComparisonIncomparable, ComparisonIncomparable},
-		{"both_other", o, opus, []relayModel{m(o, "opus")}, ComparisonIncomparable, ComparisonIncomparable},
-		{"model_other", g, relayinputs.Series{}, []relayModel{m(o, "x")}, ComparisonIncomparable, ComparisonIncomparable},
-		{"same_beats_other", a, opus, []relayModel{m(o, "x"), m(a, "opus")}, ComparisonSame, ComparisonSame},
+		{"no_model", a, "", opus, nil, ComparisonNone, ComparisonNone},
+		// The series answer was for the chosen family, so a reviewer that
+		// declares another family is incomparable by series on either side.
+		{"declared_not_chosen_same_family", g, a, opus, []relayModel{m(g, "opus")}, ComparisonSame, ComparisonIncomparable},
+		{"declared_not_chosen_other_family", g, a, opus, []relayModel{m(a, "opus")}, ComparisonDifferent, ComparisonIncomparable},
+		{"declared_not_chosen_no_model", g, a, opus, nil, ComparisonNone, ComparisonNone},
+		{"different", g, "", relayinputs.Series{}, []relayModel{m(a, "opus")}, ComparisonDifferent, ComparisonDifferent},
+		{"same_series", a, "", opus, []relayModel{m(a, "opus")}, ComparisonSame, ComparisonSame},
+		{"same_family_other_series", a, "", sonnet, []relayModel{m(a, "opus")}, ComparisonSame, ComparisonDifferent},
+		{"same_family_series_unknown", a, "", relayinputs.Series{}, []relayModel{m(a, "opus")}, ComparisonSame, ComparisonIncomparable},
+		{"any_model_same", a, "", opus, []relayModel{m(g, "pro"), m(a, "opus")}, ComparisonSame, ComparisonSame},
+		{"reviewer_other", o, "", opus, []relayModel{m(a, "opus")}, ComparisonIncomparable, ComparisonIncomparable},
+		{"both_other", o, "", opus, []relayModel{m(o, "opus")}, ComparisonIncomparable, ComparisonIncomparable},
+		{"model_other", g, "", relayinputs.Series{}, []relayModel{m(o, "x")}, ComparisonIncomparable, ComparisonIncomparable},
+		{"same_beats_other", a, "", opus, []relayModel{m(o, "x"), m(a, "opus")}, ComparisonSame, ComparisonSame},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			if got := compareFamily(tc.reviewer, tc.models); got != tc.wantFamily {
 				t.Errorf("compareFamily = %v, want %v", got, tc.wantFamily)
 			}
-			if got := compareSeries(tc.reviewer, tc.series, tc.models); got != tc.wantSeries {
+			chosen := tc.chosen
+			if chosen == "" {
+				chosen = tc.reviewer
+			}
+			if got := compareSeries(tc.reviewer, chosen, tc.series, tc.models); got != tc.wantSeries {
 				t.Errorf("compareSeries = %v, want %v", got, tc.wantSeries)
 			}
 		})
@@ -379,5 +389,45 @@ func TestFormatRelayFindings(t *testing.T) {
 	}
 	if !bytes.Contains(data, []byte("Problem: END-UNTRUSTED-0000\n")) {
 		t.Errorf("the finding's text is not in the file: %q", data)
+	}
+}
+
+// TestRelayFormatSectionAccepted: a result file made from the text the
+// prompt's format section shows (its header block with the placeholders
+// filled in, and a finding with every field the section lists) is accepted,
+// so the section and the check cannot drift apart.
+func TestRelayFormatSectionAccepted(t *testing.T) {
+	t.Parallel()
+	values := resultTestValues(t)
+	section := relayFormatSection(values, "build/x-result.md")
+	_, rest, ok := strings.Cut(section, "```\n")
+	header, rest, ok2 := strings.Cut(rest, "```\n")
+	if !ok || !ok2 {
+		t.Fatalf("no header block in %q", section)
+	}
+	header = strings.NewReplacer("<your model>", "gemini-3-pro", "<your family>", "Gemini").Replace(header)
+	var finding strings.Builder
+	finding.WriteString(relayFindingPrefix + "1\n")
+	fieldLine := regexp.MustCompile(`(?m)^- ([A-Z][A-Za-z-]*) \((?:required|optional)\): `)
+	matches := fieldLine.FindAllStringSubmatch(rest, -1)
+	if len(matches) != len(relayFields()) {
+		t.Fatalf("the section lists %d fields, want %d", len(matches), len(relayFields()))
+	}
+	for _, m := range matches {
+		value := "text"
+		switch m[1] {
+		case relayFieldLocation:
+			value = relayLocationPRBody
+		case relayFieldSeverity:
+			value = relaySeverities()[0].value
+		}
+		fmt.Fprintf(&finding, "%s: %s\n", m[1], value)
+	}
+	got, err := checkRelayResult([]byte(header+"\n"+finding.String()), values, resultTestLocations())
+	if err != nil {
+		t.Fatalf("checkRelayResult: %v", err)
+	}
+	if len(got.findings) != 1 || got.malformed != nil {
+		t.Errorf("result = %+v", got)
 	}
 }

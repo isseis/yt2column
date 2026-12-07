@@ -149,16 +149,20 @@ func relayPRMembers(members map[string]strictjson.Value) (headBranch, headOID st
 	}
 	cross, ok := members["isCrossRepository"]
 	if !ok {
-		return "", "", ErrCrossRepository
+		return "", "", rejected("pr view isCrossRepository")
 	}
-	if isCross, err := cross.AsBool(); err != nil || isCross {
-		return "", "", ErrCrossRepository
+	isCross, err := cross.AsBool()
+	if err != nil {
+		return "", "", rejected("pr view isCrossRepository")
 	}
 	head, ok := members["headRepository"]
 	if !ok {
-		return "", "", ErrCrossRepository
+		return "", "", rejected("pr view headRepository")
 	}
 	if _, err := head.AsObject(); err != nil {
+		return "", "", rejected("pr view headRepository")
+	}
+	if isCross {
 		return "", "", ErrCrossRepository
 	}
 	return headBranch, headOID, nil
