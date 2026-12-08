@@ -434,7 +434,7 @@ func checkAllHighCoverage(ctx context.Context, g gitClient, commits []string, pl
 // broken batch, exit 128, or context cancellation) fails closed as errGit.
 // Every caller passes a 12-hex ID a record line holds, a query the batch
 // always takes.
-func resolveShortCommitBatched(g gitClient, prefix string) (string, bool, error) {
+func resolveShortCommit(g gitClient, prefix string) (string, bool, error) {
 	r, err := g.batchRead(prefix + "^{commit}")
 	if err != nil {
 		return "", false, fmt.Errorf("%w: %s: %w", errGit, prefix, err)
