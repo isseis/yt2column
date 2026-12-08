@@ -670,7 +670,7 @@ type objectBatch interface {
 | 標準エラー | 読み捨てずに上限つきで読み、失敗のときの理由に使う。中身で振る舞いを選ばない |
 | 読む部分 | 1 行目の 3 つの欄と中身。中身は、今の読み取りと同じ関数が読む |
 
-**例外の文:** `CLAUDE.md` の「Declare, don't infer」の、判定のツールの例外（`internal/decide`）は、読む git の出力に `cat-file` を挙げている。実装の PR で、`cat-file --batch` の答えの形を読むことを、その文に足す（AC-21 の 3 つめ）。
+**例外の文:** `CLAUDE.md` の「Declare, don't infer」の、判定のツールの例外（`internal/decide`）は、読む git の出力に `cat-file` を挙げている。実装の PR で、`cat-file --batch` の答えの形を読むことと、git に渡す名前を batch に送れるかどうか（上の「batch に送らない問い」）を名前の中身で決めることを、その文に足す（AC-21 の 3 つめ）。
 
 **正しさの義務（AC-17）:** 次の 3 つをコミットのメッセージに書き、壊すと失敗するテストを置く。
 
@@ -945,7 +945,7 @@ BASE と AFTER の `go test -tags test -race -count=1 -json` の出力から、�
 | 失敗 | 扱い |
 |---|---|
 | `decide` の batch のプロセスが起動できない、受け付ける形にない答えを返す、0 以外で終わる | `errGit` にし、今の git の失敗と同じく契約の失敗として扱う。判定を呼ぶ手順は、安全側の判定に進む（ADR-0014 の決定 1）。受け付ける形にない答えの後は、batch を壊れたとして扱い、以後の読み取りもすべて `errGit` にする |
-| `decide` の問いが LF・CR・NUL を含むか、`-` で始まる | batch に送らず、今のコマンドで読む（3.2.1） |
+| `decide` の問いが LF・CR・NUL を含むか、`-` で始まる | batch に送らず、今のコマンドで読む。ID だけを受ける読み取り（`readCommitObject`・`objectType`・`resolveShortCommit`）は今のコマンドの経路を持たず、このような問いは `errGit` になる（3.2.1） |
 | `decide` の context が終わる | batch のプロセスのグループを止め、読み取りは `errGit` を返す |
 | `decide` の batch を閉じたときの失敗 | 評価がほかの失敗を返そうとしていればそれを返し、なければ `errGit`。どちらも標準出力に書く前に決まる（3.2.1） |
 | `decide` の batch のプロセスが標準エラーに書く | 上限つきで読み続けるので、プロセスは止まらない。失敗のときの理由に使う |

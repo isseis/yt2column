@@ -4452,6 +4452,7 @@ unchanged: PASS
 -   **比べのコミット:** `7a425617`（作り直した後のステップ 3-4 `bc1afb08` の上に置き直した）。まとめた読み取りの 5 つの関数が、置き換えたコマンドも走らせる。context が生きている間に 2 つの答えが違えば、panic で実行を止める。
 -   **壊した版:** 作業ツリーで `catFileBlob` の答えの末に 1 バイトを足して、`go test -tags test -count=1 ./internal/decide ./internal/devscripts` を走らせた。両方のパッケージが `panic: batch comparison: catFileBlob <commit>:.claude/commands/_context.md: …` で失敗した（`FAIL`）。変更は戻し、コミットしていない。
 -   **全体の実行:** 比べのコミットで、`go test -tags test -race -count=1 ./internal/decide ./internal/devscripts` を 1 回走らせた。両方とも通った（`ok internal/decide 42.777s`、`ok internal/devscripts 72.349s`）。比べの panic は起きなかった。
+-   **比べなかったもの:** 比べたのは、答えがあったかどうかと答えの値である。失敗の種類（`errGit` か、見つからないか）は比べていない。`resolveShortCommit` は、まとめた読み取りが `errGit` を返したときに比べを飛ばす。そこで、短い名前の失敗の種類を作業ツリーの外の一時のリポジトリで確かめた。4 桁が同じ blob を 2 つ作ると、今のコマンド（`rev-parse --verify --quiet <名前>^{commit}`）は、あいまいな名前にも無い名前にも終了コード 1 を返した（見つからない）。batch は、あいまいな名前に `<名前>^{commit} missing` を返した（見つからない）。どちらも見つからないとして読まれ、種類は同じである。今のコマンドが 128 で終わるのはリポジトリを読めないときで、そのとき batch も起動できないか答えないので、どちらも `errGit` になる。
 -   **戻したコミット:** `261edea5`。木の ID は `07f5ad6e5ecf0045b88195f2ea5c39d617563e4c` で、ステップ 3-4 のコミット `bc1afb08` の木の ID と同じである。
 
 #### ステップ 3-8 の洗い直し（`origin/main` `50e4e46e`）
