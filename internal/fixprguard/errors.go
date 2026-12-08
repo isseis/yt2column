@@ -90,6 +90,16 @@ var (
 	// ErrResultRejected reports a result file of another form; a
 	// *ResultRejectedError names the rule.
 	ErrResultRejected = errors.New("result file rejected")
+	// ErrResultChanged reports a result file whose digest is not the one
+	// relay-take printed.
+	ErrResultChanged = errors.New("result file changed")
+	// ErrSectionAmbiguous reports a PR description in which the relay
+	// review's section cannot be told apart: two sections, two subsections
+	// of the prompt, or a code block left open, before or after the edit.
+	ErrSectionAmbiguous = errors.New("PR body section is ambiguous")
+	// ErrBodyTooLarge reports a PR description over maxTextFileBytes after
+	// the relay review's section is written into it.
+	ErrBodyTooLarge = errors.New("PR body over the limit")
 
 	// errMention rejects post text that contains any mention in
 	// RejectedMentions: a post from the user's account must not invoke an

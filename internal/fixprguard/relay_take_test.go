@@ -30,7 +30,13 @@ type relayTake struct {
 
 func newRelayTake(t *testing.T) relayTake {
 	t.Helper()
-	r := newRelayRepo(t)
+	return newRelayTakeIn(t, newRelayRepo(t))
+}
+
+// newRelayTakeIn makes the prompt in r, so a caller can set r up (a hook, a
+// file) before the baseline is taken.
+func newRelayTakeIn(t *testing.T, r relayRepo) relayTake {
+	t.Helper()
 	files := formatRelayFiles(t, relayTestInputs(t, r), relayinputs.Answers{ReviewerFamily: relayinputs.FamilyGemini})
 	w, _ := newTestWorktree(t, r.Dir, r.Home)
 	res, err := w.RelayPrompt(t.Context(), relayGitHub(t, openPRJSON(r)), files.request(t))

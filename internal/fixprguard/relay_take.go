@@ -135,11 +135,9 @@ func (w *Worktree) RelayTake(ctx context.Context, gh *GitHub, req RelayTakeReque
 		return TakeResult{}, err
 	}
 	id := req.Token.PromptID()
-	extra := func(ctx context.Context) error { return w.compareRelayExtra(ctx, req.Token.extra()) }
 	checkState := func() error {
-		_, err := w.compareStateWith(ctx, base, relayRecords(id), extra, headRule{kind: headIsCommit, commit: base.head}, checkWithRemote)
-		if err != nil {
-			return relayGitStateStop(err)
+		if _, err := w.compareRelayState(ctx, req.Token, headRule{kind: headIsCommit, commit: base.head}, checkWithRemote); err != nil {
+			return err
 		}
 		return w.CheckClean(ctx)
 	}
@@ -193,6 +191,63 @@ func (w *Worktree) RelayTake(ctx context.Context, gh *GitHub, req RelayTakeReque
 		return TakeResult{}, err
 	}
 	return takeResultOf(pr, values, result, req.FindingsOut, resultData), nil
+}
+
+// relayGuard is the state guard of a relay review: the token's baseline, the
+// prompt's record names, and the git state outside the baseline.
+func (w *Worktree) relayGuard(token RelayToken) stateGuard {
+	return stateGuard{
+		base:    token.Baseline(),
+		records: relayRecords(token.PromptID()),
+		extra:   func(ctx context.Context) error { return w.compareRelayExtra(ctx, token.extra()) },
+		sort:    relayGitStateStop,
+	}
+}
+
+// compareRelayState compares the git state with the token's baseline under
+// the relay review's guard, the state outside the baseline right after the
+// files CheckState reads, and sorts a difference with relayGitStateStop.
+func (w *Worktree) compareRelayState(ctx context.Context, token RelayToken, rule headRule, check stateCheck) (stateResult, error) {
+	guard := w.relayGuard(token)
+	state, err := w.compareStateWith(ctx, guard.base, guard.records, guard.extra, rule, check)
+	if err != nil {
+		return stateResult{}, guard.sorted(err)
+	}
+	return state, nil
+}
+
+// relayChecked is what a subcommand after relay-take reads back: the prompt's
+// values and the result file, checked as relay-take checked it.
+type relayChecked struct {
+	values relayValues
+	result relayResult
+}
+
+// readRelayChecked reads the two handoff files back, compares the prompt
+// file with the token (ErrPromptChanged) and the result file with the digest
+// relay-take printed (ErrResultChanged), and checks the result file against
+// the locations again. The caller has compared the git state.
+func (w *Worktree) readRelayChecked(ctx context.Context, pr PRNumber, token RelayToken, resultDigest string) (relayChecked, error) {
+	promptData, resultData, err := w.readRelayFiles(pr, token.PromptID())
+	if err != nil {
+		return relayChecked{}, err
+	}
+	values, err := relayPromptValues(promptData, token)
+	if err != nil {
+		return relayChecked{}, err
+	}
+	if len(resultData) > maxRelayResultBytes || recordDigest(resultData) != resultDigest {
+		return relayChecked{}, ErrResultChanged
+	}
+	loc, err := w.relayLocations(ctx, values.rng)
+	if err != nil {
+		return relayChecked{}, err
+	}
+	result, err := checkRelayResult(resultData, values, loc)
+	if err != nil {
+		return relayChecked{}, err
+	}
+	return relayChecked{values: values, result: result}, nil
 }
 
 // readRelayFiles reads the prompt file and the result file in build/,

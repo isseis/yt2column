@@ -1,0 +1,203 @@
+//go:build test
+
+package fixprguard
+
+import (
+	"errors"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/isseis/yt2column/internal/relayinputs"
+)
+
+// relayFixed is a relay fix whose F1 is committed by relay-finish.
+type relayFixed struct {
+	relayFix
+	fix string
+}
+
+func newRelayFixed(t *testing.T) relayFixed {
+	t.Helper()
+	return newRelayFixedIn(t, newRelayRepo(t))
+}
+
+func newRelayFixedIn(t *testing.T, r relayRepo) relayFixed {
+	t.Helper()
+	f := newRelayFixIn(t, r)
+	fixTestFile(f.r.testRepo)
+	changes := f.mustChanges(t)
+	result, _, err := f.finish(t, f.request(t, changes.JudgedSet, "", relayFixBody), buildCheckSteps()...)
+	if err != nil || !result.Committed {
+		t.Fatalf("RelayFinish = %+v, %v", result, err)
+	}
+	return relayFixed{relayFix: f, fix: result.Commit}
+}
+
+func (f relayFixed) record(t *testing.T, counts RelayCounts, fixed ...int) (RelayRecordResult, error) {
+	t.Helper()
+	w, _ := newTestWorktree(t, f.r.Dir, f.r.Home)
+	return w.RelayRecord(t.Context(), RelayRecordRequest{PR: mustPR(t), Token: f.prompt.Token, ResultDigest: f.digest, Counts: counts, Fixed: fixed})
+}
+
+// oneNecessary counts the one finding of the accepted result.
+var oneNecessary = RelayCounts{Necessary: 1}
+
+func TestRelayRecordCommits(t *testing.T) {
+	t.Parallel()
+	f := newRelayFixed(t)
+	result, err := f.record(t, oneNecessary, 1)
+	if err != nil || !result.Committed {
+		t.Fatalf("RelayRecord = %+v, %v", result, err)
+	}
+	_, message, _ := strings.Cut(f.r.Git("cat-file", "commit", result.Commit), "\n\n")
+	want := RelayRecordSubject(f.prompt.PromptID) + "\n\n" + RelayRecordPrefix + "run " + f.r.base[:12] + ".." + f.r.head[:12] +
+		" (prompt " + f.prompt.PromptID.String() + "; kind code; reviewer Gemini; author different; cross-check different;" +
+		" necessary 1, optional 0, rejected 0, unverified 0, malformed 0; fixed F1)\n"
+	if message != want {
+		t.Errorf("message = %q, want %q", message, want)
+	}
+	if parent := strings.TrimSpace(f.r.Git("rev-parse", result.Commit+"^")); parent != f.fix {
+		t.Errorf("parent = %s, want the fix commit", parent)
+	}
+	if f.r.Git("rev-parse", result.Commit+"^{tree}") != f.r.Git("rev-parse", f.fix+"^{tree}") {
+		t.Error("the record commit changed the tree")
+	}
+}
+
+// TestRelayRecordLine: the comparisons take the strongest of several models
+// in the order same, incomparable, different, and none without one; the
+// kinds join with '+' and the fixed findings sort.
+func TestRelayRecordLine(t *testing.T) {
+	t.Parallel()
+	id, err := ParseRelayPromptID("relay-0123456789abcdef")
+	if err != nil {
+		t.Fatal(err)
+	}
+	model := func(f relayinputs.Family) relayModel { return relayModel{family: f} }
+	a, o, g := model(relayinputs.FamilyAnthropic), model(relayinputs.FamilyOther), model(relayinputs.FamilyGemini)
+	base, head := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	for _, tc := range []struct {
+		name          string
+		authors       []relayModel
+		crossChecks   []relayModel
+		author, cross string
+	}{
+		{"none", nil, nil, "none", "none"},
+		{"different", []relayModel{a}, []relayModel{a, a}, "different", "different"},
+		{"incomparable_over_different", []relayModel{a, o}, []relayModel{o}, "incomparable", "incomparable"},
+		{"same_over_incomparable", []relayModel{o, g}, []relayModel{a, g}, "same", "same"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			c := relayChecked{
+				values: relayValues{
+					prompt: id, rng: relayinputs.CommitRange{Base: base, Head: head},
+					kinds:   []relayinputs.PRKind{relayinputs.PRKindCode, relayinputs.PRKindInstructions},
+					authors: tc.authors, crossChecks: tc.crossChecks,
+				},
+				result: relayResult{family: relayinputs.FamilyGemini, malformed: []int{4}},
+			}
+			got := relayRecordLine(c, RelayCounts{Necessary: 1, Optional: 2, Rejected: 3, Unverified: 4}, []int{3, 1})
+			want := RelayRecordPrefix + "run aaaaaaaaaaaa..bbbbbbbbbbbb (prompt relay-0123456789abcdef; kind code+instructions; reviewer Gemini; author " +
+				tc.author + "; cross-check " + tc.cross + "; necessary 1, optional 2, rejected 3, unverified 4, malformed 1; fixed F1,F3)"
+			if got != want {
+				t.Errorf("line = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// TestRelayRecordMessageRefusesMention calls the message check directly: every
+// value of a line RelayRecord builds has a fixed form, so no end-to-end call
+// can carry a mention.
+func TestRelayRecordMessageRefusesMention(t *testing.T) {
+	t.Parallel()
+	id, err := ParseRelayPromptID("relay-0123456789abcdef")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := relayRecordMessage(id, RelayRecordPrefix+"run x"); err != nil {
+		t.Errorf("relayRecordMessage = %v", err)
+	}
+	for _, mention := range RejectedMentions() {
+		if _, err := relayRecordMessage(id, RelayRecordPrefix+"run "+strings.ToUpper(mention)); !errors.Is(err, ErrInvalidInput) {
+			t.Errorf("relayRecordMessage(%s) = %v, want ErrInvalidInput", mention, err)
+		}
+	}
+}
+
+// TestRelayRecordRefuses: counts that do not sum to the findings, fixed
+// findings that are not the fix commit's, a change in the work tree or the
+// index, and a handoff file that changed stop before the commit.
+func TestRelayRecordRefuses(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		change func(t *testing.T, f relayFixed)
+		counts RelayCounts
+		fixed  []int
+		want   error
+	}{
+		{"counts_short", nil, RelayCounts{}, []int{1}, ErrInvalidInput},
+		{"counts_over", nil, RelayCounts{Necessary: 1, Rejected: 1}, []int{1}, ErrInvalidInput},
+		{"counts_negative", nil, RelayCounts{Necessary: 2, Optional: -1}, []int{1}, ErrInvalidInput},
+		{"fixed_other", nil, oneNecessary, []int{2}, ErrInvalidInput},
+		{"fixed_more", nil, oneNecessary, []int{1, 2}, ErrInvalidInput},
+		{"fixed_none", nil, oneNecessary, nil, ErrInvalidInput},
+		{"work_tree", func(_ *testing.T, f relayFixed) { f.r.Write(testFile, "dirty\n") }, oneNecessary, []int{1}, ErrDirtyWorkTree},
+		{"index", func(_ *testing.T, f relayFixed) {
+			f.r.Write(testFile, "staged\n")
+			f.r.Git("add", testFile)
+		}, oneNecessary, []int{1}, ErrDirtyWorkTree},
+		{"prompt_changed", func(t *testing.T, f relayFixed) {
+			name := filepath.Join(f.r.Dir, f.prompt.PromptFile)
+			writeFile(t, name, readTestFile(t, name)+"\n")
+		}, oneNecessary, []int{1}, ErrPromptChanged},
+		{"result_changed", func(t *testing.T, f relayFixed) { f.writeResult(t, f.validResult()+"\n") }, oneNecessary, []int{1}, ErrResultChanged},
+		{"no_fix_commit", func(_ *testing.T, f relayFixed) { f.r.Git("reset", "-q", "--hard", f.r.head) }, oneNecessary, []int{1}, ErrHeadDrift},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newRelayFixed(t)
+			if tc.change != nil {
+				tc.change(t, f)
+			}
+			head := f.r.Head()
+			_, err := f.record(t, tc.counts, tc.fixed...)
+			if !errors.Is(err, tc.want) {
+				t.Errorf("RelayRecord = %v, want %v", err, tc.want)
+			}
+			if f.r.Head() != head {
+				t.Error("HEAD moved")
+			}
+		})
+	}
+}
+
+// TestRelayRecordAfterCommitIsStateChanged: hooks in place before the prompt
+// that act on the record commit only (rewrite its message, amend its tree,
+// switch the branch) stop relay-record with git-state-changed, never with
+// head-drift or wrong-branch.
+func TestRelayRecordAfterCommitIsStateChanged(t *testing.T) {
+	t.Parallel()
+	const onRecord = "git log -1 --format=%s | grep -q '^chore: record' || exit 0\n"
+	for _, tc := range []struct {
+		name, hook, script string
+	}{
+		{"message_rewritten", "commit-msg", "grep -q '^chore: record' \"$1\" || exit 0\nprintf 'Signed-off-by: hook\\n' >> \"$1\"\n"},
+		{"tree_amended", "post-commit", "[ -n \"$AMENDED\" ] && exit 0\n" + onRecord + "printf 'x\\n' > " + testFile + "\nAMENDED=1 git commit -q -a --amend --no-edit\n"},
+		{"branch_switched", "post-commit", onRecord + "git switch -q -c moved\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r := newRelayRepo(t)
+			r.WriteHook(tc.hook, tc.script)
+			f := newRelayFixedIn(t, r)
+			_, err := f.record(t, oneNecessary, 1)
+			if !errors.Is(err, ErrGitStateChanged) || errors.Is(err, ErrHeadDrift) || errors.Is(err, ErrWrongBranch) {
+				t.Errorf("RelayRecord = %v, want git-state-changed only", err)
+			}
+		})
+	}
+}
