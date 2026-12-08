@@ -167,6 +167,7 @@
   - `makefile-precommit`: `Makefile` と `.pre-commit-config.yaml` の差分が、ステップ 1-1 の 5 か所から `-v` を除くことと、コメントの行の直しに限られる。コメントの行の直しとは、削除した行と足した行のどちらもコメントの行であるものをいう（`guard-test` でも同じ）。行を消すだけの変更や、行をコメントにする変更は含まない。5 か所の `-v` の削除は、どれも差分にある。
   - `guard-test`: `internal/devguard/makefile_test.go` の差分が、`wantTest` の値から `-v` を除くことと、コメントの行の直しに限られ、`wantTest` の変更は差分にある。`internal/devguard/` と `internal/doctestutil/` の下で差分を持つファイルは、`makefile_test.go` だけである。つまり、`wantGoTestFlags` を持つ `product_dev_targets_test.go` と、`internal/doctestutil/` などにあるフラグを読む補助の関数は、差分に入らない。
   - `contract-unchanged`: `.claude/commands/fixpr.md`・`.claude/commands/runpr.md`・`internal/fixprguard/types.go` に差分がない。
+- [ ] `makefile-precommit` と `guard-test` が受け入れたコメントの行の直しを、ファイルごとに、削除した行と足した行の組として出力に並べる。受け入れたものがないときは、ないことを出力する。その直しがフラグや出力を説明するコメントの直しに限られること（要件定義書の AC-04・AC-05 の「それに伴う」）は、スクリプトでは判定できないので、§7.4 に記録したこの出力を PR のレビューで読んで確かめる（§7.1 の AC-04・AC-05 の manual）。出力するときは、制御文字を見える形にする。
 - [ ] コミットを読めないとき、ファイルを読めないときは、通ったと報告しない。
 - [ ] このスクリプトは作業ツリーを読まないので、壊し確認の壊し方は、引数に渡すコミットの組で作る（確かめの条件を満たさないことが分かっている既存のコミットの組など）。
 
@@ -198,7 +199,9 @@
 - [ ] 3 つのスクリプトを先にコミットし、作業ツリーに変更がない状態で、各確かめが少なくとも 1 つの壊し方で失敗することを確かめる。結果は §7.2 の一時スクリプトの記録に書く。`failure_tail.sh` の壊し方は作業ツリーの変更で作り、次の手順の前に戻す。`diff_scope.sh` と `cache_set.sh` は作業ツリーを読まないので、壊し方は、ステップ 3-1・3-3 のとおり、引数のコミットの組か、作業ツリーの外に残した測定のファイルで作る。どちらも作業ツリーにもリポジトリにも何も残さない。
 - [ ] §7.2 の「予定の実行」のとおりに 3 つのスクリプトを走らせ、実行の記録を書いてコミットする。`make test` を含む `failure_tail.sh` と `cache_set.sh` は、合わせて十数分から 30 分ほどかかるので、バックグラウンドで走らせる。負荷による時間の判定の揺れを避けるため、2 つのスクリプトは同時に走らせず、1 つずつ走らせる（`cache_set.sh` は、2 つのコミットを 1 つずつ測る）。
 - [ ] 実行が通らなかったときは、[requirements_process.md](../../dev/conventions/requirements_process.md)「A run that fails」に従い、原因を調べて実装か前提を直し、そのコミットの後で走らせ直す。
-- [ ] 記録した後で、`diff_scope.sh` が見るファイルか、`go test` の結果に効くファイルを変えたとき、または `main` を取り込んでマージの基点が動いたとき（ステップ 1-3 を含む）は、`diff_scope.sh` と `cache_set.sh` を新しいコミットで走らせ直し、§7.2 と §7.4 の記録を置き換える。
+- [ ] 記録した後で次のどれかに当たるときは、当たるスクリプトを、その変更を含む新しいコミットで走らせ直し、実行の記録を置き換える（§7.2、`diff_scope.sh` と `cache_set.sh` は §7.4 も）。走らせ直すスクリプトが 2 つ以上あるときも、上の項のとおり 1 つずつ走らせる。
+  - `diff_scope.sh`: このスクリプトが見るファイルを変えたとき、または `main` を取り込んでマージの基点が動いたとき（ステップ 1-3 を含む）。
+  - `failure_tail.sh` と `cache_set.sh`: `go test` の結果に効くファイルを変えたとき、または `main` を取り込んだとき（ステップ 1-3 を含む）。どちらも、測る作業ツリーの状態が変わり、`cache_set.sh` はマージの基点も変わるからである。
 - [ ] AC-11・AC-12・AC-13 の記録した差分の読み取りを、§7.3 の形で記録する。
 
 **フェーズ 3 の完了条件:** 各確かめの壊しの記録（確かめた内容のコミットの ID、壊し方、終了コード）と、3 つのスクリプトの実行の記録（コミットの ID と結果）が §7 にある。`diff_scope.sh` と `cache_set.sh` の出力と 2 つのコミットの ID が §7.4 にある。§7.3 の差分の記録がある。走らせた後の `git status --short` が空で、`cache_set.sh` の測定のディレクトリを消してある。
@@ -280,8 +283,8 @@ M3 の `cache_set.sh` と `failure_tail.sh` は、M1 と M2 の後に走らせ�
 | AC-01 | static | `internal/devguard/makefile_test.go::TestPreCommitGoTestMatchesMakeTest`（`make test` の 1 つ目の `go test` が `go test -tags test -race ./...` であること）、`internal/transcript/makefile_test.go::TestMakeTestRunsParseNorace`（その後に `make test-parse-norace` を走らせること） | ステップ 1-1 |
 | AC-02 | static | `internal/devguard/makefile_test.go::TestPreCommitGoTestMatchesMakeTest`（フックの `entry`） | ステップ 1-1 |
 | AC-03 | static | `internal/devguard/makefile_test.go::TestMakeDocGuardTargets`、`internal/devguard/product_dev_targets_test.go::TestProductDevMakeTargetsRunTestsplit` | ステップ 1-1 |
-| AC-04 | diff | `_checks/diff_scope.sh` の `makefile-precommit`（§7.4） | ステップ 1-1 |
-| AC-05 | static・diff | static: AC-01・AC-03 の 4 つのテストが `make test` で通ること。diff: `_checks/diff_scope.sh` の `guard-test`（`makefile_test.go` の差分の範囲と、`product_dev_targets_test.go`・補助の関数を変えていないこと。§7.4） | ステップ 1-1 |
+| AC-04 | diff・manual | diff: `_checks/diff_scope.sh` の `makefile-precommit`（§7.4）。manual: PR のレビューで、§7.4 の出力に並んだ `Makefile`・`.pre-commit-config.yaml` のコメントの行の直しが、フラグや出力を説明するコメントの直しに限られることを読む | ステップ 1-1 |
+| AC-05 | static・diff・manual | static: AC-01・AC-03 の 4 つのテストが `make test` で通ること。diff: `_checks/diff_scope.sh` の `guard-test`（`makefile_test.go` の差分の範囲と、`product_dev_targets_test.go`・補助の関数を変えていないこと。§7.4）。manual: PR のレビューで、§7.4 の出力に並んだ `makefile_test.go` のコメントの行の直しが、フラグの変更に伴う直しに限られることを読む | ステップ 1-1 |
 | AC-06 | diff | `_checks/cache_set.sh`（マージの基点と比べるコミットの比較。§7.4） | ステップ 1-1 |
 | AC-07 | test | `internal/fixprguard/worktree_flow_test.go::TestFinishBuildCheckFailureOutput`（上限を超える行、ちょうど 16,384 バイトの行、短い行） | ステップ 2-1・2-2 |
 | AC-08 | test | 区切りのブロックの `output` を持つ場合は `internal/fixprguard/worktree_flow_test.go::TestFinishBuildCheckFailureOutput` と `cmd/fixprguard/main_test.go::TestStopOutputDetails`。make を起動できなかった場合と 64 MiB を超えた場合は `internal/fixprguard/worktree_flow_test.go::TestFinishBuildCheckRunnerFailure`。区切りのブロックを作れなかった場合は `internal/fixprguard/worktree_flow_test.go::TestFinishBuildCheckFenceFailure`。終了コードは `cmd/fixprguard/main_test.go` の `StopBuildChecksFailed` の事例 | ステップ 2-3 |
@@ -292,6 +295,8 @@ M3 の `cache_set.sh` と `failure_tail.sh` は、M1 と M2 の後に走らせ�
 | AC-13 | static・diff・manual | static: `internal/devguard/adr_test.go::TestADRRecords`（ADR の書式）。diff: 記録した差分の読み取り（§7.3、比べるパス `docs/dev/adr/0038-deadcode-and-race-free-timing.md`。差分が食い違いの項の削除に限られること）。manual: PR のレビューで、AC-13 の各項目の内容を読む | ステップ 1-3 |
 
 ### 7.2 一時スクリプトの記録
+
+どのスクリプトも、予定の実行の後に走らせ直す条件は、ステップ 3-4 のとおりである。
 
 #### `_checks/diff_scope.sh`
 
@@ -338,7 +343,7 @@ Diff record (AC-13):
 
 ### 7.4 diff スクリプトの出力
 
-`diff_scope.sh`（AC-04・AC-05・AC-09）と `cache_set.sh`（AC-06）は `diff` の確かめのスクリプトなので、`/runplan` が、出力の全体と、マージの基点と比べるコミットの ID をここに記録する（[requirements_process.md](../../dev/conventions/requirements_process.md) §4「`diff` verification」の「Script」）。出力はコードブロックに入れる。
+`diff_scope.sh`（AC-04・AC-05・AC-09）と `cache_set.sh`（AC-06）は `diff` の確かめのスクリプトなので、`/runplan` が、出力の全体と、マージの基点と比べるコミットの ID をここに記録する（[requirements_process.md](../../dev/conventions/requirements_process.md) §4「`diff` verification」の「Script」）。出力はコードブロックに入れる。`diff_scope.sh` の出力には受け入れたコメントの行の直しが並び（ステップ 3-1）、PR のレビューはそれを AC-04・AC-05 の manual の確かめで読む。
 
 ## 8. 成功基準
 
