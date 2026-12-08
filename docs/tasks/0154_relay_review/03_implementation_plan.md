@@ -6,7 +6,7 @@
 |---|---|
 | Status | `approved` |
 | Created | 2026-12-04 |
-| Review date | 2026-12-04 |
+| Review date | 2026-12-08 |
 | Reviewer | isseis |
 | Comments | - |
 
@@ -260,28 +260,29 @@
 - [x] PR がマージされた
 - [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
-- [ ] **ステップ 2-6: 既存の処理に足すもの**（設計書 3.6.5）
+- [x] **ステップ 2-6: 既存の処理に足すもの**（設計書 3.6.5）
   - 対象: `internal/fixprguard/gitstate.go`・`worktree.go`・`errors.go` と、それぞれのテスト
   - `relay-fixed` と `relay-recorded` を HEAD の規則に足す。足す場所は、0151 が足した HEAD の規則と基準値の種類の並びである（ステップ 1-1）。`FinishRequest` にコミットメッセージの種類を宣言する欄を足し、ゼロ値を今の `finish` の規則にする。commit の後の確かめの違いを、受け渡しのレビューでは `git-state-changed` に振り分ける。`Finish` の中の状態の確かめ（整形の前後、build checks の間、stage の後、`undoStage`、`checkCommit`）が、受け渡しのレビューでは、プロンプトごとの止まった時点の記録の名前を使い、基準値の外の部分も比べるようにする（`FinishRequest` か、`Finish` と共有する内部の経路で渡す）。確かめる変更が空のときは、受け渡しのレビューでは止まる（`Finish` は今、空なら何もせずに成功を返す。`worktree.go:265`）。`relay-fixed`・`relay-recorded` は HEAD の規則の種類（`headRuleKind`）で、`HeadLineRules()` の項目ではない。止まったときに出す規則の名前を新しく足すなら、このステップで `HeadLineRules()` とガイドの「`head` の規則の名前」の表に同じ commit で足す。
   - テスト: 2 つの HEAD の規則（親の数と親、push 先）、メッセージの種類のゼロ値で今の `finish` の振る舞いが変わらないこと（既存のテストを期待を変えずに通す）、受け渡しのレビューの commit の後に、commit-msg のフックがメッセージを書き換えたときと枝を切り替えたときに、`head-drift` や `wrong-branch` ではなく `git-state-changed` になること。`make` の間に無視されるファイル・`ops`・`replace` を変えたときに `git-state-changed` で止まり、`fixprguard-relay-<id>-stop` を書いて `fixprguard-ignored-stop` に触れないこと。
   - 完了の条件: `make test` が通る（既存の `finish`・`push` のテストを期待を変えずに含む）。
-- [ ] **ステップ 2-7: `relay-changes` と `relay-finish`**（設計書 3.6.3）
-  - 対象: `internal/fixprguard/relay_finish.go`・`relay_finish_test.go`（新規）
+- [x] **ステップ 2-7: `relay-changes` と `relay-finish`**（設計書 3.6.3）
+  - 対象: `internal/fixprguard/relay_finish.go`・`relay_finish_test.go`（新規）、`internal/fixprguard/relay_take.go`・`relay_take_test.go`
+  - `relay-take` が、結果のファイルの検査を通った後に、取り込みの記録（結果のファイルの要約値と、形の合わない指摘の番号）を git のディレクトリに書く。後のサブコマンドは、場所を範囲だけから読み直し、取り込みの記録が形の合わない指摘とした番号を、形の合わない指摘のままにする。記録がないか、別の要約値か、別の形なら `result-changed` で止まる（設計書 3.6.1）。判定した集合の識別子は、変更の集合の要約値と直す指摘の番号に、照合した結果のファイルの要約値を加えて作る（設計書 3.6.3）。
   - 確かめる変更の判定（直す指摘の場所の外、`README.md` があるときの `README.en.md`、実行関連ファイル、通常のファイルでないもの）、`--accept-execution`、判定のやり直し、`Finish` の順の使い回し、件名と本文の行の形と文字の規則（`@`、`<`、言及、close・fix・resolve の語形に issue の参照が続く形）を書く。
-  - テスト: 確かめる変更の判定の各行、`--accept-execution` の有無と値の違い、本文の各規則（記録の行を本文に書けないことを含む）、`--fix` の番号の確かめ、`--accept-execution` とメッセージの拒否で `make` を一度も走らせないこと、build checks の失敗、確かめる変更が空のときに止まること、`relay-changes` と `relay-finish` のそれぞれでの結果のファイルの照合（`result-changed`）、`relay-changes` と `relay-finish` の間で確かめる変更の組が変わったときの `judged-set-changed`。
+  - テスト: 確かめる変更の判定の各行、`--accept-execution` の有無と値の違い、本文の各規則（記録の行を本文に書けないことを含む）、`--fix` の番号の確かめ、`--accept-execution` とメッセージの拒否で `make` を一度も走らせないこと、build checks の失敗、確かめる変更が空のときに止まること、`relay-changes` と `relay-finish` のそれぞれでの結果のファイルの照合（`result-changed`）、`relay-changes` と `relay-finish` の間で確かめる変更の組が変わったときの `judged-set-changed`。取り込みの記録の読み取り（形の違い、別の要約値、記録のないこと）、修正が無視の規則を変えるか消したファイルを戻しても指摘の分け方が取り込みのときのままであること、結果のファイルの要約値の違う判定した集合の識別子が一致しないこと。
   - 完了の条件: `go test -tags test ./internal/fixprguard/` が通る。
-- [ ] **ステップ 2-8: `relay-record`**（設計書 3.7）
+- [x] **ステップ 2-8: `relay-record`**（設計書 3.7）
   - 対象: `internal/fixprguard/relay_record.go`・`relay_record_test.go`（新規）
   - 記録の行の組み立て（値はプロンプトのファイルの値の区画と結果のファイルの宣言から `fixprguard` が得る）、区分ごとの数の和の照合、`--fixed` と修正のコミットの `F<n>: ` の行の照合、組み立てたメッセージへの言及の検査（要件書 AC-28）、空の commit とその後の確かめを書く。
   - テスト: 記録の行の形（比べの結果の強さの順を含む）、組み立てたメッセージに拒否する言及があれば `git commit` の前に止まること（言及の検査の関数を直接呼んで確かめる。値はどれも決まった形なので、通しの呼び出しでは言及を入れられない）、数の和の違い、`--fixed` の集合の違い、作業ツリーか index に変更があるとき、commit の後にメッセージ・親・ツリーが変わったときの `git-state-changed`、プロンプトのファイルの照合（`prompt-changed`）、結果のファイルの照合（`result-changed`）。
   - 記録の行の接頭辞は `internal/fixprguard` で公開し、`decide` が数える接頭辞と前方一致しないことは、`internal/devguard/review_records_test.go::TestRecordLinePrefixesDistinct` に足して確かめる（`internal/decide` の接頭辞は公開されていないため、`relay_record_test.go` に写さない）。
   - 完了の条件: `go test -tags test ./internal/fixprguard/ ./internal/devguard/` が通る。
-- [ ] **ステップ 2-9: `relay-push` と `relay-section`**（設計書 3.6.4・3.8）
+- [x] **ステップ 2-9: `relay-push` と `relay-section`**（設計書 3.6.4・3.8）
   - 対象: `internal/fixprguard/relay_section.go`・`relay_section_test.go`（新規）、`internal/fixprguard/relay_take.go`（PR の確かめ直しの関数を `relay-push` と `relay-section` と共有する形に分ける）
-  - push の直前の確かめと push、節の見出し `## 受け渡しのレビュー` と小見出しの規則、置き換えの表、訂正の段落の位置と重ねないこと、書く前の検査、`--check`、`--expect-head` の規則、書き込みを終えたときのプロンプトの 2 つの記録の削除を書く。
-  - テスト（偽の `gh` で）: push の前の各確かめ（記録のコミットの親と木、結果のファイルの照合、GitHub と `git ls-remote` の head）、`relay-push`・`relay-section`・`relay-section --check` のそれぞれで `pr-closed`・`base-not-main`・`cross-repository` に止まり、push も `gh pr edit` も呼ばないこと、`--check` が書く前の検査をすべて行い `gh pr edit` を呼ばないこと、見出しの行を含まないが書き換えの後の節の規則にだけ当たる節の本文（閉じないコードブロックなど。書く前の検査を通ることを先に確かめる）、置き換えの表のすべての行、置き換える小見出しの外のバイトが変わらないこと、CRLF の行、コードブロックの中の見出し、訂正の段落の位置と重複、今の本文の言及（`current-body-mention`）、64 KiB（`body-too-large`）、`--expect-head` の組み合わせ、push の前に本文を書かないこと。節の文のファイルと訂正の段落のファイルのそれぞれで、`@`・`<`・拒否する言及・閉じるキーワードの形・`#` の見出しの行を拒むこと。`relay-push`・`relay-section`・`relay-section --check` のそれぞれでの `result-changed`。書けたときだけプロンプトの 2 つの記録を消し、`--check` と書き込みの失敗では残し、ほかのプロンプトの記録に触れないこと。
+  - push の直前の確かめと push、節の見出し `## 受け渡しのレビュー` と小見出しの規則、置き換えの表、訂正の段落の位置と重ねないこと、書く前の検査、`--check`、`--expect-head` の規則、`gh` の後に HEAD が最初に確かめたコミットのままであることの確かめ直し（`--check` でも）、書き込みを終えたときのプロンプトの 3 つの記録（開始・停止・取り込み）の削除を書く。
+  - テスト（偽の `gh` で）: push の前の各確かめ（記録のコミットの親と木、結果のファイルの照合、GitHub と `git ls-remote` の head）、`relay-push`・`relay-section`・`relay-section --check` のそれぞれで `pr-closed`・`base-not-main`・`cross-repository` に止まり、push も `gh pr edit` も呼ばないこと、`--check` が書く前の検査をすべて行い `gh pr edit` を呼ばないこと、`gh` を待つ間に HEAD が別の記録のコミットへ動いたときに `--check` が `head-drift` で止まること、節の文のファイルが、見出しの行のほかに、閉じないコードブロックと CommonMark が別に読みうる行を、書き換えの前に拒むこと（`TestReadSectionFile`）、置き換えの表のすべての行、編集の後の再検査（閉じないコードブロックなど、節の規則にだけ当たる本文。節の文のファイルの検査（`readSectionFile`）が同じ形を先に拒むので、ファイルの検査を通る入力では当たらない。そのため、編集の関数を直接呼んで確かめ、ファイルの検査を通ることは確かめない。`TestRelaySectionEdit/text_opens_block`）、置き換える小見出しの外のバイトが変わらないこと、CRLF の行、コードブロックの中の見出し、訂正の段落の位置と重複、今の本文の言及（`current-body-mention`）、64 KiB（`body-too-large`）、`--expect-head` の組み合わせ、push の前に本文を書かないこと。節の文のファイルと訂正の段落のファイルのそれぞれで、`@`・`<`・拒否する言及・閉じるキーワードの形・`#` の見出しの行を拒むこと。`relay-push`・`relay-section`・`relay-section --check` のそれぞれでの `result-changed`。書けたときだけプロンプトの 3 つの記録を消し（開始・停止・取り込みの記録のそれぞれを確かめる）、`--check` と書き込みの失敗では残し、ほかのプロンプトの記録に触れないこと。
   - 完了の条件: `go test -tags test ./internal/fixprguard/` が通る。
-- [ ] **ステップ 2-10: `cmd/fixprguard` の配線、プロトコル番号、ガイド**（設計書 3.6・3.12・3.13）
+- [x] **ステップ 2-10: `cmd/fixprguard` の配線、プロトコル番号、ガイド**（設計書 3.6・3.12・3.13）
   - 対象: `cmd/fixprguard/main.go`・`main_test.go`・`docs_test.go`、`internal/fixprguard/types.go`、`.claude/commands/fixpr.md`、`.claude/commands/runpr.md`、`docs/dev/guides/fixprguard_guide.md`、`CLAUDE.md`、`docs/dev/conventions/package_reference.md`
   - 8 つの `relay-*` の引数と出力（1 行の JSON、`stop` の JSON、終了コード）を配線する。引数の読み取りを、2 つの位置の引数（`relay-take` の PR と識別子）と、値をとらない `--check`（`relay-section`）に広げる（今の `parse` は位置の引数を 1 つまでしかとらない。`cmd/fixprguard/main.go:220-315`）。`stop` の出力（`stopReport`、`main.go:363-372`）に、受け渡しのレビューの `git-state-changed` の `baseline`（設計書 3.10）と、`result-rejected` の規則の名前（要件書 AC-18）を足す。
   - `const Protocol` を、実装の時点の `origin/main` の値 + 1 にし、`fixpr.md`・`runpr.md`・ガイドの `--protocol`、`runpr.md`・ガイドの出力の例の `"protocol":N`、ガイドの `--protocol N` の行の「現在の番号は」の値を同じ値にする（`TestDocumentedProtocolMatches`、`cmd/fixprguard/docs_test.go:526-530`）。
@@ -305,10 +306,10 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1362
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 3: 手順と文書
 
@@ -447,7 +448,7 @@
 
 - [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4 / 1-5 / 1-6）
 - [x] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4 / 2-5）
-- [ ] PR-3 マージ済み（対象ステップ: 2-6 / 2-7 / 2-8 / 2-9 / 2-10）
+- [x] PR-3 マージ済み（対象ステップ: 2-6 / 2-7 / 2-8 / 2-9 / 2-10）
 - [ ] PR-4 マージ済み（対象ステップ: 3-1 / 3-2 / 3-3 / 3-4）
 - [ ] 結合の確かめを行い、7.3 に記録した
 
@@ -461,7 +462,7 @@
 
 | AC | 種類 | 検証 | PR |
 |---|---|---|---|
-| AC-01 | test | `internal/fixprguard/relay_take_test.go::TestRelayCheck`・`TestRelayTakeStops`、`relay_prompt_test.go::TestParseRelayPRArg`（`relay-check` の引数の形と止まる条件）、`relay_prompt_test.go::TestRelayPromptConditions`（`relay-prompt` の確かめ直し）、`cmd/fixprguard/main_test.go`（引数の形の誤り） | PR-2・PR-3 |
+| AC-01 | test | `internal/fixprguard/relay_take_test.go::TestRelayCheck`・`TestRelayTakeStops`、`relay_prompt_test.go::TestParseRelayPRArg`（`relay-check` の引数の形と止まる条件）、`relay_prompt_test.go::TestRelayPromptConditions`（`relay-prompt` の確かめ直し）、`cmd/fixprguard/relay_test.go::TestRelayUsageErrors`（引数の形の誤り） | PR-2・PR-3 |
 | AC-01 | manual | `relayreview.md` の引数の数の確かめ | PR-4 |
 | AC-02 | test | `internal/decide/relay_inputs_test.go::TestRelayInputsRecordsAndContentless`・`TestRelayInputsNearbyCapAndDeleted`・`TestParseCrossCheckScopeIn`（範囲、変えたファイル、周りのファイル、作成者とクロスチェック、`scope-in`）、`internal/fixprguard/relay_prompt_test.go::TestRelayPromptWrites`・`TestRelayValuesRoundTrip`（値の区画） | PR-1・PR-2 |
 | AC-02 | manual | `relayreview.md` の材料（設計の節、`レビュー観点`、決まった事項）の書き方 | PR-4 |
@@ -481,30 +482,30 @@
 | AC-12 | manual | `relayreview.md` の材料の書き方 | PR-4 |
 | AC-13 | test | `internal/fixprguard/relay_result_test.go::TestCompareFamilyAndSeries`、`relay_take_test.go::TestRelayTakeFamilyDiffers`（系統と系列の比べ、`Other`、宣言の系統と選んだ系統の違い）、`relay_prompt_test.go::TestRelayValuesRoundTrip`（値の区画の往復と拒否） | PR-2 |
 | AC-13 | manual | `relayreview.md` の小見出しの系統・系列・比べの書き方 | PR-4 |
-| AC-14 | test | `internal/fixprguard/relay_token_test.go::TestRelayPromptID`・`TestRelayTokenRoundTrip`・`TestRelayTokenMalformed`（識別子の形）、`cmd/fixprguard/main_test.go`（`relay-take` の引数）、`cmd/fixprguard/docs_test.go::TestDocumentedInvocationsParse`（`relayreview.md` の呼び出し） | PR-2・PR-3・PR-4 |
+| AC-14 | test | `internal/fixprguard/relay_token_test.go::TestRelayPromptID`・`TestRelayTokenRoundTrip`・`TestRelayTokenMalformed`（識別子の形）、`cmd/fixprguard/relay_test.go::TestRelayUsageErrors`・`TestRelayRunThrough`（`relay-take` の引数）、`cmd/fixprguard/docs_test.go::TestDocumentedInvocationsParse`（`relayreview.md` の呼び出し） | PR-2・PR-3・PR-4 |
 | AC-14 | manual | `relayreview.md` の 2 つ目の引数によるフェーズの選び方 | PR-4 |
 | AC-15 | test | `internal/fixprguard/relay_take_test.go::TestRelayTakeStops`・`TestRelayTakeStateFirst`（`missing-file`・`not-regular`・`prompt-changed`、AC-01 の条件）、`relay_prompt_test.go::TestRelayValuesRoundTrip`（値の区画の読み戻し）、`cmd/fixprguard/main_test.go::TestStopKinds` | PR-2・PR-3 |
 | AC-15 | static | `internal/devguard/fixpr_docs_test.go`（結果のフェーズの最初の起動が `relay-take` であること） | PR-4 |
-| AC-16 | test | `internal/fixprguard/relay_take_test.go::TestRelayTakeStops`・`TestRelayGitStateStop`（`head-drift`）、`relay_section_test.go`（push と書き込みと `--check` の直前の確かめ。`pr-closed`・`base-not-main`・`cross-repository`） | PR-2・PR-3 |
-| AC-17・AC-18 | test | `internal/fixprguard/relay_result_test.go::TestRelayResultRejected`・`TestRelayResultAcceptedShapes`、`relay_take_test.go::TestRelayTakeRejectsWithoutEcho`（規則ごと）、`cmd/fixprguard/main_test.go`（規則の名前の出力、目印を出さないこと） | PR-2・PR-3 |
+| AC-16 | test | `internal/fixprguard/relay_take_test.go::TestRelayTakeStops`・`TestRelayGitStateStop`（`head-drift`）、`relay_section_test.go::TestRelayPushChecks`・`TestRelayPRConditionsStop`・`TestRelaySectionExpectHead`・`TestCheckExpectHead`・`TestRelaySectionCheckWritesNothing`（push と書き込みと `--check` の直前の確かめ。`pr-closed`・`base-not-main`・`cross-repository`）、`relay_finish_test.go::TestRelayHeadRules` | PR-2・PR-3 |
+| AC-17・AC-18 | test | `internal/fixprguard/relay_result_test.go::TestRelayResultRejected`・`TestRelayResultAcceptedShapes`、`relay_take_test.go::TestRelayTakeRejectsWithoutEcho`（規則ごと）、`cmd/fixprguard/relay_test.go::TestRelayRejectedRuleOutput`（規則の名前の出力、目印を出さないこと） | PR-2・PR-3 |
 | AC-19 | test | `internal/fixprguard/relay_result_test.go::TestRelayResultMalformed`、`relay_take_test.go::TestRelayLocations`（形の合わない指摘） | PR-2 |
-| AC-20 | test | `internal/fixprguard/relay_take_test.go::TestRelayTakeAccepted`・`TestRelayTakeRejectsWithoutEcho`、`relay_result_test.go::TestFormatRelayFindings`（返す値と誤りに本文が出ないこと、指摘のファイルの区切り）、`cmd/fixprguard/main_test.go`（標準出力と標準エラー出力）、`relay_finish_test.go`（本文の行の形） | PR-2・PR-3 |
+| AC-20 | test | `internal/fixprguard/relay_take_test.go::TestRelayTakeAccepted`・`TestRelayTakeRejectsWithoutEcho`、`relay_result_test.go::TestFormatRelayFindings`（返す値と誤りに本文が出ないこと、指摘のファイルの区切り）、`cmd/fixprguard/relay_test.go::TestRelayTakeOutputOmitsMarker`・`TestRelayRunThrough`（標準出力と標準エラー出力）、`relay_finish_test.go::TestCheckRelayCommitBody`（本文の行の形） | PR-2・PR-3 |
 | AC-20 | static | `internal/devguard/fixpr_docs_test.go`（`relayreview.md` が書き込みのコマンドを直接書かないこと）、`internal/devguard/review_mention_docs_test.go::TestPostingCommandsInventory`・`TestMentionsOnlyInAllowedRows` | PR-4 |
 | AC-20 | manual | `relayreview.md` の写さない指示 | PR-4 |
 | AC-21・AC-22 | manual | `relayreview.md` の反証と証拠と実験の写しの指示 | PR-4 |
-| AC-23 | test | `internal/fixprguard/relay_record_test.go`（区分ごとの数の和） | PR-3 |
+| AC-23 | test | `internal/fixprguard/relay_record_test.go::TestRelayRecordRefuses`（区分ごとの数の和） | PR-3 |
 | AC-23 | manual | `relayreview.md` の区分への当て方 | PR-4 |
-| AC-24 | test | `internal/fixprguard/relay_finish_test.go`（確かめる変更と `--accept-execution`） | PR-3 |
+| AC-24 | test | `internal/fixprguard/relay_finish_test.go::TestRelayConfirmChanges`・`TestRelayFinishAcceptsConfirmed`・`TestRelayFinishRefusesBeforeMake`（確かめる変更と `--accept-execution`）、`cmd/fixprguard/relay_test.go::TestRelayChangesAsk` | PR-3 |
 | AC-24 | manual | `relayreview.md` の利用者への確かめと選ばせ方 | PR-4 |
-| AC-25 | test | `internal/fixprguard/relay_finish_test.go`（build checks、件名と本文、訂正の行、`judged-set-changed`）、`internal/fixprguard/worktree_test.go`（commit の後の `git-state-changed`） | PR-3 |
+| AC-25 | test | `internal/fixprguard/relay_finish_test.go::TestRelayFinishCommits`・`TestRelayFinishBuildChecksFail`・`TestCheckRelayCommitBody`・`TestRelayFinishJudgedSetChanged`・`TestRelayFinishEmptyChanges`（build checks、件名と本文、訂正の行、`judged-set-changed`）、`TestRelayFinishAfterCommitIsStateChanged`・`TestRelayFinishStateChangedDuringMake`（commit の後と build checks の間の `git-state-changed`）、`TestFinishRefusesRelayKind`（`finish` が受け渡しのレビューの種類を拒むこと） | PR-3 |
 | AC-25 | manual | `relayreview.md` の直すものがないときの流れ、修正のコミットの前の README の同期の確かめ、CodeRabbit CLI をかけないこと | PR-4 |
-| AC-26 | test | `internal/fixprguard/relay_section_test.go`（置き換えの表、節の外のバイト、訂正の段落） | PR-3 |
-| AC-27 | test | `internal/fixprguard/relay_section_test.go`（小見出しの行） | PR-3 |
+| AC-26 | test | `internal/fixprguard/relay_section_test.go::TestRelaySectionEdit`・`TestRelayPushThenSection`（置き換えの表、節の外のバイト、訂正の段落） | PR-3 |
+| AC-27 | test | `internal/fixprguard/relay_section_test.go::TestRelaySectionEdit`・`TestRelaySectionWithoutFix`（小見出しの行） | PR-3 |
 | AC-27 | manual | `relayreview.md` の小見出しの本文の項目 | PR-4 |
-| AC-28 | test | `internal/fixprguard/relay_finish_test.go`・`relay_record_test.go`・`relay_section_test.go`（言及、`@`、`<`、閉じるキーワード、`current-body-mention`、`--check`） | PR-3 |
-| AC-29 | test | `internal/fixprguard/relay_section_test.go`（push の後に記録のコミットを `--expect-head` に渡して書けること） | PR-3 |
+| AC-28 | test | `internal/fixprguard/relay_finish_test.go::TestCheckRelayCommitBody`・`relay_record_test.go::TestRelayRecordMessageRefusesMention`・`relay_section_test.go::TestReadSectionFile`・`TestRelaySectionFilesRejected`・`TestRelaySectionStops`・`TestRelaySectionCheckWritesNothing`（言及、`@`、`<`、閉じるキーワード、`current-body-mention`、`--check`） | PR-3 |
+| AC-29 | test | `internal/fixprguard/relay_section_test.go::TestRelayPushThenSection`（push の後に記録のコミットを `--expect-head` に渡して書けること）、`cmd/fixprguard/relay_test.go::TestRelayStateChangedBaseline`（`baseline` の出力）、`cmd/fixprguard/docs_test.go::TestGuideIgnoredCommands`（8.1 の照合） | PR-3 |
 | AC-29 | manual | `relayreview.md` と `fixprguard_guide.md` の止まった後の仕上げ | PR-3・PR-4 |
-| AC-30 | test | `internal/fixprguard/relay_record_test.go`（記録の行の形、`decide` の接頭辞と重ならないこと）、`internal/decide/review_records_test.go::TestReviewRecordsIgnoresRelayReviewLines`・`internal/decide/high_review_test.go::TestHighReviewIgnoresRelayReviewLines`（数えないこと） | PR-1・PR-3 |
+| AC-30 | test | `internal/fixprguard/relay_record_test.go::TestRelayRecordCommits`・`TestRelayRecordLine`（記録の行の形）、`internal/devguard/review_records_test.go::TestRecordLinePrefixesDistinct`（`decide` の接頭辞と重ならないこと）、`internal/decide/review_records_test.go::TestReviewRecordsIgnoresRelayReviewLines`・`internal/decide/high_review_test.go::TestHighReviewIgnoresRelayReviewLines`（数えないこと） | PR-1・PR-3 |
 | AC-31 | manual | `relayreview.md` の終わりの報告、7.3 の結合の確かめ | PR-4 |
 | AC-32 | static | `internal/devguard/skills_docs_test.go::TestSkillsMatchCommands` | PR-4 |
 | AC-32 | manual | `relayreview.md` が抽象操作だけで書かれていること | PR-4 |
@@ -515,7 +516,7 @@
 | AC-36 | static | `internal/devguard/adr_test.go::TestADRRecords`（要件定義の PR で満たされている） | - |
 | AC-37 | manual | `translation_glossary.md` | PR-4 |
 | AC-38 | manual | `CLAUDE.md` の「Declare, don't infer」の例外 | PR-1・PR-2・PR-3 |
-| AC-39 | test | `internal/fixprguard/relay_finish_test.go`・`relay_section_test.go`（書く前の比べ、実行関連ファイルの検出と順序、本文のファイル、言及、上限）、`cmd/fixprguard/docs_test.go::TestDocumentedInvocationsParse` | PR-3・PR-4 |
+| AC-39 | test | `internal/fixprguard/relay_finish_test.go::TestRelayConfirmChanges`・`TestRelayFinishRefusesBeforeMake`・`TestRelayFinishResultChanged`・`relay_section_test.go::TestRelaySectionStops`・`TestReadSectionFile`（書く前の比べ、実行関連ファイルの検出と順序、本文のファイル、言及、上限）、`cmd/fixprguard/docs_test.go::TestDocumentedInvocationsParse` | PR-3・PR-4 |
 | AC-40 | manual | `requirements_process.md`・`adr.md` | PR-4 |
 
 ### 7.2 一時的なスクリプトと `diff` の検証
@@ -554,3 +555,5 @@
 ## 変更履歴
 
 - 2026-12-04 承認（isseis、#1321）
+- 2026-12-08 draft への戻し：ステップ 2-9 の節の文の検証を、ファイルの検査と編集の後の検査に分けて書き直した；取り込みの記録と、relay-section --check の HEAD の確かめ直しを足した（#1362）
+- 2026-12-08 承認（isseis、#1362）
