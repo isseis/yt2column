@@ -404,12 +404,13 @@ func TestObjectReadNameWithLF(t *testing.T) {
 
 // TestObjectReadOutsideRepository checks that an object read git fails
 // is errGit: the client runs in a directory that is not a repository, where
-// git exits 128. The blob read is of a path holding LF.
+// git exits 128. The blob read is of a path holding LF, which goes to its own
+// git command; the type read goes to git cat-file --batch.
 func TestObjectReadOutsideRepository(t *testing.T) {
 	t.Parallel()
 	f := newRepoFixture(t)
 	inv, _, _ := f.inv(emptyTreeID)
-	g := newGitClient(t.TempDir(), gitEnv(inv), nil)
+	g := batchedClient(t, inv, t.TempDir(), nil)
 	ctx := context.Background()
 	if out, err := g.catFileBlob(ctx, "HEAD", "a\nb.txt"); !errors.Is(err, errGit) {
 		t.Errorf("catFileBlob = %q, %v; want errGit", out, err)

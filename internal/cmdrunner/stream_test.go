@@ -287,28 +287,34 @@ func TestStreamKill(t *testing.T) {
 }
 
 // TestStreamWaitDelayBoundsEscapedDescendant checks that a descendant that
-// left the group and holds standard output open does not hold Close past
-// WaitDelay.
+// left the group and holds standard output open holds neither Close nor Kill
+// past WaitDelay, and that each then reports exec.ErrWaitDelay.
 func TestStreamWaitDelayBoundsEscapedDescendant(t *testing.T) {
 	executable, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	pidPath := filepath.Join(t.TempDir(), "descendant")
-	s, err := Start(t.Context(), Options{ProcessGroup: true, WaitDelay: 200 * time.Millisecond},
-		executable, "-test.run=^TestEscapedDescendantHelperProcess$", "--", pidPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var closeErr error
-	within(t, "Close", func() { closeErr = s.Close() })
-	if pid, ok := readPID(t, pidPath); ok {
-		t.Cleanup(func() { killIfAlive(pid, pid) })
-	} else {
-		t.Fatalf("the helper recorded no descendant PID: %v", closeErr)
-	}
-	if !errors.Is(closeErr, exec.ErrWaitDelay) {
-		t.Errorf("Close = %v, want exec.ErrWaitDelay", closeErr)
+	for _, stop := range []struct {
+		name string
+		call func(Stream) error
+	}{{"Close", Stream.Close}, {"Kill", Stream.Kill}} {
+		t.Run(stop.name, func(t *testing.T) {
+			pidPath := filepath.Join(t.TempDir(), "descendant")
+			s, err := Start(t.Context(), Options{ProcessGroup: true, WaitDelay: 200 * time.Millisecond},
+				executable, "-test.run=^TestEscapedDescendantHelperProcess$", "--", pidPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Wait for the descendant first, so Kill does not stop the
+			// helper before it starts one.
+			pid := waitForPID(t, pidPath, make(chan groupRun))
+			t.Cleanup(func() { killIfAlive(pid, pid) })
+			var stopErr error
+			within(t, stop.name, func() { stopErr = stop.call(s) })
+			if !errors.Is(stopErr, exec.ErrWaitDelay) {
+				t.Errorf("%s = %v, want exec.ErrWaitDelay", stop.name, stopErr)
+			}
+		})
 	}
 }
 
