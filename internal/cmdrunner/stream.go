@@ -81,6 +81,7 @@ func Start(ctx context.Context, opts Options, name string, args ...string) (Stre
 		errR:     pipes.errR,
 		stderr:   &keptPrefix{max: opts.MaxOutput},
 		exited:   make(chan struct{}),
+		finished: make(chan struct{}),
 		stderrIn: make(chan struct{}),
 		watching: make(chan struct{}),
 		cmdline:  name + " " + strings.Join(args, " "),
@@ -131,11 +132,13 @@ type osStream struct {
 	errR   *os.File
 	stderr *keptPrefix
 
-	// exited is closed once cmd.Wait has returned waitErr; stderrIn once
-	// standard error has been read to its end; watching once watch has
-	// returned.
+	// exited is closed once cmd.Wait has returned waitErr; finished once
+	// Close or Kill has seen the child exit, so watch stops watching ctx;
+	// stderrIn once standard error has been read to its end; watching once
+	// watch has returned.
 	exited   chan struct{}
 	waitErr  error
+	finished chan struct{}
 	stderrIn chan struct{}
 	watching chan struct{}
 
@@ -154,11 +157,19 @@ type osStream struct {
 // the group, then SIGKILL once GroupStopGrace has passed without the child
 // exiting (only the direct child, at once, without ProcessGroup). It also
 // closes the parent's ends of standard input and output, so a Read or Write
-// blocked on them returns.
+// blocked on them returns. After the child has exited, it still closes
+// them when ctx is done before Close or Kill, since a descendant can hold
+// standard output open.
 func (s *osStream) watch() {
 	defer close(s.watching)
 	select {
 	case <-s.exited:
+		select {
+		case <-s.ctx.Done():
+			s.closeInput()
+			s.closeOutput()
+		case <-s.finished:
+		}
 		return
 	case <-s.ctx.Done():
 	}
@@ -249,6 +260,7 @@ func (s *osStream) wait() error {
 		close(drained)
 	}()
 	<-s.exited
+	close(s.finished)
 	<-s.watching
 	if s.opts.ProcessGroup {
 		signalGroup(s.cmd.Process, syscall.SIGKILL)

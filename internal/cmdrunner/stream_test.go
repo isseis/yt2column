@@ -152,41 +152,60 @@ func TestStreamContextStops(t *testing.T) {
 
 // TestStreamContextReturnsBlockedRead checks that a done context returns a
 // Read blocked on standard output although a descendant that left the
-// group keeps the output open, so only closing the pipe ends the Read.
+// group keeps the output open, so only closing the pipe ends the Read. It
+// does so while the child runs and after the child has exited.
 func TestStreamContextReturnsBlockedRead(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	escaped := filepath.Join(t.TempDir(), "escaped")
-	opts := Options{WaitDelay: 200 * time.Millisecond, Env: append(os.Environ(), "ESCAPED="+escaped)}
-	// set -m starts the background job in a process group of its own.
-	// The child itself does not exit when its input closes, so only the kill
-	// ends it.
-	s := startSh(ctx, t, opts, `set -m; sleep 60 & echo $! > "$ESCAPED.tmp" && mv "$ESCAPED.tmp" "$ESCAPED"; exec sleep 60`)
-	pid := waitForPID(t, escaped, make(chan groupRun))
-	t.Cleanup(func() { killIfAlive(pid, pid) })
+	for _, c := range []struct {
+		name string
+		// last is the script's last command, after it starts the
+		// descendant.
+		last string
+		// stopped is whether the cancel stops the child, so Close
+		// reports the context's error.
+		stopped bool
+	}{
+		// The child does not exit when its input closes, so only the
+		// kill ends it.
+		{"child running", "exec sleep 60", true},
+		// The child exits at once; only the descendant holds the output.
+		{"child exited", "exit 0", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			escaped := filepath.Join(t.TempDir(), "escaped")
+			opts := Options{WaitDelay: 200 * time.Millisecond, Env: append(os.Environ(), "ESCAPED="+escaped)}
+			// set -m starts the background job in a process group of its
+			// own.
+			s := startSh(ctx, t, opts, `set -m; sleep 60 & echo $! > "$ESCAPED.tmp" && mv "$ESCAPED.tmp" "$ESCAPED"; `+c.last)
+			pid := waitForPID(t, escaped, make(chan groupRun))
+			t.Cleanup(func() { killIfAlive(pid, pid) })
 
-	readErr := make(chan error, 1)
-	go func() {
-		_, err := s.Read(make([]byte, 1))
-		readErr <- err
-	}()
-	// Give the Read time to block before the cancel; a Read that starts
-	// after it meets the closed pipe and passes the same check.
-	time.Sleep(100 * time.Millisecond)
-	cancel()
-	select {
-	case err := <-readErr:
-		if !errors.Is(err, context.Canceled) {
-			t.Errorf("blocked Read = %v, want context.Canceled", err)
-		}
-	case <-time.After(groupStopBound):
-		t.Fatal("a blocked Read did not return after the context was cancelled")
+			readErr := make(chan error, 1)
+			go func() {
+				_, err := s.Read(make([]byte, 1))
+				readErr <- err
+			}()
+			// Give the Read time to block (and the exiting child time to
+			// exit) before the cancel; a Read that starts after it meets
+			// the closed pipe and passes the same check.
+			time.Sleep(100 * time.Millisecond)
+			cancel()
+			select {
+			case err := <-readErr:
+				if !errors.Is(err, context.Canceled) {
+					t.Errorf("blocked Read = %v, want context.Canceled", err)
+				}
+			case <-time.After(groupStopBound):
+				t.Fatal("a blocked Read did not return after the context was cancelled")
+			}
+			within(t, "Close", func() {
+				if err := s.Close(); c.stopped && !errors.Is(err, context.Canceled) {
+					t.Errorf("Close = %v, want context.Canceled", err)
+				}
+			})
+		})
 	}
-	within(t, "Close", func() {
-		if err := s.Close(); !errors.Is(err, context.Canceled) {
-			t.Errorf("Close = %v, want context.Canceled", err)
-		}
-	})
 }
 
 // TestStreamContextKillsAfterGrace checks that a group ignoring SIGTERM is
