@@ -1656,8 +1656,9 @@ func readStaffRecords(records WorkspaceRecords) (staffRecordsRead, error) {
 }
 
 // StaffRelease releases the worktree from staff (the design, 3.9).
-// Contract: the ancestry check runs first and its refusal writes nothing;
-// it releases only while it holds the staff exclusion, every agent but the
+// Contract: a worktree with no staff record to release is answered
+// nothing_to_release before anything else is read; otherwise the ancestry
+// check runs first and its refusal writes nothing; it releases only while it holds the staff exclusion, every agent but the
 // caller waits for input, and the records read again under the worktree's
 // exclusion are the ones read before; it writes the staff pane record first,
 // then the ends of the assignments left without one and the run's end, and
@@ -1674,9 +1675,10 @@ func StaffRelease(ctx context.Context, deps Deps) (StaffReleaseOutcome, error) {
 	if !ok {
 		return StaffReleaseOutcome{Reason: staffNothingToRelease}, nil
 	}
-	// The records are read before the caller is checked against them and
-	// read again after: a run started or released between the two reads
-	// is never released by a check of another run's pane.
+	// The records are read before the caller is checked against them, and
+	// releaseHeld compares them with those it reads under the worktree's
+	// exclusion: a run started or released in between is never released
+	// by a check of another run's pane.
 	before, nothing, err := readReleasable(records)
 	if err != nil {
 		return StaffReleaseOutcome{}, refuseAncestry(AncestryUnverifiable, "%v", err)
@@ -1695,9 +1697,6 @@ func StaffRelease(ctx context.Context, deps Deps) (StaffReleaseOutcome, error) {
 	caller, err := checkStaffReleaseCaller(ctx, c.anc, records, wsID)
 	if err != nil {
 		return StaffReleaseOutcome{}, asStaffRefusal(err)
-	}
-	if checked, err := readStaffRecords(records); err != nil || checked != before {
-		return StaffReleaseOutcome{Reason: staffRecordsChanged}, nil
 	}
 	lock, err := records.lockStaffNext()
 	if err != nil {

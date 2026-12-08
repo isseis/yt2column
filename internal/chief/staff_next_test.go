@@ -377,24 +377,25 @@ func TestStaffReleaseEdges(t *testing.T) {
 		deps := w.finish()
 		w.start(deps)
 		lists := 0
+		var changed map[string]string
 		w.rec.replyFunc("herdr pane list", func() reply {
 			w.mu.Lock()
 			defer w.mu.Unlock()
 			// The caller check's read: another run takes the worktree.
 			if lists++; lists == 2 {
 				writeStaffFile(w.t, w.records(deps), staffActiveFile, validStaffActiveJSON(staffPaneID, 900))
+				changed = w.stateFiles()
 			}
 			return reply{out: paneListOutput(w.fakePanes())}
 		})
-		before := w.stateFiles()
 		if out, err := StaffRelease(context.Background(), deps); err != nil || out.Released || out.Reason != staffRecordsChanged {
 			t.Errorf("staff-release = %+v, %v; want records_changed", out, err)
 		}
 		if lists < 2 {
 			t.Fatalf("herdr pane list was read %d times; the change was never made", lists)
 		}
-		if after := w.stateFiles(); len(after) != len(before) {
-			t.Error("the release that saw a change added or removed a record")
+		if after := w.stateFiles(); !maps.Equal(withoutStaffNext(changed), withoutStaffNext(after)) {
+			t.Error("the release that saw a change changed the records")
 		}
 	})
 	t.Run("chief send in progress", func(t *testing.T) {
