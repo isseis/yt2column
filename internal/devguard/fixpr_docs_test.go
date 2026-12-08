@@ -196,39 +196,27 @@ func TestRunprDocContract(t *testing.T) {
 
 // TestRelayreviewTakeStartsWithRelayTake checks the order relayreview.md's
 // take phase keeps at its trust boundary: the reviewer may have changed the
-// git state, so the first command the phase starts is relay-take, which
+// git state, so the first command the phase runs is relay-take, which
 // compares the state before git runs anything the reviewer could have set up.
 // The phase reads the text before the first section and the Arguments and
 // authorization section, and then starts at the Inspecting the result
-// section, so the first code block line of the three that starts git, gh, the guard tool, or the decision tool's
-// launcher must be the relay-take call.
+// section. Every code block line there is a command, so the first one of the
+// three, whatever its tool, must be the relay-take call.
 func TestRelayreviewTakeStartsWithRelayTake(t *testing.T) {
 	t.Parallel()
 	doc := doctestutil.ReadDoc(t, relayreviewPath)
-	// The text before the first level-2 heading is read by both phases too.
 	preamble, _, _ := strings.Cut(doc, "\n## ")
 	lines, _ := doctestutil.CodeTexts(preamble)
 	for _, heading := range []string{relayreviewArguments, relayreviewInspect} {
 		blockLines, _ := doctestutil.CodeTexts(doctestutil.RequireSection(t, "relayreview.md", doc, heading))
 		lines = append(lines, blockLines...)
 	}
-	for _, line := range lines {
-		if !startsCommand(line) {
-			continue
-		}
-		if !strings.HasPrefix(line, "fixprguard relay-take ") {
-			t.Errorf("relayreview.md's take phase runs %q before fixprguard relay-take", line)
-		}
-		return
+	if len(lines) == 0 {
+		t.Fatal("relayreview.md's take phase has no fixprguard relay-take call")
 	}
-	t.Error("relayreview.md's take phase has no fixprguard relay-take call")
-}
-
-// startsCommand reports whether a code block line starts git, gh, the guard
-// tool, or the decision tool's launcher.
-func startsCommand(line string) bool {
-	word, _, _ := strings.Cut(strings.TrimSpace(line), " ")
-	return word == "git" || word == "gh" || word == "fixprguard" || namesDecideTool(line)
+	if !strings.HasPrefix(lines[0], "fixprguard relay-take ") {
+		t.Errorf("relayreview.md's take phase runs %q before fixprguard relay-take", lines[0])
+	}
 }
 
 // bodyMarker is put wherever a fake body can hold it. A filter that prints a
@@ -912,8 +900,16 @@ func TestRemovedCommandLiterals(t *testing.T) {
 			t.Errorf("%q pushes with git push instead of fixprguard review-push", site.name)
 		}
 	}
-	// relayreview.md commits, pushes, and writes to the PR only through the
-	// relay subcommands, which check the git state and the text first.
+}
+
+// TestRelayreviewWritesOnlyThroughRelaySubcommands checks that relayreview.md
+// commits, pushes, and writes to GitHub only through the relay subcommands,
+// which check the git state and the text first: no code block line runs a
+// git or gh write itself. The match is a plain substring of each code block
+// line, so a form with options between the words (git -C <dir> push) or a
+// command in a prose code span is left to the PR review.
+func TestRelayreviewWritesOnlyThroughRelaySubcommands(t *testing.T) {
+	t.Parallel()
 	blockLines, _ := doctestutil.CodeTexts(doctestutil.ReadDoc(t, relayreviewPath))
 	for _, line := range blockLines {
 		for _, literal := range []string{"git push", "git commit", "git add", "gh pr edit", "gh pr comment", "gh pr review", "gh pr merge", "gh pr close", "gh api", "gh issue"} {

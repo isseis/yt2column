@@ -388,7 +388,7 @@ yourself.
     - **Interrupted or unreadable.** Stop when `long-run` returns
       `interrupted` or `capped`; when it returns `finished` with exit status
       `0` or `1` and `stdout` is not one JSON object; or when it returns
-      `finished` with an exit status other than `0`, `1`, `2`, and `3`. Run
+      `finished` with an exit status other than `0`, `1`, and `2`. Run
       no `relay-record`, no push, no `git reset`, no unstaging, and no other
       cleanup. For `finished`, tell whether a commit was made by comparing
       `git log -1 --format=%s` with the subject above and HEAD with
