@@ -37,7 +37,7 @@ import (
 // cannot leave a cached pass behind.
 func TestPreCommitGoTestMatchesMakeTest(t *testing.T) {
 	t.Parallel()
-	const wantTest = "go test -tags test -race -v ./..."
+	const wantTest = "go test -tags test -race ./..."
 	if got := "go test " + strings.Join(doctestutil.FirstGoTestArguments(t, makeDryRun(t, "test"), "test"), " "); got != wantTest {
 		t.Errorf("make test first go test command = %q, want %q", got, wantTest)
 	}
