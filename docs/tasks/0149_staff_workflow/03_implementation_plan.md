@@ -652,13 +652,13 @@ PR-8 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 | AC-06a | test | `chief/routing_test.go::TestRoutingChiefRowsUnchanged`（staff の行の Model が今の文法にない値でも、chief の 12 行の送り先が変わらない） | PR-2 |
 | AC-06a | diff | 下の「差分の記録（AC-06a）」（記録した差分の読み取り。`_context.md` のほかの行の Agent と Model が変わらない） | PR-2 |
 | AC-07・AC-08・AC-09・AC-23・AC-24 | test | `chief/staff_workflow_test.go::TestRunprWorkflowTransitions`、`::TestRunprWorkflowFixprCap` | PR-5 |
-| AC-08a | test | `chief/staff_test.go::TestStaffNextAssignmentStartAndEnd`（60 秒の内に始まらない、`/clear` 後の状態の変化を始まりと読まない） | PR-6 |
+| AC-08a | test | `chief/staff_next_test.go::TestStaffNextCommandStartWait`（60 秒の内に始まらない）、`chief/send_test.go::TestSendStopsBetweenInputs` の `the agent starts working after /clear`（`/clear` 後の状態の変化を始まりと読まない） | PR-6 |
 | AC-10 | test | `chief/staff_next_test.go::TestStaffNextNoClass`（区分を決められない）、`chief/staff_test.go::TestStaffNextStopReasons` の `no destination`（pane を選べない） | PR-6 |
 | AC-11 | test | `chief/staff_test.go::TestStaffNextStopReasons` の `start definition changed`・`fixpr definition differs from C`・`work tree changed`（起動の定義との違い、C との違い、`work_tree_dirty`） | PR-6 |
 | AC-12 | test | `chief/staff_workflow_test.go::TestRunprWorkflowRoutes`、`chief/staff_test.go::TestStaffNextStopReasons` の `routing table unreadable` | PR-5・PR-6 |
 | AC-13・AC-19 | test | `chief/herdr_test.go::TestStaffPaneWriterRefuses`、`chief/paneinput/paneinput_test.go::TestNewStaffRunpr`、`chief/staff_integration_test.go::TestStaffIntegrationFixprRunprMerge`（送った入力が 6 種類だけ）、`chief/network_test.go::TestStaffRunsOnlyReadsInTheRightPlaces`（入力はワーカーの pane にだけ送り、staff の pane へ送らない） | PR-5・PR-6 |
 | AC-14 | test | `chief/send_test.go::TestSendEffortStep`、`::TestSendOpenCodeEffortMatch`、`chief/transcript_test.go::TestReadEffortSwitch`、`chief/screen_test.go::TestOpenCodeEffort` | PR-4 |
-| AC-14 | test | `chief/staff_test.go::TestStaffNextModelOrEffortStops`（報告の控えを `/clear` の前に作ることを含む） | PR-6 |
+| AC-14 | test | `chief/staff_test.go::TestStaffNextModelOrEffortStops`、`chief/staff_next_test.go::TestStaffNextKeepsPaneReport`（報告の控えを `/clear` の前に作る） | PR-6 |
 | AC-15・AC-18 | test | `chief/staff_test.go::TestStaffNextTimeouts` の `before the send`（エージェントが待つまで送らない）、`::TestStaffNextStopReasons` の `input left` と `no destination` | PR-6 |
 | AC-16 | test | `chief/transcript_test.go::TestAnswerIsHumanInput`、`::TestHumanOriginLines` | PR-4 |
 | AC-16 | test | `chief/staff_test.go::TestStaffNextStopReasons` の `human input`、`chief/staff_next_test.go::TestStaffNextSecondAssignmentToSamePane`（staff 自身の入力を除き、ほかの人の入力で止まる） | PR-6 |

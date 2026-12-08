@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"path/filepath"
 	"regexp"
@@ -111,9 +112,8 @@ func TestStaffStartConditions(t *testing.T) {
 	cases := map[string]struct {
 		setup func(w *staffWorld, deps Deps)
 		want  []failure
-		// locked is set for a condition checked under the worktree's
-		// exclusion, which creates the worktree's directory.
-		locked bool
+		// active is set where staff-active exists before the start.
+		active bool
 	}{
 		"closed":     {setup: func(w *staffWorld, _ Deps) { w.state = "CLOSED" }, want: []failure{{1, staffPRNotOpen}}},
 		"merged":     {setup: func(w *staffWorld, _ Deps) { w.state = "MERGED" }, want: []failure{{1, staffPRNotOpen}}},
@@ -139,7 +139,7 @@ func TestStaffStartConditions(t *testing.T) {
 		"active": {
 			setup:  func(w *staffWorld, deps Deps) { w.start(deps) },
 			want:   []failure{{7, staffActiveExists}},
-			locked: true,
+			active: true,
 		},
 		"unfinished assignment": {
 			setup: func(w *staffWorld, deps Deps) {
@@ -149,8 +149,7 @@ func TestStaffStartConditions(t *testing.T) {
 					w.t.Fatal(err)
 				}
 			},
-			want:   []failure{{8, staffUnfinished}},
-			locked: true,
+			want: []failure{{8, staffUnfinished}},
 		},
 		"chief stopped": {
 			setup: func(w *staffWorld, deps Deps) {
@@ -160,16 +159,14 @@ func TestStaffStartConditions(t *testing.T) {
 					w.t.Fatal(err)
 				}
 			},
-			want:   []failure{{9, staffChiefStopped}},
-			locked: true,
+			want: []failure{{9, staffChiefStopped}},
 		},
 		"chief sending": {
 			setup: func(w *staffWorld, deps Deps) {
 				held := w.lock(deps)
 				w.t.Cleanup(func() { _ = held.Close() })
 			},
-			want:   []failure{{9, staffWorkspaceBusy}},
-			locked: true,
+			want: []failure{{9, staffWorkspaceBusy}},
 		},
 	}
 	for name, tc := range cases {
@@ -185,11 +182,12 @@ func TestStaffStartConditions(t *testing.T) {
 			if out.Started || !slices.Equal(out.Failures, tc.want) {
 				t.Errorf("outcome = %+v; want not started with %v", out, tc.want)
 			}
-			after := w.stateFiles()
-			if !tc.locked && !maps.Equal(before, after) {
+			// A check under the worktree's exclusion takes the staff
+			// exclusion's lock first, which leaves its lock file.
+			if after := w.stateFiles(); !maps.Equal(withoutStaffNext(before), withoutStaffNext(after)) {
 				t.Errorf("a failed check changed the state directory:\nbefore %v\nafter  %v", before, after)
 			}
-			if name != "active" && w.activeState(deps) == StaffActivePresent {
+			if !tc.active && w.activeState(deps) == StaffActivePresent {
 				t.Error("staff-active was created")
 			}
 		})
@@ -236,9 +234,13 @@ func TestStaffStartFetchRetry(t *testing.T) {
 		})
 		var waits []time.Duration
 		w.onSleep = func(_ time.Time, d time.Duration) { waits = append(waits, d) }
+		before := w.stateFiles()
 		out, err := StaffStart(context.Background(), deps, prNumber(t, "42"))
 		if err != nil {
 			t.Fatal(err)
+		}
+		if !started && !maps.Equal(before, w.stateFiles()) {
+			t.Errorf("%d failures: the start that did not start changed the state directory", failures)
 		}
 		if out.Started != started || tries != 3 || !slices.Equal(waits, []time.Duration{staffFetchRetryWait, staffFetchRetryWait}) {
 			t.Errorf("%d failures: started %t after %d tries and waits %v", failures, out.Started, tries, waits)
@@ -633,9 +635,6 @@ func TestStaffNextKeepsRecordsAfterInput(t *testing.T) {
 	if err != nil || pane == nil || pane.Pane.String() != staffPaneID {
 		t.Errorf("staff pane = %+v, %v", pane, err)
 	}
-	if _, err := w.records(deps).ReadStaffRunEnd(run); err != nil {
-		t.Error(err)
-	}
 }
 
 // TestStaffNextAssignmentOutcomeStops checks the stops phase 12 decides: a
@@ -677,9 +676,9 @@ func TestStaffNextTimeouts(t *testing.T) {
 		name    string
 		threads []bool
 		limit   time.Duration
-	}{{"fixpr", []bool{false}, staffFixprWait}, {"runpr", nil, staffRunprWait}} {
+	}{{"fixpr", []bool{false}, designFixprWait}, {"runpr", nil, designRunprWait}} {
 		for _, past := range []bool{false, true} {
-			t.Run(tc.name, func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s past %t", tc.name, past), func(t *testing.T) {
 				w := newStaffWorld(t)
 				w.threads = tc.threads
 				deps := w.finish()
@@ -699,8 +698,9 @@ func TestStaffNextTimeouts(t *testing.T) {
 					requireStop(t, w, deps, run, out, StaffStopTimeout, false)
 					return
 				}
-				if out.Kind == StaffNextStopped && out.Stop == StaffStopTimeout {
-					t.Errorf("an assignment that ended at the limit stopped: %+v", out)
+				// The worker merged the PR, so the workflow ends.
+				if out.Kind != StaffNextEnded {
+					t.Errorf("an assignment that ended at the limit: %+v; want the workflow ended", out)
 				}
 			})
 		}
@@ -712,7 +712,7 @@ func TestStaffNextTimeouts(t *testing.T) {
 			deps := w.finish()
 			w.start(deps)
 			run := w.active(deps).Run
-			polls, n := limitPolls(staffBeforeSendWait), 0
+			polls, n := limitPolls(designBeforeSendWait), 0
 			if past {
 				polls++
 			}
@@ -844,7 +844,16 @@ func TestStaffNextWaitingHuman(t *testing.T) {
 
 // limitAnswered is how many polls a question stays in
 // TestStaffNextWaitingHuman: past every wait's limit.
-var limitAnswered = int((staffRunprWait + time.Hour) / staffPollInterval)
+var limitAnswered = int((designRunprWait + time.Hour) / staffPollInterval)
+
+// The wait limits the design sets (its decision 5). The tests derive their
+// boundaries from these, not from the constants under test, so a changed
+// constant fails them.
+const (
+	designBeforeSendWait = 30 * time.Minute
+	designFixprWait      = 60 * time.Minute
+	designRunprWait      = 120 * time.Minute
+)
 
 // TestStaffNextRunning checks that staff-next and staff-release do nothing
 // while another staff-next holds the staff exclusion.
@@ -958,7 +967,9 @@ func TestStaffOutputsCarryNoWorkerText(t *testing.T) {
 	w.onSleep = w.finishAfter(w.claude, 2*time.Minute, func() {
 		w.threads = []bool{true}
 		w.claude.screen = leakToken + "\n" + w.claude.screen
-		_ = w.writeTranscript(w.claude, w.claude.Session, answerLine("msg_leak2", leakToken+" fixed"))
+		if err := w.writeTranscript(w.claude, w.claude.Session, answerLine("msg_leak2", leakToken+" fixed")); err != nil {
+			t.Error(err)
+		}
 	})
 	first := staffNextOK(t, deps)
 	w.onSleep = w.finishAfter(w.opencode, 2*time.Minute, func() {

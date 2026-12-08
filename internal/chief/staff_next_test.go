@@ -29,9 +29,9 @@ func TestStaffNextEndWaitStartsAtSend(t *testing.T) {
 	w.claude.Status = "working"
 	deps := w.finish()
 	w.start(deps)
-	before := int((staffBeforeSendWait - 5*time.Minute) / staffPollInterval)
+	before := int((designBeforeSendWait - 5*time.Minute) / staffPollInterval)
 	n := 0
-	finish := w.finishAtPoll(w.claude, int(staffFixprWait/staffPollInterval), func() { w.threads = []bool{true} })
+	finish := w.finishAtPoll(w.claude, int(designFixprWait/staffPollInterval), func() { w.threads = []bool{true} })
 	w.onSleep = func(now time.Time, d time.Duration) {
 		if d == staffPollInterval && w.claude.Status == "working" && len(w.typed[w.claude.Pane]) == 0 {
 			if n++; n == before {
@@ -116,7 +116,7 @@ func TestStaffNextChangeDuringWait(t *testing.T) {
 				w.rec.reply("herdr pane process-info --pane "+staffPaneID, processInfoOutput(staffPaneID, 800, 901, 901))
 			},
 			check: func(t *testing.T, _ StaffNextOutcome, err error) {
-				if kind, ok := StaffRefusal(err); !ok || kind != AncestryProcessChanged.String() {
+				if !refusedAs(err, AncestryProcessChanged) {
 					t.Errorf("error = %v; want refused as process_changed", err)
 				}
 			},
@@ -236,9 +236,13 @@ func TestStaffNextSecondAssignmentToSamePane(t *testing.T) {
 // TestStaffNextResultUnreadable checks that an item of the assignment's end
 // that cannot be read is kept as null and the run stops as unreadable.
 func TestStaffNextResultUnreadable(t *testing.T) {
-	for name, fail := range map[string]func(w *staffWorld){
-		"PR":      func(w *staffWorld) { w.viewErr = errors.New("offline") },
-		"threads": func(w *staffWorld) { w.threadsErr = errors.New("offline") },
+	for name, tc := range map[string]struct {
+		fail func(w *staffWorld)
+		// prRead is set when the PR itself was read.
+		prRead bool
+	}{
+		"PR":      {fail: func(w *staffWorld) { w.viewErr = errors.New("offline") }},
+		"threads": {fail: func(w *staffWorld) { w.threadsErr = errors.New("offline") }, prRead: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newStaffWorld(t)
@@ -246,7 +250,7 @@ func TestStaffNextResultUnreadable(t *testing.T) {
 			deps := w.finish()
 			w.start(deps)
 			run := w.active(deps).Run
-			w.onSleep = w.finishAfter(w.claude, 2*time.Minute, func() { fail(w) })
+			w.onSleep = w.finishAfter(w.claude, 2*time.Minute, func() { tc.fail(w) })
 			out := staffNextOK(t, deps)
 			if out.Kind != StaffNextStopped || out.Stop != StaffStopUnreadable {
 				t.Fatalf("outcome = %+v; want stopped unreadable", out)
@@ -259,7 +263,7 @@ func TestStaffNextResultUnreadable(t *testing.T) {
 			if end.Threads != nil || end.Stop == nil || *end.Stop != StaffStopUnreadable.Name() || end.Outcome != nil {
 				t.Errorf("end = %+v; want no threads, no outcome, and stopped unreadable", end)
 			}
-			if wantState := name == "threads"; (end.State != nil) != wantState || (end.Head != nil) != wantState {
+			if (end.State != nil) != tc.prRead || (end.Head != nil) != tc.prRead {
 				t.Errorf("end state %v, head %v; want them read only when the PR was", end.State, end.Head)
 			}
 		})
@@ -368,8 +372,8 @@ func TestStaffReleaseEdges(t *testing.T) {
 		if out, err := StaffRelease(context.Background(), shell); err != nil || !out.Released {
 			t.Fatalf("from the shell: %+v, %v", out, err)
 		}
-		if as := w.assignments(deps, run); len(as) != 1 || as[0].End == nil {
-			t.Errorf("assignments = %+v; want the unfinished one ended", as)
+		if as := w.assignments(deps, run); len(as) != 1 || as[0].End == nil || as[0].End.Result != assignmentResultReleased {
+			t.Errorf("assignments = %+v; want the unfinished one ended as released", as)
 		}
 	})
 	t.Run("records changed during the check", func(t *testing.T) {
@@ -412,4 +416,75 @@ func TestStaffReleaseEdges(t *testing.T) {
 			t.Error("the release under a chief send changed the records")
 		}
 	})
+}
+
+// TestStaffNextCommandStartWait checks the wait for the command to start,
+// whose limit the design sets at 60 seconds: a worker that starts it at the
+// last read within the limit is waited for, and one that starts it one read
+// later stops the call as not started.
+func TestStaffNextCommandStartWait(t *testing.T) {
+	limit := int(60 * time.Second / pollInterval)
+	for _, tc := range []struct {
+		name    string
+		startAt int
+		started bool
+	}{{"at the limit", limit, true}, {"past the limit", limit + 1, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newStaffWorld(t)
+			w.threads = []bool{false}
+			deps := w.finish()
+			typed, sleeps := false, 0
+			prev := w.react
+			w.react = func(p *simPane, text string) error {
+				if strings.HasPrefix(text, "/fixpr ") {
+					// The command waits in the pane until onSleep starts it.
+					typed = true
+					return nil
+				}
+				return prev(p, text)
+			}
+			w.onSleep = func(_ time.Time, d time.Duration) {
+				switch {
+				case !typed:
+				case d == pollInterval && w.claude.Status != "working":
+					if sleeps++; sleeps == tc.startAt {
+						w.claude.Status, w.claude.Seq = "working", w.claude.Seq+1
+						w.claude.screen = readScreenSample(w.t, "claude-working.ansi")
+					}
+				case d == staffPollInterval && w.claude.Status == "working":
+					w.idle(w.claude)
+					w.threads = []bool{true}
+				}
+			}
+			w.start(deps)
+			run := w.active(deps).Run
+			out := staffNextOK(t, deps)
+			if !tc.started {
+				requireStop(t, w, deps, run, out, StaffStopNotStarted, false)
+				return
+			}
+			if out.Kind != StaffNextAssigned || out.Outcome != AssignmentOutcomeNoThreads {
+				t.Errorf("a command that started at the limit: %+v", out)
+			}
+		})
+	}
+}
+
+// TestStaffNextKeepsPaneReport checks that a send to a Claude Code pane
+// keeps the report the pane holds for the PR's head before /clear ends its
+// session, as chief's sends do.
+func TestStaffNextKeepsPaneReport(t *testing.T) {
+	w := newStaffWorld(t)
+	w.threads = []bool{false}
+	deps := w.finish()
+	w.appendTranscript(w.claude, prURLRecordLine(staffPR, prURL), answerLine("m1", "PR 42 summary"))
+	w.start(deps)
+	w.onSleep = w.finishAfter(w.claude, 2*time.Minute, func() { w.threads = []bool{true} })
+	if out := staffNextOK(t, deps); out.Kind != StaffNextAssigned {
+		t.Fatalf("outcome = %+v", out)
+	}
+	kept, ok, err := w.records(deps).keptPaneReport(staffPR, w.head)
+	if err != nil || !ok || kept.Text != "PR 42 summary" {
+		t.Errorf("kept report = %+v, %t, %v; want the pane's report of the session /clear ended", kept, ok, err)
+	}
 }

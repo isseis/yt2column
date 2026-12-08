@@ -35,6 +35,12 @@ func (w *staffWorld) chiefSendTo(deps Deps) NotSentReason {
 	return NotSentUnknown
 }
 
+// refusedAs reports whether err is an ancestry check's refusal of kind.
+func refusedAs(err error, kind AncestryRefusal) bool {
+	r, ok := ancestryRefusalOf(err)
+	return ok && r == kind
+}
+
 // TestStaffIntegrationFixprRunprMerge runs a workflow from its start to the
 // merge: /fixpr resolves the thread, /runpr --staff merges the PR, and the
 // run ends. A chief send is refused as staff-active before each call and
@@ -105,8 +111,8 @@ func TestStaffIntegrationThreadsLeft(t *testing.T) {
 	if got := w.chiefSendTo(deps); got != NotSentUnknown {
 		t.Errorf("a chief send after the stop = %s; want it to go on", got.String())
 	}
-	if _, err := StaffNext(context.Background(), deps); err == nil {
-		t.Error("staff-next after the stop was not refused")
+	if _, err := StaffNext(context.Background(), deps); !refusedAs(err, AncestryUnverifiable) {
+		t.Errorf("staff-next after the stop = %v; want refused as unverifiable", err)
 	}
 	if got := w.rec.prompts(); !slices.Equal(got, prompts) {
 		t.Errorf("staff-next after the stop typed %q", got[len(prompts):])
@@ -224,7 +230,7 @@ func TestStaffIntegrationReleaseThenLeftoverNext(t *testing.T) {
 	}
 	before := w.stateFiles()
 	_, err = StaffNext(context.Background(), deps)
-	if kind, ok := StaffRefusal(err); !ok || kind != AncestryUnverifiable.String() {
+	if !refusedAs(err, AncestryUnverifiable) {
 		t.Errorf("the leftover staff-next = %v; want refused as unverifiable", err)
 	}
 	if got := w.rec.prompts(); len(got) != 0 {

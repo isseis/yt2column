@@ -143,10 +143,7 @@ func TestStaffNextOutputNamesDocumented(t *testing.T) {
 	const heading = "#### 5.4.37. `StaffNextOutput`"
 	doc := doctestutil.ReadDoc(t, architectureDoc)
 	var kinds []string
-	for k := StaffNextStopped; ; k++ {
-		if k > StaffNextStopped && k.Name() == StaffNextStopped.Name() {
-			break
-		}
+	for _, k := range []StaffNextKind{StaffNextStopped, StaffNextAssigned, StaffNextWaitingHuman, StaffNextEnded} {
 		kinds = append(kinds, k.Name())
 	}
 	sameSet(t, "the kinds of "+heading, docColumn(t, doc, heading, "kind"), kinds)
