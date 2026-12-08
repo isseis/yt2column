@@ -32,9 +32,43 @@ func agentStartLine(id string) string {
 	return `{"type":"user","isSidechain":false,"message":{"role":"user","content":[{"type":"tool_result","content":"Async agent launched"}]},"toolUseResult":{"isAsync":true,"status":"async_launched","agentId":"` + id + `","description":"review","prompt":"p","outputFile":"/tmp/x","canReadOutputFile":true,"canContinueAgent":true,"resolvedModel":"m"}}`
 }
 
+// monitorStartLine is the tool result of a Monitor call.
+func monitorStartLine(id string) string {
+	return `{"type":"user","isSidechain":false,"message":{"role":"user","content":[{"type":"tool_result","content":"Monitor started"}]},"toolUseResult":{"taskId":"` + id + `","timeoutMs":600000,"persistent":false}}`
+}
+
+// workflowStartLine is the tool result of a workflow started in the
+// background, with the task ID w1.
+func workflowStartLine() string {
+	return `{"type":"user","isSidechain":false,"message":{"role":"user","content":[{"type":"tool_result","content":"Workflow launched"}]},"toolUseResult":{"status":"async_launched","taskId":"w1","taskType":"local_workflow","runId":"r","workflowName":"w","summary":"s","transcriptDir":"/tmp/x","scriptPath":"/tmp/x/w.js"}}`
+}
+
+// taskUpdateLine is the tool result of a task list update, which names a
+// task ID but starts no run.
+func taskUpdateLine(id string) string {
+	return `{"type":"user","isSidechain":false,"message":{"role":"user","content":[{"type":"tool_result","content":"Updated"}]},"toolUseResult":{"success":true,"taskId":"` + id + `","updatedFields":["status"],"statusChange":{"from":"pending","to":"in_progress"}}}`
+}
+
 // notificationText is a task notification's text naming id.
 func notificationText(id string) string {
 	return `<task-notification>\n<task-id>` + id + `</task-id>\n<status>completed</status>\n</task-notification>`
+}
+
+// fullNotificationText is a task notification's text with the tool use ID
+// and the output file before its status, and a result after it.
+func fullNotificationText(id, result string) string {
+	return `<task-notification>\n<task-id>` + id + `</task-id>\n<tool-use-id>toolu_1</tool-use-id>\n<output-file>/tmp/x/` + id + `.output</output-file>\n<status>completed</status>\n<summary>done</summary>\n<result>` + result + `</result>\n</task-notification>`
+}
+
+// eventText is a Monitor event's notification text, which has no status.
+func eventText(id, event string) string {
+	return `<task-notification>\n<task-id>` + id + `</task-id>\n<summary>Monitor event: \"watch\"</summary>\n<event>` + event + `</event>\n</task-notification>`
+}
+
+// deliveredTextLine is a task notification of the given text delivered to
+// a waiting session.
+func deliveredTextLine(text string) string {
+	return `{"type":"user","isSidechain":false,"origin":{"kind":"task-notification","producer":"session-task"},"promptSource":"system","message":{"role":"user","content":"` + text + `"}}`
 }
 
 // deliveredLine is a task notification delivered to a waiting session.
@@ -84,7 +118,22 @@ func TestReadBackgroundRuns(t *testing.T) {
 		{"a subagent delivered mid-turn, the turn running", []string{agentStartLine("a1"), queuedLine("a1")}, BackgroundRunsLeft},
 		{"a system line of another subtype", []string{bashStartLine("b1"), deliveredLine("b1"), `{"type":"system","subtype":"away_summary"}`}, BackgroundRunsLeft},
 		{"a system line with a subtype of another type", []string{`{"type":"system","subtype":7}`}, BackgroundRunsUnreadable},
-		{"a notification whose result names another task", []string{bashStartLine("b1"), deliveredLine("b1</task-id>\\n<result>see <task-id>b9"), turnEndLine()}, BackgroundRunsNone},
+		{"a notification whose result names another task", []string{bashStartLine("b1"), bashStartLine("b9"), deliveredTextLine(fullNotificationText("b1", `see <task-id>b9</task-id>\\n<status>completed</status>`)), turnEndLine()}, BackgroundRunsLeft},
+		{"a notification with its tool use ID and output file", []string{bashStartLine("b1"), deliveredTextLine(fullNotificationText("b1", "ok")), turnEndLine()}, BackgroundRunsNone},
+		{"a notification with neither a status nor an event", []string{bashStartLine("b1"), deliveredLine("b1</task-id>\\n<result>x")}, BackgroundRunsUnreadable},
+		{"a Monitor left", []string{monitorStartLine("m1")}, BackgroundRunsLeft},
+		{"a Monitor's event does not end it", []string{monitorStartLine("m1"), deliveredTextLine(eventText("m1", "ready")), answerLine("m2", "done"), turnEndLine()}, BackgroundRunsLeft},
+		{"a Monitor's expiry event does not end it", []string{monitorStartLine("m1"), deliveredTextLine(eventText("m1", "[Monitor expired after 10m with no events delivered.]")), turnEndLine()}, BackgroundRunsLeft},
+		{"a Monitor's stream ended", []string{monitorStartLine("m1"), deliveredTextLine(eventText("m1", "ready")), deliveredTextLine(fullNotificationText("m1", "")), turnEndLine()}, BackgroundRunsNone},
+		{"a Monitor stopped", []string{monitorStartLine("m1"), stopLine("m1")}, BackgroundRunsNone},
+		{"a Monitor without persistent", []string{strings.Replace(monitorStartLine("m1"), `,"persistent":false`, "", 1)}, BackgroundRunsUnreadable},
+		{"a Monitor with a persistent of another type", []string{strings.Replace(monitorStartLine("m1"), `"persistent":false`, `"persistent":null`, 1)}, BackgroundRunsUnreadable},
+		{"a Monitor with an ID of another form", []string{monitorStartLine("M-1")}, BackgroundRunsUnreadable},
+		{"a workflow left", []string{workflowStartLine()}, BackgroundRunsLeft},
+		{"a workflow delivered", []string{workflowStartLine(), deliveredTextLine(fullNotificationText("w1", "ok")), turnEndLine()}, BackgroundRunsNone},
+		{"a workflow of another task type", []string{strings.Replace(workflowStartLine(), "local_workflow", "local_other", 1)}, BackgroundRunsUnreadable},
+		{"a workflow of another status", []string{strings.Replace(workflowStartLine(), "async_launched", "completed", 1)}, BackgroundRunsUnreadable},
+		{"a task list update starts no run", []string{taskUpdateLine("1")}, BackgroundRunsNone},
 		{"a subagent left", []string{agentStartLine("a2"), bashStartLine("b1"), deliveredLine("b1")}, BackgroundRunsLeft},
 		{"a command stopped", []string{bashStartLine("b1"), stopLine("b1")}, BackgroundRunsNone},
 		{"a subagent stopped", []string{agentStartLine("a1"), stopLine("a1")}, BackgroundRunsNone},

@@ -1298,8 +1298,8 @@ func (n *staffNext) send(ctx context.Context, plan staffPlan) (StaffNextOutcome,
 	if !d.plan.same(plan) {
 		return StaffNextOutcome{}, true, nil
 	}
-	agents, err := n.workerAgents(ctx)
-	if err != nil || !allWaiting(agents) || !n.noBackgroundRuns(ctx, agents) {
+	agents, ok := n.readyToSend(ctx, plan)
+	if !ok {
 		return StaffNextOutcome{}, true, nil
 	}
 	dest, reason, detail, ok := n.checkedDestination(ctx, held, agents, plan)
@@ -1340,6 +1340,23 @@ func (n *staffNext) send(ctx context.Context, plan staffPlan) (StaffNextOutcome,
 		Assignment: start.Seq, PRState: d.state, Head: d.head, Threads: d.threads,
 	}
 	return n.afterSend(ctx, held, release, rec, start, d, out, res)
+}
+
+// readyToSend reads phase 7's and phase 8's conditions again under the
+// exclusion (phase 9): every agent but staff waits for input with no
+// background run left, and the destination's kind has exactly one pane. It
+// returns the agents, or false when a condition changed since it was read,
+// in which case the call goes back to phase 3, as design 3.10 phase 9 says,
+// rather than ending the run.
+func (n *staffNext) readyToSend(ctx context.Context, plan staffPlan) ([]Agent, bool) {
+	agents, err := n.workerAgents(ctx)
+	if err != nil || !allWaiting(agents) || !n.noBackgroundRuns(ctx, agents) {
+		return nil, false
+	}
+	if _, one := destination(agents, plan.route.Agent(), n.tree.String()); !one {
+		return nil, false
+	}
+	return agents, true
 }
 
 // checkedDestination returns the one destination pane of plan among agents

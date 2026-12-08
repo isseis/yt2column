@@ -29,11 +29,16 @@ const (
 // command or an asynchronous subagent, as the samples show it.
 var backgroundTaskID = regexp.MustCompile(`^[a-z0-9]{1,64}$`)
 
-// notificationTaskID is the head of a task notification's text, which
-// Claude Code writes: the notification's opening tag and, on the next line,
-// the task ID element. Only the head is read, so a subagent's result that
-// the notification carries further on is never taken for its ID.
-var notificationTaskID = regexp.MustCompile(`\A<task-notification>\n<task-id>([^<\n]*)</task-id>\n`)
+// notificationHead is the head of a task notification's text, which
+// Claude Code writes: the notification's opening tag, the task ID element,
+// and then either the run's end (the optional tool use ID and output file
+// elements and the status element) or a Monitor's event (the summary
+// element right after the task ID, with no status). The first group is the
+// task ID; the second is set for an event, which does not end the run.
+// Only the head is read, so a subagent's result or a watched command's
+// output that the notification carries further on is never taken for its
+// ID or its end.
+var notificationHead = regexp.MustCompile(`\A<task-notification>\n<task-id>([^<\n]*)</task-id>\n(?:(?:<tool-use-id>[^<\n]*</tool-use-id>\n)?(?:<output-file>[^<\n]*</output-file>\n)?<status>[^<\n]+</status>\n|(<summary>))`)
 
 // taskNotificationOrigin is the origin kind of a task notification, on the
 // user line Claude Code writes when it delivers one to a waiting session
@@ -48,18 +53,29 @@ const (
 	turnDuration         = "turn_duration"
 )
 
-// asyncLaunched is the status of the tool result of a subagent started in
-// the background.
+// asyncLaunched is the status of the tool result of a subagent or a
+// workflow started in the background.
 const asyncLaunched = "async_launched"
+
+// localWorkflow is the task type of the tool result of a workflow started
+// in the background.
+const localWorkflow = "local_workflow"
 
 // readBackgroundRuns reads whether the session started a background run
 // that has not ended. Contract: a run's start is only the tool result
-// Claude Code writes for a background command (its "backgroundTaskId") or
-// for a subagent started in the background ("isAsync", "agentId", and the
-// status async_launched); its end is only a delivered task notification
-// naming its ID, on a user line or a queued_command attachment whose origin
-// kind is task-notification; its stop is only TaskStop's tool result naming
-// its ID. A notification only queued and not yet delivered is not an end.
+// Claude Code writes for a background command (its "backgroundTaskId"), for
+// a subagent started in the background ("isAsync", "agentId", and the
+// status async_launched), for a Monitor ("taskId" with "timeoutMs" and
+// "persistent"), or for a workflow started in the background ("taskId"
+// with the task type local_workflow and the status async_launched); its end
+// is only a delivered task notification naming its ID with a status
+// element, on a user line or a queued_command attachment whose origin kind
+// is task-notification; its stop is only TaskStop's tool result naming its
+// ID. A Monitor's event, a delivered notification with no status, starts a
+// turn but does not end the run; a Monitor that expired tells so only in
+// its event's text, which is the watched command's output and is not read,
+// so it stays a run left until it is stopped. A notification only queued
+// and not yet delivered is not an end.
 // A delivered notification starts the turn that takes it in, so the run
 // counts as left until a turn's end (a system line of subtype
 // turn_duration) follows the last delivered notification: the agent may
@@ -190,15 +206,16 @@ func (r *backgroundReading) attachment(members map[string]strictjson.Value) bool
 	return notificationEnd(value, "prompt", r.settled)
 }
 
-// toolResultRecord reads a user line's tool result: a background command's
-// or a background subagent's start, or TaskStop's stop. Any other result,
-// an object of another kind or a string or a list, records nothing.
+// toolResultRecord reads a user line's tool result: a background command's,
+// a background subagent's, a Monitor's, or a background workflow's start,
+// or TaskStop's stop. Any other result, an object of another kind (a task
+// list update's "taskId" included) or a string or a list, records nothing.
 func toolResultRecord(value strictjson.Value, started, settled map[string]struct{}) bool {
 	result, err := value.AsObject()
 	if err != nil {
 		return true
 	}
-	fields, err := result.Collect("backgroundTaskId", "isAsync", "agentId", "status", "task_id", "task_type")
+	fields, err := result.Collect("backgroundTaskId", "isAsync", "agentId", "status", "task_id", "task_type", "taskId", "timeoutMs", "persistent", "taskType")
 	if err != nil {
 		return false
 	}
@@ -233,21 +250,61 @@ func toolResultRecord(value strictjson.Value, started, settled map[string]struct
 			return false
 		}
 		settled[id] = struct{}{}
+		return true
 	}
+	return taskStartRecord(fields, started)
+}
+
+// taskStartRecord reads the start of a Monitor (a "timeoutMs" member with a
+// boolean "persistent") or of a background workflow (a "taskType" member,
+// which must be local_workflow with the status async_launched), named by
+// "taskId". A result with a "taskId" and neither member, such as a task
+// list update, records nothing.
+func taskStartRecord(fields map[string]strictjson.Value, started map[string]struct{}) bool {
+	_, monitor := fields["timeoutMs"]
+	_, workflow := fields["taskType"]
+	switch {
+	case monitor && workflow:
+		return false
+	case monitor:
+		persistent, ok := fields["persistent"]
+		if !ok {
+			return false
+		}
+		if _, err := persistent.AsBool(); err != nil {
+			return false
+		}
+	case workflow:
+		taskType, err := strictjson.RequiredString(fields, "taskType")
+		status, statusErr := strictjson.RequiredString(fields, "status")
+		if err != nil || statusErr != nil || taskType != localWorkflow || status != asyncLaunched {
+			return false
+		}
+	default:
+		return true
+	}
+	id, err := strictjson.RequiredString(fields, "taskId")
+	if err != nil || !backgroundTaskID.MatchString(id) {
+		return false
+	}
+	started[id] = struct{}{}
 	return true
 }
 
 // notificationEnd reads the text member key of a task notification's
-// object and records the task ID its head names as ended.
+// object and records the task ID its head names as ended, unless the head
+// is a Monitor's event.
 func notificationEnd(value strictjson.Value, key string, settled map[string]struct{}) bool {
 	text, err := objectString(value, key)
 	if err != nil {
 		return false
 	}
-	id := notificationTaskID.FindStringSubmatch(text)
-	if id == nil || !backgroundTaskID.MatchString(id[1]) {
+	head := notificationHead.FindStringSubmatch(text)
+	if head == nil || !backgroundTaskID.MatchString(head[1]) {
 		return false
 	}
-	settled[id[1]] = struct{}{}
+	if head[2] == "" {
+		settled[head[1]] = struct{}{}
+	}
 	return true
 }

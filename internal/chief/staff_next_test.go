@@ -1044,6 +1044,57 @@ func TestStaffNextRecheckAfterPhase9Reads(t *testing.T) {
 	}
 }
 
+// TestStaffNextSecondPaneAtPhase9 checks that a second pane of the
+// destination's kind seen only by phase 9's reading under the exclusion
+// does not end the run: the call goes back to phase 3, as design 3.10 phase
+// 9 says, and sends once one pane is left.
+func TestStaffNextSecondPaneAtPhase9(t *testing.T) {
+	w := newStaffWorld(t)
+	w.threads = []bool{false}
+	deps := w.finish()
+	w.start(deps)
+	run := w.active(deps).Run
+	views, armed, extra := 0, false, 0
+	w.rec.replyFunc("gh pr view 42 --json "+staffPRFields, func() reply {
+		w.mu.Lock()
+		if views++; views == 2 {
+			armed = true
+		}
+		w.mu.Unlock()
+		return reply{out: w.prView()}
+	})
+	w.rec.replyFunc("herdr agent list", func() reply {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		agents := []fakeAgent{w.chief}
+		for _, p := range w.panes {
+			agents = append(agents, p.fakeAgent)
+		}
+		if armed {
+			armed = false
+			extra++
+			second := w.claude.fakeAgent
+			second.Pane, second.Seq, second.Session = "w1:p8", 99, "00000000-0000-4000-8000-0000000000ff"
+			agents = append(agents, second)
+		}
+		return reply{out: agentListOutput(agents)}
+	})
+	w.onSleep = w.finishAfter(w.claude, 2*time.Minute, func() { w.threads = []bool{true} })
+	out := staffNextOK(t, deps)
+	if extra != 1 {
+		t.Fatalf("the second pane was shown %d times; want once, at phase 9", extra)
+	}
+	if out.Kind == StaffNextStopped || out.Step != WorkflowStepFixpr {
+		t.Fatalf("outcome = %+v; want /fixpr sent after going back, not a stop", out)
+	}
+	if want := []string{"w1:p1 /clear", "w1:p1 /model opus", "w1:p1 /effort medium", "w1:p1 /fixpr 42"}; !slices.Equal(w.rec.prompts(), want) {
+		t.Errorf("prompts = %q, want %q", w.rec.prompts(), want)
+	}
+	if as := w.assignments(deps, run); len(as) != 1 {
+		t.Errorf("assignments = %+v; want the one /fixpr", as)
+	}
+}
+
 // TestStaffNextResumeWithHerdrUnreadable checks that a call that goes on
 // from a waiting_human answer while Herdr's agent list cannot be read does
 // not wait for the question to go forever: during an assignment it stops as
