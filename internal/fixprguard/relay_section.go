@@ -1,0 +1,397 @@
+package fixprguard
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/isseis/yt2column/internal/gitstate"
+)
+
+// RelayPushRequest is relay-push's input. Commit is the record commit
+// relay-record made.
+type RelayPushRequest struct {
+	PR           RelayPRArg
+	Token        RelayToken
+	ResultDigest string
+	Commit       string
+}
+
+// RelayPush pushes a relay review's record commit. Contract: right before
+// the push, the git state matches the token's baseline with HEAD Commit, a
+// record commit (an empty commit whose only parent is a commit whose only
+// parent is the prompt's head) and the push target at the prompt's head
+// (relayGitStateStop sorts a difference); the handoff files read back and the
+// result file is the one relay-take printed the digest of (ErrResultChanged);
+// the PR is open, on main, in this repository, and its head on GitHub is the
+// prompt's head (relayPRCheck); and the git state is compared once more after
+// gh. Only then is Commit pushed with an explicit refspec, without tags or
+// submodules, not forced. A failed check pushes nothing.
+func (w *Worktree) RelayPush(ctx context.Context, gh *GitHub, req RelayPushRequest) (PushResult, error) {
+	if err := checkRelayResultRequest(req.PR.number, req.Token, req.ResultDigest); err != nil {
+		return PushResult{}, err
+	}
+	if !gitstate.ValidObjectID(req.Commit) {
+		return PushResult{}, fmt.Errorf("%w: commit", ErrInvalidInput)
+	}
+	base := req.Token.Baseline()
+	rule := headRule{kind: headRelayRecorded, commit: req.Commit, remote: base.head}
+	if _, err := w.compareRelayState(ctx, req.Token, rule, checkWithRemote); err != nil {
+		return PushResult{}, err
+	}
+	checked, err := w.readRelayChecked(ctx, req.PR.number, req.Token, req.ResultDigest)
+	if err != nil {
+		return PushResult{}, err
+	}
+	if _, err := relayPRCheck(ctx, gh, req.PR, base, checked.values, base.head); err != nil {
+		return PushResult{}, err
+	}
+	state, err := w.compareRelayState(ctx, req.Token, rule, checkWithRemote)
+	if err != nil {
+		return PushResult{}, err
+	}
+	if err := w.pushCommit(ctx, state.target, req.Commit); err != nil {
+		return PushResult{}, err
+	}
+	return PushResult{Protocol: Protocol, Pushed: true, Commit: req.Commit}, nil
+}
+
+// RelaySectionHeading is the line that starts the relay review's section of
+// the PR description.
+const RelaySectionHeading = "## 受け渡しのレビュー"
+
+// relaySubheadingPrefix starts a subsection line; the prompt ID follows.
+const relaySubheadingPrefix = "### "
+
+// RelaySectionRequest is relay-section's input. SectionFile holds the
+// subsection's text and CorrectionFile, when set, the correction paragraph;
+// ExpectHead is the commit the PR's head is to be at on GitHub. Check checks
+// everything and writes nothing.
+type RelaySectionRequest struct {
+	PR             RelayPRArg
+	Token          RelayToken
+	ResultDigest   string
+	SectionFile    string
+	CorrectionFile string
+	ExpectHead     string
+	Check          bool
+}
+
+// RelaySectionResult is relay-section's output.
+type RelaySectionResult struct {
+	Protocol int  `json:"protocol"`
+	Written  bool `json:"written"`
+}
+
+// RelaySection writes the prompt's subsection into the PR description's relay
+// review section. Contract, in order, the first failure stopping with
+// nothing written:
+//  1. the section file and the correction file pass readTextFile,
+//     checkRelayText, and hold no line starting with '#' (ErrInvalidInput);
+//  2. the git state matches the token's baseline with HEAD the prompt's head
+//     or a record commit on it and the push target at ExpectHead
+//     (relayGitStateStop sorts a difference); ExpectHead is the prompt's head
+//     or HEAD's record commit, and, when Check is false and HEAD is a record
+//     commit, that commit (ErrHeadDrift), so the description is never written
+//     before the push;
+//  3. the handoff files read back and the result file is relay-take's
+//     (ErrPromptChanged, ErrResultChanged, ErrMissingFile);
+//  4. the PR on GitHub with its head at ExpectHead (relayPRCheck);
+//  5. the current description holds no rejected mention
+//     (ErrCurrentBodyMention); the edit (relaySectionEdit) finds the section
+//     unambiguous before and after (ErrSectionAmbiguous); the result fits
+//     maxTextFileBytes (ErrBodyTooLarge) and holds no rejected mention;
+//  6. the git state is compared again after gh.
+//
+// With Check it returns there. Otherwise it writes the description, the body
+// alone on standard input, and then removes the prompt's two records, so the
+// prompt no longer counts as open; another prompt's records are untouched.
+// Bytes outside the replaced subsection and the added paragraph are kept. A
+// reviewer's edit between the read and the write is overwritten, as with
+// append-pr.
+func (w *Worktree) RelaySection(ctx context.Context, gh *GitHub, req RelaySectionRequest) (RelaySectionResult, error) {
+	if err := checkRelayResultRequest(req.PR.number, req.Token, req.ResultDigest); err != nil {
+		return RelaySectionResult{}, err
+	}
+	if !gitstate.ValidObjectID(req.ExpectHead) || req.SectionFile == "" {
+		return RelaySectionResult{}, fmt.Errorf("%w: relay section request", ErrInvalidInput)
+	}
+	text, err := readSectionFile(req.SectionFile)
+	if err != nil {
+		return RelaySectionResult{}, err
+	}
+	correction := ""
+	if req.CorrectionFile != "" {
+		if correction, err = readSectionFile(req.CorrectionFile); err != nil {
+			return RelaySectionResult{}, err
+		}
+	}
+	base := req.Token.Baseline()
+	rule := headRule{kind: headRelayRecorded, remote: req.ExpectHead, orAnchor: true}
+	checkState := func() error {
+		state, err := w.compareRelayState(ctx, req.Token, rule, checkWithRemote)
+		if err != nil {
+			return err
+		}
+		return checkExpectHead(base.head, state.head, req.ExpectHead, req.Check)
+	}
+	if err := checkState(); err != nil {
+		return RelaySectionResult{}, err
+	}
+	checked, err := w.readRelayChecked(ctx, req.PR.number, req.Token, req.ResultDigest)
+	if err != nil {
+		return RelaySectionResult{}, err
+	}
+	if _, err := relayPRCheck(ctx, gh, req.PR, base, checked.values, req.ExpectHead); err != nil {
+		return RelaySectionResult{}, err
+	}
+	current, err := gh.prBody(ctx, req.PR.number)
+	if err != nil {
+		return RelaySectionResult{}, err
+	}
+	if checkPostText(current) != nil {
+		return RelaySectionResult{}, ErrCurrentBodyMention
+	}
+	body, err := relaySectionEdit(current, req.Token.PromptID(), text, correction)
+	if err != nil {
+		return RelaySectionResult{}, err
+	}
+	if len(body) > maxTextFileBytes {
+		return RelaySectionResult{}, ErrBodyTooLarge
+	}
+	if checkPostText(body) != nil {
+		return RelaySectionResult{}, ErrCurrentBodyMention
+	}
+	if err := checkState(); err != nil {
+		return RelaySectionResult{}, err
+	}
+	if req.Check {
+		return RelaySectionResult{Protocol: Protocol}, nil
+	}
+	if _, err := gh.runGH(ctx, []byte(body), "pr", "edit", req.PR.number.String(), "--body-file", "-"); err != nil {
+		return RelaySectionResult{}, ghFailure("pr edit", err)
+	}
+	if err := w.removeRelayRecords(req.Token.PromptID()); err != nil {
+		return RelaySectionResult{}, err
+	}
+	return RelaySectionResult{Protocol: Protocol, Written: true}, nil
+}
+
+// checkExpectHead holds ExpectHead to the commits relay-section may expect on
+// GitHub: the prompt's head, or HEAD when HEAD is a record commit; a write
+// with HEAD a record commit expects that commit, so it follows the push.
+func checkExpectHead(promptHead, head, expect string, check bool) error {
+	switch {
+	case expect == head:
+		return nil
+	case expect == promptHead && check:
+		return nil
+	default:
+		return fmt.Errorf("%w: expect-head", ErrHeadDrift)
+	}
+}
+
+// readSectionFile reads a file of text for the PR description: readTextFile,
+// checkRelayText, and no line starting with '#', so the text adds no heading.
+func readSectionFile(name string) (string, error) {
+	text, err := readTextFile(name)
+	if err != nil {
+		return "", err
+	}
+	if err := checkRelayText(text); err != nil {
+		return "", err
+	}
+	if strings.HasPrefix(text, "#") || strings.Contains(text, "\n#") {
+		return "", fmt.Errorf("%w: text has a heading line", ErrInvalidInput)
+	}
+	return text, nil
+}
+
+// removeRelayRecords removes the prompt's begin and stop records. A record
+// already gone is not an error.
+func (w *Worktree) removeRelayRecords(id RelayPromptID) error {
+	dirs, err := locateGitDirs(w.dir)
+	if err != nil {
+		return err
+	}
+	records := relayRecords(id)
+	for _, name := range []string{records.stop, records.begin} {
+		if err := os.Remove(filepath.Join(dirs.GitDir(), name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("%w: remove the prompt's records", ErrGitFailed)
+		}
+	}
+	return nil
+}
+
+// relaySection is where the relay review's section and the prompt's
+// subsection are in a description, as byte offsets; -1 when absent.
+type relaySection struct {
+	start, end       int
+	subStart, subEnd int
+}
+
+// locateRelaySection finds the section and the prompt's subsection.
+// Contract: a line is compared with its LF and one CR before it removed;
+// lines inside a code block (relayFence, closesFence) are not read. The
+// section starts at RelaySectionHeading and ends before the next line
+// starting with "# " or "## ", or at the end of the body; the subsection
+// starts at "### <id>" inside the section and ends before the next line
+// starting with "### " or at the section's end. Two sections, two
+// subsections of id, and a code block left open are ErrSectionAmbiguous.
+func locateRelaySection(body string, id RelayPromptID) (relaySection, error) {
+	loc := relaySection{start: -1, end: -1, subStart: -1, subEnd: -1}
+	heading := relaySubheadingPrefix + id.String()
+	inSection, inSub := false, false
+	var fence byte
+	fenceLen := 0
+	for offset := 0; offset < len(body); {
+		line, next := body[offset:], len(body)
+		if i := strings.IndexByte(line, '\n'); i >= 0 {
+			line, next = line[:i], offset+i+1
+		}
+		line = strings.TrimSuffix(line, "\r")
+		switch {
+		case fence != 0:
+			if closesFence(line, fence, fenceLen) {
+				fence = 0
+			}
+		case line == RelaySectionHeading:
+			if loc.start >= 0 {
+				return relaySection{}, ErrSectionAmbiguous
+			}
+			loc.start, inSection = offset, true
+		case inSection && (strings.HasPrefix(line, "# ") || strings.HasPrefix(line, "## ")):
+			loc.end, inSection = offset, false
+			if inSub {
+				loc.subEnd, inSub = offset, false
+			}
+		case inSection && strings.HasPrefix(line, relaySubheadingPrefix):
+			if inSub {
+				loc.subEnd, inSub = offset, false
+			}
+			if line == heading {
+				if loc.subStart >= 0 {
+					return relaySection{}, ErrSectionAmbiguous
+				}
+				loc.subStart, inSub = offset, true
+			}
+		default:
+			fence, fenceLen = relayFence(line)
+		}
+		offset = next
+	}
+	if fence != 0 {
+		return relaySection{}, ErrSectionAmbiguous
+	}
+	if inSection {
+		loc.end = len(body)
+	}
+	if inSub {
+		loc.subEnd = len(body)
+	}
+	return loc, nil
+}
+
+// relaySectionEdit writes the prompt's subsection, "### <id>", an empty line,
+// and text, into body. Contract: with no section, the correction paragraph
+// (when set) and then the section are appended after an empty line; with one
+// section and no subsection of id, the subsection is added at the section's
+// end; with one, it is replaced. The correction paragraph goes right before
+// the section, unless the lines before it already end with it. No byte
+// outside the replaced subsection and the added text changes. The result must
+// again hold exactly one section with exactly one subsection of id and no
+// open code block (ErrSectionAmbiguous).
+func relaySectionEdit(body string, id RelayPromptID, text, correction string) (string, error) {
+	loc, err := locateRelaySection(body, id)
+	if err != nil {
+		return "", err
+	}
+	sub := relaySubheadingPrefix + id.String() + "\n\n" + endLine(text)
+	var out string
+	switch {
+	case loc.start < 0:
+		out = body
+		if correction != "" {
+			out = appendParagraph(out, endLine(correction))
+		}
+		out = appendParagraph(out, RelaySectionHeading+"\n\n"+sub)
+	case loc.subStart < 0:
+		out = insertBlock(body, loc.end, sub)
+		out = withCorrection(out, loc.start, correction)
+	default:
+		replacement := sub
+		if loc.subEnd < len(body) {
+			replacement += "\n"
+		}
+		out = body[:loc.subStart] + replacement + body[loc.subEnd:]
+		out = withCorrection(out, loc.start, correction)
+	}
+	after, err := locateRelaySection(out, id)
+	if err != nil {
+		return "", err
+	}
+	if after.start < 0 || after.subStart < 0 {
+		return "", ErrSectionAmbiguous
+	}
+	return out, nil
+}
+
+// insertBlock inserts block (ending in LF) at offset at, with an empty line
+// before it and, when text follows, after it.
+func insertBlock(body string, at int, block string) string {
+	before := body[:at]
+	switch {
+	case before == "" || endsWithEmptyLine(before):
+	case strings.HasSuffix(before, "\n"):
+		block = "\n" + block
+	default:
+		block = "\n\n" + block
+	}
+	if at < len(body) {
+		block += "\n"
+	}
+	return before + block + body[at:]
+}
+
+// withCorrection inserts the correction paragraph right before the section at
+// start, unless the lines before the section already end with it.
+func withCorrection(body string, start int, correction string) string {
+	if correction == "" || endsWithParagraph(body[:start], correction) {
+		return body
+	}
+	return insertBlock(body, start, endLine(correction))
+}
+
+// endsWithParagraph reports whether the lines of before, less trailing empty
+// lines and with one CR removed from each, end with the lines of paragraph.
+func endsWithParagraph(before, paragraph string) bool {
+	lines := strings.Split(strings.TrimSuffix(before, "\n"), "\n")
+	for i := range lines {
+		lines[i] = strings.TrimSuffix(lines[i], "\r")
+	}
+	for len(lines) > 0 && lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+	want := strings.Split(strings.TrimSuffix(paragraph, "\n"), "\n")
+	if len(want) > len(lines) {
+		return false
+	}
+	for i, line := range want {
+		if lines[len(lines)-len(want)+i] != line {
+			return false
+		}
+	}
+	return true
+}
+
+// endsWithEmptyLine reports whether s ends with an empty line (LF, or CR LF).
+func endsWithEmptyLine(s string) bool {
+	return strings.HasSuffix(s, "\n\n") || strings.HasSuffix(s, "\n\r\n")
+}
+
+// endLine ends s with exactly one LF.
+func endLine(s string) string { return strings.TrimRight(s, "\n") + "\n" }

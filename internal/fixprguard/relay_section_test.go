@@ -1,0 +1,476 @@
+//go:build test
+
+package fixprguard
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	cmdrunnertestutil "github.com/isseis/yt2column/internal/cmdrunner/testutil"
+)
+
+// relayRecorded is a relay fix with its record commit made, not pushed.
+type relayRecorded struct {
+	relayFixed
+	record string
+}
+
+func newRelayRecorded(t *testing.T) relayRecorded {
+	t.Helper()
+	f := newRelayFixed(t)
+	result, err := f.record(t, oneNecessary, 1)
+	if err != nil {
+		t.Fatalf("RelayRecord: %v", err)
+	}
+	return relayRecorded{relayFixed: f, record: result.Commit}
+}
+
+// relayGH is a fake gh answering steps, and the fake to read its calls from.
+func relayGH(t *testing.T, steps ...cmdrunnertestutil.Step) (*GitHub, *cmdrunnertestutil.Fake) {
+	t.Helper()
+	fake := cmdrunnertestutil.New(t, steps...)
+	g, err := NewGitHubWithoutReviewer(fake)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g, fake
+}
+
+func relayArg(t *testing.T) RelayPRArg {
+	t.Helper()
+	arg, err := ParseRelayPRArg(testPR)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return arg
+}
+
+// prAt is gh pr view's open PR with its head at head.
+func prAt(head string) string { return relayPRJSON("OPEN", "main", testBranch, head, false) }
+
+func (f relayFix) push(t *testing.T, commit string, steps ...cmdrunnertestutil.Step) (PushResult, error) {
+	t.Helper()
+	g, _ := relayGH(t, steps...)
+	w, _ := newTestWorktree(t, f.r.Dir, f.r.Home)
+	return w.RelayPush(t.Context(), g, RelayPushRequest{PR: relayArg(t), Token: f.prompt.Token, ResultDigest: f.digest, Commit: commit})
+}
+
+// sectionRequest is relay-section's request with the section text text, no
+// correction, expecting expect.
+func (f relayFix) sectionRequest(t *testing.T, text, expect string, check bool) RelaySectionRequest {
+	t.Helper()
+	return RelaySectionRequest{
+		PR: relayArg(t), Token: f.prompt.Token, ResultDigest: f.digest,
+		SectionFile: writeTextFile(t, text), ExpectHead: expect, Check: check,
+	}
+}
+
+func (f relayFix) section(t *testing.T, req RelaySectionRequest, steps ...cmdrunnertestutil.Step) (RelaySectionResult, *cmdrunnertestutil.Fake, error) {
+	t.Helper()
+	g, fake := relayGH(t, steps...)
+	w, _ := newTestWorktree(t, f.r.Dir, f.r.Home)
+	res, err := w.RelaySection(t.Context(), g, req)
+	return res, fake, err
+}
+
+// sectionSteps are the gh calls of a section write: the PR, the body, and,
+// when write, the edit.
+func sectionSteps(t *testing.T, head, body string, write bool) []cmdrunnertestutil.Step {
+	t.Helper()
+	steps := append(ghSteps(prAt(head)), viewBodyStep(bodyResponse(t, body)))
+	if write {
+		steps = append(steps, appendStep())
+	}
+	return steps
+}
+
+// recordsLeft reports whether the prompt's begin record is in the git
+// directory.
+func (f relayFix) recordsLeft(t *testing.T) bool {
+	t.Helper()
+	_, err := os.Stat(filepath.Join(f.r.Dir, ".git", relayRecords(f.prompt.PromptID).begin))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	return err == nil
+}
+
+const sectionText = "- reviewer: `gemini-3-pro`\n"
+
+func TestRelayPushThenSection(t *testing.T) {
+	t.Parallel()
+	f := newRelayRecorded(t)
+	// A record of another prompt, which the write must leave.
+	other := filepath.Join(f.r.Dir, ".git", relayRecordPrefix+"relay-0123456789abcdef"+relayBeginSuffix)
+	writeFile(t, other, "x")
+	if _, _, err := f.section(t, f.sectionRequest(t, sectionText, f.r.head, true), sectionSteps(t, f.r.head, "intro\n", false)...); err != nil {
+		t.Fatalf("RelaySection --check before the push: %v", err)
+	}
+	result, err := f.push(t, f.record, ghSteps(prAt(f.r.head))...)
+	if err != nil || !result.Pushed || f.r.RemoteHead() != f.record {
+		t.Fatalf("RelayPush = %+v, %v; remote at %s", result, err, f.r.RemoteHead())
+	}
+	if !f.recordsLeft(t) {
+		t.Fatal("the push removed the prompt's records")
+	}
+	res, fake, err := f.section(t, f.sectionRequest(t, sectionText, f.record, false), sectionSteps(t, f.record, "intro\n", true)...)
+	if err != nil || !res.Written {
+		t.Fatalf("RelaySection = %+v, %v", res, err)
+	}
+	want := "intro\n\n" + RelaySectionHeading + "\n\n### " + f.prompt.PromptID.String() + "\n\n" + sectionText
+	if got := string(fake.Stdin[len(fake.Stdin)-1]); got != want {
+		t.Errorf("body = %q, want %q", got, want)
+	}
+	if f.recordsLeft(t) {
+		t.Error("the prompt's records are left")
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Errorf("another prompt's record: %v", err)
+	}
+}
+
+// TestRelaySectionWithoutFix: a run that fixed nothing writes with HEAD and
+// the expected head at the prompt's head.
+func TestRelaySectionWithoutFix(t *testing.T) {
+	t.Parallel()
+	f := newRelayFix(t)
+	res, _, err := f.section(t, f.sectionRequest(t, sectionText, f.r.head, false), sectionSteps(t, f.r.head, "", true)...)
+	if err != nil || !res.Written || f.recordsLeft(t) {
+		t.Errorf("RelaySection = %+v, %v; records left %t", res, err, f.recordsLeft(t))
+	}
+}
+
+// TestRelaySectionExpectHead: the expected head is the prompt's head or
+// HEAD's record commit, a write with HEAD a record commit expects it, and the
+// push target must be at it; a wrong one stops before gh runs, so the
+// description is never written before the push.
+func TestRelaySectionExpectHead(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		expect func(f relayRecorded) string
+		check  bool
+	}{
+		{"write_before_push", func(f relayRecorded) string { return f.r.head }, false},
+		{"record_not_pushed", func(f relayRecorded) string { return f.record }, true},
+		{"fix_commit", func(f relayRecorded) string { return f.fix }, true},
+		{"other_commit", func(f relayRecorded) string { return f.r.base }, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newRelayRecorded(t)
+			_, _, err := f.section(t, f.sectionRequest(t, sectionText, tc.expect(f), tc.check))
+			if !errors.Is(err, ErrHeadDrift) {
+				t.Errorf("RelaySection = %v, want ErrHeadDrift", err)
+			}
+			if !f.recordsLeft(t) {
+				t.Error("the prompt's records were removed")
+			}
+		})
+	}
+}
+
+// TestRelayPushChecks: a commit that is not the record commit, a record
+// commit whose tree differs, a push target or a GitHub head that moved, and a
+// result file that changed stop the push; the remote stays.
+func TestRelayPushChecks(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		setup  func(t *testing.T, f *relayRecorded) []cmdrunnertestutil.Step
+		commit func(f relayRecorded) string
+		want   error
+	}{
+		{"fix_commit", func(_ *testing.T, f *relayRecorded) []cmdrunnertestutil.Step {
+			f.r.Git("reset", "-q", "--hard", f.fix)
+			return nil
+		}, func(f relayRecorded) string { return f.fix }, ErrHeadDrift},
+		{"other_commit_named", nil, func(f relayRecorded) string { return f.fix }, ErrHeadDrift},
+		{"tree_differs", func(_ *testing.T, f *relayRecorded) []cmdrunnertestutil.Step {
+			tree := strings.TrimSpace(f.r.Git("rev-parse", f.r.head+"^{tree}"))
+			f.record = strings.TrimSpace(f.r.Git("commit-tree", tree, "-p", f.fix, "-m", "record"))
+			f.r.Git("reset", "-q", "--soft", f.record)
+			f.r.Git("reset", "-q", "--hard")
+			return nil
+		}, func(f relayRecorded) string { return f.record }, ErrHeadDrift},
+		{"remote_moved", func(_ *testing.T, f *relayRecorded) []cmdrunnertestutil.Step {
+			f.r.gitIn(f.r.Remote, "update-ref", headsPrefix+testBranch, f.r.base)
+			return nil
+		}, func(f relayRecorded) string { return f.record }, ErrHeadDrift},
+		{"github_head_moved", func(_ *testing.T, f *relayRecorded) []cmdrunnertestutil.Step {
+			return ghSteps(prAt(f.r.base))
+		}, func(f relayRecorded) string { return f.record }, ErrHeadDrift},
+		{"result_changed", func(t *testing.T, f *relayRecorded) []cmdrunnertestutil.Step {
+			f.writeResult(t, f.validResult()+"\n")
+			return nil
+		}, func(f relayRecorded) string { return f.record }, ErrResultChanged},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newRelayRecorded(t)
+			var steps []cmdrunnertestutil.Step
+			if tc.setup != nil {
+				steps = tc.setup(t, &f)
+			}
+			remote := f.r.RemoteHead()
+			_, err := f.push(t, tc.commit(f), steps...)
+			if !errors.Is(err, tc.want) {
+				t.Errorf("RelayPush = %v, want %v", err, tc.want)
+			}
+			if f.r.RemoteHead() != remote {
+				t.Error("the remote moved")
+			}
+		})
+	}
+}
+
+// TestRelayPRConditionsStop: a closed PR, one on another base, and one from
+// another repository stop relay-push, relay-section, and relay-section
+// --check; the fake has no push target change and no pr edit step, so either
+// would fail the test.
+func TestRelayPRConditionsStop(t *testing.T) {
+	t.Parallel()
+	for _, pr := range []struct {
+		name string
+		json func(head string) string
+		want error
+	}{
+		{"closed", func(h string) string { return relayPRJSON("CLOSED", "main", testBranch, h, false) }, ErrPRClosed},
+		{"base_not_main", func(h string) string { return relayPRJSON("OPEN", "dev", testBranch, h, false) }, ErrBaseNotMain},
+		{"cross_repository", func(h string) string { return relayPRJSON("OPEN", "main", testBranch, h, true) }, ErrCrossRepository},
+	} {
+		for _, call := range []string{"push", "section", "check"} {
+			t.Run(pr.name+"/"+call, func(t *testing.T) {
+				t.Parallel()
+				f := newRelayRecorded(t)
+				var err error
+				switch call {
+				case "push":
+					_, err = f.push(t, f.record, ghSteps(pr.json(f.r.head))...)
+				case "section":
+					f.r.Git("reset", "-q", "--hard", f.r.head)
+					_, _, err = f.section(t, f.sectionRequest(t, sectionText, f.r.head, false), ghSteps(pr.json(f.r.head))...)
+				default:
+					_, _, err = f.section(t, f.sectionRequest(t, sectionText, f.r.head, true), ghSteps(pr.json(f.r.head))...)
+				}
+				if !errors.Is(err, pr.want) {
+					t.Errorf("%s = %v, want %v", call, err, pr.want)
+				}
+				if f.r.RemoteHead() != f.r.head || !f.recordsLeft(t) {
+					t.Error("pushed or removed the records")
+				}
+			})
+		}
+	}
+}
+
+// TestRelaySectionStops: the result file changed (for a write and a check),
+// a mention in the current description, a result over the size, a section
+// text that only the rule after the edit catches, and a failed write stop
+// with the prompt's records kept.
+func TestRelaySectionStops(t *testing.T) {
+	t.Parallel()
+	big := strings.Repeat("x", maxTextFileBytes)
+	for _, tc := range []struct {
+		name  string
+		text  string
+		check bool
+		steps func(t *testing.T, f relayFix) []cmdrunnertestutil.Step
+		edit  func(t *testing.T, f relayFix)
+		want  error
+	}{
+		{
+			"result_changed", sectionText, false, func(*testing.T, relayFix) []cmdrunnertestutil.Step { return nil },
+			func(t *testing.T, f relayFix) { f.writeResult(t, f.validResult()+"\n") }, ErrResultChanged,
+		},
+		{
+			"result_changed_check", sectionText, true, func(*testing.T, relayFix) []cmdrunnertestutil.Step { return nil },
+			func(t *testing.T, f relayFix) { f.writeResult(t, f.validResult()+"\n") }, ErrResultChanged,
+		},
+		{
+			"result_missing", sectionText, false, func(*testing.T, relayFix) []cmdrunnertestutil.Step { return nil },
+			func(t *testing.T, f relayFix) {
+				if err := os.Remove(filepath.Join(f.r.Dir, f.prompt.ResultFile)); err != nil {
+					t.Fatal(err)
+				}
+			}, ErrMissingFile,
+		},
+		{"current_body_mention", sectionText, true, func(t *testing.T, f relayFix) []cmdrunnertestutil.Step {
+			return sectionSteps(t, f.r.head, "ping @CodeRabbitAI\n", false)
+		}, nil, ErrCurrentBodyMention},
+		{"body_too_large", sectionText, true, func(t *testing.T, f relayFix) []cmdrunnertestutil.Step {
+			return sectionSteps(t, f.r.head, big[:maxTextFileBytes-10], false)
+		}, nil, ErrBodyTooLarge},
+		{"text_opens_code_block", "```\nunclosed\n", true, func(t *testing.T, f relayFix) []cmdrunnertestutil.Step {
+			return sectionSteps(t, f.r.head, "intro\n", false)
+		}, nil, ErrSectionAmbiguous},
+		{"write_fails", sectionText, false, func(t *testing.T, f relayFix) []cmdrunnertestutil.Step {
+			steps := sectionSteps(t, f.r.head, "intro\n", true)
+			steps[len(steps)-1].Err = errors.New("network")
+			return steps
+		}, nil, ErrResponseRejected},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newRelayFix(t)
+			if tc.edit != nil {
+				tc.edit(t, f)
+			}
+			if tc.name == "text_opens_code_block" {
+				if _, err := readSectionFile(writeTextFile(t, tc.text)); err != nil {
+					t.Fatalf("the text fails the checks before the write: %v", err)
+				}
+			}
+			_, _, err := f.section(t, f.sectionRequest(t, tc.text, f.r.head, tc.check), tc.steps(t, f)...)
+			if !errors.Is(err, tc.want) {
+				t.Errorf("RelaySection = %v, want %v", err, tc.want)
+			}
+			if !f.recordsLeft(t) {
+				t.Error("the prompt's records were removed")
+			}
+		})
+	}
+}
+
+// TestRelaySectionCheckWritesNothing: --check runs every check, gh pr edit
+// included in none, and keeps the records.
+func TestRelaySectionCheckWritesNothing(t *testing.T) {
+	t.Parallel()
+	f := newRelayFix(t)
+	res, _, err := f.section(t, f.sectionRequest(t, sectionText, f.r.head, true), sectionSteps(t, f.r.head, "intro\n", false)...)
+	if err != nil || res.Written || !f.recordsLeft(t) {
+		t.Errorf("RelaySection --check = %+v, %v", res, err)
+	}
+}
+
+func TestReadSectionFile(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		text string
+		ok   bool
+	}{
+		{"plain", "- a\n- b `code`\n\ntext\n", true},
+		{"at_sign", "a@b\n", false},
+		{"less_than", "a <!-- b -->\n", false},
+		{"mention", "ping CODEX\n@codex\n", false},
+		{"closing_keyword", "Closes #3\n", false},
+		{"heading_first", "# Title\n", false},
+		{"heading_later", "a\n### F1\n", false},
+		{"heading_no_space", "a\n#tag\n", false},
+		{"tab", "a\tb\n", false},
+		{"cr", "a\r\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := readSectionFile(writeTextFile(t, tc.text))
+			if (err == nil) != tc.ok || (err != nil && !errors.Is(err, ErrInvalidInput)) {
+				t.Errorf("readSectionFile = %v, want ok %t", err, tc.ok)
+			}
+		})
+	}
+}
+
+// TestRelaySectionFilesRejected: a section file or a correction file that
+// fails the rules stops before git and gh run.
+func TestRelaySectionFilesRejected(t *testing.T) {
+	t.Parallel()
+	f := newRelayFix(t)
+	for _, bad := range []string{"a@b\n", "## x\n"} {
+		req := f.sectionRequest(t, bad, f.r.head, true)
+		if _, _, err := f.section(t, req); !errors.Is(err, ErrInvalidInput) {
+			t.Errorf("section file %q: %v", bad, err)
+		}
+		req = f.sectionRequest(t, sectionText, f.r.head, true)
+		req.CorrectionFile = writeTextFile(t, bad)
+		if _, _, err := f.section(t, req); !errors.Is(err, ErrInvalidInput) {
+			t.Errorf("correction file %q: %v", bad, err)
+		}
+	}
+}
+
+func TestRelaySectionEdit(t *testing.T) {
+	t.Parallel()
+	id, err := ParseRelayPromptID("relay-0123456789abcdef")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const (
+		h     = RelaySectionHeading
+		sub   = "### relay-0123456789abcdef\n\nnew\n"
+		other = "### relay-fedcba9876543210\n\nother\n"
+		corr  = "Correction: a.\n"
+	)
+	for _, tc := range []struct {
+		name, body, correction, want string
+	}{
+		{"empty_body", "", "", h + "\n\n" + sub},
+		{"no_section", "intro", "", "intro\n\n" + h + "\n\n" + sub},
+		{"no_section_correction", "intro\n", corr, "intro\n\n" + corr + "\n" + h + "\n\n" + sub},
+		{"section_other_sub", "intro\n\n" + h + "\n\n" + other, "", "intro\n\n" + h + "\n\n" + other + "\n" + sub},
+		{"section_then_heading", h + "\n\n" + other + "## Next\nkeep\n", "", h + "\n\n" + other + "\n" + sub + "\n## Next\nkeep\n"},
+		{"section_ends_at_level_one", h + "\n" + other + "# Top\n", "", h + "\n" + other + "\n" + sub + "\n# Top\n"},
+		{
+			"replace", "a\n\n" + h + "\n\n### relay-0123456789abcdef\n\nold\nold2\n\n" + other + "tail", "",
+			"a\n\n" + h + "\n\n" + sub + "\n" + other + "tail",
+		},
+		{"replace_last", h + "\n\n" + other + "\n### relay-0123456789abcdef\nold", "", h + "\n\n" + other + "\n" + sub},
+		{
+			"crlf", "a\r\n\r\n" + h + "\r\n\r\n### relay-0123456789abcdef\r\n\r\nold\r\n\r\n## Next\r\n", "",
+			"a\r\n\r\n" + h + "\r\n\r\n" + sub + "\n## Next\r\n",
+		},
+		{"heading_in_code_block", "```\n" + h + "\n```\n", "", "```\n" + h + "\n```\n\n" + h + "\n\n" + sub},
+		{"sub_in_code_block", h + "\n\n```\n### relay-0123456789abcdef\n```\n", "", h + "\n\n```\n### relay-0123456789abcdef\n```\n\n" + sub},
+		{"correction_before_section", "intro\n\n" + h + "\n\n" + other, corr, "intro\n\n" + corr + "\n" + h + "\n\n" + other + "\n" + sub},
+		{"correction_present", "intro\n\n" + corr + "\n" + h + "\n\n" + sub, corr, "intro\n\n" + corr + "\n" + h + "\n\n" + sub},
+		{"correction_present_crlf", "Correction: a.\r\n\r\n" + h + "\r\n\r\n" + other, corr, "Correction: a.\r\n\r\n" + h + "\r\n\r\n" + other + "\n" + sub},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := relaySectionEdit(tc.body, id, "new\n", tc.correction)
+			if err != nil || got != tc.want {
+				t.Errorf("relaySectionEdit = %q, %v\nwant %q", got, err, tc.want)
+			}
+		})
+	}
+	for _, tc := range []struct{ name, body, text string }{
+		{"two_sections", h + "\n" + h + "\n", "new\n"},
+		{"two_sections_apart", h + "\n## B\n" + h + "\n", "new\n"},
+		{"two_subs", h + "\n### relay-0123456789abcdef\n### relay-0123456789abcdef\n", "new\n"},
+		{"open_code_block", "```\nopen\n", "new\n"},
+		{"open_tilde_block", h + "\n~~~~\n", "new\n"},
+		{"text_opens_block", "intro\n", "```\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if _, err := relaySectionEdit(tc.body, id, tc.text, ""); !errors.Is(err, ErrSectionAmbiguous) {
+				t.Errorf("relaySectionEdit = %v, want ErrSectionAmbiguous", err)
+			}
+		})
+	}
+}
+
+func TestCheckExpectHead(t *testing.T) {
+	t.Parallel()
+	const prompt, record, other = "p", "r", "o"
+	for _, tc := range []struct {
+		head, expect string
+		check, ok    bool
+	}{
+		{prompt, prompt, false, true},
+		{prompt, prompt, true, true},
+		{prompt, record, true, false},
+		{record, record, false, true},
+		{record, record, true, true},
+		{record, prompt, true, true},
+		{record, prompt, false, false},
+		{record, other, true, false},
+	} {
+		if err := checkExpectHead(prompt, tc.head, tc.expect, tc.check); (err == nil) != tc.ok {
+			t.Errorf("checkExpectHead(head %s, expect %s, check %t) = %v, want ok %t", tc.head, tc.expect, tc.check, err, tc.ok)
+		}
+	}
+}

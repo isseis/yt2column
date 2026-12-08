@@ -152,22 +152,9 @@ func (w *Worktree) RelayTake(ctx context.Context, gh *GitHub, req RelayTakeReque
 	if err != nil {
 		return TakeResult{}, err
 	}
-	pr, err := gh.relayPRConditions(ctx, req.PR)
+	pr, err := relayPRCheck(ctx, gh, req.PR, base, values, values.rng.Head)
 	if err != nil {
 		return TakeResult{}, err
-	}
-	// The git state matched, so the checked-out branch is the baseline's
-	// (compared again after the locations, as gh may have waited long).
-	if digestString(pr.headBranch) != base.branch {
-		return TakeResult{}, ErrWrongBranch
-	}
-	if pr.headOID != values.rng.Head {
-		return TakeResult{}, ErrHeadDrift
-	}
-	// The prompt was made for this PR: its URL is built the same way from
-	// the repository and the number, whether the PR was named by either.
-	if pr.url != values.prURL {
-		return TakeResult{}, fmt.Errorf("%w: the prompt is for another PR", ErrInvalidInput)
 	}
 	loc, err := w.relayLocations(ctx, values.rng)
 	if err != nil {
@@ -191,6 +178,31 @@ func (w *Worktree) RelayTake(ctx context.Context, gh *GitHub, req RelayTakeReque
 		return TakeResult{}, err
 	}
 	return takeResultOf(pr, values, result, req.FindingsOut, resultData), nil
+}
+
+// relayPRCheck reads the PR from GitHub (relayPRConditions) and checks it
+// against the prompt: its head branch is the baseline's (ErrWrongBranch), its
+// head commit is wantHead (ErrHeadDrift), and its URL is the prompt's
+// (ErrInvalidInput). The caller has compared the git state, so the
+// checked-out branch is the baseline's; it compares the state again after
+// this, as gh may have waited long.
+func relayPRCheck(ctx context.Context, gh *GitHub, arg RelayPRArg, base Baseline, values relayValues, wantHead string) (relayPR, error) {
+	pr, err := gh.relayPRConditions(ctx, arg)
+	if err != nil {
+		return relayPR{}, err
+	}
+	if digestString(pr.headBranch) != base.branch {
+		return relayPR{}, ErrWrongBranch
+	}
+	if pr.headOID != wantHead {
+		return relayPR{}, ErrHeadDrift
+	}
+	// The prompt was made for this PR: its URL is built the same way from
+	// the repository and the number, whether the PR was named by either.
+	if pr.url != values.prURL {
+		return relayPR{}, fmt.Errorf("%w: the prompt is for another PR", ErrInvalidInput)
+	}
+	return pr, nil
 }
 
 // relayGuard is the state guard of a relay review: the token's baseline, the
