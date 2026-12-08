@@ -227,7 +227,7 @@ chief のセッションが道具を通さずに入力を送らず、タスク�
 
 読み取りの呼び出し（`list`・`get`・`read`、`git worktree list` など）は拒まない。`herdr workspace rename`・`herdr tab rename` も拒まない。chief は workspace を名前でなくパスで確かめるためである。表に挙げた拒否の対象の操作は、Claude Code に頼むと拒まれるので、人が端末で直接行う。画面のサンプルを採り直すときのキー入力も、人が行う。
 
-あわせて、`ask` に `Bash(chief remove *)`・`Bash(chief staff-start *)`・`Bash(chief staff-release *)` を置く。Claude Code の許可の規則は `deny`・`ask`・`allow` の順に強く、`allow` の `Bash(chief *)` より先に効くので、削除と、staff の起動と解く操作の呼び出しのたびに許可の確認が出る。`chief staff-next` は `ask` の規則に当たらず、`allow` の `Bash(chief *)` で許される。staff のセッションの外から呼ばれた `staff-next` は、道具が呼んだプロセスの祖先を確かめて拒む（[chief_architecture.md](../chief_architecture.md) の 2 章）。auto mode のセッションでも出ることを確かめた（[0092 計画書](../../tasks/0092_chief_task_workspace/03_implementation_plan.md) の「PR-1 の実行の記録」）。
+あわせて、`ask` に `Bash(chief remove *)`・`Bash(chief staff-start *)`・`Bash(chief staff-release *)` を置く。Claude Code の許可の規則は `deny`・`ask`・`allow` の順に強く、`allow` の `Bash(chief *)` より先に効くので、削除と、staff の起動と解く操作の呼び出しのたびに許可の確認が出る。`chief staff-next` は `ask` の規則に当たらず、`allow` の `Bash(chief *)` で許される。staff のセッションの外から呼ばれた `staff-next` は、道具が呼んだプロセスの祖先を確かめて拒む（[chief_architecture.md](../chief_architecture.md) の 2 章）。`chief remove` の許可の確認は、auto mode のセッションでも出ることを確かめた（[0092 計画書](../../tasks/0092_chief_task_workspace/03_implementation_plan.md) の「PR-1 の実行の記録」）。
 
 ## 7. 状態のディレクトリ
 

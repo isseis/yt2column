@@ -1114,7 +1114,7 @@ PR の `/fixpr` の区分と提案である。
 | `conflict` | PR にマージのコンフリクトがある |
 | `drift` | ブランチ、`HEAD`、base が起動の条件から外れたか、staff 稼働中の記録が別の run を指す |
 
-入力を 1 つも打つ前に止めたときは、ふつう staff 稼働中の記録を消して解く（`released` が真）。記録や Herdr を読めないときと、終わりのない依頼の記録が残るときは、解かずに残す。入力を打った後に止めたときは、staff 稼働中の記録と依頼の始めの記録を残し、人が確かめて `staff-release` で解く。
+入力を 1 つも打つ前に止めたときは、ふつう staff 稼働中の記録を消して解く（`released` が真）。記録を読めないとき、worktree の排他を取れないとき、終わりのない依頼の記録が残るときは、解かずに残す。送る前に Herdr を読めないときは読み直し続け、送る前の待ち受けの上限（30 分）を過ぎれば `timeout` で止める。入力を打った後に止めたときは、staff 稼働中の記録と依頼の始めの記録を残し、人が確かめて `staff-release` で解く。
 
 #### 5.4.38. `StaffReleaseOutput`
 
@@ -1124,7 +1124,7 @@ PR の `/fixpr` の区分と提案である。
 |---|---|---|---|
 | `protocol` | 数 | 5.4.1 | 読まない |
 | `released` | 真偽 | 解いたか | 示す |
-| `reason` | 文字列 | 解けなかった理由。解いたときは空文字列。`nothing_to_release`（staff の記録がない）・`herdr_unreadable`・`agents_not_waiting`（workspace のエージェントが入力を待っていない）・`workspace_busy`（worktree の排他を取れない）・`records_changed`（読んでから記録が変わった）のどれか | 示す |
+| `reason` | 文字列 | 解けなかった理由。解いたときは空文字列。`nothing_to_release`（staff 稼働中の記録も staff の pane の記録もなく、終わりのない依頼の記録もない）・`herdr_unreadable`・`agents_not_waiting`（workspace のエージェントが入力を待っていない）・`workspace_busy`（worktree の排他を取れない）・`records_changed`（読んでから記録が変わった）のどれか | 示す |
 | `panes` | 文字列の配列 | 入力を待っていないエージェントの pane の ID | 示す |
 
 解くと、終わりのない依頼の記録を「人が解いた」（`released`）で閉じ、staff 稼働中の記録があれば run の終わりの記録を書いてから消す。staff の pane の記録は、呼んだ pane で置き換える（シェルの pane から呼んだときは消す）。
@@ -1137,7 +1137,7 @@ PR の `/fixpr` の区分と提案である。
 
 状態のディレクトリは `$XDG_STATE_HOME/yt2column/chief/` である。`XDG_STATE_HOME` が絶対パスでなければ `$HOME/.local/state/yt2column/chief/` にする。どちらも絶対パスでなければ、`chief` コマンドは `no_state_base` で拒む。土台のディレクトリがなければ作らずに拒む。状態のディレクトリ自体は、なければ作る。解決したパスは `start` と `snapshot` の出力の `state_dir` にある。
 
-ファイルは利用者だけが読み書きできる形（`0600`）で作り、同じ名前の記録がすでにあれば作らず、上書きしない。例外は staff の pane の記録 `staff-pane.json` で、`staff-release` が新しいファイルを同じディレクトリに作ってから rename で置き換える。記録のない瞬間を作らないためである。読むときも、利用者のものでないファイル、`0600` でないファイル、シンボリックリンクは読まない。規則そのものは [security.md](security.md) の §8.2 にある。記録は JSON で、読むときに知らない項目があれば、その記録は読めないものとして扱い、一部だけを読むことはしない。
+ファイルは利用者だけが読み書きできる形（`0600`）で作り、同じ名前の記録がすでにあれば作らず、上書きしない。例外は staff の pane の記録 `staff-pane.json` で、`staff-start` と `staff-release` が新しいファイルを同じディレクトリに作ってから rename で置き換える。記録のない瞬間を作らないためである。読むときも、利用者のものでないファイル、`0600` でないファイル、シンボリックリンクは読まない。規則そのものは [security.md](security.md) の §8.2 にある。記録は JSON で、読むときに知らない項目があれば、その記録は読めないものとして扱い、一部だけを読むことはしない。
 
 ### 6.2. ロック
 
@@ -1153,7 +1153,7 @@ PR の `/fixpr` の区分と提案である。
 
 worktree のディレクトリの下の `staff-next` は、`staff-next` を worktree ごとに 1 つに限る排他である。`staff-next` は祖先の照合に通った後、呼び出しの終わりまでこれを持つ。`staff-release` も、これを取れなければ解かない。どちらも待たずに `staff_next_running` で拒む。chief のロック、作成の排他、worktree の排他とは別である。
 
-staff の記録の読み書きと送信は、chief の送信と同じ worktree の排他の中で行う。chief の送信は、この排他の中で staff 稼働中の記録を読み直し、あれば送らない（3.5）。`staff-start` は、排他を取れなければ待たずに起動しない（`workspace_busy`）。`staff-next` は、送る前に排他を取れなければ取れるまで待ち直し、記録を書くときは間を置いて決まった回数だけ取り直す。
+staff の記録の読み書きと送信は、chief の送信と同じ worktree の排他の中で行う。chief の送信は、この排他の中で staff 稼働中の記録を読み直し、あれば送らない（3.5）。`staff-start` は、排他を取れなければ待たずに起動しない（`workspace_busy`）。`staff-next` は、送る前に排他を取れなければ送る前の待ち受けの上限（30 分）の中で取り直し、記録を書くときは間を置いて決まった回数だけ取り直す。`staff-release` も間を置いて決まった回数だけ取り直し、取れなければ `workspace_busy` で解かない。
 
 ### 6.4. 記録の表
 

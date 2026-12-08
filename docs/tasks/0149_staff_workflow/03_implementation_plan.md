@@ -430,7 +430,7 @@ PR-4 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 
 #### ステップ 6-1：`staff-start`・`staff-next`・`staff-release`
 
--   **変えるファイル:** `internal/chief/staff.go`（新）・`staff_test.go`（新）、`internal/chief/output.go`
+-   **変えるファイル:** `internal/chief/staff.go`（新）・`staff_test.go`（新）・`staff_next_test.go`（新）、`internal/chief/output.go`
 -   [x] `staff-start` を設計書 3.4 の順に作る。`git fetch` は 1.3 の決定のとおり取り直す。
 -   [x] `staff-next` を設計書 3.10 のフェーズ 1〜12 と「止めたときの記録」のとおりに作る。待つ上限は決定 5 の値（runpr の手順 120 分、fixpr の手順 60 分、送る前 30 分、始まり 60 秒）。人の入力の確かめは、ステップ 4-4 の読み取りと依頼の記録の `Session` で、staff 自身の入力を除く（設計書 3.11.2）。
 -   [x] `staff-release` を設計書 3.9 の順に作る。
@@ -644,7 +644,7 @@ PR-8 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 | AC-01・AC-08・AC-14・AC-27 | manual | `staff.md` が staff の pane に示すもの（成り立たない条件、`/runpr` を直接使うこと、OpenCode の pane の切り替え、止めた理由）を PR-7 のレビューで読む | PR-7 |
 | AC-02 | test | `chief/staff_test.go::TestStaffStartCreatesActiveOnce`、`chief/staff_records_test.go::TestStaffActiveNotOverwritten` | PR-5・PR-6 |
 | AC-03 | test | `chief/staff_test.go::TestStaffNextEndsOnMergedOrClosed`（worktree が `main` に移った後も止めずに終わる場合を含む） | PR-6 |
-| AC-04 | test | `chief/staff_test.go::TestStaffNextStopRecords`（入力の前と終わりを確かめた後は解き、入力の後は残す） | PR-6 |
+| AC-04 | test | `chief/staff_test.go::TestStaffNextStopReasons`（入力の前に止めたときは解く）、`::TestStaffNextAssignmentOutcomeStops`（終わりを確かめた後は解く）、`::TestStaffNextKeepsRecordsAfterInput`（入力の後は残す） | PR-6 |
 | AC-05 | test | `chief/staff_test.go::TestStaffRelease`（決定 11 の場合と、エージェントが動いている pane で解かない場合を含む） | PR-6 |
 | AC-05 | manual | 利用ガイドの解く操作の章を PR-7 のレビューで読む | PR-7 |
 | AC-06 | test | `chief/staff_test.go::TestStaffStartRefusesNonClaudeStaffRow`、`chief/routing_test.go::TestRoutingStaffRow` | PR-2・PR-6 |
@@ -653,16 +653,16 @@ PR-8 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 | AC-06a | diff | 下の「差分の記録（AC-06a）」（記録した差分の読み取り。`_context.md` のほかの行の Agent と Model が変わらない） | PR-2 |
 | AC-07・AC-08・AC-09・AC-23・AC-24 | test | `chief/staff_workflow_test.go::TestRunprWorkflowTransitions`、`::TestRunprWorkflowFixprCap` | PR-5 |
 | AC-08a | test | `chief/staff_test.go::TestStaffNextAssignmentStartAndEnd`（60 秒の内に始まらない、`/clear` 後の状態の変化を始まりと読まない） | PR-6 |
-| AC-10 | test | `chief/staff_test.go::TestStaffNextFixprRoute`（区分を決められない、pane を選べない） | PR-6 |
-| AC-11 | test | `chief/staff_test.go::TestStaffNextDefinitionGuard`（起動の定義との違い、C との違い、`work_tree_dirty`） | PR-6 |
-| AC-12 | test | `chief/staff_workflow_test.go::TestRunprWorkflowRoutes`、`chief/staff_test.go::TestStaffNextUnreadableRouting` | PR-5・PR-6 |
-| AC-13・AC-19 | test | `chief/herdr_test.go::TestStaffPaneWriterRefuses`、`chief/paneinput/paneinput_test.go::TestNewStaffRunpr`、`chief/staff_test.go::TestStaffNextTypedInputs`（送った入力が 6 種類だけで、staff の pane へ送らない） | PR-5・PR-6 |
+| AC-10 | test | `chief/staff_next_test.go::TestStaffNextNoClass`（区分を決められない）、`chief/staff_test.go::TestStaffNextStopReasons` の `no destination`（pane を選べない） | PR-6 |
+| AC-11 | test | `chief/staff_test.go::TestStaffNextStopReasons` の `start definition changed`・`fixpr definition differs from C`・`work tree changed`（起動の定義との違い、C との違い、`work_tree_dirty`） | PR-6 |
+| AC-12 | test | `chief/staff_workflow_test.go::TestRunprWorkflowRoutes`、`chief/staff_test.go::TestStaffNextStopReasons` の `routing table unreadable` | PR-5・PR-6 |
+| AC-13・AC-19 | test | `chief/herdr_test.go::TestStaffPaneWriterRefuses`、`chief/paneinput/paneinput_test.go::TestNewStaffRunpr`、`chief/staff_integration_test.go::TestStaffIntegrationFixprRunprMerge`（送った入力が 6 種類だけ）、`chief/network_test.go::TestStaffRunsOnlyReadsInTheRightPlaces`（入力はワーカーの pane にだけ送り、staff の pane へ送らない） | PR-5・PR-6 |
 | AC-14 | test | `chief/send_test.go::TestSendEffortStep`、`::TestSendOpenCodeEffortMatch`、`chief/transcript_test.go::TestReadEffortSwitch`、`chief/screen_test.go::TestOpenCodeEffort` | PR-4 |
 | AC-14 | test | `chief/staff_test.go::TestStaffNextModelOrEffortStops`（報告の控えを `/clear` の前に作ることを含む） | PR-6 |
-| AC-15・AC-18 | test | `chief/staff_test.go::TestStaffNextWaitsForIdleAgents`、`::TestStaffNextInputLeft`、`::TestStaffNextDestinationPane` | PR-6 |
+| AC-15・AC-18 | test | `chief/staff_test.go::TestStaffNextTimeouts` の `before the send`（エージェントが待つまで送らない）、`::TestStaffNextStopReasons` の `input left` と `no destination` | PR-6 |
 | AC-16 | test | `chief/transcript_test.go::TestAnswerIsHumanInput`、`::TestHumanOriginLines` | PR-4 |
-| AC-16 | test | `chief/staff_test.go::TestStaffNextHumanInput`（staff 自身の入力を除き、ほかの人の入力で止まる） | PR-6 |
-| AC-17・AC-33 | test | `chief/staff_test.go::TestStaffNextUnknownSend`、`chief/staff_records_test.go::TestAssignmentRecordNotOverwritten` | PR-5・PR-6 |
+| AC-16 | test | `chief/staff_test.go::TestStaffNextStopReasons` の `human input`、`chief/staff_next_test.go::TestStaffNextSecondAssignmentToSamePane`（staff 自身の入力を除き、ほかの人の入力で止まる） | PR-6 |
+| AC-17・AC-33 | test | `chief/staff_test.go::TestStaffNextKeepsRecordsAfterInput`（届いたか分からない送信で止まる）、`chief/staff_records_test.go::TestAssignmentRecordNotOverwritten` | PR-5・PR-6 |
 | AC-20 | diff | 下の「差分の記録（AC-20）」（記録した差分の読み取りと、挙げた行の分類。設計書 3.7.2） | PR-3 |
 | AC-20 | manual | `runpr.md` の staff mode の段落を PR-3 のレビューで読む | PR-3 |
 | AC-21 | manual | `runpr.md` の staff mode でもマージの質問を尋ねることを PR-3 のレビューで読む | PR-3 |
@@ -672,21 +672,21 @@ PR-8 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 | AC-26 | manual | `staff.md` がワーカーの質問に答えず、出力の中身で手順を選ばないことを PR-7 のレビューで読む | PR-7 |
 | AC-26 | static | `cmd/chief/docs_test.go::TestNoDirectHerdrInvocation`（`staff.md` を含むコマンドの文書が herdr を直接呼ばない） | PR-7 |
 | AC-27 | test | `chief/staff_test.go::TestStaffNextStopReasons`（止めた理由の種類ごと） | PR-6 |
-| AC-28 | test | `chief/staff_records_test.go::TestStaffRecordsStrictRead`、`chief/staff_ancestry_test.go::TestAncestryUnreadable`、`chief/staff_test.go::TestStaffNextUnreadable` | PR-2・PR-5・PR-6 |
+| AC-28 | test | `chief/staff_records_test.go::TestStaffRecordsStrictRead`、`chief/staff_ancestry_test.go::TestAncestryUnreadable`、`chief/staff_test.go::TestStaffNextStopReasons` の `PR unreadable`・`threads unreadable`、`chief/staff_next_test.go::TestStaffNextResultUnreadable` | PR-2・PR-5・PR-6 |
 | AC-29 | manual | `staff.md` が `staff-next` をバックグラウンドの実行で呼ぶことを PR-7 のレビューで読む | PR-7 |
-| AC-30・AC-31 | test | `chief/staff_test.go::TestStaffNextAssignmentRecord`（始めと終わりの項目、読めなかった項目）、`chief/staff_send_test.go::TestStaffRecorderWritesStartBeforeInput`（最初の入力の時点で始めの記録がある）、`::TestStaffRecorderNeverWritesStop` | PR-5・PR-6 |
+| AC-30・AC-31 | test | `chief/staff_test.go::TestStaffNextAssignmentStartAndEnd`（始めと終わりの項目）、`chief/staff_next_test.go::TestStaffNextResultUnreadable`（読めなかった項目）、`chief/staff_send_test.go::TestStaffRecorderWritesStartBeforeInput`（最初の入力の時点で始めの記録がある）、`::TestStaffRecorderNeverWritesStop` | PR-5・PR-6 |
 | AC-32 | test | `chief/staff_test.go::TestStaffOutputsCarryNoWorkerText`（偽の入力に入れた固有の文字列が、記録のバイトと各サブコマンドの出力にない） | PR-6 |
 | AC-34 | static | `chief/staff_doc_test.go` の 6.4 と 5.4.37 のガードのテスト（ステップ 6-3。記録の項目名と種類の名前がコードと等しい） | PR-6 |
 | AC-34 | manual | `chief_architecture.md` の 6.4 の依頼の記録の説明の文を PR-6 のレビューで読む | PR-6 |
 | AC-35・AC-36b | test | `send_test.go`・`relay_test.go`・`resetoffer_test.go`・`autosend_test.go`・`conflict_test.go`・`create_send_test.go` の staff 稼働中と読めない記録の場合（`chief/send_test.go::TestSendBlockedByStaffAndRemovesStaleStaffPane` など）、`table_test.go`・`pending_test.go`・`removal_test.go` の staff 稼働中の行 | PR-2 |
 | AC-37 | test | `chief/send_test.go::TestTargetPaneStaffProcessChanged`（staff の pane のプロセスが記録と違うときに送らない）、`chief/table_test.go` の要確認の行 | PR-2 |
-| AC-35・AC-36b | test | `chief/staff_integration_test.go::TestChiefAndStaffShareLock` | PR-6 |
+| AC-35・AC-36b | test | `chief/staff_integration_test.go::TestStaffIntegrationFixprRunprMerge`（staff 稼働中は chief が送らず、終われば送る）、`::TestStaffIntegrationExclusionContention`（worktree の排他を分け合う） | PR-6 |
 | AC-36 | test | `chief/autosend_test.go::TestAutoSendAfterStaffReleased` | PR-2 |
 | AC-36a | test | `chief/send_test.go::TestTargetPaneSkipsStaffPane`、`reset_test.go`・`running_test.go`・`autosend_test.go` の記録がある場合 | PR-2 |
 | AC-38・AC-40 | manual | `CLAUDE.md` の「Tool Execution Safety」の `/staff` の項を PR-7 のレビューで読む | PR-7 |
 | AC-38 | test | `chief/network_test.go` の staff のサブコマンドの場合（読み取りだけを走らせ、書き込みの `gh` を走らせない） | PR-6 |
 | AC-39 | static | `cmd/chief/docs_test.go::TestSettingsAsksBeforeRemove`（2 つの規則があり、ほかの chief の `ask` の規則がない）、`::TestDocumentedInvocationsParse`（PR-7 で、`staff-start`・`staff-release` の呼び出しが規則に当たり、`staff-next` の呼び出しがどの規則にも当たらない）、`::TestSettingsDeniesPaneInput` | PR-6・PR-7 |
-| AC-39 | test | `chief/staff_ancestry_test.go::TestStaffNextRefusesOtherPane`、`chief/staff_test.go::TestStaffNextFromOtherPaneTypesNothing`、`::TestStaffReleaseFromWorkerPane`、`::TestStaffStartFromOpenCodePane` | PR-5・PR-6 |
+| AC-39 | test | `chief/staff_ancestry_test.go::TestStaffNextRefusesOtherPane`、`chief/staff_test.go::TestStaffNextFromOtherPaneTypesNothing`、`::TestStaffRelease`（ワーカーの pane からの `staff-release` を拒む）、`::TestStaffStartFromOpenCodePane` | PR-5・PR-6 |
 | AC-39 | diff | 下の「差分の記録（AC-39）」（記録した差分の読み取り。`.claude/settings.json` の差分が 2 つの `ask` の規則の追加に限られる） | PR-6 |
 | AC-41 | manual | 要件書の PR（#1285）で `docs/translation_glossary.md` に入った 9 行を、そのレビューで読んだ（本計画では足さない） | - |
 
