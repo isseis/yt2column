@@ -6,8 +6,10 @@ import (
 	"errors"
 	"math"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/isseis/yt2column/internal/relayinputs"
 )
@@ -71,6 +73,36 @@ func TestCheckFixMessageSize(t *testing.T) {
 				t.Errorf("checkFixMessage = %v, want ok %t", err, tc.ok)
 			}
 		})
+	}
+}
+
+// TestCheckFixMessageOverLimitNotScanned: a stored body over the limit made
+// of many distinct F<n> lines is refused before its lines are read, so the
+// refusal does not grow with the square of the lines (fixCommitNumbers
+// compares each number with the ones before it).
+func TestCheckFixMessageOverLimitNotScanned(t *testing.T) {
+	t.Parallel()
+	prompt, err := ParseRelayPromptID("relay-0123456789abcdef")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body strings.Builder
+	for n := 1; body.Len() <= 48*maxTextFileBytes; n++ {
+		body.WriteString("F" + strconv.Itoa(n) + ": x\n")
+	}
+	message := RelayCommitSubject(mustPR(t), prompt) + "\n\n" + body.String()
+	done := make(chan error, 1)
+	go func() {
+		_, err := checkFixMessage(message, mustPR(t), prompt, nil)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if _, ok := errors.AsType[*GitStateError](err); !ok {
+			t.Errorf("checkFixMessage = %v, want a GitStateError", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("checkFixMessage read the lines of a body over the limit")
 	}
 }
 

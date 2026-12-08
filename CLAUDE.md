@@ -621,12 +621,16 @@ its security rules in `docs/dev/security.md` §8.
   request URL of the repository, `ParseRelayPRArg`), the prompt file's value
   section the tool wrote (`parseRelayValues`, after the token's digest
   matched), the names of the relay record files in the git directory
-  (`checkOpenPrompts`), and the paths and commits git lists for the range
-  (`relayLocations`). A PR argument, a value section, or a commit that is
-  not an object ID stops the subcommand; a record file name of another form
-  is not a prompt's record and is not counted; a listed path is taken as
-  git lists it, less a path with a `.git` element in any ASCII case and a
-  tracked path git's ignore rules match.
+  (`checkOpenPrompts`), the take record `relay-take` wrote in the git
+  directory (`readRelayTakeRecord`: the result digest and the numbers of the
+  findings it judged malformed), and the paths and commits git lists for the
+  range (`relayLocations`, and after the take `relayRangeLocations`). A PR
+  argument, a value section, or a commit that is not an object ID stops the
+  subcommand; a record file name of another form is not a prompt's record
+  and is not counted; a take record not byte for byte in the form
+  `relay-take` writes for the digest passed is `result-changed`; a listed
+  path is taken as git lists it, less a path with a `.git` element in any
+  ASCII case and, at the take, a tracked path git's ignore rules match.
   The same exception covers the relay review's section of a PR description
   (`internal/fixprguard/relay_section.go`): `locateRelaySection` and
   `relaySectionEdit` choose where `relay-section` writes by inspecting the
@@ -643,7 +647,9 @@ its security rules in `docs/dev/security.md` §8.
   another form, the prompt's subsection heading in another form, or a setext
   underline after a non-empty line), the lines CommonMark may read as an
   HTML block (from a line starting with `<` after at most three spaces to
-  the end its kind gives), inside which a fence, a heading, or a setext
+  the end its kind gives, or to the latest end of a block a line inside may
+  start when the start is not certain or the block ends before an empty
+  line), inside which a fence, a heading, or a setext
   underline is one such line, and a CR not followed by LF; and whether the lines before the
   section already end with the correction paragraph. Reason: the
   description is text the user, the reviewers, and other services edit, an
@@ -666,8 +672,10 @@ its security rules in `docs/dev/security.md` §8.
   the record line matched in full against the form `relay-record` writes,
   with its fixed findings compared with the fix commit's. Reason: a commit
   message is text whoever can write to the branch may have written, an
-  external value the tool cannot express in a type, and telling a commit
-  the tool made from another is the purpose of the check. Boundary: a
+  external value the tool cannot express in a type, and checking that a
+  message is for the prompt and in the form the tools write is the purpose
+  of the check; it does not tell whether `relay-finish` or `relay-record`
+  made the commit, so a commit made by hand in the same form passes. Boundary: a
   message of any other form is `git-state-changed`, never repaired or read
   more widely, and nothing of it is printed.
   Exception: `internal/gitstate`, the reading of git state that `fixprguard`

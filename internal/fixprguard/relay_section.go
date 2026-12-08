@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/isseis/yt2column/internal/gitstate"
@@ -133,10 +134,11 @@ type RelaySectionResult struct {
 //     (ErrCurrentBodyMention); the edit (relaySectionEdit) finds the section
 //     unambiguous before and after (ErrSectionAmbiguous); the result fits
 //     maxTextFileBytes (ErrBodyTooLarge) and holds no rejected mention;
-//  6. the git state is compared again after gh.
+//  6. the git state is compared again after gh, and HEAD must still be the
+//     commit step 2 accepted (ErrHeadDrift), with Check too.
 //
 // With Check it returns there. Otherwise it writes the description, the body
-// alone on standard input, and then removes the prompt's two records, so the
+// alone on standard input, and then removes the prompt's three records, so the
 // prompt no longer counts as open; another prompt's records are untouched.
 // Bytes outside the replaced subsection and the added paragraph are kept. A
 // reviewer's edit between the read and the write is overwritten, as with
@@ -194,8 +196,15 @@ func (w *Worktree) RelaySection(ctx context.Context, gh *GitHub, req RelaySectio
 	if checkPostText(body) != nil {
 		return RelaySectionResult{}, ErrCurrentBodyMention
 	}
+	// HEAD must still be the commit whose messages were checked above:
+	// with Check, checkExpectHead accepts any HEAD when ExpectHead is the
+	// prompt's head, so a HEAD that moved while gh ran would pass unchecked.
+	accepted := head
 	if err := checkState(); err != nil {
 		return RelaySectionResult{}, err
+	}
+	if head != accepted {
+		return RelaySectionResult{}, fmt.Errorf("%w: head moved", ErrHeadDrift)
 	}
 	if req.Check {
 		return RelaySectionResult{Protocol: Protocol}, nil
@@ -267,8 +276,8 @@ func readSectionFile(name string) (string, error) {
 // relayFileHeading finds a line readSectionFile refuses.
 var relayFileHeading = regexp.MustCompile(`(?m)^ {0,3}(#|(=+|-+)[ \t]*$)`)
 
-// removeRelayRecords removes the prompt's begin and stop records. A record
-// already gone is not an error.
+// removeRelayRecords removes the prompt's begin, stop, and take records. A
+// record already gone is not an error.
 func (w *Worktree) removeRelayRecords(id RelayPromptID) error {
 	// The description is already written, so a failure here is git's, not
 	// the caller's input.
@@ -277,7 +286,7 @@ func (w *Worktree) removeRelayRecords(id RelayPromptID) error {
 		return fmt.Errorf("%w: locate the git directories", ErrGitFailed)
 	}
 	records := relayRecords(id)
-	for _, name := range []string{records.stop, records.begin} {
+	for _, name := range []string{records.stop, relayTakeRecord(id), records.begin} {
 		if err := os.Remove(filepath.Join(dirs.GitDir(), name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("%w: remove the prompt's records", ErrGitFailed)
 		}
@@ -375,11 +384,18 @@ func locateSection(body, idText string) (relaySection, error) {
 }
 
 // relayHTMLBlock follows what CommonMark may read as an HTML block, outside
-// a code block (relayHTMLStart): open while a line is in one, and end, the
-// text that ends it.
+// a code block (relayHTMLStart): ends holds the end of each block a line may
+// still be in, "" for one that ends before an empty line, and nest whether a
+// line inside may start another block CommonMark reads. A block whose start
+// is certain and whose end is a text ("-->", "?>", "]]>", or a closing tag
+// of pre, script, style, or textarea) holds every line up to its end, so no
+// line inside starts another; any other start (one that may be a paragraph's
+// text, or a block that ends before an empty line) leaves CommonMark free to
+// start a block on a later line, so every such line is read for a start, and
+// the lines are not read until every end is met.
 type relayHTMLBlock struct {
-	open bool
-	end  string
+	ends []string
+	nest bool
 }
 
 // read is skip, and then, outside a code block and an HTML block,
@@ -399,29 +415,59 @@ func (b *relayHTMLBlock) read(line, previous string, fence byte, inSection bool,
 // reports whether the line is part of an HTML block, which the section's
 // rules do not read, and ErrSectionAmbiguous for a CR left in the line (one
 // CommonMark reads as a line ending) and for a fence, heading, or setext
-// underline inside an HTML block.
+// underline inside an HTML block. An empty line meets the end "" and is not
+// part of a block it ends; a line holding an end text meets it and is part
+// of the block. A line inside a block that may hold another start
+// (b.nest), or that meets an end, is read for a start: the block it starts
+// is added, so the lines are skipped up to the latest end CommonMark may
+// read, and a line the rules read before that stops the write instead of
+// being read as a guess.
 func (b *relayHTMLBlock) skip(line string, fence byte) (bool, error) {
 	switch {
 	case strings.ContainsRune(line, '\r'):
 		return false, ErrSectionAmbiguous
 	case fence != 0:
 		return false, nil
-	case !b.open:
-		b.open, b.end = relayHTMLStart(line)
-		if b.open && b.end != "" && relayHTMLEnds(line, b.end, true) {
-			b.open = false
-		}
-		return b.open, nil
+	case len(b.ends) == 0:
+		b.nest = false
+		b.start(line)
+		return len(b.ends) > 0, nil
 	case relayHTMLLine.MatchString(line):
 		return false, ErrSectionAmbiguous
-	case relayHTMLEnds(line, b.end, false):
-		// An empty line ends a block of end "" and is not part of it.
-		b.open = false
-		return b.end != "", nil
-	default:
-		return true, nil
+	case strings.Trim(line, " \t") == "":
+		b.ends = slices.DeleteFunc(b.ends, func(end string) bool { return end == "" })
+		return len(b.ends) > 0, nil
+	}
+	open := len(b.ends)
+	b.ends = slices.DeleteFunc(b.ends, func(end string) bool { return end != "" && relayHTMLEnds(line, end, false) })
+	if b.nest || len(b.ends) < open {
+		b.start(line)
+	}
+	return true, nil
+}
+
+// start adds the end of the block line starts (relayHTMLStart), unless the
+// line also ends it, and sets nest when the block is not one that holds
+// every line up to its end text.
+func (b *relayHTMLBlock) start(line string) {
+	open, end := relayHTMLStart(line)
+	if !open || end != "" && relayHTMLEnds(line, end, true) {
+		return
+	}
+	if !relayHTMLOpaque(end) {
+		b.nest = true
+	}
+	if !slices.Contains(b.ends, end) {
+		b.ends = append(b.ends, end)
 	}
 }
+
+// relayHTMLOpaque reports whether a block of end is one CommonMark starts
+// for certain and that holds every line up to its end text: a comment, a
+// processing instruction, CDATA, or a pre, script, style, or textarea block
+// (relayHTMLStart gives no other end). A "<!" line ending at ">" is not:
+// CommonMark starts a block there only before an ASCII letter.
+func relayHTMLOpaque(end string) bool { return end != "" && end != ">" }
 
 // relayHTMLStart reports whether line, outside a code block, starts what
 // CommonMark may read as an HTML block (a line starting with '<' after at

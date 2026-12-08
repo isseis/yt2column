@@ -106,11 +106,34 @@ func sectionSteps(t *testing.T, head, body string, write bool) []cmdrunnertestut
 // directory.
 func (f relayFix) recordsLeft(t *testing.T) bool {
 	t.Helper()
-	_, err := os.Stat(filepath.Join(f.r.Dir, ".git", relayRecords(f.prompt.PromptID).begin))
+	return f.recordLeft(t, relayRecords(f.prompt.PromptID).begin)
+}
+
+// recordLeft reports whether the record file name is in the git directory.
+func (f relayFix) recordLeft(t *testing.T, name string) bool {
+	t.Helper()
+	_, err := os.Stat(filepath.Join(f.r.Dir, ".git", name))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		t.Fatal(err)
 	}
 	return err == nil
+}
+
+// promptRecords names the prompt's three record files: begin, stop, and take.
+func (f relayFix) promptRecords() []string {
+	records := relayRecords(f.prompt.PromptID)
+	return []string{records.begin, records.stop, relayTakeRecord(f.prompt.PromptID)}
+}
+
+// wantRecords checks that each of the prompt's record files is left when
+// left is true and gone otherwise.
+func (f relayFix) wantRecords(t *testing.T, when string, left bool) {
+	t.Helper()
+	for _, name := range f.promptRecords() {
+		if f.recordLeft(t, name) != left {
+			t.Errorf("%s: record %s left %t, want %t", when, name, !left, left)
+		}
+	}
 }
 
 const sectionText = "- reviewer: `gemini-3-pro`\n"
@@ -121,16 +144,18 @@ func TestRelayPushThenSection(t *testing.T) {
 	// A record of another prompt, which the write must leave.
 	other := filepath.Join(f.r.Dir, ".git", relayRecordPrefix+"relay-0123456789abcdef"+relayBeginSuffix)
 	writeFile(t, other, "x")
+	// A stop record of this prompt, as an earlier stop leaves one.
+	writeFile(t, filepath.Join(f.r.Dir, ".git", relayRecords(f.prompt.PromptID).stop), "x")
+	f.wantRecords(t, "before", true)
 	if _, _, err := f.section(t, f.sectionRequest(t, sectionText, f.r.head, true), sectionSteps(t, f.r.head, "intro\n", false)...); err != nil {
 		t.Fatalf("RelaySection --check before the push: %v", err)
 	}
+	f.wantRecords(t, "after --check", true)
 	result, err := f.push(t, f.record, ghSteps(prAt(f.r.head))...)
 	if err != nil || !result.Pushed || f.r.RemoteHead() != f.record {
 		t.Fatalf("RelayPush = %+v, %v; remote at %s", result, err, f.r.RemoteHead())
 	}
-	if !f.recordsLeft(t) {
-		t.Fatal("the push removed the prompt's records")
-	}
+	f.wantRecords(t, "after the push", true)
 	res, fake, err := f.section(t, f.sectionRequest(t, sectionText, f.record, false), sectionSteps(t, f.record, "intro\n", true)...)
 	if err != nil || !res.Written {
 		t.Fatalf("RelaySection = %+v, %v", res, err)
@@ -139,9 +164,7 @@ func TestRelayPushThenSection(t *testing.T) {
 	if got := string(fake.Stdin[len(fake.Stdin)-1]); got != want {
 		t.Errorf("body = %q, want %q", got, want)
 	}
-	if f.recordsLeft(t) {
-		t.Error("the prompt's records are left")
-	}
+	f.wantRecords(t, "after the write", false)
 	if _, err := os.Stat(other); err != nil {
 		t.Errorf("another prompt's record: %v", err)
 	}
@@ -223,6 +246,32 @@ func TestRelaySectionOtherPromptRecord(t *testing.T) {
 	}
 	if !f.recordsLeft(t) {
 		t.Error("the prompt's records were removed")
+	}
+}
+
+// TestRelaySectionCheckHeadMoved: with --check expecting the prompt's head,
+// a HEAD that moves to a record commit while gh runs (here one of another
+// prompt, whose messages were never checked) stops the check with head-drift
+// instead of passing it.
+func TestRelaySectionCheckHeadMoved(t *testing.T) {
+	t.Parallel()
+	f := newRelayRecorded(t)
+	other, err := ParseRelayPromptID("relay-0123456789abcdef")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.forgeRecord(t, func(m string) string {
+		return strings.ReplaceAll(m, f.prompt.PromptID.String(), other.String())
+	})
+	forged := f.record
+	f.r.Git("reset", "-q", "--hard", f.r.head)
+	steps := sectionSteps(t, f.r.head, "intro\n", false)
+	steps[len(steps)-1].Effect = func() error {
+		f.r.Git("reset", "-q", "--hard", forged)
+		return nil
+	}
+	if _, _, err := f.section(t, f.sectionRequest(t, sectionText, f.r.head, true), steps...); !errors.Is(err, ErrHeadDrift) {
+		t.Errorf("RelaySection --check = %v, want ErrHeadDrift", err)
 	}
 }
 
@@ -581,6 +630,9 @@ func TestRelaySectionEdit(t *testing.T) {
 		{"html_comment_one_line", "<!-- note -->\n```\nx\n```\n", "", "<!-- note -->\n```\nx\n```\n\n" + h + "\n\n" + sub},
 		{"html_comment_lines", "<!--\nnote\n-->\n```\nx\n```\n", "", "<!--\nnote\n-->\n```\nx\n```\n\n" + h + "\n\n" + sub},
 		{"html_block_then_empty", "<details>\nx\n</details>\n\n```\ny\n```\n", "", "<details>\nx\n</details>\n\n```\ny\n```\n\n" + h + "\n\n" + sub},
+		// A tag inside a comment starts no block: the comment holds every
+		// line up to its end.
+		{"html_comment_with_tag", "<!--\n<pre>\n-->\n", "", "<!--\n<pre>\n-->\n\n" + h + "\n\n" + sub},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -624,6 +676,12 @@ func TestRelaySectionEdit(t *testing.T) {
 		{"html_block_fence", h + "\n### relay-0123456789abcdef\nold\n<details>\n```\n\n## User\n```\n", "new\n"},
 		{"html_pre_across_empty", h + "\n### relay-0123456789abcdef\n<pre>\n\n```\n</pre>\n## User\n```\n", "new\n"},
 		{"html_before_section", "<!--\n" + h + "\n### relay-0123456789abcdef\n-->\n", "new\n"},
+		// A line that may be a paragraph's text (an autolink) is followed by
+		// a line that starts a pre block CommonMark reads across the empty
+		// line, up to its end; and a "<!" line that may be text, met by the
+		// line that starts a block ending before an empty line.
+		{"html_pre_after_guess", "<https://example.com>\n<pre>\n\n" + h + "\n### relay-0123456789abcdef\nold\n</pre>\n", "new\n"},
+		{"html_block_after_guess", "<!- x\n<div\nx>\n" + h + "\n### relay-0123456789abcdef\nold\n", "new\n"},
 		// A CR alone ends a line in CommonMark.
 		{"bare_cr", h + "\n### relay-0123456789abcdef\nnote\r## Other\rkeep\n", "new\n"},
 	} {

@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `approved` |
+| Status | `draft` |
 | Created | 2026-12-04 |
-| Review date | 2026-12-04 |
-| Reviewer | isseis |
-| Comments | - |
+| Review date | - |
+| Reviewer | - |
+| Comments | 決定の変更で draft に戻した：ステップ 2-9 の節の文の検証を、ファイルの検査と編集の後の検査に分けて書き直した；取り込みの記録と、relay-section --check の HEAD の確かめ直しを足した |
 
 ---
 
@@ -278,8 +278,8 @@
   - 完了の条件: `go test -tags test ./internal/fixprguard/ ./internal/devguard/` が通る。
 - [x] **ステップ 2-9: `relay-push` と `relay-section`**（設計書 3.6.4・3.8）
   - 対象: `internal/fixprguard/relay_section.go`・`relay_section_test.go`（新規）、`internal/fixprguard/relay_take.go`（PR の確かめ直しの関数を `relay-push` と `relay-section` と共有する形に分ける）
-  - push の直前の確かめと push、節の見出し `## 受け渡しのレビュー` と小見出しの規則、置き換えの表、訂正の段落の位置と重ねないこと、書く前の検査、`--check`、`--expect-head` の規則、書き込みを終えたときのプロンプトの 2 つの記録の削除を書く。
-  - テスト（偽の `gh` で）: push の前の各確かめ（記録のコミットの親と木、結果のファイルの照合、GitHub と `git ls-remote` の head）、`relay-push`・`relay-section`・`relay-section --check` のそれぞれで `pr-closed`・`base-not-main`・`cross-repository` に止まり、push も `gh pr edit` も呼ばないこと、`--check` が書く前の検査をすべて行い `gh pr edit` を呼ばないこと、見出しの行を含まないが書き換えの後の節の規則にだけ当たる節の本文（閉じないコードブロックなど。書く前の検査を通ることを先に確かめる）、置き換えの表のすべての行、置き換える小見出しの外のバイトが変わらないこと、CRLF の行、コードブロックの中の見出し、訂正の段落の位置と重複、今の本文の言及（`current-body-mention`）、64 KiB（`body-too-large`）、`--expect-head` の組み合わせ、push の前に本文を書かないこと。節の文のファイルと訂正の段落のファイルのそれぞれで、`@`・`<`・拒否する言及・閉じるキーワードの形・`#` の見出しの行を拒むこと。`relay-push`・`relay-section`・`relay-section --check` のそれぞれでの `result-changed`。書けたときだけプロンプトの 2 つの記録を消し、`--check` と書き込みの失敗では残し、ほかのプロンプトの記録に触れないこと。
+  - push の直前の確かめと push、節の見出し `## 受け渡しのレビュー` と小見出しの規則、置き換えの表、訂正の段落の位置と重ねないこと、書く前の検査、`--check`、`--expect-head` の規則、`gh` の後に HEAD が最初に確かめたコミットのままであることの確かめ直し（`--check` でも）、書き込みを終えたときのプロンプトの 3 つの記録（開始・停止・取り込み）の削除を書く。
+  - テスト（偽の `gh` で）: push の前の各確かめ（記録のコミットの親と木、結果のファイルの照合、GitHub と `git ls-remote` の head）、`relay-push`・`relay-section`・`relay-section --check` のそれぞれで `pr-closed`・`base-not-main`・`cross-repository` に止まり、push も `gh pr edit` も呼ばないこと、`--check` が書く前の検査をすべて行い `gh pr edit` を呼ばないこと、`gh` を待つ間に HEAD が別の記録のコミットへ動いたときに `--check` が `head-drift` で止まること、節の文のファイルが、見出しの行のほかに、閉じないコードブロックと CommonMark が別に読みうる行を、書き換えの前に拒むこと（`TestReadSectionFile`）、置き換えの表のすべての行、編集の後の再検査（閉じないコードブロックなど、節の規則にだけ当たる本文。節の文のファイルの検査（`readSectionFile`）が同じ形を先に拒むので、ファイルの検査を通る入力では当たらない。そのため、編集の関数を直接呼んで確かめ、ファイルの検査を通ることは確かめない。`TestRelaySectionEdit/text_opens_block`）、置き換える小見出しの外のバイトが変わらないこと、CRLF の行、コードブロックの中の見出し、訂正の段落の位置と重複、今の本文の言及（`current-body-mention`）、64 KiB（`body-too-large`）、`--expect-head` の組み合わせ、push の前に本文を書かないこと。節の文のファイルと訂正の段落のファイルのそれぞれで、`@`・`<`・拒否する言及・閉じるキーワードの形・`#` の見出しの行を拒むこと。`relay-push`・`relay-section`・`relay-section --check` のそれぞれでの `result-changed`。書けたときだけプロンプトの 3 つの記録を消し（開始・停止・取り込みの記録のそれぞれを確かめる）、`--check` と書き込みの失敗では残し、ほかのプロンプトの記録に触れないこと。
   - 完了の条件: `go test -tags test ./internal/fixprguard/` が通る。
 - [x] **ステップ 2-10: `cmd/fixprguard` の配線、プロトコル番号、ガイド**（設計書 3.6・3.12・3.13）
   - 対象: `cmd/fixprguard/main.go`・`main_test.go`・`docs_test.go`、`internal/fixprguard/types.go`、`.claude/commands/fixpr.md`、`.claude/commands/runpr.md`、`docs/dev/guides/fixprguard_guide.md`、`CLAUDE.md`、`docs/dev/conventions/package_reference.md`
@@ -554,3 +554,4 @@
 ## 変更履歴
 
 - 2026-12-04 承認（isseis、#1321）
+- 2026-12-08 draft への戻し：ステップ 2-9 の節の文の検証を、ファイルの検査と編集の後の検査に分けて書き直した；取り込みの記録と、relay-section --check の HEAD の確かめ直しを足した（#1362）

@@ -170,13 +170,18 @@ func (w *Worktree) checkRecordCommit(ctx context.Context, token RelayToken, fix,
 // checkRelayCommitBody for its own F<n> numbers, ending in one LF, as
 // relay-finish stores it; every number is one of findings, the well-formed
 // findings; it returns those numbers, sorted. Anything else is a
-// GitStateError on head: the commit is to be inspected, not retried.
+// GitStateError on head: the commit is to be inspected, not retried. The
+// subject, the body's size, and its ending are checked before any F<n> line
+// is read, so a stored body over the limit is refused without its lines
+// being scanned.
 func checkFixMessage(message string, pr PRNumber, prompt RelayPromptID, findings []FindingIndex) ([]int, error) {
 	subject, body, ok := strings.Cut(message, "\n\n")
+	if !ok || !utf8.ValidString(message) || len(strings.TrimSuffix(body, "\n")) > maxTextFileBytes ||
+		subject != RelayCommitSubject(pr, prompt) || !strings.HasSuffix(body, "\n") || strings.HasSuffix(body, "\n\n") {
+		return nil, &GitStateError{Parts: []string{PartHead}}
+	}
 	numbers := fixCommitNumbers(body)
-	if !ok || len(numbers) == 0 || !utf8.ValidString(message) || len(strings.TrimSuffix(body, "\n")) > maxTextFileBytes ||
-		subject != RelayCommitSubject(pr, prompt) || !strings.HasSuffix(body, "\n") ||
-		strings.HasSuffix(body, "\n\n") || checkRelayCommitBody(body, numbers) != nil {
+	if len(numbers) == 0 || checkRelayCommitBody(body, numbers) != nil {
 		return nil, &GitStateError{Parts: []string{PartHead}}
 	}
 	for _, n := range numbers {

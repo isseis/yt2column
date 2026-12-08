@@ -4,6 +4,7 @@ package fixprguard
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -27,9 +28,20 @@ func newRelayFix(t *testing.T) relayFix {
 
 func newRelayFixIn(t *testing.T, r relayRepo) relayFix {
 	t.Helper()
+	return newRelayFixWith(t, r, relayTake.validResult)
+}
+
+// newRelayFixWith makes the prompt in r and takes the result content gives
+// with relay-take, so the take record is the take's.
+func newRelayFixWith(t *testing.T, r relayRepo, content func(relayTake) string) relayFix {
+	t.Helper()
 	k := newRelayTakeIn(t, r)
-	k.writeResult(t, k.validResult())
-	return relayFix{relayTake: k, digest: recordDigest([]byte(k.validResult()))}
+	k.writeResult(t, content(k))
+	res, _, err := k.run(t, ghSteps(openPRJSON(k.r))...)
+	if err != nil {
+		t.Fatalf("RelayTake: %v", err)
+	}
+	return relayFix{relayTake: k, digest: res.ResultDigest}
 }
 
 func (f relayFix) changes(t *testing.T, fixes ...int) (RelayChanges, error) {
@@ -167,15 +179,21 @@ func TestCheckRelayCommitBody(t *testing.T) {
 // that does not match, and a fix number that is no finding's stop before any
 // make target, and nothing is committed.
 // TestRelayJudgedSetIDBindsFixes: the judged set's identifier changes with
-// the fixed findings, so a confirmation of the changes judged for one set of
-// them is not one for another; the order of the numbers does not matter.
+// the fixed findings and with the result file's digest, so a confirmation of
+// the changes judged for one set of them, or for the same numbers of another
+// result file, is not one for another; the order of the numbers does not
+// matter.
 func TestRelayJudgedSetIDBindsFixes(t *testing.T) {
 	t.Parallel()
 	changes := []change{{path: "a.md", kind: ChangeModify, mode: "100644", digest: "d"}}
-	if relayJudgedSetID(changes, []int{1, 2}) == relayJudgedSetID(changes, []int{1}) {
+	digest, other := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	if relayJudgedSetID(changes, []int{1, 2}, digest) == relayJudgedSetID(changes, []int{1}, digest) {
 		t.Error("the identifier does not change with the fixed findings")
 	}
-	if relayJudgedSetID(changes, []int{2, 1}) != relayJudgedSetID(changes, []int{1, 2}) {
+	if relayJudgedSetID(changes, []int{1}, digest) == relayJudgedSetID(changes, []int{1}, other) {
+		t.Error("the identifier does not change with the result digest")
+	}
+	if relayJudgedSetID(changes, []int{2, 1}, digest) != relayJudgedSetID(changes, []int{1, 2}, digest) {
 		t.Error("the identifier depends on the order of the fixed findings")
 	}
 }
@@ -241,6 +259,98 @@ func TestRelayFinishAcceptsConfirmed(t *testing.T) {
 	result, _, err := f.finish(t, f.request(t, changes.JudgedSet, changes.JudgedSet, relayFixBody), buildCheckSteps()...)
 	if err != nil || !result.Committed {
 		t.Fatalf("RelayFinish = %+v, %v", result, err)
+	}
+}
+
+// twoFindings is a result file with F1 on .gitignore and F2 on path.
+func twoFindings(path string) func(relayTake) string {
+	return func(k relayTake) string {
+		finding := func(n int, location string) string {
+			return fmt.Sprintf("\n### F%d\nLocation: %s\nProblem: p\nIntroduced: this-pr\nHarm: h\nVerification: v\nSeverity: medium\n", n, location)
+		}
+		return k.header("gemini-3-pro") + finding(1, ".gitignore") + finding(2, path)
+	}
+}
+
+// TestRelayChangesKeepsTakeFindings: the findings relay-take judged stay as
+// it judged them when the fix changes the ignore rules: a finding on a path
+// the fix makes ignored can still be fixed, and one on a tracked path that
+// was ignored at the take stays malformed after the fix stops ignoring it.
+// Without the take record, relay-changes stops on a finding that is no
+// longer well-formed.
+func TestRelayChangesKeepsTakeFindings(t *testing.T) {
+	t.Parallel()
+	t.Run("fix_ignores_a_finding", func(t *testing.T) {
+		t.Parallel()
+		f := newRelayFixWith(t, newRelayRepo(t), twoFindings(testFile))
+		f.r.Write(".gitignore", "build/\n/"+testFile+"\n")
+		fixTestFile(f.r.testRepo)
+		changes, err := f.changes(t, 1, 2)
+		if err != nil || changes.Changes != 2 {
+			t.Fatalf("RelayChanges = %+v, %v", changes, err)
+		}
+		take := relayTakeRecord(f.prompt.PromptID)
+		if err := os.Remove(filepath.Join(f.r.Dir, ".git", take)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.changes(t, 1, 2); !errors.Is(err, ErrResultChanged) {
+			t.Errorf("RelayChanges without the take record = %v, want ErrResultChanged", err)
+		}
+	})
+	t.Run("fix_stops_ignoring_a_finding", func(t *testing.T) {
+		t.Parallel()
+		r := newRelayRepo(t)
+		const ignored = "docs/example.txt"
+		r.Write(".gitignore", "build/\n*.txt\n")
+		r.Write(ignored, "x\n")
+		r.Git("add", "-f", ignored)
+		r.CommitAll("track an ignored file")
+		r.Git("push", "-q", testRemote, testBranch)
+		r.head = r.Head()
+		f := newRelayFixWith(t, r, twoFindings(ignored))
+		f.r.Write(".gitignore", "build/\n")
+		f.r.Write(ignored, "fixed\n")
+		if _, err := f.changes(t, 2); !errors.Is(err, ErrInvalidInput) {
+			t.Errorf("RelayChanges for the finding malformed at the take = %v, want ErrInvalidInput", err)
+		}
+		if _, err := f.changes(t, 1); err != nil {
+			t.Errorf("RelayChanges for the well-formed finding = %v", err)
+		}
+	})
+}
+
+// TestReadRelayTakeRecord: the take record is read only in the form
+// relay-take writes, for the digest the caller passes.
+func TestReadRelayTakeRecord(t *testing.T) {
+	t.Parallel()
+	f := newRelayFix(t)
+	name := filepath.Join(f.r.Dir, ".git", relayTakeRecord(f.prompt.PromptID))
+	other := strings.Repeat("0", 64)
+	for _, tc := range []struct {
+		name    string
+		content string
+		want    []int
+		ok      bool
+	}{
+		{"none", f.digest + "\n\n", nil, true},
+		{"two", f.digest + "\n2,5\n", []int{2, 5}, true},
+		{"other_digest", other + "\n\n", nil, false},
+		{"unsorted", f.digest + "\n5,2\n", nil, false},
+		{"repeated", f.digest + "\n2,2\n", nil, false},
+		{"leading_zero", f.digest + "\n02\n", nil, false},
+		{"zero", f.digest + "\n0\n", nil, false},
+		{"over_max", f.digest + "\n31\n", nil, false},
+		{"no_final_lf", f.digest + "\n2", nil, false},
+		{"extra_line", f.digest + "\n2\n\n", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			writeFile(t, name, tc.content)
+			w, _ := newTestWorktree(t, f.r.Dir, f.r.Home)
+			got, err := w.readRelayTakeRecord(f.prompt.PromptID, f.digest)
+			if tc.ok != (err == nil) || (err != nil && !errors.Is(err, ErrResultChanged)) || !slices.Equal(got, tc.want) {
+				t.Errorf("readRelayTakeRecord = %v, %v; want %v, ok %t", got, err, tc.want, tc.ok)
+			}
+		})
 	}
 }
 
