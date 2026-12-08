@@ -1,0 +1,414 @@
+//go:build test
+
+package chief
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// These tests run staff-next and staff-release through what happens while
+// a call waits: the time waited, a run or a caller that changes, a send that
+// finds the decision changed under the exclusion, and a second assignment
+// to the same Claude Code pane. Like the other staff tests, they run one at
+// a time (staff_test.go says why).
+
+// TestStaffNextEndWaitStartsAtSend checks that the time waited before the
+// send counts against the before-send limit only: an assignment sent after
+// a long wait for the agents still has its whole limit to end in.
+func TestStaffNextEndWaitStartsAtSend(t *testing.T) {
+	w := newStaffWorld(t)
+	w.threads = []bool{false}
+	w.claude.Status = "working"
+	deps := w.finish()
+	w.start(deps)
+	before := int((staffBeforeSendWait - 5*time.Minute) / staffPollInterval)
+	n := 0
+	finish := w.finishAtPoll(w.claude, int(staffFixprWait/staffPollInterval), func() { w.threads = []bool{true} })
+	w.onSleep = func(now time.Time, d time.Duration) {
+		if d == staffPollInterval && w.claude.Status == "working" && len(w.typed[w.claude.Pane]) == 0 {
+			if n++; n == before {
+				w.idle(w.claude)
+			}
+			return
+		}
+		finish(now, d)
+	}
+	out := staffNextOK(t, deps)
+	if out.Kind != StaffNextAssigned || out.Outcome != AssignmentOutcomeNoThreads {
+		t.Errorf("an assignment that ended at its own limit after %d polls before the send: %+v", n, out)
+	}
+}
+
+// TestStaffNextNoClass checks that a /fixpr whose class cannot be decided
+// stops before any input and releases the worktree.
+func TestStaffNextNoClass(t *testing.T) {
+	w := newStaffWorld(t)
+	w.threads = []bool{false}
+	deps := w.finish()
+	w.start(deps)
+	run := w.active(deps).Run
+	w.mu.Lock()
+	// The PR view names another PR's URL, which fixprroute rejects.
+	w.extra = map[string]any{"url": "https://github.com/isseis/yt2column/pull/43"}
+	w.mu.Unlock()
+	out := staffNextOK(t, deps)
+	requireStop(t, w, deps, run, out, StaffStopNoClass, true)
+	if len(w.rec.prompts()) != 0 {
+		t.Errorf("prompts = %q", w.rec.prompts())
+	}
+}
+
+// TestStaffNextHistoryDrift checks that a branch whose head no longer holds
+// the head the last assignment started from stops before any input.
+func TestStaffNextHistoryDrift(t *testing.T) {
+	w := newStaffWorld(t)
+	w.threads = []bool{false}
+	deps := w.finish()
+	w.start(deps)
+	run := w.active(deps).Run
+	w.onSleep = w.finishAfter(w.claude, 2*time.Minute, func() { w.threads = []bool{true} })
+	if out := staffNextOK(t, deps); out.Kind != StaffNextAssigned {
+		t.Fatalf("the /fixpr call = %+v", out)
+	}
+	prompts := w.rec.prompts()
+	// The branch is rewritten: its new head is not a descendant of the
+	// head /fixpr started from.
+	runGit(t, w.tree, w.gitEnv, "reset", "-q", "--hard", "HEAD~1")
+	w.commit("feature", func() { writeRepoFile(t, w.tree, "docs/tasks/0001_test_task/01_requirements.md", "# rewritten\n") })
+	out := staffNextOK(t, deps)
+	requireStop(t, w, deps, run, out, StaffStopDrift, true)
+	if out.Detail != staffHistory {
+		t.Errorf("detail = %q, want %q", out.Detail, staffHistory)
+	}
+	if got := w.rec.prompts(); !slices.Equal(got, prompts) {
+		t.Errorf("the stopped call typed %q", got[len(prompts):])
+	}
+}
+
+// TestStaffNextChangeDuringWait checks that a call waiting for busy agents
+// sends and writes nothing once the run it started on is gone or the
+// caller is no longer the staff pane.
+func TestStaffNextChangeDuringWait(t *testing.T) {
+	cases := map[string]struct {
+		change func(w *staffWorld, deps Deps)
+		check  func(t *testing.T, out StaffNextOutcome, err error)
+	}{
+		"run replaced": {
+			change: func(w *staffWorld, deps Deps) {
+				writeStaffFile(w.t, w.records(deps), staffActiveFile, validStaffActiveJSON(staffPaneID, 900))
+			},
+			check: func(t *testing.T, out StaffNextOutcome, err error) {
+				if err != nil || out.Kind != StaffNextStopped || out.Stop != StaffStopDrift || out.Detail != staffRunChanged || out.Released {
+					t.Errorf("outcome = %+v, %v; want a drift stop for the run that changed", out, err)
+				}
+			},
+		},
+		"caller's process changed": {
+			change: func(w *staffWorld, _ Deps) {
+				w.rec.reply("herdr pane process-info --pane "+staffPaneID, processInfoOutput(staffPaneID, 800, 901, 901))
+			},
+			check: func(t *testing.T, _ StaffNextOutcome, err error) {
+				if kind, ok := StaffRefusal(err); !ok || kind != AncestryProcessChanged.String() {
+					t.Errorf("error = %v; want refused as process_changed", err)
+				}
+			},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			w := newStaffWorld(t)
+			w.threads = []bool{false}
+			w.claude.Status = "working"
+			deps := w.finish()
+			w.start(deps)
+			var before map[string]string
+			polls := 0
+			w.onSleep = func(_ time.Time, d time.Duration) {
+				if d != staffPollInterval {
+					return
+				}
+				if polls++; polls == 2 {
+					tc.change(w, deps)
+					before = w.stateFiles()
+				}
+			}
+			out, err := StaffNext(context.Background(), deps)
+			tc.check(t, out, err)
+			if polls < 2 {
+				t.Fatalf("the call waited %d polls; the change was never made", polls)
+			}
+			if polls > 2 {
+				t.Errorf("the call waited %d polls; want it to end at the first read after the change", polls)
+			}
+			if len(w.rec.prompts()) != 0 {
+				t.Errorf("prompts = %q", w.rec.prompts())
+			}
+			if after := w.stateFiles(); !maps.Equal(withoutStaffNext(before), withoutStaffNext(after)) {
+				t.Error("the call changed the records after the change")
+			}
+		})
+	}
+}
+
+// TestStaffNextDecisionChangedUnderExclusion checks that a decision read
+// again under the worktree's exclusion that differs from the one waited for
+// is not sent: the call decides again and sends what the PR asks for now.
+func TestStaffNextDecisionChangedUnderExclusion(t *testing.T) {
+	w := newStaffWorld(t)
+	w.threads = []bool{false}
+	deps := w.finish()
+	w.start(deps)
+	run := w.active(deps).Run
+	reads := 0
+	w.rec.replyFunc("gh "+strings.Join(threadsArgs(prNumber(t, "42"), ""), " "), func() reply {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		// The first read finds a thread left; by the read under the
+		// exclusion it is resolved.
+		if reads++; reads == 1 {
+			return reply{out: []byte(threadsAnswer(threadNodes(false), lastPage))}
+		}
+		return reply{out: []byte(threadsAnswer(threadNodes(true), lastPage))}
+	})
+	w.onSleep = w.finishAfter(w.opencode, 2*time.Minute, func() { w.state = "MERGED" })
+	out := staffNextOK(t, deps)
+	if out.Kind != StaffNextEnded || out.Step != WorkflowStepRunpr {
+		t.Fatalf("outcome = %+v; want /runpr sent and the workflow ended", out)
+	}
+	if want := []string{"w1:p2 /new", "w1:p2 /runpr 42 --staff"}; !slices.Equal(w.rec.prompts(), want) {
+		t.Errorf("prompts = %q, want %q", w.rec.prompts(), want)
+	}
+	if as := w.assignments(deps, run); len(as) != 1 || as[0].Start.Step != WorkflowStepRunpr.Name() {
+		t.Errorf("assignments = %+v; want the one /runpr", as)
+	}
+}
+
+// TestStaffNextSecondAssignmentToSamePane checks the human input check of a
+// Claude Code pane staff already sent to in this run: the inputs staff
+// typed in its session let the next send go on, and a human's input after
+// them stops it.
+func TestStaffNextSecondAssignmentToSamePane(t *testing.T) {
+	for _, human := range []bool{false, true} {
+		t.Run(map[bool]string{false: "only staff", true: "human typed"}[human], func(t *testing.T) {
+			w := newStaffWorld(t)
+			w.threads = []bool{false}
+			deps := w.finish()
+			w.start(deps)
+			run := w.active(deps).Run
+			w.onSleep = w.finishAfter(w.claude, 2*time.Minute, func() { w.threads = []bool{true} })
+			if out := staffNextOK(t, deps); out.Kind != StaffNextAssigned || out.Step != WorkflowStepFixpr {
+				t.Fatalf("the first /fixpr call = %+v", out)
+			}
+			w.onSleep = w.finishAfter(w.opencode, 2*time.Minute, func() { w.threads = []bool{true, false} })
+			if out := staffNextOK(t, deps); out.Kind != StaffNextAssigned || out.Outcome != AssignmentOutcomeThreads {
+				t.Fatalf("the /runpr call = %+v", out)
+			}
+			if human {
+				w.mu.Lock()
+				w.appendTranscript(w.claude, typedLine("look at this first"))
+				w.mu.Unlock()
+			}
+			prompts := w.rec.prompts()
+			w.onSleep = w.finishAfter(w.claude, 2*time.Minute, func() { w.threads = []bool{true, true} })
+			out := staffNextOK(t, deps)
+			if human {
+				requireStop(t, w, deps, run, out, StaffStopHumanInput, true)
+				if got := w.rec.prompts(); !slices.Equal(got, prompts) {
+					t.Errorf("the stopped call typed %q", got[len(prompts):])
+				}
+				return
+			}
+			if out.Kind != StaffNextAssigned || out.Step != WorkflowStepFixpr || out.Assignment != 3 {
+				t.Errorf("the second /fixpr call = %+v", out)
+			}
+		})
+	}
+}
+
+// TestStaffNextResultUnreadable checks that an item of the assignment's end
+// that cannot be read is kept as null and the run stops as unreadable.
+func TestStaffNextResultUnreadable(t *testing.T) {
+	for name, fail := range map[string]func(w *staffWorld){
+		"PR":      func(w *staffWorld) { w.viewErr = errors.New("offline") },
+		"threads": func(w *staffWorld) { w.threadsErr = errors.New("offline") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newStaffWorld(t)
+			w.threads = []bool{false}
+			deps := w.finish()
+			w.start(deps)
+			run := w.active(deps).Run
+			w.onSleep = w.finishAfter(w.claude, 2*time.Minute, func() { fail(w) })
+			out := staffNextOK(t, deps)
+			if out.Kind != StaffNextStopped || out.Stop != StaffStopUnreadable {
+				t.Fatalf("outcome = %+v; want stopped unreadable", out)
+			}
+			as := w.assignments(deps, run)
+			if len(as) != 1 || as[0].End == nil {
+				t.Fatalf("assignments = %+v", as)
+			}
+			end := as[0].End
+			if end.Threads != nil || end.Stop == nil || *end.Stop != StaffStopUnreadable.Name() || end.Outcome != nil {
+				t.Errorf("end = %+v; want no threads, no outcome, and stopped unreadable", end)
+			}
+			if wantState := name == "threads"; (end.State != nil) != wantState || (end.Head != nil) != wantState {
+				t.Errorf("end state %v, head %v; want them read only when the PR was", end.State, end.Head)
+			}
+		})
+	}
+}
+
+// TestStaffNextSecondQuestionCarriesTheWait checks that a second question
+// on the same assignment writes a wait record that keeps the first one's
+// session and inputs and the time waited in both.
+func TestStaffNextSecondQuestionCarriesTheWait(t *testing.T) {
+	w := newStaffWorld(t)
+	w.threads = []bool{false}
+	deps := w.finish()
+	w.start(deps)
+	run := w.active(deps).Run
+	polls := 0
+	w.onSleep = func(_ time.Time, d time.Duration) {
+		if d == staffPollInterval && w.claude.Status == "working" {
+			if polls++; polls == 3 {
+				w.question(w.claude)
+			}
+		}
+	}
+	if out := staffNextOK(t, deps); out.Kind != StaffNextWaitingHuman {
+		t.Fatalf("the first question = %+v", out)
+	}
+	polls = 0
+	w.onSleep = func(_ time.Time, d time.Duration) {
+		if d != staffPollInterval {
+			return
+		}
+		switch polls++; polls {
+		case 1:
+			w.claude.Status, w.claude.Seq = "working", w.claude.Seq+1
+		case 4:
+			w.question(w.claude)
+		}
+	}
+	if out := staffNextOK(t, deps); out.Kind != StaffNextWaitingHuman || out.Assignment != 1 {
+		t.Fatalf("the second question = %+v", out)
+	}
+	waits, err := w.records(deps).StaffWaits(run)
+	if err != nil || len(waits) != 2 {
+		t.Fatalf("waits = %+v, %v", waits, err)
+	}
+	first, second := waits[0], waits[1]
+	if second.Phase != staffWaitAssignmentEnd || second.Assignment == nil || *second.Assignment != 1 ||
+		second.Session == nil || first.Session == nil || *second.Session != *first.Session || !slices.Equal(second.Inputs, first.Inputs) {
+		t.Errorf("second wait = %+v; want the first's assignment, session, and inputs %+v", second, first)
+	}
+	// The second call waited three polls with the worker at work; the
+	// poll during which the human answered is not counted.
+	if want := first.WaitedMillis + 3*staffPollInterval.Milliseconds(); second.WaitedMillis != want {
+		t.Errorf("second wait waited %d ms, want %d", second.WaitedMillis, want)
+	}
+}
+
+// TestStaffReleaseEdges checks the releases TestStaffRelease does not
+// reach: a records directory with no staff record, an unfinished
+// assignment left without staff-active and the staff pane record, records
+// changed while the caller is checked, and a worktree exclusion held by a
+// chief send.
+func TestStaffReleaseEdges(t *testing.T) {
+	t.Run("no staff record", func(t *testing.T) {
+		w := newStaffWorld(t)
+		deps := w.finish()
+		if err := w.lock(deps).Close(); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := StaffRelease(context.Background(), deps); err != nil || out.Released || out.Reason != staffNothingToRelease {
+			t.Errorf("with only the records directory: %+v, %v", out, err)
+		}
+	})
+	t.Run("an unfinished assignment left", func(t *testing.T) {
+		w := newStaffWorld(t)
+		w.threads = []bool{false}
+		w.ps += "  840   700\n  980   840\n"
+		deps := w.finish()
+		w.rec.reply("herdr pane process-info --pane w1:p8", processInfoOutput("w1:p8", 840, 840, 840))
+		w.start(deps)
+		run := w.active(deps).Run
+		polls := 0
+		w.onSleep = func(_ time.Time, d time.Duration) {
+			if d == staffPollInterval && w.claude.Status == "working" {
+				if polls++; polls == 2 {
+					w.question(w.claude)
+				}
+			}
+		}
+		if out := staffNextOK(t, deps); out.Kind != StaffNextWaitingHuman {
+			t.Fatalf("staff-next = %+v", out)
+		}
+		dir := w.records(deps).dir
+		for _, name := range []string{staffActiveFile, staffPaneFile} {
+			if err := os.Remove(filepath.Join(dir, name)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		w.mu.Lock()
+		w.idle(w.claude)
+		w.panes = slices.DeleteFunc(w.panes, func(p *simPane) bool { return p == w.staff })
+		w.shells = append(w.shells, fakePane{Pane: "w1:p8", Tab: "w1:t1", Workspace: "w1", Dir: w.tree})
+		w.mu.Unlock()
+		shell := deps
+		shell.Env.PPID = 980
+		if out, err := StaffRelease(context.Background(), shell); err != nil || !out.Released {
+			t.Fatalf("from the shell: %+v, %v", out, err)
+		}
+		if as := w.assignments(deps, run); len(as) != 1 || as[0].End == nil {
+			t.Errorf("assignments = %+v; want the unfinished one ended", as)
+		}
+	})
+	t.Run("records changed during the check", func(t *testing.T) {
+		w := newStaffWorld(t)
+		deps := w.finish()
+		w.start(deps)
+		lists := 0
+		w.rec.replyFunc("herdr pane list", func() reply {
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			// The caller check's read: another run takes the worktree.
+			if lists++; lists == 2 {
+				writeStaffFile(w.t, w.records(deps), staffActiveFile, validStaffActiveJSON(staffPaneID, 900))
+			}
+			return reply{out: paneListOutput(w.fakePanes())}
+		})
+		before := w.stateFiles()
+		if out, err := StaffRelease(context.Background(), deps); err != nil || out.Released || out.Reason != staffRecordsChanged {
+			t.Errorf("staff-release = %+v, %v; want records_changed", out, err)
+		}
+		if lists < 2 {
+			t.Fatalf("herdr pane list was read %d times; the change was never made", lists)
+		}
+		if after := w.stateFiles(); len(after) != len(before) {
+			t.Error("the release that saw a change added or removed a record")
+		}
+	})
+	t.Run("chief send in progress", func(t *testing.T) {
+		w := newStaffWorld(t)
+		deps := w.finish()
+		w.start(deps)
+		held := w.lock(deps)
+		t.Cleanup(func() { _ = held.Close() })
+		before := w.stateFiles()
+		if out, err := StaffRelease(context.Background(), deps); err != nil || out.Released || out.Reason != staffWorkspaceBusy {
+			t.Errorf("staff-release = %+v, %v; want workspace_busy", out, err)
+		}
+		if after := w.stateFiles(); !maps.Equal(withoutStaffNext(before), withoutStaffNext(after)) {
+			t.Error("the release under a chief send changed the records")
+		}
+	})
+}

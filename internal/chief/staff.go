@@ -579,8 +579,10 @@ type staffNext struct {
 	caller  staffCaller
 	wsID    string
 	pr      fixprguard.PRNumber
-	// waited is the time waited so far, the time stopped on a question
-	// left out, carried over a waiting_human answer by the wait record.
+	// waited is the time the current wait has waited so far, the time
+	// stopped on a question left out, carried over a waiting_human answer
+	// by the wait record. The wait before a send and the wait for the
+	// assignment's end are counted apart, each against its own limit.
 	waited time.Duration
 }
 
@@ -1275,6 +1277,11 @@ func (n *staffNext) send(ctx context.Context, plan staffPlan) (StaffNextOutcome,
 		return StaffNextOutcome{}, false, err
 	}
 	sc := sendContext{deps: n.deps, herdr: n.herdr, held: held, ws: ws}
+	if plan.route.Agent() == paneinput.AgentClaudeCode {
+		// The human input was checked in dest's session: the send clears
+		// that session only, never one started since.
+		sc.fixprSession = dest.Session
+	}
 	res := sc.sendCommandWith(ctx, plan.cmd, plan.route, sendOptions{recorder: rec, writer: writer, commandStartWait: staffCommandStartWait, checkEffort: true})
 	out := StaffNextOutcome{
 		Step: plan.step, Pane: dest.Pane.String(), Agent: plan.route.Agent(), Model: start.Model, Effort: start.Effort,
@@ -1298,6 +1305,9 @@ func (n *staffNext) afterSend(ctx context.Context, held *HeldWorkspace, release 
 		if hasSession {
 			prog.session = &session
 		}
+		// The wait for the end starts here: the time waited before the
+		// send counts against the before-send limit only.
+		n.waited = 0
 		ended, err := n.awaitEnd(ctx, start, prog)
 		return ended, false, err
 	case OutcomeNotSent:
@@ -1664,6 +1674,16 @@ func StaffRelease(ctx context.Context, deps Deps) (StaffReleaseOutcome, error) {
 	if !ok {
 		return StaffReleaseOutcome{Reason: staffNothingToRelease}, nil
 	}
+	// The records are read before the caller is checked against them and
+	// read again after: a run started or released between the two reads
+	// is never released by a check of another run's pane.
+	before, nothing, err := readReleasable(records)
+	if err != nil {
+		return StaffReleaseOutcome{}, refuseAncestry(AncestryUnverifiable, "%v", err)
+	}
+	if nothing {
+		return StaffReleaseOutcome{Reason: staffNothingToRelease}, nil
+	}
 	panes, err := c.herdr.panes(ctx)
 	if err != nil {
 		return StaffReleaseOutcome{}, refuseAncestry(AncestryUnverifiable, "herdr pane list: %v", err)
@@ -1676,9 +1696,8 @@ func StaffRelease(ctx context.Context, deps Deps) (StaffReleaseOutcome, error) {
 	if err != nil {
 		return StaffReleaseOutcome{}, asStaffRefusal(err)
 	}
-	before, err := readStaffRecords(records)
-	if err != nil {
-		return StaffReleaseOutcome{}, refuseAncestry(AncestryUnverifiable, "%v", err)
+	if checked, err := readStaffRecords(records); err != nil || checked != before {
+		return StaffReleaseOutcome{Reason: staffRecordsChanged}, nil
 	}
 	lock, err := records.lockStaffNext()
 	if err != nil {
@@ -1689,13 +1708,7 @@ func StaffRelease(ctx context.Context, deps Deps) (StaffReleaseOutcome, error) {
 	if err != nil {
 		return StaffReleaseOutcome{Reason: staffHerdrUnreadable}, nil
 	}
-	var busy []string
-	for _, a := range agents {
-		if a.Workspace == wsID && a.Pane != caller.Process().pane && a.Status != AgentIdle && a.Status != AgentDone {
-			busy = append(busy, a.Pane.String())
-		}
-	}
-	if len(busy) > 0 {
+	if busy := notWaiting(agents, wsID, caller.Process().pane); len(busy) > 0 {
 		return StaffReleaseOutcome{Reason: staffAgentsNotWaiting, Panes: busy}, nil
 	}
 	held, err := c.lockWorkspace(ctx, records)
@@ -1707,6 +1720,33 @@ func StaffRelease(ctx context.Context, deps Deps) (StaffReleaseOutcome, error) {
 	}
 	defer func() { _ = held.Close() }()
 	return c.releaseHeld(held, before, caller)
+}
+
+// notWaiting returns the agents of the workspace wsID, other than the one in
+// pane, that do not wait for input.
+func notWaiting(agents []Agent, wsID string, pane PaneID) []string {
+	var busy []string
+	for _, a := range agents {
+		if a.Workspace == wsID && a.Pane != pane && a.Status != AgentIdle && a.Status != AgentDone {
+			busy = append(busy, a.Pane.String())
+		}
+	}
+	return busy
+}
+
+// readReleasable reads the staff records staff-release checks the caller
+// against, and whether there is nothing to release: no staff-active, no
+// staff pane record, and no assignment without its end.
+func readReleasable(records WorkspaceRecords) (staffRecordsRead, bool, error) {
+	read, err := readStaffRecords(records)
+	if err != nil || read.state != StaffActiveNone || read.hasPane {
+		return read, false, err
+	}
+	all, err := records.allAssignments()
+	if err != nil {
+		return read, false, err
+	}
+	return read, !slices.ContainsFunc(all, func(a Assignment) bool { return a.End == nil }), nil
 }
 
 // releaseHeld is the part of staff-release under the worktree's exclusion.

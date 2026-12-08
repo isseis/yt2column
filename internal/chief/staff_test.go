@@ -937,8 +937,10 @@ func TestStaffRelease(t *testing.T) {
 const leakToken = "zq7Wk3NoLeakToken"
 
 // TestStaffOutputsCarryNoWorkerText checks that no output of the staff
-// subcommands and no record they write holds text from a worker's screen or
-// transcript, the PR's title or description, or a thread's body.
+// subcommands and none of the staff records they write holds text from a
+// worker's screen or transcript, the PR's title or description, or a
+// thread's body. The transcript holds no report the report reader
+// recognizes, so the pane report chief keeps before a send is not reached.
 func TestStaffOutputsCarryNoWorkerText(t *testing.T) {
 	w := newStaffWorld(t)
 	w.threads = []bool{false}

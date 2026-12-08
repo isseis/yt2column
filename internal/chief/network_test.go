@@ -358,11 +358,15 @@ func TestFixprSendRunsOnlyReadsInTheRightPlaces(t *testing.T) {
 	}
 }
 
+// staffGitReads are the git subcommands a staff workflow runs: each reads
+// the repository, and fetch updates only origin/main.
+var staffGitReads = []string{"diff", "fetch", "grep", "ls-files", "merge-base", "rev-parse", "show", "status"}
+
 // TestStaffRunsOnlyReadsInTheRightPlaces runs a staff workflow from its start
 // to its end (/fixpr, then /runpr, then the merge) and a release, with the
 // target-redirecting variables set, and checks every command: gh reads only
 // the PR's view and its threads, never seeing GH_REPO or GH_HOST; git runs
-// only in the task worktree, its only fetch `fetch origin main`, never seeing
+// only its reads, only in the task worktree, its only fetch `fetch origin main`, never seeing
 // GIT_DIR; ps runs only in the form that lists the parents; and the only
 // writes are prompts to the worker panes of staff's workspace.
 func TestStaffRunsOnlyReadsInTheRightPlaces(t *testing.T) {
@@ -407,6 +411,9 @@ func TestStaffRunsOnlyReadsInTheRightPlaces(t *testing.T) {
 				if name, _, _ := strings.Cut(e, "="); name == "GIT_DIR" {
 					t.Errorf("%s ran with GIT_DIR", c.line())
 				}
+			}
+			if !slices.Contains(staffGitReads, c.args[0]) {
+				t.Errorf("git ran %s, which is not a read staff makes", c.line())
 			}
 			if c.args[0] == "fetch" {
 				saw["fetch"] = true
