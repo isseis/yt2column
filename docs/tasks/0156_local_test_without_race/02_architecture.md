@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-09 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-09 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 設計の全体像
@@ -496,3 +496,7 @@ flowchart LR
 | H-03 タスク 0155 の後の状態からの変更 | 実装の基準は ADR-0038 の決定 1・2 と要件書の AC とし、0155 の文書のフラグの文字列は参照しない。`make test-race` のフラグは `Makefile` の手元のフラグの変数から作る（1 章、3.2 節） |
 | H-04 パッケージの一覧の合わせ方 | `Repo.Packages` が通る `Lists.JobPatterns` で `race` 付きと `race` なしの一覧を比べ、違えば `ErrRaceListingMismatch` で止める。`classify` は変えない。偽のモジュールの `internal/rdep` は、`Packages` のテストでは `race` なしの一覧にも載せる（3.5 節） |
 | H-05 パーサの時間の期限の切り替え方 | `internal/maketestutil` の `TimingEnabled` を使い、`copiedParseChecksDeadline` との両方が真のときだけ期限を判定する（3.4 節） |
+
+## 変更履歴
+
+- 2026-12-09 承認（isseis、#1368）
