@@ -92,7 +92,7 @@
 - **4 MiB 入力の別テスト関数への分離:** 7 つの入力を作る処理と解析を、2 つのテストで二重に持つことになる（[0129 要件定義書](../../tasks/0129_race_test_speedup/01_requirements.md)「要件定義の際に決めたこと（2026-11-26）」）。
 - **パーサの改善:** CI で上限を超えた原因は `-race` 付きのビルドの時間で、本番の解析の時間ではない。改善しても本番の時間はほとんど変わらず、受理と拒否の規則を保つことを新たに保証する負担が加わる（[0039 調査の記録](../../tasks/0039_large_input_test_timeout/04_investigation.md) §7.2）。
 - **CI の `doc-guard` ジョブへの `-race` なし確認の追加:** `doc-guard` は文書だけの PR でも走り、`Test` ジョブとは走る条件が違う（[0039 設計書](../../tasks/0039_large_input_test_timeout/02_architecture.md)「1.2. 設計の際に決めたこと（2026-10-23）」）。
-- **`test-parse-norace` の `make test` 前提条件（prerequisite）化:** `make -j` では `-race` 付きの実行と並行に走り、時間の確認がその負荷を受ける（[0039 設計書](../../tasks/0039_large_input_test_timeout/02_architecture.md) §3.2）。
+- **`test-parse-norace` の `make test` 前提条件（prerequisite）化:** `make -j` では `-race` 付きの実行と並行に走り、時間の確認がその負荷を受ける（[0039 設計書](../../tasks/0039_large_input_test_timeout/02_architecture.md) §3.2）。0156 で `make test` の 1 つ目の `go test` は `-race` なしになったが（決定 2）、`make -j` で並行に走る実行の負荷を時間の確認が受けることは変わらない。
 - **線形時間テストのビルドタグのみでの切り替え:** `-race` なしの全体の実行で、ほかのパッケージと並行に走る中で時間比を判定し続け、そこで失敗しうる。`make coverage-compare` はその失敗で止まる（[0133 要件定義書](../../tasks/0133_linear_time_test_norace/01_requirements.md)「要件定義の際に決めたこと（2026-11-28）」）。
 - **線形時間テストの `-race` ビルドでの成功のみの確認:** 時間以外の確認が成功だけになり、同じファイルにある出力の契約の確認を長い入力に当てられるのに当てない（[0133 要件定義書](../../tasks/0133_linear_time_test_norace/01_requirements.md)「要件定義の際に決めたこと（2026-11-28）」）。
 - **`test-parse-norace` の汎用名への改名:** `CLAUDE.md`、この ADR、ガードのテスト、CI の手順の名前をまとめて変えることになる（[0133 要件定義書](../../tasks/0133_linear_time_test_norace/01_requirements.md)「要件定義の際に決めたこと（2026-11-28）」）。
@@ -106,16 +106,16 @@
 
 ### 手元のテストの実行経路の `-race`（決定 2）
 
--   **手元の実行経路を `-race` 付きのまま残す案：** 0135 の決定である。`-race` 付きの実行は 1 プロセスのメモリを大きく増やし、複数の worktree のテストが重なると物理メモリを超える。18 GiB の macOS で、スワップを 12 GiB 中 11.4 GiB 使う状態が観測された（[0156 要件定義書](../../tasks/0156_local_test_without_race/01_requirements.md) §1）。
--   **`-race` をコミットの前と CI だけに付ける案：** エージェントはフェーズごと、指摘の修正ごとにコミットするので、`-race` 付きの実行の回数はあまり減らず、メモリが最も膨らむ時点が確認のテストからコミットに移るだけである。テスト結果キャッシュはフラグごとに分かれるので、コミットのたびに `-race` なしと `-race` 付きの両方で全パッケージを回すことになり、合計の仕事量はむしろ増える（[0156 要件定義書](../../tasks/0156_local_test_without_race/01_requirements.md)「issue #1363 で決めたこと」）。
--   **`make test-race` を `/runplan` が PR を開く前に毎回走らせる案：** メモリの最も膨らむ時点が PR を開く時点に移るだけで、CI と重複し、コマンドの定義の変更も増える（[0156 要件定義書](../../tasks/0156_local_test_without_race/01_requirements.md)「要件定義の際に決めたこと（2026-12-08）」）。
--   **`make test-race` で `make test-parse-norace` も走らせる案：** 時間の判定は `make test` が後段で走らせる `make test-parse-norace` が行うので、`-race` 付きの実行で繰り返す必要がない（[0156 要件定義書](../../tasks/0156_local_test_without_race/01_requirements.md)「要件定義の際に決めたこと（2026-12-08）」）。
--   **新しいターゲットを設けず、`make test-ci` を使う案：** `make test-ci` は `-count=1` でテスト結果キャッシュを使わず、カバレッジのファイルも書く（[0156 要件定義書](../../tasks/0156_local_test_without_race/01_requirements.md)「要件定義の際に決めたこと（2026-12-08）」）。
--   **`make test` の後段から `make test-parse-norace` を外す案：** 決定 3 により、パーサの時間の期限も線形時間のテストの時間比も `make test-parse-norace` でだけ判定するので、外すと手元ではどちらも判定しなくなる（[0156 要件定義書](../../tasks/0156_local_test_without_race/01_requirements.md)「要件定義の際に決めたこと（2026-12-08）」）。
+-   **手元の実行経路を `-race` 付きのまま残す案。** 0135 の決定である。`-race` 付きの実行は 1 プロセスのメモリを大きく増やし、複数の worktree のテストが重なると物理メモリを超える。18 GiB の macOS で、スワップを 12 GiB 中 11.4 GiB 使う状態が観測された（[0156 要件定義書](../../tasks/0156_local_test_without_race/01_requirements.md) §1）。
+-   **`-race` をコミットの前と CI だけに付ける案。** エージェントはフェーズごと、指摘の修正ごとにコミットするので、`-race` 付きの実行の回数はあまり減らず、メモリが最も膨らむ時点が確認のテストからコミットに移るだけである。テスト結果キャッシュはフラグごとに分かれるので、コミットのたびに `-race` なしと `-race` 付きの両方で全パッケージを回すことになり、合計の仕事量はむしろ増える（[0156 要件定義書](../../tasks/0156_local_test_without_race/01_requirements.md)「issue #1363 で決めたこと」）。
+-   **`make test-race` を `/runplan` が PR を開く前に毎回走らせる案。** メモリの最も膨らむ時点が PR を開く時点に移るだけで、CI と重複し、コマンドの定義の変更も増える（[0156 要件定義書](../../tasks/0156_local_test_without_race/01_requirements.md)「要件定義の際に決めたこと（2026-12-08）」）。
+-   **`make test-race` で `make test-parse-norace` も走らせる案。** 時間の判定は `make test` が後段で走らせる `make test-parse-norace` が行うので、`-race` 付きの実行で繰り返す必要がない（[0156 要件定義書](../../tasks/0156_local_test_without_race/01_requirements.md)「要件定義の際に決めたこと（2026-12-08）」）。
+-   **新しいターゲットを設けず、`make test-ci` を使う案。** `make test-ci` は `-count=1` でテスト結果キャッシュを使わず、カバレッジのファイルも書く（[0156 要件定義書](../../tasks/0156_local_test_without_race/01_requirements.md)「要件定義の際に決めたこと（2026-12-08）」）。
+-   **`make test` の後段から `make test-parse-norace` を外す案。** 決定 3 により、パーサの時間の期限も線形時間のテストの時間比も `make test-parse-norace` でだけ判定するので、外すと手元ではどちらも判定しなくなる（[0156 要件定義書](../../tasks/0156_local_test_without_race/01_requirements.md)「要件定義の際に決めたこと（2026-12-08）」）。
 
 ### パーサの時間の期限を判定する実行（決定 3）
 
--   **並行の実行での判定を受け入れる案：** メモリが足りずスワップしているマシンで、pre-commit のフックが期限を超えて失敗し、コミットが止まりうる。4 MiB の入力の解析で時間を比べる実行も、`make test` 1 回につき 2 回になる（[0156 要件定義書](../../tasks/0156_local_test_without_race/01_requirements.md)「要件定義の際に決めたこと（2026-12-08）」）。
+-   **並行の実行での判定を受け入れる案。** メモリが足りずスワップしているマシンで、pre-commit のフックが期限を超えて失敗し、コミットが止まりうる。4 MiB の入力の解析で時間を比べる実行も、`make test` 1 回につき 2 回になる（[0156 要件定義書](../../tasks/0156_local_test_without_race/01_requirements.md)「要件定義の際に決めたこと（2026-12-08）」）。
 
 ## 結果
 
