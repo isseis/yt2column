@@ -84,32 +84,32 @@
 
 次の 6 行を、1 つのコミットで変える（設計書 §3.2・§7.1）。
 
-- [ ] `Makefile:96` の `$(GOTEST) -tags test -race -v ./...` を `$(GOTEST) -tags test -race ./...` にする。
-- [ ] `Makefile:131` の `$(call run_side_tests,product,-tags test -race -v)` を `$(call run_side_tests,product,-tags test -race)` にする。
-- [ ] `Makefile:135` の `$(call run_side_tests,dev,-tags test -race -v)` を `$(call run_side_tests,dev,-tags test -race)` にする。
-- [ ] `Makefile:188` の `@out=$$( { $(GOTEST) -tags test -race -v $(DOC_GUARD_PKGS) ; } 2>&1 ); status=$$?; \` を `@out=$$( { $(GOTEST) -tags test -race $(DOC_GUARD_PKGS) ; } 2>&1 ); status=$$?; \` にする。
-- [ ] `.pre-commit-config.yaml:12` の `entry: tools/without-git-exec-path.sh go test -tags test -race -v ./...` を `entry: tools/without-git-exec-path.sh go test -tags test -race ./...` にする。
-- [ ] `internal/devguard/makefile_test.go:40` の `const wantTest = "go test -tags test -race -v ./..."` を `const wantTest = "go test -tags test -race ./..."` にする。確かめる項目は変えない。
-- [ ] 3 つのファイルのコメントを読み、`-v` があることに頼る記述があれば直す（設計書 §3.2 は、直すコメントを見込んでいない）。直したコメントは、コミットメッセージに書く。
-- [ ] `TestPreCommitGoTestMatchesMakeTest` の壊し確認をして、コミットメッセージに書く。
-- [ ] 6 行を変えた後、コミットの前に、コミットするのと同じシェルで `make test` を走らせる。フックはその結果のキャッシュを使える。
+- [x] `Makefile:96` の `$(GOTEST) -tags test -race -v ./...` を `$(GOTEST) -tags test -race ./...` にする。
+- [x] `Makefile:131` の `$(call run_side_tests,product,-tags test -race -v)` を `$(call run_side_tests,product,-tags test -race)` にする。
+- [x] `Makefile:135` の `$(call run_side_tests,dev,-tags test -race -v)` を `$(call run_side_tests,dev,-tags test -race)` にする。
+- [x] `Makefile:188` の `@out=$$( { $(GOTEST) -tags test -race -v $(DOC_GUARD_PKGS) ; } 2>&1 ); status=$$?; \` を `@out=$$( { $(GOTEST) -tags test -race $(DOC_GUARD_PKGS) ; } 2>&1 ); status=$$?; \` にする。
+- [x] `.pre-commit-config.yaml:12` の `entry: tools/without-git-exec-path.sh go test -tags test -race -v ./...` を `entry: tools/without-git-exec-path.sh go test -tags test -race ./...` にする。
+- [x] `internal/devguard/makefile_test.go:40` の `const wantTest = "go test -tags test -race -v ./..."` を `const wantTest = "go test -tags test -race ./..."` にする。確かめる項目は変えない。
+- [x] 3 つのファイルのコメントを読み、`-v` があることに頼る記述があれば直す（設計書 §3.2 は、直すコメントを見込んでいない）。直したコメントは、コミットメッセージに書く。
+- [x] `TestPreCommitGoTestMatchesMakeTest` の壊し確認をして、コミットメッセージに書く。
+- [x] 6 行を変えた後、コミットの前に、コミットするのと同じシェルで `make test` を走らせる。フックはその結果のキャッシュを使える。
 
 **完了条件:** `make test` と `make lint` が通る。この変更の後の最初の `make test` は、全パッケージを走らせ直す（要件定義書 §4.1）。
 
 #### ステップ 1-2：`CLAUDE.md` のフラグの記述から `-v` を外す
 
-- [ ] `CLAUDE.md:221`（「Test Commands」の `make test-product` の項）の `` (`-tags test -race -v`) `` を `` (`-tags test -race`) `` にする。
-- [ ] `CLAUDE.md:226`（pre-commit の `go-test` フックの項）の先頭の `` `go test -tags test -race -v ./...` `` を `` `go test -tags test -race ./...` `` にする。
-- [ ] `CLAUDE.md:1171`（「Development Notes」の pre-commit の `go test` の記述）の `` `go test -tags test -race -v ./...` `` を `` `go test -tags test -race ./...` `` にする。
-- [ ] 「Test Commands」の直接実行の例（`CLAUDE.md:232-233`）は変えない（要件定義書 §2.3）。
+- [x] `CLAUDE.md:221`（「Test Commands」の `make test-product` の項）の `` (`-tags test -race -v`) `` を `` (`-tags test -race`) `` にする。
+- [x] `CLAUDE.md:226`（pre-commit の `go-test` フックの項）の先頭の `` `go test -tags test -race -v ./...` `` を `` `go test -tags test -race ./...` `` にする。
+- [x] `CLAUDE.md:1171`（「Development Notes」の pre-commit の `go test` の記述）の `` `go test -tags test -race -v ./...` `` を `` `go test -tags test -race ./...` `` にする。
+- [x] 「Test Commands」の直接実行の例（`CLAUDE.md:232-233`）は変えない（要件定義書 §2.3）。
 
 **完了条件:** `make doc-guard` が通る。
 
 #### ステップ 1-3：ADR-0038 の食い違いの項を削る
 
-- [ ] `docs/dev/adr/0038-deadcode-and-race-free-timing.md:47` の「**食い違い：**」の項を、行ごと削る。ほかの行は変えない。
-- [ ] この削除は、[adr.md](../../dev/conventions/adr.md) の編集上の訂正の 2 つ目の種類（食い違いの項の削除）である。コミットメッセージに訂正の行を書き、PR の説明に訂正の段落を書く（[requirements_process.md](../../dev/conventions/requirements_process.md)「Recording in the PR description」）。「経緯」には項を足さない。
-- [ ] PR を作る直前に、`git fetch origin main` の後で `git grep -nE 'issues/1356([^0-9]|$)' origin/main -- docs/dev/adr/` を走らせる。「決定」にあってこの食い違いを述べる項が、ほかに増えていないことを確かめる（[adr.md](../../dev/conventions/adr.md)「Discrepancy statements」）。増えていれば、`main` を取り込んでから、その項も削る。
+- [x] `docs/dev/adr/0038-deadcode-and-race-free-timing.md:47` の「**食い違い：**」の項を、行ごと削る。ほかの行は変えない。
+- [x] この削除は、[adr.md](../../dev/conventions/adr.md) の編集上の訂正の 2 つ目の種類（食い違いの項の削除）である。コミットメッセージに訂正の行を書き、PR の説明に訂正の段落を書く（[requirements_process.md](../../dev/conventions/requirements_process.md)「Recording in the PR description」）。「経緯」には項を足さない。
+- [x] PR を作る直前に、`git fetch origin main` の後で `git grep -nE 'issues/1356([^0-9]|$)' origin/main -- docs/dev/adr/` を走らせる。「決定」にあってこの食い違いを述べる項が、ほかに増えていないことを確かめる（[adr.md](../../dev/conventions/adr.md)「Discrepancy statements」）。増えていれば、`main` を取り込んでから、その項も削る。
 
 **完了条件:** `make doc-guard` が通る（`TestADRRecords` を含む）。
 
