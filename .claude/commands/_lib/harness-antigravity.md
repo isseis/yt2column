@@ -55,7 +55,8 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
 
    Read where `.git` is once, in a `shell-run` before the calling command's
    first `long-run` (for `/fixpr`, before Phase 4's `finish`; for `/runpr`,
-   before the merge gate's `review-begin`), and keep the
+   before the merge gate's `review-begin`; for `/relayreview`, after
+   `relay-take` and before `relay-finish`, never before `relay-take`), and keep the
    result; never run that git command between a GUARD call and the command it
    guards. Read the output as follows: resolve the printed path (a relative
    one such as `.git` or `../.git` against the directory the command ran in)

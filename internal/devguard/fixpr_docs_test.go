@@ -198,14 +198,16 @@ func TestRunprDocContract(t *testing.T) {
 // take phase keeps at its trust boundary: the reviewer may have changed the
 // git state, so the first command the phase starts is relay-take, which
 // compares the state before git runs anything the reviewer could have set up.
-// The phase passes through the Arguments and authorization section and then
-// starts at the Inspecting the result section, so the first code block line
-// of the two that starts git, gh, the guard tool, or the decision tool's
+// The phase reads the text before the first section and the Arguments and
+// authorization section, and then starts at the Inspecting the result
+// section, so the first code block line of the three that starts git, gh, the guard tool, or the decision tool's
 // launcher must be the relay-take call.
 func TestRelayreviewTakeStartsWithRelayTake(t *testing.T) {
 	t.Parallel()
 	doc := doctestutil.ReadDoc(t, relayreviewPath)
-	var lines []string
+	// The text before the first level-2 heading is read by both phases too.
+	preamble, _, _ := strings.Cut(doc, "\n## ")
+	lines, _ := doctestutil.CodeTexts(preamble)
 	for _, heading := range []string{relayreviewArguments, relayreviewInspect} {
 		blockLines, _ := doctestutil.CodeTexts(doctestutil.RequireSection(t, "relayreview.md", doc, heading))
 		lines = append(lines, blockLines...)
@@ -914,7 +916,7 @@ func TestRemovedCommandLiterals(t *testing.T) {
 	// relay subcommands, which check the git state and the text first.
 	blockLines, _ := doctestutil.CodeTexts(doctestutil.ReadDoc(t, relayreviewPath))
 	for _, line := range blockLines {
-		for _, literal := range []string{"git push", "git commit", "git add", "gh pr edit", "gh pr comment", "gh pr review", "gh pr merge", "gh pr close"} {
+		for _, literal := range []string{"git push", "git commit", "git add", "gh pr edit", "gh pr comment", "gh pr review", "gh pr merge", "gh pr close", "gh api", "gh issue"} {
 			if strings.Contains(line, literal) {
 				t.Errorf("relayreview.md runs %q instead of a fixprguard relay subcommand: %q", literal, line)
 			}
