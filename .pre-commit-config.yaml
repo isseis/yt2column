@@ -9,7 +9,7 @@ repos:
     # up a command read, so without it those packages run again after make test.
     -   id: go-test
         name: go test
-        entry: tools/without-git-exec-path.sh go test -tags test -race -v ./...
+        entry: tools/without-git-exec-path.sh go test -tags test -race ./...
         language: system
         types: [go]
         pass_filenames: false

@@ -135,6 +135,14 @@ flowchart LR
 -   **受け渡しの識別子:** 結果のフェーズの 3 つ目の引数である。中身はエージェントも利用者も解釈せず、`fixprguard` だけが組み立てて読む（`CLAUDE.md` の「Keep internals unobservable」）。文書には、ASCII の文字列であることと長さの上限だけを書く。
 -   **プロンプトの識別子:** プロンプトのファイルの値の区画に書かれる。レビュアーは、それを結果のファイルの宣言に写す。受け渡しのファイルの名前と、PR 本文の小見出しも、これで見分ける。
 
+### 1.4. 実装の際に決めたこと（2026-12-08）
+
+-   **`relay-take` が、確かめたプロンプトの値を出力する:** `relay-take` の出力（3.14 の `TakeResult`）に、要約値を確かめたプロンプトのファイルの値の区画から、プロンプトの識別子・範囲・PR の種類・作成者とクロスチェックのモデル（出どころ・系統・系列・モデル）を加える。結果のフェーズの手順は、PR 本文の小見出しの範囲・種類・モデル（要件 AC-27）と、止まったときに示す記録のファイルの名前を、この出力から取り、プロンプトのファイルを自分では探さず読まない。
+    -   理由: 結果のフェーズは別のセッションで走りうるので、プロンプトのフェーズの入力と答えのファイルは残っていないことがある。手順は受け渡しの識別子の中身を読まないので、プロンプトの識別子を知る手段がない。`build/` を探すと、古いプロンプトのファイルや、レビュアーが置いたファイルを選びうるが、手順が選んだファイルを確かめるサブコマンドはなく、その値が PR 本文に書かれる。`relay-take` は値の区画を要約値で確かめて読んでいるので、その値を出力するのがいちばん小さな変更である。
+    -   採らなかった案: `relay-inputs` をプロンプトの head で走らせ直す（利用者が答えた系統を再現できない）。小見出しから範囲・種類・モデルを外す（要件 AC-27 を満たさない）。
+    -   `fixprguard` の出力の契約が変わるので、プロトコル番号を `main` の値 + 1 にする。
+    -   PR-4 の実装の際に、クロスチェックの部分レビューの指摘を受けて、利用者（isseis）がこのセッションで選んだ。
+
 ## 2. システム構成 (System Structure)
 
 ### 2.1. 全体の構成
@@ -626,7 +634,7 @@ sequenceDiagram
     | コミットなし。修正は作業ツリーに残る | `relay-finish` のメッセージの検査、build checks の失敗、commit の前の `judged-set-changed` | 当たった規則。手順は、メッセージを自分の言葉で書き直すか、失敗を直して、`relay-changes` から呼び直す。検査を通すために、規則に当たる語を崩して書き直してはならない |
     | `relay-finish` が commit の後に止まった | commit の後の `judged-set-changed`・`git-state-changed`（commit-msg の hook がメッセージを変えた、hook がブランチを切り替えた、など） | `fixprguard_guide.md` の 8 章の `finish` の場合と同じく、commit を調べて取り消すこと |
     | 修正のコミットだけがある | `relay-record` の失敗（`git-state-changed` を除く）、セッションが途中で終わった | 原因を取り除いて `relay-record` を呼び直すコマンドと、その後に続ける `relay-section --check`・`relay-push`・`relay-section` のコマンド。節の文のファイルがまだないときは、手順がそれを書いてから示す。同じ識別子で結果のフェーズを走らせ直すと、`head-drift` で止まるためである。または、`git reset --keep <プロンプトの head>` でコミットを取り消し、修正を作業ツリーに残さずに、同じ識別子で結果のフェーズをやり直すこと |
-    | 修正と記録のコミットがあり、push していない | `relay-section --check`、`relay-push` の確かめ | 当たった規則か条件、push していないコミット、節の文のファイルのパス。原因を取り除いた後に走らせる `relay-push` と `relay-section` のコマンド。または、上と同じ取り消しとやり直し |
+    | 修正と記録のコミットがあり、push していない | `relay-section --check`、`relay-push` の確かめ | 当たった規則か条件、push していないコミット、節の文のファイルのパス。原因を取り除いた後に走らせる `relay-section --check`・`relay-push`・`relay-section` のコマンド。または、上と同じ取り消しとやり直し |
     | push が届いたか分からない | `relay-push` の push の失敗 | `git ls-remote` で head のブランチを確かめること。記録のコミットなら `--expect-head` に記録のコミットを渡す `relay-section` のコマンド。プロンプトの head なら `relay-push` のコマンド |
     | push 済み | push の後の `relay-section` | push したコミット、節の文のファイルのパス、`--expect-head` に記録のコミットを渡す `relay-section` のコマンド |
     | push 済みで、結果のファイルが変わったか消えた | push の後の `relay-section` の `result-changed`・`missing-file` | 修正と記録の行がブランチのコミットに残っていること。道具では小見出しを書けないこと。利用者は、スクラッチパッドの節の文のファイルを確かめたうえで、GitHub の上で節に手で書き足せること |
@@ -793,6 +801,21 @@ type TakeResult struct {
 	Findings       []FindingIndex
 	Malformed      []int
 	ResultDigest   string
+	// The prompt's values, from the value section checked against the
+	// token's digest (1.4).
+	PromptID       string
+	Range          string
+	Kinds          []string
+	Authors        []TakeModel
+	CrossChecks    []TakeModel
+}
+
+// TakeModel is one author or cross-check model of the value section.
+type TakeModel struct {
+	Source string
+	Family relayinputs.Family
+	Series string
+	Model  string
 }
 
 // FindingIndex is one well-formed finding's number, location, and the
@@ -1113,3 +1136,4 @@ PR の境界とモデルの要件は、計画書で決める。
 - 2026-12-04 承認（isseis、#1317）
 - 2026-12-08 draft への戻し：relay-take が取り込みの記録を書き、後のサブコマンドが指摘の分け方をそれで保つ；判定した集合の識別子に結果のファイルの要約値を含める；relay-section の --check も、gh の後に HEAD が動けば止まる（#1362）
 - 2026-12-08 承認（isseis、#1362）
+- 2026-12-08 セッション中の再承認：relay-take が、要約値を確かめたプロンプトの値（識別子・範囲・PR の種類・作成者とクロスチェックのモデル）を出力し、結果のフェーズはプロンプトのファイルを読まない（isseis、#1367）
