@@ -381,7 +381,7 @@ PR のレビュー（Gemini）の後に人と決めたもの（2026-12-05）:
     -   閉じる時を確かめるテストを置く。設計書 3.2.1 の「閉じる時」の関数（モードの関数、`evalHighReview`、`evalADRCandidates` と、ステップ 3-1 で足したもの）の、エラーで戻る経路を含むすべての戻り方で閉じることを、偽の `objectBatch` で閉じた回数を数えて確かめる。壊れた batch を閉じると `Kill` を呼ぶことは、偽の `Stream` で確かめる。
   - 変えた後のコードで、batch に移った守り（設計書 3.5.1 の表の、EOF・終了コード 128・形にない答えで `errGit` を返すことなど）を 1 つずつ取り除き、失敗するテストをコミットのメッセージに書く。
   - コミットのメッセージに、正しさの義務（同じ答え、答えの対応）を書く。
-- [ ] **ステップ 3-5: 比べのコミットと、それを戻すコミットを置く（設計書 3.4.5）**
+- [x] **ステップ 3-5: 比べのコミットと、それを戻すコミットを置く（設計書 3.4.5）**
   - ステップ 3-4 のすぐ後に、まとめた読み取りの答えを今のコマンドの答えと比べ、違えば止まる処理を足すコミットを置く。`internal/decide` と `internal/devscripts` のテスト全体を 1 回走らせ、結果を 7.7 に書く。
   - その前に、答えを 1 つ壊した版で同じテストを走らせ、比べが止まることを確かめて 7.7 に書く。
   - 次のコミットで比べのコミットを戻し、木の ID がステップ 3-4 のコミットと同じことを 7.7 に書く。
@@ -3034,7 +3034,29 @@ unchanged: PASS
         -   **`verifyCommit` の `^{commit}`（`review-records`・`adr-candidates`）:** 外しても、`TestReviewRecordsCoverage/origin_main_names_a_tree` と `TestADRCorrectionCandidates/origin_main_names_a_tree`・`..._a_blob` は通る。後の `merge-base`・`ls-tree` などが同じく失敗にするためである。`^{commit}` は、タグを剥がしてコミットの ID にそろえる働きもする。batch でも問いの形（`<spec>^{commit}`）は変えないので、この働きは変わらない。
 -   **`CLAUDE.md` の例外の文:** 判定のツールの例外（`CLAUDE.md:912`）は、読む git の出力を「`rev-list`、`diff-tree`、`ls-files`、`ls-tree`、`cat-file`、and the like」と書く。ステップ 3-7 は、この文に `cat-file --batch` の答えの形を足す。
 
-（以下、ツールのコミットごとのカバレッジとコマンドの並びの比べの出力、差分を読んだ結果、比べのコミットの結果と壊した版の結果、戻したコミットの木の ID を `/runplan` が書く）
+#### ステップ 3-2 で足した守りのテスト（コミット `d35d21e4`）
+
+テストだけのコミットである。足したテストのそれぞれについて、守りを作業ツリーで一時的に取り除くと失敗することを確かめ、結果をコミットのメッセージに書いた。
+
+-   **`internal/decide/object_read_guard_test.go`（新しいファイル）:**
+    -   **`TestObjectReadUnreadableCommit`:** オブジェクトを消したコミットを、commit-graph によって `rev-list` と `merge-base` は通り過ぎる。そのコミットの読み取りが、`cli-attempts`（`FAIL`、`errGit`）と `high-review`（`RUN`、`errGit`）を失敗にする。
+    -   **`TestObjectReadAmbiguousPrefix`:** 2 つのオブジェクトが先頭の 12 桁を共有する ID を、記録の行に置く。オブジェクトは、誕生日探索で一度だけ見つけた、決まった中身の根のコミットと blob である。テストは、共有する接頭辞を確かめてから使い、ケースごとに 2 つめのオブジェクトのない対照を置く。`high-review` の実装の記録は無視され（`RUN`、エラーなし）、`cross-check-fixes` の行は失敗にする（2 つのコミットのそれぞれを根にした 2 ケース）。コミットと blob が共有する接頭辞は、コミットを指す（`LIST 2`）。
+    -   **`TestObjectReadBlobOfTree`:** 木のパスの `catFileBlob` が `errGit` になる。呼び出し元はどれも先に通常のファイルであることを確かめるので、読み取りを単独で確かめる。
+    -   **`TestObjectReadStoppedRun`:** PATH の先頭の偽の git が n 回めの呼び出しで止まり、テストが実行を取り消す。`high-review`（`SKIP` の経路）と `cli-attempts`（`SOME` の経路）のすべての n で、実行が失敗する。
+-   **`internal/devscripts/review_records_test.go` の `coverage` のケース:** HEAD が木・blob・コミットを指す注釈付きタグのとき、LAST_REVIEWED がコミットを指す注釈付きタグのとき。タグのケースは、種類の確かめだけが止める。
+
+#### ステップ 3-3・3-4 のミューテーションテスト
+
+結果は、それぞれのコミット（`76bf95a3`・`e048ae14`）のメッセージにある。どちらも、取り除いたすべての守りでテストが失敗した。テストで確かめられないものは、`Stream` の `Read` と `Write` の先頭の context の確かめだけである。これは、context が終わってから `watch` がパイプを閉じるまでの間だけに働き、その後は閉じたパイプと後の確かめが同じ結果を返す。この間をテストで保てないため、取り除いても通る。この理由は、ステップ 3-3 のコミットのメッセージに書いた。
+
+#### ステップ 3-5 の比べ
+
+-   **比べのコミット:** `b33e7e8d`。まとめた読み取りの 5 つの関数が、置き換えたコマンドも走らせる。context が生きている間に 2 つの答えが違えば、panic で実行を止める。
+-   **壊した版:** 作業ツリーで `catFileBlob` の答えの末に 1 バイトを足して、`go test -tags test -count=1 ./internal/decide ./internal/devscripts` を走らせた。両方のパッケージが `panic: batch comparison: catFileBlob <commit>:.claude/commands/_context.md: …` で失敗した（`FAIL`）。変更は戻し、コミットしていない。
+-   **全体の実行:** 比べのコミットで、`go test -tags test -race -count=1 ./internal/decide ./internal/devscripts` を 1 回走らせた。両方とも通った（`ok internal/decide 45.275s`、`ok internal/devscripts 87.911s`）。比べの panic は起きなかった。
+-   **戻したコミット:** `d2346f2b`。木の ID は `98b6cae6287ebb4a9cbba82a3d64c6bcb6b026a5` で、ステップ 3-4 のコミット `e048ae14` の木の ID と同じである。
+
+（以下、ツールのコミットごとのカバレッジとコマンドの並びの比べの出力と、差分を読んだ結果を `/runplan` が書く）
 
 ### 7.8. `fixprguard` のツールのコミットの記録（PR-4、AC-17・AC-20・AC-21）
 
