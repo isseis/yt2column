@@ -27,7 +27,7 @@ make install-chief
 
 | 項目 | 値 |
 |---|---|
-| プロトコル番号 | `12` |
+| プロトコル番号 | `13` |
 
 番号が合わないと、道具は何もせずに `protocol_mismatch` で拒む。引数の形が合わない呼び出しは、番号の照合より前に使い方の誤り（終了コード `2`）になる。番号を上げる PR では、その PR の `/runpr` の前に、利用者がその PR のブランチで入れ直す。組み合わせの誤りに当たったときの見分け方は [chief_architecture.md](../chief_architecture.md) の 4.8 にある。
 
@@ -47,9 +47,11 @@ make install-chief
 
 **送り先の表に Effort の列と `staff` の行を足した版（タスク 0149）への入れ替え。** この版から、`_context.md` の送り先の表（「Command routing」）に `Effort` の列と `staff` の行が足され、表は 5 列・13 行になる。プロトコル番号は `12` である。この版がマージされた後は、入れ直す前の古い chief は 5 列の新しい表を読めず、マージの後の自動送信を含めて何も送らなくなる。マージの後は、`/chief` を止め、`main` を更新して `make install-chief` で入れ直し、`/chief` を起動し直す。新しい chief を入れ直す前に staff を使わない。
 
+**staff のサブコマンドを足した版（タスク 0149）への入れ替え。** この版から、道具に staff のサブコマンド `staff-start`・`staff-next`・`staff-release` が足される。プロトコル番号は `13` である。chief の定義（`/chief`）の呼び出しの形は変わらないが、定義と道具は同じ番号でしか動かないので、マージの後は、`/chief` を止め、`main` を更新して `make install-chief` で入れ直し、`/chief` を起動し直す。
+
 番号を上げるかどうかは [chief_architecture.md](../chief_architecture.md) の 4 章の基準で決める。道具を入れ直したら、動いている `/chief` のセッションを終えて、`/chief` を起動し直す。古いセッションは、読み込んだときの定義のまま動き続けるためである。
 
-`.claude/settings.json` は `Bash(chief *)` を許すので、待ち受けの間に許可を尋ねない。道具は `chief` の語で始まり、ほかのコマンドと連ねない形でだけ呼ぶ（`/chief` の定義の「Calling the tool」）。ただし、削除の `chief remove` は `ask` の規則 `Bash(chief remove *)` に当たるので、呼ぶたびに Claude Code が許可を尋ねる（6 章）。
+`.claude/settings.json` は `Bash(chief *)` を許すので、待ち受けの間に許可を尋ねない。道具は `chief` の語で始まり、ほかのコマンドと連ねない形でだけ呼ぶ（`/chief` の定義の「Calling the tool」）。ただし、削除の `chief remove` は `ask` の規則 `Bash(chief remove *)` に当たるので、呼ぶたびに Claude Code が許可を尋ねる（6 章）。staff の起動の `chief staff-start` と解く操作の `chief staff-release` も、`ask` の規則に当たるので、呼ぶたびに許可を尋ねる。
 
 ## 3. 使い方
 
@@ -225,7 +227,7 @@ chief のセッションが道具を通さずに入力を送らず、タスク�
 
 読み取りの呼び出し（`list`・`get`・`read`、`git worktree list` など）は拒まない。`herdr workspace rename`・`herdr tab rename` も拒まない。chief は workspace を名前でなくパスで確かめるためである。表に挙げた拒否の対象の操作は、Claude Code に頼むと拒まれるので、人が端末で直接行う。画面のサンプルを採り直すときのキー入力も、人が行う。
 
-あわせて、`ask` に `Bash(chief remove *)` を置く。Claude Code の許可の規則は `deny`・`ask`・`allow` の順に強く、`allow` の `Bash(chief *)` より先に効くので、削除の呼び出しのたびに許可の確認が出る。auto mode のセッションでも出ることを確かめた（[0092 計画書](../../tasks/0092_chief_task_workspace/03_implementation_plan.md) の「PR-1 の実行の記録」）。
+あわせて、`ask` に `Bash(chief remove *)`・`Bash(chief staff-start *)`・`Bash(chief staff-release *)` を置く。Claude Code の許可の規則は `deny`・`ask`・`allow` の順に強く、`allow` の `Bash(chief *)` より先に効くので、削除と、staff の起動と解く操作の呼び出しのたびに許可の確認が出る。`chief staff-next` は `ask` の規則に当たらず、`allow` の `Bash(chief *)` で許される。staff のセッションの外から呼ばれた `staff-next` は、道具が呼んだプロセスの祖先を確かめて拒む（[chief_architecture.md](../chief_architecture.md) の 2 章）。`chief remove` の許可の確認は、auto mode のセッションでも出ることを確かめた（[0092 計画書](../../tasks/0092_chief_task_workspace/03_implementation_plan.md) の「PR-1 の実行の記録」）。
 
 ## 7. 状態のディレクトリ
 

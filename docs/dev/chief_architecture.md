@@ -48,12 +48,14 @@ flowchart LR
     DEF[("/chief の定義<br>(.claude/commands/chief.md)")]
     SETTINGS[(".claude/settings.json<br>(拒否・確認の規則)")]
     SESSION["chief のセッション<br>(Claude Code)"]
+    STAFF["staff のセッション<br>(Claude Code)"]
     TOOL["chief コマンド<br>(cmd/chief・internal/chief)"]
     STATE[("状態のディレクトリ")]
     MAINDOCS[("origin/main のタスクの文書と送り先の表<br>(レビューを経た入力)")]
     HERDR["Herdr"]
     GIT["git"]
     GH["gh"]
+    PS["ps<br>(/bin/ps)"]
 
     subgraph Untrusted["信頼できない文字列の出どころ（すべてではない）"]
         PANES["作業する側のエージェントの pane<br>(画面)"]
@@ -65,6 +67,8 @@ flowchart LR
     DEF -->|"手順"| SESSION
     SETTINGS -->|"拒否と確認"| SESSION
     SESSION -->|"chief の呼び出し"| TOOL
+    STAFF -->|"staff のサブコマンドの呼び出し"| TOOL
+    TOOL -->|"親のプロセスの一覧の読み取り"| PS
     TOOL -->|"記録とロック"| STATE
     TOOL -->|"paneinput の型からの入力・作成・削除"| HERDR
     HERDR -->|"入力"| PANES
@@ -79,10 +83,13 @@ flowchart LR
     GITHUB -.->|"PR と issue の文字列"| GH
     GH -.->|"PR と issue の文字列"| TOOL
     TOOL -.->|"出力の JSON の中の文字列"| SESSION
+    TOOL -.->|"出力の JSON（決まった名前と値だけ）"| STAFF
 
     class DEF,SETTINGS,STATE,MAINDOCS,HERDRTEXT,TRANSCRIPT,GITHUB data
-    class SESSION,TOOL,HERDR,GIT,GH,PANES process
+    class SESSION,STAFF,TOOL,HERDR,GIT,GH,PS,PANES process
 ```
+
+**staff。** staff のセッションは、1 つの PR の workspace で `/fixpr` と `/runpr` を順にワーカーの pane へ依頼する Claude Code のセッションである。同じ `chief` コマンドの staff のサブコマンド（`staff-start`・`staff-next`・`staff-release`）を、自分の pane から呼ぶ。staff のサブコマンドは chief のロックを使わず、chief のセッションがなくても動く。呼び出し元は、呼んだプロセスの祖先で確かめる（2 章）。chief の送信と staff の送信は、worktree ごとの排他と staff 稼働中の記録で重ならない（3.5、6.3）。判定の細部と理由は [0149 設計書](../tasks/0149_staff_workflow/02_architecture.md) の 3 章と [ADR-0058](adr/0058-staff-workflow.md) にある。
 
 
 ### 1.3. `/chief` の定義（プロンプト）の概要
@@ -184,7 +191,15 @@ sequenceDiagram
 
 **pane へ送る入力。** `chief` コマンドが pane へ送る入力は、`internal/chief/paneinput` の型（コマンドの種類と検証した引数、選択肢の番号から決まるキー入力、リセットの入力）だけから組み立てる。自由な文は受け取らない。そのため、信頼できない文字列が送る入力の中身になることはない。
 
-**`.claude/settings.json` の拒否・確認の規則。** この規則は、`/chief` のセッションが `chief` コマンドを通さずに pane へ入力すること、エージェントの状態を偽ること、workspace や worktree を閉じるか作ることを防ぐ。`chief` コマンドは herdr を子のプロセスとして呼ぶので、この規則の影響を受けない。拒む呼び出しの一覧は [chief_guide.md](guides/chief_guide.md) の 6 章にある。`chief remove` は呼ぶたびに Claude Code が許可を尋ね、人が消すかを確かめることを補う。
+**staff のサブコマンドの呼び出し元（祖先の照合）。** `staff-next` は `allow` の `Bash(chief *)` で確かめなしに走るので、リポジトリで動くどのセッションも呼べる。信頼できない文字列に誘導されたワーカーが staff の代わりに依頼を進めないよう、`chief` コマンドは、自分を呼んだプロセスが staff の pane のエージェントの子孫であることを確かめてから動く（祖先の照合）。親のプロセスは `os.Getppid()` から、その先は 1 回作ったプロセスの ID から親への一覧からたどる。一覧は、macOS では決まった絶対パスの `/bin/ps -A -o pid=,ppid=` の出力から、Linux では `/proc/<pid>/status` の `PPid:` の行から作り、どちらも `PATH` と環境変数から読む場所を決めない。ほかの OS では一覧を作れないので拒む。Herdr からは、worktree の pane の `herdr pane process-info` の前面のプロセスグループと `shell_pid` を読む。
+
+- `staff-start` は、前面のプロセスグループか `shell_pid` が祖先にある pane をちょうど 1 つ見つけ、そのエージェントが Claude Code であることを確かめる。その pane と前面のプロセスグループを staff 稼働中の記録と staff の pane の記録に書く。
+- `staff-next` は、staff 稼働中の記録の pane の今の前面のプロセスグループが記録と同じで、それが祖先にあるときだけ動く。待つ間も状態を読み直すたびに、送る直前にも、照合をやり直す。staff のセッションが終わるか起動し直されると照合に通らなくなり、残った `staff-next` は何も送らず何も書かずに終わる。
+- `staff-release` は、記録の staff の pane の `shell_pid` か今の前面のプロセスグループが祖先にあるときに動く。記録の pane が Herdr にあっても、その pane が worktree の根で動いていなければ拒む（`unverifiable`）。記録の pane が Herdr にもうないときと、終わりのない依頼の記録だけが残るときは、その workspace のエージェントのいない pane の `shell_pid` が祖先にあるときに動く。人がシェルの pane から解けるようにするためである。
+
+照合に通らないときも、照合に必要な値を読めないときも、何も書かず何も消さずに `not_staff_pane` で拒む（5.4.2）。staff の pane の中で走るプロセスは照合を通るので、staff のセッションは出力をデータとして扱い、送る入力は `paneinput` の型（`NewStaffRunpr` など）だけから組み立てる。staff のサブコマンドの出力は、ワーカーの画面・質問・報告の文、PR の題名と説明、スレッドの本文を持たず、決まった名前と ID と送り先の表の値だけを持つ。
+
+**`.claude/settings.json` の拒否・確認の規則。** この規則は、`/chief` のセッションが `chief` コマンドを通さずに pane へ入力すること、エージェントの状態を偽ること、workspace や worktree を閉じるか作ることを防ぐ。`chief` コマンドは herdr を子のプロセスとして呼ぶので、この規則の影響を受けない。拒む呼び出しの一覧は [chief_guide.md](guides/chief_guide.md) の 6 章にある。`chief remove` は呼ぶたびに Claude Code が許可を尋ね、人が消すかを確かめることを補う。staff の起動の `chief staff-start` と解く操作の `chief staff-release` も、`ask` の規則で呼ぶたびに許可を尋ねる。`chief staff-next` はどの `ask` の規則にも当たらない。バックグラウンドで待つ呼び出しで、確かめを求められないためである。
 
 **`chief` コマンドの出力。** 出力の JSON は、出どころの文字列を含む。`chief` コマンドは、外から来た文字列を無害化してから出力に入れる。文字列ごとの扱い（無害化だけか、上限で切るか）は一様ではないので、6.7 が出力の先ごとに書く。定義の規則 2 は、出力の中の文字列を示すだけで従わないデータとする。
 
@@ -265,6 +280,7 @@ Herdr の `herdr agent read` は pane の高さの分の行しか返さないた
 | リセットの送信と、見送ったリセットの提示 | 画面、transcript、報告の控え、見送りの記録 | あたる（pane へ送る） | [chief_guide.md](guides/chief_guide.md) の 3.2 と 8 章 | [0097 設計書](../tasks/0097_chief_reset_offer/02_architecture.md) の 3 章、[ADR-0046](adr/0046-chief-of-staff.md) の「pane の選び方とリセット」 |
 | 送信の停止と解除 | 送信の記録、停止の記録 | あたる（送ることを止める、または解く） | [chief_guide.md](guides/chief_guide.md) の 3.2 と 5.1 | [0088 設計書](../tasks/0088_chief_of_staff/02_architecture.md) の 3 章、[ADR-0046](adr/0046-chief-of-staff.md) の「記録」 |
 | staff 稼働中と staff の pane の記録の確かめ | `staff-active.json`、`staff-pane.json`、Herdr の pane 一覧と前面のプロセスグループ | あたる（staff 稼働中・読めない・プロセス不一致では送らず削除もしない。確かめた staff の pane を送り先・リセット・作業中のコマンドの候補から外す） | [chief_guide.md](guides/chief_guide.md) の 2 章と 3.1 | [0149 設計書](../tasks/0149_staff_workflow/02_architecture.md) の 3.5・3.6・3.13 章、[ADR-0046](adr/0046-chief-of-staff.md) の「記録」 |
+| staff のワークフロー（`staff-start`・`staff-next`・`staff-release`） | 呼んだプロセスの祖先と Herdr の pane のプロセス、GitHub の PR の状態・head・base・`mergeable`・未解決のスレッドの数、`origin/main` の送り先の表と `/fixpr`・`/runpr` の定義、worktree の状態、staff の記録、pane の画面と transcript | あたる（ワーカーの pane へ送る。staff 稼働中の記録を作るか消す） | 出力の種類と理由（5.4.36〜5.4.38） | [0149 設計書](../tasks/0149_staff_workflow/02_architecture.md) の 3.3・3.4・3.9・3.10 章、[ADR-0058](adr/0058-staff-workflow.md) |
 | workspace の作成 | issue の番号と状態、`origin/main` の取得、作る場所のパス | あたる（worktree と workspace を作り、起動し、`/mkreq` を送る） | [chief_guide.md](guides/chief_guide.md) の 3.3 と 5.1 | [0092 設計書](../tasks/0092_chief_task_workspace/02_architecture.md) の 3 章、[ADR-0046](adr/0046-chief-of-staff.md) の「workspace の作成と削除」 |
 | workspace の削除 | 作ったことの記録、`origin/main` の文書、git と Herdr の状態、pane の前面のプロセス | あたる（workspace を閉じ、worktree を消す） | [chief_guide.md](guides/chief_guide.md) の 3.4 と 5.1 | [0092 設計書](../tasks/0092_chief_task_workspace/02_architecture.md) の 3 章、[ADR-0046](adr/0046-chief-of-staff.md) の「workspace の作成と削除」 |
 | 通知 | 通知の記録、人の判断を待つ項目 | あたらない | [.claude/commands/chief.md](../../.claude/commands/chief.md) の step 2 の項目 4（Notifications） | [0093 設計書](../tasks/0093_chief_status_sheet/02_architecture.md) の 3 章、[ADR-0046](adr/0046-chief-of-staff.md) の「記録」 |
@@ -438,8 +454,11 @@ flowchart TD
 | `targets` | issue 番号の形を確かめ、issue を読んで題名か拒否を返し、通れば `/mkreq` を提案しているタスクのない workspace を返す。何も作らない | `--protocol`、`--issue` | なし | `TargetsOutput`（[5.4.32](#5432-targetsoutput)） |
 | `create` | issue を確かめ、worktree と workspace を作ってエージェントを起動し、`/mkreq` を送る | `--protocol`、`--issue` | なし | `CreateOutput`（[5.4.30](#5430-createoutput)） |
 | `remove` | 削除の確かめを行い直し、通れば workspace を閉じて worktree を消す | `--protocol`、`--workspace` | なし | `RemoveOutput`（[5.4.33](#5433-removeoutput)） |
+| `staff-start` | staff の pane から呼ばれ、PR・worktree・開始の条件を確かめ、通れば staff 稼働中の記録と staff の pane の記録を作る。ワーカーへは何も送らない | `--protocol`、`--pr` | なし | `StaffStartOutput`（[5.4.36](#5436-staffstartoutput)） |
+| `staff-next` | 記録した staff の pane から呼ばれ、次の依頼を決めてワーカーの pane へ送り、依頼の終わりまで待って結果を返す | `--protocol` | なし | `StaffNextOutput`（[5.4.37](#5437-staffnextoutput)） |
+| `staff-release` | staff の pane（シェルを含む）から呼ばれ、ワーカーが待っているときだけ、終わりのない依頼の記録を閉じ、staff 稼働中の記録を消す | `--protocol` | なし | `StaffReleaseOutput`（[5.4.38](#5438-staffreleaseoutput)） |
 
-フラグの受け付ける値の形は次のとおりである。`--workspace` は worktree の絶対パスである。`--issue` は 10 進の数字だけで、`#`・符号・先頭の 0 を付けない。`--pr` は PR の番号である。`--item` は `chief` コマンドが出力した項目の `id` である。`--check` は `chief` コマンドが出力した照合値である。`--answer` の番号は 1 から 9 までの 1 桁である。`--since` は `chief` コマンドが出力した `baseline` である。`--timeout` は 1 秒から 3600 秒までの整数で、省略すると 600 秒である。`--command` と `--answer` が受け付ける値の集合は、サブコマンドの表の「必須のフラグ」の列にある。
+フラグの受け付ける値の形は次のとおりである。`--workspace` は worktree の絶対パスである。`--issue` は 10 進の数字だけで、`#`・符号・先頭の 0 を付けない。`--pr` は PR の番号である。`--item` は `chief` コマンドが出力した項目の `id` である。`--check` は `chief` コマンドが出力した照合値である。`--answer` の番号は 1 から 9 までの 1 桁である。`--since` は `chief` コマンドが出力した `baseline` である。`--timeout` は 1 秒から 3600 秒までの整数で、省略すると 600 秒である。`--command` と `--answer` が受け付ける値の集合は、サブコマンドの表の「必須のフラグ」の列にある。`staff-start` の `--pr` は、ASCII の 10 進の数字だけで、先頭が `0` でなく、9 桁以下のものだけを受け付ける。
 
 `send` では、`--issue` は `mkreq` で必須（ほかでは指定不可）、`--pr` は `runpr` で必須（ほかでは指定不可）、`--item` はタスクのコマンド（`mkarch`・`mkplan`・`runplan`・`runplan-takeover`）と `mergemain` と `fixpr` で必須（ほかでは指定不可）である。`mergemain` の `--item` はコンフリクトの項目の `id` で、`fixpr` の `--item` は `detail` の `fixpr.proposal.id` である。どちらも `--pr` と `--issue` は受け付けない。ほかの組み合わせや欠けは使い方の誤りである。タスクは引数で受け取らず、`chief` コマンドが workspace から読む。
 
@@ -450,7 +469,7 @@ flowchart TD
 | `0` | 処理を終えた。送らなかった判断、作らなかった判断（issue 番号の形の違いを含む）、消さなかった判断、作成と削除が途中で止まったことも含み、出力が理由を持つ。標準出力にそのサブコマンドの型の JSON を書く |
 | `1` | `chief` コマンドの失敗（読めない入力、記録を作れない、外部のコマンドの失敗、`wait` の時間切れ）。標準出力に `result` の型の JSON を書き、`outcome` を `failed` に、`message` に理由を入れる。`wait` の時間切れは `outcome` を `timeout` にする |
 | `2` | 使い方の誤り。標準出力に何も書かず、標準エラーに理由を書く。Go の実行時のパニックも終了コード `2` で、標準エラーにスタックトレースを書く |
-| `3` | 何もせずに拒んだ（Herdr の外、ほかの chief がロックを持つ、`start` していない、`--protocol` が合わない、状態のディレクトリの土台がない、`HERDR_PANE_ID` がほかの worktree の pane を指す）。標準出力に `result` の型の JSON を書き、`outcome` を `refused` に、`reason` に理由を入れる |
+| `3` | 何もせずに拒んだ（Herdr の外、ほかの chief がロックを持つ、`start` していない、`--protocol` が合わない、状態のディレクトリの土台がない、`HERDR_PANE_ID` がほかの worktree の pane を指す、staff のサブコマンドの呼び出し元を staff の pane と確かめられない、`staff-next` がすでに動いている）。標準出力に `result` の型の JSON を書き、`outcome` を `refused` に、`reason` に理由を入れる |
 
 結果を書き出せなかったときは、標準出力が空か途中までになり、標準エラーに理由を書いて終了コード `1` で終わる。終了コード `2` のときに書くのは標準エラーだけで、JSON は書かない。
 
@@ -467,6 +486,8 @@ flowchart TD
 7. 呼び出した pane とセッションを Herdr から読む。セッションがなければ `no_session`、`HERDR_PANE_ID` の pane が別の worktree で動いていれば `pane_mismatch` で拒む。
 8. `start` 以外は、ロックの持ち主を確かめる。`start` をしていなければ `not_started`、持ち主でなければ `not_owner`、ロックを読めなければ `lock_unverifiable` で拒む。
 9. サブコマンドを実行する。
+
+staff のサブコマンド（`staff-start`・`staff-next`・`staff-release`）は、1〜6 を同じく行い、7 と 8 を行わない。chief のロックがあってもなくても動く。代わりに、作業ディレクトリから worktree を決め、祖先の照合（2 章）を行い、通らなければ `not_staff_pane` で拒む。`HERDR_PANE_ID` は 4 で Herdr の中にいることの確かめにだけ使い、呼んだ pane を決めることには使わない。`staff-next` と `staff-release` は、照合に通った後に `staff-next` の排他（6.3）を取り、取れなければ `staff_next_running` で拒む。照合の後に取るのは、ワーカーが `chief staff-next` を呼んで排他を握り、staff 自身の呼び出しを拒ませることを防ぐためである。
 
 `--protocol` の照合をフラグの値の形より先に行うのは、別のプロトコルの定義が書いた呼び出しを、この `chief` コマンドが使い方の誤りとしてではなく `protocol_mismatch` として拒み、入れ直すよう伝えるためである。そのため、番号が合わない呼び出しは、`--command` や `--answer` の値が壊れていても `protocol_mismatch` になる。
 
@@ -497,6 +518,7 @@ flowchart TD
 | `protocol` | 数 | 5.4.1 | 読まない |
 | `outcome` | 文字列 | `started`・`failed`・`timeout`・`refused` | 分岐 |
 | `reason` | 文字列（省略あり） | 拒んだ理由。時間切れのときは空文字列で、理由は `message` にある | 分岐 |
+| `detail` | 文字列（省略あり） | `not_staff_pane` の細かい理由。`not_ancestor`（呼んだプロセスの祖先に staff の pane がない）・`process_changed`（staff の pane の前面のプロセスグループが記録と違う）・`unverifiable`（照合に必要な値を読めない、または staff 稼働中の記録がない） | 示す |
 | `message` | 文字列（省略あり） | 人に示す理由。外から来た文字列を含みうる | 示す |
 | `state_dir` | 文字列（省略あり） | 解決した状態のディレクトリのパス | 示す |
 | `took_over` | 真偽（省略あり） | ほかのセッションの古いロックを引き継いだ | 読まない |
@@ -504,7 +526,7 @@ flowchart TD
 | `stopped_sends` | 数（省略あり） | 終わりの記録のない送信を見つけて止めた workspace の数 | 分岐 |
 | `removed_sends` | 数（省略あり） | 片付けた送信と PR の詳細の記録の数 | 読まない |
 
-`reason` の値は、`protocol_mismatch`・`not_in_herdr`・`no_state_base`・`no_session`・`pane_mismatch`・`lock_held`・`not_started`・`not_owner`・`lock_unverifiable` である。定義は、`not_in_herdr`・`lock_held`・`not_started`・`not_owner`・`lock_unverifiable`・`protocol_mismatch`・`no_state_base`・`no_session`・`pane_mismatch` ごとに、人に示すことと止まるかを決める。
+`reason` の値は、`protocol_mismatch`・`not_in_herdr`・`no_state_base`・`no_session`・`pane_mismatch`・`lock_held`・`not_started`・`not_owner`・`lock_unverifiable`・`not_staff_pane`・`staff_next_running` である。`not_staff_pane` と `staff_next_running` は staff のサブコマンドだけが返し、`/chief` の定義は受け取らない。定義は、`not_in_herdr`・`lock_held`・`not_started`・`not_owner`・`lock_unverifiable`・`protocol_mismatch`・`no_state_base`・`no_session`・`pane_mismatch` ごとに、人に示すことと止まるかを決める。
 
 `message` の中の `reason` は、4.8 の見分け方に使わない。定義は、標準エラーの文で振る舞いを選ばない。
 
@@ -1029,6 +1051,88 @@ PR の `/fixpr` の区分と提案である。
 | `reasons` | 文字列の配列 | 成り立たなかった条件の理由の名前の列。送れたときは空 | 示す |
 | `action` | `ActionOutput`（null あり） | 送信を試したときの結果 | 示す |
 
+#### 5.4.36. `StaffStartOutput`
+
+`staff-start` の出力である。起動できなかったときも終了コード `0` で、成り立たなかった条件を持つ。
+
+| 項目 | 型 | 意味 | 定義の使い方 |
+|---|---|---|---|
+| `protocol` | 数 | 5.4.1 | 読まない |
+| `outcome` | 文字列 | `started`（staff 稼働中の記録を作った）か `not_started` | 分岐 |
+| `pr` | 数 | PR の番号 | 示す |
+| `failures` | 配列 | 成り立たなかった条件。起動できたときは空。各要素は `condition`（数）と `reason`（文字列）を持つ | 示す |
+| `staff_model_pattern` | 文字列 | `origin/main` の送り先の表の `staff` の行のモデルのパターン。表を読めなかったときは空文字列 | 分岐 |
+
+`condition` は起動の条件の番号である。`1` は PR が開いている、`2` は base が `main`、`3` は PR が同じリポジトリのブランチから、`4` は worktree のブランチが PR の head のブランチ、`5` は worktree の `HEAD` が PR の head、`6` は worktree に未コミットの変更と `skip-worktree`・`assume-unchanged` の印がない、`7` は staff 稼働中でない、`8` は終わりのない依頼の記録がない、`9` は chief の送信が途中でも停止中でもなく、worktree の排他を取れる。`0` はこの 9 つの外の確かめ（staff の pane のエージェント、取得、送り先の表、PR と定義の読み取り）である。PR の 3 つの条件（`1`〜`3`）は、成り立たないものをまとめて返す。`reason` は決まった名前である。
+
+#### 5.4.37. `StaffNextOutput`
+
+`staff-next` の出力である。1 回の呼び出しで高々 1 つの依頼を送り、その終わりまで待ってから返す。ワークフローを止めたことも終了コード `0` で、`stop` が理由を持つ。
+
+依頼の終わりは、送り先のエージェントが入力を待つ状態に戻り、質問で止まっておらず、そのエージェントが始めたバックグラウンドの実行が残っていないときに読む。Claude Code の送り先では、送ったセッションの transcript で、ハーネスが書くバックグラウンドの実行の始まり（`Bash` の結果の `backgroundTaskId`、非同期のサブエージェントの結果の `agentId`、`Monitor` の結果の `taskId`（`timeoutMs` と `persistent` を伴うもの）、バックグラウンドのワークフローの結果の `taskId`（`taskType` が `local_workflow` で `status` が `async_launched` のもの））のすべてに、届けられた終わりの通知（`origin` の種類が `task-notification` の行かアタッチメント）か `TaskStop` の結果（空でない文字列の `task_type` を持つもの）があることを確かめる。`taskId` を持ってもこの 2 つの形でない結果（タスクの一覧の更新など）は、実行の始まりではない。通知が名指す実行は、通知の文の先頭の `<task-notification>` の次の行の `<task-id>` だけから読み、後に続く結果の文の中は読まない。終わりの通知は、`<task-id>` の後に（`<tool-use-id>` と `<output-file>` を挟んでよい）`<status>` の要素を持つものに限る。`<task-id>` の直後に `<summary>` が来る通知は `Monitor` の途中のイベントで、ターンを始めるが実行を終わらせない。`Monitor` の期限切れはイベントの文（見張るコマンドの出力）でしか示されず、それは読まないので、期限の切れた `Monitor` は止めた記録があるまで残るものとして読む（送る前の待ちと終わりの待ちは上限で止まる）。届けられた通知の後に、ターンの終わりの記録（`type` が `system` で `subtype` が `turn_duration` の行）がまだないときは、通知を受けたターンが始まるところなので、実行が残るものとして読む。OpenCode の送り先では、pane の画面の入力欄の下のパスの行が、バックグラウンドのシェルの数（`↓ 1 shell · `）を持たず、文脈の大きさ（`22.2K (2%)` の形）だけを持つことを確かめる。新しいセッションの行など、見本にない形の行は読めないものとする。transcript や画面を読めないとき、または実行が残るときは、終わりとせずに待ち続け、上限を過ぎれば `timeout` で止める。残りがないと読んだ後に、送り先のエージェントを読み直し、同じセッションが同じ状態の番号で入力を待っているときだけ終わりとする。終わりの通知を受けてエージェントが動き始めたところを終わりと読まないためである。終わりを待つ間に送り先のセッションが送ったときのものから替われば、終わりとせず、`human_input` で止めて記録を残す。
+
+送る前の待ちと、送る直前の排他の中の読み直しでも、staff の pane を除くエージェントのそれぞれで、同じ読み方でバックグラウンドの実行が残っていないことを確かめる。実行が残るか読めないエージェントがあれば送らずに待ち、送る前の待ち受けの上限（30 分）を過ぎれば `timeout` で止める。Claude Code ではセッションの transcript がまだないとき、OpenCode では新しいセッションの画面のときは、会話がまだないので残りなしとする。Claude Code と OpenCode 以外のエージェントは、実行を読めず staff も送らないので、状態だけで数える。`staff-release` はこれを確かめない。送る直前の読み直しの後、記録を書くか入力を送る前に、祖先の照合をもう一度行う。
+
+| 項目 | 型 | 意味 | 定義の使い方 |
+|---|---|---|---|
+| `protocol` | 数 | 5.4.1 | 読まない |
+| `kind` | 文字列 | 呼び出しの結果の種類。下の表のどれか | 分岐 |
+| `step` | 文字列 | 送ったか待った依頼の手順（`fixpr`・`runpr`）。依頼がないときは空文字列 | 示す |
+| `pane` | 文字列 | 依頼の送り先の pane の ID | 示す |
+| `agent` | 文字列 | 送り先のエージェント（`claude_code`・`opencode`） | 示す |
+| `model` | 文字列 | 送り先の表のモデル | 示す |
+| `effort` | 文字列 | 送り先の表の effort | 示す |
+| `assignment` | 数 | 依頼の記録の番号。依頼がないときは `0` | 示す |
+| `outcome` | 文字列（null あり） | 終わった依頼の結果（6.4.3 の依頼の結果）。読めなかったときは null | 示す |
+| `pr_state` | 文字列 | 最後に読んだ PR の状態 | 示す |
+| `head` | 文字列 | 最後に読んだ PR の head のコミット | 示す |
+| `threads` | 数（null あり） | 最後に読んだ未解決のスレッドの数。読んでいないときは null | 示す |
+| `stop` | 文字列 | 止めた理由（`kind` が `stopped` のときだけ。ほかは空文字列）。下の表のどれか | 示す |
+| `detail` | 文字列 | 止めた理由を細かくする決まった名前（送信の `reason`（5.4.16）の値を含む）。外から来た文字列は含まない | 示す |
+| `waiting_panes` | 文字列の配列 | 質問で止まって人の答えを待っている pane の ID | 示す |
+| `released` | 真偽 | この呼び出しが staff 稼働中の記録を消したか | 示す |
+
+| `kind` | 意味 |
+|---|---|
+| `assigned` | 依頼が終わり、次の手順へ進む。もう一度 `staff-next` を呼ぶ |
+| `waiting_human` | workspace のエージェントが質問で止まっている。次の `staff-next` は、質問が消えるまで上限なしに待ってから続ける。エージェントの一覧を読めなければ待ちを終え、続く待ちが読み直して止めるか上限まで待つ |
+| `ended` | PR がマージされたか閉じられて、ワークフローが終わった |
+| `stopped` | ワークフローを止めた。理由は `stop` にある |
+
+| `stop` | 意味 |
+|---|---|
+| `unreadable` | 外の値（記録、Herdr、PR、定義など）を読めない |
+| `runpr_no_merge` | `/runpr` が、PR をマージせずに終わった |
+| `no_class` | PR の `/fixpr` の区分が決まらない |
+| `definition_changed` | `/fixpr`・`/runpr` の定義か `.claude/settings.json` が、起動のときか `origin/main` と違う |
+| `no_pane` | 送り先のエージェントの pane がちょうど 1 つでない |
+| `routing_table` | 送り先の表を読めない |
+| `model_or_effort` | 送り先のモデルか effort が送り先の表と合わないか、切り替えを確かめられない |
+| `human_input` | 依頼のセッションに、staff が送ったもののほかの人の入力がある |
+| `unknown_send` | 送れたかが分からない送信がある |
+| `threads_left` | `/fixpr` の後に未解決のスレッドが残った |
+| `fixpr_cap` | `/fixpr` の回数が上限に達した |
+| `input_left` | 送り先の入力欄に送られていない文がある |
+| `not_started` | 送ったコマンドが始まらなかった |
+| `timeout` | 待ちが上限を過ぎた |
+| `conflict` | PR にマージのコンフリクトがある |
+| `drift` | ブランチ、`HEAD`、base が起動の条件から外れたか、staff 稼働中の記録が別の run を指す |
+
+入力を 1 つも打つ前に止めたときは、ふつう staff 稼働中の記録を消して解く（`released` が真）。記録を読めないとき、worktree の排他を取れないとき、終わりのない依頼の記録が残るときは、解かずに残す。送る前に Herdr を読めないときは読み直し続け、送る前の待ち受けの上限（30 分）を過ぎれば `timeout` で止める。入力を打った後に止めたときは、staff 稼働中の記録と依頼の始めの記録を残し、人が確かめて `staff-release` で解く。run の終わりの記録を書いた後に staff 稼働中の記録を消せなかった run では、次の `staff-next` は何も送らず、書いてある終わりの結果と理由を返して staff 稼働中の記録を消し直す。解いた run（`released`）では、run が替わったときと同じく `drift`（`run_changed`）を返す。記録を書く前には、排他の中で祖先の照合をやり直し、通らなければ何も書かない。
+
+#### 5.4.38. `StaffReleaseOutput`
+
+`staff-release` の出力である。
+
+| 項目 | 型 | 意味 | 定義の使い方 |
+|---|---|---|---|
+| `protocol` | 数 | 5.4.1 | 読まない |
+| `released` | 真偽 | 解いたか | 示す |
+| `reason` | 文字列 | 解けなかった理由。解いたときは空文字列。`nothing_to_release`（staff 稼働中の記録も staff の pane の記録もなく、終わりのない依頼の記録もない）・`herdr_unreadable`・`agents_not_waiting`（workspace のエージェントが入力を待っていない）・`workspace_busy`（worktree の排他を取れない）・`records_changed`（読んでから記録が変わった）のどれか | 示す |
+| `panes` | 文字列の配列 | 入力を待っていないエージェントの pane の ID | 示す |
+
+解くと、終わりのない依頼の記録を「人が解いた」（`released`）で閉じ、staff 稼働中の記録があれば run の終わりの記録を書いてから消す。staff の pane の記録は、呼んだ pane で置き換える（シェルの pane から呼んだときは消す）。
+
 ## 6. 状態ディレクトリ・記録・書き出し先リファレンス
 
 本章は、chief が記録とロックを置く場所、記録の種類ごとの仕様と片付け、および `chief` コマンドの出力先ごとの書き出し内容を述べる。人が行う手順（停止を解く、記録を手で消す、すべてを消す）は [chief_guide.md](guides/chief_guide.md) の 7 章にある。
@@ -1037,7 +1141,7 @@ PR の `/fixpr` の区分と提案である。
 
 状態のディレクトリは `$XDG_STATE_HOME/yt2column/chief/` である。`XDG_STATE_HOME` が絶対パスでなければ `$HOME/.local/state/yt2column/chief/` にする。どちらも絶対パスでなければ、`chief` コマンドは `no_state_base` で拒む。土台のディレクトリがなければ作らずに拒む。状態のディレクトリ自体は、なければ作る。解決したパスは `start` と `snapshot` の出力の `state_dir` にある。
 
-ファイルは利用者だけが読み書きできる形（`0600`）で作り、同じ名前の記録がすでにあれば作らず、上書きしない。読むときも、利用者のものでないファイル、`0600` でないファイル、シンボリックリンクは読まない。規則そのものは [security.md](security.md) の §8.2 にある。記録は JSON で、読むときに知らない項目があれば、その記録は読めないものとして扱い、一部だけを読むことはしない。
+ファイルは利用者だけが読み書きできる形（`0600`）で作り、同じ名前の記録がすでにあれば作らず、上書きしない。例外は staff の pane の記録 `staff-pane.json` で、`staff-start` と `staff-release` が新しいファイルを同じディレクトリに作ってから rename で置き換える。記録のない瞬間を作らないためである。読むときも、利用者のものでないファイル、`0600` でないファイル、シンボリックリンクは読まない。規則そのものは [security.md](security.md) の §8.2 にある。記録は JSON で、読むときに知らない項目があれば、その記録は読めないものとして扱い、一部だけを読むことはしない。
 
 ### 6.2. ロック
 
@@ -1050,6 +1154,10 @@ PR の `/fixpr` の区分と提案である。
 ### 6.3. 作成の排他
 
 状態のディレクトリの中の `create` は、workspace の作成と、`tick` の自動送信を重ねないための排他である。取れないときは、作成は `busy` で拒み、自動送信はそのラウンドを見送って次のラウンドへ持ち越す。排他のディレクトリの名前は worktree の記録のディレクトリの名前（64 桁の 16 進）と重ならないので、片付けはこれを記録として扱わない。
+
+worktree のディレクトリの下の `staff-next` は、`staff-next` を worktree ごとに 1 つに限る排他である。`staff-next` は祖先の照合に通った後、呼び出しの終わりまでこれを持つ。`staff-release` も、これを取れなければ解かない。どちらも待たずに `staff_next_running` で拒む。chief のロック、作成の排他、worktree の排他とは別である。
+
+staff の記録の読み書きと送信は、chief の送信と同じ worktree の排他の中で行う。chief の送信は、この排他の中で staff 稼働中の記録を読み直し、あれば送らない（3.5）。`staff-start` は、排他を取れなければ待たずに起動しない（`workspace_busy`）。`staff-next` は、送る前に排他を取れなければ送る前の待ち受けの上限（30 分）の中で取り直し、記録を書くときは間を置いて決まった回数だけ取り直す。`staff-release` も間を置いて決まった回数だけ取り直し、取れなければ `workspace_busy` で解かない。
 
 ### 6.4. 記録の表
 
@@ -1070,9 +1178,72 @@ PR の `/fixpr` の区分と提案である。
 | 作ったことの記録 | `<worktree のディレクトリ>/created.json` | worktree のパス、作ったときの issue、作った時刻 | 削除の候補を名指すこと、その行のタスクを探す手がかり | `create` が worktree を作った後 | `remove` が記録を消すときの最後 | 含まない |
 | 履歴の記録 | `<worktree のディレクトリ>/trace-<セッションのハッシュ>-<ID>-<ハッシュ>.json` | セッション、worktree、PR、ブランチ、確かめたことと時刻 | `main` をチェックアウトした worktree のタスクの特定 | `tick` が PR とブランチについて確かめたことが変わったとき | ほかのセッションの分を `start` が消す。worktree を作り直す前と、workspace を消し終えた後に消す | ブランチの名前は git の値で、PR の題名などは含まない |
 | staff 稼働中の記録 | `<worktree のディレクトリ>/staff-active.json` | 形式の版、run の ID、ワークフロー、PR の番号、staff の pane と前面のプロセスグループ、開始時の定義の blob、開始時刻 | chief が staff 稼働中の workspace に送らず、送る選択肢を出さず、削除もしないこと | `staff-start` が起動するとき | `staff-next` の終了・`staff-release`（chief の片付けや `ClearRecords` では消さない） | 含まない |
-| staff の pane の記録 | `<worktree のディレクトリ>/staff-pane.json` | 形式の版、staff の pane、前面のプロセスグループ、書き込んだ時刻 | 確かめた staff の pane を送り先・リセット・作業中のコマンドの候補から外し、プロセスが変わっていれば送らず要確認にすること | `staff-start` が起動するとき、および `staff-release` が排他の中で置き換えるとき | 記録の pane が Herdr の pane 一覧にないときに排他の中で chief が消す。`remove` が記録を消すとき（`ClearRecords`）にも消す | 含まない |
+| 依頼の記録 | `<worktree のディレクトリ>/assign-<run の ID>-<番号>-start.json`・`assign-<run の ID>-<番号>-end.json` | 始めは、手順、PR、送ったコマンド、送り先とモデルと effort、送ったときの head とスレッドの数、送った時刻（6.4.1）。終わりは、終わった時刻、セッション、打った入力、PR の状態、結果と止めた理由、次の手順（6.4.2） | staff が次の手順と人の入力を確かめ、後で chief が workspace の状況を知る材料にすること | `staff-next` が依頼の最初の入力の前（始め）と、依頼が終わったか止めたとき（終わり）。`staff-release` が終わりのない依頼を閉じるとき | 14 日より古い終わりのある依頼の記録を `start` が消す（6.5） | 含まない（6.4.3 の決まった名前、ID、git の値だけ） |
+| 待ちの記録 | `<worktree のディレクトリ>/staff-wait-<run の ID>-<番号>.json` | 待った場面、その時点の依頼の番号の最大、待った依頼とそのセッションと打った入力、質問で止まった時間を除いた待った時間、作った時刻 | 人の答えの後の `staff-next` が、待ちを続けること | `staff-next` が `waiting_human` を返すとき | 14 日より古いものを `start` が消す | 含まない |
+| run の終わりの記録 | `<worktree のディレクトリ>/staff-end-<run の ID>.json` | run の ID、PR、結果、止めた理由、時刻 | 送らずに終わった run も、終わり方を残すこと | staff 稼働中の記録を消す直前 | 14 日より古いものを `start` が消す | 含まない |
+| staff の pane の記録 | `<worktree のディレクトリ>/staff-pane.json` | 形式の版、staff の pane、前面のプロセスグループ、書き込んだ時刻 | 確かめた staff の pane を送り先・リセット・作業中のコマンドの候補から外し、プロセスが変わっていれば送らず要確認にすること | `staff-start` が起動するとき、および `staff-release` が排他の中で置き換えるとき | 記録の pane が Herdr の pane 一覧にないときに排他の中で chief が消す。staff の pane がなくなった後に workspace のシェルの pane から呼んだ `staff-release` も、排他の中で消す。`remove` が記録を消すとき（`ClearRecords`）にも消す | 含まない |
 
 記録の中身の形は、`chief` コマンドと `/chief` の定義の間の約束に含めない（4.1）。記録は `chief` コマンドだけが読み書きし、定義は読まない。古い版に戻すときの記録の扱いは、[chief_guide.md](guides/chief_guide.md) の 2 章にある。
+
+依頼の記録は、staff が workspace で何を依頼し、どう終わったかを残す。後で chief が workspace の状況を知る材料として読めるよう、その項目と種類の名前を次に示す。1 つの run の依頼は 1 から順に番号を持つ。始めの記録は依頼の最初の入力の前に書くので、終わりのない始めの記録は、入力を打った後に止まったか、送れたかが分からない依頼である。どの文字列の項目も、6.4.3 の決まった名前、ID、git の値（ブランチ、コミット）、送り先の表の値だけを持ち、ワーカーの画面・報告の文や PR の題名・説明・スレッドの本文は持たない。
+
+#### 6.4.1. 依頼の始めの記録の項目
+
+| 項目 | 型 | 意味 |
+|---|---|---|
+| `version` | 数 | 記録の形式の版 |
+| `run` | 文字列 | run の ID（32 桁の 16 進） |
+| `seq` | 数 | run の中の依頼の番号 |
+| `workflow` | 文字列 | ワークフロー（6.4.3） |
+| `step` | 文字列 | 手順（6.4.3） |
+| `branch` | 文字列 | 送ったときの worktree のブランチ |
+| `pr` | 数（null あり） | PR の番号 |
+| `command` | 文字列 | 送ったコマンド（手順と同じ名前） |
+| `pane` | 文字列 | 送り先の pane の ID |
+| `agent` | 文字列 | 送り先のエージェント（6.4.3） |
+| `model` | 文字列 | 送り先の表のモデル |
+| `effort` | 文字列 | 送り先の表の effort |
+| `head` | 文字列 | 送ったときの PR の head のコミット |
+| `threads` | 数 | 送ったときの未解決のスレッドの数 |
+| `class` | 文字列（null あり） | `/fixpr` の区分（6.4.3）。`fixpr` の手順だけが持つ |
+| `sent_at` | 時刻 | 最初の入力の前に記録を書いた時刻 |
+
+#### 6.4.2. 依頼の終わりの記録の項目
+
+| 項目 | 型 | 意味 |
+|---|---|---|
+| `version` | 数 | 記録の形式の版 |
+| `run` | 文字列 | run の ID |
+| `seq` | 数 | 依頼の番号 |
+| `ended_at` | 時刻 | 終わりを書いた時刻 |
+| `session` | 文字列（null あり） | 依頼を受けた Claude Code のセッション。OpenCode の pane と、確かめられなかったときは null |
+| `inputs` | 文字列の配列 | 依頼のために打った入力（6.4.3） |
+| `state` | 文字列（null あり） | 終わったときの PR の状態（6.4.3） |
+| `head` | 文字列（null あり） | 終わったときの PR の head のコミット |
+| `threads` | 数（null あり） | 終わったときの未解決のスレッドの数 |
+| `result` | 文字列 | 終わりの結果（6.4.3） |
+| `outcome` | 文字列（null あり） | 依頼の結果（6.4.3）。`result` が `outcome` のときだけ持つ |
+| `stop` | 文字列（null あり） | 止めた理由（6.4.3）。`result` が `stopped` のときだけ持つ |
+| `next` | 文字列（null あり） | 終わったときに決めた次（6.4.3） |
+
+#### 6.4.3. staff の記録の種類の名前
+
+staff の記録の、種類を表す項目が持つ名前の一覧である。一覧にない名前を持つ記録は、読めないものとして扱う。
+
+| 種類 | 項目 | 名前 |
+|---|---|---|
+| ワークフロー | 依頼の始めの `workflow`、staff 稼働中の記録の `workflow` | `runpr` |
+| 手順 | 依頼の始めの `step`・`command` | `fixpr`・`runpr` |
+| エージェント | 依頼の始めの `agent` | `claude_code`・`opencode` |
+| `/fixpr` の区分 | 依頼の始めの `class` | `documents`・`high`・`standard+high-review`・`low`・`other` |
+| 打った入力 | 依頼の終わりと待ちの記録の `inputs` | `clear`・`model`・`effort`・`new`・`command` |
+| PR の状態 | 依頼の終わりの `state` | `open`・`merged`・`closed` |
+| 終わりの結果 | 依頼の終わりの `result` | `outcome`・`stopped`・`released` |
+| 依頼の結果 | 依頼の終わりの `outcome` | `merged`・`closed`・`threads`・`no_threads` |
+| 止めた理由 | 依頼の終わりと run の終わりの記録の `stop` | `unreadable`・`runpr_no_merge`・`no_class`・`definition_changed`・`no_pane`・`routing_table`・`model_or_effort`・`human_input`・`unknown_send`・`threads_left`・`fixpr_cap`・`input_left`・`not_started`・`timeout`・`conflict`・`drift` |
+| 次 | 依頼の終わりの `next` | `fixpr`・`runpr`・`end`・`stop` |
+| 待ちの場面 | 待ちの記録の `phase` | `before_send`・`assignment_end` |
+| run の結果 | run の終わりの記録の `result` | `ended`・`stopped`・`released` |
 
 ### 6.5. 片付け
 
@@ -1106,7 +1277,7 @@ worktree を作り直す前と、workspace を消し終えた後には、履歴�
 |---|---|---|---|
 | 標準出力 | 終了コード `0` ではそのサブコマンドの型の JSON を 1 つ、`1` と `3` では `result` の型の JSON を 1 つ | `chief` コマンドは残さない。`/chief` のセッションが読み、表や結果として人に示す | 含む。ラベル、質問の文と選択肢、PR の題名、報告、`message`、`detail` は、無害化してから入れる。上限で切るものは 5.4 に書く |
 | 標準エラー | 使い方の誤りの理由、結果を書き出せなかった理由、Go の実行時のパニックのスタックトレース | `chief` コマンドは残さない | 含みうる。失敗の理由は、子のプロセスの標準エラーを無害化して含む |
-| 状態のディレクトリ | ロック、通知・ラウンド・観測・自動送信の記録、worktree ごとの送信・PR の詳細・報告・停止・見送り・作ったこと・履歴の記録 | 6.4 の表のとおり。片付けは 6.5 | 記録ごとに 6.4 の表に書く |
+| 状態のディレクトリ | ロック、通知・ラウンド・観測・自動送信の記録、worktree ごとの送信・PR の詳細・報告・停止・見送り・作ったこと・履歴の記録、staff の記録（staff 稼働中・staff の pane・依頼・待ち・run の終わり）と `staff-next` の排他 | 6.4 の表のとおり。片付けは 6.5 | 記録ごとに 6.4 の表に書く |
 | 状態のディレクトリの外 | worktree、Herdr の workspace・タブ・pane とエージェント、pane への入力、`refs/remotes/origin/main` | 次に述べる | 入力は `paneinput` の型から組み立てるので含まない。worktree のパスと workspace の名前は issue 番号だけから決める |
 
 **使い方の誤りのときの書き出し。** 使い方の誤り（終了コード `2`）のときは、標準出力に何も書かず、標準エラーに理由を書く。この扱いは 5.2 と 5.3 が持つ。
@@ -1115,7 +1286,7 @@ worktree を作り直す前と、workspace を消し終えた後には、履歴�
 
 - worktree の作成と削除。`create` が `git worktree add --detach` で `origin/main` から作り、`remove` が `--force` なしの `git worktree remove` で消す。ブランチは作らず、消さない。消えるのは `remove` が確かめを通したときだけである（[chief_guide.md](guides/chief_guide.md) の 3.4）。
 - Herdr の workspace・タブ・pane の作成と、エージェントの起動。`create` が作って起動し、`remove` が workspace を閉じる。閉じると、その pane のシェルの背景のジョブと止めたジョブ、Claude Code の背景の実行も終わる（[chief_guide.md](guides/chief_guide.md) の 5.2）。
-- pane への入力。人が選んだコマンド、中継のキー入力、リセットの `/clear` か `/new` を打つ。打った入力は、エージェントの側の記録に残る。chief はこれを消さない。
+- pane への入力。人が選んだコマンド、中継のキー入力、リセットの `/clear` か `/new` を打つ。`staff-next` は、Claude Code のワーカーの pane へ `/clear`・`/model`・`/effort` とコマンドを、OpenCode のワーカーの pane へ `/new` とコマンドを打つ。コマンドは `/fixpr <PR>` か `/runpr <PR> --staff` である。打った入力は、エージェントの側の記録に残る。chief はこれを消さない。
 - `git fetch origin main` による `refs/remotes/origin/main` の更新。この参照はすべての worktree が共有する。取り消さない。
 - `chief detail` の、手元にない PR の head のブランチ 1 つの取得による `refs/remotes/origin/<ブランチ>` の更新。`--no-tags --no-prune --no-write-fetch-head --refmap=` でほかの参照を書き換えない。取り消さない。
 

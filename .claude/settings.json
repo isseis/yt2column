@@ -11,6 +11,8 @@
     ],
     "ask": [
       "Bash(chief remove *)",
+      "Bash(chief staff-start *)",
+      "Bash(chief staff-release *)",
       "Bash(mergepr mergemain-restore *)"
     ],
     "deny": [
