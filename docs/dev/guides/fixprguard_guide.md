@@ -591,7 +591,7 @@ fixprguard relay-changes --protocol 11 --token '<token>' --result-digest '<resul
 
 修正のコミットを作る。`relay-changes` と同じ確かめと判定をやり直し（ただし push 先は比べない。`finish` と同じく、commit は push 先に触れないため）、変更の集合と `--fix` が `--judged-set` を作ったときと同じでなければ `judged-set-changed` で止まる。`confirm` があったときは、利用者が確かめた後に `--accept-execution` に同じ判定した集合の識別子を渡す（なかったときは渡さない）。その後は `finish` と同じ順（整形、build checks、stage、commit、commit の後の確かめ）で進む。判定した集合が空なら、何もせずに終了コード `2` で止まる（`finish` と違い、成功を返さない）。commit の件名は `fix: address relay review <プロンプトの識別子> on PR #<PR>` で、本文は `--message-file` の内容である。
 
-本文のファイルは、`finish` の本文のファイルと同じ検査（通常のファイル、64 KiB 以下、空白だけでない有効な UTF-8、拒否するメンション）に加えて、次を満たさなければならない。どの行も `F<n>: <説明>`（`<n>` は `--fix` の番号）か `Editorial correction: <説明>` で、`--fix` のどの番号にも `F<n>:` の行がある。空の行がない。`@` と `<`、制御文字（行を終える LF を除く）・書式文字、close・fix・resolve の語形に issue の参照が続く形を含まない。満たさなければ、git を起動する前に終了コード `2` で止まる。
+本文のファイルは、`finish` の本文のファイルと同じ検査（通常のファイル、64 KiB 以下、空白だけでない有効な UTF-8、拒否するメンション）に加えて、次を満たさなければならない。どの行も `F<n>: <説明>`（`<n>` は `--fix` の番号）か `Editorial correction: <説明>` で、`--fix` のどの番号にも `F<n>:` の行がある。空の行がない。`@` と `<`、制御文字（行を終える LF を除く）・書式文字・非文字、close・fix・resolve の語形に issue の参照が続く形を含まない。満たさなければ、git を起動する前に終了コード `2` で止まる。
 
 ```sh
 fixprguard relay-finish --protocol 11 --token '<token>' --result-digest '<resultDigest>' --fix F1 --judged-set '<judgedSet>' --message-file /path/to/message.txt 42
@@ -615,7 +615,7 @@ fixprguard relay-record --protocol 11 --token '<token>' --result-digest '<result
 
 ### `relay-push --token TOKEN --result-digest D --commit SHA PR`
 
-記録のコミットを push する。直前に、git の状態が基準値と同じで、HEAD が `--commit` の記録のコミット（唯一の親が修正のコミットで、その唯一の親がプロンプトの head）、push 先がプロンプトの head であること、結果のファイルが同じこと、GitHub の PR が `relay-check` と同じ条件を満たし、その head がプロンプトの head であること、記録のコミットと修正のコミットのメッセージが `relay-record` と `relay-finish` の書いた形であること（記録の行は、結果のファイルとプロンプトから組み立て直した行と、行が宣言する件数で一致し、件数が形の合う指摘の数に合うこと。違えば `git-state-changed`）を確かめ、`gh` の後にもう一度 git の状態を比べる。すべて通ったときだけ、明示した refspec で、タグとサブモジュールを伴わずに、force でなく push する。
+記録のコミットを push する。直前に、git の状態が基準値と同じで、HEAD が `--commit` の記録のコミット（唯一の親が修正のコミットで、その唯一の親がプロンプトの head）、push 先がプロンプトの head であること、結果のファイルが同じこと、GitHub の PR が `relay-check` と同じ条件を満たし、その head がプロンプトの head であること、記録のコミットと修正のコミットのメッセージが `relay-record` と `relay-finish` の書いた形であること（修正のコミットの `F<n>:` の番号は、`relay-record` と同じく形の合う指摘の番号でなければならない。記録の行は、結果のファイルとプロンプトから組み立て直した行と、行が宣言する件数で一致し、件数が形の合う指摘の数に合うこと。違えば `git-state-changed`）を確かめ、`gh` の後にもう一度 git の状態を比べる。すべて通ったときだけ、明示した refspec で、タグとサブモジュールを伴わずに、force でなく push する。
 
 ```sh
 fixprguard relay-push --protocol 11 --token '<token>' --result-digest '<resultDigest>' --commit '<SHA>' 42
@@ -625,7 +625,7 @@ fixprguard relay-push --protocol 11 --token '<token>' --result-digest '<resultDi
 
 ### `relay-section --token TOKEN --result-digest D --section-file FILE [--correction-file FILE] --expect-head SHA [--check] PR`
 
-PR 本文の節 `## 受け渡しのレビュー` に、プロンプトの小見出し `### <プロンプトの識別子>` と `--section-file` の文を書く。節がなければ本文の末尾に足し、小見出しがあれば置き換える。小見出しの外のバイトは変えない。`--correction-file` を渡したときは、訂正の段落を節の直前に足す（その直前の行が既に同じ段落で終わっていれば足さない）。どちらのファイルも、通常のファイルで 64 KiB 以下、空白だけでない有効な UTF-8 で、次を含まないことを満たさなければならない（満たさなければ終了コード `2`）。`#` で始まる行、`@` と `<`、拒否するメンション、制御文字（行を終える LF を除く。タブと CR を含む）・書式文字・非文字、close・fix・resolve の語形に issue の参照が続く形。
+PR 本文の節 `## 受け渡しのレビュー` に、プロンプトの小見出し `### <プロンプトの識別子>` と `--section-file` の文を書く。節がなければ本文の末尾に足し、小見出しがあれば置き換える。小見出しの外のバイトは変えない。`--correction-file` を渡したときは、訂正の段落を節の直前に足す（その直前の行が既に同じ段落で終わっていれば足さない）。どちらのファイルも、通常のファイルで 64 KiB 以下、空白だけでない有効な UTF-8 で、次を含まないことを満たさなければならない（満たさなければ終了コード `2`）。行頭から 3 個までの空白の後に `#` が続く行、`=` だけか `-` だけの行（setext の見出しの下線。後ろの空白とタブは含めてよい）、`@` と `<`、拒否するメンション、制御文字（行を終える LF を除く。タブと CR を含む）・書式文字・非文字、close・fix・resolve の語形に issue の参照が続く形。
 
 書く前に（`--check` でも）、git の状態が基準値と同じで、HEAD がプロンプトの head か記録のコミットであること、受け渡しのファイルが同じこと、HEAD が記録のコミットなら、そのコミットと修正のコミットのメッセージが `relay-push` と同じくこのプロンプトのものであること（違えば `git-state-changed`）、GitHub の PR が条件を満たし、GitHub の PR の head と `git ls-remote` の push 先が、どちらも `--expect-head` であることを確かめる。`--expect-head` は、push の前の `--check` と修正のない走らせではプロンプトの head、push の後は記録のコミットを渡す。`--check` でなく、HEAD が記録のコミットのときに `--expect-head` が記録のコミットでなければ、`head-drift` で止まる（push の前に PR 本文を書かない）。今の本文が拒否するメンションを含めば `current-body-mention`、節か同じ小見出しが 2 つ以上あるか、閉じないコードブロックか、CommonMark が見出しやコードブロックとして別に読みうる行（7.1）があれば `section-ambiguous`、書いた後の本文が 64 KiB を超えれば `body-too-large` で止まる。コードブロックの中の行は見出しとして読まない。
 
@@ -709,7 +709,7 @@ fixprguard relay-section --protocol 11 --token '<token>' --result-digest '<resul
 | 受け渡しのレビューの結果のファイルを、形を確かめずに使わない | `relay-take` が結果のファイルを 6 つの規則で検査し、1 つでも外れれば全体を拒否する（`result-rejected`。規則の名前だけを示す）。出力には宣言の値と指摘の場所だけを出し、指摘の本文は区切りのブロックで指摘のファイルに書く。後のサブコマンドは、結果のファイルを読み直して `relay-take` の要約値と比べる |
 | 受け渡しのレビューの修正のコミットの本文に、記録の行・メンション・issue を閉じる語を入れない | `relay-finish` の本文のファイルは、どの行も `F<n>: ` か `Editorial correction: ` で始まらなければ拒否し、`@`・`<`、close・fix・resolve の語形に issue の参照が続く形を含めば拒否する。記録の行は、`relay-record` がプロンプトの値と宣言から組み立てる。`relay-record` と `relay-push` は、修正のコミットのメッセージがこのプロンプトの件名と本文の規則に合うこと、記録のコミットの行がこのプロンプトの範囲・識別子と修正のコミットの `F<n>` に合うことを確かめ直すので、別のプロンプトのコミットや、規則に合わない本文のコミットは記録も push もしない（手で同じ形に作ったコミットは見分けない。7.2.7） |
 | 受け渡しのレビューで、push の前に PR 本文を書かない | `relay-section` は、HEAD が記録のコミットのとき、`--check` でなければ、`--expect-head` が記録のコミットで、GitHub の PR の head と push 先がそれと同じことを求める |
-| 受け渡しのレビューで、PR 本文の節の外を変えない | `relay-section` は、プロンプトの小見出しを置き換えるか、節の末尾に足すだけで、ほかのバイトを変えない。節か同じ小見出しが 2 つ以上あるか、閉じないコードブロックがあるか、CommonMark が見出しやコードブロックとして別に読みうる行（1〜3 個の空白で字下げした囲い、節の中の字下げした・タブが続く・文字のない第 1・第 2 レベルの見出し、空でない行の後の setext の下線）があれば、書かずに止まる |
+| 受け渡しのレビューで、PR 本文の節の外を変えない | `relay-section` は、プロンプトの小見出しを置き換えるか、節の末尾に足すだけで、ほかのバイトを変えない。節か同じ小見出しが 2 つ以上あるか、閉じないコードブロックがあるか、CommonMark が見出しやコードブロックとして別に読みうる行（1〜3 個の空白で字下げした囲い、情報文字列にバッククォートを含むバッククォートの囲い、コードブロックの中の、字下げしたか空白・タブが続く閉じの囲い、別の形の節の見出し、節の中の字下げした・タブが続く・文字のない第 1〜第 3 レベルの見出し、別の形のプロンプトの小見出し、空でない行の後の setext の下線）があれば、書かずに止まる |
 
 **監視の一覧。** 対象のファイルは、git が無視するファイル（`.gitignore`・`info/exclude`・グローバルの除外のファイルのどれで無視されてもよい）のうち、作業ツリーの最上位からのパスが次の表に当たるものである。表の項目は `internal/gitstate/watch.go` の定義と同じで、`cmd/fixprguard/docs_test.go` が一致を確かめる。
 
@@ -844,7 +844,7 @@ fixprguard relay-section --protocol 11 --token '<token>' --result-digest '<resul
 | `thread-changed` | `inspect` や `reply` の対象のスレッドのコメントが、指紋を採った後に変わった、または解決された | なし | 次のラウンドで拾う。`begin` からやり直す |
 | `thread-not-trusted` | `reply` の対象が、信頼する著者のスレッドでも、名指しされたスレッドでもない | なし | 返信しない。想定外の著者のスレッドの扱いは利用者が決める |
 | `reply-not-resolved` | 返信が投稿された（か、投稿されたか分からない）が、スレッドを解決できなかった | なし | 同じ返信を再び投稿しない。GitHub でスレッドを確かめ、必要なら手で解決する |
-| `current-body-mention` | `append-pr` が読んだ今の PR 本文に、拒否するメンション（`@codex`・`@coderabbitai`・`@sourcery-ai`・`@sourceryai`）が既に含まれている | なし | `append-pr` を繰り返さない。PR の説明を GitHub 上で確かめ、必要なら訂正の段落を手で追記する |
+| `current-body-mention` | `append-pr` か `relay-section` が読んだ今の PR 本文に、拒否するメンション（`@codex`・`@coderabbitai`・`@sourcery-ai`・`@sourceryai`）が既に含まれている | なし | `append-pr`・`relay-section` を繰り返さない。PR の説明を GitHub 上で確かめ、必要なら訂正の段落を手で追記する |
 | `response-rejected` | GitHub の呼び出しが失敗した、時間切れになった、または応答が厳格な検査や大きさの上限に通らなかった。`gh` の中の `git remote -v` が、ほかのブランチの値のない設定や `[branch ""]` の節（`git-failed` の行）で失敗した場合も含む | なし | `gh auth status` と GitHub の状態を確かめてやり直す。`git remote -v` が失敗するなら、`git-failed` の行の対処をする |
 | `build-checks-failed` | `make fmt`・`make test`・`make lint` のどれかが失敗した（出力が 64 MiB を超えた場合を含む。そのときは `output` がない） | `stage`（`fmt`・`test`・`lint`）と `output`（出力の末尾 8 KiB を区切りのブロックにしたもの） | 出力を確かめて原因を直す。`output` はコードの実行結果なので、信頼できないテキストとして扱う |
 | `git-failed` | git が失敗した、`finish` の `git commit` が 30 分の制限時間を超えた（標準エラーの診断は `commit timed out`）、出力が想定の形でない、または git のメタデータを読めなかった（追跡済みのファイルを FIFO に置き換えた、git のリポジトリの外で実行した、など）。ほかのブランチの `branch.<name>.remote`・`merge`・`pushRemote` が値なしで書かれた、`[branch ""]` の節がある、設定の値の一覧が出力の上限（64 MiB）を超えた、の各場合も含む。対象のファイルの状態を求められない場合（列挙の上限、1 つのファイルの大きさの上限、読み取る内容の合計の上限、対象のファイルやディレクトリを読み取れない、など）も含み、標準エラーの規則の名前で分かる（8.2）。`push`・`review-push`・`relay-push` の push そのものの失敗は規則の名前 `push` で示し、そのときは push が届いたかが分からない（接続が ref の更新の後に切れた場合など）。`ls-remote` など、ほかの規則の名前の失敗では push していない。`relay-section` が PR 本文を書いた後にプロンプトごとの記録を消せなかったときも、ここに入る（本文は書けている） | なし | `git status` が通るかを確かめる。`git config --list --show-origin` が動くかとその大きさを確かめ、値のない設定や `[branch ""]` の節があれば取り除く。規則の名前が 8.2 の表にあれば、8.2 の対処をする。`commit timed out` で止まった後は、ふつうは修正が作業ツリーに残っており、次の `begin` が `dirty-work-tree` で止まる。まずフックのプロセスが残っていないことを確かめ、修正を調べて捨てるか commit してからやり直す。`git` が commit を作った後で止められた場合は作業ツリーに変更が残らず、次の `begin` が止まらずに、その検証されていない commit を基準値に取り込む。そのため、`finish` の節の「制限時間と時間切れ」の 5 項の方法で、commit が残っていないことを確かめる。`relay-push` が規則 `push` で止まったときは、`git ls-remote` で head のブランチを確かめ、記録のコミットに届いていれば `--expect-head` に記録のコミットを渡して `relay-section` を、プロンプトの head のままなら `relay-push` を、同じ識別子で呼び直す。`relay-section` が書いた後に記録を消せずに止まったときは、PR 本文の小見出しを確かめ、git のディレクトリの `fixprguard-relay-<id>-begin` と `-stop` を手で消す |
@@ -859,7 +859,7 @@ fixprguard relay-section --protocol 11 --token '<token>' --result-digest '<resul
 | `prompt-changed` | プロンプトのファイルが、識別子の要約値と違う | なし | レビュアーによる書き換えを示しうる。`git-state-changed` の行の (1)・(2) と同じく状態を調べてから、プロンプトを作り直す |
 | `result-changed` | 結果のファイルが、`relay-take` のときと違う（消えたときは `missing-file`） | なし | コミットがなければ、`relay-take` からやり直す。修正か記録のコミットがあり、push していないときは、元の結果ファイルに戻せれば、同じ識別子で止まったサブコマンドから呼び直す。変わった結果を使うなら、`git reset --keep <プロンプトの head>` でコミットを取り消してから（修正もなくなるので、直し直す）`relay-take` からやり直す（コミットを残したまま `relay-take` を呼ぶと `head-drift` で止まる）。push の後なら、修正と記録の行はブランチに残っている。PR 本文の小見出しは、スクラッチパッドの節の文のファイルを確かめたうえで、GitHub の上で手で書き足す |
 | `result-rejected` | 結果のファイルが受け付ける形でない | `rule`（5 章の `relay-take` の「拒否の規則」の名前） | レビュアーに形を直して書き直してもらい、`relay-take` からやり直す。ファイルの中身はセッションに読ませない |
-| `section-ambiguous` | PR 本文に `## 受け渡しのレビュー` の節か同じ識別子の小見出しが 2 つ以上ある、または閉じないコードブロックがある | なし | GitHub の上で PR の説明を直してから、`relay-section` を呼び直す |
+| `section-ambiguous` | PR 本文に `## 受け渡しのレビュー` の節か同じ識別子の小見出しが 2 つ以上ある、閉じないコードブロックがある、または CommonMark が見出しやコードブロックとして別に読みうる行（7.1）がある | なし | GitHub の上で PR の説明を直してから、`relay-section` を呼び直す |
 | `body-too-large` | 節を書いた後の PR 本文が 64 KiB を超える | なし | GitHub の上で PR の説明を短くしてから、`relay-section` を呼び直す |
 | `failed` | 上のどれにも当たらない失敗（区切りの nonce を選べなかった、など） | なし | 標準エラーの診断を確かめる |
 

@@ -255,6 +255,20 @@ func TestRelayChangesRefusesFix(t *testing.T) {
 	}
 }
 
+// TestRelayChangesRemoteBehindPrompt: a push target that was behind the
+// prompt's head already at the prompt stops relay-changes, before a fix
+// commit is made that relay-record would refuse.
+func TestRelayChangesRemoteBehindPrompt(t *testing.T) {
+	t.Parallel()
+	r := newRelayRepo(t)
+	r.gitIn(r.Remote, "update-ref", headsPrefix+testBranch, r.base)
+	f := newRelayFixIn(t, r)
+	fixTestFile(f.r.testRepo)
+	if _, err := f.changes(t, 1); !errors.Is(err, ErrHeadDrift) {
+		t.Errorf("RelayChanges = %v, want ErrHeadDrift", err)
+	}
+}
+
 func TestRelayFinishBuildChecksFail(t *testing.T) {
 	t.Parallel()
 	f := newRelayFix(t)

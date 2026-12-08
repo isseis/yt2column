@@ -114,7 +114,10 @@ func (w *Worktree) RelayChanges(ctx context.Context, req RelayChangesRequest) (R
 		return RelayChanges{}, err
 	}
 	base := req.Token.Baseline()
-	if _, err := w.compareRelayState(ctx, req.Token, headRule{kind: headIsCommit, commit: base.head}, checkWithRemote); err != nil {
+	// The push target must be at the prompt's head, not only where it was
+	// at the prompt: relay-record and relay-push require it, so a target
+	// behind stops here, before a fix commit is made.
+	if _, err := w.compareRelayState(ctx, req.Token, headRule{kind: headIsCommit, commit: base.head, remote: base.head}, checkWithRemote); err != nil {
 		return RelayChanges{}, err
 	}
 	changes, confirm, err := w.relayJudge(ctx, req.PR, req.Token, req.ResultDigest, req.Fix)

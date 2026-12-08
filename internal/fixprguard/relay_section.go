@@ -66,7 +66,8 @@ func (w *Worktree) RelayPush(ctx context.Context, gh *GitHub, req RelayPushReque
 
 // checkRelayCommits checks the messages of the two commits relay-push is to
 // push or write the section after, whose shape the head rule checked:
-// record's parent, the fix commit (checkFixMessage), and record's
+// record's parent, the fix commit (checkFixMessage, whose numbers must be
+// well-formed findings, as relay-record requires), and record's
 // (checkRecordMessage), whose fixed findings must be the fix commit's.
 func (w *Worktree) checkRelayCommits(ctx context.Context, pr PRNumber, token RelayToken, checked relayChecked, record string) error {
 	_, parents, message, err := w.commitObject(ctx, record)
@@ -80,7 +81,7 @@ func (w *Worktree) checkRelayCommits(ctx context.Context, pr PRNumber, token Rel
 	if err != nil {
 		return err
 	}
-	fixed, err := checkFixMessage(fixMessage, pr, token.PromptID())
+	fixed, err := checkFixMessage(fixMessage, pr, token.PromptID(), checked.result.findings)
 	if err != nil {
 		return err
 	}
@@ -240,7 +241,9 @@ func checkExpectHead(promptHead, head, expect string, check bool) error {
 }
 
 // readSectionFile reads a file of text for the PR description: readTextFile,
-// checkRelayText, and no line starting with '#', so the text adds no heading.
+// checkRelayText, and no line that starts with '#' after at most three spaces
+// and no line of only '=' or only '-' (a setext underline), so the text adds
+// no heading in any form CommonMark reads, before the section or in it.
 func readSectionFile(name string) (string, error) {
 	text, err := readTextFile(name)
 	if err != nil {
@@ -249,18 +252,23 @@ func readSectionFile(name string) (string, error) {
 	if err := checkRelayText(text); err != nil {
 		return "", err
 	}
-	if strings.HasPrefix(text, "#") || strings.Contains(text, "\n#") {
+	if relayFileHeading.MatchString(text) {
 		return "", fmt.Errorf("%w: text has a heading line", ErrInvalidInput)
 	}
 	return text, nil
 }
 
+// relayFileHeading finds a line readSectionFile refuses.
+var relayFileHeading = regexp.MustCompile(`(?m)^ {0,3}(#|(=+|-+)[ \t]*$)`)
+
 // removeRelayRecords removes the prompt's begin and stop records. A record
 // already gone is not an error.
 func (w *Worktree) removeRelayRecords(id RelayPromptID) error {
+	// The description is already written, so a failure here is git's, not
+	// the caller's input.
 	dirs, err := locateGitDirs(w.dir)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: locate the git directories", ErrGitFailed)
 	}
 	records := relayRecords(id)
 	for _, name := range []string{records.stop, records.begin} {
@@ -286,11 +294,9 @@ type relaySection struct {
 // starts at "### <id>" inside the section and ends before the next line
 // starting with "### " or at the section's end. Two sections, two
 // subsections of id, and a code block left open are ErrSectionAmbiguous. So
-// is a line that CommonMark may read otherwise than these rules: anywhere, a
-// fence indented by one to three spaces; inside the section, a level 1 or 2
-// heading in another form (indented, followed by a tab, or with no text) or a
-// setext underline after a non-empty line. Such a line stops the write
-// rather than being read as a guess.
+// is a line that CommonMark may read otherwise than these rules
+// (relayAmbiguousLine, and inside a code block relayOtherClose). Such a line
+// stops the write rather than being read as a guess.
 func locateRelaySection(body string, id RelayPromptID) (relaySection, error) {
 	loc := relaySection{start: -1, end: -1, subStart: -1, subEnd: -1}
 	heading := relaySubheadingPrefix + id.String()
@@ -302,13 +308,14 @@ func locateRelaySection(body string, id RelayPromptID) (relaySection, error) {
 		line, next := descriptionLine(body, offset)
 		previous := prev
 		prev = line
-		if fence == 0 && relayAmbiguousLine(line, previous, inSection) {
+		if fence == 0 && relayAmbiguousLine(line, previous, inSection, id) {
 			return relaySection{}, ErrSectionAmbiguous
 		}
 		switch {
 		case fence != 0:
-			if closesFence(line, fence, fenceLen) {
-				fence = 0
+			var err error
+			if fence, err = relayFenceLine(line, fence, fenceLen); err != nil {
+				return relaySection{}, err
 			}
 		case line == RelaySectionHeading:
 			if loc.start >= 0 {
@@ -347,10 +354,6 @@ func locateRelaySection(body string, id RelayPromptID) (relaySection, error) {
 	return loc, nil
 }
 
-// The lines locateRelaySection refuses as ambiguous: a fence indented by one
-// to three spaces; a level 1 or 2 heading in a form other than "# " or "## "
-// at the first column (the strict forms match no other of these); and a
-// setext underline.
 // descriptionLine returns the line of body at offset, without its LF and one
 // CR before it, and the offset of the next line.
 func descriptionLine(body string, offset int) (string, int) {
@@ -362,18 +365,94 @@ func descriptionLine(body string, offset int) (string, int) {
 }
 
 // relayAmbiguousLine reports whether line, outside a code block and after
-// previous, is one of them: the fence anywhere, the heading and the
-// underline only inside the section.
-func relayAmbiguousLine(line, previous string, inSection bool) bool {
+// previous, is one CommonMark may read otherwise than locateRelaySection's
+// rules. Anywhere: a fence indented by one to three spaces; a backtick fence
+// whose info string holds a backtick (CommonMark reads no fence there); the
+// section's heading in another form (other spacing, closing '#'s, or a setext
+// heading of its text). Inside the section: a level 1 to 3 heading in a form
+// other than "# ", "## ", or "### " at the first column (the strict forms
+// match none of these); the prompt's subheading in another form; and a setext
+// underline after a non-empty line.
+func relayAmbiguousLine(line, previous string, inSection bool, id RelayPromptID) bool {
 	if relayOtherFence.MatchString(line) {
 		return true
 	}
-	return inSection && (relayOtherHeading.MatchString(line) || previous != "" && relaySetextUnderline.MatchString(line))
+	if c, n := relayFence(line); c == '`' && strings.ContainsRune(line[n:], '`') {
+		return true
+	}
+	level, text := atxHeading(line)
+	underline := relaySetextUnderline.MatchString(line)
+	if level == 2 && text == relaySectionTitle && line != RelaySectionHeading ||
+		underline && strings.Trim(previous, " \t") == relaySectionTitle {
+		return true
+	}
+	if !inSection {
+		return false
+	}
+	return level == 3 && text == id.String() && line != relaySubheadingPrefix+id.String() ||
+		relayOtherHeading.MatchString(line) || previous != "" && underline
 }
+
+// relayFenceLine reads line inside a code block of fenceLen c characters: 0
+// when it closes the block (closesFence), c when the block goes on, and
+// ErrSectionAmbiguous when CommonMark may read it as the closing fence
+// although closesFence does not (relayOtherClose).
+func relayFenceLine(line string, c byte, fenceLen int) (byte, error) {
+	switch {
+	case closesFence(line, c, fenceLen):
+		return 0, nil
+	case relayOtherClose(line, c, fenceLen):
+		return c, ErrSectionAmbiguous
+	default:
+		return c, nil
+	}
+}
+
+// relayOtherClose reports whether line, inside a code block of fenceLen c
+// characters, is one CommonMark may read as its closing fence although
+// closesFence does not: indented by one to three spaces, or followed by
+// spaces or tabs.
+func relayOtherClose(line string, c byte, fenceLen int) bool {
+	rest := strings.TrimLeft(line, " ")
+	if len(line)-len(rest) > markdownMaxIndent {
+		return false
+	}
+	return closesFence(strings.TrimRight(rest, " \t"), c, fenceLen)
+}
+
+// atxHeading reads line as a CommonMark ATX heading: its level (0 when it is
+// none) and its text, without the spaces and the closing '#'s around it.
+func atxHeading(line string) (int, string) {
+	rest := strings.TrimLeft(line, " ")
+	if len(line)-len(rest) > markdownMaxIndent {
+		return 0, ""
+	}
+	text := strings.TrimLeft(rest, "#")
+	level := len(rest) - len(text)
+	if level < 1 || level > markdownMaxLevel || text != "" && text[0] != ' ' && text[0] != '\t' {
+		return 0, ""
+	}
+	text = strings.Trim(text, " \t")
+	if closed := strings.TrimRight(text, "#"); closed == "" || strings.HasSuffix(closed, " ") || strings.HasSuffix(closed, "\t") {
+		text = strings.TrimRight(closed, " \t")
+	}
+	return level, text
+}
+
+// markdownMaxIndent is the most spaces CommonMark allows before a fence or
+// an ATX heading, and markdownMaxLevel the highest heading level.
+const (
+	markdownMaxIndent = 3
+	markdownMaxLevel  = 6
+)
+
+// relaySectionTitle is the text of RelaySectionHeading, taken from it so the
+// heading stays the one Japanese literal of the package.
+var relaySectionTitle = strings.TrimPrefix(RelaySectionHeading, "## ")
 
 var (
 	relayOtherFence      = regexp.MustCompile("^ {1,3}(```|~~~)")
-	relayOtherHeading    = regexp.MustCompile(`^( {1,3}#{1,2}([ \t]|$)|#{1,2}(\t|$))`)
+	relayOtherHeading    = regexp.MustCompile(`^( {1,3}#{1,3}([ \t]|$)|#{1,3}(\t|$))`)
 	relaySetextUnderline = regexp.MustCompile(`^ {0,3}(=+|-+)[ \t]*$`)
 )
 
@@ -448,7 +527,8 @@ func withCorrection(body string, start int, correction string) string {
 }
 
 // endsWithParagraph reports whether the lines of before, less trailing empty
-// lines and with one CR removed from each, end with the lines of paragraph.
+// lines and with one CR removed from each, end with the lines of paragraph,
+// less its trailing empty lines as endLine writes it.
 func endsWithParagraph(before, paragraph string) bool {
 	lines := strings.Split(strings.TrimSuffix(before, "\n"), "\n")
 	for i := range lines {
@@ -457,7 +537,7 @@ func endsWithParagraph(before, paragraph string) bool {
 	for len(lines) > 0 && lines[len(lines)-1] == "" {
 		lines = lines[:len(lines)-1]
 	}
-	want := strings.Split(strings.TrimSuffix(paragraph, "\n"), "\n")
+	want := strings.Split(strings.TrimRight(paragraph, "\n"), "\n")
 	if len(want) > len(lines) {
 		return false
 	}

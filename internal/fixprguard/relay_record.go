@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // RelayRecordPrefix starts a relay review's record line. It shares no prefix
@@ -91,14 +92,9 @@ func (w *Worktree) RelayRecord(ctx context.Context, req RelayRecordRequest) (Rel
 	if err != nil {
 		return RelayRecordResult{}, err
 	}
-	fixed, err := checkFixMessage(fixMessage, req.PR, req.Token.PromptID())
+	fixed, err := checkFixMessage(fixMessage, req.PR, req.Token.PromptID(), checked.result.findings)
 	if err != nil {
 		return RelayRecordResult{}, err
-	}
-	for _, n := range fixed {
-		if !slices.ContainsFunc(checked.result.findings, func(f FindingIndex) bool { return f.Number == n }) {
-			return RelayRecordResult{}, &GitStateError{Parts: []string{PartHead}}
-		}
 	}
 	if !slices.Equal(sortedInts(req.Fixed), fixed) {
 		return RelayRecordResult{}, fmt.Errorf("%w: the fixed findings are not the fix commit's", ErrInvalidInput)
@@ -168,16 +164,24 @@ func (w *Worktree) checkRecordCommit(ctx context.Context, token RelayToken, fix,
 // as the fix commit, so another prompt's fix commit, or one whose body
 // relay-finish refuses, is never recorded or pushed; a commit made by hand in
 // relay-finish's exact form is not told apart. Contract:
-// the message is RelayCommitSubject for pr and prompt, an empty line, and a
-// body that passes checkRelayCommitBody for its own F<n> numbers, ending in one
-// LF, as relay-finish stores it; it returns those numbers, sorted. Anything
-// else is a GitStateError on head: the commit is to be inspected, not retried.
-func checkFixMessage(message string, pr PRNumber, prompt RelayPromptID) ([]int, error) {
+// the message is valid UTF-8, RelayCommitSubject for pr and prompt, an empty
+// line, and a body of at most maxTextFileBytes that passes
+// checkRelayCommitBody for its own F<n> numbers, ending in one LF, as
+// relay-finish stores it; every number is one of findings, the well-formed
+// findings; it returns those numbers, sorted. Anything else is a
+// GitStateError on head: the commit is to be inspected, not retried.
+func checkFixMessage(message string, pr PRNumber, prompt RelayPromptID, findings []FindingIndex) ([]int, error) {
 	subject, body, ok := strings.Cut(message, "\n\n")
 	numbers := fixCommitNumbers(body)
-	if !ok || len(numbers) == 0 || subject != RelayCommitSubject(pr, prompt) || !strings.HasSuffix(body, "\n") ||
+	if !ok || len(numbers) == 0 || !utf8.ValidString(message) || len(body) > maxTextFileBytes ||
+		subject != RelayCommitSubject(pr, prompt) || !strings.HasSuffix(body, "\n") ||
 		strings.HasSuffix(body, "\n\n") || checkRelayCommitBody(body, numbers) != nil {
 		return nil, &GitStateError{Parts: []string{PartHead}}
+	}
+	for _, n := range numbers {
+		if !slices.ContainsFunc(findings, func(f FindingIndex) bool { return f.Number == n }) {
+			return nil, &GitStateError{Parts: []string{PartHead}}
+		}
 	}
 	return numbers, nil
 }

@@ -158,6 +158,22 @@ func TestRelaySectionWithoutFix(t *testing.T) {
 	}
 }
 
+// TestRelaySectionRecordsUnreachable: when the git directory cannot be found
+// after the description is written, the records' removal fails as git's
+// failure (exit 1, git-failed), not as the caller's input (exit 2).
+func TestRelaySectionRecordsUnreachable(t *testing.T) {
+	t.Parallel()
+	f := newRelayFix(t)
+	steps := sectionSteps(t, f.r.head, "", true)
+	steps[len(steps)-1].Effect = func() error {
+		return os.Rename(filepath.Join(f.r.Dir, ".git"), filepath.Join(f.r.Dir, "moved-git"))
+	}
+	_, _, err := f.section(t, f.sectionRequest(t, sectionText, f.r.head, false), steps...)
+	if !errors.Is(err, ErrGitFailed) || errors.Is(err, ErrInvalidInput) {
+		t.Errorf("RelaySection = %v, want ErrGitFailed alone", err)
+	}
+}
+
 // TestRelaySectionExpectHead: the expected head is the prompt's head or
 // HEAD's record commit, a write with HEAD a record commit expects it, and the
 // push target must be at it; a wrong one stops before gh runs, so the
@@ -277,6 +293,15 @@ func TestRelayPushChecks(t *testing.T) {
 			f.r.Git("reset", "-q", "--hard", f.record)
 			return nil
 		}, func(f relayRecorded) string { return f.record }, ErrGitStateChanged},
+		// A pair in the tools' forms whose fixed finding is not a finding of
+		// the result file, which relay-record refuses.
+		{"fix_not_a_finding", func(t *testing.T, f *relayRecorded) []cmdrunnertestutil.Step {
+			tree := strings.TrimSpace(f.r.Git("rev-parse", f.fix+"^{tree}"))
+			subject := RelayCommitSubject(mustPR(t), f.prompt.PromptID)
+			f.fix = strings.TrimSpace(f.r.Git("commit-tree", tree, "-p", f.r.head, "-m", subject+"\n\nF2: x"))
+			f.forgeRecord(t, func(m string) string { return strings.Replace(m, "fixed F1)", "fixed F2)", 1) })
+			return nil
+		}, func(f relayRecorded) string { return f.record }, ErrGitStateChanged},
 		{"result_changed", func(t *testing.T, f *relayRecorded) []cmdrunnertestutil.Step {
 			f.writeResult(t, f.validResult()+"\n")
 			return nil
@@ -380,6 +405,12 @@ func TestRelaySectionStops(t *testing.T) {
 		{"current_body_mention", sectionText, true, func(t *testing.T, f relayFix) []cmdrunnertestutil.Step {
 			return sectionSteps(t, f.r.head, "ping @CodeRabbitAI\n", false)
 		}, nil, ErrCurrentBodyMention},
+		// The mention is in the subsection the edit replaces, so the body to
+		// write no longer holds it: only the check of the current body stops.
+		{"current_body_mention_replaced", sectionText, true, func(t *testing.T, f relayFix) []cmdrunnertestutil.Step {
+			body := RelaySectionHeading + "\n\n" + relaySubheadingPrefix + f.prompt.PromptID.String() + "\n\nping @CodeRabbitAI\n"
+			return sectionSteps(t, f.r.head, body, false)
+		}, nil, ErrCurrentBodyMention},
 		{"body_too_large", sectionText, true, func(t *testing.T, f relayFix) []cmdrunnertestutil.Step {
 			return sectionSteps(t, f.r.head, strings.Repeat("x", maxTextFileBytes-10), false)
 		}, nil, ErrBodyTooLarge},
@@ -451,6 +482,11 @@ func TestReadSectionFile(t *testing.T) {
 		{"heading_first", "# Title\n", false},
 		{"heading_later", "a\n### F1\n", false},
 		{"heading_no_space", "a\n#tag\n", false},
+		{"heading_indented", "a\n ## x\n", false},
+		{"hash_indented", "a\n   #tag\n", false},
+		{"setext_equals", "a\n===\n", false},
+		{"setext_dashes", "a\n--- \n", false},
+		{"list_item", "- a\n-- b\n", true},
 		{"tab", "a\tb\n", false},
 		{"cr", "a\r\n", false},
 	} {
@@ -526,6 +562,14 @@ func TestRelaySectionEdit(t *testing.T) {
 		{"correction_before_section", "intro\n\n" + h + "\n\n" + other, corr, "intro\n\n" + corr + "\n" + h + "\n\n" + other + "\n" + sub},
 		{"correction_present", "intro\n\n" + corr + "\n" + h + "\n\n" + sub, corr, "intro\n\n" + corr + "\n" + h + "\n\n" + sub},
 		{"correction_present_crlf", "Correction: a.\r\n\r\n" + h + "\r\n\r\n" + other, corr, "Correction: a.\r\n\r\n" + h + "\r\n\r\n" + other + "\n" + sub},
+		// endLine writes the paragraph without its trailing empty lines, so
+		// the paragraph is found again on a retry.
+		{"correction_trailing_blank", "intro\n\n" + corr + "\n" + h + "\n\n" + sub, corr + "\n\n", "intro\n\n" + corr + "\n" + h + "\n\n" + sub},
+		// Lines CommonMark reads as no closing fence and no heading of
+		// levels 1 to 3.
+		{"tilde_in_backtick_block", h + "\n\n```\n~~~\n```\n", "", h + "\n\n```\n~~~\n```\n\n" + sub},
+		{"longer_close", h + "\n\n```\nx\n`````\n", "", h + "\n\n```\nx\n`````\n\n" + sub},
+		{"level_four", h + "\n\n" + other + "#### note\n", "", h + "\n\n" + other + "#### note\n\n" + sub},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -549,6 +593,20 @@ func TestRelaySectionEdit(t *testing.T) {
 		{"heading_empty", h + "\n" + other + "##\nuser\n", "new\n"},
 		{"setext", h + "\n" + other + "User\n====\n", "new\n"},
 		{"indented_fence", " ```\n" + h + "\n ```\n", "new\n"},
+		// A closing fence CommonMark reads and the strict rule does not, in
+		// the subsection and before the section.
+		{"close_trailing_space", h + "\n### relay-0123456789abcdef\n```go\nx\n``` \n## User\nkeep\n```sh\n```\n", "new\n"},
+		{"close_indented", h + "\n### relay-0123456789abcdef\n```go\nx\n ```\n## User\nkeep\n```sh\n```\n", "new\n"},
+		{"close_before_section", "```go\nx\n```\t\n\n" + h + "\n### relay-0123456789abcdef\n## Notes\n```sh\n```\n", "new\n"},
+		// A backtick fence whose info string holds a backtick is inline code.
+		{"inline_triple", h + "\n### relay-0123456789abcdef\n```a``` b\n## User\nkeep\n```sh\n```\n", "new\n"},
+		{"h3_indented", h + "\n### relay-0123456789abcdef\nold\n ### Note\nkeep\n", "new\n"},
+		{"h3_tab", h + "\n### relay-0123456789abcdef\nold\n###\tNote\nkeep\n", "new\n"},
+		{"h3_empty", h + "\n### relay-0123456789abcdef\nold\n###\nkeep\n", "new\n"},
+		{"sub_other_form", h + "\n### relay-0123456789abcdef ###\nold\n", "new\n"},
+		{"section_trailing_space", h + " \nx\n", "new\n"},
+		{"section_closing_hashes", h + " ##\nx\n", "new\n"},
+		{"section_setext", "x\n\n" + strings.TrimPrefix(h, "## ") + "\n---\n", "new\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

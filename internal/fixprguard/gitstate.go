@@ -752,8 +752,9 @@ const (
 type headRuleKind int
 
 const (
-	// headIsCommit: HEAD is commit, and the push target is at the baseline's
-	// OID (inspect, finish, push).
+	// headIsCommit: HEAD is commit, and the push target is at the rule's
+	// remote when set (relay-changes), else at the baseline's OID (inspect,
+	// finish, push).
 	headIsCommit headRuleKind = iota
 	// headFollowsBaseline: HEAD is the baseline's commit or continues in one
 	// line from it; the push target is at the baseline's commit (review-check,
@@ -880,10 +881,13 @@ var headChecks = map[headRuleKind]headCheck{
 }
 
 // headIsCommitCheck: HEAD is the rule's commit; the push target must be at
-// the baseline's OID.
+// the rule's remote when set, else at the baseline's OID.
 func (w *Worktree) headIsCommitCheck(_ context.Context, base Baseline, head string, rule headRule) (int, string, error) {
 	if head != rule.commit {
 		return 0, "", &GitStateError{Parts: []string{PartHead}}
+	}
+	if rule.remote != "" {
+		return 0, rule.remote, nil
 	}
 	return 0, base.remoteOID, nil
 }

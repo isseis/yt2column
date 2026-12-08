@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -410,8 +411,11 @@ func TestRelayChangesAsk(t *testing.T) {
 
 // TestRelayUsageErrors: malformed arguments exit 2. Every other value of a
 // line is valid (a take token ParseRelayToken accepts, files that exist,
-// relay-prompt's files in the form it reads), so a check removed would let
-// the line go on to git or gh, which fail in the empty directory with exit 1.
+// relay-prompt's files in the form it reads). A row pins the exit code of its
+// line, not one layer: some lines are refused by the parse and again by the
+// value checks or the library before git (an omitted required flag leaves an
+// empty value they refuse too), and TestRelayRequiredFlags pins the required
+// flags in the parse alone.
 func TestRelayUsageErrors(t *testing.T) {
 	t.Parallel()
 	token := validRelayToken(t)
@@ -445,9 +449,6 @@ func TestRelayUsageErrors(t *testing.T) {
 		"changes_fix_zero":    with(cmdRelayChanges, "--fix", "F0", testPR),
 		"changes_no_fix":      with(cmdRelayChanges, testPR),
 		"changes_token_bad":   args(cmdRelayChanges, "--token", "x", "--result-digest", strings.Repeat("a", 64), "--fix", "F1", testPR),
-		// The one row two layers refuse: without the required flag the
-		// library reads the file "" before git and refuses it with exit 2 too;
-		// the row pins the exit code of the omitted flag, not one layer.
 		"finish_no_message":   with(cmdRelayFinish, "--fix", "F1", "--judged-set", strings.Repeat("a", 64), testPR),
 		"record_leading_zero": with(cmdRelayRecord, "--necessary", "01", "--optional", "0", "--rejected", "0", "--unverified", "0", "--fixed", "F1", testPR),
 		"record_negative":     with(cmdRelayRecord, "--necessary", "-1", "--optional", "0", "--rejected", "0", "--unverified", "0", "--fixed", "F1", testPR),
@@ -467,6 +468,44 @@ func TestRelayUsageErrors(t *testing.T) {
 			run := newTestRun(t, t.TempDir(), t.TempDir(), nil)
 			if code := run.Run(t, line...); code != exitUsage {
 				t.Errorf("exit %d, want %d (%s)", code, exitUsage, run.Stderr)
+			}
+		})
+	}
+}
+
+// TestRelayRequiredFlags: each relay subcommand's full command line parses,
+// and without any one of its required flags the parse refuses it, before a
+// value check or the library could.
+func TestRelayRequiredFlags(t *testing.T) {
+	t.Parallel()
+	file := writeTemp(t, "text\n")
+	oid := strings.Repeat("1", 40)
+	result := []string{"--token", "t", "--result-digest", "d"}
+	lines := map[string][]string{
+		cmdRelayTake:    {"--findings-out", file, testPR, "t"},
+		cmdRelayChanges: append(slices.Clone(result), "--fix", "F1", testPR),
+		cmdRelayFinish:  append(slices.Clone(result), "--fix", "F1", "--judged-set", "j", "--message-file", file, testPR),
+		cmdRelayRecord: append(slices.Clone(result), "--necessary", "1", "--optional", "0", "--rejected", "0",
+			"--unverified", "0", "--fixed", "F1", testPR),
+		cmdRelayPush:    append(slices.Clone(result), "--commit", oid, testPR),
+		cmdRelaySection: append(slices.Clone(result), "--section-file", file, "--expect-head", oid, testPR),
+	}
+	for name, line := range lines {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if _, err := parse(args(name, line...)); err != nil {
+				t.Fatalf("parse(full line) = %v", err)
+			}
+			// The full lines hold only required flags, each once, so every
+			// flag of the line is tried, whatever the spec lists.
+			for i, arg := range line {
+				if !strings.HasPrefix(arg, "--") {
+					continue
+				}
+				without := slices.Delete(slices.Clone(line), i, i+2)
+				if _, err := parse(args(name, without...)); !errors.Is(err, errUsage) {
+					t.Errorf("without %s: parse = %v, want errUsage", arg, err)
+				}
 			}
 		})
 	}

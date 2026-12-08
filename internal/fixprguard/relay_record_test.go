@@ -49,6 +49,9 @@ func (f relayFixed) record(t *testing.T, counts RelayCounts, fixed ...int) (Rela
 	return w.RelayRecord(t.Context(), RelayRecordRequest{PR: mustPR(t), Token: f.prompt.Token, ResultDigest: f.digest, Counts: counts, Fixed: fixed})
 }
 
+// noFix moves HEAD back to the prompt's head, as in a run that fixed nothing.
+func noFix(_ *testing.T, f relayFixed) { f.r.Git("reset", "-q", "--hard", f.r.head) }
+
 // oneNecessary counts the one finding of the accepted result.
 var oneNecessary = RelayCounts{Necessary: 1}
 
@@ -150,10 +153,12 @@ func TestRelayRecordRefuses(t *testing.T) {
 	}{
 		{"counts_short", nil, RelayCounts{}, []int{1}, ErrInvalidInput},
 		{"counts_over", nil, RelayCounts{Necessary: 1, Rejected: 1}, []int{1}, ErrInvalidInput},
-		{"counts_negative", nil, RelayCounts{Necessary: 2, Optional: -1}, []int{1}, ErrInvalidInput},
+		// Refused before git: HEAD at the prompt's head would stop them as
+		// head-drift otherwise.
+		{"counts_negative", noFix, RelayCounts{Necessary: 2, Optional: -1}, []int{1}, ErrInvalidInput},
 		{"fixed_other", nil, oneNecessary, []int{2}, ErrInvalidInput},
 		{"fixed_more", nil, oneNecessary, []int{1, 2}, ErrInvalidInput},
-		{"fixed_none", nil, oneNecessary, nil, ErrInvalidInput},
+		{"fixed_none", noFix, oneNecessary, nil, ErrInvalidInput},
 		{"work_tree", func(_ *testing.T, f relayFixed) { f.r.Write(testFile, "dirty\n") }, oneNecessary, []int{1}, ErrDirtyWorkTree},
 		{"index", func(_ *testing.T, f relayFixed) {
 			f.r.Write(testFile, "staged\n")
@@ -164,7 +169,7 @@ func TestRelayRecordRefuses(t *testing.T) {
 			writeFile(t, name, readTestFile(t, name)+"\n")
 		}, oneNecessary, []int{1}, ErrPromptChanged},
 		{"result_changed", func(t *testing.T, f relayFixed) { f.writeResult(t, f.validResult()+"\n") }, oneNecessary, []int{1}, ErrResultChanged},
-		{"no_fix_commit", func(_ *testing.T, f relayFixed) { f.r.Git("reset", "-q", "--hard", f.r.head) }, oneNecessary, []int{1}, ErrHeadDrift},
+		{"no_fix_commit", noFix, oneNecessary, []int{1}, ErrHeadDrift},
 		// A fix commit relay-finish did not make: its body breaks the body
 		// rules, or its subject names another prompt.
 		{"fix_by_hand", func(t *testing.T, f relayFixed) {
@@ -181,6 +186,19 @@ func TestRelayRecordRefuses(t *testing.T) {
 		{"fix_not_a_finding", func(t *testing.T, f relayFixed) {
 			f.replaceFix(RelayCommitSubject(mustPR(t), f.prompt.PromptID) + "\n\nF2: x\n")
 		}, oneNecessary, []int{2}, ErrGitStateChanged},
+		// Bodies relay-finish's file rules refuse: not UTF-8, and over the
+		// size limit.
+		// git rewrites a message that is not UTF-8 as Latin-1, unless the
+		// commit declares another encoding.
+		{"fix_not_utf8", func(t *testing.T, f relayFixed) {
+			tree := strings.TrimSpace(f.r.Git("rev-parse", f.fix+"^{tree}"))
+			message := RelayCommitSubject(mustPR(t), f.prompt.PromptID) + "\n\nF1: x\xff"
+			commit := strings.TrimSpace(f.r.Git("-c", "i18n.commitEncoding=latin1", "commit-tree", tree, "-p", f.r.head, "-m", message))
+			f.r.Git("reset", "-q", "--hard", commit)
+		}, oneNecessary, []int{1}, ErrGitStateChanged},
+		{"fix_too_large", func(t *testing.T, f relayFixed) {
+			f.replaceFix(RelayCommitSubject(mustPR(t), f.prompt.PromptID) + "\n\nF1: " + strings.Repeat("x", maxTextFileBytes) + "\n")
+		}, oneNecessary, []int{1}, ErrGitStateChanged},
 		// No F<n> line: relay-finish never makes a fix commit without a fix.
 		{"fix_without_fix_line", func(t *testing.T, f relayFixed) {
 			f.replaceFix(RelayCommitSubject(mustPR(t), f.prompt.PromptID) + "\n\nEditorial correction: x\n")
