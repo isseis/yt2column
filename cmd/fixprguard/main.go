@@ -7,8 +7,8 @@
 // Every subcommand is stateless. Standard output is JSON (fence prints the
 // fenced block itself) and carries the protocol number; a one-line diagnostic
 // goes to standard error. The exit code is 0 to continue, 1 to stop (the
-// output's stop field names why), 2 for a usage error, and 3 when inspect
-// needs the user's answer.
+// output's stop field names why), 2 for a usage error, and 3 when inspect,
+// relay-prompt, or relay-changes needs the user's answer.
 package main
 
 import (
@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 	"time"
 
@@ -77,6 +78,16 @@ const (
 	cmdReviewState       = "review-state"
 	cmdMentions          = "mentions"
 	cmdCIChecks          = "ci-checks"
+
+	// The relay review's subcommands (/relayreview).
+	cmdRelayCheck   = "relay-check"
+	cmdRelayPrompt  = "relay-prompt"
+	cmdRelayTake    = "relay-take"
+	cmdRelayChanges = "relay-changes"
+	cmdRelayFinish  = "relay-finish"
+	cmdRelayRecord  = "relay-record"
+	cmdRelayPush    = "relay-push"
+	cmdRelaySection = "relay-section"
 )
 
 // The flags.
@@ -97,6 +108,26 @@ const (
 	flagRequest     = "request"
 	flagObservedBot = "observed-bot"
 	flagHead        = "head"
+
+	flagInputs          = "inputs"
+	flagAnswers         = "answers"
+	flagMaterial        = "material"
+	flagAcceptOpen      = "accept-open"
+	flagFindingsOut     = "findings-out"
+	flagToken           = "token"
+	flagResultDigest    = "result-digest"
+	flagFix             = "fix"
+	flagAcceptExecution = "accept-execution"
+	flagMessageFile     = "message-file"
+	flagNecessary       = "necessary"
+	flagOptional        = "optional"
+	flagRejected        = "rejected"
+	flagUnverified      = "unverified"
+	flagFixed           = "fixed"
+	flagSectionFile     = "section-file"
+	flagCorrectionFile  = "correction-file"
+	flagExpectHead      = "expect-head"
+	flagCheck           = "check"
 )
 
 // positional says what positional argument a subcommand takes.
@@ -107,6 +138,7 @@ const (
 	argOptionalPR            // a PR number; the current branch's PR when omitted
 	argRequiredPR
 	argFile
+	argPRAndToken // relay-take: the PR, then the take token
 )
 
 // spec declares a subcommand's flags, the ones it requires (--protocol is
@@ -164,6 +196,41 @@ var specs = map[string]spec{
 		flags:  []string{flagHead},
 		arg:    argRequiredPR,
 		usesGH: true,
+	},
+	cmdRelayCheck: {arg: argRequiredPR, usesGH: true},
+	cmdRelayPrompt: {
+		flags:    []string{flagInputs, flagAnswers, flagMaterial, flagAcceptOpen},
+		required: []string{flagInputs, flagAnswers, flagMaterial},
+		arg:      argRequiredPR,
+		usesGH:   true,
+	},
+	cmdRelayTake: {flags: []string{flagFindingsOut}, required: []string{flagFindingsOut}, arg: argPRAndToken, usesGH: true},
+	cmdRelayChanges: {
+		flags:    []string{flagToken, flagResultDigest, flagFix},
+		required: []string{flagToken, flagResultDigest, flagFix},
+		arg:      argRequiredPR,
+	},
+	cmdRelayFinish: {
+		flags:    []string{flagToken, flagResultDigest, flagFix, flagJudgedSet, flagAcceptExecution, flagMessageFile},
+		required: []string{flagToken, flagResultDigest, flagFix, flagJudgedSet, flagMessageFile},
+		arg:      argRequiredPR,
+	},
+	cmdRelayRecord: {
+		flags:    []string{flagToken, flagResultDigest, flagNecessary, flagOptional, flagRejected, flagUnverified, flagFixed},
+		required: []string{flagToken, flagResultDigest, flagNecessary, flagOptional, flagRejected, flagUnverified, flagFixed},
+		arg:      argRequiredPR,
+	},
+	cmdRelayPush: {
+		flags:    []string{flagToken, flagResultDigest, flagCommit},
+		required: []string{flagToken, flagResultDigest, flagCommit},
+		arg:      argRequiredPR,
+		usesGH:   true,
+	},
+	cmdRelaySection: {
+		flags:    []string{flagToken, flagResultDigest, flagSectionFile, flagCorrectionFile, flagExpectHead, flagCheck},
+		required: []string{flagToken, flagResultDigest, flagSectionFile, flagExpectHead},
+		arg:      argRequiredPR,
+		usesGH:   true,
 	},
 }
 
@@ -225,6 +292,9 @@ type invocation struct {
 	values map[string]string
 	multi  map[string][]string
 	arg    string
+	// arg2 is the second positional argument, of the subcommands that take
+	// two (relay-take's token).
+	arg2 string
 }
 
 // multiFlags are the flags that may be given more than once; each collects
@@ -237,7 +307,13 @@ var multiFlags = map[string]struct{}{
 	flagReviewer:    {},
 	flagRequest:     {},
 	flagObservedBot: {},
+	flagAcceptOpen:  {},
+	flagFix:         {},
+	flagFixed:       {},
 }
+
+// boolFlags are the flags that take no value: given, they hold "true".
+var boolFlags = map[string]struct{}{flagCheck: {}}
 
 // flagValue stores one flag of an invocation. A multi flag (multiFlags)
 // collects every value; any other flag given twice is an error, so a later
@@ -249,6 +325,19 @@ type flagValue struct {
 }
 
 func (f flagValue) String() string { return "" }
+
+// boolFlagValue is a flag of boolFlags: it takes no value on the command
+// line, and the only value it accepts is the one flag passes for none.
+type boolFlagValue struct{ flagValue }
+
+func (boolFlagValue) IsBoolFlag() bool { return true }
+
+func (f boolFlagValue) Set(s string) error {
+	if s != "true" {
+		return fmt.Errorf("%w: --%s takes no value", errUsage, f.name)
+	}
+	return f.flagValue.Set(s)
+}
 
 func (f flagValue) Set(s string) error {
 	if f.multi {
@@ -278,7 +367,12 @@ func parse(args []string) (invocation, error) {
 	flags.SetOutput(io.Discard)
 	for _, name := range append([]string{flagProtocol}, sp.flags...) {
 		_, multi := multiFlags[name]
-		flags.Var(flagValue{inv: &inv, name: name, multi: multi}, name, "")
+		value := flagValue{inv: &inv, name: name, multi: multi}
+		if _, ok := boolFlags[name]; ok {
+			flags.Var(boolFlagValue{value}, name, "")
+			continue
+		}
+		flags.Var(value, name, "")
 	}
 	if err := flags.Parse(args[1:]); err != nil {
 		return invocation{}, fmt.Errorf("%w: %w", errUsage, err)
@@ -293,28 +387,34 @@ func parse(args []string) (invocation, error) {
 	if inv.values[flagProtocol] != strconv.Itoa(fixprguard.Protocol) {
 		return invocation{}, fmt.Errorf("%w: --protocol does not match this binary's %d", errUsage, fixprguard.Protocol)
 	}
-	switch sp.arg {
-	case argNone:
-		if flags.NArg() != 0 {
-			return invocation{}, errUsage
-		}
-	case argOptionalPR:
-		if flags.NArg() > 1 {
-			return invocation{}, errUsage
-		}
-		inv.arg = flags.Arg(0)
-	case argRequiredPR, argFile:
-		if flags.NArg() != 1 {
-			return invocation{}, errUsage
-		}
-		inv.arg = flags.Arg(0)
-	}
-	// An empty argument is not an omitted one: it is refused, not read as
-	// the current branch's PR.
-	if flags.NArg() == 1 && inv.arg == "" {
-		return invocation{}, fmt.Errorf("%w: empty argument", errUsage)
+	if err := readPositional(sp.arg, flags.Args(), &inv); err != nil {
+		return invocation{}, err
 	}
 	return inv, nil
+}
+
+// readPositional reads the positional arguments of kind into inv. An empty
+// argument is not an omitted one: it is refused, not read as the current
+// branch's PR.
+func readPositional(kind positional, args []string, inv *invocation) error {
+	var want []*string
+	switch kind {
+	case argNone:
+	case argOptionalPR, argRequiredPR, argFile:
+		want = []*string{&inv.arg}
+	case argPRAndToken:
+		want = []*string{&inv.arg, &inv.arg2}
+	}
+	if len(args) > len(want) || (kind != argOptionalPR && len(args) != len(want)) {
+		return errUsage
+	}
+	if slices.Contains(args, "") {
+		return fmt.Errorf("%w: empty argument", errUsage)
+	}
+	for i, a := range args {
+		*want[i] = a
+	}
+	return nil
 }
 
 // run parses args, runs the subcommand, writes its output, and returns the
@@ -372,6 +472,11 @@ type stopReport struct {
 	// Output is the fenced tail of a failed build check's output: text from
 	// code the round may have changed.
 	Output string `json:"output,omitempty"`
+	// Baseline is the take token's baseline, on a relay review's
+	// git-state-changed, for the record comparison of the guide's 8.1.
+	Baseline *fixprguard.Baseline `json:"baseline,omitempty"`
+	// Rule names the rule a rejected result file broke (result-rejected).
+	Rule fixprguard.RelayRejection `json:"rule,omitempty"`
 }
 
 func stopOutput(err error) stopReport {
@@ -385,6 +490,13 @@ func stopOutput(err error) stopReport {
 	if buildErr, ok := errors.AsType[*fixprguard.BuildCheckError](err); ok {
 		report.Stage = buildErr.Stage
 		report.Output = buildErr.Output.Text
+	}
+	if relayErr, ok := errors.AsType[*relayStop](err); ok && report.Stop == fixprguard.StopGitStateChanged {
+		base := relayErr.base
+		report.Baseline = &base
+	}
+	if rejectErr, ok := errors.AsType[*fixprguard.ResultRejectedError](err); ok {
+		report.Rule = rejectErr.Rule
 	}
 	return report
 }
@@ -403,10 +515,25 @@ func encode(v any) ([]byte, error) {
 // worktreeCommands are the subcommands that start no gh: they take the
 // command line and the work tree only.
 var worktreeCommands = map[string]func(context.Context, invocation, *fixprguard.Worktree) (any, int, error){
-	cmdFinish:      finish,
-	cmdPush:        push,
-	cmdReviewCheck: reviewCheck,
-	cmdReviewPush:  reviewPush,
+	cmdFinish:       finish,
+	cmdPush:         push,
+	cmdReviewCheck:  reviewCheck,
+	cmdReviewPush:   reviewPush,
+	cmdRelayChanges: relayChanges,
+	cmdRelayFinish:  relayFinish,
+	cmdRelayRecord:  relayRecord,
+}
+
+// ghWorktreeCommands are the subcommands that run both gh and git.
+var ghWorktreeCommands = map[string]func(context.Context, invocation, env, *fixprguard.Worktree) (any, int, error){
+	cmdBegin:        begin,
+	cmdInspect:      inspect,
+	cmdReviewBegin:  reviewBegin,
+	cmdRelayCheck:   relayCheck,
+	cmdRelayPrompt:  relayPrompt,
+	cmdRelayTake:    relayTake,
+	cmdRelayPush:    relayPush,
+	cmdRelaySection: relaySection,
 }
 
 // execute runs one parsed subcommand. It returns the output (a string is
@@ -419,19 +546,16 @@ func execute(ctx context.Context, inv invocation, e env) (any, int, error) {
 	if run, ok := worktreeCommands[inv.name]; ok {
 		return run(ctx, inv, w)
 	}
+	if run, ok := ghWorktreeCommands[inv.name]; ok {
+		return run(ctx, inv, e, w)
+	}
 	switch inv.name {
 	case cmdHead:
 		return head(ctx, inv, e)
 	case cmdList:
 		return list(ctx, inv, e)
-	case cmdBegin:
-		return begin(ctx, inv, e, w)
 	case cmdFence:
 		return fence(inv, e)
-	case cmdInspect:
-		return inspect(ctx, inv, e, w)
-	case cmdReviewBegin:
-		return reviewBegin(ctx, inv, e, w)
 	case cmdReply:
 		return reply(ctx, inv, e)
 	case cmdEditPR:

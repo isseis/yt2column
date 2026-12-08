@@ -546,23 +546,76 @@ func TestFinishEmptyJudgedSet(t *testing.T) {
 
 func TestFinishBuildCheckFailureOutput(t *testing.T) {
 	t.Parallel()
+	const limit = 16384
+	const tail = "FAIL tail"
+	for _, tc := range []struct {
+		name   string
+		stdout string
+		stderr string
+	}{
+		{
+			// Stdout alone fits within the limit, but stdout+stderr exceeds it;
+			// distinct bytes before and after the cut point pin tail slicing.
+			name:   "exceeds_limit",
+			stdout: strings.Repeat("a", len(tail)) + strings.Repeat("b", limit-len(tail)),
+			stderr: tail,
+		},
+		{
+			name:   "exact_limit",
+			stdout: strings.Repeat("x", limit-len(tail)),
+			stderr: tail,
+		},
+		{
+			name:   "below_limit",
+			stdout: "pkg output\n",
+			stderr: tail,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			p := prepareRound(t, fixTestFile)
+			head := p.r.Head()
+			failing := makeStep(StageTest, nil)
+			failing.Err = &cmdrunner.ExitError{Code: 2, Stdout: []byte(tc.stdout), Stderr: []byte(tc.stderr)}
+			_, _, err := p.finish(t, makeStep(StageFmt, nil), failing)
+			buildErr, ok := errors.AsType[*BuildCheckError](err)
+			if !ok || !errors.Is(err, ErrBuildChecksFailed) || buildErr.Stage != StageTest {
+				t.Fatalf("Finish = %v, want a test stage *BuildCheckError", err)
+			}
+			text := buildErr.Output.Text
+			begin := fenceBeginPrefix + buildErr.Output.Nonce + "\n"
+			end := "\n" + fenceEndPrefix + buildErr.Output.Nonce + "\n"
+			if !strings.HasPrefix(text, begin) || !strings.HasSuffix(text, end) {
+				t.Fatalf("output is not fenced: %.80q", text)
+			}
+			inner := strings.TrimSuffix(strings.TrimPrefix(text, begin), end)
+			combined := tc.stdout + tc.stderr
+			want := combined[max(0, len(combined)-limit):]
+			if inner != want {
+				t.Errorf("output tail length = %d (want %d); head = %q (want %q), tail = %q (want %q)",
+					len(inner), len(want),
+					inner[:min(16, len(inner))], want[:min(16, len(want))],
+					inner[max(0, len(inner)-16):], want[max(0, len(want)-16):])
+			}
+			p.wantNoCommit(t, head)
+		})
+	}
+}
+
+func TestFinishBuildCheckFenceFailure(t *testing.T) {
+	t.Parallel()
 	p := prepareRound(t, fixTestFile)
 	head := p.r.Head()
-	stdout := strings.Repeat("o", maxBuildOutputTail)
 	failing := makeStep(StageTest, nil)
-	failing.Err = &cmdrunner.ExitError{Code: 2, Stdout: []byte(stdout), Stderr: []byte("FAIL tail")}
-	_, _, err := p.finish(t, makeStep(StageFmt, nil), failing)
-	buildErr, ok := errors.AsType[*BuildCheckError](err)
-	if !ok || !errors.Is(err, ErrBuildChecksFailed) || buildErr.Stage != StageTest {
-		t.Fatalf("Finish = %v, want a test stage *BuildCheckError", err)
+	failing.Err = &cmdrunner.ExitError{Code: 2, Stdout: []byte("out"), Stderr: []byte("FAIL")}
+	w, _ := newTestWorktree(t, p.r.Dir, p.r.Home, makeStep(StageFmt, nil), failing)
+	w.rand = fixedNonces()
+	_, err := w.Finish(t.Context(), p.base, p.judged, FinishRequest{PR: mustPR(t)})
+	if !errors.Is(err, ErrBuildChecksFailed) {
+		t.Fatalf("Finish = %v, want ErrBuildChecksFailed", err)
 	}
-	text := buildErr.Output.Text
-	if !strings.HasPrefix(text, fenceBeginPrefix+buildErr.Output.Nonce+"\n") || !strings.HasSuffix(text, fenceEndPrefix+buildErr.Output.Nonce+"\n") {
-		t.Errorf("output is not fenced: %.80q", text)
-	}
-	inner := strings.TrimSuffix(strings.TrimPrefix(text, fenceBeginPrefix+buildErr.Output.Nonce+"\n"), "\n"+fenceEndPrefix+buildErr.Output.Nonce+"\n")
-	if len(inner) != maxBuildOutputTail || !strings.HasSuffix(inner, "FAIL tail") {
-		t.Errorf("output tail is %d bytes ending %q", len(inner), inner[max(0, len(inner)-12):])
+	if _, ok := errors.AsType[*BuildCheckError](err); ok {
+		t.Errorf("a fence failure carries target output: %v", err)
 	}
 	p.wantNoCommit(t, head)
 }

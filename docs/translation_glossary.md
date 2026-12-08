@@ -120,6 +120,15 @@
 | 割り当て | quota | 自動レビュアーが一定時間に受け付けるレビューの回数の上限 |
 | 利用枠 | usage limit | レビューが消費する上限の総称。ハーネスの利用枠（ハーネスの契約で決まる、セッションやサブエージェントが使う LLM の使用量の上限）と、自動レビュアーの割り当ての 2 種類がある。人のレビューは利用枠を消費しない（`docs/dev/guides/review_system.md`、タスク 0148） |
 | 系統 | model family | レビューをするモデルの提供元の区別（Anthropic、Gemini、DeepSeek など）。同じ系統のモデルは同じ見落としをしやすいので、レビューの偏りを見る単位にする。背後のモデルをリポジトリが記録していない自動レビュアー（CodeRabbit、Sourcery AI）は、サービスの名前を系統として書く（タスク 0148） |
+| 系列 | model series | 版を除いたモデルの名前（Opus、Fable、Neon など）。同じ系統の中のモデルの区別で、`docs/dev/guides/review_system.md` の 2.7 の対応表と、`.claude/commands/_context.md` の「Model families」の表で使う（タスク 0154） |
+| 受け渡しのレビュー | relay review | 作成者とは別のエージェントが、ファイルの受け渡しで行う追加の PR レビュー。`/relayreview` が扱い、プロンプトのフェーズと結果のフェーズに分かれる（ADR-0060、タスク 0154） |
+| プロンプトのファイル | prompt file | 受け渡しのレビューで、プロンプトのフェーズが `build/` の下に書き、レビュアーが読んで従うファイル（タスク 0154） |
+| 結果のファイル | result file | 受け渡しのレビューで、レビュアーが `build/` の下に書き、結果のフェーズが信頼しない入力として検査するファイル（タスク 0154） |
+| 先頭の宣言 | header | 結果のファイルの先頭に置く、レビュアーのモデル・系統・見た範囲・プロンプトの識別子の宣言。自己申告で、確かめられない（タスク 0154） |
+| プロンプトの識別子 | prompt ID | 受け渡しのレビューの 1 回のプロンプトを指す識別子。プロンプトと結果のファイルの名前、PR 本文の小見出し、記録の行に現れる（タスク 0154） |
+| 受け渡しの識別子 | token | プロンプトのフェーズが出し、結果のフェーズの引数に渡す不透明な文字列。中身を読まずにそのまま渡す（`docs/dev/guides/fixprguard_guide.md` の 5 章、タスク 0154） |
+| head のずれ | head drift | 受け渡しのレビューで、プロンプトのフェーズの後に、手元の HEAD、push 先、GitHub の PR の head のどれかがプロンプトの head から動いたこと。`fixprguard` は `head-drift` で止まる（タスク 0154） |
+| 必要・任意・棄却・未検証（受け渡しのレビュー） | necessary / optional / rejected / unverified | 受け渡しのレビューの結果のフェーズで、指摘を分ける 4 つの区分。`_lib/triage-pattern.md` の `verdict` と `severity` に当てる。ほかのレビューの記録の行の「退けた」（rejected）と「判断のつかない」（unclear）は、既存の語として残す（タスク 0154） |
 | 全体像の水準の事実 | overview-level fact | レビュー体制の解説ガイド（`docs/dev/guides/review_system.md`）が持つ事実の粒度。これを変える PR は、同じ PR でガイドを直す。定義はガイドの冒頭にある。ガイドができるまでは、タスク 0148 の要件定義書の「要件定義の際に決めたこと」にある（ADR-0013 の決定 2） |
 | 手動の PR レビュー | manual PR review | 依頼のコメントで始まる CodeRabbit または Sourcery AI の PR レビュー。依頼のコメントは、利用者のアカウントが書いた、前後の空白を除く本文が `_context.md` の「PR reviewers」表の `Accepted requests` の値のどれかと等しいコメント。CodeRabbit・Sourcery AI とも、PR レビューはこの手動の PR レビューだけで運用する（0118 要件定義書 3.1、0138 要件定義書） |
 | 完了の印 | completion marker | 手動の PR レビューが、あるコミットまでのレビューを終えたことを示す、CodeRabbit または Sourcery AI の CheckRun の値。`fixprguard review-state` が `markers` として読む（0118 設計書 3.3） |

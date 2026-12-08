@@ -90,6 +90,16 @@ var (
 	// ErrResultRejected reports a result file of another form; a
 	// *ResultRejectedError names the rule.
 	ErrResultRejected = errors.New("result file rejected")
+	// ErrResultChanged reports a result file whose digest is not the one
+	// relay-take printed.
+	ErrResultChanged = errors.New("result file changed")
+	// ErrSectionAmbiguous reports a PR description in which the relay
+	// review's section cannot be told apart: two sections, two subsections
+	// of the prompt, or a code block left open, before or after the edit.
+	ErrSectionAmbiguous = errors.New("PR body section is ambiguous")
+	// ErrBodyTooLarge reports a PR description over maxTextFileBytes after
+	// the relay review's section is written into it.
+	ErrBodyTooLarge = errors.New("PR body over the limit")
 
 	// errMention rejects post text that contains any mention in
 	// RejectedMentions: a post from the user's account must not invoke an
@@ -131,6 +141,20 @@ const (
 	StopResponseRejected   = "response-rejected"
 	StopBuildChecksFailed  = "build-checks-failed"
 	StopGitFailed          = "git-failed"
+	// The relay review's stop kinds.
+	StopTokenStale       = "token-stale"
+	StopInputsVersion    = "inputs-version"
+	StopPRClosed         = "pr-closed"
+	StopBaseNotMain      = "base-not-main"
+	StopWrongBranch      = "wrong-branch"
+	StopHeadDrift        = "head-drift"
+	StopMissingFile      = "missing-file"
+	StopNotRegular       = "not-regular"
+	StopPromptChanged    = "prompt-changed"
+	StopResultChanged    = "result-changed"
+	StopResultRejected   = "result-rejected"
+	StopSectionAmbiguous = "section-ambiguous"
+	StopBodyTooLarge     = "body-too-large"
 	// StopFailed covers any other failure, so no failure goes unnamed.
 	StopFailed = "failed"
 )
@@ -139,7 +163,9 @@ const (
 func StopKinds() []string {
 	return []string{
 		StopDirtyWorkTree, StopCrossRepository, StopGitStateChanged, StopJudgedSetChanged, StopThreadCap,
-		StopChangeCap, StopThreadChanged, StopThreadNotTrusted, StopReplyNotResolved, StopCurrentBodyMention, StopResponseRejected, StopBuildChecksFailed, StopGitFailed, StopFailed,
+		StopChangeCap, StopThreadChanged, StopThreadNotTrusted, StopReplyNotResolved, StopCurrentBodyMention, StopResponseRejected, StopBuildChecksFailed, StopGitFailed,
+		StopTokenStale, StopInputsVersion, StopPRClosed, StopBaseNotMain, StopWrongBranch, StopHeadDrift, StopMissingFile, StopNotRegular,
+		StopPromptChanged, StopResultChanged, StopResultRejected, StopSectionAmbiguous, StopBodyTooLarge, StopFailed,
 	}
 }
 
@@ -175,6 +201,34 @@ func StopKind(err error) string {
 	case errors.Is(err, ErrGitFailed):
 		return StopGitFailed
 	default:
-		return StopFailed
+		return relayStopKind(err)
 	}
+}
+
+// relayStopKind names the stop kinds of the relay review's sentinels, and
+// StopFailed for any other error.
+func relayStopKind(err error) string {
+	for _, k := range []struct {
+		err  error
+		kind string
+	}{
+		{ErrTokenStale, StopTokenStale},
+		{ErrInputsVersion, StopInputsVersion},
+		{ErrPRClosed, StopPRClosed},
+		{ErrBaseNotMain, StopBaseNotMain},
+		{ErrWrongBranch, StopWrongBranch},
+		{ErrHeadDrift, StopHeadDrift},
+		{ErrMissingFile, StopMissingFile},
+		{ErrNotRegular, StopNotRegular},
+		{ErrPromptChanged, StopPromptChanged},
+		{ErrResultChanged, StopResultChanged},
+		{ErrResultRejected, StopResultRejected},
+		{ErrSectionAmbiguous, StopSectionAmbiguous},
+		{ErrBodyTooLarge, StopBodyTooLarge},
+	} {
+		if errors.Is(err, k.err) {
+			return k.kind
+		}
+	}
+	return StopFailed
 }

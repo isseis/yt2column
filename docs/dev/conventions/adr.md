@@ -404,8 +404,10 @@ description", "Squash body"). An editorial correction adds no
 
 **After the PR is created.** After the PR is created, make an editorial
 correction to an ADR in a step that carries its correction line into the PR
-description, and record it as above. Today that step is a `/fixpr` round:
-the round's Phase 6 appends its correction paragraph. Taking in `main` has no such step, so make
+description, and record it as above. Today there are two such steps: a
+`/fixpr` round, whose Phase 6 appends its correction paragraph, and the take
+phase of `/relayreview`, which adds its correction paragraph before the relay
+review section of the PR description. Taking in `main` has no such step, so make
 none of the four kinds of correction above while taking in `main`;
 renumbering follows its own rule ("Taking in `main`", step 2). A commit made
 by hand has no step that carries its correction line, so its author writes
