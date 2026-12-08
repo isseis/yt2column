@@ -119,7 +119,7 @@
 
 #### ステップ 2-1：上限を 16 KiB にする
 
-- [ ] `internal/fixprguard/worktree.go:33` の `maxBuildOutputTail = 8 << 10` を `maxBuildOutputTail = 16 << 10` にする。直前のコメント（`:31-32`）は変えない。
+- [x] `internal/fixprguard/worktree.go:33` の `maxBuildOutputTail = 8 << 10` を `maxBuildOutputTail = 16 << 10` にする。直前のコメント（`:31-32`）は変えない。
 
 **完了条件:** `make test` が通る。
 
@@ -127,31 +127,31 @@
 
 設計書 §7.1 のとおりに改める。
 
-- [ ] 期待する長さと末尾を、定数 `maxBuildOutputTail` ではなく、テストの中に書いた値 16,384 で求める。
-- [ ] どの行も、標準エラー出力は空にせず、改行で終わらない値にする（連結が改行で終わらないようにするため）。`Fence` は、改行で終わらないデータに改行を足すので（`internal/fixprguard/fence.go:49-51`）、そうしておけば区切りのブロックの中身を一意に取り出せる。
-- [ ] 16,384 バイトを超える行を作る。標準出力だけでは 16,384 バイト以下で、標準出力と標準エラー出力の連結が 16,384 バイトを超えるようにする。標準出力は、切り出す位置の前と後で違う内容にする。区切りのブロックの中身が、連結の末尾 16,384 バイトとバイト単位で一致することを確かめる。
-- [ ] 連結がちょうど 16,384 バイトの行と、16,384 バイトより短い行を作る。区切りのブロックの中身が、連結の全体と一致することを確かめる。
-- [ ] 今の確かめ（区切りの行、`stage` が `test` であること、コミットしないこと）は、どの行でも残す。
-- [ ] 壊し確認をして、コミットメッセージに書く。
+- [x] 期待する長さと末尾を、定数 `maxBuildOutputTail` ではなく、テストの中に書いた値 16,384 で求める。
+- [x] どの行も、標準エラー出力は空にせず、改行で終わらない値にする（連結が改行で終わらないようにするため）。`Fence` は、改行で終わらないデータに改行を足すので（`internal/fixprguard/fence.go:49-51`）、そうしておけば区切りのブロックの中身を一意に取り出せる。
+- [x] 16,384 バイトを超える行を作る。標準出力だけでは 16,384 バイト以下で、標準出力と標準エラー出力の連結が 16,384 バイトを超えるようにする。標準出力は、切り出す位置の前と後で違う内容にする。区切りのブロックの中身が、連結の末尾 16,384 バイトとバイト単位で一致することを確かめる。
+- [x] 連結がちょうど 16,384 バイトの行と、16,384 バイトより短い行を作る。区切りのブロックの中身が、連結の全体と一致することを確かめる。
+- [x] 今の確かめ（区切りの行、`stage` が `test` であること、コミットしないこと）は、どの行でも残す。
+- [x] 壊し確認をして、コミットメッセージに書く。
 
 **完了条件:** 3 つの行が通り、`make test` が通る。
 
 #### ステップ 2-3：区切りのブロックを作れなかったときのテストを足す
 
-- [ ] `internal/fixprguard/worktree_flow_test.go` に、`test` の `stage` の make を失敗させるテスト `TestFinishBuildCheckFenceFailure` を足す。手順は次のとおりである。
+- [x] `internal/fixprguard/worktree_flow_test.go` に、`test` の `stage` の make を失敗させるテスト `TestFinishBuildCheckFenceFailure` を足す。手順は次のとおりである。
   - 基準値と判定した集合は `prepareRound` で用意する。
   - `newTestWorktree` で `Worktree` を作り、`Worktree.rand` を失敗する reader に差し替える（`fixedNonces` に何も渡さなければ、最初の読み取りが `io.EOF` で失敗する）。
   - `fmt` の make は成功させ、`test` の make は `TestFinishBuildCheckFailureOutput` と同じく `*cmdrunner.ExitError` で失敗させたうえで、`Finish` を直接呼ぶ。
 
   make を起動できなかったときの分岐（`worktree.go:392-395`）も、`ErrBuildChecksFailed` を返し、`*BuildCheckError` を返さない。そのため、入力は `Fence` の失敗の分岐だけを通るものにする。
-- [ ] このテストは、エラーが `ErrBuildChecksFailed` であること、`*BuildCheckError` でないこと（`stage` と `output` を持たない）、コミットしないことを確かめる。
-- [ ] 壊し確認をして、コミットメッセージに書く。
+- [x] このテストは、エラーが `ErrBuildChecksFailed` であること、`*BuildCheckError` でないこと（`stage` と `output` を持たない）、コミットしないことを確かめる。
+- [x] 壊し確認をして、コミットメッセージに書く。
 
 **完了条件:** `TestFinishBuildCheckFenceFailure` が通る。
 
 #### ステップ 2-4：ガイドの上限の値を直す
 
-- [ ] `docs/dev/guides/fixprguard_guide.md:705` の `出力の末尾 8 KiB を区切りのブロックにしたもの` を `出力の末尾 16 KiB を区切りのブロックにしたもの` にする。ほかの箇所は変えない。
+- [x] `docs/dev/guides/fixprguard_guide.md:705` の `出力の末尾 8 KiB を区切りのブロックにしたもの` を `出力の末尾 16 KiB を区切りのブロックにしたもの` にする。ほかの箇所は変えない。
 
 **フェーズ 2 の完了条件:** `make fmt`・`make test`・`make lint` が通る。
 

@@ -30,7 +30,7 @@ const (
 	commitTimeout = 30 * time.Minute
 	// maxBuildOutputTail is how much of a failed target's output finish
 	// returns.
-	maxBuildOutputTail = 8 << 10
+	maxBuildOutputTail = 16 << 10
 )
 
 // The build check stages finish runs, in order. They are fixed here, never
