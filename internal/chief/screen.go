@@ -110,6 +110,9 @@ type Screen struct {
 	// NewSession is true when an OpenCode prompt screen holds no
 	// conversation, the screen after /new.
 	NewSession bool
+	// OpenCodeBackground is what the path line below an OpenCode prompt's
+	// input box says about the session's background shells.
+	OpenCodeBackground BackgroundRuns
 }
 
 // mergeQuestionText matches the question line of /runpr's merge question

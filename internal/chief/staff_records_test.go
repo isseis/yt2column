@@ -813,6 +813,7 @@ func TestStaffRecordsStrictReadOfRun(t *testing.T) {
 		"another run":        {"start", strings.Replace(start, testStaffRunID, otherStaffRunID, 1), "", nil},
 		"wrong kind":         {"start", strings.Replace(start, `"threads":0`, `"threads":"0"`, 1), "", nil},
 		"trailing data":      {"start", start + "{}", "", nil},
+		"end key input":      {"end", `{"version":1,"run":"` + testStaffRunID + `","seq":2,"ended_at":"2026-12-04T10:00:00Z","session":null,"inputs":["key"],"state":null,"head":null,"threads":null,"result":"released","outcome":null,"stop":null,"next":null}`, "", nil},
 		"end unknown member": {"end", `{"version":1,"run":"` + testStaffRunID + `","seq":2,"ended_at":"2026-12-04T10:00:00Z","session":null,"inputs":[],"state":null,"head":null,"threads":null,"result":"released","outcome":null,"stop":null,"next":null,"screen":"x"}`, "", nil},
 		"wait member twice": {"wait", `{"version":1,"version":1,"run":"` + testStaffRunID + `","seq":1,"phase":"before_send","max_assignment":0,"assignment":null,"session":null,"inputs":[],"waited_ms":0,"created_at":"2026-12-04T10:00:00Z"}`, "", func(r WorkspaceRecords) error {
 			_, err := r.StaffWaits(testStaffRunID)

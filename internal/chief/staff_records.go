@@ -17,6 +17,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/isseis/yt2column/internal/cachelock"
 	"github.com/isseis/yt2column/internal/chief/paneinput"
 	"github.com/isseis/yt2column/internal/fixprguard"
 	"github.com/isseis/yt2column/internal/privatefile"
@@ -291,6 +292,19 @@ func (r WorkspaceRecords) StaffPane() (*StaffPaneRecord, error) {
 // file already gone is not an error.
 func (h *HeldWorkspace) RemoveStaffPane() error {
 	err := privatefile.Remove(filepath.Join(h.dir, staffPaneFile))
+	if errors.Is(err, privatefile.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+// RemoveStaffActive removes staff-active.json under the workspace's
+// exclusion. Contract: only the staff subcommands call it, after they read
+// the record again under the same exclusion and found their own run with no
+// assignment left without its end, and after the run's end record was
+// written; a file already gone is not an error.
+func (h *HeldWorkspace) RemoveStaffActive() error {
+	err := privatefile.Remove(filepath.Join(h.dir, staffActiveFile))
 	if errors.Is(err, privatefile.ErrNotExist) {
 		return nil
 	}
@@ -673,13 +687,14 @@ func recordFault(file, format string, args ...any) error {
 	return fmt.Errorf("%w: %s: %s", errRecord, file, fmt.Sprintf(format, args...))
 }
 
-// checkInputs checks the SentStep names of the inputs typed.
+// checkInputs checks the SentStep names of the inputs typed: staff types a
+// reset, a model, an effort, and a command, never a key of a relay.
 func checkInputs(file string, inputs []string) error {
 	if inputs == nil {
 		return recordFault(file, "inputs missing")
 	}
 	for _, in := range inputs {
-		if s, ok := parseRecordStep(in); !ok || s == StepUnknown {
+		if s, ok := parseRecordStep(in); !ok || s == StepUnknown || s == StepKey {
 			return recordFault(file, "unknown input")
 		}
 	}
@@ -1213,6 +1228,75 @@ func (r WorkspaceRecords) StaffWaits(run string) ([]StaffWait, error) {
 		out = append(out, w)
 	}
 	return out, nil
+}
+
+// assignmentRuns lists, in order, the run IDs that have an assignment
+// record (a start or an end) in the workspace's directory.
+func (r WorkspaceRecords) assignmentRuns() ([]string, error) {
+	entries, err := os.ReadDir(r.dir)
+	if err != nil {
+		return nil, err
+	}
+	var runs []string
+	for _, e := range entries {
+		m := assignmentFileName.FindStringSubmatch(e.Name())
+		if m == nil || slices.Contains(runs, m[1]) {
+			continue
+		}
+		runs = append(runs, m[1])
+	}
+	slices.Sort(runs)
+	return runs, nil
+}
+
+// allAssignments reads every assignment of every run strictly, run by run.
+// Contract: one unreadable record makes the whole list unreadable, so an
+// assignment without its end is never missed.
+func (r WorkspaceRecords) allAssignments() ([]Assignment, error) {
+	runs, err := r.assignmentRuns()
+	if err != nil {
+		return nil, err
+	}
+	var out []Assignment
+	for _, run := range runs {
+		as, err := r.Assignments(run)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, as...)
+	}
+	return out, nil
+}
+
+// staffNextDir is the directory below a worktree's records whose exclusion
+// one staff-next call holds from its ancestry check to its end, and
+// staff-release takes before it releases. cachelock keeps one exclusion per
+// directory, and the worktree's own directory holds the worktree's
+// exclusion, so this one needs a directory of its own; its name is no
+// record's.
+const staffNextDir = "staff-next"
+
+// ErrStaffNextRunning reports that a staff-next call holds the staff
+// exclusion of the worktree, so another staff-next or a staff-release does
+// nothing now.
+var ErrStaffNextRunning = errors.New("a staff-next call is running for this worktree")
+
+// lockStaffNext takes the staff exclusion without waiting. Contract: a held
+// exclusion is ErrStaffNextRunning and nothing else is done; the directory
+// is created below the worktree's records when missing; the holder closes
+// the result, and the exclusion also ends with the process.
+func (r WorkspaceRecords) lockStaffNext() (*cachelock.Lock, error) {
+	if err := privatefile.MkdirBelow(r.dir, []string{staffNextDir}); err != nil {
+		return nil, err
+	}
+	lock, err := cachelock.Acquire(filepath.Join(r.dir, staffNextDir))
+	if errors.Is(err, cachelock.ErrLocked) {
+		return nil, ErrStaffNextRunning
+	}
+	if err != nil {
+		return nil, err
+	}
+	return lock, nil
 }
 
 // ReadStaffRunEnd reads run's end record strictly, nil when none is written.

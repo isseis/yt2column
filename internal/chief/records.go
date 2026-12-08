@@ -26,7 +26,7 @@ import (
 // Protocol is the number of the command-line and output contract. The skill
 // that drives the tool passes the same number with --protocol, so an old
 // install is refused instead of misread.
-const Protocol = 12
+const Protocol = 13
 
 // errRecord reports a record that is not in the accepted form.
 var errRecord = errors.New("unreadable record")
@@ -68,6 +68,9 @@ type Env struct {
 	XDGStateHome    string
 	Home            string
 	ClaudeConfigDir string
+	// PPID is the tool's parent process, where the staff subcommands'
+	// ancestry check starts. The entry point sets it from os.Getppid.
+	PPID int64
 }
 
 // ReadEnv reads Env with lookup, which is os.LookupEnv in the entry point.
@@ -646,6 +649,12 @@ func (s Store) existingRecords(w Worktree) (WorkspaceRecords, bool, error) {
 		return WorkspaceRecords{}, false, fmt.Errorf("%w: %s is not a directory", errRecord, dir)
 	}
 	return WorkspaceRecords{dir: dir, beforeCreate: s.beforeCreate}, true, nil
+}
+
+// absentRecords is the records of w whose directory existingRecords found
+// missing: every record reads as absent, and nothing may be written to it.
+func (s Store) absentRecords(w Worktree) WorkspaceRecords {
+	return WorkspaceRecords{dir: filepath.Join(s.dir, workspaceDirOf(w)), beforeCreate: s.beforeCreate}
 }
 
 func (r WorkspaceRecords) store() Store { return Store{dir: r.dir, beforeCreate: r.beforeCreate} }

@@ -52,6 +52,8 @@ type wantScreen struct {
 	model      string
 	effort     string
 	newSession bool
+	// background is the OpenCode path line's reading of background shells.
+	background BackgroundRuns
 	// cursor is the option the selection is on, read for single-select
 	// questions only.
 	cursor int
@@ -163,12 +165,17 @@ var claudeScreenWants = map[string]wantScreen{
 }
 
 var openCodeScreenWants = map[string]wantScreen{
-	"opencode-done.ansi":      {kind: ScreenPrompt, inputEmpty: true, model: sampleModel, effort: "high"},
+	"opencode-done.ansi":      {kind: ScreenPrompt, inputEmpty: true, model: sampleModel, effort: "high", background: BackgroundRunsNone},
 	"opencode-after-new.ansi": {kind: ScreenPrompt, inputEmpty: true, model: sampleModel, effort: "high", newSession: true},
 	// A model with no reasoning effort: one separator on the status line.
-	"opencode-model-no-effort.ansi":        {kind: ScreenPrompt, inputEmpty: true, model: "DeepSeek V4 Pro OpenCode Go", effort: "", newSession: true},
-	"opencode-input-left.ansi":             {kind: ScreenPrompt, inputLeft: "unsent draft text", model: sampleModel, effort: "high"},
-	"opencode-runpr-report.txt":            {kind: ScreenPrompt, inputEmpty: true, model: sampleModel, effort: "high"},
+	"opencode-model-no-effort.ansi": {kind: ScreenPrompt, inputEmpty: true, model: "DeepSeek V4 Pro OpenCode Go", effort: "", newSession: true},
+	"opencode-input-left.ansi":      {kind: ScreenPrompt, inputLeft: "unsent draft text", model: sampleModel, effort: "high", background: BackgroundRunsNone},
+	"opencode-runpr-report.txt":     {kind: ScreenPrompt, inputEmpty: true, model: sampleModel, effort: "high", background: BackgroundRunsNone},
+	// A shell the agent ran in the background, still running after the
+	// agent ended its response, and the same pane after the shell ended
+	// (OpenCode v2.4.3, whose status line has no reasoning effort).
+	"opencode-background-shell.ansi":       {kind: ScreenPrompt, inputEmpty: true, model: sampleModel, background: BackgroundRunsLeft},
+	"opencode-background-ended.ansi":       {kind: ScreenPrompt, inputEmpty: true, model: sampleModel, background: BackgroundRunsNone},
 	"opencode-question-single.ansi":        openCodeFruitSingle,
 	"opencode-question-single-cursor.ansi": withCursor(openCodeFruitSingle, 3),
 	"opencode-question-multi.ansi": {
@@ -295,6 +302,9 @@ func checkScreen(t *testing.T, got Screen, want wantScreen) {
 		}
 		if got.OpenCodeModel != want.model || got.OpenCodeEffort != want.effort || got.NewSession != want.newSession {
 			t.Errorf("model %q effort %q new session %v, want %q %q %v", got.OpenCodeModel, got.OpenCodeEffort, got.NewSession, want.model, want.effort, want.newSession)
+		}
+		if got.OpenCodeBackground != want.background {
+			t.Errorf("OpenCodeBackground = %v, want %v", got.OpenCodeBackground, want.background)
 		}
 		return
 	}
@@ -1152,6 +1162,42 @@ func TestOpenCodeEffort(t *testing.T) {
 			if got.Kind != c.wantKind || got.OpenCodeModel != c.wantModel || got.OpenCodeEffort != c.wantEffort {
 				t.Errorf("parseOpenCodeScreen(%q) = {Kind:%v Model:%q Effort:%q}; want {Kind:%v Model:%q Effort:%q}",
 					c.status, got.Kind, got.OpenCodeModel, got.OpenCodeEffort, c.wantKind, c.wantModel, c.wantEffort)
+			}
+		})
+	}
+}
+
+// TestOpenCodePathLineForms checks that a path line holding something
+// between the path and the context size other than the sampled shell count
+// reads as unreadable, never as no run left, and that a path with a single
+// space still reads.
+func TestOpenCodePathLineForms(t *testing.T) {
+	t.Parallel()
+	const shell = "1 shell · 22.1K (2%)"
+	cases := []struct {
+		name  string
+		edits [][2]string
+		want  BackgroundRuns
+	}{
+		{"the sampled shell count", nil, BackgroundRunsLeft},
+		{"a plural count", [][2]string{{shell, "2 shells  22.1K (2%)"}}, BackgroundRunsUnreadable},
+		{"a count without its separator", [][2]string{{shell, "1 shell  22.1K (2%)"}}, BackgroundRunsUnreadable},
+		{"a count with another item", [][2]string{{shell, "1 shell · 1 subagent  22.1K (2%)"}}, BackgroundRunsUnreadable},
+		{"another mark", [][2]string{{"↓ ", "◆ "}, {shell, "1 task  22.1K (2%)"}}, BackgroundRunsUnreadable},
+		{"a path with a space", [][2]string{{"issue-1280:is", "issue 1280:is"}}, BackgroundRunsLeft},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			edited := readScreenSample(t, "opencode-background-shell.ansi")
+			for _, e := range tc.edits {
+				if strings.Count(edited, e[0]) != 1 {
+					t.Fatalf("the sample does not hold %q once", e[0])
+				}
+				edited = strings.Replace(edited, e[0], e[1], 1)
+			}
+			got := parseOpenCodeScreen(edited)
+			if got.Kind != ScreenPrompt || got.OpenCodeBackground != tc.want {
+				t.Errorf("kind %v, background %v; want a prompt reading %v", got.Kind, got.OpenCodeBackground, tc.want)
 			}
 		})
 	}

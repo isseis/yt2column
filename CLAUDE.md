@@ -719,7 +719,10 @@ its security rules in `docs/dev/security.md` §8.
   whether an agent waits on a question and the question's shape
   (single-select, multi-select, tabbed, permission), the question and option
   texts, whether it is `/runpr`'s merge question, the unsent text left in the
-  input line, OpenCode's model and effort status line and its screen after `/new`, the NEXT of a
+  input line, OpenCode's model and effort status line and its screen after `/new`,
+  whether OpenCode's path line below its input box shows a background shell
+  count (a line of another shape reads as unreadable, which staff reads as not
+  ended), the NEXT of a
   `/runpr` report, the last report on a pane and the PR numbers it names
   (an OpenCode pane's from its screen, a Claude Code pane's from the last
   finished response of its transcript), and the transcript's record of a
@@ -730,7 +733,13 @@ its security rules in `docs/dev/security.md` §8.
   option or carries human text or annotations (an answer of an unverifiable
   shape counts as human input), of matching the human-origin lines of a
   session confirmed after `/clear` against the command staff sent in the
-  assignment record (mismatched and unreadable lines count as human input), and of the text of the last finished response; the
+  assignment record (mismatched and unreadable lines count as human input), of the background
+  runs a session started and whether each has its end notification, followed
+  by the end of the turn that took it in, or a stop (a run's start, end, and
+  stop and a turn's end are read only from the records Claude Code writes for
+  them, never from the agent's text, and a line of another shape makes the
+  answer unreadable, which staff reads as not ended), and of the
+  text of the last finished response; the
   transcript is also read for the command the human last typed among the six
   task commands and `/fixpr`, which is shown as the running command, while
   the conditions of the automatic `/mergemain` send and the warning of a

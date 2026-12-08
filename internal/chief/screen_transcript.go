@@ -157,6 +157,10 @@ func transcriptPosition(ctx context.Context, sleep func(context.Context, time.Du
 // transcript.
 const transcriptTypeUser = "user"
 
+// transcriptTypeAttachment is the type of a transcript line Claude Code
+// writes for an attachment, such as a message delivered mid-turn.
+const transcriptTypeAttachment = "attachment"
+
 // userMessageContent returns the string message.content of a "user" line.
 func userMessageContent(object strictjson.Object) (string, bool) {
 	members, err := object.Collect("type", "message")
@@ -353,7 +357,7 @@ func humanInputOf(object strictjson.Object) (in HumanInput, human, ok bool) {
 	if err != nil {
 		return HumanInput{}, false, false
 	}
-	if kind == "attachment" {
+	if kind == transcriptTypeAttachment {
 		return queuedInput(members)
 	}
 	originValue, hasOrigin := members["origin"]
@@ -681,7 +685,7 @@ func staffLineInput(object strictjson.Object, toolUses map[string]declaredToolUs
 			return HumanInput{}, false, false
 		}
 		return HumanInput{}, false, true
-	case "attachment":
+	case transcriptTypeAttachment:
 		return queuedInput(members)
 	case transcriptTypeUser:
 		if originValue, hasOrigin := members["origin"]; hasOrigin {

@@ -394,6 +394,16 @@ func TestRunUsageErrors(t *testing.T) {
 		{"create", "--issue", "12", "--pr", "34", "--protocol", protocol},
 		{"remove", "--protocol", protocol},
 		{"remove", "--workspace", "/w", "--issue", "12", "--protocol", protocol},
+		{"staff-start", "--protocol", protocol},
+		{"staff-start", "--pr", "1234567890", "--protocol", protocol},
+		{"staff-start", "--pr", "042", "--protocol", protocol},
+		{"staff-start", "--pr", "0", "--protocol", protocol},
+		{"staff-start", "--pr", "+42", "--protocol", protocol},
+		{"staff-start", "--pr", "-42", "--protocol", protocol},
+		{"staff-start", "--pr", "#42", "--protocol", protocol},
+		{"staff-start", "--pr", "", "--protocol", protocol},
+		{"staff-next", "--pr", "42", "--protocol", protocol},
+		{"staff-release", "--workspace", "/w", "--protocol", protocol},
 	} {
 		h := newHarness(t)
 		var stdout bytes.Buffer
@@ -401,6 +411,30 @@ func TestRunUsageErrors(t *testing.T) {
 		code := run(context.Background(), args, h.env, nil, h.fake.factory, time.Now, noSleep, &stdout, &stderr)
 		if code != exitUsage || stdout.Len() != 0 || stderr.Len() == 0 || len(h.fake.calls) != 0 {
 			t.Errorf("run(%v) = %d, stdout %q, stderr %q, calls %v; want a usage error that reads nothing", args, code, stdout.String(), stderr.String(), h.fake.calls)
+		}
+	}
+}
+
+// TestRunStaffSubcommands checks the entry of the staff subcommands: a PR
+// number of nine digits is accepted, and staff-next and staff-release
+// need no chief session: with no staff workflow in the worktree and no
+// Herdr to check the caller against, each is refused as not_staff_pane with
+// the check's kind and exit code 3, not as a missing session.
+func TestRunStaffSubcommands(t *testing.T) {
+	sub, flags, err := parse([]string{"staff-start", "--pr", "123456789", "--protocol", protocol})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if req, err := parseRequests(sub, flags); err != nil || req.pr.String() != "123456789" {
+		t.Errorf("staff-start with a nine-digit PR: %v, %v; want it accepted", req.pr, err)
+	}
+	for _, sub := range []string{"staff-next", "staff-release"} {
+		h := newHarness(t)
+		// Herdr fails every call, so the check cannot verify the caller.
+		h.fake.lenient = true
+		code, out := h.run(sub, "--protocol", protocol)
+		if code != exitRefused || out["reason"] != "not_staff_pane" || out["detail"] != "unverifiable" {
+			t.Errorf("%s = %d, %v; want refused, not_staff_pane, unverifiable", sub, code, out)
 		}
 	}
 }

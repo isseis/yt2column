@@ -424,7 +424,9 @@ type sendContext struct {
 	// fixprSession is the agent session of the Claude Code pane the /fixpr
 	// proposal was built for; when set, the check before the first input
 	// asks that the pane still has it, so a conversation started since is
-	// not cleared unwarned. Set only with fixpr.
+	// not cleared unwarned. Set only with fixpr, and by staff for every
+	// send to a Claude Code pane, whose human input it checked in that
+	// session.
 	fixprSession string
 	// beforeBegin, when set, runs once the check before the first input
 	// passed and before the send record is written; an error sends nothing
