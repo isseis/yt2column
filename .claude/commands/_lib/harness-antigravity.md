@@ -69,8 +69,8 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
 
    | Where `.git` is | `long-run` runs elevated from the start | `long-run` runs started in the sandbox |
    |---|---|---|
-   | Outside the work tree (an external worktree such as Herdr's: the path `git rev-parse --git-common-dir` prints is not below the work tree's root) | All (`fixprguard finish`, and the merge gate's build check targets and `git commit`) | None |
-   | Inside the work tree (the path `git rev-parse --git-common-dir` prints is below the work tree's root) | None | `fixprguard finish`, and the merge gate's build check targets and `git commit` |
+   | Outside the work tree (an external worktree such as Herdr's: the path `git rev-parse --git-common-dir` prints is not below the work tree's root) | All (`fixprguard finish`, `fixprguard relay-finish`, and the merge gate's build check targets and `git commit`) | None |
+   | Inside the work tree (the path `git rev-parse --git-common-dir` prints is below the work tree's root) | None | `fixprguard finish`, `fixprguard relay-finish`, and the merge gate's build check targets and `git commit` |
 
    - **Why everything is elevated for an external worktree:** `finish` and the
      merge gate's `git commit` (`_lib/cross-check-review.md`, "Entry 5: merge

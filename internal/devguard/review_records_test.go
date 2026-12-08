@@ -356,7 +356,7 @@ var decideRuns = []string{
 	reviewRecordsRunCoverage, reviewRecordsRunTaskDocs, reviewRecordsRunUnreviewed,
 	reviewRecordsRunAttempts, reviewRecordsRunFixes, reviewRecordsRunMergeGate,
 	reviewRecordsRunCrossCheck, reviewRecordsRunRange, reviewRecordsRunMergeRef,
-	highReviewDecisionRun, adrCandidatesRun, fixprRouteRun, stateRun,
+	highReviewDecisionRun, adrCandidatesRun, fixprRouteRun, relayInputsRun, stateRun,
 }
 
 // fixprRouteRun is the run of the fixpr-route subcommand on the PR facts file
@@ -391,6 +391,34 @@ func TestFixprRouteCallSite(t *testing.T) {
 	}
 	phase1 := doctestutil.RequireSection(t, "fixpr.md", fixpr, fixprPhase1)
 	checkDecideCallSite(t, "fixpr.md's Phase 1", phase1, fixprRouteRun)
+}
+
+// relayInputsRun is the run of the relay-inputs subcommand on the branch's
+// head. Its output goes to a scratchpad file the guard tool reads, so the
+// redirection is part of the approved line.
+const relayInputsRun = decideRunPrefix + "relay-inputs <HEAD> > <inputs-file>"
+
+// TestRelayInputsCallSite checks that only relayreview.md runs the
+// relay-inputs subcommand, and only once, and that its Material and
+// questions section has the reading of the reference, the write-out of
+// origin/main's launcher, and the run on consecutive lines, and names
+// _lib/decide-tool.md, which gives the reading of a build failure.
+func TestRelayInputsCallSite(t *testing.T) {
+	t.Parallel()
+	const caller = ".claude/commands/relayreview.md"
+	for _, rel := range doctestutil.CommandDocs(t, repositoryRoot) {
+		blockLines, _ := doctestutil.CodeTexts(doctestutil.ReadDoc(t, filepath.Join(repositoryRoot, rel)))
+		if rel != caller && slices.Contains(blockLines, relayInputsRun) {
+			t.Errorf("%s runs the relay-inputs subcommand; only %s may", rel, caller)
+		}
+	}
+	doc := doctestutil.ReadDoc(t, relayreviewPath)
+	blockLines, _ := doctestutil.CodeTexts(doc)
+	if runs := countFunc(blockLines, func(l string) bool { return l == relayInputsRun }); runs != 1 {
+		t.Errorf("relayreview.md runs the relay-inputs subcommand %d times, want once", runs)
+	}
+	section := doctestutil.RequireSection(t, "relayreview.md", doc, relayreviewMaterial)
+	checkDecideCallSite(t, "relayreview.md's "+relayreviewMaterial, section, relayInputsRun)
 }
 
 // decideToolNames are the code spans that only name the decision tool, its

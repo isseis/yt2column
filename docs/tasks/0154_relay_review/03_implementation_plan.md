@@ -322,7 +322,7 @@
   - 利用者が PR-3 のマージの後に `fixprguard` を `main` から入れ直したことを、人に確かめる（エージェントは入れない。`CLAUDE.md` の「Tool Execution Safety」）。
   - タスク 0151 が変えた `review_system.md`、ADR-0013・ADR-0050、`/fixpr` と `/runpr` の手順を読み、マージの前のクロスチェックの名前と呼ばれ方を 1.5 に記録する。ステップ 3-2 と 3-4 は、その名前で書く。
   - 完了の条件: 1.5 に、入れ直しの確かめと読んだ名前がある。
-- [ ] **ステップ 3-2: 手順の正本を書く**（設計書 2.3・3.3・3.5・3.9〜3.11・6 章）
+- [x] **ステップ 3-2: 手順の正本を書く**（設計書 2.3・3.3・3.5・3.9〜3.11・6 章）
   - 対象: `.claude/commands/relayreview.md`（新規）、`.agents/skills/relayreview/SKILL.md`（新規）
   - 設計書 3.11 の節（引数と承認、PR の確かめ、材料と問い、プロンプトの書き出し、結果の検査、判定と修正のコミットと記録の行、push と PR 本文の節）に分けて、英語で書く。ハーネスに固有の操作は `_lib/harness.md` の抽象操作で書き、上位モデルの役割もモデルを固定したワーカーも使わない（要件書 AC-32）。
   - 承認するネットワークの操作と、承認しない操作を挙げる（要件書 AC-33）。
@@ -330,7 +330,7 @@
   - `fixprguard` の呼び出しの `--protocol` は、PR-3 の後の `main` の番号にする。
   - `SKILL.md` は `.agents/skills/crosscheck/SKILL.md` と同じ形で、正本を指すだけにする。2 つのファイルは同じ commit で足す（1.3 の `TestSkillsMatchCommands`）。
   - 完了の条件: `make doc-guard` が通り、7.1 の PR-4 の `relayreview.md` の `manual` の行の項目が、それぞれ手順の文にある。
-- [ ] **ステップ 3-3: 呼び出しの場所のガードと、`_context.md`・`CLAUDE.md`**（設計書 3.12・3.13）
+- [x] **ステップ 3-3: 呼び出しの場所のガードと、`_context.md`・`CLAUDE.md`**（設計書 3.12・3.13）
   - 対象: `internal/devguard/fixpr_docs_test.go`・`review_records_test.go`・`review_mention_docs_test.go`、`cmd/fixprguard/docs_test.go`、`.claude/commands/_context.md`、`CLAUDE.md`
   - `TestFixprguardCallSites` に、`relayreview.md` の節ごとの `relay-*` の呼び出しの行を足す。
   - `TestDocumentedInvocationsParse` の表に `relayreview.md` の行を足し、8 つの `relay-*` の呼び出しをツールの引数の読み取りで確かめる。
