@@ -72,7 +72,7 @@ func TestStaffAssignmentRecordDocumented(t *testing.T) {
 }
 
 // staffRecordNames are the names the staff records accept for each kind the
-// document's list of names holds, keyed by that list's 種類 cell. Each list
+// document's list of names holds, keyed by that list's kind cell. Each list
 // is read from the code: the enumerations by their Name or String up to the
 // first value with none, and the record kinds by the constants the record
 // checks compare with.
