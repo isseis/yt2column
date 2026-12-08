@@ -305,10 +305,11 @@ M3 の `cache_set.sh` と `failure_tail.sh` は、M1 と M2 の後に走らせ�
 - **確かめ:** `makefile-precommit`、`guard-test`、`contract-unchanged`。各確かめは、少なくとも 1 つの壊し方で失敗する。
 - **予定の実行:** PR を作る前に、`/runplan` のエージェントが、フェーズ 1・2 を終えたコミットを比べるコミットにして 1 回走らせる。
 - **テスト:** コミットしない。
-- **壊しの記録:** 確かめたコミット `31c27caa5e435b7fa08f2ca1186e531a6d6b967b`。
-  - `makefile-precommit`・`guard-test`: 引数に同じコミット `07413f3f661f49c65d91be0d77c469080d9daf4b` と `07413f3f661f49c65d91be0d77c469080d9daf4b` を渡し、`-v` 削除が存在しない状態で実行。`FAIL makefile-precommit` および `FAIL guard-test`、終了コード `1`。
+- **壊しの記録:** 確かめたコミット `8631d90db5390f1b6ac26ed189109eb0b2eba8d6`。
+  - `makefile-precommit`: `Makefile` に `-v` 削除以外の変更を含むコミット対 `8aeb524337978ae7d1507dad0d7ca960ee09f28a^` と `120b54a515585813c68ebd7cf991e689ecc7852b` を渡して実行。`FAIL makefile-precommit`（`disallowed removed/added line in Makefile`）、終了コード `1`。また、同じコミット `07413f3f661f49c65d91be0d77c469080d9daf4b` 同士でも `FAIL makefile-precommit`、終了コード `1`。
+  - `guard-test`: 引数に同じコミット `07413f3f661f49c65d91be0d77c469080d9daf4b` と `07413f3f661f49c65d91be0d77c469080d9daf4b` を渡して実行。`FAIL guard-test`、終了コード `1`。
   - `contract-unchanged`: `internal/fixprguard/types.go` を変更した既存コミット対 `3f36e81b5047447f0aa88d7038a69fe7d98c9d5a^` と `3f36e81b5047447f0aa88d7038a69fe7d98c9d5a` を渡して実行。`FAIL contract-unchanged`、終了コード `1`。
-- **実行の記録:** コミット `31c27caa5e435b7fa08f2ca1186e531a6d6b967b` で実行し、全 3 項目 `PASS`（終了コード `0`）。出力と 2 つのコミットの ID は §7.4 を参照。
+- **実行の記録:** コミット `8631d90db5390f1b6ac26ed189109eb0b2eba8d6` で実行し、全 3 項目 `PASS`（終了コード `0`）。出力と 2 つのコミットの ID は §7.4 を参照。
 
 #### `_checks/failure_tail.sh`
 
