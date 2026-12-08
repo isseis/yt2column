@@ -188,6 +188,28 @@ func TestRelaySectionExpectHead(t *testing.T) {
 	}
 }
 
+// TestRelaySectionOtherPromptRecord: with HEAD at a record commit that is
+// not this prompt's (another prompt's on the same head), relay-section --check stops
+// before gh, and the prompt's records stay.
+func TestRelaySectionOtherPromptRecord(t *testing.T) {
+	t.Parallel()
+	f := newRelayRecorded(t)
+	other, err := ParseRelayPromptID("relay-0123456789abcdef")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.forgeRecord(t, func(m string) string {
+		return strings.ReplaceAll(m, f.prompt.PromptID.String(), other.String())
+	})
+	_, _, err = f.section(t, f.sectionRequest(t, sectionText, f.r.head, true))
+	if !errors.Is(err, ErrGitStateChanged) {
+		t.Errorf("RelaySection = %v, want ErrGitStateChanged", err)
+	}
+	if !f.recordsLeft(t) {
+		t.Error("the prompt's records were removed")
+	}
+}
+
 // TestRelayPushChecks: a commit that is not the record commit, a record
 // commit whose tree differs, a push target or a GitHub head that moved, and a
 // result file that changed stop the push; the remote stays.
@@ -232,6 +254,18 @@ func TestRelayPushChecks(t *testing.T) {
 		}, func(f relayRecorded) string { return f.record }, ErrGitStateChanged},
 		{"record_line_altered", func(t *testing.T, f *relayRecorded) []cmdrunnertestutil.Step {
 			f.forgeRecord(t, func(m string) string { return strings.Replace(m, "; fixed", "; Closes #12; fixed", 1) })
+			return nil
+		}, func(f relayRecorded) string { return f.record }, ErrGitStateChanged},
+		// Values of the line the tool rebuilds, and declared counts that no
+		// longer fit the findings.
+		{"record_malformed_altered", func(t *testing.T, f *relayRecorded) []cmdrunnertestutil.Step {
+			f.forgeRecord(t, func(m string) string { return strings.Replace(m, ", malformed 0;", ", malformed 1;", 1) })
+			return nil
+		}, func(f relayRecorded) string { return f.record }, ErrGitStateChanged},
+		{"record_counts_altered", func(t *testing.T, f *relayRecorded) []cmdrunnertestutil.Step {
+			f.forgeRecord(t, func(m string) string {
+				return strings.Replace(m, "necessary 1, optional 0", "necessary 1, optional 1", 1)
+			})
 			return nil
 		}, func(f relayRecorded) string { return f.record }, ErrGitStateChanged},
 		{"fix_message_forged", func(t *testing.T, f *relayRecorded) []cmdrunnertestutil.Step {
@@ -435,16 +469,23 @@ func TestReadSectionFile(t *testing.T) {
 func TestRelaySectionFilesRejected(t *testing.T) {
 	t.Parallel()
 	f := newRelayFix(t)
+	// run calls RelaySection with no gh step scripted, so a gh call fails
+	// the test, and checks that no git ran.
+	run := func(name string, req RelaySectionRequest) {
+		g, _ := relayGH(t)
+		w, router := newTestWorktree(t, f.r.Dir, f.r.Home)
+		if _, err := w.RelaySection(t.Context(), g, req); !errors.Is(err, ErrInvalidInput) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if len(router.Calls) != 0 {
+			t.Errorf("%s: git ran: %v", name, router.Calls)
+		}
+	}
 	for _, bad := range []string{"a@b\n", "## x\n"} {
-		req := f.sectionRequest(t, bad, f.r.head, true)
-		if _, _, err := f.section(t, req); !errors.Is(err, ErrInvalidInput) {
-			t.Errorf("section file %q: %v", bad, err)
-		}
-		req = f.sectionRequest(t, sectionText, f.r.head, true)
+		run("section file "+bad, f.sectionRequest(t, bad, f.r.head, true))
+		req := f.sectionRequest(t, sectionText, f.r.head, true)
 		req.CorrectionFile = writeTextFile(t, bad)
-		if _, _, err := f.section(t, req); !errors.Is(err, ErrInvalidInput) {
-			t.Errorf("correction file %q: %v", bad, err)
-		}
+		run("correction file "+bad, req)
 	}
 }
 
@@ -478,6 +519,8 @@ func TestRelaySectionEdit(t *testing.T) {
 			"crlf", "a\r\n\r\n" + h + "\r\n\r\n### relay-0123456789abcdef\r\n\r\nold\r\n\r\n## Next\r\n", "",
 			"a\r\n\r\n" + h + "\r\n\r\n" + sub + "\n## Next\r\n",
 		},
+		// A thematic break after an empty line, and "#tag", are no heading.
+		{"thematic_break", h + "\n\n" + other + "\n---\n#tag\n", "", h + "\n\n" + other + "\n---\n#tag\n\n" + sub},
 		{"heading_in_code_block", "```\n" + h + "\n```\n", "", "```\n" + h + "\n```\n\n" + h + "\n\n" + sub},
 		{"sub_in_code_block", h + "\n\n```\n### relay-0123456789abcdef\n```\n", "", h + "\n\n```\n### relay-0123456789abcdef\n```\n\n" + sub},
 		{"correction_before_section", "intro\n\n" + h + "\n\n" + other, corr, "intro\n\n" + corr + "\n" + h + "\n\n" + other + "\n" + sub},
@@ -499,6 +542,13 @@ func TestRelaySectionEdit(t *testing.T) {
 		{"open_code_block", "```\nopen\n", "new\n"},
 		{"open_tilde_block", h + "\n~~~~\n", "new\n"},
 		{"text_opens_block", "intro\n", "```\n"},
+		// Forms CommonMark reads as a heading that ends the section or as a
+		// fence, which the strict rules would not.
+		{"heading_tab", h + "\n" + other + "##\tOther\nuser\n", "new\n"},
+		{"heading_indented", h + "\n" + other + " ## Other\nuser\n", "new\n"},
+		{"heading_empty", h + "\n" + other + "##\nuser\n", "new\n"},
+		{"setext", h + "\n" + other + "User\n====\n", "new\n"},
+		{"indented_fence", " ```\n" + h + "\n ```\n", "new\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

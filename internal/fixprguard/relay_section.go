@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/isseis/yt2column/internal/gitstate"
@@ -47,7 +48,7 @@ func (w *Worktree) RelayPush(ctx context.Context, gh *GitHub, req RelayPushReque
 	if err != nil {
 		return PushResult{}, err
 	}
-	if err := w.checkRelayCommits(ctx, req.PR.number, req.Token, checked.values, req.Commit); err != nil {
+	if err := w.checkRelayCommits(ctx, req.PR.number, req.Token, checked, req.Commit); err != nil {
 		return PushResult{}, err
 	}
 	if _, err := relayPRCheck(ctx, gh, req.PR, base, checked.values, base.head); err != nil {
@@ -64,10 +65,10 @@ func (w *Worktree) RelayPush(ctx context.Context, gh *GitHub, req RelayPushReque
 }
 
 // checkRelayCommits checks the messages of the two commits relay-push is to
-// push, whose shape the head rule checked: record's parent, the fix commit
-// (checkFixMessage), and record's (checkRecordMessage), whose fixed findings
-// must be the fix commit's.
-func (w *Worktree) checkRelayCommits(ctx context.Context, pr PRNumber, token RelayToken, values relayValues, record string) error {
+// push or write the section after, whose shape the head rule checked:
+// record's parent, the fix commit (checkFixMessage), and record's
+// (checkRecordMessage), whose fixed findings must be the fix commit's.
+func (w *Worktree) checkRelayCommits(ctx context.Context, pr PRNumber, token RelayToken, checked relayChecked, record string) error {
 	_, parents, message, err := w.commitObject(ctx, record)
 	if err != nil {
 		return err
@@ -83,8 +84,7 @@ func (w *Worktree) checkRelayCommits(ctx context.Context, pr PRNumber, token Rel
 	if err != nil {
 		return err
 	}
-	rng := values.rng.Base[:relayRecordShort] + ".." + values.rng.Head[:relayRecordShort]
-	return checkRecordMessage(message, token, rng, fixed)
+	return checkRecordMessage(message, token, checked, fixed)
 }
 
 // RelaySectionHeading is the line that starts the relay review's section of
@@ -144,26 +144,19 @@ func (w *Worktree) RelaySection(ctx context.Context, gh *GitHub, req RelaySectio
 	if err := checkRelayResultRequest(req.PR.number, req.Token, req.ResultDigest); err != nil {
 		return RelaySectionResult{}, err
 	}
-	if !gitstate.ValidObjectID(req.ExpectHead) || req.SectionFile == "" {
-		return RelaySectionResult{}, fmt.Errorf("%w: relay section request", ErrInvalidInput)
-	}
-	text, err := readSectionFile(req.SectionFile)
+	text, correction, err := readSectionRequest(req)
 	if err != nil {
 		return RelaySectionResult{}, err
 	}
-	correction := ""
-	if req.CorrectionFile != "" {
-		if correction, err = readSectionFile(req.CorrectionFile); err != nil {
-			return RelaySectionResult{}, err
-		}
-	}
 	base := req.Token.Baseline()
 	rule := headRule{kind: headRelayRecorded, remote: req.ExpectHead, orAnchor: true}
+	head := ""
 	checkState := func() error {
 		state, err := w.compareRelayState(ctx, req.Token, rule, checkWithRemote)
 		if err != nil {
 			return err
 		}
+		head = state.head
 		return checkExpectHead(base.head, state.head, req.ExpectHead, req.Check)
 	}
 	if err := checkState(); err != nil {
@@ -172,6 +165,13 @@ func (w *Worktree) RelaySection(ctx context.Context, gh *GitHub, req RelaySectio
 	checked, err := w.readRelayChecked(ctx, req.PR.number, req.Token, req.ResultDigest)
 	if err != nil {
 		return RelaySectionResult{}, err
+	}
+	// A record commit HEAD is at must be this prompt's, not another
+	// prompt's on the same head.
+	if head != base.head {
+		if err := w.checkRelayCommits(ctx, req.PR.number, req.Token, checked, head); err != nil {
+			return RelaySectionResult{}, err
+		}
 	}
 	if _, err := relayPRCheck(ctx, gh, req.PR, base, checked.values, req.ExpectHead); err != nil {
 		return RelaySectionResult{}, err
@@ -206,6 +206,23 @@ func (w *Worktree) RelaySection(ctx context.Context, gh *GitHub, req RelaySectio
 		return RelaySectionResult{}, err
 	}
 	return RelaySectionResult{Protocol: Protocol, Written: true}, nil
+}
+
+// readSectionRequest checks the request's commit and reads its two files
+// (readSectionFile), before any git or gh runs.
+func readSectionRequest(req RelaySectionRequest) (text, correction string, err error) {
+	if !gitstate.ValidObjectID(req.ExpectHead) || req.SectionFile == "" {
+		return "", "", fmt.Errorf("%w: relay section request", ErrInvalidInput)
+	}
+	if text, err = readSectionFile(req.SectionFile); err != nil {
+		return "", "", err
+	}
+	if req.CorrectionFile != "" {
+		if correction, err = readSectionFile(req.CorrectionFile); err != nil {
+			return "", "", err
+		}
+	}
+	return text, correction, nil
 }
 
 // checkExpectHead holds ExpectHead to the commits relay-section may expect on
@@ -268,19 +285,26 @@ type relaySection struct {
 // starting with "# " or "## ", or at the end of the body; the subsection
 // starts at "### <id>" inside the section and ends before the next line
 // starting with "### " or at the section's end. Two sections, two
-// subsections of id, and a code block left open are ErrSectionAmbiguous.
+// subsections of id, and a code block left open are ErrSectionAmbiguous. So
+// is a line that CommonMark may read otherwise than these rules: anywhere, a
+// fence indented by one to three spaces; inside the section, a level 1 or 2
+// heading in another form (indented, followed by a tab, or with no text) or a
+// setext underline after a non-empty line. Such a line stops the write
+// rather than being read as a guess.
 func locateRelaySection(body string, id RelayPromptID) (relaySection, error) {
 	loc := relaySection{start: -1, end: -1, subStart: -1, subEnd: -1}
 	heading := relaySubheadingPrefix + id.String()
 	inSection, inSub := false, false
 	var fence byte
 	fenceLen := 0
+	prev := ""
 	for offset := 0; offset < len(body); {
-		line, next := body[offset:], len(body)
-		if i := strings.IndexByte(line, '\n'); i >= 0 {
-			line, next = line[:i], offset+i+1
+		line, next := descriptionLine(body, offset)
+		previous := prev
+		prev = line
+		if fence == 0 && relayAmbiguousLine(line, previous, inSection) {
+			return relaySection{}, ErrSectionAmbiguous
 		}
-		line = strings.TrimSuffix(line, "\r")
 		switch {
 		case fence != 0:
 			if closesFence(line, fence, fenceLen) {
@@ -322,6 +346,36 @@ func locateRelaySection(body string, id RelayPromptID) (relaySection, error) {
 	}
 	return loc, nil
 }
+
+// The lines locateRelaySection refuses as ambiguous: a fence indented by one
+// to three spaces; a level 1 or 2 heading in a form other than "# " or "## "
+// at the first column (the strict forms match no other of these); and a
+// setext underline.
+// descriptionLine returns the line of body at offset, without its LF and one
+// CR before it, and the offset of the next line.
+func descriptionLine(body string, offset int) (string, int) {
+	line, next := body[offset:], len(body)
+	if i := strings.IndexByte(line, '\n'); i >= 0 {
+		line, next = line[:i], offset+i+1
+	}
+	return strings.TrimSuffix(line, "\r"), next
+}
+
+// relayAmbiguousLine reports whether line, outside a code block and after
+// previous, is one of them: the fence anywhere, the heading and the
+// underline only inside the section.
+func relayAmbiguousLine(line, previous string, inSection bool) bool {
+	if relayOtherFence.MatchString(line) {
+		return true
+	}
+	return inSection && (relayOtherHeading.MatchString(line) || previous != "" && relaySetextUnderline.MatchString(line))
+}
+
+var (
+	relayOtherFence      = regexp.MustCompile("^ {1,3}(```|~~~)")
+	relayOtherHeading    = regexp.MustCompile(`^( {1,3}#{1,2}([ \t]|$)|#{1,2}(\t|$))`)
+	relaySetextUnderline = regexp.MustCompile(`^ {0,3}(=+|-+)[ \t]*$`)
+)
 
 // relaySectionEdit writes the prompt's subsection, "### <id>", an empty line,
 // and text, into body. Contract: with no section, the correction paragraph

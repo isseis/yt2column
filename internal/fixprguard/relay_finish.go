@@ -2,11 +2,15 @@ package fixprguard
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/isseis/yt2column/internal/gitstate"
 )
 
 // RelayCommitSubject is the subject of a relay review's fix commit. The tool
@@ -117,7 +121,20 @@ func (w *Worktree) RelayChanges(ctx context.Context, req RelayChangesRequest) (R
 	if err != nil {
 		return RelayChanges{}, err
 	}
-	return RelayChanges{Protocol: Protocol, JudgedSet: judgedSetID(changes), Changes: len(changes), Confirm: confirm}, nil
+	return RelayChanges{Protocol: Protocol, JudgedSet: relayJudgedSetID(changes, req.Fix), Changes: len(changes), Confirm: confirm}, nil
+}
+
+// relayJudgedSetID identifies the changes judged for a relay review together
+// with the fixed findings they were judged for: which changes are to be
+// confirmed depends on the fixed findings, so a confirmation given for one
+// set of them never covers another.
+func relayJudgedSetID(changes []change, fixes []int) JudgedSetID {
+	h := sha256.New()
+	gitstate.WriteField(h, string(judgedSetID(changes)))
+	for _, n := range sortedInts(fixes) {
+		gitstate.WriteField(h, strconv.Itoa(n))
+	}
+	return JudgedSetID(hex.EncodeToString(h.Sum(nil)))
 }
 
 // RelayFinishRequest is relay-finish's input.
@@ -139,8 +156,8 @@ type RelayFinishRequest struct {
 // compared with the token's baseline (relayGitStateStop sorts a difference),
 // the handoff files are read back and the result file checked again, every
 // Fix number must be a well-formed finding's, and the changes are judged
-// again as relay-changes judges them: their set must be JudgedSet
-// (ErrJudgedSetChanged), and AcceptExecution must be JudgedSet when a change
+// again as relay-changes judges them: their set, with the Fix numbers, must
+// be JudgedSet (relayJudgedSetID; ErrJudgedSetChanged), and AcceptExecution must be JudgedSet when a change
 // is to be confirmed and empty otherwise (ErrInvalidInput). Only then does it
 // run finish's order under the relay review's guard (the prompt's records and
 // the state outside the baseline), which stops on an empty judged set and
@@ -175,13 +192,13 @@ func (w *Worktree) RelayFinish(ctx context.Context, req RelayFinishRequest) (Fin
 	if err != nil {
 		return FinishResult{}, err
 	}
-	if judgedSetID(changes) != req.JudgedSet {
+	if relayJudgedSetID(changes, req.Fix) != req.JudgedSet {
 		return FinishResult{}, judgedSetChanged(changes)
 	}
 	if (len(confirm) == 0) != (req.AcceptExecution == "") || (len(confirm) != 0 && req.AcceptExecution != req.JudgedSet) {
 		return FinishResult{}, fmt.Errorf("%w: accept-execution does not match the changes to confirm", ErrInvalidInput)
 	}
-	return w.finish(ctx, w.relayGuard(req.Token), req.JudgedSet, finishReq)
+	return w.finish(ctx, w.relayGuard(req.Token), judgedSetID(changes), finishReq)
 }
 
 // checkRelayResultRequest checks the arguments every subcommand after

@@ -635,16 +635,33 @@ its security rules in `docs/dev/security.md` §8.
   are the section's heading (`RelaySectionHeading`), a heading that ends the
   section (a line starting with `# ` or `## `), the prompt's subsection
   heading (`### ` and the prompt ID) and a heading that ends it (a line
-  starting with `### `), and the code block runs that hide those lines; and
-  whether the lines before the section already end with the correction
-  paragraph. Reason: the description is text the user, the reviewers, and
-  other services edit, an external value the tool cannot express in a type,
-  and finding the section is what replacing it in place needs. Boundary: two
-  sections, two subsections of the prompt, or a code block left open stop
-  the write as `section-ambiguous`, never resolved by a guess; no byte
-  outside the replaced subsection and the added text changes; and the
-  section and the correction paragraph come from files the caller writes,
-  whose lines may not start with `#`.
+  starting with `### `), the code block runs that hide those lines, and the
+  lines CommonMark may read otherwise (a fence indented by one to three
+  spaces, and in the section a level 1 or 2 heading in another form or a
+  setext underline after a non-empty line); and whether the lines before the
+  section already end with the correction paragraph. Reason: the
+  description is text the user, the reviewers, and other services edit, an
+  external value the tool cannot express in a type, and finding the section
+  is what replacing it in place needs. Boundary: two sections, two
+  subsections of the prompt, a code block left open, or a line CommonMark
+  may read otherwise stop the write as `section-ambiguous`, never resolved
+  by a guess; no byte outside the replaced subsection and the added text
+  changes; and the section and the correction paragraph come from files the
+  caller writes, whose lines may not start with `#`.
+  The same exception covers the relay review's commit messages
+  (`internal/fixprguard/relay_record.go`): `checkFixMessage`,
+  `fixCommitNumbers`, and `checkRecordMessage` choose between recording or
+  pushing and `git-state-changed` by inspecting the stored messages of the
+  fix commit and the record commit, read back from git. Scope: the subject
+  compared in full with the one `relay-finish` or `relay-record` writes, the
+  fix commit body's `F<n>: ` lines and the body rules of `relay-finish`, and
+  the record line matched in full against the form `relay-record` writes,
+  with its fixed findings compared with the fix commit's. Reason: a commit
+  message is text whoever can write to the branch may have written, an
+  external value the tool cannot express in a type, and telling a commit
+  the tool made from another is the purpose of the check. Boundary: a
+  message of any other form is `git-state-changed`, never repaired or read
+  more widely, and nothing of it is printed.
   Exception: `internal/gitstate`, the reading of git state that `fixprguard`
   and the decision tool's state check share, chooses behavior by inspecting
   the content of the files and git output it reads. Scope: the `.git` file's

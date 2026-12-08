@@ -31,8 +31,6 @@ type RelayCounts struct {
 	Unverified int
 }
 
-func (c RelayCounts) total() int { return c.Necessary + c.Optional + c.Rejected + c.Unverified }
-
 // RelayRecordRequest is relay-record's input. Fixed lists the numbers of the
 // findings the fix commit fixed.
 type RelayRecordRequest struct {
@@ -86,7 +84,7 @@ func (w *Worktree) RelayRecord(ctx context.Context, req RelayRecordRequest) (Rel
 	if err != nil {
 		return RelayRecordResult{}, err
 	}
-	if req.Counts.total() != len(checked.result.findings) {
+	if !countsFit(req.Counts, len(checked.result.findings)) {
 		return RelayRecordResult{}, fmt.Errorf("%w: the counts do not sum to the well-formed findings", ErrInvalidInput)
 	}
 	fixTree, _, fixMessage, err := w.commitObject(ctx, state.head)
@@ -96,6 +94,11 @@ func (w *Worktree) RelayRecord(ctx context.Context, req RelayRecordRequest) (Rel
 	fixed, err := checkFixMessage(fixMessage, req.PR, req.Token.PromptID())
 	if err != nil {
 		return RelayRecordResult{}, err
+	}
+	for _, n := range fixed {
+		if !slices.ContainsFunc(checked.result.findings, func(f FindingIndex) bool { return f.Number == n }) {
+			return RelayRecordResult{}, &GitStateError{Parts: []string{PartHead}}
+		}
 	}
 	if !slices.Equal(sortedInts(req.Fixed), fixed) {
 		return RelayRecordResult{}, fmt.Errorf("%w: the fixed findings are not the fix commit's", ErrInvalidInput)
@@ -162,8 +165,9 @@ func (w *Worktree) checkRecordCommit(ctx context.Context, token RelayToken, fix,
 }
 
 // checkFixMessage checks the stored message of the commit HEAD's rule took
-// as the fix commit, so a commit relay-finish did not make (a commit made by
-// hand, or another prompt's fix commit) is never recorded or pushed. Contract:
+// as the fix commit, so another prompt's fix commit, or one whose body
+// relay-finish refuses, is never recorded or pushed; a commit made by hand in
+// relay-finish's exact form is not told apart. Contract:
 // the message is RelayCommitSubject for pr and prompt, an empty line, and a
 // body that passes checkRelayCommitBody for its own F<n> numbers, ending in one
 // LF, as relay-finish stores it; it returns those numbers, sorted. Anything
@@ -178,24 +182,47 @@ func checkFixMessage(message string, pr PRNumber, prompt RelayPromptID) ([]int, 
 	return numbers, nil
 }
 
-// relayRecordRest matches the part of a record line after the prompt ID, in
-// the form relayRecordLine writes it; its group is the fixed findings.
-var relayRecordRest = regexp.MustCompile(`^kind [A-Za-z0-9+-]+; reviewer [A-Za-z0-9-]+; author [a-z-]+; cross-check [a-z-]+; ` +
-	`necessary [0-9]+, optional [0-9]+, rejected [0-9]+, unverified [0-9]+, malformed [0-9]+; fixed (F[0-9]+(?:,F[0-9]+)*)\)\n$`)
+// relayRecordCounts finds the counts the caller declared in a record line:
+// the only values of the line the tool cannot rebuild from the handoff files.
+var relayRecordCounts = regexp.MustCompile(`; necessary ([0-9]{1,9}), optional ([0-9]{1,9}), rejected ([0-9]{1,9}), unverified ([0-9]{1,9}), `)
 
-// checkRecordMessage checks the stored message of the record commit
-// relay-push is to push: RelayRecordSubject for prompt, an empty line, and one
-// record line of this prompt's range and prompt ID in the form relayRecordLine
-// writes, whose fixed findings are fixed (the fix commit's), ending in one LF.
-// Anything else is a GitStateError on head.
-func checkRecordMessage(message string, token RelayToken, rng string, fixed []int) error {
-	prefix := RelayRecordSubject(token.PromptID()) + "\n\n" + RelayRecordPrefix + "run " + rng + " (prompt " + token.PromptID().String() + "; "
-	rest, ok := strings.CutPrefix(message, prefix)
-	m := relayRecordRest.FindStringSubmatch(rest)
-	if !ok || m == nil || m[1] != fixedNames(fixed) {
+// checkRecordMessage checks the stored message of a record commit: it must
+// be exactly the message relay-record builds (relayRecordMessage) from the
+// handoff files checked again, the fixed findings of the fix commit, and the
+// counts the line itself declares, which must again fit the well-formed
+// findings (countsFit). Anything else is a GitStateError on head.
+func checkRecordMessage(message string, token RelayToken, checked relayChecked, fixed []int) error {
+	m := relayRecordCounts.FindStringSubmatch(message)
+	if m == nil {
+		return &GitStateError{Parts: []string{PartHead}}
+	}
+	var n [4]int
+	for i := range n {
+		v, err := strconv.Atoi(m[i+1])
+		if err != nil || strconv.Itoa(v) != m[i+1] {
+			return &GitStateError{Parts: []string{PartHead}}
+		}
+		n[i] = v
+	}
+	counts := RelayCounts{Necessary: n[0], Optional: n[1], Rejected: n[2], Unverified: n[3]}
+	want, err := relayRecordMessage(token.PromptID(), relayRecordLine(checked, counts, fixed))
+	if err != nil || message != want || !countsFit(counts, len(checked.result.findings)) {
 		return &GitStateError{Parts: []string{PartHead}}
 	}
 	return nil
+}
+
+// countsFit reports whether counts, each non-negative, sum to n, without
+// overflowing: each count is taken from what is left.
+func countsFit(c RelayCounts, n int) bool {
+	left := n
+	for _, v := range []int{c.Necessary, c.Optional, c.Rejected, c.Unverified} {
+		if v < 0 || v > left {
+			return false
+		}
+		left -= v
+	}
+	return left == 0
 }
 
 // fixedNames is the fixed part of a record line: F<n> for each of fixed,

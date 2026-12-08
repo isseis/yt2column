@@ -166,6 +166,20 @@ func TestCheckRelayCommitBody(t *testing.T) {
 // TestRelayFinishRefusesBeforeMake: a rejected message, an accept-execution
 // that does not match, and a fix number that is no finding's stop before any
 // make target, and nothing is committed.
+// TestRelayJudgedSetIDBindsFixes: the judged set's identifier changes with
+// the fixed findings, so a confirmation of the changes judged for one set of
+// them is not one for another; the order of the numbers does not matter.
+func TestRelayJudgedSetIDBindsFixes(t *testing.T) {
+	t.Parallel()
+	changes := []change{{path: "a.md", kind: ChangeModify, mode: "100644", digest: "d"}}
+	if relayJudgedSetID(changes, []int{1, 2}) == relayJudgedSetID(changes, []int{1}) {
+		t.Error("the identifier does not change with the fixed findings")
+	}
+	if relayJudgedSetID(changes, []int{2, 1}) != relayJudgedSetID(changes, []int{1, 2}) {
+		t.Error("the identifier depends on the order of the fixed findings")
+	}
+}
+
 func TestRelayFinishRefusesBeforeMake(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

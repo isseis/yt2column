@@ -4,6 +4,7 @@ package fixprguard
 
 import (
 	"errors"
+	"math"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -176,6 +177,10 @@ func TestRelayRecordRefuses(t *testing.T) {
 			}
 			f.replaceFix(RelayCommitSubject(mustPR(t), other) + "\n\n" + relayFixBody)
 		}, oneNecessary, []int{1}, ErrGitStateChanged},
+		// An F<n> line for a number the result file has no finding of.
+		{"fix_not_a_finding", func(t *testing.T, f relayFixed) {
+			f.replaceFix(RelayCommitSubject(mustPR(t), f.prompt.PromptID) + "\n\nF2: x\n")
+		}, oneNecessary, []int{2}, ErrGitStateChanged},
 		// No F<n> line: relay-finish never makes a fix commit without a fix.
 		{"fix_without_fix_line", func(t *testing.T, f relayFixed) {
 			f.replaceFix(RelayCommitSubject(mustPR(t), f.prompt.PromptID) + "\n\nEditorial correction: x\n")
@@ -225,6 +230,32 @@ func TestRelayRecordAfterCommitIsStateChanged(t *testing.T) {
 			_, err := f.record(t, oneNecessary, 1)
 			if !errors.Is(err, ErrGitStateChanged) || errors.Is(err, ErrHeadDrift) || errors.Is(err, ErrWrongBranch) {
 				t.Errorf("RelayRecord = %v, want git-state-changed only", err)
+			}
+		})
+	}
+}
+
+// TestCountsFit: the counts must sum to the number of findings, each taken
+// from what is left, so counts whose int sum overflows to it do not fit.
+func TestCountsFit(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		c    RelayCounts
+		n    int
+		want bool
+	}{
+		{"fits", RelayCounts{Necessary: 1, Optional: 2, Rejected: 3, Unverified: 4}, 10, true},
+		{"none", RelayCounts{}, 0, true},
+		{"short", RelayCounts{Necessary: 1}, 2, false},
+		{"over", RelayCounts{Necessary: 3}, 2, false},
+		{"negative", RelayCounts{Necessary: 2, Optional: -1}, 1, false},
+		{"overflow", RelayCounts{Necessary: math.MaxInt, Optional: math.MaxInt, Rejected: 3}, 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := countsFit(tc.c, tc.n); got != tc.want {
+				t.Errorf("countsFit = %t, want %t", got, tc.want)
 			}
 		})
 	}

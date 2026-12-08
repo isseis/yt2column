@@ -412,6 +412,7 @@ func TestRelayCheck(t *testing.T) {
 }
 
 // TestRelayLocations: the paths a location may name are the range's changes
+// (a deleted path while nothing, or a file git does not ignore, is at it)
 // and HEAD's tracked files, less the tracked files git's ignore rules match
 // and anything under .git (a crafted tree can hold one), and the commits are
 // the range's.
@@ -425,10 +426,11 @@ func TestRelayLocations(t *testing.T) {
 	r.Write("planted.log", "x\n")
 	r.Write("gone.md", "x\n")
 	r.Write("dir/old.md", "x\n")
+	r.Write("restored.md", "x\n")
 	r.Git("add", "-f", "planted.log")
 	r.CommitAll("track an ignored file")
 	base := r.Head()
-	r.Git("rm", "-q", "planted.log", "gone.md", "dir/old.md")
+	r.Git("rm", "-q", "planted.log", "gone.md", "dir/old.md", "restored.md")
 	// The range replaces the directory with a file: dir/old.md is deleted,
 	// and nothing can be at it (lstat says ENOTDIR, not ENOENT).
 	r.Write("dir", "x\n")
@@ -444,12 +446,15 @@ func TestRelayLocations(t *testing.T) {
 	crafted := strings.TrimSpace(runGitStdin(t, r, listing, "mktree"))
 	head := strings.TrimSpace(r.Git("commit-tree", crafted, "-p", r.Head(), "-m", "crafted"))
 	r.Write("untracked.md", "x\n")
+	// A file git does not ignore written back where the range deleted one,
+	// as a fix that restores it does: the path still names it.
+	r.Write("restored.md", "x\n")
 	w, _ := newTestWorktree(t, r.Dir, r.Home)
 	loc, err := w.relayLocations(t.Context(), relayinputs.CommitRange{Base: base, Head: head})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{testFile, ".gitignore", "gone.md", "dir/old.md"} {
+	for _, p := range []string{testFile, ".gitignore", "gone.md", "dir/old.md", "restored.md"} {
 		if _, ok := loc.paths[p]; !ok {
 			t.Errorf("%s is not a location", p)
 		}

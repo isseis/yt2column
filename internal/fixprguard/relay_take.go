@@ -298,7 +298,8 @@ func relayPromptValues(data []byte, token RelayToken) (relayValues, error) {
 }
 
 // relayLocations lists what a location may name: the paths git tracks at HEAD
-// and the paths the range deleted while nothing is at them in the work tree,
+// and the paths the range deleted while nothing, or only a file git does not
+// ignore, is at them in the work tree,
 // less the tracked paths git's ignore rules match and any path with a .git
 // element, and the commits of the range. It runs only after the
 // git state matched the baseline.
@@ -320,17 +321,30 @@ func (w *Worktree) relayLocations(ctx context.Context, rng relayinputs.CommitRan
 	if err != nil {
 		return relayLocations{}, err
 	}
+	var present []string
 	for _, p := range splitNUL(out) {
 		if _, atHead := loc.paths[p]; atHead || underGitDir(p) {
 			continue
 		}
-		// The range deleted p. The work tree is clean, so anything at p is a
-		// file git ignores, which a reviewer could have written: p names it
-		// only while nothing is there.
+		// The range deleted p. A file git ignores at p could have been
+		// written by a reviewer: p names it only while nothing is there, or
+		// while what is there is a file git does not ignore (a fix that
+		// restores it, which the work tree's changes show).
 		// ENOTDIR: the range made a parent of p a file, so nothing can be at p.
-		if _, err := os.Lstat(w.dir.joinName(p)); errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		info, err := os.Lstat(w.dir.joinName(p))
+		switch {
+		case errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR):
 			loc.paths[p] = struct{}{}
+		case err == nil && !info.IsDir():
+			present = append(present, p)
 		}
+	}
+	restored, err := w.notIgnored(ctx, present)
+	if err != nil {
+		return relayLocations{}, err
+	}
+	for _, p := range restored {
+		loc.paths[p] = struct{}{}
 	}
 	out, err = w.git(ctx, "ls-files ignored", "ls-files", "-z", "--cached", "--ignored", "--exclude-standard")
 	if err != nil {
@@ -351,6 +365,31 @@ func (w *Worktree) relayLocations(ctx context.Context, rng relayinputs.CommitRan
 		loc.commits[commit] = struct{}{}
 	}
 	return loc, nil
+}
+
+// notIgnored lists the paths of paths, files in the work tree, that git
+// does not list as ignored untracked files: a tracked file, or an untracked
+// one git's ignore rules do not match.
+func (w *Worktree) notIgnored(ctx context.Context, paths []string) ([]string, error) {
+	if len(paths) == 0 {
+		return nil, nil
+	}
+	args := []string{"ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--"}
+	for _, p := range paths {
+		args = append(args, ":(literal)"+p)
+	}
+	out, err := w.git(ctx, "ls-files ignored others", args...)
+	if err != nil {
+		return nil, err
+	}
+	ignored := splitNUL(out)
+	var kept []string
+	for _, p := range paths {
+		if !slices.Contains(ignored, p) {
+			kept = append(kept, p)
+		}
+	}
+	return kept, nil
 }
 
 // takeResultOf builds the output from the checked values and result file.
