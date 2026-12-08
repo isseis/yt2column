@@ -193,3 +193,41 @@ func TestRunprStaffArgumentDocumented(t *testing.T) {
 		t.Errorf("%s: step 1's staff form reads %q, staff types %q", runprDoc, got, text)
 	}
 }
+
+// staffDefinition is the /staff definition, relative to this package's
+// directory.
+var staffDefinition = filepath.Join("..", "..", ".claude", "commands", "staff.md")
+
+// TestStaffDefinitionNamesToolValues: the /staff definition branches on
+// exactly the output kinds the tool returns and gives the human a row for
+// exactly the stop reasons it returns, so a kind or a reason added to the
+// tool is not left without a handling in the definition.
+func TestStaffDefinitionNamesToolValues(t *testing.T) {
+	doc := doctestutil.ReadDoc(t, staffDefinition)
+
+	const stopHeading = "## When the workflow stops"
+	section := doctestutil.SectionOutsideBlocks(doc, stopHeading)
+	table := doctestutil.FindTable(section, "stop")
+	if table == nil {
+		t.Fatalf("%s: the section %q has no table with a stop column", staffDefinition, stopHeading)
+	}
+	var stops []string
+	for _, row := range table[1:] {
+		stops = append(stops, doctestutil.StripBackticks(row[0]))
+	}
+	var wantStops []string
+	for _, name := range staffStopNames {
+		wantStops = append(wantStops, name)
+	}
+	slices.Sort(stops)
+	slices.Sort(wantStops)
+	if !slices.Equal(stops, wantStops) {
+		t.Errorf("%s: the stop table lists %q, the tool has %q", staffDefinition, stops, wantStops)
+	}
+
+	for _, k := range []StaffNextKind{StaffNextAssigned, StaffNextWaitingHuman, StaffNextEnded, StaffNextStopped} {
+		if !strings.Contains(doc, "   - `"+k.Name()+"`:") {
+			t.Errorf("%s: step 5 has no branch for the kind %q", staffDefinition, k.Name())
+		}
+	}
+}

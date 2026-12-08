@@ -363,6 +363,52 @@ func TestDocumentedInvocationsParse(t *testing.T) {
 	}
 }
 
+// staffDefinitionPath is the /staff definition, the document a staff session
+// follows to call the staff subcommands.
+const staffDefinitionPath = ".claude/commands/staff.md"
+
+// TestStaffDefinitionInvocations: the /staff definition calls the start and
+// the next subcommand and writes the release call it shows the human, each
+// in a form the tool reads, and the settings' ask rules treat them as the
+// design says: the start and the release call ask the human at every call,
+// and the next call, which runs in the background and waits for a worker, is
+// under no ask rule, since a prompt would end its wait.
+func TestStaffDefinitionInvocations(t *testing.T) {
+	ask := readSettings(t).Permissions.Ask
+	called := map[string]string{}
+	for _, call := range doctestutil.Invocations(readRepoFile(t, staffDefinitionPath), toolWord) {
+		subcommand, _, err := parse(fillPlaceholders(t, call.Args))
+		if err != nil {
+			t.Errorf("%s: %s %q is a usage error: %v", staffDefinitionPath, toolWord, call.Args, err)
+			continue
+		}
+		called[subcommand] = toolWord + " " + strings.Join(call.Args, " ")
+	}
+	for _, want := range []string{cmdStaffStart, cmdStaffNext, cmdStaffRelease} {
+		text, ok := called[want]
+		if !ok {
+			t.Errorf("%s writes no call of %s %s", staffDefinitionPath, toolWord, want)
+			continue
+		}
+		var asked []string
+		for _, rule := range ask {
+			if strings.HasPrefix(rule, "Bash("+toolWord+" ") && matchesRule(t, rule, text) {
+				asked = append(asked, rule)
+			}
+		}
+		wantAsked := want != cmdStaffNext
+		if wantAsked != (len(asked) > 0) {
+			t.Errorf("%s: %q matches the ask rules %q; asked at every call = %v wanted", staffDefinitionPath, text, asked, wantAsked)
+		}
+	}
+	if rule := askStaffStart; !matchesRule(t, rule, called[cmdStaffStart]) {
+		t.Errorf("%q does not match the rule %q", called[cmdStaffStart], rule)
+	}
+	if rule := askStaffRelease; !matchesRule(t, rule, called[cmdStaffRelease]) {
+		t.Errorf("%q does not match the rule %q", called[cmdStaffRelease], rule)
+	}
+}
+
 // TestNoDirectHerdrInvocation: no command document writes herdr as a command
 // to run, so the /chief session reaches the panes only through the tool,
 // which builds every input from its types. The settings deny the calls that

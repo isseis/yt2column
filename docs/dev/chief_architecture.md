@@ -302,7 +302,7 @@ Herdr の `herdr agent read` は pane の高さの分の行しか返さないた
 
 ### 4.1. 約束
 
-約束とは、`chief` コマンドと `/chief` の定義の間の取り決めである。約束に含めるのは次のものである。
+約束とは、`chief` コマンドと、それを呼ぶ定義（`/chief` の `chief.md` と `/staff` の `staff.md`）の間の取り決めである。約束に含めるのは次のものである。
 
 - サブコマンド。
 - フラグ。受け付ける値の集合を含む。
@@ -380,10 +380,11 @@ flowchart TD
 
 ### 4.7. 上げる PR が変える場所
 
-番号を上げる PR が変えるのは、次の 3 か所である。
+番号を上げる PR が変えるのは、次の 4 か所である。
 
 - `chief` コマンドの `Protocol` の定数（`internal/chief/records.go`）。
-- `/chief` の定義の `--protocol`。
+- `/chief` の定義（`chief.md`）の `--protocol`。
+- `/staff` の定義（`staff.md`）の `--protocol`。
 - [chief_guide.md](guides/chief_guide.md) の 2 章の値の表。
 
 本書は番号の値を持たないので、変える場所に入らない。

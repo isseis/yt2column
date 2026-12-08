@@ -23,7 +23,7 @@ make install-chief
 
 `go install ./cmd/chief` を実行する。道具は `main` から入れ、道具を変えた PR がマージされたら、`main` を更新してから入れ直す（[dev_tools.md](../conventions/dev_tools.md) の「Rule 5: Install tools from main; agents never install or build them」）。インストール済みのバイナリが作られたコミットは、`go version -m "$(command -v chief)"` の `vcs.revision` で確かめられる。
 
-**プロトコル番号.** `/chief` の定義と道具は `--protocol` の番号で版を照合する。今の番号は次の表のとおりである。
+**プロトコル番号.** `/chief` の定義と `/staff` の定義（`.claude/commands/staff.md`）は、道具と `--protocol` の番号で版を照合する。今の番号は次の表のとおりである。
 
 | 項目 | 値 |
 |---|---|
@@ -31,7 +31,7 @@ make install-chief
 
 番号が合わないと、道具は何もせずに `protocol_mismatch` で拒む。引数の形が合わない呼び出しは、番号の照合より前に使い方の誤り（終了コード `2`）になる。番号を上げる PR では、その PR の `/runpr` の前に、利用者がその PR のブランチで入れ直す。組み合わせの誤りに当たったときの見分け方は [chief_architecture.md](../chief_architecture.md) の 4.8 にある。
 
-**入れ直す順。** 動いている `/chief` を止めてから `make install-chief` を実行し、`/chief` を起動し直す。番号を上げた道具を `/chief` を止めずに入れると、動いている `/chief` は古い定義の番号のまま次のラウンドを走らせ、新しい道具に `protocol_mismatch` で拒まれる。定義はこのとき `make install-chief` での入れ直しを促して止まるが、道具はすでに新しいので、入れ直しても直らない。手当ては、`/chief` を起動し直して新しい定義を読ませることである。
+**入れ直す順。** 動いている `/chief` と、動いている `/staff` のセッション（staff の pane の Claude Code。3.5 の解く操作が必要な記録を残さないよう、ワークフローが終わるか止まってから終える）を止めてから `make install-chief` を実行し、`/chief` を起動し直す。番号を上げた道具を `/chief` を止めずに入れると、動いている `/chief` は古い定義の番号のまま次のラウンドを走らせ、新しい道具に `protocol_mismatch` で拒まれる。定義はこのとき `make install-chief` での入れ直しを促して止まるが、道具はすでに新しいので、入れ直しても直らない。手当ては、`/chief` を起動し直して新しい定義を読ませることである。
 
 **workspace の作成と削除を足した版（タスク 0092）への入れ替え。** サブコマンドと道具の出力の形が変わったので、道具と `/chief` の定義を同じコミットからそろえる。
 
@@ -183,6 +183,40 @@ chief は同時に 1 つだけ動く。別のセッションで動いている c
 chief が作った workspace のうち、作ったときの issue を `対応 issue` とするタスクが `origin/main` にちょうど 1 つあり、すべての PR がマージされたものは、一覧に削除の提案として並ぶ。HEAD が detached で、どのエージェントも実行中でも質問で止まってもいなければ、表の行も「タスク完了」・「削除を提案」と示される。そうでなければ、行はふだんの規則のままで、提案の確かめの結果に通らないものが示される。提案には、workspace の名前、worktree のパス、issue とタスクの番号、pane の数、その時点の確かめの結果が示される。
 
 提案を選ぶと、chief は、消す workspace の名前、worktree のパス、workspace のすべての pane が閉じられることを示して、消すかを尋ねる。消すと答えると、Claude Code も道具の呼び出しの許可を尋ねる（6 章の `ask` の規則）。両方に答えると、道具は `origin/main` を fetch し、5.1 の確かめをすべて行い直し、通ったときだけ workspace を閉じて worktree を消す。通らなかったときは何も消さず、通らなかった確かめを示す。消す途中で止まったときは、止まった段と理由と残ったものを示し、消し直さない。残ったものは人が片付ける。
+
+### 3.5 staff で 1 つの PR のワークフローを進める
+
+staff は、1 つの PR について `/fixpr` と `/runpr` を順にワーカーの pane へ送り、各依頼の終わりまで待つ Claude Code のセッションである。chief の自動送信とは別の仕組みで、chief を動かしていない workspace でも使える。送る入力と、送るか止めるかの判定はすべて `chief` コマンドの staff のサブコマンド（`staff-start`・`staff-next`・`staff-release`）が行い、staff のセッションは出力を人に示して次を呼ぶだけである。判定の細部は [chief_architecture.md](../chief_architecture.md) の 5.4.36〜5.4.38 と [0149 設計書](../../tasks/0149_staff_workflow/02_architecture.md)、決定の理由は [ADR-0058](../adr/0058-staff-workflow.md) にある。呼び出しの形は `/staff` の定義（`.claude/commands/staff.md`）が持つので、このガイドには番号つきの呼び出しを書かない。
+
+**使い方。**
+
+1.  PR の worktree の workspace に、staff 用の pane を人が作り、その pane で Claude Code を起動する。ワーカーの pane は、その workspace にほかに 1 つ置く。
+2.  staff の pane で `/staff <PR の番号>` を実行する。`staff-start` の許可の確認が出るので、許す。起動の条件（PR が開いている、base が `main`、同じリポジトリのブランチ、worktree が PR の head に一致して変更がない、ほかの staff の稼働中や終わりのない依頼がない、chief の送信が途中や停止中でない）が成り立たないと、成り立たない条件を示して終わる。
+3.  起動できると、staff は `staff-next` をバックグラウンドで呼び、依頼の終わりまで待つ。待つ間にモデルは呼ばれない。依頼が終わるたびに結果を示し、次を呼ぶ。PR がマージされるか閉じられると終わる。
+4.  staff 稼働中の間は、staff の pane を閉じない。ワーカーの質問には、人がワーカーの pane で答える（staff は答えず、中身を別のワーカーへ渡さない）。質問の間、`staff-next` は上限なしに待つ。
+
+**staff の pane を作ったら、すぐ `/staff` を打つ。** `staff-start` を通すまで staff の pane の記録がないので、chief はその pane をワーカーと同じに数える。ワーカーが OpenCode だけのときは、Claude Code の pane が staff の pane の 1 つだけに見え、chief の送る条件に当たらなければ `/clear` を送って staff の会話を消しうる。
+
+**staff のセッションのモデル。** `/staff` は、セッションのモデルを送り先の表の `staff` の行のパターンと照合し、合わなければ推奨を示して続ける。止めはしない。
+
+**止まったとき。** staff は止めた理由（`stop`）と細かい理由（`detail`）を示す。理由ごとの対処は `/staff` の定義の表にある。入力を 1 つも打つ前に止めたときと、依頼の終わりを確かめた後に止めたときは、道具が staff 稼働中を解く（`released` が真）ので、状況を直してから `/staff` を実行し直す。入力を打った後に依頼の終わりを確かめられずに止めたとき（送れたかが分からない、依頼が始まらない、時間切れ、読めない）は、staff 稼働中と依頼の記録が残る。人が下の手順で解く。
+
+**解く操作。** staff のセッションが終わる前に落ちたときと、止めた後に記録が残ったときに、人が行う。
+
+1.  staff のセッションがまだ走っていれば止める。
+2.  workspace のワーカーの pane を見る。解く操作は、staff の pane を除くすべてのエージェントが入力を待っている（動いておらず、質問で止まってもいない）ときだけ解く。動いているか質問で止まっているエージェントがあれば、その pane の ID が示されるので、そのエージェントを止めるか pane を閉じてからやり直す。
+3.  送った依頼が、解いた後に遅れて始まらないことは、解く操作では確かめられない。人が解く前に送り先の pane を見て確かめる（残る危険。[ADR-0058](../adr/0058-staff-workflow.md) の「結果」）。
+4.  staff の pane の Claude Code のセッションで、`/staff` の定義の「Releasing the workflow」にある `staff-release` の呼び出しを実行する。許可の確認が出るので、許す。staff の pane がもうないとき（pane を閉じたなど）と、終わりのない依頼の記録だけが残っているときは、その workspace のエージェントのいない pane（シェルの pane）から呼ぶ。ワーカーの pane からは通らない。
+5.  `staff_next_running` で拒まれたら、`staff-next` がまだ動いている。staff のセッションを終えて少し待ち、やり直す（残った `staff-next` は照合に通らなくなって終わる）。
+6.  結果が `Session` のない終わり（質問で止まらずに時間切れになったなど）を書いたときは、次の run がその pane の人の入力で止まりうる。ワーカーの pane の会話を確かめてから、その pane で `/clear` する。
+
+**読めない staff の記録。** staff 稼働中の記録（`staff-active.json`）か staff の pane の記録（`staff-pane.json`）を読めないと、どのサブコマンドも記録を変えずに止まり、chief はその workspace に送らず行を「要確認」にする。staff とワーカーのコマンドが動いていないことを確かめてから、状態のディレクトリの、その workspace のディレクトリにある該当のファイルを人が消す（`stop.json` と同じ扱い）。
+
+**`/effort` は既定の effort を書き換えうる。** staff はワーカーの pane に `/model` と `/effort` を送るので、`/model` と同じく、利用者の Claude Code の既定の effort が、staff が最後に送った値に変わりうる（8 章）。
+
+**新しい chief を入れ直す前に使わない。** staff のサブコマンドとその出力は、道具のプロトコル番号 `13` で入る。古い chief は 5 列の送り先の表を読めず、staff のサブコマンドも持たない。2 章の手順で入れ直してから `/staff` を使う。
+
+**許可の規則の外の書き方。** `staff-start` と `staff-release` の確認は `.claude/settings.json` の `ask` の規則（6 章）で出す。規則はコマンドの文字列の先頭との一致なので、パスで書いた呼び出しなど規則の外の書き方では確認が出ず、セッションの許可のモードに任される。OpenCode のワーカーは Claude Code の設定の外にあり、レビューの文に誘われて起動や解除を呼ぶことも止められない。道具を通さずに staff の pane へ入力を打てる者は、staff に staff の道具を呼ばせうる（祖先の照合はこれを止めない）。いずれも残る危険として受け入れている（[ADR-0058](../adr/0058-staff-workflow.md)）。
 
 ## 4. サブコマンドと終了コード
 
