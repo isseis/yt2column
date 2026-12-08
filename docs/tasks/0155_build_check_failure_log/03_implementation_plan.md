@@ -316,11 +316,11 @@ M3 の `cache_set.sh` と `failure_tail.sh` は、M1 と M2 の後に走らせ�
 - **確かめ:** `package`、`fail-lines`、`others-pass`。各確かめは、少なくとも 1 つの壊し方で失敗する。
 - **予定の実行:** PR を作る前に、フェーズ 1・2 を終えたコミットの作業ツリーで、`/runplan` のエージェントが 1 回走らせる。
 - **テスト:** コミットしない。
-- **壊しの記録:** 確かめたコミット `31c27caa5e435b7fa08f2ca1186e531a6d6b967b`（スクリプト本体は `ea87ebbc4ff4ac2e1d23b552712c30f5046b6e83` と同一）。
+- **壊しの記録:** 確かめたコミット `fc7e9c5a1d65a573f3fd7e12207d8fe1e6731261`。
   - `package`: 作業ツリーに既存ファイル `cmd/chief/zz_failure_tail_check_test.go`（`package main`）を置いて実行。`FAIL package: target file already exists`、終了コード `1`、既存ファイルは削除されずに残ることを確認後に削除。
   - `fail-lines`: `Makefile` の `test:` レシピを一時的に `@true` に書き換えて実行。`FAIL fail-lines: make test exited 0`、終了コード `1`。
   - `others-pass`: `Makefile` の `test:` レシピを一時的に `$(GOTEST) -tags test -race ./cmd/chief` に書き換えて実行。`PASS fail-lines`・`FAIL others-pass: missing result lines for: ...`、終了コード `1`。確認後に `Makefile` を元に戻し、`git status --short` が空であることを確認。
-- **実行の記録:** コミット `31c27caa5e435b7fa08f2ca1186e531a6d6b967b` で実行し、`PASS`（終了コード `0`）。実行後の `git status --short` は空。
+- **実行の記録:** コミット `fc7e9c5a1d65a573f3fd7e12207d8fe1e6731261` で実行し、`PASS`（終了コード `0`）。実行後の `git status --short` は空。
 
 ````text
 PASS package: github.com/isseis/yt2column/cmd/chief (main)
@@ -334,11 +334,11 @@ PASS others-pass: no other failures and all other packages reported ok or ?
 - **確かめ:** `result-lines`、`base-cache-works`、`subset`。各確かめは、少なくとも 1 つの壊し方で失敗する。
 - **予定の実行:** PR を作る前に、`/runplan` のエージェントが、フェーズ 1・2 を終えたコミットを比べるコミットにして 1 回走らせる。
 - **テスト:** コミットしない。
-- **壊しの記録:** 確かめたコミット `c2d8e011a79d27bbd7a15207bb70113f2e2ea66a`（予定実行の測定ディレクトリの写しに対して `evaluate` を実行し、実行後に写しを削除）。
+- **壊しの記録:** 確かめたコミット `fc7e9c5a1d65a573f3fd7e12207d8fe1e6731261`（予定実行の測定ディレクトリの写しに対して `evaluate` を実行し、実行後に写しを削除）。
   - `result-lines`: 写しの `head.gotest_rc` を `1` に変更して `evaluate` を実行。`FAIL result-lines`、終了コード `1`。
   - `base-cache-works`: 写しの `base.gotest_out` の `(cached)` をすべて `0.010s` に置換して `evaluate` を実行。`PASS result-lines`・`FAIL base-cache-works: 0 cached package(s) at base`、終了コード `1`。
   - `subset`: 写しの `head.gotest_out` の `cmd/chief` の `(cached)` を `0.010s` に置換して `evaluate` を実行。`PASS result-lines`・`PASS base-cache-works`・`FAIL subset: extra uncached package(s) at head: github.com/isseis/yt2column/cmd/chief`、終了コード `1`。
-- **実行の記録:** コミット `c2d8e011a79d27bbd7a15207bb70113f2e2ea66a` で `measure` と `evaluate` を実行し、全 3 項目 `PASS`（終了コード `0`）。出力（2 つの集合を含む）と 2 つのコミットの ID は §7.4 を参照。
+- **実行の記録:** コミット `fc7e9c5a1d65a573f3fd7e12207d8fe1e6731261` で `measure` と `evaluate` を実行し、全 3 項目 `PASS`（終了コード `0`）。出力（2 つの集合を含む）と 2 つのコミットの ID は §7.4 を参照。
 
 ### 7.3 記録した差分の読み取り
 
