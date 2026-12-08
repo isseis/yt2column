@@ -198,7 +198,7 @@ flowchart TD
 | `internal/devguard/product_dev_targets_test.go` | 変更 | 期待値は `make test` のフラグから取るので（`:38-46`）、コードは変えない。`-race` について述べるコメントがあれば直す | - |
 | `internal/transcript/copied_format_test.go` | 変更 | `TestParseCopiedLargeInputs`（`:1065`）の期限の判定を、`TimingEnabled` と `copiedParseChecksDeadline` の両方が真のときだけにする。定数の宣言の前のコメント（`:1024-1044`）とテストのコメントを直す（3.4 節） | - |
 | `internal/transcript/copied_format_norace_test.go`・`copied_format_race_test.go` | 変更 | 定数の意味と、どの実行がこのファイルを走らせるかを述べるコメントだけを直す（3.4 節） | - |
-| `internal/transcript/makefile_test.go` | 変更 | `make test` の本体が `-race` 付きと述べるコメントがあれば直す。テストのコードは変えない | - |
+| `internal/transcript/makefile_test.go` | 変更 | `make test` の本体が `-race` 付きと述べるコメントがあれば直す。`TestMakeTestParseNorace` のコメント（`:43`）の、環境変数が線形時間のテストだけに時間比を求めるという記述を、パーサの期限の判定にも効くことに合わせる。テストのコードは変えない | - |
 | `internal/publisher/display_render_race_test.go` | 変更 | このファイルを走らせる実行（「`make test` と `make test-ci`」、`:10`）のコメントだけを直す | - |
 | `internal/publisher/testutil/mocks_test.go`・`internal/writer/testutil/mocks_test.go` | 変更 | 「the race detector (make test)」（`:52`、`:199`）のコメントを、`make test-race` と CI のテストのジョブに直す | - |
 | `internal/testsplit/lists.go` | 変更 | `race` なしの一覧も `GOOS` ごとに残し、`JobPatterns` で比べる（3.5 節）。make のターゲットが `go test -race` で走ると述べるコメント（`:29-30`・`:64-66`）と、`JobPatterns` の契約のコメント（`:99-104`）を直す | - |
@@ -220,7 +220,7 @@ flowchart TD
 -   **`make test`:** `$(GOTEST)` に手元のフラグと `./...` を渡す 1 行の後に、今のまま `$(MAKE) --no-print-directory test-parse-norace` の行を置く（AC-01）。
 -   **`make test-race`:** 1 行だけのレシピとし、`$(GOTEST)` に手元のフラグ、`-race`、`./...` を渡す（AC-06）。`test-parse-norace` は呼ばない。レシピが 1 つのコマンドなので、make の終了コードは `go test` の終了コードに従う（AC-07）。
 -   **`.pre-commit-config.yaml`:** `go-test` フックの `entry` を `tools/without-git-exec-path.sh go test -tags test ./...` にする（AC-02）。フックの説明のコメント（`:4-9`）の「a flag that differs here splits them and drops the race detector from commits」は、キャッシュの分断だけを述べる形に直す。ほかのフックとフィールドは変えない。
--   **コメント:** `Makefile` の `test`（`:91-94`）、`run_side_tests` の説明（`:106-121`）、`test-parse-norace`（`:146-156`。「`make test` calls this from its recipe after the -race run」）、`doc-guard`（`:171-181`）のコメントのうち、`-race` 付きの実行と述べる所を直す（AC-21）。`test-race` には、走らせるもの、手順の義務ではないこと、`make test` のキャッシュを使わないことを書く。
+-   **コメント:** `Makefile` の `test`（`:91-94`）、`run_side_tests` の説明（`:106-121`）、`test-parse-norace`（`:146-156`。「`make test` calls this from its recipe after the -race run」）、`doc-guard`（`:171-181`）のコメントのうち、`-race` 付きの実行と述べる所を直す。`test-parse-norace` のコメントの、`YT2COLUMN_TEST_TIMING=1` が線形時間のテストだけに時間の比較を求めるという記述（`:151-152`）も、パーサの期限の判定にも効くことに合わせる（AC-21）。`test-race` には、走らせるもの、手順の義務ではないこと、`make test` のキャッシュを使わないことを書く。
 
 `make -n` での読み取り（`doctestutil.FirstGoTestArguments`、`internal/doctestutil/make.go:41-50`）は、変数を展開した後の行を読むので、変数を使っても今のガードの読み方は変わらない。
 
@@ -303,8 +303,8 @@ AC-18 の計測を走らせるスクリプトを、`docs/tasks/0156_local_test_w
     -   **パッケージ単位の計測:** 3.6 節の 1・2 と同じ手順で、`internal/fixprguard` を `-race` 付きと `-race` なしでそれぞれ測る。
     -   **全体の計測:** `go test -count=1 -exec <ラッパー> <フラグ> ./...` を `/usr/bin/time -l` の下で走らせ、実時間を取る。ラッパーが書いたファイルから、バイナリの最大常駐サイズの最大値と、合計の最大値の上限を求める（6.2 節）。
     -   **前提の確かめ（AC-19）:** 温めの回を含む各回の前と後に、`go test`・`go build`・`go run`・`go vet`・`go install` のプロセスとテストのバイナリ（名前が `.test` で終わるプロセス）が走っていないことを確かめる。前に見つかれば計測せずに、後に見つかればその回を無効にして、`0` 以外で終わる。`gopls` が走らせる短い `go list` などは対象にしない。後の確かめは、スクリプト自身が走らせた `go test` が終わり、待ち終えてから行う。確かめるのは各回の前と後の時点だけで、回の途中で始まって終わった実行は見えない。記録にもそう書く。
-    -   **環境の記録:** `go version` を記録し、前後で違えば記録にそう書く。計測する人のシェルや `.envrc` が設定しうる `GOGC`・`GOMEMLIMIT`・`GOMAXPROCS`・`GOFLAGS` は、前後で値が変わると数字が変わるので、これらの設定を外して `go` を走らせる。各回の前と後に、スワップの使用量（`sysctl vm.swapusage`）と、圧縮されたページの数（`vm_stat` の `Pages stored in compressor`）を記録する。macOS では、メモリが逼迫すると、ページはまず圧縮され、さらに逼迫するとスワップに回る。どちらでもページは常駐の集合から外れ、最大常駐サイズが小さく出る。圧縮はスワップの使用量を変えないので、スワップだけでは逼迫を見逃す。圧縮されたページを含む `peak memory footprint`（`/usr/bin/time -l` が同時に出す。直接走らせたプロセスだけの値）も記録する。
-    -   **メモリが逼迫した回:** AC-17 の合否に使う `internal/fixprguard` の `-race` 付きの組み合わせでは、スワップの使用量が増えた回と、圧縮されたページの数がしきい値（値は計画で決める）より増えた回を無効にする。圧縮されたページの数はマシン全体の値で、ほかのプロセスの分も含むので、無効にする側に倒れる。この組み合わせだけは、回数の上限（例: 6 回。値は計画で決める）まで走らせ、有効な回が 3 回そろえば終える。無効な回も印を付けて出力に残す。上限までに 3 回そろわなければ、スワップと圧縮の値を示して `0` 以外で終わり、人に判断を求める。これは最初から決めた回数の中で走らせるもので、6.3 節が禁じる「黙ってやり直す」ことには当たらない。ほかの組み合わせは AC-17 の合否に使わないので、無効にせず、逼迫したことを記録に印す。
+    -   **環境の記録:** `go version` を記録し、前後で違えば記録にそう書く。計測する人のシェルや `.envrc` が設定しうる `GOGC`・`GOMEMLIMIT`・`GOMAXPROCS`・`GOFLAGS` は、前後で値が変わると数字が変わるので、これらの設定を外して `go` を走らせる。各回の前と後に、`vm_stat` の累積の数である `Compressions`（圧縮したページの累計）と `Swapouts`（スワップに書き出したページの累計）を記録する。macOS では、メモリが逼迫すると、ページはまず圧縮され、さらに逼迫するとスワップに回る。どちらでもページは常駐の集合から外れ、最大常駐サイズが小さく出る。圧縮はスワップの使用量を変えないので、スワップだけでは逼迫を見逃す。その時点の量であるスワップの使用量（`sysctl vm.swapusage`）と圧縮されたページの数（`Pages stored in compressor`）は、逼迫の判定には使わない。テストのバイナリが終わるとその圧縮されたページとスワップは解放されるので、回の後の値は回の途中の逼迫を表さないからである（macOS 26 の `man vm_stat` で、前の 2 つが累計で、後の 2 つがその時点の量であることを確かめた）。この 2 つは参考として記録する。圧縮されたページを含む `peak memory footprint`（`/usr/bin/time -l` が同時に出す。直接走らせたプロセスだけの値）も記録する。
+    -   **メモリが逼迫した回:** AC-17 の合否に使う `internal/fixprguard` の `-race` 付きの組み合わせでは、`Swapouts` が増えた回と、`Compressions` の増えた数がしきい値（値は計画で決める）を超えた回を無効にする。どちらもマシン全体の値で、ほかのプロセスの分も含むので、無効にする側に倒れる。この組み合わせだけは、回数の上限（例: 6 回。値は計画で決める）まで走らせ、有効な回が 3 回そろえば終える。無効な回も印を付けて出力に残す。上限までに 3 回そろわなければ、スワップと圧縮の値を示して `0` 以外で終わり、人に判断を求める。これは最初から決めた回数の中で走らせるもので、6.3 節が禁じる「黙ってやり直す」ことには当たらない。ほかの組み合わせは AC-17 の合否に使わないので、無効にせず、逼迫したことを記録に印す。
     -   **出力:** 各回の値と中央値、マシンの OS・コア数・物理メモリ、`go version`、走らせたコマンド、測ったコミットを、計画書に写せる形で標準出力に書く（AC-18・AC-19）。全体の合計の値には「バイナリごとの値の和の上限」と書き、バイナリごとの値は、テストのバイナリとそれが待った子孫のプロセスのうち最大のプロセスの値であることを添える。全体の「最大のバイナリ」の値も、子のプロセスの値でありうることを添える。
 -   **意図する実行環境:** 計測する開発者の macOS の手元（`main` か、リンクした worktree の作業ツリー）だけである（要件書 4.4 節）。`/usr/bin/time -l -o <ファイル>`（BSD の `time`。macOS 26 の `man time` で `-l` と `-o` を確かめた）に頼る。Linux とクラウドのセッションは対象にしない。
 -   **必須の性質:**
@@ -433,7 +433,7 @@ flowchart LR
     -   分岐元のコミットにはスクリプトがないので、分岐元を取り出して測ると、スクリプトを作業ツリーの外に別に用意することになり、前後で同じスクリプトを走らせたことをコミットで示せない。スクリプトだけを足したコミットで測れば、測るパッケージは分岐元と同じで、スクリプトも後の計測と同じになる。
 -   **変更の後:** すべての変更（3.6 節の削減を含む）を入れた後に、同じスクリプトで測る。記録には、そのコミットの ID を書く。
 -   **ほかのタスクの変更:** タスクを複数の PR に分けると、前と後の計測の間に `main` が進み、ほかのタスクの変更が入る。変更の後の記録には、2 つのコミットの間に入ったほかのタスクのコミットのうち、次の 2 種類を挙げる。
-    -   `internal/fixprguard` のテストのバイナリがリンクするこのモジュールのパッケージか、`go.mod`・`go.sum` を変えたもの。リンクするパッケージは、前と後の 2 つのコミットそれぞれの `go list -deps -test ./internal/fixprguard` のうち、このモジュールのものの和である。
+    -   `internal/fixprguard` のテストのバイナリがリンクするこのモジュールのパッケージか、`go.mod`・`go.sum` を変えたもの。リンクするパッケージは、前と後の 2 つのコミットそれぞれの `go list -deps -test -tags test ./internal/fixprguard` と `go list -deps -test -tags test -race ./internal/fixprguard` のうち、このモジュールのものの和である。`internal/fixprguard` のテストのファイルはどれもビルドタグ `test` を持つので、`-tags test` がないと、テストのファイルだけが使うパッケージ（`internal/fixprguard/fixprguardtest` など）が一覧から抜ける。
     -   パッケージを足すか消したもの。
 
     1 つ目の種類のコミットがあるか、`go version` が前後で違うときは、AC-17 の合否を記録の値だけで決めず、人に示して扱いを決めてもらう。
