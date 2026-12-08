@@ -634,7 +634,7 @@ sequenceDiagram
     | コミットなし。修正は作業ツリーに残る | `relay-finish` のメッセージの検査、build checks の失敗、commit の前の `judged-set-changed` | 当たった規則。手順は、メッセージを自分の言葉で書き直すか、失敗を直して、`relay-changes` から呼び直す。検査を通すために、規則に当たる語を崩して書き直してはならない |
     | `relay-finish` が commit の後に止まった | commit の後の `judged-set-changed`・`git-state-changed`（commit-msg の hook がメッセージを変えた、hook がブランチを切り替えた、など） | `fixprguard_guide.md` の 8 章の `finish` の場合と同じく、commit を調べて取り消すこと |
     | 修正のコミットだけがある | `relay-record` の失敗（`git-state-changed` を除く）、セッションが途中で終わった | 原因を取り除いて `relay-record` を呼び直すコマンドと、その後に続ける `relay-section --check`・`relay-push`・`relay-section` のコマンド。節の文のファイルがまだないときは、手順がそれを書いてから示す。同じ識別子で結果のフェーズを走らせ直すと、`head-drift` で止まるためである。または、`git reset --keep <プロンプトの head>` でコミットを取り消し、修正を作業ツリーに残さずに、同じ識別子で結果のフェーズをやり直すこと |
-    | 修正と記録のコミットがあり、push していない | `relay-section --check`、`relay-push` の確かめ | 当たった規則か条件、push していないコミット、節の文のファイルのパス。原因を取り除いた後に走らせる `relay-push` と `relay-section` のコマンド。または、上と同じ取り消しとやり直し |
+    | 修正と記録のコミットがあり、push していない | `relay-section --check`、`relay-push` の確かめ | 当たった規則か条件、push していないコミット、節の文のファイルのパス。原因を取り除いた後に走らせる `relay-section --check`・`relay-push`・`relay-section` のコマンド。または、上と同じ取り消しとやり直し |
     | push が届いたか分からない | `relay-push` の push の失敗 | `git ls-remote` で head のブランチを確かめること。記録のコミットなら `--expect-head` に記録のコミットを渡す `relay-section` のコマンド。プロンプトの head なら `relay-push` のコマンド |
     | push 済み | push の後の `relay-section` | push したコミット、節の文のファイルのパス、`--expect-head` に記録のコミットを渡す `relay-section` のコマンド |
     | push 済みで、結果のファイルが変わったか消えた | push の後の `relay-section` の `result-changed`・`missing-file` | 修正と記録の行がブランチのコミットに残っていること。道具では小見出しを書けないこと。利用者は、スクラッチパッドの節の文のファイルを確かめたうえで、GitHub の上で節に手で書き足せること |

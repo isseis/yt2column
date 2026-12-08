@@ -541,8 +541,8 @@ paths filled in. Never show the result file's or the PR description's text.
 |---|---|---|
 | No commit; the fix stays in the work tree | `relay-finish`'s message check, the build checks, or `judged-set-changed` before the commit | The rule. Fix the message or the failure and run again from `relay-changes`. |
 | `relay-finish` stopped after its commit | `judged-set-changed` or `git-state-changed` after the commit | Examine that commit and undo it, as for `finish` in `fixprguard_guide.md`, chapter 8. |
-| Only the fix commit | `relay-record` failed (not `git-state-changed`), or the session ended | The `relay-record` call to run after the cause is removed, then the `relay-section --check`, `relay-push`, and `relay-section` calls (write the section file first when there is none). Or undo the commit with `git reset --keep <promptHead>` and run the take phase again with the same token. |
-| Fix and record commits, not pushed | `relay-section --check` or `relay-push`'s checks | The rule or condition, the commits not pushed, the section file's path, and the `relay-push` and `relay-section` calls to run after the cause is removed. Or the same undo and run again. |
+| Only the fix commit | `relay-record` failed (not `git-state-changed`), or the session ended | The `relay-record` call to run after the cause is removed, then the `relay-section --check`, `relay-push`, and `relay-section` calls. When there is no section file, write it first with the record commit written `未作成`, and show that after `relay-record` the user replaces `未作成` with the first 12 characters of its `commit`, and passes that `commit` to `relay-push --commit` and the last `relay-section --expect-head`, before `relay-section --check`. Or undo the commit with `git reset --keep <promptHead>` and run the take phase again with the same token. |
+| Fix and record commits, not pushed | `relay-section --check` or `relay-push`'s checks | The rule or condition, the commits not pushed, the section file's path, and the `relay-section --check`, `relay-push`, and `relay-section` calls to run after the cause is removed (the check again first, since the cause may be the PR description). Or the same undo and run again. |
 | Not known whether the push arrived | `relay-push`'s push failed | The user checks the head branch with `git ls-remote origin <head-branch>`: at the record commit, run `relay-section` with the record commit as `--expect-head`; at the prompt's head, run `relay-push` again. |
 | Pushed | `relay-section` after the push | The commits pushed, the section file's path, and the `relay-section` call with the record commit as `--expect-head`. |
 | No commit, nothing to push | the no-fix path's `relay-section --check` or `relay-section` | The rule or condition, the section file's path, and the two `relay-section` calls of the no-fix path to run after the cause is removed. |
@@ -578,8 +578,8 @@ paths filled in. Never show the result file's or the PR description's text.
   the subsection was written but the prompt's records were not removed;
   the user removes them as that row says.
 - **`head-drift`:** follow its row in `fixprguard_guide.md`, chapter 8:
-  when the fix and record commits remain, continue with `relay-push` and
-  `relay-section`, or undo them with `git reset --keep <promptHead>` and
+  when the fix and record commits remain, continue with
+  `relay-section --check`, `relay-push`, and `relay-section`, or undo them with `git reset --keep <promptHead>` and
   run again with the same token from `relay-take` (the fix is undone too);
   only when HEAD moved on legitimately, examine the state in the order of
   `git-state-changed` above and then make a new prompt.
