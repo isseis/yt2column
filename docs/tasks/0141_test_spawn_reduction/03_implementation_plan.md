@@ -4513,7 +4513,7 @@ functions: changed=24 new=15 unchanged=539 deleted=0
 toolcover: PASS
 ```
 
--   **ステップ 3-6（作り直す前、`8d5acf27` → `e0f19689`）:** `FAIL`。下がったのは、このコミットが変えていない `internal/cmdrunner` の `signalGroupWith` である。止める信号が届く時の差で通る文が変わる関数で、時間に依る下がりと読んだ。
+-   **ステップ 3-6（作り直す前、`8d5acf27` → `e0f19689`）:** `FAIL`。下がったのは、このコミットが変えていない `internal/cmdrunner` の `signalGroupWith` である。止める信号が届く時の差で通る文が変わる関数で、時間に依る下がりと読んだ。作り直した後のコミットが通ったことは、やり直しとして通ったとは数えない（設計 3.4.3）。人に諮り、時間に依る下がりとして受け入れると判断した（2026-12-09）。
 
 ```text
 base: 8d5acf27654156195bc0bf49aee916b3ab6e00a1
@@ -4547,7 +4547,7 @@ toolcover: PASS
     -   **`<ROOT>/internal/decide`:** HEAD の違う clone の状態のハッシュを含む `git version` の行である。
     -   **`TestDecideLauncherRealDecide`:** `decide` のソースをテストのリポジトリにコピーするフィクスチャで、ソースを変えたので木が変わる。
     -   **`yt2column-snapshots`:** 共有のスナップショットをどのテストが先に作るかの競合で、BASE の 2 回の間でも重複を数えた集まりが違う。
--   **記録を残した比べ:** 作り直す前のコミットで、記録を残すように変えた `cmdtrace.sh` の写しを走らせた。一時ディレクトリの番号、`TMPDIR=<n>`、40 桁と 12 桁の ID を置き換えて比べると、残った違いは `<ROOT>/internal/decide` の `git version`、`TestDecideLauncherRealDecide`、`yt2column-snapshots` の 3 種類だけで、書き込みとネットワークのコマンドに違いはなかった。作り直した後のコミットでは、この写しは走らせていない。
+-   **記録を残した比べ:** 作り直す前のコミットで、記録を残すように変えた `cmdtrace.sh` の写しを走らせた。一時ディレクトリの番号、`TMPDIR=<n>`、40 桁と 12 桁の ID を置き換えて比べると、残った違いは `<ROOT>/internal/decide` の `git version`、`TestDecideLauncherRealDecide`、`yt2column-snapshots` の 3 種類だけで、書き込みとネットワークのコマンドに違いはなかった。作り直した後のコミットでは、この写しは走らせていない。作り直しは、どの入力も届かない今のコマンドの経路を除いただけである。人に諮り、上の判断が作り直した後のコミット（`bc1afb08`・`54fda89b`）にも及ぶと判断した（2026-12-09）。それらのコミットで書き込みとネットワークのコマンドが変わらないことは、下の差分の読み取りで確かめた。
 -   **ステップ 3-3（`d35d21e4` → `76bf95a3`、`internal/cmdrunner`・`internal/decide`・`internal/devscripts`）の出力:**
 
 ```text
