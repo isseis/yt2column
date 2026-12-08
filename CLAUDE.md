@@ -621,12 +621,62 @@ its security rules in `docs/dev/security.md` §8.
   request URL of the repository, `ParseRelayPRArg`), the prompt file's value
   section the tool wrote (`parseRelayValues`, after the token's digest
   matched), the names of the relay record files in the git directory
-  (`checkOpenPrompts`), and the paths and commits git lists for the range
-  (`relayLocations`). A PR argument, a value section, or a commit that is
-  not an object ID stops the subcommand; a record file name of another form
-  is not a prompt's record and is not counted; a listed path is taken as
-  git lists it, less a path with a `.git` element in any ASCII case and a
-  tracked path git's ignore rules match.
+  (`checkOpenPrompts`), the take record `relay-take` wrote in the git
+  directory (`readRelayTakeRecord`: the result digest and the numbers of the
+  findings it judged malformed), and the paths and commits git lists for the
+  range (`relayLocations`, and after the take `relayRangeLocations`). A PR
+  argument, a value section, or a commit that is not an object ID stops the
+  subcommand; a record file name of another form is not a prompt's record
+  and is not counted; a take record not byte for byte in the form
+  `relay-take` writes for the digest passed is `result-changed`; a listed
+  path is taken as git lists it, less a path with a `.git` element in any
+  ASCII case and, at the take, a tracked path git's ignore rules match.
+  The same exception covers the relay review's section of a PR description
+  (`internal/fixprguard/relay_section.go`): `locateRelaySection` and
+  `relaySectionEdit` choose where `relay-section` writes by inspecting the
+  content of the description the PR holds. Scope: the lines of the
+  description, compared after removing their LF and one CR before it, that
+  are the section's heading (`RelaySectionHeading`), a heading that ends the
+  section (a line starting with `# ` or `## `), the prompt's subsection
+  heading (`### ` and the prompt ID) and a heading that ends it (a line
+  starting with `### `), the code block runs that hide those lines, and the
+  lines CommonMark may read otherwise (a fence indented by one to three
+  spaces, a backtick fence whose info string holds a backtick, inside a code
+  block a closing fence indented or followed by spaces or tabs, the section's
+  heading in another form, and in the section a level 1 to 3 heading in
+  another form, the prompt's subsection heading in another form, or a setext
+  underline after a non-empty line), the lines CommonMark may read as an
+  HTML block (from a line starting with `<` after at most three spaces to
+  the latest of the end its kind gives and the ends of the blocks a line
+  inside may start), inside which a fence, a heading, or a setext
+  underline is one such line, and a CR not followed by LF; and whether the lines before the
+  section already end with the correction paragraph. Reason: the
+  description is text the user, the reviewers, and other services edit, an
+  external value the tool cannot express in a type, and finding the section
+  is what replacing it in place needs. Boundary: two sections, two
+  subsections of the prompt, a code block left open, or a line CommonMark
+  may read otherwise stop the write as `section-ambiguous`, never resolved
+  by a guess; no byte outside the replaced subsection and the added text
+  changes; and the section and the correction paragraph come from files the
+  caller writes, whose lines may not start with `#` after at most three
+  spaces or be a setext underline, and which may not leave a code block
+  open.
+  The same exception covers the relay review's commit messages
+  (`internal/fixprguard/relay_record.go`): `checkFixMessage`,
+  `fixCommitNumbers`, and `checkRecordMessage` choose between recording or
+  pushing and `git-state-changed` by inspecting the stored messages of the
+  fix commit and the record commit, read back from git. Scope: the subject
+  compared in full with the one `relay-finish` or `relay-record` writes, the
+  fix commit body's `F<n>: ` lines and the body rules of `relay-finish`, and
+  the record line matched in full against the form `relay-record` writes,
+  with its fixed findings compared with the fix commit's. Reason: a commit
+  message is text whoever can write to the branch may have written, an
+  external value the tool cannot express in a type, and checking that a
+  message is for the prompt and in the form the tools write is the purpose
+  of the check; it does not tell whether `relay-finish` or `relay-record`
+  made the commit, so a commit made by hand in the same form passes. Boundary: a
+  message of any other form is `git-state-changed`, never repaired or read
+  more widely, and nothing of it is printed.
   Exception: `internal/gitstate`, the reading of git state that `fixprguard`
   and the decision tool's state check share, chooses behavior by inspecting
   the content of the files and git output it reads. Scope: the `.git` file's
@@ -1399,6 +1449,17 @@ Only the conventions a linter does not check are worth stating:
   identifiers stay English. It is not an item of the guard-test literal
   exception: the words are the text the tool shows, not text that has to
   equal a document's.
+- The same exception covers the heading of the relay review's section in a
+  PR description: the one literal `## 受け渡しのレビュー`
+  (`RelaySectionHeading` in `internal/fixprguard/relay_section.go`); tests
+  refer to the constant.
+  Reason: `fixprguard relay-section` writes the heading into a Japanese PR
+  description, as the status table's words are text the tool shows, and it
+  also finds the heading again in a description other writers may have
+  edited, so the literal has to equal the text the tool wrote. Boundary: no
+  other literal of `internal/fixprguard` is Japanese; the subsection's
+  heading is the prompt ID, and the section's text comes from a file the
+  caller writes; comments and identifiers stay English.
 - The same rule applies to the browser extension: its comments, identifiers,
   and string literals are English. There are three exceptions: the messages in
   a catalog file for a language other than English under

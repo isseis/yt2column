@@ -21,9 +21,11 @@ const (
 	// relayRecordPrefix starts the names of a prompt's record files in the
 	// per-worktree git directory.
 	relayRecordPrefix = "fixprguard-relay-"
-	// relayBeginSuffix and relayStopSuffix end a prompt's record file names.
+	// relayBeginSuffix and relayStopSuffix end a prompt's record file names,
+	// and relayTakeSuffix the name of its take record (relayTakeRecord).
 	relayBeginSuffix = "-begin"
 	relayStopSuffix  = "-stop"
+	relayTakeSuffix  = "-take"
 	// mergeBaseRule names git merge-base of origin/main and HEAD in a failure.
 	mergeBaseRule = "merge-base"
 	// originMainRef is the ref the range starts from.
@@ -38,6 +40,13 @@ func relayPromptName(pr PRNumber, id RelayPromptID) string {
 // relayResultName is the result file's name in build/.
 func relayResultName(pr PRNumber, id RelayPromptID) string {
 	return relayFilePrefix + pr.String() + "-" + id.String() + "-result.md"
+}
+
+// relayTakeRecord names a prompt's take record: the result digest relay-take
+// printed and the findings it judged malformed, which the later subcommands
+// keep instead of judging the locations again.
+func relayTakeRecord(id RelayPromptID) string {
+	return relayRecordPrefix + id.String() + relayTakeSuffix
 }
 
 // relayRecords names a prompt's begin and stop records. Another prompt's

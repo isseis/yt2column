@@ -176,6 +176,24 @@ func (e *ResultRejectedError) Unwrap() error { return ErrResultRejected }
 
 func rejectResult(rule RelayRejection) error { return &ResultRejectedError{Rule: rule} }
 
+// MarshalText names the rule for the stop output.
+func (r RelayRejection) MarshalText() ([]byte, error) { return []byte(r), nil }
+
+// RelayRejections lists every rule a result file can be rejected by.
+func RelayRejections() []RelayRejection {
+	return []RelayRejection{RejectEncoding, RejectTooLarge, RejectHeader, RejectPromptID, RejectRange, RejectFindings}
+}
+
+// LocationKinds lists every kind of a well-formed finding's location.
+func LocationKinds() []LocationKind {
+	return []LocationKind{LocationFileLines, LocationFile, LocationPRBody, LocationCommit}
+}
+
+// Comparisons lists every comparison result relay-take prints.
+func Comparisons() []Comparison {
+	return []Comparison{ComparisonNone, ComparisonDifferent, ComparisonIncomparable, ComparisonSame}
+}
+
 // LocationKind is the kind of a finding's location. The zero value is not a
 // kind.
 type LocationKind int

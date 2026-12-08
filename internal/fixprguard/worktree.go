@@ -214,12 +214,79 @@ func (e *BuildCheckError) Error() string { return ErrBuildChecksFailed.Error() +
 // Unwrap returns ErrBuildChecksFailed.
 func (e *BuildCheckError) Unwrap() error { return ErrBuildChecksFailed }
 
-// FinishRequest names the PR the commit subject refers to and, optionally,
-// the file holding the commit body. An empty BodyFile means the commit holds
-// the fixed subject alone.
+// CommitMessageKind declares the rules of the message of the commit finish
+// makes. The zero value is a /fixpr round's; a value with no rules is refused.
+type CommitMessageKind int
+
+const (
+	// CommitMessageRound is a round's message: the subject CommitSubject and, with a body file,
+	// editorial correction lines only (checkCommitBody).
+	CommitMessageRound CommitMessageKind = iota
+	// CommitMessageRelay is a relay review's fix commit message: the subject
+	// RelayCommitSubject and a body file of F<n> and editorial correction
+	// lines (checkRelayCommitBody). Only RelayFinish makes such a request.
+	CommitMessageRelay
+)
+
+// FinishRequest names the PR the commit subject refers to, the rules of the
+// message (Message), and, optionally, the file holding the commit body. An
+// empty BodyFile means the commit holds the fixed subject alone; a relay
+// review's commit always has one.
 type FinishRequest struct {
 	PR       PRNumber
 	BodyFile string
+	Message  CommitMessageKind
+	// relay names the prompt and the fixed findings of a relay review's
+	// commit; only RelayFinish sets it, with Message CommitMessageRelay.
+	relay relayCommit
+}
+
+// relayCommit is what a relay review's commit message is checked against:
+// the prompt the subject names and the findings the body's F<n> lines name.
+type relayCommit struct {
+	prompt RelayPromptID
+	fixes  []int
+}
+
+// stateGuard is what the state checks of finish compare with: the baseline,
+// the record names a target file difference writes, and, for a relay review,
+// the git state outside the baseline (extra, nil for a round) and the sorting
+// of a difference before the commit into the relay stop kinds (sort, nil for
+// a round). A difference after the commit is never sorted (checkUnsorted).
+type stateGuard struct {
+	base    Baseline
+	records RecordNames
+	extra   func(context.Context) error
+	sort    func(error) error
+}
+
+// roundGuard is the guard of a /fixpr round.
+func roundGuard(base Baseline) stateGuard {
+	return stateGuard{base: base, records: base.Records()}
+}
+
+// check runs checkUnsorted and sorts a difference, when the guard sorts.
+func (g stateGuard) check(ctx context.Context, w *Worktree) error {
+	return g.sorted(g.checkUnsorted(ctx, w))
+}
+
+// checkUnsorted runs CheckState and then, when set, compares the state
+// outside the baseline.
+func (g stateGuard) checkUnsorted(ctx context.Context, w *Worktree) error {
+	if err := w.CheckState(ctx, g.base, g.records); err != nil {
+		return err
+	}
+	if g.extra != nil {
+		return g.extra(ctx)
+	}
+	return nil
+}
+
+func (g stateGuard) sorted(err error) error {
+	if err == nil || g.sort == nil {
+		return err
+	}
+	return g.sort(err)
 }
 
 // FinishResult is the output of finish. Commit is set only when Committed.
@@ -247,11 +314,22 @@ type FinishResult struct {
 // the build checks changes nothing, and git records it verbatim; the commit
 // check then requires the stored message to be that text, so a commit-msg
 // hook that rewrote it fails the run. Without a body file the commit and its
-// checks are unchanged.
+// checks are unchanged. Finish takes a /fixpr round's request only
+// (CommitMessageRound); RelayFinish runs the same order for a relay review.
 func (w *Worktree) Finish(ctx context.Context, base Baseline, judged JudgedSetID, req FinishRequest) (FinishResult, error) {
 	if err := base.requireKind(baselineRound); err != nil {
 		return FinishResult{}, err
 	}
+	if req.Message != CommitMessageRound {
+		return FinishResult{}, fmt.Errorf("%w: commit message kind", ErrInvalidInput)
+	}
+	return w.finish(ctx, roundGuard(base), judged, req)
+}
+
+// finish is Finish's order under guard. A relay review's request
+// (CommitMessageRelay) stops on an empty judged set instead of committing
+// nothing: the fix it was called for is gone.
+func (w *Worktree) finish(ctx context.Context, guard stateGuard, judged JudgedSetID, req FinishRequest) (FinishResult, error) {
 	if _, err := ParseJudgedSetID(string(judged)); err != nil {
 		return FinishResult{}, err
 	}
@@ -262,7 +340,7 @@ func (w *Worktree) Finish(ctx context.Context, base Baseline, judged JudgedSetID
 	if err != nil {
 		return FinishResult{}, err
 	}
-	judgedChanges, err := w.checkedChanges(ctx, base)
+	judgedChanges, err := w.checkedChanges(ctx, guard)
 	if err != nil {
 		return FinishResult{}, err
 	}
@@ -270,6 +348,9 @@ func (w *Worktree) Finish(ctx context.Context, base Baseline, judged JudgedSetID
 		return FinishResult{}, judgedSetChanged(judgedChanges)
 	}
 	if len(judgedChanges) == 0 {
+		if req.Message == CommitMessageRelay {
+			return FinishResult{}, fmt.Errorf("%w: no change to commit", ErrInvalidInput)
+		}
 		return FinishResult{Protocol: Protocol}, nil
 	}
 	// A change whose content has no digest (a nested repository, say) could
@@ -280,7 +361,7 @@ func (w *Worktree) Finish(ctx context.Context, base Baseline, judged JudgedSetID
 	if err := w.runMake(ctx, StageFmt); err != nil {
 		return FinishResult{}, err
 	}
-	formatted, err := w.checkedChanges(ctx, base)
+	formatted, err := w.checkedChanges(ctx, guard)
 	if err != nil {
 		return FinishResult{}, err
 	}
@@ -292,23 +373,23 @@ func (w *Worktree) Finish(ctx context.Context, base Baseline, judged JudgedSetID
 	}
 	// make test may have rewritten the configuration; stop before make lint
 	// runs git with it.
-	if err := w.CheckState(ctx, base, base.Records()); err != nil {
+	if err := guard.check(ctx, w); err != nil {
 		return FinishResult{}, err
 	}
 	if err := w.runMake(ctx, StageLint); err != nil {
 		return FinishResult{}, err
 	}
-	checked, err := w.checkedChanges(ctx, base)
+	checked, err := w.checkedChanges(ctx, guard)
 	if err != nil {
 		return FinishResult{}, err
 	}
 	if judgedSetID(checked) != judgedSetID(formatted) {
 		return FinishResult{}, judgedSetChanged(checked)
 	}
-	if err := w.stage(ctx, base, formatted); err != nil {
+	if err := w.stage(ctx, guard, formatted); err != nil {
 		return FinishResult{}, err
 	}
-	commit, err := w.commit(ctx, base, formatted, req.PR, message)
+	commit, err := w.commit(ctx, guard, formatted, req.PR, message)
 	if err != nil {
 		return FinishResult{}, err
 	}
@@ -321,15 +402,15 @@ const gitCommit = "commit"
 // commit commits the staged set and checks the commit (checkCommit). With a
 // pinned message it commits that text verbatim; otherwise the fixed subject
 // alone, as finish always did. A failed commit undoes the staging.
-func (w *Worktree) commit(ctx context.Context, base Baseline, staged []change, pr PRNumber, message finishMessage) (string, error) {
+func (w *Worktree) commit(ctx context.Context, guard stateGuard, staged []change, pr PRNumber, message finishMessage) (string, error) {
 	args := []string{gitCommit, "-q", "-m", CommitSubject(pr)}
 	if message.pinned {
 		args = []string{gitCommit, "-q", "--cleanup=verbatim", "-m", message.text}
 	}
 	if _, err := w.gitWithin(ctx, w.commitLimit, "commit", args...); err != nil {
-		return "", w.undoStage(ctx, base, err)
+		return "", w.undoStage(ctx, guard, err)
 	}
-	return w.checkCommit(ctx, base, staged, message)
+	return w.checkCommit(ctx, guard, staged, message)
 }
 
 // finishMessage is the message finish commits with a body file: text is the
@@ -340,33 +421,57 @@ type finishMessage struct {
 	pinned bool
 }
 
-// commitMessage reads and checks the body file of req, when it names one, and
-// builds the message: the fixed subject, an empty line, and the body ending
-// in exactly one LF. git commit -m adds an LF only to text that does not end
-// in one, so the stored message is this text.
+// commitMessage reads and checks the body file of req, when it names one, by
+// the rules of req.Message, and builds the message: the fixed subject, an
+// empty line, and the body ending in exactly one LF. git commit -m adds an LF
+// only to text that does not end in one, so the stored message is this text.
+// A relay review's request must name a body file and its relay values.
 func commitMessage(req FinishRequest) (finishMessage, error) {
-	if req.BodyFile == "" {
-		return finishMessage{}, nil
+	switch req.Message {
+	case CommitMessageRound:
+		if req.BodyFile == "" {
+			return finishMessage{}, nil
+		}
+		body, err := readTextFile(req.BodyFile)
+		if err != nil {
+			return finishMessage{}, err
+		}
+		if err := checkPostText(body); err != nil {
+			return finishMessage{}, err
+		}
+		if err := checkCommitBody(body); err != nil {
+			return finishMessage{}, err
+		}
+		return pinnedMessage(CommitSubject(req.PR), body), nil
+	case CommitMessageRelay:
+		if req.BodyFile == "" || !req.relay.prompt.usable() || len(req.relay.fixes) == 0 {
+			return finishMessage{}, fmt.Errorf("%w: relay commit request", ErrInvalidInput)
+		}
+		body, err := readTextFile(req.BodyFile)
+		if err != nil {
+			return finishMessage{}, err
+		}
+		if err := checkRelayCommitBody(body, req.relay.fixes); err != nil {
+			return finishMessage{}, err
+		}
+		return pinnedMessage(RelayCommitSubject(req.PR, req.relay.prompt), body), nil
+	default:
+		return finishMessage{}, fmt.Errorf("%w: commit message kind", ErrInvalidInput)
 	}
-	body, err := readTextFile(req.BodyFile)
-	if err != nil {
-		return finishMessage{}, err
-	}
-	if err := checkPostText(body); err != nil {
-		return finishMessage{}, err
-	}
-	if err := checkCommitBody(body); err != nil {
-		return finishMessage{}, err
-	}
-	return finishMessage{text: CommitSubject(req.PR) + "\n\n" + strings.TrimSuffix(body, "\n") + "\n", pinned: true}, nil
 }
 
-// checkedChanges compares the git state with the baseline (without the push
-// target branch, which finish does not touch) and lists the changes against
-// the baseline's commit.
-func (w *Worktree) checkedChanges(ctx context.Context, base Baseline) ([]change, error) {
-	if _, err := w.compareState(ctx, base, base.Records(), headRule{kind: headIsCommit, commit: base.head}, checkLocal); err != nil {
-		return nil, err
+// pinnedMessage is subject, an empty line, and body ending in one LF.
+func pinnedMessage(subject, body string) finishMessage {
+	return finishMessage{text: subject + "\n\n" + strings.TrimSuffix(body, "\n") + "\n", pinned: true}
+}
+
+// checkedChanges compares the git state with the guard's baseline (without
+// the push target branch, which finish does not touch) and lists the changes
+// against the baseline's commit.
+func (w *Worktree) checkedChanges(ctx context.Context, guard stateGuard) ([]change, error) {
+	base := guard.base
+	if _, err := w.compareStateWith(ctx, base, guard.records, guard.extra, headRule{kind: headIsCommit, commit: base.head}, checkLocal); err != nil {
+		return nil, guard.sorted(err)
 	}
 	return w.changesAgainst(ctx, base)
 }
@@ -414,15 +519,15 @@ func changePaths(changes []change) []string {
 // post-index-change hook), checks that the index differs from HEAD by want
 // alone and that no unstaged or untracked change remains. On a mismatch it
 // undoes the staging. The caller has just compared the git state.
-func (w *Worktree) stage(ctx context.Context, base Baseline, want []change) error {
+func (w *Worktree) stage(ctx context.Context, guard stateGuard, want []change) error {
 	if _, err := w.git(ctx, "add", append([]string{"--literal-pathspecs", "add", "--"}, changePaths(want)...)...); err != nil {
-		return w.undoStage(ctx, base, err)
+		return w.undoStage(ctx, guard, err)
 	}
-	if err := w.CheckState(ctx, base, base.Records()); err != nil {
+	if err := guard.check(ctx, w); err != nil {
 		return err
 	}
 	if err := w.checkStaged(ctx, want); err != nil {
-		return w.undoStage(ctx, base, err)
+		return w.undoStage(ctx, guard, err)
 	}
 	return nil
 }
@@ -458,8 +563,8 @@ func (w *Worktree) checkStaged(ctx context.Context, want []change) error {
 // comparison, so the git state is compared first; if the comparison fails
 // (a change, or git failing to answer), no further git runs and the staging
 // is left for the user to inspect.
-func (w *Worktree) undoStage(ctx context.Context, base Baseline, cause error) error {
-	if err := w.CheckState(ctx, base, base.Records()); err != nil {
+func (w *Worktree) undoStage(ctx context.Context, guard stateGuard, cause error) error {
+	if err := guard.check(ctx, w); err != nil {
 		return errors.Join(err, cause)
 	}
 	_, err := w.git(ctx, "reset", "reset", "-q", "--")
@@ -476,8 +581,12 @@ func (w *Worktree) undoStage(ctx context.Context, base Baseline, cause error) er
 // stored, and a replaced object all fail here, and no SHA is returned. When
 // message is pinned, the stored message must also be its text; a commit whose
 // message differs is not the commit finish made, as a wrong parent is not.
-func (w *Worktree) checkCommit(ctx context.Context, base Baseline, want []change, message finishMessage) (string, error) {
-	if err := w.CheckState(ctx, base, base.Records()); err != nil {
+// A difference of HEAD or the branch here is a GitStateError of that part,
+// which a relay review reports as git-state-changed too: the commit hooks ran
+// in between, and the commit is to be examined, not the prompt made again.
+func (w *Worktree) checkCommit(ctx context.Context, guard stateGuard, want []change, message finishMessage) (string, error) {
+	base := guard.base
+	if err := guard.checkUnsorted(ctx, w); err != nil {
 		return "", err
 	}
 	commit, branch, err := w.headState(ctx)
