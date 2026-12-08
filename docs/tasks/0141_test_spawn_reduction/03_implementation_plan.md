@@ -341,7 +341,7 @@ PR のレビュー（Gemini）の後に人と決めたもの（2026-12-05）:
 
 ツールのコミット（ステップ 3-3・3-4・3-6）は、作るときにミューテーションテストをし、結果をそのコミットのメッセージに書く（AC-17）。
 
-- [ ] **ステップ 3-1: 呼び出し元と守りのテストを洗い直す（1.3 の決定 3）**
+- [x] **ステップ 3-1: 呼び出し元と守りのテストを洗い直す（1.3 の決定 3）**
   - その時点の `origin/main` で、まとめた読み取りを呼ぶサブコマンドとモードの関数を挙げる。0151 と 0152 が足したもの（`worktree-state` など）も含める。設計書 3.2.1 の「閉じる時」の関数の一覧に足すものがあれば、7.7 に書く。
   - `readCommitObject` の呼び出し元のそれぞれが、コミットと確かめた ID だけを渡すことを確かめ、7.7 に書く（設計書 3.2.1）。タグの ID を渡しうる呼び出し元があれば、作業を止めて人に諮る。
   - 設計書 3.5.1 の表の守りのそれぞれについて、取り除くと失敗するテストを挙げ、7.7 に書く。
@@ -3002,7 +3002,39 @@ unchanged: PASS
 
 ### 7.7. `decide` のツールのコミットの記録（PR-3、AC-17・AC-20）
 
-（`/runplan` が書く。ステップ 3-1 の洗い直しの結果（閉じる時の関数、`readCommitObject` の呼び出し元、守りのテスト）。ツールのコミットごとのカバレッジとコマンドの並びの比べの出力、差分を読んだ結果。比べのコミットの結果と壊した版の結果、戻したコミットの木の ID）
+#### ステップ 3-1 の洗い直し（`origin/main` `7f35a273`）
+
+-   **閉じる時の関数（設計書 3.2.1 に足すもの）:** 0151・0154 が、まとめた読み取りを呼ぶモードとサブコマンドを足した。どれも `loadBranch` を直に呼ぶ。そのため、設計書の一覧に次の 5 つを足す。
+    -   `review-records`: `rrCliAttempts`・`rrCrossCheckFixes`（`internal/decide/review_records.go:885`・`:912`）、`rrMergeReference`（`internal/decide/merge_reference.go:52`）、`rrMergeGate`（`internal/decide/merge_gate.go:26`）。
+    -   `relay-inputs`: `evalRelayInputs`（`internal/decide/relay_inputs.go:111`）。
+    -   **足さないもの:** `fixpr-route`（`internal/decide/fixpr_route.go:245`）と `worktree-state` は `gitClient` を使わず、自分の実行の手段で git を起動する。`mergeGit` の一時のオブジェクトのディレクトリの client（`internal/decide/merge_compute.go:64`）は `git merge-tree` だけを走らせ、まとめた読み取りを呼ばない。
+    -   **今の後始末との関係:** `rrState` には、0151 が足した一時のオブジェクトのディレクトリの後始末（`close`・`closeInto`、`merge_compute.go:69`・`:218`）がある。これを `defer` するのは `rrCoverage` と `rrMergeGate` だけである。batch は、設計書のとおり閉じる時の関数が作って `defer` で閉じ、この後始末とは別に持つ。
+-   **`readCommitObject` の呼び出し元:** どれも、コミットと確かめた ID だけを渡す。タグの ID を渡しうる呼び出し元はない。
+    -   **`readCommit`（`internal/decide/git.go:196`）:** `high_review.go:278`・`:354` は `rev-list` の出力を、`:452` は `rev-list` の出力（`checkDoneRecord` の `after`）を渡す。
+    -   **`(*rrState).commit`（`review_records.go:1125`）:** 渡す ID は、次のどれかである。
+        -   `rev-list` の出力（`branchList`・`ordered`・`judged`・`after` などの一覧と、その要素の `holder`）。
+        -   `inBranch` で枝のコミットと確かめた引数（`merge_reference.go:66` の MERGE）。
+        -   `resolve12` が種類を `commit` と確かめた答え（`namedMerges` の `m`）。
+        -   `loadBranch` が `objectType` で `commit` と確かめた HEAD から、`inBranch` の間だけ親をたどる値（`bookkeeping.go:58`）。
+-   **守りのテスト:** 設計書 3.5.1 の表の守りを、今のコードで 1 つずつ取り除き、`go test -tags test -count=1 -run <テスト>` で失敗するかを確かめた（取り除いた変更は作業ツリーで戻し、コミットしていない）。
+    -   **取り除くと失敗するテストがあるもの:**
+        -   replace ref（`gitEnv` の `GIT_NO_REPLACE_OBJECTS=1` と `--no-replace-objects` を外す）: `TestReviewRecordsCrossCheck/replace_ref_making_a_merge_look_confirmable`（`internal/devscripts`）、`TestHighReviewIgnoresReplaceRefAndGraft/ignores_refs/replace`。
+        -   生のバイト（`readCommitObject` で CR を取り除く）: `TestReviewRecordsRawBytes/seen_line_ending_in_CR_does_not_count`、`TestHighReviewRawBytesCRInvalidUTF8AndLongLine/CR_on_record_line_does_not_match`。
+        -   committer の後の `parent` の行（どの位置の `parent` も親として読む）: `TestReviewRecordsCrossCheck/parent_line_after_the_committer_making_a_commit_look_confirmable`。
+        -   `origin/main` を読み直さない（`verifyCommit` が 40 桁の ID の代わりに `refs/remotes/origin/main` を読む）: `TestReviewRecordsOriginMainFixedWhenRefMoves`、`TestHighReviewOriginMainFixedWhenRefMoves`。
+        -   部分クローンで遅延取得しない（`GIT_NO_LAZY_FETCH=1` と `GIT_ALLOW_PROTOCOL=` を外す）: `TestReviewRecordsPartialCloneNoFetch`、`TestHighReviewPartialCloneNoLazyFetch`。どちらか 1 つだけを外すと、もう一方が取得を止めるので通る。
+        -   `resolve12` の枝の名前でもある短い名前（ref の一覧の確かめを外す）: `TestReviewRecordsCoverage/abbreviation_that_is_also_a_branch_name`。
+        -   `resolveShortCommit` と `isAncestor` の終了コードの区別: `TestHighReviewGitExit128IsContractFailure`、`TestReviewRecordsGitExit128IsContractFailure`（設計書のとおり）。
+        -   環境と git の設定: `TestDecideLauncherEnvAndCacheIsolation`、`TestReviewRecordsCoverage` の設定のシナリオ（`checkConfigScenarios`、`internal/devscripts/review_records_test.go:1710`）。
+    -   **取り除いても失敗しないもの（ステップ 3-2 で足す）:**
+        -   `readCommitObject` の読めないとき、`resolveShortCommit` と `resolve12` のあいまいな短い名前、`resolve12` のほかの種類のオブジェクト、`catFileBlob` の blob でないもの、取り消された context（設計書の「なし（足す）」）。取り消された context を `decide` の読み取りに通すテストは、`internal/decide/fixpr_route_test.go:354` のほかにない。
+        -   **`objectType` の HEAD と LAST_REVIEWED:** 種類の確かめ（`review_records.go:1081`・`:748`）を外しても、`TestReviewRecordsCoverage/HEAD_names_no_commit` と `LAST_REVIEWED_names_no_commit` は通る。どちらも存在しない ID で、後の `merge-base` と `merge-base --is-ancestor` が同じく失敗にするためである。木か blob を指す HEAD も同じく後で止まる。そこで、種類の確かめだけが止める入力（コミットを指す注釈付きタグの ID）のケースを、木と blob のケースとあわせて足す。
+    -   **取り除いても失敗しないが、足さないもの:**
+        -   **graft:** `GIT_GRAFT_FILE=/dev/null` と replace ref の 2 つの守りを外しても、`TestReviewRecordsCrossCheck/grafts_file_making_a_merge_look_confirmable` と `TestHighReviewIgnoresReplaceRefAndGraft/ignores_info/grafts` は通る。`cat-file` は graft を当てずに生のオブジェクトを出し、`readCommitObject` は親をその中身から読むためである。この守りは読み方そのものにあり、batch も生のオブジェクトを返すので変わらない。
+        -   **`verifyCommit` の `^{commit}`（`review-records`・`adr-candidates`）:** 外しても、`TestReviewRecordsCoverage/origin_main_names_a_tree` と `TestADRCorrectionCandidates/origin_main_names_a_tree`・`..._a_blob` は通る。後の `merge-base`・`ls-tree` などが同じく失敗にするためである。`^{commit}` は、タグを剥がしてコミットの ID にそろえる働きもする。batch でも問いの形（`<spec>^{commit}`）は変えないので、この働きは変わらない。
+-   **`CLAUDE.md` の例外の文:** 判定のツールの例外（`CLAUDE.md:912`）は、読む git の出力を「`rev-list`、`diff-tree`、`ls-files`、`ls-tree`、`cat-file`、and the like」と書く。ステップ 3-7 は、この文に `cat-file --batch` の答えの形を足す。
+
+（以下、ツールのコミットごとのカバレッジとコマンドの並びの比べの出力、差分を読んだ結果、比べのコミットの結果と壊した版の結果、戻したコミットの木の ID を `/runplan` が書く）
 
 ### 7.8. `fixprguard` のツールのコミットの記録（PR-4、AC-17・AC-20・AC-21）
 
