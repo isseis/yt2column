@@ -142,27 +142,25 @@ check_file_diff() {
       in_hunk = 1
       next
     }
-    /^--- / || /^\+\+\+ / || /^diff --git / || /^index / {
+    !in_hunk && (/^--- / || /^\+\+\+ / || /^diff --git / || /^index /) {
       next
     }
-    /^old mode / || /^new mode / || /^Binary files / {
-      printf "  disallowed diff header in %s: %s\n", file, $0
+    !in_hunk && /^$/ {
+      next
+    }
+    in_hunk && /^-/ {
+      d_cnt++
+      dels[d_cnt] = substr($0, 2)
+      next
+    }
+    in_hunk && /^\+/ {
+      a_cnt++
+      adds[a_cnt] = substr($0, 2)
+      next
+    }
+    {
+      printf "  unexpected diff line in %s: %s\n", file, $0
       failed = 1
-      next
-    }
-    /^-/ {
-      if (in_hunk) {
-        d_cnt++
-        dels[d_cnt] = substr($0, 2)
-      }
-      next
-    }
-    /^\+/ {
-      if (in_hunk) {
-        a_cnt++
-        adds[a_cnt] = substr($0, 2)
-      }
-      next
     }
     END {
       flush_hunk()
