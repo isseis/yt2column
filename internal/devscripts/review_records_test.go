@@ -1465,6 +1465,26 @@ func coverageCases() []rrCase {
 		{name: "LAST_REVIEWED names no commit", setup: func(f *rrFixture) []string {
 			return []string{strings.Repeat("0", 40), f.head()}
 		}},
+		// A tree or a blob as HEAD also stops git merge-base later; a tag
+		// of a commit is stopped only by the check of HEAD's object type,
+		// since git peels it everywhere else.
+		{name: "HEAD names a tree", setup: func(f *rrFixture) []string {
+			return []string{"none", f.rev("HEAD^{tree}")}
+		}},
+		{name: "HEAD names a blob", setup: func(f *rrFixture) []string {
+			return []string{"none", f.rev("HEAD:" + rrSource)}
+		}},
+		{name: "HEAD names a tag of a commit", setup: func(f *rrFixture) []string {
+			f.work("c1")
+			f.git("tag", "-a", "-m", "tag", "head-tag", "HEAD")
+			return []string{"none", f.rev("refs/tags/head-tag")}
+		}},
+		{name: "LAST_REVIEWED names a tag of a commit", setup: func(f *rrFixture) []string {
+			f.work("c1")
+			f.git("tag", "-a", "-m", "tag", "last-tag", "HEAD")
+			f.work("c2")
+			return []string{f.rev("refs/tags/last-tag"), f.head()}
+		}},
 		{name: "PLAN of another form", setup: func(f *rrFixture) []string {
 			return rrNone(f, "../"+rrMarkersPlan)
 		}},
