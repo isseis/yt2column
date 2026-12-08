@@ -34,7 +34,10 @@ case "$subcmd" in
         rm -rf "$clone_dir"
       fi
     }
-    trap cleanup EXIT INT TERM HUP
+    trap cleanup EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    trap 'exit 129' HUP
 
     out_dir=$(mktemp -d "${TMPDIR:-/tmp}/cache-set-measure.XXXXXX")
     clone_dir=$(mktemp -d "${TMPDIR:-/tmp}/cache-set-clone.XXXXXX")

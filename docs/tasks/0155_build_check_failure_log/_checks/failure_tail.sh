@@ -12,12 +12,15 @@ cleanup() {
     rm -rf "$tmp_dir"
   fi
 }
-trap cleanup EXIT INT TERM HUP
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 
 tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/failure-tail.XXXXXX")
 
 # 1. package: pick the first package with test files from go list -tags test ./...
-if ! go list -tags test -f '{{.ImportPath}} {{.Name}} {{.Dir}} {{len .TestGoFiles}} {{len .XTestGoFiles}}' ./... > "$tmp_dir/pkgs.txt"; then
+if ! go list -tags test -f $'{{.ImportPath}}\t{{.Name}}\t{{.Dir}}\t{{len .TestGoFiles}}\t{{len .XTestGoFiles}}' ./... > "$tmp_dir/pkgs.txt"; then
   echo "FAIL package: go list failed"
   exit 1
 fi
@@ -26,7 +29,7 @@ target_pkg=""
 target_name=""
 target_dir=""
 all_pkgs=""
-while IFS=' ' read -r import_path pkg_name pkg_dir n_test n_xtest; do
+while IFS=$'\t' read -r import_path pkg_name pkg_dir n_test n_xtest; do
   [ -z "$import_path" ] && continue
   all_pkgs="${all_pkgs}${import_path}"$'\n'
   if [ -z "$target_pkg" ] && [ $((n_test + n_xtest)) -gt 0 ]; then
@@ -50,7 +53,10 @@ fi
 # Create the temporary failing test file without overwriting any existing file.
 (
   set -C
-  cat > "$test_file" <<EOF
+  : > "$test_file"
+)
+created_file="$test_file"
+cat > "$test_file" <<EOF
 //go:build test
 
 package ${target_name}
@@ -61,8 +67,6 @@ func TestFailureTailCheck(t *testing.T) {
 	t.Error("intentional failure for tail check")
 }
 EOF
-)
-created_file="$test_file"
 echo "PASS package: ${target_pkg} (${target_name})"
 
 # 2. fail-lines: run make test and inspect the last 16,384 bytes of stdout+stderr
