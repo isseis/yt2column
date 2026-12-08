@@ -513,9 +513,9 @@ PR-4 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 
 #### ステップ 7-1：`/staff` の定義
 
--   **変えるファイル:** `.claude/commands/staff.md`（新）、`cmd/chief/docs_test.go`、`internal/chief/staff_doc_test.go`（新）、`internal/devguard/skills_docs_test.go`
+-   **変えるファイル:** `.claude/commands/staff.md`（新）、`cmd/chief/docs_test.go`、`internal/chief/staff_doc_test.go`、`internal/devguard/skills_docs_test.go`
 -   [x] 設計書 3.8 の手順で `staff.md` を書く。`staff-next` はバックグラウンドの実行で呼ぶ（設計書 3.2.3）。道具の出力をデータとして扱い、種類と理由の種類だけで分岐する。
--   [x] `cmd/chief/docs_test.go` に、次を確かめる形を足す。`staff.md` が `staff-start` と `staff-next` を呼び、どちらの呼び出しも `subcommandFlags` で読めること。`staff-start` の呼び出しが `matchesRule` で `Bash(chief staff-start *)` に当たること。`staff-next` の呼び出しがどの `ask` の規則にも当たらないこと（バックグラウンドで走り、確かめを求めてはならないため）。`staff.md` が、人に示す解く操作の手順に `chief staff-release` の呼び出しを、ほかの呼び出しと同じく chief の今の番号の `--protocol` を付けて書き、その呼び出しが読め、`Bash(chief staff-release *)` に当たること。呼び出しを `staff.md` に置くのは、`doctestutil.CommandDocs` が読むコマンドの文書の中にあれば、今の `TestDocumentedInvocationsParse` と `TestDocumentedProtocolMatches` がその形と番号を確かめるためである。利用ガイドは、`--protocol` のない呼び出しの例を持ち、どちらのテストも読まないので、利用ガイドの staff の章は `staff.md` の呼び出しを参照し、番号を持つ呼び出しを書かない。`staff.md` が名指す出力の種類と理由の種類が、道具の値の一覧にあること（この確かめは `internal/chief/staff_doc_test.go` に置く）。
+-   [x] `cmd/chief/docs_test.go` に、次を確かめる形を足す。`staff.md` が `staff-start` と `staff-next` を呼び、どちらの呼び出しも `subcommandFlags` で読めること。`staff-start` の呼び出しが `matchesRule` で `Bash(chief staff-start *)` に当たること。`staff-next` の呼び出しがどの `ask` の規則にも当たらないこと（バックグラウンドで走り、確かめを求めてはならないため）。`staff.md` が、人に示す解く操作の手順に `chief staff-release` の呼び出しを、ほかの呼び出しと同じく chief の今の番号の `--protocol` を付けて書き、その呼び出しが読め、`Bash(chief staff-release *)` に当たること。呼び出しを `staff.md` に置くのは、`doctestutil.CommandDocs` が読むコマンドの文書の中にあれば、今の `TestDocumentedInvocationsParse` と `TestDocumentedProtocolMatches` がその形と番号を確かめるためである。利用ガイドは、`--protocol` のない呼び出しの例を持ち、どちらのテストも読まないので、利用ガイドの staff の章は `staff.md` の呼び出しを参照し、番号を持つ呼び出しを書かない。`staff.md` が名指す出力の種類と理由の種類が、道具の値の一覧にあること（この確かめは、すでにある `internal/chief/staff_doc_test.go` に足す。止めた理由は表と一覧が等しいこと、出力の種類は道具のそれぞれに分岐があることを確かめる）。
 -   [x] `skillCommands` で `staff` を Antigravity の入口の対象から外す（1.3 の ADR-0055 への反映）。
 -   **完了の条件:** `make test`・`make doc-guard` が通る。
 
@@ -671,7 +671,6 @@ PR-8 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 | AC | 種類 | 確かめ | PR |
 |---|---|---|---|
 | AC-01 | test | `chief/staff_test.go::TestStaffStartConditions`（9 つの条件のそれぞれが成り立たない場合に何も作らず、その条件を返す） | PR-6 |
-| AC-27 | static | `chief/staff_doc_test.go::TestStaffDefinitionNamesToolValues`（`staff.md` が名指す止めた理由と出力の種類が、道具の値の一覧にある） | PR-7 |
 | AC-01・AC-08・AC-14・AC-27 | manual | `staff.md` が staff の pane に示すもの（成り立たない条件、`/runpr` を直接使うこと、OpenCode の pane の切り替え、止めた理由）を PR-7 のレビューで読む | PR-7 |
 | AC-02 | test | `chief/staff_test.go::TestStaffStartCreatesActiveOnce`、`chief/staff_records_test.go::TestStaffActiveNotOverwritten` | PR-5・PR-6 |
 | AC-03 | test | `chief/staff_test.go::TestStaffNextEndsOnMergedOrClosed`（worktree が `main` に移った後も止めずに終わる場合を含む） | PR-6 |
@@ -703,6 +702,7 @@ PR-8 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 | AC-26 | manual | `staff.md` がワーカーの質問に答えず、出力の中身で手順を選ばないことを PR-7 のレビューで読む | PR-7 |
 | AC-26 | static | `cmd/chief/docs_test.go::TestNoDirectHerdrInvocation`（`staff.md` を含むコマンドの文書が herdr を直接呼ばない） | PR-7 |
 | AC-27 | test | `chief/staff_test.go::TestStaffNextStopReasons`（止めた理由の種類ごと） | PR-6 |
+| AC-27 | static | `chief/staff_doc_test.go::TestStaffDefinitionNamesToolValues`（`staff.md` の止めた理由の表が道具の止めた理由の一覧と等しく、道具の出力の種類のそれぞれに `staff.md` の分岐がある） | PR-7 |
 | AC-28 | test | `chief/staff_records_test.go::TestStaffRecordsStrictRead`、`chief/staff_ancestry_test.go::TestAncestryUnreadable`、`chief/staff_test.go::TestStaffNextStopReasons` の `PR unreadable`・`threads unreadable`、`chief/staff_next_test.go::TestStaffNextResultUnreadable` | PR-2・PR-5・PR-6 |
 | AC-29 | manual | `staff.md` が `staff-next` をバックグラウンドの実行で呼ぶことを PR-7 のレビューで読む | PR-7 |
 | AC-30・AC-31 | test | `chief/staff_test.go::TestStaffNextAssignmentStartAndEnd`（始めと終わりの項目）、`chief/staff_next_test.go::TestStaffNextResultUnreadable`（読めなかった項目）、`chief/staff_send_test.go::TestStaffRecorderWritesStartBeforeInput`（最初の入力の時点で始めの記録がある）、`::TestStaffRecorderNeverWritesStop` | PR-5・PR-6 |
