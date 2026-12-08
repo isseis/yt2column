@@ -203,10 +203,33 @@ func TestRelayPushChecks(t *testing.T) {
 		{"github_head_moved", func(_ *testing.T, f *relayRecorded) []cmdrunnertestutil.Step {
 			return ghSteps(prAt(f.r.base))
 		}, func(f relayRecorded) string { return f.record }, ErrHeadDrift},
+		// Commits of the right shape whose messages relay-finish and
+		// relay-record did not write.
+		{"record_message_forged", func(_ *testing.T, f *relayRecorded) []cmdrunnertestutil.Step {
+			tree := strings.TrimSpace(f.r.Git("rev-parse", f.fix+"^{tree}"))
+			f.record = strings.TrimSpace(f.r.Git("commit-tree", tree, "-p", f.fix, "-m", RelayRecordSubject(f.prompt.PromptID)))
+			f.r.Git("reset", "-q", "--hard", f.record)
+			return nil
+		}, func(f relayRecorded) string { return f.record }, ErrGitStateChanged},
+		{"fix_message_forged", func(t *testing.T, f *relayRecorded) []cmdrunnertestutil.Step {
+			tree := strings.TrimSpace(f.r.Git("rev-parse", f.fix+"^{tree}"))
+			subject := RelayCommitSubject(mustPR(t), f.prompt.PromptID)
+			fix := strings.TrimSpace(f.r.Git("commit-tree", tree, "-p", f.r.head, "-m", subject+"\n\nF1: x\nCloses #12"))
+			_, message, _ := strings.Cut(f.r.Git("cat-file", "commit", f.record), "\n\n")
+			f.record = strings.TrimSpace(f.r.Git("commit-tree", tree, "-p", fix, "-m", strings.TrimSuffix(message, "\n")))
+			f.r.Git("reset", "-q", "--hard", f.record)
+			return nil
+		}, func(f relayRecorded) string { return f.record }, ErrGitStateChanged},
 		{"result_changed", func(t *testing.T, f *relayRecorded) []cmdrunnertestutil.Step {
 			f.writeResult(t, f.validResult()+"\n")
 			return nil
 		}, func(f relayRecorded) string { return f.record }, ErrResultChanged},
+		// A change while gh answers: only the comparison after gh sees it.
+		{"config_changed_while_gh", func(_ *testing.T, f *relayRecorded) []cmdrunnertestutil.Step {
+			steps := ghSteps(prAt(f.r.head))
+			steps[len(steps)-1].Effect = func() error { f.r.Git("config", "core.pager", "cat"); return nil }
+			return steps
+		}, func(f relayRecorded) string { return f.record }, ErrGitStateChanged},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -307,6 +330,13 @@ func TestRelaySectionStops(t *testing.T) {
 		{"text_opens_code_block", "```\nunclosed\n", true, func(t *testing.T, f relayFix) []cmdrunnertestutil.Step {
 			return sectionSteps(t, f.r.head, "intro\n", false)
 		}, nil, ErrSectionAmbiguous},
+		// A change while gh reads the body: only the comparison after gh sees
+		// it, and the fake has no pr edit step.
+		{"config_changed_while_gh", sectionText, false, func(t *testing.T, f relayFix) []cmdrunnertestutil.Step {
+			steps := sectionSteps(t, f.r.head, "intro\n", false)
+			steps[len(steps)-1].Effect = func() error { f.r.Git("config", "core.pager", "cat"); return nil }
+			return steps
+		}, nil, ErrGitStateChanged},
 		{"write_fails", sectionText, false, func(t *testing.T, f relayFix) []cmdrunnertestutil.Step {
 			steps := sectionSteps(t, f.r.head, "intro\n", true)
 			steps[len(steps)-1].Err = errors.New("network")

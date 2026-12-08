@@ -496,7 +496,7 @@
 | AC-23 | manual | `relayreview.md` の区分への当て方 | PR-4 |
 | AC-24 | test | `internal/fixprguard/relay_finish_test.go::TestRelayConfirmChanges`・`TestRelayFinishAcceptsConfirmed`・`TestRelayFinishRefusesBeforeMake`（確かめる変更と `--accept-execution`）、`cmd/fixprguard/relay_test.go::TestRelayChangesAsk` | PR-3 |
 | AC-24 | manual | `relayreview.md` の利用者への確かめと選ばせ方 | PR-4 |
-| AC-25 | test | `internal/fixprguard/relay_finish_test.go::TestRelayFinishCommits`・`TestRelayFinishBuildChecksFail`・`TestCheckRelayCommitBody`・`TestRelayFinishJudgedSetChanged`・`TestRelayFinishEmptyChanges`（build checks、件名と本文、訂正の行、`judged-set-changed`）、`TestRelayFinishAfterCommitIsStateChanged`・`TestRelayFinishStateChangedDuringMake`・`TestFinishRefusesRelayKind`（commit の後の `git-state-changed`） | PR-3 |
+| AC-25 | test | `internal/fixprguard/relay_finish_test.go::TestRelayFinishCommits`・`TestRelayFinishBuildChecksFail`・`TestCheckRelayCommitBody`・`TestRelayFinishJudgedSetChanged`・`TestRelayFinishEmptyChanges`（build checks、件名と本文、訂正の行、`judged-set-changed`）、`TestRelayFinishAfterCommitIsStateChanged`・`TestRelayFinishStateChangedDuringMake`（commit の後と build checks の間の `git-state-changed`）、`TestFinishRefusesRelayKind`（`finish` が受け渡しのレビューの種類を拒むこと） | PR-3 |
 | AC-25 | manual | `relayreview.md` の直すものがないときの流れ、修正のコミットの前の README の同期の確かめ、CodeRabbit CLI をかけないこと | PR-4 |
 | AC-26 | test | `internal/fixprguard/relay_section_test.go::TestRelaySectionEdit`・`TestRelayPushThenSection`（置き換えの表、節の外のバイト、訂正の段落） | PR-3 |
 | AC-27 | test | `internal/fixprguard/relay_section_test.go::TestRelaySectionEdit`・`TestRelaySectionWithoutFix`（小見出しの行） | PR-3 |

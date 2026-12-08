@@ -34,6 +34,14 @@ func newRelayFixedIn(t *testing.T, r relayRepo) relayFixed {
 	return relayFixed{relayFix: f, fix: result.Commit}
 }
 
+// replaceFix replaces the fix commit with one of the same tree and parent and
+// message, checked out.
+func (f relayFixed) replaceFix(message string) {
+	tree := strings.TrimSpace(f.r.Git("rev-parse", f.fix+"^{tree}"))
+	commit := strings.TrimSpace(f.r.Git("commit-tree", tree, "-p", f.r.head, "-m", strings.TrimSuffix(message, "\n")))
+	f.r.Git("reset", "-q", "--hard", commit)
+}
+
 func (f relayFixed) record(t *testing.T, counts RelayCounts, fixed ...int) (RelayRecordResult, error) {
 	t.Helper()
 	w, _ := newTestWorktree(t, f.r.Dir, f.r.Home)
@@ -156,6 +164,18 @@ func TestRelayRecordRefuses(t *testing.T) {
 		}, oneNecessary, []int{1}, ErrPromptChanged},
 		{"result_changed", func(t *testing.T, f relayFixed) { f.writeResult(t, f.validResult()+"\n") }, oneNecessary, []int{1}, ErrResultChanged},
 		{"no_fix_commit", func(_ *testing.T, f relayFixed) { f.r.Git("reset", "-q", "--hard", f.r.head) }, oneNecessary, []int{1}, ErrHeadDrift},
+		// A fix commit relay-finish did not make: its body breaks the body
+		// rules, or its subject names another prompt.
+		{"fix_by_hand", func(_ *testing.T, f relayFixed) {
+			f.replaceFix(RelayCommitSubject(mustPR(t), f.prompt.PromptID) + "\n\nF1: x\nCloses #12\n")
+		}, oneNecessary, []int{1}, ErrGitStateChanged},
+		{"other_prompt_fix", func(_ *testing.T, f relayFixed) {
+			other, err := ParseRelayPromptID("relay-0123456789abcdef")
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.replaceFix(RelayCommitSubject(mustPR(t), other) + "\n\n" + relayFixBody)
+		}, oneNecessary, []int{1}, ErrGitStateChanged},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -188,6 +208,10 @@ func TestRelayRecordAfterCommitIsStateChanged(t *testing.T) {
 		{"message_rewritten", "commit-msg", "grep -q '^chore: record' \"$1\" || exit 0\nprintf 'Signed-off-by: hook\\n' >> \"$1\"\n"},
 		{"tree_amended", "post-commit", "[ -n \"$AMENDED\" ] && exit 0\n" + onRecord + "printf 'x\\n' > " + testFile + "\nAMENDED=1 git commit -q -a --amend --no-edit\n"},
 		{"branch_switched", "post-commit", onRecord + "git switch -q -c moved\n"},
+		// The same tree and message on another parent (the prompt's head).
+		{"parent_changed", "post-commit", "[ -n \"$MOVED\" ] && exit 0\n" + onRecord +
+			"git cat-file commit HEAD | sed '1,/^$/d' > .git/record-message\n" +
+			"c=$(git commit-tree HEAD^{tree} -p HEAD~2 -F .git/record-message)\nMOVED=1 git reset -q --soft \"$c\"\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

@@ -951,6 +951,10 @@ func ignorePath(t *testing.T, repo *testRepo, name string) {
 	}
 }
 
+// ignoredNoRecordLine is the line 8.1's block prints when the token is of no
+// kind or a relay token comes without a prompt ID.
+const ignoredNoRecordLine = "baseline: not a v4, mg4, or rb4 token with its prompt, check token and prompt\n"
+
 // TestGuideIgnoredCommands runs the guide's record check of 8.1 as the user
 // would, on the records of each baseline kind: begin's records after inspect
 // stopped, and review-begin's after review-check stopped. With the token the
@@ -960,10 +964,6 @@ func ignorePath(t *testing.T, repo *testRepo, name string) {
 // record. The block prefers sha256sum and falls back to shasum, so it is run
 // once with each alone on PATH; each installed tool runs, and at least one
 // must be installed.
-// ignoredNoRecordLine is the line 8.1's block prints when the token is of no
-// kind or a relay token comes without a prompt ID.
-const ignoredNoRecordLine = "baseline: not a v4, mg4, or rb4 token with its prompt, check token and prompt\n"
-
 func TestGuideIgnoredCommands(t *testing.T) {
 	t.Parallel()
 	block := guideBlock(t, guidePath, "### 8.1")

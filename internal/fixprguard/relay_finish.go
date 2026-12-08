@@ -44,7 +44,8 @@ func checkRelayText(text string) error {
 // or an editorial correction line (editorialCorrectionPrefix and a non-blank
 // description); every number of fixes has at least one F<n> line. Anything
 // else is ErrInvalidInput. As every line starts with one of the two forms, the
-// body cannot carry a review record line or a trailer.
+// body cannot carry a review record line; git may still parse the F<n> lines
+// as trailers, which no reader of a relay commit looks at.
 func checkRelayCommitBody(body string, fixes []int) error {
 	if err := checkRelayText(body); err != nil {
 		return err

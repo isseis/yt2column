@@ -92,7 +92,11 @@ func (w *Worktree) RelayRecord(ctx context.Context, req RelayRecordRequest) (Rel
 	if err != nil {
 		return RelayRecordResult{}, err
 	}
-	if !slices.Equal(sortedInts(req.Fixed), fixCommitNumbers(fixMessage)) {
+	fixed, err := checkFixMessage(fixMessage, req.PR, req.Token.PromptID())
+	if err != nil {
+		return RelayRecordResult{}, err
+	}
+	if !slices.Equal(sortedInts(req.Fixed), fixed) {
 		return RelayRecordResult{}, fmt.Errorf("%w: the fixed findings are not the fix commit's", ErrInvalidInput)
 	}
 	message, err := relayRecordMessage(req.Token.PromptID(), relayRecordLine(checked, req.Counts, req.Fixed))
@@ -156,10 +160,39 @@ func (w *Worktree) checkRecordCommit(ctx context.Context, token RelayToken, fix,
 	return commit, nil
 }
 
+// checkFixMessage checks the stored message of the commit HEAD's rule took
+// as the fix commit, so a commit relay-finish did not make (a commit made by
+// hand, or another prompt's fix commit) is never recorded or pushed. Contract:
+// the message is RelayCommitSubject for pr and prompt, an empty line, and a
+// body that passes checkRelayCommitBody for its own F<n> numbers, ending in one
+// LF, as relay-finish stores it; it returns those numbers, sorted. Anything
+// else is a GitStateError on head: the commit is to be inspected, not retried.
+func checkFixMessage(message string, pr PRNumber, prompt RelayPromptID) ([]int, error) {
+	subject, body, ok := strings.Cut(message, "\n\n")
+	numbers := fixCommitNumbers(body)
+	if !ok || subject != RelayCommitSubject(pr, prompt) || !strings.HasSuffix(body, "\n") ||
+		strings.HasSuffix(body, "\n\n") || checkRelayCommitBody(body, numbers) != nil {
+		return nil, &GitStateError{Parts: []string{PartHead}}
+	}
+	return numbers, nil
+}
+
+// checkRecordMessage checks the stored message of the record commit
+// relay-push is to push: RelayRecordSubject for prompt, an empty line, and one
+// record line of this prompt's range and prompt ID, ending in one LF, with no
+// rejected mention. Anything else is a GitStateError on head.
+func checkRecordMessage(message string, token RelayToken, rng string) error {
+	prefix := RelayRecordSubject(token.PromptID()) + "\n\n" + RelayRecordPrefix + "run " + rng + " (prompt " + token.PromptID().String() + "; "
+	line, ok := strings.CutPrefix(message, prefix)
+	if !ok || strings.Count(line, "\n") != 1 || !strings.HasSuffix(line, ")\n") || checkPostText(message) != nil {
+		return &GitStateError{Parts: []string{PartHead}}
+	}
+	return nil
+}
+
 // fixCommitNumbers lists, in order, the distinct n of the F<n> lines of a fix
-// commit's message body (the lines after the subject and the empty line).
-func fixCommitNumbers(message string) []int {
-	_, body, _ := strings.Cut(message, "\n\n")
+// commit's message body.
+func fixCommitNumbers(body string) []int {
 	var numbers []int
 	for line := range strings.SplitSeq(body, "\n") {
 		m := relayFixLine.FindStringSubmatch(line)

@@ -47,6 +47,9 @@ func (w *Worktree) RelayPush(ctx context.Context, gh *GitHub, req RelayPushReque
 	if err != nil {
 		return PushResult{}, err
 	}
+	if err := w.checkRelayCommits(ctx, req.PR.number, req.Token, checked.values, req.Commit); err != nil {
+		return PushResult{}, err
+	}
 	if _, err := relayPRCheck(ctx, gh, req.PR, base, checked.values, base.head); err != nil {
 		return PushResult{}, err
 	}
@@ -58,6 +61,29 @@ func (w *Worktree) RelayPush(ctx context.Context, gh *GitHub, req RelayPushReque
 		return PushResult{}, err
 	}
 	return PushResult{Protocol: Protocol, Pushed: true, Commit: req.Commit}, nil
+}
+
+// checkRelayCommits checks the messages of the two commits relay-push is to
+// push, whose shape the head rule checked: record's (checkRecordMessage) and
+// its parent's, the fix commit (checkFixMessage).
+func (w *Worktree) checkRelayCommits(ctx context.Context, pr PRNumber, token RelayToken, values relayValues, record string) error {
+	_, parents, message, err := w.commitObject(ctx, record)
+	if err != nil {
+		return err
+	}
+	rng := values.rng.Base[:relayRecordShort] + ".." + values.rng.Head[:relayRecordShort]
+	if err := checkRecordMessage(message, token, rng); err != nil {
+		return err
+	}
+	if len(parents) != 1 {
+		return &GitStateError{Parts: []string{PartHead}}
+	}
+	_, _, fixMessage, err := w.commitObject(ctx, parents[0])
+	if err != nil {
+		return err
+	}
+	_, err = checkFixMessage(fixMessage, pr, token.PromptID())
+	return err
 }
 
 // RelaySectionHeading is the line that starts the relay review's section of
