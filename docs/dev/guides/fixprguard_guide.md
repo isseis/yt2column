@@ -854,7 +854,7 @@ fixprguard relay-section --protocol 12 --token '<token>' --result-digest '<resul
 | `pr-closed` | `relay-*` が読んだ PR が open でない | なし | 受け渡しのレビューは開いた PR にだけ行う |
 | `base-not-main` | `relay-*` が読んだ PR の base が `main` でない | なし | `main` 向きの PR にだけ行う |
 | `wrong-branch` | チェックアウトしているブランチが、PR の head のブランチでない、または `relay-*` の基準値のブランチでない | なし | PR の head のブランチに `git switch` で戻ってやり直す |
-| `head-drift` | プロンプトのフェーズでは、ローカルの HEAD と GitHub の PR の head が違う。結果のフェーズでは、プロンプトの head（`relay-section` では `--expect-head`）と、ローカルの HEAD・push 先・GitHub の PR の head のどれかが違う | なし | push していないコミットと GitHub の head を確かめる。修正と記録のコミットが残っていれば、`relay-section --check`・`relay-push`・`relay-section` を続けるか、`git reset --keep <プロンプトの head>` で取り消して同じ識別子でやり直す。HEAD が正当に進んだときは、`git-state-changed` の行の順で状態を調べてからプロンプトを作り直す |
+| `head-drift` | プロンプトのフェーズでは、ローカルの HEAD と GitHub の PR の head が違う。結果のフェーズでは、プロンプトの head（`relay-section` では `--expect-head`）と、ローカルの HEAD・push 先・GitHub の PR の head のどれかが違う | なし | push していないコミットと GitHub の head を確かめる。修正と記録のコミットが残っていれば、まず `git ls-remote origin <head のブランチ>` で push 先を確かめる。記録のコミットなら（push は届いている）、`relay-push` を飛ばし、記録のコミットを `--expect-head` に渡して `relay-section` を呼ぶ。プロンプトの head なら、`relay-section --check`・`relay-push`・`relay-section` を続けるか、`git reset --keep <プロンプトの head>` で取り消して同じ識別子でやり直す。HEAD が正当に進んだときは、`git-state-changed` の行の順で状態を調べてからプロンプトを作り直す |
 | `missing-file` | `build/`、プロンプトのファイル、結果のファイルのどれかがない（別の PR の番号を渡したときも） | なし | レビュアーが結果のファイルを `resultFile` のパスに書いたか、PR の番号が正しいかを確かめる |
 | `not-regular` | `build/` がディレクトリでない、受け渡しのファイルが通常のファイルでない（リンクなど）、または `relay-take` の `--findings-out` のファイルが既にある | なし | リンクや置き換えを調べて取り除く。`--findings-out` は新しいパスにする |
 | `prompt-changed` | プロンプトのファイルが、識別子の要約値と違う | なし | レビュアーによる書き換えを示しうる。`git-state-changed` の行の (1)・(2) と同じく状態を調べてから、プロンプトを作り直す |

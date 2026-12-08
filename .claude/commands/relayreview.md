@@ -70,11 +70,13 @@ before any other network operation (`CLAUDE.md`, "Tool Execution Safety").
 command goes through the installed guard tool `fixprguard`
 (`_context.md`, "Guard tool"). The user installs it from an up-to-date
 `main` with `make install-fixprguard`; never install or build it. Every call
-passes `--protocol 12`. Read each call's standard output as one JSON object
-and its exit status as the guide's chapter 4 says: `0` go on, `1` a stop
-(`stop` names the kind), `2` a usage error with a one-line diagnostic, `3`
-a question for the user (named at each call). Any other status, a signal,
-or output that is not one JSON object is a stop. When the diagnostic of an
+passes `--protocol 12`. Read each call's exit status as the guide's
+chapter 4 says: `0` go on, `1` a stop (`stop` names the kind), `2` a usage
+error with a one-line diagnostic on standard error and nothing on standard
+output, `3` a question for the user (named at each call). For `0`, `1`, and
+`3`, read standard output as one JSON object; output that is not one JSON
+object is a stop. For `2`, read only the diagnostic, as the steps below
+say for each call. Any other status or a signal is a stop. When the diagnostic of an
 exit status `2` contains `--protocol does not match` or names an unknown
 subcommand or flag, the installed tool does not match these instructions:
 tell the user to run `make install-fixprguard` from an up-to-date `main`,
@@ -585,7 +587,10 @@ paths filled in. Never show the result file's or the PR description's text.
   the subsection was written but the prompt's records were not removed;
   the user removes them as that row says.
 - **`head-drift`:** follow its row in `fixprguard_guide.md`, chapter 8:
-  when the fix and record commits remain, continue with
+  when the fix and record commits remain, first check the head branch with
+  `git ls-remote origin <head-branch>`: at the record commit (the push
+  arrived), skip `relay-push` and run `relay-section` with the record commit
+  as `--expect-head`; at the prompt's head, continue with
   `relay-section --check`, `relay-push`, and `relay-section`, or undo them with `git reset --keep <promptHead>` and
   run again with the same token from `relay-take` (the fix is undone too);
   only when HEAD moved on legitimately, examine the state in the order of
