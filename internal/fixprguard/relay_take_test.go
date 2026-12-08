@@ -103,6 +103,13 @@ func TestRelayTakeAccepted(t *testing.T) {
 		res.ResultDigest != recordDigest([]byte(k.validResult())) {
 		t.Errorf("result = %+v", res)
 	}
+	// The prompt's own values, from the value section the take checked.
+	wantAuthors := []TakeModel{{Source: "record", Family: relayinputs.FamilyAnthropic, Series: "opus", Model: "claude-opus-5-5"}}
+	wantCross := []TakeModel{{Source: "record", Family: relayinputs.FamilyAnthropic, Series: "fable", Model: "claude-fable-5-2"}}
+	if res.PromptID != k.prompt.PromptID.String() || res.Range != k.r.base+".."+k.r.head || !slices.Equal(res.Kinds, []string{"code"}) ||
+		!slices.Equal(res.Authors, wantAuthors) || !slices.Equal(res.CrossChecks, wantCross) {
+		t.Errorf("prompt values = %q %q %q %+v %+v", res.PromptID, res.Range, res.Kinds, res.Authors, res.CrossChecks)
+	}
 	findings := readTestFile(t, out)
 	if !strings.Contains(findings, "Problem: "+takeMarker) || !strings.HasPrefix(findings, "F1\n"+fenceBeginPrefix) {
 		t.Errorf("findings file = %q", findings)
