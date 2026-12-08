@@ -72,7 +72,7 @@ const (
 
 // GitStateParts lists every value GitStateError.Parts can hold.
 func GitStateParts() []string {
-	return []string{PartHead, PartBranch, PartRemote, PartHooks, PartConfig, PartInfo, PartIgnored}
+	return []string{PartHead, PartBranch, PartRemote, PartHooks, PartConfig, PartInfo, PartIgnored, PartReplace, PartOps}
 }
 
 // Baseline holds the git state taken at begin: the HEAD commit, a digest of

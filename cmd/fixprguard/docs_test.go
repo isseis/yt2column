@@ -165,6 +165,18 @@ func TestGuideListsReviewStateValues(t *testing.T) {
 	})
 }
 
+// TestGuideListsRelayTakeValues: the relay-take section of chapter 5 lists
+// every comparison result, location kind, and rejection rule the tool prints,
+// each in its own table.
+func TestGuideListsRelayTakeValues(t *testing.T) {
+	t.Parallel()
+	checkGuideValueTables(t, "relay-take", "### `relay-take ", []guideValueListing{
+		{"**比べの結果。**", marshalEnumNames(t, fixprguard.Comparisons())},
+		{"**場所の種類。**", marshalEnumNames(t, fixprguard.LocationKinds())},
+		{"**拒否の規則。**", marshalEnumNames(t, fixprguard.RelayRejections())},
+	})
+}
+
 // TestGuideListsMentionsValues: the mentions section of chapter 5 lists every
 // state, unreadable reason, stage, and source in its own table.
 func TestGuideListsMentionsValues(t *testing.T) {
@@ -948,6 +960,10 @@ func ignorePath(t *testing.T, repo *testRepo, name string) {
 // record. The block prefers sha256sum and falls back to shasum, so it is run
 // once with each alone on PATH; each installed tool runs, and at least one
 // must be installed.
+// ignoredNoRecordLine is the line 8.1's block prints when the token is of no
+// kind or a relay token comes without a prompt ID.
+const ignoredNoRecordLine = "baseline: not a v4, mg4, or rb4 token with its prompt, check token and prompt\n"
+
 func TestGuideIgnoredCommands(t *testing.T) {
 	t.Parallel()
 	block := guideBlock(t, guidePath, "### 8.1")
@@ -988,11 +1004,11 @@ func TestGuideIgnoredCommands(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		// stop takes the baseline in repo, changes build/changed.go, and
-		// stops the next comparison; it returns the token and the record
-		// file the baseline was taken with.
-		stop func(t *testing.T, repo *testRepo) (token, record string)
+		// stops the next comparison; it returns the token, the record file
+		// the baseline was taken with, and the prompt ID of a relay review.
+		stop func(t *testing.T, repo *testRepo) (token, record, prompt string)
 	}{
-		{"begin", func(t *testing.T, repo *testRepo) (string, string) {
+		{"begin", func(t *testing.T, repo *testRepo) (string, string, string) {
 			r := newTestRun(t, repo.Dir, repo.Home, beginSteps(threadsPage(t, false)))
 			if code := r.Run(t, args(cmdBegin, "--reviewer", testReviewer, testPR)...); code != exitContinue {
 				t.Fatalf("begin: exit %d (%s)", code, r.Stderr)
@@ -1004,9 +1020,9 @@ func TestGuideIgnoredCommands(t *testing.T) {
 			if code := inspect.Run(t, args(cmdInspect, "--reviewer", testReviewer, "--baseline", out.Baseline, testPR)...); code != exitStop {
 				t.Fatalf("inspect: exit %d, want %d (%s)", code, exitStop, inspect.Stderr)
 			}
-			return out.Baseline, filepath.Join(repo.Dir, beginRecordName)
+			return out.Baseline, filepath.Join(repo.Dir, beginRecordName), ""
 		}},
-		{"review-begin", func(t *testing.T, repo *testRepo) (string, string) {
+		{"review-begin", func(t *testing.T, repo *testRepo) (string, string, string) {
 			r := newTestRun(t, repo.Dir, repo.Home, []cmdrunnertestutil.Step{headStep(sameRepositoryHead)})
 			if code := r.Run(t, args(cmdReviewBegin, testPR)...); code != exitContinue {
 				t.Fatalf("review-begin: exit %d (%s)", code, r.Stderr)
@@ -1019,18 +1035,40 @@ func TestGuideIgnoredCommands(t *testing.T) {
 			if code := check.Run(t, args(cmdReviewCheck, "--baseline", token)...); code != exitStop {
 				t.Fatalf("review-check: exit %d, want %d (%s)", code, exitStop, check.Stderr)
 			}
-			return token, reviewBeginRecord(repo)
+			return token, reviewBeginRecord(repo), ""
+		}},
+		{"relay", func(t *testing.T, repo *testRepo) (string, string, string) {
+			r := relayRun{repo: repo, head: strings.TrimSpace(repo.Git("rev-parse", "HEAD"))}
+			r.base = strings.TrimSpace(repo.Git("rev-parse", "HEAD^"))
+			repo.Git("update-ref", "refs/remotes/origin/main", r.base)
+			run := r.run(t, prSteps(r.head))
+			if code := run.Run(t, r.promptArgs(t, nil)...); code != exitContinue {
+				t.Fatalf("relay-prompt: exit %d (%s)", code, run.Stderr)
+			}
+			run.Decode(t, &r.prompt)
+			r.writeResult(t, r.result())
+			repo.Write("build/changed.go", "package y\n")
+			take := r.run(t, nil)
+			if code := take.Run(t, r.takeArgs(t)...); code != exitStop {
+				t.Fatalf("relay-take: exit %d, want %d (%s)", code, exitStop, take.Stderr)
+			}
+			// The stop prints the baseline the record check takes.
+			var out struct {
+				Baseline string `json:"baseline"`
+			}
+			take.Decode(t, &out)
+			return out.Baseline, filepath.Join(repo.Dir, ".git", "fixprguard-relay-"+r.prompt.PromptID+"-begin"), r.prompt.PromptID
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			repo := ignoredRepo(t)
-			token, record := tc.stop(t, repo)
-			runBlock := func(path, token string) string {
+			token, record, prompt := tc.stop(t, repo)
+			runBlock := func(path, token, prompt string) string {
 				t.Helper()
 				cmd := exec.Command("sh", "-c", block) //nolint:gosec // the guide's own code block, run in the test's repository
 				cmd.Dir = repo.Dir
-				cmd.Env = append(fixprguardtest.Env(repo.Home, repo.Dir), "token="+token, "PATH="+path)
+				cmd.Env = append(fixprguardtest.Env(repo.Home, repo.Dir), "token="+token, "prompt="+prompt, "PATH="+path)
 				got, err := cmd.Output()
 				// diff exits 1 when the records differ; any other failure is one.
 				if exitErr, ok := errors.AsType[*exec.ExitError](err); err != nil && (!ok || exitErr.ExitCode() != 1) {
@@ -1039,7 +1077,7 @@ func TestGuideIgnoredCommands(t *testing.T) {
 				return string(got)
 			}
 			for _, path := range paths {
-				got := runBlock(path, token)
+				got := runBlock(path, token, prompt)
 				if !strings.HasPrefix(got, "begin record: matches the baseline\n") || !strings.Contains(got, `"build/changed.go"`) || strings.Contains(got, `"build/kept.go"`) {
 					t.Errorf("PATH %s: block output = %q, want the match and a diff naming build/changed.go only", path, got)
 				}
@@ -1050,8 +1088,15 @@ func TestGuideIgnoredCommands(t *testing.T) {
 						t.Errorf("PATH %s: diff line %q is not a whole diff or record line", path, line)
 					}
 				}
-				if got := runBlock(path, "x"+token); got != "baseline: not a v4 or mg4 token, check the value of token\n" {
+				if got := runBlock(path, "x"+token, prompt); got != ignoredNoRecordLine {
 					t.Errorf("PATH %s: block output with a token of neither kind = %q", path, got)
+				}
+				if prompt != "" {
+					for _, bad := range []string{"", "relay-../x", "x" + prompt} {
+						if got := runBlock(path, token, bad); got != ignoredNoRecordLine {
+							t.Errorf("PATH %s: block output with prompt %q = %q", path, bad, got)
+						}
+					}
 				}
 			}
 			f, err := os.OpenFile(record, os.O_APPEND|os.O_WRONLY, 0)
@@ -1065,7 +1110,7 @@ func TestGuideIgnoredCommands(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, path := range paths {
-				if got := runBlock(path, token); got != "begin record: does not match the baseline, do not trust it\n" {
+				if got := runBlock(path, token, prompt); got != "begin record: does not match the baseline, do not trust it\n" {
 					t.Errorf("PATH %s: block output with the record rewritten = %q", path, got)
 				}
 			}

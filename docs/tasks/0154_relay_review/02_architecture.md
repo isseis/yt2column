@@ -439,7 +439,7 @@ sequenceDiagram
 | `relay-take` | 結果 | `--findings-out FILE PR TOKEN` | 3.6.1 と 3.6.2 の検査。宣言の値、系統と系列の比べ、指摘の番号と場所と重大度、形の合わない指摘の番号、指摘のファイルのパス、結果のファイルの要約値、プロンプトの head と作った時刻を返す | GitHub と `git ls-remote` の読み取り、スクラッチパッドの指摘のファイルの作成、止まったときの記録 |
 | `relay-changes` | 結果 | `--token TOKEN --result-digest D --fix F<n> ... PR` | 変更を数え上げ、`JudgedSetID` を返す。確かめる変更があれば、一覧とともに終了コード `3`（3.6.3） | `git ls-remote` の読み取り、止まったときの記録 |
 | `relay-finish` | 結果 | `--token TOKEN --result-digest D --fix F<n> ... --judged-set ID [--accept-execution ID] --message-file FILE PR` | 修正のコミット（3.6.3） | 整形、build checks の書き込み、stage、commit、止まったときの記録 |
-| `relay-record` | 結果 | `--token TOKEN --result-digest D --necessary N --optional N --rejected N --unverified N [--fixed F<n> ...] PR` | 記録のコミット（3.7） | `git ls-remote` の読み取り、空の commit、止まったときの記録 |
+| `relay-record` | 結果 | `--token TOKEN --result-digest D --necessary N --optional N --rejected N --unverified N --fixed F<n> ... PR` | 記録のコミット（3.7） | `git ls-remote` の読み取り、空の commit、止まったときの記録 |
 | `relay-push` | 結果 | `--token TOKEN --result-digest D --commit SHA PR` | push の直前の確かめと push（3.6.4） | `git ls-remote`、GitHub の読み取り、push |
 | `relay-section` | 結果 | `--token TOKEN --result-digest D --section-file FILE [--correction-file FILE] --expect-head SHA [--check] PR` | PR 本文の節の置き換えと、訂正の段落の追加（3.8）。`--check` のときは、確かめだけをして書かない | GitHub と `git ls-remote` の読み取り、PR 本文の書き込み、記録の削除 |
 

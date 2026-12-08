@@ -603,3 +603,17 @@ func chmodForTest(t *testing.T, path string, mode os.FileMode) {
 		_ = os.Chmod(path, original) //nolint:gosec // restores the mode the test changed
 	})
 }
+
+// validRelayToken is a take token ParseRelayToken accepts: three digests,
+// then validBaseline's fields under the relay baseline's version.
+func validRelayToken(t *testing.T) string {
+	t.Helper()
+	const hexDigest = 64
+	digest := strings.Repeat("a", hexDigest)
+	_, rest, _ := strings.Cut(validBaseline(t), ".")
+	token := strings.Join([]string{"rt1", "relay-0123456789abcdef", digest, digest, digest, "rb4", rest}, ".")
+	if _, err := fixprguard.ParseRelayToken(token); err != nil {
+		t.Fatalf("test setup: take token %q: %v", token, err)
+	}
+	return token
+}

@@ -257,6 +257,13 @@ func TestGhTargetEnvRejected(t *testing.T) {
 		cmdReviewState:       args(cmdReviewState, "--profile", "coderabbit", "--reviewer", testReviewer, "--request", testRequest, testPR),
 		cmdMentions:          args(cmdMentions, "--observed-bot", "coderabbit="+testReviewer, "--request", testRequest, testPR),
 		cmdCIChecks:          args(cmdCIChecks, testPR),
+
+		cmdRelayCheck:  args(cmdRelayCheck, testPR),
+		cmdRelayPrompt: args(cmdRelayPrompt, "--inputs", text, "--answers", text, "--material", text, testPR),
+		cmdRelayTake:   args(cmdRelayTake, "--findings-out", filepath.Join(dir, "findings.md"), testPR, validRelayToken(t)),
+		cmdRelayPush:   args(cmdRelayPush, "--token", validRelayToken(t), "--result-digest", "d", "--commit", strings.Repeat("0", 40), testPR),
+		cmdRelaySection: args(cmdRelaySection, "--token", validRelayToken(t), "--result-digest", "d", "--section-file", text,
+			"--expect-head", strings.Repeat("0", 40), testPR),
 	}
 	for name, sp := range specs {
 		if _, ok := lines[name]; sp.usesGH != ok {
@@ -1256,6 +1263,7 @@ func TestStopKinds(t *testing.T) {
 			return r
 		},
 	}
+	maps.Copy(situations, relayStopSituations())
 	for _, kind := range fixprguard.StopKinds() {
 		t.Run(kind, func(t *testing.T) {
 			t.Parallel()

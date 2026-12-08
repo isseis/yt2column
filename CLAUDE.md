@@ -627,6 +627,24 @@ its security rules in `docs/dev/security.md` §8.
   is not a prompt's record and is not counted; a listed path is taken as
   git lists it, less a path with a `.git` element in any ASCII case and a
   tracked path git's ignore rules match.
+  The same exception covers the relay review's section of a PR description
+  (`internal/fixprguard/relay_section.go`): `locateRelaySection` and
+  `relaySectionEdit` choose where `relay-section` writes by inspecting the
+  content of the description the PR holds. Scope: the lines of the
+  description, compared after removing their LF and one CR before it, that
+  are the section's heading (`RelaySectionHeading`), a heading that ends the
+  section (a line starting with `# ` or `## `), the prompt's subsection
+  heading (`### ` and the prompt ID) and a heading that ends it (a line
+  starting with `### `), and the code block runs that hide those lines; and
+  whether the lines before the section already end with the correction
+  paragraph. Reason: the description is text the user, the reviewers, and
+  other services edit, an external value the tool cannot express in a type,
+  and finding the section is what replacing it in place needs. Boundary: two
+  sections, two subsections of the prompt, or a code block left open stop
+  the write as `section-ambiguous`, never resolved by a guess; no byte
+  outside the replaced subsection and the added text changes; and the
+  section and the correction paragraph come from files the caller writes,
+  whose lines may not start with `#`.
   Exception: `internal/gitstate`, the reading of git state that `fixprguard`
   and the decision tool's state check share, chooses behavior by inspecting
   the content of the files and git output it reads. Scope: the `.git` file's
@@ -1399,6 +1417,17 @@ Only the conventions a linter does not check are worth stating:
   identifiers stay English. It is not an item of the guard-test literal
   exception: the words are the text the tool shows, not text that has to
   equal a document's.
+- The same exception covers the heading of the relay review's section in a
+  PR description: the one literal `## 受け渡しのレビュー`
+  (`RelaySectionHeading` in `internal/fixprguard/relay_section.go`); tests
+  refer to the constant.
+  Reason: `fixprguard relay-section` writes the heading into a Japanese PR
+  description, as the status table's words are text the tool shows, and it
+  also finds the heading again in a description other writers may have
+  edited, so the literal has to equal the text the tool wrote. Boundary: no
+  other literal of `internal/fixprguard` is Japanese; the subsection's
+  heading is the prompt ID, and the section's text comes from a file the
+  caller writes; comments and identifiers stay English.
 - The same rule applies to the browser extension: its comments, identifiers,
   and string literals are English. There are three exceptions: the messages in
   a catalog file for a language other than English under
