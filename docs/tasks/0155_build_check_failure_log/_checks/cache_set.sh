@@ -155,6 +155,29 @@ case "$subcmd" in
         }
         return 1
       }
+      function print_sorted_set(prefix, set,    arr, n, i, j, tmp) {
+        n = 0
+        for (p in set) {
+          n++
+          arr[n] = p
+        }
+        for (i = 2; i <= n; i++) {
+          tmp = arr[i]
+          j = i - 1
+          while (j >= 1 && arr[j] > tmp) {
+            arr[j + 1] = arr[j]
+            j--
+          }
+          arr[j + 1] = tmp
+        }
+        printf "%s", prefix
+        if (n == 0) {
+          printf " (none)"
+        } else {
+          for (i = 1; i <= n; i++) printf " %s", arr[i]
+        }
+        printf "\n"
+      }
       BEGIN {
         overall = 0
         ok_b = check_side("base", b_pkgs, b_cnt, b_cached, b_uncached)
@@ -193,17 +216,8 @@ case "$subcmd" in
           overall = 1
         }
 
-        printf "base (%s) uncached:", base_commit
-        b_u_n = 0
-        for (p in b_uncached) { printf " %s", p; b_u_n++ }
-        if (b_u_n == 0) printf " (none)"
-        printf "\n"
-
-        printf "head (%s) uncached:", head_commit
-        h_u_n = 0
-        for (p in h_uncached) { printf " %s", p; h_u_n++ }
-        if (h_u_n == 0) printf " (none)"
-        printf "\n"
+        print_sorted_set("base (" base_commit ") uncached:", b_uncached)
+        print_sorted_set("head (" head_commit ") uncached:", h_uncached)
 
         exit overall
       }
