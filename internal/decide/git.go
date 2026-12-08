@@ -138,7 +138,7 @@ func (g gitClient) topLevel(ctx context.Context) (string, error) {
 
 // verifyCommit returns the commit spec names, peeling a tag; a spec that
 // names no commit, or more than one object, fails.
-func (g gitClient) verifyCommit(ctx context.Context, spec string) (string, error) {
+func (g gitClient) verifyCommitBatched(ctx context.Context, spec string) (string, error) {
 	query := spec + "^{commit}"
 	if !batchQuery(query) {
 		out, err := g.run(ctx, "rev-parse", "--verify", "--quiet", query)
@@ -203,7 +203,7 @@ func (g gitClient) checkRegularFile(ctx context.Context, rev, path string) (exis
 
 // catFileBlob returns the content of the blob at path in rev; a path that
 // names no blob fails.
-func (g gitClient) catFileBlob(ctx context.Context, rev, path string) ([]byte, error) {
+func (g gitClient) catFileBlobBatched(ctx context.Context, rev, path string) ([]byte, error) {
 	query := rev + ":" + path
 	if !batchQuery(query) {
 		out, err := g.run(ctx, "cat-file", objectBlob, query)
@@ -274,7 +274,7 @@ func (g gitClient) readCommitObject(_ context.Context, id string) (parents []str
 // commitObject returns the raw commit object id names; an object of
 // another type fails. Every caller passes a commit ID, a query the batch
 // always takes.
-func (g gitClient) commitObject(id string) ([]byte, error) {
+func (g gitClient) commitObjectBatched(id string) ([]byte, error) {
 	r, err := g.batchRead(id)
 	if err != nil {
 		return nil, fmt.Errorf("%w: commit %s: %w", errGit, id, err)

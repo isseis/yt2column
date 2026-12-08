@@ -1128,7 +1128,7 @@ func (s *rrState) inBranch(id string) bool {
 // no object, or more than one, fails. Every caller passes a 40-hex ID (an
 // argument checked as one, or rev-parse's output), a query the batch
 // always takes.
-func (s *rrState) objectType(name string) (string, error) {
+func (s *rrState) objectTypeBatched(name string) (string, error) {
 	r, err := s.g.batchRead(name)
 	if err != nil {
 		return "", fmt.Errorf("%w: %s: %w", errGit, name, err)
