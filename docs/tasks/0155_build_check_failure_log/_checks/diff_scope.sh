@@ -37,9 +37,9 @@ check_file_diff() {
   local diff_out
   diff_out=$(git --no-pager --literal-pathspecs diff --no-color --no-ext-diff --no-textconv -U0 --no-renames "$base" "$commit" -- "$file")
 
-  printf '%s\n' "$diff_out" | awk -v file="$file" -v kind="$comment_kind" -v spec="$expected_spec" '
+  printf '%s\n' "$diff_out" | SPEC="$expected_spec" awk -v file="$file" -v kind="$comment_kind" '
     BEGIN {
-      n_exp = split(spec, pairs, "\n")
+      n_exp = split(ENVIRON["SPEC"], pairs, "\n")
       exp_count = 0
       for (i = 1; i <= n_exp; i++) {
         if (pairs[i] == "") continue
