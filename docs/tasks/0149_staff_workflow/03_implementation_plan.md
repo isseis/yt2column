@@ -450,12 +450,12 @@ PR-4 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 
 #### ステップ 6-3：結合のテスト、プロトコル番号、文書
 
--   **変えるファイル:** `internal/chief/staff_integration_test.go`（新）、`internal/chief/records.go`（`Protocol`）、`.claude/commands/chief.md`、`docs/dev/guides/chief_guide.md`、`docs/dev/chief_architecture.md`
--   [ ] 設計書 7.2 の結合のテストを、今の `recorder`（偽の Herdr・git・gh・`ps`）の形で、今の chief のテストと同じビルドタグ（`test`。`integration` は使わない）で作る。各サブコマンドの呼び出しが、偽の `ps` と Herdr の状態で祖先の照合を通るように組む。作る場面は次のとおりである。起動から終わりまで（fixpr の手順 → runpr の手順 → マージ）、スレッドが残って止まる場面、質問で止まって続ける場面、chief と staff が排他を取り合う場面、解いた後に残った `staff-next` が送らない場面。
--   [ ] chief の `Protocol` をその時点の `origin/main` の値 + 1 にし、`chief.md` とガイドの値の表を合わせる。
--   [ ] `chief_architecture.md` の 1 章の構成要素、2 章の信頼の境界（祖先の照合）、3.5 の staff の判定、5.1 のサブコマンドの表と出力の型、6.4 の記録の表と依頼の記録の項目と種類の名前の一覧（AC-34）を書く。あわせて、5.2 の終了コード `3` の拒む場合と 5.4.2 の `result` の `reason`（`not_staff_pane`・`staff_next_running` など）、5.3 の引数の確かめの順（staff のサブコマンドが chief のロックの持ち主の確かめを通らず、祖先の照合を行うこと）、6.1 の作成の規則（staff の pane の記録の rename による置き換え）、6.3 の排他（`staff-next` の排他のディレクトリ）、6.7 の書き出すもの（staff の記録）を直す。
--   [ ] `cmd/chief/docs_test.go` に、6.4 の依頼の記録の項目の表が記録の型の JSON の項目名と等しいこと、6.4 の種類の名前の一覧と 5.1 の `staff-next` の出力の種類と止めた理由の種類がコードの値の一覧と等しいことを確かめるガードのテストを足す。
--   [ ] PR-3 のマージの後なので、`runpr.md` の step 1 が示す `--staff` の引数の形が `NewStaffRunpr` の文と等しいことを確かめる文書の値のテストを足す（`internal/chief/runpr_next_doc_test.go` と同じく `runpr.md` を読む）。
+-   **変えるファイル:** `internal/chief/staff_integration_test.go`（新）・`staff_doc_test.go`（新）、`internal/chief/records.go`（`Protocol`）、`.claude/commands/chief.md`、`docs/dev/guides/chief_guide.md`、`docs/dev/chief_architecture.md`
+-   [x] 設計書 7.2 の結合のテストを、今の `recorder`（偽の Herdr・git・gh・`ps`）の形で、今の chief のテストと同じビルドタグ（`test`。`integration` は使わない）で作る。各サブコマンドの呼び出しが、偽の `ps` と Herdr の状態で祖先の照合を通るように組む。作る場面は次のとおりである。起動から終わりまで（fixpr の手順 → runpr の手順 → マージ）、スレッドが残って止まる場面、質問で止まって続ける場面、chief と staff が排他を取り合う場面、解いた後に残った `staff-next` が送らない場面。
+-   [x] chief の `Protocol` をその時点の `origin/main` の値 + 1 にし、`chief.md` とガイドの値の表を合わせる。
+-   [x] `chief_architecture.md` の 1 章の構成要素、2 章の信頼の境界（祖先の照合）、3.5 の staff の判定、5.1 のサブコマンドの表と出力の型、6.4 の記録の表と依頼の記録の項目と種類の名前の一覧（AC-34）を書く。あわせて、5.2 の終了コード `3` の拒む場合と 5.4.2 の `result` の `reason`（`not_staff_pane`・`staff_next_running` など）、5.3 の引数の確かめの順（staff のサブコマンドが chief のロックの持ち主の確かめを通らず、祖先の照合を行うこと）、6.1 の作成の規則（staff の pane の記録の rename による置き換え）、6.3 の排他（`staff-next` の排他のディレクトリ）、6.7 の書き出すもの（staff の記録）を直す。
+-   [x] `internal/chief/staff_doc_test.go` に、6.4 の依頼の記録の項目の表が記録の型の JSON の項目名と等しいこと、6.4 の種類の名前の一覧と 5.1 の `staff-next` の出力の種類と止めた理由の種類がコードの値の一覧と等しいことを確かめるガードのテストを足す。
+-   [x] PR-3 のマージの後なので、`runpr.md` の step 1 が示す `--staff` の引数の形が `NewStaffRunpr` の文と等しいことを確かめる文書の値のテストを足す（`internal/chief/runpr_next_doc_test.go` と同じく `runpr.md` を読む）。
 -   **完了の条件:** `make test`・`make lint`・`make deadcode` が通る。
 
 ### PR-6 作成ポイント: staff subcommands
@@ -676,7 +676,7 @@ PR-8 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 | AC-29 | manual | `staff.md` が `staff-next` をバックグラウンドの実行で呼ぶことを PR-7 のレビューで読む | PR-7 |
 | AC-30・AC-31 | test | `chief/staff_test.go::TestStaffNextAssignmentRecord`（始めと終わりの項目、読めなかった項目）、`chief/staff_send_test.go::TestStaffRecorderWritesStartBeforeInput`（最初の入力の時点で始めの記録がある）、`::TestStaffRecorderNeverWritesStop` | PR-5・PR-6 |
 | AC-32 | test | `chief/staff_test.go::TestStaffOutputsCarryNoWorkerText`（偽の入力に入れた固有の文字列が、記録のバイトと各サブコマンドの出力にない） | PR-6 |
-| AC-34 | static | `cmd/chief/docs_test.go` の 6.4 と 5.1 のガードのテスト（ステップ 6-3。記録の項目名と種類の名前がコードと等しい） | PR-6 |
+| AC-34 | static | `chief/staff_doc_test.go` の 6.4 と 5.4.37 のガードのテスト（ステップ 6-3。記録の項目名と種類の名前がコードと等しい） | PR-6 |
 | AC-34 | manual | `chief_architecture.md` の 6.4 の依頼の記録の説明の文を PR-6 のレビューで読む | PR-6 |
 | AC-35・AC-36b | test | `send_test.go`・`relay_test.go`・`resetoffer_test.go`・`autosend_test.go`・`conflict_test.go`・`create_send_test.go` の staff 稼働中と読めない記録の場合（`chief/send_test.go::TestSendBlockedByStaffAndRemovesStaleStaffPane` など）、`table_test.go`・`pending_test.go`・`removal_test.go` の staff 稼働中の行 | PR-2 |
 | AC-37 | test | `chief/send_test.go::TestTargetPaneStaffProcessChanged`（staff の pane のプロセスが記録と違うときに送らない）、`chief/table_test.go` の要確認の行 | PR-2 |

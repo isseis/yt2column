@@ -687,13 +687,14 @@ func recordFault(file, format string, args ...any) error {
 	return fmt.Errorf("%w: %s: %s", errRecord, file, fmt.Sprintf(format, args...))
 }
 
-// checkInputs checks the SentStep names of the inputs typed.
+// checkInputs checks the SentStep names of the inputs typed: staff types a
+// reset, a model, an effort, and a command, never a key of a relay.
 func checkInputs(file string, inputs []string) error {
 	if inputs == nil {
 		return recordFault(file, "inputs missing")
 	}
 	for _, in := range inputs {
-		if s, ok := parseRecordStep(in); !ok || s == StepUnknown {
+		if s, ok := parseRecordStep(in); !ok || s == StepUnknown || s == StepKey {
 			return recordFault(file, "unknown input")
 		}
 	}
