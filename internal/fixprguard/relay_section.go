@@ -255,6 +255,12 @@ func readSectionFile(name string) (string, error) {
 	if relayFileHeading.MatchString(text) {
 		return "", fmt.Errorf("%w: text has a heading line", ErrInvalidInput)
 	}
+	// The text alone must read as the section's rules read it, with every
+	// code block closed: a fence left open would pair with one after the
+	// section and hide the lines between from both the tool and CommonMark.
+	if _, err := locateSection(text, ""); err != nil {
+		return "", fmt.Errorf("%w: text has a code block left open or a line CommonMark may read otherwise", ErrInvalidInput)
+	}
 	return text, nil
 }
 
@@ -295,21 +301,35 @@ type relaySection struct {
 // starting with "### " or at the section's end. Two sections, two
 // subsections of id, and a code block left open are ErrSectionAmbiguous. So
 // is a line that CommonMark may read otherwise than these rules
-// (relayAmbiguousLine, and inside a code block relayOtherClose). Such a line
-// stops the write rather than being read as a guess.
+// (relayAmbiguousLine, and inside a code block relayOtherClose), a CR not
+// followed by LF, and a fence, heading, or setext underline line inside what
+// CommonMark may read as an HTML block (relayHTMLStart). Such a line stops
+// the write rather than being read as a guess.
 func locateRelaySection(body string, id RelayPromptID) (relaySection, error) {
+	return locateSection(body, id.String())
+}
+
+// locateSection is locateRelaySection for the prompt ID idText; readSectionFile
+// passes "", as a text without a section heading reads no subsection.
+func locateSection(body, idText string) (relaySection, error) {
 	loc := relaySection{start: -1, end: -1, subStart: -1, subEnd: -1}
-	heading := relaySubheadingPrefix + id.String()
+	heading := relaySubheadingPrefix + idText
 	inSection, inSub := false, false
 	var fence byte
 	fenceLen := 0
 	prev := ""
+	var html relayHTMLBlock
 	for offset := 0; offset < len(body); {
 		line, next := descriptionLine(body, offset)
 		previous := prev
 		prev = line
-		if fence == 0 && relayAmbiguousLine(line, previous, inSection, id) {
-			return relaySection{}, ErrSectionAmbiguous
+		skip, err := html.read(line, previous, fence, inSection, idText)
+		if err != nil {
+			return relaySection{}, err
+		}
+		if skip {
+			offset = next
+			continue
 		}
 		switch {
 		case fence != 0:
@@ -354,6 +374,104 @@ func locateRelaySection(body string, id RelayPromptID) (relaySection, error) {
 	return loc, nil
 }
 
+// relayHTMLBlock follows what CommonMark may read as an HTML block, outside
+// a code block (relayHTMLStart): open while a line is in one, and end, the
+// text that ends it.
+type relayHTMLBlock struct {
+	open bool
+	end  string
+}
+
+// read is skip, and then, outside a code block and an HTML block,
+// ErrSectionAmbiguous for a line relayAmbiguousLine finds.
+func (b *relayHTMLBlock) read(line, previous string, fence byte, inSection bool, idText string) (bool, error) {
+	skip, err := b.skip(line, fence)
+	if err != nil || skip {
+		return skip, err
+	}
+	if fence == 0 && relayAmbiguousLine(line, previous, inSection, idText) {
+		return false, ErrSectionAmbiguous
+	}
+	return false, nil
+}
+
+// skip reads line, inside a code block of fence when fence is not 0. It
+// reports whether the line is part of an HTML block, which the section's
+// rules do not read, and ErrSectionAmbiguous for a CR left in the line (one
+// CommonMark reads as a line ending) and for a fence, heading, or setext
+// underline inside an HTML block.
+func (b *relayHTMLBlock) skip(line string, fence byte) (bool, error) {
+	switch {
+	case strings.ContainsRune(line, '\r'):
+		return false, ErrSectionAmbiguous
+	case fence != 0:
+		return false, nil
+	case !b.open:
+		b.open, b.end = relayHTMLStart(line)
+		if b.open && b.end != "" && relayHTMLEnds(line, b.end, true) {
+			b.open = false
+		}
+		return b.open, nil
+	case relayHTMLLine.MatchString(line):
+		return false, ErrSectionAmbiguous
+	case relayHTMLEnds(line, b.end, false):
+		// An empty line ends a block of end "" and is not part of it.
+		b.open = false
+		return b.end != "", nil
+	default:
+		return true, nil
+	}
+}
+
+// relayHTMLStart reports whether line, outside a code block, starts what
+// CommonMark may read as an HTML block (a line starting with '<' after at
+// most three spaces), and the text that ends it: "-->", "?>", "]]>", ">", or
+// the closing tag of a pre, script, style, or textarea block, found anywhere
+// in a line, or "" when the block ends before an empty line. A line that
+// starts no block in CommonMark is still taken as one: the lines up to its
+// end are not read, and a line in them that the rules read is
+// ErrSectionAmbiguous, so the guess only stops a write.
+func relayHTMLStart(line string) (bool, string) {
+	rest := strings.TrimLeft(line, " ")
+	if len(line)-len(rest) > markdownMaxIndent || !strings.HasPrefix(rest, "<") {
+		return false, ""
+	}
+	switch {
+	case strings.HasPrefix(rest, "<!--"):
+		return true, "-->"
+	case strings.HasPrefix(rest, "<?"):
+		return true, "?>"
+	case strings.HasPrefix(rest, "<![CDATA["):
+		return true, "]]>"
+	case strings.HasPrefix(rest, "<!"):
+		return true, ">"
+	}
+	if m := relayHTMLRaw.FindStringSubmatch(rest); m != nil {
+		return true, "</" + strings.ToLower(m[1]) + ">"
+	}
+	return true, ""
+}
+
+// relayHTMLEnds reports whether line ends an HTML block whose end is end:
+// a line holding end (compared without case, after the opening "<!--",
+// "<?", "<![CDATA[", or "<!" on the block's first line), or, for "", an
+// empty line, which is not part of the block.
+func relayHTMLEnds(line, end string, first bool) bool {
+	if end == "" {
+		return strings.Trim(line, " \t") == ""
+	}
+	if first {
+		rest := strings.TrimLeft(line, " ")
+		for _, open := range []string{"<![CDATA[", "<!--", "<?", "<!"} {
+			if strings.HasPrefix(rest, open) {
+				line = rest[len(open):]
+				break
+			}
+		}
+	}
+	return strings.Contains(strings.ToLower(line), end)
+}
+
 // descriptionLine returns the line of body at offset, without its LF and one
 // CR before it, and the offset of the next line.
 func descriptionLine(body string, offset int) (string, int) {
@@ -373,7 +491,7 @@ func descriptionLine(body string, offset int) (string, int) {
 // other than "# ", "## ", or "### " at the first column (the strict forms
 // match none of these); the prompt's subheading in another form; and a setext
 // underline after a non-empty line.
-func relayAmbiguousLine(line, previous string, inSection bool, id RelayPromptID) bool {
+func relayAmbiguousLine(line, previous string, inSection bool, idText string) bool {
 	if relayOtherFence.MatchString(line) {
 		return true
 	}
@@ -389,7 +507,7 @@ func relayAmbiguousLine(line, previous string, inSection bool, id RelayPromptID)
 	if !inSection {
 		return false
 	}
-	return level == 3 && text == id.String() && line != relaySubheadingPrefix+id.String() ||
+	return level == 3 && text == idText && line != relaySubheadingPrefix+idText ||
 		relayOtherHeading.MatchString(line) || previous != "" && underline
 }
 
@@ -451,6 +569,10 @@ const (
 var relaySectionTitle = strings.TrimPrefix(RelaySectionHeading, "## ")
 
 var (
+	relayHTMLRaw = regexp.MustCompile(`(?i)^<(pre|script|style|textarea)([ \t>]|$)`)
+	// relayHTMLLine finds a line inside an HTML block that the rules would
+	// read: a fence, a heading, or a setext underline.
+	relayHTMLLine        = regexp.MustCompile("^ {0,3}(```|~~~|#|=+[ \t]*$|-+[ \t]*$)")
 	relayOtherFence      = regexp.MustCompile("^ {1,3}(```|~~~)")
 	relayOtherHeading    = regexp.MustCompile(`^( {1,3}#{1,3}([ \t]|$)|#{1,3}(\t|$))`)
 	relaySetextUnderline = regexp.MustCompile(`^ {0,3}(=+|-+)[ \t]*$`)

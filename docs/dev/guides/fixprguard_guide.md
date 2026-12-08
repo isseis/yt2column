@@ -562,7 +562,7 @@ fixprguard relay-take --protocol 11 --findings-out /path/to/findings.md 42 '<tok
 | `kind` | 意味 |
 |---|---|
 | `file-lines` | 追跡しているファイルの行か行の範囲（`path`・`start`・`end`） |
-| `file` | 追跡しているファイル全体（`path`）。範囲が消したファイルも、作業ツリーのそのパスに何もないか、git が無視しないファイルがあるとき（直す修正が戻したとき）に限って名指せる |
+| `file` | 追跡しているファイル全体（`path`）。範囲が消したファイルも、作業ツリーのそのパスに何もないか、git がそのパスの名前のまま無視しないファイルとして挙げるファイルがあるとき（直す修正が戻したとき）に限って名指せる。大文字小文字だけが違う名前のファイルは名指せない |
 | `pr-body` | PR 本文 |
 | `commit` | 範囲の中のコミット（`commit`） |
 
@@ -585,7 +585,7 @@ fixprguard relay-take --protocol 11 --findings-out /path/to/findings.md 42 '<tok
 fixprguard relay-changes --protocol 11 --token '<token>' --result-digest '<resultDigest>' --fix F1 --fix F3 42
 ```
 
-出力: `protocol`、`judgedSet`（`relay-finish` に渡す。変更の集合と直す指摘の番号の両方から決まるので、確かめる変更の一覧が違う `--fix` には使えない）、`changes`（変更のあるパスの数）、`confirm`（各要素は `inspect` の `outOfScope` と同じ形）。副作用: `git ls-remote` の読み取りと、止まったときの記録だけ。作業ツリーは変えない。
+出力: `protocol`、`judgedSet`（`relay-finish` に渡す。変更の集合と直す指摘の番号の両方から決まるので、`--fix` の番号が 1 つでも違えば、確かめる変更の一覧が同じでも使えない）、`changes`（変更のあるパスの数）、`confirm`（各要素は `inspect` の `outOfScope` と同じ形）。副作用: `git ls-remote` の読み取りと、止まったときの記録だけ。作業ツリーは変えない。
 
 ### `relay-finish --token TOKEN --result-digest D --fix F<n> ... --judged-set ID [--accept-execution ID] --message-file FILE PR`
 
@@ -625,9 +625,9 @@ fixprguard relay-push --protocol 11 --token '<token>' --result-digest '<resultDi
 
 ### `relay-section --token TOKEN --result-digest D --section-file FILE [--correction-file FILE] --expect-head SHA [--check] PR`
 
-PR 本文の節 `## 受け渡しのレビュー` に、プロンプトの小見出し `### <プロンプトの識別子>` と `--section-file` の文を書く。節がなければ本文の末尾に足し、小見出しがあれば置き換える。小見出しの外のバイトは変えない。`--correction-file` を渡したときは、訂正の段落を節の直前に足す（その直前の行が既に同じ段落で終わっていれば足さない）。どちらのファイルも、通常のファイルで 64 KiB 以下、空白だけでない有効な UTF-8 で、次を含まないことを満たさなければならない（満たさなければ終了コード `2`）。行頭から 3 個までの空白の後に `#` が続く行、`=` だけか `-` だけの行（setext の見出しの下線。後ろの空白とタブは含めてよい）、`@` と `<`、拒否するメンション、制御文字（行を終える LF を除く。タブと CR を含む）・書式文字・非文字、close・fix・resolve の語形に issue の参照が続く形。
+PR 本文の節 `## 受け渡しのレビュー` に、プロンプトの小見出し `### <プロンプトの識別子>` と `--section-file` の文を書く。節がなければ本文の末尾に足し、小見出しがあれば置き換える。小見出しの外のバイトは変えない。`--correction-file` を渡したときは、訂正の段落を節の直前に足す（その直前の行が既に同じ段落で終わっていれば足さない）。どちらのファイルも、通常のファイルで 64 KiB 以下、空白だけでない有効な UTF-8 で、次を含まないことを満たさなければならない（満たさなければ終了コード `2`）。行頭から 3 個までの空白の後に `#` が続く行、`=` だけか `-` だけの行（setext の見出しの下線。後ろの空白とタブは含めてよい）、閉じないコードブロックと、CommonMark が別に読みうる囲いの行（PR 本文と同じ規則）、`@` と `<`、拒否するメンション、制御文字（行を終える LF を除く。タブと CR を含む）・書式文字・非文字、close・fix・resolve の語形に issue の参照が続く形。
 
-書く前に（`--check` でも）、git の状態が基準値と同じで、HEAD がプロンプトの head か記録のコミットであること、受け渡しのファイルが同じこと、HEAD が記録のコミットなら、そのコミットと修正のコミットのメッセージが `relay-push` と同じくこのプロンプトのものであること（違えば `git-state-changed`）、GitHub の PR が条件を満たし、GitHub の PR の head と `git ls-remote` の push 先が、どちらも `--expect-head` であることを確かめる。`--expect-head` は、push の前の `--check` と修正のない走らせではプロンプトの head、push の後は記録のコミットを渡す。`--check` でなく、HEAD が記録のコミットのときに `--expect-head` が記録のコミットでなければ、`head-drift` で止まる（push の前に PR 本文を書かない）。今の本文が拒否するメンションを含めば `current-body-mention`、節か同じ小見出しが 2 つ以上あるか、閉じないコードブロックか、CommonMark が見出しやコードブロックとして別に読みうる行（7.1）があれば `section-ambiguous`、書いた後の本文が 64 KiB を超えれば `body-too-large` で止まる。コードブロックの中の行は見出しとして読まない。
+書く前に（`--check` でも）、git の状態が基準値と同じで、HEAD がプロンプトの head か記録のコミットであること、受け渡しのファイルが同じこと、HEAD が記録のコミットなら、そのコミットと修正のコミットのメッセージが `relay-push` と同じくこのプロンプトのものであること（違えば `git-state-changed`）、GitHub の PR が条件を満たし、GitHub の PR の head と `git ls-remote` の push 先が、どちらも `--expect-head` であることを確かめる。`--expect-head` は、push の前の `--check` と修正のない走らせではプロンプトの head、push の後は記録のコミットを渡す。`--check` でなく、HEAD が記録のコミットのときに `--expect-head` が記録のコミットでなければ、`head-drift` で止まる（push の前に PR 本文を書かない）。今の本文が拒否するメンションを含めば `current-body-mention`、節か同じ小見出しが 2 つ以上あるか、閉じないコードブロックか、CommonMark が見出しやコードブロックとして別に読みうる行（7.1）か、HTML ブロックとして読みうる範囲の中の囲い・見出し・setext の下線の行か、単独の CR があれば `section-ambiguous`、書いた後の本文が 64 KiB を超えれば `body-too-large` で止まる。コードブロックの中の行は見出しとして読まない。
 
 ```sh
 fixprguard relay-section --protocol 11 --token '<token>' --result-digest '<resultDigest>' --section-file /path/to/section.md --expect-head '<SHA>' --check 42
@@ -709,7 +709,7 @@ fixprguard relay-section --protocol 11 --token '<token>' --result-digest '<resul
 | 受け渡しのレビューの結果のファイルを、形を確かめずに使わない | `relay-take` が結果のファイルを 6 つの規則で検査し、1 つでも外れれば全体を拒否する（`result-rejected`。規則の名前だけを示す）。出力には宣言の値と指摘の場所だけを出し、指摘の本文は区切りのブロックで指摘のファイルに書く。後のサブコマンドは、結果のファイルを読み直して `relay-take` の要約値と比べる |
 | 受け渡しのレビューの修正のコミットの本文に、記録の行・メンション・issue を閉じる語を入れない | `relay-finish` の本文のファイルは、どの行も `F<n>: ` か `Editorial correction: ` で始まらなければ拒否し、`@`・`<`、close・fix・resolve の語形に issue の参照が続く形を含めば拒否する。記録の行は、`relay-record` がプロンプトの値と宣言から組み立てる。`relay-record` と `relay-push` は、修正のコミットのメッセージがこのプロンプトの件名と本文の規則に合うこと、記録のコミットの行がこのプロンプトの範囲・識別子と修正のコミットの `F<n>` に合うことを確かめ直すので、別のプロンプトのコミットや、規則に合わない本文のコミットは記録も push もしない（手で同じ形に作ったコミットは見分けない。7.2.7） |
 | 受け渡しのレビューで、push の前に PR 本文を書かない | `relay-section` は、HEAD が記録のコミットのとき、`--check` でなければ、`--expect-head` が記録のコミットで、GitHub の PR の head と push 先がそれと同じことを求める |
-| 受け渡しのレビューで、PR 本文の節の外を変えない | `relay-section` は、プロンプトの小見出しを置き換えるか、節の末尾に足すだけで、ほかのバイトを変えない。節か同じ小見出しが 2 つ以上あるか、閉じないコードブロックがあるか、CommonMark が見出しやコードブロックとして別に読みうる行（1〜3 個の空白で字下げした囲い、情報文字列にバッククォートを含むバッククォートの囲い、コードブロックの中の、字下げしたか空白・タブが続く閉じの囲い、別の形の節の見出し、節の中の字下げした・タブが続く・文字のない第 1〜第 3 レベルの見出し、別の形のプロンプトの小見出し、空でない行の後の setext の下線）があれば、書かずに止まる |
+| 受け渡しのレビューで、PR 本文の節の外を変えない | `relay-section` は、プロンプトの小見出しを置き換えるか、節の末尾に足すだけで、ほかのバイトを変えない。節か同じ小見出しが 2 つ以上あるか、閉じないコードブロックがあるか、CommonMark が見出しやコードブロックとして別に読みうる行（1〜3 個の空白で字下げした囲い、情報文字列にバッククォートを含むバッククォートの囲い、コードブロックの中の、字下げしたか空白・タブが続く閉じの囲い、別の形の節の見出し、節の中の字下げした・タブが続く・文字のない第 1〜第 3 レベルの見出し、別の形のプロンプトの小見出し、空でない行の後の setext の下線）、HTML ブロックとして読みうる範囲（`<` で始まる行から、その種類の終わりまで）の中の囲い・見出し・setext の下線の行、単独の CR（CommonMark は行の終わりと読む）があれば、書かずに止まる |
 
 **監視の一覧。** 対象のファイルは、git が無視するファイル（`.gitignore`・`info/exclude`・グローバルの除外のファイルのどれで無視されてもよい）のうち、作業ツリーの最上位からのパスが次の表に当たるものである。表の項目は `internal/gitstate/watch.go` の定義と同じで、`cmd/fixprguard/docs_test.go` が一致を確かめる。
 
@@ -859,7 +859,7 @@ fixprguard relay-section --protocol 11 --token '<token>' --result-digest '<resul
 | `prompt-changed` | プロンプトのファイルが、識別子の要約値と違う | なし | レビュアーによる書き換えを示しうる。`git-state-changed` の行の (1)・(2) と同じく状態を調べてから、プロンプトを作り直す |
 | `result-changed` | 結果のファイルが、`relay-take` のときと違う（消えたときは `missing-file`） | なし | コミットがなければ、`relay-take` からやり直す。修正か記録のコミットがあり、push していないときは、元の結果ファイルに戻せれば、同じ識別子で止まったサブコマンドから呼び直す。変わった結果を使うなら、`git reset --keep <プロンプトの head>` でコミットを取り消してから（修正もなくなるので、直し直す）`relay-take` からやり直す（コミットを残したまま `relay-take` を呼ぶと `head-drift` で止まる）。push の後なら、修正と記録の行はブランチに残っている。PR 本文の小見出しは、スクラッチパッドの節の文のファイルを確かめたうえで、GitHub の上で手で書き足す |
 | `result-rejected` | 結果のファイルが受け付ける形でない | `rule`（5 章の `relay-take` の「拒否の規則」の名前） | レビュアーに形を直して書き直してもらい、`relay-take` からやり直す。ファイルの中身はセッションに読ませない |
-| `section-ambiguous` | PR 本文に `## 受け渡しのレビュー` の節か同じ識別子の小見出しが 2 つ以上ある、閉じないコードブロックがある、または CommonMark が見出しやコードブロックとして別に読みうる行（7.1）がある | なし | GitHub の上で PR の説明を直してから、`relay-section` を呼び直す |
+| `section-ambiguous` | PR 本文に `## 受け渡しのレビュー` の節か同じ識別子の小見出しが 2 つ以上ある、閉じないコードブロックがある、または CommonMark が見出しやコードブロックとして別に読みうる行（7.1。HTML ブロックの中の囲いや見出しと、単独の CR を含む）がある | なし | GitHub の上で PR の説明を直してから、`relay-section` を呼び直す |
 | `body-too-large` | 節を書いた後の PR 本文が 64 KiB を超える | なし | GitHub の上で PR の説明を短くしてから、`relay-section` を呼び直す |
 | `failed` | 上のどれにも当たらない失敗（区切りの nonce を選べなかった、など） | なし | 標準エラーの診断を確かめる |
 

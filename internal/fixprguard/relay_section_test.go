@@ -374,8 +374,9 @@ func TestRelayPRConditionsStop(t *testing.T) {
 
 // TestRelaySectionStops: the result file changed (for a write and a check),
 // a mention in the current description, a result over the size, a section
-// text that only the rule after the edit catches, and a failed write stop
-// with the prompt's records kept.
+// text that opens a code block (refused before the write), a description the
+// section's rules read as ambiguous, and a failed write stop with the
+// prompt's records kept.
 func TestRelaySectionStops(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -414,8 +415,9 @@ func TestRelaySectionStops(t *testing.T) {
 		{"body_too_large", sectionText, true, func(t *testing.T, f relayFix) []cmdrunnertestutil.Step {
 			return sectionSteps(t, f.r.head, strings.Repeat("x", maxTextFileBytes-10), false)
 		}, nil, ErrBodyTooLarge},
-		{"text_opens_code_block", "```\nunclosed\n", true, func(t *testing.T, f relayFix) []cmdrunnertestutil.Step {
-			return sectionSteps(t, f.r.head, "intro\n", false)
+		{"text_opens_code_block", "```\nunclosed\n", true, func(*testing.T, relayFix) []cmdrunnertestutil.Step { return nil }, nil, ErrInvalidInput},
+		{"body_ambiguous", sectionText, true, func(t *testing.T, f relayFix) []cmdrunnertestutil.Step {
+			return sectionSteps(t, f.r.head, "intro\n<!--\n```\n-->\n", false)
 		}, nil, ErrSectionAmbiguous},
 		// A change while gh reads the body: only the comparison after gh sees
 		// it, and the fake has no pr edit step.
@@ -436,9 +438,10 @@ func TestRelaySectionStops(t *testing.T) {
 			if tc.edit != nil {
 				tc.edit(t, f)
 			}
-			// A text other than sectionText is to pass the checks before the
-			// write, so only the check after the edit can stop it.
-			if tc.text != sectionText {
+			// A text other than sectionText that is to reach the write must
+			// pass the checks before it, so only the check after the edit can
+			// stop it.
+			if tc.text != sectionText && !errors.Is(tc.want, ErrInvalidInput) {
 				if _, err := readSectionFile(writeTextFile(t, tc.text)); err != nil {
 					t.Fatalf("the text fails the checks before the write: %v", err)
 				}
@@ -489,6 +492,10 @@ func TestReadSectionFile(t *testing.T) {
 		{"list_item", "- a\n-- b\n", true},
 		{"tab", "a\tb\n", false},
 		{"cr", "a\r\n", false},
+		{"closed_fence", "```\nx\n```\n", true},
+		// A fence left open would pair with one after the section.
+		{"open_fence", "a\n```\nx\n", false},
+		{"indented_fence", "- a\n   ```\n   x\n   ```\n", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -570,6 +577,10 @@ func TestRelaySectionEdit(t *testing.T) {
 		{"tilde_in_backtick_block", h + "\n\n```\n~~~\n```\n", "", h + "\n\n```\n~~~\n```\n\n" + sub},
 		{"longer_close", h + "\n\n```\nx\n`````\n", "", h + "\n\n```\nx\n`````\n\n" + sub},
 		{"level_four", h + "\n\n" + other + "#### note\n", "", h + "\n\n" + other + "#### note\n\n" + sub},
+		// HTML blocks that end before a line the rules read.
+		{"html_comment_one_line", "<!-- note -->\n```\nx\n```\n", "", "<!-- note -->\n```\nx\n```\n\n" + h + "\n\n" + sub},
+		{"html_comment_lines", "<!--\nnote\n-->\n```\nx\n```\n", "", "<!--\nnote\n-->\n```\nx\n```\n\n" + h + "\n\n" + sub},
+		{"html_block_then_empty", "<details>\nx\n</details>\n\n```\ny\n```\n", "", "<details>\nx\n</details>\n\n```\ny\n```\n\n" + h + "\n\n" + sub},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -607,6 +618,14 @@ func TestRelaySectionEdit(t *testing.T) {
 		{"section_trailing_space", h + " \nx\n", "new\n"},
 		{"section_closing_hashes", h + " ##\nx\n", "new\n"},
 		{"section_setext", "x\n\n" + strings.TrimPrefix(h, "## ") + "\n---\n", "new\n"},
+		// A fence or a heading inside what CommonMark may read as an HTML
+		// block, where it reads neither.
+		{"html_comment_fence", h + "\n### relay-0123456789abcdef\nold\n<!--\n```\n-->\n## User\nkeep\n```go\nx\n```\n", "new\n"},
+		{"html_block_fence", h + "\n### relay-0123456789abcdef\nold\n<details>\n```\n\n## User\n```\n", "new\n"},
+		{"html_pre_across_empty", h + "\n### relay-0123456789abcdef\n<pre>\n\n```\n</pre>\n## User\n```\n", "new\n"},
+		{"html_before_section", "<!--\n" + h + "\n### relay-0123456789abcdef\n-->\n", "new\n"},
+		// A CR alone ends a line in CommonMark.
+		{"bare_cr", h + "\n### relay-0123456789abcdef\nnote\r## Other\rkeep\n", "new\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

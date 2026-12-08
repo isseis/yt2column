@@ -641,7 +641,10 @@ its security rules in `docs/dev/security.md` §8.
   block a closing fence indented or followed by spaces or tabs, the section's
   heading in another form, and in the section a level 1 to 3 heading in
   another form, the prompt's subsection heading in another form, or a setext
-  underline after a non-empty line); and whether the lines before the
+  underline after a non-empty line), the lines CommonMark may read as an
+  HTML block (from a line starting with `<` after at most three spaces to
+  the end its kind gives), inside which a fence, a heading, or a setext
+  underline is one such line, and a CR not followed by LF; and whether the lines before the
   section already end with the correction paragraph. Reason: the
   description is text the user, the reviewers, and other services edit, an
   external value the tool cannot express in a type, and finding the section
@@ -651,7 +654,8 @@ its security rules in `docs/dev/security.md` §8.
   by a guess; no byte outside the replaced subsection and the added text
   changes; and the section and the correction paragraph come from files the
   caller writes, whose lines may not start with `#` after at most three
-  spaces or be a setext underline.
+  spaces or be a setext underline, and which may not leave a code block
+  open.
   The same exception covers the relay review's commit messages
   (`internal/fixprguard/relay_record.go`): `checkFixMessage`,
   `fixCommitNumbers`, and `checkRecordMessage` choose between recording or

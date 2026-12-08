@@ -368,24 +368,27 @@ func (w *Worktree) relayLocations(ctx context.Context, rng relayinputs.CommitRan
 }
 
 // notIgnored lists the paths of paths, files in the work tree, that git
-// does not list as ignored untracked files: a tracked file, or an untracked
-// one git's ignore rules do not match.
+// lists under their own name as files it does not ignore: a file in the
+// index, or an untracked one git's ignore rules do not match. A path is kept
+// only when git prints it byte for byte, so a file git ignores, or one whose
+// name differs from the path only in case (on a filesystem that ignores
+// case, os.Lstat finds it under the path), is never kept.
 func (w *Worktree) notIgnored(ctx context.Context, paths []string) ([]string, error) {
 	if len(paths) == 0 {
 		return nil, nil
 	}
-	args := []string{"ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--"}
+	args := []string{"ls-files", "-z", "--cached", "--others", "--exclude-standard", "--"}
 	for _, p := range paths {
 		args = append(args, ":(literal)"+p)
 	}
-	out, err := w.git(ctx, "ls-files ignored others", args...)
+	out, err := w.git(ctx, "ls-files not ignored", args...)
 	if err != nil {
 		return nil, err
 	}
-	ignored := splitNUL(out)
+	listed := splitNUL(out)
 	var kept []string
 	for _, p := range paths {
-		if !slices.Contains(ignored, p) {
+		if slices.Contains(listed, p) {
 			kept = append(kept, p)
 		}
 	}
