@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-08 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-08 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 実装概要
@@ -358,3 +358,7 @@ Diff record (AC-13):
 - PR-1 のマージの後、利用者が最新の `main` から `make install-fixprguard` を実行し、`fixprguard` を入れ直す（要件定義書 §4.4）。
 - PR-1 のマージの後、`/runpr` が #1356 を閉じる（タスクの最後の計画の PR であるため）。
 - 開いている PR のブランチは、`main` を取り込んだ後に `-v` なしの `make test` を走らせる（設計書 §8）。
+
+## 変更履歴
+
+- 2026-12-08 承認（isseis、#1361）
