@@ -243,7 +243,7 @@ func TestObjectReadBlobOfTree(t *testing.T) {
 	f.write("dir/file.txt", []byte("x\n"))
 	head := f.commit("init")
 	inv, _, _ := f.inv(head)
-	g := newGitClient(f.dir, gitEnv(inv), nil)
+	g := batchedClient(t, inv, f.dir, nil)
 	if out, err := g.catFileBlob(context.Background(), head, "dir"); !errors.Is(err, errGit) {
 		t.Errorf("catFileBlob of a tree = %q, %v; want errGit", out, err)
 	}
@@ -415,7 +415,7 @@ func TestObjectReadOutsideRepository(t *testing.T) {
 		t.Errorf("catFileBlob = %q, %v; want errGit", out, err)
 	}
 	s := &rrState{g: g}
-	if typ, err := s.objectType(ctx, emptyTreeID); !errors.Is(err, errGit) {
+	if typ, err := s.objectType(emptyTreeID); !errors.Is(err, errGit) {
 		t.Errorf("objectType = %q, %v; want errGit", typ, err)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -136,7 +137,66 @@ func (f *repoFixture) inv(originMain string, args ...string) (Invocation, *bytes
 		TmpDir:     f.tmp,
 		Stdout:     &stdout,
 		Stderr:     &stderr,
+		startBatch: closeChecked(f.t, startCatFileBatch),
 	}, &stdout, &stderr
+}
+
+// closeChecked wraps start so that t fails at its end unless every batch
+// started through it was closed exactly once.
+func closeChecked(t *testing.T, start batchStarter) batchStarter {
+	t.Helper()
+	var mu sync.Mutex
+	var started, closed, again int
+	t.Cleanup(func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if closed != started || again != 0 {
+			t.Errorf("object batches: %d started, %d closed, %d closed again", started, closed, again)
+		}
+	})
+	return func(ctx context.Context, dir string, env, args []string) (objectBatch, error) {
+		b, err := start(ctx, dir, env, args)
+		if err != nil {
+			return nil, err
+		}
+		mu.Lock()
+		started++
+		mu.Unlock()
+		return &countedBatch{objectBatch: b, onClose: func(first bool) {
+			mu.Lock()
+			defer mu.Unlock()
+			if first {
+				closed++
+			} else {
+				again++
+			}
+		}}, nil
+	}
+}
+
+// countedBatch reports each close of the batch it wraps.
+type countedBatch struct {
+	objectBatch
+	closed  bool
+	onClose func(first bool)
+}
+
+func (c *countedBatch) close() error {
+	c.onClose(!c.closed)
+	c.closed = true
+	return c.objectBatch.close()
+}
+
+// batchedClient returns a client of dir as the subcommands build one, whose
+// object reads go through a batch closed at the end of the test.
+func batchedClient(t *testing.T, inv Invocation, dir string, overrides []string) gitClient {
+	t.Helper()
+	slot := newBatchSlot(context.Background(), inv)
+	t.Cleanup(func() {
+		var err error
+		slot.closeInto(&err)
+	})
+	return newBatchedGitClient(slot, dir, gitEnv(inv), overrides)
 }
 
 func readTestdata(t *testing.T, name string) []byte {

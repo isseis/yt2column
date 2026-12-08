@@ -722,7 +722,9 @@ func rrCoverage(ctx context.Context, inv Invocation, args []string) (out string,
 	if err := validateOptionalPlan(plan); err != nil {
 		return "", err
 	}
-	s, err := loadBranch(ctx, inv, head, plan)
+	slot := newBatchSlot(ctx, inv)
+	defer slot.closeInto(&err)
+	s, err := loadBranch(ctx, inv, slot, head, plan)
 	if err != nil {
 		return "", err
 	}
@@ -745,7 +747,7 @@ func rrCoverage(ctx context.Context, inv Invocation, args []string) (out string,
 func (s *rrState) judgedSince(ctx context.Context, last string) ([]string, error) {
 	excluded := []string{"^" + s.originMain}
 	if last != lastReviewedNone {
-		t, err := s.objectType(ctx, last)
+		t, err := s.objectType(last)
 		if err != nil || t != objectCommit {
 			return nil, fmt.Errorf("%w: LAST_REVIEWED names no commit", errUsage)
 		}
@@ -761,7 +763,7 @@ func (s *rrState) judgedSince(ctx context.Context, last string) ([]string, error
 	return s.g.revList(ctx, append([]string{"--reverse", s.head}, excluded...)...)
 }
 
-func rrUnreviewed(ctx context.Context, inv Invocation, args []string) (string, error) {
+func rrUnreviewed(ctx context.Context, inv Invocation, args []string) (out string, err error) {
 	if len(args) != unreviewedMinArgs && len(args) != unreviewedMaxArgs {
 		return "", fmt.Errorf("%w: unreviewed expects 1 or 2 arguments, got %d", errUsage, len(args))
 	}
@@ -776,7 +778,9 @@ func rrUnreviewed(ctx context.Context, inv Invocation, args []string) (string, e
 	if err := validateOptionalPlan(plan); err != nil {
 		return "", err
 	}
-	s, err := loadBranch(ctx, inv, head, plan)
+	slot := newBatchSlot(ctx, inv)
+	defer slot.closeInto(&err)
+	s, err := loadBranch(ctx, inv, slot, head, plan)
 	if err != nil {
 		return "", err
 	}
@@ -808,7 +812,7 @@ func parseSide(s string) (side, bool) {
 	}
 }
 
-func rrCrossCheck(ctx context.Context, inv Invocation, mode string, args []string) (string, error) {
+func rrCrossCheck(ctx context.Context, inv Invocation, mode string, args []string) (out string, err error) {
 	if len(args) != crossCheckMinArgs && len(args) != crossCheckMaxArgs {
 		return "", fmt.Errorf("%w: %s expects 3 or 4 arguments, got %d", errUsage, mode, len(args))
 	}
@@ -829,7 +833,9 @@ func rrCrossCheck(ctx context.Context, inv Invocation, mode string, args []strin
 	if !isPlanPath(plan) {
 		return "", fmt.Errorf("%w: PLAN is not docs/tasks/<task-dir>/03_implementation_plan.md", errUsage)
 	}
-	j, err := judgeCrossCheck(ctx, inv, entry == "checkpoint", head, plan, sd)
+	slot := newBatchSlot(ctx, inv)
+	defer slot.closeInto(&err)
+	j, err := judgeCrossCheck(ctx, inv, slot, entry == "checkpoint", head, plan, sd)
 	if err != nil {
 		return "", err
 	}
@@ -837,12 +843,12 @@ func rrCrossCheck(ctx context.Context, inv Invocation, mode string, args []strin
 	case judgedMissing:
 		return "MISSING " + j.start + "\n", nil
 	case judgedMerge:
-		var out strings.Builder
-		out.WriteString("MERGE " + strconv.Itoa(len(j.unconfirmed)) + "\n")
+		var b strings.Builder
+		b.WriteString("MERGE " + strconv.Itoa(len(j.unconfirmed)) + "\n")
 		for _, c := range j.unconfirmed {
-			out.WriteString(c + "\n")
+			b.WriteString(c + "\n")
 		}
-		return out.String(), nil
+		return b.String(), nil
 	case judgedValid:
 		return "VALID\n", nil
 	default:
@@ -850,7 +856,7 @@ func rrCrossCheck(ctx context.Context, inv Invocation, mode string, args []strin
 	}
 }
 
-func rrReviewRange(ctx context.Context, inv Invocation, args []string) (string, error) {
+func rrReviewRange(ctx context.Context, inv Invocation, args []string) (out string, err error) {
 	if len(args) != reviewRangeArgs {
 		return "", fmt.Errorf("%w: review-range expects 3 arguments, got %d", errUsage, len(args))
 	}
@@ -865,7 +871,9 @@ func rrReviewRange(ctx context.Context, inv Invocation, args []string) (string, 
 	if !ok {
 		return "", fmt.Errorf("%w: SIDE is neither heavy nor light", errUsage)
 	}
-	j, err := judgeCrossCheck(ctx, inv, false, head, plan, sd)
+	slot := newBatchSlot(ctx, inv)
+	defer slot.closeInto(&err)
+	j, err := judgeCrossCheck(ctx, inv, slot, false, head, plan, sd)
 	if err != nil {
 		return "", err
 	}
@@ -882,7 +890,7 @@ func rrReviewRange(ctx context.Context, inv Invocation, args []string) (string, 
 // rrCliAttempts reports SOME when any commit of origin/main..HEAD carries a
 // local CLI review attempt record (without checking ranges), and NONE
 // otherwise.
-func rrCliAttempts(ctx context.Context, inv Invocation, args []string) (string, error) {
+func rrCliAttempts(ctx context.Context, inv Invocation, args []string) (out string, err error) {
 	if len(args) != headOnlyArgs {
 		return "", fmt.Errorf("%w: cli-attempts expects 1 argument, got %d", errUsage, len(args))
 	}
@@ -890,7 +898,9 @@ func rrCliAttempts(ctx context.Context, inv Invocation, args []string) (string, 
 	if !isHex40(head) {
 		return "", fmt.Errorf("%w: HEAD is not 40 hexadecimal characters", errUsage)
 	}
-	s, err := loadBranch(ctx, inv, head, "")
+	slot := newBatchSlot(ctx, inv)
+	defer slot.closeInto(&err)
+	s, err := loadBranch(ctx, inv, slot, head, "")
 	if err != nil {
 		return "", err
 	}
@@ -909,7 +919,7 @@ func rrCliAttempts(ctx context.Context, inv Invocation, args []string) (string, 
 // rrCrossCheckFixes lists every single-parent commit of origin/main..HEAD
 // inside a Cross-check fixes range in reverse topo-order, failing closed if
 // any Cross-check fixes range fails the widened range checks.
-func rrCrossCheckFixes(ctx context.Context, inv Invocation, args []string) (string, error) {
+func rrCrossCheckFixes(ctx context.Context, inv Invocation, args []string) (out string, err error) {
 	if len(args) != headOnlyArgs {
 		return "", fmt.Errorf("%w: cross-check-fixes expects 1 argument, got %d", errUsage, len(args))
 	}
@@ -917,7 +927,9 @@ func rrCrossCheckFixes(ctx context.Context, inv Invocation, args []string) (stri
 	if !isHex40(head) {
 		return "", fmt.Errorf("%w: HEAD is not 40 hexadecimal characters", errUsage)
 	}
-	s, err := loadBranch(ctx, inv, head, "")
+	slot := newBatchSlot(ctx, inv)
+	defer slot.closeInto(&err)
+	s, err := loadBranch(ctx, inv, slot, head, "")
 	if err != nil {
 		return "", err
 	}
@@ -1056,7 +1068,7 @@ type rrState struct {
 
 // loadBranch enters the top of the work tree from inv.Dir and reads, for
 // head, the branch the modes judge.
-func loadBranch(ctx context.Context, inv Invocation, head, plan string) (*rrState, error) {
+func loadBranch(ctx context.Context, inv Invocation, slot *batchSlot, head, plan string) (*rrState, error) {
 	env := gitEnv(inv)
 	probe := newGitClient(inv.Dir, env, reviewRecordsGitOverrides)
 	top, err := probe.topLevel(ctx)
@@ -1064,7 +1076,7 @@ func loadBranch(ctx context.Context, inv Invocation, head, plan string) (*rrStat
 		return nil, fmt.Errorf("%w: not inside a git work tree", errGit)
 	}
 	s := &rrState{
-		g:       newGitClient(top, env, reviewRecordsGitOverrides),
+		g:       newBatchedGitClient(slot, top, env, reviewRecordsGitOverrides),
 		head:    head,
 		plan:    plan,
 		commits: map[string]rrCommit{},
@@ -1078,7 +1090,7 @@ func loadBranch(ctx context.Context, inv Invocation, head, plan string) (*rrStat
 	if s.originMain, err = s.g.verifyCommit(ctx, inv.OriginMain); err != nil {
 		return nil, fmt.Errorf("%w: origin/main does not name a commit", errGit)
 	}
-	if t, err := s.objectType(ctx, head); err != nil || t != objectCommit {
+	if t, err := s.objectType(head); err != nil || t != objectCommit {
 		return nil, fmt.Errorf("%w: HEAD names no commit", errGit)
 	}
 	refsOut, err := s.g.run(ctx, "for-each-ref", "--format=%(refname)")
@@ -1112,13 +1124,19 @@ func (s *rrState) inBranch(id string) bool {
 	return ok
 }
 
-// objectType returns the type git cat-file -t prints for name.
-func (s *rrState) objectType(ctx context.Context, name string) (string, error) {
-	out, err := s.g.run(ctx, "cat-file", "-t", name)
+// objectType returns the type of the object name names; a name that names
+// no object, or more than one, fails. Every caller passes a 40-hex ID (an
+// argument checked as one, or rev-parse's output), a query the batch
+// always takes.
+func (s *rrState) objectType(name string) (string, error) {
+	r, err := s.g.batchRead(name)
 	if err != nil {
-		return "", fmt.Errorf("%w: cat-file -t %s: %w", errGit, name, err)
+		return "", fmt.Errorf("%w: %s: %w", errGit, name, err)
 	}
-	return strings.TrimSuffix(string(out), "\n"), nil
+	if r.kind != batchFound {
+		return "", fmt.Errorf("%w: %s names no object", errGit, name)
+	}
+	return r.objType, nil
 }
 
 // commit reads (once) the commit object id.
@@ -1150,7 +1168,7 @@ func (s *rrState) resolve12(ctx context.Context, prefix string) (string, bool, e
 	}
 	found := ""
 	for object := range strings.FieldsSeq(string(out)) {
-		t, err := s.objectType(ctx, object)
+		t, err := s.objectType(object)
 		if err != nil {
 			return "", false, err
 		}
@@ -1898,8 +1916,10 @@ func (p rrPatterns) runRecordAccepted(model string, sd side) bool {
 // judgeCrossCheck judges the branch at head by the rules of the cross-check
 // mode's contract; checkpoint chooses the rule of the commits after the
 // checkpoint mark.
-func judgeCrossCheck(ctx context.Context, inv Invocation, checkpoint bool, head, plan string, sd side) (*crossCheckJudgment, error) {
-	s, err := loadBranch(ctx, inv, head, plan)
+//
+// It does not close slot: rrReviewRange reads on after it returns.
+func judgeCrossCheck(ctx context.Context, inv Invocation, slot *batchSlot, checkpoint bool, head, plan string, sd side) (*crossCheckJudgment, error) {
+	s, err := loadBranch(ctx, inv, slot, head, plan)
 	if err != nil {
 		return nil, err
 	}

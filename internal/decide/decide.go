@@ -53,6 +53,10 @@ type Invocation struct {
 	TmpDir     string   // caller's TMPDIR
 	Stdout     io.Writer
 	Stderr     io.Writer
+
+	// startBatch starts the object batch of a run; nil starts git cat-file
+	// --batch. Tests set it to watch or replace the batch.
+	startBatch batchStarter
 }
 
 // Run runs one subcommand and returns the exit status, 0 or 1. It writes no

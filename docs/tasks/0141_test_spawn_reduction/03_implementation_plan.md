@@ -369,7 +369,7 @@ PR のレビュー（Gemini）の後に人と決めたもの（2026-12-05）:
     -   `Close` が、残りの標準出力を捨てて終わりを待つこと。
   - 各テストについて、確かめるものを壊すと失敗することを確かめ、コミットのメッセージに書く。
   - `package_reference.md` の `internal/cmdrunner` の行の主な名前に足す。
-- [ ] **ステップ 3-4: `decide` のオブジェクトの読み取りを batch にまとめる**
+- [x] **ステップ 3-4: `decide` のオブジェクトの読み取りを batch にまとめる**
   - 対象: `internal/decide/git.go`・`review_records.go`・`high_review.go`・`adr_candidates.go`・`*_test.go`
   - 設計書 3.2.1 のとおり、`objectBatch` を置く。
     -   置くものは、まとめた読み取りの 5 つの関数、batch に送らない問い、持ち主と閉じる時、失敗の順位、壊れた状態、出力として受け付ける形である。

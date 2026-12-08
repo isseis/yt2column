@@ -93,7 +93,7 @@ func runADRCandidates(ctx context.Context, inv Invocation, args []string) (int, 
 	return exitOK, nil
 }
 
-func evalADRCandidates(ctx context.Context, inv Invocation, args []string) (string, error) {
+func evalADRCandidates(ctx context.Context, inv Invocation, args []string) (result string, err error) {
 	resolvedArgs := resolveArgFiles(inv.Dir, args)
 
 	env := gitEnv(inv)
@@ -102,7 +102,11 @@ func evalADRCandidates(ctx context.Context, inv Invocation, args []string) (stri
 	if err != nil {
 		return "", fmt.Errorf("%w: not inside a git work tree", errGit)
 	}
-	g := newGitClient(top, env, adrCandidatesGitOverrides)
+	// The client is replaced by one with GIT_ATTR_SOURCE below, so the
+	// batch is held apart from it.
+	slot := newBatchSlot(ctx, inv)
+	defer slot.closeInto(&err)
+	g := newBatchedGitClient(slot, top, env, adrCandidatesGitOverrides)
 
 	if !isHex40(inv.OriginMain) {
 		return "", fmt.Errorf("%w: refs/remotes/origin/main does not name a commit", errGit)
