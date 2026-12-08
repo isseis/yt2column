@@ -18,7 +18,7 @@ import (
 // scope rules inspect applies. The command documents pass it back with
 // --protocol, so an installed binary that predates the documents stops instead
 // of judging by older rules.
-const Protocol = 10
+const Protocol = 12
 
 const (
 	// maxLoginLength is GitHub's limit on an account name.
@@ -141,6 +141,9 @@ func ParsePRNumber(s string) (PRNumber, error) {
 
 // String returns the number in decimal.
 func (p PRNumber) String() string { return strconv.Itoa(p.n) }
+
+// Int is the number, for an output that prints it as a JSON number.
+func (p PRNumber) Int() int { return p.n }
 
 func (p PRNumber) usable() bool { return p.n > 0 }
 

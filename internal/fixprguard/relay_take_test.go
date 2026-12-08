@@ -30,7 +30,13 @@ type relayTake struct {
 
 func newRelayTake(t *testing.T) relayTake {
 	t.Helper()
-	r := newRelayRepo(t)
+	return newRelayTakeIn(t, newRelayRepo(t))
+}
+
+// newRelayTakeIn makes the prompt in r, so a caller can set r up (a hook, a
+// file) before the baseline is taken.
+func newRelayTakeIn(t *testing.T, r relayRepo) relayTake {
+	t.Helper()
 	files := formatRelayFiles(t, relayTestInputs(t, r), relayinputs.Answers{ReviewerFamily: relayinputs.FamilyGemini})
 	w, _ := newTestWorktree(t, r.Dir, r.Home)
 	res, err := w.RelayPrompt(t.Context(), relayGitHub(t, openPRJSON(r)), files.request(t))
@@ -96,6 +102,13 @@ func TestRelayTakeAccepted(t *testing.T) {
 		res.Author != ComparisonDifferent || res.CrossCheck != ComparisonDifferent || res.FindingsFile != out ||
 		res.ResultDigest != recordDigest([]byte(k.validResult())) {
 		t.Errorf("result = %+v", res)
+	}
+	// The prompt's own values, from the value section the take checked.
+	wantAuthors := []TakeModel{{Source: "record", Family: relayinputs.FamilyAnthropic, Series: "opus", Model: "claude-opus-5-5"}}
+	wantCross := []TakeModel{{Source: "record", Family: relayinputs.FamilyAnthropic, Series: "fable", Model: "claude-fable-5-2"}}
+	if res.PromptID != k.prompt.PromptID.String() || res.Range != k.r.base+".."+k.r.head || !slices.Equal(res.Kinds, []string{"code"}) ||
+		!slices.Equal(res.Authors, wantAuthors) || !slices.Equal(res.CrossChecks, wantCross) {
+		t.Errorf("prompt values = %q %q %q %+v %+v", res.PromptID, res.Range, res.Kinds, res.Authors, res.CrossChecks)
 	}
 	findings := readTestFile(t, out)
 	if !strings.Contains(findings, "Problem: "+takeMarker) || !strings.HasPrefix(findings, "F1\n"+fenceBeginPrefix) {
@@ -406,6 +419,7 @@ func TestRelayCheck(t *testing.T) {
 }
 
 // TestRelayLocations: the paths a location may name are the range's changes
+// (a deleted path while nothing, or a file git does not ignore, is at it)
 // and HEAD's tracked files, less the tracked files git's ignore rules match
 // and anything under .git (a crafted tree can hold one), and the commits are
 // the range's.
@@ -415,14 +429,16 @@ func TestRelayLocations(t *testing.T) {
 	r.Write(".gitignore", "build/\nignored.md\n")
 	r.Write("ignored.md", "x\n")
 	r.Git("add", "-f", "ignored.md")
-	r.Write(".gitignore", "build/\nignored.md\nplanted.log\n")
+	r.Write(".gitignore", "build/\nignored.md\nplanted.log\ncased.log\nCASED.LOG\n")
 	r.Write("planted.log", "x\n")
+	r.Write("cased.log", "x\n")
 	r.Write("gone.md", "x\n")
 	r.Write("dir/old.md", "x\n")
-	r.Git("add", "-f", "planted.log")
+	r.Write("restored.md", "x\n")
+	r.Git("add", "-f", "planted.log", "cased.log")
 	r.CommitAll("track an ignored file")
 	base := r.Head()
-	r.Git("rm", "-q", "planted.log", "gone.md", "dir/old.md")
+	r.Git("rm", "-q", "planted.log", "cased.log", "gone.md", "dir/old.md", "restored.md")
 	// The range replaces the directory with a file: dir/old.md is deleted,
 	// and nothing can be at it (lstat says ENOTDIR, not ENOENT).
 	r.Write("dir", "x\n")
@@ -438,12 +454,23 @@ func TestRelayLocations(t *testing.T) {
 	crafted := strings.TrimSpace(runGitStdin(t, r, listing, "mktree"))
 	head := strings.TrimSpace(r.Git("commit-tree", crafted, "-p", r.Head(), "-m", "crafted"))
 	r.Write("untracked.md", "x\n")
+	// A file git does not ignore written back where the range deleted one,
+	// as a fix that restores it does: the path still names it.
+	r.Write("restored.md", "x\n")
+	// An ignored file whose name differs from a deleted path only in case.
+	// On a filesystem that ignores case, os.Lstat finds it at cased.log, and
+	// git's pathspec does not list it under that name: the path must not
+	// name it. Elsewhere nothing is at cased.log, so the path names nothing
+	// and stays a location.
+	r.Write("CASED.LOG", "x\n")
+	_, statErr := os.Lstat(filepath.Join(r.Dir, "cased.log"))
+	foldsCase := statErr == nil
 	w, _ := newTestWorktree(t, r.Dir, r.Home)
 	loc, err := w.relayLocations(t.Context(), relayinputs.CommitRange{Base: base, Head: head})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{testFile, ".gitignore", "gone.md", "dir/old.md"} {
+	for _, p := range []string{testFile, ".gitignore", "gone.md", "dir/old.md", "restored.md"} {
 		if _, ok := loc.paths[p]; !ok {
 			t.Errorf("%s is not a location", p)
 		}
@@ -452,6 +479,9 @@ func TestRelayLocations(t *testing.T) {
 		if _, ok := loc.paths[p]; ok {
 			t.Errorf("%s is a location", p)
 		}
+	}
+	if _, ok := loc.paths["cased.log"]; ok == foldsCase {
+		t.Errorf("cased.log is a location: %v, on a filesystem that ignores case: %v", ok, foldsCase)
 	}
 	if _, ok := loc.commits[head]; !ok || len(loc.commits) != 2 {
 		t.Errorf("commits = %v", loc.commits)

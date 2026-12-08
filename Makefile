@@ -93,7 +93,7 @@ clean:
 # deadline and the neutralizer's linear-time ratio, which the -race build does
 # not check.
 test:
-	$(GOTEST) -tags test -race -v ./...
+	$(GOTEST) -tags test -race ./...
 	@$(MAKE) --no-print-directory test-parse-norace
 
 # Whole-module run with the flags CI used before its test job was split, plus a
@@ -128,11 +128,11 @@ endef
 # make runs a recipe line that holds $(MAKE) even under -n, so a line shared
 # with the build and go test would make `make -n test-product` run them.
 test-product:
-	$(call run_side_tests,product,-tags test -race -v)
+	$(call run_side_tests,product,-tags test -race)
 	@$(MAKE) --no-print-directory test-parse-norace
 
 test-dev:
-	$(call run_side_tests,dev,-tags test -race -v)
+	$(call run_side_tests,dev,-tags test -race)
 
 # CI variants: -count=1 keeps a rerun on the same commit from reusing a cached
 # result restored by actions/setup-go. test-parse-norace and make build are
@@ -185,7 +185,7 @@ DOC_GUARD_PKGS := ./cmd/yt2column ./cmd/fixprguard ./cmd/chief ./cmd/mergepr \
                   ./internal/llm/devfake ./internal/testsplit
 
 doc-guard:
-	@out=$$( { $(GOTEST) -tags test -race -v $(DOC_GUARD_PKGS) ; } 2>&1 ); status=$$?; \
+	@out=$$( { $(GOTEST) -tags test -race $(DOC_GUARD_PKGS) ; } 2>&1 ); status=$$?; \
 	if [ $$status -eq 0 ]; then \
 		printf '%s\n' "$$out" | grep '^ok'; \
 	else \

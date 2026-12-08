@@ -63,15 +63,17 @@ var restrictedFields = map[string]restrictedField{
 			"WorktreeDir.locate":          {},
 		},
 	},
-	// commitLimit is the bound of finish's git commit: NewWorktree sets it
-	// and Worktree.commit reads it, so no other production code refers to
+	// commitLimit is the bound of git commit: NewWorktree sets it, and
+	// Worktree.commit (finish's commit) and Worktree.RelayRecord (the relay
+	// review's record commit) read it, so no other production code refers to
 	// the field. Passing another duration to gitWithin is not detected; the
 	// flow test of the git call bounds covers the calls it runs.
 	"commitLimit": {
 		typeName: "Worktree",
 		accessors: map[string]struct{}{
-			"NewWorktree":     {},
-			"Worktree.commit": {},
+			"NewWorktree":          {},
+			"Worktree.commit":      {},
+			"Worktree.RelayRecord": {},
 		},
 	},
 	// tokenKind is the kind of a baseline, which decides the subcommands that
