@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-03 |
-| Review date | - |
-| Reviewer | - |
-| Comments | 決定の変更で draft に戻した：relay-take が取り込みの記録を書き、後のサブコマンドが指摘の分け方をそれで保つ；判定した集合の識別子に結果のファイルの要約値を含める；relay-section の --check も、gh の後に HEAD が動けば止まる |
+| Review date | 2026-12-08 |
+| Reviewer | isseis |
+| Comments | - |
 
 ## 1. 設計の全体像 (Design Overview)
 
@@ -1112,3 +1112,4 @@ PR の境界とモデルの要件は、計画書で決める。
 
 - 2026-12-04 承認（isseis、#1317）
 - 2026-12-08 draft への戻し：relay-take が取り込みの記録を書き、後のサブコマンドが指摘の分け方をそれで保つ；判定した集合の識別子に結果のファイルの要約値を含める；relay-section の --check も、gh の後に HEAD が動けば止まる（#1362）
+- 2026-12-08 承認（isseis、#1362）
