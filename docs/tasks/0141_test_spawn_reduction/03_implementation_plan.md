@@ -827,7 +827,11 @@ summary	base_sum=549.04	after_sum=483.48	ratio=0.8806 (88.06%)
 | `internal/testsplit/boundary_test.go` | BASE | 5 | 304 | 60.8 | git:200, go:104 | test:8 / tool:98 | 0 |
 | `internal/testsplit/boundary_test.go` | AFTER | 5 | 304 | 60.8 | git:200, go:104 | test:8 / tool:98 | 0 |
 
-（PR-3〜PR-4 の計測は各実装 PR の `/runplan` がここに追記する。PR-2 の CI 記録 AC-09 は PR 作成後に追記する）
+-   **AC-09 CI の記録（PR-2）:**
+    -   **AFTER:** PR #1352 の実行 https://github.com/isseis/yt2column/actions/runs/47776950304（コミット `b05c5fb5`。この PR の実行のうち、`Test (dev)` が実際に走った最も新しいもの）のジョブ https://github.com/isseis/yt2column/actions/runs/47776950304/job/146486651904 は、2026-12-07T08:04:22Z〜08:07:22Z の 3 分 0 秒（180 秒）。最終の head `8438cb6b` の実行 https://github.com/isseis/yt2column/actions/runs/47779972926 は文書だけのコミットなので `Test (dev)` は skipped であり、記録に使わない。
+    -   **BASE:** `8f0cdaf6` までに `main` に入った PR のうち、`Test (dev)` が走った最も新しいものは PR #1347 である。BASE の PR #1348 は文書だけの変更で `Test (dev)` が skipped、#1347 の最新の head `64fb7a7e` の実行も文書だけのコミットで skipped だったため、#1347 の `Test (dev)` が走った最新の実行 https://github.com/isseis/yt2column/actions/runs/47617682759（コミット `8e2362c4`）を採る。そのジョブ https://github.com/isseis/yt2column/actions/runs/47617682759/job/145981565929 は、2026-12-06T06:24:08Z〜06:26:27Z の 2 分 19 秒（139 秒）。
+
+（PR-3〜PR-4 の計測は各実装 PR の `/runplan` がここに追記する）
 
 ### 7.2. 名前の集まりの記録（AC-10・AC-14・AC-15）
 
