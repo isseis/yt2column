@@ -60,7 +60,7 @@ case "$subcmd" in
       printf '%s\n' "$rc" > "$out_dir/${label}.maketest_rc"
 
       local gotest_cmd=""
-      gotest_cmd=$( (cd "$clone_dir" && make -n test) | awk '/^go test / { print; exit }' )
+      gotest_cmd=$( (cd "$clone_dir" && make -n test) | awk '!found && /^go test / { print; found=1 }' )
       printf '%s\n' "$gotest_cmd" > "$out_dir/${label}.gotest_cmd"
 
       if [ -n "$gotest_cmd" ]; then
