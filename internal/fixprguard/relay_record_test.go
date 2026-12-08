@@ -49,6 +49,31 @@ func (f relayFixed) record(t *testing.T, counts RelayCounts, fixed ...int) (Rela
 	return w.RelayRecord(t.Context(), RelayRecordRequest{PR: mustPR(t), Token: f.prompt.Token, ResultDigest: f.digest, Counts: counts, Fixed: fixed})
 }
 
+// TestCheckFixMessageSize: a body file of maxTextFileBytes, which relay-finish
+// accepts and stores with an LF added, is accepted; one byte more is not.
+func TestCheckFixMessageSize(t *testing.T) {
+	t.Parallel()
+	prompt, err := ParseRelayPromptID("relay-0123456789abcdef")
+	if err != nil {
+		t.Fatal(err)
+	}
+	findings := []FindingIndex{{Number: 1}}
+	for _, tc := range []struct {
+		name string
+		size int
+		ok   bool
+	}{{"at_limit", maxTextFileBytes, true}, {"over_limit", maxTextFileBytes + 1, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			body := "F1: " + strings.Repeat("x", tc.size-len("F1: "))
+			message := pinnedMessage(RelayCommitSubject(mustPR(t), prompt), body).text
+			if _, err := checkFixMessage(message, mustPR(t), prompt, findings); (err == nil) != tc.ok {
+				t.Errorf("checkFixMessage = %v, want ok %t", err, tc.ok)
+			}
+		})
+	}
+}
+
 // noFix moves HEAD back to the prompt's head, as in a run that fixed nothing.
 func noFix(_ *testing.T, f relayFixed) { f.r.Git("reset", "-q", "--hard", f.r.head) }
 

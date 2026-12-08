@@ -165,7 +165,8 @@ func (w *Worktree) checkRecordCommit(ctx context.Context, token RelayToken, fix,
 // relay-finish refuses, is never recorded or pushed; a commit made by hand in
 // relay-finish's exact form is not told apart. Contract:
 // the message is valid UTF-8, RelayCommitSubject for pr and prompt, an empty
-// line, and a body of at most maxTextFileBytes that passes
+// line, and a body of at most maxTextFileBytes before the LF pinnedMessage
+// adds (relay-finish's file limit) that passes
 // checkRelayCommitBody for its own F<n> numbers, ending in one LF, as
 // relay-finish stores it; every number is one of findings, the well-formed
 // findings; it returns those numbers, sorted. Anything else is a
@@ -173,7 +174,7 @@ func (w *Worktree) checkRecordCommit(ctx context.Context, token RelayToken, fix,
 func checkFixMessage(message string, pr PRNumber, prompt RelayPromptID, findings []FindingIndex) ([]int, error) {
 	subject, body, ok := strings.Cut(message, "\n\n")
 	numbers := fixCommitNumbers(body)
-	if !ok || len(numbers) == 0 || !utf8.ValidString(message) || len(body) > maxTextFileBytes ||
+	if !ok || len(numbers) == 0 || !utf8.ValidString(message) || len(strings.TrimSuffix(body, "\n")) > maxTextFileBytes ||
 		subject != RelayCommitSubject(pr, prompt) || !strings.HasSuffix(body, "\n") ||
 		strings.HasSuffix(body, "\n\n") || checkRelayCommitBody(body, numbers) != nil {
 		return nil, &GitStateError{Parts: []string{PartHead}}
