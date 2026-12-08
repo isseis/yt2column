@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-12-08 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-09 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -275,3 +275,7 @@ F-001・F-002 の関係が後の変更で崩れたときに気付けるよう、
 - **`make test` のフラグ:** `make test` が最初に走らせる `go test` の、パッケージ以外の引数（§3 の冒頭）。
 - **最大常駐サイズ:** プロセスが実行中に使った物理メモリの最大値（maximum resident set size）。macOS では `/usr/bin/time -l` が `maximum resident set size` として出す。
 - **データ競合:** 2 つ以上の goroutine が同期せずに同じメモリに触れ、少なくとも 1 つが書き込むこと。`-race` 付きのビルドの検出器が、実行の中で起きたものを報告する。
+
+## 変更履歴
+
+- 2026-12-09 承認（isseis、#1364）
