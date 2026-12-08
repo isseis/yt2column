@@ -28,8 +28,8 @@
 
 | 実行経路 | 今のコマンド | 出典 |
 |---|---|---|
-| `make test` の 1 つ目の `go test` | `go test -tags test -race -v ./...`。その後に `make test-parse-norace` を走らせる | `Makefile:96-97` |
-| pre-commit の `go-test` フック | `tools/without-git-exec-path.sh go test -tags test -race -v ./...` | `.pre-commit-config.yaml:12` |
+| `make test` の 1 つ目の `go test` | `go test -tags test -race ./...`。その後に `make test-parse-norace` を走らせる | `Makefile:96-97` |
+| pre-commit の `go-test` フック | `tools/without-git-exec-path.sh go test -tags test -race ./...` | `.pre-commit-config.yaml:12` |
 | `make doc-guard` | `make test` の 1 つ目の `go test` と同じフラグで `DOC_GUARD_PKGS` を走らせる | `Makefile:188` |
 | `make test-product`・`make test-dev` | `make test` の 1 つ目の `go test` と同じフラグで、それぞれの側のパッケージを走らせる | `Makefile:131`・`Makefile:135` |
 
@@ -45,7 +45,7 @@ CI と、CI と同じ形の実行経路は次のとおりである。
 
 - pre-commit の `go-test` フックが `make test` の 1 つ目の `go test` と一致すること: `TestPreCommitGoTestMatchesMakeTest`（`internal/devguard/makefile_test.go:38-63`）。
 - `make doc-guard` のフラグ: `TestMakeDocGuardTargets`（`internal/devguard/makefile_test.go:86` 以降）。
-- 製品側と開発側の手元用のターゲットのフラグ: `internal/devguard/product_dev_targets_test.go:30-31` と `wantGoTestFlags`（同 `:38-45`）。
+- 製品側と開発側の手元用のターゲットのフラグ: `internal/devguard/product_dev_targets_test.go:30-31` と `wantGoTestFlags`（同 `:38-46`）。
 
 この統一は [ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md) の決定「通常テスト実行経路の `-race` とフラグの統一」（本 PR の変更の前の内容）による。
 
@@ -56,7 +56,7 @@ CI と、CI と同じ形の実行経路は次のとおりである。
 
 `make test-product`・`make test-dev` が使う製品側と開発側のパッケージの一覧は、`-race` 付きのビルドで走らせる前提で作られている（`internal/testsplit/lists.go:64-68`）。
 
-タスク 0155（[#1356](https://github.com/isseis/yt2column/issues/1356)）が、同じ実行経路のフラグから `-v` を外す作業を進めている（ADR-0038 の決定 1）。その要件定義書の AC-01〜AC-03 と AC-13（[0155 要件定義書](../0155_build_check_failure_log/01_requirements.md) §3）と設計書は、フラグを `-tags test -race` の文字列で書いている。AC-13 は、ADR-0038 の決定の文がフラグを `-tags test -race` と書くことも求めている。本書は、フラグを文字列で固定せず、「`make test` の 1 つ目の `go test` と同じフラグ」という関係で要件を書く。どちらのタスクが先に `main` に入っても、本書の要件が変わらないようにするためである。
+タスク 0155（[#1356](https://github.com/isseis/yt2column/issues/1356)）は、同じ実行経路のフラグから `-v` を外した（ADR-0038 の決定 1。実装は [#1366](https://github.com/isseis/yt2column/pull/1366) でマージ済み）。上の表のフラグは、その後の状態である。0155 の要件定義書の AC-01〜AC-03 と AC-13（[0155 要件定義書](../0155_build_check_failure_log/01_requirements.md) §3）と設計書は、フラグを `-tags test -race` の文字列で書いている。AC-13 は、ADR-0038 の決定の文がフラグを `-tags test -race` と書くことも求めている。今のガード `TestPreCommitGoTestMatchesMakeTest` も、`make test` の 1 つ目の `go test` を文字列 `go test -tags test -race ./...` で固定している（`internal/devguard/makefile_test.go:40`）。
 
 対応 issue: [#1363](https://github.com/isseis/yt2column/issues/1363)（関連: [#1356](https://github.com/isseis/yt2column/issues/1356)）
 
@@ -88,7 +88,7 @@ CI と、CI と同じ形の実行経路は次のとおりである。
 - **fixprguard の変更の範囲:** テストのコード（`_test.go` のファイルと、テストでだけビルドされるヘルパー）だけを変える。本体のコードを変えないと減らせない原因は、理由を記録して別の issue にする。本体を変えると開発ツールの信頼の境界の確認が加わり、タスクが重くなるためである。ADR: なし（このタスクの中で閉じる判断である）。
 - **メモリの指標:** 全体（`./...`）の実行では、テストのバイナリのうち最大のものの最大常駐サイズに加えて、並行に走るテストのバイナリの常駐サイズの合計の最大値も記録する。issue の問題（スワップ）を直接表すのは、同時に載るメモリの合計であるためである。測り方は設計で決める。ADR: なし（このタスクの中で閉じる判断である）。
 - **計測の記録の場所:** 変更の前後の値はどちらも実装の時に空いた状態で測り、`03_implementation_plan.md` の記録に残す。要件定義の時点のマシンはメモリが足りない状態で、issue の求める空いた状態で測れないためである。ADR: なし（記録の場所はこのタスクの中で閉じる）。
-- **タスク 0155 との関係:** 本書は、0155 の要件定義書の AC-01〜AC-03 と設計書が、フラグとして書いている `-race` の部分を置き換える。`-v` の部分は 0155 の決定のままである。後から `main` に入るタスクが、先に入った変更を取り込んで合わせる。0156 の実装が先に入ったときは、0155 の実装で `-race` を戻さない。0155 の実装が先に入ったときは、0156 の実装が `-v` を戻さない。置き換える 0155 の AC は、AC-01〜AC-03 と AC-13（ADR-0038 の決定の文が書くフラグ）の `-race` の部分である。0156 の実装が先に入ったときは、ほかに 0155 の AC-04 と AC-05 も影響を受ける。AC-05 は `TestPreCommitGoTestMatchesMakeTest` の差分を `internal/devguard/makefile_test.go:40` の期待する文字列から `-v` を除くことに限るが、0156 がガードを関係で書き直すと、その文字列は残らない。0155 が直すのは、`make test` のフラグの `-v` の有無を確かめる 1 か所になる（AC-10、§4.5）。0155 の承認済みの実装計画書の、これらの AC を満たす手順と `diff` の確かめも、同じく影響を受ける。AC-04 は `Makefile` と `.pre-commit-config.yaml` の差分の箇所を限るが、`make test-race` の行がフラグを `make test` と別に書いていると、0155 はその行も直すことになる。0155 の承認済みの文書（実装計画書を含む）は、0155 の実装（`/runplan`）の時に、0155 の側で決定の変更として直して承認し直す（[requirements_process.md](../../dev/conventions/requirements_process.md)「Editing an approved document」）。この PR では 0155 の文書を直さない。人が推奨のとおりに選んだ（クロスチェックの部分レビューの指摘を受けて、2026-12-08 に決めた）。ADR: [ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md)（決定 1 は `-v` だけを、決定 2 は `-race` を扱う）。
+- **タスク 0155 との関係:** 本書は、0155 の要件定義書の AC-01〜AC-03 と設計書が、フラグとして書いている `-race` の部分を置き換える。置き換える 0155 の AC は、AC-01〜AC-03 と AC-13（ADR-0038 の決定の文が書くフラグ）の `-race` の部分である。`-v` の部分は 0155 の決定のままであり、0156 の実装は `-v` を戻さない。0155 の実装は先に `main` に入った（[#1366](https://github.com/isseis/yt2column/pull/1366)）ので、0156 の実装はその状態から始める。0155 は完了したタスクなので、その文書は直さず、今の決定は ADR-0038 が持つ。要件定義の時点では 0155 の実装がまだで、どちらが先に入っても後から入るタスクが合わせると決めていた（人が推奨のとおりに選んだ。クロスチェックの部分レビューの指摘を受けて、2026-12-08 に決めた）。その後 0155 の実装が先にマージされたので、同じ日にこの形に改めた（取り込みの際に人が承認した）。ADR: [ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md)（決定 1 は `-v` だけを、決定 2 は `-race` を扱う）。
 
 ## 2. 目的とスコープ (Goals and Scope)
 
@@ -122,7 +122,7 @@ CI と、CI と同じ形の実行経路は次のとおりである。
 - **`internal/fixprguard` 以外のパッケージのテストのメモリの削減:** issue #1363 が調べる対象として挙げたのは `internal/fixprguard` だけである。
 - **worktree の数や常駐するアプリケーションの運用:** エディタのウィンドウ、`gopls`、エージェントのセッションを閉じることなど（issue #1363 の「範囲外」）。
 - **マシン全体でテストの実行を 1 本ずつにするロック:** 本書の変更の効果を測った後、まだ足りなければ別の issue にする（issue #1363 の「範囲外」）。
-- **`-v` の扱い:** タスク 0155（[#1356](https://github.com/isseis/yt2column/issues/1356)）が決める。本書は `-v` の有無を要件にしない。
+- **`-v` の扱い:** タスク 0155（[#1356](https://github.com/isseis/yt2column/issues/1356)）が決め、手元の実行経路から外した。本書はその決定を変えない。
 - **ブラウザ拡張のテスト:** 対象は Go のテストだけである。
 
 ## 3. 機能要件 (Functional Requirements)
@@ -137,7 +137,7 @@ CI と、CI と同じ形の実行経路は次のとおりである。
 
 **Acceptance Criteria**:
 
-- **AC-01**: `make test` は、最初に `./...` を `-race` なしの `go test` で走らせる。そのフラグは `-tags test` を持ち、ほかには `-v` しか持たない（`-v` の有無は AC-10 による）。その後に `make test-parse-norace` を走らせる。
+- **AC-01**: `make test` は、最初に `./...` を `-race` なしの `go test` で走らせる。そのフラグは `-tags test` だけである。その後に `make test-parse-norace` を走らせる。
 - **AC-02**: `.pre-commit-config.yaml` の `go-test` フックの `entry` は、`tools/without-git-exec-path.sh` の後に、`make test` の最初の `go test` コマンド（`go test`、`make test` のフラグ、`./...`）をそのまま続けたものに等しい。マージの基点からの `.pre-commit-config.yaml` の差分は、`go-test` フックの `entry` の行と、そのフックの説明のコメントに限られる。
 - **AC-03**: `make doc-guard` の `go test` のフラグは `make test` のフラグに等しく、`-race` を持たない。マージの基点からの `Makefile` の差分に、`DOC_GUARD_PKGS` の値の変更は含まれない。
 - **AC-04**: `make test-product` と `make test-dev` の `go test` のフラグは `make test` のフラグに等しく、`-race` を持たない。`make test-product` は、その後に `make test-parse-norace` を走らせる。
@@ -168,13 +168,11 @@ F-001・F-002 の関係が後の変更で崩れたときに気付けるよう、
 **Acceptance Criteria**:
 
 - **AC-10**: `make test` に含まれる Go のテストは、次のいずれかが成り立たないときに失敗する。
-  - `make test` のフラグが `-tags test` を持ち、`-race` を持たず、ほかには `-v` しか持たない（AC-01）。
+  - `make test` のフラグが `-tags test` だけである（AC-01）。
   - pre-commit の `go-test` フックの `entry` が AC-02 の形である。
   - `make doc-guard`、`make test-product`、`make test-dev` のフラグが `make test` のフラグに等しい（AC-03、AC-04）。
   - `make test-race` が AC-06 の形である。
   - `make test-product-ci`、`make test-dev-ci`、`make test-ci` のフラグが AC-05 の引数を持ち、`make doc-guard-ci` のフラグが `-race` を持たない。
-
-  AC-10 のテストは、本タスクの実装の PR をマージする時点の `main` のガードが確かめている `make test` のフラグの `-v` の有無を、引き続き確かめる（[0155 要件定義書](../0155_build_check_failure_log/01_requirements.md) の AC-05）。
 - **AC-11**: AC-10 のテストのパッケージは、CI の `doc-guard` ジョブが走らせるパッケージ（`Makefile` の `DOC_GUARD_PKGS`）に含まれる。
 
 #### F-005: 製品側と開発側のパッケージの一覧が `-race` の有無で変わらないことを確かめる
@@ -259,7 +257,7 @@ F-001・F-002 の関係が後の変更で崩れたときに気付けるよう、
 ### 4.5. 保守性 (Maintainability)
 
 - ガードのテストは、`CLAUDE.md` の「Document tests check values, structure, and executable examples, never prose」に従い、`Makefile` と `.pre-commit-config.yaml` の値だけを確かめ、文書の文の中身を確かめない。
-- AC-10 のガードは、`make doc-guard`・`make test-product`・`make test-dev`・pre-commit の `go-test` フック・`make test-race` のフラグを、文字列のまま固定せず、`make test` のフラグとの関係で確かめる。タスク 0155 が `-v` を外しても、これらの確認を変えずに済むようにするためである。`make test` のフラグそのものについては、`-tags test` を持ち、`-race` を持たず、ほかには `-v` しか持たないことに加えて、`-v` の有無も確かめ続ける（AC-10）。このため、0156 の実装が先に `main` に入ったときは、0155 の実装は `make test` のフラグの `-v` の有無を確かめる 1 か所だけを直す。
+- AC-10 のガードは、`make doc-guard`・`make test-product`・`make test-dev`・pre-commit の `go-test` フック・`make test-race` のフラグを、文字列のまま固定せず、`make test` のフラグとの関係で確かめる。後で `make test` のフラグを変えるときに、直す確認を `make test` のフラグそのものを確かめる 1 か所にとどめるためである。
 
 ## 5. 制約条件 (Constraints)
 
@@ -267,7 +265,7 @@ F-001・F-002 の関係が後の変更で崩れたときに気付けるよう、
 - [ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md) のうち、本書が変えない決定（`make deadcode`、線形時間のテストの時間比、`-race` 付きのビルドでの確認を続けることと、その入力の大きさ、pre-commit の `go-test` フックの `PATH`）を壊さない。
 - `-race` と `!race` のビルドタグで分けたテストのファイル（`internal/transcript/copied_format_race_test.go` など）は、`make test` の本体と `make test-parse-norace`（手元と CI のどちらでも）では `!race` の側が、CI のテストのジョブと `make test-race` では `race` の側が走る。
 - `make test-parse-norace` のレシピと、それを確かめる `internal/transcript/makefile_test.go`・`internal/publisher/makefile_test.go` のガードのテストの契約を壊さない。
-- タスク 0155（[#1356](https://github.com/isseis/yt2column/issues/1356)）と同じ箇所（`Makefile` の `test` のレシピ、`.pre-commit-config.yaml` の `go-test` フック、`internal/devguard` のテスト、`CLAUDE.md`、ADR-0038）を変える。両タスクの関係は §1「要件定義の際に決めたこと」の「タスク 0155 との関係」による。
+- タスク 0155（[#1356](https://github.com/isseis/yt2column/issues/1356)）が変えた箇所（`Makefile` の `test` のレシピ、`.pre-commit-config.yaml` の `go-test` フック、`internal/devguard` のテスト、`CLAUDE.md`、ADR-0038）を、その後の状態から変える。両タスクの関係は §1「要件定義の際に決めたこと」の「タスク 0155 との関係」による。
 - Go のテストのコードのコメント・識別子・文字列リテラルは英語で書く（`CLAUDE.md` の「Go Idioms」）。
 
 ## 6. 用語集 (Glossary)
