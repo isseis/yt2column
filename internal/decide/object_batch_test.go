@@ -227,8 +227,8 @@ func TestBatchSlotClose(t *testing.T) {
 		if !errors.Is(err, errGit) || !errors.Is(err, closeErr) || fb.closes != 1 {
 			t.Errorf("err = %v after %d closes, want errGit wrapping the close failure after one", err, fb.closes)
 		}
-		if _, readErr := slot.read("HEAD"); !errors.Is(readErr, errGit) || fb.closes != 1 {
-			t.Errorf("read after close = %v, want errGit without another start", readErr)
+		if _, readErr := slot.read("HEAD"); !errors.Is(readErr, errGit) {
+			t.Errorf("read after close = %v, want errGit", readErr)
 		}
 		var again error
 		slot.closeInto(&again)

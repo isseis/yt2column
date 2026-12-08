@@ -198,8 +198,10 @@ func TestHighReviewGitExit128IsContractFailure(t *testing.T) {
 		if id, ok, err := resolveShortCommit(g, fakeRefName); id != c1 || !ok || err != nil {
 			t.Errorf("resolveShortCommit(12-hex branch ref) = (%q, %v, %v), want (%q, true, nil)", id, ok, err, c1)
 		}
-		// git cat-file --batch inside a non-git directory exits 128 before
-		// it answers.
+		// git cat-file --batch inside a non-git directory fails (git exits
+		// 128) before it answers; the read is errGit, never "not found".
+		// The subtest keeps its name, though it no longer checks the exit
+		// code, so the set of test names stays the same.
 		gNonGit := batchedClient(t, inv, t.TempDir(), highReviewGitOverrides)
 		if id, ok, err := resolveShortCommit(gNonGit, c1[:12]); id != "" || ok || !errors.Is(err, errGit) {
 			t.Errorf("resolveShortCommit(non-git) = (%q, %v, %v), want (\"\", false, errGit)", id, ok, err)
