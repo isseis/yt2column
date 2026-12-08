@@ -56,7 +56,7 @@ CI と、CI と同じ形の実行経路は次のとおりである。
 
 `make test-product`・`make test-dev` が使う製品側と開発側のパッケージの一覧は、`-race` 付きのビルドで走らせる前提で作られている（`internal/testsplit/lists.go:64-68`）。
 
-タスク 0155（[#1356](https://github.com/isseis/yt2column/issues/1356)）が、同じ実行経路のフラグから `-v` を外す作業を進めている（ADR-0038 の決定 1）。その要件定義書の AC-01〜AC-03（[0155 要件定義書](../0155_build_check_failure_log/01_requirements.md) §3）と設計書は、フラグを `-tags test -race` の文字列で書いている。本書は、フラグを文字列で固定せず、「`make test` の 1 つ目の `go test` と同じフラグ」という関係で要件を書く。どちらのタスクが先に `main` に入っても、本書の要件が変わらないようにするためである。
+タスク 0155（[#1356](https://github.com/isseis/yt2column/issues/1356)）が、同じ実行経路のフラグから `-v` を外す作業を進めている（ADR-0038 の決定 1）。その要件定義書の AC-01〜AC-03 と AC-13（[0155 要件定義書](../0155_build_check_failure_log/01_requirements.md) §3）と設計書は、フラグを `-tags test -race` の文字列で書いている。AC-13 は、ADR-0038 の決定の文がフラグを `-tags test -race` と書くことも求めている。本書は、フラグを文字列で固定せず、「`make test` の 1 つ目の `go test` と同じフラグ」という関係で要件を書く。どちらのタスクが先に `main` に入っても、本書の要件が変わらないようにするためである。
 
 対応 issue: [#1363](https://github.com/isseis/yt2column/issues/1363)（関連: [#1356](https://github.com/isseis/yt2column/issues/1356)）
 
@@ -82,13 +82,13 @@ CI と、CI と同じ形の実行経路は次のとおりである。
 - **`make test-parse-norace` の扱い:** 今のまま `make test` の後段に残す。線形時間のテストの時間比は、判定を求める環境変数を付け、ほかのテストと並行させずに走らせる実行でしか判定できず、後段から外すと時間比の判定が CI でしか行われなくなるためである。ADR: [ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md) の「線形時間のテストの時間比」の決定を変えない。
 - **パーサの時間の期限を判定する実行:** 期限の判定も、線形時間のテストの時間比と同じく、環境変数 `YT2COLUMN_TEST_TIMING` が判定を求めるときだけ行う。その環境変数は `make test-parse-norace` だけが設定する。`make test` の本体と pre-commit のフックが `-race` なしになると、期限を、ほかのパッケージと並行に走る中で判定することになる。メモリが足りずスワップしているマシンでは、期限を超えてコミットが止まりうるためである。期限を判定しない実行でも、解析の成功、セグメントの数、メモリの確保量の上限は今までどおり確かめる。ADR: [ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md) の「パーサの時間の期限」の決定を更新する（決定 3）。
 - **`make test-product`・`make test-dev`:** `make test` と同じく `-race` なしにする。今の決定どおり、`make test` の 1 つ目の `go test` と同じフラグで走らせる。CI 用の `make test-product-ci`・`make test-dev-ci` と、モジュール全体を CI と同じ形で走らせる `make test-ci` は `-race` 付きのまま残す。ADR: [ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md) を更新する。
-- **製品側と開発側のパッケージの一覧の前提:** 範囲に入れる。`make test-product`・`make test-dev` が使うパッケージの一覧を、`-race` なしのビルドで走らせることに合わせる。今は影響を受けるパッケージはないが、`internal/testsplit` の前提（`internal/testsplit/lists.go:64-68`）が実行経路と食い違ったままになるためである。合わせ方は設計で決める。ADR: なし（ADR-0038 の決定に合わせる実装の変更であり、[ADR-0057](../../dev/adr/0057-product-dev-test-split.md) の決定は変えない）。
+- **製品側と開発側のパッケージの一覧の前提:** 範囲に入れる。手元のターゲットと CI のターゲットは、今までどおり同じパッケージの一覧を共有する（[ADR-0057](../../dev/adr/0057-product-dev-test-split.md)、[0140 要件定義書](../0140_dev_tool_test_split/01_requirements.md) の AC-31・AC-32）。その一覧が `-race` 付きのビルドと `-race` なしのビルドのどちらでも同じであることを確かめ、違うときは止める。今は影響を受けるパッケージはないが、`internal/testsplit` の前提（`internal/testsplit/lists.go:64-68`）が実行経路と食い違ったままになるためである。一覧を手元と CI で分ける案は、ADR-0057 の共有の決定を変えることになるので採らなかった。人が推奨のとおりに選んだ（クロスチェックの部分レビューの指摘を受けて、2026-12-08 に決め直した）。ADR: なし（[ADR-0057](../../dev/adr/0057-product-dev-test-split.md) の決定は変えない）。
 - **`make test-race` の中身:** `make test` の 1 つ目の `go test` のフラグに `-race` を足して `./...` を走らせる 1 回の `go test` だけにし、`make test-parse-norace` は走らせない。時間の判定は `make test` が後段で走らせる `make test-parse-norace` が行うので、`-race` 付きの実行で繰り返す必要がないためである。ADR: [ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md) を更新する。
 - **fixprguard のメモリを減らす目標:** 数値の目標は置かない。使用量の大きいテストを特定し、検出の力を保てる範囲で減らし、減らさなかったものは理由を記録する。原因が分かる前に置いた上限には根拠がないためである。ADR: なし（このタスクの中で閉じる判断である）。
 - **fixprguard の変更の範囲:** テストのコード（`_test.go` のファイルと、テストでだけビルドされるヘルパー）だけを変える。本体のコードを変えないと減らせない原因は、理由を記録して別の issue にする。本体を変えると開発ツールの信頼の境界の確認が加わり、タスクが重くなるためである。ADR: なし（このタスクの中で閉じる判断である）。
 - **メモリの指標:** 全体（`./...`）の実行では、テストのバイナリのうち最大のものの最大常駐サイズに加えて、並行に走るテストのバイナリの常駐サイズの合計の最大値も記録する。issue の問題（スワップ）を直接表すのは、同時に載るメモリの合計であるためである。測り方は設計で決める。ADR: なし（このタスクの中で閉じる判断である）。
 - **計測の記録の場所:** 変更の前後の値はどちらも実装の時に空いた状態で測り、`03_implementation_plan.md` の記録に残す。要件定義の時点のマシンはメモリが足りない状態で、issue の求める空いた状態で測れないためである。ADR: なし（記録の場所はこのタスクの中で閉じる）。
-- **タスク 0155 との関係:** 本書は、0155 の要件定義書の AC-01〜AC-03 と設計書が、フラグとして書いている `-race` の部分を置き換える。`-v` の部分は 0155 の決定のままである。後から `main` に入るタスクが、先に入った変更を取り込んで合わせる。0156 の実装が先に入ったときは、0155 の実装で `-race` を戻さない。0155 の実装が先に入ったときは、0156 の実装が `-v` を戻さない。どちらの順でも、0155 の文書は書き換えず、本書のこの項が置き換えを記録する。ADR: [ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md)（決定 1 は `-v` だけを、決定 2 は `-race` を扱う）。
+- **タスク 0155 との関係:** 本書は、0155 の要件定義書の AC-01〜AC-03 と設計書が、フラグとして書いている `-race` の部分を置き換える。`-v` の部分は 0155 の決定のままである。後から `main` に入るタスクが、先に入った変更を取り込んで合わせる。0156 の実装が先に入ったときは、0155 の実装で `-race` を戻さない。0155 の実装が先に入ったときは、0156 の実装が `-v` を戻さない。置き換える 0155 の AC は、AC-01〜AC-03 と AC-13（ADR-0038 の決定の文が書くフラグ）の `-race` の部分である。0155 の承認済みの文書は、0155 の実装（`/runplan`）の時に、0155 の側で決定の変更として直して承認し直す（[requirements_process.md](../../dev/conventions/requirements_process.md)「Editing an approved document」）。この PR では 0155 の文書を直さない。人が推奨のとおりに選んだ（クロスチェックの部分レビューの指摘を受けて、2026-12-08 に決めた）。ADR: [ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md)（決定 1 は `-v` だけを、決定 2 は `-race` を扱う）。
 
 ## 2. 目的とスコープ (Goals and Scope)
 
@@ -106,7 +106,7 @@ CI と、CI と同じ形の実行経路は次のとおりである。
 - `.pre-commit-config.yaml` の `go-test` フックのフラグからの `-race` の削除（`make test` の 1 つ目の `go test` と同じフラグのまま）。
 - 新しいターゲット `make test-race` の追加。
 - パーサの時間の期限の判定を、環境変数 `YT2COLUMN_TEST_TIMING` が判定を求めるときだけにする変更。
-- `make test-product`・`make test-dev` が使うパッケージの一覧を、`-race` なしのビルドに合わせる変更（`internal/testsplit`）。
+- `make test-product`・`make test-dev` と CI のターゲットが共有するパッケージの一覧が、`-race` 付きと `-race` なしのビルドで同じであることを確かめる変更（`internal/testsplit`）。
 - `internal/devguard` のガードのテストの更新と、`make test-race` のフラグの関係を固定するガードの追加。
 - `internal/fixprguard` のテストのメモリ使用量の調査と、テストのコードの範囲での削減。
 - 変更の前後の計測と、その記録。
@@ -173,15 +173,17 @@ F-001・F-002 の関係が後の変更で崩れたときに気付けるよう、
   - `make doc-guard`、`make test-product`、`make test-dev` のフラグが `make test` のフラグに等しい（AC-03、AC-04）。
   - `make test-race` が AC-06 の形である。
   - `make test-product-ci`、`make test-dev-ci`、`make test-ci` のフラグが AC-05 の引数を持ち、`make doc-guard-ci` のフラグが `-race` を持たない。
+
+  AC-10 のテストは、実装を始める時点の `main` のガードが確かめている `make test` のフラグの `-v` の有無を、引き続き確かめる（[0155 要件定義書](../0155_build_check_failure_log/01_requirements.md) の AC-05）。
 - **AC-11**: AC-10 のテストのパッケージは、CI の `doc-guard` ジョブが走らせるパッケージ（`Makefile` の `DOC_GUARD_PKGS`）に含まれる。
 
-#### F-005: 製品側と開発側のパッケージの一覧を `-race` なしの実行に合わせる
+#### F-005: 製品側と開発側のパッケージの一覧が `-race` の有無で変わらないことを確かめる
 
-`make test-product`・`make test-dev` が走らせるパッケージの一覧の前提を、それらのターゲットのビルドに合わせる。
+手元のターゲットと CI のターゲットが共有するパッケージの一覧が、`-race` なしで走る手元のターゲットにも正しいことを確かめる。
 
 **Acceptance Criteria**:
 
-- **AC-12**: `make test-product`・`make test-dev` が `go test` に渡すパッケージの一覧は、`-race` なしでテストをビルドしたときに含まれるファイルから作られる。CI の `make test-product-ci`・`make test-dev-ci` が渡す一覧は、`-race` 付きでビルドしたときに含まれるファイルから作られる。`internal/testsplit` のテストが、2 つの一覧がそれぞれのビルドから作られることを確かめる。
+- **AC-12**: `make test-product`・`make test-dev` と `make test-product-ci`・`make test-dev-ci` は、それぞれの側で同じパッケージの一覧を `go test` に渡す。`-race` 付きでテストをビルドしたときと `-race` なしでビルドしたときで、一覧に含まれるパッケージが違うときは、一覧を作る処理が失敗し、`go test` は走らない。
 
 #### F-006: `internal/fixprguard` のテストのメモリ使用量を調べて減らす
 
@@ -193,7 +195,7 @@ F-001・F-002 の関係が後の変更で崩れたときに気付けるよう、
 - **AC-14**: AC-13 で挙げた原因それぞれについて、テストのコードを変えて減らしたかどうかと、減らさなかったときはその理由が記録にある。本体のコードを変えないと減らせない原因については、その原因と、別の issue にすることが記録にある。issue は、利用者の承認を得て作るか、利用者が作る。
 - **AC-15**: マージの基点からの本タスクの差分のうち、`internal/fixprguard` と `cmd/fixprguard` の下のものは、`_test.go` のファイルと、ビルドタグ `test` を持つテストでだけビルドされるファイルに限られる。
 - **AC-16**: F-006 で変えたテストは、変える前と同じものを検出する。変えたテストそれぞれについて、そのテストが確かめるコードを壊したときに失敗することを実際に壊して確かめ、その結果を `CLAUDE.md` の「Every test must be able to fail for its stated reason」に従ってコミットメッセージに書く。テストを削除したときは、`CLAUDE.md` の「Deleting a test is a claim that must be checked」に従い、削除だけのコミットで `make coverage-compare` を通す。
-- **AC-17**: F-006 でテストのファイルを変えたときは、変更の後の `internal/fixprguard` のテストを `-race` 付きで走らせたときの最大常駐サイズ（AC-18 の計測の各回の値の中央値）は、変更の前の同じ中央値を超えない。F-006 でテストのファイルを変えなかったときは、この AC は当てはまらない。
+- **AC-17**: F-006 でテストのファイルを変えたときは、変更の後の `internal/fixprguard` のテストを `-race` 付きで走らせたときの最大常駐サイズ（AC-18 の計測の各回の値の中央値）は、変更の前の中央値に、変更の前の各回の値の最大値と最小値の差を足した値を超えない。差を許すのは、同じコードでも回ごとに値が揺れるためである。F-006 でテストのファイルを変えなかったときは、この AC は当てはまらない。
 
 #### F-007: 変更の効果を測って記録する
 
@@ -237,7 +239,7 @@ F-001・F-002 の関係が後の変更で崩れたときに気付けるよう、
 - 手元のテストの実行経路から `-race` を外すことで、1 回あたりのメモリと CPU が減ることを期待する。期待する量は数値の目標として置かず、AC-18 の計測で実際の量を記録する。
 - `make test` の本体と pre-commit のフックは、パーサの時間の期限を判定しない（AC-08）。このため、メモリが足りないマシンで、パーサの時間の期限を超えたためにコミットが止まることはない。
 - `make test`、pre-commit の `go-test` フック、`make doc-guard` の間のビルドキャッシュとテスト結果キャッシュの共有は、今と同じ条件で成り立つ（[ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md) の「結果」）。フラグの関係は AC-10 が固定する。
-- `make test-race` は `make test` と別のフラグで走るので、`make test` のキャッシュを使わない。`make test-race` を走らせると、`-race` 付きのビルドとテストを全パッケージでやり直す。これは明示して走らせるときの代償として受け入れる。
+- `make test-race` は `make test` と別のフラグで走るので、`make test` のキャッシュを使わない。`-race` 付きのテスト結果キャッシュは `-race` なしのものと別に残るので、`make test-race` を続けて走らせるときは、前の `make test-race` から変わったパッケージだけをやり直す。初めての `make test-race` は、`-race` 付きのビルドとテストを全パッケージでやり直す。これは明示して走らせるときの代償として受け入れる。
 
 ### 4.2. セキュリティ (Security)
 
