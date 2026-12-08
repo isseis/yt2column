@@ -86,6 +86,33 @@ type TakeResult struct {
 	Malformed          []int          `json:"malformed"`
 	FindingsFile       string         `json:"findingsFile"`
 	ResultDigest       string         `json:"resultDigest"`
+	// The values below come from the prompt file's value section, which the
+	// take checked against the token's digest, so the take phase never has
+	// to find or read the prompt file itself.
+	PromptID    string      `json:"promptId"`
+	Range       string      `json:"range"`
+	Kinds       []string    `json:"kinds"`
+	Authors     []TakeModel `json:"authors"`
+	CrossChecks []TakeModel `json:"crossChecks"`
+}
+
+// TakeModel is one author or cross-check model of the prompt, as the value
+// section holds it: where its family and series came from (record or
+// answer), the family, the series (empty when unknown), and the model ID.
+type TakeModel struct {
+	Source string             `json:"source"`
+	Family relayinputs.Family `json:"family"`
+	Series string             `json:"series"`
+	Model  string             `json:"model"`
+}
+
+// takeModels lists models for the output, never nil.
+func takeModels(models []relayModel) []TakeModel {
+	out := make([]TakeModel, 0, len(models))
+	for _, m := range models {
+		out = append(out, TakeModel{Source: m.source.String(), Family: m.family, Series: m.series.String(), Model: m.model})
+	}
+	return out
 }
 
 // relayGitStateStop sorts a difference of the git state for a relay
@@ -544,6 +571,10 @@ func takeResultOf(pr relayPR, v relayValues, r relayResult, findingsFile string,
 	if malformed == nil {
 		malformed = []int{}
 	}
+	kinds := make([]string, 0, len(v.kinds))
+	for _, k := range v.kinds {
+		kinds = append(kinds, k.String())
+	}
 	return TakeResult{
 		Protocol:           Protocol,
 		PR:                 pr.number.n,
@@ -561,5 +592,10 @@ func takeResultOf(pr relayPR, v relayValues, r relayResult, findingsFile string,
 		Malformed:          malformed,
 		FindingsFile:       findingsFile,
 		ResultDigest:       recordDigest(resultData),
+		PromptID:           v.prompt.String(),
+		Range:              v.rng.Base + ".." + v.rng.Head,
+		Kinds:              kinds,
+		Authors:            takeModels(v.authors),
+		CrossChecks:        takeModels(v.crossChecks),
 	}
 }

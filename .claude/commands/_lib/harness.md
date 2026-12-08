@@ -59,8 +59,9 @@ with identical numbers and names.
 `shell-run` runs short commands, and a harness may move one that outlasts its
 foreground time limit to the background or stop it. `long-run` is for the
 commands a command definition names as long ones (today `/fixpr` names
-`fixprguard finish` in Phase 4, and `_lib/cross-check-review.md`, "Entry 5:
-merge gate", which `/runpr` runs, names the build checks and `git commit`).
+`fixprguard finish` in Phase 4, `/relayreview` names `fixprguard
+relay-finish`, and `_lib/cross-check-review.md`, "Entry 5: merge gate", which
+`/runpr` runs, names the build checks and `git commit`).
 It runs the command so that no time limit of the caller stops it,
 waits until it ends, and returns a result whose kind the caller branches on,
 without reading the harness's own wording again. Each adapter's `11. long-run`
@@ -71,7 +72,7 @@ says how its harness does it.
 | Input | Value |
 |---|---|
 | COMMAND | One command and its arguments, as the calling document writes them; never change the arguments. It holds no output redirection, `&&`, `;`, pipe, or here-document. For `git commit`, write the message to a file in the scratchpad and pass it with `-F <file>`, and stage (`git add`) in an earlier, separate `shell-run`. |
-| CAP | `none`, or 30 minutes. `none` for `fixprguard finish`; 30 minutes for the merge gate's build checks and `git commit`. |
+| CAP | `none`, or 30 minutes. `none` for `fixprguard finish` and `fixprguard relay-finish`; 30 minutes for the merge gate's build checks and `git commit`. |
 
 **Result.** Exactly one of three kinds, with the values of that kind:
 

@@ -24,6 +24,7 @@ const (
 	mkreqPath              = "../../.claude/commands/mkreq.md"
 	localReviewPath        = "../../.claude/commands/_lib/local-cli-review.md"
 	harnessAntigravityPath = "../../.claude/commands/_lib/harness-antigravity.md"
+	relayreviewPath        = "../../.claude/commands/relayreview.md"
 )
 
 // Section headings of fixpr.md and runpr.md the contract tests read.
@@ -40,6 +41,18 @@ const (
 	runprStep1       = "## 1. Resolve the PR, and create it for a standalone change"
 	runprStep3       = "## 3. Wait for CI and the review threads, running fixpr as comments appear"
 	runprStep4       = "## 4. Confirm, record, and merge"
+)
+
+// Section headings of relayreview.md, one for each part of the procedure the
+// design names.
+const (
+	relayreviewArguments = "## Arguments and authorization"
+	relayreviewCheck     = "## Checking the PR"
+	relayreviewMaterial  = "## Material and questions"
+	relayreviewPrompt    = "## Writing the prompt"
+	relayreviewInspect   = "## Inspecting the result"
+	relayreviewJudge     = "## Judging, the fix commit, and the record line"
+	relayreviewPush      = "## Push and the PR description section"
 )
 
 // Names of the _context.md rows that hold the automated reviewers, the PR
@@ -181,6 +194,31 @@ func TestRunprDocContract(t *testing.T) {
 	})
 }
 
+// TestRelayreviewTakeStartsWithRelayTake checks the order relayreview.md's
+// take phase keeps at its trust boundary: the reviewer may have changed the
+// git state, so the first command the phase runs is relay-take, which
+// compares the state before git runs anything the reviewer could have set up.
+// The phase reads the text before the first section and the Arguments and
+// authorization section, and then starts at the Inspecting the result
+// section. Every code block line there is a command, so the first one of the
+// three, whatever its tool, must be the relay-take call.
+func TestRelayreviewTakeStartsWithRelayTake(t *testing.T) {
+	t.Parallel()
+	doc := doctestutil.ReadDoc(t, relayreviewPath)
+	preamble, _, _ := strings.Cut(doc, "\n## ")
+	lines, _ := doctestutil.CodeTexts(preamble)
+	for _, heading := range []string{relayreviewArguments, relayreviewInspect} {
+		blockLines, _ := doctestutil.CodeTexts(doctestutil.RequireSection(t, "relayreview.md", doc, heading))
+		lines = append(lines, blockLines...)
+	}
+	if len(lines) == 0 {
+		t.Fatal("relayreview.md's take phase has no fixprguard relay-take call")
+	}
+	if !strings.HasPrefix(lines[0], "fixprguard relay-take ") {
+		t.Errorf("relayreview.md's take phase runs %q before fixprguard relay-take", lines[0])
+	}
+}
+
 // bodyMarker is put wherever a fake body can hold it. A filter that prints a
 // body, or a part of one, prints it; the filters print no other text that
 // could hold it.
@@ -246,6 +284,7 @@ func TestFixprguardCallSites(t *testing.T) {
 	t.Parallel()
 	fixpr := doctestutil.ReadDoc(t, fixprPath)
 	runpr := doctestutil.ReadDoc(t, runprPath)
+	relay := doctestutil.ReadDoc(t, relayreviewPath)
 	for _, tc := range []struct {
 		name, doc, heading, call string
 	}{
@@ -272,6 +311,14 @@ func TestFixprguardCallSites(t *testing.T) {
 		{"runpr.md", runpr, runprStep4, "fixprguard review-state "},
 		{"runpr.md", runpr, runprStep4, "fixprguard reply "},
 		{"runpr.md", runpr, runprStep4, "fixprguard edit-pr "},
+		{"relayreview.md", relay, relayreviewCheck, "fixprguard relay-check "},
+		{"relayreview.md", relay, relayreviewPrompt, "fixprguard relay-prompt "},
+		{"relayreview.md", relay, relayreviewInspect, "fixprguard relay-take "},
+		{"relayreview.md", relay, relayreviewJudge, "fixprguard relay-changes "},
+		{"relayreview.md", relay, relayreviewJudge, "fixprguard relay-finish "},
+		{"relayreview.md", relay, relayreviewJudge, "fixprguard relay-record "},
+		{"relayreview.md", relay, relayreviewPush, "fixprguard relay-push "},
+		{"relayreview.md", relay, relayreviewPush, "fixprguard relay-section "},
 	} {
 		if !strings.Contains(doctestutil.RequireSection(t, tc.name, tc.doc, tc.heading), tc.call) {
 			t.Errorf("%s %q does not call %q", tc.name, tc.heading, strings.TrimSpace(tc.call))
@@ -851,6 +898,24 @@ func TestRemovedCommandLiterals(t *testing.T) {
 	} {
 		if strings.Contains(site.section, "git push") {
 			t.Errorf("%q pushes with git push instead of fixprguard review-push", site.name)
+		}
+	}
+}
+
+// TestRelayreviewWritesOnlyThroughRelaySubcommands checks that relayreview.md
+// commits, pushes, and writes to GitHub only through the relay subcommands,
+// which check the git state and the text first: no code block line runs a
+// git or gh write itself. The match is a plain substring of each code block
+// line, so a form with options between the words (git -C <dir> push) or a
+// command in a prose code span is left to the PR review.
+func TestRelayreviewWritesOnlyThroughRelaySubcommands(t *testing.T) {
+	t.Parallel()
+	blockLines, _ := doctestutil.CodeTexts(doctestutil.ReadDoc(t, relayreviewPath))
+	for _, line := range blockLines {
+		for _, literal := range []string{"git push", "git commit", "git add", "gh pr edit", "gh pr comment", "gh pr review", "gh pr merge", "gh pr close", "gh api", "gh issue"} {
+			if strings.Contains(line, literal) {
+				t.Errorf("relayreview.md runs %q instead of a fixprguard relay subcommand: %q", literal, line)
+			}
 		}
 	}
 }
