@@ -357,3 +357,85 @@ func TestFixprSendRunsOnlyReadsInTheRightPlaces(t *testing.T) {
 		t.Errorf("fetch ran = %v, threads read = %v; the send read neither", sawFetch, sawThreads)
 	}
 }
+
+// TestStaffRunsOnlyReadsInTheRightPlaces runs a staff workflow from its start
+// to its end (/fixpr, then /runpr, then the merge) and a release, with the
+// target-redirecting variables set, and checks every command: gh reads only
+// the PR's view and its threads, never seeing GH_REPO or GH_HOST; git runs
+// only in the task worktree, its only fetch `fetch origin main`, never seeing
+// GIT_DIR; ps runs only in the form that lists the parents; and the only
+// writes are prompts to the worker panes of staff's workspace.
+func TestStaffRunsOnlyReadsInTheRightPlaces(t *testing.T) {
+	t.Setenv("GH_REPO", "other/repo")
+	t.Setenv("GH_HOST", "ghe.example.com")
+	t.Setenv("GIT_DIR", "/nonexistent")
+	w := newStaffWorld(t)
+	w.threads = []bool{false}
+	deps := w.finish()
+	w.start(deps)
+	w.onSleep = w.finishAfter(w.claude, 2*time.Minute, func() { w.threads = []bool{true} })
+	staffNextOK(t, deps)
+	w.onSleep = w.finishAfter(w.opencode, 2*time.Minute, func() { w.state = "MERGED" })
+	if out := staffNextOK(t, deps); out.Kind != StaffNextEnded {
+		t.Fatalf("the workflow = %+v; the test reached no end", out)
+	}
+	if _, err := StaffRelease(context.Background(), deps); err != nil {
+		t.Fatal(err)
+	}
+	saw := map[string]bool{}
+	for _, c := range w.rec.recorded() {
+		switch c.name {
+		case ghProgram:
+			switch {
+			case isThreadsRead(c.args):
+				saw["threads"] = true
+			case slices.Equal(c.args, []string{"pr", "view", "42", "--json", staffPRFields}):
+				saw["view"] = true
+			default:
+				t.Errorf("gh ran %v", c.args)
+			}
+			if c.dir != w.tree {
+				t.Errorf("%s ran in %q, want the task worktree", c.line(), c.dir)
+			}
+			for _, e := range c.env {
+				if name, _, _ := strings.Cut(e, "="); name == "GH_REPO" || name == "GH_HOST" {
+					t.Errorf("%s ran with %s", c.line(), name)
+				}
+			}
+		case gitProgram:
+			for _, e := range c.env {
+				if name, _, _ := strings.Cut(e, "="); name == "GIT_DIR" {
+					t.Errorf("%s ran with GIT_DIR", c.line())
+				}
+			}
+			if c.args[0] == "fetch" {
+				saw["fetch"] = true
+				if !slices.Equal(c.args, []string{"fetch", "origin", "main"}) {
+					t.Errorf("git ran %s", c.line())
+				}
+			}
+			if c.dir != w.tree {
+				t.Errorf("%s ran in %q, want the task worktree", c.line(), c.dir)
+			}
+		case psProgram:
+			saw["ps"] = true
+			if !slices.Equal(c.args, psArgs) {
+				t.Errorf("ps ran %v", c.args)
+			}
+		case herdrProgram:
+			if isPrompt(c) && c.args[2] != "w1:p1" && c.args[2] != "w1:p2" {
+				t.Errorf("a prompt went to %s", c.args[2])
+			}
+		default:
+			t.Errorf("%s ran", c.line())
+		}
+	}
+	for _, what := range []string{"threads", "view", "fetch", "ps"} {
+		if !saw[what] {
+			t.Errorf("the workflow ran no %s; the test reached less than it claims", what)
+		}
+	}
+	if got := writesOf(w.rec); len(got) != len(w.rec.prompts()) {
+		t.Errorf("writes %q; want only the prompts %q", got, w.rec.prompts())
+	}
+}

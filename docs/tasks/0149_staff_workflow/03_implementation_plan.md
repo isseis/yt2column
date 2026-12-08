@@ -431,20 +431,20 @@ PR-4 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 #### ステップ 6-1：`staff-start`・`staff-next`・`staff-release`
 
 -   **変えるファイル:** `internal/chief/staff.go`（新）・`staff_test.go`（新）、`internal/chief/output.go`
--   [ ] `staff-start` を設計書 3.4 の順に作る。`git fetch` は 1.3 の決定のとおり取り直す。
--   [ ] `staff-next` を設計書 3.10 のフェーズ 1〜12 と「止めたときの記録」のとおりに作る。待つ上限は決定 5 の値（runpr の手順 120 分、fixpr の手順 60 分、送る前 30 分、始まり 60 秒）。人の入力の確かめは、ステップ 4-4 の読み取りと依頼の記録の `Session` で、staff 自身の入力を除く（設計書 3.11.2）。
--   [ ] `staff-release` を設計書 3.9 の順に作る。
--   [ ] 出力の型（`StaffStartOutput`・`StaffNextOutput`・`StaffReleaseOutput`）を設計書 3.2.2 のとおり作り、ワーカーの文、PR のタイトル・説明、スレッドの本文を持たない。
+-   [x] `staff-start` を設計書 3.4 の順に作る。`git fetch` は 1.3 の決定のとおり取り直す。
+-   [x] `staff-next` を設計書 3.10 のフェーズ 1〜12 と「止めたときの記録」のとおりに作る。待つ上限は決定 5 の値（runpr の手順 120 分、fixpr の手順 60 分、送る前 30 分、始まり 60 秒）。人の入力の確かめは、ステップ 4-4 の読み取りと依頼の記録の `Session` で、staff 自身の入力を除く（設計書 3.11.2）。
+-   [x] `staff-release` を設計書 3.9 の順に作る。
+-   [x] 出力の型（`StaffStartOutput`・`StaffNextOutput`・`StaffReleaseOutput`）を設計書 3.2.2 のとおり作り、ワーカーの文、PR のタイトル・説明、スレッドの本文を持たない。
 -   **完了の条件:** 設計書 7.1 の「依頼の処理」「送信」の場合と、AC-27 の止めた理由の種類ごとに止まる場合のテストがある。次の境界の場合を含む。`git fetch` が 3 回目で通る場合と 3 回目も失敗する場合（待ちは差し替えられる時計で、テストは眠らない）、待つ上限のちょうどと超えた場合（差し替えられる時計）、ワーカーの pane から呼んだ `staff-release` が拒まれて記録が変わらない場合、OpenCode の pane から呼んだ `staff-start` が拒まれる場合、ほかの pane から呼んだ `staff-next` が入力を 1 つも打たず、状態のディレクトリの記録がバイトで変わらない場合。AC-32 は、偽の画面・transcript・報告・PR のタイトルと説明・スレッドの本文のそれぞれに固有の文字列（`encoding/json` がエスケープしない ASCII の英数字だけのもの）を入れ、それが記録のバイトと各サブコマンドの出力の JSON にないことで確かめる。`staff_next_running` の場合は、排他を `cachelock.Acquire` で取り、`t.Cleanup` で解く。拒まれる場合の「記録がバイトで変わらない」は、状態のディレクトリの下のファイルの名前の一覧と中身の両方を比べる（新しいファイルや排他のディレクトリができないことを含む）。
 
 #### ステップ 6-2：入口、許可の規則、ガードのテスト
 
 -   **変えるファイル:** `cmd/chief/main.go`・`main_test.go`・`docs_test.go`、`.claude/settings.json`、`internal/chief/network_test.go`、`internal/devguard/settings_test.go`
--   [ ] staff のサブコマンドを、`ResolveOwner` とロックの持ち主の確かめの前で振り分ける。`--pr` は `fixprguard.PRNumber` で確かめ、合わなければ終了コード `2`。拒む理由 `not_staff_pane`（細かい理由つき）・`staff_next_running` を足す。
--   [ ] `.claude/settings.json` の `ask` に `Bash(chief staff-start *)` と `Bash(chief staff-release *)` を足す。
--   [ ] `TestSettingsAsksBeforeRemove` を直し、(a) `Bash(chief staff-start *)` と `Bash(chief staff-release *)` の両方があることを求め、(b) chief の `ask` の規則がこの 2 つと `remove` の規則のほかにないこと（`Bash(chief staff-*)` のような広い規則を含めて拒む）を確かめる。
--   [ ] `TestDocumentedInvocationsParse` を直し、staff のサブコマンドには `chief.md` での呼び出しを求めない形にする。
--   [ ] `network_test.go` に staff のサブコマンドと `ps` を足し、`settings_test.go` の前提の説明に `ps` を足す（1.4）。
+-   [x] staff のサブコマンドを、`ResolveOwner` とロックの持ち主の確かめの前で振り分ける。`--pr` は `fixprguard.PRNumber` で確かめ、合わなければ終了コード `2`。拒む理由 `not_staff_pane`（細かい理由つき）・`staff_next_running` を足す。
+-   [x] `.claude/settings.json` の `ask` に `Bash(chief staff-start *)` と `Bash(chief staff-release *)` を足す。
+-   [x] `TestSettingsAsksBeforeRemove` を直し、(a) `Bash(chief staff-start *)` と `Bash(chief staff-release *)` の両方があることを求め、(b) chief の `ask` の規則がこの 2 つと `remove` の規則のほかにないこと（`Bash(chief staff-*)` のような広い規則を含めて拒む）を確かめる。
+-   [x] `TestDocumentedInvocationsParse` を直し、staff のサブコマンドには `chief.md` での呼び出しを求めない形にする。
+-   [x] `network_test.go` に staff のサブコマンドと `ps` を足し、`settings_test.go` の前提の説明に `ps` を足す（1.4）。
 -   [ ] `.claude/settings.json` の差分が 2 つの `ask` の規則の追加に限られることを、7 章の「差分の記録（AC-39）」に書く。
 -   **完了の条件:** `main_test.go` の `TestRunUsageErrors` に `--pr` の形の誤り（10 桁、先頭の `0`、符号、`#`）と 9 桁を受け付ける場合がある。`make test` が通る。
 

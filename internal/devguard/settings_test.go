@@ -20,7 +20,7 @@ var bashRule = regexp.MustCompile(`^Bash\((.*)\)$`)
 
 // unpromptedWords are the only command words a Bash allow rule of the
 // settings may name. Each was checked to run no command it is given:
-// coderabbit runs a review, chief runs only herdr, git, and gh with
+// coderabbit runs a review, chief runs only herdr, git, gh, and ps with
 // arguments it builds, numreserve runs only git and gh with arguments it
 // builds, and mergepr runs only git and gh with arguments it builds (and
 // cmd/mergepr/docs_test.go restricts its rules to the three safe mergemain

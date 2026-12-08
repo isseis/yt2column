@@ -56,6 +56,8 @@ func (w StaffPaneWriter) Prompt(ctx context.Context, target Agent, p paneinput.P
 type staffSendProgress struct {
 	inputs  []SentStep
 	session string
+	// begun is set once begin wrote the assignment's start.
+	begun bool
 }
 
 // staffSendRecorder writes staff's assignment record of one send. Contract:
@@ -89,6 +91,7 @@ func (r *staffSendRecorder) begin(_ context.Context) error {
 	if err := r.held.BeginAssignment(rec); err != nil {
 		return fmt.Errorf("the assignment record cannot be written: %w", err)
 	}
+	r.progress.begun = true
 	return nil
 }
 
@@ -132,6 +135,9 @@ func (r *staffSendRecorder) Inputs() []string {
 	return out
 }
 
+// Begun reports whether begin wrote the assignment's start.
+func (r *staffSendRecorder) Begun() bool { return r.progress.begun }
+
 // Session returns the agent session the pane had after /clear or /new was
 // confirmed, and false when neither was.
 func (r *staffSendRecorder) Session() (string, bool) {
@@ -144,7 +150,7 @@ func staffStopOfNotSent(reason NotSentReason) StaffStopReason {
 	switch reason {
 	case NotSentInputLeft:
 		return StaffStopInputLeft
-	case NotSentModelMismatch:
+	case NotSentModelMismatch, NotSentEffortMismatch:
 		return StaffStopModelOrEffort
 	case NotSentPaneAmbiguous:
 		return StaffStopNoPane

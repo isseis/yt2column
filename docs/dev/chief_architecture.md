@@ -438,6 +438,9 @@ flowchart TD
 | `targets` | issue 番号の形を確かめ、issue を読んで題名か拒否を返し、通れば `/mkreq` を提案しているタスクのない workspace を返す。何も作らない | `--protocol`、`--issue` | なし | `TargetsOutput`（[5.4.32](#5432-targetsoutput)） |
 | `create` | issue を確かめ、worktree と workspace を作ってエージェントを起動し、`/mkreq` を送る | `--protocol`、`--issue` | なし | `CreateOutput`（[5.4.30](#5430-createoutput)） |
 | `remove` | 削除の確かめを行い直し、通れば workspace を閉じて worktree を消す | `--protocol`、`--workspace` | なし | `RemoveOutput`（[5.4.33](#5433-removeoutput)） |
+| `staff-start` | staff の pane から呼ばれ、PR・worktree・開始の条件を確かめ、通れば staff 稼働中の記録と staff の pane の記録を作る。ワーカーへは何も送らない | `--protocol`、`--pr` | なし | `StaffStartOutput` |
+| `staff-next` | 記録した staff の pane から呼ばれ、次の依頼を決めてワーカーの pane へ送り、依頼の終わりまで待って結果を返す | `--protocol` | なし | `StaffNextOutput` |
+| `staff-release` | staff の pane（シェルを含む）から呼ばれ、ワーカーが待っているときだけ、終わりのない依頼の記録を閉じ、staff 稼働中の記録を消す | `--protocol` | なし | `StaffReleaseOutput` |
 
 フラグの受け付ける値の形は次のとおりである。`--workspace` は worktree の絶対パスである。`--issue` は 10 進の数字だけで、`#`・符号・先頭の 0 を付けない。`--pr` は PR の番号である。`--item` は `chief` コマンドが出力した項目の `id` である。`--check` は `chief` コマンドが出力した照合値である。`--answer` の番号は 1 から 9 までの 1 桁である。`--since` は `chief` コマンドが出力した `baseline` である。`--timeout` は 1 秒から 3600 秒までの整数で、省略すると 600 秒である。`--command` と `--answer` が受け付ける値の集合は、サブコマンドの表の「必須のフラグ」の列にある。
 

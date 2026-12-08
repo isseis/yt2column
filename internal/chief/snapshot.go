@@ -23,6 +23,19 @@ type Deps struct {
 	// Sleep waits between the reads after an input; it returns early with
 	// the context's error. Tests pass one that does not wait.
 	Sleep func(context.Context, time.Duration) error
+	// parents reads the OS's table of parent processes for the staff
+	// subcommands' ancestry check; nil reads the OS's own (a test passes
+	// one that runs a recorded ps on every OS).
+	parents parentReader
+}
+
+// parentReader returns the reader of the OS's parent table the staff
+// subcommands use.
+func (d Deps) parentReader() parentReader {
+	if d.parents != nil {
+		return d.parents
+	}
+	return defaultParentReader(d.Cmds)
 }
 
 // SleepContext waits for d or until ctx is done, the Sleep of the entry

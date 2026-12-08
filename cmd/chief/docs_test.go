@@ -329,7 +329,8 @@ const askRemove = "Bash(" + toolWord + " " + promptedSubcommand + " *)"
 // form a call of promptedSubcommand begins with the prefix of askRemove,
 // the settings' only ask rule (TestSettingsAsksBeforeRemove), so Claude
 // Code's permission prompt appears at every documented removal and at no
-// other call. The /chief definition must hold a call of every subcommand:
+// other call. The /chief definition must hold a call of every subcommand
+// but the staff ones, which a staff session calls from its own definition:
 // one that lost a call would pass every check of the calls left.
 func TestDocumentedInvocationsParse(t *testing.T) {
 	called := map[string]struct{}{}
@@ -353,6 +354,9 @@ func TestDocumentedInvocationsParse(t *testing.T) {
 		}
 	}
 	for subcommand := range subcommandFlags {
+		if isStaff(subcommand) {
+			continue
+		}
 		if _, ok := called[subcommand]; !ok {
 			t.Errorf("%s writes no call of %s %s", definitionPath, toolWord, subcommand)
 		}
@@ -529,23 +533,38 @@ func TestSettingsDeniesWorktreeChanges(t *testing.T) {
 // arguments' pattern.
 var otherToolAskRule = regexp.MustCompile(`^Bash\(([A-Za-z0-9_-]+) [^()]*\)$`)
 
-// TestSettingsAsksBeforeRemove: askRemove is the only ask rule of
-// .claude/settings.json that can match a call of the tool, so Claude Code asks
-// the human to confirm every removal outside the session too (an ask rule
-// wins over the allow rule Bash(chief *)), and no other call of the tool,
-// however its arguments are written, stops watching at a prompt. Every other
-// ask rule names another tool by a plain command word.
+// askStaffStart and askStaffRelease are the ask rules of the two staff
+// subcommands that start and release a worktree's workflow: a worker that
+// calls one gets Claude Code's permission prompt, and the human confirms
+// what a staff session asks to do too.
+const (
+	askStaffStart   = "Bash(" + toolWord + " " + cmdStaffStart + " *)"
+	askStaffRelease = "Bash(" + toolWord + " " + cmdStaffRelease + " *)"
+)
+
+// TestSettingsAsksBeforeRemove: askRemove, askStaffStart, and
+// askStaffRelease are the only ask rules of .claude/settings.json that can
+// match a call of the tool, so Claude Code asks the human to confirm every
+// removal, staff start, and staff release outside the session too (an ask
+// rule wins over the allow rule Bash(chief *)), and no other call of the
+// tool, however its arguments are written, stops watching at a prompt; a
+// wider rule such as Bash(chief staff-*), which would also stop staff-next,
+// is refused. Every other ask rule names another tool by a plain command
+// word.
 func TestSettingsAsksBeforeRemove(t *testing.T) {
 	ask := readSettings(t).Permissions.Ask
-	if !slices.Contains(ask, askRemove) {
-		t.Errorf("permissions.ask %q lacks %q", ask, askRemove)
+	toolRules := []string{askRemove, askStaffStart, askStaffRelease}
+	for _, want := range toolRules {
+		if !slices.Contains(ask, want) {
+			t.Errorf("permissions.ask %q lacks %q", ask, want)
+		}
 	}
 	for _, rule := range ask {
-		if rule == askRemove {
+		if slices.Contains(toolRules, rule) {
 			continue
 		}
 		if m := otherToolAskRule.FindStringSubmatch(rule); m == nil || m[1] == toolWord {
-			t.Errorf("permissions.ask has %q; besides %q only rules naming another tool by a plain word are allowed", rule, askRemove)
+			t.Errorf("permissions.ask has %q; besides %q only rules naming another tool by a plain word are allowed", rule, toolRules)
 		}
 	}
 }

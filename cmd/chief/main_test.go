@@ -394,6 +394,16 @@ func TestRunUsageErrors(t *testing.T) {
 		{"create", "--issue", "12", "--pr", "34", "--protocol", protocol},
 		{"remove", "--protocol", protocol},
 		{"remove", "--workspace", "/w", "--issue", "12", "--protocol", protocol},
+		{"staff-start", "--protocol", protocol},
+		{"staff-start", "--pr", "1234567890", "--protocol", protocol},
+		{"staff-start", "--pr", "042", "--protocol", protocol},
+		{"staff-start", "--pr", "0", "--protocol", protocol},
+		{"staff-start", "--pr", "+42", "--protocol", protocol},
+		{"staff-start", "--pr", "-42", "--protocol", protocol},
+		{"staff-start", "--pr", "#42", "--protocol", protocol},
+		{"staff-start", "--pr", "", "--protocol", protocol},
+		{"staff-next", "--pr", "42", "--protocol", protocol},
+		{"staff-release", "--workspace", "/w", "--protocol", protocol},
 	} {
 		h := newHarness(t)
 		var stdout bytes.Buffer
@@ -402,6 +412,30 @@ func TestRunUsageErrors(t *testing.T) {
 		if code != exitUsage || stdout.Len() != 0 || stderr.Len() == 0 || len(h.fake.calls) != 0 {
 			t.Errorf("run(%v) = %d, stdout %q, stderr %q, calls %v; want a usage error that reads nothing", args, code, stdout.String(), stderr.String(), h.fake.calls)
 		}
+	}
+}
+
+// TestRunStaffSubcommands checks the entry of the staff subcommands: a PR
+// number of nine digits is accepted, and staff-next and staff-release
+// need no chief session: with no staff workflow in the worktree, staff-next
+// is refused as not_staff_pane with the check's kind and exit code 3, and
+// staff-release has nothing to release.
+func TestRunStaffSubcommands(t *testing.T) {
+	sub, flags, err := parse([]string{"staff-start", "--pr", "123456789", "--protocol", protocol})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if req, err := parseRequests(sub, flags); err != nil || req.pr.String() != "123456789" {
+		t.Errorf("staff-start with a nine-digit PR: %v, %v; want it accepted", req.pr, err)
+	}
+	h := newHarness(t)
+	code, out := h.run("staff-next", "--protocol", protocol)
+	if code != exitRefused || out["reason"] != "not_staff_pane" || out["detail"] != "unverifiable" {
+		t.Errorf("staff-next = %d, %v; want refused, not_staff_pane, unverifiable", code, out)
+	}
+	code, out = h.run("staff-release", "--protocol", protocol)
+	if code != exitOK || out["released"] != false || out["reason"] != "nothing_to_release" {
+		t.Errorf("staff-release = %d, %v; want nothing to release", code, out)
 	}
 }
 

@@ -1073,3 +1073,102 @@ func (o RemoveOutcome) Output() RemoveOutput {
 	}
 	return out
 }
+
+// StaffStartOutput is the output of `chief staff-start`. It holds fixed
+// names, numbers, and the routing table's staff pattern only: never a
+// worker's text or a PR's title or description.
+type StaffStartOutput struct {
+	Protocol int `json:"protocol"`
+	// Outcome is "started" or "not_started".
+	Outcome  string                    `json:"outcome"`
+	PR       int                       `json:"pr"`
+	Failures []StaffStartFailureOutput `json:"failures"`
+	// StaffModelPattern is the staff row's model ID pattern of the routing
+	// table, "" when the table was not read.
+	StaffModelPattern string `json:"staff_model_pattern"`
+}
+
+// StaffStartFailureOutput is one start condition that did not hold: its
+// number in the requirements' list (0 for a check outside it) and its
+// reason's name.
+type StaffStartFailureOutput struct {
+	Condition int    `json:"condition"`
+	Reason    string `json:"reason"`
+}
+
+// Output converts a staff-start outcome into the JSON type.
+func (o StaffStartOutcome) Output() StaffStartOutput {
+	out := StaffStartOutput{Protocol: Protocol, Outcome: "not_started", PR: o.PR, Failures: []StaffStartFailureOutput{}, StaffModelPattern: o.StaffModelPattern}
+	if o.Started {
+		out.Outcome = "started"
+	}
+	for _, f := range o.Failures {
+		out.Failures = append(out.Failures, StaffStartFailureOutput(f))
+	}
+	return out
+}
+
+// StaffNextOutput is the output of `chief staff-next`. Every string is a
+// fixed name, an ID, or a value of the routing table: never a worker's
+// text or a PR's title, description, or review text.
+type StaffNextOutput struct {
+	Protocol int `json:"protocol"`
+	// Kind is assigned, waiting_human, ended, or stopped.
+	Kind string `json:"kind"`
+	// Step, Pane, Agent, Model, Effort, and Assignment describe the
+	// assignment sent or waited on ("" and 0 when there is none).
+	Step       string `json:"step"`
+	Pane       string `json:"pane"`
+	Agent      string `json:"agent"`
+	Model      string `json:"model"`
+	Effort     string `json:"effort"`
+	Assignment int    `json:"assignment"`
+	// Outcome is the ended assignment's result, null when none was read.
+	Outcome *string `json:"outcome"`
+	// PRState, Head, and Threads are the PR as last read.
+	PRState string `json:"pr_state"`
+	Head    string `json:"head"`
+	Threads *int   `json:"threads"`
+	// Stop and Detail say why a stopped call stopped ("" otherwise).
+	Stop   string `json:"stop"`
+	Detail string `json:"detail"`
+	// WaitingPanes are the panes stopped on a question.
+	WaitingPanes []string `json:"waiting_panes"`
+	// Released reports whether the call removed staff-active.
+	Released bool `json:"released"`
+}
+
+// Output converts a staff-next outcome into the JSON type.
+func (o StaffNextOutcome) Output() StaffNextOutput {
+	out := StaffNextOutput{
+		Protocol: Protocol, Kind: o.Kind.Name(), Step: o.Step.Name(), Pane: o.Pane, Agent: agentLabel(o.Agent),
+		Model: o.Model, Effort: o.Effort, Assignment: o.Assignment, PRState: o.PRState, Head: o.Head,
+		Threads: o.Threads, Detail: o.Detail, WaitingPanes: []string{}, Released: o.Released,
+	}
+	if o.Outcome != AssignmentOutcomeUnreadable {
+		name := o.Outcome.Name()
+		out.Outcome = &name
+	}
+	if o.Kind == StaffNextStopped {
+		out.Stop = o.Stop.Name()
+	}
+	out.WaitingPanes = append(out.WaitingPanes, o.WaitingPanes...)
+	return out
+}
+
+// StaffReleaseOutput is the output of `chief staff-release`.
+type StaffReleaseOutput struct {
+	Protocol int  `json:"protocol"`
+	Released bool `json:"released"`
+	// Reason names why it did not release ("" when it did).
+	Reason string `json:"reason"`
+	// Panes are the agents that did not wait for input.
+	Panes []string `json:"panes"`
+}
+
+// Output converts a staff-release outcome into the JSON type.
+func (o StaffReleaseOutcome) Output() StaffReleaseOutput {
+	out := StaffReleaseOutput{Protocol: Protocol, Released: o.Released, Reason: o.Reason, Panes: []string{}}
+	out.Panes = append(out.Panes, o.Panes...)
+	return out
+}

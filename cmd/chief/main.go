@@ -26,6 +26,7 @@ import (
 
 	"github.com/isseis/yt2column/internal/chief"
 	"github.com/isseis/yt2column/internal/cmdrunner"
+	"github.com/isseis/yt2column/internal/fixprguard"
 	"github.com/isseis/yt2column/internal/signalrun"
 )
 
@@ -52,6 +53,11 @@ const (
 	cmdTargets  = "targets"
 	cmdCreate   = "create"
 	cmdRemove   = "remove"
+	// The staff subcommands, which a staff session calls in its own pane;
+	// they need no chief session.
+	cmdStaffStart   = "staff-start"
+	cmdStaffNext    = "staff-next"
+	cmdStaffRelease = "staff-release"
 )
 
 // The flags.
@@ -84,6 +90,11 @@ var subcommandFlags = map[string]struct{ required, optional []string }{
 	cmdTargets: {required: []string{flagProtocol, flagIssue}},
 	cmdCreate:  {required: []string{flagProtocol, flagIssue}},
 	cmdRemove:  {required: []string{flagProtocol, flagWorkspace}},
+	// staff-start takes --pr as a PR number, checked before anything is
+	// read: a number of another form is a usage error.
+	cmdStaffStart:   {required: []string{flagProtocol, flagPR}},
+	cmdStaffNext:    {required: []string{flagProtocol}},
+	cmdStaffRelease: {required: []string{flagProtocol}},
 }
 
 var errUsage = errors.New("usage: chief start|snapshot|tick --protocol N | " +
@@ -93,7 +104,8 @@ var errUsage = errors.New("usage: chief start|snapshot|tick --protocol N | " +
 	"reset --workspace W --check C --protocol N | " +
 	"detail --workspace W --protocol N | release --workspace W --protocol N | " +
 	"targets --issue N --protocol N | create --issue N --protocol N | " +
-	"remove --workspace W --protocol N")
+	"remove --workspace W --protocol N | " +
+	"staff-start --pr N --protocol N | staff-next --protocol N | staff-release --protocol N")
 
 func main() {
 	os.Exit(signalrun.Run(func(ctx context.Context) int {
@@ -101,6 +113,7 @@ func main() {
 		// A working directory that cannot be read stays empty, which
 		// ResolveOwner reports as a failure of the tool.
 		env.WorkDir, _ = os.Getwd()
+		env.PPID = int64(os.Getppid())
 		return run(ctx, os.Args[1:], env, os.Environ(), func(o cmdrunner.Options) cmdrunner.Runner { return cmdrunner.NewOS(o) }, time.Now, chief.SleepContext, os.Stdout, os.Stderr)
 	}))
 }
@@ -110,6 +123,8 @@ type result struct {
 	Protocol int    `json:"protocol"`
 	Outcome  string `json:"outcome"`
 	Reason   string `json:"reason,omitempty"`
+	// Detail names the kind of a not_staff_pane refusal.
+	Detail   string `json:"detail,omitempty"`
 	Message  string `json:"message,omitempty"`
 	StateDir string `json:"state_dir,omitempty"`
 	TookOver bool   `json:"took_over,omitempty"`
@@ -140,7 +155,7 @@ func parse(args []string) (subcommand string, flags map[string]string, err error
 		return "", nil, errUsage
 	}
 	flags = map[string]string{}
-	for i := 0; i < len(rest); i += 2 {
+	for i := 0; i+1 < len(rest); i += 2 {
 		name, value := rest[i], rest[i+1]
 		if !slices.Contains(spec.required, name) && !slices.Contains(spec.optional, name) {
 			return "", nil, fmt.Errorf("%w: %s does not take %q", errUsage, args[0], name)
@@ -200,6 +215,10 @@ func run(ctx context.Context, args []string, env chief.Env, environ []string, fa
 		return fail(err)
 	}
 	cmds := chief.NewCommands(factory, environ)
+	if isStaff(subcommand) {
+		deps := chief.Deps{Env: env, Cmds: cmds, Store: store, Now: now, Sleep: sleep}
+		return runStaff(ctx, subcommand, req, deps, stdout, stderr, refuse, fail)
+	}
 	owner, err := chief.ResolveOwner(ctx, cmds, env)
 	switch {
 	case errors.Is(err, chief.ErrNoSession):
@@ -237,6 +256,7 @@ type requests struct {
 	relay chief.RelayRequest
 	reset chief.OfferedResetRequest
 	wait  chief.WaitRequest
+	pr    fixprguard.PRNumber
 }
 
 // parseRequests validates the request of a subcommand that takes one; the
@@ -253,6 +273,8 @@ func parseRequests(subcommand string, flags map[string]string) (requests, error)
 		req.reset, err = chief.ParseOfferedResetRequest(flags[flagWorkspace], flags[flagCheck])
 	case cmdWait:
 		req.wait, err = chief.ParseWaitRequest(flags[flagSince], flags[flagTimeout])
+	case cmdStaffStart:
+		req.pr, err = fixprguard.ParsePRNumber(flags[flagPR])
 	}
 	return req, err
 }
@@ -297,6 +319,44 @@ func dispatch(ctx context.Context, subcommand string, flags map[string]string, r
 	default:
 		return nil, errUsage
 	}
+}
+
+// isStaff reports whether subcommand is one of the staff subcommands.
+func isStaff(subcommand string) bool {
+	return subcommand == cmdStaffStart || subcommand == cmdStaffNext || subcommand == cmdStaffRelease
+}
+
+// runStaff runs a staff subcommand. Contract: it reads no chief lock and
+// resolves no chief session; a caller the ancestry check does not pass is
+// refused as not_staff_pane with the check's kind, and a staff-next already
+// running for the worktree as staff_next_running, with exit code 3.
+func runStaff(ctx context.Context, subcommand string, req requests, deps chief.Deps, stdout, stderr io.Writer, refuse func(string, string) int, fail func(error) int) int {
+	var out any
+	var err error
+	switch subcommand {
+	case cmdStaffStart:
+		var o chief.StaffStartOutcome
+		o, err = chief.StaffStart(ctx, deps, req.pr)
+		out = o.Output()
+	case cmdStaffNext:
+		var o chief.StaffNextOutcome
+		o, err = chief.StaffNext(ctx, deps)
+		out = o.Output()
+	default:
+		var o chief.StaffReleaseOutcome
+		o, err = chief.StaffRelease(ctx, deps)
+		out = o.Output()
+	}
+	if detail, ok := chief.StaffRefusal(err); ok {
+		return write(stdout, stderr, result{Protocol: chief.Protocol, Outcome: "refused", Reason: "not_staff_pane", Detail: detail, Message: chief.Sanitize(err.Error())}, exitRefused)
+	}
+	switch {
+	case errors.Is(err, chief.ErrStaffNextRunning):
+		return refuse("staff_next_running", err.Error())
+	case err != nil:
+		return fail(err)
+	}
+	return write(stdout, stderr, out, exitOK)
 }
 
 // requireOwner refuses a subcommand other than start when start has not run

@@ -8,7 +8,8 @@ import (
 	"testing"
 )
 
-// TestMain isolates PATH before any test runs (isolateTestPath).
+// TestMain isolates PATH before any test runs (isolateTestPath) and removes
+// what the tests left to share after them (the staff template).
 func TestMain(m *testing.M) {
 	dirs, err := isolateTestPath()
 	code := 1
@@ -20,5 +21,6 @@ func TestMain(m *testing.M) {
 	for _, dir := range dirs {
 		_ = os.RemoveAll(dir)
 	}
+	removeStaffTemplate()
 	os.Exit(code)
 }

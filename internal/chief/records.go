@@ -68,6 +68,9 @@ type Env struct {
 	XDGStateHome    string
 	Home            string
 	ClaudeConfigDir string
+	// PPID is the tool's parent process, where the staff subcommands'
+	// ancestry check starts. The entry point sets it from os.Getppid.
+	PPID int64
 }
 
 // ReadEnv reads Env with lookup, which is os.LookupEnv in the entry point.
