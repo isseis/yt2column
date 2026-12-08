@@ -42,6 +42,9 @@ func TestStaffNextEndWaitStartsAtSend(t *testing.T) {
 		finish(now, d)
 	}
 	out := staffNextOK(t, deps)
+	if n != before {
+		t.Fatalf("the call polled %d times before the send, want %d", n, before)
+	}
 	if out.Kind != StaffNextAssigned || out.Outcome != AssignmentOutcomeNoThreads {
 		t.Errorf("an assignment that ended at its own limit after %d polls before the send: %+v", n, out)
 	}
@@ -324,16 +327,21 @@ func TestStaffNextSecondQuestionCarriesTheWait(t *testing.T) {
 // TestStaffReleaseEdges checks the releases TestStaffRelease does not
 // reach: a records directory with no staff record, an unfinished
 // assignment left without staff-active and the staff pane record, records
-// changed while the caller is checked, and a worktree exclusion held by a
-// chief send.
+// changed while the caller is checked, a worktree exclusion held by a
+// chief send, and one held across the longest fetch.
 func TestStaffReleaseEdges(t *testing.T) {
 	t.Run("no staff record", func(t *testing.T) {
 		w := newStaffWorld(t)
+		w.ps += "  840   700\n  980   840\n"
+		w.shells = append(w.shells, fakePane{Pane: "w1:p8", Tab: "w1:t1", Workspace: "w1", Dir: w.tree})
 		deps := w.finish()
+		w.rec.reply("herdr pane process-info --pane w1:p8", processInfoOutput("w1:p8", 840, 840, 840))
 		if err := w.lock(deps).Close(); err != nil {
 			t.Fatal(err)
 		}
-		if out, err := StaffRelease(context.Background(), deps); err != nil || out.Released || out.Reason != staffNothingToRelease {
+		shell := deps
+		shell.Env.PPID = 980
+		if out, err := StaffRelease(context.Background(), shell); err != nil || out.Released || out.Reason != staffNothingToRelease {
 			t.Errorf("with only the records directory: %+v, %v", out, err)
 		}
 	})
@@ -416,6 +424,26 @@ func TestStaffReleaseEdges(t *testing.T) {
 			t.Error("the release under a chief send changed the records")
 		}
 	})
+	t.Run("exclusion held across a fetch", func(t *testing.T) {
+		w := newStaffWorld(t)
+		deps := w.finish()
+		w.start(deps)
+		held := w.lock(deps)
+		// chief's removal holds the exclusion across a fetch that runs to
+		// its time limit.
+		waits := 0
+		w.onSleep = func(_ time.Time, d time.Duration) {
+			if d != pollInterval {
+				return
+			}
+			if waits++; time.Duration(waits)*pollInterval == gitFetchTimeout {
+				_ = held.Close()
+			}
+		}
+		if out, err := StaffRelease(context.Background(), deps); err != nil || !out.Released {
+			t.Errorf("staff-release = %+v, %v; want it released once the removal let go", out, err)
+		}
+	})
 }
 
 // TestStaffNextCommandStartWait checks the wait for the command to start,
@@ -486,5 +514,112 @@ func TestStaffNextKeepsPaneReport(t *testing.T) {
 	kept, ok, err := w.records(deps).keptPaneReport(staffPR, w.head)
 	if err != nil || !ok || kept.Text != "PR 42 summary" {
 		t.Errorf("kept report = %+v, %t, %v; want the pane's report of the session /clear ended", kept, ok, err)
+	}
+}
+
+// TestStaffNextAfterRunEnd checks that a staff-next whose run already has
+// its end, left with staff-active by a call that could not remove it, types
+// nothing, keeps the end written, removes staff-active, and answers with the
+// end's result.
+func TestStaffNextAfterRunEnd(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		result string
+		stop   *StaffStopReason
+		kind   StaffNextKind
+	}{
+		{name: "stopped", result: staffRunStopped, stop: new(StaffStopDrift), kind: StaffNextStopped},
+		{name: "ended", result: staffRunEnded, kind: StaffNextEnded},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newStaffWorld(t)
+			deps := w.finish()
+			w.start(deps)
+			active := w.active(deps)
+			held := w.lock(deps)
+			end := StaffRunEnd{Version: staffRecordVersion, Run: active.Run, PR: active.PR, Result: tc.result, At: w.now().UTC()}
+			if tc.stop != nil {
+				name := tc.stop.Name()
+				end.Stop = &name
+			}
+			if err := held.CreateStaffRunEnd(end); err != nil {
+				t.Fatal(err)
+			}
+			if err := held.Close(); err != nil {
+				t.Fatal(err)
+			}
+			out := staffNextOK(t, deps)
+			if out.Kind != tc.kind || (tc.stop != nil && out.Stop != *tc.stop) {
+				t.Errorf("outcome = %+v; want %v with the recorded stop", out, tc.kind)
+			}
+			if got := w.rec.prompts(); len(got) != 0 {
+				t.Errorf("typed %q after the run's end", got)
+			}
+			if got := w.runEnd(deps, active.Run); got.Result != tc.result || got.At != end.At {
+				t.Errorf("run end = %+v; want the one written, %+v", got, end)
+			}
+			if state := w.activeState(deps); state != StaffActiveNone {
+				t.Errorf("staff-active = %v; want removed", state)
+			}
+		})
+	}
+}
+
+// TestStaffNextRecheckBeforeWrite checks that a caller whose staff pane
+// changed process after the last check in a wait writes nothing: neither
+// the run's end of a stop decided before any input nor the end of an
+// assignment it waited for.
+func TestStaffNextRecheckBeforeWrite(t *testing.T) {
+	cases := map[string]struct {
+		prepare func(w *staffWorld)
+		sent    bool
+	}{
+		"stop before input": {
+			prepare: func(w *staffWorld) {
+				// The PR view names another PR's URL, which stops the
+				// call with no class after the threads are read.
+				w.extra = map[string]any{"url": "https://github.com/isseis/yt2column/pull/43"}
+			},
+		},
+		"assignment's end": {
+			prepare: func(w *staffWorld) {
+				w.onSleep = w.finishAfter(w.claude, 2*time.Minute, func() {})
+			},
+			sent: true,
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			w := newStaffWorld(t)
+			w.threads = []bool{false}
+			deps := w.finish()
+			w.start(deps)
+			run := w.active(deps).Run
+			w.mu.Lock()
+			tc.prepare(w)
+			w.mu.Unlock()
+			// The read of the threads that comes right before the write
+			// finds the staff pane running another process.
+			w.rec.replyFunc("gh "+strings.Join(threadsArgs(prNumber(t, "42"), ""), " "), func() reply {
+				if len(w.rec.prompts()) > 0 == tc.sent {
+					w.rec.reply("herdr pane process-info --pane "+staffPaneID, processInfoOutput(staffPaneID, 800, 901, 901))
+				}
+				return reply{out: []byte(threadsAnswer(threadNodes(false), lastPage))}
+			})
+			_, err := StaffNext(context.Background(), deps)
+			if !refusedAs(err, AncestryProcessChanged) {
+				t.Errorf("error = %v; want refused as process_changed", err)
+			}
+			if state := w.activeState(deps); state != StaffActivePresent {
+				t.Errorf("staff-active = %v; want it kept", state)
+			}
+			if end, err := w.records(deps).ReadStaffRunEnd(run); err != nil || end != nil {
+				t.Errorf("run end = %+v, %v; want none", end, err)
+			}
+			as := w.assignments(deps, run)
+			if sent := len(as) > 0; sent != tc.sent || (sent && as[0].End != nil) {
+				t.Errorf("assignments = %+v; want sent %t with no end", as, tc.sent)
+			}
+		})
 	}
 }

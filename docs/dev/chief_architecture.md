@@ -1114,7 +1114,7 @@ PR の `/fixpr` の区分と提案である。
 | `conflict` | PR にマージのコンフリクトがある |
 | `drift` | ブランチ、`HEAD`、base が起動の条件から外れたか、staff 稼働中の記録が別の run を指す |
 
-入力を 1 つも打つ前に止めたときは、ふつう staff 稼働中の記録を消して解く（`released` が真）。記録を読めないとき、worktree の排他を取れないとき、終わりのない依頼の記録が残るときは、解かずに残す。送る前に Herdr を読めないときは読み直し続け、送る前の待ち受けの上限（30 分）を過ぎれば `timeout` で止める。入力を打った後に止めたときは、staff 稼働中の記録と依頼の始めの記録を残し、人が確かめて `staff-release` で解く。
+入力を 1 つも打つ前に止めたときは、ふつう staff 稼働中の記録を消して解く（`released` が真）。記録を読めないとき、worktree の排他を取れないとき、終わりのない依頼の記録が残るときは、解かずに残す。送る前に Herdr を読めないときは読み直し続け、送る前の待ち受けの上限（30 分）を過ぎれば `timeout` で止める。入力を打った後に止めたときは、staff 稼働中の記録と依頼の始めの記録を残し、人が確かめて `staff-release` で解く。run の終わりの記録を書いた後に staff 稼働中の記録を消せなかった run では、次の `staff-next` は何も送らず、書いてある終わりの結果と理由を返して staff 稼働中の記録を消し直す。記録を書く前には、排他の中で祖先の照合をやり直し、通らなければ何も書かない。
 
 #### 5.4.38. `StaffReleaseOutput`
 
@@ -1177,7 +1177,7 @@ staff の記録の読み書きと送信は、chief の送信と同じ worktree �
 | 依頼の記録 | `<worktree のディレクトリ>/assign-<run の ID>-<番号>-start.json`・`assign-<run の ID>-<番号>-end.json` | 始めは、手順、PR、送ったコマンド、送り先とモデルと effort、送ったときの head とスレッドの数、送った時刻（6.4.1）。終わりは、終わった時刻、セッション、打った入力、PR の状態、結果と止めた理由、次の手順（6.4.2） | staff が次の手順と人の入力を確かめ、後で chief が workspace の状況を知る材料にすること | `staff-next` が依頼の最初の入力の前（始め）と、依頼が終わったか止めたとき（終わり）。`staff-release` が終わりのない依頼を閉じるとき | 14 日より古い終わりのある依頼の記録を `start` が消す（6.5） | 含まない（6.4.3 の決まった名前、ID、git の値だけ） |
 | 待ちの記録 | `<worktree のディレクトリ>/staff-wait-<run の ID>-<番号>.json` | 待った場面、その時点の依頼の番号の最大、待った依頼とそのセッションと打った入力、質問で止まった時間を除いた待った時間、作った時刻 | 人の答えの後の `staff-next` が、待ちを続けること | `staff-next` が `waiting_human` を返すとき | 14 日より古いものを `start` が消す | 含まない |
 | run の終わりの記録 | `<worktree のディレクトリ>/staff-end-<run の ID>.json` | run の ID、PR、結果、止めた理由、時刻 | 送らずに終わった run も、終わり方を残すこと | staff 稼働中の記録を消す直前 | 14 日より古いものを `start` が消す | 含まない |
-| staff の pane の記録 | `<worktree のディレクトリ>/staff-pane.json` | 形式の版、staff の pane、前面のプロセスグループ、書き込んだ時刻 | 確かめた staff の pane を送り先・リセット・作業中のコマンドの候補から外し、プロセスが変わっていれば送らず要確認にすること | `staff-start` が起動するとき、および `staff-release` が排他の中で置き換えるとき | 記録の pane が Herdr の pane 一覧にないときに排他の中で chief が消す。`remove` が記録を消すとき（`ClearRecords`）にも消す | 含まない |
+| staff の pane の記録 | `<worktree のディレクトリ>/staff-pane.json` | 形式の版、staff の pane、前面のプロセスグループ、書き込んだ時刻 | 確かめた staff の pane を送り先・リセット・作業中のコマンドの候補から外し、プロセスが変わっていれば送らず要確認にすること | `staff-start` が起動するとき、および `staff-release` が排他の中で置き換えるとき | 記録の pane が Herdr の pane 一覧にないときに排他の中で chief が消す。staff の pane がなくなった後に workspace のシェルの pane から呼んだ `staff-release` も、排他の中で消す。`remove` が記録を消すとき（`ClearRecords`）にも消す | 含まない |
 
 記録の中身の形は、`chief` コマンドと `/chief` の定義の間の約束に含めない（4.1）。記録は `chief` コマンドだけが読み書きし、定義は読まない。古い版に戻すときの記録の扱いは、[chief_guide.md](guides/chief_guide.md) の 2 章にある。
 

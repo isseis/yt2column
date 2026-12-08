@@ -417,9 +417,9 @@ func TestRunUsageErrors(t *testing.T) {
 
 // TestRunStaffSubcommands checks the entry of the staff subcommands: a PR
 // number of nine digits is accepted, and staff-next and staff-release
-// need no chief session: with no staff workflow in the worktree, staff-next
-// is refused as not_staff_pane with the check's kind and exit code 3, and
-// staff-release has nothing to release.
+// need no chief session: with no staff workflow in the worktree and no
+// Herdr to check the caller against, each is refused as not_staff_pane with
+// the check's kind and exit code 3, not as a missing session.
 func TestRunStaffSubcommands(t *testing.T) {
 	sub, flags, err := parse([]string{"staff-start", "--pr", "123456789", "--protocol", protocol})
 	if err != nil {
@@ -428,14 +428,14 @@ func TestRunStaffSubcommands(t *testing.T) {
 	if req, err := parseRequests(sub, flags); err != nil || req.pr.String() != "123456789" {
 		t.Errorf("staff-start with a nine-digit PR: %v, %v; want it accepted", req.pr, err)
 	}
-	h := newHarness(t)
-	code, out := h.run("staff-next", "--protocol", protocol)
-	if code != exitRefused || out["reason"] != "not_staff_pane" || out["detail"] != "unverifiable" {
-		t.Errorf("staff-next = %d, %v; want refused, not_staff_pane, unverifiable", code, out)
-	}
-	code, out = h.run("staff-release", "--protocol", protocol)
-	if code != exitOK || out["released"] != false || out["reason"] != "nothing_to_release" {
-		t.Errorf("staff-release = %d, %v; want nothing to release", code, out)
+	for _, sub := range []string{"staff-next", "staff-release"} {
+		h := newHarness(t)
+		// Herdr fails every call, so the check cannot verify the caller.
+		h.fake.lenient = true
+		code, out := h.run(sub, "--protocol", protocol)
+		if code != exitRefused || out["reason"] != "not_staff_pane" || out["detail"] != "unverifiable" {
+			t.Errorf("%s = %d, %v; want refused, not_staff_pane, unverifiable", sub, code, out)
+		}
 	}
 }
 

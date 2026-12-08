@@ -129,7 +129,11 @@ func TestStaffRecordNamesDocumented(t *testing.T) {
 		for name := range strings.SplitSeq(cells[i], "・") {
 			names = append(names, strings.TrimSpace(doctestutil.StripBackticks(name)))
 		}
-		got[strings.ReplaceAll(kind, "`", "")] = names
+		key := strings.ReplaceAll(kind, "`", "")
+		if _, dup := got[key]; dup {
+			t.Errorf("%s: the list of names has more than one row for %s", architectureDoc, key)
+		}
+		got[key] = names
 	}
 	sameSet(t, "the kinds of "+heading, slices.Collect(maps.Keys(got)), slices.Collect(maps.Keys(want)))
 	for kind, names := range want {

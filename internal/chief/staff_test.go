@@ -881,8 +881,10 @@ func TestStaffNextRunning(t *testing.T) {
 	}
 }
 
-// TestStaffRelease checks staff-release: it does nothing with no records;
-// from a worker's pane it is refused with the records unchanged; with a
+// TestStaffRelease checks staff-release: with no records it is refused
+// from staff's pane, which no record names, and answers that there is
+// nothing to release from a shell pane of the workspace, creating nothing
+// either way; from a worker's pane it is refused with the records unchanged; with a
 // worker at work it releases nothing and names the pane; from staff's pane
 // it releases; and after staff's pane is gone, from the workspace's shell
 // pane, it releases and removes the staff pane record.
@@ -891,8 +893,20 @@ func TestStaffRelease(t *testing.T) {
 	w.ps += "  840   700\n  980   840\n"
 	deps := w.finish()
 	w.rec.reply("herdr pane process-info --pane w1:p8", processInfoOutput("w1:p8", 840, 840, 840))
-	if out, err := StaffRelease(context.Background(), deps); err != nil || out.Released || out.Reason != staffNothingToRelease {
-		t.Errorf("with no records: %+v, %v", out, err)
+	w.mu.Lock()
+	w.shells = append(w.shells, fakePane{Pane: "w1:p8", Tab: "w1:t1", Workspace: "w1", Dir: w.tree})
+	w.mu.Unlock()
+	shell := deps
+	shell.Env.PPID = 980
+	empty := w.stateFiles()
+	if _, err := StaffRelease(context.Background(), deps); !refusedAs(err, AncestryNotAncestor) {
+		t.Errorf("with no records, from staff: error = %v, want not_ancestor", err)
+	}
+	if out, err := StaffRelease(context.Background(), shell); err != nil || out.Released || out.Reason != staffNothingToRelease {
+		t.Errorf("with no records, from the shell: %+v, %v", out, err)
+	}
+	if after := w.stateFiles(); !maps.Equal(empty, after) {
+		t.Errorf("with no records, the state directory changed: %v -> %v", empty, after)
 	}
 	w.start(deps)
 	run := w.active(deps).Run
@@ -928,10 +942,7 @@ func TestStaffRelease(t *testing.T) {
 	// workspace.
 	w.mu.Lock()
 	w.panes = slices.DeleteFunc(w.panes, func(p *simPane) bool { return p == w.staff })
-	w.shells = append(w.shells, fakePane{Pane: "w1:p8", Tab: "w1:t1", Workspace: "w1", Dir: w.tree})
 	w.mu.Unlock()
-	shell := deps
-	shell.Env.PPID = 980
 	if out, err := StaffRelease(context.Background(), shell); err != nil || !out.Released {
 		t.Fatalf("from the shell: %+v, %v", out, err)
 	}

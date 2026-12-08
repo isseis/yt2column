@@ -22,8 +22,9 @@ import (
 // The waits of the staff subcommands: how long staff-next waits for the
 // assignment of each step to end, for the agents other than staff to wait
 // for input before a send, and for the command it typed to start; how often
-// it reads the panes meanwhile; and how often a failed `git fetch` is tried
-// again, and after how long.
+// it reads the panes meanwhile; how often a failed `git fetch` is tried
+// again, and after how long; and how long a record write waits for the
+// worktree's exclusion.
 const (
 	staffRunprWait        = 120 * time.Minute
 	staffFixprWait        = 60 * time.Minute
@@ -32,10 +33,12 @@ const (
 	staffPollInterval     = 5 * time.Second
 	staffFetchAttempts    = 3
 	staffFetchRetryWait   = 5 * time.Second
-	// staffLockAttempts is how many times a record write tries the
-	// worktree's exclusion, pollInterval apart: a chief send that holds it
-	// refuses at once on staff-active, so the wait is short.
-	staffLockAttempts = 20
+	// staffLockWait is how long a record write waits for the worktree's
+	// exclusion, tried pollInterval apart: a chief send that holds it
+	// refuses at once on staff-active, but chief's removal of a workspace
+	// holds it across a `git fetch`, which may run for gitFetchTimeout, so
+	// a write after a long wait for the assignment's end is not lost to it.
+	staffLockWait = gitFetchTimeout + time.Minute
 )
 
 // staffPRFields are the members staff reads of `gh pr view`: none is a PR's
@@ -260,14 +263,14 @@ func (c *staffCall) startDefs(ctx context.Context, head CommitID) (StaffStartDef
 }
 
 // lockWorkspace takes the worktree's exclusion, trying again pollInterval
-// apart while another send holds it, up to staffLockAttempts times.
+// apart while another holder has it, for up to staffLockWait.
 func (c *staffCall) lockWorkspace(ctx context.Context, records WorkspaceRecords) (*HeldWorkspace, error) {
 	for attempt := 1; ; attempt++ {
 		held, err := records.Lock()
 		if err == nil {
 			return held, nil
 		}
-		if !errors.Is(err, ErrWorkspaceBusy) || attempt >= staffLockAttempts {
+		if !errors.Is(err, ErrWorkspaceBusy) || attempt >= int(staffLockWait/pollInterval) {
 			return nil, err
 		}
 		if err := c.deps.Sleep(ctx, pollInterval); err != nil {
@@ -750,6 +753,13 @@ type staffProgress struct {
 // is unknown, goes on from a waiting_human answer, or starts the phases
 // before a send.
 func (n *staffNext) run(ctx context.Context) (StaffNextOutcome, error) {
+	end, err := n.records.ReadStaffRunEnd(n.active.Run)
+	if err != nil {
+		return n.keep(StaffStopUnreadable, staffRecordsUnreadable), nil
+	}
+	if end != nil {
+		return n.endedRun(ctx, *end)
+	}
 	assigns, err := n.records.Assignments(n.active.Run)
 	if err != nil {
 		return n.keep(StaffStopUnreadable, staffRecordsUnreadable), nil
@@ -776,6 +786,23 @@ func (n *staffNext) run(ctx context.Context) (StaffNextOutcome, error) {
 		}
 	}
 	return n.beforeSend(ctx)
+}
+
+// endedRun answers a run whose end an earlier call wrote but whose
+// staff-active it did not remove. Contract: it sends nothing; it removes
+// staff-active again as a stop or an end would, keeping the end already
+// written, and answers with that end's result and stop.
+func (n *staffNext) endedRun(ctx context.Context, end StaffRunEnd) (StaffNextOutcome, error) {
+	if end.Result == staffRunEnded {
+		return n.finishBeforeInput(ctx, staffDecision{}, StaffNextEnded)
+	}
+	reason := StaffStopUnreadable
+	for r, name := range staffStopNames {
+		if end.Stop != nil && *end.Stop == name {
+			reason = r
+		}
+	}
+	return n.finishBeforeInput(ctx, staffDecision{stop: reason}, StaffNextStopped)
 }
 
 // awaitNoQuestion waits, with no limit, until no agent of the workspace but
@@ -1101,7 +1128,8 @@ func (n *staffNext) awaitIdle(ctx context.Context) (*StaffNextOutcome, []Agent, 
 // finishBeforeInput ends the call before any input of an assignment was
 // typed: it ends the run, removing staff-active, when no assignment of the
 // run is left without its end (finishRun), under the worktree's exclusion.
-// A busy exclusion leaves the records as they are.
+// A busy exclusion leaves the records as they are, and so does a caller
+// that no longer passes the ancestry check under it.
 func (n *staffNext) finishBeforeInput(ctx context.Context, d staffDecision, kind StaffNextKind) (StaffNextOutcome, error) {
 	held, err := n.lockWorkspace(ctx, n.records)
 	if errors.Is(err, ErrWorkspaceBusy) {
@@ -1111,6 +1139,9 @@ func (n *staffNext) finishBeforeInput(ctx context.Context, d staffDecision, kind
 		return StaffNextOutcome{}, err
 	}
 	defer func() { _ = held.Close() }()
+	if err := n.recheckCaller(ctx, held.WorkspaceRecords); err != nil {
+		return n.recheckFailed(err)
+	}
 	return n.finishHeld(held, d, kind)
 }
 
@@ -1162,13 +1193,17 @@ func finishStaffRun(held *HeldWorkspace, active StaffActiveRecord, result string
 
 // waitHuman writes the wait record of a waiting_human answer and returns
 // the answer. assignment, session, and inputs are those of the assignment
-// whose end was waited for, nil and empty before a send.
+// whose end was waited for, nil and empty before a send. A caller that no
+// longer passes the ancestry check under the exclusion writes nothing.
 func (n *staffNext) waitHuman(ctx context.Context, phase string, assignment *int, prog staffProgress, blocked []string) (StaffNextOutcome, error) {
 	held, err := n.lockWorkspace(ctx, n.records)
 	if err != nil {
 		return StaffNextOutcome{}, fmt.Errorf("the wait record cannot be written: %w", err)
 	}
 	defer func() { _ = held.Close() }()
+	if err := n.recheckCaller(ctx, held.WorkspaceRecords); err != nil {
+		return n.recheckFailed(err)
+	}
 	assigns, err := held.Assignments(n.active.Run)
 	if err != nil {
 		return StaffNextOutcome{}, err
@@ -1538,7 +1573,9 @@ func agentKindOf(label string) paneinput.AgentKind {
 // result runs phase 12: it reads the PR, decides the outcome and what the
 // workflow does next, writes the assignment's end, and ends or stops the
 // run when the workflow says so. Contract: an item it cannot read is kept
-// as null in the end, and an outcome it cannot read stops as unreadable.
+// as null in the end, and an outcome it cannot read stops as unreadable; a
+// caller that no longer passes the ancestry check under the exclusion
+// writes nothing.
 func (n *staffNext) result(ctx context.Context, step WorkflowStep, start AssignmentStart, prog staffProgress) (StaffNextOutcome, error) {
 	out := StaffNextOutcome{}
 	inputs := prog.inputs
@@ -1571,6 +1608,9 @@ func (n *staffNext) result(ctx context.Context, step WorkflowStep, start Assignm
 		return StaffNextOutcome{}, fmt.Errorf("the assignment's end cannot be written: %w", err)
 	}
 	defer func() { _ = held.Close() }()
+	if err := n.recheckCaller(ctx, held.WorkspaceRecords); err != nil {
+		return n.recheckFailed(err)
+	}
 	assigns, err := held.Assignments(n.active.Run)
 	if err != nil {
 		outcome = AssignmentOutcomeUnreadable
@@ -1656,13 +1696,13 @@ func readStaffRecords(records WorkspaceRecords) (staffRecordsRead, error) {
 }
 
 // StaffRelease releases the worktree from staff (the design, 3.9).
-// Contract: a worktree with no staff record to release is answered
-// nothing_to_release before anything else is read; otherwise the ancestry
-// check runs first and its refusal writes nothing; it releases only while it holds the staff exclusion, every agent but the
-// caller waits for input, and the records read again under the worktree's
-// exclusion are the ones read before; it writes the staff pane record first,
-// then the ends of the assignments left without one and the run's end, and
-// removes staff-active last.
+// Contract: the ancestry check runs first and its refusal writes nothing; a
+// worktree with no staff record to release is answered nothing_to_release
+// after it, with nothing created; it releases only while it holds the staff
+// exclusion, every agent but the caller waits for input, and the records
+// read again under the worktree's exclusion are the ones read before; it
+// writes the staff pane record first, then the ends of the assignments left
+// without one and the run's end, and removes staff-active last.
 func StaffRelease(ctx context.Context, deps Deps) (StaffReleaseOutcome, error) {
 	c, err := newStaffCall(ctx, deps)
 	if err != nil {
@@ -1672,19 +1712,19 @@ func StaffRelease(ctx context.Context, deps Deps) (StaffReleaseOutcome, error) {
 	if err != nil {
 		return StaffReleaseOutcome{}, refuseAncestry(AncestryUnverifiable, "the worktree's records cannot be read: %v", err)
 	}
-	if !ok {
-		return StaffReleaseOutcome{Reason: staffNothingToRelease}, nil
-	}
 	// The records are read before the caller is checked against them, and
 	// releaseHeld compares them with those it reads under the worktree's
 	// exclusion: a run started or released in between is never released
-	// by a check of another run's pane.
-	before, nothing, err := readReleasable(records)
-	if err != nil {
-		return StaffReleaseOutcome{}, refuseAncestry(AncestryUnverifiable, "%v", err)
-	}
-	if nothing {
-		return StaffReleaseOutcome{Reason: staffNothingToRelease}, nil
+	// by a check of another run's pane. A worktree without a records
+	// directory is read as the empty directory it would be, so its caller
+	// is checked all the same and nothing is created.
+	before, nothing := staffRecordsRead{}, true
+	if ok {
+		if before, nothing, err = readReleasable(records); err != nil {
+			return StaffReleaseOutcome{}, refuseAncestry(AncestryUnverifiable, "%v", err)
+		}
+	} else {
+		records = deps.Store.absentRecords(c.tree)
 	}
 	panes, err := c.herdr.panes(ctx)
 	if err != nil {
@@ -1697,6 +1737,9 @@ func StaffRelease(ctx context.Context, deps Deps) (StaffReleaseOutcome, error) {
 	caller, err := checkStaffReleaseCaller(ctx, c.anc, records, wsID)
 	if err != nil {
 		return StaffReleaseOutcome{}, asStaffRefusal(err)
+	}
+	if nothing {
+		return StaffReleaseOutcome{Reason: staffNothingToRelease}, nil
 	}
 	lock, err := records.lockStaffNext()
 	if err != nil {

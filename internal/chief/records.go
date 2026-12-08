@@ -651,6 +651,12 @@ func (s Store) existingRecords(w Worktree) (WorkspaceRecords, bool, error) {
 	return WorkspaceRecords{dir: dir, beforeCreate: s.beforeCreate}, true, nil
 }
 
+// absentRecords is the records of w whose directory existingRecords found
+// missing: every record reads as absent, and nothing may be written to it.
+func (s Store) absentRecords(w Worktree) WorkspaceRecords {
+	return WorkspaceRecords{dir: filepath.Join(s.dir, workspaceDirOf(w)), beforeCreate: s.beforeCreate}
+}
+
 func (r WorkspaceRecords) store() Store { return Store{dir: r.dir, beforeCreate: r.beforeCreate} }
 
 // HeldWorkspace is a worktree's records while its exclusion is held. Only
