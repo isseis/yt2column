@@ -445,7 +445,7 @@ PR-4 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 -   [x] `TestSettingsAsksBeforeRemove` を直し、(a) `Bash(chief staff-start *)` と `Bash(chief staff-release *)` の両方があることを求め、(b) chief の `ask` の規則がこの 2 つと `remove` の規則のほかにないこと（`Bash(chief staff-*)` のような広い規則を含めて拒む）を確かめる。
 -   [x] `TestDocumentedInvocationsParse` を直し、staff のサブコマンドには `chief.md` での呼び出しを求めない形にする。
 -   [x] `network_test.go` に staff のサブコマンドと `ps` を足し、`settings_test.go` の前提の説明に `ps` を足す（1.4）。
--   [ ] `.claude/settings.json` の差分が 2 つの `ask` の規則の追加に限られることを、7 章の「差分の記録（AC-39）」に書く。
+-   [x] `.claude/settings.json` の差分が 2 つの `ask` の規則の追加に限られることを、7 章の「差分の記録（AC-39）」に書く。
 -   **完了の条件:** `main_test.go` の `TestRunUsageErrors` に `--pr` の形の誤り（10 桁、先頭の `0`、符号、`#`）と 9 桁を受け付ける場合がある。`make test` が通る。
 
 #### ステップ 6-3：結合のテスト、プロトコル番号、文書
@@ -1267,6 +1267,26 @@ index 3c7b68a40be6caefe9d96a252b523e04093e6741..0851a9a205fc6caa46f51c4db5bccf24
 Diff record (AC-39):
 
 - Compared paths: `.claude/settings.json`
+- Merge-base: `7f35a273318095fc8a75f262540b5ed3730829af`
+- Compared commit: `b373d20ea81d22098e48ca47fa1a3fb6121ed49e`
+
+Path diff:
+
+````text
+diff --git a/.claude/settings.json b/.claude/settings.json
+index 1079acfdfea8215d6f9e84b3a8f1ff69af1dfdb3..8e814cdb57e3bb5f26f74fa583670ff3548bfbb9 100644
+--- a/.claude/settings.json
++++ b/.claude/settings.json
+@@ -11,6 +11,8 @@
+     ],
+     "ask": [
+       "Bash(chief remove *)",
++      "Bash(chief staff-start *)",
++      "Bash(chief staff-release *)",
+       "Bash(mergepr mergemain-restore *)"
+     ],
+     "deny": [
+````
 
 ### 実地の確かめの記録
 
