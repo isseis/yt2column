@@ -357,7 +357,7 @@ PR のレビュー（Gemini）の後に人と決めたもの（2026-12-05）:
     -   取り消された context。
   - 設計書 3.5.1 の「batch を通る守りのテスト」のとおり、モードの関数か `evalHighReview` を通して確かめるテストにする。
   - 足したテストのそれぞれについて、その守りを一時的に取り除くと失敗することを確かめ、コミットのメッセージに書く。
-- [ ] **ステップ 3-3: `internal/cmdrunner` に `Start` を足す**
+- [x] **ステップ 3-3: `internal/cmdrunner` に `Start` を足す**
   - 対象: `internal/cmdrunner/`、`docs/dev/conventions/package_reference.md`
   - 設計書 3.2.1 の `Stream` と `Start` を足す。今の `Run` と `RunInput` は変えない。
   - 設計書 3.2.1 の `Stream` の約束のそれぞれを、テストで確かめる。
