@@ -630,9 +630,6 @@ func TestRelaySectionEdit(t *testing.T) {
 		{"html_comment_one_line", "<!-- note -->\n```\nx\n```\n", "", "<!-- note -->\n```\nx\n```\n\n" + h + "\n\n" + sub},
 		{"html_comment_lines", "<!--\nnote\n-->\n```\nx\n```\n", "", "<!--\nnote\n-->\n```\nx\n```\n\n" + h + "\n\n" + sub},
 		{"html_block_then_empty", "<details>\nx\n</details>\n\n```\ny\n```\n", "", "<details>\nx\n</details>\n\n```\ny\n```\n\n" + h + "\n\n" + sub},
-		// A tag inside a comment starts no block: the comment holds every
-		// line up to its end.
-		{"html_comment_with_tag", "<!--\n<pre>\n-->\n", "", "<!--\n<pre>\n-->\n\n" + h + "\n\n" + sub},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -682,6 +679,16 @@ func TestRelaySectionEdit(t *testing.T) {
 		// line that starts a block ending before an empty line.
 		{"html_pre_after_guess", "<https://example.com>\n<pre>\n\n" + h + "\n### relay-0123456789abcdef\nold\n</pre>\n", "new\n"},
 		{"html_block_after_guess", "<!- x\n<div\nx>\n" + h + "\n### relay-0123456789abcdef\nold\n", "new\n"},
+		// Every line inside a block is read for a start, since the tool's
+		// end may come after CommonMark's: CommonMark ends a pre block at a
+		// closing script tag and "<?>" on its own line, and a comment
+		// started after that hides the heading up to "-->".
+		{"html_pre_other_close", "intro\n\n<pre>\n</script>\n<!--\nx</pre>\n" + h + "\n\n### relay-aaaaaaaaaaaaaaaa\n## Other\n-->\nvisible\n", "new\n"},
+		{"html_pi_one_line", "intro\n\n<?>\n<!--\nx ?>\n" + h + "\n\n### relay-aaaaaaaaaaaaaaaa\n## Other\n-->\nvisible\n", "new\n"},
+		// The same holds inside a comment: a tag there is read for a start,
+		// so the section appended after the pre block it may start, which
+		// never ends, would be inside it.
+		{"html_comment_with_tag", "<!--\n<pre>\n-->\n", "new\n"},
 		// A CR alone ends a line in CommonMark.
 		{"bare_cr", h + "\n### relay-0123456789abcdef\nnote\r## Other\rkeep\n", "new\n"},
 	} {

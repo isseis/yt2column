@@ -385,17 +385,14 @@ func locateSection(body, idText string) (relaySection, error) {
 
 // relayHTMLBlock follows what CommonMark may read as an HTML block, outside
 // a code block (relayHTMLStart): ends holds the end of each block a line may
-// still be in, "" for one that ends before an empty line, and nest whether a
-// line inside may start another block CommonMark reads. A block whose start
-// is certain and whose end is a text ("-->", "?>", "]]>", or a closing tag
-// of pre, script, style, or textarea) holds every line up to its end, so no
-// line inside starts another; any other start (one that may be a paragraph's
-// text, or a block that ends before an empty line) leaves CommonMark free to
-// start a block on a later line, so every such line is read for a start, and
-// the lines are not read until every end is met.
+// still be in, "" for one that ends before an empty line. Every line inside
+// a block is read for another start, whatever the block's kind: the tool's
+// end of a block may come later than CommonMark's (relayHTMLStart,
+// relayHTMLEnds), and in that gap CommonMark may start a block the lines of
+// which would otherwise be read. The lines are not read until every end is
+// met.
 type relayHTMLBlock struct {
 	ends []string
-	nest bool
 }
 
 // read is skip, and then, outside a code block and an HTML block,
@@ -417,11 +414,10 @@ func (b *relayHTMLBlock) read(line, previous string, fence byte, inSection bool,
 // CommonMark reads as a line ending) and for a fence, heading, or setext
 // underline inside an HTML block. An empty line meets the end "" and is not
 // part of a block it ends; a line holding an end text meets it and is part
-// of the block. A line inside a block that may hold another start
-// (b.nest), or that meets an end, is read for a start: the block it starts
-// is added, so the lines are skipped up to the latest end CommonMark may
-// read, and a line the rules read before that stops the write instead of
-// being read as a guess.
+// of the block. Every other line inside a block is read for a start: the
+// block it starts is added, so the lines are skipped up to the latest end
+// CommonMark may read, and a line the rules read before that stops the write
+// instead of being read as a guess.
 func (b *relayHTMLBlock) skip(line string, fence byte) (bool, error) {
 	switch {
 	case strings.ContainsRune(line, '\r'):
@@ -429,7 +425,6 @@ func (b *relayHTMLBlock) skip(line string, fence byte) (bool, error) {
 	case fence != 0:
 		return false, nil
 	case len(b.ends) == 0:
-		b.nest = false
 		b.start(line)
 		return len(b.ends) > 0, nil
 	case relayHTMLLine.MatchString(line):
@@ -438,36 +433,22 @@ func (b *relayHTMLBlock) skip(line string, fence byte) (bool, error) {
 		b.ends = slices.DeleteFunc(b.ends, func(end string) bool { return end == "" })
 		return len(b.ends) > 0, nil
 	}
-	open := len(b.ends)
 	b.ends = slices.DeleteFunc(b.ends, func(end string) bool { return end != "" && relayHTMLEnds(line, end, false) })
-	if b.nest || len(b.ends) < open {
-		b.start(line)
-	}
+	b.start(line)
 	return true, nil
 }
 
 // start adds the end of the block line starts (relayHTMLStart), unless the
-// line also ends it, and sets nest when the block is not one that holds
-// every line up to its end text.
+// line also ends it.
 func (b *relayHTMLBlock) start(line string) {
 	open, end := relayHTMLStart(line)
 	if !open || end != "" && relayHTMLEnds(line, end, true) {
 		return
 	}
-	if !relayHTMLOpaque(end) {
-		b.nest = true
-	}
 	if !slices.Contains(b.ends, end) {
 		b.ends = append(b.ends, end)
 	}
 }
-
-// relayHTMLOpaque reports whether a block of end is one CommonMark starts
-// for certain and that holds every line up to its end text: a comment, a
-// processing instruction, CDATA, or a pre, script, style, or textarea block
-// (relayHTMLStart gives no other end). A "<!" line ending at ">" is not:
-// CommonMark starts a block there only before an ASCII letter.
-func relayHTMLOpaque(end string) bool { return end != "" && end != ">" }
 
 // relayHTMLStart reports whether line, outside a code block, starts what
 // CommonMark may read as an HTML block (a line starting with '<' after at
@@ -476,7 +457,12 @@ func relayHTMLOpaque(end string) bool { return end != "" && end != ">" }
 // in a line, or "" when the block ends before an empty line. A line that
 // starts no block in CommonMark is still taken as one: the lines up to its
 // end are not read, and a line in them that the rules read is
-// ErrSectionAmbiguous, so the guess only stops a write.
+// ErrSectionAmbiguous, so the guess only stops a write. The end may come
+// later than CommonMark's: a pre, script, style, or textarea block ends in
+// CommonMark at any of the four closing tags, not only its own, and
+// relayHTMLEnds looks for the end on the first line only after the opener.
+// relayHTMLBlock reads every line inside a block for another start, so a
+// later end only skips more lines.
 func relayHTMLStart(line string) (bool, string) {
 	rest := strings.TrimLeft(line, " ")
 	if len(line)-len(rest) > markdownMaxIndent || !strings.HasPrefix(rest, "<") {

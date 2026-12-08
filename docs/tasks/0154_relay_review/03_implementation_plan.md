@@ -266,9 +266,10 @@
   - テスト: 2 つの HEAD の規則（親の数と親、push 先）、メッセージの種類のゼロ値で今の `finish` の振る舞いが変わらないこと（既存のテストを期待を変えずに通す）、受け渡しのレビューの commit の後に、commit-msg のフックがメッセージを書き換えたときと枝を切り替えたときに、`head-drift` や `wrong-branch` ではなく `git-state-changed` になること。`make` の間に無視されるファイル・`ops`・`replace` を変えたときに `git-state-changed` で止まり、`fixprguard-relay-<id>-stop` を書いて `fixprguard-ignored-stop` に触れないこと。
   - 完了の条件: `make test` が通る（既存の `finish`・`push` のテストを期待を変えずに含む）。
 - [x] **ステップ 2-7: `relay-changes` と `relay-finish`**（設計書 3.6.3）
-  - 対象: `internal/fixprguard/relay_finish.go`・`relay_finish_test.go`（新規）
+  - 対象: `internal/fixprguard/relay_finish.go`・`relay_finish_test.go`（新規）、`internal/fixprguard/relay_take.go`・`relay_take_test.go`
+  - `relay-take` が、結果のファイルの検査を通った後に、取り込みの記録（結果のファイルの要約値と、形の合わない指摘の番号）を git のディレクトリに書く。後のサブコマンドは、場所を範囲だけから読み直し、取り込みの記録が形の合わない指摘とした番号を、形の合わない指摘のままにする。記録がないか、別の要約値か、別の形なら `result-changed` で止まる（設計書 3.6.1）。判定した集合の識別子は、変更の集合の要約値と直す指摘の番号に、照合した結果のファイルの要約値を加えて作る（設計書 3.6.3）。
   - 確かめる変更の判定（直す指摘の場所の外、`README.md` があるときの `README.en.md`、実行関連ファイル、通常のファイルでないもの）、`--accept-execution`、判定のやり直し、`Finish` の順の使い回し、件名と本文の行の形と文字の規則（`@`、`<`、言及、close・fix・resolve の語形に issue の参照が続く形）を書く。
-  - テスト: 確かめる変更の判定の各行、`--accept-execution` の有無と値の違い、本文の各規則（記録の行を本文に書けないことを含む）、`--fix` の番号の確かめ、`--accept-execution` とメッセージの拒否で `make` を一度も走らせないこと、build checks の失敗、確かめる変更が空のときに止まること、`relay-changes` と `relay-finish` のそれぞれでの結果のファイルの照合（`result-changed`）、`relay-changes` と `relay-finish` の間で確かめる変更の組が変わったときの `judged-set-changed`。
+  - テスト: 確かめる変更の判定の各行、`--accept-execution` の有無と値の違い、本文の各規則（記録の行を本文に書けないことを含む）、`--fix` の番号の確かめ、`--accept-execution` とメッセージの拒否で `make` を一度も走らせないこと、build checks の失敗、確かめる変更が空のときに止まること、`relay-changes` と `relay-finish` のそれぞれでの結果のファイルの照合（`result-changed`）、`relay-changes` と `relay-finish` の間で確かめる変更の組が変わったときの `judged-set-changed`。取り込みの記録の読み取り（形の違い、別の要約値、記録のないこと）、修正が無視の規則を変えるか消したファイルを戻しても指摘の分け方が取り込みのときのままであること、結果のファイルの要約値の違う判定した集合の識別子が一致しないこと。
   - 完了の条件: `go test -tags test ./internal/fixprguard/` が通る。
 - [x] **ステップ 2-8: `relay-record`**（設計書 3.7）
   - 対象: `internal/fixprguard/relay_record.go`・`relay_record_test.go`（新規）

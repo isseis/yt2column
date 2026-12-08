@@ -647,9 +647,8 @@ its security rules in `docs/dev/security.md` §8.
   another form, the prompt's subsection heading in another form, or a setext
   underline after a non-empty line), the lines CommonMark may read as an
   HTML block (from a line starting with `<` after at most three spaces to
-  the end its kind gives, or to the latest end of a block a line inside may
-  start when the start is not certain or the block ends before an empty
-  line), inside which a fence, a heading, or a setext
+  the latest of the end its kind gives and the ends of the blocks a line
+  inside may start), inside which a fence, a heading, or a setext
   underline is one such line, and a CR not followed by LF; and whether the lines before the
   section already end with the correction paragraph. Reason: the
   description is text the user, the reviewers, and other services edit, an
