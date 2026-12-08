@@ -751,7 +751,7 @@ func (s *rrState) judgedSince(ctx context.Context, last string) ([]string, error
 		if err != nil || t != objectCommit {
 			return nil, fmt.Errorf("%w: LAST_REVIEWED names no commit", errUsage)
 		}
-		anc, err := s.g.isAncestor(ctx, last, s.head)
+		anc, err := s.isAncestor(ctx, last, s.head)
 		if err != nil {
 			return nil, err
 		}
@@ -1064,6 +1064,38 @@ type rrState struct {
 	prFiles *[]prFile
 	// verdicts are the merge commits classifyMerge has judged.
 	verdicts map[string]mergeVerdict
+	// ancestry and resolved keep the answers of isAncestor and resolve12
+	// the run has read, keyed by the whole query; a failure is not kept.
+	ancestry map[ancestryQuery]bool
+	resolved map[string]resolvedPrefix
+}
+
+// ancestryQuery is one isAncestor question.
+type ancestryQuery struct{ ancestor, descendant string }
+
+// resolvedPrefix is one answer of resolve12.
+type resolvedPrefix struct {
+	id string
+	ok bool
+}
+
+// isAncestor answers git merge-base --is-ancestor ancestor descendant once
+// per run. The answer depends on the two commit IDs alone (replace refs and
+// grafts are ignored), so a kept answer stays right for the run.
+func (s *rrState) isAncestor(ctx context.Context, ancestor, descendant string) (bool, error) {
+	q := ancestryQuery{ancestor, descendant}
+	if anc, ok := s.ancestry[q]; ok {
+		return anc, nil
+	}
+	anc, err := s.g.isAncestor(ctx, ancestor, descendant)
+	if err != nil {
+		return false, err
+	}
+	if s.ancestry == nil {
+		s.ancestry = map[ancestryQuery]bool{}
+	}
+	s.ancestry[q] = anc
+	return anc, nil
 }
 
 // loadBranch enters the top of the work tree from inv.Dir and reads, for
@@ -1156,7 +1188,25 @@ func (s *rrState) commit(ctx context.Context, id string) (rrCommit, error) {
 // resolve12 returns the one commit whose ID starts with prefix, which must
 // name no ref; ok is false otherwise. The prefix is never resolved as a name,
 // so a ref whose name looks like an ID cannot stand in for the commit.
+//
+// It answers each prefix once per run, so two record lines naming the same
+// prefix name the same commit even if objects are added between them.
 func (s *rrState) resolve12(ctx context.Context, prefix string) (string, bool, error) {
+	if r, ok := s.resolved[prefix]; ok {
+		return r.id, r.ok, nil
+	}
+	id, ok, err := s.resolve12Uncached(ctx, prefix)
+	if err != nil {
+		return "", false, err
+	}
+	if s.resolved == nil {
+		s.resolved = map[string]resolvedPrefix{}
+	}
+	s.resolved[prefix] = resolvedPrefix{id, ok}
+	return id, ok, nil
+}
+
+func (s *rrState) resolve12Uncached(ctx context.Context, prefix string) (string, bool, error) {
 	for _, ref := range []string{"refs/heads/" + prefix, "refs/tags/" + prefix, "refs/remotes/" + prefix, "refs/" + prefix} {
 		if _, named := s.refs[ref]; named {
 			return "", false, nil
@@ -1194,13 +1244,13 @@ func (s *rrState) checkedRange(ctx context.Context, holder, start12, end12 strin
 	if end, ok, err = s.resolve12(ctx, end12); err != nil || !ok {
 		return "", "", false, err
 	}
-	if ok, err = s.g.isAncestor(ctx, start, end); err != nil || !ok {
+	if ok, err = s.isAncestor(ctx, start, end); err != nil || !ok {
 		return "", "", false, err
 	}
 	if end == holder {
 		return "", "", false, nil
 	}
-	if ok, err = s.g.isAncestor(ctx, end, holder); err != nil || !ok {
+	if ok, err = s.isAncestor(ctx, end, holder); err != nil || !ok {
 		return "", "", false, err
 	}
 	if !s.inBranch(end) {
@@ -1212,7 +1262,7 @@ func (s *rrState) checkedRange(ctx context.Context, holder, start12, end12 strin
 	// Widened: a START behind a merge of origin/main passes only when the
 	// range holds no commit origin/main reaches, so a range made after the
 	// merge, which holds main's commits, is still ignored.
-	if ok, err = s.g.isAncestor(ctx, start, s.originMain); err != nil || !ok {
+	if ok, err = s.isAncestor(ctx, start, s.originMain); err != nil || !ok {
 		return "", "", false, err
 	}
 	all, err := s.revCount(ctx, end, "^"+start)
@@ -2113,7 +2163,7 @@ func (s *rrState) namedMerges(ctx context.Context, holder string, pats rrPattern
 		if !ok || !s.inBranch(m) || m == holder {
 			continue
 		}
-		anc, err := s.g.isAncestor(ctx, m, holder)
+		anc, err := s.isAncestor(ctx, m, holder)
 		if err != nil {
 			return nil, err
 		}
@@ -2179,14 +2229,14 @@ func (s *rrState) mergeFixes(ctx context.Context, holder string, named []string,
 
 func (s *rrState) descendsFromNamed(ctx context.Context, id, holder string, named []string) (bool, error) {
 	for _, m := range named {
-		fromM, err := s.g.isAncestor(ctx, m, id)
+		fromM, err := s.isAncestor(ctx, m, id)
 		if err != nil {
 			return false, err
 		}
 		if !fromM {
 			continue
 		}
-		toHolder, err := s.g.isAncestor(ctx, id, holder)
+		toHolder, err := s.isAncestor(ctx, id, holder)
 		if err != nil {
 			return false, err
 		}
@@ -2214,7 +2264,7 @@ func (s *rrState) confirmable(ctx context.Context, id string) (bool, error) {
 	if first != s.mergeBase && !s.inBranch(first) {
 		return false, nil
 	}
-	return s.g.isAncestor(ctx, second, s.originMain)
+	return s.isAncestor(ctx, second, s.originMain)
 }
 
 // judgeAfterRecord judges every commit of HEAD ^END that origin/main does
@@ -2318,7 +2368,7 @@ func (j *crossCheckJudgment) reviewStart(ctx context.Context) (string, error) {
 		}
 	}
 	for _, notRunStart := range j.notRunAfter {
-		anc, err := s.g.isAncestor(ctx, start, notRunStart)
+		anc, err := s.isAncestor(ctx, start, notRunStart)
 		if err != nil {
 			return "", fmt.Errorf("%w: git merge-base --is-ancestor failed", errGit)
 		}
