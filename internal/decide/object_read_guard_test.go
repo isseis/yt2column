@@ -258,8 +258,9 @@ func TestObjectReadBlobOfTree(t *testing.T) {
 // ancestor". Every git command after the cancelled one fails as well, so a
 // cancelled read misread as an answer fails this test only when no git
 // command follows it; each case ends with a read whose answer decides the
-// output. A fake git first on PATH counts its calls and, at the chosen one,
-// marks itself started and waits; the test then cancels the run. It sets
+// output. A fake git first on PATH counts its calls, and the request lines
+// a git cat-file --batch call is sent, and, at the chosen one, marks itself
+// started and waits; the test then cancels the run. It sets
 // PATH, so it does not run in parallel.
 func TestObjectReadStoppedRun(t *testing.T) {
 	realGit, err := exec.LookPath("git")
@@ -268,9 +269,15 @@ func TestObjectReadStoppedRun(t *testing.T) {
 	}
 	bin := t.TempDir()
 	count, stopAt, started := filepath.Join(bin, "count"), filepath.Join(bin, "stop-at"), filepath.Join(bin, "started")
-	script := "#!/bin/sh\n" +
-		"n=$(( $(cat '" + count + "') + 1 ))\necho $n > '" + count + "'\n" +
-		"if [ \"$n\" -eq \"$(cat '" + stopAt + "')\" ]; then : > '" + started + "'; exec /bin/sleep 60; fi\n" +
+	// step counts one call or request and, at the chosen one, marks the
+	// fake started and waits.
+	step := "n=$(( $(cat '" + count + "') + 1 ))\necho $n > '" + count + "'\n" +
+		"if [ \"$n\" -eq \"$(cat '" + stopAt + "')\" ]; then : > '" + started + "'; exec /bin/sleep 60; fi\n"
+	script := "#!/bin/sh\n" + step +
+		// A git cat-file --batch call also counts each request line it is
+		// sent, and waits at the chosen one before passing it on.
+		"case \" $* \" in *\" --batch \"*)\n" +
+		"while IFS= read -r q; do\n" + step + "printf '%s\\n' \"$q\"\ndone | '" + realGit + "' \"$@\"\nexit\n;;\nesac\n" +
 		"exec '" + realGit + "' \"$@\"\n"
 	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o700); err != nil { //nolint:gosec // an executable test script
 		t.Fatal(err)
@@ -361,5 +368,54 @@ func TestObjectReadStoppedRun(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestObjectReadNameWithLF checks that a name holding LF, which git reads
+// as a revision (here <id>^{/<text>}, the commit reachable from <id> whose
+// message matches <text>), names the commit it resolves to: the run's
+// answer is the same as with the commit's ID. The name is BASE of
+// high-review, the one name decide reads as a revision without requiring
+// 40 hexadecimal characters.
+func TestObjectReadNameWithLF(t *testing.T) {
+	t.Parallel()
+	f, mb := setupHighReviewRepo(t, readTestdata(t, "markers_high.md"))
+	f.write("work.txt", []byte("step 1\n"))
+	x1 := f.commit("step 1")
+	f.commit("record\n\nHigh review: done " + mb[:12] + ".." + x1[:12] + " (critical 0, major 0, minor 0)")
+	// lfName names mb by a message search ending in the LF after "init".
+	lfName := mb + "^{/init\n}"
+	if got := strings.TrimSpace(f.git("rev-parse", "--verify", "--quiet", lfName+"^{commit}")); got != mb {
+		t.Fatalf("git resolves %q to %q, want %s, so the case checks nothing", lfName, got, mb)
+	}
+	run := func(base string) (int, string, error) {
+		inv, stdout, _ := f.inv(mb, "high-review", testPlanPath, "1", base)
+		code, err := runWithErr(context.Background(), inv)
+		return code, stdout.String(), err
+	}
+	wantCode, want, err := run(mb)
+	if err != nil || !strings.HasPrefix(want, "SKIP ") {
+		t.Fatalf("the run with BASE as an ID = %q, %v; want SKIP, so the case checks nothing", want, err)
+	}
+	if code, got, err := run(lfName); code != wantCode || got != want || err != nil {
+		t.Errorf("got code=%d stdout=%q err=%v, want code=%d stdout=%q as with BASE as an ID", code, got, err, wantCode, want)
+	}
+}
+
+// TestObjectReadOutsideRepository checks that an object read git fails
+// is errGit: the client runs in a directory that is not a repository, where
+// git exits 128. The blob read is of a path holding LF.
+func TestObjectReadOutsideRepository(t *testing.T) {
+	t.Parallel()
+	f := newRepoFixture(t)
+	inv, _, _ := f.inv(emptyTreeID)
+	g := newGitClient(t.TempDir(), gitEnv(inv), nil)
+	ctx := context.Background()
+	if out, err := g.catFileBlob(ctx, "HEAD", "a\nb.txt"); !errors.Is(err, errGit) {
+		t.Errorf("catFileBlob = %q, %v; want errGit", out, err)
+	}
+	s := &rrState{g: g}
+	if typ, err := s.objectType(ctx, emptyTreeID); !errors.Is(err, errGit) {
+		t.Errorf("objectType = %q, %v; want errGit", typ, err)
 	}
 }
