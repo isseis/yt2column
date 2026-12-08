@@ -195,7 +195,7 @@ staff は、1 つの PR について `/fixpr` と `/runpr` を順にワーカー
 3.  起動できると、staff は `staff-next` をバックグラウンドで呼び、依頼の終わりまで待つ。待つ間にモデルは呼ばれない。依頼が終わるたびに結果を示し、次を呼ぶ。PR がマージされるか閉じられると終わる。
 4.  staff 稼働中の間は、staff の pane を閉じない。ワーカーの質問には、人がワーカーの pane で答える（staff は答えず、中身を別のワーカーへ渡さない）。質問の間、`staff-next` は上限なしに待つ。
 
-**staff の pane を作ったら、すぐ `/staff` を打つ。** `staff-start` を通すまで staff の pane の記録がないので、chief はその pane をワーカーと同じに数える。ワーカーが OpenCode だけのときは、Claude Code の pane が staff の pane の 1 つだけに見え、chief の送る条件に当たらなければ `/clear` を送って staff の会話を消しうる。
+**staff の pane を作ったら、すぐ `/staff` を打つ。** `staff-start` を通すまで staff の pane の記録がないので、chief はその pane をワーカーと同じに数える。ワーカーが OpenCode だけのときは、Claude Code の pane が staff の pane の 1 つだけに見え、chief の送る条件に当たれば `/clear` を送って staff の会話を消しうる。
 
 **staff のセッションのモデル。** `/staff` は、セッションのモデルを送り先の表の `staff` の行のパターンと照合し、合わなければ推奨を示して続ける。止めはしない。
 
