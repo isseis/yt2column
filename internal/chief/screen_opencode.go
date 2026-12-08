@@ -393,8 +393,10 @@ func openCodePrompt(lines []screenLine) Screen {
 // openCodePathLine matches the path line below an OpenCode input box in a
 // session that has a conversation, in the forms the samples show: the
 // path, then, while a background shell runs, its count, then the context
-// size with an optional cost, then the commands key.
-var openCodePathLine = regexp.MustCompile(`^\S.*? {2,}(↓ [1-9][0-9]* shell · )?[0-9]+\.[0-9]K \([0-9]+%\)(?: · \$[0-9]+\.[0-9]{2})?  ctrl\+p commands$`)
+// size with an optional cost, then the commands key. The path holds no run
+// of two spaces, which ends it, so anything else between the path and the
+// context size makes the line unmatched rather than part of the path.
+var openCodePathLine = regexp.MustCompile(`^\S+(?: \S+)* {2,}(↓ [1-9][0-9]* shell · )?[0-9]+\.[0-9]K \([0-9]+%\)(?: · \$[0-9]+\.[0-9]{2})?  ctrl\+p commands$`)
 
 // openCodeBackground reads the first non-blank line below the input box.
 // Contract: the shell count of a background shell reads

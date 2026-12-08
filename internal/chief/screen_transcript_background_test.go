@@ -16,6 +16,16 @@ func bashStartLine(id string) string {
 	return `{"type":"user","isSidechain":false,"message":{"role":"user","content":[{"type":"tool_result","content":"Command running in background"}]},"toolUseResult":{"stdout":"","stderr":"","interrupted":false,"isImage":false,"noOutputExpected":false,"backgroundTaskId":"` + id + `","backgroundOutputPath":"/tmp/x/tasks/` + id + `.output"}}`
 }
 
+// acceptedBashStartLines are the tool use of a Bash call run in the
+// background and its tool result, with the permission decision of a call
+// the settings allow, as a session writes them for a command a human ran.
+func acceptedBashStartLines(id string) []string {
+	use := `{"type":"assistant","isSidechain":false,"message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_` + id + `","name":"Bash","input":{"command":"sleep 1800","run_in_background":true}}]}}`
+	start := strings.Replace(bashStartLine(id), `{"type":"tool_result",`, `{"type":"tool_result","tool_use_id":"toolu_`+id+`",`, 1)
+	start = strings.TrimSuffix(start, "}") + `,"permissionDecision":{"decision":"accept","source":"config"}}`
+	return []string{use, start}
+}
+
 // agentStartLine is the tool result of a subagent started in the
 // background.
 func agentStartLine(id string) string {
@@ -43,6 +53,11 @@ func enqueuedLine(id string) string {
 	return `{"type":"queue-operation","operation":"enqueue","content":"` + notificationText(id) + `"}`
 }
 
+// turnEndLine is the system line written when a turn ends.
+func turnEndLine() string {
+	return `{"type":"system","subtype":"turn_duration","durationMs":1000,"isMeta":false}`
+}
+
 // stopLine is TaskStop's tool result.
 func stopLine(id string) string {
 	return `{"type":"user","isSidechain":false,"message":{"role":"user","content":[{"type":"tool_result","content":"stopped"}]},"toolUseResult":{"message":"Successfully stopped task: ` + id + `","task_id":"` + id + `","task_type":"local_bash","command":"sleep 1800"}}`
@@ -50,8 +65,9 @@ func stopLine(id string) string {
 
 // TestReadBackgroundRuns checks which background runs a transcript leaves
 // open: each start needs a delivered notification or a stop naming its ID,
-// a queued notification not yet delivered does not end a run, and a record
-// of another shape makes the transcript unreadable.
+// a queued notification not yet delivered does not end a run, a delivered
+// notification counts only once a turn's end follows it, and a record of
+// another shape makes the transcript unreadable.
 func TestReadBackgroundRuns(t *testing.T) {
 	head := modeLine("00000000-0000-4000-8000-000000000001")
 	cases := []struct {
@@ -61,10 +77,18 @@ func TestReadBackgroundRuns(t *testing.T) {
 	}{
 		{"no background run", []string{commandLine("/fixpr 42"), answerLine("m1", "done")}, BackgroundRunsNone},
 		{"a command left", []string{bashStartLine("b1")}, BackgroundRunsLeft},
-		{"a command delivered", []string{bashStartLine("b1"), deliveredLine("b1")}, BackgroundRunsNone},
-		{"a subagent delivered mid-turn", []string{agentStartLine("a1"), queuedLine("a1")}, BackgroundRunsNone},
+		{"a command delivered", []string{bashStartLine("b1"), deliveredLine("b1"), answerLine("m1", "done"), turnEndLine()}, BackgroundRunsNone},
+		{"a command delivered, its turn not ended", []string{bashStartLine("b1"), deliveredLine("b1")}, BackgroundRunsLeft},
+		{"a command delivered, its turn running", []string{bashStartLine("b1"), turnEndLine(), deliveredLine("b1"), answerLine("m1", "done")}, BackgroundRunsLeft},
+		{"a subagent delivered mid-turn", []string{agentStartLine("a1"), queuedLine("a1"), turnEndLine()}, BackgroundRunsNone},
+		{"a subagent delivered mid-turn, the turn running", []string{agentStartLine("a1"), queuedLine("a1")}, BackgroundRunsLeft},
+		{"a system line of another subtype", []string{bashStartLine("b1"), deliveredLine("b1"), `{"type":"system","subtype":"away_summary"}`}, BackgroundRunsLeft},
+		{"a system line with a subtype of another type", []string{`{"type":"system","subtype":7}`}, BackgroundRunsUnreadable},
+		{"a notification whose result names another task", []string{bashStartLine("b1"), deliveredLine("b1</task-id>\\n<result>see <task-id>b9"), turnEndLine()}, BackgroundRunsNone},
 		{"a subagent left", []string{agentStartLine("a2"), bashStartLine("b1"), deliveredLine("b1")}, BackgroundRunsLeft},
 		{"a command stopped", []string{bashStartLine("b1"), stopLine("b1")}, BackgroundRunsNone},
+		{"a subagent stopped", []string{agentStartLine("a1"), stopLine("a1")}, BackgroundRunsNone},
+		{"another run stopped", []string{bashStartLine("b1"), stopLine("b2")}, BackgroundRunsLeft},
 		{"another run's notification", []string{bashStartLine("b1"), deliveredLine("b2")}, BackgroundRunsLeft},
 		{"only queued", []string{bashStartLine("b1"), enqueuedLine("b1")}, BackgroundRunsLeft},
 		{"a line that is not JSON", []string{bashStartLine("b1"), deliveredLine("b1"), `{"type":`}, BackgroundRunsUnreadable},
@@ -75,6 +99,8 @@ func TestReadBackgroundRuns(t *testing.T) {
 		{"a subagent started in the foreground", []string{strings.Replace(agentStartLine("a1"), `"isAsync":true`, `"isAsync":false`, 1)}, BackgroundRunsNone},
 		{"a background subagent of another status", []string{strings.Replace(agentStartLine("a1"), "async_launched", "completed", 1)}, BackgroundRunsUnreadable},
 		{"a stop without its type", []string{bashStartLine("b1"), strings.Replace(stopLine("b1"), `,"task_type":"local_bash"`, "", 1)}, BackgroundRunsUnreadable},
+		{"a stop with a null type", []string{bashStartLine("b1"), strings.Replace(stopLine("b1"), `"task_type":"local_bash"`, `"task_type":null`, 1)}, BackgroundRunsUnreadable},
+		{"a stop with an empty type", []string{bashStartLine("b1"), strings.Replace(stopLine("b1"), `"task_type":"local_bash"`, `"task_type":""`, 1)}, BackgroundRunsUnreadable},
 		{"a notification origin without a kind", []string{bashStartLine("b1"), strings.Replace(deliveredLine("b1"), `"kind":"task-notification",`, "", 1)}, BackgroundRunsUnreadable},
 	}
 	for _, tc := range cases {

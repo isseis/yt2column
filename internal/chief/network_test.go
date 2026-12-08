@@ -386,15 +386,15 @@ func TestStaffRunsOnlyReadsInTheRightPlaces(t *testing.T) {
 	if _, err := StaffRelease(context.Background(), deps); err != nil {
 		t.Fatal(err)
 	}
-	saw := map[string]bool{}
+	saw := map[string]struct{}{}
 	for _, c := range w.rec.recorded() {
 		switch c.name {
 		case ghProgram:
 			switch {
 			case isThreadsRead(c.args):
-				saw["threads"] = true
+				saw["threads"] = struct{}{}
 			case slices.Equal(c.args, []string{"pr", "view", "42", "--json", staffPRFields}):
-				saw["view"] = true
+				saw["view"] = struct{}{}
 			default:
 				t.Errorf("gh ran %v", c.args)
 			}
@@ -416,7 +416,7 @@ func TestStaffRunsOnlyReadsInTheRightPlaces(t *testing.T) {
 				t.Errorf("git ran %s, which is not a read staff makes", c.line())
 			}
 			if c.args[0] == "fetch" {
-				saw["fetch"] = true
+				saw["fetch"] = struct{}{}
 				if !slices.Equal(c.args, []string{"fetch", "origin", "main"}) {
 					t.Errorf("git ran %s", c.line())
 				}
@@ -425,7 +425,7 @@ func TestStaffRunsOnlyReadsInTheRightPlaces(t *testing.T) {
 				t.Errorf("%s ran in %q, want the task worktree", c.line(), c.dir)
 			}
 		case psProgram:
-			saw["ps"] = true
+			saw["ps"] = struct{}{}
 			if !slices.Equal(c.args, psArgs) {
 				t.Errorf("ps ran %v", c.args)
 			}
@@ -438,7 +438,7 @@ func TestStaffRunsOnlyReadsInTheRightPlaces(t *testing.T) {
 		}
 	}
 	for _, what := range []string{"threads", "view", "fetch", "ps"} {
-		if !saw[what] {
+		if _, ok := saw[what]; !ok {
 			t.Errorf("the workflow ran no %s; the test reached less than it claims", what)
 		}
 	}

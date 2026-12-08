@@ -29,14 +29,24 @@ const (
 // command or an asynchronous subagent, as the samples show it.
 var backgroundTaskID = regexp.MustCompile(`^[a-z0-9]{1,64}$`)
 
-// notificationTaskID is the one task ID element of a task notification's
-// text, which Claude Code writes.
-var notificationTaskID = regexp.MustCompile(`<task-id>([^<]*)</task-id>`)
+// notificationTaskID is the head of a task notification's text, which
+// Claude Code writes: the notification's opening tag and, on the next line,
+// the task ID element. Only the head is read, so a subagent's result that
+// the notification carries further on is never taken for its ID.
+var notificationTaskID = regexp.MustCompile(`\A<task-notification>\n<task-id>([^<\n]*)</task-id>\n`)
 
 // taskNotificationOrigin is the origin kind of a task notification, on the
 // user line Claude Code writes when it delivers one to a waiting session
 // and on the attachment it writes when it delivers one mid-turn.
 const taskNotificationOrigin = "task-notification"
+
+// transcriptTypeSystem and turnDuration are the type and subtype of the
+// line Claude Code writes when a turn ends, after the turn's last
+// assistant line.
+const (
+	transcriptTypeSystem = "system"
+	turnDuration         = "turn_duration"
+)
 
 // asyncLaunched is the status of the tool result of a subagent started in
 // the background.
@@ -50,12 +60,15 @@ const asyncLaunched = "async_launched"
 // naming its ID, on a user line or a queued_command attachment whose origin
 // kind is task-notification; its stop is only TaskStop's tool result naming
 // its ID. A notification only queued and not yet delivered is not an end.
+// A delivered notification starts the turn that takes it in, so the run
+// counts as left until a turn's end (a system line of subtype
+// turn_duration) follows the last delivered notification: the agent may
+// still wait for input, as Herdr last saw it, while that turn starts.
 // A line that is not one JSON object, or a record of one of these kinds of
 // another shape, makes the whole transcript BackgroundRunsUnreadable; the
 // agent's own text is never read.
 func readBackgroundRuns(transcript []byte) BackgroundRuns {
-	started := map[string]struct{}{}
-	settled := map[string]struct{}{}
+	runs := backgroundReading{started: map[string]struct{}{}, settled: map[string]struct{}{}}
 	for line := range bytes.SplitSeq(transcript, []byte("\n")) {
 		if len(bytes.TrimSpace(line)) == 0 {
 			continue
@@ -64,22 +77,33 @@ func readBackgroundRuns(transcript []byte) BackgroundRuns {
 		if err != nil {
 			return BackgroundRunsUnreadable
 		}
-		if !backgroundRecordOf(object, started, settled) {
+		if !runs.record(object) {
 			return BackgroundRunsUnreadable
 		}
 	}
-	for id := range started {
-		if _, ok := settled[id]; !ok {
+	if runs.turnOpen {
+		return BackgroundRunsLeft
+	}
+	for id := range runs.started {
+		if _, ok := runs.settled[id]; !ok {
 			return BackgroundRunsLeft
 		}
 	}
 	return BackgroundRunsNone
 }
 
-// backgroundRecordOf adds the start, end, or stop one line records to
-// started and settled, and reports whether the line could be read.
-func backgroundRecordOf(object strictjson.Object, started, settled map[string]struct{}) bool {
-	members, err := object.Collect("type", "origin", "message", "attachment", "toolUseResult")
+// backgroundReading is what readBackgroundRuns has read so far: the runs
+// started, the runs ended or stopped, and whether a notification was
+// delivered with no turn's end after it.
+type backgroundReading struct {
+	started, settled map[string]struct{}
+	turnOpen         bool
+}
+
+// record adds the start, end, stop, or turn's end one line records, and
+// reports whether the line could be read.
+func (r *backgroundReading) record(object strictjson.Object) bool {
+	members, err := object.Collect("type", "subtype", "origin", "message", "attachment", "toolUseResult")
 	if err != nil {
 		return false
 	}
@@ -88,50 +112,82 @@ func backgroundRecordOf(object strictjson.Object, started, settled map[string]st
 		return false
 	}
 	switch kind {
+	case transcriptTypeSystem:
+		return r.system(members)
 	case transcriptTypeUser:
-		if result, ok := members["toolUseResult"]; ok {
-			if !toolResultRecord(result, started, settled) {
-				return false
-			}
-		}
-		origin, ok := members["origin"]
-		if !ok {
-			return true
-		}
-		if kind, err := objectString(origin, "kind"); err != nil || kind != taskNotificationOrigin {
-			return err == nil
-		}
-		message, err := strictjson.Required(members, "message")
-		if err != nil {
-			return false
-		}
-		return notificationEnd(message, "content", settled)
+		return r.user(members)
 	case transcriptTypeAttachment:
-		value, ok := members["attachment"]
-		if !ok {
-			return false
-		}
-		attachment, err := value.AsObject()
-		if err != nil {
-			return false
-		}
-		fields, err := attachment.Collect("type", "origin")
-		if err != nil {
-			return false
-		}
-		if kind, err := strictjson.RequiredString(fields, "type"); err != nil || kind != queuedCommand {
-			return err == nil
-		}
-		origin, ok := fields["origin"]
-		if !ok {
-			return false
-		}
-		if kind, err := objectString(origin, "kind"); err != nil || kind != taskNotificationOrigin {
-			return err == nil
-		}
-		return notificationEnd(value, "prompt", settled)
+		return r.attachment(members)
 	}
 	return true
+}
+
+// system reads a system line: one of subtype turn_duration ends the turn
+// a delivered notification started.
+func (r *backgroundReading) system(members map[string]strictjson.Value) bool {
+	if _, ok := members["subtype"]; !ok {
+		return true
+	}
+	subtype, err := strictjson.RequiredString(members, "subtype")
+	if err != nil {
+		return false
+	}
+	if subtype == turnDuration {
+		r.turnOpen = false
+	}
+	return true
+}
+
+// user reads a user line: a tool result's start or stop, and a
+// notification delivered to a waiting session.
+func (r *backgroundReading) user(members map[string]strictjson.Value) bool {
+	if result, ok := members["toolUseResult"]; ok {
+		if !toolResultRecord(result, r.started, r.settled) {
+			return false
+		}
+	}
+	origin, ok := members["origin"]
+	if !ok {
+		return true
+	}
+	if kind, err := objectString(origin, "kind"); err != nil || kind != taskNotificationOrigin {
+		return err == nil
+	}
+	message, err := strictjson.Required(members, "message")
+	if err != nil {
+		return false
+	}
+	r.turnOpen = true
+	return notificationEnd(message, "content", r.settled)
+}
+
+// attachment reads an attachment line: a notification delivered while the
+// agent worked.
+func (r *backgroundReading) attachment(members map[string]strictjson.Value) bool {
+	value, ok := members["attachment"]
+	if !ok {
+		return false
+	}
+	attachment, err := value.AsObject()
+	if err != nil {
+		return false
+	}
+	fields, err := attachment.Collect("type", "origin")
+	if err != nil {
+		return false
+	}
+	if kind, err := strictjson.RequiredString(fields, "type"); err != nil || kind != queuedCommand {
+		return err == nil
+	}
+	origin, ok := fields["origin"]
+	if !ok {
+		return false
+	}
+	if kind, err := objectString(origin, "kind"); err != nil || kind != taskNotificationOrigin {
+		return err == nil
+	}
+	r.turnOpen = true
+	return notificationEnd(value, "prompt", r.settled)
 }
 
 // toolResultRecord reads a user line's tool result: a background command's
@@ -172,7 +228,8 @@ func toolResultRecord(value strictjson.Value, started, settled map[string]struct
 	}
 	if _, ok := fields["task_id"]; ok {
 		id, err := strictjson.RequiredString(fields, "task_id")
-		if _, typed := fields["task_type"]; err != nil || !typed || !backgroundTaskID.MatchString(id) {
+		taskType, typeErr := strictjson.RequiredString(fields, "task_type")
+		if err != nil || typeErr != nil || taskType == "" || !backgroundTaskID.MatchString(id) {
 			return false
 		}
 		settled[id] = struct{}{}
@@ -181,16 +238,16 @@ func toolResultRecord(value strictjson.Value, started, settled map[string]struct
 }
 
 // notificationEnd reads the text member key of a task notification's
-// object and records the one task ID it names as ended.
+// object and records the task ID its head names as ended.
 func notificationEnd(value strictjson.Value, key string, settled map[string]struct{}) bool {
 	text, err := objectString(value, key)
 	if err != nil {
 		return false
 	}
-	ids := notificationTaskID.FindAllStringSubmatch(text, -1)
-	if len(ids) != 1 || !backgroundTaskID.MatchString(ids[0][1]) {
+	id := notificationTaskID.FindStringSubmatch(text)
+	if id == nil || !backgroundTaskID.MatchString(id[1]) {
 		return false
 	}
-	settled[ids[0][1]] = struct{}{}
+	settled[id[1]] = struct{}{}
 	return true
 }

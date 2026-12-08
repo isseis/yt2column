@@ -794,8 +794,13 @@ func (n *staffNext) run(ctx context.Context) (StaffNextOutcome, error) {
 // staff-active again as a stop or an end would, keeping the end already
 // written, and answers with that end's result and stop.
 func (n *staffNext) endedRun(ctx context.Context, end StaffRunEnd) (StaffNextOutcome, error) {
-	if end.Result == staffRunEnded {
+	switch end.Result {
+	case staffRunEnded:
 		return n.finishBeforeInput(ctx, staffDecision{}, StaffNextEnded)
+	case staffRunReleased:
+		// A human released the run: this call's run is no longer the one
+		// that works, as when staff-active names another run.
+		return n.finishBeforeInput(ctx, staffDecision{stop: StaffStopDrift, detail: staffRunChanged}, StaffNextStopped)
 	}
 	reason := StaffStopUnreadable
 	for r, name := range staffStopNames {
@@ -807,14 +812,17 @@ func (n *staffNext) endedRun(ctx context.Context, end StaffRunEnd) (StaffNextOut
 }
 
 // awaitNoQuestion waits, with no limit, until no agent of the workspace but
-// staff is stopped on a question, checking the caller at each read.
+// staff is stopped on a question, checking the caller at each read. A list
+// of the agents that cannot be read ends the wait too: the phase that
+// follows reads the agents again and stops, or waits to its limit, on the
+// same failure, and neither sends without a reading.
 func (n *staffNext) awaitNoQuestion(ctx context.Context) error {
 	for {
 		if err := n.recheckCaller(ctx, n.records); err != nil {
 			return err
 		}
 		agents, err := n.workerAgents(ctx)
-		if err == nil && len(blockedPanes(agents)) == 0 {
+		if err != nil || len(blockedPanes(agents)) == 0 {
 			return nil
 		}
 		if err := n.deps.Sleep(ctx, staffPollInterval); err != nil {
@@ -1112,7 +1120,7 @@ func (n *staffNext) awaitIdle(ctx context.Context) (*StaffNextOutcome, []Agent, 
 				out, err := n.waitHuman(ctx, staffWaitBeforeSend, nil, staffProgress{}, blocked)
 				return &out, nil, err
 			}
-			if allWaiting(agents) {
+			if allWaiting(agents) && n.noBackgroundRuns(ctx, agents) {
 				return nil, agents, nil
 			}
 		}
@@ -1273,6 +1281,13 @@ func (n *staffNext) send(ctx context.Context, plan staffPlan) (StaffNextOutcome,
 		return stopHeld(base, StaffStopUnknownSend, reason)
 	}
 	d := n.decide(ctx)
+	// The readings of phases 3 to 6 and of the panes below can take as
+	// long as their limits: the caller is checked again after them, right
+	// before what the call writes or types.
+	if err := n.recheckCaller(ctx, held.WorkspaceRecords); err != nil {
+		out, err := n.recheckFailed(err)
+		return out, false, err
+	}
 	switch d.kind {
 	case TransitionEnd:
 		out, err := n.finishHeld(held, d, StaffNextEnded)
@@ -1284,14 +1299,15 @@ func (n *staffNext) send(ctx context.Context, plan staffPlan) (StaffNextOutcome,
 		return StaffNextOutcome{}, true, nil
 	}
 	agents, err := n.workerAgents(ctx)
-	if err != nil || !allWaiting(agents) {
+	if err != nil || !allWaiting(agents) || !n.noBackgroundRuns(ctx, agents) {
 		return StaffNextOutcome{}, true, nil
 	}
-	dest, ok := destination(agents, plan.route.Agent(), n.tree.String())
-	if !ok {
-		return stopHeld(d, StaffStopNoPane, staffPaneAmbiguous)
+	dest, reason, detail, ok := n.checkedDestination(ctx, held, agents, plan)
+	if err := n.recheckCaller(ctx, held.WorkspaceRecords); err != nil {
+		out, err := n.recheckFailed(err)
+		return out, false, err
 	}
-	if reason, detail, ok := n.humanInputChecked(ctx, held.WorkspaceRecords, dest); !ok {
+	if !ok {
 		return stopHeld(d, reason, detail)
 	}
 	start, err := n.assignmentStart(held, plan, dest)
@@ -1324,6 +1340,18 @@ func (n *staffNext) send(ctx context.Context, plan staffPlan) (StaffNextOutcome,
 		Assignment: start.Seq, PRState: d.state, Head: d.head, Threads: d.threads,
 	}
 	return n.afterSend(ctx, held, release, rec, start, d, out, res)
+}
+
+// checkedDestination returns the one destination pane of plan among agents
+// and checks it for human input (phase 8 and phase 9's reading of it), or
+// the reason the send stops.
+func (n *staffNext) checkedDestination(ctx context.Context, held *HeldWorkspace, agents []Agent, plan staffPlan) (Agent, StaffStopReason, string, bool) {
+	dest, ok := destination(agents, plan.route.Agent(), n.tree.String())
+	if !ok {
+		return Agent{}, StaffStopNoPane, staffPaneAmbiguous, false
+	}
+	reason, detail, ok := n.humanInputChecked(ctx, held.WorkspaceRecords, dest)
+	return dest, reason, detail, ok
 }
 
 // afterSend goes on from what the send of start did: a command that started
@@ -1574,26 +1602,62 @@ func (n *staffNext) awaitEnd(ctx context.Context, start AssignmentStart, prog st
 // goes on to its limit.
 func (n *staffNext) backgroundSettled(ctx context.Context, dest Agent) bool {
 	switch dest.Kind {
-	case paneinput.AgentClaudeCode:
-	case paneinput.AgentOpenCode:
-		raw, err := n.herdr.Screen(ctx, dest.Pane, ScreenVisible)
-		if err != nil {
-			return false
-		}
-		screen := readScreen(dest.Kind, raw)
-		return screen.Kind == ScreenPrompt && screen.OpenCodeBackground == BackgroundRunsNone
+	case paneinput.AgentClaudeCode, paneinput.AgentOpenCode:
+		runs, _ := n.backgroundOf(ctx, dest)
+		return runs == BackgroundRunsNone
 	default:
 		return false
 	}
-	path, err := transcriptPath(n.deps.Env, dest.Dir, dest.Session)
+}
+
+// noBackgroundRuns reports whether no agent of agents, all waiting for
+// input, has a background run of its session left, before a send (phases 7
+// and 9). Contract: a Claude Code or OpenCode agent counts as settled when
+// its session reads BackgroundRunsNone or has no conversation yet (no
+// transcript, or OpenCode's new session screen); one whose session is
+// unreadable or has a run left is not, so the wait before a send goes on to
+// its limit. An agent of another kind, whose runs cannot be read and to
+// which staff never sends, counts by its state alone.
+func (n *staffNext) noBackgroundRuns(ctx context.Context, agents []Agent) bool {
+	for _, a := range agents {
+		switch a.Kind {
+		case paneinput.AgentClaudeCode, paneinput.AgentOpenCode:
+			if runs, fresh := n.backgroundOf(ctx, a); !fresh && runs != BackgroundRunsNone {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// backgroundOf reads the background runs of a Claude Code or OpenCode
+// agent's session, and whether the session has no conversation yet: a
+// Claude Code session without a transcript, or an OpenCode pane showing a
+// new session. A reading that fails is BackgroundRunsUnreadable.
+func (n *staffNext) backgroundOf(ctx context.Context, a Agent) (BackgroundRuns, bool) {
+	if a.Kind == paneinput.AgentOpenCode {
+		raw, err := n.herdr.Screen(ctx, a.Pane, ScreenVisible)
+		if err != nil {
+			return BackgroundRunsUnreadable, false
+		}
+		screen := readScreen(a.Kind, raw)
+		if screen.Kind != ScreenPrompt {
+			return BackgroundRunsUnreadable, false
+		}
+		return screen.OpenCodeBackground, screen.NewSession
+	}
+	path, err := transcriptPath(n.deps.Env, a.Dir, a.Session)
 	if err != nil {
-		return false
+		return BackgroundRunsUnreadable, false
 	}
 	data, err := readCompleteTranscript(ctx, n.deps.Sleep, path, sessionTranscriptLimit)
-	if err != nil {
-		return false
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return BackgroundRunsUnreadable, true
+	case err != nil:
+		return BackgroundRunsUnreadable, false
 	}
-	return readBackgroundRuns(data) == BackgroundRunsNone
+	return readBackgroundRuns(data), false
 }
 
 // stillWaiting reads the destination agent again after its background runs
@@ -1907,13 +1971,18 @@ func closeUnfinishedAssignments(held *HeldWorkspace, now time.Time) error {
 
 // releaseWorkspace returns the workspace staff-release works on: the
 // recorded staff pane's, when Herdr lists that pane, else the one workspace
-// whose panes work in the worktree's root.
+// whose panes work in the worktree's root. A listed recorded pane that does
+// not work in the worktree's root, as when its ID was given to a pane of
+// another worktree, is refused, as staff-next refuses it.
 func (c *staffCall) releaseWorkspace(records WorkspaceRecords, panes []listedPane) (string, error) {
 	recorded, err := recordedStaffPane(records)
 	if err != nil {
 		return "", refuseAncestry(AncestryUnverifiable, "%v", err)
 	}
 	if i := slices.IndexFunc(panes, func(p listedPane) bool { return recorded != (PaneID{}) && p.ID == recorded }); i >= 0 {
+		if !inWorktree(panes[i].Dir, c.tree.String()) {
+			return "", refuseAncestry(AncestryUnverifiable, "the recorded staff pane %s does not work in this worktree", recorded)
+		}
 		return panes[i].Workspace, nil
 	}
 	var ws []string

@@ -131,6 +131,14 @@
     -   **決定と理由:** 依頼の終わりを待つ間に、送り先の pane のセッションが送ったときのものから替わったとき（人の `/clear` など）は、終わりとせず「人の入力」を理由に止め、staff 稼働中と依頼の始めの記録を残す。送ったときのセッションが分かる送り先（Claude Code）で確かめる。理由は、新しいセッションの入力待ちを元の依頼の終わりと読むと、人が途中で取り消した依頼を終わったものとしてワークフローを進めるためである。
     -   **採らなかった案:** セッションが替わっても終わりと読み、PR の状態から次を決める案。
     -   **ADR の判断:** ADR-0058 を更新する（上と同じ決定の一部）。
+-   **送る前のバックグラウンドの実行（AC-15、設計書 3.10 のフェーズ 7 と 9。ステップ 6-4）:**
+    -   **決定と理由:** 設計書 1.5 の同じ名前の項目のとおり、送る前にも staff の pane を除くエージェントのバックグラウンドの実行の残りを確かめ、`staff-release` には課さない。PR #1365 のレビューで、人が先に走らせたコマンドの実行が残るセッションに staff が `/clear` と次の依頼を打つことが見つかったためである。
+    -   **採らなかった案:** `staff-release` でも確かめる案。確かめずに、残る危険として書く案。
+    -   **ADR の判断:** ADR-0058 を更新する。
+-   **終わりの通知の後のターン（AC-08a・AC-15。ステップ 6-4）:**
+    -   **決定と理由:** 設計書 1.5 の同じ名前の項目のとおり、届けられた終わりの通知の後に `turn_duration` の行がまだないときは、実行が残るものとして読む。
+    -   **採らなかった案:** 送り先の読み直しだけで閉じる案。
+    -   **ADR の判断:** 更新しない（読み方の細部）。
 
 ## 2. 実装の手順 (Implementation Steps)
 
@@ -476,6 +484,8 @@ PR-4 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 -   [x] OpenCode の画面で、バックグラウンドの実行が残っていることを示す表示を、人が採った見本で確かめ、その読み取りを足す。
 -   [x] フェーズ 11 で、入力を待つ状態に加えて、上の読み取りで残りがないときだけ終わりとし、読めないときは終わりとしない。送ったときのセッションが分かる送り先で、セッションが替わったら「人の入力」で止め、staff 稼働中と依頼の始めの記録を残す。
 -   [x] `CLAUDE.md` の chief の画面の読み取りの例外、ADR-0058、`chief_architecture.md` を合わせる。
+-   [x] フェーズ 7 とフェーズ 9 の読み直しで、staff の pane を除くエージェントのそれぞれに、上の読み取りで実行が残っていないことを確かめる。transcript のないセッションと OpenCode の新しいセッションは残りなしとし、ほかのエージェントは状態だけで数える。
+-   [x] 届けられた終わりの通知の後に `turn_duration` の行がまだない transcript を、実行が残るものとして読む。
 -   **完了の条件:** 実行が残る間は終わりとしない場合、すべての実行に終わりの通知か止めた記録があれば終わりとする場合、読めない行があれば終わりとしない場合、セッションが替わって止まる場合のテストがある。`make test`・`make lint`・`make deadcode` が通る。
 
 ### PR-6 作成ポイント: staff subcommands
@@ -679,7 +689,7 @@ PR-8 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 | AC-13・AC-19 | test | `chief/herdr_test.go::TestStaffPaneWriterRefuses`、`chief/paneinput/paneinput_test.go::TestNewStaffRunpr`、`chief/staff_integration_test.go::TestStaffIntegrationFixprRunprMerge`（送った入力が 6 種類だけ）、`chief/network_test.go::TestStaffRunsOnlyReadsInTheRightPlaces`（入力はワーカーの pane にだけ送り、staff の pane へ送らない） | PR-5・PR-6 |
 | AC-14 | test | `chief/send_test.go::TestSendEffortStep`、`::TestSendOpenCodeEffortMatch`、`chief/transcript_test.go::TestReadEffortSwitch`、`chief/screen_test.go::TestOpenCodeEffort` | PR-4 |
 | AC-14 | test | `chief/staff_test.go::TestStaffNextModelOrEffortStops`、`chief/staff_next_test.go::TestStaffNextKeepsPaneReport`（報告の控えを `/clear` の前に作る） | PR-6 |
-| AC-15・AC-18 | test | `chief/staff_test.go::TestStaffNextTimeouts` の `before the send`（エージェントが待つまで送らない）、`::TestStaffNextStopReasons` の `input left` と `no destination` | PR-6 |
+| AC-15・AC-18 | test | `chief/staff_test.go::TestStaffNextTimeouts` の `before the send`（エージェントが待つまで送らない）、`chief/staff_next_test.go::TestStaffNextWaitsForWorkersBackgroundRuns`（ほかのエージェントにバックグラウンドの実行が残る間は送らない）、`::TestStaffNextStopReasons` の `input left` と `no destination` | PR-6 |
 | AC-16 | test | `chief/transcript_test.go::TestAnswerIsHumanInput`、`::TestHumanOriginLines` | PR-4 |
 | AC-16 | test | `chief/staff_test.go::TestStaffNextStopReasons` の `human input`、`chief/staff_next_test.go::TestStaffNextSecondAssignmentToSamePane`（staff 自身の入力を除き、ほかの人の入力で止まる） | PR-6 |
 | AC-17・AC-33 | test | `chief/staff_test.go::TestStaffNextKeepsRecordsAfterInput`（届いたか分からない送信で止まる）、`chief/staff_records_test.go::TestAssignmentRecordNotOverwritten` | PR-5・PR-6 |
@@ -1329,3 +1339,4 @@ index 1079acfdfea8215d6f9e84b3a8f1ff69af1dfdb3..8e814cdb57e3bb5f26f74fa583670ff3
 
 - 2026-12-04 承認（isseis、#1332）
 - 2026-12-08 セッション中の再承認：依頼の終わりの判定に、バックグラウンドの実行が残っていないことと、送り先のセッションが替わっていないことを加え、ステップ 6-4 を足した（isseis、#未記入）
+- 2026-12-08 セッション中の再承認：送る前の確かめにバックグラウンドの実行の残りを加え、ステップ 6-4 に 2 項目を足した（isseis、#未記入）

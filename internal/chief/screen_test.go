@@ -1166,3 +1166,39 @@ func TestOpenCodeEffort(t *testing.T) {
 		})
 	}
 }
+
+// TestOpenCodePathLineForms checks that a path line holding something
+// between the path and the context size other than the sampled shell count
+// reads as unreadable, never as no run left, and that a path with a single
+// space still reads.
+func TestOpenCodePathLineForms(t *testing.T) {
+	t.Parallel()
+	const shell = "1 shell · 22.1K (2%)"
+	cases := []struct {
+		name  string
+		edits [][2]string
+		want  BackgroundRuns
+	}{
+		{"the sampled shell count", nil, BackgroundRunsLeft},
+		{"a plural count", [][2]string{{shell, "2 shells  22.1K (2%)"}}, BackgroundRunsUnreadable},
+		{"a count without its separator", [][2]string{{shell, "1 shell  22.1K (2%)"}}, BackgroundRunsUnreadable},
+		{"a count with another item", [][2]string{{shell, "1 shell · 1 subagent  22.1K (2%)"}}, BackgroundRunsUnreadable},
+		{"another mark", [][2]string{{"↓ ", "◆ "}, {shell, "1 task  22.1K (2%)"}}, BackgroundRunsUnreadable},
+		{"a path with a space", [][2]string{{"issue-1280:is", "issue 1280:is"}}, BackgroundRunsLeft},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			edited := readScreenSample(t, "opencode-background-shell.ansi")
+			for _, e := range tc.edits {
+				if strings.Count(edited, e[0]) != 1 {
+					t.Fatalf("the sample does not hold %q once", e[0])
+				}
+				edited = strings.Replace(edited, e[0], e[1], 1)
+			}
+			got := parseOpenCodeScreen(edited)
+			if got.Kind != ScreenPrompt || got.OpenCodeBackground != tc.want {
+				t.Errorf("kind %v, background %v; want a prompt reading %v", got.Kind, got.OpenCodeBackground, tc.want)
+			}
+		})
+	}
+}
