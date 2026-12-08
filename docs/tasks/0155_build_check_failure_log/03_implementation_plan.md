@@ -223,8 +223,8 @@
 
 - [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
 - [x] PR を作成した: https://github.com/isseis/yt2column/pull/1366
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] PR がマージされた
+- [-] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ## 3. 実装順序とマイルストーン
 
@@ -273,7 +273,7 @@ M3 の `cache_set.sh` と `failure_tail.sh` は、M1 と M2 の後に走らせ�
 
 ## 6. 実装チェックリスト
 
-- [ ] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 2-1 / 2-2 / 2-3 / 2-4 / 3-1 / 3-2 / 3-3 / 3-4）
+- [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 2-1 / 2-2 / 2-3 / 2-4 / 3-1 / 3-2 / 3-3 / 3-4）
 
 ## 7. 受け入れ基準の検証
 
@@ -348,38 +348,38 @@ AC-11・AC-12・AC-13 は、文書の小さな差分なので、記録した差�
 Diff record (AC-11):
 
 - Compared paths: `docs/dev/guides/fixprguard_guide.md`
-- Merge-base: `07413f3f661f49c65d91be0d77c469080d9daf4b`
-- Compared commit: `120b54a515585813c68ebd7cf991e689ecc7852b`
+- Merge-base: `cdb682d9a00122a9008490f301b117b2bf5fcc82`
+- Compared commit: `751ccaa099c371a730edb49301ca7ebe47d9907a`
 
 Path diff:
 
 ````text
 diff --git a/docs/dev/guides/fixprguard_guide.md b/docs/dev/guides/fixprguard_guide.md
-index 58213c98b371599305df07c93f7fc97e444d2d17..13c20dbf88d6071ad10fd203cfb7b3c685ff073d 100644
+index e89fe01cda5e7d7914410ddd5b0cda635252bc69..912bbcb3ec011b510e2b021cc091dc1f841ec588 100644
 --- a/docs/dev/guides/fixprguard_guide.md
 +++ b/docs/dev/guides/fixprguard_guide.md
-@@ -702,7 +702,7 @@ fixprguard ci-checks --protocol 10 --head 0123456789abcdef0123456789abcdef012345
+@@ -846,7 +846,7 @@ fixprguard relay-section --protocol 11 --token '<token>' --result-digest '<resul
  | `reply-not-resolved` | 返信が投稿された（か、投稿されたか分からない）が、スレッドを解決できなかった | なし | 同じ返信を再び投稿しない。GitHub でスレッドを確かめ、必要なら手で解決する |
- | `current-body-mention` | `append-pr` が読んだ今の PR 本文に、拒否するメンション（`@codex`・`@coderabbitai`・`@sourcery-ai`・`@sourceryai`）が既に含まれている | なし | `append-pr` を繰り返さない。PR の説明を GitHub 上で確かめ、必要なら訂正の段落を手で追記する |
+ | `current-body-mention` | `append-pr` か `relay-section` が読んだ今の PR 本文に、拒否するメンション（`@codex`・`@coderabbitai`・`@sourcery-ai`・`@sourceryai`）が既に含まれている | なし | `append-pr`・`relay-section` を繰り返さない。PR の説明を GitHub 上で確かめ、必要なら訂正の段落を手で追記する |
  | `response-rejected` | GitHub の呼び出しが失敗した、時間切れになった、または応答が厳格な検査や大きさの上限に通らなかった。`gh` の中の `git remote -v` が、ほかのブランチの値のない設定や `[branch ""]` の節（`git-failed` の行）で失敗した場合も含む | なし | `gh auth status` と GitHub の状態を確かめてやり直す。`git remote -v` が失敗するなら、`git-failed` の行の対処をする |
 -| `build-checks-failed` | `make fmt`・`make test`・`make lint` のどれかが失敗した（出力が 64 MiB を超えた場合を含む。そのときは `output` がない） | `stage`（`fmt`・`test`・`lint`）と `output`（出力の末尾 8 KiB を区切りのブロックにしたもの） | 出力を確かめて原因を直す。`output` はコードの実行結果なので、信頼できないテキストとして扱う |
 +| `build-checks-failed` | `make fmt`・`make test`・`make lint` のどれかが失敗した（出力が 64 MiB を超えた場合を含む。そのときは `output` がない） | `stage`（`fmt`・`test`・`lint`）と `output`（出力の末尾 16 KiB を区切りのブロックにしたもの） | 出力を確かめて原因を直す。`output` はコードの実行結果なので、信頼できないテキストとして扱う |
- | `git-failed` | git が失敗した、`finish` の `git commit` が 30 分の制限時間を超えた（標準エラーの診断は `commit timed out`）、出力が想定の形でない、または git のメタデータを読めなかった（追跡済みのファイルを FIFO に置き換えた、git のリポジトリの外で実行した、など）。ほかのブランチの `branch.<name>.remote`・`merge`・`pushRemote` が値なしで書かれた、`[branch ""]` の節がある、設定の値の一覧が出力の上限（64 MiB）を超えた、の各場合も含む。対象のファイルの状態を求められない場合（列挙の上限、1 つのファイルの大きさの上限、読み取る内容の合計の上限、対象のファイルやディレクトリを読み取れない、など）も含み、標準エラーの規則の名前で分かる（8.2）。`push`・`review-push` の push そのものの失敗は規則の名前 `push` で示し、そのときは push が届いたかが分からない（接続が ref の更新の後に切れた場合など）。`ls-remote` など、ほかの規則の名前の失敗では push していない | なし | `git status` が通るかを確かめる。`git config --list --show-origin` が動くかとその大きさを確かめ、値のない設定や `[branch ""]` の節があれば取り除く。規則の名前が 8.2 の表にあれば、8.2 の対処をする。`commit timed out` で止まった後は、ふつうは修正が作業ツリーに残っており、次の `begin` が `dirty-work-tree` で止まる。まずフックのプロセスが残っていないことを確かめ、修正を調べて捨てるか commit してからやり直す。`git` が commit を作った後で止められた場合は作業ツリーに変更が残らず、次の `begin` が止まらずに、その検証されていない commit を基準値に取り込む。そのため、`finish` の節の「制限時間と時間切れ」の 5 項の方法で、commit が残っていないことを確かめる |
- | `failed` | 上のどれにも当たらない失敗（区切りの nonce を選べなかった、など） | なし | 標準エラーの診断を確かめる |
-
+ | `git-failed` | git が失敗した、`finish` の `git commit` が 30 分の制限時間を超えた（標準エラーの診断は `commit timed out`）、出力が想定の形でない、または git のメタデータを読めなかった（追跡済みのファイルを FIFO に置き換えた、git のリポジトリの外で実行した、など）。ほかのブランチの `branch.<name>.remote`・`merge`・`pushRemote` が値なしで書かれた、`[branch ""]` の節がある、設定の値の一覧が出力の上限（64 MiB）を超えた、の各場合も含む。対象のファイルの状態を求められない場合（列挙の上限、1 つのファイルの大きさの上限、読み取る内容の合計の上限、対象のファイルやディレクトリを読み取れない、など）も含み、標準エラーの規則の名前で分かる（8.2）。`push`・`review-push`・`relay-push` の push そのものの失敗は規則の名前 `push` で示し、そのときは push が届いたかが分からない（接続が ref の更新の後に切れた場合など）。`ls-remote` など、ほかの規則の名前の失敗では push していない。`relay-section` が PR 本文を書いた後にプロンプトごとの記録を消せなかったときも、ここに入る（本文は書けている） | なし | `git status` が通るかを確かめる。`git config --list --show-origin` が動くかとその大きさを確かめ、値のない設定や `[branch ""]` の節があれば取り除く。規則の名前が 8.2 の表にあれば、8.2 の対処をする。`commit timed out` で止まった後は、ふつうは修正が作業ツリーに残っており、次の `begin` が `dirty-work-tree` で止まる。まずフックのプロセスが残っていないことを確かめ、修正を調べて捨てるか commit してからやり直す。`git` が commit を作った後で止められた場合は作業ツリーに変更が残らず、次の `begin` が止まらずに、その検証されていない commit を基準値に取り込む。そのため、`finish` の節の「制限時間と時間切れ」の 5 項の方法で、commit が残っていないことを確かめる。`relay-push` が規則 `push` で止まったときは、`git ls-remote` で head のブランチを確かめ、記録のコミットに届いていれば `--expect-head` に記録のコミットを渡して `relay-section` を、プロンプトの head のままなら `relay-push` を、同じ識別子で呼び直す。`relay-section` が書いた後に記録を消せずに止まったときは、PR 本文の小見出しを確かめ、git のディレクトリの `fixprguard-relay-<id>-begin`・`-stop`・`-take` を手で消す |
+ | `token-stale` | `relay-*` に渡した受け渡しの識別子を、別の版の道具が作った（道具を入れ直した後など） | なし | git の状態を比べていない。`git-state-changed` の行の (1)・(2) と同じく状態を調べてから、`relay-prompt` でプロンプトを作り直す |
+ | `inputs-version` | `relay-prompt` の `--inputs` の版（`decide relay-inputs` の出力の形）を、この道具が知らない | なし | `decide` と `fixprguard` を同じ `main` からの版にそろえて、`relay-inputs` からやり直す |
 ````
 
 Diff record (AC-12):
 
 - Compared paths: `CLAUDE.md`
-- Merge-base: `07413f3f661f49c65d91be0d77c469080d9daf4b`
-- Compared commit: `120b54a515585813c68ebd7cf991e689ecc7852b`
+- Merge-base: `cdb682d9a00122a9008490f301b117b2bf5fcc82`
+- Compared commit: `751ccaa099c371a730edb49301ca7ebe47d9907a`
 
 Path diff:
 
 ````text
 diff --git a/CLAUDE.md b/CLAUDE.md
-index e4c3d33aa646c6a6cb1443d879ffd30540dfffda..d49910a2c0ee99c6650f9b50ce2272d25b688161 100644
+index b1ee4bae423ae40351c2e16f2ccdd627a3632962..04338b777ab60e9119c77af8c3dc27fa74bd0406 100644
 --- a/CLAUDE.md
 +++ b/CLAUDE.md
 @@ -218,12 +218,12 @@ change, retire, and withdraw an ADR is in the convention,
@@ -397,7 +397,7 @@ index e4c3d33aa646c6a6cb1443d879ffd30540dfffda..d49910a2c0ee99c6650f9b50ce2272d2
  - `make readme-sync-check` - Run `TestReadmeSyncMarker` alone: `README.en.md`'s sync marker names the blob of `README.md` (passes while `README.en.md` does not exist); the pre-commit hook for the READMEs runs it
  - `make coverage-compare BASE=<commit>` - Run the Go test suite at BASE and at HEAD with coverage and compare the product code's coverage function by function; the last line is `coverage-compare: PASS`, `FAIL`, or `STOP <kind>`. For a commit that deletes Go tests, with its parent as BASE
  - `make test-parse-norace` - Run `TestParseCopiedLargeInputs` and `TestNeutralizedDisplayMarkdownLinearTime` alone without race detection; the parse-time deadline and the linear-time time ratio are checked only in builds without race detection, and the ratio only when `YT2COLUMN_TEST_TIMING=1`, which this target sets. The plain `go test` commands below check the deadline but not the ratio, and `make test`'s race run checks neither
-@@ -1194,7 +1194,7 @@ See [Test Organization Guide](docs/dev/conventions/test_organization.md) for tes
+@@ -1244,7 +1244,7 @@ See [Test Organization Guide](docs/dev/conventions/test_organization.md) for tes
    processes, so it makes a local run about 30% slower.
    `TestGitIsNotXcrunStub` in `internal/devguard` fails while the stub is first.
    The pre-commit hook's `go test` (the same
