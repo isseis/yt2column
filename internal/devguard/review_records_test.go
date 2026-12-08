@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/isseis/yt2column/internal/doctestutil"
+	"github.com/isseis/yt2column/internal/fixprguard"
 )
 
 // TestDecideToolCallForm checks that the command documents build and run the
@@ -236,6 +237,8 @@ func TestRecordLinePrefixesDistinct(t *testing.T) {
 			added = append(added, prefix)
 		}
 	}
+	// The relay review's record line: decide must count none of it.
+	added = append(added, fixprguard.RelayRecordPrefix)
 	// The lower bounds keep a table the reading misses from passing with
 	// nothing compared.
 	if localCount < 3 || highCount < 2 || len(families[false]) < 5 || len(families[true]) < 3 ||

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -71,7 +72,7 @@ const (
 
 // GitStateParts lists every value GitStateError.Parts can hold.
 func GitStateParts() []string {
-	return []string{PartHead, PartBranch, PartRemote, PartHooks, PartConfig, PartInfo, PartIgnored}
+	return []string{PartHead, PartBranch, PartRemote, PartHooks, PartConfig, PartInfo, PartIgnored, PartReplace, PartOps}
 }
 
 // Baseline holds the git state taken at begin: the HEAD commit, a digest of
@@ -751,19 +752,36 @@ const (
 type headRuleKind int
 
 const (
-	// headIsCommit: HEAD is commit, and the push target is at the baseline's
-	// OID (inspect, finish, push).
+	// headIsCommit: HEAD is commit, and the push target is at the rule's
+	// remote when set (relay-changes), else at the baseline's OID (inspect,
+	// finish, push).
 	headIsCommit headRuleKind = iota
 	// headFollowsBaseline: HEAD is the baseline's commit or continues in one
 	// line from it; the push target is at the baseline's commit (review-check,
 	// review-push).
 	headFollowsBaseline
+	// headRelayFixed: HEAD is a relay review's fix commit, a commit whose
+	// only parent is the baseline's commit (the prompt's head); the push
+	// target is at the rule's remote (relay-record).
+	headRelayFixed
+	// headRelayRecorded: HEAD is a relay review's record commit, a commit
+	// whose only parent is a fix commit and whose tree is the fix commit's;
+	// when the rule names a commit, HEAD is it, and when the rule allows the
+	// anchor, HEAD may also be the baseline's commit (a run that fixed
+	// nothing). The push target is at the rule's remote (relay-push,
+	// relay-section).
+	headRelayRecorded
 )
 
-// headRule pairs the kind with the commit it is anchored at.
+// headRule pairs the kind with the commit it is anchored at. remote and
+// orAnchor are read by the relay kinds only: remote is the OID the push
+// target must be at (no default, so a relay rule without one is refused),
+// and orAnchor lets headRelayRecorded accept the baseline's commit.
 type headRule struct {
-	kind   headRuleKind
-	commit string
+	kind     headRuleKind
+	commit   string
+	remote   string
+	orAnchor bool
 }
 
 // stateResult is what compareState checked: the push target, the HEAD OID it
@@ -858,13 +876,18 @@ type headCheck func(w *Worktree, ctx context.Context, base Baseline, head string
 var headChecks = map[headRuleKind]headCheck{
 	headIsCommit:        (*Worktree).headIsCommitCheck,
 	headFollowsBaseline: (*Worktree).headFollowsBaselineCheck,
+	headRelayFixed:      (*Worktree).headRelayFixedCheck,
+	headRelayRecorded:   (*Worktree).headRelayRecordedCheck,
 }
 
 // headIsCommitCheck: HEAD is the rule's commit; the push target must be at
-// the baseline's OID.
+// the rule's remote when set, else at the baseline's OID.
 func (w *Worktree) headIsCommitCheck(_ context.Context, base Baseline, head string, rule headRule) (int, string, error) {
 	if head != rule.commit {
 		return 0, "", &GitStateError{Parts: []string{PartHead}}
+	}
+	if rule.remote != "" {
+		return 0, rule.remote, nil
 	}
 	return 0, base.remoteOID, nil
 }
@@ -877,6 +900,59 @@ func (w *Worktree) headFollowsBaselineCheck(ctx context.Context, base Baseline, 
 		return 0, "", err
 	}
 	return commits, base.head, nil
+}
+
+// relayRecordedCommits is the number of commits a relay review's record
+// commit is above the prompt's head: the fix commit and itself.
+const relayRecordedCommits = 2
+
+// headRelayFixedCheck: HEAD's only parent is the baseline's commit, read
+// from the commit object as stored; the push target must be at the rule's
+// remote.
+func (w *Worktree) headRelayFixedCheck(ctx context.Context, base Baseline, head string, rule headRule) (int, string, error) {
+	if !gitstate.ValidObjectID(rule.remote) {
+		return 0, "", fmt.Errorf("%w: relay head rule remote", ErrInvalidInput)
+	}
+	_, parents, _, err := w.commitObject(ctx, head)
+	if err != nil {
+		return 0, "", err
+	}
+	if !slices.Equal(parents, []string{base.head}) {
+		return 0, "", &GitStateError{Parts: []string{PartHead}}
+	}
+	return 1, rule.remote, nil
+}
+
+// headRelayRecordedCheck: HEAD is the baseline's commit when the rule allows
+// the anchor; otherwise HEAD is the rule's commit when it names one, its only
+// parent is a commit whose only parent is the baseline's commit, and its tree
+// is that commit's (the record commit is empty). The push target must be at
+// the rule's remote.
+func (w *Worktree) headRelayRecordedCheck(ctx context.Context, base Baseline, head string, rule headRule) (int, string, error) {
+	if !gitstate.ValidObjectID(rule.remote) {
+		return 0, "", fmt.Errorf("%w: relay head rule remote", ErrInvalidInput)
+	}
+	if rule.orAnchor && head == base.head {
+		return 0, rule.remote, nil
+	}
+	if rule.commit != "" && head != rule.commit {
+		return 0, "", &GitStateError{Parts: []string{PartHead}}
+	}
+	tree, parents, _, err := w.commitObject(ctx, head)
+	if err != nil {
+		return 0, "", err
+	}
+	if len(parents) != 1 {
+		return 0, "", &GitStateError{Parts: []string{PartHead}}
+	}
+	fixTree, fixParents, _, err := w.commitObject(ctx, parents[0])
+	if err != nil {
+		return 0, "", err
+	}
+	if !slices.Equal(fixParents, []string{base.head}) || tree != fixTree {
+		return 0, "", &GitStateError{Parts: []string{PartHead}}
+	}
+	return relayRecordedCommits, rule.remote, nil
 }
 
 // checkBranch is the one place a branch difference is classified: HEAD off
