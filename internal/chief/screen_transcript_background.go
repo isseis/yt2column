@@ -7,13 +7,15 @@ import (
 	"github.com/isseis/yt2column/internal/strictjson"
 )
 
-// BackgroundRuns is what a Claude Code transcript says about the background
-// runs its session started. The zero value is BackgroundRunsUnreadable.
+// BackgroundRuns is what a Claude Code transcript, or an OpenCode prompt
+// screen, says about the background runs the session started. The zero
+// value is BackgroundRunsUnreadable.
 type BackgroundRuns int
 
 const (
 	// BackgroundRunsUnreadable is a transcript with a line outside the
-	// accepted shape: whether a run is left cannot be told.
+	// accepted shape, or a screen of another form: whether a run is left
+	// cannot be told.
 	BackgroundRunsUnreadable BackgroundRuns = iota
 	// BackgroundRunsNone is a transcript in which every background run the
 	// session started has its end notification or a stop.

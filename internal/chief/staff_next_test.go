@@ -724,3 +724,79 @@ func TestStaffNextSessionChanged(t *testing.T) {
 		t.Errorf("prompts = %q; want nothing typed after /fixpr", got)
 	}
 }
+
+// TestStaffNextWaitsForOpenCodeShell checks that an OpenCode worker that
+// waits for input while its pane shows a background shell has not ended its
+// assignment: the call reads the end only once the shell count is gone.
+func TestStaffNextWaitsForOpenCodeShell(t *testing.T) {
+	w := newStaffWorld(t)
+	w.threads = []bool{true}
+	deps := w.finish()
+	w.start(deps)
+	polls := 0
+	w.onSleep = func(_ time.Time, d time.Duration) {
+		if d != staffPollInterval || len(w.typed[w.opencode.Pane]) == 0 {
+			return
+		}
+		switch polls++; polls {
+		case 2:
+			w.idle(w.opencode)
+			w.opencode.screen = readScreenSample(t, "opencode-background-shell.ansi")
+			w.state = "MERGED"
+		case 6:
+			w.opencode.Seq++
+			w.opencode.screen = readScreenSample(t, "opencode-background-ended.ansi")
+		}
+	}
+	out := staffNextOK(t, deps)
+	if out.Kind != StaffNextEnded || out.Step != WorkflowStepRunpr {
+		t.Fatalf("outcome = %+v; want /runpr sent and the workflow ended", out)
+	}
+	if polls != 6 {
+		t.Errorf("the call read the end after %d polls; want 6, when the shell ended", polls)
+	}
+}
+
+// TestStaffNextEndRereadsTheAgent checks that a Claude Code worker that
+// starts working between the reading of its state and of its transcript,
+// as when a background run's notification arrives, has not ended its
+// assignment: the end is read at the next poll it still waits.
+func TestStaffNextEndRereadsTheAgent(t *testing.T) {
+	w := newStaffWorld(t)
+	w.threads = []bool{false}
+	deps := w.finish()
+	w.start(deps)
+	polls, raced := 0, false
+	w.rec.replyFunc("herdr agent get "+w.claude.Pane, func() reply {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		if raced {
+			raced = false
+			w.claude.Status, w.claude.Seq = "working", w.claude.Seq+1
+		}
+		return reply{out: agentGetOutput(w.claude.fakeAgent)}
+	})
+	w.onSleep = func(_ time.Time, d time.Duration) {
+		if d != staffPollInterval || len(w.typed[w.claude.Pane]) == 0 {
+			return
+		}
+		switch polls++; polls {
+		case 2:
+			w.appendTranscript(w.claude, bashStartLine("b1"))
+			w.idle(w.claude)
+			w.threads = []bool{true}
+		case 4:
+			w.appendTranscript(w.claude, deliveredLine("b1"))
+			raced = true
+		case 6:
+			w.idle(w.claude)
+		}
+	}
+	out := staffNextOK(t, deps)
+	if out.Kind != StaffNextAssigned || out.Outcome != AssignmentOutcomeNoThreads {
+		t.Fatalf("outcome = %+v; want the assignment ended with no threads", out)
+	}
+	if polls != 6 {
+		t.Errorf("the call read the end after %d polls; want 6, when the agent waited again", polls)
+	}
+}

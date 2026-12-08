@@ -1551,7 +1551,7 @@ func (n *staffNext) awaitEnd(ctx context.Context, start AssignmentStart, prog st
 		if prog.session != nil && dest.Session != *prog.session {
 			return described(n.keep(StaffStopHumanInput, staffSessionChanged)), nil
 		}
-		if (dest.Status == AgentIdle || dest.Status == AgentDone) && n.backgroundSettled(ctx, dest) {
+		if (dest.Status == AgentIdle || dest.Status == AgentDone) && n.backgroundSettled(ctx, dest) && n.stillWaiting(ctx, dest) {
 			break
 		}
 		if n.waited >= limit {
@@ -1568,11 +1568,22 @@ func (n *staffNext) awaitEnd(ctx context.Context, start AssignmentStart, prog st
 // backgroundSettled reports whether the destination agent, waiting for
 // input, has no background run of its session left. Contract: a Claude Code
 // session counts as settled only when its transcript reads
-// BackgroundRunsNone; a transcript missing, unreadable, or with a run left
-// is not settled, so the wait goes on to its limit.
+// BackgroundRunsNone, and an OpenCode session only when its pane shows a
+// prompt screen whose path line reads BackgroundRunsNone; anything missing
+// or unreadable, a run left, or another agent is not settled, so the wait
+// goes on to its limit.
 func (n *staffNext) backgroundSettled(ctx context.Context, dest Agent) bool {
-	if dest.Kind != paneinput.AgentClaudeCode {
-		return true
+	switch dest.Kind {
+	case paneinput.AgentClaudeCode:
+	case paneinput.AgentOpenCode:
+		raw, err := n.herdr.Screen(ctx, dest.Pane, ScreenVisible)
+		if err != nil {
+			return false
+		}
+		screen := readScreen(dest.Kind, raw)
+		return screen.Kind == ScreenPrompt && screen.OpenCodeBackground == BackgroundRunsNone
+	default:
+		return false
 	}
 	path, err := transcriptPath(n.deps.Env, dest.Dir, dest.Session)
 	if err != nil {
@@ -1583,6 +1594,19 @@ func (n *staffNext) backgroundSettled(ctx context.Context, dest Agent) bool {
 		return false
 	}
 	return readBackgroundRuns(data) == BackgroundRunsNone
+}
+
+// stillWaiting reads the destination agent again after its background runs
+// were read as settled. Contract: the end stands only when the agent is
+// still the same session waiting for input at the same state; a run's end
+// notification that made the agent start working between the readings, or
+// a reading that fails, leaves the end unread for the next poll.
+func (n *staffNext) stillWaiting(ctx context.Context, dest Agent) bool {
+	a, err := n.herdr.Agent(ctx, dest.Pane)
+	if err != nil {
+		return false
+	}
+	return a.Session == dest.Session && a.StateChangeSeq == dest.StateChangeSeq && (a.Status == AgentIdle || a.Status == AgentDone)
 }
 
 // agentKindOf returns the agent kind an assignment record names.

@@ -668,7 +668,10 @@ its security rules in `docs/dev/security.md` §8.
   whether an agent waits on a question and the question's shape
   (single-select, multi-select, tabbed, permission), the question and option
   texts, whether it is `/runpr`'s merge question, the unsent text left in the
-  input line, OpenCode's model and effort status line and its screen after `/new`, the NEXT of a
+  input line, OpenCode's model and effort status line and its screen after `/new`,
+  whether OpenCode's path line below its input box shows a background shell
+  count (a line of another shape reads as unreadable, which staff reads as not
+  ended), the NEXT of a
   `/runpr` report, the last report on a pane and the PR numbers it names
   (an OpenCode pane's from its screen, a Claude Code pane's from the last
   finished response of its transcript), and the transcript's record of a

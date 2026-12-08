@@ -52,6 +52,8 @@ type wantScreen struct {
 	model      string
 	effort     string
 	newSession bool
+	// background is the OpenCode path line's reading of background shells.
+	background BackgroundRuns
 	// cursor is the option the selection is on, read for single-select
 	// questions only.
 	cursor int
@@ -163,12 +165,17 @@ var claudeScreenWants = map[string]wantScreen{
 }
 
 var openCodeScreenWants = map[string]wantScreen{
-	"opencode-done.ansi":      {kind: ScreenPrompt, inputEmpty: true, model: sampleModel, effort: "high"},
+	"opencode-done.ansi":      {kind: ScreenPrompt, inputEmpty: true, model: sampleModel, effort: "high", background: BackgroundRunsNone},
 	"opencode-after-new.ansi": {kind: ScreenPrompt, inputEmpty: true, model: sampleModel, effort: "high", newSession: true},
 	// A model with no reasoning effort: one separator on the status line.
-	"opencode-model-no-effort.ansi":        {kind: ScreenPrompt, inputEmpty: true, model: "DeepSeek V4 Pro OpenCode Go", effort: "", newSession: true},
-	"opencode-input-left.ansi":             {kind: ScreenPrompt, inputLeft: "unsent draft text", model: sampleModel, effort: "high"},
-	"opencode-runpr-report.txt":            {kind: ScreenPrompt, inputEmpty: true, model: sampleModel, effort: "high"},
+	"opencode-model-no-effort.ansi": {kind: ScreenPrompt, inputEmpty: true, model: "DeepSeek V4 Pro OpenCode Go", effort: "", newSession: true},
+	"opencode-input-left.ansi":      {kind: ScreenPrompt, inputLeft: "unsent draft text", model: sampleModel, effort: "high", background: BackgroundRunsNone},
+	"opencode-runpr-report.txt":     {kind: ScreenPrompt, inputEmpty: true, model: sampleModel, effort: "high", background: BackgroundRunsNone},
+	// A shell the agent ran in the background, still running after the
+	// agent ended its response, and the same pane after the shell ended
+	// (OpenCode v2.4.3, whose status line has no reasoning effort).
+	"opencode-background-shell.ansi":       {kind: ScreenPrompt, inputEmpty: true, model: sampleModel, background: BackgroundRunsLeft},
+	"opencode-background-ended.ansi":       {kind: ScreenPrompt, inputEmpty: true, model: sampleModel, background: BackgroundRunsNone},
 	"opencode-question-single.ansi":        openCodeFruitSingle,
 	"opencode-question-single-cursor.ansi": withCursor(openCodeFruitSingle, 3),
 	"opencode-question-multi.ansi": {
@@ -295,6 +302,9 @@ func checkScreen(t *testing.T, got Screen, want wantScreen) {
 		}
 		if got.OpenCodeModel != want.model || got.OpenCodeEffort != want.effort || got.NewSession != want.newSession {
 			t.Errorf("model %q effort %q new session %v, want %q %q %v", got.OpenCodeModel, got.OpenCodeEffort, got.NewSession, want.model, want.effort, want.newSession)
+		}
+		if got.OpenCodeBackground != want.background {
+			t.Errorf("OpenCodeBackground = %v, want %v", got.OpenCodeBackground, want.background)
 		}
 		return
 	}

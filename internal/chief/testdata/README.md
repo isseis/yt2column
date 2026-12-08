@@ -20,6 +20,10 @@
 -   **Claude Code の transcript。** `/clear` の後の新しいセッションで `/model sonnet` と `/model opus` を送った後の transcript のファイル（`~/.claude/projects/<作業ディレクトリから作った名前>/<セッション ID>.jsonl`）の写しである。
 -   **gh の出力。** このリポジトリの PR について、`gh pr list`・`gh pr view`・`gh pr checks` を `--json` で走らせた出力である。`exits.txt` に各コマンドの終了コードがあり、`*.stderr` は空でなかった標準エラーである。
 
+## 後から採ったもの
+
+-   **OpenCode のバックグラウンドのシェル（2026-12-08、OpenCode v2.4.3、Herdr 0.9.1）。** タスク 0149 の PR-6 で、依頼の終わりの判定のために採った。人が使い捨ての workspace の OpenCode の pane で、`sleep 180` をバックグラウンドで実行して終わりを待たずに応答を終えるよう頼んだ。エージェントは `herdr agent list` と `herdr agent read <pane> --format ansi --source recent --lines 200` だけで、応答を終えた直後と、シェルが終わって OpenCode が通知に応答した後を読んだ。Herdr の状態は、前者で `idle`、後者で `done` だった。
+
 ## 置き換えたもの
 
 採った人を特定できる値を、コミットする前に次のとおり置き換えた。置き換えの後に、ホームのパスと利用者名が残っていないことを確かめた。
@@ -75,6 +79,8 @@
 | `opencode-model-no-effort.ansi` | 推論の強さを持たないモデル（DeepSeek V4 Pro）の入力待ち。状態の行の区切り ` · ` が 1 つだけ。タスク 0088 の PR-7 の実地の確かめで、2026-11-15 に OpenCode v2.2.6 の画面から採った |
 | `opencode-merge-question.ansi` | マージの確認（上の「マージの確認」のとおり再現したもの） |
 | `opencode-runpr-report.txt` | `/runpr` の最後の報告（テキストだけ） |
+| `opencode-background-shell.ansi` | バックグラウンドのシェルが動いたまま応答を終えた入力待ち。入力欄の下のパスの行に `↓ 1 shell · ` がある（上の「後から採ったもの」） |
+| `opencode-background-ended.ansi` | 同じ pane で、シェルが終わり、OpenCode が通知に応答した後の入力待ち。パスの行にシェルの数がない |
 
 次のものは採れなかった。OpenCode の権限の確認は、採取に使った OpenCode の設定がどの操作も許していたためである。OpenCode で PR を作ったコマンドの報告は、その画面がどの pane にも残っていなかったためである。Claude Code の `/runpr` の報告は、画面では採らず、transcript のサンプル（下の「報告の transcript」）で採った。Claude Code のモデルの行と `/new` の後の画面は、chief が使わない（Claude Code は transcript と `agent_session` で確かめる）。自由に書く答えだけを求める問いには、どちらのエージェントにも専用の画面がない。エージェントが文で尋ねて止まると、入力欄の画面（`*-done.ansi` などと同じ形）になり、質問とは読まない。選択式の問いの「Type something.」「Type your own answer」は、自分で書く答えに移る選択肢として、中継できる選択肢から除く。
 

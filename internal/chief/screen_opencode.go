@@ -381,12 +381,43 @@ func openCodePrompt(lines []screenLine) Screen {
 		return unmatched
 	}
 	return Screen{
-		Kind:           ScreenPrompt,
-		Input:          input,
-		OpenCodeModel:  model,
-		OpenCodeEffort: effort,
-		NewSession:     openCodeNewSession(lines[:first]),
+		Kind:               ScreenPrompt,
+		Input:              input,
+		OpenCodeModel:      model,
+		OpenCodeEffort:     effort,
+		NewSession:         openCodeNewSession(lines[:first]),
+		OpenCodeBackground: openCodeBackground(lines[edge+1:]),
 	}
+}
+
+// openCodePathLine matches the path line below an OpenCode input box in a
+// session that has a conversation, in the forms the samples show: the
+// path, then, while a background shell runs, its count, then the context
+// size with an optional cost, then the commands key.
+var openCodePathLine = regexp.MustCompile(`^\S.*? {2,}(↓ [1-9][0-9]* shell · )?[0-9]+\.[0-9]K \([0-9]+%\)(?: · \$[0-9]+\.[0-9]{2})?  ctrl\+p commands$`)
+
+// openCodeBackground reads the first non-blank line below the input box.
+// Contract: the shell count of a background shell reads
+// BackgroundRunsLeft, the context size alone reads BackgroundRunsNone, and
+// any other line, a new session's included, reads BackgroundRunsUnreadable,
+// so a changed status line never reads as no run left.
+func openCodeBackground(below []screenLine) BackgroundRuns {
+	for _, l := range below {
+		t := strings.TrimSpace(l.text)
+		if t == "" {
+			continue
+		}
+		m := openCodePathLine.FindStringSubmatch(t)
+		switch {
+		case m == nil:
+			return BackgroundRunsUnreadable
+		case m[1] != "":
+			return BackgroundRunsLeft
+		default:
+			return BackgroundRunsNone
+		}
+	}
+	return BackgroundRunsUnreadable
 }
 
 // parseOpenCodeStatusLine extracts the model and optional reasoning effort

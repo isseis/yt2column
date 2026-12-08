@@ -471,11 +471,11 @@ PR-4 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 
 #### ステップ 6-4：依頼の終わりの判定（1.5 の決定）
 
--   **変えるファイル:** `internal/chief/screen_transcript_background.go`（新）・`screen_transcript_background_test.go`（新）、OpenCode の画面の読み取り、`internal/chief/testdata/transcript/` と `internal/chief/testdata/screens/` の見本、`internal/chief/staff.go`・`staff_next_test.go`、`CLAUDE.md`、`docs/dev/adr/0058-staff-workflow.md`、`docs/dev/chief_architecture.md`
+-   **変えるファイル:** `internal/chief/screen_transcript_background.go`（新）・`screen_transcript_background_test.go`（新）、OpenCode の画面の読み取り（`screen.go`・`screen_opencode.go`・`screen_test.go`）、`internal/chief/testdata/screens/` の見本とその `README.md`、`internal/chief/staff.go`・`staff_next_test.go`、`CLAUDE.md`、`docs/dev/adr/0058-staff-workflow.md`、`docs/dev/chief_architecture.md`
 -   [x] Claude Code の transcript から、セッションが始めたバックグラウンドの実行（`Bash` の結果の `backgroundTaskId`、非同期のサブエージェントの結果の `agentId`）のうち、終わりの通知（`origin` が `task-notification` の行とアタッチメント）も止めた記録（`TaskStop` の結果の `task_id`）もないものがあるかを読む読み取りを足す。見本の行は、ハーネスが書く記録の形を写して、テストの中で組む。
--   [ ] OpenCode の画面で、バックグラウンドの実行が残っていることを示す表示を、人が採った見本で確かめ、その読み取りを足す。
--   [ ] フェーズ 11 で、入力を待つ状態に加えて、上の読み取りで残りがないときだけ終わりとし、読めないときは終わりとしない。送ったときのセッションが分かる送り先で、セッションが替わったら「人の入力」で止め、staff 稼働中と依頼の始めの記録を残す。
--   [ ] `CLAUDE.md` の chief の画面の読み取りの例外、ADR-0058、`chief_architecture.md` を合わせる。
+-   [x] OpenCode の画面で、バックグラウンドの実行が残っていることを示す表示を、人が採った見本で確かめ、その読み取りを足す。
+-   [x] フェーズ 11 で、入力を待つ状態に加えて、上の読み取りで残りがないときだけ終わりとし、読めないときは終わりとしない。送ったときのセッションが分かる送り先で、セッションが替わったら「人の入力」で止め、staff 稼働中と依頼の始めの記録を残す。
+-   [x] `CLAUDE.md` の chief の画面の読み取りの例外、ADR-0058、`chief_architecture.md` を合わせる。
 -   **完了の条件:** 実行が残る間は終わりとしない場合、すべての実行に終わりの通知か止めた記録があれば終わりとする場合、読めない行があれば終わりとしない場合、セッションが替わって止まる場合のテストがある。`make test`・`make lint`・`make deadcode` が通る。
 
 ### PR-6 作成ポイント: staff subcommands
@@ -672,7 +672,7 @@ PR-8 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 | AC-06a | test | `chief/routing_test.go::TestRoutingChiefRowsUnchanged`（staff の行の Model が今の文法にない値でも、chief の 12 行の送り先が変わらない） | PR-2 |
 | AC-06a | diff | 下の「差分の記録（AC-06a）」（記録した差分の読み取り。`_context.md` のほかの行の Agent と Model が変わらない） | PR-2 |
 | AC-07・AC-08・AC-09・AC-23・AC-24 | test | `chief/staff_workflow_test.go::TestRunprWorkflowTransitions`、`::TestRunprWorkflowFixprCap` | PR-5 |
-| AC-08a | test | `chief/staff_next_test.go::TestStaffNextCommandStartWait`（60 秒の内に始まらない）、`chief/send_test.go::TestSendStopsBetweenInputs` の `the agent starts working after /clear`（`/clear` 後の状態の変化を始まりと読まない） | PR-6 |
+| AC-08a | test | `chief/staff_next_test.go::TestStaffNextCommandStartWait`（60 秒の内に始まらない）、`chief/send_test.go::TestSendStopsBetweenInputs` の `the agent starts working after /clear`（`/clear` 後の状態の変化を始まりと読まない）、`chief/screen_transcript_background_test.go::TestReadBackgroundRuns`（Claude Code のバックグラウンドの実行の残り）、`chief/screen_test.go::TestParseScreenSamples` の `opencode-background-shell.ansi`・`opencode-background-ended.ansi`（OpenCode のシェルの残り）、`chief/staff_next_test.go::TestStaffNextWaitsForBackgroundRuns`・`TestStaffNextWaitsForOpenCodeShell`（実行が残る間は終わりとせず、読めなければ時間切れ）・`TestStaffNextEndRereadsTheAgent`（通知で動き始めたところを終わりと読まない）・`TestStaffNextSessionChanged`（セッションが替われば人の入力で止まる） | PR-6 |
 | AC-10 | test | `chief/staff_next_test.go::TestStaffNextNoClass`（区分を決められない）、`chief/staff_test.go::TestStaffNextStopReasons` の `no destination`（pane を選べない） | PR-6 |
 | AC-11 | test | `chief/staff_test.go::TestStaffNextStopReasons` の `start definition changed`・`fixpr definition differs from C`・`work tree changed`（起動の定義との違い、C との違い、`work_tree_dirty`） | PR-6 |
 | AC-12 | test | `chief/staff_workflow_test.go::TestRunprWorkflowRoutes`、`chief/staff_test.go::TestStaffNextStopReasons` の `routing table unreadable` | PR-5・PR-6 |
