@@ -17,12 +17,12 @@
 
 **懸念:** AC-10 は、`make test-race` のフラグが「`make test` のフラグに `-race` を 1 つ足したもの」であることなど、フラグの関係を確かめるテストを求める。今のガードは `internal/devguard/makefile_test.go` の `TestPreCommitGoTestMatchesMakeTest`（`make test` の 1 つ目の `go test` を文字列 `go test -tags test -race -v ./...` で固定している。`:40`）と `TestMakeDocGuardTargets`、`internal/devguard/product_dev_targets_test.go` にある。
 **重要な理由:** 今のガードは `make test` のコマンドを文字列で固定しているので、タスク 0155（`-v` を外す）と本タスク（`-race` を外す）のどちらが先に入っても、もう一方がその文字列を直すことになる。ほかの実行経路のフラグを `make test` のフラグとの関係で確かめれば、片方の変更で直す確認を、`make test` のフラグの `-v` の有無を確かめる 1 か所にとどめられる（§4.5）。
-**候補:** `make test` の 1 つ目の `go test` には、文字列ではなく「`-tags test` を持ち、`-race` を持たず、`-v` の有無が実装を始める時点の `main` のガードと同じ」を求める（AC-10）。`make test-race` は、`make -n` で展開したフラグが `make test` のフラグに `-race` を足したものに等しいことを確かめる。新しいテストを `internal/devguard` に置くか、既存のテストに加えるかを設計で決める。
+**候補:** `make test` の 1 つ目の `go test` には、文字列ではなく「`-tags test` を持ち、`-race` を持たず、ほかには `-v` しか持たず、`-v` の有無が本タスクの実装の PR をマージする時点の `main` のガードと同じ」を求める（AC-10）。`make test-race` は、`make -n` で展開したフラグが `make test` のフラグに `-race` を足したものに等しいことを確かめる。新しいテストを `internal/devguard` に置くか、既存のテストに加えるかを設計で決める。
 **関連:** F-002、F-004、AC-06、AC-10、AC-11
 
 ## H-03: タスク 0155 との順序
 
-**懸念:** タスク 0155（[#1356](https://github.com/isseis/yt2column/issues/1356)）は、`Makefile` の `test` のレシピ、`.pre-commit-config.yaml`、`internal/devguard`、`CLAUDE.md`、ADR-0038 の同じ行を変える。本書を書いた時点の `origin/main` には 0155 の計画が入っており（#1361）、実装の PR はまだである（本書のブランチの分岐元には、計画はまだない）。
+**懸念:** タスク 0155（[#1356](https://github.com/isseis/yt2column/issues/1356)）は、`Makefile` の `test` のレシピ、`.pre-commit-config.yaml`、`internal/devguard`、`CLAUDE.md`、ADR-0038 の同じ行を変える。本書を書いた時点の `origin/main` には 0155 の計画が入っており（#1361）、実装の PR はまだである。0155 の計画は、ここで置き換える 0155 の AC を満たす手順と `diff` の確かめを持つので、要件定義書 §1「タスク 0155 との関係」のとおり、0155 の実装の時に直す。
 **重要な理由:** 両タスクの関係は要件定義書 §1「タスク 0155 との関係」が決めた。本タスクの実装の PR の範囲と、ADR-0038 の食い違いの記述を外す時機は、0155 の進み方に左右される。
 **候補:** 本タスクの実装を始める前に 0155 の実装の PR がマージ済みかを確かめ、マージ済みならその状態から始める。まだなら、関係で書いたガード（H-02）を使い、取り込むときの衝突を `Makefile` の行、`make test` のフラグの `-v` の有無を確かめる 1 か所、文書にとどめる。`make test-race` のフラグは `make test` のフラグから作り（Make の変数を共有するなど）、0155 が `-v` を外すときに `make test-race` の行を別に直さずに済むようにする（§1「タスク 0155 との関係」）。
 **関連:** F-001、F-004、F-008、AC-22
