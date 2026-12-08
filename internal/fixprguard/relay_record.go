@@ -3,6 +3,7 @@ package fixprguard
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -170,27 +171,44 @@ func (w *Worktree) checkRecordCommit(ctx context.Context, token RelayToken, fix,
 func checkFixMessage(message string, pr PRNumber, prompt RelayPromptID) ([]int, error) {
 	subject, body, ok := strings.Cut(message, "\n\n")
 	numbers := fixCommitNumbers(body)
-	if !ok || subject != RelayCommitSubject(pr, prompt) || !strings.HasSuffix(body, "\n") ||
+	if !ok || len(numbers) == 0 || subject != RelayCommitSubject(pr, prompt) || !strings.HasSuffix(body, "\n") ||
 		strings.HasSuffix(body, "\n\n") || checkRelayCommitBody(body, numbers) != nil {
 		return nil, &GitStateError{Parts: []string{PartHead}}
 	}
 	return numbers, nil
 }
 
+// relayRecordRest matches the part of a record line after the prompt ID, in
+// the form relayRecordLine writes it; its group is the fixed findings.
+var relayRecordRest = regexp.MustCompile(`^kind [A-Za-z0-9+-]+; reviewer [A-Za-z0-9-]+; author [a-z-]+; cross-check [a-z-]+; ` +
+	`necessary [0-9]+, optional [0-9]+, rejected [0-9]+, unverified [0-9]+, malformed [0-9]+; fixed (F[0-9]+(?:,F[0-9]+)*)\)\n$`)
+
 // checkRecordMessage checks the stored message of the record commit
 // relay-push is to push: RelayRecordSubject for prompt, an empty line, and one
-// record line of this prompt's range and prompt ID, ending in one LF, with no
-// rejected mention. Anything else is a GitStateError on head.
-func checkRecordMessage(message string, token RelayToken, rng string) error {
+// record line of this prompt's range and prompt ID in the form relayRecordLine
+// writes, whose fixed findings are fixed (the fix commit's), ending in one LF.
+// Anything else is a GitStateError on head.
+func checkRecordMessage(message string, token RelayToken, rng string, fixed []int) error {
 	prefix := RelayRecordSubject(token.PromptID()) + "\n\n" + RelayRecordPrefix + "run " + rng + " (prompt " + token.PromptID().String() + "; "
-	line, ok := strings.CutPrefix(message, prefix)
-	if !ok || strings.Count(line, "\n") != 1 || !strings.HasSuffix(line, ")\n") || checkPostText(message) != nil {
+	rest, ok := strings.CutPrefix(message, prefix)
+	m := relayRecordRest.FindStringSubmatch(rest)
+	if !ok || m == nil || m[1] != fixedNames(fixed) {
 		return &GitStateError{Parts: []string{PartHead}}
 	}
 	return nil
 }
 
-// fixCommitNumbers lists, in order, the distinct n of the F<n> lines of a fix
+// fixedNames is the fixed part of a record line: F<n> for each of fixed,
+// sorted, joined by commas.
+func fixedNames(fixed []int) string {
+	names := make([]string, 0, len(fixed))
+	for _, n := range sortedInts(fixed) {
+		names = append(names, "F"+strconv.Itoa(n))
+	}
+	return strings.Join(names, ",")
+}
+
+// fixCommitNumbers lists, sorted, the distinct n of the F<n> lines of a fix
 // commit's message body.
 func fixCommitNumbers(body string) []int {
 	var numbers []int
@@ -224,14 +242,10 @@ func relayRecordLine(c relayChecked, counts RelayCounts, fixed []int) string {
 	for _, k := range v.kinds {
 		kinds = append(kinds, k.String())
 	}
-	fixedNames := make([]string, 0, len(fixed))
-	for _, n := range sortedInts(fixed) {
-		fixedNames = append(fixedNames, "F"+strconv.Itoa(n))
-	}
 	return fmt.Sprintf("%srun %s..%s (prompt %s; kind %s; reviewer %s; author %s; cross-check %s; necessary %d, optional %d, rejected %d, unverified %d, malformed %d; fixed %s)",
 		RelayRecordPrefix, v.rng.Base[:relayRecordShort], v.rng.Head[:relayRecordShort], v.prompt, strings.Join(kinds, "+"), r.family,
 		comparisonWord(compareFamily(r.family, v.authors)), comparisonWord(compareFamily(r.family, v.crossChecks)),
-		counts.Necessary, counts.Optional, counts.Rejected, counts.Unverified, len(r.malformed), strings.Join(fixedNames, ","))
+		counts.Necessary, counts.Optional, counts.Rejected, counts.Unverified, len(r.malformed), fixedNames(fixed))
 }
 
 // comparisonWord is the name MarshalText gives c; every value compareFamily

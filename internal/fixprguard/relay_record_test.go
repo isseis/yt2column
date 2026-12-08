@@ -166,15 +166,19 @@ func TestRelayRecordRefuses(t *testing.T) {
 		{"no_fix_commit", func(_ *testing.T, f relayFixed) { f.r.Git("reset", "-q", "--hard", f.r.head) }, oneNecessary, []int{1}, ErrHeadDrift},
 		// A fix commit relay-finish did not make: its body breaks the body
 		// rules, or its subject names another prompt.
-		{"fix_by_hand", func(_ *testing.T, f relayFixed) {
+		{"fix_by_hand", func(t *testing.T, f relayFixed) {
 			f.replaceFix(RelayCommitSubject(mustPR(t), f.prompt.PromptID) + "\n\nF1: x\nCloses #12\n")
 		}, oneNecessary, []int{1}, ErrGitStateChanged},
-		{"other_prompt_fix", func(_ *testing.T, f relayFixed) {
+		{"other_prompt_fix", func(t *testing.T, f relayFixed) {
 			other, err := ParseRelayPromptID("relay-0123456789abcdef")
 			if err != nil {
 				t.Fatal(err)
 			}
 			f.replaceFix(RelayCommitSubject(mustPR(t), other) + "\n\n" + relayFixBody)
+		}, oneNecessary, []int{1}, ErrGitStateChanged},
+		// No F<n> line: relay-finish never makes a fix commit without a fix.
+		{"fix_without_fix_line", func(t *testing.T, f relayFixed) {
+			f.replaceFix(RelayCommitSubject(mustPR(t), f.prompt.PromptID) + "\n\nEditorial correction: x\n")
 		}, oneNecessary, []int{1}, ErrGitStateChanged},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

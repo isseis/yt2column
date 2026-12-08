@@ -428,31 +428,32 @@ func TestRelayHeadRules(t *testing.T) {
 		head    string
 		rule    headRule
 		commits int
-		ok      bool
+		// want is nil for a head the rule accepts.
+		want error
 	}{
-		{"fixed", fix, headRule{kind: headRelayFixed, remote: remote}, 1, true},
-		{"fixed_is_anchor", r.head, headRule{kind: headRelayFixed, remote: remote}, 0, false},
-		{"fixed_two_commits", record, headRule{kind: headRelayFixed, remote: remote}, 0, false},
-		{"fixed_merge", merge, headRule{kind: headRelayFixed, remote: remote}, 0, false},
-		{"fixed_no_remote", fix, headRule{kind: headRelayFixed}, 0, false},
-		{"recorded", record, headRule{kind: headRelayRecorded, remote: remote}, 2, true},
-		{"recorded_named", record, headRule{kind: headRelayRecorded, commit: record, remote: remote}, 2, true},
-		{"recorded_other_named", record, headRule{kind: headRelayRecorded, commit: fix, remote: remote}, 0, false},
-		{"recorded_tree_changed", treeChanged, headRule{kind: headRelayRecorded, remote: remote}, 0, false},
-		{"recorded_on_record", second, headRule{kind: headRelayRecorded, remote: remote}, 0, false},
-		{"recorded_is_fix", fix, headRule{kind: headRelayRecorded, remote: remote}, 0, false},
-		{"recorded_anchor_allowed", r.head, headRule{kind: headRelayRecorded, remote: remote, orAnchor: true}, 0, true},
-		{"recorded_anchor_refused", r.head, headRule{kind: headRelayRecorded, remote: remote}, 0, false},
-		{"recorded_no_remote", record, headRule{kind: headRelayRecorded}, 0, false},
+		{"fixed", fix, headRule{kind: headRelayFixed, remote: remote}, 1, nil},
+		{"fixed_is_anchor", r.head, headRule{kind: headRelayFixed, remote: remote}, 0, ErrGitStateChanged},
+		{"fixed_two_commits", record, headRule{kind: headRelayFixed, remote: remote}, 0, ErrGitStateChanged},
+		{"fixed_merge", merge, headRule{kind: headRelayFixed, remote: remote}, 0, ErrGitStateChanged},
+		{"fixed_no_remote", fix, headRule{kind: headRelayFixed}, 0, ErrInvalidInput},
+		{"recorded", record, headRule{kind: headRelayRecorded, remote: remote}, 2, nil},
+		{"recorded_named", record, headRule{kind: headRelayRecorded, commit: record, remote: remote}, 2, nil},
+		{"recorded_other_named", record, headRule{kind: headRelayRecorded, commit: fix, remote: remote}, 0, ErrGitStateChanged},
+		{"recorded_tree_changed", treeChanged, headRule{kind: headRelayRecorded, remote: remote}, 0, ErrGitStateChanged},
+		{"recorded_on_record", second, headRule{kind: headRelayRecorded, remote: remote}, 0, ErrGitStateChanged},
+		{"recorded_is_fix", fix, headRule{kind: headRelayRecorded, remote: remote}, 0, ErrGitStateChanged},
+		{"recorded_anchor_allowed", r.head, headRule{kind: headRelayRecorded, remote: remote, orAnchor: true}, 0, nil},
+		{"recorded_anchor_refused", r.head, headRule{kind: headRelayRecorded, remote: remote}, 0, ErrGitStateChanged},
+		{"recorded_no_remote", record, headRule{kind: headRelayRecorded}, 0, ErrInvalidInput},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			w, _ := newTestWorktree(t, r.Dir, r.Home)
 			commits, wantRemote, err := headChecks[tc.rule.kind](w, t.Context(), base, tc.head, tc.rule)
-			if (err == nil) != tc.ok {
-				t.Fatalf("check = %v, want ok %t", err, tc.ok)
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("check = %v, want %v", err, tc.want)
 			}
-			if tc.ok && (commits != tc.commits || wantRemote != remote) {
+			if tc.want == nil && (commits != tc.commits || wantRemote != remote) {
 				t.Errorf("check = %d, %s; want %d, %s", commits, wantRemote, tc.commits, remote)
 			}
 		})

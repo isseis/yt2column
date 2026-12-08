@@ -1263,7 +1263,12 @@ func TestStopKinds(t *testing.T) {
 			return r
 		},
 	}
-	maps.Copy(situations, relayStopSituations())
+	for kind, situation := range relayStopSituations() {
+		if _, dup := situations[kind]; dup {
+			t.Fatalf("stop kind %s has two situations", kind)
+		}
+		situations[kind] = situation
+	}
 	for _, kind := range fixprguard.StopKinds() {
 		t.Run(kind, func(t *testing.T) {
 			t.Parallel()

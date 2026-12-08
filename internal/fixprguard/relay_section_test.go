@@ -4,6 +4,7 @@ package fixprguard
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,6 +27,20 @@ func newRelayRecorded(t *testing.T) relayRecorded {
 		t.Fatalf("RelayRecord: %v", err)
 	}
 	return relayRecorded{relayFixed: f, record: result.Commit}
+}
+
+// forgeRecord replaces the record commit with one of the same tree and
+// parent whose message is edit of the record's, checked out.
+func (f *relayRecorded) forgeRecord(t *testing.T, edit func(string) string) {
+	t.Helper()
+	_, message, _ := strings.Cut(f.r.Git("cat-file", "commit", f.record), "\n\n")
+	edited := edit(message)
+	if edited == message {
+		t.Fatal("forgeRecord: the edit changed nothing")
+	}
+	tree := strings.TrimSpace(f.r.Git("rev-parse", f.fix+"^{tree}"))
+	f.record = strings.TrimSpace(f.r.Git("commit-tree", tree, "-p", f.fix, "-m", strings.TrimSuffix(edited, "\n")))
+	f.r.Git("reset", "-q", "--hard", f.record)
 }
 
 // relayGH is a fake gh answering steps, and the fake to read its calls from.
@@ -211,6 +226,14 @@ func TestRelayPushChecks(t *testing.T) {
 			f.r.Git("reset", "-q", "--hard", f.record)
 			return nil
 		}, func(f relayRecorded) string { return f.record }, ErrGitStateChanged},
+		{"record_fixed_differs", func(t *testing.T, f *relayRecorded) []cmdrunnertestutil.Step {
+			f.forgeRecord(t, func(m string) string { return strings.Replace(m, "fixed F1)", "fixed F2)", 1) })
+			return nil
+		}, func(f relayRecorded) string { return f.record }, ErrGitStateChanged},
+		{"record_line_altered", func(t *testing.T, f *relayRecorded) []cmdrunnertestutil.Step {
+			f.forgeRecord(t, func(m string) string { return strings.Replace(m, "; fixed", "; Closes #12; fixed", 1) })
+			return nil
+		}, func(f relayRecorded) string { return f.record }, ErrGitStateChanged},
 		{"fix_message_forged", func(t *testing.T, f *relayRecorded) []cmdrunnertestutil.Step {
 			tree := strings.TrimSpace(f.r.Git("rev-parse", f.fix+"^{tree}"))
 			subject := RelayCommitSubject(mustPR(t), f.prompt.PromptID)
@@ -296,7 +319,6 @@ func TestRelayPRConditionsStop(t *testing.T) {
 // with the prompt's records kept.
 func TestRelaySectionStops(t *testing.T) {
 	t.Parallel()
-	big := strings.Repeat("x", maxTextFileBytes)
 	for _, tc := range []struct {
 		name  string
 		text  string
@@ -325,7 +347,7 @@ func TestRelaySectionStops(t *testing.T) {
 			return sectionSteps(t, f.r.head, "ping @CodeRabbitAI\n", false)
 		}, nil, ErrCurrentBodyMention},
 		{"body_too_large", sectionText, true, func(t *testing.T, f relayFix) []cmdrunnertestutil.Step {
-			return sectionSteps(t, f.r.head, big[:maxTextFileBytes-10], false)
+			return sectionSteps(t, f.r.head, strings.Repeat("x", maxTextFileBytes-10), false)
 		}, nil, ErrBodyTooLarge},
 		{"text_opens_code_block", "```\nunclosed\n", true, func(t *testing.T, f relayFix) []cmdrunnertestutil.Step {
 			return sectionSteps(t, f.r.head, "intro\n", false)
@@ -349,7 +371,9 @@ func TestRelaySectionStops(t *testing.T) {
 			if tc.edit != nil {
 				tc.edit(t, f)
 			}
-			if tc.name == "text_opens_code_block" {
+			// A text other than sectionText is to pass the checks before the
+			// write, so only the check after the edit can stop it.
+			if tc.text != sectionText {
 				if _, err := readSectionFile(writeTextFile(t, tc.text)); err != nil {
 					t.Fatalf("the text fails the checks before the write: %v", err)
 				}
@@ -386,6 +410,8 @@ func TestReadSectionFile(t *testing.T) {
 		{"plain", "- a\n- b `code`\n\ntext\n", true},
 		{"at_sign", "a@b\n", false},
 		{"less_than", "a <!-- b -->\n", false},
+		// Every rejected mention starts with '@', so the '@' rule refuses it
+		// before the mention check; this row pins that the text is refused.
 		{"mention", "ping CODEX\n@codex\n", false},
 		{"closing_keyword", "Closes #3\n", false},
 		{"heading_first", "# Title\n", false},
@@ -499,8 +525,12 @@ func TestCheckExpectHead(t *testing.T) {
 		{record, prompt, false, false},
 		{record, other, true, false},
 	} {
-		if err := checkExpectHead(prompt, tc.head, tc.expect, tc.check); (err == nil) != tc.ok {
-			t.Errorf("checkExpectHead(head %s, expect %s, check %t) = %v, want ok %t", tc.head, tc.expect, tc.check, err, tc.ok)
-		}
+		t.Run(fmt.Sprintf("head_%s_expect_%s_check_%t", tc.head, tc.expect, tc.check), func(t *testing.T) {
+			t.Parallel()
+			err := checkExpectHead(prompt, tc.head, tc.expect, tc.check)
+			if tc.ok && err != nil || !tc.ok && !errors.Is(err, ErrHeadDrift) {
+				t.Errorf("checkExpectHead = %v, want ok %t (else head-drift)", err, tc.ok)
+			}
+		})
 	}
 }

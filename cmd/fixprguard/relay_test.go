@@ -210,8 +210,9 @@ func decodeMap(t *testing.T, run *testRun) map[string]any {
 }
 
 // TestRelayRunThrough runs every relay subcommand in order through the
-// command line, fixing F1, and checks each output and that none carries the
-// marker of the result file or the PR body.
+// command line, fixing F1, and checks each output and that relay-section's
+// outputs do not carry the marker of the PR body (relay-take's output and the
+// result file's marker are TestRelayTakeOutputOmitsMarker's).
 func TestRelayRunThrough(t *testing.T) {
 	t.Parallel()
 	r := newRelayRepo(t)
@@ -444,7 +445,10 @@ func TestRelayUsageErrors(t *testing.T) {
 		"changes_fix_zero":    with(cmdRelayChanges, "--fix", "F0", testPR),
 		"changes_no_fix":      with(cmdRelayChanges, testPR),
 		"changes_token_bad":   args(cmdRelayChanges, "--token", "x", "--result-digest", strings.Repeat("a", 64), "--fix", "F1", testPR),
-		"finish_no_message":   with(cmdRelayFinish, "--fix", "F1", "--judged-set", "j", testPR),
+		// The one row two layers refuse: without the required flag the
+		// library reads the file "" before git and refuses it with exit 2 too;
+		// the row pins the exit code of the omitted flag, not one layer.
+		"finish_no_message":   with(cmdRelayFinish, "--fix", "F1", "--judged-set", strings.Repeat("a", 64), testPR),
 		"record_leading_zero": with(cmdRelayRecord, "--necessary", "01", "--optional", "0", "--rejected", "0", "--unverified", "0", "--fixed", "F1", testPR),
 		"record_negative":     with(cmdRelayRecord, "--necessary", "-1", "--optional", "0", "--rejected", "0", "--unverified", "0", "--fixed", "F1", testPR),
 		"record_plus":         with(cmdRelayRecord, "--necessary", "+1", "--optional", "0", "--rejected", "0", "--unverified", "0", "--fixed", "F1", testPR),
