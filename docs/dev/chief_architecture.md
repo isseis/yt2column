@@ -405,7 +405,7 @@ flowchart TD
 - 標準エラーが、定義の呼び出しにあるサブコマンド、フラグ、またはフラグの値を `chief` コマンドが知らないと述べている。
 - 標準エラーに Go の実行時のパニックのスタックトレースがある。パニックも終了コード `2` になる。
 
-**戻し方。** chief の worktree を `main` に更新してから、`main` から `chief` コマンドを入れ直し、`/chief` を起動し直す。順は [chief_guide.md](guides/chief_guide.md) の 2 章にある。
+**戻し方。** chief の worktree を `main` に更新してから、`main` から `chief` コマンドを入れ直し、`/chief` を起動し直す。動いている `/staff` のセッションも終えて起動し直す（古い定義の番号のままだと `protocol_mismatch` で拒まれる）。順は [chief_guide.md](guides/chief_guide.md) の 2 章にある。
 
 ### 4.9. テストのしかた
 
