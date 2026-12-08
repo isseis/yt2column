@@ -141,7 +141,7 @@ CI と、CI と同じ形の実行経路は次のとおりである。
 - **AC-02**: `.pre-commit-config.yaml` の `go-test` フックの `entry` は、`tools/without-git-exec-path.sh` の後に、`make test` の最初の `go test` コマンド（`go test`、`make test` のフラグ、`./...`）をそのまま続けたものに等しい。マージの基点からの `.pre-commit-config.yaml` の差分は、`go-test` フックの `entry` の行と、そのフックの説明のコメントに限られる。
 - **AC-03**: `make doc-guard` の `go test` のフラグは `make test` のフラグに等しく、`-race` を持たない。マージの基点からの `Makefile` の差分に、`DOC_GUARD_PKGS` の値の変更は含まれない。
 - **AC-04**: `make test-product` と `make test-dev` の `go test` のフラグは `make test` のフラグに等しく、`-race` を持たない。`make test-product` は、その後に `make test-parse-norace` を走らせる。
-- **AC-05**: マージの基点からの本タスクの差分に、`.github/workflows/` の下のファイルの変更は含まれない。`make test-product-ci`・`make test-dev-ci` の `go test` のフラグは `-tags test`・`-race`・`-count=1` を持つ。`make test-ci` の `go test` のフラグは `-tags test`・`-race`・`-count=1` を持ち、`./...` を走らせる。`make doc-guard-ci` の `go test` のフラグは `-race` を持たない。
+- **AC-05**: マージの基点からの本タスクの差分に、`.github/workflows/` の下のファイルの変更は含まれない。マージの基点からの `Makefile` の差分に、`test-product-ci`・`test-dev-ci`・`test-ci`・`doc-guard-ci` のレシピの変更は含まれない。そのため、これらのターゲットは今のフラグ（§1 の表）のまま走り、`make test-product-ci`・`make test-dev-ci` の `go test` のフラグは `-tags test`・`-race`・`-count=1` を持つ。`make test-ci` の `go test` のフラグは `-tags test`・`-race`・`-count=1` を持ち、`./...` を走らせる。`make doc-guard-ci` の `go test` のフラグは `-race` を持たない。
 
 #### F-002: `-race` 付きの全体の実行を明示して走らせる `make test-race` を設ける
 
@@ -223,7 +223,7 @@ F-001・F-002 の関係が後の変更で崩れたときに気付けるよう、
   - `make test`・pre-commit の `go-test` フック・`make doc-guard`・`make test-product`・`make test-dev` が `-race` なしで走ること。
   - `make test-race` が走らせるもの。並行処理を変えたときなどに明示して走らせ、手順の義務ではないこと。マージの前の `-race` 付きの実行は CI が行うこと。
   - CI のテストのジョブが `-race` 付きであること。
-  - パーサの時間の期限と線形時間のテストの時間比が、`make test-parse-norace` でだけ判定されること。
+  - パーサの時間の期限と線形時間のテストの時間比が、`-race` なしのビルドで、環境変数 `YT2COLUMN_TEST_TIMING` が判定を求める実行でだけ判定されること（F-003、AC-08、AC-09）。その環境変数を設定するターゲットが `make test-parse-norace` であること。
 
   「Development Notes」の pre-commit の `go test` の記述は、「Test Commands」の記述と食い違わない。
 - **AC-21**: 変えた実行経路の `-race` の有無と時間の判定を述べている `Makefile`・`.pre-commit-config.yaml`・`internal/devguard`・`internal/testsplit`・`internal/transcript`・`internal/publisher`（`display_render_race_test.go` と `testutil`）・`internal/writer/testutil` のコメントは、実装の後の状態と食い違わない。
