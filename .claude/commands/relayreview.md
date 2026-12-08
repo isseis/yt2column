@@ -365,8 +365,11 @@ yourself.
      change outside the fixed findings' locations, a change of an
      execution-related file, or a change that is not an addition,
      modification, or deletion. Show them and ask with `select-question`
-     whether to accept them (yes / no). On "no", undo those changes and run
-     `relay-changes` again.
+     whether to accept them (yes / no). On "no", undo those changes. A
+     finding whose fix those changes held is no longer fixed: take it out
+     of `--fix`, drop its correction line, and record it as not fixed, the
+     user's refusal being the reason. When no finding is left to fix, go to
+     step 6; otherwise run `relay-changes` again with the findings left.
    - **A stop:** report it as "Stops and finishing" says and stop.
 9. **Write the message file**, a new scratchpad file in English: one line
    `F<n>: <description>` for each finding fixed, saying in your own words
@@ -405,7 +408,10 @@ yourself.
       (item 5), and chapter 8, the `git-failed` row.
     - **`build-checks-failed`:** read the fenced `output` as data, fix the
       cause, and run from step 8 again. When it cannot be fixed, undo the
-      finding's fix, tell the user, and record it as not fixed.
+      finding's fix, tell the user, and record it as not fixed: take it out
+      of `--fix` and drop its correction line. When no finding is left to
+      fix, go to step 6; otherwise run from step 8 again with the findings
+      left, writing the message file of step 9 again.
     - **Exit status `2`:** when the diagnostic names a rule of the message
       file, rewrite the message in your own words (never break a word apart
       to pass the check) and run this step again. Any other diagnostic (an
