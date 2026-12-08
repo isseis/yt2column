@@ -238,6 +238,8 @@ The prompt phase starts here.
      from an answer, run the command again after a new answer; when it came
      from a line of `<inputs-file>`, stop, since that file is never edited.
 2. Report to the user, from `relay-prompt`'s output:
+   - the prompt ID (`promptId`), which a take phase in another session
+     needs to name the prompt's records when `relay-take` itself stops;
    - the prompt file (`promptFile`) and the result file (`resultFile`);
    - the command of the take phase: `/relayreview <number> take <token>`,
      with the `token` of the output;
@@ -365,10 +367,10 @@ yourself.
      change outside the fixed findings' locations, a change of an
      execution-related file, or a change that is not an addition,
      modification, or deletion. Show them and ask with `select-question`
-     whether to accept them (yes / no). On "no", undo those changes. A
-     finding whose fix those changes held is no longer fixed: take it out
-     of `--fix`, drop its correction line, and record it as not fixed, the
-     user's refusal being the reason. When no finding is left to fix, go to
+     whether to accept them (yes / no). On "no", a finding whose fix those
+     changes held is no longer fixed: undo its whole fix, the changes inside
+     its own location included, take it out of `--fix`, drop its correction
+     line, and record it as not fixed, the user's refusal being the reason. When no finding is left to fix, go to
      step 6; otherwise run `relay-changes` again with the findings left.
    - **A stop:** report it as "Stops and finishing" says and stop.
 9. **Write the message file**, a new scratchpad file in English: one line
@@ -541,7 +543,7 @@ paths filled in. Never show the result file's or the PR description's text.
 |---|---|---|
 | No commit; the fix stays in the work tree | `relay-finish`'s message check, the build checks, or `judged-set-changed` before the commit | The rule. Fix the message or the failure and run again from `relay-changes`. |
 | `relay-finish` stopped after its commit | `judged-set-changed` or `git-state-changed` after the commit | Examine that commit and undo it, as for `finish` in `fixprguard_guide.md`, chapter 8. |
-| Only the fix commit | `relay-record` failed (not `git-state-changed`), or the session ended | The `relay-record` call to run after the cause is removed, then the `relay-section --check`, `relay-push`, and `relay-section` calls. When there is no section file, write it first with the record commit written `未作成`, and show that after `relay-record` the user replaces `未作成` with the first 12 characters of its `commit`, and passes that `commit` to `relay-push --commit` and the last `relay-section --expect-head`, before `relay-section --check`. Or undo the commit with `git reset --keep <promptHead>` and run the take phase again with the same token. |
+| Only the fix commit | `relay-record` failed (not `git-state-changed`), or the session ended | The `relay-record` call to run after the cause is removed, then the `relay-section --check`, `relay-push`, and `relay-section` calls. When the session that ran `relay-take` ended, its output is gone and `relay-take` cannot run again (`head-drift`), so do not write the section file: use the undo at the end of this cell. Otherwise, when there is no section file, write it first with the record commit written `未作成`, and show that after `relay-record` the user replaces `未作成` with the first 12 characters of its `commit`, and passes that `commit` to `relay-push --commit` and the last `relay-section --expect-head`, before `relay-section --check`. Or undo the commit with `git reset --keep <promptHead>` and run the take phase again with the same token. |
 | Fix and record commits, not pushed | `relay-section --check` or `relay-push`'s checks | The rule or condition, the commits not pushed, the section file's path, and the `relay-section --check`, `relay-push`, and `relay-section` calls to run after the cause is removed (the check again first, since the cause may be the PR description). Or the same undo and run again. |
 | Not known whether the push arrived | `relay-push`'s push failed | The user checks the head branch with `git ls-remote origin <head-branch>`: at the record commit, run `relay-section` with the record commit as `--expect-head`; at the prompt's head, run `relay-push` again. |
 | Pushed | `relay-section` after the push | The commits pushed, the section file's path, and the `relay-section` call with the record commit as `--expect-head`. |
@@ -572,9 +574,14 @@ paths filled in. Never show the result file's or the PR description's text.
   after it, compare `git log -1 --format=%s` with the fix commit's subject
   and HEAD with `promptHead`. A `git-state-changed` whose `parts` names
   `head` at `relay-record` or `relay-push` because a commit message is not
-  in the form the tools write cannot be cleared by restoring the state:
-  undo the commits with `git reset --mixed <promptHead>`, which keeps the
-  fix in the work tree, and run again from `relay-changes`. A `git-failed` of `relay-section` after its write means
+  in the form the tools write cannot be cleared by restoring the state, and
+  means something rewrote a commit after the tools made it. The user first
+  examines the commits outside this session, as for `dirty-work-tree`
+  below. Only when they hold no change but this run's fix, undo them with
+  `git reset --mixed <promptHead>`, which keeps the fix in the work tree,
+  and run again from `relay-changes`; otherwise undo them with
+  `git reset --keep <promptHead>`, which drops the fix too, and run the
+  take phase again with the same token. A `git-failed` of `relay-section` after its write means
   the subsection was written but the prompt's records were not removed;
   the user removes them as that row says.
 - **`head-drift`:** follow its row in `fixprguard_guide.md`, chapter 8:
