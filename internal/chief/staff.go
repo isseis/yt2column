@@ -85,6 +85,7 @@ const (
 	staffRunChanged         = "run_changed"
 	staffPaneAmbiguous      = "pane_ambiguous"
 	staffPaneGone           = "pane_gone"
+	staffSessionChanged     = "session_changed"
 	staffHerdrUnreadable    = "herdr_unreadable"
 	staffTranscript         = "transcript_unreadable"
 	staffAgentsNotWaiting   = "agents_not_waiting"
@@ -1546,7 +1547,11 @@ func (n *staffNext) awaitEnd(ctx context.Context, start AssignmentStart, prog st
 		if i < 0 {
 			return described(n.keep(StaffStopUnreadable, staffPaneGone)), nil
 		}
-		if agents[i].Status == AgentIdle || agents[i].Status == AgentDone {
+		dest := agents[i]
+		if prog.session != nil && dest.Session != *prog.session {
+			return described(n.keep(StaffStopHumanInput, staffSessionChanged)), nil
+		}
+		if (dest.Status == AgentIdle || dest.Status == AgentDone) && n.backgroundSettled(ctx, dest) {
 			break
 		}
 		if n.waited >= limit {
@@ -1558,6 +1563,26 @@ func (n *staffNext) awaitEnd(ctx context.Context, start AssignmentStart, prog st
 	}
 	out, err := n.result(ctx, step, start, prog)
 	return described(out), err
+}
+
+// backgroundSettled reports whether the destination agent, waiting for
+// input, has no background run of its session left. Contract: a Claude Code
+// session counts as settled only when its transcript reads
+// BackgroundRunsNone; a transcript missing, unreadable, or with a run left
+// is not settled, so the wait goes on to its limit.
+func (n *staffNext) backgroundSettled(ctx context.Context, dest Agent) bool {
+	if dest.Kind != paneinput.AgentClaudeCode {
+		return true
+	}
+	path, err := transcriptPath(n.deps.Env, dest.Dir, dest.Session)
+	if err != nil {
+		return false
+	}
+	data, err := readCompleteTranscript(ctx, n.deps.Sleep, path, sessionTranscriptLimit)
+	if err != nil {
+		return false
+	}
+	return readBackgroundRuns(data) == BackgroundRunsNone
 }
 
 // agentKindOf returns the agent kind an assignment record names.

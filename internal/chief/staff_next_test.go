@@ -623,3 +623,104 @@ func TestStaffNextRecheckBeforeWrite(t *testing.T) {
 		})
 	}
 }
+
+// TestStaffNextWaitsForBackgroundRuns checks that a Claude Code worker that
+// waits for input with a background run of its session left has not ended
+// its assignment: the call goes on waiting until the run's notification is
+// delivered, and a transcript it cannot read keeps it waiting to the limit.
+func TestStaffNextWaitsForBackgroundRuns(t *testing.T) {
+	cases := []struct {
+		name  string
+		later string
+		want  func(t *testing.T, out StaffNextOutcome, polls int)
+	}{
+		{
+			name:  "notification delivered",
+			later: deliveredLine("b1"),
+			want: func(t *testing.T, out StaffNextOutcome, polls int) {
+				if out.Kind != StaffNextAssigned || out.Outcome != AssignmentOutcomeNoThreads {
+					t.Errorf("outcome = %+v; want the assignment ended with no threads", out)
+				}
+				if polls != 6 {
+					t.Errorf("the call read the end after %d polls; want 6, when the run's notification came", polls)
+				}
+			},
+		},
+		{
+			name:  "transcript unreadable",
+			later: `{"type":`,
+			want: func(t *testing.T, out StaffNextOutcome, _ int) {
+				if out.Kind != StaffNextStopped || out.Stop != StaffStopTimeout {
+					t.Errorf("outcome = %+v; want a timeout", out)
+				}
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newStaffWorld(t)
+			w.threads = []bool{false}
+			deps := w.finish()
+			w.start(deps)
+			run := w.active(deps).Run
+			polls := 0
+			w.onSleep = func(_ time.Time, d time.Duration) {
+				if d != staffPollInterval || len(w.typed[w.claude.Pane]) == 0 {
+					return
+				}
+				switch polls++; polls {
+				case 2:
+					// The worker ends its response while a command it
+					// started runs in the background.
+					w.appendTranscript(w.claude, bashStartLine("b1"))
+					w.idle(w.claude)
+					w.threads = []bool{true}
+				case 6:
+					w.appendTranscript(w.claude, tc.later)
+				}
+			}
+			out := staffNextOK(t, deps)
+			tc.want(t, out, polls)
+			if out.Kind == StaffNextStopped {
+				if as := w.assignments(deps, run); len(as) != 1 || as[0].End != nil {
+					t.Errorf("assignments = %+v; want the one sent, with no end", as)
+				}
+			}
+		})
+	}
+}
+
+// TestStaffNextSessionChanged checks that a worker whose session changes
+// while staff waits for the assignment's end, as after a human's /clear,
+// stops the workflow as human input with the records kept and nothing more
+// typed.
+func TestStaffNextSessionChanged(t *testing.T) {
+	w := newStaffWorld(t)
+	w.threads = []bool{false}
+	deps := w.finish()
+	w.start(deps)
+	run := w.active(deps).Run
+	polls := 0
+	w.onSleep = func(_ time.Time, d time.Duration) {
+		if d != staffPollInterval || len(w.typed[w.claude.Pane]) == 0 {
+			return
+		}
+		if polls++; polls == 2 {
+			w.claude.Session = "00000000-0000-4000-8000-0000000000ff"
+			w.idle(w.claude)
+		}
+	}
+	out := staffNextOK(t, deps)
+	if out.Kind != StaffNextStopped || out.Stop != StaffStopHumanInput || out.Detail != staffSessionChanged || out.Released {
+		t.Errorf("outcome = %+v; want a human_input stop for the changed session, not released", out)
+	}
+	if state := w.activeState(deps); state != StaffActivePresent {
+		t.Errorf("staff-active = %v; want it kept", state)
+	}
+	if as := w.assignments(deps, run); len(as) != 1 || as[0].End != nil {
+		t.Errorf("assignments = %+v; want the one sent, with no end", as)
+	}
+	if got := w.rec.prompts(); len(got) == 0 || got[len(got)-1] != w.claude.Pane+" /fixpr 42" {
+		t.Errorf("prompts = %q; want nothing typed after /fixpr", got)
+	}
+}

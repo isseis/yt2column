@@ -121,6 +121,17 @@
 
 **型の構築の経路（設計書 3.1 の型での振り分け）:** 振り分けに使う新しい型は `internal/chief` に置き、葉のパッケージへは移さない。型が `internal/chief` の記録・Herdr・送信の処理と結びつくためである。代わりに、パッケージの中のすべての複合リテラルと項目への代入を調べる今のガード（`internal/chief/construction_test.go` の `guardedTypes`）に、それぞれの型とその唯一の構築子を足す。対象は、staff の行（`StaffRoute`。ステップ 2-1）、staff の pane の記録の確かめの結果（ステップ 2-2）、祖先の照合の結果を型で表すときはその型（ステップ 5-1）、ワークフローの定義の型（`StaffWorkflow`・`StepSpec`・`Transition`。ステップ 5-3）、`StaffPaneWriter` と staff の記録の書き手（ステップ 5-4。送信の間に変わる値は守らない別の型に持たせる）である。`paneinput.Command` と `paneinput.Prompt` は今のとおり葉のパッケージの構築子だけで作られ、`StaffPaneWriter` は `paneinput.Prompt` だけを受け取る（設計書 3.10.1）。
 
+### 1.5. 実装の際に決めたこと（2026-12-08）
+
+-   **依頼の終わりの判定（AC-08a、設計書 3.10 のフェーズ 11。ステップ 6-4）:**
+    -   **決定と理由:** 依頼が終わったとするのは、送り先のエージェントが入力を待つ状態に戻り、質問で止まっておらず、そのエージェントが始めたバックグラウンドの実行が 1 つも残っていないときとする。Claude Code の pane では、送ったセッションの transcript で、ハーネスが書くバックグラウンドの実行の始まりのすべてに、終わりの通知か止めた記録があることを確かめる。OpenCode の pane では、バックグラウンドの実行が残っていることを示す画面の表示を、PR-6 の実装の前に人が見本を採って確かめ、その表示で判定する。理由は、Claude Code も OpenCode も、長い実行（`fixprguard finish`、CI の待ち、ビルドの確かめ）をバックグラウンドで動かし、その間は応答を終えて入力を待つ状態に戻るためである（`.claude/commands/_lib/harness-claude.md` の 11、`.claude/commands/_lib/harness.md` の OpenCode の 11）。入力を待つ状態だけで判定すると、コマンドの途中を終わりと読み、`/fixpr` の途中で止めて staff 稼働中を解くか、まだ動いているセッションに次の依頼を打つ。transcript の記録はハーネスが書くもので、ワーカーの報告の文ではないので、結果の種類を報告の文で決めないこと（ADR-0058）と食い違わない。記録の形が読めないときは、終わったとしない（上限で時間切れとして止める。止める側）。
+    -   **採らなかった案:** コマンドの最後の報告の形（`/runpr` の NEXT、`/fixpr` の Final report）で判定する案。ワーカーの報告の文で終わりを決めることになり、`fixpr.md` に決まった行を足す必要もある。先に Herdr の状態を観測してから方式を決める案。
+    -   **ADR の判断:** [ADR-0058](../../dev/adr/0058-staff-workflow.md) を更新する（依頼の終わりの読み方は、staff の振る舞いと chief の読み取りの範囲を縛るため）。
+-   **依頼の途中のセッションの交代（AC-08a、設計書 3.10 のフェーズ 11。ステップ 6-4）:**
+    -   **決定と理由:** 依頼の終わりを待つ間に、送り先の pane のセッションが送ったときのものから替わったとき（人の `/clear` など）は、終わりとせず「人の入力」を理由に止め、staff 稼働中と依頼の始めの記録を残す。送ったときのセッションが分かる送り先（Claude Code）で確かめる。理由は、新しいセッションの入力待ちを元の依頼の終わりと読むと、人が途中で取り消した依頼を終わったものとしてワークフローを進めるためである。
+    -   **採らなかった案:** セッションが替わっても終わりと読み、PR の状態から次を決める案。
+    -   **ADR の判断:** ADR-0058 を更新する（上と同じ決定の一部）。
+
 ## 2. 実装の手順 (Implementation Steps)
 
 ### フェーズ 1: モデルの ID のパターンの読み取りを共有のパッケージへ移す
@@ -458,9 +469,18 @@ PR-4 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 -   [x] PR-3 のマージの後なので、`runpr.md` の step 1 が示す `--staff` の引数の形が `NewStaffRunpr` の文と等しいことを確かめる文書の値のテストを足す（`internal/chief/runpr_next_doc_test.go` と同じく `runpr.md` を読む）。
 -   **完了の条件:** `make test`・`make lint`・`make deadcode` が通る。
 
+#### ステップ 6-4：依頼の終わりの判定（1.5 の決定）
+
+-   **変えるファイル:** `internal/chief/screen_transcript_background.go`（新）・`screen_transcript_background_test.go`（新）、OpenCode の画面の読み取り、`internal/chief/testdata/transcript/` と `internal/chief/testdata/screens/` の見本、`internal/chief/staff.go`・`staff_next_test.go`、`CLAUDE.md`、`docs/dev/adr/0058-staff-workflow.md`、`docs/dev/chief_architecture.md`
+-   [x] Claude Code の transcript から、セッションが始めたバックグラウンドの実行（`Bash` の結果の `backgroundTaskId`、非同期のサブエージェントの結果の `agentId`）のうち、終わりの通知（`origin` が `task-notification` の行とアタッチメント）も止めた記録（`TaskStop` の結果の `task_id`）もないものがあるかを読む読み取りを足す。見本の行は、ハーネスが書く記録の形を写して、テストの中で組む。
+-   [ ] OpenCode の画面で、バックグラウンドの実行が残っていることを示す表示を、人が採った見本で確かめ、その読み取りを足す。
+-   [ ] フェーズ 11 で、入力を待つ状態に加えて、上の読み取りで残りがないときだけ終わりとし、読めないときは終わりとしない。送ったときのセッションが分かる送り先で、セッションが替わったら「人の入力」で止め、staff 稼働中と依頼の始めの記録を残す。
+-   [ ] `CLAUDE.md` の chief の画面の読み取りの例外、ADR-0058、`chief_architecture.md` を合わせる。
+-   **完了の条件:** 実行が残る間は終わりとしない場合、すべての実行に終わりの通知か止めた記録があれば終わりとする場合、読めない行があれば終わりとしない場合、セッションが替わって止まる場合のテストがある。`make test`・`make lint`・`make deadcode` が通る。
+
 ### PR-6 作成ポイント: staff subcommands
 
-**対象ステップ**: 6-1 / 6-2 / 6-3
+**対象ステップ**: 6-1 / 6-2 / 6-3 / 6-4
 
 **推奨タイトル**: `feat(0149): staff のサブコマンド staff-start・staff-next・staff-release を足す`
 
@@ -1308,3 +1328,4 @@ index 1079acfdfea8215d6f9e84b3a8f1ff69af1dfdb3..8e814cdb57e3bb5f26f74fa583670ff3
 ## 変更履歴
 
 - 2026-12-04 承認（isseis、#1332）
+- 2026-12-08 セッション中の再承認：依頼の終わりの判定に、バックグラウンドの実行が残っていないことと、送り先のセッションが替わっていないことを加え、ステップ 6-4 を足した（isseis、#未記入）

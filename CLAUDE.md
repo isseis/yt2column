@@ -679,7 +679,12 @@ its security rules in `docs/dev/security.md` §8.
   option or carries human text or annotations (an answer of an unverifiable
   shape counts as human input), of matching the human-origin lines of a
   session confirmed after `/clear` against the command staff sent in the
-  assignment record (mismatched and unreadable lines count as human input), and of the text of the last finished response; the
+  assignment record (mismatched and unreadable lines count as human input), of the background
+  runs a session started and whether each has its end notification or a stop
+  (a run's start, end, and stop are read only from the records Claude Code
+  writes for them, never from the agent's text, and a line of another shape
+  makes the answer unreadable, which staff reads as not ended), and of the
+  text of the last finished response; the
   transcript is also read for the command the human last typed among the six
   task commands and `/fixpr`, which is shown as the running command, while
   the conditions of the automatic `/mergemain` send and the warning of a
