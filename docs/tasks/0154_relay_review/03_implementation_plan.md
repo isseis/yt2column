@@ -133,7 +133,10 @@
         -   `EXTRACT_PATHS`（`.claude/commands/_lib/decide-launcher.sh:49-61`）は 11 パス（`go.mod`、`cmd/decide`、`internal/decide`、`internal/modelpattern`、`internal/planmarker`、`internal/cmdrunner`、`internal/tasknaming`、`internal/fixprroute`、`internal/strictjson`、`internal/gitstate`、`internal/gitmerge`）。
         -   ガードのテスト: `TestDecideLauncherRealDecide`（`internal/devscripts/decide_launcher_test.go:228`）、`TestDecideLauncherOfflineAndStdlibOnly`（`:290`）、`TestCheckNonStandardExact`（`internal/godepstest/godepstest_test.go:120-135`）、`TestDecideToolCallForm`（`internal/devguard/review_records_test.go:31`）、`TestRecordLinePrefixesDistinct`（`:202`）、`decideRuns`（`:352`）、`decideToolNames`（`:396`）、`namesDecideTool`（`:409`）、`postingCommand`/`TestPostingCommandsInventory`（`review_mention_docs_test.go:195,260`）、`TestInstructionDocPaths`（`docpaths_test.go:38`）、`TestFixprguardCallSites`（`fixpr_docs_test.go:245`）、`TestSkillsMatchCommands`（`skills_docs_test.go:201`）、`TestPackageReferenceListsPackages`（`internal/pipeline/pipeline_test.go:633`）。
 -   **ステップ 1-4 の実装で決めたこと（人には問うていない。PR のレビューで確かめる）:** `relay-inputs` は、中身のないコミット（設計書 3.2 の「記録の行の読み方」）を、`author missing` だけでなく `must-see` からも除く（`internal/decide/relay_inputs.go` の `collectUncoveredRelayCommits`）。設計書 3.2 の表と要件 AC-12 は、`must-see` に中身のないコミットを除くかを書いていない。除く理由: 最後の `run` の記録の後には、記録のコミット（空のコミット）や計画書のチェックボックスだけを付けるコミットが必ず続くので、除かなければそれらが毎回 `must-see` に並ぶ。`review-records` の `cross-check` モードも、同じ規則 1 で、これらのコミットをクロスチェックが見る必要のないコミットとしている。`README.en.md` だけを変えるコミットも同じ規則で除かれるが、`README.md` の変更を訳したものであり、`README.md` の変更のコミットは `must-see` に残る。
--   **ステップ 2-2 の `build/` の下の読み書きの確かめ（2026-12-07）:** `go.mod` の版は `go 1.26.5`、手元のツールチェーンは `go1.27.1 darwin/arm64`（macOS 26.6.2）。`os.OpenRoot`・`Root.Link`・`Root.Lstat`・`Root.OpenFile` と `syscall.O_DIRECTORY`・`O_NOFOLLOW`・`O_NONBLOCK` はこの版で使え、`relay_files_test.go` の `TestOpenBuildDir`・`TestWriteBuildFile`・`TestReadBuildFile`・`TestCreateNewFile` が手元の macOS で通った。Linux での結果は、PR-2 の CI の結果を見てから書き足す。
+-   **ステップ 3-1 始める前の確かめ（2026-12-08、基準 `origin/main` コミット `cdb682d9a00122a9008490f301b117b2bf5fcc82`）:**
+    -   **`fixprguard` の入れ直し:** 利用者が、PR-3（#1362）のマージの後に `fixprguard` を `main` から入れ直したと答えた（`~/go/bin/fixprguard` の更新時刻は 2026-12-08 15:55 で、マージの 15:49 より後）。プロトコル番号は `const Protocol = 11`（`internal/fixprguard/types.go:21`）。
+    -   **マージの前のクロスチェックの名前と呼ばれ方:** 日本語の名前は「マージの前のクロスチェック」、英語の名前は merge gate（`docs/translation_glossary.md` の用語の表、`docs/dev/guides/review_system.md` の 1.3・3.4、ADR-0013 の決定 3）。`/runpr` の step 3 が、マージの質問の前に `_lib/cross-check-review.md` の「Entry 5: merge gate」を走らせる（`.claude/commands/runpr.md` の step 3、`review-begin`・`review-check`・`review-push`）。`/fixpr` は、修正のコミットにローカルの CLI レビューをかけず、マージの前のクロスチェックに見させる。ステップ 3-2 と 3-4 は、この名前で書く。
+-   **ステップ 2-2 の `build/` の下の読み書きの確かめ（2026-12-07）:** `go.mod` の版は `go 1.26.5`、手元のツールチェーンは `go1.27.1 darwin/arm64`（macOS 26.6.2）。`os.OpenRoot`・`Root.Link`・`Root.Lstat`・`Root.OpenFile` と `syscall.O_DIRECTORY`・`O_NOFOLLOW`・`O_NONBLOCK` はこの版で使え、`relay_files_test.go` の `TestOpenBuildDir`・`TestWriteBuildFile`・`TestReadBuildFile`・`TestCreateNewFile` が手元の macOS で通った。Linux での結果（2026-12-08 に書き足した）: PR-2（#1358）の CI の `Test (dev)` のジョブ（run `47846464769`、コミット `e02ab84804ea`、`ubuntu-26.04`、`go 1.26.5`）で、`relay_files_test.go` を含む `internal/fixprguard` が `ok` だった。
 
 ---
 
@@ -315,7 +318,7 @@
 
 手順の正本と入口を置き、承認とレビュー体制の文書を整える（設計書 3.9〜3.12、8 章 3）。
 
-- [ ] **ステップ 3-1: 始める前の確かめ**
+- [x] **ステップ 3-1: 始める前の確かめ**
   - 利用者が PR-3 のマージの後に `fixprguard` を `main` から入れ直したことを、人に確かめる（エージェントは入れない。`CLAUDE.md` の「Tool Execution Safety」）。
   - タスク 0151 が変えた `review_system.md`、ADR-0013・ADR-0050、`/fixpr` と `/runpr` の手順を読み、マージの前のクロスチェックの名前と呼ばれ方を 1.5 に記録する。ステップ 3-2 と 3-4 は、その名前で書く。
   - 完了の条件: 1.5 に、入れ直しの確かめと読んだ名前がある。
