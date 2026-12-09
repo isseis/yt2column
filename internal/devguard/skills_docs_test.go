@@ -24,8 +24,9 @@ var errInvalidSkillFrontMatter = errors.New("invalid skill front matter")
 
 // skillCommands returns the names of the developer commands that have an
 // Antigravity skill: every top-level command definition except the files
-// starting with "_" (the shared context and procedures) and chief, which
-// drives Herdr panes and stays on Claude Code.
+// starting with "_" (the shared context and procedures), chief, which drives
+// Herdr panes, and staff, which relies on Claude Code's settings for its
+// guards: both stay on Claude Code.
 func skillCommands(t *testing.T) []string {
 	t.Helper()
 	entries, err := os.ReadDir(filepath.Join(repositoryRoot, commandsDir))
@@ -35,7 +36,7 @@ func skillCommands(t *testing.T) []string {
 	var names []string
 	for _, e := range entries {
 		name, ok := strings.CutSuffix(e.Name(), ".md")
-		if e.IsDir() || !ok || strings.HasPrefix(name, "_") || name == "chief" {
+		if e.IsDir() || !ok || strings.HasPrefix(name, "_") || name == "chief" || name == "staff" {
 			continue
 		}
 		names = append(names, name)
