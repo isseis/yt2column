@@ -102,7 +102,7 @@ F-001 は、送るかを決める画面の読み取りを変える。そのた�
 
 **Acceptance Criteria**:
 -   **AC-11**: chief の `Protocol` の定数（`internal/chief/records.go`）は、実装の時点の `origin/main` の値 + 1 である。
--   **AC-12**: `/chief` の定義（`.claude/commands/chief.md`）のすべての `--protocol` と、`docs/dev/guides/chief_guide.md` の 2 章の値の表のプロトコル番号は、AC-11 の定数と等しい。
+-   **AC-12**: `/chief` の定義（`.claude/commands/chief.md`）と `/staff` の定義（`.claude/commands/staff.md`。#1371 で `main` に入った）のすべての `--protocol` と、`docs/dev/guides/chief_guide.md` の 2 章の値の表のプロトコル番号は、AC-11 の定数と等しい。
 
 ## 4. 非機能要件 (Non-Functional Requirements)
 

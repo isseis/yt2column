@@ -17,7 +17,7 @@
 -   **色の集合を 1 か所に置く:** 案内文の色の集合（[01_requirements.md](01_requirements.md) §6）を `internal/chief/screen_opencode.go` の 1 つの定義に置く。色が集合に入るかどうかの判定を、1 つの非公開の関数にする。入力欄の判定（F-001）と選択の位置の判定（F-003）は、どちらもこの関数だけを呼ぶ（AC-10）。
 -   **集合の外は止める側に倒す:** 判定は、集合の値と完全に一致する色だけを案内文の色と認める。近い色や範囲では認めない。集合にない色は、これまでどおり打った文字（入力欄）、または選択の位置を示す色（質問の画面）と読む（AC-03・AC-08）。
 -   **実物のサンプルで確かめた値だけを足す:** 集合に足すのは、v2.2.6 のサンプルの 138 と、本タスクで採る v2.4.3 のサンプルの 128 だけである（要件書 §5）。
--   **プロトコル番号は既存の規則どおりに上げる:** 送るかを決める読み取りを変えるので、`docs/dev/chief_architecture.md` の 4.7 が挙げる 3 か所を直す（要件書 F-004）。
+-   **プロトコル番号は既存の規則どおりに上げる:** 送るかを決める読み取りを変えるので、`docs/dev/chief_architecture.md` の 4.7 が挙げる場所を直す（要件書 F-004）。
 -   **ほかの読み取りに触れない:** 案内文の文字の形の判定（`openCodePlaceholderText`、`internal/chief/screen_opencode.go:485`）、入力欄の枠の読み方、質問の画面の形の読み方は変えない。行番号は `origin/main` `32ebcb48` で確かめた。以下も同じである。
 -   **図の省略（簡易プロセス）:** 本タスクは、2 か所の色の比較を 1 つの判定の関数に替えるだけで、部品の間の関係もデータの流れも変わらない。そのため Mermaid の図を省く。
 
@@ -29,7 +29,7 @@
 
 ### 2.1. コンポーネント配置と既存コードとの関係
 
-本番のコードで変えるのは、`internal/chief/screen_opencode.go` と、プロトコル番号の定数（`internal/chief/records.go`）だけである。ほかに、番号を書く 2 つの文書を直す。chief のほかのファイル、ほかのパッケージ、chief の出力の値と終了コードは変えない。
+本番のコードで変えるのは、`internal/chief/screen_opencode.go` と、プロトコル番号の定数（`internal/chief/records.go`）だけである。ほかに、番号を書く 3 つの文書を直す。chief のほかのファイル、ほかのパッケージ、chief の出力の値と終了コードは変えない。
 
 | 箇所 | 今の状態 | 本タスクでの扱い |
 |---|---|---|
@@ -42,6 +42,7 @@
 | `internal/chief/testdata/README.md` | サンプルを採った日と版、採り方、ファイルの表を持つ | 新しいサンプルの記録を足す（AC-07） |
 | `internal/chief/records.go` の `Protocol` | `13`（29 行目） | 実装の時点の `origin/main` の値 + 1 にする（AC-11） |
 | `.claude/commands/chief.md` | `--protocol 13` が 16 か所ある | すべてを新しい番号にする（AC-12） |
+| `.claude/commands/staff.md` | #1371 で `main` に入った（`origin/main` `19249e0e`）。`--protocol 13` が 6 か所ある | すべてを新しい番号にする（AC-12） |
 | `docs/dev/guides/chief_guide.md` | 2 章の値の表のプロトコル番号が `13` である（30 行目） | 新しい番号にする（AC-12） |
 
 色の値 138 は、`docs/tasks/0088_chief_of_staff/03_implementation_plan.md:661` にも書かれている。これは終わったタスクの記録なので、変えない。今の仕様を述べる文書（`docs/dev/chief_architecture.md`・`docs/dev/guides/chief_guide.md`・ADR）は、案内文の色の値を書いていない（`git grep` で確かめた）。
@@ -110,7 +111,7 @@ N/A。`openCodeInput` → `openCodeIsPlaceholder` と `openCodeCursor` の呼び
     -   判定の関数が集合にない色も真にするように変えると、`TestInputPlaceholderNeedsItsStyle` と `TestOpenCodeCursorNeedsOneMark` の集合にない灰色の場合が、どちらも失敗すること。
     -   `openCodeIsPlaceholder` が同じ色であることを求めないように変えると、138 と 128 の混じった行の場合のテストが失敗すること。
 
--   **プロトコル番号:** `/chief` の定義の `--protocol` が定数と等しいことは `cmd/chief/docs_test.go::TestDocumentedProtocolMatches` が、ガイドの値の表が等しいことは `cmd/chief/docs_test.go::TestGuideProtocolMatchesTool` が確かめる（どちらも既存。AC-12）。定数が `origin/main` の値 + 1 であることは、マージのときに `mergepr` が確かめる（`CLAUDE.md`「Protocol numbers」。AC-11）。
+-   **プロトコル番号:** `/chief` と `/staff` の定義の `--protocol` が定数と等しいことは `cmd/chief/docs_test.go::TestDocumentedProtocolMatches` が、ガイドの値の表が等しいことは `cmd/chief/docs_test.go::TestGuideProtocolMatchesTool` が確かめる（どちらも既存。AC-12）。定数が `origin/main` の値 + 1 であることは、マージのときに `mergepr` が確かめる（`CLAUDE.md`「Protocol numbers」。AC-11）。
 
 ### 7.2. 統合テスト・セキュリティテスト
 

@@ -39,7 +39,7 @@
     -   `openCodeScreenWants`（167 行目）が、各サンプルの期待する読み取りを持つ。`TestParseScreenSamples`（215 行目）は、それを読む。
 -   `internal/chief/samples_test.go`: `screenRows`（102 行目）の `input line` の行と、`TestScreenSamplesCoverEveryRow`（131 行目）。サンプルの中に置き換えていない値が残っていないことを確かめる `TestSamplesFollowReplacementRules`（73 行目）もある。
 -   `internal/chief/testdata/README.md`: 「後から採ったもの」の節に、v2.4.3 のバックグラウンドのシェルのサンプルを採った記録がある。新しいサンプルの記録は、この節に同じ形で足す。
--   プロトコル番号: `internal/chief/records.go:29` の `const Protocol = 13`。`.claude/commands/chief.md` に `--protocol 13` が 16 か所、`docs/dev/guides/chief_guide.md:30` の値の表に `13` がある（`git grep -c -- '--protocol 13'` で確かめた。ほかのコマンドの定義にはない）。この 3 か所が等しいことは、`cmd/chief/docs_test.go` の `TestDocumentedProtocolMatches`（270 行目）と `TestGuideProtocolMatchesTool`（603 行目）が確かめる。
+-   プロトコル番号: `internal/chief/records.go:29` の `const Protocol = 13`。`.claude/commands/chief.md` に `--protocol 13` が 16 か所、`docs/dev/guides/chief_guide.md:30` の値の表に `13` がある（`git grep -c -- '--protocol 13'` で確かめた）。#1371 で `main` に入った `.claude/commands/staff.md` にも 6 か所ある（`origin/main` `19249e0e`）。これらが等しいことは、`cmd/chief/docs_test.go` の `TestDocumentedProtocolMatches`（270 行目）と `TestGuideProtocolMatchesTool`（603 行目）が確かめる。
 -   テストの補助のファイル（`testutil/`・`test_helpers*.go`）は新しく必要ない。サンプルは既存の `readScreenSample` で読む。
 
 ### 1.2. 計画の際に決めたこと（2026-12-09）
@@ -87,13 +87,13 @@
 
 #### ステップ 1-4: プロトコル番号
 
--   **変更対象ファイル:** `internal/chief/records.go`、`.claude/commands/chief.md`、`docs/dev/guides/chief_guide.md`
+-   **変更対象ファイル:** `internal/chief/records.go`、`.claude/commands/chief.md`、`.claude/commands/staff.md`、`docs/dev/guides/chief_guide.md`
 -   **作業内容:**
     -   [ ] `git fetch origin main` の後、`origin/main` の `internal/chief/records.go` の `Protocol` の値を読み、その値 + 1 を新しい番号にする（`CLAUDE.md`「Protocol numbers」）。
     -   [ ] `Protocol` の定数を新しい番号にする（AC-11）。
-    -   [ ] `.claude/commands/chief.md` のすべての `--protocol` と、`docs/dev/guides/chief_guide.md` の 2 章の値の表を、新しい番号にする（AC-12）。
+    -   [ ] `.claude/commands/chief.md` と `.claude/commands/staff.md` のすべての `--protocol`（`git grep -- '--protocol'` で、chief を呼ぶ定義がほかにないことも確かめる）と、`docs/dev/guides/chief_guide.md` の 2 章の値の表を、新しい番号にする（AC-12）。
     -   [ ] `make doc-guard` を走らせ、`TestDocumentedProtocolMatches` と `TestGuideProtocolMatchesTool` が通ることを確かめる。
--   **完了条件:** 3 か所の番号が等しく、`make doc-guard` が通る。
+-   **完了条件:** 定数、定義、ガイドの番号が等しく、`make doc-guard` が通る。
 
 #### ステップ 1-5: グリーンゲートと記録
 
