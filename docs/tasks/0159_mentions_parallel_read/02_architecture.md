@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-09 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-10 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 設計の全体像 (Design Overview)
@@ -501,3 +501,7 @@ AC-08（`fixprguard` のコードの差分の範囲）と AC-09（ガイドの�
 -   **1 つのエンドポイントの中のページの並列化:** スコープ外である。`restPages` は、次のページを読むかどうかを前のページの件数で決める（`review_state.go:709-711`）。ページを同時に読むには、ページの数を先に知る仕組みが必要になる。
 -   **二次レート制限への対応:** `retry-after` を読んで待つ改善をするなら、`restGet` の応答の分類と `/runpr` の手順の両方に関わる。調整役は各読み取りの結果を `reason` として受け取るだけなので、その改善の妨げにはならない。
 -   **`ConcurrentFake` の再利用:** ほかのサブコマンドの読み取りを同時に進めるときも、そのまま使える。
+
+## 変更履歴
+
+- 2026-12-10 承認（isseis、#1388）
