@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-09 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-09 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 設計の全体像 (Design Overview)
@@ -127,3 +127,7 @@ N/A。外部のコマンドもネットワークも使わない。
 ## 9. 将来の拡張性 (Future Extensibility)
 
 -   OpenCode の新しい版で案内文の色が変わったときは、その版の実画面のサンプルを足し、§3.1 の集合に値を 1 つ足す（要件書 §4.5）。
+
+## 変更履歴
+
+- 2026-12-09 承認（isseis、#1376）

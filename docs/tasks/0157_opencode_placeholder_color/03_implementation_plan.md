@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-09 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-09 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 実装の概要 (Implementation Overview)
@@ -171,3 +171,7 @@
 3. `/runplan 0157` でフェーズ 1 を実装し、実装の PR を開く。
 4. 番号を上げる PR なので、人が実装の PR の `/runpr` の前に、その PR のブランチで `make install-chief` を走らせて chief を入れ直す（`docs/dev/guides/chief_guide.md` の 2 章）。
 5. 実装の PR のマージの後、人が `main` を更新し、`make install-chief` で chief を入れ直す。
+
+## 変更履歴
+
+- 2026-12-09 承認（isseis、#1376）

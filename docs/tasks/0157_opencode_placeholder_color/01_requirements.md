@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `simple` |
 | Created | 2026-12-09 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-09 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -141,3 +141,7 @@ F-001 は、送るかを決める画面の読み取りを変える。そのた�
 -   **案内文（placeholder）:** 入力欄が空のときにエージェントが描く、薄い色の文。OpenCode では `Ask anything… "..."` の形の 1 行である。`internal/chief/testdata/README.md` の用語に合わせる。
 -   **案内文の色の集合:** chief が案内文の色と認める RGB の値の集合。本タスクの後は RGB(138,138,138) と RGB(128,128,128) である。
 -   **選択の位置:** 質問の画面で、選択肢のうち今選ばれているもの。OpenCode は色だけで示す。
+
+## 変更履歴
+
+- 2026-12-09 承認（isseis、#1376）
