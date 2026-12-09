@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `approved` |
+| Status | `draft` |
 | Created | 2026-12-04 |
-| Review date | 2026-12-06 |
-| Reviewer | isseis |
-| Comments | - |
+| Review date | - |
+| Reviewer | - |
+| Comments | 01_requirements.md の決定の変更に伴って draft に戻した |
 
 本書は [01_requirements.md](01_requirements.md)（要件定義書。以下、要件書）の設計である。F-NNN・AC-NN は要件書の項番を指す。
 
@@ -1295,3 +1295,4 @@ PR は、次の 4 つに分ける（境目は実装計画の 3.2）。PR-1 は�
 - 2026-12-06 draft への戻し：関数の対応をパッケージと名前に変え、push で送るコミットの要約と、読めないインデックスの扱いを定めた（#1348）
 - 2026-12-06 承認（isseis、#1348）
 - 2026-12-09 セッション中の再承認：batch に送らない問いを今のコマンドで読むのをやめ、`errGit` にした（isseis、#1373）
+- 2026-12-10 draft への戻し：01_requirements.md の決定の変更に伴う（#1373）

@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `approved` |
+| Status | `draft` |
 | Created | 2026-12-04 |
-| Review date | 2026-12-06 |
-| Reviewer | isseis |
-| Comments | - |
+| Review date | - |
+| Reviewer | - |
+| Comments | 01_requirements.md の決定の変更に伴って draft に戻した |
 
 本計画の F-NNN・AC-NN は [01_requirements.md](01_requirements.md)（以下、要件書）の項番を指し、節番号は [02_architecture.md](02_architecture.md)（以下、設計書）の節を指す。用語は、要件書 6 章と設計書 1.3 のもの（対象のファイル、対象のテスト、起動、起動元の区分、1 回の実行、読み直し、重複した読み取り、まとめた読み取り、温めたキャッシュ、守り、ケースの前提の検査、BASE・AFTER）を同じ意味で使う。
 
@@ -1009,10 +1009,11 @@ summary	base_sum=485.53	after_sum=453.30	ratio=0.9336 (93.36%)
 
 #### PR-3 の計測し直し（F-002・AC-06〜AC-08）
 
--   **測り直した理由:** 上の計測の AFTER（`65a3dfd1`）の後に、PR を作る前のレビューの修正でテストとツールを変えた（`ba7989f6`・`2604cee3`・`02ad0025`）。`origin/main` `8a503ebd` も取り込み（`3e3cfdd3`）、受け渡しのレビューの修正（`6e5876a0`）でも `decide` を変えた。F-002 の BASE と AFTER に合わせるため、測り直した。PR-3 の割合は、この計測の値を使う。
+-   **置き換え:** この計測は、下の「PR-3 の 2 度めの計測し直し」で置き換えた。AFTER（`d6ddfcbe`）の後に、`internal/decide` のツールとテストを変えたコミットがあるためである。
+-   **測り直した理由:** 上の計測の AFTER（`65a3dfd1`）の後に、PR を作る前のレビューの修正でテストとツールを変えた（`ba7989f6`・`2604cee3`・`02ad0025`）。`origin/main` `8a503ebd` も取り込み（`3e3cfdd3`）、受け渡しのレビューの修正（`6e5876a0`）でも `decide` を変えた。F-002 の BASE と AFTER に合わせるため、測り直した。
 -   **計測前の人の確認:** 2026-12-09 に人が機械を空けたことを確認してから、`measure.sh f002`（3 巡）と `measure.sh spawns-pair` を続けて走らせた。
 -   **BASE コミット:** `8a503ebd1deaf332edeca6aad39c017d30b49fe2`（`origin/main` を取り込んだ後の merge-base）
--   **AFTER コミット:** `d6ddfcbe636847562d725d7fa098ac812afeca1c`（PR-3 のテストとツールの変更をすべて含む head。この記録のコミットとは、タスクのディレクトリの下だけが異なる）
+-   **AFTER コミット:** `d6ddfcbe636847562d725d7fa098ac812afeca1c`（この計測の時点の head。その後に `65049360` と `8d36814b` がツールとテストを変えたので、PR-3 の最後の変更を含まない）
 -   **対象の関数:** 上の計測と同じ 11 ファイル・153 関数。`8a503ebd` と `d6ddfcbe` の 11 ファイルの最上位のテスト関数は、`50e4e46e` と `65a3dfd1` のものと同じである。どの関数もどの巡でも `pass` で終わった（各回の `go test -json` の出力で確かめた）。
 -   **計測コマンド:**
     -   `bash docs/tasks/0141_test_spawn_reduction/_checks/measure.sh f002 /private/tmp/claude-501/s/693199211212/scratchpad/pr3b-f002 isseis/0141-test-spawn-reduction-06 8a503ebd1deaf332edeca6aad39c017d30b49fe2 d6ddfcbe636847562d725d7fa098ac812afeca1c 3 /private/tmp/claude-501/s/693199211212/scratchpad/pr3_funcs.tsv /private/tmp/claude-501/s/693199211212/scratchpad/pr3_funcs.tsv`
@@ -1165,6 +1166,164 @@ summary	base_sum=491.36	after_sum=449.68	ratio=0.9152 (91.52%)
 -   **AC-08 の読み:** 上の計測と同じく、減ったのは `decide` を走らせる 2 ファイルの、ツールの側の起動だけである（`review_records_test.go` は tool 8,815 → 5,907、`high_review_decision_test.go` は 706 → 357）。ほかのファイルの差は数件で、`decide_launcher_test.go` の総起動の差（+25）は上の計測と同じである。
 
 
+#### PR-3 の 2 度めの計測し直し（F-002・AC-06〜AC-08）
+
+-   **測り直した理由:** 上の計測の AFTER（`d6ddfcbe`）の後に、`65049360`（batch の判定の関数の改名）と `8d36814b`（batch に送れない問いを今のコマンドで読む経路を外し、テストを変えた）が `internal/decide` のツールとテストを変えた。そのため、`d6ddfcbe` は F-002 の「その PR のテストとツールの変更をすべて含む head」ではなかった。`origin/main` `e1feb2d5` も取り込んだ（`97f2b4c4`）。F-002 の BASE と AFTER に合わせて測り直した。PR-3 の割合は、この計測の値を使う（上の 2 つの計測は、経緯として残す）。
+-   **BASE コミット:** `e1feb2d5daaf189b8218c224f2e1f6b620bce110`（`origin/main` を取り込んだ後の merge-base）
+-   **AFTER コミット:** `c8a9253075ef416fe6387400c4a28d7fa7161932`（PR-3 のテストとツールの変更をすべて含む最後のコミット。`8d36814b` の後のコミットは、記録のコミット（`a1a16ae9`・`c8a92530`）と `origin/main` の取り込み（`97f2b4c4`）だけである。この記録のコミットとは、タスクのディレクトリの下だけが異なる）
+-   **計測の場所:** `/fixpr` のラウンドの中で測ったため、作業ツリーのリポジトリの `.git` に書かないよう、作業ツリーの外のクローン（`git clone --no-hardlinks -b isseis/0141-test-spawn-reduction-06`、HEAD は `c8a92530`）で `measure.sh` を走らせた。コミットの ID は作業ツリーのものと同じで、`measure.sh` が取り出したのはそのクローンの作業ツリーである。
+-   **計測前の確認:** 人に機械を空けたことは確かめていない。`measure.sh` は、どの回の前でも 1 分の負荷平均が 4.0 以下になるまで待つ（下の各行の最後の列が、その値である）。計測の途中でほかの処理が負荷を上げ、スクリプトが待ってから続けた回がある。
+-   **対象の関数:** 上の計測と同じ 11 ファイル・153 関数。11 ファイルは `8a503ebd..e1feb2d5` でも `d6ddfcbe..c8a92530` でも変わっていない（`git diff --stat` が空）。どの関数もどの巡でも `pass` で終わった（`measure.sh` が各回の `go test -json` の出力で確かめた）。
+-   **計測コマンド（クローンの中で走らせた）:**
+    -   `bash docs/tasks/0141_test_spawn_reduction/_checks/measure.sh f002 /private/tmp/claude-501/s/252870564468/scratchpad/pr3c-f002 isseis/0141-test-spawn-reduction-06 e1feb2d5daaf189b8218c224f2e1f6b620bce110 c8a9253075ef416fe6387400c4a28d7fa7161932 3 /private/tmp/claude-501/s/252870564468/scratchpad/pr3_funcs.tsv /private/tmp/claude-501/s/252870564468/scratchpad/pr3_funcs.tsv`
+    -   `bash docs/tasks/0141_test_spawn_reduction/_checks/measure.sh spawns-pair /private/tmp/claude-501/s/252870564468/scratchpad/pr3c-spawns isseis/0141-test-spawn-reduction-06 e1feb2d5daaf189b8218c224f2e1f6b620bce110 c8a9253075ef416fe6387400c4a28d7fa7161932 /private/tmp/claude-501/s/252870564468/scratchpad/pr3_funcs.tsv /private/tmp/claude-501/s/252870564468/scratchpad/pr3_funcs.tsv`
+-   **`measure.sh f002` の出力:**
+
+```text
+== environment ==
+commit: c8a9253075ef416fe6387400c4a28d7fa7161932
+helper-commit: c8a9253075ef416fe6387400c4a28d7fa7161932
+os: Darwin 25.6.0 arm64 26.6.2
+cpu: Apple M3 Pro cores=12
+go: go version go1.27.1 darwin/arm64
+path-git: /Library/Developer/CommandLineTools/usr/bin/git git version 2.50.1 (Apple Git-155)
+path-bash: /opt/homebrew/bin/bash 5.3.15(1)-release
+bin-bash: /bin/bash 3.2.57(1)-release
+GOMAXPROCS: unset
+load: { 1.55 2.17 2.89 }
+branch: isseis/0141-test-spawn-reduction-06
+base: e1feb2d5daaf189b8218c224f2e1f6b620bce110
+after: c8a9253075ef416fe6387400c4a28d7fa7161932
+rounds: 3
+base	cmd/fixprguard/main_test.go	1	6.71	13.72	2.59
+base	internal/coveragecompare/run_test.go	1	8.00	19.51	2.87
+base	internal/devguard/deadcode_test.go	1	11.00	3.23	2.58
+base	internal/devscripts/decide_launcher_test.go	1	47.48	19.09	2.53
+base	internal/devscripts/high_review_decision_test.go	1	3.63	10.33	3.75
+base	internal/devscripts/review_records_test.go	1	41.31	150.12	3.75
+base	internal/fixprguard/gitstate_test.go	1	4.26	13.23	3.86
+base	internal/fixprguard/worktree_flow_test.go	1	13.19	31.92	3.86
+base	internal/fixprroute/fixprroute_test.go	1	1.98	11.44	3.72
+base	internal/mergepr/mergemain_test.go	1	12.85	39.58	3.93
+base	internal/testsplit/boundary_test.go	1	8.23	10.36	3.89
+after	cmd/fixprguard/main_test.go	1	6.75	13.58	3.08
+after	internal/coveragecompare/run_test.go	1	7.89	20.26	3.78
+after	internal/devguard/deadcode_test.go	1	11.52	3.15	3.91
+after	internal/devscripts/decide_launcher_test.go	1	46.89	19.29	3.69
+after	internal/devscripts/high_review_decision_test.go	1	2.48	8.60	3.89
+after	internal/devscripts/review_records_test.go	1	33.42	133.13	3.74
+after	internal/fixprguard/gitstate_test.go	1	4.32	12.69	3.85
+after	internal/fixprguard/worktree_flow_test.go	1	13.11	32.73	3.81
+after	internal/fixprroute/fixprroute_test.go	1	2.01	10.09	3.91
+after	internal/mergepr/mergemain_test.go	1	12.91	42.04	3.91
+after	internal/testsplit/boundary_test.go	1	8.18	10.51	3.99
+base	cmd/fixprguard/main_test.go	2	6.38	13.76	3.77
+base	internal/coveragecompare/run_test.go	2	7.85	20.36	3.42
+base	internal/devguard/deadcode_test.go	2	11.79	3.26	3.79
+base	internal/devscripts/decide_launcher_test.go	2	46.91	18.98	3.56
+base	internal/devscripts/high_review_decision_test.go	2	3.49	10.19	3.83
+base	internal/devscripts/review_records_test.go	2	41.08	159.62	3.83
+base	internal/fixprguard/gitstate_test.go	2	4.30	12.53	3.87
+base	internal/fixprguard/worktree_flow_test.go	2	13.18	34.37	3.87
+base	internal/fixprroute/fixprroute_test.go	2	2.01	10.90	3.87
+base	internal/mergepr/mergemain_test.go	2	13.03	38.60	3.64
+base	internal/testsplit/boundary_test.go	2	8.25	10.86	3.94
+after	cmd/fixprguard/main_test.go	2	6.40	13.76	3.79
+after	internal/coveragecompare/run_test.go	2	7.81	19.97	3.90
+after	internal/devguard/deadcode_test.go	2	11.49	3.42	3.88
+after	internal/devscripts/decide_launcher_test.go	2	48.76	19.81	3.99
+after	internal/devscripts/high_review_decision_test.go	2	2.47	8.73	3.81
+after	internal/devscripts/review_records_test.go	2	32.55	129.76	3.81
+after	internal/fixprguard/gitstate_test.go	2	4.60	12.24	3.69
+after	internal/fixprguard/worktree_flow_test.go	2	14.08	32.65	3.69
+after	internal/fixprroute/fixprroute_test.go	2	1.96	11.45	3.94
+after	internal/mergepr/mergemain_test.go	2	14.18	36.47	3.94
+after	internal/testsplit/boundary_test.go	2	8.31	10.63	3.92
+base	cmd/fixprguard/main_test.go	3	6.42	13.63	3.54
+base	internal/coveragecompare/run_test.go	3	7.79	20.49	3.42
+base	internal/devguard/deadcode_test.go	3	11.12	3.33	3.77
+base	internal/devscripts/decide_launcher_test.go	3	47.23	19.37	3.78
+base	internal/devscripts/high_review_decision_test.go	3	3.44	10.29	3.97
+base	internal/devscripts/review_records_test.go	3	41.05	156.66	3.97
+base	internal/fixprguard/gitstate_test.go	3	4.26	12.73	3.87
+base	internal/fixprguard/worktree_flow_test.go	3	13.09	34.52	3.71
+base	internal/fixprroute/fixprroute_test.go	3	1.99	10.29	3.79
+base	internal/mergepr/mergemain_test.go	3	12.65	37.20	3.73
+base	internal/testsplit/boundary_test.go	3	8.23	10.42	3.94
+after	cmd/fixprguard/main_test.go	3	6.32	13.64	3.80
+after	internal/coveragecompare/run_test.go	3	7.80	20.40	3.87
+after	internal/devguard/deadcode_test.go	3	11.17	3.26	3.95
+after	internal/devscripts/decide_launcher_test.go	3	46.93	18.81	3.71
+after	internal/devscripts/high_review_decision_test.go	3	2.43	8.80	3.86
+after	internal/devscripts/review_records_test.go	3	34.50	125.80	3.97
+after	internal/fixprguard/gitstate_test.go	3	4.22	11.95	3.74
+after	internal/fixprguard/worktree_flow_test.go	3	13.01	31.20	3.68
+after	internal/fixprroute/fixprroute_test.go	3	2.01	12.18	3.89
+after	internal/mergepr/mergemain_test.go	3	12.84	39.72	3.74
+after	internal/testsplit/boundary_test.go	3	8.27	10.42	3.98
+median	cmd/fixprguard/main_test.go	base=20.14 ( 20.43 20.14 20.05)	after=20.16 ( 20.33 20.16 19.96)
+median	internal/coveragecompare/run_test.go	base=28.21 ( 27.51 28.21 28.28)	after=28.15 ( 28.15 27.78 28.20)
+median	internal/devguard/deadcode_test.go	base=14.45 ( 14.23 15.05 14.45)	after=14.67 ( 14.67 14.91 14.43)
+median	internal/devscripts/decide_launcher_test.go	base=66.57 ( 66.57 65.89 66.60)	after=66.18 ( 66.18 68.57 65.74)
+median	internal/devscripts/high_review_decision_test.go	base=13.73 ( 13.96 13.68 13.73)	after=11.20 ( 11.08 11.20 11.23)
+median	internal/devscripts/review_records_test.go	base=197.71 ( 191.43 200.70 197.71)	after=162.31 ( 166.55 162.31 160.30)
+median	internal/fixprguard/gitstate_test.go	base=16.99 ( 17.49 16.83 16.99)	after=16.84 ( 17.01 16.84 16.17)
+median	internal/fixprguard/worktree_flow_test.go	base=47.55 ( 45.11 47.55 47.61)	after=45.84 ( 45.84 46.73 44.21)
+median	internal/fixprroute/fixprroute_test.go	base=12.91 ( 13.42 12.91 12.28)	after=13.41 ( 12.10 13.41 14.19)
+median	internal/mergepr/mergemain_test.go	base=51.63 ( 52.43 51.63 49.85)	after=52.56 ( 54.95 50.65 52.56)
+median	internal/testsplit/boundary_test.go	base=18.65 ( 18.59 19.11 18.65)	after=18.69 ( 18.69 18.94 18.69)
+summary	base_sum=488.54	after_sum=450.01	ratio=0.9211 (92.11%)
+```
+
+-   **F-002 CPU 時間（6 回すべて・中央値・PR-3 の割合）:**
+
+| ファイル | BASE 3 回 (user+sys) | BASE 中央値 | AFTER 3 回 (user+sys) | AFTER 中央値 | 差分 (コア秒) |
+|---|---:|---:|---:|---:|---:|
+| `cmd/fixprguard/main_test.go` | 20.43 / 20.14 / 20.05 | 20.14 | 20.33 / 20.16 / 19.96 | 20.16 | +0.02 |
+| `internal/coveragecompare/run_test.go` | 27.51 / 28.21 / 28.28 | 28.21 | 28.15 / 27.78 / 28.20 | 28.15 | -0.06 |
+| `internal/devguard/deadcode_test.go` | 14.23 / 15.05 / 14.45 | 14.45 | 14.67 / 14.91 / 14.43 | 14.67 | +0.22 |
+| `internal/devscripts/decide_launcher_test.go` | 66.57 / 65.89 / 66.60 | 66.57 | 66.18 / 68.57 / 65.74 | 66.18 | -0.39 |
+| `internal/devscripts/high_review_decision_test.go` | 13.96 / 13.68 / 13.73 | 13.73 | 11.08 / 11.20 / 11.23 | 11.20 | -2.53 |
+| `internal/devscripts/review_records_test.go` | 191.43 / 200.70 / 197.71 | 197.71 | 166.55 / 162.31 / 160.30 | 162.31 | -35.40 |
+| `internal/fixprguard/gitstate_test.go` | 17.49 / 16.83 / 16.99 | 16.99 | 17.01 / 16.84 / 16.17 | 16.84 | -0.15 |
+| `internal/fixprguard/worktree_flow_test.go` | 45.11 / 47.55 / 47.61 | 47.55 | 45.84 / 46.73 / 44.21 | 45.84 | -1.71 |
+| `internal/fixprroute/fixprroute_test.go` | 13.42 / 12.91 / 12.28 | 12.91 | 12.10 / 13.41 / 14.19 | 13.41 | +0.50 |
+| `internal/mergepr/mergemain_test.go` | 52.43 / 51.63 / 49.85 | 51.63 | 54.95 / 50.65 / 52.56 | 52.56 | +0.93 |
+| `internal/testsplit/boundary_test.go` | 18.59 / 19.11 / 18.65 | 18.65 | 18.69 / 18.94 / 18.69 | 18.69 | +0.04 |
+| **合計** | | **488.54** | | **450.01** | **-38.53** |
+
+-   **PR-3 の割合:** `450.01 / 488.54 = 0.9211`（**92.11%**）。上の計測（91.52%）より約 0.6 ポイント大きい。減ったのは、上の計測と同じく `decide` を走らせる 2 ファイルである（`review_records_test.go` -35.40、`high_review_decision_test.go` -2.53）。
+-   **累計のタスク割合:** `0.8806 × 0.9211 = 0.8111`（**81.11%**）。
+-   **見込みの直し:** PR-4 の見込み（約 -13 コア秒）をこの AFTER の合計に当てると、PR-4 の割合は `(450.01 - 13) / 450.01 ≒ 97.1%`、タスク全体の見込みの積は `0.8806 × 0.9211 × 0.9711 ≒ 0.788`（**約 78.8%**）である。目標の 75% にはまだ届かない。目標の見直しか予備の手段の採否は、上の人の判断（2026-12-09）のとおり、PR-4 の実測をもとに判断する。
+-   **AC-08 起動の内訳（BASE `e1feb2d5` と AFTER `c8a92530`）:**
+
+| ファイル | 側 | 末端数 | 総起動 (wrapper) | 1 ケースあたり | コマンド別内訳 | 起動元 (trace の区分 パッケージ:数) |
+|---|---|---:|---:|---:|---|---|
+| `cmd/fixprguard/main_test.go` | BASE | 242 | 1871 | 7.7 | git:1869, env:2 | test cmd/fixprguard:214・tool internal/fixprguard:1656 |
+| `cmd/fixprguard/main_test.go` | AFTER | 242 | 1871 | 7.7 | git:1869, env:2 | test cmd/fixprguard:211・tool internal/fixprguard:1655 |
+| `internal/coveragecompare/run_test.go` | BASE | 41 | 1363 | 33.2 | git:1363 | shared internal/snapshottest:5・test internal/coveragecompare:314・tool internal/coveragecompare:1110 |
+| `internal/coveragecompare/run_test.go` | AFTER | 41 | 1363 | 33.2 | git:1363 | shared internal/snapshottest:5・test internal/coveragecompare:312・tool internal/coveragecompare:1107 |
+| `internal/devguard/deadcode_test.go` | BASE | 23 | 149 | 6.5 | cat:42, go:31, mktemp:31, make:19, rm:16, deadcode:10 | test internal/devguard:24 |
+| `internal/devguard/deadcode_test.go` | AFTER | 23 | 149 | 6.5 | cat:42, go:31, mktemp:31, make:19, rm:16, deadcode:10 | test internal/devguard:24 |
+| `internal/devscripts/decide_launcher_test.go` | BASE | 23 | 1790 | 77.8 | git:664, env:496, mkdir:336, rm:83, ls:57, bash:38, id:28, mktemp:28, touch:27, go:25, cat:4, find:3, chmod:1 | shared internal/snapshottest:9・test internal/devscripts:215・test internal/godepstest:4 |
+| `internal/devscripts/decide_launcher_test.go` | AFTER | 23 | 1816 | 79.0 | git:665, env:508, mkdir:348, rm:83, ls:57, bash:38, id:28, mktemp:28, touch:27, go:25, cat:4, find:3, chmod:1, sleep:1 | shared internal/snapshottest:9・test internal/devscripts:215・test internal/godepstest:4 |
+| `internal/devscripts/high_review_decision_test.go` | BASE | 44 | 900 | 20.5 | git:900 | shared internal/snapshottest:115・test internal/devscripts:80・tool internal/decide:714 |
+| `internal/devscripts/high_review_decision_test.go` | AFTER | 44 | 551 | 12.5 | git:551 | shared internal/snapshottest:115・test internal/devscripts:80・tool internal/decide:356 |
+| `internal/devscripts/review_records_test.go` | BASE | 343 | 10824 | 31.6 | git:10818, tr:4, true:2 | shared internal/snapshottest:1241・test internal/devscripts:786・tool internal/decide:8824 |
+| `internal/devscripts/review_records_test.go` | AFTER | 347 | 7915 | 22.8 | git:7909, tr:4, true:2 | shared internal/snapshottest:1241・test internal/devscripts:787・tool internal/decide:5899 |
+| `internal/fixprguard/gitstate_test.go` | BASE | 93 | 1244 | 13.4 | git:1244 | test internal/fixprguard:113・tool internal/fixprguard:1127 |
+| `internal/fixprguard/gitstate_test.go` | AFTER | 93 | 1244 | 13.4 | git:1244 | test internal/fixprguard:110・tool internal/fixprguard:1128 |
+| `internal/fixprguard/worktree_flow_test.go` | BASE | 56 | 4118 | 73.5 | git:4096, sed:22 | test internal/fixprguard:173・tool internal/fixprguard:3953 |
+| `internal/fixprguard/worktree_flow_test.go` | AFTER | 56 | 4118 | 73.5 | git:4096, sed:22 | test internal/fixprguard:171・tool internal/fixprguard:3941 |
+| `internal/fixprroute/fixprroute_test.go` | BASE | 69 | 443 | 6.4 | git:443 | shared internal/snapshottest:3・test internal/fixprroute:201・tool internal/fixprroute:239 |
+| `internal/fixprroute/fixprroute_test.go` | AFTER | 69 | 443 | 6.4 | git:443 | shared internal/snapshottest:3・test internal/fixprroute:202・tool internal/fixprroute:239 |
+| `internal/mergepr/mergemain_test.go` | BASE | 95 | 3711 | 39.1 | git:3711 | shared internal/snapshottest:136・test internal/mergepr:519・tool internal/mergepr:3089 |
+| `internal/mergepr/mergemain_test.go` | AFTER | 95 | 3711 | 39.1 | git:3711 | shared internal/snapshottest:138・test internal/mergepr:521・tool internal/mergepr:3078 |
+| `internal/testsplit/boundary_test.go` | BASE | 5 | 304 | 60.8 | git:200, go:104 | test internal/godepstest:1・test internal/testsplit:7・tool internal/testsplit:98 |
+| `internal/testsplit/boundary_test.go` | AFTER | 5 | 304 | 60.8 | git:200, go:104 | test internal/godepstest:1・test internal/testsplit:7・tool internal/testsplit:98 |
+
+-   **AC-08 の読み:** 上の 2 つの計測と同じく、減ったのは `decide` を走らせる 2 ファイルの、ツールの側の起動だけである（`review_records_test.go` は tool 8,824 → 5,899、`high_review_decision_test.go` は 714 → 356）。ほかのファイルの差は数件で、`decide_launcher_test.go` の総起動の差（+26）は上の計測と同じく起動スクリプトの中のコマンド（`env`・`mkdir`）である。
+
 （PR-4 の計測は実装 PR の `/runplan` がここに追記する）
 
 ### 7.2. 名前の集まりの記録（AC-10・AC-14・AC-15）
@@ -1241,6 +1400,7 @@ names: PASS
 
 #### PR-3 の比べ直し（BASE `8a503ebd1deaf332edeca6aad39c017d30b49fe2` → AFTER `d6ddfcbe636847562d725d7fa098ac812afeca1c`）
 
+-   **置き換え:** この比べは、下の「PR-3 の 2 度めの比べ直し」で置き換えた。AFTER（`d6ddfcbe`）の後に、`internal/decide` のツールとテストを変えたコミットがあるためである。
 -   **比べ直した理由:** 上の比べの AFTER（`65a3dfd1`）の後に、テストとツールを変えたコミット（`ba7989f6`・`2604cee3`・`02ad0025`・`6e5876a0`）と `origin/main` `8a503ebd` の取り込み（`3e3cfdd3`）がある。F-002 の BASE と AFTER に合わせて比べ直した。
 -   **走らせたパッケージ:** 上と同じ 27 パッケージ。4 区分を `8a503ebd..d6ddfcbe` で算出し直しても、同じ集まりになった（PR-3 がテストを変えたパッケージは `internal/cmdrunner`・`internal/decide`・`internal/devscripts`）。
 -   **`--map`・`--deleted`・`--added`:** 上と同じ（`--added` は、ステップ 3-2 の 4 ケース）。新しく足したテストのケース（`stream_test.go` と `object_batch_test.go` のもの）は、新しいファイルの最上位のテスト関数の下にあり、比べの外である。
@@ -1252,6 +1412,22 @@ compared_top_funcs=1489 base_pass=9322 base_skip=1
 base: 8a503ebd1deaf332edeca6aad39c017d30b49fe2
 after: d6ddfcbe636847562d725d7fa098ac812afeca1c
 packages: ./cmd/chief ./cmd/ciskip ./cmd/coveragecompare ./cmd/decide ./cmd/fixprguard ./cmd/iconpng ./cmd/mergepr ./cmd/numreserve ./cmd/testsplit ./internal/chief ./internal/chief/paneinput ./internal/ciskip ./internal/cmdrunner ./internal/cmdrunner/testutil ./internal/coveragecompare ./internal/decide ./internal/devguard ./internal/devscripts ./internal/fixprguard ./internal/fixprguard/fixprguardtest ./internal/fixprroute ./internal/ghci ./internal/gitmerge ./internal/iconpng ./internal/mergepr ./internal/numreserve ./internal/testsplit
+names: PASS
+```
+
+#### PR-3 の 2 度めの比べ直し（BASE `e1feb2d5daaf189b8218c224f2e1f6b620bce110` → AFTER `c8a9253075ef416fe6387400c4a28d7fa7161932`）
+
+-   **比べ直した理由:** 7.1 の「PR-3 の 2 度めの計測し直し」と同じく、上の比べの AFTER（`d6ddfcbe`）の後に `65049360` と `8d36814b` がツールとテストを変え、`origin/main` `e1feb2d5` も取り込んだ。F-002 の BASE と AFTER に合わせて比べ直した。
+-   **走らせた場所:** 作業ツリーの外のクローン（7.1 の計測と同じもの）で `names.sh` を走らせた。`names.sh` は、そのクローンから `--shared` のクローンを作って BASE と AFTER を取り出す。
+-   **走らせたパッケージ:** 上と同じ 27 パッケージ。4 区分を `e1feb2d5..c8a92530` で算出し直しても、同じ集まりになった（PR-3 がテストを変えたパッケージは `internal/cmdrunner`・`internal/decide`・`internal/devscripts`）。
+-   **`--map`・`--deleted`・`--added`:** 上と同じ（`--added` は、ステップ 3-2 の 4 ケース）。
+-   **`_checks/names.sh` の出力（1 回めで通った）:**
+
+```text
+compared_top_funcs=1473 base_pass=9249 base_skip=1
+base: e1feb2d5daaf189b8218c224f2e1f6b620bce110
+after: c8a9253075ef416fe6387400c4a28d7fa7161932
+packages: ./cmd/chief ./cmd/ciskip ./cmd/coveragecompare ./cmd/decide ./cmd/fixprguard ./cmd/iconpng ./cmd/mergepr ./cmd/numreserve ./cmd/testsplit ./internal/chief ./internal/chief/paneinput ./internal/ciskip ./internal/cmdrunner ./internal/cmdrunner/testutil ./internal/coveragecompare ./internal/decide ./internal/devguard ./internal/devscripts ./internal/fixprguard ./internal/fixprguard/fixprguardtest ./internal/ghci ./internal/gitmerge ./internal/iconpng ./internal/mergepr ./internal/numreserve ./internal/testsplit
 names: PASS
 ```
 
@@ -4543,6 +4719,7 @@ unchanged: PASS
     -   **`internal/devscripts/review_records_test.go`:** `coverageCases` に 4 ケースを足しただけで、今のケースは変えていない。
     -   **`internal/decide/merge_compute_test.go`:** `loadBranch` の新しい引数（batch の持ち主の `batchSlot`）を渡し、テストの終わりに閉じる。準備の変更で、期待する値は変えていない。
     -   **`internal/decide/high_review_test.go`（`TestHighReviewGitExit128IsContractFailure`）:** `resolveShortCommit` の新しい形（`context` を受けず、batch を通す）に合わせ、`batchedClient` で client を作る。リポジトリの外の読み取りの確かめは、`errGit` で失敗することを確かめ、`rev-parse` の終了コード 128 の確かめを外した。ステップ 3-4 の後、この読み取りは `rev-parse` を走らせず、`cat-file --batch` が答える前に終わる。この確かめは `decide` の内部の関数のもので、`decide` のサブコマンドの出力と終了コードは変わらない。`decide` の終了コードの区別は、`TestHighReviewGitExit128IsContractFailure` のほかのケースと `TestReviewRecordsGitExit128IsContractFailure` が、今までどおり確かめる。
+-   **AC-19 の塊を読んだ結果（`0575e457..c8a92530` の PR-3 のコミット）:** `decide` のテストを変えたのは `6e5876a0` と `8d36814b` だけで、どちらも PR-3 が足したテストのファイル（`object_batch_test.go`・`object_read_guard_test.go`）である。`8d36814b` は、`TestObjectReadNameWithLF` の LF を含む BASE の期待を、ID で渡したときと同じ `SKIP` から `RUN` と `errGit` に変え、`TestObjectBatchSameAnswers` の LF と CR のパスの期待を、今のコマンドと同じ答えから `errGit` に変えた。どちらも要件書 AC-19 の例外（batch に送れない名前とパス）に当たる変化である。PR-3 の前からあるテストの期待する出力と終了コードは変えていない。
 -   **AC-16 の差分を読んだ結果（`8a503ebd..0575e457` のテストのファイル）:** 今のテストから `t.Parallel()` を外した行、`t.Skip`・`testing.Short()`・環境変数で既定から外す条件、待ちはない。差分の `time.Sleep`・`t.Setenv`・`sync.Mutex` は、どれも PR-3 が足したテスト（`internal/cmdrunner/stream_test.go`・`internal/decide/object_read_guard_test.go`）か補助（`internal/decide/test_helpers.go` の `closeChecked`）の中にある。
 -   **AC-13（PR-3）:** PR-3 は、今のテストの準備の流れを変えていない。足したテストの前提の検査（`TestObjectReadAmbiguousPrefix` の共有する接頭辞の確かめと、2 つめのオブジェクトのない対照など）は、それぞれのコミット（`d35d21e4`・`b603ad36`）のメッセージに、守りを取り除いて失敗することとあわせて書いた。
 
@@ -4654,8 +4831,252 @@ unchanged: PASS
 -   **比べのコミット:** `7a425617`（作り直した後のステップ 3-4 `bc1afb08` の上に置き直した）。まとめた読み取りの 5 つの関数が、置き換えたコマンドも走らせる。context が生きている間に 2 つの答えが違えば、panic で実行を止める。
 -   **壊した版:** 作業ツリーで `catFileBlob` の答えの末に 1 バイトを足して、`go test -tags test -count=1 ./internal/decide ./internal/devscripts` を走らせた。両方のパッケージが `panic: batch comparison: catFileBlob <commit>:.claude/commands/_context.md: …` で失敗した（`FAIL`）。変更は戻し、コミットしていない。
 -   **全体の実行:** 比べのコミットで、`go test -tags test -race -count=1 ./internal/decide ./internal/devscripts` を 1 回走らせた。両方とも通った（`ok internal/decide 42.777s`、`ok internal/devscripts 72.349s`）。比べの panic は起きなかった。
--   **比べなかったもの:** 比べたのは、答えがあったかどうかと答えの値である。失敗の種類（`errGit` か、見つからないか）は比べていない。`resolveShortCommit` は、まとめた読み取りが `errGit` を返したときに比べを飛ばす。そこで、短い名前の失敗の種類を作業ツリーの外の一時のリポジトリで確かめた。4 桁が同じ blob を 2 つ作ると、今のコマンド（`rev-parse --verify --quiet <名前>^{commit}`）は、あいまいな名前にも無い名前にも終了コード 1 を返した（見つからない）。batch は、あいまいな名前に `<名前>^{commit} missing` を返した（見つからない）。どちらも見つからないとして読まれ、種類は同じである。今のコマンドが 128 で終わるのはリポジトリを読めないときで、そのとき batch も起動できないか答えないので、どちらも `errGit` になる。
+-   **比べなかったもの（下の「やり直し」で補った）:** 比べたのは、答えがあったかどうかと答えの値である。失敗の種類（`errGit` か、見つからないか）は比べていない。`resolveShortCommit` は、まとめた読み取りが `errGit` を返したときに比べを飛ばす。そこで、短い名前の失敗の種類を作業ツリーの外の一時のリポジトリで確かめた。4 桁が同じ blob を 2 つ作ると、今のコマンド（`rev-parse --verify --quiet <名前>^{commit}`）は、あいまいな名前にも無い名前にも終了コード 1 を返した（見つからない）。batch は、あいまいな名前に `<名前>^{commit} missing` を返した（見つからない）。どちらも見つからないとして読まれ、種類は同じである。今のコマンドが 128 で終わるのはリポジトリを読めないときで、そのとき batch も起動できないか答えないので、どちらも `errGit` になる。
 -   **戻したコミット:** `261edea5`。木の ID は `07f5ad6e5ecf0045b88195f2ea5c39d617563e4c` で、ステップ 3-4 のコミット `bc1afb08` の木の ID と同じである。
+
+#### ステップ 3-5 の比べのやり直し（`c8a92530`、設計書 3.4.5）
+
+-   **やり直した理由:** 上の比べは、設計書 3.4.5 が求める「値と失敗の種類」のうち失敗の種類を比べず、`resolveShortCommit` ではまとめた読み取りが `errGit` を返したときに比べを飛ばしていた。この飛ばし方では、今のコマンドが答えを返すか「見つからない」とし、まとめた読み取りが `errGit` を返す違いを見逃す。また、その後の `8d36814b` が `verifyCommit` と `catFileBlob` の今のコマンドの経路を外したので、最後のコードで比べ直した。
+-   **比べた場所:** `/fixpr` のラウンドの中で行ったため、比べのコミットは置いていない。作業ツリーの外のクローン（HEAD は `c8a92530`）の作業ツリーに下の変更を入れ、コミットせずに走らせた。変更は、上の比べのコミット（`7a425617`）と同じく 5 つの読み取りを `...Batched` に改名し、元の名前の関数が今のコマンドも走らせて比べる。比べの後、クローンの変更は捨てた。`c8a92530` のツールのコードは、この比べのために変えていない。
+-   **比べたもの:** 5 つの読み取りのすべてで、答えの種類（見つかった、見つからない、`errGit`）を比べ、どちらも見つかったときは値も比べる。違えば panic で実行を止める。今のコマンドの側の種類は、まとめる前の読み方のとおりに決める。`resolveShortCommit` は終了コード 1（context が生きているとき）か 40 桁でない出力を「見つからない」、ほかの失敗を `errGit` とし、ほかの 4 つはどの失敗も `errGit` とする。`resolveShortCommit` の `errGit` の経路も、比べを飛ばさない。
+-   **飛ばしたもの（宣言した例外だけ）:**
+    -   **batch に送れない問い（`canBatch` が拒むもの）:** 設計書 3.2.1 の「batch に送らない問い」と要件書 AC-19 の例外で、まとめた後は `errGit` になると決めたものである。
+    -   **context が終わった後の読み取り:** どちらの側も実行の取り消しで失敗し、今のコマンドが走るかどうかが時機による。上の比べと同じ扱いである。
+-   **全体の実行:** `go test -tags test -race -count=1 ./internal/decide ./internal/devscripts` を 1 回走らせた。両方とも通った（`ok internal/decide 40.615s`、`ok internal/devscripts 71.495s`）。比べの panic は起きなかった。比べた回数（同じプロセスの中で呼ばれた読み取りが書いた記録を数えた）は次のとおりである。
+
+| 読み取り | 見つかった（値も比べた） | 見つからない | `errGit` | 飛ばした（context の終わり） | 飛ばした（batch に送れない問い） |
+|---|---:|---:|---:|---:|---:|
+| `verifyCommit` | 836 | - | 19 | 12 | 2 |
+| `resolveShortCommit` | 77 | 7 | 1 | 6 | 0 |
+| `catFileBlob` | 988 | - | 6 | 6 | 2 |
+| `commitObject` | 1653 | - | 5 | 9 | 1 |
+| `objectType` | 1283 | - | 7 | 3 | 1 |
+
+-   **壊して確かめた結果（どちらも変更は戻した）:**
+    -   **失敗の種類だけを壊す:** まとめた読み取りの `resolveShortCommit` が、見つからないときに `errGit` を返すようにした。`go test -tags test -count=1 ./internal/decide ./internal/devscripts` で、`internal/decide` が `panic: batch comparison: resolveShortCommit "<ID>^{commit}": batch errGit "", command notfound ""` で失敗した（`FAIL`）。上の比べは、この違いを飛ばしていた。
+    -   **値を壊す:** まとめた読み取りの `catFileBlob` の答えの末に 1 バイトを足した。同じコマンドで、両方のパッケージが `panic: batch comparison: catFileBlob "<ID>:.claude/commands/_context.md": batch found ...` で失敗した（`FAIL`）。
+-   **後段の手動の確かめとの関係:** 上の「比べなかったもの」の、一時のリポジトリでのあいまいな短い名前の確かめは、テストの入力にないあいまいな名前の種類を補うもので、この比べとは別の確かめである。
+-   **比べに入れた変更（クローンの作業ツリーの `git diff`。`batch_compare.go` は新しいファイル）:**
+
+```diff
+diff --git a/internal/decide/batch_compare.go b/internal/decide/batch_compare.go
+new file mode 100644
+index 00000000..35648b8b
+--- /dev/null
++++ b/internal/decide/batch_compare.go
+@@ -0,0 +1,154 @@
++package decide
++
++// Temporary comparison of plan step 3-5 (architecture 3.4.5), rerun on the
++// final code of PR-3: each batched read also runs the command it replaced
++// and stops the run when the two answers differ in their kind (found, not
++// found, errGit) or, when both found, in their value. The declared
++// exceptions are skipped: a query the batch does not take (canBatch) and a
++// context that has ended.
++
++import (
++	"bytes"
++	"context"
++	"errors"
++	"fmt"
++	"os"
++	"strings"
++
++	"github.com/isseis/yt2column/internal/cmdrunner"
++)
++
++const (
++	kindFound    = "found"
++	kindNotFound = "notfound"
++	kindErrGit   = "errGit"
++	kindOther    = "other"
++)
++
++func compareLog(line string) {
++	p := os.Getenv("BATCH_COMPARE_LOG")
++	if p == "" {
++		return
++	}
++	f, err := os.OpenFile(p, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
++	if err != nil {
++		panic(err)
++	}
++	defer f.Close()
++	if _, err := f.WriteString(line + "\n"); err != nil {
++		panic(err)
++	}
++}
++
++func newKind(err error) string {
++	switch {
++	case err == nil:
++		return kindFound
++	case errors.Is(err, errGit):
++		return kindErrGit
++	default:
++		return kindOther
++	}
++}
++
++// compareBatch panics when the two answers differ; it skips the declared
++// exceptions.
++func compareBatch(ctxs []context.Context, what, query string, newK, oldK string, newVal, oldVal []byte) {
++	for _, c := range ctxs {
++		if c.Err() != nil {
++			compareLog(what + " skip-context")
++			return
++		}
++	}
++	if !canBatch(query) {
++		compareLog(what + " skip-query")
++		return
++	}
++	if newK != oldK || (newK == kindFound && !bytes.Equal(newVal, oldVal)) {
++		panic(fmt.Sprintf("batch comparison: %s %q: batch %s %q, command %s %q", what, query, newK, newVal, oldK, oldVal))
++	}
++	compareLog(what + " " + newK)
++}
++
++func (g gitClient) batchContext() context.Context {
++	if g.batch == nil {
++		return context.Background()
++	}
++	return g.batch.ctx
++}
++
++func (g gitClient) verifyCommit(ctx context.Context, spec string) (string, error) {
++	id, err := g.verifyCommitBatched(ctx, spec)
++	out, oldErr := g.run(ctx, "rev-parse", "--verify", "--quiet", spec+"^{commit}")
++	old := strings.TrimSuffix(string(out), "\n")
++	oldK := kindFound
++	if oldErr != nil || !isHex40(old) {
++		oldK = kindErrGit
++	}
++	compareBatch([]context.Context{ctx, g.batchContext()}, "verifyCommit", spec+"^{commit}", newKind(err), oldK, []byte(id), []byte(old))
++	return id, err
++}
++
++func (g gitClient) catFileBlob(ctx context.Context, rev, path string) ([]byte, error) {
++	b, err := g.catFileBlobBatched(ctx, rev, path)
++	old, oldErr := g.run(ctx, "cat-file", objectBlob, rev+":"+path)
++	oldK := kindFound
++	if oldErr != nil {
++		oldK = kindErrGit
++	}
++	compareBatch([]context.Context{ctx, g.batchContext()}, "catFileBlob", rev+":"+path, newKind(err), oldK, b, old)
++	return b, err
++}
++
++func (g gitClient) commitObject(id string) ([]byte, error) {
++	ctx := g.batchContext()
++	b, err := g.commitObjectBatched(id)
++	old, oldErr := g.run(ctx, "cat-file", objectCommit, id)
++	oldK := kindFound
++	if oldErr != nil {
++		oldK = kindErrGit
++	}
++	compareBatch([]context.Context{ctx}, "commitObject", id, newKind(err), oldK, b, old)
++	return b, err
++}
++
++func (s *rrState) objectType(name string) (string, error) {
++	ctx := s.g.batchContext()
++	t, err := s.objectTypeBatched(name)
++	out, oldErr := s.g.run(ctx, "cat-file", "-t", name)
++	oldK := kindFound
++	if oldErr != nil {
++		oldK = kindErrGit
++	}
++	compareBatch([]context.Context{ctx}, "objectType", name, newKind(err), oldK, []byte(t), bytes.TrimSuffix(out, []byte("\n")))
++	return t, err
++}
++
++func resolveShortCommit(g gitClient, prefix string) (string, bool, error) {
++	ctx := g.batchContext()
++	id, ok, err := resolveShortCommitBatched(g, prefix)
++	newK := newKind(err)
++	if err == nil && !ok {
++		newK = kindNotFound
++	}
++	// The command and the reading of resolveShortCommit before the batch.
++	out, oldErr := g.run(ctx, "rev-parse", "--verify", "--quiet", prefix+"^{commit}")
++	old := strings.TrimSuffix(string(out), "\n")
++	oldK := kindFound
++	switch {
++	case oldErr != nil:
++		oldK = kindErrGit
++		if ctx.Err() == nil {
++			if exitErr, isExit := errors.AsType[*cmdrunner.ExitError](oldErr); isExit && exitErr.Code == 1 {
++				oldK = kindNotFound
++			}
++		}
++	case !isHex40(old):
++		oldK = kindNotFound
++	}
++	if oldK != kindFound {
++		old = ""
++	}
++	compareBatch([]context.Context{ctx}, "resolveShortCommit", prefix+"^{commit}", newK, oldK, []byte(id), []byte(old))
++	return id, ok, err
++}
+diff --git a/internal/decide/git.go b/internal/decide/git.go
+index 4883a44e..5ff56bc7 100644
+--- a/internal/decide/git.go
++++ b/internal/decide/git.go
+@@ -139,7 +139,7 @@ func (g gitClient) topLevel(ctx context.Context) (string, error) {
+ // verifyCommit returns the commit spec names, peeling a tag; a spec that
+ // names no commit, or more than one object, fails, and so does a spec the
+ // batch does not take (canBatch).
+-func (g gitClient) verifyCommit(_ context.Context, spec string) (string, error) {
++func (g gitClient) verifyCommitBatched(_ context.Context, spec string) (string, error) {
+ 	r, err := g.batchRead(spec + "^{commit}")
+ 	if err != nil {
+ 		return "", fmt.Errorf("%w: %s: %w", errGit, spec, err)
+@@ -193,7 +193,7 @@ func (g gitClient) checkRegularFile(ctx context.Context, rev, path string) (exis
+ // catFileBlob returns the content of the blob at path in rev; a path that
+ // names no blob fails, and so does a path the batch does not take
+ // (canBatch).
+-func (g gitClient) catFileBlob(_ context.Context, rev, path string) ([]byte, error) {
++func (g gitClient) catFileBlobBatched(_ context.Context, rev, path string) ([]byte, error) {
+ 	r, err := g.batchRead(rev + ":" + path)
+ 	if err != nil {
+ 		return nil, fmt.Errorf("%w: %s:%s: %w", errGit, rev, path, err)
+@@ -256,7 +256,7 @@ func (g gitClient) readCommitObject(_ context.Context, id string) (parents []str
+ // commitObject returns the raw commit object id names; an object of
+ // another type fails. Every caller passes a commit ID, a query the batch
+ // always takes.
+-func (g gitClient) commitObject(id string) ([]byte, error) {
++func (g gitClient) commitObjectBatched(id string) ([]byte, error) {
+ 	r, err := g.batchRead(id)
+ 	if err != nil {
+ 		return nil, fmt.Errorf("%w: commit %s: %w", errGit, id, err)
+diff --git a/internal/decide/high_review.go b/internal/decide/high_review.go
+index f9681cdd..5ea63d71 100644
+--- a/internal/decide/high_review.go
++++ b/internal/decide/high_review.go
+@@ -434,7 +434,7 @@ func checkAllHighCoverage(ctx context.Context, g gitClient, commits []string, pl
+ // broken batch, exit 128, or context cancellation) fails closed as errGit.
+ // Every caller passes a 12-hex ID a record line holds, a query the batch
+ // always takes.
+-func resolveShortCommit(g gitClient, prefix string) (string, bool, error) {
++func resolveShortCommitBatched(g gitClient, prefix string) (string, bool, error) {
+ 	r, err := g.batchRead(prefix + "^{commit}")
+ 	if err != nil {
+ 		return "", false, fmt.Errorf("%w: %s: %w", errGit, prefix, err)
+diff --git a/internal/decide/review_records.go b/internal/decide/review_records.go
+index 21f4e554..7b4983d3 100644
+--- a/internal/decide/review_records.go
++++ b/internal/decide/review_records.go
+@@ -1160,7 +1160,7 @@ func (s *rrState) inBranch(id string) bool {
+ // no object, or more than one, fails. Every caller passes a 40-hex ID (an
+ // argument checked as one, or rev-parse's output), a query the batch
+ // always takes.
+-func (s *rrState) objectType(name string) (string, error) {
++func (s *rrState) objectTypeBatched(name string) (string, error) {
+ 	r, err := s.g.batchRead(name)
+ 	if err != nil {
+ 		return "", fmt.Errorf("%w: %s: %w", errGit, name, err)
+```
 
 #### ステップ 3-8 の洗い直し（`origin/main` `50e4e46e`）
 
@@ -5088,3 +5509,4 @@ cmdtrace: FAIL: 40 trace mismatch(es)
 - 2026-12-06 draft への戻し：ブランチ復帰の壊し確認に、復帰そのものが失敗する場合を足し、記録を取り直すことにした（#1348）
 - 2026-12-06 承認（isseis、#1348）
 - 2026-12-09 セッション中の再承認：設計書 3.2.1 の batch に送らない問いの扱いの変更を、実装の際に決めたことに記録した（isseis、#1373）
+- 2026-12-10 draft への戻し：01_requirements.md の決定の変更に伴う（#1373）
