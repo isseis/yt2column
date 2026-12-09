@@ -12,11 +12,12 @@
 
 ## 1. 実装の概要 (Implementation Overview)
 
-**目的:** [01_requirements.md](01_requirements.md) と [02_architecture.md](02_architecture.md) に従い、次の 3 つを行う。
+**目的:** [01_requirements.md](01_requirements.md) と [02_architecture.md](02_architecture.md) に従い、次の 4 つを行う。
 
 -   OpenCode v2.4.3 の空の入力欄の実画面をサンプルとして足す。
 -   案内文の色を 138 と 128 の集合として判定する 1 つの関数を置く。
 -   入力欄の判定と選択の位置の判定で、その関数を使う。
+-   chief のプロトコル番号を上げる（要件書 F-004）。
 
 **実装原則:**
 
@@ -38,6 +39,7 @@
     -   `openCodeScreenWants`（167 行目）が、各サンプルの期待する読み取りを持つ。`TestParseScreenSamples`（215 行目）は、それを読む。
 -   `internal/chief/samples_test.go`: `screenRows`（102 行目）の `input line` の行と、`TestScreenSamplesCoverEveryRow`（131 行目）。サンプルの中に置き換えていない値が残っていないことを確かめる `TestSamplesFollowReplacementRules`（73 行目）もある。
 -   `internal/chief/testdata/README.md`: 「後から採ったもの」の節に、v2.4.3 のバックグラウンドのシェルのサンプルを採った記録がある。新しいサンプルの記録は、この節に同じ形で足す。
+-   プロトコル番号: `internal/chief/records.go:29` の `const Protocol = 13`。`.claude/commands/chief.md` に `--protocol 13` が 16 か所、`docs/dev/guides/chief_guide.md:30` の値の表に `13` がある（`git grep -c -- '--protocol 13'` で確かめた。ほかのコマンドの定義にはない）。この 3 か所が等しいことは、`cmd/chief/docs_test.go` の `TestDocumentedProtocolMatches`（270 行目）と `TestGuideProtocolMatchesTool`（603 行目）が確かめる。
 -   テストの補助のファイル（`testutil/`・`test_helpers*.go`）は新しく必要ない。サンプルは既存の `readScreenSample` で読む。
 
 ### 1.2. 計画の際に決めたこと（2026-12-09）
@@ -56,9 +58,9 @@
 -   **作業内容:**
     -   [ ] 人に、使い捨ての workspace の OpenCode の pane の ID を尋ねる。pane は、OpenCode v2.4.3 で `/new` を打った後の入力待ちで、入力欄に案内文が出ている。pane が用意されていないときは、用意を頼んで待つ。
     -   [ ] `herdr agent read <pane> --format ansi --source recent --lines 200` で読み、上のファイルに保存する。`02_architecture.md` §3.2 の「前提の確かめ」を行う（入力欄の行が案内文の形に合い、見える文字がすべて `38;2;128;128;128` で描かれていること）。成り立たないときは、見つけた違いを報告して止まり、人に問う。
-    -   [ ] README の「置き換えたもの」の表の規則で、採った人を特定できる値を置き換える。置き換えの後、ホームのパスと利用者名が残っていないことを確かめる。
+    -   [ ] README の「置き換えたもの」の表の規則で、採った人を特定できる値を置き換える。置き換えの後、ホームのパスと利用者名が残っていないことを確かめる。OpenCode は長いパスを `…` で切って描くので、パスの行は目で読み、途中で切れたホームのパスやログイン名の断片も置き換える（既存の `opencode-background-shell.ansi` の 64 行目には、切れたログイン名が残っている）。
     -   [ ] README の「後から採ったもの」の節に、採った日、OpenCode と Herdr の版、採り方を書く。`screens/` のファイルの表に新しい行を足す（AC-07）。
--   **完了条件:** サンプルがあり、README に記録がある。また、サンプルのファイルを `grep` で直接調べて、採った人のホームのパス、ログイン名、氏名、利用者名が見つからない（`TestSamplesFollowReplacementRules` が確かめるのは、ホームのパス、UUID、noreply のアドレスだけである）。
+-   **完了条件:** サンプルがあり、README に記録がある。また、サンプルのファイルを `grep` で直接調べて、採った人のホームのパス、ログイン名、氏名、利用者名が見つからない（`TestSamplesFollowReplacementRules` が確かめるのは、ホームのパス、UUID、noreply のアドレスだけである）。`…` で切れたパスの行に、それらの断片も残っていない。
 
 #### ステップ 1-2: 案内文の色の集合と判定の関数
 
@@ -83,7 +85,17 @@
     -   [ ] 壊しての確かめ: `02_architecture.md` §7.1 の「壊しての確かめ」の 4 つを行い、元に戻す。集合から 128 を除いたときに入力欄のテストと選択の位置のテストの両方が失敗することも、ここで確かめる（AC-10）。
 -   **完了条件:** `go test -tags test ./internal/chief` が通り、壊しての確かめの結果がコミットメッセージにある。
 
-#### ステップ 1-4: グリーンゲートと記録
+#### ステップ 1-4: プロトコル番号
+
+-   **変更対象ファイル:** `internal/chief/records.go`、`.claude/commands/chief.md`、`docs/dev/guides/chief_guide.md`
+-   **作業内容:**
+    -   [ ] `git fetch origin main` の後、`origin/main` の `internal/chief/records.go` の `Protocol` の値を読み、その値 + 1 を新しい番号にする（`CLAUDE.md`「Protocol numbers」）。
+    -   [ ] `Protocol` の定数を新しい番号にする（AC-11）。
+    -   [ ] `.claude/commands/chief.md` のすべての `--protocol` と、`docs/dev/guides/chief_guide.md` の 2 章の値の表を、新しい番号にする（AC-12）。
+    -   [ ] `make doc-guard` を走らせ、`TestDocumentedProtocolMatches` と `TestGuideProtocolMatchesTool` が通ることを確かめる。
+-   **完了条件:** 3 か所の番号が等しく、`make doc-guard` が通る。
+
+#### ステップ 1-5: グリーンゲートと記録
 
 -   **変更対象ファイル:** `docs/tasks/0157_opencode_placeholder_color/03_implementation_plan.md`（記録だけ）
 -   **作業内容:**
@@ -97,11 +109,11 @@
 
 ### 3.1. マイルストーン
 
--   **M1（フェーズ 1 完了）:** ステップ 1-1〜1-4 が終わり、グリーンゲートが通る。
+-   **M1（フェーズ 1 完了）:** ステップ 1-1〜1-5 が終わり、グリーンゲートが通る。
 
 ### 3.2 PR 構成
 
-本タスクは 1 つのフェーズ（ステップ 1-1〜1-4）で、実装は 1 本の PR で行う。
+本タスクは 1 つのフェーズ（ステップ 1-1〜1-5）で、実装は 1 本の PR で行う。
 
 **実装モデル要件**: low
 
@@ -125,7 +137,8 @@
 -   [ ] ステップ 1-1: OpenCode 2.4.3 の空の入力欄のサンプル
 -   [ ] ステップ 1-2: 案内文の色の集合と判定の関数
 -   [ ] ステップ 1-3: テスト
--   [ ] ステップ 1-4: グリーンゲートと記録
+-   [ ] ステップ 1-4: プロトコル番号
+-   [ ] ステップ 1-5: グリーンゲートと記録
 
 ## 7. 受け入れ基準の検証 (Acceptance Criteria Verification)
 
@@ -141,10 +154,12 @@
 | AC-08 | 集合の色の番号は選択されていないと読み、選択の位置を示す色の番号がちょうど 1 つのときだけ選択の位置と読む | `test` | `internal/chief/screen_test.go::TestOpenCodeCursorNeedsOneMark` | 1-3 |
 | AC-09 | v2.2.6 の質問の画面の選択の位置の読み取りが変わらない | `test` | `internal/chief/screen_test.go::TestParseScreenSamples`（`opencode-question-single.ansi`・`opencode-question-single-cursor.ansi`） | 1-3 |
 | AC-10 | 2 つの判定が 1 つの色の集合の定義を使う | `test`, `manual` | 集合から 128 を除くと、`TestParseScreenSamples` の新しいサンプルの場合と `TestOpenCodeCursorNeedsOneMark` の 128 の場合の両方が失敗すること（ステップ 1-3 の壊しての確かめ。証拠はコミットメッセージの記録である）。2 つの判定の本体は PR のレビューで読む | 1-2, 1-3 |
+| AC-11 | プロトコル番号を `origin/main` の値 + 1 にする | `static` | マージのときに `mergepr` が `origin/main` の値 + 1 であることを確かめる（`CLAUDE.md`「Protocol numbers」）。実装の時点の値は PR のレビューで読む | 1-4 |
+| AC-12 | 定義の `--protocol` とガイドの値の表が定数と等しい | `test` | `cmd/chief/docs_test.go::TestDocumentedProtocolMatches`、`cmd/chief/docs_test.go::TestGuideProtocolMatchesTool`（どちらも既存） | 1-4 |
 
 ## 8. 完了基準 (Success Criteria)
 
--   AC-01〜AC-10 がすべて確かめられている。
+-   AC-01〜AC-12 がすべて確かめられている。
 -   `make test`、`make lint`、`make deadcode` が通る。
 -   壊しての確かめの結果がコミットメッセージにある。
 
@@ -153,4 +168,5 @@
 1. 本 PR（3 つの文書）をレビューし、`/runpr` で承認してマージする。
 2. マージの後、人が使い捨ての Herdr の workspace に OpenCode 2.4.3 の pane を用意し、`/new` を打つ。
 3. `/runplan 0157` でフェーズ 1 を実装し、実装の PR を開く。
-4. 実装の PR のマージの後、人が `make install-chief` で chief を入れ直す。
+4. 番号を上げる PR なので、人が実装の PR の `/runpr` の前に、その PR のブランチで `make install-chief` を走らせて chief を入れ直す（`docs/dev/guides/chief_guide.md` の 2 章）。
+5. 実装の PR のマージの後、人が `main` を更新し、`make install-chief` で chief を入れ直す。
