@@ -88,7 +88,12 @@ raises no protocol number. The following still are:
   the like) changes the contract, because "Tool Execution Safety" in
   `CLAUDE.md` approves network operations by the kind of command. A read the
   change adds must not touch the network, a lazy fetch in a partial clone
-  included.
+  included. One exception: a change that only runs concurrently the read-only
+  `gh` calls a subcommand already makes keeps the contract, as long as it
+  keeps their targets, their form, and their count when every read succeeds;
+  after one read fails, the reads running beside it may go on, so a failure
+  may make more calls than before. The kind of command and what it reads stay
+  the same, so the approval it falls under does not change.
 - **Guards:** the change removes or reorders none of the tool's stop
   conditions, refusals, and re-reads, and starts nothing that can run code
   the repository controls (hooks, filters, fsmonitor) at a point where none
