@@ -373,8 +373,9 @@ func TestObjectReadStoppedRun(t *testing.T) {
 
 // TestObjectReadNameWithLF checks that a name holding LF, which git reads
 // as a revision (here <id>^{/<text>}, the commit reachable from <id> whose
-// message matches <text>), names the commit it resolves to: the run's
-// answer is the same as with the commit's ID. The name is BASE of
+// message matches <text>), is not resolved: the batch does not take it, so
+// high-review fails on the safe side with RUN, though git resolves the name
+// and the run with the commit's ID prints SKIP. The name is BASE of
 // high-review, the one name decide reads as a revision without requiring
 // 40 hexadecimal characters.
 func TestObjectReadNameWithLF(t *testing.T) {
@@ -388,34 +389,33 @@ func TestObjectReadNameWithLF(t *testing.T) {
 	if got := strings.TrimSpace(f.git("rev-parse", "--verify", "--quiet", lfName+"^{commit}")); got != mb {
 		t.Fatalf("git resolves %q to %q, want %s, so the case checks nothing", lfName, got, mb)
 	}
-	run := func(base string) (int, string, error) {
+	run := func(base string) (string, error) {
 		inv, stdout, _ := f.inv(mb, "high-review", testPlanPath, "1", base)
-		code, err := runWithErr(context.Background(), inv)
-		return code, stdout.String(), err
+		_, err := runWithErr(context.Background(), inv)
+		return stdout.String(), err
 	}
-	wantCode, want, err := run(mb)
-	if err != nil || !strings.HasPrefix(want, "SKIP ") {
-		t.Fatalf("the run with BASE as an ID = %q, %v; want SKIP, so the case checks nothing", want, err)
+	if got, err := run(mb); err != nil || !strings.HasPrefix(got, "SKIP ") {
+		t.Fatalf("the run with BASE as an ID = %q, %v; want SKIP, so the case checks nothing", got, err)
 	}
-	if code, got, err := run(lfName); code != wantCode || got != want || err != nil {
-		t.Errorf("got code=%d stdout=%q err=%v, want code=%d stdout=%q as with BASE as an ID", code, got, err, wantCode, want)
+	if got, err := run(lfName); got != highReviewRunOut || !errors.Is(err, errGit) {
+		t.Errorf("got stdout=%q err=%v, want %q and errGit", got, err, highReviewRunOut)
 	}
 }
 
 // TestObjectReadOutsideRepository checks that an object read git fails
 // is errGit: the client runs in a directory that is not a repository, where
-// git exits 128. The blob read is of a path holding LF, which goes to its own
-// git command; the type read goes to git cat-file --batch.
+// git cat-file --batch exits 128. Each read has its own client, so each
+// reaches git rather than a batch an earlier failure broke.
 func TestObjectReadOutsideRepository(t *testing.T) {
 	t.Parallel()
 	f := newRepoFixture(t)
 	inv, _, _ := f.inv(emptyTreeID)
-	g := batchedClient(t, inv, t.TempDir(), nil)
+	dir := t.TempDir()
 	ctx := context.Background()
-	if out, err := g.catFileBlob(ctx, "HEAD", "a\nb.txt"); !errors.Is(err, errGit) {
+	if out, err := batchedClient(t, inv, dir, nil).catFileBlob(ctx, "HEAD", "a.txt"); !errors.Is(err, errGit) {
 		t.Errorf("catFileBlob = %q, %v; want errGit", out, err)
 	}
-	s := &rrState{g: g}
+	s := &rrState{g: batchedClient(t, inv, dir, nil)}
 	if typ, err := s.objectType(emptyTreeID); !errors.Is(err, errGit) {
 		t.Errorf("objectType = %q, %v; want errGit", typ, err)
 	}

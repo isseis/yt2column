@@ -299,10 +299,9 @@ func TestBatchSlotClose(t *testing.T) {
 
 // TestObjectBatchSameAnswers checks that each read through the batch
 // returns what the command it replaces returns, run on the same
-// repository: for each kind of answer, and for the queries the batch does
-// not take (a path with LF or CR, a name starting with '-'), which
-// verifyCommit and catFileBlob pass to the command and the reads given
-// only IDs (commitObject, objectType) fail, as the command does.
+// repository, for each kind of answer and for a name starting with '-',
+// which both refuse. A path with LF or CR, which the command reads, fails
+// without reaching git and leaves the batch usable.
 func TestObjectBatchSameAnswers(t *testing.T) {
 	t.Parallel()
 	f, root := newRepoOnRoot(t, collisionCommitA)
@@ -347,11 +346,22 @@ func TestObjectBatchSameAnswers(t *testing.T) {
 			t.Errorf("resolveShortCommit(%q) = %q, %v, %v; the command gives %q, ok %v", spec, id, ok, err, want, wantOK)
 		}
 	}
-	for _, path := range []string{"dir/file.txt", "a\nb.txt", "a\rb.txt", "-dash.txt", "dir", "none.txt"} {
+	for _, path := range []string{"dir/file.txt", "-dash.txt", "dir", "none.txt"} {
 		want, wantOK := oldBytes("cat-file", "blob", head+":"+path)
 		got, err := g.catFileBlob(ctx, head, path)
 		if (err == nil) != wantOK || !bytes.Equal(got, want) {
 			t.Errorf("catFileBlob(%q) = %q, %v; the command gives %q, ok %v", path, got, err, want, wantOK)
+		}
+	}
+	for _, path := range []string{"a\nb.txt", "a\rb.txt"} {
+		if _, ok := oldBytes("cat-file", "blob", head+":"+path); !ok {
+			t.Fatalf("the command cannot read %q, so the case checks nothing", path)
+		}
+		if got, err := g.catFileBlob(ctx, head, path); !errors.Is(err, errGit) {
+			t.Errorf("catFileBlob(%q) = %q, %v; want errGit", path, got, err)
+		}
+		if got, err := g.catFileBlob(ctx, head, "dir/file.txt"); err != nil || string(got) != "file\n" {
+			t.Errorf("catFileBlob after %q = %q, %v; want the batch still usable", path, got, err)
 		}
 	}
 	for _, id := range []string{head, root, tree, blob, strings.Repeat("1", 40), "-dash"} {

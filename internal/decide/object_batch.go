@@ -58,8 +58,9 @@ type batchStarter func(ctx context.Context, dir string, env, args []string) (obj
 
 // canBatch reports whether query may be sent to the batch: git reads a
 // query as one line, drops a CR at its end, and reads a name starting with
-// '-' as a name, unlike the commands the batch replaces, so such a query,
-// and an empty one, is read by the old command instead.
+// '-' as a name, unlike the commands the batch replaces. Such a query, and
+// an empty one, fails without reaching git: decide's own runs pass none,
+// and the failure is the safe side of every subcommand's contract.
 func canBatch(query string) bool {
 	return query != "" && query[0] != '-' && !strings.ContainsAny(query, "\n\r\x00")
 }

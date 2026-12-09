@@ -137,21 +137,10 @@ func (g gitClient) topLevel(ctx context.Context) (string, error) {
 }
 
 // verifyCommit returns the commit spec names, peeling a tag; a spec that
-// names no commit, or more than one object, fails.
-func (g gitClient) verifyCommit(ctx context.Context, spec string) (string, error) {
-	query := spec + "^{commit}"
-	if !canBatch(query) {
-		out, err := g.run(ctx, "rev-parse", "--verify", "--quiet", query)
-		if err != nil {
-			return "", fmt.Errorf("%w: rev-parse %s: %w", errGit, spec, err)
-		}
-		id := strings.TrimSuffix(string(out), "\n")
-		if !isHex40(id) {
-			return "", fmt.Errorf("%w: rev-parse %s returned %q", errGit, spec, id)
-		}
-		return id, nil
-	}
-	r, err := g.batchRead(query)
+// names no commit, or more than one object, fails, and so does a spec the
+// batch does not take (canBatch).
+func (g gitClient) verifyCommit(_ context.Context, spec string) (string, error) {
+	r, err := g.batchRead(spec + "^{commit}")
 	if err != nil {
 		return "", fmt.Errorf("%w: %s: %w", errGit, spec, err)
 	}
@@ -202,17 +191,10 @@ func (g gitClient) checkRegularFile(ctx context.Context, rev, path string) (exis
 }
 
 // catFileBlob returns the content of the blob at path in rev; a path that
-// names no blob fails.
-func (g gitClient) catFileBlob(ctx context.Context, rev, path string) ([]byte, error) {
-	query := rev + ":" + path
-	if !canBatch(query) {
-		out, err := g.run(ctx, "cat-file", objectBlob, query)
-		if err != nil {
-			return nil, fmt.Errorf("%w: cat-file blob %s:%s: %w", errGit, rev, path, err)
-		}
-		return out, nil
-	}
-	r, err := g.batchRead(query)
+// names no blob fails, and so does a path the batch does not take
+// (canBatch).
+func (g gitClient) catFileBlob(_ context.Context, rev, path string) ([]byte, error) {
+	r, err := g.batchRead(rev + ":" + path)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s:%s: %w", errGit, rev, path, err)
 	}

@@ -976,8 +976,7 @@ its security rules in `docs/dev/security.md` §8.
   size of a found object, and the content and LF that follow it), whether
   a name the subcommands pass to git may be sent to `git cat-file --batch`
   (it is not empty, does not start with `-`, and holds no LF, CR, or NUL;
-  any other name goes to the command the batch replaces, or fails in a
-  read that is given only object IDs), the paths
+  any other name fails without reaching git), the paths
   `/fixpr` writes into the argument files, the bookkeeping lines of a task
   document's Document Status table and change history that a commit
   changes, as `internal/planmarker`'s `ReadTaskDoc` classifies them (the
