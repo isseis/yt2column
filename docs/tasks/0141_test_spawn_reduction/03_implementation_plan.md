@@ -1158,6 +1158,21 @@ no compared function lost coverage
 coverage-compare: PASS
 ```
 
+-   **3 つめの範囲:** `f79d10a28ff67fc5ad3d3ab217a3f80745ee6661..2604cee32ee79dd5e4cd5bc4c11f59cfb0bf1fe3`（PR を作る前のレビューの指摘で直した、テストだけの 2 つのコミット `ba7989f6`・`2604cee3`）。
+
+```text
+target    make coverage-compare BASE="f79d10a2"
+base      f79d10a28ff67fc5ad3d3ab217a3f80745ee6661
+head      2604cee32ee79dd5e4cd5bc4c11f59cfb0bf1fe3 tree 3aaa5d1095905342d2e400ab44dfa4228341958e
+toolchain go1.27.1
+tests     base 2368 head 2368
+files     base 260 head 260
+functions base 3397 head 3397
+deleted   0
+no compared function lost coverage
+coverage-compare: PASS
+```
+
 ### 7.4. 差分を読んだ記録と全体の確かめ（AC-13〜AC-16・AC-18・AC-19・AC-22）
 
 #### PR-1 の差分がタスクのディレクトリに収まることの確かめ（1.3 の決定 5）
@@ -4457,7 +4472,7 @@ unchanged: PASS
 
 #### ステップ 3-8 の洗い直し（`origin/main` `50e4e46e`）
 
--   **取り込み:** PR を作る前に、`origin/main` を 2 回取り込んだ（`07413f3f` をマージした `bf427107`、`50e4e46e` をマージした `65a3dfd1`）。
+-   **取り込み:** PR を作る前に、`origin/main` を 2 回取り込んだ（`07413f3f` をマージした `bf427107`、`50e4e46e` をマージした `65a3dfd1`）。ローカルの CLI のレビューの前に、もう 1 回取り込んだ（`8a503ebd` をマージした `3e3cfdd3`）。この取り込みも、`internal/decide`・`internal/cmdrunner`・起動スクリプト・`internal/devscripts/decide_launcher_test.go` を変えず、`CLAUDE.md` の判定のツールの例外の文も変えなかった。
 -   **`internal/decide` と起動スクリプト:** `7f35a273..50e4e46e` で、`internal/decide`・`internal/cmdrunner`・`.claude/commands/_lib/decide-launcher.sh`・`internal/devscripts/decide_launcher_test.go` を変えたコミットはない。ステップ 3-1 の洗い直しの結果（閉じる時の関数、`readCommitObject` の呼び出し元、守りのテスト）は変わらない。
 -   **`CLAUDE.md` の例外の文:** `50e4e46e` までに `main` は `CLAUDE.md` を変えたが、判定のツールの例外の文は変えていない。取り込みは衝突せず、ステップ 3-7 の文はそのまま残る。
 
