@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-09 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-10 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 設計の全体像 (Design Overview)
@@ -856,3 +856,7 @@ flowchart TD
 | H-03: 比べのもとにする head の求め方 | `--head` がなければ REST の `pulls/<n>` の `head.sha` を 1 回読む。`review-state` の head をもとにしない理由は 1.2。求められないときの `ci-checks` は、同じ理由の `unreadable`（3.4） |
 | H-04: 呼び出し箇所ごとの組とガードのテスト | 1 項目の箇所も `pr-state` にする（1.2）。組は 6.1、呼び出し側の読み方は 4.3、到着時の CI の結果の使い方は 6.2、古いツールの見分け方は 4.2、ガードのテストは 7.4、`fixpr.md` の Phase 0 は 6.3、`_lib/simple-process.md` と `_lib/pr-review-escalation.md` は 6.1 |
 | H-05: `CLAUDE.md` の例外の文 | 書き足さない（1.2、5.3） |
+
+## 変更履歴
+
+- 2026-12-10 承認（isseis、#1389）
