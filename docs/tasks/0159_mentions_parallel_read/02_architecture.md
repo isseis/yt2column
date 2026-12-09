@@ -132,7 +132,7 @@ flowchart LR
 | `internal/cmdrunner/testutil/mocks_test.go` | `Fake` 自身のテスト | `ConcurrentFake` 自身のテストを足す（§7.1） |
 | `internal/fixprguard/mentions_test.go` | `msInput.steps`（162-211 行）が直列の手順を作り、`runMentionsCtx`（218-229 行）が `Fake` に渡す | 偽の runner の作りと呼び出し方だけを変える（AC-13、§7.2）。並列化のテストを足す（§7.1） |
 | `cmd/fixprguard/test_helpers.go` | `newTestRun`（284-299 行）が `gh` の手順を `Fake` に渡す | `newTestRun` の引数と振る舞いは変えない。`gh` に任意の `cmdrunner.InputRunner` を渡せる補助を、別の関数として足す |
-| `cmd/fixprguard/main_test.go` の `TestMentionsRun` | 2 つの事例とも `Fake` を使う | 事例の表に、`gh` の runner を持つ項目を足す。`ok` の事例だけ `ConcurrentFake` を使う（AC-13） |
+| `cmd/fixprguard/main_test.go` の `TestMentionsRun` | 2 つの事例とも `Fake` を使う | 2 つの事例とも、`gh` に `ConcurrentFake` を渡す（§7.2、AC-13） |
 | `docs/dev/guides/fixprguard_guide.md` の 5 章 `mentions`（432 行からの節） | 直列を前提に書いている | AC-09 の 2 点を書き足す（§3.6） |
 | `docs/dev/conventions/package_reference.md:148` | `internal/cmdrunner/testutil` の行が `Fake` だけを挙げる | `ConcurrentFake` を書き足す |
 
@@ -248,7 +248,8 @@ type mentionReadResult struct {
 ```go
 // Route scripts the answer to one command, chosen by its Step's name and
 // arguments instead of call order. A Route is answered at most once.
-// Step.Effect is not supported; NewConcurrentFake reports a Route that sets it.
+// Step.Effect is not supported; NewConcurrentFake reports a Route that sets it,
+// and two Routes with the same name and arguments.
 type Route struct {
 	Step
 
@@ -295,6 +296,7 @@ func (f *ConcurrentFake) Done()
 `ConcurrentFake` の振る舞いは次のとおりである。
 
 -   **応答の選び方:** 呼び出しの名前と引数が完全に一致する `Route` の応答を返す。どの `Route` にも一致しない呼び出しと、同じ `Route` への 2 回目の呼び出しは、`Errorf` で報告してエラーを返す。`Fatalf` は呼ばない（テストの goroutine 以外から呼べないため。H-03）。
+-   **同じ呼び出しへの 2 つの `Route`:** 名前と引数が同じ `Route` を 2 つ渡されたら、`NewConcurrentFake` が `Errorf` で報告する。どちらかを黙って選ぶと、テストの入力の誤り（同じ段の手順を 2 回作るなど）が隠れるためである。
 -   **終わった context:** 呼ばれた時点で `ctx` が終わっていれば、`Route` を使わずに `ctx.Err()` を返す。呼び出しは始まったものとして数えない。本物の runner が、終わった context ではプロセスを起動しないこと（§3.3）に合わせる。
 -   **応答を返す時点:** `Release` が `nil` なら、すぐに返す。そうでなければ、`Release` が閉じられるまで待つ。待つ間に `ctx` が終わったら、`IgnoreContext` でない限り `ctx.Err()` を返す。本物の `gh` が context で止められるときと同じく、読み取りは失敗する。
 -   **同時の呼び出し:** 内部の状態（呼ばれた `Route`、呼び出しの記録、実行中の数、最大値）は排他制御で守る。
@@ -444,22 +446,24 @@ synctest の中で正しく動くよう、次のことも守る。
 -   **context とチャネルは synctest の中で作る:** `Release` のチャネルと、`PRMentions` に渡す context は、`synctest.Test` に渡した関数の中で作る。外で作ったものを待つ goroutine は、止まったと数えられない。
 -   **読み取りを止めたまま、結果を待たない:** 読み取りを `Release` で止めたまま、テストの goroutine が結果のチャネルを待つと、すべての goroutine が止まったと見なされる。すると仮想の時刻が期限まで進み、結果が変わる。テストは、`Release` を閉じるか `synctest.Wait` を使ってから、結果を待つ。
 
-| AC | テストの作り方 | 壊して確かめる方法（テストが失敗することの確認） |
+各テストが言っている理由で失敗できることは、実装のときに、次の表の 3 列目に挙げる変更を加えて確かめ、コミットメッセージに書く。本書はその結果を述べない（`CLAUDE.md`、Testing Strategy）。
+
+| AC | テストの作り方 | 実装のときに壊して確かめる変更 |
 |---|---|---|
-| AC-01 | 3 つの読み取りの 1 ページ目の `Route` に `Release` を付け、どれも閉じない。`synctest.Wait` の後に、`InFlight` が 3 であることを確かめてから、すべてを閉じる。終わった後に `MaxInFlight` が 3 であることも確かめる | 調整役を直列に戻すと、`synctest.Wait` の後の `InFlight` が 1 になって失敗する |
-| AC-02 | 成功の事例で、`Calls` の 1 つ目が `repo` の段、2 つ目が `user` の段であることを確かめる。`repo`・`user` の失敗の事例（`mentions_test.go:534-558`）は、`repo`・`user` の `Route` だけを持つ `ConcurrentFake` で実行する。期限を過ぎた事例（`:668-679`）は、終わった context でも応答を返す `Fake` に頼るので `Fake` のまま残し、`synctest.Test` の中で実行する | `user` の段を `repo` の段より先に読むと `Calls` の順の確かめが失敗する。`user` の段の失敗を無視して先に進めると、`ConcurrentFake` が一致しない呼び出しを `Errorf` で報告して失敗する。期限を過ぎた事例では、`Fake` の `Fatalf` で読み取りの goroutine が結果を送らずに終わり、調整役の待ちを synctest がデッドロックとして報告して、すぐに失敗する（`go test` の 10 分の期限まで止まったままにならない） |
-| AC-03 | 3 つの読み取りの最後のページの `Release` を、1 つ閉じるたびに `synctest.Wait` を挟んで、複数の順（`reviews` が最初で `issue-comments` が最後、など）で閉じる。出力が直列の期待値とバイト単位で一致することを確かめる | `findings` を終わった順につなぐと、順を変えた事例が失敗する |
-| AC-04 | 既存の 3 つの読み取りの失敗の事例（`mentions_test.go:559-667`）を `ConcurrentFake` で実行する。失敗する段より順が後の段の `Route` は `Optional` にする | 失敗のときにほかの枠の `findings` を返すと、順が前の段が項目を見つけて成功する事例（`line_comments_rejected_discards_issue_findings`・`reviews_rejected_discards_earlier_findings`）が失敗する |
-| AC-05・AC-11 | 3 つの読み取りの 1 ページ目の `Route` にすべて `Release` を付け、`synctest.Wait` の後に `InFlight` が 3 であることを確かめてから、次の 2 つの事例を進める。(1) `line-comments` の `Release` を閉じて `rejected` で失敗させ、`synctest.Wait` を挟む。その後、`issue-comments` の `Release` を閉じて、応答の大きさの上限を超える出力で `limit` にする（`review_state.go:642`）。`reviews` の `Release` は閉じず、取り消しで終わらせる。返す段が `issue-comments`、`reason` が `limit` であること、仮想の時刻が進んでいないこと（取り消しで `reviews` が終わり、期限まで待っていないこと）を確かめる。(2) `reviews` を先に失敗させ、`synctest.Wait` を挟んでから `line-comments` を失敗させ、`issue-comments` は成功させる。返す段が `line-comments` であることを確かめる | 失敗したら全部を取り消すように変えると、(1) で `issue-comments` が取り消しによる `call-failed` になり、期待する `limit` と一致しなくなる。返す段を「最初に届いた失敗」に変えると、(1) で `line-comments` が返って失敗する。後の読み取りを取り消さないように変えると、(1) で `reviews` が期限まで終わらず、仮想の時刻が 2 分進んで失敗する |
-| AC-06 | 3 つの読み取りの 1 ページ目の `Route` にすべて `Release` を付け、`issue-comments` と `line-comments` には `IgnoreContext` も付ける。`synctest.Wait` の後に `reviews` の `Release` を閉じて `rejected` で失敗させる。`synctest.Wait` の後、仮想の時刻を期限（2 分）より先に進めてから、`issue-comments` と `line-comments` の `Release` を閉じて成功させる。返す `reason` が `rejected` であることを確かめる | `reason` を、3 つがそろった後に期限の context を見て決めるように変えると、`call-failed` になって失敗する |
+| AC-01 | 3 つの読み取りの 1 ページ目の `Route` に `Release` を付け、どれも閉じない。`synctest.Wait` の後に、`InFlight` が 3 であることを確かめてから、すべてを閉じる。終わった後に `MaxInFlight` が 3 であることも確かめる | 調整役を直列に戻す |
+| AC-02 | 成功の事例で、`Calls` の 1 つ目が `repo` の段、2 つ目が `user` の段であることを確かめる。`repo`・`user` の失敗の事例（`mentions_test.go:534-558`）は、`repo`・`user` の `Route` だけを持つ `ConcurrentFake` で実行する。期限を過ぎた事例（`:668-679`）は、終わった context でも応答を返す `Fake` に頼るので `Fake` のまま残し、`synctest.Test` の中で実行する | `user` の段を `repo` の段より先に読む。`user` の段の失敗を無視して先に進める。期限を過ぎた事例では、期限の確かめを外して先の読み取りに進める（`go test` の 10 分の期限まで止まったままにならないことも、このとき確かめる） |
+| AC-03 | 3 つの読み取りの最後のページの `Release` を、1 つ閉じるたびに `synctest.Wait` を挟んで、複数の順（`reviews` が最初で `issue-comments` が最後、など）で閉じる。出力が直列の期待値とバイト単位で一致することを確かめる | `findings` を、読み取りが終わった順につなぐ |
+| AC-04 | 既存の 3 つの読み取りの失敗の事例（`mentions_test.go:559-667`）を `ConcurrentFake` で実行する。失敗する段より順が後の段の `Route` は `Optional` にする | 失敗のときに、ほかの枠の `findings` を返す |
+| AC-05・AC-11 | 3 つの読み取りの 1 ページ目の `Route` にすべて `Release` を付け、`synctest.Wait` の後に `InFlight` が 3 であることを確かめてから、次の 2 つの事例を進める。(1) `line-comments` の `Release` を閉じて `rejected` で失敗させ、`synctest.Wait` を挟む。その後、`issue-comments` の `Release` を閉じて、応答の大きさの上限を超える出力で `limit` にする（`review_state.go:642`）。`reviews` の `Release` は閉じず、取り消しで終わらせる。返す段が `issue-comments`、`reason` が `limit` であること、仮想の時刻が進んでいないこと（取り消しで `reviews` が終わり、期限まで待っていないこと）を確かめる。(2) `reviews` を先に失敗させ、`synctest.Wait` を挟んでから `line-comments` を失敗させ、`issue-comments` は成功させる。返す段が `line-comments` であることを確かめる | 失敗したら全部を取り消す。返す段を「最初に届いた失敗」にする。後の読み取りを取り消さない |
+| AC-06 | 3 つの読み取りの 1 ページ目の `Route` にすべて `Release` を付け、`issue-comments` と `line-comments` には `IgnoreContext` も付ける。`synctest.Wait` の後に `reviews` の `Release` を閉じて `rejected` で失敗させる。`synctest.Wait` の後、仮想の時刻を期限（2 分）より先に進めてから、`issue-comments` と `line-comments` の `Release` を閉じて成功させる。返す `reason` が `rejected` であることを確かめる | `reason` を、3 つがそろった後に期限の context を見て決める |
 | AC-07 | 既存の `output_has_no_body_text`（`mentions_test.go:348-370`）を `ConcurrentFake` で実行する。2 つ以上が失敗する事例にも本文を入れ、出力に現れないことを確かめる | — （今のテストと同じ確かめ方） |
-| AC-12 | 3 つの読み取りの 1 ページ目の `Route` にすべて `Release` を付ける。`line-comments` の `Route` には `IgnoreContext` も付け、`reviews` の `Route` は context に従わせる。`PRMentions` を別の goroutine で呼び、`synctest.Wait` の後に `InFlight` が 3 であることを確かめる。`issue-comments` の `Release` を閉じて失敗させ、`synctest.Wait` の後に、まだ結果が届いていないこと（`line-comments` が止まったままであること）を確かめてから、`line-comments` の `Release` を閉じる。結果が届いた時点で `InFlight` が 0 であることを確かめる。期限を過ぎた場合の事例も足す。3 つの 1 ページ目をすべて `Release` で止め、`line-comments` には `IgnoreContext` を付ける。仮想の時刻を期限（2 分）より先に進め、`synctest.Wait` の後に、まだ結果が届いていないことを確かめてから `line-comments` の `Release` を閉じる。結果が届いた時点で `InFlight` が 0 であることを確かめる | 3 つの結果を待たずに返すように変えると、失敗の事例で `Release` を閉じる前に結果が届いて失敗する。期限の context が終わった時点で待つのをやめて返すように変えると、期限を過ぎた事例で `Release` を閉じる前に結果が届いて失敗する |
+| AC-12 | 3 つの読み取りの 1 ページ目の `Route` にすべて `Release` を付ける。`line-comments` の `Route` には `IgnoreContext` も付け、`reviews` の `Route` は context に従わせる。`PRMentions` を別の goroutine で呼び、`synctest.Wait` の後に `InFlight` が 3 であることを確かめる。`issue-comments` の `Release` を閉じて失敗させ、`synctest.Wait` の後に、まだ結果が届いていないこと（`line-comments` が止まったままであること）を確かめてから、`line-comments` の `Release` を閉じる。結果が届いた時点で `InFlight` が 0 であることを確かめる。期限を過ぎた場合の事例も足す。3 つの 1 ページ目をすべて `Release` で止め、`line-comments` には `IgnoreContext` を付ける。仮想の時刻を期限（2 分）より先に進め、`synctest.Wait` の後に、まだ結果が届いていないことを確かめてから `line-comments` の `Release` を閉じる。結果が届いた時点で `InFlight` が 0 であることを確かめる | 3 つの結果を待たずに返す。期限の context が終わった時点で、待つのをやめて返す |
 
 `ConcurrentFake` 自身のテストも、`mocks_test.go` に足す。次のことを確かめる。
 
 -   一致しない呼び出しと 2 回目の呼び出しを報告すること。
 -   `Optional` でない `Route` が呼ばれないときに報告すること。
--   `Effect` を持つ `Route` を報告すること。
+-   `Effect` を持つ `Route` と、名前と引数が同じ 2 つの `Route` を報告すること。
 -   終わった context で呼ばれたときに、呼び出しとして数えないこと。
 -   `Release` と context による終わり方、`IgnoreContext` の振る舞い。
 -   `Calls`・`InFlight`・`MaxInFlight` の数え方。
