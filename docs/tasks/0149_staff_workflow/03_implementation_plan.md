@@ -513,26 +513,26 @@ PR-4 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 
 #### ステップ 7-1：`/staff` の定義
 
--   **変えるファイル:** `.claude/commands/staff.md`（新）、`cmd/chief/docs_test.go`、`internal/devguard/skills_docs_test.go`
--   [ ] 設計書 3.8 の手順で `staff.md` を書く。`staff-next` はバックグラウンドの実行で呼ぶ（設計書 3.2.3）。道具の出力をデータとして扱い、種類と理由の種類だけで分岐する。
--   [ ] `cmd/chief/docs_test.go` に、次を確かめる形を足す。`staff.md` が `staff-start` と `staff-next` を呼び、どちらの呼び出しも `subcommandFlags` で読めること。`staff-start` の呼び出しが `matchesRule` で `Bash(chief staff-start *)` に当たること。`staff-next` の呼び出しがどの `ask` の規則にも当たらないこと（バックグラウンドで走り、確かめを求めてはならないため）。`staff.md` が、人に示す解く操作の手順に `chief staff-release` の呼び出しを、ほかの呼び出しと同じく chief の今の番号の `--protocol` を付けて書き、その呼び出しが読め、`Bash(chief staff-release *)` に当たること。呼び出しを `staff.md` に置くのは、`doctestutil.CommandDocs` が読むコマンドの文書の中にあれば、今の `TestDocumentedInvocationsParse` と `TestDocumentedProtocolMatches` がその形と番号を確かめるためである。利用ガイドは、`--protocol` のない呼び出しの例を持ち、どちらのテストも読まないので、利用ガイドの staff の章は `staff.md` の呼び出しを参照し、番号を持つ呼び出しを書かない。`staff.md` が名指す出力の種類と理由の種類が、道具の値の一覧にあること。
--   [ ] `skillCommands` で `staff` を Antigravity の入口の対象から外す（1.3 の ADR-0055 への反映）。
+-   **変えるファイル:** `.claude/commands/staff.md`（新）、`cmd/chief/docs_test.go`、`internal/chief/staff_doc_test.go`、`internal/devguard/skills_docs_test.go`
+-   [x] 設計書 3.8 の手順で `staff.md` を書く。`staff-next` はバックグラウンドの実行で呼ぶ（設計書 3.2.3）。道具の出力をデータとして扱い、種類と理由の種類だけで分岐する。
+-   [x] `cmd/chief/docs_test.go` に、次を確かめる形を足す。`staff.md` が `staff-start` と `staff-next` を呼び、どちらの呼び出しも `subcommandFlags` で読めること。`staff-start` の呼び出しが `matchesRule` で `Bash(chief staff-start *)` に当たること。`staff-next` の呼び出しがどの `ask` の規則にも当たらないこと（バックグラウンドで走り、確かめを求めてはならないため）。`staff.md` が、人に示す解く操作の手順に `chief staff-release` の呼び出しを、ほかの呼び出しと同じく chief の今の番号の `--protocol` を付けて書き、その呼び出しが読め、`Bash(chief staff-release *)` に当たること。呼び出しを `staff.md` に置くのは、`doctestutil.CommandDocs` が読むコマンドの文書の中にあれば、今の `TestDocumentedInvocationsParse` と `TestDocumentedProtocolMatches` がその形と番号を確かめるためである。利用ガイドは、`--protocol` のない呼び出しの例を持ち、どちらのテストも読まないので、利用ガイドの staff の章は `staff.md` の呼び出しを参照し、番号を持つ呼び出しを書かない。`staff.md` が名指す出力の種類と理由の種類が、道具の値の一覧にあること（この確かめは、すでにある `internal/chief/staff_doc_test.go` に足す。止めた理由は表と一覧が等しいこと、出力の種類は道具のそれぞれに分岐があることを確かめる）。
+-   [x] `skillCommands` で `staff` を Antigravity の入口の対象から外す（1.3 の ADR-0055 への反映）。
 -   **完了の条件:** `make test`・`make doc-guard` が通る。
 
 #### ステップ 7-2：`CLAUDE.md`
 
 -   **変えるファイル:** `CLAUDE.md`
--   [ ] 「Tool Execution Safety」に、`/staff` の起動による承認の項を `/mergemain` の項と同じ形で足す（設計書 3.15）。
--   [ ] 「Claude Commands」に `/staff` の行を足し、Antigravity の入口を持たないコマンドに加える。同じ節の、`chief.md` だけが Claude Code に残りハーネスによらずに書かれないとする文に、`staff.md` を加える（ADR-0055 の決定 5）。
--   [ ] `staff.md` が利用ガイドを手順として読ませるときは、「Japanese guides an agent reads」の例外の一覧に `staff.md` から `chief_guide.md` への参照を足す。
+-   [x] 「Tool Execution Safety」に、`/staff` の起動による承認の項を `/mergemain` の項と同じ形で足す（設計書 3.15）。
+-   [x] 「Claude Commands」に `/staff` の行を足し、Antigravity の入口を持たないコマンドに加える。同じ節の、`chief.md` だけが Claude Code に残りハーネスによらずに書かれないとする文に、`staff.md` を加える（ADR-0055 の決定 5）。
+-   [x] `staff.md` が利用ガイドを手順として読ませるときは、「Japanese guides an agent reads」の例外の一覧に `staff.md` から `chief_guide.md` への参照を足す。
 -   **完了の条件:** `make doc-guard` が通る。
 
 #### ステップ 7-3：利用ガイド
 
 -   **変えるファイル:** `docs/dev/guides/chief_guide.md`、`docs/dev/chief_architecture.md`
--   [ ] staff の章を設計書 3.15 の `chief_guide.md` の行のとおり書き、6 章に 2 つの `ask` の規則を足す。
--   [ ] ガイドの 2 章のプロトコル番号と入れ直す順の説明に、`/staff` の定義も `--protocol` で道具と照合することと、入れ直す前に動いている `/staff` のセッションも終えることを足す。
--   [ ] `chief_architecture.md` の 4.1 の約束の相手と 4.7 の番号を上げる PR が変える場所に、`/staff` の定義（`staff.md`）の `--protocol` を足す。
+-   [x] staff の章を設計書 3.15 の `chief_guide.md` の行のとおり書き、6 章に 2 つの `ask` の規則を足す。
+-   [x] ガイドの 2 章のプロトコル番号と入れ直す順の説明に、`/staff` の定義も `--protocol` で道具と照合することと、入れ直す前に動いている `/staff` のセッションも終えることを足す。
+-   [x] `chief_architecture.md` の 4.1 の約束の相手と 4.7 の番号を上げる PR が変える場所に、`/staff` の定義（`staff.md`）の `--protocol` を足す。
 -   **完了の条件:** `make doc-guard` が通る。
 
 ### PR-7 作成ポイント: staff command, approval, and guide
@@ -549,10 +549,10 @@ PR-4 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 
 **自動送信**: hold
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1371
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 PR-7 の自動送信を `hold` にするのは、PR-6 のマージの後に、人が新しい chief を `main` から入れ直す必要があるためである。
 
@@ -660,7 +660,7 @@ PR-8 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 - [x] PR-5 マージ済み（対象ステップ: 5-1 / 5-2 / 5-3 / 5-4）
 - [x] PR-6 マージ済み（対象ステップ: 6-1 / 6-2 / 6-3）
 - [ ] PR-6 のマージの後、新しい chief を入れ直した
-- [ ] PR-7 マージ済み（対象ステップ: 7-1 / 7-2 / 7-3）
+- [x] PR-7 マージ済み（対象ステップ: 7-1 / 7-2 / 7-3）
 - [ ] PR-7 のマージの後、人が実際のタスクの PR で実地の確かめを行った
 - [ ] PR-8 マージ済み（対象ステップ: 8-1）
 
@@ -702,6 +702,7 @@ PR-8 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 | AC-26 | manual | `staff.md` がワーカーの質問に答えず、出力の中身で手順を選ばないことを PR-7 のレビューで読む | PR-7 |
 | AC-26 | static | `cmd/chief/docs_test.go::TestNoDirectHerdrInvocation`（`staff.md` を含むコマンドの文書が herdr を直接呼ばない） | PR-7 |
 | AC-27 | test | `chief/staff_test.go::TestStaffNextStopReasons`（止めた理由の種類ごと） | PR-6 |
+| AC-27 | static | `chief/staff_doc_test.go::TestStaffDefinitionNamesToolValues`（`staff.md` の止めた理由の表が道具の止めた理由の一覧と等しく、道具の出力の種類のそれぞれに `staff.md` の分岐がある） | PR-7 |
 | AC-28 | test | `chief/staff_records_test.go::TestStaffRecordsStrictRead`、`chief/staff_ancestry_test.go::TestAncestryUnreadable`、`chief/staff_test.go::TestStaffNextStopReasons` の `PR unreadable`・`threads unreadable`、`chief/staff_next_test.go::TestStaffNextResultUnreadable` | PR-2・PR-5・PR-6 |
 | AC-29 | manual | `staff.md` が `staff-next` をバックグラウンドの実行で呼ぶことを PR-7 のレビューで読む | PR-7 |
 | AC-30・AC-31 | test | `chief/staff_test.go::TestStaffNextAssignmentStartAndEnd`（始めと終わりの項目）、`chief/staff_next_test.go::TestStaffNextResultUnreadable`（読めなかった項目）、`chief/staff_send_test.go::TestStaffRecorderWritesStartBeforeInput`（最初の入力の時点で始めの記録がある）、`::TestStaffRecorderNeverWritesStop` | PR-5・PR-6 |
@@ -715,7 +716,7 @@ PR-8 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 | AC-36a | test | `chief/send_test.go::TestTargetPaneSkipsStaffPane`、`reset_test.go`・`running_test.go`・`autosend_test.go` の記録がある場合 | PR-2 |
 | AC-38・AC-40 | manual | `CLAUDE.md` の「Tool Execution Safety」の `/staff` の項を PR-7 のレビューで読む | PR-7 |
 | AC-38 | test | `chief/network_test.go` の staff のサブコマンドの場合（読み取りだけを走らせ、書き込みの `gh` を走らせない） | PR-6 |
-| AC-39 | static | `cmd/chief/docs_test.go::TestSettingsAsksBeforeRemove`（2 つの規則があり、ほかの chief の `ask` の規則がない）、`::TestDocumentedInvocationsParse`（PR-7 で、`staff-start`・`staff-release` の呼び出しが規則に当たり、`staff-next` の呼び出しがどの規則にも当たらない）、`::TestSettingsDeniesPaneInput` | PR-6・PR-7 |
+| AC-39 | static | `cmd/chief/docs_test.go::TestSettingsAsksBeforeRemove`（2 つの規則があり、ほかの chief の `ask` の規則がない）、`::TestStaffDefinitionInvocations`（PR-7 で、`staff-start`・`staff-release` の呼び出しが規則に当たり、`staff-next` の呼び出しがどの規則にも当たらない）、`::TestSettingsDeniesPaneInput` | PR-6・PR-7 |
 | AC-39 | test | `chief/staff_ancestry_test.go::TestStaffNextRefusesOtherPane`、`chief/staff_test.go::TestStaffNextFromOtherPaneTypesNothing`、`::TestStaffRelease`（ワーカーの pane からの `staff-release` を拒む）、`::TestStaffStartFromOpenCodePane` | PR-5・PR-6 |
 | AC-39 | diff | 下の「差分の記録（AC-39）」（記録した差分の読み取り。`.claude/settings.json` の差分が 2 つの `ask` の規則の追加に限られる） | PR-6 |
 | AC-41 | manual | 要件書の PR（#1285）で `docs/translation_glossary.md` に入った 9 行を、そのレビューで読んだ（本計画では足さない） | - |

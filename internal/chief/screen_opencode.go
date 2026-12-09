@@ -32,15 +32,21 @@ const (
 // its input box: the path line and, in a new session, the version line.
 const maxOpenCodeStatusLines = 2
 
-// openCodePlaceholderColor is the foreground of the input placeholder. A
-// line drawn in any other color is read as typed text, so a changed theme
-// stops sends rather than allowing them.
-var openCodePlaceholderColor = rgb{set: true, r: openCodePlaceholderGray, g: openCodePlaceholderGray, b: openCodePlaceholderGray}
+// openCodePlaceholderColors are the foregrounds the samples show the input
+// placeholder in: v2.2.6 draws it in gray 138, v2.4.3 in gray 128.
+var openCodePlaceholderColors = []rgb{
+	{set: true, r: 138, g: 138, b: 138}, //nolint:mnd // the v2.2.6 sample's placeholder gray
+	{set: true, r: 128, g: 128, b: 128}, //nolint:mnd // the v2.4.3 sample's placeholder gray
+}
+
+// openCodeIsPlaceholderColor reports whether c is one of
+// openCodePlaceholderColors.
+func openCodeIsPlaceholderColor(c rgb) bool {
+	return slices.Contains(openCodePlaceholderColors, c)
+}
 
 // Sizes of the fixed parts of OpenCode panels.
 const (
-	// openCodePlaceholderGray is each component of the placeholder color.
-	openCodePlaceholderGray = 138
 	// openCodeMinBox is the input box: a blank line, an input line, a blank
 	// line, and the status line.
 	openCodeMinBox = 4
@@ -190,7 +196,8 @@ const openCodeBlanksBeforeOptions = 2
 
 // openCodeCursor returns the number of the option the selection is on.
 // OpenCode marks it by color only: the selected option's number is drawn in
-// another color than the placeholder gray every other option's number has.
+// a color that is not a placeholder color, while every other option's number
+// is drawn in a placeholder color.
 // An option line is a panel line after the blank line that ends the
 // question text whose content is exactly the option's number and label, so a
 // line of the question text is never read as one. Contract: anything but exactly one option drawn so is
@@ -215,7 +222,7 @@ func openCodeCursor(q *Question, panels []panelLine) int {
 				continue
 			}
 			numberCell := p.cells[len(openCodePad)]
-			if numberCell.fg == openCodePlaceholderColor {
+			if openCodeIsPlaceholderColor(numberCell.fg) {
 				continue
 			}
 			if cursor != 0 {
@@ -455,7 +462,7 @@ func parseOpenCodeStatusLine(status string) (model, effort string, ok bool) {
 }
 
 // openCodeInput reads the input lines of the box. The input is empty when
-// every line is blank, or when the only text is the placeholder drawn in the
+// every line is blank, or when the only text is the placeholder drawn in one
 // placeholder color.
 func openCodeInput(box []panelLine) (InputLine, bool) {
 	contents := make([]string, len(box))
@@ -486,17 +493,25 @@ var openCodePlaceholderText = regexp.MustCompile(`^Ask anything… "[^"]+"$`)
 
 // openCodeIsPlaceholder reports whether an input line is the placeholder: its
 // whole text has the placeholder form and every visible character is drawn in
-// the placeholder color.
+// the same placeholder color.
 func openCodeIsPlaceholder(text string, p panelLine) bool {
 	if !strings.HasPrefix(text, openCodePlaceholderPrefix) || !openCodePlaceholderText.MatchString(text) {
 		return false
 	}
+	color := rgb{}
+	visible := false
 	for _, c := range p.cells[len(openCodePad):] {
-		if c.r != ' ' && c.fg != openCodePlaceholderColor {
+		if c.r == ' ' {
+			continue
+		}
+		if !visible {
+			color, visible = c.fg, true
+		}
+		if c.fg != color {
 			return false
 		}
 	}
-	return true
+	return openCodeIsPlaceholderColor(color)
 }
 
 // openCodeNewSession reports whether the lines above the input box hold no

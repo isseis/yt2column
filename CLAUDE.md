@@ -112,7 +112,7 @@ Exceptions:
   `.claude/commands/` (`_context.md` and `_lib/` included) may refer an agent to
   a Japanese guide under `docs/dev/guides/` as the manual of a tool the command
   drives (today `fixpr.md` and `_context.md` refer to `fixprguard_guide.md`,
-  `mergepr.md` to `mergepr_guide.md`, and `chief.md` to `chief_guide.md`), an exception to principle (b), because
+  `mergepr.md` to `mergepr_guide.md`, and `chief.md` and `staff.md` to `chief_guide.md`), an exception to principle (b), because
   the agent follows the guide as instructions rather than reading it as
   material. Scope: only a command definition's reference to a guide under
   `docs/dev/guides/`; every other instruction an agent follows stays English.
@@ -243,13 +243,13 @@ change, retire, and withdraw an ADR is in the convention,
 Project-specific values these commands depend on are defined once in
 [_context.md](.claude/commands/_context.md). The command definitions under
 `.claude/commands/` are the single source of each procedure and, except `chief.md`
-(which stays on Claude Code), are written independently of the harness
+and `staff.md` (which stay on Claude Code), are written independently of the harness
 (Claude Code or Antigravity CLI): they name
 abstract operations, and the adapter that
 [_lib/harness.md](.claude/commands/_lib/harness.md) selects for the session
 (`_lib/harness-claude.md` or `_lib/harness-antigravity.md`) maps them to the
 harness's tools and models. `.agents/skills/<command>/SKILL.md` is the thin
-entry through which Antigravity CLI finds each command except `/chief`; it only
+entry through which Antigravity CLI finds each command except `/chief` and `/staff`; it only
 points at the command definition, `_context.md`, the adapter, and the
 prohibitions of this file and `AGENTS.md`, and copies no procedure.
 - `/mkreq <issue> [task]` - Create `01_requirements.md` from a GitHub issue and open its PR, after asking whether the task takes the full process or the simple process; in the simple process it also writes `02_architecture.md` and `03_implementation_plan.md` and opens one PR for the three documents
@@ -266,6 +266,7 @@ prohibitions of this file and `AGENTS.md`, and copies no procedure.
 - `/japrose <file>` - Japanese prose-quality pass
 - `/mktrans README.md` - Carry `README.md` changes into `README.en.md` (the only translation pair)
 - `/chief [once]` - Show the task workspaces in Herdr, ask the human about what waits on them, and keep watching, sending the next command after a merge by itself; `once` shows and asks once without watching. It also starts a new task from an issue the human names, making its worktree and workspace and sending `/mkreq`, and removes a finished task's workspace that it made, after the human confirms. It also finds an open PR in a merge conflict and sends `/mergemain` to its workspace by itself when every condition holds, or when the human chooses it; the human decides the merge afterwards. Run it in a Claude Code pane of its own Herdr workspace ([chief_guide.md](docs/dev/guides/chief_guide.md))
+- `/staff <PR>` - Run the declared workflow for one PR from the staff pane of its Herdr workspace: it calls the `chief` tool's staff subcommands, which send `/fixpr` and `/runpr` to the worker pane step by step, and shows each result and why the workflow stops. It never answers a worker's question and never merges by itself: the merge stays the merge question of `/runpr`. It stays on Claude Code, because its guards (the settings' ask rules for `staff-start` and `staff-release`, and the denied `herdr` calls) are Claude Code settings ([chief_guide.md](docs/dev/guides/chief_guide.md))
 
 Each task PR is handled by two commands. The command that produces it —
 `/mkreq`, `/mkarch`, `/mkplan`, or `/runplan` — works on its own
@@ -1582,6 +1583,18 @@ for the agents that read it, and the Antigravity skill entries point here.
   user's explicit approval
 - Invoking `/mergemain` (whether typed by a human or sent by `chief`) approves, for that PR only, the network operations it runs through `mergepr`: `gh pr view`, `git fetch origin`, `git ls-remote` on the PR's head branch, and `git push` (non-force) to the PR's head branch. When the take-in requires extension checks, it also approves running `make ext-install` (including fetching dependencies from `registry.npmjs.org`), only in step 7 of `mergemain.md`, before any restore, and only as the bare command (no arguments, variables, or chaining); it never approves it after a restore. It approves no merge (`gh pr merge`), no PR review request, no write to a PR or review thread, no `numreserve` call, and no push to any branch other than the PR's head branch
 - Invoking `/relayreview` approves, for that PR only, the network operations it runs through `fixprguard`'s relay subcommands and the one fetch its prompt phase runs: `gh pr view` of the PR, `gh repo view` of this repository, `git fetch origin`, `git ls-remote` on the PR's head branch, `git push` (non-force) to the PR's head branch through `fixprguard relay-push`, and rewriting the relay review section of the PR's description, with a correction paragraph before it, through `fixprguard relay-section`. It approves no change to the PR's title, base, or state, no comment, no write to a review thread, no merge (`gh pr merge`), and no PR review request; any other network operation needs the user's approval first. The agents never install or build `fixprguard`: the user installs it from `main`
+- Invoking `/staff` approves, for that PR only, the network operations the
+  `chief` tool's staff subcommands run: `git fetch origin main`, `gh pr view`
+  of that PR, and the one `gh api graphql` query that reads the resolution of
+  that PR's review threads; and the network operations the `/runpr` and
+  `/fixpr` that the tool sends to the worker pane run as their definitions say
+  (the merge stays the merge question of `/runpr`, which the human answers).
+  The staff tool itself writes nothing to the network. It approves no merge
+  (`gh pr merge`), no PR review request, no write to a PR or review thread by
+  the staff session itself, and no `numreserve` call. The staff session calls
+  only the `chief` calls `.claude/commands/staff.md` gives; `chief staff-start`
+  and `chief staff-release` still ask the human at each call, and the agents
+  never install or build the tool: the user installs it from `main`
 - Invoking `/chief` approves, for that session, the read-only network operations
   the `chief` tool runs while it shows the status, watches, makes a task's
   workspace, removes one, or sends a command the human chose: `git fetch origin

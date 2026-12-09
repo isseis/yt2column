@@ -167,6 +167,9 @@ var claudeScreenWants = map[string]wantScreen{
 var openCodeScreenWants = map[string]wantScreen{
 	"opencode-done.ansi":      {kind: ScreenPrompt, inputEmpty: true, model: sampleModel, effort: "high", background: BackgroundRunsNone},
 	"opencode-after-new.ansi": {kind: ScreenPrompt, inputEmpty: true, model: sampleModel, effort: "high", newSession: true},
+	// OpenCode v2.4.3 draws the placeholder in gray 128, the same shape as
+	// the v2.2.6 sample above with gray 138.
+	"opencode-after-new-v2.4.3.ansi": {kind: ScreenPrompt, inputEmpty: true, model: sampleModel, effort: "high", newSession: true, background: BackgroundRunsUnreadable},
 	// A model with no reasoning effort: one separator on the status line.
 	"opencode-model-no-effort.ansi": {kind: ScreenPrompt, inputEmpty: true, model: "DeepSeek V4 Pro OpenCode Go", effort: "", newSession: true},
 	"opencode-input-left.ansi":      {kind: ScreenPrompt, inputLeft: "unsent draft text", model: sampleModel, effort: "high", background: BackgroundRunsNone},
@@ -352,25 +355,33 @@ func TestOpenCodeCursorNeedsOneMark(t *testing.T) {
 		accent = "\x1b[38;2;59;125;216m\x1b[48;2;250;250;250m"
 	)
 	base := readScreenSample(t, "opencode-question-single.ansi")
-	for name, edit := range map[string][2]string{
-		"two marked":  {gray + "2.", accent + "2."},
-		"none marked": {accent + "1.", gray + "1."},
+	if q := parseOpenCodeScreen(base).Question; q == nil || q.Cursor != 1 {
+		t.Fatalf("the sample reads as %+v, want the cursor on 1", q)
+	}
+	for name, tc := range map[string]struct {
+		old, new string
+		want     int
+	}{
+		"two marked":             {gray + "2.", accent + "2.", 0},
+		"none marked":            {accent + "1.", gray + "1.", 0},
+		"128 is not a mark":      {gray + "2.", "\x1b[38;2;128;128;128m\x1b[48;2;250;250;250m2.", 1},
+		"another gray is a mark": {gray + "2.", "\x1b[38;2;127;127;127m\x1b[48;2;250;250;250m2.", 0},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if strings.Count(base, edit[0]) != 1 {
-				t.Fatalf("the sample does not hold %q once", edit[0])
+			if strings.Count(base, tc.old) != 1 {
+				t.Fatalf("the sample does not hold %q once", tc.old)
 			}
-			got := parseOpenCodeScreen(strings.Replace(base, edit[0], edit[1], 1))
-			if got.Question == nil || got.Question.Kind != QuestionSingle || got.Question.Cursor != 0 {
-				t.Errorf("question = %+v, want a single-select question with no cursor", got.Question)
+			got := parseOpenCodeScreen(strings.Replace(base, tc.old, tc.new, 1))
+			if got.Question == nil || got.Question.Kind != QuestionSingle || got.Question.Cursor != tc.want {
+				t.Errorf("question = %+v, want a single-select question with the cursor %d", got.Question, tc.want)
 			}
 		})
 	}
 }
 
 // TestOpenCodeCursorSkipsQuestionText makes an OpenCode question's text
-// read like its first option, drawn in a color other than the gray: the
-// cursor is still read from the options alone.
+// read like its first option, drawn in a color that is not a placeholder
+// color: the cursor is still read from the options alone.
 func TestOpenCodeCursorSkipsQuestionText(t *testing.T) {
 	t.Parallel()
 	const old = "\x1b[38;2;26;26;26m\x1b[48;2;250;250;250mWhich fruit do you prefer?"
@@ -500,8 +511,9 @@ func TestParseScreenRejectsNonMatching(t *testing.T) {
 }
 
 // TestInputPlaceholderNeedsItsStyle checks that placeholder text counts as
-// empty only in the style the agent draws it: the same text in another style
-// is unsent input.
+// empty only in the style and form the agent draws it: the same text in
+// another style or gray, a line mixing the set's grays, or text outside the
+// placeholder form is unsent input.
 func TestInputPlaceholderNeedsItsStyle(t *testing.T) {
 	t.Parallel()
 	claude := readScreenSample(t, "claude-idle.ansi")
@@ -512,15 +524,31 @@ func TestInputPlaceholderNeedsItsStyle(t *testing.T) {
 		t.Errorf("an undimmed placeholder was read as empty: %+v", got.Input)
 	}
 	openCode := readScreenSample(t, "opencode-after-new.ansi")
-	if got := parseOpenCodeScreen(openCode); !got.Input.Empty {
-		t.Fatalf("the sample's placeholder is not read as empty: %+v", got.Input)
-	}
-	recolored := strings.Replace(openCode, "\x1b[38;2;138;138;138m\x1b[48;2;245;245;245mAsk", "\x1b[38;2;26;26;26m\x1b[48;2;245;245;245mAsk", 1)
-	if recolored == openCode {
-		t.Fatal("the sample does not hold the placeholder sequence")
-	}
-	if got := parseOpenCodeScreen(recolored); got.Input.Empty || got.Input.Left == "" {
-		t.Errorf("a placeholder in the typed-text color was read as empty: %+v", got.Input)
+	v243 := readScreenSample(t, "opencode-after-new-v2.4.3.ansi")
+	for name, c := range map[string]struct {
+		base, old, replacement string
+		empty                  bool
+	}{
+		"v2.2.6 placeholder":                    {base: openCode, empty: true},
+		"v2.4.3 placeholder":                    {base: v243, empty: true},
+		"v2.2.6 placeholder in the typed color": {base: openCode, old: "\x1b[38;2;138;138;138m\x1b[48;2;245;245;245mAsk", replacement: "\x1b[38;2;26;26;26m\x1b[48;2;245;245;245mAsk"},
+		"v2.2.6 placeholder in another gray":    {base: openCode, old: "\x1b[38;2;138;138;138m\x1b[48;2;245;245;245mAsk", replacement: "\x1b[38;2;127;127;127m\x1b[48;2;245;245;245mAsk"},
+		"v2.4.3 placeholder in the typed color": {base: v243, old: "\x1b[38;2;128;128;128m\x1b[48;2;238;238;238mAsk", replacement: "\x1b[38;2;26;26;26m\x1b[48;2;238;238;238mAsk"},
+		"v2.4.3 placeholder mixed with 138":     {base: v243, old: "\x1b[38;2;128;128;128m\x1b[48;2;238;238;238mAsk", replacement: "\x1b[38;2;138;138;138m\x1b[48;2;238;238;238mAsk\x1b[0m\x1b[38;2;128;128;128m\x1b[48;2;238;238;238m"},
+		"v2.4.3 placeholder not in the form":    {base: v243, old: `Ask anything… "Fix a TODO in the codebase"`, replacement: "Ask anything… rm -rf and push"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			screen := c.base
+			if c.old != "" {
+				if strings.Count(screen, c.old) != 1 {
+					t.Fatalf("the sample does not hold %q once", c.old)
+				}
+				screen = strings.Replace(screen, c.old, c.replacement, 1)
+			}
+			if got := parseOpenCodeScreen(screen); got.Kind != ScreenPrompt || got.Input.Empty != c.empty {
+				t.Errorf("read as kind %v input %+v, want empty %v", got.Kind, got.Input, c.empty)
+			}
+		})
 	}
 }
 
