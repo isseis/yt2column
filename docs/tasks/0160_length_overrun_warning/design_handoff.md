@@ -2,16 +2,17 @@
 
 要件定義（[01_requirements.md](01_requirements.md)）で挙がった、設計（`02_architecture.md`）で決める事項である。
 
--   **H-01: 警告を運ぶ型と欄。** 次の 3 つの形を設計で決める。
+-   **H-01: 警告を運ぶ型と欄。** 次の 4 つの形を設計で決める。
     -   `writer.Article` で超過の警告を表す型（例: 有無と 2 つの値を持つ型。ゼロ値は警告なし）。
     -   記事生成モジュールの結果（`internal/extjob/run.go` の `ArticleResult`）の欄の名前と JSON の形。
+    -   ビューアから Service Worker への完成の知らせ（`extension/src/core/jobMessages.ts` の `runResult`）の欄の名前と形。
     -   ジョブの記録（`extension/src/core/jobRecord.ts`）の欄の名前と形。
 
-    要件は、警告が状態とは別の欄で、本文の字数と上限を持つこと（AC-07・AC-08）と、受理する形（AC-30）だけを定める。結果の大きさの検査（`maxResultBytes` と、最も広い値で見積もる大きさの検査）に、新しい欄を含めること。
--   **H-02: `ErrTooLong` をなくした後の writer の流れ。** 次の 2 点を設計で決める。
+    要件は、警告が状態とは別の欄で、本文の字数と上限を持つこと（AC-07・AC-08）と、受理する形（AC-30）だけを定める。`BroadcastChannel` のビューアの間の照会の応答が警告を運ぶかどうかも、ビューアの表示（AC-09）に要るかで決める。結果の大きさの検査（`maxResultBytes` と、最も広い値で見積もる大きさの検査）に、新しい欄を含めること。
+-   **H-02: `ErrTooLong` をなくした後の writer の流れ。** 次の 3 点を設計で決める。
     -   `runShorten`（`internal/writer/shorten.go:37-38`）と最終の確認（`internal/writer/writer.go:480-483`）の失敗をなくし、警告を付ける場所。
-    -   `--resume` の事前の拒否（`checkReusedReviewLength`、`internal/writer/writer.go:491-502`）の扱い。今は呼び出しの前に拒否しているが、拒否しなくなるので、関数ごと不要になるかを判断する。`WriteWithProgress` の進捗の契約のコメント（「A reused review body over the limit is rejected with the resume load」）も合わせて直す。
-    -   上限を超えた字数の調整の結果を、中間生成物（`--artifacts`）として保存するかどうかと、その結果からの `--resume` の振る舞い。今は上限を超えた時点で失敗するので、保存されない。
+    -   `--after review` の事前の拒否（`checkReusedReviewLength`、`internal/writer/writer.go:491-502`）の扱い。今は呼び出しの前に拒否しているが、拒否しなくなるので、関数ごと不要になるかを判断する。`WriteWithProgress` の進捗の契約のコメント（「A reused review body over the limit is rejected with the resume load」）も合わせて直す。
+    -   上限を超えた字数の調整の結果を、AC-21 のとおり保存する流れ。今は上限を超えた時点で失敗するので、保存されない。
 -   **H-03: `--no-shorten` の最終の確認。** 今は `w.shorten != nil` のときだけ最終の確認を行う（`internal/writer/writer.go:480`）。`--no-shorten` でも数えて警告する（AC-19）ための条件の変え方を、設計で決める。
 -   **H-04: 開発用の fake の LLM のシナリオ。** ビューアの警告の表示を手で確かめ、拡張と extjob のテストで使えるように、上限を超えた記事を返すシナリオが要るかを判断する。今の fake（`internal/llm/devfake`、[development.md](../../dev/guides/development.md) の `-article` の `standard`・`long`・`elements`）に、縮めても上限を超える記事を返す種類はない。
 -   **H-05: ビューアの表示。** 次を設計で決める。
