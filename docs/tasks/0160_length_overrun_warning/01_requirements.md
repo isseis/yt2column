@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-12-09 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-09 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -204,3 +204,7 @@ CLI は、超過の警告を持つ記事を公開し、標準エラー出力に�
 -   **超過の警告:** 本文の字数が上限を超えたまま記事ができたことの知らせ。本文の字数と上限を値として持つ。
 -   **最終の字数の確認:** §3.1 の定義のとおり。
 -   **完成:** ジョブの状態の `done`。
+
+## 変更履歴
+
+- 2026-12-09 承認（isseis、#1387）
