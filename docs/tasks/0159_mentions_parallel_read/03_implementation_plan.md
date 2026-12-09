@@ -51,8 +51,8 @@
 
 -   **PR の分け方:** 2 つの PR に分ける。PR-1 は、偽の runner `ConcurrentFake` とテストの付け替え（フェーズ 1・2）である。PR-2 は、`PRMentions` の並列化とガイドの追記（フェーズ 3・4）である。理由: テストの付け替えが事例の意味を変えていないこと（AC-13）を、直列の実装のまま 1 つの PR で確かめられる。また、並行処理を含む本体の変更を、テストの基盤の変更と分けてレビューできる。1 つの PR にまとめる案は、レビューと CI が 1 回で済むが、付け替えと並列化が同じ PR に混じるので採らない。人は推奨どおりに選んだ。ADR: なし（PR の分け方はこのタスクの中で閉じる）。
 -   **AC-09 の確かめ方:** 差分を読んだ記録にする。ガイドの差分は数行の追記で小さく、読めば足りる。一時スクリプトにすると、変わってよい行の判定を作ることになり、差分に比べて作りが過大になる。人は推奨どおりに選んだ。ADR: なし（確かめ方の選択はこのタスクの中で閉じる）。
--   **AC-13 と AC-10 の確かめ方:** `test` と `diff` にする。`test`: 付け替えたテストが、PR-1 では直列の実装のまま、PR-2 では並列化した実装で、`make test` で通ることを確かめる。`diff`: `_checks/diff_scope.sh` の `test-cases` で確かめる。`mentions_test.go` で削られた行が、偽の runner を組み立てる部分と事例を実行する部分の中だけにあること、`main_test.go` で変わった行が `TestMentionsRun` の中だけにあることである。PR-1 と PR-2 の両方で走らせる。経緯: 初めは `test` と `manual`（事例の表を PR のレビューで読む）を選んだ。しかし、計画のレビューで、`manual` は文書の自然言語の内容だけを定める AC に限られ（[requirements_process.md](../../dev/conventions/requirements_process.md) §4）、Go のテストの変更の前後の関係を述べる AC-13 には使えないと指摘された。これを受け、人は推奨どおり `diff` のスクリプトに変えることを選んだ。Go の構文は解析せず、削られた行の位置を関数の見出しの行で見つけた範囲と比べるだけなので、壊れやすくはない。ADR: なし（同上）。
--   **`ConcurrentFake` を PR-1 に入れる理由:** PR-1 の判定理由は、ステップ 1-1 を並行処理の部品としている。PR の境界の「高リスクのステップを分ける」原則に照らすと、これを単独の PR にする案もある。しかし、`ConcurrentFake` が正しく働くことは、PR-1 のテストの付け替え（直列の実装のまま全事例が通ること）で確かめる。そのため、単独の PR にすると、確かめのない部品を先にマージすることになる。レビューの往復も 1 回増える。ADR: なし（同上）。
+-   **AC-13 と AC-10 の確かめ方:** `test` と `diff` にする。`test`: 付け替えたテストが、PR-1 では直列の実装のまま、PR-2 では並列化した実装で、`make test` で通ることを確かめる。`diff`: `_checks/diff_scope.sh` の `test-cases` で確かめる。既存のテストの関数の中で変わった行が、`mentions_test.go` では偽の runner を組み立てる部分と事例を実行する部分の中だけに、`main_test.go` では `TestMentionsRun` の事例を実行する部分の中だけにあることである。PR-1 と PR-2 の両方で走らせる。経緯: 初めは `test` と `manual`（事例の表を PR のレビューで読む）を選んだ。しかし、計画のレビューで、`manual` は文書の自然言語の内容だけを定める AC に限られ（[requirements_process.md](../../dev/conventions/requirements_process.md) §4）、Go のテストの変更の前後の関係を述べる AC-13 には使えないと指摘された。これを受け、人は推奨どおり `diff` のスクリプトに変えることを選んだ。Go の構文は解析せず、削られた行の位置を関数の見出しの行で見つけた範囲と比べるだけなので、壊れやすくはない。ADR: なし（同上）。
+-   **`ConcurrentFake` を PR-1 に入れる理由:** PR-1 の判定理由は、ステップ 1-1 を並行処理の部品としている。PR の境界の「高リスクのステップを分ける」原則に照らすと、これを単独の PR にする案もある。`ConcurrentFake` 自身の振る舞いはステップ 1-2 のテストで確かめるので、単独の PR にしても確かめのない部品にはならない。それでも PR-1 に入れるのは、`ConcurrentFake` が実際の `mentions` のテストに合うことを、同じ PR のテストの付け替え（直列の実装のまま全事例が通ること）で示せ、レビューの往復も 1 回減るためである。この選択は人に問うていない。ADR: なし（同上）。
 -   **AC-08 の一時スクリプトの言語:** シェルにする。`git diff` と `git show` と `grep`・`awk` で足り、ほかの言語を使う理由がない。macOS の `/bin/bash` は 3.2 なので、3.2 にない機能は使わない。想定運用環境は既定（手元の作業ツリー）で、テストはコミットしない。ADR: なし（同上）。
 
 ## 2. 実装ステップ (Implementation Steps)
@@ -94,7 +94,7 @@
     -   [ ] その関数は、`issue-comments`・`line-comments`・`reviews` のどれかで `stop` か `fail` により止まる事例に限り、それより後の段に空のページを返す `Optional` の `Route` を足す（設計書 §7.2）。`repo`・`user` で止まる事例（534-558 行）には、読み取りの `Route` を足さない。`repo`・`user` の `Route` だけを持つ `ConcurrentFake` で実行する（設計書 §7.1 の AC-02 の行）。
     -   [ ] `runMentionsCtx` が、その関数の `Route` で作った `ConcurrentFake` を使うようにする。
     -   [ ] 期限を過ぎた 2 つの事例（668-679 行）は、`msInput.steps` で作った `Fake` のまま残し、`synctest.Test` の中で実行する（設計書 §7.1 の AC-02 の行）。`t.Run` と `t.Parallel` は `synctest.Test` の外の `t` で呼ぶ。`synctest.Test` に渡した関数の中では、その関数が受け取る `t` から context を作り、関数の中の `t` では `t.Run`・`t.Parallel` を呼ばない。
-    -   [ ] 各事例の入力と期待する結果（`state`・`reason`・`stage`・`mentions`、本文が出力に現れないことの確かめ）を変えない（AC-13）。`msInput` と事例の表の構造体にフィールドを足さない。フィールドを足すと、`gofumpt` が既存の行の桁をそろえ直し、`test-cases` が事例の行の削除として数えるためである。
+    -   [ ] 各事例の入力と期待する結果（`state`・`reason`・`stage`・`mentions`、本文が出力に現れないことの確かめ）を変えない（AC-13）。`msInput` と事例の表の構造体にフィールドを足さない。今より長い名前のフィールドを足すと、`gofumpt` が既存の行の桁をそろえ直し、`test-cases` が事例の行の変更として数えるためである。
     -   [ ] 付け替えた配線がテストを空回りさせないことを、直列の `PRMentions` を壊して確かめ、コミットメッセージに書く。たとえば、`reviews` の読み取りを飛ばすと、成功の事例が「呼ばれない必須の `Route`」で失敗することである。
 -   **完了条件:** `PRMentions` を直列のまま変えずに、`go test -tags test -race ./internal/fixprguard/...` が通る。
 
@@ -111,13 +111,15 @@
 
 -   **変更対象ファイル:** `docs/tasks/0159_mentions_parallel_read/_checks/diff_scope.sh`（新しいファイル）
 -   **作業内容:**
-    -   [ ] マージの基点と比べるコミットを引数で受け取り、2 つのコミットの間の差分について次の 3 つの確かめを行うスクリプトを書く。各確かめの結果を 1 行ずつ出し、通ったかを終了コードで示す。一時スクリプトに必須の 4 つの性質（目的のものを検出する、正常なときに検出しない、決められないときは通ったと報告しない、呼び出し元を汚さない。[requirements_process.md](../../dev/conventions/requirements_process.md) §4「Temporary scripts (`_checks/`)」）だけを持たせ、それを超える防御は入れない。
+    -   [ ] マージの基点と比べるコミットを引数で受け取り、2 つのコミットの間の差分について次の 4 つの確かめを行うスクリプトを書く。各確かめの結果を 1 行ずつ出し、通ったかを終了コードで示す。一時スクリプトに必須の 4 つの性質（目的のものを検出する、正常なときに検出しない、決められないときは通ったと報告しない、呼び出し元を汚さない。[requirements_process.md](../../dev/conventions/requirements_process.md) §4「Temporary scripts (`_checks/`)」）だけを持たせ、それを超える防御は入れない。
         -   `scope`: `internal/` と `cmd/` の下で変わったファイルが、次の 6 つに限られること。`internal/fixprguard/mentions.go`、`internal/fixprguard/mentions_test.go`、`cmd/fixprguard/test_helpers.go`、`cmd/fixprguard/main_test.go`、`internal/cmdrunner/testutil/mocks.go`、`internal/cmdrunner/testutil/mocks_test.go`。`cmd/fixprguard` のテストでないコードと `internal/fixprguard/types.go`（プロトコル番号）が変わらないことも、これで確かめる。変わったファイルの一覧も出す。
         -   `output-types`: マージの基点の `internal/fixprguard/mentions.go` の、出力の型と JSON のメンバ名と値の定義（`e1feb2d5` では 56-187 行。`type MentionScanRequest struct {` の行から `MentionScanResult` の型を閉じる行まで）が、比べるコミットの `mentions.go` に、同じ並びのまま連続して含まれること。範囲は行番号でなく、この 2 つの行で見つける。どちらかが見つからないときは通らないと報告する。
-        -   `test-cases`: 既存のテストの事例が変わらないこと（AC-13・AC-10）。
-            -   `internal/fixprguard/mentions_test.go`: マージの基点から削られた行が、次の 2 か所の中だけにあること。(a) 偽の runner を組み立てる関数（`msInput` の手順を作るメソッド、`runMentions`、`runMentionsCtx`）。(b) `TestPRMentionsErrors` の事例を実行する部分（事例の表の後の `t.Run(tc.name, ...)` の行から関数の終わりまで）。事例の表そのものの行は許さない。
-            -   `cmd/fixprguard/main_test.go`: 変わった行が `TestMentionsRun` の中だけにあること。
-            -   範囲は行番号でなく、関数の見出しの行、その次の関数の見出しの行、`t.Run(tc.name` の行で見つける。見出しの行が見つからないときは通らないと報告する。足された行（新しいテスト）は数えない。
+        -   `reads-only`: マージの基点の `internal/fixprguard/mentions.go` から削られた行が、`PRMentions` の関数の中（`func PRMentions(` の行から、その次の関数の見出しの行の前まで）だけにあること（AC-08）。足された行は数えない。足した関数が 3 つの読み取りを進める処理に限られることは、PR-2 のレビューで読む。
+        -   `test-cases`: 既存のテストの事例の入力と期待する結果の行が変わらないこと（AC-13・AC-10）。削られた行と足された行の両方を数える。
+            -   `internal/fixprguard/mentions_test.go`: マージの基点にある関数の中で変わった行が、次の 2 か所の中だけにあること。(a) 偽の runner を組み立てる関数（`msInput` の手順を作るメソッド、`runMentions`、`runMentionsCtx`）。(b) `TestPRMentionsErrors` の事例を実行する部分（事例の表の後の `t.Run(tc.name, ...)` の行から関数の終わりまで）。事例の表と、ほかの既存のテストの関数の行は許さない。どの既存の関数にも入らない足された行（新しい関数）は数えない。
+            -   `cmd/fixprguard/main_test.go`: 変わった行が、`TestMentionsRun` の最初の `t.Run(tc.name, ...)` の行から、次の `for _, tc := range` の行の前までだけにあること。期待する出力（`want`）を持つ事例の表の行は許さない。
+            -   範囲は行番号でなく、関数の見出しの行、その次の関数の見出しの行、`t.Run(tc.name` の行、`for _, tc := range` の行で見つける。削られた行の範囲はマージの基点のファイルで、足された行の範囲は比べるコミットのファイルで、同じ行を手がかりに見つける。手がかりの行が見つからないときは通らないと報告する。
+            -   (a) と (b) の中の変更が事例の意味を変えていないこと（たとえば結果の比べ方を弱めていないこと）は、この確かめでは分からないので、PR のレビューで読む（§7.1 の AC-13 の行の manual）。
     -   [ ] 実装の途中で、6 つ以外のファイルを変える必要や、`test-cases` が許す範囲の外の行を削る必要が出たときは、スクリプトを広げずに、決定の変更として人に問う。
     -   [ ] 各確かめが少なくとも 1 つの壊し方で失敗することを確かめ、§7.2 の壊しの記録に書く。
 -   **完了条件:** §7.2 の壊しの記録が埋まっている。
@@ -132,7 +134,7 @@
     -   [ ] `make deadcode` を走らせ、出力がないことを確かめる。
     -   [ ] `_checks/diff_scope.sh` を、マージの基点とフェーズ 2 を終えたコミットで走らせ、§7.2 の実行の記録（PR-1）と §7.4 に出力を書く。`scope` が出す一覧に `internal/fixprguard/mentions.go` がないこと（PR-1 では直列の実装を変えていないこと）を確かめ、実行の記録に書く。
     -   [ ] 進捗の記録をコミットする。
--   **完了条件:** グリーンゲートと `make deadcode` が通り、`diff_scope.sh` の 3 つの確かめが通る。
+-   **完了条件:** グリーンゲートと `make deadcode` が通り、`diff_scope.sh` の 4 つの確かめが通る。
 
 ### PR-1 作成ポイント: concurrent fake runner and mentions test migration
 
@@ -167,7 +169,7 @@
     -   [ ] テストが止まったままにならないための注意（設計書 §7.1 の 2 つの箇条書き）を守る。加えて、次の 3 点を守る。`t.Run` と `t.Parallel` は `synctest.Test` の外で呼ぶ。`Release` は 1 度だけ閉じる（`t.Cleanup` では、まだ閉じていないものだけを閉じる）。`PRMentions` の結果を返すチャネルは容量 1 以上にする。
     -   [ ] 各テストについて、設計書 §7.1 の表の 3 列目の変更を加えると失敗することを確かめ、コミットメッセージに書く。期限を過ぎた事例では、`go test` の 10 分の期限まで止まったままにならないことも確かめる。AC-07 の行は表の 3 列目が「—」なので、結果を組み立てるときに失敗した読み取りの応答の本文を出力に混ぜる変更で失敗することを確かめる。
     -   [ ] AC-04 は、失敗のときにほかの枠の `findings` を返す変更を加え、付け替えた `TestPRMentionsErrors` の事例（`line_comments_rejected_discards_issue_findings`・`reviews_rejected_discards_earlier_findings`・`reviews_output_too_large`）と、上で足した事例が失敗することを確かめ、コミットメッセージに書く。
-    -   [ ] 既存の事例の表（`TestPRMentions`・`TestPRMentionsObservedExclusions`・`TestPRMentionsErrors`）と期待する結果は変えない。偽の runner を組み立てる関数を変えるときは、既存の呼び出しの振る舞いを保ったまま足す（AC-13）。ステップ 2-1 と同じく、`msInput` と事例の表の構造体にフィールドを足さず、新しいテストの入力は新しい補助の関数か `Route` の組み立てで作る。
+    -   [ ] 既存の事例の表（`TestPRMentions`・`TestPRMentionsObservedExclusions`・`TestPRMentionsErrors`）と期待する結果は変えない。偽の runner を組み立てる関数を変えるときは、既存の呼び出しの振る舞いを保ったまま足す（AC-13）。ステップ 2-1 と同じく、`msInput` と事例の表の構造体にフィールドを足さず、新しいテストの入力は新しい補助の関数か `Route` の組み立てで作る。新しいテストは既存のテストの関数の中に足さず、新しい関数にする（`test-cases` は既存の関数の中で足された行も数える）。
     -   [ ] 調整役と新しいテストを 1 つのコミットにまとめる。そのコミットのメッセージに、正しさの条件と、それを固定するテストの名前を書く（§1 の実装原則）。
 -   **完了条件:** `go test -tags test -race ./internal/fixprguard/... ./cmd/fixprguard/...` が通る。
 
@@ -191,7 +193,7 @@
     -   [ ] `_checks/diff_scope.sh` を、マージの基点とフェーズ 4 を終えたコミットで走らせ、§7.2 の実行の記録（PR-2）と §7.4 に出力を書く。
     -   [ ] AC-09 の差分を、requirements_process.md §4「`diff` verification」の決まったコマンド（Fixed commands）で §7.3 に記録する。
     -   [ ] 進捗の記録をコミットする。
--   **完了条件:** グリーンゲートと `make deadcode` が通り、`diff_scope.sh` の 3 つの確かめが通り、§7.3 の記録がある。
+-   **完了条件:** グリーンゲートと `make deadcode` が通り、`diff_scope.sh` の 4 つの確かめが通り、§7.3 の記録がある。
 
 ### PR-2 作成ポイント: parallel mentions reads and guide
 
@@ -231,7 +233,7 @@
 ## 4. テスト戦略 (Test Strategy)
 
 -   **ユニットテスト:** 並列化を確かめるテストは、設計書 §7.1 の表のとおり、`synctest.Test` の中で `ConcurrentFake` を使い、`internal/fixprguard/mentions_test.go` に置く。`ConcurrentFake` 自身のテストは `internal/cmdrunner/testutil/mocks_test.go` に置く。どれも `make test` が `-race` 付きで走らせる。
--   **既存のテストの付け替え:** PR-1 で、事例の入力と期待する結果を変えずに偽の runner だけを替え、直列の実装のまま通ることを確かめる（設計書 §7.2、AC-13）。事例が変わらないことは、PR-1 と PR-2 の両方で `_checks/diff_scope.sh` の `test-cases` が確かめる。`review-state` と、`mentions` 以外のテストは変えない（AC-10）。
+-   **既存のテストの付け替え:** PR-1 で、事例の入力と期待する結果を変えずに偽の runner だけを替え、直列の実装のまま通ることを確かめる（設計書 §7.2、AC-13）。事例の行が変わらないことは、PR-1 と PR-2 の両方で `_checks/diff_scope.sh` の `test-cases` が確かめる。`review-state` と、`mentions` 以外のテストは変えない（AC-10）。
 -   **差分の確かめ:** AC-08・AC-10・AC-13 は `_checks/diff_scope.sh`、AC-09 は差分を読んだ記録で確かめる（設計書 §7.3、§1.2）。
 -   **統合テスト:** 足さない。本物の `gh` を同時に起動するテストはネットワークに触れるので行わない（設計書 §7.4）。
 -   **後方互換:** 引数・出力・終了コード・プロトコル番号を変えないことは、既存のテスト（`TestMentionsRun` を含む）と AC-08 の `scope` の確かめで確かめる。
@@ -240,8 +242,8 @@
 
 -   **テストが止まったままになる:** synctest の中で `Release` を閉じ忘れたり、排他制御を持ったまま待ったりすると、テストが止まるか異常終了する。設計書 §7.1 の注意とステップ 3-1 の 3 点を守る。
 -   **偽の runner の誤りでテストが空回りする:** `ConcurrentFake` が `Optional` でない `Route` の未呼び出しを報告しないと、読み取りが進まなくてもテストが通りうる。ステップ 1-2 で、報告の振る舞いを壊すとテストが失敗することを確かめる。
--   **事例の意味が付け替えで変わる:** PR-1 で、直列の実装のまま付け替えたテストを通す。削られた行の位置は `_checks/diff_scope.sh` の `test-cases` が確かめる（AC-13）。
--   **変更が許した範囲の外に及ぶ:** `_checks/diff_scope.sh` の `scope` が 6 つのファイルの外の変更を、`test-cases` が既存の事例の行の削除を検出する。必要が出たときは決定の変更として人に問う（ステップ 2-3）。
+-   **事例の意味が付け替えで変わる:** PR-1 で、直列の実装のまま付け替えたテストを通す。変わった行の位置は `_checks/diff_scope.sh` の `test-cases` が確かめ、事例を実行する部分の変更の意味は PR のレビューで読む（AC-13）。
+-   **変更が許した範囲の外に及ぶ:** `_checks/diff_scope.sh` の `scope` が 6 つのファイルの外の変更を、`test-cases` が既存の事例の行の変更を、`reads-only` が `mentions.go` の `PRMentions` の外の行の削除を検出する。必要が出たときは決定の変更として人に問う（ステップ 2-3）。
 -   **予定の遅れ:** 本タスクは 1 つの関数とテストに閉じるので、予備は設けない。synctest の扱いで詰まったときは、設計書 §7.1 の注意から外れていないかを先に確かめる。
 
 ## 6. 実装チェックリスト (Implementation Checklist)
@@ -264,19 +266,19 @@
 | AC-05 | `test` | `internal/fixprguard/mentions_test.go` の並列化のテスト（設計書 §7.1 の AC-05・AC-11 の行の 2 つの事例） | 3-1 |
 | AC-06 | `test` | `internal/fixprguard/mentions_test.go` の並列化のテスト（設計書 §7.1 の AC-06 の行: 失敗の後に期限を過ぎても `rejected`） | 3-1 |
 | AC-07 | `test` | `internal/fixprguard/mentions_test.go::TestPRMentions/output_has_no_body_text`（付け替えたもの）と、2 つ以上が失敗する並列化のテストでの本文の確かめ、`cmd/fixprguard/main_test.go::TestMentionsRun` | 2-1, 2-2, 3-1 |
-| AC-08 | `diff` | `_checks/diff_scope.sh` の `scope` と `output-types`（§7.2 の記録。出力と 2 つのコミットの ID は §7.4）。PR-1 と PR-2 のそれぞれで走らせる | 2-3, 2-4, 4-2 |
+| AC-08 | `diff`, `manual` | `_checks/diff_scope.sh` の `scope`・`output-types`・`reads-only`（§7.2 の記録。出力と 2 つのコミットの ID は §7.4）。PR-1 と PR-2 のそれぞれで走らせる。manual（補助）: PR-2 のレビューで、`mentions.go` に足した関数が 3 つの読み取りを進める処理に限られることを読む | 2-3, 2-4, 4-2 |
 | AC-09 | `diff`, `manual` | diff: 差分を読んだ記録（§7.3、比べるパス `docs/dev/guides/fixprguard_guide.md`）。manual: PR-2 のレビューで、追記の内容が 2 点に限られ、実装と合うことを読む | 4-1, 4-2 |
-| AC-10 | `test`, `diff` | test: `make test` で、`review-state` と `mentions` 以外の既存のテストが通る。diff: `_checks/diff_scope.sh` の `scope`（`review_state.go` とほかのテストのファイルが変わらないこと）と `test-cases`（`cmd/fixprguard/main_test.go` で変わった行が `TestMentionsRun` の中だけにあること）。§7.2 の記録、出力は §7.4 | 2-2, 2-3, 2-4, 4-2 |
+| AC-10 | `test`, `diff` | test: `make test` で、`review-state` と `mentions` 以外の既存のテストが通る。diff: `_checks/diff_scope.sh` の `scope`（`review_state.go` とほかのテストのファイルが変わらないこと）と `test-cases`（`cmd/fixprguard/main_test.go` で変わった行が `TestMentionsRun` の事例を実行する部分の中だけにあること）。§7.2 の記録、出力は §7.4 | 2-2, 2-3, 2-4, 4-2 |
 | AC-11 | `test` | `internal/fixprguard/mentions_test.go` の並列化のテスト（設計書 §7.1 の AC-05・AC-11 の行の事例 (1): 取り消した `reviews` が返す段にならない） | 3-1 |
 | AC-12 | `test` | `internal/fixprguard/mentions_test.go` の並列化のテスト（設計書 §7.1 の AC-12 の行: 失敗の場合と期限を過ぎた場合の 2 つ。結果が届いた時点で `InFlight` が 0） | 3-1 |
-| AC-13 | `test`, `diff`, `manual` | test: 付け替えた `mentions` のテスト（`internal/fixprguard/mentions_test.go` の全事例と `cmd/fixprguard/main_test.go::TestMentionsRun`）が、PR-1 の `make test` で直列の実装のまま、PR-2 の `make test` で並列化した実装で通る。diff: `_checks/diff_scope.sh` の `test-cases`（削られた行が、偽の runner を組み立てる部分と事例を実行する部分の中だけにあること）。§7.2 の記録、出力は §7.4。manual（補助）: PR のレビューで、偽の runner を組み立てる部分の変更が事例の意味を変えていないことを読む | 2-1, 2-2, 2-3, 2-4, 3-1, 4-2 |
+| AC-13 | `test`, `diff`, `manual` | test: 付け替えた `mentions` のテスト（`internal/fixprguard/mentions_test.go` の全事例と `cmd/fixprguard/main_test.go::TestMentionsRun`）が、PR-1 の `make test` で直列の実装のまま、PR-2 の `make test` で並列化した実装で通る。diff: `_checks/diff_scope.sh` の `test-cases`（既存の関数の中で変わった行が、偽の runner を組み立てる部分と事例を実行する部分の中だけにあること）。§7.2 の記録、出力は §7.4。manual（補助）: PR のレビューで、偽の runner を組み立てる部分と事例を実行する部分の変更が事例の意味を変えていないことを読む | 2-1, 2-2, 2-3, 2-4, 3-1, 4-2 |
 
 ### 7.2. 一時スクリプトの記録
 
 #### `_checks/diff_scope.sh`
 
 -   **スクリプト:** `docs/tasks/0159_mentions_parallel_read/_checks/diff_scope.sh`。マージの基点と比べるコミットの間の差分が、`mentions` の 3 つの読み取りを進める処理とテストに限られることを確かめる。確かめる AC: AC-08、AC-10、AC-13。
--   **確かめ:** `scope`、`output-types`、`test-cases`。各確かめは、少なくとも 1 つの壊し方で失敗する。
+-   **確かめ:** `scope`、`output-types`、`reads-only`、`test-cases`。各確かめは、少なくとも 1 つの壊し方で失敗する。
 -   **予定の実行:**
     -   PR-1 を作る前に、`/runplan` のエージェントが、フェーズ 2 を終えたコミットを比べるコミットにして 1 回走らせる。
     -   PR-2 を作る前に、`/runplan` のエージェントが、フェーズ 4 を終えたコミットを比べるコミットにして 1 回走らせる。
