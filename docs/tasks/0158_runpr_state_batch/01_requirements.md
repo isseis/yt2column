@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-12-09 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-09 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -283,3 +283,7 @@
 -   **比べのもとにする head:** head の一致を調べるときに、各項目の head と比べるコミットの ID（AC-11）。
 -   **head の一致:** `review-state` と `ci-checks` が、比べのもとにする head について読んだかどうか（F-004）。
 -   **ガードツール・手動の PR レビュー・interaction limits:** `docs/translation_glossary.md` の定義に従う。
+
+## 変更履歴
+
+- 2026-12-09 承認（isseis、#1386）
