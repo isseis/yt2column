@@ -6,6 +6,7 @@ import (
 	"maps"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -141,16 +142,23 @@ func TestStaffRecordNamesDocumented(t *testing.T) {
 	}
 }
 
+// staffNextKindNames lists the names of every StaffNextKind, read from the
+// code: from the zero value (the stop) up to the first value whose Name is
+// the stop's again, so a kind added after the last one is listed.
+func staffNextKindNames() []string {
+	names := []string{StaffNextStopped.Name()}
+	for k := StaffNextStopped + 1; k.Name() != StaffNextStopped.Name(); k++ {
+		names = append(names, k.Name())
+	}
+	return names
+}
+
 // TestStaffNextOutputNamesDocumented: the tables of StaffNextOutput's kinds
 // and stop reasons name exactly the values staff-next outputs.
 func TestStaffNextOutputNamesDocumented(t *testing.T) {
 	const heading = "#### 5.4.37. `StaffNextOutput`"
 	doc := doctestutil.ReadDoc(t, architectureDoc)
-	var kinds []string
-	for _, k := range []StaffNextKind{StaffNextStopped, StaffNextAssigned, StaffNextWaitingHuman, StaffNextEnded} {
-		kinds = append(kinds, k.Name())
-	}
-	sameSet(t, "the kinds of "+heading, docColumn(t, doc, heading, "kind"), kinds)
+	sameSet(t, "the kinds of "+heading, docColumn(t, doc, heading, "kind"), staffNextKindNames())
 	var stops []string
 	for _, name := range staffStopNames {
 		stops = append(stops, name)
@@ -198,6 +206,10 @@ func TestRunprStaffArgumentDocumented(t *testing.T) {
 // directory.
 var staffDefinition = filepath.Join("..", "..", ".claude", "commands", "staff.md")
 
+// kindBranch matches a branch of step 5 of the /staff definition: a bullet
+// indented under the numbered step, naming the kind in a code span.
+var kindBranch = regexp.MustCompile("(?m)^   - `([a-z_]+)`:")
+
 // TestStaffDefinitionNamesToolValues: the /staff definition branches on
 // exactly the output kinds the tool returns and gives the human a row for
 // exactly the stop reasons it returns, so a kind or a reason added to the
@@ -225,9 +237,14 @@ func TestStaffDefinitionNamesToolValues(t *testing.T) {
 		t.Errorf("%s: the stop table lists %q, the tool has %q", staffDefinition, stops, wantStops)
 	}
 
-	for _, k := range []StaffNextKind{StaffNextAssigned, StaffNextWaitingHuman, StaffNextEnded, StaffNextStopped} {
-		if !strings.Contains(doc, "   - `"+k.Name()+"`:") {
-			t.Errorf("%s: step 5 has no branch for the kind %q", staffDefinition, k.Name())
-		}
+	var branches []string
+	for _, m := range kindBranch.FindAllStringSubmatch(doctestutil.SectionOutsideBlocks(doc, "## Steps"), -1) {
+		branches = append(branches, m[1])
+	}
+	slices.Sort(branches)
+	wantKinds := staffNextKindNames()
+	slices.Sort(wantKinds)
+	if !slices.Equal(branches, wantKinds) {
+		t.Errorf("%s: step 5 branches on %q, the tool's kinds are %q", staffDefinition, branches, wantKinds)
 	}
 }

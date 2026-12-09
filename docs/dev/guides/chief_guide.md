@@ -190,7 +190,7 @@ staff は、1 つの PR について `/fixpr` と `/runpr` を順にワーカー
 
 **使い方。**
 
-1.  PR の worktree の workspace に、staff 用の pane を人が作り、その pane で Claude Code を起動する。ワーカーの pane は、その workspace にほかに 1 つ置く。
+1.  PR の worktree の workspace に、staff 用の pane を人が作り、その pane で Claude Code を起動する。ワーカーの pane は、送り先のエージェントの種類（Claude Code と OpenCode）ごとに 1 つずつ、その workspace に置く。staff の pane は数えない。`/fixpr` と `/runpr` は PR の区分によって別の種類の pane へ送られるので、必要な種類の pane がちょうど 1 つないと、その手順で `no_pane` で止まる。
 2.  staff の pane で `/staff <PR の番号>` を実行する。`staff-start` の許可の確認が出るので、許す。起動の条件（PR が開いている、base が `main`、同じリポジトリのブランチ、worktree が PR の head に一致して変更がない、ほかの staff の稼働中や終わりのない依頼がない、chief の送信が途中や停止中でない）が成り立たないと、成り立たない条件を示して終わる。
 3.  起動できると、staff は `staff-next` をバックグラウンドで呼び、依頼の終わりまで待つ。待つ間にモデルは呼ばれない。依頼が終わるたびに結果を示し、次を呼ぶ。PR がマージされるか閉じられると終わる。
 4.  staff 稼働中の間は、staff の pane を閉じない。ワーカーの質問には、人がワーカーの pane で答える（staff は答えず、中身を別のワーカーへ渡さない）。質問の間、`staff-next` は上限なしに待つ。
@@ -206,7 +206,7 @@ staff は、1 つの PR について `/fixpr` と `/runpr` を順にワーカー
 1.  staff のセッションがまだ走っていれば止める。
 2.  workspace のワーカーの pane を見る。解く操作は、staff の pane を除くすべてのエージェントが入力を待っている（動いておらず、質問で止まってもいない）ときだけ解く。動いているか質問で止まっているエージェントがあれば、その pane の ID が示されるので、そのエージェントを止めるか pane を閉じてからやり直す。
 3.  送った依頼が、解いた後に遅れて始まらないことは、解く操作では確かめられない。人が解く前に送り先の pane を見て確かめる（残る危険。[ADR-0058](../adr/0058-staff-workflow.md) の「結果」）。
-4.  staff の pane の Claude Code のセッションで、`/staff` の定義の「Releasing the workflow」にある `staff-release` の呼び出しを実行する。許可の確認が出るので、許す。staff の pane がもうないとき（pane を閉じたなど）と、終わりのない依頼の記録だけが残っているときは、その workspace のエージェントのいない pane（シェルの pane）から呼ぶ。ワーカーの pane からは通らない。
+4.  staff の pane の Claude Code のセッションで、`/staff` の定義の「Releasing the workflow」にある `staff-release` の呼び出しを実行する。許可の確認が出るので、許す。staff の pane がもうないとき（pane を閉じたなど）と、staff 稼働中の記録も staff の pane の記録もなく終わりのない依頼の記録だけが残っているときは、その workspace のエージェントのいない pane（シェルの pane）から呼ぶ。staff の pane の記録が残っていて、その pane がまだ開いているときは、シェルの pane から呼んでも `not_staff_pane`（`not_ancestor`）で拒まれるので、staff の pane から呼ぶ。ワーカーの pane からは通らない。
 5.  `staff_next_running` で拒まれたら、`staff-next` がまだ動いている。staff のセッションを終えて少し待ち、やり直す（残った `staff-next` は照合に通らなくなって終わる）。
 6.  結果が `Session` のない終わり（質問で止まらずに時間切れになったなど）を書いたときは、次の run がその pane の人の入力で止まりうる。ワーカーの pane の会話を確かめてから、その pane で `/clear` する。
 

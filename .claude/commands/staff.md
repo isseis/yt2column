@@ -97,8 +97,8 @@ different versions: say so, and that the human reinstalls the tool from `main`
    - `waiting_human`: show `waiting_panes` (the panes whose agents wait on a
      human answer) and say that the human answers there; then go back to
      step 4 (the next call waits until the question is gone).
-   - `ended`: show that the PR was merged or closed and the workflow is over,
-     and end.
+   - `ended`: show `pr_state` (`merged` or `closed`) and that the workflow is
+     over, and end.
    - `stopped`: show `stop` and `detail`, what the human does ("When the
      workflow stops" below), and, when `released` is false, that the workflow
      is not released; then end.
@@ -136,8 +136,8 @@ definition's own; take only the `stop` value from the output.
 | `unreadable` | A value the tool could not read (a record, Herdr, the PR, a definition). Check what `detail` names, then start again |
 | `runpr_no_merge` | `/runpr` ended without a merge. Open the workspace's worker pane, read what it reported, and decide |
 | `no_class` | The PR's `/fixpr` class is not decided. Decide the next command yourself in the worker pane |
-| `definition_changed` | The `/fixpr` or `/runpr` definition, or the settings, differ from the start or from `origin/main`. Check the change, then start again |
-| `no_pane` | There is not exactly one destination pane. Leave one worker agent in the workspace, then start again |
+| `definition_changed` | The `/fixpr` or `/runpr` definition, or the settings, differ from the start or from `origin/main`, or the worktree holds uncommitted changes, untracked files, or index marks (`detail` says which). Check the change, then start again |
+| `no_pane` | The workspace does not hold exactly one worker pane of the agent kind the next step goes to (Claude Code or OpenCode, not counting this staff pane). Keep exactly one worker pane of each kind, then start again |
 | `routing_table` | The routing table of `_context.md` cannot be read. Fix it on `main` first |
 | `model_or_effort` | The worker's model or effort does not match the routing table, or the switch could not be confirmed. For an OpenCode pane, switch it in that pane. When `released` is false, release (below); then start again |
 | `human_input` | A human typed into the worker's session after the last command. Check that conversation. When `released` is false, release (below); then start again |
