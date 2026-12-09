@@ -81,6 +81,7 @@ func TestCatFileBatchAnswers(t *testing.T) {
 		{"size with a sign", "HEAD", batchTestID + " blob +1\nx\n"},
 		{"size with a leading 0", "HEAD", batchTestID + " blob 01\nx\n"},
 		{"size out of range", "HEAD", batchTestID + " blob 99999999999999999999\nx\n"},
+		{"size max int truncated", "HEAD", batchTestID + " blob 9223372036854775807\n"},
 		{"content cut short", "HEAD", batchTestID + " blob 4\nabc"},
 		{"no LF after the content", "HEAD", batchTestID + " blob 3\nabcd\n"},
 		{"content then EOF", "HEAD", batchTestID + " blob 3\nabc"},

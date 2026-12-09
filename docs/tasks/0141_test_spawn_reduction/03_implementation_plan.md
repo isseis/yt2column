@@ -1109,7 +1109,7 @@ coverage-compare: PASS
 
 #### PR-3（AC-12: テストだけを変えたコミット範囲）
 
-PR-3 には、テストだけを変えたコミットが続く範囲が 2 つある。どちらの範囲も、`_checks/` の Go のファイルを変えていない。
+PR-3 には、テストだけを変えたコミットが続く範囲が 3 つある。どの範囲も、`_checks/` の Go のファイルを変えていない。
 
 -   **1 つめの範囲:** `7f35a273318095fc8a75f262540b5ed3730829af..d35d21e46415ad2065dffccf4f1c3c7f6d6ce5cc`（ステップ 3-2 の `d35d21e4` と、その前の記録だけのコミット `a2d806ba`・`fb656510`）。
     -   **1 回めの実行:** BASE の側の `TestWorktreeStateDeadline`（`internal/decide`。このタスクが変えていない `origin/main` のテスト）が、期限の切れる場所の違い（`part status` ではなく `part head`）で失敗し、`STOP test-failed` で止まった。期限が実行のどこで切れるかは、機械の負荷で変わる。比べた範囲のコミットは、このテストもそのツールのコードも変えていない。
@@ -4553,9 +4553,21 @@ functions: changed=7 new=2 unchanged=571 deleted=0
 toolcover: PASS
 ```
 
+-   **PR を作る前のレビューの修正（`9c031089` → `02ad0025`）:** `internal/cmdrunner` の `watch` を直したコミットである。モジュール全体（`./...`）で比べ、`FAIL` した。下がったのは、このコミットが変えていない `internal/decide` の `(*catFileBatch).exchange` の、batch への書き込みが失敗して戻る文（`object_batch.go:132`）である。この文には、git が先に終わって書き込みが失敗したときだけ届くので、時間に依る。BASE の `9c031089` を `internal/decide` と `internal/devscripts`（`internal/decide` に依るテストのパッケージのすべて）で 3 回走らせると、3 回ともこの文は実行されなかった。人に諮り、時間に依る下がりとして受け入れると判断した（2026-12-09）。
+
+```text
+base: 9c031089bef87f6d4a979613205e11a93c035f7b
+after: 02ad0025103543895d1ab2d7769c6573d3e68593
+pkgs: ./...
+functions: changed=3 new=0 unchanged=3483 deleted=0
+toolcover: DIFF: unchanged function coverage dropped: internal/decide::(*catFileBatch).exchange (base=24/24 -> after=23/24)
+toolcover: FAIL: 1 coverage regression(s)
+exit status 1
+```
+
 #### ツールのコミットのコマンドの並びの比べ（`_checks/cmdtrace.sh`、AC-17）
 
-3 つのコミットのすべてで `FAIL` した。人と諮り、下の分析をもとに、ツールの振る舞いの違いではないと判断した（2026-12-08）。
+ステップ 3-3・3-4・3-6 の 3 つのコミットのすべてで `FAIL` した。人と諮り、下の分析をもとに、ツールの振る舞いの違いではないと判断した（2026-12-08）。PR を作る前のレビューの修正のコミット（`02ad0025`）も `FAIL` し、同じ判断を当てた（下の出力）。
 
 -   **コマンドの数:** どのコミットでも、BASE の 2 回と AFTER のコマンドの数が同じである（3-3: 4232、3-4: 4246、3-6: 4267）。
 -   **ステップ 3-3 も同じ種類の不一致を出す:** ステップ 3-3 は `cmdrunner.Start` を足すだけで、呼び出し元がない。それでも 26 件の不一致が出るので、不一致はスクリプトの側から来る。
@@ -4696,11 +4708,40 @@ cmdtrace: DIFF: non-deterministic group <TMP>/yt2column-snapshots-<N>/snapshot-<
 cmdtrace: FAIL: 18 trace mismatch(es)
 ```
 
+-   **PR を作る前のレビューの修正（`9c031089` → `02ad0025`）の出力:** `FAIL`。コマンドの数は BASE の 2 回と AFTER で同じ（4307）である。残った不一致は、上の分析と同じ種類（一時ディレクトリの番号による有無の不一致、`<ROOT>/internal/decide` の `git version`、`TestDecideLauncherRealDecide`、並列のサブテストの順序）だけである。人に諮り、上の判断がこのコミットにも及ぶと判断した（2026-12-09）。
+
+```text
+base: 9c031089bef87f6d4a979613205e11a93c035f7b
+after: 02ad0025103543895d1ab2d7769c6573d3e68593
+packages: github.com/isseis/yt2column/internal/cmdrunner github.com/isseis/yt2column/internal/decide github.com/isseis/yt2column/internal/devscripts
+commands: base1=4307 base2=4307 after=4307 groups=504 nondeterministic=9
+nondeterministic-group: <TMP>/TestDecideLauncherOfflineAndStdlibOnlypartial_clone_fails_offli<N>/001/repo
+nondeterministic-group: <TMP>/TestDecideLauncherTreeIsolationrejects_unsafe_or_incomplete_ext<N>/001/repo
+nondeterministic-group: <TMP>/TestObjectReadAmbiguousPrefixreview-records_START_names_two_com<N>/001/repo
+nondeterministic-group: <TMP>/TestReviewRecordsCrossCheckheavy_and_light_pattern_overlaplite<N>/002/snapshot/repo
+nondeterministic-group: <TMP>/TestReviewRecordsCrossCheckwork_then_merge_after_a_record_from_<N>/001/snapshot/repo
+nondeterministic-group: <TMP>/TestReviewRecordsCrossCheckwork_then_merge_after_a_record_from_<N>/004/snapshot/repo
+nondeterministic-group: <TMP>/TestWorktreeStateFetchesNothing<N>/001/repo
+nondeterministic-group: <TMP>/yt2column-snapshots-<N>/snapshot-<N>/repo
+nondeterministic-group: <TMP>/yt2column-snapshots-<N>/snapshot-<N>/state/repo
+cmdtrace: DIFF: deterministic group <ROOT>/internal/decide differs between BASE (1 cmds) and AFTER (1 cmds)
+cmdtrace: DIFF: deterministic group <TMP>/TestDecideLauncherRealDecide<N>/001/repo differs between BASE (11 cmds) and AFTER (11 cmds)
+cmdtrace: DIFF: group <TMP>/TestRecomputedSameTmpDirTMPDIR=.3311872665/001/repo presence mismatch: base1=true base2=false after=false
+cmdtrace: DIFF: group <TMP>/TestRecomputedSameTmpDirTMPDIR=.401436561/001/repo presence mismatch: base1=false base2=false after=true
+cmdtrace: DIFF: group <TMP>/TestRecomputedSameTmpDirTMPDIR=.4132126161/001/repo presence mismatch: base1=false base2=true after=false
+cmdtrace: DIFF: group <TMP>/TestRecomputedSameTmpDirTMPDIR=1798136193/001/repo presence mismatch: base1=false base2=true after=false
+cmdtrace: DIFF: group <TMP>/TestRecomputedSameTmpDirTMPDIR=2930386844/001/repo presence mismatch: base1=true base2=false after=false
+cmdtrace: DIFF: group <TMP>/TestRecomputedSameTmpDirTMPDIR=3935362567/001/repo presence mismatch: base1=false base2=false after=true
+cmdtrace: DIFF: deterministic group <TMP>/TestReviewRecordsCrossCheckheavy_and_light_pattern_overlappref<N>/002/snapshot/repo differs between BASE (8 cmds) and AFTER (8 cmds)
+cmdtrace: FAIL: 9 trace mismatch(es)
+```
+
 #### 書き込みとネットワークの経路の差分を読んだ結果（AC-17）
 
 -   **ステップ 3-3（`76bf95a3`）:** 子プロセスを起こすのは `cmdrunner.Start` の中の `exec.Command` だけで、呼び出し元はこのコミットにない。ファイルの書き込みとネットワークの経路はない。
 -   **ステップ 3-4（`bc1afb08`）:** 変わるのは読み取りだけである。`rev-parse --verify` と `cat-file` を、`cat-file --batch` の 1 つのプロセスに替える。書き込みのコマンド、ネットワークのコマンド、ファイルの書き込みを足しも変えもしない。git の環境（`gitEnv`）と設定の上書きは、今の読み取りと同じものを `cat-file --batch` に渡す。
 -   **ステップ 3-6（`54fda89b`）:** `resolve12` と `isAncestor` の答えを覚えるだけで、コマンドを足さない。
+-   **PR を作る前のレビューの修正（`02ad0025`）:** 子が終わった後も `watch` が文脈を見続け、文脈が先に終わったときに親の側のパイプの端を閉じるだけである。コマンドを足しも変えもせず、ファイルの書き込みとネットワークの経路はない。
 
 ### 7.8. `fixprguard` のツールのコミットの記録（PR-4、AC-17・AC-20・AC-21）
 

@@ -2,6 +2,7 @@ package decide
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -154,10 +155,17 @@ func (b *catFileBatch) exchange(query string) (batchResult, error) {
 	if !ok {
 		return batchResult{}, errBatchAnswer
 	}
-	content := make([]byte, size)
-	if _, err := io.ReadFull(b.r, content); err != nil {
+	// The declared size is git's claim, not bytes already read: the content
+	// grows as it arrives, so a size larger than the output that follows
+	// is rejected as a short read instead of being allocated up front.
+	var buf bytes.Buffer
+	if n, err := io.CopyN(&buf, b.r, int64(size)); err != nil {
+		if errors.Is(err, io.EOF) && n < int64(size) {
+			err = io.ErrUnexpectedEOF
+		}
 		return batchResult{}, err
 	}
+	content := buf.Bytes()
 	if end, err := b.r.ReadByte(); err != nil || end != '\n' {
 		return batchResult{}, errBatchAnswer
 	}
