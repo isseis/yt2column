@@ -56,54 +56,54 @@
 
 -   **変更対象ファイル:** `internal/chief/testdata/screens/opencode-after-new-v2.4.3.ansi`（新しいファイル）、`internal/chief/testdata/README.md`
 -   **作業内容:**
-    -   [ ] 人に、使い捨ての workspace の OpenCode の pane の ID を尋ねる。pane は、OpenCode v2.4.3 で `/new` を打った後の入力待ちで、入力欄に案内文が出ている。pane が用意されていないときは、用意を頼んで待つ。
-    -   [ ] `herdr agent read <pane> --format ansi --source recent --lines 200` で読み、上のファイルに保存する。`02_architecture.md` §3.2 の「前提の確かめ」を行う（入力欄の行が案内文の形に合い、見える文字がすべて `38;2;128;128;128` で描かれていること）。成り立たないときは、見つけた違いを報告して止まり、人に問う。
-    -   [ ] README の「置き換えたもの」の表の規則で、採った人を特定できる値を置き換える。置き換えの後、ホームのパスと利用者名が残っていないことを確かめる。OpenCode は長いパスを `…` で切って描くので、パスの行は目で読み、途中で切れたホームのパスやログイン名の断片も置き換える（既存の `opencode-background-shell.ansi` の 64 行目には、切れたログイン名が残っている）。
-    -   [ ] README の「後から採ったもの」の節に、採った日、OpenCode と Herdr の版、採り方を書く。`screens/` のファイルの表に新しい行を足す（AC-07）。
+    -   [x] 人に、使い捨ての workspace の OpenCode の pane の ID を尋ねる。pane は、OpenCode v2.4.3 で `/new` を打った後の入力待ちで、入力欄に案内文が出ている。pane が用意されていないときは、用意を頼んで待つ。
+    -   [x] `herdr agent read <pane> --format ansi --source recent --lines 200` で読み、上のファイルに保存する。`02_architecture.md` §3.2 の「前提の確かめ」を行う（入力欄の行が案内文の形に合い、見える文字がすべて `38;2;128;128;128` で描かれていること）。成り立たないときは、見つけた違いを報告して止まり、人に問う。
+    -   [x] README の「置き換えたもの」の表の規則で、採った人を特定できる値を置き換える。置き換えの後、ホームのパスと利用者名が残っていないことを確かめる。OpenCode は長いパスを `…` で切って描くので、パスの行は目で読み、途中で切れたホームのパスやログイン名の断片も置き換える（既存の `opencode-background-shell.ansi` の 64 行目には、切れたログイン名が残っている）。
+    -   [x] README の「後から採ったもの」の節に、採った日、OpenCode と Herdr の版、採り方を書く。`screens/` のファイルの表に新しい行を足す（AC-07）。
 -   **完了条件:** サンプルがあり、README に記録がある。また、サンプルのファイルを `grep` で直接調べて、採った人のホームのパス、ログイン名、氏名、利用者名が見つからない（`TestSamplesFollowReplacementRules` が確かめるのは、ホームのパス、UUID、noreply のアドレスだけである）。`…` で切れたパスの行に、それらの断片も残っていない。
 
 #### ステップ 1-2: 案内文の色の集合と判定の関数
 
 -   **変更対象ファイル:** `internal/chief/screen_opencode.go`
 -   **作業内容:**
-    -   [ ] `02_architecture.md` §3.1 の `openCodePlaceholderColors`（138 と 128）と `openCodeIsPlaceholderColor` を置く。
-    -   [ ] `openCodeIsPlaceholder` の色の比較（495 行目）を、`openCodeIsPlaceholderColor` に替える。
-    -   [ ] `openCodeCursor` の色の比較（218 行目）を、`openCodeIsPlaceholderColor` に替える。
-    -   [ ] `openCodeIsPlaceholder` を、見える文字がすべて同じ色であることも求めるように替える（`02_architecture.md` §3.1、AC-04）。
-    -   [ ] 1 色を前提にしたコメントを、色の集合を指す文に直す。`internal/chief/screen_opencode.go` の 191-198 行目（「the placeholder gray」）・457-459 行目・487-489 行目である。`internal/chief/screen_test.go` のコメントは、ステップ 1-3 で直す。
-    -   [ ] `openCodePlaceholderColor` と `openCodePlaceholderGray` を消す。消した後、2 つの名前の参照（コメントを含む）がどこにも残っていないことを確かめる。
+    -   [x] `02_architecture.md` §3.1 の `openCodePlaceholderColors`（138 と 128）と `openCodeIsPlaceholderColor` を置く。
+    -   [x] `openCodeIsPlaceholder` の色の比較（495 行目）を、`openCodeIsPlaceholderColor` に替える。
+    -   [x] `openCodeCursor` の色の比較（218 行目）を、`openCodeIsPlaceholderColor` に替える。
+    -   [x] `openCodeIsPlaceholder` を、見える文字がすべて同じ色であることも求めるように替える（`02_architecture.md` §3.1、AC-04）。
+    -   [x] 1 色を前提にしたコメントを、色の集合を指す文に直す。`internal/chief/screen_opencode.go` の 191-198 行目（「the placeholder gray」）・457-459 行目・487-489 行目である。`internal/chief/screen_test.go` のコメントは、ステップ 1-3 で直す。
+    -   [x] `openCodePlaceholderColor` と `openCodePlaceholderGray` を消す。消した後、2 つの名前の参照（コメントを含む）がどこにも残っていないことを確かめる。
 -   **完了条件:** `go build ./internal/chief` が通る。
 
 #### ステップ 1-3: テスト
 
 -   **変更対象ファイル:** `internal/chief/screen_test.go`、`internal/chief/samples_test.go`
 -   **作業内容:**
-    -   [ ] `openCodeScreenWants` に新しいサンプルの期待する読み取りを足す。値は `02_architecture.md` §3.2 の「期待する読み取り」のとおり、読み取りの契約に当てはめた値にする（入力欄は空、バックグラウンドのシェルは `BackgroundRunsUnreadable`）。読み取りが契約と食い違う項目があるときは、期待する値を読み取りに合わせて書かない。実装を止め、要件書 §1 の決定のとおり、人に次の道を選んでもらう（AC-06）。
-    -   [ ] `screenRows` の `input line` の行の `opencode` に、新しいサンプルを足す。
-    -   [ ] `internal/chief/screen_test.go` の 371-373 行目の 1 色を前提にしたコメント（「a color other than the gray」）を、色の集合を指す文に直す。
-    -   [ ] `TestInputPlaceholderNeedsItsStyle` に `02_architecture.md` §7.1 の「入力欄の色の判定」の 4 つの場合を足す。
-    -   [ ] `02_architecture.md` §7.1 の「選択の位置の色の判定」の場合を足す。v2.2.6 の質問の画面の選択されていない番号の色を 128 に替えても選択の位置が変わらない場合と、集合にない灰色に替えると選択の位置なしになる場合である。場合は `TestOpenCodeCursorNeedsOneMark` の場合の表に足す。書き換える前のサンプルの選択の位置を先に確かめる。
-    -   [ ] 壊しての確かめ: `02_architecture.md` §7.1 の「壊しての確かめ」の 4 つを行い、元に戻す。集合から 128 を除いたときに入力欄のテストと選択の位置のテストの両方が失敗することも、ここで確かめる（AC-10）。
+    -   [x] `openCodeScreenWants` に新しいサンプルの期待する読み取りを足す。値は `02_architecture.md` §3.2 の「期待する読み取り」のとおり、読み取りの契約に当てはめた値にする（入力欄は空、バックグラウンドのシェルは `BackgroundRunsUnreadable`）。読み取りが契約と食い違う項目があるときは、期待する値を読み取りに合わせて書かない。実装を止め、要件書 §1 の決定のとおり、人に次の道を選んでもらう（AC-06）。
+    -   [x] `screenRows` の `input line` の行の `opencode` に、新しいサンプルを足す。
+    -   [x] `internal/chief/screen_test.go` の 371-373 行目の 1 色を前提にしたコメント（「a color other than the gray」）を、色の集合を指す文に直す。
+    -   [x] `TestInputPlaceholderNeedsItsStyle` に `02_architecture.md` §7.1 の「入力欄の色の判定」の 4 つの場合を足す。
+    -   [x] `02_architecture.md` §7.1 の「選択の位置の色の判定」の場合を足す。v2.2.6 の質問の画面の選択されていない番号の色を 128 に替えても選択の位置が変わらない場合と、集合にない灰色に替えると選択の位置なしになる場合である。場合は `TestOpenCodeCursorNeedsOneMark` の場合の表に足す。書き換える前のサンプルの選択の位置を先に確かめる。
+    -   [x] 壊しての確かめ: `02_architecture.md` §7.1 の「壊しての確かめ」の 4 つを行い、元に戻す。集合から 128 を除いたときに入力欄のテストと選択の位置のテストの両方が失敗することも、ここで確かめる（AC-10）。
 -   **完了条件:** `go test -tags test ./internal/chief` が通り、壊しての確かめの結果がコミットメッセージにある。
 
 #### ステップ 1-4: プロトコル番号
 
 -   **変更対象ファイル:** `internal/chief/records.go`、`.claude/commands/chief.md`、`.claude/commands/staff.md`、`docs/dev/guides/chief_guide.md`
 -   **作業内容:**
-    -   [ ] `git fetch origin main` の後、`origin/main` の `internal/chief/records.go` の `Protocol` の値を読み、その値 + 1 を新しい番号にする（`CLAUDE.md`「Protocol numbers」）。
-    -   [ ] `Protocol` の定数を新しい番号にする（AC-11）。
-    -   [ ] `.claude/commands/chief.md` と `.claude/commands/staff.md` のすべての `--protocol`（`git grep -- '--protocol'` で、chief を呼ぶ定義がほかにないことも確かめる）と、`docs/dev/guides/chief_guide.md` の 2 章の値の表を、新しい番号にする（AC-12）。
-    -   [ ] `make doc-guard` を走らせ、`TestDocumentedProtocolMatches` と `TestGuideProtocolMatchesTool` が通ることを確かめる。
+    -   [x] `git fetch origin main` の後、`origin/main` の `internal/chief/records.go` の `Protocol` の値を読み、その値 + 1 を新しい番号にする（`CLAUDE.md`「Protocol numbers」）。
+    -   [x] `Protocol` の定数を新しい番号にする（AC-11）。
+    -   [x] `.claude/commands/chief.md` と `.claude/commands/staff.md` のすべての `--protocol`（`git grep -- '--protocol'` で、chief を呼ぶ定義がほかにないことも確かめる）と、`docs/dev/guides/chief_guide.md` の 2 章の値の表を、新しい番号にする（AC-12）。
+    -   [x] `make doc-guard` を走らせ、`TestDocumentedProtocolMatches` と `TestGuideProtocolMatchesTool` が通ることを確かめる。
 -   **完了条件:** 定数、定義、ガイドの番号が等しく、`make doc-guard` が通る。
 
 #### ステップ 1-5: グリーンゲートと記録
 
 -   **変更対象ファイル:** `docs/tasks/0157_opencode_placeholder_color/03_implementation_plan.md`（記録だけ）
 -   **作業内容:**
-    -   [ ] `make fmt` を走らせる。
-    -   [ ] `make test` と `make lint` を走らせ、どちらも通ることを確かめる。
-    -   [ ] `make deadcode` を走らせ、出力がないことを確かめる。
-    -   [ ] 進捗の記録をコミットする。
+    -   [x] `make fmt` を走らせる。
+    -   [x] `make test` と `make lint` を走らせ、どちらも通ることを確かめる。
+    -   [x] `make deadcode` を走らせ、出力がないことを確かめる。
+    -   [x] 進捗の記録をコミットする。
 -   **完了条件:** グリーンゲートと `make deadcode` が通る。
 
 ## 3. 実装順序とマイルストーン (Implementation Order and Milestones)
@@ -135,11 +135,11 @@
 
 ## 6. 実装チェックリスト (Implementation Checklist)
 
--   [ ] ステップ 1-1: OpenCode 2.4.3 の空の入力欄のサンプル
--   [ ] ステップ 1-2: 案内文の色の集合と判定の関数
--   [ ] ステップ 1-3: テスト
--   [ ] ステップ 1-4: プロトコル番号
--   [ ] ステップ 1-5: グリーンゲートと記録
+-   [x] ステップ 1-1: OpenCode 2.4.3 の空の入力欄のサンプル
+-   [x] ステップ 1-2: 案内文の色の集合と判定の関数
+-   [x] ステップ 1-3: テスト
+-   [x] ステップ 1-4: プロトコル番号
+-   [x] ステップ 1-5: グリーンゲートと記録
 
 ## 7. 受け入れ基準の検証 (Acceptance Criteria Verification)
 
