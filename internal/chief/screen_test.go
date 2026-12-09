@@ -169,7 +169,7 @@ var openCodeScreenWants = map[string]wantScreen{
 	"opencode-after-new.ansi": {kind: ScreenPrompt, inputEmpty: true, model: sampleModel, effort: "high", newSession: true},
 	// OpenCode v2.4.3 draws the placeholder in gray 128, the same shape as
 	// the v2.2.6 sample above with gray 138.
-	"opencode-after-new-v2.4.3.ansi": {kind: ScreenPrompt, inputEmpty: true, model: sampleModel, effort: "high", newSession: true},
+	"opencode-after-new-v2.4.3.ansi": {kind: ScreenPrompt, inputEmpty: true, model: sampleModel, effort: "high", newSession: true, background: BackgroundRunsUnreadable},
 	// A model with no reasoning effort: one separator on the status line.
 	"opencode-model-no-effort.ansi": {kind: ScreenPrompt, inputEmpty: true, model: "DeepSeek V4 Pro OpenCode Go", effort: "", newSession: true},
 	"opencode-input-left.ansi":      {kind: ScreenPrompt, inputLeft: "unsent draft text", model: sampleModel, effort: "high", background: BackgroundRunsNone},
