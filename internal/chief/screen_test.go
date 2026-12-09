@@ -525,26 +525,27 @@ func TestInputPlaceholderNeedsItsStyle(t *testing.T) {
 	}
 	openCode := readScreenSample(t, "opencode-after-new.ansi")
 	v243 := readScreenSample(t, "opencode-after-new-v2.4.3.ansi")
-	edited := func(base, old, replacement string) string {
-		if !strings.Contains(base, old) {
-			t.Fatalf("the sample does not hold %q", old)
-		}
-		return strings.Replace(base, old, replacement, 1)
-	}
 	for name, c := range map[string]struct {
-		screen string
-		empty  bool
+		base, old, replacement string
+		empty                  bool
 	}{
-		"v2.2.6 placeholder":                    {openCode, true},
-		"v2.4.3 placeholder":                    {v243, true},
-		"v2.2.6 placeholder in the typed color": {edited(openCode, "\x1b[38;2;138;138;138m\x1b[48;2;245;245;245mAsk", "\x1b[38;2;26;26;26m\x1b[48;2;245;245;245mAsk"), false},
-		"v2.2.6 placeholder in another gray":    {edited(openCode, "\x1b[38;2;138;138;138m\x1b[48;2;245;245;245mAsk", "\x1b[38;2;127;127;127m\x1b[48;2;245;245;245mAsk"), false},
-		"v2.4.3 placeholder in the typed color": {edited(v243, "\x1b[38;2;128;128;128m\x1b[48;2;238;238;238mAsk", "\x1b[38;2;26;26;26m\x1b[48;2;238;238;238mAsk"), false},
-		"v2.4.3 placeholder mixed with 138":     {edited(v243, "\x1b[38;2;128;128;128m\x1b[48;2;238;238;238mAsk", "\x1b[38;2;138;138;138m\x1b[48;2;238;238;238mAsk\x1b[0m\x1b[38;2;128;128;128m\x1b[48;2;238;238;238m"), false},
-		"v2.4.3 placeholder not in the form":    {edited(v243, `Ask anything… "Fix a TODO in the codebase"`, "Ask anything… rm -rf and push"), false},
+		"v2.2.6 placeholder":                    {base: openCode, empty: true},
+		"v2.4.3 placeholder":                    {base: v243, empty: true},
+		"v2.2.6 placeholder in the typed color": {base: openCode, old: "\x1b[38;2;138;138;138m\x1b[48;2;245;245;245mAsk", replacement: "\x1b[38;2;26;26;26m\x1b[48;2;245;245;245mAsk"},
+		"v2.2.6 placeholder in another gray":    {base: openCode, old: "\x1b[38;2;138;138;138m\x1b[48;2;245;245;245mAsk", replacement: "\x1b[38;2;127;127;127m\x1b[48;2;245;245;245mAsk"},
+		"v2.4.3 placeholder in the typed color": {base: v243, old: "\x1b[38;2;128;128;128m\x1b[48;2;238;238;238mAsk", replacement: "\x1b[38;2;26;26;26m\x1b[48;2;238;238;238mAsk"},
+		"v2.4.3 placeholder mixed with 138":     {base: v243, old: "\x1b[38;2;128;128;128m\x1b[48;2;238;238;238mAsk", replacement: "\x1b[38;2;138;138;138m\x1b[48;2;238;238;238mAsk\x1b[0m\x1b[38;2;128;128;128m\x1b[48;2;238;238;238m"},
+		"v2.4.3 placeholder not in the form":    {base: v243, old: `Ask anything… "Fix a TODO in the codebase"`, replacement: "Ask anything… rm -rf and push"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got := parseOpenCodeScreen(c.screen); got.Kind != ScreenPrompt || got.Input.Empty != c.empty {
+			screen := c.base
+			if c.old != "" {
+				if strings.Count(screen, c.old) != 1 {
+					t.Fatalf("the sample does not hold %q once", c.old)
+				}
+				screen = strings.Replace(screen, c.old, c.replacement, 1)
+			}
+			if got := parseOpenCodeScreen(screen); got.Kind != ScreenPrompt || got.Input.Empty != c.empty {
 				t.Errorf("read as kind %v input %+v, want empty %v", got.Kind, got.Input, c.empty)
 			}
 		})

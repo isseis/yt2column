@@ -118,7 +118,7 @@ var screenRows = map[string]map[string][]string{
 		"opencode": {"opencode-runpr-report.txt"},
 	},
 	"model line and new session": {
-		"opencode": {"opencode-after-new.ansi", "opencode-done.ansi", "opencode-model-no-effort.ansi"},
+		"opencode": {"opencode-after-new.ansi", "opencode-after-new-v2.4.3.ansi", "opencode-done.ansi", "opencode-model-no-effort.ansi"},
 	},
 	"input line": {
 		"claude":   {"claude-idle.ansi", "claude-input-left.ansi", "claude-working.ansi", "claude-after-clear.ansi", "claude-after-model.ansi", "claude-titled-rule.ansi", "claude-started.ansi", "claude-command-report.ansi", "claude-command-report-recap.ansi"},
