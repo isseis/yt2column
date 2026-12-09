@@ -511,8 +511,9 @@ func TestParseScreenRejectsNonMatching(t *testing.T) {
 }
 
 // TestInputPlaceholderNeedsItsStyle checks that placeholder text counts as
-// empty only in the style the agent draws it: the same text in another style
-// is unsent input.
+// empty only in the style and form the agent draws it: the same text in
+// another style or gray, a line mixing the set's grays, or text outside the
+// placeholder form is unsent input.
 func TestInputPlaceholderNeedsItsStyle(t *testing.T) {
 	t.Parallel()
 	claude := readScreenSample(t, "claude-idle.ansi")
