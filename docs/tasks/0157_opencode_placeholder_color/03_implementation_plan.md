@@ -39,7 +39,7 @@
     -   `openCodeScreenWants`（167 行目）が、各サンプルの期待する読み取りを持つ。`TestParseScreenSamples`（215 行目）は、それを読む。
 -   `internal/chief/samples_test.go`: `screenRows`（102 行目）の `input line` の行と、`TestScreenSamplesCoverEveryRow`（131 行目）。サンプルの中に置き換えていない値が残っていないことを確かめる `TestSamplesFollowReplacementRules`（73 行目）もある。
 -   `internal/chief/testdata/README.md`: 「後から採ったもの」の節に、v2.4.3 のバックグラウンドのシェルのサンプルを採った記録がある。新しいサンプルの記録は、この節に同じ形で足す。
--   プロトコル番号: `internal/chief/records.go:29` の `const Protocol = 13`。`.claude/commands/chief.md` に `--protocol 13` が 16 か所、`docs/dev/guides/chief_guide.md:30` の値の表に `13` がある（`git grep -c -- '--protocol 13'` で確かめた）。#1371 で `main` に入った `.claude/commands/staff.md` にも 6 か所ある（`origin/main` `19249e0e`）。これらが等しいことは、`cmd/chief/docs_test.go` の `TestDocumentedProtocolMatches`（270 行目）と `TestGuideProtocolMatchesTool`（603 行目）が確かめる。
+-   プロトコル番号: `internal/chief/records.go:29` の `const Protocol = 13`。`.claude/commands/chief.md` に `--protocol 13` が 17 か所（16 行。131 行目に 2 つある）、`docs/dev/guides/chief_guide.md:30` の値の表に `13` がある（`grep -o -- '--protocol 13'` の数で確かめた）。#1371 で `main` に入った `.claude/commands/staff.md` にも 6 か所ある（`origin/main` `19249e0e`）。これらが等しいことは、`cmd/chief/docs_test.go` の `TestDocumentedProtocolMatches`（270 行目）と `TestGuideProtocolMatchesTool`（603 行目）が確かめる。
 -   テストの補助のファイル（`testutil/`・`test_helpers*.go`）は新しく必要ない。サンプルは既存の `readScreenSample` で読む。
 
 ### 1.2. 計画の際に決めたこと（2026-12-09）
@@ -70,7 +70,7 @@
     -   [ ] `openCodeIsPlaceholder` の色の比較（495 行目）を、`openCodeIsPlaceholderColor` に替える。
     -   [ ] `openCodeCursor` の色の比較（218 行目）を、`openCodeIsPlaceholderColor` に替える。
     -   [ ] `openCodeIsPlaceholder` を、見える文字がすべて同じ色であることも求めるように替える（`02_architecture.md` §3.1、AC-04）。
-    -   [ ] 1 色を前提にしたコメントを、色の集合を指す文に直す。`internal/chief/screen_opencode.go` の 191-198 行目（「the placeholder gray」）・457-459 行目・487-489 行目と、`internal/chief/screen_test.go` の 371-373 行目（「a color other than the gray」）である。
+    -   [ ] 1 色を前提にしたコメントを、色の集合を指す文に直す。`internal/chief/screen_opencode.go` の 191-198 行目（「the placeholder gray」）・457-459 行目・487-489 行目である。`internal/chief/screen_test.go` のコメントは、ステップ 1-3 で直す。
     -   [ ] `openCodePlaceholderColor` と `openCodePlaceholderGray` を消す。消した後、2 つの名前の参照（コメントを含む）がどこにも残っていないことを確かめる。
 -   **完了条件:** `go build ./internal/chief` が通る。
 
@@ -80,6 +80,7 @@
 -   **作業内容:**
     -   [ ] `openCodeScreenWants` に新しいサンプルの期待する読み取りを足す。値は `02_architecture.md` §3.2 の「期待する読み取り」のとおり、読み取りの契約に当てはめた値にする（入力欄は空、バックグラウンドのシェルは `BackgroundRunsUnreadable`）。読み取りが契約と食い違う項目があるときは、期待する値を読み取りに合わせて書かない。実装を止め、要件書 §1 の決定のとおり、人に次の道を選んでもらう（AC-06）。
     -   [ ] `screenRows` の `input line` の行の `opencode` に、新しいサンプルを足す。
+    -   [ ] `internal/chief/screen_test.go` の 371-373 行目の 1 色を前提にしたコメント（「a color other than the gray」）を、色の集合を指す文に直す。
     -   [ ] `TestInputPlaceholderNeedsItsStyle` に `02_architecture.md` §7.1 の「入力欄の色の判定」の 4 つの場合を足す。
     -   [ ] `02_architecture.md` §7.1 の「選択の位置の色の判定」の場合を足す。v2.2.6 の質問の画面の選択されていない番号の色を 128 に替えても選択の位置が変わらない場合と、集合にない灰色に替えると選択の位置なしになる場合である。場合は `TestOpenCodeCursorNeedsOneMark` の場合の表に足す。書き換える前のサンプルの選択の位置を先に確かめる。
     -   [ ] 壊しての確かめ: `02_architecture.md` §7.1 の「壊しての確かめ」の 4 つを行い、元に戻す。集合から 128 を除いたときに入力欄のテストと選択の位置のテストの両方が失敗することも、ここで確かめる（AC-10）。

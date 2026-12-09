@@ -41,7 +41,7 @@
 | `internal/chief/samples_test.go` | `screenRows`（102 行目）の `input line` の行が、入力欄の読み取りのサンプルを並べる | 新しいサンプルを `input line` の行に足す（AC-06） |
 | `internal/chief/testdata/README.md` | サンプルを採った日と版、採り方、ファイルの表を持つ | 新しいサンプルの記録を足す（AC-07） |
 | `internal/chief/records.go` の `Protocol` | `13`（29 行目） | 実装の時点の `origin/main` の値 + 1 にする（AC-11） |
-| `.claude/commands/chief.md` | `--protocol 13` が 16 か所ある | すべてを新しい番号にする（AC-12） |
+| `.claude/commands/chief.md` | `--protocol 13` が 17 か所（16 行）ある | すべてを新しい番号にする（AC-12） |
 | `.claude/commands/staff.md` | #1371 で `main` に入った（`origin/main` `19249e0e`）。`--protocol 13` が 6 か所ある | すべてを新しい番号にする（AC-12） |
 | `docs/dev/guides/chief_guide.md` | 2 章の値の表のプロトコル番号が `13` である（30 行目） | 新しい番号にする（AC-12） |
 
