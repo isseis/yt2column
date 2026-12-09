@@ -46,20 +46,22 @@
 
 -   `ArticleResult`（`run.go:27-35`）と `articleResult`（`run.go:220-245`）。`maxResultSize`（`run.go:279`）は `articleResult` が作った値を JSON にして測るので、欄を足しても測り方は変わらない（設計書 §3.2）。
 -   `run_test.go:276` の `TestRunWithFakeClientsIsDone` が、fake の記事の種類を表で `Run` に通している。`overlong` の行を足す場所になる。
+-   `result_test.go` の `doneResult`（32 行目）と `TestResultDoneArticle`（51 行目）が、完成の結果の JSON を読んで記事の欄を確かめている。警告の欄の有無を確かめるテストは、ここに足す。
 
 **開発用の fake（`internal/llm/devfake`）:**
 
 -   記事の種類は `scenario.go:33-38`（列挙）、`scenario.go:96`（綴り）、`scenario.go:118-128`（`String`）、`scenario.go:187-189`（`Articles`）、`scenario.go:235`（`NewScenario` の受理）の 5 か所で列挙される。`articles.go:12-20`（埋め込み）と `articles.go:23-34`（`draftText`）も種類ごとに分岐する。
 -   字数の調整の応答は種類によらず `longShortenedText`（`client.go:85`）で、`client.go:72-75` のコメントは「Only the long draft is over the body limit」と述べる。
 -   `FailAtShorten` は `ArticleLong` だけで受理する（`scenario.go:252-256`）。
--   `articles_test.go:44` の `TestArticlesPassWriter` は、そのコメントで「writer が上限を超えた本文を拒否するので、完成した記事は上限以内である」と述べ、`Articles()` のすべての種類を本物の writer に通す。
+-   テストは、`ArticleElements + 1` を列挙の外の値として 3 か所で使う（`scenario_test.go:65`・`scenario_test.go:102`・`client_test.go:117`）。`overlong` を `ArticleElements` の後に足すと、この値は正しい種類になる。`internal/extjob/run_test.go:244-253` の `TestRunAuthRejectedAtEveryStep` と `client_test.go` の `acceptedScenarios` は、`Articles()` から種類を取るので、`overlong` を自動で含む。
+-   `articles_test.go:44` の `TestArticlesPassWriter` は、そのコメントで「writer が上限を超えた本文を拒否するので、完成した記事は上限以内である」と述べ、`Articles()` のすべての種類を本物の writer に通す。字数の調整が走るのは `long` だけと期待している（`articles_test.go:75`）。
 -   `development.md` の `-article`（43 行目）と `FAKE_ARTICLE`（108 行目）の表、組み合わせの規則の文（49 行目と 115 行目の「`long` のときだけ受理する」）が種類を挙げる。`cmd/yt2column/devbuild_docs_test.go:34` の `TestDevelopmentDocsDevBuild` が、`FAKE_ARTICLE` の受理する値を `devfake.Articles()` と比べる。
 
 **CLI（`cmd/yt2column`）:**
 
 -   `newFlagSet` の `--no-shorten` の説明（`run.go:199`）は「do not shorten an over-long body, and do not check the final length」である。`TestRunHelp` はフラグの名前しか確かめない（設計書 §3.6）。
 -   `reportSuccess`（`run.go:769-779`）と `reportStepSummary`（`run.go:784-793`）。検証・推敲のログを書けなかった実行も `reportSuccess` を呼ぶ（`run.go:357-358`）。
--   失敗を確かめているテストは、`run_test.go:1451` の `TestRunTooLongHint`、`cost_test.go:636` と `token_test.go:317` の「length limit after review」である。`--no-shorten` で上限を超える応答を使うテストに `run_test.go:1281` の「--no-shorten keeps an over-long body」がある。標準エラー出力は、`wantStderr` の部分一致で確かめるテストが多い（`run_test.go:328` ほか）。全体と比べるテストがあるかは、ステップ 2-6 で警告の行を足した後のテストの結果で確かめる。
+-   失敗を確かめているテストは、`run_test.go:1451` の `TestRunTooLongHint`、`cost_test.go:636` と `token_test.go:317` の「length limit after review」である。`--no-shorten` で上限を超える応答を使うテストに `run_test.go:1281` の「--no-shorten keeps an over-long body」がある。標準エラー出力は、`wantStderr` の部分一致で確かめるテストが多い（`run_test.go:328` ほか）。`--after` の再開のテストは、`saveArtifactsOnce` などの補助で保存した出力を作る（`run_test.go:1767` 以降、`cost_test.go:758` 以降）。全体と比べるテストがあるかは、ステップ 2-4 で警告の行を足した後のテストの結果で確かめる。
 
 **pipeline（`internal/pipeline`）:** `TestCommonTypesFieldSets`（`pipeline_test.go:432`）が `writer.Article` の欄の集合を固定している。本体のコードは変えない。
 
@@ -73,23 +75,28 @@
 -   テスト:
     -   `test/style.test.ts` の `--warn-text`/`--warn-bg`（264-273 行目）と `--warn`/`--warn-bg`（323-330 行目）の組が、警告の色のコントラストの一覧である。`viewerSheets`（57 行目）が、ビューアの読む CSS の一覧である。
     -   `test/popupHtml.test.ts:130` の「viewer.html skeleton」の記述が、ビューアの骨組みの要素の順序（146 行目）と告知領域の数（167 行目）を固定している。警告の要素を足すと直す必要がある。
-    -   `test/wasmResult.test.ts`・`test/jobMessages.test.ts`・`test/jobRecord.test.ts` が 3 つの境界の検査、`test/viewerRunner.test.ts:509` が読めない結果の `result_shape` への写し、`test/renderViewer.test.ts`（`unstored` は 262 行目ほか）と `test/viewerApp.test.ts`（保存とコピーは 359 行目ほか）がビューア、`test/renderJob.test.ts` と `test/popupView.test.ts` がポップアップを確かめる。
+    -   `test/wasmResult.test.ts`・`test/jobMessages.test.ts`・`test/jobRecord.test.ts` が 3 つの境界の検査、`test/viewerRunner.test.ts:509` が読めない結果の `result_shape` への写し、`test/renderViewer.test.ts`（`unstored` は 262 行目ほか）と `test/viewerApp.test.ts`（保存とコピーは 359 行目ほか）がビューア、`test/renderJob.test.ts`（ジョブの状態の表示と告知）と `test/popupView.test.ts`（同じ動画の記事の照会の表示。`src/core/popupView.ts:117-124`）がポップアップを確かめる。
+    -   `test/helpers/dom.ts:86` の `viewerElements` は、`findViewerElements` のテスト側の写しで、ビューアの要素を集める。
+    -   `test/catalog.test.ts:104-140` が、数を受け取るカタログの関数の文を、両方の言語の表で確かめている。`en` と `ja` の鍵がそろうことは、型（`ja: Catalog`、`src/core/i18n/ja.ts:20`）がコンパイルの時点で守る。
+    -   SW の送り直しの判定 `holdsResult`（`src/jobCoordinator.ts:188-191`）は、記事を `JSON.stringify` で比べる。
 
-**テストの補助:** 新しい補助のファイル（`testutil/`・`test_helpers*.go`）は作らない。警告を持つ記事は本物の writer で作る（設計書 §1.2「テストの作り方」）。拡張のテストは、今のテストの補助（`extension/test/helpers/`）の記事の値に欄を足して作る。
+**テストの補助:** 新しい補助のファイル（`testutil/`・`test_helpers*.go`）は作らない。警告を持つ記事は本物の writer で作る（設計書 §1.2「テストの作り方」）。拡張のテストは、今のテストの補助（`extension/test/helpers/`）の既定の記事の値を変えず、既定の値を広げて `lengthWarning` を足した別の値を作り、それを使う（既定の値を変えると、今のテストがすべて警告のある記事を扱うことになるため）。
 
-**型の作り方の守り（step 5 の確かめ）:** `writer.LengthWarning` は欄が非公開なので、`internal/writer` の外では値を作れない。`internal/writer` の中で非ゼロの値を作る経路は、最終の字数の確認の関数 1 つだけにする（ステップ 2-1）。パッケージの中の複合リテラルを型で禁じる方法はないので、作る経路が 1 つであることは PR のレビューで読む。
+**型の作り方の守り:** `writer.LengthWarning` は欄が非公開なので、`internal/writer` の外では値を作れない。`internal/writer` の中で非ゼロの値を作る経路は、最終の字数の確認の関数 1 つだけにする（ステップ 2-1）。パッケージの中の複合リテラルを型で禁じる方法はないので、作る経路が 1 つであることは PR のレビューで読む。
 
 ### 1.2. 計画の際に決めたこと（2026-12-10）
 
 人と決めたこと:
 
--   **PR を 3 つに分ける。** 拡張（フェーズ 1）、Go（フェーズ 2）、文書（フェーズ 3）の順で 1 フェーズを 1 本の PR にする。採らなかった案は、文書を Go の PR に入れる 2 本の構成である。Go の PR は、コードの変更と既存のテストの書き換えだけですでに大きく、文書の直しは日本語の文のレビューで観点が違うためである。Go の PR と文書の PR の間は、`main` の文書が古いままになる。そのことは、ADR-0002 の「食い違い」の項が示す（ステップ 2-7）。人は推奨どおりに選んだ。ADR の判断: ADR にしない（PR の分け方はこのタスクの中で閉じる）。
+-   PR を 3 つに分ける。拡張（フェーズ 1）、Go（フェーズ 2）、文書（フェーズ 3）の順で 1 フェーズを 1 本の PR にする。採らなかった案は、文書を Go の PR に入れる 2 本の構成である。採らなかった理由は、Go の PR がコードの変更と既存のテストの書き換えだけですでに大きく、文書の直しは日本語の文のレビューで観点が違うことである。Go の PR と文書の PR の間は、`main` の文書が古いままになる。そのことは、ADR-0002 の「食い違い」の項が示す（ステップ 2-7）。人は推奨どおりに選んだ。ADR の判断: ADR にしない（PR の分け方はこのタスクの中で閉じる）。
+    -   PR-1 は、形の検査とビューアの表示を分けない。ビューアの描画とテストは、形の検査が作る `lengthWarning` の型に頼る。また、分けても PR-1 の大きさはレビューに差を生むほどではない（計画の作成者の判断）。
+    -   PR-2 をこれ以上分けられないのは、次の 3 つの制約による（1・2 つ目は設計書 §8、3 つ目はビルド）。1 つ目は writer と extjob を同じ PR に入れること、2 つ目は `overlong` と development.md の fake の表を同じ PR に入れること、3 つ目は `ErrTooLong` を消すと CLI がビルドできなくなることである。レビューで読み飛ばせるように、架空の記事の 2 つのファイルは、それだけのコミットにする（ステップ 2-5）。
 
 計画の作成者が決めたこと（未決の問いとして挙げなかったもの）:
 
--   **development.md の「ジョブの記録」の節は、表ではなく文で警告の欄を述べる（設計書 §7.4）。** `extension/test/jobCodes.test.ts` は、節の中の決まった見出しの表を読み、1 列目の値を拡張のコードの集合と比べる。超過の警告は値の集合ではなく 2 つの数を持つ欄なので、表にしてもこのガードテストは読まない。節の最初の段落（記録が持つものを挙げる文）に、完成の記録が記事の中に警告の欄を持ちうることと、その 2 つの値を書き足す。ADR の判断: ADR にしない（文書の書き方で、このタスクの中で閉じる）。
--   **README の不変は、PR ごとの記録した diff の読み取りで確かめる（要件書 AC-29）。** 比べるパスは `README.md` と `README.en.md` の 2 つで、どの PR でも差分は空になる見込みである。ADR の判断: ADR にしない。
--   **画面と支援技術の手の確かめ（設計書 §7.2）は、Go の PR（PR-2）のレビューで行う。** `overlong` の開発用のビルドが作れるのは PR-2 の後だからである。`/runplan` は手の確かめを行わず、PR-2 の説明に確かめる項目を挙げる（ステップ 2-8）。ADR の判断: ADR にしない。
+-   development.md の「ジョブの記録」の節は、表ではなく文で警告の欄を述べる（設計書 §7.4）。`extension/test/jobCodes.test.ts` は、節の中の決まった見出しの表を読み、1 列目の値を拡張のコードの集合と比べる。超過の警告は値の集合ではなく 2 つの数を持つ欄なので、表にしてもこのガードテストは読まない。節の最初の段落（記録が持つものを挙げる文）に、完成の記録が記事の中に警告の欄を持ちうることと、その 2 つの値を書き足す。ADR の判断: ADR にしない（文書の書き方で、このタスクの中で閉じる）。
+-   README の不変は、PR ごとの記録した diff の読み取りで確かめる（要件書 AC-29）。比べるパスは `README.md` と `README.en.md` の 2 つで、どの PR でも差分は空になる見込みである。ADR の判断: ADR にしない。
+-   画面と支援技術の手の確認（設計書 §7.2）は、Go の PR（PR-2）のレビューで行う。`overlong` の開発用のビルドが作れるのは PR-2 の後だからである。`/runplan` は手の確認を行わず、PR-2 の説明に確かめる項目を挙げる（ステップ 2-8）。ADR の判断: ADR にしない。
 
 ### 1.3. 名前の変更の一覧
 
@@ -121,28 +128,32 @@
 -   **変更対象ファイル:** `extension/src/core/wasmResult.ts`、`extension/test/wasmResult.test.ts`、`extension/test/jobMessages.test.ts`、`extension/test/jobRecord.test.ts`、`extension/test/jobCoordinator.test.ts`、`extension/test/helpers/` の記事の値（必要なとき）
 -   **作業内容:**
     -   [ ] `LengthWarning` の型と、`ArticleResult` の省略できる `lengthWarning` を足す（設計書 §3.3）。
-    -   [ ] `articleResult` が、欄があるときだけそれを含めた欄の集合で `withOptional` を使って検査し、設計書 §3.3 の 3 つの条件で値を読むようにする。欄を返す位置は決まった位置にする（SW の送り直しの判定が `JSON.stringify` で比べるため。設計書 §3.3）。
-    -   [ ] `wasmResult.test.ts` に、`articleResult`（または `readGenerateResult` を通した結果）の受理と拒否のテストを足す。受理: 欄のない記事、条件を満たす欄。拒否: 欄の追加の値、値の欠け、整数でない値、0、負の値、安全な整数を超える値、字数が上限と等しい値と小さい値。拒否は `result_shape` になることを確かめる。
-    -   [ ] 完成でない状態の結果（`failed`）が `article` を持てないことは今の検査が守る。`lengthWarning` を持つ記事を `failed` の結果に入れた値が拒否されることを、`wasmResult.test.ts` で確かめる。
-    -   [ ] `jobMessages.test.ts` に、完成の知らせで欄を受理する場合と、形に合わない欄と、完成でない知らせに欄を持つ記事を付けた場合に知らせを拒否する場合を足す。
-    -   [ ] `jobRecord.test.ts` に、完成の記録で欄を受理する場合と、形に合わない欄と、完成でない記録に欄を持つ記事を付けた場合に記録をないものとして扱う場合を足す。
-    -   [ ] `jobCoordinator.test.ts` に、欄を持つ完成の知らせを SW が受理し、記録の状態が `done` で記事と欄を持つことを確かめるテストを足す。
--   **完了条件:** `make ext-test` が通る。足したテストのそれぞれが、検査を壊すと失敗することを確かめ、コミットメッセージに書いた。
+    -   [ ] `articleResult` が、欄があるときだけそれを含めた欄の集合で `withOptional` を使って検査し、設計書 §3.3 の 3 つの条件で値を読むようにする。欄を返す位置を固定する（SW の送り直しの判定が `JSON.stringify` で比べるため。設計書 §3.3）。
+    -   [ ] `wasmResult.test.ts` に、`readGenerateResult` を通した受理と拒否のテストを足す。受理: 欄のない記事、条件を満たす欄。拒否は次のとおりで、どれも `result_shape` になることを確かめる。
+        -   欄の全体: `null`、オブジェクトでない値（配列・文字列）、欄の追加の値、値の欠け。
+        -   `bodyChars` と `limit` のそれぞれ: 0、負の値、小数、数でない値（数字の文字列を含む）、安全な整数を超える値。
+        -   2 つの関係: 字数が上限と等しい値と小さい値。
+        -   置き場所: 記事の外（結果の最上位で `status` と並ぶ位置）に置いた `lengthWarning`。
+    -   [ ] 完成でない状態の結果（`failed`）に、`lengthWarning` を持つ記事を付けた値と、最上位に `lengthWarning` を付けた値が拒否されることを確かめる。これは今の欄の集合の検査が拒否する。そのため、壊し確認では、`failed` が `article` の欄を受理するように検査を変え、このテストが失敗することを確かめる。
+    -   [ ] `jobMessages.test.ts` に、完成の知らせで欄を受理する場合と、知らせを拒否する場合を足す。拒否は、形に合わない欄（代表の値）、完成でない知らせに欄を持つ記事を付けた場合、最上位に `lengthWarning` を付けた場合である。
+    -   [ ] `jobRecord.test.ts` に、完成の記録で欄を受理する場合と、記録をないものとして扱う場合を足す。後者は、`jobMessages.test.ts` と同じ 3 つの場合である。
+    -   [ ] `jobCoordinator.test.ts` に 2 つのテストを足す。1 つは、欄を持つ完成の知らせを SW が受理し、記録の状態が `done` で記事と欄を持つこと。もう 1 つは、同じ知らせを送り直したときに、同じ結果として受理されること（`holdsResult` の比べ方。§1.1）。
+-   **完了条件:** `make ext-test` が通る。足したテストのそれぞれが、検査を壊すと失敗することを確かめ、コミットメッセージに書いた。壊す箇所は、3 つの条件のどれか 1 つの検査を除くことと、欄の集合に `lengthWarning` を常に加えることである。
 
 #### ステップ 1-3: 警告の文のカタログ
 
 -   **変更対象ファイル:** `extension/src/core/i18n/catalog.ts`、`extension/src/core/i18n/en.ts`、`extension/src/core/i18n/ja.ts`、`extension/test/catalog.test.ts`（必要なとき）
 -   **作業内容:**
     -   [ ] ビューアのメッセージに、本文の字数と上限を受け取る関数を足し、ja と en の文を書く（設計書 §3.4「警告の文」。最終の文言はここで整える）。数は `formatCount` で書く。
-    -   [ ] 2 つのカタログの関数が、受け取った 2 つの数を表示の言語の書式で文に入れることを確かめるテストを足す。今の `catalog.test.ts` が、2 つのカタログが同じ鍵を持つことをすでに確かめているかを読み、確かめていなければ足す。
--   **完了条件:** `make ext-test` と `make ext-typecheck` が通る。
+    -   [ ] `catalog.test.ts` の数を受け取る関数の表（§1.1）に、新しい関数の行を足す。両方の言語で、2 つの数が表示の言語の書式で文に入ることを確かめる。鍵がそろうことは型が守るので、テストを足さない。
+-   **完了条件:** `make ext-test` と `make ext-typecheck` が通る。足した行が、関数の中で `formatCount` を使わないように壊すと失敗することを確かめ、コミットメッセージに書いた。
 
 #### ステップ 1-4: ビューアの警告の要素と告知
 
--   **変更対象ファイル:** `extension/static/viewer.html`、`extension/static/viewer.css`、`extension/src/ui/renderViewer.ts`、`extension/src/viewerApp.ts`、`extension/test/renderViewer.test.ts`、`extension/test/viewerApp.test.ts`、`extension/test/popupHtml.test.ts`、`extension/test/style.test.ts`、`extension/test/renderJob.test.ts` または `extension/test/popupView.test.ts`
+-   **変更対象ファイル:** `extension/static/viewer.html`、`extension/static/viewer.css`、`extension/src/ui/renderViewer.ts`、`extension/src/viewerApp.ts`、`extension/test/renderViewer.test.ts`、`extension/test/viewerApp.test.ts`、`extension/test/popupHtml.test.ts`、`extension/test/style.test.ts`、`extension/test/helpers/dom.ts`、`extension/test/renderJob.test.ts`、`extension/test/popupView.test.ts`
 -   **作業内容:**
-    -   [ ] `viewer.html` の `#state-status` と `#article` の間に警告の要素を置き、`findViewerElements` と `ViewerElements` に足す（設計書 §3.4「要素」）。`popupHtml.test.ts` の viewer.html の骨組みのテストを、新しい要素の順序に合わせて直す。告知領域の数は変わらない。
-    -   [ ] `renderViewer` が、示す記事の `lengthWarning` に従って要素を示すか隠して空にし、`drawExisting` と同じ順序の位置で描くようにする（設計書 §3.4「描く順序」）。段落は警告の記号と文からなり、文は `textContent` で入れる。
+    -   [ ] `viewer.html` の `#state-status` と `#article` の間に警告の要素を置き、`findViewerElements` と `ViewerElements` と、テスト側の `viewerElements`（`helpers/dom.ts`）に足す（設計書 §3.4「要素」）。`popupHtml.test.ts` の viewer.html の骨組みのテストを、新しい要素の順序に合わせて直す。告知領域の数は変わらない。
+    -   [ ] `renderViewer` が、示す記事の `lengthWarning` に従って要素を示すか隠して空にし、`drawExisting` と同じ順序で描くようにする（設計書 §3.4「描く順序」）。段落は警告の記号と文からなり、文は `textContent` で入れる。
     -   [ ] `stateSummary` が、示す記事が警告を持つときだけ、状態の文の後に警告の文を足すようにする（設計書 §3.4「告知」）。
     -   [ ] `viewer.css` に、要素の id の下のセレクタで警告の背景・文・記号の色を置く（設計書 §3.4「色と形」）。`style.test.ts` の 2 つの組の一覧に、ビューアの警告のセレクタを足す。ポップアップの `style.css` は変えない。
     -   [ ] `renderViewer.test.ts` にテストを足す:
@@ -152,7 +163,7 @@
         -   要素がボタン・リンク・見出し・一覧を持たないこと。
         -   ja と en の表示の言語で、それぞれのカタログの文が出ること。
     -   [ ] `viewerApp.test.ts` に、警告を持つ記録をビューアが読み直して示すテストと、そのときの保存とコピーの内容が `article.file` と `article.markdown` に等しく、警告の文を含まないテストを足す。
-    -   [ ] ポップアップのテスト（`renderJob.test.ts` か `popupView.test.ts` の、完成の記録の表示と告知を確かめているほう）に、警告を持つ完成の記録の表示と告知が、警告を持たない記録と同じであることを確かめるテストを足す。
+    -   [ ] ポップアップの 2 つの表示のそれぞれで、警告を持つ完成の記録の表示が警告を持たない記録と同じであることを確かめるテストを足す。`renderJob.test.ts` ではジョブの状態の表示と告知を、`popupView.test.ts` では同じ動画の記事の照会の表示を確かめる。
 -   **完了条件:** `make ext-test` が通る。足したテストのそれぞれが、描画を壊すと失敗することを確かめ、コミットメッセージに書いた。
 
 #### ステップ 1-5: 拡張の検査と README の記録
@@ -174,7 +185,7 @@
 
 **実装モデル要件**: standard+high-review
 
-**判定理由**: ステップ 1-2 は、信頼できない入力の 3 つの境界の検査を広げる孤立した高リスクのステップである。軽いモデルでは、形に合わない値を直して受理したり、完成でない状態の欄の拒否を落としたり、検査の追加を境界ごとに写して判定がずれたりするおそれがある
+**判定理由**: ステップ 1-2 は、信頼できない入力の 3 つの境界が共有する読み取り（`articleResult`）に、省略できる欄の検査を足す高リスクのステップである。軽いモデルでは、形に合わない値を直して受理したり、完成でない状態の欄の拒否を落としたり、検査を境界ごとに写して判定がずれたりするおそれがある。新しい境界や検査の仕組みは作らず、今の厳格な検査に欄を足すだけで、受け手を先に入れるので移行の期間の危険もない。そのため、パネルの条件（セキュリティの関門・移行）には当たらないと判断した
 
 **自動送信**: auto
 
@@ -187,19 +198,20 @@
 
 writer・CLI・extjob・開発用の fake は同じ PR に入れる（設計書 §8 の順序の制約）。
 
+**コミットの単位:** ステップ 2-1〜2-4 は 1 つのコミットにまとめる。`ErrTooLong` を消すと、writer のテスト、`TestCommonTypesFieldSets`、CLI の本体とテストが同時にビルドできなくなるか失敗する。また、pre-commit の `go-test` フック（`.pre-commit-config.yaml:10-15`）が、Go のファイルを変えるコミットごとに `go test -tags test -race ./...` を走らせる。途中のコミットを通すために、`ErrTooLong` を戻したりテストを消したりしない。壊し確認の結果は、このコミットのメッセージにまとめて書く。
+
 #### ステップ 2-1: writer の `LengthWarning` と最終の字数の確認
 
 -   **変更対象ファイル:** `internal/writer/length.go`、`internal/writer/writer.go`、`internal/writer/shorten.go`、`internal/writer/errors.go`、`internal/writer/output.go`、`internal/writer/prompt.go`
 -   **作業内容:**
     -   [ ] `length.go` に `LengthWarning` の型と 3 つのメソッド（設計書 §3.1）と、本文から警告を作る最終の字数の確認の関数を置く。`internal/writer` の中で非ゼロの `LengthWarning` を作るのは、この関数だけにする。
     -   [ ] `Article` に `LengthWarning` の欄を足し、`newArticle` が受け取って入れるようにする。
-    -   [ ] `WriteWithProgress` の最終の確認を、`w.shorten != nil` の条件なしに必ず行い、失敗の代わりに警告を作るようにする。検証・推敲を行ったときの `StageFinished(StageReview)` は、確認の後でなく、検証・推敲が成功した時点の今の位置のまま出る（失敗の経路がなくなる）。
+    -   [ ] `WriteWithProgress` の最終の確認を、`w.shorten != nil` の条件なしに必ず行い、失敗の代わりに警告を作るようにする。確認は失敗しなくなるので、`StageFinished(StageReview)` を出す順序は今のまま変えない。
     -   [ ] `runShorten` から字数の確認を除き、そのコメントを直す。`tooLongError` を消す。
     -   [ ] `checkReusedReviewLength` とその呼び出しとコメント、`reusedChainUsage` を消す。
     -   [ ] `errors.go` から `ErrTooLong` を消す。
     -   [ ] `WriteWithProgress` の進捗の契約のコメント（§1.1）と、`Write` のコメントのうち、字数の超過を失敗と読める部分を直す。`prompt.go:34` の `MaxBodyChars` のコメントを、失敗の上限と読めない形に直す。
-    -   [ ] `make deadcode` が何も出さないことを確かめる。
--   **完了条件:** `internal/writer` がビルドできる（テストはステップ 2-2 で直す）。
+-   **完了条件:** ステップ 2-4 までを終えたときに、モジュール全体がビルドできる。
 
 #### ステップ 2-2: writer のテスト
 
@@ -216,43 +228,23 @@ writer・CLI・extjob・開発用の fake は同じ PR に入れる（設計書 
     -   [ ] `TestResumeFinalLengthCheck` を、再利用した検証・推敲の本文が上限を超えるときに、再開が拒否されず、警告を持つ記事を返すテストに書き換える。`--after shorten` で上限を超えた字数の調整の出力を再利用する場合を足す。
     -   [ ] `artifact_test.go` に、上限を超えた字数の調整の結果が工程の終わりに保存されることを確かめるテストを足す（今の保存のテストに場合を足す形でよい）。
     -   [ ] `progress_test.go` の表の 2 行（「reused review over the limit」と「final length check」）を、すべての工程が `StageFinished` を受ける成功の進捗の行に書き換える。
-    -   [ ] `usage_test.go` の「final length check after review」を、成功した記事が生成と検証・推敲の両方の使用量と警告を持つことを確かめるテストに書き換える。`TestTokenUsageErrorTransparent` の番兵を、`internal/writer` のほかの公開の番兵（例: `ErrMalformedOutput`）に替える。
+    -   [ ] `usage_test.go` の「final length check after review」を、成功した記事が生成と検証・推敲の両方の使用量と警告を持つことを確かめるテストに書き換え、副テストの名前もそれに合わせる。`TestTokenUsageErrorTransparent` の番兵を、`internal/writer` のほかの公開の番兵（例: `ErrMalformedOutput`）に替える。
     -   [ ] `LengthWarning` のメソッドのゼロ値の振る舞い（`Present` が偽で、2 つの値が 0）を確かめるテストを置く（`length_test.go` があればそこに足す）。
--   **完了条件:** `go test -tags test -race ./internal/writer/...` が通る。書き換えたテストと足したテストのそれぞれが、最終の確認の条件を戻すか警告を作る処理を壊すと失敗することを確かめ、コミットメッセージに書いた。
+    -   [ ] 書き換えたテストと足したテストのそれぞれについて、最終の確認に `w.shorten != nil` の条件を戻すか、警告を作る関数が常にゼロ値を返すように壊して、失敗することを確かめる。
+-   **完了条件:** ステップ 2-4 までを終えたときに、`go test -tags test -race ./internal/writer/...` が通る。
 
 #### ステップ 2-3: `writer.Article` の欄の集合を固定するガードテスト
 
 -   **変更対象ファイル:** `internal/pipeline/pipeline_test.go`
 -   **作業内容:**
     -   [ ] `TestCommonTypesFieldSets` の `writer.Article` の期待の集合に、`LengthWarning`（型 `writer.LengthWarning`）を足す。
--   **完了条件:** `go test -tags test -race ./internal/pipeline/...` が通る。
+-   **完了条件:** ステップ 2-4 までを終えたときに、`go test -tags test -race ./internal/pipeline/...` が通る。
 
-#### ステップ 2-4: 開発用の fake の記事の種類 `overlong`
-
--   **変更対象ファイル:** `internal/llm/devfake/scenario.go`、`internal/llm/devfake/articles.go`、`internal/llm/devfake/client.go`、`internal/llm/devfake/articles/` の 2 つの新しいファイル、`internal/llm/devfake/articles_test.go`、`internal/llm/devfake/scenario_test.go`、`internal/llm/devfake/client_test.go`、`docs/dev/guides/development.md`
--   **作業内容:**
-    -   [ ] 種類 `overlong` を、§1.1 の 5 か所の列挙と `articles.go` の 2 か所に足す（設計書 §3.5）。下書きと縮めた本文の 2 つの架空の日本語の記事のファイルを `articles/` に置く。
-    -   [ ] 字数の調整の呼び出しの応答を記事の種類から選び、`generationClient.Generate` のコメントを直す。
-    -   [ ] `FailAtShorten` を `long` と `overlong` で受理し、その判定のコメントを直す。
-    -   [ ] `TestArticlesPassWriter` のコメントを直し、`overlong` だけが警告を持ち、ほかの種類が持たないことを確かめる。`overlong` の下書きと縮めた本文が上限を超え、縮めた本文が下書きより短いことを確かめるテストを置く（設計書 §7.1「devfake」）。
-    -   [ ] `scenario_test.go` と `client_test.go` の、種類を列挙するテストと `-fail-at shorten` の受理のテストに `overlong` を足す。
-    -   [ ] `development.md` の `-article` と `FAKE_ARTICLE` の表に `overlong` を足し、組み合わせの規則の 2 つの文（「`long` のときだけ受理する」）を `long` と `overlong` に直す（設計書 §8 の「開発用の fake と development.md」）。
--   **完了条件:** `go test -tags test -race ./internal/llm/devfake/... ./cmd/yt2column/...` の `TestDevelopmentDocsDevBuild` を含むテストが通る。
-
-#### ステップ 2-5: extjob の結果の欄
-
--   **変更対象ファイル:** `internal/extjob/run.go`、`internal/extjob/run_test.go`
--   **作業内容:**
-    -   [ ] `LengthWarning` の型と `ArticleResult` の `lengthWarning` の欄を足し、`articleResult` が `writer.Article.LengthWarning.Present()` のときだけ欄を作るようにする（設計書 §3.2）。
-    -   [ ] `TestRunWithFakeClientsIsDone` の表に `overlong` の行を足し、3 つの工程がどれも `done` になることを確かめる。
-    -   [ ] `overlong` の結果の JSON の `article` が、`bodyChars` が上限より大きく `limit` が 4,000 の `lengthWarning` を持ち、`standard` と `long` の結果の JSON が `lengthWarning` を持たないことを確かめるテストを足す。JSON の文字列を読んで確かめる（Go の値だけでなく、拡張に渡る形を確かめるため）。
--   **完了条件:** `go test -tags test -race ./internal/extjob/... ./cmd/yt2column-extjob/...` が通る。
-
-#### ステップ 2-6: CLI の警告の行
+#### ステップ 2-4: CLI の警告の行
 
 -   **変更対象ファイル:** `cmd/yt2column/run.go`、`cmd/yt2column/run_test.go`、`cmd/yt2column/cost_test.go`、`cmd/yt2column/token_test.go`
 -   **作業内容:**
-    -   [ ] `reportSuccess` が、記事が警告を持つとき、`reportStepSummary` の直後に警告の行を書くようにする（設計書 §3.6）。行の値は本文の字数と上限の 2 つの整数だけにする。
+    -   [ ] `reportSuccess` が、記事が警告を持つとき、`reportStepSummary` の直後に警告の行を書くようにする（設計書 §3.6）。行の値は本文の字数と上限の 2 つの整数だけにする。`reportSuccess` のコメント（`run.go:764-768`。書く行を挙げている）に警告の行を足す。
     -   [ ] `reportStepHints` から `ErrTooLong` の分岐を消し、関数のコメントを直す。`--no-review` のヒントは残す。
     -   [ ] `--no-shorten` の説明を、`"do not shorten an over-long body, and do not check the final length"` から、本文を縮めないことだけを述べる文に替える（例: `"do not shorten an over-long body"`。最終の文は実装の際に決める）。
     -   [ ] `TestRunTooLongHint` を `TestRunLengthWarning` に名前を変え（§1.3）、次を確かめるテストに書き換える:
@@ -261,16 +253,45 @@ writer・CLI・extjob・開発用の fake は同じ PR に入れる（設計書 
         -   `--no-shorten` のヒントが出ないこと。
         -   `--no-shorten` を付けた実行でも警告の行が出ること。
         -   上限以内の応答の実行では警告の行が出ないこと。
-    -   [ ] `cost_test.go` と `token_test.go` の「length limit after review」を、同じ入力で終了コード 0 で終わり、警告の行と、生成と検証・推敲の両方の費用と使用量の行が出ることを確かめるテストに書き換える（設計書 §7.1）。
+        -   `--artifacts` と `--after review` で、上限を超える検証・推敲の本文を保存した出力から再開した実行が、終了コード 0 で終わり、`--out` のファイルを書き、警告の行を出すこと。
+        -   `--artifacts` と `--after shorten` で、上限を超える字数の調整の本文を保存した出力から再開した実行が、同じく終了コード 0 で終わり、警告の行を出すこと。
+        -   再開の 2 つの場合は、今の再開のテストの補助（`saveArtifactsOnce` など、`run_test.go` の `--after` のテスト）を使う。
+    -   [ ] `cost_test.go` と `token_test.go` の「length limit after review」を、同じ入力で終了コード 0 で終わり、警告の行と、生成と検証・推敲の両方の費用と使用量の行が出ることを確かめるテストに書き換え、副テストの名前もそれに合わせる（設計書 §7.1）。
     -   [ ] `go test -tags test -race ./cmd/yt2column/...` を走らせ、警告の行が増えたことで失敗するテスト（標準エラー出力の全体と比べるテスト）があれば、警告の行を期待に足して直す。
--   **完了条件:** `go test -tags test -race ./cmd/yt2column/...` が通る。書き換えたテストのそれぞれが、警告の行を書く処理を壊すと失敗することを確かめ、コミットメッセージに書いた。
+    -   [ ] 書き換えたテストと足したテストのそれぞれについて、警告の行を書く処理を消して失敗することを確かめる。
+    -   [ ] ステップ 2-1〜2-4 を 1 つのコミットにする。`make test` と `make lint` が通ることを、コミットの前に確かめる。
+-   **完了条件:** `make test` と `make lint` が通り、ステップ 2-1〜2-4 の壊し確認の結果がコミットメッセージにある。
+
+#### ステップ 2-5: 開発用の fake の記事の種類 `overlong`
+
+-   **変更対象ファイル:** `internal/llm/devfake/scenario.go`、`internal/llm/devfake/articles.go`、`internal/llm/devfake/client.go`、`internal/llm/devfake/articles/` の 2 つの新しいファイル、`internal/llm/devfake/articles_test.go`、`internal/llm/devfake/scenario_test.go`、`internal/llm/devfake/client_test.go`、`docs/dev/guides/development.md`
+-   **作業内容:**
+    -   [ ] 種類 `overlong` を、§1.1 の 5 か所の列挙と `articles.go` の 2 か所に足す（設計書 §3.5）。下書きと縮めた本文の 2 つの架空の日本語の記事のファイルを `articles/` に置き、この 2 つのファイルだけのコミットにする（ほかのテストを壊さないので、単独でコミットできる）。
+    -   [ ] 字数の調整の呼び出しの応答を記事の種類から選び、`generationClient.Generate` のコメントを直す。
+    -   [ ] `FailAtShorten` を `long` と `overlong` で受理し、その判定のコメントと `NewScenario` のコメント（`scenario.go:228-233`）を直す。
+    -   [ ] 列挙の外の値として `ArticleElements + 1` を使う 3 か所（§1.1）を、最後の種類に 1 を足した値に替える。
+    -   [ ] `TestArticlesPassWriter` のコメントを直し、字数の調整が走る種類の期待（`articles_test.go:75`）を `long` と `overlong` にする。`overlong` だけが警告を持ち、ほかの種類が持たないことを確かめる。`overlong` の下書きと縮めた本文が上限を超え、縮めた本文が下書きより短いことを確かめるテストを置く（設計書 §7.1「devfake」）。
+    -   [ ] `scenario_test.go` と `client_test.go` の、種類を列挙するテストと `-fail-at shorten` の受理のテストに `overlong` を足す。
+    -   [ ] `development.md` の `-article` と `FAKE_ARTICLE` の表に `overlong` を足し、組み合わせの規則の 2 つの文（「`long` のときだけ受理する」）を `long` と `overlong` に直す（設計書 §8 の「開発用の fake と development.md」）。この表の変更と `devfake.Articles()` の変更は同じコミットにする（`TestDevelopmentDocsDevBuild` が両者を比べるため）。
+    -   [ ] 足したテストのそれぞれについて、`overlong` の字数の調整の応答を `long_shortened.md` に戻すか、`FailAtShorten` の受理から `overlong` を除いて、失敗することを確かめ、コミットメッセージに書く。
+-   **完了条件:** `go test -tags test -race ./internal/llm/devfake/... ./internal/extjob/... ./cmd/yt2column/...` が通る（`TestDevelopmentDocsDevBuild` と、記事の種類を表で回す extjob のテストを含む）。
+
+#### ステップ 2-6: extjob の結果の欄
+
+-   **変更対象ファイル:** `internal/extjob/run.go`、`internal/extjob/run_test.go`、`internal/extjob/result_test.go`
+-   **作業内容:**
+    -   [ ] `LengthWarning` の型と `ArticleResult` の `lengthWarning` の欄を足し、`articleResult` が `writer.Article.LengthWarning.Present()` のときだけ欄を作るようにする（設計書 §3.2）。
+    -   [ ] `TestRunWithFakeClientsIsDone` の表に `overlong` の行を足し、3 つの工程がどれも `done` になることを確かめる。
+    -   [ ] `result_test.go` の、完成の結果の JSON を読んで記事の欄の集合を確かめる今のテスト（`doneResult` を使うもの）に、`overlong` の記事の場合を足す。その結果の `article` が、`bodyChars` が上限より大きく `limit` が 4,000 の `lengthWarning` を持ち、警告のない記事の結果が欄を持たないことを確かめる。欄の JSON の中の名前（`lengthWarning`・`bodyChars`・`limit`）、置き場所（`article` の中）、値がちょうど 2 つであることを確かめる。形は、設計書 §3.2 の例と、PR-1 の拡張の検査（設計書 §3.3）が受理する形に合わせる。
+    -   [ ] 足したテストが、欄を常に出すように壊したときと、`Present()` の条件を除いたときに失敗することを確かめ、コミットメッセージに書く。
+-   **完了条件:** `go test -tags test -race ./internal/extjob/... ./cmd/yt2column-extjob/...` が通る。
 
 #### ステップ 2-7: ADR-0002 の食い違いの項の書き換え
 
 -   **変更対象ファイル:** `docs/dev/adr/0002-post-generation-steps.md`
 -   **作業内容:**
     -   [ ] PR を作る前に、`git grep -nE 'issues/1303([^0-9]|$)' origin/main -- docs/dev/adr/` で食い違いの項を探して読む（[ADR の規約](../../dev/conventions/adr.md)「Discrepancy statements」）。
-    -   [ ] ADR-0002 の「食い違い」の項を、コード（`internal/writer`）は決定に合ったので除き、残る文書（cli.md・generation.md・project_overview.md・production_profile.md）だけを述べる形に書き換える。編集上の訂正の第 2 種なので、コミットメッセージに `Editorial correction: ` で始まる訂正の行を書く（`requirements_process.md`「Recording in the PR description」）。
+    -   [ ] ADR-0002 の「食い違い」の項を、コード（`internal/writer`）は決定に合ったので除き、残る文書（cli.md・generation.md・project_overview.md・production_profile.md）だけを述べる形に書き換える。編集上の訂正の第 2 種なので、ADR の規約の「Editorial corrections」の記録のとおり、コミットメッセージに `Editorial correction: ` で始まる訂正の行を書き、PR の説明に訂正の段落を書く。
 -   **完了条件:** 項がコードを挙げず、残る文書を挙げる。
 
 #### ステップ 2-8: グリーンゲートと記録
@@ -281,9 +302,10 @@ writer・CLI・extjob・開発用の fake は同じ PR に入れる（設計書 
     -   [ ] `make test` と `make lint` を走らせ、通ることを確かめる（グリーンゲート）。
     -   [ ] `make deadcode` を走らせ、出力がないことを確かめる。
     -   [ ] `make ext-check` を走らせ、通ることを確かめる（`make ext-build-dev` が、`devfake` を使う開発用の記事生成モジュールをビルドするため）。
+    -   [ ] `git grep -n -e ErrTooLong -e tooLongError -e checkReusedReviewLength -e reusedChainUsage -e TestWriteTooLong -e TestRunTooLongHint -- '*.go'` を走らせ、出力がないことを確かめ、その出力（空）とコミットを PR の説明に書く。
     -   [ ] §7.2 の PR-2 の README の diff の記録を書く。
-    -   [ ] PR の説明に、レビューで行う手の確かめ（§4「手の確かめ」）の項目を挙げる。
--   **完了条件:** 上の 4 つの検査が通り、§7.2 に PR-2 の記録がある。
+    -   [ ] PR の説明に、レビューで行う手の確認（§4「手の確認」）の項目と、各項目の結果を書く欄を設ける。
+-   **完了条件:** 上の検査が通り、§7.2 に PR-2 の記録がある。
 
 ### PR-2 作成ポイント: writer length warning, extjob, devfake, and CLI
 
@@ -291,11 +313,11 @@ writer・CLI・extjob・開発用の fake は同じ PR に入れる（設計書 
 
 **推奨タイトル**: `feat(0160): 本文の字数の超過で記事を失敗させず、超過の警告を付けて渡す`
 
-**レビュー観点**: 最終の字数の確認が、字数の調整と検証・推敲の有無と再開する工程によらず必ず行われ、警告を作る経路が 1 つであること / 失敗を確かめていた既存のテストが消されず、警告と成功の進捗と使用量を確かめるテストに書き換えられていること / CLI の警告の行が 2 つの数だけを含み、`--out` の書式と終了コードとキャッシュの削除が警告のない成功と同じであること / `overlong` の開発用のビルドで、ビューアの表示・ライトとダークの見た目・スクリーンリーダーの告知を手で確かめたこと
+**レビュー観点**: 最終の字数の確認が、字数の調整と検証・推敲の有無と再開する工程によらず必ず行われ、失敗を確かめていた既存のテストが消されずに書き換えられていること / CLI の警告の行が 2 つの数だけを含み、`--out` の書式と終了コードとキャッシュの削除が警告のない成功と同じであること / extjob の `lengthWarning` の欄の名前・置き場所（`article` の中）・出す条件が、PR-1 の `articleResult` の検査と一致すること / `overlong` の開発用のビルドで、ビューアの表示・ライトとダークの見た目・スクリーンリーダーの告知を手で確認したこと
 
 **実装モデル要件**: standard+high-review
 
-**判定理由**: ステップ 2-1 は、工程と再開と進捗の知らせが絡む writer の流れから失敗の経路を除く、孤立した複雑なステップである。軽いモデルでは、最終の確認に今の条件を残したり、再開の経路で警告を落としたり、失敗を確かめていたテストを書き換えずに消したりするおそれがある
+**判定理由**: ステップ 2-1 は、工程と再開と進捗の知らせが絡む writer の流れから失敗の経路を除く複雑なステップであり、ステップ 2-6 は PR-1 の検査と一致しなければならない欄の形を出す。軽いモデルでは、最終の確認に今の条件を残したり再開の経路で警告を落としたり（2-1）、失敗を確かめていたテストを書き換えずに消したり（2-2・2-4）、欄の名前・置き場所・出す条件を拡張の検査とずらして超過した記事をすべて `result_shape` にしたり（2-6）するおそれがある。受け手は PR-1 で先に入っており、この PR は移行の期間を作らないので、パネルの条件には当たらないと判断した
 
 **自動送信**: auto
 
@@ -312,7 +334,7 @@ writer・CLI・extjob・開発用の fake は同じ PR に入れる（設計書 
 -   **作業内容:**
     -   [ ] `production_profile.md` の「製品の制約」の 5 を、要件書 AC-25 のとおりに書き直す。
     -   [ ] 要件書 AC-26 が挙げる箇所（project_overview.md の「パイプライン」、generation.md の字数の調整の項、cli.md の `--no-shorten` と `--after review` の記述、claude_output_limit.md の測定の手順、INSTALL.md の工程の説明）を、超過した記事に警告を付けて出す形に直す。最終の字数の確認を指す語は、用語集の「最終の字数の確認」にそろえる。
-    -   [ ] cli.md に、警告の行の文言が安定した契約ではないことと、今の失敗に戻すフラグがないことを書く（設計書 §3.6）。`--no-shorten --no-review` を「以前の版の振る舞いに戻す」と述べる文（今の 61 行目）が、最終の字数の確認の警告と食い違わないかを読み、食い違えば直す。
+    -   [ ] cli.md に、警告の行の文言が安定した契約ではないことと、超過を失敗にする以前の振る舞いに戻すフラグがないことを書く（設計書 §3.6）。`--no-shorten --no-review` を「以前の版の振る舞いに戻す」と述べる文（今の 61 行目）が、最終の字数の確認の警告と食い違わないかを読み、食い違えば直す。
     -   [ ] INSTALL.md に、要件書 AC-27 のとおり、警告の付いた記事が完成として扱われることと、生成し直す手順を書く。ボタンの名前は、カタログの文のとおりに書く。
     -   [ ] development.md の「ジョブの記録」の節の最初の段落に、完成の記録が記事の中に超過の警告の欄（本文の字数と上限）を持ちうることを書く（§1.2）。
     -   [ ] 上の文書が、Go の PR（PR-2）でマージされたコードと CLI の出力に合うことを、コードを読んで確かめる。
@@ -323,7 +345,7 @@ writer・CLI・extjob・開発用の fake は同じ PR に入れる（設計書 
 -   **変更対象ファイル:** `docs/dev/adr/0002-post-generation-steps.md`
 -   **作業内容:**
     -   [ ] PR を作る前に、`git grep -nE 'issues/1303([^0-9]|$)' origin/main -- docs/dev/adr/` で食い違いの項を探して読む。
-    -   [ ] 食い違いがなくなったことをステップ 3-1 の文書で確かめ、ADR-0002 の「食い違い」の項を消す。編集上の訂正の第 2 種として、コミットメッセージに訂正の行を書く。
+    -   [ ] 食い違いがなくなったことをステップ 3-1 の文書で確かめ、ADR-0002 の「食い違い」の項を消す。編集上の訂正の第 2 種として、コミットメッセージに訂正の行を書き、PR の説明に訂正の段落を書く。
 -   **完了条件:** ADR-0002 に #1303 を指す食い違いの項がない。
 
 #### ステップ 3-3: 文書の検査と記録
@@ -374,11 +396,11 @@ writer・CLI・extjob・開発用の fake は同じ PR に入れる（設計書 
 
 ## 4. テスト戦略 (Test Strategy)
 
--   **ユニットテスト（Go）:** writer は fake の LLM で、字数の調整と検証・推敲の組み合わせ、再開、進捗、使用量を確かめる（ステップ 2-2）。extjob は開発用の fake の `overlong` を `Run` に通し、結果の JSON を確かめる（ステップ 2-5）。CLI は `newRunEnv` の fake の LLM に上限を超える応答を返させる（ステップ 2-6）。警告を持つ記事は本物の writer で作り、writer に警告を作る補助を足さない（設計書 §1.2）。
--   **ユニットテスト（拡張）:** 3 つの境界の検査、ビューアの描画と告知、保存とコピー、ポップアップの不変、コントラストの一覧を確かめる（ステップ 1-2〜1-4）。Go の出力との組み合わせは、PR-2 の後、開発用のビルドの手の確かめで見る。
+-   **ユニットテスト（Go）:** writer は fake の LLM で、字数の調整と検証・推敲の組み合わせ、再開、進捗、使用量を確かめる（ステップ 2-2）。extjob は開発用の fake の `overlong` を `Run` に通し、結果の JSON を確かめる（ステップ 2-6）。CLI は `newRunEnv` の fake の LLM に上限を超える応答を返させ、保存した出力からの再開も確かめる（ステップ 2-4）。警告を持つ記事は本物の writer で作り、writer に警告を作る補助を足さない（設計書 §1.2）。
+-   **ユニットテスト（拡張）:** 3 つの境界の検査、ビューアの描画と告知、保存とコピー、ポップアップの不変、コントラストの一覧を確かめる（ステップ 1-2〜1-4）。Go の出力との組み合わせは、PR-2 の後、開発用のビルドの手の確認で見る。
 -   **既存のテストの書き換え:** 失敗を確かめていたテストは消さずに書き換える（§1.1 の一覧、§1.3）。
 -   **後方互換:** ジョブの記録と結果の版は上げない。欄のない記録と結果は今のまま読めることを、ステップ 1-2 の受理のテストで確かめる。
--   **手の確かめ（PR-2 のレビュー）:** `make ext-build-dev FAKE_ARTICLE=overlong` の拡張で、次を確かめる（設計書 §7.2）。
+-   **手の確認（PR-2 のレビュー）:** `make ext-build-dev FAKE_ARTICLE=overlong` の拡張で、次を確かめる（設計書 §7.2）。結果は、PR-2 の説明の手の確認の欄に項目ごとに書く（ステップ 2-8）。
     -   ビューアの警告の表示と、ライトとダークの見た目。
     -   スクリーンリーダーでの告知。実行中のビューアで完成したときに完成の文と警告の文の両方が読まれることと、後から開いたビューアでの告知。
     -   閉じたタブの復元と、読み込み直しの後の表示。
@@ -388,9 +410,9 @@ writer・CLI・extjob・開発用の fake は同じ PR に入れる（設計書 
 
 -   **受け手の順序を崩す:** PR-1 より先に PR-2 が入ると、上限を超えた記事がすべて `result_shape` になる。PR の順序は §3.2 で固定し、PR-2 は PR-1 のマージの後に作る。
 -   **書き換えでテストが弱くなる:** 失敗を確かめていたテストを書き換えると、確かめる内容が薄くなりうる。各テストを壊して失敗することを確かめ、コミットメッセージに書く（各ステップの完了条件）。
--   **全体と比べる標準エラー出力のテスト:** 警告の行が増えて、予想しない CLI のテストが失敗しうる。ステップ 2-6 の最後に CLI のテストを走らせて直す。
+-   **全体と比べる標準エラー出力のテスト:** 警告の行が増えて、想定していない CLI のテストが失敗しうる。ステップ 2-4 の最後に CLI のテストを走らせて直す。
 -   **文書が古い期間:** PR-2 と PR-3 の間、`main` の文書は超過を失敗と述べる。ADR-0002 の食い違いの項がそれを示し（ステップ 2-7）、PR-3 が直す。
--   **告知の読み上げの差:** 告知領域を書き換えたときに、支援技術が両方の文を読むかは、支援技術とブラウザによる（設計書 §3.4）。PR-2 のレビューの手の確かめで見て、読まれないときは決定の変更として人と決める。
+-   **告知の読み上げの差:** 告知領域を書き換えたときに、支援技術が両方の文を読むかは、支援技術とブラウザによる（設計書 §3.4）。PR-2 のレビューの手の確認で見て、読まれないときは決定の変更として人と決める。
 
 ## 6. 実装チェックリスト (Implementation Checklist)
 
@@ -398,9 +420,7 @@ writer・CLI・extjob・開発用の fake は同じ PR に入れる（設計書 
 -   [ ] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4 / 2-5 / 2-6 / 2-7 / 2-8）
 -   [ ] PR-3 マージ済み（対象ステップ: 3-1 / 3-2 / 3-3）
 
-**名前の変更と削除の取り残しの確かめ（`make lint` と `make test` では見つからないもの）:**
-
--   [ ] PR-2 で、コメントと文字列に `ErrTooLong`・`tooLongError`・`checkReusedReviewLength`・`reusedChainUsage`・`TestWriteTooLong`・`TestRunTooLongHint` が残らないことを、`git grep` で確かめる（コードの参照は `make lint` のビルドが見つける）。
+名前の変更と削除の取り残し（`make lint` と `make test` では見つからない、コメントの中の名前）は、ステップ 2-8 の `git grep` で確かめる。
 
 ## 7. 受け入れ基準の検証 (Acceptance Criteria Verification)
 
@@ -409,53 +429,59 @@ writer・CLI・extjob・開発用の fake は同じ PR に入れる（設計書 
 | AC | 要件の要約 | 種別 | 検証箇所・方法 | 対応ステップ |
 |---|---|---|---|---|
 | AC-01 | 字数の調整の後に上限を超えても失敗せず、検証・推敲へ進み、字数の調整は 1 回 | `test` | `internal/writer/steps_test.go::TestWriteLengthWarning` | 2-1, 2-2 |
-| AC-02 | 最終の確認で上限を超えれば成功し、警告の字数は本文の字数、上限は 4,000 | `test` | `internal/writer/steps_test.go::TestWriteLengthWarning`、`internal/writer/usage_test.go`（「final length check after review」の書き換え） | 2-1, 2-2 |
-| AC-03 | 最終の本文が上限以内なら警告なし | `test` | `internal/writer/steps_test.go::TestWriteLengthWarning`、`internal/llm/devfake/articles_test.go::TestArticlesPassWriter` | 2-2, 2-4 |
+| AC-02 | 最終の確認で上限を超えれば成功し、警告の字数は本文の字数、上限は 4,000 | `test` | `internal/writer/steps_test.go::TestWriteLengthWarning`、`internal/writer/usage_test.go` の、ステップ 2-2 で書き換えた副テスト（今の「final length check after review」。`/runplan` が新しい名前に直す） | 2-1, 2-2 |
+| AC-03 | 最終の本文が上限以内なら警告なし | `test` | `internal/writer/steps_test.go::TestWriteLengthWarning`、`internal/llm/devfake/articles_test.go::TestArticlesPassWriter` | 2-2, 2-5 |
 | AC-04 | 字数の調整が元より長い本文を返しても、それを使う | `test` | `internal/writer/steps_test.go::TestWriteLengthWarning` | 2-2 |
 | AC-05 | ほかの失敗は失敗のまま。上限を超えた後の次の工程の失敗も失敗 | `test` | `internal/writer/steps_test.go::TestWriteLengthWarning`（上限を超えた後の検証・推敲の失敗）。空の応答・打ち切りなどは既存の writer のテストが確かめ続ける | 2-2 |
-| AC-06 | 本文の字数を理由とするエラーを返さない（`ErrTooLong` がない） | `test`, `static` | `internal/writer/steps_test.go::TestWriteLengthWarning`（上限を超えてもエラーがない）。`make lint`（`ErrTooLong` を参照するコードが残ればビルドが失敗する）。コメントの取り残しは §6 の確かめ | 2-1, 2-2 |
-| AC-07 | 完成の記録が記事と警告を持ち、上限以内の記録は持たない | `test` | `internal/extjob/run_test.go`（ステップ 2-5 の結果の JSON のテスト）、`extension/test/jobCoordinator.test.ts`（ステップ 1-2）、`extension/test/jobRecord.test.ts` | 1-2, 2-5 |
-| AC-08 | 結果と完成の知らせで、警告が値を持つ欄として渡る | `test`, `manual` | `internal/extjob/run_test.go`（JSON の `lengthWarning`）、`extension/test/wasmResult.test.ts`、`extension/test/jobMessages.test.ts`。文字列の中身から推し量っていないことは PR のレビューで読む | 1-2, 2-5 |
-| AC-09 | 警告を持つ記録と `unstored` の記事でビューアが示し、持たなければ示さない | `test`, `manual` | `extension/test/renderViewer.test.ts`、`extension/test/viewerApp.test.ts`（ステップ 1-4）。読み込み直し・タブの復元は PR-2 のレビューの手の確かめ | 1-4 |
+| AC-06 | 本文の字数を理由とするエラーを返さない（`ErrTooLong` がない） | `test`, `manual` | `internal/writer/steps_test.go::TestWriteLengthWarning`（上限を超えてもエラーがない）。`ErrTooLong` の定義と参照がないことは、ステップ 2-8 の `git grep` の出力（PR の説明に書く）を PR のレビューで読む | 2-1, 2-2, 2-8 |
+| AC-07 | 完成の記録が記事と警告を持ち、上限以内の記録は持たない | `test` | `internal/extjob/result_test.go`（ステップ 2-6 で足した場合）、`extension/test/jobCoordinator.test.ts`（ステップ 1-2）、`extension/test/jobRecord.test.ts` | 1-2, 2-6 |
+| AC-08 | 結果と完成の知らせで、警告が値を持つ欄として渡る | `test`, `manual` | `internal/extjob/result_test.go`（JSON の `lengthWarning`）、`extension/test/wasmResult.test.ts`、`extension/test/jobMessages.test.ts`。文字列の中身から推し量っていないことは PR のレビューで読む | 1-2, 2-6 |
+| AC-09 | 警告を持つ記録と `unstored` の記事でビューアが示し、持たなければ示さない | `test`, `manual` | `extension/test/renderViewer.test.ts`、`extension/test/viewerApp.test.ts`（ステップ 1-4）。読み込み直し・タブの復元は PR-2 のレビューの手の確認 | 1-4 |
 | AC-10 | 保存とコピーの内容が警告を含まない | `test` | `extension/test/viewerApp.test.ts`（ステップ 1-4） | 1-4 |
-| AC-11 | ポップアップの表示と告知が警告のない記録と同じ | `test` | `extension/test/renderJob.test.ts` か `extension/test/popupView.test.ts`（ステップ 1-4 で足したテスト） | 1-4 |
-| AC-12 | 警告の文が ja と en のカタログにあり、表示の言語の文を示す | `test` | `extension/test/catalog.test.ts`、`extension/test/renderViewer.test.ts`（ステップ 1-3・1-4） | 1-3, 1-4 |
-| AC-13 | 字数の調整が上限を超え検証・推敲が成功したとき、工程がすべて `done` | `test` | `internal/writer/progress_test.go`（書き換えた 2 行）、`internal/extjob/run_test.go::TestRunWithFakeClientsIsDone`（`overlong` の行） | 2-2, 2-5 |
-| AC-14 | 完成の告知と警告の告知が失われず、フォーカスを動かさない | `test`, `manual` | `extension/test/renderViewer.test.ts`（状態の要約が両方の文を 1 つの書き込みで持つ）。読み上げは PR-2 のレビューの手の確かめ | 1-4 |
-| AC-15 | 色だけでなく文と記号でも示す | `test`, `manual` | `extension/test/renderViewer.test.ts`（段落が記号と文を持つ）。見た目は PR-2 のレビューの手の確かめ | 1-4 |
+| AC-11 | ポップアップの表示と告知が警告のない記録と同じ | `test` | `extension/test/renderJob.test.ts`（ジョブの状態の表示と告知）、`extension/test/popupView.test.ts`（同じ動画の記事の照会の表示）。どちらもステップ 1-4 で足したテスト | 1-4 |
+| AC-12 | 警告の文が ja と en のカタログにあり、表示の言語の文を示す | `test` | `extension/test/catalog.test.ts`（数を受け取る関数の表の行）、`extension/test/renderViewer.test.ts`（ステップ 1-3・1-4） | 1-3, 1-4 |
+| AC-13 | 字数の調整が上限を超え検証・推敲が成功したとき、工程がすべて `done` | `test` | `internal/writer/progress_test.go`（書き換えた 2 行）、`internal/extjob/run_test.go::TestRunWithFakeClientsIsDone`（`overlong` の行） | 2-2, 2-6 |
+| AC-14 | 完成の告知と警告の告知が失われず、フォーカスを動かさない | `test`, `manual` | `extension/test/renderViewer.test.ts`（状態の要約が両方の文を 1 つの書き込みで持つ）。読み上げは PR-2 のレビューの手の確認 | 1-4 |
+| AC-15 | 色だけでなく文と記号でも示す | `test`, `manual` | `extension/test/renderViewer.test.ts`（段落が記号と文を持つ）。見た目は PR-2 のレビューの手の確認 | 1-4 |
 | AC-16 | 文 4.5:1・記号 3:1 をライトとダークで満たす | `test` | `extension/test/style.test.ts`（ビューアのセレクタを足した 2 つの組） | 1-4 |
 | AC-17 | 操作の対象を持たず、正しい要素で示し、`lang` と一致する | `test`, `manual` | `extension/test/renderViewer.test.ts`（ボタン・リンク・見出し・一覧がない、言語ごとの文）、`extension/test/popupHtml.test.ts`（viewer.html の骨組み）。アニメーションがないことは PR のレビューで CSS を読む | 1-4 |
-| AC-18 | CLI が公開し、警告の行を出し、終了コード 0、キャッシュを消す | `test` | `cmd/yt2column/run_test.go::TestRunLengthWarning`、`cmd/yt2column/cost_test.go`・`cmd/yt2column/token_test.go`（「length limit after review」の書き換え） | 2-6 |
-| AC-19 | `--no-shorten` でも確認して警告する | `test` | `internal/writer/steps_test.go::TestWriteLengthWarning`（字数の調整を行わない設定）、`cmd/yt2column/run_test.go::TestRunLengthWarning`（`--no-shorten`） | 2-2, 2-6 |
-| AC-20 | `--after review` で上限を超える本文を再利用しても拒否せず警告する | `test` | `internal/writer/artifact_test.go::TestResumeFinalLengthCheck` | 2-2 |
-| AC-21 | 上限を超えた字数の調整の出力を保存し、`--after shorten` で再利用して警告する | `test` | `internal/writer/artifact_test.go`（ステップ 2-2 の保存のテスト）、`internal/writer/artifact_test.go::TestResumeFinalLengthCheck`（`--after shorten`） | 2-2 |
-| AC-22 | 上限以内では警告の行を出さない | `test` | `cmd/yt2column/run_test.go::TestRunLengthWarning` | 2-6 |
-| AC-23 | `--no-shorten` のヒントを出さない | `test` | `cmd/yt2column/run_test.go::TestRunLengthWarning` | 2-6 |
-| AC-24 | 警告の行が記事の文字列を含まず、2 つの数だけを含む | `test` | `cmd/yt2column/run_test.go::TestRunLengthWarning`（行の全体の一致と、題名と本文の文字列を含まないこと） | 2-6 |
+| AC-18 | CLI が公開し、警告の行を出し、終了コード 0、キャッシュを消す | `test` | `cmd/yt2column/run_test.go::TestRunLengthWarning`、`cmd/yt2column/cost_test.go`・`cmd/yt2column/token_test.go` の、ステップ 2-4 で書き換えた副テスト（今の「length limit after review」。`/runplan` が新しい名前に直す） | 2-4 |
+| AC-19 | `--no-shorten` でも確認して警告する | `test` | `internal/writer/steps_test.go::TestWriteLengthWarning`（字数の調整を行わない設定）、`cmd/yt2column/run_test.go::TestRunLengthWarning`（`--no-shorten`） | 2-2, 2-4 |
+| AC-20 | `--after review` で上限を超える本文を再利用しても拒否せず、公開して警告する | `test` | `cmd/yt2column/run_test.go::TestRunLengthWarning`（`--after review` の場合）、`internal/writer/artifact_test.go::TestResumeFinalLengthCheck` | 2-2, 2-4 |
+| AC-21 | 上限を超えた字数の調整の出力を保存し、`--after shorten` で再利用して警告する | `test` | `internal/writer/artifact_test.go`（ステップ 2-2 の保存のテスト）、`internal/writer/artifact_test.go::TestResumeFinalLengthCheck`（`--after shorten`）、`cmd/yt2column/run_test.go::TestRunLengthWarning`（`--after shorten` の場合） | 2-2, 2-4 |
+| AC-22 | 上限以内では警告の行を出さない | `test` | `cmd/yt2column/run_test.go::TestRunLengthWarning` | 2-4 |
+| AC-23 | `--no-shorten` のヒントを出さない | `test` | `cmd/yt2column/run_test.go::TestRunLengthWarning` | 2-4 |
+| AC-24 | 警告の行が記事の文字列を含まず、2 つの数だけを含む | `test` | `cmd/yt2column/run_test.go::TestRunLengthWarning`（行の全体の一致と、題名と本文の文字列を含まないこと） | 2-4 |
 | AC-25 | production_profile.md の制約 5 の内容 | `manual` | PR-3 のレビューで読む | 3-1 |
 | AC-26 | 文書が超過を失敗とも、`--no-shorten` が確認を省くとも述べない | `manual` | PR-3 のレビューで読む | 3-1 |
-| AC-27 | INSTALL.md が警告の付いた記事の扱いと生成し直す手順を述べる | `manual`, `test` | 内容は PR-3 のレビューで読む。INSTALL.md を読む拡張のテスト（`extension/test/metadataDocs.test.ts` ほか）が `make ext-test` で通ること | 3-1, 3-3 |
-| AC-28 | development.md のジョブの記録の節が警告の欄とその値を述べる | `manual`, `test` | 内容は PR-3 のレビューで読む。節の値の表を読む `extension/test/jobCodes.test.ts`（既存）が通ること | 3-1, 3-3 |
+| AC-27 | INSTALL.md が警告の付いた記事の扱いと生成し直す手順を述べる | `manual` | PR-3 のレビューで読む。INSTALL.md を読む拡張のテストを `make ext-test` で走らせるのは、内容の検証ではなく、壊していないことの確かめである（ステップ 3-3） | 3-1 |
+| AC-28 | development.md のジョブの記録の節が警告の欄とその値を述べる | `manual` | PR-3 のレビューで読む。`extension/test/jobCodes.test.ts` は節の値の表だけを読むので、この文の検証ではない（ステップ 3-3 で、壊していないことを確かめる） | 3-1 |
 | AC-29 | README が字数の超過で失敗すると述べるように変わらない | `diff` | §7.2 の記録した diff の読み取り（PR ごと） | 1-5, 2-8, 3-3 |
 | AC-30 | 受理する警告の形 | `test` | `extension/test/wasmResult.test.ts`（ステップ 1-2 の受理と拒否） | 1-2 |
 | AC-31 | 結果の形の不正は `internal`・`result_shape` | `test` | `extension/test/wasmResult.test.ts`（拒否が `result_shape`）、`extension/test/viewerRunner.test.ts`（読めない結果の `result_shape` への写し。既存） | 1-2 |
 | AC-32 | 完成の知らせの形の不正を SW が拒否し、記録を変えない | `test` | `extension/test/jobMessages.test.ts`（ステップ 1-2） | 1-2 |
 | AC-33 | 読み直した記録の形の不正は記録なし | `test` | `extension/test/jobRecord.test.ts`（ステップ 1-2） | 1-2 |
-| AC-34 | 欄を持てるのは完成だけ | `test` | `extension/test/wasmResult.test.ts`・`extension/test/jobMessages.test.ts`・`extension/test/jobRecord.test.ts`（完成でない状態に欄を持つ記事を付けた場合） | 1-2 |
+| AC-34 | 欄を持てるのは完成だけ | `test` | `extension/test/wasmResult.test.ts`・`extension/test/jobMessages.test.ts`・`extension/test/jobRecord.test.ts`（完成でない状態に欄を持つ記事を付けた場合と、最上位に欄を付けた場合） | 1-2 |
 
 ### 7.2. README の diff の記録（AC-29）
 
 記録した diff の読み取りで確かめる。比べるパスは `README.md` と `README.en.md` だけで、本計画書は含めない。PR ごとに 1 つの記録を、その PR の `/runplan` が書く。
 
-Diff record (AC-29, PR-1):
+PR-1:
+
+Diff record (AC-29):
 
 - Compared paths: `README.md` `README.en.md`
 
-Diff record (AC-29, PR-2):
+PR-2:
+
+Diff record (AC-29):
 
 - Compared paths: `README.md` `README.en.md`
 
-Diff record (AC-29, PR-3):
+PR-3:
+
+Diff record (AC-29):
 
 - Compared paths: `README.md` `README.en.md`
 
@@ -463,13 +489,13 @@ Diff record (AC-29, PR-3):
 
 -   AC-01〜AC-34 がすべて §7.1 のとおりに確かめられている。
 -   `make test`、`make lint`、`make deadcode`、`make ext-check`、`make doc-guard` が通る。
--   書き換えたテストと足したテストの壊しての確かめの結果が、コミットメッセージにある。
--   PR-2 のレビューで、§4 の手の確かめが済んでいる。
+-   書き換えたテストと足したテストの壊し確認の結果が、コミットメッセージにある。
+-   PR-2 のレビューで、§4 の手の確認が済んでいる。
 
 ## 9. 次のステップ (Next Steps)
 
 1. 本計画書の PR をレビューし、`/runpr` で承認してマージする。
 2. `/runplan 0160` で PR-1 を実装し、PR を開く。
-3. PR-1 のマージの後、PR-2 を実装する。PR-2 のレビューで、§4 の手の確かめを行う。
+3. PR-1 のマージの後、PR-2 を実装する。PR-2 のレビューで、§4 の手の確認を行う。
 4. PR-2 のマージの後、PR-3 を実装する。
 5. PR-3 のマージの後、`/runpr` の案内に従って issue #1303 を閉じる。
