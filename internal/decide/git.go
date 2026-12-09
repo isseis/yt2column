@@ -140,7 +140,7 @@ func (g gitClient) topLevel(ctx context.Context) (string, error) {
 // names no commit, or more than one object, fails.
 func (g gitClient) verifyCommit(ctx context.Context, spec string) (string, error) {
 	query := spec + "^{commit}"
-	if !batchQuery(query) {
+	if !canBatch(query) {
 		out, err := g.run(ctx, "rev-parse", "--verify", "--quiet", query)
 		if err != nil {
 			return "", fmt.Errorf("%w: rev-parse %s: %w", errGit, spec, err)
@@ -205,7 +205,7 @@ func (g gitClient) checkRegularFile(ctx context.Context, rev, path string) (exis
 // names no blob fails.
 func (g gitClient) catFileBlob(ctx context.Context, rev, path string) ([]byte, error) {
 	query := rev + ":" + path
-	if !batchQuery(query) {
+	if !canBatch(query) {
 		out, err := g.run(ctx, "cat-file", objectBlob, query)
 		if err != nil {
 			return nil, fmt.Errorf("%w: cat-file blob %s:%s: %w", errGit, rev, path, err)

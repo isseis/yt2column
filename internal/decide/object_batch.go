@@ -56,11 +56,11 @@ type objectBatch interface {
 // under env.
 type batchStarter func(ctx context.Context, dir string, env, args []string) (objectBatch, error)
 
-// batchQuery reports whether query may be sent to the batch: git reads a
+// canBatch reports whether query may be sent to the batch: git reads a
 // query as one line, drops a CR at its end, and reads a name starting with
 // '-' as a name, unlike the commands the batch replaces, so such a query,
 // and an empty one, is read by the old command instead.
-func batchQuery(query string) bool {
+func canBatch(query string) bool {
 	return query != "" && query[0] != '-' && !strings.ContainsAny(query, "\n\r\x00")
 }
 
@@ -107,7 +107,7 @@ func (b *catFileBatch) read(query string) (batchResult, error) {
 	if b.broken {
 		return batchResult{}, fmt.Errorf("%w: %w", errGit, errBatchBroken)
 	}
-	if !batchQuery(query) {
+	if !canBatch(query) {
 		return batchResult{}, fmt.Errorf("%w: query %q cannot be sent to cat-file --batch", errGit, query)
 	}
 	res, err := b.exchange(query)
@@ -143,7 +143,7 @@ func (b *catFileBatch) exchange(query string) (batchResult, error) {
 		return batchResult{kind: batchAmbiguous}, nil
 	}
 	fields := strings.Split(string(line), " ")
-	if len(fields) != 3 || !isHex40(fields[0]) || !batchObjectType(fields[1]) {
+	if len(fields) != 3 || !isHex40(fields[0]) || !isBatchObjectType(fields[1]) {
 		return batchResult{}, errBatchAnswer
 	}
 	// A query that is an object ID names that object: an answer for
@@ -194,7 +194,9 @@ func (b *catFileBatch) readLine(limit int) ([]byte, error) {
 	}
 }
 
-func batchObjectType(t string) bool {
+// isBatchObjectType reports whether t is a type git cat-file --batch names
+// an object by.
+func isBatchObjectType(t string) bool {
 	switch t {
 	case objectCommit, "tree", objectBlob, "tag":
 		return true
