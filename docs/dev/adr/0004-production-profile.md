@@ -55,3 +55,4 @@ Claude アダプタの出力の上限の既定は [ADR-0025](0025-claude-output-
 - 2026-11-12 本番の構成で動く入口を、CLI と拡張にした。拡張は構成を選べない（[0090 設計書](../../tasks/0090_extension_only_architecture/02_architecture.md)）
 - 2026-11-19 推奨構成の小節を README から開発者向けの手引きに移し、`INSTALL.md` に記事 1 本あたりの費用の目安を置くことにしたので、本番の構成の値を繰り返す箇所に両方を挙げた（[0116 要件定義書](../../tasks/0116_user_readme/01_requirements.md)「要件定義の際に決めたこと（2026-11-19）」）
 - 2026-11-19 推奨構成の小節を移す先を、新しく置く開発者向けの手引き `docs/dev/guides/` の `generation.md` に決めた（[0116 設計書](../../tasks/0116_user_readme/02_architecture.md)「設計の際に決めたこと（2026-11-19）」）
+- 2026-12-09 字数の調整が本文を上限まで縮められないときは、記事を出さないのをやめ、超過の警告を付けて出すことにした（[ADR-0002](0002-post-generation-steps.md)、[0160 要件定義書](../../tasks/0160_length_overrun_warning/01_requirements.md)「要件定義の際に決めたこと（2026-12-09）」）
