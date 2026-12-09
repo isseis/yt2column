@@ -3214,14 +3214,14 @@ unchanged: PASS
 #### PR-3 の差分確認（AC-13・AC-16・AC-18・AC-19）
 
 -   **`_checks/unchanged.sh` の実行と出力（AC-16・AC-18・AC-19）:**
-    -   Merge-base: `50e4e46e99de3e6294727ba1bc359d8df48d8de3`
-    -   Compared commit: `65a3dfd1eaad3763c823d086c8d9492f7b90e40e`
-    -   実行コマンド: `bash docs/tasks/0141_test_spawn_reduction/_checks/unchanged.sh 50e4e46e99de3e6294727ba1bc359d8df48d8de3 65a3dfd1eaad3763c823d086c8d9492f7b90e40e`
-    -   その前の取り込み（`07413f3f`）の後の head `bf427107` でも、同じく `unchanged: PASS` だった。
+    -   Merge-base: `8a503ebd1deaf332edeca6aad39c017d30b49fe2`
+    -   Compared commit: `0575e4572c165e2c5e84668324ad73197de5e825`
+    -   実行コマンド: `bash docs/tasks/0141_test_spawn_reduction/_checks/unchanged.sh 8a503ebd1deaf332edeca6aad39c017d30b49fe2 0575e4572c165e2c5e84668324ad73197de5e825`
+    -   PR を作る前の確かめで、走らせ直した。前の記録（merge-base `50e4e46e`、head `65a3dfd1`）の後に、PR を作る前のレビューの指摘でテストのファイルを変えた（`ba7989f6`・`2604cee3`・`02ad0025`）ためである。前の記録の head `65a3dfd1` と、その前の取り込みの後の head `bf427107` でも、`unchanged: PASS` だった。
 
 ````text
-base: 50e4e46e99de3e6294727ba1bc359d8df48d8de3
-head: 65a3dfd1eaad3763c823d086c8d9492f7b90e40e
+base: 8a503ebd1deaf332edeca6aad39c017d30b49fe2
+head: 0575e4572c165e2c5e84668324ad73197de5e825
 makefile_and_workflows: unchanged
 const_protocol: unchanged (3 declarations)
 decide_test_files (19):
@@ -3246,10 +3246,10 @@ decide_test_files (19):
   internal/devscripts/review_records_test.go
 == decide test diff hunks ==
 diff --git a/internal/decide/high_review_test.go b/internal/decide/high_review_test.go
-index d6791856..95e6b171 100644
+index d6791856..ef6b9978 100644
 --- a/internal/decide/high_review_test.go
 +++ b/internal/decide/high_review_test.go
-@@ -187,23 +187,22 @@ func TestHighReviewGitExit128IsContractFailure(t *testing.T) {
+@@ -187,23 +187,24 @@ func TestHighReviewGitExit128IsContractFailure(t *testing.T) {
  		const fakeRefName = "deadbeefcafe"
  		f.git("branch", fakeRefName, c1)
  		inv, _, _ := f.inv(c1)
@@ -3274,8 +3274,10 @@ index d6791856..95e6b171 100644
 -		exitErr, hasExit := errors.AsType[*cmdrunner.ExitError](err)
 -		if id != "" || ok || !errors.Is(err, errGit) || !hasExit || exitErr.Code != 128 {
 -			t.Errorf("resolveShortCommit(non-git) = (%q, %v, %v), want (\"\", false, errGit wrapping exit 128)", id, ok, err)
-+		// git cat-file --batch inside a non-git directory exits 128 before
-+		// it answers.
++		// git cat-file --batch inside a non-git directory fails (git exits
++		// 128) before it answers; the read is errGit, never "not found".
++		// The subtest keeps its name, though it no longer checks the exit
++		// code, so the set of test names stays the same.
 +		gNonGit := batchedClient(t, inv, t.TempDir(), highReviewGitOverrides)
 +		if id, ok, err := resolveShortCommit(gNonGit, c1[:12]); id != "" || ok || !errors.Is(err, errGit) {
 +			t.Errorf("resolveShortCommit(non-git) = (%q, %v, %v), want (\"\", false, errGit)", id, ok, err)
@@ -3462,7 +3464,7 @@ index dbf6cf91..092e069a 100644
  	}
 diff --git a/internal/decide/object_batch_test.go b/internal/decide/object_batch_test.go
 new file mode 100644
-index 00000000..f1ebde72
+index 00000000..5ced5a39
 --- /dev/null
 +++ b/internal/decide/object_batch_test.go
 @@ -0,0 +1,424 @@
@@ -3695,8 +3697,8 @@ index 00000000..f1ebde72
 +		if !errors.Is(err, errGit) || !errors.Is(err, closeErr) || fb.closes != 1 {
 +			t.Errorf("err = %v after %d closes, want errGit wrapping the close failure after one", err, fb.closes)
 +		}
-+		if _, readErr := slot.read("HEAD"); !errors.Is(readErr, errGit) || fb.closes != 1 {
-+			t.Errorf("read after close = %v, want errGit without another start", readErr)
++		if _, readErr := slot.read("HEAD"); !errors.Is(readErr, errGit) {
++			t.Errorf("read after close = %v, want errGit", readErr)
 +		}
 +		var again error
 +		slot.closeInto(&again)
@@ -3892,10 +3894,10 @@ index 00000000..f1ebde72
 +}
 diff --git a/internal/decide/object_read_guard_test.go b/internal/decide/object_read_guard_test.go
 new file mode 100644
-index 00000000..184b8966
+index 00000000..ef5730f9
 --- /dev/null
 +++ b/internal/decide/object_read_guard_test.go
-@@ -0,0 +1,421 @@
+@@ -0,0 +1,422 @@
 +//go:build test
 +
 +package decide
@@ -4302,12 +4304,13 @@ index 00000000..184b8966
 +
 +// TestObjectReadOutsideRepository checks that an object read git fails
 +// is errGit: the client runs in a directory that is not a repository, where
-+// git exits 128. The blob read is of a path holding LF.
++// git exits 128. The blob read is of a path holding LF, which goes to its own
++// git command; the type read goes to git cat-file --batch.
 +func TestObjectReadOutsideRepository(t *testing.T) {
 +	t.Parallel()
 +	f := newRepoFixture(t)
 +	inv, _, _ := f.inv(emptyTreeID)
-+	g := newGitClient(t.TempDir(), gitEnv(inv), nil)
++	g := batchedClient(t, inv, t.TempDir(), nil)
 +	ctx := context.Background()
 +	if out, err := g.catFileBlob(ctx, "HEAD", "a\nb.txt"); !errors.Is(err, errGit) {
 +		t.Errorf("catFileBlob = %q, %v; want errGit", out, err)
@@ -4351,12 +4354,12 @@ index 243c8706..dc208604 100644
 unchanged: PASS
 ````
 
--   **AC-19 の塊を読んだ結果（`50e4e46e..65a3dfd1`）:**
+-   **AC-19 の塊を読んだ結果（`8a503ebd..0575e457`）:**
     -   **新しいファイル:** `internal/decide/memo_test.go`・`object_batch_test.go`・`object_read_guard_test.go` は、PR-3 が足したテストである。今のテストの期待する出力と終了コードを変えない。
     -   **`internal/devscripts/review_records_test.go`:** `coverageCases` に 4 ケースを足しただけで、今のケースは変えていない。
     -   **`internal/decide/merge_compute_test.go`:** `loadBranch` の新しい引数（batch の持ち主の `batchSlot`）を渡し、テストの終わりに閉じる。準備の変更で、期待する値は変えていない。
     -   **`internal/decide/high_review_test.go`（`TestHighReviewGitExit128IsContractFailure`）:** `resolveShortCommit` の新しい形（`context` を受けず、batch を通す）に合わせ、`batchedClient` で client を作る。リポジトリの外の読み取りの確かめは、`errGit` で失敗することを確かめ、`rev-parse` の終了コード 128 の確かめを外した。ステップ 3-4 の後、この読み取りは `rev-parse` を走らせず、`cat-file --batch` が答える前に終わる。この確かめは `decide` の内部の関数のもので、`decide` のサブコマンドの出力と終了コードは変わらない。`decide` の終了コードの区別は、`TestHighReviewGitExit128IsContractFailure` のほかのケースと `TestReviewRecordsGitExit128IsContractFailure` が、今までどおり確かめる。
--   **AC-16 の差分を読んだ結果（`50e4e46e..65a3dfd1` のテストのファイル）:** 今のテストから `t.Parallel()` を外した行、`t.Skip`・`testing.Short()`・環境変数で既定から外す条件、待ちはない。差分の `time.Sleep`・`t.Setenv`・`sync.Mutex` は、どれも PR-3 が足したテスト（`internal/cmdrunner/stream_test.go`・`internal/decide/object_read_guard_test.go`）か補助（`internal/decide/test_helpers.go` の `closeChecked`）の中にある。
+-   **AC-16 の差分を読んだ結果（`8a503ebd..0575e457` のテストのファイル）:** 今のテストから `t.Parallel()` を外した行、`t.Skip`・`testing.Short()`・環境変数で既定から外す条件、待ちはない。差分の `time.Sleep`・`t.Setenv`・`sync.Mutex` は、どれも PR-3 が足したテスト（`internal/cmdrunner/stream_test.go`・`internal/decide/object_read_guard_test.go`）か補助（`internal/decide/test_helpers.go` の `closeChecked`）の中にある。
 -   **AC-13（PR-3）:** PR-3 は、今のテストの準備の流れを変えていない。足したテストの前提の検査（`TestObjectReadAmbiguousPrefix` の共有する接頭辞の確かめと、2 つめのオブジェクトのない対照など）は、それぞれのコミット（`d35d21e4`・`b603ad36`）のメッセージに、守りを取り除いて失敗することとあわせて書いた。
 
 （PR-4 の記録は実装 PR の `/runplan` がここに追記する）
