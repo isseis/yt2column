@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-09 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-10 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 設計の全体像 (Design Overview)
@@ -485,3 +485,7 @@ sequenceDiagram
 
 -   **上限の見直し:** 上限そのものを変えるタスク（要件書 §2.3）は、`maxBodyChars` を変えるだけで、警告の値・ビューアの文・CLI の行がそれに従う。上限の値を書き写した場所はない。
 -   **ほかの警告:** 記事についての別の知らせが必要になったときは、`ArticleResult` に別の省略できる欄を足し、同じく `articleResult` で検査する。今は 1 種類なので、警告の一覧のような一般の仕組みは作らない（YAGNI）。
+
+## 変更履歴
+
+- 2026-12-10 承認（isseis、#1390）
