@@ -60,6 +60,8 @@
     -   別に読む理由: `review-state` の行の head をもとにすると、どの行をもとにするかが行の順序で決まり、そのもとの行が読めなかったときに比べのもとを失う。到着時は、行がすべて読めなくても、比べのもとがあれば `ci-checks` を読める。読み取りが 1 回増えるのが代価である。
     -   採らなかった案: GraphQL の `headRefOid` を読む案（上の遅れで、`fixpr` の push の後に読み直しを繰り返す）。最初に head を読めた `review-state` の行の head をもとにする案（上の理由）。
     -   `unreadable` にする理由: 呼び出し側は、今の `ci-checks` の規則をそのまま当てられる。つまり、`call-failed` は約 30 秒ごとに約 15 分まで読み直し、`rejected` は止まる（要件 AC-22）。
+-   **`--head` と `review-state` の組み合わせ（要件 AC-03・AC-11）:** ツールは受け付け、文書の呼び出しは使わない（3.1・6.1）。
+    -   理由: 要件 AC-03 と AC-11 は、`ci-checks` の期待する head を `review-state` と一緒に渡したときの振る舞いを定めており、ツールがそれを拒めば要件を狭めることになる。一方、呼び出し側がこの組で `review-state-head` を読み直すと、比べのもとが変わらず `differed` が続きうるので、文書の呼び出しには使わない。
 -   **呼び出し側の読み方（要件 AC-22）:** 呼び出し側は、項目の結果を、今その項目を読んでいる手順の位置で、今の規則で読む。到着時の `list` と `ci-checks` の結果は、今それを読む手順まで持っておく。`headMatch` は、その読み取りの止まる規則と再試行の規則の後に読む。`review-state` を読むすべての場面で読むので、今は head を比べていない場面（マージの前のクロスチェックの条件の読み直しと、ステップ 4 の依頼の前と後）でも読む（4.3）。
     -   理由: 要件 AC-11 は、`review-state` を読むすべての呼び出しで head の一致を返すことを求め、要件 AC-22 は、head の一致を読む変更をその読み方とともに認めている。そのため、これらの場面で読み直しと停止が加わることも、要件の範囲の中にある。
 -   **到着時に読んだ CI の結果の使い方（H-04、要件 AC-20）:** 到着時の読み取りの後、`fixpr` を走らせず、利用者に問わずに CI の待機に進んだときだけ、到着時の `ci-checks` の結果を CI の待機の最初の結果として使う。そうでなければ、CI を読み直す（6.2）。
@@ -256,13 +258,17 @@ fixprguard pr-state --protocol 12 --read ITEM ... [項目の値のフラグ] PR
     -   `--review-request` のプロファイルに、`--review` がない。
     -   項目に必要な値のフラグがない。
     -   `--read` で選んでいない項目の値のフラグがある。`--read mentions` のない `--observed-bot` などである。
-    -   `--head` と `--read review-state` が両方ある。`--head` は `ci-checks` の期待する head で、渡すと比べのもとが固定される。`review-state` の head がそれと違えば、読み直しても `differed` が続くので、組み合わせを受け付けない。文書の呼び出しには、この組み合わせはない（6.1）。
     -   値が、単独のサブコマンドなら拒否される形である。名前の文法、重複、空の文字列、1024 バイトを超える依頼の文面、40 桁の小文字の 16 進数でない `--head` などである。
     -   `PR` がないか、形が違う。
     -   `--protocol` が一致しない。
     -   `GH_REPO` か `GH_HOST` が設定されている。
 -   **値の検査の共有:** 値は、単独のサブコマンドと同じ検査に通す。今は、依頼の文面の検査（`validateRequestTexts`）と `mentions` の要求の検査（`validateMentionScanRequest`）が非公開で、読み取りの関数の中で走る（`internal/fixprguard/mentions.go:199-201`・`:281-327`、`internal/fixprguard/review_state.go:526-532`）。これを公開の `MentionScanRequest.Validate` と `ReviewStateRequest.Validate` にし、読み取りの関数も `pr-state` もこれを呼ぶ。`cmd/fixprguard` の単独のサブコマンドが組み立てている要求（`MentionScanRequest`・`ReviewStateRequest`・`CIChecksRequest`・`Reviewers`）の組み立ても関数に切り出し、`pr-state` と単独のサブコマンドが共有する（要件 4.5）。
--   **GitHub を呼ぶ前にすべて検査する:** 引数の検査と要求の組み立ては、GitHub を呼ばない 1 つの関数にまとめ、最初の `gh` の起動より前に終える。これで、`head` を読んだ後に `--review-request` の誤りが分かる、ということが起きない。ガードのテストも、この関数で文書の呼び出しを確かめる（7.4）。
+-   **`--head` と `--read review-state` の組み合わせ:** 受け付ける。比べのもとは `--head` の値になり、`review-state` の head はそれと比べる（要件 AC-03・AC-11・AC-13）。ただし、文書の呼び出しはこの組み合わせを使わない（6.1）。比べのもとが固定されるので、`review-state` の head がそれと違えば、同じ組で読み直しても `differed` が続くためである。
+-   **GitHub を呼ぶ前にすべて検査する:** 引数の検査と要求の組み立ては、GitHub を呼ばない 1 つの関数にまとめ、最初の `gh` の起動より前に終える。これで、`head` を読んだ後に `--review-request` の誤りが分かる、ということが起きない。この関数は 2 段に分ける。
+    -   形の検査: `--read` の項目、項目ごとに必要なフラグとあってはならないフラグ、フラグの組み合わせを確かめる。値の中身は見ない。
+    -   値の解析と要求の組み立て: PR 番号や `--head` などの値を単独のサブコマンドと同じ検査に通し、要求を組み立てる。
+
+    文書の呼び出しは値をプレースホルダー（3.2）で書くので、ガードのテストは形の検査だけでそれを確かめる（7.4）。
 
 ### 3.2. 文書のプレースホルダー
 
@@ -314,7 +320,7 @@ fixprguard pr-state --protocol 12 --read ITEM ... [項目の値のフラグ] PR
 **比べのもとにする head の求め方:**
 
 -   `--head` を渡されたときは、その値である。GitHub を読まない。
--   渡されないときは、`GitHub.ReadBaseHead` で `gh api repos/<owner>/<repo>/pulls/<n>` を 1 回読み、`head.sha` を使う。`<owner>` と `<repo>` は、今の読み取りと同じく `gh` から求める（`internal/fixprguard/github.go:93-118` の `resolveRepository`）。読むのは、`review-state` か `ci-checks` を指定し、`head` が止まらなかったときだけである（要件 AC-09・AC-11）。この応答は信頼しない入力であり、次のとおりに扱う（要件 AC-15）。
+-   渡されないときは、`GitHub.ReadBaseHead` で `gh api repos/<owner>/<repo>/pulls/<n>` を 1 回読み、`head.sha` を使う。`<owner>` と `<repo>` は、`ci-checks` と同じく `ghci.ResolveRepo` を直接呼んで `gh` から求め、その失敗の理由を `ci-checks` と同じ対応（`internal/fixprguard/ci_checks.go:86-99` の `ciRepoErrorReason`）で `call-failed` と `rejected` に分ける。`ghci.UnreadableCall` と時間の上限は `call-failed`、`ghci.UnreadableRejected` と `ghci.UnreadableLimit` は `rejected` である。`resolveRepository`（`internal/fixprguard/github.go:98-119`）は使わない。どの失敗も `ErrResponseRejected` にまとめ、区別が誤りの文面にしか残らないためである。読むのは、`review-state` か `ci-checks` を指定し、`head` が止まらなかったときだけである（要件 AC-09・AC-11）。この応答は信頼しない入力であり、次のとおりに扱う（要件 AC-15）。
     -   `gh` の呼び出しには、ほかの呼び出しと同じ 2 分の上限をかける（`internal/fixprguard/github.go:23`・`:68-75`）。
     -   応答の大きさが `head` の応答と同じ上限（`maxResponseBytes`。`internal/fixprguard/threads.go:26`、`internal/fixprguard/github.go:137-139`）を超えれば拒否する。
     -   `strictjson` で 1 つの JSON のオブジェクトとして検査する。不正な UTF-8、対になっていないサロゲート、重複したメンバー、後続のデータは拒否する。
@@ -369,7 +375,9 @@ fixprguard pr-state --protocol 12 --read ITEM ... [項目の値のフラグ] PR
 -   **呼び出し側の上限:** `runpr.md` と `fixpr.md` は、`pr-state` の呼び出しのすべてに 9 分の時間の上限を付ける。付け方は `_lib/harness.md` の `shell-run` の操作によって、ハーネスごとに次のとおりである。
     -   Claude Code: `Bash` の `timeout` に 540,000 を渡す。前景のコマンドは最長 10 分まで付けられる（`.claude/commands/_lib/harness-claude.md:48-56`）。背景に回ったと返されたときは止めて、失敗として扱う。この規則は今のままでよい。
     -   Antigravity: `.claude/commands/_lib/harness-antigravity.md` の「A time limit on one command」の手順による。今のままでよい。10 秒を超える呼び出しは背景のタスクとタイマーの手順を通るので、往復が増える。Antigravity は `/runpr` の行の担い手ではなく（`.claude/commands/_context.md` の「Command routing」）、受け入れる。
-    -   OpenCode: `.claude/commands/_lib/harness.md` の OpenCode の規則 4 に、次を足す。シェルのツールの `timeout` にミリ秒で渡す。前景のコマンドが `timeout` を過ぎると、止まらずに背景に回る。これは OpenCode v2.4.3 の bash ツールの説明文に書かれており、2026-12-09 に確かめた（"When it expires, a foreground command moves to the background and a background command is stopped."）。背景に回ったときは、その呼び出しを失敗として扱う。後で届くその背景の結果の知らせは、古い結果として、どの手順の結果にも使わない。背景の `pr-state` は読み取りだけで、全体の上限の 8 分の内に終わる。背景の結果の知らせの形は、規則 11（`long-run`）が書くとおりである。
+    -   OpenCode: `.claude/commands/_lib/harness.md` の OpenCode の規則 4 に、次を足す。シェルのツールの `timeout` にミリ秒で渡す。前景のコマンドが `timeout` を過ぎると、止まらずに背景に回る。これは OpenCode v2.4.3 の bash ツールの説明文に書かれており、2026-12-09 に確かめた（"When it expires, a foreground command moves to the background and a background command is stopped."）。背景に回ったときは、その呼び出しを失敗として扱う。後で届くその背景の結果の知らせは、古い結果として、どの手順の結果にも使わない。背景の結果の知らせの形は、規則 11（`long-run`）が書くとおりである。
+        -   **残る危険:** 9 分で背景に回ったのは、全体の上限の 8 分を過ぎても `pr-state` が終わらなかったことを意味する。その背景の `pr-state` は止めずに残す。`.claude/commands/_lib/harness.md` の OpenCode の規則 11 は、背景のコマンドを止める方法として利用者の画面の操作しか挙げておらず、エージェントが止める方法は確かめていないためである。`pr-state` は読み取りだけで、書き込みも作業ツリーへの変更もしないので、これを受け入れる。
+        -   **ほかの手順との境:** この足し書きは `pr-state` の呼び出しに限る。`_lib/decide-tool.md` の状態の確認の呼び出しが背景に回ったときに止めることを求める規則（「A time limit of 10 minutes」）は変えない。
 
 ### 3.6. 型の概略
 
@@ -549,8 +557,8 @@ type prStateResults struct {
 2.  **項目の結果を読む位置:** 各項目の結果は、今その項目を読んでいる手順の位置で、今の規則で読む。終了コード `1` も、止まった項目の結果をその位置で読む。そのため、`list` が止まっても、それより前の手順の `mentions` の止まる結果（その報告の内容を含む）が先に当たる。今の手順で項目を読まない位置まで進まないうちは、その項目の結果を使わない。
     -   ステップ 3 の到着時の `list` と `ci-checks` は、今それを読む手順（未解決のスレッドの取得と CI の待機）まで持っておく。`mentions` と `review-state` の規則で待つことになったときは、その `list` と `ci-checks` の結果を、止まる結果も含めて捨てる。待った後に読み直すためである（6.2）。
 3.  **規則を当てる順序:** 1 回の読み取りの中では、次の順に当てる。
-    1.  項目ごとの止まる規則と、再試行の規則（`call-failed` の読み直しなど）。
-    2.  `headMatch`（下の表）。その読み取りのすべての項目について 1 を当て終えた後に読む。今 head を比べている位置（`.claude/commands/runpr.md:565-567`・`:948-949`）は、この順序に合わせる。ステップ 3 では、今は head の比べがメンションと `review-state` の規則（`:568-618`）より前にあるので、それらの止まる規則と再試行の規則の後に移す。ステップ 4 は、今の位置のままでこの順序になる。
+    1.  項目ごとの止まる規則と、再試行の規則（`call-failed` の読み直しなど）。当てるのは、今の位置で読む項目だけである。2 で持っておいた項目には、その項目を読む位置で当てる。
+    2.  `headMatch`（下の表）。今の位置で読む項目に 1 を当て終えた後に読む。ただし、`headMatch` に入る項目（`review-state` と `ci-checks`）のうち今の位置で読むのが持っておいた `ci-checks` だけのとき（待った後とステップ 4 から戻ったときの `--read list --read ci-checks --head <base>`）は、CI の待機の位置で、`ci-checks` に 1 を当てた後に読む。今 head を比べている位置（`.claude/commands/runpr.md:565-567`・`:948-949`）は、この順序に合わせる。ステップ 3 では、今は head の比べがメンションと `review-state` の規則（`:568-618`）より前にあるので、それらの止まる規則と再試行の規則の後に移す。ステップ 4 は、今の位置のままでこの順序になる。
     3.  そのほかの項目の規則（待つ、ステップ 3 に戻る、「LAST_REVIEWED」に戻る、続ける、など）。ステップ 4 の「状態の変化」の扱い（`.claude/commands/runpr.md:950-964`）は、今と同じく head の比べの後に当てる。
 
 | `headMatch` | 呼び出し側がすること |
@@ -560,7 +568,7 @@ type prStateResults struct {
 | `headMatch` がない（`review-state` か `ci-checks` を指定し、`head` が止まらなかったとき）、または表にない `result` と `reason` の組 | ツールの失敗として止まって報告する |
 | `undecided` の `base-call-failed` | `call-failed` と同じく、約 30 秒ごとに約 15 分まで読み直し、その後は止まって報告する |
 | `undecided` の `base-rejected` | `rejected` と同じく止まって報告する |
-| `undecided` の `no-item-head` | 止まって報告する（要件 AC-22）。1 の規則で読み直すか止まる `review-state` は、ここまで来ない |
+| `undecided` の `no-item-head` | 止まって報告する（要件 AC-22）。3 の順序で 1 を先に当てるので、読み直すか止まる `review-state` と `ci-checks`（`unreadable` のどの理由も、`ci-checks` の規則で読み直すか止まるかステップ 3 の最初に戻る）は、ここまで来ない |
 | `agreed` | 続ける |
 
 -   **`base-call-failed` と `base-rejected` と `ci-checks`:** このとき `ci-checks` も同じ理由の `unreadable` になる（3.4）。到着時でなければ、ふつうは 3.1 の `ci-checks` の規則が先に当たる。
@@ -662,7 +670,8 @@ flowchart LR
 | deferred のスレッドを移した後、通常の進め方への戻し、記録の commit の後 | `list` | なし | `list`（`:1147`・`:1641`・`:1753`） |
 | 直接実行した `/fixpr` の Phase 0 | `interaction-limits`・`mentions` | なし | `interaction-limits`・`mentions`（`.claude/commands/fixpr.md:423`・`:447`） |
 
--   **`--head` を渡す場面:** どれも `review-state` を読まない場面である（3.1 の組み合わせの誤りに当たらない）。渡す head は、PR の状態を確かめた head である。
+-   **`--head` を渡す場面:** どれも `review-state` を読まない場面である。`review-state` を `--head` と一緒に読むと、比べのもとが固定され、`review-state-head` の読み直しで `differed` が続きうるためである（3.1）。渡す head は、PR の状態を確かめた head である。
+-   **ステップ 4 から「LAST_REVIEWED」に戻るときの、もう一方の行の読み直し:** `runpr.md` は、依頼したレビューが終わった後、`LAST_REVIEWED` を両方の行の手動の `markers` の和にするため、必要ならもう一方の行の `review-state` を読み直す（`.claude/commands/runpr.md:1590-1592`）。これは `--read review-state`（もう一方の行）だけの `pr-state` で、`--head` なしで読み、スレッドと CI の読み直し（上の表の 4 行目）より前に行う。`headMatch` は 4.3 のとおりに読む。
 -   **ほかの文書の名指し:**
     -   `.claude/commands/_lib/simple-process.md:399`・`:487` の「今の `fixprguard list`」は、「今の `fixprguard pr-state` の `list` の項目」に書き換える。
     -   `.claude/commands/_lib/pr-review-escalation.md:63-64`・`:90` の、レビューの関所に当たる `fixprguard` のサブコマンドの一覧には、`pr-state` を足す。この一覧は、どの変更がレビューの関所の変更に当たるかを決めるものである。単独のサブコマンドの名前は、`pr-state` の項目として残す。
@@ -786,8 +795,8 @@ flowchart TD
 | テスト | 今の確かめ | 直し方 |
 |---|---|---|
 | `internal/devguard/fixpr_docs_test.go` の `TestRunprDocContract/head_before_checkout`（`:158-172`） | ステップ 1 で `head` → `interaction-limits` → `gh pr checkout` の順 | `--read head` と `--read interaction-limits` を含む `pr-state` の呼び出しが、`gh pr checkout` より前にある |
-| 同じファイルの `TestFixprguardCallSites`（`:283-342`） | 各ステップの単独のサブコマンドの呼び出し | 各ステップの `pr-state` の呼び出しのコードブロックから `--read` の値を取り出し、ステップごとに読む項目の集まりが今の行の集まりと同じであることを確かめる。`internal/devguard` は `package main` の `cmd/fixprguard` を読み込めないので、ここでは `--read` の値だけを取り出す。呼び出し全体が 3.1 の引数の検査に通ることは、`cmd/fixprguard/docs_test.go` が確かめる（次の行）（`fixpr.md` の Phase 0 は `interaction-limits` と `mentions`、ステップ 4 は `mentions` と `review-state` など）。`runpr.md` と `fixpr.md` に、単独の 6 つのサブコマンドのコードブロックの呼び出しがないことも確かめる |
-| `cmd/fixprguard/docs_test.go` の `TestDocumentedInvocationsParse`（`:353-385`） | 文書の呼び出しが解析に通り、使うサブコマンドがそろう | 呼ぶサブコマンドの一覧を `pr-state` に替え、文書ごとに読む項目の集まりも確かめる。`pr-state` の呼び出しは、3.1 の引数の検査の関数にも通す |
+| 同じファイルの `TestFixprguardCallSites`（`:283-342`） | 各ステップの単独のサブコマンドの呼び出し | 各ステップの `pr-state` の呼び出しのコードブロックから `--read` の値を取り出し、ステップごとに読む項目の集まりが今の行の集まりと同じであることを確かめる。`internal/devguard` は `package main` の `cmd/fixprguard` を読み込めないので、ここでは `--read` の値だけを取り出す。呼び出し全体が 3.1 の形の検査に通ることは、`cmd/fixprguard/docs_test.go` が確かめる（次の行）（`fixpr.md` の Phase 0 は `interaction-limits` と `mentions`、ステップ 4 は `mentions` と `review-state` など）。`runpr.md` と `fixpr.md` に、単独の 6 つのサブコマンドのコードブロックの呼び出しがないことも確かめる |
+| `cmd/fixprguard/docs_test.go` の `TestDocumentedInvocationsParse`（`:353-385`） | 文書の呼び出しが解析に通り、使うサブコマンドがそろう | 呼ぶサブコマンドの一覧を `pr-state` に替え、文書ごとに読む項目の集まりも確かめる。`pr-state` の呼び出しは、3.1 の形の検査にも通す。値はプレースホルダーなので、値の解析には通さない（プレースホルダーは `checkDocumentedReviewer` が確かめる） |
 | 同じファイルの `checkDocumentedReviewer`（`:279-322`）と `TestCheckDocumentedReviewer`（`:387-421`） | プレースホルダーの確かめ | `pr-state` の `--reviewer`・`--observed-bot`・`--request`・`--review`・`--review-request` のプレースホルダー（3.2）を足す |
 | 同じファイルの `TestGuideDescribesReviewerList`（`:471-505`） | `--reviewer LOGIN ...` の見出し | `pr-state` の節の見出しに `--reviewer LOGIN ...` を書く |
 
@@ -819,7 +828,7 @@ flowchart TD
 
 | 受け入れ基準 | 設計 |
 |---|---|
-| AC-01〜AC-04 | 3.1・3.2・3.3。要件 AC-04 は「`review-state` 以外の同じ項目が 2 つある」を誤りとする。本書は `--read review-state` の重複も誤りとし、複数の行は `--review` の繰り返しで指定する（要件 AC-03 を満たす）。`--head` と `--read review-state` の組み合わせも誤りとする（3.1） |
+| AC-01〜AC-04 | 3.1・3.2・3.3。要件 AC-04 は「`review-state` 以外の同じ項目が 2 つある」を誤りとする。本書は `--read review-state` の重複も誤りとし、複数の行は `--review` の繰り返しで指定する（要件 AC-03 を満たす）。`--head` と `--read review-state` の組み合わせは受け付けるが、文書の呼び出しでは使わない（3.1・6.1） |
 | AC-05・AC-06 | 1.1・3.3・3.5・7.2 |
 | AC-07 | 3.3・4.1・5.2・7.3 |
 | AC-08 | 1.2（H-05）・5.3 |
