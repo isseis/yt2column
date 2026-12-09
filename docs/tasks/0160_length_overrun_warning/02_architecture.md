@@ -37,6 +37,7 @@
 -   **CLI の警告の行の位置:** `reportStepSummary` の直後に出す（H-06）。記事を公開した報告と、その記事についての知らせを並べ、費用の行の塊を分けないためである。今の `job.Result.Warnings`（`internal/job/job.go:72-76`。キャッシュの整理と削除の失敗を `[]error` で運び、`cmd/yt2column/run.go:350-352` が要約の前に出す）は使わない。あちらは実行の後始末の失敗で、こちらは記事が型として持つ値だからである。ADR: なし。
 -   **ビューアの数の表示:** 表示の言語の数の書式で示し、単位は「文字」とする。カタログの関数が数を受け取り、中で今ある `formatCount`（`extension/src/core/i18n/locale.ts:38`）を使って `4,213` のように桁を区切る。ポップアップの選択範囲の字数（`extension/src/core/i18n/ja.ts:73-74` の `selectionSize`）と同じ形・同じ単位にするためである。ADR: なし。
 -   **テストの作り方:** 拡張とほかのパッケージのテストは、警告を持つ記事を本物の writer で作る。extjob は開発用の fake の `overlong` を `Run` に通し（今の `internal/extjob/run_test.go:276-296` の作り）、CLI は今の `newRunEnv`（`cmd/yt2column/run_test.go:109`）の fake の LLM に、`respondWith`（同 149-164 行目）で上限を超える応答を返させる。writer に警告を作る補助を足さないので、「値を作れるのは writer だけ」が保たれる。ADR: なし。
+-   **CLI の警告の行の扱い:** 行の文言は人が読むための表示とし、cli.md に安定した契約ではないと書く。行の形を契約にすると、上限や文言の見直しのたびに契約の変更になるためで、終了コード 0 と `--out` のファイルという、スクリプトが頼れる結果は要件で決まっている。公開が失敗した実行では行を出さない（§3.6）。実行は失敗で終わり、記事が公開されないためである。どちらもこのタスクの CLI の表示を閉じた範囲で決め、ほかのタスクを縛らないので、ADR は作らない。
 
 ### 1.3. 設計への申し送りへの対応
 
@@ -171,7 +172,7 @@ flowchart TD
 | `extension/src/ui/renderViewer.ts` | `ViewerElements`（32 行目）、`renderViewer`、`stateSummary` | `ViewerElements` に警告の要素を足し、描き、状態の要約に警告の文を足す（§3.4） |
 | `extension/src/viewerApp.ts` | `findViewerElements`（117-149 行目）が骨組みの要素を id で探し、1 つでも欠ければ何も返さない | 警告の要素を探す対象に足す |
 | `extension/test/style.test.ts` | 警告の色のコントラストを、規則のセレクタの一覧で確かめる（322-330 行目ほか） | ビューアの警告のセレクタを一覧に足す（§3.4） |
-| 文書 | 要件書 F-005 が挙げる箇所が、超過を失敗と述べる | 要件書 AC-25〜AC-28 のとおり直す。cli.md には、警告の行の文言が安定した契約ではないことと、失敗に戻すフラグがないことも書く（§3.6）。ADR-0002 の「食い違い」の項を消す（§8） |
+| 文書 | 要件書 F-005 が挙げる箇所が、超過を失敗と述べる | 要件書 AC-25〜AC-28 のとおり直す。cli.md には、警告の行の文言が安定した契約ではないことと、失敗に戻すフラグがないことも書く（§3.6）。ADR-0002 の「食い違い」の項を、食い違いを直す PR の中で直す（§8） |
 
 `extension/src/ui/renderJob.ts`（ポップアップと共有する描画）、`extension/src/viewer.ts`、`internal/pipeline`、`internal/publisher` は変えない。
 
@@ -285,7 +286,7 @@ SW の送り直しの判定（`jobCoordinator.ts:191`）は、記録の記事と
     -   ja: `本文が {bodyChars} 文字で、上限の {limit} 文字を超えています。`
     -   en: `The article body is {bodyChars} characters, over the {limit}-character limit.`
 -   **色と形:** 段落の背景を `--warn-bg`、文を `--warn-text`、記号を `--warn` にする。ポップアップの警告の行（`.check-row-warning`）と同じ色の組み合わせである。ただし、記号の色の規則（`.check-icon-warning`）はポップアップだけが読む `style.css` にあるので、ビューアの規則は `viewer.css` に、要素の id の下のセレクタ（`#length-warning` と `#length-warning .check-icon`）として置く。`style.test.ts` の一覧の `--warn-text`/`--warn-bg`（4.5:1）の組に `#length-warning` を、`--warn`/`--warn-bg`（3:1）の組に `#length-warning .check-icon` を足し、ライトとダークの両方で確かめる（要件書 AC-15・AC-16）。ポップアップの `style.css` は変えない。アニメーションは加えない。
--   **告知:** `stateSummary`（`renderViewer.ts:247`）は、状態の文の後に、示す記事が警告を持つときだけ警告の文を足す。状態の要約は 1 つの告知領域（`#state-status`）に 1 回で書かれ、文が変わったときだけ書き直される（`renderJob.ts:205` の `writeStatusSummary`）。そのため、実行中のビューアで記事が完成したときは、完成の文と警告の文が同じ書き込みで告知され、どちらも失われない。後から開いたビューアでも、警告の文は完成の文と同じ要約に入り、既存の記事の告知と同じ扱いになる（要件書 AC-14）。最初の描画で埋めた告知領域を読み上げるかは支援技術とブラウザによるので、§7.2 の手の確認で確かめる。フォーカスは動かさない。
+-   **告知:** `stateSummary`（`renderViewer.ts:247`）は、状態の文の後に、示す記事が警告を持つときだけ警告の文を足す。状態の要約は 1 つの告知領域（`#state-status`）に 1 回で書かれ、文が変わったときだけ書き直される（`renderJob.ts:205` の `writeStatusSummary`）。そのため、実行中のビューアで記事が完成したときは、完成の文と警告の文が同じ書き込みで告知領域に入る。領域の中身を入れ替えたときに支援技術が両方の文を読み上げるかは、支援技術とブラウザによる。後から開いたビューアでも、警告の文は完成の文と同じ要約に入り、既存の記事の告知と同じ扱いになる（要件書 AC-14）。最初の描画で埋めた告知領域を読み上げるかも同じなので、どちらの場合も §7.2 の手の確認で確かめる。フォーカスは動かさない。
 -   **ポップアップ:** `renderJob.ts` を変えないので、ポップアップの表示と告知は、警告を持たない完成の記録と同じである（要件書 AC-11）。
 -   **保存とコピー:** 保存は `article.file`、コピーは `article.markdown` を使い、警告の欄を読まない（要件書 AC-10）。
 
@@ -440,9 +441,9 @@ sequenceDiagram
     `--no-shorten` で上限を超える応答を使う今のテスト（`run_test.go` の「--no-shorten keeps an over-long body」や、`longGeneratedText` を使う費用と使用量のテスト）は、警告の行が 1 行増える。行を部分一致や接頭辞で選ぶテストは変えずに通るが、標準エラー出力の全体と比べるテストがあれば直す。
 
     実装の際に消すほかないテストが見つかったときは、[CLAUDE.md](../../../CLAUDE.md) の「Deleting a test is a claim that must be checked」に従い、単独のコミットにしてカバレッジを比べる。
--   **extjob:** 警告を持つ記事の結果が `lengthWarning` を持ち、持たない記事の結果が欄を持たないこと（AC-07・AC-08）。結果の大きさの検査が欄を数えること。
+-   **extjob:** 警告を持つ記事の結果が `lengthWarning` を持ち、持たない記事の結果が欄を持たないこと（AC-07・AC-08）。結果の大きさの検査は、`articleResult` が返す JSON そのものを測る今の作り（§3.2）のままなので、欄を数えることは作りで保たれる。上限の近くの記事に警告を付けるテストは作らない。
 -   **devfake:** `overlong` の下書きと縮めた本文が上限を超え、縮めた本文が下書きより短いこと。`-fail-at shorten` を `overlong` で受理すること。`overlong` の記事が警告を持つこと（extjob か開発用のコマンドのテストで）。
--   **CLI:** 警告を持つ記事で、`--out` のファイルが警告を持たない記事と同じ書式で、警告の行が出て、終了コードが 0 で、キャッシュが消えること（AC-18）。警告を持たない記事で行が出ないこと（AC-22）。行が記事の文字列を含まないこと（AC-24、今の `requireSafeOutput` を使う）。
+-   **CLI:** 警告を持つ記事で、`--out` のファイルが警告を持たない記事と同じ書式で、警告の行が出て、終了コードが 0 で、キャッシュが消えること（AC-18）。警告を持たない記事で行が出ないこと（AC-22）。行が記事の文字列を含まないこと（AC-24）。今の `requireSafeOutput` は秘密の文字列と行の頭しか見ないので、それには頼らない。警告の行の全体が、固定の文と 2 つの数からなる期待の行と一致することと、標準エラー出力が fake の応答の題名と本文の文字列を含まないことを確かめる。
 -   **拡張の形の検査:** `articleResult` が AC-30 の形だけを受理すること。欄の追加の値、値の欠け、整数でない値、0 と負の値、字数が上限以下の値を拒否すること。3 つの境界で、拒否が `result_shape`・知らせの拒否・記録なしになること（AC-31〜AC-33）。完成でない状態が欄を持てないこと（AC-34）。
 -   **ビューア:** 警告を持つ記録と `unstored` の記事で要素と文を示し、持たないときは示さず告知もしないこと（AC-09）。完成の文と警告の文が同じ状態の要約に入ること（AC-14）。ja と en のカタログに文があること（AC-12）。保存とコピーの内容が警告を含まないこと（AC-10）。
 -   **ポップアップ:** 警告を持つ完成の記録の表示と告知が、警告を持たない記録と同じであること（AC-11）。
@@ -452,7 +453,7 @@ sequenceDiagram
 
 ### 7.2. 統合テスト・手動の確認
 
--   `make ext-build-dev FAKE_ARTICLE=overlong` の拡張で、ビューアの警告の表示、ライトとダークの見た目、スクリーンリーダーでの告知、閉じたタブの復元と読み込み直しの後の表示を手で確かめる（AC-09・AC-14〜AC-17）。
+-   `make ext-build-dev FAKE_ARTICLE=overlong` の拡張で、ビューアの警告の表示、ライトとダークの見た目、スクリーンリーダーでの告知（実行中のビューアで完成したときに完成の文と警告の文の両方が読まれることと、後から開いたビューアでの告知）、閉じたタブの復元と読み込み直しの後の表示を手で確かめる（AC-09・AC-14〜AC-17）。
 -   本物の LLM の呼び出しは行わない。
 
 ### 7.3. セキュリティテスト
@@ -475,7 +476,7 @@ sequenceDiagram
 1.  **拡張:** 形の検査（`withOptional` の移動を含む）、ビューアの表示、カタログ、CSS とそのテスト。この項目の時点では Go がまだ欄を出さないので、テストは欄を持つ値を直接作って確かめる。
 2.  **Go:** writer（`LengthWarning`、最終の字数の確認、`ErrTooLong`・`checkReusedReviewLength`・`reusedChainUsage` の削除）、CLI（警告の行とヒントの削除）、extjob（`ArticleResult` の欄）、開発用の fake の `overlong`、既存のテストの書き換え。`ErrTooLong` を消すと CLI がビルドできなくなり、writer と extjob は上の制約で同じ PR に入るので、1 つの項目にする。
 3.  **文書:** cli.md・generation.md・project_overview.md・claude_output_limit.md・production_profile.md・INSTALL.md・development.md（開発用のコマンドとビルドの表、ジョブの記録の節）を直す。振る舞いを変える項目と同じ PR に入れてもよい。
-4.  **ADR の後始末:** 最後に、[ADR-0002](../../dev/adr/0002-post-generation-steps.md) の「食い違い」の項を消す（編集上の訂正の第 2 種）。コードと文書が決定に合った後でなければ消せないためである。
+4.  **ADR の食い違いの項:** [ADR-0002](../../dev/adr/0002-post-generation-steps.md) の「食い違い」の項は、コードと 4 つの文書を挙げている。[ADR の規約](../../dev/conventions/adr.md) の「Discrepancy statements」のとおり、食い違いを直す PR がその PR の中で項を直す。項目 2 と項目 3 を別の PR にするときは、Go の PR が項を残る文書だけを述べる形に書き換え、最後の文書を直す PR が項を消す。同じ PR にするときは、その PR が項を消す。
 
 ## 9. 将来の拡張性 (Future Extensibility)
 
