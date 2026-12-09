@@ -12,22 +12,27 @@
 
 ## 1. 設計の全体像 (Design Overview)
 
-本書は、[01_requirements.md](01_requirements.md)（以下「要件書」）が定める `fixprguard mentions` の 3 つの読み取りの並列化を設計する。対象は `internal/fixprguard` の `PRMentions` の中の進め方と、そのテストに使う偽の runner である。行番号は `origin/main` `317bd2df` で確かめた。以下の行番号もすべて同じである。
+本書は、[01_requirements.md](01_requirements.md)（以下「要件書」）が定める `fixprguard mentions` の 3 つの読み取りの並列化を設計する。対象は、`internal/fixprguard` の `PRMentions` の中の進め方と、そのテストに使う偽の runner である。行番号は `origin/main` `317bd2df` で確かめた。以下の行番号もすべて同じである。
 
 ### 1.1. 設計原則
 
 -   **変えるのは 3 つの読み取りの進め方だけ:** `repo` と `user` の段は、今と同じく直列に先に読む（AC-02）。その後の会話コメント・行コメント・PR レビューの 3 つの読み取りを、それぞれ別の goroutine で同時に始める（AC-01）。1 つの読み取りの中のページは、今と同じく `restPages`（`internal/fixprguard/review_state.go:689-713`）が 1 ページ目から順に読む。
--   **結果は直列の順に組み立てる:** 3 つの読み取りの結果は、終わった順ではなく、直列の順（`issue-comments` → `line-comments` → `reviews`）に並べた固定の表に入れる。出力の `mentions` の順序（AC-03）と、返す `stage` の選び方（AC-05）は、この表の順だけで決める。
--   **取り消すのは順が後の段だけ:** ある段が失敗したら、それより順が後で、まだ終わっていない段だけを取り消す。順が前の段は終わるまで待つ（§3.3、H-02）。
--   **取り消したことは調整役が記録する:** 読み取りを取り消したかどうかは、取り消した側（§3.1 の調整役）が記録する。エラーの種類や context の状態から推し量らない（`CLAUDE.md`「Declare, don't infer」）。
+-   **結果は直列の順に組み立てる:** 3 つの読み取りの結果は、終わった順ではなく、直列の順（`issue-comments` → `line-comments` → `reviews`）に並んだ「結果の枠」（§1.2 で定義）に入れる。出力の `mentions` の順序（AC-03）と、返す `stage` の選び方（AC-05）は、この枠の順だけで決める。
+-   **失敗が 1 つでもあれば `ok` を返さない:** `ok` を返すのは、3 つの枠がどれも成功のときだけである。それ以外は、失敗した枠のうち直列の順で最初のものを `stage` として返す（§3.2）。
+-   **取り消すのは順が後の読み取りだけ:** ある読み取りが失敗したら、それより順が後で、まだ結果が届いていない読み取りだけを取り消す。順が前の読み取りは終わるまで待つ（§3.3、H-02）。
 -   **理由は読み取りが終わった時点で決める:** 失敗した読み取りの `reason` は、その読み取りが戻った直後に、その読み取りの goroutine の中で決める（AC-06）。
 -   **起動した `gh` がすべて戻るまで返さない:** `PRMentions` は、3 つの読み取りの goroutine がすべて戻るのを待ってから結果を返す（AC-12）。
--   **共有の部品は変えない:** 読み取りごとに別の `reviewReader` を使う（§3.1、H-01）。`reviewReader` の型、`restGet`・`restPages`・`readUser` と、`review-state` の処理は変えない（AC-10）。
--   **標準ライブラリだけで書く:** goroutine・`context`・チャネル・`sync` だけを使う（要件書 §5）。
+-   **共有の部品は変えない:** 読み取りごとに別の `reviewReader` を使う（§3.1、H-01）。`reviewReader` の型、`restGet`・`restPages`・`readUser`、`review-state` の処理は変えない（AC-10）。
+-   **標準ライブラリだけで書く:** 本番のコードは goroutine・`context`・チャネルだけを使い、テストは `testing/synctest` も使う（要件書 §5）。
 
-### 1.2. 概念モデル
+### 1.2. 用語と概念モデル
 
-`mentions` の読み取りは、直列の 2 段（`repo`・`user`）と、同時に進む 3 つの読み取りに分かれる。3 つの読み取りの結果は、直列の順の表に集まる。
+本書では、次の 2 つの語を区別して使う。
+
+-   **読み取りの表:** 3 つの読み取りを直列の順に並べた表。各行は、段（`MentionScanStage`）と、その段の読み取りを行う関数の組である。関数は、その呼び出しの `user` と `req` を使うので、表は `PRMentions` の呼び出しごとに作る。
+-   **結果の枠:** 読み取りの表の行と同じ順に並ぶ、3 つの置き場所。各読み取りの結果（成功して読んだ項目、または失敗とその理由）を入れる。
+
+「段」は出力の `stage` が示す単位（要件書 §6）であり、「読み取り」はその段で行う、全ページの読み取りの処理を指す。取り消すのは読み取りであり、返すのは段である。本書の「取り消す」は、要件書の「中断する」と同じ意味である。また、本書の「偽の runner」は、要件書の「偽の実行器」と同じものを指す。H-01〜H-04 は、要件書の段階で挙がった設計への申し送り（[design_handoff.md](design_handoff.md)）の番号であり、本書での扱いは §3.7 にまとめる。
 
 ```mermaid
 flowchart LR
@@ -40,25 +45,25 @@ flowchart LR
     IC["読み取り issue-comments"]
     LC["読み取り line-comments"]
     RV["読み取り reviews"]
-    TABLE[("結果の表<br>(直列の順に 3 枠)")]
+    SLOTS[("結果の枠<br>(直列の順に 3 つ)")]
     OUT[("MentionScanResult")]
 
     REPO --> USER
     USER --> IC
     USER --> LC
     USER --> RV
-    IC --> TABLE
-    LC --> TABLE
-    RV --> TABLE
-    TABLE --> OUT
+    IC -.->|"結果"| SLOTS
+    LC -.->|"結果"| SLOTS
+    RV -.->|"結果"| SLOTS
+    SLOTS -.->|"組み立て"| OUT
 
     class REPO,USER process
     class IC,LC,RV enhanced
-    class TABLE,OUT data
+    class SLOTS,OUT data
 
     subgraph Legend["凡例"]
-        L1["今のまま変えない段"]
-        L2["本タスクで同時に進める読み取り"]
+        L1["変えない部品"]
+        L2["本タスクで変える・足す部品"]
         L3[("データ")]
     end
     class L1 process
@@ -66,16 +71,16 @@ flowchart LR
     class L3 data
 ```
 
-矢印 A → B は、「B は A が成功して終わった後に始まる」か、「A の結果が B に入る」ことを表す。`user` から 3 つの読み取りへの 3 本の矢印は、3 つが互いを待たずに始まることを表す。
+実線の矢印 A → B は、「B は A が成功して終わった後に始まる」ことを表す。`user` から 3 つの読み取りへの 3 本の実線は、3 つが互いを待たずに始まることを表す。点線の矢印 A ⇢ B は、A の結果が B に入ることを表す。
 
 ### 1.3. 設計の際に決めたこと（2026-12-09）
 
--   **失敗したときの取り消しの範囲（H-02）:** 段 k の読み取りが失敗したら、k より順が後で、まだ終わっていない段だけを取り消す。k より順が前の段は、終わるまで待つ。返す段は、取り消しで終わったもの以外の失敗のうち、順が最も前のものとする（§3.2・§3.3）。理由: 順が前の段を取り消すと、その段が取り消しによる `call-failed` で終わり、直列のときと違う `stage` と `reason` を返しうる（AC-05・AC-11）。逆に、何も取り消さずに 3 つとも待つ案は仕組みが単純だが、失敗が決まった後も、最長で期限（2 分）まで待つことがある。人は推奨どおりに選んだ。ADR: なし（`PRMentions` の中で閉じ、ほかのタスクや部品を縛らない）。
--   **読み取りごとの `reviewReader`（H-01）:** 3 つの読み取りは、それぞれ専用の `reviewReader` を使う。3 つとも、`g`・`repo`・`pr` には同じ値を入れる。理由: `restGet` が書き込む `r.now`（`review_state.go:656`）を、3 つの読み取りが共有しなくなる。共有の部品を変えないので、`review-state` の振る舞いが変わらない（AC-10）。`r.now` への書き込みを排他制御で守る案は、`review_state.go` を変えることになり、AC-10 を確かめる範囲が広がるので採らない。人は推奨どおりに選んだ。ADR: なし（同上）。
--   **テストに使う偽の runner（H-03）:** `internal/cmdrunner/testutil` に、新しい偽の runner を足す（§3.4）。既存の `Fake` は変えない。理由: `Fake` は 29 のテストファイルが使う部品で、直列を前提にしている（`internal/cmdrunner/testutil/mocks.go:32-81`）。これに手を入れると、ほかのテストの振る舞いが変わりうる。`cmd/fixprguard` のテスト（`TestMentionsRun`、`cmd/fixprguard/main_test.go:751`）も同じ偽の runner を使うので、`internal/fixprguard` のテストの中だけに置く案は採らない。人は推奨どおりに選んだ。ADR: なし（テストだけの部品で、ほかのタスクを縛らない）。
+-   **失敗したときの取り消しの範囲（H-02）:** ある読み取りが失敗したら、それより順が後で、まだ結果が届いていない読み取りだけを取り消す。順が前の読み取りは、終わるまで待つ。返す段は、失敗した枠のうち直列の順で最初のものとする（§3.2・§3.3）。理由: 順が前の読み取りを取り消すと、その読み取りが取り消しによる `call-failed` で終わり、直列のときと違う `stage` と `reason` を返しうる（AC-05・AC-11）。逆に、何も取り消さずに 3 つとも待つ案は仕組みが単純だが、失敗が決まった後も、最長で期限（2 分）まで待つことがある。人は推奨どおりに選んだ。ADR: なし（`PRMentions` の中で閉じ、ほかのタスクや部品を縛らない）。
+-   **読み取りごとの `reviewReader`（H-01）:** 3 つの読み取りは、それぞれ専用の `reviewReader` を使う。`g`・`repo`・`pr` には、3 つとも同じ値を入れる。理由: `restGet` が書き込む `r.now`（`review_state.go:656`）を、3 つの読み取りが共有しなくなる。共有の部品を変えないので、`review-state` の振る舞いが変わらない（AC-10）。`r.now` への書き込みを排他制御で守る案は、`review_state.go` を変えることになり、AC-10 を確かめる範囲が広がるので採らない。人は推奨どおりに選んだ。ADR: なし（同上）。
+-   **テストに使う偽の runner（H-03）:** `internal/cmdrunner/testutil` に、新しい偽の runner を足す（§3.4）。既存の `Fake` は変えない。理由: `Fake` は多くのパッケージのテストが使う部品で、直列を前提にしている（`internal/cmdrunner/testutil/mocks.go:32-81`）。これに手を入れると、ほかのテストの振る舞いが変わりうる。`cmd/fixprguard` のテスト（`TestMentionsRun`、`cmd/fixprguard/main_test.go:751`）も同じ偽の runner を使うので、`internal/fixprguard` のテストの中だけに置く案は採らない。人は推奨どおりに選んだ。ADR: なし（テストだけの部品で、ほかのタスクを縛らない）。
 -   **H-04（二次レート制限）は新たに決めることがない:** 制限の応答を区別しないこと、`/runpr` の呼び直しの間隔を変えないことは、要件定義で決まっている（要件書 §1・4.3）。本書は、それが出力の契約を変えないことを §5.3 で確かめるだけである。
 
-本書のどの決定も、[ADR-0014](../../dev/adr/0014-deterministic-checks-in-go.md) の決定 3 にある例外（すでに行っている読み取りだけの `gh` の呼び出しを同時に進める変更は、契約を変えない）の中にある。例外そのものは、要件定義の PR（#1385）で ADR-0014 に加えた。本書は、ADR を新しく作ることも、変えることもしない。
+本書のどの決定も、[ADR-0014](../../dev/adr/0014-deterministic-checks-in-go.md) の決定 3 にある例外（すでに行っている読み取りだけの `gh` の呼び出しを同時に進める変更は、契約を変えない）の範囲に収まる。例外そのものは、要件定義の PR（#1385）で ADR-0014 に加えた。本書は、ADR を新しく作ることも、変えることもしない。
 
 ## 2. システム構成 (System Structure)
 
@@ -85,36 +90,32 @@ flowchart LR
 flowchart LR
     classDef process fill:#fff1e6,stroke:#ff7f0e,stroke-width:1px,color:#8a3e00;
     classDef enhanced fill:#e8f5e8,stroke:#2e8b57,stroke-width:2px,color:#006400;
-    classDef newpkg fill:#ffe8f5,stroke:#d946ef,stroke-width:2px,color:#701a75;
 
     CMD["cmd/fixprguard<br>mentions"]
     PM["fixprguard.GitHub<br>PRMentions"]
-    RR["reviewReader<br>(読み取りごとに 1 つ)"]
+    RR["reviewReader"]
     RUN["cmdrunner.InputRunner"]
     GH["gh"]
-    ROUTER["cmdrunnertestutil<br>の新しい偽の runner"]
+    CF["cmdrunnertestutil<br>ConcurrentFake"]
 
     CMD -->|"呼ぶ"| PM
-    PM -->|"作って使う"| RR
+    PM -->|"読み取りごとに作って使う"| RR
     RR -->|"呼ぶ"| RUN
     RUN -->|"起動する"| GH
-    ROUTER -.->|"テストで RUN に代わる"| RUN
+    CF -.->|"テストで RUN に代わる"| RUN
 
-    class CMD,RUN,GH process
-    class PM,RR enhanced
-    class ROUTER newpkg
+    class CMD,RR,RUN,GH process
+    class PM,CF enhanced
 
     subgraph Legend["凡例"]
         L1["変えない部品"]
-        L2["本タスクで変える部品"]
-        L3["本タスクで足すテストの部品"]
+        L2["本タスクで変える・足す部品"]
     end
     class L1 process
     class L2 enhanced
-    class L3 newpkg
 ```
 
-実線の矢印 A → B は、A が B を呼ぶか作ることを表す。`cmd/fixprguard` → `PRMentions`（`cmd/fixprguard/main.go:724-731`）、`PRMentions` → `reviewReader`（`internal/fixprguard/mentions.go:210`）、`reviewReader` → runner（`review_state.go:603`・`:638`、`internal/fixprguard/github.go:68-76` の `runGH` を通る）は今もある関係である。点線の矢印は、テストでの置き換えを表す。`reviewReader` を緑にしたのは、型を変えるからではない。1 つの呼び出しで作る数が 1 つから 4 つ（`user` の段に 1 つ、3 つの読み取りに 1 つずつ）に変わるからである。
+実線の矢印 A → B は、A が B を呼ぶか作ることを表す。`cmd/fixprguard` → `PRMentions`（`cmd/fixprguard/main.go:728`）、`PRMentions` → `reviewReader`（`internal/fixprguard/mentions.go:210`）、`reviewReader` → runner（`review_state.go:603`・`:638`。`internal/fixprguard/github.go:68-76` の `runGH` を通る）は、今もある関係である。本タスクで変わるのは、`PRMentions` が作る `reviewReader` の数（1 つから、`user` の段で 1 つ、3 つの読み取りで 1 つずつの計 4 つ）だけである。点線の矢印は、テストでの置き換えを表す。
 
 ### 2.2. 変えるファイルと既存コードとの関係
 
@@ -127,13 +128,16 @@ flowchart LR
 | `internal/fixprguard/review_state.go` | `reviewReader`・`restGet`・`restPages`・`readUser` を、`review-state` と `mentions` で共有する | 変えない（AC-10） |
 | `internal/fixprguard/types.go:21` の `Protocol` | `12` | 変えない（AC-08） |
 | `cmd/fixprguard` のテストでないコード | `mentions` の引数・出力・終了コードを決める | 変えない（AC-08） |
-| `internal/cmdrunner/testutil/mocks.go` | 直列の偽の runner `Fake` を持つ | `Fake` は変えない。§3.4 の新しい型を、同じパッケージに足す（新しいファイル） |
+| `internal/cmdrunner/testutil/mocks.go` | 直列の偽の runner `Fake` と `Step`・`TB` を持つ | 変えない |
+| `internal/cmdrunner/testutil/concurrent.go`（新しいファイル） | ない | §3.4 の `ConcurrentFake` を置く。`mocks.go` と同じく、ビルドタグ `test` を付ける |
+| `internal/cmdrunner/testutil/concurrent_test.go`（新しいファイル） | ない | `ConcurrentFake` 自身のテスト（§7.1） |
 | `internal/fixprguard/mentions_test.go` | `msInput.steps`（162-211 行）が直列の手順を作り、`runMentionsCtx`（218-229 行）が `Fake` に渡す | 偽の runner の作りと呼び出し方だけを変える（AC-13、§7.2）。並列化のテストを足す（§7.1） |
-| `cmd/fixprguard/main_test.go` の `TestMentionsRun` と、`cmd/fixprguard/test_helpers.go` の `newTestRun`（284-299 行） | `newTestRun` は `gh` の手順を `Fake` に渡す | `TestMentionsRun` の `ok` の事例だけ、新しい偽の runner を `gh` として渡す（AC-13）。そのための入口を `newTestRun` の周りに足す |
+| `cmd/fixprguard/test_helpers.go` | `newTestRun`（284-299 行）が `gh` の手順を `Fake` に渡す | `newTestRun` の引数と振る舞いは変えない。`gh` に任意の `cmdrunner.InputRunner` を渡せる補助を、別の関数として足す |
+| `cmd/fixprguard/main_test.go` の `TestMentionsRun` | 2 つの事例とも `Fake` を使う | 事例の表に、`gh` の runner を持つ項目を足す。`ok` の事例だけ `ConcurrentFake` を使う（AC-13） |
 | `docs/dev/guides/fixprguard_guide.md` の 5 章 `mentions`（432 行からの節） | 直列を前提に書いている | AC-09 の 2 点を書き足す（§3.6） |
-| `docs/dev/conventions/package_reference.md:148` | `internal/cmdrunner/testutil` の行が `Fake` だけを挙げる | 新しい型を書き足す |
+| `docs/dev/conventions/package_reference.md:148` | `internal/cmdrunner/testutil` の行が `Fake` だけを挙げる | `ConcurrentFake` を書き足す |
 
-`internal/cmdrunner/testutil` は、ビルドタグ `test` の付いたテスト専用のパッケージである（`mocks.go:1`）。AC-08 は、`fixprguard` のコードの差分を「`mentions` の 3 つの読み取りを進める処理」と「テスト」に限っている。新しい偽の runner はテストの側に数える。
+`internal/cmdrunner/testutil` は、ビルドタグ `test` の付いたテスト専用のパッケージである（`mocks.go:1`）。AC-08 は、`fixprguard` のコードの差分を「`mentions` の 3 つの読み取りを進める処理」と「テスト」に限っている。`ConcurrentFake` はテストの側に数える。
 
 ### 2.3. データの流れ
 
@@ -157,7 +161,7 @@ sequenceDiagram
         P->>I: 開始（専用の reviewReader と取り消し用の context）
         I->>G: issues/N/comments の各ページ
         G-->>I: 応答
-        I-->>P: 結果（findings）
+        I-->>P: 結果
     and
         P->>L: 開始
         L->>G: pulls/N/comments の各ページ
@@ -169,89 +173,84 @@ sequenceDiagram
         G-->>R: 応答
         R-->>P: 結果
     end
-    P->>P: 3 つの結果がそろうまで待ち、直列の順に組み立てる
+    P->>P: 3 つの結果がそろうまで待ち、結果の枠の順に組み立てる
     P-->>C: MentionScanResult
 ```
 
-実線の矢印は呼び出しか開始を、破線の矢印は戻りを表す。`par` の 3 つの枠は、互いの終わりを待たずに進む。
+実線の矢印は呼び出しか開始を、破線の矢印は戻りを表す。`par` の 3 つの区画は、互いの終わりを待たずに進む。
 
 ## 3. コンポーネント設計 (Component Design)
 
 ### 3.1. 読み取りの表と調整役
 
-`PRMentions` の中に、3 つの読み取りを直列の順に並べた固定の表を置く。表の各行は、段（`MentionScanStage`）と、その段の読み取りを行う関数の組である。関数は、渡された `reviewReader` を使って `scanCommentMentions` か `scanReviewMentions` を呼ぶ。
-
 ```go
-// mentionRead is one of the three reads, in serial order.
+// mentionRead is one row of the read table, in serial order.
 type mentionRead struct {
 	stage MentionScanStage
 	scan  func(ctx context.Context, r *reviewReader) ([]MentionFinding, *reviewError)
 }
 
-// mentionReadResult is what one read ended with. reason is judged when the
-// read returns (AC-06); cancelled is set only by the coordinator, when it
-// cancelled this read after an earlier read in serial order failed (AC-11).
+// mentionReadResult is what one read ended with. reason is set only when
+// failed is true, and is judged when the read returns (AC-06).
 type mentionReadResult struct {
-	findings  []MentionFinding
-	failed    bool
-	reason    UnreadableReason
-	cancelled bool
+	findings []MentionFinding
+	failed   bool
+	reason   UnreadableReason
 }
 ```
 
-**調整役**は、`PRMentions` を呼んだ goroutine そのものである。次のことを受け持つ。
+`scan` は、渡された `reviewReader` で `scanCommentMentions` か `scanReviewMentions`（`mentions.go:329-421`）を呼ぶ。
 
--   **context の組み立て:** 呼び出し全体の期限の context（`mentions.go:202`、以下「期限の context」）から、読み取りごとに取り消せる context を 1 つずつ作る。`runGH` が呼び出しごとに足す期限（`github.go:69`）は、今のまま残る。この期限は、期限の context より後には来ない。
--   **読み取りの開始:** 表の 3 行それぞれについて、専用の `reviewReader`（`g`・`repo`・`pr` は `user` の段のものと同じ値）と、その読み取りの context を渡して goroutine を始める。3 つとも、ほかの読み取りの終わりを待たずに始める（AC-01）。同時に走る `gh` は、各読み取りの goroutine が 1 本ずつなので 3 つまでである。
--   **結果の受け取り:** 各 goroutine は、読み取りが戻った直後に、失敗なら期限の context を見て `reason` を決める（今の `mentionFailureReason`、`mentions.go:274-279` と同じ判定）。そして、表の行の番号と結果を、調整役に 1 つのチャネルで送る。調整役は、結果を表の同じ番号の枠に入れる。
--   **取り消し:** 調整役が受け取った結果が失敗で、その枠に取り消しの記録がないとき、それより順が後で、まだ結果が届いていない枠のすべてに取り消しの記録を付け、その読み取りの context を取り消す（§3.3）。
--   **待ち合わせと組み立て:** 3 つの結果がすべて届いてから、§3.2 の規則で結果を組み立てて返す。各 goroutine は、その読み取りの最後の `gh` が戻った後で結果を送る。このため、結果がすべて届いた時点で、起動した `gh` はすべて戻っている（AC-12）。
+調整役は、`PRMentions` を呼んだ goroutine そのものである。次のことを受け持つ。
 
-取り消しの記録と結果の表は、調整役の goroutine だけが読み書きする。各読み取りの goroutine は、自分の `reviewReader` と、チャネルへの送信だけを使う。これにより、データの競合が起きない（`make test` の `-race` で確かめる、§7.1）。
+-   **context の組み立て:** 呼び出し全体の期限の context（`mentions.go:202`、以下「期限の context」）から、読み取りごとに取り消せる context を 1 つずつ作る。`runGH` が呼び出しごとに足す期限（`github.go:69`）は今のまま残る。この期限が、期限の context の期限を超えることはない。
+-   **読み取りの開始:** 読み取りの表の 3 行それぞれについて、専用の `reviewReader`（`g`・`repo`・`pr` は `user` の段のものと同じ値）と、その読み取りの context を渡して goroutine を始める。3 つとも、ほかの読み取りの終わりを待たずに始める（AC-01）。各 goroutine は `gh` を 1 本ずつ順に起動するので、同時に走る `gh` は 3 つまでである。
+-   **結果の受け取り:** 各 goroutine は、読み取りが戻った直後に、失敗なら期限の context を見て `reason` を決める（今の `mentionFailureReason`、`mentions.go:274-279` と同じ判定）。そして、読み取りの表の行の番号と結果を、容量 3 のチャネルで調整役に送る。容量が 3 なので、送信は調整役が受け取らなくても止まらない。調整役は、結果を同じ番号の結果の枠に入れる。
+-   **取り消し:** 受け取った結果が失敗なら、それより順が後で、まだ結果が届いていない読み取りの context を取り消す（§3.3）。
+-   **待ち合わせと組み立て:** 3 つの結果がすべて届いてから、§3.2 の規則で結果を組み立てて返す。各 goroutine は、その読み取りの最後の `gh` が戻った後で結果を送るので、結果がすべて届いた時点で、起動した `gh` はすべて戻っている（AC-12）。
 
-`*GitHub` の値（`g`）は 3 つの読み取りで共有する。`GitHub` のフィールドは `run` と `reviewers` だけで（`github.go:31-34`）、読み取りの間はどちらも書き換えない。本番の runner（`cmdrunner.NewOS` が返す `osRunner`）は、`opts` だけを持つ値で（`internal/cmdrunner/runner.go:96-98`）、呼び出しごとに出力のバッファを新しく作る（同 :106-107）。このため、複数の goroutine から同時に呼んでよい。
+結果の枠は、調整役の goroutine だけが読み書きする。各読み取りの goroutine が使うのは、自分の `reviewReader` と、チャネルへの送信だけである。これにより、データの競合が起きない（`make test` の `-race` で確かめる、§7.1）。
+
+`*GitHub` の値（`g`）は 3 つの読み取りで共有する。`GitHub` のフィールドは `run` と `reviewers` だけで（`github.go:31-34`）、読み取りの間はどちらも書き換えない。本番の runner（`cmdrunner.NewOS` が返す `osRunner`）は `opts` だけを持つ値で（`internal/cmdrunner/runner.go:96-98`）、呼び出しごとに出力のバッファを新しく作る（同 :106-107）。このため、複数の goroutine から同時に呼んでよい。`req` と `user` は、各読み取りが読むだけで書き換えない。
 
 ### 3.2. 返す結果の決め方
 
 3 つの結果がすべて届いた後、調整役は次の規則で結果を決める。
 
-1.  表の順（`issue-comments` → `line-comments` → `reviews`）に枠を見て、「失敗し、取り消しの記録がない」最初の枠を探す。
-2.  見つかれば、`unreadableMentions(その枠の reason, その枠の stage)` を返す。ほかの枠の `findings` は捨てる（AC-04・AC-05）。
-3.  見つからなければ、3 つの枠の `findings` を表の順につないで、`MentionScanOK` を返す（AC-03）。
+1.  3 つの結果の枠がどれも成功なら、3 つの枠の `findings` を枠の順につないで、`MentionScanOK` を返す（AC-03）。
+2.  そうでなければ、失敗した枠のうち直列の順で最初のものを選び、`unreadableMentions(その枠の reason, その枠の stage)` を返す。ほかの枠の `findings` は使わない（AC-04・AC-05）。
 
-取り消しの記録がある枠は、規則 1 で数えない（AC-11）。それでも返す段が直列のときと変わらないのは、次の不変条件が成り立つからである。
+規則 1 の条件は「どの枠も成功」である。失敗した枠を探して見つからなかったことから成功とみなすのではなく、3 つの枠それぞれが成功であることを確かめる。取り消された読み取りは失敗の枠になるので、取り消しが `ok` を生むことはない。
 
--   **不変条件:** 取り消しの記録がある枠 j には、必ず、j より順が前で、失敗していて、取り消しの記録がない枠がある。
+**取り消した読み取りが返らないこと（AC-11）。** 規則 2 が選ぶ枠は、調整役が取り消した読み取りにはならない。調整役が読み取り j を取り消すのは、j より順が前の読み取り k の失敗を受け取った後だけである。したがって、取り消された読み取りの枠より順が前には、必ず失敗した枠がある。直列の順で最初の失敗した枠は、取り消された枠ではありえない。
 
-理由: 枠 j に記録が付くのは、j より順が前の枠 k の失敗を調整役が受け取り、その k に記録がなかったときだけである。その k に後から記録が付くこともない。k に記録が付くのは、k が終わる前に限るからである。したがって、記録のない失敗が 1 つでもあれば、規則 1 はそのうち順が最も前のものを返す。取り消した枠の読み取りを最後まで進めていたとしても、直列のときに返る段はそれより前にあるので、返す段と理由は変わらない（AC-11）。
-
-取り消しの記録が付く前に、その枠の読み取りが本当の失敗で終わっていた場合も、その結果は規則 1 で数えない。この場合も不変条件により、それより順が前に、記録のない失敗がある。
+この結果、返す `stage` と `reason` は、取り消しがなかった場合に各読み取りが得る結果を直列の順に並べて見たとき、直列のときが返すものと同じになる。順が前の読み取りは取り消さないので、その結果は取り消しの影響を受けない。
 
 ### 3.3. 取り消しと期限
 
 | 出来事 | 調整役がすること | その読み取りの結果 |
 |---|---|---|
-| 枠 k の読み取りが失敗した（記録なし） | k より順が後で、まだ結果のない枠に記録を付け、その context を取り消す | k は規則 1 の対象になる |
-| 取り消した読み取りの `gh` が戻った | 何もしない（結果を枠に入れるだけ） | 記録があるので、規則 1 で数えない |
-| 取り消した読み取りが、次のページの `gh` を起動する前だった | 何もしない | 取り消し済みの context で呼ぶので、`gh` は起動されずに失敗して戻る（`exec.Cmd.Start` は、終わった context では起動しない）。記録があるので数えない |
-| 期限の context が期限を過ぎた | 何もしない（取り消しはしない） | 実行中の `gh` は期限で止まり、読み取りは `call-failed` で終わる。記録がないので、規則 1 の対象になる |
+| 読み取り k の失敗の結果を受け取った | k より順が後で、まだ結果が届いていない読み取りの context を取り消す | k の枠は失敗になる |
+| 取り消した読み取りの `gh` が戻った | 結果を枠に入れる。失敗ならさらに後の読み取りを取り消すが、それらは取り消し済みである | 多くは失敗（`call-failed`）。§3.2 により、返す段には選ばれない |
+| 取り消した読み取りが、次のページの `gh` を起動する前だった | 同上 | 取り消し済みの context で呼ぶので、`gh` は起動されずに失敗して戻る（標準ライブラリの `os/exec` の `(*Cmd).Start` は、context が終わっていればプロセスを起動せずに `ctx.Err()` を返す。`gh` は `exec.CommandContext` で起動する。`runner.go:145-146`・`cmd/fixprguard/main.go:277`） |
+| 期限の context が期限を過ぎた | 期限そのものでは何もしない | 実行中の `gh` は期限で止まり、読み取りは `call-failed` で終わる。調整役がその失敗を受け取れば、1 行目と同じく後の読み取りを取り消す |
 
-期限による失敗には、取り消しの記録が付かない。このため、期限を過ぎて終わった読み取りは、直列のときと同じく `call-failed` の段として返りうる（AC-06・AC-12）。調整役が取り消すのは、読み取りごとの context だけで、期限の context は取り消さない。
+`reason` を決めるときに見るのは、期限の context であり、読み取りごとの context ではない。読み取りごとの context は、調整役が取り消すと `context.Canceled` になる。一方、`mentionFailureReason` が見るのは、期限を過ぎたかどうか（`context.DeadlineExceeded`）だけである。このため、取り消しを期限と取り違えない。
 
-`reason` を決めるときに見るのは、期限の context である。読み取りごとの context は見ない。読み取りごとの context は、調整役が取り消すと `context.Canceled` になるが、`mentionFailureReason` が見るのは期限を過ぎたかどうか（`context.DeadlineExceeded`）だけなので、取り消しを期限と取り違えない。
+**取り消しにかかる時間。** 取り消した `gh` は、`exec.CommandContext` によって止められる。止めた後に出力のパイプが閉じるのを待つ時間は、`WaitDelay`（10 秒、`cmd/fixprguard/main.go:52`・`:277`）が上限である。このため、失敗のときに `PRMentions` が戻るまでの時間は、最長でこの分だけ延びうる。取り消す読み取りは最大 2 つで、2 つは同時に止まるので、延びは足し合わされない。
+
+**期限の意味の変化。** 期限は、今と同じく呼び出し全体で 1 つ（2 分）である。ただし、直列のときは 3 つの読み取りの合計がこの期限に収まる必要があったが、同時に進めると、最も遅い読み取りが収まればよい。このため、直列のときは期限を過ぎて `call-failed` になった PR が、`ok` になることがある。これは止める判断を緩めない。`ok` になるのは、3 つの読み取りがどれも全ページを読み、今と同じ検査をすべて通したときだけだからである。
 
 ### 3.4. テスト用の偽の runner
 
-`internal/cmdrunner/testutil` に、呼び出しの順ではなく、コマンドの名前と引数で応答を選ぶ偽の runner を足す。型の名前は実装計画で決めてよい。本書では仮に `Router` と呼ぶ。
+`internal/cmdrunner/testutil` に、呼び出しの順ではなく、コマンドの名前と引数で応答を選ぶ偽の runner `ConcurrentFake` を足す。名前は、同じ `internal/fixprguard` のテストにある `gitRouter`（`internal/fixprguard/test_helpers_git.go:43`、git だけを本物に渡す別の目的の runner）と区別するために選んだ。
 
 ```go
-// Route scripts the answer to one command, chosen by its name and arguments
-// instead of call order. A Route is answered at most once.
+// Route scripts the answer to one command, chosen by its Step's name and
+// arguments instead of call order. A Route is answered at most once.
+// Step.Effect is not supported; NewConcurrentFake reports a Route that sets it.
 type Route struct {
-	Name string
-	Args []string
-	Out  string
-	Err  error
+	Step
 
 	// Optional marks a call that may not happen, such as a read cancelled
 	// before it starts. A Route that is not Optional must be called once.
@@ -263,43 +262,47 @@ type Route struct {
 	IgnoreContext bool
 }
 
-// ErrorTB is the part of testing.TB the Router needs. It reports failures
-// with Errorf, which is safe from any goroutine, never with Fatalf.
+// ErrorTB is the part of testing.TB that ConcurrentFake needs. It reports
+// failures with Errorf, which is safe from any goroutine, never with Fatalf.
 type ErrorTB interface {
 	Helper()
 	Cleanup(func())
 	Errorf(format string, args ...any)
 }
 
-// Router is a cmdrunner.InputRunner that is safe for concurrent calls.
-type Router struct{ /* unexported */ }
+// ConcurrentFake is a cmdrunner.InputRunner that is safe for concurrent calls.
+type ConcurrentFake struct{ /* unexported */ }
 
-var _ cmdrunner.InputRunner = (*Router)(nil)
+var _ cmdrunner.InputRunner = (*ConcurrentFake)(nil)
 
-func NewRouter(t ErrorTB, routes ...Route) *Router
-func (r *Router) Run(ctx context.Context, name string, args ...string) ([]byte, error)
-func (r *Router) RunInput(ctx context.Context, stdin []byte, name string, args ...string) ([]byte, error)
+func NewConcurrentFake(t ErrorTB, routes ...Route) *ConcurrentFake
+func (f *ConcurrentFake) Run(ctx context.Context, name string, args ...string) ([]byte, error)
+func (f *ConcurrentFake) RunInput(ctx context.Context, stdin []byte, name string, args ...string) ([]byte, error)
 
-// WaitStarted waits until n calls have started, or ctx ends.
-func (r *Router) WaitStarted(ctx context.Context, n int) error
+// Calls lists the name and arguments of each started call, in start order.
+func (f *ConcurrentFake) Calls() [][]string
 
 // InFlight is the number of calls started but not yet returned;
 // MaxInFlight is the largest InFlight seen.
-func (r *Router) InFlight() int
-func (r *Router) MaxInFlight() int
+func (f *ConcurrentFake) InFlight() int
+func (f *ConcurrentFake) MaxInFlight() int
 
-// Done reports a required Route that was not called; it also runs at cleanup.
-func (r *Router) Done()
+// Done reports a Route that is not Optional and was not called; it also runs
+// at cleanup.
+func (f *ConcurrentFake) Done()
 ```
 
-`Router` の振る舞いは次のとおりである。
+`ConcurrentFake` の振る舞いは次のとおりである。
 
--   **応答の選び方:** 呼び出しの名前と引数が完全に一致する `Route` の応答を返す。どの `Route` にも一致しない呼び出しと、2 回目の呼び出しは、`Errorf` で報告し、エラーを返す。`Fatalf` は呼ばない（テストの goroutine 以外から呼べないため。H-03）。
--   **同時の呼び出し:** 内部の状態（呼ばれた `Route`、実行中の数、最大値）は排他制御で守る。
--   **応答を返す時点:** `Release` が `nil` ならすぐに返す。そうでなければ、`Release` が閉じられるまで待つ。待つ間に `ctx` が終わったら、`IgnoreContext` でない限り `ctx.Err()` を返す。本物の `gh` が context で止められるときと同じく、読み取りは失敗する。
--   **終わりの確かめ:** `Done` は、`Optional` でない `Route` が呼ばれていなければ報告する。`NewRouter` は `Done` を `Cleanup` に登録する。
+-   **応答の選び方:** 呼び出しの名前と引数が完全に一致する `Route` の応答を返す。どの `Route` にも一致しない呼び出しと、同じ `Route` への 2 回目の呼び出しは、`Errorf` で報告してエラーを返す。`Fatalf` は呼ばない（テストの goroutine 以外から呼べないため。H-03）。
+-   **終わった context:** 呼ばれた時点で `ctx` が終わっていれば、`Route` を使わずに `ctx.Err()` を返す。呼び出しは始まったものとして数えない。本物の runner が、終わった context ではプロセスを起動しないこと（§3.3）に合わせる。
+-   **応答を返す時点:** `Release` が `nil` なら、すぐに返す。そうでなければ、`Release` が閉じられるまで待つ。待つ間に `ctx` が終わったら、`IgnoreContext` でない限り `ctx.Err()` を返す。本物の `gh` が context で止められるときと同じく、読み取りは失敗する。
+-   **同時の呼び出し:** 内部の状態（呼ばれた `Route`、呼び出しの記録、実行中の数、最大値）は排他制御で守る。
+-   **終わりの確かめ:** `Done` は、`Optional` でない `Route` が呼ばれていなければ報告する。`NewConcurrentFake` は `Done` を `Cleanup` に登録する。
 
-`Fake` と同じパッケージに置くが、`Fake` とは独立の型である。`Fake` の型、`TB` インターフェース、振る舞いは変えない。
+`Route` は既存の `Step`（`mocks.go:24-30`）を埋め込むので、`msInput.restSteps` のような既存の `Step` の組み立てをそのまま使える（§7.2）。`Fake` の型、`TB` インターフェース、振る舞いは変えない。
+
+新しいテストでは、`ConcurrentFake` を標準ライブラリの `testing/synctest` の中で使う（§7.1）。synctest の中では、時計が仮想の時計になる。また、`synctest.Wait` で、ほかの goroutine がすべて止まるまで待てる。これにより、応答を返す順と、調整役が結果を受け取る順を、テストが決定的に決められる。`ConcurrentFake` が「呼び出しが n 本始まるまで待つ」仕組みを持たないのは、`synctest.Wait` がその役目を果たすためである。synctest はこのリポジトリのテストですでに使っている（`internal/ghci/ghci_test.go:1304` など）。
 
 ### 3.5. 変えないもの
 
@@ -313,7 +316,7 @@ func (r *Router) Done()
 `docs/dev/guides/fixprguard_guide.md` の 5 章 `mentions` の節に、次の 2 点だけを書き足す（AC-09）。
 
 1.  `repo` と `user` の段を順に読んだ後、3 つのエンドポイントを同時に読むこと。
-2.  2 つ以上の段が失敗したときは、`issue-comments` → `line-comments` → `reviews` の順で最初の段を `stage` として返し、`reason` はその段の読み取りが終わった時点で決めること。ほかの段の失敗を受けて `fixprguard` 自身が中断した読み取りは数えないこと。
+2.  2 つ以上の段が失敗したときは、`issue-comments` → `line-comments` → `reviews` の順で最初の段を `stage` として返し、`reason` はその段の読み取りが終わった時点で決めること。ほかの段の失敗を受けて `fixprguard` 自身が取り消した読み取りは数えないこと。
 
 出力のメンバ、状態の表、段の表は変えない。
 
@@ -322,22 +325,22 @@ func (r *Router) Done()
 | 項目 | 本書での扱い |
 |---|---|
 | H-01 3 つの読み取りが共有する状態 | 読み取りごとに `reviewReader` を作る（§1.3・§3.1）。`review-state` の出力が変わらないことは、既存のテストで確かめる（§7.2） |
-| H-02 失敗したときに、ほかの読み取りを止めるか | 順が後の段だけを取り消し、順が前の段は待つ。取り消しは調整役が記録し、返す段を選ぶときに数えない。期限による失敗は取り消しと区別し、記録を付けない（§3.2・§3.3） |
-| H-03 テストの作り方 | `cmdrunnertestutil` に、引数で応答を選び、同時の呼び出しに安全で、context を受け取り、応答を返す時点を制御できる偽の runner を足す（§3.4）。各 AC のテストは §7.1 |
+| H-02 失敗したときに、ほかの読み取りを止めるか | 順が後の読み取りだけを取り消し、順が前の読み取りは待つ。返す段は失敗した枠のうち直列の順で最初のもので、取り消した読み取りはそれに選ばれない（§3.2）。期限による失敗と取り消しは、`reason` を決めるときに見る context を分けて区別する（§3.3） |
+| H-03 テストの作り方 | `cmdrunnertestutil` に、引数で応答を選び、同時の呼び出しに安全で、context を受け取り、応答を返す時点を制御できる `ConcurrentFake` を足す（§3.4）。時刻の制御と順序の決定には `testing/synctest` を使う。各 AC のテストは §7.1 |
 | H-04 二次レート制限 | 制限の応答（`403`・`429`）は、今と同じく `restGet` で `200` でない応答として `call-failed` になる（`review_state.go:649-651`）。出力の契約は変わらない（§5.3） |
 
 ## 4. エラーハンドリング設計 (Error Handling Design)
 
-新しいエラーの型も、新しい `reason` の値も足さない。失敗は、今と同じく `unreadableMentions` の結果として返し、`PRMentions` がエラーを返すのは引数の誤り（`ErrInvalidInput`）のときだけである（`mentions.go:193-201`）。
+新しいエラーの型も、新しい `reason` の値も足さない。失敗は、今と同じく `unreadableMentions` の結果として返す。`PRMentions` がエラーを返すのは、引数の誤り（`ErrInvalidInput`）のときだけである（`mentions.go:193-201`）。
 
 | 場合 | 返す `stage` | 返す `reason` |
 |---|---|---|
 | `repo` の段が失敗 | `repo` | `repoErrorReason`（今と同じ） |
 | `user` の段が失敗 | `user` | `mentionFailureReason`（今と同じ） |
-| 3 つの読み取りのうち 1 つ以上が失敗 | §3.2 の規則 1 で選んだ段 | その段の読み取りが終わった時点の `mentionFailureReason`（AC-06） |
+| 3 つの読み取りのうち 1 つ以上が失敗 | §3.2 の規則 2 で選んだ段 | その段の読み取りが終わった時点の `mentionFailureReason`（AC-06） |
 | 3 つとも成功 | `""`（`MentionStageNone`） | `""` |
 
-エラーの文言は出力に出ない。今と同じく、コメントや PR レビューの本文は、出力にもエラーにも入らない（AC-07）。調整役は、読み取りの結果のうち `findings`・`failed`・`reason` と自分の記録だけを扱い、本文や `gh` のエラーの文言を保持しない。
+エラーの文言は出力に出ない。今と同じく、コメントや PR レビューの本文は、出力にもエラーにも入らない（AC-07）。調整役が扱うのは、読み取りの結果のうち `findings`・`failed`・`reason` だけで、本文や `gh` のエラーの文言は保持しない。
 
 ## 5. セキュリティ考慮事項 (Security Considerations)
 
@@ -347,7 +350,7 @@ func (r *Router) Done()
 
 ### 5.2. 信頼の境界と脅威
 
-3 つのエンドポイントの応答は、信頼できない入力である。本タスクは、その応答を読む処理（各読み取りの中の検査）を変えず、読み取りを進める順序だけを変える。[ADR-0015](../../dev/adr/0015-untrusted-review-threads.md) の守り（外部のアカウントのメンションを見つけたら止める）は、`mentions` の `state` を `/runpr` と `/fixpr` が読んで決める。本タスクはその判断を緩めない。
+3 つのエンドポイントの応答は、信頼できない入力である。本タスクは、その応答を読む処理（各読み取りの中の検査）を変えず、読み取りを進める順序だけを変える。[ADR-0015](../../dev/adr/0015-untrusted-review-threads.md) の守り（外部のアカウントのメンションを見つけたら止める）では、`/runpr` と `/fixpr` が `mentions` の `state` を読んで止めるかどうかを決める。本タスクはその判断を緩めない。
 
 ```mermaid
 flowchart LR
@@ -357,8 +360,8 @@ flowchart LR
 
     RESP[("GitHub の応答<br>(信頼できない入力)")]
     SCAN["各読み取りの検査<br>(scanCommentMentions など)"]
-    COORD["調整役<br>(§3.2 の規則)"]
-    OUT[("mentions の出力<br>(state・reason・stage・mentions)")]
+    COORD["調整役<br>(PRMentions)"]
+    OUT[("mentions の出力")]
     CALLER["/runpr・/fixpr"]
 
     RESP --> SCAN
@@ -373,7 +376,7 @@ flowchart LR
     subgraph Legend["凡例"]
         L1[("データ")]
         L2["変えない部品"]
-        L3["本タスクで足す部品"]
+        L3["本タスクで変える・足す部品"]
     end
     class L1 data
     class L2 process
@@ -384,15 +387,20 @@ flowchart LR
 
 | 脅威 | 対策 |
 |---|---|
-| 同時に進めたことで、失敗した読み取りがあるのに `ok` を返す（止めるべき PR が進む） | `ok` は、3 つの枠がどれも「失敗」でないときだけ返す（§3.2 の規則 3）。取り消しの記録がある枠は、必ず記録のない失敗を伴う（不変条件）ので、取り消しによって `ok` に倒れることはない |
+| 同時に進めたことで、失敗した読み取りがあるのに `ok` を返す（止めるべき PR が進む） | `ok` は、3 つの枠がどれも成功のときだけ返す（§3.2 の規則 1）。取り消された読み取りは失敗の枠になるので、取り消しが `ok` を生むことはない |
 | ほかの読み取りの `findings` が、失敗のときに出力に混じる | 失敗のときは `unreadableMentions` が空の `mentions` を返し、枠の `findings` を使わない（AC-04） |
-| 終わった順で `stage`・`reason` が変わり、`/runpr` の呼び直しの判断（`call-failed` なら呼び直す）が変わる | 返す段は表の順だけで、`reason` はその段の読み取りが終わった時点で決める（AC-05・AC-06）。終わった順は結果に入らない |
+| 終わった順で `stage`・`reason` が変わり、`/runpr` の呼び直しの判断（`call-failed` なら呼び直す）が変わる | 返す段は枠の順だけで決め、`reason` はその段の読み取りが終わった時点で決める（AC-05・AC-06）。終わった順は結果に入らない |
 | データの競合で結果が壊れる | 共有の状態を持たない（§3.1）。`-race` 付きのテストで確かめる（§7.1） |
 | 本文が出力やエラーに漏れる | 調整役は本文を扱わない（§4、AC-07） |
 
-### 5.3. 二次レート制限（H-04）
+### 5.3. 二次レート制限と資源（H-04）
 
-同時に走る `gh api` は、1 本から 3 本に増える。制限の応答は `200` でないので、今と同じく `call-failed` になる。`mentions` はその応答を区別しない。待ち方を変える改善もしない（要件書 4.3）。このため、出力のメンバ・値・終了コードは変わらない（AC-08）。失敗のときのリクエストが増えることと、制限に当たった後の `/runpr` の呼び直しの間隔を変えないことは、要件定義で受け入れている。
+同時に走る `gh api` は、1 本から 3 本に増える。制限の応答は `200` でないので、今と同じく `call-failed` になる。`mentions` はその応答を区別せず、待ち方を変える改善もしない（要件書 4.3）。このため、出力のメンバ・値・終了コードは変わらない（AC-08）。失敗のときのリクエストが増えることと、制限に当たった後の `/runpr` の呼び直しの間隔を変えないことは、要件定義で受け入れている。
+
+使うメモリの最大値も、要件定義で受け入れている（要件書 4.3）。最悪の場合の目安は次のとおりである。
+
+-   **`gh` の出力:** 実行中の `gh` の出力の保持は、1 本あたり標準出力と標準エラー出力のそれぞれ 32 MiB までである（`cmd/fixprguard/main.go:41-43`）。3 本が同時に持つと、合わせて 192 MiB までになる。
+-   **解析中の応答:** 1 ページの応答は 16 MiB まで受け付ける（`internal/fixprguard/threads.go:26`）。最大 3 ページ分を同時に解析する。
 
 ## 6. 処理フロー詳細 (Processing Flow Details)
 
@@ -401,64 +409,91 @@ flowchart LR
 ```mermaid
 flowchart TD
     START(["結果を 1 つ受け取る（枠 k）"]) --> STORE["枠 k に結果を入れる"]
-    STORE --> FAILED{"枠 k は失敗で、<br>取り消しの記録がないか"}
-    FAILED -->|"はい"| CANCEL["k より順が後で、まだ結果のない枠に<br>記録を付け、その context を取り消す"]
+    STORE --> FAILED{"枠 k は失敗か"}
+    FAILED -->|"はい"| CANCEL["k より順が後で、まだ結果のない<br>読み取りの context を取り消す"]
     FAILED -->|"いいえ"| ALL{"3 つの結果がそろったか"}
     CANCEL --> ALL
     ALL -->|"いいえ"| WAIT(["次の結果を待つ"])
-    ALL -->|"はい"| PICK{"表の順で、失敗し記録のない<br>最初の枠があるか"}
-    PICK -->|"ある"| UNREAD(["その枠の stage と reason で<br>unreadable を返す"])
-    PICK -->|"ない"| OK(["findings を表の順につなぎ、<br>ok を返す"])
+    ALL -->|"はい"| PICK{"3 つの枠が<br>どれも成功か"}
+    PICK -->|"はい"| OK(["findings を枠の順につなぎ、<br>ok を返す"])
+    PICK -->|"いいえ"| UNREAD(["失敗した枠のうち直列の順で最初の<br>枠の stage と reason で unreadable を返す"])
 ```
 
 矢印は処理の順を表す。この図は分岐だけの流れ図なので、色分けと凡例を付けない。
 
 失敗のときの例を 2 つ挙げる。
 
--   **`line-comments` が先に失敗し、その後 `issue-comments` も失敗する:** `line-comments` を受け取った時点で `reviews` を取り消す。`issue-comments` は待つ。`issue-comments` が失敗したら、返す段は `issue-comments` である。直列のときも、`issue-comments` が失敗した時点で止まるので同じ結果になる（AC-05）。
--   **`reviews` が `rejected` で失敗した後、ほかの 2 つが期限を過ぎてから成功する:** 返す段は `reviews`、`reason` は `rejected` である。`reason` は `reviews` が戻った時点で決まっているので、その後に期限を過ぎても変わらない（AC-06）。本物の `gh` は期限で止まるので、この順序は実際には起きにくい。§7.1 では、偽の runner の `IgnoreContext` を使って、この場合を作る。
+-   **`line-comments` が先に失敗し、その後 `issue-comments` も失敗する:** `line-comments` の結果を受け取った時点で `reviews` を取り消す。`issue-comments` は待つ。`issue-comments` が失敗したら、返す段は `issue-comments` である。直列のときも、`issue-comments` が失敗した時点で止まるので、同じ結果になる（AC-05）。
+-   **`reviews` が `rejected` で失敗した後、ほかの 2 つが期限を過ぎてから成功する:** 返す段は `reviews`、`reason` は `rejected` である。`reason` は `reviews` が戻った時点で決まっているので、その後に期限を過ぎても変わらない（AC-06）。本物の `gh` は期限で止まるので、この順序は実際には起きにくい。§7.1 では、`ConcurrentFake` の `IgnoreContext` を使ってこの場合を作る。
 
 ## 7. テスト戦略 (Test Strategy)
 
 ### 7.1. ユニットテスト
 
-すべて `-race` 付きで実行する（`make test`）。テストが待ち続けないよう、偽の runner を待つ箇所にはどれも期限を設ける。
+すべて `-race` 付きで実行する（`make test`）。並列化を確かめる新しいテストは、どれも `synctest.Test` の中で `ConcurrentFake` を使う。時刻は仮想の時刻なので、期限を待ってもテストの実時間は延びない。また、`synctest.Wait` で、ほかの goroutine がすべて止まった時点を待ってから、次の `Release` を閉じる。これにより、調整役が結果を受け取る順をテストが決める。
 
-| AC | テストの作り方 | 壊して確かめる方法 |
+テストが止まったままにならないよう、次のことを守る。
+
+-   **止まったときは失敗にする:** synctest の中で、すべての goroutine が止まったまま進まなくなると、`synctest.Test` は異常終了する。このため、待ち続けるのではなく失敗になる。
+-   **`Release` を閉じ忘れない:** すべての `Release` を `t.Cleanup` で閉じる。
+-   **別の goroutine から `t.Fatalf` を呼ばない:** 読み取りを `Release` で止めるテスト（AC-01・AC-03・AC-05・AC-06・AC-12）は、`PRMentions` を別の goroutine で呼び、結果をチャネルで返す。その goroutine からは `runMentionsCtx` も `t.Fatalf` も呼ばない。
+
+synctest の中で正しく動くよう、次のことも守る。
+
+-   **待つ間は排他制御を外す:** `ConcurrentFake` は、`Release` や context を待つ間、内部の排他制御を持たない。排他制御による待ちは、synctest では「止まった」に数えられないためである。
+-   **context とチャネルは synctest の中で作る:** `Release` のチャネルと、`PRMentions` に渡す context は、`synctest.Test` に渡した関数の中で作る。外で作ったものを待つ goroutine は、止まったと数えられない。
+-   **読み取りを止めたまま、結果を待たない:** 読み取りを `Release` で止めたまま、テストの goroutine が結果のチャネルを待つと、すべての goroutine が止まったと見なされる。すると仮想の時刻が期限まで進み、結果が変わる。テストは、`Release` を閉じるか `synctest.Wait` を使ってから、結果を待つ。
+
+| AC | テストの作り方 | 壊して確かめる方法（テストが失敗することの確認） |
 |---|---|---|
-| AC-01 | 3 つの読み取りの 1 ページ目の `Route` に `Release` を付け、どれも解放しない。`WaitStarted(3)` が期限内に戻ることを確かめてから、すべてを解放する。`MaxInFlight` が 3 であることも確かめる | 調整役を直列に戻すと、1 つ目の読み取りが戻らないので `WaitStarted(3)` が期限で失敗する |
-| AC-02 | 既存の `repo`・`user` の失敗の事例（`mentions_test.go:534-558` と、期限を過ぎた事例の `:668-679`）を、3 つのエンドポイントの `Route` を足さずに `Router` で実行する。呼ばれない `Route` がないので、3 つのエンドポイントを読み始めたら「一致しない呼び出し」として失敗する | `user` の段の失敗を無視して先に進めると、テストが失敗する |
-| AC-03 | 3 つの読み取りの最後のページの `Release` を、複数の順（`reviews` が最初で `issue-comments` が最後、など）で解放し、出力が直列の期待値とバイト単位で一致することを確かめる | `findings` を終わった順につなぐと、順を変えた事例が失敗する |
-| AC-04 | 既存の 3 つの読み取りの失敗の事例（`mentions_test.go:559-667`）を `Router` で実行する。順が後の段の `Route` は `Optional` にする | 失敗のときにほかの枠の `findings` を返すと失敗する |
-| AC-05・AC-11 | 2 つ以上が失敗する事例を、終わる順を変えて実行する。たとえば `line-comments` を先に失敗させ、`issue-comments` を後から失敗させる。また、`reviews` を先に失敗させ、`line-comments` を後から失敗させる。どちらも、返す段が直列の順で最初の段になることを確かめる。取り消した読み取りは、`Release` を解放せずに context で終わらせる | 失敗したら全部を取り消すように変えると、前者で `issue-comments` が取り消しによる `call-failed` になり、期待する `reason` と一致しなくなる。取り消しの記録を数えるように変えると、取り消した段が返りうる |
-| AC-06 | 期限が数秒先の context を渡す。`reviews` を `rejected` ですぐに失敗させ、それが戻ったことを確かめてから、期限が過ぎるのを待つ。その後、`IgnoreContext` を付けたほかの 2 つの `Route` を解放して成功させる。返す `reason` が `rejected` であることを確かめる。`reviews` が戻る前に期限を過ぎた場合は、前提が崩れたとしてテストを失敗させる | `reason` を、3 つがそろった後に期限の context を見て決めるように変えると、`call-failed` になって失敗する |
-| AC-07 | 既存の `output_has_no_body_text`（`mentions_test.go:348-370`）を `Router` で実行し、2 つ以上が失敗する事例にも本文を入れて、出力に現れないことを確かめる | — （今のテストと同じ確かめ方） |
-| AC-12 | `issue-comments` をすぐに失敗させ、`line-comments` の `Route` に `IgnoreContext` を付けて解放しないでおく。`PRMentions` を別の goroutine で呼び、しばらく戻らないことを確かめてから解放する。戻った時点で `InFlight` が 0 であることを確かめる | 3 つの結果を待たずに返すように変えると、`line-comments` を解放する前に戻り、`InFlight` が 1 になって失敗する |
+| AC-01 | 3 つの読み取りの 1 ページ目の `Route` に `Release` を付け、どれも閉じない。`synctest.Wait` の後に、`InFlight` が 3 であることを確かめてから、すべてを閉じる。終わった後に `MaxInFlight` が 3 であることも確かめる | 調整役を直列に戻すと、`synctest.Wait` の後の `InFlight` が 1 になって失敗する |
+| AC-02 | 成功の事例で、`Calls` の 1 つ目が `repo` の段、2 つ目が `user` の段であることを確かめる。`repo`・`user` の失敗の事例と、期限を過ぎた事例（`mentions_test.go:534-558`・`:668-679`）は、3 つの読み取りに進まないので、直列の `Fake` のまま実行する。`Fake` は、手順にない呼び出しを失敗にする | `user` の段を `repo` の段より先に読むと `Calls` の順の確かめが失敗し、`user` の段の失敗を無視して先に進めると `Fake` が失敗する |
+| AC-03 | 3 つの読み取りの最後のページの `Release` を、1 つ閉じるたびに `synctest.Wait` を挟んで、複数の順（`reviews` が最初で `issue-comments` が最後、など）で閉じる。出力が直列の期待値とバイト単位で一致することを確かめる | `findings` を終わった順につなぐと、順を変えた事例が失敗する |
+| AC-04 | 既存の 3 つの読み取りの失敗の事例（`mentions_test.go:559-667`）を `ConcurrentFake` で実行する。失敗する段より順が後の段の `Route` は `Optional` にする | 失敗のときにほかの枠の `findings` を返すと、順が前の段が項目を見つけて成功する事例（`line_comments_rejected_discards_issue_findings`・`reviews_rejected_discards_earlier_findings`）が失敗する |
+| AC-05・AC-11 | 3 つの読み取りの 1 ページ目の `Route` にすべて `Release` を付け、`synctest.Wait` の後に `InFlight` が 3 であることを確かめてから、次の 2 つの事例を進める。(1) `line-comments` の `Release` を閉じて `rejected` で失敗させ、`synctest.Wait` を挟む。その後、`issue-comments` の `Release` を閉じて、応答の大きさの上限を超える出力で `limit` にする（`review_state.go:642`）。`reviews` の `Release` は閉じず、取り消しで終わらせる。返す段が `issue-comments`、`reason` が `limit` であること、仮想の時刻が進んでいないこと（取り消しで `reviews` が終わり、期限まで待っていないこと）を確かめる。(2) `reviews` を先に失敗させ、`synctest.Wait` を挟んでから `line-comments` を失敗させ、`issue-comments` は成功させる。返す段が `line-comments` であることを確かめる | 失敗したら全部を取り消すように変えると、(1) で `issue-comments` が取り消しによる `call-failed` になり、期待する `limit` と一致しなくなる。返す段を「最初に届いた失敗」に変えると、(1) で `line-comments` が返って失敗する。後の読み取りを取り消さないように変えると、(1) で `reviews` が期限まで終わらず、仮想の時刻が 2 分進んで失敗する |
+| AC-06 | 3 つの読み取りの 1 ページ目の `Route` にすべて `Release` を付け、`issue-comments` と `line-comments` には `IgnoreContext` も付ける。`synctest.Wait` の後に `reviews` の `Release` を閉じて `rejected` で失敗させる。`synctest.Wait` の後、仮想の時刻を期限（2 分）より先に進めてから、`issue-comments` と `line-comments` の `Release` を閉じて成功させる。返す `reason` が `rejected` であることを確かめる | `reason` を、3 つがそろった後に期限の context を見て決めるように変えると、`call-failed` になって失敗する |
+| AC-07 | 既存の `output_has_no_body_text`（`mentions_test.go:348-370`）を `ConcurrentFake` で実行する。2 つ以上が失敗する事例にも本文を入れ、出力に現れないことを確かめる | — （今のテストと同じ確かめ方） |
+| AC-12 | 3 つの読み取りの 1 ページ目の `Route` にすべて `Release` を付ける。`line-comments` の `Route` には `IgnoreContext` も付け、`reviews` の `Route` は context に従わせる。`PRMentions` を別の goroutine で呼び、`synctest.Wait` の後に `InFlight` が 3 であることを確かめる。`issue-comments` の `Release` を閉じて失敗させ、`synctest.Wait` の後に、まだ結果が届いていないこと（`line-comments` が止まったままであること）を確かめてから、`line-comments` の `Release` を閉じる。結果が届いた時点で `InFlight` が 0 であることを確かめる | 3 つの結果を待たずに返すように変えると、`Release` を閉じる前に結果が届いて失敗する |
 
-`Router` 自身のテストも同じパッケージに足す。一致しない呼び出しと 2 回目の呼び出しの報告、`Optional` でない `Route` が呼ばれないときの報告、`Release` と context による終わり方、`InFlight` と `MaxInFlight` の数え方を確かめる。報告は、`Errorf` を記録する偽の `ErrorTB` で確かめる（既存の `mocks_test.go` の `recorder` と同じ考え方）。
+`ConcurrentFake` 自身のテストも、`concurrent_test.go` に足す。次のことを確かめる。
+
+-   一致しない呼び出しと 2 回目の呼び出しを報告すること。
+-   `Optional` でない `Route` が呼ばれないときに報告すること。
+-   `Effect` を持つ `Route` を報告すること。
+-   終わった context で呼ばれたときに、呼び出しとして数えないこと。
+-   `Release` と context による終わり方、`IgnoreContext` の振る舞い。
+-   `Calls`・`InFlight`・`MaxInFlight` の数え方。
+
+報告は、`Errorf` を記録する偽の `ErrorTB` で確かめる。既存の `mocks_test.go` の `recorder` は `Fatalf` だけを記録するので、同じ考え方で `Errorf` を記録するものを新しく作る。
 
 ### 7.2. 既存のテストの扱い（AC-10・AC-13）
 
--   **`internal/fixprguard/mentions_test.go`:** `msInput.steps` が作る直列の手順を、`Router` の `Route` の集合に替える。`stop` で止めていた段より後の段は、`Optional` の `Route` として足す（同時に進めると呼ばれうるため）。`runMentionsCtx` は `Fake` の代わりに `Router` を渡す。各事例の入力と期待する結果（`state`・`reason`・`stage`・`mentions`、本文が現れないことの確かめ）は変えない（AC-13）。
--   **`cmd/fixprguard/main_test.go` の `TestMentionsRun`:** `ok` の事例は 3 つのエンドポイントを読むので、`gh` に `Router` を渡す。`unreadable_exits_0` の事例は `user` の段で止まり直列のままなので、`Fake` のままでよい。どちらも期待する出力は変えない。
+-   **`internal/fixprguard/mentions_test.go`:** 3 つの読み取りに進む事例では、`msInput.steps` が作る手順を、`Step` を埋め込んだ `Route` の集合として `ConcurrentFake` に渡す。`stop` で止めていた段や `fail` で失敗させた段より後の段は、今の組み立てでは手順が作られない（`mentions_test.go:162-211`）。同時に進めると呼ばれうるので、これらの段にも空のページを返す `Route` を作り、`Optional` として足す。`repo`・`user` で止まる事例は `Fake` のままにする（§7.1 の AC-02）。各事例の入力と期待する結果（`state`・`reason`・`stage`・`mentions`、本文が現れないことの確かめ）は変えない（AC-13）。
+-   **`cmd/fixprguard/main_test.go` の `TestMentionsRun`:** `ok` の事例は 3 つのエンドポイントを読むので、`gh` に `ConcurrentFake` を渡す。`unreadable_exits_0` の事例は `user` の段で止まるので、`Fake` のままでよい。どちらも期待する出力は変えない。
 -   **`review-state` と、`mentions` 以外のテスト:** 変えずに通ることを `make test` で確かめる（AC-10）。
 
-並列化の前に、テストの偽の runner だけを `Router` に替えるコミットを置く（§8）。直列のままの実装でも、替えたテストはすべて通るはずである。これにより、テストの書き換えが事例の意味を変えていないこと（AC-13）を、実装の変更と切り離して確かめられる。
+並列化の前に、テストの偽の runner だけを付け替えるコミットを置く（§8）。直列のままの実装でも、付け替えたテストはすべて通るはずである。これにより、テストの書き換えが事例の意味を変えていないこと（AC-13）を、実装の変更と切り離して確かめられる。
 
-### 7.3. 統合テスト・セキュリティテスト
+### 7.3. 差分で確かめる受け入れ基準（AC-08・AC-09）
 
-統合テストは足さない。本物の `gh` を同時に起動するテストは、ネットワークに触れるので行わない（`CLAUDE.md`「Testing Strategy」）。要件書 4.1 の所要時間の測定は、参考の記録であり、人の承認を得て行う。セキュリティの確かめは、§7.1 の AC-04・AC-05・AC-07 のテストが受け持つ。
+AC-08（`fixprguard` のコードの差分の範囲）と AC-09（ガイドの差分の範囲）は、変更の前後の関係を定める。そのため、マージベースとの `diff` 検証で確かめる（`docs/dev/conventions/requirements_process.md`、「`diff` verification」）。変更は小さいので、一時スクリプトを置くか、差分を読んだ記録を残すかは、実装計画で決める。
+
+### 7.4. 統合テスト・セキュリティテスト
+
+統合テストは足さない。本物の `gh` を同時に起動するテストは、ネットワークに触れるので行わない（`CLAUDE.md`「Testing Strategy」）。要件書 4.1 の所要時間の測定は参考の記録であり、人の承認を得て行う。セキュリティの確かめは、§7.1 の AC-04・AC-05・AC-07 のテストが受け持つ。
 
 ## 8. 実装優先順位 (Implementation Priorities)
 
-1.  **偽の runner:** `internal/cmdrunner/testutil` に `Router` とそのテストを足す。`package_reference.md` の行を直す。
-2.  **テストの付け替え:** `mentions` の既存のテストを、`Router` を使う形に替える。実装は直列のまま変えず、すべて通ることを確かめる（§7.2）。
+1.  **偽の runner:** `internal/cmdrunner/testutil` に `ConcurrentFake` とそのテストを足す。`package_reference.md` の行を直す。
+2.  **テストの付け替え:** `mentions` の既存のテストを、§7.2 の形に替える。実装は直列のまま変えず、すべて通ることを確かめる。
 3.  **並列化:** `PRMentions` に §3 の調整役を入れ、§7.1 のテストを足す。`CLAUDE.md`「Performance」に従い、最適化は 1 つのコミットにまとめる。そのコミットのメッセージに、正しさについて満たすべき条件（同時に進めた結果が直列のときと一致すること）と、それを固定するテストを書く。
 4.  **ガイド:** `fixprguard_guide.md` の 5 章に、§3.6 の 2 点を書き足す。
 
+**切り戻し。** 直列に戻す切り替えは設けない。戻すときは、手順 3 のコミットを revert するコミットを `main` に入れ、人が `main` から `fixprguard` を入れ直す。プロトコル番号も引数も出力も変えないので、`/runpr`・`/fixpr` の手順はどちらの版の `fixprguard` でもそのまま動く。
+
 ## 9. 将来の拡張性 (Future Extensibility)
 
--   **`review-state` との読み取りの重複:** 解消はスコープ外である（要件書 2.3）。将来扱うときも、本書の読み取りの表と調整役は `PRMentions` の中に閉じているので、`review-state` の経路とは独立に変えられる。
--   **1 つのエンドポイントの中のページの並列化:** スコープ外である。`restPages` は、次のページを読むかどうかを前のページの件数で決める（`review_state.go:709-711`）。このため、ページを同時に読むには、ページの数を先に知る仕組みが必要になる。
--   **二次レート制限への対応:** `retry-after` を読んで待つ改善をするなら、`restGet` の応答の分類と `/runpr` の手順の両方に関わる。本タスクの調整役は、各読み取りの結果を `reason` として受け取るだけなので、その改善の妨げにはならない。
--   **`Router` の再利用:** ほかのサブコマンドの読み取りを同時に進めるときも、`Router` をそのまま使える。
+-   **`review-state` との読み取りの重複:** 解消はスコープ外である（要件書 2.3）。将来扱うときも、読み取りの表と調整役は `PRMentions` の中に閉じているので、`review-state` の経路とは独立に変えられる。
+-   **1 つのエンドポイントの中のページの並列化:** スコープ外である。`restPages` は、次のページを読むかどうかを前のページの件数で決める（`review_state.go:709-711`）。ページを同時に読むには、ページの数を先に知る仕組みが必要になる。
+-   **二次レート制限への対応:** `retry-after` を読んで待つ改善をするなら、`restGet` の応答の分類と `/runpr` の手順の両方に関わる。調整役は各読み取りの結果を `reason` として受け取るだけなので、その改善の妨げにはならない。
+-   **`ConcurrentFake` の再利用:** ほかのサブコマンドの読み取りを同時に進めるときも、そのまま使える。
