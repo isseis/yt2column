@@ -163,7 +163,7 @@ flowchart TD
 | `internal/writer/output.go` | `newArticle`（216 行目）が記事を組み立てる | 警告を記事に入れる |
 | `internal/extjob/run.go` | `ArticleResult`（27-35 行目）、`articleResult`（220 行目） | `ArticleResult` に `LengthWarning` の欄を足し、`articleResult` が writer の警告から作る（§3.2） |
 | `internal/llm/devfake/` | 記事の種類 `standard`・`long`・`elements`。字数の調整の応答は、記事の種類によらず `long_shortened.md` | 種類 `overlong` と、その下書き・縮めた本文の 2 つの記事のファイルを足す。字数の調整の応答を記事の種類から選ぶ。`generationClient.Generate` のコメント（`client.go:72-75`）を直す（§3.5） |
-| `cmd/yt2column/run.go` | `reportSuccess`（769 行目）、`reportStepHints` の `ErrTooLong` のヒント（890-894 行目） | 警告の行を足し、`ErrTooLong` のヒントをなくす（§3.6） |
+| `cmd/yt2column/run.go` | `newFlagSet` の `--no-shorten` の説明が「最終の字数を確かめない」と述べる（199 行目）、`reportSuccess`（769 行目）、`reportStepHints` の `ErrTooLong` のヒント（890-894 行目） | `--no-shorten` の説明を直し、警告の行を足し、`ErrTooLong` のヒントをなくす（§3.6） |
 | `extension/src/core/wasmResult.ts` | `ArticleResult`（119 行目）、`articleResult`（262 行目） | `LengthWarning` の型と、省略できる `lengthWarning` の欄を足し、`articleResult` で検査する（§3.3） |
 | `extension/src/core/jsonShape.ts`・`jobMessages.ts` | 省略できる欄を含めて欄の集合を選ぶ `withOptional` は `jobMessages.ts:213-223` にあり、非公開である | `withOptional` を `jsonShape.ts` へ移し、`articleResult` からも使う（§3.3） |
 | `extension/src/core/jobRecord.ts`・`jobMessages.ts`・`extension/src/jobCoordinator.ts` | 記事を `articleResult` で読み、そのまま書く | コードは変えない。コメントを直す必要があるかは計画で確かめる |
@@ -174,7 +174,7 @@ flowchart TD
 | `extension/test/style.test.ts` | 警告の色のコントラストを、規則のセレクタの一覧で確かめる（322-330 行目ほか） | ビューアの警告のセレクタを一覧に足す（§3.4） |
 | 文書 | 要件書 F-005 が挙げる箇所が、超過を失敗と述べる | 要件書 AC-25〜AC-28 のとおり直す。cli.md には、警告の行の文言が安定した契約ではないことと、失敗に戻すフラグがないことも書く（§3.6）。ADR-0002 の「食い違い」の項を、食い違いを直す PR の中で直す（§8） |
 
-`extension/src/ui/renderJob.ts`（ポップアップと共有する描画）、`extension/src/viewer.ts`、`internal/pipeline`、`internal/publisher` は変えない。
+`extension/src/ui/renderJob.ts`（ポップアップと共有する描画）、`extension/src/viewer.ts`、`internal/pipeline` の本体のコード、`internal/publisher` は変えない。`internal/pipeline` のテストのうち、`writer.Article` の欄の数と集合を固定するガードテスト `TestCommonTypesFieldSets`（`internal/pipeline/pipeline_test.go:461-484`）は、`LengthWarning` の欄を足す PR の中で欄を加える（§7.1）。
 
 ## 3. コンポーネント設計 (Component Design)
 
@@ -312,6 +312,7 @@ yt2column: warning: the article body is 4213 characters, over the 4000-character
 -   警告を持たない記事では書かない（要件書 AC-22）。
 -   終了コード、`--out` のファイル、キャッシュの削除は、警告を持たない成功と同じである（要件書 AC-18）。
 -   `reportStepHints` の `ErrTooLong` の分岐（`--no-shorten` を勧めるヒント）をなくす（要件書 AC-23）。`--no-review` のヒントは残す。
+-   `newFlagSet` の `--no-shorten` の説明（`run.go:199`）は、今は最終の字数を確かめないと述べる。`--no-shorten` でも最終の字数を確かめて警告するので（要件書 AC-19）、説明から最終の確認についての部分を除き、本文を縮めないことだけを述べる形にする。`--help` のテスト（`TestRunHelp`）はフラグの名前しか確かめないので、説明の直し忘れはテストでは見つからない。計画は、この直しを CLI の変更と同じ項目に入れる。
 -   検証・推敲のログを書けなかった実行も `reportSuccess` を呼ぶので（`run.go:357-358`）、警告の行が出る。公開が失敗した実行では、`internal/pipeline` が空の記事を返すので（`internal/pipeline/pipeline.go:116-120`）、警告の行は出ない。警告の行が出ないことは、この実行が失敗で終わり、記事も公開されないので、受け入れる。
 -   警告の行の文言は、人が読むための表示で、安定した契約ではない。これまで上限の超過を終了コード `1` で見分けていたスクリプトは、終了コード `0` を受け取る。今の失敗に戻すフラグは作らない（要件書の「要件定義の際に決めたこと」で、歯止めを置かないと決めたため）。この 2 点を cli.md に書く。
 
@@ -327,7 +328,7 @@ yt2column: warning: the article body is 4213 characters, over the 4000-character
 
 -   **警告が運ぶ値:** 値は Go が数えた本文の字数と `maxBodyChars` である。記事の文字列を警告に入れない。CLI の行も、ビューアの文も、固定の文と 2 つの数から作る（要件書 AC-24）。
 -   **表示の経路:** ビューアは警告の文を `textContent` で入れる（security.md §8.1、`renderViewer.ts` の先頭のコメント）。記事の描画・保存・コピーの経路は変えない。
--   **なくなる付随の制限:** これまで、最終の字数の確認は、検証・推敲の一覧が本文を伸ばす量も間接に抑えていた。一覧の項目は最大 256 個で（`internal/writer/revision.go:11`）、直した後の記述の長さに上限はない。変更の後、本文の長さを抑えるのは、検証・推敲の LLM の出力トークンの上限と、拡張では結果の大きさの上限（256 KiB を超えれば `article_too_large`。§3.2）だけになる。CLI には後者がない。検証・推敲の出力は、生成の出力と同じく信頼できないテキストとして扱われ、表示・保存の守りは変わらないので、この変化は危険の種類を増やさない。歯止めを置かないことは要件で決めている（要件書「要件定義の際に決めたこと」）。
+-   **なくなる付随の制限:** これまで、最終の字数の確認は、検証・推敲の一覧が本文を伸ばす量も間接に抑えていた。一覧の項目は最大 256 個で（`internal/writer/revision.go:11`）、直した後の記述の長さに上限はない。変更の後、本文の長さを抑えるのは、検証・推敲の LLM の出力トークンの上限、writer の生成したテキストの大きさの上限、拡張では結果の大きさの上限（256 KiB を超えれば `article_too_large`。§3.2）になる。writer の上限は `maxTextBytes`（1 MiB、`internal/writer/output.go:14`）で、検証・推敲の応答（`internal/writer/review.go:39`）と、一覧を当てた後のテキスト（`review.go:272` が呼ぶ `checkGeneratedText`、`output.go:49`）にかかり、超えれば `ErrMalformedOutput` で失敗する。CLI と拡張の両方にかかる。結果の大きさの上限は CLI にはない。検証・推敲の出力は、生成の出力と同じく信頼できないテキストとして扱われ、表示・保存の守りは変わらないので、この変化は危険の種類を増やさない。歯止めを置かないことは要件で決めている（要件書「要件定義の際に決めたこと」）。
 -   **信頼できない入力の検査の範囲:** 新しい境界は作らない。今の 3 つの境界の検査に、警告の欄の形を加える（§3.3）。形に合わない値は直さずに拒否する。[ADR-0006](../../dev/adr/0006-threat-model.md) の脅威モデルは変えない。
 
 ```mermaid
@@ -433,6 +434,7 @@ sequenceDiagram
     -   `internal/writer/progress_test.go` の表の 2 行（「reused review over the limit」と「final length check」）。失敗でなくなるので、成功の進捗の行として確かめる
     -   `internal/writer/usage_test.go:475` の「final length check after review」。検証・推敲が本文を上限を超えるまで伸ばす実行が失敗し、生成と検証・推敲の使用量を運ぶことを確かめている。成功した記事が両方の工程の使用量と警告を持つことを確かめるテストに書き換える
     -   `internal/writer/usage_test.go:541` の `TestTokenUsageErrorTransparent`。`ErrTooLong` を番兵の例として使うだけなので、ほかの番兵に替える
+    -   `internal/pipeline/pipeline_test.go:461` の `TestCommonTypesFieldSets`。`writer.Article` の欄の数と集合を固定しているので、`LengthWarning` の欄（型 `writer.LengthWarning`）を期待の集合に足す。失敗を確かめるテストではないが、欄を足す PR の中で直さなければ `make test` が通らない
     -   `cmd/yt2column/run_test.go:1451` の `TestRunTooLongHint`。警告の行を確かめ、`--no-shorten` のヒントが出ないことを確かめるテストに替える
     -   `cmd/yt2column/cost_test.go:636` と `cmd/yt2column/token_test.go:317` の「length limit after review」。検証・推敲が本文を上限を超えるまで伸ばす実行が失敗し、それでも費用と使用量の行が出ることを確かめている。最終の字数の確認は、検証・推敲が成功した後に起きる唯一の失敗だったので、この前提はなくなる。同じ入力で、実行が終了コード 0 で終わり、警告の行が出て、生成と検証・推敲の両方の費用と使用量の行が出ることを確かめるテストに書き換える（AC-18）。失敗の経路の費用と使用量の行は、今の「file publish failure」（`token_test.go:291`）などが確かめ続ける
 
@@ -471,6 +473,7 @@ sequenceDiagram
 次の順で実装する。PR の区切りは実装計画で決めるが、次の順序の制約を守る。
 
 -   **受け手の順序:** 拡張の今の検査は知らない欄を拒否する（`wasmResult.ts:263-271` の `exactMembers`）。extjob が `lengthWarning` を出すより前か同じ PR で、拡張がその欄を受理し、ビューアが示すようにする。逆の順だと、その間の `main` では、上限を超えた記事がすべて `internal`（`result_shape`）になる。
+-   **開発用の fake と development.md:** `cmd/yt2column/devbuild_docs_test.go` の `TestDevelopmentDocsDevBuild` は、`development.md` の `FAKE_ARTICLE` の受理する値を `devfake.Articles()` と照らし合わせる。`overlong` を `devfake.Articles()` に足す PR は、同じ PR の中で `development.md` の開発用のビルドの表（と、記事の種類を挙げるほかの表と文）に `overlong` を足す。別の PR にすると、先に入る PR が `make test` と CI を通らない。項目 3 を項目 2 と別の PR にするときも、この部分は項目 2 の PR に入れる。
 -   **失敗をやめる時期:** writer が失敗をやめる変更は、extjob が警告を出す変更と同じ PR に入れる。writer だけが先に入ると、その間の `main` の拡張は、上限を超えた記事を警告なしの完成として示す（要件書 AC-08・AC-09 に反する）。
 
 1.  **拡張:** 形の検査（`withOptional` の移動を含む）、ビューアの表示、カタログ、CSS とそのテスト。この項目の時点では Go がまだ欄を出さないので、テストは欄を持つ値を直接作って確かめる。
