@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-09 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-09 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 実装概要
@@ -614,3 +614,7 @@ PR ごとに、マージの基点、比べたコミット、`diff_scope.sh` の�
 - PR-3 のマージの後、利用者は手元の worktree で `main` を取り込むと、`make test` と pre-commit のフックが `-race` なしになる。
 - 変更の後の計測でもメモリが足りないときは、マシン全体でテストの実行を 1 本ずつにするロックを別の issue で検討する（要件書 §2.3、設計書 §9）。その際は §7.5 の記録を比べる基準に使う。
 - PR-3 は本タスクの最後の PR なので、マージの後に `/runpr` が issue #1363 を閉じるかを尋ねる。
+
+## 変更履歴
+
+- 2026-12-09 承認（isseis、#1372）
