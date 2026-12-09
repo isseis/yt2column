@@ -128,9 +128,8 @@ flowchart LR
 | `internal/fixprguard/review_state.go` | `reviewReader`・`restGet`・`restPages`・`readUser` を、`review-state` と `mentions` で共有する | 変えない（AC-10） |
 | `internal/fixprguard/types.go:21` の `Protocol` | `12` | 変えない（AC-08） |
 | `cmd/fixprguard` のテストでないコード | `mentions` の引数・出力・終了コードを決める | 変えない（AC-08） |
-| `internal/cmdrunner/testutil/mocks.go` | 直列の偽の runner `Fake` と `Step`・`TB` を持つ | 変えない |
-| `internal/cmdrunner/testutil/concurrent.go`（新しいファイル） | ない | §3.4 の `ConcurrentFake` を置く。`mocks.go` と同じく、ビルドタグ `test` を付ける |
-| `internal/cmdrunner/testutil/concurrent_test.go`（新しいファイル） | ない | `ConcurrentFake` 自身のテスト（§7.1） |
+| `internal/cmdrunner/testutil/mocks.go` | 直列の偽の runner `Fake` と `Step`・`TB` を持つ | §3.4 の `ConcurrentFake` を足す（テスト用の偽の実装は `testutil/mocks.go` に置く、`docs/dev/conventions/test_organization.md`）。`Fake`・`Step`・`TB` は変えない |
+| `internal/cmdrunner/testutil/mocks_test.go` | `Fake` 自身のテスト | `ConcurrentFake` 自身のテストを足す（§7.1） |
 | `internal/fixprguard/mentions_test.go` | `msInput.steps`（162-211 行）が直列の手順を作り、`runMentionsCtx`（218-229 行）が `Fake` に渡す | 偽の runner の作りと呼び出し方だけを変える（AC-13、§7.2）。並列化のテストを足す（§7.1） |
 | `cmd/fixprguard/test_helpers.go` | `newTestRun`（284-299 行）が `gh` の手順を `Fake` に渡す | `newTestRun` の引数と振る舞いは変えない。`gh` に任意の `cmdrunner.InputRunner` を渡せる補助を、別の関数として足す |
 | `cmd/fixprguard/main_test.go` の `TestMentionsRun` | 2 つの事例とも `Fake` を使う | 事例の表に、`gh` の runner を持つ項目を足す。`ok` の事例だけ `ConcurrentFake` を使う（AC-13） |
@@ -190,11 +189,12 @@ type mentionRead struct {
 	scan  func(ctx context.Context, r *reviewReader) ([]MentionFinding, *reviewError)
 }
 
-// mentionReadResult is what one read ended with. reason is set only when
-// failed is true, and is judged when the read returns (AC-06).
+// mentionReadResult is what one read ended with. ok is true only when the
+// read succeeded, so the zero value is not a success. reason is set only
+// when ok is false, and is judged when the read returns (AC-06).
 type mentionReadResult struct {
 	findings []MentionFinding
-	failed   bool
+	ok       bool
 	reason   UnreadableReason
 }
 ```
@@ -220,7 +220,7 @@ type mentionReadResult struct {
 1.  3 つの結果の枠がどれも成功なら、3 つの枠の `findings` を枠の順につないで、`MentionScanOK` を返す（AC-03）。
 2.  そうでなければ、失敗した枠のうち直列の順で最初のものを選び、`unreadableMentions(その枠の reason, その枠の stage)` を返す。ほかの枠の `findings` は使わない（AC-04・AC-05）。
 
-規則 1 の条件は「どの枠も成功」である。失敗した枠を探して見つからなかったことから成功とみなすのではなく、3 つの枠それぞれが成功であることを確かめる。取り消された読み取りは失敗の枠になるので、取り消しが `ok` を生むことはない。
+規則 1 の条件は「どの枠も成功」である。失敗した枠を探して見つからなかったことから成功とみなすのではなく、3 つの枠それぞれの `ok` が真であることを確かめる。`ok` のゼロ値は偽なので、結果の入っていない枠が成功に数えられることはない。また、調整役が取り消しを出すのは、順が前の枠に失敗の結果が入った後だけである。このため、取り消しをした呼び出しで規則 1 が成り立つことはなく、取り消しが `ok` を生むことはない。取り消された読み取りでも、最後の `gh` が取り消しより先に戻っていれば、その枠は成功になりうる。
 
 **取り消した読み取りが返らないこと（AC-11）。** 規則 2 が選ぶ枠は、調整役が取り消した読み取りにはならない。調整役が読み取り j を取り消すのは、j より順が前の読み取り k の失敗を受け取った後だけである。したがって、取り消された読み取りの枠より順が前には、必ず失敗した枠がある。直列の順で最初の失敗した枠は、取り消された枠ではありえない。
 
@@ -340,7 +340,7 @@ func (f *ConcurrentFake) Done()
 | 3 つの読み取りのうち 1 つ以上が失敗 | §3.2 の規則 2 で選んだ段 | その段の読み取りが終わった時点の `mentionFailureReason`（AC-06） |
 | 3 つとも成功 | `""`（`MentionStageNone`） | `""` |
 
-エラーの文言は出力に出ない。今と同じく、コメントや PR レビューの本文は、出力にもエラーにも入らない（AC-07）。調整役が扱うのは、読み取りの結果のうち `findings`・`failed`・`reason` だけで、本文や `gh` のエラーの文言は保持しない。
+エラーの文言は出力に出ない。今と同じく、コメントや PR レビューの本文は、出力にもエラーにも入らない（AC-07）。調整役が扱うのは、読み取りの結果のうち `findings`・`ok`・`reason` だけで、本文や `gh` のエラーの文言は保持しない。
 
 ## 5. セキュリティ考慮事項 (Security Considerations)
 
@@ -387,7 +387,7 @@ flowchart LR
 
 | 脅威 | 対策 |
 |---|---|
-| 同時に進めたことで、失敗した読み取りがあるのに `ok` を返す（止めるべき PR が進む） | `ok` は、3 つの枠がどれも成功のときだけ返す（§3.2 の規則 1）。取り消された読み取りは失敗の枠になるので、取り消しが `ok` を生むことはない |
+| 同時に進めたことで、失敗した読み取りがあるのに `ok` を返す（止めるべき PR が進む） | `ok` は、3 つの枠がどれも成功のときだけ返す（§3.2 の規則 1）。取り消しは、順が前の枠に失敗が入った後にだけ出すので、取り消しが `ok` を生むことはない |
 | ほかの読み取りの `findings` が、失敗のときに出力に混じる | 失敗のときは `unreadableMentions` が空の `mentions` を返し、枠の `findings` を使わない（AC-04） |
 | 終わった順で `stage`・`reason` が変わり、`/runpr` の呼び直しの判断（`call-failed` なら呼び直す）が変わる | 返す段は枠の順だけで決め、`reason` はその段の読み取りが終わった時点で決める（AC-05・AC-06）。終わった順は結果に入らない |
 | データの競合で結果が壊れる | 共有の状態を持たない（§3.1）。`-race` 付きのテストで確かめる（§7.1） |
@@ -447,15 +447,15 @@ synctest の中で正しく動くよう、次のことも守る。
 | AC | テストの作り方 | 壊して確かめる方法（テストが失敗することの確認） |
 |---|---|---|
 | AC-01 | 3 つの読み取りの 1 ページ目の `Route` に `Release` を付け、どれも閉じない。`synctest.Wait` の後に、`InFlight` が 3 であることを確かめてから、すべてを閉じる。終わった後に `MaxInFlight` が 3 であることも確かめる | 調整役を直列に戻すと、`synctest.Wait` の後の `InFlight` が 1 になって失敗する |
-| AC-02 | 成功の事例で、`Calls` の 1 つ目が `repo` の段、2 つ目が `user` の段であることを確かめる。`repo`・`user` の失敗の事例と、期限を過ぎた事例（`mentions_test.go:534-558`・`:668-679`）は、3 つの読み取りに進まないので、直列の `Fake` のまま実行する。`Fake` は、手順にない呼び出しを失敗にする | `user` の段を `repo` の段より先に読むと `Calls` の順の確かめが失敗し、`user` の段の失敗を無視して先に進めると `Fake` が失敗する |
+| AC-02 | 成功の事例で、`Calls` の 1 つ目が `repo` の段、2 つ目が `user` の段であることを確かめる。`repo`・`user` の失敗の事例（`mentions_test.go:534-558`）は、`repo`・`user` の `Route` だけを持つ `ConcurrentFake` で実行する。期限を過ぎた事例（`:668-679`）は、終わった context でも応答を返す `Fake` に頼るので `Fake` のまま残し、`synctest.Test` の中で実行する | `user` の段を `repo` の段より先に読むと `Calls` の順の確かめが失敗する。`user` の段の失敗を無視して先に進めると、`ConcurrentFake` が一致しない呼び出しを `Errorf` で報告して失敗する。期限を過ぎた事例では、`Fake` の `Fatalf` で読み取りの goroutine が結果を送らずに終わり、調整役の待ちを synctest がデッドロックとして報告して、すぐに失敗する（`go test` の 10 分の期限まで止まったままにならない） |
 | AC-03 | 3 つの読み取りの最後のページの `Release` を、1 つ閉じるたびに `synctest.Wait` を挟んで、複数の順（`reviews` が最初で `issue-comments` が最後、など）で閉じる。出力が直列の期待値とバイト単位で一致することを確かめる | `findings` を終わった順につなぐと、順を変えた事例が失敗する |
 | AC-04 | 既存の 3 つの読み取りの失敗の事例（`mentions_test.go:559-667`）を `ConcurrentFake` で実行する。失敗する段より順が後の段の `Route` は `Optional` にする | 失敗のときにほかの枠の `findings` を返すと、順が前の段が項目を見つけて成功する事例（`line_comments_rejected_discards_issue_findings`・`reviews_rejected_discards_earlier_findings`）が失敗する |
 | AC-05・AC-11 | 3 つの読み取りの 1 ページ目の `Route` にすべて `Release` を付け、`synctest.Wait` の後に `InFlight` が 3 であることを確かめてから、次の 2 つの事例を進める。(1) `line-comments` の `Release` を閉じて `rejected` で失敗させ、`synctest.Wait` を挟む。その後、`issue-comments` の `Release` を閉じて、応答の大きさの上限を超える出力で `limit` にする（`review_state.go:642`）。`reviews` の `Release` は閉じず、取り消しで終わらせる。返す段が `issue-comments`、`reason` が `limit` であること、仮想の時刻が進んでいないこと（取り消しで `reviews` が終わり、期限まで待っていないこと）を確かめる。(2) `reviews` を先に失敗させ、`synctest.Wait` を挟んでから `line-comments` を失敗させ、`issue-comments` は成功させる。返す段が `line-comments` であることを確かめる | 失敗したら全部を取り消すように変えると、(1) で `issue-comments` が取り消しによる `call-failed` になり、期待する `limit` と一致しなくなる。返す段を「最初に届いた失敗」に変えると、(1) で `line-comments` が返って失敗する。後の読み取りを取り消さないように変えると、(1) で `reviews` が期限まで終わらず、仮想の時刻が 2 分進んで失敗する |
 | AC-06 | 3 つの読み取りの 1 ページ目の `Route` にすべて `Release` を付け、`issue-comments` と `line-comments` には `IgnoreContext` も付ける。`synctest.Wait` の後に `reviews` の `Release` を閉じて `rejected` で失敗させる。`synctest.Wait` の後、仮想の時刻を期限（2 分）より先に進めてから、`issue-comments` と `line-comments` の `Release` を閉じて成功させる。返す `reason` が `rejected` であることを確かめる | `reason` を、3 つがそろった後に期限の context を見て決めるように変えると、`call-failed` になって失敗する |
 | AC-07 | 既存の `output_has_no_body_text`（`mentions_test.go:348-370`）を `ConcurrentFake` で実行する。2 つ以上が失敗する事例にも本文を入れ、出力に現れないことを確かめる | — （今のテストと同じ確かめ方） |
-| AC-12 | 3 つの読み取りの 1 ページ目の `Route` にすべて `Release` を付ける。`line-comments` の `Route` には `IgnoreContext` も付け、`reviews` の `Route` は context に従わせる。`PRMentions` を別の goroutine で呼び、`synctest.Wait` の後に `InFlight` が 3 であることを確かめる。`issue-comments` の `Release` を閉じて失敗させ、`synctest.Wait` の後に、まだ結果が届いていないこと（`line-comments` が止まったままであること）を確かめてから、`line-comments` の `Release` を閉じる。結果が届いた時点で `InFlight` が 0 であることを確かめる | 3 つの結果を待たずに返すように変えると、`Release` を閉じる前に結果が届いて失敗する |
+| AC-12 | 3 つの読み取りの 1 ページ目の `Route` にすべて `Release` を付ける。`line-comments` の `Route` には `IgnoreContext` も付け、`reviews` の `Route` は context に従わせる。`PRMentions` を別の goroutine で呼び、`synctest.Wait` の後に `InFlight` が 3 であることを確かめる。`issue-comments` の `Release` を閉じて失敗させ、`synctest.Wait` の後に、まだ結果が届いていないこと（`line-comments` が止まったままであること）を確かめてから、`line-comments` の `Release` を閉じる。結果が届いた時点で `InFlight` が 0 であることを確かめる。期限を過ぎた場合の事例も足す。3 つの 1 ページ目をすべて `Release` で止め、`line-comments` には `IgnoreContext` を付ける。仮想の時刻を期限（2 分）より先に進め、`synctest.Wait` の後に、まだ結果が届いていないことを確かめてから `line-comments` の `Release` を閉じる。結果が届いた時点で `InFlight` が 0 であることを確かめる | 3 つの結果を待たずに返すように変えると、失敗の事例で `Release` を閉じる前に結果が届いて失敗する。期限の context が終わった時点で待つのをやめて返すように変えると、期限を過ぎた事例で `Release` を閉じる前に結果が届いて失敗する |
 
-`ConcurrentFake` 自身のテストも、`concurrent_test.go` に足す。次のことを確かめる。
+`ConcurrentFake` 自身のテストも、`mocks_test.go` に足す。次のことを確かめる。
 
 -   一致しない呼び出しと 2 回目の呼び出しを報告すること。
 -   `Optional` でない `Route` が呼ばれないときに報告すること。
@@ -468,15 +468,15 @@ synctest の中で正しく動くよう、次のことも守る。
 
 ### 7.2. 既存のテストの扱い（AC-10・AC-13）
 
--   **`internal/fixprguard/mentions_test.go`:** 3 つの読み取りに進む事例では、`msInput.steps` が作る手順を、`Step` を埋め込んだ `Route` の集合として `ConcurrentFake` に渡す。`stop` で止めていた段や `fail` で失敗させた段より後の段は、今の組み立てでは手順が作られない（`mentions_test.go:162-211`）。同時に進めると呼ばれうるので、これらの段にも空のページを返す `Route` を作り、`Optional` として足す。`repo`・`user` で止まる事例は `Fake` のままにする（§7.1 の AC-02）。各事例の入力と期待する結果（`state`・`reason`・`stage`・`mentions`、本文が現れないことの確かめ）は変えない（AC-13）。
--   **`cmd/fixprguard/main_test.go` の `TestMentionsRun`:** `ok` の事例は 3 つのエンドポイントを読むので、`gh` に `ConcurrentFake` を渡す。`unreadable_exits_0` の事例は `user` の段で止まるので、`Fake` のままでよい。どちらも期待する出力は変えない。
+-   **`internal/fixprguard/mentions_test.go`:** 3 つの読み取りに進む事例では、`msInput.steps` が作る手順を、`Step` を埋め込んだ `Route` の集合として `ConcurrentFake` に渡す。`stop` で止めていた段や `fail` で失敗させた段より後の段は、今の組み立てでは手順が作られない（`mentions_test.go:162-211`）。同時に進めると呼ばれうるので、これらの段にも空のページを返す `Route` を作り、`Optional` として足す。`repo`・`user` で止まる事例は、§7.1 の AC-02 のとおりに実行する。各事例の入力と期待する結果（`state`・`reason`・`stage`・`mentions`、本文が現れないことの確かめ）は変えない（AC-13）。
+-   **`cmd/fixprguard/main_test.go` の `TestMentionsRun`:** `ok` の事例は 3 つのエンドポイントを読むので、`gh` に `ConcurrentFake` を渡す。`unreadable_exits_0` の事例は `user` の段で止まるが、誤って先へ進んだときに `Fake` の `Fatalf` で止まったままにならないよう、これも `repo`・`user` の `Route` だけを持つ `ConcurrentFake` で実行する。どちらも期待する出力は変えない。
 -   **`review-state` と、`mentions` 以外のテスト:** 変えずに通ることを `make test` で確かめる（AC-10）。
 
 並列化の前に、テストの偽の runner だけを付け替えるコミットを置く（§8）。直列のままの実装でも、付け替えたテストはすべて通るはずである。これにより、テストの書き換えが事例の意味を変えていないこと（AC-13）を、実装の変更と切り離して確かめられる。
 
 ### 7.3. 差分で確かめる受け入れ基準（AC-08・AC-09）
 
-AC-08（`fixprguard` のコードの差分の範囲）と AC-09（ガイドの差分の範囲）は、変更の前後の関係を定める。そのため、マージベースとの `diff` 検証で確かめる（`docs/dev/conventions/requirements_process.md`、「`diff` verification」）。変更は小さいので、一時スクリプトを置くか、差分を読んだ記録を残すかは、実装計画で決める。
+AC-08（`fixprguard` のコードの差分の範囲）と AC-09（ガイドの差分の範囲）は、変更の前後の関係を定める。そのため、マージベースとの `diff` 検証で確かめる（`docs/dev/conventions/requirements_process.md`、「`diff` verification」）。差分を読んだ記録は小さな文書の変更にだけ使えるので、Go のコードの差分を限る AC-08 は、一時スクリプトで確かめる。ガイドの差分を限る AC-09 を、一時スクリプトと差分を読んだ記録のどちらで確かめるかは、実装計画で決める。
 
 ### 7.4. 統合テスト・セキュリティテスト
 
