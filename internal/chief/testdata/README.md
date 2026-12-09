@@ -23,6 +23,7 @@
 ## 後から採ったもの
 
 -   **OpenCode のバックグラウンドのシェル（2026-12-08、OpenCode v2.4.3、Herdr 0.9.1）。** タスク 0149 の PR-6 で、依頼の終わりの判定のために採った。人が使い捨ての workspace の OpenCode の pane で、`sleep 180` をバックグラウンドで実行して終わりを待たずに応答を終えるよう頼んだ。エージェントは `herdr agent list` と `herdr agent read <pane> --format ansi --source recent --lines 200` だけで、応答を終えた直後と、シェルが終わって OpenCode が通知に応答した後を読んだ。Herdr の状態は、前者で `idle`、後者で `done` だった。
+-   **OpenCode 2.4.3 の空の入力欄（2026-12-09、OpenCode v2.4.3、Herdr 0.9.1）。** タスク 0157 の PR-2 で、案内文の色の集合を確かめるために採った。人が使い捨ての workspace に OpenCode v2.4.3 の pane を起動して `/new` を打ち、案内文が出ている入力待ちにした。エージェントは `herdr agent read <pane> --format ansi --source recent --lines 200` だけで読んだ。読む前に、入力欄の行が案内文の形（`Ask anything… "..."`）に合い、見える文字がすべて `38;2;128;128;128` で描かれていることを確かめた。採った人を特定できる値は、上の「置き換えたもの」の表の規則で置き換えた。パスの行は `…` で切れているので、切れたログイン名の断片も置き換えた。
 
 ## 置き換えたもの
 
@@ -76,6 +77,7 @@
 | `opencode-input-left.ansi` | 入力欄に送っていない文字が残っている |
 | `opencode-done.ansi` | 応答を終えた後の入力待ち（入力欄は空で、案内文がない） |
 | `opencode-after-new.ansi` | `/new` の後。灰色の案内文がある |
+| `opencode-after-new-v2.4.3.ansi` | `/new` の後の入力待ち。灰色の案内文（`38;2;128;128;128`）がある |
 | `opencode-model-no-effort.ansi` | 推論の強さを持たないモデル（DeepSeek V4 Pro）の入力待ち。状態の行の区切り ` · ` が 1 つだけ。タスク 0088 の PR-7 の実地の確かめで、2026-11-15 に OpenCode v2.2.6 の画面から採った |
 | `opencode-merge-question.ansi` | マージの確認（上の「マージの確認」のとおり再現したもの） |
 | `opencode-runpr-report.txt` | `/runpr` の最後の報告（テキストだけ） |

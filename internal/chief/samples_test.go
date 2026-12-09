@@ -122,7 +122,7 @@ var screenRows = map[string]map[string][]string{
 	},
 	"input line": {
 		"claude":   {"claude-idle.ansi", "claude-input-left.ansi", "claude-working.ansi", "claude-after-clear.ansi", "claude-after-model.ansi", "claude-titled-rule.ansi", "claude-started.ansi", "claude-command-report.ansi", "claude-command-report-recap.ansi"},
-		"opencode": {"opencode-input-left.ansi", "opencode-done.ansi", "opencode-after-new.ansi", "opencode-background-shell.ansi", "opencode-background-ended.ansi"},
+		"opencode": {"opencode-input-left.ansi", "opencode-done.ansi", "opencode-after-new.ansi", "opencode-after-new-v2.4.3.ansi", "opencode-background-shell.ansi", "opencode-background-ended.ansi"},
 	},
 }
 
