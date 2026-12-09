@@ -56,11 +56,12 @@
 -   **出力の形（H-01）:** 項目ごとの結果を `items` に、項目の名前を鍵にして入れる。値は、単独のサブコマンドが標準出力に書く JSON と同じものである（`review-state` は配列）。読まなかった項目は `notRead` に、head の一致は `headMatch` に入れる。終了コード `1` では、止まった項目の種類を最上位の `stop` にも入れる（3.3）。
     -   理由: 最上位の `stop` は、「終了コード `1` の標準出力は `stop` を持つ」というツール全体の取り決め（`docs/dev/guides/fixprguard_guide.md` の 4 章、`.claude/commands/runpr.md:40-43`）を `pr-state` でも保つためである。
 -   **比べのもとにする head の求め方（H-03）:** `--head` を渡されたときは、その値を使う。渡されないときは、`review-state` と同じ REST の `pulls/<n>` を 1 回読み、`head.sha` を使う。求められないときは `ci-checks` を読まず、その結果を、単独の `ci-checks` が同じ理由（呼び出しの失敗か拒否）で読めなかったときと同じ `unreadable` にする（3.4）。
-    -   REST を読む理由: `review-state` の head と同じ源から読めば、GitHub が push の後に GraphQL の `headRefOid` を遅れて更新すること（`.claude/commands/runpr.md:533-535`）で、`review-state` との比べが `differed` になることがない。GraphQL の遅れは、今と同じく `ci-checks` の `head-changed` に現れる。今も `ci-checks --head` には `review-state` の REST の head を渡しているので、これは今の振る舞いと同じである（`.claude/commands/runpr.md:729-742`）。
+    -   REST を読む理由: `review-state` の head と同じ源から読めば、GitHub が push の後に GraphQL の `headRefOid` を遅れて更新すること（`.claude/commands/runpr.md:533-535`）で、`review-state` との比べが `differed` になることがない。REST の `head.sha` が遅れないことは確かめていないが、遅れても、今の 2 つの `review-state` の head の比べと同じ振る舞いになる（4.3）。GraphQL の遅れは、今と同じく `ci-checks` の `head-changed` に現れる。今も `ci-checks --head` には `review-state` の REST の head を渡しているので、これは今の振る舞いと同じである（`.claude/commands/runpr.md:729-742`）。
     -   別に読む理由: `review-state` の行の head をもとにすると、どの行をもとにするかが行の順序で決まり、そのもとの行が読めなかったときに比べのもとを失う。到着時は、行がすべて読めなくても、比べのもとがあれば `ci-checks` を読める。読み取りが 1 回増えるのが代価である。
     -   採らなかった案: GraphQL の `headRefOid` を読む案（上の遅れで、`fixpr` の push の後に読み直しを繰り返す）。最初に head を読めた `review-state` の行の head をもとにする案（上の理由）。
     -   `unreadable` にする理由: 呼び出し側は、今の `ci-checks` の規則をそのまま当てられる。つまり、`call-failed` は約 30 秒ごとに約 15 分まで読み直し、`rejected` は止まる（要件 AC-22）。
--   **呼び出し側の読み方（要件 AC-22）:** 呼び出し側は、項目の結果を、今その項目を読んでいる手順の位置で、今の規則で読む。到着時の `list` と `ci-checks` の結果は、今それを読む手順まで持っておく。`headMatch` は、今 head を比べている位置で読む（4.3）。
+-   **呼び出し側の読み方（要件 AC-22）:** 呼び出し側は、項目の結果を、今その項目を読んでいる手順の位置で、今の規則で読む。到着時の `list` と `ci-checks` の結果は、今それを読む手順まで持っておく。`headMatch` は、その読み取りの止まる規則と再試行の規則の後に読む。`review-state` を読むすべての場面で読むので、今は head を比べていない場面（マージの前のクロスチェックの条件の読み直しと、ステップ 4 の依頼の前と後）でも読む（4.3）。
+    -   理由: 要件 AC-11 は、`review-state` を読むすべての呼び出しで head の一致を返すことを求め、要件 AC-22 は、head の一致を読む変更をその読み方とともに認めている。そのため、これらの場面で読み直しと停止が加わることも、要件の範囲の中にある。
 -   **到着時に読んだ CI の結果の使い方（H-04、要件 AC-20）:** 到着時の読み取りの後、`fixpr` を走らせず、利用者に問わずに CI の待機に進んだときだけ、到着時の `ci-checks` の結果を CI の待機の最初の結果として使う。そうでなければ、CI を読み直す（6.2）。
 -   **全体の上限を過ぎたときの `list`（要件 AC-23）:** `list` を読んでいる間に全体の上限を過ぎたときは、`list` の結果を `response-rejected` の止まる結果にする（3.5）。
     -   理由: `GitHub.List` は、権限の照会の失敗をスレッドの判定の理由（`permission-unavailable`）として記録し、成功を返す（`internal/fixprguard/trust.go:93-95`・`:139-143`）。そのため、照会の途中で上限を過ぎると、上限切れが終了コード `0` の「想定外の著者のスレッド」に化ける。
@@ -332,17 +333,18 @@ fixprguard pr-state --protocol 12 --read ITEM ... [項目の値のフラグ] PR
 |---|---|
 | `base` | 比べのもとにする head（40 桁の小文字の 16 進数）。求められなかったときは空の文字列 |
 | `result` | `agreed`（そろった）・`differed`（そろわない）・`undecided`（決められない） |
-| `reason` | `result` が `undecided` のときだけ値を持つ。`base-call-failed`・`base-rejected`（比べのもとにする head を求められない）か、`no-item-head`（要件 AC-13 の規則 3）。ほかは空の文字列 |
+| `reason` | `result` が `undecided` か `differed` のときだけ値を持つ。`undecided` では、`base-call-failed`・`base-rejected`（比べのもとにする head を求められない）か、`no-item-head`（要件 AC-13 の規則 3）。`differed` では、`review-state-head`（`review-state` のどれかの head が違う）か、`ci-head-changed`（違うのは `ci-checks` の `head-changed` だけ）。両方に当たるときは `review-state-head` とする。`agreed` では空の文字列 |
 
 `result` は、次の順に調べて最初に当たるものである（要件 AC-13）。
 
 1.  比べのもとにする head を求められない → `undecided`（`reason` は `base-call-failed` か `base-rejected`）。
-2.  `review-state` の結果のどれかで、`head` が空でなく、比べのもとにする head と違う。または、`ci-checks` の `reason` が `head-changed` → `differed`。
+2.  `review-state` の結果のどれかで、`head` が空でなく、比べのもとにする head と違う → `differed`（`reason` は `review-state-head`）。`ci-checks` の `reason` が `head-changed` → `differed`（`reason` は `ci-head-changed`）。
 3.  `review-state` の結果のどれも `head` が空で、かつ、`ci-checks` を指定していないか `ci-checks` の `state` が `unreadable` → `undecided`（`reason` は `no-item-head`）。
 4.  それ以外 → `agreed`。
 
 -   **「head を読めた」の意味:** `review-state` の結果の `head` が空でないことである。`state` が `unreadable` でも、head を読んだ後に失敗したときは `head` を持つ（`internal/fixprguard/review_state.go:539-545`）。要件 AC-13 は「head を読めた `review-state`」を比べに入れるので、そうした結果も比べに入れる。
-    -   **今の手順との違い:** 今の `runpr.md` は、2 つの `review-state` がどちらも読めたときだけ head を比べている（`.claude/commands/runpr.md:565-567`・`:948-949`）。そのため、読めなかった行の head が違うときにも読み直す、という違いが出る。たとえばステップ 4 で、ある行が `unreadable`（`limit`）のまま止まらずに続く場合（`:962-964`）である。これは要件 AC-13 が求める違いで、要件 AC-22 の「読み直しの条件を変えない」の例外である。読み直しが起きやすい側に寄るだけで、止まる条件は変わらない。
+    -   **今の手順との違い:** 今の `runpr.md` は、2 つの `review-state` がどちらも読めたときだけ head を比べている（`.claude/commands/runpr.md:565-567`・`:948-949`）。そのため、読めなかった行の head が違うときにも読み直す、という違いが出る。たとえばステップ 4 で、ある行が `unreadable`（`limit`）のまま止まらずに続く場合（`:962-964`）である。これは要件 AC-13 が求める違いで、要件 AC-22 が認める「head の一致の結果を読む変更」に含まれる。読み直しが起きやすい側に寄るだけで、止まる条件は変わらない。
+-   **`differed` の理由をツールが返すわけ:** 呼び出し側は、どの項目の head が違ったかで扱いを変える（4.3）。それを呼び出し側が `items` の head どうしを比べて決めると、要件 AC-22 の「呼び出し側は head どうしを比べない」に反する。そのため、ツールが `reason` で返す。
 -   **`ci-checks` から見るもの:** 規則 2 で `ci-checks` から見るのは `reason` だけである。`ci-checks` は期待する head を渡されて読むので、違えば必ず `head-changed` になる（`internal/ghci/ghci.go:585-586`）。
 -   **比べの源:** `review-state` の head と比べのもとは、どちらも REST の `pulls/<n>` の `head.sha` である。`ci-checks` は GraphQL の `headRefOid` を比べる。そのため、`agreed` は、2 つの源の両方が同じ head を示したことを意味する。
 -   **比べるもの:** 比べるのは、どれも形を確かめた 40 桁のコミットの ID どうしが、バイトとして等しいかだけである（1.2 の H-05）。
@@ -384,7 +386,8 @@ const (
 	HeadMatchDiffered                         // "differed"
 )
 
-// HeadMatchReason says why the result is undecided; it is empty otherwise.
+// HeadMatchReason says why the result is undecided or differed; it is empty
+// for agreed.
 type HeadMatchReason int
 
 const (
@@ -392,6 +395,8 @@ const (
 	HeadMatchReasonBaseCallFailed                        // "base-call-failed"
 	HeadMatchReasonBaseRejected                          // "base-rejected"
 	HeadMatchReasonNoItemHead                            // "no-item-head"
+	HeadMatchReasonReviewStateHead                       // "review-state-head"
+	HeadMatchReasonCIHeadChanged                         // "ci-head-changed"
 )
 
 // HeadMatch is the headMatch member of pr-state's output.
@@ -540,6 +545,7 @@ type prStateResults struct {
     -   終了コードが `0` と `1` 以外か、出力が JSON でない。
     -   終了コード `1` で `items` がない（`stop` が `failed` の出力など）。止まった種類を報告する。
     -   指定した項目が `items` にも `notRead` にもないか、項目の `protocol` が渡した番号と違う。ツールの失敗として報告する。
+    -   `headMatch` を持つはずの出力（3.3）が持たないか、`headMatch` の値が下の表にない。ツールの失敗として報告する。
 2.  **項目の結果を読む位置:** 各項目の結果は、今その項目を読んでいる手順の位置で、今の規則で読む。終了コード `1` も、止まった項目の結果をその位置で読む。そのため、`list` が止まっても、それより前の手順の `mentions` の止まる結果（その報告の内容を含む）が先に当たる。今の手順で項目を読まない位置まで進まないうちは、その項目の結果を使わない。
     -   ステップ 3 の到着時の `list` と `ci-checks` は、今それを読む手順（未解決のスレッドの取得と CI の待機）まで持っておく。`mentions` と `review-state` の規則で待つことになったときは、その `list` と `ci-checks` の結果を、止まる結果も含めて捨てる。待った後に読み直すためである（6.2）。
 3.  **規則を当てる順序:** 1 回の読み取りの中では、次の順に当てる。
@@ -549,15 +555,16 @@ type prStateResults struct {
 
 | `headMatch` | 呼び出し側がすること |
 |---|---|
-| `differed` で、原因が `ci-checks` の `head-changed` だけ | `ci-checks` の結果を読む位置（2）で、今の `ci-checks` の規則（ステップ 3 の最初に戻る）を当てる。ステップ 3 の到着時は、持っておいた `ci-checks` の結果として CI の待機の位置で当てるので、今と同じく、スレッドを扱った後にステップ 3 の最初に戻る |
-| そのほかの `differed` | 2 つの `review-state` の head が違ったときと同じく、同じ組ですぐに読み直す |
+| `differed` の `ci-head-changed` | `ci-checks` の結果を読む位置（2）で、今の `ci-checks` の規則（ステップ 3 の最初に戻る）を当てる。ステップ 3 の到着時は、持っておいた `ci-checks` の結果として CI の待機の位置で当てるので、今と同じく、スレッドを扱った後にステップ 3 の最初に戻る |
+| `differed` の `review-state-head` | 2 つの `review-state` の head が違ったときと同じく、同じ組ですぐに読み直す |
+| `headMatch` がない（`review-state` か `ci-checks` を指定し、`head` が止まらなかったとき）、または表にない `result` と `reason` の組 | ツールの失敗として止まって報告する |
 | `undecided` の `base-call-failed` | `call-failed` と同じく、約 30 秒ごとに約 15 分まで読み直し、その後は止まって報告する |
 | `undecided` の `base-rejected` | `rejected` と同じく止まって報告する |
 | `undecided` の `no-item-head` | 止まって報告する（要件 AC-22）。1 の規則で読み直すか止まる `review-state` は、ここまで来ない |
 | `agreed` | 続ける |
 
 -   **`base-call-failed` と `base-rejected` と `ci-checks`:** このとき `ci-checks` も同じ理由の `unreadable` になる（3.4）。到着時でなければ、ふつうは 3.1 の `ci-checks` の規則が先に当たる。
--   **head の比べがなかった場面:** マージの前のクロスチェックの条件の読み直し、ステップ 4 の依頼の前と依頼の後のポーリングでは、今は head を比べていない。新しく `headMatch` を読むので、push が重なったときの読み直しと、比べのもとを読めないときの読み直しと停止（上の表）が加わる。これは要件 AC-11 が `review-state` を読むすべての呼び出しに head の一致を求める結果で、要件 AC-22 の「止まる条件、読み直しの条件を変えない」の例外である。比べのもとは `review-state` と同じ REST の head なので（3.4）、`differed` は実際に push が重なったときにだけ起きる。
+-   **head の比べがなかった場面:** マージの前のクロスチェックの条件の読み直し、ステップ 4 の依頼の前と依頼の後のポーリングでは、今は head を比べていない。新しく `headMatch` を読むので、push が重なったときの読み直しと、比べのもとを読めないときの読み直しと停止（上の表）が加わる。これは要件 AC-11 が `review-state` を読むすべての呼び出しに head の一致を求める結果で、要件 AC-22 が認める「head の一致の結果を読む変更」に含まれる（1.2）。比べのもとは `review-state` と同じ REST の head なので（3.4）、GraphQL の遅れでは `differed` にならない。REST の `head.sha` も push の直後に遅れて更新されるかは確かめていない。遅れるなら、push の直後に `review-state-head` の読み直しが続くことがある。これは、今の 2 つの `review-state` の head の比べ（`.claude/commands/runpr.md:565-567`）と同じ振る舞いである。
 -   **ステップ 3 の head の比べを移すこと:** 止まる規則と再試行の規則が当たる読み取りでは、head が違っても読み直さずに、その規則のとおり止まるか読み直す。今は head の違いによる読み直しが先にあり、読み直した後の結果で止まるかが決まる。止まる条件そのものは変わらず、変わるのは止まる前に 1 回読み直すかどうかだけである。これは、要件 AC-22 の「項目ごとの止まる規則と再試行の規則を先に当て、そのどれも当たらないときだけ head の一致の結果を読む」に従う変更である。
 -   **ステップ 4 の head の比べ:** 準備した `headRefOid` と `git rev-parse HEAD` との比べ（`.claude/commands/runpr.md:965-975`）は、`headMatch` が `agreed` のときに `headMatch.base` で行う。`review-state` のある行が head を持たないときにも比べられるようにするためである。
 
@@ -659,7 +666,7 @@ flowchart LR
 -   **ほかの文書の名指し:**
     -   `.claude/commands/_lib/simple-process.md:399`・`:487` の「今の `fixprguard list`」は、「今の `fixprguard pr-state` の `list` の項目」に書き換える。
     -   `.claude/commands/_lib/pr-review-escalation.md:63-64`・`:90` の、レビューの関所に当たる `fixprguard` のサブコマンドの一覧には、`pr-state` を足す。この一覧は、どの変更がレビューの関所の変更に当たるかを決めるものである。単独のサブコマンドの名前は、`pr-state` の項目として残す。
--   **変えないこと:** 止まる条件、待つ条件、読み直しと再試行の間隔と上限、利用者に示す内容、ほかの手順の順序は変えない（要件 AC-22）。例外は、4.3 の「head の比べがなかった場面」と 3.4 の「今の手順との違い」の 2 つだけである。
+-   **変えないこと:** 止まる条件、待つ条件、読み直しと再試行の間隔と上限、利用者に示す内容、ほかの手順の順序は変えない（要件 AC-22）。変わるのは、要件 AC-22 が認める「head の一致の結果を読む変更」によるものだけである（4.3 の「head の比べがなかった場面」と、3.4 の「今の手順との違い」）。
 
 ### 6.2. ステップ 3 の到着時の流れ（要件 AC-20）
 
@@ -677,7 +684,7 @@ flowchart TD
     T["待った後の pr-state<br>（list・ci-checks、--head）"]
     L["LAST_REVIEWED と<br>未解決のスレッドの扱い"]
     F["fixpr"]
-    D{"到着の後に<br>問いを挟まなかったか"}
+    D{"到着の後に fixpr も<br>問いも挟まなかったか"}
     U["持っておいた CI の結果を<br>最初の結果として使う"]
     R["pr-state で CI を読み直す<br>（ci-checks、--head）"]
     CI["CI の待機"]
@@ -691,6 +698,7 @@ flowchart TD
     T --> L
     L -->|"未解決のスレッドがある"| F
     F -->|"push した"| S
+    F -->|"push しなかった"| L
     L -->|"スレッドを扱い終えた"| D
     D -->|"はい"| U
     D -->|"いいえ"| R
@@ -712,8 +720,8 @@ flowchart TD
 -   **`fixpr` が push したとき:** 今と同じく、ステップ 3 の最初に戻り、到着時の組で読み直す（`.claude/commands/runpr.md:664-667`）。
 -   **CI の結果:** 到着時か待った後の読み取りの `ci-checks` は、スレッドを扱った後に、CI の待機の規則で読む（要件 AC-20、4.3）。使い方は次の 3 つに分かれる。
     -   その読み取りの後に `fixpr` を走らせず、利用者に問わなかったときは、CI の待機の最初の結果として使う。
-    -   `fixpr` を走らせたときは、push すればステップ 3 の最初に戻る。push しなかったとき（止まったときなど）は CI の待機に進まない。
-    -   利用者に問うたとき（想定外の著者のスレッドの問いなど）は、`--read ci-checks --head <その読み取りの headMatch.base>` で読み直す。
+    -   `fixpr` を走らせて push したときは、今と同じくステップ 3 の最初に戻る。
+    -   `fixpr` を走らせて push しなかったとき（commit のない回）と、利用者に問うたとき（想定外の著者のスレッドの問いなど）は、`--read ci-checks --head <その読み取りの headMatch.base>` で読み直す。その間に時間がたち、ほかの者が push しうるためである。
 
     どの場合も、期待する head は PR の状態を確かめた head である。2 回目以降のポーリングも同じ head を渡す。そのため、head が変われば `head-changed` になり、変わる前の head の CI の結果で `passed` と判断しない。
 
@@ -737,7 +745,7 @@ flowchart TD
 ### 7.1. 単体テスト（`internal/fixprguard`）
 
 -   **`JudgeHeadMatch`:** 要件 AC-13 の 4 つの規則を、規則ごとに、その規則だけが当たる入力で確かめる表のテストである。次の場合を含む。
-    -   規則 2 は、`review-state` の head の違いと、`ci-checks` の `head-changed` を、それぞれ単独で当てる。
+    -   規則 2 は、`review-state` の head の違いと、`ci-checks` の `head-changed` を、それぞれ単独で当てる。両方に当たるときの `reason` が `review-state-head` になることも確かめる。
     -   `unreadable` で head を持つ `review-state` を比べに入れる。
     -   規則 3 は、`ci-checks` を指定しないときと、`unreadable` のときを当てる。
     -   規則 1 が規則 2 より先に当たる。ゼロ値の `BaseHead` は `base-rejected` になる。
@@ -820,7 +828,7 @@ flowchart TD
 | AC-16・AC-17 | 3.3・4.1 |
 | AC-18 | 2.2・7.5 |
 | AC-19 | 4.2 |
-| AC-20〜AC-22 | 4.3・6.1・6.2・6.3。要件 AC-22 の例外は、4.3 の「head の比べがなかった場面」と 3.4 の「今の手順との違い」 |
+| AC-20〜AC-22 | 4.3・6.1・6.2・6.3。head の一致を読むことで変わる場面は、4.3 の「head の比べがなかった場面」と 3.4 の「今の手順との違い」 |
 | AC-23 | 3.5 |
 | AC-24・AC-25 | 2.2・4.1・4.2・6.1 |
 | AC-26 | 1.2。ADR-0015 の決定 4 は要件の PR で足してあり、本書の決定はそれを変えない |
