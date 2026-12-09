@@ -64,7 +64,7 @@
     -   理由: 要件 AC-03 と AC-11 は、`ci-checks` の期待する head を `review-state` と一緒に渡したときの振る舞いを定めており、ツールがそれを拒めば要件を狭めることになる。一方、呼び出し側がこの組で `review-state-head` を読み直すと、比べのもとが変わらず `differed` が続きうるので、文書の呼び出しには使わない。
 -   **呼び出し側の読み方（要件 AC-22）:** 呼び出し側は、項目の結果を、今その項目を読んでいる手順の位置で、今の規則で読む。到着時の `list` と `ci-checks` の結果は、今それを読む手順まで持っておく。`headMatch` は、その読み取りの止まる規則と再試行の規則の後に読む。`review-state` を読むすべての場面で読むので、今は head を比べていない場面（マージの前のクロスチェックの条件の読み直しと、ステップ 4 の依頼の前と後）でも読む（4.3）。
     -   理由: 要件 AC-11 は、`review-state` を読むすべての呼び出しで head の一致を返すことを求め、要件 AC-22 は、head の一致を読む変更をその読み方とともに認めている。そのため、これらの場面で読み直しと停止が加わることも、要件の範囲の中にある。
--   **到着時に読んだ CI の結果の使い方（H-04、要件 AC-20）:** 到着時の読み取りの後、`fixpr` を走らせず、利用者に問わずに CI の待機に進んだときだけ、到着時の `ci-checks` の結果を CI の待機の最初の結果として使う。そうでなければ、CI を読み直す（6.2）。
+-   **到着時に読んだ CI の結果の使い方（H-04、要件 AC-20）:** スレッドと CI を読んだ最後の読み取り（到着時、待った後、push しなかった `fixpr` の後）の後、`fixpr` を走らせず、利用者に問わずに CI の待機に進んだときだけ、その `ci-checks` の結果を CI の待機の最初の結果として使う。そうでなければ、CI を読み直す。`fixpr` が push しなかったときは、スレッドと CI を読み直してから未解決のスレッドを扱う（6.2）。
 -   **全体の上限を過ぎたときの `list`（要件 AC-23）:** `list` を読んでいる間に全体の上限を過ぎたときは、`list` の結果を `response-rejected` の止まる結果にする（3.5）。
     -   理由: `GitHub.List` は、権限の照会の失敗をスレッドの判定の理由（`permission-unavailable`）として記録し、成功を返す（`internal/fixprguard/trust.go:93-95`・`:139-143`）。そのため、照会の途中で上限を過ぎると、上限切れが終了コード `0` の「想定外の著者のスレッド」に化ける。
 -   **古いツールの見分け方（H-04、要件 AC-19）:** 新しいツールは、引数の誤りの診断に必ず詳細を付ける。詳細のない `usage` だけの診断は、引数がないときと、知らないサブコマンドのときにしか出さない。そのため、`pr-state` の呼び出しがこの診断だけで終了コード `2` になれば、`pr-state` を知らない古いツールだと分かる（4.2）。
@@ -558,7 +558,7 @@ type prStateResults struct {
     -   ステップ 3 の到着時の `list` と `ci-checks` は、今それを読む手順（未解決のスレッドの取得と CI の待機）まで持っておく。`mentions` と `review-state` の規則で待つことになったときは、その `list` と `ci-checks` の結果を、止まる結果も含めて捨てる。待った後に読み直すためである（6.2）。
 3.  **規則を当てる順序:** 1 回の読み取りの中では、次の順に当てる。
     1.  項目ごとの止まる規則と、再試行の規則（`call-failed` の読み直しなど）。当てるのは、今の位置で読む項目だけである。2 で持っておいた項目には、その項目を読む位置で当てる。
-    2.  `headMatch`（下の表）。今の位置で読む項目に 1 を当て終えた後に読む。ただし、`headMatch` に入る項目（`review-state` と `ci-checks`）のうち今の位置で読むのが持っておいた `ci-checks` だけのとき（待った後とステップ 4 から戻ったときの `--read list --read ci-checks --head <base>`）は、CI の待機の位置で、`ci-checks` に 1 を当てた後に読む。今 head を比べている位置（`.claude/commands/runpr.md:565-567`・`:948-949`）は、この順序に合わせる。ステップ 3 では、今は head の比べがメンションと `review-state` の規則（`:568-618`）より前にあるので、それらの止まる規則と再試行の規則の後に移す。ステップ 4 は、今の位置のままでこの順序になる。
+    2.  `headMatch`（下の表）。今の位置で読む項目に 1 を当て終えた後に読む。ただし、`headMatch` に入る項目（`review-state` と `ci-checks`）のうち今の位置で読むのが持っておいた `ci-checks` だけのとき（待った後、push しなかった `fixpr` の後、ステップ 4 から戻ったときの `--read list --read ci-checks --head <base>`）は、CI の待機の位置で、`ci-checks` に 1 を当てた後に読む。今 head を比べている位置（`.claude/commands/runpr.md:565-567`・`:948-949`）は、この順序に合わせる。ステップ 3 では、今は head の比べがメンションと `review-state` の規則（`:568-618`）より前にあるので、それらの止まる規則と再試行の規則の後に移す。ステップ 4 は、今の位置のままでこの順序になる。
     3.  そのほかの項目の規則（待つ、ステップ 3 に戻る、「LAST_REVIEWED」に戻る、続ける、など）。ステップ 4 の「状態の変化」の扱い（`.claude/commands/runpr.md:950-964`）は、今と同じく head の比べの後に当てる。
 
 | `headMatch` | 呼び出し側がすること |
@@ -661,7 +661,7 @@ flowchart LR
 | ステップ 1（`gh pr checkout` の前、1 回の実行で 1 回） | `head`・`interaction-limits` | なし | `head` → `interaction-limits`（`.claude/commands/runpr.md:280`・`:305`） |
 | ステップ 3 の到着時 | `mentions`・`review-state`（全行）・`list`・`ci-checks` | なし | `mentions`・`review-state`×2・`list`・`ci-checks`（`:553`・`:562`・`:649`・`:733`） |
 | ステップ 3 の PR の読み取りの、待つ間のポーリング | `mentions`・`review-state`（全行） | なし | `mentions`・`review-state`×2（`:553`・`:562`） |
-| ステップ 3 で待った後と、ステップ 4 から「LAST_REVIEWED」に戻ったときの、スレッドと CI の読み直し | `list`・`ci-checks` | 直前の読み取りの `headMatch.base` | `list`・`ci-checks`（`:649`・`:733`） |
+| ステップ 3 で待った後、ステップ 3 で push しなかった `fixpr` の後、ステップ 4 から「LAST_REVIEWED」に戻ったときの、スレッドと CI の読み直し | `list`・`ci-checks` | 直前の読み取りの `headMatch.base` | `list`・`ci-checks`（`:649`・`:733`） |
 | ステップ 3 の CI の待機の 2 回目以降のポーリング | `ci-checks` | CI を最初に読んだときの期待する head | `ci-checks`（`:733`） |
 | マージの前のクロスチェックの条件の読み直し | `list`・`review-state`（全行） | なし | `list`・`review-state`×2（`:755`） |
 | ステップ 4 の各質問の直前 | `mentions`・`review-state`（全行） | なし | `mentions`・`review-state`×2（`:930`・`:931`） |
@@ -693,7 +693,8 @@ flowchart TD
     T["待った後の pr-state<br>（list・ci-checks、--head）"]
     L["LAST_REVIEWED と<br>未解決のスレッドの扱い"]
     F["fixpr"]
-    D{"到着の後に fixpr も<br>問いも挟まなかったか"}
+    P["fixpr の後の pr-state<br>（list・ci-checks、--head）"]
+    D{"スレッドと CI の最後の読み取りの後に<br>fixpr も問いも挟まなかったか"}
     U["持っておいた CI の結果を<br>最初の結果として使う"]
     R["pr-state で CI を読み直す<br>（ci-checks、--head）"]
     CI["CI の待機"]
@@ -705,16 +706,17 @@ flowchart TD
     W --> B
     B -->|"待ち終えた"| T
     T --> L
-    L -->|"未解決のスレッドがある"| F
+    L -->|"fixpr に渡していない<br>未解決のスレッドがある"| F
     F -->|"push した"| S
-    F -->|"push しなかった"| L
+    F -->|"push しなかった"| P
+    P --> L
     L -->|"スレッドを扱い終えた"| D
     D -->|"はい"| U
     D -->|"いいえ"| R
     U --> CI
     R --> CI
 
-    class A,W,T,R,U,D enhanced
+    class A,W,T,P,R,U,D enhanced
     class S,B,L,F,CI process
 
     subgraph Legend["Legend"]
@@ -725,12 +727,15 @@ flowchart TD
     class L2 enhanced
 ```
 
--   **未解決のスレッドの結果:** 到着時か待った後の読み取りの `list` を、そのまま「未解決のスレッドの取得」の結果として使う（`.claude/commands/runpr.md:646-656`）。到着時の結果を使うのは、到着時の読み取りの後に待たずに進んだときだけである。待ったときは、到着時の `list` と `ci-checks` を捨て、待った後の読み取りの結果を使う（要件 AC-20、4.3）。
+-   **スレッドと CI の読み取り:** 本節では、到着時、待った後、push しなかった `fixpr` の後の 3 つの読み取りを、スレッドと CI の読み取りと呼ぶ。どれも `list` と `ci-checks` を読む。
+-   **未解決のスレッドの結果:** 最後のスレッドと CI の読み取りの `list` を、そのまま「未解決のスレッドの取得」の結果として使う（`.claude/commands/runpr.md:646-656`）。到着時の結果を使うのは、到着時の読み取りの後に待たずに進んだときだけである。待ったときは、到着時の `list` と `ci-checks` を捨て、待った後の読み取りの結果を使う（要件 AC-20、4.3）。
+-   **`fixpr` が push しなかったとき:** 前の `list` を使い回さず、`--read list --read ci-checks --head <直前の読み取りの headMatch.base>` の `pr-state` で読み直し、その `list` で未解決のスレッドを扱う。`fixpr` の間に足されたスレッドの ID を、まだ `fixpr` に渡していない ID として見つけ、`fixpr` を走らせ直すためである（`.claude/commands/runpr.md:658-663`）。前の `ci-checks` の結果は捨てる。
 -   **`fixpr` が push したとき:** 今と同じく、ステップ 3 の最初に戻り、到着時の組で読み直す（`.claude/commands/runpr.md:664-667`）。
--   **CI の結果:** 到着時か待った後の読み取りの `ci-checks` は、スレッドを扱った後に、CI の待機の規則で読む（要件 AC-20、4.3）。使い方は次の 3 つに分かれる。
+-   **CI の結果:** 最後のスレッドと CI の読み取りの `ci-checks` は、スレッドを扱った後に、CI の待機の規則で読む（要件 AC-20、4.3）。使い方は次の 4 つに分かれる。
     -   その読み取りの後に `fixpr` を走らせず、利用者に問わなかったときは、CI の待機の最初の結果として使う。
     -   `fixpr` を走らせて push したときは、今と同じくステップ 3 の最初に戻る。
-    -   `fixpr` を走らせて push しなかったとき（commit のない回）と、利用者に問うたとき（想定外の著者のスレッドの問いなど）は、`--read ci-checks --head <その読み取りの headMatch.base>` で読み直す。その間に時間がたち、ほかの者が push しうるためである。
+    -   `fixpr` を走らせて push しなかったとき（commit のない回）は、上のとおりスレッドと CI を読み直す。その読み直しが、最後のスレッドと CI の読み取りになる。
+    -   利用者に問うたとき（想定外の著者のスレッドの問いなど）は、`--read ci-checks --head <その読み取りの headMatch.base>` で読み直す。その間に時間がたち、ほかの者が push しうるためである。
 
     どの場合も、期待する head は PR の状態を確かめた head である。2 回目以降のポーリングも同じ head を渡す。そのため、head が変われば `head-changed` になり、変わる前の head の CI の結果で `passed` と判断しない。
 
