@@ -1325,7 +1325,7 @@ index 1079acfdfea8215d6f9e84b3a8f1ff69af1dfdb3..8e814cdb57e3bb5f26f74fa583670ff3
 
 **使った道具。**
 
--   **chief:** プロトコル番号 `14`、`vcs.revision=8a905c8de5d580ee588c79df37395bf5c68fac59`（`vcs.modified=false`）。PR-7（#1371）のマージの時点の `13` から、タスク 0157 の PR（#1377）が上げた。`origin/main` の `staff.md` の `--protocol` と `internal/chief/records.go` は、どちらも `14` である。
+-   **chief:** プロトコル番号 `14`、`vcs.revision=8a905c8de5d580ee588c79df37395bf5c68fac59`（`vcs.modified=false`）。この revision は `main` のコミットではなく、PR #1385 のブランチの head で、PR-6（#1365）と PR-7（#1371）を含む。`docs/` の外は、その PR のマージ後の `origin/main`（`cdb2441d`）と同じである（`git diff 8a905c8d origin/main -- . ':!docs'` が空だった）。PR-7（#1371）のマージの時点の `13` から、タスク 0157 の PR（#1377）が上げた。`origin/main` の `staff.md` の `--protocol` と `internal/chief/records.go` は、どちらも `14` である。
 -   **記録に番号がない run:** #1385 の run は、当時の番号を記録していない。成功したことから、その時点の `staff.md` と道具の番号が合っていたことだけが言える。
 -   **実施日:** 2026-12-09〜2026-12-10。
 
@@ -1349,27 +1349,26 @@ index 1079acfdfea8215d6f9e84b3a8f1ff69af1dfdb3..8e814cdb57e3bb5f26f74fa583670ff3
 | Claude Code のワーカーへ依頼を送る | 確認 | #1389 と #1373 の `fixpr`。`/clear`、`/model opus`、`/effort medium`、`/fixpr` の順で送られ、記録の `agent`・`model`・`effort`・`class` がワーカーの画面と一致した |
 | OpenCode のワーカーへ依頼を送る | 確認 | 4 つの run すべての `runpr` |
 | マージまで進める | 確認 | #1385 と #1389 は `staff-end` の `ended` と PR の `MERGED`。#1386 は PR の `MERGED` のみ（staff 側の結果は上の表のとおり失った） |
-| ワーカーの pane から `chief staff-next` を呼ぶと拒まれる | 確認（人の報告） | #1386 と #1373。人が貼った応答は `outcome: refused`、`reason: not_staff_pane`、`detail: not_ancestor`。拒否はファイルに残らないので、応答は人の報告による。呼び出しの後に、staff の記録のファイル（`staff-active.json`、`staff-pane.json`、依頼の記録）の中身と更新時刻が、起動の時のままであることを読み取りで確かめた。ワーカーの種類（Claude Code か OpenCode か）は記録していない |
+| ワーカーの pane から `chief staff-next` を呼ぶと拒まれる | 確認（人の報告） | #1386 と #1373。人が貼った応答は `outcome: refused`、`reason: not_staff_pane`、`detail: not_ancestor`。拒否はファイルに残らないので、応答は人の報告による。呼び出しの直後に、この記録を書いたセッションが、staff の記録のファイル（`staff-active.json`、`staff-pane.json`、依頼の記録）の中身と更新時刻が、その run の起動の時や送信の時のままであることを読み取りで確かめた。その時点の記録は後の run で上書きされ、解放で消えたので、今は再現できない。コードでは、`StaffNext` が `checkStaffNextCaller`（`internal/chief/staff.go:612`）を、ロックの取得（同 624 行）や書き込みより前に呼ぶ。ワーカーの種類（Claude Code か OpenCode か）は記録していない |
 | `/effort` の記録 | 確認 | #1389 の transcript の `/effort medium` と、その応答 `Set effort level to medium (saved as your default for new sessions)`。`internal/chief/testdata/transcript/claude-effort-switch.jsonl` と同じ文言である。Claude Code のバージョンは `2.1.340`（標本は `2.1.337`） |
-| 状態行の effort の標本 | 一部確認（OpenCode、標本のファイルは保存していない） | 人が画面から読んだ値は `Build · DeepSeek V4.1 Flash 1017 OpenCode Go · high` で、依頼の記録の `effort: high` と一致する。マウスでコピーしたときに空白が落ちたので、画面の文字列そのままではなく、標本のファイルとしては保存していない。Claude Code の状態行には effort の表示がない。設計書の H-14 は、Claude Code を `/effort` の記録と、OpenCode だけを状態行と照合する |
+| 状態行の effort の標本 | 確認（OpenCode） | 人が画面から読んだ値は `Build · DeepSeek V4.1 Flash 1017 OpenCode Go · high` で、依頼の記録の `effort: high` と一致する。マウスでコピーしたときに空白が落ちたので、この値は貼り付けた文字列ではなく、同じ形の実際の画面の標本で確かめた。`internal/chief/testdata/screens/` の `opencode-done.ansi`・`opencode-after-new.ansi`・`opencode-input-left.ansi` が、その行をそのまま持つ。設計書の H-14 は、Claude Code を `/effort` の記録と、OpenCode だけを状態行と照合するので、Claude Code の画面は使わない |
 
 7.4 の外で、staff の pane から二重に `chief staff-next` を呼ぶと、祖先の照合を通ったうえで `reason: staff_next_running` で拒まれることも確かめた（#1373、人の報告）。
 
-**`fixpr` の送り先についての断り。** ステップ 8-1 は、OpenCode の pane へも依頼が送られる区分にするよう求めた。今回の `fixpr` はどれも Claude Code へ送られる区分（`documents`、`high`）で、OpenCode へ送られる区分（`low`）は走らせていない。OpenCode と Claude Code の両方への依頼は、`runpr`（OpenCode）と `fixpr`（Claude Code）で確かめた。`decide fixpr-route` による前もっての確かめは、記録していない。
+**`fixpr` の送り先についての断り。** ステップ 8-1 は、「`runpr` の手順の Claude Code の pane に加えて、OpenCode の pane へも依頼が送られる区分」にするよう求めた。送り先の表（`_context.md`、「Command routing」）では、`runpr` はいつも OpenCode へ送られ、OpenCode へ送られる `fixpr` は区分 `low` だけである。そのため、ステップの文言は表と合わない。今回の `fixpr` はどれも Claude Code へ送られる区分（`documents`、`high`）で、`low` は走らせていない。OpenCode と Claude Code の両方への依頼は、`runpr`（OpenCode）と `fixpr`（Claude Code）で確かめた。`decide fixpr-route` による前もっての確かめを行った記録はない。
 
 **観察したこと。** 次の 5 点は、道具の不具合と判断していない。直す対象かは、人が決める。
 
 1.  **staff が送る `/model` と `/effort` は、利用者の既定を書き換える。** 応答がどちらも `saved as your default for new sessions` だった。`chief_guide.md` 3.5 の注意書きのとおりである。
-2.  **staff のセッションを `/clear` すると、`staff-next` の結果を失い、記録が残る。** #1386 で、人が誤って `/clear` した。`staff-active.json` が残り、`staff-end` と依頼の終わりの記録がなく、`staff-next` のプロセスもなかった。`chief staff-release` で `released: true` になり、記録は消えた。結果は `ended` ではなく `released` で終わった。`chief_guide.md` の解く操作で復旧できた。issue は起票していない。
+2.  **staff のセッションを `/clear` すると、`staff-next` の結果を失い、記録が残る。** #1386 で、人が誤って `/clear` した。`staff-active.json` が残り、`staff-end` と依頼の終わりの記録がなく、`staff-next` のプロセスもなかった。`chief staff-release` で `released: true` になり、記録は消えた。結果は `ended` ではなく `released` で終わった。`chief_guide.md` の解く操作で復旧できた。staff 稼働中の記録が残っている間、chief はその workspace へ送らない設計で、#1386 の記録は解放（12-09 23:26）まで残った。`chief_guide.md` 3.5 の注意書きは、staff の pane を閉じないことだけを求め、`/clear` には触れていない。issue は起票していない。
 3.  **`model_or_effort` で止まった run がある。** #1373 の直前の run（`5cf0bf1a…`、12-10 06:51）が `stop: model_or_effort` で止まった。直後に、人が OpenCode の pane を直したと見られ、次の run では `high` が送られた。モデルか effort のどちらがずれていたかを含め、止まった原因は記録から分からない。issue は起票していない。
 4.  **OpenCode が `runpr` を走らせると、マージ前のクロスチェックは実行されない。** #1373 の報告に「未実施・呼べない」とある。`chief_guide.md` の 8 章（既知の制限）の記述どおりである。
-5.  **マウスの範囲選択でコピーすると、空白が落ちる。** 標本は、画面をそのまま保存して採る。
+5.  **マウスの範囲選択でコピーすると、空白が落ちる。** 標本を採るときは、画面をそのまま保存する。
 
 **未確認。**
 
 -   Linux での祖先の照合（5 章のリスクの表のとおり、この確かめの対象外である）。
 -   `fixpr` を OpenCode へ送る区分（`low`）。
--   OpenCode の状態行の標本を、画面そのままの形で保存すること。
 -   ワーカーの種類ごとの、`chief staff-next` の拒否（ワーカーの種類を記録していない）。
 
 ## 8. 成功基準 (Success Criteria)
