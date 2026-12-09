@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-12-09 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-09 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -153,3 +153,7 @@
 -   **段（`stage`）:** `mentions` の出力の `stage` が示す、読み取りの単位（`repo`・`user`・`issue-comments`・`line-comments`・`reviews`）。`fixprguard_guide.md` の 5 章 `mentions` の「段」の表と同じ意味で使う。用語集にはない、この節に限る語であり、パイプラインの「ステージ」とは別のものである。
 -   **3 つの読み取り:** 会話コメント（`issues/<n>/comments`）・行コメント（`pulls/<n>/comments`）・PR レビュー（`pulls/<n>/reviews`）のそれぞれの全ページの読み取り。段の `issue-comments`・`line-comments`・`reviews` に当たる。
 -   **直列のとき:** 本タスクの前の `PRMentions` の動作。3 つの読み取りを `issue-comments` → `line-comments` → `reviews` の順に 1 つずつ読み、失敗した時点で後の読み取りをしない。
+
+## 変更履歴
+
+- 2026-12-09 承認（isseis、#1385）
