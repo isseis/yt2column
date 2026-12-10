@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-10 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-10 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 実装の概要 (Implementation Overview)
@@ -314,3 +314,7 @@ Diff record (AC-09):
 3. PR-1 のマージの後、`/runplan 0159` でフェーズ 3・4 を実装し、PR-2 を開く。
 4. PR-2 のマージの後、人が `main` を更新し、`make install-fixprguard` で `fixprguard` を入れ直す。プロトコル番号は変わらないので、`/runpr`・`/fixpr` の手順は変わらない。
 5. 要件書 4.1 のとおり、実際の PR で `mentions` の所要時間を測ってよい。参考の記録であり、GitHub を読む操作なので人の承認を得て行う。
+
+## 変更履歴
+
+- 2026-12-10 承認（isseis、#1391）
