@@ -250,16 +250,12 @@ func TestLastValueMatchesGitConfigGet(t *testing.T) {
 			for name, text := range tc.includes {
 				writeFile(t, filepath.Join(root, name), text)
 			}
-			f, err := os.OpenFile(filepath.Join(work, ".git", "config"), os.O_APPEND|os.O_WRONLY, 0o600) //nolint:gosec // the test's temporary repository
+			config := filepath.Join(work, ".git", "config")
+			before, err := os.ReadFile(config) //nolint:gosec // the test's temporary repository
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := f.WriteString(tc.config); err != nil {
-				t.Fatal(err)
-			}
-			if err := f.Close(); err != nil {
-				t.Fatal(err)
-			}
+			writeFile(t, config, string(before)+tc.config)
 			out, err := gitCmd(work, home, "config", "--list", "--show-origin", "-z").Output()
 			if err != nil {
 				t.Fatalf("git config --list: %v", err)

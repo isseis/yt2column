@@ -108,9 +108,10 @@ func TestPushTarget(t *testing.T) {
 }
 
 // TestPushTargetRejectsName: a remote name of ".", one that starts with "-",
-// or one holding LF stops the baseline as a git failure before any ls-remote
-// or push, whichever setting gave it, rather than falling through to a
-// setting of lower priority.
+// or one holding LF stops the baseline as a git failure before its ls-remote,
+// whichever setting gave it, rather than falling through to a setting of
+// lower priority. The baseline never pushes, so ls-remote is the only network
+// command it could have run.
 func TestPushTargetRejectsName(t *testing.T) {
 	t.Parallel()
 	const branchRemote = "[branch \"" + testBranch + "\"]\n\tremote = " + branchRemoteName + "\n"
@@ -118,8 +119,9 @@ func TestPushTargetRejectsName(t *testing.T) {
 		name   string
 		config string
 	}{
-		// Each name comes before a setting that would pick a remote holding
-		// HEAD, branch-remote, or before origin.
+		// Each name comes before a setting that would give a valid remote,
+		// branch-remote, or before origin, so falling through would let the
+		// baseline pass.
 		{name: "dot_push_remote", config: "[branch \"" + testBranch + "\"]\n\tpushRemote = .\n" + branchRemote},
 		{name: "option_push_default", config: "[remote]\n\tpushDefault = -" + pushDefaultName + "\n" + branchRemote},
 		{name: "line_feed_branch_remote", config: "[branch \"" + testBranch + "\"]\n\tremote = \"" + branchRemoteName + "\\nx\"\n"},
@@ -128,16 +130,12 @@ func TestPushTargetRejectsName(t *testing.T) {
 			t.Parallel()
 			r, _ := newPushTargetRepo(t)
 			appendFile(t, filepath.Join(r.Dir, ".git", "config"), tc.config)
-			r.Git("push", "-q", branchRemoteName, "HEAD:"+headsPrefix+testBranch)
-			r.Git("push", "-q", testRemote, "HEAD:"+headsPrefix+testBranch)
 			w, router := newTestWorktree(t, r.Dir, r.Home)
 			if _, err := w.Baseline(t.Context()); !errors.Is(err, ErrGitFailed) {
 				t.Fatalf("Baseline = %v, want ErrGitFailed", err)
 			}
-			for _, call := range []string{gitCommand + " ls-remote", gitCommand + " push"} {
-				if slices.Contains(router.Calls, call) {
-					t.Errorf("Calls = %v, want no %q", router.Calls, call)
-				}
+			if slices.Contains(router.Calls, gitCommand+" ls-remote") {
+				t.Errorf("Calls = %v, want no ls-remote", router.Calls)
 			}
 		})
 	}
@@ -147,7 +145,9 @@ func TestPushTargetRejectsName(t *testing.T) {
 // the settings from the listing: git config --get of each setting in turn,
 // behind cmdrunner.GitHardening, taking the first answer that is not empty,
 // origin without one, and the same rejected names. ok is false for a
-// rejected name.
+// rejected name. Only the value of each setting comes from git; the order,
+// the default, and the rejection are the earlier tool's logic, copied as the
+// reference, which each row's wanted remote checks on its own.
 func gitConfigGetTarget(t *testing.T, r *testRepo, branch string) (remote string, ok bool) {
 	t.Helper()
 	for _, key := range []string{"branch." + branch + ".pushRemote", "remote.pushDefault", "branch." + branch + ".remote"} {
