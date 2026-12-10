@@ -21,15 +21,17 @@ const mainBranch = "main"
 // Each compared item enters the digest with its delimiters, so a setting
 // without a value differs from an empty one and item boundaries are
 // unambiguous; a skipped item adds nothing, so adding, changing or removing
-// one leaves the digest as it was. The origin and the value are never
-// interpreted.
-func configListDigest(out []byte, branchDigest string) (string, error) {
+// one leaves the digest as it was. The origin is never interpreted. It also
+// returns the parsed items, from which resolvePushTarget reads the push
+// target's settings once the digest matched; no value enters the digest's
+// choice of items.
+func configListDigest(out []byte, branchDigest string) (string, []gitstate.ConfigItem, error) {
 	if !validHex(branchDigest, digestLength) {
-		return "", errConfigList
+		return "", nil, errConfigList
 	}
 	items, err := gitstate.ParseConfigList(out, gitstate.ConfigWithOrigin)
 	if err != nil {
-		return "", errConfigList
+		return "", nil, errConfigList
 	}
 	h := sha256.New()
 	for _, it := range items {
@@ -37,7 +39,7 @@ func configListDigest(out []byte, branchDigest string) (string, error) {
 			_, _ = h.Write(it.Raw())
 		}
 	}
-	return hex.EncodeToString(h.Sum(nil)), nil
+	return hex.EncodeToString(h.Sum(nil)), items, nil
 }
 
 // compared reports whether the setting is compared: every setting except a

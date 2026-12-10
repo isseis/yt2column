@@ -4,10 +4,14 @@ package fixprguard
 
 import (
 	"errors"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/isseis/yt2column/internal/cmdrunner"
+	"github.com/isseis/yt2column/internal/fixprguard/fixprguardtest"
 )
 
 // The remotes a push target test adds besides origin, each a bare repository
@@ -134,6 +138,90 @@ func TestPushTargetRejectsName(t *testing.T) {
 				if slices.Contains(router.Calls, call) {
 					t.Errorf("Calls = %v, want no %q", router.Calls, call)
 				}
+			}
+		})
+	}
+}
+
+// gitConfigGetTarget is the push target as the tool read it before reading
+// the settings from the listing: git config --get of each setting in turn,
+// behind cmdrunner.GitHardening, taking the first answer that is not empty,
+// origin without one, and the same rejected names. ok is false for a
+// rejected name.
+func gitConfigGetTarget(t *testing.T, r *testRepo, branch string) (remote string, ok bool) {
+	t.Helper()
+	for _, key := range []string{"branch." + branch + ".pushRemote", "remote.pushDefault", "branch." + branch + ".remote"} {
+		cmd := exec.Command(gitCommand, append(cmdrunner.GitHardening(), "config", "--get", key)...) //nolint:gosec // test oracle runs git with fixed arguments
+		cmd.Dir = r.Dir
+		cmd.Env = fixprguardtest.Env(r.Home, r.Dir)
+		out, err := cmd.Output()
+		if exitErr, isExit := errors.AsType[*exec.ExitError](err); isExit && exitErr.ExitCode() == 1 {
+			continue
+		}
+		if err != nil {
+			t.Fatalf("git config --get %s: %v", key, err)
+		}
+		if value := strings.TrimSuffix(string(out), "\n"); value != "" {
+			remote = value
+			break
+		}
+	}
+	if remote == "" {
+		remote = defaultRemote
+	}
+	if remote == "." || strings.HasPrefix(remote, "-") || strings.ContainsAny(remote, "\n\x00") {
+		return "", false
+	}
+	return remote, true
+}
+
+// TestResolvePushTargetMatchesGitConfigGet: for the settings a configuration
+// can spell in more than one way, resolvePushTarget on the listing the tool
+// compares gives the target git config --get gives, and each row's wanted
+// remote pins that the case reaches the reading it names.
+func TestResolvePushTargetMatchesGitConfigGet(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		branch   string // switched to first when not testBranch
+		config   string // appended to the repository's config
+		included string // the file include.path names, when not empty
+		want     string // "" for a rejected name
+	}{
+		{name: "repeated_name", config: "[remote]\n\tpushDefault = a\n\tpushDefault = b\n", want: "b"},
+		{name: "letter_case", config: "[Remote]\n\tPUSHDEFAULT = a\n[branch \"Feature\"]\n\tpushRemote = c\n", want: "a"},
+		{name: "no_value", config: "[branch \"" + testBranch + "\"]\n\tpushRemote\n[remote]\n\tpushDefault = a\n", want: "a"},
+		{name: "empty_value", config: "[remote]\n\tpushDefault =\n[branch \"" + testBranch + "\"]\n\tremote = a\n", want: "a"},
+		{name: "include", config: "[include]\n\tpath = ../../included\n", included: "[remote]\n\tpushDefault = a\n", want: "a"},
+		{name: "include_on_branch", config: "[includeIf \"onbranch:" + testBranch + "\"]\n\tpath = ../../included\n", included: "[branch \"" + testBranch + "\"]\n\tpushRemote = a\n", want: "a"},
+		{name: "empty_subsection", config: "[remote \"\"]\n\tpushDefault = a\n", want: testRemote},
+		{name: "old_subsection_syntax", config: "[branch.Feature]\n\tpushRemote = a\n", want: "a"},
+		{name: "branch_name_with_dot", branch: testBranch + ".a", config: "[branch \"" + testBranch + ".a\"]\n\tremote = a\n[branch \"" + testBranch + "\"]\n\tpushRemote = b\n", want: "a"},
+		{name: "rejected_name", config: "[remote]\n\tpushDefault = -a\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r := newTestRepo(t)
+			branch := testBranch
+			if tc.branch != "" {
+				branch = tc.branch
+				r.Git("switch", "-q", "-c", branch)
+			}
+			if tc.included != "" {
+				writeFile(t, filepath.Join(filepath.Dir(r.Dir), "included"), tc.included)
+			}
+			appendFile(t, filepath.Join(r.Dir, ".git", "config"), tc.config)
+			gitRemote, gitOK := gitConfigGetTarget(t, r, branch)
+			_, items, err := configListDigest([]byte(r.ConfigList()), digestString(branch))
+			if err != nil {
+				t.Fatalf("configListDigest = %v", err)
+			}
+			target, err := resolvePushTarget(items, branch)
+			if gitOK != (err == nil) || target.remote != gitRemote {
+				t.Errorf("resolvePushTarget = %+v, %v; git config --get gives %q, ok %v", target, err, gitRemote, gitOK)
+			}
+			if target.remote != tc.want || (tc.want == "") != errors.Is(err, ErrGitFailed) {
+				t.Errorf("resolvePushTarget = %+v, %v; want remote %q", target, err, tc.want)
 			}
 		})
 	}

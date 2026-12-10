@@ -78,7 +78,7 @@ func baseEntries() []listed {
 
 func mustConfigListDigest(t *testing.T, out []byte, branch string) string {
 	t.Helper()
-	got, err := configListDigest(out, digestString(branch))
+	got, _, err := configListDigest(out, digestString(branch))
 	if err != nil {
 		t.Fatalf("configListDigest = %v", err)
 	}
@@ -216,7 +216,7 @@ func TestConfigListDigestRejects(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := configListDigest([]byte(tc.out), digestString(testBranch))
+			got, _, err := configListDigest([]byte(tc.out), digestString(testBranch))
 			if !errors.Is(err, errConfigList) || !errors.Is(err, ErrGitFailed) {
 				t.Fatalf("configListDigest = %v, want errConfigList wrapping ErrGitFailed", err)
 			}
@@ -240,7 +240,7 @@ func TestConfigListDigestRejects(t *testing.T) {
 	} {
 		t.Run("branch_digest/"+tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := configListDigest([]byte(valid), tc.digest)
+			got, _, err := configListDigest([]byte(valid), tc.digest)
 			if !errors.Is(err, errConfigList) || !errors.Is(err, ErrGitFailed) {
 				t.Fatalf("configListDigest = %v, want errConfigList wrapping ErrGitFailed", err)
 			}
