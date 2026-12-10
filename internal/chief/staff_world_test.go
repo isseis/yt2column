@@ -122,7 +122,15 @@ func buildStaffTemplate(routing []byte) (root, dir, head string, err error) {
 		}
 		return string(out), nil
 	}
-	for _, args := range [][]string{{"init", "-q", "--template=", "-b", "main"}, {"config", "commit.gpgSign", "false"}} {
+	// Git starts its automatic maintenance in the background after a commit
+	// or a fetch, and that run creates and removes objects/maintenance.lock;
+	// copyTree could list the lock and then fail to read it. Turn it off.
+	for _, args := range [][]string{
+		{"init", "-q", "--template=", "-b", "main"},
+		{"config", "commit.gpgSign", "false"},
+		{"config", "gc.auto", "0"},
+		{"config", "maintenance.auto", "false"},
+	} {
 		if _, err := git(args...); err != nil {
 			return root, "", "", err
 		}
