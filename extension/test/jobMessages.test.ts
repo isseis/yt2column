@@ -26,6 +26,7 @@ const article = {
   cost: { state: "known", usd: "0.1234" },
   durationMs: 1000,
 };
+const warning = { bodyChars: 4213, limit: 4000 };
 const input = {
   videoUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
   transcript: "0:00\nHi\n",
@@ -73,6 +74,16 @@ const requests: Record<string, unknown> = {
     jobId,
     instanceId,
     result: { state: "done", steps: doneSteps, article },
+  },
+  resultDoneWarning: {
+    type: "result",
+    jobId,
+    instanceId,
+    result: {
+      state: "done",
+      steps: doneSteps,
+      article: { ...article, lengthWarning: warning },
+    },
   },
   resultFailed: {
     type: "result",
@@ -151,6 +162,31 @@ describe("parseSwRequest", () => {
       mutated("resultFailed", "result.failure", "nope"),
       mutated("resultFailed", "result.internalDetail", "panic"),
       mutated("resultFailed", "result.article", article),
+      mutated("resultDoneWarning", "result.article.lengthWarning", null),
+      mutated("resultDoneWarning", "result.article.lengthWarning.extra", 1),
+      mutated(
+        "resultDoneWarning",
+        "result.article.lengthWarning.limit",
+        remove,
+      ),
+      mutated("resultDoneWarning", "result.article.lengthWarning.limit", 0),
+      mutated(
+        "resultDoneWarning",
+        "result.article.lengthWarning.bodyChars",
+        4000,
+      ),
+      mutated(
+        "resultDoneWarning",
+        "result.article.lengthWarning.bodyChars",
+        "4213",
+      ),
+      mutated("resultDoneWarning", "lengthWarning", warning),
+      mutated("resultDoneWarning", "result.lengthWarning", warning),
+      mutated("resultFailed", "result.article", {
+        ...article,
+        lengthWarning: warning,
+      }),
+      mutated("resultFailed", "result.lengthWarning", warning),
       mutated("resultInternal", "result.internalDetail", "nope"),
       mutated("runnerReloaded", "instanceId", "x"),
     ];

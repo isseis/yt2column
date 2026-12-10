@@ -19,6 +19,7 @@ import {
   readShaped,
   safeInteger,
   stringMember,
+  withOptional,
 } from "./jsonShape.ts";
 import type { Members } from "./jsonShape.ts";
 import type { JsonValue } from "./strictJson.ts";
@@ -115,6 +116,12 @@ export type Cost =
   | { readonly state: "known"; readonly usd: UsdAmount }
   | { readonly state: "unknown" };
 
+/** The length overrun warning: the body's length and the limit, from the module. */
+export interface LengthWarning {
+  readonly bodyChars: number;
+  readonly limit: number;
+}
+
 /** A done article as the module made it. */
 export interface ArticleResult {
   /** The neutralized display Markdown: drawn rendered and copied unchanged. */
@@ -128,6 +135,8 @@ export interface ArticleResult {
   readonly file: string;
   readonly cost: Cost;
   readonly durationMs: number;
+  /** Present only when the body is over the limit. */
+  readonly lengthWarning?: LengthWarning;
 }
 
 export type SettingsField = "anthropicApiKey" | "anthropicWorkspaceId";
@@ -258,18 +267,42 @@ function cost(value: JsonValue): Cost {
   }
 }
 
-/** Reads a done article: exactly its members, with non-empty text and file. */
+/**
+ * Reads a length overrun warning: exactly bodyChars and limit, both positive
+ * safe integers with the body over the limit. Anything else refuses the whole
+ * read, so a warning the module did not make never reaches the page.
+ */
+function lengthWarning(value: JsonValue): LengthWarning {
+  const members = exactMembers(value, ["bodyChars", "limit"]);
+  const bodyChars = safeInteger(member(members, "bodyChars"));
+  const limit = safeInteger(member(members, "limit"));
+  if (bodyChars <= 0 || limit <= 0 || bodyChars <= limit) {
+    throw new ShapeMismatch();
+  }
+  return { bodyChars, limit };
+}
+
+/**
+ * Reads a done article: exactly its members, with non-empty text and file,
+ * and a lengthWarning member only when the body is over the limit. The
+ * warning, when present, is always the last member of the result, so two
+ * reads of the same JSON compare equal as text.
+ */
 export function articleResult(value: JsonValue): ArticleResult {
-  const members = exactMembers(value, [
-    "markdown",
-    "mentionsNeutralized",
-    "videoTitle",
-    "channelName",
-    "file",
-    "cost",
-    "durationMs",
-  ]);
-  return {
+  const members = withOptional(
+    value,
+    [
+      "markdown",
+      "mentionsNeutralized",
+      "videoTitle",
+      "channelName",
+      "file",
+      "cost",
+      "durationMs",
+    ],
+    ["lengthWarning"],
+  );
+  const article: ArticleResult = {
     markdown: textMember(members, "markdown"),
     mentionsNeutralized: booleanMember(members, "mentionsNeutralized"),
     videoTitle: stringMember(members, "videoTitle"),
@@ -278,6 +311,12 @@ export function articleResult(value: JsonValue): ArticleResult {
     cost: cost(member(members, "cost")),
     durationMs: safeInteger(member(members, "durationMs")),
   };
+  return members.has("lengthWarning")
+    ? {
+        ...article,
+        lengthWarning: lengthWarning(member(members, "lengthWarning")),
+      }
+    : article;
 }
 
 /** Reads checkSettings' result. */
