@@ -23,12 +23,15 @@ var restrictedConstructors = map[string]map[string]struct{}{
 	// A prompt ID is either parsed or drawn from a random source.
 	"RelayPromptID": {"ParseRelayPromptID": {}, "newRelayPromptID": {}},
 	"RelayToken":    {"newRelayToken": {}},
+	// A base head is a validated commit ID or a failure; the two plain
+	// functions behind ExpectedBaseHead and GitHub.ReadBaseHead build it.
+	"BaseHead": {"newBaseHead": {}, "failedBaseHead": {}},
 }
 
 // zeroLiteralAllowed names the restricted types whose empty literal T{} may
 // appear anywhere: its zero value fails usable(), which every method checks,
 // so only a literal that sets fields could build a usable value.
-var zeroLiteralAllowed = map[string]struct{}{"Baseline": {}, "RelayToken": {}}
+var zeroLiteralAllowed = map[string]struct{}{"Baseline": {}, "RelayToken": {}, "BaseHead": {}}
 
 // restrictedField describes a struct field whose references are restricted to
 // a closed set of functions and methods (constructors and designated methods).
@@ -131,6 +134,25 @@ var restrictedFields = map[string]restrictedField{
 			"RelayToken.PromptDigest": {},
 		},
 	},
+	// The fields of a base head: only its two constructors set them and
+	// only BaseHead.get reads them, so no code can make a commit ID of
+	// another shape a base or read a failure as a commit.
+	"baseSHA": {
+		typeName: "BaseHead",
+		accessors: map[string]struct{}{
+			"newBaseHead":    {},
+			"failedBaseHead": {},
+			"BaseHead.get":   {},
+		},
+	},
+	"baseFailure": {
+		typeName: "BaseHead",
+		accessors: map[string]struct{}{
+			"newBaseHead":    {},
+			"failedBaseHead": {},
+			"BaseHead.get":   {},
+		},
+	},
 	"extraState": {
 		typeName: "RelayToken",
 		accessors: map[string]struct{}{
@@ -150,6 +172,7 @@ var restrictedFieldOwners = map[string]struct{}{
 	"Worktree":      {},
 	"RelayPromptID": {},
 	"RelayToken":    {},
+	"BaseHead":      {},
 }
 
 func constructorAllowed(typeName, owner string) bool {
@@ -388,6 +411,19 @@ func TestRestrictedTypesBuiltByConstructors(t *testing.T) {
 		{"relay_token_field_set", "func (t *RelayToken) swap(b Baseline) { t.relayBase = b }", 1},
 		{"relay_token_digest_set", "func (t *RelayToken) swap(d string) { t.promptDigest = d }", 1},
 		{"relay_token_extra_read", "func f(t RelayToken) relayExtraState { return t.extraState }", 1},
+		// A base head is built by its two constructors only, and its fields
+		// are read by BaseHead.get only.
+		{"base_head_constructor", "func newBaseHead(s string) BaseHead { return BaseHead{baseSHA: s} }", 0},
+		{"base_head_failure_constructor", "func failedBaseHead(f BaseHeadFailure) BaseHead { return BaseHead{baseFailure: f} }", 0},
+		{"base_head_zero_literal", "func f() BaseHead { return BaseHead{} }", 0},
+		{"base_head_get", "func (b BaseHead) get() (string, BaseHeadFailure) { return b.baseSHA, b.baseFailure }", 0},
+		{"base_head_literal_in_method", "func (g *GitHub) ReadBaseHead() BaseHead { return BaseHead{baseSHA: \"x\"} }", 2},
+		{"base_head_literal_elsewhere", "func ExpectedBaseHead(s string) BaseHead { return BaseHead{baseSHA: s} }", 2},
+		{"base_head_new", "func f() *BaseHead { return new(BaseHead) }", 1},
+		{"base_head_var", "func f() { var b BaseHead; _ = b }", 1},
+		{"base_head_field_set", "func f(b *BaseHead) { b.baseSHA = \"x\" }", 1},
+		{"base_head_field_read", "func f(b BaseHead) BaseHeadFailure { return b.baseFailure }", 1},
+		{"base_head_same_name_other_struct", "type other struct{ baseSHA string }", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

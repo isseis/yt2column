@@ -672,23 +672,35 @@ func (r *reviewReader) readHead(ctx context.Context) (string, *reviewError) {
 	if failure != nil {
 		return "", failure
 	}
-	obj, err := strictjson.ParseObject(body)
-	if err != nil {
-		return "", failReview(UnreadableRejected)
-	}
-	head, err := memberObject(obj, "head")
-	if err != nil {
-		return "", failReview(UnreadableRejected)
-	}
-	members, err := head.Collect("sha")
-	if err != nil {
-		return "", failReview(UnreadableRejected)
-	}
-	sha, err := strictjson.RequiredString(members, "sha")
-	if err != nil || !validHex(sha, sha1HexLength) {
+	sha, ok := pullHeadSHA(body)
+	if !ok {
 		return "", failReview(UnreadableRejected)
 	}
 	return sha, nil
+}
+
+// pullHeadSHA reads head.sha of a pulls/<n> response body: one strict JSON
+// object whose head object has exactly one sha member of 40 lowercase hex
+// characters. No other member is read, and a body of any other shape is not
+// repaired but refused.
+func pullHeadSHA(body []byte) (string, bool) {
+	obj, err := strictjson.ParseObject(body)
+	if err != nil {
+		return "", false
+	}
+	head, err := memberObject(obj, "head")
+	if err != nil {
+		return "", false
+	}
+	members, err := head.Collect("sha")
+	if err != nil {
+		return "", false
+	}
+	sha, err := strictjson.RequiredString(members, "sha")
+	if err != nil || !validHex(sha, sha1HexLength) {
+		return "", false
+	}
+	return sha, true
 }
 
 // restPages reads every page of a REST list, at most maxRESTItems items in
