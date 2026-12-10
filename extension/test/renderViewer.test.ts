@@ -29,6 +29,7 @@ import {
   doneJob,
   failedSteps,
   runningSteps,
+  warnedArticle,
 } from "./helpers/record.ts";
 
 const localeList = Object.keys(locales) as Locale[];
@@ -594,6 +595,101 @@ describe("status regions", () => {
       assert.equal(elements.save.ownerDocument.activeElement, elements.save);
     });
   }
+});
+
+describe("length warning", () => {
+  const warnedJob: JobDisplay = { ...doneJob, article: warnedArticle };
+  const unstoredJob: JobDisplay = {
+    kind: "unstored",
+    steps: doneJob.steps,
+    article: warnedArticle,
+  };
+  const sentence = (locale: Locale): string =>
+    catalogs[locale].viewer.lengthWarning(4213, 4000);
+
+  for (const locale of localeList) {
+    for (const [name, job] of [
+      ["a done record", warnedJob],
+      ["an article its record could not hold", unstoredJob],
+    ] as const) {
+      it(`shows the warning with its mark and sentence for ${name} in ${locale}`, () => {
+        const elements = drawn(view(jobState(job)), locale);
+        const region = elements.lengthWarning;
+        assert.equal(region.hidden, false);
+        assert.equal(region.textContent, sentence(locale));
+        const paragraph = query(region, "p");
+        assert.equal(region.children.length, 1);
+        // The mark is a decorative symbol beside the sentence, hidden from
+        // assistive technology.
+        const mark = query(paragraph, "svg.check-icon-warning");
+        assert.equal(mark.getAttribute("aria-hidden"), "true");
+        assert.ok(
+          mark.compareDocumentPosition(query(paragraph, "span")) &
+            mark.DOCUMENT_POSITION_FOLLOWING,
+        );
+      });
+    }
+
+    it(`hides and empties the warning for an article without one, and when there is no article, in ${locale}`, () => {
+      const without = drawn(view(jobState(doneJob)), locale);
+      assert.equal(without.lengthWarning.hidden, true);
+      assert.equal(without.lengthWarning.childElementCount, 0);
+      assert.ok(
+        !(without.stateStatus.textContent ?? "").includes(sentence(locale)),
+      );
+      const none = drawn(view(loading), locale);
+      assert.equal(none.lengthWarning.hidden, true);
+      assert.equal(none.lengthWarning.childElementCount, 0);
+    });
+
+    it(`removes the old warning when a later draw has no warning or no article in ${locale}`, () => {
+      const elements = drawn(view(jobState(warnedJob)), locale);
+      assert.equal(elements.lengthWarning.hidden, false);
+      renderViewer(elements, view(jobState(doneJob)), locale, noControls);
+      assert.equal(elements.lengthWarning.hidden, true);
+      assert.equal(elements.lengthWarning.childElementCount, 0);
+      assert.ok(
+        !(elements.stateStatus.textContent ?? "").includes(sentence(locale)),
+      );
+      renderViewer(elements, view(jobState(warnedJob)), locale, noControls);
+      assert.equal(elements.lengthWarning.hidden, false);
+      renderViewer(elements, view(loading), locale, noControls);
+      assert.equal(elements.lengthWarning.hidden, true);
+      assert.equal(elements.lengthWarning.childElementCount, 0);
+    });
+
+    it(`announces the done sentence and the warning sentence in one summary in ${locale}`, () => {
+      const elements = drawn(view(jobState(running)), locale);
+      renderViewer(elements, view(jobState(warnedJob)), locale, noControls);
+      assert.deepEqual(
+        Array.from(elements.stateStatus.children, (p) => p.textContent),
+        [catalogs[locale].popup.articleReady.text, sentence(locale)],
+      );
+    });
+
+    it(`keeps the warning's nodes when it is drawn again unchanged in ${locale}`, () => {
+      const elements = drawn(view(jobState(warnedJob)), locale);
+      const written = elements.lengthWarning.firstChild;
+      assert.ok(written !== null);
+      renderViewer(elements, view(jobState(warnedJob)), locale, noControls);
+      assert.equal(elements.lengthWarning.firstChild, written);
+    });
+
+    it(`has no control, link, heading or list in the warning in ${locale}`, () => {
+      const elements = drawn(view(jobState(warnedJob)), locale);
+      assert.equal(
+        elements.lengthWarning.querySelector(
+          "a, button, input, select, textarea, summary, [tabindex], h1, h2, h3, h4, h5, h6, ul, ol, li",
+        ),
+        null,
+      );
+    });
+  }
+
+  it("does not draw the warning inside the article", () => {
+    const elements = drawn(view(jobState(warnedJob)), "en");
+    assert.ok(!(elements.article.textContent ?? "").includes("4,213"));
+  });
 });
 
 describe("article redraw", () => {

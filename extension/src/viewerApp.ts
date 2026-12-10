@@ -134,6 +134,7 @@ export function findViewerElements(doc: Document): ViewerElements | undefined {
     existing: element("existing"),
     state: element("state"),
     stateStatus: element("state-status"),
+    lengthWarning: element("length-warning"),
     article: element("article"),
     actions: element("actions"),
     save: button("save"),

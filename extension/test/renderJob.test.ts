@@ -25,6 +25,7 @@ import {
   doneJob,
   failedSteps,
   runningSteps,
+  warnedArticle,
 } from "./helpers/record.ts";
 
 const localeList = Object.keys(locales) as Locale[];
@@ -320,6 +321,24 @@ describe("job state", () => {
         query(root, ".job-notice"),
         locale,
         (l) => catalogs[l].viewer.unstored,
+      );
+    });
+
+    it(`draws a done job with a length warning, and announces it, as one without in ${locale}`, () => {
+      const plain = container();
+      const warned = container();
+      renderJobState(plain, doneJob, shown(0), locale);
+      renderJobState(
+        warned,
+        { ...doneJob, article: warnedArticle },
+        shown(0),
+        locale,
+      );
+      assert.ok(warned.isEqualNode(plain));
+      const ready = [catalogs[locale].popup.articleReady.text];
+      assert.deepEqual(
+        jobStateSummary({ ...doneJob, article: warnedArticle }, ready, locale),
+        jobStateSummary(doneJob, ready, locale),
       );
     });
 

@@ -14,8 +14,9 @@ import {
   startOffersOptions,
 } from "../core/jobView.ts";
 import type { JobDisplay, ViewerState } from "../core/jobView.ts";
-import type { ArticleResult } from "../core/wasmResult.ts";
+import type { ArticleResult, LengthWarning } from "../core/wasmResult.ts";
 import { drawArticleBody } from "./articleBody.ts";
+import { checkIcon } from "./icons.ts";
 import { messageNodes } from "./message.ts";
 import {
   drawStateOnChange,
@@ -38,6 +39,8 @@ export interface ViewerElements {
   readonly state: HTMLElement;
   /** The state summary's status region, outside the state section. */
   readonly stateStatus: HTMLElement;
+  /** The length overrun warning, between the state summary's region and the article. */
+  readonly lengthWarning: HTMLElement;
   readonly article: HTMLElement;
   readonly actions: HTMLElement;
   readonly save: HTMLButtonElement;
@@ -246,7 +249,27 @@ function jobSummary(job: JobDisplay, locale: Locale): string[] {
  */
 function stateSummary(view: ViewerView, locale: Locale): string[] {
   const existing = view.existing ? [catalogs[locale].viewer.existing.text] : [];
-  return [...existing, ...stateOwnSummary(view.state, locale)];
+  const warning = shownWarning(view);
+  const warned =
+    warning === undefined
+      ? []
+      : [
+          catalogs[locale].viewer.lengthWarning(
+            warning.bodyChars,
+            warning.limit,
+          ),
+        ];
+  return [...existing, ...stateOwnSummary(view.state, locale), ...warned];
+}
+
+/** The article the viewer shows: a done job's, or the one the running viewer holds. */
+function shownArticle(view: ViewerView): ArticleResult | undefined {
+  return view.state.kind === "job" ? jobArticle(view.state.job) : undefined;
+}
+
+/** The shown article's length overrun warning; undefined for none. */
+function shownWarning(view: ViewerView): LengthWarning | undefined {
+  return shownArticle(view)?.lengthWarning;
 }
 
 /** The state's own part of the state summary. */
@@ -291,6 +314,36 @@ function drawExisting(
 }
 
 /**
+ * Shows the length overrun warning, or hides it and empties it. The paragraph
+ * is replaced only when its sentence changes, like the existing-article
+ * notice. The mark is for the eye; the sentence carries the meaning.
+ */
+function drawLengthWarning(
+  region: HTMLElement,
+  warning: LengthWarning | undefined,
+  locale: Locale,
+): void {
+  region.hidden = warning === undefined;
+  if (warning === undefined) {
+    region.replaceChildren();
+    return;
+  }
+  const text = catalogs[locale].viewer.lengthWarning(
+    warning.bodyChars,
+    warning.limit,
+  );
+  if (region.textContent === text) {
+    return;
+  }
+  const doc = region.ownerDocument;
+  const sentence = doc.createElement("span");
+  sentence.textContent = text;
+  const paragraph = doc.createElement("p");
+  paragraph.append(checkIcon(doc, "warning"), sentence);
+  region.replaceChildren(paragraph);
+}
+
+/**
  * Draws the existing-article notice, the state, the operations and the
  * article, in that order. The state summary's region is written only when
  * its text changes, so a record change that keeps the same state, or the
@@ -320,9 +373,11 @@ export function renderViewer(
   );
   writeStatusSummary(elements.stateStatus, stateSummary(view, locale));
 
-  // The article is a done job's, or the one the running viewer holds.
-  const article =
-    view.state.kind === "job" ? jobArticle(view.state.job) : undefined;
+  // Drawn before the article, like the existing-article notice: a fault in
+  // drawing the article leaves the warning, and a vanished article takes the
+  // old warning with it.
+  const article = shownArticle(view);
+  drawLengthWarning(elements.lengthWarning, article?.lengthWarning, locale);
   if (article === undefined) {
     elements.article.hidden = true;
     elements.article.replaceChildren();
