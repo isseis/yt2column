@@ -213,6 +213,18 @@ describe("readJobRecord", () => {
       }),
     },
     {
+      name: "a running record with a warning",
+      value: changed("running", (r) => {
+        r["lengthWarning"] = { bodyChars: 4213, limit: 4000 };
+      }),
+    },
+    {
+      name: "a stopped record with a warning",
+      value: changed("stopped", (r) => {
+        r["lengthWarning"] = { bodyChars: 4213, limit: 4000 };
+      }),
+    },
+    {
       name: "a failed record with an article",
       value: changed("failed", (r) => {
         r["article"] = article;

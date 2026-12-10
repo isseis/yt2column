@@ -658,14 +658,19 @@ describe("length warning", () => {
       assert.equal(elements.lengthWarning.childElementCount, 0);
     });
 
-    it(`announces the done sentence and the warning sentence in one summary in ${locale}`, () => {
-      const elements = drawn(view(jobState(running)), locale);
-      renderViewer(elements, view(jobState(warnedJob)), locale, noControls);
-      assert.deepEqual(
-        Array.from(elements.stateStatus.children, (p) => p.textContent),
-        [catalogs[locale].popup.articleReady.text, sentence(locale)],
-      );
-    });
+    for (const [name, job, own] of [
+      ["done", warnedJob, catalogs[locale].popup.articleReady.text],
+      ["unstored", unstoredJob, catalogs[locale].viewer.unstored.text],
+    ] as const) {
+      it(`announces the ${name} sentence and the warning sentence in one summary in ${locale}`, () => {
+        const elements = drawn(view(jobState(running)), locale);
+        renderViewer(elements, view(jobState(job)), locale, noControls);
+        assert.deepEqual(
+          Array.from(elements.stateStatus.children, (p) => p.textContent),
+          [own, sentence(locale)],
+        );
+      });
+    }
 
     it(`keeps the warning's nodes when it is drawn again unchanged in ${locale}`, () => {
       const elements = drawn(view(jobState(warnedJob)), locale);

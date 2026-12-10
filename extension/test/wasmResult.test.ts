@@ -274,7 +274,7 @@ describe("the length overrun warning", () => {
     },
     {
       name: "a limit beyond a safe integer",
-      text: withWarning(warning("9007199254740993", "9007199254740992")),
+      text: withWarning(warning("9007199254740994", "9007199254740992")),
     },
     {
       name: "a body length equal to the limit",
