@@ -5,6 +5,7 @@ package writer
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -159,6 +160,32 @@ func TestWriteSavesAllArtifacts(t *testing.T) {
 	if !strings.HasPrefix(a.Body, appliedBody) {
 		t.Errorf("Article body = %q, want it to start with the applied body %q", a.Body, appliedBody)
 	}
+}
+
+func TestWriteSavesOverLimitShortenOutput(t *testing.T) {
+	// A shorten output still over the limit is saved like any other result
+	// when the stage ends, so --after shorten can reuse it.
+	gen := newStepClient(t,
+		stepResult(llm.GenerateResponse{Text: stepResponseText(markGenTitle, overLimitBody()), Model: markOutModel}),
+		stepResult(llm.GenerateResponse{Text: stepResponseText(markShortTitle, overLimitShortenBody()), Model: markShortenModel}),
+	)
+	store := &fakeArtifactStore{}
+	w := mustNew(t, gen, Options{
+		Shorten:   ShortenOptions{Enabled: true},
+		Artifacts: ArtifactOptions{Store: store},
+	})
+
+	a, err := w.Write(context.Background(), validTranscript())
+	if err != nil {
+		t.Fatalf("Write error = %v, want nil", err)
+	}
+	if got := store.saveStages(); !slices.Equal(got, []Stage{StageGeneration, StageShorten}) {
+		t.Fatalf("Save stages = %v, want generation, shorten", got)
+	}
+	if got := store.saveFor(StageShorten).record.Body; got != overLimitShortenBody() {
+		t.Errorf("saved shorten body differs from the over-limit shorten output")
+	}
+	requireLengthWarning(t, a)
 }
 
 func TestWriteSavesOnlyRunStages(t *testing.T) {
@@ -479,49 +506,66 @@ func TestResumeAfterReview(t *testing.T) {
 }
 
 func TestResumeFinalLengthCheck(t *testing.T) {
-	// The reused review text is over the limit; the final length check follows
-	// Shorten.Enabled, so it rejects when shorten is enabled and is skipped
-	// when it is not.
+	// A reused body over the limit is published with a warning whatever
+	// Shorten.Enabled says: the final length check no longer depends on it.
 	overLimitChain := func() ArtifactChain {
 		chain := resumeChainReview(nil)
 		chain.Review.Body = overLimitBody()
 		return chain
 	}
 
-	t.Run("shorten enabled rejects", func(t *testing.T) {
-		store := &fakeArtifactStore{loadResult: overLimitChain()}
+	for _, shorten := range []bool{true, false} {
+		t.Run(fmt.Sprintf("review reused, shorten enabled %v", shorten), func(t *testing.T) {
+			store := &fakeArtifactStore{loadResult: overLimitChain()}
+			w := mustNew(t, nil, Options{
+				Shorten:   ShortenOptions{Enabled: shorten},
+				Artifacts: ArtifactOptions{Store: store, Resume: StageReview},
+			})
+			a, err := w.Write(context.Background(), validTranscript())
+			if err != nil {
+				t.Fatalf("Write error = %v, want nil (an over-limit body only warns)", err)
+			}
+			requireLengthWarning(t, a)
+			// The reused stages' usage still reaches the article.
+			for name, got := range map[string]StageUsage{
+				"Generation": a.RunUsage.Generation,
+				"Review":     a.RunUsage.Review,
+			} {
+				if got.Origin != OriginReused {
+					t.Errorf("RunUsage.%s.Origin = %v, want OriginReused", name, got.Origin)
+				}
+			}
+		})
+	}
+
+	t.Run("shorten reused over the limit", func(t *testing.T) {
+		// --after shorten reuses an over-limit shorten output; review is off,
+		// so that body is the final one and the check warns.
+		chain := resumeChainShorten()
+		chain.Shorten.Body = overLimitShortenBody()
+		store := &fakeArtifactStore{loadResult: chain}
+		w := mustNew(t, nil, Options{
+			Shorten:   ShortenOptions{Enabled: true},
+			Artifacts: ArtifactOptions{Store: store, Resume: StageShorten},
+		})
+		a, err := w.Write(context.Background(), validTranscript())
+		if err != nil {
+			t.Fatalf("Write error = %v, want nil", err)
+		}
+		requireLengthWarning(t, a)
+	})
+
+	t.Run("reused body within the limit has no warning", func(t *testing.T) {
+		store := &fakeArtifactStore{loadResult: resumeChainReview(nil)}
 		w := mustNew(t, nil, Options{
 			Shorten:   ShortenOptions{Enabled: true},
 			Artifacts: ArtifactOptions{Store: store, Resume: StageReview},
 		})
 		a, err := w.Write(context.Background(), validTranscript())
-		requireStepError(t, err, ErrTooLong, StepReview, a)
-		// The failure still reports the reused stages' usage.
-		usageErr, ok := errors.AsType[*TokenUsageError](err)
-		if !ok {
-			t.Fatalf("Write error = %v, want a *TokenUsageError", err)
-		}
-		for name, got := range map[string]StageUsage{
-			"Generation": usageErr.RunUsage.Generation,
-			"Shorten":    usageErr.RunUsage.Shorten,
-			"Review":     usageErr.RunUsage.Review,
-		} {
-			if got.Origin != OriginReused {
-				t.Errorf("RunUsage.%s.Origin = %v, want OriginReused", name, got.Origin)
-			}
-		}
-	})
-
-	t.Run("shorten disabled accepts", func(t *testing.T) {
-		store := &fakeArtifactStore{loadResult: overLimitChain()}
-		w := mustNew(t, nil, Options{Artifacts: ArtifactOptions{Store: store, Resume: StageReview}})
-		a, err := w.Write(context.Background(), validTranscript())
 		if err != nil {
-			t.Fatalf("Write error = %v, want nil (Shorten is disabled, so the final check is off)", err)
+			t.Fatalf("Write error = %v, want nil", err)
 		}
-		if a == (Article{}) {
-			t.Error("Write article is the zero value, want the reused review article")
-		}
+		requireNoLengthWarning(t, a)
 	})
 }
 

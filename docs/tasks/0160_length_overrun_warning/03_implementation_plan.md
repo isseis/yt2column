@@ -204,20 +204,20 @@ writer・CLI・extjob・開発用の fake は同じ PR に入れる（設計書 
 
 -   **変更対象ファイル:** `internal/writer/length.go`、`internal/writer/writer.go`、`internal/writer/shorten.go`、`internal/writer/errors.go`、`internal/writer/output.go`、`internal/writer/prompt.go`
 -   **作業内容:**
-    -   [ ] `length.go` に `LengthWarning` の型と 3 つのメソッド（設計書 §3.1）と、本文から警告を作る最終の字数の確認の関数を置く。`internal/writer` の中で非ゼロの `LengthWarning` を作るのは、この関数だけにする。
-    -   [ ] `Article` に `LengthWarning` の欄を足し、`newArticle` が受け取って入れるようにする。
-    -   [ ] `WriteWithProgress` の最終の確認を、`w.shorten != nil` の条件なしに必ず行い、失敗の代わりに警告を作るようにする。確認は失敗しなくなるので、`StageFinished(StageReview)` を出す順序は今のまま変えない。
-    -   [ ] `runShorten` から字数の確認を除き、そのコメントを直す。`tooLongError` を消す。
-    -   [ ] `checkReusedReviewLength` とその呼び出しとコメント、`reusedChainUsage` を消す。
-    -   [ ] `errors.go` から `ErrTooLong` を消す。
-    -   [ ] `WriteWithProgress` の進捗の契約のコメント（§1.1）と、`Write` のコメントのうち、字数の超過を失敗と読める部分を直す。`prompt.go:34` の `MaxBodyChars` のコメントを、失敗の上限と読めない形に直す。
+    -   [x] `length.go` に `LengthWarning` の型と 3 つのメソッド（設計書 §3.1）と、本文から警告を作る最終の字数の確認の関数を置く。`internal/writer` の中で非ゼロの `LengthWarning` を作るのは、この関数だけにする。
+    -   [x] `Article` に `LengthWarning` の欄を足し、`newArticle` が受け取って入れるようにする。
+    -   [x] `WriteWithProgress` の最終の確認を、`w.shorten != nil` の条件なしに必ず行い、失敗の代わりに警告を作るようにする。確認は失敗しなくなるので、`StageFinished(StageReview)` を出す順序は今のまま変えない。
+    -   [x] `runShorten` から字数の確認を除き、そのコメントを直す。`tooLongError` を消す。
+    -   [x] `checkReusedReviewLength` とその呼び出しとコメント、`reusedChainUsage` を消す。
+    -   [x] `errors.go` から `ErrTooLong` を消す。
+    -   [x] `WriteWithProgress` の進捗の契約のコメント（§1.1）と、`Write` のコメントのうち、字数の超過を失敗と読める部分を直す。`prompt.go:34` の `MaxBodyChars` のコメントを、失敗の上限と読めない形に直す。
 -   **完了条件:** ステップ 2-4 までを終えたときに、モジュール全体がビルドできる。
 
 #### ステップ 2-2: writer のテスト
 
 -   **変更対象ファイル:** `internal/writer/steps_test.go`、`internal/writer/artifact_test.go`、`internal/writer/progress_test.go`、`internal/writer/usage_test.go`、必要なら `internal/writer/length_test.go`
 -   **作業内容:**
-    -   [ ] `TestWriteTooLong` を `TestWriteLengthWarning` に名前を変え（§1.3）、3 つの場合を警告を確かめる場合に書き換える。次の場合を足す:
+    -   [x] `TestWriteTooLong` を `TestWriteLengthWarning` に名前を変え（§1.3）、3 つの場合を警告を確かめる場合に書き換える。次の場合を足す:
         -   字数の調整が上限を超える本文を返す: 検証・推敲へ進み、字数の調整の呼び出しは 1 回で、記事が警告を持つ。
         -   検証・推敲が本文を上限を超えるまで伸ばす: 警告を持つ。検証・推敲を行わない設定でも、上限を超えれば警告を持つ。
         -   途中で上限を超え、字数の調整か検証・推敲で上限以内になる: 警告を持たない。
@@ -225,30 +225,30 @@ writer・CLI・extjob・開発用の fake は同じ PR に入れる（設計書 
         -   字数の調整を行わない設定（`--no-shorten` に当たる）で上限を超える: 警告を持つ。
         -   上限を超えた本文の後で検証・推敲が失敗する: エラーを返し、ゼロ値の記事を返す。
         -   どの場合も、警告の字数は返す記事の本文の字数に等しく、上限は 4,000 である。
-    -   [ ] `TestResumeFinalLengthCheck` を、再利用した検証・推敲の本文が上限を超えるときに、再開が拒否されず、警告を持つ記事を返すテストに書き換える。`--after shorten` で上限を超えた字数の調整の出力を再利用する場合を足す。
-    -   [ ] `artifact_test.go` に、上限を超えた字数の調整の結果が工程の終わりに保存されることを確かめるテストを足す（今の保存のテストに場合を足す形でよい）。
-    -   [ ] `progress_test.go` の `TestWriteWithProgressFailures` の 2 行（「reused review over the limit」と「final length check」）を、この失敗の表から成功の進捗を確かめるテスト（`TestWriteWithProgressOrder` など）へ移し、成功の進捗の行に書き換える。失敗の表はエラーとゼロ値の記事を要求するので、成功する行はそこに置けない。各行の期待する進捗は、その行で走る工程に合わせる（「final length check」は字数の調整を飛ばすので `StageShorten` は `StageSkipped` のまま、再開の行は再開した工程からの進捗）。
-    -   [ ] 字数の調整が上限を超えた本文を返し、検証・推敲が成功する場合の成功の進捗の行を新しく足し、生成・字数の調整・検証・推敲の 3 つの工程がどれも開始と終了を受けることを確かめる（AC-13）。
-    -   [ ] `usage_test.go` の「final length check after review」を、成功した記事が生成と検証・推敲の両方の使用量と警告を持つことを確かめるテストに書き換え、副テストの名前もそれに合わせる。`TestTokenUsageErrorTransparent` の番兵を、`internal/writer` のほかの公開の番兵（例: `ErrMalformedOutput`）に替える。
-    -   [ ] `LengthWarning` のメソッドのゼロ値の振る舞い（`Present` が偽で、2 つの値が 0）を確かめるテストを置く（`length_test.go` があればそこに足す）。
-    -   [ ] 書き換えたテストと足したテストのそれぞれについて、そのテストが確かめる振る舞いを壊して失敗することを確かめる。壊す箇所はテストごとに選ぶ（例: 警告があるべき場合には、最終の確認に `w.shorten != nil` の条件を戻すか、警告を作る関数が常にゼロ値を返すようにする。途中で超えて最後に上限以内の場合には、警告を途中の本文から作る。長くなった字数の調整の出力を使う場合には、元の本文に戻す。上限を超えた後の失敗の場合には、エラーを捨てて記事を返す）。
+    -   [x] `TestResumeFinalLengthCheck` を、再利用した検証・推敲の本文が上限を超えるときに、再開が拒否されず、警告を持つ記事を返すテストに書き換える。`--after shorten` で上限を超えた字数の調整の出力を再利用する場合を足す。
+    -   [x] `artifact_test.go` に、上限を超えた字数の調整の結果が工程の終わりに保存されることを確かめるテストを足す（今の保存のテストに場合を足す形でよい）。
+    -   [x] `progress_test.go` の `TestWriteWithProgressFailures` の 2 行（「reused review over the limit」と「final length check」）を、この失敗の表から成功の進捗を確かめるテスト（`TestWriteWithProgressOrder` など）へ移し、成功の進捗の行に書き換える。失敗の表はエラーとゼロ値の記事を要求するので、成功する行はそこに置けない。各行の期待する進捗は、その行で走る工程に合わせる（「final length check」は字数の調整を飛ばすので `StageShorten` は `StageSkipped` のまま、再開の行は再開した工程からの進捗）。
+    -   [x] 字数の調整が上限を超えた本文を返し、検証・推敲が成功する場合の成功の進捗の行を新しく足し、生成・字数の調整・検証・推敲の 3 つの工程がどれも開始と終了を受けることを確かめる（AC-13）。
+    -   [x] `usage_test.go` の「final length check after review」を、成功した記事が生成と検証・推敲の両方の使用量と警告を持つことを確かめるテストに書き換え、副テストの名前もそれに合わせる。`TestTokenUsageErrorTransparent` の番兵を、`internal/writer` のほかの公開の番兵（例: `ErrMalformedOutput`）に替える。
+    -   [x] `LengthWarning` のメソッドのゼロ値の振る舞い（`Present` が偽で、2 つの値が 0）を確かめるテストを置く（`length_test.go` があればそこに足す）。
+    -   [x] 書き換えたテストと足したテストのそれぞれについて、そのテストが確かめる振る舞いを壊して失敗することを確かめる。壊す箇所はテストごとに選ぶ（例: 警告があるべき場合には、最終の確認に `w.shorten != nil` の条件を戻すか、警告を作る関数が常にゼロ値を返すようにする。途中で超えて最後に上限以内の場合には、警告を途中の本文から作る。長くなった字数の調整の出力を使う場合には、元の本文に戻す。上限を超えた後の失敗の場合には、エラーを捨てて記事を返す）。
 -   **完了条件:** ステップ 2-4 までを終えたときに、`go test -tags test -race ./internal/writer/...` が通る。
 
 #### ステップ 2-3: `writer.Article` の欄の集合を固定するガードテスト
 
 -   **変更対象ファイル:** `internal/pipeline/pipeline_test.go`
 -   **作業内容:**
-    -   [ ] `TestCommonTypesFieldSets` の `writer.Article` の期待の集合に、`LengthWarning`（型 `writer.LengthWarning`）を足す。
+    -   [x] `TestCommonTypesFieldSets` の `writer.Article` の期待の集合に、`LengthWarning`（型 `writer.LengthWarning`）を足す。
 -   **完了条件:** ステップ 2-4 までを終えたときに、`go test -tags test -race ./internal/pipeline/...` が通る。
 
 #### ステップ 2-4: CLI の警告の行
 
 -   **変更対象ファイル:** `cmd/yt2column/run.go`、`cmd/yt2column/run_test.go`、`cmd/yt2column/cost_test.go`、`cmd/yt2column/token_test.go`
 -   **作業内容:**
-    -   [ ] `reportSuccess` が、記事が警告を持つとき、`reportStepSummary` の直後に警告の行を書くようにする（設計書 §3.6）。行の値は本文の字数と上限の 2 つの整数だけにする。`reportSuccess` のコメント（`run.go:764-768`。書く行を挙げている）に警告の行を足す。
-    -   [ ] `reportStepHints` から `ErrTooLong` の分岐を消し、関数のコメントを直す。`--no-review` のヒントは残す。
-    -   [ ] `--no-shorten` の説明を、`"do not shorten an over-long body, and do not check the final length"` から、本文を縮めないことだけを述べる文に替える（例: `"do not shorten an over-long body"`。最終の文は実装の際に決める）。
-    -   [ ] `TestRunTooLongHint` を `TestRunLengthWarning` に名前を変え（§1.3）、次を確かめるテストに書き換える:
+    -   [x] `reportSuccess` が、記事が警告を持つとき、`reportStepSummary` の直後に警告の行を書くようにする（設計書 §3.6）。行の値は本文の字数と上限の 2 つの整数だけにする。`reportSuccess` のコメント（`run.go:764-768`。書く行を挙げている）に警告の行を足す。
+    -   [x] `reportStepHints` から `ErrTooLong` の分岐を消し、関数のコメントを直す。`--no-review` のヒントは残す。
+    -   [x] `--no-shorten` の説明を、`"do not shorten an over-long body, and do not check the final length"` から、本文を縮めないことだけを述べる文に替える（例: `"do not shorten an over-long body"`。最終の文は実装の際に決める）。
+    -   [x] `TestRunTooLongHint` を `TestRunLengthWarning` に名前を変え（§1.3）、次を確かめるテストに書き換える:
         -   上限を超える応答の実行が終了コード 0 で終わり、`--out` のファイルが警告を持たない記事と同じ書式で、警告の行が出て、`--keep-cache` がないときに動画のキャッシュが消えること。
         -   警告の行の全体が、固定の文と 2 つの数からなる期待の行と一致し、標準エラー出力が fake の応答の題名と本文の文字列を含まないこと（設計書 §7.1「CLI」）。
         -   `--no-shorten` のヒントが出ないこと。
@@ -257,10 +257,10 @@ writer・CLI・extjob・開発用の fake は同じ PR に入れる（設計書 
         -   `--artifacts` と `--after review` で、上限を超える検証・推敲の本文を保存した出力から再開した実行が、終了コード 0 で終わり、`--out` のファイルを書き、警告の行を出すこと。
         -   `--artifacts` と `--after shorten` で、上限を超える字数の調整の本文を保存した出力から再開した実行が、同じく終了コード 0 で終わり、警告の行を出すこと。
         -   再開の 2 つの場合は、今の再開のテストの補助（`saveArtifactsOnce` など、`run_test.go` の `--after` のテスト）を使う。
-    -   [ ] `cost_test.go` と `token_test.go` の「length limit after review」を、同じ入力で終了コード 0 で終わり、警告の行と、生成と検証・推敲の両方の費用と使用量の行が出ることを確かめるテストに書き換え、副テストの名前もそれに合わせる（設計書 §7.1）。
-    -   [ ] `go test -tags test -race ./cmd/yt2column/...` を走らせ、警告の行が増えたことで失敗するテスト（標準エラー出力の全体と比べるテスト）があれば、警告の行を期待に足して直す。
-    -   [ ] 書き換えたテストと足したテストのそれぞれについて、そのテストが確かめる振る舞いを壊して失敗することを確かめる（例: 警告の行を確かめるテストには、警告の行を書く処理を消す。上限以内で行がないことを確かめるテストには、警告の行を常に書く。ヒントがないことを確かめるテストには、ヒントを戻す）。
-    -   [ ] ステップ 2-1〜2-4 を 1 つのコミットにする。コミットの前に `make fmt` を走らせ、`make test` と `make lint` が通ることを確かめる。
+    -   [x] `cost_test.go` と `token_test.go` の「length limit after review」を、同じ入力で終了コード 0 で終わり、警告の行と、生成と検証・推敲の両方の費用と使用量の行が出ることを確かめるテストに書き換え、副テストの名前もそれに合わせる（設計書 §7.1）。
+    -   [x] `go test -tags test -race ./cmd/yt2column/...` を走らせ、警告の行が増えたことで失敗するテスト（標準エラー出力の全体と比べるテスト）があれば、警告の行を期待に足して直す。
+    -   [x] 書き換えたテストと足したテストのそれぞれについて、そのテストが確かめる振る舞いを壊して失敗することを確かめる（例: 警告の行を確かめるテストには、警告の行を書く処理を消す。上限以内で行がないことを確かめるテストには、警告の行を常に書く。ヒントがないことを確かめるテストには、ヒントを戻す）。
+    -   [x] ステップ 2-1〜2-4 を 1 つのコミットにする。コミットの前に `make fmt` を走らせ、`make test` と `make lint` が通ることを確かめる。
 -   **完了条件:** `make test` と `make lint` が通り、ステップ 2-1〜2-4 の壊し確認の結果がコミットメッセージにある。
 
 #### ステップ 2-5: 開発用の fake の記事の種類 `overlong`

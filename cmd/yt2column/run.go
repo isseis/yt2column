@@ -196,7 +196,7 @@ func newFlagSet() (*flag.FlagSet, *cliOptions) {
 	fs.BoolVar(&opts.keepCache, "keep-cache", false, "keep this video's cache after a successful run")
 	fs.StringVar(&opts.systemPrompt, "system-prompt", "", "read the system prompt template from this `path` instead of the built-in one")
 	fs.StringVar(&opts.userPrompt, "user-prompt", "", "read the user prompt template from this `path` instead of the built-in one")
-	fs.BoolVar(&opts.noShorten, "no-shorten", false, "do not shorten an over-long body, and do not check the final length")
+	fs.BoolVar(&opts.noShorten, "no-shorten", false, "do not shorten an over-long body")
 	fs.BoolVar(&opts.noReview, "no-review", false, "do not review the article against the source material")
 	fs.StringVar(&opts.reviewLog, "review-log", "", "write the review step's list of changes to this `path`; requires the review step")
 	fs.StringVar(&opts.shortenSystemPrompt, "shorten-system-prompt", "", "read the shorten system prompt template from this `path` instead of the built-in one")
@@ -762,13 +762,14 @@ func costTotalLine(kind string, total pricing.Total) string {
 }
 
 // reportSuccess writes the summary of a published run: the --out file it
-// wrote, one line per post-generation step that ran, the review log path when
-// one was written, the artifacts directory when one was used, and the
+// wrote, one line per post-generation step that ran, the length warning line
+// when the body is over the limit, the review log path when one was written, the artifacts directory when one was used, and the
 // token-usage and cost lines of every stage that ran or was reused, followed by
 // the two total lines. An empty path writes nothing.
 func reportSuccess(errOut *stderrWriter, outPath, reviewLogPath, artifactsDir string, article writer.Article) {
 	errOut.line("%s: wrote the article to %s (model: %s, model version: %s)", programName, outPath, article.Model, orNone(article.ModelVersion))
 	reportStepSummary(errOut, article)
+	reportLengthWarning(errOut, article)
 	if reviewLogPath != "" {
 		errOut.line("%s: wrote the review log to %s", programName, reviewLogPath)
 	}
@@ -789,6 +790,18 @@ func reportStepSummary(errOut *stderrWriter, article writer.Article) {
 	if article.Review != nil {
 		errOut.line("%s: the review step returned %s", programName, revisionCounts(article.Review.Revisions))
 	}
+}
+
+// reportLengthWarning writes one line when the article's body is over the
+// length limit. The line holds a fixed sentence and the two counted numbers,
+// never any article text, so it is safe to print whatever the article says.
+func reportLengthWarning(errOut *stderrWriter, article writer.Article) {
+	warning := article.LengthWarning
+	if !warning.Present() {
+		return
+	}
+	errOut.line("%s: warning: the article body is %d characters, over the %d-character limit",
+		programName, warning.BodyChars(), warning.Limit())
 }
 
 // revisionCounts renders the revision count and the count of each reason kind
@@ -883,14 +896,10 @@ func reportReviewLogFailure(errOut *stderrWriter, outPath string, reviewLogErr *
 	errOut.line("%s: do not run again: the article is already published", programName)
 }
 
-// reportStepHints adds the hints for the post-generation step failures: an
-// over-long body suggests --no-shorten, and a rejected review response
-// suggests --no-review. The step is read from the error's type, never from its
-// message.
+// reportStepHints adds the hint for a post-generation step failure: a rejected
+// review response suggests --no-review. The step is read from the error's type,
+// never from its message.
 func reportStepHints(errOut *stderrWriter, err error) {
-	if errors.Is(err, writer.ErrTooLong) {
-		errOut.line("%s: --no-shorten skips the shorten step and the final length check, so the article is published even if it is over the limit", programName)
-	}
 	if stepErr, ok := errors.AsType[*writer.StepError](err); ok && stepErr.Step == writer.StepReview && errors.Is(err, writer.ErrMalformedOutput) {
 		errOut.line("%s: --no-review skips the review step, so the article is published as generated", programName)
 	}

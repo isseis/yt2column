@@ -118,6 +118,30 @@ func TestWriteRunUsagePerStage(t *testing.T) {
 			t.Errorf("counts = %+v, want all zero", counts)
 		}
 	})
+
+	t.Run("an over-limit body after review keeps both usages and warns", func(t *testing.T) {
+		// The final length check does not fail the run, so the article
+		// carries the generation and review usage and the warning together.
+		longer := markShortBody + strings.Repeat("a", maxBodyChars)
+		gen := newStepClient(t, stepResult(generationResponse(markGenBody, genUsage)))
+		review := &llmtestutil.FakeLLMClient{Result: llm.GenerateResponse{
+			Text:  reviewResponse(replaceItem(markGenBody, longer, "meaning_change", markRevisionEvidence)),
+			Model: markReviewModel, Usage: reviewUsage,
+		}}
+		w := newFixedWriter(t, gen, withStepsEnabled(review))
+		a, err := w.Write(context.Background(), validTranscript())
+		if err != nil {
+			t.Fatalf("Write error = %v, want nil", err)
+		}
+		want := RunUsage{
+			Generation: StageUsage{Origin: OriginRun, Model: markOutModel, Usage: genUsage, CallTime: callTime1},
+			Review:     StageUsage{Origin: OriginRun, Model: markReviewModel, Usage: reviewUsage, CallTime: callTime2},
+		}
+		if a.RunUsage != want {
+			t.Errorf("RunUsage = %+v, want %+v", a.RunUsage, want)
+		}
+		requireLengthWarning(t, a)
+	})
 }
 
 func TestWriteRunUsageUnknownStage(t *testing.T) {
@@ -472,21 +496,6 @@ func TestWriteFailureRunUsage(t *testing.T) {
 		}
 	})
 
-	t.Run("final length check after review", func(t *testing.T) {
-		longer := markShortBody + strings.Repeat("a", maxBodyChars)
-		gen := newStepClient(t, stepResult(generationResponse(markGenBody, genUsage)))
-		review := &llmtestutil.FakeLLMClient{Result: llm.GenerateResponse{
-			Text:  reviewResponse(replaceItem(markGenBody, longer, "meaning_change", markRevisionEvidence)),
-			Model: markReviewModel, Usage: reviewUsage,
-		}}
-		w := newFixedWriter(t, gen, withStepsEnabled(review))
-		a, err := w.Write(context.Background(), validTranscript())
-		requireFailureUsage(t, a, err, RunUsage{
-			Generation: StageUsage{Origin: OriginRun, Model: markOutModel, Usage: genUsage, CallTime: callTime1},
-			Review:     StageUsage{Origin: OriginRun, Model: markReviewModel, Usage: reviewUsage, CallTime: callTime2},
-		})
-	})
-
 	t.Run("resume load failure has no usage", func(t *testing.T) {
 		store := &fakeArtifactStore{loadErr: errors.New("boom")}
 		w := newFixedWriter(t, nil, Options{Artifacts: ArtifactOptions{Store: store, Resume: StageReview}})
@@ -539,12 +548,12 @@ func TestWriteSavesUsage(t *testing.T) {
 }
 
 func TestTokenUsageErrorTransparent(t *testing.T) {
-	stepFailure := stepError(StepReview, ErrTooLong)
+	stepFailure := stepError(StepReview, ErrMalformedOutput)
 	wrapped := tokenUsageError(RunUsage{}, stepFailure)
 	if wrapped.Error() != stepFailure.Error() {
 		t.Errorf("Error() = %q, want the inner message %q", wrapped.Error(), stepFailure.Error())
 	}
-	if !errors.Is(wrapped, ErrTooLong) {
+	if !errors.Is(wrapped, ErrMalformedOutput) {
 		t.Error("TokenUsageError does not unwrap to the inner sentinel")
 	}
 	if _, ok := errors.AsType[*StepError](wrapped); !ok {
