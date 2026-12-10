@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-10 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-10 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 実装の概要 (Implementation Overview)
@@ -499,3 +499,7 @@ Diff record (AC-29):
 3. PR-1 のマージの後、PR-2 を実装する。PR-2 のレビューで、§4 の手の確認を行う。
 4. PR-2 のマージの後、PR-3 を実装する。
 5. PR-3 のマージの後、`/runpr` の案内に従って issue #1303 を閉じる。
+
+## 変更履歴
+
+- 2026-12-10 承認（isseis、#1392）
