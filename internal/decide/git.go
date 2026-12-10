@@ -18,8 +18,11 @@ const (
 	cfgNoGraftAdvice    = "advice.graftFileDeprecated=false"
 )
 
-// objectCommit is the type git cat-file names a commit object by.
-const objectCommit = "commit"
+// The types git cat-file names a commit and a blob object by.
+const (
+	objectCommit = "commit"
+	objectBlob   = "blob"
+)
 
 const (
 	hex40Len          = 40
@@ -72,6 +75,9 @@ func gitEnv(inv Invocation, extra ...string) []string {
 type gitClient struct {
 	runner    cmdrunner.InputRunner
 	overrides []string
+	// batch reads objects through one git cat-file --batch process; nil
+	// for a client that reads none (newGitClient), whose object reads fail.
+	batch *batchSlot
 }
 
 func newGitClient(dir string, env, overrides []string) gitClient {
@@ -130,16 +136,18 @@ func (g gitClient) topLevel(ctx context.Context) (string, error) {
 	return top, nil
 }
 
-func (g gitClient) verifyCommit(ctx context.Context, spec string) (string, error) {
-	out, err := g.run(ctx, "rev-parse", "--verify", "--quiet", spec+"^{commit}")
+// verifyCommit returns the commit spec names, peeling a tag; a spec that
+// names no commit, or more than one object, fails, and so does a spec the
+// batch does not take (canBatch).
+func (g gitClient) verifyCommit(_ context.Context, spec string) (string, error) {
+	r, err := g.batchRead(spec + "^{commit}")
 	if err != nil {
-		return "", fmt.Errorf("%w: rev-parse %s: %w", errGit, spec, err)
+		return "", fmt.Errorf("%w: %s: %w", errGit, spec, err)
 	}
-	id := strings.TrimSuffix(string(out), "\n")
-	if !isHex40(id) {
-		return "", fmt.Errorf("%w: rev-parse %s returned %q", errGit, spec, id)
+	if r.kind != batchFound || r.objType != objectCommit {
+		return "", fmt.Errorf("%w: %s names no commit", errGit, spec)
 	}
-	return id, nil
+	return r.id, nil
 }
 
 func (g gitClient) mergeBase(ctx context.Context, a, b string) (string, error) {
@@ -176,18 +184,24 @@ func (g gitClient) checkRegularFile(ctx context.Context, rev, path string) (exis
 	}
 	modeStr := string(fields[0])
 	typeStr := string(fields[1])
-	if (modeStr == "100644" || modeStr == "100755") && typeStr == "blob" {
+	if (modeStr == "100644" || modeStr == "100755") && typeStr == objectBlob {
 		return true, modeStr, nil
 	}
 	return true, modeStr, fmt.Errorf("%w: not a regular file (mode %s)", errPlan, modeStr)
 }
 
-func (g gitClient) catFileBlob(ctx context.Context, rev, path string) ([]byte, error) {
-	out, err := g.run(ctx, "cat-file", "blob", rev+":"+path)
+// catFileBlob returns the content of the blob at path in rev; a path that
+// names no blob fails, and so does a path the batch does not take
+// (canBatch).
+func (g gitClient) catFileBlob(_ context.Context, rev, path string) ([]byte, error) {
+	r, err := g.batchRead(rev + ":" + path)
 	if err != nil {
-		return nil, fmt.Errorf("%w: cat-file blob %s:%s: %w", errGit, rev, path, err)
+		return nil, fmt.Errorf("%w: %s:%s: %w", errGit, rev, path, err)
 	}
-	return out, nil
+	if r.kind != batchFound || r.objType != objectBlob {
+		return nil, fmt.Errorf("%w: %s:%s names no blob", errGit, rev, path)
+	}
+	return r.content, nil
 }
 
 // readCommit reads the raw commit object directly via cat-file so no log
@@ -208,10 +222,10 @@ func (g gitClient) readCommit(ctx context.Context, id string) (parents int, body
 //
 // The two differ only for a crafted object holding a "parent" line after
 // another header line; git sees fewer parents than parentLines then.
-func (g gitClient) readCommitObject(ctx context.Context, id string) (parents []string, parentLines int, bodyLines [][]byte, err error) {
-	raw, err := g.run(ctx, "cat-file", objectCommit, id)
+func (g gitClient) readCommitObject(_ context.Context, id string) (parents []string, parentLines int, bodyLines [][]byte, err error) {
+	raw, err := g.commitObject(id)
 	if err != nil {
-		return nil, 0, nil, fmt.Errorf("%w: cat-file commit %s: %w", errGit, id, err)
+		return nil, 0, nil, err
 	}
 	header, body, hasBody := splitCommitHeaderBody(raw)
 	if len(header) > 0 {
@@ -237,6 +251,20 @@ func (g gitClient) readCommitObject(ctx context.Context, id string) (parents []s
 	body = bytes.TrimSuffix(body, []byte("\n"))
 	lines := slices.Collect(bytes.SplitSeq(body, []byte("\n")))
 	return parents, parentLines, lines, nil
+}
+
+// commitObject returns the raw commit object id names; an object of
+// another type fails. Every caller passes a commit ID, a query the batch
+// always takes.
+func (g gitClient) commitObject(id string) ([]byte, error) {
+	r, err := g.batchRead(id)
+	if err != nil {
+		return nil, fmt.Errorf("%w: commit %s: %w", errGit, id, err)
+	}
+	if r.kind != batchFound || r.objType != objectCommit {
+		return nil, fmt.Errorf("%w: %s names no commit", errGit, id)
+	}
+	return r.content, nil
 }
 
 func splitCommitHeaderBody(raw []byte) (header, body []byte, hasBody bool) {

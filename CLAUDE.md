@@ -971,7 +971,13 @@ its security rules in `docs/dev/security.md` §8.
   old-value table, the "Harness model mapping" table, and the "Model families"
   table of `_context.md`,
   the output of the git commands the subcommands run (`rev-list`,
-  `diff-tree`, `ls-files`, `ls-tree`, `cat-file`, and the like), the paths
+  `diff-tree`, `ls-files`, `ls-tree`, `cat-file`, and the like), the
+  answers of `git cat-file --batch` (whether the first line is
+  `<query> missing`, `<query> ambiguous`, or the ID, type, and decimal
+  size of a found object, and the content and LF that follow it), whether
+  a name the subcommands pass to git may be sent to `git cat-file --batch`
+  (it is not empty, does not start with `-`, and holds no LF, CR, or NUL;
+  any other name fails without reaching git), the paths
   `/fixpr` writes into the argument files, the bookkeeping lines of a task
   document's Document Status table and change history that a commit
   changes, as `internal/planmarker`'s `ReadTaskDoc` classifies them (the

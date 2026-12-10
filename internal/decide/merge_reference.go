@@ -49,7 +49,7 @@ type prFile struct {
 // rrMergeReference runs the merge-reference mode: MERGE, a confirmable
 // merge commit of origin/main..HEAD that the merge driver refusal rules of
 // internal/gitmerge pass, and HEAD.
-func rrMergeReference(ctx context.Context, inv Invocation, args []string) (string, error) {
+func rrMergeReference(ctx context.Context, inv Invocation, args []string) (result string, err error) {
 	if len(args) != mergeReferenceArgs {
 		return "", fmt.Errorf("%w: merge-reference expects 2 arguments, got %d", errUsage, len(args))
 	}
@@ -60,7 +60,9 @@ func rrMergeReference(ctx context.Context, inv Invocation, args []string) (strin
 	if !isHex40(head) {
 		return "", fmt.Errorf("%w: HEAD is not 40 hexadecimal characters", errUsage)
 	}
-	s, err := loadBranch(ctx, inv, head, "")
+	slot := newBatchSlot(ctx, inv)
+	defer slot.closeInto(&err)
+	s, err := loadBranch(ctx, inv, slot, head, "")
 	if err != nil {
 		return "", err
 	}

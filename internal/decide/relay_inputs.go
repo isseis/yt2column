@@ -108,13 +108,15 @@ func runRelayInputs(ctx context.Context, inv Invocation, args []string) (int, er
 	return exitOK, nil
 }
 
-func evalRelayInputs(ctx context.Context, inv Invocation, args []string) ([]byte, error) {
+func evalRelayInputs(ctx context.Context, inv Invocation, args []string) (out []byte, err error) {
 	if len(args) != relayInputsArgCount || !isHex40(args[0]) {
 		return nil, fmt.Errorf("%w: usage: decide relay-inputs <40-hex-HEAD>", errUsage)
 	}
 	head := args[0]
 
-	s, err := loadBranch(ctx, inv, head, "")
+	slot := newBatchSlot(ctx, inv)
+	defer slot.closeInto(&err)
+	s, err := loadBranch(ctx, inv, slot, head, "")
 	if err != nil {
 		return nil, err
 	}
