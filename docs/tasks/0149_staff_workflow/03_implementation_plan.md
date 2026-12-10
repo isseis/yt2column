@@ -563,12 +563,12 @@ PR-7 の自動送信を `hold` にするのは、PR-6 のマージの後に、�
 #### ステップ 8-1：実地の確かめ
 
 -   **変えるファイル:** 本書（7 章の「実地の確かめの記録」）
--   [ ] 人が、PR-7 のマージの後に、PR-6 のマージの後に入れ直した chief で、設計書 7.4 の確かめを行う。対象は、次に開く実際のタスクの PR とし、マージまで進める（1.3）。
+-   [x] 人が、PR-7 のマージの後に、PR-6 のマージの後に入れ直した chief で、設計書 7.4 の確かめを行う。対象は、次に開く実際のタスクの PR とし、マージまで進める（1.3）。
     -   **対象の PR:** タスクのブランチの名前の形（`_context.md` の "Feature branch name"）で、base が `main` の PR。名前の形が違うと、fixpr の手順の区分が決まらずに止まる（AC-10）。
     -   **スレッド:** 人が PR にレビューのスレッドを開き、fixpr の手順を通す。fixpr の手順の送り先は `decide fixpr-route` で前もって確かめ、runpr の手順の Claude Code の pane に加えて、OpenCode の pane へも依頼が送られる区分にする。OpenCode へ送られる区分にならないときは、その旨を記録に書く。
     -   **ワーカーからの呼び出し:** ワーカーの pane から `chief staff-next` を呼んで拒まれることを確かめる。
     -   **終わり:** マージの質問で人はマージを選び、staff がマージされた PR で終わることを確かめる。
--   [ ] `/runplan` はこのステップの確かめを行わない。人から渡された結果を 7 章の「実地の確かめの記録」に書いて PR を作る。結果が渡されていないときは、止めて人に尋ねる。
+-   [x] `/runplan` はこのステップの確かめを行わない。人から渡された結果を 7 章の「実地の確かめの記録」に書いて PR を作る。結果が渡されていないときは、止めて人に尋ねる。
 -   **完了の条件:** 7 章の「実地の確かめの記録」が、設計書 7.4 のすべての項目の結果を持つ。
 
 ### PR-8 作成ポイント: staff field check record
@@ -585,10 +585,10 @@ PR-7 の自動送信を `hold` にするのは、PR-6 のマージの後に、�
 
 **自動送信**: hold
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1393
+- [x] PR がマージされた
+- [-] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 PR-8 の自動送信を `hold` にするのは、`/runplan` の前に、人が実際のタスクの PR で実地の確かめを行う必要があるためである（ステップ 8-1）。
 
@@ -654,15 +654,15 @@ PR-8 の自動送信を `hold` にするのは、`/runplan` の前に、人が�
 
 - [x] PR-1 マージ済み（対象ステップ: 1-1）
 - [x] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4 / 2-5 / 2-6）
-- [ ] PR-2 のマージの後、新しい chief を入れ直した
+- [x] PR-2 のマージの後、新しい chief を入れ直した
 - [x] PR-3 マージ済み（対象ステップ: 3-1 / 3-2）
 - [x] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3 / 4-4 / 4-5）
 - [x] PR-5 マージ済み（対象ステップ: 5-1 / 5-2 / 5-3 / 5-4）
 - [x] PR-6 マージ済み（対象ステップ: 6-1 / 6-2 / 6-3）
-- [ ] PR-6 のマージの後、新しい chief を入れ直した
+- [x] PR-6 のマージの後、新しい chief を入れ直した
 - [x] PR-7 マージ済み（対象ステップ: 7-1 / 7-2 / 7-3）
-- [ ] PR-7 のマージの後、人が実際のタスクの PR で実地の確かめを行った
-- [ ] PR-8 マージ済み（対象ステップ: 8-1）
+- [x] PR-7 のマージの後、人が実際のタスクの PR で実地の確かめを行った
+- [x] PR-8 マージ済み（対象ステップ: 8-1）
 
 ## 7. 受け入れ基準の確認 (Acceptance Criteria Verification)
 
@@ -1321,7 +1321,56 @@ index 1079acfdfea8215d6f9e84b3a8f1ff69af1dfdb3..8e814cdb57e3bb5f26f74fa583670ff3
 
 ### 実地の確かめの記録
 
-ステップ 8-1 で、人が確かめを終えた後に書く。行った日、使った chief のプロトコル番号、対象の PR、設計書 7.4 の各項目の結果を書く。
+人が行った確かめの結果である（ステップ 8-1）。run の値（run、手順、送り先、モデル、effort、`outcome`、`stop`）は、状態のディレクトリ（`~/.local/state/yt2column/chief/`）の staff の記録から、PR の状態は GitHub から、`/effort` は Claude Code の transcript から、読み取りだけで取った。次の項目は、人が画面で見て報告した値で、ファイルでは確かめていない。`chief staff-next` を呼んだときの拒否の応答（`outcome`・`reason`・`detail`）、`staff-release` と `staff-next` の出力の `released: true`（標準出力にだけ出て、記録のファイルには残らない）、#1386 の `/clear` と staff の結果の喪失、#1386 のマージ時刻、OpenCode の状態行の標本、ワーカーの画面の表示である。時刻は JST である。
+
+**使った道具。**
+
+-   **chief:** プロトコル番号 `14`、`vcs.revision=8a905c8de5d580ee588c79df37395bf5c68fac59`（`vcs.modified=false`）。この revision は `main` のコミットではなく、PR #1385 のブランチの head で、PR-6（#1365）と PR-7（#1371）を含む。`docs/` の外は、その PR のマージ後の `origin/main`（`cdb2441d`）と同じである（`git diff 8a905c8d origin/main -- . ':!docs'` が空だった）。PR-7（#1371）のマージの時点の `13` から、タスク 0157 の PR（#1377）が上げた。`origin/main` の `staff.md` の `--protocol` と `internal/chief/records.go` は、どちらも `14` である。
+-   **記録に番号がない run:** #1385 の run は、当時の番号を記録していない。成功したことから、その時点の `staff.md` と道具の番号が合っていたことだけが言える。
+-   **実施日:** 2026-12-09〜2026-12-10。
+
+**対象の PR と run。**
+
+| PR | タスク | run | 最初の依頼の送信 | 手順と送り先 | 終わり |
+|---|---|---|---|---|---|
+| #1385 | 0159 | `c5c9f550…` | 12-09 17:24 | `runpr` → OpenCode | `ended`・`merged`（`staff-end` あり、17:39） |
+| #1386 | 0158 | `f2763fd6…` | 12-09 17:36 | `runpr` → OpenCode | PR は 17:50 にマージ。staff のセッションを誤って `/clear` して staff の結果を失い、人が `staff-release` で解放した（`staff-end` は `released`） |
+| #1389 | 0158 | `1fb9c47e…` | 12-10 06:42 | `runpr` → OpenCode（`threads`）→ `fixpr` → Claude Code（`no_threads`）→ `runpr` → OpenCode | `ended`・`merged`（`staff-end` あり、07:28） |
+| #1373 | 0141 | `37b09adf…` | 12-10 06:52 | `runpr` → OpenCode（`threads`）→ `fixpr` → Claude Code（スレッド 3 件が残る） | `stopped`・`threads_left`、`released: true`（07:38）。マージは人が後で行う |
+
+-   モデルと effort は、OpenCode が `DeepSeek V4.1 Flash 1017 OpenCode Go`・`high`、Claude Code の `fixpr` が `opus`・`medium` である。`fixpr` の区分は、#1389 が `documents`、#1373 が `high` だった。
+-   どの依頼も、staff が打った入力は AC-13 が許すものだけだった（`inputs` は `new`・`command`、または `clear`・`model`・`effort`・`command`）。`inputs` は staff が打った入力の記録で、人の入力があったかどうかは示さない。`inputs` から人の入力は分からない。ただし、人の入力で止まった run は停止の値 `human_input` で記録されるので（`internal/chief/staff_workflow.go`）、上の表の `outcome`・`stop` から、結果を失った #1386 を除く run は人の入力で止まっていないと読める。OpenCode の pane は人の入力を確かめない（AC-16）。
+
+**設計書 7.4 の項目ごとの結果。**
+
+| 項目 | 結果 | 根拠 |
+|---|---|---|
+| staff の pane から起動する | 確認 | 4 つの run すべてで `staff-start` が通り、`staff-active.json` ができた |
+| Claude Code のワーカーへ依頼を送る | 確認 | #1389 と #1373 の `fixpr`。`/clear`、`/model opus`、`/effort medium`、`/fixpr` の順で送られ、記録の `agent`・`model`・`effort`・`class` がワーカーの画面と一致した |
+| OpenCode のワーカーへ依頼を送る | 確認 | 4 つの run すべての `runpr` |
+| マージまで進める | 確認 | #1385 と #1389 は `staff-end` の `ended` と PR の `MERGED`。#1386 は PR の `MERGED` のみ（staff 側の結果は上の表のとおり失った） |
+| ワーカーの pane から `chief staff-next` を呼ぶと拒まれる | 確認（人の報告） | #1386 と #1373。人が貼った応答は `outcome: refused`、`reason: not_staff_pane`、`detail: not_ancestor`。拒否はファイルに残らないので、応答は人の報告による。呼び出しの直後に、この記録を書いたセッションが、staff の記録のファイル（`staff-active.json`、`staff-pane.json`、依頼の記録）の中身と更新時刻が、その run の起動の時や送信の時のままであることを読み取りで確かめた。その時点の記録は後の run で上書きされ、解放で消えたので、今は再現できない。コードでは、`StaffNext` が `checkStaffNextCaller`（`internal/chief/staff.go:612`）を、ロックの取得（同 624 行）や書き込みより前に呼ぶ。ワーカーの種類（Claude Code か OpenCode か）は記録していない |
+| `/effort` の記録 | 確認 | #1389 の transcript の `/effort medium` と、その応答 `Set effort level to medium (saved as your default for new sessions)`。`internal/chief/testdata/transcript/claude-effort-switch.jsonl` と同じ文言である。Claude Code のバージョンは `2.1.340`（標本は `2.1.337`） |
+| 状態行の effort の標本 | 一部確認（OpenCode、今回の確かめでは標本を採っていない） | 人が画面から読んだ値は `Build · DeepSeek V4.1 Flash 1017 OpenCode Go · high` で、依頼の記録の `effort: high` と一致する。マウスでコピーしたときに空白が落ちたので、この値は貼り付けた文字列ではなく、すでにリポジトリにある標本と照らした。標本はタスク 0088（#870、2026-11-13）で採ったもので、今回の確かめより約 1 か月前の OpenCode の画面である。今回の確かめで画面から標本は採っていない。`internal/chief/testdata/screens/` の `opencode-done.ansi`・`opencode-after-new.ansi`・`opencode-input-left.ansi` が、その行をそのまま持つ。設計書の H-14 は、Claude Code を `/effort` の記録と、OpenCode だけを状態行と照合するので、Claude Code の画面は使わない |
+
+7.4 の外で、staff の pane から二重に `chief staff-next` を呼ぶと、祖先の照合を通ったうえで `reason: staff_next_running` で拒まれることも確かめた（#1373、人の報告）。
+
+**`fixpr` の送り先についての断り。** ステップ 8-1 は、「`runpr` の手順の Claude Code の pane に加えて、OpenCode の pane へも依頼が送られる区分」にするよう求めた。送り先の表（`_context.md`、「Command routing」）では、`runpr` はいつも OpenCode へ送られ、OpenCode へ送られる `fixpr` は区分 `low` だけである。そのため、ステップの文言は表と合わない。今回の `fixpr` はどれも Claude Code へ送られる区分（`documents`、`high`）で、`low` は走らせていない。OpenCode と Claude Code の両方への依頼は、`runpr`（OpenCode）と `fixpr`（Claude Code）で確かめた。`decide fixpr-route` による前もっての確かめを行った記録はない。
+
+**観察したこと。** 次の 5 点は、道具の不具合と判断していない。直す対象かは、人が決める。
+
+1.  **staff が送る `/model` と `/effort` は、利用者の既定を書き換える。** 応答がどちらも `saved as your default for new sessions` だった。`chief_guide.md` 3.5 の注意書きのとおりである。
+2.  **staff のセッションを `/clear` すると、`staff-next` の結果を失い、記録が残る。** #1386 で、人が誤って `/clear` した。`staff-active.json` が残り、`staff-end` と依頼の終わりの記録がなく、`staff-next` のプロセスもなかった。`chief staff-release` で `released: true` になり、記録は消えた。結果は `ended` ではなく `released` で終わった。`chief_guide.md` の解く操作で復旧できた。staff 稼働中の記録が残っている間、chief はその workspace へ送らない設計で、#1386 の記録は解放（12-09 23:26）まで残った。`chief_guide.md` 3.5 の注意書きは、staff の pane を閉じないことだけを求め、`/clear` には触れていない。issue は起票していない。
+3.  **`model_or_effort` で止まった run がある。** #1373 の直前の run（`5cf0bf1a…`、12-10 06:51）が `stop: model_or_effort` で止まった。直後に、人が OpenCode の pane を直したと見られ、次の run では `high` が送られた。モデルか effort のどちらがずれていたかを含め、止まった原因は記録から分からない。issue は起票していない。
+4.  **OpenCode が `runpr` を走らせると、マージ前のクロスチェックは実行されない。** #1373 の報告に「未実施・呼べない」とある。`chief_guide.md` の 8 章（既知の制限）の記述どおりである。
+5.  **マウスの範囲選択でコピーすると、空白が落ちる。** 標本を採るときは、画面をそのまま保存する。
+
+**未確認。**
+
+-   Linux での祖先の照合（5 章のリスクの表のとおり、この確かめの対象外である）。
+-   `fixpr` を OpenCode へ送る区分（`low`）。
+-   OpenCode の状態行の標本を、今回の確かめで画面そのままの形で採ること（既存の標本は 2026-11-13 のものである）。
+-   ワーカーの種類ごとの、`chief staff-next` の拒否（ワーカーの種類を記録していない）。
 
 ## 8. 成功基準 (Success Criteria)
 
