@@ -108,9 +108,9 @@
 #### ステップ 1-2: 要求の公開の検査
 
 -   **変更するファイル:** `internal/fixprguard/mentions.go`、`internal/fixprguard/review_state.go`、`internal/fixprguard/mentions_test.go`、`internal/fixprguard/review_state_test.go`
--   [ ] `validateMentionScanRequest` を `MentionScanRequest.Validate` にし、`PRMentions` はこれを呼ぶ（設計書 3.1・3.6）。
--   [ ] `ReviewStateRequest.Validate` を足し、`PRReviewState` の入口の検査（`review_state.go:527-532`）をこれに置き換える。
--   [ ] 公開した検査が、読み取りの関数と同じ値を拒否することを、既存の表のテストで確かめる。`TestParseObservedBotAndValidation`（`mentions_test.go:697`）の `request/` の部分テストと `TestReviewStateArguments`（`review_state_test.go:748`）の各行で、読み取りの関数に加えて `Validate` も `ErrInvalidInput` を返すことを確かめる。どちらも不正な要求の表である。新しい表は作らない。
+-   [x] `validateMentionScanRequest` を `MentionScanRequest.Validate` にし、`PRMentions` はこれを呼ぶ（設計書 3.1・3.6）。
+-   [x] `ReviewStateRequest.Validate` を足し、`PRReviewState` の入口の検査（`review_state.go:527-532`）をこれに置き換える。
+-   [x] 公開した検査が、読み取りの関数と同じ値を拒否することを、既存の表のテストで確かめる。`TestParseObservedBotAndValidation`（`mentions_test.go:697`）の `request/` の部分テストと `TestReviewStateArguments`（`review_state_test.go:748`）の各行で、読み取りの関数に加えて `Validate` も `ErrInvalidInput` を返すことを確かめる。どちらも不正な要求の表である。新しい表は作らない。
 
 #### ステップ 1-3: 比べのもとにする head（`BaseHead`・`ExpectedBaseHead`・`ReadBaseHead`）
 

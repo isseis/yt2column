@@ -770,7 +770,13 @@ func TestReviewStateArguments(t *testing.T) {
 			if _, err := g.PRReviewState(t.Context(), req); !errors.Is(err, ErrInvalidInput) {
 				t.Errorf("err = %v, want ErrInvalidInput", err)
 			}
+			if err := req.Validate(); !errors.Is(err, ErrInvalidInput) {
+				t.Errorf("Validate = %v, want ErrInvalidInput", err)
+			}
 		})
+	}
+	if err := good.Validate(); err != nil {
+		t.Errorf("Validate(good) = %v, want nil", err)
 	}
 }
 

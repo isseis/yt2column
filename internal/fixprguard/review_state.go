@@ -524,10 +524,7 @@ type reviewReader struct {
 // state with its reason and Profile set, and no partial result is kept.
 // Protocol is left for the caller to set. It judges no thread.
 func (g *GitHub) PRReviewState(ctx context.Context, req ReviewStateRequest) (PRReviewState, error) {
-	if !req.PR.usable() || !req.Profile.usable() || !req.Reviewer.usable() {
-		return PRReviewState{}, fmt.Errorf("%w: review state arguments", ErrInvalidInput)
-	}
-	if err := validateRequestTexts(req.Requests); err != nil {
+	if err := req.Validate(); err != nil {
 		return PRReviewState{}, err
 	}
 	// One deadline covers every call; runGH's own bound is no later.
@@ -593,6 +590,17 @@ func (r *reviewReader) read(ctx context.Context, req ReviewStateRequest) (PRRevi
 		return PRReviewState{}, failure
 	}
 	return r.decide(req.Profile, requests, runs, commitIndex, reviews), nil
+}
+
+// Validate checks the request as PRReviewState does before any call: a usable
+// PR, profile, and reviewer, and valid request texts. A failure is
+// ErrInvalidInput. A caller can check every value with it before its first gh
+// call.
+func (req ReviewStateRequest) Validate() error {
+	if !req.PR.usable() || !req.Profile.usable() || !req.Reviewer.usable() {
+		return fmt.Errorf("%w: review state arguments", ErrInvalidInput)
+	}
+	return validateRequestTexts(req.Requests)
 }
 
 func formatReviewTime(t time.Time) string { return t.UTC().Format(time.RFC3339) }

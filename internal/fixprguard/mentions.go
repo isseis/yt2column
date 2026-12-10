@@ -196,7 +196,7 @@ type MentionScanResult struct {
 // returns MentionScanUnreadable with Reason, Stage, and an empty Mentions
 // slice; no comment or review body ever reaches the result or an error.
 func (g *GitHub) PRMentions(ctx context.Context, req MentionScanRequest) (MentionScanResult, error) {
-	if err := validateMentionScanRequest(req); err != nil {
+	if err := req.Validate(); err != nil {
 		return MentionScanResult{}, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, githubTimeout)
@@ -278,7 +278,11 @@ func mentionFailureReason(ctx context.Context, failure *reviewError) UnreadableR
 	return failure.reason
 }
 
-func validateMentionScanRequest(req MentionScanRequest) error {
+// Validate checks the request as PRMentions does before any call: a usable PR,
+// at least one observed bot, each with a usable profile and reviewer and
+// neither named twice, and valid request texts. A failure is ErrInvalidInput.
+// A caller can check every value with it before its first gh call.
+func (req MentionScanRequest) Validate() error {
 	if !req.PR.usable() {
 		return fmt.Errorf("%w: PR number", ErrInvalidInput)
 	}
