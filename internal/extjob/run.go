@@ -23,7 +23,8 @@ const maxResultBytes = 256 << 10
 // it. The Markdown, the video title, and the channel name have their mentions
 // neutralized, so neither the copy nor a selection of the viewer's page pastes
 // a mention; the file is not changed. The cost is formatted by the function
-// the CLI's --out file uses, so the two agree.
+// the CLI's --out file uses, so the two agree. LengthWarning is set only when
+// the body is over the length limit; the article is still done.
 type ArticleResult struct {
 	Markdown            string `json:"markdown"`
 	MentionsNeutralized bool   `json:"mentionsNeutralized"`
@@ -32,6 +33,17 @@ type ArticleResult struct {
 	File                string `json:"file"`
 	Cost                Cost   `json:"cost"`
 	DurationMs          int64  `json:"durationMs"`
+	// LengthWarning is nil, and the member absent from the JSON, when the
+	// article's body is within the limit.
+	LengthWarning *LengthWarning `json:"lengthWarning,omitempty"`
+}
+
+// LengthWarning is the length overrun warning of a done article: the counted
+// length of its body and the limit it is over. Both are numbers the writer
+// counted; no article text is in it.
+type LengthWarning struct {
+	BodyChars int `json:"bodyChars"`
+	Limit     int `json:"limit"`
 }
 
 // The Cost states.
@@ -230,6 +242,10 @@ func articleResult(a writer.Article, videoTitle string, duration time.Duration) 
 	if usd, known := publisher.FormatArticleCost(a.RunUsage); known {
 		cost = Cost{State: CostKnown, USD: usd}
 	}
+	var warning *LengthWarning
+	if a.LengthWarning.Present() {
+		warning = &LengthWarning{BodyChars: a.LengthWarning.BodyChars(), Limit: a.LengthWarning.Limit()}
+	}
 	return ArticleResult{
 		Markdown:            display.Markdown,
 		MentionsNeutralized: display.Neutralized,
@@ -238,6 +254,7 @@ func articleResult(a writer.Article, videoTitle string, duration time.Duration) 
 		File:                file,
 		Cost:                cost,
 		DurationMs:          duration.Milliseconds(),
+		LengthWarning:       warning,
 	}, nil
 }
 
