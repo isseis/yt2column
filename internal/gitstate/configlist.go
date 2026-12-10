@@ -3,6 +3,7 @@ package gitstate
 import (
 	"bytes"
 	"fmt"
+	"slices"
 )
 
 // ConfigListForm declares the shape of a git config --list -z output. The
@@ -24,16 +25,19 @@ const (
 const branchSection = "branch"
 
 // ConfigItem is one item of a configuration listing: the item whole, with its
-// delimiters, and its name split at the first and last ".".
+// delimiters, its name split at the first and last ".", and its value as
+// listed.
 type ConfigItem struct {
-	raw  []byte
-	name configName
+	raw      []byte
+	name     configName
+	value    []byte
+	hasValue bool
 }
 
 // Raw returns the item with its delimiters, so a setting without a value
 // differs from an empty one and item boundaries are unambiguous when items
-// are written one after another. The origin and the value are never
-// interpreted.
+// are written one after another. The origin is never interpreted; only
+// LastValue reads the value.
 func (it ConfigItem) Raw() []byte { return it.raw }
 
 // BranchName returns the subsection of a branch setting
@@ -51,8 +55,40 @@ func (it ConfigItem) BranchName() (name []byte, ok bool) {
 // "." or be empty), and the variable after the last. hasSubsection is false
 // for a name with a single ".".
 type configName struct {
-	section, subsection []byte
-	hasSubsection       bool
+	section, subsection, variable []byte
+	hasSubsection                 bool
+}
+
+// ConfigKey names one setting as git lists it: Section and Variable in
+// lowercase, the form ParseConfigList accepts, and Subsection compared byte
+// for byte. HasSubsection tells remote.pushdefault (false) from
+// remote..pushdefault (true, with an empty Subsection). A key whose Section
+// or Variable is not in the listed form names no item.
+type ConfigKey struct {
+	Section       string
+	Subsection    string
+	HasSubsection bool
+	Variable      string
+}
+
+// LastValue returns what git config --get would for key, given a listing git
+// made with the same arguments and environment: the value of the last item
+// named key, as listed and never repaired. found is false when no item has
+// the name; hasValue is false when the last such item was listed without a
+// value. The value shares the listing's bytes and ends at its own length.
+func LastValue(items []ConfigItem, key ConfigKey) (value []byte, hasValue, found bool) {
+	for _, it := range slices.Backward(items) {
+		if it.name.is(key) {
+			return it.value, it.hasValue, true
+		}
+	}
+	return nil, false, false
+}
+
+// is reports whether the name is key's, each part compared as bytes.
+func (n configName) is(key ConfigKey) bool {
+	return string(n.section) == key.Section && n.hasSubsection == key.HasSubsection &&
+		string(n.subsection) == key.Subsection && string(n.variable) == key.Variable
 }
 
 // ParseConfigList splits a listing of the declared form into its items,
@@ -108,15 +144,17 @@ func nextConfigItem(out []byte, form ConfigListForm) (item ConfigItem, rest []by
 		return ConfigItem{}, nil, ErrConfigList
 	}
 	rest = afterOrigin[end+1:]
-	if afterOrigin[end] == '\n' {
-		_, after, ok := bytes.Cut(rest, []byte{0})
+	var value []byte
+	hasValue := afterOrigin[end] == '\n'
+	if hasValue {
+		v, after, ok := bytes.Cut(rest, []byte{0})
 		if !ok {
 			return ConfigItem{}, nil, ErrConfigList
 		}
-		rest = after
+		value, rest = slices.Clip(v), after
 	}
 	n := len(out) - len(rest)
-	return ConfigItem{raw: out[:n:n], name: name}, rest, nil
+	return ConfigItem{raw: out[:n:n], name: name, value: value, hasValue: hasValue}, rest, nil
 }
 
 // validSection accepts a non-empty run of lowercase ASCII letters, digits,
@@ -161,8 +199,10 @@ func splitConfigName(name []byte) (configName, bool) {
 		return configName{}, false
 	case !validSection(name[:first]) || !validVariable(name[last+1:]):
 		return configName{}, false
-	case first == last:
-		return configName{section: name[:first:first]}, true
 	}
-	return configName{section: name[:first:first], subsection: name[first+1 : last : last], hasSubsection: true}, true
+	variable := name[last+1 : len(name) : len(name)]
+	if first == last {
+		return configName{section: name[:first:first], variable: variable}, true
+	}
+	return configName{section: name[:first:first], subsection: name[first+1 : last : last], variable: variable, hasSubsection: true}, true
 }
