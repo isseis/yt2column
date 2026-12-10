@@ -267,44 +267,44 @@ writer・CLI・extjob・開発用の fake は同じ PR に入れる（設計書 
 
 -   **変更対象ファイル:** `internal/llm/devfake/scenario.go`、`internal/llm/devfake/articles.go`、`internal/llm/devfake/client.go`、`internal/llm/devfake/articles/` の 2 つの新しいファイル、`internal/llm/devfake/articles_test.go`、`internal/llm/devfake/scenario_test.go`、`internal/llm/devfake/client_test.go`、`docs/dev/guides/development.md`
 -   **作業内容:**
-    -   [ ] 種類 `overlong` を、§1.1 の 5 か所の列挙と `articles.go` の 2 か所に足す（設計書 §3.5）。下書きと縮めた本文の 2 つの架空の日本語の記事のファイルを `articles/` に置き、この 2 つのファイルだけのコミットにする（ほかのテストを壊さないので、単独でコミットできる）。
-    -   [ ] 字数の調整の呼び出しの応答を記事の種類から選び、`generationClient.Generate` のコメントを直す。`TestJobResponses`（`client_test.go:96`）の字数の調整の呼び出しの期待を、種類ごとの応答に直す（§1.1）。
-    -   [ ] `FailAtShorten` を `long` と `overlong` で受理し、その判定のコメントと `NewScenario` のコメント（`scenario.go:228-233`）を直す。
-    -   [ ] 列挙の外の値として `ArticleElements + 1` を使う 3 か所（§1.1）を、最後の種類に 1 を足した値に替える。
-    -   [ ] `TestArticlesPassWriter` のコメントを直し、字数の調整が走る種類の期待（`articles_test.go:75`）を `long` と `overlong` にする。`overlong` だけが警告を持ち、ほかの種類が持たないことを確かめる。`overlong` の下書きと縮めた本文が上限を超え、縮めた本文が下書きより短いことを確かめるテストを置く（設計書 §7.1「devfake」）。
-    -   [ ] `scenario_test.go` と `client_test.go` の、種類を列挙するテストと `-fail-at shorten` の受理のテストに `overlong` を足す。
-    -   [ ] `development.md` の `-article` と `FAKE_ARTICLE` の表に `overlong` を足し、組み合わせの規則の 2 つの文（「`long` のときだけ受理する」）を `long` と `overlong` に直す（設計書 §8 の「開発用の fake と development.md」）。この表の変更と `devfake.Articles()` の変更は同じコミットにする（`TestDevelopmentDocsDevBuild` が両者を比べるため）。
-    -   [ ] 足したテストのそれぞれについて、`overlong` の字数の調整の応答を `long_shortened.md` に戻すか、`FailAtShorten` の受理から `overlong` を除いて、失敗することを確かめ、コミットメッセージに書く。
+    -   [x] 種類 `overlong` を、§1.1 の 5 か所の列挙と `articles.go` の 2 か所に足す（設計書 §3.5）。下書きと縮めた本文の 2 つの架空の日本語の記事のファイルを `articles/` に置き、この 2 つのファイルだけのコミットにする（ほかのテストを壊さないので、単独でコミットできる）。
+    -   [x] 字数の調整の呼び出しの応答を記事の種類から選び、`generationClient.Generate` のコメントを直す。`TestJobResponses`（`client_test.go:96`）の字数の調整の呼び出しの期待を、種類ごとの応答に直す（§1.1）。
+    -   [x] `FailAtShorten` を `long` と `overlong` で受理し、その判定のコメントと `NewScenario` のコメント（`scenario.go:228-233`）を直す。
+    -   [x] 列挙の外の値として `ArticleElements + 1` を使う 3 か所（§1.1）を、最後の種類に 1 を足した値に替える。
+    -   [x] `TestArticlesPassWriter` のコメントを直し、字数の調整が走る種類の期待（`articles_test.go:75`）を `long` と `overlong` にする。`overlong` だけが警告を持ち、ほかの種類が持たないことを確かめる。`overlong` の下書きと縮めた本文が上限を超え、縮めた本文が下書きより短いことを確かめるテストを置く（設計書 §7.1「devfake」）。
+    -   [x] `scenario_test.go` と `client_test.go` の、種類を列挙するテストと `-fail-at shorten` の受理のテストに `overlong` を足す。
+    -   [x] `development.md` の `-article` と `FAKE_ARTICLE` の表に `overlong` を足し、組み合わせの規則の 2 つの文（「`long` のときだけ受理する」）を `long` と `overlong` に直す（設計書 §8 の「開発用の fake と development.md」）。この表の変更と `devfake.Articles()` の変更は同じコミットにする（`TestDevelopmentDocsDevBuild` が両者を比べるため）。
+    -   [x] 足したテストのそれぞれについて、`overlong` の字数の調整の応答を `long_shortened.md` に戻すか、`FailAtShorten` の受理から `overlong` を除いて、失敗することを確かめ、コミットメッセージに書く。
 -   **完了条件:** `go test -tags test -race ./internal/llm/devfake/... ./internal/extjob/... ./cmd/yt2column/...` が通る（`TestDevelopmentDocsDevBuild` と、記事の種類を表で回す extjob のテストを含む）。
 
 #### ステップ 2-6: extjob の結果の欄
 
 -   **変更対象ファイル:** `internal/extjob/run.go`、`internal/extjob/run_test.go`、`internal/extjob/result_test.go`
 -   **作業内容:**
-    -   [ ] `LengthWarning` の型と `ArticleResult` の `lengthWarning` の欄を足し、`articleResult` が `writer.Article.LengthWarning.Present()` のときだけ欄を作るようにする（設計書 §3.2）。
-    -   [ ] `TestRunWithFakeClientsIsDone` の表に `overlong` の行を足し、3 つの工程がどれも `done` になることを確かめる。
-    -   [ ] `result_test.go` に、`Run` に開発用の fake の `overlong` と `standard` の記事を通し、完成の結果の JSON を読んで記事の欄を確かめるテストを足す（`doneResult` は使わない。§1.1、設計書 §1.2）。`overlong` の結果の `article` が、`bodyChars` が上限より大きく `limit` が 4,000 の `lengthWarning` を持ち、警告のない記事の結果が欄を持たないことを確かめる。欄の JSON の中の名前（`lengthWarning`・`bodyChars`・`limit`）、置き場所（`article` の中）、値がちょうど 2 つであることを確かめる。形は、設計書 §3.2 の例と、PR-1 の拡張の検査（設計書 §3.3）が受理する形に合わせる。
-    -   [ ] 足したテストが、欄を常に出すように壊したとき（警告のない場合）と、欄を出さないように壊したとき（`overlong` の場合）に失敗することを確かめ、コミットメッセージに書く。
+    -   [x] `LengthWarning` の型と `ArticleResult` の `lengthWarning` の欄を足し、`articleResult` が `writer.Article.LengthWarning.Present()` のときだけ欄を作るようにする（設計書 §3.2）。
+    -   [x] `TestRunWithFakeClientsIsDone` の表に `overlong` の行を足し、3 つの工程がどれも `done` になることを確かめる。
+    -   [x] `result_test.go` に、`Run` に開発用の fake の `overlong` と `standard` の記事を通し、完成の結果の JSON を読んで記事の欄を確かめるテストを足す（`doneResult` は使わない。§1.1、設計書 §1.2）。`overlong` の結果の `article` が、`bodyChars` が上限より大きく `limit` が 4,000 の `lengthWarning` を持ち、警告のない記事の結果が欄を持たないことを確かめる。欄の JSON の中の名前（`lengthWarning`・`bodyChars`・`limit`）、置き場所（`article` の中）、値がちょうど 2 つであることを確かめる。形は、設計書 §3.2 の例と、PR-1 の拡張の検査（設計書 §3.3）が受理する形に合わせる。
+    -   [x] 足したテストが、欄を常に出すように壊したとき（警告のない場合）と、欄を出さないように壊したとき（`overlong` の場合）に失敗することを確かめ、コミットメッセージに書く。
 -   **完了条件:** `go test -tags test -race ./internal/extjob/... ./cmd/yt2column-extjob/...` が通る。
 
 #### ステップ 2-7: ADR-0002 の食い違いの項の書き換え
 
 -   **変更対象ファイル:** `docs/dev/adr/0002-post-generation-steps.md`
 -   **作業内容:**
-    -   [ ] PR を作る前に、`git grep -nE 'issues/1303([^0-9]|$)' origin/main -- docs/dev/adr/` で食い違いの項を探して読む（[ADR の規約](../../dev/conventions/adr.md)「Discrepancy statements」）。
-    -   [ ] ADR-0002 の「食い違い」の項を、コード（`internal/writer`）は決定に合ったので除き、残る文書（cli.md・generation.md・project_overview.md・production_profile.md）だけを述べる形に書き換える。編集上の訂正の第 2 種なので、ADR の規約の「Editorial corrections」の記録のとおり、コミットメッセージに `Editorial correction: ` で始まる訂正の行を書き、PR の説明に訂正の段落を書く。
+    -   [x] PR を作る前に、`git grep -nE 'issues/1303([^0-9]|$)' origin/main -- docs/dev/adr/` で食い違いの項を探して読む（[ADR の規約](../../dev/conventions/adr.md)「Discrepancy statements」）。
+    -   [x] ADR-0002 の「食い違い」の項を、コード（`internal/writer`）は決定に合ったので除き、残る文書（cli.md・generation.md・project_overview.md・production_profile.md）だけを述べる形に書き換える。編集上の訂正の第 2 種なので、ADR の規約の「Editorial corrections」の記録のとおり、コミットメッセージに `Editorial correction: ` で始まる訂正の行を書き、PR の説明に訂正の段落を書く。
 -   **完了条件:** 項がコードを挙げず、残る文書を挙げる。
 
 #### ステップ 2-8: グリーンゲートと記録
 
 -   **変更対象ファイル:** `docs/tasks/0160_length_overrun_warning/03_implementation_plan.md`（記録だけ）
 -   **作業内容:**
-    -   [ ] `make test` と `make lint` を走らせ、通ることを確かめる（グリーンゲート）。
-    -   [ ] `make deadcode` を走らせ、出力がないことを確かめる。
-    -   [ ] `make ext-check` を走らせ、通ることを確かめる（`make ext-build-dev` が、`devfake` を使う開発用の記事生成モジュールをビルドするため）。
-    -   [ ] `git grep -n -e ErrTooLong -e tooLongError -e checkReusedReviewLength -e reusedChainUsage -e TestWriteTooLong -e TestRunTooLongHint -- '*.go'` を走らせ、出力がないことを確かめ、その出力（空）とコミットを PR の説明に書く。
-    -   [ ] §7.2 の PR-2 の README の diff の記録を書く。
-    -   [ ] PR の説明に、レビューで行う手の確認（§4「手の確認」）の項目と、各項目の結果を書く欄を設ける。
+    -   [x] `make test` と `make lint` を走らせ、通ることを確かめる（グリーンゲート）。
+    -   [x] `make deadcode` を走らせ、出力がないことを確かめる。
+    -   [x] `make ext-check` を走らせ、通ることを確かめる（`make ext-build-dev` が、`devfake` を使う開発用の記事生成モジュールをビルドするため）。
+    -   [x] `git grep -n -e ErrTooLong -e tooLongError -e checkReusedReviewLength -e reusedChainUsage -e TestWriteTooLong -e TestRunTooLongHint -- '*.go'` を走らせ、出力がないことを確かめ、その出力（空）とコミットを PR の説明に書く。
+    -   [x] §7.2 の PR-2 の README の diff の記録を書く。
+    -   [x] PR の説明に、レビューで行う手の確認（§4「手の確認」）の項目と、各項目の結果を書く欄を設ける。
 -   **完了条件:** 上の検査が通り、§7.2 に PR-2 の記録がある。
 
 ### PR-2 作成ポイント: writer length warning, extjob, devfake, and CLI
@@ -485,6 +485,13 @@ PR-2:
 Diff record (AC-29):
 
 - Compared paths: `README.md` `README.en.md`
+- Merge-base: `c51c4676e6638ca9b789b544f17a613f7ba44e10`
+- Compared commit: `80ba15b5909cf4644e1b83d7b1c31e056ece873a`
+
+Path diff:
+
+````text
+````
 
 PR-3:
 
