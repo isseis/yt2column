@@ -4,12 +4,12 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-11-30 |
-| Review date | - |
-| Reviewer | - |
-| Comments | 決定の変更で draft に戻した：AC-19 に、batch に送れない名前とパスの出力を安全側の判定に変える例外を足した<br>決定の変更で draft に戻した：AC-17 に、AC-19 の例外に当たる変化を契約の変更としない例外を足した |
+| Review date | 2026-12-10 |
+| Reviewer | isseis |
+| Comments | - |
 
 ## 1. 概要 (Overview)
 
@@ -399,3 +399,4 @@ issue #1208 は、`5bba819a` で `go test -tags test -race -count=1 ./...` を�
 - 2026-12-04 draft への戻し：目標の値を 70% から 75% に変えた（#1334）
 - 2026-12-04 承認（isseis、#1334）
 - 2026-12-10 draft への戻し：AC-19 に、batch に送れない名前とパスの出力を安全側の判定に変える例外を足した；AC-17 に、AC-19 の例外に当たる変化を契約の変更としない例外を足した（#1373）
+- 2026-12-10 承認（isseis、#1373）

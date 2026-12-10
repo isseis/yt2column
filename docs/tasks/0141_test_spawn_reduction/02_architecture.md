@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-04 |
-| Review date | - |
-| Reviewer | - |
-| Comments | 01_requirements.md の決定の変更に伴って draft に戻した<br>決定の変更で draft に戻した：3.3 と 7 章の AC-19 の確かめに、AC-19 の例外に当たる期待の変更を除くことを足した |
+| Review date | 2026-12-10 |
+| Reviewer | isseis |
+| Comments | - |
 
 本書は [01_requirements.md](01_requirements.md)（要件定義書。以下、要件書）の設計である。F-NNN・AC-NN は要件書の項番を指す。
 
@@ -1296,3 +1296,4 @@ PR は、次の 4 つに分ける（境目は実装計画の 3.2）。PR-1 は�
 - 2026-12-06 承認（isseis、#1348）
 - 2026-12-09 セッション中の再承認：batch に送らない問いを今のコマンドで読むのをやめ、`errGit` にした（isseis、#1373）
 - 2026-12-10 draft への戻し：01_requirements.md の決定の変更に伴う；3.3 と 7 章の AC-19 の確かめに、AC-19 の例外に当たる期待の変更を除くことを足した（#1373）
+- 2026-12-10 承認（isseis、#1373）
