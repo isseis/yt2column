@@ -215,11 +215,10 @@ describe("the length overrun warning", () => {
       bodyChars: 4213,
       limit: 4000,
     });
-    // The warning comes after every other member, so equal reads compare
-    // equal as text.
-    assert.equal(Object.keys(read.value.article).at(-1), "lengthWarning");
   });
 
+  // The warning comes after every other member, so equal reads compare equal
+  // as text.
   it("puts the warning last even when the input lists it first", () => {
     const text = `{"status":"done","steps":${doneSteps},"article":{"lengthWarning":${warning("4213", "4000")},${article().slice(1)}}`;
     const read = readGenerateResult(text);
@@ -246,10 +245,10 @@ describe("the length overrun warning", () => {
       name: "a warning without a body length",
       text: withWarning('{"limit":4000}'),
     },
-    { name: "a zero body length", text: withWarning(warning("0", "4000")) },
+    { name: "a zero body length", text: withWarning(warning("0", "-1")) },
     {
       name: "a negative body length",
-      text: withWarning(warning("-1", "4000")),
+      text: withWarning(warning("-1", "-2")),
     },
     {
       name: "a fractional body length",
@@ -275,7 +274,7 @@ describe("the length overrun warning", () => {
     },
     {
       name: "a limit beyond a safe integer",
-      text: withWarning(warning("9007199254740992", "9007199254740992")),
+      text: withWarning(warning("9007199254740993", "9007199254740992")),
     },
     {
       name: "a body length equal to the limit",
