@@ -220,6 +220,16 @@ describe("the length overrun warning", () => {
     assert.equal(Object.keys(read.value.article).at(-1), "lengthWarning");
   });
 
+  it("puts the warning last even when the input lists it first", () => {
+    const text = `{"status":"done","steps":${doneSteps},"article":{"lengthWarning":${warning("4213", "4000")},${article().slice(1)}}`;
+    const read = readGenerateResult(text);
+    assert.ok(read.ok && read.value.status === "done");
+    assert.equal(Object.keys(read.value.article).at(-1), "lengthWarning");
+    const canonical = readGenerateResult(withWarning(warning("4213", "4000")));
+    assert.ok(canonical.ok);
+    assert.equal(JSON.stringify(read.value), JSON.stringify(canonical.value));
+  });
+
   expectRefused(readGenerateResult, [
     { name: "a null warning", text: withWarning("null") },
     { name: "an array warning", text: withWarning("[]") },

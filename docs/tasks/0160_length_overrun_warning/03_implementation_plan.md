@@ -119,60 +119,60 @@
 
 -   **変更対象ファイル:** `extension/src/core/jsonShape.ts`、`extension/src/core/jobMessages.ts`
 -   **作業内容:**
-    -   [ ] `withOptional` を `jsonShape.ts` へ移して公開し、`jobMessages.ts` の 3 つの呼び出しをそれに替える。振る舞いは変えない。
-    -   [ ] `make ext-test` が、テストを変えずに通ることを確かめる。
+    -   [x] `withOptional` を `jsonShape.ts` へ移して公開し、`jobMessages.ts` の 3 つの呼び出しをそれに替える。振る舞いは変えない。
+    -   [x] `make ext-test` が、テストを変えずに通ることを確かめる。
 -   **完了条件:** `jobMessages.ts` に `withOptional` の定義が残らず、既存のテストが通る。
 
 #### ステップ 1-2: `articleResult` の超過の警告の欄
 
 -   **変更対象ファイル:** `extension/src/core/wasmResult.ts`、`extension/test/wasmResult.test.ts`、`extension/test/jobMessages.test.ts`、`extension/test/jobRecord.test.ts`、`extension/test/jobCoordinator.test.ts`、`extension/test/helpers/` の記事の値（必要なとき）
 -   **作業内容:**
-    -   [ ] `LengthWarning` の型と、`ArticleResult` の省略できる `lengthWarning` を足す（設計書 §3.3）。
-    -   [ ] `articleResult` が、欄があるときだけそれを含めた欄の集合で `withOptional` を使って検査し、設計書 §3.3 の 3 つの条件で値を読むようにする。欄を返す位置を固定する（SW の送り直しの判定が `JSON.stringify` で比べるため。設計書 §3.3）。
-    -   [ ] `wasmResult.test.ts` に、`readGenerateResult` を通した受理と拒否のテストを足す。受理: 欄のない記事、条件を満たす欄。拒否は次のとおりで、どれも `result_shape` になることを確かめる。
+    -   [x] `LengthWarning` の型と、`ArticleResult` の省略できる `lengthWarning` を足す（設計書 §3.3）。
+    -   [x] `articleResult` が、欄があるときだけそれを含めた欄の集合で `withOptional` を使って検査し、設計書 §3.3 の 3 つの条件で値を読むようにする。欄を返す位置を固定する（SW の送り直しの判定が `JSON.stringify` で比べるため。設計書 §3.3）。
+    -   [x] `wasmResult.test.ts` に、`readGenerateResult` を通した受理と拒否のテストを足す。受理: 欄のない記事、条件を満たす欄。拒否は次のとおりで、どれも `result_shape` になることを確かめる。
         -   欄の全体: `null`、オブジェクトでない値（配列・文字列）、欄の追加の値、値の欠け。
         -   `bodyChars` と `limit` のそれぞれ: 0、負の値、小数、数でない値（数字の文字列を含む）、安全な整数を超える値。
         -   2 つの関係: 字数が上限と等しい値と小さい値。
         -   置き場所: 記事の外（結果の最上位で `status` と並ぶ位置）に置いた `lengthWarning`。
-    -   [ ] 完成でない状態の結果（`failed`）に、`lengthWarning` を持つ記事を付けた値と、最上位に `lengthWarning` を付けた値が拒否されることを確かめる。これは今の欄の集合の検査が拒否する。そのため、壊し確認では、`failed` が `article` の欄を受理するように検査を変え、このテストが失敗することを確かめる。
-    -   [ ] `jobMessages.test.ts` に、完成の知らせで欄を受理する場合と、知らせを拒否する場合を足す。拒否は、形に合わない欄（代表の値）、完成でない知らせに欄を持つ記事を付けた場合、最上位に `lengthWarning` を付けた場合である。
-    -   [ ] `jobRecord.test.ts` に、完成の記録で欄を受理する場合と、記録をないものとして扱う場合を足す。後者は、`jobMessages.test.ts` と同じ 3 つの場合である。
-    -   [ ] `jobCoordinator.test.ts` に 2 つのテストを足す。1 つは、欄を持つ完成の知らせを SW が受理し、記録の状態が `done` で記事と欄を持つこと。もう 1 つは、同じ知らせを送り直したときに、同じ結果として受理されること（`holdsResult` の比べ方。§1.1）。
+    -   [x] 完成でない状態の結果（`failed`）に、`lengthWarning` を持つ記事を付けた値と、最上位に `lengthWarning` を付けた値が拒否されることを確かめる。これは今の欄の集合の検査が拒否する。そのため、壊し確認では、`failed` が `article` の欄を受理するように検査を変え、このテストが失敗することを確かめる。
+    -   [x] `jobMessages.test.ts` に、完成の知らせで欄を受理する場合と、知らせを拒否する場合を足す。拒否は、形に合わない欄（代表の値）、完成でない知らせに欄を持つ記事を付けた場合、最上位に `lengthWarning` を付けた場合である。
+    -   [x] `jobRecord.test.ts` に、完成の記録で欄を受理する場合と、記録をないものとして扱う場合を足す。後者は、`jobMessages.test.ts` と同じ 3 つの場合である。
+    -   [x] `jobCoordinator.test.ts` に 2 つのテストを足す。1 つは、欄を持つ完成の知らせを SW が受理し、記録の状態が `done` で記事と欄を持つこと。もう 1 つは、同じ知らせを送り直したときに、同じ結果として受理されること（`holdsResult` の比べ方。§1.1）。
 -   **完了条件:** `make ext-test` が通る。足したテストのそれぞれについて、そのテストが確かめる振る舞いを壊すと失敗することを確かめ、コミットメッセージに書いた。壊す箇所はテストの種類ごとに選ぶ。受理するテスト（SW の記録と送り直しを含む）には、`articleResult` が欄を返す値から落とすか別の位置に置くこと、拒否するテストには、そのテストが当たる検査（3 つの条件のどれか、欄の集合の検査、オブジェクトかどうかの検査）を除くか、完成でない状態に欄を許すことを使う。
 
 #### ステップ 1-3: 警告の文のカタログ
 
 -   **変更対象ファイル:** `extension/src/core/i18n/catalog.ts`、`extension/src/core/i18n/en.ts`、`extension/src/core/i18n/ja.ts`、`extension/test/catalog.test.ts`（必要なとき）
 -   **作業内容:**
-    -   [ ] ビューアのメッセージに、本文の字数と上限を受け取る関数を足し、ja と en の文を書く（設計書 §3.4「警告の文」。最終の文言はここで整える）。数は `formatCount` で書く。
-    -   [ ] `catalog.test.ts` の数を受け取る関数の表（§1.1）に、新しい関数の行を足す。両方の言語で、2 つの数が表示の言語の書式で文に入ることを確かめる。鍵がそろうことは型が守るので、テストを足さない。
+    -   [x] ビューアのメッセージに、本文の字数と上限を受け取る関数を足し、ja と en の文を書く（設計書 §3.4「警告の文」。最終の文言はここで整える）。数は `formatCount` で書く。
+    -   [x] `catalog.test.ts` の数を受け取る関数の表（§1.1）に、新しい関数の行を足す。両方の言語で、2 つの数が表示の言語の書式で文に入ることを確かめる。鍵がそろうことは型が守るので、テストを足さない。
 -   **完了条件:** `make ext-test` と `make ext-typecheck` が通る。足した行が、関数の中で `formatCount` を使わないように壊すと失敗することを確かめ、コミットメッセージに書いた。
 
 #### ステップ 1-4: ビューアの警告の要素と告知
 
 -   **変更対象ファイル:** `extension/static/viewer.html`、`extension/static/viewer.css`、`extension/src/ui/renderViewer.ts`、`extension/src/viewerApp.ts`、`extension/test/renderViewer.test.ts`、`extension/test/viewerApp.test.ts`、`extension/test/popupHtml.test.ts`、`extension/test/style.test.ts`、`extension/test/helpers/dom.ts`、`extension/test/renderJob.test.ts`、`extension/test/launch.test.ts`
 -   **作業内容:**
-    -   [ ] `viewer.html` の `#state-status` と `#article` の間に警告の要素を置き、`findViewerElements` と `ViewerElements` と、テスト側の `viewerElements`（`helpers/dom.ts`）に足す（設計書 §3.4「要素」）。`popupHtml.test.ts` の viewer.html の骨組みのテストを、新しい要素の順序に合わせて直す。告知領域の数は変わらない。
-    -   [ ] `renderViewer` が、示す記事の `lengthWarning` に従って要素を示すか隠して空にし、`drawExisting` と同じ順序で描くようにする（設計書 §3.4「描く順序」）。段落は警告の記号と文からなり、文は `textContent` で入れる。
-    -   [ ] `stateSummary` が、示す記事が警告を持つときだけ、状態の文の後に警告の文を足すようにする（設計書 §3.4「告知」）。
-    -   [ ] `viewer.css` に、要素の id の下のセレクタで警告の背景・文・記号の色を置く（設計書 §3.4「色と形」）。`style.test.ts` の 2 つの組の一覧に、ビューアの警告のセレクタを足す。ポップアップの `style.css` は変えない。
-    -   [ ] `renderViewer.test.ts` にテストを足す:
+    -   [x] `viewer.html` の `#state-status` と `#article` の間に警告の要素を置き、`findViewerElements` と `ViewerElements` と、テスト側の `viewerElements`（`helpers/dom.ts`）に足す（設計書 §3.4「要素」）。`popupHtml.test.ts` の viewer.html の骨組みのテストを、新しい要素の順序に合わせて直す。告知領域の数は変わらない。
+    -   [x] `renderViewer` が、示す記事の `lengthWarning` に従って要素を示すか隠して空にし、`drawExisting` と同じ順序で描くようにする（設計書 §3.4「描く順序」）。段落は警告の記号と文からなり、文は `textContent` で入れる。
+    -   [x] `stateSummary` が、示す記事が警告を持つときだけ、状態の文の後に警告の文を足すようにする（設計書 §3.4「告知」）。
+    -   [x] `viewer.css` に、要素の id の下のセレクタで警告の背景・文・記号の色を置く（設計書 §3.4「色と形」）。`style.test.ts` の 2 つの組の一覧に、ビューアの警告のセレクタを足す。ポップアップの `style.css` は変えない。
+    -   [x] `renderViewer.test.ts` にテストを足す:
         -   警告を持つ完成の記録と、`unstored` の記事で、要素が示され、文が 2 つの数を含み、段落の中に記号があること。
         -   警告を持たない記事と、記事がないときに、要素が隠れて空になり、状態の要約に警告の文がないこと。警告を持つ記事の後に持たない記事を描いたときも同じであること。
         -   状態の要約が、完成の文と警告の文を同じ 1 つの書き込みで持つこと。
         -   要素がボタン・リンク・見出し・一覧を持たないこと。
         -   ja と en の表示の言語で、それぞれのカタログの文が出ること。
-    -   [ ] `viewerApp.test.ts` に、警告を持つ記録をビューアが読み直して示すテストと、そのときの保存とコピーの内容が `article.file` と `article.markdown` に等しく、警告の文を含まないテストを足す。
-    -   [ ] ポップアップの 2 つの表示のそれぞれで、警告を持つ完成の記録の表示が警告を持たない記録と同じであることを確かめるテストを足す。`renderJob.test.ts` ではジョブの状態の表示と告知を、`launch.test.ts` の「popup choice」の記述では、警告を持つ完成の記録を記録の領域に置いたときの同じ動画の記事の照会の表示と告知を確かめる。
+    -   [x] `viewerApp.test.ts` に、警告を持つ記録をビューアが読み直して示すテストと、そのときの保存とコピーの内容が `article.file` と `article.markdown` に等しく、警告の文を含まないテストを足す。
+    -   [x] ポップアップの 2 つの表示のそれぞれで、警告を持つ完成の記録の表示が警告を持たない記録と同じであることを確かめるテストを足す。`renderJob.test.ts` ではジョブの状態の表示と告知を、`launch.test.ts` の「popup choice」の記述では、警告を持つ完成の記録を記録の領域に置いたときの同じ動画の記事の照会の表示と告知を確かめる。
 -   **完了条件:** `make ext-test` が通る。足したテストのそれぞれが、描画を壊すと失敗することを確かめ、コミットメッセージに書いた。
 
 #### ステップ 1-5: 拡張の検査と README の記録
 
 -   **変更対象ファイル:** `docs/tasks/0160_length_overrun_warning/03_implementation_plan.md`（記録だけ）
 -   **作業内容:**
-    -   [ ] `make ext-check` を走らせ、通ることを確かめる。
-    -   [ ] `make test` と `make lint` を走らせ、通ることを確かめる（グリーンゲート）。
-    -   [ ] §7.2 の PR-1 の README の diff の記録を書く。
+    -   [x] `make ext-check` を走らせ、通ることを確かめる。
+    -   [x] `make test` と `make lint` を走らせ、通ることを確かめる（グリーンゲート）。
+    -   [x] §7.2 の PR-1 の README の diff の記録を書く。
 -   **完了条件:** `make ext-check` とグリーンゲートが通り、§7.2 に PR-1 の記録がある。
 
 ### PR-1 作成ポイント: extension shape check and viewer warning
@@ -472,6 +472,13 @@ PR-1:
 Diff record (AC-29):
 
 - Compared paths: `README.md` `README.en.md`
+- Merge-base: `e06691ac26096b6a17fca8ae41471e9ba8c0c3d1`
+- Compared commit: `7b22670371e241dbaf62424356f405381eebba42`
+
+Path diff:
+
+````text
+````
 
 PR-2:
 
