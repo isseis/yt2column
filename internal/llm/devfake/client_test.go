@@ -93,7 +93,15 @@ func TestJobResponses(t *testing.T) {
 			checkCall(t, s, FailAtDraft, resp, err, draft)
 
 			resp, err = job.Generation().Generate(ctx, llm.GenerateRequest{})
-			checkCall(t, s, FailAtShorten, resp, err, longShortenedText)
+			if shortened, shortenErr := shortenedText(s.article); shortenErr != nil {
+				// An article whose draft is within the limit has no shorten
+				// call, so the second call is not one the scenario expects.
+				if !errors.Is(err, ErrUnexpectedCall) {
+					t.Errorf("shorten call error = %v, want ErrUnexpectedCall", err)
+				}
+			} else {
+				checkCall(t, s, FailAtShorten, resp, err, shortened)
+			}
 
 			resp, err = job.Review().Generate(ctx, llm.GenerateRequest{})
 			checkCall(t, s, FailAtReview, resp, err, reviewResponse)
@@ -114,7 +122,7 @@ func TestJobResponses(t *testing.T) {
 		}
 	})
 	t.Run("unknown article fails secure", func(t *testing.T) {
-		s := Scenario{article: ArticleElements + 1}
+		s := Scenario{article: ArticleOverlong + 1}
 		if _, err := s.NewJob().Generation().Generate(ctx, llm.GenerateRequest{}); !errors.Is(err, ErrUnexpectedCall) {
 			t.Errorf("Generate() error = %v, want ErrUnexpectedCall", err)
 		}
@@ -201,7 +209,7 @@ func TestIgnoresRequest(t *testing.T) {
 		{SystemPrompt: "\xff", UserPrompt: "", MaxOutputTokens: -1},
 	}
 	scenarios := []Scenario{
-		mustScenario(t, ArticleStandard, FailureNone, FailAtNone, 0),
+		mustScenario(t, ArticleOverlong, FailureNone, FailAtNone, 0),
 		mustScenario(t, ArticleLong, FailureAPIError, FailAtShorten, 0),
 	}
 	for _, s := range scenarios {

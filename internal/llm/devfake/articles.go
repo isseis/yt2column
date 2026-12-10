@@ -18,6 +18,10 @@ var (
 	longShortenedText string
 	//go:embed articles/elements.md
 	elementsText string
+	//go:embed articles/overlong_draft.md
+	overlongDraftText string
+	//go:embed articles/overlong_shortened.md
+	overlongShortenedText string
 )
 
 // draftText returns the text the draft call answers for article.
@@ -29,7 +33,23 @@ func draftText(article Article) (string, error) {
 		return longDraftText, nil
 	case ArticleElements:
 		return elementsText, nil
+	case ArticleOverlong:
+		return overlongDraftText, nil
 	default:
 		return "", fmt.Errorf("devfake: draft of unknown article %d: %w", int(article), ErrUnexpectedCall)
+	}
+}
+
+// shortenedText returns the text the shorten call answers for article. Only
+// the articles whose draft is over the body limit reach the shorten call: the
+// long one shortens under the limit, the overlong one stays over it.
+func shortenedText(article Article) (string, error) {
+	switch article {
+	case ArticleLong:
+		return longShortenedText, nil
+	case ArticleOverlong:
+		return overlongShortenedText, nil
+	default:
+		return "", fmt.Errorf("devfake: shortened text of article %d, which has no shorten call: %w", int(article), ErrUnexpectedCall)
 	}
 }
