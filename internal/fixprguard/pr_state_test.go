@@ -434,10 +434,11 @@ func TestHeadMatchEnums(t *testing.T) {
 }
 
 // TestDeadlineResults calls each reading function pr-state uses with a
-// context whose deadline has passed, through a runner that starts no command
-// then, as the real runner does, and checks the result each gives for a
-// passed deadline. The fake has no steps, so a call that reached it would
-// fail the test: none of them starts gh.
+// context whose deadline has passed, through a runner that refuses the call
+// without starting a command, as the real runner does, and checks the result
+// each function gives for that refusal. That gh is not started is the
+// runner's guarantee, not the functions'; the fake has no steps only so that
+// a wrapper which let a call through would fail here.
 func TestDeadlineResults(t *testing.T) {
 	t.Parallel()
 	newGitHub := func(t *testing.T) *GitHub { return newDeadlineGitHub(t, nil) }
