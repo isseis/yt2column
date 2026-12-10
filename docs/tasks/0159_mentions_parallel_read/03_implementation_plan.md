@@ -63,25 +63,25 @@
 
 -   **変更対象ファイル:** `internal/cmdrunner/testutil/mocks.go`
 -   **作業内容:**
-    -   [ ] 設計書 §3.4 の `Route`・`ErrorTB`・`ConcurrentFake`・`NewConcurrentFake`・`Run`・`RunInput`・`Calls`・`InFlight`・`MaxInFlight`・`Done` を足す。振る舞いは設計書 §3.4 の箇条書きのとおりにする。
-    -   [ ] `Release` や context を待つ間は、内部の排他制御を持たないようにする（設計書 §7.1「待つ間は排他制御を外す」）。
-    -   [ ] `Fake`・`Step`・`TB` を変えていないことを、差分で確かめる。
+    -   [x] 設計書 §3.4 の `Route`・`ErrorTB`・`ConcurrentFake`・`NewConcurrentFake`・`Run`・`RunInput`・`Calls`・`InFlight`・`MaxInFlight`・`Done` を足す。振る舞いは設計書 §3.4 の箇条書きのとおりにする。
+    -   [x] `Release` や context を待つ間は、内部の排他制御を持たないようにする（設計書 §7.1「待つ間は排他制御を外す」）。
+    -   [x] `Fake`・`Step`・`TB` を変えていないことを、差分で確かめる。
 -   **完了条件:** `go test -tags test -race ./internal/cmdrunner/...` が通る。
 
 #### ステップ 1-2: `ConcurrentFake` のテスト
 
 -   **変更対象ファイル:** `internal/cmdrunner/testutil/mocks_test.go`
 -   **作業内容:**
-    -   [ ] `ErrorTB` を満たし `Errorf` を記録する記録係を、`recorder` と別の名前で足す。読み取りの goroutine から同時に呼ばれうるので、記録は排他制御で守る。既存の `recorder` は変えない。
-    -   [ ] 設計書 §7.1 の末尾の箇条書きの 6 点（一致しない呼び出しと 2 回目の呼び出し、呼ばれない必須の `Route`、`Effect` と重複した `Route`、終わった context、`Release`・context・`IgnoreContext` による終わり方、`Calls`・`InFlight`・`MaxInFlight` の数え方）を確かめるテストを足す。待ちを含む事例は `synctest.Test` の中で書く。
-    -   [ ] 各テストについて、確かめる振る舞いを `ConcurrentFake` から外すと失敗することを確かめ、コミットメッセージに書く。
+    -   [x] `ErrorTB` を満たし `Errorf` を記録する記録係を、`recorder` と別の名前で足す。読み取りの goroutine から同時に呼ばれうるので、記録は排他制御で守る。既存の `recorder` は変えない。
+    -   [x] 設計書 §7.1 の末尾の箇条書きの 6 点（一致しない呼び出しと 2 回目の呼び出し、呼ばれない必須の `Route`、`Effect` と重複した `Route`、終わった context、`Release`・context・`IgnoreContext` による終わり方、`Calls`・`InFlight`・`MaxInFlight` の数え方）を確かめるテストを足す。待ちを含む事例は `synctest.Test` の中で書く。
+    -   [x] 各テストについて、確かめる振る舞いを `ConcurrentFake` から外すと失敗することを確かめ、コミットメッセージに書く。
 -   **完了条件:** 上のテストが `-race` 付きで通る。
 
 #### ステップ 1-3: パッケージの一覧の行
 
 -   **変更対象ファイル:** `docs/dev/conventions/package_reference.md`
 -   **作業内容:**
-    -   [ ] 148 行の `internal/cmdrunner/testutil` の行に、`ConcurrentFake`（コマンドの名前と引数で応答を選び、同時の呼び出しに安全で、応答を返す時点を制御できる偽の runner）を書き足す。
+    -   [x] 148 行の `internal/cmdrunner/testutil` の行に、`ConcurrentFake`（コマンドの名前と引数で応答を選び、同時の呼び出しに安全で、応答を返す時点を制御できる偽の runner）を書き足す。
 -   **完了条件:** `make doc-guard` が通る。
 
 ### フェーズ 2: 既存のテストの付け替えと差分の範囲の一時スクリプト
