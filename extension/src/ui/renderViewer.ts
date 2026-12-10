@@ -1,6 +1,6 @@
 // Draws the viewer page into viewer.html's skeleton: the header, the
-// existing-article notice, the state, the article and its operations, and the
-// two status regions. Every string is set with textContent, so a value read
+// existing-article notice, the state, the length overrun warning, the article
+// and its operations, and the two status regions. Every string is set with textContent, so a value read
 // from the URL or a job record stays text.
 
 import type { BuildKind } from "../buildKind.d.ts";
@@ -243,7 +243,8 @@ function jobSummary(job: JobDisplay, locale: Locale): string[] {
 /**
  * The state summary's sentences: loading started or ended, a step changed,
  * the job finished, failed or stopped, after the existing-article notice's
- * sentence when it is shown.
+ * sentence when it is shown, and last the length overrun warning's sentence
+ * when the shown article has one.
  * They hold no elapsed time, so the same state gives the same summary
  * whatever the clock says.
  */
@@ -344,8 +345,10 @@ function drawLengthWarning(
 }
 
 /**
- * Draws the existing-article notice, the state, the operations and the
- * article, in that order. The state summary's region is written only when
+ * Draws the existing-article notice, the state, the length overrun warning,
+ * the operations and the article, in that order. The warning is drawn before
+ * the no-article return and before the article body, so a fault in drawing
+ * the article leaves it and a vanished article takes it away. The state summary's region is written only when
  * its text changes, so a record change that keeps the same state, or the
  * elapsed time's redraw, is not read out again. The operations are shown with an
  * article: save and copy can always be pressed. They are set before the article is
