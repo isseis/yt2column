@@ -128,12 +128,12 @@
 
 -   **変更対象ファイル:** 本計画書（記録だけ）
 -   **作業内容:**
-    -   [ ] `make fmt` を走らせる。
-    -   [ ] `make test` と `make lint` を走らせ、どちらも通ることを確かめる。`PRMentions` は直列のままである（AC-13 の `test`）。
-    -   [ ] `make test` が、ステップ 1-1 で足した `//go:build test` の `mocks.go` を `-tags test` でコンパイルしていることを、`internal/cmdrunner/testutil` の結果の行で確かめる。
-    -   [ ] `make deadcode` を走らせ、出力がないことを確かめる。
-    -   [ ] `_checks/diff_scope.sh` を、マージの基点とフェーズ 2 を終えたコミットで走らせ、§7.2 の実行の記録（PR-1）と §7.4 に出力を書く。`scope` が出す一覧に `internal/fixprguard/mentions.go` がないこと（PR-1 では直列の実装を変えていないこと）を確かめ、実行の記録に書く。
-    -   [ ] 進捗の記録をコミットする。
+    -   [x] `make fmt` を走らせる。
+    -   [x] `make test` と `make lint` を走らせ、どちらも通ることを確かめる。`PRMentions` は直列のままである（AC-13 の `test`）。
+    -   [x] `make test` が、ステップ 1-1 で足した `//go:build test` の `mocks.go` を `-tags test` でコンパイルしていることを、`internal/cmdrunner/testutil` の結果の行で確かめる。
+    -   [x] `make deadcode` を走らせ、出力がないことを確かめる。
+    -   [x] `_checks/diff_scope.sh` を、マージの基点とフェーズ 2 を終えたコミットで走らせ、§7.2 の実行の記録（PR-1）と §7.4 に出力を書く。`scope` が出す一覧に `internal/fixprguard/mentions.go` がないこと（PR-1 では直列の実装を変えていないこと）を確かめ、実行の記録に書く。
+    -   [x] 進捗の記録をコミットする。
 -   **完了条件:** グリーンゲートと `make deadcode` が通り、`diff_scope.sh` の 4 つの確かめが通る。
 
 ### PR-1 作成ポイント: concurrent fake runner and mentions test migration
@@ -289,7 +289,7 @@
     -   `reads-only`: `unreadableMentions` の中の 1 行を変えた（`reads-only: FAIL`、終了 1）。`PRMentions` の中の 1 行を削った場合は 4 つとも `PASS`（終了 0）で、誤検出はない。
     -   `test-cases`: `TestPRMentionsErrors` の事例の期待する `reason` を変えた、`TestMentionsRun` の期待する出力の `stage` を変えた、事例の入力に使う定数 `testSourceryReviewer` の値を変えた、のそれぞれで `test-cases: FAIL`（終了 1）。
     -   存在しないコミットを渡したときは、4 つの確かめを出さずに終了 2 で止まる。
--   **実行の記録（PR-1）:** （`/runplan` が書く）
+-   **実行の記録（PR-1）:** 比べるコミット `6e0550192909`、マージの基点 `e06691ac2609`。結果: 4 つの確かめが通った（終了 0）。出力は §7.4 に書いた。`scope` の一覧に `internal/fixprguard/mentions.go` はなく、PR-1 では直列の実装を変えていない。
 -   **実行の記録（PR-2）:** （`/runplan` が書く）
 
 ### 7.3. 記録した差分の読み取り
@@ -302,7 +302,22 @@ Diff record (AC-09):
 
 ### 7.4. diff スクリプトの出力
 
-（`/runplan` が、`_checks/diff_scope.sh` の各実行の出力と、マージの基点と比べるコミットの ID を書く）
+PR-1（比べるコミット `6e0550192909`、マージの基点 `e06691ac2609`）:
+
+```text
+changed files under internal/ and cmd/:
+  cmd/fixprguard/main_test.go
+  cmd/fixprguard/test_helpers.go
+  internal/cmdrunner/testutil/mocks.go
+  internal/cmdrunner/testutil/mocks_test.go
+  internal/fixprguard/mentions_test.go
+scope: PASS
+output-types: PASS
+reads-only: PASS
+test-cases: PASS
+```
+
+（PR-2 の実行の出力は、PR-2 を作る前に書く）
 
 ## 8. 完了基準 (Success Criteria)
 
