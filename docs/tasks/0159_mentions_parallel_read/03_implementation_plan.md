@@ -111,7 +111,7 @@
 
 -   **変更対象ファイル:** `docs/tasks/0159_mentions_parallel_read/_checks/diff_scope.sh`（新しいファイル）
 -   **作業内容:**
-    -   [ ] マージの基点と比べるコミットを引数で受け取り、2 つのコミットの間の差分について次の 4 つの確かめを行うスクリプトを書く。各確かめの結果を 1 行ずつ出し、通ったかを終了コードで示す。一時スクリプトに必須の 4 つの性質（目的のものを検出する、正常なときに検出しない、決められないときは通ったと報告しない、呼び出し元を汚さない。[requirements_process.md](../../dev/conventions/requirements_process.md) §4「Temporary scripts (`_checks/`)」）だけを持たせ、それを超える防御は入れない。
+    -   [x] マージの基点と比べるコミットを引数で受け取り、2 つのコミットの間の差分について次の 4 つの確かめを行うスクリプトを書く。各確かめの結果を 1 行ずつ出し、通ったかを終了コードで示す。一時スクリプトに必須の 4 つの性質（目的のものを検出する、正常なときに検出しない、決められないときは通ったと報告しない、呼び出し元を汚さない。[requirements_process.md](../../dev/conventions/requirements_process.md) §4「Temporary scripts (`_checks/`)」）だけを持たせ、それを超える防御は入れない。
         -   `scope`: `internal/` と `cmd/` の下で変わったファイルが、次の 6 つに限られること。`internal/fixprguard/mentions.go`、`internal/fixprguard/mentions_test.go`、`cmd/fixprguard/test_helpers.go`、`cmd/fixprguard/main_test.go`、`internal/cmdrunner/testutil/mocks.go`、`internal/cmdrunner/testutil/mocks_test.go`。`cmd/fixprguard` のテストでないコードと `internal/fixprguard/types.go`（プロトコル番号）が変わらないことも、これで確かめる。変わったファイルの一覧も出す。
         -   `output-types`: マージの基点の `internal/fixprguard/mentions.go` の、出力の型と JSON のメンバ名と値の定義（`e1feb2d5` では 56-187 行。`type MentionScanRequest struct {` の行から `MentionScanResult` の型を閉じる行まで）が、比べるコミットの `mentions.go` に、同じ並びのまま連続して含まれること。範囲は行番号でなく、この 2 つの行で見つける。どちらかが見つからないときは通らないと報告する。
         -   `reads-only`: `internal/fixprguard/mentions.go` で変わった行が、次の範囲だけにあること（AC-08）。削られた行は、`PRMentions` の関数の中（`func (g *GitHub) PRMentions(` の行から、その関数を閉じる行まで）だけにある。足された行は、`PRMentions` の関数の中か、マージの基点にあるどの宣言（関数と、トップレベルの `const`・`var`・`type` の宣言。`import` の宣言を除く）にも入らない場所（新しい関数や型、`import` の宣言の中）だけにある。新しく足した関数や型が 3 つの読み取りを進める処理に限られることは、PR-2 のレビューで読む。
@@ -120,8 +120,8 @@
             -   `cmd/fixprguard/main_test.go`: 変わった行が、`TestMentionsRun` の最初の `t.Run(tc.name, ...)` の行から、次の `for _, tc := range` の行の前までだけにあること。期待する出力（`want`）を持つ事例の表の行は許さない。
             -   範囲は行番号でなく、宣言の見出しの行（`func `・`const `・`var `・`type ` で始まる行）、その宣言を閉じる 1 桁目の `}` か `)` の行（1 行で終わる宣言はその行だけ）、`t.Run(tc.name` の行、`for _, tc := range` の行で見つける。`reads-only` の範囲も同じ手がかりで見つける。削られた行の範囲はマージの基点のファイルで、足された行の範囲は比べるコミットのファイルで、同じ行を手がかりに見つける。手がかりの行が見つからないときは通らないと報告する。
             -   (a) と (b) の中の変更が事例の意味を変えていないこと（たとえば結果の比べ方を弱めていないこと）は、この確かめでは分からないので、PR のレビューで読む（§7.1 の AC-13 の行の manual）。
-    -   [ ] 実装の途中で、6 つ以外のファイルを変える必要や、`test-cases` が許す範囲の外の行を削る必要が出たときは、スクリプトを広げずに、決定の変更として人に問う。
-    -   [ ] 各確かめが少なくとも 1 つの壊し方で失敗することを確かめ、§7.2 の壊しの記録に書く。
+    -   [x] 実装の途中で、6 つ以外のファイルを変える必要や、`test-cases` が許す範囲の外の行を削る必要が出たときは、スクリプトを広げずに、決定の変更として人に問う。
+    -   [x] 各確かめが少なくとも 1 つの壊し方で失敗することを確かめ、§7.2 の壊しの記録に書く。
 -   **完了条件:** §7.2 の壊しの記録が埋まっている。
 
 #### ステップ 2-4: PR-1 のグリーンゲートと記録
@@ -283,7 +283,12 @@
     -   PR-1 を作る前に、`/runplan` のエージェントが、フェーズ 2 を終えたコミットを比べるコミットにして 1 回走らせる。
     -   PR-2 を作る前に、`/runplan` のエージェントが、フェーズ 4 を終えたコミットを比べるコミットにして 1 回走らせる。
 -   **テスト:** コミットしない。
--   **壊しの記録:** （`/runplan` が書く）
+-   **壊しの記録:** 確かめたコミット `2a532d3fa187`。壊しは、このコミットの木から作った、どのブランチにも属さない一時のコミット（`git commit-tree`）で行い、作業木は変えていない。結果は終了コード。
+    -   `scope`: `internal/fixprguard/types.go` に 1 行足した（`scope: FAIL`、終了 1）。同じファイルのプロトコル番号を `12` から `13` にした（`scope: FAIL`、終了 1）。
+    -   `output-types`: 出力の型の JSON のメンバ名 `state` を `status` にした（`output-types: FAIL`、終了 1。`reads-only` も `FAIL`）。
+    -   `reads-only`: `unreadableMentions` の中の 1 行を変えた（`reads-only: FAIL`、終了 1）。`PRMentions` の中の 1 行を削った場合は 4 つとも `PASS`（終了 0）で、誤検出はない。
+    -   `test-cases`: `TestPRMentionsErrors` の事例の期待する `reason` を変えた、`TestMentionsRun` の期待する出力の `stage` を変えた、事例の入力に使う定数 `testSourceryReviewer` の値を変えた、のそれぞれで `test-cases: FAIL`（終了 1）。
+    -   存在しないコミットを渡したときは、4 つの確かめを出さずに終了 2 で止まる。
 -   **実行の記録（PR-1）:** （`/runplan` が書く）
 -   **実行の記録（PR-2）:** （`/runplan` が書く）
 
