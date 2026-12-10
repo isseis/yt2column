@@ -8,7 +8,7 @@
 | Created | 2026-12-04 |
 | Review date | - |
 | Reviewer | - |
-| Comments | 01_requirements.md の決定の変更に伴って draft に戻した |
+| Comments | 01_requirements.md の決定の変更に伴って draft に戻した<br>決定の変更で draft に戻した：PR-3 の merge gate のレビューで、計測と比べの進め方についての人の判断を 1.3.3 に記録し、7 章の確かめを足した |
 
 本計画の F-NNN・AC-NN は [01_requirements.md](01_requirements.md)（以下、要件書）の項番を指し、節番号は [02_architecture.md](02_architecture.md)（以下、設計書）の節を指す。用語は、要件書 6 章と設計書 1.3 のもの（対象のファイル、対象のテスト、起動、起動元の区分、1 回の実行、読み直し、重複した読み取り、まとめた読み取り、温めたキャッシュ、守り、ケースの前提の検査、BASE・AFTER）を同じ意味で使う。
 
@@ -98,6 +98,25 @@ PR のレビュー（Gemini）の後に人と決めたもの（2026-12-05）:
     -   **採らなかった案:** 今のコマンドで読む経路を残す案（PR を作った時点の設計）。
     -   **確かめ:** `TestObjectBatchSameAnswers` は、LF と CR のパスを今のコマンドが読めることを確かめたうえで `errGit` を求め、その後も batch で読めることを求める。`TestObjectReadNameWithLF` は、git が解決する LF を含む BASE で high-review が `RUN` と `errGit` を返すことを求める。今のコマンドの経路を戻すと、両方が失敗することを確かめた。拒んだ問いで batch を壊れたとして扱うようにすると、`TestObjectBatchSameAnswers` が失敗することも確かめた。
     -   **ADR:** なし（ツールの中で閉じる実装の選択で、設計書 1.2 の決定 8 の ADR の判断と同じ）。
+
+### 1.3.3. PR のレビューの際に決めたこと（2026-12-10）
+
+PR-3 の merge gate のクロスチェックで見つかったことについて、人が決めた。
+
+1.  **AC-19 の例外を AC-17 の例外にもする:** 要件書の「PR のレビューの際に決めたこと（2026-12-10）」のとおり。`8d36814b` が変えた `TestObjectReadNameWithLF` と `TestObjectBatchSameAnswers` の期待は、この例外に当たる（7.4）。
+    -   **ADR:** なし（要件書と同じ）。
+2.  **PR を作った後のツールのコミットにも AC-17 の比べを走らせる:** `65049360` と `8d36814b` に、`toolcover.go` と `cmdtrace.sh` を走らせて 7.7 に記録した。`cmdtrace.sh` の不一致には、2026-12-08 の判断（ツールの振る舞いの違いではない）を当てた。
+    -   **理由:** AC-17 は、ツールのコードを変えるコミットのすべてに比べを求める。
+    -   **採らなかった案:** 改名だけのコミットと、AC-19 の例外の範囲のコミットだとして、走らせない案。
+    -   **ADR:** なし（このタスクの確かめの手順である）。
+3.  **PR-3 の 2 度めの計測を受け入れる:** 7.1 の「PR-3 の 2 度めの計測し直し」は、人が機械を空けたことを確かめずに、`measure.sh` のロードアベレージの待ちだけで測った（1.3 の決定 4 から外れる）。この計測を PR-3 の値として使う。
+    -   **理由:** 計算は正しく、各回の前の負荷平均は 4.0 以下だった。PR-3 の割合は、目標の判断（AC-06）を PR-4 の実測まで送る材料で、PR-4 の計測は決定 4 のとおり人が機械を空けて行う。
+    -   **採らなかった案:** 人が機械を空けて測り直す案。
+    -   **ADR:** なし（同上）。
+4.  **ステップ 3-5 の比べのやり直しを、比べのコミットなしで受け入れる:** 7.7 の「ステップ 3-5 の比べのやり直し」は、設計書 3.4.5 が求める比べのコミットと戻すコミットを置かず、作業ツリーの外のクローンでコミットせずに行った。この方法を受け入れる。
+    -   **理由:** `/fixpr` のラウンドの中で、PR に比べのコミットを置けなかった。比べの変更と壊し確認は記録にあり、結果は今のコードの読み取りと合う。
+    -   **採らなかった案:** 比べのコミットと戻すコミットを PR に置いてやり直す案。
+    -   **ADR:** なし（同上）。
 
 ### 1.4. 既存コード調査結果
 
@@ -583,7 +602,7 @@ PR ごとに見込みを直し、設計書 2.3 の「諮る条件」に当たれ
 | AC-17 | `manual` | 書き込みとネットワークの経路の差分を読んだ結果（7.7・7.8） |
 | AC-18 | `diff` | 契約を変えないので当たらない（設計書 1.2 の決定 6）。PR ごとの `_checks/unchanged.sh` で、`const Protocol` の行が変わっていないことを確かめる（7.4） |
 | AC-19 | `diff` | PR ごとの `_checks/unchanged.sh` が、`decide` の契約を確かめるテストのファイルの差分の塊を出すこと（出力と 2 つのコミットの ID は 7.4） |
-| AC-19 | `manual` | PR のレビューで、`unchanged.sh` が出した塊を読み、期待する出力と終了コードの差分が空で、変更がテストの準備と名前の対応を記録した移動に限られることを確かめる。読んだ結果は 7.4 に書く |
+| AC-19 | `manual` | PR のレビューで、`unchanged.sh` が出した塊を読み、期待する出力と終了コードの差分が、AC-19 の例外に当たるものを除いて空で、変更がテストの準備と名前の対応を記録した移動に限られることを確かめる。読んだ結果は 7.4 に書く |
 | AC-20 | `test` | ステップ 3-2・4-2 で足した守りのテストと、7.7・7.8 に挙げた既存の守りのテスト。ツールを変える前と後の両方で、取り除くと失敗すること（各コミットのメッセージ） |
 | AC-21 | `test` | `decide`: 受け付ける形にない batch の答えを与えるテスト（ステップ 3-4）。`fixprguard`: 一覧の形の検査は既存の `TestParseConfigListRejects`（`internal/gitstate`）と `TestConfigListUnreadable`（`internal/fixprguard`）が確かめる。push 先がその一覧だけから求まることは、ステップ 4-4 の差分を読んで 7.8 に書く |
 | AC-21 | `manual` | PR のレビューで、`CLAUDE.md` の例外の文の差分（ステップ 3-7・4-3）を読む |
@@ -1173,6 +1192,7 @@ summary	base_sum=491.36	after_sum=449.68	ratio=0.9152 (91.52%)
 -   **AFTER コミット:** `c8a9253075ef416fe6387400c4a28d7fa7161932`（PR-3 のテストとツールの変更をすべて含む最後のコミット。`8d36814b` の後のコミットは、記録のコミット（`a1a16ae9`・`c8a92530`）と `origin/main` の取り込み（`97f2b4c4`）だけである。この記録のコミットとは、タスクのディレクトリの下だけが異なる）
 -   **計測の場所:** `/fixpr` のラウンドの中で測ったため、作業ツリーのリポジトリの `.git` に書かないよう、作業ツリーの外のクローン（`git clone --no-hardlinks -b isseis/0141-test-spawn-reduction-06`、HEAD は `c8a92530`）で `measure.sh` を走らせた。コミットの ID は作業ツリーのものと同じで、`measure.sh` が取り出したのはそのクローンの作業ツリーである。
 -   **計測前の確認:** 人に機械を空けたことは確かめていない。`measure.sh` は、どの回の前でも 1 分の負荷平均が 4.0 以下になるまで待つ（下の各行の最後の列が、その値である）。計測の途中でほかの処理が負荷を上げ、スクリプトが待ってから続けた回がある。
+-   **人の判断（2026-12-10）:** この計測を PR-3 の値として使う（1.3.3 の決定 3）。
 -   **対象の関数:** 上の計測と同じ 11 ファイル・153 関数。11 ファイルは `8a503ebd..e1feb2d5` でも `d6ddfcbe..c8a92530` でも変わっていない（`git diff --stat` が空）。どの関数もどの巡でも `pass` で終わった（`measure.sh` が各回の `go test -json` の出力で確かめた）。
 -   **計測コマンド（クローンの中で走らせた）:**
     -   `bash docs/tasks/0141_test_spawn_reduction/_checks/measure.sh f002 /private/tmp/claude-501/s/252870564468/scratchpad/pr3c-f002 isseis/0141-test-spawn-reduction-06 e1feb2d5daaf189b8218c224f2e1f6b620bce110 c8a9253075ef416fe6387400c4a28d7fa7161932 3 /private/tmp/claude-501/s/252870564468/scratchpad/pr3_funcs.tsv /private/tmp/claude-501/s/252870564468/scratchpad/pr3_funcs.tsv`
@@ -1421,13 +1441,14 @@ names: PASS
 -   **走らせた場所:** 作業ツリーの外のクローン（7.1 の計測と同じもの）で `names.sh` を走らせた。`names.sh` は、そのクローンから `--shared` のクローンを作って BASE と AFTER を取り出す。
 -   **走らせたパッケージ:** 上と同じ 27 パッケージ。4 区分を `e1feb2d5..c8a92530` で算出し直しても、同じ集まりになった（PR-3 がテストを変えたパッケージは `internal/cmdrunner`・`internal/decide`・`internal/devscripts`）。
 -   **`--map`・`--deleted`・`--added`:** 上と同じ（`--added` は、ステップ 3-2 の 4 ケース）。
--   **`_checks/names.sh` の出力（1 回めで通った）:**
+-   **1 回めの実行の欠け:** 1 回めの実行（`compared_top_funcs=1473 base_pass=9249 base_skip=1`、`names: PASS`）は、渡したパッケージの一覧から `./internal/fixprroute` が抜けていた（26 パッケージ）。PR-3 の merge gate のレビューで分かった。27 パッケージで走らせ直した結果が下である。
+-   **`_checks/names.sh` の出力（27 パッケージで、作業ツリーで走らせ直した）:**
 
 ```text
-compared_top_funcs=1473 base_pass=9249 base_skip=1
+compared_top_funcs=1491 base_pass=9335 base_skip=1
 base: e1feb2d5daaf189b8218c224f2e1f6b620bce110
 after: c8a9253075ef416fe6387400c4a28d7fa7161932
-packages: ./cmd/chief ./cmd/ciskip ./cmd/coveragecompare ./cmd/decide ./cmd/fixprguard ./cmd/iconpng ./cmd/mergepr ./cmd/numreserve ./cmd/testsplit ./internal/chief ./internal/chief/paneinput ./internal/ciskip ./internal/cmdrunner ./internal/cmdrunner/testutil ./internal/coveragecompare ./internal/decide ./internal/devguard ./internal/devscripts ./internal/fixprguard ./internal/fixprguard/fixprguardtest ./internal/ghci ./internal/gitmerge ./internal/iconpng ./internal/mergepr ./internal/numreserve ./internal/testsplit
+packages: ./cmd/chief ./cmd/ciskip ./cmd/coveragecompare ./cmd/decide ./cmd/fixprguard ./cmd/iconpng ./cmd/mergepr ./cmd/numreserve ./cmd/testsplit ./internal/chief ./internal/chief/paneinput ./internal/ciskip ./internal/cmdrunner ./internal/cmdrunner/testutil ./internal/coveragecompare ./internal/decide ./internal/devguard ./internal/devscripts ./internal/fixprguard ./internal/fixprguard/fixprguardtest ./internal/fixprroute ./internal/ghci ./internal/gitmerge ./internal/iconpng ./internal/mergepr ./internal/numreserve ./internal/testsplit
 names: PASS
 ```
 
@@ -4720,7 +4741,1159 @@ unchanged: PASS
     -   **`internal/decide/merge_compute_test.go`:** `loadBranch` の新しい引数（batch の持ち主の `batchSlot`）を渡し、テストの終わりに閉じる。準備の変更で、期待する値は変えていない。
     -   **`internal/decide/high_review_test.go`（`TestHighReviewGitExit128IsContractFailure`）:** `resolveShortCommit` の新しい形（`context` を受けず、batch を通す）に合わせ、`batchedClient` で client を作る。リポジトリの外の読み取りの確かめは、`errGit` で失敗することを確かめ、`rev-parse` の終了コード 128 の確かめを外した。ステップ 3-4 の後、この読み取りは `rev-parse` を走らせず、`cat-file --batch` が答える前に終わる。この確かめは `decide` の内部の関数のもので、`decide` のサブコマンドの出力と終了コードは変わらない。`decide` の終了コードの区別は、`TestHighReviewGitExit128IsContractFailure` のほかのケースと `TestReviewRecordsGitExit128IsContractFailure` が、今までどおり確かめる。
 -   **AC-19 の塊を読んだ結果（`0575e457..c8a92530` の PR-3 のコミット）:** `decide` のテストを変えたのは `6e5876a0` と `8d36814b` だけで、どちらも PR-3 が足したテストのファイル（`object_batch_test.go`・`object_read_guard_test.go`）である。`8d36814b` は、`TestObjectReadNameWithLF` の LF を含む BASE の期待を、ID で渡したときと同じ `SKIP` から `RUN` と `errGit` に変え、`TestObjectBatchSameAnswers` の LF と CR のパスの期待を、今のコマンドと同じ答えから `errGit` に変えた。どちらも要件書 AC-19 の例外（batch に送れない名前とパス）に当たる変化である。PR-3 の前からあるテストの期待する出力と終了コードは変えていない。
+    -   **読み落としの補い（2026-12-10、merge gate のレビュー）:** `8d36814b` は、ほかにも次の 2 つを変えた。`TestObjectReadNameWithLF` から終了コードの確かめ（ID で渡したときと同じ終了コード）を外し、出力と `errGit` だけを確かめるようにした。`TestObjectReadOutsideRepository` の blob の読み取りのパスを `a\nb.txt` から `a.txt` に変え、読み取りごとに client を作るようにした。LF を含むパスは batch に送らないので、今のコマンドの経路を確かめるケースでなくなったためである。どちらも PR-3 が足したテストで、AC-19 の例外に当たる変化に伴うものである（1.3.3 の決定 1）。
 -   **AC-16 の差分を読んだ結果（`8a503ebd..0575e457` のテストのファイル）:** 今のテストから `t.Parallel()` を外した行、`t.Skip`・`testing.Short()`・環境変数で既定から外す条件、待ちはない。差分の `time.Sleep`・`t.Setenv`・`sync.Mutex` は、どれも PR-3 が足したテスト（`internal/cmdrunner/stream_test.go`・`internal/decide/object_read_guard_test.go`）か補助（`internal/decide/test_helpers.go` の `closeChecked`）の中にある。
+-   **`_checks/unchanged.sh` の走らせ直し（2026-12-10、merge gate のレビュー）:** 上の記録（`8a503ebd..0575e457`）の後のテストとツールの変更と `origin/main` `e1feb2d5` の取り込みを含めて、最後の merge-base から PR の head までで走らせ直した。AC-16 の Makefile と CI、AC-18 の `const Protocol`、AC-19 の塊を、この範囲でも確かめる。塊の読みは上の 2 つの項目のとおりである。
+    -   Merge-base: `e1feb2d5daaf189b8218c224f2e1f6b620bce110`
+    -   Compared commit: `18c886b72a29c43b1cbe70ca0955f162ead6483b`
+    -   実行コマンド: `bash docs/tasks/0141_test_spawn_reduction/_checks/unchanged.sh e1feb2d5daaf189b8218c224f2e1f6b620bce110 18c886b72a29c43b1cbe70ca0955f162ead6483b`
+
+````text
+base: e1feb2d5daaf189b8218c224f2e1f6b620bce110
+head: 18c886b72a29c43b1cbe70ca0955f162ead6483b
+makefile_and_workflows: unchanged
+const_protocol: unchanged (3 declarations)
+decide_test_files (19):
+  internal/decide/adr_candidates_test.go
+  internal/decide/decide_test.go
+  internal/decide/fixpr_route_test.go
+  internal/decide/harness_mapping_test.go
+  internal/decide/high_review_test.go
+  internal/decide/memo_test.go
+  internal/decide/merge_compute_test.go
+  internal/decide/model_families_test.go
+  internal/decide/object_batch_test.go
+  internal/decide/object_read_guard_test.go
+  internal/decide/relay_inputs_test.go
+  internal/decide/review_records_test.go
+  internal/decide/worktree_state_test.go
+  internal/devscripts/adr_candidates_docs_test.go
+  internal/devscripts/decide_launcher_test.go
+  internal/devscripts/fixture_cache_test.go
+  internal/devscripts/gitfixture_helpers_test.go
+  internal/devscripts/high_review_decision_test.go
+  internal/devscripts/review_records_test.go
+== decide test diff hunks ==
+diff --git a/internal/decide/high_review_test.go b/internal/decide/high_review_test.go
+index d6791856..ef6b9978 100644
+--- a/internal/decide/high_review_test.go
++++ b/internal/decide/high_review_test.go
+@@ -187,23 +187,24 @@ func TestHighReviewGitExit128IsContractFailure(t *testing.T) {
+ 		const fakeRefName = "deadbeefcafe"
+ 		f.git("branch", fakeRefName, c1)
+ 		inv, _, _ := f.inv(c1)
+-		g := newGitClient(f.dir, gitEnv(inv), highReviewGitOverrides)
++		g := batchedClient(t, inv, f.dir, highReviewGitOverrides)
+
+-		if id, ok, err := resolveShortCommit(context.Background(), g, c1[:12]); id != c1 || !ok || err != nil {
++		if id, ok, err := resolveShortCommit(g, c1[:12]); id != c1 || !ok || err != nil {
+ 			t.Errorf("resolveShortCommit(known) = (%q, %v, %v), want (%q, true, nil)", id, ok, err, c1)
+ 		}
+-		if id, ok, err := resolveShortCommit(context.Background(), g, "000000000000"); id != "" || ok || err != nil {
++		if id, ok, err := resolveShortCommit(g, "000000000000"); id != "" || ok || err != nil {
+ 			t.Errorf("resolveShortCommit(unknown) = (%q, %v, %v), want (\"\", false, nil)", id, ok, err)
+ 		}
+-		if id, ok, err := resolveShortCommit(context.Background(), g, fakeRefName); id != c1 || !ok || err != nil {
++		if id, ok, err := resolveShortCommit(g, fakeRefName); id != c1 || !ok || err != nil {
+ 			t.Errorf("resolveShortCommit(12-hex branch ref) = (%q, %v, %v), want (%q, true, nil)", id, ok, err, c1)
+ 		}
+-		// Running rev-parse inside a non-git directory exits 128.
+-		gNonGit := newGitClient(t.TempDir(), gitEnv(inv), highReviewGitOverrides)
+-		id, ok, err := resolveShortCommit(context.Background(), gNonGit, c1[:12])
+-		exitErr, hasExit := errors.AsType[*cmdrunner.ExitError](err)
+-		if id != "" || ok || !errors.Is(err, errGit) || !hasExit || exitErr.Code != 128 {
+-			t.Errorf("resolveShortCommit(non-git) = (%q, %v, %v), want (\"\", false, errGit wrapping exit 128)", id, ok, err)
++		// git cat-file --batch inside a non-git directory fails (git exits
++		// 128) before it answers; the read is errGit, never "not found".
++		// The subtest keeps its name, though it no longer checks the exit
++		// code, so the set of test names stays the same.
++		gNonGit := batchedClient(t, inv, t.TempDir(), highReviewGitOverrides)
++		if id, ok, err := resolveShortCommit(gNonGit, c1[:12]); id != "" || ok || !errors.Is(err, errGit) {
++			t.Errorf("resolveShortCommit(non-git) = (%q, %v, %v), want (\"\", false, errGit)", id, ok, err)
+ 		}
+ 	})
+
+diff --git a/internal/decide/memo_test.go b/internal/decide/memo_test.go
+new file mode 100644
+index 00000000..a8b583d5
+--- /dev/null
++++ b/internal/decide/memo_test.go
+@@ -0,0 +1,154 @@
++//go:build test
++
++package decide
++
++import (
++	"context"
++	"errors"
++	"strings"
++	"testing"
++
++	"github.com/isseis/yt2column/internal/cmdrunner"
++)
++
++// watchedRunner counts the git commands whose arguments hold match and
++// fails the next failNext of them without running them.
++type watchedRunner struct {
++	inner    cmdrunner.InputRunner
++	match    []string
++	calls    int
++	failNext int
++}
++
++var errInjected = errors.New("injected failure")
++
++func (w *watchedRunner) watch(args []string) error {
++	if !hasArgs(args, w.match) {
++		return nil
++	}
++	w.calls++
++	if w.failNext > 0 {
++		w.failNext--
++		return errInjected
++	}
++	return nil
++}
++
++func (w *watchedRunner) Run(ctx context.Context, name string, args ...string) ([]byte, error) {
++	if err := w.watch(args); err != nil {
++		return nil, err
++	}
++	return w.inner.Run(ctx, name, args...)
++}
++
++func (w *watchedRunner) RunInput(ctx context.Context, stdin []byte, name string, args ...string) ([]byte, error) {
++	if err := w.watch(args); err != nil {
++		return nil, err
++	}
++	return w.inner.RunInput(ctx, stdin, name, args...)
++}
++
++// memoState returns a state on a repository with commits c1 and c2 = c1's
++// child and an orphan commit x, whose git commands matching match go
++// through the returned runner.
++func memoState(t *testing.T, match ...string) (s *rrState, w *watchedRunner, c1, c2, x string) {
++	t.Helper()
++	f := newRepoFixture(t)
++	f.write("a.txt", []byte("1\n"))
++	c1 = f.commit("c1")
++	f.write("a.txt", []byte("2\n"))
++	c2 = f.commit("c2")
++	f.git("switch", "-q", "--orphan", "other")
++	f.write("b.txt", []byte("x\n"))
++	x = f.commit("x")
++	inv, _, _ := f.inv(c1)
++	g := batchedClient(t, inv, f.dir, reviewRecordsGitOverrides)
++	w = &watchedRunner{inner: g.runner, match: match}
++	g.runner = w
++	return &rrState{g: g, refs: map[string]struct{}{}}, w, c1, c2, x
++}
++
++// TestRRStateIsAncestorKept checks that isAncestor runs git once per
++// question, keyed by both commits, and keeps no failure.
++func TestRRStateIsAncestorKept(t *testing.T) {
++	t.Parallel()
++	ctx := context.Background()
++	t.Run("answers", func(t *testing.T) {
++		t.Parallel()
++		s, w, c1, c2, x := memoState(t, "merge-base", "--is-ancestor")
++		// Each pair shares one commit with an earlier pair in the same
++		// place, so a key of either commit alone returns a wrong answer.
++		questions := []struct {
++			ancestor, descendant string
++			want                 bool
++		}{{c1, c2, true}, {c1, x, false}, {x, c2, false}, {c2, c1, false}}
++		for round := range 2 {
++			for _, q := range questions {
++				if got, err := s.isAncestor(ctx, q.ancestor, q.descendant); err != nil || got != q.want {
++					t.Errorf("round %d: isAncestor(%.7s, %.7s) = %v, %v; want %v", round, q.ancestor, q.descendant, got, err, q.want)
++				}
++			}
++		}
++		if w.calls != len(questions) {
++			t.Errorf("git ran %d times for %d questions asked twice, want once each", w.calls, len(questions))
++		}
++	})
++	t.Run("failure", func(t *testing.T) {
++		t.Parallel()
++		s, w, c1, c2, _ := memoState(t, "merge-base", "--is-ancestor")
++		w.failNext = 1
++		if _, err := s.isAncestor(ctx, c1, c2); !errors.Is(err, errGit) {
++			t.Fatalf("first isAncestor = %v, want errGit", err)
++		}
++		if got, err := s.isAncestor(ctx, c1, c2); err != nil || !got {
++			t.Errorf("isAncestor after a failure = %v, %v; want the answer git gives", got, err)
++		}
++		if w.calls != 2 {
++			t.Errorf("git ran %d times, want twice: a failure is not kept", w.calls)
++		}
++	})
++}
++
++// TestRRStateResolve12Kept checks that resolve12 asks git once per prefix,
++// keyed by the whole prefix, and keeps no failure.
++func TestRRStateResolve12Kept(t *testing.T) {
++	t.Parallel()
++	ctx := context.Background()
++	t.Run("answers", func(t *testing.T) {
++		t.Parallel()
++		s, w, c1, c2, _ := memoState(t, "rev-parse")
++		// Prefixes of two commits and of no object, each asked twice: a
++		// key that does not tell the prefixes apart returns another
++		// prefix's answer.
++		none := strings.Repeat("f", 12)
++		if strings.HasPrefix(c1, none) || strings.HasPrefix(c2, none) {
++			t.Fatal("a commit starts with the prefix of no object, so the case checks nothing")
++		}
++		want := map[string]resolvedPrefix{c1[:12]: {c1, true}, c2[:12]: {c2, true}, none: {"", false}}
++		for round := range 2 {
++			for _, p := range []string{c1[:12], c2[:12], none} {
++				id, ok, err := s.resolve12(ctx, p)
++				if err != nil || id != want[p].id || ok != want[p].ok {
++					t.Errorf("round %d: resolve12(%s) = %q, %v, %v; want %+v", round, p, id, ok, err, want[p])
++				}
++			}
++		}
++		if w.calls != len(want) {
++			t.Errorf("git rev-parse ran %d times for %d prefixes asked twice, want once each", w.calls, len(want))
++		}
++	})
++	t.Run("failure", func(t *testing.T) {
++		t.Parallel()
++		s, w, c1, _, _ := memoState(t, "rev-parse")
++		w.failNext = 1
++		if _, _, err := s.resolve12(ctx, c1[:12]); !errors.Is(err, errGit) {
++			t.Fatalf("first resolve12 = %v, want errGit", err)
++		}
++		if id, ok, err := s.resolve12(ctx, c1[:12]); err != nil || !ok || id != c1 {
++			t.Errorf("resolve12 after a failure = %q, %v, %v; want %s", id, ok, err, c1)
++		}
++		if w.calls != 2 {
++			t.Errorf("git rev-parse ran %d times, want twice: a failure is not kept", w.calls)
++		}
++	})
++}
+diff --git a/internal/decide/merge_compute_test.go b/internal/decide/merge_compute_test.go
+index dbf6cf91..092e069a 100644
+--- a/internal/decide/merge_compute_test.go
++++ b/internal/decide/merge_compute_test.go
+@@ -90,7 +90,12 @@ func (m mergeShape) state(t *testing.T, dir, head string) *rrState {
+ 	if dir != "" {
+ 		inv.Dir = dir
+ 	}
+-	s, err := loadBranch(context.Background(), inv, head, "")
++	slot := newBatchSlot(context.Background(), inv)
++	t.Cleanup(func() {
++		var err error
++		slot.closeInto(&err)
++	})
++	s, err := loadBranch(context.Background(), inv, slot, head, "")
+ 	if err != nil {
+ 		t.Fatalf("loadBranch: %v", err)
+ 	}
+diff --git a/internal/decide/object_batch_test.go b/internal/decide/object_batch_test.go
+new file mode 100644
+index 00000000..c9f90d2a
+--- /dev/null
++++ b/internal/decide/object_batch_test.go
+@@ -0,0 +1,435 @@
++//go:build test
++
++package decide
++
++import (
++	"bytes"
++	"context"
++	"errors"
++	"strings"
++	"testing"
++)
++
++// fakeStream answers a batch with fixed output and records what the batch
++// wrote and how it was stopped.
++type fakeStream struct {
++	out     *bytes.Reader
++	written bytes.Buffer
++	closes  int
++	kills   int
++}
++
++func newFakeStream(out string) *fakeStream { return &fakeStream{out: bytes.NewReader([]byte(out))} }
++
++func (f *fakeStream) Write(p []byte) (int, error) { return f.written.Write(p) }
++func (f *fakeStream) Read(p []byte) (int, error)  { return f.out.Read(p) }
++func (f *fakeStream) Close() error                { f.closes++; return nil }
++func (f *fakeStream) Kill() error                 { f.kills++; return nil }
++
++const (
++	batchTestID  = "0123456789abcdef0123456789abcdef01234567"
++	batchOtherID = "89abcdef0123456789abcdef0123456789abcdef"
++)
++
++// TestCatFileBatchAnswers reads one answer of each accepted form and of
++// each rejected form of the architecture's table through a fake process.
++func TestCatFileBatchAnswers(t *testing.T) {
++	t.Parallel()
++	accepted := []struct {
++		name, query, out string
++		want             batchResult
++	}{
++		{"found", "HEAD", batchTestID + " blob 3\nabc\n", batchResult{kind: batchFound, id: batchTestID, objType: "blob", content: []byte("abc")}},
++		{"found empty", "HEAD", batchTestID + " tree 0\n\n", batchResult{kind: batchFound, id: batchTestID, objType: "tree", content: []byte{}}},
++		{"found by its ID", batchTestID, batchTestID + " commit 1\nx\n", batchResult{kind: batchFound, id: batchTestID, objType: objectCommit, content: []byte("x")}},
++		{"found tag", "v1", batchTestID + " tag 1\nx\n", batchResult{kind: batchFound, id: batchTestID, objType: "tag", content: []byte("x")}},
++		{"missing", "a b", "a b missing\n", batchResult{kind: batchMissing}},
++		{"ambiguous", "0123", "0123 ambiguous\n", batchResult{kind: batchAmbiguous}},
++	}
++	for _, c := range accepted {
++		t.Run(c.name, func(t *testing.T) {
++			t.Parallel()
++			fs := newFakeStream(c.out)
++			b := newCatFileBatch(context.Background(), fs)
++			got, err := b.read(c.query)
++			if err != nil || got.kind != c.want.kind || got.id != c.want.id || got.objType != c.want.objType || !bytes.Equal(got.content, c.want.content) {
++				t.Fatalf("read = %+v, %v; want %+v", got, err, c.want)
++			}
++			if fs.written.String() != c.query+"\n" {
++				t.Errorf("written = %q, want the query and LF", fs.written.String())
++			}
++			if err := b.close(); err != nil || fs.closes != 1 || fs.kills != 0 {
++				t.Errorf("close = %v with %d closes, %d kills; want one Close", err, fs.closes, fs.kills)
++			}
++		})
++	}
++
++	long := strings.Repeat("x", len("HEAD")+batchHeaderSlack+1)
++	rejected := []struct{ name, query, out string }{
++		{"EOF before the answer", "HEAD", ""},
++		{"line without LF", "HEAD", "HEAD missing"},
++		{"found line without LF", "HEAD", batchTestID + " blob 0"},
++		{"missing for another query", "HEAD", "HEAD~ missing\n"},
++		{"ambiguous for another query", "HEAD", "HEA ambiguous\n"},
++		{"other word", "HEAD", "HEAD gone\n"},
++		{"two fields", "HEAD", batchTestID + " blob\n"},
++		{"four fields", "HEAD", batchTestID + " blob 1 x\nx\n"},
++		{"upper-case ID", "HEAD", strings.ToUpper(batchTestID) + " blob 1\nx\n"},
++		{"short ID", "HEAD", batchTestID[:39] + " blob 1\nx\n"},
++		{"unknown type", "HEAD", batchTestID + " note 1\nx\n"},
++		{"size not decimal", "HEAD", batchTestID + " blob 0x1\nx\n"},
++		{"size with a sign", "HEAD", batchTestID + " blob +1\nx\n"},
++		{"size with a leading 0", "HEAD", batchTestID + " blob 01\nx\n"},
++		{"size out of range", "HEAD", batchTestID + " blob 99999999999999999999\nx\n"},
++		{"size max int truncated", "HEAD", batchTestID + " blob 9223372036854775807\n"},
++		{"content cut short", "HEAD", batchTestID + " blob 4\nabc"},
++		{"no LF after the content", "HEAD", batchTestID + " blob 3\nabcd\n"},
++		{"content then EOF", "HEAD", batchTestID + " blob 3\nabc"},
++		{"answer for another ID", batchTestID, batchOtherID + " commit 1\nx\n"},
++		{"line past the cap", "HEAD", long + "\n"},
++		{"double space", "HEAD", batchTestID + "  blob 1\nx\n"},
++	}
++	for _, c := range rejected {
++		t.Run(c.name, func(t *testing.T) {
++			t.Parallel()
++			// A second, well-formed answer follows output that ends in LF, so
++			// a read that went on after the rejection would find one; other
++			// output ends the stream.
++			out := c.out
++			if strings.HasSuffix(out, "\n") {
++				out += "HEAD missing\n"
++			}
++			fs := newFakeStream(out)
++			b := newCatFileBatch(context.Background(), fs)
++			if got, err := b.read(c.query); !errors.Is(err, errGit) {
++				t.Fatalf("read = %+v, %v; want errGit", got, err)
++			}
++			written := fs.written.Len()
++			if got, err := b.read("HEAD"); !errors.Is(err, errGit) || !errors.Is(err, errBatchBroken) {
++				t.Errorf("read after the rejection = %+v, %v; want errGit of a broken batch", got, err)
++			}
++			if fs.written.Len() != written {
++				t.Errorf("the read after the rejection wrote %q to the process", fs.written.Bytes()[written:])
++			}
++			if err := b.close(); err != nil || fs.kills != 1 || fs.closes != 0 {
++				t.Errorf("close = %v with %d closes, %d kills; want one Kill", err, fs.closes, fs.kills)
++			}
++		})
++	}
++}
++
++// TestCatFileBatchLineCap checks that the first line of an answer is read
++// only up to its cap, so an endless line is not read whole.
++func TestCatFileBatchLineCap(t *testing.T) {
++	t.Parallel()
++	const total = 1 << 20
++	fs := newFakeStream(strings.Repeat("x", total) + "\n")
++	b := newCatFileBatch(context.Background(), fs)
++	if _, err := b.read("HEAD"); !errors.Is(err, errGit) {
++		t.Fatalf("read = %v, want errGit", err)
++	}
++	// The batch's reader buffers ahead, so allow it one buffer past the cap.
++	if read := total + 1 - fs.out.Len(); read > len("HEAD")+batchHeaderSlack+8192 {
++		t.Errorf("read %d bytes of an endless line, want at most the cap and one buffer", read)
++	}
++}
++
++// TestCatFileBatchQueriesNotSent checks that a query the batch must not
++// take fails without reaching the process.
++func TestCatFileBatchQueriesNotSent(t *testing.T) {
++	t.Parallel()
++	for _, q := range []string{"", "-x", "a\nb", "a\rb", "a\x00b", "a\r"} {
++		fs := newFakeStream("HEAD missing\n")
++		b := newCatFileBatch(context.Background(), fs)
++		if _, err := b.read(q); !errors.Is(err, errGit) {
++			t.Errorf("read(%q) = %v, want errGit", q, err)
++		}
++		if fs.written.Len() != 0 {
++			t.Errorf("read(%q) wrote %q", q, fs.written.String())
++		}
++	}
++}
++
++// TestCatFileBatchContextDone checks that a read under a done context fails
++// and breaks the batch, both before the exchange and when the context ends
++// during it.
++func TestCatFileBatchContextDone(t *testing.T) {
++	t.Parallel()
++	t.Run("before", func(t *testing.T) {
++		t.Parallel()
++		ctx, cancel := context.WithCancel(context.Background())
++		cancel()
++		fs := newFakeStream("HEAD missing\n")
++		b := newCatFileBatch(ctx, fs)
++		if _, err := b.read("HEAD"); !errors.Is(err, errGit) || !errors.Is(err, context.Canceled) {
++			t.Errorf("read = %v, want errGit and context.Canceled", err)
++		}
++		if fs.written.Len() != 0 || !b.broken {
++			t.Errorf("written %q, broken %v; want nothing written and a broken batch", fs.written.String(), b.broken)
++		}
++	})
++	t.Run("during", func(t *testing.T) {
++		t.Parallel()
++		ctx, cancel := context.WithCancel(context.Background())
++		fs := &cancelOnRead{fakeStream: newFakeStream("HEAD missing\n"), cancel: cancel}
++		b := newCatFileBatch(ctx, fs)
++		if _, err := b.read("HEAD"); !errors.Is(err, errGit) || !errors.Is(err, context.Canceled) {
++			t.Errorf("read = %v, want errGit and context.Canceled: an answer read as the context ended is not used", err)
++		}
++		if !b.broken {
++			t.Error("the batch is not broken")
++		}
++	})
++}
++
++// cancelOnRead ends a context at the first read of the answer.
++type cancelOnRead struct {
++	*fakeStream
++	cancel context.CancelFunc
++}
++
++func (c *cancelOnRead) Read(p []byte) (int, error) {
++	c.cancel()
++	return c.fakeStream.Read(p)
++}
++
++// fakeBatch is an objectBatch whose close fails with closeErr.
++type fakeBatch struct {
++	closeErr error
++	closes   int
++}
++
++func (f *fakeBatch) read(string) (batchResult, error) { return batchResult{kind: batchMissing}, nil }
++func (f *fakeBatch) close() error                     { f.closes++; return f.closeErr }
++
++// TestBatchSlotClose checks the order of failures at close: the
++// evaluation's own failure comes first, and a failed close is reported as
++// errGit only when there is no other failure; a closed slot reads no more.
++func TestBatchSlotClose(t *testing.T) {
++	t.Parallel()
++	closeErr := errors.New("close failed")
++	evalErr := errors.New("evaluation failed")
++	newSlot := func(fb *fakeBatch) *batchSlot {
++		slot := newBatchSlot(context.Background(), Invocation{startBatch: func(context.Context, string, []string, []string) (objectBatch, error) {
++			return fb, nil
++		}})
++		newBatchedGitClient(slot, "", nil, nil)
++		if _, err := slot.read("HEAD"); err != nil {
++			t.Fatal(err)
++		}
++		return slot
++	}
++	t.Run("close fails alone", func(t *testing.T) {
++		t.Parallel()
++		fb := &fakeBatch{closeErr: closeErr}
++		slot := newSlot(fb)
++		var err error
++		slot.closeInto(&err)
++		if !errors.Is(err, errGit) || !errors.Is(err, closeErr) || fb.closes != 1 {
++			t.Errorf("err = %v after %d closes, want errGit wrapping the close failure after one", err, fb.closes)
++		}
++		if _, readErr := slot.read("HEAD"); !errors.Is(readErr, errGit) {
++			t.Errorf("read after close = %v, want errGit", readErr)
++		}
++		var again error
++		slot.closeInto(&again)
++		if again != nil || fb.closes != 1 {
++			t.Errorf("second close = %v after %d closes, want nothing closed again", again, fb.closes)
++		}
++	})
++	t.Run("evaluation failed first", func(t *testing.T) {
++		t.Parallel()
++		fb := &fakeBatch{closeErr: closeErr}
++		slot := newSlot(fb)
++		err := evalErr
++		slot.closeInto(&err)
++		if err != evalErr || fb.closes != 1 { //nolint:errorlint // the same error value must be kept
++			t.Errorf("err = %v after %d closes, want the evaluation's failure unchanged after one", err, fb.closes)
++		}
++	})
++	t.Run("not started", func(t *testing.T) {
++		t.Parallel()
++		started := false
++		slot := newBatchSlot(context.Background(), Invocation{startBatch: func(context.Context, string, []string, []string) (objectBatch, error) {
++			started = true
++			return &fakeBatch{}, nil
++		}})
++		var err error
++		slot.closeInto(&err)
++		if err != nil || started {
++			t.Errorf("close of an unused slot = %v, started %v; want nothing", err, started)
++		}
++	})
++	t.Run("start fails", func(t *testing.T) {
++		t.Parallel()
++		startErr := errors.New("start failed")
++		calls := 0
++		slot := newBatchSlot(context.Background(), Invocation{startBatch: func(context.Context, string, []string, []string) (objectBatch, error) {
++			calls++
++			return nil, startErr
++		}})
++		g := newBatchedGitClient(slot, "", nil, nil)
++		for range 2 {
++			if _, err := g.batchRead("HEAD"); !errors.Is(err, startErr) {
++				t.Errorf("read = %v, want the start failure", err)
++			}
++		}
++		if calls != 1 {
++			t.Errorf("start called %d times, want once", calls)
++		}
++	})
++	t.Run("second client", func(t *testing.T) {
++		t.Parallel()
++		slot := newBatchSlot(context.Background(), Invocation{startBatch: func(context.Context, string, []string, []string) (objectBatch, error) {
++			return &fakeBatch{}, nil
++		}})
++		newBatchedGitClient(slot, "", nil, nil)
++		g := newBatchedGitClient(slot, "", nil, nil)
++		if _, err := g.batchRead("HEAD"); !errors.Is(err, errGit) {
++			t.Errorf("read through a slot bound twice = %v, want errGit", err)
++		}
++	})
++	t.Run("client without a batch", func(t *testing.T) {
++		t.Parallel()
++		if _, err := newGitClient("", nil, nil).batchRead("HEAD"); !errors.Is(err, errGit) {
++			t.Errorf("read = %v, want errGit", err)
++		}
++	})
++}
++
++// TestObjectBatchSameAnswers checks that each read through the batch
++// returns what the command it replaces returns, run on the same
++// repository, for each kind of answer and for a name starting with '-',
++// which both refuse. A path with LF or CR, which the command reads, fails
++// without reaching git and leaves the batch usable.
++func TestObjectBatchSameAnswers(t *testing.T) {
++	t.Parallel()
++	f, root := newRepoOnRoot(t, collisionCommitA)
++	other := f.writeObject("commit", collisionCommit(collisionCommitB))
++	f.write("dir/file.txt", []byte("file\n"))
++	f.write("a\nb.txt", []byte("lf\n"))
++	f.write("a\rb.txt", []byte("cr\n"))
++	f.write("-dash.txt", []byte("dash\n"))
++	head := f.commit("second\n\nbody line\r\n")
++	f.git("tag", "-a", "-m", "tag", "v1", head)
++	f.git("update-ref", "refs/heads/-dash", head)
++	tree := strings.TrimSpace(f.git("rev-parse", "HEAD^{tree}"))
++	blob := strings.TrimSpace(f.git("rev-parse", "HEAD:dir/file.txt"))
++	requirePrefixObjects(t, f, root[:12], root, other)
++	inv, _, _ := f.inv(head)
++	ctx := context.Background()
++	g := batchedClient(t, inv, f.dir, nil)
++	direct := newGitClient(f.dir, gitEnv(inv), nil)
++
++	// The commands the batch replaces, as the reads ran them before.
++	oldVerify := func(spec string) (string, bool) {
++		out, err := direct.run(ctx, "rev-parse", "--verify", "--quiet", spec+"^{commit}")
++		return strings.TrimSuffix(string(out), "\n"), err == nil
++	}
++	oldBytes := func(args ...string) ([]byte, bool) {
++		out, err := direct.run(ctx, args...)
++		return out, err == nil
++	}
++
++	for _, spec := range []string{head, head[:12], "HEAD", "v1", "refs/tags/v1", tree, blob, root[:12], "nothing", "HEAD~5", "-dash"} {
++		want, wantOK := oldVerify(spec)
++		got, err := g.verifyCommit(ctx, spec)
++		if (err == nil) != wantOK || (wantOK && got != want) {
++			t.Errorf("verifyCommit(%q) = %q, %v; the command gives %q, ok %v", spec, got, err, want, wantOK)
++		}
++		if spec == "-dash" {
++			// resolveShortCommit is given only a record line's 12-hex ID.
++			continue
++		}
++		id, ok, err := resolveShortCommit(g, spec)
++		if err != nil || ok != wantOK || (wantOK && id != want) {
++			t.Errorf("resolveShortCommit(%q) = %q, %v, %v; the command gives %q, ok %v", spec, id, ok, err, want, wantOK)
++		}
++	}
++	for _, path := range []string{"dir/file.txt", "-dash.txt", "dir", "none.txt"} {
++		want, wantOK := oldBytes("cat-file", "blob", head+":"+path)
++		got, err := g.catFileBlob(ctx, head, path)
++		if (err == nil) != wantOK || !bytes.Equal(got, want) {
++			t.Errorf("catFileBlob(%q) = %q, %v; the command gives %q, ok %v", path, got, err, want, wantOK)
++		}
++	}
++	for _, path := range []string{"a\nb.txt", "a\rb.txt"} {
++		if _, ok := oldBytes("cat-file", "blob", head+":"+path); !ok {
++			t.Fatalf("the command cannot read %q, so the case checks nothing", path)
++		}
++		if got, err := g.catFileBlob(ctx, head, path); !errors.Is(err, errGit) {
++			t.Errorf("catFileBlob(%q) = %q, %v; want errGit", path, got, err)
++		}
++		if got, err := g.catFileBlob(ctx, head, "dir/file.txt"); err != nil || string(got) != "file\n" {
++			t.Errorf("catFileBlob after %q = %q, %v; want the batch still usable", path, got, err)
++		}
++	}
++	for _, id := range []string{head, root, tree, blob, strings.Repeat("1", 40), "-dash"} {
++		want, wantOK := oldBytes("cat-file", objectCommit, id)
++		got, err := g.commitObject(id)
++		if (err == nil) != wantOK || !bytes.Equal(got, want) {
++			t.Errorf("commitObject(%q) = %q, %v; the command gives %q, ok %v", id, got, err, want, wantOK)
++		}
++	}
++	s := &rrState{g: g}
++	for _, name := range []string{head, tree, blob, "v1", "HEAD", root[:12], "nothing", "-dash"} {
++		out, wantOK := oldBytes("cat-file", "-t", name)
++		want := strings.TrimSuffix(string(out), "\n")
++		got, err := s.objectType(name)
++		if (err == nil) != wantOK || got != want {
++			t.Errorf("objectType(%q) = %q, %v; the command gives %q, ok %v", name, got, err, want, wantOK)
++		}
++	}
++}
++
++// TestBatchClosedOnEveryPath runs each function that owns a batch on a
++// path that succeeds or fails late and on one that fails at the batch's
++// first read, and checks that each run closed every batch it started
++// before it returned.
++func TestBatchClosedOnEveryPath(t *testing.T) {
++	t.Parallel()
++	f, mb := setupReviewRecordsRepo(t, readTestdata(t, "markers_high.md"))
++	f.write("work.txt", []byte("step 1\n"))
++	head := f.commit("step 1")
++	noObject := strings.Repeat("1", 40)
++	runs := []struct {
++		name string
++		args []string
++	}{
++		{"coverage", []string{"review-records", "coverage", "none", head}},
++		{"unreviewed", []string{"review-records", "unreviewed", head}},
++		{"cross-check", []string{"review-records", "cross-check", "launch", head, testPlanPath}},
++		{"review-range", []string{"review-records", "review-range", head, testPlanPath, "heavy"}},
++		{"cli-attempts", []string{"review-records", "cli-attempts", head}},
++		{"cross-check-fixes", []string{"review-records", "cross-check-fixes", head}},
++		{"merge-reference", []string{"review-records", "merge-reference", head, head}},
++		{"merge-gate", []string{"review-records", "merge-gate", "none", head, testPlanPath, "heavy"}},
++		{"relay-inputs", []string{"relay-inputs", head}},
++		{"high-review", []string{"high-review", testPlanPath, "1", mb}},
++		{"adr-candidates", []string{"adr-candidates"}},
++	}
++	for _, r := range runs {
++		for _, om := range []string{mb, noObject} {
++			t.Run(r.name+" origin/main "+om[:4], func(t *testing.T) {
++				t.Parallel()
++				inv, _, stderr := f.inv(om, r.args...)
++				started, closed := 0, 0
++				inv.startBatch = func(ctx context.Context, dir string, env, args []string) (objectBatch, error) {
++					b, err := startCatFileBatch(ctx, dir, env, args)
++					if err == nil {
++						started++
++						b = &countedBatch{objectBatch: b, onClose: func(bool) { closed++ }}
++					}
++					return b, err
++				}
++				_, err := runWithErr(context.Background(), inv)
++				if om == noObject && err == nil {
++					t.Fatalf("the run passed with origin/main naming no object, stderr %q", stderr.String())
++				}
++				if started != 1 || closed != 1 {
++					t.Errorf("started %d batches and closed %d before returning (err %v); want one of each", started, closed, err)
++				}
++			})
++		}
++	}
++}
+diff --git a/internal/decide/object_read_guard_test.go b/internal/decide/object_read_guard_test.go
+new file mode 100644
+index 00000000..d2ba1310
+--- /dev/null
++++ b/internal/decide/object_read_guard_test.go
+@@ -0,0 +1,422 @@
++//go:build test
++
++package decide
++
++import (
++	"context"
++	"errors"
++	"os"
++	"os/exec"
++	"path/filepath"
++	"strconv"
++	"strings"
++	"testing"
++	"time"
++)
++
++// The guards of decide's object reads (git cat-file and rev-parse
++// --verify) that no other test reaches: a commit git cannot read, an
++// abbreviated ID that names more than one object, a blob read of a tree, and
++// a run stopped while a git runs.
++
++// Objects whose IDs share their first 12 hexadecimal digits. Each commit is
++// collisionCommit(n), a root commit on the empty tree; each blob is
++// collisionBlob(n). The nonces were found once by a birthday search over
++// 2^26 commits and 2^26 blobs of these forms; the tests check the shared
++// prefixes before they rely on them.
++const (
++	// collisionCommitA and collisionCommitB are two commits whose IDs start
++	// with 7971ff0c4849.
++	collisionCommitA = 8432057
++	collisionCommitB = 22240283
++	// collisionCommitC is a commit and collisionBlobC a blob whose IDs start
++	// with 98ad7864f74f.
++	collisionCommitC = 873753
++	collisionBlobC   = 54071504
++)
++
++// emptyTreeID is the ID of the tree with no entries.
++const emptyTreeID = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
++
++func collisionCommit(n int) []byte {
++	return []byte("tree " + emptyTreeID + "\nauthor A <a@example.invalid> 1 +0000\ncommitter A <a@example.invalid> 1 +0000\n\nnonce " + strconv.Itoa(n) + "\n")
++}
++
++func collisionBlob(n int) []byte {
++	return []byte("nonce " + strconv.Itoa(n) + "\n")
++}
++
++// writeObject writes data to the fixture's object database as an object of
++// kind and returns its ID.
++func (f *repoFixture) writeObject(kind string, data []byte) string {
++	f.t.Helper()
++	file := filepath.Join(f.t.TempDir(), "object")
++	if err := os.WriteFile(file, data, 0o600); err != nil {
++		f.t.Fatal(err)
++	}
++	return strings.TrimSpace(f.git("hash-object", "-t", kind, "-w", file))
++}
++
++// newRepoOnRoot returns a fixture whose branch main starts at the root
++// commit collisionCommit(rootNonce), with the work tree and index empty.
++func newRepoOnRoot(t *testing.T, rootNonce int) (*repoFixture, string) {
++	t.Helper()
++	f := newRepoFixture(t)
++	if tree := f.writeObject("tree", nil); tree != emptyTreeID {
++		t.Fatalf("empty tree = %s, want %s", tree, emptyTreeID)
++	}
++	root := f.writeObject("commit", collisionCommit(rootNonce))
++	f.git("update-ref", "refs/heads/main", root)
++	return f, root
++}
++
++// requirePrefixObjects fails t unless git lists exactly want as the objects
++// whose IDs start with prefix.
++func requirePrefixObjects(t *testing.T, f *repoFixture, prefix string, want ...string) {
++	t.Helper()
++	got := strings.Fields(f.git("rev-parse", "--disambiguate="+prefix))
++	if len(got) != len(want) {
++		t.Fatalf("objects starting with %s = %v, want %v, so the case checks nothing", prefix, got, want)
++	}
++	for _, w := range want {
++		if !strings.Contains(" "+strings.Join(got, " ")+" ", " "+w+" ") {
++			t.Fatalf("objects starting with %s = %v, want %v, so the case checks nothing", prefix, got, want)
++		}
++	}
++}
++
++// TestObjectReadUnreadableCommit checks that a branch commit whose object
++// git cannot read fails the run. The commit-graph lets git rev-list and git
++// merge-base walk past the commit whose loose object is removed, so only the
++// read of the commit object itself meets the missing object.
++func TestObjectReadUnreadableCommit(t *testing.T) {
++	t.Parallel()
++	setup := func(t *testing.T) (*repoFixture, string, string) {
++		t.Helper()
++		f, mb := setupReviewRecordsRepo(t, readTestdata(t, "markers_high.md"))
++		f.write("work.txt", []byte("step 1\n"))
++		c1 := f.commit("step 1")
++		f.write("work.txt", []byte("step 2\n"))
++		head := f.commit("step 2")
++		f.git("commit-graph", "write", "--reachable")
++		if err := os.Remove(filepath.Join(f.dir, ".git", "objects", c1[:2], c1[2:])); err != nil {
++			t.Fatal(err)
++		}
++		if got := strings.Fields(f.git("rev-list", mb+".."+head)); len(got) != 2 {
++			t.Fatalf("git rev-list without c1's object = %v, want two commits, so the case checks nothing", got)
++		}
++		probe := exec.Command("git", "cat-file", "-e", c1) //nolint:gosec // git with test fixture arguments
++		probe.Dir, probe.Env = f.dir, f.env()
++		if probe.Run() == nil {
++			t.Fatal("git still reads c1's object, so the case checks nothing")
++		}
++		return f, mb, head
++	}
++	t.Run("review-records", func(t *testing.T) {
++		t.Parallel()
++		f, mb, head := setup(t)
++		inv, stdout, stderr := f.inv(mb, "review-records", "cli-attempts", head)
++		code, err := runWithErr(context.Background(), inv)
++		if code != exitFail || !errors.Is(err, errGit) || stdout.String() != "FAIL\n" || stderr.Len() == 0 {
++			t.Errorf("got code=%d err=%v stdout=%q stderr=%q, want exit 1, FAIL alone, errGit", code, err, stdout.String(), stderr.String())
++		}
++	})
++	t.Run("high-review", func(t *testing.T) {
++		t.Parallel()
++		f, mb, _ := setup(t)
++		inv, stdout, stderr := f.inv(mb, "high-review", testPlanPath, "1", mb)
++		code, err := runWithErr(context.Background(), inv)
++		if code != exitOK || !errors.Is(err, errGit) || stdout.String() != "RUN\n" || stderr.Len() == 0 {
++			t.Errorf("got code=%d err=%v stdout=%q stderr=%q, want exit 0, RUN alone, errGit", code, err, stdout.String(), stderr.String())
++		}
++	})
++}
++
++// TestObjectReadAmbiguousPrefix checks how a record line's 12-digit ID that
++// names more than one object reads. Each case has a control without the
++// object that makes the ID ambiguous, so the record is known to count
++// otherwise.
++func TestObjectReadAmbiguousPrefix(t *testing.T) {
++	t.Parallel()
++
++	// An implementation record whose START names two commits is ignored,
++	// so the commit it would cover leaves the review to run; a failure of
++	// the run would be RUN too, so the error is checked.
++	highReview := func(t *testing.T, ambiguous bool) (string, error) {
++		t.Helper()
++		f, root := newRepoOnRoot(t, collisionCommitA)
++		f.write(contextDocRepoPath, []byte(minimalValidContext))
++		f.write(testPlanPath, readTestdata(t, "markers_high.md"))
++		mb := f.commit("init")
++		f.git("update-ref", "refs/remotes/origin/main", mb)
++		f.git("switch", "-q", "-c", "feature")
++		f.write("work.txt", []byte("step 1\n"))
++		x1 := f.commit("step 1")
++		f.commit("record\n\nImplementation model: " + root[:12] + ".." + x1[:12] + " claude-opus-4-7")
++		want := []string{root}
++		if ambiguous {
++			want = append(want, f.writeObject("commit", collisionCommit(collisionCommitB)))
++		}
++		requirePrefixObjects(t, f, root[:12], want...)
++		inv, stdout, stderr := f.inv(mb, "high-review", testPlanPath, "1", mb)
++		code, err := runWithErr(context.Background(), inv)
++		if code != exitOK {
++			t.Fatalf("code = %d, stderr %q", code, stderr.String())
++		}
++		return stdout.String(), err
++	}
++	t.Run("high-review control", func(t *testing.T) {
++		t.Parallel()
++		if out, err := highReview(t, false); out != "NONE all-high\n" || err != nil {
++			t.Errorf("got %q, %v; want NONE all-high", out, err)
++		}
++	})
++	t.Run("high-review START names two commits", func(t *testing.T) {
++		t.Parallel()
++		if out, err := highReview(t, true); out != "RUN\n" || err != nil {
++			t.Errorf("got %q, %v; want RUN with no error", out, err)
++		}
++	})
++
++	// A Cross-check fixes line whose START is the merge-base. cross-check-
++	// fixes fails when the line's range does not pass, so a START that names
++	// two commits fails the run, and a START whose ID a blob shares still
++	// names its one commit.
++	fixes := func(t *testing.T, rootNonce int, extra func(f *repoFixture) string) (int, string, error) {
++		t.Helper()
++		f, root := newRepoOnRoot(t, rootNonce)
++		f.git("switch", "-q", "-c", "feature")
++		f.write("work.txt", []byte("step 1\n"))
++		f.commit("step 1")
++		f.write("work.txt", []byte("step 2\n"))
++		c2 := f.commit("step 2")
++		head := f.commit("fixes\n\nCross-check fixes: " + root[:12] + ".." + c2[:12])
++		want := []string{root}
++		if extra != nil {
++			want = append(want, extra(f))
++		}
++		requirePrefixObjects(t, f, root[:12], want...)
++		inv, stdout, _ := f.inv(root, "review-records", "cross-check-fixes", head)
++		code, err := runWithErr(context.Background(), inv)
++		return code, stdout.String(), err
++	}
++	listed := func(t *testing.T, code int, out string, err error) {
++		t.Helper()
++		if code != exitOK || err != nil || !strings.HasPrefix(out, "LIST 2\n") {
++			t.Errorf("got code=%d err=%v stdout=%q, want exit 0 and LIST 2", code, err, out)
++		}
++	}
++	t.Run("review-records control", func(t *testing.T) {
++		t.Parallel()
++		code, out, err := fixes(t, collisionCommitA, nil)
++		listed(t, code, out, err)
++	})
++	// Each of the two commits is the root once, so a read that took either
++	// one of the two names would pass the range in one of the cases.
++	for _, pair := range [][2]int{{collisionCommitA, collisionCommitB}, {collisionCommitB, collisionCommitA}} {
++		t.Run("review-records START names two commits, root "+strconv.Itoa(pair[0]), func(t *testing.T) {
++			t.Parallel()
++			code, out, err := fixes(t, pair[0], func(f *repoFixture) string {
++				return f.writeObject("commit", collisionCommit(pair[1]))
++			})
++			if code != exitFail || !errors.Is(err, errUsage) || out != "FAIL\n" {
++				t.Errorf("got code=%d err=%v stdout=%q, want exit 1, FAIL alone, errUsage", code, err, out)
++			}
++		})
++	}
++	t.Run("review-records START names a commit and a blob", func(t *testing.T) {
++		t.Parallel()
++		code, out, err := fixes(t, collisionCommitC, func(f *repoFixture) string {
++			return f.writeObject("blob", collisionBlob(collisionBlobC))
++		})
++		listed(t, code, out, err)
++	})
++}
++
++// TestObjectReadBlobOfTree checks that a blob read of a path that names a
++// tree fails. Every caller checks first that the path is a regular file (git
++// ls-tree or git diff-tree), so no subcommand reaches this read with a tree;
++// the read is checked on its own.
++func TestObjectReadBlobOfTree(t *testing.T) {
++	t.Parallel()
++	f := newRepoFixture(t)
++	f.write("dir/file.txt", []byte("x\n"))
++	head := f.commit("init")
++	inv, _, _ := f.inv(head)
++	g := batchedClient(t, inv, f.dir, nil)
++	if out, err := g.catFileBlob(context.Background(), head, "dir"); !errors.Is(err, errGit) {
++		t.Errorf("catFileBlob of a tree = %q, %v; want errGit", out, err)
++	}
++	if out, err := g.catFileBlob(context.Background(), head, "dir/file.txt"); err != nil || string(out) != "x\n" {
++		t.Errorf("catFileBlob of a blob = %q, %v; want its content", out, err)
++	}
++}
++
++// TestObjectReadStoppedRun checks that a run whose context is cancelled
++// while one of its git commands runs fails, at each git command in turn:
++// a cancelled read never reads as an answer, such as "not found" or "not an
++// ancestor". Every git command after the cancelled one fails as well, so a
++// cancelled read misread as an answer fails this test only when no git
++// command follows it; each case ends with a read whose answer decides the
++// output. A fake git first on PATH counts its calls, and the request lines
++// a git cat-file --batch call is sent, and, at the chosen one, marks itself
++// started and waits; the test then cancels the run. It sets
++// PATH, so it does not run in parallel.
++func TestObjectReadStoppedRun(t *testing.T) {
++	realGit, err := exec.LookPath("git")
++	if err != nil {
++		t.Fatal(err)
++	}
++	bin := t.TempDir()
++	count, stopAt, started := filepath.Join(bin, "count"), filepath.Join(bin, "stop-at"), filepath.Join(bin, "started")
++	// step counts one call or request and, at the chosen one, marks the
++	// fake started and waits.
++	step := "n=$(( $(cat '" + count + "') + 1 ))\necho $n > '" + count + "'\n" +
++		"if [ \"$n\" -eq \"$(cat '" + stopAt + "')\" ]; then : > '" + started + "'; exec /bin/sleep 60; fi\n"
++	script := "#!/bin/sh\n" + step +
++		// A git cat-file --batch call also counts each request line it is
++		// sent, and waits at the chosen one before passing it on.
++		"case \" $* \" in *\" --batch \"*)\n" +
++		"while IFS= read -r q; do\n" + step + "printf '%s\\n' \"$q\"\ndone | '" + realGit + "' \"$@\"\nexit\n;;\nesac\n" +
++		"exec '" + realGit + "' \"$@\"\n"
++	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o700); err != nil { //nolint:gosec // an executable test script
++		t.Fatal(err)
++	}
++
++	cases := []struct {
++		name    string
++		failOut string
++		setup   func(t *testing.T) Invocation
++	}{
++		{
++			// A done record whose range resolves and whose later commit is
++			// excludable: SKIP, after rev-parse --verify of both IDs.
++			name:    "high-review",
++			failOut: "RUN\n",
++			setup: func(t *testing.T) Invocation {
++				t.Helper()
++				f, mb := setupHighReviewRepo(t, readTestdata(t, "markers_high.md"))
++				f.write("work.txt", []byte("step 1\n"))
++				x1 := f.commit("step 1")
++				done := "High review: done " + mb[:12] + ".." + x1[:12] + " (critical 0, major 0, minor 0)"
++				f.commit("record\n\n" + done)
++				inv, _, _ := f.inv(mb, "high-review", testPlanPath, "1", mb)
++				return inv
++			},
++		},
++		{
++			// The attempt record is in the oldest commit, so cli-attempts
++			// reads every branch commit and its last git command is the
++			// read of that commit: SOME.
++			name:    "review-records",
++			failOut: "FAIL\n",
++			setup: func(t *testing.T) Invocation {
++				t.Helper()
++				f, mb := setupReviewRecordsRepo(t, readTestdata(t, "markers_high.md"))
++				f.commit("attempt\n\nLocal CLI review: attempt started")
++				f.write("work.txt", []byte("step 1\n"))
++				head := f.commit("step 1")
++				inv, _, _ := f.inv(mb, "review-records", "cli-attempts", head)
++				return inv
++			},
++		},
++	}
++	for _, c := range cases {
++		t.Run(c.name, func(t *testing.T) {
++			inv := c.setup(t)
++			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
++			inv.Path = os.Getenv("PATH")
++			run := func(at int) (string, error) {
++				t.Helper()
++				for name, data := range map[string]string{count: "0", stopAt: strconv.Itoa(at)} {
++					if err := os.WriteFile(name, []byte(data), 0o600); err != nil {
++						t.Fatal(err)
++					}
++				}
++				_ = os.Remove(started)
++				ctx, cancel := context.WithCancel(context.Background())
++				defer cancel()
++				go func() {
++					for ctx.Err() == nil {
++						if _, err := os.Stat(started); err == nil {
++							cancel()
++							return
++						}
++						time.Sleep(5 * time.Millisecond)
++					}
++				}()
++				var stdout, stderr strings.Builder
++				inv.Stdout, inv.Stderr = &stdout, &stderr
++				_, err := runWithErr(ctx, inv)
++				return stdout.String(), err
++			}
++			whole, err := run(0)
++			if err != nil || whole == c.failOut {
++				t.Fatalf("the run without a stop = %q, %v, so the case checks nothing", whole, err)
++			}
++			data, err := os.ReadFile(count) //nolint:gosec // the fake git's counter under t.TempDir
++			if err != nil {
++				t.Fatal(err)
++			}
++			calls, err := strconv.Atoi(strings.TrimSpace(string(data)))
++			if err != nil || calls < 2 {
++				t.Fatalf("git calls = %q, %v", data, err)
++			}
++			for at := 1; at <= calls; at++ {
++				if out, err := run(at); err == nil || out != c.failOut {
++					t.Errorf("stopped at git call %d of %d: got %q, %v; want %q and an error", at, calls, out, err, c.failOut)
++				}
++			}
++		})
++	}
++}
++
++// TestObjectReadNameWithLF checks that a name holding LF, which git reads
++// as a revision (here <id>^{/<text>}, the commit reachable from <id> whose
++// message matches <text>), is not resolved: the batch does not take it, so
++// high-review fails on the safe side with RUN, though git resolves the name
++// and the run with the commit's ID prints SKIP. The name is BASE of
++// high-review, the one name decide reads as a revision without requiring
++// 40 hexadecimal characters.
++func TestObjectReadNameWithLF(t *testing.T) {
++	t.Parallel()
++	f, mb := setupHighReviewRepo(t, readTestdata(t, "markers_high.md"))
++	f.write("work.txt", []byte("step 1\n"))
++	x1 := f.commit("step 1")
++	f.commit("record\n\nHigh review: done " + mb[:12] + ".." + x1[:12] + " (critical 0, major 0, minor 0)")
++	// lfName names mb by a message search ending in the LF after "init".
++	lfName := mb + "^{/init\n}"
++	if got := strings.TrimSpace(f.git("rev-parse", "--verify", "--quiet", lfName+"^{commit}")); got != mb {
++		t.Fatalf("git resolves %q to %q, want %s, so the case checks nothing", lfName, got, mb)
++	}
++	run := func(base string) (string, error) {
++		inv, stdout, _ := f.inv(mb, "high-review", testPlanPath, "1", base)
++		_, err := runWithErr(context.Background(), inv)
++		return stdout.String(), err
++	}
++	if got, err := run(mb); err != nil || !strings.HasPrefix(got, "SKIP ") {
++		t.Fatalf("the run with BASE as an ID = %q, %v; want SKIP, so the case checks nothing", got, err)
++	}
++	if got, err := run(lfName); got != highReviewRunOut || !errors.Is(err, errGit) {
++		t.Errorf("got stdout=%q err=%v, want %q and errGit", got, err, highReviewRunOut)
++	}
++}
++
++// TestObjectReadOutsideRepository checks that an object read git fails
++// is errGit: the client runs in a directory that is not a repository, where
++// git cat-file --batch exits 128. Each read has its own client, so each
++// reaches git rather than a batch an earlier failure broke.
++func TestObjectReadOutsideRepository(t *testing.T) {
++	t.Parallel()
++	f := newRepoFixture(t)
++	inv, _, _ := f.inv(emptyTreeID)
++	dir := t.TempDir()
++	ctx := context.Background()
++	if out, err := batchedClient(t, inv, dir, nil).catFileBlob(ctx, "HEAD", "a.txt"); !errors.Is(err, errGit) {
++		t.Errorf("catFileBlob = %q, %v; want errGit", out, err)
++	}
++	s := &rrState{g: batchedClient(t, inv, dir, nil)}
++	if typ, err := s.objectType(emptyTreeID); !errors.Is(err, errGit) {
++		t.Errorf("objectType = %q, %v; want errGit", typ, err)
++	}
++}
+diff --git a/internal/devscripts/review_records_test.go b/internal/devscripts/review_records_test.go
+index 243c8706..dc208604 100644
+--- a/internal/devscripts/review_records_test.go
++++ b/internal/devscripts/review_records_test.go
+@@ -1465,6 +1465,26 @@ func coverageCases() []rrCase {
+ 		{name: "LAST_REVIEWED names no commit", setup: func(f *rrFixture) []string {
+ 			return []string{strings.Repeat("0", 40), f.head()}
+ 		}},
++		// A tree or a blob as HEAD also stops git merge-base later; a tag
++		// of a commit is stopped only by the check of HEAD's object type,
++		// since git peels it everywhere else.
++		{name: "HEAD names a tree", setup: func(f *rrFixture) []string {
++			return []string{"none", f.rev("HEAD^{tree}")}
++		}},
++		{name: "HEAD names a blob", setup: func(f *rrFixture) []string {
++			return []string{"none", f.rev("HEAD:" + rrSource)}
++		}},
++		{name: "HEAD names a tag of a commit", setup: func(f *rrFixture) []string {
++			f.work("c1")
++			f.git("tag", "-a", "-m", "tag", "head-tag", "HEAD")
++			return []string{"none", f.rev("refs/tags/head-tag")}
++		}},
++		{name: "LAST_REVIEWED names a tag of a commit", setup: func(f *rrFixture) []string {
++			f.work("c1")
++			f.git("tag", "-a", "-m", "tag", "last-tag", "HEAD")
++			f.work("c2")
++			return []string{f.rev("refs/tags/last-tag"), f.head()}
++		}},
+ 		{name: "PLAN of another form", setup: func(f *rrFixture) []string {
+ 			return rrNone(f, "../"+rrMarkersPlan)
+ 		}},
+unchanged: PASS
+````
+
 -   **AC-13（PR-3）:** PR-3 は、今のテストの準備の流れを変えていない。足したテストの前提の検査（`TestObjectReadAmbiguousPrefix` の共有する接頭辞の確かめと、2 つめのオブジェクトのない対照など）は、それぞれのコミット（`d35d21e4`・`b603ad36`）のメッセージに、守りを取り除いて失敗することとあわせて書いた。
 
 （PR-4 の記録は実装 PR の `/runplan` がここに追記する）
@@ -4838,6 +6011,7 @@ unchanged: PASS
 
 -   **やり直した理由:** 上の比べは、設計書 3.4.5 が求める「値と失敗の種類」のうち失敗の種類を比べず、`resolveShortCommit` ではまとめた読み取りが `errGit` を返したときに比べを飛ばしていた。この飛ばし方では、今のコマンドが答えを返すか「見つからない」とし、まとめた読み取りが `errGit` を返す違いを見逃す。また、その後の `8d36814b` が `verifyCommit` と `catFileBlob` の今のコマンドの経路を外したので、最後のコードで比べ直した。
 -   **比べた場所:** `/fixpr` のラウンドの中で行ったため、比べのコミットは置いていない。作業ツリーの外のクローン（HEAD は `c8a92530`）の作業ツリーに下の変更を入れ、コミットせずに走らせた。変更は、上の比べのコミット（`7a425617`）と同じく 5 つの読み取りを `...Batched` に改名し、元の名前の関数が今のコマンドも走らせて比べる。比べの後、クローンの変更は捨てた。`c8a92530` のツールのコードは、この比べのために変えていない。
+-   **人の判断（2026-12-10）:** 比べのコミットを置かないこの方法を受け入れる（1.3.3 の決定 4）。
 -   **比べたもの:** 5 つの読み取りのすべてで、答えの種類（見つかった、見つからない、`errGit`）を比べ、どちらも見つかったときは値も比べる。違えば panic で実行を止める。今のコマンドの側の種類は、まとめる前の読み方のとおりに決める。`resolveShortCommit` は終了コード 1（context が生きているとき）か 40 桁でない出力を「見つからない」、ほかの失敗を `errGit` とし、ほかの 4 つはどの失敗も `errGit` とする。`resolveShortCommit` の `errGit` の経路も、比べを飛ばさない。
 -   **飛ばしたもの（宣言した例外だけ）:**
     -   **batch に送れない問い（`canBatch` が拒むもの）:** 設計書 3.2.1 の「batch に送らない問い」と要件書 AC-19 の例外で、まとめた後は `errGit` になると決めたものである。
@@ -5180,6 +6354,26 @@ functions: changed=1 new=0 unchanged=579 deleted=0
 toolcover: PASS
 ```
 
+-   **PR を作った後のツールのコミット（`a147a784` → `65049360`、`65049360` → `8d36814b`）:** PR-3 の merge gate のレビューで記録がないと分かり、走らせた（1.3.3 の決定 2）。ステップ 3-4 と同じパッケージで比べた。`65049360` で消えた 2 つの関数は、名前を変えた関数である。
+
+```text
+base: a147a78466fc4dcdec37ddd324bcad89d0f767ea
+after: 65049360367d6500ddcb792538a5b59a9acecd2f
+pkgs: ./internal/decide ./internal/devscripts
+functions: changed=4 new=2 unchanged=574 deleted=2
+deleted: internal/decide::batchObjectType
+deleted: internal/decide::batchQuery
+toolcover: PASS
+```
+
+```text
+base: 65049360367d6500ddcb792538a5b59a9acecd2f
+after: 8d36814bac6768daa92ec94fa32636bea0f171a2
+pkgs: ./internal/decide ./internal/devscripts
+functions: changed=2 new=0 unchanged=578 deleted=0
+toolcover: PASS
+```
+
 #### ツールのコミットのコマンドの並びの比べ（`_checks/cmdtrace.sh`、AC-17）
 
 ステップ 3-3・3-4・3-6 の 3 つのコミットのすべてで `FAIL` した。人と諮り、下の分析をもとに、ツールの振る舞いの違いではないと判断した（2026-12-08）。PR を作る前のレビューの修正のコミット（`02ad0025`）と受け渡しのレビューの修正のコミット（`6e5876a0`）も `FAIL` し、同じ判断を当てた（下の出力）。
@@ -5411,6 +6605,100 @@ cmdtrace: DIFF: non-deterministic group <TMP>/yt2column-snapshots-<N>/snapshot-<
 cmdtrace: FAIL: 40 trace mismatch(es)
 ```
 
+-   **PR を作った後のツールのコミット（`a147a784` → `65049360`、`65049360` → `8d36814b`）の出力:** PR-3 の merge gate のレビューで記録がないと分かり、走らせた（1.3.3 の決定 2）。どちらも `FAIL` で、コマンドの数は BASE の 2 回と AFTER で同じ（4307）である。残った不一致は、上の分析と同じ種類（一時ディレクトリの番号による有無の不一致、`<ROOT>/internal/decide` の `git version`、`TestDecideLauncherRealDecide`、並列のサブテストの順序、共有のスナップショット）だけである。`8d36814b` の `TestHighReviewDecision` の `plan_structure_fail` の 2 つのまとまり（`001` が 2 → 5、`002` が 5 → 2）は、並列のサブテストの一時ディレクトリの番号が入れ替わったものである。2026-12-08 の判断を当てた（1.3.3 の決定 2）。
+
+````text
+base: a147a78466fc4dcdec37ddd324bcad89d0f767ea
+after: 65049360367d6500ddcb792538a5b59a9acecd2f
+packages: github.com/isseis/yt2column/internal/cmdrunner github.com/isseis/yt2column/internal/decide github.com/isseis/yt2column/internal/devscripts
+commands: base1=4307 base2=4307 after=4307 groups=511 nondeterministic=10
+nondeterministic-group: <TMP>/TestDecideLauncherOfflineAndStdlibOnlypartial_clone_fails_offli<N>/001/repo
+nondeterministic-group: <TMP>/TestDecideLauncherTreeIsolationrejects_unsafe_or_incomplete_ext<N>/001/repo
+nondeterministic-group: <TMP>/TestObjectReadAmbiguousPrefixreview-records_START_names_two_com<N>/001/repo
+nondeterministic-group: <TMP>/TestReviewRecordsCrossCheckfail-closed_context_validationzero_<N>/002/snapshot/repo
+nondeterministic-group: <TMP>/TestReviewRecordsCrossCheckheavy_and_light_pattern_overlaplite<N>/002/snapshot/repo
+nondeterministic-group: <TMP>/TestReviewRecordsCrossCheckheavy_and_light_pattern_overlappref<N>/002/snapshot/repo
+nondeterministic-group: <TMP>/TestReviewRecordsCrossCheckwork_then_merge_after_a_record_from_<N>/004/snapshot/repo
+nondeterministic-group: <TMP>/TestWorktreeStateFetchesNothing<N>/001/repo
+nondeterministic-group: <TMP>/yt2column-snapshots-<N>/snapshot-<N>/repo
+nondeterministic-group: <TMP>/yt2column-snapshots-<N>/snapshot-<N>/state/repo
+cmdtrace: DIFF: deterministic group <ROOT>/internal/decide differs between BASE (1 cmds) and AFTER (1 cmds)
+cmdtrace: DIFF: deterministic group <TMP>/TestDecideLauncherRealDecide<N>/001/repo differs between BASE (11 cmds) and AFTER (11 cmds)
+cmdtrace: DIFF: group <TMP>/TestDevscriptsFastImportMatchesLegacyhrdFixture_work_and_record<N>/001/snapshot/repo presence mismatch: base1=true base2=true after=false
+cmdtrace: DIFF: group <TMP>/TestDevscriptsFastImportMatchesLegacyhrdFixture_work_and_record<N>/002/snapshot/repo presence mismatch: base1=false base2=false after=true
+cmdtrace: DIFF: group <TMP>/TestDevscriptsFastImportMatchesLegacyhrdFixture_work_and_record<N>/007 presence mismatch: base1=true base2=true after=false
+cmdtrace: DIFF: group <TMP>/TestDevscriptsFastImportMatchesLegacyhrdFixture_work_and_record<N>/007/repo presence mismatch: base1=true base2=true after=false
+cmdtrace: DIFF: group <TMP>/TestDevscriptsFastImportMatchesLegacyhrdFixture_work_and_record<N>/008 presence mismatch: base1=false base2=false after=true
+cmdtrace: DIFF: group <TMP>/TestDevscriptsFastImportMatchesLegacyhrdFixture_work_and_record<N>/008/repo presence mismatch: base1=false base2=false after=true
+cmdtrace: DIFF: group <TMP>/TestFixtureSnapshotsMatchRebuilthrd_fixture<N>/004 presence mismatch: base1=false base2=false after=true
+cmdtrace: DIFF: group <TMP>/TestFixtureSnapshotsMatchRebuilthrd_fixture<N>/004/repo presence mismatch: base1=false base2=false after=true
+cmdtrace: DIFF: group <TMP>/TestFixtureSnapshotsMatchRebuilthrd_fixture<N>/005 presence mismatch: base1=true base2=true after=false
+cmdtrace: DIFF: group <TMP>/TestFixtureSnapshotsMatchRebuilthrd_fixture<N>/005/repo presence mismatch: base1=true base2=true after=false
+cmdtrace: DIFF: group <TMP>/TestFixtureSnapshotsMatchRebuiltrr_fixture_without_context<N>/004 presence mismatch: base1=true base2=true after=false
+cmdtrace: DIFF: group <TMP>/TestFixtureSnapshotsMatchRebuiltrr_fixture_without_context<N>/004/repo presence mismatch: base1=true base2=true after=false
+cmdtrace: DIFF: group <TMP>/TestFixtureSnapshotsMatchRebuiltrr_fixture_without_context<N>/005 presence mismatch: base1=false base2=false after=true
+cmdtrace: DIFF: group <TMP>/TestFixtureSnapshotsMatchRebuiltrr_fixture_without_context<N>/005/repo presence mismatch: base1=false base2=false after=true
+cmdtrace: DIFF: group <TMP>/TestRecomputedSameTmpDirTMPDIR=.1559141539/001/repo presence mismatch: base1=false base2=false after=true
+cmdtrace: DIFF: group <TMP>/TestRecomputedSameTmpDirTMPDIR=.4174546730/001/repo presence mismatch: base1=false base2=true after=false
+cmdtrace: DIFF: group <TMP>/TestRecomputedSameTmpDirTMPDIR=.4203812983/001/repo presence mismatch: base1=true base2=false after=false
+cmdtrace: DIFF: group <TMP>/TestRecomputedSameTmpDirTMPDIR=1578219922/001/repo presence mismatch: base1=false base2=true after=false
+cmdtrace: DIFF: group <TMP>/TestRecomputedSameTmpDirTMPDIR=3622714688/001/repo presence mismatch: base1=false base2=false after=true
+cmdtrace: DIFF: group <TMP>/TestRecomputedSameTmpDirTMPDIR=408374517/001/repo presence mismatch: base1=true base2=false after=false
+cmdtrace: DIFF: deterministic group <TMP>/TestRelayInputsNearbyCapAndDeletednearby_<N>/001/repo differs between BASE (18 cmds) and AFTER (18 cmds)
+cmdtrace: DIFF: non-deterministic group <TMP>/yt2column-snapshots-<N>/snapshot-<N>/repo multiset differs between BASE and AFTER
+cmdtrace: DIFF: non-deterministic group <TMP>/yt2column-snapshots-<N>/snapshot-<N>/state/repo multiset differs between BASE and AFTER
+cmdtrace: FAIL: 25 trace mismatch(es)
+````
+
+````text
+base: 65049360367d6500ddcb792538a5b59a9acecd2f
+after: 8d36814bac6768daa92ec94fa32636bea0f171a2
+packages: github.com/isseis/yt2column/internal/cmdrunner github.com/isseis/yt2column/internal/decide github.com/isseis/yt2column/internal/devscripts
+commands: base1=4307 base2=4307 after=4307 groups=513 nondeterministic=10
+nondeterministic-group: <TMP>/TestDecideLauncherOfflineAndStdlibOnlypartial_clone_fails_offli<N>/001/repo
+nondeterministic-group: <TMP>/TestDecideLauncherTreeIsolationrejects_unsafe_or_incomplete_ext<N>/001/repo
+nondeterministic-group: <TMP>/TestObjectReadAmbiguousPrefixreview-records_START_names_two_com<N>/001/repo
+nondeterministic-group: <TMP>/TestRelayInputsNearbyCapAndDeletednearby_<N>/001/repo
+nondeterministic-group: <TMP>/TestReviewRecordsCrossCheckheavy_and_light_pattern_overlappref<N>/002/snapshot/repo
+nondeterministic-group: <TMP>/TestReviewRecordsCrossCheckwork_then_merge_after_a_record_from_<N>/001/snapshot/repo
+nondeterministic-group: <TMP>/TestReviewRecordsCrossCheckwork_then_merge_after_a_record_from_<N>/004/snapshot/repo
+nondeterministic-group: <TMP>/TestWorktreeStateFetchesNothing<N>/001/repo
+nondeterministic-group: <TMP>/yt2column-snapshots-<N>/snapshot-<N>/repo
+nondeterministic-group: <TMP>/yt2column-snapshots-<N>/snapshot-<N>/state/repo
+cmdtrace: DIFF: deterministic group <ROOT>/internal/decide differs between BASE (1 cmds) and AFTER (1 cmds)
+cmdtrace: DIFF: group <TMP>/TestDecideLauncherExitCodesdecide_exit_1_passes_through_and_abn<N>/002 presence mismatch: base1=true base2=false after=false
+cmdtrace: DIFF: group <TMP>/TestDecideLauncherExitCodesdecide_exit_1_passes_through_and_abn<N>/002/repo presence mismatch: base1=true base2=false after=false
+cmdtrace: DIFF: group <TMP>/TestDecideLauncherNoWorktreeOrPathWrite<N>/002 presence mismatch: base1=false base2=true after=true
+cmdtrace: DIFF: group <TMP>/TestDecideLauncherNoWorktreeOrPathWrite<N>/002/repo presence mismatch: base1=false base2=true after=true
+cmdtrace: DIFF: deterministic group <TMP>/TestDecideLauncherRealDecide<N>/001/repo differs between BASE (11 cmds) and AFTER (11 cmds)
+cmdtrace: DIFF: group <TMP>/TestFixtureSnapshotsMatchRebuiltrr_fixture_without_context<N>/004 presence mismatch: base1=false base2=true after=true
+cmdtrace: DIFF: group <TMP>/TestFixtureSnapshotsMatchRebuiltrr_fixture_without_context<N>/004/repo presence mismatch: base1=false base2=true after=true
+cmdtrace: DIFF: group <TMP>/TestFixtureSnapshotsMatchRebuiltrr_fixture_without_context<N>/005 presence mismatch: base1=true base2=false after=false
+cmdtrace: DIFF: group <TMP>/TestFixtureSnapshotsMatchRebuiltrr_fixture_without_context<N>/005/repo presence mismatch: base1=true base2=false after=false
+cmdtrace: DIFF: group <TMP>/TestHighReviewDecisionall-high_agent_coveragestandard+high-rev<N>/001/snapshot/repo presence mismatch: base1=false base2=true after=true
+cmdtrace: DIFF: group <TMP>/TestHighReviewDecisionall-high_agent_coveragestandard+high-rev<N>/002/snapshot/repo presence mismatch: base1=true base2=false after=false
+cmdtrace: DIFF: group <TMP>/TestHighReviewDecisionreadings_and_failuresbad_arguments_and_g<N>/001/snapshot/repo presence mismatch: base1=false base2=true after=true
+cmdtrace: DIFF: group <TMP>/TestHighReviewDecisionreadings_and_failuresbad_arguments_and_g<N>/002/snapshot/repo presence mismatch: base1=true base2=false after=false
+cmdtrace: DIFF: group <TMP>/TestHighReviewDecisionreadings_and_failuresbad_arguments_and_g<N>/005/snapshot/repo presence mismatch: base1=false base2=true after=true
+cmdtrace: DIFF: group <TMP>/TestHighReviewDecisionreadings_and_failuresbad_arguments_and_g<N>/006/snapshot/repo presence mismatch: base1=true base2=false after=false
+cmdtrace: DIFF: deterministic group <TMP>/TestHighReviewDecisionreadings_and_failuresplan_structure_fail<N>/001/snapshot/repo differs between BASE (2 cmds) and AFTER (5 cmds)
+cmdtrace: DIFF: deterministic group <TMP>/TestHighReviewDecisionreadings_and_failuresplan_structure_fail<N>/002/snapshot/repo differs between BASE (5 cmds) and AFTER (2 cmds)
+cmdtrace: DIFF: group <TMP>/TestHighReviewDecisionvalueslow<N>/001/snapshot/repo presence mismatch: base1=true base2=false after=false
+cmdtrace: DIFF: group <TMP>/TestHighReviewDecisionvalueslow<N>/002/snapshot/repo presence mismatch: base1=false base2=true after=true
+cmdtrace: DIFF: group <TMP>/TestHighReviewDecisionvaluesstandard+high-review<N>/001/snapshot/repo presence mismatch: base1=true base2=false after=false
+cmdtrace: DIFF: group <TMP>/TestHighReviewDecisionvaluesstandard+high-review<N>/002/snapshot/repo presence mismatch: base1=false base2=true after=true
+cmdtrace: DIFF: group <TMP>/TestRecomputedSameTmpDirTMPDIR=.2864623224/001/repo presence mismatch: base1=false base2=true after=false
+cmdtrace: DIFF: group <TMP>/TestRecomputedSameTmpDirTMPDIR=.3125864418/001/repo presence mismatch: base1=false base2=false after=true
+cmdtrace: DIFF: group <TMP>/TestRecomputedSameTmpDirTMPDIR=.519069628/001/repo presence mismatch: base1=true base2=false after=false
+cmdtrace: DIFF: group <TMP>/TestRecomputedSameTmpDirTMPDIR=1783748310/001/repo presence mismatch: base1=false base2=true after=false
+cmdtrace: DIFF: group <TMP>/TestRecomputedSameTmpDirTMPDIR=3106405082/001/repo presence mismatch: base1=true base2=false after=false
+cmdtrace: DIFF: group <TMP>/TestRecomputedSameTmpDirTMPDIR=3127543103/001/repo presence mismatch: base1=false base2=false after=true
+cmdtrace: DIFF: deterministic group <TMP>/TestReviewRecordsCrossCheckheavy_and_light_pattern_overlaplite<N>/002/snapshot/repo differs between BASE (8 cmds) and AFTER (8 cmds)
+cmdtrace: DIFF: non-deterministic group <TMP>/yt2column-snapshots-<N>/snapshot-<N>/repo multiset differs between base1 and base2
+cmdtrace: DIFF: non-deterministic group <TMP>/yt2column-snapshots-<N>/snapshot-<N>/state/repo multiset differs between base1 and base2
+cmdtrace: FAIL: 31 trace mismatch(es)
+````
+
 #### 書き込みとネットワークの経路の差分を読んだ結果（AC-17）
 
 -   **ステップ 3-3（`76bf95a3`）:** 子プロセスを起こすのは `cmdrunner.Start` の中の `exec.Command` だけで、呼び出し元はこのコミットにない。ファイルの書き込みとネットワークの経路はない。
@@ -5418,6 +6706,7 @@ cmdtrace: FAIL: 40 trace mismatch(es)
 -   **ステップ 3-6（`54fda89b`）:** `resolve12` と `isAncestor` の答えを覚えるだけで、コマンドを足さない。
 -   **PR を作る前のレビューの修正（`02ad0025`）:** 子が終わった後も `watch` が文脈を見続け、文脈が先に終わったときに親の側のパイプの端を閉じるだけである。コマンドを足しも変えもせず、ファイルの書き込みとネットワークの経路はない。
 -   **受け渡しのレビューの修正（`6e5876a0`）:** `cat-file --batch` の答えの中身を読むバッファの持ち方を変えるだけで、コマンドを足しも変えもせず、ファイルの書き込みとネットワークの経路はない。
+-   **PR を作った後のツールのコミット（`65049360`・`8d36814b`）:** `65049360` は、batch の判定の関数の名前を変えるだけである。`8d36814b` は、batch に送らない問いを読む `rev-parse --verify` と `cat-file` の読み取りのコマンドを外すだけで、コマンドを足さない。どちらも、ファイルの書き込みとネットワークの経路はない。
 
 ### 7.8. `fixprguard` のツールのコミットの記録（PR-4、AC-17・AC-20・AC-21）
 
@@ -5509,4 +6798,4 @@ cmdtrace: FAIL: 40 trace mismatch(es)
 - 2026-12-06 draft への戻し：ブランチ復帰の壊し確認に、復帰そのものが失敗する場合を足し、記録を取り直すことにした（#1348）
 - 2026-12-06 承認（isseis、#1348）
 - 2026-12-09 セッション中の再承認：設計書 3.2.1 の batch に送らない問いの扱いの変更を、実装の際に決めたことに記録した（isseis、#1373）
-- 2026-12-10 draft への戻し：01_requirements.md の決定の変更に伴う（#1373）
+- 2026-12-10 draft への戻し：01_requirements.md の決定の変更に伴う；PR-3 の merge gate のレビューで、計測と比べの進め方についての人の判断を 1.3.3 に記録し、7 章の確かめを足した（#1373）
