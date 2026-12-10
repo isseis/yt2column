@@ -94,7 +94,7 @@
     -   [ ] その関数は、`issue-comments`・`line-comments`・`reviews` のどれかで `stop` か `fail` により止まる事例に限り、それより後の段に空のページを返す `Optional` の `Route` を足す（設計書 §7.2）。`repo`・`user` で止まる事例（534-558 行）には、読み取りの `Route` を足さない。`repo`・`user` の `Route` だけを持つ `ConcurrentFake` で実行する（設計書 §7.1 の AC-02 の行）。
     -   [ ] `runMentionsCtx` が、その関数の `Route` で作った `ConcurrentFake` を使うようにする。
     -   [ ] 期限を過ぎた 2 つの事例（668-679 行）は、`msInput.steps` で作った `Fake` のまま残し、`synctest.Test` の中で実行する（設計書 §7.1 の AC-02 の行）。`t.Run` と `t.Parallel` は `synctest.Test` の外の `t` で呼ぶ。`synctest.Test` に渡した関数の中では、その関数が受け取る `t` から context を作り、関数の中の `t` では `t.Run`・`t.Parallel` を呼ばない。
-    -   [ ] 各事例の入力と期待する結果（`state`・`reason`・`stage`・`mentions`、本文が出力に現れないことの確かめ）を変えない（AC-13）。`msInput` と事例の表の構造体にフィールドを足さない。今より長い名前のフィールドを足すと、`gofumpt` が既存の行の桁をそろえ直し、`test-cases` が事例の行の変更として数えるためである。
+    -   [ ] 各事例の入力と期待する結果（`state`・`reason`・`stage`・`mentions`、本文が出力に現れないことの確かめ）を変えない（AC-13）。`msInput` と事例の表の構造体にフィールドを足さない。今より長い名前のフィールドを足すと、`gofumpt` が既存のフィールドの行の桁をそろえ直し、`test-cases` が既存の宣言の中の変更として数えるためである。
     -   [ ] 付け替えた配線がテストを空回りさせないことを、直列の `PRMentions` を壊して確かめ、コミットメッセージに書く。たとえば、`reviews` の読み取りを飛ばすと、成功の事例が「呼ばれない必須の `Route`」で失敗することである。
 -   **完了条件:** `PRMentions` を直列のまま変えずに、`go test -tags test -race ./internal/fixprguard/...` が通る。
 
@@ -114,11 +114,11 @@
     -   [ ] マージの基点と比べるコミットを引数で受け取り、2 つのコミットの間の差分について次の 4 つの確かめを行うスクリプトを書く。各確かめの結果を 1 行ずつ出し、通ったかを終了コードで示す。一時スクリプトに必須の 4 つの性質（目的のものを検出する、正常なときに検出しない、決められないときは通ったと報告しない、呼び出し元を汚さない。[requirements_process.md](../../dev/conventions/requirements_process.md) §4「Temporary scripts (`_checks/`)」）だけを持たせ、それを超える防御は入れない。
         -   `scope`: `internal/` と `cmd/` の下で変わったファイルが、次の 6 つに限られること。`internal/fixprguard/mentions.go`、`internal/fixprguard/mentions_test.go`、`cmd/fixprguard/test_helpers.go`、`cmd/fixprguard/main_test.go`、`internal/cmdrunner/testutil/mocks.go`、`internal/cmdrunner/testutil/mocks_test.go`。`cmd/fixprguard` のテストでないコードと `internal/fixprguard/types.go`（プロトコル番号）が変わらないことも、これで確かめる。変わったファイルの一覧も出す。
         -   `output-types`: マージの基点の `internal/fixprguard/mentions.go` の、出力の型と JSON のメンバ名と値の定義（`e1feb2d5` では 56-187 行。`type MentionScanRequest struct {` の行から `MentionScanResult` の型を閉じる行まで）が、比べるコミットの `mentions.go` に、同じ並びのまま連続して含まれること。範囲は行番号でなく、この 2 つの行で見つける。どちらかが見つからないときは通らないと報告する。
-        -   `reads-only`: マージの基点の `internal/fixprguard/mentions.go` から削られた行が、`PRMentions` の関数の中（`func PRMentions(` の行から、その次の関数の見出しの行の前まで）だけにあること（AC-08）。足された行は数えない。足した関数が 3 つの読み取りを進める処理に限られることは、PR-2 のレビューで読む。
+        -   `reads-only`: `internal/fixprguard/mentions.go` で変わった行が、次の範囲だけにあること（AC-08）。削られた行は、`PRMentions` の関数の中（`func (g *GitHub) PRMentions(` の行から、その関数を閉じる行まで）だけにある。足された行は、`PRMentions` の関数の中か、マージの基点にあるどの宣言（関数と、トップレベルの `const`・`var`・`type` の宣言。`import` の宣言を除く）にも入らない場所（新しい関数や型、`import` の宣言の中）だけにある。新しく足した関数や型が 3 つの読み取りを進める処理に限られることは、PR-2 のレビューで読む。
         -   `test-cases`: 既存のテストの事例の入力と期待する結果の行が変わらないこと（AC-13・AC-10）。削られた行と足された行の両方を数える。
-            -   `internal/fixprguard/mentions_test.go`: マージの基点にある関数の中で変わった行が、次の 2 か所の中だけにあること。(a) 偽の runner を組み立てる関数（`msInput` の手順を作るメソッド、`runMentions`、`runMentionsCtx`）。(b) `TestPRMentionsErrors` の事例を実行する部分（事例の表の後の `t.Run(tc.name, ...)` の行から関数の終わりまで）。事例の表と、ほかの既存のテストの関数の行は許さない。どの既存の関数にも入らない足された行（新しい関数）は数えない。
+            -   `internal/fixprguard/mentions_test.go`: 削られた行が次の 2 か所の中だけにあり、足された行が次の 2 か所の中か、マージの基点にあるどの宣言（関数と、トップレベルの `const`・`var`・`type` の宣言。`import` の宣言を除く）にも入らない場所（新しい関数、`import` の宣言の中）だけにあること。(a) 偽の runner を組み立てる関数（`msInput` の手順を作るメソッド、`runMentions`、`runMentionsCtx`）。(b) `TestPRMentionsErrors` の事例を実行する部分（事例の表の後の `t.Run(tc.name, ...)` の行から関数の終わりまで）。事例の表、ほかの既存のテストの関数の行、事例の入力に使うトップレベルの宣言（`const` の宣言、`defaultMentionRequests`、`msComment`・`msReview`・`msInput` の型など）の行は許さない。
             -   `cmd/fixprguard/main_test.go`: 変わった行が、`TestMentionsRun` の最初の `t.Run(tc.name, ...)` の行から、次の `for _, tc := range` の行の前までだけにあること。期待する出力（`want`）を持つ事例の表の行は許さない。
-            -   範囲は行番号でなく、関数の見出しの行、その次の関数の見出しの行、`t.Run(tc.name` の行、`for _, tc := range` の行で見つける。削られた行の範囲はマージの基点のファイルで、足された行の範囲は比べるコミットのファイルで、同じ行を手がかりに見つける。手がかりの行が見つからないときは通らないと報告する。
+            -   範囲は行番号でなく、宣言の見出しの行（`func `・`const `・`var `・`type ` で始まる行）、その宣言を閉じる 1 桁目の `}` か `)` の行（1 行で終わる宣言はその行だけ）、`t.Run(tc.name` の行、`for _, tc := range` の行で見つける。`reads-only` の範囲も同じ手がかりで見つける。削られた行の範囲はマージの基点のファイルで、足された行の範囲は比べるコミットのファイルで、同じ行を手がかりに見つける。手がかりの行が見つからないときは通らないと報告する。
             -   (a) と (b) の中の変更が事例の意味を変えていないこと（たとえば結果の比べ方を弱めていないこと）は、この確かめでは分からないので、PR のレビューで読む（§7.1 の AC-13 の行の manual）。
     -   [ ] 実装の途中で、6 つ以外のファイルを変える必要や、`test-cases` が許す範囲の外の行を削る必要が出たときは、スクリプトを広げずに、決定の変更として人に問う。
     -   [ ] 各確かめが少なくとも 1 つの壊し方で失敗することを確かめ、§7.2 の壊しの記録に書く。
