@@ -797,7 +797,11 @@ func TestMentionsRun(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			r := newTestRun(t, t.TempDir(), t.TempDir(), tc.steps)
+			routes := make([]cmdrunnertestutil.Route, len(tc.steps))
+			for i, step := range tc.steps {
+				routes[i] = cmdrunnertestutil.Route{Step: step}
+			}
+			r := newTestRunWithGH(t, t.TempDir(), t.TempDir(), cmdrunnertestutil.NewConcurrentFake(t, routes...))
 			if code := r.Run(t, line...); code != exitContinue {
 				t.Fatalf("exit %d, want %d (%s)", code, exitContinue, r.Stderr)
 			}

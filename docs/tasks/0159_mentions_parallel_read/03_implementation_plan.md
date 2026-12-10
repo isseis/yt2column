@@ -102,9 +102,9 @@
 
 -   **変更対象ファイル:** `cmd/fixprguard/test_helpers.go`、`cmd/fixprguard/main_test.go`
 -   **作業内容:**
-    -   [ ] `test_helpers.go` に、`gh` に任意の `cmdrunner.InputRunner` を渡して `testRun` を作る補助を足す。`newTestRun` は、`cmdrunnertestutil.New(t, gh...)` をその補助に渡す形に書き替え、`env` を組み立てる場所を 1 つにする。`newTestRun` の引数と振る舞いは変えない。
-    -   [ ] `TestMentionsRun` の `ok` と `unreadable_exits_0` の 2 つの事例が、`gh` に `ConcurrentFake` を渡すようにする（設計書 §7.2）。期待する出力と、本文が漏れないことの確かめは変えない。
-    -   [ ] `main_test.go` のほかのテストを変えない。
+    -   [x] `test_helpers.go` に、`gh` に任意の `cmdrunner.InputRunner` を渡して `testRun` を作る補助を足す。`newTestRun` は、`cmdrunnertestutil.New(t, gh...)` をその補助に渡す形に書き替え、`env` を組み立てる場所を 1 つにする。`newTestRun` の引数と振る舞いは変えない。
+    -   [x] `TestMentionsRun` の `ok` と `unreadable_exits_0` の 2 つの事例が、`gh` に `ConcurrentFake` を渡すようにする（設計書 §7.2）。期待する出力と、本文が漏れないことの確かめは変えない。
+    -   [x] `main_test.go` のほかのテストを変えない。
 -   **完了条件:** `go test -tags test -race ./cmd/fixprguard/...` が通る。
 
 #### ステップ 2-3: 差分の範囲を確かめる一時スクリプト
