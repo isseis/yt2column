@@ -3,10 +3,12 @@
 package cmdrunnertestutil
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // recorder turns a Fatalf into a panic the test can recover, so the fake's own
@@ -136,5 +138,67 @@ func TestFakeRecordsStdinCopy(t *testing.T) {
 	}
 	if string(f.Stdin[0]) != "first" || string(f.Stdin[1]) != "other" {
 		t.Errorf("Stdin = %q, want [first other]", f.Stdin)
+	}
+}
+
+// expired is a context whose deadline has already passed.
+func expired(t *testing.T) context.Context {
+	t.Helper()
+	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	t.Cleanup(cancel)
+	return ctx
+}
+
+func TestDeadlineRefusesDoneContext(t *testing.T) {
+	// A Fake with no steps fails the test on any call, so a refused call is
+	// one that never reached it.
+	d := NewDeadline(New(t))
+	for name, call := range map[string]func() ([]byte, error){
+		"run":       func() ([]byte, error) { return d.Run(expired(t), "gh", "pr") },
+		"run_input": func() ([]byte, error) { return d.RunInput(expired(t), []byte("in"), "gh", "pr") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			out, err := call()
+			if !errors.Is(err, context.DeadlineExceeded) || out != nil {
+				t.Errorf("got %q, %v; want nil output and context.DeadlineExceeded", out, err)
+			}
+		})
+	}
+}
+
+func TestDeadlinePassesLiveCalls(t *testing.T) {
+	f := New(t, Step{Name: "git", Args: []string{"status"}, Out: "clean"}, Step{Name: "gh", Args: []string{"pr"}, Out: "x"})
+	d := NewDeadline(f)
+	if out, err := d.Run(t.Context(), "git", "status"); err != nil || string(out) != "clean" {
+		t.Errorf("Run = %q, %v; want clean", out, err)
+	}
+	if out, err := d.RunInput(t.Context(), []byte("in"), "gh", "pr"); err != nil || string(out) != "x" {
+		t.Errorf("RunInput = %q, %v; want x", out, err)
+	}
+	if f.Stdin[0] != nil || string(f.Stdin[1]) != "in" {
+		t.Errorf("Stdin = %q, want [nil in]", f.Stdin)
+	}
+}
+
+func TestDeadlineWaitsAtNamedCall(t *testing.T) {
+	for name, input := range map[string][]byte{"run": nil, "run_input": []byte("in")} {
+		t.Run(name, func(t *testing.T) {
+			f := New(t, Step{Name: "a", Out: "first"}, Step{Name: "b", Out: "hung"})
+			d := NewDeadline(f, 2)
+			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+			defer cancel()
+			if out, err := d.RunInput(ctx, input, "a"); err != nil || string(out) != "first" {
+				t.Fatalf("call 1 = %q, %v; want first", out, err)
+			}
+			// Call 2 reaches the fake, which checks it, and then waits for
+			// the deadline instead of returning the fake's output.
+			out, err := d.RunInput(ctx, input, "b")
+			if !errors.Is(err, context.DeadlineExceeded) || out != nil {
+				t.Errorf("call 2 = %q, %v; want nil output and context.DeadlineExceeded", out, err)
+			}
+			if len(f.Stdin) != 2 {
+				t.Errorf("fake saw %d calls, want 2", len(f.Stdin))
+			}
+		})
 	}
 }

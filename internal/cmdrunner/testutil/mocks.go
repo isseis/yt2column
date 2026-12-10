@@ -5,7 +5,10 @@ package cmdrunnertestutil
 
 import (
 	"context"
+	"fmt"
 	"slices"
+	"strings"
+	"sync"
 
 	"github.com/isseis/yt2column/internal/cmdrunner"
 )
@@ -86,4 +89,65 @@ func (f *Fake) Done() {
 	if f.index != len(f.steps) {
 		f.t.Fatalf("ran %d of %d scripted commands", f.index, len(f.steps))
 	}
+}
+
+// Deadline wraps a runner the way the real runner treats a done context, which
+// Fake does not look at.
+//
+// Contract: a call made with a done context never reaches the wrapped runner
+// and returns an error wrapping ctx.Err(), as the real runner starts no
+// command then; a call with a live context goes to the wrapped runner as it
+// is. A call whose 1-based number is in the waitAt list stands for a command
+// that hangs: it goes to the wrapped runner (so a Fake still checks its name
+// and arguments), then blocks until the context is done and returns an error
+// wrapping ctx.Err(), discarding the wrapped runner's result. Calls are
+// counted across Run and RunInput, a refused call included.
+type Deadline struct {
+	inner  cmdrunner.InputRunner
+	waitAt map[int]struct{}
+
+	mu    sync.Mutex
+	calls int
+}
+
+var _ cmdrunner.InputRunner = (*Deadline)(nil)
+
+// NewDeadline wraps inner; waitAt lists the calls that hang until the
+// context is done.
+func NewDeadline(inner cmdrunner.InputRunner, waitAt ...int) *Deadline {
+	d := &Deadline{inner: inner, waitAt: make(map[int]struct{}, len(waitAt))}
+	for _, n := range waitAt {
+		d.waitAt[n] = struct{}{}
+	}
+	return d
+}
+
+// Run implements cmdrunner.Runner.
+func (d *Deadline) Run(ctx context.Context, name string, args ...string) ([]byte, error) {
+	return d.RunInput(ctx, nil, name, args...)
+}
+
+// RunInput implements cmdrunner.InputRunner.
+func (d *Deadline) RunInput(ctx context.Context, stdin []byte, name string, args ...string) ([]byte, error) {
+	d.mu.Lock()
+	d.calls++
+	_, hang := d.waitAt[d.calls]
+	d.mu.Unlock()
+	cmdline := name + " " + strings.Join(args, " ")
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", cmdline, err)
+	}
+	if !hang {
+		if stdin == nil {
+			return d.inner.Run(ctx, name, args...)
+		}
+		return d.inner.RunInput(ctx, stdin, name, args...)
+	}
+	if stdin == nil {
+		_, _ = d.inner.Run(ctx, name, args...)
+	} else {
+		_, _ = d.inner.RunInput(ctx, stdin, name, args...)
+	}
+	<-ctx.Done()
+	return nil, fmt.Errorf("%s: %w", cmdline, ctx.Err())
 }

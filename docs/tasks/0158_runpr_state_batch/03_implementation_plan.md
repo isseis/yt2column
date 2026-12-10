@@ -100,10 +100,10 @@
 #### ステップ 1-1: テストの実行器の包み
 
 -   **変更するファイル:** `internal/cmdrunner/testutil/mocks.go`、`internal/cmdrunner/testutil/mocks_test.go`、`docs/dev/conventions/package_reference.md`（`internal/cmdrunner/testutil` の行）
--   [ ] `Run` と `RunInput` の両方を包む実行器を足す（1.3 の「テストの偽の `gh`」）。期限の切れた文脈では、元の実行器を呼ばずに `ctx.Err()` を包んだ誤りを返す。期限の前は元の実行器にそのまま渡す。
--   [ ] 同じ包みに、指定した回の呼び出しで文脈が終わるまで待ち、`ctx.Err()` を包んだ誤りを返す指定を持たせる。上限が実行の途中で過ぎる場合を、時計に頼らずに作るためである（ステップ 1-4・2-4）。
--   [ ] `Run` と `RunInput` のそれぞれで、期限の切れた文脈では `Fake` の手順を消費しないこと、返す誤りが `errors.Is(err, context.DeadlineExceeded)` に当たること、期限の前は元の実行器に呼び出しを渡すこと、指定した回で待って文脈の誤りを返すことをテストする。
--   [ ] `package_reference.md` の `internal/cmdrunner/testutil` の行に、この包みを足す。
+-   [x] `Run` と `RunInput` の両方を包む実行器を足す（1.3 の「テストの偽の `gh`」）。期限の切れた文脈では、元の実行器を呼ばずに `ctx.Err()` を包んだ誤りを返す。期限の前は元の実行器にそのまま渡す。
+-   [x] 同じ包みに、指定した回の呼び出しで文脈が終わるまで待ち、`ctx.Err()` を包んだ誤りを返す指定を持たせる。上限が実行の途中で過ぎる場合を、時計に頼らずに作るためである（ステップ 1-4・2-4）。
+-   [x] `Run` と `RunInput` のそれぞれで、期限の切れた文脈では `Fake` の手順を消費しないこと、返す誤りが `errors.Is(err, context.DeadlineExceeded)` に当たること、期限の前は元の実行器に呼び出しを渡すこと、指定した回で待って文脈の誤りを返すことをテストする。
+-   [x] `package_reference.md` の `internal/cmdrunner/testutil` の行に、この包みを足す。
 
 #### ステップ 1-2: 要求の公開の検査
 
