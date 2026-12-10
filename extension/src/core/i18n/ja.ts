@@ -210,6 +210,8 @@ export const ja: Catalog = {
       text: "記事は完成しましたが、拡張が保持できませんでした。記事を持っているのはこのページだけで、読み込み直すか閉じると失われます。",
       steps: ["今のうちに保存するかコピーしてください。"],
     },
+    lengthWarning: (bodyChars, limit) =>
+      `本文が ${formatCount(bodyChars, "ja")} 文字で、上限の ${formatCount(limit, "ja")} 文字を超えています。`,
     existing: {
       text: "このビューアは、同じ動画の既存の記事を表示しています。現在の選択範囲から生成した記事ではありません。",
       steps: [
