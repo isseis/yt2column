@@ -244,6 +244,23 @@ func TestConcurrentFakeAnswersByNameAndArgsNotOrder(t *testing.T) {
 	}
 }
 
+func TestConcurrentFakeNoArgumentsDiffersFromOneEmptyArgument(t *testing.T) {
+	r := &errRecorder{}
+	f := NewConcurrentFake(r,
+		Route{Step: Step{Name: "a", Out: "none"}},
+		Route{Step: Step{Name: "a", Args: []string{""}, Out: "empty"}},
+	)
+	if out, err := f.Run(t.Context(), "a", ""); err != nil || string(out) != "empty" {
+		t.Errorf("a \"\" = %q, %v; want the empty-argument route", out, err)
+	}
+	if out, err := f.Run(t.Context(), "a"); err != nil || string(out) != "none" {
+		t.Errorf("a = %q, %v; want the no-argument route", out, err)
+	}
+	if r.count() != 0 {
+		t.Errorf("reports = %q, want none", r.reports)
+	}
+}
+
 func TestConcurrentFakeOptionalRouteNeedsNoCall(t *testing.T) {
 	r := &errRecorder{}
 	f := NewConcurrentFake(r, Route{Step: Step{Name: "a"}, Optional: true})

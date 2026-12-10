@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -145,9 +146,10 @@ type ConcurrentFake struct {
 var _ cmdrunner.InputRunner = (*ConcurrentFake)(nil)
 
 // routeKey identifies a command by its name and arguments. NUL cannot occur in
-// a command line argument, so distinct commands never share a key.
+// a command line argument, and the argument count keeps no arguments apart from
+// one empty argument, so distinct commands never share a key.
 func routeKey(name string, args []string) string {
-	return name + "\x00" + strings.Join(args, "\x00")
+	return name + "\x00" + strconv.Itoa(len(args)) + "\x00" + strings.Join(args, "\x00")
 }
 
 // NewConcurrentFake returns a ConcurrentFake that answers routes. Done also

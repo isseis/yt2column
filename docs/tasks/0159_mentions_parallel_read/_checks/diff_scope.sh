@@ -1,7 +1,7 @@
 #!/bin/sh
 # Temporary check for task 0159: the diff between the merge base and a commit
 # of the PR stays within the places the plan allows.
-# Usage: diff_scope.sh <compared-commit>   (run from the repository root)
+# Usage: diff_scope.sh <compared-commit>   (from any directory of the work tree)
 # Prints one line per check and exits 0 only when all four pass.
 set -u
 LC_ALL=C
@@ -11,6 +11,7 @@ if [ $# -ne 1 ]; then
 	echo "usage: $0 <compared-commit>" >&2
 	exit 2
 fi
+cd "$(git rev-parse --show-toplevel)" || exit 2 # pathspecs below are relative to the top
 cmp_commit=$(git rev-parse --verify "$1^{commit}") || exit 2
 git rev-parse --verify -q "refs/remotes/origin/main^{commit}" >/dev/null || exit 2
 base=$(git merge-base origin/main "$cmp_commit") || exit 2
@@ -87,14 +88,15 @@ until_for() { # file decls-file prefix pattern
 # changes prints "D <line>" for each base line a diff removes and "A <line>"
 # for each line of the compared file it adds.
 changes() { # path
-	git diff -U0 --no-color --no-renames "$base" "$cmp_commit" -- "$1" | awk '
+	git diff -U0 --no-color --no-ext-diff --no-renames "$base" "$cmp_commit" -- "$1" >"$tmp/diff.out" || return 1
+	awk '
 	/^@@ / {
 		split($2, a, ","); split($3, b, ",")
 		as = substr(a[1], 2) + 0; ac = (a[2] == "") ? 1 : a[2] + 0
 		bs = substr(b[1], 2) + 0; bc = (b[2] == "") ? 1 : b[2] + 0
 		for (i = 0; i < ac; i++) print "D\t" as + i
 		for (i = 0; i < bc; i++) print "A\t" bs + i
-	}'
+	}' "$tmp/diff.out"
 }
 
 # judge reads the base declarations, the compared file'"'"'s declarations, and
@@ -131,7 +133,7 @@ judge() { # base-decls new-decls changes base-ranges new-ranges allow-new
 }
 
 # --- scope ---------------------------------------------------------------
-if files=$(git diff --name-only --no-renames "$base" "$cmp_commit" -- internal cmd); then
+if files=$(git diff --name-only --no-ext-diff --no-renames "$base" "$cmp_commit" -- internal cmd); then
 	extra=$(printf '%s\n' "$files" | grep -v -F -x -e '' -e "$M" -e "$MT" -e "$TH" -e "$MAIN" -e "$MOCK" -e "$MOCKT")
 	echo "changed files under internal/ and cmd/:"
 	printf '%s\n' "$files" | sed 's/^/  /' | cat -v
