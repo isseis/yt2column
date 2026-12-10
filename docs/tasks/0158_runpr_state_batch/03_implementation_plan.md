@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-10 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-10 |
+| Reviewer | isseis |
 | Comments | - |
 
 ---
@@ -457,3 +457,9 @@ PR-3 の自動送信が `hold` なのは、PR-2 のマージと PR-3 の `/runpl
 -   本書のレビューと承認の後、`/runplan 0158` で PR-1 から実装する。
 -   PR-2 のマージの後、利用者が `main` から `make install-fixprguard` を実行し、PR-3 を始める。
 -   #1378（`mentions` の読み取りの並列化）の後、項目を並べて読むかを決める（設計書 9 章）。
+
+---
+
+## 変更履歴
+
+- 2026-12-10 承認（isseis、#1394）
