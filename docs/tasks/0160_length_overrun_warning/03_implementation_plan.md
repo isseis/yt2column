@@ -292,7 +292,7 @@ writer・CLI・extjob・開発用の fake は同じ PR に入れる（設計書 
 -   **変更対象ファイル:** `docs/dev/adr/0002-post-generation-steps.md`
 -   **作業内容:**
     -   [x] PR を作る前に、`git grep -nE 'issues/1303([^0-9]|$)' origin/main -- docs/dev/adr/` で食い違いの項を探して読む（[ADR の規約](../../dev/conventions/adr.md)「Discrepancy statements」）。
-    -   [x] ADR-0002 の「食い違い」の項を、コード（`internal/writer`）は決定に合ったので除き、残る文書（cli.md・generation.md・project_overview.md・production_profile.md・claude_output_limit.md・INSTALL.md。要件書 AC-26 の挙げる箇所）だけを述べる形に書き換える。編集上の訂正の第 2 種なので、ADR の規約の「Editorial corrections」の記録のとおり、コミットメッセージに `Editorial correction: ` で始まる訂正の行を書き、PR の説明に訂正の段落を書く。
+    -   [x] ADR-0002 の「食い違い」の項を、コード（`internal/writer`）は決定に合ったので除き、残る文書（cli.md・generation.md・project_overview.md・production_profile.md・claude_output_limit.md・INSTALL.md。要件書 AC-25・AC-26 の挙げる箇所）だけを述べる形に書き換える。編集上の訂正の第 2 種なので、ADR の規約の「Editorial corrections」の記録のとおり、コミットメッセージに `Editorial correction: ` で始まる訂正の行を書き、PR の説明に訂正の段落を書く。
 -   **完了条件:** 項がコードを挙げず、残る文書を挙げる。
 
 #### ステップ 2-8: グリーンゲートと記録
