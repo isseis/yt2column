@@ -54,7 +54,7 @@
 -   **構築のガード:** `internal/fixprguard/construction_test.go:17-31` の `restrictedConstructors` と `zeroLiteralAllowed` が、ゼロ値を使えない型の構築を許す関数を列挙する。ガードはメソッドを構築を許す関数として数えない（`construction_test.go:179-181` の注釈と、自己テストの `method_named_like_constructor` の行（`:324`））。そのため、`BaseHead` の値は非公開の普通の関数で作り、`ReadBaseHead` はそれを呼ぶ。欄の読み書きは `restrictedFields`（`:45` から）と `restrictedFieldOwners`（`:144-153`）で守り、許す関数の外では報告させる。ゼロ値は「拒否された比べのもと」なので、空のリテラルは許す（ステップ 1-3）。本書はこのガードで構築を守る形を採り、構築と書き込みの形ごとに自己テストの行を足す。`BaseHead` を葉のパッケージに移す形は採らない。`ReadBaseHead` が `GitHub` のメソッドで、同じパッケージの読み取りを使うためである。
 -   **引数の解釈:** 知らないサブコマンドは詳細のない `errUsage` で拒否される（`cmd/fixprguard/main.go:361-364`）。位置引数の数の誤りも詳細のない `errUsage` である（`main.go:409`）。後者に詳細を付ける（ステップ 2-2）。繰り返せるフラグは `multiFlags`（`main.go:304-313`）に並ぶ。`read`・`review`・`review-request` を足す。
 -   **`env`:** `env`（`main.go:251-261`）に、全体の上限の欄はない。欄を足し、`osEnv`（`main.go:273-288`）が定数の 8 分を入れる（設計書 3.5）。
--   **`specs` を一巡するテスト:** `TestGhTargetEnvRejected`（`cmd/fixprguard/main_test.go:238`）と、`TestProtocolMismatch` が使う `validArgs`（`main_test.go:30`）は、`specs` のすべてのサブコマンドに行を求める。`pr-state` の行を足す（ステップ 2-3）。
+-   **`specs` を一巡するテスト:** `TestGhTargetEnvRejected`（`cmd/fixprguard/main_test.go:238`）は、`specs` のうち `gh` を使うすべてのサブコマンドに行を求める。`pr-state` の行を足す（ステップ 2-3）。一方、`TestProtocolMismatch` と `TestReviewerFlag`（`main_test.go:89-110`）が使う `validArgs`（`main_test.go:30`）は、`specs` のすべての行を求めない（`relay-*` の行はない）。`TestReviewerFlag` は、`validArgs` の各行について、`--reviewer` を必ず求めるか必ず拒否するかを `parse` で確かめる。`pr-state` の `--reviewer` は `--read list` のときだけ必要で、その組み合わせは `parse` の後の形の検査が確かめるので、`pr-state` の行はこのテストに合わない。そのため `validArgs` には `pr-state` の行を足さない（ステップ 2-3）。
 -   **テストの偽の `gh`:** `cmdrunnertestutil.Fake.RunInput`（`internal/cmdrunner/testutil/mocks.go:61`）は文脈を見ない。一方、本物の実行器は、`exec.CommandContext`（`internal/cmdrunner/runner.go:146`）と `runGroup` の確かめ（`:181`）により、期限の切れた文脈ではコマンドを起動せずに `ctx.Err()` を包んだ誤りを返す。設計書 3.5 の「上限を過ぎた後にまだ呼んでいない項目は `gh` を起動しない」をテストで確かめるには、この振る舞いを再現する包みが必要である（ステップ 1-1）。
 -   **テストの補助（そのまま使う）:** `internal/fixprguard/test_helpers.go` の `newTestGitHub`・`headStep`・`repoStep`・`includeStep`・`permissionStep`、`cmd/fixprguard/test_helpers.go` の `newTestRun`・`args`・`ghStep`・`headStep`・`repoStep` を使う。新しい補助は、必要になった分だけ同じファイルに足す。
 -   **単独のサブコマンドの既存のテスト（変えない）:** `TestInteractionLimitsRun`（`main_test.go:482`）、`TestReviewStateRun`（`:600`）、`TestMentionsRun`（`:751`）、`TestCIChecksRun`（`:841`）、`TestCIChecks`（`internal/fixprguard/ci_checks_test.go:39`）、`TestHeadRequiresSameRepository`（`internal/fixprguard/github_test.go:116`）、`TestPRMentions`（`mentions_test.go:231`）。要件書 AC-18 の確かめに使う。
@@ -62,11 +62,11 @@
     -   `internal/devguard/fixpr_docs_test.go`: `TestRunprDocContract/head_before_checkout`（`:158-172`）、`TestFixprguardCallSites`（`:283-342`）
     -   `cmd/fixprguard/docs_test.go`: `checkDocumentedReviewer`（`:279-322`）、`TestDocumentedInvocationsParse`（`:353-385`）、`TestCheckDocumentedReviewer`（`:387-421`）、`TestGuideDescribesReviewerList`（`:471-505`）
     -   `TestGuideDescribesReviewerList` は、`--reviewer` を受け付けるサブコマンドのすべてについて、ガイドの見出しに `--reviewer LOGIN ...` を求める。`pr-state` は `list` の項目のために `--reviewer` を繰り返し受け付けるので、PR-2 でガイドの `pr-state` の見出しにこれを書く。
--   **文書の呼び出しと言及:** 次の検索で、`fixprguard` を前に付けた状態確認のサブコマンドの名指しを列挙した。この検索は、バッククォートで囲んだサブコマンドの名前だけの言及（`runpr.md` のステップ 1 と 4 の head の比べなど）を拾わない。それらは、設計書 4.3・6.1 が切り替えを求める箇所として、ステップ 3-1 で直す。`rg -n 'fixprguard (head|interaction-limits|mentions|review-state|list|ci-checks)\b' .claude/commands docs/dev/guides CLAUDE.md AGENTS.md .agents`
+-   **文書の呼び出しと言及:** 次の検索で、`fixprguard` を前に付けた状態確認のサブコマンドの名指しを列挙した。この検索は、バッククォートで囲んだサブコマンドの名前だけの言及（`runpr.md` のステップ 3 と 4 の head の比べなど）を拾わない。それらは、設計書 4.3・6.1 が切り替えを求める箇所として、ステップ 3-1 で直す。`rg -n 'fixprguard (head|interaction-limits|mentions|review-state|list|ci-checks)\b' .claude/commands docs/dev/guides CLAUDE.md AGENTS.md .agents`
     -   `runpr.md` のコードブロックの呼び出し: `:280`・`:305`・`:553`・`:562`・`:649`・`:733`・`:930`・`:931`・`:1147`・`:1552`・`:1576`・`:1577`・`:1641`。
     -   `runpr.md` の本文の言及: `:148`・`:153`・`:160`・`:165`・`:515`・`:568`・`:675`・`:755`・`:1024`・`:1259`・`:1593`・`:1637`・`:1697`・`:1753`。冒頭の説明（`:16-34`）とプレースホルダーの説明（`:44-63`）も、サブコマンドを名指しする。
-    -   `fixpr.md`: 呼び出し `:423`・`:447`、言及 `:427`。
-    -   ほかの文書: `.claude/commands/_lib/simple-process.md:399`・`:487`、`.claude/commands/_lib/pr-review-escalation.md:63-65`・`:90`（`:65` は名前だけの言及）。ADR は上の検索の範囲の外なので、`docs/dev/adr` を同じ形で別に検索した。ADR-0015 の `0015-untrusted-review-threads.md:58`・`:67`・`:147` と ADR-0013 の `0013-review-setup.md:84` は、`/runpr` と `/fixpr` が単独のサブコマンドで読むという今の記述で、ステップ 3-3 で直す。ADR-0013 の `:273`・`:340`・`:360`・`:374`・`:377` と ADR-0015 の `:164` は、サブコマンドの振る舞いや過去の経緯の記述で、単独のサブコマンドが残るので変えない。
+    -   `fixpr.md`: 呼び出し `:423`・`:447`、言及 `:427`。上の検索が拾わない名前だけの言及として、最初の呼び出しを書く文（`:117-119`）と、「Authorization」の Phase 0 の読み取りの説明（`:158-163`）もある。
+    -   ほかの文書: `.claude/commands/_lib/simple-process.md:399`・`:487`、`.claude/commands/_lib/pr-review-escalation.md:63-65`・`:90`（`:65` は名前だけの言及）。ADR は上の検索の範囲の外なので、`docs/dev/adr` を同じ形で別に検索した。ADR-0015 の `0015-untrusted-review-threads.md:58`・`:67`・`:147` と ADR-0013 の `0013-review-setup.md:84`・`:360` は、`/runpr` と `/fixpr` が単独のサブコマンドで読むという今の記述で、ステップ 3-3 で直す。ADR-0013 の `:273`・`:340`・`:374`・`:377` と ADR-0015 の `:164` は、サブコマンドの振る舞いや過去の経緯の記述で、単独のサブコマンドが残るので変えない。
     -   変えない文書: `CLAUDE.md:321`・`:570-572` は、`review-state` と `mentions` の読み取り（`review_state.go` と `mentions.go`）を例外として名指しする。`pr-state` の項目も同じ関数で読むので、文は正しいままである（設計書 1.2 の H-05）。`docs/dev/guides/fixprguard_guide.md` の単独のサブコマンドの例（`:96`・`:106`・`:282`・`:338`・`:437`・`:484`・`:1103`）は、単独のサブコマンドが残るので変えない（要件書 AC-18）。ただし、ガイドのうち `/runpr` と `/fixpr` の呼び出しの順序を書く文（`:84`・`:279` など）は、PR-3 で直す（ステップ 3-3）。
 -   **申し送り:** `implementation_handoff.md` はない。`design_handoff.md` の H-01〜H-05 は、設計書の付録 B にすべて記録されている。
 
@@ -184,7 +184,7 @@
 -   [ ] `GitHub` は 1 つ作る。`--read list` があるときは `--reviewer` から `NewGitHub` で、ないときは `NewGitHubWithoutReviewer` で作る（1.3）。
 -   [ ] `TestPRStateUsage` を足す（要件書 AC-03）。受け付ける組み合わせ（複数の `--review`、`--head` と `--read review-state` の組を含む）が、使い方の誤りにならないことを確かめる。
 -   [ ] `TestPRStateUsageErrors` を足す（要件書 AC-04）。設計書 3.1 の使い方の誤りのそれぞれで、終了コード `2`、標準出力が空、`gh` の呼び出しが 0 回であること、標準エラーが詳細のない `usage` の 1 行でないこと（要件書 AC-19）を確かめる。
--   [ ] `TestGhTargetEnvRejected` の `lines` と `validArgs` に `pr-state` の行を足す。
+-   [ ] `TestGhTargetEnvRejected` の `lines` に `pr-state` の行を足す。`validArgs` には足さない（1.3）。`TestReviewerFlag` と `TestProtocolMismatch` は変えない（要件書 AC-18）。`pr-state` の `--protocol` の不一致は、`TestPRStateUsageErrors` の使い方の誤りの 1 つとして確かめる。
 -   [ ] 利用ガイドの 5 章に、`pr-state` の節の見出しだけを足す。見出しは `--reviewer LOGIN ...` を含む形にする。`TestGuideDescribesReviewerList`（`cmd/fixprguard/docs_test.go:471-505`）が、`--reviewer` を受け付けるサブコマンドのすべてに見出しを求めるためである（1.3）。節の中身はステップ 2-5 で書く。
 
 #### ステップ 2-4: `pr-state` の読み取り・出力・終了コード
@@ -236,7 +236,7 @@
 -   **変更するファイル:** `.claude/commands/runpr.md`
 -   [ ] 書き換える前に、入っている `fixprguard` が `pr-state` を知っていることを確かめる。引数のない `fixprguard pr-state` を実行し、終了コード `2` で、詳細の付いた診断が出ることを確かめる（ネットワークを使わない）。詳細のない `usage` の 1 行なら古いツールなので、ここで止めて、利用者に入れ直しを頼む。あわせて、`go version -m` で入っている `fixprguard` の `vcs.revision` を読み、それが PR-2 のマージの commit を含む `main` の commit であること（`git merge-base --is-ancestor`）を確かめる。確かめられないときも止めて、利用者に `main` からの入れ直しを頼む。
 -   [ ] 1.3 のコードブロックの呼び出しを、設計書 6.1 の表の場面ごとの項目の組の `pr-state` に置き換える。設計書 6.1 が呼び出しを置く場面のうち、今は本文だけで読む箇所（`runpr.md:755` のマージの前の条件の読み直しと `:1753` の記録の commit の後の `list`）と、もう一方の行の読み直し（設計書 6.1 の表の下）も、コードブロックの `pr-state` の呼び出しとして書く。ステップ 3-4 の期待する集まりは、これらのコードブロックの呼び出しを数える。値のフラグは設計書 3.2 のプレースホルダーで書く。すべての呼び出しに 9 分の時間の上限を付けることも書く（設計書 3.5）。
--   [ ] 出力の読み方を、設計書 4.3 のとおりに書く（出力の形の確かめ、項目の結果を読む位置、規則を当てる順序、`headMatch` の表）。`runpr.md` のステップ 3 の到着時の流れは設計書 6.2 のとおりに、`runpr.md` のステップ 1 と 4 の head の比べは設計書 4.3 のとおり `headMatch` で書く。
+-   [ ] 出力の読み方を、設計書 4.3 のとおりに書く（出力の形の確かめ、項目の結果を読む位置、規則を当てる順序、`headMatch` の表）。`runpr.md` のステップ 3 の到着時の流れは設計書 6.2 のとおりに、`runpr.md` のステップ 3 と 4 の head の比べ（`runpr.md:565-567`、`:948-979`）は設計書 4.3 のとおり `headMatch` で書く。ステップ 3 の比べは、メンションと `review-state` の止まる規則と再試行の規則の後に移す。ステップ 1 の `pr-state` は `headMatch` を持たないので、ステップ 1 には head の比べを書かない。
 -   [ ] `runpr.md` のステップ 1 に、終了コード `2` の古いツールの案内を書く（設計書 4.2）。
 -   [ ] 単独のサブコマンドの出力や規則を名指しする本文を、`pr-state` の出力の項目から読む形に書き換える。対象は 1.3 の検索で見つけた言及と、設計書 4.3・6.1 が切り替えを求める箇所である。冒頭の説明、プレースホルダーの説明（`<review>`・`"<review-request>"` を足す。設計書 3.2）、「Authorization」の段落（`pr-state` を名指しする。要件書 AC-25）も直す。
 -   [ ] 要件書 AC-22 の一覧に当たらない変更をしない。
@@ -245,7 +245,7 @@
 
 -   **変更するファイル:** `.claude/commands/fixpr.md`
 -   [ ] 設計書 6.3 のとおり、`_context.md` の「PR reviewers」の表を読む手順を interaction limits の確認の前に移し、`--read interaction-limits --read mentions` の `pr-state` を 1 回呼ぶ。結果の読み方、時間の上限、古いツールの案内も、設計書 6.3 のとおりに書く。
--   [ ] `fixpr.md:427` の言及を書き換える。
+-   [ ] `fixpr.md:427` の言及を書き換える。最初の呼び出しを書く文（`:117-119`。直接実行の Phase 0 の最初の呼び出しは `pr-state` になる）と、「Authorization」の Phase 0 の読み取りの説明（`:158-163`。`pr-state` を名指しする）も直す（1.3）。
 
 #### ステップ 3-3: ほかの文書
 
@@ -253,7 +253,7 @@
 -   [ ] `_context.md` の「Guard tool」の行に `pr-state` を名指しする（要件書 AC-25）。
 -   [ ] `_lib/harness.md` の OpenCode の規則 4 に、1 つのコマンドの時間の上限の付け方を足す（設計書 3.5 の OpenCode の項目。適用は `pr-state` の呼び出しに限る）。
 -   [ ] `_lib/simple-process.md:399`・`:487` と `_lib/pr-review-escalation.md:63-65`・`:90` を、設計書 6.1 の「ほかの文書の名指し」のとおりに直す。`:65` の `review-state` の `head` との比べは、`headMatch` での比べにする（設計書 4.3）。
--   [ ] ADR-0015 の「`interaction limits` とメンション検査」の項目（`0015-untrusted-review-threads.md:58`）、決定 1 の「選んだもの」（`:67`）、結果の項目（`:147`）は、`/runpr` と `/fixpr` が単独のサブコマンドで読むと書く。ADR-0013 の `0013-review-setup.md:84` も、`/runpr` の CI の待機を `fixprguard ci-checks` で読むと書く。どれも `pr-state` の項目で読む形に直し、「正本」の手順書の位置を直す。名指しするサブコマンドは決定の一部なので、`docs/dev/conventions/adr.md` の「Editorial corrections」に従い、決定の変更として扱い、それぞれの ADR の経緯に、決定 4 に合わせて読み方を変えた項目を足す。PR-3 のレビューとマージが、この変更を承認する。
+-   [ ] ADR-0015 の「`interaction limits` とメンション検査」の項目（`0015-untrusted-review-threads.md:58`）、決定 1 の「選んだもの」（`:67`）、結果の項目（`:147`）は、`/runpr` と `/fixpr` が単独のサブコマンドで読むと書く。ADR-0013 の `0013-review-setup.md:84` も、`/runpr` の CI の待機を `fixprguard ci-checks` で読むと書き、`:360` も `/runpr` のステップ 3 の `fixprguard list` を名指しする。どれも `pr-state` の項目で読む形に直し、「正本」の手順書の位置を直す。名指しするサブコマンドは決定の一部なので、`docs/dev/conventions/adr.md` の「Editorial corrections」に従い、決定の変更として扱う。変更は `adr.md` の決定の変更の規則（基準より前の ADR では、背景の「決めることと選択肢」の項目、決定の小見出し、採らなかった案の `（決定 N）` の小見出しを足す）に従い、それぞれの ADR の経緯に、ADR-0015 の決定 4 に合わせて読み方を変えた項目を足す。PR-3 のレビューとマージが、この変更を承認する。
 -   [ ] `docs/dev/guides/fixprguard_guide.md` のうち、`/runpr` と `/fixpr` の呼び出しの順序を書く文（4 章の終了コード `2` の行の「最初の呼び出し」、5 章の `interaction-limits` の節の、`/runpr` と `/fixpr` のどこで呼ぶかの文など）を、`pr-state` の呼び出しに直す。PR-2 では、`main` の手順書がまだ単独のサブコマンドで呼ぶので直さない。
 
 #### ステップ 3-4: 呼び出し箇所のガードのテスト
@@ -417,7 +417,9 @@ PR-3 の自動送信が `hold` なのは、PR-2 のマージと PR-3 の `/runpl
     各確かめは、少なくとも 1 つの壊し方で失敗すること。確かめのほかに、上の 2 つに当たらない差分の箇所を、ファイルと箇所ごとに出力する。この出力は確かめではなく、PR のレビューで読む材料である（1.4 の決定 2）。
 -   **予定の実行:**
     -   PR-3 の PR を作る前（`/runplan` が実行する）。
-    -   PR のレビューの修正（`/fixpr` のラウンド）で `runpr.md` か `fixpr.md` が変わったときだけ、そのラウンドで再び実行し、記録を同じコミットに含める。変わらなければ再び実行しない。
+    -   PR のレビューの修正（`/fixpr` のラウンド）で `runpr.md` か `fixpr.md` が変わったときは、その変更をコミットした後に、コミットした内容で再び実行し、記録を別のコミットにする（`requirements_process.md` の「Commit IDs」）。
+    -   レビューの修正で `ac22_diff.sh` そのものが変わったときは、`runpr.md` と `fixpr.md` が変わらなくても、破壊の確かめとそれまでの実行をやり直し、両方の記録を書き直す（`requirements_process.md` の「Rewriting」）。
+    -   どちらにも当たらないときは、再び実行しない。
 -   **テスト:** コミットしない。
 -   **破壊の記録:** （`/runplan` が記入する）
 -   **実行の記録:** （実行した者が記入する。出力と 2 つのコミットの ID は、下の差分の記録に書く）
