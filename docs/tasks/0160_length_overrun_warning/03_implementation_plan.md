@@ -292,7 +292,7 @@ writer・CLI・extjob・開発用の fake は同じ PR に入れる（設計書 
 -   **変更対象ファイル:** `docs/dev/adr/0002-post-generation-steps.md`
 -   **作業内容:**
     -   [x] PR を作る前に、`git grep -nE 'issues/1303([^0-9]|$)' origin/main -- docs/dev/adr/` で食い違いの項を探して読む（[ADR の規約](../../dev/conventions/adr.md)「Discrepancy statements」）。
-    -   [x] ADR-0002 の「食い違い」の項を、コード（`internal/writer`）は決定に合ったので除き、残る文書（cli.md・generation.md・project_overview.md・production_profile.md）だけを述べる形に書き換える。編集上の訂正の第 2 種なので、ADR の規約の「Editorial corrections」の記録のとおり、コミットメッセージに `Editorial correction: ` で始まる訂正の行を書き、PR の説明に訂正の段落を書く。
+    -   [x] ADR-0002 の「食い違い」の項を、コード（`internal/writer`）は決定に合ったので除き、残る文書（cli.md・generation.md・project_overview.md・production_profile.md・claude_output_limit.md・INSTALL.md。要件書 AC-26 の挙げる箇所）だけを述べる形に書き換える。編集上の訂正の第 2 種なので、ADR の規約の「Editorial corrections」の記録のとおり、コミットメッセージに `Editorial correction: ` で始まる訂正の行を書き、PR の説明に訂正の段落を書く。
 -   **完了条件:** 項がコードを挙げず、残る文書を挙げる。
 
 #### ステップ 2-8: グリーンゲートと記録
@@ -429,26 +429,26 @@ writer・CLI・extjob・開発用の fake は同じ PR に入れる（設計書 
 | AC | 要件の要約 | 種別 | 検証箇所・方法 | 対応ステップ |
 |---|---|---|---|---|
 | AC-01 | 字数の調整の後に上限を超えても失敗せず、検証・推敲へ進み、字数の調整は 1 回 | `test` | `internal/writer/steps_test.go::TestWriteLengthWarning` | 2-1, 2-2 |
-| AC-02 | 最終の確認で上限を超えれば成功し、警告の字数は本文の字数、上限は 4,000 | `test` | `internal/writer/steps_test.go::TestWriteLengthWarning`、`internal/writer/usage_test.go` の、ステップ 2-2 で書き換えた副テスト（今の「final length check after review」。`/runplan` が新しい名前に直す） | 2-1, 2-2 |
+| AC-02 | 最終の確認で上限を超えれば成功し、警告の字数は本文の字数、上限は 4,000 | `test` | `internal/writer/steps_test.go::TestWriteLengthWarning`、`internal/writer/usage_test.go::TestWriteRunUsagePerStage`（副テスト「an over-limit body after review keeps both usages and warns」） | 2-1, 2-2 |
 | AC-03 | 最終の本文が上限以内なら警告なし | `test` | `internal/writer/steps_test.go::TestWriteLengthWarning`、`internal/llm/devfake/articles_test.go::TestArticlesPassWriter` | 2-2, 2-5 |
 | AC-04 | 字数の調整が元より長い本文を返しても、それを使う | `test` | `internal/writer/steps_test.go::TestWriteLengthWarning` | 2-2 |
 | AC-05 | ほかの失敗は失敗のまま。上限を超えた後の次の工程の失敗も失敗 | `test` | `internal/writer/steps_test.go::TestWriteLengthWarning`（上限を超えた後の検証・推敲の失敗）。空の応答・打ち切りなどは既存の writer のテストが確かめ続ける | 2-2 |
 | AC-06 | 本文の字数を理由とするエラーを返さない（`ErrTooLong` がない） | `test`, `manual` | `internal/writer/steps_test.go::TestWriteLengthWarning`（上限を超えてもエラーがない）。`ErrTooLong` の定義と参照がないことは、ステップ 2-8 の `git grep` の出力（PR の説明に書く）を PR のレビューで読む | 2-1, 2-2, 2-8 |
-| AC-07 | 完成の記録が記事と警告を持ち、上限以内の記録は持たない | `test` | `internal/extjob/result_test.go`（ステップ 2-6 で足した場合）、`extension/test/jobCoordinator.test.ts`（ステップ 1-2）、`extension/test/jobRecord.test.ts` | 1-2, 2-6 |
-| AC-08 | 結果と完成の知らせで、警告が値を持つ欄として渡る | `test`, `manual` | `internal/extjob/result_test.go`（JSON の `lengthWarning`）、`extension/test/wasmResult.test.ts`、`extension/test/jobMessages.test.ts`。文字列の中身から推し量っていないことは PR のレビューで読む | 1-2, 2-6 |
+| AC-07 | 完成の記録が記事と警告を持ち、上限以内の記録は持たない | `test` | `internal/extjob/result_test.go::TestResultLengthWarning`、`extension/test/jobCoordinator.test.ts`（ステップ 1-2）、`extension/test/jobRecord.test.ts` | 1-2, 2-6 |
+| AC-08 | 結果と完成の知らせで、警告が値を持つ欄として渡る | `test`, `manual` | `internal/extjob/result_test.go::TestResultLengthWarning`（JSON の `lengthWarning`）、`extension/test/wasmResult.test.ts`、`extension/test/jobMessages.test.ts`。文字列の中身から推し量っていないことは PR のレビューで読む | 1-2, 2-6 |
 | AC-09 | 警告を持つ記録と `unstored` の記事でビューアが示し、持たなければ示さない | `test`, `manual` | `extension/test/renderViewer.test.ts`、`extension/test/viewerApp.test.ts`（ステップ 1-4）。読み込み直し・タブの復元は PR-2 のレビューの手の確認 | 1-4 |
 | AC-10 | 保存とコピーの内容が警告を含まない | `test` | `extension/test/viewerApp.test.ts`（ステップ 1-4） | 1-4 |
 | AC-11 | ポップアップの表示と告知が警告のない記録と同じ | `test` | `extension/test/renderJob.test.ts`（ジョブの状態の表示と告知）、`extension/test/launch.test.ts`（「popup choice」の記述。同じ動画の記事の照会の表示と告知）。どちらもステップ 1-4 で足したテスト | 1-4 |
 | AC-12 | 警告の文が ja と en のカタログにあり、表示の言語の文を示す | `test` | `extension/test/catalog.test.ts`（数を受け取る関数の表の行）、`extension/test/renderViewer.test.ts`（ステップ 1-3・1-4） | 1-3, 1-4 |
-| AC-13 | 字数の調整が上限を超え検証・推敲が成功したとき、工程がすべて `done` | `test` | `internal/writer/progress_test.go`（ステップ 2-2 で足した、字数の調整が上限を超えて検証・推敲が成功する成功の進捗の行）、`internal/extjob/run_test.go::TestRunWithFakeClientsIsDone`（`overlong` の行） | 2-2, 2-6 |
+| AC-13 | 字数の調整が上限を超え検証・推敲が成功したとき、工程がすべて `done` | `test` | `internal/writer/progress_test.go::TestWriteWithProgressOrder`（行「shorten result over the limit and review succeeds」）、`internal/extjob/run_test.go::TestRunWithFakeClientsIsDone`（`overlong` の行） | 2-2, 2-6 |
 | AC-14 | 完成の告知と警告の告知が失われず、フォーカスを動かさない | `test`, `manual` | `extension/test/renderViewer.test.ts`（状態の要約が両方の文を 1 つの書き込みで持つ）。読み上げは PR-2 のレビューの手の確認 | 1-4 |
 | AC-15 | 色だけでなく文と記号でも示す | `test`, `manual` | `extension/test/renderViewer.test.ts`（段落が記号と文を持つ）。見た目は PR-2 のレビューの手の確認 | 1-4 |
 | AC-16 | 文 4.5:1・記号 3:1 をライトとダークで満たす | `test` | `extension/test/style.test.ts`（ビューアのセレクタを足した 2 つの組） | 1-4 |
 | AC-17 | 操作の対象を持たず、正しい要素で示し、`lang` と一致する | `test`, `manual` | `extension/test/renderViewer.test.ts`（ボタン・リンク・見出し・一覧がない、言語ごとの文）、`extension/test/popupHtml.test.ts`（viewer.html の骨組み）。アニメーションがないことは PR のレビューで CSS を読む | 1-4 |
-| AC-18 | CLI が公開し、警告の行を出し、終了コード 0、キャッシュを消す | `test` | `cmd/yt2column/run_test.go::TestRunLengthWarning`、`cmd/yt2column/cost_test.go`・`cmd/yt2column/token_test.go` の、ステップ 2-4 で書き換えた副テスト（今の「length limit after review」。`/runplan` が新しい名前に直す） | 2-4 |
+| AC-18 | CLI が公開し、警告の行を出し、終了コード 0、キャッシュを消す | `test` | `cmd/yt2column/run_test.go::TestRunLengthWarning`、`cmd/yt2column/cost_test.go`・`cmd/yt2column/token_test.go` の副テスト「length warning after review keeps both stages' lines」 | 2-4 |
 | AC-19 | `--no-shorten` でも確認して警告する | `test` | `internal/writer/steps_test.go::TestWriteLengthWarning`（字数の調整を行わない設定）、`cmd/yt2column/run_test.go::TestRunLengthWarning`（`--no-shorten`） | 2-2, 2-4 |
 | AC-20 | `--after review` で上限を超える本文を再利用しても拒否せず、公開して警告する | `test` | `cmd/yt2column/run_test.go::TestRunLengthWarning`（`--after review` の場合）、`internal/writer/artifact_test.go::TestResumeFinalLengthCheck` | 2-2, 2-4 |
-| AC-21 | 上限を超えた字数の調整の出力を保存し、`--after shorten` で再利用して警告する | `test` | `internal/writer/artifact_test.go`（ステップ 2-2 の保存のテスト）、`internal/writer/artifact_test.go::TestResumeFinalLengthCheck`（`--after shorten`）、`cmd/yt2column/run_test.go::TestRunLengthWarning`（`--after shorten` の場合） | 2-2, 2-4 |
+| AC-21 | 上限を超えた字数の調整の出力を保存し、`--after shorten` で再利用して警告する | `test` | `internal/writer/artifact_test.go::TestWriteSavesOverLimitShortenOutput`、`internal/writer/artifact_test.go::TestResumeFinalLengthCheck`（`--after shorten`）、`cmd/yt2column/run_test.go::TestRunLengthWarning`（`--after shorten` の場合） | 2-2, 2-4 |
 | AC-22 | 上限以内では警告の行を出さない | `test` | `cmd/yt2column/run_test.go::TestRunLengthWarning` | 2-4 |
 | AC-23 | `--no-shorten` のヒントを出さない | `test` | `cmd/yt2column/run_test.go::TestRunLengthWarning` | 2-4 |
 | AC-24 | 警告の行が記事の文字列を含まず、2 つの数だけを含む | `test` | `cmd/yt2column/run_test.go::TestRunLengthWarning`（行の全体の一致と、題名と本文の文字列を含まないこと） | 2-4 |
