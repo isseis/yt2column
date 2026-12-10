@@ -132,7 +132,7 @@ judge() { # base-decls new-decls changes base-ranges new-ranges allow-new
 
 # --- scope ---------------------------------------------------------------
 if files=$(git diff --name-only --no-renames "$base" "$cmp_commit" -- internal cmd); then
-	extra=$(printf '%s\n' "$files" | grep -v -x -e '' -e "$M" -e "$MT" -e "$TH" -e "$MAIN" -e "$MOCK" -e "$MOCKT")
+	extra=$(printf '%s\n' "$files" | grep -v -F -x -e '' -e "$M" -e "$MT" -e "$TH" -e "$MAIN" -e "$MOCK" -e "$MOCKT")
 	echo "changed files under internal/ and cmd/:"
 	printf '%s\n' "$files" | sed 's/^/  /' | cat -v
 	if [ -z "$extra" ]; then report scope PASS; else report scope FAIL "other files changed: $(printf '%s' "$extra" | tr '\n' ' ' | cat -v)"; fi

@@ -185,7 +185,7 @@ func TestConcurrentFakeReportsMisuse(t *testing.T) {
 		}, "second call of a"},
 		{"required route not called", func(r *errRecorder) {
 			NewConcurrentFake(r, Route{Step: Step{Name: "a"}}).Done()
-		}, "route a"},
+		}, "route a [] was never called"},
 		{"effect", func(r *errRecorder) {
 			NewConcurrentFake(r, Route{Step: Step{Name: "a", Effect: func() error { return nil }}})
 		}, "Effect"},
@@ -200,8 +200,8 @@ func TestConcurrentFakeReportsMisuse(t *testing.T) {
 			r := &errRecorder{}
 			tt.do(r)
 			// The wording tells which check fired, so it is asserted.
-			if r.count() == 0 || !strings.Contains(r.reports[0], tt.want) {
-				t.Errorf("reports = %q, want the first to contain %q", r.reports, tt.want)
+			if r.count() != 1 || !strings.Contains(r.reports[0], tt.want) {
+				t.Errorf("reports = %q, want exactly one containing %q", r.reports, tt.want)
 			}
 		})
 	}
@@ -294,10 +294,10 @@ type callResult struct {
 	err error
 }
 
-func startCall(ctx context.Context, f *ConcurrentFake, name string, args ...string) <-chan callResult {
+func startCall(ctx context.Context, f *ConcurrentFake, name string) <-chan callResult {
 	ch := make(chan callResult, 1)
 	go func() {
-		out, err := f.Run(ctx, name, args...)
+		out, err := f.Run(ctx, name)
 		ch <- callResult{string(out), err}
 	}()
 	return ch
@@ -384,4 +384,19 @@ func TestConcurrentFakeCallsAreInStartOrder(t *testing.T) {
 	if got := f.MaxInFlight(); got != 1 {
 		t.Errorf("MaxInFlight = %d, want 1 for sequential calls", got)
 	}
+}
+
+func TestConcurrentFakeHeldRouteReturnsScriptedError(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		boom := errors.New("boom")
+		rel := make(chan struct{})
+		f := NewConcurrentFake(&errRecorder{}, Route{Step: Step{Name: "a", Out: "ignored", Err: boom}, Release: rel})
+		call := startCall(t.Context(), f, "a")
+		synctest.Wait()
+		close(rel)
+		synctest.Wait()
+		if got := <-call; !errors.Is(got.err, boom) || got.out != "" {
+			t.Errorf("held call = %+v, want boom and no output", got)
+		}
+	})
 }

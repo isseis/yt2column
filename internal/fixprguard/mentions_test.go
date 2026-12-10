@@ -732,8 +732,9 @@ func TestPRMentionsErrors(t *testing.T) {
 				return
 			}
 			// An expired deadline relies on a Fake that answers on a done
-			// context, so it keeps the serial steps; the bubble keeps a
-			// wrongly started wait from hanging until the test timeout.
+			// context, so it keeps the serial steps. It runs in a synctest
+			// bubble so a coordinator that waits on the deadline is observed
+			// on the virtual clock.
 			synctest.Test(t, func(t *testing.T) {
 				ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
 				t.Cleanup(cancel)
