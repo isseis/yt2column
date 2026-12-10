@@ -30,7 +30,8 @@ var restrictedConstructors = map[string]map[string]struct{}{
 
 // zeroLiteralAllowed names the restricted types whose empty literal T{} may
 // appear anywhere: its zero value fails usable(), which every method checks,
-// so only a literal that sets fields could build a usable value.
+// or, for BaseHead, is the rejected base, the value that assumes least; so
+// only a literal that sets fields could build a usable value.
 var zeroLiteralAllowed = map[string]struct{}{"Baseline": {}, "RelayToken": {}, "BaseHead": {}}
 
 // restrictedField describes a struct field whose references are restricted to

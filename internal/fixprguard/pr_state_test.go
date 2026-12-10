@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -43,6 +42,11 @@ func paddedPullBody(t *testing.T, size int) string {
 	}
 	return prefix + strings.Repeat("x", n) + suffix
 }
+
+// hangDeadline is the deadline of the tests whose deadline passes while a
+// call hangs. The calls before the hanging one return at once from the fake;
+// the margin keeps a slow scheduler from refusing one of them first.
+const hangDeadline = time.Second
 
 // expiredContext is a context whose deadline has already passed.
 func expiredContext(t *testing.T) context.Context {
@@ -160,7 +164,7 @@ func TestReadBaseHead(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
 				g := newDeadlineGitHub(t, tc.waitAt, tc.steps...)
-				ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+				ctx, cancel := context.WithTimeout(t.Context(), hangDeadline)
 				defer cancel()
 				if got := g.ReadBaseHead(ctx, mustPR(t)); got != failedBaseHead(BaseHeadCallFailed) {
 					t.Errorf("ReadBaseHead = %+v, want call-failed", got)
@@ -277,7 +281,7 @@ func TestListWithin(t *testing.T) {
 		lookup := permissionStep("alice", permissionResponse("write"), nil)
 		run := func(within bool) (ThreadList, error) {
 			g := newDeadlineGitHub(t, []int{4}, listSteps(page(t), lookup)...)
-			ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+			ctx, cancel := context.WithTimeout(t.Context(), hangDeadline)
 			defer cancel()
 			if within {
 				return g.ListWithin(ctx, mustPR(t))
@@ -290,6 +294,19 @@ func TestListWithin(t *testing.T) {
 		list, err := run(true)
 		if !errors.Is(err, ErrResponseRejected) || list.Threads != nil {
 			t.Errorf("ListWithin = %+v, %v; want no list and ErrResponseRejected", list, err)
+		}
+	})
+	t.Run("list_stop_kept_after_deadline", func(t *testing.T) {
+		t.Parallel()
+		// The context ends while List reads the head, which reports a fork:
+		// List's own stop is kept rather than turned into a timeout.
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		step := headStep(`{"isCrossRepository":true,"headRepository":{"id":"R_1"}}`)
+		step.Effect = func() error { cancel(); return nil }
+		g, _ := newTestGitHub(t, step)
+		if _, err := g.ListWithin(ctx, mustPR(t)); !errors.Is(err, ErrCrossRepository) {
+			t.Errorf("ListWithin err = %v, want ErrCrossRepository", err)
 		}
 	})
 	t.Run("invalid_input_kept", func(t *testing.T) {
@@ -408,31 +425,8 @@ func TestHeadMatchEnums(t *testing.T) {
 		})
 	}
 	// Every listed value marshals, in the order the guide lists them.
-	names := func(t *testing.T, marshals []func() ([]byte, error)) []string {
-		t.Helper()
-		var out []string
-		for _, m := range marshals {
-			raw, err := m()
-			if err != nil {
-				t.Fatalf("MarshalText: %v", err)
-			}
-			out = append(out, string(raw))
-		}
-		return out
-	}
-	var results, reasons []func() ([]byte, error)
-	for _, r := range HeadMatchResults() {
-		results = append(results, r.MarshalText)
-	}
-	for _, r := range HeadMatchReasons() {
-		reasons = append(reasons, r.MarshalText)
-	}
-	if got, want := names(t, results), []string{"undecided", "agreed", "differed"}; !slices.Equal(got, want) {
-		t.Errorf("HeadMatchResults() = %q, want %q", got, want)
-	}
-	if got, want := names(t, reasons), []string{"", "base-call-failed", "base-rejected", "no-item-head", "review-state-head", "ci-head-changed"}; !slices.Equal(got, want) {
-		t.Errorf("HeadMatchReasons() = %q, want %q", got, want)
-	}
+	checkEnumNames(t, "HeadMatchResults", HeadMatchResults(), []string{"undecided", "agreed", "differed"})
+	checkEnumNames(t, "HeadMatchReasons", HeadMatchReasons(), []string{"", "base-call-failed", "base-rejected", "no-item-head", "review-state-head", "ci-head-changed"})
 	got := mustJSON(t, HeadMatch{Base: rsHead, Result: HeadMatchDiffered, Reason: HeadMatchReasonCIHeadChanged})
 	if want := `{"base":"` + rsHead + `","result":"differed","reason":"ci-head-changed"}`; got != want {
 		t.Errorf("HeadMatch JSON = %s, want %s", got, want)
@@ -441,8 +435,9 @@ func TestHeadMatchEnums(t *testing.T) {
 
 // TestDeadlineResults calls each reading function pr-state uses with a
 // context whose deadline has passed, through a runner that starts no command
-// then, as the real runner does. The fake has no steps, so a call that
-// reached it would fail the test: none of them starts gh.
+// then, as the real runner does, and checks the result each gives for a
+// passed deadline. The fake has no steps, so a call that reached it would
+// fail the test: none of them starts gh.
 func TestDeadlineResults(t *testing.T) {
 	t.Parallel()
 	newGitHub := func(t *testing.T) *GitHub { return newDeadlineGitHub(t, nil) }
@@ -465,22 +460,32 @@ func TestDeadlineResults(t *testing.T) {
 			t.Errorf("ReadBaseHead = %+v, want call-failed", got)
 		}
 	})
-	// The results of these four are checked by their own tests; here only
-	// that none of them starts gh.
 	t.Run("interaction_limits", func(t *testing.T) {
 		t.Parallel()
-		_ = newGitHub(t).InteractionLimits(expiredContext(t), pr)
+		got := newGitHub(t).InteractionLimits(expiredContext(t), pr)
+		if got.State != InteractionUnverifiable || got.Reason != UnverifiableTimeout {
+			t.Errorf("InteractionLimits = %+v, want unverifiable timeout", got)
+		}
 	})
 	t.Run("mentions", func(t *testing.T) {
 		t.Parallel()
-		_, _ = newGitHub(t).PRMentions(expiredContext(t), MentionScanRequest{PR: pr, ObservedBots: defaultObservedBots(t), Requests: defaultMentionRequests})
+		got, err := newGitHub(t).PRMentions(expiredContext(t), MentionScanRequest{PR: pr, ObservedBots: defaultObservedBots(t), Requests: defaultMentionRequests})
+		if err != nil || got.State != MentionScanUnreadable || got.Reason != UnreadableCall {
+			t.Errorf("PRMentions = %+v, %v; want unreadable call-failed", got, err)
+		}
 	})
 	t.Run("review_state", func(t *testing.T) {
 		t.Parallel()
-		_, _ = newGitHub(t).PRReviewState(expiredContext(t), ReviewStateRequest{PR: pr, Profile: ProfileCodeRabbit, Reviewer: mustLogin(t, testReviewer), Requests: []string{rsRequestText}})
+		got, err := newGitHub(t).PRReviewState(expiredContext(t), ReviewStateRequest{PR: pr, Profile: ProfileCodeRabbit, Reviewer: mustLogin(t, testReviewer), Requests: []string{rsRequestText}})
+		if err != nil || got.State != RequestUnreadable || got.Reason != UnreadableCall {
+			t.Errorf("PRReviewState = %+v, %v; want unreadable call-failed", got, err)
+		}
 	})
 	t.Run("ci_checks", func(t *testing.T) {
 		t.Parallel()
-		_, _ = newGitHub(t).CIChecks(expiredContext(t), CIChecksRequest{PR: pr})
+		got, err := newGitHub(t).CIChecks(expiredContext(t), CIChecksRequest{PR: pr})
+		if err != nil || got.State != ghci.StateUnreadable || got.Reason != ghci.UnreadableCall {
+			t.Errorf("CIChecks = %+v, %v; want unreadable call-failed", got, err)
+		}
 	})
 }

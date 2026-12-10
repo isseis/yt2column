@@ -140,7 +140,7 @@
 #### ステップ 1-6: 全体の上限を過ぎたときの結果と、パッケージの説明
 
 -   **変更するファイル:** `internal/fixprguard/pr_state_test.go`、`docs/dev/conventions/package_reference.md`
--   [x] 期限の切れた文脈で、7 つの関数（`Head`・`InteractionLimits`・`PRMentions`・`PRReviewState`・`ListWithin`・`CIChecks`・`ReadBaseHead`）を、ステップ 1-1 の包みを通して呼び、どれも `gh` を起動しないことを確かめる（要件書 AC-23）。上限切れの結果（設計書 3.5）は、既存のテストが確かめていない `Head`・`ListWithin`・`ReadBaseHead` についてだけ確かめる。`InteractionLimits`・`PRMentions`・`PRReviewState`・`CIChecks` の結果は、既存のテスト（`limits_test.go:95`・`mentions_test.go:686`・`review_state_test.go:638`・`ci_checks_test.go:276`）が確かめている。
+-   [x] 期限の切れた文脈で、7 つの関数（`Head`・`InteractionLimits`・`PRMentions`・`PRReviewState`・`ListWithin`・`CIChecks`・`ReadBaseHead`）を、ステップ 1-1 の包みを通して呼び、どれも `gh` を起動しないことを確かめる（要件書 AC-23）。7 つのどれについても、上限切れの結果（設計書 3.5）を確かめる。既存のテスト（`limits_test.go:95`・`mentions_test.go:686`・`review_state_test.go:638`・`ci_checks_test.go:276`）は、応答を返した後に期限に気づく経路を確かめており、`gh` を起動しない経路の結果は確かめていないためである。
 -   [x] `package_reference.md` の `internal/fixprguard` の行に、新しい公開の名前（`GitHub.ReadBaseHead`（`BaseHead`・`ExpectedBaseHead`）、`GitHub.CIChecksAt`、`GitHub.ListWithin`、`JudgeHeadMatch`（`HeadMatch`・`HeadMatchInput`）、`MentionScanRequest.Validate`、`ReviewStateRequest.Validate`）と、設計書 3.4〜3.6 への参照を足す（1.4 の決定 4）。
 
 ### PR-1 作成ポイント: fixprguard base head, head match, and deadline reads

@@ -5,6 +5,7 @@ package cmdrunnertestutil
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -100,7 +101,9 @@ func (f *Fake) Done() {
 // is. A call whose 1-based number is in the waitAt list stands for a command
 // that hangs: it goes to the wrapped runner (so a Fake still checks its name
 // and arguments), then blocks until the context is done and returns an error
-// wrapping ctx.Err(), discarding the wrapped runner's result. Calls are
+// wrapping ctx.Err() joined with a *cmdrunner.ExitError of code -1, as the
+// real runner returns for a command its context killed, discarding the
+// wrapped runner's result. Calls are
 // counted across Run and RunInput, a refused call included.
 type Deadline struct {
 	inner  cmdrunner.InputRunner
@@ -149,5 +152,7 @@ func (d *Deadline) RunInput(ctx context.Context, stdin []byte, name string, args
 		_, _ = d.inner.RunInput(ctx, stdin, name, args...)
 	}
 	<-ctx.Done()
-	return nil, fmt.Errorf("%s: %w", cmdline, ctx.Err())
+	// The real runner kills the command and joins the context error with
+	// the exit error of the killed command.
+	return nil, errors.Join(ctx.Err(), &cmdrunner.ExitError{Code: -1})
 }

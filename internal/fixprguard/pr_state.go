@@ -56,7 +56,8 @@ func ExpectedBaseHead(sha string) (BaseHead, error) {
 // is BaseHeadCallFailed; a response over the cap, one that fails the checks,
 // and a repository gh resolves as rejected or over its limit are
 // BaseHeadRejected. It never returns an error; an unusable PR is rejected
-// without a call.
+// without a call, so a caller that passes one reads a rejected base and must
+// validate the PR first.
 func (g *GitHub) ReadBaseHead(ctx context.Context, pr PRNumber) BaseHead {
 	if !pr.usable() {
 		return failedBaseHead(BaseHeadRejected)
@@ -118,20 +119,21 @@ func (g *GitHub) CIChecksAt(ctx context.Context, pr PRNumber, base BaseHead) (CI
 	return g.CIChecks(ctx, CIChecksRequest{PR: pr, ExpectedHead: sha})
 }
 
-// ListWithin runs List and, when ctx was done before List returned, discards
-// its result and returns the response-rejected stop a timed-out gh call gives.
-// List records a failed permission lookup as a thread's reason and succeeds,
-// so a deadline passed during the lookups would otherwise read as a list of
-// untrusted threads. ErrInvalidInput, which comes before any call, is kept.
+// ListWithin runs List and, when List succeeded but ctx was done before it
+// returned, discards the list and returns the response-rejected stop a
+// timed-out gh call gives. List records a failed permission lookup as a
+// thread's reason and succeeds, so a deadline passed during the lookups would
+// otherwise read as a list of untrusted threads. An error List returned, a
+// stop or ErrInvalidInput, is kept as it is.
 func (g *GitHub) ListWithin(ctx context.Context, pr PRNumber) (ThreadList, error) {
 	list, err := g.List(ctx, pr)
-	if errors.Is(err, ErrInvalidInput) {
+	if err != nil {
 		return ThreadList{}, err
 	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return ThreadList{}, ghFailure("list", ctxErr)
 	}
-	return list, err
+	return list, nil
 }
 
 // HeadMatchResult is whether the items that carry a head read the same head

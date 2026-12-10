@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/isseis/yt2column/internal/cmdrunner"
 )
 
 // recorder turns a Fatalf into a panic the test can recover, so the fake's own
@@ -185,7 +187,7 @@ func TestDeadlineWaitsAtNamedCall(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := New(t, Step{Name: "a", Out: "first"}, Step{Name: "b", Out: "hung"})
 			d := NewDeadline(f, 2)
-			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 			defer cancel()
 			if out, err := d.RunInput(ctx, input, "a"); err != nil || string(out) != "first" {
 				t.Fatalf("call 1 = %q, %v; want first", out, err)
@@ -193,8 +195,8 @@ func TestDeadlineWaitsAtNamedCall(t *testing.T) {
 			// Call 2 reaches the fake, which checks it, and then waits for
 			// the deadline instead of returning the fake's output.
 			out, err := d.RunInput(ctx, input, "b")
-			if !errors.Is(err, context.DeadlineExceeded) || out != nil {
-				t.Errorf("call 2 = %q, %v; want nil output and context.DeadlineExceeded", out, err)
+			if _, isExit := errors.AsType[*cmdrunner.ExitError](err); !errors.Is(err, context.DeadlineExceeded) || !isExit || out != nil {
+				t.Errorf("call 2 = %q, %v; want nil output and context.DeadlineExceeded joined with an exit error", out, err)
 			}
 			if len(f.Stdin) != 2 {
 				t.Errorf("fake saw %d calls, want 2", len(f.Stdin))
