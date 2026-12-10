@@ -124,6 +124,14 @@ describe("catalogs", () => {
         },
       },
       {
+        name: "a length warning",
+        actual: (catalog) => catalog.viewer.lengthWarning(4213, 4000),
+        expected: {
+          en: "The article body is 4,213 characters, over the 4,000-character limit.",
+          ja: "本文が 4,213 文字で、上限の 4,000 文字を超えています。",
+        },
+      },
+      {
         name: "one character and one line",
         actual: (catalog) => catalog.selectionSize(1, 1),
         expected: { en: "1 character \u00b7 1 line", ja: "1 文字・1 行" },

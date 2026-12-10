@@ -268,9 +268,14 @@ const contrastPairs = [
       ".check-row-warning .message-text",
       ".check-row-warning .message-steps",
       ".options-result-warning",
+      "#length-warning",
     ],
     foregroundProperty: "color",
-    backgroundRules: [".check-row-warning", ".options-result-warning"],
+    backgroundRules: [
+      ".check-row-warning",
+      ".options-result-warning",
+      "#length-warning",
+    ],
   },
   {
     foreground: "--fail",
@@ -324,9 +329,9 @@ const contrastPairs = [
     foreground: "--warn",
     background: "--warn-bg",
     minimum: 3,
-    foregroundRules: [".check-icon-warning"],
+    foregroundRules: [".check-icon-warning", "#length-warning .check-icon"],
     foregroundProperty: "color",
-    backgroundRules: [".check-row-warning"],
+    backgroundRules: [".check-row-warning", "#length-warning"],
   },
   {
     foreground: "--muted",

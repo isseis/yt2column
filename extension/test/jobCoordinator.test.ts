@@ -982,6 +982,61 @@ describe("progress and results", () => {
     assert.ok(!("runner" in (record ?? {})));
   });
 
+  it("records a done result with a length warning inside its article", async () => {
+    const s = setup();
+    seed(s, jobId(1), { state: "running" });
+    const warned = {
+      ...article,
+      lengthWarning: { bodyChars: 4213, limit: 4000 },
+    };
+    const done = {
+      type: "result",
+      jobId: jobId(1),
+      instanceId: instance(7),
+      result: { state: "done", steps: doneSteps, article: warned },
+    };
+    assert.deepEqual(await s.ask(done, viewerSender(7)), { status: "stored" });
+    const record = stored(s, jobId(1));
+    assert.equal(record?.state, "done");
+    assert.deepEqual(record?.article, warned);
+  });
+
+  it("answers stored to a done result with a length warning delivered again", async () => {
+    const s = setup();
+    seed(s, jobId(1), { state: "running" });
+    const done = {
+      type: "result",
+      jobId: jobId(1),
+      instanceId: instance(7),
+      result: {
+        state: "done",
+        steps: doneSteps,
+        article: {
+          ...article,
+          lengthWarning: { bodyChars: 4213, limit: 4000 },
+        },
+      },
+    };
+    await s.ask(done, viewerSender(7));
+    s.clock.advance(5_000);
+    assert.deepEqual(await s.ask(done, viewerSender(7)), { status: "stored" });
+    assert.equal(stored(s, jobId(1))?.endedAt, 1_000);
+    // A different warning is a different result.
+    const other = {
+      ...done,
+      result: {
+        ...done.result,
+        article: {
+          ...article,
+          lengthWarning: { bodyChars: 4214, limit: 4000 },
+        },
+      },
+    };
+    assert.deepEqual(await s.ask(other, viewerSender(7)), {
+      status: "not_runner",
+    });
+  });
+
   it("takes the result of a stopped record from the same runner, and returns it to done", async () => {
     const s = setup();
     seed(s, jobId(1), { state: "stopped" });

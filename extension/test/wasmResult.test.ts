@@ -196,6 +196,112 @@ describe("readGenerateResult", () => {
   ]);
 });
 
+describe("the length overrun warning", () => {
+  const warning = (bodyChars: string, limit: string): string =>
+    `{"bodyChars":${bodyChars},"limit":${limit}}`;
+  const withWarning = (text: string): string =>
+    done(article({ lengthWarning: text }));
+
+  it("reads an article without a warning as one without the member", () => {
+    const read = readGenerateResult(done());
+    assert.ok(read.ok && read.value.status === "done");
+    assert.equal("lengthWarning" in read.value.article, false);
+  });
+
+  it("reads a warning whose body is over the limit", () => {
+    const read = readGenerateResult(withWarning(warning("4213", "4000")));
+    assert.ok(read.ok && read.value.status === "done");
+    assert.deepEqual(read.value.article.lengthWarning, {
+      bodyChars: 4213,
+      limit: 4000,
+    });
+  });
+
+  // The warning comes after every other member, so equal reads compare equal
+  // as text.
+  it("puts the warning last even when the input lists it first", () => {
+    const text = `{"status":"done","steps":${doneSteps},"article":{"lengthWarning":${warning("4213", "4000")},${article().slice(1)}}`;
+    const read = readGenerateResult(text);
+    assert.ok(read.ok && read.value.status === "done");
+    assert.equal(Object.keys(read.value.article).at(-1), "lengthWarning");
+    const canonical = readGenerateResult(withWarning(warning("4213", "4000")));
+    assert.ok(canonical.ok);
+    assert.equal(JSON.stringify(read.value), JSON.stringify(canonical.value));
+  });
+
+  expectRefused(readGenerateResult, [
+    { name: "a null warning", text: withWarning("null") },
+    { name: "an array warning", text: withWarning("[]") },
+    { name: "a string warning", text: withWarning('"4213"') },
+    {
+      name: "a warning with an extra member",
+      text: withWarning('{"bodyChars":4213,"limit":4000,"extra":1}'),
+    },
+    {
+      name: "a warning without a limit",
+      text: withWarning('{"bodyChars":4213}'),
+    },
+    {
+      name: "a warning without a body length",
+      text: withWarning('{"limit":4000}'),
+    },
+    { name: "a zero body length", text: withWarning(warning("0", "4000")) },
+    {
+      name: "a negative body length",
+      text: withWarning(warning("-1", "-2")),
+    },
+    {
+      name: "a fractional body length",
+      text: withWarning(warning("4213.5", "4000")),
+    },
+    {
+      name: "a body length given as a string",
+      text: withWarning(warning('"4213"', "4000")),
+    },
+    {
+      name: "a body length beyond a safe integer",
+      text: withWarning(warning("9007199254740992", "4000")),
+    },
+    { name: "a zero limit", text: withWarning(warning("4213", "0")) },
+    { name: "a negative limit", text: withWarning(warning("4213", "-1")) },
+    {
+      name: "a fractional limit",
+      text: withWarning(warning("4213", "4000.5")),
+    },
+    {
+      name: "a limit given as a string",
+      text: withWarning(warning("4213", '"4000"')),
+    },
+    {
+      name: "a body length equal to the limit",
+      text: withWarning(warning("4000", "4000")),
+    },
+    {
+      name: "a body length under the limit",
+      text: withWarning(warning("3999", "4000")),
+    },
+    {
+      name: "a warning beside the article instead of inside it",
+      text: `{"status":"done","steps":${doneSteps},"article":${article()},"lengthWarning":${warning("4213", "4000")}}`,
+    },
+    {
+      name: "a warning on a failed result's article",
+      text: `{"status":"failed","steps":${pending()},"failure":"internal","article":${withWarningArticle()}}`,
+    },
+    {
+      name: "a warning at the top of a failed result",
+      text: `{"status":"failed","steps":${pending()},"failure":"internal","lengthWarning":${warning("4213", "4000")}}`,
+    },
+  ]);
+
+  function pending(): string {
+    return '{"draft":"pending","shorten":"pending","review":"pending"}';
+  }
+  function withWarningArticle(): string {
+    return article({ lengthWarning: warning("4213", "4000") });
+  }
+});
+
 describe("the size limit", () => {
   // Pads the Markdown so the whole result is bytes long in UTF-8, with
   // three-byte characters so a character count would differ.

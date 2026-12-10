@@ -143,7 +143,7 @@ describe("viewer.html skeleton", () => {
     assert.equal(viewerDocument().title, "YomuDoga");
   });
 
-  it("orders the heading, channel name, video link, existing-article notice, state, article and operations as they are shown", () => {
+  it("orders the heading, channel name, video link, existing-article notice, state, length warning, article and operations as they are shown", () => {
     const doc = viewerDocument();
     assert.deepEqual(
       Array.from(doc.querySelectorAll("[id]"), describeElement),
@@ -155,6 +155,7 @@ describe("viewer.html skeleton", () => {
         "section#existing",
         "section#state",
         "div#state-status",
+        "section#length-warning",
         "section#article",
         "section#actions",
         "button#save",

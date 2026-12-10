@@ -92,6 +92,11 @@ export interface Catalog {
     /** Done, but only this page holds the article: reloading or closing it loses the article. */
     readonly unstored: Message;
     /**
+     * The article body is over the length limit: its length and the limit,
+     * formatted in this locale. Shown with the article, which is still done.
+     */
+    readonly lengthWarning: (bodyChars: number, limit: number) => string;
+    /**
      * An existing article of the same video: not generated from the current
      * selection, and the steps that generate from it.
      */

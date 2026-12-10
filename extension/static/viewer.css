@@ -39,9 +39,34 @@ body {
 
 #existing,
 #state,
+#length-warning,
 #article,
 #actions {
   margin-top: 1rem;
+}
+
+/* The length overrun warning sits on the warning background in the warning
+   text colour, like the popup's warning row. Its mark and its words tell the
+   state; the colour repeats it. The mark's rule is here because the popup's
+   own rule is in a sheet this page does not load. */
+#length-warning {
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  color: var(--warn-text);
+  background-color: var(--warn-bg);
+}
+
+#length-warning p {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  margin: 0;
+}
+
+#length-warning .check-icon {
+  flex: none;
+  margin-top: 0.3rem;
+  color: var(--warn);
 }
 
 /* The existing-article notice stands apart from the state under it by its

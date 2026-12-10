@@ -38,6 +38,12 @@ export const article: ArticleResult = {
   durationMs: 65_000,
 };
 
+/** The article with a length overrun warning; `article` itself has none. */
+export const warnedArticle: ArticleResult = {
+  ...article,
+  lengthWarning: { bodyChars: 4213, limit: 4000 },
+};
+
 /** A done job as displayed. */
 export const doneJob: Extract<JobDisplay, { kind: "done" }> = {
   kind: "done",

@@ -100,6 +100,7 @@ export function viewerElements(doc = viewerDocument()): ViewerElements {
     existing: byId(doc, "existing"),
     state: byId(doc, "state"),
     stateStatus: byId(doc, "state-status"),
+    lengthWarning: byId(doc, "length-warning"),
     article: byId(doc, "article"),
     actions: byId(doc, "actions"),
     save: button("save"),

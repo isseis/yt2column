@@ -202,6 +202,8 @@ export const en: Catalog = {
       text: "The article is done, but the extension could not keep it: only this page holds it, and reloading or closing the page loses it.",
       steps: ["Save it or copy it now."],
     },
+    lengthWarning: (bodyChars, limit) =>
+      `The article body is ${formatCount(bodyChars, "en")} characters, over the ${formatCount(limit, "en")}-character limit.`,
     existing: {
       text: "This viewer shows an existing article of the same video. It was not generated from your current selection.",
       steps: [
