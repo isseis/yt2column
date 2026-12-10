@@ -90,12 +90,12 @@
 
 -   **変更対象ファイル:** `internal/fixprguard/mentions_test.go`
 -   **作業内容:**
-    -   [ ] `msInput.steps` と `msInput.restSteps` は、直列の手順を作るまま残す。期限を過ぎた事例の `Fake` が使うためである。これとは別に、`msInput.steps` の各 `Step` を `Route` に包む関数を足す。
-    -   [ ] その関数は、`issue-comments`・`line-comments`・`reviews` のどれかで `stop` か `fail` により止まる事例に限り、それより後の段に空のページを返す `Optional` の `Route` を足す（設計書 §7.2）。`repo`・`user` で止まる事例（534-558 行）には、読み取りの `Route` を足さない。`repo`・`user` の `Route` だけを持つ `ConcurrentFake` で実行する（設計書 §7.1 の AC-02 の行）。
-    -   [ ] `runMentionsCtx` が、その関数の `Route` で作った `ConcurrentFake` を使うようにする。
-    -   [ ] 期限を過ぎた 2 つの事例（668-679 行）は、`msInput.steps` で作った `Fake` のまま残し、`synctest.Test` の中で実行する（設計書 §7.1 の AC-02 の行）。`t.Run` と `t.Parallel` は `synctest.Test` の外の `t` で呼ぶ。`synctest.Test` に渡した関数の中では、その関数が受け取る `t` から context を作り、関数の中の `t` では `t.Run`・`t.Parallel` を呼ばない。
-    -   [ ] 各事例の入力と期待する結果（`state`・`reason`・`stage`・`mentions`、本文が出力に現れないことの確かめ）を変えない（AC-13）。`msInput` と事例の表の構造体にフィールドを足さない。今より長い名前のフィールドを足すと、`gofumpt` が既存のフィールドの行の桁をそろえ直し、`test-cases` が既存の宣言の中の変更として数えるためである。
-    -   [ ] 付け替えた配線がテストを空回りさせないことを、直列の `PRMentions` を壊して確かめ、コミットメッセージに書く。たとえば、`reviews` の読み取りを飛ばすと、成功の事例が「呼ばれない必須の `Route`」で失敗することである。
+    -   [x] `msInput.steps` と `msInput.restSteps` は、直列の手順を作るまま残す。期限を過ぎた事例の `Fake` が使うためである。これとは別に、`msInput.steps` の各 `Step` を `Route` に包む関数を足す。
+    -   [x] その関数は、`issue-comments`・`line-comments`・`reviews` のどれかで `stop` か `fail` により止まる事例に限り、それより後の段に空のページを返す `Optional` の `Route` を足す（設計書 §7.2）。`repo`・`user` で止まる事例（534-558 行）には、読み取りの `Route` を足さない。`repo`・`user` の `Route` だけを持つ `ConcurrentFake` で実行する（設計書 §7.1 の AC-02 の行）。
+    -   [x] `runMentionsCtx` が、その関数の `Route` で作った `ConcurrentFake` を使うようにする。
+    -   [x] 期限を過ぎた 2 つの事例（668-679 行）は、`msInput.steps` で作った `Fake` のまま残し、`synctest.Test` の中で実行する（設計書 §7.1 の AC-02 の行）。`t.Run` と `t.Parallel` は `synctest.Test` の外の `t` で呼ぶ。`synctest.Test` に渡した関数の中では、その関数が受け取る `t` から context を作り、関数の中の `t` では `t.Run`・`t.Parallel` を呼ばない。
+    -   [x] 各事例の入力と期待する結果（`state`・`reason`・`stage`・`mentions`、本文が出力に現れないことの確かめ）を変えない（AC-13）。`msInput` と事例の表の構造体にフィールドを足さない。今より長い名前のフィールドを足すと、`gofumpt` が既存のフィールドの行の桁をそろえ直し、`test-cases` が既存の宣言の中の変更として数えるためである。
+    -   [x] 付け替えた配線がテストを空回りさせないことを、直列の `PRMentions` を壊して確かめ、コミットメッセージに書く。たとえば、`reviews` の読み取りを飛ばすと、成功の事例が「呼ばれない必須の `Route`」で失敗することである。
 -   **完了条件:** `PRMentions` を直列のまま変えずに、`go test -tags test -race ./internal/fixprguard/...` が通る。
 
 #### ステップ 2-2: `cmd/fixprguard` の `TestMentionsRun` を付け替える

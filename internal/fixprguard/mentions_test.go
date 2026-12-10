@@ -9,9 +9,11 @@ import (
 	"errors"
 	"net/http"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/isseis/yt2column/internal/cmdrunner"
@@ -210,6 +212,40 @@ func (in msInput) steps(t testing.TB) []cmdrunnertestutil.Step {
 	return append(steps, in.restSteps(t, MentionStageReviews, "pulls/"+testPR+"/reviews", reviews)...)
 }
 
+// routes is steps as Routes, for a ConcurrentFake that answers by command
+// instead of by order. The serial steps stop at the first stage that fails or
+// is stopped, but concurrent reads may still start the pages after it, so each
+// read after that stage gets an Optional empty page. A stop at the repo or
+// user stage reads nothing, so it adds none.
+func (in msInput) routes(t testing.TB) []cmdrunnertestutil.Route {
+	t.Helper()
+	steps := in.steps(t)
+	routes := make([]cmdrunnertestutil.Route, 0, len(steps)+3)
+	for _, step := range steps {
+		routes = append(routes, cmdrunnertestutil.Route{Step: step})
+	}
+	stages := []MentionScanStage{MentionStageRepo, MentionStageUser, MentionStageIssueComments, MentionStageLineComments, MentionStageReviews}
+	paths := map[MentionScanStage]string{
+		MentionStageIssueComments: "issues/" + testPR + "/comments",
+		MentionStageLineComments:  "pulls/" + testPR + "/comments",
+		MentionStageReviews:       "pulls/" + testPR + "/reviews",
+	}
+	stopAt := slices.IndexFunc(stages, func(stage MentionScanStage) bool {
+		return in.fail[stage] != nil || in.stop == stage
+	})
+	if stopAt < 0 || stages[stopAt] == MentionStageRepo || stages[stopAt] == MentionStageUser {
+		return routes
+	}
+	emptyPage := includedOutput(http.StatusOK, []string{"Date: " + rsDate(t, rsNow)}, "[]")
+	for _, stage := range stages[stopAt+1:] {
+		routes = append(routes, cmdrunnertestutil.Route{
+			Step:     includeStep(paths[stage]+"?per_page=100&page=1", emptyPage, nil),
+			Optional: true,
+		})
+	}
+	return routes
+}
+
 func runMentions(t *testing.T, req MentionScanRequest, in msInput) MentionScanResult {
 	t.Helper()
 	return runMentionsCtx(t.Context(), t, req, in)
@@ -217,7 +253,12 @@ func runMentions(t *testing.T, req MentionScanRequest, in msInput) MentionScanRe
 
 func runMentionsCtx(ctx context.Context, t *testing.T, req MentionScanRequest, in msInput) MentionScanResult {
 	t.Helper()
-	g, err := NewGitHubWithoutReviewer(cmdrunnertestutil.New(t, in.steps(t)...))
+	return runMentionsOn(ctx, t, cmdrunnertestutil.NewConcurrentFake(t, in.routes(t)...), req)
+}
+
+func runMentionsOn(ctx context.Context, t testing.TB, runner cmdrunner.InputRunner, req MentionScanRequest) MentionScanResult {
+	t.Helper()
+	g, err := NewGitHubWithoutReviewer(runner)
 	if err != nil {
 		t.Fatalf("NewGitHubWithoutReviewer: %v", err)
 	}
@@ -680,16 +721,24 @@ func TestPRMentionsErrors(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			ctx := t.Context()
-			if tc.expired {
-				var cancel context.CancelFunc
-				ctx, cancel = context.WithDeadline(ctx, time.Now().Add(-time.Second))
+			check := func(t *testing.T, got MentionScanResult) {
+				t.Helper()
+				if !reflect.DeepEqual(got, tc.want) {
+					t.Errorf("got = %s\nwant  %s", mustJSON(t, got), mustJSON(t, tc.want))
+				}
+			}
+			if !tc.expired {
+				check(t, runMentionsCtx(t.Context(), t, defaultMentionRequest(t), tc.in))
+				return
+			}
+			// An expired deadline relies on a Fake that answers on a done
+			// context, so it keeps the serial steps; the bubble keeps a
+			// wrongly started wait from hanging until the test timeout.
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
 				t.Cleanup(cancel)
-			}
-			got := runMentionsCtx(ctx, t, defaultMentionRequest(t), tc.in)
-			if !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("got = %s\nwant  %s", mustJSON(t, got), mustJSON(t, tc.want))
-			}
+				check(t, runMentionsOn(ctx, t, cmdrunnertestutil.New(t, tc.in.steps(t)...), defaultMentionRequest(t)))
+			})
 		})
 	}
 }
