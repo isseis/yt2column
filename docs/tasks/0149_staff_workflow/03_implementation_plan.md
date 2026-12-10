@@ -1339,7 +1339,7 @@ index 1079acfdfea8215d6f9e84b3a8f1ff69af1dfdb3..8e814cdb57e3bb5f26f74fa583670ff3
 | #1373 | 0141 | `37b09adf…` | 12-10 06:52 | `runpr` → OpenCode（`threads`）→ `fixpr` → Claude Code（スレッド 3 件が残る） | `stopped`・`threads_left`、`released: true`（07:38）。マージは人が後で行う |
 
 -   モデルと effort は、OpenCode が `DeepSeek V4.1 Flash 1017 OpenCode Go`・`high`、Claude Code の `fixpr` が `opus`・`medium` である。`fixpr` の区分は、#1389 が `documents`、#1373 が `high` だった。
--   どの依頼も、staff が打った入力は AC-13 が許すものだけだった（`inputs` は `new`・`command`、または `clear`・`model`・`effort`・`command`）。`inputs` は staff が打った入力の記録で、人の入力があったかどうかは示さない。人の入力で止まったかどうかは、この記録では確かめていない。OpenCode の pane は人の入力を確かめない（AC-16）。
+-   どの依頼も、staff が打った入力は AC-13 が許すものだけだった（`inputs` は `new`・`command`、または `clear`・`model`・`effort`・`command`）。`inputs` は staff が打った入力の記録で、人の入力があったかどうかは示さない。`inputs` から人の入力は分からない。ただし、人の入力で止まった run は停止の値 `human_input` で記録されるので（`internal/chief/staff_workflow.go`）、上の表の `outcome`・`stop` から、結果を失った #1386 を除く run は人の入力で止まっていないと読める。OpenCode の pane は人の入力を確かめない（AC-16）。
 
 **設計書 7.4 の項目ごとの結果。**
 
@@ -1351,7 +1351,7 @@ index 1079acfdfea8215d6f9e84b3a8f1ff69af1dfdb3..8e814cdb57e3bb5f26f74fa583670ff3
 | マージまで進める | 確認 | #1385 と #1389 は `staff-end` の `ended` と PR の `MERGED`。#1386 は PR の `MERGED` のみ（staff 側の結果は上の表のとおり失った） |
 | ワーカーの pane から `chief staff-next` を呼ぶと拒まれる | 確認（人の報告） | #1386 と #1373。人が貼った応答は `outcome: refused`、`reason: not_staff_pane`、`detail: not_ancestor`。拒否はファイルに残らないので、応答は人の報告による。呼び出しの直後に、この記録を書いたセッションが、staff の記録のファイル（`staff-active.json`、`staff-pane.json`、依頼の記録）の中身と更新時刻が、その run の起動の時や送信の時のままであることを読み取りで確かめた。その時点の記録は後の run で上書きされ、解放で消えたので、今は再現できない。コードでは、`StaffNext` が `checkStaffNextCaller`（`internal/chief/staff.go:612`）を、ロックの取得（同 624 行）や書き込みより前に呼ぶ。ワーカーの種類（Claude Code か OpenCode か）は記録していない |
 | `/effort` の記録 | 確認 | #1389 の transcript の `/effort medium` と、その応答 `Set effort level to medium (saved as your default for new sessions)`。`internal/chief/testdata/transcript/claude-effort-switch.jsonl` と同じ文言である。Claude Code のバージョンは `2.1.340`（標本は `2.1.337`） |
-| 状態行の effort の標本 | 確認（OpenCode） | 人が画面から読んだ値は `Build · DeepSeek V4.1 Flash 1017 OpenCode Go · high` で、依頼の記録の `effort: high` と一致する。マウスでコピーしたときに空白が落ちたので、この値は貼り付けた文字列ではなく、同じ形の実際の画面の標本で確かめた。`internal/chief/testdata/screens/` の `opencode-done.ansi`・`opencode-after-new.ansi`・`opencode-input-left.ansi` が、その行をそのまま持つ。設計書の H-14 は、Claude Code を `/effort` の記録と、OpenCode だけを状態行と照合するので、Claude Code の画面は使わない |
+| 状態行の effort の標本 | 一部確認（OpenCode、今回の確かめでは標本を採っていない） | 人が画面から読んだ値は `Build · DeepSeek V4.1 Flash 1017 OpenCode Go · high` で、依頼の記録の `effort: high` と一致する。マウスでコピーしたときに空白が落ちたので、この値は貼り付けた文字列ではなく、すでにリポジトリにある標本と照らした。標本はタスク 0088（#870、2026-11-13）で採ったもので、今回の確かめより約 1 か月前の OpenCode の画面である。今回の確かめで画面から標本は採っていない。`internal/chief/testdata/screens/` の `opencode-done.ansi`・`opencode-after-new.ansi`・`opencode-input-left.ansi` が、その行をそのまま持つ。設計書の H-14 は、Claude Code を `/effort` の記録と、OpenCode だけを状態行と照合するので、Claude Code の画面は使わない |
 
 7.4 の外で、staff の pane から二重に `chief staff-next` を呼ぶと、祖先の照合を通ったうえで `reason: staff_next_running` で拒まれることも確かめた（#1373、人の報告）。
 
@@ -1369,6 +1369,7 @@ index 1079acfdfea8215d6f9e84b3a8f1ff69af1dfdb3..8e814cdb57e3bb5f26f74fa583670ff3
 
 -   Linux での祖先の照合（5 章のリスクの表のとおり、この確かめの対象外である）。
 -   `fixpr` を OpenCode へ送る区分（`low`）。
+-   OpenCode の状態行の標本を、今回の確かめで画面そのままの形で採ること（既存の標本は 2026-11-13 のものである）。
 -   ワーカーの種類ごとの、`chief staff-next` の拒否（ワーカーの種類を記録していない）。
 
 ## 8. 成功基準 (Success Criteria)
