@@ -144,8 +144,8 @@ func (r *gitRouter) Run(ctx context.Context, name string, args ...string) ([]byt
 	return r.real.Run(ctx, name, args...)
 }
 
-// gitConfigList is how Calls records git config --list, apart from the
-// git config --get calls that read one value.
+// gitConfigList is how Calls records git config --list, apart from any
+// other git config call.
 const gitConfigList = gitCommand + " config --list"
 
 // gitSubcommand skips the global options cmdrunner.GitHardening and Worktree
