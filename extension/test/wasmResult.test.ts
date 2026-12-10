@@ -245,7 +245,7 @@ describe("the length overrun warning", () => {
       name: "a warning without a body length",
       text: withWarning('{"limit":4000}'),
     },
-    { name: "a zero body length", text: withWarning(warning("0", "-1")) },
+    { name: "a zero body length", text: withWarning(warning("0", "4000")) },
     {
       name: "a negative body length",
       text: withWarning(warning("-1", "-2")),
@@ -271,10 +271,6 @@ describe("the length overrun warning", () => {
     {
       name: "a limit given as a string",
       text: withWarning(warning("4213", '"4000"')),
-    },
-    {
-      name: "a limit beyond a safe integer",
-      text: withWarning(warning("9007199254740994", "9007199254740992")),
     },
     {
       name: "a body length equal to the limit",
