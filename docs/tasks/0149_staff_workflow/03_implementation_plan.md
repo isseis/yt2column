@@ -1321,7 +1321,7 @@ index 1079acfdfea8215d6f9e84b3a8f1ff69af1dfdb3..8e814cdb57e3bb5f26f74fa583670ff3
 
 ### 実地の確かめの記録
 
-人が行った確かめの結果である（ステップ 8-1）。run の値（run、手順、送り先、モデル、effort、`outcome`、`stop`）は、状態のディレクトリ（`~/.local/state/yt2column/chief/`）の staff の記録から、PR の状態は GitHub から、`/effort` は Claude Code の transcript から、読み取りだけで取った。次の項目は、人が画面で見て報告した値で、ファイルでは確かめていない。`chief staff-next` を呼んだときの拒否の応答（`outcome`・`reason`・`detail`）、`staff-release` の `released: true`、#1386 の `/clear` と staff の結果の喪失、#1386 のマージ時刻、OpenCode の状態行の標本、ワーカーの画面の表示である。時刻は JST である。
+人が行った確かめの結果である（ステップ 8-1）。run の値（run、手順、送り先、モデル、effort、`outcome`、`stop`）は、状態のディレクトリ（`~/.local/state/yt2column/chief/`）の staff の記録から、PR の状態は GitHub から、`/effort` は Claude Code の transcript から、読み取りだけで取った。次の項目は、人が画面で見て報告した値で、ファイルでは確かめていない。`chief staff-next` を呼んだときの拒否の応答（`outcome`・`reason`・`detail`）、`staff-release` と `staff-next` の出力の `released: true`（標準出力にだけ出て、記録のファイルには残らない）、#1386 の `/clear` と staff の結果の喪失、#1386 のマージ時刻、OpenCode の状態行の標本、ワーカーの画面の表示である。時刻は JST である。
 
 **使った道具。**
 
@@ -1339,7 +1339,7 @@ index 1079acfdfea8215d6f9e84b3a8f1ff69af1dfdb3..8e814cdb57e3bb5f26f74fa583670ff3
 | #1373 | 0141 | `37b09adf…` | 12-10 06:52 | `runpr` → OpenCode（`threads`）→ `fixpr` → Claude Code（スレッド 3 件が残る） | `stopped`・`threads_left`、`released: true`（07:38）。マージは人が後で行う |
 
 -   モデルと effort は、OpenCode が `DeepSeek V4.1 Flash 1017 OpenCode Go`・`high`、Claude Code の `fixpr` が `opus`・`medium` である。`fixpr` の区分は、#1389 が `documents`、#1373 が `high` だった。
--   どの依頼も、人の入力として数えられた入力はなかった（`inputs` は `new`・`command`、または `clear`・`model`・`effort`・`command`）。
+-   どの依頼も、staff が打った入力は AC-13 が許すものだけだった（`inputs` は `new`・`command`、または `clear`・`model`・`effort`・`command`）。`inputs` は staff が打った入力の記録で、人の入力があったかどうかは示さない。人の入力で止まったかどうかは、この記録では確かめていない。OpenCode の pane は人の入力を確かめない（AC-16）。
 
 **設計書 7.4 の項目ごとの結果。**
 
