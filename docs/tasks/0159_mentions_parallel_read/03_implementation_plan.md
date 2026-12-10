@@ -283,13 +283,13 @@
     -   PR-1 を作る前に、`/runplan` のエージェントが、フェーズ 2 を終えたコミットを比べるコミットにして 1 回走らせる。
     -   PR-2 を作る前に、`/runplan` のエージェントが、フェーズ 4 を終えたコミットを比べるコミットにして 1 回走らせる。
 -   **テスト:** コミットしない。
--   **壊しの記録:** 確かめたコミット `2a532d3fa187`。壊しは、このコミットの木から作った、どのブランチにも属さない一時のコミット（`git commit-tree`）で行い、作業木は変えていない。結果は終了コード。
+-   **壊しの記録:** 確かめたコミット `6a39a8adb9dd`（レビューでスクリプトの `scope` の `grep` に `-F` を足した後に、壊しの確かめをやり直した）。壊しは、このコミットの木から作った、どのブランチにも属さない一時のコミット（`git commit-tree`）で行い、作業木は変えていない。結果は終了コード。
     -   `scope`: `internal/fixprguard/types.go` に 1 行足した（`scope: FAIL`、終了 1）。同じファイルのプロトコル番号を `12` から `13` にした（`scope: FAIL`、終了 1）。
     -   `output-types`: 出力の型の JSON のメンバ名 `state` を `status` にした（`output-types: FAIL`、終了 1。`reads-only` も `FAIL`）。
     -   `reads-only`: `unreadableMentions` の中の 1 行を変えた（`reads-only: FAIL`、終了 1）。`PRMentions` の中の 1 行を削った場合は 4 つとも `PASS`（終了 0）で、誤検出はない。
     -   `test-cases`: `TestPRMentionsErrors` の事例の期待する `reason` を変えた、`TestMentionsRun` の期待する出力の `stage` を変えた、事例の入力に使う定数 `testSourceryReviewer` の値を変えた、のそれぞれで `test-cases: FAIL`（終了 1）。
     -   存在しないコミットを渡したときは、4 つの確かめを出さずに終了 2 で止まる。
--   **実行の記録（PR-1）:** 比べるコミット `6e0550192909`、マージの基点 `e06691ac2609`。結果: 4 つの確かめが通った（終了 0）。出力は §7.4 に書いた。`scope` の一覧に `internal/fixprguard/mentions.go` はなく、PR-1 では直列の実装を変えていない。
+-   **実行の記録（PR-1）:** 比べるコミット `6a39a8adb9dd`、マージの基点 `e06691ac2609`（レビューによるスクリプトの変更の後にやり直した）。結果: 4 つの確かめが通った（終了 0）。出力は §7.4 に書いた。`scope` の一覧に `internal/fixprguard/mentions.go` はなく、PR-1 では直列の実装を変えていない。
 -   **実行の記録（PR-2）:** （`/runplan` が書く）
 
 ### 7.3. 記録した差分の読み取り
@@ -302,7 +302,7 @@ Diff record (AC-09):
 
 ### 7.4. diff スクリプトの出力
 
-PR-1（比べるコミット `6e0550192909`、マージの基点 `e06691ac2609`）:
+PR-1（比べるコミット `6a39a8adb9dd`、マージの基点 `e06691ac2609`）:
 
 ```text
 changed files under internal/ and cmd/:
