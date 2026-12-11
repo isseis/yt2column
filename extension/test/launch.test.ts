@@ -76,6 +76,7 @@ import {
   failedRecord,
   jobId,
   runningRecord,
+  warnedArticle,
   stoppedRecord,
 } from "./helpers/record.ts";
 
@@ -1443,6 +1444,20 @@ describe("popup choice", () => {
       assert.equal(popup.elements.secondary.hidden, false);
     });
   }
+
+  it("shows and announces an existing done article that has a length warning as one without", async () => {
+    const plain = await choicePopup();
+    await store(plain, other(doneRecord()));
+    const warned = await choicePopup();
+    const done = doneRecord() as Extract<JobRecord, { state: "done" }>;
+    await store(warned, other({ ...done, article: warnedArticle }));
+    assert.equal(checksText(warned), checksText(plain));
+    assert.deepEqual(statusSentences(warned), statusSentences(plain));
+    assert.equal(
+      warned.elements.primary.textContent,
+      plain.elements.primary.textContent,
+    );
+  });
 
   it("brings the viewer of the existing article forward for open-existing, and sends nothing", async () => {
     const popup = await choicePopup();

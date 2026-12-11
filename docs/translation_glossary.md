@@ -112,7 +112,7 @@
 | 進め方の記録 | process record | 要件定義書の状態表の `Process` 行。値は `` `simple` `` か `` `full` ``。値と記録の状態は `requirements_process.md`「Document Status Format」の「Process record」に定める |
 | 対処 | remedy | 問題が起きたときに開発者が取る手順。見出しでは "What to Do When ..." とする |
 | 高圧縮ファイル爆弾 | decompression bomb | 展開すると膨大なサイズになり、メモリなどを使い切らせる圧縮データ、およびそれを使った攻撃。HTTP 応答の gzip も含む。旧称: 圧縮爆弾 |
-| フェーズ | phase | `/fixpr` を構成する処理の単位（Phase 1〜6 と、その間の Phase 3.5。取得・トリアージ・修正・範囲の確認・build と push・返信と解決・PR の説明の確認）。`/relayreview` では、プロンプトを作るプロンプトのフェーズ（prompt phase）と、結果のファイルを取り込む結果のフェーズ（take phase）の 2 つ（タスク 0154）。staff の道具では、`staff-next` の 1 回の呼び出しが順に行う処理の単位（照合から結果の読み取りまでのフェーズ 1〜12）と、`staff-release` が順に行う処理の単位（タスク 0149 設計書 3.9・3.10）。「段」とは書かない。パイプラインの「ステージ」（stage）とは区別する |
+| フェーズ | phase | `/fixpr` を構成する処理の単位（Phase 1〜6 と、その間の Phase 3.5。取得・トリアージ・修正・範囲の確認・build と push・返信と解決・PR の説明の確認）。`/relayreview` では、プロンプトを作るプロンプトのフェーズ（prompt phase）と、結果のファイルを取り込む結果のフェーズ（take phase）の 2 つ（タスク 0154）。staff のツールでは、`staff-next` の 1 回の呼び出しが順に行う処理の単位（照合から結果の読み取りまでのフェーズ 1〜12）と、`staff-release` が順に行う処理の単位（タスク 0149 設計書 3.9・3.10）。「段」とは書かない。パイプラインの「ステージ」（stage）とは区別する |
 | 信頼する著者 | trusted author | リポジトリへの書き込み権限（write・maintain・admin）を持つ、Bot でないアカウントと、自動レビュアーの一覧のどれかの名前の Bot のアカウント |
 | 自動レビュアー | automated reviewer | PR にレビューのスレッドを投稿する Bot |
 | 自動レビュアーの一覧 | automated reviewer list | `.claude/commands/_context.md` の「Automated reviewer list」に定める、スレッドを信頼する自動レビュアーの名前（GraphQL の `author.login` の形）の一覧。`fixprguard` には `--reviewer` で 1 つずつ渡す |
@@ -172,7 +172,7 @@
 | 状態の詳細 | state detail | chief の状況の表の行の状態を、実行中のコマンドやマージの確認かどうかで細かくしたもの。作業項目のない行にも示す。旧称: 進み具合（chief の状況の表での意味に限る。拡張の工程の進み具合など、ほかの意味の「進み具合」は旧称ではない）。ADR の経緯と終わったタスクの文書には、旧称が記録として残る |
 | マージコンフリクト | merge conflict | GitHub が開いている PR の `mergeable` を `CONFLICTING` と返す状態。PR の状態を指す。略して「コンフリクト」と書く。ファイルの中の状態は「衝突」と書き、区別する（0115 要件定義書 3.1） |
 | 衝突 | conflict | `/mergemain` が手元で `origin/main` を取り込んだときに、git が解消できずに残したファイルの中の箇所。ファイルの状態を指す。そのうち、両側がファイルの内容を変えたか、両側が同じパスにファイルを足したものを「内容の衝突」（content conflict）と呼ぶ。PR の状態は「マージコンフリクト」と書き、区別する（0115 要件定義書 3.1） |
-| 取り込みの道具 | take-in tool | `/mergemain` の決定的な判定と確かめを行う、`mergepr` の 4 つのサブコマンド（`mergemain-begin`・`mergemain-merge`・`mergemain-restore`・`mergemain-push`）の総称（0115 設計書） |
+| 取り込みのツール | take-in tool | `/mergemain` の決定的な判定と確かめを行う、`mergepr` の 4 つのサブコマンド（`mergemain-begin`・`mergemain-merge`・`mergemain-restore`・`mergemain-push`）の総称（0115 設計書）。旧称: 取り込みの道具（ADR の経緯と終わったタスクの文書には、旧称が記録として残る） |
 | 解消の送信 | resolution send | chief が `/mergemain <PR>` を送る 1 回の送信。chief が人に尋ねずに送るものと、人が選んで送るものの両方を指す（0115 設計書） |
 | 送信の到達点 | sent step | chief の 1 回の送信で、最後に打った入力。何も打っていない、`/clear`、`/model`、`/new`、コマンドのいずれか（`SentStep`、0115 設計書） |
 | コンフリクトの段階 | conflict phase | chief の状況の表のコンフリクトの行を、PR の今の head の解消の送信の記録から細かく分けたもの（`ConflictPhase`、0115 設計書）。ここでの「段階」は、パイプラインの「ステージ」の旧称の「段階」とは別の語である |
@@ -220,12 +220,12 @@
 | ハーネス | harness | 開発コマンドを実行するエージェント実行環境。本リポジトリでは Claude Code、Antigravity CLI（`agy`）、OpenCode を指す（0120 要件定義書 3.1） |
 | ハーネスのアダプタ | harness adapter | ハーネスごとの組み込みツール、モデルの固定と検証、スクラッチパッドの場所、シェル実行、サンドボックスと権限の規則の差分を定義する手順文書（`.claude/commands/_lib/harness-claude.md`・`harness-antigravity.md`）。入口は `_lib/harness.md` |
 | 実装モデル要件の区分 | implementation model tier | 計画書の `**実装モデル要件**` の値（`high`・`standard+high-review`・`low`）が表す、PR を実装し、そのレビューの指摘を直すモデルの区分（ADR-0042）。「段」とは書かない。`/fixpr` の送り先を決める PR の「振り分けの区分」（タスク 0143）とは別のものである |
-| staff | staff | workspace に常駐し、ワークフローを進めて、手順ごとにワーカーへ依頼を送るエージェント。低コストのモデルの Claude Code のセッションが staff のコマンドで動き、判定と送信と待つことは staff の道具が行う（ADR-0058、0149 要件定義書） |
+| staff | staff | workspace に常駐し、ワークフローを進めて、手順ごとにワーカーへ依頼を送るエージェント。低コストのモデルの Claude Code のセッションが staff のコマンドで動き、判定と送信と待つことは staff のツールが行う（ADR-0058、0149 要件定義書） |
 | ワーカー | worker | staff の依頼を受けて、ワークフローの手順の作業をするエージェントの pane（Claude Code、OpenCode など）（0149 要件定義書） |
 | ワークフロー | workflow | workspace の中で、複数のエージェントをつないで進める処理の流れの全体（例: runpr のワークフロー）。GitHub Actions のワークフローとは別のものである（0149 要件定義書） |
 | ワークフローの手順 | workflow step | ワークフローを構成する 1 つ 1 つの単位。どのエージェントとモデルが実行するか、送るコマンド、次の手順へ進む条件を定義に持つ。文脈で明らかなら「手順」と書く。計画書の「ステップ」、`ArticleWriter` の「工程」、パイプラインの「ステージ」とは別の語である（0149 要件定義書） |
 | 依頼 | assignment | staff がワーカーへ送る、ワークフローの手順の 1 回分の実行。手順は定義、依頼はその実行の 1 回で、送り直しややり直しは同じ手順の新しい依頼になる。PR レビューの依頼（依頼のコメント）とは別のもので、紛れるときは「ワーカーへの依頼」と書く。英語では HTTP のリクエスト（request）と区別して assignment と書く（0149 要件定義書） |
-| 依頼の記録 | assignment record | staff の道具が依頼ごとに書く記録。送った依頼と、git と GitHub の状態から決めた結果を持ち、ワーカーの文を含まない。「引き継ぎ」（handoff）とは別のものである（0149 要件定義書 F-007） |
+| 依頼の記録 | assignment record | staff のツールが依頼ごとに書く記録。送った依頼と、git と GitHub の状態から決めた結果を持ち、ワーカーの文を含まない。「引き継ぎ」（handoff）とは別のものである（0149 要件定義書 F-007） |
 | runpr のワークフロー | runpr workflow | runpr の手順（staff の `/runpr` の依頼）と fixpr の手順（PR の振り分けの区分の送り先への `/fixpr` の依頼）からなるワークフロー（0149 要件定義書 F-002） |
 | staff の `/runpr` | staff `/runpr` | staff が runpr の手順で送る `/runpr`。`fixpr.md` を走らせず、未解決のスレッドがあれば止まる。0143 の「`/runpr` から呼ばれたことの宣言」とは別のものである（0149 要件定義書 F-004） |
 | staff 稼働中 | staff active | workspace で staff がワークフローを進めている状態。この間、chief はその workspace に何も送らない（ADR-0046、0149 要件定義書 F-008） |

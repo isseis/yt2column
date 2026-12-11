@@ -43,6 +43,19 @@ export function exactMembers(
   return members;
 }
 
+/** The members of an object with every required member and, of the optional ones, only those present. */
+export function withOptional(
+  value: JsonValue,
+  required: readonly string[],
+  optional: readonly string[],
+): Members {
+  if (value.kind !== "object") {
+    throw new ShapeMismatch();
+  }
+  const present = optional.filter((name) => value.members.has(name));
+  return exactMembers(value, [...required, ...present]);
+}
+
 /** The member name of members, which a caller has required. */
 export function member(members: Members, name: string): JsonValue {
   const value = members.get(name);

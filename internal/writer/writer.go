@@ -25,6 +25,9 @@ type Article struct {
 	Shorten      *StepModel    // nil when the shorten step called no LLM
 	Review       *ReviewResult // nil when the review step did not run
 	RunUsage     RunUsage      // each stage's token usage
+	// LengthWarning is the zero value when the body is within the length
+	// limit. An article over the limit is still published, with the warning.
+	LengthWarning LengthWarning
 }
 
 // UsageOrigin is where a stage's token usage came from. The zero value
@@ -374,16 +377,15 @@ func (w *templateWriter) Write(ctx context.Context, t transcript.Transcript) (Ar
 // WriteWithProgress is Write, reporting each stage to observer:
 //   - a stage that runs gets StageStarted before its first action and
 //     StageFinished after its result passed every check of that stage and
-//     its artifact was saved (when a store is configured); the review step's
-//     checks include the final length check, so a body the review made too
-//     long is a failure of the review step;
+//     its artifact was saved (when a store is configured); the final length
+//     check never fails, so a body over the limit finishes every stage and
+//     the article carries a LengthWarning;
 //   - a stage reused from Artifacts.Resume gets StageFinished when it is
 //     reused;
 //   - a stage that neither runs nor is reused gets StageSkipped, right after
 //     the previous stage's last call;
 //   - a failure adds no call, and a failure before the generation stage
-//     (the context, the transcript, the resume load) makes none. A reused
-//     review body over the limit is rejected with the resume load, so every
+//     (the context, the transcript, the resume load) makes none, so every
 //     failure after the first call leaves exactly one stage started and not
 //     finished: the stage that failed.
 //
@@ -406,13 +408,6 @@ func (w *templateWriter) WriteWithProgress(ctx context.Context, t transcript.Tra
 	chain, err := w.loadResume(ctx, t.VideoID, materialID)
 	if err != nil {
 		return Article{}, tokenUsageError(runUsage, err)
-	}
-	// A reused review body over the limit fails the final length check
-	// whatever runs before it. It is rejected here, before any call, because
-	// at the final check every stage would already be finished and the
-	// observer could not tell the failed one.
-	if err := w.checkReusedReviewLength(chain); err != nil {
-		return Article{}, tokenUsageError(reusedChainUsage(chain), err)
 	}
 
 	generation := chain.Generation
@@ -477,39 +472,10 @@ func (w *templateWriter) WriteWithProgress(ctx context.Context, t transcript.Tra
 		observer.StageSkipped(StageReview)
 	}
 
-	if w.shorten != nil {
-		if chars := bodyChars(body); chars > maxBodyChars {
-			return Article{}, tokenUsageError(runUsage, stepError(StepReview, tooLongError(chars)))
-		}
-	}
 	if reviewRan {
 		observer.StageFinished(StageReview)
 	}
-	return newArticle(title, t.ChannelName, body, sourceURL, generation.Model, generation.ModelVersion, shortenModel, reviewResult, runUsage), nil
-}
-
-// checkReusedReviewLength applies the final length check to the review body
-// a resume from the review stage reuses. Like the final check, it runs only
-// when shorten is enabled.
-func (w *templateWriter) checkReusedReviewLength(chain ArtifactChain) error {
-	if w.resume != StageReview || w.shorten == nil {
-		return nil
-	}
-	if chars := bodyChars(chain.Review.Body); chars > maxBodyChars {
-		return stepError(StepReview, tooLongError(chars))
-	}
-	return nil
-}
-
-// reusedChainUsage is the usage of a resume from the review stage, which
-// reuses every stage of chain.
-func reusedChainUsage(chain ArtifactChain) RunUsage {
-	usage := RunUsage{Generation: reusedUsage(chain.Generation)}
-	if chain.Shorten != nil {
-		usage.Shorten = reusedUsage(*chain.Shorten)
-	}
-	usage.Review = reusedUsage(*chain.Review)
-	return usage
+	return newArticle(title, t.ChannelName, body, sourceURL, generation.Model, generation.ModelVersion, shortenModel, reviewResult, runUsage, finalLengthWarning(body)), nil
 }
 
 // loadResume loads the artifact chain Write resumes from and checks its call

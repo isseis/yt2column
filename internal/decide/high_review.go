@@ -46,7 +46,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/isseis/yt2column/internal/cmdrunner"
 	"github.com/isseis/yt2column/internal/modelpattern"
 	"github.com/isseis/yt2column/internal/planmarker"
 )
@@ -106,7 +105,7 @@ func errMsg(err error) string {
 	return err.Error()
 }
 
-func evalHighReview(ctx context.Context, inv Invocation, args []string) (string, error) {
+func evalHighReview(ctx context.Context, inv Invocation, args []string) (out string, err error) {
 	if len(args) != highReviewArgCount {
 		return "", fmt.Errorf("%w: expected %d arguments, got %d", errUsage, highReviewArgCount, len(args))
 	}
@@ -118,7 +117,9 @@ func evalHighReview(ctx context.Context, inv Invocation, args []string) (string,
 	if err != nil {
 		return "", fmt.Errorf("%w: TARGET is neither a PR number nor single", errUsage)
 	}
-	g, om, headID, base, err := initHighReviewGit(ctx, inv, baseArg)
+	slot := newBatchSlot(ctx, inv)
+	defer slot.closeInto(&err)
+	g, om, headID, base, err := initHighReviewGit(ctx, inv, slot, baseArg)
 	if err != nil {
 		return "", err
 	}
@@ -146,14 +147,14 @@ func evalHighReview(ctx context.Context, inv Invocation, args []string) (string,
 	return checkAllHighCoverage(ctx, g, commits, planPath, highPatterns)
 }
 
-func initHighReviewGit(ctx context.Context, inv Invocation, baseArg string) (g gitClient, om, headID, base string, err error) {
+func initHighReviewGit(ctx context.Context, inv Invocation, slot *batchSlot, baseArg string) (g gitClient, om, headID, base string, err error) {
 	env := gitEnv(inv)
 	probe := newGitClient(inv.Dir, env, highReviewGitOverrides)
 	top, err := probe.topLevel(ctx)
 	if err != nil {
 		return gitClient{}, "", "", "", fmt.Errorf("%w: not in a git work tree", errGit)
 	}
-	g = newGitClient(top, env, highReviewGitOverrides)
+	g = newBatchedGitClient(slot, top, env, highReviewGitOverrides)
 	if !isHex40(inv.OriginMain) {
 		return gitClient{}, "", "", "", fmt.Errorf("%w: origin/main names no commit", errGit)
 	}
@@ -296,11 +297,11 @@ func checkDoneRecord(ctx context.Context, g gitClient, commits []string, base, h
 	if err != nil || len(doneLine) == 0 {
 		return "", false, err
 	}
-	startID, okStart, err := resolveShortCommit(ctx, g, start12)
+	startID, okStart, err := resolveShortCommit(g, start12)
 	if err != nil || !okStart {
 		return "", false, err
 	}
-	endID, okEnd, err := resolveShortCommit(ctx, g, end12)
+	endID, okEnd, err := resolveShortCommit(g, end12)
 	if err != nil || !okEnd {
 		return "", false, err
 	}
@@ -370,11 +371,11 @@ func recordImplLine(ctx context.Context, g gitClient, line []byte, highPatterns 
 	if !ok {
 		return nil
 	}
-	startID, okStart, err := resolveShortCommit(ctx, g, start12)
+	startID, okStart, err := resolveShortCommit(g, start12)
 	if err != nil || !okStart {
 		return err
 	}
-	endID, okEnd, err := resolveShortCommit(ctx, g, end12)
+	endID, okEnd, err := resolveShortCommit(g, end12)
 	if err != nil || !okEnd {
 		return err
 	}
@@ -425,27 +426,23 @@ func checkAllHighCoverage(ctx context.Context, g gitClient, commits []string, pl
 	return "NONE all-high\n", nil
 }
 
-// resolveShortCommit resolves a 12-hex record ID with rev-parse --verify
-// --quiet <id>^{commit}, so a record line names the commit git resolves its
-// ID to. An
-// unknown or ambiguous ID (exit status 1) returns ("", false, nil) so a stale
-// record line is ignored, while any other git failure (such as exit 128 or
-// context cancellation) fails closed as errGit.
-func resolveShortCommit(ctx context.Context, g gitClient, prefix string) (string, bool, error) {
-	out, err := g.run(ctx, "rev-parse", "--verify", "--quiet", prefix+"^{commit}")
+// resolveShortCommit resolves a 12-hex record ID as <id>^{commit} through
+// the batch, so a record line names the commit git resolves its ID to. An
+// unknown or ambiguous ID (the batch's missing or ambiguous answer, as exit
+// status 1 of rev-parse --verify --quiet was) returns ("", false, nil) so a
+// stale record line is ignored, while any failure of the batch (such as a
+// broken batch, exit 128, or context cancellation) fails closed as errGit.
+// Every caller passes a 12-hex ID a record line holds, a query the batch
+// always takes.
+func resolveShortCommit(g gitClient, prefix string) (string, bool, error) {
+	r, err := g.batchRead(prefix + "^{commit}")
 	if err != nil {
-		if ctx.Err() == nil {
-			if exitErr, ok := errors.AsType[*cmdrunner.ExitError](err); ok && exitErr.Code == 1 {
-				return "", false, nil
-			}
-		}
-		return "", false, fmt.Errorf("%w: rev-parse %s: %w", errGit, prefix, err)
+		return "", false, fmt.Errorf("%w: %s: %w", errGit, prefix, err)
 	}
-	id := strings.TrimSuffix(string(out), "\n")
-	if !isHex40(id) {
+	if r.kind != batchFound || r.objType != objectCommit {
 		return "", false, nil
 	}
-	return id, true, nil
+	return r.id, true, nil
 }
 
 func isExcludableCommit(ctx context.Context, g gitClient, commitID, planPath string) (bool, error) {

@@ -41,7 +41,9 @@ func rrMergeGate(ctx context.Context, inv Invocation, args []string) (out string
 	if err := validateOptionalPlan(plan); err != nil {
 		return "", err
 	}
-	s, err := loadBranch(ctx, inv, head, plan)
+	slot := newBatchSlot(ctx, inv)
+	defer slot.closeInto(&err)
+	s, err := loadBranch(ctx, inv, slot, head, plan)
 	if err != nil {
 		return "", err
 	}

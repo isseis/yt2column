@@ -55,6 +55,13 @@ const records: Record<string, Record<string, unknown>> = {
     endedAt: 2_000,
     article,
   },
+  doneWarning: {
+    ...base,
+    state: "done",
+    steps: doneSteps,
+    endedAt: 2_000,
+    article: { ...article, lengthWarning: { bodyChars: 4213, limit: 4000 } },
+  },
   failed: {
     ...base,
     state: "failed",
@@ -158,6 +165,63 @@ describe("readJobRecord", () => {
       name: "a running record with an end time",
       value: changed("running", (r) => {
         r["endedAt"] = 2_000;
+      }),
+    },
+    {
+      name: "a warning that is not an object",
+      value: changed("doneWarning", (r) => {
+        (r["article"] as Record<string, unknown>)["lengthWarning"] = null;
+      }),
+    },
+    {
+      name: "a warning with an extra member",
+      value: changed("doneWarning", (r) => {
+        const warning = (r["article"] as Record<string, unknown>)[
+          "lengthWarning"
+        ] as Record<string, unknown>;
+        warning["extra"] = 1;
+      }),
+    },
+    {
+      name: "a warning whose body is not over the limit",
+      value: changed("doneWarning", (r) => {
+        const warning = (r["article"] as Record<string, unknown>)[
+          "lengthWarning"
+        ] as Record<string, unknown>;
+        warning["bodyChars"] = 4000;
+      }),
+    },
+    {
+      name: "a warning at the top of a done record",
+      value: changed("done", (r) => {
+        r["lengthWarning"] = { bodyChars: 4213, limit: 4000 };
+      }),
+    },
+    {
+      name: "a failed record with an article that has a warning",
+      value: changed("failed", (r) => {
+        r["article"] = {
+          ...article,
+          lengthWarning: { bodyChars: 4213, limit: 4000 },
+        };
+      }),
+    },
+    {
+      name: "a warning at the top of a failed record",
+      value: changed("failed", (r) => {
+        r["lengthWarning"] = { bodyChars: 4213, limit: 4000 };
+      }),
+    },
+    {
+      name: "a running record with a warning",
+      value: changed("running", (r) => {
+        r["lengthWarning"] = { bodyChars: 4213, limit: 4000 };
+      }),
+    },
+    {
+      name: "a stopped record with a warning",
+      value: changed("stopped", (r) => {
+        r["lengthWarning"] = { bodyChars: 4213, limit: 4000 };
       }),
     },
     {

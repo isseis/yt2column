@@ -41,6 +41,7 @@ import {
   runningRecord,
   startContext,
   startId,
+  warnedArticle,
   watchUrl,
 } from "./helpers/record.ts";
 import { fakeWorkers, type FakeWorkers } from "./helpers/worker.ts";
@@ -389,6 +390,42 @@ describe("startViewer: a job URL", () => {
       viewer.elements.actionStatus.textContent,
       catalogs.en.viewer.copied,
     );
+  });
+
+  it("reads a done record that holds a length warning, shows it, and saves and copies the article without it", async () => {
+    const done = doneRecord() as Extract<JobRecord, { state: "done" }>;
+    const viewer = await open({
+      query: queryOf(),
+      items: [[jobItemName(jobId), { ...done, article: warnedArticle }]],
+    });
+    const sentence = catalogs.en.viewer.lengthWarning(4213, 4000);
+    assert.equal(viewer.elements.lengthWarning.hidden, false);
+    assert.equal(viewer.elements.lengthWarning.textContent, sentence);
+    assert.ok(
+      (viewer.elements.stateStatus.textContent ?? "").includes(sentence),
+    );
+    viewer.elements.save.click();
+    viewer.elements.copy.click();
+    await settle();
+    assert.deepEqual(viewer.saves.saved, [
+      {
+        fileName: articleFileName("A video title", "dQw4w9WgXcQ"),
+        text: warnedArticle.file,
+      },
+    ]);
+    assert.deepEqual(viewer.clipboard.written, [warnedArticle.markdown]);
+  });
+
+  it("hides the warning when the record changes to an article without one", async () => {
+    const done = doneRecord() as Extract<JobRecord, { state: "done" }>;
+    const viewer = await open({
+      query: queryOf(),
+      items: [[jobItemName(jobId), { ...done, article: warnedArticle }]],
+    });
+    assert.equal(viewer.elements.lengthWarning.hidden, false);
+    await store(viewer, done);
+    assert.equal(viewer.elements.lengthWarning.hidden, true);
+    assert.equal(viewer.elements.lengthWarning.childElementCount, 0);
   });
 
   it("shows a lost article with the URL's title and link when no record holds the job", async () => {

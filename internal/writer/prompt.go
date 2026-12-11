@@ -31,7 +31,7 @@ type shortenTemplateData struct {
 	ArticleBody     string // its body part, without the source block
 	BodyChars       int    // the body length counted as in bodyChars
 	TargetBodyChars int    // targetBodyChars, the length to aim for
-	MaxBodyChars    int    // maxBodyChars, the hard limit
+	MaxBodyChars    int    // maxBodyChars, the length limit; a body over it is published with a warning
 }
 
 // reviewTemplateData is the only value passed to a review template. The

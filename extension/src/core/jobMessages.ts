@@ -18,6 +18,7 @@ import {
   readShaped,
   safeInteger,
   stringMember,
+  withOptional,
 } from "./jsonShape.ts";
 import type { Members } from "./jsonShape.ts";
 import { maxBodyBytes } from "./prepare.ts";
@@ -207,19 +208,6 @@ function readMessage<T>(
   return text === undefined
     ? undefined
     : readShaped(text, maxMessageBytes, read);
-}
-
-/** The members of an object with every required member and, of the optional ones, only those present. */
-function withOptional(
-  value: JsonValue,
-  required: readonly string[],
-  optional: readonly string[],
-): Members {
-  if (value.kind !== "object") {
-    throw new ShapeMismatch();
-  }
-  const present = optional.filter((name) => value.members.has(name));
-  return exactMembers(value, [...required, ...present]);
 }
 
 function optionalText(members: Members, name: string): string | undefined {

@@ -280,31 +280,63 @@ func TestWriteStepMalformedOutput(t *testing.T) {
 	})
 }
 
-func TestWriteTooLong(t *testing.T) {
-	t.Run("shorten step", func(t *testing.T) {
+// articleBodyPart returns a's body without the source block the writer
+// appends, so a test can count it as the final length check does.
+func articleBodyPart(a Article) string {
+	return strings.TrimSuffix(a.Body, bodySeparator+sourceBlock(testSourceURL))
+}
+
+// requireLengthWarning checks that a carries a warning for its own body and
+// the limit, not for any other text.
+func requireLengthWarning(t *testing.T, a Article) {
+	t.Helper()
+	w := a.LengthWarning
+	if !w.Present() {
+		t.Fatal("Article.LengthWarning is not present, want a warning")
+	}
+	if want := bodyChars(articleBodyPart(a)); w.BodyChars() != want {
+		t.Errorf("LengthWarning.BodyChars = %d, want the article body's %d", w.BodyChars(), want)
+	}
+	if w.BodyChars() <= maxBodyChars {
+		t.Errorf("LengthWarning.BodyChars = %d, want more than %d", w.BodyChars(), maxBodyChars)
+	}
+	if w.Limit() != 4000 {
+		t.Errorf("LengthWarning.Limit = %d, want 4000", w.Limit())
+	}
+}
+
+func requireNoLengthWarning(t *testing.T, a Article) {
+	t.Helper()
+	if a.LengthWarning.Present() {
+		t.Errorf("Article.LengthWarning = %+v, want none", a.LengthWarning)
+	}
+}
+
+func TestWriteLengthWarning(t *testing.T) {
+	longer := markShortBody + strings.Repeat("a", maxBodyChars)
+
+	t.Run("shorten result over the limit goes on to review", func(t *testing.T) {
 		gen := newStepClient(t,
 			stepResult(llm.GenerateResponse{Text: stepResponseText(markGenTitle, overLimitBody()), Model: markOutModel}),
 			stepResult(llm.GenerateResponse{Text: stepResponseText(markShortTitle, overLimitShortenBody()), Model: markShortenModel}),
 		)
-		review := &llmtestutil.FakeLLMClient{}
+		review := &llmtestutil.FakeLLMClient{Result: llm.GenerateResponse{Text: reviewResponse(), Model: markReviewModel}}
 		w := mustNew(t, gen, withStepsEnabled(review))
 
 		a, err := w.Write(context.Background(), validTranscript())
-		requireStepError(t, err, ErrTooLong, StepShorten, a)
-		if want := strconv.Itoa(maxBodyChars + 1); !strings.Contains(err.Error(), want) {
-			t.Errorf("Write error = %v, want it to contain the counted length %s", err, want)
+		if err != nil {
+			t.Fatalf("Write error = %v, want nil", err)
 		}
-		if want := "limit " + strconv.Itoa(maxBodyChars); !strings.Contains(err.Error(), want) {
-			t.Errorf("Write error = %v, want it to contain the limit %s", err, want)
+		requireLengthWarning(t, a)
+		if len(gen.Calls) != 2 {
+			t.Errorf("generation client called %d times, want 2 (generation and one shorten)", len(gen.Calls))
 		}
-		if len(review.Calls) != 0 {
-			t.Errorf("review client called %d times, want 0", len(review.Calls))
+		if len(review.Calls) != 1 {
+			t.Errorf("review client called %d times, want 1", len(review.Calls))
 		}
 	})
 
-	t.Run("review step", func(t *testing.T) {
-		// The review step lengthens the body past the limit.
-		longer := markShortBody + strings.Repeat("a", maxBodyChars)
+	t.Run("review lengthens the body past the limit", func(t *testing.T) {
 		gen := newStepClient(t, stepResult(llm.GenerateResponse{Text: stepResponseText(markGenTitle, markGenBody), Model: markOutModel}))
 		review := &llmtestutil.FakeLLMClient{Result: llm.GenerateResponse{
 			Text:  reviewResponse(replaceItem(markGenBody, longer, "meaning_change", markRevisionEvidence)),
@@ -313,11 +345,13 @@ func TestWriteTooLong(t *testing.T) {
 		w := mustNew(t, gen, withStepsEnabled(review))
 
 		a, err := w.Write(context.Background(), validTranscript())
-		requireStepError(t, err, ErrTooLong, StepReview, a)
+		if err != nil {
+			t.Fatalf("Write error = %v, want nil", err)
+		}
+		requireLengthWarning(t, a)
 	})
 
-	t.Run("no shorten skips the final check", func(t *testing.T) {
-		longer := markShortBody + strings.Repeat("a", maxBodyChars)
+	t.Run("review lengthens the body with shorten disabled", func(t *testing.T) {
 		gen := newStepClient(t, stepResult(llm.GenerateResponse{Text: stepResponseText(markGenTitle, markGenBody), Model: markOutModel}))
 		review := &llmtestutil.FakeLLMClient{Result: llm.GenerateResponse{
 			Text:  reviewResponse(replaceItem(markGenBody, longer, "meaning_change", markRevisionEvidence)),
@@ -327,10 +361,82 @@ func TestWriteTooLong(t *testing.T) {
 
 		a, err := w.Write(context.Background(), validTranscript())
 		if err != nil {
-			t.Fatalf("Write error = %v, want nil (the final length check is off)", err)
+			t.Fatalf("Write error = %v, want nil", err)
 		}
-		if a == (Article{}) {
-			t.Error("Write article is the zero value, want the reviewed article")
+		requireLengthWarning(t, a)
+	})
+
+	t.Run("no shorten and no review still checks", func(t *testing.T) {
+		gen := newStepClient(t, stepResult(llm.GenerateResponse{Text: stepResponseText(markGenTitle, overLimitBody()), Model: markOutModel}))
+		w := mustNew(t, gen, Options{})
+
+		a, err := w.Write(context.Background(), validTranscript())
+		if err != nil {
+			t.Fatalf("Write error = %v, want nil", err)
+		}
+		requireLengthWarning(t, a)
+		if len(gen.Calls) != 1 {
+			t.Errorf("generation client called %d times, want 1 (no shorten)", len(gen.Calls))
+		}
+	})
+
+	t.Run("over the limit midway and within it at the end", func(t *testing.T) {
+		gen := newStepClient(t,
+			stepResult(llm.GenerateResponse{Text: stepResponseText(markGenTitle, overLimitBody()), Model: markOutModel}),
+			stepResult(llm.GenerateResponse{Text: stepResponseText(markShortTitle, overLimitShortenBody()), Model: markShortenModel}),
+		)
+		review := &llmtestutil.FakeLLMClient{Result: llm.GenerateResponse{
+			Text:  reviewResponse(replaceItem(overLimitShortenBody(), markShortBody, "meaning_change", markRevisionEvidence)),
+			Model: markReviewModel,
+		}}
+		w := mustNew(t, gen, withStepsEnabled(review))
+
+		a, err := w.Write(context.Background(), validTranscript())
+		if err != nil {
+			t.Fatalf("Write error = %v, want nil", err)
+		}
+		requireNoLengthWarning(t, a)
+	})
+
+	t.Run("shorten result longer than the original is used", func(t *testing.T) {
+		// The shorten response is longer than the 4,001-character original and
+		// is still over the limit; review must receive it, not the original.
+		lengthened := markShortBody + strings.Repeat("a", maxBodyChars+500)
+		gen := newStepClient(t,
+			stepResult(llm.GenerateResponse{Text: stepResponseText(markGenTitle, overLimitBody()), Model: markOutModel}),
+			stepResult(llm.GenerateResponse{Text: stepResponseText(markShortTitle, lengthened), Model: markShortenModel}),
+		)
+		review := &llmtestutil.FakeLLMClient{Result: llm.GenerateResponse{Text: reviewResponse(), Model: markReviewModel}}
+		w := mustNew(t, gen, withStepsEnabled(review))
+
+		a, err := w.Write(context.Background(), validTranscript())
+		if err != nil {
+			t.Fatalf("Write error = %v, want nil", err)
+		}
+		requireLengthWarning(t, a)
+		if len(review.Calls) != 1 || !strings.Contains(review.Calls[0].Request.UserPrompt, lengthened) {
+			t.Errorf("review prompt does not hold the lengthened shorten body")
+		}
+		if !strings.HasPrefix(articleBodyPart(a), markShortBody) {
+			t.Errorf("article body does not start with the shorten body marker")
+		}
+	})
+
+	t.Run("failure after an over-limit body is still a failure", func(t *testing.T) {
+		gen := newStepClient(t,
+			stepResult(llm.GenerateResponse{Text: stepResponseText(markGenTitle, overLimitBody()), Model: markOutModel}),
+			stepResult(llm.GenerateResponse{Text: stepResponseText(markShortTitle, overLimitShortenBody()), Model: markShortenModel}),
+		)
+		reviewErr := errors.New("review call failed")
+		review := &llmtestutil.FakeLLMClient{Err: reviewErr}
+		w := mustNew(t, gen, withStepsEnabled(review))
+
+		a, err := w.Write(context.Background(), validTranscript())
+		if !errors.Is(err, reviewErr) {
+			t.Fatalf("Write error = %v, want it to wrap %v", err, reviewErr)
+		}
+		if a != (Article{}) {
+			t.Errorf("Write article = %+v, want the zero value", a)
 		}
 	})
 }

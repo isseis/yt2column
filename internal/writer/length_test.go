@@ -42,3 +42,30 @@ func TestBodyChars(t *testing.T) {
 		})
 	}
 }
+
+func TestLengthWarningZeroValue(t *testing.T) {
+	var w LengthWarning
+	if w.Present() || w.BodyChars() != 0 || w.Limit() != 0 {
+		t.Errorf("zero LengthWarning = present %v, bodyChars %d, limit %d; want not present, 0, 0", w.Present(), w.BodyChars(), w.Limit())
+	}
+}
+
+func TestFinalLengthWarning(t *testing.T) {
+	t.Run("at the limit", func(t *testing.T) {
+		if w := finalLengthWarning(strings.Repeat("a", maxBodyChars)); w != (LengthWarning{}) {
+			t.Errorf("finalLengthWarning at the limit = %+v, want the zero value", w)
+		}
+	})
+	t.Run("one over the limit", func(t *testing.T) {
+		w := finalLengthWarning(strings.Repeat("a", maxBodyChars+1))
+		if !w.Present() || w.BodyChars() != maxBodyChars+1 || w.Limit() != maxBodyChars {
+			t.Errorf("finalLengthWarning one over = present %v, bodyChars %d, limit %d; want present, %d, %d",
+				w.Present(), w.BodyChars(), w.Limit(), maxBodyChars+1, maxBodyChars)
+		}
+	})
+	t.Run("line feeds are not counted", func(t *testing.T) {
+		if w := finalLengthWarning(strings.Repeat("a", maxBodyChars) + "\n"); w.Present() {
+			t.Errorf("finalLengthWarning = %+v, want none: a line feed does not count", w)
+		}
+	})
+}

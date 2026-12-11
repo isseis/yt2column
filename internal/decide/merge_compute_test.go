@@ -90,7 +90,12 @@ func (m mergeShape) state(t *testing.T, dir, head string) *rrState {
 	if dir != "" {
 		inv.Dir = dir
 	}
-	s, err := loadBranch(context.Background(), inv, head, "")
+	slot := newBatchSlot(context.Background(), inv)
+	t.Cleanup(func() {
+		var err error
+		slot.closeInto(&err)
+	})
+	s, err := loadBranch(context.Background(), inv, slot, head, "")
 	if err != nil {
 		t.Fatalf("loadBranch: %v", err)
 	}

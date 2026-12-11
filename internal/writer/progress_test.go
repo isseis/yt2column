@@ -119,6 +119,64 @@ func TestWriteWithProgressOrder(t *testing.T) {
 				finished(StageGeneration), finished(StageShorten), finished(StageReview),
 			},
 		},
+		{
+			// A reused review body over the limit is not rejected: the final
+			// length check only warns, and every reused stage finishes.
+			name: "resume after review over the limit",
+			build: func(t *testing.T) ProgressWriter {
+				chain := resumeChainReview(nil)
+				chain.Review.Body = overLimitBody()
+				return mustNewProgress(t, nil, Options{
+					Shorten:   ShortenOptions{Enabled: true},
+					Review:    ReviewOptions{Enabled: true},
+					Artifacts: ArtifactOptions{Store: &fakeArtifactStore{loadResult: chain}, Resume: StageReview},
+				})
+			},
+			want: []progressEvent{
+				finished(StageGeneration), finished(StageShorten), finished(StageReview),
+			},
+		},
+		{
+			// The review passes its own checks but lengthens the body past
+			// the limit; shorten is skipped, and the final length check only
+			// warns, so the review stage still finishes.
+			name: "review lengthens the body past the limit",
+			build: func(t *testing.T) ProgressWriter {
+				gen := newStepClient(t, stepResult(llm.GenerateResponse{Text: stepResponseText(markGenTitle, markGenBody), Model: markOutModel}))
+				review := &llmtestutil.FakeLLMClient{Result: llm.GenerateResponse{
+					Text:  reviewResponse(replaceItem(markGenBody, markShortBody+strings.Repeat("a", maxBodyChars), "meaning_change", markRevisionEvidence)),
+					Model: markReviewModel,
+				}}
+				opts := withStepsEnabled(review)
+				opts.Clock = fixedClock(t)
+				return mustNewProgress(t, gen, opts)
+			},
+			want: []progressEvent{
+				started(StageGeneration), finished(StageGeneration),
+				skipped(StageShorten),
+				started(StageReview), finished(StageReview),
+			},
+		},
+		{
+			// Shorten returns a body still over the limit: all three stages
+			// still start and finish, and review runs on that body.
+			name: "shorten result over the limit and review succeeds",
+			build: func(t *testing.T) ProgressWriter {
+				gen := newStepClient(t,
+					stepResult(llm.GenerateResponse{Text: stepResponseText(markGenTitle, overLimitBody()), Model: markOutModel}),
+					stepResult(llm.GenerateResponse{Text: stepResponseText(markShortTitle, overLimitShortenBody()), Model: markShortenModel}),
+				)
+				review := &llmtestutil.FakeLLMClient{Result: llm.GenerateResponse{Text: reviewResponse(), Model: markReviewModel}}
+				opts := withStepsEnabled(review)
+				opts.Clock = fixedClock(t)
+				return mustNewProgress(t, gen, opts)
+			},
+			want: []progressEvent{
+				started(StageGeneration), finished(StageGeneration),
+				started(StageShorten), finished(StageShorten),
+				started(StageReview), finished(StageReview),
+			},
+		},
 	})
 }
 
@@ -199,19 +257,6 @@ func TestWriteWithProgressFailures(t *testing.T) {
 			want:      nil,
 		},
 		{
-			// The reused review body fails the final length check, so it is
-			// rejected with the resume load, before any call.
-			name:    "reused review over the limit",
-			wantErr: func(err error) bool { return errors.Is(err, ErrTooLong) && isStepErrorOf(err, StepReview) },
-			gen:     func(*testing.T) llm.LLMClient { return nil }, // no stage runs
-			artifacts: ArtifactOptions{Store: &fakeArtifactStore{loadResult: func() ArtifactChain {
-				chain := resumeChainReview(nil)
-				chain.Review.Body = overLimitBody()
-				return chain
-			}()}, Resume: StageReview},
-			want: nil,
-		},
-		{
 			name:    "generation artifact save",
 			wantErr: isArtifactError(StageGeneration),
 			gen: func(t *testing.T) llm.LLMClient {
@@ -252,24 +297,6 @@ func TestWriteWithProgressFailures(t *testing.T) {
 				return newStepClient(t, stepResult(llm.GenerateResponse{Text: stepResponseText(markGenTitle, markGenBody), Model: markOutModel}))
 			},
 			review: &llmtestutil.FakeLLMClient{Err: failure},
-			want: []progressEvent{
-				started(StageGeneration), finished(StageGeneration),
-				skipped(StageShorten),
-				started(StageReview),
-			},
-		},
-		{
-			// The review passes its own checks but lengthens the body past
-			// the limit, so the final length check fails it.
-			name:    "final length check",
-			wantErr: func(err error) bool { return errors.Is(err, ErrTooLong) && isStepErrorOf(err, StepReview) },
-			gen: func(t *testing.T) llm.LLMClient {
-				return newStepClient(t, stepResult(llm.GenerateResponse{Text: stepResponseText(markGenTitle, markGenBody), Model: markOutModel}))
-			},
-			review: &llmtestutil.FakeLLMClient{Result: llm.GenerateResponse{
-				Text:  reviewResponse(replaceItem(markGenBody, markShortBody+strings.Repeat("a", maxBodyChars), "meaning_change", markRevisionEvidence)),
-				Model: markReviewModel,
-			}},
 			want: []progressEvent{
 				started(StageGeneration), finished(StageGeneration),
 				skipped(StageShorten),
