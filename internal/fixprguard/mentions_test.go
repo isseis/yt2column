@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -876,5 +877,333 @@ func TestMentionEnumsFailClosed(t *testing.T) {
 	}
 	if _, err := json.Marshal(MentionFinding{}); !errors.Is(err, errUnknownEnum) {
 		t.Errorf("Marshal(zero MentionFinding) = %v, want errUnknownEnum", err)
+	}
+}
+
+// mentionGate is a Release channel that may be opened more than once.
+type mentionGate struct {
+	ch   chan struct{}
+	once sync.Once
+}
+
+func (g *mentionGate) open() { g.once.Do(func() { close(g.ch) }) }
+
+var mentionReadPaths = map[MentionScanStage]string{
+	MentionStageIssueComments: "issues/" + testPR + "/comments",
+	MentionStageLineComments:  "pulls/" + testPR + "/comments",
+	MentionStageReviews:       "pulls/" + testPR + "/reviews",
+}
+
+// mentionPageOut is a 200 response of one page whose body is body.
+func mentionPageOut(t testing.TB, body string) string {
+	t.Helper()
+	return includedOutput(http.StatusOK, []string{"Date: " + rsDate(t, rsNow)}, body)
+}
+
+// heldMentions is a PRMentions call running in the background against a
+// ConcurrentFake whose first page of each of the three reads is held until
+// its gate opens. It must be built inside a synctest bubble.
+type heldMentions struct {
+	t      *testing.T
+	fake   *cmdrunnertestutil.ConcurrentFake
+	gates  map[MentionScanStage]*mentionGate
+	result chan MentionScanResult
+	start  time.Time
+}
+
+// startHeldMentions holds the first page of every read. tweak may change the
+// first-page route of each read (its answer, error, or IgnoreContext) before
+// the call starts.
+func startHeldMentions(t *testing.T, in msInput, tweak func(routes map[MentionScanStage]*cmdrunnertestutil.Route)) *heldMentions {
+	t.Helper()
+	routes := in.routes(t)
+	byStage := map[MentionScanStage]*cmdrunnertestutil.Route{}
+	for i := range routes {
+		joined := strings.Join(routes[i].Args, " ")
+		for stage, path := range mentionReadPaths {
+			if strings.HasSuffix(joined, path+"?per_page=100&page=1") {
+				byStage[stage] = &routes[i]
+			}
+		}
+	}
+	h := &heldMentions{t: t, gates: map[MentionScanStage]*mentionGate{}, result: make(chan MentionScanResult, 1), start: time.Now()}
+	for stage, route := range byStage {
+		g := &mentionGate{ch: make(chan struct{})}
+		h.gates[stage] = g
+		route.Release = g.ch
+		// A gate left closed would leave its read blocked past the test.
+		t.Cleanup(g.open)
+	}
+	if tweak != nil {
+		tweak(byStage)
+	}
+	h.fake = cmdrunnertestutil.NewConcurrentFake(t, routes...)
+	g, err := NewGitHubWithoutReviewer(h.fake)
+	if err != nil {
+		t.Fatalf("NewGitHubWithoutReviewer: %v", err)
+	}
+	req := defaultMentionRequest(t)
+	ctx := t.Context()
+	go func() {
+		got, err := g.PRMentions(ctx, req)
+		if err != nil {
+			t.Errorf("PRMentions: %v", err)
+		}
+		h.result <- got
+	}()
+	return h
+}
+
+// waitAllHeld waits until the repo and user stages are done and all three
+// reads are blocked on their first page.
+func (h *heldMentions) waitAllHeld() {
+	h.t.Helper()
+	synctest.Wait()
+	if got := h.fake.InFlight(); got != 3 {
+		h.t.Fatalf("InFlight = %d, want 3 (every read started without waiting for another)", got)
+	}
+}
+
+func (h *heldMentions) release(stages ...MentionScanStage) {
+	h.t.Helper()
+	for _, stage := range stages {
+		h.gates[stage].open()
+		synctest.Wait()
+	}
+}
+
+func (h *heldMentions) returned() bool {
+	select {
+	case got := <-h.result:
+		h.result <- got
+		return true
+	default:
+		return false
+	}
+}
+
+func (h *heldMentions) finish() MentionScanResult {
+	h.t.Helper()
+	got := <-h.result
+	if inFlight := h.fake.InFlight(); inFlight != 0 {
+		h.t.Errorf("InFlight = %d when PRMentions returned, want 0 (no gh outlives the call)", inFlight)
+	}
+	return got
+}
+
+func mentionsUnreadable(reason UnreadableReason, stage MentionScanStage) MentionScanResult {
+	return MentionScanResult{Protocol: Protocol, State: MentionScanUnreadable, Reason: reason, Stage: stage, Mentions: []MentionFinding{}}
+}
+
+func requireMentionResult(t testing.TB, got, want MentionScanResult) {
+	t.Helper()
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got = %s\nwant  %s", mustJSON(t, got), mustJSON(t, want))
+	}
+}
+
+var allMentionReads = []MentionScanStage{MentionStageIssueComments, MentionStageLineComments, MentionStageReviews}
+
+// threeReadFindings has one finding on each of the three reads.
+func threeReadFindings() msInput {
+	return msInput{
+		issueComments: []msComment{{id: 1, login: "alice", kind: typenameUser, body: "@codex", url: rsURL(1)}},
+		lineComments:  []msComment{{id: 2, login: "alice", kind: typenameUser, body: "@codex", url: rsURL(2)}},
+		reviews:       []msReview{{id: 3, login: "alice", kind: typenameUser, body: "@codex", url: rsReviewURL(3)}},
+	}
+}
+
+func TestPRMentionsReadsStartTogether(t *testing.T) {
+	t.Parallel()
+	// The issue comments fill a page, so that read must also read page 2 after page 1.
+	in := msInput{}
+	for i := range restPerPage {
+		in.issueComments = append(in.issueComments, msComment{id: int64(i + 1), login: "alice", kind: typenameUser, body: "ok", url: rsURL(int64(i + 1))})
+	}
+	synctest.Test(t, func(t *testing.T) {
+		h := startHeldMentions(t, in, nil)
+		h.waitAllHeld()
+		h.release(allMentionReads...)
+		got := h.finish()
+		requireMentionResult(t, got, MentionScanResult{Protocol: Protocol, State: MentionScanOK, Mentions: []MentionFinding{}})
+		if got := h.fake.MaxInFlight(); got != 3 {
+			t.Errorf("MaxInFlight = %d, want 3", got)
+		}
+		calls := h.fake.Calls()
+		page := func(n int) int {
+			want := mentionReadPaths[MentionStageIssueComments] + "?per_page=100&page=" + strconv.Itoa(n)
+			return slices.IndexFunc(calls, func(c []string) bool { return strings.HasSuffix(strings.Join(c, " "), want) })
+		}
+		if p1, p2 := page(1), page(2); p1 < 0 || p2 < 0 || p1 > p2 {
+			t.Errorf("issue comment pages called at %d then %d, want page 1 before page 2", p1, p2)
+		}
+	})
+}
+
+func TestPRMentionsRepoAndUserFirst(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		h := startHeldMentions(t, msInput{}, nil)
+		h.waitAllHeld()
+		h.release(allMentionReads...)
+		h.finish()
+		calls := h.fake.Calls()
+		wantFirst := append([]string{repoStep().Name}, repoStep().Args...)
+		if len(calls) < 2 || !slices.Equal(calls[0], wantFirst) {
+			t.Fatalf("calls = %q, want the repo stage %q first", calls, wantFirst)
+		}
+		if !slices.Equal(calls[1], []string{"gh", ghAPI, ghUserEndpoint}) {
+			t.Errorf("second call = %q, want the user stage", calls[1])
+		}
+	})
+}
+
+func TestPRMentionsFindingsFollowTableOrder(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		order []MentionScanStage
+	}{
+		{"table_order", []MentionScanStage{MentionStageIssueComments, MentionStageLineComments, MentionStageReviews}},
+		{"reverse_order", []MentionScanStage{MentionStageReviews, MentionStageLineComments, MentionStageIssueComments}},
+		{"middle_first", []MentionScanStage{MentionStageLineComments, MentionStageReviews, MentionStageIssueComments}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				in := threeReadFindings()
+				want := runMentions(t, defaultMentionRequest(t), in)
+				if len(want.Mentions) != 3 {
+					t.Fatalf("serial run found %d mentions, want 3: %s", len(want.Mentions), mustJSON(t, want))
+				}
+				h := startHeldMentions(t, in, nil)
+				h.waitAllHeld()
+				h.release(tc.order...)
+				requireMentionResult(t, h.finish(), want)
+			})
+		})
+	}
+}
+
+func TestPRMentionsFailureDiscardsOtherReads(t *testing.T) {
+	t.Parallel()
+	// A later read finds a mention and succeeds before an earlier read fails.
+	in := msInput{reviews: []msReview{{id: 3, login: "alice", kind: typenameUser, body: "@codex", url: rsReviewURL(3)}}}
+	if ok := runMentions(t, defaultMentionRequest(t), in); len(ok.Mentions) != 1 {
+		t.Fatalf("without a failure the reviews read finds %d mentions, want 1", len(ok.Mentions))
+	}
+	synctest.Test(t, func(t *testing.T) {
+		h := startHeldMentions(t, in, func(routes map[MentionScanStage]*cmdrunnertestutil.Route) {
+			routes[MentionStageIssueComments].Err = errors.New("boom")
+		})
+		h.waitAllHeld()
+		h.release(MentionStageReviews, MentionStageLineComments, MentionStageIssueComments)
+		requireMentionResult(t, h.finish(), mentionsUnreadable(UnreadableCall, MentionStageIssueComments))
+	})
+}
+
+func TestPRMentionsFirstFailureInTableOrder(t *testing.T) {
+	t.Parallel()
+	t.Run("cancelled_read_is_not_reported", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			h := startHeldMentions(t, msInput{}, func(routes map[MentionScanStage]*cmdrunnertestutil.Route) {
+				routes[MentionStageLineComments].Out = mentionPageOut(t, "[\xff]")
+				routes[MentionStageIssueComments].Err = cmdrunner.ErrOutputTooLarge
+			})
+			h.waitAllHeld()
+			// line-comments fails, which cancels reviews; reviews is never released.
+			h.release(MentionStageLineComments)
+			if h.returned() {
+				t.Fatal("PRMentions returned before issue-comments finished")
+			}
+			h.release(MentionStageIssueComments)
+			requireMentionResult(t, h.finish(), mentionsUnreadable(UnreadableLimit, MentionStageIssueComments))
+			if elapsed := time.Since(h.start); elapsed != 0 {
+				t.Errorf("virtual time advanced by %v: the cancelled read waited for the deadline", elapsed)
+			}
+		})
+	})
+	t.Run("earlier_table_position_wins_over_earlier_arrival", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			h := startHeldMentions(t, msInput{}, func(routes map[MentionScanStage]*cmdrunnertestutil.Route) {
+				routes[MentionStageReviews].Err = cmdrunner.ErrOutputTooLarge
+				routes[MentionStageLineComments].Err = errors.New("boom")
+			})
+			h.waitAllHeld()
+			h.release(MentionStageReviews, MentionStageLineComments)
+			if h.returned() {
+				t.Fatal("PRMentions returned before issue-comments finished")
+			}
+			h.release(MentionStageIssueComments)
+			requireMentionResult(t, h.finish(), mentionsUnreadable(UnreadableCall, MentionStageLineComments))
+		})
+	})
+}
+
+func TestPRMentionsReasonJudgedWhenReadReturns(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		h := startHeldMentions(t, msInput{}, func(routes map[MentionScanStage]*cmdrunnertestutil.Route) {
+			routes[MentionStageReviews].Out = mentionPageOut(t, "[\xff]")
+			routes[MentionStageIssueComments].IgnoreContext = true
+			routes[MentionStageLineComments].IgnoreContext = true
+		})
+		h.waitAllHeld()
+		h.release(MentionStageReviews)
+		time.Sleep(githubTimeout + time.Second)
+		synctest.Wait()
+		h.release(MentionStageIssueComments, MentionStageLineComments)
+		requireMentionResult(t, h.finish(), mentionsUnreadable(UnreadableRejected, MentionStageReviews))
+	})
+}
+
+func TestPRMentionsWaitsForEveryRead(t *testing.T) {
+	t.Parallel()
+	t.Run("after_a_failure", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			h := startHeldMentions(t, msInput{}, func(routes map[MentionScanStage]*cmdrunnertestutil.Route) {
+				routes[MentionStageIssueComments].Err = errors.New("boom")
+				routes[MentionStageLineComments].IgnoreContext = true
+			})
+			h.waitAllHeld()
+			h.release(MentionStageIssueComments)
+			if h.returned() {
+				t.Fatal("PRMentions returned while line-comments was still running")
+			}
+			h.release(MentionStageLineComments)
+			requireMentionResult(t, h.finish(), mentionsUnreadable(UnreadableCall, MentionStageIssueComments))
+		})
+	})
+	t.Run("after_the_deadline", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			h := startHeldMentions(t, msInput{}, func(routes map[MentionScanStage]*cmdrunnertestutil.Route) {
+				routes[MentionStageLineComments].IgnoreContext = true
+			})
+			h.waitAllHeld()
+			time.Sleep(githubTimeout + time.Second)
+			synctest.Wait()
+			if h.returned() {
+				t.Fatal("PRMentions returned at the deadline while line-comments was still running")
+			}
+			h.release(MentionStageLineComments)
+			requireMentionResult(t, h.finish(), mentionsUnreadable(UnreadableCall, MentionStageIssueComments))
+		})
+	})
+}
+
+func TestPRMentionsMultipleFailuresKeepBodiesOut(t *testing.T) {
+	t.Parallel()
+	const marker = "LEAKED-BODY-TEXT"
+	leaky := func(string) string { return `[{"body":"` + marker + `","body":"again"}]` }
+	got := runMentions(t, defaultMentionRequest(t), msInput{
+		edit: map[MentionScanStage]func(string) string{MentionStageIssueComments: leaky, MentionStageLineComments: leaky},
+	})
+	requireMentionResult(t, got, mentionsUnreadable(UnreadableRejected, MentionStageIssueComments))
+	if strings.Contains(mustJSON(t, got), marker) {
+		t.Errorf("output holds a response body: %s", mustJSON(t, got))
 	}
 }

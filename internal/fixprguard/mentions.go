@@ -213,25 +213,101 @@ func (g *GitHub) PRMentions(ctx context.Context, req MentionScanRequest) (Mentio
 		return unreadableMentions(mentionFailureReason(ctx, failure), MentionStageUser), nil
 	}
 
+	return g.scanMentionReads(ctx, repository{owner: owner, name: name}, user, req), nil
+}
+
+// mentionRead is one row of the read table, in serial order: the stage a
+// failure of the read is reported as, and the read itself.
+type mentionRead struct {
+	stage MentionScanStage
+	scan  func(ctx context.Context, r *reviewReader) ([]MentionFinding, *reviewError)
+}
+
+// mentionReadResult is what one read ended with. ok is true only when the read
+// succeeded, so the zero value is not a success. reason is set only when ok is
+// false, and is judged when the read returns, so a deadline that passes after
+// the read ended cannot change it.
+type mentionReadResult struct {
+	findings []MentionFinding
+	ok       bool
+	reason   UnreadableReason
+}
+
+// mentionReads is the read table, in the order the reads were once made one
+// after another. That order alone decides which failed read is reported.
+func mentionReads(user string, req MentionScanRequest) []mentionRead {
+	return []mentionRead{
+		{MentionStageIssueComments, func(ctx context.Context, r *reviewReader) ([]MentionFinding, *reviewError) {
+			return r.scanCommentMentions(ctx, "issues/"+req.PR.String()+"/comments", MentionSourceIssueComment, user, req)
+		}},
+		{MentionStageLineComments, func(ctx context.Context, r *reviewReader) ([]MentionFinding, *reviewError) {
+			return r.scanCommentMentions(ctx, "pulls/"+req.PR.String()+"/comments", MentionSourceLineComment, user, req)
+		}},
+		{MentionStageReviews, func(ctx context.Context, r *reviewReader) ([]MentionFinding, *reviewError) {
+			return r.scanReviewMentions(ctx, user, req)
+		}},
+	}
+}
+
+// scanMentionReads runs the three reads at the same time and returns the
+// result a serial run would have returned.
+//
+// Contract: the result is MentionScanOK only when every read's own ok is true;
+// otherwise it is the stage and reason of the first failed read in table order,
+// with no findings from any read. A read is cancelled only after a read earlier
+// in the table has failed, so a cancelled read is never the first failure and
+// cancellation never produces ok. A read's reason is judged when that read
+// returns, against ctx (the call's deadline), never against its own cancelled
+// context. It returns only after every read has returned, so no gh process
+// outlives the call. Each read has its own reviewReader and result slot; only
+// this goroutine reads or writes the slots.
+func (g *GitHub) scanMentionReads(ctx context.Context, repo repository, user string, req MentionScanRequest) MentionScanResult {
+	reads := mentionReads(user, req)
+	results := make([]mentionReadResult, len(reads))
+	cancels := make([]context.CancelFunc, len(reads))
+	type indexed struct {
+		i   int
+		res mentionReadResult
+	}
+	// Capacity len(reads): a read's send never blocks on this goroutine.
+	done := make(chan indexed, len(reads))
+	for i, read := range reads {
+		readCtx, cancel := context.WithCancel(ctx)
+		cancels[i] = cancel
+		defer cancel()
+		reader := &reviewReader{g: g, repo: repo, pr: req.PR}
+		go func() {
+			findings, failure := read.scan(readCtx, reader)
+			res := mentionReadResult{findings: findings, ok: failure == nil}
+			if failure != nil {
+				res.reason = mentionFailureReason(ctx, failure)
+			}
+			done <- indexed{i: i, res: res}
+		}()
+	}
+
+	received := make([]bool, len(reads))
+	for range reads {
+		got := <-done
+		results[got.i] = got.res
+		received[got.i] = true
+		if got.res.ok {
+			continue
+		}
+		for j := got.i + 1; j < len(reads); j++ {
+			if !received[j] {
+				cancels[j]()
+			}
+		}
+	}
+
 	var findings []MentionFinding
-	issueFindings, failure := r.scanCommentMentions(ctx, "issues/"+req.PR.String()+"/comments", MentionSourceIssueComment, user, req)
-	if failure != nil {
-		return unreadableMentions(mentionFailureReason(ctx, failure), MentionStageIssueComments), nil
+	for i, res := range results {
+		if !res.ok {
+			return unreadableMentions(res.reason, reads[i].stage)
+		}
+		findings = append(findings, res.findings...)
 	}
-	findings = append(findings, issueFindings...)
-
-	lineFindings, failure := r.scanCommentMentions(ctx, "pulls/"+req.PR.String()+"/comments", MentionSourceLineComment, user, req)
-	if failure != nil {
-		return unreadableMentions(mentionFailureReason(ctx, failure), MentionStageLineComments), nil
-	}
-	findings = append(findings, lineFindings...)
-
-	reviewFindings, failure := r.scanReviewMentions(ctx, user, req)
-	if failure != nil {
-		return unreadableMentions(mentionFailureReason(ctx, failure), MentionStageReviews), nil
-	}
-	findings = append(findings, reviewFindings...)
-
 	if findings == nil {
 		findings = []MentionFinding{}
 	}
@@ -239,7 +315,7 @@ func (g *GitHub) PRMentions(ctx context.Context, req MentionScanRequest) (Mentio
 		Protocol: Protocol,
 		State:    MentionScanOK,
 		Mentions: findings,
-	}, nil
+	}
 }
 
 func unreadableMentions(reason UnreadableReason, stage MentionScanStage) MentionScanResult {
