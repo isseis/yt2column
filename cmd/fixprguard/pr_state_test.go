@@ -105,15 +105,21 @@ var (
 	sourceryAlone    = []string{"--profile", "sourcery", "--reviewer", "sourcery-ai", "--request", "sourcery req"}
 )
 
+// mentionsOKSteps puts testSecret in a conversation comment, a line comment,
+// and a review, so each body source enters pr-state.
 func mentionsOKSteps() []cmdrunnertestutil.Step {
 	comments := `[{"id":3,"user":{"login":"mallory","type":"User"},"body":"@sourceryai ` + testSecret +
 		`","created_at":"2026-11-20T10:02:00Z","updated_at":"2026-11-20T10:02:00Z","html_url":"https://github.com/isseis/yt2column/pull/42#issuecomment-3"}]`
+	lineComments := `[{"id":4,"user":{"login":"mallory","type":"User"},"body":"@sourceryai ` + testSecret +
+		`","created_at":"2026-11-20T10:02:00Z","updated_at":"2026-11-20T10:02:00Z","html_url":"https://github.com/isseis/yt2column/pull/42#discussion_r4"}]`
+	reviews := `[{"id":5,"user":{"login":"mallory","type":"User"},"body":"@sourceryai ` + testSecret +
+		`","submitted_at":"2026-11-20T10:02:00Z","html_url":"https://github.com/isseis/yt2column/pull/42#pullrequestreview-5"}]`
 	return []cmdrunnertestutil.Step{
 		repoStep(),
 		ghStep(`{"login":"isseis"}`, nil, "api", "user"),
 		apiIncluded(comments, "issues/"+testPR+"/comments?per_page=100&page=1"),
-		apiIncluded(`[]`, "pulls/"+testPR+"/comments?per_page=100&page=1"),
-		apiIncluded(`[]`, "pulls/"+testPR+"/reviews?per_page=100&page=1"),
+		apiIncluded(lineComments, "pulls/"+testPR+"/comments?per_page=100&page=1"),
+		apiIncluded(reviews, "pulls/"+testPR+"/reviews?per_page=100&page=1"),
 	}
 }
 
@@ -751,11 +757,12 @@ func TestPRStateDeadlineBeforeBase(t *testing.T) {
 	}
 }
 
-// TestPRStateOutputHasNoBody: no text GitHub returned (comment and review
-// bodies, a thread's body, a check run's title and details URL, a header, a
-// failed gh call's output and standard error) reaches standard output or
-// standard error, with exit 0, with exit 1, and on a usage error whose value
-// holds the marker.
+// TestPRStateOutputHasNoBody: no text GitHub returned (conversation comment,
+// line comment, and review bodies, a PR title, a check run's title and
+// details URL, a header, a failed gh call's output and standard error)
+// reaches standard output or standard error, with exit 0, with exit 1, and on
+// a usage error whose value holds the marker. A thread's body is not among
+// them: list's first-stage page carries none.
 func TestPRStateOutputHasNoBody(t *testing.T) {
 	t.Parallel()
 	c := okItems(t)

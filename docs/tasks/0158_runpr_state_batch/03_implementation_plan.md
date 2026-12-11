@@ -189,7 +189,7 @@
 -   [x] `pr-state` の `spec`、フラグ `read`・`review`・`review-request`（`multiFlags` に足す）、項目の列挙 `prStateItem` と `prStateItems()` を足す（設計書 3.1・3.6）。`prStateItem` の `MarshalText` が範囲の外の値を誤りにすることもテストする。
 -   [x] 引数の検査と要求の組み立てを、GitHub を呼ばない 1 つの関数にまとめ、形の検査と値の解析の 2 つに分ける（設計書 3.1 の「GitHub を呼ぶ前にすべて検査する」）。形の検査は、PR-3 のガードのテストが文書の呼び出しに使うので、関数として呼べるようにする。
 -   [x] `GitHub` は 1 つ作る。`--read list` があるときは `--reviewer` から `NewGitHub` で、ないときは `NewGitHubWithoutReviewer` で作る（1.3）。
--   [x] `TestPRStateUsage` を足す（要件書 AC-03）。受け付ける組み合わせ（複数の `--review`、`--head` と `--read review-state` の組を含む）が、使い方の誤りにならないことを確かめる。
+-   [x] `TestPRStateUsage` を足す（要件書 AC-03）。形の検査が `--read` の順によらず読む順で項目を返すことと、1 つのプロファイルの複数の `--review-request` の文面が、その `review-state` の 1 つの行に与えた順で入ることを確かめる。受け付けるほかの組み合わせ（複数の `--review` と、`--head` と `--read review-state` の組）は、`TestPRStateMatchesStandalone`（2 つの行の `review-state`）と `TestPRStateBaseHead`（`given_head`）が通しで確かめる。
 -   [x] `TestPRStateUsageErrors` を足す（要件書 AC-04）。設計書 3.1 の使い方の誤りのそれぞれで、終了コード `2`、標準出力が空、`gh` の呼び出しが 0 回であること、標準エラーが詳細のない `usage` の 1 行でないこと（要件書 AC-19）を確かめる。
 -   [x] `TestGhTargetEnvRejected` の `lines` に `pr-state` の行を足す。`validArgs` には足さない（1.3）。`TestReviewerFlag` と `TestProtocolMismatch` は変えない（要件書 AC-18）。`pr-state` の `--protocol` の不一致は、`TestPRStateUsageErrors` の使い方の誤りの 1 つとして確かめる。
 -   [x] 利用ガイドの 5 章に、`pr-state` の節の見出しだけを足す。見出しは `--reviewer LOGIN ...` を含む形にする。`TestGuideDescribesReviewerList`（`cmd/fixprguard/docs_test.go:471-505`）が、`--reviewer` を受け付けるサブコマンドのすべてに見出しを求めるためである（1.3）。節の中身はステップ 2-5 で書く。
@@ -385,7 +385,7 @@ PR-3 の自動送信が `hold` なのは、PR-2 のマージと PR-3 の `/runpl
 |---|---|---|
 | AC-01 | test | `cmd/fixprguard/pr_state_test.go::TestPRStateMatchesStandalone`（6 項目を指定した出力が `protocol` と各項目を持つ 1 行の JSON） |
 | AC-02 | test | `cmd/fixprguard/pr_state_test.go::TestPRStateReadsOnlyRequestedItems`（偽の `gh` が、指定しない項目の呼び出しを受けない） |
-| AC-03 | test | `cmd/fixprguard/pr_state_test.go::TestPRStateUsage`（受け付ける組み合わせ。複数の `--review`、`--head` と `--read review-state` の組を含む）、`TestPRStateMatchesStandalone`（2 つの行の `review-state`）、`internal/fixprguard` の `TestParseObservedBotAndValidation`（`request/`）・`TestReviewStateArguments`（`Validate` の確かめ） |
+| AC-03 | test | `cmd/fixprguard/pr_state_test.go::TestPRStateUsage`（`--read` の順と、1 つの行の複数の `--review-request`）、`TestPRStateMatchesStandalone`（2 つの行の `review-state`）、`TestPRStateBaseHead`（`given_head`。`--head` と `--read review-state` の組）、`internal/fixprguard` の `TestParseObservedBotAndValidation`（`request/`）・`TestReviewStateArguments`（`Validate` の確かめ） |
 | AC-04 | test | `cmd/fixprguard/pr_state_test.go::TestPRStateUsageErrors` |
 | AC-05 | test | `cmd/fixprguard/pr_state_test.go::TestPRStateMatchesStandalone`、`TestPRStateBaseHead`（`ci-checks` に期待する head を渡したときの単独との一致） |
 | AC-06 | test | `cmd/fixprguard/pr_state_test.go::TestPRStateMatchesStandalone`（読めない結果と止まる結果を含む）、`TestPRStateItemFailureIsolated`、`internal/fixprguard/pr_state_test.go::TestDeadlineResults`、`TestListWithin` |
@@ -399,7 +399,7 @@ PR-3 の自動送信が `hold` なのは、PR-2 のマージと PR-3 の `/runpl
 | AC-14 | test | `internal/fixprguard/pr_state_test.go::TestJudgeHeadMatch`、`cmd/fixprguard/pr_state_test.go::TestPRStateReadsOnlyRequestedItems`（`review-state` も `ci-checks` もないとき `headMatch` がない） |
 | AC-15 | test | `internal/fixprguard/pr_state_test.go::TestReadBaseHead`（リポジトリの解決の失敗の対応と、大きさの上限の境界を含む）、`construction_test.go` の `BaseHead` の行 |
 | AC-16 | test | `cmd/fixprguard/pr_state_test.go::TestPRStateExitCodes`（ステップ 2-4 の場合） |
-| AC-17 | test | `cmd/fixprguard/pr_state_test.go::TestPRStateExitCodes`（標準エラーの 1 行の診断） |
+| AC-17 | test | `cmd/fixprguard/pr_state_test.go::TestPRStateExitCodes`（`list` の止まる結果の標準エラーの 1 行の診断）、`TestPRStateHeadStop`（`head` の止まる結果の診断）、`TestPRStateDeadline`（上限切れの ` (timed out)` の診断） |
 | AC-18 | test・manual | 1.3 の一覧と、`TestStopKinds`（`main_test.go:1139`）・`TestStopOutputDetails`（`:1438`）・`TestListRunnerRejectsStderr`（`:313`）・`TestReviewerFlag`（`:89`）・`TestReviewStateArguments`（`review_state_test.go:748`）・`TestReviewStateDateHeader`（`:1048`）・`TestReviewStateReadBounds`（`:552`）・`TestReviewStateUnreadable`（`:397`）を `make test` で通す。既存の行の期待を変えていないことは、PR のレビューでテストの差分を読む |
 | AC-19 | test・manual | `cmd/fixprguard/main_test.go::TestUsageDiagnosticDetail`（ステップ 2-2）、`cmd/fixprguard/pr_state_test.go::TestPRStateUsageErrors`（詳細のない 1 行を出さない）。利用ガイドの (c)・(d) と、`runpr.md` のステップ 1・`fixpr.md` の Phase 0 の案内の文は PR のレビューで読む |
 | AC-20 | test・manual | `internal/devguard/fixpr_docs_test.go::TestRunprDocContract/head_before_checkout`、`TestFixprguardCallSites`（呼び出しごとの `--read` の組）、`cmd/fixprguard/docs_test.go::TestDocumentedInvocationsParse`、`TestCheckDocumentedReviewer`。到着時の流れ（設計書 6.2）の文は PR のレビューで読む。7.3 の実地の確かめ |
