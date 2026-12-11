@@ -105,10 +105,12 @@ the `pr-state` section). Read every call this way:
   and what it reports included) come first. Use no item's result before the
   procedure reaches the place that reads it: the arrival read of step 3 holds
   its `list` and `ci-checks` results for the thread fetch and the CI wait, and
-  discards them, stop results included, when step 3 waits.
+  discards them, stop results included, when step 3 waits or reads again under
+  the `mentions` or `review-state` rules (a `call-failed` retry included).
 - **The order of the rules.** Within one read, apply first the stop rules and
   the retry rules (such as the retries of `call-failed`) of the items read at
-  this place; then `headMatch`, by the table below; then the other rules of
+  this place; then, when none of them stops or retries, `headMatch`, by the
+  table below; then the other rules of
   the place (wait, return to an earlier step, continue). When the only item
   of a read that carries a head is a held `ci-checks` (a read with `--head`),
   read `headMatch` at the CI wait, after the `ci-checks` rules. Never compare
@@ -635,9 +637,10 @@ wait for CI, the merge gate, and Escalation; then step 4.
 - **Mentions by other accounts.** Check the `mentions` item on every
   poll before applying the PR review states below:
   - `state` `unreadable`:
-    - `reason` `call-failed`: retry about every thirty seconds; stop and report
-      (`reason` and `stage`) after about fifteen minutes of consecutive
-      `call-failed` results.
+    - `reason` `call-failed`: retry about every thirty seconds, discarding
+      the held `list` and `ci-checks` results of the arrival read; stop and
+      report (`reason` and `stage`) after about fifteen minutes of
+      consecutive `call-failed` results.
     - `reason` `rejected` or `limit`: stop immediately and report (`reason` and
       `stage`), without running `fixpr` or going to step 4.
   - `state` `ok`: inspect each entry of `mentions` by `byUser` and `byBot`
@@ -811,7 +814,8 @@ wait for CI, the merge gate, and Escalation; then step 4.
   `fixpr` ran and no question was asked of the user (a question about
   mentions or about untrusted threads) after the latest thread and CI read,
   its held `ci-checks` result is the first result of this wait: apply the
-  rules below to it, then that read's `headMatch` ("Reading `pr-state`").
+  rules below to it, then, when none of them stops or retries, that read's
+  `headMatch` ("Reading `pr-state`").
   Otherwise discard it and read the CI checks again; read them this way on
   every later poll as well:
 

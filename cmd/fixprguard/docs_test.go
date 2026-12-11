@@ -430,15 +430,17 @@ func documentedInvocations(doc string) [][]string {
 func TestDocumentedInvocationsParse(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		rel  string
-		want []string
+		rel   string
+		want  []string
+		items []prStateItem
 	}{
-		{".claude/commands/fixpr.md", []string{cmdPRState, cmdBegin, cmdFence, cmdInspect, cmdFinish, cmdPush, cmdReply, cmdEditPR, cmdAppendPR}},
-		{".claude/commands/runpr.md", []string{cmdPRState, cmdReviewBegin, cmdReviewCheck, cmdReviewPush, cmdReply, cmdEditPR}},
-		{".claude/commands/relayreview.md", []string{cmdRelayCheck, cmdRelayPrompt, cmdRelayTake, cmdRelayChanges, cmdRelayFinish, cmdRelayRecord, cmdRelayPush, cmdRelaySection}},
+		{".claude/commands/fixpr.md", []string{cmdPRState, cmdBegin, cmdFence, cmdInspect, cmdFinish, cmdPush, cmdReply, cmdEditPR, cmdAppendPR}, []prStateItem{itemInteractionLimits, itemMentions}},
+		{".claude/commands/runpr.md", []string{cmdPRState, cmdReviewBegin, cmdReviewCheck, cmdReviewPush, cmdReply, cmdEditPR}, prStateItems()},
+		{".claude/commands/relayreview.md", []string{cmdRelayCheck, cmdRelayPrompt, cmdRelayTake, cmdRelayChanges, cmdRelayFinish, cmdRelayRecord, cmdRelayPush, cmdRelaySection}, nil},
 	} {
 		calls := documentedInvocations(readRepoFile(t, tc.rel))
 		seen := map[string]struct{}{}
+		read := map[prStateItem]struct{}{}
 		for _, args := range calls {
 			inv, err := parse(args)
 			if err != nil {
@@ -449,13 +451,37 @@ func TestDocumentedInvocationsParse(t *testing.T) {
 			if err := checkDocumentedReviewer(inv); err != nil {
 				t.Errorf("%s: fixprguard %s: %v", tc.rel, inv.name, err)
 			}
+			if inv.name == cmdPRState {
+				items, _ := prStateItemsOf(inv)
+				for _, item := range items {
+					read[item] = struct{}{}
+				}
+			}
 		}
 		for _, name := range tc.want {
 			if _, ok := seen[name]; !ok {
 				t.Errorf("%s has no fixprguard %s call", tc.rel, name)
 			}
 		}
+		var gotItems []prStateItem
+		for _, item := range prStateItems() {
+			if _, ok := read[item]; ok {
+				gotItems = append(gotItems, item)
+			}
+		}
+		if !slices.Equal(gotItems, tc.items) {
+			t.Errorf("%s: pr-state calls read the items %v, want %v", tc.rel, itemNames(gotItems), itemNames(tc.items))
+		}
 	}
+}
+
+// itemNames names items, for a test's message.
+func itemNames(items []prStateItem) []string {
+	names := make([]string, 0, len(items))
+	for _, item := range items {
+		names = append(names, mustName(item))
+	}
+	return names
 }
 
 // TestCheckDocumentedReviewer runs the documented-call check on synthesized
