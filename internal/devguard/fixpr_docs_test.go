@@ -162,12 +162,14 @@ func TestRunprDocContract(t *testing.T) {
 
 	t.Run("head_before_checkout", func(t *testing.T) {
 		step1 := doctestutil.RequireSection(t, "runpr.md", doc, runprStep1)
-		head := strings.Index(step1, "fixprguard head ")
-		limits := strings.Index(step1, "fixprguard interaction-limits ")
+		call := strings.Index(step1, "fixprguard pr-state ")
 		checkout := strings.Index(step1, "gh pr checkout")
-		if head < 0 || limits < 0 || checkout < 0 || head > limits || limits > checkout {
-			t.Errorf("runpr.md step 1 must run fixprguard head (at %d), then fixprguard interaction-limits (at %d), before gh pr checkout (at %d)",
-				head, limits, checkout)
+		if call < 0 || checkout < 0 || call > checkout {
+			t.Fatalf("runpr.md step 1 must run fixprguard pr-state (at %d) before gh pr checkout (at %d)", call, checkout)
+		}
+		line, _, _ := strings.Cut(step1[call:], "\n")
+		if reads := prStateReads(line); !slices.Contains(reads, "head") || !slices.Contains(reads, "interaction-limits") {
+			t.Errorf("runpr.md step 1's fixprguard pr-state call reads %q, want head and interaction-limits", reads)
 		}
 	})
 
@@ -279,7 +281,10 @@ func runJQ(t *testing.T, jq, filter string, input any) string {
 }
 
 // TestFixprguardCallSites checks that each fixprguard subcommand is called in
-// the part of the command documents that the design assigns it to.
+// the part of the command documents that the design assigns it to. The state
+// of a PR is read only through pr-state: each part's pr-state calls must read
+// the item sets the design assigns to the scenes that part holds, one call per
+// scene, and no code block may call a subcommand pr-state reads as an item.
 func TestFixprguardCallSites(t *testing.T) {
 	t.Parallel()
 	fixpr := doctestutil.ReadDoc(t, fixprPath)
@@ -288,8 +293,6 @@ func TestFixprguardCallSites(t *testing.T) {
 	for _, tc := range []struct {
 		name, doc, heading, call string
 	}{
-		{"fixpr.md", fixpr, fixprPhase0, "fixprguard interaction-limits "},
-		{"fixpr.md", fixpr, fixprPhase0, "fixprguard mentions "},
 		{"fixpr.md", fixpr, fixprPhase1, "fixprguard begin "},
 		{"fixpr.md", fixpr, fixprPhase3, "fixprguard fence "},
 		{"fixpr.md", fixpr, fixprPhase35, "fixprguard inspect "},
@@ -298,17 +301,9 @@ func TestFixprguardCallSites(t *testing.T) {
 		{"fixpr.md", fixpr, fixprPhase5, "fixprguard reply "},
 		{"fixpr.md", fixpr, fixprPhase6, "fixprguard edit-pr "},
 		{"fixpr.md", fixpr, fixprPhase6, "fixprguard append-pr "},
-		{"runpr.md", runpr, runprStep1, "fixprguard head "},
-		{"runpr.md", runpr, runprStep1, "fixprguard interaction-limits "},
-		{"runpr.md", runpr, runprStep3, "fixprguard mentions "},
-		{"runpr.md", runpr, runprStep3, "fixprguard review-state "},
-		{"runpr.md", runpr, runprStep3, "fixprguard list "},
-		{"runpr.md", runpr, runprStep3, "fixprguard ci-checks "},
 		{"runpr.md", runpr, runprStep3, "fixprguard review-begin "},
 		{"runpr.md", runpr, runprStep3, "fixprguard review-check "},
 		{"runpr.md", runpr, runprStep3, "fixprguard review-push "},
-		{"runpr.md", runpr, runprStep4, "fixprguard mentions "},
-		{"runpr.md", runpr, runprStep4, "fixprguard review-state "},
 		{"runpr.md", runpr, runprStep4, "fixprguard reply "},
 		{"runpr.md", runpr, runprStep4, "fixprguard edit-pr "},
 		{"relayreview.md", relay, relayreviewCheck, "fixprguard relay-check "},
@@ -324,12 +319,103 @@ func TestFixprguardCallSites(t *testing.T) {
 			t.Errorf("%s %q does not call %q", tc.name, tc.heading, strings.TrimSpace(tc.call))
 		}
 	}
+	placed := map[string]int{}
+	// Each row is one scene of the design's table of pr-state calls, under
+	// the part of the document that holds it; a scene's items are joined by
+	// "+" in sorted order.
+	for _, tc := range []struct {
+		name, doc, heading string
+		want               []string
+	}{
+		{"fixpr.md", fixpr, fixprPhase0, []string{
+			"interaction-limits+mentions", // the guard of a direct run
+		}},
+		{"runpr.md", runpr, runprStep1, []string{
+			"head+interaction-limits", // before gh pr checkout
+		}},
+		{"runpr.md", runpr, runprStep3, []string{
+			"ci-checks+list+mentions+review-state", // the arrival read
+			"mentions+review-state",                // a poll while waiting
+			"ci-checks+list",                       // the threads and CI again
+			"ci-checks",                            // a later CI poll
+			"list+review-state",                    // the merge gate's conditions
+		}},
+		{"runpr.md", runpr, runprStep4, []string{
+			"mentions+review-state", // before each question
+			"list",                  // after deferred threads move
+			"review-state",          // before a manual PR review request
+			"mentions+review-state", // a poll after the request
+			"review-state",          // the other row, back to LAST_REVIEWED
+			"list",                  // a return to the full process
+			"list",                  // after the bookkeeping commit
+		}},
+	} {
+		section := doctestutil.RequireSection(t, tc.name, tc.doc, tc.heading)
+		want := slices.Sorted(slices.Values(tc.want))
+		if got := prStateReadSets(section); !slices.Equal(got, want) {
+			t.Errorf("%s %q pr-state calls read %q, want %q", tc.name, tc.heading, got, want)
+		}
+		placed[tc.name] += len(tc.want)
+	}
+	// A pr-state call outside the parts above is a scene the design does
+	// not assign.
+	for _, d := range []struct{ name, doc string }{{"fixpr.md", fixpr}, {"runpr.md", runpr}} {
+		if got := len(prStateReadSets(d.doc)); got != placed[d.name] {
+			t.Errorf("%s has %d pr-state calls, want %d, all in the parts above", d.name, got, placed[d.name])
+		}
+	}
+	for _, d := range []struct{ name, doc string }{{"fixpr.md", fixpr}, {"runpr.md", runpr}} {
+		lines, _ := doctestutil.CodeTexts(d.doc)
+		for _, line := range lines {
+			for _, sub := range stateSubcommands {
+				if strings.HasPrefix(line, "fixprguard "+sub+" ") {
+					t.Errorf("%s calls fixprguard %s, which pr-state reads as an item: %q", d.name, sub, line)
+				}
+			}
+		}
+	}
 	// The direct-run guard must run before begin reads any thread.
 	phase0 := strings.Index(fixpr, "\n"+fixprPhase0+"\n")
 	phase1 := strings.Index(fixpr, "\n"+fixprPhase1+"\n")
 	if phase0 < 0 || phase1 < 0 || phase0 > phase1 {
 		t.Errorf("fixpr.md %q does not come before %q, each on a line of its own", fixprPhase0, fixprPhase1)
 	}
+}
+
+// stateSubcommands are the subcommands pr-state reads as items; the command
+// documents call none of them alone.
+var stateSubcommands = []string{"head", "interaction-limits", "mentions", "review-state", "list", "ci-checks"}
+
+// prStateReads returns the --read values of one fixprguard pr-state command
+// line, in the order written.
+func prStateReads(line string) []string {
+	fields := strings.Fields(line)
+	var reads []string
+	for i, f := range fields {
+		if f == "--read" && i+1 < len(fields) {
+			reads = append(reads, fields[i+1])
+		}
+	}
+	return reads
+}
+
+// prStateReadSets returns one entry per fixprguard pr-state call in the code
+// blocks of section: the call's --read values sorted and joined by "+". The
+// entries are sorted, so two calls reading the same set count twice and the
+// result compares as a multiset.
+func prStateReadSets(section string) []string {
+	lines, _ := doctestutil.CodeTexts(section)
+	var sets []string
+	for _, line := range lines {
+		if !strings.HasPrefix(line, "fixprguard pr-state ") {
+			continue
+		}
+		reads := prStateReads(line)
+		slices.Sort(reads)
+		sets = append(sets, strings.Join(reads, "+"))
+	}
+	slices.Sort(sets)
+	return sets
 }
 
 // bodyRead matches a gh --json field list that asks for the body.

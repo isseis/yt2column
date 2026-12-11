@@ -114,7 +114,7 @@ GitHub. Its subcommands, outputs, and stop kinds are in
   from the work tree of that change's branch (chapter 3 of
   `docs/dev/guides/fixprguard_guide.md`, "番号を上げる変更での入れ直し"); when
   this branch is older than `main` (a newer tool running this older document),
-  merge `main` into the branch first. The first call (`interaction-limits` in
+  merge `main` into the branch first. The first call (`pr-state` in
   Phase 0 on a direct run, `begin` otherwise) meets this before anything is
   committed or pushed.
 - **Stops on the ignored files.** A stop is on the ignored files when it is
@@ -155,10 +155,10 @@ count the correction paragraphs, printing no body),
 `git push` (made by the guard tool: `push` in Phase 4), `git fetch origin main` (run by this session:
 in Phase 0 on a direct run, before the guard reads its values, and in Phase 1
 before `begin`, for the PR kind), and `git fetch --prune` (Phase
-4, run by this session). On a direct run, Phase 0 also makes three reads:
+4, run by this session). On a direct run, Phase 0 also makes two reads:
 `gh pr view` (run by this session, reading only the PR's number, URL, head
 commit, head branch, and base branch), and the reads `fixprguard` makes for
-`interaction-limits` and `mentions` (`gh repo view`, `gh pr view` for the
+`pr-state` and its items `interaction-limits` and `mentions` (`gh repo view`, `gh pr view` for the
 PR's creation time, `gh api user` for the authenticated user's login, and
 `gh api --include`, all `GET`: the interaction limits, the conversation
 comments, the line comments, and the PR reviews).
@@ -416,44 +416,50 @@ pushed.
    `git rev-parse --verify 'refs/remotes/origin/main^{commit}'` and keep the
    commit ID it prints as `<guard-commit>`. When either fails, report it and
    stop: the guard cannot read its values. This commit is used only to read
-   the values of step 4.
-3. **The interaction limits.** Run, once:
-
-   ```
-   fixprguard interaction-limits --protocol 12 <number>
-   ```
-
-   Read the result by the table of `runpr.md` step 1 (the bullet that runs
-   `fixprguard interaction-limits`), which this command does not copy: continue
-   on `active`; on `expiring`, show the warning that bullet describes,
-   continue, and repeat it in the Final report; on every row of that table
-   that stops (`none`, `weak`, `predates`, `unverifiable`, and every other
-   result, a failed call included),
-   stop, and report as that bullet says, with this command in place of
-   `/runpr` where it says what the user does.
-4. **The mentions.** Read `<guard-commit>`'s copy of `_context.md`
+   the values of step 3.
+3. **The "PR reviewers" values.** Read `<guard-commit>`'s copy of `_context.md`
    (`git --no-replace-objects show <guard-commit>:.claude/commands/_context.md`), never the work
    tree's, and expand the placeholders from its "PR reviewers" table as
    `runpr.md` does (its paragraph that expands the "PR reviewers"
    placeholders). When that `git show` fails or the table cannot be read,
-   report it and stop. `<observed-bot>` is `<pr-profile>=<pr-reviewer>` for
-   a row, and `<accepted-request>` is a value of the rows' `Accepted requests`
-   column. As in `runpr.md`, the block below writes each repeatable flag
-   once: pass one `--observed-bot <observed-bot>` for every row and one
+   report it and stop, without calling `fixprguard`. `<observed-bot>` is
+   `<pr-profile>=<pr-reviewer>` for a row, and `<accepted-request>` is a value
+   of the rows' `Accepted requests` column.
+4. **The interaction limits and the mentions.** As in `runpr.md`, the block
+   below writes each repeatable flag once: pass one
+   `--observed-bot <observed-bot>` for every row and one
    `--request "<accepted-request>"` for every accepted request across all
-   rows. Run, once:
+   rows. Run, once, with a time limit of nine minutes, as `runpr.md`,
+   "Reading `pr-state`", says:
 
    ```bash
-   fixprguard mentions --protocol 12 --observed-bot <observed-bot> --request "<accepted-request>" <number>
+   fixprguard pr-state --protocol 12 --read interaction-limits --read mentions --observed-bot <observed-bot> --request "<accepted-request>" <number>
    ```
 
-   Read the result as `runpr.md` step 3, "Mentions by other accounts", says,
-   with one difference: on `state` `unreadable` with `reason` `call-failed`,
-   stop at once instead of retrying. So: stop on any `unreadable` result, and
-   on any entry with both `byUser` and `byBot` false, showing each such
-   entry's `url` and never its body; for the entries with `byBot` true, ask
-   the user with one `select-question` call whether to continue, showing their
-   `url`s, and stop unless the user answers to continue.
+   When it exits `2` with exactly the one line
+   `fixprguard: usage (see docs/dev/guides/fixprguard_guide.md)` on standard
+   error, the installed tool may predate `pr-state`: stop, and tell the user
+   as `runpr.md` step 1 says (the commit `go version -m` shows, and
+   installing it again from an up-to-date `main`), with this command in place
+   of `/runpr`. Any other exit code but `0`, output that is not JSON, or an
+   item missing from `items` stops this phase, as a failed call. Apply the
+   rules of the two items in this order:
+   - the `interaction-limits` item, by the table of `runpr.md` step 1 (the
+     bullet that reads the `interaction-limits` item), which this command does
+     not copy: continue on `active`; on `expiring`, show the warning that
+     bullet describes, continue, and repeat it in the Final report; on every
+     row of that table that stops (`none`, `weak`, `predates`,
+     `unverifiable`, and every other result, a failed call included), stop,
+     and report as that bullet says, with this command in place of `/runpr`
+     where it says what the user does;
+   - the `mentions` item, as `runpr.md` step 3, "Mentions by other
+     accounts", says, with one difference: on `state` `unreadable` with
+     `reason` `call-failed`, stop at once instead of retrying. So: stop on any
+     `unreadable` result, and on any entry with both `byUser` and `byBot`
+     false, showing each such entry's `url` and never its body; for the
+     entries with `byBot` true, ask the user with one `select-question` call
+     whether to continue, showing their `url`s, and stop unless the user
+     answers to continue.
 5. **A stop.** On any stop of this phase, call no `begin`, read no thread, fix
    nothing, commit and push nothing, and reply to no thread. Give the Final
    report with the stop and its reason, and stop.
