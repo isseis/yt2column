@@ -332,29 +332,29 @@ writer・CLI・extjob・開発用の fake は同じ PR に入れる（設計書 
 
 -   **変更対象ファイル:** `docs/dev/production_profile.md`、`docs/dev/project_overview.md`、`docs/dev/guides/generation.md`、`docs/dev/guides/cli.md`、`docs/dev/guides/claude_output_limit.md`、`INSTALL.md`、`docs/dev/guides/development.md`
 -   **作業内容:**
-    -   [ ] `production_profile.md` の「製品の制約」の 5 を、要件書 AC-25 のとおりに書き直す。
-    -   [ ] 要件書 AC-26 が挙げる箇所（project_overview.md の「パイプライン」、generation.md の字数の調整の項、cli.md の `--no-shorten` と `--after review` の記述、claude_output_limit.md の測定の手順、INSTALL.md の工程の説明）を、超過した記事に警告を付けて出す形に直す。最終の字数の確認を指す語は、用語集の「最終の字数の確認」にそろえる。
-    -   [ ] cli.md に、警告の行の文言が安定した契約ではないことと、超過を失敗にする以前の振る舞いに戻すフラグがないことを書く（設計書 §3.6）。`--no-shorten --no-review` を「以前の版の振る舞いに戻す」と述べる文（今の 61 行目）が、最終の字数の確認の警告と食い違わないかを読み、食い違えば直す。
-    -   [ ] INSTALL.md に、要件書 AC-27 のとおり、警告の付いた記事が完成として扱われることと、生成し直す手順を書く。ボタンの名前は、カタログの文のとおりに書く。
-    -   [ ] development.md の「ジョブの記録」の節の最初の段落に、完成の記録が記事の中に超過の警告の欄（本文の字数と上限）を持ちうることを書く（§1.2）。
-    -   [ ] 上の文書が、Go の PR（PR-2）でマージされたコードと CLI の出力に合うことを、コードを読んで確かめる。
+    -   [x] `production_profile.md` の「製品の制約」の 5 を、要件書 AC-25 のとおりに書き直す。
+    -   [x] 要件書 AC-26 が挙げる箇所（project_overview.md の「パイプライン」、generation.md の字数の調整の項、cli.md の `--no-shorten` と `--after review` の記述、claude_output_limit.md の測定の手順、INSTALL.md の工程の説明）を、超過した記事に警告を付けて出す形に直す。最終の字数の確認を指す語は、用語集の「最終の字数の確認」にそろえる。
+    -   [x] cli.md に、警告の行の文言が安定した契約ではないことと、超過を失敗にする以前の振る舞いに戻すフラグがないことを書く（設計書 §3.6）。`--no-shorten --no-review` を「以前の版の振る舞いに戻す」と述べる文（今の 61 行目）が、最終の字数の確認の警告と食い違わないかを読み、食い違えば直す。
+    -   [x] INSTALL.md に、要件書 AC-27 のとおり、警告の付いた記事が完成として扱われることと、生成し直す手順を書く。ボタンの名前は、カタログの文のとおりに書く。
+    -   [x] development.md の「ジョブの記録」の節の最初の段落に、完成の記録が記事の中に超過の警告の欄（本文の字数と上限）を持ちうることを書く（§1.2）。
+    -   [x] 上の文書が、Go の PR（PR-2）でマージされたコードと CLI の出力に合うことを、コードを読んで確かめる。
 -   **完了条件:** 直した文書が、超過で記事が失敗するとも、`--no-shorten` が最終の字数の確認を省くとも述べない。
 
 #### ステップ 3-2: ADR-0002 の食い違いの項の削除
 
 -   **変更対象ファイル:** `docs/dev/adr/0002-post-generation-steps.md`
 -   **作業内容:**
-    -   [ ] PR を作る前に、`git grep -nE 'issues/1303([^0-9]|$)' origin/main -- docs/dev/adr/` で食い違いの項を探して読む。
-    -   [ ] 食い違いがなくなったことをステップ 3-1 の文書で確かめ、ADR-0002 の「食い違い」の項を消す。編集上の訂正の第 2 種として、コミットメッセージに訂正の行を書き、PR の説明に訂正の段落を書く。
+    -   [x] PR を作る前に、`git grep -nE 'issues/1303([^0-9]|$)' origin/main -- docs/dev/adr/` で食い違いの項を探して読む。
+    -   [x] 食い違いがなくなったことをステップ 3-1 の文書で確かめ、ADR-0002 の「食い違い」の項を消す。編集上の訂正の第 2 種として、コミットメッセージに訂正の行を書き、PR の説明に訂正の段落を書く。
 -   **完了条件:** ADR-0002 に #1303 を指す食い違いの項がない。
 
 #### ステップ 3-3: 文書の検査と記録
 
 -   **変更対象ファイル:** `docs/tasks/0160_length_overrun_warning/03_implementation_plan.md`（記録だけ）
 -   **作業内容:**
-    -   [ ] `make doc-guard` と `make test` と `make lint` を走らせ、通ることを確かめる（グリーンゲート）。
-    -   [ ] `make ext-test` を走らせ、通ることを確かめる（INSTALL.md と development.md を読む拡張のテストがあるため。`CLAUDE.md`「Development Notes」）。
-    -   [ ] §7.2 の PR-3 の README の diff の記録を書く。
+    -   [x] `make doc-guard` と `make test` と `make lint` を走らせ、通ることを確かめる（グリーンゲート）。
+    -   [x] `make ext-test` を走らせ、通ることを確かめる（INSTALL.md と development.md を読む拡張のテストがあるため。`CLAUDE.md`「Development Notes」）。
+    -   [x] §7.2 の PR-3 の README の diff の記録を書く。
 -   **完了条件:** 上の検査が通り、§7.2 に PR-3 の記録がある。
 
 ### PR-3 作成ポイント: documents and ADR discrepancy removal
@@ -498,6 +498,13 @@ PR-3:
 Diff record (AC-29):
 
 - Compared paths: `README.md` `README.en.md`
+- Merge-base: `b8f764498f619059576605abb56000d144dfa764`
+- Compared commit: `ce5001519ad3899151912405504b18b15f5fd662`
+
+Path diff:
+
+````text
+````
 
 ## 8. 完了基準 (Success Criteria)
 
