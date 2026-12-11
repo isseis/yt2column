@@ -683,9 +683,10 @@ func TestPRStateBaseHead(t *testing.T) {
 }
 
 // TestPRStateExitCodes: exit 0 with items that cannot be read; exit 1 for a
-// head or list stop, with the top-level stop and one diagnostic line naming
-// only the item and the kind; and an output that cannot be encoded is the
-// failed stop.
+// list stop, with the top-level stop and one diagnostic line naming only the
+// item and the kind; and an output that cannot be encoded is the failed stop.
+// The exit 1 of a head stop is checked by TestPRStateHeadStop, and that of a
+// timed-out stop by TestPRStateDeadline.
 func TestPRStateExitCodes(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

@@ -398,7 +398,7 @@ PR-3 の自動送信が `hold` なのは、PR-2 のマージと PR-3 の `/runpl
 | AC-13 | test | `internal/fixprguard/pr_state_test.go::TestJudgeHeadMatch`、`cmd/fixprguard/pr_state_test.go::TestPRStateBaseHead`（`differed` で読み直さない） |
 | AC-14 | test | `internal/fixprguard/pr_state_test.go::TestJudgeHeadMatch`、`cmd/fixprguard/pr_state_test.go::TestPRStateReadsOnlyRequestedItems`（`review-state` も `ci-checks` もないとき `headMatch` がない） |
 | AC-15 | test | `internal/fixprguard/pr_state_test.go::TestReadBaseHead`（リポジトリの解決の失敗の対応と、大きさの上限の境界を含む）、`construction_test.go` の `BaseHead` の行 |
-| AC-16 | test | `cmd/fixprguard/pr_state_test.go::TestPRStateExitCodes`（ステップ 2-4 の場合） |
+| AC-16 | test・manual | `cmd/fixprguard/pr_state_test.go::TestPRStateExitCodes`（終了コード `0` の項目が読めない場合、`list` の止まる結果の終了コード `1`、出力を書けない場合）、`TestPRStateHeadStop`（`head` の止まる結果の終了コード `1`）、`TestPRStateDeadline`（上限切れの止まる結果の終了コード `1`）。読み取りの後の終了コード `2` は、そこに至る経路がないことを 1.5 の記録で読む |
 | AC-17 | test | `cmd/fixprguard/pr_state_test.go::TestPRStateExitCodes`（`list` の止まる結果の標準エラーの 1 行の診断）、`TestPRStateHeadStop`（`head` の止まる結果の診断）、`TestPRStateDeadline`（上限切れの ` (timed out)` の診断） |
 | AC-18 | test・manual | 1.3 の一覧と、`TestStopKinds`（`main_test.go:1139`）・`TestStopOutputDetails`（`:1438`）・`TestListRunnerRejectsStderr`（`:313`）・`TestReviewerFlag`（`:89`）・`TestReviewStateArguments`（`review_state_test.go:748`）・`TestReviewStateDateHeader`（`:1048`）・`TestReviewStateReadBounds`（`:552`）・`TestReviewStateUnreadable`（`:397`）を `make test` で通す。既存の行の期待を変えていないことは、PR のレビューでテストの差分を読む |
 | AC-19 | test・manual | `cmd/fixprguard/main_test.go::TestUsageDiagnosticDetail`（ステップ 2-2）、`cmd/fixprguard/pr_state_test.go::TestPRStateUsageErrors`（詳細のない 1 行を出さない）。利用ガイドの (c)・(d) と、`runpr.md` のステップ 1・`fixpr.md` の Phase 0 の案内の文は PR のレビューで読む |
