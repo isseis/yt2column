@@ -285,7 +285,10 @@ func (f *ConcurrentFake) Done() {
 // wrapping ctx.Err() joined with a *cmdrunner.ExitError of code -1, as the
 // real runner returns for a command its context killed, discarding the
 // wrapped runner's result. Calls are
-// counted across Run and RunInput, a refused call included.
+// counted across Run and RunInput, a refused call included, in the order
+// they arrive, so a number in waitAt names a fixed command only when the
+// code under test makes its calls one after another; for calls made at the
+// same time it names whichever arrives at that position.
 type Deadline struct {
 	inner  cmdrunner.InputRunner
 	waitAt map[int]struct{}
