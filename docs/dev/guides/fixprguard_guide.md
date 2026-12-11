@@ -441,6 +441,8 @@ fixprguard mentions --protocol 12 --observed-bot coderabbit=coderabbitai --obser
 
 出力: `protocol`、`state`、`reason`、`stage`、`mentions`（要素は `source`・`url`・`createdAt`・`updatedAt`〔`review` は省略〕・`byUser`・`byBot`、順序は `issue-comment` → `line-comment` → `review` の API 返却順）。`ok`・`unreadable` のどちらも終了コード `0` で、引数の誤りだけ終了コード `2` になる。
 
+**読む順と失敗したときの段。** `repo`・`user` の段を順に読んだ後、3 つのエンドポイント（`issue-comments`・`line-comments`・`reviews`）を同時に読む。2 つ以上の段が失敗したときは、読み取りが終わった順ではなく `issue-comments` → `line-comments` → `reviews` の順で最初の段を `stage` として返し、`reason` はその段の読み取りが終わった時点で決める。ある段の失敗を受けて `fixprguard` 自身が取り消した読み取りは、失敗として数えない。
+
 **状態。**
 
 | `state` | 意味 |
