@@ -1198,10 +1198,23 @@ func TestPRMentionsWaitsForEveryRead(t *testing.T) {
 func TestPRMentionsMultipleFailuresKeepBodiesOut(t *testing.T) {
 	t.Parallel()
 	const marker = "LEAKED-BODY-TEXT"
-	leaky := func(string) string { return `[{"body":"` + marker + `","body":"again"}]` }
-	got := runMentions(t, defaultMentionRequest(t), msInput{
+	// The comment has a body but no id, so it is rejected after its body was read.
+	leaky := func(string) string {
+		return `[{"user":{"login":"alice","type":"User"},"body":"` + marker + `","created_at":"` + rsCreated + `"}]`
+	}
+	in := msInput{
 		edit: map[MentionScanStage]func(string) string{MentionStageIssueComments: leaky, MentionStageLineComments: leaky},
-	})
+	}
+	routes := in.routes(t)
+	// The failing issue-comments read cancels the others, which may then never
+	// start their calls.
+	for i := range routes {
+		joined := strings.Join(routes[i].Args, " ")
+		if strings.Contains(joined, mentionReadPaths[MentionStageLineComments]) || strings.Contains(joined, mentionReadPaths[MentionStageReviews]) {
+			routes[i].Optional = true
+		}
+	}
+	got := runMentionsOn(t.Context(), t, cmdrunnertestutil.NewConcurrentFake(t, routes...), defaultMentionRequest(t))
 	requireMentionResult(t, got, mentionsUnreadable(UnreadableRejected, MentionStageIssueComments))
 	if strings.Contains(mustJSON(t, got), marker) {
 		t.Errorf("output holds a response body: %s", mustJSON(t, got))
