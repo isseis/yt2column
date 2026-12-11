@@ -100,48 +100,48 @@
 #### ステップ 1-1: テストの実行器の包み
 
 -   **変更するファイル:** `internal/cmdrunner/testutil/mocks.go`、`internal/cmdrunner/testutil/mocks_test.go`、`docs/dev/conventions/package_reference.md`（`internal/cmdrunner/testutil` の行）
--   [ ] `Run` と `RunInput` の両方を包む実行器を足す（1.3 の「テストの偽の `gh`」）。期限の切れた文脈では、元の実行器を呼ばずに `ctx.Err()` を包んだ誤りを返す。期限の前は元の実行器にそのまま渡す。
--   [ ] 同じ包みに、指定した回の呼び出しで文脈が終わるまで待ち、`ctx.Err()` を包んだ誤りを返す指定を持たせる。上限が実行の途中で過ぎる場合を、時計に頼らずに作るためである（ステップ 1-4・2-4）。
--   [ ] `Run` と `RunInput` のそれぞれで、期限の切れた文脈では `Fake` の手順を消費しないこと、返す誤りが `errors.Is(err, context.DeadlineExceeded)` に当たること、期限の前は元の実行器に呼び出しを渡すこと、指定した回で待って文脈の誤りを返すことをテストする。
--   [ ] `package_reference.md` の `internal/cmdrunner/testutil` の行に、この包みを足す。
+-   [x] `Run` と `RunInput` の両方を包む実行器を足す（1.3 の「テストの偽の `gh`」）。期限の切れた文脈では、元の実行器を呼ばずに `ctx.Err()` を包んだ誤りを返す。期限の前は元の実行器にそのまま渡す。
+-   [x] 同じ包みに、指定した回の呼び出しで文脈が終わるまで待ち、`ctx.Err()` を包んだ誤りを返す指定を持たせる。上限が実行の途中で過ぎる場合を、時計に頼らずに作るためである（ステップ 1-4・2-4）。
+-   [x] `Run` と `RunInput` のそれぞれで、期限の切れた文脈では `Fake` の手順を消費しないこと、返す誤りが `errors.Is(err, context.DeadlineExceeded)` に当たること、期限の前は元の実行器に呼び出しを渡すこと、指定した回で待って文脈の誤りを返すことをテストする。
+-   [x] `package_reference.md` の `internal/cmdrunner/testutil` の行に、この包みを足す。
 
 #### ステップ 1-2: 要求の公開の検査
 
 -   **変更するファイル:** `internal/fixprguard/mentions.go`、`internal/fixprguard/review_state.go`、`internal/fixprguard/mentions_test.go`、`internal/fixprguard/review_state_test.go`
--   [ ] `validateMentionScanRequest` を `MentionScanRequest.Validate` にし、`PRMentions` はこれを呼ぶ（設計書 3.1・3.6）。
--   [ ] `ReviewStateRequest.Validate` を足し、`PRReviewState` の入口の検査（`review_state.go:527-532`）をこれに置き換える。
--   [ ] 公開した検査が、読み取りの関数と同じ値を拒否することを、既存の表のテストで確かめる。`TestParseObservedBotAndValidation`（`mentions_test.go:697`）の `request/` の部分テストと `TestReviewStateArguments`（`review_state_test.go:748`）の各行で、読み取りの関数に加えて `Validate` も `ErrInvalidInput` を返すことを確かめる。どちらも不正な要求の表である。新しい表は作らない。
+-   [x] `validateMentionScanRequest` を `MentionScanRequest.Validate` にし、`PRMentions` はこれを呼ぶ（設計書 3.1・3.6）。
+-   [x] `ReviewStateRequest.Validate` を足し、`PRReviewState` の入口の検査（`review_state.go:527-532`）をこれに置き換える。
+-   [x] 公開した検査が、読み取りの関数と同じ値を拒否することを、既存の表のテストで確かめる。`TestParseObservedBotAndValidation`（`mentions_test.go:697`）の `request/` の部分テストと `TestReviewStateArguments`（`review_state_test.go:748`）の各行で、読み取りの関数に加えて `Validate` も `ErrInvalidInput` を返すことを確かめる。どちらも不正な要求の表である。新しい表は作らない。
 
 #### ステップ 1-3: 比べのもとにする head（`BaseHead`・`ExpectedBaseHead`・`ReadBaseHead`）
 
 -   **変更するファイル:** `internal/fixprguard/pr_state.go`（新規）、`internal/fixprguard/pr_state_test.go`（新規）、`internal/fixprguard/review_state.go`、`internal/fixprguard/construction_test.go`
--   [ ] `readHead` から `head.sha` を取り出す処理を関数に切り出し、`readHead` と `ReadBaseHead` が共有する（設計書 3.4）。`readHead` の振る舞い（`--include` と `Date` ヘッダの読み取りを含む）は変えない。`TestReviewStateDateHeader`（`review_state_test.go:1048`）・`TestReviewStateReadBounds`（`:552`）・`TestReviewStateUnreadable`（`:397`）が通ることを、このステップの完了条件に含める。
--   [ ] `BaseHeadFailure`・`BaseHead`・`ExpectedBaseHead`・`GitHub.ReadBaseHead` を足す（設計書 3.4・3.6）。`BaseHead` の値は、非公開の普通の関数（成功と失敗の 2 つ）でだけ作り、`ReadBaseHead` と `ExpectedBaseHead` はそれを呼ぶ。1.3 の「構築のガード」のとおり、ガードがメソッドを構築を許す関数として数えないためである。外から見て `BaseHead` を作るのが `ExpectedBaseHead` と `ReadBaseHead` だけであることは、設計書 3.6 のとおりである。
--   [ ] `ReadBaseHead` は、リポジトリを `ghci.ResolveRepo` で求める。その呼び出しには、`CIChecks` と同じ `githubTimeout` の時間の上限を付ける。失敗の理由は 1.3 のとおり `call-failed` か `rejected` に対応させる。`pulls/<n>` の応答が出力の上限を超えた誤り（`cmdrunner.ErrOutputTooLarge`）は、`rejected` にする。設計書 3.4 が大きさの上限を拒否に入れ、`BaseHeadFailure` が 2 つの値しか持たないためである（`readHead` はこれを `limit` にするが、その対応は使わない）。
--   [ ] 構築のガードに `BaseHead` を足す。`restrictedConstructors` に `BaseHead` と非公開の 2 つの関数を、`zeroLiteralAllowed` に `BaseHead` を足す。欄の名前は、パッケージの中でほかの名前と重ならないものにし、`restrictedFields` に読み書きを許す関数とともに足して、`restrictedFieldOwners` に `BaseHead` を足す。
--   [ ] ガードの自己テストに、`BaseHead` について、許す関数での構築（報告なし）、メソッドの中のリテラル、ほかの関数のリテラル、`new`、`var` の宣言、ほかの関数での欄の書き込みと読み取り、同じ名前の欄を持つ構造体の行を足す（報告あり）。
--   [ ] `ReadBaseHead` を、設計書 7.3 の「比べのもとにする head の応答」の場合でテストする。リポジトリの解決の失敗の理由ごとの対応（`call`・`rejected`・`limit`・時間の上限）と、応答の大きさの上限ちょうどと 1 バイト超えの行も入れる。`ExpectedBaseHead` が 40 桁の小文字の 16 進数でない値を `ErrInvalidInput` にすることもテストする。
+-   [x] `readHead` から `head.sha` を取り出す処理を関数に切り出し、`readHead` と `ReadBaseHead` が共有する（設計書 3.4）。`readHead` の振る舞い（`--include` と `Date` ヘッダの読み取りを含む）は変えない。`TestReviewStateDateHeader`（`review_state_test.go:1048`）・`TestReviewStateReadBounds`（`:552`）・`TestReviewStateUnreadable`（`:397`）が通ることを、このステップの完了条件に含める。
+-   [x] `BaseHeadFailure`・`BaseHead`・`ExpectedBaseHead`・`GitHub.ReadBaseHead` を足す（設計書 3.4・3.6）。`BaseHead` の値は、非公開の普通の関数（成功と失敗の 2 つ）でだけ作り、`ReadBaseHead` と `ExpectedBaseHead` はそれを呼ぶ。1.3 の「構築のガード」のとおり、ガードがメソッドを構築を許す関数として数えないためである。外から見て `BaseHead` を作るのが `ExpectedBaseHead` と `ReadBaseHead` だけであることは、設計書 3.6 のとおりである。
+-   [x] `ReadBaseHead` は、リポジトリを `ghci.ResolveRepo` で求める。その呼び出しには、`CIChecks` と同じ `githubTimeout` の時間の上限を付ける。失敗の理由は 1.3 のとおり `call-failed` か `rejected` に対応させる。`pulls/<n>` の応答が出力の上限を超えた誤り（`cmdrunner.ErrOutputTooLarge`）は、`rejected` にする。設計書 3.4 が大きさの上限を拒否に入れ、`BaseHeadFailure` が 2 つの値しか持たないためである（`readHead` はこれを `limit` にするが、その対応は使わない）。
+-   [x] 構築のガードに `BaseHead` を足す。`restrictedConstructors` に `BaseHead` と非公開の 2 つの関数を、`zeroLiteralAllowed` に `BaseHead` を足す。欄の名前は、パッケージの中でほかの名前と重ならないものにし、`restrictedFields` に読み書きを許す関数とともに足して、`restrictedFieldOwners` に `BaseHead` を足す。
+-   [x] ガードの自己テストに、`BaseHead` について、許す関数での構築（報告なし）、メソッドの中のリテラル、ほかの関数のリテラル、`new`、`var` の宣言、ほかの関数での欄の書き込みと読み取り、同じ名前の欄を持つ構造体の行を足す（報告あり）。
+-   [x] `ReadBaseHead` を、設計書 7.3 の「比べのもとにする head の応答」の場合でテストする。リポジトリの解決の失敗の理由ごとの対応（`call`・`rejected`・`limit`・時間の上限）と、応答の大きさの上限ちょうどと 1 バイト超えの行も入れる。`ExpectedBaseHead` が 40 桁の小文字の 16 進数でない値を `ErrInvalidInput` にすることもテストする。
 
 #### ステップ 1-4: `CIChecksAt`・`ListWithin`
 
 -   **変更するファイル:** `internal/fixprguard/pr_state.go`、`internal/fixprguard/pr_state_test.go`
--   [ ] `GitHub.CIChecksAt` を足す（設計書 3.4 の「`ci-checks` の扱い」）。比べのもとがないときは `gh` を呼ばず、失敗の種類に応じた `unreadable` を返す。
--   [ ] `GitHub.ListWithin` を足す（設計書 3.5 の `list`）。
--   [ ] `CIChecksAt` を、設計書 7.1 のとおりテストする。比べのもとがない場合は、偽の `gh` に手順を 1 つも渡さずに呼び、呼び出しがないことを確かめる。
--   [ ] `ListWithin` を、3 つの場合でテストする。期限がない場合は `List` の結果をそのまま返す。`List` 自身が止まる場合（`thread-cap` など）は、その結果を保つ。権限の照会の途中で期限を過ぎる場合は、ステップ 1-1 の待つ指定で作り、上限切れの結果を返す。
+-   [x] `GitHub.CIChecksAt` を足す（設計書 3.4 の「`ci-checks` の扱い」）。比べのもとがないときは `gh` を呼ばず、失敗の種類に応じた `unreadable` を返す。
+-   [x] `GitHub.ListWithin` を足す（設計書 3.5 の `list`）。
+-   [x] `CIChecksAt` を、設計書 7.1 のとおりテストする。比べのもとがない場合は、偽の `gh` に手順を 1 つも渡さずに呼び、呼び出しがないことを確かめる。
+-   [x] `ListWithin` を、3 つの場合でテストする。期限がない場合は `List` の結果をそのまま返す。`List` 自身が止まる場合（`thread-cap` など）は、その結果を保つ。権限の照会の途中で期限を過ぎる場合は、ステップ 1-1 の待つ指定で作り、上限切れの結果を返す。
 
 #### ステップ 1-5: head の一致の判定
 
 -   **変更するファイル:** `internal/fixprguard/pr_state.go`、`internal/fixprguard/pr_state_test.go`
--   [ ] `HeadMatchResult`・`HeadMatchReason`・`HeadMatch`・`HeadMatchInput`・`JudgeHeadMatch` を足す（設計書 3.4・3.6）。列挙は `MarshalText` で文字列にし、値の一覧を返す `HeadMatchResults()`・`HeadMatchReasons()` を持たせる（設計書 3.6 の末尾）。
--   [ ] `JudgeHeadMatch` を、設計書 7.1 の場合を含む表のテストで確かめる。規則ごとに、その規則だけが当たる入力にする。
--   [ ] 2 つの列挙の `MarshalText` が範囲の外の値を誤りにすることを、`TestReviewStateEnumsRejectOutsideValues` と同じ形でテストする。
+-   [x] `HeadMatchResult`・`HeadMatchReason`・`HeadMatch`・`HeadMatchInput`・`JudgeHeadMatch` を足す（設計書 3.4・3.6）。列挙は `MarshalText` で文字列にし、値の一覧を返す `HeadMatchResults()`・`HeadMatchReasons()` を持たせる（設計書 3.6 の末尾）。
+-   [x] `JudgeHeadMatch` を、設計書 7.1 の場合を含む表のテストで確かめる。規則ごとに、その規則だけが当たる入力にする。
+-   [x] 2 つの列挙の `MarshalText` が範囲の外の値を誤りにすることを、`TestReviewStateEnumsRejectOutsideValues` と同じ形でテストする。
 
 #### ステップ 1-6: 全体の上限を過ぎたときの結果と、パッケージの説明
 
 -   **変更するファイル:** `internal/fixprguard/pr_state_test.go`、`docs/dev/conventions/package_reference.md`
--   [ ] 期限の切れた文脈で、7 つの関数（`Head`・`InteractionLimits`・`PRMentions`・`PRReviewState`・`ListWithin`・`CIChecks`・`ReadBaseHead`）を、ステップ 1-1 の包みを通して呼び、どれも `gh` を起動しないことを確かめる（要件書 AC-23）。上限切れの結果（設計書 3.5）は、既存のテストが確かめていない `Head`・`ListWithin`・`ReadBaseHead` についてだけ確かめる。`InteractionLimits`・`PRMentions`・`PRReviewState`・`CIChecks` の結果は、既存のテスト（`limits_test.go:95`・`mentions_test.go:686`・`review_state_test.go:638`・`ci_checks_test.go:276`）が確かめている。
--   [ ] `package_reference.md` の `internal/fixprguard` の行に、新しい公開の名前（`GitHub.ReadBaseHead`（`BaseHead`・`ExpectedBaseHead`）、`GitHub.CIChecksAt`、`GitHub.ListWithin`、`JudgeHeadMatch`（`HeadMatch`・`HeadMatchInput`）、`MentionScanRequest.Validate`、`ReviewStateRequest.Validate`）と、設計書 3.4〜3.6 への参照を足す（1.4 の決定 4）。
+-   [x] 期限の切れた文脈で、7 つの関数（`Head`・`InteractionLimits`・`PRMentions`・`PRReviewState`・`ListWithin`・`CIChecks`・`ReadBaseHead`）を、ステップ 1-1 の包みを通して呼び、どれも `gh` を起動しないことを確かめる（要件書 AC-23）。7 つのどれについても、上限切れの結果（設計書 3.5）を確かめる。既存のテスト（`limits_test.go:95`・`mentions_test.go:686`・`review_state_test.go:638`・`ci_checks_test.go:276`）は、応答を返した後に期限に気づく経路を確かめており、`gh` を起動しない経路の結果は確かめていないためである。
+-   [x] `package_reference.md` の `internal/fixprguard` の行に、新しい公開の名前（`GitHub.ReadBaseHead`（`BaseHead`・`ExpectedBaseHead`）、`GitHub.CIChecksAt`、`GitHub.ListWithin`、`JudgeHeadMatch`（`HeadMatch`・`HeadMatchInput`）、`MentionScanRequest.Validate`、`ReviewStateRequest.Validate`）と、設計書 3.4〜3.6 への参照を足す（1.4 の決定 4）。
 
 ### PR-1 作成ポイント: fixprguard base head, head match, and deadline reads
 
@@ -157,10 +157,10 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1402
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 2: `pr-state` サブコマンドと利用ガイド
 
@@ -361,7 +361,7 @@ PR-3 の自動送信が `hold` なのは、PR-2 のマージと PR-3 の `/runpl
 
 ## 6. 実装チェックリスト
 
--   [ ] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4 / 1-5 / 1-6）
+-   [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4 / 1-5 / 1-6）
 -   [ ] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4 / 2-5）
 -   [ ] 利用者が `main` から `fixprguard` を入れ直した
 -   [ ] PR-3 マージ済み（対象ステップ: 3-1 / 3-2 / 3-3 / 3-4 / 3-5）

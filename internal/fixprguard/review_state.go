@@ -524,10 +524,7 @@ type reviewReader struct {
 // state with its reason and Profile set, and no partial result is kept.
 // Protocol is left for the caller to set. It judges no thread.
 func (g *GitHub) PRReviewState(ctx context.Context, req ReviewStateRequest) (PRReviewState, error) {
-	if !req.PR.usable() || !req.Profile.usable() || !req.Reviewer.usable() {
-		return PRReviewState{}, fmt.Errorf("%w: review state arguments", ErrInvalidInput)
-	}
-	if err := validateRequestTexts(req.Requests); err != nil {
+	if err := req.Validate(); err != nil {
 		return PRReviewState{}, err
 	}
 	// One deadline covers every call; runGH's own bound is no later.
@@ -593,6 +590,17 @@ func (r *reviewReader) read(ctx context.Context, req ReviewStateRequest) (PRRevi
 		return PRReviewState{}, failure
 	}
 	return r.decide(req.Profile, requests, runs, commitIndex, reviews), nil
+}
+
+// Validate checks the request as PRReviewState does before any call: a usable
+// PR, profile, and reviewer, and valid request texts. A failure is
+// ErrInvalidInput. A caller can check every value with it before its first gh
+// call.
+func (req ReviewStateRequest) Validate() error {
+	if !req.PR.usable() || !req.Profile.usable() || !req.Reviewer.usable() {
+		return fmt.Errorf("%w: review state arguments", ErrInvalidInput)
+	}
+	return validateRequestTexts(req.Requests)
 }
 
 func formatReviewTime(t time.Time) string { return t.UTC().Format(time.RFC3339) }
@@ -664,23 +672,35 @@ func (r *reviewReader) readHead(ctx context.Context) (string, *reviewError) {
 	if failure != nil {
 		return "", failure
 	}
-	obj, err := strictjson.ParseObject(body)
-	if err != nil {
-		return "", failReview(UnreadableRejected)
-	}
-	head, err := memberObject(obj, "head")
-	if err != nil {
-		return "", failReview(UnreadableRejected)
-	}
-	members, err := head.Collect("sha")
-	if err != nil {
-		return "", failReview(UnreadableRejected)
-	}
-	sha, err := strictjson.RequiredString(members, "sha")
-	if err != nil || !validHex(sha, sha1HexLength) {
+	sha, ok := pullHeadSHA(body)
+	if !ok {
 		return "", failReview(UnreadableRejected)
 	}
 	return sha, nil
+}
+
+// pullHeadSHA reads head.sha of a pulls/<n> response body: one strict JSON
+// object whose head object has exactly one sha member of 40 lowercase hex
+// characters. No other member is read, and a body of any other shape is not
+// repaired but refused.
+func pullHeadSHA(body []byte) (string, bool) {
+	obj, err := strictjson.ParseObject(body)
+	if err != nil {
+		return "", false
+	}
+	head, err := memberObject(obj, "head")
+	if err != nil {
+		return "", false
+	}
+	members, err := head.Collect("sha")
+	if err != nil {
+		return "", false
+	}
+	sha, err := strictjson.RequiredString(members, "sha")
+	if err != nil || !validHex(sha, sha1HexLength) {
+		return "", false
+	}
+	return sha, true
 }
 
 // restPages reads every page of a REST list, at most maxRESTItems items in

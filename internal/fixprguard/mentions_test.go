@@ -816,8 +816,18 @@ func TestParseObservedBotAndValidation(t *testing.T) {
 			if _, err := g.PRMentions(t.Context(), req); !errors.Is(err, ErrInvalidInput) {
 				t.Errorf("PRMentions = %v, want ErrInvalidInput", err)
 			}
+			if err := req.Validate(); !errors.Is(err, ErrInvalidInput) {
+				t.Errorf("Validate = %v, want ErrInvalidInput", err)
+			}
 		})
 	}
+	t.Run("request/valid", func(t *testing.T) {
+		t.Parallel()
+		req := MentionScanRequest{PR: goodPR, ObservedBots: goodBots, Requests: defaultMentionRequests}
+		if err := req.Validate(); err != nil {
+			t.Errorf("Validate = %v, want nil", err)
+		}
+	})
 }
 
 func checkEnumNames[T encoding.TextMarshaler](t *testing.T, label string, values []T, want []string) {

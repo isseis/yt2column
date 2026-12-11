@@ -6,6 +6,7 @@ package cmdrunnertestutil
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -270,4 +271,72 @@ func (f *ConcurrentFake) Done() {
 	for _, r := range missed {
 		f.t.Errorf("route %s %q was never called", r.Name, r.Args)
 	}
+}
+
+// Deadline wraps a runner the way the real runner treats a done context, which
+// Fake does not look at.
+//
+// Contract: a call made with a done context never reaches the wrapped runner
+// and returns an error wrapping ctx.Err(), as the real runner starts no
+// command then; a call with a live context goes to the wrapped runner as it
+// is. A call whose 1-based number is in the waitAt list stands for a command
+// that hangs: it goes to the wrapped runner (so a Fake still checks its name
+// and arguments), then blocks until the context is done and returns an error
+// wrapping ctx.Err() joined with a *cmdrunner.ExitError of code -1, as the
+// real runner returns for a command its context killed, discarding the
+// wrapped runner's result. Calls are
+// counted across Run and RunInput, a refused call included, in the order
+// they arrive, so a number in waitAt names a fixed command only when the
+// code under test makes its calls one after another; for calls made at the
+// same time it names whichever arrives at that position.
+type Deadline struct {
+	inner  cmdrunner.InputRunner
+	waitAt map[int]struct{}
+
+	mu    sync.Mutex
+	calls int
+}
+
+var _ cmdrunner.InputRunner = (*Deadline)(nil)
+
+// NewDeadline wraps inner; waitAt lists the calls that hang until the
+// context is done.
+func NewDeadline(inner cmdrunner.InputRunner, waitAt ...int) *Deadline {
+	d := &Deadline{inner: inner, waitAt: make(map[int]struct{}, len(waitAt))}
+	for _, n := range waitAt {
+		d.waitAt[n] = struct{}{}
+	}
+	return d
+}
+
+// Run implements cmdrunner.Runner.
+func (d *Deadline) Run(ctx context.Context, name string, args ...string) ([]byte, error) {
+	return d.RunInput(ctx, nil, name, args...)
+}
+
+// RunInput implements cmdrunner.InputRunner.
+func (d *Deadline) RunInput(ctx context.Context, stdin []byte, name string, args ...string) ([]byte, error) {
+	d.mu.Lock()
+	d.calls++
+	_, hang := d.waitAt[d.calls]
+	d.mu.Unlock()
+	cmdline := name + " " + strings.Join(args, " ")
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", cmdline, err)
+	}
+	if !hang {
+		if stdin == nil {
+			return d.inner.Run(ctx, name, args...)
+		}
+		return d.inner.RunInput(ctx, stdin, name, args...)
+	}
+	if stdin == nil {
+		_, _ = d.inner.Run(ctx, name, args...)
+	} else {
+		_, _ = d.inner.RunInput(ctx, stdin, name, args...)
+	}
+	<-ctx.Done()
+	// The real runner kills the command and joins the context error with
+	// the exit error of the killed command.
+	return nil, errors.Join(ctx.Err(), &cmdrunner.ExitError{Code: -1})
 }
