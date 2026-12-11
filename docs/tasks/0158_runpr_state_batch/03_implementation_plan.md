@@ -275,7 +275,7 @@
 
 -   **変更するファイル:** `docs/tasks/0158_runpr_state_batch/_checks/ac22_diff.sh`（新規）、`docs/tasks/0158_runpr_state_batch/03_implementation_plan.md`（7.2・7.3 の記録）
 -   [x] 7.2 の一時的なスクリプトを書き、破壊の確かめと、PR 作成の前の実行をして、記録を書く。
--   [ ] 利用者の承認を得て、7.3 の実地の確かめを実行し、記録を書く。
+-   [x] 利用者の承認を得て、7.3 の実地の確かめを実行し、記録を書く。
 
 ### PR-3 作成ポイント: switch runpr and fixpr to pr-state
 
@@ -910,7 +910,23 @@ PASS added-calls (14 lines)
 -   **記録すること:** 対象の PR、場面、終了コード、出力の最上位のメンバー（`items` の鍵、`notRead`、`deadlineExceeded`、`headMatch` の `result` と `reason`）、所要時間。出力に本文は入らないが、記録には上の値だけを書く。
 -   **通る条件:** どの場面も、終了コードが `0`、`items` の鍵が `--read` の組と同じ、`deadlineExceeded` が `false`、所要時間が 8 分より短い。`headMatch` の `result` と `reason` は記録する。`differed` は、実行の間の push や GitHub の反映の遅れでも起こるので、それだけで通らないとは扱わない。通らなかったときは、その場面と値を記録し、ステップ 3-5 を終えずに人に報告する。
 
-（記入する）
+**記録（2026-12-12、`/runplan`）:** 利用者の承認を得て、PR-3 のブランチ（`a8d07bb3`）で、`main` の `a6f78807` から入れ直した `fixprguard`（`vcs.modified=false`）を使い、PR #1406（PR-2、マージ済み）に対して実行した。値のフラグは `_context.md` の「PR reviewers」の表から展開した。`--head` には、「ステップ 3 の到着時」の場面の出力の `headMatch.base` を渡した。`review-state` も `ci-checks` も読まない場面は、ガイドの `pr-state` の出力の表のとおり、`headMatch` を持たない。ステップ 4 の依頼の前と後の場面で選んだ行は `coderabbit=coderabbitai` である。どの場面も、`stop` を持たず、`notRead` は空だった。`headMatch` の `agreed` の `reason` は空の文字列だった。
+
+| 場面 | 終了コード | `items` の鍵 | `deadlineExceeded` | `headMatch` | 所要時間 |
+|---|---|---|---|---|---|
+| ステップ 1 | `0` | `head`・`interaction-limits` | `false` | なし | 1.9 秒 |
+| ステップ 3 の到着時 | `0` | `ci-checks`・`list`・`mentions`・`review-state` | `false` | `agreed` | 12.2 秒 |
+| ステップ 3 の待つ間のポーリング | `0` | `mentions`・`review-state` | `false` | `agreed` | 8.8 秒 |
+| スレッドと CI の読み直し（`--head`） | `0` | `ci-checks`・`list` | `false` | `agreed` | 2.5 秒 |
+| CI の待機の 2 回目以降（`--head`） | `0` | `ci-checks` | `false` | `agreed` | 1.1 秒 |
+| マージの前のクロスチェックの条件 | `0` | `list`・`review-state` | `false` | `agreed` | 8.8 秒 |
+| ステップ 4 の各質問の直前 | `0` | `mentions`・`review-state` | `false` | `agreed` | 8.7 秒 |
+| ステップ 4 の依頼の前（選んだ行） | `0` | `review-state` | `false` | `agreed` | 4.3 秒 |
+| ステップ 4 の依頼の後のポーリング | `0` | `mentions`・`review-state` | `false` | `agreed` | 5.5 秒 |
+| deferred の移動・戻し・記録の commit の後 | `0` | `list` | `false` | なし | 1.7 秒 |
+| 直接実行した `/fixpr` の Phase 0 | `0` | `interaction-limits`・`mentions` | `false` | なし | 2.7 秒 |
+
+どの場面も通る条件を満たした。
 
 ---
 
