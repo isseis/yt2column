@@ -255,8 +255,8 @@ func TestUsageDiagnosticDetail(t *testing.T) {
 				if code := r.Run(t, append(slices.Clone(line), positional...)...); code != exitUsage {
 					t.Fatalf("exit %d, want %d (%s)", code, exitUsage, r.Stderr)
 				}
-				if r.Stderr.String() == bare {
-					t.Errorf("stderr is the bare usage line %q", r.Stderr)
+				if got := r.Stderr.String(); got == bare || !strings.HasPrefix(got, "fixprguard: usage: ") {
+					t.Errorf("stderr %q, want a usage diagnostic with a detail", got)
 				}
 			})
 		}

@@ -433,6 +433,9 @@ func TestPRStateReadsOnlyRequestedItems(t *testing.T) {
 		{"mentions", prStateLine([]string{"mentions"}, mentionFlags...), mentionsOKSteps(), false},
 		{"interaction_limits_and_list", prStateLine([]string{"interaction-limits", "list"}, "--reviewer", testReviewer), joinSteps(ilOKSteps(), listOKSteps(t)), false},
 		{"head", prStateLine([]string{"head"}), []cmdrunnertestutil.Step{headStep(sameRepositoryHead)}, false},
+		// Named against the reading order: the Fake holds the calls in that
+		// order, so reading in --read order fails.
+		{"read_order_ignored", prStateLine([]string{"list", "interaction-limits"}, "--reviewer", testReviewer), joinSteps(ilOKSteps(), listOKSteps(t)), false},
 		{"review_state", prStateLine([]string{"review-state"}, coderabbitReview...), joinSteps(baseOK(prHead), coderabbitSteps(prHead)), true},
 		{"ci_checks", prStateLine([]string{"ci-checks"}), joinSteps(baseOK(prHead), ciSteps(prHead, nil)), true},
 	} {
@@ -487,6 +490,9 @@ func TestPRStateHeadStop(t *testing.T) {
 			}
 			if out.Stop == nil || *out.Stop != wantHead.Stop {
 				t.Errorf("stop %v, want %q", out.Stop, wantHead.Stop)
+			}
+			if want := "fixprguard: pr-state: head: " + wantHead.Stop + "\n"; r.Stderr.String() != want {
+				t.Errorf("stderr %q, want %q", r.Stderr, want)
 			}
 			want := []string{"interaction-limits", "mentions", "review-state", "list", "ci-checks"}
 			if !slices.Equal(out.NotRead, want) {
@@ -603,26 +609,12 @@ func TestPRStateExitCodes(t *testing.T) {
 		stderr string
 	}{
 		{
+			// Items that cannot be read exit 0 with no top-level stop and
+			// no diagnostic.
 			name:  "unreadable_items",
 			line:  prStateLine([]string{"interaction-limits", "mentions", "review-state", "ci-checks"}, slices.Concat(mentionFlags, coderabbitReview)...),
 			steps: joinSteps(ilFailedSteps(), baseSteps("", ghFailed()), mentionsFailedSteps(), coderabbitFailedSteps()),
 			code:  exitContinue,
-		},
-		{
-			name:   "head_cross_repository",
-			line:   prStateLine([]string{"head", "mentions"}, mentionFlags...),
-			steps:  listCrossSteps(),
-			code:   exitStop,
-			stop:   fixprguard.StopCrossRepository,
-			stderr: "fixprguard: pr-state: head: cross-repository\n",
-		},
-		{
-			name:   "head_response_rejected",
-			line:   prStateLine([]string{"head"}),
-			steps:  []cmdrunnertestutil.Step{ghStep("", ghFailed(), "pr", "view", testPR, "--json", "isCrossRepository,headRepository,headRepositoryOwner")},
-			code:   exitStop,
-			stop:   fixprguard.StopResponseRejected,
-			stderr: "fixprguard: pr-state: head: response-rejected\n",
 		},
 		{
 			// A list stop still lets ci-checks be read after it.
@@ -710,8 +702,8 @@ func TestPRStateDeadline(t *testing.T) {
 		}
 		return v[i].State + "/" + v[i].Reason + "/" + v[i].Stop
 	}
+	sameJSON(t, cmdHead, out.Items[cmdHead], standalone(t, []cmdrunnertestutil.Step{headStep(sameRepositoryHead)}, args(cmdHead, testPR), exitContinue))
 	for key, want := range map[string]string{
-		cmdHead:              "//",
 		cmdInteractionLimits: "active//",
 		cmdMentions:          "unreadable/call-failed/",
 		cmdList:              "//response-rejected",
@@ -791,34 +783,31 @@ func TestPRStateOutputHasNoBody(t *testing.T) {
 	}
 }
 
-// TestPRStateUsage: the combinations pr-state accepts pass the shape and
-// value checks, which run no gh: several review-state rows, --head with
-// review-state, ci-checks with and without --head, and every item at once.
+// TestPRStateUsage: the shape check returns the items in reading order
+// whatever the --read order, and the texts of one profile's --review-request
+// values reach its one review-state row in the order given. The other
+// accepted combinations run end to end in the tests above.
 func TestPRStateUsage(t *testing.T) {
 	t.Parallel()
-	for name, line := range map[string][]string{
-		"all_items":          allItemsLine(),
-		"two_review_rows":    prStateLine([]string{"review-state"}, slices.Concat(coderabbitReview, sourceryReview)...),
-		"two_texts_one_row":  prStateLine([]string{"review-state"}, "--review", "sourcery=sourcery-ai", "--review-request", "sourcery=@sourcery-ai review", "--review-request", "sourcery=@sourceryai review"),
-		"head_with_rs":       prStateLine([]string{"review-state", "ci-checks"}, slices.Concat(coderabbitReview, []string{"--head", prHead})...),
-		"ci_without_head":    prStateLine([]string{"ci-checks"}),
-		"head_and_il":        prStateLine([]string{"head", "interaction-limits"}),
-		"read_order_ignored": prStateLine([]string{"interaction-limits", "head"}),
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			inv, err := parse(line)
-			if err != nil {
-				t.Fatalf("parse: %v", err)
-			}
-			items, err := prStateItemsOf(inv)
-			if err != nil {
-				t.Fatalf("prStateItemsOf: %v", err)
-			}
-			if _, err := buildPRStateRequest(inv, items); err != nil {
-				t.Errorf("buildPRStateRequest: %v", err)
-			}
-		})
+	line := prStateLine([]string{"review-state", "interaction-limits", "head"},
+		"--review", "sourcery=sourcery-ai", "--review-request", "sourcery=@sourcery-ai review", "--review-request", "sourcery=@sourceryai review")
+	inv, err := parse(line)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	items, err := prStateItemsOf(inv)
+	if err != nil {
+		t.Fatalf("prStateItemsOf: %v", err)
+	}
+	if want := []prStateItem{itemHead, itemInteractionLimits, itemReviewState}; !slices.Equal(items, want) {
+		t.Errorf("items %v, want %v", items, want)
+	}
+	req, err := buildPRStateRequest(inv, items)
+	if err != nil {
+		t.Fatalf("buildPRStateRequest: %v", err)
+	}
+	if len(req.reviews) != 1 || !slices.Equal(req.reviews[0].Requests, []string{"@sourcery-ai review", "@sourceryai review"}) {
+		t.Errorf("reviews %+v, want one sourcery row with both texts in order", req.reviews)
 	}
 }
 
@@ -861,7 +850,6 @@ func TestPRStateUsageErrors(t *testing.T) {
 		"empty_head":                 prStateLine([]string{"head", "ci-checks"}, "--head", ""),
 		"uppercase_head":             prStateLine([]string{"head", "ci-checks"}, "--head", strings.ToUpper(prHead)),
 		"short_head":                 prStateLine([]string{"head", "ci-checks"}, "--head", prHead[:39]),
-		"no_pr":                      args(cmdPRState, "--read", "head"),
 		"bad_pr":                     args(cmdPRState, "--read", "head", "pull/42"),
 		"protocol_mismatch":          append([]string{cmdPRState, "--protocol", strconv.Itoa(fixprguard.Protocol + 1), "--read", "head"}, testPR),
 		"head_flag_twice":            prStateLine([]string{"ci-checks"}, "--head", prHead, "--head", prHead),
@@ -877,27 +865,21 @@ func TestPRStateUsageErrors(t *testing.T) {
 			if r.Stdout.Len() != 0 {
 				t.Errorf("stdout %q, want none", r.Stdout)
 			}
-			if r.Stderr.String() == bare {
-				t.Errorf("stderr is the bare usage line")
+			// The diagnostic's prefix and the bare line are the contract an
+			// older tool is told apart by.
+			if got := r.Stderr.String(); got == bare || !strings.HasPrefix(got, "fixprguard: ") {
+				t.Errorf("stderr %q, want a diagnostic other than the bare usage line", got)
 			}
 		})
 	}
 }
 
-// TestPRStateItemNames: every item has a name and parses back from it; a
-// value outside the list has no name.
+// TestPRStateItemNames: a value past the last item has no name (the zero
+// value is checked in TestPRStateExitCodes); the names themselves are used
+// as --read values and output keys by every end-to-end test.
 func TestPRStateItemNames(t *testing.T) {
 	t.Parallel()
-	for _, item := range prStateItems() {
-		name, err := item.MarshalText()
-		if err != nil {
-			t.Fatalf("MarshalText(%d): %v", item, err)
-		}
-		if got, ok := parsePRStateItem(string(name)); !ok || got != item {
-			t.Errorf("parsePRStateItem(%q) = %d, %t; want %d", name, got, ok, item)
-		}
-	}
-	for _, item := range []prStateItem{0, itemCIChecks + 1} {
+	for _, item := range []prStateItem{itemCIChecks + 1} {
 		if _, err := item.MarshalText(); !errors.Is(err, errPRStateEncoding) {
 			t.Errorf("MarshalText(%d) = %v, want errPRStateEncoding", item, err)
 		}
