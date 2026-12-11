@@ -426,10 +426,16 @@ func TestHeadMatchEnums(t *testing.T) {
 	}
 	// Every listed value marshals, in the order the guide lists them.
 	checkEnumNames(t, "HeadMatchResults", HeadMatchResults(), []string{"undecided", "agreed", "differed"})
-	checkEnumNames(t, "HeadMatchReasons", HeadMatchReasons(), []string{"", "base-call-failed", "base-rejected", "no-item-head", "review-state-head", "ci-head-changed"})
+	checkEnumNames(t, "HeadMatchReasons", HeadMatchReasons(), []string{"base-call-failed", "base-rejected", "no-item-head", "review-state-head", "ci-head-changed"})
 	got := mustJSON(t, HeadMatch{Base: rsHead, Result: HeadMatchDiffered, Reason: HeadMatchReasonCIHeadChanged})
 	if want := `{"base":"` + rsHead + `","result":"differed","reason":"ci-head-changed"}`; got != want {
 		t.Errorf("HeadMatch JSON = %s, want %s", got, want)
+	}
+	// The empty reason is not listed for the guide, but an agreed match still
+	// marshals it as the empty name.
+	got = mustJSON(t, HeadMatch{Base: rsHead, Result: HeadMatchAgreed})
+	if want := `{"base":"` + rsHead + `","result":"agreed","reason":""}`; got != want {
+		t.Errorf("agreed HeadMatch JSON = %s, want %s", got, want)
 	}
 }
 

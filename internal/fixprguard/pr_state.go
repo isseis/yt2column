@@ -201,11 +201,11 @@ func (r HeadMatchReason) MarshalText() ([]byte, error) {
 	}
 }
 
-// HeadMatchReasons lists every reason; the guide's document guard names each
-// through MarshalText.
+// HeadMatchReasons lists every non-empty reason, for the guide's document
+// guard, which names each through MarshalText.
 func HeadMatchReasons() []HeadMatchReason {
 	return []HeadMatchReason{
-		HeadMatchReasonNone, HeadMatchReasonBaseCallFailed, HeadMatchReasonBaseRejected,
+		HeadMatchReasonBaseCallFailed, HeadMatchReasonBaseRejected,
 		HeadMatchReasonNoItemHead, HeadMatchReasonReviewStateHead, HeadMatchReasonCIHeadChanged,
 	}
 }
