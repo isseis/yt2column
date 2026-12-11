@@ -272,12 +272,13 @@ func TestRunAuthRejectedAtEveryStep(t *testing.T) {
 
 // TestRunWithFakeClientsIsDone checks Run builds the writer with the shorten
 // and the review steps on: the standard fake article ends done with the
-// shorten step skipped, and the long one with it done.
+// shorten step skipped, and the long and the overlong ones with it done (the
+// overlong one stays over the body limit and is done with a warning).
 func TestRunWithFakeClientsIsDone(t *testing.T) {
 	for _, tc := range []struct {
 		article devfake.Article
 		shorten StepState
-	}{{devfake.ArticleStandard, StepSkipped}, {devfake.ArticleLong, StepDone}} {
+	}{{devfake.ArticleStandard, StepSkipped}, {devfake.ArticleLong, StepDone}, {devfake.ArticleOverlong, StepDone}} {
 		t.Run(tc.article.String(), func(t *testing.T) {
 			scenario, err := devfake.NewScenario(tc.article, devfake.FailureNone, devfake.FailAtNone, 0)
 			if err != nil {

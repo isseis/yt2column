@@ -35,6 +35,7 @@ const (
 	ArticleStandard Article = iota // the zero value: an article the shorten step leaves alone
 	ArticleLong                    // a draft over the body limit, so the shorten step runs
 	ArticleElements                // an article holding every viewer Markdown rule the writer accepts
+	ArticleOverlong                // a draft the shorten step cannot bring under the body limit, so the article carries a length warning
 )
 
 // Failure selects the failure the fake returns at FailAt.
@@ -94,6 +95,7 @@ const (
 	spellingStandard = "standard"
 	spellingLong     = "long"
 	spellingElements = "elements"
+	spellingOverlong = "overlong"
 
 	spellingEmpty     = "empty"
 	spellingTruncated = "truncated"
@@ -123,6 +125,8 @@ func (a Article) String() string {
 		return spellingLong
 	case ArticleElements:
 		return spellingElements
+	case ArticleOverlong:
+		return spellingOverlong
 	default:
 		return fmt.Sprintf("Article(%d)", int(a))
 	}
@@ -185,7 +189,7 @@ func (f FailAt) String() string {
 
 // Articles returns every article a caller may select, in declaration order.
 func Articles() []Article {
-	return []Article{ArticleStandard, ArticleLong, ArticleElements}
+	return []Article{ArticleStandard, ArticleLong, ArticleElements, ArticleOverlong}
 }
 
 // Failures returns every failure a caller may select, in declaration order.
@@ -227,12 +231,13 @@ type Scenario struct {
 // NewScenario checks the combination and returns the Scenario. It rejects,
 // with an error wrapping ErrInvalidScenario, a value outside an enumeration,
 // a failure without a FailAt or a FailAt without a failure, FailAtShorten
-// with an article other than ArticleLong, and a delay that is negative or
+// with an article that never reaches the shorten call (any other than
+// ArticleLong and ArticleOverlong), and a delay that is negative or
 // over MaxDelay. The settings check is SettingsCheckOK, its zero value;
 // ParseScenario is the constructor that selects another one.
 func NewScenario(article Article, failure Failure, failAt FailAt, delay time.Duration) (Scenario, error) {
 	switch article {
-	case ArticleStandard, ArticleLong, ArticleElements:
+	case ArticleStandard, ArticleLong, ArticleElements, ArticleOverlong:
 	default:
 		return Scenario{}, fmt.Errorf("%w: unknown article %d", ErrInvalidScenario, int(article))
 	}
@@ -250,9 +255,10 @@ func NewScenario(article Article, failure Failure, failAt FailAt, delay time.Dur
 		return Scenario{}, fmt.Errorf("%w: a failure and its failing call must be given together", ErrInvalidScenario)
 	}
 	// The shorten call happens only for a draft over the body limit, which
-	// only the long article has; any other article would never fail.
-	if failAt == FailAtShorten && article != ArticleLong {
-		return Scenario{}, fmt.Errorf("%w: only the long article reaches the shorten call", ErrInvalidScenario)
+	// only the long and the overlong articles have; any other article would
+	// never fail.
+	if failAt == FailAtShorten && article != ArticleLong && article != ArticleOverlong {
+		return Scenario{}, fmt.Errorf("%w: only the long and the overlong articles reach the shorten call", ErrInvalidScenario)
 	}
 	if delay < 0 || delay > MaxDelay {
 		return Scenario{}, fmt.Errorf("%w: delay is outside 0 to %v", ErrInvalidScenario, MaxDelay)

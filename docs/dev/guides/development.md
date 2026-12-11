@@ -40,13 +40,13 @@ go build -o /tmp/yt2column-extjob ./cmd/yt2column-extjob
 
     | 引数 | 意味 | 受理する値 |
     |---|---|---|
-    | `-article` | 記事の種類 | `standard`・`long`・`elements` |
+    | `-article` | 記事の種類 | `standard`・`long`・`elements`・`overlong` |
     | `-failure` | 失敗の種類 | `none`・`empty`・`truncated`・`api-error`・`timeout`・`api_key_rejected` |
     | `-fail-at` | 失敗させる工程 | `none`・`draft`・`shorten`・`review` |
     | `-delay` | LLM の呼び出し 1 回ごとの遅れ（秒） | `0` から `600` までの 10 進の整数 |
     | `-settings-check` | 設定の検査（`checkSettings`）の結果 | `ok`・`key_rejected`・`unverified` |
 
-    `-delay` の値は、`05` のように先頭が `0` の 2 桁以上の数も受理しない。`-failure` と `-fail-at` は、どちらも `none` か、どちらも `none` でないかの組で指定する。`-fail-at shorten` は `-article long` のときだけ受理する。`-settings-check` は、このコマンドが呼ばない設定の検査の結果なので結果を変えないが、ほかの 4 つと同じく省けない。
+    `-delay` の値は、`05` のように先頭が `0` の 2 桁以上の数も受理しない。`-failure` と `-fail-at` は、どちらも `none` か、どちらも `none` でないかの組で指定する。`-fail-at shorten` は `-article long` と `-article overlong` のときだけ受理する。`-settings-check` は、このコマンドが呼ばない設定の検査の結果なので結果を変えないが、ほかの 4 つと同じく省けない。
 -   **`-llm=claude`**: 本番の構成の Claude を呼ぶ（料金がかかる）。API キーとワークスペース ID は、CLI と同じ環境変数 `ANTHROPIC_API_KEY`・`ANTHROPIC_WORKSPACE_ID` から読み、拡張のオプションページが保存したのと同じ形で記事生成モジュールに渡す。ワークスペース ID が未設定なら、指定なしになる。ほかの環境変数（`YT2COLUMN_LLM` など）は読まないので、3 つの工程は本番の構成になる。シナリオの引数は受け付けない。`GODEBUG` に `http2debug` があるときは、CLI と同じく、API キーが標準エラー出力に書かれうることを警告してから呼ぶ（[security.md](../security.md) の §2）。`ANTHROPIC_API_KEY` が未設定なら、何も呼ばずに終了コード `2` で終わる。空の値は未設定とせずに記事生成モジュールに渡すので、`settings_invalid` の結果になる。
 
 `-input` は、生成の開始の入力のファイルである。形は記事生成モジュールの `prepare` が受け取る JSON（`videoUrl`・`transcript` と、省ける `title`・`channelName`・`description`）で、4 MiB までである。読めないファイルは、何も呼ばずに終了コード `2` で終わる。**入力のファイルはリポジトリに入れない。** 利用者がコピーした字幕を含みうるためである（[security.md](../security.md) の §7）。
@@ -105,13 +105,13 @@ make ext-build-dev FAKE_ARTICLE=long FAKE_FAILURE=timeout FAKE_FAIL_AT=shorten
 
 | 変数 | 意味 | 受理する値 | 既定の値 |
 |---|---|---|---|
-| `FAKE_ARTICLE` | 記事の種類 | `standard`・`long`・`elements` | `standard` |
+| `FAKE_ARTICLE` | 記事の種類 | `standard`・`long`・`elements`・`overlong` | `standard` |
 | `FAKE_FAILURE` | 失敗の種類 | `none`・`empty`・`truncated`・`api-error`・`timeout`・`api_key_rejected` | `none` |
 | `FAKE_FAIL_AT` | 失敗させる工程 | `none`・`draft`・`shorten`・`review` | `none` |
 | `FAKE_DELAY` | LLM の呼び出し 1 回ごとの遅れ（秒） | `0` から `600` までの 10 進の整数 | `0` |
 | `FAKE_SETTINGS_CHECK` | オプションページの設定の検査（`checkSettings`）の結果 | `ok`・`key_rejected`・`unverified` | `ok` |
 
-組み合わせの規則は、[開発用のコマンド](#開発用のコマンドで記事の生成を再現する)の `-llm=fake` と同じである。`FAKE_DELAY` は、`05` のように先頭が `0` の 2 桁以上の数を受理しない。`FAKE_FAILURE` と `FAKE_FAIL_AT` は、どちらも `none` か、どちらも `none` でないかの組で与える。`FAKE_FAIL_AT=shorten` は `FAKE_ARTICLE=long` のときだけ受理する。受理しない値では、ビルドは `extension/dist-dev/` に触れる前に、理由を出して失敗する。前のビルドの `extension/dist-dev/` はそのまま残る。
+組み合わせの規則は、[開発用のコマンド](#開発用のコマンドで記事の生成を再現する)の `-llm=fake` と同じである。`FAKE_DELAY` は、`05` のように先頭が `0` の 2 桁以上の数を受理しない。`FAKE_FAILURE` と `FAKE_FAIL_AT` は、どちらも `none` か、どちらも `none` でないかの組で与える。`FAKE_FAIL_AT=shorten` は `FAKE_ARTICLE=long` と `FAKE_ARTICLE=overlong` のときだけ受理する。受理しない値では、ビルドは `extension/dist-dev/` に触れる前に、理由を出して失敗する。前のビルドの `extension/dist-dev/` はそのまま残る。
 
 開発用のビルドは、次の点で公開用のビルドと見分けられる。
 
