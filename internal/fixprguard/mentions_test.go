@@ -1104,7 +1104,7 @@ func TestPRMentionsFailureDiscardsOtherReads(t *testing.T) {
 
 func TestPRMentionsFirstFailureInTableOrder(t *testing.T) {
 	t.Parallel()
-	t.Run("cancelled_read_is_not_reported", func(t *testing.T) {
+	t.Run("cancelled_read_returns_without_release", func(t *testing.T) {
 		t.Parallel()
 		synctest.Test(t, func(t *testing.T) {
 			h := startHeldMentions(t, msInput{}, func(routes map[MentionScanStage]*cmdrunnertestutil.Route) {
