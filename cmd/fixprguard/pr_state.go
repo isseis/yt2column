@@ -187,12 +187,13 @@ func buildPRStateRequest(inv invocation, items []prStateItem) (prStateRequest, e
 		}
 	}
 	if head, hasHead := inv.values[flagHead]; hasHead {
-		// The same checks ci-checks --head makes: an empty value, then the
-		// form of a commit ID.
-		if head == "" {
-			return prStateRequest{}, fmt.Errorf("--%s: %w: empty head", flagHead, fixprguard.ErrInvalidInput)
+		// The builder ci-checks uses checks the empty value; ExpectedBaseHead
+		// checks the form, as CIChecks does.
+		ci, err := ciChecksRequest(pr, head, hasHead)
+		if err != nil {
+			return prStateRequest{}, err
 		}
-		if req.base, err = fixprguard.ExpectedBaseHead(head); err != nil {
+		if req.base, err = fixprguard.ExpectedBaseHead(ci.ExpectedHead); err != nil {
 			return prStateRequest{}, fmt.Errorf("--%s: %w", flagHead, err)
 		}
 		req.hasBase = true

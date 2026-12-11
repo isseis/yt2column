@@ -88,9 +88,11 @@
 ### 1.5 実装の際に決めたこと
 
 -   **読み取りの後の `ErrInvalidInput` に至る経路はない（ステップ 2-4）。** `pr-state` は、項目の関数を呼ぶ前に、単独のサブコマンドと同じ検査ですべての値を確かめる（`cmd/fixprguard/pr_state.go` の `buildPRStateRequest`）。項目の関数が `ErrInvalidInput` を返すのは、次のどれかのときだけで、どれもこの検査を通った値では起きない。
-    -   `GitHub.Head`・`GitHub.List`・`GitHub.CIChecks`・`GitHub.CIChecksAt` の使えない PR 番号（`internal/fixprguard/github.go:132`・`:526`、`internal/fixprguard/ci_checks.go:38`、`internal/fixprguard/pr_state.go:110`）。PR 番号は `ParsePRNumber` を通ったものだけである。
+    -   `GitHub.Head`・`GitHub.CIChecks`・`GitHub.CIChecksAt` の使えない PR 番号（`internal/fixprguard/github.go:132`、`internal/fixprguard/ci_checks.go:38`、`internal/fixprguard/pr_state.go:110`）。`GitHub.List` は自分では PR 番号を確かめず、`GitHub.Head` を通る。PR 番号は `ParsePRNumber` を通ったものだけである。
+    -   `GitHub.List` の信頼する名前の一覧がないこと（`internal/fixprguard/github.go:470`・`:63`）。`pr-state` は、`list` を読むときは `--reviewer` の一覧で `GitHub` を作る（`cmd/fixprguard/pr_state.go` の `prState`）。
     -   `GitHub.PRMentions` と `GitHub.PRReviewState` の `Validate`（`internal/fixprguard/mentions.go:199`、`internal/fixprguard/review_state.go:527`）。`pr-state` は同じ `Validate` を先に呼ぶ。
-    -   `GitHub.CIChecks` の `ghci.ReadPR` の失敗（`internal/fixprguard/ci_checks.go:57`）。`ghci.ReadPR` が誤りを返すのは `validateRequest`（`internal/ghci/ghci.go:517`）だけで、その所有者とリポジトリの名前は、`ghci.ResolveRepo` が同じ `validOwner`・`validRepoName` で確かめた値である（`internal/ghci/ghci.go:282`）。期待する head も先に確かめる（`internal/fixprguard/ci_checks.go:41`）。
+    -   `GitHub.CIChecks` の `ghci.ReadPR` の失敗（`internal/fixprguard/ci_checks.go:57`）。`ghci.ReadPR` が誤りを返すのは `validateRequest`（`internal/ghci/ghci.go:517`）だけで、その所有者とリポジトリの名前は、`ghci.ResolveRepo` が同じ `validOwner`・`validRepoName` で確かめた値である（`internal/ghci/ghci.go:282`）。
+    -   `GitHub.CIChecks` の期待する head の形（`internal/fixprguard/ci_checks.go:41`）。`--head` の値は `ExpectedBaseHead` が同じ 40 桁の小文字の 16 進数の検査で先に確かめ、GitHub から読んだ比べのもとは `pullHeadSHA` が同じ検査を通したものだけである（`internal/fixprguard/review_state.go:700`）。
 
     そのため、`TestPRStateExitCodes` にこの場合の行は入れない。要件（項目の関数が `ErrInvalidInput` を返したら、ほかの結果を捨てて終了コード `2` にする）は、コードを読んで確かめる。`readPRState` はその誤りを出力の前にそのまま返し（`cmd/fixprguard/pr_state.go` の `readPRState`）、`run` は `ErrInvalidInput` を終了コード `2` にして標準出力に何も書かない。この `run` の扱いは、`TestPRStateUsageErrors` の値の誤り（`ErrInvalidInput`）の行が確かめる。
 
@@ -199,7 +201,7 @@
 -   [x] 設計書 3.5 の順序で項目を読み、3.3 の出力と 4.1 の終了コード・標準エラーの診断を組み立てる。`head` の止まる結果、項目の関数が返す `ErrInvalidInput`、出力を書けないときの扱いは、設計書 3.3・3.5・4.1 のとおりにする。
 -   [x] 設計書 7.2 と 7.3 の `pr-state` のテストを足す。単独との一致は、同じ偽の `gh` の応答で単独のサブコマンドを実行し、その標準出力と `items` の項目を JSON の値として比べる（`TestPRStateMatchesStandalone`）。そのほかのテストの名前は 7.1 の表のとおりである。
 -   [x] `TestPRStateItemFailureIsolated` で、1 つの項目が読めない・止まる結果でも、ほかの項目の結果が単独と同じであることを確かめる（要件書 AC-06）。
--   [x] `TestPRStateExitCodes` に、次の場合を入れる（要件書 AC-16・AC-17）。終了コード `0` では、項目が読めない場合。終了コード `1` では、`head` の止まる結果（`cross-repository` と `response-rejected`）、`list` の止まる結果。上限切れの止まる結果（終了コード `1` と ` (timed out)` の診断）は、同じ場面を作る `TestPRStateDeadline` で確かめる。終了コード `2` では、読み取りの後に項目の関数が `ErrInvalidInput` を返した場合。このほか、出力を書けない場合も入れる。読み取りの後の `ErrInvalidInput` に至る経路がないときは、その理由を `file:line` とともに 1.5 に記録し、要件の確かめ方を書く。
+-   [x] `TestPRStateExitCodes` に、次の場合を入れる（要件書 AC-16・AC-17）。終了コード `0` では、項目が読めない場合。終了コード `1` では、`list` の止まる結果。`head` の止まる結果（`cross-repository` と `response-rejected`）の終了コード `1` と診断は、同じ場面を作る `TestPRStateHeadStop` で、上限切れの止まる結果（終了コード `1` と ` (timed out)` の診断）は `TestPRStateDeadline` で確かめる。終了コード `2` では、読み取りの後に項目の関数が `ErrInvalidInput` を返した場合。このほか、出力を書けない場合も入れる。読み取りの後の `ErrInvalidInput` に至る経路がないときは、その理由を `file:line` とともに 1.5 に記録し、要件の確かめ方を書く。
 -   [x] `TestPRStateDeadline` は、ステップ 1-1 の待つ指定で、上限の前に読み終えた項目と、上限の後の項目を 1 つずつ以上作る。前の項目は結果を保ち、後の項目は `gh` を起動しないことを確かめる（要件書 AC-23）。
 -   [x] `TestPRStateBaseHead` の `differed` の場合で、偽の `gh` に手順を余分に渡さずに、読み直さないことを確かめる（要件書 AC-13）。
 -   [x] `TestPRStateOutputHasNoBody` は、本文・`title`・`details_url` に加えて、偽の `gh` の `*cmdrunner.ExitError` の標準エラーにも目印を入れ、終了コード `1` と `2` の診断の両方で、目印が標準出力にも標準エラーにも出ないことを確かめる（要件書 AC-07）。
