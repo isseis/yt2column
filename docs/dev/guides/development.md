@@ -177,7 +177,7 @@ PNG のバイトは、Chrome の版や OS によって変わる。同じ SVG か
 
 ## ジョブの記録
 
-拡張は、記事の生成ごとの記録（ジョブの記録）を `chrome.storage.session` に置く。書くのは Service Worker だけで、ポップアップとビューアは読んで表示する。項目の名前は `job:` とジョブ ID を連結したもので、ジョブ ID は Service Worker が作る 128 ビットの乱数の 32 文字の小文字の 16 進である。記録は、状態（`state`）、工程の状態（`steps`）、完成した記事（`article`）、失敗の値（`failure`）を持ち、コピーした字幕と概要欄を持たない。形と検査は `extension/src/core/jobRecord.ts` にある。開発者ツールで記録を見るには、拡張のページの DevTools のコンソールで `await chrome.storage.session.get(null)` を実行する。
+拡張は、記事の生成ごとの記録（ジョブの記録）を `chrome.storage.session` に置く。書くのは Service Worker だけで、ポップアップとビューアは読んで表示する。項目の名前は `job:` とジョブ ID を連結したもので、ジョブ ID は Service Worker が作る 128 ビットの乱数の 32 文字の小文字の 16 進である。記録は、状態（`state`）、工程の状態（`steps`）、完成した記事（`article`）、失敗の値（`failure`）を持ち、コピーした字幕と概要欄を持たない。完成した記録の記事は、本文の字数が上限の 4,000 字を超えているとき、超過の警告（本文の字数と上限の 2 つの値）を持つ。形と検査は `extension/src/core/jobRecord.ts` にある。開発者ツールで記録を見るには、拡張のページの DevTools のコンソールで `await chrome.storage.session.get(null)` を実行する。
 
 上限は、記録 50 件、記録の大きさの合計 8 MiB、記録 1 つの記事 256 KiB である。上限を超える記録を加えるときは、失敗と止まった記録のうち古いものから、次に完成した記録のうち古いものから捨てる。処理中の記録は捨てない。
 
