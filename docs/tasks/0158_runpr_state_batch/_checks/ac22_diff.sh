@@ -3,12 +3,14 @@
 # origin/main and HEAD removes only calls of the six standalone state reads
 # and adds only pr-state calls, then prints every other changed line by hunk
 # for the PR review to read. Run it from the repository root after
-# `git fetch origin main`.
+# `git fetch origin main`; the optional argument names the commit to compare
+# in place of HEAD (the breakage check passes a commit no ref points to).
 set -euo pipefail
 
 paths=(.claude/commands/runpr.md .claude/commands/fixpr.md)
-base=$(git merge-base origin/main HEAD)
-head=$(git rev-parse HEAD)
+target=${1:-HEAD}
+base=$(git merge-base origin/main "$target")
+head=$(git rev-parse --verify "$target^{commit}")
 echo "merge-base: $base"
 echo "compared:   $head"
 
