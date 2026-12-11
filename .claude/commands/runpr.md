@@ -1683,6 +1683,9 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
       - Temporary read failure (`unreadable` with `reason` `call-failed`): apply
         step 3's retry rule (retry every thirty seconds; stop after fifteen
         minutes) before checking `request.id` or stopping.
+      - `indeterminate`, or `unreadable` with another `reason`: stop and
+        report as "Manual PR review stops" below says, before reading
+        `headMatch`.
       - Then read `headMatch` by the table of "Reading `pr-state`" (on
         `review-state-head`, read again; on a result that stops, stop and
         report) before the rules below.
