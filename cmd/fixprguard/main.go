@@ -78,6 +78,9 @@ const (
 	cmdReviewState       = "review-state"
 	cmdMentions          = "mentions"
 	cmdCIChecks          = "ci-checks"
+	// cmdPRState reads the items its --read flags name in one run, each as
+	// the standalone subcommand of the same name does.
+	cmdPRState = "pr-state"
 
 	// The relay review's subcommands (/relayreview).
 	cmdRelayCheck   = "relay-check"
@@ -108,6 +111,12 @@ const (
 	flagRequest     = "request"
 	flagObservedBot = "observed-bot"
 	flagHead        = "head"
+	// flagRead names an item pr-state reads; flagReview and
+	// flagReviewRequest give one review-state row's PROFILE=LOGIN and its
+	// PROFILE=TEXT request texts.
+	flagRead          = "read"
+	flagReview        = "review"
+	flagReviewRequest = "review-request"
 
 	flagInputs          = "inputs"
 	flagAnswers         = "answers"
@@ -197,6 +206,15 @@ var specs = map[string]spec{
 		arg:    argRequiredPR,
 		usesGH: true,
 	},
+	// pr-state reads several of the subcommands above in one run; which
+	// value flags it requires depends on its --read items, which
+	// prStateItemsOf checks after parse.
+	cmdPRState: {
+		flags:    []string{flagRead, flagObservedBot, flagRequest, flagReview, flagReviewRequest, flagReviewer, flagHead},
+		required: []string{flagRead},
+		arg:      argRequiredPR,
+		usesGH:   true,
+	},
 	cmdRelayCheck: {arg: argRequiredPR, usesGH: true},
 	cmdRelayPrompt: {
 		flags:    []string{flagInputs, flagAnswers, flagMaterial, flagAcceptOpen},
@@ -258,6 +276,9 @@ type env struct {
 	stderr    io.Writer
 	rand      io.Reader
 	lookupEnv func(string) (string, bool)
+	// prStateLimit bounds one pr-state run. It is never read from the
+	// environment: osEnv sets the constant, and only tests a shorter one.
+	prStateLimit time.Duration
 }
 
 func main() {
@@ -282,6 +303,8 @@ func osEnv() env {
 		stderr:    os.Stderr,
 		rand:      rand.Reader,
 		lookupEnv: os.LookupEnv,
+
+		prStateLimit: prStateLimit,
 	}
 }
 
@@ -302,14 +325,17 @@ type invocation struct {
 // refused by fixprguard.ParseReviewers, not here, so the one check of the
 // list covers both the command line and the documents' guard.
 var multiFlags = map[string]struct{}{
-	flagAccept:      {},
-	flagThread:      {},
-	flagReviewer:    {},
-	flagRequest:     {},
-	flagObservedBot: {},
-	flagAcceptOpen:  {},
-	flagFix:         {},
-	flagFixed:       {},
+	flagAccept:        {},
+	flagThread:        {},
+	flagReviewer:      {},
+	flagRequest:       {},
+	flagObservedBot:   {},
+	flagAcceptOpen:    {},
+	flagFix:           {},
+	flagFixed:         {},
+	flagRead:          {},
+	flagReview:        {},
+	flagReviewRequest: {},
 }
 
 // boolFlags are the flags that take no value: given, they hold "true".
@@ -405,8 +431,11 @@ func readPositional(kind positional, args []string, inv *invocation) error {
 	case argPRAndToken:
 		want = []*string{&inv.arg, &inv.arg2}
 	}
+	// The error carries a detail, so the bare usage diagnostic is left to
+	// an empty command line and an unknown subcommand: a tool older than a
+	// subcommand gives only that one for the subcommand's call.
 	if len(args) > len(want) || (kind != argOptionalPR && len(args) != len(want)) {
-		return errUsage
+		return fmt.Errorf("%w: positional arguments", errUsage)
 	}
 	if slices.Contains(args, "") {
 		return fmt.Errorf("%w: empty argument", errUsage)
@@ -570,6 +599,8 @@ func execute(ctx context.Context, inv invocation, e env) (any, int, error) {
 		return mentions(ctx, inv, e)
 	case cmdCIChecks:
 		return ciChecks(ctx, inv, e)
+	case cmdPRState:
+		return prState(ctx, inv, e)
 	default:
 		return nil, 0, errUsage
 	}
@@ -687,16 +718,15 @@ func reviewState(ctx context.Context, inv invocation, e env) (any, int, error) {
 	if err != nil {
 		return nil, 0, fmt.Errorf("--%s: %w", flagReviewer, err)
 	}
+	req, err := reviewStateRequest(pr, profile, reviewer, inv.multi[flagRequest], flagRequest)
+	if err != nil {
+		return nil, 0, err
+	}
 	g, err := fixprguard.NewGitHubWithoutReviewer(e.gh)
 	if err != nil {
 		return nil, 0, err
 	}
-	state, err := g.PRReviewState(ctx, fixprguard.ReviewStateRequest{
-		PR:       pr,
-		Profile:  profile,
-		Reviewer: reviewer,
-		Requests: inv.multi[flagRequest],
-	})
+	state, err := g.PRReviewState(ctx, req)
 	if err != nil {
 		return nil, 0, fmt.Errorf("--%s: %w", flagRequest, err)
 	}
@@ -712,24 +742,15 @@ func mentions(ctx context.Context, inv invocation, e env) (any, int, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-	rawBots := inv.multi[flagObservedBot]
-	bots := make([]fixprguard.ObservedBot, 0, len(rawBots))
-	for _, raw := range rawBots {
-		bot, err := fixprguard.ParseObservedBot(raw)
-		if err != nil {
-			return nil, 0, fmt.Errorf("--%s: %w", flagObservedBot, err)
-		}
-		bots = append(bots, bot)
+	req, err := mentionScanRequest(pr, inv.multi[flagObservedBot], inv.multi[flagRequest])
+	if err != nil {
+		return nil, 0, err
 	}
 	g, err := fixprguard.NewGitHubWithoutReviewer(e.gh)
 	if err != nil {
 		return nil, 0, err
 	}
-	res, err := g.PRMentions(ctx, fixprguard.MentionScanRequest{
-		PR:           pr,
-		ObservedBots: bots,
-		Requests:     inv.multi[flagRequest],
-	})
+	res, err := g.PRMentions(ctx, req)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -746,22 +767,61 @@ func ciChecks(ctx context.Context, inv invocation, e env) (any, int, error) {
 		return nil, 0, err
 	}
 	expectedHead, hasHead := inv.values[flagHead]
-	if hasHead && expectedHead == "" {
-		return nil, 0, fmt.Errorf("--%s: %w: empty head", flagHead, fixprguard.ErrInvalidInput)
+	req, err := ciChecksRequest(pr, expectedHead, hasHead)
+	if err != nil {
+		return nil, 0, err
 	}
 	g, err := fixprguard.NewGitHubWithoutReviewer(e.gh)
 	if err != nil {
 		return nil, 0, err
 	}
-	res, err := g.CIChecks(ctx, fixprguard.CIChecksRequest{
-		PR:           pr,
-		ExpectedHead: expectedHead,
-	})
+	res, err := g.CIChecks(ctx, req)
 	if err != nil {
 		return nil, 0, fmt.Errorf("--%s: %w", flagHead, err)
 	}
 	res.Protocol = fixprguard.Protocol
 	return res, exitContinue, nil
+}
+
+// reviewStateRequest builds and checks the request review-state and pr-state
+// read one review state with, from values already read by the caller's own
+// grammar. requestFlag names the flag of the texts in the error. It runs no
+// gh: an invalid value is ErrInvalidInput before the first call.
+func reviewStateRequest(pr fixprguard.PRNumber, profile fixprguard.ReviewProfile, reviewer fixprguard.Login, requests []string, requestFlag string) (fixprguard.ReviewStateRequest, error) {
+	req := fixprguard.ReviewStateRequest{PR: pr, Profile: profile, Reviewer: reviewer, Requests: requests}
+	if err := req.Validate(); err != nil {
+		return fixprguard.ReviewStateRequest{}, fmt.Errorf("--%s: %w", requestFlag, err)
+	}
+	return req, nil
+}
+
+// mentionScanRequest builds and checks the request mentions and pr-state scan
+// with, from the raw --observed-bot values and the --request texts. It runs
+// no gh: an invalid value is ErrInvalidInput before the first call.
+func mentionScanRequest(pr fixprguard.PRNumber, rawBots, requests []string) (fixprguard.MentionScanRequest, error) {
+	bots := make([]fixprguard.ObservedBot, 0, len(rawBots))
+	for _, raw := range rawBots {
+		bot, err := fixprguard.ParseObservedBot(raw)
+		if err != nil {
+			return fixprguard.MentionScanRequest{}, fmt.Errorf("--%s: %w", flagObservedBot, err)
+		}
+		bots = append(bots, bot)
+	}
+	req := fixprguard.MentionScanRequest{PR: pr, ObservedBots: bots, Requests: requests}
+	if err := req.Validate(); err != nil {
+		return fixprguard.MentionScanRequest{}, err
+	}
+	return req, nil
+}
+
+// ciChecksRequest builds the request ci-checks reads with, from the --head
+// value when one was given. An empty --head is ErrInvalidInput, not an
+// omitted one; CIChecks checks the head's form.
+func ciChecksRequest(pr fixprguard.PRNumber, head string, hasHead bool) (fixprguard.CIChecksRequest, error) {
+	if hasHead && head == "" {
+		return fixprguard.CIChecksRequest{}, fmt.Errorf("--%s: %w: empty head", flagHead, fixprguard.ErrInvalidInput)
+	}
+	return fixprguard.CIChecksRequest{PR: pr, ExpectedHead: head}, nil
 }
 
 func list(ctx context.Context, inv invocation, e env) (any, int, error) {
