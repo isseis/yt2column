@@ -1073,8 +1073,15 @@ func TestPRMentionsFindingsFollowTableOrder(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				in := threeReadFindings()
 				want := runMentions(t, defaultMentionRequest(t), in)
+				// want comes from PRMentions itself, so its order is pinned here.
+				wantSources := []MentionSource{MentionSourceIssueComment, MentionSourceLineComment, MentionSourceReview}
 				if len(want.Mentions) != 3 {
-					t.Fatalf("serial run found %d mentions, want 3: %s", len(want.Mentions), mustJSON(t, want))
+					t.Fatalf("reference run found %d mentions, want 3: %s", len(want.Mentions), mustJSON(t, want))
+				}
+				for i, f := range want.Mentions {
+					if f.Source != wantSources[i] {
+						t.Fatalf("reference run mention %d has source %v, want %v: %s", i, f.Source, wantSources[i], mustJSON(t, want))
+					}
 				}
 				h := startHeldMentions(t, in, nil)
 				h.waitAllHeld()
@@ -1198,25 +1205,24 @@ func TestPRMentionsWaitsForEveryRead(t *testing.T) {
 func TestPRMentionsMultipleFailuresKeepBodiesOut(t *testing.T) {
 	t.Parallel()
 	const marker = "LEAKED-BODY-TEXT"
-	// The comment has a body but no id, so it is rejected after its body was read.
+	// Every field up to the body is valid, so the body is decoded; the html_url
+	// is rejected after that, which is the point where a leak could happen.
 	leaky := func(string) string {
-		return `[{"user":{"login":"alice","type":"User"},"body":"` + marker + `","created_at":"` + rsCreated + `"}]`
+		return `[{"id":1,"user":{"login":"alice","type":"User"},"body":"` + marker + `","created_at":"` + rsCreated + `","updated_at":"` + rsCreated + `","html_url":"https://example.com/1"}]`
 	}
 	in := msInput{
 		edit: map[MentionScanStage]func(string) string{MentionStageIssueComments: leaky, MentionStageLineComments: leaky},
 	}
-	routes := in.routes(t)
-	// The failing issue-comments read cancels the others, which may then never
-	// start their calls.
-	for i := range routes {
-		joined := strings.Join(routes[i].Args, " ")
-		if strings.Contains(joined, mentionReadPaths[MentionStageLineComments]) || strings.Contains(joined, mentionReadPaths[MentionStageReviews]) {
-			routes[i].Optional = true
+	synctest.Test(t, func(t *testing.T) {
+		// Both reads are held until all three have started, so both of them
+		// reach their failing response whatever the cancellation does.
+		h := startHeldMentions(t, in, nil)
+		h.waitAllHeld()
+		h.release(MentionStageLineComments, MentionStageIssueComments, MentionStageReviews)
+		got := h.finish()
+		requireMentionResult(t, got, mentionsUnreadable(UnreadableRejected, MentionStageIssueComments))
+		if strings.Contains(mustJSON(t, got), marker) {
+			t.Errorf("output holds a response body: %s", mustJSON(t, got))
 		}
-	}
-	got := runMentionsOn(t.Context(), t, cmdrunnertestutil.NewConcurrentFake(t, routes...), defaultMentionRequest(t))
-	requireMentionResult(t, got, mentionsUnreadable(UnreadableRejected, MentionStageIssueComments))
-	if strings.Contains(mustJSON(t, got), marker) {
-		t.Errorf("output holds a response body: %s", mustJSON(t, got))
-	}
+	})
 }
