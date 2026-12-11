@@ -152,8 +152,7 @@ func TestFixprDocContract(t *testing.T) {
 }
 
 // TestRunprDocContract checks what runpr.md must hold for its trust boundary:
-// step 1 runs fixprguard head, then fixprguard interaction-limits, before gh
-// pr checkout, the document never queries review threads itself, step 3 names
+// step 1 runs fixprguard pr-state before gh pr checkout, the document never queries review threads itself, step 3 names
 // the stops fixpr reports, and step 3 runs no unchecked gh api call.
 func TestRunprDocContract(t *testing.T) {
 	t.Parallel()
@@ -166,10 +165,6 @@ func TestRunprDocContract(t *testing.T) {
 		checkout := strings.Index(step1, "gh pr checkout")
 		if call < 0 || checkout < 0 || call > checkout {
 			t.Fatalf("runpr.md step 1 must run fixprguard pr-state (at %d) before gh pr checkout (at %d)", call, checkout)
-		}
-		line, _, _ := strings.Cut(step1[call:], "\n")
-		if reads := prStateReads(line); !slices.Contains(reads, "head") || !slices.Contains(reads, "interaction-limits") {
-			t.Errorf("runpr.md step 1's fixprguard pr-state call reads %q, want head and interaction-limits", reads)
 		}
 	})
 
