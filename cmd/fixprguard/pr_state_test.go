@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -191,12 +192,93 @@ func joinSteps(lists ...[]cmdrunnertestutil.Step) []cmdrunnertestutil.Step {
 	return out
 }
 
-// prStateRun runs a pr-state or standalone command line against a Fake that
-// expects exactly steps.
+// prStateRun runs a pr-state or standalone command line against a
+// stepRunner that expects exactly steps.
 func prStateRun(t *testing.T, steps []cmdrunnertestutil.Step, line []string) (*testRun, int) {
 	t.Helper()
-	r := newTestRunWithGH(t, t.TempDir(), t.TempDir(), elideQuery{cmdrunnertestutil.New(t, steps...)})
+	r := newTestRunWithGH(t, t.TempDir(), t.TempDir(), elideQuery{newStepRunner(t, steps)})
 	return r, r.Run(t, line...)
+}
+
+// stepRunner answers steps in order, like cmdrunnertestutil.Fake, except
+// that a run of adjacent mentions reads (mentionsRead) may arrive in any
+// order: mentions reads its three endpoints concurrently. Every other step
+// must come in the order given. It is safe for concurrent calls, and reports
+// a mismatch with Errorf and an error result, never Fatalf, since a call may
+// come from a goroutine other than the test's.
+type stepRunner struct {
+	t     *testing.T
+	mu    sync.Mutex
+	steps []cmdrunnertestutil.Step
+	used  []bool
+	next  int // the first step not yet used
+}
+
+var errUnexpectedStep = errors.New("unexpected command")
+
+func newStepRunner(t *testing.T, steps []cmdrunnertestutil.Step) *stepRunner {
+	s := &stepRunner{t: t, steps: steps, used: make([]bool, len(steps))}
+	t.Cleanup(func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.next != len(s.steps) {
+			t.Errorf("ran up to step %d of %d scripted commands", s.next, len(s.steps))
+		}
+	})
+	return s
+}
+
+// mentionsRead reports whether step is the first page of one of the three
+// endpoints mentions reads concurrently.
+func mentionsRead(step cmdrunnertestutil.Step) bool {
+	if step.Name != "gh" || len(step.Args) != 3 || step.Args[0] != "api" || step.Args[1] != "--include" {
+		return false
+	}
+	switch step.Args[2] {
+	case "repos/isseis/yt2column/issues/" + testPR + "/comments?per_page=100&page=1",
+		"repos/isseis/yt2column/pulls/" + testPR + "/comments?per_page=100&page=1",
+		"repos/isseis/yt2column/pulls/" + testPR + "/reviews?per_page=100&page=1":
+		return true
+	}
+	return false
+}
+
+func (s *stepRunner) Run(ctx context.Context, name string, args ...string) ([]byte, error) {
+	return s.RunInput(ctx, nil, name, args...)
+}
+
+func (s *stepRunner) RunInput(_ context.Context, _ []byte, name string, args ...string) ([]byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	match := func(i int) bool {
+		return !s.used[i] && s.steps[i].Name == name && slices.Equal(s.steps[i].Args, args)
+	}
+	found := -1
+	if s.next < len(s.steps) {
+		if match(s.next) {
+			found = s.next
+		} else if mentionsRead(s.steps[s.next]) {
+			for i := s.next + 1; i < len(s.steps) && mentionsRead(s.steps[i]); i++ {
+				if match(i) {
+					found = i
+					break
+				}
+			}
+		}
+	}
+	if found < 0 {
+		s.t.Errorf("command after step %d: unexpected call %s %q", s.next, name, args)
+		return nil, errUnexpectedStep
+	}
+	s.used[found] = true
+	for s.next < len(s.steps) && s.used[s.next] {
+		s.next++
+	}
+	step := s.steps[found]
+	if step.Err != nil {
+		return nil, step.Err
+	}
+	return []byte(step.Out), nil
 }
 
 // prStateLine is a pr-state command line reading items, with the value
