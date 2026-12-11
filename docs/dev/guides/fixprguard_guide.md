@@ -529,7 +529,7 @@ fixprguard pr-state --protocol 12 --read head --read interaction-limits --read m
 | `ci-checks` | `--head`（任意） | `ci-checks` と同じフラグ。渡した値は、head の一致の比べのもとにもなる |
 
 - **使い方の誤り:** 次のときは、GitHub を一度も呼ばずに終了コード `2` で止まり、標準出力に何も書かない。`--read` がない、知らない項目がある、同じ項目を 2 回指定した（`review-state` も 1 回だけで、複数の行は `--review` の繰り返しで指定する）、項目に必要な値のフラグがない、指定していない項目の値のフラグがある、`--review` のプロファイルに `--review-request` がない、`--review-request` のプロファイルに `--review` がない、同じプロファイルの `--review` が 2 つある、値が単独のサブコマンドなら拒否される形である、のどれかである。値はすべて最初の `gh` の起動より前に検査するので、項目を読んだ後に使い方の誤りが分かることはない。
-- **`--head` と `review-state`:** 一緒に渡せる。比べのもとは `--head` の値になる。
+- **`--head` と `review-state`:** `--head` は `--read ci-checks` を指定したときだけ渡せる。そのとき `--read review-state` も一緒に指定でき、比べのもとは `--head` の値になる。
 
 **出力。** 1 行の JSON で、次のメンバーを持つ。
 

@@ -107,6 +107,8 @@ func prStateItemsOf(inv invocation) ([]prStateItem, error) {
 		}
 		read[item] = struct{}{}
 	}
+	// parse already requires --read; this guards a caller that checks the
+	// shape of a documented call without parse's required flags.
 	if len(read) == 0 {
 		return nil, fmt.Errorf("%w: --%s is required", errUsage, flagRead)
 	}
@@ -147,6 +149,8 @@ type prStateRequest struct {
 	mentions fixprguard.MentionScanRequest
 	// reviews is one request per --review, in the order given.
 	reviews []fixprguard.ReviewStateRequest
+	// reviewers is the --reviewer list, read only with list.
+	reviewers fixprguard.Reviewers
 	// base is the --head value as a base; hasBase says it was given.
 	base    fixprguard.BaseHead
 	hasBase bool
@@ -178,16 +182,17 @@ func buildPRStateRequest(inv invocation, items []prStateItem) (prStateRequest, e
 		}
 	}
 	if req.has(itemList) {
-		if _, err := fixprguard.ParseReviewers(inv.multi[flagReviewer]); err != nil {
+		if req.reviewers, err = fixprguard.ParseReviewers(inv.multi[flagReviewer]); err != nil {
 			return prStateRequest{}, fmt.Errorf("--%s: %w", flagReviewer, err)
 		}
 	}
 	if head, hasHead := inv.values[flagHead]; hasHead {
-		ci, err := ciChecksRequest(pr, head, hasHead)
-		if err != nil {
-			return prStateRequest{}, err
+		// The same checks ci-checks --head makes: an empty value, then the
+		// form of a commit ID.
+		if head == "" {
+			return prStateRequest{}, fmt.Errorf("--%s: %w: empty head", flagHead, fixprguard.ErrInvalidInput)
 		}
-		if req.base, err = fixprguard.ExpectedBaseHead(ci.ExpectedHead); err != nil {
+		if req.base, err = fixprguard.ExpectedBaseHead(head); err != nil {
 			return prStateRequest{}, fmt.Errorf("--%s: %w", flagHead, err)
 		}
 		req.hasBase = true
@@ -312,7 +317,7 @@ func prState(ctx context.Context, inv invocation, e env) (any, int, error) {
 	}
 	var g *fixprguard.GitHub
 	if req.has(itemList) {
-		g, err = githubFor(inv, e)
+		g, err = fixprguard.NewGitHub(e.gh, req.reviewers)
 	} else {
 		g, err = fixprguard.NewGitHubWithoutReviewer(e.gh)
 	}

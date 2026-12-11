@@ -471,10 +471,22 @@ func TestPRStateHeadStop(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			r, _ := prStateRun(t, []cmdrunnertestutil.Step{step}, allItemsLine())
+			r, code := prStateRun(t, []cmdrunnertestutil.Step{step}, allItemsLine())
+			if code != exitStop {
+				t.Fatalf("exit %d, want %d (%s)", code, exitStop, r.Stderr)
+			}
 			out := decodePRState(t, r)
 			if len(out.Items) != 1 || out.Items[cmdHead] == nil {
-				t.Errorf("items %v, want head only", out.Items)
+				t.Fatalf("items %v, want head only", out.Items)
+			}
+			alone := standalone(t, []cmdrunnertestutil.Step{step}, args(cmdHead, testPR), exitStop)
+			sameJSON(t, cmdHead, out.Items[cmdHead], alone)
+			var wantHead struct{ Stop string }
+			if err := json.Unmarshal(alone, &wantHead); err != nil {
+				t.Fatalf("decode head: %v", err)
+			}
+			if out.Stop == nil || *out.Stop != wantHead.Stop {
+				t.Errorf("stop %v, want %q", out.Stop, wantHead.Stop)
 			}
 			want := []string{"interaction-limits", "mentions", "review-state", "list", "ci-checks"}
 			if !slices.Equal(out.NotRead, want) {
@@ -713,6 +725,37 @@ func TestPRStateDeadline(t *testing.T) {
 		if got := state(cmdReviewState, i); got != "unreadable/call-failed/" {
 			t.Errorf("review-state[%d]: %s, want unreadable/call-failed/", i, got)
 		}
+	}
+}
+
+// TestPRStateDeadlineBeforeBase: the overall deadline passes while
+// interaction-limits waits on gh, so interaction-limits gets its timeout
+// result, the base read past it fails as a call without starting gh, and
+// ci-checks is unreadable for the same reason with headMatch undecided.
+func TestPRStateDeadlineBeforeBase(t *testing.T) {
+	t.Parallel()
+	r := newTestRunWithGH(t, t.TempDir(), t.TempDir(),
+		cmdrunnertestutil.NewDeadline(elideQuery{cmdrunnertestutil.New(t, ilOKSteps()[:1]...)}, 1))
+	r.prStateLimit = 200 * time.Millisecond
+	if code := r.Run(t, prStateLine([]string{"interaction-limits", "ci-checks"})...); code != exitContinue {
+		t.Fatalf("exit %d, want %d (%s)", code, exitContinue, r.Stderr)
+	}
+	out := decodePRState(t, r)
+	var il, ci struct{ State, Reason string }
+	if err := json.Unmarshal(out.Items[cmdInteractionLimits], &il); err != nil {
+		t.Fatalf("decode interaction-limits: %v", err)
+	}
+	if err := json.Unmarshal(out.Items[cmdCIChecks], &ci); err != nil {
+		t.Fatalf("decode ci-checks: %v", err)
+	}
+	if il.State != "unverifiable" || il.Reason != "timeout" {
+		t.Errorf("interaction-limits %s/%s, want unverifiable/timeout", il.State, il.Reason)
+	}
+	if ci.State != "unreadable" || ci.Reason != "call-failed" {
+		t.Errorf("ci-checks %s/%s, want unreadable/call-failed", ci.State, ci.Reason)
+	}
+	if !out.DeadlineExceeded || out.HeadMatch == nil || out.HeadMatch.Result != "undecided" || out.HeadMatch.Reason != "base-call-failed" {
+		t.Errorf("deadlineExceeded %t, headMatch %+v; want true and undecided/base-call-failed", out.DeadlineExceeded, out.HeadMatch)
 	}
 }
 
