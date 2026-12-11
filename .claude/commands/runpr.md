@@ -115,7 +115,7 @@ the `pr-state` section). Read every call this way:
 
 | `headMatch` | Then |
 |---|---|
-| `result` `agreed` | continue |
+| `result` `agreed`, `reason` empty | continue |
 | `result` `differed`, `reason` `review-state-head` | discard the read and read again at once with the same items, as when two `review-state` heads differ |
 | `result` `differed`, `reason` `ci-head-changed` | apply the `ci-checks` rule for `head-changed` where the `ci-checks` result is read (the CI wait of step 3): return to the start of step 3 |
 | `result` `undecided`, `reason` `base-call-failed` | as for `call-failed`: read again about every thirty seconds; after about fifteen minutes of such results, stop and report |
