@@ -230,6 +230,48 @@ func TestReviewerFlagRepeats(t *testing.T) {
 	}
 }
 
+// TestUsageDiagnosticDetail: a wrong count of positional arguments gives a
+// diagnostic with a detail for every subcommand, so the bare usage line is
+// left to an empty command line and an unknown subcommand, the only cases in
+// which a tool that lacks a subcommand and one that has it answer alike.
+func TestUsageDiagnosticDetail(t *testing.T) {
+	t.Parallel()
+	bare := "fixprguard: usage (see " + guidePath + ")\n"
+	for name, sp := range specs {
+		// Every required flag is given, with a value parse does not read,
+		// so only the positional count can stop parse.
+		line := args(name)
+		for _, flag := range sp.required {
+			line = append(line, "--"+flag, "x")
+		}
+		counts := map[string][]string{"too_many": {"a", "b", "c"}}
+		if sp.arg != argNone && sp.arg != argOptionalPR {
+			counts["none"] = nil
+		}
+		for label, positional := range counts {
+			t.Run(name+"/"+label, func(t *testing.T) {
+				t.Parallel()
+				r := newTestRun(t, t.TempDir(), t.TempDir(), nil)
+				if code := r.Run(t, append(slices.Clone(line), positional...)...); code != exitUsage {
+					t.Fatalf("exit %d, want %d (%s)", code, exitUsage, r.Stderr)
+				}
+				if r.Stderr.String() == bare {
+					t.Errorf("stderr is the bare usage line %q", r.Stderr)
+				}
+			})
+		}
+	}
+	for label, line := range map[string][]string{"empty": nil, "unknown_subcommand": {"no-such-subcommand"}} {
+		t.Run(label, func(t *testing.T) {
+			t.Parallel()
+			r := newTestRun(t, t.TempDir(), t.TempDir(), nil)
+			if code := r.Run(t, line...); code != exitUsage || r.Stderr.String() != bare {
+				t.Errorf("exit %d, stderr %q; want %d and %q", code, r.Stderr, exitUsage, bare)
+			}
+		})
+	}
+}
+
 // TestGhTargetEnvRejected: with GH_REPO or GH_HOST set, every subcommand that
 // runs gh stops with exit 2 before gh runs; the fake has no step. Each line
 // is otherwise valid (files exist, values fit their grammar), so only the
@@ -257,6 +299,7 @@ func TestGhTargetEnvRejected(t *testing.T) {
 		cmdReviewState:       args(cmdReviewState, "--profile", "coderabbit", "--reviewer", testReviewer, "--request", testRequest, testPR),
 		cmdMentions:          args(cmdMentions, "--observed-bot", "coderabbit="+testReviewer, "--request", testRequest, testPR),
 		cmdCIChecks:          args(cmdCIChecks, testPR),
+		cmdPRState:           args(cmdPRState, "--read", "head", testPR),
 
 		cmdRelayCheck:  args(cmdRelayCheck, testPR),
 		cmdRelayPrompt: args(cmdRelayPrompt, "--inputs", text, "--answers", text, "--material", text, testPR),

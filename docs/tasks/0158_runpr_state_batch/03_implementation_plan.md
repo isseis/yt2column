@@ -87,7 +87,12 @@
 
 ### 1.5 実装の際に決めたこと
 
-まだない。
+-   **読み取りの後の `ErrInvalidInput` に至る経路はない（ステップ 2-4）。** `pr-state` は、項目の関数を呼ぶ前に、単独のサブコマンドと同じ検査ですべての値を確かめる（`cmd/fixprguard/pr_state.go` の `buildPRStateRequest`）。項目の関数が `ErrInvalidInput` を返すのは、次のどれかのときだけで、どれもこの検査を通った値では起きない。
+    -   `GitHub.Head`・`GitHub.List`・`GitHub.CIChecks`・`GitHub.CIChecksAt` の使えない PR 番号（`internal/fixprguard/github.go:132`・`:526`、`internal/fixprguard/ci_checks.go:38`、`internal/fixprguard/pr_state.go:110`）。PR 番号は `ParsePRNumber` を通ったものだけである。
+    -   `GitHub.PRMentions` と `GitHub.PRReviewState` の `Validate`（`internal/fixprguard/mentions.go:199`、`internal/fixprguard/review_state.go:527`）。`pr-state` は同じ `Validate` を先に呼ぶ。
+    -   `GitHub.CIChecks` の `ghci.ReadPR` の失敗（`internal/fixprguard/ci_checks.go:57`）。`ghci.ReadPR` が誤りを返すのは `validateRequest`（`internal/ghci/ghci.go:517`）だけで、その所有者とリポジトリの名前は、`ghci.ResolveRepo` が同じ `validOwner`・`validRepoName` で確かめた値である（`internal/ghci/ghci.go:282`）。期待する head も先に確かめる（`internal/fixprguard/ci_checks.go:41`）。
+
+    そのため、`TestPRStateExitCodes` にこの場合の行は入れない。要件（項目の関数が `ErrInvalidInput` を返したら、ほかの結果を捨てて終了コード `2` にする）は、コードを読んで確かめる。`readPRState` はその誤りを出力の前にそのまま返し（`cmd/fixprguard/pr_state.go` の `readPRState`）、`run` は `ErrInvalidInput` を終了コード `2` にして標準出力に何も書かない。この `run` の扱いは、`TestPRStateUsageErrors` の値の誤り（`ErrInvalidInput`）の行が確かめる。
 
 ---
 
@@ -167,44 +172,44 @@
 #### ステップ 2-1: 単独のサブコマンドの要求の組み立てを切り出す
 
 -   **変更するファイル:** `cmd/fixprguard/main.go`
--   [ ] 単独のサブコマンドの要求の組み立てを、GitHub を呼ばない関数に切り出す（設計書 3.1 の「値の検査の共有」）。切り出す単位は、それぞれの文法で読んだ後の値（PR、プロファイル、レビュアー、依頼の文、観測済みのボット）から要求（`ReviewStateRequest`・`MentionScanRequest`・`CIChecksRequest`）を組み立てる関数である。単独のサブコマンドと `pr-state` は、自分の文法でフラグを読んだ後に、これを呼ぶ。
--   [ ] 単独のサブコマンドの既存のテスト（1.3 の一覧）が通ることを、このステップの完了条件に含める。
+-   [x] 単独のサブコマンドの要求の組み立てを、GitHub を呼ばない関数に切り出す（設計書 3.1 の「値の検査の共有」）。切り出す単位は、それぞれの文法で読んだ後の値（PR、プロファイル、レビュアー、依頼の文、観測済みのボット）から要求（`ReviewStateRequest`・`MentionScanRequest`・`CIChecksRequest`）を組み立てる関数である。単独のサブコマンドと `pr-state` は、自分の文法でフラグを読んだ後に、これを呼ぶ。
+-   [x] 単独のサブコマンドの既存のテスト（1.3 の一覧）が通ることを、このステップの完了条件に含める。
 
 #### ステップ 2-2: 位置引数の誤りの診断に詳細を付ける
 
 -   **変更するファイル:** `cmd/fixprguard/main.go`、`cmd/fixprguard/main_test.go`
--   [ ] `readPositional` の数の誤り（`main.go:409`）に詳細を付ける（設計書 4.2）。終了コードと標準出力は変えない。
--   [ ] `TestUsageDiagnosticDetail` を足す（要件書 AC-19）。位置引数を取るサブコマンドのそれぞれで、数の誤りの診断が詳細のない `usage` の 1 行でないことを確かめる。詳細のない 1 行（`fixprguard: usage (see docs/dev/guides/fixprguard_guide.md)`）は、引数のない呼び出しと知らないサブコマンドでだけ出ることを確かめる。
+-   [x] `readPositional` の数の誤り（`main.go:409`）に詳細を付ける（設計書 4.2）。終了コードと標準出力は変えない。
+-   [x] `TestUsageDiagnosticDetail` を足す（要件書 AC-19）。位置引数を取るサブコマンドのそれぞれで、数の誤りの診断が詳細のない `usage` の 1 行でないことを確かめる。詳細のない 1 行（`fixprguard: usage (see docs/dev/guides/fixprguard_guide.md)`）は、引数のない呼び出しと知らないサブコマンドでだけ出ることを確かめる。
 
 #### ステップ 2-3: `pr-state` の引数の検査
 
 -   **変更するファイル:** `cmd/fixprguard/pr_state.go`（新規）、`cmd/fixprguard/pr_state_test.go`（新規）、`cmd/fixprguard/main.go`、`cmd/fixprguard/main_test.go`、`docs/dev/guides/fixprguard_guide.md`
--   [ ] `pr-state` の `spec`、フラグ `read`・`review`・`review-request`（`multiFlags` に足す）、項目の列挙 `prStateItem` と `prStateItems()` を足す（設計書 3.1・3.6）。`prStateItem` の `MarshalText` が範囲の外の値を誤りにすることもテストする。
--   [ ] 引数の検査と要求の組み立てを、GitHub を呼ばない 1 つの関数にまとめ、形の検査と値の解析の 2 つに分ける（設計書 3.1 の「GitHub を呼ぶ前にすべて検査する」）。形の検査は、PR-3 のガードのテストが文書の呼び出しに使うので、関数として呼べるようにする。
--   [ ] `GitHub` は 1 つ作る。`--read list` があるときは `--reviewer` から `NewGitHub` で、ないときは `NewGitHubWithoutReviewer` で作る（1.3）。
--   [ ] `TestPRStateUsage` を足す（要件書 AC-03）。受け付ける組み合わせ（複数の `--review`、`--head` と `--read review-state` の組を含む）が、使い方の誤りにならないことを確かめる。
--   [ ] `TestPRStateUsageErrors` を足す（要件書 AC-04）。設計書 3.1 の使い方の誤りのそれぞれで、終了コード `2`、標準出力が空、`gh` の呼び出しが 0 回であること、標準エラーが詳細のない `usage` の 1 行でないこと（要件書 AC-19）を確かめる。
--   [ ] `TestGhTargetEnvRejected` の `lines` に `pr-state` の行を足す。`validArgs` には足さない（1.3）。`TestReviewerFlag` と `TestProtocolMismatch` は変えない（要件書 AC-18）。`pr-state` の `--protocol` の不一致は、`TestPRStateUsageErrors` の使い方の誤りの 1 つとして確かめる。
--   [ ] 利用ガイドの 5 章に、`pr-state` の節の見出しだけを足す。見出しは `--reviewer LOGIN ...` を含む形にする。`TestGuideDescribesReviewerList`（`cmd/fixprguard/docs_test.go:471-505`）が、`--reviewer` を受け付けるサブコマンドのすべてに見出しを求めるためである（1.3）。節の中身はステップ 2-5 で書く。
+-   [x] `pr-state` の `spec`、フラグ `read`・`review`・`review-request`（`multiFlags` に足す）、項目の列挙 `prStateItem` と `prStateItems()` を足す（設計書 3.1・3.6）。`prStateItem` の `MarshalText` が範囲の外の値を誤りにすることもテストする。
+-   [x] 引数の検査と要求の組み立てを、GitHub を呼ばない 1 つの関数にまとめ、形の検査と値の解析の 2 つに分ける（設計書 3.1 の「GitHub を呼ぶ前にすべて検査する」）。形の検査は、PR-3 のガードのテストが文書の呼び出しに使うので、関数として呼べるようにする。
+-   [x] `GitHub` は 1 つ作る。`--read list` があるときは `--reviewer` から `NewGitHub` で、ないときは `NewGitHubWithoutReviewer` で作る（1.3）。
+-   [x] `TestPRStateUsage` を足す（要件書 AC-03）。受け付ける組み合わせ（複数の `--review`、`--head` と `--read review-state` の組を含む）が、使い方の誤りにならないことを確かめる。
+-   [x] `TestPRStateUsageErrors` を足す（要件書 AC-04）。設計書 3.1 の使い方の誤りのそれぞれで、終了コード `2`、標準出力が空、`gh` の呼び出しが 0 回であること、標準エラーが詳細のない `usage` の 1 行でないこと（要件書 AC-19）を確かめる。
+-   [x] `TestGhTargetEnvRejected` の `lines` に `pr-state` の行を足す。`validArgs` には足さない（1.3）。`TestReviewerFlag` と `TestProtocolMismatch` は変えない（要件書 AC-18）。`pr-state` の `--protocol` の不一致は、`TestPRStateUsageErrors` の使い方の誤りの 1 つとして確かめる。
+-   [x] 利用ガイドの 5 章に、`pr-state` の節の見出しだけを足す。見出しは `--reviewer LOGIN ...` を含む形にする。`TestGuideDescribesReviewerList`（`cmd/fixprguard/docs_test.go:471-505`）が、`--reviewer` を受け付けるサブコマンドのすべてに見出しを求めるためである（1.3）。節の中身はステップ 2-5 で書く。
 
 #### ステップ 2-4: `pr-state` の読み取り・出力・終了コード
 
 -   **変更するファイル:** `cmd/fixprguard/pr_state.go`、`cmd/fixprguard/pr_state_test.go`、`cmd/fixprguard/main.go`、`cmd/fixprguard/test_helpers.go`
--   [ ] `env` に全体の上限の欄を足し、`osEnv` は定数の 8 分を入れる。テストの `newTestRun` は短い値を入れられるようにする（設計書 3.5）。
--   [ ] 設計書 3.5 の順序で項目を読み、3.3 の出力と 4.1 の終了コード・標準エラーの診断を組み立てる。`head` の止まる結果、項目の関数が返す `ErrInvalidInput`、出力を書けないときの扱いは、設計書 3.3・3.5・4.1 のとおりにする。
--   [ ] 設計書 7.2 と 7.3 の `pr-state` のテストを足す。単独との一致は、同じ偽の `gh` の応答で単独のサブコマンドを実行し、その標準出力と `items` の項目を JSON の値として比べる（`TestPRStateMatchesStandalone`）。そのほかのテストの名前は 7.1 の表のとおりである。
--   [ ] `TestPRStateItemFailureIsolated` で、1 つの項目が読めない・止まる結果でも、ほかの項目の結果が単独と同じであることを確かめる（要件書 AC-06）。
--   [ ] `TestPRStateExitCodes` に、次の場合を入れる（要件書 AC-16・AC-17）。終了コード `0` では、項目が読めない場合。終了コード `1` では、`head` の止まる結果（`cross-repository` と `response-rejected`）、`list` の止まる結果、上限切れの止まる結果。終了コード `2` では、読み取りの後に項目の関数が `ErrInvalidInput` を返した場合。このほか、出力を書けない場合も入れる。読み取りの後の `ErrInvalidInput` に至る経路がないときは、その理由を `file:line` とともに 1.5 に記録し、要件の確かめ方を書く。
--   [ ] `TestPRStateDeadline` は、ステップ 1-1 の待つ指定で、上限の前に読み終えた項目と、上限の後の項目を 1 つずつ以上作る。前の項目は結果を保ち、後の項目は `gh` を起動しないことを確かめる（要件書 AC-23）。
--   [ ] `TestPRStateBaseHead` の `differed` の場合で、偽の `gh` に手順を余分に渡さずに、読み直さないことを確かめる（要件書 AC-13）。
--   [ ] `TestPRStateOutputHasNoBody` は、本文・`title`・`details_url` に加えて、偽の `gh` の `*cmdrunner.ExitError` の標準エラーにも目印を入れ、終了コード `1` と `2` の診断の両方で、目印が標準出力にも標準エラーにも出ないことを確かめる（要件書 AC-07）。
+-   [x] `env` に全体の上限の欄を足し、`osEnv` は定数の 8 分を入れる。テストの `newTestRun` は短い値を入れられるようにする（設計書 3.5）。
+-   [x] 設計書 3.5 の順序で項目を読み、3.3 の出力と 4.1 の終了コード・標準エラーの診断を組み立てる。`head` の止まる結果、項目の関数が返す `ErrInvalidInput`、出力を書けないときの扱いは、設計書 3.3・3.5・4.1 のとおりにする。
+-   [x] 設計書 7.2 と 7.3 の `pr-state` のテストを足す。単独との一致は、同じ偽の `gh` の応答で単独のサブコマンドを実行し、その標準出力と `items` の項目を JSON の値として比べる（`TestPRStateMatchesStandalone`）。そのほかのテストの名前は 7.1 の表のとおりである。
+-   [x] `TestPRStateItemFailureIsolated` で、1 つの項目が読めない・止まる結果でも、ほかの項目の結果が単独と同じであることを確かめる（要件書 AC-06）。
+-   [x] `TestPRStateExitCodes` に、次の場合を入れる（要件書 AC-16・AC-17）。終了コード `0` では、項目が読めない場合。終了コード `1` では、`head` の止まる結果（`cross-repository` と `response-rejected`）、`list` の止まる結果。上限切れの止まる結果（終了コード `1` と ` (timed out)` の診断）は、同じ場面を作る `TestPRStateDeadline` で確かめる。終了コード `2` では、読み取りの後に項目の関数が `ErrInvalidInput` を返した場合。このほか、出力を書けない場合も入れる。読み取りの後の `ErrInvalidInput` に至る経路がないときは、その理由を `file:line` とともに 1.5 に記録し、要件の確かめ方を書く。
+-   [x] `TestPRStateDeadline` は、ステップ 1-1 の待つ指定で、上限の前に読み終えた項目と、上限の後の項目を 1 つずつ以上作る。前の項目は結果を保ち、後の項目は `gh` を起動しないことを確かめる（要件書 AC-23）。
+-   [x] `TestPRStateBaseHead` の `differed` の場合で、偽の `gh` に手順を余分に渡さずに、読み直さないことを確かめる（要件書 AC-13）。
+-   [x] `TestPRStateOutputHasNoBody` は、本文・`title`・`details_url` に加えて、偽の `gh` の `*cmdrunner.ExitError` の標準エラーにも目印を入れ、終了コード `1` と `2` の診断の両方で、目印が標準出力にも標準エラーにも出ないことを確かめる（要件書 AC-07）。
 
 #### ステップ 2-5: 利用ガイドと値の表のテスト
 
 -   **変更するファイル:** `docs/dev/guides/fixprguard_guide.md`、`cmd/fixprguard/docs_test.go`
--   [ ] 4 章の共通の約束の表に、`pr-state` が受け付けるフラグ（`--read`・`--review`・`--review-request`）を足す（要件書 AC-24）。終了コードの表に、終了コード `1` の `pr-state` の出力（設計書 4.1）を足す。既存の行のうち、`pr-state` も受け付けるフラグ（`--reviewer`・`--observed-bot`・`--request`・`--head`）、`[PR]`、フラグの位置（繰り返せるフラグの一覧）の行に、`pr-state` を書き足す。終了コード `2` の古いツールの手がかり（設計書 4.2 の (c)・(d)）に (d) を足し、(c) の文を直す。
--   [ ] 5 章の `pr-state` の節（ステップ 2-3 の見出し）に、項目と指定のしかた、出力、head の一致の結果、読む順序、全体の上限、終了コード、副作用を書く（要件書 AC-24）。
--   [ ] `TestGuideListsPRStateValues` を足す。`TestGuideListsCIChecksValues`（`docs_test.go:194`）と同じ形で、ガイドの `pr-state` の節の値の表（項目の名前、`headMatch` の `result` と `reason`）を `prStateItems()`・`HeadMatchResults()`・`HeadMatchReasons()` と照らす（設計書 7.4 の末尾）。4 章の表の `pr-state` のフラグも、`specs` の `pr-state` のフラグと照らす。
+-   [x] 4 章の共通の約束の表に、`pr-state` が受け付けるフラグ（`--read`・`--review`・`--review-request`）を足す（要件書 AC-24）。終了コードの表に、終了コード `1` の `pr-state` の出力（設計書 4.1）を足す。既存の行のうち、`pr-state` も受け付けるフラグ（`--reviewer`・`--observed-bot`・`--request`・`--head`）、`[PR]`、フラグの位置（繰り返せるフラグの一覧）の行に、`pr-state` を書き足す。終了コード `2` の古いツールの手がかり（設計書 4.2 の (c)・(d)）に (d) を足し、(c) の文を直す。
+-   [x] 5 章の `pr-state` の節（ステップ 2-3 の見出し）に、項目と指定のしかた、出力、head の一致の結果、読む順序、全体の上限、終了コード、副作用を書く（要件書 AC-24）。
+-   [x] `TestGuideListsPRStateValues` を足す。`TestGuideListsCIChecksValues`（`docs_test.go:194`）と同じ形で、ガイドの `pr-state` の節の値の表（項目の名前、`headMatch` の `result` と `reason`）を `prStateItems()`・`HeadMatchResults()`・`HeadMatchReasons()` と照らす（設計書 7.4 の末尾）。4 章の表の `pr-state` のフラグも、`specs` の `pr-state` のフラグと照らす。
 
 ### PR-2 作成ポイント: pr-state subcommand and guide
 

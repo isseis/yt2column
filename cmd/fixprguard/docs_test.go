@@ -199,6 +199,37 @@ func TestGuideListsCIChecksValues(t *testing.T) {
 	})
 }
 
+// TestGuideListsPRStateValues: the pr-state section of chapter 5 lists every
+// item and every headMatch result and reason, each in its own table, and the
+// table of chapter 4 has a row for every flag pr-state takes that names
+// pr-state.
+func TestGuideListsPRStateValues(t *testing.T) {
+	t.Parallel()
+	checkGuideValueTables(t, cmdPRState, "### `pr-state ", []guideValueListing{
+		{"**項目。**", marshalEnumNames(t, prStateItems())},
+		{"**一致の結果。**", marshalEnumNames(t, fixprguard.HeadMatchResults())},
+		{"**一致の理由。**", marshalEnumNames(t, fixprguard.HeadMatchReasons())},
+	})
+	rows := map[string]string{}
+	for line := range strings.Lines(section(readRepoFile(t, guidePath), "## 4. ")) {
+		if rest, ok := strings.CutPrefix(line, "| `--"); ok {
+			name, _, _ := strings.Cut(rest, " ")
+			name, _, _ = strings.Cut(name, "`")
+			rows[name] = line
+		}
+	}
+	for _, flag := range specs[cmdPRState].flags {
+		row, ok := rows[flag]
+		if !ok {
+			t.Errorf("%s: chapter 4 has no row for --%s", guidePath, flag)
+			continue
+		}
+		if !strings.Contains(row, "`"+cmdPRState+"`") {
+			t.Errorf("%s: chapter 4's row for --%s does not name `%s`", guidePath, flag, cmdPRState)
+		}
+	}
+}
+
 // guideTable returns the lines of the first table after the line of doc that
 // starts with marker. It returns "" when there is no such line or another
 // bold heading comes before a table, so a missing table never borrows the
