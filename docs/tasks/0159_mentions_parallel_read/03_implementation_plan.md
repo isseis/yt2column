@@ -161,16 +161,16 @@
 
 -   **変更対象ファイル:** `internal/fixprguard/mentions.go`、`internal/fixprguard/mentions_test.go`
 -   **作業内容:**
-    -   [ ] `PRMentions` の 3 つの読み取り（216-233 行）を、設計書 §3.1 の読み取りの表・結果の型・調整役に替える。`repo` と `user` の段は変えない。結果の決め方は設計書 §3.2、取り消しと期限は設計書 §3.3 に従う。設計書の Go のコードは形を示すもので、そのコメントの `AC-NN` は写さない。
-    -   [ ] `ok` のときに `findings` が `nil` なら空の配列にする処理（235-237 行）を残す。3 つの空の枠をつなぐと `nil` になるためである。
-    -   [ ] 読み取りごとに専用の `reviewReader` を作る（設計書 §1.3、H-01）。`review_state.go` は変えない。
-    -   [ ] 設計書 §7.1 の表の AC-01・AC-02・AC-03・AC-05・AC-11・AC-06・AC-07・AC-12 の行のテストを、`synctest.Test` と `ConcurrentFake` で `mentions_test.go` に足す。AC-01 のテストでは、複数のページを持つ読み取りについて、`Calls` で各エンドポイントのページが 1 ページ目から順に呼ばれたことも確かめる。
-    -   [ ] 失敗した読み取りより順が後の読み取り（設計書 §3.1 の読み取りの表で後ろに並ぶ読み取り）が、先に項目を見つけて成功する事例を足す（AC-04）。たとえば、`reviews` が項目を返して成功した後に `issue-comments` が失敗し、`mentions` が空であることを確かめる。既存の失敗の事例は、後の段が `Optional` の空のページなので、後の読み取りの項目が混じらないことを確かめていないためである。
-    -   [ ] テストが止まったままにならないための注意（設計書 §7.1 の 2 つの箇条書き）を守る。加えて、次の 3 点を守る。`t.Run` と `t.Parallel` は `synctest.Test` の外で呼ぶ。`Release` は 1 度だけ閉じる（`t.Cleanup` では、まだ閉じていないものだけを閉じる）。`PRMentions` の結果を返すチャネルは容量 1 以上にする。
-    -   [ ] 各テストについて、設計書 §7.1 の表の 3 列目の変更を加えると失敗することを確かめ、コミットメッセージに書く。期限を過ぎた事例では、`go test` の 10 分の期限まで止まったままにならないことも確かめる。AC-07 の行は表の 3 列目が「—」なので、結果を組み立てるときに失敗した読み取りの応答の本文を出力に混ぜる変更で失敗することを確かめる。
-    -   [ ] AC-04 は、失敗のときにほかの枠の `findings` を返す変更を加え、付け替えた `TestPRMentionsErrors` の事例（`line_comments_rejected_discards_issue_findings`・`reviews_rejected_discards_earlier_findings`・`reviews_output_too_large`）と、上で足した事例が失敗することを確かめ、コミットメッセージに書く。
-    -   [ ] 既存の事例の表（`TestPRMentions`・`TestPRMentionsObservedExclusions`・`TestPRMentionsErrors`）と期待する結果は変えない。偽の runner を組み立てる関数を変えるときは、既存の呼び出しの振る舞いを保ったまま足す（AC-13）。ステップ 2-1 と同じく、`msInput` と事例の表の構造体にフィールドを足さず、新しいテストの入力は新しい補助の関数か `Route` の組み立てで作る。新しいテストは既存のテストの関数の中に足さず、新しい関数にする（`test-cases` は既存の関数の中で足された行も数える）。
-    -   [ ] 調整役と新しいテストを 1 つのコミットにまとめる。そのコミットのメッセージに、正しさの条件と、それを固定するテストの名前を書く（§1 の実装原則）。
+    -   [x] `PRMentions` の 3 つの読み取り（216-233 行）を、設計書 §3.1 の読み取りの表・結果の型・調整役に替える。`repo` と `user` の段は変えない。結果の決め方は設計書 §3.2、取り消しと期限は設計書 §3.3 に従う。設計書の Go のコードは形を示すもので、そのコメントの `AC-NN` は写さない。
+    -   [x] `ok` のときに `findings` が `nil` なら空の配列にする処理（235-237 行）を残す。3 つの空の枠をつなぐと `nil` になるためである。
+    -   [x] 読み取りごとに専用の `reviewReader` を作る（設計書 §1.3、H-01）。`review_state.go` は変えない。
+    -   [x] 設計書 §7.1 の表の AC-01・AC-02・AC-03・AC-05・AC-11・AC-06・AC-07・AC-12 の行のテストを、`synctest.Test` と `ConcurrentFake` で `mentions_test.go` に足す。AC-01 のテストでは、複数のページを持つ読み取りについて、`Calls` で各エンドポイントのページが 1 ページ目から順に呼ばれたことも確かめる。
+    -   [x] 失敗した読み取りより順が後の読み取り（設計書 §3.1 の読み取りの表で後ろに並ぶ読み取り）が、先に項目を見つけて成功する事例を足す（AC-04）。たとえば、`reviews` が項目を返して成功した後に `issue-comments` が失敗し、`mentions` が空であることを確かめる。既存の失敗の事例は、後の段が `Optional` の空のページなので、後の読み取りの項目が混じらないことを確かめていないためである。
+    -   [x] テストが止まったままにならないための注意（設計書 §7.1 の 2 つの箇条書き）を守る。加えて、次の 3 点を守る。`t.Run` と `t.Parallel` は `synctest.Test` の外で呼ぶ。`Release` は 1 度だけ閉じる（`t.Cleanup` では、まだ閉じていないものだけを閉じる）。`PRMentions` の結果を返すチャネルは容量 1 以上にする。
+    -   [x] 各テストについて、設計書 §7.1 の表の 3 列目の変更を加えると失敗することを確かめ、コミットメッセージに書く。期限を過ぎた事例では、`go test` の 10 分の期限まで止まったままにならないことも確かめる。AC-07 の行は表の 3 列目が「—」なので、結果を組み立てるときに失敗した読み取りの応答の本文を出力に混ぜる変更で失敗することを確かめる。
+    -   [x] AC-04 は、失敗のときにほかの枠の `findings` を返す変更を加え、付け替えた `TestPRMentionsErrors` の事例（`line_comments_rejected_discards_issue_findings`・`reviews_rejected_discards_earlier_findings`・`reviews_output_too_large`）と、上で足した事例が失敗することを確かめ、コミットメッセージに書く。
+    -   [x] 既存の事例の表（`TestPRMentions`・`TestPRMentionsObservedExclusions`・`TestPRMentionsErrors`）と期待する結果は変えない。偽の runner を組み立てる関数を変えるときは、既存の呼び出しの振る舞いを保ったまま足す（AC-13）。ステップ 2-1 と同じく、`msInput` と事例の表の構造体にフィールドを足さず、新しいテストの入力は新しい補助の関数か `Route` の組み立てで作る。新しいテストは既存のテストの関数の中に足さず、新しい関数にする（`test-cases` は既存の関数の中で足された行も数える）。
+    -   [x] 調整役と新しいテストを 1 つのコミットにまとめる。そのコミットのメッセージに、正しさの条件と、それを固定するテストの名前を書く（§1 の実装原則）。
 -   **完了条件:** `go test -tags test -race ./internal/fixprguard/... ./cmd/fixprguard/...` が通る。
 
 ### フェーズ 4: ガイドの追記と記録
@@ -179,20 +179,20 @@
 
 -   **変更対象ファイル:** `docs/dev/guides/fixprguard_guide.md`
 -   **作業内容:**
-    -   [ ] 5 章の `mentions` の節に、設計書 §3.6 の 2 点を書き足す。出力のメンバ、状態の表、理由の表、段の表、発生元の表は変えない。
-    -   [ ] 書き足した内容が、ステップ 3-1 の実装（同時に読む範囲、返す段の決め方、`reason` を決める時点、取り消した読み取りを数えないこと）と合うことを、実装を読んで確かめる。
+    -   [x] 5 章の `mentions` の節に、設計書 §3.6 の 2 点を書き足す。出力のメンバ、状態の表、理由の表、段の表、発生元の表は変えない。
+    -   [x] 書き足した内容が、ステップ 3-1 の実装（同時に読む範囲、返す段の決め方、`reason` を決める時点、取り消した読み取りを数えないこと）と合うことを、実装を読んで確かめる。
 -   **完了条件:** `make doc-guard` が通る。
 
 #### ステップ 4-2: PR-2 のグリーンゲートと記録
 
 -   **変更対象ファイル:** 本計画書（記録だけ）
 -   **作業内容:**
-    -   [ ] `make fmt` を走らせる。
-    -   [ ] `make test` と `make lint` を走らせ、どちらも通ることを確かめる。
-    -   [ ] `make deadcode` を走らせ、出力がないことを確かめる。
-    -   [ ] `_checks/diff_scope.sh` を、マージの基点とフェーズ 4 を終えたコミットで走らせ、§7.2 の実行の記録（PR-2）と §7.4 に出力を書く。
-    -   [ ] AC-09 の差分を、requirements_process.md §4「`diff` verification」の決まったコマンド（Fixed commands）で §7.3 に記録する。
-    -   [ ] 進捗の記録をコミットする。
+    -   [x] `make fmt` を走らせる。
+    -   [x] `make test` と `make lint` を走らせ、どちらも通ることを確かめる。
+    -   [x] `make deadcode` を走らせ、出力がないことを確かめる。
+    -   [x] `_checks/diff_scope.sh` を、マージの基点とフェーズ 4 を終えたコミットで走らせ、§7.2 の実行の記録（PR-2）と §7.4 に出力を書く。
+    -   [x] AC-09 の差分を、requirements_process.md §4「`diff` verification」の決まったコマンド（Fixed commands）で §7.3 に記録する。
+    -   [x] 進捗の記録をコミットする。
 -   **完了条件:** グリーンゲートと `make deadcode` が通り、`diff_scope.sh` の 4 つの確かめが通り、§7.3 の記録がある。
 
 ### PR-2 作成ポイント: parallel mentions reads and guide
@@ -209,7 +209,7 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
 - [ ] PR を作成した
 - [ ] PR がマージされた
 - [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
@@ -273,6 +273,8 @@
 | AC-12 | `test` | `internal/fixprguard/mentions_test.go` の並列化のテスト（設計書 §7.1 の AC-12 の行: 失敗の場合と期限を過ぎた場合の 2 つ。結果が届いた時点で `InFlight` が 0） | 3-1 |
 | AC-13 | `test`, `diff`, `manual` | test: 付け替えた `mentions` のテスト（`internal/fixprguard/mentions_test.go` の全事例と `cmd/fixprguard/main_test.go::TestMentionsRun`）が、PR-1 の `make test` で直列の実装のまま、PR-2 の `make test` で並列化した実装で通る。diff: `_checks/diff_scope.sh` の `test-cases`（既存の関数の中で変わった行が、偽の runner を組み立てる部分と事例を実行する部分の中だけにあること）。§7.2 の記録、出力は §7.4。manual（補助）: PR のレビューで、偽の runner を組み立てる部分と事例を実行する部分の変更が事例の意味を変えていないことを読む | 2-1, 2-2, 2-3, 2-4, 3-1, 4-2 |
 
+テストの名前（PR-2、すべて `internal/fixprguard/mentions_test.go`）: AC-01 `TestPRMentionsReadsStartTogether`、AC-02 `TestPRMentionsRepoAndUserFirst`、AC-03 `TestPRMentionsFindingsFollowTableOrder`、AC-04 `TestPRMentionsFailureDiscardsOtherReads`、AC-05・AC-11 `TestPRMentionsFirstFailureInTableOrder`、AC-06 `TestPRMentionsReasonJudgedWhenReadReturns`、AC-07 `TestPRMentionsMultipleFailuresKeepBodiesOut`、AC-12 `TestPRMentionsWaitsForEveryRead`。
+
 ### 7.2. 一時スクリプトの記録
 
 #### `_checks/diff_scope.sh`
@@ -290,7 +292,7 @@
     -   `test-cases`: `TestPRMentionsErrors` の事例の期待する `reason` を変えた、`TestMentionsRun` の期待する出力の `stage` を変えた、事例の入力に使う定数 `testSourceryReviewer` の値を変えた、のそれぞれで `test-cases: FAIL`（終了 1）。
     -   存在しないコミットを渡したときは、4 つの確かめを出さずに終了 2 で止まる。リポジトリの最上位でない `internal/` から実行しても、最上位からのときと同じ出力と終了 0 になる。
 -   **実行の記録（PR-1）:** 比べるコミット `838247eeb902`、マージの基点 `e06691ac2609`（レビューによるスクリプトの変更の後にやり直した）。結果: 4 つの確かめが通った（終了 0）。出力は §7.4 に書いた。`scope` の一覧に `internal/fixprguard/mentions.go` はなく、PR-1 では直列の実装を変えていない。
--   **実行の記録（PR-2）:** （`/runplan` が書く）
+-   **実行の記録（PR-2）:** 比べるコミット `fbc2a1aeb795`、マージの基点 `376813ca3f97`。結果: 4 つの確かめが通った（終了 0）。出力は §7.4 に書いた。`scope` の一覧は `internal/fixprguard/mentions.go` と `internal/fixprguard/mentions_test.go` の 2 つだけである。
 
 ### 7.3. 記録した差分の読み取り
 
@@ -299,6 +301,26 @@ AC-09 は、ガイドの小さな差分なので、差分を読んだ記録で�
 Diff record (AC-09):
 
 - Compared paths: `docs/dev/guides/fixprguard_guide.md`
+- Merge-base: `376813ca3f97f578b7b3c4926167dbc5487af2e3`
+- Compared commit: `fbc2a1aeb795d1eb9f3c005c2d8dc0499bb8f54a`
+
+Path diff:
+
+````text
+diff --git a/docs/dev/guides/fixprguard_guide.md b/docs/dev/guides/fixprguard_guide.md
+index 212d19640a1857d37def545d6f3a85a8fcafd19f..708efb006466508d2ade892ceff40d7e80008dfe 100644
+--- a/docs/dev/guides/fixprguard_guide.md
++++ b/docs/dev/guides/fixprguard_guide.md
+@@ -441,6 +441,8 @@ fixprguard mentions --protocol 12 --observed-bot coderabbit=coderabbitai --obser
+
+ 出力: `protocol`、`state`、`reason`、`stage`、`mentions`（要素は `source`・`url`・`createdAt`・`updatedAt`〔`review` は省略〕・`byUser`・`byBot`、順序は `issue-comment` → `line-comment` → `review` の API 返却順）。`ok`・`unreadable` のどちらも終了コード `0` で、引数の誤りだけ終了コード `2` になる。
+
++**読む順と失敗したときの段。** `repo`・`user` の段を順に読んだ後、3 つのエンドポイント（`issue-comments`・`line-comments`・`reviews`）を同時に読む。2 つ以上の段が失敗したときは、読み取りが終わった順ではなく `issue-comments` → `line-comments` → `reviews` の順で最初の段を `stage` として返し、`reason` はその段の読み取りが終わった時点で決める。ある段の失敗を受けて `fixprguard` 自身が取り消した読み取りは、失敗として数えない。
++
+ **状態。**
+
+ | `state` | 意味 |
+````
 
 ### 7.4. diff スクリプトの出力
 
@@ -317,7 +339,17 @@ reads-only: PASS
 test-cases: PASS
 ```
 
-（PR-2 の実行の出力は、PR-2 を作る前に書く）
+PR-2（比べるコミット `fbc2a1aeb795`、マージの基点 `376813ca3f97`）:
+
+```text
+changed files under internal/ and cmd/:
+  internal/fixprguard/mentions.go
+  internal/fixprguard/mentions_test.go
+scope: PASS
+output-types: PASS
+reads-only: PASS
+test-cases: PASS
+```
 
 ## 8. 完了基準 (Success Criteria)
 
