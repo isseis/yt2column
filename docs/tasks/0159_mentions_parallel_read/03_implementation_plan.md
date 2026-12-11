@@ -63,25 +63,25 @@
 
 -   **変更対象ファイル:** `internal/cmdrunner/testutil/mocks.go`
 -   **作業内容:**
-    -   [ ] 設計書 §3.4 の `Route`・`ErrorTB`・`ConcurrentFake`・`NewConcurrentFake`・`Run`・`RunInput`・`Calls`・`InFlight`・`MaxInFlight`・`Done` を足す。振る舞いは設計書 §3.4 の箇条書きのとおりにする。
-    -   [ ] `Release` や context を待つ間は、内部の排他制御を持たないようにする（設計書 §7.1「待つ間は排他制御を外す」）。
-    -   [ ] `Fake`・`Step`・`TB` を変えていないことを、差分で確かめる。
+    -   [x] 設計書 §3.4 の `Route`・`ErrorTB`・`ConcurrentFake`・`NewConcurrentFake`・`Run`・`RunInput`・`Calls`・`InFlight`・`MaxInFlight`・`Done` を足す。振る舞いは設計書 §3.4 の箇条書きのとおりにする。
+    -   [x] `Release` や context を待つ間は、内部の排他制御を持たないようにする（設計書 §7.1「待つ間は排他制御を外す」）。
+    -   [x] `Fake`・`Step`・`TB` を変えていないことを、差分で確かめる。
 -   **完了条件:** `go test -tags test -race ./internal/cmdrunner/...` が通る。
 
 #### ステップ 1-2: `ConcurrentFake` のテスト
 
 -   **変更対象ファイル:** `internal/cmdrunner/testutil/mocks_test.go`
 -   **作業内容:**
-    -   [ ] `ErrorTB` を満たし `Errorf` を記録する記録係を、`recorder` と別の名前で足す。読み取りの goroutine から同時に呼ばれうるので、記録は排他制御で守る。既存の `recorder` は変えない。
-    -   [ ] 設計書 §7.1 の末尾の箇条書きの 6 点（一致しない呼び出しと 2 回目の呼び出し、呼ばれない必須の `Route`、`Effect` と重複した `Route`、終わった context、`Release`・context・`IgnoreContext` による終わり方、`Calls`・`InFlight`・`MaxInFlight` の数え方）を確かめるテストを足す。待ちを含む事例は `synctest.Test` の中で書く。
-    -   [ ] 各テストについて、確かめる振る舞いを `ConcurrentFake` から外すと失敗することを確かめ、コミットメッセージに書く。
+    -   [x] `ErrorTB` を満たし `Errorf` を記録する記録係を、`recorder` と別の名前で足す。読み取りの goroutine から同時に呼ばれうるので、記録は排他制御で守る。既存の `recorder` は変えない。
+    -   [x] 設計書 §7.1 の末尾の箇条書きの 6 点（一致しない呼び出しと 2 回目の呼び出し、呼ばれない必須の `Route`、`Effect` と重複した `Route`、終わった context、`Release`・context・`IgnoreContext` による終わり方、`Calls`・`InFlight`・`MaxInFlight` の数え方）を確かめるテストを足す。待ちを含む事例は `synctest.Test` の中で書く。
+    -   [x] 各テストについて、確かめる振る舞いを `ConcurrentFake` から外すと失敗することを確かめ、コミットメッセージに書く。
 -   **完了条件:** 上のテストが `-race` 付きで通る。
 
 #### ステップ 1-3: パッケージの一覧の行
 
 -   **変更対象ファイル:** `docs/dev/conventions/package_reference.md`
 -   **作業内容:**
-    -   [ ] 148 行の `internal/cmdrunner/testutil` の行に、`ConcurrentFake`（コマンドの名前と引数で応答を選び、同時の呼び出しに安全で、応答を返す時点を制御できる偽の runner）を書き足す。
+    -   [x] 148 行の `internal/cmdrunner/testutil` の行に、`ConcurrentFake`（コマンドの名前と引数で応答を選び、同時の呼び出しに安全で、応答を返す時点を制御できる偽の runner）を書き足す。
 -   **完了条件:** `make doc-guard` が通る。
 
 ### フェーズ 2: 既存のテストの付け替えと差分の範囲の一時スクリプト
@@ -90,28 +90,28 @@
 
 -   **変更対象ファイル:** `internal/fixprguard/mentions_test.go`
 -   **作業内容:**
-    -   [ ] `msInput.steps` と `msInput.restSteps` は、直列の手順を作るまま残す。期限を過ぎた事例の `Fake` が使うためである。これとは別に、`msInput.steps` の各 `Step` を `Route` に包む関数を足す。
-    -   [ ] その関数は、`issue-comments`・`line-comments`・`reviews` のどれかで `stop` か `fail` により止まる事例に限り、それより後の段に空のページを返す `Optional` の `Route` を足す（設計書 §7.2）。`repo`・`user` で止まる事例（534-558 行）には、読み取りの `Route` を足さない。`repo`・`user` の `Route` だけを持つ `ConcurrentFake` で実行する（設計書 §7.1 の AC-02 の行）。
-    -   [ ] `runMentionsCtx` が、その関数の `Route` で作った `ConcurrentFake` を使うようにする。
-    -   [ ] 期限を過ぎた 2 つの事例（668-679 行）は、`msInput.steps` で作った `Fake` のまま残し、`synctest.Test` の中で実行する（設計書 §7.1 の AC-02 の行）。`t.Run` と `t.Parallel` は `synctest.Test` の外の `t` で呼ぶ。`synctest.Test` に渡した関数の中では、その関数が受け取る `t` から context を作り、関数の中の `t` では `t.Run`・`t.Parallel` を呼ばない。
-    -   [ ] 各事例の入力と期待する結果（`state`・`reason`・`stage`・`mentions`、本文が出力に現れないことの確かめ）を変えない（AC-13）。`msInput` と事例の表の構造体にフィールドを足さない。今より長い名前のフィールドを足すと、`gofumpt` が既存のフィールドの行の桁をそろえ直し、`test-cases` が既存の宣言の中の変更として数えるためである。
-    -   [ ] 付け替えた配線がテストを空回りさせないことを、直列の `PRMentions` を壊して確かめ、コミットメッセージに書く。たとえば、`reviews` の読み取りを飛ばすと、成功の事例が「呼ばれない必須の `Route`」で失敗することである。
+    -   [x] `msInput.steps` と `msInput.restSteps` は、直列の手順を作るまま残す。期限を過ぎた事例の `Fake` が使うためである。これとは別に、`msInput.steps` の各 `Step` を `Route` に包む関数を足す。
+    -   [x] その関数は、`issue-comments`・`line-comments`・`reviews` のどれかで `stop` か `fail` により止まる事例に限り、それより後の段に空のページを返す `Optional` の `Route` を足す（設計書 §7.2）。`repo`・`user` で止まる事例（534-558 行）には、読み取りの `Route` を足さない。`repo`・`user` の `Route` だけを持つ `ConcurrentFake` で実行する（設計書 §7.1 の AC-02 の行）。
+    -   [x] `runMentionsCtx` が、その関数の `Route` で作った `ConcurrentFake` を使うようにする。
+    -   [x] 期限を過ぎた 2 つの事例（668-679 行）は、`msInput.steps` で作った `Fake` のまま残し、`synctest.Test` の中で実行する（設計書 §7.1 の AC-02 の行）。`t.Run` と `t.Parallel` は `synctest.Test` の外の `t` で呼ぶ。`synctest.Test` に渡した関数の中では、その関数が受け取る `t` から context を作り、関数の中の `t` では `t.Run`・`t.Parallel` を呼ばない。
+    -   [x] 各事例の入力と期待する結果（`state`・`reason`・`stage`・`mentions`、本文が出力に現れないことの確かめ）を変えない（AC-13）。`msInput` と事例の表の構造体にフィールドを足さない。今より長い名前のフィールドを足すと、`gofumpt` が既存のフィールドの行の桁をそろえ直し、`test-cases` が既存の宣言の中の変更として数えるためである。
+    -   [x] 付け替えた配線がテストを空回りさせないことを、直列の `PRMentions` を壊して確かめ、コミットメッセージに書く。たとえば、`reviews` の読み取りを飛ばすと、成功の事例が「呼ばれない必須の `Route`」で失敗することである。
 -   **完了条件:** `PRMentions` を直列のまま変えずに、`go test -tags test -race ./internal/fixprguard/...` が通る。
 
 #### ステップ 2-2: `cmd/fixprguard` の `TestMentionsRun` を付け替える
 
 -   **変更対象ファイル:** `cmd/fixprguard/test_helpers.go`、`cmd/fixprguard/main_test.go`
 -   **作業内容:**
-    -   [ ] `test_helpers.go` に、`gh` に任意の `cmdrunner.InputRunner` を渡して `testRun` を作る補助を足す。`newTestRun` は、`cmdrunnertestutil.New(t, gh...)` をその補助に渡す形に書き替え、`env` を組み立てる場所を 1 つにする。`newTestRun` の引数と振る舞いは変えない。
-    -   [ ] `TestMentionsRun` の `ok` と `unreadable_exits_0` の 2 つの事例が、`gh` に `ConcurrentFake` を渡すようにする（設計書 §7.2）。期待する出力と、本文が漏れないことの確かめは変えない。
-    -   [ ] `main_test.go` のほかのテストを変えない。
+    -   [x] `test_helpers.go` に、`gh` に任意の `cmdrunner.InputRunner` を渡して `testRun` を作る補助を足す。`newTestRun` は、`cmdrunnertestutil.New(t, gh...)` をその補助に渡す形に書き替え、`env` を組み立てる場所を 1 つにする。`newTestRun` の引数と振る舞いは変えない。
+    -   [x] `TestMentionsRun` の `ok` と `unreadable_exits_0` の 2 つの事例が、`gh` に `ConcurrentFake` を渡すようにする（設計書 §7.2）。期待する出力と、本文が漏れないことの確かめは変えない。
+    -   [x] `main_test.go` のほかのテストを変えない。
 -   **完了条件:** `go test -tags test -race ./cmd/fixprguard/...` が通る。
 
 #### ステップ 2-3: 差分の範囲を確かめる一時スクリプト
 
 -   **変更対象ファイル:** `docs/tasks/0159_mentions_parallel_read/_checks/diff_scope.sh`（新しいファイル）
 -   **作業内容:**
-    -   [ ] マージの基点と比べるコミットを引数で受け取り、2 つのコミットの間の差分について次の 4 つの確かめを行うスクリプトを書く。各確かめの結果を 1 行ずつ出し、通ったかを終了コードで示す。一時スクリプトに必須の 4 つの性質（目的のものを検出する、正常なときに検出しない、決められないときは通ったと報告しない、呼び出し元を汚さない。[requirements_process.md](../../dev/conventions/requirements_process.md) §4「Temporary scripts (`_checks/`)」）だけを持たせ、それを超える防御は入れない。
+    -   [x] マージの基点と比べるコミットを引数で受け取り、2 つのコミットの間の差分について次の 4 つの確かめを行うスクリプトを書く。各確かめの結果を 1 行ずつ出し、通ったかを終了コードで示す。一時スクリプトに必須の 4 つの性質（目的のものを検出する、正常なときに検出しない、決められないときは通ったと報告しない、呼び出し元を汚さない。[requirements_process.md](../../dev/conventions/requirements_process.md) §4「Temporary scripts (`_checks/`)」）だけを持たせ、それを超える防御は入れない。
         -   `scope`: `internal/` と `cmd/` の下で変わったファイルが、次の 6 つに限られること。`internal/fixprguard/mentions.go`、`internal/fixprguard/mentions_test.go`、`cmd/fixprguard/test_helpers.go`、`cmd/fixprguard/main_test.go`、`internal/cmdrunner/testutil/mocks.go`、`internal/cmdrunner/testutil/mocks_test.go`。`cmd/fixprguard` のテストでないコードと `internal/fixprguard/types.go`（プロトコル番号）が変わらないことも、これで確かめる。変わったファイルの一覧も出す。
         -   `output-types`: マージの基点の `internal/fixprguard/mentions.go` の、出力の型と JSON のメンバ名と値の定義（`e1feb2d5` では 56-187 行。`type MentionScanRequest struct {` の行から `MentionScanResult` の型を閉じる行まで）が、比べるコミットの `mentions.go` に、同じ並びのまま連続して含まれること。範囲は行番号でなく、この 2 つの行で見つける。どちらかが見つからないときは通らないと報告する。
         -   `reads-only`: `internal/fixprguard/mentions.go` で変わった行が、次の範囲だけにあること（AC-08）。削られた行は、`PRMentions` の関数の中（`func (g *GitHub) PRMentions(` の行から、その関数を閉じる行まで）だけにある。足された行は、`PRMentions` の関数の中か、マージの基点にあるどの宣言（関数と、トップレベルの `const`・`var`・`type` の宣言。`import` の宣言を除く）にも入らない場所（新しい関数や型、`import` の宣言の中）だけにある。新しく足した関数や型が 3 つの読み取りを進める処理に限られることは、PR-2 のレビューで読む。
@@ -120,20 +120,20 @@
             -   `cmd/fixprguard/main_test.go`: 変わった行が、`TestMentionsRun` の最初の `t.Run(tc.name, ...)` の行から、次の `for _, tc := range` の行の前までだけにあること。期待する出力（`want`）を持つ事例の表の行は許さない。
             -   範囲は行番号でなく、宣言の見出しの行（`func `・`const `・`var `・`type ` で始まる行）、その宣言を閉じる 1 桁目の `}` か `)` の行（1 行で終わる宣言はその行だけ）、`t.Run(tc.name` の行、`for _, tc := range` の行で見つける。`reads-only` の範囲も同じ手がかりで見つける。削られた行の範囲はマージの基点のファイルで、足された行の範囲は比べるコミットのファイルで、同じ行を手がかりに見つける。手がかりの行が見つからないときは通らないと報告する。
             -   (a) と (b) の中の変更が事例の意味を変えていないこと（たとえば結果の比べ方を弱めていないこと）は、この確かめでは分からないので、PR のレビューで読む（§7.1 の AC-13 の行の manual）。
-    -   [ ] 実装の途中で、6 つ以外のファイルを変える必要や、`test-cases` が許す範囲の外の行を削る必要が出たときは、スクリプトを広げずに、決定の変更として人に問う。
-    -   [ ] 各確かめが少なくとも 1 つの壊し方で失敗することを確かめ、§7.2 の壊しの記録に書く。
+    -   [x] 実装の途中で、6 つ以外のファイルを変える必要や、`test-cases` が許す範囲の外の行を削る必要が出たときは、スクリプトを広げずに、決定の変更として人に問う。
+    -   [x] 各確かめが少なくとも 1 つの壊し方で失敗することを確かめ、§7.2 の壊しの記録に書く。
 -   **完了条件:** §7.2 の壊しの記録が埋まっている。
 
 #### ステップ 2-4: PR-1 のグリーンゲートと記録
 
 -   **変更対象ファイル:** 本計画書（記録だけ）
 -   **作業内容:**
-    -   [ ] `make fmt` を走らせる。
-    -   [ ] `make test` と `make lint` を走らせ、どちらも通ることを確かめる。`PRMentions` は直列のままである（AC-13 の `test`）。
-    -   [ ] `make test` が、ステップ 1-1 で足した `//go:build test` の `mocks.go` を `-tags test` でコンパイルしていることを、`internal/cmdrunner/testutil` の結果の行で確かめる。
-    -   [ ] `make deadcode` を走らせ、出力がないことを確かめる。
-    -   [ ] `_checks/diff_scope.sh` を、マージの基点とフェーズ 2 を終えたコミットで走らせ、§7.2 の実行の記録（PR-1）と §7.4 に出力を書く。`scope` が出す一覧に `internal/fixprguard/mentions.go` がないこと（PR-1 では直列の実装を変えていないこと）を確かめ、実行の記録に書く。
-    -   [ ] 進捗の記録をコミットする。
+    -   [x] `make fmt` を走らせる。
+    -   [x] `make test` と `make lint` を走らせ、どちらも通ることを確かめる。`PRMentions` は直列のままである（AC-13 の `test`）。
+    -   [x] `make test` が、ステップ 1-1 で足した `//go:build test` の `mocks.go` を `-tags test` でコンパイルしていることを、`internal/cmdrunner/testutil` の結果の行で確かめる。
+    -   [x] `make deadcode` を走らせ、出力がないことを確かめる。
+    -   [x] `_checks/diff_scope.sh` を、マージの基点とフェーズ 2 を終えたコミットで走らせ、§7.2 の実行の記録（PR-1）と §7.4 に出力を書く。`scope` が出す一覧に `internal/fixprguard/mentions.go` がないこと（PR-1 では直列の実装を変えていないこと）を確かめ、実行の記録に書く。
+    -   [x] 進捗の記録をコミットする。
 -   **完了条件:** グリーンゲートと `make deadcode` が通り、`diff_scope.sh` の 4 つの確かめが通る。
 
 ### PR-1 作成ポイント: concurrent fake runner and mentions test migration
@@ -150,10 +150,10 @@
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1400
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 3: `PRMentions` の並列化
 
@@ -248,7 +248,7 @@
 
 ## 6. 実装チェックリスト (Implementation Checklist)
 
--   [ ] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 2-1 / 2-2 / 2-3 / 2-4）
+-   [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 2-1 / 2-2 / 2-3 / 2-4）
 -   [ ] PR-2 マージ済み（対象ステップ: 3-1 / 4-1 / 4-2）
 
 ## 7. 受け入れ基準の検証 (Acceptance Criteria Verification)
@@ -283,8 +283,13 @@
     -   PR-1 を作る前に、`/runplan` のエージェントが、フェーズ 2 を終えたコミットを比べるコミットにして 1 回走らせる。
     -   PR-2 を作る前に、`/runplan` のエージェントが、フェーズ 4 を終えたコミットを比べるコミットにして 1 回走らせる。
 -   **テスト:** コミットしない。
--   **壊しの記録:** （`/runplan` が書く）
--   **実行の記録（PR-1）:** （`/runplan` が書く）
+-   **壊しの記録:** 確かめたコミット `838247eeb902`（レビューで、スクリプトの `grep` に `-F` を足し、最上位のディレクトリへ移り、`git diff` の失敗で止めるようにした後に、壊しの確かめをやり直した）。壊しは、このコミットの木から作った、どのブランチにも属さない一時のコミット（`git commit-tree`）で行い、作業木は変えていない。結果は終了コード。
+    -   `scope`: `internal/fixprguard/types.go` に 1 行足した（`scope: FAIL`、終了 1）。同じファイルのプロトコル番号を `12` から `13` にした（`scope: FAIL`、終了 1）。
+    -   `output-types`: 出力の型の JSON のメンバ名 `state` を `status` にした（`output-types: FAIL`、終了 1。`reads-only` も `FAIL`）。
+    -   `reads-only`: `unreadableMentions` の中の 1 行を変えた（`reads-only: FAIL`、終了 1）。`PRMentions` の中の 1 行を削った場合は 4 つとも `PASS`（終了 0）で、誤検出はない。
+    -   `test-cases`: `TestPRMentionsErrors` の事例の期待する `reason` を変えた、`TestMentionsRun` の期待する出力の `stage` を変えた、事例の入力に使う定数 `testSourceryReviewer` の値を変えた、のそれぞれで `test-cases: FAIL`（終了 1）。
+    -   存在しないコミットを渡したときは、4 つの確かめを出さずに終了 2 で止まる。リポジトリの最上位でない `internal/` から実行しても、最上位からのときと同じ出力と終了 0 になる。
+-   **実行の記録（PR-1）:** 比べるコミット `838247eeb902`、マージの基点 `e06691ac2609`（レビューによるスクリプトの変更の後にやり直した）。結果: 4 つの確かめが通った（終了 0）。出力は §7.4 に書いた。`scope` の一覧に `internal/fixprguard/mentions.go` はなく、PR-1 では直列の実装を変えていない。
 -   **実行の記録（PR-2）:** （`/runplan` が書く）
 
 ### 7.3. 記録した差分の読み取り
@@ -297,7 +302,22 @@ Diff record (AC-09):
 
 ### 7.4. diff スクリプトの出力
 
-（`/runplan` が、`_checks/diff_scope.sh` の各実行の出力と、マージの基点と比べるコミットの ID を書く）
+PR-1（比べるコミット `838247eeb902`、マージの基点 `e06691ac2609`）:
+
+```text
+changed files under internal/ and cmd/:
+  cmd/fixprguard/main_test.go
+  cmd/fixprguard/test_helpers.go
+  internal/cmdrunner/testutil/mocks.go
+  internal/cmdrunner/testutil/mocks_test.go
+  internal/fixprguard/mentions_test.go
+scope: PASS
+output-types: PASS
+reads-only: PASS
+test-cases: PASS
+```
+
+（PR-2 の実行の出力は、PR-2 を作る前に書く）
 
 ## 8. 完了基準 (Success Criteria)
 

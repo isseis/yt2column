@@ -283,10 +283,17 @@ type testRun struct {
 
 func newTestRun(t *testing.T, dir, home string, gh []cmdrunnertestutil.Step, makeSteps ...cmdrunnertestutil.Step) *testRun {
 	t.Helper()
+	return newTestRunWithGH(t, dir, home, cmdrunnertestutil.New(t, gh...), makeSteps...)
+}
+
+// newTestRunWithGH is newTestRun with any runner as gh, for a test whose gh
+// calls are answered by command instead of by order.
+func newTestRunWithGH(t *testing.T, dir, home string, gh cmdrunner.InputRunner, makeSteps ...cmdrunnertestutil.Step) *testRun {
+	t.Helper()
 	r := &testRun{Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}
 	r.env = env{
 		dir:       mustWorktreeDir(t, dir),
-		gh:        cmdrunnertestutil.New(t, gh...),
+		gh:        gh,
 		git:       realGit(dir, home),
 		gitList:   realGitList(dir, home),
 		make:      cmdrunnertestutil.New(t, makeSteps...),
