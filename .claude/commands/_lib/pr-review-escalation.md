@@ -60,9 +60,10 @@ or merging.
    or a ref, or has another side effect that cannot be undone. So does a
    change to a review gate itself: this file's criteria and its Procedure;
    `runpr.md` step 3's definition of LAST_REVIEWED, its rules that turn this
-   file's answer into a recommendation, its mention checks (`fixprguard mentions`),
-   its CI check (`fixprguard ci-checks`), and its comparison
-   of `review-state`'s `head` with the prepared `headRefOid` and the local head;
+   file's answer into a recommendation, its mention checks (`fixprguard
+   pr-state`'s `mentions` item), its CI check (`fixprguard pr-state`'s
+   `ci-checks` item), and its comparison of `pr-state`'s `headMatch` base
+   with the prepared `headRefOid` and the local head;
    the `### PR reviewers` table of `_context.md`, whose accepted request texts
    decide which comments count as requests and whose reviewer and profile
    values decide which posts the mention check excludes;
@@ -87,8 +88,9 @@ or merging.
    `runpr.md` step 2 decides the PR kind (its COMMAND table); the form in
    which the cross-check roles are checked (the `cross-check` and
    `cross-check-light` rows of `_context.md`, "Harness model mapping"); and
-   `fixprguard` (`review-state`, `mentions`, `ci-checks`, and the merge gate's
-   `review-begin`, `review-check`, and `review-push` included). A change to another part of a
+   `fixprguard` (`pr-state` and its items `review-state`, `mentions`, and
+   `ci-checks`, and the merge gate's `review-begin`, `review-check`, and
+   `review-push` included). A change to another part of a
    command document is judged by the other criteria.
 5. **Add a mechanism the earlier review never saw.** A new code path, concurrency,
    or state that did not exist at `<range-start>`.

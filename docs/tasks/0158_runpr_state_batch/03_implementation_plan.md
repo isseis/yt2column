@@ -257,11 +257,11 @@
 #### ステップ 3-3: ほかの文書
 
 -   **変更するファイル:** `.claude/commands/_context.md`、`.claude/commands/_lib/harness.md`、`.claude/commands/_lib/simple-process.md`、`.claude/commands/_lib/pr-review-escalation.md`、`docs/dev/adr/0015-untrusted-review-threads.md`、`docs/dev/adr/0013-review-setup.md`、`docs/dev/guides/fixprguard_guide.md`
--   [ ] `_context.md` の「Guard tool」の行に `pr-state` を名指しする（要件書 AC-25）。
--   [ ] `_lib/harness.md` の OpenCode の規則 4 に、1 つのコマンドの時間の上限の付け方を足す（設計書 3.5 の OpenCode の項目。適用は `pr-state` の呼び出しに限る）。
--   [ ] `_lib/simple-process.md:399`・`:487` と `_lib/pr-review-escalation.md:63-65`・`:90` を、設計書 6.1 の「ほかの文書の名指し」のとおりに直す。`:65` の `review-state` の `head` との比べは、`headMatch` での比べにする（設計書 4.3）。
--   [ ] ADR-0015 の「`interaction limits` とメンション検査」の項目（`0015-untrusted-review-threads.md:58`）、決定 1 の「選んだもの」（`:67`）、結果の項目（`:147`）は、`/runpr` と `/fixpr` が単独のサブコマンドで読むと書く。ADR-0013 の `0013-review-setup.md:84` も、`/runpr` の CI の待機を `fixprguard ci-checks` で読むと書き、`:360` も `/runpr` のステップ 3 の `fixprguard list` を名指しする。どれも `pr-state` の項目で読む形に直し、「正本」の手順書の位置を直す。名指しするサブコマンドは決定の一部なので、`docs/dev/conventions/adr.md` の「Editorial corrections」に従い、決定の変更として扱う。変更は `adr.md` の決定の変更の規則（基準より前の ADR では、背景の「決めることと選択肢」の項目、決定の小見出し、採らなかった案の `（決定 N）` の小見出しを足す）に従い、それぞれの ADR の経緯に、ADR-0015 の決定 4 に合わせて読み方を変えた項目を足す。PR-3 のレビューとマージが、この変更を承認する。
--   [ ] `docs/dev/guides/fixprguard_guide.md` のうち、`/runpr` と `/fixpr` の呼び出しの順序を書く文（4 章の終了コード `2` の行の「最初の呼び出し」、5 章の `interaction-limits` の節の、`/runpr` と `/fixpr` のどこで呼ぶかの文など）を、`pr-state` の呼び出しに直す。PR-2 では、`main` の手順書がまだ単独のサブコマンドで呼ぶので直さない。
+-   [x] `_context.md` の「Guard tool」の行に `pr-state` を名指しする（要件書 AC-25）。
+-   [x] `_lib/harness.md` の OpenCode の規則 4 に、1 つのコマンドの時間の上限の付け方を足す（設計書 3.5 の OpenCode の項目。適用は `pr-state` の呼び出しに限る）。
+-   [x] `_lib/simple-process.md:399`・`:487` と `_lib/pr-review-escalation.md:63-65`・`:90` を、設計書 6.1 の「ほかの文書の名指し」のとおりに直す。`:65` の `review-state` の `head` との比べは、`headMatch` での比べにする（設計書 4.3）。
+-   [x] ADR-0015 の「`interaction limits` とメンション検査」の項目（`0015-untrusted-review-threads.md:58`）、決定 1 の「選んだもの」（`:67`）、結果の項目（`:147`）は、`/runpr` と `/fixpr` が単独のサブコマンドで読むと書く。ADR-0013 の `0013-review-setup.md:84` も、`/runpr` の CI の待機を `fixprguard ci-checks` で読むと書き、`:360` も `/runpr` のステップ 3 の `fixprguard list` を名指しする。どれも `pr-state` の項目で読む形に直し、「正本」の手順書の位置を直す。名指しするサブコマンドは決定の一部なので、`docs/dev/conventions/adr.md` の「Editorial corrections」に従い、決定の変更として扱う。変更は `adr.md` の決定の変更の規則（基準より前の ADR では、背景の「決めることと選択肢」の項目、決定の小見出し、採らなかった案の `（決定 N）` の小見出しを足す）に従い、それぞれの ADR の経緯に、ADR-0015 の決定 4 に合わせて読み方を変えた項目を足す。PR-3 のレビューとマージが、この変更を承認する。
+-   [x] `docs/dev/guides/fixprguard_guide.md` のうち、`/runpr` と `/fixpr` の呼び出しの順序を書く文（4 章の終了コード `2` の行の「最初の呼び出し」、5 章の `interaction-limits` の節の、`/runpr` と `/fixpr` のどこで呼ぶかの文など）を、`pr-state` の呼び出しに直す。PR-2 では、`main` の手順書がまだ単独のサブコマンドで呼ぶので直さない。
 
 #### ステップ 3-4: 呼び出し箇所のガードのテスト
 
