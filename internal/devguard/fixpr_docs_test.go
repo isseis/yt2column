@@ -336,8 +336,8 @@ func TestFixprguardCallSites(t *testing.T) {
 		{"runpr.md", runpr, runprStep3, []string{
 			"ci-checks+list+mentions+review-state", // the arrival read
 			"mentions+review-state",                // a poll while waiting
-			"ci-checks+list",                       // the threads and CI again
-			"ci-checks",                            // a later CI poll
+			"ci-checks+list+" + headFlag,           // the threads and CI again
+			"ci-checks+" + headFlag,                // a later CI poll
 			"list+review-state",                    // the merge gate's conditions
 		}},
 		{"runpr.md", runpr, runprStep4, []string{
@@ -399,10 +399,16 @@ func prStateReads(line string) []string {
 	return reads
 }
 
+// headFlag marks, in a read set, a pr-state call that passes --head: only
+// the thread and CI re-read and the later CI polls compare their CI result
+// with an expected head, and a call reading review-state must not pass it.
+const headFlag = "--head"
+
 // prStateReadSets returns one entry per fixprguard pr-state call in the code
-// blocks of section: the call's --read values sorted and joined by "+". The
-// entries are sorted, so two calls reading the same set count twice and the
-// result compares as a multiset.
+// blocks of section: the call's --read values sorted and joined by "+",
+// followed by "+--head" when the call passes --head. The entries are sorted,
+// so two calls reading the same set count twice and the result compares as a
+// multiset.
 func prStateReadSets(section string) []string {
 	lines, _ := doctestutil.CodeTexts(section)
 	var sets []string
@@ -412,6 +418,9 @@ func prStateReadSets(section string) []string {
 		}
 		reads := prStateReads(line)
 		slices.Sort(reads)
+		if slices.Contains(strings.Fields(line), headFlag) {
+			reads = append(reads, headFlag)
+		}
 		sets = append(sets, strings.Join(reads, "+"))
 	}
 	slices.Sort(sets)

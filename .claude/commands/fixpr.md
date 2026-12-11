@@ -441,8 +441,9 @@ pushed.
    error, the installed tool may predate `pr-state`: stop, and tell the user
    as `runpr.md` step 1 says (the commit `go version -m` shows, and
    installing it again from an up-to-date `main`), with this command in place
-   of `/runpr`. Any other exit code but `0`, output that is not JSON, or an
-   item missing from `items` stops this phase, as a failed call. Apply the
+   of `/runpr`. Any other exit code but `0`, output that is not JSON, an
+   item missing from `items`, or an item whose `protocol` is not `12` stops
+   this phase, as a failed call. Apply the
    rules of the two items in this order:
    - the `interaction-limits` item, by the table of `runpr.md` step 1 (the
      bullet that reads the `interaction-limits` item), which this command does

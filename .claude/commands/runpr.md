@@ -34,8 +34,8 @@ reads `list`, `begin`, `inspect`, and `reply`; `pr-state` takes
 `--review <review>` and one or more `--review-request "<review-request>"`
 when it reads `review-state`, and one or more `--observed-bot <observed-bot>`
 and one or more `--request "<accepted-request>"` when it reads `mentions`;
-`pr-state` reading no `list`, and the three `review-` subcommands of the
-merge gate, take no `--reviewer`):
+the other subcommands, among them `pr-state` reading no `list` and the
+three `review-` subcommands of the merge gate, take no `--reviewer`):
 do not re-read `_context.md` to rebuild it during the run, since a `fixpr`
 round may change that file. Unless a step says
 otherwise, a `fixprguard` exit code other than `0`, a termination by a signal,
@@ -86,17 +86,18 @@ the `pr-state` section). Read every call this way:
 - **Time limit.** Run every `pr-state` call with a time limit of nine
   minutes, by the `shell-run` operation's rule for a time limit on one
   command (`_lib/harness.md`): the tool stops its own reads after eight
-  minutes. When the call is stopped at the limit or moved to the background,
-  treat it as a failed call, stop, and never use a result that arrives later.
+  minutes. When that rule says the call failed (it reached the limit, or
+  the adapter treats its move to the background as a failure), treat it as
+  a failed call, stop, and never use a result that arrives later.
 - **The output's shape.** Stop as for any failed call when the exit code is
   neither `0` nor `1` or the output is not JSON (for exit code `2`, step 1
   says how to tell an installed tool that predates `pr-state`), and when exit
   code `1` comes without `items` (such as `{"protocol":12,"stop":"failed"}`):
   report its `stop`. Stop and report a tool failure when an item the call
   names is in neither `items` nor `notRead`, when an item's `protocol` is not
-  `12`, or when a call that reads `review-state` or `ci-checks`, and whose
-  `head` did not stop, has no `headMatch` or one whose `result` and `reason`
-  are not in the table below.
+  `12`, or when a call that reads `review-state` or `ci-checks` has no
+  `headMatch` or one whose `result` and `reason` are not in the table below
+  (a call that also reads `head` has none when `head` stopped).
 - **Where an item is read.** Read each item's result at the place of this
   document that reads that item, by that place's rules. Exit code `1` is a
   stop result of `head` or `list`: read it, too, at the place that reads that
@@ -1655,18 +1656,18 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
         `review-state-head`, read again; on a result of that table that
         stops, run `mergepr discard --protocol 4 --state <state-file>`, then
         stop and report. Then, by `state`:
-      - `state == "waiting"` (a manual request is already in progress): do not
-        post a second request; run
-        `mergepr discard --protocol 4 --state <state-file>` and go to sub-step
-        3 below to wait on the existing request.
-      - Otherwise (`none`, `completed`, `rate-limited`, `skipped`,
-        `unrecognized`, `timed-out`): run
-        `mergepr discard --protocol 4 --state <state-file>`, then post one
-        request comment with `gh pr comment <number> --body "<post-request>"`.
-        This is the sole posting command exempt from `<mention-check>`, and is
-        allowed only here in step 4. Save the numeric ID after
-        `#issuecomment-` at the end of the URL `gh pr comment` prints as
-        `<posted-id>`.
+        - `state == "waiting"` (a manual request is already in progress): do
+          not post a second request; run
+          `mergepr discard --protocol 4 --state <state-file>` and go to
+          sub-step 3 below to wait on the existing request.
+        - Otherwise (`none`, `completed`, `rate-limited`, `skipped`,
+          `unrecognized`, `timed-out`): run
+          `mergepr discard --protocol 4 --state <state-file>`, then post one
+          request comment with `gh pr comment <number> --body "<post-request>"`.
+          This is the sole posting command exempt from `<mention-check>`, and
+          is allowed only here in step 4. Save the numeric ID after
+          `#issuecomment-` at the end of the URL `gh pr comment` prints as
+          `<posted-id>`.
    3. Poll the chosen reviewer's `review-state` and `mentions` about every
       thirty seconds (applying step 3's "Mentions by other accounts" on every
       poll) until `state` is no longer `waiting`:
@@ -1695,18 +1696,22 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
       says, running `fixpr`, running Escalation/COVERAGE when
       unreviewed changes remain, handling deferred/excluded/untrusted threads,
       and checking CI), then run step 2 to update bookkeeping when `head`
-      changed, and ask step 4 again from its item 1. Re-read the other
-      reviewer's state before the threads and the CI checks, with `<review>`
-      and `<review-request>` for the other row only, and read its
-      `headMatch` by the table of "Reading `pr-state`":
-
-      ```bash
-      fixprguard pr-state --protocol 12 --read review-state --review <review> --review-request "<review-request>" <number>
-      ```
-
-      For any other result
+      changed, and ask step 4 again from its item 1. For any other result
       (`rate-limited`, `skipped`, `unrecognized`, `timed-out`, `indeterminate`,
       or `unreadable`), stop and report as "Manual PR review stops" below says.
+      - The other reviewer's re-read, when it is needed: before
+        `LAST_REVIEWED`, read the other row only (`<review>` and
+        `<review-request>` for that row):
+
+        ```bash
+        fixprguard pr-state --protocol 12 --read review-state --review <review> --review-request "<review-request>" <number>
+        ```
+
+        Read that row's result by step 3's "Errors and immediate stops" and
+        "Non-stopping outcomes once nothing is waiting" (a `call-failed`
+        result retried as they say), then its `headMatch` by the table of
+        "Reading `pr-state`". The stop of the sentence above applies to the
+        chosen reviewer's result only.
 
    **Manual PR review stops.** Whenever step 3 or step 4 stops on a manual PR
    review state, report in Japanese using only the fields `review-state`

@@ -315,9 +315,13 @@ var prStatePlaceholders = map[string]string{
 	flagReviewRequest: reviewRequestPlaceholder,
 }
 
+// headPlaceholder is the placeholder of pr-state's --head value.
+const headPlaceholder = "<head>"
+
 // checkDocumentedPRState checks a documented pr-state call: its shape passes
 // the tool's own check (each value flag only with the item that takes it),
-// and each repeatable value flag it gives appears once, as its placeholder.
+// each repeatable value flag it gives appears once, as its placeholder, and
+// --head, when given, is its placeholder.
 func checkDocumentedPRState(inv invocation) error {
 	if _, err := prStateItemsOf(inv); err != nil {
 		return err
@@ -333,6 +337,9 @@ func checkDocumentedPRState(inv invocation) error {
 		if values[0] != want {
 			return fmt.Errorf("%w: --%s: %q", errPlaceholderValue, flag, values[0])
 		}
+	}
+	if head, ok := inv.values[flagHead]; ok && head != headPlaceholder {
+		return fmt.Errorf("%w: --%s: %q", errPlaceholderValue, flagHead, head)
 	}
 	return nil
 }
@@ -506,6 +513,8 @@ func TestCheckDocumentedReviewer(t *testing.T) {
 		{"pr_state_two_reviewers", args(cmdPRState, "--read", "list", "--reviewer", reviewerPlaceholder, "--reviewer", reviewerPlaceholder, testPR), errPlaceholderCount},
 		{"pr_state_wrong_review", args(cmdPRState, "--read", "review-state", "--review", "coderabbit=coderabbitai", "--review-request", reviewRequestPlaceholder, testPR), errPlaceholderValue},
 		{"pr_state_wrong_review_request", args(cmdPRState, "--read", "review-state", "--review", reviewPlaceholder, "--review-request", acceptedRequestPlaceholder, testPR), errPlaceholderValue},
+		{"pr_state_head", args(cmdPRState, "--read", "ci-checks", "--head", headPlaceholder, testPR), nil},
+		{"pr_state_wrong_head", args(cmdPRState, "--read", "ci-checks", "--head", strings.Repeat("a", 40), testPR), errPlaceholderValue},
 		{"two_placeholders", args(cmdBegin, "--reviewer", reviewerPlaceholder, "--reviewer", reviewerPlaceholder, testPR), errReviewerCount},
 		{"placeholder_and_name", args(cmdBegin, "--reviewer", reviewerPlaceholder, "--reviewer", testReviewer, testPR), errReviewerCount},
 		{"name_itself", args(cmdInspect, "--reviewer", testReviewer, "--baseline", "<b>", testPR), errReviewerValue},

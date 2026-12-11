@@ -62,8 +62,10 @@ or merging.
    `runpr.md` step 3's definition of LAST_REVIEWED, its rules that turn this
    file's answer into a recommendation, its mention checks (`fixprguard
    pr-state`'s `mentions` item), its CI check (`fixprguard pr-state`'s
-   `ci-checks` item), and its comparison of `pr-state`'s `headMatch` base
-   with the prepared `headRefOid` and the local head;
+   `ci-checks` item), the rules of its "Reading `pr-state`" (the output's
+   shape, the order of the rules, and the `headMatch` table), and its
+   comparison of `pr-state`'s `headMatch` base with the prepared `headRefOid`
+   and the local head;
    the `### PR reviewers` table of `_context.md`, whose accepted request texts
    decide which comments count as requests and whose reviewer and profile
    values decide which posts the mention check excludes;
