@@ -274,7 +274,7 @@
 #### ステップ 3-5: AC-22 の差分の確かめと実地の確かめ
 
 -   **変更するファイル:** `docs/tasks/0158_runpr_state_batch/_checks/ac22_diff.sh`（新規）、`docs/tasks/0158_runpr_state_batch/03_implementation_plan.md`（7.2・7.3 の記録）
--   [ ] 7.2 の一時的なスクリプトを書き、破壊の確かめと、PR 作成の前の実行をして、記録を書く。
+-   [x] 7.2 の一時的なスクリプトを書き、破壊の確かめと、PR 作成の前の実行をして、記録を書く。
 -   [ ] 利用者の承認を得て、7.3 の実地の確かめを実行し、記録を書く。
 
 ### PR-3 作成ポイント: switch runpr and fixpr to pr-state
@@ -428,14 +428,479 @@ PR-3 の自動送信が `hold` なのは、PR-2 のマージと PR-3 の `/runpl
     -   レビューの修正で `ac22_diff.sh` そのものが変わったときは、`runpr.md` と `fixpr.md` が変わらなくても、破壊の確かめとそれまでの実行をやり直し、両方の記録を書き直す（`requirements_process.md` の「Rewriting」）。
     -   どちらにも当たらないときは、再び実行しない。
 -   **テスト:** コミットしない。
--   **破壊の記録:** （`/runplan` が記入する）
+-   **破壊の記録:** 確かめた内容は `daf7ec306e4c1d89c11198f1d2e48efb1d5abd30` のスクリプトである。どの壊し方も、そのコミットの上に、ref を動かさずに `git commit-tree` で作ったコミットを、スクリプトの引数に渡して比べた。
+    -   `removed-calls`: `runpr.md` の `fixprguard reply` の呼び出しの行（状態確認でない呼び出し）を 1 行消した。`FAIL removed-calls` で、終了コード `1` になった。
+    -   `added-calls`: `fixpr.md` の末尾に、単独の `fixprguard list` の呼び出しのコードブロックを足した。`FAIL added-calls` で、終了コード `1` になった。
 -   **実行の記録:** （実行した者が記入する。出力と 2 つのコミットの ID は、下の差分の記録に書く）
+    -   PR-3 の PR を作る前（`/runplan`）: `daf7ec306e4c1d89c11198f1d2e48efb1d5abd30` の内容で実行し、通った（終了コード `0`）。出力と 2 つのコミットの ID は、下の差分の記録にある。
 
 差分の記録（AC-22）:
 
 -   比べるパス: `.claude/commands/runpr.md`、`.claude/commands/fixpr.md`
--   Merge-base: （記入する）
--   比べたコミット: （記入する）
+-   Merge-base: `a6f78807bd17d0926d5265c833faaad6bd9537ce`
+-   比べたコミット: `daf7ec306e4c1d89c11198f1d2e48efb1d5abd30`
+
+`ac22_diff.sh` の出力:
+
+````text
+merge-base: a6f78807bd17d0926d5265c833faaad6bd9537ce
+compared:   daf7ec306e4c1d89c11198f1d2e48efb1d5abd30
+PASS removed-calls (15 lines)
+PASS added-calls (14 lines)
+== other changes, by file and hunk (read in the PR review)
++++ b/.claude/commands/fixpr.md
+@@ -117 +117 @@ GitHub. Its subcommands, outputs, and stop kinds are in
+-  merge `main` into the branch first. The first call (`interaction-limits` in
++  merge `main` into the branch first. The first call (`pr-state` in
+@@ -158 +158 @@ before `begin`, for the PR kind), and `git fetch --prune` (Phase
+-4, run by this session). On a direct run, Phase 0 also makes three reads:
++4, run by this session). On a direct run, Phase 0 also makes two reads:
+@@ -161 +161 @@ commit, head branch, and base branch), and the reads `fixprguard` makes for
+-`interaction-limits` and `mentions` (`gh repo view`, `gh pr view` for the
++`pr-state` and its items `interaction-limits` and `mentions` (`gh repo view`, `gh pr view` for the
+@@ -419,16 +419,2 @@ pushed.
+-   the values of step 4.
+-3. **The interaction limits.** Run, once:
+-
+-   ```
+-   ```
+-
+-   Read the result by the table of `runpr.md` step 1 (the bullet that runs
+-   `fixprguard interaction-limits`), which this command does not copy: continue
+-   on `active`; on `expiring`, show the warning that bullet describes,
+-   continue, and repeat it in the Final report; on every row of that table
+-   that stops (`none`, `weak`, `predates`, `unverifiable`, and every other
+-   result, a failed call included),
+-   stop, and report as that bullet says, with this command in place of
+-   `/runpr` where it says what the user does.
+-4. **The mentions.** Read `<guard-commit>`'s copy of `_context.md`
++   the values of step 3.
++3. **The "PR reviewers" values.** Read `<guard-commit>`'s copy of `_context.md`
+@@ -439,4 +425,6 @@ pushed.
+-   report it and stop. `<observed-bot>` is `<pr-profile>=<pr-reviewer>` for
+-   a row, and `<accepted-request>` is a value of the rows' `Accepted requests`
+-   column. As in `runpr.md`, the block below writes each repeatable flag
+-   once: pass one `--observed-bot <observed-bot>` for every row and one
++   report it and stop, without calling `fixprguard`. `<observed-bot>` is
++   `<pr-profile>=<pr-reviewer>` for a row, and `<accepted-request>` is a value
++   of the rows' `Accepted requests` column.
++4. **The interaction limits and the mentions.** As in `runpr.md`, the block
++   below writes each repeatable flag once: pass one
++   `--observed-bot <observed-bot>` for every row and one
+@@ -444 +432,2 @@ pushed.
+-   rows. Run, once:
++   rows. Run, once, with a time limit of nine minutes, as `runpr.md`,
++   "Reading `pr-state`", says:
+@@ -447 +436 @@ pushed.
+@@ -450,7 +439,24 @@ pushed.
+-   Read the result as `runpr.md` step 3, "Mentions by other accounts", says,
+-   with one difference: on `state` `unreadable` with `reason` `call-failed`,
+-   stop at once instead of retrying. So: stop on any `unreadable` result, and
+-   on any entry with both `byUser` and `byBot` false, showing each such
+-   entry's `url` and never its body; for the entries with `byBot` true, ask
+-   the user with one `select-question` call whether to continue, showing their
+-   `url`s, and stop unless the user answers to continue.
++   When it exits `2` with exactly the one line
++   `fixprguard: usage (see docs/dev/guides/fixprguard_guide.md)` on standard
++   error, the installed tool may predate `pr-state`: stop, and tell the user
++   as `runpr.md` step 1 says (the commit `go version -m` shows, and
++   installing it again from an up-to-date `main`), with this command in place
++   of `/runpr`. Any other exit code but `0`, output that is not JSON, or an
++   item missing from `items` stops this phase, as a failed call. Apply the
++   rules of the two items in this order:
++   - the `interaction-limits` item, by the table of `runpr.md` step 1 (the
++     bullet that reads the `interaction-limits` item), which this command does
++     not copy: continue on `active`; on `expiring`, show the warning that
++     bullet describes, continue, and repeat it in the Final report; on every
++     row of that table that stops (`none`, `weak`, `predates`,
++     `unverifiable`, and every other result, a failed call included), stop,
++     and report as that bullet says, with this command in place of `/runpr`
++     where it says what the user does;
++   - the `mentions` item, as `runpr.md` step 3, "Mentions by other
++     accounts", says, with one difference: on `state` `unreadable` with
++     `reason` `call-failed`, stop at once instead of retrying. So: stop on any
++     `unreadable` result, and on any entry with both `byUser` and `byBot`
++     false, showing each such entry's `url` and never its body; for the
++     entries with `byBot` true, ask the user with one `select-question` call
++     whether to continue, showing their `url`s, and stop unless the user
++     answers to continue.
++++ b/.claude/commands/runpr.md
+@@ -18,4 +18,5 @@ review state, and CI check state only through the guard tool
+-`fixprguard` (`_context.md`, "Guard tool"; `head` and `interaction-limits` in
+-step 1, `mentions`, `review-state`, `list`, `ci-checks`, and the merge
+-gate's `review-begin`, `review-check`, and `review-push` in step 3,
+-`mentions`, `review-state`, and `list` in step 4), which parses GitHub's
++`fixprguard` (`_context.md`, "Guard tool"): every such read is one
++`fixprguard pr-state` call, which reads the items its `--read` flags name
++(`head` and `interaction-limits` in step 1, `mentions`, `review-state`,
++`list`, and `ci-checks` in steps 3 and 4), and the merge gate of step 3 runs
++`review-begin`, `review-check`, and `review-push`. The tool parses GitHub's
+@@ -24 +25 @@ responses strictly, never prints a comment body, CheckRun `title`, or
+-What `list` prints and what `fixpr` reports from the threads
++What the `list` item holds and what `fixpr` reports from the threads
+@@ -31,7 +32,7 @@ before the first `fixprguard` call, and pass the same one to every
+-`fixprguard` call written with `--reviewer <reviewer>` (`list`, `begin`,
+-`inspect`, and `reply`; `review-state` takes one `--profile <pr-profile>`, one
+-`--reviewer <pr-reviewer>`, and one or more `--request "<accepted-request>"`;
+-`mentions` takes one or more `--observed-bot <observed-bot>` and one or more
+-`--request "<accepted-request>"`; the other subcommands, `head`,
+-`interaction-limits`, `ci-checks`, and the three `review-` subcommands of the
+-merge gate among them, take no `--reviewer`):
++`fixprguard` call written with `--reviewer <reviewer>` (`pr-state` when it
++reads `list`, `begin`, `inspect`, and `reply`; `pr-state` takes
++`--review <review>` and one or more `--review-request "<review-request>"`
++when it reads `review-state`, and one or more `--observed-bot <observed-bot>`
++and one or more `--request "<accepted-request>"` when it reads `mentions`;
++`pr-state` reading no `list`, and the three `review-` subcommands of the
++merge gate, take no `--reviewer`):
+@@ -43 +44,2 @@ printed, or, for exit code `2`, which prints no JSON, its one-line diagnostic
+-on standard error.
++on standard error. A `pr-state` call is read as "Reading `pr-state`" below
++says.
+@@ -54,10 +56,17 @@ the run):
+-- `<observed-bot>` is `<pr-profile>=<pr-reviewer>` for a row.
+-
+-In the fenced command blocks below, repeatable flags (`--observed-bot`,
+-`--request`) are written once each without `...`. When invoking `mentions`,
+-pass one `--observed-bot <pr-profile>=<pr-reviewer>` for every row in `PR
+-reviewers` and one `--request "<accepted-request>"` for every accepted request
+-across all rows. When invoking `review-state` for a row, pass that row's
+-`--profile <pr-profile>`, `--reviewer <pr-reviewer>`, and one
+-`--request "<accepted-request>"` for each value in that row's `Accepted
+-requests` column.
++- `<observed-bot>` is `<pr-profile>=<pr-reviewer>` for a row;
++- `<review>` is `<pr-profile>=<pr-reviewer>` for a row whose `review-state`
++  the call reads;
++- `<review-request>` is `<pr-profile>=<accepted-request>` for a row whose
++  `review-state` the call reads, one for each value in that row's `Accepted
++  requests` column.
++
++In the fenced command blocks below, repeatable flags (`--read` aside:
++`--observed-bot`, `--request`, `--review`, `--review-request`, and
++`--reviewer`) are written once each without `...`. When a `pr-state` call
++reads `mentions`, pass one `--observed-bot <pr-profile>=<pr-reviewer>` for
++every row in `PR reviewers` and one `--request "<accepted-request>"` for every
++accepted request across all rows. When it reads `review-state`, pass one
++`--review <review>` for each row it reads (every row, unless the step names
++one) and, for each of those rows, one `--review-request "<review-request>"`
++for each value in that row's `Accepted requests` column. `<review>` has the
++form of `<observed-bot>`, but it stands only for the rows the call reads.
+@@ -68,0 +78,47 @@ run it.
++**Reading `pr-state`.** `pr-state` prints one JSON line: `items` holds each
++item it read under the item's name, with the same members and values the
++subcommand of that name prints alone (`review-state` is an array in
++`--review` order, each element naming its row by `profile`); `notRead` lists
++the items it did not read because `head` stopped; `headMatch` says whether
++the items that carry a head read the same head of the PR (guide, chapter 5,
++the `pr-state` section). Read every call this way:
++
++- **Time limit.** Run every `pr-state` call with a time limit of nine
++  minutes, by the `shell-run` operation's rule for a time limit on one
++  command (`_lib/harness.md`): the tool stops its own reads after eight
++  minutes. When the call is stopped at the limit or moved to the background,
++  treat it as a failed call, stop, and never use a result that arrives later.
++- **The output's shape.** Stop as for any failed call when the exit code is
++  neither `0` nor `1` or the output is not JSON (for exit code `2`, step 1
++  says how to tell an installed tool that predates `pr-state`), and when exit
++  code `1` comes without `items` (such as `{"protocol":12,"stop":"failed"}`):
++  report its `stop`. Stop and report a tool failure when an item the call
++  names is in neither `items` nor `notRead`, when an item's `protocol` is not
++  `12`, or when a call that reads `review-state` or `ci-checks`, and whose
++  `head` did not stop, has no `headMatch` or one whose `result` and `reason`
++  are not in the table below.
++- **Where an item is read.** Read each item's result at the place of this
++  document that reads that item, by that place's rules. Exit code `1` is a
++  stop result of `head` or `list`: read it, too, at the place that reads that
++  item, so the rules of the items read before it there (a stop on `mentions`
++  and what it reports included) come first. Use no item's result before the
++  procedure reaches the place that reads it: the arrival read of step 3 holds
++  its `list` and `ci-checks` results for the thread fetch and the CI wait, and
++  discards them, stop results included, when step 3 waits.
++- **The order of the rules.** Within one read, apply first the stop rules and
++  the retry rules (such as the retries of `call-failed`) of the items read at
++  this place; then `headMatch`, by the table below; then the other rules of
++  the place (wait, return to an earlier step, continue). When the only item
++  of a read that carries a head is a held `ci-checks` (a read with `--head`),
++  read `headMatch` at the CI wait, after the `ci-checks` rules. Never compare
++  the heads of the items yourself.
++
++| `headMatch` | Then |
++|---|---|
++| `result` `agreed` | continue |
++| `result` `differed`, `reason` `review-state-head` | discard the read and read again at once with the same items, as when two `review-state` heads differ |
++| `result` `differed`, `reason` `ci-head-changed` | apply the `ci-checks` rule for `head-changed` where the `ci-checks` result is read (the CI wait of step 3): return to the start of step 3 |
++| `result` `undecided`, `reason` `base-call-failed` | as for `call-failed`: read again about every thirty seconds; after about fifteen minutes of such results, stop and report |
++| `result` `undecided`, `reason` `base-rejected` | as for `rejected`: stop and report |
++| `result` `undecided`, `reason` `no-item-head` | stop and report |
++
+@@ -105,2 +161,3 @@ CodeRabbit or Sourcery AI, only when the user chooses it in step 4),
+-operations `fixprguard` makes for `head`, `interaction-limits`, `mentions`,
+-`review-state`, `list`, `ci-checks`, and `reply` — `gh pr view`,
++operations `fixprguard` makes for `pr-state` (its items `head`,
++`interaction-limits`, `mentions`, `review-state`, `list`, and `ci-checks`,
++and the PR head it compares them with) and `reply` — `gh pr view`,
+@@ -108 +165 @@ operations `fixprguard` makes for `head`, `interaction-limits`, `mentions`,
+-threads, and resolving a thread), `gh api` (user login,
++threads, and resolving a thread), `gh api` (user login, the PR head,
+@@ -148 +205 @@ untrusted threads, moving deferred threads to a tracking issue, or overriding
+-excluded threads). Whenever `fixprguard list` reports one or more unresolved
++excluded threads). Whenever the `list` item of `fixprguard pr-state` reports one or more unresolved
+@@ -153 +210 @@ review thread. When step 2 finds "A return in progress" whose return commit
+-lists any `Returned thread:` entry that `fixprguard list` still shows
++lists any `Returned thread:` entry that the `list` item still shows
+@@ -160 +217 @@ discard any remaining `mergepr` preparation as that step says and return first,
+-and stop in step 3 under this rule if `fixprguard list` finds any unresolved
++and stop in step 3 under this rule if the `list` item finds any unresolved
+@@ -165 +222 @@ and threads open afterward, returning to step 3 stops under this rule once
+-`fixprguard list` finds them. When `--staff` is not passed, this paragraph does
++the `list` item finds them. When `--staff` is not passed, this paragraph does
+@@ -277 +334,2 @@ not apply and every step runs unchanged.
+-  repository:
++  repository, and read the state of the interaction limits, once in this run,
++  in one call:
+@@ -280 +338 @@ not apply and every step runs unchanged.
+@@ -284,5 +342,15 @@ not apply and every step runs unchanged.
+-  `.claude/commands/` into the work tree, so run this first. Unless it exits
+-  `0` with `sameRepository` true, stop and report that the PR head is not a
+-  branch of this repository (or the stop kind it printed). Do nothing else for
+-  the PR: no checkout, no thread fetch, no `fixpr`, no merge. One exit code
+-  `2` is not about the PR: when its diagnostic contains
++  `.claude/commands/` into the work tree, so run this first; the tool reads
++  `head` before `interaction-limits`, and reads nothing else when `head`
++  stops. Unless it exits `0` with `items.head.sameRepository` true, stop and
++  report that the PR head is not a branch of this repository (or the stop
++  kind it printed). Do nothing else for
++  the PR: no checkout, no thread fetch, no `fixpr`, no merge. Two exit codes
++  `2` are not about the PR. When standard error is exactly the one line
++  `fixprguard: usage (see docs/dev/guides/fixprguard_guide.md)`, the
++  installed tool may predate `pr-state`: do not report it as a fork or as a
++  problem of the PR; stop, and tell the user that the tool may be older than
++  this document, that `go version -m "$(command -v fixprguard)"` shows the
++  commit it was built from as `vcs.revision`, and that they install it again
++  with `make install-fixprguard` from an up-to-date `main` and run `/runpr`
++  again (chapter 4 of `docs/dev/guides/fixprguard_guide.md`, exit code `2`).
++  When the diagnostic contains
+@@ -301,11 +369,6 @@ not apply and every step runs unchanged.
+-- Right after `head` passes, before the PR's branch is checked out, read the
+-  state of the interaction limits, once in this run:
+-
+-  ```
+-  ```
+-
+-  A `MERGED` or `CLOSED` PR never reaches this call, since the bullets above
+-  stop first; for a standalone change it runs after the PR is created, as
+-  `head` does. Nothing reads the state again in this run, however many `fixpr`
+-  rounds follow. The call prints one JSON line, such as
++- Once `head` passes, before the PR's branch is checked out, read the
++  `interaction-limits` item of the same call. A `MERGED` or `CLOSED` PR never
++  reaches the call, since the bullets above stop first; for a standalone
++  change it runs after the PR is created. Nothing reads the state again in
++  this run, however many `fixpr` rounds follow. The item is one JSON object,
++  such as
+@@ -313,3 +376,3 @@ not apply and every step runs unchanged.
+-  with exit code `0` for every state. Decide by the result: the stop rule at
+-  the top of this command still holds, and exit code `0` also stops for the
+-  states the table says:
++  for every state. Decide by the result: the stop rule at the top of this
++  command still holds, and exit code `0` also stops for the states the table
++  says:
+@@ -515,2 +578,2 @@ names, so never add that label to a PR (ADR-0013). This command never waits for
+-automatic PR review or shows one: it ignores the `autoReview` member of `fixprguard review-state`'s
+-output, and reads only `state`, `reason`, `indeterminateReason`, `head`,
++automatic PR review or shows one: it ignores the `autoReview` member of each
++`review-state` result of `fixprguard pr-state`, and reads only `state`, `reason`, `indeterminateReason`, `head`,
+@@ -545,6 +608,6 @@ wait for CI, the merge gate, and Escalation; then step 4.
+-  comment body, CheckRun `title`, or `details_url`). On arriving at this step,
+-  and on every poll while waiting for a manual PR review, read:
+-  - PR mentions across conversation comments, line comments, and PR reviews
+-    (pass one `--observed-bot <pr-profile>=<pr-reviewer>` per row and one
+-    `--request "<accepted-request>"` per accepted request across all rows of
+-    `_context.md`'s `PR reviewers` table):
++  comment body, CheckRun `title`, or `details_url`). Each read takes PR
++  mentions across conversation comments, line comments, and PR reviews
++  (`mentions`, with every row of `_context.md`'s `PR reviewers` table) and
++  the PR review state of every row of that table (`review-state`, one
++  `--review` per row). On arriving at this step, read them with the
++  unresolved review threads and the CI checks, in one call (the arrival read):
+@@ -552,3 +615,3 @@ wait for CI, the merge gate, and Escalation; then step 4.
+-    ```bash
+-    ```
++  ```bash
++  ```
+@@ -556,4 +619,3 @@ wait for CI, the merge gate, and Escalation; then step 4.
+-  - the PR review state for each row of `_context.md`'s `PR reviewers` table
+-    (once per row, passing that row's `--profile <pr-profile>`,
+-    `--reviewer <pr-reviewer>`, and one `--request "<accepted-request>"` for
+-    each entry in that row's `Accepted requests` column):
++  Hold its `list` and `ci-checks` results for the thread fetch and the CI
++  wait below ("Reading `pr-state`"). On every poll while waiting for a manual
++  PR review, read the two alone:
+@@ -561,3 +623,3 @@ wait for CI, the merge gate, and Escalation; then step 4.
+-    ```bash
+-    ```
++  ```bash
++  ```
+@@ -565,4 +627,8 @@ wait for CI, the merge gate, and Escalation; then step 4.
+-  When both `review-state` calls succeed (`state != "unreadable"`) and their
+-  `head` values differ (a push landed between the two calls), discard the pair
+-  and read both again.
+-- **Mentions by other accounts.** Check `fixprguard mentions`'s result on every
++  On each read, apply "Mentions by other accounts" and the errors and
++  immediate stops of "PR review state and waiting" below first, and when
++  none of them stops or retries, the `headMatch` table of "Reading
++  `pr-state`": on `review-state-head` (a push landed during the read),
++  discard the read and read again with the same items. Then apply the
++  waiting condition and the outcomes after it. A `ci-head-changed` of the
++  arrival read is read with the held `ci-checks` result at the CI wait.
++- **Mentions by other accounts.** Check the `mentions` item on every
+@@ -597 +663,2 @@ wait for CI, the merge gate, and Escalation; then step 4.
+-  `review-state` results together in this order (errors before waiting):
++  `review-state` results together in this order (errors before waiting, and
++  `headMatch` between them, as "Reading the PR" says):
+@@ -618,2 +685,3 @@ wait for CI, the merge gate, and Escalation; then step 4.
+-    and both `review-state` calls about every thirty seconds (waiting between
+-    polls rather than spinning) while any of these holds (when both reviewers
++    and both `review-state` rows about every thirty seconds (waiting between
++    polls rather than spinning, and discarding the held `list` and
++    `ci-checks` results of the arrival read) while any of these holds (when both reviewers
+@@ -646 +714,6 @@ wait for CI, the merge gate, and Escalation; then step 4.
+-- Fetch the unresolved review threads:
++- Fetch the unresolved review threads. When step 3 went from the arrival
++  read to here without waiting, the held `list` result of that read is the
++  fetch. Otherwise (after waiting for a manual PR review, after a `fixpr`
++  that pushed nothing, and on a return from step 4 to "LAST_REVIEWED"),
++  discard any held result and read the threads and the CI checks again, with
++  `<head>` the `headMatch.base` of the read just before:
+@@ -648,2 +721,2 @@ wait for CI, the merge gate, and Escalation; then step 4.
+-  ```
++  ```bash
+@@ -652 +725,3 @@ wait for CI, the merge gate, and Escalation; then step 4.
+-  It follows every page itself, so no thread past the first 100 is left open
++  Hold its `ci-checks` result for the CI wait, as for the arrival read. The
++  last of these reads (the arrival read, or the read above) is the latest
++  thread and CI read. The `list` item follows every page itself, so no thread past the first 100 is left open
+@@ -671 +746,4 @@ wait for CI, the merge gate, and Escalation; then step 4.
+-  `list`, Escalation, and CI are checked again on the new head.
++  `list`, Escalation, and CI are checked again on the new head. After a
++  `fixpr` run of this step that pushed nothing (by this item or by an item
++  below), read the threads and the CI checks again as the fetch above says,
++  and take the set from that read.
+@@ -675 +753 @@ wait for CI, the merge gate, and Escalation; then step 4.
+-  `fixprguard list` reports any unresolved thread (`trusted` true or false; see
++  the `list` item reports any unresolved thread (`trusted` true or false; see
+@@ -729,2 +807,9 @@ wait for CI, the merge gate, and Escalation; then step 4.
+-- Wait for the repository's GitHub Actions CI checks on `<head>` (the agreed
+-  `head` from `review-state`) to finish, ignoring external reviewer CheckRuns:
++- Wait for the repository's GitHub Actions CI checks on `<head>` (the
++  `headMatch.base` of the latest thread and CI read, the head whose PR state
++  was checked) to finish, ignoring external reviewer CheckRuns. When no
++  `fixpr` ran and no question was asked of the user (a question about
++  mentions or about untrusted threads) after the latest thread and CI read,
++  its held `ci-checks` result is the first result of this wait: apply the
++  rules below to it, then that read's `headMatch` ("Reading `pr-state`").
++  Otherwise discard it and read the CI checks again; read them this way on
++  every later poll as well:
+@@ -733 +818 @@ wait for CI, the merge gate, and Escalation; then step 4.
+@@ -755,3 +840,10 @@ wait for CI, the merge gate, and Escalation; then step 4.
+-       that was not passed to `fixpr`: read `fixprguard list` and both
+-       `review-state` calls once more now; when a new thread or a manual
+-       request appeared while CI ran, go back to the start of step 3.
++       that was not passed to `fixpr`: read the threads and both
++       `review-state` rows once more now,
++
++       ```bash
++       ```
++
++       and read its `headMatch` by the table of "Reading `pr-state`"; when a
++       new thread or a manual request appeared while CI ran, go back to the
++       start of step 3.
+@@ -930,2 +1022 @@ before it:
+@@ -934 +1025 @@ fixprguard review-state --protocol 12 --profile <pr-profile> --reviewer <pr-revi
+-Apply step 3's "Mentions by other accounts" to `mentions` (for `unreadable`
++Apply step 3's "Mentions by other accounts" to the `mentions` item (for `unreadable`
+@@ -941 +1032 @@ and no merge).
+-`review-state` results:
++`review-state` results and the read's `headMatch`:
+@@ -952,2 +1043,5 @@ and no merge).
+-- When both calls succeed (`state != "unreadable"`) and their `head` values
+-  differ, discard the pair and read both again.
++- Then read `headMatch` by the table of "Reading `pr-state`": on
++  `review-state-head`, discard the read and read again; on a result of that
++  table that stops, discard any preparation when it exists
++  (`mergepr discard --protocol 4 --state <state-file>`) and stop with no
++  question and no merge.
+@@ -972,5 +1066,5 @@ and no merge).
+-- Confirm that both `review-state` `head` values, the prepared `headRefOid`
+-  (when `prepare` has run), and `git rev-parse HEAD` are all equal. When any
+-  pair differs: discard the preparation when it exists
+-  (`mergepr discard --protocol 4 --state <state-file>`); if `review-state`'s
+-  `head` differs from `git rev-parse HEAD`, bring the checked-out branch up to
++- With `headMatch` `agreed`, confirm that its `base`, the prepared
++  `headRefOid` (when `prepare` has run), and `git rev-parse HEAD` are all
++  equal. When any pair differs: discard the preparation when it exists
++  (`mergepr discard --protocol 4 --state <state-file>`); if `headMatch.base`
++  differs from `git rev-parse HEAD`, bring the checked-out branch up to
+@@ -979 +1073 @@ and no merge).
+-  `review-state`'s `head`; then return to step 2.
++  `headMatch.base`; then return to step 2.
+@@ -1024 +1118 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
+-   latest `fixprguard list` still shows unresolved (step 3 keeps them for this
++   latest `list` item still shows unresolved (step 3 keeps them for this
+@@ -1146,2 +1240,2 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
+-   ```
++   ```bash
+@@ -1259 +1353 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
+-     from `fixprguard review-state` for both CodeRabbit and Sourcery AI — each
++     from the `review-state` item for both CodeRabbit and Sourcery AI — each
+@@ -1549 +1643,2 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
+-      re-read the chosen reviewer's state:
++      re-read the chosen reviewer's state (`<review>` and
++      `<review-request>` for the chosen row only):
+@@ -1552 +1647 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
+@@ -1558,0 +1654,4 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
++      - Otherwise read `headMatch` by the table of "Reading `pr-state`": on
++        `review-state-head`, read again; on a result of that table that
++        stops, run `mergepr discard --protocol 4 --state <state-file>`, then
++        stop and report. Then, by `state`:
+@@ -1576,2 +1675 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
+@@ -1582,0 +1681,3 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
++      - Then read `headMatch` by the table of "Reading `pr-state`" (on
++        `review-state-head`, read again; on a result that stops, stop and
++        report) before the rules below.
+@@ -1593 +1694,2 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
+-      running `fixprguard list` and `fixpr`, running Escalation/COVERAGE when
++      reading the threads and the CI checks again as step 3's thread fetch
++      says, running `fixpr`, running Escalation/COVERAGE when
+@@ -1596 +1698,10 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
+-      changed, and ask step 4 again from its item 1. For any other result
++      changed, and ask step 4 again from its item 1. Re-read the other
++      reviewer's state before the threads and the CI checks, with `<review>`
++      and `<review-request>` for the other row only, and read its
++      `headMatch` by the table of "Reading `pr-state`":
++
++      ```bash
++      ```
++
++      For any other result
+@@ -1637 +1748 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
+-      limited to the threads the latest `fixprguard list` still shows
++      limited to the threads the latest `list` item still shows
+@@ -1640,2 +1751,2 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
+-      ```
++      ```bash
+@@ -1697 +1808 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
+-      the return commit's list that the current `fixprguard list` still shows
++      the return commit's list that the current `list` item still shows
+@@ -1753,2 +1864,7 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
+-     rations are for. Fetch the unresolved threads again with `fixprguard list`
+-     (step 3). If a new thread appeared, an untrusted one included, do not
++     rations are for. Fetch the unresolved threads again (step 3):
++
++     ```bash
++     ```
++
++     If a new thread appeared, an untrusted one included, do not
+````
 
 ### 7.3 実地の確かめの記録（PR-3 で記入）
 
