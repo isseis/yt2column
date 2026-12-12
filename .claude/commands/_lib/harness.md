@@ -236,6 +236,21 @@ following rules for the 11 operations:
    prohibitions in `CLAUDE.md` ("Tool Execution Safety"), `AGENTS.md`,
    `docs/dev/conventions/dev_tools.md` Rule 5, and
    `docs/dev/guides/chief_guide.md` section 6.
+   **A time limit on one `fixprguard pr-state` call** (`runpr.md`, "Reading
+   `pr-state`", and `fixpr.md` Phase 0): pass the limit to the shell tool's
+   `timeout` in milliseconds (540000 for nine minutes). When a foreground
+   command outlasts its `timeout`, OpenCode moves it to the background
+   instead of stopping it (the shell tool's description in OpenCode v2.4.3,
+   checked on 2026-12-09: "When it expires, a foreground command moves to
+   the background and a background command is stopped."). Treat a call
+   moved to the background as a failed call, and never use the background
+   result notification that arrives for it later (its form is in rule 11) as
+   the result of any step. Leave that background `pr-state` running: no way
+   for the agent to stop one background command has been checked (rule 11
+   names only the user's screen), and `pr-state` only reads GitHub, writing
+   nothing and changing nothing in the work tree. This rule covers only
+   `pr-state`; it does not change the rule of `_lib/decide-tool.md` that
+   asks for a stop when its state check call moves to the background.
 5. `web-lookup`: use OpenCode's web search/fetch tool if available; if none is
    available, report that explicitly rather than skipping silently.
 6. `subagent-inherit`: use OpenCode's default subagent mechanism (for example,

@@ -289,6 +289,8 @@ const (
 	prProfilePlaceholder       = "<pr-profile>"
 	acceptedRequestPlaceholder = "\"<accepted-request>\""
 	observedBotPlaceholder     = "<observed-bot>"
+	reviewPlaceholder          = "<review>"
+	reviewRequestPlaceholder   = "\"<review-request>\""
 )
 
 var (
@@ -299,15 +301,59 @@ var (
 	errRequestValue     = errors.New("--request is not the placeholder")
 	errObservedBotCount = errors.New("--observed-bot not given exactly once")
 	errObservedBotValue = errors.New("--observed-bot is not the placeholder")
+	errPlaceholderCount = errors.New("value flag not given exactly once")
+	errPlaceholderValue = errors.New("value flag is not its placeholder")
 )
+
+// prStatePlaceholders are the placeholders of pr-state's value flags; a
+// documented pr-state call gives each flag of the items it reads exactly once.
+var prStatePlaceholders = map[string]string{
+	flagReviewer:      reviewerPlaceholder,
+	flagObservedBot:   observedBotPlaceholder,
+	flagRequest:       acceptedRequestPlaceholder,
+	flagReview:        reviewPlaceholder,
+	flagReviewRequest: reviewRequestPlaceholder,
+}
+
+// headPlaceholder is the placeholder of pr-state's --head value.
+const headPlaceholder = "<head>"
+
+// checkDocumentedPRState checks a documented pr-state call: its shape passes
+// the tool's own check (each value flag only with the item that takes it),
+// each repeatable value flag it gives appears once, as its placeholder, and
+// --head, when given, is its placeholder.
+func checkDocumentedPRState(inv invocation) error {
+	if _, err := prStateItemsOf(inv); err != nil {
+		return err
+	}
+	for flag, want := range prStatePlaceholders {
+		values := inv.multi[flag]
+		if len(values) == 0 {
+			continue
+		}
+		if len(values) != 1 {
+			return fmt.Errorf("%w: --%s: %d values", errPlaceholderCount, flag, len(values))
+		}
+		if values[0] != want {
+			return fmt.Errorf("%w: --%s: %q", errPlaceholderValue, flag, values[0])
+		}
+	}
+	if head, ok := inv.values[flagHead]; ok && head != headPlaceholder {
+		return fmt.Errorf("%w: --%s: %q", errPlaceholderValue, flagHead, head)
+	}
+	return nil
+}
 
 // checkDocumentedReviewer checks a parsed documented call: subcommands taking
 // --reviewer must pass it once with their placeholder (<pr-reviewer> for
 // review-state, <reviewer> for the rest), review-state must also pass
 // --profile <pr-profile> and one --request "<accepted-request>", and mentions
 // must pass one --observed-bot <observed-bot> and one --request
-// "<accepted-request>".
+// "<accepted-request>". A pr-state call is checked by checkDocumentedPRState.
 func checkDocumentedReviewer(inv invocation) error {
+	if inv.name == cmdPRState {
+		return checkDocumentedPRState(inv)
+	}
 	if slices.Contains(specs[inv.name].flags, flagReviewer) {
 		values := inv.multi[flagReviewer]
 		if len(values) != 1 {
@@ -384,15 +430,17 @@ func documentedInvocations(doc string) [][]string {
 func TestDocumentedInvocationsParse(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		rel  string
-		want []string
+		rel   string
+		want  []string
+		items []prStateItem
 	}{
-		{".claude/commands/fixpr.md", []string{cmdInteractionLimits, cmdMentions, cmdBegin, cmdFence, cmdInspect, cmdFinish, cmdPush, cmdReply, cmdEditPR, cmdAppendPR}},
-		{".claude/commands/runpr.md", []string{cmdHead, cmdInteractionLimits, cmdMentions, cmdReviewState, cmdList, cmdCIChecks, cmdReviewBegin, cmdReviewCheck, cmdReviewPush, cmdReply, cmdEditPR}},
-		{".claude/commands/relayreview.md", []string{cmdRelayCheck, cmdRelayPrompt, cmdRelayTake, cmdRelayChanges, cmdRelayFinish, cmdRelayRecord, cmdRelayPush, cmdRelaySection}},
+		{".claude/commands/fixpr.md", []string{cmdPRState, cmdBegin, cmdFence, cmdInspect, cmdFinish, cmdPush, cmdReply, cmdEditPR, cmdAppendPR}, []prStateItem{itemInteractionLimits, itemMentions}},
+		{".claude/commands/runpr.md", []string{cmdPRState, cmdReviewBegin, cmdReviewCheck, cmdReviewPush, cmdReply, cmdEditPR}, prStateItems()},
+		{".claude/commands/relayreview.md", []string{cmdRelayCheck, cmdRelayPrompt, cmdRelayTake, cmdRelayChanges, cmdRelayFinish, cmdRelayRecord, cmdRelayPush, cmdRelaySection}, nil},
 	} {
 		calls := documentedInvocations(readRepoFile(t, tc.rel))
 		seen := map[string]struct{}{}
+		read := map[prStateItem]struct{}{}
 		for _, args := range calls {
 			inv, err := parse(args)
 			if err != nil {
@@ -403,13 +451,37 @@ func TestDocumentedInvocationsParse(t *testing.T) {
 			if err := checkDocumentedReviewer(inv); err != nil {
 				t.Errorf("%s: fixprguard %s: %v", tc.rel, inv.name, err)
 			}
+			if inv.name == cmdPRState {
+				items, _ := prStateItemsOf(inv)
+				for _, item := range items {
+					read[item] = struct{}{}
+				}
+			}
 		}
 		for _, name := range tc.want {
 			if _, ok := seen[name]; !ok {
 				t.Errorf("%s has no fixprguard %s call", tc.rel, name)
 			}
 		}
+		var gotItems []prStateItem
+		for _, item := range prStateItems() {
+			if _, ok := read[item]; ok {
+				gotItems = append(gotItems, item)
+			}
+		}
+		if !slices.Equal(gotItems, tc.items) {
+			t.Errorf("%s: pr-state calls read the items %v, want %v", tc.rel, itemNames(gotItems), itemNames(tc.items))
+		}
 	}
+}
+
+// itemNames names items, for a test's message.
+func itemNames(items []prStateItem) []string {
+	names := make([]string, 0, len(items))
+	for _, item := range items {
+		names = append(names, mustName(item))
+	}
+	return names
 }
 
 // TestCheckDocumentedReviewer runs the documented-call check on synthesized
@@ -435,6 +507,14 @@ func TestCheckDocumentedReviewer(t *testing.T) {
 		{"mentions_two_bots", args(cmdMentions, "--observed-bot", observedBotPlaceholder, "--observed-bot", observedBotPlaceholder, "--request", acceptedRequestPlaceholder, testPR), errObservedBotCount},
 		{"mentions_wrong_request", args(cmdMentions, "--observed-bot", observedBotPlaceholder, "--request", "literal", testPR), errRequestValue},
 		{"mentions_two_requests", args(cmdMentions, "--observed-bot", observedBotPlaceholder, "--request", acceptedRequestPlaceholder, "--request", acceptedRequestPlaceholder, testPR), errRequestCount},
+		{"pr_state_without_list", args(cmdPRState, "--read", "mentions", "--observed-bot", observedBotPlaceholder, "--request", acceptedRequestPlaceholder, testPR), nil},
+		{"pr_state_placeholders", args(cmdPRState, "--read", "review-state", "--read", "list", "--review", reviewPlaceholder, "--review-request", reviewRequestPlaceholder, "--reviewer", reviewerPlaceholder, testPR), nil},
+		{"pr_state_reviewer_without_list", args(cmdPRState, "--read", "head", "--reviewer", reviewerPlaceholder, testPR), errUsage},
+		{"pr_state_two_reviewers", args(cmdPRState, "--read", "list", "--reviewer", reviewerPlaceholder, "--reviewer", reviewerPlaceholder, testPR), errPlaceholderCount},
+		{"pr_state_wrong_review", args(cmdPRState, "--read", "review-state", "--review", "coderabbit=coderabbitai", "--review-request", reviewRequestPlaceholder, testPR), errPlaceholderValue},
+		{"pr_state_wrong_review_request", args(cmdPRState, "--read", "review-state", "--review", reviewPlaceholder, "--review-request", acceptedRequestPlaceholder, testPR), errPlaceholderValue},
+		{"pr_state_head", args(cmdPRState, "--read", "ci-checks", "--head", headPlaceholder, testPR), nil},
+		{"pr_state_wrong_head", args(cmdPRState, "--read", "ci-checks", "--head", strings.Repeat("a", 40), testPR), errPlaceholderValue},
 		{"two_placeholders", args(cmdBegin, "--reviewer", reviewerPlaceholder, "--reviewer", reviewerPlaceholder, testPR), errReviewerCount},
 		{"placeholder_and_name", args(cmdBegin, "--reviewer", reviewerPlaceholder, "--reviewer", testReviewer, testPR), errReviewerCount},
 		{"name_itself", args(cmdInspect, "--reviewer", testReviewer, "--baseline", "<b>", testPR), errReviewerValue},

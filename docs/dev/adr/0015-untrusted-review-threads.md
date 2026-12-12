@@ -55,16 +55,16 @@ GitHub App として入っている自動レビュアー（CodeRabbit・Sourcery
 
 ### GitHub の制限と他アカウントのメンション検査
 
--   **`interaction limits` とメンション検査:** 4 つの設定（アカウント全体の `interaction limits`、PR 作成の制限、issue 作成の制限、ブランチへの push の制限）を利用者が設定する。`/runpr` は `fixprguard interaction-limits` で制限の状態を読み、PR の作成時刻と比べる。あわせて、`fixprguard mentions`（厳格な JSON 検査を行う Go のサブコマンド）で利用者以外の `@codex`・`@coderabbitai`・`@sourcery-ai`・`@sourceryai` のメンションがないことを確かめる（CodeRabbit の観測済み定型コメント 2 種と、`sourcery-ai[bot]` の会話コメントのうち観測済みのレビューガイドコメントおよび 7 日間予算超過通知コメントは除外する）。確かめられない・制限がない・制限が弱い・PR が制限設定より前に作られたときは、レビューを待たずに止まる。
+-   **`interaction limits` とメンション検査:** 4 つの設定（アカウント全体の `interaction limits`、PR 作成の制限、issue 作成の制限、ブランチへの push の制限）を利用者が設定する。`/runpr` は `fixprguard pr-state` の項目 `interaction-limits` で制限の状態を読み、PR の作成時刻と比べる。あわせて、同じ `pr-state` の項目 `mentions`（厳格な JSON 検査を行う Go の読み取り）で利用者以外の `@codex`・`@coderabbitai`・`@sourcery-ai`・`@sourceryai` のメンションがないことを確かめる（CodeRabbit の観測済み定型コメント 2 種と、`sourcery-ai[bot]` の会話コメントのうち観測済みのレビューガイドコメントおよび 7 日間予算超過通知コメントは除外する）。確かめられない・制限がない・制限が弱い・PR が制限設定より前に作られたときは、レビューを待たずに止まる。
     -   理由: 書き込み権限のない人が自動レビュアーに指示する入口を塞ぎ、期限で自動解除される `interaction limits` が外れていた間に作られたスレッドを見逃さないためである。自動レビュアー自身の観測済み定型コメント（7 日間予算超過通知コメントを含む）を除外するのは、通常の PR ごとに誤検知で止まらないようにするためである（[0122 要件定義書](../../tasks/0122_sourcery_trusted_reviewer/01_requirements.md) の F-003、[0122 設計書](../../tasks/0122_sourcery_trusted_reviewer/02_architecture.md)「設計の際に決めたこと（2026-11-24）」）。また、メンション検査を `gh api --paginate --jq` から `fixprguard mentions` へ移すのは、`jq` が重複キーを黙って後勝ちにする点（[ADR-0014](0014-deterministic-checks-in-go.md) の原則に対する例外）を解消し、手動の PR レビューの依頼コメントの分類を PR レビュー状態を判定する `review-state` サブコマンドと共有して Go のテストで検証できるようにするためである（[0122 設計書](../../tasks/0122_sourcery_trusted_reviewer/02_architecture.md)）。
-    -   正本: [fixprguard_guide.md](../guides/fixprguard_guide.md) の 5 章 `mentions`・10 章「GitHub の設定」、[.claude/commands/runpr.md](../../../.claude/commands/runpr.md) の step 1・step 3。
+    -   正本: [fixprguard_guide.md](../guides/fixprguard_guide.md) の 5 章 `mentions`・`pr-state`・10 章「GitHub の設定」、[.claude/commands/runpr.md](../../../.claude/commands/runpr.md) の「Reading `pr-state`」・step 1・step 3・step 4。
 -   **制限状態の厳密判定:** 制限状態の判定は、GitHub の応答を厳密に検査する Go のサブコマンドで行い、「今」は同じ応答の `Date` ヘッダ（GitHub の時刻）から取る。応答の検査は 1 つの番兵エラーにまとめ、部分的な結果を使わない。
     -   理由: `gh api --jq` は重複した項目を黙って後勝ちにするため厳密に検査できず、ローカルの時計では時計のずれがそのまま判定のずれになるためである。
     -   正本: [fixprguard_guide.md](../guides/fixprguard_guide.md) の 5 章 `interaction-limits`・10 章「GitHub の設定」、[0057 設計書](../../tasks/0057_reviewer_relay_guard/02_architecture.md) §1.2。
 
 ### 1. `/fixpr` を直接実行したときも interaction limits とメンションを確かめる（論点 1）
 
--   **選んだもの：** `/fixpr` を直接実行したときは、スレッドを読む前に、`/runpr` と同じく `fixprguard interaction-limits` で interaction limits の状態を、`fixprguard mentions` でほかのアカウントのメンションを確かめる。`/runpr` が止まる結果のときは、何も直さず、返信もせずに止まる。`/runpr` の中で走るときは、`/runpr` が確かめているので行わない。
+-   **選んだもの：** `/fixpr` を直接実行したときは、スレッドを読む前に、`/runpr` と同じく、1 回の `fixprguard pr-state` の呼び出しで、項目 `interaction-limits` で interaction limits の状態を、項目 `mentions` でほかのアカウントのメンションを確かめる（決定 4）。`/runpr` が止まる結果のときは、何も直さず、返信もせずに止まる。`/runpr` の中で走るときは、`/runpr` が確かめているので行わない。
 -   **理由：** chief がレビューの指摘への対応として `/fixpr` を単独で送るようになり（[ADR-0046](0046-chief-of-staff.md)）、確かめを足さないと、interaction limits が外れている間に外部の人が自動レビュアーを通して届けた指示を、`/runpr` なら止まる状態のまま直して push しうるためである。確かめを `/fixpr` 自身に置けば、人が手で実行したときの穴もふさがる（[0143 要件定義書](../../tasks/0143_fixpr_routing/01_requirements.md)「要件定義の際に決めたこと（2026-12-01）」）。
 
 ### 2. マージの前のクロスチェックは、git の状態の比較とガードツールによる push の守りの下で走らせる（論点 2）
@@ -144,7 +144,7 @@ GitHub App として入っている自動レビュアー（CodeRabbit・Sourcery
 -   **想定外の著者のスレッドの遮断:** 想定外の著者が開いたスレッドは、利用者が内容を確かめて名指しするまで処理されず、本文は `/fixpr` にも `/runpr` のセッションにも渡らない。
 -   **多層防御:** 信頼する著者のスレッドでも、本文を読んだエージェントが指示に従うことは保証できないため、範囲の確認とガードツール経由の書き込みを別の守りとして重ねる。修正フェーズの範囲外の変更は、コードを実行する build checks の前に利用者の確認に回る。
 -   **`interaction limits` の運用:** アカウント全体に効き、ほかの公開リポジトリにも及ぶ。期限は最長 6 か月で切れる前に利用者が更新する。`/runpr` は 4 つの設定のうち `interaction limits` だけを読み、制限がない・弱い・確かめられない・PR が設定より前に作られたときはマージしない。PR・issue 作成の制限とブランチへの push の制限は利用者が設定画面で確かめる。
--   **自動レビュアーの一覧とメンション拒否:** 信頼する自動レビュアーの一覧は CodeRabbit と Sourcery AI の 2 つになり、両者のスレッドを `/fixpr` と `/runpr` が自動処理できる。拒否するメンション 4 つ（`@codex`・`@coderabbitai`・`@sourcery-ai`・`@sourceryai`）は、コマンド文書と `CLAUDE.md` で許可された行以外には書けない。また、`/runpr` は `fixprguard mentions` による厳格な JSON 検査で、両者の観測済み定型コメント（CodeRabbit の定型コメント 2 種と、`sourcery-ai[bot]` のレビューガイドコメント・7 日間予算超過通知コメント）だけをメンション検査から除外する。
+-   **自動レビュアーの一覧とメンション拒否:** 信頼する自動レビュアーの一覧は CodeRabbit と Sourcery AI の 2 つになり、両者のスレッドを `/fixpr` と `/runpr` が自動処理できる。拒否するメンション 4 つ（`@codex`・`@coderabbitai`・`@sourcery-ai`・`@sourceryai`）は、コマンド文書と `CLAUDE.md` で許可された行以外には書けない。また、`/runpr` は `fixprguard pr-state` の項目 `mentions` による厳格な JSON 検査で、両者の観測済み定型コメント（CodeRabbit の定型コメント 2 種と、`sourcery-ai[bot]` のレビューガイドコメント・7 日間予算超過通知コメント）だけをメンション検査から除外する。
 -   **守りの状態の読み方:** 後続の #1381（ツール側の待機）と #1384（次の 1 手を返すサブコマンド）は、複合サブコマンドを前提にする。項目ごとの結果と保証は、単独のサブコマンドと同じに保つ（決定 4）。
 -   **マージの前のクロスチェックの残余リスク:** この修正は、範囲外のファイルを変えても利用者の確認に回らず、比較が検出するのは git の状態（hooks・config・info・対象のファイル・ブランチ・HEAD の系列）の書き換えだけである。
 
@@ -166,3 +166,4 @@ GitHub App として入っている自動レビュアー（CodeRabbit・Sourcery
 - 2026-12-02 `/fixpr` の Phase 4.5 のローカルの CLI レビューをやめ、代わりに `/runpr` がマージの質問の前に行うクロスチェックの部分レビューを、Phase 4.5 と同じ守り（git の状態の比較とガードツールによる push）の下で行うことにした（[0151 要件定義書](../../tasks/0151_local_cli_review_per_pr/01_requirements.md)「要件定義の際に決めたこと（2026-12-02）」）
 - 2026-12-03 `/runpr` のマージの前のクロスチェックの守りのため、ガードツールに、スレッドを取らずに基準値だけを取るサブコマンドと、基準値の commit の後を起点にして比べて push するサブコマンドを足すことにした。プロトコル番号を上げる（[0151 設計書](../../tasks/0151_local_cli_review_per_pr/02_architecture.md)「設計の際に決めたこと（2026-12-03）」）
 - 2026-12-09 `/runpr` と直接実行した `/fixpr` が、守りの状態を、項目を指定した 1 回のガードツールの呼び出しでまとめて読むことにした。項目ごとの結果と保証は単独のサブコマンドと同じに保ち、`head` を指定したときは先に確かめる（[0158 要件定義書](../../tasks/0158_runpr_state_batch/01_requirements.md)「要件定義の際に決めたこと（2026-12-09）」）
+- 2026-12-12 `/runpr` と直接実行した `/fixpr` の手順書を、決定 4 のとおり、守りの状態を `fixprguard pr-state` の項目で読む形に切り替えた。interaction limits とメンションの確かめ（決定 1 を含む）も `pr-state` の項目で行う（[0158 実装計画書](../../tasks/0158_runpr_state_batch/03_implementation_plan.md) のステップ 3-3）
