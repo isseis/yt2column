@@ -172,8 +172,8 @@
 
 - [x] `_checks/diff_scope.sh` を書く。マージの基点と比べるコミットを引数で受け取り、その間の差分について、§7.2 の `diff_scope.sh` の記録に挙げる 4 つの確かめを行う。
   - `precommit-scope`（AC-02）: `.pre-commit-config.yaml` の差分が、`go-test` フックの `entry` の行と、そのフックの前の説明のコメントの行に限られる。
-  - `doc-guard-pkgs`（AC-03）: `Makefile` の `DOC_GUARD_PKGS` の代入（継続の行を含む）が、2 つのコミットでバイト単位で同じである。
-  - `ci-unchanged`（AC-05）: `.github/workflows/` の下に差分がない。`Makefile` の `test-product-ci`・`test-dev-ci`・`test-ci`・`doc-guard-ci` のレシピ（ターゲットの行から次の空行まで）が、2 つのコミットで同じである。
+  - `doc-guard-pkgs`（AC-03）: `Makefile` の `DOC_GUARD_PKGS` の代入（継続の行を含む）が、2 つのコミットでバイト単位で同じである。ほかに `DOC_GUARD_PKGS` に代入する行があるときは通さない。
+  - `ci-unchanged`（AC-05）: `.github/workflows/` の下に差分がない。`Makefile` の `test-product-ci`・`test-dev-ci`・`test-ci`・`doc-guard-ci` のレシピ（ターゲットの行と、その後のレシピの行。空行とコメントの行の後に続くレシピの行も含む）が、2 つのコミットで同じである。
   - `fixprguard-scope`（AC-15）: `internal/fixprguard/` と `cmd/fixprguard/` の下で追加・変更・削除されたファイル（名前の変更の検出を切り、移動は古いパスの削除と新しいパスの追加として読む）が、`_test.go` のファイルか、`//go:build test` の行を持つファイルに限られる。追加されたファイルは比べるコミットの内容で、削除されたファイルはマージの基点の内容で、変更されたファイルはその両方の内容で判定する（本体のファイルに `//go:build test` を足して本体のビルドから外す変更を通さない）。判定できない形のビルドの制約は通さない。
 - [x] コミットやファイルを読めないとき、読み取りの形が期待と違うときは、通ったと報告しない。
 - [x] 各確かめの結果を 1 行ずつ出し、すべて通ったときだけ `0` で終わる。
