@@ -564,18 +564,19 @@ AC-23 の `make test-race` の記録（ステップ 7-1 で書く）:
   - PR-1 の時点: ステップ 2-2（テストのファイルを変えたときだけ）。同じく `/runplan` のエージェントが走らせる。
   - 変更の後: ステップ 7-2。同じく `/runplan` のエージェントが走らせる。
 - **テスト:** コミットしない。
-- **壊しの記録:** 確かめた内容のコミットは `69936ed1301bc22f4acff10f930476310fa0528d`。壊し方は作業ツリーの変更か引数で作り、実行の後に戻した。
+- **壊しの記録:** 確かめた内容のコミットは `85f8916e4abe2f74bddd8a4daca0e99b804187aa`。壊し方は作業ツリーの変更か引数で作り、実行の後に戻した。
   - `precondition`: Go で作った眠るだけのバイナリ `zz.test` を走らせたまま、`MEASURE_COMBOS=fx-norace` で走らせた。`FAIL precondition run=0 before: <pid> zz.test;` で、終了コード `1`。
-  - `go-test-exit`: `internal/fixprguard` に、必ず失敗するテストのファイルを一時的に置いた（`MEASURE_COMBOS=fx-norace`）。`FAIL go-test-exit run=0 fx-norace exit=1: --- FAIL: TestZZBreakage (0.00s)` で、終了コード `1`。
+  - `precondition`（プロセスの一覧を読めないとき）: プロセスの一覧を読む `awk` に、ないファイルを読ませた（`MEASURE_COMBOS=fx-norace`）。`FAIL precondition run=0 before: cannot read the process list (awk exit 2)` で、終了コード `1`。
+  - `go-test-exit`: `internal/fixprguard` に、必ず失敗するテストのファイルを一時的に置いた（`MEASURE_COMBOS=fx-norace`）。`FAIL go-test-exit run=0 fx-norace exit=1: --- FAIL: TestZZBreakage (0.00s)?` で、終了コード `1`（末尾の `?` は、制御文字に置き換えた改行である）。
   - `package-set`: `measure_exec.sh` が `internal/fixprguard` の記録を書かないようにした（`MEASURE_COMBOS=all-norace`）。`FAIL package-set run=0 all-norace missing: internal/fixprguard  surplus: ` で、終了コード `1`。
   - `record-format`: `internal/fixprguard` の回の `/usr/bin/time` から `-l` を外した（`MEASURE_COMBOS=fx-norace`）。`FAIL record-format run=0 fx-norace time file` で、終了コード `1`。
-  - `pressure`: 逼迫の判定の `Swapouts` の条件を `-gt 0` から `-ge 0` に変え、どの回も逼迫と判定させた（`MEASURE_COMBOS=fx-race`）。`FAIL pressure run=7 fx-race valid=0 of 6 runs` で、終了コード `1`。
+  - `pressure`: 逼迫の判定の `Swapouts` の条件を `-gt 0` から `-ge 0` に変え、どの回も逼迫と判定させた（`MEASURE_COMBOS=fx-race`）。`FAIL pressure run=7 fx-race valid=0 of 6 runs` で、終了コード `1`。標準エラーには、無効にした 6 回の行も出た。
   - `completeness`: 何も壊さず、`MEASURE_COMBOS=fx-norace` で組み合わせを絞った。`FAIL completeness run=- missing combination fx_race` で、終了コード `1`。
-  - `ac17`: 変更の前の最大値として `1` を渡した（`MEASURE_COMBOS=fx-race`）。`FAIL ac17 run=4 median=1690501120 before_max=1` で、終了コード `1`。
-  - 経緯: 最初の内容（`90f4385f`）での `package-set` の壊し確認は、`internal/ytdlpsource` のテストが残した補助のバイナリに後の `precondition` が当たって止まった。この誤った止まり方を直して（`69936ed1`）、すべての壊し確認をやり直した。`ac17` の最初のやり直しは、ほかのアプリがメモリを使っていたため、`pressure`（6 回とも逼迫）で先に止まった。人がアプリを閉じた後に、もう一度走らせた。
+  - `ac17`: 変更の前の最大値として `1` を渡した（`MEASURE_COMBOS=fx-race`）。`FAIL ac17 run=4 median=1119436800 before_max=1` で、終了コード `1`。
+  - 経緯: 最初の内容（`90f4385f`）での `package-set` の壊し確認は、`internal/ytdlpsource` のテストが残した補助のバイナリに後の `precondition` が当たって止まった。この誤った止まり方を直して（`69936ed1`）、すべての壊し確認をやり直した。その後、レビューの指摘でスクリプトを直した（`85f8916e`: 止まったときの出力を標準エラーに出す、プロセスの一覧を読めないときに止める、出力の制御文字を置き換える）ので、すべての壊し確認をもう一度やり直した。このやり直しでも、`pressure` と `ac17` の壊し確認は、`package-set` の壊し確認で `internal/ytdlpsource` のテストが残した補助のバイナリに `precondition` が当たって止まった。そのバイナリが終わるのを待って、この 2 つを走らせ直した。
 - **実行の記録:**
-  - 変更の前（ステップ 1-4）: 内容のコミット `69936ed1301bc22f4acff10f930476310fa0528d`。終了コード `0`。出力は §7.5 の「変更の前」にある。
-  - PR-1 の時点（ステップ 2-2）: 内容のコミット `69936ed1301bc22f4acff10f930476310fa0528d`（スクリプトはその後変えていない）、測ったコミット `709c7fb2f9d0b82a88d47695b830ea8b38d93f35`。終了コード `0`、`ac17` は通った。出力は §7.5 の「PR-1 の時点」にある。走らせたとき、作業ツリーに本書の未コミットの変更（§7.4 の記録）が残っていた（出力の `note: the work tree had tracked changes`）。「Commit IDs」の決まりから外れるが、測った Go のコードとスクリプトは `709c7fb2` のとおりである。その後の `testmain_test.go` の変更はコメントだけなので、測り直していない。
+  - 変更の前（ステップ 1-4）: 内容のコミット `85f8916e4abe2f74bddd8a4daca0e99b804187aa`、測ったコミット `07864a6b1760ae88a9426df6717bc6da1ffb7b90`（分岐元に直した後の `_checks/` だけを足したコミット）。終了コード `0`。出力は §7.5 の「変更の前」にある。内容 `69936ed1` での最初の計測は、この計測で置き換えた。
+  - PR-1 の時点（ステップ 2-2）: 内容のコミット `85f8916e4abe2f74bddd8a4daca0e99b804187aa`、測ったコミット `0d49a9b509b62ff03067e051341516d7e2b3f7e6`（作業ツリーに変更はない）。終了コード `0`、`ac17` は通った。出力は §7.5 の「PR-1 の時点」にある。内容 `69936ed1` でのそれまでの計測は、この計測で置き換えた。
 
 #### `_checks/diff_scope.sh`
 
@@ -587,20 +588,20 @@ AC-23 の `make test-race` の記録（ステップ 7-1 で書く）:
   - `fixprguard-scope`（AC-15）
 - **予定の実行:** 各 PR を作る前に、`/runplan` のエージェントが走らせる（ステップ 2-4・4-4・7-3）。PR を作った後に走らせ直す条件に当たったときは、マージを決める人か、その人が指示したエージェントが、マージの前に走らせる。
 - **テスト:** コミットしない。
-- **壊しの記録:** 確かめた内容のコミットは `69936ed1301bc22f4acff10f930476310fa0528d`。壊し方は、`git commit-tree` で作業ツリーに触れずに作ったコミットを、比べるコミットとして渡して作った（マージの基点は `332a383db19460475f808734608f7261dbf39436`）。どのコミットも 1 つのファイルだけを変える。
-  - `precommit-scope`: `.pre-commit-config.yaml` の `language: system` を `language: script` に変えた `14f79c18`。`precommit-scope: FAIL lines outside the go-test entry and its comment: ...` で、終了コード `1`。
-  - `doc-guard-pkgs`: `DOC_GUARD_PKGS` に `./cmd/zz` を足した `ae9c86d9`。`doc-guard-pkgs: FAIL DOC_GUARD_PKGS differs` で、終了コード `1`。
-  - `ci-unchanged`: `.github/workflows/ci.yml` にコメントの行を足した `8aa7b604` では `FAIL changed under .github/workflows/: .github/workflows/ci.yml`。`test-ci` のレシピの `-count=1` を `-count=2` にした `a55aaac5` では `FAIL recipe test-ci differs`。どちらも終了コード `1`。
-  - `fixprguard-scope`: `internal/fixprguard/changes.go` にコメントの行を足した `0709d442`。`fixprguard-scope: FAIL  internal/fixprguard/changes.go(not test-only at 332a383db194) internal/fixprguard/changes.go(not test-only at 0709d4428276)` で、終了コード `1`。
-  - 正常な状態: `go-test` フックの `entry` の行とその前のコメントだけを変えた `aefa11ac` と、`69936ed1` では、4 つとも `pass` で、終了コード `0`。
+- **壊しの記録:** 確かめた内容のコミットは `85f8916e4abe2f74bddd8a4daca0e99b804187aa`。壊し方は、`git commit-tree` で作業ツリーに触れずに作ったコミットを、比べるコミットとして渡して作った（マージの基点は `332a383db19460475f808734608f7261dbf39436`）。どのコミットも 1 つのファイルだけを変える。
+  - `precommit-scope`: `.pre-commit-config.yaml` の `language: system` を `language: script` に変えた `18d5e812`。`precommit-scope: FAIL lines outside the go-test entry and its comment: ...` で、終了コード `1`。
+  - `doc-guard-pkgs`: `DOC_GUARD_PKGS` に `./cmd/zz` を足した `59d1f072` では `doc-guard-pkgs: FAIL DOC_GUARD_PKGS differs`。`DOC_GUARD_PKGS += ./cmd/zz` の行を足した `c36e312c` では `doc-guard-pkgs: FAIL DOC_GUARD_PKGS assignment not found once`。どちらも終了コード `1`。
+  - `ci-unchanged`: `.github/workflows/ci.yml` にコメントの行を足した `154fc0a3` では `FAIL changed under .github/workflows/: .github/workflows/ci.yml`。`test-ci` のレシピの `-count=1` を `-count=2` にした `e309581a` と、レシピの空行の後に `echo zz` の行を足した `a793bd2c` では `FAIL recipe test-ci differs`。どれも終了コード `1`。
+  - `fixprguard-scope`: `internal/fixprguard/changes.go` にコメントの行を足した `a0ffa6ea` では `FAIL` で、終了コード `1`。`internal/fixprguard/test_helpers.go` のパッケージの句の前にブロックのコメントを足した `9e2f1dea` では `FAIL internal/fixprguard/test_helpers.go(not test-only at 9e2f1deae3e3)` で、終了コード `1`。
+  - 正常な状態: `go-test` フックの `entry` の行とその前のコメントだけを変えた `68b6d46b` と、`85f8916e` では、4 つとも `pass` で、終了コード `0`。
 - **実行の記録:**
-  - PR-1（ステップ 2-4）: 内容のコミット `69936ed1301bc22f4acff10f930476310fa0528d`（スクリプトはその後変えていない）。マージの基点 `332a383db19460475f808734608f7261dbf39436` と `0c1beb4227d047dda6843361b557def9536a76ae` で走らせ、終了コード `0`。出力は §7.3 の「PR-1」にある。
+  - PR-1（ステップ 2-4）: 内容のコミット `85f8916e4abe2f74bddd8a4daca0e99b804187aa`（スクリプトはその後変えていない）。マージの基点 `332a383db19460475f808734608f7261dbf39436` と `0d49a9b509b62ff03067e051341516d7e2b3f7e6` で走らせ、終了コード `0`。出力は §7.3 の「PR-1」にある。内容 `69936ed1` での実行は、この実行で置き換えた。
 
 ### 7.3 diff スクリプトの出力
 
 PR ごとに、マージの基点、比べたコミット、`diff_scope.sh` の出力の全体を書く。
 
-- PR-1: マージの基点 `332a383db19460475f808734608f7261dbf39436`、`HEAD` `0c1beb4227d047dda6843361b557def9536a76ae`。`bash docs/tasks/0156_local_test_without_race/_checks/diff_scope.sh 332a383db19460475f808734608f7261dbf39436 0c1beb4227d047dda6843361b557def9536a76ae` の出力（終了コード `0`）:
+- PR-1: マージの基点 `332a383db19460475f808734608f7261dbf39436`、`HEAD` `0d49a9b509b62ff03067e051341516d7e2b3f7e6`。`bash docs/tasks/0156_local_test_without_race/_checks/diff_scope.sh 332a383db19460475f808734608f7261dbf39436 0d49a9b509b62ff03067e051341516d7e2b3f7e6` の出力（終了コード `0`）:
 
   ```text
   precommit-scope: pass
@@ -615,7 +616,7 @@ PR ごとに、マージの基点、比べたコミット、`diff_scope.sh` の�
 
 ステップ 2-1〜2-3 で書く。
 
-- **測り方とコマンド:** 関数ごとに測った。測ったコミットは `69936ed1301bc22f4acff10f930476310fa0528d`（変更の前の計測と同じ）。`go test -c -race -tags test -o <スクラッチパッド>/fx-race.test ./internal/fixprguard` で作ったバイナリを、`internal/fixprguard` のディレクトリで `/usr/bin/time -l` の下で走らせた。関数は `-test.list .` で列挙し（254。§1.4 の 255 は `grep -c '^func Test'` の数で、テスト関数ではない `TestMain` を含む）、`-test.run '^<名前>$'` で 1 つずつ走らせた。`GOGC`・`GOMEMLIMIT`・`GOMAXPROCS`・`GOFLAGS` は外した。原因の推定には、次の 4 つを使った（どれも調べた後に消した）。
+- **測り方とコマンド:** 関数ごとに測った。測ったコミットは `69936ed1301bc22f4acff10f930476310fa0528d`（変更の前の最初の計測と同じコミット。Go のコードは、置き換えた後の変更の前の計測で測ったコミット `07864a6b` と同じである）。`go test -c -race -tags test -o <スクラッチパッド>/fx-race.test ./internal/fixprguard` で作ったバイナリを、`internal/fixprguard` のディレクトリで `/usr/bin/time -l` の下で走らせた。関数は `-test.list .` で列挙し（254。§1.4 の 255 は `grep -c '^func Test'` の数で、テスト関数ではない `TestMain` を含む）、`-test.run '^<名前>$'` で 1 つずつ走らせた。`GOGC`・`GOMEMLIMIT`・`GOMAXPROCS`・`GOFLAGS` は外した。原因の推定には、次の 4 つを使った（どれも調べた後に消した）。
   - `-test.memprofile` の `alloc_space` と `inuse_space`
   - `GODEBUG=gctrace=1` のヒープの大きさ
   - 走らせている間の常駐サイズの推移（3 秒ごとの `ps`）
@@ -651,8 +652,8 @@ PR ごとに、マージの基点、比べたコミット、`diff_scope.sh` の�
 
 - **変更の前:** 2026-12-13 に測った。
   - 分岐元のコミット（`git merge-base origin/main HEAD`）: `332a383db19460475f808734608f7261dbf39436`
-  - 測ったコミット: `69936ed1301bc22f4acff10f930476310fa0528d`
-  - 2 つの差（`git diff --name-only 332a383d 69936ed1` の出力）は `_checks/` の中だけである:
+  - 測ったコミット: `07864a6b1760ae88a9426df6717bc6da1ffb7b90`（分岐元に、直した後の `_checks/` だけを足したコミット）
+  - 2 つの差（`git diff --name-only 332a383d 07864a6b` の出力）は `_checks/` の中だけである:
 
     ```text
     docs/tasks/0156_local_test_without_race/_checks/diff_scope.sh
@@ -662,10 +663,11 @@ PR ごとに、マージの基点、比べたコミット、`diff_scope.sh` の�
 
   - コマンド: 引数なしの `bash docs/tasks/0156_local_test_without_race/_checks/measure.sh`。終了コード `0`。
   - 測った状態: 人が、ほかの worktree のテスト、エージェントのセッションの重い処理、メモリを多く使うアプリを止めた後である。無効にした回はない。値の単位は、最大常駐サイズと `footprint` がバイト、実時間が秒である。
+  - 経緯: スクリプトを直したので（§7.2）、内容 `69936ed1` で測った最初の計測を、この計測で置き換えた。
   - 出力:
 
     ```text
-    commit: 69936ed1301bc22f4acff10f930476310fa0528d
+    commit: 07864a6b1760ae88a9426df6717bc6da1ffb7b90
     machine: macOS 27.2.1, 12 cores, 19327352832 bytes
     go: go version go1.27.1 darwin/arm64
     cache: build cache warmed by one discarded run per combination; -count=1 (no test result cache)
@@ -675,45 +677,45 @@ PR ごとに、マージの基点、比べたコミット、`diff_scope.sh` の�
 
     [fx-race] /usr/bin/time -l <go test -c -tags test -race ./internal/fixprguard> (in internal/fixprguard)
       warmup: discarded
-      run 1: maxrss=1640873984 real=170.81 footprint=1629046872 compressions+=0 swapouts+=0
-      run 2: maxrss=1383759872 real=135.53 footprint=1371817832 compressions+=0 swapouts+=0
-      run 3: maxrss=1823260672 real=165.00 footprint=1811564824 compressions+=0 swapouts+=0
-      median: maxrss=1640873984 real=165.00 footprint=1629046872
-    ac17-input: fx-race max maxrss=1823260672
+      run 1: maxrss=1752530944 real=136.96 footprint=1740769416 compressions+=0 swapouts+=0
+      run 2: maxrss=1748877312 real=127.09 footprint=1721403552 compressions+=0 swapouts+=0
+      run 3: maxrss=1559822336 real=151.59 footprint=1547946000 compressions+=0 swapouts+=0
+      median: maxrss=1748877312 real=136.96 footprint=1721403552
+    ac17-input: fx-race max maxrss=1752530944
 
     [fx-norace] /usr/bin/time -l <go test -c -tags test  ./internal/fixprguard> (in internal/fixprguard)
       warmup: discarded
-      run 1: maxrss=406831104 real=48.38 footprint=396870568 compressions+=0 swapouts+=0
-      run 2: maxrss=445562880 real=58.39 footprint=432554920 compressions+=0 swapouts+=0
-      run 3: maxrss=436649984 real=55.96 footprint=426115984 compressions+=0 swapouts+=0
-      median: maxrss=436649984 real=55.96 footprint=426115984
+      run 1: maxrss=384450560 real=55.25 footprint=373998480 compressions+=0 swapouts+=0
+      run 2: maxrss=424411136 real=62.65 footprint=414303144 compressions+=0 swapouts+=0
+      run 3: maxrss=407076864 real=53.70 footprint=397427576 compressions+=0 swapouts+=0
+      median: maxrss=407076864 real=55.25 footprint=397427576
 
     [all-race] /usr/bin/time -l go test -count=1 -exec <measure_exec.sh> -tags test -race ./...
       warmup: discarded
-      run 1: binaries=80 max_binary_maxrss=1941307392 sum_upper_bound=5815353344 real=255.15 compressions+=2001 swapouts+=0
-      run 2: binaries=80 max_binary_maxrss=2045968384 sum_upper_bound=6092472320 real=259.84 compressions+=0 swapouts+=0
-      run 3: binaries=80 max_binary_maxrss=2035810304 sum_upper_bound=6255689728 real=276.55 compressions+=0 swapouts+=0
-      median: max_binary_maxrss=2035810304 sum_upper_bound=6092472320 real=259.84
+      run 1: binaries=80 max_binary_maxrss=1929396224 sum_upper_bound=5818351616 real=278.53 compressions+=0 swapouts+=0
+      run 2: binaries=80 max_binary_maxrss=2105933824 sum_upper_bound=6028099584 real=253.57 compressions+=0 swapouts+=0
+      run 3: binaries=80 max_binary_maxrss=2118107136 sum_upper_bound=5949800448 real=260.01 compressions+=0 swapouts+=0
+      median: max_binary_maxrss=2105933824 sum_upper_bound=5949800448 real=260.01
       note: sum_upper_bound is an upper bound of the per-binary values; time precision: /bin/date +%s.%N, widened by 1 microsecond
 
     [all-norace] /usr/bin/time -l go test -count=1 -exec <measure_exec.sh> -tags test  ./...
       warmup: discarded
-      run 1: binaries=80 max_binary_maxrss=429948928 sum_upper_bound=1909571584 real=110.07 compressions+=0 swapouts+=0
-      run 2: binaries=80 max_binary_maxrss=472432640 sum_upper_bound=1945255936 real=111.61 compressions+=0 swapouts+=0
-      run 3: binaries=80 max_binary_maxrss=478527488 sum_upper_bound=1985216512 real=106.89 compressions+=0 swapouts+=0
-      median: max_binary_maxrss=472432640 sum_upper_bound=1945255936 real=110.07
+      run 1: binaries=80 max_binary_maxrss=433143808 sum_upper_bound=1904377856 real=113.70 compressions+=0 swapouts+=0
+      run 2: binaries=80 max_binary_maxrss=436174848 sum_upper_bound=1897709568 real=109.08 compressions+=0 swapouts+=0
+      run 3: binaries=80 max_binary_maxrss=435126272 sum_upper_bound=1932279808 real=106.91 compressions+=0 swapouts+=0
+      median: max_binary_maxrss=435126272 sum_upper_bound=1904377856 real=109.08
       note: sum_upper_bound is an upper bound of the per-binary values; time precision: /bin/date +%s.%N, widened by 1 microsecond
     ```
 - **PR-1 の時点:** 2026-12-13 に測った。
-  - 測ったコミット: `709c7fb2f9d0b82a88d47695b830ea8b38d93f35`（`TestMain` で `debug.SetGCPercent(10)` を呼ぶ変更の後）。作業ツリーの変更は本書（§7.4 の記録）だけで、測った内容に関わらない。
-  - コマンド: `bash docs/tasks/0156_local_test_without_race/_checks/measure.sh 1823260672`（引数は「変更の前」の `ac17-input` の行の値）。終了コード `0`。
-  - `ac17` の結果: 通った（中央値 1038663680 バイト、変更の前の最大値 1823260672 バイト）。
-  - 測った状態: 人が、もう一度、ほかの作業とメモリを多く使うアプリを止めた後である。無効にした回はない。`all-race` の 1 回目と 3 回目に `compressions+` が出たが、判定は `internal/fixprguard` の `-race` 付きの組み合わせだけで行う（設計書 §3.7）。
+  - 測ったコミット: `0d49a9b509b62ff03067e051341516d7e2b3f7e6`（`TestMain` で `debug.SetGCPercent(10)` を呼ぶ変更と、スクリプトの直しの後）。作業ツリーに変更はない。
+  - コマンド: `bash docs/tasks/0156_local_test_without_race/_checks/measure.sh 1752530944`（引数は「変更の前」の `ac17-input` の行の値）。終了コード `0`。
+  - `ac17` の結果: 通った（中央値 1033846784 バイト、変更の前の最大値 1752530944 バイト）。
+  - 測った状態: 「変更の前」に続けて、同じ状態で測った。`internal/fixprguard` の組み合わせで無効にした回はない。`all-race` の 1 回目に逼迫の印（`(pressure)`）が付いたが、判定は `internal/fixprguard` の `-race` 付きの組み合わせだけで行う（設計書 §3.7）。
+  - 経緯: スクリプトを直したので（§7.2）、`709c7fb2` で測ったそれまでの計測を、この計測で置き換えた。
   - 出力:
 
     ```text
-    commit: 709c7fb2f9d0b82a88d47695b830ea8b38d93f35
-    note: the work tree had tracked changes
+    commit: 0d49a9b509b62ff03067e051341516d7e2b3f7e6
     machine: macOS 27.2.1, 12 cores, 19327352832 bytes
     go: go version go1.27.1 darwin/arm64
     cache: build cache warmed by one discarded run per combination; -count=1 (no test result cache)
@@ -723,34 +725,34 @@ PR ごとに、マージの基点、比べたコミット、`diff_scope.sh` の�
 
     [fx-race] /usr/bin/time -l <go test -c -tags test -race ./internal/fixprguard> (in internal/fixprguard)
       warmup: discarded
-      run 1: maxrss=1038663680 real=62.75 footprint=1024968384 compressions+=0 swapouts+=0
-      run 2: maxrss=990478336 real=59.13 footprint=978241120 compressions+=0 swapouts+=0
-      run 3: maxrss=1040105472 real=65.35 footprint=1017267880 compressions+=0 swapouts+=0
-      median: maxrss=1038663680 real=62.75 footprint=1017267880
-    ac17-input: fx-race max maxrss=1040105472
-    ac17: pass median=1038663680 before_max=1823260672
+      run 1: maxrss=1150320640 real=64.89 footprint=1138001648 compressions+=0 swapouts+=0
+      run 2: maxrss=1018265600 real=69.59 footprint=1006077536 compressions+=0 swapouts+=0
+      run 3: maxrss=1033846784 real=62.07 footprint=1020708520 compressions+=0 swapouts+=0
+      median: maxrss=1033846784 real=64.89 footprint=1020708520
+    ac17-input: fx-race max maxrss=1150320640
+    ac17: pass median=1033846784 before_max=1752530944
 
     [fx-norace] /usr/bin/time -l <go test -c -tags test  ./internal/fixprguard> (in internal/fixprguard)
       warmup: discarded
-      run 1: maxrss=269565952 real=29.03 footprint=259556144 compressions+=0 swapouts+=0
-      run 2: maxrss=250544128 real=30.04 footprint=239944496 compressions+=0 swapouts+=0
-      run 3: maxrss=267010048 real=33.82 footprint=255623984 compressions+=0 swapouts+=0
-      median: maxrss=267010048 real=30.04 footprint=255623984
+      run 1: maxrss=298729472 real=31.47 footprint=288441160 compressions+=0 swapouts+=0
+      run 2: maxrss=258097152 real=31.36 footprint=238142256 compressions+=0 swapouts+=0
+      run 3: maxrss=249626624 real=28.55 footprint=242238256 compressions+=0 swapouts+=0
+      median: maxrss=258097152 real=31.36 footprint=242238256
 
     [all-race] /usr/bin/time -l go test -count=1 -exec <measure_exec.sh> -tags test -race ./...
       warmup: discarded
-      run 1: binaries=80 max_binary_maxrss=2436333568 sum_upper_bound=5755420672 real=176.80 compressions+=1346 swapouts+=0
-      run 2: binaries=80 max_binary_maxrss=2199764992 sum_upper_bound=5541347328 real=173.30 compressions+=0 swapouts+=0
-      run 3: binaries=80 max_binary_maxrss=1998422016 sum_upper_bound=5464375296 real=182.54 compressions+=5323 swapouts+=0
-      median: max_binary_maxrss=2199764992 sum_upper_bound=5541347328 real=176.80
+      run 1: binaries=80 max_binary_maxrss=1915518976 sum_upper_bound=5235130368 real=185.29 compressions+=9211 swapouts+=0 (pressure)
+      run 2: binaries=80 max_binary_maxrss=2304917504 sum_upper_bound=5610930176 real=185.34 compressions+=0 swapouts+=0
+      run 3: binaries=80 max_binary_maxrss=2540453888 sum_upper_bound=6073188352 real=175.80 compressions+=0 swapouts+=0
+      median: max_binary_maxrss=2304917504 sum_upper_bound=5610930176 real=185.29
       note: sum_upper_bound is an upper bound of the per-binary values; time precision: /bin/date +%s.%N, widened by 1 microsecond
 
     [all-norace] /usr/bin/time -l go test -count=1 -exec <measure_exec.sh> -tags test  ./...
       warmup: discarded
-      run 1: binaries=80 max_binary_maxrss=480034816 sum_upper_bound=1857404928 real=101.74 compressions+=0 swapouts+=0
-      run 2: binaries=80 max_binary_maxrss=507035648 sum_upper_bound=1841020928 real=101.91 compressions+=0 swapouts+=0
-      run 3: binaries=80 max_binary_maxrss=514654208 sum_upper_bound=1882537984 real=100.97 compressions+=0 swapouts+=0
-      median: max_binary_maxrss=507035648 sum_upper_bound=1857404928 real=101.74
+      run 1: binaries=80 max_binary_maxrss=481361920 sum_upper_bound=1818935296 real=101.24 compressions+=0 swapouts+=0
+      run 2: binaries=80 max_binary_maxrss=414842880 sum_upper_bound=1765785600 real=101.41 compressions+=0 swapouts+=0
+      run 3: binaries=80 max_binary_maxrss=471580672 sum_upper_bound=1851719680 real=101.94 compressions+=0 swapouts+=0
+      median: max_binary_maxrss=471580672 sum_upper_bound=1818935296 real=101.41
       note: sum_upper_bound is an upper bound of the per-binary values; time precision: /bin/date +%s.%N, widened by 1 microsecond
     ```
 - **変更の後:** 未記入（測ったコミット、同じ項目、AC-17 の比較の結果か当てはまらないこと）
