@@ -5,6 +5,10 @@ package gitstate
 import (
 	"bytes"
 	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -131,5 +135,161 @@ func TestParseConfigListRejects(t *testing.T) {
 				t.Errorf("got %d items, want none on rejection", len(got))
 			}
 		})
+	}
+}
+
+// gitConfigGet runs git config --get key in dir: the value git prints without
+// its final LF, and found false when git exits 1 (no such setting).
+func gitConfigGet(t *testing.T, dir, home, key string) (value string, found bool) {
+	t.Helper()
+	cmd := gitCmd(dir, home, "config", "--get", key)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok && exitErr.ExitCode() == 1 && len(out) == 0 {
+		return "", false
+	}
+	if err != nil {
+		t.Fatalf("git config --get %s: %v\n%s", key, err, stderr.String())
+	}
+	return strings.TrimSuffix(string(out), "\n"), true
+}
+
+// TestLastValueMatchesGitConfigGet: for the names a configuration can spell
+// in more than one way, LastValue on git config --list --show-origin -z
+// finds what git config --get prints, and each row's wanted answer pins that
+// the case reaches the reading it names. A setting without a value is
+// printed by git as an empty line; LastValue reports it with hasValue false.
+func TestLastValueMatchesGitConfigGet(t *testing.T) {
+	t.Parallel()
+	type lookup struct {
+		gitKey    string // the name as written to git config --get
+		key       ConfigKey
+		want      string
+		wantFound bool
+		noValue   bool
+	}
+	branchKey := func(branch, variable string) ConfigKey {
+		return ConfigKey{Section: "branch", Subsection: branch, HasSubsection: true, Variable: variable}
+	}
+	pushDefault := ConfigKey{Section: "remote", Variable: "pushdefault"}
+	for _, tc := range []struct {
+		name     string
+		config   string            // appended to the repository's config
+		includes map[string]string // files under home, by name
+		lookups  []lookup
+	}{
+		{
+			name:    "repeated_name",
+			config:  "[remote]\n\tpushDefault = a\n[remote]\n\tpushDefault = b\n[other]\n\tpushDefault = z\n",
+			lookups: []lookup{{gitKey: "remote.pushDefault", key: pushDefault, want: "b", wantFound: true}},
+		},
+		{
+			name:   "letter_case",
+			config: "[Remote]\n\tPUSHDEFAULT = a\n[branch \"Feature\"]\n\tpushRemote = up\n",
+			lookups: []lookup{
+				{gitKey: "remote.pushdefault", key: pushDefault, want: "a", wantFound: true},
+				{gitKey: "branch.Feature.pushRemote", key: branchKey("Feature", "pushremote"), want: "up", wantFound: true},
+				{gitKey: "branch.feature.pushRemote", key: branchKey("feature", "pushremote")},
+			},
+		},
+		{
+			name:   "no_value_and_empty_value",
+			config: "[branch \"feature\"]\n\tpushRemote\n\tremote =\n",
+			lookups: []lookup{
+				{gitKey: "branch.feature.pushRemote", key: branchKey("feature", "pushremote"), wantFound: true, noValue: true},
+				{gitKey: "branch.feature.remote", key: branchKey("feature", "remote"), wantFound: true},
+			},
+		},
+		{
+			name: "include_and_onbranch",
+			config: "[remote]\n\tpushDefault = a\n[include]\n\tpath = ../../included\n" +
+				"[includeIf \"onbranch:feature\"]\n\tpath = ../../on-feature\n[includeIf \"onbranch:other\"]\n\tpath = ../../on-other\n",
+			includes: map[string]string{
+				"included":   "[remote]\n\tpushDefault = b\n",
+				"on-feature": "[branch \"feature\"]\n\tremote = c\n",
+				"on-other":   "[branch \"feature\"]\n\tremote = d\n",
+			},
+			lookups: []lookup{
+				{gitKey: "remote.pushDefault", key: pushDefault, want: "b", wantFound: true},
+				{gitKey: "branch.feature.remote", key: branchKey("feature", "remote"), want: "c", wantFound: true},
+			},
+		},
+		{
+			name:   "empty_subsection",
+			config: "[remote \"\"]\n\tpushDefault = x\n",
+			lookups: []lookup{
+				{gitKey: "remote.pushDefault", key: pushDefault},
+				{gitKey: "remote..pushDefault", key: ConfigKey{Section: "remote", HasSubsection: true, Variable: "pushdefault"}, want: "x", wantFound: true},
+			},
+		},
+		{
+			name:   "old_subsection_syntax",
+			config: "[branch.Foo]\n\tremote = x\n",
+			lookups: []lookup{
+				{gitKey: "branch.foo.remote", key: branchKey("foo", "remote"), want: "x", wantFound: true},
+				{gitKey: "branch.Foo.remote", key: branchKey("Foo", "remote")},
+			},
+		},
+		{
+			name:   "branch_name_with_dot",
+			config: "[branch \"a.b\"]\n\tremote = x\n[branch \"a\"]\n\tremote = y\n",
+			lookups: []lookup{
+				{gitKey: "branch.a.b.remote", key: branchKey("a.b", "remote"), want: "x", wantFound: true},
+				{gitKey: "branch.a.remote", key: branchKey("a", "remote"), want: "y", wantFound: true},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			home := filepath.Join(root, "home")
+			mkdir(t, home)
+			work := filepath.Join(root, "work")
+			runGit(t, root, home, "init", "-q", "--template=", "-b", "feature", work)
+			for name, text := range tc.includes {
+				writeFile(t, filepath.Join(root, name), text)
+			}
+			config := filepath.Join(work, ".git", "config")
+			before, err := os.ReadFile(config) //nolint:gosec // the test's temporary repository
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, config, string(before)+tc.config)
+			out, err := gitCmd(work, home, "config", "--list", "--show-origin", "-z").Output()
+			if err != nil {
+				t.Fatalf("git config --list: %v", err)
+			}
+			items, err := ParseConfigList(out, ConfigWithOrigin)
+			if err != nil {
+				t.Fatalf("ParseConfigList = %v", err)
+			}
+			for _, l := range tc.lookups {
+				gitValue, gitFound := gitConfigGet(t, work, home, l.gitKey)
+				value, hasValue, found := LastValue(items, l.key)
+				if found != gitFound || string(value) != gitValue {
+					t.Errorf("%s: LastValue = %q, %v, %v; git config --get = %q, %v", l.gitKey, value, hasValue, found, gitValue, gitFound)
+				}
+				if found != l.wantFound || string(value) != l.want || hasValue != (found && !l.noValue) {
+					t.Errorf("%s: LastValue = %q, %v, %v; want %q, found %v, no value %v", l.gitKey, value, hasValue, found, l.want, l.wantFound, l.noValue)
+				}
+			}
+		})
+	}
+}
+
+// TestLastValueSliceEndsAtItsLength: appending to a value LastValue returns
+// leaves the item, and the listing, as they were.
+func TestLastValueSliceEndsAtItsLength(t *testing.T) {
+	t.Parallel()
+	const first = "file:a\x00remote.pushdefault\nup\x00"
+	items, err := ParseConfigList([]byte(first+"file:b\x00core.x\ny\x00"), ConfigWithOrigin)
+	if err != nil {
+		t.Fatalf("ParseConfigList = %v", err)
+	}
+	value, _, _ := LastValue(items, ConfigKey{Section: "remote", Variable: "pushdefault"})
+	_ = append(value, 'X')
+	if got := string(items[0].Raw()); got != first {
+		t.Errorf("first item = %q, want %q", got, first)
 	}
 }

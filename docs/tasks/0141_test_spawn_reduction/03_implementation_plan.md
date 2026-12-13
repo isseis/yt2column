@@ -21,7 +21,7 @@
 
 ### 1.1. 目的
 
-本計画は、選定の 13 ファイル（設計書 2.1・付録 B）のテストの CPU 時間を、変更の前の 75% 以下にする（F-002）。手段は、子プロセスの起動を減らすことだけである（設計書 1.1）。
+本計画は、選定の 13 ファイル（設計書 2.1・付録 B）のテストの CPU 時間を、変更の前の 80% 以下にする（F-002。初めの 75% を、PR-4 の実測をもとに直した。1.3.4 の決定 2）。手段は、子プロセスの起動を減らすことだけである（設計書 1.1）。
 
 -   **テストの側:** 履歴を `git fast-import` で作り、重複した読み取りを除き、温めたキャッシュを使う（設計書 3.1）。
 -   **ツールの側:** `decide` のオブジェクトの読み取りを `git cat-file --batch` にまとめ（設計書 3.2.1）、`fixprguard` の push 先を読み済みの設定の一覧から求める（設計書 3.2.3）。
@@ -116,6 +116,19 @@ PR-3 の merge gate のクロスチェックで見つかったことについて
 4.  **ステップ 3-5 の比べのやり直しを、比べのコミットなしで受け入れる:** 7.7 の「ステップ 3-5 の比べのやり直し」は、設計書 3.4.5 が求める比べのコミットと戻すコミットを置かず、作業ツリーの外のクローンでコミットせずに行った。この方法を受け入れる。
     -   **理由:** `/fixpr` のラウンドの中で、PR に比べのコミットを置けなかった。比べの変更と壊し確認は記録にあり、結果は今のコードの読み取りと合う。
     -   **採らなかった案:** 比べのコミットと戻すコミットを PR に置いてやり直す案。
+    -   **ADR:** なし（同上）。
+
+### 1.3.4. 実装の際に決めたこと（2026-12-14）
+
+1.  **F-002 の計測を `-race` なしに統一する（要件書の「実装の際に決めたこと（2026-12-14）」、設計書 1.2.2）:** ステップ 4-5 で、`measure.sh` から `-race` を外し、壊し確認をやり直す（7.5）。そのうえで、`-race` なしで次を測る。
+    -   **PR-2・PR-3 の測り直し:** BASE はマージのコミットの親、AFTER はマージのコミット（PR-2 は `0804d698`、PR-3 は `1612f2f5`）。対象の関数は、それぞれのコミットの対象のファイルから、要件書 F-002 の規則で求める。
+    -   **PR-4:** BASE は取り込んだ後の merge-base、AFTER は PR-4 のテストとツールの変更をすべて含むコミット。
+    -   **このタスクの割合:** 3 つの PR の `-race` なしの割合の積。7.1 の `-race` 付きの記録（PR-2・PR-3）は、経緯として残す。
+    -   **全体の CPU 時間:** PR-4 の BASE と AFTER で、`-race` なしで 1 回ずつ。
+    -   **理由:** タスク 0156（#1363）で、ローカルの `make test` は `-race` を付けずに走るようになった。人が、目標が `make test` の時間なので `-race` なしで統一すると決めた。
+    -   **採らなかった案:** PR-4 だけを `-race` なしで測る案（積に 2 つの条件が混ざる）。PR-2 と PR-3 を、記録した BASE と AFTER（`8f0cdaf6..bd247597`、`e1feb2d5..c8a92530`）で測り直す案（PR のブランチのコミットで、マージのコミットのほうが `main` に入った変更そのものである）。
+    -   **ADR:** なし（このタスクの計測の手順である）。
+2.  **目標の値を 80% に変える（要件書の「実装の際に決めたこと（2026-12-14）」、設計書 1.2.2 の決定 2）:** このタスクの割合（`-race` なし）は約 79.4% で、75% に届かなかった（7.1）。ステップ 4-5 のとおり PR を作る前に諮り、人が、実測を受け入れて目標を 80% にし、予備の手段を足さないと決めた。
     -   **ADR:** なし（同上）。
 
 ### 1.4. 既存コード調査結果
@@ -450,37 +463,39 @@ PR-3 の merge gate のクロスチェックで見つかったことについて
 
 ツールのコミット（ステップ 4-3・4-4）は、作るときにミューテーションテストをし、結果をそのコミットのメッセージに書く（AC-17）。
 
-- [ ] **ステップ 4-1: 洗い直す（1.3 の決定 3）**
+- [x] **ステップ 4-1: 洗い直す（1.3 の決定 3）**
   - その時点の `origin/main` で、次のものを確かめる。結果は 7.8 に書く。
     -   `internal/gitstate` の一覧の読み方と、それを使うパッケージ（`internal/fixprguard`、`internal/decide` の `worktree-state` など）。
     -   `CLAUDE.md` の `internal/gitstate` の例外の文の形。
     -   設計書 3.5.3 の表の守りと、それを確かめるテスト。
   - `internal/gitstate` を使うパッケージが増えていれば、AC-10 と AC-17 で走らせるパッケージに足す。
-- [ ] **ステップ 4-2: 守りのテストを先に足す（テストだけのコミット、AC-20）**
+- [x] **ステップ 4-2: 守りのテストを先に足す（テストだけのコミット、AC-20）**
   - 対象: `internal/fixprguard/*_test.go`
   - 設計書 3.5.3 の「なし（足す）」の 5 つの守りに、テストを足す。優先の順序、名前の拒否、空の値を飛ばすこと、空のサブセクション、名前の項目がないときに次へ進むことである。どれも `origin` 以外の remote を置いたリポジトリで確かめる。
     -   名前の拒否のテストは、止まることと、`ls-remote` も `push` も走らないことを確かめる。
     -   ほかのテストは、`ls-remote` と `push` が向かう先を確かめる。
   - 足したテストのそれぞれについて、その守りを一時的に取り除くと失敗することを確かめ、コミットのメッセージに書く。BASE で git が担う守り（1.4）は取り除けないので、そう書き、ステップ 4-4 で確かめる。
-- [ ] **ステップ 4-3: `internal/gitstate` に `ConfigKey` と `LastValue` を足す**
+- [x] **ステップ 4-3: `internal/gitstate` に `ConfigKey` と `LastValue` を足す**
   - 対象: `internal/gitstate/configlist.go`・`configlist_test.go`、`CLAUDE.md`、`docs/dev/conventions/package_reference.md`
   - 設計書 3.2.3 のとおり。本物の `git config --get` と結果を比べるテストを、設計書 3.2.3 の 7 つの場合で置く。
   - 値を読まないと書く注記（`internal/gitstate/configlist.go:33-36`、`7aa3a436`）を直す。
   - 「Declare, don't infer」の `internal/gitstate` の例外の範囲に、`LastValue` が設定の名前の 3 つの部分と値を読むことを足す（AC-21）。ステップ 4-1 で確かめた文の形に足す。
   - `package_reference.md` の `internal/gitstate` の行の主な名前に足す。
-- [ ] **ステップ 4-4: `fixprguard` の push 先を比べた一覧から求める**
+- [x] **ステップ 4-4: `fixprguard` の push 先を比べた一覧から求める**
   - 対象: `internal/fixprguard/gitstate.go`・`configlist.go`
   - 設計書 3.2.3 の「変更」のとおり。公開の `CheckState` の形は変えない。`gitConfig` を消し、値を読まないと書く注記（`internal/fixprguard/configlist.go:22-25`）を直す。
   - 変えた後のコードで、ステップ 4-2 の守り（BASE で git が担っていたものを含む）を 1 つずつ取り除き、失敗するテストをコミットのメッセージに書く。
   - コミットのメッセージに、正しさの義務（`git config --get` と同じに読む規則）を書く。
-- [ ] **ステップ 4-5: PR-4 の計測と確かめを記録する**
+- [x] **ステップ 4-5: PR-4 の計測と確かめを記録する**
   - PR を作る前の `origin/main` を取り込み、ステップ 4-1 の洗い直しをもう一度する。
   - ツールのコミット（ステップ 4-3・4-4）のそれぞれで、ステップ 3-8 と同じく、カバレッジとコマンドの並びを比べ、差分を読む。結果は 7.8 に書く。
     -   パッケージは `internal/fixprguard`・`cmd/fixprguard` である。
     -   `internal/gitstate` を変えるステップ 4-3 では、`internal/gitstate` と、それを使う `internal/decide`・`internal/devscripts` も足す。
   - ステップ 2-9 と同じ記録をすべてする。AC-12 の範囲は、ステップ 4-2 のコミットを含む、テストだけを変えたコミットが続く範囲のすべてである。
-  - このタスクの割合（PR-2〜PR-4 の割合の積）を 7.1 に書く。75% に届かないときは、PR を作る前に止まって諮る（AC-06）。
-  - BASE と AFTER の全体の CPU 時間を 1 回ずつ測り、7.1 に書く（設計書 8 章、H-05）。
+  - `measure.sh` から `-race` を外し、壊し確認をやり直して 7.5 に書く（1.3.4）。
+  - PR-2・PR-3 を、それぞれのマージのコミットの親とマージのコミットで、`-race` なしで測り直し、7.1 に書く（1.3.4）。
+  - このタスクの割合（PR-2〜PR-4 の `-race` なしの割合の積）を 7.1 に書く。75% に届かないときは、PR を作る前に止まって諮る（AC-06）。届かなかったので諮り、目標を 80% にした（1.3.4 の決定 2）。
+  - BASE と AFTER の全体の CPU 時間を、`-race` なしで 1 回ずつ測り、7.1 に書く（設計書 8 章、H-05）。
   - AFTER で `make test` と `make lint` が通ることを確かめ、7.4 に書く（AC-22）。
   - 予備の手段の PR を足すことになったときは（「Adding PR boundaries to an approved plan」）、このステップが記録するこのタスクの割合と全体の CPU 時間、および AC-22 の確かめを、新しい最後の PR に移す。
 
@@ -500,10 +515,10 @@ PR-3 の merge gate のクロスチェックで見つかったことについて
 
 **自動送信**: hold
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1412
+- [x] PR がマージされた
+- [-] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ## 3. 実装の順序とマイルストーン (Implementation Order and Milestones)
 
@@ -566,7 +581,7 @@ PR ごとに見込みを直し、設計書 2.3 の「諮る条件」に当たれ
 - [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4）
 - [x] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4 / 2-5 / 2-6 / 2-7 / 2-8 / 2-9）
 - [x] PR-3 マージ済み（対象ステップ: 3-1 / 3-2 / 3-3 / 3-4 / 3-5 / 3-6 / 3-7 / 3-8）
-- [ ] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3 / 4-4 / 4-5）
+- [x] PR-4 マージ済み（対象ステップ: 4-1 / 4-2 / 4-3 / 4-4 / 4-5）
 
 ## 7. 受け入れ基準の検証 (Acceptance Criteria Verification)
 
@@ -1344,7 +1359,245 @@ summary	base_sum=488.54	after_sum=450.01	ratio=0.9211 (92.11%)
 
 -   **AC-08 の読み:** 上の 2 つの計測と同じく、減ったのは `decide` を走らせる 2 ファイルの、ツールの側の起動だけである（`review_records_test.go` は tool 8,824 → 5,899、`high_review_decision_test.go` は 714 → 356）。ほかのファイルの差は数件で、`decide_launcher_test.go` の総起動の差（+26）は上の計測と同じく起動スクリプトの中のコマンド（`env`・`mkdir`）である。
 
-（PR-4 の計測は実装 PR の `/runplan` がここに追記する）
+#### `-race` なしの計測（PR-2〜PR-4、F-002・AC-06〜AC-09、1.3.4）
+
+-   **測り直した理由:** 1.3.4 の決定 1 のとおり、F-002 の割合を `-race` なしに統一した。PR-2・PR-3 は、それぞれのマージのコミットの親（BASE）とマージのコミット（AFTER）で、PR-4 は取り込んだ後の merge-base（BASE）と PR-4 のテストとツールの変更をすべて含むコミット（AFTER）で測った。上の `-race` 付きの記録（PR-2・PR-3）は、経緯として残す。
+-   **比べる組:**
+    -   **PR-2:** BASE `58841c27c7e5ae60935c4a8ae05385c9b22711dc` → AFTER `0804d698353a1ca01ab4653df3571ea632b131dc`（PR-2 のマージのコミット）
+    -   **PR-3:** BASE `5d59ec1f8c2bd2a5a5aa8c9671917737f1d5e6fe` → AFTER `1612f2f5c356b5cb85df13dc1d4579f3db147cff`（PR-3 のマージのコミット）
+    -   **PR-4:** BASE `d764424f18cdfcd34abf894b5b11dc4d986de6c6`（`origin/main` を取り込んだ後の merge-base）→ AFTER `55a1dd8d2dbad87e6becd5fec8d23a96053a4d69`（その取り込みのコミット。PR-4 のテストとツールの変更をすべて含み、後のコミットはタスクのディレクトリの下だけを変える）
+-   **計測の道具:** `measure.sh` は `-race` を外した版（コミット `90961ad17b5821cbadcfe3f45ff773b7981db74e`、壊し確認は 7.5 の 2026-12-14 の記録）。`f002` は作業ツリーで各コミットを取り出して測り、`overall` は作業ツリーの外のクローン（`git clone --no-hardlinks` を BASE か AFTER に取り出したもの）を `MEASURE_WORKTREE_ROOT` に渡し、同じ版の `measure.sh` の写しで測った。
+-   **計測前の確認:** 2026-12-14 に人が機械を空けたことを確かめてから走らせた。初めの試み（04:00〜05:39）は、ほかの処理で 1 分の負荷平均が 600 秒の間 4.0 を超えたままになり、どの計測も `measure.sh` が `FAIL` で止めた（値は出ていない）。負荷が 4.0 以下に下がってから（06:23）、すべてを初めから走らせ直した。下の値は、その走らせ直しのものである。各回の前の負荷平均は 4.0 以下だった（`f002` の各行の最後の列）。
+-   **対象の関数:** 11 ファイル・153 関数（上の PR-3 の計測と同じ 11 ファイルから、F-002 の規則で除いた関数を除く）。3 つの組の 6 つのコミットのどれでも、同じ 153 関数になることを確かめた。除いた関数は、`TestMergemainMergeIgnoresRerere`・`TestReviewRecordsCliAttempts`・`TestReviewRecordsCrossCheckFixes`・`TestFinishBuildCheckFenceFailure` と、0158 が `cmd/fixprguard/main_test.go` に足した `TestUsageDiagnosticDetail`（BASE の一部にない）である。0151 が消した 9 関数は、どのコミットにもない。どの関数もどの巡でも `pass` で終わった。
+-   **条件の注記:** 組の間で、`main` に入ったほかの変更が対象のファイルの値を変えた。例えば、PR-4 の組だけが、0156（`ab854db6`）が `internal/fixprguard` のテストに入れた `debug.SetGCPercent(10)` を含む。また、`cmd/fixprguard/main_test.go` は PR-2 の組で約 9.8、PR-3 の組で約 14.3 コア秒で、その間に `main` に入ったツールとテストの変更（0154・0155 など）による。割合は組の中の BASE と AFTER の比なので、組の間の違いは割合を損なわない。
+-   **計測コマンド（`F`=`/private/tmp/claude-501/s/930605043145/scratchpad/funcs153.tsv`）:**
+    -   `bash docs/tasks/0141_test_spawn_reduction/_checks/measure.sh f002 /private/tmp/claude-501/s/930605043145/scratchpad/m-pr2 isseis/0141-test-spawn-reduction-07 58841c27c7e5ae60935c4a8ae05385c9b22711dc 0804d698353a1ca01ab4653df3571ea632b131dc 3 $F $F`
+    -   `bash docs/tasks/0141_test_spawn_reduction/_checks/measure.sh f002 /private/tmp/claude-501/s/930605043145/scratchpad/m-pr3 isseis/0141-test-spawn-reduction-07 5d59ec1f8c2bd2a5a5aa8c9671917737f1d5e6fe 1612f2f5c356b5cb85df13dc1d4579f3db147cff 3 $F $F`
+    -   `bash docs/tasks/0141_test_spawn_reduction/_checks/measure.sh f002 /private/tmp/claude-501/s/930605043145/scratchpad/m-pr4 isseis/0141-test-spawn-reduction-07 d764424f18cdfcd34abf894b5b11dc4d986de6c6 55a1dd8d2dbad87e6becd5fec8d23a96053a4d69 3 $F $F`
+    -   `bash docs/tasks/0141_test_spawn_reduction/_checks/measure.sh spawns-pair /private/tmp/claude-501/s/930605043145/scratchpad/m-pr4s isseis/0141-test-spawn-reduction-07 d764424f18cdfcd34abf894b5b11dc4d986de6c6 55a1dd8d2dbad87e6becd5fec8d23a96053a4d69 $F $F`
+    -   `MEASURE_WORKTREE_ROOT=<BASE か AFTER のクローン> MEASURE_HELPER_COMMIT=90961ad17b5821cbadcfe3f45ff773b7981db74e bash <measure.sh の写し> overall <出力> 1`（BASE と AFTER に 1 回ずつ）
+
+##### PR-2（`-race` なし）
+
+```text
+== environment ==
+commit: 90961ad17b5821cbadcfe3f45ff773b7981db74e
+helper-commit: 90961ad17b5821cbadcfe3f45ff773b7981db74e
+os: Darwin 27.2.0 arm64 27.2.1
+cpu: Apple M3 Pro cores=12
+go: go version go1.27.1 darwin/arm64
+path-git: /Library/Developer/CommandLineTools/usr/bin/git git version 2.54.0 (Apple Git-157)
+path-bash: /opt/homebrew/bin/bash 5.3.15(1)-release
+bin-bash: /bin/bash 3.2.57(1)-release
+GOMAXPROCS: unset
+load: { 3.99 15.41 14.47 }
+branch: isseis/0141-test-spawn-reduction-07
+base: 58841c27c7e5ae60935c4a8ae05385c9b22711dc
+after: 0804d698353a1ca01ab4653df3571ea632b131dc
+rounds: 3
+...
+median	cmd/fixprguard/main_test.go	base=9.81 ( 9.90 9.56 9.81)	after=9.75 ( 9.75 9.65 9.85)
+median	internal/coveragecompare/run_test.go	base=18.04 ( 18.40 17.91 18.04)	after=15.01 ( 15.24 14.83 15.01)
+median	internal/devguard/deadcode_test.go	base=14.67 ( 14.68 14.67 14.57)	after=14.45 ( 14.45 14.69 14.09)
+median	internal/devscripts/decide_launcher_test.go	base=84.19 ( 84.19 84.48 83.30)	after=61.33 ( 61.33 61.07 61.74)
+median	internal/devscripts/high_review_decision_test.go	base=10.59 ( 10.59 10.65 10.39)	after=9.33 ( 9.44 9.26 9.33)
+median	internal/devscripts/review_records_test.go	base=128.53 ( 128.89 128.53 127.61)	after=116.28 ( 116.30 116.25 116.28)
+median	internal/fixprguard/gitstate_test.go	base=10.93 ( 10.95 10.93 10.77)	after=10.89 ( 10.89 10.79 10.97)
+median	internal/fixprguard/worktree_flow_test.go	base=29.47 ( 29.47 30.13 28.85)	after=29.58 ( 29.72 29.58 29.56)
+median	internal/fixprroute/fixprroute_test.go	base=10.18 ( 10.24 10.18 10.07)	after=5.95 ( 6.02 5.93 5.95)
+median	internal/mergepr/mergemain_test.go	base=33.41 ( 33.57 32.93 33.41)	after=32.32 ( 33.01 32.32 32.22)
+median	internal/testsplit/boundary_test.go	base=18.11 ( 18.11 18.15 18.10)	after=18.30 ( 18.21 18.30 18.33)
+summary	base_sum=367.93	after_sum=323.19	ratio=0.8784 (87.84%)
+```
+
+| ファイル | BASE 3 回 (user+sys) | BASE 中央値 | AFTER 3 回 (user+sys) | AFTER 中央値 | 差分 (コア秒) |
+|---|---:|---:|---:|---:|---:|
+| `cmd/fixprguard/main_test.go` | 9.90 / 9.56 / 9.81 | 9.81 | 9.75 / 9.65 / 9.85 | 9.75 | -0.06 |
+| `internal/coveragecompare/run_test.go` | 18.40 / 17.91 / 18.04 | 18.04 | 15.24 / 14.83 / 15.01 | 15.01 | -3.03 |
+| `internal/devguard/deadcode_test.go` | 14.68 / 14.67 / 14.57 | 14.67 | 14.45 / 14.69 / 14.09 | 14.45 | -0.22 |
+| `internal/devscripts/decide_launcher_test.go` | 84.19 / 84.48 / 83.30 | 84.19 | 61.33 / 61.07 / 61.74 | 61.33 | -22.86 |
+| `internal/devscripts/high_review_decision_test.go` | 10.59 / 10.65 / 10.39 | 10.59 | 9.44 / 9.26 / 9.33 | 9.33 | -1.26 |
+| `internal/devscripts/review_records_test.go` | 128.89 / 128.53 / 127.61 | 128.53 | 116.30 / 116.25 / 116.28 | 116.28 | -12.25 |
+| `internal/fixprguard/gitstate_test.go` | 10.95 / 10.93 / 10.77 | 10.93 | 10.89 / 10.79 / 10.97 | 10.89 | -0.04 |
+| `internal/fixprguard/worktree_flow_test.go` | 29.47 / 30.13 / 28.85 | 29.47 | 29.72 / 29.58 / 29.56 | 29.58 | +0.11 |
+| `internal/fixprroute/fixprroute_test.go` | 10.24 / 10.18 / 10.07 | 10.18 | 6.02 / 5.93 / 5.95 | 5.95 | -4.23 |
+| `internal/mergepr/mergemain_test.go` | 33.57 / 32.93 / 33.41 | 33.41 | 33.01 / 32.32 / 32.22 | 32.32 | -1.09 |
+| `internal/testsplit/boundary_test.go` | 18.11 / 18.15 / 18.10 | 18.11 | 18.21 / 18.30 / 18.33 | 18.30 | +0.19 |
+| **合計** | | **367.93** | | **323.19** | **-44.74** |
+
+-   **PR-2 の割合:** `323.19 / 367.93 = 0.8784`（**87.84%**）。`-race` 付きの値（88.06%）とほぼ同じである。
+
+##### PR-3（`-race` なし）
+
+```text
+== environment ==
+commit: 90961ad17b5821cbadcfe3f45ff773b7981db74e
+helper-commit: 90961ad17b5821cbadcfe3f45ff773b7981db74e
+os: Darwin 27.2.0 arm64 27.2.1
+cpu: Apple M3 Pro cores=12
+go: go version go1.27.1 darwin/arm64
+path-git: /Library/Developer/CommandLineTools/usr/bin/git git version 2.54.0 (Apple Git-157)
+path-bash: /opt/homebrew/bin/bash 5.3.15(1)-release
+bin-bash: /bin/bash 3.2.57(1)-release
+GOMAXPROCS: unset
+load: { 3.42 4.64 6.97 }
+branch: isseis/0141-test-spawn-reduction-07
+base: 5d59ec1f8c2bd2a5a5aa8c9671917737f1d5e6fe
+after: 1612f2f5c356b5cb85df13dc1d4579f3db147cff
+rounds: 3
+...
+median	cmd/fixprguard/main_test.go	base=14.34 ( 14.32 14.47 14.34)	after=14.32 ( 14.32 14.19 14.36)
+median	internal/coveragecompare/run_test.go	base=14.70 ( 14.64 14.82 14.70)	after=14.96 ( 15.29 14.64 14.96)
+median	internal/devguard/deadcode_test.go	base=14.53 ( 14.53 14.71 14.11)	after=14.51 ( 14.55 14.51 14.15)
+median	internal/devscripts/decide_launcher_test.go	base=61.65 ( 60.97 61.65 62.34)	after=61.48 ( 61.74 61.28 61.48)
+median	internal/devscripts/high_review_decision_test.go	base=9.27 ( 9.27 9.28 9.17)	after=6.70 ( 6.70 6.79 6.52)
+median	internal/devscripts/review_records_test.go	base=116.85 ( 116.85 117.67 115.96)	after=94.87 ( 94.87 94.47 95.58)
+median	internal/fixprguard/gitstate_test.go	base=10.81 ( 10.79 10.81 10.89)	after=10.70 ( 10.70 10.93 10.68)
+median	internal/fixprguard/worktree_flow_test.go	base=30.66 ( 30.76 30.66 30.18)	after=30.80 ( 31.15 30.80 30.75)
+median	internal/fixprroute/fixprroute_test.go	base=5.97 ( 5.91 6.00 5.97)	after=5.97 ( 5.92 5.97 5.97)
+median	internal/mergepr/mergemain_test.go	base=33.22 ( 32.70 33.32 33.22)	after=32.89 ( 33.03 32.89 32.74)
+median	internal/testsplit/boundary_test.go	base=18.47 ( 18.47 18.48 18.39)	after=18.50 ( 18.52 18.50 18.42)
+summary	base_sum=330.47	after_sum=305.70	ratio=0.9250 (92.50%)
+```
+
+| ファイル | BASE 3 回 (user+sys) | BASE 中央値 | AFTER 3 回 (user+sys) | AFTER 中央値 | 差分 (コア秒) |
+|---|---:|---:|---:|---:|---:|
+| `cmd/fixprguard/main_test.go` | 14.32 / 14.47 / 14.34 | 14.34 | 14.32 / 14.19 / 14.36 | 14.32 | -0.02 |
+| `internal/coveragecompare/run_test.go` | 14.64 / 14.82 / 14.70 | 14.70 | 15.29 / 14.64 / 14.96 | 14.96 | +0.26 |
+| `internal/devguard/deadcode_test.go` | 14.53 / 14.71 / 14.11 | 14.53 | 14.55 / 14.51 / 14.15 | 14.51 | -0.02 |
+| `internal/devscripts/decide_launcher_test.go` | 60.97 / 61.65 / 62.34 | 61.65 | 61.74 / 61.28 / 61.48 | 61.48 | -0.17 |
+| `internal/devscripts/high_review_decision_test.go` | 9.27 / 9.28 / 9.17 | 9.27 | 6.70 / 6.79 / 6.52 | 6.70 | -2.57 |
+| `internal/devscripts/review_records_test.go` | 116.85 / 117.67 / 115.96 | 116.85 | 94.87 / 94.47 / 95.58 | 94.87 | -21.98 |
+| `internal/fixprguard/gitstate_test.go` | 10.79 / 10.81 / 10.89 | 10.81 | 10.70 / 10.93 / 10.68 | 10.70 | -0.11 |
+| `internal/fixprguard/worktree_flow_test.go` | 30.76 / 30.66 / 30.18 | 30.66 | 31.15 / 30.80 / 30.75 | 30.80 | +0.14 |
+| `internal/fixprroute/fixprroute_test.go` | 5.91 / 6.00 / 5.97 | 5.97 | 5.92 / 5.97 / 5.97 | 5.97 | +0.00 |
+| `internal/mergepr/mergemain_test.go` | 32.70 / 33.32 / 33.22 | 33.22 | 33.03 / 32.89 / 32.74 | 32.89 | -0.33 |
+| `internal/testsplit/boundary_test.go` | 18.47 / 18.48 / 18.39 | 18.47 | 18.52 / 18.50 / 18.42 | 18.50 | +0.03 |
+| **合計** | | **330.47** | | **305.70** | **-24.77** |
+
+-   **PR-3 の割合:** `305.70 / 330.47 = 0.9250`（**92.50%**）。
+
+##### PR-4（`-race` なし）
+
+```text
+== environment ==
+commit: 90961ad17b5821cbadcfe3f45ff773b7981db74e
+helper-commit: 90961ad17b5821cbadcfe3f45ff773b7981db74e
+os: Darwin 27.2.0 arm64 27.2.1
+cpu: Apple M3 Pro cores=12
+go: go version go1.27.1 darwin/arm64
+path-git: /Library/Developer/CommandLineTools/usr/bin/git git version 2.54.0 (Apple Git-157)
+path-bash: /opt/homebrew/bin/bash 5.3.15(1)-release
+bin-bash: /bin/bash 3.2.57(1)-release
+GOMAXPROCS: unset
+load: { 4.09 4.42 5.15 }
+branch: isseis/0141-test-spawn-reduction-07
+base: d764424f18cdfcd34abf894b5b11dc4d986de6c6
+after: 55a1dd8d2dbad87e6becd5fec8d23a96053a4d69
+rounds: 3
+...
+median	cmd/fixprguard/main_test.go	base=14.42 ( 14.37 14.42 14.42)	after=12.66 ( 12.71 12.66 12.57)
+median	internal/coveragecompare/run_test.go	base=15.13 ( 15.13 15.02 15.41)	after=15.09 ( 14.85 15.09 15.21)
+median	internal/devguard/deadcode_test.go	base=14.54 ( 14.39 14.72 14.54)	after=14.67 ( 14.43 14.67 14.80)
+median	internal/devscripts/decide_launcher_test.go	base=62.19 ( 62.19 62.33 61.53)	after=62.21 ( 62.48 62.21 61.54)
+median	internal/devscripts/high_review_decision_test.go	base=6.73 ( 6.73 6.77 6.68)	after=6.79 ( 6.79 6.79 6.85)
+median	internal/devscripts/review_records_test.go	base=95.74 ( 95.80 95.72 95.74)	after=95.91 ( 96.61 95.91 94.88)
+median	internal/fixprguard/gitstate_test.go	base=11.04 ( 11.13 11.04 10.98)	after=9.51 ( 9.55 9.51 9.45)
+median	internal/fixprguard/worktree_flow_test.go	base=30.92 ( 30.85 31.12 30.92)	after=26.79 ( 27.01 26.79 26.69)
+median	internal/fixprroute/fixprroute_test.go	base=5.98 ( 5.97 6.01 5.98)	after=5.94 ( 6.01 5.94 5.94)
+median	internal/mergepr/mergemain_test.go	base=33.16 ( 33.36 33.16 32.91)	after=33.40 ( 32.84 33.40 33.57)
+median	internal/testsplit/boundary_test.go	base=18.56 ( 18.50 18.56 18.63)	after=18.51 ( 18.51 18.42 18.58)
+summary	base_sum=308.41	after_sum=301.48	ratio=0.9775 (97.75%)
+```
+
+| ファイル | BASE 3 回 (user+sys) | BASE 中央値 | AFTER 3 回 (user+sys) | AFTER 中央値 | 差分 (コア秒) |
+|---|---:|---:|---:|---:|---:|
+| `cmd/fixprguard/main_test.go` | 14.37 / 14.42 / 14.42 | 14.42 | 12.71 / 12.66 / 12.57 | 12.66 | -1.76 |
+| `internal/coveragecompare/run_test.go` | 15.13 / 15.02 / 15.41 | 15.13 | 14.85 / 15.09 / 15.21 | 15.09 | -0.04 |
+| `internal/devguard/deadcode_test.go` | 14.39 / 14.72 / 14.54 | 14.54 | 14.43 / 14.67 / 14.80 | 14.67 | +0.13 |
+| `internal/devscripts/decide_launcher_test.go` | 62.19 / 62.33 / 61.53 | 62.19 | 62.48 / 62.21 / 61.54 | 62.21 | +0.02 |
+| `internal/devscripts/high_review_decision_test.go` | 6.73 / 6.77 / 6.68 | 6.73 | 6.79 / 6.79 / 6.85 | 6.79 | +0.06 |
+| `internal/devscripts/review_records_test.go` | 95.80 / 95.72 / 95.74 | 95.74 | 96.61 / 95.91 / 94.88 | 95.91 | +0.17 |
+| `internal/fixprguard/gitstate_test.go` | 11.13 / 11.04 / 10.98 | 11.04 | 9.55 / 9.51 / 9.45 | 9.51 | -1.53 |
+| `internal/fixprguard/worktree_flow_test.go` | 30.85 / 31.12 / 30.92 | 30.92 | 27.01 / 26.79 / 26.69 | 26.79 | -4.13 |
+| `internal/fixprroute/fixprroute_test.go` | 5.97 / 6.01 / 5.98 | 5.98 | 6.01 / 5.94 / 5.94 | 5.94 | -0.04 |
+| `internal/mergepr/mergemain_test.go` | 33.36 / 33.16 / 32.91 | 33.16 | 32.84 / 33.40 / 33.57 | 33.40 | +0.24 |
+| `internal/testsplit/boundary_test.go` | 18.50 / 18.56 / 18.63 | 18.56 | 18.51 / 18.42 / 18.58 | 18.51 | -0.05 |
+| **合計** | | **308.41** | | **301.48** | **-6.93** |
+
+-   **PR-4 の割合:** `301.48 / 308.41 = 0.9775`（**97.75%**）。減ったのは、push 先を読む `git config --get` を消した `fixprguard` の 3 ファイル（`worktree_flow_test.go` -4.13、`cmd/fixprguard/main_test.go` -1.76、`gitstate_test.go` -1.53）である。見込み（約 -13 コア秒）より小さいのは、見込みが `-race` 付きの起動 1 回あたりの CPU で見積もったためと読む（`-race` は git の子プロセスを膨らませないが、見込みの単価はテストのプロセスの CPU を含んでいた）。
+
+##### このタスクの割合（AC-06）
+
+-   **積:** `0.8784 × 0.9250 × 0.9775 = 0.7942`（**約 79.4%**）。目標の 75% に届かなかった。
+-   **人の判断（2026-12-14）:** ステップ 4-5 のとおり PR を作る前に諮った。人は、実測を受け入れて目標を 80% にし、予備の手段（`testsplit` の `go list` をまとめる、約 -10 コア秒。足しても見込みは約 76.8%）を足さないと決めた（1.3.4 の決定 2）。80% 以下なので、AC-06 を満たす。
+
+##### PR-4 の起動の内訳（AC-08、BASE `d764424f` と AFTER `55a1dd8d`）
+
+| ファイル | 側 | 末端数 | 総起動 (wrapper) | 1 ケースあたり | コマンド別内訳 | 起動元 (trace の区分 パッケージ:数) |
+|---|---|---:|---:|---:|---|---|
+| `cmd/fixprguard/main_test.go` | BASE | 244 | 1871 | 7.7 | git:1869, env:2 | test cmd/fixprguard:211・tool internal/fixprguard:1649 |
+| `cmd/fixprguard/main_test.go` | AFTER | 244 | 1538 | 6.3 | git:1536, env:2 | test cmd/fixprguard:211・tool internal/fixprguard:1316 |
+| `internal/coveragecompare/run_test.go` | BASE | 41 | 1363 | 33.2 | git:1363 | shared internal/snapshottest:5・test internal/coveragecompare:313・tool internal/coveragecompare:1105 |
+| `internal/coveragecompare/run_test.go` | AFTER | 41 | 1363 | 33.2 | git:1363 | shared internal/snapshottest:5・test internal/coveragecompare:314・tool internal/coveragecompare:1106 |
+| `internal/devguard/deadcode_test.go` | BASE | 23 | 149 | 6.5 | cat:42, mktemp:31, go:31, make:19, rm:16, deadcode:10 | test internal/devguard:24 |
+| `internal/devguard/deadcode_test.go` | AFTER | 23 | 149 | 6.5 | cat:42, mktemp:31, go:31, make:19, rm:16, deadcode:10 | test internal/devguard:24 |
+| `internal/devscripts/decide_launcher_test.go` | BASE | 23 | 1816 | 79.0 | git:665, env:508, mkdir:348, rm:83, ls:57, bash:38, id:28, mktemp:28, touch:27, go:25, cat:4, find:3, chmod:1, sleep:1 | shared internal/snapshottest:9・test internal/devscripts:215・test internal/godepstest:5 |
+| `internal/devscripts/decide_launcher_test.go` | AFTER | 23 | 1815 | 78.9 | git:665, env:508, mkdir:348, rm:83, ls:57, bash:38, id:28, mktemp:28, touch:27, go:25, cat:4, find:3, chmod:1 | shared internal/snapshottest:9・test internal/devscripts:215・test internal/godepstest:4 |
+| `internal/devscripts/high_review_decision_test.go` | BASE | 44 | 551 | 12.5 | git:551 | shared internal/snapshottest:115・test internal/devscripts:80・tool internal/decide:357 |
+| `internal/devscripts/high_review_decision_test.go` | AFTER | 44 | 551 | 12.5 | git:551 | shared internal/snapshottest:115・test internal/devscripts:80・tool internal/decide:358 |
+| `internal/devscripts/review_records_test.go` | BASE | 347 | 7915 | 22.8 | git:7909, tr:4, true:2 | shared internal/snapshottest:1239・test internal/devscripts:786・tool internal/decide:5892 |
+| `internal/devscripts/review_records_test.go` | AFTER | 347 | 7915 | 22.8 | git:7909, tr:4, true:2 | shared internal/snapshottest:1238・test internal/devscripts:786・tool internal/decide:5887 |
+| `internal/fixprguard/gitstate_test.go` | BASE | 93 | 1244 | 13.4 | git:1244 | test internal/fixprguard:111・tool internal/fixprguard:1125 |
+| `internal/fixprguard/gitstate_test.go` | AFTER | 93 | 968 | 10.4 | git:968 | test internal/fixprguard:112・tool internal/fixprguard:852 |
+| `internal/fixprguard/worktree_flow_test.go` | BASE | 56 | 4122 | 73.6 | git:4096, sed:26 | test internal/fixprguard:171・tool internal/fixprguard:3947 |
+| `internal/fixprguard/worktree_flow_test.go` | AFTER | 56 | 3374 | 60.2 | git:3352, sed:22 | test internal/fixprguard:173・tool internal/fixprguard:3187 |
+| `internal/fixprroute/fixprroute_test.go` | BASE | 69 | 443 | 6.4 | git:443 | shared internal/snapshottest:3・test internal/fixprroute:201・tool internal/fixprroute:239 |
+| `internal/fixprroute/fixprroute_test.go` | AFTER | 69 | 443 | 6.4 | git:443 | shared internal/snapshottest:3・test internal/fixprroute:201・tool internal/fixprroute:239 |
+| `internal/mergepr/mergemain_test.go` | BASE | 95 | 3711 | 39.1 | git:3711 | shared internal/snapshottest:136・test internal/mergepr:519・tool internal/mergepr:3064 |
+| `internal/mergepr/mergemain_test.go` | AFTER | 95 | 3711 | 39.1 | git:3711 | shared internal/snapshottest:136・test internal/mergepr:520・tool internal/mergepr:3063 |
+| `internal/testsplit/boundary_test.go` | BASE | 5 | 304 | 60.8 | git:200, go:104 | test internal/godepstest:1・test internal/testsplit:8・tool internal/testsplit:98 |
+| `internal/testsplit/boundary_test.go` | AFTER | 5 | 304 | 60.8 | git:200, go:104 | test internal/godepstest:1・test internal/testsplit:7・tool internal/testsplit:98 |
+
+-   **AC-08 の読み:** 減ったのは `fixprguard` の 3 ファイルの、ツールの側の `git config` だけである（`cmd/fixprguard/main_test.go` 499 → 166、`gitstate_test.go` 433 → 157、`worktree_flow_test.go` 1,106 → 362。計 1,353 回減）。見込み（約 1,300 回）と合う。`mergemain_test.go` の `git config`（340）は `mergepr` の読み取りで、変わらない。ほかのファイルの差は数件で、上の計測と同じく、並列のテストの順序や起動スクリプトの中のコマンドによる。
+
+-   **AC-09 CI の記録（PR-4）:** PR を作った後に足す。
+
+##### 全体の CPU 時間（H-05、`-race` なし）
+
+```text
+== BASE ==
+== environment ==
+commit: d764424f18cdfcd34abf894b5b11dc4d986de6c6
+helper-commit: 90961ad17b5821cbadcfe3f45ff773b7981db74e
+os: Darwin 27.2.0 arm64 27.2.1
+cpu: Apple M3 Pro cores=12
+go: go version go1.27.1 darwin/arm64
+path-git: /Library/Developer/CommandLineTools/usr/bin/git git version 2.54.0 (Apple Git-157)
+path-bash: /opt/homebrew/bin/bash 5.3.15(1)-release
+bin-bash: /bin/bash 3.2.57(1)-release
+GOMAXPROCS: unset
+load: { 4.13 4.53 4.65 }
+load before round 1: 3.91
+overall	1	318.64	482.64	d764424f18cdfcd34abf894b5b11dc4d986de6c6
+== AFTER ==
+== environment ==
+commit: 55a1dd8d2dbad87e6becd5fec8d23a96053a4d69
+helper-commit: 90961ad17b5821cbadcfe3f45ff773b7981db74e
+os: Darwin 27.2.0 arm64 27.2.1
+cpu: Apple M3 Pro cores=12
+go: go version go1.27.1 darwin/arm64
+path-git: /Library/Developer/CommandLineTools/usr/bin/git git version 2.54.0 (Apple Git-157)
+path-bash: /opt/homebrew/bin/bash 5.3.15(1)-release
+bin-bash: /bin/bash 3.2.57(1)-release
+GOMAXPROCS: unset
+load: { 28.85 15.41 9.02 }
+load before round 1: 3.79
+overall	1	308.83	460.83	55a1dd8d2dbad87e6becd5fec8d23a96053a4d69
+```
+
+-   **値:** 列は回、user、sys（コア秒）、コミットである。BASE は `318.64 + 482.64 = 801.28`、AFTER は `308.83 + 460.83 = 769.66` コア秒で、約 31.6 コア秒（約 3.9%）減った。
+-   **注記:** 1 回ずつの計測なので、ぶれを含む。AFTER の始めの前には、ほかの処理で負荷平均が 28.85 まで上がり、`measure.sh` が 3.79 に下がるまで待ってから測った。全体の CPU 時間は目標にしない（要件書 2.3）。
 
 ### 7.2. 名前の集まりの記録（AC-10・AC-14・AC-15）
 
@@ -1452,6 +1705,29 @@ packages: ./cmd/chief ./cmd/ciskip ./cmd/coveragecompare ./cmd/decide ./cmd/fixp
 names: PASS
 ```
 
+
+#### PR-4（BASE `d764424f18cdfcd34abf894b5b11dc4d986de6c6` → AFTER `90961ad17b5821cbadcfe3f45ff773b7981db74e`）
+
+-   **比べた組:** BASE は `origin/main` を取り込んだ後の merge-base、AFTER は走らせた時点の HEAD である。AFTER は、F-002 の AFTER（`55a1dd8d`）とタスクのディレクトリの下だけが異なる。
+-   **走らせたパッケージの算出（AC-10 の 4 区分、ステップ 1-2）:**
+    1.  **対象のテストのパッケージ（8）:** PR-2 と同じ 8 パッケージ。
+    2.  **変えた補助の関数を使うテストのパッケージ（0）:** PR-4 が変えた補助（`internal/gitstate/test_helpers.go`、`internal/fixprguard/test_helpers_git.go`）は、それぞれのパッケージの中だけで使う。
+    3.  **PR-4 がテストを変えたパッケージ（2）:** `internal/fixprguard`・`internal/gitstate`（`git diff --name-only d764424f..HEAD -- '*.go'` のディレクトリ）。
+    4.  **PR-4 が変えたツールのパッケージに依るテストのパッケージ（10）:** `go list -tags test -test -f '{{.ImportPath}} {{join .Deps " "}}' ./...` の出力から、依存に `internal/gitstate` か `internal/fixprguard` を含むパッケージを選んだ。
+    -   **4 区分の和集合（計 14 パッケージ）:** 下の出力の `packages:` の行のとおり。
+-   **名前の対応:** `--map`・`--deleted`・`--added` は渡していない（PR-4 はテストを移さず、消していない。足したテストはどれも BASE にない最上位の関数で、`names.sh` は BASE にない最上位の関数を比べない）。
+-   **`_checks/names.sh` の結果（作業ツリーで走らせた）:** `FAIL`。`TestBatchClosedOnEveryPath`（`internal/decide`。このタスクが変えていない `origin/main` のテスト）の 11 のサブテストの名前が、BASE と AFTER で違った。名前の末尾に、そのテストが実行ごとに作る merge-base のコミットの ID の先頭 4 桁（`origin/main_<4 桁>`）が入るためである（例: `TestBatchClosedOnEveryPath/merge-gate_origin/main_318b`）。どちらの側にも 11 件ずつ欠けと余りが出て、ほかの違いはなかった。
+-   **写しで走らせ直した結果:** 作業ツリーの外の写し（`names.sh` の 153 行めの名前の置き換えに `gsub("origin/main_(?!1111)[0-9a-f]{4}$"; "origin/main_<MB>")` を足し、一時ディレクトリを消さないようにしたもの）で走らせた。人に諮り、写しの `PASS` を記録すると判断した（2026-12-14）。`_checks/names.sh` は変えていない（変えると壊し確認と記録をやり直すことになる）。
+    -   **負荷による失敗:** 写しの初めの 3 回は、BASE か AFTER の `go test` が `TestWorktreeStateDeadline`（`internal/decide`。このタスクが変えていない `origin/main` のテスト。7.3 の PR-3 の記録と同じもの）で失敗して止まった（1 分の負荷平均が約 20〜38 のとき）。負荷が 4.0 以下に下がってから走らせた 4 回めが下である。
+
+```text
+compared_top_funcs=1375 base_pass=8644 base_skip=0
+base: d764424f18cdfcd34abf894b5b11dc4d986de6c6
+after: 90961ad17b5821cbadcfe3f45ff773b7981db74e
+packages: ./cmd/chief ./cmd/decide ./cmd/fixprguard ./internal/chief ./internal/chief/paneinput ./internal/coveragecompare ./internal/decide ./internal/devguard ./internal/devscripts ./internal/fixprguard ./internal/fixprroute ./internal/gitstate ./internal/mergepr ./internal/testsplit
+names: PASS
+```
+
 ### 7.3. カバレッジの比べの記録（AC-11・AC-12）
 
 #### PR-2（AC-12: テストのみを変更したコミット範囲）
@@ -1549,6 +1825,41 @@ toolchain go1.27.1
 tests     base 2368 head 2368
 files     base 260 head 260
 functions base 3397 head 3397
+deleted   0
+no compared function lost coverage
+coverage-compare: PASS
+```
+
+
+#### PR-4（AC-12: テストだけを変えたコミット範囲）
+
+PR-4 には、テストだけを変えたコミットの範囲が 2 つある。どちらも、`_checks/` の Go のファイルを変えていない。比べは、作業ツリーの外のクローンを head に取り出して走らせた。
+
+-   **1 つめの範囲:** `c51c4676e6638ca9b789b544f17a613f7ba44e10..bcae2c57754c294ec9d79e2a3ce5a7ed12f7317c`（ステップ 4-2 の守りのテストのコミット `bcae2c57`）。
+
+```text
+target    make coverage-compare BASE="c51c4676"
+base      c51c4676e6638ca9b789b544f17a613f7ba44e10
+head      bcae2c57754c294ec9d79e2a3ce5a7ed12f7317c tree 6f714970937e5bf54b117a272553c90e3139267d
+toolchain go1.27.1
+tests     base 2422 head 2424
+files     base 262 head 262
+functions base 3486 head 3486
+deleted   0
+no compared function lost coverage
+coverage-compare: PASS
+```
+
+-   **2 つめの範囲:** `f3a3e11e807fc1e96b2b06ebd9383c9ed6cae138..c7fbf4cf72bca7417da604ce1a420d9718815cac`（PR を作る前のレビューの指摘で直した、テストだけのコミット `c7fbf4cf`）。
+
+```text
+target    make coverage-compare BASE="f3a3e11e"
+base      f3a3e11e807fc1e96b2b06ebd9383c9ed6cae138
+head      c7fbf4cf72bca7417da604ce1a420d9718815cac tree a2ba99c46d77148cbac98b3e0ae74b861eaae6a6
+toolchain go1.27.1
+tests     base 2427 head 2427
+files     base 262 head 262
+functions base 3488 head 3488
 deleted   0
 no compared function lost coverage
 coverage-compare: PASS
@@ -5896,7 +6207,50 @@ unchanged: PASS
 
 -   **AC-13（PR-3）:** PR-3 は、今のテストの準備の流れを変えていない。足したテストの前提の検査（`TestObjectReadAmbiguousPrefix` の共有する接頭辞の確かめと、2 つめのオブジェクトのない対照など）は、それぞれのコミット（`d35d21e4`・`b603ad36`）のメッセージに、守りを取り除いて失敗することとあわせて書いた。
 
-（PR-4 の記録は実装 PR の `/runplan` がここに追記する）
+
+#### PR-4 の差分確認（AC-13・AC-16・AC-18・AC-19・AC-22）
+
+-   **`_checks/unchanged.sh` の実行と出力（AC-16・AC-18・AC-19）:**
+    -   Merge-base: `d764424f18cdfcd34abf894b5b11dc4d986de6c6`
+    -   Compared commit: `5e970b3ff21554d9af4712e4ea69923d8b94cea8`（F-002 の AFTER `55a1dd8d` と、タスクのディレクトリの下だけが異なる）
+    -   実行コマンド: `bash docs/tasks/0141_test_spawn_reduction/_checks/unchanged.sh d764424f18cdfcd34abf894b5b11dc4d986de6c6 5e970b3ff21554d9af4712e4ea69923d8b94cea8`
+    -   取り込みの前の merge-base `d4df3540` と、その時の head でも、`unchanged: PASS` だった。
+
+````text
+base: d764424f18cdfcd34abf894b5b11dc4d986de6c6
+head: 5e970b3ff21554d9af4712e4ea69923d8b94cea8
+makefile_and_workflows: unchanged
+const_protocol: unchanged (3 declarations)
+decide_test_files (19):
+  internal/decide/adr_candidates_test.go
+  internal/decide/decide_test.go
+  internal/decide/fixpr_route_test.go
+  internal/decide/harness_mapping_test.go
+  internal/decide/high_review_test.go
+  internal/decide/memo_test.go
+  internal/decide/merge_compute_test.go
+  internal/decide/model_families_test.go
+  internal/decide/object_batch_test.go
+  internal/decide/object_read_guard_test.go
+  internal/decide/relay_inputs_test.go
+  internal/decide/review_records_test.go
+  internal/decide/worktree_state_test.go
+  internal/devscripts/adr_candidates_docs_test.go
+  internal/devscripts/decide_launcher_test.go
+  internal/devscripts/fixture_cache_test.go
+  internal/devscripts/gitfixture_helpers_test.go
+  internal/devscripts/high_review_decision_test.go
+  internal/devscripts/review_records_test.go
+== decide test diff hunks ==
+(no diff)
+unchanged: PASS
+````
+
+-   **並列の度合い（AC-16）:** `git diff d764424f..HEAD -- '*_test.go'` を読んだ。`t.Parallel()` を消した行はない（足した行は、新しいテストの 9 行）。BASE にあった最上位のテスト関数とサブテストは、消しも移しもしていない。既定から外す条件（`t.Skip`・`testing.Short`）と待ち（`time.Sleep`・同期の仕組み・`TestMain`）も足していない（`git diff d764424f..HEAD -- '*.go'` の足した行を探して確かめた）。
+-   **ケースの前提の検査（AC-13）:** PR-4 が変えた既存のテストのファイルは、`internal/fixprguard/configlist_test.go`（`configListDigest` の戻り値が 1 つ増えたことに合わせた呼び方の変更だけ）と `internal/gitstate/configlist_test.go`（テストを足しただけで、消した行はない）である。補助の変更は、`internal/gitstate/test_helpers.go` の `runGit` を、コマンドを作る `gitCmd` と分けたこと、`internal/fixprguard/test_helpers_git.go` の古いコメントを直したことである。既存のケースの前提の検査は変えていない。
+-   **`fixprguard` の契約（AC-18）:** 引数・出力・終了コードを変えていない（7.8）。`const Protocol` の宣言は 3 つとも変わっていない（上の出力）。ガイドと手順の文書は変えていない。
+-   **`decide` のテスト（AC-19）:** `decide` のテストのファイル（19）に差分はない（上の出力の `(no diff)`）。
+-   **AFTER の `make test` と `make lint`（AC-22）:** `5e970b3f`（F-002 の AFTER `55a1dd8d` とタスクのディレクトリの下だけが異なる）で、`make test` が終了コード 0 で終わり（`make test-parse-norace` を含む）、`make lint` が `0 issues.` と終了コード 0 で終わった（2026-12-14）。
 
 ### 7.5. 一時スクリプトの記録（`_checks/measure.sh`・`listtests.go`・`forkorigin.go`）
 
@@ -5915,7 +6269,8 @@ unchanged: PASS
     -   ステップ 1-4（選定のコミット）と、PR ごとに、PR を作る前（ステップ 2-9・3-8・4-5）に、人が機械を空けた後に `/runplan` が実行する。
     -   記録の後に、タスクのディレクトリの外のファイルが変わったとき（レビューの直し、`origin/main` の取り込み）は、変えた人が人に尋ねてから実行し直す。スクリプトが変わったときは、壊し確認もやり直す（`requirements_process.md` の「Temporary script record」の「Rewriting」）。
 -   **テスト:** コミットしない。
--   **壊し確認の記録:** コミット `9351ea357c5de5cf105c98081f3c7ce54e06876f` の内容で、8 つの判定すべてが壊しで失敗すること（終了コード 1）を確かめた。
+-   **壊し確認の記録:** コミット `1c36ad9d903b253995f3d298ad738568b14d0d14`（`-race` を外した版、1.3.4）の内容で、正常系が通ることと、8 つの判定すべてが壊しで失敗すること（終了コード 1）を確かめた（2026-12-14）。前の記録（コミット `9351ea357c5de5cf105c98081f3c7ce54e06876f`）は、この記録で置き換えた。
+    -   **正常系:** `CHECK_PKGS=github.com/isseis/yt2column/internal/fixprroute` で `files` を 1 巡走らせ、終了コード 0 で 2 ファイルの行を出した。作ったテストのバイナリの `go version -m` は `build -tags=test` だけを持ち、`-race` を持たない。
     -   **作業ツリーがきれいであること（前と後）:** 作業ツリーに未追跡ファイルを置いた状態で `files` を実行し、`the work tree is not clean (before)` で失敗（exit 1）。
     -   **作業ツリーの外にコピーしたスクリプトと補助から走ること:** 出力先に作業ツリー内のパスを渡した `select` が `path must be outside every git worktree` で失敗（exit 1）。また `MEASURE_WORKTREE_ROOT` を設定して作業ツリー内の `measure.sh` を直接起動した実行も同じ理由で失敗（exit 1）。
     -   **ロードアベレージが、待てる時間のうちに閾値以下になること:** `vm.loadavg` に `{ 99.00 99.00 99.00 }` を返す偽の `sysctl` を `PATH` の先頭に置き、`MEASURE_LOAD_TIMEOUT=1 MEASURE_LOAD_POLL=1` で `files` を実行し、`1-minute load average (99.00) stayed above 4.0 for 1s` で失敗（exit 1）。
@@ -5923,7 +6278,10 @@ unchanged: PASS
     -   **選んだ関数がすべて `pass` で終わること:** `PATH` から `deadcode` のディレクトリを外して `internal/devguard/deadcode_test.go` の `TestMakeDeadcodeScope`（skip する）を `f002` で実行し、`TestMakeDeadcodeScope did not pass` で失敗（exit 1）。
     -   **バイナリと関数の一覧のコミットが、取り出したコミットと同じであること:** 出力先の `commits/<oid>/commit.txt` に別のコミット ID を書いた状態で `files` を実行し、`commit marker (...) does not match checked-out commit` で失敗（exit 1）。
     -   **トレースに事象があること:** 空入力（`/dev/null`）を `forkorigin.go` に渡し、`forkorigin: FAIL: no trace events in input` で失敗（exit 1）。
-    -   **どの終わり方でも元のブランチに戻っていること:** 現在の記録（コミット `9351ea357c5de5cf105c98081f3c7ce54e06876f`）では、想定と異なるブランチ名を渡した `f002` が `HEAD is on branch ...; expected wrong-branch` で失敗し、BASE を detached HEAD で取り出した後に存在しない関数名で失敗させた `f002` が終了コード 1 で終了した後に `HEAD` が元のブランチ `isseis/0141-test-spawn-reduction-04` へ戻っていることを確かめている。復帰の順序を直した `measure.sh` のコミットで取り直し、そのとき、元のブランチへの復帰そのものが失敗する場合を作って、復帰の判定がその失敗を報告することも確かめて、この項目を結果に置き換える。
+    -   **どの終わり方でも元のブランチに戻っていること:** 次の 3 つを確かめた。
+        -   想定と異なるブランチ名を渡した `f002` が `HEAD is on branch ...; expected wrong-branch` で失敗（exit 1）。
+        -   BASE（`HEAD^`）を detached HEAD で取り出した後に、存在しない関数名で `unknown function ...` と失敗させた `f002` が、終了コード 1 で終わった後に、`HEAD` が元のブランチ `isseis/0141-test-spawn-reduction-07` の元のコミットに戻っていた。
+        -   同じ失敗で、元のブランチへの `checkout` だけを断る偽の `git` を `PATH` の先頭に置くと、`failed to restore branch isseis/0141-test-spawn-reduction-07` を報告して終了コード 1 で終わった（`HEAD` は BASE の detached のまま残り、手で戻した）。
 -   **実行の記録:** （7.1 に置く）
 
 ### 7.6. 一時スクリプトの記録（`_checks/names.sh`）
@@ -6710,7 +7068,75 @@ cmdtrace: FAIL: 31 trace mismatch(es)
 
 ### 7.8. `fixprguard` のツールのコミットの記録（PR-4、AC-17・AC-20・AC-21）
 
-（`/runplan` が書く。ステップ 4-1 の洗い直しの結果。守りのテストの一覧、ツールのコミットごとのカバレッジとコマンドの並びの比べの出力、差分を読んだ結果）
+#### ステップ 4-1 の洗い直し（`origin/main` `c51c4676`）とステップ 4-5 の洗い直し（`origin/main` `d764424f`）
+
+-   **`internal/gitstate` を使うパッケージ:** どちらの時点でも、`internal/gitstate` を取り込むのは `cmd/fixprguard`（`docs_test.go` だけ）、`internal/decide`（`worktree_state.go`）、`internal/fixprguard` の 3 つである。`internal/decide` は `ParseConfigList` を `ConfigValuesOnly` で呼び、`ConfigItem.BranchName` だけを読む（`internal/decide/worktree_state.go:733`）。AC-10 と AC-17 で走らせるパッケージに足すものはない。
+-   **`c51c4676..d764424f` の変化:** `internal/gitstate`・`internal/decide` は変わっていない。`internal/fixprguard` と `cmd/fixprguard` には、0158（`pr-state` のサブコマンド、PR の head の読み取り）と 0159（`mentions` の並行の読み取り）と 0156（テストの `GCPercent`）が入った。どれも push 先、`CheckState`、`internal/gitstate` を使わない。取り込みは衝突しなかった。
+-   **`CLAUDE.md` の例外の文:** `internal/gitstate` の例外（`CLAUDE.md:682`）は、`ParseConfigList` と `ConfigItem.BranchName` が名前を読むことを書き、値を読むことを書いていなかった。ステップ 4-3 は、この文に `LastValue` を足した。`d764424f` までに `main` が変えた `CLAUDE.md` の行は、テストのコマンドの説明だけで、この文に触れない。
+-   **設計書 3.5.3 の表の守りのテスト:** 「求めた先に `ls-remote` と `push` を向ける」以下の行のテスト（`TestBaselineDetectsChange` の remote_moved、`TestPushRechecks`、`TestPushExplicitRefspec`、`TestPushFailure`、`TestConfigListUnreadable`、`TestConfigListFailure`、`TestConfigListFailureKinds`、`TestGitNotLaunchedAfterConfigChange`、`TestConfigFileTypeCheckedBeforeGit`、`TestParseConfigListRejects`、`TestConfigListDigestRejects`、`TestGitCallTimeouts`）は、どれもある。git の呼び出しの数をそのまま確かめるテストはない。「なし（足す）」の 5 つは、ステップ 4-2 で足した（下）。
+
+#### ステップ 4-2 で足した守りのテスト（コミット `bcae2c57`）
+
+テストだけのコミットである。どのテストも、`origin` 以外の 3 つの remote（bare のリポジトリ）を置き、`branch.feature` の節を消したリポジトリで確かめる。足したテストのそれぞれについて、守りを作業ツリーで一時的に取り除くと失敗することを確かめ、結果をコミットのメッセージに書いた。
+
+-   **`TestPushTarget`（`internal/fixprguard/push_target_test.go`）:** 優先の順序（`pushRemote`・`pushDefault`・`branch.remote`・`origin`）、空の値を飛ばすこと、最後の値、空のサブセクションの `remote..pushdefault` を `remote.pushDefault` と読まないこと、名前の項目がないときに次へ進むことの 9 行。HEAD を、求めるべき remote だけに置く。そのため、違う remote を選ぶと baseline の確かめで止まる。push の後に、HEAD が求めた remote にだけあることも確かめる。
+-   **`TestPushTargetRejectsName`:** `.` の `pushRemote`、`-` で始まる `pushDefault`、LF を含む `branch.remote` の 3 行。どの行も、優先の低い設定に正しい名前を置く。baseline が `ErrGitFailed` で止まること、`ls-remote` が走らないことを確かめる（baseline は push しない。レビューの修正 `c7fbf4cf` で、走りえない push の確かめを外した）。
+-   **BASE で git が担っていた守り:** 最後の値と空のサブセクションは、BASE では `git config --get` が担っていた。取り除けないので、そう書き、ステップ 4-4 の後のコードで確かめた（下）。
+-   **NUL を含む名前:** 設計書 3.5.3 は「LF や NUL を含む名前を拒む」とするが、NUL を含む名前のテストはない。BASE の `git config --get` の出力も、ステップ 4-4 の後の `git config --list -z` の値も、NUL を含みえないので、この拒否には届かない。拒否は、安い守りとして残した。
+
+#### ステップ 4-3・4-4 のミューテーションテスト
+
+結果は、それぞれのコミット（`733b5d34`・`f3a3e11e`）のメッセージにある。どちらも、取り除いたすべての守りでテストが失敗した。ステップ 4-4 では、BASE で git が担っていた守り（最後の値、空のサブセクション）も、取り除くと失敗することを確かめた。
+
+#### 足したテストの重なり（PR を作る前のレビュー）
+
+-   **`TestResolvePushTargetMatchesGitConfigGet` と `TestLastValueMatchesGitConfigGet`:** 前者の 10 行のうち 7 行は、後者と同じ場合を本物の `git config --get` と比べる。前者は、`fixprguard` の git の実行の手段（`cmdrunner.GitHardening` と `fixprguardtest` の環境）での一覧を、3 つの設定の優先の順序と合わせて確かめるので、残した。
+-   **`TestPushTarget` と `TestResolvePushTargetMatchesGitConfigGet`:** 最後の値・空の値・空のサブセクションの行が重なる。`TestPushTarget` は、ステップ 4-4 の前に足した守りのテスト（AC-20）で、`ls-remote` と `push` の向かう先を確かめる唯一のテストなので、残した。
+-   **見送った指摘:** `CheckAfterBaseline` のコメント（`internal/fixprguard/worktree.go:791-794`）の「push 先を読まない」は、この PR の前から不正確である（今も前も、比べた一覧から push 先を求め、拒む名前で止まる）。ツールのコミットが増えるので、この PR では直さない。
+
+#### ツールのコミットのカバレッジの比べ（`_checks/toolcover.go`、AC-17）
+
+-   **ステップ 4-3（`bcae2c57` → `733b5d34`）:** `internal/gitstate` と、それを使う `internal/decide`・`internal/devscripts`、`internal/fixprguard`・`cmd/fixprguard` で比べた。
+
+```text
+base: bcae2c57754c294ec9d79e2a3ce5a7ed12f7317c
+after: 733b5d34207764779ff8b89a3f94883715081014
+pkgs: ./internal/gitstate ./internal/decide ./internal/devscripts ./internal/fixprguard ./cmd/fixprguard
+functions: changed=2 new=2 unchanged=1142 deleted=0
+toolcover: PASS
+```
+
+-   **ステップ 4-4（`733b5d34` → `f3a3e11e`）:** 消えた 2 関数は、消した `gitConfig` と、メソッドから関数に変えた `resolvePushTarget` である（新しい 2 関数の 1 つが、関数の `resolvePushTarget`、もう 1 つが `checkState`）。
+
+```text
+base: 733b5d34207764779ff8b89a3f94883715081014
+after: f3a3e11e807fc1e96b2b06ebd9383c9ed6cae138
+pkgs: ./internal/fixprguard ./cmd/fixprguard
+functions: changed=4 new=2 unchanged=706 deleted=2
+deleted: internal/fixprguard::(*Worktree).gitConfig
+deleted: internal/fixprguard::(*Worktree).resolvePushTarget
+toolcover: PASS
+```
+
+#### ツールのコミットのコマンドの並びの比べ（`_checks/cmdtrace.sh`、AC-17）
+
+2 つのツールのコミットのどちらでも `FAIL` した。人に諮り、下の分析をもとに、ツールの振る舞いの違いではないと判断した（2026-12-14）。
+
+-   **ステップ 4-4（`733b5d34` → `f3a3e11e`、`internal/fixprguard`・`cmd/fixprguard`）:** `commands: base1=3300 base2=3300 after=3300 groups=498 nondeterministic=58`、`cmdtrace: FAIL: 57 trace mismatch(es)`。57 件はすべて「順序が決まらないまとまりが BASE の 2 回の間で違う」もので（`TestRelayRecordRefuses`・`TestRelayRunThrough`・`TestRelaySection*` などの作業ツリー）、BASE と AFTER の間だけの違いはない。
+    -   **記録を残した比べ:** 記録を消さないように変えた `cmdtrace.sh` の写しで走らせ直した（同じ数、同じ `FAIL`）。3 回の記録のそれぞれで、状態の要約を除き、一時ディレクトリの番号、40 桁と 12 桁の ID、relay の prompt ID（実行ごとの乱数）を同じ記号に置き換えて並べ替えると、3,300 のコマンド（道具、作業ディレクトリ、引数、終了コード、push したかどうか）は 3 回とも一致した。`ls-remote` と `push` の引数も同じである。残る違いは、実行ごとに時刻が変わるコミットの ID から来る、状態の要約だけである（BASE の 2 回の間でも同じだけ違う）。
+-   **ステップ 4-3（`bcae2c57` → `733b5d34`、5 パッケージ）:** `commands: base1=7614 base2=7614 after=7614 groups=1008 nondeterministic=70`、`cmdtrace: FAIL: 80 trace mismatch(es)`。不一致の種類は、7.7 の PR-3 の分析と同じである。
+    -   順序が決まらないまとまりの、BASE の 2 回の間の違い（60 件。relay のテストの作業ツリーと `yt2column-snapshots`）。
+    -   一時ディレクトリの番号と `TMPDIR=<n>` による有無の不一致（`TestDevscriptsFastImportMatchesLegacy`・`TestFixtureSnapshotsMatchRebuilt`・`TestRecomputedSameTmpDir`、16 件）。
+    -   決まったまとまりの違いのうち、`<ROOT>/internal/decide`（`git version` の行）、`TestDecideLauncherRealDecide`（ソースをコピーするフィクスチャ）、`TestReviewRecordsCrossCheck` の 2 つの並列のサブテスト（4 件）。
+    -   ステップ 4-3 は、どのツールも呼ばない関数を足し、`ParseConfigList` が値を保つようにするだけで、コマンドを足しも変えもしない。
+
+#### 書き込みとネットワークの経路の差分を読んだ結果（AC-17・AC-21）
+
+-   **ステップ 4-3（`733b5d34`）:** `internal/gitstate` は git を起動しない。`ConfigKey`・`LastValue` を足し、`ParseConfigList` が各項目の変数の名前と値を保つ（一覧のバイトを共有し、長さで切る）ようにしただけである。`internal/decide` の `worktree-state` は `LastValue` を呼ばず、読むもの（`BranchName`）は変わらない。
+-   **ステップ 4-4（`f3a3e11e`）:** 消えたのは、push 先を読む 3 つの `git config --get` だけである。`ls-remote` と `push` は、同じ場所で同じ引数で呼ぶ。
+    -   **読む一覧（AC-21）:** push 先を求める項目は、`baselineOf` では、そこで要約を作った `configListDigest` の結果だけから、`compareStateWith` では、`checkState` が baseline の要約と一致を確かめた後に返す項目だけから来る。どちらの経路も、比べた一覧のほかから項目を読まない。
+    -   **呼び出し元:** `Push`・`PushAfterBaseline`・`CheckAfterBaseline`、relay の take と section、`inspect` と `finish` の `compareState` は、どれもこの 2 つの関数を通る。公開の `CheckState` の形は変えていない。
+-   **PR を作る前のレビューの修正（`c7fbf4cf`）:** テストだけを変え、ツールのコードを変えない。
 
 ### 7.9. 一時スクリプトの記録（`_checks/toolcover.go`）
 
@@ -6780,7 +7206,7 @@ cmdtrace: FAIL: 31 trace mismatch(es)
 
 ## 8. 成功基準 (Success Criteria)
 
--   **機能:** このタスクの割合が 75% 以下である（AC-06）。届かないときは、人に諮った結果がある。
+-   **機能:** このタスクの割合が 80% 以下である（AC-06）。届かないときは、人に諮った結果がある。
 -   **品質:** 名前の集まり、カバレッジ、前提の検査、ツールの守りが保たれている（AC-10〜AC-17・AC-20）。PR-4 の AFTER で `make test` と `make lint` が通る（AC-22）。
 -   **セキュリティ:** `decide` と `fixprguard` の守りと隔離が変わらない（設計書 5 章、AC-20）。ネットワークのコマンドの種類・呼び方・回数・順序が変わらない（AC-17）。
 -   **文書:** `package_reference.md` の行と、`CLAUDE.md` の例外の文が、コードと合っている。
@@ -6800,3 +7226,5 @@ cmdtrace: FAIL: 31 trace mismatch(es)
 - 2026-12-09 セッション中の再承認：設計書 3.2.1 の batch に送らない問いの扱いの変更を、実装の際に決めたことに記録した（isseis、#1373）
 - 2026-12-10 draft への戻し：01_requirements.md の決定の変更に伴う；PR-3 の merge gate のレビューで、計測と比べの進め方についての人の判断を 1.3.3 に記録し、7 章の確かめを足した（#1373）
 - 2026-12-10 承認（isseis、#1373）
+- 2026-12-14 セッション中の再承認：F-002 の計測を `-race` なしに統一し、PR-2・PR-3 をマージのコミットで測り直すことを 1.3.4 とステップ 4-5 に記録した（isseis、#1412）
+- 2026-12-14 セッション中の再承認：PR-4 の実測をもとに目標を 80% にし、予備の手段を足さないことを 1.3.4 に記録した（isseis、#1412）

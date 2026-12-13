@@ -696,13 +696,18 @@ its security rules in `docs/dev/security.md` §8.
   origin holds a line feed, and a setting's name split at its first and
   last `.`, whose section and variable are checked against the form git
   lists them in (lowercase ASCII letters, digits, and `-`, the variable
-  starting with a letter) and of which only the section `branch` and the
-  subsection are read (`ParseConfigList`, `ConfigItem.BranchName`);
+  starting with a letter) and of which `ConfigItem.BranchName` reads only
+  the section `branch` and the subsection, while `LastValue` compares the
+  section, the subsection, whether there is one, and the variable with a
+  caller's `ConfigKey` as bytes and returns the value of the last item that
+  matches, as listed (`ParseConfigList`, `ConfigItem.BranchName`,
+  `LastValue`);
   and the form of an object ID (`ValidObjectID`). This is the only place
   their content selects behavior in the package: the record functions
   (`WriteEntryType`, `LocationsDigest`) choose by the file type the operating
   system declares, and a caller receives only the declared results (the
-  `LocateReason`, the `Dirs` paths, the items, the booleans), the sentinel
+  `LocateReason`, the `Dirs` paths, the items, the value `LastValue`
+  returns, the booleans), the sentinel
   errors, and the operating system's error when `OpenRegular` cannot open a
   file. Reason:
   these are files and output written by git and by whoever can write to the

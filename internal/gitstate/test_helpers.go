@@ -75,10 +75,9 @@ func chmodForTest(t *testing.T, path string, mode os.FileMode) {
 	})
 }
 
-// runGit runs git in dir with every GIT_* variable removed and HOME/XDG
-// pointed at home, returning stdout trimmed of one trailing newline.
-func runGit(t *testing.T, dir, home string, args ...string) string {
-	t.Helper()
+// gitCmd is git in dir with every GIT_* variable removed and HOME/XDG
+// pointed at home.
+func gitCmd(dir, home string, args ...string) *exec.Cmd {
 	cmd := exec.Command("git", args...) //nolint:gosec // fixed git binary with test-controlled arguments
 	cmd.Dir = dir
 	var env []string
@@ -91,6 +90,13 @@ func runGit(t *testing.T, dir, home string, args ...string) string {
 	}
 	env = append(env, "HOME="+home, "XDG_CONFIG_HOME="+home, "LC_ALL=C")
 	cmd.Env = env
+	return cmd
+}
+
+// runGit runs gitCmd, returning stdout trimmed of one trailing newline.
+func runGit(t *testing.T, dir, home string, args ...string) string {
+	t.Helper()
+	cmd := gitCmd(dir, home, args...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

@@ -377,18 +377,6 @@ func gitFailure(rule string, err error) error {
 	return fmt.Errorf("%w: %s failed", ErrGitFailed, rule)
 }
 
-// gitConfig reads one configuration value; ok is false when it is not set.
-func (w *Worktree) gitConfig(ctx context.Context, key string) (value string, ok bool, err error) {
-	out, err := w.gitRaw(ctx, "config", "--get", key)
-	if err != nil {
-		if exitErr, isExit := errors.AsType[*cmdrunner.ExitError](err); isExit && exitErr.Code == 1 {
-			return "", false, nil
-		}
-		return "", false, gitFailure("config", err)
-	}
-	return strings.TrimSuffix(string(out), "\n"), true, nil
-}
-
 // fileDigests computes the git directories and info digests from the files
 // alone. A failure names the rule only, never a path.
 func fileDigests(dirs gitstate.Dirs) (config, info string, err error) {
@@ -474,20 +462,28 @@ func (w *Worktree) hooksState(ctx context.Context) (string, error) {
 // the stop record file for the user to compare with the begin record. Every
 // subcommand that launches git or gh after begin calls it first.
 func (w *Worktree) CheckState(ctx context.Context, base Baseline, records RecordNames) error {
+	_, err := w.checkState(ctx, base, records)
+	return err
+}
+
+// checkState is CheckState, returning on success the items of the
+// configuration listing it compared, from which compareState reads the push
+// target.
+func (w *Worktree) checkState(ctx context.Context, base Baseline, records RecordNames) ([]gitstate.ConfigItem, error) {
 	if !base.usable() {
-		return fmt.Errorf("%w: baseline", ErrInvalidInput)
+		return nil, fmt.Errorf("%w: baseline", ErrInvalidInput)
 	}
 	if !records.usable() {
-		return fmt.Errorf("%w: record names", ErrInvalidInput)
+		return nil, fmt.Errorf("%w: record names", ErrInvalidInput)
 	}
 	dirs, err := locateGitDirs(w.dir)
 	if err != nil {
 		// The work tree was located at begin; losing it now is a change.
-		return &GitStateError{Parts: []string{PartConfig}}
+		return nil, &GitStateError{Parts: []string{PartConfig}}
 	}
 	config, info, err := fileDigests(dirs)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var parts []string
 	if config != base.config {
@@ -497,35 +493,36 @@ func (w *Worktree) CheckState(ctx context.Context, base Baseline, records Record
 		parts = append(parts, PartInfo)
 	}
 	if parts != nil {
-		return &GitStateError{Parts: parts}
+		return nil, &GitStateError{Parts: parts}
 	}
 	out, err := w.configList(ctx)
 	if err != nil {
-		return configListFailure(err)
+		return nil, configListFailure(err)
 	}
 	// A listing that is not in the accepted shape is a config change too.
-	if list, err := configListDigest(out, base.branch); err != nil || list != base.configList {
-		return &GitStateError{Parts: []string{PartConfig}}
+	list, items, err := configListDigest(out, base.branch)
+	if err != nil || list != base.configList {
+		return nil, &GitStateError{Parts: []string{PartConfig}}
 	}
 	hooks, err := w.hooksState(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if hooks != base.hooks {
-		return &GitStateError{Parts: []string{PartHooks}}
+		return nil, &GitStateError{Parts: []string{PartHooks}}
 	}
 	state, err := w.collectTargets(ctx, defaultTargetLimits)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if state.digest != base.ignored {
 		// The stop is the same whether or not the record is written: it only
 		// helps the user find what changed, and the next inspect writes it
 		// again.
 		_ = writeRecordFile(dirs.GitDir(), records.stop, state.record)
-		return &GitStateError{Parts: []string{PartIgnored}}
+		return nil, &GitStateError{Parts: []string{PartIgnored}}
 	}
-	return nil
+	return items, nil
 }
 
 // headState reads the HEAD commit and the branch HEAD is on; branch is empty
@@ -596,15 +593,22 @@ type pushTarget struct {
 	branch string
 }
 
-func (w *Worktree) resolvePushTarget(ctx context.Context, branch string) (pushTarget, error) {
+// resolvePushTarget reads the push target of branch from items, the
+// configuration listing the same run has just compared with the baseline,
+// so no git runs. Each setting is read as git config --get reads it
+// (gitstate.LastValue: the last item of the name, the subsection compared as
+// bytes); one with no item, an empty last value, or a last item without a
+// value passes to the next, as an empty answer of git config --get did.
+func resolvePushTarget(items []gitstate.ConfigItem, branch string) (pushTarget, error) {
 	remote := ""
-	for _, key := range []string{"branch." + branch + ".pushRemote", "remote.pushDefault", "branch." + branch + ".remote"} {
-		value, ok, err := w.gitConfig(ctx, key)
-		if err != nil {
-			return pushTarget{}, err
-		}
-		if ok && value != "" {
-			remote = value
+	for _, key := range []gitstate.ConfigKey{
+		{Section: "branch", Subsection: branch, HasSubsection: true, Variable: "pushremote"},
+		{Section: "remote", Variable: "pushdefault"},
+		{Section: "branch", Subsection: branch, HasSubsection: true, Variable: "remote"},
+	} {
+		// A setting with no item or without a value gives no bytes either.
+		if value, _, _ := gitstate.LastValue(items, key); len(value) > 0 {
+			remote = string(value)
 			break
 		}
 	}
@@ -713,11 +717,11 @@ func (w *Worktree) baselineOf(ctx context.Context, kind baselineKind) (Baseline,
 	// in the accepted shape is a git failure here: errConfigList wraps
 	// ErrGitFailed.
 	branchDigest := digestString(branch)
-	list, err := configListDigest(listOut, branchDigest)
+	list, items, err := configListDigest(listOut, branchDigest)
 	if err != nil {
 		return Baseline{}, err
 	}
-	target, err := w.resolvePushTarget(ctx, branch)
+	target, err := resolvePushTarget(items, branch)
 	if err != nil {
 		return Baseline{}, err
 	}
@@ -979,7 +983,8 @@ func (w *Worktree) compareState(ctx context.Context, base Baseline, records Reco
 // target: a relay review compares the git state outside the baseline there,
 // so a difference in it is reported before a branch or HEAD difference.
 func (w *Worktree) compareStateWith(ctx context.Context, base Baseline, records RecordNames, extra func(context.Context) error, rule headRule, check stateCheck) (stateResult, error) {
-	if err := w.CheckState(ctx, base, records); err != nil {
+	items, err := w.checkState(ctx, base, records)
+	if err != nil {
 		return stateResult{}, err
 	}
 	if extra != nil {
@@ -1005,7 +1010,7 @@ func (w *Worktree) compareStateWith(ctx context.Context, base Baseline, records 
 	if err != nil {
 		return stateResult{}, err
 	}
-	target, err := w.resolvePushTarget(ctx, branch)
+	target, err := resolvePushTarget(items, branch)
 	if err != nil {
 		return stateResult{}, err
 	}
