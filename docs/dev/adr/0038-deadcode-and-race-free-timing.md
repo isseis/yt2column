@@ -62,7 +62,6 @@
     -   手元の実行経路のフラグが同じままなので、`make test` と pre-commit の `go-test` フックの間のキャッシュの共有は変わらない。
     -   時間比の判定は、判定を求める環境変数を付け、ほかのテストと並行させずに走らせる `make test-parse-norace` でしかできない。時間の判定は `make test` が後段で走らせる `make test-parse-norace` が行うので、`make test-race` で繰り返す必要はない。
     -   `make test-race` は `make test` のフラグに `-race` を足すだけなので、続けて走らせるときにテスト結果キャッシュを使える。
--   **食い違い：** 今の [Makefile](../../../Makefile)・[.pre-commit-config.yaml](../../../.pre-commit-config.yaml)・[CLAUDE.md](../../../CLAUDE.md)・`internal/devguard`（フラグの関係を確かめるテストの期待値）は、まだ手元の実行経路に `-race` を付けており、`make test-race` もない。この決定と上の「通常テスト実行経路のフラグの統一」「文書ガードの `-race`」「パーサの時間の期限」の項、「結果」の `-race` の項に合わせるのは [#1363](https://github.com/isseis/yt2column/issues/1363) である。
 
 ### 3. パーサの時間の期限も、判定を求められたときだけ判定する（論点 3）
 
