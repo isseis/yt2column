@@ -43,9 +43,23 @@ mkdir "$work/gotmp" || exit 2
 export GOTMPDIR="$work/gotmp"
 
 run_no=0
+out=
+# fail shows what was measured so far (the per-run lines, with the
+# compression and swap counts of the runs a pressure stop discarded) before
+# the work directory is removed.
 fail() {
+	if [ -n "$out" ] && [ -s "$out" ]; then cat "$out" >&2; fi
 	printf 'measure.sh: FAIL %s run=%s %s\n' "$1" "$run_no" "$2" >&2
 	exit 1
+}
+
+# first_failure LOG: the first failing test line and the first failing
+# package line of a go test log, with control characters replaced.
+first_failure() {
+	{
+		grep -m1 -E '^(--- FAIL|panic)' "$1"
+		grep -m1 -E '^FAIL[[:space:]]' "$1"
+	} | tr '[:cntrl:]' '?'
 }
 
 before_max=
@@ -101,9 +115,12 @@ idle_check() {
 		}
 		END { exit found ? 0 : 1 }
 	' "$work/ps.txt" >"$work/busy.txt"
-	if [ $? -eq 0 ]; then
-		fail precondition "$1: $(tr '\n' ';' <"$work/busy.txt")"
-	fi
+	st=$?
+	case $st in
+	0) fail precondition "$1: $(tr '\n' ';' <"$work/busy.txt" | tr '[:cntrl:]' '?')" ;;
+	1) ;;
+	*) fail precondition "$1: cannot read the process list (awk exit $st)" ;;
+	esac
 }
 
 # time_values FILE prints "<maxrss> <real> <footprint>".
@@ -148,7 +165,7 @@ measure_fx() {
 	bin="$work/$combo.test"
 	idle_check before
 	go test -c -tags test $race -o "$bin" ./internal/fixprguard >"$work/build.log" 2>&1 ||
-		fail go-test-exit "$combo build: $(tail -1 "$work/build.log")"
+		fail go-test-exit "$combo build: $(tail -1 "$work/build.log" | tr '[:cntrl:]' '?')"
 	limit=3
 	[ "$combo" = fx-race ] && limit=6
 	valid=0 tries=0 vals_m= vals_r= vals_f= pressed=
@@ -164,7 +181,7 @@ measure_fx() {
 		idle_check after
 		vm_counters
 		c1=$vc s1=$vs
-		[ $rc -eq 0 ] || fail go-test-exit "$combo exit=$rc: $(grep -m1 -E '^(--- FAIL|FAIL|panic)' "$work/run.log")"
+		[ $rc -eq 0 ] || fail go-test-exit "$combo exit=$rc: $(first_failure "$work/run.log")"
 		vals=$(time_values "$work/time.txt") || fail record-format "$combo time file"
 		set -- $vals
 		m=$1 r=$2 f=$3
@@ -237,7 +254,7 @@ measure_all() {
 		idle_check after
 		vm_counters
 		c1=$vc s1=$vs
-		[ $rc -eq 0 ] || fail go-test-exit "$combo exit=$rc: $(grep -m1 -E '^(--- FAIL|FAIL|panic)' "$work/run.log")"
+		[ $rc -eq 0 ] || fail go-test-exit "$combo exit=$rc: $(first_failure "$work/run.log")"
 		vals=$(time_values "$work/time.txt") || fail record-format "$combo go test time file"
 		set -- $vals
 		r=$2

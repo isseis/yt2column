@@ -94,21 +94,27 @@ check_precommit() {
 
 # --- doc-guard-pkgs (AC-03) and ci-unchanged (AC-05) -----------------------
 
-# The DOC_GUARD_PKGS assignment with its continuation lines.
+# The DOC_GUARD_PKGS assignment with its continuation lines. Any other line
+# that assigns the variable (+=, ?=, override, a target-specific value)
+# makes the block unreadable.
 docguard_block() {
 	awk '
+		$0 ~ /(^|[[:space:]:])DOC_GUARD_PKGS[[:space:]]*(\+|\?|!|::?)?=/ { m++ }
 		$0 ~ /^DOC_GUARD_PKGS[[:space:]]*:?=/ { on = 1; n++ }
 		on { print; if ($0 !~ /\\$/) on = 0 }
-		END { if (n != 1) exit 1 }
+		END { if (n != 1 || m != 1) exit 1 }
 	' "$1"
 }
 
-# A recipe: the target line through the line before the next empty line.
+# A recipe: the target line and the recipe lines after it. Empty and
+# comment lines do not end a recipe in make, so a recipe line after them
+# still belongs to it; they are compared only when such a line follows.
 recipe_block() {
 	awk -v t="$2" '
-		index($0, t ":") == 1 { on = 1; n++ }
-		on && /^$/ { on = 0 }
-		on { print }
+		index($0, t ":") == 1 { on = 1; n++; print; next }
+		on && /^\t/ { printf "%s", held; held = ""; print; next }
+		on && (/^$/ || /^#/) { held = held $0 "\n"; next }
+		on { on = 0; held = "" }
 		END { if (n != 1) exit 1 }
 	' "$1"
 }
@@ -157,6 +163,9 @@ check_ci() {
 test_only() {
 	awk '
 		/^package[[:space:]]/ { exit }
+		# A block comment before the package clause could hide the
+		# constraint line from Go, so it is not accepted.
+		/\/\*/ { n += 2 }
 		/^\/\/go:build/ { n++; if ($0 == "//go:build test") ok++ }
 		/^\/\/[[:space:]]*\+build/ { n++ }
 		END { exit (n == 1 && ok == 1) ? 0 : 1 }
