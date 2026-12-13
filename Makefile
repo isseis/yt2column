@@ -2,6 +2,12 @@ GOCMD=go
 GOBUILD=$(GOCMD) build
 GOCLEAN=$(GOCMD) clean
 GOTEST=$(GOCMD) test
+# The flags of the local test runs (test, doc-guard, test-product, test-dev and
+# test-race): the one place that decides them. They carry no -race, so a local
+# run neither builds with the race detector nor needs its memory; CI's test jobs
+# keep -race through their own recipes (test-ci, test-product-ci, test-dev-ci).
+# The pre-commit go-test hook runs the same flags so both share Go's caches.
+LOCAL_GO_TEST_FLAGS := -tags test
 # Pin golangci-lint to the exact version CI enforces (.github/workflows/ci.yml
 # and .pre-commit-config.yaml). Using `go run @version` ignores whatever
 # golangci-lint is on PATH, so local `make lint` always matches CI. Bump all
@@ -51,7 +57,7 @@ define format_files_from_list
 	fi
 endef
 
-.PHONY: all build clean test test-ci test-product test-dev test-product-ci test-dev-ci test-parse-norace readme-sync-check doc-guard doc-guard-ci test-integration test-integration-deepseek test-integration-claude test-integration-openai test-integration-cli lint wasm-check fmt fmt-all deadcode tidy install-mergepr install-fixprguard install-chief install-numreserve ext-preflight ext-install ext-typecheck ext-lint ext-fmt-check ext-fmt ext-test ext-build ext-build-dev ext-check coverage-compare ext-coverage-compare icons
+.PHONY: all build clean test test-ci test-product test-dev test-product-ci test-dev-ci test-race test-parse-norace readme-sync-check doc-guard doc-guard-ci test-integration test-integration-deepseek test-integration-claude test-integration-openai test-integration-cli lint wasm-check fmt fmt-all deadcode tidy install-mergepr install-fixprguard install-chief install-numreserve ext-preflight ext-install ext-typecheck ext-lint ext-fmt-check ext-fmt ext-test ext-build ext-build-dev ext-check coverage-compare ext-coverage-compare icons
 
 all: build
 
@@ -89,12 +95,21 @@ clean:
 	rm -f coverage.out coverage.html
 
 # Unit tests. Never reach yt-dlp or an LLM API (fakes only).
-# After the -race run, test-parse-norace checks the copied-transcript parse
-# deadline and the neutralizer's linear-time ratio, which the -race build does
-# not check.
+# Runs without -race. After the whole-module run, test-parse-norace checks the
+# copied-transcript parse deadline and the neutralizer's linear-time ratio,
+# which only a build without the race detector and an explicit timing request
+# check.
 test:
-	$(GOTEST) -tags test -race ./...
+	$(GOTEST) $(LOCAL_GO_TEST_FLAGS) ./...
 	@$(MAKE) --no-print-directory test-parse-norace
+
+# Whole-module run with the race detector, for a change to concurrency or to a
+# file only the race build compiles. It is not a step any procedure requires:
+# CI's test jobs run with -race before a merge. It shares make test's flags plus
+# -race, so it reuses no cached result of make test, and it does not run
+# test-parse-norace, whose checks need a build without the race detector.
+test-race:
+	$(GOTEST) $(LOCAL_GO_TEST_FLAGS) -race ./...
 
 # Whole-module run with the flags CI used before its test job was split, plus a
 # coverage profile (CI now calls test-product-ci and test-dev-ci). -count=1
@@ -128,11 +143,11 @@ endef
 # make runs a recipe line that holds $(MAKE) even under -n, so a line shared
 # with the build and go test would make `make -n test-product` run them.
 test-product:
-	$(call run_side_tests,product,-tags test -race)
+	$(call run_side_tests,product,$(LOCAL_GO_TEST_FLAGS))
 	@$(MAKE) --no-print-directory test-parse-norace
 
 test-dev:
-	$(call run_side_tests,dev,-tags test -race)
+	$(call run_side_tests,dev,$(LOCAL_GO_TEST_FLAGS))
 
 # CI variants: -count=1 keeps a rerun on the same commit from reusing a cached
 # result restored by actions/setup-go. test-parse-norace and make build are
@@ -152,9 +167,9 @@ test-dev-ci:
 # deadline and the linear-time test's ratio. A build without the race detector
 # is the only one that compares either time, and only when this variable asks.
 # -count=1 keeps a rerun from reusing a cached result. `make test` calls this
-# from its recipe after the -race run rather than listing it as a prerequisite,
-# which `make -j` would run in parallel with the -race run and so slow down the
-# timed checks.
+# from its recipe after the whole-module run rather than listing it as a
+# prerequisite, which `make -j` would run in parallel with that run and so slow
+# down the timed checks.
 test-parse-norace:
 	YT2COLUMN_TEST_TIMING=1 $(GOTEST) -tags test -count=1 -v -p 1 -timeout 5m -run '^(TestParseCopiedLargeInputs|TestNeutralizedDisplayMarkdownLinearTime)$$' ./internal/transcript ./internal/publisher
 
@@ -186,7 +201,7 @@ DOC_GUARD_PKGS := ./cmd/yt2column ./cmd/fixprguard ./cmd/chief ./cmd/mergepr \
                   ./internal/llm/devfake ./internal/testsplit
 
 doc-guard:
-	@out=$$( { $(GOTEST) -tags test -race $(DOC_GUARD_PKGS) ; } 2>&1 ); status=$$?; \
+	@out=$$( { $(GOTEST) $(LOCAL_GO_TEST_FLAGS) $(DOC_GUARD_PKGS) ; } 2>&1 ); status=$$?; \
 	if [ $$status -eq 0 ]; then \
 		printf '%s\n' "$$out" | grep '^ok'; \
 	else \

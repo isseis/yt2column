@@ -23,7 +23,8 @@ import (
 // TestPreCommitGoTestMatchesMakeTest checks that the pre-commit go-test hook
 // runs make test's first go test command. Go keys its build and test result
 // caches on the flags, so a flag that differs between the two splits the
-// caches and, without -race, drops the data race check from the commit; the
+// caches; make test's flags are fixed here as -tags test (no -race: the local
+// runs are race-free and make test-race adds it, see TestMakeTestRace); the
 // hook runs it through preCommitPathWrapper, whose behavior
 // TestWithoutGitExecPath checks; a
 // flag that differs in make test-ci changes the whole-module run that target
@@ -37,10 +38,15 @@ import (
 // cannot leave a cached pass behind.
 func TestPreCommitGoTestMatchesMakeTest(t *testing.T) {
 	t.Parallel()
-	const wantTest = "go test -tags test -race ./..."
-	if got := "go test " + strings.Join(doctestutil.FirstGoTestArguments(t, makeDryRun(t, "test"), "test"), " "); got != wantTest {
-		t.Errorf("make test first go test command = %q, want %q", got, wantTest)
+	testArgs := doctestutil.FirstGoTestArguments(t, makeDryRun(t, "test"), "test")
+	testFlags, testPackages := splitGoTestArgs(testArgs)
+	if want := []string{"-tags", "test"}; !slices.Equal(testFlags, want) {
+		t.Errorf("make test first go test flags = %q, want %q", testFlags, want)
 	}
+	if want := []string{"./..."}; !slices.Equal(testPackages, want) {
+		t.Errorf("make test first go test packages = %q, want %q", testPackages, want)
+	}
+	wantTest := "go test " + strings.Join(testArgs, " ")
 
 	path := filepath.Join(repositoryRoot, ".pre-commit-config.yaml")
 	content, err := os.ReadFile(path)
