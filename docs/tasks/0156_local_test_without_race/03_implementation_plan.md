@@ -205,8 +205,8 @@
 
 #### ステップ 2-4：差分の範囲の確かめ（PR-1）
 
-- [ ] PR を作る前に、`git fetch origin main` の後で、`diff_scope.sh` を、マージの基点と `HEAD` で走らせる。出力と 2 つのコミットの ID を §7.3 の「PR-1」に書き、§7.2 の実行の記録を書いてコミットする。
-- [ ] 記録した後で、`.pre-commit-config.yaml`・`Makefile`・`.github/workflows/`・`internal/fixprguard/`・`cmd/fixprguard/` を変えたときや `main` を取り込んだときは、走らせ直して記録を置き換える。PR を作った後にこの条件に当たったときは、マージを決める人か、その人が指示したエージェントが、マージの前に走らせ直す（requirements_process.md「Right before the merge」と同じ扱い。`/runpr` は `_checks/` のスクリプトを走らせない）。
+- [x] PR を作る前に、`git fetch origin main` の後で、`diff_scope.sh` を、マージの基点と `HEAD` で走らせる。出力と 2 つのコミットの ID を §7.3 の「PR-1」に書き、§7.2 の実行の記録を書いてコミットする。
+- [x] 記録した後で、`.pre-commit-config.yaml`・`Makefile`・`.github/workflows/`・`internal/fixprguard/`・`cmd/fixprguard/` を変えたときや `main` を取り込んだときは、走らせ直して記録を置き換える。PR を作った後にこの条件に当たったときは、マージを決める人か、その人が指示したエージェントが、マージの前に走らせ直す（requirements_process.md「Right before the merge」と同じ扱い。`/runpr` は `_checks/` のスクリプトを走らせない）。
 
 **フェーズ 2 の完了条件:** §7.4 に AC-13・AC-14 の記録がある。テストのファイルを変えたときは、§7.5 の「PR-1 の時点」に `ac17` が通った記録がある。§7.3 に PR-1 の出力がある。`make test`・`make lint` が通る。
 
@@ -584,13 +584,21 @@ AC-23 の `make test-race` の記録（ステップ 7-1 で書く）:
   - `ci-unchanged`: `.github/workflows/ci.yml` にコメントの行を足した `8aa7b604` では `FAIL changed under .github/workflows/: .github/workflows/ci.yml`。`test-ci` のレシピの `-count=1` を `-count=2` にした `a55aaac5` では `FAIL recipe test-ci differs`。どちらも終了コード `1`。
   - `fixprguard-scope`: `internal/fixprguard/changes.go` にコメントの行を足した `0709d442`。`fixprguard-scope: FAIL  internal/fixprguard/changes.go(not test-only at 332a383db194) internal/fixprguard/changes.go(not test-only at 0709d4428276)` で、終了コード `1`。
   - 正常な状態: `go-test` フックの `entry` の行とその前のコメントだけを変えた `aefa11ac` と、`69936ed1` では、4 つとも `pass` で、終了コード `0`。
-- **実行の記録:** 未記入（ステップ 2-4・4-4・7-3 で書き、出力は §7.3 に置く）
+- **実行の記録:**
+  - PR-1（ステップ 2-4）: 内容のコミット `69936ed1301bc22f4acff10f930476310fa0528d`（スクリプトはその後変えていない）。マージの基点 `332a383db19460475f808734608f7261dbf39436` と `0c1beb4227d047dda6843361b557def9536a76ae` で走らせ、終了コード `0`。出力は §7.3 の「PR-1」にある。
 
 ### 7.3 diff スクリプトの出力
 
 PR ごとに、マージの基点、比べたコミット、`diff_scope.sh` の出力の全体を書く。
 
-- PR-1: 未記入（ステップ 2-4）
+- PR-1: マージの基点 `332a383db19460475f808734608f7261dbf39436`、`HEAD` `0c1beb4227d047dda6843361b557def9536a76ae`。`bash docs/tasks/0156_local_test_without_race/_checks/diff_scope.sh 332a383db19460475f808734608f7261dbf39436 0c1beb4227d047dda6843361b557def9536a76ae` の出力（終了コード `0`）:
+
+  ```text
+  precommit-scope: pass
+  doc-guard-pkgs: pass
+  ci-unchanged: pass
+  fixprguard-scope: pass
+  ```
 - PR-2: 未記入（ステップ 4-4）
 - PR-3: 未記入（ステップ 7-3）
 
