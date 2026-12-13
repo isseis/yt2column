@@ -123,50 +123,50 @@
 
 #### ステップ 1-1：計測のスクリプトを書く
 
-- [ ] `_checks/measure.sh` と `_checks/measure_exec.sh` を、設計書 §3.7 と §6.2 のとおりに書く。持つ機能は次のとおりである。
+- [x] `_checks/measure.sh` と `_checks/measure_exec.sh` を、設計書 §3.7 と §6.2 のとおりに書く。持つ機能は次のとおりである。
   - **組み合わせ:** `internal/fixprguard` の `-race` 付きと `-race` なし、全体（`./...`）の `-race` 付きと `-race` なしの 4 つを、1 回の起動で順に測る。
   - **回数:** 組み合わせごとにウォームアップの 1 回を走らせて捨て、その後に 3 回測る。`internal/fixprguard` の `-race` 付きだけは、§1.3 のしきい値で無効にした回を除いて有効な回が 3 回そろうまで、最大 6 回測る。
   - **値:** パッケージ単位では、`go test -c` で作ったバイナリを `/usr/bin/time -l` の下で走らせ、最大常駐サイズ、実時間、`peak memory footprint` を取る。全体では、`go test -count=1 -exec measure_exec.sh` の実時間、ラッパーの記録から求めたバイナリの最大常駐サイズの最大値、合計の上限（§7.5 の「合計の値の求め方」。設計書 §6.2 の 4・5）を取る。
   - **外部のコマンドの呼び方:** `go test -exec` に渡すラッパーは、`measure.sh` 自身の場所から求めた絶対パスで渡す（`go test` はラッパーをパッケージのディレクトリから起動するので、相対のパスや名前だけでは見つからない）。`/usr/bin/time` と `/bin/date` は絶対パスで呼ぶ。
-  - **前提の確かめと環境の記録:** 設計書 §3.7 の「前提の確かめ（AC-19）」「環境の記録」のとおり。`GOGC`・`GOMEMLIMIT`・`GOMAXPROCS`・`GOFLAGS` は、スクリプトの初めで外し、`go` の呼び出しにも、`go test -c` で作ったバイナリを直接走らせるときにも及ぶようにする（`GOGC` などはバイナリが実行時に読む）。
+  - **前提の確かめと環境の記録:** 設計書 §3.7 の「前提の確かめ（AC-19）」「環境の記録」のとおり。`GOGC`・`GOMEMLIMIT`・`GOMAXPROCS`・`GOFLAGS` は、スクリプトの初めで外し、`go` の呼び出しにも、`go test -c` で作ったバイナリを直接走らせるときにも及ぶようにする（`GOGC` などはバイナリが実行時に読む）。`go test` が作るテストのバイナリは `GOTMPDIR` で作業用の一時ディレクトリの下に置き、前後の確かめはそのディレクトリの下のテストのバイナリだけを除く。`internal/ytdlpsource` のテストが、別のプロセスグループに移した自身のバイナリを `go test` の終わった後も数分残すためである。
   - **決められないときは通さない:** 設計書 §3.7 の「決められないときは通さない」の 4 つの場合に、値を出さずに `0` 以外で終わり、止まった確かめの名前、何回目か、足りないか余分なパッケージを、標準エラー出力に 1 行で書く。
   - **出力の欠け:** 4 つの組み合わせのどれかで有効な回が 3 回そろわないとき（壊し確認で組み合わせを絞った実行を含む）は、`completeness` として値を出さずに `0` 以外で終わる。`ac17`（AC-17 の比較。次の項）は `internal/fixprguard` の `-race` 付きの組み合わせを測り終えた直後に行い、通らなければその行を書いてすぐに `0` 以外で終わる。`completeness` はすべての組み合わせの後に確かめる。比べるための最大値の行を含む計測の値は、すべての確かめが通ったときだけ最後に出す。
   - **AC-17 の比較:** `internal/fixprguard` の `-race` 付きの有効な回（逼迫で無効にした回を除く）の最大常駐サイズの最大値を、比べるための 1 行として出力に含める。変更の前のその値を引数で受け取ったときだけ、今回の有効な回の中央値がその値を超えないかを比べ、結果を 1 行で出す。超えたときは `0` 以外で終わる。
   - **出力:** 設計書 §3.7 の「出力」のとおり、§7.5 に写せる形で標準出力に書く。
-- [ ] 確かめの名前は §7.2 の `measure.sh` の記録のとおりにし、止まったときの 1 行に含める。
-- [ ] 作業ファイルは作業ツリーの外の一時ディレクトリに置き、`INT`・`TERM` を含むどの終わり方でも消す。ビルドキャッシュは消さない。
-- [ ] 2 つのファイルをコミットする。このコミットの差分は `_checks/` の中だけにする（設計書 §6.3。§7.5 の記録に、分岐元とこのコミットの差が `_checks/` の中だけであることを書く）。
+- [x] 確かめの名前は §7.2 の `measure.sh` の記録のとおりにし、止まったときの 1 行に含める。
+- [x] 作業ファイルは作業ツリーの外の一時ディレクトリに置き、`INT`・`TERM` を含むどの終わり方でも消す。ビルドキャッシュは消さない。
+- [x] 2 つのファイルをコミットする。このコミットの差分は `_checks/` の中だけにする（設計書 §6.3。§7.5 の記録に、分岐元とこのコミットの差が `_checks/` の中だけであることを書く）。
 
 #### ステップ 1-2：差分の範囲を確かめるスクリプトを書く
 
-- [ ] `_checks/diff_scope.sh` を書く。マージの基点と比べるコミットを引数で受け取り、その間の差分について、§7.2 の `diff_scope.sh` の記録に挙げる 4 つの確かめを行う。
+- [x] `_checks/diff_scope.sh` を書く。マージの基点と比べるコミットを引数で受け取り、その間の差分について、§7.2 の `diff_scope.sh` の記録に挙げる 4 つの確かめを行う。
   - `precommit-scope`（AC-02）: `.pre-commit-config.yaml` の差分が、`go-test` フックの `entry` の行と、そのフックの前の説明のコメントの行に限られる。
   - `doc-guard-pkgs`（AC-03）: `Makefile` の `DOC_GUARD_PKGS` の代入（継続の行を含む）が、2 つのコミットでバイト単位で同じである。
   - `ci-unchanged`（AC-05）: `.github/workflows/` の下に差分がない。`Makefile` の `test-product-ci`・`test-dev-ci`・`test-ci`・`doc-guard-ci` のレシピ（ターゲットの行から次の空行まで）が、2 つのコミットで同じである。
   - `fixprguard-scope`（AC-15）: `internal/fixprguard/` と `cmd/fixprguard/` の下で追加・変更・削除されたファイル（名前の変更の検出を切り、移動は古いパスの削除と新しいパスの追加として読む）が、`_test.go` のファイルか、`//go:build test` の行を持つファイルに限られる。追加されたファイルは比べるコミットの内容で、削除されたファイルはマージの基点の内容で、変更されたファイルはその両方の内容で判定する（本体のファイルに `//go:build test` を足して本体のビルドから外す変更を通さない）。判定できない形のビルドの制約は通さない。
-- [ ] コミットやファイルを読めないとき、読み取りの形が期待と違うときは、通ったと報告しない。
-- [ ] 各確かめの結果を 1 行ずつ出し、すべて通ったときだけ `0` で終わる。
-- [ ] ステップ 1-1 のコミットと同じコミットにしてよい。どちらにしても、変更の前の計測のコミットと分岐元の差は `_checks/` の中だけにする。
+- [x] コミットやファイルを読めないとき、読み取りの形が期待と違うときは、通ったと報告しない。
+- [x] 各確かめの結果を 1 行ずつ出し、すべて通ったときだけ `0` で終わる。
+- [x] ステップ 1-1 のコミットと同じコミットにしてよい。どちらにしても、変更の前の計測のコミットと分岐元の差は `_checks/` の中だけにする。
 
 #### ステップ 1-3：壊し確認
 
-- [ ] `select-question`（`.claude/commands/_lib/harness.md`）で人に尋ね、ほかの worktree のテスト、エージェントのセッションの重い処理、メモリを多く使うアプリを止めてもらう。`/chief` が見張っているときは、`/chief` を止めるか、作業中にどの workspace にも自動送信が起きないようにしてもらうことも頼む（`/runplan` や `/mergemain` の自動送信は重い `go test` を走らせる）。人が「止めた」と答えるまで `measure.sh` を走らせない。問いの前の説明には、この壊し確認、ステップ 1-4 の計測、フェーズ 2 の調査にかかるおおよその時間を書く。同じ空いた状態のうちに、ステップ 1-3・1-4・2-1 を行う。
+- [x] `select-question`（`.claude/commands/_lib/harness.md`）で人に尋ね、ほかの worktree のテスト、エージェントのセッションの重い処理、メモリを多く使うアプリを止めてもらう。`/chief` が見張っているときは、`/chief` を止めるか、作業中にどの workspace にも自動送信が起きないようにしてもらうことも頼む（`/runplan` や `/mergemain` の自動送信は重い `go test` を走らせる）。人が「止めた」と答えるまで `measure.sh` を走らせない。問いの前の説明には、この壊し確認、ステップ 1-4 の計測、フェーズ 2 の調査にかかるおおよその時間を書く。同じ空いた状態のうちに、ステップ 1-3・1-4・2-1 を行う。
 
-- [ ] 3 つのファイルをコミットした後、作業ツリーに変更がない状態で、`measure.sh` と `diff_scope.sh` の各確かめが、少なくとも 1 つの壊し方で失敗することを確かめる。失敗は、止まった行が壊した確かめの名前を出し、`0` 以外で終わったことで判定する。ほかの確かめで止まった実行は、その壊し方の確認にならない。`diff_scope.sh` はすべての確かめを報告するので、壊した確かめ自身の行が失敗を報告し、`0` 以外で終わったことで判定する。
+- [x] 3 つのファイルをコミットした後、作業ツリーに変更がない状態で、`measure.sh` と `diff_scope.sh` の各確かめが、少なくとも 1 つの壊し方で失敗することを確かめる。失敗は、止まった行が壊した確かめの名前を出し、`0` 以外で終わったことで判定する。ほかの確かめで止まった実行は、その壊し方の確認にならない。`diff_scope.sh` はすべての確かめを報告するので、壊した確かめ自身の行が失敗を報告し、`0` 以外で終わったことで判定する。
   - `measure.sh` の壊し方は作業ツリーの変更か引数で作り、次の手順の前に戻す。走らせる組み合わせやパッケージを 1 つの変数で絞れるようにしておき、壊し確認では絞って時間を抑えてよい。メモリの逼迫で `pressure` や `precondition` に先に止まらないよう、壊し確認は、この手順の最初の問いで人が空いた状態を作った後に行う。
   - `diff_scope.sh` は 2 つのコミットを比べるので、壊し方は引数で渡すコミットの組で作る。
-- [ ] 結果は、確かめた内容のコミットの ID とともに、手元（作業ツリーの外）に控えておく。§7.2 に書いてコミットするのは、ステップ 1-4 の計測の後にする。計測するコミットと分岐元の差を `_checks/` の中だけに保つためである。
-- [ ] 壊し確認でスクリプトを直したときは、直したものをコミットし、壊し確認をすべてやり直す。
+- [x] 結果は、確かめた内容のコミットの ID とともに、手元（作業ツリーの外）に控えておく。§7.2 に書いてコミットするのは、ステップ 1-4 の計測の後にする。計測するコミットと分岐元の差を `_checks/` の中だけに保つためである。
+- [x] 壊し確認でスクリプトを直したときは、直したものをコミットし、壊し確認をすべてやり直す。
 
 **完了条件:** 各確かめが少なくとも 1 つの壊し方で失敗した。`git status --short` が空である。
 
 #### ステップ 1-4：変更の前の計測
 
-- [ ] ステップ 1-3 の最初の問いで人が作った空いた状態のうちに行う。状態が崩れたときは、同じ問いをもう一度尋ねてから始める。
-- [ ] ステップ 1-1〜1-3 の最後のコミット（`_checks/` の中だけを足したコミット）で、`measure.sh` をバックグラウンドで走らせる（`long-run`。上限なし）。
-- [ ] スクリプトが `0` 以外で終わったときは、黙ってやり直さない。止まった確かめと出力を人に示し、進め方を決めてもらう（設計書 §6.3「テストが失敗した回」）。逼迫で 6 回までに有効な回がそろわなかったときも同じである。
-- [ ] 通ったら、出力を §7.5 の「変更の前」に写す。分岐元のコミットの ID（`git merge-base origin/main HEAD`）と、測ったコミットの ID と、2 つの差が `_checks/` の中だけであること（`git diff --name-only <分岐元> <測ったコミット>` の出力）も書く。
-- [ ] ステップ 1-3 で控えた壊し確認の結果を §7.2 に書き、§7.5 の記録と一緒にコミットする。
+- [x] ステップ 1-3 の最初の問いで人が作った空いた状態のうちに行う。状態が崩れたときは、同じ問いをもう一度尋ねてから始める。
+- [x] ステップ 1-1〜1-3 の最後のコミット（`_checks/` の中だけを足したコミット）で、`measure.sh` をバックグラウンドで走らせる（`long-run`。上限なし）。
+- [x] スクリプトが `0` 以外で終わったときは、黙ってやり直さない。止まった確かめと出力を人に示し、進め方を決めてもらう（設計書 §6.3「テストが失敗した回」）。逼迫で 6 回までに有効な回がそろわなかったときも同じである。
+- [x] 通ったら、出力を §7.5 の「変更の前」に写す。分岐元のコミットの ID（`git merge-base origin/main HEAD`）と、測ったコミットの ID と、2 つの差が `_checks/` の中だけであること（`git diff --name-only <分岐元> <測ったコミット>` の出力）も書く。
+- [x] ステップ 1-3 で控えた壊し確認の結果を §7.2 に書き、§7.5 の記録と一緒にコミットする。
 
 **フェーズ 1 の完了条件:** §7.2 に 2 つのスクリプトの壊し確認の記録と、`measure.sh` の変更の前の実行の記録がある。§7.5 に変更の前の値がある。
 
@@ -555,8 +555,17 @@ AC-23 の `make test-race` の記録（ステップ 7-1 で書く）:
   - PR-1 の時点: ステップ 2-2（テストのファイルを変えたときだけ）。同じく `/runplan` のエージェントが走らせる。
   - 変更の後: ステップ 7-2。同じく `/runplan` のエージェントが走らせる。
 - **テスト:** コミットしない。
-- **壊しの記録:** 未記入（ステップ 1-3 で書く）
-- **実行の記録:** 未記入（ステップ 1-4・2-2・7-2 で書く）
+- **壊しの記録:** 確かめた内容のコミットは `69936ed1301bc22f4acff10f930476310fa0528d`。壊し方は作業ツリーの変更か引数で作り、実行の後に戻した。
+  - `precondition`: Go で作った眠るだけのバイナリ `zz.test` を走らせたまま、`MEASURE_COMBOS=fx-norace` で走らせた。`FAIL precondition run=0 before: <pid> zz.test;` で、終了コード `1`。
+  - `go-test-exit`: `internal/fixprguard` に、必ず失敗するテストのファイルを一時的に置いた（`MEASURE_COMBOS=fx-norace`）。`FAIL go-test-exit run=0 fx-norace exit=1: --- FAIL: TestZZBreakage (0.00s)` で、終了コード `1`。
+  - `package-set`: `measure_exec.sh` が `internal/fixprguard` の記録を書かないようにした（`MEASURE_COMBOS=all-norace`）。`FAIL package-set run=0 all-norace missing: internal/fixprguard  surplus: ` で、終了コード `1`。
+  - `record-format`: `internal/fixprguard` の回の `/usr/bin/time` から `-l` を外した（`MEASURE_COMBOS=fx-norace`）。`FAIL record-format run=0 fx-norace time file` で、終了コード `1`。
+  - `pressure`: 逼迫の判定の `Swapouts` の条件を `-gt 0` から `-ge 0` に変え、どの回も逼迫と判定させた（`MEASURE_COMBOS=fx-race`）。`FAIL pressure run=7 fx-race valid=0 of 6 runs` で、終了コード `1`。
+  - `completeness`: 何も壊さず、`MEASURE_COMBOS=fx-norace` で組み合わせを絞った。`FAIL completeness run=- missing combination fx_race` で、終了コード `1`。
+  - `ac17`: 変更の前の最大値として `1` を渡した（`MEASURE_COMBOS=fx-race`）。`FAIL ac17 run=4 median=1690501120 before_max=1` で、終了コード `1`。
+  - 経緯: 最初の内容（`90f4385f`）での `package-set` の壊し確認は、`internal/ytdlpsource` のテストが残した補助のバイナリに後の `precondition` が当たって止まった。この誤った止まり方を直して（`69936ed1`）、すべての壊し確認をやり直した。`ac17` の最初のやり直しは、ほかのアプリがメモリを使っていたため、`pressure`（6 回とも逼迫）で先に止まった。人がアプリを閉じた後に、もう一度走らせた。
+- **実行の記録:**
+  - 変更の前（ステップ 1-4）: 内容のコミット `69936ed1301bc22f4acff10f930476310fa0528d`。終了コード `0`。出力は §7.5 の「変更の前」にある。
 
 #### `_checks/diff_scope.sh`
 
@@ -568,7 +577,12 @@ AC-23 の `make test-race` の記録（ステップ 7-1 で書く）:
   - `fixprguard-scope`（AC-15）
 - **予定の実行:** 各 PR を作る前に、`/runplan` のエージェントが走らせる（ステップ 2-4・4-4・7-3）。PR を作った後に走らせ直す条件に当たったときは、マージを決める人か、その人が指示したエージェントが、マージの前に走らせる。
 - **テスト:** コミットしない。
-- **壊しの記録:** 未記入（ステップ 1-3 で書く）
+- **壊しの記録:** 確かめた内容のコミットは `69936ed1301bc22f4acff10f930476310fa0528d`。壊し方は、`git commit-tree` で作業ツリーに触れずに作ったコミットを、比べるコミットとして渡して作った（マージの基点は `332a383db19460475f808734608f7261dbf39436`）。どのコミットも 1 つのファイルだけを変える。
+  - `precommit-scope`: `.pre-commit-config.yaml` の `language: system` を `language: script` に変えた `14f79c18`。`precommit-scope: FAIL lines outside the go-test entry and its comment: ...` で、終了コード `1`。
+  - `doc-guard-pkgs`: `DOC_GUARD_PKGS` に `./cmd/zz` を足した `ae9c86d9`。`doc-guard-pkgs: FAIL DOC_GUARD_PKGS differs` で、終了コード `1`。
+  - `ci-unchanged`: `.github/workflows/ci.yml` にコメントの行を足した `8aa7b604` では `FAIL changed under .github/workflows/: .github/workflows/ci.yml`。`test-ci` のレシピの `-count=1` を `-count=2` にした `a55aaac5` では `FAIL recipe test-ci differs`。どちらも終了コード `1`。
+  - `fixprguard-scope`: `internal/fixprguard/changes.go` にコメントの行を足した `0709d442`。`fixprguard-scope: FAIL  internal/fixprguard/changes.go(not test-only at 332a383db194) internal/fixprguard/changes.go(not test-only at 0709d4428276)` で、終了コード `1`。
+  - 正常な状態: `go-test` フックの `entry` の行とその前のコメントだけを変えた `aefa11ac` と、`69936ed1` では、4 つとも `pass` で、終了コード `0`。
 - **実行の記録:** 未記入（ステップ 2-4・4-4・7-3 で書き、出力は §7.3 に置く）
 
 ### 7.3 diff スクリプトの出力
@@ -595,7 +609,61 @@ PR ごとに、マージの基点、比べたコミット、`diff_scope.sh` の�
 
 ステップ 1-4（変更の前）、2-2（PR-1 の時点）、7-2（変更の後）で、`measure.sh` の出力を写す。出力はコードブロックに置く。
 
-- **変更の前:** 未記入（分岐元のコミット、測ったコミット、2 つの差が `_checks/` の中だけであること、マシン、`go version`、コマンド、キャッシュの状態、4 つの組み合わせの各回の値と中央値、無効にした回）
+- **変更の前:** 2026-12-13 に測った。
+  - 分岐元のコミット（`git merge-base origin/main HEAD`）: `332a383db19460475f808734608f7261dbf39436`
+  - 測ったコミット: `69936ed1301bc22f4acff10f930476310fa0528d`
+  - 2 つの差（`git diff --name-only 332a383d 69936ed1` の出力）は `_checks/` の中だけである:
+
+    ```text
+    docs/tasks/0156_local_test_without_race/_checks/diff_scope.sh
+    docs/tasks/0156_local_test_without_race/_checks/measure.sh
+    docs/tasks/0156_local_test_without_race/_checks/measure_exec.sh
+    ```
+
+  - コマンド: 引数なしの `bash docs/tasks/0156_local_test_without_race/_checks/measure.sh`。終了コード `0`。
+  - 測った状態: 人が、ほかの worktree のテスト、エージェントのセッションの重い処理、メモリを多く使うアプリを止めた後である。無効にした回はない。値の単位は、最大常駐サイズと `footprint` がバイト、実時間が秒である。
+  - 出力:
+
+    ```text
+    commit: 69936ed1301bc22f4acff10f930476310fa0528d
+    machine: macOS 27.2.1, 12 cores, 19327352832 bytes
+    go: go version go1.27.1 darwin/arm64
+    cache: build cache warmed by one discarded run per combination; -count=1 (no test result cache)
+    env: GOGC GOMEMLIMIT GOMAXPROCS GOFLAGS unset
+    note: maximum resident set size is the largest of the binary and the descendants it waited for, so it may be a child process's value
+    note: the idle checks look only before and after each run, and ignore test binaries under this run's own temporary directory (helpers its own tests leave behind)
+
+    [fx-race] /usr/bin/time -l <go test -c -tags test -race ./internal/fixprguard> (in internal/fixprguard)
+      warmup: discarded
+      run 1: maxrss=1640873984 real=170.81 footprint=1629046872 compressions+=0 swapouts+=0
+      run 2: maxrss=1383759872 real=135.53 footprint=1371817832 compressions+=0 swapouts+=0
+      run 3: maxrss=1823260672 real=165.00 footprint=1811564824 compressions+=0 swapouts+=0
+      median: maxrss=1640873984 real=165.00 footprint=1629046872
+    ac17-input: fx-race max maxrss=1823260672
+
+    [fx-norace] /usr/bin/time -l <go test -c -tags test  ./internal/fixprguard> (in internal/fixprguard)
+      warmup: discarded
+      run 1: maxrss=406831104 real=48.38 footprint=396870568 compressions+=0 swapouts+=0
+      run 2: maxrss=445562880 real=58.39 footprint=432554920 compressions+=0 swapouts+=0
+      run 3: maxrss=436649984 real=55.96 footprint=426115984 compressions+=0 swapouts+=0
+      median: maxrss=436649984 real=55.96 footprint=426115984
+
+    [all-race] /usr/bin/time -l go test -count=1 -exec <measure_exec.sh> -tags test -race ./...
+      warmup: discarded
+      run 1: binaries=80 max_binary_maxrss=1941307392 sum_upper_bound=5815353344 real=255.15 compressions+=2001 swapouts+=0
+      run 2: binaries=80 max_binary_maxrss=2045968384 sum_upper_bound=6092472320 real=259.84 compressions+=0 swapouts+=0
+      run 3: binaries=80 max_binary_maxrss=2035810304 sum_upper_bound=6255689728 real=276.55 compressions+=0 swapouts+=0
+      median: max_binary_maxrss=2035810304 sum_upper_bound=6092472320 real=259.84
+      note: sum_upper_bound is an upper bound of the per-binary values; time precision: /bin/date +%s.%N, widened by 1 microsecond
+
+    [all-norace] /usr/bin/time -l go test -count=1 -exec <measure_exec.sh> -tags test  ./...
+      warmup: discarded
+      run 1: binaries=80 max_binary_maxrss=429948928 sum_upper_bound=1909571584 real=110.07 compressions+=0 swapouts+=0
+      run 2: binaries=80 max_binary_maxrss=472432640 sum_upper_bound=1945255936 real=111.61 compressions+=0 swapouts+=0
+      run 3: binaries=80 max_binary_maxrss=478527488 sum_upper_bound=1985216512 real=106.89 compressions+=0 swapouts+=0
+      median: max_binary_maxrss=472432640 sum_upper_bound=1945255936 real=110.07
+      note: sum_upper_bound is an upper bound of the per-binary values; time precision: /bin/date +%s.%N, widened by 1 microsecond
+    ```
 - **PR-1 の時点:** 未記入（ステップ 2-2。テストのファイルを変えたときだけ。測ったコミット、`ac17` の結果）
 - **変更の後:** 未記入（測ったコミット、同じ項目、AC-17 の比較の結果か当てはまらないこと）
 - **ほかのタスクの変更:** 未記入（ステップ 7-2 のコマンドと出力、人の判断）
