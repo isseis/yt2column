@@ -106,14 +106,15 @@ docguard_block() {
 	' "$1"
 }
 
-# A recipe: the target line and the recipe lines after it. Empty and
-# comment lines do not end a recipe in make, so a recipe line after them
-# still belongs to it; they are compared only when such a line follows.
+# A recipe: the target line and the recipe lines after it. Blank lines
+# and comment lines, indented or not, do not end a recipe in make, so a
+# recipe line after them still belongs to it; they are compared only when
+# such a line follows.
 recipe_block() {
 	awk -v t="$2" '
 		index($0, t ":") == 1 { on = 1; n++; print; next }
 		on && /^\t/ { printf "%s", held; held = ""; print; next }
-		on && (/^$/ || /^#/) { held = held $0 "\n"; next }
+		on && /^[[:space:]]*(#|$)/ { held = held $0 "\n"; next }
 		on { on = 0; held = "" }
 		END { if (n != 1) exit 1 }
 	' "$1"

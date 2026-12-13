@@ -588,20 +588,21 @@ AC-23 の `make test-race` の記録（ステップ 7-1 で書く）:
   - `fixprguard-scope`（AC-15）
 - **予定の実行:** 各 PR を作る前に、`/runplan` のエージェントが走らせる（ステップ 2-4・4-4・7-3）。PR を作った後に走らせ直す条件に当たったときは、マージを決める人か、その人が指示したエージェントが、マージの前に走らせる。
 - **テスト:** コミットしない。
-- **壊しの記録:** 確かめた内容のコミットは `85f8916e4abe2f74bddd8a4daca0e99b804187aa`。壊し方は、`git commit-tree` で作業ツリーに触れずに作ったコミットを、比べるコミットとして渡して作った（マージの基点は `332a383db19460475f808734608f7261dbf39436`）。どのコミットも 1 つのファイルだけを変える。
-  - `precommit-scope`: `.pre-commit-config.yaml` の `language: system` を `language: script` に変えた `18d5e812`。`precommit-scope: FAIL lines outside the go-test entry and its comment: ...` で、終了コード `1`。
-  - `doc-guard-pkgs`: `DOC_GUARD_PKGS` に `./cmd/zz` を足した `59d1f072` では `doc-guard-pkgs: FAIL DOC_GUARD_PKGS differs`。`DOC_GUARD_PKGS += ./cmd/zz` の行を足した `c36e312c` では `doc-guard-pkgs: FAIL DOC_GUARD_PKGS assignment not found once`。どちらも終了コード `1`。
-  - `ci-unchanged`: `.github/workflows/ci.yml` にコメントの行を足した `154fc0a3` では `FAIL changed under .github/workflows/: .github/workflows/ci.yml`。`test-ci` のレシピの `-count=1` を `-count=2` にした `e309581a` と、レシピの空行の後に `echo zz` の行を足した `a793bd2c` では `FAIL recipe test-ci differs`。どれも終了コード `1`。
-  - `fixprguard-scope`: `internal/fixprguard/changes.go` にコメントの行を足した `a0ffa6ea` では `FAIL` で、終了コード `1`。`internal/fixprguard/test_helpers.go` のパッケージの句の前にブロックのコメントを足した `9e2f1dea` では `FAIL internal/fixprguard/test_helpers.go(not test-only at 9e2f1deae3e3)` で、終了コード `1`。
-  - 正常な状態: `go-test` フックの `entry` の行とその前のコメントだけを変えた `68b6d46b` と、`85f8916e` では、4 つとも `pass` で、終了コード `0`。
+- **壊しの記録:** 確かめた内容は、PR #1409 の受け渡しのレビュー（`relay-4442870f0abccefa`）の修正のコミットに入れた `diff_scope.sh`（blob `ce0cf03e32e9017406df9746039212d29dafb0f6`）である。修正のコミットは自身の ID を書けないので、blob で示す。壊し方は、`git commit-tree` で作業ツリーに触れずに作ったコミットを、比べるコミットとして渡して作った（どれも `e5dfde977d682cb5282433b5dad47a6473309fc6` から 1 つのファイルだけを変える。マージの基点は `332a383db19460475f808734608f7261dbf39436`）。
+  - `precommit-scope`: `.pre-commit-config.yaml` の `language: system` を `language: script` に変えた `a13b8222`。`precommit-scope: FAIL lines outside the go-test entry and its comment: ...` で、終了コード `1`。
+  - `doc-guard-pkgs`: `DOC_GUARD_PKGS` に `./cmd/zz` を足した `eaf719a0` では `doc-guard-pkgs: FAIL DOC_GUARD_PKGS differs`。`DOC_GUARD_PKGS += ./cmd/zz` の行を足した `46b5ffdd` では `doc-guard-pkgs: FAIL DOC_GUARD_PKGS assignment not found once`。どちらも終了コード `1`。
+  - `ci-unchanged`: `.github/workflows/ci.yml` にコメントの行を足した `d4df9407` では `FAIL changed under .github/workflows/: .github/workflows/ci.yml`。`test-ci` のレシピの `-count=1` を `-count=2` にした `85b5adf7`、レシピの空行の後に `echo zz` の行を足した `1e258176`、レシピの終わりに字下げしたコメントの行と `echo zz` の行を足した `99024dbb` では `FAIL recipe test-ci differs`。どれも終了コード `1`。`99024dbb` は、直す前の内容（`85f8916e`）では 4 つとも `pass` だった。
+  - `fixprguard-scope`: `internal/fixprguard/changes.go` にコメントの行を足した `71c3c96b` では `FAIL` で、終了コード `1`。`internal/fixprguard/test_helpers.go` のパッケージの句の前にブロックのコメントを足した `9abcd606` では `FAIL internal/fixprguard/test_helpers.go(not test-only at 9abcd606a5cc)` で、終了コード `1`。
+  - 正常な状態: `go-test` フックの `entry` の行とその前のコメントだけを変えた `b630e927` と、`e5dfde97` では、4 つとも `pass` で、終了コード `0`。
+  - 経緯: 内容 `85f8916e` での壊し確認の後、受け渡しのレビューの指摘で、字下げしたコメントの行や空白だけの行の後に続くレシピの行も読むように直した。そのため、壊し確認をすべてやり直し、上の 1 つを足した。
 - **実行の記録:**
-  - PR-1（ステップ 2-4）: 内容のコミット `85f8916e4abe2f74bddd8a4daca0e99b804187aa`（スクリプトはその後変えていない）。マージの基点 `332a383db19460475f808734608f7261dbf39436` と `0d49a9b509b62ff03067e051341516d7e2b3f7e6` で走らせ、終了コード `0`。出力は §7.3 の「PR-1」にある。内容 `69936ed1` での実行は、この実行で置き換えた。
+  - PR-1（ステップ 2-4）: 内容は上の blob。マージの基点 `332a383db19460475f808734608f7261dbf39436` と `e5dfde977d682cb5282433b5dad47a6473309fc6` で走らせ、終了コード `0`。出力は §7.3 の「PR-1」にある。その後の修正のコミットは `diff_scope.sh` と本書だけを変え、どの確かめも見るファイルではない。内容 `85f8916e` での実行は、この実行で置き換えた。
 
 ### 7.3 diff スクリプトの出力
 
 PR ごとに、マージの基点、比べたコミット、`diff_scope.sh` の出力の全体を書く。
 
-- PR-1: マージの基点 `332a383db19460475f808734608f7261dbf39436`、`HEAD` `0d49a9b509b62ff03067e051341516d7e2b3f7e6`。`bash docs/tasks/0156_local_test_without_race/_checks/diff_scope.sh 332a383db19460475f808734608f7261dbf39436 0d49a9b509b62ff03067e051341516d7e2b3f7e6` の出力（終了コード `0`）:
+- PR-1: マージの基点 `332a383db19460475f808734608f7261dbf39436`、比べたコミット `e5dfde977d682cb5282433b5dad47a6473309fc6`（直した後の内容で走らせた）。`bash docs/tasks/0156_local_test_without_race/_checks/diff_scope.sh 332a383db19460475f808734608f7261dbf39436 e5dfde977d682cb5282433b5dad47a6473309fc6` の出力（終了コード `0`）:
 
   ```text
   precommit-scope: pass
@@ -638,11 +639,11 @@ PR ごとに、マージの基点、比べたコミット、`diff_scope.sh` の�
 - **使用量の大きいテストと原因（AC-13）:**
   - **パッケージ全体が大きい原因:** どの関数も単独では 318 MB 以下だが、パッケージ全体では 1.45 GB になる。`-test.parallel=1` でも下がらないので、並列のテストの重なりは主な原因ではない。`gctrace` では、Go のヒープは最大でも約 345 MB（`-test.parallel=1` では約 296 MB）にとどまった。常駐サイズはその 5 倍前後あり、時間とともにほぼ単調に増えた（15 秒で約 650 MB、120 秒で約 1.5 GB）。`-race` の検出器の影のメモリが、ヒープが使ってきたアドレスの範囲に比例して増え、返されないためと推定する。`GORACE=history_size=0` は効かなかった。`GODEBUG=madvdontneed=1` も変わらなかったが、手元の Go 1.27.1 のソースでは、この設定は darwin では読まれない（`runtime/mem_darwin.go` は常に `MADV_FREE_REUSABLE` を使う）ので、推定の確かめにはならない。ヒープの領域が足されるたびに影の領域を割り当て、解放する処理がないことは、`runtime/malloc.go` の `racemapshadow` の呼び出しで確かめた。触った影のページが常駐し続けるかは race の実行時ライブラリによるので、手元では確かめられない。
   - **ヒープが大きくなる原因:** 上限を確かめるテストが、本体の上限 `maxResponseBytes`（16 MiB）の大きさの応答や出力を作り、その写しを持つ。ヒープのプロファイルでは、生きたデータの大半が `strings.Repeat` と `includedOutput` で作った入力だった。上の表の上位も、ほとんどがこの種類のテストである。
-  - **実時間が長い原因:** テストは `git` と `gh` の偽物などを子のプロセスとして大量に起動する（システム時間は 967 秒）。親のプロセスのメモリが大きいほど起動が遅くなるので、ヒープの大きさは実時間にも効く。
+  - **実時間が長い原因:** テストは `git` と `gh` の偽物などを子のプロセスとして大量に起動する（システム時間は 967 秒）。親のプロセスのメモリが大きいほど子のプロセスの起動が遅くなり、ヒープの大きさが実時間にも効くと推定する。子のプロセスの起動にかかる時間は測っていない。
 - **原因ごとの判断（AC-14）:**
   - **影のメモリがヒープの大きさに比例して増えること:** テストのコードだけで減らせる。`TestMain` で `debug.SetGCPercent(10)` を呼び、ヒープを小さく保つ（コミット `709c7fb2f`。`testmain_test.go` だけを変えた）。ガベージコレクタが走る時期を変えるだけで、テストが確かめる内容は変わらないので、検出の力は保たれる。ガベージコレクタが走る回数は増えるが、パッケージの実時間は下がった。経過時間に上限のあるテスト（`ignored_test.go` の、100 ミリ秒のタイムアウトに対して 3 秒の上限）も、PR-1 の時点の計測と `make test` で通った。調査用のバイナリでは、`-race` 付きの最大常駐サイズが約 1.46〜1.55 GB から約 1.05 GB（`TestMain` で設定した測りは 1048461312 バイト）に、実時間が約 140 秒から約 60 秒に下がった（`GOGC` を環境変数で渡した測りと、`TestMain` で設定した測り。ともに 1〜2 回の参考の値で、AC-17 の比較は §7.5 の「PR-1 の時点」による）。`-race` なしでも約 0.4 GB から約 0.27 GB に下がった。`GOMEMLIMIT=256MiB` はほとんど効かなかった（約 1.48 GB）。
   - **上限の大きさの入力:** テストのコードだけでは減らさなかった。表の行が上限の大きさの入力を持ち続けないように、サブテストの中で作る形に変えて測ったが、約 1.50 GB で差が見えなかったので採らなかった。この測りは `debug.SetGCPercent(10)` を入れる前のもので、入れた後には測り直していない。入力を小さくするには、本体の上限 `maxResponseBytes`（16 MiB）をテストから変えられるようにする必要がある。これは本体のコードの変更である（下の項）。上限そのものを確かめるテストなので、入力を小さくするためにテストを削除したり弱めたりはしない。
-  - **子のプロセスの起動が遅いこと:** 上の `debug.SetGCPercent(10)` で親のプロセスのヒープが小さくなり、実時間も下がった。これ以上は、テストの構造（偽物の `git`・`gh` を子のプロセスとして起動すること）を変える必要があり、検出の力を保ったまま減らす方法は見つからなかったので、減らさなかった。
+  - **子のプロセスの起動が遅いこと:** 上の `debug.SetGCPercent(10)` で親のプロセスのヒープが小さくなり、パッケージの実時間も下がった。実時間が下がったのは測った事実だが、子のプロセスの起動が速くなったためかは測っていない。これ以上は、テストの構造（偽物の `git`・`gh` を子のプロセスとして起動すること）を変える必要があり、検出の力を保ったまま減らす方法は見つからなかったので、減らさなかった。
 - **本体のコードを変えないと減らせない原因と issue:** 上限の大きさの入力である。小さくするには、本体の上限 `maxResponseBytes` をテストから変えられるようにする必要がある。本体のコードを変える価値があるかの判断は 0156 の範囲の外にあるので、人の承認を得て #1408 にした（AC-14）。
 - **値の注意:** 最大常駐サイズは、テストのバイナリとそれが待った子孫のプロセスのうち最大のプロセスの値であり、子のプロセスの値でありうる（設計書 §3.6）。
 
