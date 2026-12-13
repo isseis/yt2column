@@ -178,30 +178,30 @@
 
 ステップ 1-3 で人が作った空いた状態のうちに行う。状態が崩れたとき（人がほかの作業を再開したと答えたときなど）は、もう一度 `select-question` で尋ねてから続ける。
 
-- [ ] 設計書 §3.6 の 1〜5 の手順で調べる。コマンドとその出力の要点を §7.4 に書く。
+- [x] 設計書 §3.6 の 1〜5 の手順で調べる。コマンドとその出力の要点を §7.4 に書く。
   - パッケージ全体の最大常駐サイズと実時間、`-test.parallel=1` のときの値を取る。
   - トップレベルのテスト関数ごとの最大常駐サイズを取る。時間がかかりすぎるときは、ファイルごとの組で測り、大きい組だけ関数ごとに分ける。どちらで測ったかを §7.4 に書く。
   - 使用量の大きいテストについて、`-test.memprofile` を `go tool pprof -sample_index=alloc_space -top` で読み、大きな確保をしている場所を探す。
-- [ ] 調査に使ったバイナリとプロファイルは、作業ツリーの外の一時ディレクトリに置き、調べ終えたら消す。
-- [ ] §7.4 に、使用量の大きいテストとその原因の推定を挙げる（AC-13）。最大常駐サイズが子のプロセスの値でありうること（設計書 §3.6 の最後の段落）も書く。
+- [x] 調査に使ったバイナリとプロファイルは、作業ツリーの外の一時ディレクトリに置き、調べ終えたら消す。
+- [x] §7.4 に、使用量の大きいテストとその原因の推定を挙げる（AC-13）。最大常駐サイズが子のプロセスの値でありうること（設計書 §3.6 の最後の段落）も書く。
 
 #### ステップ 2-2：削減
 
-- [ ] §7.4 の原因ごとに、テストのコードだけで減らせるか、検出の力を保てるかを判断し、§7.4 に書く（AC-14）。
-- [ ] 減らせる原因は、テストのファイルかビルドタグ `test` のファイルだけを変えて減らす（AC-15）。原因ごとに 1 つのコミットにする。
-- [ ] 変えたテストごとに、それが確かめるコードを壊して失敗することを、変える前（親のコミット）と変えた後の両方で確かめ、コミットメッセージに書く（AC-16）。
-- [ ] テストを削除するときは、削除だけのコミットにし、`make coverage-compare BASE=<親のコミット>` を通して、その出力を最後の行までコミットメッセージと PR の説明に書く（`CLAUDE.md` の「Deleting a test is a claim that must be checked」）。この比較は全体のテストを 2 回走らせるので、バックグラウンドで走らせる。
-- [ ] テストのファイルを変えたときは、すべての削減をコミットし、`make coverage-compare` などほかの `go test` が終わった後に、ステップ 1-3 の問いをもう一度尋ねて空いた状態を作ってもらう。そのうえで、変更の前の最大値の行の値を引数に渡して `measure.sh` を走らせる。`ac17` が通ることを、PR-1 を作る条件とする。出力は §7.5 の「PR-1 の時点」に写す。スクリプトが `0` 以外で終わったとき（`ac17` を含む）は、ステップ 1-4 と同じく黙ってやり直さず、PR を作らずに人に示して扱いを決めてもらう。AC-17 はステップ 7-2 でもう一度確かめる（PR-2・PR-3 は `internal/fixprguard` を変えないので、PR-1 の時点で通れば、ほかのタスクの変更がない限り同じ結果になる）。
-- [ ] 減らさなかった原因は、理由を §7.4 に書く。
+- [x] §7.4 の原因ごとに、テストのコードだけで減らせるか、検出の力を保てるかを判断し、§7.4 に書く（AC-14）。
+- [x] 減らせる原因は、テストのファイルかビルドタグ `test` のファイルだけを変えて減らす（AC-15）。原因ごとに 1 つのコミットにする。
+- [x] 変えたテストごとに、それが確かめるコードを壊して失敗することを、変える前（親のコミット）と変えた後の両方で確かめ、コミットメッセージに書く（AC-16）。
+- [-] テストを削除するときは、削除だけのコミットにし、`make coverage-compare BASE=<親のコミット>` を通して、その出力を最後の行までコミットメッセージと PR の説明に書く（`CLAUDE.md` の「Deleting a test is a claim that must be checked」）。この比較は全体のテストを 2 回走らせるので、バックグラウンドで走らせる。（テストを削除しなかったので当てはまらない）
+- [x] テストのファイルを変えたときは、すべての削減をコミットし、`make coverage-compare` などほかの `go test` が終わった後に、ステップ 1-3 の問いをもう一度尋ねて空いた状態を作ってもらう。そのうえで、変更の前の最大値の行の値を引数に渡して `measure.sh` を走らせる。`ac17` が通ることを、PR-1 を作る条件とする。出力は §7.5 の「PR-1 の時点」に写す。スクリプトが `0` 以外で終わったとき（`ac17` を含む）は、ステップ 1-4 と同じく黙ってやり直さず、PR を作らずに人に示して扱いを決めてもらう。AC-17 はステップ 7-2 でもう一度確かめる（PR-2・PR-3 は `internal/fixprguard` を変えないので、PR-1 の時点で通れば、ほかのタスクの変更がない限り同じ結果になる）。
+- [x] 減らさなかった原因は、理由を §7.4 に書く。
 
 **完了条件:** `make fmt`・`make test`・`make lint` が通る。
 
 #### ステップ 2-3：本体のコードを変えないと減らせない原因
 
-- [ ] そのような原因があるときは、原因と、別の issue にすることを §7.4 に書く（AC-14）。
-- [ ] issue のタイトルと本文をファイルに書く。本文には、テストの名前やフィクスチャから `@` で始まるアカウント名を写さず（写すときはバッククォートに入れる）、手元の絶対パスや一時ファイルのパスも書かない。両方のファイルに `_context.md` の「Rejected mentions」の確かめを通し、通らなければ文を書き換えて通そうとせず、issue を作らずに止まって人に示す。
-- [ ] `select-question` で、作成先（このリポジトリ）、タイトル、本文の全体を示して、issue を作ってよいかを人に尋ねる。人が承認したときだけ、示したとおりの内容で作り、番号を §7.4 に書く。人が自分で作ると答えたときは、その旨を書く。
-- [ ] そのような原因がないときは、ないことを §7.4 に書く。
+- [x] そのような原因があるときは、原因と、別の issue にすることを §7.4 に書く（AC-14）。
+- [x] issue のタイトルと本文をファイルに書く。本文には、テストの名前やフィクスチャから `@` で始まるアカウント名を写さず（写すときはバッククォートに入れる）、手元の絶対パスや一時ファイルのパスも書かない。両方のファイルに `_context.md` の「Rejected mentions」の確かめを通し、通らなければ文を書き換えて通そうとせず、issue を作らずに止まって人に示す。
+- [x] `select-question` で、作成先（このリポジトリ）、タイトル、本文の全体を示して、issue を作ってよいかを人に尋ねる。人が承認したときだけ、示したとおりの内容で作り、番号を §7.4 に書く。人が自分で作ると答えたときは、その旨を書く。
+- [-] そのような原因がないときは、ないことを §7.4 に書く。（原因があったので当てはまらない）
 
 #### ステップ 2-4：差分の範囲の確かめ（PR-1）
 
@@ -566,6 +566,7 @@ AC-23 の `make test-race` の記録（ステップ 7-1 で書く）:
   - 経緯: 最初の内容（`90f4385f`）での `package-set` の壊し確認は、`internal/ytdlpsource` のテストが残した補助のバイナリに後の `precondition` が当たって止まった。この誤った止まり方を直して（`69936ed1`）、すべての壊し確認をやり直した。`ac17` の最初のやり直しは、ほかのアプリがメモリを使っていたため、`pressure`（6 回とも逼迫）で先に止まった。人がアプリを閉じた後に、もう一度走らせた。
 - **実行の記録:**
   - 変更の前（ステップ 1-4）: 内容のコミット `69936ed1301bc22f4acff10f930476310fa0528d`。終了コード `0`。出力は §7.5 の「変更の前」にある。
+  - PR-1 の時点（ステップ 2-2）: 内容のコミット `69936ed1301bc22f4acff10f930476310fa0528d`（スクリプトはその後変えていない）、測ったコミット `709c7fb2f9d0b82a88d47695b830ea8b38d93f35`。終了コード `0`、`ac17` は通った。出力は §7.5 の「PR-1 の時点」にある。
 
 #### `_checks/diff_scope.sh`
 
@@ -597,12 +598,34 @@ PR ごとに、マージの基点、比べたコミット、`diff_scope.sh` の�
 
 ステップ 2-1〜2-3 で書く。
 
-- **測り方とコマンド:** 未記入（関数ごとか組ごとか、走らせたコマンド、測ったコミット）
-- **パッケージ全体の値:** 未記入（既定の並列度と `-test.parallel=1`）
-- **関数ごと（または組ごと）の最大常駐サイズ:** 未記入
-- **使用量の大きいテストと原因:** 未記入（AC-13）
-- **原因ごとの判断:** 未記入（減らしたか、減らさなかった理由。AC-14）
-- **本体のコードを変えないと減らせない原因と issue:** 未記入（AC-14）
+- **測り方とコマンド:** 関数ごとに測った。測ったコミットは `69936ed1301bc22f4acff10f930476310fa0528d`（変更の前の計測と同じ）。`go test -c -race -tags test -o <スクラッチパッド>/fx-race.test ./internal/fixprguard` で作ったバイナリを、`internal/fixprguard` のディレクトリで `/usr/bin/time -l` の下で走らせた。関数は `-test.list .` で列挙し（254）、`-test.run '^<名前>$'` で 1 つずつ走らせた。`GOGC`・`GOMEMLIMIT`・`GOMAXPROCS`・`GOFLAGS` は外した。原因の推定には、次の 4 つを使った（どれも調べた後に消した）。
+  - `-test.memprofile` の `alloc_space` と `inuse_space`
+  - `GODEBUG=gctrace=1` のヒープの大きさ
+  - 走らせている間の常駐サイズの推移（3 秒ごとの `ps`）
+  - 調べるあいだだけ置いた一時的なファイル（コミットしていない）で、15 秒ごとに書いたヒーププロファイル
+- **パッケージ全体の値:** 既定の並列度で最大常駐サイズ 1452081152 バイト・実時間 134.17 秒、`-test.parallel=1` で 1518911488 バイト・149.26 秒である。テストを 1 つも走らせない実行（`-test.run '^$'`。`TestMain` のテンプレートの作成だけ）は 33325056 バイトである。
+- **関数ごとの最大常駐サイズ:** 254 の関数の中央値は 47628288 バイト、最小は 33800192 バイトである。大きいものから順に次のとおり（バイト）。
+  - `TestResponseSizeCap` 318078976
+  - `TestFinishStopsWhenBuildChecksRewrite` 286097408
+  - `TestPRMentionsErrors` 259194880
+  - `TestChangeCaps` 201588736
+  - `TestInteractionLimits` 175013888
+  - `TestAppendPRRejects` 142376960
+  - `TestInteractionLimitsLists` 139165696
+  - `TestReviewStateLimits` 137297920
+  - `TestPermissionCause` 134316032
+  - `TestReviewStateUnreadable` 132562944
+  - `TestReviewStateReadBounds` 122372096
+  - `TestRelayPushChecks` 113049600
+- **使用量の大きいテストと原因（AC-13）:**
+  - **パッケージ全体が大きい原因:** どの関数も単独では 318 MB 以下だが、パッケージ全体では 1.45 GB になる。`-test.parallel=1` でも下がらないので、並列のテストの重なりは主な原因ではない。`gctrace` では、Go のヒープは最大でも約 345 MB（`-test.parallel=1` では約 296 MB）にとどまった。常駐サイズはその 5 倍前後あり、時間とともにほぼ単調に増えた（15 秒で約 650 MB、120 秒で約 1.5 GB）。`-race` の検出器の影のメモリが、ヒープが使ってきたアドレスの範囲に比例して増え、返されないためと推定する。`GORACE=history_size=0` と `GODEBUG=madvdontneed=1` は効かなかった。
+  - **ヒープが大きくなる原因:** 上限を確かめるテストが、本体の上限 `maxResponseBytes`（16 MiB）の大きさの応答や出力を作り、その写しを持つ。ヒープのプロファイルでは、生きたデータの大半が `strings.Repeat` と `includedOutput` で作った入力だった。上の表の上位も、ほとんどがこの種類のテストである。
+  - **実時間が長い原因:** テストは `git` と `gh` の偽物などを子のプロセスとして大量に起動する（システム時間は 967 秒）。親のプロセスのメモリが大きいほど起動が遅くなるので、ヒープの大きさは実時間にも効く。
+- **原因ごとの判断（AC-14）:**
+  - **影のメモリがヒープの大きさに比例して増えること:** テストのコードだけで減らせる。`TestMain` で `debug.SetGCPercent(10)` を呼び、ヒープを小さく保つ（コミット `709c7fb2f`。`testmain_test.go` だけを変えた）。ガベージコレクタが走る時期を変えるだけで、テストが確かめる内容は変わらないので、検出の力は保たれる。調査用のバイナリでは、`-race` 付きの最大常駐サイズが約 1.46〜1.55 GB から約 1.05 GB に、実時間が約 140 秒から約 60 秒に下がった（`GOGC` を環境変数で渡した測りと、`TestMain` で設定した測り。ともに 1〜2 回の参考の値で、AC-17 の比較は §7.5 の「PR-1 の時点」による）。`-race` なしでも約 0.4 GB から約 0.27 GB に下がった。`GOMEMLIMIT=256MiB` はほとんど効かなかった（約 1.48 GB）。
+  - **上限の大きさの入力:** テストのコードだけでは減らさなかった。表の行が上限の大きさの入力を持ち続けないように、サブテストの中で作る形に変えて測ったが、約 1.50 GB で差が見えなかったので採らなかった。入力を小さくするには、本体の上限 `maxResponseBytes`（16 MiB）をテストから変えられるようにする必要がある。これは本体のコードの変更である（下の項）。上限そのものを確かめるテストなので、入力を小さくするためにテストを削除したり弱めたりはしない。
+  - **子のプロセスの起動が遅いこと:** 上の `debug.SetGCPercent(10)` で親のプロセスのヒープが小さくなり、実時間も下がった。これ以上は、テストの構造（偽物の `git`・`gh` を子のプロセスとして起動すること）を変える必要があり、検出の力を保ったまま減らす方法は見つからなかったので、減らさなかった。
+- **本体のコードを変えないと減らせない原因と issue:** 上限の大きさの入力である。小さくするには、本体の上限 `maxResponseBytes` をテストから変えられるようにする必要がある。本体のコードを変える価値があるかの判断は 0156 の範囲の外にあるので、人の承認を得て #1408 にした（AC-14）。
 - **値の注意:** 最大常駐サイズは、テストのバイナリとそれが待った子孫のプロセスのうち最大のプロセスの値であり、子のプロセスの値でありうる（設計書 §3.6）。
 
 ### 7.5 計測の記録
@@ -664,7 +687,55 @@ PR ごとに、マージの基点、比べたコミット、`diff_scope.sh` の�
       median: max_binary_maxrss=472432640 sum_upper_bound=1945255936 real=110.07
       note: sum_upper_bound is an upper bound of the per-binary values; time precision: /bin/date +%s.%N, widened by 1 microsecond
     ```
-- **PR-1 の時点:** 未記入（ステップ 2-2。テストのファイルを変えたときだけ。測ったコミット、`ac17` の結果）
+- **PR-1 の時点:** 2026-12-13 に測った。
+  - 測ったコミット: `709c7fb2f9d0b82a88d47695b830ea8b38d93f35`（`TestMain` で `debug.SetGCPercent(10)` を呼ぶ変更の後）。作業ツリーの変更は本書（§7.4 の記録）だけで、測った内容に関わらない。
+  - コマンド: `bash docs/tasks/0156_local_test_without_race/_checks/measure.sh 1823260672`（引数は「変更の前」の `ac17-input` の行の値）。終了コード `0`。
+  - `ac17` の結果: 通った（中央値 1038663680 バイト、変更の前の最大値 1823260672 バイト）。
+  - 測った状態: 人が、もう一度、ほかの作業とメモリを多く使うアプリを止めた後である。無効にした回はない。`all-race` の 1 回目と 3 回目に `compressions+` が出たが、判定は `internal/fixprguard` の `-race` 付きの組み合わせだけで行う（設計書 §3.7）。
+  - 出力:
+
+    ```text
+    commit: 709c7fb2f9d0b82a88d47695b830ea8b38d93f35
+    note: the work tree had tracked changes
+    machine: macOS 27.2.1, 12 cores, 19327352832 bytes
+    go: go version go1.27.1 darwin/arm64
+    cache: build cache warmed by one discarded run per combination; -count=1 (no test result cache)
+    env: GOGC GOMEMLIMIT GOMAXPROCS GOFLAGS unset
+    note: maximum resident set size is the largest of the binary and the descendants it waited for, so it may be a child process's value
+    note: the idle checks look only before and after each run, and ignore test binaries under this run's own temporary directory (helpers its own tests leave behind)
+
+    [fx-race] /usr/bin/time -l <go test -c -tags test -race ./internal/fixprguard> (in internal/fixprguard)
+      warmup: discarded
+      run 1: maxrss=1038663680 real=62.75 footprint=1024968384 compressions+=0 swapouts+=0
+      run 2: maxrss=990478336 real=59.13 footprint=978241120 compressions+=0 swapouts+=0
+      run 3: maxrss=1040105472 real=65.35 footprint=1017267880 compressions+=0 swapouts+=0
+      median: maxrss=1038663680 real=62.75 footprint=1017267880
+    ac17-input: fx-race max maxrss=1040105472
+    ac17: pass median=1038663680 before_max=1823260672
+
+    [fx-norace] /usr/bin/time -l <go test -c -tags test  ./internal/fixprguard> (in internal/fixprguard)
+      warmup: discarded
+      run 1: maxrss=269565952 real=29.03 footprint=259556144 compressions+=0 swapouts+=0
+      run 2: maxrss=250544128 real=30.04 footprint=239944496 compressions+=0 swapouts+=0
+      run 3: maxrss=267010048 real=33.82 footprint=255623984 compressions+=0 swapouts+=0
+      median: maxrss=267010048 real=30.04 footprint=255623984
+
+    [all-race] /usr/bin/time -l go test -count=1 -exec <measure_exec.sh> -tags test -race ./...
+      warmup: discarded
+      run 1: binaries=80 max_binary_maxrss=2436333568 sum_upper_bound=5755420672 real=176.80 compressions+=1346 swapouts+=0
+      run 2: binaries=80 max_binary_maxrss=2199764992 sum_upper_bound=5541347328 real=173.30 compressions+=0 swapouts+=0
+      run 3: binaries=80 max_binary_maxrss=1998422016 sum_upper_bound=5464375296 real=182.54 compressions+=5323 swapouts+=0
+      median: max_binary_maxrss=2199764992 sum_upper_bound=5541347328 real=176.80
+      note: sum_upper_bound is an upper bound of the per-binary values; time precision: /bin/date +%s.%N, widened by 1 microsecond
+
+    [all-norace] /usr/bin/time -l go test -count=1 -exec <measure_exec.sh> -tags test  ./...
+      warmup: discarded
+      run 1: binaries=80 max_binary_maxrss=480034816 sum_upper_bound=1857404928 real=101.74 compressions+=0 swapouts+=0
+      run 2: binaries=80 max_binary_maxrss=507035648 sum_upper_bound=1841020928 real=101.91 compressions+=0 swapouts+=0
+      run 3: binaries=80 max_binary_maxrss=514654208 sum_upper_bound=1882537984 real=100.97 compressions+=0 swapouts+=0
+      median: max_binary_maxrss=507035648 sum_upper_bound=1857404928 real=101.74
+      note: sum_upper_bound is an upper bound of the per-binary values; time precision: /bin/date +%s.%N, widened by 1 microsecond
+    ```
 - **変更の後:** 未記入（測ったコミット、同じ項目、AC-17 の比較の結果か当てはまらないこと）
 - **ほかのタスクの変更:** 未記入（ステップ 7-2 のコマンドと出力、人の判断）
 - **合計の値の求め方:** 全体の実行の「並行に走るテストのバイナリの常駐サイズの合計の最大値」は、ラッパーが記録したバイナリごとの区間と最大常駐サイズから求めた上限である（設計書 §6.2 の 5）。変更の前後の上限の差は、減った量として扱わない（設計書 §1「全体の実行での常駐サイズの合計の最大値の測り方」）。
