@@ -16,12 +16,12 @@ import (
 // fixtureTemplate (declared in test_helpers_git.go) is built here once too.
 var isolation fixprguardtest.Isolation
 
-// testGCPercent keeps the test binary's heap small. The tests hold
-// responses of the 16 MiB size cap and start many git and gh processes, so a
-// larger heap makes every process start slower and, under -race, the race
-// detector's shadow memory grows with the heap and is never given back:
-// with the default 100 the -race binary peaked at about 1.5 GB, and with 10
-// at about 1.06 GB, while running in less than half the time.
+// testGCPercent keeps the test binary's heap small. The tests build
+// responses of the 16 MiB size cap, and under -race the binary's resident
+// size was measured at several times its Go heap, which points at the race
+// detector's shadow memory growing with the heap. A smaller heap lowered the
+// -race binary's peak resident size by about a third and roughly halved its
+// run time (task 0156 records the measurements).
 const testGCPercent = 10
 
 func TestMain(m *testing.M) {
