@@ -29,11 +29,18 @@ root=$(cd "$root" && pwd -P) || exit 2
 wrapper="$script_dir/measure_exec.sh"
 cd "$root" || exit 2
 
-work=$(mktemp -d "${TMPDIR:-/tmp}/measure0156.XXXXXX") || exit 2
+tmp=${TMPDIR:-/tmp}
+work=$(mktemp -d "${tmp%/}/measure0156.XXXXXX") || exit 2
 cleanup() { rm -rf "$work"; }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+# go test builds its binaries under this run's work directory, so the idle
+# checks can tell the helpers this run's own tests leave behind (a test may
+# leave a detached copy of its binary running for minutes) from another
+# work tree's tests.
+mkdir "$work/gotmp" || exit 2
+export GOTMPDIR="$work/gotmp"
 
 run_no=0
 fail() {
@@ -80,13 +87,15 @@ vm_counters() {
 	[ "$ps" = "$page_size" ] || fail record-format "page size changed"
 }
 
-# idle_check before|after: no go build or test and no test binary runs.
+# idle_check before|after: no go build or test and no test binary runs,
+# other than a test binary under this run's own work directory.
 idle_check() {
 	ps -axo pid=,args= >"$work/ps.txt" 2>/dev/null || fail precondition "ps failed"
-	awk -v self=$$ '
+	awk -v self=$$ -v own="$work/" '
 		{
 			pid = $1; exe = $2; n = split(exe, p, "/"); b = p[n]
 			if (pid == self) next
+			if (index(exe, own) == 1 && b ~ /\.test$/) next
 			if (b ~ /\.test$/) { print pid, b; found = 1; next }
 			if (b == "go" && ($3 == "test" || $3 == "build" || $3 == "run" || $3 == "vet" || $3 == "install")) { print pid, b, $3; found = 1 }
 		}
@@ -128,7 +137,7 @@ emit "go: $go_version"
 emit "cache: build cache warmed by one discarded run per combination; -count=1 (no test result cache)"
 emit "env: GOGC GOMEMLIMIT GOMAXPROCS GOFLAGS unset"
 emit "note: maximum resident set size is the largest of the binary and the descendants it waited for, so it may be a child process's value"
-emit "note: the idle checks look only before and after each run"
+emit "note: the idle checks look only before and after each run, and ignore test binaries under this run's own temporary directory (helpers its own tests leave behind)"
 
 # --- fixprguard package: binary built once, run directly ---------------
 
