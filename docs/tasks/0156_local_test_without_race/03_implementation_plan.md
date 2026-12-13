@@ -266,10 +266,10 @@
 
 #### ステップ 3-1：期限の判定を、環境変数が求めたときだけにする
 
-- [ ] `TestParseCopiedLargeInputs` の最初で、`maketestutil.TimingEnabled(os.LookupEnv)` を読む。エラーなら `t.Fatalf` で失敗させる（線形時間のテストと同じ読み方。設計書 §3.4）。
-- [ ] 期限と比べる条件を、`TimingEnabled` が真で、かつ `copiedParseChecksDeadline` が真のときだけにする。解析の成功、セグメントの数、メモリの確保量の上限の確かめと `t.Logf` は、今のまま環境変数によらず行う。
-- [ ] `copiedParseChecksDeadline` の名前と値は変えない。
-- [ ] 壊し確認をして、コミットメッセージに書く。少なくとも次の 4 つを確かめる。
+- [x] `TestParseCopiedLargeInputs` の最初で、`maketestutil.TimingEnabled(os.LookupEnv)` を読む。エラーなら `t.Fatalf` で失敗させる（線形時間のテストと同じ読み方。設計書 §3.4）。
+- [x] 期限と比べる条件を、`TimingEnabled` が真で、かつ `copiedParseChecksDeadline` が真のときだけにする。解析の成功、セグメントの数、メモリの確保量の上限の確かめと `t.Logf` は、今のまま環境変数によらず行う。
+- [x] `copiedParseChecksDeadline` の名前と値は変えない。
+- [x] 壊し確認をして、コミットメッセージに書く。少なくとも次の 4 つを確かめる。
   - 期限を一時的に小さくして（例: 1 ナノ秒）、`-race` なしで環境変数のない `go test -tags test -run '^TestParseCopiedLargeInputs$' ./internal/transcript` が通り、`make test-parse-norace` が失敗すること（AC-08・AC-09）。
   - 確保量の上限を一時的に下げて、環境変数のない実行が失敗すること（AC-08）。
   - 環境変数を `2` にした実行が、値の確かめで失敗すること（AC-09）。
@@ -279,17 +279,17 @@
 
 設計書 §3.4 の最後から 2 つ目の項と §3.8 のうち、期限の判定の条件を述べる箇所を、この PR で直す（AC-20・AC-21）。`-race` の有無と実行経路を述べる箇所は、ステップ 6-1 で直す（§1.3）。
 
-- [ ] `copied_format_norace_test.go` の `copiedParseChecksDeadline` のコメント（`:13-15`）に、期限の判定にはこの定数に加えて `YT2COLUMN_TEST_TIMING` が必要であることを書く。
-- [ ] `copied_format_test.go` の定数の前のコメント（`:1028-1035`）とテストのコメント（`:1050-1064`）を、期限を判定する条件（`-race` なしのビルドで、`YT2COLUMN_TEST_TIMING` が判定を求めるとき）に合わせる。
-- [ ] `makefile_test.go` の `TestMakeTestParseNorace` のコメント（`:40-47`）の、環境変数が線形時間のテストに時間比を求めるという記述を、パーサの期限の判定にも効くことに合わせる。テストのコードは変えない。
-- [ ] `Makefile` の `test-parse-norace` のコメント（`:146-156`）のうち、`YT2COLUMN_TEST_TIMING=1` が線形時間のテストだけに時間の比較を求めるという記述（`:151-152`）を、パーサの期限の判定にも効くことに合わせる。レシピは変えない。
-- [ ] `CLAUDE.md` の `make test-parse-norace` の行（`:229`）と `go test -tags test -v ./...` の行（`:232`）を、パーサの期限も線形時間の時間比と同じく `YT2COLUMN_TEST_TIMING` を設定した `-race` なしの実行でだけ判定し、直接の `go test` はどちらも判定しないことに合わせる（設計書 §3.8）。
+- [x] `copied_format_norace_test.go` の `copiedParseChecksDeadline` のコメント（`:13-15`）に、期限の判定にはこの定数に加えて `YT2COLUMN_TEST_TIMING` が必要であることを書く。
+- [x] `copied_format_test.go` の定数の前のコメント（`:1028-1035`）とテストのコメント（`:1050-1064`）を、期限を判定する条件（`-race` なしのビルドで、`YT2COLUMN_TEST_TIMING` が判定を求めるとき）に合わせる。
+- [x] `makefile_test.go` の `TestMakeTestParseNorace` のコメント（`:40-47`）の、環境変数が線形時間のテストに時間比を求めるという記述を、パーサの期限の判定にも効くことに合わせる。テストのコードは変えない。
+- [x] `Makefile` の `test-parse-norace` のコメント（`:146-156`）のうち、`YT2COLUMN_TEST_TIMING=1` が線形時間のテストだけに時間の比較を求めるという記述（`:151-152`）を、パーサの期限の判定にも効くことに合わせる。レシピは変えない。
+- [x] `CLAUDE.md` の `make test-parse-norace` の行（`:229`）と `go test -tags test -v ./...` の行（`:232`）を、パーサの期限も線形時間の時間比と同じく `YT2COLUMN_TEST_TIMING` を設定した `-race` なしの実行でだけ判定し、直接の `go test` はどちらも判定しないことに合わせる（設計書 §3.8）。
 
 #### ステップ 3-3：ADR-0038 の決定 3 の食い違いの項を外す
 
-- [ ] `docs/dev/adr/0038-deadcode-and-race-free-timing.md:71`（決定 3）の「**食い違い：**」の項を、行ごと削る。ステップ 3-1 で、この項が述べる食い違いはなくなる。
-- [ ] 削除は [adr.md](../../dev/conventions/adr.md)「Editorial corrections」の 2 つ目の種類（食い違いの記述の削除）である。コミットメッセージに訂正の行を書き、PR の説明に訂正の段落を書く（[requirements_process.md](../../dev/conventions/requirements_process.md)「Recording in the PR description」）。「経緯」には項を足さない。
-- [ ] 決定 2 の食い違いの項（`:65`）は、フェーズ 5 の後まで食い違いが残るので、このステップでは外さない（ステップ 6-2）。
+- [x] `docs/dev/adr/0038-deadcode-and-race-free-timing.md:71`（決定 3）の「**食い違い：**」の項を、行ごと削る。ステップ 3-1 で、この項が述べる食い違いはなくなる。
+- [x] 削除は [adr.md](../../dev/conventions/adr.md)「Editorial corrections」の 2 つ目の種類（食い違いの記述の削除）である。コミットメッセージに訂正の行を書き、PR の説明に訂正の段落を書く（[requirements_process.md](../../dev/conventions/requirements_process.md)「Recording in the PR description」）。「経緯」には項を足さない。
+- [x] 決定 2 の食い違いの項（`:65`）は、フェーズ 5 の後まで食い違いが残るので、このステップでは外さない（ステップ 6-2）。
 - [ ] PR を作る直前に、`git fetch origin main` の後で `git grep -nE 'issues/1363([^0-9]|$)' origin/main -- docs/dev/adr/` を走らせ、当たった項をそれぞれ読む。このステップで解消する食い違い（期限の判定の条件）を述べる項がほかに増えていれば、`main` を取り込んでから、その項も削る（adr.md「Discrepancy statements」）。
 
 **フェーズ 3 の完了条件:** `make fmt`・`make test`・`make lint` が通る。
