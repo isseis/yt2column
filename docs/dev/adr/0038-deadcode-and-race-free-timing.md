@@ -62,13 +62,11 @@
     -   手元の実行経路のフラグが同じままなので、`make test` と pre-commit の `go-test` フックの間のキャッシュの共有は変わらない。
     -   時間比の判定は、判定を求める環境変数を付け、ほかのテストと並行させずに走らせる `make test-parse-norace` でしかできない。時間の判定は `make test` が後段で走らせる `make test-parse-norace` が行うので、`make test-race` で繰り返す必要はない。
     -   `make test-race` は `make test` のフラグに `-race` を足すだけなので、続けて走らせるときにテスト結果キャッシュを使える。
--   **食い違い：** 今の [Makefile](../../../Makefile)・[.pre-commit-config.yaml](../../../.pre-commit-config.yaml)・[CLAUDE.md](../../../CLAUDE.md)・`internal/devguard`（フラグの関係を確かめるテストの期待値）は、まだ手元の実行経路に `-race` を付けており、`make test-race` もない。この決定と上の「通常テスト実行経路のフラグの統一」「文書ガードの `-race`」「パーサの時間の期限」の項、「結果」の `-race` の項に合わせるのは [#1363](https://github.com/isseis/yt2column/issues/1363) である。
 
 ### 3. パーサの時間の期限も、判定を求められたときだけ判定する（論点 3）
 
 -   **選んだもの：** パーサの時間の期限の判定を、線形時間のテストの時間比と同じく、環境変数 `YT2COLUMN_TEST_TIMING` が判定を求める `-race` なしのビルドでだけ行う。その環境変数は `make test-parse-norace` だけが設定する。期限を判定しない実行でも、解析の成功、セグメントの数、メモリの確保量の上限は確かめる。
 -   **理由：** `make test` の本体と pre-commit のフックが `-race` なしになると、期限をほかのパッケージと並行に走る中で判定することになる。メモリが足りずスワップしているマシンでは、期限を超えてコミットが止まりうる。時間の判定を、単独で走らせる `make test-parse-norace` に集める（[0156 要件定義書](../../tasks/0156_local_test_without_race/01_requirements.md)「要件定義の際に決めたこと（2026-12-08）」）。
--   **食い違い：** 今のパーサのテスト（`internal/transcript`）は、`-race` なしのビルドで常に期限を判定している。上の「パーサの時間の期限」の項と「結果」の期限の項、この決定に合わせるのは [#1363](https://github.com/isseis/yt2column/issues/1363) である。
 
 ## 採らなかった案
 

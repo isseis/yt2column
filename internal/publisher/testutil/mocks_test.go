@@ -49,7 +49,7 @@ func TestFakePublisherReturnsError(t *testing.T) {
 }
 
 // TestFakePublisherConcurrentCalls runs calls from several goroutines while
-// reading the records; the race detector (make test) fails it when the
+// reading the records; the race detector (make test-race and CI's test jobs) fails it when the
 // records are not kept under the mutex.
 func TestFakePublisherConcurrentCalls(t *testing.T) {
 	const calls = 8

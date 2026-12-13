@@ -196,7 +196,7 @@ func TestFakeArticleWriterRejectsUnknownKind(t *testing.T) {
 }
 
 // TestFakeArticleWriterConcurrentCalls runs calls from several goroutines
-// while reading the record; the race detector (make test) fails it when the
+// while reading the record; the race detector (make test-race and CI's test jobs) fails it when the
 // record is not kept under the mutex.
 func TestFakeArticleWriterConcurrentCalls(t *testing.T) {
 	const calls = 8

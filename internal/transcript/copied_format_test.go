@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/isseis/yt2column/internal/maketestutil"
 )
 
 func TestCopiedLabels(t *testing.T) {
@@ -1028,9 +1030,11 @@ func assertCopiedRejected(t *testing.T, input string, reason error) string {
 //
 // The parse time is compared with copiedParseDeadline only in the build without
 // the race detector (copiedParseChecksDeadline), which parses as the production
-// builds do; `make test-parse-norace` runs it with the other timing check, one
-// package at a time, so no other test or coverage instrumentation runs alongside
-// it. The deadline is ten times
+// builds do, and only when YT2COLUMN_TEST_TIMING asks for the timing
+// comparison; `make test-parse-norace` sets it and runs this test with the other
+// timing check, one package at a time, so no other test or coverage
+// instrumentation runs alongside it. A direct `go test` does not set it, so it
+// checks the parse and the allocation but not the time. The deadline is ten times
 // the slowest of the CI runner measurements of that run, rounded up to half a
 // second; the measurements and the calculation are recorded in section 8 of
 // docs/tasks/0039_large_input_test_timeout/04_investigation.md. One deadline
@@ -1059,10 +1063,17 @@ const (
 // text (the form B heading skip at timestamp-expected positions). Form A and
 // form B headings cannot share an input, so each has its own. Each must parse
 // and allocate at most copiedParseAllocPerByte bytes per input byte; only the
-// build without the race detector also requires it to parse within
+// build without the race detector, and only when YT2COLUMN_TEST_TIMING asks for
+// the timing comparison, also requires it to parse within
 // copiedParseDeadline. The test does not run in parallel, so TotalAlloc around
 // the parse measures only this parse.
 func TestParseCopiedLargeInputs(t *testing.T) {
+	timing, err := maketestutil.TimingEnabled(os.LookupEnv)
+	if err != nil {
+		t.Fatalf("timing request: %v", err)
+	}
+	checkDeadline := timing && copiedParseChecksDeadline
+
 	inputs := []struct {
 		name         string
 		input        string
@@ -1098,7 +1109,7 @@ func TestParseCopiedLargeInputs(t *testing.T) {
 			if len(segments) != tc.wantSegments {
 				t.Errorf("parsed into %d segments, want %d", len(segments), tc.wantSegments)
 			}
-			if copiedParseChecksDeadline && elapsed > copiedParseDeadline {
+			if checkDeadline && elapsed > copiedParseDeadline {
 				t.Errorf("parsed %d bytes in %s, want under %s", len(tc.input), elapsed, copiedParseDeadline)
 			}
 			if allocated > copiedParseAllocPerByte*uint64(len(tc.input)) {
