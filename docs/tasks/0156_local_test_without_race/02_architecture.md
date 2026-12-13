@@ -12,22 +12,20 @@
 
 ## 1. 設計の全体像
 
-本タスクは、手元で走らせる Go のテストの実行経路から `-race` を外し、`-race` 付きの全体の実行を新しいターゲット `make test-race` に移す（[01_requirements.md](01_requirements.md)、以下、要件書。F-001・F-002）。あわせて次の 4 つを行う。
+本タスクは、手元で走らせる Go のテストの実行経路から `-race` を外し、`-race` 付きの全体の実行を新しいターゲット `make test-race` に移す（[01_requirements.md](01_requirements.md)、以下、要件書。F-001・F-002）。あわせて次の 3 つを行う。
 
 - **パーサの時間の期限:** 判定を環境変数 `YT2COLUMN_TEST_TIMING` の下に置く（F-003）。
 - **ガード:** フラグの関係をガードのテストで固定する（F-004）。
-- **パッケージの一覧:** 製品側と開発側のパッケージの一覧が `-race` の有無で変わらないことを確かめる（F-005）。
 - **fixprguard のメモリと計測:** `internal/fixprguard` のテストのメモリ使用量を調べて減らし、変更の前後を計測する（F-006・F-007）。
 
-変えるのは `Makefile`・`.pre-commit-config.yaml`・テストのコード・`internal/testsplit`（開発用のツール）・文書と、タスクの一時スクリプトである。製品のコードと CI のワークフローは変えない。
+変えるのは `Makefile`・`.pre-commit-config.yaml`・テストのコード・`internal/testsplit` のコメント・文書と、タスクの一時スクリプトである。製品のコードと CI のワークフローは変えない。
 
 本書の AC-nn は要件書の受け入れ基準、F-nnn は機能、H-nn は設計への申し送り（[design_handoff.md](design_handoff.md)。対応は付録）を指す。
 
 **設計原則:**
 
 -   **`make test` のフラグを 1 か所で決める。** 手元の実行経路のフラグは、`Makefile` の 1 つの変数から作る。ガードのテストは、`make test` のフラグそのものだけを文字列で固定し、ほかの実行経路は `make test` のフラグとの関係で確かめる（要件書 4.5 節）。
--   **既にある仕組みを使う。** 時間の判定の切り替えは、線形時間のテストが使う `internal/maketestutil` の `TimingEnabled` を使う。ガードのテストは、`internal/devguard` の既存のヘルパー（`makeDryRun`・`goTestCalls`・`splitGoTestArgs`・偽の `go`）を使う。パッケージの一覧の比較は、`ComputeLists` が既に作っている `race` なしの一覧を使い、`go list` を増やさない。
--   **黙って落とさず、止める。** `-race` の有無で一覧が違うときは、どちらかに合わせて黙って進めず、`go test` の前に失敗する（`CLAUDE.md`「Reject, don't normalize」）。
+-   **既にある仕組みを使う。** 時間の判定の切り替えは、線形時間のテストが使う `internal/maketestutil` の `TimingEnabled` を使う。ガードのテストは、`internal/devguard` の既存のヘルパー（`makeDryRun`・`goTestCalls`・`splitGoTestArgs`・偽の `go`）を使う。
 -   **測るものを取り違えない。** 計測は、テストのバイナリの値を、コンパイルやリンクの値と混ぜずに取る。取れない値は推定であることを記録に書く（H-01）。
 
 **設計の際に決めたこと（2026-12-09）:**
@@ -49,6 +47,7 @@
     -   採らなかった案: `ComputeLists` で比べ、`classify` も新しい `Reason` で両方のジョブに倒す案（`Reason` の値と、それを読む `internal/ciskip` の扱いが増えるが、テストのジョブの失敗で既に止まるので、得るものがない）。
     -   2026-12-09 に人が推奨のとおりに選んだ。
     -   ADR: なし。要件書のとおり [ADR-0057](../../dev/adr/0057-product-dev-test-split.md) の決定（手元と CI のターゲットが一覧を共有すること）は変えない。
+    -   2026-12-13 に、F-005 とともにこのタスクから外した（下の「実装の際に決めたこと（2026-12-13）」）。
 -   **計測用のスクリプトの置き場所:** タスクの `_checks/` に一時スクリプトとしてコミットする（3.7 節）。変更の前と後で同じスクリプトを走らせ、レビューでも中身を読めるようにする。`docs/dev/conventions/requirements_process.md`「Temporary scripts (`_checks/`)」に従う。
     -   採らなかった案: リポジトリに置かず、中身を計画書の記録のコードブロックに書く案（前後で同じものを走らせたことを、コミットで示せない）。
     -   2026-12-09 に人が推奨のとおりに選んだ。
@@ -65,6 +64,7 @@
     -   理由: AC-12 は「それぞれの側」の一覧を求める。ほかの側だけに影響する違いで、この側のターゲットを止めない。すべての `GOOS` で比べるのは、CI のテストのジョブは `linux` で走るが、`darwin` だけの違いもマージの前に見つけるためである。2 つの `GOOS` の一覧は既にあるので、`go list` は増えない。
     -   本書を書く際に決めた。人には尋ねていない。
     -   ADR: なし。
+    -   2026-12-13 に、F-005 とともにこのタスクから外した（下の「実装の際に決めたこと（2026-12-13）」）。
 
 -   **変更の前に測るコミット:** AC-19 は、変更の前に測ったコミットを「実装の最初のブランチの分岐元」とする。本書は、分岐元にスクリプトだけを足したコミットで測る（6.3 節）。記録には両方の ID と、2 つのコミットの差が `_checks/` の中だけであることを書く。
     -   理由: 前後で同じスクリプトを走らせたことをコミットで示せる。`go list ./...` は `_` で始まるディレクトリを無視するので、測られる Go のコードは分岐元と同じである。
@@ -131,6 +131,16 @@ flowchart LR
     -   代償: 変更の前と後を比べるとき、各回の時点でスワップと圧縮がどれだけ残っていたかを記録から見られない。
     -   ADR: なし（このタスクの計測のスクリプトの中で閉じる判断である）。
     -   2026-12-13 に、`/relayreview` のセッションで人が承認した。
+-   **パッケージの一覧の比較（F-005）をこのタスクから外す:** 3.5 節の比較と、それに伴う `internal/testsplit` と `cmd/testsplit` のコードとテストの変更は行わず、別の issue にする（#未記入）。`internal/testsplit` で変えるのは、手元のターゲットが `-race` 付きで走ると述べるコメントだけである（3.1 節）。
+    -   理由: 要件書の「実装の際に決めたこと（2026-12-13）」のとおり。目的に必要なのは手元の実行経路のフラグの切り替えで、今の `main` では `-race` の有無で一覧が変わらない（3.5 節）。
+    -   代償: `!race` のファイルだけを持つパッケージを後で足すと、手元の `-race` なしの実行から黙って落ちる（9 章）。
+    -   ADR: なし。
+    -   2026-12-13 に、利用者との会話で人が承認した。
+-   **すべての変更の後には測らない:** 6.3 節の「変更の後」の計測は行わず、3.6 節の削減をすべて入れた後の計測（計画書 §7.5「PR-1 の時点」）で代える。手元の実行経路を `-race` なしにする効果は、この計測の全体の `-race` 付きと `-race` なしの組み合わせの差で示す。AC-17 もこの計測で比べる（6.3 節）。計測のスクリプトは、この計測の後には走らせない。
+    -   理由: 要件書の「実装の際に決めたこと（2026-12-13）」のとおり。スクリプトは 4 つの組み合わせをすべて走らせたときだけ通り、1 回に 40 分前後と人が用意する空いたマシンが必要になるうえ、得られる情報が少ない。
+    -   代償: 削減の後のこのタスクのコミット（パーサのテストの変更など）とほかのタスクの変更は、値に含まれない。どの値も合否を決めないので受け入れる。手元の実行経路が `-race` なしで走ることは、3.3 節のガードのテストで確かめる。
+    -   ADR: なし。
+    -   2026-12-13 に、利用者との会話で人が承認した。
 
 ## 2. システム構成
 
@@ -192,12 +202,11 @@ flowchart TD
 | `.pre-commit-config.yaml` | pre-commit の `go-test` フック | `entry` から `-race` を外す（3.2 節） |
 | `internal/devguard` | フラグの関係のガード | 変えて足す（3.3 節） |
 | `internal/transcript` | パーサのテスト | 期限の判定の条件を変える（3.4 節） |
-| `internal/testsplit` | 製品側と開発側のパッケージの一覧 | `-race` の有無の比較を足す（3.5 節） |
-| `cmd/testsplit` | `testsplit` の入口 | 説明のコメントだけを直す（3.5 節） |
+| `internal/testsplit` | 製品側と開発側のパッケージの一覧 | コメントだけを直す（3.1 節、3.5 節） |
 | `internal/publisher`・`internal/writer` | 時間のテストとテストの道具 | コメントだけを直す（3.1 節） |
 | `internal/fixprguard` | `fixprguard` の本体とテスト | テストのコードだけを変えうる（3.6 節） |
 | `docs/tasks/0156_local_test_without_race/_checks/` | 計測の一時スクリプト | 新しく置く（3.7 節） |
-| `CLAUDE.md`・`docs/dev/conventions/package_reference.md`・ADR | 説明 | 実装の後の状態に合わせる（3.8 節） |
+| `CLAUDE.md`・ADR | 説明 | 実装の後の状態に合わせる（3.8 節） |
 
 ## 3. コンポーネント設計
 
@@ -214,14 +223,10 @@ flowchart TD
 | `internal/transcript/makefile_test.go` | 変更 | `make test` の本体が `-race` 付きと述べるコメントがあれば直す。`TestMakeTestParseNorace` のコメント（`:43`）の、環境変数が線形時間のテストだけに時間比を求めるという記述を、パーサの期限の判定にも効くことに合わせる。テストのコードは変えない | - |
 | `internal/publisher/display_render_race_test.go` | 変更 | このファイルを走らせる実行（「`make test` と `make test-ci`」、`:10`）のコメントだけを直す | - |
 | `internal/publisher/testutil/mocks_test.go`・`internal/writer/testutil/mocks_test.go` | 変更 | 「the race detector (make test)」（`:52`、`:199`）のコメントを、`make test-race` と CI のテストのジョブに直す | - |
-| `internal/testsplit/lists.go` | 変更 | `race` なしの一覧も `GOOS` ごとに残し、`JobPatterns` で比べる（3.5 節）。make のターゲットが `go test -race` で走ると述べるコメント（`:29-30`・`:64-66`）と、`JobPatterns` の契約のコメント（`:99-104`）を直す | - |
-| `internal/testsplit/classify.go` | 変更 | `Packages` が比較のエラーを返し、`PackagesFailureLine` がその理由を書く（3.5 節） | - |
-| `internal/testsplit/packages_test.go` | 変更 | 3.5 節のとおり | `host_packages_of_each_job`（`:22`。`race` だけの `internal/rdep` を期待している）、`not_race_only_package_left_out`（`:42`。`!race` だけのパッケージを黙って落とすことを確かめている）、`patterns_sorted_after_the_slash_is_dropped`（`:88-97`。`listedByGOOS` だけを持つ `Lists` を作り、`JobPatterns` の値を 1 つで受けている）。`TestPackagesCommand` の最上位の `repo` を使うほかのサブテストも、`Packages` が比較のエラーを返さない偽のモジュールに替える |
-| `cmd/testsplit/main.go` | 変更 | `run` と `packages` の失敗の説明（`:16-38`）に、一覧の比較の失敗を加える。コードは変えない | - |
+| `internal/testsplit/lists.go` | 変更 | make のターゲットが `go test -race` で走ると述べるコメント（`:29-30`・`:64-66`）を、一覧は `race` のタグ付きで作り、手元のターゲットは `-race` なしで走ることに合わせる。コードは変えない（3.5 節） | - |
 | `internal/fixprguard/*_test.go` と、ビルドタグ `test` のヘルパー | 変更しうる | 3.6 節の調査で減らせると分かったテストだけ（AC-15） | 変えたテストそのもの |
 | `docs/tasks/0156_local_test_without_race/_checks/` | 追加 | 計測の一時スクリプト（3.7 節） | - |
 | `CLAUDE.md` | 変更 | 「Test Commands」と「Development Notes」（3.8 節） | `internal/devguard` の `TestProductDevMakeTargets` は、「Test Commands」の 4 つの行の頭を確かめる。`make test-race` の行の有無は確かめない（3.3 節） |
-| `docs/dev/conventions/package_reference.md` | 変更 | `internal/testsplit` の行（`:142`）に、足すセンチネルエラーの名前を加える | - |
 | `docs/dev/adr/0038-deadcode-and-race-free-timing.md` | 変更 | 決定 2・3 の「食い違い」の項を外す。実装が本書とずれたときは、そのずれも直す（3.8 節） | - |
 | `docs/dev/adr/0016-document-test-policy.md` | 変更 | 「2 つのターゲットの `-race` の違い」（`:27`）を、どちらも `-race` なしになった状態に合わせる（3.8 節） | - |
 
@@ -265,33 +270,11 @@ AC-10 の 5 つの条件を、次のように確かめる。`make -n` の出力�
 
 ### 3.5. 製品側と開発側のパッケージの一覧（`internal/testsplit`）
 
-今は、`ComputeLists` が各ホストの構成（`linux`・`darwin` のそれぞれで、`race` のタグありとなし）の一覧を作る。ジョブのパッケージを絞るのに使うのは、そのうち `race` のタグありの一覧だけで、これを `listedByGOOS` に残している（`internal/testsplit/lists.go:59-68`）。`race` なしの一覧も同じ関数の中で作っている（`sides.listed`、`lists.go:148-188`）。
+一覧の比較（F-005）は、2026-12-13 にこのタスクから外した（1 章「実装の際に決めたこと（2026-12-13）」）。`internal/testsplit` のコードは変えない。
 
-**0140 の設計の決定の変更:**
+今は、`ComputeLists` が各ホストの構成（`linux`・`darwin` のそれぞれで、`race` のタグありとなし）の一覧を作り、ジョブのパッケージを `race` のタグありの一覧で絞る（`internal/testsplit/lists.go:59-68`）。そのため、`//go:build !race` のファイルだけを持つパッケージは、`-race` なしで走る手元の `make test-product`・`make test-dev` からも黙って落ちる。今の `main` では、`go list -tags test ./...` と `go list -tags test,race ./...` の出力は、`darwin` と `linux` のどちらでも同じである（コミット `a5982471`、macOS で `GOOS` を変えて確かめた）。そのため、手元のターゲットを `-race` なしにしても、落ちるパッケージはない。
 
-1.  **元の方針と場所:** [0140 設計書](../0140_dev_tool_test_split/02_architecture.md)「`testsplit packages` は、`race` のタグ付きの一覧で絞る」（`:74`）と 3.4 節の `packages` の項（`:445`）は、`race` のタグ付きの一覧で絞ると定めている。そのため、`//go:build !race` のファイルだけを持つパッケージは、一覧から黙って落ちる。
-2.  **例外にする理由:** 手元の `make test-product`・`make test-dev` は `-race` なしで走るので、`race` だけで絞ると、`race` なしでだけビルドされるパッケージを手元の実行から黙って落とす。逆に `race` なしだけで絞ると、CI の `-race` 付きのジョブで、そのパッケージがビルドできずに失敗する。一覧を手元と CI で分ける案は ADR-0057 の共有の決定を変えるので、要件書で採らなかった（要件書 1 章「製品側と開発側のパッケージの一覧の前提」）。
-3.  **古い振る舞いを確かめるテスト:** `internal/testsplit/packages_test.go` の `not_race_only_package_left_out`（`:42-57`）と `host_packages_of_each_job`（`:22-40`）。
-
-**変更:**
-
--   `Lists` に、ホストの `GOOS` ごとの `race` なしの一覧を、今の `listedByGOOS` と同じ形で残す。`go list` は増えない。
--   `JobPatterns` は、ジョブのパッケージのうち `race` 付きの一覧に載るものと、`race` なしの一覧に載るものを、一覧のあるすべての `GOOS` について求める。どの `GOOS` でも 2 つが等しければ、引数の `goos` の一覧を返す。どれかが違えば、新しいセンチネルエラー（例: `ErrRaceListingMismatch`）を返す。このエラーは `fmt.Errorf` で包み、そのメッセージに、どちらか一方だけに載るパッケージとその `GOOS` を書く。シグネチャは次のとおり変わり、契約のコメントもこれに合わせる。
-
-    ```go
-    // ErrRaceListingMismatch reports that a job's packages differ between the
-    // listing with the race tag and the listing without it.
-    var ErrRaceListingMismatch = errors.New("testsplit: the job's packages differ with and without the race tag")
-
-    func (l Lists) JobPatterns(side Side, goos string) ([]string, error)
-    ```
-
--   `Repo.Packages` は、`JobPatterns` のエラーをそのまま返す（AC-12）。空の一覧の確かめ（`ErrEmptyPackageList`）は、比較の後に今のまま行う。
--   `PackagesFailureLine` に `errors.Is(err, ErrRaceListingMismatch)` の分岐を足す。足さないと、今の既定の分岐が `goListReason` を通って `go_list_failed` と書いてしまう（`classify.go:187-192`・`:343-353`）。その分岐は、理由と、`failureDetail`（`%q` で引用し、長さを `maxDetailBytes` に抑える。`classify.go:381-397`）を通したエラーの文を 1 行に書く。パッケージのディレクトリは、ホストの `go list` がこのリポジトリについて出した値で、利用者の入力ではない。
--   `cmd/testsplit` のコードは変えない。`Packages` がエラーを返すと、今のまま `PackagesFailureLine` を標準エラー出力に書いて `1` で終わり、`run` は `go test` を走らせない（`cmd/testsplit/main.go:31-38`）。
--   `Classify` と `ComputeLists` が返す一覧（`ProductJob`・`DevJob`・`Triggers` など）は変えない。`classify` は今のまま `race` 付きと `race` なしの和でジョブを選ぶ。
-
-今の `main` では、`go list -tags test ./...` と `go list -tags test,race ./...` の出力は、`darwin` と `linux` のどちらでも同じである（コミット `a5982471`、macOS で `GOOS` を変えて確かめた）。そのため、この変更で今のターゲットが止まることはない。
+変えるのは、3.1 節の表のとおり、手元のターゲットが `-race` 付きで走ると述べる `lists.go` のコメントだけである（AC-21）。
 
 ### 3.6. `internal/fixprguard` のテストのメモリの調査（F-006）
 
@@ -329,14 +312,14 @@ AC-18 の計測を走らせるスクリプトを、`docs/tasks/0156_local_test_w
         -   ファイルが読めない形のとき。
         -   前提の確かめが、その回を無効にしたとき。逼迫で無効にした回は、上の「メモリが逼迫した回」による。
     -   **呼び出し元を汚さない:** 作業ファイルは作業ツリーの外の一時ディレクトリに置き、中断（`INT`・`TERM`）を含むどの終わり方でも消す。ビルドキャッシュは消さない（温めるだけ）。
--   **ここまでの性質を超える防御:** 入れない。前提の確かめは AC-19 が記録を求める条件（ほかの worktree のテストが走っていないこと）による。環境の記録と、メモリが逼迫した回の扱いを入れるのは、この計測をするマシンが issue #1363 のとおりメモリの足りない 18 GiB の macOS であり、変更の前と後で計測の日が違うからである。
+-   **ここまでの性質を超える防御:** 入れない。前提の確かめは AC-19 が記録を求める条件（ほかの worktree のテストが走っていないこと）による。環境の記録と、メモリが逼迫した回の扱いを入れるのは、この計測をするマシンが issue #1363 のとおりメモリの足りない 18 GiB の macOS であり、変更の前と後で計測の日が違いうるからである。
 -   **テスト:** コミットしない。壊し方の確かめと記録は、計画書の一時スクリプトの記録に残す（`requirements_process.md`「Temporary scripts (`_checks/`)」）。
 
 ### 3.8. 文書、コメント、ADR（F-008）
 
 -   **`CLAUDE.md`「Test Commands」:** AC-20 のとおり書き直す。
     -   `make test`（`:220`）: `-race` なしで全体を走らせ、その後に `make test-parse-norace` を走らせること。
-    -   `make test-product`（`:221`）・`make test-dev`: フラグが `make test` の 1 つ目の `go test` と同じ（`-tags test`）であること。`go test` を走らせずに止まる条件に、ジョブのパッケージが `race` のタグの有無で違うことを足す（3.5 節）。`make test-product-ci`・`make test-dev-ci` の行も、同じパッケージを使うので同じく止まることを足す。
+    -   `make test-product`（`:221`）・`make test-dev`: フラグが `make test` の 1 つ目の `go test` と同じ（`-tags test`）であること。
     -   pre-commit の `go-test` フックの行（`:226`。今は `go test -tags test -race ./...`）: `go test -tags test ./...` にし、`make test-race` が別であることを足す。
     -   `make test-race` の行を足す。走らせるもの、並行処理を変えたときなどに明示して走らせ、手順の義務ではないこと、マージの前の `-race` 付きの実行は CI のテストのジョブが行うこと、`make test` のキャッシュを使わないこと。
     -   `make test-parse-norace`（`:229`）と `go test -tags test -v ./...`（`:232`）: パーサの期限も、線形時間の時間比と同じく `YT2COLUMN_TEST_TIMING` を設定した `-race` なしの実行でだけ判定すること。直接の `go test` は、どちらも判定しないこと。
@@ -351,9 +334,6 @@ AC-18 の計測を走らせるスクリプトを、`docs/tasks/0156_local_test_w
 
 -   **`make test-race`:** `go test` の終了コードをそのまま返す（AC-07）。
 -   **パーサのテスト:** `YT2COLUMN_TEST_TIMING` が空でも `1` でもないとき、`maketestutil.ErrTestTimingValue` を包んだエラーで、受け付ける値と読んだ値を示して失敗する（AC-09）。
--   **`internal/testsplit`:** 3.5 節の `ErrRaceListingMismatch` を足す。`testsplit run` と `testsplit packages` は、このエラーで `go test` を走らせず、1 行の理由を標準エラー出力に書いて `1` で終わる。理由の行は、`testsplit: ` で始まる今の形に合わせる。
-    -   例: `testsplit: the job's packages differ with and without the race tag: "darwin: only with race: internal/x/; only without race: internal/y/"`（形は計画で決める。`Reason` の値は足さない）
-    -   この文言は利用者に見せる説明で、呼び出し元はこれを読まない。呼び出し元が読むのは終了コードだけである。
 -   **ガードのテスト:** 失敗したとき、読んだ値と期待した値を両方示す（今のガードと同じ形）。
 -   **計測の一時スクリプト:** 3.7 節の「決められないときは通さない」による。
 
@@ -362,36 +342,14 @@ AC-18 の計測を走らせるスクリプトを、`docs/tasks/0156_local_test_w
 N/A。`docs/dev/security.md` の条件のどれにも当たらない（要件書 4.2 節）。
 
 - `internal/fixprguard` の変更はテストのコードに限る（AC-15）ので、開発ツールの信頼の境界（[ADR-0015](../../dev/adr/0015-untrusted-review-threads.md)）の振る舞いは変わらない。
-- `internal/testsplit` の変更は、`go list` の出力から既に作っている 2 つの一覧を比べるだけで、新しい外部の値を読まない。CLAUDE.md の「Declare, don't infer」の `internal/testsplit` の例外の範囲（`go list` が出すディレクトリ）も変わらない。
+- `internal/testsplit` はコメントだけを変える。
 - 計測の一時スクリプトは、ローカルのプロセスとファイルだけを読み、ネットワークに触れない。
 
 ## 6. 処理フローの詳細
 
 ### 6.1. `testsplit run` の流れ
 
-矢印は呼び出しと戻り値を表す。
-
-```mermaid
-sequenceDiagram
-    participant M as make test-product
-    participant T as testsplit run
-    participant R as Repo.Packages
-    participant L as Lists.JobPatterns
-    participant G as go test
-
-    M->>T: run product -- -tags test
-    T->>R: Packages(product, ホストの GOOS)
-    R->>L: JobPatterns(product, GOOS)
-    alt race 付きと race なしの一覧が等しい
-        L-->>R: パッケージの一覧
-        R-->>T: パッケージの一覧
-        T->>G: go test -tags test <パッケージ>（プロセスを置き換える）
-    else 一覧が違う
-        L-->>R: ErrRaceListingMismatch
-        R-->>T: エラー
-        T-->>M: 1 行の理由、終了コード 1（go test は走らない）
-    end
-```
+このタスクでは変えない（3.5 節）。
 
 ### 6.2. 全体の実行の計測
 
@@ -444,14 +402,9 @@ flowchart LR
 
 -   **変更の前:** 実装の最初のブランチで、最初のコミットに計測のスクリプトだけを入れ、Go のコードを変える前に測る。`go list ./...` は `_` で始まるディレクトリを無視するので、測られるパッケージは分岐元のコミットと同じである。記録には、分岐元のコミットの ID（AC-19）と、スクリプトを入れたコミットの ID を書く。
     -   分岐元のコミットにはスクリプトがないので、分岐元を取り出して測ると、スクリプトを作業ツリーの外に別に用意することになり、前後で同じスクリプトを走らせたことをコミットで示せない。スクリプトだけを足したコミットで測れば、測るパッケージは分岐元と同じで、スクリプトも後の計測と同じになる。
--   **変更の後:** すべての変更（3.6 節の削減を含む）を入れた後に、同じスクリプトで測る。記録には、そのコミットの ID を書く。
--   **ほかのタスクの変更:** タスクを複数の PR に分けると、前と後の計測の間に `main` が進み、ほかのタスクの変更が入る。変更の後の記録には、2 つのコミットの間に入ったほかのタスクのコミットのうち、次の 2 種類を挙げる。
-    -   `internal/fixprguard` のテストのバイナリがリンクするこのモジュールのパッケージか、`go.mod`・`go.sum` を変えたもの。リンクするパッケージは、前と後の 2 つのコミットそれぞれの `go list -deps -test -tags test ./internal/fixprguard` と `go list -deps -test -tags test -race ./internal/fixprguard` のうち、このモジュールのものの和である。`internal/fixprguard` のテストのファイルはどれもビルドタグ `test` を持つので、`-tags test` がないと、テストのファイルだけが使うパッケージ（`internal/fixprguard/fixprguardtest` など）が一覧から抜ける。
-    -   パッケージを足すか消したもの。
-
-    1 つ目の種類のコミットがあるか、`go version` が前後で違うときは、AC-17 の合否を記録の値だけで決めず、人に示して扱いを決めてもらう。
+-   **削減の後:** 3.6 節の削減をすべて入れた後に、同じスクリプトで 4 つの組み合わせを測る。記録には、そのコミットの ID を書く。すべての変更の後には測らず、この計測を AC-18 の「後」の値とする（1 章「実装の際に決めたこと（2026-12-13）」）。この計測は変更の前と同じ分岐元の上で行うので、ほかのタスクの変更は入らない。その後のこのタスクのコミットも入らないことを、記録に書く。
 -   **テストが失敗した回:** ラッパーの下か否か、たまたまか否かを問わず、失敗した回は無効にして計測を止め、失敗したパッケージを人に示して進め方を決めてもらう。失敗した回も記録に残し、黙ってやり直さない。中央値を都合よく選ばないためである。
--   **AC-17 の比較:** 3.6 節でテストのファイルを変えたときは、変更の後の `internal/fixprguard` の `-race` 付きの最大常駐サイズの中央値が、変更の前の各回の値の最大値を超えないことを、記録の値で確かめる。
+-   **AC-17 の比較:** 3.6 節でテストのファイルを変えたときは、3.6 節の削減をすべて入れた後に同じスクリプトで測り、`internal/fixprguard` の `-race` 付きの最大常駐サイズの中央値が、変更の前の各回の値の最大値を超えないことを、記録の値で確かめる。その後に `internal/fixprguard` のテストのファイルを変えるときは、もう一度測るか、人が扱いを決める。
 
 ## 7. テスト戦略
 
@@ -470,7 +423,7 @@ flowchart LR
 | AC-09 | 同じく遅くしたパーサで、`make test-parse-norace` が失敗することを確かめる。環境変数を `2` にした実行が値の確かめで失敗することを確かめる |
 | AC-10 | 3.3 節の各テスト（AC-01〜AC-07 の行の壊し方） |
 | AC-11 | 今の `TestDocGuardRunsDevGuards`（変えない） |
-| AC-12 | `internal/testsplit/packages_test.go`。偽のモジュールに、`race` 付きの一覧だけに載るパッケージと、`race` なしの一覧だけに載るパッケージをそれぞれ置き、`Packages` が `ErrRaceListingMismatch` を返すことを `errors.Is` で確かめる。`host_packages_of_each_job` などの `Packages` のテストは、`newFakeModule(t)` で作った後に `internal/rdep/` を `linux test`・`darwin test` の一覧にも足した、そのテストだけのモジュールを使い、一覧が等しいときの値を確かめる（`not_race_only_package_left_out` が今 `:45-52` でしている足し方と同じ）。`newFakeModule` と、それを使う `lists_test.go`・`classify_test.go`・`golist_test.go` は変えない。`internal/rdep` が `race` だけにあることは、それらのテストが意図して使っている。`darwin` だけで違う場合を `linux` の `Packages` 呼び出しで止めることも確かめる。`cmd/testsplit` の `run` が `Packages` のエラーで `go test` を走らせないことは、今のテスト（`cmd/testsplit/main_test.go` の `fakeRepo` を使うもの）が確かめる。比較を外して失敗することを確かめる |
+| AC-12 | 削除した（このタスクから外した。1 章「実装の際に決めたこと（2026-12-13）」） |
 | AC-13・AC-14 | 計画書の調査の記録を PR のレビューで読む（`manual`） |
 | AC-15 | `diff` の確かめ（`internal/fixprguard` と `cmd/fixprguard` の下の変更されたファイルの一覧） |
 | AC-16 | 変えたテストごとに、それが確かめるコードを壊して失敗することを確かめ、コミットメッセージに書く。テストを削除したときは、削除だけのコミットで `make coverage-compare` を通す |
@@ -488,17 +441,17 @@ flowchart LR
 計測の前の値を、どの変更よりも先に取る必要がある（6.3 節）。PR の分け方は計画で決める。
 
 1.  **計測のスクリプトと変更の前の計測:** `_checks/` のスクリプトを入れ、壊し方を確かめ、変更の前の 4 つの組み合わせを測る（AC-18・AC-19）。
-2.  **fixprguard の調査と削減:** 3.6 節の調査を行い、テストのコードで減らせるものを減らす（AC-13〜AC-16）。
+2.  **fixprguard の調査と削減:** 3.6 節の調査を行い、テストのコードで減らせるものを減らす（AC-13〜AC-16）。減らした後に 4 つの組み合わせを測り、AC-17 を確かめる（AC-18・AC-19、6.3 節）。
 3.  **パーサの時間の期限:** 3.4 節（AC-08・AC-09）。手順 5 より前に入れる。`make test` の本体を `-race` なしにした時点で、期限を並行の実行の中で判定しないようにするためである。
-4.  **パッケージの一覧の比較:** 3.5 節（AC-12）。手順 5 より前に入れる。`make test-product`・`make test-dev` を `-race` なしにする前に、一覧の前提を確かめられるようにするためである。
+4.  **パッケージの一覧の比較:** このタスクから外した（3.5 節）。
 5.  **フラグの変更とガード:** 3.2 節と 3.3 節（AC-01〜AC-07・AC-10・AC-11）。
 6.  **文書とコメント、ADR:** 3.8 節（AC-20〜AC-22）。
-7.  **変更の後の計測と AC-17 の確かめ:** すべての変更の後に測る（AC-17〜AC-19）。
+7.  **変更の後の確かめ:** 計測はしない（6.3 節）。手元で `make test-race` を走らせる（AC-23）。
 
 ## 9. 将来の拡張性
 
 -   本タスクの計測の後もメモリが足りないときは、マシン全体でテストの実行を 1 本ずつにするロックを別の issue で検討する（要件書 2.3 節）。そのときは、本タスクの計測の記録を比べる基準に使える。
--   `!race` か `race` のファイルだけを持つパッケージを後で足すときは、3.5 節の比較で止まる。そのときは、パッケージの作り方を変えるか、一覧の決め方を改めて決める。
+-   `!race` のファイルだけを持つパッケージを後で足すと、手元の `-race` なしの実行から黙って落ちる（3.5 節）。それを比べて止める変更は、別の issue で扱う（#未記入）。
 
 ## 付録：設計への申し送りへの対応
 
@@ -507,7 +460,7 @@ flowchart LR
 | H-01 メモリの測り方 | パッケージ単位は `go test -c` で作ったバイナリを `/usr/bin/time -l` の下で直接走らせる（3.6 節・6.2 節）。全体は `-exec` のラッパーでバイナリごとの最大常駐サイズと区間を取り、合計の上限を求める（6.2 節）。`-count=1` でテスト結果キャッシュを使わず、ビルドキャッシュは温めた状態で測る（1 章） |
 | H-02 ガードの置き場所と `make test-race` の確かめ方 | `internal/devguard/makefile_test.go` の既存のテストを変え、`make test-race` のテストを足す。`make test-race` は `make -n` のフラグから `-race` を 1 つ除いたものが `make test` のフラグに等しいことで確かめる（3.3 節） |
 | H-03 タスク 0155 の後の状態からの変更 | 実装の基準は ADR-0038 の決定 1・2 と要件書の AC とし、0155 の文書のフラグの文字列は参照しない。`make test-race` のフラグは `Makefile` の手元のフラグの変数から作る（1 章、3.2 節） |
-| H-04 パッケージの一覧の合わせ方 | `Repo.Packages` が通る `Lists.JobPatterns` で `race` 付きと `race` なしの一覧を比べ、違えば `ErrRaceListingMismatch` で止める。`classify` は変えない。偽のモジュールの `internal/rdep` は、`Packages` のテストでは `race` なしの一覧にも載せる（3.5 節） |
+| H-04 パッケージの一覧の合わせ方 | このタスクでは合わせない。2026-12-13 に、一覧の比較（F-005）をこのタスクから外し、別の issue にした（3.5 節） |
 | H-05 パーサの時間の期限の切り替え方 | `internal/maketestutil` の `TimingEnabled` を使い、`copiedParseChecksDeadline` との両方が真のときだけ期限を判定する（3.4 節） |
 
 ## 変更履歴
@@ -515,3 +468,4 @@ flowchart LR
 - 2026-12-09 承認（isseis、#1368）
 - 2026-12-13 セッション中の再承認：計測のスクリプトの前提の確かめで、スクリプト自身の一時ディレクトリのテストのバイナリを数えない（isseis、#未記入）
 - 2026-12-13 セッション中の再承認：計測のスクリプトは、その時点のスワップの使用量と圧縮されたページの数を記録しない（isseis、#未記入）
+- 2026-12-13 セッション中の再承認：パッケージの一覧の比較（F-005）を外し、すべての変更の後の計測をやめて削減の後の計測で代える（isseis、#未記入）

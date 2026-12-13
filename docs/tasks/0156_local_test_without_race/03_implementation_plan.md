@@ -16,18 +16,19 @@
 
 承認済みの [01_requirements.md](01_requirements.md)（以下、要件書）と [02_architecture.md](02_architecture.md)（以下、設計書）に従い、次のことを実装する。
 
-1. 変更の前と後の計測を走らせる一時スクリプトを置き、どの変更よりも先に変更の前を測る（F-007。設計書 §3.7・§6.2・§6.3）。
+1. 変更の前と PR-1 の時点の計測を走らせる一時スクリプトを置き、どの変更よりも先に変更の前を測る（F-007。設計書 §3.7・§6.2・§6.3）。
 2. `internal/fixprguard` のテストのメモリ使用量を調べ、テストのコードの範囲で減らす（F-006。設計書 §3.6）。
 3. パーサの時間の期限を、`YT2COLUMN_TEST_TIMING` が判定を求めるときだけ判定する（F-003。設計書 §3.4）。
-4. 製品側と開発側のパッケージの一覧が `-race` の有無で違うときに止める（F-005。設計書 §3.5）。
-5. 手元の実行経路から `-race` を外し、`make test-race` を足し、ガードのテストで関係を固定する（F-001・F-002・F-004。設計書 §3.2・§3.3）。
-6. `CLAUDE.md`・コメント・ADR を実装の後の状態に合わせる（F-008。設計書 §3.8）。
-7. すべての変更の後に測り、変更の前と比べる（F-007・AC-17）。
+4. 手元の実行経路から `-race` を外し、`make test-race` を足し、ガードのテストで関係を固定する（F-001・F-002・F-004。設計書 §3.2・§3.3）。
+5. `CLAUDE.md`・コメント・ADR を実装の後の状態に合わせる（F-008。設計書 §3.8）。
+6. すべての変更の後には測らない。AC-18 の「後」の値は、PR-1 の時点の計測で代える（F-007。§1.5）。
+
+製品側と開発側のパッケージの一覧の比較（F-005）は、このタスクから外した（§1.5）。
 
 ### 1.2 実装方針
 
-- **順序:** 設計書 §8 の 7 つの手順を、そのままフェーズ 1〜7 にする。フェーズ 3・4 は、フェーズ 5 で実行経路から `-race` を外す前に入れる（設計書 §8）。
-- **PR:** 3 つに分ける（§1.3）。PR-1 はフェーズ 1・2、PR-2 はフェーズ 3・4、PR-3 はフェーズ 5〜7 である。
+- **順序:** 設計書 §8 の 7 つの手順を、そのままフェーズ 1〜7 にする。手順 4（パッケージの一覧の比較）はこのタスクから外したので、フェーズ 4 は欠番である（§1.5）。フェーズ 3 は、フェーズ 5 で実行経路から `-race` を外す前に入れる（設計書 §8）。
+- **PR:** 2 つに分ける（§1.3・§1.5）。PR-1 はフェーズ 1・2、PR-2 はフェーズ 3・5〜7 である。PR-2 の中では、フェーズ 3 のコミットをフェーズ 5 のコミットより先に置く。
 - **計測の前提:** 計測と fixprguard の調査は、ほかの worktree のテストもメモリを多く使うアプリも止めた、空いた状態で行う。そのため `/runplan` は計測の前に止まり、人に確かめてもらう（§1.3）。
 - **1 つのコミットで変えるもの:** `Makefile`・`.pre-commit-config.yaml`・`internal/devguard/makefile_test.go` のフラグの部分は、同じコミットで変える。ガードのテストは `make test` のフラグを固定しているので、別のコミットに分けると途中のコミットで `make test` が失敗する。
 - **テストの壊し確認:** 追加・変更するテストは、守る実装を壊して失敗することを確かめ、そのことをコミットメッセージに書く（`CLAUDE.md` の「Testing Strategy」）。一時スクリプトの壊し確認は §7.2 の記録に書く。壊し方は本書に並べない。
@@ -43,6 +44,7 @@
   - PR の境界のレビューでは、PR-1 を計測のスクリプトと fixprguard の 2 つに、PR-3 を切り替えと変更の後の計測の 2 つに分ける案（4〜5 つの PR）が挙がった。人が選んだ 3 つの PR を変えず、上の代償として記録した。
   - 採らなかった案: 2 つの PR（フェーズ 3〜7 を 1 つにすると、PR-2 が大きくなる）。1 つの PR（`main` のずれは最も小さいが、レビューの量が最も大きい）。
   - 人が推奨のとおりに選んだ。ADR: なし（PR の分け方はこのタスクの中で閉じる）。
+  - 2026-12-13 に、PR-2 と PR-3 を 1 つの PR-2 にまとめ、フェーズ 4 を外し、変更の後の計測をやめた（§1.5）。上の代償のうち、ステップ 7-2 の手当てと、計測のために人の確認を待つことは、なくなった。
 - **計測を走らせる人と時機:** `/runplan` のエージェントが、計測の前に止まって人に確かめてもらう。人が、ほかの worktree のテストとメモリを多く使うアプリを止めたと答えたら、エージェントがスクリプトを走らせて記録する。PR-1 では、fixprguard の調査も同じ空いた状態のうちに行う。
   - 理由: 空いた状態を作れるのは人だけだが、走らせて記録するのはエージェントのほうが確実である。確認は `/runplan` の中で行うので、PR の `自動送信` は `auto` のままでよい。
   - 計画を書いた時点では、このマシン（18 GiB）の空きページは 4017 で、30 秒の間に `Compressions` が約 22 万ページ（約 3.4 GiB）増えた。今のままでは、次の項のしきい値でほとんどの回が無効になる。
@@ -54,22 +56,24 @@
   - 採らなかった案: 最大常駐サイズの 10%（無効になりにくい代わりに、小さく出た回を採る余地が広がる）。増分が 1 でもあれば無効（今のマシンではまず通らない）。
   - 人が推奨のとおりに選んだ。ADR: なし。
 - **手元のフラグの変数の名前（設計書 §1「手元の実行経路のフラグを持つ `Makefile` の変数」）:** `LOCAL_GO_TEST_FLAGS` とする。設計書が仮に使った名前をそのまま使い、名前だけで「手元の `go test` のフラグ」と読めるからである。本書を書く際に決めた。人には尋ねていない。ADR: なし。
-- **`race` なしの一覧を持つフィールド（設計書 §3.5）:** `Lists` に `noRaceListedByGOOS` を足す。今の `listedByGOOS`（`race` 付きの一覧）は名前を変えず、コメントで `race` 付きの一覧であることを明示する。名前を変えると差分と参照の直しが広がるだけだからである。本書を書く際に決めた。人には尋ねていない。ADR: なし。
-- **`not_race_only_package_left_out` の扱い:** このサブテストは消さずに、名前と期待値を変える（§2 の改名の表）。`race` なしだけのパッケージ（`internal/nr`）を入れるための既存の準備をそのまま使い、`internal/rdep` を両方の一覧にそろえたモジュールの上に置いて、違いが `internal/nr` だけになるようにする。期待値を、黙って落とすことから `ErrRaceListingMismatch` で止まることに変える。テストを消すと、`CLAUDE.md` の「Deleting a test is a claim that must be checked」の手順が加わるうえ、確かめる入力も同じだからである。本書を書く際に決めた。人には尋ねていない。ADR: なし。
+- **`race` なしの一覧を持つフィールド（設計書 §3.5）:** `Lists` に `noRaceListedByGOOS` を足す。今の `listedByGOOS`（`race` 付きの一覧）は名前を変えず、コメントで `race` 付きの一覧であることを明示する。名前を変えると差分と参照の直しが広がるだけだからである。本書を書く際に決めた。人には尋ねていない。ADR: なし。2026-12-13 に、フェーズ 4 とともに外した（§1.5）。
+- **`not_race_only_package_left_out` の扱い:** このサブテストは消さずに、名前と期待値を変える（§2 の改名の表）。`race` なしだけのパッケージ（`internal/nr`）を入れるための既存の準備をそのまま使い、`internal/rdep` を両方の一覧にそろえたモジュールの上に置いて、違いが `internal/nr` だけになるようにする。期待値を、黙って落とすことから `ErrRaceListingMismatch` で止まることに変える。テストを消すと、`CLAUDE.md` の「Deleting a test is a claim that must be checked」の手順が加わるうえ、確かめる入力も同じだからである。本書を書く際に決めた。人には尋ねていない。ADR: なし。2026-12-13 に、フェーズ 4 とともに外した（§1.5）。
 - **計測の一時スクリプトの分け方（設計書 §3.7）:** 計測の本体 `_checks/measure.sh` と、`go test -exec` に渡すラッパー `_checks/measure_exec.sh` の 2 つのファイルにする。ラッパーは `go test` が別のプロセスとして起動するので、本体の関数にはできない。AC-17 の比較は、本体に変更の前の最大値を引数で渡したときだけ行う（ステップ 1-1）。本書を書く際に決めた。人には尋ねていない。ADR: なし。
-- **差分の範囲の確かめ（設計書 §7 の AC-02・AC-03・AC-05・AC-15）:** 1 つのスクリプト `_checks/diff_scope.sh` にまとめ、PR-1 で入れて、3 つの PR それぞれで走らせる。どの確かめも「本タスクの差分」の性質なので、変えるファイルのない PR でも通ることを確かめる意味がある。本書を書く際に決めた。人には尋ねていない。ADR: なし。
+- **差分の範囲の確かめ（設計書 §7 の AC-02・AC-03・AC-05・AC-15）:** 1 つのスクリプト `_checks/diff_scope.sh` にまとめ、PR-1 で入れて、各 PR で走らせる。どの確かめも「本タスクの差分」の性質なので、変えるファイルのない PR でも通ることを確かめる意味がある。本書を書く際に決めた。人には尋ねていない。ADR: なし。
 
 - **文書の更新を置く PR:** 設計書 §8 は文書・コメント・ADR を手順 6 にまとめるが、本書は、パーサの期限の判定の条件と、一覧の比較で止まることを述べる箇所を、コードと同じ PR-2 で直す（ステップ 3-2・3-3・4-3）。対象は、`CLAUDE.md` の該当の行、`Makefile` の `test-parse-norace` のコメントのうち環境変数の項、ADR-0038 の決定 3 の食い違いの項である。`-race` の有無と実行経路を述べる箇所は、設計書のとおりフェーズ 6 で直す。
   - 理由: PR-2 のマージから PR-3 のマージまでの間、`CLAUDE.md` と ADR が `main` のコードと食い違わないようにするためである。設計書の決定（直す箇所と内容）は変えず、直す時機だけを PR に合わせる。
   - 本書を書く際に決めた。人には尋ねていない。ADR: なし。
+  - 2026-12-13 に PR-2 と PR-3 をまとめたので、どの箇所も同じ PR-2 で直す。一覧の比較の箇所は、フェーズ 4 とともに外した（§1.5）。
 
 - **スクリプトを直したときの記録:** `measure.sh` か `measure_exec.sh` を、変更の前の計測の後に直した人は（PR を作った後の `/fixpr` を含む）、requirements_process.md「Temporary script record」の「Rewriting」に従う。壊し確認をやり直して壊しの記録をすべて書き直し、それまでの計測（変更の前と、行っていれば PR-1 の時点）をやり直して実行の記録を置き換える。やり直す前に、ステップ 1-3 の最初の問いで人に空いた状態を作ってもらう。変更の前の計測は、分岐元に直した後の `_checks/` だけを足したコミットで測る。このコミットは、分岐元と PR の `_checks/` から誰でも作り直せるので、コミットの ID と、`git diff --name-only` で分岐元との差が `_checks/` だけであることを §7.5 に書く。
   - 理由: 規約がこの手順を求めるうえ、前後の計測が同じスクリプトでないと AC-17 の比較が成り立たないからである。本書を書く際に決めた。人には尋ねていない。ADR: なし。
 - **PR-1 の時点の AC-17 の確認（ステップ 2-2）:** 要件書と設計書は AC-17 の比較を変更の後の 1 回だけと定めるが、本書は、fixprguard のテストを変えたときに PR-1 の終わりでも同じ比較を走らせ、通ることを PR-1 を作る条件にする。
   - 理由: AC-17 が通らないと分かる時点を PR-3 から PR-1 に早め、通らない変更が `main` に入ってから PR-3 で直すことになるのを避ける。PR-2 と PR-3 は `internal/fixprguard` を変えないので、比べる値は変わらない。代償は、空いた状態での計測がもう 1 回（1 時間前後）増えることである。
   - PR の境界のレビューの指摘を受けて本書を書く際に決めた。人には尋ねていないので、PR のレビューで判断してもらう。ADR: なし。
+  - 2026-12-13 に、この比較を AC-17 の合否とし、変更の後には測らないことにした（§1.5）。
 
-この計画書の PR に ADR の変更はない（上の各項の「ADR: なし」のとおりである）。ADR-0038 の食い違いの記述は、決定 3 の項を PR-2 で、決定 2 の項を PR-3 で外す。ADR-0016 の古くなる記述は PR-3 で直す。どれも編集上の訂正として行う（ステップ 3-3・6-2・6-3）。
+この計画書の PR に ADR の変更はない（上の各項の「ADR: なし」のとおりである）。ADR-0038 の食い違いの記述は、決定 3 の項と決定 2 の項を、どちらも PR-2 で外す。ADR-0016 の古くなる記述も PR-2 で直す。どれも編集上の訂正として行う（ステップ 3-3・6-2・6-3）。
 
 ### 1.4 既存コード調査結果（基準コミット `32ebcb48`）
 
@@ -93,7 +97,7 @@
   - `copied_format_test.go` は既に `os` を読み込んでいる（`:9`）。同じパッケージの `makefile_test.go` は `internal/maketestutil` を読み込んでいる（`:16`）ので、読み込みの循環は起きない。
   - 線形時間のテストの読み方は `internal/publisher/display_render_test.go:239-243`（`maketestutil.TimingEnabled(os.LookupEnv)`、エラーなら `t.Fatalf`）である。`TimingEnabled` 自身の値の読み方は `internal/maketestutil/make.go` にあり、そのテストは `internal/maketestutil/make_test.go` にある。
   - `TestMakeTestParseNorace`（`makefile_test.go:48`。コメントは `:40-47`）は `make test-parse-norace` のレシピを、`TestMakeTestRunsParseNorace`（`:106`）は `make test` が最後に `make test-parse-norace` を走らせることを確かめる。どちらも変えずに通る。
-- **パッケージの一覧（`internal/testsplit`）:**
+- **パッケージの一覧（`internal/testsplit`）:** フェーズ 4 を外したので（§1.5）、ステップ 6-1 でコメントを直すときにだけ使う。
   - `Lists.listedByGOOS` は `race` 付きの一覧だけを持つ（`lists.go:29-31`・`:62-68`）。`race` なしの一覧は `sides.listed` に `hostConfigs(testTag)` の順で既にある（`lists.go:142`・`:153-186`、`golist.go:51-58`）。タグの値は `testTag = "test"` と `raceTestTags = testTag + ",race"`（`golist.go:65-68`）である。
   - `JobPatterns` の呼び出し元は、本体では `Repo.Packages`（`classify.go:177`）だけ、テストでは `packages_test.go:94` だけである（`git grep -n JobPatterns 32ebcb48`）。`Lists` を作るのは `ComputeLists`（`lists.go:76-86`）と、`packages_test.go:90-93` の複合リテラルだけである。`Lists` は具体的な型による分岐の対象ではないので、作り方を確かめるガードは必要ない。
   - `Repo.Packages`（`classify.go:170-182`）の呼び出し元は、`cmd/testsplit/main.go:210`（`packages`）と `:243`（`run`）、および `packages_test.go` である。`cmd/testsplit` のテストは `fakeRepo` を使い、本物の `Packages` を呼ばない。
@@ -105,7 +109,7 @@
 - **文書:** `CLAUDE.md` の「Test Commands」の該当行は `:220`（`make test`）・`:221`（`make test-product`）・`:222`（`make test-dev`）・`:226`（pre-commit のフックのコマンド）・`:229`（`make test-parse-norace`）・`:230`（`make doc-guard`）・`:232`（`go test -tags test -v ./...`）、「Development Notes」は `:1256-1257` である。ADR-0038 の食い違いの項は `docs/dev/adr/0038-deadcode-and-race-free-timing.md:65`（決定 2）と `:71`（決定 3）、ADR-0016 の該当の文は `docs/dev/adr/0016-document-test-policy.md:27` の最後の文である。ADR-0038 の「決定」の冒頭の項と「結果」は、要件書の PR で実装の後の状態に書き直してある。
 - **計測の道具:** `/usr/bin/time -l -o` と `date +%s.%N` は、設計書のレビューの際に macOS 26 で使えることを確かめてある。`date +%s.%N` は、計画を書いた時点でも `1796778609.500501000` の形を返した。`vm_stat` の見出しの行は `Mach Virtual Memory Statistics: (page size of 16384 bytes)` で、`Compressions` と `Swapouts` の行がある。マシンは macOS 26.6.2・12 コア・物理メモリ 19327352832 バイト（18 GiB）、`go version go1.27.1 darwin/arm64` である。
 
-新しいパッケージ、型、テストのヘルパーのファイルは足さない。偽のモジュールを `race` なしの一覧にもそろえる関数は、`packages_test.go` の中に置く（使うのはこのファイルだけである）。
+新しいパッケージ、型、テストのヘルパーのファイルは足さない。
 
 ### 1.5 実装の際に決めたこと（2026-12-13）
 
@@ -118,19 +122,29 @@
 
 - **その時点のスワップの使用量と圧縮されたページの数を記録しない:** 設計書の「実装の際に決めたこと（2026-12-13）」のとおり。ステップ 1-1 の「前提の確かめと環境の記録」は、設計書 §3.7 の「環境の記録」のうち、この 2 つを除く。
   - 2026-12-13 に、`/relayreview` のセッションで人が承認した。
-- **受け渡しのレビューの指摘のうち、計測のスクリプトの 2 つを PR-3 の計測の前に直す:** PR-1 の受け渡しのレビュー（`relay-4442870f0abccefa`）の指摘のうち、`measure.sh` の時刻の確かめ（各行の始まりと終わりを数として確かめ、終わりが始まりより前の行で止まる）と、`measure_exec.sh` の冒頭の説明（記録の行は共有のファイルに足し、パッケージごとのファイルは `/usr/bin/time` の出力である）は、PR-1 では直さず、ステップ 7-2 の前に直す。
-  - 理由: どちらもスクリプトの変更になり、§1.3 の決まりで壊し確認と計測をすべてやり直すことになる。時刻の誤りが響くのは合否に使わない合計の上限だけで、PR-1 までの記録では、どの回も合計の上限が最大のバイナリの値を上回っている。
-  - 代償: ステップ 7-2 の前に、変更の前の計測をやり直す（ステップ 7-2 の 2 つ目の項目）。
+- **受け渡しのレビューの指摘のうち、計測のスクリプトの 2 つを直さない:** PR-1 の受け渡しのレビュー（`relay-4442870f0abccefa`）の指摘のうち、`measure.sh` の時刻の確かめ（各行の始まりと終わりを数として確かめ、終わりが始まりより前の行で止まる）と、`measure_exec.sh` の冒頭の説明（記録の行は共有のファイルに足し、パッケージごとのファイルは `/usr/bin/time` の出力である）は、直さない。
+  - 理由: 下の「変更の後には測らない」で、スクリプトは PR-1 の後には走らせない。時刻の誤りが響くのは合否に使わない合計の上限だけで、冒頭の説明は合否に関わらない。直すと、§1.3 の決まりで壊し確認と計測をすべてやり直すことになる。PR-1 までの記録では、どの回も合計の上限が最大のバイナリの値を上回っている。
+  - 代償: 合計の上限の時刻の確かめが緩いまま残る。冒頭の説明が実際の書き方と違うまま残る。
   - ADR: なし。
-  - 2026-12-13 に、`/relayreview` のセッションで人が承認した。
+  - 2026-12-13 に、利用者との会話で人が承認した（初めは PR-3 の計測の前に直すと `/relayreview` のセッションで決めたが、この会話で改めた）。
+- **パッケージの一覧の比較（F-005）を外す:** 要件書と設計書の「実装の際に決めたこと（2026-12-13）」のとおり。フェーズ 4（ステップ 4-1〜4-4）と AC-12 の確かめを削り、フェーズ 4 は欠番とする。`internal/testsplit/lists.go` のうち、手元のターゲットが `-race` 付きで走ると述べるコメントは、ステップ 6-1 で直す（AC-21）。§2 の改名の表の 1 行（`not_race_only_package_left_out` の改名）も外した。
+  - 理由: 目的（手元のテストを既定で `-race` なしにし、テストのメモリを減らす）に必要ない。今の `main` では `-race` の有無で一覧が変わらない（設計書 §3.5）。
+  - ADR: なし。
+  - 2026-12-13 に、利用者との会話で人が承認した。
+- **変更の後には測らない:** 要件書と設計書の「実装の際に決めたこと（2026-12-13）」のとおり。PR-2 では `measure.sh` を走らせず、`measure.sh` の実行は PR-1 で終わる。AC-18 の「後」の値は、§7.5 の「PR-1 の時点」（コミット `0d49a9b509b62ff03067e051341516d7e2b3f7e6`）で代える。この計測は、全体の `-race` 付きと `-race` なしの組み合わせを同じコミット・同じマシン・同じ状態で測っているので、その差が、手元の実行経路を `-race` なしにする効果を表す（中央値で、最大のバイナリは約 2.3 GB と約 0.47 GB、合計の上限は約 5.6 GB と約 1.8 GB、実時間は 185 秒と 101 秒。合計の上限は参考の値である）。ステップ 7-2 では、この代わりの記録を §7.5 に書く。AC-17 は、ステップ 2-2 の PR-1 の時点の比較（通った）で決めた。設計書 §6.3「ほかのタスクの変更」の調べも行わない。
+  - 理由: 目的は、手元のテストを既定で `-race` なしにする最短の道である。CI のメモリ使用量は、当面そのまま受け入れる。`measure.sh` は 4 つの組み合わせをすべて走らせたときだけ通る（`completeness`。§7.2）ので、1 回の計測に 40 分前後と、人が用意する空いたマシンが必要になる。フラグを切り替えた後の全体の `-race` なしの実行は、PR-1 の時点の `all-norace` と同じものを走らせるので、得られる情報は少ない。
+  - 代償: PR-2 のコミット（パーサのテストの変更など）と、ほかのタスクの変更は、値に含まれない。どの値も合否を決めないので、受け入れる。手元の実行経路が `-race` なしで走ることは、計測でなく F-004 のガードのテスト（AC-10）で、AC-01〜AC-07 の関係として確かめる。PR-2 が `internal/fixprguard` のテストのファイルを変えることになったときは、止まって人に尋ねる（もう一度測るか、人が扱いを決める）。今の PR-2 の計画は、そのファイルを変えない。
+  - ADR: なし。
+  - 2026-12-13 に、利用者との会話で人が承認した。
+- **PR-2 と PR-3 をまとめる:** フェーズ 3・5〜7 を 1 つの PR-2 にする。フェーズ 3 のコミットは、フェーズ 5 のコミットより先に置く（設計書 §8 の順序）。
+  - 理由: フェーズ 4 を外すと、元の PR-2 はフェーズ 3 だけになる。PR を 1 つ減らすと、CI、レビュー、`/runpr` の 1 回分を省ける。フェーズ 3 をフェーズ 5 より先に入れる順序は、同じ PR の中のコミットの順で守れる。
+  - 代償: PR-2 のレビューの量が増える。
+  - ADR: なし。
+  - 2026-12-13 に、利用者との会話で人が承認した。
 
 ## 2. 実装手順
 
-**改名の表:** 本タスクで名前を変えるのは次の 1 つだけである。本書のほかの箇所はこの表に従う。
-
-| 種類 | 古い名前 | 新しい名前 |
-|---|---|---|
-| サブテスト（`internal/testsplit/packages_test.go` の `TestPackagesCommand`） | `not_race_only_package_left_out` | `not_race_only_package_stops` |
+**改名の表:** 本タスクで名前を変えるものはない（フェーズ 4 を外したため。§1.5）。
 
 ### フェーズ 1: 計測のスクリプトと変更の前の計測（F-007）
 
@@ -208,7 +222,7 @@
 - [x] 減らせる原因は、テストのファイルかビルドタグ `test` のファイルだけを変えて減らす（AC-15）。原因ごとに 1 つのコミットにする。
 - [x] 変えたテストごとに、それが確かめるコードを壊して失敗することを、変える前（親のコミット）と変えた後の両方で確かめ、コミットメッセージに書く（AC-16）。
 - [-] テストを削除するときは、削除だけのコミットにし、`make coverage-compare BASE=<親のコミット>` を通して、その出力を最後の行までコミットメッセージと PR の説明に書く（`CLAUDE.md` の「Deleting a test is a claim that must be checked」）。この比較は全体のテストを 2 回走らせるので、バックグラウンドで走らせる。（テストを削除しなかったので当てはまらない）
-- [x] テストのファイルを変えたときは、すべての削減をコミットし、`make coverage-compare` などほかの `go test` が終わった後に、ステップ 1-3 の問いをもう一度尋ねて空いた状態を作ってもらう。そのうえで、変更の前の最大値の行の値を引数に渡して `measure.sh` を走らせる。`ac17` が通ることを、PR-1 を作る条件とする。出力は §7.5 の「PR-1 の時点」に写す。スクリプトが `0` 以外で終わったとき（`ac17` を含む）は、ステップ 1-4 と同じく黙ってやり直さず、PR を作らずに人に示して扱いを決めてもらう。AC-17 はステップ 7-2 でもう一度確かめる（PR-2・PR-3 は `internal/fixprguard` を変えないので、PR-1 の時点で通れば、ほかのタスクの変更がない限り同じ結果になる）。
+- [x] テストのファイルを変えたときは、すべての削減をコミットし、`make coverage-compare` などほかの `go test` が終わった後に、ステップ 1-3 の問いをもう一度尋ねて空いた状態を作ってもらう。そのうえで、変更の前の最大値の行の値を引数に渡して `measure.sh` を走らせる。`ac17` が通ることを、PR-1 を作る条件とする。出力は §7.5 の「PR-1 の時点」に写す。スクリプトが `0` 以外で終わったとき（`ac17` を含む）は、ステップ 1-4 と同じく黙ってやり直さず、PR を作らずに人に示して扱いを決めてもらう。AC-17 の合否は、この比較で決める（PR-2 は `internal/fixprguard` を変えないので、比べる値は変わらない。§1.5）。
 - [x] 減らさなかった原因は、理由を §7.4 に書く。
 
 **完了条件:** `make fmt`・`make test`・`make lint` が通る。
@@ -275,80 +289,10 @@
 
 - [ ] `docs/dev/adr/0038-deadcode-and-race-free-timing.md:71`（決定 3）の「**食い違い：**」の項を、行ごと削る。ステップ 3-1 で、この項が述べる食い違いはなくなる。
 - [ ] 削除は [adr.md](../../dev/conventions/adr.md)「Editorial corrections」の 2 つ目の種類（食い違いの記述の削除）である。コミットメッセージに訂正の行を書き、PR の説明に訂正の段落を書く（[requirements_process.md](../../dev/conventions/requirements_process.md)「Recording in the PR description」）。「経緯」には項を足さない。
-- [ ] 決定 2 の食い違いの項（`:65`）は、まだ食い違いが残るので、この PR では外さない（ステップ 6-2）。
-- [ ] PR を作る直前に、`git fetch origin main` の後で `git grep -nE 'issues/1363([^0-9]|$)' origin/main -- docs/dev/adr/` を走らせ、当たった項をそれぞれ読む。この PR で解消する食い違い（期限の判定の条件と、一覧の比較）を述べる項がほかに増えていれば、`main` を取り込んでから、その項も削る（adr.md「Discrepancy statements」）。
+- [ ] 決定 2 の食い違いの項（`:65`）は、フェーズ 5 の後まで食い違いが残るので、このステップでは外さない（ステップ 6-2）。
+- [ ] PR を作る直前に、`git fetch origin main` の後で `git grep -nE 'issues/1363([^0-9]|$)' origin/main -- docs/dev/adr/` を走らせ、当たった項をそれぞれ読む。このステップで解消する食い違い（期限の判定の条件）を述べる項がほかに増えていれば、`main` を取り込んでから、その項も削る（adr.md「Discrepancy statements」）。
 
 **フェーズ 3 の完了条件:** `make fmt`・`make test`・`make lint` が通る。
-
-### フェーズ 4: パッケージの一覧の比較（F-005）
-
-**対象ファイル:** `internal/testsplit/lists.go`、`classify.go`、`packages_test.go`、`cmd/testsplit/main.go`、`Makefile`（コメントだけ）、`docs/dev/conventions/package_reference.md`、`CLAUDE.md`
-
-#### ステップ 4-1：一覧を比べて止める
-
-設計書 §3.5 の「変更」のとおりに実装する。
-
-- [ ] `Lists` に `noRaceListedByGOOS` を足し、`ComputeLists` で `race` なしの構成（`cfg.tags == testTag`）の `sides.listed[i]` を入れる。`go list` は増やさない。
-- [ ] センチネルエラー `ErrRaceListingMismatch` を `classify.go` の `ErrEmptyPackageList` の隣に足す。メッセージは設計書 §3.5 のコードブロックの文 `"testsplit: the job's packages differ with and without the race tag"` とする。
-- [ ] `JobPatterns` のシグネチャを `func (l Lists) JobPatterns(side Side, goos string) ([]string, error)` に変える。
-  - `SideUnset` は今のまま何も返さず、エラーも返さない。
-  - ジョブのパッケージのうち `race` 付きの一覧に載るものと `race` なしの一覧に載るものを、一覧のあるすべての `GOOS` について、決まった順で比べる。片方の一覧しかない `GOOS` も違いとして扱う。
-  - どれかの `GOOS` で違えば、`fmt.Errorf` で `ErrRaceListingMismatch` と、違いの詳細（`GOOS` と、片方だけに載るパッケージ）を持つ非公開のエラーの両方を包んで返す（設計書 §3.5）。詳細を別のエラーにするのは、`PackagesFailureLine` が詳細だけを引用できるようにするためである（下の `PackagesFailureLine` の項）。
-  - どれも等しければ、引数の `goos` の一覧を今のまま返す。一覧のない `goos` は何も返さない。
-- [ ] `Repo.Packages` は `JobPatterns` のエラーをそのまま返す。空の一覧の確かめ（`ErrEmptyPackageList`）は、比較の後に今のまま行う。
-- [ ] `PackagesFailureLine` に `errors.Is(err, ErrRaceListingMismatch)` の分岐を足す。行は、`ErrRaceListingMismatch` の文に続けて、`GOOS` と片方だけに載るパッケージ（違いの詳細）だけを `failureDetail` で引用した形にする（設計書 §4 の例の形）。`err.Error()` 全体を引用すると `testsplit: ` が引用の中で繰り返されるので、違いの詳細は、上の項の非公開のエラーを `errors.AsType` で取り出して引用する。`Reason` の値は足さない。
-- [ ] `lists.go` のコメントを直す（AC-21）。`listedByGOOS` のフィールドのコメント（`:29-30`）と `ComputeLists` の中のコメント（`:65-66`）は、make のターゲットが `go test -race` で走るという前提をやめ、2 つの一覧を比べるために残すことを書く。`JobPatterns` の契約のコメント（`:99-104`）は、比較とエラーを書く。
-- [ ] 止まる条件を並べるコメントに、比較の失敗を加える。`Repo.Packages` の契約のコメント（`classify.go:165-169`）、`PackagesFailureLine` のコメント（`classify.go:184-186`）、`Makefile` の `run_side_tests` のコメントのうち一覧で止まる条件（`:118-119`）である（AC-21）。
-- [ ] `Classify` と、`ComputeLists` が返す公開のフィールドは変えない。
-
-#### ステップ 4-2：テストを直して足す
-
-`internal/testsplit/packages_test.go` を、設計書 §7 の AC-12 の行のとおりに直す。
-
-- [ ] `newFakeModule(t)` で作った後に `internal/rdep/` を `linux test`・`darwin test` の一覧にも足す関数を、`packages_test.go` に置く。`newFakeModule` と、それを使う `lists_test.go`・`classify_test.go`・`golist_test.go` は変えない。
-- [ ] `TestPackagesCommand` の最上位の `repo` を、その関数で作ったモジュールにする。`host_packages_of_each_job` と `empty_list` は、一覧が等しいときの値を今のまま確かめる。
-- [ ] `not_race_only_package_left_out` を `not_race_only_package_stops` に改め（§2 の改名の表）、`Packages` が `ErrRaceListingMismatch` を返し、パッケージを返さないことを `errors.Is` で確かめる。モジュールは `internal/rdep/` を両方の一覧にそろえたものを使い、`race` なしの一覧だけに載る `internal/nr` だけが違いになるようにする。サブテストの前のコメント（`packages_test.go:43-44`。黙って落とす振る舞いを述べている）を、止まる振る舞いに書き直す。
-- [ ] 次のサブテストを足す。
-  - `race` 付きの一覧だけに載るパッケージ（`newFakeModule` のままの `internal/rdep/`）で、`Packages(SideProduct, ...)` が `ErrRaceListingMismatch` を返すこと。
-  - 同じモジュールで、`internal/rdep/` を含まない側の `Packages(SideDev, ...)` は止まらないこと（ほかの側だけに影響する違いで止めない。設計書 §1）。
-  - `darwin` の一覧だけで違うときに、`Packages(..., "linux")` が止まること。
-  - `PackagesFailureLine` が、比較の失敗の行を `testsplit: ` で始めて書き、`testsplit: ` を 1 度だけ書き、`go_list_failed` と書かないこと。
-- [ ] `patterns_sorted_after_the_slash_is_dropped` の `Lists` の複合リテラルに、同じ一覧の `noRaceListedByGOOS` を足し、`JobPatterns` の 2 つの戻り値を受ける。
-- [ ] `cmd/testsplit/main_test.go` は変えない。`run` が `Packages` のエラーで `go test` を走らせないことは、今の `fakeRepo` のテストが確かめる（設計書 §7 の AC-12 の行）。
-- [ ] 壊し確認をして、コミットメッセージに書く。比較を外すと、足したサブテストと `not_race_only_package_stops` が失敗することを確かめる。比較を `goos` だけに絞ると、`darwin` だけで違うサブテストが失敗することを確かめる。さらに、次の 3 つの壊し方でも失敗することを確かめる。比較を片方の向き（`race` 付きにだけ載るもの）だけにしたときは `not_race_only_package_stops` が、ジョブのパッケージではなく一覧の全体を比べるようにしたときは `SideDev` のサブテストが、`PackagesFailureLine` の分岐を外したときは失敗の行のサブテストが、それぞれ失敗する。
-
-#### ステップ 4-3：説明を直す
-
-- [ ] `cmd/testsplit/main.go` の説明のコメント（`:17-38`）の、`packages` と `run` が止まる条件に、ジョブのパッケージが `race` のタグの有無で違うことを加える。コードは変えない。
-- [ ] `docs/dev/conventions/package_reference.md:142` の `internal/testsplit` の行の `ErrEmptyPackageList` の隣に `ErrRaceListingMismatch` を加える。
-- [ ] `CLAUDE.md` の `make test-product`（`:221`）・`make test-dev`（`:222`）・`make test-product-ci`（`:223`）・`make test-dev-ci`（`:224`）の行に、ジョブのパッケージが `race` のタグの有無で違うときにも `go test` を走らせずに止まることを書く（設計書 §3.8）。フラグの記述は、ステップ 6-1 で直す。
-
-**完了条件:** `make fmt`・`make test`・`make lint` が通る。
-
-#### ステップ 4-4：差分の範囲の確かめ（PR-2）
-
-- [ ] ステップ 2-4 と同じ手順で `diff_scope.sh` を走らせ、§7.3 の「PR-2」と §7.2 の実行の記録に書いてコミットする。走らせ直す条件もステップ 2-4 と同じである（`.pre-commit-config.yaml`・`Makefile`・`.github/workflows/`・`internal/fixprguard/`・`cmd/fixprguard/` の変更か、`main` の取り込み）。
-
-**フェーズ 4 の完了条件:** `make fmt`・`make test`・`make lint`・`make doc-guard` が通る。グリーンゲートは本物のモジュールで一覧を比べないので、`make test-product` と `make test-dev` も通ることを確かめる（今の `race` 付きと `race` なしの一覧が等しいこと）。§7.3 に PR-2 の出力がある。
-
-### PR-2 作成ポイント: parse deadline gate and race listing check
-
-**対象ステップ**: 3-1 / 3-2 / 3-3 / 4-1 / 4-2 / 4-3 / 4-4
-
-**推奨タイトル**: `build(0156): パーサの期限の判定を、求められたときだけにし、race の有無で一覧が違うときに止める`
-
-**レビュー観点**: TestParseCopiedLargeInputs が環境変数とビルドの両方の条件でだけ期限を判定し、それ以外の確かめを残していること / JobPatterns がそのジョブのパッケージだけをすべての GOOS で比べ、違えば go test の前に止まり、比較の失敗の行が go_list_failed と書かないこと / 偽のモジュールの internal/rdep を Packages のテストだけで race なしの一覧にもそろえ、ほかのテストの意図を崩していないこと / CLAUDE.md の期限と停止の条件の記述が実装と一致し、ADR-0038 の決定 3 の食い違いの項の削除が編集上の訂正として記録されていること
-
-**実装モデル要件**: standard+high-review
-
-**判定理由**: ステップ 4-1 は CI のテストのジョブが `go test` に渡すパッケージの一覧を変える、孤立した高リスクのステップである。軽いモデルでは、比べる一覧を取り違えたり返す一覧を絞りすぎたりして、CI のテストのジョブからパッケージを黙って落とすおそれがある。ステップ 3-1 も、`TimingEnabled` のエラーを無視したり、どの実行でも期限を判定しない条件にしたりして、守りを黙って外すおそれがある
-
-**自動送信**: auto
-
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 5: 実行経路のフラグとガード（F-001・F-002・F-004）
 
@@ -393,15 +337,16 @@
 
 ### フェーズ 6: 文書、コメント、ADR（F-008）
 
-**対象ファイル:** `CLAUDE.md`、`internal/transcript/copied_format_race_test.go`、`internal/publisher/display_render_race_test.go`、`internal/publisher/testutil/mocks_test.go`、`internal/writer/testutil/mocks_test.go`、`docs/dev/adr/0038-deadcode-and-race-free-timing.md`、`docs/dev/adr/0016-document-test-policy.md`
+**対象ファイル:** `CLAUDE.md`、`internal/testsplit/lists.go`（コメントだけ）、`internal/transcript/copied_format_race_test.go`、`internal/publisher/display_render_race_test.go`、`internal/publisher/testutil/mocks_test.go`、`internal/writer/testutil/mocks_test.go`、`docs/dev/adr/0038-deadcode-and-race-free-timing.md`、`docs/dev/adr/0016-document-test-policy.md`
 
 #### ステップ 6-1：`CLAUDE.md` とテストのコメント
 
-- [ ] `CLAUDE.md` の「Test Commands」を、設計書 §3.8 の 1 つ目の項のうち、ステップ 3-2・4-3 で直していない部分のとおりに書き直す（AC-20）。対象は `make test`（`:220`）、`make test-product`（`:221`。フラグを `-tags test` にする）、`make test-dev`（`:222`）、pre-commit のフックのコマンドの行（`:226`）、`make test-parse-norace`（`:229`。ステップ 3-2 の後も残る `make test` の `-race` 付きの実行への言及）、`make doc-guard`（`:230`）の行で、`make test-race` の行を足す。CI のテストのジョブが `-race` 付きであることも述べる。
+- [ ] `CLAUDE.md` の「Test Commands」を、設計書 §3.8 の 1 つ目の項のうち、ステップ 3-2 で直していない部分のとおりに書き直す（AC-20）。対象は `make test`（`:220`）、`make test-product`（`:221`。フラグを `-tags test` にする）、`make test-dev`（`:222`）、pre-commit のフックのコマンドの行（`:226`）、`make test-parse-norace`（`:229`。ステップ 3-2 の後も残る `make test` の `-race` 付きの実行への言及）、`make doc-guard`（`:230`）の行で、`make test-race` の行を足す。CI のテストのジョブが `-race` 付きであることも述べる。
 - [ ] `CLAUDE.md` の「Development Notes」の `:1256-1257` の `go test -tags test -race ./...` を、「Test Commands」の pre-commit のフックの行と同じコマンドにする。
 - [ ] `internal/transcript/copied_format_race_test.go` の最後の段落（`:31-34`）の、このファイルを走らせる実行を「`make test-race`、CI のテストのジョブ、`make test-ci`」に、`!race` のファイルを走らせる実行を「`make test` の本体と `make test-parse-norace`」に直す（設計書 §3.4）。
 - [ ] `internal/publisher/display_render_race_test.go:9-10` の、このファイルを走らせる実行（「the -race runs (make test and make test-ci)」）を、`make test-race`・CI のテストのジョブ・`make test-ci` に直す。
 - [ ] `internal/publisher/testutil/mocks_test.go:52` と `internal/writer/testutil/mocks_test.go:199` の「the race detector (make test)」を、`make test-race` と CI のテストのジョブを指す形に直す。
+- [ ] `internal/testsplit/lists.go` の `listedByGOOS` のフィールドのコメント（`:29-30`）と `ComputeLists` の中のコメント（`:65-66`）の、make のターゲットが `go test -race` で走るという記述を、一覧は `race` のタグ付きで作って絞り、手元のターゲットは `-race` なしで走ることに合わせる。コードは変えない（AC-21、設計書 §3.5）。
 - [ ] ステップ 3-2 で直した `internal/transcript` のコメントを読み返し、ステップ 5-1 の後の状態と食い違わないことを確かめる。
 - [ ] PR を作る直前に、`git fetch origin main` の後で、§1.4 の `git grep` を `origin/main` に走らせ直し、§1.4 の基準コミット（`32ebcb48`）の後に増えた、手元の実行経路の `-race` を述べるコメントと ADR の記述があれば、`main` を取り込んでから直す（AC-21・AC-22）。
 
@@ -419,42 +364,37 @@
 
 **フェーズ 6 の完了条件:** `make doc-guard`（`TestADRRecords` を含む）と `make test` が通る。
 
-### フェーズ 7: 変更の後の計測と確かめ（F-007・AC-17・AC-23）
+### フェーズ 7: 変更の後の確かめと計測の代わりの記録（F-007・AC-23）
 
 **対象ファイル:** 本書
 
 #### ステップ 7-1：`make test-race` を手元で走らせる
 
-- [ ] `make test-race` を 1 回走らせ、`race` のファイルのテストを含めて通ることを確かめる（設計書 §7 の最後の段落、AC-23）。全パッケージの `-race` 付きのビルドを含むので、バックグラウンドで走らせる。ほかの worktree のテストと重なるとメモリが足りなくなりうるので、ステップ 7-2 の人の確認の後、計測の前に走らせてもよい。
+- [ ] `make test-race` を 1 回走らせ、`race` のファイルのテストを含めて通ることを確かめる（設計書 §7 の最後の段落、AC-23）。全パッケージの `-race` 付きのビルドを含むので、バックグラウンドで走らせる。ほかの worktree のテストと重なるとメモリが足りなくなりうるので、重なったときは人に示してやり直す。
 - [ ] 結果（終了コードと、走らせたコミットの ID）を §7.1 の AC-23 の行に書く。
 
-#### ステップ 7-2：変更の後の計測
+#### ステップ 7-2：変更の後の計測の代わりの記録
 
-- [ ] §1.5 の「受け渡しのレビューの指摘のうち、計測のスクリプトの 2 つを PR-3 の計測の前に直す」のとおり、`measure.sh` と `measure_exec.sh` を直す。
-- [ ] ステップ 1-3 と同じく、`select-question` で人に空いた状態を作ってもらう（`/chief` の見張りの扱いを含む）。
-- [ ] 変更の前の計測の後に `measure.sh` か `measure_exec.sh` が変わっていたときは、変更の後を測る前に、§1.3「スクリプトを直したときの記録」の手順が済んでいることを確かめる。済んでいなければ、ここでその手順を行う。以降の `ac17` には、その手順で測り直した出力の最大値の行を渡す。
-- [ ] すべての変更をコミットした状態で、`measure.sh` を同じ方法で走らせる。フェーズ 2 でテストのファイルを変えたときは、§7.5 の「変更の前」の出力（測り直したときは測り直した出力）にある、`internal/fixprguard` の `-race` 付きの有効な回の最大値の行の値を、そのまま引数で渡し、AC-17 を比べる。変えなかったときは渡さず、AC-17 は当てはまらないと §7.5 に書く。
-- [ ] スクリプトが `0` 以外で終わったときは、ステップ 1-4 と同じく、黙ってやり直さず人に示す。AC-17 の比較で通らなかったときも、人に示して扱いを決めてもらう。
-- [ ] 出力を §7.5 の「変更の後」に写し、測ったコミットの ID を書く。
-- [ ] 設計書 §6.3「ほかのタスクの変更」のとおり調べる。変更の前に測ったコミットは PR-1 のブランチにあり、スカッシュマージの後は変更の後のコミットの祖先にならない。そのため、範囲は `origin/main` の上の「PR-1 の分岐元」から「PR-3 のマージの基点」までとし、本タスクのスカッシュコミット（PR-1・PR-2 の PR 番号で見分ける）を除く。依存の `go list`（設計書 §6.3）は、変更の前の側を、分岐元を `git archive` で作業ツリーの外の一時的なディレクトリに書き出したもので（`git worktree` は使わない。`AGENTS.md` の禁止）、変更の後の側を変更の後に測ったコミットで走らせ、2 つの和を使う。分岐元は変更の前に測ったコミットとの差が `_checks/` だけなので、その代わりとして使ったことを書く。範囲を求められないときは、コミットがないと報告せず、人に尋ねる。その範囲のほかのタスクのコミットのうち、`internal/fixprguard` のテストのバイナリがリンクするこのモジュールのパッケージか `go.mod`・`go.sum` を変えたものと、パッケージを足すか消したものを調べ、コマンドと出力を §7.5 に書く。前者（リンクするパッケージか `go.mod`・`go.sum` を変えたもの）があるか、`go version` が前後で違うときは、AC-17 の合否を記録の値だけで決めず、人に示して扱いを決めてもらう。
+- [ ] PR-1 の後に、このタスクのコミットが `internal/fixprguard` のテストのファイルを変えていないことを確かめる（`git diff --name-only <PR-1 のマージコミット> HEAD -- internal/fixprguard`）。変えていたときは、ここで止まって人に尋ねる（もう一度測るか、人が扱いを決める。§1.5）。
+- [ ] §7.5 の「変更の後」の代わりの記録（測らないこと、PR-1 の時点の値を使う理由、値に含まれないもの）が、PR-2 の実際の変更と合っていることを確かめ、違えば直す（§1.5「変更の後には測らない」）。`measure.sh` は走らせない。
 
-#### ステップ 7-3：差分の範囲の確かめ（PR-3）
+#### ステップ 7-3：差分の範囲の確かめ（PR-2）
 
-- [ ] ステップ 2-4 と同じ手順で `diff_scope.sh` を走らせ、§7.3 の「PR-3」と §7.2 の実行の記録に書いてコミットする。走らせ直す条件もステップ 4-4 と同じである。
+- [ ] ステップ 2-4 と同じ手順で `diff_scope.sh` を走らせ、§7.3 の「PR-2」と §7.2 の実行の記録に書いてコミットする。走らせ直す条件もステップ 2-4 と同じである。
 
-**フェーズ 7 の完了条件:** §7.5 に変更の後の値と AC-17 の結果（または当てはまらないこと）がある。§7.3 に PR-3 の出力がある。`make test`・`make lint`・`make doc-guard` が通る。
+**フェーズ 7 の完了条件:** §7.5 の「変更の後」に、代わりの記録がある。§7.3 に PR-2 の出力がある。`make test`・`make lint`・`make doc-guard` が通る。
 
-### PR-3 作成ポイント: race-free local runs, guards, docs, and after measurement
+### PR-2 作成ポイント: parse deadline gate, race-free local runs, guards, and docs
 
-**対象ステップ**: 5-1 / 5-2 / 5-3 / 6-1 / 6-2 / 6-3 / 7-1 / 7-2 / 7-3
+**対象ステップ**: 3-1 / 3-2 / 3-3 / 5-1 / 5-2 / 5-3 / 6-1 / 6-2 / 6-3 / 7-1 / 7-2 / 7-3
 
 **推奨タイトル**: `build(0156): 手元のテストを既定で -race なしにし、make test-race を足す`
 
-**レビュー観点**: 手元の 5 つの実行経路のフラグが LOCAL_GO_TEST_FLAGS から作られ、CI の 4 つのレシピと DOC_GUARD_PKGS が変わっていないこと / ガードのテストが make test のフラグだけを文字列で固定し、make test-race とフックを関係で確かめていること / CLAUDE.md と ADR-0038・ADR-0016 が実装の後の状態と一致し、ADR の変更が編集上の訂正として記録されていること / 変更の後の計測の記録と AC-17 の比較、ほかのタスクの変更の扱い
+**レビュー観点**: TestParseCopiedLargeInputs が環境変数とビルドの両方の条件でだけ期限を判定し、それ以外の確かめを残していること、そのコミットがフラグの切り替えより先にあること / 手元の 5 つの実行経路のフラグが LOCAL_GO_TEST_FLAGS から作られ、CI の 4 つのレシピと DOC_GUARD_PKGS が変わっていないこと / ガードのテストが make test のフラグだけを文字列で固定し、make test-race とフックを関係で確かめていること / CLAUDE.md と ADR-0038・ADR-0016・internal/testsplit のコメントが実装の後の状態と一致し、ADR の変更が編集上の訂正として記録されていること / §7.5 の「変更の後」が、測らない理由と PR-1 の時点の値で代えることと値に含まれないものを書き、PR-2 が internal/fixprguard のテストのファイルを変えていないこと
 
 **実装モデル要件**: standard+high-review
 
-**判定理由**: ステップ 5-1 は、互いに固定し合う Makefile・pre-commit の設定・ガードのテストを 1 つのコミットで変える孤立した高リスクのステップで、ステップ 7-2 は計測の記録から AC-17 の合否と人に示す場合を判断する。軽いモデルでは、ガードの期待値を誤った Makefile に合わせたり、無効な回や前提の崩れを見落として AC-17 を通したりするおそれがある
+**判定理由**: ステップ 5-1 は、互いに固定し合う Makefile・pre-commit の設定・ガードのテストを 1 つのコミットで変える孤立した高リスクのステップである。軽いモデルでは、ガードの期待値を誤った Makefile に合わせるおそれがある。ステップ 3-1 も、`TimingEnabled` のエラーを無視したり、どの実行でも期限を判定しない条件にしたりして、守りを黙って外すおそれがある
 
 **自動送信**: auto
 
@@ -471,9 +411,9 @@
 |---|---|---|
 | M1: 変更の前の計測 | ステップ 1-1〜1-4 のコミットと記録 | §7.2 の壊し確認の記録と §7.5 の変更の前の値がある |
 | M2: fixprguard | ステップ 2-1〜2-4 のコミットと記録 | §7.4 に AC-13・AC-14 の記録があり、テストのファイルを変えたときは §7.5 に PR-1 の時点の `ac17` の通過がある。`make test`・`make lint` が通る |
-| M3: 前提づくり | ステップ 3-1〜4-4 のコミット | `make test`・`make lint`・`make doc-guard` が通る |
+| M3: 前提づくり | ステップ 3-1〜3-3 のコミット | `make test`・`make lint`・`make doc-guard` が通る |
 | M4: 切り替え | ステップ 5-1〜6-3 のコミット | `make test`・`make lint`・`make doc-guard` が通る |
-| M5: 変更の後の計測 | ステップ 7-1〜7-3 の記録 | §7 のすべての行に結果がある |
+| M5: 変更の後の確かめと計測の代わりの記録 | ステップ 7-1〜7-3 の記録 | §7 のすべての行に結果がある |
 
 M1 は、どの変更よりも先に行う（設計書 §8）。M3 は M4 より先に入れる。
 
@@ -482,15 +422,13 @@ M1 は、どの変更よりも先に行う（設計書 §8）。M3 は M4 より
 | PR | 対象ステップ | 主な変更内容 | 実装モデル要件 | 自動送信 |
 |---|---|---|---|---|
 | PR-1 | 1-1 / 1-2 / 1-3 / 1-4 / 2-1 / 2-2 / 2-3 / 2-4 | 計測と差分の範囲の一時スクリプト、変更の前の計測、fixprguard のテストのメモリの調査と削減 | high | auto |
-| PR-2 | 3-1 / 3-2 / 3-3 / 4-1 / 4-2 / 4-3 / 4-4 | パーサの期限を、環境変数が判定を求めたときだけ判定する変更、`race` の有無でのパッケージの一覧の比較、それぞれを述べる文書と ADR-0038 の決定 3 の食い違いの項 | standard+high-review | auto |
-| PR-3 | 5-1 / 5-2 / 5-3 / 6-1 / 6-2 / 6-3 / 7-1 / 7-2 / 7-3 | 手元の実行経路のフラグの切り替えと `make test-race`、ガード、`CLAUDE.md`・ADR、変更の後の計測 | standard+high-review | auto |
+| PR-2 | 3-1 / 3-2 / 3-3 / 5-1 / 5-2 / 5-3 / 6-1 / 6-2 / 6-3 / 7-1 / 7-2 / 7-3 | パーサの期限を、環境変数が判定を求めたときだけ判定する変更、手元の実行経路のフラグの切り替えと `make test-race`、ガード、`CLAUDE.md`・ADR、計測の代わりの記録 | standard+high-review | auto |
 
 ## 4. テスト戦略
 
 - **単体テスト（足す・変える）:**
   - `internal/devguard`: `TestPreCommitGoTestMatchesMakeTest` を変え、`TestMakeTestRace` と `TestMakeTestRaceExitCode` を足す（フェーズ 5）。
   - `internal/transcript`: `TestParseCopiedLargeInputs` の期限の条件を変える（フェーズ 3）。
-  - `internal/testsplit`: `TestPackagesCommand` のサブテストを変えて足す（フェーズ 4）。
   - `internal/fixprguard`: 調査の結果で変えるテスト（フェーズ 2）。変えたテストは、変える前と同じものを検出することを壊し確認で確かめる（AC-16）。
 - **呼び出しだけ変える既存のテスト:** `TestMakeDocGuardOutput`（`docGuardStub.run` にターゲットを渡す。ステップ 5-3）。
 - **変えずに通る既存のテスト:** `TestMakeDocGuardTargets`、`TestDocGuardRunsDevGuards`、`TestProductDevMakeTargetsRunTestsplit`、`TestProductDevMakeTargets`、`TestMakeTestParseNorace`、`TestMakeTestRunsParseNorace`、`TestCIRunsParseNorace`、`TestNeutralizedDisplayMarkdownLinearTime`、`internal/maketestutil` の `TimingEnabled` のテスト、`cmd/testsplit` の `fakeRepo` のテスト、`lists_test.go`・`classify_test.go`・`golist_test.go`、`TestADRRecords`。
@@ -503,13 +441,13 @@ M1 は、どの変更よりも先に行う（設計書 §8）。M3 は M4 より
 
 | リスク | 対策 |
 |---|---|
-| マシンのメモリが足りず、逼迫で計測の回が無効になり続ける（計画を書いた時点では空きページが 4017 だった） | 計測の前に人に空いた状態を作ってもらう。`/chief` の自動送信が計測の間に起きないようにしてもらうことも含む（ステップ 1-3・7-2）。6 回までに有効な回が 3 回そろわなければ、スクリプトは止まり、人に判断を求める |
-| PR-1 と PR-3 の間に `main` が進み、ほかのタスクの変更が fixprguard のメモリを変える | ステップ 7-2 で該当するコミットを調べ、あれば人に示して AC-17 の扱いを決めてもらう（設計書 §6.3） |
+| マシンのメモリが足りず、逼迫で計測の回が無効になり続ける（計画を書いた時点では空きページが 4017 だった） | 計測の前に人に空いた状態を作ってもらう。`/chief` の自動送信が計測の間に起きないようにしてもらうことも含む（ステップ 1-3・2-2）。6 回までに有効な回が 3 回そろわなければ、スクリプトは止まり、人に判断を求める |
+| PR-2 の変更とほかのタスクの変更が、どの計測の値にも入らない | 変更の後には測らず、PR-1 の時点の値で代える。値は合否を決めず、手元の実行経路の切り替えはガードのテストで確かめる。PR-2 が `internal/fixprguard` のテストのファイルを変えたときは、止まって人に尋ねる（ステップ 7-2、§1.5） |
 | 変更の前の計測の後にスクリプトをレビューで直し、前後で同じスクリプトでなくなる | 直した人が、壊し確認とそれまでの計測をやり直し、記録を置き換える（§1.3「スクリプトを直したときの記録」）。スクリプトはステップ 1-3 の壊し確認で直してから計測する |
 | fixprguard の削減で検出の力が落ちる | 変えたテストごとに壊し確認をし、削除は `make coverage-compare` で確かめる（ステップ 2-2） |
 | 調査で、本体のコードを変えないと減らせない原因だけが見つかる | 理由を記録し、人の承認を得て別の issue にする（ステップ 2-3）。AC-17 は、テストのファイルを変えなかったときは当てはまらない |
 | フラグを変えた後の最初の `make test` と pre-commit のフックが全パッケージを走らせ直し、ステップ 5-1 のコミットが遅くなる | 1 回だけの代償として受け入れる。コミットの前に同じシェルで `make test` を走らせておけば、フックはその結果を使える（ステップ 5-1） |
-| PR-3 がマージされる前に作られたほかのタスクのブランチは、`main` を取り込むまで `-race` 付きで `make test` を走らせる | 受け入れる。取り込めば新しいフラグになる |
+| PR-2 がマージされる前に作られたほかのタスクのブランチは、`main` を取り込むまで `-race` 付きで `make test` を走らせる | 受け入れる。取り込めば新しいフラグになる |
 | データ競合に気付く時点が手元から PR の CI に移る | 要件書 §4.3 のとおり受け入れる。`make test-race` で手元でも走らせられる |
 
 日程のリスクは、計測と調査にかかる時間である。全体の `-race` 付きの計測はウォームアップを含めて 4 回、`internal/fixprguard` の `-race` 付きは最大 7 回走るので、計測の 1 回の起動に 1 時間前後かかりうる。PR-1 では、壊し確認、変更の前の計測、調査、PR-1 の時点の計測を同じ空いた状態のうちに行うので、数時間かかりうる。
@@ -517,8 +455,7 @@ M1 は、どの変更よりも先に行う（設計書 §8）。M3 は M4 より
 ## 6. 実装チェックリスト
 
 - [ ] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4 / 2-1 / 2-2 / 2-3 / 2-4）
-- [ ] PR-2 マージ済み（対象ステップ: 3-1 / 3-2 / 3-3 / 4-1 / 4-2 / 4-3 / 4-4）
-- [ ] PR-3 マージ済み（対象ステップ: 5-1 / 5-2 / 5-3 / 6-1 / 6-2 / 6-3 / 7-1 / 7-2 / 7-3）
+- [ ] PR-2 マージ済み（対象ステップ: 3-1 / 3-2 / 3-3 / 5-1 / 5-2 / 5-3 / 6-1 / 6-2 / 6-3 / 7-1 / 7-2 / 7-3）
 
 ## 7. 受け入れ基準の検証
 
@@ -537,18 +474,18 @@ M1 は、どの変更よりも先に行う（設計書 §8）。M3 は M4 より
 | AC-09 | test | `internal/transcript/copied_format_test.go::TestParseCopiedLargeInputs`（`TimingEnabled` の読み方）、`internal/transcript/makefile_test.go::TestMakeTestParseNorace`（`make test-parse-norace` が環境変数を設定すること）、`internal/maketestutil/make_test.go` の `TimingEnabled` のテスト（値の読み方）。ステップ 3-1 の壊し確認をコミットメッセージに書く | ステップ 3-1 |
 | AC-10 | static・test | AC-01〜AC-07 の行のテスト | ステップ 5-1〜5-3 |
 | AC-11 | static | `internal/devguard/makefile_test.go::TestDocGuardRunsDevGuards` | なし（今のまま） |
-| AC-12 | test | `internal/testsplit/packages_test.go::TestPackagesCommand`（`not_race_only_package_stops` と、ステップ 4-2 で足すサブテスト）、`cmd/testsplit/main_test.go` の `fakeRepo` を使う `run` のテスト（`Packages` のエラーで `go test` を走らせない） | ステップ 4-1・4-2 |
+| AC-12 | - | 削除した（このタスクから外した。§1.5） | なし |
 | AC-13 | manual | §7.4 の調査の記録を PR-1 のレビューで読む | ステップ 2-1 |
 | AC-14 | manual | §7.4 の原因ごとの判断と、本体のコードの原因の記録を PR-1 のレビューで読む | ステップ 2-2・2-3 |
-| AC-15 | diff | `_checks/diff_scope.sh` の `fixprguard-scope`（§7.3。3 つの PR それぞれ） | ステップ 2-2 |
+| AC-15 | diff | `_checks/diff_scope.sh` の `fixprguard-scope`（§7.3。各 PR） | ステップ 2-2 |
 | AC-16 | test・manual | test: 変えたテストそれぞれ（ステップ 2-2 のコミット）と、削除したときの `make coverage-compare`。manual: 壊し確認と比較の出力がコミットメッセージにあることを PR-1 のレビューで読む | ステップ 2-2 |
-| AC-17 | test・manual | test: `_checks/measure.sh` の `ac17`（§7.2 の記録、§7.5 の PR-1 の時点と変更の後）。manual: PR-3 のレビューで、`ac17` に渡した値が §7.5 の変更の前の出力（測り直したときは測り直した出力）の行と一致することを読む | ステップ 2-2・7-2 |
-| AC-18 | test・manual | test: `_checks/measure.sh` の `completeness`（§7.2 の記録）。manual: §7.5 の 4 つの組み合わせの各回の値と中央値を、PR-1 と PR-3 のレビューで読む | ステップ 1-4・7-2 |
-| AC-19 | test・manual | test: `_checks/measure.sh` の `precondition`・`go-test-exit`・`package-set`・`record-format`・`pressure`（§7.2 の記録）。manual: §7.5 のコミットの ID、マシン、コマンド、キャッシュの状態、合計の値の求め方を、PR-1 と PR-3 のレビューで読む | ステップ 1-4・7-2 |
-| AC-20 | manual | PR-2 と PR-3 のレビューで `CLAUDE.md` の「Test Commands」と「Development Notes」を読む | ステップ 3-2・4-3・6-1 |
-| AC-21 | manual | PR-2 と PR-3 のレビューで、設計書 §3.1 の表のファイルのコメントを読む | ステップ 3-2・4-1・4-3・5-1・5-3・6-1 |
-| AC-22 | static・manual | static: `internal/devguard/adr_test.go::TestADRRecords`（ADR の形）。manual: PR-2 のレビューで ADR-0038 の決定 3 を、PR-3 のレビューで ADR-0038 と ADR-0016 の全体を読む | ステップ 3-3・6-2・6-3 |
-| AC-23 | test | `make test`・`make lint`（各 PR のグリーンゲート）、`make test-race`（ステップ 7-1。結果を下に書く）、PR-3 の CI の製品側と開発側のテストのジョブ | すべて |
+| AC-17 | test・manual | test: `_checks/measure.sh` の `ac17`（§7.2 の記録、§7.5 の PR-1 の時点）。manual: PR-1 のレビューで、`ac17` に渡した値が §7.5 の変更の前の出力の行と一致することを読む | ステップ 2-2 |
+| AC-18 | test・manual | test: `_checks/measure.sh` の `completeness`（§7.2 の記録）。manual: §7.5 の変更の前と PR-1 の時点の 4 つの組み合わせの各回の値と中央値を PR-1 のレビューで、変更の後の代わりの記録を PR-2 のレビューで読む | ステップ 1-4・2-2・7-2 |
+| AC-19 | test・manual | test: `_checks/measure.sh` の `precondition`・`go-test-exit`・`package-set`・`record-format`・`pressure`（§7.2 の記録）。manual: §7.5 のコミットの ID、マシン、コマンド、キャッシュの状態、合計の値の求め方を PR-1 のレビューで、値に含まれないものの記録を PR-2 のレビューで読む | ステップ 1-4・2-2・7-2 |
+| AC-20 | manual | PR-2 のレビューで `CLAUDE.md` の「Test Commands」と「Development Notes」を読む | ステップ 3-2・6-1 |
+| AC-21 | manual | PR-2 のレビューで、設計書 §3.1 の表のファイルのコメントを読む | ステップ 3-2・5-1・5-3・6-1 |
+| AC-22 | static・manual | static: `internal/devguard/adr_test.go::TestADRRecords`（ADR の形）。manual: PR-2 のレビューで ADR-0038 と ADR-0016 の全体を読む | ステップ 3-3・6-2・6-3 |
+| AC-23 | test | `make test`・`make lint`（各 PR のグリーンゲート）、`make test-race`（ステップ 7-1。結果を下に書く）、PR-2 の CI の製品側と開発側のテストのジョブ | すべて |
 
 AC-23 の `make test-race` の記録（ステップ 7-1 で書く）:
 
@@ -559,7 +496,7 @@ AC-23 の `make test-race` の記録（ステップ 7-1 で書く）:
 
 #### `_checks/measure.sh`（`_checks/measure_exec.sh` を含む）
 
-- **スクリプト:** `docs/tasks/0156_local_test_without_race/_checks/measure.sh` と、`go test -exec` に渡すラッパー `_checks/measure_exec.sh`。変更の前と後の最大常駐サイズと実時間を測る。確かめる AC は AC-17・AC-18・AC-19。
+- **スクリプト:** `docs/tasks/0156_local_test_without_race/_checks/measure.sh` と、`go test -exec` に渡すラッパー `_checks/measure_exec.sh`。変更の前と PR-1 の時点の最大常駐サイズと実時間を測る。確かめる AC は AC-17・AC-18・AC-19。
 - **確かめ:** 各確かめは、少なくとも 1 つの壊し方で失敗することを確かめる。
   - `precondition`: 各回の前と後に、ほかの `go` のビルドやテストとテストのバイナリが走っていない。
   - `go-test-exit`: `go test` とテストのバイナリが `0` で終わった。
@@ -567,11 +504,11 @@ AC-23 の `make test-race` の記録（ステップ 7-1 で書く）:
   - `record-format`: ラッパーと `/usr/bin/time` の記録が読める形である。
   - `pressure`: `internal/fixprguard` の `-race` 付きの組み合わせで、6 回までに有効な回が 3 回そろった。
   - `completeness`: 4 つの組み合わせそれぞれに 3 回の有効な回の値と中央値がある。
-  - `ac17`: 変更の前の最大値を渡したとき、変更の後の中央値がそれを超えない。
+  - `ac17`: 変更の前の最大値を渡したとき、PR-1 の時点の中央値がそれを超えない。
 - **予定の実行:**
   - 変更の前: ステップ 1-4。`/runplan` のエージェントが、人が空いた状態を作った後に走らせる。
   - PR-1 の時点: ステップ 2-2（テストのファイルを変えたときだけ）。同じく `/runplan` のエージェントが走らせる。
-  - 変更の後: ステップ 7-2。同じく `/runplan` のエージェントが走らせる。
+  - 変更の後: 走らせない。実行は PR-1 の時点で終わる（§1.5）。
 - **テスト:** コミットしない。
 - **壊しの記録:** 確かめた内容のコミットは `85f8916e4abe2f74bddd8a4daca0e99b804187aa`。壊し方は作業ツリーの変更か引数で作り、実行の後に戻した。
   - `precondition`: Go で作った眠るだけのバイナリ `zz.test` を走らせたまま、`MEASURE_COMBOS=fx-norace` で走らせた。`FAIL precondition run=0 before: <pid> zz.test;` で、終了コード `1`。
@@ -595,7 +532,7 @@ AC-23 の `make test-race` の記録（ステップ 7-1 で書く）:
   - `doc-guard-pkgs`（AC-03）
   - `ci-unchanged`（AC-05）
   - `fixprguard-scope`（AC-15）
-- **予定の実行:** 各 PR を作る前に、`/runplan` のエージェントが走らせる（ステップ 2-4・4-4・7-3）。PR を作った後に走らせ直す条件に当たったときは、マージを決める人か、その人が指示したエージェントが、マージの前に走らせる。
+- **予定の実行:** 各 PR を作る前に、`/runplan` のエージェントが走らせる（ステップ 2-4・7-3）。PR を作った後に走らせ直す条件に当たったときは、マージを決める人か、その人が指示したエージェントが、マージの前に走らせる。
 - **テスト:** コミットしない。
 - **壊しの記録:** 確かめた内容は、PR #1409 の受け渡しのレビュー（`relay-4442870f0abccefa`）の修正のコミットに入れた `diff_scope.sh`（blob `ce0cf03e32e9017406df9746039212d29dafb0f6`）である。修正のコミットは自身の ID を書けないので、blob で示す。壊し方は、`git commit-tree` で作業ツリーに触れずに作ったコミットを、比べるコミットとして渡して作った（どれも `e5dfde977d682cb5282433b5dad47a6473309fc6` から 1 つのファイルだけを変える。マージの基点は `332a383db19460475f808734608f7261dbf39436`）。
   - `precommit-scope`: `.pre-commit-config.yaml` の `language: system` を `language: script` に変えた `a13b8222`。`precommit-scope: FAIL lines outside the go-test entry and its comment: ...` で、終了コード `1`。
@@ -619,8 +556,7 @@ PR ごとに、マージの基点、比べたコミット、`diff_scope.sh` の�
   ci-unchanged: pass
   fixprguard-scope: pass
   ```
-- PR-2: 未記入（ステップ 4-4）
-- PR-3: 未記入（ステップ 7-3）
+- PR-2: 未記入（ステップ 7-3）
 
 ### 7.4 fixprguard のテストのメモリの調査の記録
 
@@ -658,7 +594,7 @@ PR ごとに、マージの基点、比べたコミット、`diff_scope.sh` の�
 
 ### 7.5 計測の記録
 
-ステップ 1-4（変更の前）、2-2（PR-1 の時点）、7-2（変更の後）で、`measure.sh` の出力を写す。出力はコードブロックに置く。
+ステップ 1-4（変更の前）と 2-2（PR-1 の時点）で、`measure.sh` の出力を写す。ステップ 7-2（変更の後）では測らず、代わりの記録を書く。出力はコードブロックに置く。
 
 - **変更の前:** 2026-12-13 に測った。
   - 分岐元のコミット（`git merge-base origin/main HEAD`）: `332a383db19460475f808734608f7261dbf39436`
@@ -765,26 +701,30 @@ PR ごとに、マージの基点、比べたコミット、`diff_scope.sh` の�
       median: max_binary_maxrss=471580672 sum_upper_bound=1818935296 real=101.41
       note: sum_upper_bound is an upper bound of the per-binary values; time precision: /bin/date +%s.%N, widened by 1 microsecond
     ```
-- **変更の後:** 未記入（測ったコミット、同じ項目、AC-17 の比較の結果か当てはまらないこと）
-- **ほかのタスクの変更:** 未記入（ステップ 7-2 のコマンドと出力、人の判断）
+- **変更の後:** 測らない。代わりに PR-1 の時点の値を使う（§1.5「変更の後には測らない」）。
+  - 代わりになる理由: PR-1 の時点の計測は、全体の `-race` 付き（`all-race`）と `-race` なし（`all-norace`）を、同じコミット（`0d49a9b509b62ff03067e051341516d7e2b3f7e6`）・同じマシン・同じ状態で測った。2 つの差が、手元の実行経路を `-race` なしにする効果を表す。中央値で、最大のバイナリの最大常駐サイズは 2304917504 バイト（約 2.3 GB）と 471580672 バイト（約 0.47 GB）、並行に走るバイナリの合計の上限は 5610930176 バイト（約 5.6 GB）と 1818935296 バイト（約 1.8 GB）、実時間は 185.29 秒と 101.41 秒である。合計の上限は参考の値で、2 つの上限の差は減った量として扱わない（下の「合計の値の求め方」）。
+  - 値に含まれないもの: PR-2 のコミット（パーサのテストの変更など）と、PR-1 の後に入ったほかのタスクの変更。どの値も合否を決めないので、受け入れる。
+  - 手元の実行経路が `-race` なしで走ることは、計測でなく F-004 のガードのテスト（AC-10）で、AC-01〜AC-07 の関係として確かめる。
+  - AC-17 は、PR-1 の時点の比較で通った。PR-2 が `internal/fixprguard` のテストのファイルを変えていないことは、ステップ 7-2 で確かめる。
 - **合計の値の求め方:** 全体の実行の「並行に走るテストのバイナリの常駐サイズの合計の最大値」は、ラッパーが記録したバイナリごとの区間と最大常駐サイズから求めた上限である（設計書 §6.2 の 5）。変更の前後の上限の差は、減った量として扱わない（設計書 §1「全体の実行での常駐サイズの合計の最大値の測り方」）。
 
 ## 8. 成功基準
 
 - **機能:** 要件書の AC-01〜AC-23 が、§7.1 の確かめで満たされる。
-- **品質:** 各 PR で `make fmt`・`make test`・`make lint` が通る。PR-2 と PR-3 は `make doc-guard` も通る。PR-3 は `make test-race` が手元で通り、CI の製品側と開発側のテストのジョブ（`-race` 付き）が通る。
+- **品質:** 各 PR で `make fmt`・`make test`・`make lint` が通る。PR-2 は `make doc-guard` も通り、`make test-race` が手元で通り、CI の製品側と開発側のテストのジョブ（`-race` 付き）が通る。
 - **セキュリティ:** N/A（要件書 §4.2、設計書 §5）。`internal/fixprguard` の変更がテストのコードに限られることは `diff_scope.sh` の `fixprguard-scope` で確かめる。
 - **文書:** `CLAUDE.md`・ADR-0038・ADR-0016・`package_reference.md` が実装の後の状態と一致する。
-- **計測:** §7.5 に変更の前と後の値があり、AC-17 の結果が記録されている。
+- **計測:** §7.5 に変更の前と PR-1 の時点の 4 つの組み合わせの値と AC-17 の結果があり、変更の後に代わりの記録がある。
 
 ## 9. 次のステップ
 
-- PR-3 のマージの後、利用者は手元の worktree で `main` を取り込むと、`make test` と pre-commit のフックが `-race` なしになる。
-- 変更の後の計測でもメモリが足りないときは、マシン全体でテストの実行を 1 本ずつにするロックを別の issue で検討する（要件書 §2.3、設計書 §9）。その際は §7.5 の記録を比べる基準に使う。
-- PR-3 は本タスクの最後の PR なので、マージの後に `/runpr` が issue #1363 を閉じるかを尋ねる。
+- PR-2 のマージの後、利用者は手元の worktree で `main` を取り込むと、`make test` と pre-commit のフックが `-race` なしになる。
+- PR-2 の後も手元のテストでメモリが足りないときは、マシン全体でテストの実行を 1 本ずつにするロックを別の issue で検討する（要件書 §2.3、設計書 §9）。その際は §7.5 の記録を比べる基準に使う。
+- PR-2 は本タスクの最後の PR なので、マージの後に `/runpr` が issue #1363 を閉じるかを尋ねる。
 
 ## 変更履歴
 
 - 2026-12-09 承認（isseis、#1372）
 - 2026-12-13 セッション中の再承認：計測のスクリプトの前提の確かめで、スクリプト自身の一時ディレクトリのテストのバイナリを数えない（isseis、#未記入）
 - 2026-12-13 セッション中の再承認：計測のスクリプトは、その時点のスワップの使用量と圧縮されたページの数を記録しない（isseis、#未記入）
+- 2026-12-13 セッション中の再承認：パッケージの一覧の比較（フェーズ 4）を外し、変更の後の計測をやめて PR-1 の時点の値で代え、PR-2 と PR-3 をまとめる（isseis、#未記入）
