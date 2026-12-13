@@ -5928,7 +5928,8 @@ unchanged: PASS
     -   ステップ 1-4（選定のコミット）と、PR ごとに、PR を作る前（ステップ 2-9・3-8・4-5）に、人が機械を空けた後に `/runplan` が実行する。
     -   記録の後に、タスクのディレクトリの外のファイルが変わったとき（レビューの直し、`origin/main` の取り込み）は、変えた人が人に尋ねてから実行し直す。スクリプトが変わったときは、壊し確認もやり直す（`requirements_process.md` の「Temporary script record」の「Rewriting」）。
 -   **テスト:** コミットしない。
--   **壊し確認の記録:** コミット `9351ea357c5de5cf105c98081f3c7ce54e06876f` の内容で、8 つの判定すべてが壊しで失敗すること（終了コード 1）を確かめた。
+-   **壊し確認の記録:** コミット `1c36ad9d903b253995f3d298ad738568b14d0d14`（`-race` を外した版、1.3.4）の内容で、正常系が通ることと、8 つの判定すべてが壊しで失敗すること（終了コード 1）を確かめた（2026-12-14）。前の記録（コミット `9351ea357c5de5cf105c98081f3c7ce54e06876f`）は、この記録で置き換えた。
+    -   **正常系:** `CHECK_PKGS=github.com/isseis/yt2column/internal/fixprroute` で `files` を 1 巡走らせ、終了コード 0 で 2 ファイルの行を出した。作ったテストのバイナリの `go version -m` は `build -tags=test` だけを持ち、`-race` を持たない。
     -   **作業ツリーがきれいであること（前と後）:** 作業ツリーに未追跡ファイルを置いた状態で `files` を実行し、`the work tree is not clean (before)` で失敗（exit 1）。
     -   **作業ツリーの外にコピーしたスクリプトと補助から走ること:** 出力先に作業ツリー内のパスを渡した `select` が `path must be outside every git worktree` で失敗（exit 1）。また `MEASURE_WORKTREE_ROOT` を設定して作業ツリー内の `measure.sh` を直接起動した実行も同じ理由で失敗（exit 1）。
     -   **ロードアベレージが、待てる時間のうちに閾値以下になること:** `vm.loadavg` に `{ 99.00 99.00 99.00 }` を返す偽の `sysctl` を `PATH` の先頭に置き、`MEASURE_LOAD_TIMEOUT=1 MEASURE_LOAD_POLL=1` で `files` を実行し、`1-minute load average (99.00) stayed above 4.0 for 1s` で失敗（exit 1）。
@@ -5936,7 +5937,10 @@ unchanged: PASS
     -   **選んだ関数がすべて `pass` で終わること:** `PATH` から `deadcode` のディレクトリを外して `internal/devguard/deadcode_test.go` の `TestMakeDeadcodeScope`（skip する）を `f002` で実行し、`TestMakeDeadcodeScope did not pass` で失敗（exit 1）。
     -   **バイナリと関数の一覧のコミットが、取り出したコミットと同じであること:** 出力先の `commits/<oid>/commit.txt` に別のコミット ID を書いた状態で `files` を実行し、`commit marker (...) does not match checked-out commit` で失敗（exit 1）。
     -   **トレースに事象があること:** 空入力（`/dev/null`）を `forkorigin.go` に渡し、`forkorigin: FAIL: no trace events in input` で失敗（exit 1）。
-    -   **どの終わり方でも元のブランチに戻っていること:** 現在の記録（コミット `9351ea357c5de5cf105c98081f3c7ce54e06876f`）では、想定と異なるブランチ名を渡した `f002` が `HEAD is on branch ...; expected wrong-branch` で失敗し、BASE を detached HEAD で取り出した後に存在しない関数名で失敗させた `f002` が終了コード 1 で終了した後に `HEAD` が元のブランチ `isseis/0141-test-spawn-reduction-04` へ戻っていることを確かめている。復帰の順序を直した `measure.sh` のコミットで取り直し、そのとき、元のブランチへの復帰そのものが失敗する場合を作って、復帰の判定がその失敗を報告することも確かめて、この項目を結果に置き換える。
+    -   **どの終わり方でも元のブランチに戻っていること:** 次の 3 つを確かめた。
+        -   想定と異なるブランチ名を渡した `f002` が `HEAD is on branch ...; expected wrong-branch` で失敗（exit 1）。
+        -   BASE（`HEAD^`）を detached HEAD で取り出した後に、存在しない関数名で `unknown function ...` と失敗させた `f002` が、終了コード 1 で終わった後に、`HEAD` が元のブランチ `isseis/0141-test-spawn-reduction-07` の元のコミットに戻っていた。
+        -   同じ失敗で、元のブランチへの `checkout` だけを断る偽の `git` を `PATH` の先頭に置くと、`failed to restore branch isseis/0141-test-spawn-reduction-07` を報告して終了コード 1 で終わった（`HEAD` は BASE の detached のまま残り、手で戻した）。
 -   **実行の記録:** （7.1 に置く）
 
 ### 7.6. 一時スクリプトの記録（`_checks/names.sh`）
