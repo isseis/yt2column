@@ -148,8 +148,9 @@ test-dev-ci:
 # TestNeutralizedDisplayMarkdownLinearTime, without -race and without coverage,
 # so the times are measured as the production builds run and with no other
 # test running alongside. -p 1 runs the two packages one at a time.
-# YT2COLUMN_TEST_TIMING=1 asks the linear-time test to compare the times. The
-# build without the race detector is the only one that compares either time.
+# YT2COLUMN_TEST_TIMING=1 asks both tests to compare the times: the parser's
+# deadline and the linear-time test's ratio. A build without the race detector
+# is the only one that compares either time, and only when this variable asks.
 # -count=1 keeps a rerun from reusing a cached result. `make test` calls this
 # from its recipe after the -race run rather than listing it as a prerequisite,
 # which `make -j` would run in parallel with the -race run and so slow down the
