@@ -290,7 +290,7 @@
 - [x] `docs/dev/adr/0038-deadcode-and-race-free-timing.md:71`（決定 3）の「**食い違い：**」の項を、行ごと削る。ステップ 3-1 で、この項が述べる食い違いはなくなる。
 - [x] 削除は [adr.md](../../dev/conventions/adr.md)「Editorial corrections」の 2 つ目の種類（食い違いの記述の削除）である。コミットメッセージに訂正の行を書き、PR の説明に訂正の段落を書く（[requirements_process.md](../../dev/conventions/requirements_process.md)「Recording in the PR description」）。「経緯」には項を足さない。
 - [x] 決定 2 の食い違いの項（`:65`）は、フェーズ 5 の後まで食い違いが残るので、このステップでは外さない（ステップ 6-2）。
-- [ ] PR を作る直前に、`git fetch origin main` の後で `git grep -nE 'issues/1363([^0-9]|$)' origin/main -- docs/dev/adr/` を走らせ、当たった項をそれぞれ読む。このステップで解消する食い違い（期限の判定の条件）を述べる項がほかに増えていれば、`main` を取り込んでから、その項も削る（adr.md「Discrepancy statements」）。
+- [x] PR を作る直前に、`git fetch origin main` の後で `git grep -nE 'issues/1363([^0-9]|$)' origin/main -- docs/dev/adr/` を走らせ、当たった項をそれぞれ読む。このステップで解消する食い違い（期限の判定の条件）を述べる項がほかに増えていれば、`main` を取り込んでから、その項も削る（adr.md「Discrepancy statements」）。
 
 **フェーズ 3 の完了条件:** `make fmt`・`make test`・`make lint` が通る。
 
@@ -302,36 +302,36 @@
 
 次の変更を、1 つのコミットで行う（§1.2）。
 
-- [ ] `Makefile` に `LOCAL_GO_TEST_FLAGS := -tags test` を足し、その前のコメントに、手元の実行経路（`test`・`doc-guard`・`test-product`・`test-dev`・`test-race`）のフラグの正本であることを書く。
-- [ ] `Makefile` の次のレシピの行を変える。
+- [x] `Makefile` に `LOCAL_GO_TEST_FLAGS := -tags test` を足し、その前のコメントに、手元の実行経路（`test`・`doc-guard`・`test-product`・`test-dev`・`test-race`）のフラグの正本であることを書く。
+- [x] `Makefile` の次のレシピの行を変える。
   - `:96` の `$(GOTEST) -tags test -race ./...` を `$(GOTEST) $(LOCAL_GO_TEST_FLAGS) ./...` にする。
   - `:131` の `$(call run_side_tests,product,-tags test -race)` を `$(call run_side_tests,product,$(LOCAL_GO_TEST_FLAGS))` にする。
   - `:135` の `$(call run_side_tests,dev,-tags test -race)` を `$(call run_side_tests,dev,$(LOCAL_GO_TEST_FLAGS))` にする。
   - `:188` の `@out=$$( { $(GOTEST) -tags test -race $(DOC_GUARD_PKGS) ; } 2>&1 ); status=$$?; \` を `@out=$$( { $(GOTEST) $(LOCAL_GO_TEST_FLAGS) $(DOC_GUARD_PKGS) ; } 2>&1 ); status=$$?; \` にする。
-- [ ] `test-race` のターゲットを足す。レシピは `$(GOTEST) $(LOCAL_GO_TEST_FLAGS) -race ./...` の 1 行だけにする。前のコメントには、走らせるもの、手順の義務ではないこと、`make test` のキャッシュを使わないことを書く（設計書 §3.2）。`.PHONY`（`:54`）に `test-race` を加える。
-- [ ] `Makefile` の `-race` 付きの実行を述べるコメントを直す。`test`（`:91-94`）、`run_side_tests` の説明（`:106-121`）、`test-parse-norace`（`:146-156` のうち、「`make test` calls this from its recipe after the -race run」と、`make -j` で `-race` の実行と並行に走るという記述）、`doc-guard`（`:171-181`）である（AC-21）。
-- [ ] `.pre-commit-config.yaml:12` の `entry: tools/without-git-exec-path.sh go test -tags test -race ./...` を `entry: tools/without-git-exec-path.sh go test -tags test ./...` にする。フックの説明のコメント（`:4-9`）の、フラグが違うとキャッシュが分かれて `-race` の確かめがコミットから外れるという記述を、キャッシュの分断だけを述べる形に直す。ほかのフックとフィールドは変えない。
-- [ ] `TestPreCommitGoTestMatchesMakeTest` を設計書 §3.3 の表の 1・2 行目のとおりに変える。
+- [x] `test-race` のターゲットを足す。レシピは `$(GOTEST) $(LOCAL_GO_TEST_FLAGS) -race ./...` の 1 行だけにする。前のコメントには、走らせるもの、手順の義務ではないこと、`make test` のキャッシュを使わないことを書く（設計書 §3.2）。`.PHONY`（`:54`）に `test-race` を加える。
+- [x] `Makefile` の `-race` 付きの実行を述べるコメントを直す。`test`（`:91-94`）、`run_side_tests` の説明（`:106-121`）、`test-parse-norace`（`:146-156` のうち、「`make test` calls this from its recipe after the -race run」と、`make -j` で `-race` の実行と並行に走るという記述）、`doc-guard`（`:171-181`）である（AC-21）。
+- [x] `.pre-commit-config.yaml:12` の `entry: tools/without-git-exec-path.sh go test -tags test -race ./...` を `entry: tools/without-git-exec-path.sh go test -tags test ./...` にする。フックの説明のコメント（`:4-9`）の、フラグが違うとキャッシュが分かれて `-race` の確かめがコミットから外れるという記述を、キャッシュの分断だけを述べる形に直す。ほかのフックとフィールドは変えない。
+- [x] `TestPreCommitGoTestMatchesMakeTest` を設計書 §3.3 の表の 1・2 行目のとおりに変える。
   - `make -n test` の 1 つ目の `go test` の引数を `splitGoTestArgs` でフラグとパッケージに分け、フラグが `["-tags", "test"]`、パッケージが `["./..."]` に等しいことを確かめる。フラグを文字列で固定するのは、このテストだけにする。
   - フックの `entry` の期待値を、`preCommitPathWrapper`、`go test`、上で読んだ `make test` の引数をこの順につないで作る。
   - `make test-ci` の確かめと、フックのほかのフィールドの確かめは変えない。
   - テストの前のコメント（`:23-37`）の、`-race` がないとコミットからデータ競合の確かめが外れるという記述を、キャッシュの分断だけを述べる形に直す。
-- [ ] 壊し確認をして、コミットメッセージに書く。`make test` のフラグに `-race` を戻すか `-v` を足すとこのテストが失敗すること、フックの `entry` に `-race` を戻すと失敗することを確かめる。`doc-guard` の行だけに `-race` を戻すと `TestMakeDocGuardTargets` が、`test-dev` の行だけに `-race` を戻すと `TestProductDevMakeTargetsRunTestsplit` が失敗することも確かめる。
-- [ ] コミットの前に、コミットするのと同じシェルで `make test` を走らせる。この変更の後の最初の `make test` は、全パッケージを走らせ直す。
+- [x] 壊し確認をして、コミットメッセージに書く。`make test` のフラグに `-race` を戻すか `-v` を足すとこのテストが失敗すること、フックの `entry` に `-race` を戻すと失敗することを確かめる。`doc-guard` の行だけに `-race` を戻すと `TestMakeDocGuardTargets` が、`test-dev` の行だけに `-race` を戻すと `TestProductDevMakeTargetsRunTestsplit` が失敗することも確かめる。
+- [x] コミットの前に、コミットするのと同じシェルで `make test` を走らせる。この変更の後の最初の `make test` は、全パッケージを走らせ直す。
 
 #### ステップ 5-2：`make test-race` の形を確かめるテスト
 
-- [ ] `internal/devguard/makefile_test.go` に `TestMakeTestRace` を足す（設計書 §3.3 の表の 4 行目）。
+- [x] `internal/devguard/makefile_test.go` に `TestMakeTestRace` を足す（設計書 §3.3 の表の 4 行目）。
   - `goTestCalls(t, makeDryRun(t, "test-race"), "test-race")` が、ちょうど 1 つの `go test` を返すこと。
   - そのフラグが `-race` をちょうど 1 つ持ち、それを除いたものが `make test` のフラグに順序も含めて等しいこと。
   - パッケージが `["./..."]` に等しいこと。
-- [ ] 壊し確認をして、コミットメッセージに書く。`-race` を外す、`-race` を 2 つにする、`./...` を変える、レシピに `@$(MAKE) --no-print-directory test-parse-norace` の行を足す、のそれぞれで失敗することを確かめる（設計書 §7 の AC-06 の行）。
+- [x] 壊し確認をして、コミットメッセージに書く。`-race` を外す、`-race` を 2 つにする、`./...` を変える、レシピに `@$(MAKE) --no-print-directory test-parse-norace` の行を足す、のそれぞれで失敗することを確かめる（設計書 §7 の AC-06 の行）。
 
 #### ステップ 5-3：`make test-race` の終了コードを確かめるテスト
 
-- [ ] `docGuardStub.run` を、make のターゲットを引数に取る形に変え、`TestMakeDocGuardOutput` の呼び出しを `run(t, "doc-guard")` にする。`docGuardStub` の前のコメント（`:877-880`）を、`make test-race` の終了コードのテストでも使うことに合わせる。`run` の説明のコメント（`:968-969`）、`//nolint:gosec` の理由（`:982` の「fixed target」）、`t.Fatalf` の文（`:995` の `make doc-guard`）も、ターゲットをテストが選ぶことに合わせる。
-- [ ] `TestMakeTestRaceExitCode` を足す。`newDocGuardStub` の偽の `go` を `PATH` の先頭に置いて `make test-race` を走らせ、偽の `go` が `0` で終わるときに make が `0` で終わり、失敗させるためのファイルがあって `1` で終わるときに make が `0` 以外で終わることを確かめる（AC-07）。`TestMakeDocGuardOutput` と同じく、2 つの場合をサブテストに分け、それぞれで `newDocGuardStub` を作る。
-- [ ] 壊し確認をして、コミットメッセージに書く。レシピを `-` で始めて失敗を無視させると失敗することを確かめる（設計書 §7 の AC-07 の行）。
+- [x] `docGuardStub.run` を、make のターゲットを引数に取る形に変え、`TestMakeDocGuardOutput` の呼び出しを `run(t, "doc-guard")` にする。`docGuardStub` の前のコメント（`:877-880`）を、`make test-race` の終了コードのテストでも使うことに合わせる。`run` の説明のコメント（`:968-969`）、`//nolint:gosec` の理由（`:982` の「fixed target」）、`t.Fatalf` の文（`:995` の `make doc-guard`）も、ターゲットをテストが選ぶことに合わせる。
+- [x] `TestMakeTestRaceExitCode` を足す。`newDocGuardStub` の偽の `go` を `PATH` の先頭に置いて `make test-race` を走らせ、偽の `go` が `0` で終わるときに make が `0` で終わり、失敗させるためのファイルがあって `1` で終わるときに make が `0` 以外で終わることを確かめる（AC-07）。`TestMakeDocGuardOutput` と同じく、2 つの場合をサブテストに分け、それぞれで `newDocGuardStub` を作る。
+- [x] 壊し確認をして、コミットメッセージに書く。レシピを `-` で始めて失敗を無視させると失敗することを確かめる（設計書 §7 の AC-07 の行）。
 
 **フェーズ 5 の完了条件:** `make fmt`・`make test`・`make lint`・`make doc-guard` が通る。
 
@@ -341,26 +341,26 @@
 
 #### ステップ 6-1：`CLAUDE.md` とテストのコメント
 
-- [ ] `CLAUDE.md` の「Test Commands」を、設計書 §3.8 の 1 つ目の項のうち、ステップ 3-2 で直していない部分のとおりに書き直す（AC-20）。対象は `make test`（`:220`）、`make test-product`（`:221`。フラグを `-tags test` にする）、`make test-dev`（`:222`）、pre-commit のフックのコマンドの行（`:226`）、`make test-parse-norace`（`:229`。ステップ 3-2 の後も残る `make test` の `-race` 付きの実行への言及）、`make doc-guard`（`:230`）の行で、`make test-race` の行を足す。CI のテストのジョブが `-race` 付きであることも述べる。
-- [ ] `CLAUDE.md` の「Development Notes」の `:1256-1257` の `go test -tags test -race ./...` を、「Test Commands」の pre-commit のフックの行と同じコマンドにする。
-- [ ] `internal/transcript/copied_format_race_test.go` の最後の段落（`:31-34`）の、このファイルを走らせる実行を「`make test-race`、CI のテストのジョブ、`make test-ci`」に、`!race` のファイルを走らせる実行を「`make test` の本体と `make test-parse-norace`」に直す（設計書 §3.4）。
-- [ ] `internal/publisher/display_render_race_test.go:9-10` の、このファイルを走らせる実行（「the -race runs (make test and make test-ci)」）を、`make test-race`・CI のテストのジョブ・`make test-ci` に直す。
-- [ ] `internal/publisher/testutil/mocks_test.go:52` と `internal/writer/testutil/mocks_test.go:199` の「the race detector (make test)」を、`make test-race` と CI のテストのジョブを指す形に直す。
-- [ ] `internal/testsplit/lists.go` の `listedByGOOS` のフィールドのコメント（`:29-30`）と `ComputeLists` の中のコメント（`:65-66`）の、make のターゲットが `go test -race` で走るという記述を、一覧は `race` のタグ付きで作って絞り、手元のターゲットは `-race` なしで走ることに合わせる。コードは変えない（AC-21、設計書 §3.5）。
-- [ ] ステップ 3-2 で直した `internal/transcript` のコメントを読み返し、ステップ 5-1 の後の状態と食い違わないことを確かめる。
-- [ ] PR を作る直前に、`git fetch origin main` の後で、§1.4 の `git grep` を `origin/main` に走らせ直し、§1.4 の基準コミット（`32ebcb48`）の後に増えた、手元の実行経路の `-race` を述べるコメントと ADR の記述があれば、`main` を取り込んでから直す（AC-21・AC-22）。
+- [x] `CLAUDE.md` の「Test Commands」を、設計書 §3.8 の 1 つ目の項のうち、ステップ 3-2 で直していない部分のとおりに書き直す（AC-20）。対象は `make test`（`:220`）、`make test-product`（`:221`。フラグを `-tags test` にする）、`make test-dev`（`:222`）、pre-commit のフックのコマンドの行（`:226`）、`make test-parse-norace`（`:229`。ステップ 3-2 の後も残る `make test` の `-race` 付きの実行への言及）、`make doc-guard`（`:230`）の行で、`make test-race` の行を足す。CI のテストのジョブが `-race` 付きであることも述べる。
+- [x] `CLAUDE.md` の「Development Notes」の `:1256-1257` の `go test -tags test -race ./...` を、「Test Commands」の pre-commit のフックの行と同じコマンドにする。
+- [x] `internal/transcript/copied_format_race_test.go` の最後の段落（`:31-34`）の、このファイルを走らせる実行を「`make test-race`、CI のテストのジョブ、`make test-ci`」に、`!race` のファイルを走らせる実行を「`make test` の本体と `make test-parse-norace`」に直す（設計書 §3.4）。
+- [x] `internal/publisher/display_render_race_test.go:9-10` の、このファイルを走らせる実行（「the -race runs (make test and make test-ci)」）を、`make test-race`・CI のテストのジョブ・`make test-ci` に直す。
+- [x] `internal/publisher/testutil/mocks_test.go:52` と `internal/writer/testutil/mocks_test.go:199` の「the race detector (make test)」を、`make test-race` と CI のテストのジョブを指す形に直す。
+- [x] `internal/testsplit/lists.go` の `listedByGOOS` のフィールドのコメント（`:29-30`）と `ComputeLists` の中のコメント（`:65-66`）の、make のターゲットが `go test -race` で走るという記述を、一覧は `race` のタグ付きで作って絞り、手元のターゲットは `-race` なしで走ることに合わせる。コードは変えない（AC-21、設計書 §3.5）。
+- [x] ステップ 3-2 で直した `internal/transcript` のコメントを読み返し、ステップ 5-1 の後の状態と食い違わないことを確かめる。
+- [x] PR を作る直前に、`git fetch origin main` の後で、§1.4 の `git grep` を `origin/main` に走らせ直し、§1.4 の基準コミット（`32ebcb48`）の後に増えた、手元の実行経路の `-race` を述べるコメントと ADR の記述があれば、`main` を取り込んでから直す（AC-21・AC-22）。
 
 #### ステップ 6-2：ADR-0038 の決定 2 の食い違いの項を外す
 
-- [ ] `docs/dev/adr/0038-deadcode-and-race-free-timing.md` の決定 2 の「**食い違い：**」の項（`32ebcb48` では `:65`）を、行ごと削る。決定 3 の項はステップ 3-3 で外してある。
-- [ ] ADR-0038 のほかの決定と「結果」が実装と一致することを読む。ずれがあれば直す（AC-22）。直したものが決定の意味を変えるときは、編集上の訂正ではなく決定の変更になるので、`runplan.md` の決定の変更の手順に従って人に尋ねる。
-- [ ] 削除は [adr.md](../../dev/conventions/adr.md)「Editorial corrections」の 2 つ目の種類（食い違いの記述の削除）である。コミットメッセージに訂正の行を書き、PR の説明に訂正の段落を書く（[requirements_process.md](../../dev/conventions/requirements_process.md)「Recording in the PR description」）。「経緯」には項を足さない。
-- [ ] PR を作る直前に、`git fetch origin main` の後で `git grep -nE 'issues/1363([^0-9]|$)' origin/main -- docs/dev/adr/` を走らせ、この食い違いを述べる項がほかに増えていないことを確かめる（adr.md「Discrepancy statements」）。増えていれば、`main` を取り込んでから、その項も削る。
+- [x] `docs/dev/adr/0038-deadcode-and-race-free-timing.md` の決定 2 の「**食い違い：**」の項（`32ebcb48` では `:65`）を、行ごと削る。決定 3 の項はステップ 3-3 で外してある。
+- [x] ADR-0038 のほかの決定と「結果」が実装と一致することを読む。ずれがあれば直す（AC-22）。直したものが決定の意味を変えるときは、編集上の訂正ではなく決定の変更になるので、`runplan.md` の決定の変更の手順に従って人に尋ねる。
+- [x] 削除は [adr.md](../../dev/conventions/adr.md)「Editorial corrections」の 2 つ目の種類（食い違いの記述の削除）である。コミットメッセージに訂正の行を書き、PR の説明に訂正の段落を書く（[requirements_process.md](../../dev/conventions/requirements_process.md)「Recording in the PR description」）。「経緯」には項を足さない。
+- [x] PR を作る直前に、`git fetch origin main` の後で `git grep -nE 'issues/1363([^0-9]|$)' origin/main -- docs/dev/adr/` を走らせ、この食い違いを述べる項がほかに増えていないことを確かめる（adr.md「Discrepancy statements」）。増えていれば、`main` を取り込んでから、その項も削る。
 
 #### ステップ 6-3：ADR-0016 の記述を直す
 
-- [ ] `docs/dev/adr/0016-document-test-policy.md:27` の最後の文「2 つのターゲットの `-race` の違いは、[ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md) が定める。」は、2 つのターゲットのどちらも `-race` を付けなくなると「違い」が指すものがなくなる。そこで、2 つのターゲットが `-race` を付けるかどうかは ADR-0038 が定める、という参照の文に直す（AC-22）。`-race` を付けないという事実そのものは ADR-0016 に書かない。
-- [ ] これは編集上の訂正の 3 つ目の種類（古くなった参照の直し）で、ADR-0016 の決定は変えない。ステップ 6-2 と同じく記録する。
+- [x] `docs/dev/adr/0016-document-test-policy.md:27` の最後の文「2 つのターゲットの `-race` の違いは、[ADR-0038](../../dev/adr/0038-deadcode-and-race-free-timing.md) が定める。」は、2 つのターゲットのどちらも `-race` を付けなくなると「違い」が指すものがなくなる。そこで、2 つのターゲットが `-race` を付けるかどうかは ADR-0038 が定める、という参照の文に直す（AC-22）。`-race` を付けないという事実そのものは ADR-0016 に書かない。
+- [x] これは編集上の訂正の 3 つ目の種類（古くなった参照の直し）で、ADR-0016 の決定は変えない。ステップ 6-2 と同じく記録する。
 
 **フェーズ 6 の完了条件:** `make doc-guard`（`TestADRRecords` を含む）と `make test` が通る。
 
@@ -370,17 +370,17 @@
 
 #### ステップ 7-1：`make test-race` を手元で走らせる
 
-- [ ] `make test-race` を 1 回走らせ、`race` のファイルのテストを含めて通ることを確かめる（設計書 §7 の最後の段落、AC-23）。全パッケージの `-race` 付きのビルドを含むので、バックグラウンドで走らせる。ほかの worktree のテストと重なるとメモリが足りなくなりうるので、重なったときは人に示してやり直す。
-- [ ] 結果（終了コードと、走らせたコミットの ID）を §7.1 の AC-23 の行に書く。
+- [x] `make test-race` を 1 回走らせ、`race` のファイルのテストを含めて通ることを確かめる（設計書 §7 の最後の段落、AC-23）。全パッケージの `-race` 付きのビルドを含むので、バックグラウンドで走らせる。ほかの worktree のテストと重なるとメモリが足りなくなりうるので、重なったときは人に示してやり直す。
+- [x] 結果（終了コードと、走らせたコミットの ID）を §7.1 の AC-23 の行に書く。
 
 #### ステップ 7-2：変更の後の計測の代わりの記録
 
-- [ ] PR-2 のコミットが `internal/fixprguard` のテストのファイルを変えていないことを確かめる（`git fetch origin main` の後に、ステップ 7-3 と同じマージの基点から `git diff --name-only <マージの基点> HEAD -- internal/fixprguard`）。マージの基点からとるので、PR-1 の後に `main` に入ったほかのタスクの変更は含まない。変えていたときは、ここで止まって人に尋ねる（もう一度測るか、人が扱いを決める。§1.5）。
-- [ ] §7.5 の「変更の後」の代わりの記録（測らないこと、PR-1 の時点の値を使う理由、値に含まれないもの）が、PR-2 の実際の変更と合っていることを確かめ、違えば直す（§1.5「変更の後には測らない」）。`measure.sh` は走らせない。
+- [x] PR-2 のコミットが `internal/fixprguard` のテストのファイルを変えていないことを確かめる（`git fetch origin main` の後に、ステップ 7-3 と同じマージの基点から `git diff --name-only <マージの基点> HEAD -- internal/fixprguard`）。マージの基点からとるので、PR-1 の後に `main` に入ったほかのタスクの変更は含まない。変えていたときは、ここで止まって人に尋ねる（もう一度測るか、人が扱いを決める。§1.5）。
+- [x] §7.5 の「変更の後」の代わりの記録（測らないこと、PR-1 の時点の値を使う理由、値に含まれないもの）が、PR-2 の実際の変更と合っていることを確かめ、違えば直す（§1.5「変更の後には測らない」）。`measure.sh` は走らせない。
 
 #### ステップ 7-3：差分の範囲の確かめ（PR-2）
 
-- [ ] ステップ 2-4 と同じ手順で `diff_scope.sh` を走らせ、§7.3 の「PR-2」と §7.2 の実行の記録に書いてコミットする。走らせ直す条件もステップ 2-4 と同じである。
+- [x] ステップ 2-4 と同じ手順で `diff_scope.sh` を走らせ、§7.3 の「PR-2」と §7.2 の実行の記録に書いてコミットする。走らせ直す条件もステップ 2-4 と同じである。
 
 **フェーズ 7 の完了条件:** §7.5 の「変更の後」に、代わりの記録がある。§7.3 に PR-2 の出力がある。`make test`・`make lint`・`make doc-guard` が通る。
 
@@ -489,8 +489,8 @@ M1 は、どの変更よりも先に行う（設計書 §8）。M3 は M4 より
 
 AC-23 の `make test-race` の記録（ステップ 7-1 で書く）:
 
-- 走らせたコミット: 未記入
-- 終了コード: 未記入
+- 走らせたコミット: `81d39c4426c83c0d14924ba6b14cdafdbe9ab9ae`（作業ツリーに変更はない）
+- 終了コード: `0`（`race` のファイルのテストを含む全パッケージが通った。`FAIL` の行は 0 件）
 
 ### 7.2 一時スクリプトの記録
 
@@ -543,6 +543,7 @@ AC-23 の `make test-race` の記録（ステップ 7-1 で書く）:
   - 経緯: 内容 `85f8916e` での壊し確認の後、受け渡しのレビューの指摘で、字下げしたコメントの行や空白だけの行の後に続くレシピの行も読むように直した。そのため、壊し確認をすべてやり直し、上の 1 つを足した。
 - **実行の記録:**
   - PR-1（ステップ 2-4）: 内容は上の blob。マージの基点 `332a383db19460475f808734608f7261dbf39436` と `e5dfde977d682cb5282433b5dad47a6473309fc6` で走らせ、終了コード `0`。出力は §7.3 の「PR-1」にある。その後の修正のコミットは `diff_scope.sh` と本書だけを変え、どの確かめも見るファイルではない。内容 `85f8916e` での実行は、この実行で置き換えた。
+  - PR-2（ステップ 7-3）: 同じ内容のスクリプトを、マージの基点 `ab854db6c6acec3664180355839a541508024e61` と `81d39c4426c83c0d14924ba6b14cdafdbe9ab9ae` で走らせ、終了コード `0`。出力は §7.3 の「PR-2」にある。
 
 ### 7.3 diff スクリプトの出力
 
@@ -556,7 +557,14 @@ PR ごとに、マージの基点、比べたコミット、`diff_scope.sh` の�
   ci-unchanged: pass
   fixprguard-scope: pass
   ```
-- PR-2: 未記入（ステップ 7-3）
+- PR-2: マージの基点 `ab854db6c6acec3664180355839a541508024e61`、比べたコミット `81d39c4426c83c0d14924ba6b14cdafdbe9ab9ae`。`bash docs/tasks/0156_local_test_without_race/_checks/diff_scope.sh ab854db6c6acec3664180355839a541508024e61 81d39c4426c83c0d14924ba6b14cdafdbe9ab9ae` の出力は次のとおりで、終了コードは `0`（その後のコミットは本書だけを変える）。
+
+  ```text
+  precommit-scope: pass
+  doc-guard-pkgs: pass
+  ci-unchanged: pass
+  fixprguard-scope: pass
+  ```
 
 ### 7.4 fixprguard のテストのメモリの調査の記録
 
@@ -705,7 +713,7 @@ PR ごとに、マージの基点、比べたコミット、`diff_scope.sh` の�
   - 代わりになる理由: PR-1 の時点の計測は、全体の `-race` 付き（`all-race`）と `-race` なし（`all-norace`）を、同じコミット（`0d49a9b509b62ff03067e051341516d7e2b3f7e6`）・同じマシン・同じ状態で測った。2 つの差が、手元の実行経路を `-race` なしにする効果を表す。中央値で、最大のバイナリの最大常駐サイズは 2304917504 バイト（約 2.3 GB）と 471580672 バイト（約 0.47 GB）、並行に走るバイナリの合計の上限は 5610930176 バイト（約 5.6 GB）と 1818935296 バイト（約 1.8 GB）、実時間は 185.29 秒と 101.41 秒である。合計の上限は参考の値で、2 つの上限の差は減った量として扱わない（下の「合計の値の求め方」）。
   - 値に含まれないもの: PR-2 のコミット（パーサのテストの変更など）と、PR-1 の後に入ったほかのタスクの変更。どの値も合否を決めないので、受け入れる。
   - 手元の実行経路が `-race` なしで走ることは、計測でなく F-004 のガードのテスト（AC-10）で、AC-01〜AC-07 の関係として確かめる。
-  - AC-17 は、PR-1 の時点の比較で通った。PR-2 が `internal/fixprguard` のテストのファイルを変えていないことは、ステップ 7-2 で確かめる。
+  - AC-17 は、PR-1 の時点の比較で通った。PR-2 が `internal/fixprguard` のテストのファイルを変えていないことは、ステップ 7-2 で確かめた: `git diff --name-only ab854db6c6acec3664180355839a541508024e61 81d39c4426c83c0d14924ba6b14cdafdbe9ab9ae -- internal/fixprguard` の出力は空である（`git fetch origin main` の後、`origin/main` は PR-1 のマージのまま動いていない）。この記録は PR-2 の実際の変更（パーサのテスト、`Makefile`、pre-commit、`internal/devguard`、文書とコメント）と合っている。
 - **合計の値の求め方:** 全体の実行の「並行に走るテストのバイナリの常駐サイズの合計の最大値」は、ラッパーが記録したバイナリごとの区間と最大常駐サイズから求めた上限である（設計書 §6.2 の 5）。変更の前後の上限の差は、減った量として扱わない（設計書 §1「全体の実行での常駐サイズの合計の最大値の測り方」）。
 
 ## 8. 成功基準
