@@ -69,10 +69,12 @@ type generationClient struct {
 	counter  callCounter
 }
 
-// Generate returns, after the delay, the draft on the first call and the long
-// article's shortened draft on the second, or the scenario's failure at its
-// call. Only the long draft is over the body limit, so the writer makes the
-// second call for no other article. A third call is ErrUnexpectedCall.
+// Generate returns, after the delay, the draft on the first call and the
+// shortened draft on the second, or the scenario's failure at its call. Only
+// the long and the overlong drafts are over the body limit, so the writer
+// makes the second call for no other article; the long one comes back within
+// the limit and the overlong one still over it. A third call is
+// ErrUnexpectedCall.
 func (c *generationClient) Generate(ctx context.Context, _ llm.GenerateRequest) (llm.GenerateResponse, error) {
 	n := c.counter.next()
 	if err := c.scenario.waitDelay(ctx); err != nil {
@@ -82,7 +84,7 @@ func (c *generationClient) Generate(ctx context.Context, _ llm.GenerateRequest) 
 	case draftCall:
 		return c.scenario.respond(FailAtDraft, draftText)
 	case shortenCall:
-		return c.scenario.respond(FailAtShorten, func(Article) (string, error) { return longShortenedText, nil })
+		return c.scenario.respond(FailAtShorten, shortenedText)
 	default:
 		return llm.GenerateResponse{}, fmt.Errorf("devfake: generation call %d: %w", n, ErrUnexpectedCall)
 	}

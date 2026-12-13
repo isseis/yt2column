@@ -633,7 +633,7 @@ func TestRunCostLinesFailure(t *testing.T) {
 		})
 	})
 
-	t.Run("length limit after review", func(t *testing.T) {
+	t.Run("length warning after review keeps both stages' lines", func(t *testing.T) {
 		e := newRunEnv(t)
 		e.withSteps = true
 		tooLong := "A short body." + strings.Repeat("a", 10000)
@@ -641,9 +641,12 @@ func TestRunCostLinesFailure(t *testing.T) {
 		e.client = usageLLM(usageResponse(shortGeneratedText(), costGenModel, costGenTokens))
 		e.useReviewClient(usageLLM(usageResponse(reviewJSON("A short body.", tooLong), costReviewModel, costReviewTokens)))
 
-		if code := e.run(); code == exitOK {
-			t.Fatalf("exit code = %d, want a failure (the final length check must fail)", code)
+		// The final length check only warns, so the run succeeds and reports
+		// the generation and review cost together with the warning.
+		if code := e.run(); code != exitOK {
+			t.Fatalf("exit code = %d, want %d\nstderr:\n%s", code, exitOK, e.stderr.String())
 		}
+		requireWarningLine(t, e.stderr.String(), "yt2column: warning: the article body is 10013 characters, over the 4000-character limit")
 		requireCostLines(t, e, []string{
 			costGenLine,
 			costReviewLine,

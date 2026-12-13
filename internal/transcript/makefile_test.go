@@ -40,7 +40,8 @@ func largeInputTestName() string {
 // TestMakeTestParseNorace checks the go test arguments and environment of
 // test-parse-norace: the test build tag without -race or coverage, no cached
 // result, -p 1 so the two packages run one at a time, exactly the two timing
-// tests, an environment that asks the linear-time test for the ratio, and a
+// tests, an environment that asks the two timing checks (the linear-time test's
+// ratio and the parser's deadline) to compare times, and a
 // -timeout above the seven inputs' deadlines together but below go test's
 // default of ten minutes. The deadline itself must stay well under the 30
 // seconds the viewer allows the Worker to load the article generation module

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/isseis/yt2column/internal/llm"
+	"github.com/isseis/yt2column/internal/llm/devfake"
 	"github.com/isseis/yt2column/internal/publisher"
 	"github.com/isseis/yt2column/internal/writer"
 	writertestutil "github.com/isseis/yt2column/internal/writer/testutil"
@@ -236,4 +237,67 @@ func TestResultWithinLimit(t *testing.T) {
 			}
 		})
 	}
+}
+
+// fakeArticleResultJSON runs Run with the development fake's article and
+// returns the decoded article member of the result JSON, so the test sees the
+// member names and values the extension reads.
+func fakeArticleResultJSON(t *testing.T, kind devfake.Article) map[string]json.RawMessage {
+	t.Helper()
+	scenario, err := devfake.NewScenario(kind, devfake.FailureNone, devfake.FailAtNone, 0)
+	if err != nil {
+		t.Fatalf("NewScenario: %v", err)
+	}
+	job := scenario.NewJob()
+	result := Run(t.Context(), mustPrepare(t, StartInput{}), Deps{Generation: job.Generation(), Review: job.Review()}, nil)
+	data, err := marshalResult(result)
+	if err != nil {
+		t.Fatalf("marshalResult: %v", err)
+	}
+	var top struct {
+		Status  string                     `json:"status"`
+		Article map[string]json.RawMessage `json:"article"`
+	}
+	if err := json.Unmarshal(data, &top); err != nil {
+		t.Fatalf("decode %s: %v", data, err)
+	}
+	if top.Status != "done" {
+		t.Fatalf("status = %q, want done: %s", top.Status, data)
+	}
+	return top.Article
+}
+
+// TestResultLengthWarning checks the length warning member of a done result,
+// written for the viewer's shape check: an article over the limit carries
+// article.lengthWarning with exactly bodyChars and limit, and an article
+// within the limit has no such member. The article is built by the real
+// writer through the development fake, because the warning cannot be set from
+// outside the writer package.
+func TestResultLengthWarning(t *testing.T) {
+	t.Run("overlong article", func(t *testing.T) {
+		article := fakeArticleResultJSON(t, devfake.ArticleOverlong)
+		raw, ok := article["lengthWarning"]
+		if !ok {
+			t.Fatalf("article members %v hold no lengthWarning", slices.Sorted(maps.Keys(article)))
+		}
+		var warning map[string]int
+		if err := json.Unmarshal(raw, &warning); err != nil {
+			t.Fatalf("decode lengthWarning %s: %v", raw, err)
+		}
+		if got := slices.Sorted(maps.Keys(warning)); !slices.Equal(got, []string{"bodyChars", "limit"}) {
+			t.Errorf("lengthWarning members = %v, want bodyChars and limit only", got)
+		}
+		if warning["limit"] != 4000 {
+			t.Errorf("limit = %d, want 4000", warning["limit"])
+		}
+		if warning["bodyChars"] <= warning["limit"] {
+			t.Errorf("bodyChars = %d, want more than the limit %d", warning["bodyChars"], warning["limit"])
+		}
+	})
+	t.Run("standard article", func(t *testing.T) {
+		article := fakeArticleResultJSON(t, devfake.ArticleStandard)
+		if raw, ok := article["lengthWarning"]; ok {
+			t.Errorf("a within-limit article holds lengthWarning %s", raw)
+		}
+	})
 }

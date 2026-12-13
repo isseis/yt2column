@@ -1447,22 +1447,138 @@ func TestRunReviewLog(t *testing.T) {
 	})
 }
 
-// TestRunTooLongHint checks that ErrTooLong suggests --no-shorten.
-func TestRunTooLongHint(t *testing.T) {
-	t.Parallel()
-	e := newRunEnv(t)
-	e.withSteps = true
-	e.respondWith(longGeneratedText())
-	e.useReviewClient(reviewLLM(emptyReviewJSON))
-	if code := e.run(); code != exitFailure {
-		t.Fatalf("exit code = %d, want %d\nstderr:\n%s", code, exitFailure, e.stderr.String())
-	}
-	stderr := e.stderr.String()
-	for _, want := range []string{"the write stage failed", "shorten step", "exceeds the length limit", "--no-shorten"} {
-		if !strings.Contains(stderr, want) {
-			t.Errorf("stderr does not contain %q:\n%s", want, stderr)
+// overLimitWarningLine is the CLI's warning for longGeneratedText: its body
+// is 900 repetitions of "word " (4500 characters, the final line feed not
+// counted) against the limit of 4000.
+const overLimitWarningLine = "yt2column: warning: the article body is 4500 characters, over the 4000-character limit"
+
+// requireWarningLine checks that stderr holds the length warning line exactly
+// once, equal to want as a whole line, and none of the generated text.
+func requireWarningLine(t *testing.T, stderr, want string) {
+	t.Helper()
+	count := 0
+	for line := range strings.SplitSeq(strings.TrimSuffix(stderr, "\n"), "\n") {
+		if strings.Contains(line, "warning: the article body") {
+			count++
+			if line != want {
+				t.Errorf("warning line = %q, want %q", line, want)
+			}
 		}
 	}
+	if count != 1 {
+		t.Errorf("stderr holds %d length warning lines, want 1:\n%s", count, stderr)
+	}
+	for _, text := range []string{"A long title", "word word"} {
+		if strings.Contains(stderr, text) {
+			t.Errorf("stderr holds the article text %q:\n%s", text, stderr)
+		}
+	}
+	if strings.Contains(stderr, "--no-shorten skips") {
+		t.Errorf("stderr holds the --no-shorten hint, which no longer helps:\n%s", stderr)
+	}
+}
+
+// TestRunLengthWarning checks that a body over the limit is published with a
+// warning line instead of failing.
+func TestRunLengthWarning(t *testing.T) {
+	t.Parallel()
+
+	t.Run("default run publishes with a warning", func(t *testing.T) {
+		t.Parallel()
+		e := newRunEnv(t)
+		e.withSteps = true
+		e.respondWith(longGeneratedText())
+		e.useReviewClient(reviewLLM(emptyReviewJSON))
+		if code := e.run(); code != exitOK {
+			t.Fatalf("exit code = %d, want %d\nstderr:\n%s", code, exitOK, e.stderr.String())
+		}
+		requireWarningLine(t, e.stderr.String(), overLimitWarningLine)
+		requireSafeOutput(t, e.stdout.String(), e.stderr.String(), e.outPath)
+		article, err := os.ReadFile(e.outPath) //nolint:gosec // a path inside the test's temporary directory
+		if err != nil {
+			t.Fatalf("read --out: %v", err)
+		}
+		// The file is the article alone: front matter and body, no warning.
+		if !strings.HasPrefix(string(article), "---\n") || strings.Contains(string(article), "warning") {
+			t.Errorf("--out is not a plain article:\n%.200s", article)
+		}
+		// A successful run removes the video's cache, warning or not.
+		if entries := videoEntries(t, e.cacheDir); len(entries) != 0 {
+			t.Errorf("the video's cache was kept: %v", entries)
+		}
+	})
+
+	t.Run("--no-shorten still warns", func(t *testing.T) {
+		t.Parallel()
+		e := newRunEnv(t)
+		e.withSteps = true
+		e.args = []string{"--no-shorten", "--out", e.outPath, runVideoURL}
+		e.respondWith(longGeneratedText())
+		e.useReviewClient(reviewLLM(emptyReviewJSON))
+		if code := e.run(); code != exitOK {
+			t.Fatalf("exit code = %d, want %d\nstderr:\n%s", code, exitOK, e.stderr.String())
+		}
+		requireWarningLine(t, e.stderr.String(), overLimitWarningLine)
+	})
+
+	t.Run("within the limit has no warning", func(t *testing.T) {
+		t.Parallel()
+		e := newRunEnv(t)
+		e.withSteps = true
+		e.respondWith(shortGeneratedText())
+		e.useReviewClient(reviewLLM(emptyReviewJSON))
+		if code := e.run(); code != exitOK {
+			t.Fatalf("exit code = %d, want %d\nstderr:\n%s", code, exitOK, e.stderr.String())
+		}
+		if strings.Contains(e.stderr.String(), "warning: the article body") {
+			t.Errorf("stderr holds a length warning for a short body:\n%s", e.stderr.String())
+		}
+	})
+
+	t.Run("--after review reuses an over-limit review body", func(t *testing.T) {
+		t.Parallel()
+		// The first run publishes with a warning and saves the artifacts; the
+		// resume reuses the over-limit review body, which is not rejected.
+		first := newRunEnv(t)
+		first.withSteps = true
+		dir := artifactsPath(t, first.base)
+		first.args = []string{"--artifacts", dir, "--keep-cache", "--out", first.outPath, runVideoURL}
+		first.respondWith(shortGeneratedText())
+		lengthened := "A short body." + strings.Repeat("a", 4500)
+		first.useReviewClient(reviewLLM(reviewJSON("A short body.", lengthened)))
+		if code := first.run(); code != exitOK {
+			t.Fatalf("the artifacts run: exit code = %d, want %d\nstderr:\n%s", code, exitOK, first.stderr.String())
+		}
+
+		e := newRunEnv(t)
+		e.withSteps = true
+		e.args = []string{"--artifacts", dir, "--after", "review", "--out", e.outPath, runVideoURL}
+		if code := e.run(); code != exitOK {
+			t.Fatalf("exit code = %d, want %d\nstderr:\n%s", code, exitOK, e.stderr.String())
+		}
+		requireWarningLine(t, e.stderr.String(), "yt2column: warning: the article body is 4513 characters, over the 4000-character limit")
+		if _, err := os.Stat(e.outPath); err != nil {
+			t.Errorf("--out was not written: %v", err)
+		}
+	})
+
+	t.Run("--after shorten reuses an over-limit shorten body", func(t *testing.T) {
+		t.Parallel()
+		// Both calls return the long text, so the saved shorten output is
+		// over the limit; the resume reuses it and warns.
+		dir := saveArtifactsOnce(t, func(e *runEnv) { e.respondWith(longGeneratedText()) })
+		e := newRunEnv(t)
+		e.withSteps = true
+		e.args = []string{"--artifacts", dir, "--after", "shorten", "--out", e.outPath, runVideoURL}
+		e.useReviewClient(reviewLLM(emptyReviewJSON))
+		if code := e.run(); code != exitOK {
+			t.Fatalf("exit code = %d, want %d\nstderr:\n%s", code, exitOK, e.stderr.String())
+		}
+		requireWarningLine(t, e.stderr.String(), overLimitWarningLine)
+		if _, err := os.Stat(e.outPath); err != nil {
+			t.Errorf("--out was not written: %v", err)
+		}
+	})
 }
 
 // TestRunReviewMalformedHint checks that the --no-review hint does not appear

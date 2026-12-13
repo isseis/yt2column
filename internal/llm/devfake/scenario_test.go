@@ -30,6 +30,10 @@ func TestNewScenario(t *testing.T) {
 			group(slog.String("article", "long"), slog.String("fail", "empty"), slog.String("failStep", "shorten"), slog.Int64("delay", 0)),
 		},
 		{
+			"overlong article failing at shorten", ArticleOverlong, FailureTimeout, FailAtShorten, 0,
+			group(slog.String("article", "overlong"), slog.String("fail", "timeout"), slog.String("failStep", "shorten"), slog.Int64("delay", 0)),
+		},
+		{
 			"elements article failing at review", ArticleElements, FailureAPIError, FailAtReview, time.Second,
 			group(slog.String("article", "elements"), slog.String("fail", "api-error"), slog.String("failStep", "review"), slog.Int64("delay", 1)),
 		},
@@ -62,7 +66,7 @@ func TestNewScenario(t *testing.T) {
 		failAt  FailAt
 		delay   time.Duration
 	}{
-		{"article past the enumeration", ArticleElements + 1, FailureNone, FailAtNone, 0},
+		{"article past the enumeration", ArticleOverlong + 1, FailureNone, FailAtNone, 0},
 		{"negative article", -1, FailureNone, FailAtNone, 0},
 		{"failure past the enumeration", ArticleStandard, FailureAPIKeyRejected + 1, FailAtDraft, 0},
 		{"failing call past the enumeration", ArticleStandard, FailureEmpty, FailAtReview + 1, 0},
@@ -85,7 +89,7 @@ func TestNewScenario(t *testing.T) {
 // TestEnumStrings pins the spellings, which the development build's FAKE_*
 // variables accept and development.md documents, to the design's table.
 func TestEnumStrings(t *testing.T) {
-	checkSpellings(t, "Articles", Articles(), []string{"standard", "long", "elements"})
+	checkSpellings(t, "Articles", Articles(), []string{"standard", "long", "elements", "overlong"})
 	checkSpellings(t, "Failures", Failures(), []string{"empty", "truncated", "api-error", "timeout", "api_key_rejected"})
 	checkSpellings(t, "FailAts", FailAts(), []string{"draft", "shorten", "review"})
 	checkSpellings(t, "SettingsChecks", SettingsChecks(), []string{"ok", "key_rejected", "unverified"})
@@ -99,7 +103,7 @@ func TestEnumStrings(t *testing.T) {
 		}
 	}
 	outside := []string{
-		(ArticleElements + 1).String(), Article(-1).String(),
+		(ArticleOverlong + 1).String(), Article(-1).String(),
 		(FailureAPIKeyRejected + 1).String(), Failure(-1).String(),
 		(FailAtReview + 1).String(), FailAt(-1).String(),
 		(SettingsCheckUnverified + 1).String(), SettingsCheck(-1).String(),

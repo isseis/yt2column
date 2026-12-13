@@ -17,9 +17,6 @@ var (
 	ErrInvalidChannelName = errors.New("invalid channel name")
 	// ErrInvalidReview is returned by ReviewResult.Check.
 	ErrInvalidReview = errors.New("invalid review result")
-	// ErrTooLong reports that the body is over the length limit after the
-	// shorten step or after the review step.
-	ErrTooLong = errors.New("article body exceeds the length limit")
 	// ErrPromptTooLarge reports that expanding a prompt would take it past its
 	// size limit. boundedWriter returns it, and expand joins it with
 	// ErrInvalidTemplate.

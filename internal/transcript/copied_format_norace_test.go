@@ -10,9 +10,11 @@ package transcript
 // copiedLargeInputSize equals copiedLargeInputLimit: this build parses inputs
 // of the module's full 4 MiB input cap.
 //
-// copiedParseChecksDeadline is true: the non-race build compares the parse time
-// with copiedParseDeadline, because the production builds have no race
-// detector and this build parses as they do.
+// copiedParseChecksDeadline is true: the non-race build can compare the parse
+// time with copiedParseDeadline, because the production builds have no race
+// detector and this build parses as they do. The comparison also needs
+// YT2COLUMN_TEST_TIMING to ask for it, so a plain run does not depend on the
+// machine's speed.
 const (
 	copiedLargeInputSize      = copiedLargeInputLimit
 	copiedParseAllocPerByte   = 128

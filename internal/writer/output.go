@@ -212,8 +212,9 @@ func isBidiControl(r rune) bool {
 // (from checkResponse or checkGeneratedText), bodySeparator, then the source
 // block, whose URL comes from the validated VideoID, never from the generated
 // text. model and modelVersion are the generation model when it ran, or the
-// reused generation artifact's values.
-func newArticle(title, channelName, body, sourceURL, model, modelVersion string, shorten *StepModel, review *ReviewResult, runUsage RunUsage) Article {
+// reused generation artifact's values. lengthWarning comes from the final
+// length check of that body.
+func newArticle(title, channelName, body, sourceURL, model, modelVersion string, shorten *StepModel, review *ReviewResult, runUsage RunUsage, lengthWarning LengthWarning) Article {
 	return Article{
 		Title:        title,
 		ChannelName:  channelName,
@@ -224,6 +225,8 @@ func newArticle(title, channelName, body, sourceURL, model, modelVersion string,
 		Shorten:      shorten,
 		Review:       review,
 		RunUsage:     runUsage,
+
+		LengthWarning: lengthWarning,
 	}
 }
 

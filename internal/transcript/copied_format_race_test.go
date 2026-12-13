@@ -28,10 +28,11 @@ package transcript
 // caught at this size; the non-race build's tighter bound on 4 MiB inputs is the
 // main check for those.
 //
-// This file is built by the -race runs (`make test` and `make test-ci`) but not
-// by `make lint`, which passes only the test,integration build tags. The
-// non-race constants live in copied_format_norace_test.go, which lint compiles
-// and `make test-parse-norace` (run by `make test` and by CI) builds and runs.
+// This file is built by the -race runs (`make test-race`, CI's test jobs, and
+// `make test-ci`) but not by `make lint`, which passes only the test,integration
+// build tags. The non-race constants live in copied_format_norace_test.go, which
+// lint compiles and which the body of `make test` and `make test-parse-norace`
+// (also run by CI) build and run.
 const (
 	copiedLargeInputSize      = 1 << 20
 	copiedParseAllocPerByte   = 8192
