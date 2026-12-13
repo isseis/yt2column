@@ -5,7 +5,8 @@ GOTEST=$(GOCMD) test
 # The flags of the local test runs (test, doc-guard, test-product, test-dev and
 # test-race): the one place that decides them. They carry no -race, so a local
 # run neither builds with the race detector nor needs its memory; CI's test jobs
-# keep -race through their own recipes (test-ci, test-product-ci, test-dev-ci).
+# keep -race through their own recipes (test-product-ci and test-dev-ci; test-ci
+# is the local whole-module equivalent).
 # The pre-commit go-test hook runs the same flags so both share Go's caches.
 LOCAL_GO_TEST_FLAGS := -tags test
 # Pin golangci-lint to the exact version CI enforces (.github/workflows/ci.yml

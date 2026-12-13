@@ -132,12 +132,16 @@ func TestMakeDocGuardTargets(t *testing.T) {
 // TestMakeTestRace checks the shape of make test-race: exactly one go test
 // command (a $(MAKE) line runs even under make -n, so a recipe that also calls
 // test-parse-norace shows a second one), whose flags are make test's flags with
-// exactly one -race added, in the same order, over ./... only.
+// exactly one -race added, in the same order, over ./... only, with its output
+// passed through unchanged.
 func TestMakeTestRace(t *testing.T) {
 	t.Parallel()
 	calls := goTestCalls(t, makeDryRun(t, "test-race"), "test-race")
 	if len(calls) != 1 {
 		t.Fatalf("make -n test-race runs %d go test commands, want one", len(calls))
+	}
+	if calls[0].redirected {
+		t.Error("make test-race redirects or pipes go test's output, want it passed through unchanged")
 	}
 	flags, packages := splitGoTestArgs(calls[0].args)
 	if n := slices.Index(flags, "-race"); n < 0 || slices.Contains(flags[n+1:], "-race") {
