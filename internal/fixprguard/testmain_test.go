@@ -26,7 +26,8 @@ const testGCPercent = 10
 
 func TestMain(m *testing.M) {
 	// Set here, not through GOGC, so every way of running these tests gets
-	// it; it changes when the garbage collector runs, never what a test checks.
+	// it; it overrides any GOGC set for this binary. It changes when the
+	// garbage collector runs, never what a test checks.
 	debug.SetGCPercent(testGCPercent)
 	os.Exit(fixprguardtest.Run(m, func(i fixprguardtest.Isolation) error {
 		isolation = i
