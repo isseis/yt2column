@@ -2,6 +2,8 @@
 # Temporary script of task 0141: measure the CPU time (user + sys, child
 # processes included) of the Go tests and the child processes they start.
 # 02_architecture.md, "計測の手順", defines what each subcommand measures.
+# Every subcommand builds and runs the tests without -race (02_architecture.md
+# 1.2.2); the selection at the selection commit was measured with -race.
 #
 # Usage (from anywhere in the work tree, which must be clean):
 #   measure.sh overall OUT ROUNDS
@@ -209,7 +211,7 @@ build_bins_for() {
 		d=$(dir_of "$oid" "$p")
 		[ -n "$d" ] || fail "unknown package $p ($oid)"
 		b=$(bin_of "$oid" "$p")
-		[ -x "$b" ] || go test -c -tags test -race -o "$b" "$p" || fail "go test -c $p ($oid)"
+		[ -x "$b" ] || go test -c -tags test -o "$b" "$p" || fail "go test -c $p ($oid)"
 		[ -x "$b" ] || fail "no test binary for $p ($oid)"
 		actual=$(cd "$d" && "$b" -test.list '.*' | grep -E '^(Test|Fuzz)' | sort) ||
 			fail "failed to list functions of $p ($oid)"
@@ -462,11 +464,11 @@ overall)
 	oid=$(git rev-parse HEAD)
 	print_env | tee "$out/env-overall.txt"
 	: >"$out/overall.tsv"
-	go test -tags test -race -count=1 -exec /usr/bin/true ./... >/dev/null || fail "warm-up build"
+	go test -tags test -count=1 -exec /usr/bin/true ./... >/dev/null || fail "warm-up build"
 	for i in $(seq "$rounds"); do
 		wait_for_load
 		echo "load before round $i: $LAST_LOAD"
-		/usr/bin/time -l -o "$out/overall-$i.time" go test -tags test -race -count=1 ./... >"$out/overall-$i.log" 2>&1 ||
+		/usr/bin/time -l -o "$out/overall-$i.time" go test -tags test -count=1 ./... >"$out/overall-$i.log" 2>&1 ||
 			fail "go test ./... failed in round $i (see $out/overall-$i.log)"
 		t=$(time_of "$out/overall-$i.time")
 		read -r u s <<<"$t"
