@@ -1561,6 +1561,8 @@ summary	base_sum=308.41	after_sum=301.48	ratio=0.9775 (97.75%)
 
 -   **AC-08 の読み:** 減ったのは `fixprguard` の 3 ファイルの、ツールの側の `git config` だけである（`cmd/fixprguard/main_test.go` 499 → 166、`gitstate_test.go` 433 → 157、`worktree_flow_test.go` 1,106 → 362。計 1,353 回減）。見込み（約 1,300 回）と合う。`mergemain_test.go` の `git config`（340）は `mergepr` の読み取りで、変わらない。ほかのファイルの差は数件で、上の計測と同じく、並列のテストの順序や起動スクリプトの中のコマンドによる。
 
+-   **AC-09 CI の記録（PR-4）:** PR を作った後に足す。
+
 ##### 全体の CPU 時間（H-05、`-race` なし）
 
 ```text
@@ -6244,7 +6246,7 @@ decide_test_files (19):
 unchanged: PASS
 ````
 
--   **並列の度合い（AC-16）:** `git diff d764424f..HEAD -- '*_test.go'` を読んだ。`t.Parallel()` を消した行はない（足した行は、新しいテストの 9 行）。BASE にあった最上位のテスト関数とサブテストは、消しも移しもしていない。
+-   **並列の度合い（AC-16）:** `git diff d764424f..HEAD -- '*_test.go'` を読んだ。`t.Parallel()` を消した行はない（足した行は、新しいテストの 9 行）。BASE にあった最上位のテスト関数とサブテストは、消しも移しもしていない。既定から外す条件（`t.Skip`・`testing.Short`）と待ち（`time.Sleep`・同期の仕組み・`TestMain`）も足していない（`git diff d764424f..HEAD -- '*.go'` の足した行を探して確かめた）。
 -   **ケースの前提の検査（AC-13）:** PR-4 が変えた既存のテストのファイルは、`internal/fixprguard/configlist_test.go`（`configListDigest` の戻り値が 1 つ増えたことに合わせた呼び方の変更だけ）と `internal/gitstate/configlist_test.go`（テストを足しただけで、消した行はない）である。補助の変更は、`internal/gitstate/test_helpers.go` の `runGit` を、コマンドを作る `gitCmd` と分けたこと、`internal/fixprguard/test_helpers_git.go` の古いコメントを直したことである。既存のケースの前提の検査は変えていない。
 -   **`fixprguard` の契約（AC-18）:** 引数・出力・終了コードを変えていない（7.8）。`const Protocol` の宣言は 3 つとも変わっていない（上の出力）。ガイドと手順の文書は変えていない。
 -   **`decide` のテスト（AC-19）:** `decide` のテストのファイル（19）に差分はない（上の出力の `(no diff)`）。
