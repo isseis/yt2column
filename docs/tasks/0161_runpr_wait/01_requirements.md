@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-12-14 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-14 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -317,3 +317,7 @@
 -   **既知のスレッド:** 呼び出し側が `wait` に渡す、すでに扱った未解決のスレッドの ID（AC-07）。
 -   **確かめ済みの URL:** ほかのアカウントのメンションのうち、利用者がこの実行で続けてよいと答えたものの URL（AC-11。`.claude/commands/runpr.md` の「Mentions by other accounts」）。
 -   **ガードツール・手動の PR レビュー・止まる結果・head の一致・比べのもとにする head:** `docs/translation_glossary.md` と [0158 要件定義書](../0158_runpr_state_batch/01_requirements.md) の 6 章の定義に従う。
+
+## 変更履歴
+
+- 2026-12-14 承認（isseis、#1413）
