@@ -13,7 +13,7 @@
 
 ## 1. 概要 (Overview)
 
-**目的:** 本書は、`/runpr` が判定のツール（`decide`）を呼ぶ回数を減らすための要件を定める。COVERAGE は、エスカレーションの判定の範囲のコミットを、レビューの記録から「見た」と分かるかどうかを表す値で、`ALL`・`PARTIAL <n>`・`PARTIAL` のどれかである（`.claude/commands/runpr.md:926-967`）。本書は、マージの前のクロスチェックの条件を調べる中で `review-records merge-gate` が `SKIP none` を返したとき、その後に COVERAGE を求める箇所（ステップ 3 のエスカレーションと、ステップ 4 のマージの質問のラウンドごとの求め直し）が、入力が同じあいだその結果から COVERAGE を `ALL` と読み、`review-records coverage` を呼ばないようにする。
+**目的:** 本書は、`/runpr` が判定のツール（`decide`）を呼ぶ回数を減らすための要件を定める。COVERAGE は、エスカレーションの判定の範囲のコミットを、レビューの記録から「見た」と分かるかどうかを表す値で、`ALL`・`PARTIAL <n>`・`PARTIAL` のどれかである（`.claude/commands/runpr.md:926-967`）。具体的には、`review-records merge-gate` が `SKIP none` を返したとき、その後に COVERAGE を求める箇所（ステップ 3 のエスカレーションと、ステップ 4 のマージの質問のラウンドごとの求め直し）が、入力が同じあいだはその結果から COVERAGE を `ALL` と読み、`review-records coverage` を呼ばないための条件を定める。
 
 対応 issue: [#1382](https://github.com/isseis/yt2column/issues/1382)（親 issue: [#1379](https://github.com/isseis/yt2column/issues/1379)。関連: [#1380](https://github.com/isseis/yt2column/issues/1380)・[#1384](https://github.com/isseis/yt2column/issues/1384)）
 
@@ -33,7 +33,7 @@
     | 手動の PR レビューの状態が変わった後や、依頼した PR レビューが終わった後の、ステップ 3 への戻り（エスカレーションを走らせ直す） | `review-records coverage` | `.claude/commands/runpr.md:1064-1070`・`:1699-1706` |
     | 上位モデルのワーカーの起動の前と終わり、その後の commit の直前（エスカレーションとマージの前のクロスチェック） | `worktree-state`（状態チェック） | `.claude/commands/_lib/decide-tool.md:134-191`、`.claude/commands/_lib/pr-review-escalation.md` の Procedure の 2 |
 
--   **呼び出しの内訳:** 2026-12-14 に、この作業の機械に残る Claude Code のトランスクリプト（`~/.claude/projects/` の下の `*.jsonl`）を数えた。数えたのは、ツールの呼び出しの入力のうち、起動スクリプトに `--run runpr-<日時>-<8 桁の 16 進数>` を渡したものについて、`origin/main` のコミットの次に書かれたサブコマンドとモードの名前である。`/runpr` の 43 回の実行で計 425 回（1 回の実行あたり約 10 回）あり、内訳は次のとおりだった。issue の数（9 回の実行で 78 回）とは数えた実行の範囲が違うが、1 回の実行あたりの回数はほぼ同じである。
+-   **呼び出しの内訳:** 2026-12-14 に、この作業の機械に残る Claude Code のトランスクリプト（`~/.claude/projects/` の下の `*.jsonl`）を数えた。数えたのは、ツールの呼び出しの入力のうち、起動スクリプトに `--run runpr-<日時>-<8 桁の 16 進数>` を渡したものについて、`origin/main` のコミットの次に書かれたサブコマンドとモードの名前である。`/runpr` の 43 回の実行で計 425 回（1 回の実行あたり約 10 回）あり、内訳は次のとおりだった。issue #1382 が挙げた数（9 回の実行で 78 回、1 回の実行あたり約 9 回）とは数えた実行の範囲が違うが、1 回の実行あたりの回数はほぼ同じである。
 
     | 呼ぶもの | 回数 | 1 回の実行あたり |
     |---|---|---|
@@ -120,7 +120,7 @@ COVERAGE を求める箇所は、条件がそろえば、`merge-gate` の `SKIP 
     -   同じ `/runpr` の実行の中で最後に呼んだ `merge-gate` の出力が、終了コード `0` で、`SKIP none` の 1 行だけである。
     -   その `merge-gate` に渡した LAST_REVIEWED・HEAD・PLAN・SIDE が、その箇所が `coverage` に渡すはずの値とそれぞれ等しい。
     -   その `merge-gate` の呼び出しで起動スクリプトに渡した `origin/main` のコミットが、その箇所が `git fetch origin main` の後に解決した `origin/main` のコミットと等しい。
-    -   その箇所が今と同じく比べる PR の head と `git rev-parse HEAD` が等しい。
+    -   その箇所が今と同じく比べる 2 つの値、PR の head と `git rev-parse HEAD` が等しい。
 - **AC-02**: AC-01 の条件のどれかが成り立たないとき、またはそれを確かめるための値（`merge-gate` の出力、渡した値、`origin/main` のコミット）のどれかが、そのときのセッションの文脈に一字一句そのまま残っていないときは、今のとおり `coverage` を呼んで COVERAGE を求める。文脈に残っていないときの扱いは、状態チェックの「Lost context」（`.claude/commands/_lib/decide-tool.md:176-179`）と同じく、残っていない値で比べたことにしない。
 - **AC-03**: AC-01 で `ALL` とした COVERAGE は、ステップ 4 の要約と報告で、`coverage` が `ALL` を出したときと同じ `記録で判定 ALL` として示す（`.claude/commands/runpr.md:1440-1446`）。出どころは示さない。
 
