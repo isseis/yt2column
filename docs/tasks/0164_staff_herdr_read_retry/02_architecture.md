@@ -45,7 +45,7 @@
 | `.claude/commands/chief.md` | `--protocol` が 17 か所ある（行の数） | すべてを新しい番号にする（要件書 AC-17） |
 | `.claude/commands/staff.md` | 番号を持つ `--protocol` の呼び出しが 6 か所ある | すべてを新しい番号にする（要件書 AC-17） |
 | `docs/dev/guides/chief_guide.md` | 2 章の値の表がプロトコル番号を持つ | 新しい番号にする（要件書 AC-17） |
-| `docs/dev/chief_architecture.md` の `StaffNextOutput`（5.4.37 節、1069-1123 行目） | 送る前に Herdr を読めないときの読み直しだけを述べる（1122 行目） | 待機中の連続 3 回までの許しと、§3.1 の `detail` の名前と意味を足す（要件書 AC-18） |
+| `docs/dev/chief_architecture.md` の `StaffNextOutput`（5.4.37 節、1069-1123 行目） | 送る前に Herdr を読めないときの読み直しだけを述べる（1122 行目） | 待機中の連続 3 回に達するまで（連続 2 回まで）の許しと、§3.1 の `detail` の名前と意味を足す（要件書 AC-18） |
 | `docs/dev/chief_architecture.md` の信頼の境界の章（200 行目） | 照合に必要な値を読めないときは拒むと述べる | 待機の各回の照合の Herdr の読み取りの失敗は、連続 3 回に達するまで拒まずに次の回に回ることを足す（要件書 AC-18） |
 
 送る直前と記録を書く直前の照合（`staff.go:1151, 1213, 1270, 1287, 1306, 1741`）は、`recheckCaller` を直接呼び、§3.4 を通らない。そのため 1 回の失敗でこれまでどおり拒む（要件書 AC-09）。`staff-next` の呼び出しの初めの照合と `herdr pane list` の読み取り（`staff.go:612, 616, 646`）と、`staff-start` と `staff-release` の照合と読み取り（`staff.go:342, 1859, 1879`、`staff_ancestry.go:401`）も変えない。
@@ -109,7 +109,7 @@ func (f herdrFailure) detail() string
 
 -   **見分け方:** 次の順に調べ、最初に当たるものとする。どれも型と番兵だけで決め、エラーの文を読まない。
     1.  `errors.Is(err, context.DeadlineExceeded)` → `herdrTimeout`。読み取りの時間の上限は、`Commands.runCapped` の `context.WithTimeout`（`internal/chief/runner.go:162`）が課す。上限で止められたコマンドでは、`cmdrunner` が `ctx.Err()` と `*cmdrunner.ExitError` を `errors.Join` で合わせて返す（`internal/cmdrunner/runner.go:120-131`）。そのため、終了コードより先にこちらを調べる。
-    2.  `errors.AsType[*cmdrunner.ExitError](err)` が当たる → `herdrExitStatus`。
+    2.  `errors.AsType[*cmdrunner.ExitError](err)` が当たり、その `Code` が正で、`errors.Is(err, context.Canceled)` が偽 → `herdrExitStatus`。取り消しやシグナルで止められたコマンドも `*cmdrunner.ExitError` を返し、その `Code` は `-1` である（`internal/cmdrunner/runner.go:120-131`）。取り消しでは `ctx.Err()` も合わせて返る。これらを `herdr` 自身の終了コードと読まないために、この 2 つの条件を置く。当たらなければ次の項目に進む。
     3.  `errors.Is(err, errHerdrOutput)`（`internal/chief/herdr.go:19`）か `errors.Is(err, cmdrunner.ErrOutputTooLarge)`（`internal/cmdrunner/runner.go:86`）→ `herdrOutputUnreadable`。
     4.  それ以外 → `herdrFailed`。
 -   **名前:** `herdrFailed` は `herdr_failed`、`herdrExitStatus` は `herdr_exit_status`、`herdrTimeout` は `herdr_timeout`、`herdrOutputUnreadable` は `herdr_output_unreadable` である（要件書 AC-13）。零値は、入力について最も少なく仮定する `herdrFailed` にする（`CLAUDE.md`「Declare, don't infer」）。
@@ -193,14 +193,14 @@ N/A。要件書 §4.2 のとおり、`docs/dev/security.md` を適用する条�
 
 ### 7.1. ユニットテスト
 
--   **失敗の種類:** `herdrFailureOf` の表のテストで、4 つの種類と、時間切れと終了コードが `errors.Join` で両方あるときに時間切れになることを確かめる（要件書 AC-13）。
+-   **失敗の種類:** `herdrFailureOf` の表のテストで、4 つの種類と、時間切れと終了コードが `errors.Join` で両方あるときに時間切れになることを確かめる。`errors.Join(context.Canceled, ExitError{Code: -1})` と `ExitError{Code: -1}` が `herdrFailed` になることも確かめる（要件書 AC-13）。
 -   **依頼の終わりを待つ間:** `internal/chief/staff_next_test.go` の staff の世界（`staffWorld`）で、`herdr agent list` の答えを回ごとに替えて確かめる。
     -   1 回か 2 回失敗した後に読めるとき、止まらずに依頼の終わりを読み、失敗しなかったときと同じ結果になること（要件書 AC-01）。
     -   連続 3 回の失敗で `stopped` / `unreadable` になり、記録が残り、`detail` が失敗の種類の名前であること（要件書 AC-03・AC-13）。
     -   失敗が続く間に上限を過ぎると `timeout` になること。3 回目の失敗の回が上限を過ぎた回でもあれば `unreadable` になること（要件書 AC-02・AC-04）。
 -   **待機中の照合:** 3 つの待機のそれぞれで、`herdr pane process-info` の答えを回ごとに替えて確かめる。
     -   1 回か 2 回失敗した後に読めるとき、拒まずに続くこと（要件書 AC-05）。
-    -   照合の失敗の回に、一覧が質問の pane を示しても `waiting_human` にならないこと（要件書 AC-06）。
+    -   照合の失敗の回に一覧の結果を使わないこと（要件書 AC-06）。`awaitEnd` と `awaitIdle` では、その回に一覧が質問の pane を示しても `waiting_human` にならないことで確かめる。`awaitNoQuestion` は `waiting_human` を返さないので、その回に一覧が質問の pane を示さなくても（または読めなくても）待ちを終えないことで確かめる。
     -   連続 3 回で今の拒否になること（要件書 AC-07）。
     -   失敗の回の後に、前面のプロセスグループが変わった回は拒み、その回の後に待機の 1 回を読まないこと（照合の回数で確かめる）。staff 稼働中の記録が別の run を指す回は `drift` で止まること（要件書 AC-08）。既存の `TestStaffNextChangeDuringWait`（`internal/chief/staff_next_test.go:98`）に、先立つ失敗の回と `awaitEnd` の場合を足す。
 -   **交互の失敗:** `awaitEnd` で、照合・一覧・照合の順に失敗すると拒否に、一覧・照合・一覧の順に失敗すると停止になること（要件書 AC-11）。失敗・成功・失敗・失敗のように、失敗が合わせて 3 回以上あっても間に成功した回を挟むと止まらないこと（要件書 AC-10）。

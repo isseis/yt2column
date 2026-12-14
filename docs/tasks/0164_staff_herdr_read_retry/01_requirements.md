@@ -23,7 +23,7 @@
 -   `awaitEnd` は、`herdr agent list` の読み取りが 1 回失敗すると、すぐに `stopped` / `unreadable` / `herdr_unreadable` で止まる（`staff.go:1582-1585`）。失敗の中身（`err`）は捨てられ、終了コードが 0 以外だったのか、時間の上限（`herdrTimeout` の 10 秒、`internal/chief/runner.go:38`）を過ぎたのか、出力を読めなかったのかは、後から分からない。
 -   PR #1415 の `/staff 1415` は、ワーカーの OpenCode が `/runpr` を正しく実行し続けている間に、この経路で止まった。止まった後に人が `herdr agent list` を実行すると、出力は問題なく読めた（issue #1416）。
 -   祖先の照合も Herdr を読む（`herdr pane process-info`、`internal/chief/staff_ancestry.go:312-318, 369`）。この読み取りが 1 回失敗すると、照合は `not_staff_pane` / `unverifiable` の拒否（終了コード `3`）を返し、待機は終わる（`staff.go:1578-1580`、`staff.go:675-680`）。待機の各回に照合を行う関数は 3 つある。`awaitEnd` のほか、送る前の待機 `awaitIdle`（`staff.go:1112-1135`）と、質問が消えるのを待つ `awaitNoQuestion`（`staff.go:819-832`）である。待機の 1 回と連続の失敗の意味は §6 で定める。
--   同じ待機の中でも、`herdr agent list` の読み取りの失敗の扱いは関数ごとに違う。`awaitIdle` は、読めなくても送る前の待ち受けの上限（30 分）まで読み直す。`awaitNoQuestion` は、読めなければ待ちを終えて次のフェーズに進み、次のフェーズが読み直す（`docs/dev/chief_architecture.md:1122`、`staff.go:813-818` のコメント）。1 回の失敗で止まるのは、`awaitEnd` の一覧の読み取りと、3 つの待機の照合の Herdr の読み取りだけである。
+-   同じ待機の中でも、`herdr agent list` の読み取りの失敗の扱いは関数ごとに違う。`awaitIdle` は、読めなくても送る前の待ち受けの上限（30 分）まで読み直す（`docs/dev/chief_architecture.md:1122`）。`awaitNoQuestion` は、読めなければ待ちを終えて次のフェーズに進み、次のフェーズが読み直す（`docs/dev/chief_architecture.md:1099`、`staff.go:813-818` のコメント）。1 回の失敗で止まるのは、`awaitEnd` の一覧の読み取りと、3 つの待機の照合の Herdr の読み取りだけである。
 -   `git fetch` には再試行がある（`staffFetchAttempts` の 3 回、`staff.go:146-160`）。Herdr の読み取りにはない。
 -   タスク 0149 の要件定義書 AC-28 は、staff のツールが読む外部の値（Herdr の出力を含む）が受け付ける形に合わないときは、広く解釈せず「読めない」でワークフローを止めると定める。
 
@@ -95,7 +95,7 @@
 -   **AC-06**: 照合の Herdr の読み取りが失敗した待機の 1 回では、`staff-next` は、その回の一覧の読み取りの結果を使わず、質問・pane・セッション・依頼の終わりのどれも決めない。記録を書くのは、その回に待ちの上限を過ぎたときの今の上限の処理だけで、その処理は排他の中の照合（AC-09）を通ったときだけ書く。
 -   **AC-07**: 照合の Herdr の読み取りが連続 3 回失敗したとき、`staff-next` はこれまでどおり `not_staff_pane` の拒否（終了コード `3`、`detail` が `unverifiable`）を返し、何も送らず、記録を書かない。
 -   **AC-08**: 照合が、staff の pane の前面のプロセスグループが記録と違う（`process_changed`）か、staff の pane が祖先でない（`not_ancestor`）と読んだときは、連続の失敗の数によらず、その回にこれまでどおり拒む。staff 稼働中の記録が別の run を指すかなくなったときは、その回にこれまでどおり `drift`（`run_changed`）で止める。ただし、別の run を指すことは照合の Herdr の読み取りの後に確かめるので、その回の Herdr の読み取りが失敗したときは、その回は AC-05・AC-07 の扱いになり、Herdr を読めた回に `drift` で止める。
--   **AC-09**: 送る直前と記録を書く直前の照合（worktree の排他の中の照合）は、Herdr の読み取りが 1 回失敗すれば、連続の失敗の数によらず、これまでどおりその場で拒む。待機の照合が失敗した回でも、その回に待ちの上限を過ぎて上限の処理（`awaitIdle` の上限で依頼の終わりを書く処理など）が排他の中の照合を行うときは、この照合が通らなければ何も書かずに拒む。
+-   **AC-09**: 送る直前と記録を書く直前の照合（worktree の排他の中の照合）は、Herdr の読み取りが 1 回失敗すれば、連続の失敗の数によらず、これまでどおりその場で拒む。待機の照合が失敗した回でも、その回に待ちの上限を過ぎて上限の処理（`awaitIdle` の上限で run の終わりの記録を書いて staff 稼働中を解く処理など）が排他の中の照合を行うときは、この照合が通らなければ何も書かずに拒む。
 
 #### F-003: 連続の失敗の数え方
 
@@ -114,10 +114,10 @@
 
     | 失敗の種類 | `detail` |
     |---|---|
-    | `herdr` が 0 以外の終了コードで終わった | `herdr_exit_status` |
+    | `herdr` が自分で 0 以外の終了コードで終わった（シグナルや `staff-next` の取り消しで止められたときを除く） | `herdr_exit_status` |
     | 読み取りの時間の上限（10 秒）を過ぎた | `herdr_timeout` |
     | 出力を受け付ける形として読めない（大きすぎる出力を含む） | `herdr_output_unreadable` |
-    | 上のどれでもない（`herdr` を起動できないなど） | `herdr_failed` |
+    | 上のどれでもない（`herdr` を起動できない、シグナルや `staff-next` の取り消しで止められたなど） | `herdr_failed` |
 
 -   **AC-14**: `detail` は、決まった名前だけを含み、`herdr` の出力や標準エラー、エラーの文を含まない（`docs/dev/chief_architecture.md` の `StaffNextOutput` の `detail` の約束）。
 -   **AC-15**: `staff-release` の `reason` の `herdr_unreadable` は変えない。
@@ -133,7 +133,7 @@ F-001 と F-002 は、staff が次の手順の送信に進む条件を変え、F
 #### F-006: 今の仕様の文書
 
 **Acceptance Criteria**:
--   **AC-18**: `docs/dev/chief_architecture.md` の `StaffNextOutput` の節は、待機中の Herdr の読み取りの失敗を連続 3 回まで許すこと、AC-13 の `detail` の名前と意味、照合の連続の失敗が今の拒否になることを述べる。同じ文書の信頼の境界の章の「照合に必要な値を読めないときも…拒む」段落（`docs/dev/chief_architecture.md:200`）は、待機の各回の照合の Herdr の読み取りの失敗が連続 3 回に達するまでは拒まずに次の回に回り、その回には何も送らないことを述べる。
+-   **AC-18**: `docs/dev/chief_architecture.md` の `StaffNextOutput` の節は、待機中の Herdr の読み取りの失敗を、連続 3 回に達するまで（連続 2 回まで）許し、3 回目で止めるか拒むこと、AC-13 の `detail` の名前と意味、照合の連続の失敗が今の拒否になることを述べる。同じ文書の信頼の境界の章の「照合に必要な値を読めないときも…拒む」段落（`docs/dev/chief_architecture.md:200`）は、待機の各回の照合の Herdr の読み取りの失敗が連続 3 回に達するまでは拒まずに次の回に回り、その回には何も送らないことを述べる。
 
 ## 4. 非機能要件 (Non-Functional Requirements)
 

@@ -15,7 +15,7 @@
 **目的:** [01_requirements.md](01_requirements.md) と [02_architecture.md](02_architecture.md) に従い、次の 4 つを行う。
 
 -   Herdr の読み取りの失敗の種類と、連続の失敗の数を表す型を定義する。
--   staff の 3 つの待機で、Herdr の読み取りの失敗を連続 3 回まで許す。
+-   staff の 3 つの待機で、Herdr の読み取りの失敗を、連続 3 回に達するまで（連続 2 回まで）許す。
 -   chief のプロトコル番号を上げる（要件書 F-005）。
 -   `docs/dev/chief_architecture.md` の `StaffNextOutput` の節を直す（要件書 F-006）。
 
@@ -63,7 +63,7 @@
     -   [ ] `staffHerdrReadAttempts = 3` を `staffFetchAttempts` の隣に定義する。定数のコメントに、Herdr の読み取りの回数も述べる。
     -   [ ] `02_architecture.md` §3.1 の `herdrFailure` と `herdrFailureOf` と `detail` を定義する。4 つの `detail` の名前（要件書 AC-13）を、ほかの `detail` の名前と並べて定数にする。
     -   [ ] `02_architecture.md` §3.2 の `herdrStreak` を置き、`staffNext` に持たせる。
-    -   [ ] `herdrFailureOf` の表のテストを書く（4 つの種類と、時間切れと終了コードの `errors.Join`）。
+    -   [ ] `herdrFailureOf` の表のテストを書く（4 つの種類、時間切れと終了コードの `errors.Join`、取り消しと終了コード `-1` の `errors.Join`、終了コード `-1` だけ）。
 -   **完了条件:** `go test -tags test ./internal/chief` が通る。
 
 #### ステップ 1-2: 照合の拒否の印
@@ -110,7 +110,7 @@
     -   [ ] `/runplan` が取得した `origin/main` の `internal/chief/records.go` の `Protocol` の値を読み、その値 + 1 を新しい番号にする（`CLAUDE.md`「Protocol numbers」）。
     -   [ ] `Protocol` の定数を新しい番号にする（要件書 AC-16）。
     -   [ ] `.claude/commands/chief.md` と `.claude/commands/staff.md` のすべての `--protocol`（`git grep -- '--protocol'` で、chief を呼ぶ定義がほかにないことも確かめる）と、`docs/dev/guides/chief_guide.md` の 2 章の値の表を、新しい番号にする（要件書 AC-17）。
-    -   [ ] `docs/dev/chief_architecture.md` の `StaffNextOutput` の節（5.4.37 節。1122 行目の段落）に、待機中の Herdr の読み取りの失敗を連続 3 回まで許すこと、一覧の失敗で止めたときの 4 つの `detail` の名前と意味、照合の連続の失敗が今の拒否になることを足す。信頼の境界の章の照合の段落（200 行目）に、待機の各回の照合の Herdr の読み取りの失敗は連続 3 回に達するまで拒まずに次の回に回り、その回には何も送らないことを足す（要件書 AC-18）。
+    -   [ ] `docs/dev/chief_architecture.md` の `StaffNextOutput` の節（5.4.37 節。1122 行目の段落）に、待機中の Herdr の読み取りの失敗を連続 3 回に達するまで（連続 2 回まで）許すこと、一覧の失敗で止めたときの 4 つの `detail` の名前と意味、照合の連続の失敗が今の拒否になることを足す。信頼の境界の章の照合の段落（200 行目）に、待機の各回の照合の Herdr の読み取りの失敗は連続 3 回に達するまで拒まずに次の回に回り、その回には何も送らないことを足す（要件書 AC-18）。
     -   [ ] `make doc-guard` を走らせ、通ることを確かめる。
 -   **完了条件:** 定数、定義、ガイドの番号が等しく、`make doc-guard` が通る。
 
@@ -175,7 +175,7 @@
 | AC-03 | 一覧の連続 3 回の失敗で `unreadable` で止め、記録を残す | `test` | `internal/chief/staff_next_test.go::<一覧の連続 3 回の失敗>`、`internal/chief/staff_next_test.go::TestStaffNextResumeWithHerdrUnreadable`（直す） | 1-3, 1-4 |
 | AC-04 | 失敗の間も上限に数え、上限で `timeout`。3 回目の失敗は上限より先 | `test` | `internal/chief/staff_next_test.go::<失敗が続く間の上限>` | 1-3, 1-4 |
 | AC-05 | 3 つの待機で、照合の失敗 1 回の後に続く | `test` | `internal/chief/staff_next_test.go::<待機中の照合の一時的な失敗>`（3 つの待機の場合） | 1-2, 1-3, 1-4 |
-| AC-06 | 照合の失敗の回に一覧の結果を使わない | `test` | `internal/chief/staff_next_test.go::<照合の失敗の回に質問を読まない>` | 1-3, 1-4 |
+| AC-06 | 照合の失敗の回に一覧の結果を使わない | `test` | `internal/chief/staff_next_test.go::<照合の失敗の回に質問を読まない>`（`awaitEnd`・`awaitIdle`）、`internal/chief/staff_next_test.go::<照合の失敗の回に質問の待ちを終えない>`（`awaitNoQuestion`） | 1-3, 1-4 |
 | AC-07 | 照合の連続 3 回の失敗でこれまでどおり `not_staff_pane` で拒む | `test` | `internal/chief/staff_next_test.go::<照合の連続 3 回の失敗>` | 1-2, 1-3, 1-4 |
 | AC-08 | 照合の不一致・run の替わりは数によらずその回に拒むか止める | `test` | `internal/chief/staff_ancestry_test.go::<不一致の拒否は印を持たない>`、`internal/chief/staff_next_test.go::TestStaffNextChangeDuringWait`（先立つ失敗の回と `awaitEnd` の場合を足す） | 1-2, 1-4 |
 | AC-09 | 送る直前と記録を書く直前の照合は 1 回の失敗で拒む | `test` | `internal/chief/staff_next_test.go::<排他の中の照合の Herdr の失敗>`（新しく書く） | 1-4 |
