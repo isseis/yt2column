@@ -20,7 +20,7 @@
 
 -   **判定はツールの出力からだけ決まる:** COVERAGE の `ALL` は、今と同じく、`origin/main` からビルドした判定のツールの出力から決まる。違うのは、その出力が新しい `coverage` の呼び出しではなく、同じ通過の中で呼んだ `merge-gate` の出力であることだけである。`merge-gate` の契約は、`SKIP none` を「`coverage` なら `ALL` を出す」と定めている（`internal/decide/review_records.go:475-477`）。また、`coverage` と `merge-gate` の 2 つのモードは、「見たと分からないコミット」を 1 つの関数で判定する（`internal/decide/review_records.go:489-491`、`internal/decide/merge_gate.go:59-63`）。`runpr.md` はこの契約を写さずに指す（要件 4.5）。
 -   **確かめられないときは今の手順に倒す:** 使い回しの条件のどれかが成り立たないとき、または確かめるための値がツールの結果として一字一句そのまま残っていないときは、今の COVERAGE の手順をそのまま走らせる（要件 AC-02・4.3）。使い回しは、今の手順の途中に差し込む近道であり、今の手順を置き換えない。
--   **使い回しは 1 つの通過の中で閉じる:** 使い回すための値は、`merge-gate` を呼んだ通過の「Escalation」でだけ使い、「Merge gate」に着いたとき、「Escalation」を出るとき、文脈が圧縮されたとき（要約から続けたセッションを含む）に消す。ステップ 4 の求め直しと、ステップ 4 からステップ 3 への戻りの記述は変えない（要件 AC-05）。値の消し方だけで、それらの箇所が値を使えないようにする（3.2）。
+-   **使い回しは 1 つの通過の中で閉じる:** 使い回すための値は、`merge-gate` を呼んだ通過の「Escalation」でだけ使い、「Merge gate」に着いたとき、「Escalation」を出るとき、文脈が圧縮されたとき（要約から続けたセッションを含む）に消す。ステップ 4 の求め直しと、ステップ 4 からステップ 3 への戻りの記述は変えない（要件 AC-05）。値の消し方だけで、ステップ 4 では値を使えないようにし、ステップ 3 への戻りでは、戻った流れが `merge-gate` を呼び直して `SKIP none` を得ない限り値を使えないようにする（3.2）。
 -   **今の規則を変えない:** `SKIP none`・`SKIP own-fixes`・`REVIEW`・`WHOLE` の読み方、COVERAGE の読み方と推奨への写し方、失敗と head の不一致の扱い、終了コード `3` での停止は変えない（要件 AC-06）。
 
 ### 1.2. 設計の際に決めたこと（2026-12-14）
@@ -37,7 +37,7 @@
     -   「Merge gate」に着いたとき（条件を調べる前）。
     -   「Escalation」の項目を出るとき（COVERAGE を決めたかどうか、「Escalation」を飛ばしたかどうかによらない）。
     -   文脈が圧縮されたとき、または要約から続けたセッション。要約が値を「置かれている」と書いていても、置かれていないとする。
-    -   理由: 「Merge gate」に着くたびに消せば、`MERGE_GATE_DONE` が置かれて `merge-gate` を呼ばない通過で、前の通過の値が残らない。「Escalation」を出るときに消せば、ステップ 4 の要約の求め直し（`.claude/commands/runpr.md:1436-1446`）は、値のない状態で COVERAGE を求める。「Escalation」に入る条件が成り立たずに COVERAGE を決めなかった通過でも同じである。圧縮で消すのは、`COVERAGE_REUSE` が置かれたという印は要約に残りやすいが、それが指すツールの結果は残らないためである。これは状態チェックの「Lost context」の扱い（`.claude/commands/_lib/decide-tool.md:176-179`）と同じ考え方である。この 3 つの消し方により、ステップ 4 とステップ 3 への戻りの記述を変えなくても、そこでは今のとおり `coverage` を呼ぶことになる（要件 AC-05）。
+    -   理由: 「Merge gate」に着くたびに消せば、`MERGE_GATE_DONE` が置かれて `merge-gate` を呼ばない通過で、前の通過の値が残らない。「Escalation」を出るときに消せば、ステップ 4 の要約の求め直し（`.claude/commands/runpr.md:1436-1446`）は、値のない状態で COVERAGE を求める。「Escalation」に入る条件が成り立たずに COVERAGE を決めなかった通過でも同じである。圧縮で消すのは、`COVERAGE_REUSE` が置かれたという印は要約に残りやすいが、それが指すツールの結果は残らないためである。これは状態チェックの「Lost context」の扱い（`.claude/commands/_lib/decide-tool.md:176-179`）と同じ考え方である。この 3 つの消し方により、ステップ 4 とステップ 3 への戻りの記述を変えなくても、ステップ 4 では今のとおり `coverage` を呼ぶ。ステップ 3 への戻りでも、戻った流れが `merge-gate` を呼び直して `SKIP none` を得ない限り、今のとおり `coverage` を呼ぶ（要件 AC-05）。
 -   **使い回しの条件を書く箇所（H-01）:** 条件は、ステップ 3 の「Escalation」の COVERAGE の項目に書く。`git fetch origin main` と、PR の head と `git rev-parse HEAD` の比べは、今のとおり先に行う。head が違えば、今のとおり `PARTIAL` とする。そのあと、今の手順の 3 行の呼び出し（1 行目は `origin/main` を解決する `git rev-parse --verify`、2 行目は起動スクリプトの取り出し、3 行目は `coverage` の実行。`.claude/commands/runpr.md:937-939`）の 1 行目を走らせ、3.3 の条件 1〜5 がすべて成り立てば、2 行目と 3 行目を走らせずに COVERAGE を `ALL` とする（3.3）。条件の文は、使い回しが正しい理由として、`internal/decide/review_records.go` の冒頭の注記の `merge-gate` モードの契約を指す（要件 4.5）。
     -   理由: 比べに使う `origin/main` のコミットは、取り直した後の 1 行目の出力だからである。条件を今の手順の途中に差し込むので、head の比べ・1 行目の失敗・終了コード `3` の規則は、今の文のまま残る（要件 AC-06）。ステップ 4 は COVERAGE の求め方をこの項目に任せている（`.claude/commands/runpr.md:1436-1446`）。それでも、値がないので使い回しは起こらない（上の項目）。読み手が気づけるように、条件の文には「ステップ 4 の求め直しと、ステップ 3 への戻りでは、その通過で `merge-gate` を呼び直さない限り値がない」ことを添える。
 -   **前の失敗と後の `SKIP none`（H-02）:** 前の通過で `merge-gate` が失敗し、後の通過の呼び出しが `SKIP none` を返したときは、要件 AC-01 を当てはめる。前の失敗による `PARTIAL` の規則（`.claude/commands/runpr.md:955-960`）は、この場合には当たらない。この読み方は、`runpr.md` の条件の文にも書く（3.4）。
@@ -145,7 +145,7 @@ flowchart TD
 
 | ファイル | 変更 | 内容 |
 |---|---|---|
-| `.claude/commands/runpr.md` | 変える | ステップ 3 の「Merge gate」の冒頭の値の宣言に、`COVERAGE_REUSE` と、それを置かない時点・消す時点（実行の始め、「Merge gate」に着いたとき、「Escalation」を出るとき、文脈の圧縮）を足す。「Merge gate」の条件のうち `merge-gate` を呼ぶ項目に、値を置く規則を足す。「Escalation」の COVERAGE の項目に、使い回しの条件 1〜5、`merge-gate` の契約への参照、失敗の規則が先に立つこと、ステップ 4 では値がないことを足す（3 章）。 |
+| `.claude/commands/runpr.md` | 変える | ステップ 3 の「Merge gate」の冒頭の値の宣言に、`COVERAGE_REUSE` と、それを置かない時点・消す時点（実行の始め、「Merge gate」に着いたとき、「Escalation」を出るとき、文脈の圧縮）を足す。「Merge gate」の条件のうち `merge-gate` を呼ぶ項目に、値を置く規則を足す。「Escalation」の COVERAGE の項目に、使い回しの条件 1〜5、`merge-gate` の契約への参照、失敗の規則が先に立つこと、ステップ 4 では値がないこと、戻りでは、戻った流れが `merge-gate` を呼び直して `SKIP none` を得ない限り値がないことを足す（3 章）。 |
 | `docs/dev/guides/review_system.md` | 変える | 1.3 節の図のノードのラベル、4.2 節の 2 項目、4.3 節の 1 文（5.3）。 |
 | `cmd/decide`・`internal/decide`・`.claude/commands/_lib/decide-launcher.sh` | 変えない | 要件 AC-04。 |
 | `.claude/commands/_lib/cross-check-review.md`・`_lib/pr-review-escalation.md`・`_lib/decide-tool.md`・`_lib/local-cli-review.md` | 変えない | 要件 AC-05。`_lib/local-cli-review.md` の記述が正しいままである理由は 1.2 にある。 |
@@ -342,7 +342,7 @@ flowchart LR
 | 4.3 節（`:670`） | 「判定のたびに」ツールをビルドして走らせる | ツールを呼ぶたびにビルドして走らせることと、使い回すのも同じ通過で `origin/main` からビルドしたツールの出力であることを書く。使い回すのは条件を満たす場合に限ることも書く（下の限定を参照） |
 | 3.6 節・1.3 節の箇条 | COVERAGE をどのモードが出すかに触れない | 直さない |
 
-上の 4 か所に添える限定は、どれも同じである。`SKIP none` の結果で `coverage` に代えるのは、使い回しの条件（3.3）を満たす場合に限り、満たさない場合は今のとおり `coverage` を呼ぶ。ガイドには、この限定を概要の水準で書く。たとえば、`merge-gate` の呼び出しの後にターンの終わりや人の答えの待ちを挟んだとき、渡した値や `origin/main` のコミットが変わったとき、確かめる値が残っていないときは使い回さない、という程度にとどめる。
+上の 4 か所に添える限定は、どれも同じである。`SKIP none` の結果で `coverage` に代えるのは、使い回しの条件（3.3）を満たす場合に限り、満たさない場合は今のとおり `coverage` を呼ぶ。ガイドには、この限定を概要の水準で書く。たとえば、`merge-gate` を呼び始めてから、ターンの終わりや、セッションが知ることのできる人の答えの待ちを挟んだとき（Claude Code でセッションに知らされないコマンドの承認の問いは数えない。7.6）、渡した値や `origin/main` のコミットが変わったとき、確かめる値が残っていないときは使い回さない、という程度にとどめる。
 
 手順の細部（値の名前、条件の番号、行の番号）はガイドに写さない（`docs/dev/guides/review_system.md:6`）。
 
