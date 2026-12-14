@@ -59,6 +59,10 @@ var errNotStaffPane = errors.New("the caller is not the staff pane's process")
 type ancestryError struct {
 	refusal AncestryRefusal
 	detail  string
+	// herdrRead marks a refusal that came from a failed Herdr read. Only
+	// staffAncestry.processes sets it; it is not part of the error's text
+	// or of the refusal's kind.
+	herdrRead bool
 }
 
 func (e *ancestryError) Error() string {
@@ -70,6 +74,13 @@ func (e *ancestryError) Unwrap() error { return errNotStaffPane }
 // refuseAncestry returns the refusal of kind r with detail.
 func refuseAncestry(r AncestryRefusal, format string, args ...any) error {
 	return &ancestryError{refusal: r, detail: fmt.Sprintf(format, args...)}
+}
+
+// herdrReadRefusal reports whether err is an ancestry refusal that came
+// from a failed Herdr read, which a wait's poll round may tolerate.
+func herdrReadRefusal(err error) bool {
+	e, ok := errors.AsType[*ancestryError](err)
+	return ok && e.herdrRead
 }
 
 // ancestryRefusalOf returns the kind of an ancestry check's refusal, and
@@ -312,7 +323,11 @@ func (a staffAncestry) ancestors(ctx context.Context) (map[int64]struct{}, error
 func (a staffAncestry) processes(ctx context.Context, pane PaneID) (processInfo, error) {
 	info, err := a.herdr.processes(ctx, pane)
 	if err != nil {
-		return processInfo{}, refuseAncestry(AncestryUnverifiable, "herdr pane process-info of %s: %v", pane, err)
+		refusal := refuseAncestry(AncestryUnverifiable, "herdr pane process-info of %s: %v", pane, err)
+		if e, ok := errors.AsType[*ancestryError](refusal); ok {
+			e.herdrRead = true
+		}
+		return processInfo{}, refusal
 	}
 	return info, nil
 }

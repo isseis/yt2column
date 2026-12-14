@@ -5,6 +5,7 @@ package chief
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -12,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/isseis/yt2column/internal/cmdrunner"
 )
 
 // These tests run staff-next and staff-release through what happens while
@@ -408,6 +411,15 @@ func TestStaffReleaseEdges(t *testing.T) {
 		}
 		if after := w.stateFiles(); !maps.Equal(withoutStaffNext(changed), withoutStaffNext(after)) {
 			t.Error("the release that saw a change changed the records")
+		}
+	})
+	t.Run("herdr cannot be read", func(t *testing.T) {
+		w := newStaffWorld(t)
+		deps := w.finish()
+		w.start(deps)
+		w.rec.replyFunc("herdr agent list", func() reply { return reply{err: errors.New("herdr is gone")} })
+		if out, err := StaffRelease(context.Background(), deps); err != nil || out.Released || out.Reason != staffHerdrUnreadable {
+			t.Errorf("staff-release = %+v, %v; want herdr_unreadable", out, err)
 		}
 	})
 	t.Run("chief send in progress", func(t *testing.T) {
@@ -1098,8 +1110,8 @@ func TestStaffNextSecondPaneAtPhase9(t *testing.T) {
 // TestStaffNextResumeWithHerdrUnreadable checks that a call that goes on
 // from a waiting_human answer while Herdr's agent list cannot be read does
 // not wait for the question to go forever: during an assignment it stops as
-// unreadable with the records kept, and before a send it waits to the
-// limit of the wait before a send.
+// unreadable, naming the failure's kind, with the records kept, and before a
+// send it waits to the limit of the wait before a send.
 func TestStaffNextResumeWithHerdrUnreadable(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -1109,7 +1121,7 @@ func TestStaffNextResumeWithHerdrUnreadable(t *testing.T) {
 		{
 			name: "during the assignment",
 			check: func(t *testing.T, w *staffWorld, deps Deps, out StaffNextOutcome) {
-				if out.Kind != StaffNextStopped || out.Stop != StaffStopUnreadable || out.Detail != staffHerdrUnreadable || out.Released {
+				if out.Kind != StaffNextStopped || out.Stop != StaffStopUnreadable || out.Detail != staffHerdrFailed || out.Released {
 					t.Errorf("outcome = %+v; want an unreadable stop with the records kept", out)
 				}
 				if state := w.activeState(deps); state != StaffActivePresent {
@@ -1188,4 +1200,497 @@ func TestStaffReleaseRecordedPaneInAnotherWorktree(t *testing.T) {
 	if after := w.stateFiles(); !maps.Equal(before, after) {
 		t.Error("the refused release changed the records")
 	}
+}
+
+// herdrRounds injects Herdr read failures into the poll rounds of a wait. A
+// round is the stretch between two poll sleeps of the wait, counted from the
+// first one after the harness is armed, so round 0 holds the reads before it
+// and every plan entry is for round 1 or later.
+type herdrRounds struct {
+	w     *staffWorld
+	armed func() bool // reports whether the wait under test is polling
+	round int
+	// list maps a round to the error every `herdr agent list` read of it
+	// fails with.
+	list map[int]error
+	// proc maps a round to the numbers (1 is the first) of the staff pane's
+	// `herdr pane process-info` reads of it that fail.
+	proc map[int][]int
+	// shows maps a round to a change of the worker's entry in the list.
+	shows map[int]func(*fakeAgent)
+	// at maps a round to what happens as the round starts; w.mu is held.
+	at      map[int]func()
+	procOut []byte
+	// listReads and procReads count the reads of each round.
+	listReads, procReads map[int]int
+}
+
+// installHerdrRounds takes over the two reads and the world's onSleep.
+func installHerdrRounds(w *staffWorld, h *herdrRounds) {
+	h.w = w
+	h.procOut = processInfoOutput(staffPaneID, 800, 900, 900)
+	h.listReads, h.procReads = map[int]int{}, map[int]int{}
+	w.rec.replyFunc("herdr agent list", func() reply {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		h.listReads[h.round]++
+		if err := h.list[h.round]; err != nil {
+			return reply{err: err}
+		}
+		agents := []fakeAgent{w.chief}
+		for _, p := range w.panes {
+			a := p.fakeAgent
+			if change := h.shows[h.round]; change != nil && p == w.claude {
+				change(&a)
+			}
+			agents = append(agents, a)
+		}
+		return reply{out: agentListOutput(agents)}
+	})
+	w.rec.replyFunc("herdr pane process-info --pane "+staffPaneID, func() reply {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		h.procReads[h.round]++
+		if slices.Contains(h.proc[h.round], h.procReads[h.round]) {
+			return reply{err: errors.New("herdr pane process-info failed")}
+		}
+		return reply{out: h.procOut}
+	})
+	prev := w.onSleep
+	w.onSleep = func(now time.Time, d time.Duration) {
+		if d == staffPollInterval && h.armed() {
+			h.round++
+			if f := h.at[h.round]; f != nil {
+				f()
+			}
+		}
+		if prev != nil {
+			prev(now, d)
+		}
+	}
+}
+
+// herdrWait is the wait a herdrPlan runs staff-next into.
+type herdrWait int
+
+const (
+	waitForEnd      herdrWait = iota // phase 12: the assignment's end
+	waitForIdle                      // phase 7: the agents to wait for input
+	waitForNoAnswer                  // the question of an earlier call to go
+)
+
+func (k herdrWait) String() string {
+	return [...]string{"awaitEnd", "awaitIdle", "awaitNoQuestion"}[k]
+}
+
+// herdrPlan is one run of staff-next into a wait with Herdr reads failing.
+type herdrPlan struct {
+	wait herdrWait
+	h    herdrRounds
+	// change is what happens as a round starts, with the world and its Deps.
+	change map[int]func(w *staffWorld, deps Deps, h *herdrRounds)
+	// stay keeps the wait going: the worker never ends its command, or
+	// becomes idle.
+	stay bool
+}
+
+// herdrRun is the result of a herdrPlan.
+type herdrRun struct {
+	w    *staffWorld
+	deps Deps
+	h    *herdrRounds
+	run  string
+	out  StaffNextOutcome
+	err  error
+	// waitsBefore is how many wait records the run had before the call.
+	waitsBefore int
+	// promptsBefore is how many prompts had been typed before the call.
+	promptsBefore int
+	// stateBefore is the records before the call.
+	stateBefore map[string]string
+}
+
+// herdrAnswerRound is the round in which the worker of a wait that the plan
+// lets end becomes idle, after every failure of the plans.
+const herdrAnswerRound = 6
+
+// run runs the plan, building the world the wait needs.
+func (p *herdrPlan) run(t *testing.T) *herdrRun {
+	t.Helper()
+	w := newStaffWorld(t)
+	w.threads = []bool{false}
+	if p.wait == waitForIdle {
+		w.claude.Status = "working"
+	}
+	deps := w.finish()
+	w.start(deps)
+	r := &herdrRun{w: w, deps: deps, h: &p.h, run: w.active(deps).Run}
+	endAfterTwoMinutes := w.finishAfter(w.claude, 2*time.Minute, func() { w.threads = []bool{true} })
+	if p.stay {
+		endAfterTwoMinutes = nil
+	}
+	if p.wait == waitForNoAnswer {
+		// An earlier call stopped on a question; the call under test goes on
+		// from its wait record.
+		polls := 0
+		w.onSleep = func(_ time.Time, d time.Duration) {
+			if d == staffPollInterval && w.claude.Status == "working" {
+				if polls++; polls == 2 {
+					w.question(w.claude)
+				}
+			}
+		}
+		if out := staffNextOK(t, deps); out.Kind != StaffNextWaitingHuman {
+			t.Fatalf("the call before the wait: %+v; want waiting_human", out)
+		}
+		w.onSleep = nil
+	}
+	if p.h.at == nil {
+		p.h.at = map[int]func(){}
+	}
+	for round, f := range p.change {
+		p.h.at[round] = func() { f(w, deps, &p.h) }
+	}
+	if !p.stay {
+		switch p.wait {
+		case waitForIdle:
+			p.h.at[herdrAnswerRound] = func() { w.idle(w.claude) }
+		case waitForNoAnswer:
+			p.h.at[4] = func() { w.claude.Status, w.claude.Seq = "working", w.claude.Seq+1 }
+			p.h.at[herdrAnswerRound] = func() { w.idle(w.claude); w.threads = []bool{true} }
+		}
+	}
+	if p.wait == waitForEnd {
+		p.h.armed = func() bool { return w.claude.Status == "working" && len(w.typed[w.claude.Pane]) > 0 }
+	} else {
+		p.h.armed = func() bool { return true }
+	}
+	w.onSleep = endAfterTwoMinutes
+	if p.wait == waitForNoAnswer {
+		w.onSleep = nil
+	}
+	installHerdrRounds(w, &p.h)
+	r.waitsBefore, r.promptsBefore, r.stateBefore = len(r.waits(t)), len(w.rec.prompts()), w.stateFiles()
+	r.out, r.err = StaffNext(context.Background(), deps)
+	return r
+}
+
+// requireAssigned requires that the call went through its wait as if no read
+// had failed: the assignment ended and the call reports its outcome.
+func (r *herdrRun) requireAssigned(t *testing.T) {
+	t.Helper()
+	if r.err != nil || r.out.Kind != StaffNextAssigned || r.out.Outcome != AssignmentOutcomeNoThreads {
+		t.Fatalf("outcome = %+v, %v; want the assignment ended with no thread left", r.out, r.err)
+	}
+}
+
+// waits returns the wait records of the run.
+func (r *herdrRun) waits(t *testing.T) []StaffWait {
+	t.Helper()
+	waits, err := r.w.records(r.deps).StaffWaits(r.run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return waits
+}
+
+// requireNoNewWaitRecord requires that the call wrote no wait record.
+func (r *herdrRun) requireNoNewWaitRecord(t *testing.T) {
+	t.Helper()
+	if got := len(r.waits(t)); got != r.waitsBefore {
+		t.Errorf("the call wrote %d wait records; want none", got-r.waitsBefore)
+	}
+}
+
+// herdrErrors are errors of the four kinds of failure of a Herdr read, and
+// the detail each is named by.
+var herdrErrors = []struct {
+	name   string
+	err    error
+	detail string
+}{
+	{"other", errors.New("herdr is gone"), "herdr_failed"},
+	{"exit status", &cmdrunner.ExitError{Code: 1}, "herdr_exit_status"},
+	{"timeout", errors.Join(context.DeadlineExceeded, &cmdrunner.ExitError{Code: -1}), "herdr_timeout"},
+	{"output", fmt.Errorf("%w: no pane", errHerdrOutput), "herdr_output_unreadable"},
+}
+
+// TestStaffNextAwaitEndTransientListFailure checks that a wait for the
+// assignment's end goes on when Herdr's agent list cannot be read in fewer
+// than three rounds in a row, and ends as it does without a failure.
+func TestStaffNextAwaitEndTransientListFailure(t *testing.T) {
+	boom := errors.New("herdr is gone")
+	cases := map[string]map[int]error{
+		"one failure":  {1: boom},
+		"two failures": {1: boom, 2: boom},
+		// Failures with a successful round between never reach three in a row.
+		"four failures with successes between": {1: boom, 2: boom, 4: boom, 5: boom},
+	}
+	for name, list := range cases {
+		t.Run(name, func(t *testing.T) {
+			p := &herdrPlan{wait: waitForEnd, h: herdrRounds{list: list}}
+			r := p.run(t)
+			r.requireAssigned(t)
+			r.requireNoNewWaitRecord(t)
+		})
+	}
+}
+
+// TestStaffNextAwaitEndListFailsThreeTimes checks that a wait for the
+// assignment's end stops as unreadable, with every record kept, when the
+// agent list cannot be read in three rounds in a row, and that the detail
+// names the kind of the last failure.
+func TestStaffNextAwaitEndListFailsThreeTimes(t *testing.T) {
+	boom := errors.New("herdr is gone")
+	timeout := errors.Join(context.DeadlineExceeded, &cmdrunner.ExitError{Code: -1})
+	exit := &cmdrunner.ExitError{Code: 1}
+	var cases []struct {
+		name   string
+		list   map[int]error
+		detail string
+	}
+	for _, e := range herdrErrors {
+		cases = append(cases, struct {
+			name   string
+			list   map[int]error
+			detail string
+		}{e.name, map[int]error{1: e.err, 2: e.err, 3: e.err}, e.detail})
+	}
+	cases = append(cases, struct {
+		name   string
+		list   map[int]error
+		detail string
+	}{"the last kind is named", map[int]error{1: timeout, 2: boom, 3: exit}, "herdr_exit_status"})
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := &herdrPlan{wait: waitForEnd, h: herdrRounds{list: tc.list}}
+			r := p.run(t)
+			if r.err != nil {
+				t.Fatalf("StaffNext: %v", r.err)
+			}
+			requireStop(t, r.w, r.deps, r.run, r.out, StaffStopUnreadable, false)
+			if r.out.Detail != tc.detail {
+				t.Errorf("detail = %q, want %q", r.out.Detail, tc.detail)
+			}
+			if r.h.round != 3 {
+				t.Errorf("the call stopped in round %d, want 3", r.h.round)
+			}
+			r.requireNoNewWaitRecord(t)
+		})
+	}
+}
+
+// TestStaffNextAwaitEndAlternatingFailures checks that the recheck's and the
+// list's failures are counted together: the third in a row decides, and a
+// successful round between ends the count.
+func TestStaffNextAwaitEndAlternatingFailures(t *testing.T) {
+	boom := errors.New("herdr is gone")
+	timeout := errors.Join(context.DeadlineExceeded, &cmdrunner.ExitError{Code: -1})
+	exit := &cmdrunner.ExitError{Code: 1}
+	t.Run("recheck, list, recheck", func(t *testing.T) {
+		p := &herdrPlan{wait: waitForEnd, h: herdrRounds{list: map[int]error{2: boom}, proc: map[int][]int{1: {1}, 3: {1}}}}
+		r := p.run(t)
+		if !refusedAs(r.err, AncestryUnverifiable) {
+			t.Fatalf("outcome = %+v, %v; want refused as unverifiable", r.out, r.err)
+		}
+		if r.h.round != 3 {
+			t.Errorf("the call refused in round %d, want 3", r.h.round)
+		}
+	})
+	t.Run("list, recheck, list", func(t *testing.T) {
+		p := &herdrPlan{wait: waitForEnd, h: herdrRounds{list: map[int]error{1: timeout, 3: exit}, proc: map[int][]int{2: {1}}}}
+		r := p.run(t)
+		if r.err != nil {
+			t.Fatalf("StaffNext: %v", r.err)
+		}
+		requireStop(t, r.w, r.deps, r.run, r.out, StaffStopUnreadable, false)
+		if r.out.Detail != "herdr_exit_status" || r.h.round != 3 {
+			t.Errorf("detail %q in round %d; want herdr_exit_status in round 3", r.out.Detail, r.h.round)
+		}
+	})
+	t.Run("a successful round between", func(t *testing.T) {
+		p := &herdrPlan{wait: waitForEnd, h: herdrRounds{
+			list: map[int]error{1: boom, 4: boom},
+			proc: map[int][]int{2: {1}, 5: {1}},
+		}}
+		r := p.run(t)
+		r.requireAssigned(t)
+	})
+}
+
+// TestStaffNextAwaitEndFailuresAtLimit checks that rounds whose reads fail
+// count toward the wait's limit, and that the third failure in a row is
+// handled before the limit is checked.
+func TestStaffNextAwaitEndFailuresAtLimit(t *testing.T) {
+	boom := errors.New("herdr is gone")
+	limit := int(designFixprWait / staffPollInterval)
+	t.Run("two failures at the limit", func(t *testing.T) {
+		p := &herdrPlan{wait: waitForEnd, stay: true, h: herdrRounds{list: map[int]error{limit - 1: boom, limit: boom}}}
+		r := p.run(t)
+		if r.err != nil {
+			t.Fatalf("StaffNext: %v", r.err)
+		}
+		requireStop(t, r.w, r.deps, r.run, r.out, StaffStopTimeout, false)
+		if r.h.round != limit {
+			t.Errorf("the call timed out in round %d, want %d", r.h.round, limit)
+		}
+	})
+	t.Run("the third failure is the limit's round", func(t *testing.T) {
+		p := &herdrPlan{wait: waitForEnd, stay: true, h: herdrRounds{list: map[int]error{limit - 2: boom, limit - 1: boom, limit: boom}}}
+		r := p.run(t)
+		if r.err != nil {
+			t.Fatalf("StaffNext: %v", r.err)
+		}
+		requireStop(t, r.w, r.deps, r.run, r.out, StaffStopUnreadable, false)
+		if r.out.Detail != "herdr_failed" {
+			t.Errorf("detail = %q, want herdr_failed", r.out.Detail)
+		}
+	})
+}
+
+// herdrShowsQuestion makes the worker's entry in the agent list show a
+// question.
+func herdrShowsQuestion(a *fakeAgent) { a.Status = "blocked" }
+
+// herdrShowsNoQuestion makes the worker's entry in the agent list show no
+// question.
+func herdrShowsNoQuestion(a *fakeAgent) { a.Status = "working" }
+
+// TestStaffNextWaitsTolerateRecheckFailure checks, for each wait, that a
+// caller recheck failing on a Herdr read in fewer than three rounds in a row
+// decides nothing: the round reads no agent list and does not use one, and
+// the call ends as it does without a failure.
+func TestStaffNextWaitsTolerateRecheckFailure(t *testing.T) {
+	for _, wait := range []herdrWait{waitForEnd, waitForIdle, waitForNoAnswer} {
+		show := herdrShowsQuestion
+		if wait == waitForNoAnswer {
+			show = herdrShowsNoQuestion
+		}
+		cases := map[string]herdrRounds{
+			"one failure": {proc: map[int][]int{1: {1}}, shows: map[int]func(*fakeAgent){1: show}},
+			"two failures": {
+				proc:  map[int][]int{1: {1}, 2: {1}},
+				shows: map[int]func(*fakeAgent){1: show, 2: show},
+			},
+			"failures with a successful round between": {proc: map[int][]int{1: {1}, 2: {1}, 4: {1}, 5: {1}}},
+		}
+		for name, h := range cases {
+			t.Run(wait.String()+"/"+name, func(t *testing.T) {
+				p := &herdrPlan{wait: wait, h: h}
+				r := p.run(t)
+				r.requireAssigned(t)
+				for round := range h.proc {
+					if n := r.h.listReads[round]; n != 0 {
+						t.Errorf("the agent list was read %d times in round %d, whose recheck failed", n, round)
+					}
+				}
+			})
+		}
+	}
+}
+
+// TestStaffNextWaitsRefuseAfterThreeRecheckFailures checks that a caller
+// recheck failing on a Herdr read in three rounds in a row refuses as before:
+// not_staff_pane, unverifiable.
+func TestStaffNextWaitsRefuseAfterThreeRecheckFailures(t *testing.T) {
+	for _, wait := range []herdrWait{waitForEnd, waitForIdle, waitForNoAnswer} {
+		t.Run(wait.String(), func(t *testing.T) {
+			p := &herdrPlan{wait: wait, h: herdrRounds{proc: map[int][]int{1: {1}, 2: {1}, 3: {1}}}}
+			r := p.run(t)
+			if !refusedAs(r.err, AncestryUnverifiable) {
+				t.Fatalf("outcome = %+v, %v; want refused as unverifiable", r.out, r.err)
+			}
+			if r.h.round != 3 {
+				t.Errorf("the call refused in round %d, want 3", r.h.round)
+			}
+			r.requireNoNewWaitRecord(t)
+			if r.w.activeState(r.deps) != StaffActivePresent {
+				t.Error("the refusal removed staff-active")
+			}
+		})
+	}
+}
+
+// TestStaffNextWaitsStopOnChangeAfterFailedRound checks that a recheck that
+// finds a change, after one round whose read failed, ends the call in that
+// round: a mismatch is not counted as a failure to wait out, so the call
+// does not poll again.
+func TestStaffNextWaitsStopOnChangeAfterFailedRound(t *testing.T) {
+	changes := map[string]struct {
+		change func(w *staffWorld, deps Deps, h *herdrRounds)
+		check  func(t *testing.T, r *herdrRun)
+	}{
+		"process changed": {
+			change: func(_ *staffWorld, _ Deps, h *herdrRounds) { h.procOut = processInfoOutput(staffPaneID, 800, 901, 901) },
+			check: func(t *testing.T, r *herdrRun) {
+				if !refusedAs(r.err, AncestryProcessChanged) {
+					t.Errorf("outcome = %+v, %v; want refused as process_changed", r.out, r.err)
+				}
+			},
+		},
+		"run replaced": {
+			change: func(w *staffWorld, deps Deps, _ *herdrRounds) {
+				writeStaffFile(w.t, w.records(deps), staffActiveFile, validStaffActiveJSON(staffPaneID, 900))
+			},
+			check: func(t *testing.T, r *herdrRun) {
+				if r.err != nil || r.out.Kind != StaffNextStopped || r.out.Stop != StaffStopDrift || r.out.Detail != staffRunChanged {
+					t.Errorf("outcome = %+v, %v; want a drift stop for the run that changed", r.out, r.err)
+				}
+			},
+		},
+	}
+	for _, wait := range []herdrWait{waitForEnd, waitForIdle, waitForNoAnswer} {
+		for name, c := range changes {
+			t.Run(wait.String()+"/"+name, func(t *testing.T) {
+				p := &herdrPlan{wait: wait, stay: true, h: herdrRounds{proc: map[int][]int{1: {1}}}, change: map[int]func(*staffWorld, Deps, *herdrRounds){2: c.change}}
+				r := p.run(t)
+				c.check(t, r)
+				if r.h.round != 2 {
+					t.Errorf("the call ended in round %d, want 2", r.h.round)
+				}
+				// The call that waits for the end sends the assignment first.
+				if got := r.w.rec.prompts(); wait != waitForEnd && len(got) != r.promptsBefore {
+					t.Errorf("the call typed %q", got[r.promptsBefore:])
+				}
+			})
+		}
+	}
+}
+
+// TestStaffNextRecheckUnderExclusionRefusesOnOneFailure checks that the
+// rechecks a wait makes under the worktree's exclusion, before it writes,
+// refuse on one failed Herdr read, though the wait's own recheck of the same
+// round passed or only failed once.
+func TestStaffNextRecheckUnderExclusionRefusesOnOneFailure(t *testing.T) {
+	t.Run("before the wait record of a question", func(t *testing.T) {
+		// The round's own recheck passes (read 1); the question is shown, and
+		// the recheck before the wait record (read 2) fails once.
+		p := &herdrPlan{
+			wait: waitForEnd, stay: true,
+			h:      herdrRounds{proc: map[int][]int{3: {2}}},
+			change: map[int]func(*staffWorld, Deps, *herdrRounds){3: func(w *staffWorld, _ Deps, _ *herdrRounds) { w.question(w.claude) }},
+		}
+		r := p.run(t)
+		if !refusedAs(r.err, AncestryUnverifiable) {
+			t.Fatalf("outcome = %+v, %v; want refused as unverifiable", r.out, r.err)
+		}
+		r.requireNoNewWaitRecord(t)
+	})
+	t.Run("before the record of a wait past its limit", func(t *testing.T) {
+		// The round's own recheck fails (read 1) and the round is past the
+		// wait's limit: the end of the wait rechecks under the exclusion
+		// (read 2), which fails once too.
+		limit := int(designBeforeSendWait / staffPollInterval)
+		p := &herdrPlan{wait: waitForIdle, stay: true, h: herdrRounds{proc: map[int][]int{limit: {1, 2}}}}
+		r := p.run(t)
+		if !refusedAs(r.err, AncestryUnverifiable) {
+			t.Fatalf("outcome = %+v, %v; want refused as unverifiable", r.out, r.err)
+		}
+		if r.h.round != limit {
+			t.Errorf("the call refused in round %d, want %d", r.h.round, limit)
+		}
+		if after := r.w.stateFiles(); !maps.Equal(withoutStaffNext(r.stateBefore), withoutStaffNext(after)) {
+			t.Error("the refused call changed the records")
+		}
+	})
 }

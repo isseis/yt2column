@@ -95,7 +95,7 @@
 -   **変更対象ファイル:** `internal/chief/staff_next_test.go`
 -   **作業内容:**
     -   [ ] `02_architecture.md` §7.1 の「依頼の終わりを待つ間」の 4 つの場合を書く（要件書 AC-01〜AC-04・AC-13）。
-    -   [ ] §7.1 の「待機中の照合」の場合を、3 つの待機のそれぞれについて書く（要件書 AC-05〜AC-07）。要件書 AC-08 は、既存の `TestStaffNextChangeDuringWait`（`internal/chief/staff_next_test.go:98`）に、先立つ失敗の回と `awaitEnd` の場合を足して確かめる。
+    -   [ ] §7.1 の「待機中の照合」の場合を、3 つの待機のそれぞれについて書く（要件書 AC-05〜AC-07）。要件書 AC-08 は、新しい `TestStaffNextWaitsStopOnChangeAfterFailedRound` で、3 つの待機の先立つ失敗の回の後の不一致と run の替わりを確かめる（既存の `TestStaffNextChangeDuringWait` は変えない）。
     -   [ ] §7.1 の「交互の失敗」の場合を書く（要件書 AC-10・AC-11）。間に成功を挟む場合は、失敗が合わせて 3 回以上ある並び（失敗・成功・失敗・失敗など）にする。
     -   [ ] §7.1 の「送る直前の照合」と「失敗の回の上限の処理」の場合を新しく書く（要件書 AC-06・AC-09）。既存の `TestStaffNextRecheckBeforeWrite` と `TestStaffNextRecheckAfterPhase9Reads` は前面のプロセスグループの変化を確かめるもので、これに当たらない。
     -   [ ] `TestStaffReleaseEdges` に、`herdr agent list` が失敗すると `reason` が `herdr_unreadable` になる場合を足す（要件書 AC-15。今はこの値を確かめるテストがない）。
@@ -170,18 +170,18 @@
 
 | AC | 要件の要約 | 種別 | 検証箇所・方法 | 対応ステップ |
 |---|---|---|---|---|
-| AC-01 | 一覧の失敗 1 回の後に続き、同じ結果を返す | `test` | `internal/chief/staff_next_test.go::<依頼の終わりを待つ間の一時的な一覧の失敗>` | 1-3, 1-4 |
-| AC-02 | 一覧の失敗の回は記録を書かず、上限の確かめと次の回に進む | `test` | `internal/chief/staff_next_test.go::<依頼の終わりを待つ間の一時的な一覧の失敗>`、`internal/chief/staff_next_test.go::<失敗が続く間の上限>` | 1-3, 1-4 |
-| AC-03 | 一覧の連続 3 回の失敗で `unreadable` で止め、記録を残す | `test` | `internal/chief/staff_next_test.go::<一覧の連続 3 回の失敗>`、`internal/chief/staff_next_test.go::TestStaffNextResumeWithHerdrUnreadable`（直す） | 1-3, 1-4 |
-| AC-04 | 失敗の間も上限に数え、上限で `timeout`。3 回目の失敗は上限より先 | `test` | `internal/chief/staff_next_test.go::<失敗が続く間の上限>` | 1-3, 1-4 |
-| AC-05 | 3 つの待機で、照合の失敗 1 回の後に続く | `test` | `internal/chief/staff_next_test.go::<待機中の照合の一時的な失敗>`（3 つの待機の場合） | 1-2, 1-3, 1-4 |
-| AC-06 | 照合の失敗の回に一覧の結果を使わない | `test` | `internal/chief/staff_next_test.go::<照合の失敗の回に質問を読まない>`（`awaitEnd`・`awaitIdle`）、`internal/chief/staff_next_test.go::<照合の失敗の回に質問の待ちを終えない>`（`awaitNoQuestion`）、`internal/chief/staff_next_test.go::<失敗の回の上限の処理>`（`awaitIdle`） | 1-3, 1-4 |
-| AC-07 | 照合の連続 3 回の失敗でこれまでどおり `not_staff_pane` で拒む | `test` | `internal/chief/staff_next_test.go::<照合の連続 3 回の失敗>` | 1-2, 1-3, 1-4 |
-| AC-08 | 照合の不一致・run の替わりは数によらずその回に拒むか止める | `test` | `internal/chief/staff_ancestry_test.go::<不一致の拒否は印を持たない>`、`internal/chief/staff_next_test.go::TestStaffNextChangeDuringWait`（先立つ失敗の回と `awaitEnd` の場合を足す） | 1-2, 1-4 |
-| AC-09 | 送る直前と記録を書く直前の照合は 1 回の失敗で拒む | `test` | `internal/chief/staff_next_test.go::<排他の中の照合の Herdr の失敗>`（新しく書く）、`internal/chief/staff_next_test.go::<失敗の回の上限の処理>`（新しく書く） | 1-4 |
-| AC-10 | 待機の 1 回ごとに数え、成功の回で 0 に戻す | `test` | `internal/chief/staff_next_test.go::<間に成功を挟む失敗>` | 1-1, 1-3, 1-4 |
-| AC-11 | 照合と一覧の交互の失敗も連続 3 回で止め、3 回目の種類で結果が分かれる | `test` | `internal/chief/staff_next_test.go::<交互の失敗>` | 1-3, 1-4 |
-| AC-13 | 止めたときの `detail` が最後の失敗の種類の名前 | `test` | `internal/chief/staff_test.go::<herdrFailureOf の表>`、`internal/chief/staff_next_test.go::<一覧の連続 3 回の失敗>` | 1-1, 1-4 |
+| AC-01 | 一覧の失敗 1 回の後に続き、同じ結果を返す | `test` | `internal/chief/staff_next_test.go::TestStaffNextAwaitEndTransientListFailure` | 1-3, 1-4 |
+| AC-02 | 一覧の失敗の回は記録を書かず、上限の確かめと次の回に進む | `test` | `internal/chief/staff_next_test.go::TestStaffNextAwaitEndTransientListFailure`、`internal/chief/staff_next_test.go::TestStaffNextAwaitEndFailuresAtLimit` | 1-3, 1-4 |
+| AC-03 | 一覧の連続 3 回の失敗で `unreadable` で止め、記録を残す | `test` | `internal/chief/staff_next_test.go::TestStaffNextAwaitEndListFailsThreeTimes`、`internal/chief/staff_next_test.go::TestStaffNextResumeWithHerdrUnreadable`（直す） | 1-3, 1-4 |
+| AC-04 | 失敗の間も上限に数え、上限で `timeout`。3 回目の失敗は上限より先 | `test` | `internal/chief/staff_next_test.go::TestStaffNextAwaitEndFailuresAtLimit` | 1-3, 1-4 |
+| AC-05 | 3 つの待機で、照合の失敗 1 回の後に続く | `test` | `internal/chief/staff_next_test.go::TestStaffNextWaitsTolerateRecheckFailure`（3 つの待機の場合） | 1-2, 1-3, 1-4 |
+| AC-06 | 照合の失敗の回に一覧の結果を使わない | `test` | `internal/chief/staff_next_test.go::TestStaffNextWaitsTolerateRecheckFailure`（3 つの待機。失敗の回に一覧が質問を示す、または示さなくても結果を使わず、その回に一覧を読まない） | 1-3, 1-4 |
+| AC-07 | 照合の連続 3 回の失敗でこれまでどおり `not_staff_pane` で拒む | `test` | `internal/chief/staff_next_test.go::TestStaffNextWaitsRefuseAfterThreeRecheckFailures` | 1-2, 1-3, 1-4 |
+| AC-08 | 照合の不一致・run の替わりは数によらずその回に拒むか止める | `test` | `internal/chief/staff_ancestry_test.go::TestHerdrReadRefusalMark`、`internal/chief/staff_next_test.go::TestStaffNextWaitsStopOnChangeAfterFailedRound`（3 つの待機で、先立つ失敗の回の後の不一致と run の替わりを確かめる。`TestStaffNextChangeDuringWait` は変えない） | 1-2, 1-4 |
+| AC-09 | 送る直前と記録を書く直前の照合は 1 回の失敗で拒む | `test` | `internal/chief/staff_next_test.go::TestStaffNextRecheckUnderExclusionRefusesOnOneFailure`（質問の記録の前と、失敗の回の上限の処理の 2 つの場合） | 1-4 |
+| AC-10 | 待機の 1 回ごとに数え、成功の回で 0 に戻す | `test` | `internal/chief/staff_next_test.go::TestStaffNextAwaitEndAlternatingFailures`（間に成功を挟む場合）、`TestStaffNextAwaitEndTransientListFailure`、`TestStaffNextWaitsTolerateRecheckFailure` | 1-1, 1-3, 1-4 |
+| AC-11 | 照合と一覧の交互の失敗も連続 3 回で止め、3 回目の種類で結果が分かれる | `test` | `internal/chief/staff_next_test.go::TestStaffNextAwaitEndAlternatingFailures` | 1-3, 1-4 |
+| AC-13 | 止めたときの `detail` が最後の失敗の種類の名前 | `test` | `internal/chief/staff_test.go::TestHerdrFailureOf`、`internal/chief/staff_next_test.go::TestStaffNextAwaitEndListFailsThreeTimes` | 1-1, 1-4 |
 | AC-14 | `detail` は決まった名前だけを含む | `test` | AC-13 のテストが `detail` を決まった名前と等しいか比べる | 1-1, 1-4 |
 | AC-15 | `staff-release` の `herdr_unreadable` を変えない | `test` | `internal/chief/staff_next_test.go::TestStaffReleaseEdges`（`herdr agent list` が失敗すると `reason` が `herdr_unreadable` になる場合を足す） | 1-4 |
 | AC-16 | プロトコル番号を `origin/main` の値 + 1 にする | `static` | マージのときに `mergepr` が `origin/main` の値 + 1 であることを確かめる（`CLAUDE.md`「Protocol numbers」）。実装の時点の値は PR のレビューで読む | 1-5 |

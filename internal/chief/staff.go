@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/isseis/yt2column/internal/chief/paneinput"
+	"github.com/isseis/yt2column/internal/cmdrunner"
 	"github.com/isseis/yt2column/internal/fixprguard"
 	"github.com/isseis/yt2column/internal/fixprroute"
 	"github.com/isseis/yt2column/internal/privatefile"
@@ -33,6 +34,11 @@ const (
 	staffPollInterval     = 5 * time.Second
 	staffFetchAttempts    = 3
 	staffFetchRetryWait   = 5 * time.Second
+	// staffHerdrReadAttempts is how many consecutive poll rounds of a wait
+	// may fail on a Herdr read before the wait stops: the rounds before it
+	// decide nothing and go on to the next round. Like staffFetchAttempts,
+	// it counts attempts, so the third consecutive failure stops.
+	staffHerdrReadAttempts = 3
 	// staffLockWait is how long a record write waits for the worktree's
 	// exclusion, tried pollInterval apart: a chief send that holds it
 	// refuses at once on staff-active, but chief's removal of a workspace
@@ -57,41 +63,50 @@ const (
 // the details of a stop, for StaffNextOutcome. Each is a fixed name: an
 // output never carries a worker's text or a PR's.
 const (
-	staffNotClaude          = "staff_pane_not_claude"
-	staffFetchFailed        = "fetch_failed"
-	staffGitUnreadable      = "git_unreadable"
-	staffRoutingUnreadable  = "routing_unreadable"
-	staffRowNotClaude       = "staff_row_not_claude"
-	staffPRUnreadable       = "pr_unreadable"
-	staffPRNotOpen          = "pr_not_open"
-	staffBaseNotMain        = "base_not_main"
-	staffCrossRepository    = "cross_repository"
-	staffBranchUnreadable   = "branch_unreadable"
-	staffBranchMismatch     = "branch_mismatch"
-	staffHeadUnreadable     = "head_unreadable"
-	staffHeadMismatch       = "head_mismatch"
-	staffWorkTreeDirty      = fixprReasonWorkTreeDirty
-	staffActiveExists       = nameStaffActive
-	staffActiveUnreadable   = nameStaffUnreadable
-	staffUnfinished         = "unfinished_assignment"
-	staffRecordsUnreadable  = "records_unreadable"
-	staffChiefStopped       = nameStopped
-	staffChiefUnfinished    = "unfinished_send"
-	staffWorkspaceBusy      = "workspace_busy"
-	staffDefsUnreadable     = "definitions_unreadable"
-	staffDefsChanged        = "start_definitions_differ"
-	staffThreadsUnreadable  = fixprReasonThreadsUnreadable
-	staffHistory            = "history"
-	staffRunChanged         = "run_changed"
-	staffPaneAmbiguous      = "pane_ambiguous"
-	staffPaneGone           = "pane_gone"
-	staffSessionChanged     = "session_changed"
+	staffNotClaude         = "staff_pane_not_claude"
+	staffFetchFailed       = "fetch_failed"
+	staffGitUnreadable     = "git_unreadable"
+	staffRoutingUnreadable = "routing_unreadable"
+	staffRowNotClaude      = "staff_row_not_claude"
+	staffPRUnreadable      = "pr_unreadable"
+	staffPRNotOpen         = "pr_not_open"
+	staffBaseNotMain       = "base_not_main"
+	staffCrossRepository   = "cross_repository"
+	staffBranchUnreadable  = "branch_unreadable"
+	staffBranchMismatch    = "branch_mismatch"
+	staffHeadUnreadable    = "head_unreadable"
+	staffHeadMismatch      = "head_mismatch"
+	staffWorkTreeDirty     = fixprReasonWorkTreeDirty
+	staffActiveExists      = nameStaffActive
+	staffActiveUnreadable  = nameStaffUnreadable
+	staffUnfinished        = "unfinished_assignment"
+	staffRecordsUnreadable = "records_unreadable"
+	staffChiefStopped      = nameStopped
+	staffChiefUnfinished   = "unfinished_send"
+	staffWorkspaceBusy     = "workspace_busy"
+	staffDefsUnreadable    = "definitions_unreadable"
+	staffDefsChanged       = "start_definitions_differ"
+	staffThreadsUnreadable = fixprReasonThreadsUnreadable
+	staffHistory           = "history"
+	staffRunChanged        = "run_changed"
+	staffPaneAmbiguous     = "pane_ambiguous"
+	staffPaneGone          = "pane_gone"
+	staffSessionChanged    = "session_changed"
+	// staffHerdrUnreadable is the reason staff-release gives when Herdr
+	// cannot be read; the waits of staff-next name the kind of the failed
+	// read instead (herdrFailure).
 	staffHerdrUnreadable    = "herdr_unreadable"
 	staffTranscript         = "transcript_unreadable"
 	staffAgentsNotWaiting   = "agents_not_waiting"
 	staffRecordsChanged     = "records_changed"
 	staffNothingToRelease   = "nothing_to_release"
 	staffCommandUnbuildable = "command_unbuildable"
+	// The details of a stop on a Herdr read that failed staffHerdrReadAttempts
+	// times in a row, by the kind of the last failure (herdrFailure).
+	staffHerdrFailed           = "herdr_failed"
+	staffHerdrExitStatus       = "herdr_exit_status"
+	staffHerdrTimeout          = "herdr_timeout"
+	staffHerdrOutputUnreadable = "herdr_output_unreadable"
 )
 
 // errStaffRunChanged reports that the staff-active record no longer names
@@ -588,6 +603,9 @@ type staffNext struct {
 	// by the wait record. The wait before a send and the wait for the
 	// assignment's end are counted apart, each against its own limit.
 	waited time.Duration
+	// herdrFails counts the consecutive failed Herdr reads of the poll
+	// rounds of the wait this call is in.
+	herdrFails herdrStreak
 }
 
 // StaffNext takes the next step of the worktree's workflow (the design,
@@ -677,6 +695,27 @@ func (n *staffNext) recheckFailed(err error) (StaffNextOutcome, error) {
 		return n.keep(StaffStopDrift, staffRunChanged), nil
 	}
 	return StaffNextOutcome{}, err
+}
+
+// pollCaller runs the caller recheck of one poll round of a wait. Contract:
+// it returns retry=true when the recheck failed on a Herdr read and the
+// consecutive failures have not reached staffHerdrReadAttempts: that round
+// decides nothing and sends nothing, and the wait goes on to its next round.
+// Every other failure, a mismatch, a changed run, an unreadable record or
+// process list, and the failure that reaches the limit, is returned as it
+// is. It never resets the count: the wait resets it where every Herdr read
+// of a round succeeded. The rechecks under the worktree's exclusion do not
+// go through it: one failure of those refuses.
+func (n *staffNext) pollCaller(ctx context.Context) (retry bool, err error) {
+	err = n.recheckCaller(ctx, n.records)
+	switch {
+	case err == nil:
+		return false, nil
+	case herdrReadRefusal(err) && !n.herdrFails.fail():
+		return true, nil
+	default:
+		return false, err
+	}
 }
 
 // keep is a stop that writes nothing and leaves every record as it is.
@@ -815,15 +854,22 @@ func (n *staffNext) endedRun(ctx context.Context, end StaffRunEnd) (StaffNextOut
 // staff is stopped on a question, checking the caller at each read. A list
 // of the agents that cannot be read ends the wait too: the phase that
 // follows reads the agents again and stops, or waits to its limit, on the
-// same failure, and neither sends without a reading.
+// same failure, and neither sends without a reading. A caller recheck that
+// fails on a Herdr read fewer than staffHerdrReadAttempts times in a row
+// (pollCaller) decides nothing in its round: the list is not read, so the
+// wait does not end on it, and it goes on to the next round.
 func (n *staffNext) awaitNoQuestion(ctx context.Context) error {
 	for {
-		if err := n.recheckCaller(ctx, n.records); err != nil {
+		retry, err := n.pollCaller(ctx)
+		if err != nil {
 			return err
 		}
-		agents, err := n.workerAgents(ctx)
-		if err != nil || len(blockedPanes(agents)) == 0 {
-			return nil
+		if !retry {
+			n.herdrFails.reset()
+			agents, err := n.workerAgents(ctx)
+			if err != nil || len(blockedPanes(agents)) == 0 {
+				return nil
+			}
 		}
 		if err := n.deps.Sleep(ctx, staffPollInterval); err != nil {
 			return err
@@ -1108,20 +1154,27 @@ func destination(agents []Agent, kind paneinput.AgentKind, tree string) (Agent, 
 
 // awaitIdle runs phase 7: it waits until every agent but staff waits for
 // input, and returns them. A question is a waiting_human answer, a wait
-// past staffBeforeSendWait a stop.
+// past staffBeforeSendWait a stop. A caller recheck that fails on a Herdr
+// read fewer than staffHerdrReadAttempts times in a row (pollCaller)
+// decides nothing in its round: the list is not read, and only the limit
+// below can end the round, as it can any round.
 func (n *staffNext) awaitIdle(ctx context.Context) (*StaffNextOutcome, []Agent, error) {
 	for {
-		if err := n.recheckCaller(ctx, n.records); err != nil {
+		retry, err := n.pollCaller(ctx)
+		if err != nil {
 			return nil, nil, err
 		}
-		agents, err := n.workerAgents(ctx)
-		if err == nil {
-			if blocked := blockedPanes(agents); len(blocked) > 0 {
-				out, err := n.waitHuman(ctx, staffWaitBeforeSend, nil, staffProgress{}, blocked)
-				return &out, nil, err
-			}
-			if allWaiting(agents) && n.noBackgroundRuns(ctx, agents) {
-				return nil, agents, nil
+		if !retry {
+			n.herdrFails.reset()
+			agents, err := n.workerAgents(ctx)
+			if err == nil {
+				if blocked := blockedPanes(agents); len(blocked) > 0 {
+					out, err := n.waitHuman(ctx, staffWaitBeforeSend, nil, staffProgress{}, blocked)
+					return &out, nil, err
+				}
+				if allWaiting(agents) && n.noBackgroundRuns(ctx, agents) {
+					return nil, agents, nil
+				}
 			}
 		}
 		if n.waited >= staffBeforeSendWait {
@@ -1561,8 +1614,12 @@ func assignmentCommand(start AssignmentStart) (paneinput.CommandKind, string, er
 // awaitEnd runs phase 11 for the assignment start, then phase 12. Contract:
 // it never reads the worktree's branch or HEAD; a question is a
 // waiting_human answer whose wait record keeps prog; a wait past the step's
-// limit, a pane gone, and a Herdr that cannot be read stop with every record
-// left as it is.
+// limit, a pane gone, and a Herdr list that cannot be read in
+// staffHerdrReadAttempts poll rounds in a row stop with every record left as
+// it is. A round whose caller recheck failed on a Herdr read
+// (pollCaller), or whose list read failed, before that limit decides
+// nothing: it reads no list (or uses none), writes nothing, and goes on to
+// the limit check and the next round.
 func (n *staffNext) awaitEnd(ctx context.Context, start AssignmentStart, prog staffProgress) (StaffNextOutcome, error) {
 	step, _ := parseWorkflowStep(start.Step)
 	limit := staffFixprWait
@@ -1575,29 +1632,39 @@ func (n *staffNext) awaitEnd(ctx context.Context, start AssignmentStart, prog st
 		return o
 	}
 	for {
-		if err := n.recheckCaller(ctx, n.records); err != nil {
+		retry, err := n.pollCaller(ctx)
+		if err != nil {
 			out, err := n.recheckFailed(err)
 			return described(out), err
 		}
-		agents, err := n.workerAgents(ctx)
-		if err != nil {
-			return described(n.keep(StaffStopUnreadable, staffHerdrUnreadable)), nil
-		}
-		if blocked := blockedPanes(agents); len(blocked) > 0 {
-			seq := start.Seq
-			out, err := n.waitHuman(ctx, staffWaitAssignmentEnd, &seq, prog, blocked)
-			return described(out), err
-		}
-		i := slices.IndexFunc(agents, func(a Agent) bool { return a.Pane.String() == start.Pane })
-		if i < 0 {
-			return described(n.keep(StaffStopUnreadable, staffPaneGone)), nil
-		}
-		dest := agents[i]
-		if prog.session != nil && dest.Session != *prog.session {
-			return described(n.keep(StaffStopHumanInput, staffSessionChanged)), nil
-		}
-		if (dest.Status == AgentIdle || dest.Status == AgentDone) && n.backgroundSettled(ctx, dest) && n.stillWaiting(ctx, dest) {
-			break
+		if !retry {
+			agents, err := n.workerAgents(ctx)
+			if err != nil {
+				// The round decides nothing from a list it could not read; the
+				// third failure in a row stops with the kind of this one.
+				n.herdrFails.last = herdrFailureOf(err)
+				if n.herdrFails.fail() {
+					return described(n.keep(StaffStopUnreadable, n.herdrFails.last.detail())), nil
+				}
+			} else {
+				n.herdrFails.reset()
+				if blocked := blockedPanes(agents); len(blocked) > 0 {
+					seq := start.Seq
+					out, err := n.waitHuman(ctx, staffWaitAssignmentEnd, &seq, prog, blocked)
+					return described(out), err
+				}
+				i := slices.IndexFunc(agents, func(a Agent) bool { return a.Pane.String() == start.Pane })
+				if i < 0 {
+					return described(n.keep(StaffStopUnreadable, staffPaneGone)), nil
+				}
+				dest := agents[i]
+				if prog.session != nil && dest.Session != *prog.session {
+					return described(n.keep(StaffStopHumanInput, staffSessionChanged)), nil
+				}
+				if (dest.Status == AgentIdle || dest.Status == AgentDone) && n.backgroundSettled(ctx, dest) && n.stillWaiting(ctx, dest) {
+					break
+				}
+			}
 		}
 		if n.waited >= limit {
 			return described(n.keep(StaffStopTimeout, "")), nil
@@ -2013,3 +2080,66 @@ func (c *staffCall) releaseWorkspace(records WorkspaceRecords, panes []listedPan
 	}
 	return ws[0], nil
 }
+
+// herdrFailure is the kind of a failed Herdr read, for the detail of a stop.
+// The zero value assumes least about the failure.
+type herdrFailure int
+
+const (
+	herdrFailureOther            herdrFailure = iota // none of the others
+	herdrFailureExitStatus                           // herdr exited unsuccessfully
+	herdrFailureTimeout                              // the read passed herdrTimeout
+	herdrFailureOutputUnreadable                     // the output is not of a known shape
+)
+
+// herdrFailureOf classifies err, a failed Herdr read's error, by error type
+// and sentinel only, never by the error's text. The checks run in order: a
+// command stopped by its time limit returns the context error joined with
+// an *cmdrunner.ExitError, so the timeout is looked for before the exit
+// status; a command stopped by cancellation or a signal has exit code -1
+// (and a canceled context), which is not herdr's own exit status.
+func herdrFailureOf(err error) herdrFailure {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return herdrFailureTimeout
+	}
+	if exit, ok := errors.AsType[*cmdrunner.ExitError](err); ok && exit.Code > 0 && !errors.Is(err, context.Canceled) {
+		return herdrFailureExitStatus
+	}
+	if errors.Is(err, errHerdrOutput) || errors.Is(err, cmdrunner.ErrOutputTooLarge) {
+		return herdrFailureOutputUnreadable
+	}
+	return herdrFailureOther
+}
+
+// detail returns the fixed detail name of the kind. A detail is never the
+// output or the error text of herdr.
+func (f herdrFailure) detail() string {
+	switch f {
+	case herdrFailureExitStatus:
+		return staffHerdrExitStatus
+	case herdrFailureTimeout:
+		return staffHerdrTimeout
+	case herdrFailureOutputUnreadable:
+		return staffHerdrOutputUnreadable
+	default:
+		return staffHerdrFailed
+	}
+}
+
+// herdrStreak counts the consecutive poll rounds of one staff-next call
+// whose Herdr reads failed. It starts at zero for each call and is not
+// carried in any record.
+type herdrStreak struct {
+	n    int
+	last herdrFailure // the kind of the last failed list read
+}
+
+// fail counts one failed round and reports whether the streak reached
+// staffHerdrReadAttempts.
+func (s *herdrStreak) fail() bool {
+	s.n++
+	return s.n >= staffHerdrReadAttempts
+}
+
+// reset ends the streak: every Herdr read of the round succeeded.
+func (s *herdrStreak) reset() { s.n = 0 }

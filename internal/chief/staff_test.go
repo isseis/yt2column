@@ -17,6 +17,7 @@ import (
 
 	"github.com/isseis/yt2column/internal/cachelock"
 	"github.com/isseis/yt2column/internal/chief/paneinput"
+	"github.com/isseis/yt2column/internal/cmdrunner"
 )
 
 // The staff tests run one at a time, never in parallel with other tests: a
@@ -1024,5 +1025,58 @@ func TestStaffOutputsCarryNoWorkerText(t *testing.T) {
 		if strings.Contains(content, leakToken) {
 			t.Errorf("record %s holds the worker's text", name)
 		}
+	}
+}
+
+func TestHerdrFailureOf(t *testing.T) {
+	exit := func(code int) error { return &cmdrunner.ExitError{Code: code} }
+	tests := []struct {
+		name   string
+		err    error
+		want   herdrFailure
+		detail string
+	}{
+		{"exit status", exit(1), herdrFailureExitStatus, "herdr_exit_status"},
+		{"timeout", context.DeadlineExceeded, herdrFailureTimeout, "herdr_timeout"},
+		// A command stopped by its time limit returns the context error and
+		// the exit error (exit code -1) together; the timeout wins.
+		{"timeout joined with exit -1", errors.Join(context.DeadlineExceeded, exit(-1)), herdrFailureTimeout, "herdr_timeout"},
+		{"timeout joined with positive exit", errors.Join(context.DeadlineExceeded, exit(2)), herdrFailureTimeout, "herdr_timeout"},
+		{"output shape", fmt.Errorf("%w: no pane", errHerdrOutput), herdrFailureOutputUnreadable, "herdr_output_unreadable"},
+		{"output too large", fmt.Errorf("herdr: %w", cmdrunner.ErrOutputTooLarge), herdrFailureOutputUnreadable, "herdr_output_unreadable"},
+		{"other", errors.New("herdr is gone"), herdrFailureOther, "herdr_failed"},
+		{"canceled joined with exit -1", errors.Join(context.Canceled, exit(-1)), herdrFailureOther, "herdr_failed"},
+		{"exit -1 alone", exit(-1), herdrFailureOther, "herdr_failed"},
+		// Only the cancellation condition separates this from an exit status.
+		{"canceled joined with positive exit", errors.Join(context.Canceled, exit(1)), herdrFailureOther, "herdr_failed"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := herdrFailureOf(tc.err)
+			if got != tc.want {
+				t.Errorf("herdrFailureOf = %d, want %d", got, tc.want)
+			}
+			if d := got.detail(); d != tc.detail {
+				t.Errorf("detail = %q, want %q", d, tc.detail)
+			}
+		})
+	}
+}
+
+func TestHerdrStreak(t *testing.T) {
+	var s herdrStreak
+	for i := 1; i < staffHerdrReadAttempts; i++ {
+		if s.fail() {
+			t.Fatalf("failure %d reached the limit", i)
+		}
+	}
+	s.reset()
+	for i := 1; i < staffHerdrReadAttempts; i++ {
+		if s.fail() {
+			t.Fatalf("failure %d after a reset reached the limit", i)
+		}
+	}
+	if !s.fail() {
+		t.Fatal("the last failure did not reach the limit")
 	}
 }
