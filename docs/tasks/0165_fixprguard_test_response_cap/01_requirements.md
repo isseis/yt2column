@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-12-14 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-15 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -180,3 +180,7 @@
 - **上限による拒否:** 応答の長さが応答の上限を超えたために、読み取りがその応答を受け入れないこと。返す番兵や種類は読み取りごとに決まっており、本タスクでは変えない。
 - **番兵:** 呼び出し側が `errors.Is` で区別するための、パッケージレベルのエラーの値（`docs/translation_glossary.md`）。
 - **最大常駐サイズ:** プロセスが実行中に使った物理メモリの最大値（maximum resident set size）。macOS では `/usr/bin/time -l` が `maximum resident set size` として出す（0156 要件定義書 §6）。
+
+## 変更履歴
+
+- 2026-12-15 承認（isseis、#1420）
