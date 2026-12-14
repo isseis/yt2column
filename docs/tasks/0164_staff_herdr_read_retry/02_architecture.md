@@ -39,15 +39,16 @@
 | `staff.go` の `awaitEnd`（1566-1608 行目） | 照合の失敗はそのまま返し（1578-1580 行目）、一覧の失敗は `herdr_unreadable` で止まる（1582-1585 行目） | §3.4 の待機の 1 回の扱いにする（要件書 F-001・F-002） |
 | `staff.go` の `awaitIdle`（1112-1135 行目） | 照合の失敗はそのまま返す（1114-1116 行目）。一覧の失敗は上限まで読み直す（1118 行目） | 照合の Herdr の失敗だけを §3.4 で扱う。一覧の失敗の扱いは変えない |
 | `staff.go` の `awaitNoQuestion`（819-832 行目） | 照合の失敗はそのまま返す（821-823 行目）。一覧の失敗は待ちを終える（825-827 行目） | 照合の Herdr の失敗だけを §3.4 で扱う。一覧の失敗の扱いは変えない |
-| `staff_ancestry.go` の `staffAncestry.processes`（312-318 行目） | Herdr の失敗を `refuseAncestry(AncestryUnverifiable, "...%v", err)` で包み、元のエラーの型を捨てる | 拒否に、Herdr の読み取りの失敗であることと元のエラーを持たせる（§3.3） |
+| `staff_ancestry.go` の `staffAncestry.processes`（312-318 行目） | Herdr の失敗を `refuseAncestry(AncestryUnverifiable, "...%v", err)` で包み、元のエラーの型を捨てる | 拒否に、Herdr の読み取りの失敗による拒否であることの印（真偽値）を持たせる（§3.3） |
 | `staff_ancestry.go` の `ancestryError`（55-73 行目） | `refusal` と `detail` だけを持つ | Herdr の読み取りの失敗の印を足す（§3.3） |
 | `records.go` の `Protocol` | `14`（29 行目） | 実装の時点の `origin/main` の値 + 1 にする（要件書 AC-16） |
 | `.claude/commands/chief.md` | `--protocol` が 17 か所ある（行の数） | すべてを新しい番号にする（要件書 AC-17） |
 | `.claude/commands/staff.md` | 番号を持つ `--protocol` の呼び出しが 6 か所ある | すべてを新しい番号にする（要件書 AC-17） |
 | `docs/dev/guides/chief_guide.md` | 2 章の値の表がプロトコル番号を持つ | 新しい番号にする（要件書 AC-17） |
 | `docs/dev/chief_architecture.md` の `StaffNextOutput`（5.4.37 節、1069-1123 行目） | 送る前に Herdr を読めないときの読み直しだけを述べる（1122 行目） | 待機中の連続 3 回までの許しと、§3.1 の `detail` の名前と意味を足す（要件書 AC-18） |
+| `docs/dev/chief_architecture.md` の信頼の境界の章（200 行目） | 照合に必要な値を読めないときは拒むと述べる | 待機の各回の照合の Herdr の読み取りの失敗は、連続 3 回に達するまで拒まずに次の回に回ることを足す（要件書 AC-18） |
 
-送る直前と記録を書く直前の照合（`staff.go:1151, 1213, 1270, 1287, 1306, 1741`）は、`recheckCaller` を直接呼び、§3.4 を通らない。そのため一回の失敗でこれまでどおり拒む（要件書 AC-09）。`staff-start` と `staff-release` の照合と読み取り（`staff.go:342, 646, 1859, 1879`、`staff_ancestry.go:401`）も変えない。
+送る直前と記録を書く直前の照合（`staff.go:1151, 1213, 1270, 1287, 1306, 1741`）は、`recheckCaller` を直接呼び、§3.4 を通らない。そのため 1 回の失敗でこれまでどおり拒む（要件書 AC-09）。`staff-next` の呼び出しの初めの照合と `herdr pane list` の読み取り（`staff.go:612, 616, 646`）と、`staff-start` と `staff-release` の照合と読み取り（`staff.go:342, 1859, 1879`、`staff_ancestry.go:401`）も変えない。
 
 ### 2.2. 待機の 1 回の流れ
 
@@ -162,7 +163,7 @@ func (n *staffNext) pollCaller(ctx context.Context) (retry bool, err error)
     -   一覧を読めたら数を 0 に戻し、今の判定に進む（要件書 AC-01）。判定で終わりでなければ、今と同じく上限の確かめと `n.sleep` に進む。
 -   **`awaitIdle`:**
     -   照合が通ったら数を 0 に戻す。一覧の読み取りとその失敗の扱いは今のままである。
-    -   `retry` が真の回は、一覧を読まずに、今の上限の確かめ（1127-1130 行目）と `n.sleep` に進む。
+    -   `retry` が真の回は、一覧を読まずに、今の上限の確かめ（1127-1130 行目）と `n.sleep` に進む。上限を過ぎていれば今の `finishBeforeInput` が走り、排他の中の照合（1151 行目）を通ったときだけ記録を書く（要件書 AC-06・AC-09）。これは今の上限の処理で、失敗の回の判定ではない。
 -   **`awaitNoQuestion`:**
     -   照合が通ったら数を 0 に戻す。一覧の読み取りとその失敗の扱いは今のままである。
     -   `retry` が真の回は、一覧を読まずに、今と同じく待った時間を数えない `n.deps.Sleep` で待つ。人の答えを待つ時間を上限に数えないためである（0149 の AC-25a）。
@@ -201,9 +202,9 @@ N/A。要件書 §4.2 のとおり、`docs/dev/security.md` を適用する条�
     -   1 回か 2 回失敗した後に読めるとき、拒まずに続くこと（要件書 AC-05）。
     -   照合の失敗の回に、一覧が質問の pane を示しても `waiting_human` にならないこと（要件書 AC-06）。
     -   連続 3 回で今の拒否になること（要件書 AC-07）。
-    -   失敗の回の後に、前面のプロセスグループが変わった回は拒み、staff 稼働中の記録が別の run を指す回は `drift` で止まること（要件書 AC-08）。既存の `TestStaffNextChangeDuringWait`（`internal/chief/staff_next_test.go:98`）に、先立つ失敗の回と `awaitEnd` の場合を足す。
+    -   失敗の回の後に、前面のプロセスグループが変わった回は拒み、その回の後に待機の 1 回を読まないこと（照合の回数で確かめる）。staff 稼働中の記録が別の run を指す回は `drift` で止まること（要件書 AC-08）。既存の `TestStaffNextChangeDuringWait`（`internal/chief/staff_next_test.go:98`）に、先立つ失敗の回と `awaitEnd` の場合を足す。
 -   **交互の失敗:** `awaitEnd` で、照合・一覧・照合の順に失敗すると拒否に、一覧・照合・一覧の順に失敗すると停止になること（要件書 AC-11）。失敗・成功・失敗・失敗のように、失敗が合わせて 3 回以上あっても間に成功した回を挟むと止まらないこと（要件書 AC-10）。
--   **送る直前の照合:** 待機の照合が通った後、排他の中の照合で `herdr pane process-info` がちょうど 1 回失敗すると、`not_staff_pane` / `unverifiable` で拒み、何も書かないこと（要件書 AC-09）。既存の `TestStaffNextRecheckBeforeWrite` と `TestStaffNextRecheckAfterPhase9Reads` は前面のプロセスグループの変化を確かめるもので、これに当たらないので、新しく書く。
+-   **送る直前の照合:** 待機の照合が通った後、排他の中の照合で `herdr pane process-info` がちょうど 1 回失敗すると、`not_staff_pane` / `unverifiable` で拒み、何も書かないこと（要件書 AC-09）。待機のループの中から呼ばれる `waitHuman` の照合（1213 行目）で確かめる。`pollCaller` に誤って通しやすいのがこの照合だからである。既存の `TestStaffNextRecheckBeforeWrite` と `TestStaffNextRecheckAfterPhase9Reads` は前面のプロセスグループの変化を確かめるもので、これに当たらないので、新しく書く。
 -   **既存のテスト:** `TestStaffNextResumeWithHerdrUnreadable`（`internal/chief/staff_next_test.go:1103`）の「during the assignment」の場合は、`detail` が `herdr_unreadable` であることを確かめている。失敗が続く場合として、新しい `detail` の名前を確かめるように直す。
 -   **壊しての確かめ:** 実装のときに次を確かめ、結果をコミットメッセージに書く（`CLAUDE.md`「Testing Strategy」）。
     -   `staffHerdrReadAttempts` を 1 にすると、1 回の失敗の後に続くことを確かめるテストが失敗すること。

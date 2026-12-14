@@ -32,7 +32,7 @@
 
 -   `internal/chief/staff.go`:
     -   待ちの定数は 28-42 行目にあり、`staffFetchAttempts = 3`（34 行目）がある。`detail` の名前は 59-98 行目にあり、`staffHerdrUnreadable`（89 行目）を使うのは、`awaitEnd` の 1584 行目と `staff-release` の 1881 行目の 2 か所である（`git grep -n staffHerdrUnreadable`。定義を含めて 3 行）。
-    -   `recheckCaller`（659 行目）を呼ぶのは 10 か所ある。待機のループの中は、`awaitNoQuestion` の 821 行目、`awaitIdle` の 1114 行目、`awaitEnd` の 1578 行目の 3 か所である。残りの 1151・1213・1270・1287・1306・1741 行目は、排他の中で `held.WorkspaceRecords` を渡す照合で、本タスクでは変えない（`02_architecture.md` §2.1）。
+    -   `recheckCaller`（659 行目）を呼ぶのは 9 か所ある。待機のループの中は、`awaitNoQuestion` の 821 行目、`awaitIdle` の 1114 行目、`awaitEnd` の 1578 行目の 3 か所である。残りの 1151・1213・1270・1287・1306・1741 行目は、排他の中で `held.WorkspaceRecords` を渡す照合で、本タスクでは変えない（`02_architecture.md` §2.1）。
     -   `workerAgents`（696 行目）を呼ぶのは、821 行目の後の 824 行目（`awaitNoQuestion`）、1117 行目（`awaitIdle`）、1352 行目（`readyToSend`）、1582 行目（`awaitEnd`）である。変えるのは 1582 行目の扱いだけである。
     -   `awaitNoQuestion` は待ちに `n.deps.Sleep` を直接使い、待った時間を数えない（828 行目）。`awaitIdle` と `awaitEnd` は `n.sleep`（688 行目）で数える。
 -   `internal/chief/staff_ancestry.go`:
@@ -110,7 +110,7 @@
     -   [ ] `/runplan` が取得した `origin/main` の `internal/chief/records.go` の `Protocol` の値を読み、その値 + 1 を新しい番号にする（`CLAUDE.md`「Protocol numbers」）。
     -   [ ] `Protocol` の定数を新しい番号にする（要件書 AC-16）。
     -   [ ] `.claude/commands/chief.md` と `.claude/commands/staff.md` のすべての `--protocol`（`git grep -- '--protocol'` で、chief を呼ぶ定義がほかにないことも確かめる）と、`docs/dev/guides/chief_guide.md` の 2 章の値の表を、新しい番号にする（要件書 AC-17）。
-    -   [ ] `docs/dev/chief_architecture.md` の `StaffNextOutput` の節（5.4.37 節。1122 行目の段落）に、待機中の Herdr の読み取りの失敗を連続 3 回まで許すこと、一覧の失敗で止めたときの 4 つの `detail` の名前と意味、照合の連続の失敗が今の拒否になることを足す（要件書 AC-18）。
+    -   [ ] `docs/dev/chief_architecture.md` の `StaffNextOutput` の節（5.4.37 節。1122 行目の段落）に、待機中の Herdr の読み取りの失敗を連続 3 回まで許すこと、一覧の失敗で止めたときの 4 つの `detail` の名前と意味、照合の連続の失敗が今の拒否になることを足す。信頼の境界の章の照合の段落（200 行目）に、待機の各回の照合の Herdr の読み取りの失敗は連続 3 回に達するまで拒まずに次の回に回り、その回には何も送らないことを足す（要件書 AC-18）。
     -   [ ] `make doc-guard` を走らせ、通ることを確かめる。
 -   **完了条件:** 定数、定義、ガイドの番号が等しく、`make doc-guard` が通る。
 
@@ -186,7 +186,7 @@
 | AC-15 | `staff-release` の `herdr_unreadable` を変えない | `test` | `internal/chief/staff_next_test.go::TestStaffReleaseEdges`（`herdr agent list` が失敗すると `reason` が `herdr_unreadable` になる場合を足す） | 1-4 |
 | AC-16 | プロトコル番号を `origin/main` の値 + 1 にする | `static` | マージのときに `mergepr` が `origin/main` の値 + 1 であることを確かめる（`CLAUDE.md`「Protocol numbers」）。実装の時点の値は PR のレビューで読む | 1-5 |
 | AC-17 | 定義の `--protocol` とガイドの値の表が定数と等しい | `test` | `cmd/chief/docs_test.go::TestDocumentedProtocolMatches`、`cmd/chief/docs_test.go::TestGuideProtocolMatchesTool`（どちらも既存） | 1-5 |
-| AC-18 | `chief_architecture.md` が新しい振る舞いと `detail` を述べる | `manual` | PR のレビューで `StaffNextOutput` の節を読む | 1-5 |
+| AC-18 | `chief_architecture.md` が新しい振る舞いと `detail` を述べる | `manual` | PR のレビューで `StaffNextOutput` の節と信頼の境界の章の照合の段落を読む | 1-5 |
 
 ## 8. 完了基準 (Success Criteria)
 
