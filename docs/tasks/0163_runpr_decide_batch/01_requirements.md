@@ -21,7 +21,7 @@
 
 親 issue #1379 は、過去の `/runpr` のトランスクリプトを集計し、所要時間の大半がモデルの往復の積み重ねであることを示した。その原因の 1 つとして、#1382 は「`decide` を 1 回の `/runpr` あたり約 9 回呼ぶ」ことを挙げる。今の呼び出し方には、次の性質がある。
 
--   **`/runpr` が `decide` を呼ぶ箇所:** 次の表のとおりである。どの呼び出しも、起動スクリプトを `origin/main` から取り出して走らせる 3 行の形をとる（`.claude/commands/_lib/decide-tool.md:33-41`）。
+-   **`/runpr` が `decide` を呼ぶ箇所:** 次の表のとおりである。どの呼び出しも、起動スクリプトを `origin/main` から取り出して走らせる 3 行の形をとる（`.claude/commands/_lib/decide-tool.md:33-41`）。ただし、状態チェック（`worktree-state`）の、1 回のレビューの実行の中の 2 回目以降の呼び出しは、最初の呼び出しが解決したコミットを使い、`git rev-parse` を除いた 2 行の形をとる（`.claude/commands/_lib/decide-tool.md:22-24`・`:150-158`）。
 
     | 場面 | 呼ぶもの | 場所 |
     |---|---|---|
@@ -31,7 +31,7 @@
     | ステップ 3 のエスカレーションの COVERAGE | `review-records coverage` | `.claude/commands/runpr.md:926-967` |
     | ステップ 4 のマージの質問のラウンドごとの COVERAGE の求め直し（エスカレーションの COVERAGE と同じ手順） | `review-records coverage` | `.claude/commands/runpr.md:1436-1446` |
     | 手動の PR レビューの状態が変わった後や、依頼した PR レビューが終わった後の、ステップ 3 への戻り（エスカレーションを走らせ直す） | `review-records coverage` | `.claude/commands/runpr.md:1064-1070`・`:1699-1706` |
-    | 上位モデルのワーカーの起動の前と終わり、その後の commit の直前（エスカレーションとマージの前のクロスチェック） | `worktree-state`（状態チェック） | `.claude/commands/_lib/decide-tool.md:134-191`、`.claude/commands/_lib/pr-review-escalation.md` の Procedure の 2 |
+    | モデルを固定したワーカー（エスカレーションでは上位モデルの役割、マージの前のクロスチェックでは PR の種類の役割）の起動の前と終わり、およびマージの前のクロスチェックの commit の直前 | `worktree-state`（状態チェック） | `.claude/commands/_lib/decide-tool.md:134-191`、`.claude/commands/_lib/pr-review-escalation.md` の Procedure の 2、`.claude/commands/_lib/cross-check-review.md` の「Entry 5: merge gate」と「The state check」 |
 
 -   **呼び出しの内訳:** 2026-12-14 に、この作業の機械に残る Claude Code のトランスクリプト（`~/.claude/projects/` の下の `*.jsonl`）を数えた。最初の数え方は、同じ呼び出しを、トランスクリプトの中で重ねて記録された回数だけ数えていた（1 回の呼び出しが 3 回に数えられていた）。クロスチェックの部分レビューのワーカーが読み取りだけで数え直した結果は次のとおりである。マージの前のクロスチェックができた 2026-12-07 以降の 17 回の実行で、1 回の実行あたり、`worktree-state` が約 5.9 回、`review-records coverage` が約 1.2 回、`review-records merge-gate` が約 1.1 回、`review-records merge-reference` が約 0.2 回、計約 8.5 回だった。issue #1382 が挙げた数（9 回の実行で 78 回、1 回の実行あたり約 9 回）とも近い。本書の作者は記録を読み直せなかったので（許可の確認で止められた）、この数え直しは確かめていない。
 
@@ -86,11 +86,11 @@
 -   その際、COVERAGE の値と、`/runpr` の判断の規則を変えない。ただし、次の場合は例外として、今と結果が違いうる。どれも、`merge-gate` と、省いた `coverage` のあいだ（同じ通過の中の数秒）に起きた場合に限る。
     -   今なら `coverage` が一時的な理由（一時ディレクトリが作れないなど）で失敗して COVERAGE が `PARTIAL` になる場合は、成功したときの値である `ALL` になる。
     -   今なら `coverage` の起動スクリプトが終了コード `3`（ビルドできない）を返して手順が止まる場合は、止まらずに進む。
-    -   `coverage` の判定は、4 つの値と `origin/main` のコミットのほかに、ref・オブジェクトのデータベース・git の設定にもよる（`internal/decide/review_records.go` の冒頭の注記）。これらが変われば、今なら `PARTIAL` になりうる場合に `ALL` になる。
+    -   `coverage` の判定は、4 つの値と `origin/main` のコミットのほかに、ref・オブジェクトのデータベース・リポジトリの `info/attributes`・git の設定にもよる（`internal/decide/review_records.go` の冒頭の注記）。これらが変われば、今なら `PARTIAL` になりうる場合に `ALL` になる。
 
 ### 2.2. スコープ (In Scope)
 
--   `runpr.md` のステップ 3 の、マージの前のクロスチェックの条件とエスカレーションの COVERAGE の記述の変更。
+-   `runpr.md` のステップ 3 の、マージの前のクロスチェックの冒頭の実行ごとの値の宣言と条件、およびエスカレーションの COVERAGE の記述の変更。
 -   `docs/dev/guides/review_system.md` の記述のうち、この変更で正しくなくなるものの修正（[ADR-0013](../../dev/adr/0013-review-setup.md) の決定 2）。
 
 ### 2.3. スコープ外 (Out of Scope)
@@ -119,7 +119,7 @@
     -   その `merge-gate` に渡した LAST_REVIEWED・HEAD・PLAN・SIDE が、エスカレーションが `coverage` に渡すはずの値とそれぞれ等しい。
     -   その `merge-gate` の呼び出しで起動スクリプトに渡した `origin/main` のコミットが、エスカレーションが `git fetch origin main` の後に解決した `origin/main` のコミットと等しい。
     -   エスカレーションが今と同じく比べる 2 つの値、PR の head と `git rev-parse HEAD` が等しい。
-- **AC-02**: AC-01 の条件のどれかが成り立たないとき、またはそれを確かめるための値（`merge-gate` の出力、渡した値、`origin/main` のコミット）のどれかが、同じ通過の中のツールの結果として一字一句そのまま残っていないとき（会話の要約から読んだ値を含む）は、今のとおり `coverage` を呼んで COVERAGE を求める。
+- **AC-02**: AC-01 の条件のどれかが成り立たないとき、またはそれを確かめるための値（`merge-gate` の出力、渡した値、`origin/main` のコミット）のどれかが、同じ通過の中のツールの結果として一字一句そのまま残っていないとき（会話の要約から読んだ値を含む）は、`SKIP none` を使わず、今のエスカレーションの COVERAGE の手順（`.claude/commands/runpr.md:926-967`）のとおりに COVERAGE を求める。つまり、PR の head と `git rev-parse HEAD` が違うときや、`origin/main` のコミットを解決できないときは、今のとおり `coverage` を呼ばずに COVERAGE を `PARTIAL` と読み、それ以外のときは `coverage` を呼ぶ。
 - **AC-03**: AC-01 で `ALL` とした COVERAGE は、エスカレーションの推奨と報告で、`coverage` が `ALL` を出したときと同じに扱い、出どころを示さない。
 
 #### F-002: 判定と判断の規則を変えない
@@ -128,7 +128,7 @@
 
 **Acceptance Criteria**:
 - **AC-04**: `decide`（`cmd/decide`・`internal/decide`）と起動スクリプトのファイルを変えない。
-- **AC-05**: `runpr.md` の差分は、ステップ 3 のマージの前のクロスチェックの条件とエスカレーションの COVERAGE の記述のうち、AC-01・AC-02 の条件と、`merge-gate` の結果と使い回しのための値を持っておくこと、およびそれらを説明する文に限る。`docs/dev/guides/review_system.md` の差分は、この変更で正しくなくなる記述の修正に限る。どの記述を直すかは設計で決める（[design_handoff.md](design_handoff.md) の H-03）。`_lib/cross-check-review.md`・`_lib/pr-review-escalation.md`・`_lib/decide-tool.md` の差分はない。
+- **AC-05**: `runpr.md` の差分は、ステップ 3 のマージの前のクロスチェックの冒頭の実行ごとの値の宣言と条件、およびエスカレーションの COVERAGE の記述のうち、AC-01・AC-02 の条件と、`merge-gate` の結果と使い回しのための値を持っておくこと、およびそれらを説明する文に限る。`docs/dev/guides/review_system.md` の差分は、この変更で正しくなくなる記述の修正に限る。どの記述を直すかは設計で決める（[design_handoff.md](design_handoff.md) の H-03）。`_lib/cross-check-review.md`・`_lib/pr-review-escalation.md`・`_lib/decide-tool.md` の差分はない。
 - **AC-06**: 次の規則は今と変えない。
     -   `SKIP none`・`SKIP own-fixes`・`REVIEW`・`WHOLE` の読み方と、それぞれでクロスチェックを走らせるかどうか。
     -   COVERAGE の `ALL`・`PARTIAL <n>`・`PARTIAL`（数なし）の読み方と、推奨への写し方。
@@ -145,11 +145,11 @@
 ### 4.2. セキュリティ (Security)
 
 -   `docs/dev/security.md`: N/A。外部のコマンド（`yt-dlp`）・API キー・キャッシュ・LLM API・記事に埋め込む信頼できないテキストのどれにも触れないためである。
--   判定のツールの守り（`origin/main` からビルドし、ブランチのコードで判定しないこと。[ADR-0014](../../dev/adr/0014-deterministic-checks-in-go.md) の決定 1）は変えない。COVERAGE の `ALL` は、今と同じく `origin/main` からビルドした判定のツールの出力からだけ決まる。違うのは、その出力が新しい呼び出しではなく、セッションの文脈に残っている前の `merge-gate` の出力であることである。その出力は同じ通過の中のツールの結果としてだけ使い、作業ツリーやブランチのコードが書き換えられるファイルには置かず、そう確かめられないときは呼び直す（AC-02）。ブランチが判定を変えられないという ADR-0014 の決定 1 の守りは、これで保たれる。
+-   判定のツールの守り（`origin/main` からビルドし、ブランチのコードで判定しないこと。[ADR-0014](../../dev/adr/0014-deterministic-checks-in-go.md) の決定 1）は変えない。COVERAGE の `ALL` は、今と同じく `origin/main` からビルドした判定のツールの出力からだけ決まる。違うのは、その出力が新しい呼び出しではなく、セッションの文脈に残っている前の `merge-gate` の出力であることである。その出力は同じ通過の中のツールの結果としてだけ使い、作業ツリーやブランチのコードが書き換えられるファイルには置かず、そう確かめられないときは使わずに今の手順で COVERAGE を求める（AC-02）。ブランチが判定を変えられないという ADR-0014 の決定 1 の守りは、これで保たれる。
 
 ### 4.3. 信頼性・可用性 (Reliability/Availability)
 
--   AC-01 の条件を確かめられないときは、すべて `coverage` を呼ぶ側に倒す（AC-02）。2.1 の例外を除き、誤って `ALL` とすることはない。
+-   AC-01 の条件を確かめられないときは、すべて `SKIP none` を使わず、今の手順で COVERAGE を求める側に倒す（AC-02）。2.1 の例外を除き、誤って `ALL` とすることはない。
 
 ### 4.4. 互換性 (Compatibility)
 
