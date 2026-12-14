@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-12-14 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-14 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -247,3 +247,7 @@
 -   **末尾:** squash コミットの本文のうち、モデルが最後に書く部分（`Closes #N` の行とトレーラー）。
 -   **往復:** モデルがツールを呼び、その結果を受け取るまでの 1 回。同じ応答の中で並べて呼んだ呼び出しは、1 往復に数える。
 -   用語は `docs/translation_glossary.md` と統一する。
+
+## 変更履歴
+
+- 2026-12-14 承認（isseis、#1414）
