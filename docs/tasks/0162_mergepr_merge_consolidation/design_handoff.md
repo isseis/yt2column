@@ -48,16 +48,16 @@
 
 **なぜ重要か:** 並べて呼ぶ指示が読み落とされると、往復が 1 つ残る。同じ応答で 2 つのツール呼び出しを出せるかはハーネスとモデルによる。`_lib/harness.md` の「1 つのコマンド」の制約は `long-run` の入力だけのもので、`shell-run` は `&&` でつないだ行を走らせられる（件名の確かめ自体が `&&` でつないだ 3 つのコマンドである）。ただし Antigravity では、`_lib/harness-antigravity.md` の 4 節の規則 2〜4 が、昇格したコマンドに別のコマンドをつなぐことと、前方一致の承認を崩す `$(...)` や変数の展開を避けるよう求める。linked worktree で `mergepr` を昇格して走らせるとき、件名の確かめをつなげるかを確かめる必要がある。
 
-**候補:** 件名の確かめと組み立ての呼び出しを `&&` でつないだ 1 つの `shell-run` として書き、どちらで止まったかが出力で分かるようにする。どちらかが通らなければ、件名か部品を直して、両方を呼び直す。Antigravity の規則 2〜4 に合わないときは、ハーネスごとの書き分けか、往復が 1 つ残ることを受け入れるかを設計で決める。
+**候補:** 件名の確かめと組み立ての呼び出しを `&&` でつないだ 1 つの `shell-run` として書き、どちらで止まったかが出力で分かるようにする。どちらかが通らなければ、件名か部品を直して、両方を呼び直す。Antigravity の規則 2〜4 に合わないときは、ハーネスごとに書き分ける。どの書き方でも同じ往復にできないときは、AC-16 を変える判断の変更として人に尋ねる。
 
 **関連:** AC-16、AC-27
 
 ## H-06: ガードのテストと例外の文の直し方
 
-**論点:** `cmd/mergepr/docs_test.go` は、文書に書いた `mergepr` の呼び出しが解析できることと、一覧にない呼び出しがないことを確かめている（`TestDocumentedInvocationsParse` の `definitionCalls` と `placeholderValues`、`--protocol` を見る `TestDocumentedProtocolMatches`）。`TestUnlistedCommandLines` は `mergemain.md` だけを見る。消したサブコマンドを書いた文書の行と、新しい呼び出しを、これらのテストにどう合わせるかを決める必要がある。`CLAUDE.md` の「Declare, don't infer」の `mergepr` の例外も、`paragraph` と `check-body` の名前を挙げている（AC-30）。
+**論点:** `cmd/mergepr/docs_test.go` の `TestDocumentedInvocationsParse` は、文書に書いた `mergepr` の呼び出しが解析できることと、各定義が `definitionCalls` に挙げたサブコマンドの呼び出しをどれも書いていること（`cmd/mergepr/docs_test.go:35-43`・`:174-180`）を確かめる。`--protocol` は `TestDocumentedProtocolMatches` が見る。一覧にない行を見つける行のガードを文書に当てるのは `TestMergemainCommandLinesAreListed` で、`mergemain.md` だけを見る（`:638-642`）。`mergepr.md` と `runpr.md` に残った `paragraph` や `check-body` の呼び出しは、解析が使い方の誤りを返すことでしか見つからず、地の文での言及を確かめるテストはない。消したサブコマンドを書いた文書の行と、新しい呼び出しを、これらのテストにどう合わせるかを決める必要がある。`CLAUDE.md` の「Declare, don't infer」の `mergepr` の例外も、`paragraph` と `check-body` の名前を挙げている（AC-30）。
 
 **なぜ重要か:** テストが残った古い呼び出しを見落とすと、文書が知らないサブコマンドを呼び、実行の時に使い方の誤りで止まる。
 
-**候補:** 呼び出しの一覧から 2 つのサブコマンドを外し、組み立ての呼び出しと `prepare` のやり直しの指定を足す。
+**候補:** `definitionCalls` から 2 つのサブコマンドを外し、組み立てのサブコマンドを足す。`prepare` のやり直しの指定は、`placeholderValues` と解析で確かめる。
 
 **関連:** F-003、AC-13、AC-28、AC-30
