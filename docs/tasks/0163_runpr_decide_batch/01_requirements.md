@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-12-14 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-14 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -173,3 +173,7 @@
 -   **起動スクリプト:** `.claude/commands/_lib/decide-launcher.sh`。
 -   **マージの前のクロスチェック:** `/runpr` がマージの質問の前に行うクロスチェックの部分レビュー（`_lib/cross-check-review.md` の「Entry 5: merge gate」）。
 -   **状態チェック:** レビューのワーカーの前後で `worktree-state` が測る作業ツリーの状態の比べ（`_lib/cross-check-review.md` の「The state check」）。
+
+## 変更履歴
+
+- 2026-12-14 承認（isseis、#1415）
