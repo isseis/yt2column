@@ -83,7 +83,7 @@
 -   **CI の待機は、`--head` を比べのもとにする:** `--for ci` は `--head` を必須とし、比べのもとにする head を GitHub から読まない（3.2）。
     -   理由: 今の CI の待機は、PR の状態を確かめた head を `--head` に渡して読む（`.claude/commands/runpr.md:811-822`）。`wait` もこれに固定する（要件 2.1）。
 -   **要件 AC-12 の止まる結果とメンションが同じラウンドで起きたときは、`mention` を返す（要件 AC-12）:** 止まる結果は、`review-state` のものも、`headMatch` の `undecided`（`base-rejected`・`no-item-head`）も含む。要件 AC-12 の最後の段落の優先順（本 AC を AC-11 より先にする）と、同じ AC の 1（`mentions` が当たれば `review-state` の規則を当てない）は、この場面で食い違う。本書は 1 に合わせ、AC-12 のどの止まる結果よりもメンションを先にする（3.3）。
-    -   理由: 今の `runpr.md` も `mentions` を先に確かめる（`.claude/commands/runpr.md:637-664`）。利用者が続けると答えれば、続きの呼び出しの最初のラウンドで止まる結果を読んで戻るので、止まり方は失われない。要件を承認した人の意図と合うかは、PR のレビューで確かめてもらう。
+    -   理由: 今の `runpr.md` も `mentions` を先に確かめる（`.claude/commands/runpr.md:637-664`）。利用者が続けると答えれば、`runpr.md` は呼び直す前に、同じ出力の `last` に止まる規則を当てる（6.2）。同じラウンドで読んだ止まる結果は、続きの呼び出しで読み直したときに消えていても失われない。今の `runpr.md` も、続けると答えた後に、同じ読み取りに `review-state` の止まる規則を当てている（`.claude/commands/runpr.md:629-681`）。要件を承認した人の意図と合うかは、PR のレビューで確かめてもらう。
 -   **前の待機のトークンを続きとして渡す誤りは検出しない（要件 AC-21）:** トークンに期限を置かない。始まりとして呼ぶべきときに、同じ PR と同じ値の前の待機のトークンで続きとして呼ぶと、前の待機の始まりの状態と使った上限を引き継ぐ。要件 4.2・4.3 が受け入れた 2 つの場合に加えて、本書が受け入れる 3 つ目の場合である（3.6、5.2）。
     -   理由: 期限を置くと、正しい続きの呼び出しが、呼び出しと呼び出しの間の時間（利用者への質問など）で拒否されうる。誤りの結果は、今より長く待つか早く止まるかで、メンションの確認を飛ばす経路にはならない。要件を承認した人の意図と合うかは、PR のレビューで確かめてもらう。
 -   **`runpr.md` は、決まった文字だけから成る URL だけを確かめ済みの URL に足す（要件 AC-24 からの逸れ）:** 利用者が続けると答えたメンションの URL が、英数字と `:`・`/`・`.`・`_`・`#`・`-` 以外の文字を含むときは、止まって報告する（6.1、6.2）。要件 2.3 が挙げる止まり方の変化にはない、新しい止まり方である。
@@ -382,11 +382,11 @@ GitHub を呼ばない純粋な関数（`JudgeWaitRound`）である。
 -   AC-07
 -   完了
 
-本書は、この順を、上の 1〜5 の順の中で当てるものと読む。たとえば、`review-state` の止まる結果と、`mentions` の AC-11 が同じラウンドで起きたとする。このときは、1 で `mention` を返し、2 は当てない。`headMatch` の `undecided`（`base-rejected`・`no-item-head`）と AC-11 が同じラウンドで起きたときも、1 で `mention` を返し、4 は当てない。理由は、同じ AC-12 の 1 が「`mentions` の規則のどれかが当たれば、`review-state` の規則は当てない」と定めており、今の `runpr.md` も `mentions` を先に確かめているためである（`.claude/commands/runpr.md:637-664`）。`runpr.md` がメンションの後に続けると決めれば、続きの呼び出しの最初のラウンドで、止まる結果を読んで戻る。この読み方では、本 AC の止まる結果が AC-11 と同じラウンドで起きたとき、本 AC を AC-11 より先にしない。要件の 2 つの文はこれらの場面で食い違うので、本書は AC-12 の 1 と今の `runpr.md` の順に合わせた（1.2）。
+本書は、この順を、上の 1〜5 の順の中で当てるものと読む。たとえば、`review-state` の止まる結果と、`mentions` の AC-11 が同じラウンドで起きたとする。このときは、1 で `mention` を返し、2 は当てない。`headMatch` の `undecided`（`base-rejected`・`no-item-head`）と AC-11 が同じラウンドで起きたときも、1 で `mention` を返し、4 は当てない。理由は、同じ AC-12 の 1 が「`mentions` の規則のどれかが当たれば、`review-state` の規則は当てない」と定めており、今の `runpr.md` も `mentions` を先に確かめているためである（`.claude/commands/runpr.md:637-664`）。`wait` が `mention` で戻ったときも、`last` はそのラウンドで読んだ `review-state` と `headMatch` を持つ。`runpr.md` がメンションの後に続けると決めれば、呼び直す前に、同じ出力の `last` に止まる規則を当てる（6.2）。そのため、同じラウンドの止まる結果は、続きの呼び出しで読み直したときに消えていても失われない。この読み方では、本 AC の止まる結果が AC-11 と同じラウンドで起きたとき、本 AC を AC-11 より先にしない。要件の 2 つの文はこれらの場面で食い違うので、本書は AC-12 の 1 と今の `runpr.md` の順に合わせた（1.2）。
 
 **判定の表にない結果:** `ci-checks` の `state` や `review-state` の `state` に判定の表にない値があるときは、`stop-result` を返す。型が列挙なので、今の読み取りからは生じない。
 
-**CI の `finished` と新しいスレッド:** CI が終わったラウンドで `list` を読んでいないか、`list` が読み直す対象の失敗だったときも、`finished` で戻る。最後の `list` の読み取りより後に開いたスレッドは、今と同じく、マージゲートの条件の読み直し（`.claude/commands/runpr.md:844-854`）で気づく。`runpr.md` は、CI の `finished` を「新しいスレッドがない」と読まない。
+**CI の `finished` と新しいスレッド:** 完了は判定の最後に当てる（上の 5、要件 AC-12）。そのため、CI が終わったラウンドで `list` が読み直す対象の失敗だったときは、3 で読み直しになり、`finished` では戻らない（要件 AC-15）。`finished` で戻るのは、そのラウンドで `list` を読んでいないか、`list` を読めて既知でないスレッドの ID がなかったときである。`list` は 2 分ごとに読むので、`list` が読み直す対象の失敗だったラウンドの次のラウンドは、ふつう `list` を読まずに `finished` で戻る。そのときの `last.items.list` は、読み直した失敗の結果である（6.2 の場面 B）。最後の `list` の読み取りより後に開いたスレッドは、今と同じく、マージゲートの条件の読み直し（`.claude/commands/runpr.md:844-854`）で気づく。`runpr.md` は、CI の `finished` を「新しいスレッドがない」と読まない。
 
 **読み直しを選んだラウンドの後:** 判定が読み直しのときは、待機全体の上限（3.6）を確かめる。上限に達していれば `wait-limit` で戻り、そうでなければ読み直す。上限で戻るのは、そのラウンドがどの戻る条件も満たさないときだけである（要件 AC-12 の最後の文）。
 
@@ -938,7 +938,7 @@ flowchart TD
 | `returned` | 次の手 | 今の規則 |
 |---|---|---|
 | `finished` | `last.items.review-state` を「Non-stopping outcomes once nothing is waiting」で読み、`LAST_REVIEWED` へ進む | `.claude/commands/runpr.md:697-705` |
-| `mention` | `last.items.mentions` を「Mentions by other accounts」で読む。止まるか、利用者に尋ねる。続けるときは、答えた URL を `<approved-urls>` に足して、続きとして呼び直す。答えた URL が 6.1 の文字だけから成らないときは、足さずに止まって報告する（1.2） | `:644-664` |
+| `mention` | `last.items.mentions` を「Mentions by other accounts」で読む。止まるか、利用者に尋ねる。続けるときは、呼び直す前に、同じ出力の `last.items.review-state` と `last.headMatch` に、`stop-result` の行の止まる規則（「Errors and immediate stops」と `headMatch` の表）を当てる。当たれば、その規則で止まって報告する（3.3）。当たらなければ、答えた URL を `<approved-urls>` に足して、続きとして呼び直す。答えた URL が 6.1 の文字だけから成らないときは、足さずに止まって報告する（1.2） | `:629-681` |
 | `stop-result` | `last.items` を「Mentions by other accounts」と「Errors and immediate stops」の止まる規則、または `headMatch` の表に当て、当たった規則で止まって報告する | `:637-681`・`:118-125` |
 | `call-limit` | 続きとして呼び直す | （新しい） |
 | `wait-limit`（`call-failed`） | 今の 15 分の規則で止まって報告する。`limitItem` が `mentions` なら `reason` と `stage`、`review-state` なら「Manual PR review stops」、`base-head` なら `headMatch` の表の `base-call-failed` の報告 | `:640-643`・`:683-687`・`:123` |
@@ -962,7 +962,7 @@ flowchart TD
 | `returned` | 次の手 | 今の規則 |
 |---|---|---|
 | `finished` | `last.items.review-state` の選んだ行の `state` が `completed` なら、ステップ 3 の「LAST_REVIEWED」から戻る。それ以外は「Manual PR review stops」で止まって報告する | `:1699-1716` |
-| `mention` | 場面 A と同じ | `:1675-1677` |
+| `mention` | 場面 A と同じ。続けるときに当てる止まる規則は、本場面の `stop-result` の行の「Manual PR review stops」と `headMatch` の表である | `:1675-1677` |
 | `stop-result` | 「Manual PR review stops」、メンションの止まる規則、または `headMatch` の表で止まって報告する | `:1686-1691`・`:1723-1747` |
 | `request-replaced` | 別の依頼が重なったとして止まって報告する | `:1697-1698` |
 | `call-limit` | 続きとして呼び直す | （新しい） |
