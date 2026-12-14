@@ -557,6 +557,7 @@ flowchart TD
     SECTION["16. 節のファイルを書く"]
     WRITEQ{"17. 書き込みの確認"}
     PUSH["18. relay-section・relay-push"]
+    SECONLY["18. relay-section のみ<br>（push を飛ばす）"]
 
     CHECK --> ASK --> MAT --> PROMPT --> EXT --> TAKE --> COUNT --> JUDGE --> SELECT
     SELECT -->|"直す指摘あり"| FIX --> CHANGES
@@ -565,9 +566,12 @@ flowchart TD
     CONFIRM -->|"はい"| COMMIT
     CONFIRM -->|"いいえ（修正を戻す）"| CHANGES
     CHANGES -->|"confirm なし"| COMMIT
-    COMMIT --> SECTION --> WRITEQ --> PUSH
+    CHANGES -->|"直す指摘が残らない"| SECTION
+    COMMIT --> SECTION --> WRITEQ
+    WRITEQ -->|"はい（直す指摘あり）"| PUSH
+    WRITEQ -->|"はい（直す指摘なし）"| SECONLY
 
-    class CHECK,PROMPT,TAKE,CHANGES,COMMIT,SECTION,PUSH determ
+    class CHECK,PROMPT,TAKE,CHANGES,COMMIT,SECTION,PUSH,SECONLY determ
     class MAT,JUDGE,FIX agent
     class ASK,EXT,COUNT,SELECT,CONFIRM,WRITEQ human
 
