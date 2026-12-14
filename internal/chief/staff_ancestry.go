@@ -323,11 +323,11 @@ func (a staffAncestry) ancestors(ctx context.Context) (map[int64]struct{}, error
 func (a staffAncestry) processes(ctx context.Context, pane PaneID) (processInfo, error) {
 	info, err := a.herdr.processes(ctx, pane)
 	if err != nil {
-		refusal := refuseAncestry(AncestryUnverifiable, "herdr pane process-info of %s: %v", pane, err)
-		if e, ok := errors.AsType[*ancestryError](refusal); ok {
-			e.herdrRead = true
+		return processInfo{}, &ancestryError{
+			refusal:   AncestryUnverifiable,
+			detail:    fmt.Sprintf("herdr pane process-info of %s: %v", pane, err),
+			herdrRead: true,
 		}
-		return processInfo{}, refusal
 	}
 	return info, nil
 }

@@ -1079,4 +1079,7 @@ func TestHerdrStreak(t *testing.T) {
 	if !s.fail() {
 		t.Fatal("the last failure did not reach the limit")
 	}
+	if !s.fail() {
+		t.Fatal("a failure past the limit did not reach it")
+	}
 }

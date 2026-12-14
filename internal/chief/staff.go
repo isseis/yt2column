@@ -63,46 +63,47 @@ const (
 // the details of a stop, for StaffNextOutcome. Each is a fixed name: an
 // output never carries a worker's text or a PR's.
 const (
-	staffNotClaude         = "staff_pane_not_claude"
-	staffFetchFailed       = "fetch_failed"
-	staffGitUnreadable     = "git_unreadable"
-	staffRoutingUnreadable = "routing_unreadable"
-	staffRowNotClaude      = "staff_row_not_claude"
-	staffPRUnreadable      = "pr_unreadable"
-	staffPRNotOpen         = "pr_not_open"
-	staffBaseNotMain       = "base_not_main"
-	staffCrossRepository   = "cross_repository"
-	staffBranchUnreadable  = "branch_unreadable"
-	staffBranchMismatch    = "branch_mismatch"
-	staffHeadUnreadable    = "head_unreadable"
-	staffHeadMismatch      = "head_mismatch"
-	staffWorkTreeDirty     = fixprReasonWorkTreeDirty
-	staffActiveExists      = nameStaffActive
-	staffActiveUnreadable  = nameStaffUnreadable
-	staffUnfinished        = "unfinished_assignment"
-	staffRecordsUnreadable = "records_unreadable"
-	staffChiefStopped      = nameStopped
-	staffChiefUnfinished   = "unfinished_send"
-	staffWorkspaceBusy     = "workspace_busy"
-	staffDefsUnreadable    = "definitions_unreadable"
-	staffDefsChanged       = "start_definitions_differ"
-	staffThreadsUnreadable = fixprReasonThreadsUnreadable
-	staffHistory           = "history"
-	staffRunChanged        = "run_changed"
-	staffPaneAmbiguous     = "pane_ambiguous"
-	staffPaneGone          = "pane_gone"
-	staffSessionChanged    = "session_changed"
-	// staffHerdrUnreadable is the reason staff-release gives when Herdr
-	// cannot be read; the waits of staff-next name the kind of the failed
-	// read instead (herdrFailure).
+	staffNotClaude          = "staff_pane_not_claude"
+	staffFetchFailed        = "fetch_failed"
+	staffGitUnreadable      = "git_unreadable"
+	staffRoutingUnreadable  = "routing_unreadable"
+	staffRowNotClaude       = "staff_row_not_claude"
+	staffPRUnreadable       = "pr_unreadable"
+	staffPRNotOpen          = "pr_not_open"
+	staffBaseNotMain        = "base_not_main"
+	staffCrossRepository    = "cross_repository"
+	staffBranchUnreadable   = "branch_unreadable"
+	staffBranchMismatch     = "branch_mismatch"
+	staffHeadUnreadable     = "head_unreadable"
+	staffHeadMismatch       = "head_mismatch"
+	staffWorkTreeDirty      = fixprReasonWorkTreeDirty
+	staffActiveExists       = nameStaffActive
+	staffActiveUnreadable   = nameStaffUnreadable
+	staffUnfinished         = "unfinished_assignment"
+	staffRecordsUnreadable  = "records_unreadable"
+	staffChiefStopped       = nameStopped
+	staffChiefUnfinished    = "unfinished_send"
+	staffWorkspaceBusy      = "workspace_busy"
+	staffDefsUnreadable     = "definitions_unreadable"
+	staffDefsChanged        = "start_definitions_differ"
+	staffThreadsUnreadable  = fixprReasonThreadsUnreadable
+	staffHistory            = "history"
+	staffRunChanged         = "run_changed"
+	staffPaneAmbiguous      = "pane_ambiguous"
+	staffPaneGone           = "pane_gone"
+	staffSessionChanged     = "session_changed"
 	staffHerdrUnreadable    = "herdr_unreadable"
 	staffTranscript         = "transcript_unreadable"
 	staffAgentsNotWaiting   = "agents_not_waiting"
 	staffRecordsChanged     = "records_changed"
 	staffNothingToRelease   = "nothing_to_release"
 	staffCommandUnbuildable = "command_unbuildable"
-	// The details of a stop on a Herdr read that failed staffHerdrReadAttempts
-	// times in a row, by the kind of the last failure (herdrFailure).
+)
+
+// staffHerdrUnreadable is the reason staff-release gives when Herdr cannot
+// be read; the waits of staff-next name the kind of the failed read instead
+// (herdrFailure), with the details below.
+const (
 	staffHerdrFailed           = "herdr_failed"
 	staffHerdrExitStatus       = "herdr_exit_status"
 	staffHerdrTimeout          = "herdr_timeout"

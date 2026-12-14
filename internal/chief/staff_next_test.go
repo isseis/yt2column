@@ -1207,7 +1207,6 @@ func TestStaffReleaseRecordedPaneInAnotherWorktree(t *testing.T) {
 // first one after the harness is armed, so round 0 holds the reads before it
 // and every plan entry is for round 1 or later.
 type herdrRounds struct {
-	w     *staffWorld
 	armed func() bool // reports whether the wait under test is polling
 	round int
 	// list maps a round to the error every `herdr agent list` read of it
@@ -1218,7 +1217,8 @@ type herdrRounds struct {
 	proc map[int][]int
 	// shows maps a round to a change of the worker's entry in the list.
 	shows map[int]func(*fakeAgent)
-	// at maps a round to what happens as the round starts; w.mu is held.
+	// at maps a round to what happens as the round starts. It runs from
+	// the world's onSleep, which holds w.mu, so it must not lock it.
 	at      map[int]func()
 	procOut []byte
 	// listReads and procReads count the reads of each round.
@@ -1227,7 +1227,6 @@ type herdrRounds struct {
 
 // installHerdrRounds takes over the two reads and the world's onSleep.
 func installHerdrRounds(w *staffWorld, h *herdrRounds) {
-	h.w = w
 	h.procOut = processInfoOutput(staffPaneID, 800, 900, 900)
 	h.listReads, h.procReads = map[int]int{}, map[int]int{}
 	w.rec.replyFunc("herdr agent list", func() reply {
@@ -1280,7 +1279,14 @@ const (
 )
 
 func (k herdrWait) String() string {
-	return [...]string{"awaitEnd", "awaitIdle", "awaitNoQuestion"}[k]
+	switch k {
+	case waitForIdle:
+		return "awaitIdle"
+	case waitForNoAnswer:
+		return "awaitNoQuestion"
+	default:
+		return "awaitEnd"
+	}
 }
 
 // herdrPlan is one run of staff-next into a wait with Herdr reads failing.
@@ -1372,7 +1378,24 @@ func (p *herdrPlan) run(t *testing.T) *herdrRun {
 	installHerdrRounds(w, &p.h)
 	r.waitsBefore, r.promptsBefore, r.stateBefore = len(r.waits(t)), len(w.rec.prompts()), w.stateFiles()
 	r.out, r.err = StaffNext(context.Background(), deps)
+	r.requireReached(t)
 	return r
+}
+
+// requireReached requires that every failure the plan injects was reached,
+// so a plan whose rounds never came cannot pass without testing anything.
+func (r *herdrRun) requireReached(t *testing.T) {
+	t.Helper()
+	for round := range r.h.list {
+		if r.h.listReads[round] == 0 {
+			t.Errorf("the plan fails the agent list in round %d, which never read it", round)
+		}
+	}
+	for round, reads := range r.h.proc {
+		if r.h.procReads[round] < slices.Max(reads) {
+			t.Errorf("the plan fails read %v of the staff pane in round %d, which made %d reads", reads, round, r.h.procReads[round])
+		}
+	}
 }
 
 // requireAssigned requires that the call went through its wait as if no read
@@ -1542,8 +1565,8 @@ func TestStaffNextAwaitEndFailuresAtLimit(t *testing.T) {
 			t.Fatalf("StaffNext: %v", r.err)
 		}
 		requireStop(t, r.w, r.deps, r.run, r.out, StaffStopUnreadable, false)
-		if r.out.Detail != "herdr_failed" {
-			t.Errorf("detail = %q, want herdr_failed", r.out.Detail)
+		if r.out.Detail != "herdr_failed" || r.h.round != limit {
+			t.Errorf("detail %q in round %d; want herdr_failed in round %d", r.out.Detail, r.h.round, limit)
 		}
 	})
 }
@@ -1648,7 +1671,9 @@ func TestStaffNextWaitsStopOnChangeAfterFailedRound(t *testing.T) {
 				if r.h.round != 2 {
 					t.Errorf("the call ended in round %d, want 2", r.h.round)
 				}
-				// The call that waits for the end sends the assignment first.
+				r.requireNoNewWaitRecord(t)
+				// The call that waits for the end sends the assignment first, so
+				// only the other waits are checked for typing nothing.
 				if got := r.w.rec.prompts(); wait != waitForEnd && len(got) != r.promptsBefore {
 					t.Errorf("the call typed %q", got[r.promptsBefore:])
 				}

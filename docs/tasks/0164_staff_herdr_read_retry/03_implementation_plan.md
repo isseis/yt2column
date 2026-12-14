@@ -60,68 +60,68 @@
 
 -   **変更対象ファイル:** `internal/chief/staff.go`、`internal/chief/staff_test.go`
 -   **作業内容:**
-    -   [ ] `staffHerdrReadAttempts = 3` を `staffFetchAttempts` の隣に定義する。定数のコメントに、Herdr の読み取りの回数も述べる。
-    -   [ ] `02_architecture.md` §3.1 の `herdrFailure` と `herdrFailureOf` と `detail` を定義する。4 つの `detail` の名前（要件書 AC-13）を、ほかの `detail` の名前と並べて定数にする。
-    -   [ ] `02_architecture.md` §3.2 の `herdrStreak` を置き、`staffNext` に持たせる。
-    -   [ ] `herdrFailureOf` の表のテストを書く（4 つの種類、時間切れと終了コードの `errors.Join`、取り消しと終了コード `-1` の `errors.Join`、終了コード `-1` だけ、取り消しと正の終了コードの `errors.Join`）。
+    -   [x] `staffHerdrReadAttempts = 3` を `staffFetchAttempts` の隣に定義する。定数のコメントに、Herdr の読み取りの回数も述べる。
+    -   [x] `02_architecture.md` §3.1 の `herdrFailure` と `herdrFailureOf` と `detail` を定義する。4 つの `detail` の名前（要件書 AC-13）を、ほかの `detail` の名前と並べて定数にする。
+    -   [x] `02_architecture.md` §3.2 の `herdrStreak` を置き、`staffNext` に持たせる。
+    -   [x] `herdrFailureOf` の表のテストを書く（4 つの種類、時間切れと終了コードの `errors.Join`、取り消しと終了コード `-1` の `errors.Join`、終了コード `-1` だけ、取り消しと正の終了コードの `errors.Join`）。
 -   **完了条件:** `go test -tags test ./internal/chief` が通る。
 
 #### ステップ 1-2: 照合の拒否の印
 
 -   **変更対象ファイル:** `internal/chief/staff_ancestry.go`、`internal/chief/staff_ancestry_test.go`
 -   **作業内容:**
-    -   [ ] `ancestryError` に Herdr の読み取りの失敗による拒否の印（真偽値）を持たせ、`staffAncestry.processes` だけがそれを立てる（`02_architecture.md` §3.3）。`Error()` の文、`ancestryRefusalOf` の返す値、拒否の種類は変えない。
-    -   [ ] `herdrReadRefusal` を定義する。
-    -   [ ] テストを書く。`processes` の Herdr の失敗による拒否は印を持つ。`AncestryProcessChanged`・`AncestryNotAncestor` の拒否と、`a.ancestors` の失敗による拒否は印を持たない。
+    -   [x] `ancestryError` に Herdr の読み取りの失敗による拒否の印（真偽値）を持たせ、`staffAncestry.processes` だけがそれを立てる（`02_architecture.md` §3.3）。`Error()` の文、`ancestryRefusalOf` の返す値、拒否の種類は変えない。
+    -   [x] `herdrReadRefusal` を定義する。
+    -   [x] テストを書く。`processes` の Herdr の失敗による拒否は印を持つ。`AncestryProcessChanged`・`AncestryNotAncestor` の拒否と、`a.ancestors` の失敗による拒否は印を持たない。
 -   **完了条件:** `go test -tags test ./internal/chief` が通る。
 
 #### ステップ 1-3: 3 つの待機の直し
 
 -   **変更対象ファイル:** `internal/chief/staff.go`
 -   **作業内容:**
-    -   [ ] `02_architecture.md` §3.4 の `pollCaller` を定義する。`pollCaller` は数を 0 に戻さない。取り消しのための分岐は設けない（§3.1 の「呼び出しの取り消し」）。
-    -   [ ] `awaitEnd` を §3.4 のとおりに直す。
+    -   [x] `02_architecture.md` §3.4 の `pollCaller` を定義する。`pollCaller` は数を 0 に戻さない。取り消しのための分岐は設けない（§3.1 の「呼び出しの取り消し」）。
+    -   [x] `awaitEnd` を §3.4 のとおりに直す。
         -   照合の失敗の回は、一覧を読まない。
         -   一覧の失敗は数え、3 回目で `keep(StaffStopUnreadable, <種類の detail>)` で止める。
         -   数を 0 に戻すのは、一覧を読めた時点だけである。
         -   失敗の回も上限の確かめと `n.sleep` を通る。3 回目の失敗は、上限の確かめより先に扱う。
-    -   [ ] `awaitIdle` と `awaitNoQuestion` の照合を `pollCaller` に替え、照合が通った時点で数を 0 に戻す。`retry` の回は一覧を読まない。待ちの関数（`awaitIdle` は `n.sleep`、`awaitNoQuestion` は `n.deps.Sleep`）と一覧の読み取りの失敗の扱いは変えない。
-    -   [ ] `awaitEnd`・`awaitIdle`・`awaitNoQuestion` の関数のコメント（契約）を、新しい振る舞いに合わせて直す。
-    -   [ ] `staffHerdrUnreadable` のコメントか定数の並びで、`staff-release` だけが使うことが分かるようにする。
+    -   [x] `awaitIdle` と `awaitNoQuestion` の照合を `pollCaller` に替え、照合が通った時点で数を 0 に戻す。`retry` の回は一覧を読まない。待ちの関数（`awaitIdle` は `n.sleep`、`awaitNoQuestion` は `n.deps.Sleep`）と一覧の読み取りの失敗の扱いは変えない。
+    -   [x] `awaitEnd`・`awaitIdle`・`awaitNoQuestion` の関数のコメント（契約）を、新しい振る舞いに合わせて直す。
+    -   [x] `staffHerdrUnreadable` のコメントか定数の並びで、`staff-release` だけが使うことが分かるようにする。
 -   **完了条件:** `go build ./internal/chief` が通る。
 
 #### ステップ 1-4: 待機のテスト
 
 -   **変更対象ファイル:** `internal/chief/staff_next_test.go`
 -   **作業内容:**
-    -   [ ] `02_architecture.md` §7.1 の「依頼の終わりを待つ間」の 4 つの場合を書く（要件書 AC-01〜AC-04・AC-13）。
-    -   [ ] §7.1 の「待機中の照合」の場合を、3 つの待機のそれぞれについて書く（要件書 AC-05〜AC-07）。要件書 AC-08 は、新しい `TestStaffNextWaitsStopOnChangeAfterFailedRound` で、3 つの待機の先立つ失敗の回の後の不一致と run の替わりを確かめる（既存の `TestStaffNextChangeDuringWait` は変えない）。
-    -   [ ] §7.1 の「交互の失敗」の場合を書く（要件書 AC-10・AC-11）。間に成功を挟む場合は、失敗が合わせて 3 回以上ある並び（失敗・成功・失敗・失敗など）にする。
-    -   [ ] §7.1 の「送る直前の照合」と「失敗の回の上限の処理」の場合を新しく書く（要件書 AC-06・AC-09）。既存の `TestStaffNextRecheckBeforeWrite` と `TestStaffNextRecheckAfterPhase9Reads` は前面のプロセスグループの変化を確かめるもので、これに当たらない。
-    -   [ ] `TestStaffReleaseEdges` に、`herdr agent list` が失敗すると `reason` が `herdr_unreadable` になる場合を足す（要件書 AC-15。今はこの値を確かめるテストがない）。
-    -   [ ] `TestStaffNextResumeWithHerdrUnreadable` の「during the assignment」の場合の期待する `detail` を `herdr_failed` に直し、関数のコメントも直す。
-    -   [ ] 壊しての確かめ: `02_architecture.md` §7.1 の「壊しての確かめ」の 6 つを行い、元に戻す。
+    -   [x] `02_architecture.md` §7.1 の「依頼の終わりを待つ間」の 4 つの場合を書く（要件書 AC-01〜AC-04・AC-13）。
+    -   [x] §7.1 の「待機中の照合」の場合を、3 つの待機のそれぞれについて書く（要件書 AC-05〜AC-07）。要件書 AC-08 は、新しい `TestStaffNextWaitsStopOnChangeAfterFailedRound` で、3 つの待機の先立つ失敗の回の後の不一致と run の替わりを確かめる（既存の `TestStaffNextChangeDuringWait` は変えない）。
+    -   [x] §7.1 の「交互の失敗」の場合を書く（要件書 AC-10・AC-11）。間に成功を挟む場合は、失敗が合わせて 3 回以上ある並び（失敗・成功・失敗・失敗など）にする。
+    -   [x] §7.1 の「送る直前の照合」と「失敗の回の上限の処理」の場合を新しく書く（要件書 AC-06・AC-09）。既存の `TestStaffNextRecheckBeforeWrite` と `TestStaffNextRecheckAfterPhase9Reads` は前面のプロセスグループの変化を確かめるもので、これに当たらない。
+    -   [x] `TestStaffReleaseEdges` に、`herdr agent list` が失敗すると `reason` が `herdr_unreadable` になる場合を足す（要件書 AC-15。今はこの値を確かめるテストがない）。
+    -   [x] `TestStaffNextResumeWithHerdrUnreadable` の「during the assignment」の場合の期待する `detail` を `herdr_failed` に直し、関数のコメントも直す。
+    -   [x] 壊しての確かめ: `02_architecture.md` §7.1 の「壊しての確かめ」の 6 つを行い、元に戻す。
 -   **完了条件:** `go test -tags test ./internal/chief` が通り、壊しての確かめの結果がコミットメッセージにある。
 
 #### ステップ 1-5: プロトコル番号と今の仕様の文書
 
 -   **変更対象ファイル:** `internal/chief/records.go`、`.claude/commands/chief.md`、`.claude/commands/staff.md`、`docs/dev/guides/chief_guide.md`、`docs/dev/chief_architecture.md`
 -   **作業内容:**
-    -   [ ] `/runplan` が取得した `origin/main` の `internal/chief/records.go` の `Protocol` の値を読み、その値 + 1 を新しい番号にする（`CLAUDE.md`「Protocol numbers」）。
-    -   [ ] `Protocol` の定数を新しい番号にする（要件書 AC-16）。
-    -   [ ] `.claude/commands/chief.md` と `.claude/commands/staff.md` のすべての `--protocol`（`git grep -- '--protocol'` で、chief を呼ぶ定義がほかにないことも確かめる）と、`docs/dev/guides/chief_guide.md` の 2 章の値の表を、新しい番号にする（要件書 AC-17）。
-    -   [ ] `docs/dev/chief_architecture.md` の `StaffNextOutput` の節（5.4.37 節。1122 行目の段落）に、待機中の Herdr の読み取りの失敗を連続 3 回に達するまで（連続 2 回まで）許すこと、一覧の失敗で止めたときの 4 つの `detail` の名前と意味、照合の連続の失敗が今の拒否になることを足す。信頼の境界の章の照合の段落（200 行目）に、待機の各回の照合の Herdr の読み取りの失敗は連続 3 回に達するまで拒まずに次の回に回り、その回には何も送らないことを足す（要件書 AC-18）。
-    -   [ ] `make doc-guard` を走らせ、通ることを確かめる。
+    -   [x] `/runplan` が取得した `origin/main` の `internal/chief/records.go` の `Protocol` の値を読み、その値 + 1 を新しい番号にする（`CLAUDE.md`「Protocol numbers」）。
+    -   [x] `Protocol` の定数を新しい番号にする（要件書 AC-16）。
+    -   [x] `.claude/commands/chief.md` と `.claude/commands/staff.md` のすべての `--protocol`（`git grep -- '--protocol'` で、chief を呼ぶ定義がほかにないことも確かめる）と、`docs/dev/guides/chief_guide.md` の 2 章の値の表を、新しい番号にする（要件書 AC-17）。
+    -   [x] `docs/dev/chief_architecture.md` の `StaffNextOutput` の節（5.4.37 節。1122 行目の段落）に、待機中の Herdr の読み取りの失敗を連続 3 回に達するまで（連続 2 回まで）許すこと、一覧の失敗で止めたときの 4 つの `detail` の名前と意味、照合の連続の失敗が今の拒否になることを足す。信頼の境界の章の照合の段落（200 行目）に、待機の各回の照合の Herdr の読み取りの失敗は連続 3 回に達するまで拒まずに次の回に回り、その回には何も送らないことを足す（要件書 AC-18）。
+    -   [x] `make doc-guard` を走らせ、通ることを確かめる。
 -   **完了条件:** 定数、定義、ガイドの番号が等しく、`make doc-guard` が通る。
 
 #### ステップ 1-6: グリーンゲートと記録
 
 -   **変更対象ファイル:** `docs/tasks/0164_staff_herdr_read_retry/03_implementation_plan.md`（記録だけ）
 -   **作業内容:**
-    -   [ ] `make fmt` を走らせる。
-    -   [ ] `make test` と `make lint` を走らせ、どちらも通ることを確かめる。
-    -   [ ] `make deadcode` を走らせ、出力がないことを確かめる。
-    -   [ ] 進捗の記録をコミットする。
+    -   [x] `make fmt` を走らせる。
+    -   [x] `make test` と `make lint` を走らせ、どちらも通ることを確かめる。
+    -   [x] `make deadcode` を走らせ、出力がないことを確かめる。
+    -   [x] 進捗の記録をコミットする。
 -   **完了条件:** グリーンゲートと `make deadcode` が通る。
 
 ## 3. 実装順序とマイルストーン (Implementation Order and Milestones)
@@ -155,12 +155,12 @@
 
 ## 6. 実装チェックリスト (Implementation Checklist)
 
--   [ ] ステップ 1-1: 失敗の種類と連続の失敗の数
--   [ ] ステップ 1-2: 照合の拒否の印
--   [ ] ステップ 1-3: 3 つの待機の直し
--   [ ] ステップ 1-4: 待機のテスト
--   [ ] ステップ 1-5: プロトコル番号と今の仕様の文書
--   [ ] ステップ 1-6: グリーンゲートと記録
+-   [x] ステップ 1-1: 失敗の種類と連続の失敗の数
+-   [x] ステップ 1-2: 照合の拒否の印
+-   [x] ステップ 1-3: 3 つの待機の直し
+-   [x] ステップ 1-4: 待機のテスト
+-   [x] ステップ 1-5: プロトコル番号と今の仕様の文書
+-   [x] ステップ 1-6: グリーンゲートと記録
 -   [ ] PR を作成した
 -   [ ] PR がマージされた
 
