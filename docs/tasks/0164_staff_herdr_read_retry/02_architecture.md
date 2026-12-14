@@ -15,7 +15,7 @@
 ### 1.1. 設計原則
 
 -   **失敗の種類は型で宣言する:** Herdr の読み取りの失敗を、エラーの文字列でなく、エラーの型と番兵で 4 つの種類に分ける（`CLAUDE.md`「Declare, don't infer」）。分けた結果は列挙の型で持ち、`detail` の名前はその型から決める（[01_requirements.md](01_requirements.md) AC-13・AC-14）。
--   **許すのは「その回に何もしない」ことだけ:** 失敗した待機の 1 回では、読めた値も含めて何も決めず、記録も書かず、次の回に回る（要件書 AC-02・AC-06）。失敗した読み取りの値を広く解釈して使う経路は作らない（要件書 §5 の AC-28 の例外）。
+-   **許すのは「その回に何もしない」ことだけ:** 失敗した待機の 1 回では、読めた値も含めて何も決めず、次の回に回る（要件書 AC-02・AC-06）。その回に記録を書くのは、待ちの上限を過ぎたときの今の上限の処理だけで、それも排他の中の照合を通ったときだけである（要件書 AC-06・AC-09、§3.4）。失敗した読み取りの値を広く解釈して使う経路は作らない（要件書 §5 の AC-28 の例外）。
 -   **祖先の照合の拒否の形を変えない:** 照合が Herdr を読めなかったことは、照合の拒否の型の中に、外から見えない印として持つ。出力の `not_staff_pane` / `unverifiable` と終了コード `3` は変えない（要件書 AC-07）。
 -   **数える場所を 1 つにする:** 連続の失敗の数と止める回数は、1 つの小さな型と 1 つの定数に置き、3 つの待機が同じものを使う（要件書 F-003、§4.5）。
 -   **プロトコル番号は既存の規則どおりに上げる:** `docs/dev/chief_architecture.md` の 4.7 が挙げる 4 か所を直す（要件書 F-005）。
@@ -30,7 +30,7 @@
 
 ### 2.1. コンポーネント配置と既存コードとの関係
 
-本番のコードで変えるのは、`internal/chief/staff.go`、`internal/chief/staff_ancestry.go`、プロトコル番号の定数（`internal/chief/records.go`）だけである。ほかに、番号を書く 3 つの文書と、`docs/dev/chief_architecture.md` の `StaffNextOutput` の節を直す。`internal/chief/herdr.go`・`internal/chief/runner.go`・`internal/cmdrunner` は変えない。
+本番のコードで変えるのは、`internal/chief/staff.go`、`internal/chief/staff_ancestry.go`、プロトコル番号の定数（`internal/chief/records.go`）だけである。ほかに、番号を書く 3 つの文書と、`docs/dev/chief_architecture.md` の `StaffNextOutput` の節と信頼の境界の章の照合の段落を直す。`internal/chief/herdr.go`・`internal/chief/runner.go`・`internal/cmdrunner` は変えない。
 
 | 箇所 | 今の状態 | 本タスクでの扱い |
 |---|---|---|
@@ -155,7 +155,7 @@ func (n *staffNext) pollCaller(ctx context.Context) (retry bool, err error)
 -   照合が Herdr の読み取りの失敗（§3.3）なら、数を 1 つ増やす。達していなければ `retry` を真にする。達していれば、拒否をそのまま返す（要件書 AC-07）。
 -   それ以外の照合の失敗は、数を増やさず、そのまま返す。呼び出し側の今の扱い（`recheckFailed` による `drift`、または拒否）になる（要件書 AC-08）。
 
-3 つの待機それぞれの、待機の 1 回の扱いは次のとおりである。どれも、`retry` が真の回では、照合の後の読み取りも判定もせず、記録も書かない。
+3 つの待機それぞれの、待機の 1 回の扱いは次のとおりである。どれも、`retry` が真の回では、照合の後の読み取りも判定もしない。記録を書くのは、`awaitIdle` の今の上限の処理だけである（下の `awaitIdle`）。
 
 -   **`awaitEnd`:**
     -   `retry` が真の回は、一覧を読まずに、上限の確かめと `n.sleep` に進む。
@@ -171,7 +171,7 @@ func (n *staffNext) pollCaller(ctx context.Context) (retry bool, err error)
 
 ## 4. エラーハンドリング設計 (Error Handling Design)
 
--   新しい番兵は足さない。失敗の種類は、既存の `context.DeadlineExceeded`・`*cmdrunner.ExitError`・`errHerdrOutput`・`cmdrunner.ErrOutputTooLarge` で見分ける（§3.1）。
+-   新しい番兵は足さない。失敗の種類は、既存の `context.DeadlineExceeded`・`context.Canceled`・`*cmdrunner.ExitError`（とその `Code` の正負）・`errHerdrOutput`・`cmdrunner.ErrOutputTooLarge` で見分ける（§3.1）。
 -   **出力の値:** `StaffNextOutput` の `detail` に 4 つの値が加わる（要件書 AC-13）。`detail` は決まった名前だけを持ち、`herdr` の出力や標準エラーやエラーの文を含まない（要件書 AC-14）。`/staff` の定義は `detail` を人に示すだけで、値で分岐しない（`.claude/commands/staff.md`）ので、定義は変えない。
 -   **照合の拒否:** 3 回目の照合の失敗は、今と同じ `not_staff_pane` / `unverifiable` と終了コード `3` である。標準エラーの文も今と同じ形である（文は約束に含めない。`docs/dev/chief_architecture.md` の 4.1）。
 
@@ -181,7 +181,7 @@ N/A。要件書 §4.2 のとおり、`docs/dev/security.md` を適用する条�
 
 祖先の照合の守り（0149 の AC-39）について:
 
--   失敗の回は何も決めず、送らず、記録を書かない（§3.4）。送るのは、照合が通り、一覧を読めた回の判定の後だけで、今と同じである。
+-   失敗の回は何も決めず、送らない（§3.4）。記録を書くのは、`awaitIdle` の上限を過ぎた回の今の上限の処理だけで、排他の中の照合を通ったときだけである。送るのは、照合が通り、一覧を読めた回の判定の後だけで、今と同じである。
 -   照合が不一致と読んだときは、数によらずその回に拒む（§3.3・§3.4）。
 -   送る直前と記録を書く直前の照合は、排他の中で 1 回の失敗で拒む（§2.1）。
 
@@ -193,18 +193,19 @@ N/A。要件書 §4.2 のとおり、`docs/dev/security.md` を適用する条�
 
 ### 7.1. ユニットテスト
 
--   **失敗の種類:** `herdrFailureOf` の表のテストで、4 つの種類と、時間切れと終了コードが `errors.Join` で両方あるときに時間切れになることを確かめる。`errors.Join(context.Canceled, ExitError{Code: -1})` と `ExitError{Code: -1}` が `herdrFailed` になることも確かめる（要件書 AC-13）。
+-   **失敗の種類:** `herdrFailureOf` の表のテストで、4 つの種類と、時間切れと終了コードが `errors.Join` で両方あるときに時間切れになることを確かめる。`errors.Join(context.Canceled, ExitError{Code: -1})` と `ExitError{Code: -1}` が `herdrFailed` になることも確かめる。取り消しの条件だけが働く入力として、`errors.Join(context.Canceled, ExitError{Code: 1})` が `herdrFailed` になることも確かめる（要件書 AC-13）。
 -   **依頼の終わりを待つ間:** `internal/chief/staff_next_test.go` の staff の世界（`staffWorld`）で、`herdr agent list` の答えを回ごとに替えて確かめる。
     -   1 回か 2 回失敗した後に読めるとき、止まらずに依頼の終わりを読み、失敗しなかったときと同じ結果になること（要件書 AC-01）。
     -   連続 3 回の失敗で `stopped` / `unreadable` になり、記録が残り、`detail` が失敗の種類の名前であること（要件書 AC-03・AC-13）。
     -   失敗が続く間に上限を過ぎると `timeout` になること。3 回目の失敗の回が上限を過ぎた回でもあれば `unreadable` になること（要件書 AC-02・AC-04）。
 -   **待機中の照合:** 3 つの待機のそれぞれで、`herdr pane process-info` の答えを回ごとに替えて確かめる。
     -   1 回か 2 回失敗した後に読めるとき、拒まずに続くこと（要件書 AC-05）。
-    -   照合の失敗の回に一覧の結果を使わないこと（要件書 AC-06）。`awaitEnd` と `awaitIdle` では、その回に一覧が質問の pane を示しても `waiting_human` にならないことで確かめる。`awaitNoQuestion` は `waiting_human` を返さないので、その回に一覧が質問の pane を示さなくても（または読めなくても）待ちを終えないことで確かめる。
+    -   照合の失敗の回に一覧の結果を使わないこと（要件書 AC-06）。`awaitEnd` と `awaitIdle` では、その回に一覧が質問の pane を示しても `waiting_human` にならないことで確かめる。`herdr pane process-info` は待機の照合の 1 回だけ失敗させ、一覧の質問の pane もその回だけ示し、結果が失敗しなかったときと同じ（エラーなし）であることを確かめる。そうしないと、誤ってその回に一覧を読む実装も、排他の中の照合（1213 行目）の失敗で拒まれ、`waiting_human` にならずに通ってしまう。`awaitNoQuestion` は `waiting_human` を返さないので、その回に一覧が質問の pane を示さなくても（または読めなくても）待ちを終えないことで確かめる。
     -   連続 3 回で今の拒否になること（要件書 AC-07）。
-    -   失敗の回の後に、前面のプロセスグループが変わった回は拒み、その回の後に待機の 1 回を読まないこと（照合の回数で確かめる）。staff 稼働中の記録が別の run を指す回は `drift` で止まること（要件書 AC-08）。既存の `TestStaffNextChangeDuringWait`（`internal/chief/staff_next_test.go:98`）に、先立つ失敗の回と `awaitEnd` の場合を足す。
+    -   ちょうど 1 回の失敗の回の後に、前面のプロセスグループが変わった回は拒み、その回の後に待機の 1 回を読まないこと（照合の回数で確かめる）。先立つ失敗の回を 2 回にすると、不一致も数える誤った実装も 3 回目で同じ拒否になり、見分けられない。staff 稼働中の記録が別の run を指す回は `drift` で止まること（要件書 AC-08）。既存の `TestStaffNextChangeDuringWait`（`internal/chief/staff_next_test.go:98`）に、先立つ失敗の回と `awaitEnd` の場合を足す。
 -   **交互の失敗:** `awaitEnd` で、照合・一覧・照合の順に失敗すると拒否に、一覧・照合・一覧の順に失敗すると停止になること（要件書 AC-11）。失敗・成功・失敗・失敗のように、失敗が合わせて 3 回以上あっても間に成功した回を挟むと止まらないこと（要件書 AC-10）。
 -   **送る直前の照合:** 待機の照合が通った後、排他の中の照合で `herdr pane process-info` がちょうど 1 回失敗すると、`not_staff_pane` / `unverifiable` で拒み、何も書かないこと（要件書 AC-09）。待機のループの中から呼ばれる `waitHuman` の照合（1213 行目）で確かめる。`pollCaller` に誤って通しやすいのがこの照合だからである。既存の `TestStaffNextRecheckBeforeWrite` と `TestStaffNextRecheckAfterPhase9Reads` は前面のプロセスグループの変化を確かめるもので、これに当たらないので、新しく書く。
+-   **失敗の回の上限の処理:** `awaitIdle` で、待機の照合が Herdr の読み取りで失敗し、その回に待ちの上限（`staffBeforeSendWait`）を過ぎ、`finishBeforeInput` の排他の中の照合（1151 行目）の `herdr pane process-info` も失敗するとき、`not_staff_pane` / `unverifiable` で拒み、記録を変えないこと（要件書 AC-06・AC-09）。
 -   **既存のテスト:** `TestStaffNextResumeWithHerdrUnreadable`（`internal/chief/staff_next_test.go:1103`）の「during the assignment」の場合は、`detail` が `herdr_unreadable` であることを確かめている。失敗が続く場合として、新しい `detail` の名前を確かめるように直す。
 -   **壊しての確かめ:** 実装のときに次を確かめ、結果をコミットメッセージに書く（`CLAUDE.md`「Testing Strategy」）。
     -   `staffHerdrReadAttempts` を 1 にすると、1 回の失敗の後に続くことを確かめるテストが失敗すること。
