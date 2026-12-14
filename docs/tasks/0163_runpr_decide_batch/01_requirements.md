@@ -1,4 +1,4 @@
-# 要件定義書：/runpr が呼ぶ decide の判定を 1 回の呼び出しにまとめる
+# 要件定義書：/runpr が `merge-gate` の `SKIP none` から COVERAGE を読み、`coverage` の呼び出しを省く
 
 ## Document Status
 
@@ -13,11 +13,7 @@
 
 ## 1. 概要 (Overview)
 
-**目的:** 本書は、`/runpr` のステップ 3 が判定のツール（`decide`）から得る判定を、同じ HEAD と同じ `origin/main` のコミットに対して 1 回の呼び出しで得るための要件を定める。具体的には、次の 3 点を定める。
-
--   `review-records` の `merge-gate`・`coverage`・`merge-reference` の 3 つの判定の結果を、1 回の起動でまとめて返す呼び出し（以下、まとめた判定）を `decide` に足す。
--   まとめた判定の判定ごとの結果と契約は、今の単独のモードと同じにする。
--   `runpr.md` のステップ 3 と、`_lib/cross-check-review.md` の「Entry 5: merge gate」の呼び出しを、まとめた判定に切り替える。
+**目的:** 本書は、`/runpr` が判定のツール（`decide`）を呼ぶ回数を減らすための要件を定める。COVERAGE は、エスカレーションの判定の範囲のコミットを、レビューの記録から「見た」と分かるかどうかを表す値で、`ALL`・`PARTIAL <n>`・`PARTIAL` のどれかである（`.claude/commands/runpr.md:926-967`）。本書は、マージの前のクロスチェックの条件を調べる中で `review-records merge-gate` が `SKIP none` を返したとき、その後に COVERAGE を求める箇所（ステップ 3 のエスカレーションと、ステップ 4 のマージの質問のラウンドごとの求め直し）が、入力が同じあいだその結果から COVERAGE を `ALL` と読み、`review-records coverage` を呼ばないようにする。
 
 対応 issue: [#1382](https://github.com/isseis/yt2column/issues/1382)（親 issue: [#1379](https://github.com/isseis/yt2column/issues/1379)。関連: [#1380](https://github.com/isseis/yt2column/issues/1380)・[#1384](https://github.com/isseis/yt2column/issues/1384)）
 
@@ -30,12 +26,14 @@
     | 場面 | 呼ぶもの | 場所 |
     |---|---|---|
     | ステップ 1 の PR の作成（単独の変更の PR を作るときだけ） | `review-records unreviewed` | `.claude/commands/runpr.md:282-291` |
-    | ステップ 3 のマージの前のクロスチェックの条件 | `review-records merge-gate` | `.claude/commands/runpr.md:862-880` |
+    | ステップ 3 のマージの前のクロスチェックの条件 | `review-records merge-gate` | `.claude/commands/runpr.md:862-877` |
     | ステップ 3 のマージの前のクロスチェックの中（`reference` の行ごと） | `review-records merge-reference` | `.claude/commands/_lib/cross-check-review.md:756-779` |
     | ステップ 3 のエスカレーションの COVERAGE | `review-records coverage` | `.claude/commands/runpr.md:926-967` |
+    | ステップ 4 のマージの質問のラウンドごとの COVERAGE の求め直し（エスカレーションの COVERAGE と同じ手順） | `review-records coverage` | `.claude/commands/runpr.md:1436-1446` |
+    | 手動の PR レビューの状態が変わった後や、依頼した PR レビューが終わった後の、ステップ 3 への戻り（エスカレーションを走らせ直す） | `review-records coverage` | `.claude/commands/runpr.md:1064-1070`・`:1699-1706` |
     | 上位モデルのワーカーの起動の前と終わり、その後の commit の直前（エスカレーションとマージの前のクロスチェック） | `worktree-state`（状態チェック） | `.claude/commands/_lib/decide-tool.md:134-191`、`.claude/commands/_lib/pr-review-escalation.md` の Procedure の 2 |
 
--   **呼び出しの内訳:** この作業の機械に残る Claude Code の `/runpr` の 43 回の実行の記録を、2026-12-14 に数えた。起動スクリプトの実行は計 425 回（1 回の実行あたり約 10 回）で、内訳は次のとおりだった。
+-   **呼び出しの内訳:** 2026-12-14 に、この作業の機械に残る Claude Code のトランスクリプト（`~/.claude/projects/` の下の `*.jsonl`）を数えた。数えたのは、ツールの呼び出しの入力のうち、起動スクリプトに `--run runpr-<日時>-<8 桁の 16 進数>` を渡したものについて、`origin/main` のコミットの次に書かれたサブコマンドとモードの名前である。`/runpr` の 43 回の実行で計 425 回（1 回の実行あたり約 10 回）あり、内訳は次のとおりだった。issue の数（9 回の実行で 78 回）とは数えた実行の範囲が違うが、1 回の実行あたりの回数はほぼ同じである。
 
     | 呼ぶもの | 回数 | 1 回の実行あたり |
     |---|---|---|
@@ -44,74 +42,68 @@
     | `review-records merge-gate` | 48 | 約 1.1 |
     | `review-records merge-reference` | 9 | 約 0.2 |
 
--   **`merge-gate` と `coverage` の関係:** 2 つのモードは同じ 4 つの引数（LAST_REVIEWED・HEAD・PLAN・SIDE）をとり、「見たと分からないコミット」を 1 つの関数で判定する（`internal/decide/review_records.go:464-492`）。`merge-gate` は、`reference` の行を出すときに、その merge コミットについて `merge-reference` と同じ計算をしている（`internal/decide/review_records.go:509-514`）。
--   **呼び出しの順序:** ステップ 3 は、マージの前のクロスチェックの条件を順に調べ、最後の条件として `merge-gate` を呼ぶ（`.claude/commands/runpr.md:842-880`）。クロスチェックが走ると、その commit を push してステップ 3 の始めに戻る（`.claude/commands/runpr.md:909-915`）。走らないときは、続くエスカレーションで `git fetch origin main` を取り直し、`coverage` を呼ぶ（`.claude/commands/runpr.md:926-945`）。COVERAGE は head が変わるたびに求め直す（`.claude/commands/runpr.md:917-925`）。
--   **失敗の扱い:** 3 つのモードは、失敗すると決まった安全側の出力（`coverage` は `PARTIAL`、`merge-gate` と `merge-reference` は `FAIL`）を書いて終了コード `1` を返す（`internal/decide/review_records.go:633-660`）。`/runpr` は、`merge-gate` の失敗をクロスチェックを走らせない理由とし、そのときの COVERAGE を `PARTIAL` と読む（`.claude/commands/runpr.md:873-877`・`:955-960`）。Entry 5 の中の `merge-reference` の失敗も、`merge-gate` の失敗と同じに扱う（`.claude/commands/_lib/cross-check-review.md:774-779`）。起動スクリプトの終了コード `3`（ビルドできない）では手順を止める（`.claude/commands/_lib/decide-tool.md:86-115`）。
--   **契約を変える順序:** 判定のツールは `origin/main` からビルドされ、手順はブランチの文書を読む。そのため、ツールと文書を同じ PR で変えると、その PR 自身の手順が判定を得られない。契約を変えるときは、ツールを先に `main` に入れる（[ADR-0014](../../dev/adr/0014-deterministic-checks-in-go.md) の決定 1）。
+-   **`merge-gate` と `coverage` の関係:** `merge-gate` は `coverage` と同じ 4 つの値（LAST_REVIEWED・HEAD・PLAN・SIDE）をとり（`coverage` では PLAN と SIDE を省ける。`internal/decide/review_records.go:5`・`:464-473`）、`coverage` と同じ手順で「見たと分からないコミット」を求めてから、続きを判定する（`internal/decide/merge_gate.go:46-73`）。その契約は、`SKIP none` を「`coverage` が判定するコミットがすべて見たと分かる（`coverage` なら `ALL` を出す）」と定める（`internal/decide/review_records.go:475-477`）。
+-   **呼び出しの順序:** ステップ 3 は、マージの前のクロスチェックの条件を順に調べ、最後の条件として `merge-gate` を呼ぶ（`.claude/commands/runpr.md:842-880`）。`SKIP none` と `SKIP own-fixes` ではクロスチェックを走らせず、その理由を残してエスカレーションに進む（`.claude/commands/runpr.md:842-843`・`:871-872`）。エスカレーションは、`git fetch origin main` を取り直し、PR の head と `git rev-parse HEAD` を比べてから `coverage` を呼ぶ（`.claude/commands/runpr.md:926-945`）。COVERAGE は head が変わるたびに求め直す（`.claude/commands/runpr.md:917-925`）。クロスチェックが走ると、その commit を push してステップ 3 の始めに戻る（`.claude/commands/runpr.md:909-915`）。
+-   **失敗の扱い:** `merge-gate` が失敗したとき、`/runpr` はクロスチェックを走らせず、COVERAGE を `PARTIAL` と読む（`.claude/commands/runpr.md:873-877`・`:955-960`）。起動スクリプトの終了コード `3`（ビルドできない）では手順を止める（`.claude/commands/_lib/decide-tool.md:86-115`）。
 
-**本書の記述範囲:** 本書は、次の事項を定める。
-
--   まとめた判定が返す判定と、その入力。
--   判定ごとの結果、1 つの判定の失敗がほかの判定に及ぼす影響、全体の失敗の読み方。
--   単独のモードの扱い。
--   `runpr.md` のステップ 3 と Entry 5 で切り替える呼び出しと、まとめて求めた COVERAGE を使い回す条件、変えないこと。
-
-次の事項は `02_architecture.md` で決める。
-
--   まとめた判定を `review-records` の新しいモードにするか別のサブコマンドにするか、その名前、出力の形、終了コード。
--   ステップ 3 のどの位置でまとめた判定を呼ぶか、使い回しの条件をどう確かめるか。
--   3 つの判定を重ねて計算しない作りと、呼び出し箇所を固定しているガードのテストの直し方。
-
-設計へ引き継ぐ論点は [design_handoff.md](design_handoff.md) に申し送る。
+**本書の記述範囲:** 本書は、COVERAGE を求める箇所が `merge-gate` の `SKIP none` を COVERAGE の `ALL` として使う条件と、使えないときの振る舞い、変えないことを定める。`runpr.md` のどの文をどう書くか、使い回しのために持つ値をどう持つかは、`02_architecture.md` で決める。設計へ引き継ぐ論点は [design_handoff.md](design_handoff.md) に申し送る。
 
 **issue #1382 で決めたこと:**
 
--   **判定をまとめて返すサブコマンドを設ける:** `/runpr` が必要とする判定の結果をまとめて返す呼び出しを `decide` に設ける。
+-   **判定をまとめて返すサブコマンド:** `/runpr` が必要とする判定の結果をまとめて返す呼び出しを `decide` に設ける。
     -   理由: 結果を見ながら順に呼ぶために増える往復を減らすためである。
--   **各判定の契約を変えない:** 入力が受け付けない形のときに安全側へ倒れる結果を含め、各判定の契約は今と同じに保つ。
-    -   理由: レビューのゲートの判定を、まとめることで弱めないためである。
+    -   本書での扱い: 採らない。「要件定義の際に決めたこと」の「方式」の項目にあるとおり、人に確かめて、手順だけで読む案に変えた。
+-   **各判定の契約:** 入力が受け付けない形のときに安全側へ倒れる結果を含め、各判定の契約は今と同じに保つ。
+    -   理由: レビューのゲートの判定を弱めないためである。
+    -   本書での扱い: 保つ。`decide` を変えない（F-002）。
 
 **要件定義の際に決めたこと（2026-12-14）:**
 
 -   **プロセス:** 完全プロセスをとる。
-    -   除外の判断: 除外の対象ではない。`fixprguard` と `mergepr` を変えず、レビューのスレッドと Bot への依頼の扱い（[ADR-0015](../../dev/adr/0015-untrusted-review-threads.md) の境界）にも触れないためである。`docs/dev/security.md` の規則と前提も変えず、外部の依存も足さない。
-    -   理由: `decide` に新しい判定の呼び出しを足し、`runpr.md` のステップ 3 と Entry 5 も変える。どちらもレビューのゲートの一部である（`.claude/commands/_lib/pr-review-escalation.md` の基準 4）。さらに、ツールを先に `main` に入れる順序（1 章の背景）のため、実装は少なくとも 2 本の PR に分かれる。新しい仕組みを作り、複数の構成要素に及ぶので、完全プロセスを推奨し、人もそれを選んだ。
+    -   除外の判断: 除外の対象ではない。変える箇所はレビューのゲートの一部であり（`.claude/commands/_lib/pr-review-escalation.md` の基準 4、[ADR-0013](../../dev/adr/0013-review-setup.md) の決定）、その意味で開発ツールの守りに関わる。ただし、`docs/dev/conventions/requirements_process.md` の「Simple Process」の「Excluded changes」が除外とする信頼境界は、`fixprguard`・`mergepr` と、レビューのスレッドと Bot への依頼の扱い（[ADR-0015](../../dev/adr/0015-untrusted-review-threads.md) の境界）である。本書はそのどれにも触れない。`docs/dev/security.md` の規則と前提も変えず、外部の依存も足さない。
+    -   理由: 選んだ時点では、`decide` に新しい呼び出しを足して `runpr.md` も変える案だった。新しい仕組みで複数の構成要素に及ぶので、完全プロセスを推奨し、人もそれを選んだ。その後、方式を手順だけで読む案に変えたが（次の項目）、`runpr.md` の変える箇所はレビューのゲートの一部（`.claude/commands/_lib/pr-review-escalation.md` の基準 4）なので、プロセスは変えずに保つ。
     -   ADR: なし。プロセスの選択はこのタスクの中で閉じるためである。
--   **まとめる範囲は 3 つの判定に限る:** まとめた判定は、`merge-gate`・`coverage`・`merge-reference` の 3 つを返す（F-001）。状態チェック（`worktree-state`）の呼び出しを減らすことと、起動スクリプトの 3 行の呼び出しを 1 回のコマンドにすることは、本書に含めない（2.3）。
-    -   理由: 呼び出しの 6 割を占める状態チェックは、ワーカーの起動の前と終わりと commit の直前という時点に結び付いており、判定とまとめられない。その回数を減らすには状態チェックの規則（[ADR-0050](../../dev/adr/0050-fable-partial-review.md) の決定 6）を、起動の形を変えるには全コマンドの呼び出しの形（[ADR-0014](../../dev/adr/0014-deterministic-checks-in-go.md) の決定 1）を変えることになり、どちらも別の決定だからである。
-    -   見込み: 3 つの判定をまとめて減るのは、1 回の実行あたり 1 回ほど（約 10 回から約 9 回）と見込む（1 章の背景の内訳からの概算で、実測ではない）。クロスチェックが走ると push で head が変わり、その後の COVERAGE は別の呼び出しになるためである。issue の「約 9 往復が 1〜2 往復になる」には届かない。それでもまとめるのは、#1384（次の 1 手を返すサブコマンド）が、判定をまとめて得る形を土台にするためである。
+-   **方式:** `decide` を変えず、`runpr.md` の手順で、`merge-gate` の `SKIP none` を COVERAGE の `ALL` と読む（F-001）。
+    -   理由: `merge-gate` の契約は、`SKIP none` を「`coverage` なら `ALL`」と定めている（1 章の背景）。そのため、ツールを変えずに、この場合の `coverage` の呼び出しを省ける。PR は 1 本で済み、ツールを先に `main` に入れる順序（[ADR-0014](../../dev/adr/0014-deterministic-checks-in-go.md) の決定 1）も必要ない。
+    -   採らなかった案（判定をまとめて返すモードを `decide` に足す）: `SKIP own-fixes` のときの `coverage` と、`merge-reference` の呼び出しも省ける。しかし、新しいモードと 2 本の PR が必要である。まとめたモードで余分に省けるのは、`SKIP own-fixes` の後の `coverage` と、1 回の実行あたり約 0.2 回の `merge-reference` だけで、差は小さい。#1384 が判定をまとめる形を土台にするという理由も考えたが、確かめた根拠はなかった。#1384 は次の 1 手をツールの中で決めるので、ツールの中の関数を直接使えば足りる見込みである。
+    -   経緯: 最初は、まとめたモードを足す案を選んだ。自己レビューで、`coverage` の失敗は必ず `merge-gate` の失敗にもなることと、`SKIP none` が `coverage` の `ALL` と同じ意味であることが分かった。そこで人に確かめ直し、手順だけで読む案に変えた。まとめたモードの案で決めた「1 つの判定の失敗をほかの判定に及ぼさない」は、この方式では当てはまらないので外した。
+    -   見込み: 減るのは、`merge-gate` が `SKIP none` を返した実行で、その後に入力が変わらないまま COVERAGE を求める回数である（次の「使い回す箇所」の項目を参照）。1 回省くごとに、起動スクリプトの取り出しと実行の 2 つのコマンドがなくなる。`git fetch origin main`、PR の head の読み取り、`git rev-parse` は残る。`SKIP none` の割合は数えていない。記録を読み直そうとしたが、この作業のエージェントのコマンドの実行が許可の確認で止められ、数えられなかった。そのため、減る回数は、`SKIP none` を返した実行の数と、その後に入力が変わらないまま COVERAGE を求めた回数で決まるとしか言えない。1 回の実行あたりの平均は、`coverage` の約 2.6 回（1 章の背景）を超えず、`SKIP none` の割合しだいで 1 回以下になりうる。issue の「約 9 往復が 1〜2 往復になる」には届かない。
     -   ADR: なし。理由は「ADR の判断」の項目にある。
--   **判定ごとに独立させる:** まとめた判定の中で 1 つの判定が失敗しても、ほかの判定は単独のモードのときと同じ結果を返す（F-002）。
-    -   理由: 今の別々の呼び出しと同じ結果になり、「各判定の契約を変えない」という issue の決定に合うためである。1 つでも失敗したらすべてを安全側にする案は、今より厳しくなり、たとえば `merge-reference` の失敗だけで COVERAGE の `ALL` を捨てることになる。`merge-gate` の失敗を COVERAGE の `PARTIAL` と読む `/runpr` の今の規則（1 章の背景）は、呼び出し側の規則として残る（AC-12）。
+-   **まとめる範囲:** 状態チェック（`worktree-state`）の呼び出しを減らすことと、起動スクリプトの 3 行の呼び出しを 1 回のコマンドにすることは、本書に含めない（2.3）。
+    -   理由: 呼び出しの 6 割を占める状態チェックは、ワーカーの起動の前と終わりと commit の直前という時点に結び付いており、判定とまとめられない。その回数を減らすには状態チェックの規則（[ADR-0050](../../dev/adr/0050-fable-partial-review.md) の決定 6）を、起動の形を変えるには全コマンドの呼び出しの形（[ADR-0014](../../dev/adr/0014-deterministic-checks-in-go.md) の決定 1）を変えることになり、どちらも別の決定だからである。
     -   ADR: なし。
--   **COVERAGE を使い回すのは、HEAD と `origin/main` のコミットがどちらも同じときに限る:** エスカレーションは、まとめた判定の COVERAGE を、HEAD と、取り直した `origin/main` のコミットが、どちらもまとめた判定を求めたときと同じときだけ使い、違えば求め直す（F-004）。
-    -   理由: `origin/main` が動くと、判定の範囲（`origin/main` が届かないコミット）と、ビルドする判定のツールの版が変わりうるためである。HEAD が同じなら使い回す案は呼び出しが減るが、判定の入力と版が呼んだときとずれうる。
+-   **`SKIP none` を使う条件:** COVERAGE を求める箇所は、`merge-gate` に渡した 4 つの値と、そのとき起動スクリプトに渡した `origin/main` のコミットが、その箇所が `coverage` に渡すはずの値と、取り直した `origin/main` のコミットにすべて等しいときだけ、`SKIP none` を `ALL` と読む（F-001）。
+    -   理由: `origin/main` が動くと、判定の範囲（`origin/main` が届かないコミット）と、ビルドする判定のツールの版が変わりうるためである。人は、HEAD と `origin/main` のコミットが同じときに限る案を選んだ。自己レビューで、COVERAGE は LAST_REVIEWED・PLAN・SIDE にもよると分かったので、それらも等しいことを条件に足した。条件を狭める向きの変更なので、人には確かめ直していない。
+    -   ADR: なし。
+-   **使い回す箇所:** ステップ 3 のエスカレーションだけでなく、ステップ 4 のマージの質問のラウンドごとの求め直しと、手動の PR レビューの後にステップ 3 へ戻って走らせ直すエスカレーションでも、同じ条件で使い回す（F-001）。
+    -   理由: `coverage` の呼び出し（1 回の実行あたり約 2.6 回）は `merge-gate`（約 1.1 回）より多く、その多くはこれらの求め直しから来ていると見られるためである。ステップ 3 だけに限ると、減るのは `SKIP none` だった実行の 1 回だけになる。条件が同じなので、広げても COVERAGE の値は変わらない。
+    -   経緯: 2 回目の自己レビューで、ステップ 4 の求め直しが背景の表から漏れていると分かり、人に確かめて広げた。
+    -   ADR: なし。
+-   **出どころの示し方:** `SKIP none` から得た `ALL` は、ステップ 4 の要約と報告で、`coverage` の `ALL` と同じに示す（AC-03）。
+    -   理由: 2 つは `merge-gate` の契約のうえで同じ意味であり、要約の形を変える理由がないためである。
     -   ADR: なし。
 -   **ADR の判断:** ADR は作らず、更新もしない。
-    -   理由: 3 つの判定の契約と、それを決める [ADR-0013](../../dev/adr/0013-review-setup.md)・[ADR-0050](../../dev/adr/0050-fable-partial-review.md) の決定を変えない。判定のツールを `origin/main` からビルドすること、ビルドできないときに止まること、ツールを先に `main` に入れることなど、[ADR-0014](../../dev/adr/0014-deterministic-checks-in-go.md) の決定 1 にも従う。呼び出しをまとめる取り決めは `decide` と `/runpr` のステップ 3 の中で閉じるので、`CLAUDE.md` の「Design decisions (ADR)」の基準で重要な決定に当たらない。
+    -   理由: `decide` とその契約を変えず、COVERAGE を判定のツールの出力から決めること（[ADR-0013](../../dev/adr/0013-review-setup.md) の決定）も変えない。ADR-0013 は「判定のツールとその呼び方」をレビューのゲートに含めるが、決めているのは、範囲のすべてのコミットをレビューしたかを判定のツールが決め、失敗したときは `PARTIAL` とすることである。`SKIP none` も同じ判定のツールの、契約で `ALL` と同じ意味と定めた出力であり、変わるのは `/runpr` の手順がどちらの出力を読むかだけなので、その決定は変わらない。この取り決めは `runpr.md` のステップ 3 の中で閉じ、後続のタスクを縛らないので、`CLAUDE.md` の「Design decisions (ADR)」の基準で重要な決定に当たらない。
 
 ## 2. 目的とスコープ (Goals and Scope)
 
 ### 2.1. 目的 (Goals)
 
--   `/runpr` のステップ 3 で、同じ HEAD と同じ `origin/main` のコミットに対する `review-records` の判定を、1 回の `decide` の呼び出しで得る。
--   その際、各判定の結果と安全側の結果、`/runpr` の判断の規則を変えない。
+-   `/runpr` で、`merge-gate` が `SKIP none` を返した後、同じ入力に対する `coverage` の呼び出しを省く。
+-   その際、COVERAGE の値と、`/runpr` の判断の規則を変えない。ただし、今なら `coverage` が一時的な理由（一時ディレクトリが作れないなど）で失敗して COVERAGE が `PARTIAL` になる場合は、例外として、成功したときの値である `ALL` になる。
 
 ### 2.2. スコープ (In Scope)
 
--   `decide` への、まとめた判定の追加と、その契約の注記。
--   `runpr.md` のステップ 3 と、`_lib/cross-check-review.md` の「Entry 5: merge gate」の呼び出しの切り替え。
--   `_lib/decide-tool.md` の契約の置き場所の一覧と、`_lib/pr-review-escalation.md` の基準 4 が挙げるレビューのゲートの一覧の更新（まとめた判定がそこに含まれない形になるときだけ）。
--   呼び出し箇所を固定しているガードのテストの更新。
+-   `runpr.md` のステップ 3 の、マージの前のクロスチェックの条件とエスカレーションの COVERAGE の記述、およびステップ 4 の COVERAGE の求め直しの記述の変更。
 
 ### 2.3. スコープ外 (Out of Scope)
 
+-   **`decide` の変更:** 判定のツールとその契約は変えない（F-002）。判定をまとめて返すモードは足さない（1 章の「方式」）。
+-   **`SKIP own-fixes` のときの `coverage`:** COVERAGE の `PARTIAL <n>` の一覧が必要なので、今のとおり呼ぶ。
+-   **`merge-reference` の呼び出し:** `_lib/cross-check-review.md` の Entry 5 は変えない。
 -   **状態チェック（`worktree-state`）の呼び出しの削減:** 呼び出しの 6 割を占めるが、時点に結び付いた別の規則（ADR-0050 の決定 6）の変更になるので、本書では扱わない。必要なら別の issue にする。
 -   **起動スクリプトの呼び出しを 1 回のコマンドにすること:** すべてのコマンドの `decide` の呼び出しの形（`_lib/decide-tool.md` の「The call」）の変更になるので、本書では扱わない。必要なら別の issue にする。
--   **ステップ 1 の `unreviewed`:** ほかの判定と同じ時点で呼ばないので、まとめても往復は減らない。今のまま残す。
--   **`/runpr` 以外のコマンドの呼び出し:** `_lib/task-pr-handoff.md` の Part B（`coverage`・`cross-check-fixes`）と、`_lib/cross-check-review.md` の「The merge check」（`merge-reference`）は変えない。
--   **各判定の規則:** 何を見たと数えるか、`SKIP`・`REVIEW`・`WHOLE` の選び方、`merge-reference` の場所の求め方は変えない（F-002）。
--   **`/runpr` の判断の規則:** 判定の結果から何を決め、何を示すかは変えない（AC-12）。
+-   **ステップ 1 の `unreviewed` と、`/runpr` 以外のコマンドの呼び出し:** 変えない。
 -   **次の 1 手を返すサブコマンド:** #1384 で扱う。
 -   **`docs/dev/security.md`:** 製品のセキュリティの規則と前提は変えない（4.2）。
 
@@ -119,91 +111,61 @@
 
 ### 3.1. 機能一覧
 
-#### F-001: 3 つの判定をまとめて返す
+#### F-001: `SKIP none` から COVERAGE を読む
 
-まとめた判定は、1 回の起動で、`merge-gate`・`coverage`・`merge-reference` の 3 つの判定の結果を返す。
-
-**Acceptance Criteria**:
-- **AC-01**: まとめた判定は、`merge-gate` モードと同じ 4 つの引数（LAST_REVIEWED・HEAD・PLAN・SIDE）を、同じ文法と検査で受け付ける。1 回の起動で、次の結果をすべて標準出力に書く。
-    -   その引数に対する `merge-gate` の結果。
-    -   同じ引数に対する `coverage` の結果。
-    -   `merge-gate` の結果にある `reference <M>` の行のそれぞれについて、その `M` と、引数の HEAD に対する `merge-reference` の結果。
-- **AC-02**: `merge-gate` の結果に `reference` の行がないとき（`SKIP`・`FAIL` のとき、`REVIEW` か `WHOLE` で `reference` の行がないとき）、`merge-reference` の結果は 1 つも持たない。
-- **AC-03**: 呼び出し側は、標準出力だけから、判定ごとに、その判定の結果と、その判定が失敗したかどうかを読み取れる。判定の結果の文字列（`ALL`・`PARTIAL <n>`・`SKIP none`・`REVIEW ...`・`CHANGED <n>` などの行）は、単独のモードの出力と同じ形で読み取れる。
-
-#### F-002: 判定ごとの結果と契約は単独のモードと同じ
-
-各判定の結果と契約は、単独のモードと変えない。1 つの判定の失敗は、ほかの判定の結果を変えない。
+COVERAGE を求める箇所は、条件がそろえば、`merge-gate` の `SKIP none` を COVERAGE の `ALL` として使い、`coverage` を呼ばない。COVERAGE を求める箇所とは、ステップ 3 のエスカレーション（手動の PR レビューの後にステップ 3 へ戻って走らせ直すものを含む）と、ステップ 4 のマージの質問のラウンドごとの求め直しである（1 章の背景の表）。
 
 **Acceptance Criteria**:
-- **AC-04**: 同じリポジトリの状態、同じ `origin/main` のコミット、同じ引数に対して、まとめた判定の中の各判定の結果は、単独のモードが標準出力に書く内容と同じである。失敗したときの安全側の出力（`coverage` の `PARTIAL`、`merge-gate` と `merge-reference` の `FAIL`）も含む。
-- **AC-05**: 1 つの判定が失敗しても、ほかの判定の結果は AC-04 のとおりである。ただし、`merge-gate` が失敗したときは AC-02 のとおり `merge-reference` の結果を持たない。
-- **AC-06**: 引数が受け付けない形のとき（4 つでない、SIDE が `heavy`・`light` でない、ID の形が違うなど）は、どの判定も単独のモードなら失敗するので、すべての判定が失敗した結果になる。
-- **AC-07**: まとめた判定が読む入力は、3 つのモードが読むものだけである（コミットのメッセージ、計画書、`_context.md`、git の出力、PR が変えたファイルの中身）。各入力の受け付ける形、件数と大きさの上限、拒否の規則は、単独のモードと同じであり、受け付けない入力を直して受け付けることはしない。新しく読む入力はない。
-- **AC-08**: 出力に、PR が変えたファイルの行の中身を書かない（`merge-reference` が今も書かないのと同じ）。標準エラーの診断は、単独のモードが書くものと同じ種類に限る。
+- **AC-01**: COVERAGE を求める箇所で次のすべてが成り立てば、COVERAGE を `ALL` とし、`review-records coverage` を呼ばない。
+    -   同じ `/runpr` の実行の中で最後に呼んだ `merge-gate` の出力が、終了コード `0` で、`SKIP none` の 1 行だけである。
+    -   その `merge-gate` に渡した LAST_REVIEWED・HEAD・PLAN・SIDE が、その箇所が `coverage` に渡すはずの値とそれぞれ等しい。
+    -   その `merge-gate` の呼び出しで起動スクリプトに渡した `origin/main` のコミットが、その箇所が `git fetch origin main` の後に解決した `origin/main` のコミットと等しい。
+    -   その箇所が今と同じく比べる PR の head と `git rev-parse HEAD` が等しい。
+- **AC-02**: AC-01 の条件のどれかが成り立たないとき、またはそれを確かめるための値（`merge-gate` の出力、渡した値、`origin/main` のコミット）のどれかが、そのときのセッションの文脈に一字一句そのまま残っていないときは、今のとおり `coverage` を呼んで COVERAGE を求める。文脈に残っていないときの扱いは、状態チェックの「Lost context」（`.claude/commands/_lib/decide-tool.md:176-179`）と同じく、残っていない値で比べたことにしない。
+- **AC-03**: AC-01 で `ALL` とした COVERAGE は、ステップ 4 の要約と報告で、`coverage` が `ALL` を出したときと同じ `記録で判定 ALL` として示す（`.claude/commands/runpr.md:1440-1446`）。出どころは示さない。
 
-#### F-003: 単独のモードを残す
+#### F-002: 判定と判断の規則を変えない
 
-**Acceptance Criteria**:
-- **AC-09**: `review-records` の `coverage`・`merge-gate`・`merge-reference` と、ほかのモードとサブコマンドは残る。引数・出力・終了コードを変えない。理由は、`/runpr` 以外のコマンドがこれらを呼び（2.3）、手順が読むブランチの文書が古い呼び出しの形のままでも判定を得られなければならないためである（5 章）。
-
-#### F-004: `/runpr` のステップ 3 の切り替え
-
-`runpr.md` のステップ 3 と Entry 5 は、まとめた判定から 3 つの判定を得る。
+判定のツールと、COVERAGE から推奨を決める規則は変えない。
 
 **Acceptance Criteria**:
-- **AC-10**: ステップ 3 は、マージの前のクロスチェックの条件の `merge-gate` を、まとめた判定から得る。Entry 5 は、`reference` の行の `merge-reference` を、同じまとめた判定の結果から得て、単独の `merge-reference` を呼ばない。
-- **AC-11**: エスカレーションは、COVERAGE を求めるとき、次の 2 つがどちらも成り立てば、まとめた判定の `coverage` の結果を使い、呼び出しをしない。
-    -   ステップ 3 が今と同じく比べる HEAD（`git rev-parse HEAD` と PR の head が等しいこと）が、まとめた判定に渡した HEAD と同じである。
-    -   エスカレーションが取り直した `origin/main` のコミットが、まとめた判定を求めたときのコミットと同じである。
-
-    どちらかが違うとき、またはそのステップ 3 の通過でまとめた判定をまだ求めていないとき（マージの前のクロスチェックの、`merge-gate` より前の条件で止まったときなど）は、COVERAGE を新しく求める。
-- **AC-12**: 次の規則は今と変えない。
+- **AC-04**: `decide`（`cmd/decide`・`internal/decide`）と起動スクリプトのファイルを変えない。
+- **AC-05**: `runpr.md` の差分は、ステップ 3 のマージの前のクロスチェックの条件とエスカレーションの COVERAGE の記述、およびステップ 4 の COVERAGE の求め直しの記述のうち、AC-01・AC-02 の条件と、`merge-gate` の結果と使い回しのための値を持っておくこと、およびそれらを説明する文に限る。`_lib/cross-check-review.md`・`_lib/pr-review-escalation.md`・`_lib/decide-tool.md`・`docs/dev/guides/review_system.md` の差分はない。`review_system.md` は `coverage` の役割を書くが（4.2 節「判定のツール `decide` が決めること」）、`coverage` が判定する規則も、`/runpr` が `coverage` を使うことも変わらないので、書き直す記述はない。
+- **AC-06**: 次の規則は今と変えない。
     -   `SKIP none`・`SKIP own-fixes`・`REVIEW`・`WHOLE` の読み方と、それぞれでクロスチェックを走らせるかどうか。
     -   COVERAGE の `ALL`・`PARTIAL <n>`・`PARTIAL`（数なし）の読み方と、推奨への写し方。
-    -   `merge-gate` の失敗と、Entry 5 の入力（`merge-reference` を含む）を作れなかったことを、クロスチェックを走らせない理由とし、COVERAGE を `PARTIAL` と読むこと。
-    -   HEAD と PR の head が違うときは判定を呼ばず、COVERAGE を `PARTIAL` と読むこと。
+    -   `merge-gate` の失敗のとき、クロスチェックを走らせず、COVERAGE を `PARTIAL` と読むこと（AC-01 の 1 つ目の条件は失敗では成り立たない）。この実行で前に `merge-gate` が失敗し、後の呼び出しが `SKIP none` を返したときに、前の失敗による `PARTIAL` の規則（`.claude/commands/runpr.md:955-960`）と AC-01 のどちらが先に立つかは、今の規則の読み方に合わせて `02_architecture.md` で 1 つに決める（[design_handoff.md](design_handoff.md) の H-02）。
+    -   PR の head と `git rev-parse HEAD` が違うときは判定を呼ばず、COVERAGE を `PARTIAL` と読むこと。
     -   起動スクリプトの終了コード `3` で止まること。
-- **AC-13**: `runpr.md` と `_lib/cross-check-review.md` の差分は、`decide` の呼び出しの形、判定の結果を読む場所、AC-11 の使い回しの条件、およびそれらを説明する文に限る。
-- **AC-14**: ステップ 3 の 1 回の通過で、同じ HEAD と同じ `origin/main` のコミットに対する `review-records` の呼び出しは、多くても 1 回である。
-
-#### F-005: 契約と手順の文書
-
-**Acceptance Criteria**:
-- **AC-15**: まとめた判定の引数・出力・終了コード・入力・失敗は、今のモードと同じく、そのソースの冒頭の注記に書かれ、`_lib/decide-tool.md` の「The contract」の一覧から辿れる。
-- **AC-16**: `_lib/pr-review-escalation.md` の基準 4 が挙げるレビューのゲートに、まとめた判定が含まれる（`review-records` のモードにするなら今の記述のままで含まれる）。
 
 ## 4. 非機能要件 (Non-Functional Requirements)
 
 ### 4.1. 性能 (Performance)
 
--   往復の回数を減らすのが目的で、1 回の呼び出しの所要時間は求めない。3 つの判定はどれも手元の git の読み取りだけで、ネットワークに触れない。
--   まとめた判定は、`merge-gate` と `coverage` が共有する判定を 2 回計算しないことが望ましい。作りは設計で決める（[design_handoff.md](design_handoff.md) の H-03）。
+-   往復の回数を減らすのが目的である。AC-01 が成り立つ箇所ごとに、`decide` の呼び出しが 1 回減る。ほかの場合の呼び出しの回数は変えない。
 
 ### 4.2. セキュリティ (Security)
 
 -   `docs/dev/security.md`: N/A。外部のコマンド（`yt-dlp`）・API キー・キャッシュ・LLM API・記事に埋め込む信頼できないテキストのどれにも触れないためである。
--   判定のツールの守りは変えない：`origin/main` から解決したコミットのツリーだけからビルドし、作業ツリーとブランチのコードをビルドしない。ファイルを書かず、ネットワークに触れない（[ADR-0014](../../dev/adr/0014-deterministic-checks-in-go.md) の決定 1）。
--   コミットのメッセージと PR が変えたファイルは、ブランチに書ける人が書いた信頼できない入力である。その扱いは AC-07・AC-08 のとおり単独のモードと同じで、`CLAUDE.md` の「Declare, don't infer」の判定のツールの例外の範囲を広げない。
+-   判定のツールの守り（`origin/main` からビルドし、ブランチのコードで判定しないこと。[ADR-0014](../../dev/adr/0014-deterministic-checks-in-go.md) の決定 1）は変えない。COVERAGE の `ALL` は、今と同じく `origin/main` からビルドした判定のツールの出力からだけ決まる。違うのは、その出力が新しい呼び出しではなく、セッションの文脈に残っている前の `merge-gate` の出力であることである。文脈に残した値は、作業ツリーやブランチのコードが書き換えられるファイルには置かず、確かめられないときは呼び直す（AC-02）。ブランチが判定を変えられないという ADR-0014 の決定 1 の守りは、これで保たれる。
 
 ### 4.3. 信頼性・可用性 (Reliability/Availability)
 
--   起動スクリプトの終了コード `2`（起動か実行の失敗）と、決まった形でない出力は、すべての判定の失敗として読む（各判定の安全側の結果）。終了コード `3` は、今のとおり手順を止める（`.claude/commands/_lib/decide-tool.md:86-115`）。
+-   AC-01 の条件を確かめられないときは、すべて `coverage` を呼ぶ側に倒す（AC-02）。2.1 の一時的な失敗の例外を除き、誤って `ALL` とすることはない。
 
 ### 4.4. 互換性 (Compatibility)
 
--   単独のモードを残すので（F-003）、古い `runpr.md` を持つブランチの手順も、新しい `origin/main` のツールで判定を得られる。
--   Claude Code・Antigravity CLI・OpenCode のどのハーネスで `/runpr` を走らせても、同じ呼び出しの形をとる。
+-   Claude Code・Antigravity CLI・OpenCode のどのハーネスで `/runpr` を走らせても、同じ手順をとる。
+-   `decide` を変えないので、ツールと文書の版の順序の制約はない。
 
 ### 4.5. 保守性 (Maintainability)
 
--   判定の規則は、単独のモードとまとめた判定で 1 か所に置き、写さない。AC-04 の「単独のモードと同じ」をテストで比べられるようにする。
+-   `SKIP none` と `ALL` が同じ意味であることの正本は、`internal/decide/review_records.go` の冒頭の注記の `merge-gate` の契約である。`runpr.md` はそれを写さずに指す。
 
 ## 5. 制約条件 (Constraints)
 
 -   `docs/dev/project_overview.md` の「決定済みの方針」「前提・制約」に従う。
--   ツールを先に `main` に入れる（[ADR-0014](../../dev/adr/0014-deterministic-checks-in-go.md) の決定 1）。`runpr.md` と Entry 5 の切り替え（F-004）は、まとめた判定が `origin/main` に入った後の PR で行う。
--   `decide` はプロトコル番号を持たない main ビルド型ツールである（`docs/dev/conventions/dev_tools.md`）。
+-   `merge-gate` の契約の「`SKIP none` なら `coverage` は `ALL`」（`internal/decide/review_records.go:475-477`）に依存する。この契約を変えるタスクは、`runpr.md` の本書の取り決めも確かめる。
 
 ## 6. 用語集 (Glossary)
 
@@ -213,4 +175,3 @@
 -   **起動スクリプト:** `.claude/commands/_lib/decide-launcher.sh`。
 -   **マージの前のクロスチェック:** `/runpr` がマージの質問の前に行うクロスチェックの部分レビュー（`_lib/cross-check-review.md` の「Entry 5: merge gate」）。
 -   **状態チェック:** レビューのワーカーの前後で `worktree-state` が測る作業ツリーの状態の比べ（`_lib/cross-check-review.md` の「The state check」）。
--   **まとめた判定:** 本書が足す、`merge-gate`・`coverage`・`merge-reference` の結果を 1 回の起動で返す `decide` の呼び出し。名前は設計で決める。
