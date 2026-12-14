@@ -14,7 +14,7 @@
 
 **目的:** [01_requirements.md](01_requirements.md) と [02_architecture.md](02_architecture.md) に従い、次の 4 つを行う。
 
--   Herdr の読み取りの失敗の種類と、連続の失敗の数を置く。
+-   Herdr の読み取りの失敗の種類と、連続の失敗の数を表す型を定義する。
 -   staff の 3 つの待機で、Herdr の読み取りの失敗を連続 3 回まで許す。
 -   chief のプロトコル番号を上げる（要件書 F-005）。
 -   `docs/dev/chief_architecture.md` の `StaffNextOutput` の節を直す（要件書 F-006）。
@@ -44,13 +44,13 @@
     -   `TestStaffNextResumeWithHerdrUnreadable`（`internal/chief/staff_next_test.go:1103`）は、`herdr agent list` を `errors.New("herdr is gone")` で失敗させ続け、「during the assignment」の場合に `detail` が `staffHerdrUnreadable` であることを確かめる（1112 行目）。この失敗は §3.1 の見分け方で `herdr_failed` になるので、期待する `detail` を直す。
     -   排他の中の照合のテストは、`TestStaffNextRecheckBeforeWrite`（同 577 行目）と `TestStaffNextRecheckAfterPhase9Reads`（同 973 行目）がある。
     -   プロトコル番号は `cmd/chief/docs_test.go` の `TestDocumentedProtocolMatches`（270 行目）と `TestGuideProtocolMatchesTool`（649 行目）が確かめる。
--   プロトコル番号: `internal/chief/records.go:29` の `const Protocol = 14`。`.claude/commands/chief.md` に `--protocol` が 17 か所、`.claude/commands/staff.md` に 8 か所ある（`grep -c -- --protocol` で数えた行の数）。
+-   プロトコル番号: `internal/chief/records.go:29` の `const Protocol = 14`。`.claude/commands/chief.md` に `--protocol` が 17 か所、`.claude/commands/staff.md` に番号を持つ呼び出しが 6 か所ある（`grep -c -- --protocol` で数えた行の数。staff.md の 8 行のうち 2 行は番号を持たない説明の文である）。
 -   `docs/dev/chief_architecture.md` の 1122 行目が、`staff-next` の止め方と、送る前に Herdr を読めないときの読み直しを述べる。`herdr_unreadable` は 1132 行目の `staff-release` の `reason` にだけ書かれている。
 -   テストの補助のファイル（`testutil/`・`test_helpers*.go`）は新しく必要ない。
 
 ### 1.2. 計画の際に決めたこと（2026-12-14）
 
--   **人に問う未決の計画の選択はなかった。** 種類、数、照合の印、待機の直しは互いに依存し、どれも `internal/chief` の中で閉じるので、1 つのフェーズ、1 本の PR にする。実装モデル要件は §3.2 の判定理由のとおり `standard+high-review`、自動送信は `auto` とする。どちらも `.claude/commands/_lib/pr-boundaries.md` の規則から決まる。ADR: なし（実装の順序と PR の分け方はこのタスクの中で閉じる）。
+-   人に問う未決の計画の選択はなかった。 種類、数、照合の印、待機の直しは互いに依存し、どれも `internal/chief` の中で閉じるので、1 つのフェーズ、1 本の PR にする。実装モデル要件は §3.2 の判定理由のとおり `standard+high-review`、自動送信は `auto` とする。どちらも `.claude/commands/_lib/pr-boundaries.md` の規則から決まる。ADR: なし（実装の順序と PR の分け方はこのタスクの中で閉じる）。
 
 ## 2. 実装ステップ (Implementation Steps)
 
@@ -58,10 +58,10 @@
 
 #### ステップ 1-1: 失敗の種類と連続の失敗の数
 
--   **変更対象ファイル:** `internal/chief/staff.go`、`internal/chief/staff_test.go`（または `staff_next_test.go`）
+-   **変更対象ファイル:** `internal/chief/staff.go`、`internal/chief/staff_test.go`
 -   **作業内容:**
-    -   [ ] `staffHerdrReadAttempts = 3` を `staffFetchAttempts` と並べて置く。定数のコメントに、Herdr の読み取りの回数も述べる。
-    -   [ ] `02_architecture.md` §3.1 の `herdrFailure` と `herdrFailureOf` と `detail` を置く。4 つの `detail` の名前（要件書 AC-13）を、ほかの `detail` の名前と並べて定数にする。
+    -   [ ] `staffHerdrReadAttempts = 3` を `staffFetchAttempts` の隣に定義する。定数のコメントに、Herdr の読み取りの回数も述べる。
+    -   [ ] `02_architecture.md` §3.1 の `herdrFailure` と `herdrFailureOf` と `detail` を定義する。4 つの `detail` の名前（要件書 AC-13）を、ほかの `detail` の名前と並べて定数にする。
     -   [ ] `02_architecture.md` §3.2 の `herdrStreak` を置き、`staffNext` に持たせる。
     -   [ ] `herdrFailureOf` の表のテストを書く（4 つの種類と、時間切れと終了コードの `errors.Join`）。
 -   **完了条件:** `go test -tags test ./internal/chief` が通る。
@@ -70,18 +70,22 @@
 
 -   **変更対象ファイル:** `internal/chief/staff_ancestry.go`、`internal/chief/staff_ancestry_test.go`
 -   **作業内容:**
-    -   [ ] `ancestryError` に Herdr の読み取りの失敗の元のエラーを持たせ、`staffAncestry.processes` だけがそれを設定する（`02_architecture.md` §3.3）。`Error()` の文、`ancestryRefusalOf` の返す値、拒否の種類は変えない。
-    -   [ ] `herdrReadRefusal` を置く。
-    -   [ ] テストを書く。`processes` の Herdr の失敗による拒否は印を持ち、元のエラーを返す。`AncestryProcessChanged`・`AncestryNotAncestor` の拒否と、`a.ancestors` の失敗による拒否は印を持たない。
+    -   [ ] `ancestryError` に Herdr の読み取りの失敗による拒否の印（真偽値）を持たせ、`staffAncestry.processes` だけがそれを立てる（`02_architecture.md` §3.3）。`Error()` の文、`ancestryRefusalOf` の返す値、拒否の種類は変えない。
+    -   [ ] `herdrReadRefusal` を定義する。
+    -   [ ] テストを書く。`processes` の Herdr の失敗による拒否は印を持つ。`AncestryProcessChanged`・`AncestryNotAncestor` の拒否と、`a.ancestors` の失敗による拒否は印を持たない。
 -   **完了条件:** `go test -tags test ./internal/chief` が通る。
 
 #### ステップ 1-3: 3 つの待機の直し
 
 -   **変更対象ファイル:** `internal/chief/staff.go`
 -   **作業内容:**
-    -   [ ] `02_architecture.md` §3.4 の `pollCaller` を置く。照合の前に `ctx.Err()` を調べ、終わっていればそのエラーを返す（§3.1 の「呼び出しの取り消し」）。
-    -   [ ] `awaitEnd` を §3.4 のとおりに直す。照合の失敗の回は一覧を読まない。一覧の失敗は数え、3 回目で `keep(StaffStopUnreadable, <種類の detail>)` で止める。読めた回は数を戻す。失敗の回も上限の確かめと `n.sleep` を通る。
-    -   [ ] `awaitIdle` と `awaitNoQuestion` の照合を `pollCaller` に替える。一覧の読み取りの失敗の扱いは変えない。
+    -   [ ] `02_architecture.md` §3.4 の `pollCaller` を定義する。`pollCaller` は数を 0 に戻さない。取り消しのための分岐は設けない（§3.1 の「呼び出しの取り消し」）。
+    -   [ ] `awaitEnd` を §3.4 のとおりに直す。
+        -   照合の失敗の回は、一覧を読まない。
+        -   一覧の失敗は数え、3 回目で `keep(StaffStopUnreadable, <種類の detail>)` で止める。
+        -   数を 0 に戻すのは、一覧を読めた時点だけである。
+        -   失敗の回も上限の確かめと `n.sleep` を通る。3 回目の失敗は、上限の確かめより先に扱う。
+    -   [ ] `awaitIdle` と `awaitNoQuestion` の照合を `pollCaller` に替え、照合が通った時点で数を 0 に戻す。`retry` の回は一覧を読まない。待ちの関数（`awaitIdle` は `n.sleep`、`awaitNoQuestion` は `n.deps.Sleep`）と一覧の読み取りの失敗の扱いは変えない。
     -   [ ] `awaitEnd`・`awaitIdle`・`awaitNoQuestion` の関数のコメント（契約）を、新しい振る舞いに合わせて直す。
     -   [ ] `staffHerdrUnreadable` のコメントか定数の並びで、`staff-release` だけが使うことが分かるようにする。
 -   **完了条件:** `go build ./internal/chief` が通る。
@@ -91,23 +95,22 @@
 -   **変更対象ファイル:** `internal/chief/staff_next_test.go`
 -   **作業内容:**
     -   [ ] `02_architecture.md` §7.1 の「依頼の終わりを待つ間」の 4 つの場合を書く（要件書 AC-01〜AC-04・AC-13）。
-    -   [ ] §7.1 の「待機中の照合」の場合を、3 つの待機のそれぞれについて書く（要件書 AC-05〜AC-08）。
-    -   [ ] §7.1 の「交互の失敗」の場合を書く（要件書 AC-10・AC-11）。
-    -   [ ] §7.1 の「送る直前の照合」の場合を書く（要件書 AC-09）。既存の `TestStaffNextRecheckBeforeWrite` か `TestStaffNextRecheckAfterPhase9Reads` が同じことを確かめていれば、新しく足さずにその名前を §7 の表に書く。
-    -   [ ] 呼び出しをまたいで数を持ち越さないこと（要件書 AC-12）を確かめる場合を書く。2 回失敗した後に `waiting_human` で終わった呼び出しの次の呼び出しで、さらに 2 回失敗しても止まらないことを確かめる。
+    -   [ ] §7.1 の「待機中の照合」の場合を、3 つの待機のそれぞれについて書く（要件書 AC-05〜AC-07）。要件書 AC-08 は、既存の `TestStaffNextChangeDuringWait`（`internal/chief/staff_next_test.go:98`）に、先立つ失敗の回と `awaitEnd` の場合を足して確かめる。
+    -   [ ] §7.1 の「交互の失敗」の場合を書く（要件書 AC-10・AC-11）。間に成功を挟む場合は、失敗が合わせて 3 回以上ある並び（失敗・成功・失敗・失敗など）にする。
+    -   [ ] §7.1 の「送る直前の照合」の場合を新しく書く（要件書 AC-09）。既存の `TestStaffNextRecheckBeforeWrite` と `TestStaffNextRecheckAfterPhase9Reads` は前面のプロセスグループの変化を確かめるもので、これに当たらない。
     -   [ ] `TestStaffReleaseEdges` に、`herdr agent list` が失敗すると `reason` が `herdr_unreadable` になる場合を足す（要件書 AC-15。今はこの値を確かめるテストがない）。
     -   [ ] `TestStaffNextResumeWithHerdrUnreadable` の「during the assignment」の場合の期待する `detail` を `herdr_failed` に直し、関数のコメントも直す。
-    -   [ ] 壊しての確かめ: `02_architecture.md` §7.1 の「壊しての確かめ」の 4 つを行い、元に戻す。
+    -   [ ] 壊しての確かめ: `02_architecture.md` §7.1 の「壊しての確かめ」の 6 つを行い、元に戻す。
 -   **完了条件:** `go test -tags test ./internal/chief` が通り、壊しての確かめの結果がコミットメッセージにある。
 
 #### ステップ 1-5: プロトコル番号と今の仕様の文書
 
 -   **変更対象ファイル:** `internal/chief/records.go`、`.claude/commands/chief.md`、`.claude/commands/staff.md`、`docs/dev/guides/chief_guide.md`、`docs/dev/chief_architecture.md`
 -   **作業内容:**
-    -   [ ] `git fetch origin main` の後、`origin/main` の `internal/chief/records.go` の `Protocol` の値を読み、その値 + 1 を新しい番号にする（`CLAUDE.md`「Protocol numbers」）。
+    -   [ ] `/runplan` が取得した `origin/main` の `internal/chief/records.go` の `Protocol` の値を読み、その値 + 1 を新しい番号にする（`CLAUDE.md`「Protocol numbers」）。
     -   [ ] `Protocol` の定数を新しい番号にする（要件書 AC-16）。
     -   [ ] `.claude/commands/chief.md` と `.claude/commands/staff.md` のすべての `--protocol`（`git grep -- '--protocol'` で、chief を呼ぶ定義がほかにないことも確かめる）と、`docs/dev/guides/chief_guide.md` の 2 章の値の表を、新しい番号にする（要件書 AC-17）。
-    -   [ ] `docs/dev/chief_architecture.md` の `StaffNextOutput` の節（1122 行目の段落）に、待機中の Herdr の読み取りの失敗を連続 3 回まで許すこと、一覧の失敗で止めたときの 4 つの `detail` の名前と意味、照合の連続の失敗が今の拒否になることを足す（要件書 AC-18）。
+    -   [ ] `docs/dev/chief_architecture.md` の `StaffNextOutput` の節（5.4.37 節。1122 行目の段落）に、待機中の Herdr の読み取りの失敗を連続 3 回まで許すこと、一覧の失敗で止めたときの 4 つの `detail` の名前と意味、照合の連続の失敗が今の拒否になることを足す（要件書 AC-18）。
     -   [ ] `make doc-guard` を走らせ、通ることを確かめる。
 -   **完了条件:** 定数、定義、ガイドの番号が等しく、`make doc-guard` が通る。
 
@@ -133,14 +136,14 @@
 
 **実装モデル要件**: standard+high-review
 
-**判定理由**: ステップ 1-3 は staff の待機の状態の流れを変える孤立した高リスクのステップで、軽いモデルは照合の不一致まで数えて守りを弱めるか、失敗の回の一覧の結果を使って質問や終わりを読み違えやすい。
+**判定理由**: ステップ 1-3 は staff の待機の状態の流れを変える、単独で高リスクのステップで、軽いモデルは照合の不一致まで数えて守りを弱めるか、失敗の回の一覧の結果を使って質問や終わりを読み違えやすい。
 
 **自動送信**: auto
 
 ## 4. テスト戦略 (Test Strategy)
 
 -   **失敗の種類と照合の印:** ステップ 1-1 と 1-2 の単体のテストが、エラーの型ごとの種類と、照合の拒否の印の有無を確かめる。
--   **待機の振る舞い:** ステップ 1-4 の staff の世界のテストが、`herdr agent list` と `herdr pane process-info` の答えを回ごとに替えて、続くこと、止まること、拒むこと、上限、数の戻し方を確かめる。
+-   **待機の振る舞い:** ステップ 1-4 の staff の世界のテストが、`herdr agent list` と `herdr pane process-info` の答えを回ごとに替えて、待機が続くこと、`unreadable` で止まること、照合が拒むこと、上限、数の戻し方を確かめる。
 -   **プロトコル番号:** 既存の `cmd/chief/docs_test.go` のテストが確かめる。
 -   **実行の経路:** どのテストも `make test` で走る。
 
@@ -168,17 +171,16 @@
 | AC | 要件の要約 | 種別 | 検証箇所・方法 | 対応ステップ |
 |---|---|---|---|---|
 | AC-01 | 一覧の失敗 1 回の後に続き、同じ結果を返す | `test` | `internal/chief/staff_next_test.go::<依頼の終わりを待つ間の一時的な一覧の失敗>` | 1-3, 1-4 |
-| AC-02 | 一覧の失敗の回に何も決めず、記録も書かない | `test` | `internal/chief/staff_next_test.go::<失敗の回に質問を読まない>` | 1-3, 1-4 |
+| AC-02 | 一覧の失敗の回は記録を書かず、上限の確かめと次の回に進む | `test` | `internal/chief/staff_next_test.go::<依頼の終わりを待つ間の一時的な一覧の失敗>`、`internal/chief/staff_next_test.go::<失敗が続く間の上限>` | 1-3, 1-4 |
 | AC-03 | 一覧の連続 3 回の失敗で `unreadable` で止め、記録を残す | `test` | `internal/chief/staff_next_test.go::<一覧の連続 3 回の失敗>`、`internal/chief/staff_next_test.go::TestStaffNextResumeWithHerdrUnreadable`（直す） | 1-3, 1-4 |
-| AC-04 | 失敗の間も上限に数え、上限で `timeout` | `test` | `internal/chief/staff_next_test.go::<失敗が続く間の上限>` | 1-3, 1-4 |
+| AC-04 | 失敗の間も上限に数え、上限で `timeout`。3 回目の失敗は上限より先 | `test` | `internal/chief/staff_next_test.go::<失敗が続く間の上限>` | 1-3, 1-4 |
 | AC-05 | 3 つの待機で、照合の失敗 1 回の後に続く | `test` | `internal/chief/staff_next_test.go::<待機中の照合の一時的な失敗>`（3 つの待機の場合） | 1-2, 1-3, 1-4 |
-| AC-06 | 照合の失敗の回に一覧の結果を使わない | `test` | `internal/chief/staff_next_test.go::<照合の失敗の回に一覧を使わない>` | 1-3, 1-4 |
-| AC-07 | 照合の連続 3 回の失敗で今の拒否 | `test` | `internal/chief/staff_next_test.go::<照合の連続 3 回の失敗>` | 1-2, 1-3, 1-4 |
-| AC-08 | 照合の不一致・run の替わりは数によらずその回に拒むか止める | `test` | `internal/chief/staff_ancestry_test.go::<不一致の拒否は印を持たない>`、`internal/chief/staff_next_test.go::<待機中の前面のプロセスグループの変化>` | 1-2, 1-4 |
-| AC-09 | 送る直前と記録を書く直前の照合は 1 回の失敗で拒む | `test` | `internal/chief/staff_next_test.go::<排他の中の照合の Herdr の失敗>`（既存の `TestStaffNextRecheckBeforeWrite` か `TestStaffNextRecheckAfterPhase9Reads` が確かめていればその名前） | 1-4 |
+| AC-06 | 照合の失敗の回に一覧の結果を使わない | `test` | `internal/chief/staff_next_test.go::<照合の失敗の回に質問を読まない>` | 1-3, 1-4 |
+| AC-07 | 照合の連続 3 回の失敗でこれまでどおり `not_staff_pane` で拒む | `test` | `internal/chief/staff_next_test.go::<照合の連続 3 回の失敗>` | 1-2, 1-3, 1-4 |
+| AC-08 | 照合の不一致・run の替わりは数によらずその回に拒むか止める | `test` | `internal/chief/staff_ancestry_test.go::<不一致の拒否は印を持たない>`、`internal/chief/staff_next_test.go::TestStaffNextChangeDuringWait`（先立つ失敗の回と `awaitEnd` の場合を足す） | 1-2, 1-4 |
+| AC-09 | 送る直前と記録を書く直前の照合は 1 回の失敗で拒む | `test` | `internal/chief/staff_next_test.go::<排他の中の照合の Herdr の失敗>`（新しく書く） | 1-4 |
 | AC-10 | 待機の 1 回ごとに数え、成功の回で 0 に戻す | `test` | `internal/chief/staff_next_test.go::<間に成功を挟む失敗>` | 1-1, 1-3, 1-4 |
 | AC-11 | 照合と一覧の交互の失敗も連続 3 回で止め、3 回目の種類で結果が分かれる | `test` | `internal/chief/staff_next_test.go::<交互の失敗>` | 1-3, 1-4 |
-| AC-12 | 呼び出しをまたいで数を持ち越さない | `test` | `internal/chief/staff_next_test.go::<呼び出しをまたぐ失敗>` | 1-1, 1-4 |
 | AC-13 | 止めたときの `detail` が最後の失敗の種類の名前 | `test` | `internal/chief/staff_test.go::<herdrFailureOf の表>`、`internal/chief/staff_next_test.go::<一覧の連続 3 回の失敗>` | 1-1, 1-4 |
 | AC-14 | `detail` は決まった名前だけを含む | `test` | AC-13 のテストが `detail` を決まった名前と等しいか比べる | 1-1, 1-4 |
 | AC-15 | `staff-release` の `herdr_unreadable` を変えない | `test` | `internal/chief/staff_next_test.go::TestStaffReleaseEdges`（`herdr agent list` が失敗すると `reason` が `herdr_unreadable` になる場合を足す） | 1-4 |
@@ -188,7 +190,7 @@
 
 ## 8. 完了基準 (Success Criteria)
 
--   AC-01〜AC-18 がすべて確かめられている。
+-   AC-01〜AC-18（欠番の AC-12 を除く）がすべて確かめられている。
 -   `make test`、`make lint`、`make deadcode` が通る。
 -   壊しての確かめの結果がコミットメッセージにある。
 
