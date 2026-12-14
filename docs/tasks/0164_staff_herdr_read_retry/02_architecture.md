@@ -94,10 +94,10 @@ flowchart TD
 type herdrFailure int
 
 const (
-	herdrFailed          herdrFailure = iota // none of the others
-	herdrExitStatus                          // herdr exited unsuccessfully
-	herdrTimeout                             // the read passed herdrTimeout
-	herdrOutputUnreadable                    // the output is not of a known shape
+	herdrFailureOther            herdrFailure = iota // none of the others
+	herdrFailureExitStatus                           // herdr exited unsuccessfully
+	herdrFailureTimeout                              // the read passed herdrTimeout
+	herdrFailureOutputUnreadable                     // the output is not of a known shape
 )
 
 // herdrFailureOf classifies err, a failed Herdr read's error.
@@ -108,11 +108,11 @@ func (f herdrFailure) detail() string
 ```
 
 -   **見分け方:** 次の順に調べ、最初に当たるものとする。どれも型と番兵だけで決め、エラーの文を読まない。
-    1.  `errors.Is(err, context.DeadlineExceeded)` → `herdrTimeout`。読み取りの時間の上限は、`Commands.runCapped` の `context.WithTimeout`（`internal/chief/runner.go:162`）が課す。上限で止められたコマンドでは、`cmdrunner` が `ctx.Err()` と `*cmdrunner.ExitError` を `errors.Join` で合わせて返す（`internal/cmdrunner/runner.go:120-131`）。そのため、終了コードより先にこちらを調べる。
-    2.  `errors.AsType[*cmdrunner.ExitError](err)` が当たり、その `Code` が正で、`errors.Is(err, context.Canceled)` が偽 → `herdrExitStatus`。取り消しやシグナルで止められたコマンドも `*cmdrunner.ExitError` を返し、その `Code` は `-1` である（`internal/cmdrunner/runner.go:120-131`）。取り消しでは `ctx.Err()` も合わせて返る。これらを `herdr` 自身の終了コードと読まないために、この 2 つの条件を置く。当たらなければ次の項目に進む。
-    3.  `errors.Is(err, errHerdrOutput)`（`internal/chief/herdr.go:19`）か `errors.Is(err, cmdrunner.ErrOutputTooLarge)`（`internal/cmdrunner/runner.go:86`）→ `herdrOutputUnreadable`。
-    4.  それ以外 → `herdrFailed`。
--   **名前:** `herdrFailed` は `herdr_failed`、`herdrExitStatus` は `herdr_exit_status`、`herdrTimeout` は `herdr_timeout`、`herdrOutputUnreadable` は `herdr_output_unreadable` である（要件書 AC-13）。零値は、入力について最も少なく仮定する `herdrFailed` にする（`CLAUDE.md`「Declare, don't infer」）。
+    1.  `errors.Is(err, context.DeadlineExceeded)` → `herdrFailureTimeout`。読み取りの時間の上限は、`Commands.runCapped` の `context.WithTimeout`（`internal/chief/runner.go:162`）が課す。上限で止められたコマンドでは、`cmdrunner` が `ctx.Err()` と `*cmdrunner.ExitError` を `errors.Join` で合わせて返す（`internal/cmdrunner/runner.go:120-131`）。そのため、終了コードより先にこちらを調べる。
+    2.  `errors.AsType[*cmdrunner.ExitError](err)` が当たり、その `Code` が正で、`errors.Is(err, context.Canceled)` が偽 → `herdrFailureExitStatus`。取り消しやシグナルで止められたコマンドも `*cmdrunner.ExitError` を返し、その `Code` は `-1` である（`internal/cmdrunner/runner.go:120-131`）。取り消しでは `ctx.Err()` も合わせて返る。これらを `herdr` 自身の終了コードと読まないために、この 2 つの条件を置く。当たらなければ次の項目に進む。
+    3.  `errors.Is(err, errHerdrOutput)`（`internal/chief/herdr.go:19`）か `errors.Is(err, cmdrunner.ErrOutputTooLarge)`（`internal/cmdrunner/runner.go:86`）→ `herdrFailureOutputUnreadable`。
+    4.  それ以外 → `herdrFailureOther`。
+-   **名前:** `herdrFailureOther` は `herdr_failed`、`herdrFailureExitStatus` は `herdr_exit_status`、`herdrFailureTimeout` は `herdr_timeout`、`herdrFailureOutputUnreadable` は `herdr_output_unreadable` である（要件書 AC-13）。定数の名前は型の名前 `herdrFailure` を頭に付けた形にし、同じパッケージの読み取りの時間の上限 `herdrTimeout`（`internal/chief/runner.go:38`）と重ならないようにする。零値は、入力について最も少なく仮定する `herdrFailureOther` にする（`CLAUDE.md`「Declare, don't infer」）。
 -   **呼び出しの取り消し:** `staff-next` 自身の `ctx` が終わったとき（人が止めたなど）の読み取りの失敗も、ほかの失敗と同じく数える。取り消しのための分かれ道は置かない。3 回に達しなければ、その後の待ち（`n.sleep` か `n.deps.Sleep`）が `ctx` のエラーを返し、呼び出しはそのエラーで終わる。
 
 ### 3.2. 連続の失敗の数
@@ -193,7 +193,7 @@ N/A。要件書 §4.2 のとおり、`docs/dev/security.md` を適用する条�
 
 ### 7.1. ユニットテスト
 
--   **失敗の種類:** `herdrFailureOf` の表のテストで、4 つの種類と、時間切れと終了コードが `errors.Join` で両方あるときに時間切れになることを確かめる。`errors.Join(context.Canceled, ExitError{Code: -1})` と `ExitError{Code: -1}` が `herdrFailed` になることも確かめる。取り消しの条件だけが働く入力として、`errors.Join(context.Canceled, ExitError{Code: 1})` が `herdrFailed` になることも確かめる（要件書 AC-13）。
+-   **失敗の種類:** `herdrFailureOf` の表のテストで、4 つの種類と、時間切れと終了コードが `errors.Join` で両方あるときに時間切れになることを確かめる。`errors.Join(context.Canceled, ExitError{Code: -1})` と `ExitError{Code: -1}` が `herdrFailureOther` になることも確かめる。取り消しの条件だけが働く入力として、`errors.Join(context.Canceled, ExitError{Code: 1})` が `herdrFailureOther` になることも確かめる（要件書 AC-13）。
 -   **依頼の終わりを待つ間:** `internal/chief/staff_next_test.go` の staff の世界（`staffWorld`）で、`herdr agent list` の答えを回ごとに替えて確かめる。
     -   1 回か 2 回失敗した後に読めるとき、止まらずに依頼の終わりを読み、失敗しなかったときと同じ結果になること（要件書 AC-01）。
     -   連続 3 回の失敗で `stopped` / `unreadable` になり、記録が残り、`detail` が失敗の種類の名前であること（要件書 AC-03・AC-13）。
