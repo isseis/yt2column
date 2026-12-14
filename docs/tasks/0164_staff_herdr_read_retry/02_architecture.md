@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-14 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-15 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 設計の全体像 (Design Overview)
@@ -232,3 +232,7 @@ N/A。実際の Herdr を使う統合テストは足さない。Herdr の一時�
 
 -   #995 で `unknown` を正規の状態として読むようになれば、一覧の読み取りの失敗はさらに減る。本タスクの数え方はそのまま使える。
 -   ほかの Herdr の読み取り（`staff-release` など）でも一時的な失敗を許すことになったら、§3.1 と §3.2 を使い回せる。
+
+## 変更履歴
+
+- 2026-12-15 承認（isseis、#1418）

@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `simple` |
 | Created | 2026-12-14 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-15 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -173,3 +173,7 @@ F-001 と F-002 は、staff が次の手順の送信に進む条件を変え、F
 -   **待機の 1 回:** staff のツールが、待機（`awaitEnd`・`awaitIdle`・`awaitNoQuestion`）の中で、間隔（5 秒）ごとに行う読み取りの 1 回分。祖先の照合と、エージェントの一覧の読み取りなどからなる。
 -   **連続の失敗:** 対象の読み取りが失敗した待機の 1 回が、間に成功した回を挟まずに続いた数（F-003）。
 -   ほかの用語（staff、依頼、ワーカー、ワークフロー、staff 稼働中、照合）は `docs/translation_glossary.md` と統一する。
+
+## 変更履歴
+
+- 2026-12-15 承認（isseis、#1418）
