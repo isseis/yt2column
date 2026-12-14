@@ -22,12 +22,12 @@
 
 ### 1.1. 設計原則
 
--   **1 回の読み取りは `pr-state` の読み取りの経路を通す:** `wait` は、状態を一定の間隔で読み直す。読み直す 1 回ごとの読み取り（以下「ラウンド」）は、`pr-state` が項目を読む経路（`cmd/fixprguard/pr_state.go:341` の `readPRState`）を共有する。項目の読み取り、厳格な検査、項目ごとの時間の上限、`headMatch` は、`pr-state` と同じになる（要件 AC-02・AC-04、要件 4.5）。
+-   **1 回の読み取りは `pr-state` の読み取りの経路を通す:** `wait` は、状態を一定の間隔で読み直す。読み直す 1 回ごとの読み取り（以下「ラウンド」。本書の中だけの呼び名で、`/chief` のラウンドとは別のもの）は、`pr-state` が項目を読む経路（`cmd/fixprguard/pr_state.go:341` の `readPRState`）を共有する。項目の読み取り、厳格な検査、項目ごとの時間の上限、`headMatch` は、`pr-state` と同じになる（要件 AC-02・AC-04、要件 4.5）。
 -   **戻る判定と上限の数え方は `internal/fixprguard` に置く:** 次の 2 つは、GitHub を呼ばない純粋な関数と型にして、`internal/fixprguard` に置く。
     -   ラウンドの結果から、戻るか、間隔を置いて読み直すか、すぐに読み直すかを決める判定。
     -   待機全体の上限の数え方と、引き継ぐ値の検査。
 
-    どちらもテストで確かめる（[ADR-0014](../../dev/adr/0014-deterministic-checks-in-go.md)）。`cmd/fixprguard` には、次のものだけを置く。利用ガイドの 9 章の分け方であり、0158 の `pr-state` と同じである。
+    どちらもテストで確かめる（[ADR-0014](../../dev/adr/0014-deterministic-checks-in-go.md)）。`cmd/fixprguard` には、次のものだけを置く。利用ガイドの 9 章の分け方であり、タスク 0158 の `pr-state` と同じである。
     -   引数の解釈。
     -   ラウンドを繰り返す流れと、間隔の待ち合わせ。
     -   出力の組み立て。
@@ -44,11 +44,13 @@
     -   上限ごとに、`wait` の呼び出しの中で経った時間を足していった値（以下「累計の経過」）。
 
     呼び出しと呼び出しの間の時間は数えない。たとえば、`/fixpr` の実行、メンションの質問に利用者が答える時間、モデルの往復の時間である（3.6）。
+    -   要件の読み方: 要件 AC-19 の「CI の待機の始まりから 60 分」と AC-20 の「1 つの待機の始まりから数え」を、待機の始まりからの累計の経過で数えるものと読む。要件の変更ではなく、数え方の確定である。
     -   理由: 今の規則で、これらの時間を上限に入れているところはない。CI の待機の途中に `/fixpr` が入るのは、要件 AC-07・AC-22 で新しく生じる経路である。ステップ 4 では、メンションの質問の後に、依頼が現れるまでの 2 分の上限で即座に止まることもない。累計の経過は、壁時計の経過を超えられない。この性質を使えば、引き継ぐ値の前後の関係を検査できる（要件 AC-21）。
     -   採らなかった案: 待機の始まりからの壁時計の経過で数える案。利用者の答えと `/fixpr` の時間が上限に入り、今より早く止まる場面ができる。
     -   ADR: なし。[ADR-0015](../../dev/adr/0015-untrusted-review-threads.md) の決定 5（上限はツールが数え、値は手順が写す）の中の詳細であるため。
 -   **CI の待機では、`list` を 2 分ごとに読む（H-03、要件 AC-03・AC-07）:** `ci-checks` は 30 秒ごとに読む。
     -   理由: `list` は、1 回で `gh` を 3 回以上呼ぶ。内訳は、`head` と同じ確認、リポジトリの解決、スレッドのページである。人のコメントがあれば、権限の照会も足される（`internal/fixprguard/github.go:469-501`）。60 分の待機で 30 秒ごとに読むと、120 回になる。2 分ごとなら約 30 回で、新しいスレッドに気づくのは最大で約 2 分遅れる。今は、CI が通った後にしか気づかない（要件 1 章の背景）。それに比べれば、遅れは十分に小さい。
+    -   API の消費: 権限の照会は、1 回の `list` で 100 回が上限である（`internal/fixprguard/trust.go:19`）。照会は、人のコメントの書き手ごとに、書き込みの権限を確かめるために行う。そのため、上限に近づくのは、多くのアカウントがコメントしたときだけである。スレッドのページは GraphQL で、1 回の `list` で最大 21 ページを読む（`internal/fixprguard/threads.go` の `maxListPages`）ので、1 時間に最大約 630 回の問い合わせになる。権限の照会は、最悪の場合、2 分ごとの読み取りで 1 時間に約 3,000 回になり、REST の 1 時間に 5,000 回の割り当てを、ほかのセッションと分け合う。外部の人が多くのアカウントを使えばこの消費を起こせるが、受け入れる（3.4）。
     -   採らなかった案: 30 秒ごと。API の呼び出しが約 4 倍になる。1 分ごと。
     -   ADR: なし。
 -   **`list` の `gh` の失敗と時間の上限は、恒久的なものと見分けずにすべて読み直す（H-03、要件 AC-15）:** 次の 3 つは、どれも読み直す対象とする。
@@ -67,21 +69,24 @@
 
 -   **呼び出しの形（H-01）:** 待つ対象は `--for` で 1 つ指定する。値は `ci`・`reviews`・`chosen-review` の 3 つである。始まりか続きかは `--start` か `--resume TOKEN` で明示する。項目の値は、`pr-state` と同じ名前のフラグで渡す（3.1）。
     -   理由: 項目の値の文法、検査、要求の組み立てを `pr-state` と共有できる（`cmd/fixprguard/pr_state.go:168-252`）。ガードのテストも、プレースホルダーの確かめ方をそのまま使える。
--   **空でありうる一覧は、1 つのフラグにコンマで区切って渡す（H-01）:** 対象は、既知のスレッドの ID（`--known-threads`）、待機の始まりに `waiting` だった行（`--waiting-rows`）、確かめ済みの URL（`--approved-urls`）の 3 つである。空の文字列は空の一覧である（3.1）。
+-   **空でありうる一覧は、1 つのフラグにコンマで区切って渡す（H-01）:** 対象は、既知のスレッドの ID（`--known-threads`）、待機の始まりに `waiting` だった行（`review-state` の、`--review` のプロファイルごとの行。`--waiting-rows`）、確かめ済みの URL（`--approved-urls`）の 3 つである。空の文字列は空の一覧である（3.1）。
     -   理由: 前の 2 つは、空でも省略できない値である（要件 AC-05）。フラグを繰り返す形では、「空の一覧」と「渡し忘れ」を区別できない。確かめ済みの URL も、同じ形にそろえる。3 つとも、要素はコンマを含まない形に限られる（3.1）。
 -   **引き継ぐ値は、検査用の要約を付けた不透明なトークンにする（H-02）:** トークンは、ASCII の英数字、`-`、`_`、`.` だけから成る 1 つの文字列である。中身の形は利用ガイドに書かない（3.6）。
     -   理由: 不透明な値は、呼び出し側が組み立てることも、一部を書き換えることもできない。JSON をそのままフラグで渡す形は、引用符をシェルで正しく包む手間がモデルに残る。検査用の要約は、写し間違いを拒否するためにある。たとえば、1 文字の違いで時刻の数字が変わっても、形の検査は通ってしまう。
 -   **出力は、戻った理由と、最後のラウンドの結果を入れ子で持つ（H-01、要件 AC-04・AC-18）:** 最後のラウンドの結果は `last` に入れる。`last` は `pr-state` の `items` と `headMatch` と同じ形である。`pr-state` の `deadlineExceeded` と `notRead` は持たない（3.7）。
     -   理由: `deadlineExceeded` は、`pr-state` の 1 回の起動の上限を指す。これを入れると、`wait` の 1 回の呼び出しの上限と取り違えうる。`notRead` は `head` の項目が止まったときだけ値を持つが、`wait` は `head` の項目を読まない。1 回の呼び出しの上限で戻ったことは、戻った理由の種類（`call-limit`）で表す。
--   **1 回の呼び出しの上限は 7 分 30 秒の文脈で守る（H-04、要件 AC-16・AC-17）:** `wait` の読み取りと待ち合わせは、すべて 7 分 30 秒の期限を持つ 1 つの文脈（`context`）の下で行う（3.5）。
+-   **1 回の呼び出しの上限は 7 分 30 秒の期限で守る（H-04、要件 AC-16・AC-17）:** `wait` は、起動から 7 分 30 秒後を期限とし、待ち合わせを期限で打ち切り、読み取りを期限までの文脈（`context`）の下で行う（3.5）。
     -   理由: 期限を過ぎると、読みかけの `gh` は止められる。止めた後にパイプを待つ時間は最長 10 秒である（`cmd/fixprguard/main.go:52` の `waitDelay`）。これに出力を書く時間を足しても、起動から 8 分を過ぎる前に戻れる。読みかけの読み取りは、`pr-state` の全体の上限と同じく時間の上限の結果になるので、新しい経路を作らずに済む。
+-   **すぐに読み直すのは、続けて 3 回までにする（要件 AC-13）:** 4 回目からは、30 秒の間隔を置いて読み直す（3.2）。
+    -   理由: `review-state-head` は、REST の応答どうしの食い違いが続くと、何度でも起きうる。上限がなければ、ツールは 7 分 30 秒の間、待たずに `gh` を呼び続ける。今は、モデルの往復が読み直しの間を空けている。
+    -   要件の読み方: 要件 AC-13 の「すぐに読み直す」を、「続けて 3 回までは、間隔を置かずに次のラウンドを始める」と読む。要件の変更ではなく、読み方の確定である。
 -   **CI の待機は、`--head` を比べのもとにする:** `--for ci` は `--head` を必須とし、比べのもとにする head を GitHub から読まない（3.2）。
     -   理由: 今の CI の待機は、PR の状態を確かめた head を `--head` に渡して読む（`.claude/commands/runpr.md:811-822`）。`wait` もこれに固定する（要件 2.1）。
 -   **既知のスレッドの ID と確かめ済みの URL の作り方（H-08）:** 次のように作る（6.1）。
     -   既知のスレッドの ID: 最新のスレッドと CI の読み取りが返した、未解決のスレッドの ID のすべて。
     -   確かめ済みの URL: この実行で利用者が続けてよいと答えた、`byBot` が `true` のメンションの URL。
 
-    -   理由: `runpr.md` が CI の待機に入るのは、未解決のスレッドをどれも `/fixpr` に渡したか、扱いを決めた後だけである（`.claude/commands/runpr.md:737-810`）。そのため、最新の読み取りのスレッドは、どれも既知である。`runpr.md` は、この集合をすでに記録している（「Record the set of unresolved thread IDs each time」）。
+    -   理由: `runpr.md` が CI の待機に入るのは、未解決のスレッドをどれも `/fixpr` に渡したか、扱いを決めた後だけである（`.claude/commands/runpr.md:737-810`）。そのため、最新の読み取りが返したスレッドは、どれも既知である。`runpr.md` は、この集合をすでに記録している（「Record the set of unresolved thread IDs each time」）。
 -   **到着時に読んだ CI の結果の扱いは変えない:** 今は、条件を満たすとき、保持した `ci-checks` の結果を CI の待機の最初の結果にしている。この規則はそのまま残す。その結果がまだ `pending` か `call-failed` のときだけ、`wait` を呼ぶ（6.1）。
     -   理由: 要件 AC-26 は、3 つの場面の待ち方の差分だけを認めている。CI がすでに終わっているときは、`wait` を呼ばずに済む。
 -   **古いツールの見分け方（H-08、要件 AC-31）:** `wait` の呼び出しが、詳細のない `usage` だけの診断で終了コード `2` になれば、`wait` を持たない古いツールだと分かる（4.2）。
@@ -105,7 +110,7 @@ flowchart LR
     KNOWN[("呼び出し側の一覧<br>（既知のスレッド・確かめ済みの URL）")]
     TOKEN[("引き継ぐ値<br>（--resume のトークン）")]
     ROUND["ラウンドの読み取り<br>（pr-state と同じ経路）"]
-    STATE["待機の状態<br>（累計の経過と始まりの状態）"]
+    STATE[("待機の状態<br>（累計の経過と始まりの状態）")]
     JUDGE["戻る判定"]
     OUT[("出力<br>（戻った理由・last・resume）")]
 
@@ -119,9 +124,9 @@ flowchart LR
     STATE --> OUT
     ROUND --> OUT
 
-    class REQ,KNOWN,TOKEN,OUT data
+    class REQ,KNOWN,TOKEN,STATE,OUT data
     class ROUND process
-    class STATE,JUDGE newpkg
+    class JUDGE newpkg
 
     subgraph Legend["Legend"]
         L1[("入力と出力の値")]
@@ -140,7 +145,7 @@ flowchart LR
 
 ### 2.1. 全体の構成
 
-図の矢印 A → B は、「A が B を呼ぶ」を表す。
+図の矢印 A → B は、「A が B を使う（呼ぶか、作る）」を表す。
 
 ```mermaid
 flowchart TD
@@ -151,10 +156,11 @@ flowchart TD
     RUNPR["runpr.md"]
     WAIT["cmd/fixprguard<br>wait"]
     PRS["cmd/fixprguard<br>pr-state"]
-    READ["ラウンドの読み取り<br>（readPRState から切り出す）"]
+    READ["ラウンドの読み取り<br>（readPRState を共有する）"]
     JUDGE["JudgeWaitRound"]
     WST["WaitState"]
-    ITEMS["GitHub.PRMentions・PRReviewState・<br>ListWithin・CIChecksAt・ReadBaseHead"]
+    ITEMS["GitHub の項目の読み取り"]
+    MARK["gh の失敗の印<br>（IsGHCallFailure）"]
     HM["JudgeHeadMatch"]
     GH["gh と GitHub"]
 
@@ -167,8 +173,10 @@ flowchart TD
     READ --> ITEMS
     READ --> HM
     ITEMS --> GH
+    ITEMS --> MARK
+    WAIT --> MARK
 
-    class RUNPR,PRS,READ enhanced
+    class RUNPR,PRS,READ,MARK enhanced
     class ITEMS,HM process
     class WAIT,JUDGE,WST newpkg
 
@@ -182,7 +190,7 @@ flowchart TD
     class L4 newpkg
 ```
 
-`gh と GitHub` は外部のコマンドとサービスで、色を付けない。`GitHub.ListWithin` などの項目の読み取りは、どれも今の関数で、読み取りの中身は変えない。変えるのは、`list` の失敗を内部で区別する印を付けることだけで、出力は変えない（3.4）。
+`gh と GitHub` は外部のコマンドとサービスで、色を付けない。`GitHub の項目の読み取り` は、`GitHub.PRMentions`・`PRReviewState`・`ListWithin`・`CIChecksAt`・`ReadBaseHead` の今の関数で、読み取りの中身は変えない。変えるのは、`gh` の失敗に内部の印を付けることだけで（`gh の失敗の印`）、出力は変えない（3.4）。
 
 ### 2.2. コンポーネントの配置
 
@@ -190,11 +198,11 @@ flowchart TD
 |---|---|---|
 | `internal/fixprguard/wait.go` | 新規 | 待つ対象・戻る理由・待機全体の上限の列挙。待機の状態（`WaitState`）、トークンの作成と検査。ラウンドの判定（`JudgeWaitRound`）。呼び出し側の一覧の解析（3.1・3.3・3.6・3.8） |
 | `internal/fixprguard/wait_test.go` | 新規 | 上のテスト（7.1） |
-| `internal/fixprguard/github.go` | 変更 | `ghFailure`（`:81-86`）と、`resolveRepository`（`:98-119`）の呼び出しの失敗の経路に、非公開の印を付ける。`list` の失敗が読み直す対象かを返す公開の関数を足す（3.4）。止まった種類と出力は変えない |
-| `cmd/fixprguard/wait.go` | 新規 | `wait` の引数の形の検査、値の検査と要求の組み立て、ラウンドを繰り返す流れ、間隔の待ち合わせ、1 回の呼び出しの上限、出力、終了コード（3.1〜3.7） |
+| `internal/fixprguard/github.go` | 変更 | `ghFailure`（`:81-86`）と、`resolveRepository`（`:98-119`）の呼び出しの失敗の経路に、非公開の印を付ける。エラーがその印を持つかを返す公開の関数（`IsGHCallFailure`）を足す（3.4）。止まった種類と出力は変えない |
+| `cmd/fixprguard/wait.go` | 新規 | `wait` の引数の形の検査、値の検査と要求の組み立て、ラウンドを繰り返す流れ、`readPRState` の結果から `WaitRound` への詰め替え、間隔の待ち合わせ、1 回の呼び出しの上限、出力、終了コード（3.1〜3.7） |
 | `cmd/fixprguard/wait_test.go` | 新規 | `wait` のテスト。偽の時計と `gh` の fake を使う（7.2） |
-| `cmd/fixprguard/pr_state.go` | 変更 | `readPRState`（`:341-417`）から、1 回の読み取りを切り出す。`list` の失敗の値も返すようにし、`pr-state` と `wait` が共有する。`pr-state` の出力は変えない（要件 AC-32） |
-| `cmd/fixprguard/main.go` | 変更 | `wait` の `spec`。フラグ `for`・`start`・`resume`・`known-threads`・`waiting-rows`・`approved-urls`・`posted-request`。`env` に、1 回の呼び出しの上限、時計、待ち合わせの関数を足す |
+| `cmd/fixprguard/pr_state.go` | 変更 | `readPRState`（`:341-417`）が、`list` のエラーを止まる出力（`itemStop`、`:386-397`）に変える前のエラーそのものも返すようにする。`pr-state` と `wait` は、この関数を共有する。`pr-state` の出力は変えない（要件 AC-32） |
+| `cmd/fixprguard/main.go` | 変更 | `wait` の `spec`。フラグ `for`・`start`・`resume`・`known-threads`・`waiting-rows`・`approved-urls`・`posted-request`。`env` に、1 回の呼び出しの上限と時計（今の時刻と、期限までで打ち切る待ち合わせ）を足す |
 | `cmd/fixprguard/docs_test.go` | 変更 | 利用ガイドの `wait` の値の表の確かめと、文書の `wait` の呼び出しの確かめ（7.4） |
 | `internal/devguard/fixpr_docs_test.go` | 変更 | `runpr.md` の呼び出し箇所の確かめに、`wait` の 3 つの場面と、始まりと続きの 2 つの形を足す（7.4） |
 | `docs/dev/guides/fixprguard_guide.md` | 変更 | 1 章の役割分担の表、4 章の共通の約束の表と終了コードの説明（古いツールの手がかり (e)）、5 章の `wait` の節、7.2.4 の基準値を持たないサブコマンドの一覧（要件 AC-31・AC-33） |
@@ -272,7 +280,7 @@ fixprguard wait --protocol 12 --for TARGET (--start | --resume TOKEN) [待つ対
     -   空の文字列は空の一覧である。空の要素（`a,,b`、先頭か末尾のコンマ）と、重複する要素は拒否する。
     -   `--known-threads`: 各要素は、`list` が `threadId` として出力する形である（`internal/fixprguard/types.go:176` の `validThreadID`）。数の上限は 2000（`list` のスレッドの上限。`internal/fixprguard/threads.go:23`）。
     -   `--waiting-rows`: 各要素は、同じ呼び出しの `--review` のどれかのプロファイルの名前である（`pr-state` の行の鍵と同じ）。数の上限は `--review` の数である。
-    -   `--approved-urls`: 各要素は、`mentions` が `url` として出力する形である（`internal/fixprguard/threads.go:394` の `validCommentURL`。`mentions.go:446`・`:488` が同じ関数で確かめる）。数の上限は 9000 である。`mentions` が読む 3 つの一覧の上限の和（3 × `maxRESTItems`。`internal/fixprguard/review_state.go:68`・`:706-721`）に当たる。
+    -   `--approved-urls`: 各要素は、`mentions` が `url` として出力する形である（`internal/fixprguard/threads.go:394` の `validCommentURL`。`mentions.go:446`・`:488` が同じ関数で確かめる）。数の上限は 9000 である。`mentions` が読む 3 つの一覧の上限の和（3 × `maxRESTItems`。`internal/fixprguard/review_state.go:68`・`:706-721`）に当たる。上限いっぱいの URL は、コマンドの行の長さの上限（macOS で約 1 MiB）を超えうる。そのときはコマンドを起動できずに失敗するので、止まる側に倒れる。実際に渡すのは、利用者が答えたメンションの URL だけである。
     -   どの要素の形も、コンマを含まない。
 -   **`--posted-request ID`:** 正の 10 進の整数で、`review-state` の `request.id` と同じ値の範囲（`int64`）である。先頭の `0` と符号は拒否する。
 -   **`PR`:** 省略できない。10 進数の PR 番号だけを受け付ける。
@@ -298,8 +306,9 @@ fixprguard wait --protocol 12 --for TARGET (--start | --resume TOKEN) [待つ対
 | `reviews` | `mentions`、`review-state`（`--review` のすべての行） | ラウンドごとに `pulls/<n>` を読む（`GitHub.ReadBaseHead`） |
 | `chosen-review` | `mentions`、`review-state`（選んだ 1 つの行） | 同上 |
 
--   **読み取りの経路:** ラウンドの読み取りは、`readPRState` から切り出す関数を `pr-state` と共有する。読む順序、項目ごとの上限、`headMatch` の判定（`JudgeHeadMatch`）は `pr-state` と同じである。切り出す関数は、`pr-state` の出力に加えて、`list` の失敗の値を返す。`pr-state` は、その値を今と同じ止まる出力に変える。`wait` は、その値で読み直す対象かを見分ける（3.4）。
--   **間隔:** あるラウンドの判定が「間隔を置いて読み直す」のときは、ラウンドが終わってから 30 秒待ち、次のラウンドを始める。「すぐに読み直す」（要件 AC-13 の `review-state-head`）のときは、待たずに次のラウンドを始める。すぐに読み直す回数に上限は置かない。どのラウンドも `gh` を呼ぶので、回数は 1 回の呼び出しの上限（3.5）で抑えられる。
+-   **読み取りの経路:** ラウンドの読み取りは、`readPRState` を `pr-state` と共有する。読む順序、項目ごとの上限、`headMatch` の判定（`JudgeHeadMatch`）は `pr-state` と同じである。`readPRState` は、今の結果に加えて、`list` のエラーを止まる出力に変える前のエラーを返すようにする。`pr-state` は、そのエラーを今と同じ止まる出力に変える。`wait` は、結果を `WaitRound` に詰め替え、そのエラーが読み直す対象かどうかを見分ける（3.4）。
+-   **`list` を読むラウンドの選び方:** `--for ci` の `wait` は、`list` を読む要求と読まない要求を、起動時に 1 つずつ組み立てる。どちらを使うかは、`WaitState` が決める（`ListDue`、3.8）。呼び出しの最初のラウンドと、その呼び出しで前に `list` を読んでから呼び出しの中の経過が 2 分以上になった後の最初のラウンドで読む。この経過は呼び出しをまたがないので、トークンに入れない。
+-   **間隔:** あるラウンドの判定が「間隔を置いて読み直す」のときは、ラウンドが終わってから 30 秒待ち、次のラウンドを始める。「すぐに読み直す」（要件 AC-13 の `review-state-head`）のときは、待たずに次のラウンドを始める。ただし、待たずに読み直すのは続けて 3 回までとし、4 回目からは 30 秒の間隔を置く（1.2）。続けた回数は、すぐに読み直す以外の判定で 0 に戻す。呼び出しをまたがないので、トークンに入れない。
 -   **最初のラウンド:** 始まりの呼び出しも続きの呼び出しも、起動してすぐに最初のラウンドを読む。始まりの呼び出しの前に、手順がちょうど同じ状態を読んでいても、待たない。
 
 ### 3.3. 戻る判定（要件 AC-06〜AC-13）
@@ -371,6 +380,8 @@ GitHub を呼ばない純粋な関数（`JudgeWaitRound`）である。
 
 **判定の表にない結果:** `ci-checks` の `state` や `review-state` の `state` に判定の表にない値があるときは、`stop-result` を返す。型が列挙なので、今の読み取りからは生じない。
 
+**CI の `finished` と新しいスレッド:** CI が終わったラウンドで `list` を読んでいないか、`list` が読み直す対象の失敗だったときも、`finished` で戻る。最後の `list` の読み取りより後に開いたスレッドは、今と同じく、マージゲートの条件の読み直し（`.claude/commands/runpr.md:844-854`）で気づく。`runpr.md` は、CI の `finished` を「新しいスレッドがない」と読まない。
+
 **読み直しを選んだラウンドの後:** 判定が読み直しのときは、待機全体の上限（3.6）を確かめる。上限に達していれば `wait-limit` で戻り、そうでなければ読み直す。上限で戻るのは、そのラウンドがどの戻る条件も満たさないときだけである（要件 AC-12 の最後の文）。
 
 ### 3.4. 一時的な失敗と、`list` の区別（要件 AC-14・AC-15、H-03）
@@ -379,19 +390,21 @@ GitHub を呼ばない純粋な関数（`JudgeWaitRound`）である。
     -   `mentions`・`review-state` の行・`ci-checks` の `unreadable` の `call-failed`。
     -   `headMatch` の `undecided` の `base-call-failed`。
     -   `list` の読み直す対象の失敗（下）。
--   **`list` の読み直す対象の失敗:** 次の 3 つの経路の失敗を、読み直す対象とする（1.2）。
-    -   `list` の中の `gh` の呼び出しの失敗（`ghFailure` を通るもの。時間の上限を含む）。
+-   **`list` の読み直す対象の失敗:** 次の 2 つの経路の失敗を、読み直す対象とする（1.2）。
+    -   `gh` の呼び出しの失敗（`ghFailure` を通るもの）。時間の上限を含む。`ListWithin` が期限を過ぎて結果を捨てたもの（`internal/fixprguard/pr_state.go:128-137`）も、この経路を通る。
     -   リポジトリの解決の呼び出しの失敗（`resolveRepository` の `ghci.UnreadableCall`）。
-    -   `ListWithin` が期限を過ぎて結果を捨てたもの（`internal/fixprguard/pr_state.go:128-137`）。
 
-    これらの経路で作る誤りに、非公開の印（番兵の誤り）を `ErrResponseRejected` と一緒に包む。公開の関数 `IsListCallFailure` は、`list` の誤りがこの印を持つかを返す。応答の大きさ・JSON・形の拒否、`cross-repository`、`thread-cap` は、印を持たない。
--   **出力を変えない:** 印は、止まった種類（`StopKind`。`internal/fixprguard/errors.go:173-203`）の判定より前の分岐に入れない。そのため、`list`・`pr-state` の止まった種類は今と同じ `response-rejected` のままである。印の有無は、`wait` が読み直すかを決めるのにだけ使う。誤りの文面も使わない。
--   **標準エラーを読まない:** 区別は、どの経路で誤りを作ったかだけで決める。`gh` の標準エラーは、今と同じく捨てる（`internal/fixprguard/github.go:78-80`）。`internal/ghci` の例外と同じ境界である（要件 AC-37）。
--   **残る危険:** 認証切れのような恒久的な `gh` の失敗でも、`list` を 15 分読み直してから `wait-limit` で戻る。CI の待機の `ci-checks` も同じ失敗で `call-failed` を読み直すので（1.2）、止まるのが今より遅れる場面は増えない。
+    これらの経路で作るエラーに、非公開の印（番兵）を `ErrResponseRejected` と一緒に含めて返す。ただし、出力が大きさの上限を超えた失敗（`cmdrunner.ErrOutputTooLarge`）には付けない。印は `list` に限らず、`ghFailure` を通るどのサブコマンドのエラーにも付く。公開の関数 `IsGHCallFailure` は、エラーがこの印を持つかを返す。`wait` は、これを `list` のエラーにだけ当てる。
+
+    応答の大きさ・JSON・形の拒否、`cross-repository`、`thread-cap` は、印を持たない。`gh` が終了コード 0 で返した GraphQL の応答に `errors` があるときも、応答の拒否なので、読み直さずに終了コード `1` で戻る。今の `pr-state` も、同じ応答で止まる。
+-   **出力を変えない:** 印は、止まった種類（`StopKind`。`internal/fixprguard/errors.go:173-203`）の判定より前の分岐に入れない。そのため、`list`・`pr-state` の止まった種類は今と同じ `response-rejected` のままである。印の有無は、`wait` が読み直すかを決めるのにだけ使う。エラーの文面も使わない。
+-   **標準エラーを読まない:** 区別は、どの経路でエラーを作ったかだけで決める。`gh` の標準エラーは、今と同じく捨てる（`internal/fixprguard/github.go:78-80`）。`internal/ghci` の例外と同じ境界である（要件 AC-37）。
+-   **API の消費と、割り当ての制限:** `reviews` と `chosen-review` のラウンドは、30 秒ごとに `mentions` と `review-state` を読む。これは、今の `runpr.md` が 30 秒ごとに `pr-state` で読むのと同じ消費である。新しく増えるのは、CI の待機の 2 分ごとの `list` で、量は 1.2 に書いた。割り当ての制限による失敗（HTTP の 403 か 429）も、`gh` の呼び出しの失敗として 30 秒ごとに読み直し、15 分続けば `wait-limit` の `call-failed` で戻る。出力からは割り当ての制限だと分からないが、今の `pr-state` の読み直しと同じである。
+-   **残る危険:** `gh` が GraphQL のエラーで 0 以外の終了コードを返したときは、恒久的なエラー（`NOT_FOUND` など）でも読み直す。認証切れのような恒久的な `gh` の失敗でも、`list` を 15 分読み直してから `wait-limit` で戻る。CI の待機の `ci-checks` も同じ失敗で `call-failed` を読み直すので（1.2）、止まるのが今より遅れる場面は増えない。
 
 ### 3.5. 1 回の呼び出しの上限（要件 AC-16〜AC-18、H-04）
 
--   **期限:** `wait` は、起動して引数の検査を終えたら、7 分 30 秒の期限を持つ文脈を 1 つ作る。ラウンドの読み取りと間隔の待ち合わせは、すべてその下で行う。値は、`pr-state` の全体の上限と同じく、`env` の欄で渡す。`osEnv` は定数を入れ、テストだけが短い値を入れる。環境変数からは読まない（`cmd/fixprguard/main.go:279-281`）。
+-   **期限:** `wait` は、引数の検査を終えたら、`env` の時計で今から 7 分 30 秒後を期限とする。ラウンドを始める前に期限を確かめ、間隔の待ち合わせは期限で打ち切る。ラウンドの読み取りは、期限までの残りを上限とする文脈（`context`）の下で行う。期限と累計の経過（3.6）を同じ時計で数えるので、テストで偽の時計を使っても、2 つが食い違わない。上限の値は、`pr-state` の全体の上限と同じく、`env` の欄で渡す。`osEnv` は定数を入れ、テストだけが短い値を入れる。環境変数からは読まない（`cmd/fixprguard/main.go:279-281`）。
 -   **待ち合わせの途中で期限が来たとき:** 待ち合わせをやめ、最後のラウンドの結果で `call-limit` を返す。
 -   **読み取りの途中で期限が来たとき:** 読みかけの項目は、`pr-state` の全体の上限と同じく時間の上限の結果になる。`mentions`・`review-state`・`ci-checks` は `call-failed` に、比べのもとにする head は `base-call-failed` に、`list` は読み直す対象の失敗になる（0158 設計書 3.5）。そのラウンドは、ほかのラウンドと同じに判定する。戻る理由があればそれで戻り、なければ `call-limit` を返す。時間の上限の結果はどれも読み直す結果なので、期限で切れたことだけで戻る理由が変わることはない。
 -   **出力から分かること（要件 AC-18）:** `call-limit` のときの `last` は、最後のラウンドの結果である。最後のラウンドが期限で切れたときは、切れた項目が `call-failed` などの一時的な失敗として見える。呼び出し側は、`returned` が `call-limit` であることから、続きとして呼び直せばよいと分かる。`last` の一時的な失敗を、止まる理由として読まない（6.2）。
@@ -412,7 +425,7 @@ GitHub を呼ばない純粋な関数（`JudgeWaitRound`）である。
 |---|---|---|
 | 待機の始まりの時刻 | すべて | 始まりの呼び出しの起動の壁時計 |
 | 累計の経過 | すべて | 始まりから、各呼び出しの中で経った時間の和 |
-| `suites == 0` が続いた経過 | `ci` | 最後に `suites > 0` の `pending` を読んでから、`suites == 0` の `pending` が続いている累計の経過。続いていなければ、ない |
+| `suites == 0` が続いた経過 | `ci` | `suites == 0` の `pending` を最初に読んでから、`suites > 0` の `pending` を読むまでの累計の経過。続いていなければ、ない |
 | 項目ごとの `call-failed` が続いた経過 | すべて | 項目ごとに、途切れずに読み直しの結果が続いている累計の経過。項目は `mentions`、`review-state` の各行、`ci-checks`、`list`、比べのもとにする head である |
 | 待機の始まりに `waiting` だった行 | `reviews` | 始まりの呼び出しの `--waiting-rows` |
 | 投稿した依頼を読んだか | `chosen-review`（`--posted-request` があるとき） | `request.id` がその ID と等しいことを一度読んだか |
@@ -420,10 +433,10 @@ GitHub を呼ばない純粋な関数（`JudgeWaitRound`）である。
 
 **数え方:**
 
--   累計の経過は、ラウンドの判定のたびに、前の判定からの呼び出しの中の経過を足す。呼び出しと呼び出しの間の時間は数えない（1.2）。
--   `suites == 0` が続いた経過は、`suites > 0` の `pending` を読んだときにだけ消す。`ci-checks` の `call-failed` では消さない。これは `ghci.WaitPR` と同じである（`internal/ghci/ghci.go:328-331`）。
--   項目の `call-failed` が続いた経過は、その項目を読み直す対象でない結果で読んだときに消す。その項目をそのラウンドで読まなかったとき（2 分ごとの `list` など）は、消しも足しもしない。
--   要件 AC-12 の 1 で、`mentions` が当たって `review-state` の規則を当てないラウンドでも、読んだ項目の続いた経過は更新する。
+-   累計の経過は、呼び出しの中で経った時間をすべて足す。起点は、その呼び出しで期限を設けた時点である。ラウンドの判定のたびに、その時点までの経過を足す。戻るときは、トークンを作る前に、最後の判定から戻るまでの経過も足す。そのため、待ち合わせの途中で期限が来ても、その待ち合わせの時間は失われない。呼び出しと呼び出しの間の時間は数えない（1.2）。
+-   `suites == 0` が続いた経過は、`suites == 0` の `pending` を読んだときに始まり、その後は累計の経過と同じだけ足す。`suites > 0` の `pending` を読んだときにだけ消す。`ci-checks` の `call-failed` では消さない。これは `ghci.WaitPR` と同じである（`internal/ghci/ghci.go:328-331`）。
+-   項目の `call-failed` が続いた経過は、その項目を読み直す対象の結果で読んだときに始まる。始まった後は、その項目をそのラウンドで読んだかどうかによらず、累計の経過と同じだけ足す。その項目を読み直す対象でない結果で読んだときにだけ消す。そのため、2 分ごとに読む `list` でも、途切れずに 15 分続いた失敗で戻る（要件 AC-19 の 3）。
+-   ラウンドで読んだ項目は、どの判定の段がそのラウンドを決めたかによらず、それぞれ自分の結果で続いた経過を更新する。たとえば、要件 AC-12 の 1 で `mentions` が当たって `review-state` の規則を当てないラウンドや、`review-state` の行の `call-failed` で `headMatch` を当てないラウンドでも、`review-state` の行と比べのもとにする head の続いた経過を更新する。
 
 **上限（`limit`）:** 次の順に確かめ、最初に当たったものを `limit` にする。要件 AC-19 の番号と同じ順である。
 
@@ -436,15 +449,17 @@ GitHub を呼ばない純粋な関数（`JudgeWaitRound`）である。
 
 上限は、ラウンドの判定の後に確かめるので、上限ちょうどでは戻らないことがある。許す幅は、上限以上で、上限と 1 回の間隔（30 秒）と 1 つのラウンドの所要時間の和以下である（H-05）。
 
+`reviews` と `chosen-review` で、行が `waiting` のまま続くときの上限は持たない。今の `runpr.md` も持たず、要件 AC-19 も求めない。staff の実行では、staff の待つ上限（120 分。`internal/chief/staff.go:29`）で止まる。
+
 **引き継ぐ値（トークン）:**
 
--   **形:** 待機の状態を厳格な JSON にし、URL に使える base64 で符号化したもの（`payload`）と、`payload` の SHA-256 の先頭 16 バイトを同じく符号化したもの（`check`）を、`.` でつないだ 1 つの文字列である。長さの上限は 4096 バイトである。中身の形は利用ガイドに書かない。呼び出し側は、出力の `resume` の値をそのまま渡す（1.1）。
+-   **形:** 待機の状態を厳格な JSON にし、URL に使える base64 で符号化したもの（`payload`）と、`payload` の SHA-256 の先頭 16 バイトを同じく符号化したもの（`check`）を、`.` でつないだ 1 つの文字列である。長さの上限は 4096 バイトである。時刻と経過は、ミリ秒の整数で持つ（端数は切り捨てる）。中身の形は利用ガイドに書かない。呼び出し側は、出力の `resume` の値をそのまま渡す（1.1）。
 -   **始まりの呼び出し:** 待機の状態を新しく作る。始まりの時刻は起動の壁時計、累計の経過は 0 である。
 -   **続きの呼び出しの検査:** 次のどれかに当たれば、使い方の誤り（終了コード `2`）にする。値を修復しない（要件 AC-21）。
-    -   形: `.` で 2 つに分かれない、符号化の文字が違う、長さが上限を超える、`check` が `payload` の要約と等しくない、`payload` が厳格な JSON でないか、待つ対象の持つメンバーをちょうど持たない、数が負か範囲の外である。
+    -   形: `.` で 2 つに分かれない、符号化の文字が違う、長さが上限を超える、`check` が `payload` の要約と等しくない、`payload` が厳格な JSON でないか、待つ対象に応じたメンバーと過不足なく一致しない、数が負か範囲の外である。
     -   未来の時刻: 待機の始まりの時刻が、今の壁時計より後である。
     -   互いに食い違う値:
-        -   累計の経過が、今の壁時計と始まりの時刻の差を超える。
+        -   累計の経過が、今の壁時計と始まりの時刻の差に 1 秒を足した値を超える。1 秒は、切り捨ての誤差と時計の小さな調整を許すための幅である。
         -   `suites == 0` と各項目の `call-failed` の続いた経過のどれかが、累計の経過を超える。
         -   待機の始まりに `waiting` だった行に、重複か、`--review` にないプロファイルがある。
         -   `--posted-request` がないのに、投稿した依頼を読んだことになっている。
@@ -453,8 +468,9 @@ GitHub を呼ばない純粋な関数（`JudgeWaitRound`）である。
 -   **受け入れる危険:** 次のときは検出できない。要件 4.2・4.3 が受け入れた危険である。
     -   モデルが `payload` を書き換え、`check` を求め直したとき。
     -   続きの呼び出しを `--start` で呼んだとき。
+    -   始まりとして呼ぶべきときに、同じ PR と同じ値の前の待機のトークンで、続きとして呼んだとき。前の待機の始まりの状態と、使った上限を引き継ぐ。トークンに期限は置かない。
 
-    また、壁時計が戻ると（時刻の手動の変更など）、正しいトークンが「未来の時刻」か「食い違う値」で拒否され、`/runpr` が止まる。止まる側に倒れるので、受け入れる。
+    また、壁時計が 1 秒を超えて戻ると（時刻の手動の変更など）、正しいトークンが「未来の時刻」か「食い違う値」で拒否され、`/runpr` が止まる。止まる側に倒れるので、受け入れる。macOS で端末が眠っている間は、呼び出しの中の経過が進まないので、待機は長くなる。
 
 ### 3.7. 出力（要件 AC-04・AC-18・AC-36・AC-37）
 
@@ -483,12 +499,13 @@ GitHub を呼ばない純粋な関数（`JudgeWaitRound`）である。
 | `limitItem`・`limitProfile` | `limit` が `call-failed` のとき、続いた項目と、`review-state` の行のプロファイル。ほかは空の文字列 |
 | `resume` | 続きの呼び出しに渡すトークン。どの戻る理由でも持つ（`new-thread` の後の続き（要件 AC-22）、`mention` の後の続き（要件 AC-24）に使う） |
 | `last` | 読んだ項目ごとの最後の結果。`items` と `headMatch` を持つ |
-| `last.items` | 鍵は項目の名前。値は、同じ項目を同じ応答について読んだ `pr-state` の `items` の値と同じである（要件 AC-04）。`list` は、その呼び出しで最後に読んだ結果である。2 分ごとに読むので、最後のラウンドで読んでいないこともある。止まる結果は、`pr-state` と同じく、単独が終了コード `1` で書く出力である。呼び出しの中で一度も読めなかった項目（最初のラウンドの途中で期限が来たとき）は持たない |
-| `last.headMatch` | 最後のラウンドの `headMatch`。`pr-state` と同じ値である |
+| `last.items` | 鍵は項目の名前。値は、同じ項目を同じ応答について読んだ `pr-state` の `items` の値と同じである（要件 AC-04）。`list` は、その呼び出しで最後に読んだ結果である。2 分ごとに読むので、最後のラウンドで読んでいないこともある。止まる結果の形は、`pr-state` が単独で読んで終了コード `1` で書く出力と同じである。待つ対象の読む項目は、いつもすべて持つ。期限で切れた項目は、時間の上限の結果として持つ（3.5） |
+| `last.headMatch` | 最後のラウンドの `headMatch`。どの待つ対象も `review-state` か `ci-checks` を読むので、いつも持つ（`cmd/fixprguard/pr_state.go:362`・`:407-413`）。`pr-state` と同じ値である |
 
 -   **公開する値:** `returned`・`limit`・`limitItem`・`limitProfile` の値の一覧、`last` の形は、利用ガイドに仕様として書く。`resume` は不透明で、中身を書かない（`CLAUDE.md` の「Keep internals unobservable」）。
 -   **出力に入れないもの:** コメント・レビュー・スレッドの本文、CheckRun の `title` と `details_url`、`gh` の標準エラーは入れない（要件 AC-37）。`last.items` は `pr-state` の `items` と同じなので、本文を持たない。新しいメンバーは、ツールの列挙の値、プロファイルの名前、トークンしか持たない。
--   **出力を書けないとき:** JSON の書き出しに失敗したときは、ほかのサブコマンドと同じく `{"protocol":12,"stop":"failed"}` で終了コード `1` にする。この出力は `returned` を持たない（4.3）。
+-   **出力を書けないとき:** JSON の書き出しに失敗したときは、ほかのサブコマンドと同じく `{"protocol":12,"stop":"failed"}` で終了コード `1` にする。この出力は `returned` を持たない（4.3）。トークンを作れないとき（4096 バイトを超えるときなど）も同じにする。待機の状態の中身は数が限られているので、起きないはずの失敗である。
+-   **`last.items.list` の止まる結果:** 終了コード `0` のときに `last.items.list` が止まる結果の形（`stop` を持つ）であれば、それは読み直した一時的な失敗である。`list` で止まったことは、終了コード `1` と最上位の `stop` だけが示す。`runpr.md` にも、このことを書く（6.2）。
 
 ### 3.8. 型の概略
 
@@ -533,21 +550,52 @@ const (
 	WaitLimitRequestAbsent                  // "request-absent"
 )
 
+// WaitLimitItem is the item whose call-failed streak reached the limit; it
+// is empty unless the limit is call-failed.
+type WaitLimitItem int
+
+const (
+	WaitLimitItemNone        WaitLimitItem = iota // ""
+	WaitLimitItemMentions                         // "mentions"
+	WaitLimitItemReviewState                      // "review-state"
+	WaitLimitItemCIChecks                         // "ci-checks"
+	WaitLimitItemList                             // "list"
+	WaitLimitItemBaseHead                         // "base-head"
+)
+
+// RequestID is a checked --posted-request value: a positive decimal int64
+// without a sign or a leading zero.
+type RequestID struct { /* unexported fields */ }
+
+// ParseRequestID checks a --posted-request value.
+func ParseRequestID(value string) (RequestID, error)
+
+// WaitItemValues are the checked item values in the order given on the
+// command line. Only the binding digest reads them.
+type WaitItemValues struct { /* unexported fields */ }
+
 // WaitBinding is what a wait is bound to: the target, the PR, the item
-// values in the order given, and the posted request ID. A continuation whose
-// binding differs from its token's is ErrInvalidInput.
+// values, and the posted request ID. A continuation whose binding differs
+// from its token's is ErrInvalidInput.
 type WaitBinding struct { /* unexported fields */ }
 
-// NewWaitBinding builds a binding from checked values.
-func NewWaitBinding(target WaitTarget, pr PRNumber, items WaitItemValues, posted *int64) WaitBinding
+// NewWaitBinding builds a binding from checked values. posted is nil when
+// --posted-request is absent.
+func NewWaitBinding(target WaitTarget, pr PRNumber, items WaitItemValues, posted *RequestID) WaitBinding
 
-// WaitState is the state carried across the calls of one wait. Its fields
-// are unexported; only NewWaitState and DecodeWaitState build one.
+// Target returns the target the binding names.
+func (b WaitBinding) Target() WaitTarget
+
+// WaitState is the state carried across the calls of one wait, and the
+// in-call state that is not carried (the time since this call last read
+// list, the count of reads made at once). Its fields are unexported; only
+// NewWaitState and DecodeWaitState build one.
 type WaitState struct { /* unexported fields */ }
 
 // NewWaitState starts a wait at the wall-clock time start. waitingRows is
-// the --waiting-rows list for the reviews target and nil otherwise.
-func NewWaitState(b WaitBinding, start time.Time, waitingRows []ReviewProfile) (WaitState, error)
+// the --waiting-rows list for the reviews target and nil otherwise; both
+// are already checked.
+func NewWaitState(b WaitBinding, start time.Time, waitingRows []ReviewProfile) WaitState
 
 // DecodeWaitState checks a --resume token against b and the wall-clock time
 // now (form, check sum, no future time, consistent values, the binding) and
@@ -555,12 +603,45 @@ func NewWaitState(b WaitBinding, start time.Time, waitingRows []ReviewProfile) (
 // never a value of the token.
 func DecodeWaitState(token string, b WaitBinding, now time.Time) (WaitState, error)
 
-// Token encodes the state for the resume member.
+// AddElapsed adds in-call time to the cumulative elapsed time and to every
+// running streak. wait calls it before each judgment and before Token.
+func (s *WaitState) AddElapsed(d time.Duration)
+
+// ListDue reports whether the next round of a ci wait reads list: the first
+// round of the call, or the first after two minutes of in-call time since
+// this call last read list.
+func (s *WaitState) ListDue() bool
+
+// Token encodes the carried part of the state for the resume member.
 func (s WaitState) Token() (string, error)
+
+// KnownThreads is a checked --known-threads list.
+type KnownThreads struct { /* unexported fields */ }
+
+// ParseKnownThreads checks a --known-threads value; "" is the empty list.
+func ParseKnownThreads(value string) (KnownThreads, error)
+
+// ApprovedURLs is a checked --approved-urls list.
+type ApprovedURLs struct { /* unexported fields */ }
+
+// ParseApprovedURLs checks an --approved-urls value; "" is the empty list.
+func ParseApprovedURLs(value string) (ApprovedURLs, error)
+
+// ParseWaitingRows checks a --waiting-rows value against the --review
+// profiles; "" is the empty list.
+func ParseWaitingRows(value string, reviews []ReviewProfile) ([]ReviewProfile, error)
+
+// WaitLists are the caller's lists, which may change between calls. A
+// list the target does not take is empty; the shape check decides which
+// flags a target takes.
+type WaitLists struct {
+	KnownThreads KnownThreads
+	ApprovedURLs ApprovedURLs
+}
 
 // WaitRound is what one round read: the results pr-state would print for the
 // same items, and the list read's error when it stopped. List and ListErr are
-// both nil when the round did not read list.
+// both nil when the round did not read list; exactly one is set when it did.
 type WaitRound struct {
 	Mentions     *MentionScanResult
 	ReviewStates []PRReviewState
@@ -570,16 +651,8 @@ type WaitRound struct {
 	HeadMatch    HeadMatch
 }
 
-// WaitLists are the caller's lists, which may change between calls.
-type WaitLists struct { /* unexported fields */ }
-
-// ParseWaitLists checks the --known-threads and --approved-urls values.
-func ParseWaitLists(knownThreads string, hasKnown bool, approvedURLs string, hasApproved bool) (WaitLists, error)
-
-// ParseWaitingRows checks a --waiting-rows value against the --review profiles.
-func ParseWaitingRows(value string, reviews []ReviewProfile) ([]ReviewProfile, error)
-
-// WaitNext is what the judgment says to do after a round.
+// WaitNext is what the judgment says to do after a round. The zero value
+// is to return.
 type WaitNext int
 
 const (
@@ -588,59 +661,64 @@ const (
 	WaitNextAtOnce                     // read again without waiting
 )
 
-// WaitDecision is the result of JudgeWaitRound.
+// WaitDecision is the result of JudgeWaitRound. LimitRow is meaningful only
+// when LimitItem is WaitLimitItemReviewState.
 type WaitDecision struct {
-	Next         WaitNext
-	Return       WaitReturn
-	Limit        WaitLimit
-	LimitItem    string
-	LimitProfile string
+	Next      WaitNext
+	Return    WaitReturn
+	Limit     WaitLimit
+	LimitItem WaitLimitItem
+	LimitRow  ReviewProfile
 }
 
-// JudgeWaitRound adds elapsed (the in-call time since the previous judgment)
-// to the state, applies the rules of one round in order, and, when the
-// round asks to read again, checks the whole-wait limits. It reads nothing.
-func JudgeWaitRound(s *WaitState, r WaitRound, lists WaitLists, elapsed time.Duration) WaitDecision
+// JudgeWaitRound applies the rules of one round in order, updates the
+// streaks, the start-of-wait state, and the in-call state, and, when the
+// round asks to read again, checks the whole-wait limits. The caller adds
+// the elapsed time with AddElapsed first. It reads nothing.
+func JudgeWaitRound(s *WaitState, r WaitRound, lists WaitLists) WaitDecision
 
-// IsListCallFailure reports whether a list error came from a failed or
-// timed-out gh call, which wait reads again, rather than from a rejected
-// response or another stop.
-func IsListCallFailure(err error) bool
+// IsGHCallFailure reports whether err came from a gh call that failed or
+// timed out, in any subcommand, rather than from a rejected response, an
+// output over its size cap, or another stop. wait applies it to list
+// errors only.
+func IsGHCallFailure(err error) bool
 ```
 
-`WaitItemValues` は、項目の値を渡した順に持つ型である。束ねた値の要約だけに使う。列挙の型は、今の列挙（`HeadMatchResult` など）と同じく `MarshalText` で文字列にする。利用ガイドとテストが値の一覧を得る関数（`WaitReturns()` など）も持つ。`WaitReturn` のゼロ値を `stop-result` にするのは、判定が理由を決め損ねたときに、待ち続ける理由として読まれないようにするためである（1.1）。
+列挙の型は、今の列挙（`HeadMatchResult` など）と同じく `MarshalText` で文字列にする。利用ガイドとテストが値の一覧を得る関数（`WaitReturns()` など）も持つ。`WaitReturn` のゼロ値を `stop-result` にするのは、判定が理由を決め損ねたときに、待ち続ける理由として読まれないようにするためである（1.1）。`WaitDecision.LimitRow` は、`ReviewProfile` のゼロ値（`ProfileUnknown`。`internal/fixprguard/review_state.go:86`）が正しいプロファイルでないので、`LimitItem` が `review-state` のときだけ意味を持つ。出力では、そのとき以外は空の文字列にする。
 
-`cmd/fixprguard` には、`wait` の要求の型と出力の型を足す。
+`cmd/fixprguard` には、`wait` の要求の型と出力の型を足す。待つ対象を持つのは `binding` だけである。PR の番号は、`binding` と、組み立て済みの 2 つの要求が、検査した同じ値を持つ。
 
 ```go
 // waitRequest is a wait command line with every value checked, built before
 // the first gh call.
 type waitRequest struct {
-	target  fixprguard.WaitTarget
-	read    prStateRequest // the items a round reads, as pr-state would
-	binding fixprguard.WaitBinding
-	lists   fixprguard.WaitLists
-	state   fixprguard.WaitState // new for --start, decoded for --resume
+	read         prStateRequest // every round; for ci, a round that reads list
+	readNoList   prStateRequest // a ci round that does not read list
+	binding      fixprguard.WaitBinding
+	lists        fixprguard.WaitLists
+	state        fixprguard.WaitState // new for --start, decoded for --resume
 }
 
 // waitOutput is wait's output.
 type waitOutput struct {
-	Protocol     int                   `json:"protocol"`
-	Stop         string                `json:"stop,omitempty"` // exit code 1 only
-	Returned     fixprguard.WaitReturn `json:"returned"`
-	Limit        fixprguard.WaitLimit  `json:"limit"`
-	LimitItem    string                `json:"limitItem"`
-	LimitProfile string                `json:"limitProfile"`
-	Resume       string                `json:"resume"`
-	Last         waitLast              `json:"last"`
+	Protocol     int                      `json:"protocol"`
+	Stop         string                   `json:"stop,omitempty"` // exit code 1 only
+	Returned     fixprguard.WaitReturn    `json:"returned"`
+	Limit        fixprguard.WaitLimit     `json:"limit"`
+	LimitItem    fixprguard.WaitLimitItem `json:"limitItem"`
+	LimitProfile string                   `json:"limitProfile"` // "" unless LimitItem is review-state
+	Resume       string                   `json:"resume"`
+	Last         waitLast                 `json:"last"`
 }
 
 // waitLast is the latest result of each item read, in pr-state's shape.
 type waitLast struct {
-	Items     prStateResults        `json:"items"`
-	HeadMatch *fixprguard.HeadMatch `json:"headMatch,omitempty"`
+	Items     prStateResults       `json:"items"`
+	HeadMatch fixprguard.HeadMatch `json:"headMatch"`
 }
 ```
+
+`Stop` は、`pr-state` の出力と同じく、`list` の止まった種類の文字列である（`cmd/fixprguard/pr_state.go` の `prStateOutput`）。
 
 ## 4. エラーハンドリング設計 (Error Handling Design)
 
@@ -649,8 +727,8 @@ type waitLast struct {
 | 終了コード | 条件 | 標準出力 | 標準エラー |
 |---|---|---|---|
 | `0` | `1` と `2` のどちらでもない。戻った理由のすべてを含む。上限で戻ったときに、最後の `list` が読み直す対象の失敗だったときも含む | 3.7 の JSON | なし |
-| `1` | `list` の読み直す対象でない止まる結果で、`stop-result` を返した | 3.7 の JSON（最上位の `stop` を持つ） | `fixprguard: wait: list: <止まった種類>` の 1 行 |
-| `2` | 使い方の誤り（3.1）。項目の読み取りが、単独なら終了コード `2` になる誤り（`ErrInvalidInput`）を返したときも、読んだ結果を捨てて `2` にする。値を先にすべて検査するので、文書の呼び出しでは起きない | なし | 1 行の診断（規則の名前。値は含めない） |
+| `1` | `list` の読み直す対象でない止まる結果で、`stop-result` を返した。`pr-state` の診断に付く ` (timed out)` は付かない。時間の上限の `list` のエラーは読み直す対象で、終了コード `1` にならないためである | 3.7 の JSON（最上位の `stop` を持つ） | `fixprguard: wait: list: <止まった種類>` の 1 行 |
+| `2` | 使い方の誤り（3.1）。項目の読み取りが、単独なら終了コード `2` になる誤り（`ErrInvalidInput`）を返したときも、読んだ結果を捨てて `2` にする。値を先にすべて検査するので、文書の呼び出しでは起きない。この場合も、診断は規則の名前を示すので、4.2 の古いツールの診断と区別できる | なし | 1 行の診断（規則の名前。値は含めない） |
 
 出力を書けないときは、`{"protocol":12,"stop":"failed"}` で終了コード `1` にする（3.7）。
 
@@ -743,7 +821,10 @@ flowchart LR
     -   モデルが、要約を求め直したうえでトークンを書き換えたとき。
     -   続きの呼び出しを始まりとして呼んだとき。
 
-    そのときは、待機全体の上限と、待機の始まりの状態（`waiting` だった行、投稿した依頼を読んだか）が数え直される。結果は、今より長く待つか、早く止まるかのどちらかである。戻った後の判断は `runpr.md` の今の規則なので、待ち方が狂っても、止まる規則を飛ばして `/fixpr` やマージに進む経路はできない。
+    そのときは、待機全体の上限と、待機の始まりの状態（`waiting` だった行、投稿した依頼を読んだか）が最初からやり直しになる。結果は、今より長く待つか、早く止まるかのどちらかである。戻った後の判断は `runpr.md` の今の規則なので、待ち方が狂っても、止まる規則を飛ばして `/fixpr` やマージに進む経路はできない。
+-   **呼び出し側の一覧の誤り:** 次の 2 つは、止まる規則を飛ばす経路ではないので、受け入れる。
+    -   モデルが `<known-threads>`（6.1）から未解決のスレッドの ID を落とすと、CI の待機は、続きの呼び出しのたびに `new-thread` ですぐに戻り、ステップ 3 の最初との往復を繰り返す。1 往復で数える経過はわずかなので、待機全体の上限はほとんど進まない。staff の実行では staff の待つ上限（120 分）で止まり、staff を使わない実行では利用者が報告を見て止める。外部の人が新しいスレッドを開き続けても同じ往復になるが、往復のたびにメンションの確認を通る。
+    -   モデルが `<approved-urls>`（6.1）に、利用者が答えていない URL を足すと、その自動レビュアーのメンションで戻らない。今も、続けてよいメンションをモデルが覚えて判断しているので、危険は今と同じである。
 -   **書き込みがないこと:** `wait` は、GitHub にも git にも書き込まず、記録のファイルも作らない（要件 AC-37）。読み取りの `gh` の呼び出しは `pr-state` と同じなので、`runpr.md` の承認の一覧に足すのはサブコマンドの名前だけである。
 
 ### 5.3. 「Declare, don't infer」との関係（要件 AC-35、H-06）
@@ -810,19 +891,23 @@ flowchart TD
     CIW["CI の待機<br>（wait --for ci）"]
     GATE["マージゲートの条件"]
     STOP["止まって報告する"]
+    RR["スレッドと CI の読み直し"]
 
     S3 --> MR
     MR -->|"止まる規則に当たる"| STOP
-    MR --> FIX
+    MR -->|"/fixpr に渡すスレッドがある"| FIX
+    MR -->|"渡すスレッドがない"| CIW
     FIX -->|"push した"| S3
-    FIX -->|"push しなかった"| CIW
+    FIX -->|"push しなかった"| RR
+    RR -->|"/fixpr に渡すスレッドがある"| FIX
+    RR -->|"渡すスレッドがない"| CIW
     CIW -->|"new-thread<br>（CI_RESUME を持つ）"| S3
     CIW -->|"head-changed"| S3
     CIW -->|"call-limit<br>（続きとして呼び直す）"| CIW
     CIW -->|"finished（passed）"| GATE
     CIW -->|"finished（failed）・stop-result・wait-limit"| STOP
 
-    class S3,MR,FIX,GATE,STOP process
+    class S3,MR,FIX,RR,GATE,STOP process
     class CIW newpkg
 
     subgraph Legend["Legend"]
@@ -848,6 +933,8 @@ flowchart TD
 | `wait-limit`（`call-failed`） | 今の 15 分の規則で止まって報告する。`limitItem` が `mentions` なら `reason` と `stage`、`review-state` なら「Manual PR review stops」、`base-head` なら `headMatch` の表の `base-call-failed` の報告 | `:640-643`・`:683-687`・`:123` |
 
 **場面 B（`--for ci`）:**
+
+終了コード `0` のときの `last.items.list` の止まる結果の形は、読み直した一時的な失敗で、止まる理由として読まない（3.7）。
 
 | `returned` | 次の手 | 今の規則 |
 |---|---|---|
@@ -882,18 +969,18 @@ flowchart TD
 
 `wait` の 1 回の呼び出しは、最長で約 7 分 40 秒かかる。`runpr.md` は、`pr-state` と同じく 9 分の時間の上限を付けて呼ぶ。付け方は、`_lib/harness.md` の `shell-run` の操作によって、ハーネスごとに次のとおりである。
 
--   **Claude Code:** `Bash` の `timeout` に 540,000 を渡す。前景のコマンドは、最長 10 分まで上限を付けられる（`.claude/commands/_lib/harness-claude.md:48-56`）。背景に回ったと返されたときは止めて、失敗として扱う。今の規則のままでよい。
+-   **Claude Code:** `Bash` の `timeout` に 540,000 を渡す。前景のコマンドは、最長 10 分まで上限を付けられる（`.claude/commands/_lib/harness-claude.md:48-56`）。バックグラウンドに回ったと返されたときは止めて（`TaskStop`）、失敗として扱う。これはアダプターの規則で、待機の場面の指示ではないので、要件 AC-27 に反しない。今の規則のままでよい。
 -   **OpenCode:** `.claude/commands/_lib/harness.md` の規則 4 の「A time limit on one `fixprguard pr-state` call」（`:239-253`）を、`pr-state` と `wait` の呼び出しに広げる。中身は変えない。
     -   シェルのツールの `timeout` に 540000 を渡す。
-    -   背景に回った呼び出しは失敗として扱い、後から届く結果を使わない。
-    -   背景の呼び出しは止めずに残す。`wait` も読み取りだけで、書き込みも作業ツリーへの変更もしないので、`pr-state` と同じ理由で受け入れる。
+    -   バックグラウンドに回った呼び出しは失敗として扱い、後から届く結果を使わない。
+    -   バックグラウンドの呼び出しは止めずに残す。`wait` も読み取りだけで、書き込みも作業ツリーへの変更もしないので、`pr-state` と同じ理由で受け入れる。
 
-    9 分で背景に回るのは、ツールが自分の上限（7 分 30 秒）で戻らなかったときだけである。
--   **Antigravity:** `.claude/commands/_lib/harness-antigravity.md` の「A time limit on one command」（`:140-170`）の手順による。今のままでよい。
-    -   `run_command` を `WaitMsBeforeAsync: 10000` で呼ぶと、10 秒を過ぎた `wait` は背景のタスクになる。
+    9 分でバックグラウンドに回るのは、ツールが自分の上限（7 分 30 秒）で戻らなかったときだけである。残した呼び出しは、終わるまで OpenCode のバックグラウンドのシェルの数に入るので、staff はそれが終わるまで待つ（`internal/chief/staff.go:1613-1627`）。
+-   **Antigravity:** `.claude/commands/_lib/harness-antigravity.md` の「A time limit on one command」（`:138-194`）の手順による。今のままでよい。
+    -   `run_command` を `WaitMsBeforeAsync: 10000` で呼ぶと、10 秒を過ぎた `wait` はバックグラウンドのタスクになる。
     -   そのタスクの知らせと、残り時間の `schedule` のタイマーの、早い方を待つ。
 
-    この手順で、9 分の上限を付けた呼び出しの結果を受け取れる。1 回の呼び出しにつき、往復が 2〜3 回増える。Antigravity は `/runpr` の行の担い手でないので（`.claude/commands/_context.md` の「Command routing」）、受け入れる。これは、0158 設計書 3.5 が `pr-state` について判断したことと同じである。
+    この手順で、9 分の上限を付けた呼び出しの結果を受け取れる。1 回の呼び出しにつき、往復が 2〜3 回増える。`/runpr` を実行するエージェントには Antigravity が割り当てられていないので（`.claude/commands/_context.md` の「Command routing」）、受け入れる。これは、0158 設計書 3.5 が `pr-state` について判断したことと同じである。
 
 ### 6.4. chief と staff への影響（H-07）
 
@@ -904,12 +991,12 @@ flowchart TD
 
     `wait` の呼び出しは前景のコマンドなので、その間、エージェントは応答の途中にある。chief の利用ガイドは、Herdr が待機中を示すのは「エージェントが応答を終えている」ときだと書く（`docs/dev/guides/chief_guide.md:310`）。そのため、`wait` の間、ワーカーは `working` に見え、staff は待ち続ける。
 
-    今のバックグラウンドの `sleep` との比べは、次のとおりである。今は、モデルが応答を続けていれば `working`、応答を終えていればバックグラウンドの実行が残る（`BackgroundRunsLeft`）。どちらでも staff は待ち続けるので、staff の判断は変わらない。
+    今のバックグラウンドの `sleep` と比べると、次のとおりである。今は、モデルが応答を続けていれば `working`、応答を終えていればバックグラウンドの実行が残る（`BackgroundRunsLeft`）。どちらでも staff は待ち続けるので、staff の判断は変わらない。
 -   **staff の待つ上限:** staff は、`/runpr` の手番を最長 120 分待つ（`internal/chief/staff.go:29`）。`wait` は、待機全体の上限の値を変えない（要件 AC-25）ので、`/runpr` の 1 回の手番の長さも変わらない。
 -   **staff の `/runpr` と新しいスレッド:** CI の待機が `new-thread` で戻ると、`runpr.md` はステップ 3 の最初に戻り、スレッドを読む。staff の実行では、未解決のスレッドがあれば `fixpr` を走らせずに止まる（`.claude/commands/runpr.md:756-758`）。今は CI が通った後のマージゲートの条件で同じ止まり方をするので、止まるのが早くなるだけである（要件 2.3）。
 -   **chief の表示:** `wait` の間、ワーカーの pane は待機中ではなく作業中に見える。chief は作業中の pane に送信を提案しないので、待機中の pane に送信が届いて会話が消える危険（`docs/dev/guides/chief_guide.md:310`、#1290）が、CI と手動の PR レビューの待機の間は減る。`long-run` とマージゲートの作業者の待ち合わせは、今のまま待機中に見える。
 -   **確かめていないこと:** OpenCode で 8 分近い前景のコマンドが走る間、Herdr が `working` を示し続けるかは、観測していない。今も、`pr-state` の呼び出し（最長 9 分）や、`/runplan` の `make test` などの長い前景のコマンドが、同じ読み方に頼っている。そのため、`wait` で新しく生じる前提ではない。
-    -   chief の見本（`internal/chief/testdata/screens/`）には、OpenCode が前景のコマンドを走らせている画面の見本はない。ただし、staff のこの判断は Herdr の状態を読み、画面を読まない。そのため、見本を足す必要はなく、issue も作らない。
+    -   chief の見本（`internal/chief/testdata/screens/`）には、OpenCode が前景のコマンドを走らせている画面の見本はない。staff は、OpenCode のバックグラウンドのシェルの数を画面から読む（`internal/chief/staff.go:1613-1627`）が、読むのは Herdr の状態が `idle` か `done` のときだけである（`:1599`）。前景のコマンドの間の判断は Herdr の状態で決まるので、見本を足す必要はなく、issue も作らない。
 -   **変えるもの:** なし。`internal/chief` と chief の利用ガイドは変えない。
 
 ## 7. テスト戦略 (Test Strategy)
@@ -925,6 +1012,7 @@ flowchart TD
     -   `suites == 0` の経過が `call-failed` で消えず、`suites > 0` で消えること。
     -   `call-failed` の続いた経過が、項目ごとに別に数えられること。
     -   `request-absent` が、選んだ行の `call-failed` の読み取りでは当たらないこと。
+    -   `list` のように毎回は読まない項目でも、`call-failed` の続いた経過が、読まないラウンドの経過も足して 15 分で戻ること。
     -   上限の順（3.6）。
 -   **トークン:** 作ったトークンを戻すと同じ状態になること。次をそれぞれ拒否すること。
     -   各検査（3.6）に 1 つずつ当たるように壊したトークン。
@@ -935,19 +1023,19 @@ flowchart TD
     -   空の文字列が空の一覧になること。
     -   空の要素、重複、形の違い、数の上限を拒否すること。
     -   `--waiting-rows` の、`--review` にないプロファイルを拒否すること。
--   **`list` の失敗の区別:** `IsListCallFailure` について、次を確かめる。
+-   **`list` の失敗の区別:** `IsGHCallFailure` について、次を確かめる。
     -   `gh` の呼び出しの失敗、時間の上限、リポジトリの解決の呼び出しの失敗、`ListWithin` の期限で `true` になること。
-    -   応答の拒否、`cross-repository`、`thread-cap` で `false` になること。
+    -   出力の大きさの上限、応答の拒否、`cross-repository`、`thread-cap` で `false` になること。
     -   どの場合も、`StopKind` が今と同じ値を返すこと（印が止まった種類を変えないこと）。
 
 ### 7.2. `wait` のテスト（`cmd/fixprguard`、H-05）
 
--   **時間を待たない:** `env` に、偽の壁時計と、偽の待ち合わせの関数を渡す。偽の待ち合わせの関数は、渡された時間だけ偽の時計を進めてすぐに戻る。`gh` は今のテストと同じ fake を使う。読み取りに時間がかかる場面は、fake の呼び出しごとに偽の時計を進めて作る。8 分や 60 分を実際には待たない。
--   **読み直しの間隔（要件 AC-03）:** 偽の待ち合わせの関数が受け取る時間が、どれもちょうど 30 秒であること（`review-state-head` の後は待ち合わせがないこと）を確かめる。30 秒より長い間隔は通さない。`list` が、呼び出しの最初のラウンドと、前の `list` から 2 分の後の最初のラウンドでだけ読まれることを、fake の呼び出しの記録で確かめる。
--   **待機全体の上限（要件 AC-19）:** 戻ったときの累計の経過が、上限以上で、上限と 30 秒と 1 つのラウンドの所要時間の和以下であることを確かめる。複数の呼び出しにまたがる場合は、トークンを次の呼び出しに渡して確かめる。
+-   **時間を待たない:** `env` に偽の時計を渡す。偽の時計の待ち合わせは、渡された時間（期限を過ぎるときは期限まで）だけ偽の時刻を進めてすぐに戻る。期限も同じ偽の時計で数えるので（3.5）、期限で戻るまでのラウンドの数は決まる。`gh` は今のテストと同じ fake を使う。読み取りに時間がかかる場面は、fake の呼び出しごとに偽の時計を進めて作る。8 分や 60 分を実際には待たない。
+-   **読み直しの間隔（要件 AC-03）:** 偽の時計の待ち合わせが受け取る時間が、どれもちょうど 30 秒であること（`review-state-head` の後は、続けて 3 回までは待ち合わせがないこと）を確かめる。30 秒より長い間隔は通さない。`list` が、呼び出しの最初のラウンドと、前の `list` から 2 分の後の最初のラウンドでだけ読まれることを、fake の呼び出しの記録で確かめる。
+-   **待機全体の上限（要件 AC-19）:** 戻ったときの累計の経過が、上限以上で、上限と 30 秒と 1 つのラウンドの所要時間の和以下であることを確かめる。複数の呼び出しにまたがる場合は、トークンを次の呼び出しに渡して確かめる。待ち合わせの途中で期限が来る呼び出しを数回続けても、幅に収まることを確かめる。`list` が毎回失敗し、`ci-checks` が `pending` のままのときに、`limitItem` が `list` の `wait-limit` で幅の中に戻ることも確かめる。
 -   **1 回の呼び出しの上限（要件 AC-16・AC-17）:** 次の 3 つを確かめる。
     -   上限を短い値にし、待ち合わせの途中で期限が来ると `call-limit` で戻ること。
-    -   止まらない `gh` の fake では、読みかけの項目が `call-failed` になって `call-limit` で戻ること。このテストは本物の時計で測り、上限と `waitDelay` の和を超える前に戻ることを確かめる。
+    -   読み取りの途中で期限が来ると、読みかけの項目が `call-failed` になって `call-limit` で戻ること。このテストだけは本物の時計と短い上限を使い、文脈が取り消されるまで戻らない `gh` の fake で確かめる。`waitDelay` は本物の子プロセスにだけ働くので、このテストでは確かめない。
     -   1 回の呼び出しの上限の定数と `waitDelay` の和が、8 分より短いこと。2 つの定数の関係が要件の値を満たすことの確かめで、定数の値をそのまま写したテストではない。
 -   **`pr-state` との一致（要件 AC-04）:** 同じ fake の応答で、`wait` の `last.items` と `headMatch` が、同じ項目の `pr-state` の出力の `items` と `headMatch` とバイトで等しいことを確かめる。
 -   **使い方の誤り（要件 AC-05・AC-21・AC-23）:** 3.1 の各誤りが、`gh` を一度も呼ばずに終了コード `2` になり、標準出力が空で、診断が詳細を持つことを確かめる。
@@ -981,12 +1069,12 @@ flowchart TD
 
 ## 8. 実装の優先順位 (Implementation Priorities)
 
-1.  **`internal/fixprguard`:** `list` の失敗の印と `IsListCallFailure`。待機の状態、トークン、一覧の解析。`JudgeWaitRound`。どれも GitHub を呼ばずにテストできる。
+1.  **`internal/fixprguard`:** `gh` の失敗の印と `IsGHCallFailure`。待機の状態、トークン、一覧の解析。`JudgeWaitRound`。どれも GitHub を呼ばずにテストできる。
 2.  **`cmd/fixprguard`:** `readPRState` からの読み取りの切り出し（`pr-state` の出力が変わらないことをテストで確かめる）。`wait` のサブコマンド、フラグ、`env` の欄。
 3.  **利用ガイドとガードのテスト:** `fixprguard_guide.md` の各章と、`docs_test.go`。
 4.  **手順書:** `runpr.md`、`_lib/harness.md`、`_context.md`、`_lib/pr-review-escalation.md`、`package_reference.md`、`fixpr_docs_test.go`。
 
-ツールを先に `main` に入れ、利用者が入れ直した後に手順書を切り替える順にすれば、古いツールで新しい手順書を走らせる期間が短くなる。PR の分け方は、実装計画で決める。
+ツールを先に `main` に入れ、利用者が入れ直した後に手順書を切り替える順にすれば、古いツールで新しい手順書を走らせる期間が短くなる。PR の分け方は、実装計画で決める。ただし、`wait` の呼び出しの形、出力、トークンの検査は、1 つの PR で `main` に入れる。プロトコル番号を上げないので、途中で入れたツールが、後で変わった形を同じ番号で受け付けるのを避けるためである。
 
 ## 9. 将来の拡張性 (Future Extensibility)
 
@@ -1030,7 +1118,7 @@ flowchart TD
 | H-01: フラグ、出力の形、戻る理由の種類の名前 | 申し送りの案のとおり。項目のフラグは `pr-state` と同じ文法、待つ対象は `--for`、出力は `last` に入れ子（1.2、3.1、3.3、3.7） |
 | H-02: 引き継ぐ値の形と食い違いの検査 | 要約付きの不透明なトークン。呼び出しの中の経過だけを数え、形・未来の時刻・前後の関係・束ねた値を検査する（1.2、3.6） |
 | H-03: `list` の間隔と、一時的な失敗として扱う止まる結果 | 2 分ごと。`gh` の失敗と時間の上限を内部の印で見分け、恒久的なものとは見分けずに読み直す（1.2、3.4） |
-| H-04: 1 回の呼び出しの上限の守り方と、各ハーネスでの呼び出し | 7 分 30 秒の文脈。Antigravity は今の時間の上限の手順で動く（1.2、3.5、6.3） |
+| H-04: 1 回の呼び出しの上限の守り方と、各ハーネスでの呼び出し | 7 分 30 秒の期限。Antigravity は今の時間の上限の手順で動く（1.2、3.5、6.3） |
 | H-05: 時間に依存する判定のテストと、許す幅 | 偽の時計と偽の待ち合わせ。間隔はちょうど 30 秒、上限は上限以上で上限と間隔とラウンドの和以下、1 回の上限は 8 分より前（3.6、7.2） |
 | H-06: `CLAUDE.md` の例外 | 書き足さない（1.2、5.3） |
 | H-07: chief と staff への影響 | 変えない。staff の判断は変わらず、chief の表示はかえって安全側になる（6.4） |
