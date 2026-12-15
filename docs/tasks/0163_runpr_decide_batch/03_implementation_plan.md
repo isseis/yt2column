@@ -63,9 +63,9 @@
 
 **変えるファイル:** `.claude/commands/runpr.md`
 
--   [ ] 「Merge gate」の冒頭の宣言（`MERGE_GATE_DONE` と `MERGE_GATE_RESULT` を宣言する「Keep two values for this run」の文）は一字も変えず、その後ろに `COVERAGE_REUSE` を宣言する別の文を足す。その文の始めに、値が 1 回の実行ではなく 1 つの通過（one pass through step 3）の中だけで効くことを書く。次の 4 点は設計 3.1 の表のとおりにする。値の意味、値を置かない場合、値を消す時点（「Merge gate」に着いたとき、「Escalation」を出るとき、文脈の圧縮）、実行の始めと要約から続けたセッションでの扱いである。値は会話の中の印で、ファイルに書かず、比べる値を写さないことも書く（設計 3.1 の表の後の段落）。
--   [ ] 「Merge gate」の条件のうち `merge-gate` を呼ぶ項目に、終了コード `0` で `SKIP none` の 1 行だけを出したときに `COVERAGE_REUSE` を置く規則を足す（設計 3.1 の「置く時点」）。今の `SKIP none`・`SKIP own-fixes`・終了コード `3`・失敗の文は変えない。
--   [ ] 足す文は、`merge-gate` の 3 行のコードブロックの外に置き、3 行を続く行のまま残す（`checkDecideCallSite` が確かめる形）。
+-   [x] 「Merge gate」の冒頭の宣言（`MERGE_GATE_DONE` と `MERGE_GATE_RESULT` を宣言する「Keep two values for this run」の文）は一字も変えず、その後ろに `COVERAGE_REUSE` を宣言する別の文を足す。その文の始めに、値が 1 回の実行ではなく 1 つの通過（one pass through step 3）の中だけで効くことを書く。次の 4 点は設計 3.1 の表のとおりにする。値の意味、値を置かない場合、値を消す時点（「Merge gate」に着いたとき、「Escalation」を出るとき、文脈の圧縮）、実行の始めと要約から続けたセッションでの扱いである。値は会話の中の印で、ファイルに書かず、比べる値を写さないことも書く（設計 3.1 の表の後の段落）。
+-   [x] 「Merge gate」の条件のうち `merge-gate` を呼ぶ項目に、終了コード `0` で `SKIP none` の 1 行だけを出したときに `COVERAGE_REUSE` を置く規則を足す（設計 3.1 の「置く時点」）。今の `SKIP none`・`SKIP own-fixes`・終了コード `3`・失敗の文は変えない。
+-   [x] 足す文は、`merge-gate` の 3 行のコードブロックの外に置き、3 行を続く行のまま残す（`checkDecideCallSite` が確かめる形）。
 
 **完了の条件:** `internal/devguard/review_records_test.go::TestReviewRecordsCallSite` が通る。宣言と置く規則が設計 3.1・3.2 と食い違わないことを、ステップ 1-4 の差分の記録で読める。
 
@@ -73,13 +73,13 @@
 
 **変えるファイル:** `.claude/commands/runpr.md`
 
--   [ ] 「Escalation」の COVERAGE の項目に、設計 3.3 の条件 1〜5 を足す。条件を調べる時点は、PR の head と `git rev-parse HEAD` が等しいと分かり、1 行目の `git rev-parse --verify` が成功した後で、2 行目の前である。すべて成り立てば COVERAGE を `ALL` とし、2 行目と 3 行目を走らせない。どれかが成り立たないときは、今のとおり 2 行目と 3 行目を走らせる。1 行目が失敗したときは、条件を調べずに今のとおり `PARTIAL` とする。この 3 つを、使い回しの文の中で示す（設計 3.3 の「1 行目の失敗」と「成り立たないとき」）。
--   [ ] 条件 2 の数え方（起点、ターンの終わりと人の答えの待ちに数えるもの、数え方が分からないときは成り立たないとすること）を、設計 3.3 の「条件 2 の数え方」のとおりに書く。Antigravity の昇格したコマンドの扱いは 1 文にとどめ、`.claude/commands/_lib/harness-antigravity.md` の「4. shell-run」を指す。設計 7.6 の表は、ハーネスごとの読み方を確かめるための設計の説明であり、`runpr.md` に写さない（手順の文はどのハーネスでも同じ）。
--   [ ] 失敗の規則が使い回しより先に立つこと、この通過の `SKIP none` で MERGE_GATE_RESULT が書き直されたときは失敗を示さないこと（設計 3.3 の「失敗の規則が先に立つ」と 3.4。設計への申し送りの H-02 で決めた読み方）を書く。
--   [ ] 使い回しが正しい理由として、`internal/decide/review_records.go` の冒頭の注記の `merge-gate` モードの契約を、写さずに指す（要件 4.5）。
--   [ ] 使い回しの `ALL` を `coverage` の `ALL` と同じに扱い、ステップ 4 のために残す出力の 1 行目を `ALL` とし、出どころを示さないことを書く（設計 3.3 の「報告と要約」、要件 AC-03）。
--   [ ] ステップ 4 の求め直しと、ステップ 3 への戻りでは、その通過で `merge-gate` を呼び直して `SKIP none` を得ない限り値がないことを添える（設計 1.2 の「使い回しの条件を書く箇所」、3.2）。
--   [ ] 足す文は、`coverage` の 3 行のコードブロックの外に置き、3 行を続く行のまま残す（`checkDecideCallSite` が確かめる形）。
+-   [x] 「Escalation」の COVERAGE の項目に、設計 3.3 の条件 1〜5 を足す。条件を調べる時点は、PR の head と `git rev-parse HEAD` が等しいと分かり、1 行目の `git rev-parse --verify` が成功した後で、2 行目の前である。すべて成り立てば COVERAGE を `ALL` とし、2 行目と 3 行目を走らせない。どれかが成り立たないときは、今のとおり 2 行目と 3 行目を走らせる。1 行目が失敗したときは、条件を調べずに今のとおり `PARTIAL` とする。この 3 つを、使い回しの文の中で示す（設計 3.3 の「1 行目の失敗」と「成り立たないとき」）。
+-   [x] 条件 2 の数え方（起点、ターンの終わりと人の答えの待ちに数えるもの、数え方が分からないときは成り立たないとすること）を、設計 3.3 の「条件 2 の数え方」のとおりに書く。Antigravity の昇格したコマンドの扱いは 1 文にとどめ、`.claude/commands/_lib/harness-antigravity.md` の「4. shell-run」を指す。設計 7.6 の表は、ハーネスごとの読み方を確かめるための設計の説明であり、`runpr.md` に写さない（手順の文はどのハーネスでも同じ）。
+-   [x] 失敗の規則が使い回しより先に立つこと、この通過の `SKIP none` で MERGE_GATE_RESULT が書き直されたときは失敗を示さないこと（設計 3.3 の「失敗の規則が先に立つ」と 3.4。設計への申し送りの H-02 で決めた読み方）を書く。
+-   [x] 使い回しが正しい理由として、`internal/decide/review_records.go` の冒頭の注記の `merge-gate` モードの契約を、写さずに指す（要件 4.5）。
+-   [x] 使い回しの `ALL` を `coverage` の `ALL` と同じに扱い、ステップ 4 のために残す出力の 1 行目を `ALL` とし、出どころを示さないことを書く（設計 3.3 の「報告と要約」、要件 AC-03）。
+-   [x] ステップ 4 の求め直しと、ステップ 3 への戻りでは、その通過で `merge-gate` を呼び直して `SKIP none` を得ない限り値がないことを添える（設計 1.2 の「使い回しの条件を書く箇所」、3.2）。
+-   [x] 足す文は、`coverage` の 3 行のコードブロックの外に置き、3 行を続く行のまま残す（`checkDecideCallSite` が確かめる形）。
 
 **完了の条件:** `internal/devguard/review_records_test.go::TestReviewRecordsCallSite` が通る。足した文が設計 3.3・3.4・7.6 と食い違わないことを、ステップ 1-4 の差分の記録で読める。
 
@@ -87,11 +87,11 @@
 
 **変えるファイル:** `docs/dev/guides/review_system.md`
 
--   [ ] 1.3 節の図のノード `COV` のラベルに、同じ通過の `merge-gate` が `SKIP none` を返し、使い回しの条件を満たすときはその結果を使うことを添える（設計 5.3 の 1 行目）。Mermaid のラベルの書き方は `docs/dev/conventions/mermaid_reference.md` に従う。
--   [ ] 4.2 節の「どのコミットをレビューが見たか」の項目に、同じ通過の `merge-gate` が `SKIP none` を返し、使い回しの条件を満たす場合は、その結果で代えることを添える（設計 5.3 の 2 行目）。
--   [ ] 4.2 節の「マージの前のクロスチェックが何を見るか」の項目に、`SKIP none` のとき、使い回しの条件を満たせば同じ通過のエスカレーションがその結果を COVERAGE の `ALL` として使うことを 1 文足す（設計 5.3 の 3 行目）。
--   [ ] 4.3 節の「判定のたびに」の文を、ツールを呼ぶたびにビルドして走らせること、使い回すのも同じ通過で `origin/main` からビルドしたツールの出力であること、使い回すのは条件を満たす場合に限ることに直す（設計 5.3 の 4 行目）。
--   [ ] 4 か所に添える限定は、設計 5.3 の表の後の段落の水準にとどめ、値の名前・条件の番号・行の番号を写さない。
+-   [x] 1.3 節の図のノード `COV` のラベルに、同じ通過の `merge-gate` が `SKIP none` を返し、使い回しの条件を満たすときはその結果を使うことを添える（設計 5.3 の 1 行目）。Mermaid のラベルの書き方は `docs/dev/conventions/mermaid_reference.md` に従う。
+-   [x] 4.2 節の「どのコミットをレビューが見たか」の項目に、同じ通過の `merge-gate` が `SKIP none` を返し、使い回しの条件を満たす場合は、その結果で代えることを添える（設計 5.3 の 2 行目）。
+-   [x] 4.2 節の「マージの前のクロスチェックが何を見るか」の項目に、`SKIP none` のとき、使い回しの条件を満たせば同じ通過のエスカレーションがその結果を COVERAGE の `ALL` として使うことを 1 文足す（設計 5.3 の 3 行目）。
+-   [x] 4.3 節の「判定のたびに」の文を、ツールを呼ぶたびにビルドして走らせること、使い回すのも同じ通過で `origin/main` からビルドしたツールの出力であること、使い回すのは条件を満たす場合に限ることに直す（設計 5.3 の 4 行目）。
+-   [x] 4 か所に添える限定は、設計 5.3 の表の後の段落の水準にとどめ、値の名前・条件の番号・行の番号を写さない。
 
 **完了の条件:** 直した箇所が設計 5.3 の 4 か所だけであることを、ステップ 1-4 の差分の記録で読める。直した図が GitHub の表示で崩れずに描かれることを、PR のファイルの表示で確かめる。
 
@@ -99,8 +99,8 @@
 
 **変えるファイル:** `docs/tasks/0163_runpr_decide_batch/03_implementation_plan.md`（差分の記録）
 
--   [ ] グリーンゲート（`make test && make lint`）と `make doc-guard` を通す。
--   [ ] 実装のコミットの後に、7.2 の 2 つの差分の記録（AC-04 と、AC-05・AC-06）を、[requirements_process.md](../../dev/conventions/requirements_process.md) §4「`diff` verification」の「Fixed commands」と「Diff record form」のとおりに書き、別のコミットにする。
+-   [x] グリーンゲート（`make test && make lint`）と `make doc-guard` を通す。
+-   [x] 実装のコミットの後に、7.2 の 2 つの差分の記録（AC-04 と、AC-05・AC-06）を、[requirements_process.md](../../dev/conventions/requirements_process.md) §4「`diff` verification」の「Fixed commands」と「Diff record form」のとおりに書き、別のコミットにする。
 -   [ ] PR の説明に、設計 1.2 が PR のレビューで確かめてもらう点とした 3 つ（H-02 の読み方、Claude Code で見えない承認の問いを数えない危険、ID の比べを読み取りで行う危険）を、設計 1.2 を指して挙げる。
 
 **完了の条件:** グリーンゲートが通り、7.2 の 2 つの記録が埋まっている。
@@ -145,10 +145,10 @@
 
 ## 6. 実装チェックリスト (Implementation Checklist)
 
--   [ ] ステップ 1-1 完了
--   [ ] ステップ 1-2 完了
--   [ ] ステップ 1-3 完了
--   [ ] ステップ 1-4 完了（グリーンゲート、差分の記録）
+-   [x] ステップ 1-1 完了
+-   [x] ステップ 1-2 完了
+-   [x] ステップ 1-3 完了
+-   [x] ステップ 1-4 完了（グリーンゲート、差分の記録）
 -   [ ] PR を作成し、マージした
 
 ## 7. 受け入れ基準の検証 (Acceptance Criteria Verification)
@@ -173,10 +173,155 @@ AC-01・AC-03 は、エージェントが読む手順の文の内容だけを定
 Diff record (AC-04):
 
 - Compared paths: `cmd/decide` `internal/decide` `.claude/commands/_lib/decide-launcher.sh`
+- Merge-base: `bb5ff3e96b2f729a94c36e1d0a29d15896755e7f`
+- Compared commit: `91034674da7e6c5d0b3277a476ca1c1fcd3b566b`
+
+Path diff:
+
+````text
+````
 
 Diff record (AC-05, AC-06):
 
 - Compared paths: `.claude/commands/runpr.md` `docs/dev/guides/review_system.md`
+- Merge-base: `bb5ff3e96b2f729a94c36e1d0a29d15896755e7f`
+- Compared commit: `91034674da7e6c5d0b3277a476ca1c1fcd3b566b`
+
+Path diff:
+
+````text
+diff --git a/.claude/commands/runpr.md b/.claude/commands/runpr.md
+index 6dbd8382c66a510772c1c7e8b7d68369115af250..e3f7910e40429e3beff6e403e4d728475109daa3 100644
+--- a/.claude/commands/runpr.md
++++ b/.claude/commands/runpr.md
+@@ -839,6 +839,20 @@ wait for CI, the merge gate, and Escalation; then step 4.
+   (`_lib/cross-check-review.md`, "Entry 5: merge gate"). Keep two values for
+   this run: MERGE_GATE_DONE, unset at the start of the run, and
+   MERGE_GATE_RESULT, for step 4's summary and the report.
++  Keep also COVERAGE_REUSE, which, unlike those two, holds only within one
++  pass through step 3: from arriving at this item to leaving Escalation
++  below. When set, it marks that this pass's `merge-gate` call (item 1)
++  exited `0` and printed `SKIP none` alone, so Escalation may use that
++  result as COVERAGE, and it points at that call. It is never set for
++  `SKIP own-fixes`, `REVIEW`, `WHOLE`, a failure, an output of another
++  form, or exit `3`, nor in a pass that does not call `merge-gate`. Unset
++  it on arriving at this item, before checking the conditions; on leaving
++  Escalation, whether or not Escalation decided COVERAGE or was skipped;
++  and when the context is compacted. It is unset at the start of the run
++  and in a session continued from a summary, even when the summary says it
++  is set. It is a mark in the conversation: never write it to a file, and
++  never copy into it the values Escalation compares, which are read from
++  that call's tool results.
+   1. **Conditions.** Run the gate only when all of these hold; otherwise
+      keep in MERGE_GATE_RESULT why it did not run and go on to Escalation.
+      - No manual PR review is `waiting` and no unresolved thread ID is left
+@@ -875,6 +889,8 @@ wait for CI, the merge gate, and Escalation; then step 4.
+        contract (the comment at the top of `internal/decide/review_records.go`,
+        mode `merge-gate`), keep that the decision failed: the gate does not
+        run, and COVERAGE is `PARTIAL`.
++       When the third line exits `0` and prints `SKIP none` alone, also set
++       COVERAGE_REUSE for this pass.
+   2. **Baseline.** Run, from the worktree root, as a call of its own:
+
+      ```
+@@ -964,6 +980,56 @@ wait for CI, the merge gate, and Escalation; then step 4.
+     `internal/decide/review_records.go`, mode `coverage`, the canonical
+     statement of those rules (`_lib/local-cli-review.md`, "Reading the
+     record lines", defines the form of the lines).
++
++    **Reusing this pass's `SKIP none`.** Check the conditions below after
++    the PR's head was found equal to `git rev-parse HEAD` and the first of
++    the three lines above succeeded, and before the second line runs. When
++    the first line fails, COVERAGE is `PARTIAL` as above, and the conditions
++    are not checked. The rule above for a failed decision of the merge gate
++    comes first: when MERGE_GATE_RESULT shows that decision failed, do not
++    check the conditions, but run the second and third lines and read
++    COVERAGE as that rule says. A MERGE_GATE_RESULT that this pass's
++    `merge-gate` call rewrote to its `SKIP none` reason does not show a
++    failure. When every condition holds, COVERAGE is `ALL`, and the second
++    and third lines do not run. When any of them does not hold, or cannot
++    be told, run the second and third lines as above, with the stop on exit
++    `3` and the reading of the output as written.
++    1. COVERAGE_REUSE is set. MERGE_GATE_RESULT holding the reason
++       `SKIP none` does not meet this condition.
++    2. Since the first line of that `merge-gate` call ran, no turn has
++       ended and no human answer has been waited for. A session that ended
++       its response and resumed after that point counts as a turn's end,
++       including when it waited for the `merge-gate` call itself; a
++       command's completion notice the harness returns within the same
++       response does not. A human answer waited for includes a question a
++       procedure asks the human and a command approval prompt the session
++       can see. On Antigravity, running a command elevated
++       (`BypassSandbox: true`) after that point counts, whether or not an
++       approval prompt appeared (`.claude/commands/_lib/harness-antigravity.md`,
++       "4. shell-run"). When you cannot tell how to count, the condition
++       does not hold.
++    3. The LAST_REVIEWED, HEAD, PLAN, and SIDE passed to that call's third
++       line equal, each, the value this Escalation would pass to `coverage`.
++    4. The `origin/main` commit that call passed to the launcher in its
++       second and third lines equals the commit this Escalation's first line
++       printed.
++    5. The values these conditions read (that call's second and third
++       command lines, its third line's exit status and output, and this
++       Escalation's first line's output) remain, word for word, as tool
++       results of this pass. A value read from a summary of the
++       conversation does not remain.
++
++    The reuse is sound because the contract of the `merge-gate` mode (the
++    comment at the top of `internal/decide/review_records.go`, mode
++    `merge-gate`) gives `SKIP none` the meaning of the `coverage` mode's
++    `ALL` for the same values. Treat the `ALL` taken this way as the
++    `coverage` mode's `ALL`: keep `ALL` as the output's first line for
++    step 4's summary, and do not say where it came from. Step 4's
++    recomputation of COVERAGE finds COVERAGE_REUSE unset, since it is unset
++    on leaving Escalation, and so does a return to step 3 after a manual PR
++    review's state changes or a requested PR review ends, unless that pass
++    called `merge-gate` again and it printed `SKIP none`; without the value,
++    COVERAGE is decided as above, with the `coverage` call.
+   - **The recommendation.** Follow `.claude/commands/_lib/pr-review-escalation.md`
+     with **PR** = `<number>`, **LAST_REVIEWED** as above (including `none`,
+     which judges `$(git merge-base origin/main HEAD)..HEAD`), **HEAD** = the
+diff --git a/docs/dev/guides/review_system.md b/docs/dev/guides/review_system.md
+index d42a499fc53c371c757dce603f10363a0c7b2a76..61f1be48d9af18fe76c6d399f46bcebbcf68917a 100644
+--- a/docs/dev/guides/review_system.md
++++ b/docs/dev/guides/review_system.md
+@@ -315,7 +315,7 @@ flowchart TD
+     GATE["マージの前のクロスチェック<br>（PR の種類の側）"]
+     GPUSH("修正と記録の push<br>（fixprguard review-push）")
+     UNR{"最後の手動の PR レビューの後に<br>未レビューの変更があるか"}
+-    COV("記録から「見た」かの判定<br>（coverage）")
++    COV("記録から「見た」かの判定<br>（coverage。同じ流れの merge-gate が<br>SKIP none を返し、使い回せるときは<br>その結果を使う）")
+     ESC["エスカレーションの判定<br>（high）"]
+     MQ{"マージの質問"}
+     MAN["手動の PR レビュー<br>（CodeRabbit か Sourcery AI）"]
+@@ -658,16 +658,16 @@ flowchart TD
+ -   **上位モデルのレビューを走らせるか:** 実装モデル要件と、実装の記録と、済ませた記録から決める。
+ -   **クロスチェックの記録が有効か:** 記録が有効か、確かめていないマージコミット（merge check が必要なもの）があるかを、起動（`/runplan` の最後のフェーズグループ）、チェックポイント、push の直前で判定する（`cross-check`）。`/crosscheck` は、見る範囲もこのツールで決める。
+ -   **ローカルの CLI の試行の記録があるか:** `/runplan` の最後のフェーズグループと PR の前の手順の安全網が、CLI を呼ぶかを決めるために問う（`cli-attempts`）。見た範囲、CLI の失敗の範囲、試行を始めた印のどれかがあれば、試行の記録があるとする。修正の範囲の行は数えない。
+--   **どのコミットをレビューが見たか:** ローカルの CLI の見た範囲に加え、数えるクロスチェックの記録の範囲、空のコミット、計画書のチェックボックスだけのコミット、`/runpr` の記帳のコミットを「見た」とする（`coverage`）。記帳のコミットは、`PRE_MERGE` が承認などを書き込むだけのコミットで、その後に記帳のコミット・空のコミット・計画書のチェックボックスだけのコミットしかないものだけを数える。数えるクロスチェックの記録は、呼び出しが渡す PR の種類の側で変わる。重い側では重い側の役割の記録だけを、軽い側では両方の役割の記録を数える。修正の範囲の行（`Cross-check fixes:`・`Merge gate fixes:`）と、ローカルの CLI の「走らなかった」の範囲は、「見た」に数えない。エスカレーションの判定の前（`/runpr`）と、タスク文書の PR の説明でどのレビューも見ていないコミットを挙げるとき（共通の引き渡し）に使う。規則の正本は `internal/decide/review_records.go` の冒頭の注釈である。
++-   **どのコミットをレビューが見たか:** ローカルの CLI の見た範囲に加え、数えるクロスチェックの記録の範囲、空のコミット、計画書のチェックボックスだけのコミット、`/runpr` の記帳のコミットを「見た」とする（`coverage`）。記帳のコミットは、`PRE_MERGE` が承認などを書き込むだけのコミットで、その後に記帳のコミット・空のコミット・計画書のチェックボックスだけのコミットしかないものだけを数える。数えるクロスチェックの記録は、呼び出しが渡す PR の種類の側で変わる。重い側では重い側の役割の記録だけを、軽い側では両方の役割の記録を数える。修正の範囲の行（`Cross-check fixes:`・`Merge gate fixes:`）と、ローカルの CLI の「走らなかった」の範囲は、「見た」に数えない。エスカレーションの判定の前（`/runpr`）と、タスク文書の PR の説明でどのレビューも見ていないコミットを挙げるとき（共通の引き渡し）に使う。規則の正本は `internal/decide/review_records.go` の冒頭の注釈である。ただし、エスカレーションの判定の前では、同じ流れ（マージの前のクロスチェックを走らせるかの判定から、続くエスカレーションの判定まで）の `merge-gate` が `SKIP none` を返し、使い回しの条件を満たすときは、`coverage` を呼ばずにその結果で代える。`merge-gate` を呼び始めてから、ターンの終わりや、セッションが知ることのできる人の答えの待ちを挟んだとき（Claude Code でセッションに知らされないコマンドの承認の問いは数えない）、渡した値や `origin/main` のコミットが変わったとき、確かめる値が会話に残っていないときは使い回さず、`coverage` を呼ぶ。
+ -   **ローカルの CLI が見なかったコミット:** 実装の PR と単独の変更の PR の説明に挙げる未レビューの一覧は、ローカルの CLI の見た範囲だけを数える（`unreviewed`）。
+ -   **クロスチェックの修正のコミット:** タスク文書の PR の説明に、PR を開く前のクロスチェックの指摘を直したコミットを挙げる（`cross-check-fixes`）。
+--   **マージの前のクロスチェックが何を見るか:** `coverage` と同じ範囲と規則で「見た」と分からないコミットを挙げ、それが前のマージの前のクロスチェックの修正だけなら走らせないとし、そうでなければ、見る範囲（記録の始まりから head まで）か、見るコミットの一覧と、確かめる必要のあるマージコミットを返す（`merge-gate`）。一覧が大きすぎるときや、確かめられないマージコミットがあるときは、PR 全体を見るとする。マージコミットのうち、`main` が持ち込んだ文書を参照する PR の箇所は、merge check と同じく `merge-reference` が探す。
++-   **マージの前のクロスチェックが何を見るか:** `coverage` と同じ範囲と規則で「見た」と分からないコミットを挙げ、それが前のマージの前のクロスチェックの修正だけなら走らせないとし、そうでなければ、見る範囲（記録の始まりから head まで）か、見るコミットの一覧と、確かめる必要のあるマージコミットを返す（`merge-gate`）。一覧が大きすぎるときや、確かめられないマージコミットがあるときは、PR 全体を見るとする。マージコミットのうち、`main` が持ち込んだ文書を参照する PR の箇所は、merge check と同じく `merge-reference` が探す。「見た」と分からないコミットがなく `SKIP none` を返したときは、使い回しの条件を満たせば、同じ流れのエスカレーションがその結果を `coverage` の `ALL` として使う。
+ -   **受け渡しのレビューの材料:** プロンプトのフェーズで、見る範囲、PR の種類、変えたファイルと周りのファイル、作成者とクロスチェックのモデルとその系統と系列（`_context.md` の「Model families」の表で引く）を読む（`relay-inputs`）。判定はせず、プロンプトの材料だけを出す。
+ -   **ワーカーの前後で状態が変わったかを比べるハッシュ:** モデルを固定したワーカー（クロスチェックの部分レビュー、マージの前のクロスチェック、merge check、上位モデルのレビュー、エスカレーション）と、Antigravity で役割のモデルを使うサブエージェントの前後で、この worktree の git の状態をとってハッシュにする（`worktree-state`）。比べるのは手順で、ツールは比べない。1 回のレビューの実行のどの呼び出しも、ワーカーの起動の前に解決した同じ `origin/main` のコミットからビルドする。
+
+ ### 4.3. 判定のツールの走らせ方
+
+-手順は、判定のたびに、`origin/main` の起動スクリプトで、同じ `origin/main` のコミットから `decide` をビルドして走らせる。作業ツリーの `decide` は使わない。そのため、レビューされるブランチの変更が判定を変えることはない。判定を決める規則をエージェントの読み取りに任せず、テストのある Go のツールに置く方針は [ADR-0014](../adr/0014-deterministic-checks-in-go.md) にある。
++手順は、判定のツールを呼ぶたびに、`origin/main` の起動スクリプトで、同じ `origin/main` のコミットから `decide` をビルドして走らせる。エスカレーションの判定の前に `merge-gate` の `SKIP none` を使い回すとき（4.2）も、使うのは同じ流れで `origin/main` からビルドしたツールの出力であり、使い回すのは使い回しの条件を満たす場合に限る。作業ツリーの `decide` は使わない。そのため、レビューされるブランチの変更が判定を変えることはない。判定を決める規則をエージェントの読み取りに任せず、テストのある Go のツールに置く方針は [ADR-0014](../adr/0014-deterministic-checks-in-go.md) にある。
+
+ ## 5. 正本への参照
+
+````
+
+File list (only for an AC that limits which files change):
+
+````text
+.claude/commands/runpr.md
+docs/dev/guides/review_system.md
+````
 
 ## 8. 完了基準 (Success Criteria)
 
