@@ -105,7 +105,7 @@
 要件 6 章と設計 1.3 の用語（準備、訂正の行、訂正のブロック、落とす指定、予約の接頭辞、組み立ての呼び出し、本文の要約部、末尾、往復、部品、別の要約部、本文の版、主の版、別の版、本文のファイル、やり直しの `prepare`）をそのまま使う。本書で足す用語は次の 2 つである。
 
 -   **削除のコミット:** `paragraph`・`check-body` の関数とテストを丸ごと消すだけのコミット（ステップ 2-5）。`make coverage-compare` で比べる。
--   **外すコミット:** 削除のコミットの前に置く、CLI から `paragraph`・`check-body` を外す書き換えのコミット（ステップ 2-4）。
+-   **外すコミット:** 削除のコミットの前に置く、CLI から `paragraph`・`check-body` を外す書き換えのコミット（ステップ 2-4 の 2 つ目のコミット）。その前に、消す形のテストの表の行だけを消すコミットを置き、`make coverage-compare` で比べる（ステップ 2-4 の 1 つ目のコミット）。
 
 ## 2. 実装ステップ (Implementation Steps)
 
@@ -129,7 +129,7 @@ CLI とプロトコル番号は変えない（1.2 の 1 つ目の決定）。文
 
 -   [ ] `errInvalidBodyPart`、`BodyPart`・`BodyPartReason`（`String` を持つ列挙）、`BodyPartError`・`BodyPartProblem` を足す（設計 4.1）。
 -   [ ] 部品の形（設計 3.2 の表と条件のうち、パスの比べを除くもの）を確かめる関数を `corrections.go` に足す。誤りは、誤りのあるすべての部品を設計 4.1 の部品の順に、各部品の理由を `BodyPartReason` の順に並べて返し、部品の中身を持たない。
--   [ ] 本文の版を組み立てる関数を `corrections.go` に足す（設計 3.3 の表の 4 つの場合）。
+-   [ ] 本文の版を組み立てる関数を `corrections.go` に足す（設計 3.3 の表の 4 つの場合）。この関数は `paragraphBytes` を呼ばない。`paragraphBytes` はステップ 2-5 で丸ごと消すので、残る関数が呼んでいると、削除のコミットが残る関数の中の書き換えになり、`make coverage-compare` が止まるためである。
 -   [ ] テスト `TestBodyPartForm` を足す。パスの 2 つの理由（`output-path`・`same-as-summary`。ステップ 1-3 で確かめる）を除く各理由について、通る形と、その規則だけに反する形の組を確かめる。設計 3.2 が定める境目（空白だけの行は空行でない、途中の空行は受け付ける、0 バイトの末尾は通り 0 バイトの要約部は `empty`、1 行だけの要約部、BOM は先頭だけを拒む）を、表の場合として持たせる。誤りのある部品が 2 つあり、片方に理由が 2 つある行で、`Parts` と `Reasons` の並びの全体を確かめる。
 -   [ ] テスト `TestAssembleBody` を足す。設計 3.3 の 4 つの場合を確かめる。ブロックが空でない場合は、2 行以上のブロックにする。末尾が空でない 2 つの場合は、このステップのコミットの `paragraphBytes` で作った期待するバイト列を、値として表に置く。その値が、今の手順の本文（空行で終わる要約部、`paragraphBytes` の返すバイト列、末尾をつなげたもの）とバイト単位で一致することを確かめる。`paragraphBytes` はステップ 2-5 で消えるので、表には関数の呼び出しではなく値を置く。
 
@@ -153,7 +153,7 @@ CLI とプロトコル番号は変えない（1.2 の 1 つ目の決定）。文
 -   [ ] テスト `TestBuildBodyKeepsForgedWorkDirectory` を足す。`TestParagraphKeepsForgedWorkDirectory` の 3 つの場合（偽の親、目印がない、ほかのディレクトリを記録している）で `errWorkDirMismatch` になり、何も書かず、置いておいた前の回の本文のファイルも消さず、偽の訂正の行の読み手を呼ばないことを確かめる。
 -   [ ] テスト `TestBuildBodyRemovesPreviousBodies` を足す。前の回の本文のファイルを置いてから、設計 3.4 の 1・3〜7 の各段で止まる場合を作り、止まった段に応じて前の本文が残るか消えるかを確かめる（2 の段は `TestBuildBodyKeepsForgedWorkDirectory` が確かめる）。1 で止まるときは、偽の訂正の行の読み手を呼ばず、部品のファイルを読まないこと（読めば別の誤りになるパスを渡す）も確かめる（AC-02）。3 の消去の失敗は、消去の変数を差し替えて起こす。
 -   [ ] テスト `TestBuildBodyRefusesOutputPathParts` を足す。部品か件名が、どちらかの本文のファイル（別の版を作らないときの `message-body-alt.txt` を含む）と同じパス・シンボリックリンク・ハードリンクのとき、別の要約部が要約部と同じパス・リンクのときに止まり、前の回の本文のファイルを使って本文を作らず、本文のファイルも残さないことを確かめる。開き方の変数をリンクを置く包みに差し替え、3 の後で本文のファイルの名前にシンボリックリンクが置かれたときに、上書きせずに止まることを確かめる（設計 7.3）。この確かめが、`O_EXCL` を外すと落ちることを確かめ、コミットメッセージに書く。
--   [ ] テスト `TestBuildBodyWriteFailure` を足す。主の版を書いた後に別の版の書き込みを失敗させ、この呼び出しが書いた本文のファイルを消すこと、消去の変数も失敗させたときに残ったパスをすべて誤りが示すことを確かめる。
+-   [ ] テスト `TestBuildBodyWriteFailure` を足す。主の版を書いた後に別の版の書き込みを失敗させ、この呼び出しが書いた本文のファイルを消すこと、消去の変数も失敗させたときに残ったパスをすべて誤りが示すことを確かめる。開いた後の書き込みが失敗する場合（開き方の変数が書き込めないファイルを返す）に、作りかけのファイルも消すことを確かめる。排他の作成がすでにある名前で失敗した場合に、後始末がその名前を消さないこと（この呼び出しが作ったファイルだけを、名前ではなく作った記録で消すこと）を確かめる（設計 3.4 の表の 7）。
 -   [ ] テスト `TestBuildBodyPassesMerge` を足す（設計 7.2）。`newGitRepo` のリポジトリの `CorrectionSource` を `tool.corrections` に入れ、git は `Runner` と `CorrectionSource` を通してだけ走らせる（`internal/mergepr/test_helpers_git.go:42-50` の約束）。`BuildBody` が書いた本文を `Merge` の確かめ直しが通すことを確かめる。`gh pr merge` などは今の偽の `Runner` で受ける。
 -   [ ] パッケージの変数（`writeFile`・`removeAllDir`・本文のファイルの開き方と消去の変数）を差し替えるテストは、すべて `requireSerial` で直列にする。
 
@@ -202,7 +202,7 @@ CLI とプロトコル番号は変えない（1.2 の 1 つ目の決定）。文
 
 **変更するファイル:** `cmd/mergepr/main.go`、`cmd/mergepr/main_test.go`、`internal/mergepr/test_helpers.go`
 
--   [ ] 2 回目の指定を拒む文字列のフラグの値の型を足し、`--summary-file`・`--alt-summary-file`・`--tail-file`・`--discard-state` をその型で受ける。型は `cmd/yt2column-extjob/run.go:76-98` の `onceString` にならう（どちらも main のパッケージにあるので、共有の部品にはしない）。この 4 つのフラグに空の値を渡したときも、2 回目の指定と同じく値の型の `Set` で拒み、使い方の誤りにする（1.2 の 4 つ目の決定）。既存のフラグは `flags.StringVar` のままにする（設計 3.1）。
+-   [ ] 2 回目の指定を拒む文字列のフラグの値の型を足し、`--summary-file`・`--alt-summary-file`・`--tail-file`・`--discard-state` をその型で受ける。型は `cmd/yt2column-extjob/run.go:76-98` の `onceString` にならう。共有のパッケージに移すことはしない。15 行ほどの型のために新しいパッケージを作り、このタスクの範囲の外の `cmd/yt2column-extjob` を変えることになるためである。この 4 つのフラグに空の値を渡したときも、2 回目の指定と同じく値の型の `Set` で拒み、使い方の誤りにする（1.2 の 4 つ目の決定）。既存のフラグは `flags.StringVar` のままにする（設計 3.1）。
 -   [ ] `shapes` に `build-body` を足し、`prepare` に `--discard-state` を任意として足す。`--discard-state` を `prepare` 以外に渡したときと、`--alt-summary-file` だけを渡したときは、使い方の誤りにする（設計 3.1・3.5）。
 -   [ ] `execute` に `build-body` を足し、設計 3.1 の 3 種類の行を出す。`prepare` の分岐は、`--discard-state` があるときに `Reprepare` を呼ぶ。
 -   [ ] `printError` に、設計 4.2 の表の 5 つの場面の行を足す。版の見出しの行の下の理由の行は、今の `CorrectionMismatchError` の行を出す部分（`cmd/mergepr/main.go:95-114`）を関数に切り出して、版ごとに呼ぶ。
@@ -238,16 +238,15 @@ CLI とプロトコル番号は変えない（1.2 の 1 つ目の決定）。文
 
 #### ステップ 2-4: CLI から `paragraph` と `check-body` を外す（外すコミット）
 
-**変更するファイル:** `cmd/mergepr/main.go`、`cmd/mergepr/main_test.go`
+**変更するファイル:** `cmd/mergepr/main_test.go`（1 つ目のコミット）、`cmd/mergepr/main.go`・`cmd/mergepr/main_test.go`（2 つ目のコミット）
 
--   [ ] `shapes` から `paragraph` と `check-body` を外し、`execute` の 2 つの分岐を消し、`errUsage` から 2 つの使い方を消す（AC-13）。
--   [ ] `TestParseRequiresProtocol` の表を直す。
-    -   `paragraph`・`check-body` の通る行（`cmd/mergepr/main_test.go:33-39`）は、このバイナリの `--protocol` を渡しても使い方の誤りで止まる行に変える。2 つの拒否した行を落とす指定の通る行は、ステップ 2-1 の `build-body` の行が引き継いでいる。
-    -   `paragraph`・`check-body` を基にした誤りの行（`:84-96`・`:130`）のうち、落とす指定の誤りを確かめるものは、`build-body` か `merge` を基にした同じ誤りの行に移す。消した形に固有のもの（位置引数、`--subject-file`・`--body-file` の有無）は消す。消す表の行は、同じコミットで消す形だけを確かめていたもので、`shapeFits` の分岐は残る表の行が通る。このコミットは関数の一部のコードを消すので、`make coverage-compare` は止まる。表の行の削除は上の理由で足りるものとし、ステップ 2-5 の比べは、ステップ 2-5 の削除だけを対象にする。
-    -   `paragraph` を `shapes` に戻すと、変えた行が落ちることを確かめ、コミットメッセージに書く。
--   [ ] `Tool.Paragraph`・`Tool.CheckBody` とそのテストは、まだ消さない。このコミットの後も、`internal/mergepr` のテストは今のまま通る。
+このステップは 2 つのコミットにする。テストの表の行を消す変更を、製品のコードを変えないコミットに分け、`make coverage-compare` で比べるためである（`CLAUDE.md` の「Deleting a test is a claim that must be checked」）。
 
-**完了の条件:** `make test` が通る。
+-   [ ] 1 つ目のコミット（テストだけ）: `TestParseRequiresProtocol` の、`paragraph`・`check-body` を基にした誤りの行（`cmd/mergepr/main_test.go:84-96`・`:130`）を直す。落とす指定の誤りを確かめるものは、`build-body` か `merge` を基にした同じ誤りの行に移し、消す形に固有のもの（位置引数、`--subject-file`・`--body-file` の有無）は消す。このコミットは製品のコードを変えない。コミットの後、`make coverage-compare BASE=<このコミットの親>` をステップ 2-5 と同じく実行し、通った出力を最後の行まで、このコミットのメッセージと PR の説明に書く。`FAIL` と `STOP` の扱いもステップ 2-5 と同じにする。
+-   [ ] 2 つ目のコミット: `shapes` から `paragraph` と `check-body` を外し、`execute` の 2 つの分岐を消し、`errUsage` から 2 つの使い方を消す（AC-13）。`TestParseRequiresProtocol` の `paragraph`・`check-body` の通る行（`:33-39`）は、このバイナリの `--protocol` を渡しても使い方の誤りで止まる行に変える。2 つの拒否した行を落とす指定の通る行は、ステップ 2-1 の `build-body` の行が引き継いでいる。このコミットはテストの場合を消さない。`paragraph` を `shapes` に戻すと、変えた行が落ちることを確かめ、コミットメッセージに書く。
+-   [ ] `Tool.Paragraph`・`Tool.CheckBody` とそのテストは、まだ消さない。2 つ目のコミットの後も、`internal/mergepr` のテストは今のまま通る。
+
+**完了の条件:** 1 つ目のコミットの `coverage-compare: PASS` が記録され、`make test` が通る。
 
 #### ステップ 2-5: `paragraph` と `check-body` の関数とテストを消す（削除のコミット）
 
