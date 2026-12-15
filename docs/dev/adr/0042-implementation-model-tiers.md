@@ -67,6 +67,7 @@ PR を開いたときの PR レビューはなく、PR レビューは利用者�
 ### 4. 上位モデルのレビューの直しは、PR を開く前のローカルの CLI レビューにかけず、マージの前のクロスチェックが見る（論点 4）
 
 -   **選んだもの：** 上位モデルのレビューの直しの commit は、PR を開く直前のローカルの CLI レビューにかけない。PR の説明の未レビュー一覧に挙げておき、マージの前のクロスチェックの部分レビュー（[ADR-0050](0050-fable-partial-review.md) の決定 8）が見る。マージの前のクロスチェックを起動できない文脈（OpenCode など）で `/runpr` を走らせたときは、その前で止まり、Claude Code での実行を求める（[ADR-0050](0050-fable-partial-review.md) の決定 10）。
+    -   **食い違い：** 今のコマンドの定義（`.claude/commands/runpr.md` のステップ 3 の「Merge gate」、`.claude/commands/_lib/cross-check-review.md` の「Entry 5: merge gate」）は、起動できない文脈でも `not run agent-cannot-call` を記録して進む。決定に合わせるのは [#1427](https://github.com/isseis/yt2column/issues/1427) である。
 -   **理由：** ローカルの CLI レビューを PR を開く前の 1 回にまとめた（[ADR-0013](0013-review-setup.md) の決定 3）。直しの commit のためにもう一度 CodeRabbit CLI を呼ぶと、その割り当てに収まらないので、直しの commit はそこでは見ず、マージの前のクロスチェックの部分レビューで見る（[0151 要件定義書](../../tasks/0151_local_cli_review_per_pr/01_requirements.md)「要件定義の際に決めたこと（2026-12-02）」）。
 
 ### 5. staff のワークフローの中の `/runpr` で出たスレッドも、区分に合わせたモデルで直す（論点 5）

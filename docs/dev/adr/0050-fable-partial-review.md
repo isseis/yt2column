@@ -151,12 +151,13 @@ PR を開く前に、ハーネスごとに `_context.md` が定めるクロス�
 
 ### 10. 起動できない文脈の `/runpr` は、見ていない commit があればマージの前のクロスチェックの前で止まり、Claude Code での実行を求める（論点 12）
 
--   **選んだもの：** PR の種類の役割のワーカーを起動できない文脈（`.claude/commands/_lib/cross-check-review.md` の起動の手順のステップ 2 の表のどちらかの行に当たる文脈。今は OpenCode の `/runpr` と、重い側の PR を Antigravity で走らせた `/runpr`）で走る `/runpr` は、マージの前のクロスチェックを走らせる場面に当たると、範囲の基準を記録する前（`review-begin` の前）に止まる。記録の commit を作らず、push もマージの質問もせず、Claude Code で `/runpr` を走らせるよう報告する。見ていない commit がないときの振る舞いは変えない。判定のツールが失敗したとき（ビルドの失敗を除く）と、作業ツリーの `HEAD` が PR の head と違うときは、どの文脈でも今のとおり走らせずにマージの質問へ進み、PR レビューを勧める。
+-   **選んだもの：** PR の種類の役割のワーカーを起動できない文脈（`.claude/commands/_lib/cross-check-review.md` の起動の手順のステップ 2 の表のどちらかの行に当たる文脈。今は OpenCode の `/runpr` と、重い側の PR を Antigravity で走らせた `/runpr`）で走る `/runpr` は、マージの前のクロスチェックを走らせる場面に当たると、範囲の基準を記録する前（`review-begin` の前）に止まる。記録の commit を作らず、push もマージの質問もせず、Claude Code で `/runpr` を走らせるよう報告する。見ていない commit がないときの振る舞いは変えない。判定のツールが失敗したとき（ビルドの失敗を除く）と、作業ツリーの `HEAD` が PR の head と違うときは、どの文脈でも今のとおり走らせずにマージの質問へ進む。このとき OpenCode では PR レビューを勧めるが、エスカレーションの判定が走る文脈では、判定によっては勧めない。この危険は受け入れる。
     -   **Claude Code の `not run`：** Claude Code で走るマージの前のクロスチェックが `not run`（`unavailable`・`timeout`・`wrong-model`・`unreadable`・`no-target`）になったときは、今のとおり記録して進む。
     -   **staff：** staff の `/runpr` も同じく止まり、staff が Claude Code の pane へ `/runpr` を送る（[ADR-0058](0058-staff-workflow.md) の決定 10）。
     -   **仕様：** [0166 要件定義書](../../tasks/0166_merge_gate_not_run/01_requirements.md) の F-001・F-002 が持ち、実装の後は `runpr.md` のステップ 3 の「Merge gate」が持つ。
 -   **理由：**
-    -   **止める理由：** 記録して進む形では、ふだん OpenCode で走る `/runpr` で、PR を作成した後の修正のラウンドの範囲が必ず見られないまま残る。CodeRabbit が Web でレビューした 24 PR では、9 PR に `not run` の範囲があり、そこで CodeRabbit が指摘し、直しにつながったものが 11〜12 件あった。CodeRabbit の PR レビューには 1 時間 5 回の上限があり、マージの質問で PR レビューを勧めても穴を埋めきれない（[0166 要件定義書](../../tasks/0166_merge_gate_not_run/01_requirements.md)「要件定義の際に決めたこと（2026-12-16）」）。
+    -   **食い違い：** 今のコマンドの定義（`.claude/commands/runpr.md` のステップ 3 の「Merge gate」、`.claude/commands/_lib/cross-check-review.md` の「Entry 5: merge gate」）は、起動できない文脈でも `not run agent-cannot-call` を記録して進む。決定に合わせるのは [#1427](https://github.com/isseis/yt2column/issues/1427) である。
+    -   **止める理由：** 記録して進む形では、ふだん OpenCode で走る `/runpr` で、PR を作成した後の修正のラウンドの範囲が必ず見られないまま残る。CodeRabbit が Web でレビューした 24 PR では、9 PR に `not run` の範囲があり、そこで CodeRabbit が指摘し、直しにつながったものが 11〜12 件あった。issue #1427 によれば CodeRabbit の PR レビューには 1 時間 5 回の上限があり、マージの質問で PR レビューを勧めても穴を埋めきれない（[0166 要件定義書](../../tasks/0166_merge_gate_not_run/01_requirements.md)「要件定義の際に決めたこと（2026-12-16）」）。
     -   **退けた理由への答え：** 決定 8 がこの形を退けた 2 つの理由のうち、「ほぼすべての PR で止まる」は上の 24 PR の件数を根拠に受け入れ、staff の Claude Code への送信で人の手間を抑える。「引き継ぎ先でも `not run` なら抜け出せない」は、Claude Code での `not run` では止まらないことで避ける。
     -   **記録しない理由：** `not run agent-cannot-call` の記録は範囲を見たものに数えないので、作っても次の判定は変わらず、push と CI が 1 回増えるだけである。この文脈で理由を誤って記録することもなくなる。
     -   **文脈の決め方：** ハーネスの名前でなく起動の手順の表で決めるのは、表の行だけで決まり、どの文脈でも範囲を見ずに残すことは同じだからである。
