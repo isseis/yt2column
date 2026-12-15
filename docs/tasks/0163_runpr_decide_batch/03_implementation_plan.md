@@ -101,7 +101,7 @@
 
 -   [x] グリーンゲート（`make test && make lint`）と `make doc-guard` を通す。
 -   [x] 実装のコミットの後に、7.2 の 2 つの差分の記録（AC-04 と、AC-05・AC-06）を、[requirements_process.md](../../dev/conventions/requirements_process.md) §4「`diff` verification」の「Fixed commands」と「Diff record form」のとおりに書き、別のコミットにする。
--   [ ] PR の説明に、設計 1.2 が PR のレビューで確かめてもらう点とした 3 つ（H-02 の読み方、Claude Code で見えない承認の問いを数えない危険、ID の比べを読み取りで行う危険）を、設計 1.2 を指して挙げる。
+-   [x] PR の説明に、設計 1.2 が PR のレビューで確かめてもらう点とした 3 つ（H-02 の読み方、Claude Code で見えない承認の問いを数えない危険、ID の比べを読み取りで行う危険）を、設計 1.2 を指して挙げる。
 
 **完了の条件:** グリーンゲートが通り、7.2 の 2 つの記録が埋まっている。
 
@@ -150,6 +150,8 @@
 -   [x] ステップ 1-3 完了
 -   [x] ステップ 1-4 完了（グリーンゲート、差分の記録）
 -   [ ] PR を作成し、マージした
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1429
+- [ ] PR がマージされた
 
 ## 7. 受け入れ基準の検証 (Acceptance Criteria Verification)
 
