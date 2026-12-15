@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-14 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-15 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 設計の全体像 (Design Overview)
@@ -1170,3 +1170,7 @@ flowchart TD
 | H-06: `CLAUDE.md` の例外 | 書き足さない（1.2、5.3） |
 | H-07: chief と staff への影響 | 変えない。staff の判断は変わらず、chief の表示はかえって安全側になる（6.4）。OpenCode の前景のコマンドの間の Herdr の状態は、7.5 で観測する |
 | H-08: `runpr.md` の呼び出しの形とガードのテスト | 場面ごとの呼び出しと表（6.1・6.2）。古いツールの見分け方（4.2）。ガードのテストの直し方（2.2、7.4） |
+
+## 変更履歴
+
+- 2026-12-15 承認（isseis、#1422）
