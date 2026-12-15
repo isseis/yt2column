@@ -185,22 +185,23 @@ Diff record (AC-05, AC-06):
 
 - Compared paths: `.claude/commands/runpr.md` `docs/dev/guides/review_system.md`
 - Merge-base: `bb5ff3e96b2f729a94c36e1d0a29d15896755e7f`
-- Compared commit: `91034674da7e6c5d0b3277a476ca1c1fcd3b566b`
+- Compared commit: `8074a8ac615b65af7d89eef7bea7340f5b495a81`
 
 Path diff:
 
 ````text
 diff --git a/.claude/commands/runpr.md b/.claude/commands/runpr.md
-index 6dbd8382c66a510772c1c7e8b7d68369115af250..e3f7910e40429e3beff6e403e4d728475109daa3 100644
+index 6dbd8382c66a510772c1c7e8b7d68369115af250..40989107aa25fe7c1b9fe457b4795a69e931a19f 100644
 --- a/.claude/commands/runpr.md
 +++ b/.claude/commands/runpr.md
-@@ -839,6 +839,20 @@ wait for CI, the merge gate, and Escalation; then step 4.
+@@ -839,6 +839,21 @@ wait for CI, the merge gate, and Escalation; then step 4.
    (`_lib/cross-check-review.md`, "Entry 5: merge gate"). Keep two values for
    this run: MERGE_GATE_DONE, unset at the start of the run, and
    MERGE_GATE_RESULT, for step 4's summary and the report.
 +  Keep also COVERAGE_REUSE, which, unlike those two, holds only within one
 +  pass through step 3: from arriving at this item to leaving Escalation
-+  below. When set, it marks that this pass's `merge-gate` call (item 1)
++  below. A return to the start of step 3 or a stop of `/runpr` also ends
++  the pass. When set, it marks that this pass's `merge-gate` call (item 1)
 +  exited `0` and printed `SKIP none` alone, so Escalation may use that
 +  result as COVERAGE, and it points at that call. It is never set for
 +  `SKIP own-fixes`, `REVIEW`, `WHOLE`, a failure, an output of another
@@ -215,7 +216,7 @@ index 6dbd8382c66a510772c1c7e8b7d68369115af250..e3f7910e40429e3beff6e403e4d72847
    1. **Conditions.** Run the gate only when all of these hold; otherwise
       keep in MERGE_GATE_RESULT why it did not run and go on to Escalation.
       - No manual PR review is `waiting` and no unresolved thread ID is left
-@@ -875,6 +889,8 @@ wait for CI, the merge gate, and Escalation; then step 4.
+@@ -875,6 +890,8 @@ wait for CI, the merge gate, and Escalation; then step 4.
         contract (the comment at the top of `internal/decide/review_records.go`,
         mode `merge-gate`), keep that the decision failed: the gate does not
         run, and COVERAGE is `PARTIAL`.
@@ -224,7 +225,16 @@ index 6dbd8382c66a510772c1c7e8b7d68369115af250..e3f7910e40429e3beff6e403e4d72847
    2. **Baseline.** Run, from the worktree root, as a call of its own:
 
       ```
-@@ -964,6 +980,56 @@ wait for CI, the merge gate, and Escalation; then step 4.
+@@ -939,6 +956,8 @@ wait for CI, the merge gate, and Escalation; then step 4.
+     bash <launcher> --run <command-run> <origin-main-commit> review-records coverage <LAST_REVIEWED> <HEAD> <PLAN> <SIDE>
+     ```
+
++    Before the second line runs, check "Reusing this pass's `SKIP none`"
++    below.
+     `<origin-main-commit>` is the commit ID the first line printed.
+     `<LAST_REVIEWED>` is LAST_REVIEWED's full ID, or `none`; `<HEAD>` is the
+     head's full ID; `<PLAN>` is, for a plan PR (step 2), the task's
+@@ -964,6 +983,56 @@ wait for CI, the merge gate, and Escalation; then step 4.
      `internal/decide/review_records.go`, mode `coverage`, the canonical
      statement of those rules (`_lib/local-cli-review.md`, "Reading the
      record lines", defines the form of the lines).
@@ -258,9 +268,9 @@ index 6dbd8382c66a510772c1c7e8b7d68369115af250..e3f7910e40429e3beff6e403e4d72847
 +       does not hold.
 +    3. The LAST_REVIEWED, HEAD, PLAN, and SIDE passed to that call's third
 +       line equal, each, the value this Escalation would pass to `coverage`.
-+    4. The `origin/main` commit that call passed to the launcher in its
-+       second and third lines equals the commit this Escalation's first line
-+       printed.
++    4. The `origin/main` commit that call passed to the launcher in each of
++       its second and third lines equals the commit this Escalation's first
++       line printed.
 +    5. The values these conditions read (that call's second and third
 +       command lines, its third line's exit status and output, and this
 +       Escalation's first line's output) remain, word for word, as tool
@@ -321,6 +331,7 @@ File list (only for an AC that limits which files change):
 ````text
 .claude/commands/runpr.md
 docs/dev/guides/review_system.md
+docs/tasks/0163_runpr_decide_batch/03_implementation_plan.md
 ````
 
 ## 8. 完了基準 (Success Criteria)
