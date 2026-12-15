@@ -418,7 +418,7 @@ func TestStaffReleaseEdges(t *testing.T) {
 		deps := w.finish()
 		w.start(deps)
 		w.rec.replyFunc("herdr agent list", func() reply { return reply{err: errors.New("herdr is gone")} })
-		if out, err := StaffRelease(context.Background(), deps); err != nil || out.Released || out.Reason != staffHerdrUnreadable {
+		if out, err := StaffRelease(context.Background(), deps); err != nil || out.Released || out.Reason != "herdr_unreadable" {
 			t.Errorf("staff-release = %+v, %v; want herdr_unreadable", out, err)
 		}
 	})
