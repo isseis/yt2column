@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-14 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-15 |
+| Reviewer | isseis |
 | Comments | - |
 
 本書は [01_requirements.md](01_requirements.md)（要件定義書。以下、要件書）の設計である。F-NNN・AC-NN は要件書の項番を指す。
@@ -745,3 +745,7 @@ flowchart TD
 | H-04 | 3.8.2。PRE_MERGE のコミットは名指しのステージにし、push の前に範囲のファイルを確かめる。その間に走る手順が、追跡していない作業ディレクトリで止まらないことも確かめた。`.gitignore` で無視する案を採らない理由も同じ節に示す。 |
 | H-05 | 1.2 の決定 1 と 3.8.1。`&&` でつながず、部品の書き込みを終えた次の応答で、2 つの `shell-run` を並べて呼ぶ。Antigravity の規則 3・4 に触れず、ハーネスごとに書き分けない。サンドボックスと昇格はアダプタの規則に任せる。 |
 | H-06 | 3.11。`definitionCalls` と `placeholderValues` を直す。地の文の言及を確かめるテストは足さず、レビューと 1 回の `grep` で確かめる。`CLAUDE.md` の例外の段落は 3.9 のとおり直す。 |
+
+## 変更履歴
+
+- 2026-12-15 承認（isseis、#1421）
