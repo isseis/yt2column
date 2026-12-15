@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-15 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-16 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 実装の概要 (Implementation Overview)
@@ -190,3 +190,7 @@ Diff record (AC-05, AC-06):
 -   本書の承認の後、`/runplan 0163` で実装し、PR を開く。
 -   PR の説明に、設計 1.2 が PR のレビューで確かめてもらう点とした 3 つ（H-02 の読み方、Claude Code で見えない承認の問いを数えない危険、ID の比べを読み取りで行う危険）を挙げる。
 -   タスクの最後の PR のマージの後、issue #1382 は開いたまま残るので、`/runpr` の案内に従って閉じる。
+
+## 変更履歴
+
+- 2026-12-16 承認（isseis、#1423）
