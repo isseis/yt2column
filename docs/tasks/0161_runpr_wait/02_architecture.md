@@ -240,6 +240,7 @@ sequenceDiagram
 
     R->>W: --for ci --start --head H --known-threads K（9 分の上限）
     W->>W: 引数をすべて検査する（誤りなら終了コード 2、GitHub を呼ばない）
+    W->>J: NewWaitItemValues・NewWaitBinding（検査した値）
     W->>J: NewWaitState（始まりの時刻）
     loop 7 分 30 秒の期限まで
         W->>G: ci-checks（30 秒ごと）・list（2 分ごと）
@@ -249,6 +250,7 @@ sequenceDiagram
     end
     W-->>R: returned = call-limit、resume = T1
     R->>W: --for ci --resume T1 --head H --known-threads K
+    W->>J: NewWaitItemValues・NewWaitBinding（検査した値）
     W->>J: DecodeWaitState（形・前後の関係・束ねた値を検査）
     W->>G: ci-checks・list
     W->>J: JudgeWaitRound
@@ -589,6 +591,12 @@ func ParseRequestID(value string) (RequestID, error)
 // command line. Only the binding digest reads them.
 type WaitItemValues struct { /* unexported fields */ }
 
+// NewWaitItemValues builds the item values from the values of --head,
+// --reviewer, --observed-bot, --request, --review, and --review-request,
+// each flag's values in the order given, after cmd/fixprguard checked them
+// as pr-state does. A flag the target does not take is empty.
+func NewWaitItemValues(head string, reviewer, observedBot, request, review, reviewRequest []string) WaitItemValues
+
 // WaitBinding is what a wait is bound to: the target, the PR, the item
 // values, and the posted request ID. A continuation whose binding differs
 // from its token's is ErrInvalidInput.
@@ -698,6 +706,8 @@ func JudgeWaitRound(s *WaitState, r WaitRound, lists WaitLists) WaitDecision
 // errors only.
 func IsGHCallFailure(err error) bool
 ```
+
+`WaitItemValues` を作るのは `NewWaitItemValues` だけである。`cmd/fixprguard` は、項目の値のフラグを `pr-state` と同じ検査に通した後（3.1）、各フラグの値を渡された順のまま `NewWaitItemValues` に渡し、その結果を `NewWaitBinding` の `items` にする。始まりの呼び出しでも続きの呼び出しでも同じように作るので、項目の値が始まりの呼び出しと違う続きの呼び出しは、束ねた値の要約が違って拒否される（3.6、要件 AC-21）。値の検査は `pr-state` の検査を使い、`NewWaitItemValues` は繰り返さない。検査を通らない値では呼ばれない。値は束ねた値の要約にだけ使い、GitHub への読み取りの要求には使わない。
 
 列挙の型は、今の列挙（`HeadMatchResult` など）と同じく `MarshalText` で文字列にする。利用ガイドとテストが値の一覧を得る関数（`WaitReturns()` など）も持つ。`WaitReturn` のゼロ値を `stop-result` にするのは、判定が理由を決め損ねたときに、待ち続ける理由として読まれないようにするためである（1.1）。`WaitDecision.LimitRow` は、`ReviewProfile` のゼロ値（`ProfileUnknown`。`internal/fixprguard/review_state.go:86`）が正しいプロファイルでないので、`LimitItem` が `review-state` のときだけ意味を持つ。出力では、そのとき以外は空の文字列にする。
 
@@ -1039,7 +1049,7 @@ flowchart TD
     -   各検査（3.6）に 1 つずつ当たるように壊したトークン。
     -   1 文字を変えたトークン（要約の検査）。
     -   未来の始まりの時刻。
-    -   束ねた値の各要素の違い。
+    -   束ねた値の各要素の違い。項目の値は、`NewWaitItemValues` に渡す値を 1 つ変えたもの、足したもの、同じフラグの中で順を入れ替えたものである。
 -   **一覧の解析:** 次を確かめる。
     -   空の文字列が空の一覧になること。
     -   空の要素、重複、形の違い、数の上限を拒否すること。
