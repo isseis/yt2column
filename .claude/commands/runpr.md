@@ -841,7 +841,8 @@ wait for CI, the merge gate, and Escalation; then step 4.
   MERGE_GATE_RESULT, for step 4's summary and the report.
   Keep also COVERAGE_REUSE, which, unlike those two, holds only within one
   pass through step 3: from arriving at this item to leaving Escalation
-  below. When set, it marks that this pass's `merge-gate` call (item 1)
+  below. A return to the start of step 3 or a stop of `/runpr` also ends
+  the pass. When set, it marks that this pass's `merge-gate` call (item 1)
   exited `0` and printed `SKIP none` alone, so Escalation may use that
   result as COVERAGE, and it points at that call. It is never set for
   `SKIP own-fixes`, `REVIEW`, `WHOLE`, a failure, an output of another
@@ -955,6 +956,8 @@ wait for CI, the merge gate, and Escalation; then step 4.
     bash <launcher> --run <command-run> <origin-main-commit> review-records coverage <LAST_REVIEWED> <HEAD> <PLAN> <SIDE>
     ```
 
+    Before the second line runs, check "Reusing this pass's `SKIP none`"
+    below.
     `<origin-main-commit>` is the commit ID the first line printed.
     `<LAST_REVIEWED>` is LAST_REVIEWED's full ID, or `none`; `<HEAD>` is the
     head's full ID; `<PLAN>` is, for a plan PR (step 2), the task's
@@ -1010,9 +1013,9 @@ wait for CI, the merge gate, and Escalation; then step 4.
        does not hold.
     3. The LAST_REVIEWED, HEAD, PLAN, and SIDE passed to that call's third
        line equal, each, the value this Escalation would pass to `coverage`.
-    4. The `origin/main` commit that call passed to the launcher in its
-       second and third lines equals the commit this Escalation's first line
-       printed.
+    4. The `origin/main` commit that call passed to the launcher in each of
+       its second and third lines equals the commit this Escalation's first
+       line printed.
     5. The values these conditions read (that call's second and third
        command lines, its third line's exit status and output, and this
        Escalation's first line's output) remain, word for word, as tool
