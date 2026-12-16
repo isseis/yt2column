@@ -108,9 +108,9 @@
   - `maxResponseBytes` を参照するのが、その宣言と、2 つの構築関数の中だけであること。
   - フィールド `responseCap` に値を入れる箇所（代入の左辺、複合リテラルのキー、キーのない `GitHub` の複合リテラル、アドレスの取得、増減の文）が、2 つの構築関数の中だけであり、入れる値が `maxResponseBytes` であること。
   - 5 つの受け手のない関数を呼ぶ箇所が、引数 `responseCap` の位置に、`.responseCap` の選択子か、囲む関数の引数 `responseCap` だけを渡すこと。識別子 `responseCap` を渡す箇所では、囲む関数の中で `responseCap` を新たに宣言していない（引数を隠していない）こと、引数 `responseCap` に値を入れ直していない（代入・増減・アドレスの取得をしていない）ことも確かめる。
-  - `maxResponseBytes` の宣言が `const` の宣言であり（`var` にすると、`//go:build test` のファイルの `init` で値を変えられる）、パッケージのファイル（`_test.go` と `test_helpers` で始まるファイルを除く）の中で 1 つだけであり、そのファイルがビルドの制約の行（`//go:build` と、古い形の `// +build`）を持たないこと（要件 AC-05 の、定義がビルドタグで変わらないこと）。今の解析のループはコメントを読まない形（`parser.ParseFile` の mode `0`、`construction_test.go:318`）なので、共有するループは `parser.ParseComments` で解析するか、読み込んだソースのバイト列からビルドの行を読む。
+  - `maxResponseBytes` の宣言が `const` の宣言であり（`var` にすると、`//go:build test` のファイルの `init` で値を変えられる）、パッケージのファイル（`_test.go` と `test_helpers` で始まるファイルを除く）の中で 1 つだけであり（名前が `maxResponseBytes` の宣言は、関数の中のローカルの宣言〔定数・変数・短い変数宣言・関数の引数〕も数え、許すのはパッケージの水準の `const` の宣言 1 つだけとする。構築関数の中で同じ名前を宣言して定数を隠すと、1 つ目と 2 つ目の確かめが名前の綴りで通ってしまうためである）、そのファイルがビルドの制約の行（`//go:build` と、古い形の `// +build`）を持たないこと（要件 AC-05 の、定義がビルドタグで変わらないこと）。今の解析のループはコメントを読まない形（`parser.ParseFile` の mode `0`、`construction_test.go:318`）なので、共有するループは `parser.ParseComments` で解析するか、読み込んだソースのバイト列からビルドの行を読む。
 - [ ] 調べたファイルが 0 のとき、または 2 つの構築関数が見つからないときは、テストを失敗させる（何も調べずに通らないようにする）。
-- [ ] 4 つの確かめのそれぞれについて、本番のコードを一時的に壊すと失敗することを確かめ、コミットメッセージに書く。壊し方は、本番の関数に `maxResponseBytes` の参照を足す、構築関数の外で `responseCap` に代入する、`graphqlData` の呼び出しにリテラルを渡す、`//go:build` の行を持つファイルに `maxResponseBytes` の宣言を移す（`-tags test` のビルドが通るよう、`//go:build test` などにする）、とする。
+- [ ] 4 つの確かめのそれぞれについて、本番のコードを一時的に壊すと失敗することを確かめ、コミットメッセージに書く。壊し方は、本番の関数に `maxResponseBytes` の参照を足す、構築関数の外で `responseCap` に代入する、`graphqlData` の呼び出しにリテラルを渡す、`//go:build` の行を持つファイルに `maxResponseBytes` の宣言を移す（`-tags test` のビルドが通るよう、`//go:build test` などにする）、`NewGitHubWithoutReviewer` の中で同じ名前の `maxResponseBytes` をローカルに宣言し、その値を `responseCap` に入れる、とする。
 
 **完了の条件:** `make test` と `make lint` が通る。
 
@@ -131,7 +131,7 @@
 
 - [ ] `TestSetResponseCap` を足す（設計 §7.1 の「上限を設定する補助」）。確かめることは次の 2 つである。
   - 受け入れる値と拒否する値: 1 と `maxResponseBytes` は受け入れる。0・負の値・`maxResponseBytes + 1` は、`ErrInvalidInput` を包んだエラーを返す（`errors.Is` で確かめる）。
-  - 拒否が上限を変えないこと: 16 MiB の入力を作らず、振る舞いで確かめる。`testResponseCap` を設定した `GitHub` に範囲の外の値を拒否させ、その後の `List` が、長さ `testResponseCap` の応答を受け入れ、長さ `testResponseCap + 1` の応答を `ErrResponseRejected` で拒否することを確かめる。これを、下限の側（0）の拒否の後と、上限の側（`maxResponseBytes + 1`）の拒否の後のそれぞれで行う。フィールドの値を直接読んで比べる形はとらない。
+  - 拒否が上限を変えないこと: 16 MiB の入力を作らず、振る舞いで確かめる。`testResponseCap` を設定した `GitHub` に範囲の外の値を拒否させ、その後の `List` が、長さ `testResponseCap` の応答を受け入れ、長さ `testResponseCap + 1` の応答を `ErrResponseRejected` で拒否することを確かめる。これを、下限の側（0 と負の値のそれぞれ）の拒否の後と、上限の側（`maxResponseBytes + 1`）の拒否の後のそれぞれで行う。フィールドの値を直接読んで比べる形はとらない。
 - [ ] `setResponseCap` の範囲の検査を外す（下限と上限をそれぞれ）と、また、エラーを返す前にフィールドに値を入れるように変えると、このテストが失敗することを確かめ、コミットメッセージに書く。
 
 **完了の条件:** `make test` と `make lint` が通る。
@@ -165,7 +165,7 @@
 | `TestAppendPRRejects` | `view/over_response` | map | 行の名前 | `github.go:176`（`prViewString`） |
 | `TestReadBaseHead` | `size_at_limit`・`rejects/over_size_limit` | 位置で書く行と map | 行の名前 | `pr_state.go:78`（`ReadBaseHead`） |
 
-- [ ] `TestPRMentionsErrors` は、行を 2 つの経路で走らせる。1 つは `runMentionsCtx` による並行の読み取り（`mentions_test.go:732`）、もう 1 つは期限切れの行だけが通る `runMentionsOn` による順の読み取り（`:742`）である。境界の行は期限切れの行でないので、変えるのは前者の経路だけとする。
+- [ ] `TestPRMentionsErrors` は、行を 2 つの経路で走らせる。1 つは `runMentionsCtx` による並行の読み取り（`mentions_test.go:732`）、もう 1 つは期限切れの行だけが通る `runMentionsOn` による順の読み取り（`:742`）である。境界の行は期限切れの行でないので、変えるのは前者の経路だけとする。`runMentionsCtx` は `runMentionsOn` を経て本番の上限の `GitHub` を作る（`mentions_test.go:255-262`）ので、`msInput` の宣言のフィールドが立つ行では、`:732` の呼び出しが `runMentionsCtx` の代わりに、並行の読み取りの `Fake` で小さい上限の `GitHub` を作る補助を通るようにする。この行の境界のテストは、その並行の経路で走らせる。下の壊しての確かめで `review_state.go:650` を戻したときに失敗することで、その経路が小さい上限で判定していることを確かめる。
 - [ ] 表の「壊しての確かめで戻す判定」の 8 つの判定のそれぞれを、1 つずつ `maxResponseBytes` との比べに戻し、その行の小さい上限のテストが失敗することを確かめる（設計 §7.1）。上限を超えた入力が、前の段で拒否されたり、別の上限が同じ結果を返したりせず、その判定で拒否されていることを、読み取りごとに確かめるためである。結果はコミットメッセージに書く。
 - [ ] 上限ちょうどの行（`TestResponseSizeCap` の `at_cap`、`TestReadBaseHead` の `size_at_limit`）は、比べる式を `>` から `>=` に変えると失敗することを確かめ、コミットメッセージに書く。
 - [ ] `TestFakesCarryBuildTag` と `make lint`（`unparam`・`unused` を含む）が通ることを確かめる。
@@ -319,7 +319,7 @@ M1 は M3 より先に入れる（設計 §8）。本番のコードの変更だ
   - `test-names-kept`: 9 つのテスト関数の `t.Run`・表の行の名前・期待する結果が消えていない。
   - `test-lines`: 要件 AC-07 の範囲（9 つのテスト関数、`limitsCases`、それらが使う `_test.go` の補助と表の型）の差分の行が、上限や大きさに関わる語（行の名前で選ぶときの名前を含む）を含む行、コメントの行、波かっこや `else` だけの行、新しく足した宣言の中の行に限られる。範囲の外のテストのファイルは対象としない。
   - `cap-sites`: 比べるコミットで、12 の関数のそれぞれが応答の長さを上限と比べる。
-- **予定の実行:** PR を作る前（ステップ 4-4）。`/runplan` のエージェントが走らせる。PR を作った後に、確かめる範囲のファイルを変えたとき（`/fixpr` の変更を含む）は、変えた人がマージの前に走らせ直し、記録を置き換える。
+- **予定の実行:** PR を作る前、3 つのスクリプトをコミットした後。`/runplan` のエージェントが走らせる。PR を作った後に、確かめる範囲のファイルを変えたとき（`/fixpr` の変更を含む）は、変えた人がマージの前に走らせ直し、記録を置き換える。
 - **壊しの記録:** （`/runplan` が書く）
 - **実行の記録:** （`/runplan` が書く）
 
@@ -330,7 +330,7 @@ M1 は M3 より先に入れる（設計 §8）。本番のコードの変更だ
   - `setter-callers`: `setResponseCap` を呼ぶ箇所が、小さい上限の `GitHub` を作る補助と `TestSetResponseCap` だけである。
   - `test-writes`: テストのファイルで `responseCap` に値を入れる箇所が、`setResponseCap` の中だけである。
   - `size-words`: 設計 §3.6 の語の出現が、許す使い方だけである。
-- **予定の実行:** PR を作る前（ステップ 4-4）。`/runplan` のエージェントが走らせる。PR を作った後に、テストのファイルを変えたとき（`/fixpr` の変更を含む）は、変えた人がマージの前に走らせ直し、記録を置き換える。
+- **予定の実行:** PR を作る前、3 つのスクリプトをコミットした後。`/runplan` のエージェントが走らせる。PR を作った後に、テストのファイルを変えたとき（`/fixpr` の変更を含む）は、変えた人がマージの前に走らせ直し、記録を置き換える。
 - **壊しの記録:** （`/runplan` が書く）
 - **実行の記録:** （`/runplan` が書く）
 
@@ -344,7 +344,7 @@ M1 は M3 より先に入れる（設計 §8）。本番のコードの変更だ
   - `record-format`: `/usr/bin/time -l` の出力から、最大常駐サイズと実時間を読めた。
   - `out-dir`: 物理パスに直した出力のディレクトリが作業ツリーの外にある（相対パスとシンボリックリンクで与えたときを含む）。
   - `cleanup`: 終わった後（途中で止まったときを含む）に、`mktemp -d` で作ったディレクトリが残らず、それ以外のパスを消さない。
-- **予定の実行:** PR を作る前（ステップ 4-4）。人が空いた状態を確かめた後に、`/runplan` のエージェントが走らせる。
+- **予定の実行:** PR を作る前、`diff_scope.sh` と `test_scope.sh` の記録をコミットした後。人が空いた状態を確かめた後に、`/runplan` のエージェントが走らせる。
 - **壊しの記録:** （`/runplan` が書く）
 - **実行の記録:** （`/runplan` が書く。出力は §7.3）
 
