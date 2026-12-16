@@ -483,7 +483,11 @@ PR-4 の自動送信を `hold` にするのは、PR-3 のマージの後、PR-4 
     -   `protocol-unchanged`: `internal/fixprguard/types.go` の差分に、`const Protocol` の行を消す行も足す行もない。
     -   `tests-unchanged`: 要件書 AC-32 が守る既存のサブコマンドの期待を持つ `cmd/fixprguard/pr_state_test.go` と `cmd/fixprguard/main_test.go` の差分で、各 hunk の消した行が、同じ hunk の足した行と順に 1 対 1 で対応し、行頭と行末の空白を除いて同じ中身である（行の揃え直しだけである。行の中の空白の違いは中身の違いとする）。そうでない消した行があれば、そのファイルと hunk の範囲を出力して失敗する。確かめのほかに、merge-base にある関数（テストの関数に限らず、補助の関数も含む）の中に行を足した hunk の範囲と、新しい `TestMain` か `init` を足した hunk の範囲を出力する。この出力は、期待を弱める行（`t.Skip`、補助の関数の早い `return` など）がないかを PR のレビューで読む材料である。`wait` のテストが使う補助の関数をこの 2 つのファイルで書き換えず、広げる必要があれば新しい補助を `wait_test.go` か `test_helpers_wait.go` に足す。ほかのテストのファイル（`docs_test.go`・`construction_test.go`・`github_test.go` など）の差分は、PR のレビューで読む。
 -   **予定の実行:** PR-1・PR-2・PR-3 のそれぞれで、PR を作る前に（`/runplan` が実行する）。PR のレビューの修正でこれらのファイルが変わったときは、その修正をした `/fixpr` のラウンドが再び実行し、記録を別のコミットにする。
--   **破壊の記録:** （`/runplan` が記入する）
+-   **破壊の記録:** 確かめた内容のコミットは `a5238c197c6d99fed9fb0884c0d3e1dd822c8bdb` である。各壊し方は作業ツリーで行い、`git stash create` で HEAD もスタッシュの一覧も動かさないコミットにして、それを `<commit>` に渡して実行し、作業ツリーを戻した。
+    -   `protocol-unchanged`: `internal/fixprguard/types.go` の `const Protocol = 12` を `13` にした。`protocol-unchanged: FAIL` で、終了コードは `1` だった。
+    -   `tests-unchanged`: `cmd/fixprguard/pr_state_test.go` の `sameJSON` の `if !reflect.DeepEqual(g, w) {` を `if false && !reflect.DeepEqual(g, w) {` にした。`changed: cmd/fixprguard/pr_state_test.go -325 +325` と `tests-unchanged: FAIL` で、終了コードは `1` だった。
+    -   確かめでない出力: `main_test.go` の `t.Helper()` の行の字下げだけを変えたときは、`tests-unchanged: PASS`（終了コード `0`）で、各 hunk を `added-in-function` として出力した。`sameJSON` の中に `t.Skip()` を足し、`main_test.go` に `TestMain` を足したときは、`added-in-function: cmd/fixprguard/pr_state_test.go -317,0 +318` と `added-TestMain-or-init: cmd/fixprguard/main_test.go -2387,0 +2388,2` を出力した。
+    -   引数が 1 つのときと、コミットでない値を渡したときは、終了コード `2` だった。
 -   **実行の記録:** （実行した者が記入する。PR ごとの日付と、AC-30・AC-32 の検証の記録を指す）
 
 **AC ごとの検証の記録:**
