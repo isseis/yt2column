@@ -224,12 +224,21 @@ func TestWaitZeroInputs(t *testing.T) {
 			t.Errorf("%s: binding usable = %v, target = %v; want unusable with no target", tc.name, tc.b.usable(), tc.b.Target())
 		}
 	}
-	if b := NewWaitBinding(WaitTargetReviews, pr, items, nil); !b.usable() || b.Target() != WaitTargetReviews {
+	if b := NewWaitBinding(WaitTargetReviews, pr, NewWaitItemValues("", nil, nil, nil, []string{testReviewSourcery}, nil), nil); !b.usable() || b.Target() != WaitTargetReviews {
 		t.Errorf("checked inputs: binding usable = %v, target = %v; want usable reviews", b.usable(), b.Target())
 	}
-	for _, review := range [][]string{{"coderabbit"}, {testReviewCodeRabbit, "coderabbit=other"}} {
-		if b := NewWaitBinding(WaitTargetReviews, pr, NewWaitItemValues("", nil, nil, nil, review, nil), nil); b.usable() {
-			t.Errorf("--review %q: binding usable, want unusable", review)
+	for _, tc := range []struct {
+		target WaitTarget
+		review []string
+	}{
+		{WaitTargetReviews, []string{"coderabbit"}},
+		{WaitTargetReviews, []string{testReviewCodeRabbit, "coderabbit=other"}},
+		{WaitTargetReviews, nil},
+		{WaitTargetChosenReview, nil},
+		{WaitTargetChosenReview, []string{testReviewCodeRabbit, testReviewSourcery}},
+	} {
+		if b := NewWaitBinding(tc.target, pr, NewWaitItemValues("", nil, nil, nil, tc.review, nil), nil); b.usable() {
+			t.Errorf("target %d, --review %q: binding usable, want unusable", tc.target, tc.review)
 		}
 	}
 
@@ -276,6 +285,9 @@ func TestWaitBindingDigest(t *testing.T) {
 	}
 	type flags struct{ reviewer, observedBot, request, review, reviewRequest []string }
 	bind := func(target WaitTarget, f flags, posted *RequestID) WaitBinding {
+		if f.review == nil { // a review wait takes one --review here
+			f.review = []string{testReviewSourcery}
+		}
 		return NewWaitBinding(target, pr, NewWaitItemValues("", f.reviewer, f.observedBot, f.request, f.review, f.reviewRequest), posted)
 	}
 	reviews := func(f flags) WaitBinding { return bind(WaitTargetReviews, f, nil) }
@@ -654,6 +666,8 @@ func TestDecodeWaitStateRejects(t *testing.T) {
 		{"value_changed", NewWaitBinding(WaitTargetReviews, mustPR(t), reviewsItems(observed, []string{"@coderabbitai full review"}), nil)},
 		{"value_added", NewWaitBinding(WaitTargetReviews, mustPR(t), reviewsItems(observed, []string{"@coderabbitai review", "x"}), nil)},
 		{"values_reordered", NewWaitBinding(WaitTargetReviews, mustPR(t), reviewsItems([]string{testReviewSourcery, testReviewCodeRabbit}, []string{"@coderabbitai review"}), nil)},
+		// --review changes the rows the token's members name.
+		{"review_dropped", sourceryOnly},
 	} {
 		if !tc.b.usable() {
 			t.Fatalf("%s: binding unusable", tc.name)

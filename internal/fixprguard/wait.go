@@ -425,9 +425,10 @@ type WaitBinding struct {
 
 // NewWaitBinding builds a binding from checked values. posted is nil when
 // --posted-request is absent. An undeclared target, an unusable PR number,
-// item values, or posted request ID, or --review values that do not name
-// distinct profiles in the PROFILE=LOGIN form pr-state takes, give an
-// unusable binding.
+// item values, or posted request ID, --review values that do not name
+// distinct profiles in the PROFILE=LOGIN form pr-state takes, and a review
+// wait without the --review count its target takes (one or more for
+// reviews, exactly one for chosen-review) give an unusable binding.
 //
 // Contract: the digest covers the target, the PR number, every item value
 // with its flag and position, and whether and which request ID was posted,
@@ -438,7 +439,7 @@ func NewWaitBinding(target WaitTarget, pr PRNumber, items WaitItemValues, posted
 		return WaitBinding{}
 	}
 	reviews, ok := items.reviewProfiles()
-	if !ok {
+	if !ok || (target == WaitTargetChosenReview && len(reviews) != 1) || (target == WaitTargetReviews && len(reviews) == 0) {
 		return WaitBinding{}
 	}
 	// The target and the PR number are one value each, and the posted
@@ -722,7 +723,8 @@ func streakJSON(w waitStreak) any {
 // never a value of the token.
 //
 // Contract: nothing of the token is repaired. A token is accepted only when
-// it is exactly the form Token writes for a state bound to b.
+// its payload is strict JSON with exactly the members of b's target, its
+// values pass every rule, and its binding digest is b's.
 func DecodeWaitState(token string, b WaitBinding, now time.Time) (WaitState, error) {
 	if !b.usable() {
 		return WaitState{}, errWaitBindingUnusable
@@ -803,6 +805,13 @@ func (s *WaitState) readPayload(payload []byte) error {
 	if err != nil || !validHex(digest, hex.EncodedLen(sha256.Size)) {
 		return errTokenPayload
 	}
+	// The binding is compared before the members read against its --review
+	// profiles, so a continuation whose --review differs is named a binding
+	// difference.
+	want := b.digest()
+	if digest != hex.EncodeToString(want[:]) {
+		return errTokenBinding
+	}
 	if s.stateStartMs, err = values["start"].AsNonNegativeInt64(); err != nil {
 		return errTokenPayload
 	}
@@ -823,10 +832,6 @@ func (s *WaitState) readPayload(payload []byte) error {
 		if s.statePosted, err = parseWaitPosted(values["posted"]); err != nil {
 			return err
 		}
-	}
-	want := b.digest()
-	if digest != hex.EncodeToString(want[:]) {
-		return errTokenBinding
 	}
 	return nil
 }

@@ -664,6 +664,18 @@ func TestIsGHCallFailure(t *testing.T) {
 			checkGHCallFailure(t, err, tc.want, tc.wantKind, tc.wantText)
 		})
 	}
+	// The repository is resolved under a context whose deadline passes
+	// during the call.
+	t.Run("repo_view_timed_out", func(t *testing.T) {
+		t.Parallel()
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
+		t.Cleanup(cancel)
+		repo := repoStep()
+		repo.Effect = func() error { <-ctx.Done(); return ctx.Err() }
+		g, _ := newTestGitHub(t, headStep(sameRepositoryHead), repo)
+		_, err := g.List(ctx, mustPR(t))
+		checkGHCallFailure(t, err, true, StopResponseRejected, "GitHub response rejected: repo view timed out")
+	})
 	// ListWithin discards a list read past its deadline; the last page
 	// returns only once the deadline has passed.
 	t.Run("list_within_deadline", func(t *testing.T) {

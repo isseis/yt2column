@@ -439,8 +439,8 @@ PR-4 の自動送信を `hold` にするのは、PR-3 のマージの後、PR-4 
 | AC-17 | test・manual | `cmd/fixprguard/wait_test.go::TestWaitCallLimitMidRead`（上限と小さな余裕の和より前に戻る）、`TestWaitLimitConstants`。手順書の 9 分の時間の上限の文は PR-4 のレビューで読む |
 | AC-18 | test | `cmd/fixprguard/wait_test.go::TestWaitCallLimitMidRead`（期限で切れた項目が `call-failed`・`base-call-failed`・読み直す対象の `list` の失敗で見える） |
 | AC-19 | test | `internal/fixprguard/wait_test.go::TestJudgeWaitRoundLimits`、`cmd/fixprguard/wait_test.go::TestWaitWholeLimit` |
-| AC-20 | test | `internal/fixprguard/wait_test.go::TestWaitStateToken`、`cmd/fixprguard/wait_test.go::TestWaitWholeLimit`（呼び出しをまたぐ）、`TestWaitNoWrites`（ファイルを作らない） |
-| AC-21 | test | `internal/fixprguard/wait_test.go::TestDecodeWaitStateRejects`、`cmd/fixprguard/wait_test.go::TestWaitResumeBinding`、`TestWaitUsageErrors`（始まりと続きの明示） |
+| AC-20 | test | `internal/fixprguard/wait_test.go::TestWaitStateToken`・`TestWaitStateAddElapsed`、`cmd/fixprguard/wait_test.go::TestWaitWholeLimit`（呼び出しをまたぐ）、`TestWaitNoWrites`（ファイルを作らない） |
+| AC-21 | test | `internal/fixprguard/wait_test.go::TestDecodeWaitStateRejects`・`TestDecodeWaitStateClock`、`cmd/fixprguard/wait_test.go::TestWaitResumeBinding`、`TestWaitUsageErrors`（始まりと続きの明示） |
 | AC-22 | test・manual | `internal/devguard/fixpr_docs_test.go::TestFixprguardCallSites`（場面ごとの始まりと続きの形）。始まりか続きかを決める規則と CI_RESUME の扱いの文は PR-4 のレビューで読む |
 | AC-23 | test | `internal/fixprguard/wait_test.go::TestParseWaitLists`、`TestParseRequestID`、`TestJudgeWaitRoundReturns`（ID と URL のバイト列の一致だけで比べる） |
 | AC-24 | manual | `runpr.md` の「Reading `wait`」の 3 つの表を、要件書 AC-25 の表と並べて読む（設計書 7.5）。7.3 の実地の確かめ |
