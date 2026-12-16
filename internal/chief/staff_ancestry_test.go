@@ -560,3 +560,44 @@ func TestAncestryUnreadable(t *testing.T) {
 		}
 	}
 }
+
+// TestHerdrReadRefusalMark checks that only a refusal that came from a failed
+// Herdr read carries the mark a wait's poll round tolerates: a changed
+// process group, a process that is no ancestor, and a failed process list
+// do not.
+func TestHerdrReadRefusalMark(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		ps   string
+		set  func(w *ancestryWorld)
+		want bool
+	}{
+		{"herdr cannot report the staff pane", standardPS, func(w *ancestryWorld) {
+			w.rec.fail("herdr pane process-info --pane w1:p1", errInjected)
+		}, true},
+		{"process group changed", standardPS, func(w *ancestryWorld) {
+			w.rec.reply("herdr pane process-info --pane w1:p1", processInfoOutput("w1:p1", 800, 905, 905))
+		}, false},
+		{"not an ancestor", standardPS + "  960   910\n", func(w *ancestryWorld) { w.a.ppid = 960 }, false},
+		{"ps fails", standardPS, func(w *ancestryWorld) { w.rec.fail("/bin/ps -A -o pid=,ppid=", errInjected) }, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			records := newTestWorkspaceRecords(t)
+			writeStaffFile(t, records, staffActiveFile, validStaffActiveJSON("w1:p1", 900))
+			writeStaffFile(t, records, staffPaneFile, validStaffPaneJSON("w1:p1", 900))
+			w := newAncestryWorld(t, []string{"HERDR_PANE_ID=w1:p1"}, c.ps)
+			w.a.ppid = 950
+			c.set(w)
+			_, _, err := checkStaffNextCaller(context.Background(), w.a, records)
+			if !errors.Is(err, errNotStaffPane) {
+				t.Fatalf("error = %v, want a refusal", err)
+			}
+			if got := herdrReadRefusal(err); got != c.want {
+				t.Errorf("herdrReadRefusal = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
