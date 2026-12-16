@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-16 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-16 |
+| Reviewer | isseis |
 | Comments | - |
 
 ---
@@ -519,3 +519,7 @@ PR-4 の自動送信を `hold` にするのは、PR-3 のマージの後、PR-4 
 -   本書のレビューと承認の後、`/runplan 0161` で PR-1 から実装する。
 -   PR-3 のマージの後、利用者が `main` から `make install-fixprguard` を実行し、PR-4 を始める。
 -   PR-4 のマージの後、#1384（次の 1 手を返すサブコマンド）で、`wait` の戻る理由を使う形を検討する（設計書 9 章）。
+
+## 変更履歴
+
+- 2026-12-16 承認（isseis、#1431）
