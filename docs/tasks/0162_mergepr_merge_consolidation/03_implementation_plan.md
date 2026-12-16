@@ -145,10 +145,10 @@ CLI とプロトコル番号は変えない（1.2 の 1 つ目の決定）。文
     -   **消すものと書くもの:** 前の回の本文のファイルの消去（3）と、7 で失敗したときの後始末は、どちらも、テストが失敗を起こせる 1 つのファイルの消去の変数（本番は `os.Remove`）を通す。本文のファイルは、`O_CREATE`・`O_EXCL` と権限を決めた開き方だけを包む変数を通して書く。テストは、この変数を、元の関数を呼ぶ前にリンクを置く包みに差し替えられ、そのときも `O_EXCL` は元の関数の中に残る。
     -   **版の照らし方:** 食い違いでは、残りの版も照らし、通らなかった版をすべて、主の版・別の版の順に誤りに持たせる。git を読めないときは、残りの版を照らさずに止まる。範囲の読み取りは、版の数によらず 1 回にする（設計 3.4）。
 -   [ ] テスト `TestBuildBody` を足す。どの場合も、手順のない `newTool(t)` で作り、最後に `runner.done()` を呼んで、コマンドを 1 つも走らせないことを確かめる（消すテストの不変条件。AC-07 のネットワークに触れないこと）。次の 2 つのテストの不変条件を、`BuildBody` の場合として持たせる。
-    -   `TestParagraph`: 落とす指定（受け付けた行と拒否した行）を当てはめたブロックが本文に入ること。範囲を state ファイルの base と head で読むこと。宣言のない拒否した行で `errCorrectionMismatch` になり、本文のファイルを書かないこと。
+    -   `TestParagraph`: 落とす指定（受け付けた行と拒否した行）を当てはめたブロックが本文に入ること。範囲を state ファイルの base と head で読むこと。宣言のない拒否した行で `errCorrectionMismatch` になり、本文のファイルを書かないこと。この誤りと、名前の指す行がない落とす指定の誤りは、`*CorrectionMismatchError` として見つかり、`*BodyMismatchError` としては見つからないこと（`BodyMismatchError` も `errCorrectionMismatch` に復するため、型で見分ける。AC-05）。
     -   `TestCheckBody`: ブロックを持つ本文が通り、訂正の行の数を返すこと。落とした行の本文が通ること。件名の訂正の行で `errCorrectionMismatch` になること。
     -   このほか、次の場合を持たせる。部品の要約部か末尾に予約の接頭辞の行があると通らないこと（AC-03）。誤りの文に、予約の接頭辞で始まらない件名と部品の行が含まれないこと（AC-08）。
--   [ ] テスト `TestBuildBodyVersions` を足す（AC-02・AC-04）。版が 2 つのとき、片方だけが通らない場合も、両方が違う理由で通らない場合（`Versions` に両方が主の版・別の版の順に入る）も、本文のファイルを書かないことを確かめる。あわせて、範囲の読み取りが 1 回であること、主の版のトレーラーの読み取りが失敗したときに別の版を照らさず `VersionMismatch` を返さないこと（偽の訂正の行の読み手が数える呼び出しで確かめる）を確かめる。
+-   [ ] テスト `TestBuildBodyVersions` を足す（AC-02・AC-04）。版が 2 つのとき、片方だけが通らない場合も、両方が違う理由で通らない場合（`Versions` に両方が主の版・別の版の順に入る）も、本文のファイルを書かないことを確かめる。両方の版が通る場合に、`BuiltBody.Path` が `message-body.txt`、`AltPath` が `message-body-alt.txt` を指し、それぞれが自分の要約部から組み立てた本文を持つこと、要約部が 1 つの場合に `AltPath` が空で `message-body-alt.txt` を作らないことも確かめる。あわせて、範囲の読み取りが 1 回であること、主の版のトレーラーの読み取りが失敗したときに別の版を照らさず `VersionMismatch` を返さないこと（偽の訂正の行の読み手が数える呼び出しで確かめる）を確かめる。
 -   [ ] テスト `TestBuildBodyStopOrder` を足す。件名の形の誤りと要約部の形の誤りが同時にあると `errInvalidSubject` だけで止まり `BodyPartError` を返さないこと、パスの誤りと件名の形の誤りが同時にあるとパスの誤りが先に出ることを確かめる（AC-06）。
 -   [ ] テスト `TestBuildBodyKeepsForgedWorkDirectory` を足す。`TestParagraphKeepsForgedWorkDirectory` の 3 つの場合（偽の親、目印がない、ほかのディレクトリを記録している）で `errWorkDirMismatch` になり、何も書かず、置いておいた前の回の本文のファイルも消さず、偽の訂正の行の読み手を呼ばないことを確かめる。
 -   [ ] テスト `TestBuildBodyRemovesPreviousBodies` を足す。前の回の本文のファイルを置いてから、設計 3.4 の 1・3〜7 の各段で止まる場合を作り、止まった段に応じて前の本文が残るか消えるかを確かめる（2 の段は `TestBuildBodyKeepsForgedWorkDirectory` が確かめる）。1 で止まるときは、偽の訂正の行の読み手を呼ばず、部品のファイルを読まないこと（読めば別の誤りになるパスを渡す）も確かめる（AC-02）。3 の消去の失敗は、消去の変数を差し替えて起こす。
@@ -209,7 +209,7 @@ CLI とプロトコル番号は変えない（1.2 の 1 つ目の決定）。文
 -   [ ] `errUsage` の `prepare` の使い方を設計 3.6 の形に置き換え、`build-body` の使い方を足す。`paragraph` と `check-body` は、ステップ 2-4 まで残す。
 -   [ ] テスト `TestUsageListsEveryShape` を足す。`errUsage` が挙げるサブコマンドの名前の集まりと、`shapes` のキーの集まりが等しいことを確かめる（AC-13 の「使い方の誤りの文が 2 つのサブコマンドを挙げない」ことを、ステップ 2-4 で `shapes` から外す変更と結び付けて確かめる）。
 -   [ ] `TestParseRequiresProtocol` の表に、次の行を足す（AC-02・AC-05）。通る場合: `build-body`（要約部 1 つ・2 つ、受け付けた行と 2 つの拒否した行を落とす指定）、やり直しの `prepare`。誤りの場合: 4 つの新しいフラグごとの 2 回目の指定と空の値、`build-body` の必須のフラグ（`--state`・`--subject-file`・`--summary-file`・`--tail-file`）のそれぞれがない、`--alt-summary-file` だけ、`--discard-state` を `prepare` 以外に渡す、`build-body` の形の違う落とす指定。
--   [ ] テスト `TestExecuteDispatch` を足す。`execute` が、`build-body` では `BuildBody` を、`--discard-state` のある `prepare` では `Reprepare` を呼ぶことを確かめる（AC-01・AC-09）。`mergepr.New` には、手順のない `cmdrunnertestutil.New(t)`（`internal/cmdrunner/testutil/mocks.go:53`。呼ばれるとテストを失敗させる）を渡し、作業ディレクトリの確かめで止まる state ファイルを渡す。止まった理由は、`internal/mergepr/test_helpers.go`（`//go:build test`）に足す、番兵の誤りかどうかを返す外から使える関数で見分ける（`errWorkDirMismatch` と `errPreviousNotDiscarded` は外から見えないため）。`build-body` は作業ディレクトリの食い違いだけで止まり、やり直しの `prepare` は前の準備を消せない誤りで止まることを、それぞれ、もう一方の番兵を見分ける関数が偽を返すことと合わせて確かめる。
+-   [ ] テスト `TestExecuteDispatch` を足す。`execute` が、`build-body` では `BuildBody` を、`--discard-state` のある `prepare` では `Reprepare` を呼ぶことを確かめる（AC-01・AC-09）。`mergepr.New` には、手順のない `cmdrunnertestutil.New(t)`（`internal/cmdrunner/testutil/mocks.go:53`。呼ばれるとテストを失敗させる）を渡し、作業ディレクトリの確かめで止まる state ファイルを渡す。止まった理由は、`internal/mergepr/test_helpers.go`（`//go:build test`）に足す、番兵の誤りかどうかを返す外から使える関数で見分ける（`errWorkDirMismatch` と `errPreviousNotDiscarded` は外から見えないため）。`build-body` は作業ディレクトリの食い違いで止まり、前の準備を消せない誤りを見分ける関数が偽を返すこと、やり直しの `prepare` は前の準備を消せない誤りで止まることを確かめる。やり直しの `prepare` の誤りは元の理由（作業ディレクトリの食い違い）も包むので（設計 3.5）、作業ディレクトリの食い違いを見分ける関数の答えは確かめない。
 -   [ ] `TestPrintErrorListsCorrectionMismatch` に版の見出しの行の場合を足す。テスト `TestPrintErrorBodyPart` を足して設計 4.2 の部品の形の行を確かめる。テスト `TestPrintErrorReprepare` を足し、やり直しの `prepare` の行（消した後に止まる、新しい作業ディレクトリも残る、消せない）、`PreviousDiscardedError` が `*NumberIssuesError`・`*CorrectionMismatchError` を包むときも今の行が出ること、最後の行が `mergepr: ` と包んだ誤りの文であること、指定のない `prepare` の誤りには足した行が出ないこと（AC-12）を確かめる。テスト `TestPrintBuiltBody` を足し、`build-body` の成功の出力が設計 3.1 の行の形で、`alt-body:` は別の版があるときだけ出ることを確かめる。
 
 **完了の条件:** `cmd/mergepr` のテストが通る。足した各行が、対応する処理を外すと落ちることを確かめた（コミットメッセージに書く）。
@@ -219,6 +219,7 @@ CLI とプロトコル番号は変えない（1.2 の 1 つ目の決定）。文
 **変更するファイル:** `internal/mergepr/mergepr.go`、`.claude/commands/mergepr.md`、`.claude/commands/runpr.md`（`--protocol` の値だけ）、`.claude/commands/mergemain.md`、`docs/dev/guides/mergepr_guide.md`、`cmd/mergepr/docs_test.go`
 
 -   [ ] `git fetch origin main` の後、`Protocol` を `origin/main` の値 + 1 にし、`mergepr` の `--protocol` を書くすべての文書の値を同じ値にする（AC-15）。
+-   [ ] `mergepr_guide.md:50` の文の中の「現在の番号は `4`」も、同じ値に直す。この行は `--protocol` の形でないので、`cmd/mergepr/docs_test.go` の `TestDocumentedProtocolMatches` は見ない。
 -   [ ] `mergepr.md` のステップ 1〜4 を、設計 3.8.1 のとおり切り替える。部品のファイルの名前、書き込みを先の応答で終えること、件名の確かめと `build-body` を並べて呼ぶこと、止まり方の区別（設計 4.3）、`merge` には最後に通った `build-body` の `body:` のパスを渡すこと、を書く。
 -   [ ] `mergemain.md` は `--protocol` の値だけを直す（設計 3.8.3）。
 -   [ ] `mergepr_guide.md` を設計 3.9 の箇所のとおり直す。`build-body` の節の例の出力と止まる理由の行は、ステップ 2-1 で足した出力の関数と `printError`、およびそのテスト（`TestPrintBuiltBody`・`TestPrintErrorBodyPart`・`TestPrintErrorReprepare`）の期待値と照らして書く（エージェントは `mergepr` をビルドも実行もしない）。新しい 4 つのフラグが 2 回目の指定と空の値を拒むことも書く。
@@ -284,6 +285,7 @@ CLI とプロトコル番号は変えない（1.2 の 1 つ目の決定）。文
 -   [ ] AC-30 の差分を、7.2 の形で記録する。
 -   [ ] `runpr.md` のステップ 4 を読み、拒否した行も修正の答えもなく最初の `build-body` が通る実行で、`mergepr` を呼ぶ回数を数える。質問の前は `prepare` と `build-body` の 2 回、PRE_MERGE があるときの質問の後は、やり直しの `prepare` と `merge` の 2 回であることを確かめ、PR の説明に書く（AC-27）。
 -   [ ] `make deadcode` を実行し、何も出ないことを確かめる。
+-   [ ] PR-2 の説明に、`/runpr` が最初に `mergepr` を呼ぶ前に利用者が PR-2 のブランチから入れ直すこと、マージの直後に `main` から入れ直すこと（3.2）を書く。
 
 **完了の条件:** グリーンゲートが通り、上の記録がそろう。
 
