@@ -253,7 +253,7 @@ func postedCommentID(out []byte, responseCap int) (int64, error)
 
 ### 3.3. テストから上限を設定する補助（要件 AC-02・AC-03・AC-04）
 
-`//go:build test` のファイル（`_test.go` でないファイル）に、`*GitHub` の非公開のメソッド `setResponseCap` と、テストの定数 `testResponseCap`（3.4）を置く。`_test.go` でないファイルに置くのは、同じく `//go:build test` のファイルにある補助（`test_helpers_review.go` など）からも参照できるようにするためである。どのファイルに置くか（今の `internal/fixprguard/test_helpers.go` か、新しいファイルか）は実装計画書で決める。
+`//go:build test` のファイル（`_test.go` でないファイル）に、`*GitHub` の非公開のメソッド `setResponseCap` と、テストの定数 `testResponseCap`（3.4）を置く。`_test.go` でないファイルに置くのは、同じく `//go:build test` のファイルにある補助（`test_helpers_review.go` など）からも参照できるようにするためである。どのファイルに置くか（今の `internal/fixprguard/test_helpers.go` か、新しいファイルか）は実装計画書で決める。新しいファイルにするときは、`docs/dev/conventions/test_organization.md` の命名に従い `test_helpers_<category>.go` の名前にする。`TestFakesCarryBuildTag`（`internal/pipeline/pipeline_test.go:572`）と `TestRestrictedTypesBuiltByConstructors`（`internal/fixprguard/construction_test.go:311`）は、テストの補助のファイルを名前の頭の `test_helpers` で見分けるので、ほかの名前ではビルドタグの確認から外れ、本番のコードとして検査されるためである。
 
 ```go
 // setResponseCap sets the response cap of g for a test. It accepts 1 through
@@ -423,7 +423,7 @@ AC-06 と AC-07 の `diff` の確かめ方は、タスクの `_checks/` に置�
 - **前と後のコミット:** 「前」は本タスクの最初の実装のコミットの直前の `main` のコミット、「後」は計測の時点の、本タスクの最後の PR の head である。どちらのコミットも記録する。その間にマージで取り込んだ `main` の変更（ほかのタスクが足した `internal/fixprguard` のテストなど）も、測った差に含まれる。そうした変更があれば、記録にその旨を添える。
 - **環境変数:** ビルドと実行の両方で、`GOGC`・`GOMEMLIMIT`・`GOMAXPROCS`・`GOFLAGS`・`GORACE` を外す（`env -u`）。`GOFLAGS` は実行の時ではなく `go` コマンドが読むので、ビルドの時に残っていると、例えば `-race` なしのつもりのバイナリが `-race` 付きでビルドされうる。
 - **ビルド:** それぞれのコミットのソースから、`go test -c -tags test` により `internal/fixprguard` のテストのバイナリを作る。`-race` 付きと `-race` なしの 2 つを作る。前のコミットのソースをどう取り出すかは実装計画書で決める（このリポジトリの設定がエージェントに禁じている `git worktree add` は使わない）。
-- **実行:** `internal/fixprguard` のディレクトリで、上の環境変数を外して、`/usr/bin/time -l` の下でバイナリを走らせる。最大常駐サイズ（`maximum resident set size`）と実時間（`real`）を読む。
+- **実行:** それぞれのバイナリを、そのバイナリを作ったコミットの `internal/fixprguard` のディレクトリ（前は取り出した前のソースの、後は worktree の）で、上の環境変数を外して、`/usr/bin/time -l` の下でバイナリを走らせる。最大常駐サイズ（`maximum resident set size`）と実時間（`real`）を読む。テストのバイナリは起動したときの作業ディレクトリから自分のパッケージの `*.go` と `testdata/` を読む（`internal/fixprguard/fixprguardtest/isolate.go:55`）ので、取り出した前のソースは、交互の実行が終わるまで残す。
 - **回数と順:** 前と後の 4 つのバイナリ（前後 × `-race` の有無）を、1 つのセッションの中で交互に（前・後・前・後・前・後）3 回ずつ走らせ、すべての値を記録する。日をまたいで測ると、機械の状態の違いが前後の差に混ざるためである。
 - **条件と記録する環境:** ほかの worktree のテストが走っていない、空いた状態で測る（要件 §4.1）。Go の版、`PATH` で最初に見つかる `git` の場所、OS と機械を記録する。実時間は `git` の場所で大きく変わる（`CLAUDE.md` の「Development Notes」の xcrun のスタブ）ためである。
 - **閾値:** 置かない。要件定義の際の見込み（`-race` 付きで約 0.49 GB、`-race` なしで約 0.15 GB）と比べた所見を、記録に添えてよい。
