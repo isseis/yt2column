@@ -105,12 +105,12 @@
 #### ステップ 1-2: 列挙の型と、呼び出し側の値の解析
 
 -   **変更するファイル:** `internal/fixprguard/wait.go`（新規）、`internal/fixprguard/wait_test.go`（新規）、`internal/fixprguard/construction_test.go`
--   [ ] 列挙の型 `WaitTarget`・`WaitReturn`・`WaitLimit`・`WaitLimitItem` を足す。`MarshalText` と、利用ガイドとテストが値の一覧を得る関数（`WaitReturns()` など）を持たせる（設計書 3.8）。`WaitNext` は、それを使う `WaitDecision` と一緒にステップ 1-5 で足す。
--   [ ] PR-1 で足す公開の名前は、PR-1 のテストが呼ぶものに限る。`make deadcode`（`runplan.md` が実行する）は、テストからも届かない公開の関数を報告するためである。
--   [ ] `RequestID` と `ParseRequestID` を足す（設計書 3.1 の `--posted-request`）。
--   [ ] `KnownThreads`・`ApprovedURLs` と、`ParseKnownThreads`・`ParseApprovedURLs`・`ParseWaitingRows`、`WaitLists` を足す（設計書 3.1 の一覧のフラグ）。
--   [ ] `construction_test.go` の `restrictedConstructors` に、`RequestID`・`KnownThreads`・`ApprovedURLs` の行を足し、作れる関数を `Parse*` に限る。`KnownThreads` と `ApprovedURLs` は、ゼロ値が空の一覧で意味が正しいので、`zeroLiteralAllowed` にも足す。`--posted-request` を渡さなかったことは、`NewWaitBinding` の `posted` が `nil` であることで表す（設計書 3.8）。そのため `RequestID` のゼロ値に意味はなく、`RequestID` は `usable()` を持ってゼロ値を拒む。3 つの型のフィールドは `restrictedFields` にも足し（`restrictedFieldOwners` にも型を足す）、読み書きできる関数を `Parse*` とその型のメソッドに限る（1.4 の決定 4）。ガードの自己テストの行（`reviewers_*` と同じ形）を、型ごとに 1 つ以上足す。
--   [ ] テストを足す。
+-   [x] 列挙の型 `WaitTarget`・`WaitReturn`・`WaitLimit`・`WaitLimitItem` を足す。`MarshalText` と、利用ガイドとテストが値の一覧を得る関数（`WaitReturns()` など）を持たせる（設計書 3.8）。`WaitNext` は、それを使う `WaitDecision` と一緒にステップ 1-5 で足す。
+-   [x] PR-1 で足す公開の名前は、PR-1 のテストが呼ぶものに限る。`make deadcode`（`runplan.md` が実行する）は、テストからも届かない公開の関数を報告するためである。
+-   [x] `RequestID` と `ParseRequestID` を足す（設計書 3.1 の `--posted-request`）。
+-   [x] `KnownThreads`・`ApprovedURLs` と、`ParseKnownThreads`・`ParseApprovedURLs`・`ParseWaitingRows`、`WaitLists` を足す（設計書 3.1 の一覧のフラグ）。
+-   [x] `construction_test.go` の `restrictedConstructors` に、`RequestID`・`KnownThreads`・`ApprovedURLs` の行を足し、作れる関数を `Parse*` に限る。`KnownThreads` と `ApprovedURLs` は、ゼロ値が空の一覧で意味が正しいので、`zeroLiteralAllowed` にも足す。`--posted-request` を渡さなかったことは、`NewWaitBinding` の `posted` が `nil` であることで表す（設計書 3.8）。そのため `RequestID` のゼロ値に意味はなく、`RequestID` は `usable()` を持ってゼロ値を拒む。3 つの型のフィールドは `restrictedFields` にも足し（`restrictedFieldOwners` にも型を足す）、読み書きできる関数を `Parse*` とその型のメソッドに限る（1.4 の決定 4）。ガードの自己テストの行（`reviewers_*` と同じ形）を、型ごとに 1 つ以上足す。
+-   [x] テストを足す。
     -   `TestWaitEnums`: 各列挙の値の一覧の関数が返すすべての値の名前と、ゼロ値の扱い（`WaitTarget` のゼロ値は名前を持たない、`WaitReturn` のゼロ値は `stop-result`）。
     -   `TestParseRequestID`: 受け付ける形と、先頭の `0`・符号・`int64` の範囲の外を拒否すること。境の値（`int64` の最大と、その次）を含める。
     -   `TestParseWaitLists`: 空の文字列が空の一覧になること、空の要素・重複・形の違い・数の上限を拒否すること、`--waiting-rows` の `--review` にないプロファイルを拒否すること（設計書 7.1 の「一覧の解析」）。数の上限は、上限ちょうどを受け付け、1 つ多いと拒否することを確かめる。

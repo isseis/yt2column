@@ -26,13 +26,20 @@ var restrictedConstructors = map[string]map[string]struct{}{
 	// A base head is a validated commit ID or a failure; the two plain
 	// functions behind ExpectedBaseHead and GitHub.ReadBaseHead build it.
 	"BaseHead": {"newBaseHead": {}, "failedBaseHead": {}},
+	// The checked values of wait's flags are built by their parsers only.
+	"RequestID":    {"ParseRequestID": {}},
+	"KnownThreads": {"ParseKnownThreads": {}},
+	"ApprovedURLs": {"ParseApprovedURLs": {}},
 }
 
 // zeroLiteralAllowed names the restricted types whose empty literal T{} may
 // appear anywhere: its zero value fails usable(), which every method checks,
-// or, for BaseHead, is the rejected base, the value that assumes least; so
-// only a literal that sets fields could build a usable value.
-var zeroLiteralAllowed = map[string]struct{}{"Baseline": {}, "RelayToken": {}, "BaseHead": {}}
+// or, for BaseHead, is the rejected base, the value that assumes least, or,
+// for KnownThreads and ApprovedURLs, is the empty list an empty flag value
+// means; so only a literal that sets fields could build another value.
+var zeroLiteralAllowed = map[string]struct{}{
+	"Baseline": {}, "RelayToken": {}, "BaseHead": {}, "KnownThreads": {}, "ApprovedURLs": {},
+}
 
 // restrictedField describes a struct field whose references are restricted to
 // a closed set of functions and methods (constructors and designated methods).
@@ -162,6 +169,25 @@ var restrictedFields = map[string]restrictedField{
 			"RelayToken.extra":  {},
 		},
 	},
+	// The checked values of wait's flags: only their parsers fill them and
+	// only their own methods read them, so no code can widen a list or name
+	// a request ID of another form.
+	"requestN": {
+		typeName: "RequestID",
+		accessors: map[string]struct{}{
+			"ParseRequestID":   {},
+			"RequestID.usable": {},
+			"RequestID.number": {},
+		},
+	},
+	"knownIDs": {
+		typeName:  "KnownThreads",
+		accessors: map[string]struct{}{"ParseKnownThreads": {}, "KnownThreads.has": {}},
+	},
+	"approvedSet": {
+		typeName:  "ApprovedURLs",
+		accessors: map[string]struct{}{"ParseApprovedURLs": {}, "ApprovedURLs.has": {}},
+	},
 }
 
 // restrictedFieldOwners names the types whose declarations own a field in
@@ -174,6 +200,9 @@ var restrictedFieldOwners = map[string]struct{}{
 	"RelayPromptID": {},
 	"RelayToken":    {},
 	"BaseHead":      {},
+	"RequestID":     {},
+	"KnownThreads":  {},
+	"ApprovedURLs":  {},
 }
 
 func constructorAllowed(typeName, owner string) bool {
@@ -425,6 +454,23 @@ func TestRestrictedTypesBuiltByConstructors(t *testing.T) {
 		{"base_head_field_set", "func f(b *BaseHead) { b.baseSHA = \"x\" }", 1},
 		{"base_head_field_read", "func f(b BaseHead) BaseHeadFailure { return b.baseFailure }", 1},
 		{"base_head_same_name_other_struct", "type other struct{ baseSHA string }", 1},
+		// wait's checked flag values are built by their parsers only, and
+		// their fields are reached by their own methods only.
+		{"request_id_parse", "func ParseRequestID(s string) (RequestID, error) { return RequestID{requestN: 1}, nil }", 0},
+		{"request_id_number", "func (r RequestID) number() int64 { return r.requestN }", 0},
+		{"request_id_zero_literal", "func f() RequestID { return RequestID{} }", 1},
+		{"request_id_literal_elsewhere", "func f() RequestID { return RequestID{requestN: 1} }", 2},
+		{"request_id_field_read", "func f(r RequestID) int64 { return r.requestN }", 1},
+		{"known_threads_parse", "func ParseKnownThreads(v string) (KnownThreads, error) { return KnownThreads{knownIDs: nil}, nil }", 0},
+		{"known_threads_zero_literal", "func f() KnownThreads { return KnownThreads{} }", 0},
+		{"known_threads_has", "func (k KnownThreads) has(id string) bool { _, ok := k.knownIDs[id]; return ok }", 0},
+		{"known_threads_literal_elsewhere", "func f(m map[string]struct{}) KnownThreads { return KnownThreads{knownIDs: m} }", 2},
+		{"known_threads_field_write", "func f(k KnownThreads) { k.knownIDs[\"x\"] = struct{}{} }", 1},
+		{"known_threads_var", "func f() { var k KnownThreads; _ = k }", 1},
+		{"approved_urls_zero_literal", "func f() ApprovedURLs { return ApprovedURLs{} }", 0},
+		{"approved_urls_literal_elsewhere", "func f(m map[string]struct{}) ApprovedURLs { return ApprovedURLs{approvedSet: m} }", 2},
+		{"approved_urls_field_in_other_method", "func (a ApprovedURLs) add(u string) { a.approvedSet[u] = struct{}{} }", 1},
+		{"approved_urls_same_name_other_struct", "type other struct{ approvedSet map[string]struct{} }", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
