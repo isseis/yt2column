@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -311,6 +312,16 @@ func TestWaitBindingDigest(t *testing.T) {
 			bind(WaitTargetChosenReview, flags{}, id(t, "1")),
 		},
 		{
+			"head_absent_and_present",
+			NewWaitBinding(WaitTargetCI, pr, NewWaitItemValues("", []string{"r"}, nil, nil, nil, nil), nil),
+			NewWaitBinding(WaitTargetCI, pr, NewWaitItemValues(strings.Repeat("a", 40), []string{"r"}, nil, nil, nil, nil), nil),
+		},
+		{
+			"head_value",
+			NewWaitBinding(WaitTargetCI, pr, NewWaitItemValues(strings.Repeat("a", 40), []string{"r"}, nil, nil, nil, nil), nil),
+			NewWaitBinding(WaitTargetCI, pr, NewWaitItemValues(strings.Repeat("b", 40), []string{"r"}, nil, nil, nil, nil), nil),
+		},
+		{
 			"posted_value",
 			bind(WaitTargetChosenReview, flags{}, id(t, "1")),
 			bind(WaitTargetChosenReview, flags{}, id(t, "2")),
@@ -346,6 +357,9 @@ func TestWaitBindingDigest(t *testing.T) {
 		t.Error("the same values give different digests")
 	}
 }
+
+// waitTokenForm is the token's form, written independently of the decoder.
+var waitTokenForm = regexp.MustCompile(`^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$`)
 
 // testWaitStart is the wall-clock start of the waits the token tests build.
 var testWaitStart = time.UnixMilli(1_765_000_000_000)
@@ -384,9 +398,10 @@ func testWaitBinding(t *testing.T, target WaitTarget, posted string) WaitBinding
 	return b
 }
 
-// fullWaitState is the largest state of target: every streak running at
-// its largest value the wall-clock check lets it hold, every profile
-// waiting, and a posted request state.
+// fullWaitState is a full state of target: every streak of the target
+// running as long as the elapsed time, every profile waiting, and a posted
+// request state. Its numbers are far below their bounds, and so is the
+// token below the length cap.
 func fullWaitState(t *testing.T, target WaitTarget) (WaitState, WaitBinding) {
 	t.Helper()
 	posted := ""
@@ -438,10 +453,8 @@ func TestWaitStateToken(t *testing.T) {
 				if len(token) > maxWaitTokenBytes {
 					t.Errorf("token is %d bytes, over %d", len(token), maxWaitTokenBytes)
 				}
-				for i := range len(token) {
-					if !validWaitTokenByte(token[i]) {
-						t.Fatalf("token byte %d is %q", i, token[i])
-					}
+				if !waitTokenForm.MatchString(token) {
+					t.Errorf("token %q is not two base64url parts joined by a dot", token)
 				}
 				now := testWaitStart.Add(s.stateElapsed)
 				got, err := DecodeWaitState(token, b, now)
@@ -541,6 +554,16 @@ func TestDecodeWaitStateRejects(t *testing.T) {
 		i := strings.IndexByte(alphabet, part[len(part)-1])
 		return part[:len(part)-1] + string(alphabet[i|1])
 	}
+	// A complete ci payload with one member written twice, so only the
+	// strict JSON duplicate rule can reject it.
+	complete, err := json.Marshal(waitPayload(t, ciToken))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DecodeWaitState(signWaitPayload(string(complete)), ci, now); err != nil {
+		t.Fatalf("the payload without the duplicate: DecodeWaitState = %v", err)
+	}
+	duplicateMember := signWaitPayload(strings.Replace(string(complete), "{", `{"elapsed":0,`, 1))
 	payloadSum := func(part string) [sha256.Size]byte {
 		raw, err := waitTokenEncoding.DecodeString(part)
 		if err != nil {
@@ -581,7 +604,7 @@ func TestDecodeWaitStateRejects(t *testing.T) {
 		{"check_short", payloadPart + "." + waitTokenEncoding.EncodeToString(shortSum[:waitTokenCheckBytes-1]), ci, now, errTokenCheck},
 		{"not_json", signWaitPayload("{"), ci, now, errTokenPayload},
 		{"json_array", signWaitPayload("[]"), ci, now, errTokenPayload},
-		{"duplicate_member", signWaitPayload(`{"target":"ci","target":"ci"}`), ci, now, errTokenPayload},
+		{"duplicate_member", duplicateMember, ci, now, errTokenPayload},
 		{"unknown_target", set(ciToken, "target", "all"), ci, now, errTokenPayload},
 		{"extra_member", set(ciToken, "extra", 1), ci, now, errTokenPayload},
 		{"missing_member", edit(ciToken, func(m map[string]any) { delete(m, "list") }), ci, now, errTokenPayload},
@@ -675,6 +698,10 @@ func TestDecodeWaitStateRejects(t *testing.T) {
 		if _, err := DecodeWaitState(reviewsToken, tc.b, now); !errors.Is(err, errTokenBinding) {
 			t.Errorf("%s: DecodeWaitState = %v, want errTokenBinding", tc.name, err)
 		}
+	}
+	headChanged := NewWaitBinding(WaitTargetCI, mustPR(t), NewWaitItemValues(strings.Repeat("b", 40), []string{"reviewer"}, nil, nil, nil, nil), nil)
+	if _, err := DecodeWaitState(ciToken, headChanged, now); !errors.Is(err, errTokenBinding) {
+		t.Errorf("head_changed: DecodeWaitState = %v, want errTokenBinding", err)
 	}
 }
 
