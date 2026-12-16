@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-16 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-17 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 実装の概要 (Implementation Overview)
@@ -363,3 +363,7 @@ M1 は M3 より先に入れる（設計 §8）。本番のコードの変更だ
 
 - 本計画の承認の後、`/runplan 0165` で PR-1 を実装する。
 - PR-1 のマージの後、issue #1408 は開いたまま残るので、`/runpr` の案内に従って閉じる。
+
+## 変更履歴
+
+- 2026-12-17 承認（isseis、#1434）
