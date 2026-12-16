@@ -27,16 +27,27 @@ if [ "$#" -ne 2 ]; then
 	exit 2
 fi
 root=$(git rev-parse --show-toplevel) || exit 2
+upstream=$(git -C "$root" rev-parse --verify --quiet "$1^{commit}") || {
+	echo "not a commit: $1" >&2
+	exit 2
+}
 commit=$(git -C "$root" rev-parse --verify --quiet "$2^{commit}") || {
 	echo "not a commit: $2" >&2
 	exit 2
 }
-base=$(git -C "$root" merge-base "$1" "$commit") || exit 2
+base=$(git -C "$root" merge-base "$upstream" "$commit") || exit 2
+# A compared commit the upstream already holds has no diff to check.
+if [ "$base" = "$commit" ]; then
+	echo "the compared commit is the merge-base" >&2
+	exit 2
+fi
 echo "merge-base: $base"
 echo "compared: $commit"
 
 diff0() {
-	git -C "$root" diff --no-color --no-ext-diff --no-textconv -U0 "$base" "$commit" -- "$1"
+	# --text: a diff attribute must not turn the hunks into "Binary files
+	# differ", which would leave nothing to check.
+	git -C "$root" diff --text --no-color --no-ext-diff --no-textconv -U0 "$base" "$commit" -- "$1"
 }
 
 status=0

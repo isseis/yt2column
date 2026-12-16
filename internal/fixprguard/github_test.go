@@ -664,14 +664,19 @@ func TestIsGHCallFailure(t *testing.T) {
 			checkGHCallFailure(t, err, tc.want, tc.wantKind, tc.wantText)
 		})
 	}
-	// The repository is resolved under a context whose deadline passes
-	// during the call.
+	// The repository is resolved under a context whose deadline has
+	// passed. It expires before the call, so the context resolveRepository
+	// derives from it is done when created: a deadline passing during the
+	// call would close the parent's Done before it cancels the derived
+	// context. The sequential fake answers the head step whatever the
+	// context.
 	t.Run("repo_view_timed_out", func(t *testing.T) {
 		t.Parallel()
-		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
+		ctx, cancel := context.WithTimeout(t.Context(), time.Millisecond)
 		t.Cleanup(cancel)
+		<-ctx.Done()
 		repo := repoStep()
-		repo.Effect = func() error { <-ctx.Done(); return ctx.Err() }
+		repo.Err = ctx.Err()
 		g, _ := newTestGitHub(t, headStep(sameRepositoryHead), repo)
 		_, err := g.List(ctx, mustPR(t))
 		checkGHCallFailure(t, err, true, StopResponseRejected, "GitHub response rejected: repo view timed out")
