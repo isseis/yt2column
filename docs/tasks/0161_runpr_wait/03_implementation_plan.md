@@ -90,7 +90,7 @@
 
 ## 2. 実装ステップ
 
-各ステップの完了の条件は、そのステップのテストを含めて `make test` と `make lint` が通ることである。ステップごとに書くのは、それに加える条件だけである。テストを足すステップでは、確かめる対象を壊してテストが失敗することを確かめ、そのことをコミットのメッセージに書く（`CLAUDE.md` の「Testing Strategy」）。
+各ステップの完了の条件は、そのステップのテストを含めて `make test` と `make lint` が通ることである。そのため、ステップが足すテストは、そのステップかそれより前のステップが足す名前と振る舞いだけを使う。ステップごとに書くのは、それに加える条件だけである。テストを足すステップでは、確かめる対象を壊してテストが失敗することを確かめ、そのことをコミットのメッセージに書く（`CLAUDE.md` の「Testing Strategy」）。
 
 ### フェーズ 1: `internal/fixprguard` の部品
 
@@ -119,8 +119,8 @@
 
 -   **変更するファイル:** `internal/fixprguard/wait.go`、`internal/fixprguard/wait_test.go`、`internal/fixprguard/construction_test.go`
 -   [ ] `WaitItemValues`・`NewWaitItemValues`、`WaitBinding`・`NewWaitBinding`・`WaitBinding.Target` を足す。束ねた値の要約は、設計書 3.6 の「束ねた値の符号化」で求める。
--   [ ] `construction_test.go` の `restrictedConstructors` に、`WaitItemValues`・`WaitBinding` の行を足し、作れる関数を `New*` に限る。どちらも `usable()` を持つ。設計書 3.8 の `NewWaitBinding` と `NewWaitState` は誤りを返さないので、ゼロ値を渡されたときは、使えない値（`usable()` が偽）を返す。`DecodeWaitState` は使えない束ねた値に、そのための非公開の番兵を `ErrInvalidInput` と一緒に包んで返し、使えない `WaitState` はステップ 1-4・1-5 のとおり誤りか `stop-result` になる。2 つの型のフィールドは `restrictedFields` にも足し（`restrictedFieldOwners` にも型を足す）、読み書きできる関数を `New*` とその型のメソッドに限る（1.4 の決定 4）。ガードの自己テストの行も足す。
--   [ ] テスト `TestWaitZeroInputs` を足す。ゼロ値の `WaitItemValues` を渡した `NewWaitBinding` と、使えない束ねた値を渡した `NewWaitState` が、使えない値を返すこと（`NewWaitState` の値の `Token` が誤りを返すこと）、使えない束ねた値を渡した `DecodeWaitState` が上の番兵で拒否することを確かめる。
+-   [ ] `construction_test.go` の `restrictedConstructors` に、`WaitItemValues`・`WaitBinding` の行を足し、作れる関数を `New*` に限る。どちらも `usable()` を持つ。設計書 3.8 の `NewWaitBinding` は誤りを返さないので、ゼロ値の `WaitItemValues` を渡されたときは、使えない値（`usable()` が偽）を返す。使えない束ねた値を渡された `NewWaitState` と `DecodeWaitState` の扱いは、それらを足すステップ 1-4 で決める。2 つの型のフィールドは `restrictedFields` にも足し（`restrictedFieldOwners` にも型を足す）、読み書きできる関数を `New*` とその型のメソッドに限る（1.4 の決定 4）。ガードの自己テストの行も足す。
+-   [ ] テスト `TestWaitZeroInputs` を足す。ゼロ値の `WaitItemValues` を渡した `NewWaitBinding` が、使えない値を返すことを確かめる。`NewWaitState` と `DecodeWaitState` の確かめは、それらを足すステップ 1-4 でこのテストに足す。
 -   [ ] テスト `TestWaitBindingDigest` を足す。値の境だけが違う 2 つの束ねた値の要約が違うことを、設計書 7.1 の「束ねた値の符号化」の組（フラグの間で境が動いたもの、同じフラグの中で境が動いたもの、`--posted-request` のあるなし）で確かめる。
 
 #### ステップ 1-4: 待機の状態とトークン
@@ -129,11 +129,12 @@
 -   [ ] `WaitState` と、`NewWaitState`・`DecodeWaitState`・`AddElapsed`・`ListDue`・`Token` を足す（設計書 3.6・3.8）。待機の状態が持つものは設計書 3.6 の表のとおりで、呼び出しをまたがないもの（前に `list` を読んでからの経過、すぐに読み直した回数）はトークンに入れない。
 -   [ ] `DecodeWaitState` は、設計書 3.6 の「続きの呼び出しの検査」のすべてを行い、失敗を `ErrInvalidInput` にする。検査の規則ごとに非公開の番兵を持たせ、`ErrInvalidInput` と一緒に包む。テストは `errors.Is` で規則を見分ける。エラーの文は規則の名前を示し、トークンの値を含めない。
 -   [ ] トークンを復号する前に、トークンの全体が設計書 3.6 の文字（ASCII の英数字と `-`・`_`・`.`）だけから成ることを確かめる。base64url は `base64.RawURLEncoding.Strict()` で復号する。`Strict()` でも改行は読み飛ばされるので、先の文字の確かめで拒む。中身は `internal/strictjson` で読む。
--   [ ] `construction_test.go` の `restrictedConstructors` に `WaitState` の行を足し、作れる関数を `NewWaitState` と `DecodeWaitState` に限る。`WaitState` のフィールドは `restrictedFields` にも足し（`restrictedFieldOwners` にも `WaitState` を足す）、読み書きできる関数を `NewWaitState`・`DecodeWaitState` と `WaitState` のメソッドに限る。`JudgeWaitRound` とその補助の関数は、ステップ 1-5 で足す。`restrictedFields` はフィールドの名前でパッケージ全体を見るので、`WaitState` のフィールドには、ほかの構造体（ステップ 1-5 の `WaitRound`・`WaitDecision` を含む）と重ならない名前を付ける。`WaitState` も `usable()` を持ち、ゼロ値を渡された `Token`・`AddElapsed`・`ListDue` は使えない値として扱う。ガードの自己テストの行（フィールドの書き込みを含む）も足す。
+-   [ ] `construction_test.go` の `restrictedConstructors` に `WaitState` の行を足し、作れる関数を `NewWaitState` と `DecodeWaitState` に限る。`WaitState` のフィールドは `restrictedFields` にも足し（`restrictedFieldOwners` にも `WaitState` を足す）、読み書きできる関数を `NewWaitState`・`DecodeWaitState` と `WaitState` のメソッドに限る。`JudgeWaitRound` とその補助の関数は、ステップ 1-5 で足す。`restrictedFields` はフィールドの名前でパッケージ全体を見るので、`WaitState` のフィールドには、ほかの構造体（ステップ 1-5 の `WaitRound`・`WaitDecision` を含む）と重ならない名前を付ける。`WaitState` も `usable()` を持ち、ゼロ値を渡された `Token`・`AddElapsed`・`ListDue` は使えない値として扱う。設計書 3.8 の `NewWaitState` は誤りを返さないので、使えない束ねた値を渡されたときは、使えない `WaitState` を返す。使えない `WaitState` は、このステップとステップ 1-5 のとおり誤りか `stop-result` になる。`DecodeWaitState` は使えない束ねた値に、そのための非公開の番兵を `ErrInvalidInput` と一緒に包んで返す。ガードの自己テストの行（フィールドの書き込みを含む）も足す。
 -   [ ] `docs/dev/conventions/package_reference.md` の `internal/fixprguard` の行に、PR-1 で足す公開の名前と、設計書への参照を足す。
 -   [ ] テストを足す。
     -   `TestWaitStateToken`: 作ったトークンを戻すと同じ状態になること。トークンが ASCII の英数字と `-`・`_`・`.` だけから成ること。最も大きくなる状態（すべての続いた経過が走っていて、すべてのプロファイルが `--waiting-rows` にあり、投稿した依頼の状態があるもの）のトークンが 4096 バイト以下であること。ゼロ値の `WaitState` の `Token` が誤りを返すこと。
     -   `TestDecodeWaitStateRejects`: 設計書 3.6 の各検査に 1 つずつ当たるように壊したトークンが、その規則の番兵で拒否されること。中身を変える行は、要約（`check`）を計算し直して、要約の検査を通るようにする。要約の検査そのものは、1 文字を変えたトークンで確かめる。未来の始まりの時刻、累計の経過と時刻の差の許容（ちょうど 1 秒の差を受け付け、それを 1 ミリ秒超えると拒否する）、始まりの時刻と今の時刻が等しい場合、4096 バイトと 4097 バイトのトークン、改行を含むトークン、使わない末尾のビットが 0 でないトークン（中身の部分と要約の部分のそれぞれ）を含める。束ねた値の各要素の違い（項目の値は、1 つ変えたもの、足したもの、同じフラグの中で順を入れ替えたもの）も拒否すること（設計書 7.1 の「トークン」）。
+    -   `TestWaitZeroInputs`（ステップ 1-3 で足したテストに足す）: 使えない束ねた値を渡した `NewWaitState` が、使えない値を返すこと（`NewWaitState` の値の `Token` が誤りを返すこと）、使えない束ねた値を渡した `DecodeWaitState` が上の番兵で拒否すること。
     -   `TestWaitStateListDue`: 呼び出しの最初のラウンドと、前に `list` を読んでから 2 分の後の最初のラウンドでだけ `true` になること。2 分ちょうどと、それより短い経過を含める。
 
 ### PR-1 作成ポイント: wait state, token, and list parsing
@@ -218,7 +219,6 @@
 -   [ ] 利用ガイドの 5 章に、`TestGuideDescribesReviewerList` が求める `wait` の見出し（`` ### `wait ...` `` の形で、`--reviewer LOGIN ...` を含む）だけを足す。節の中身はステップ 3-1 で書く。
 -   [ ] テストを足す。
     -   `TestWaitUsageErrors`: 設計書 3.1 の「使い方の誤り」の各項目が、`gh` を一度も呼ばずに終了コード `2` になり、標準出力が空で、診断が当たった規則を示すこと（詳細のない `usage` だけの 1 行でないこと）。
-    -   `TestWaitResumeBinding`: 始まりの呼び出しが出力したトークンを渡す続きの呼び出しで、待つ対象・PR の番号・`--posted-request`・項目の値のフラグ（`--head`・`--reviewer`・`--observed-bot`・`--request`・`--review`・`--review-request`）のそれぞれを、値を変える・足す・境を動かす形で変えると、終了コード `2` になり、診断が束ねた値の規則を示すこと。足す形は、形の検査と値の検査の両方を通るものに限る（たとえば `--review` は対応する `--review-request` と一緒に足す）。足せないフラグ（`--head`、`chosen-review` の `--review` など）は足す形の行を持たない。待つ対象の違いは、`--review` を 1 つ渡した `reviews` の待機のトークンを `chosen-review` の続きに渡す形で確かめる。この行が当たる規則は、設計書 3.6 の検査の順で実装のときに決め、テストはその規則を確かめる。既知のスレッドの ID と確かめ済みの URL を変えても拒否しないこと（設計書 7.2 の「使い方の誤り」）。
 
 #### ステップ 2-4: ラウンドの繰り返し・出力・終了コード
 
@@ -237,6 +237,7 @@
     -   `TestWaitExitCodes`: `list` の止まる結果で終了コード `1` と、標準エラーのちょうど 1 行（`fixprguard: wait: list: <止まった種類>`）になること。上限で戻り、最後の `list` が読み直す対象の失敗のときは終了コード `0` で、`last.items.list` が止まる結果の形を持つこと。項目の読み取りが `ErrInvalidInput` を返したときの終了コード `2`。出力を書けないときの `failed`。
     -   `TestWaitOutputHasNoBody`: `TestPRStateOutputHasNoBody` と同じ目印（本文、CheckRun の `title`・`details_url`、`gh` の標準エラー）を入れた fake の応答で、どの戻る理由でも、標準出力・標準エラー・トークンの中身に目印が現れないこと。トークンの中身は、設計書 3.6 の形に従い、テストが base64url の部分を復号して読む。
     -   `TestWaitNoWrites`: `git` と `gitList` の fake を手順なし（`TestGhTargetEnvRejected` と同じ形）にして、`git` を一度も呼ばないこと。応答器の記録で、`gh` の呼び出しがどれも読み取りの形であること。呼び出しの前と後で、作業ディレクトリとホームディレクトリのファイルの一覧と中身が同じであること。
+    -   `TestWaitResumeBinding`: 始まりの呼び出しが出力したトークンを渡す続きの呼び出しで、待つ対象・PR の番号・`--posted-request`・項目の値のフラグ（`--head`・`--reviewer`・`--observed-bot`・`--request`・`--review`・`--review-request`）のそれぞれを、値を変える・足す・境を動かす形で変えると、終了コード `2` になり、診断が束ねた値の規則を示すこと。足す形は、形の検査と値の検査の両方を通るものに限る（たとえば `--review` は対応する `--review-request` と一緒に足す）。足せないフラグ（`--head`、`chosen-review` の `--review` など）は足す形の行を持たない。待つ対象の違いは、`--review` を 1 つ渡した `reviews` の待機のトークンを `chosen-review` の続きに渡す形で確かめる。この行が当たる規則は、設計書 3.6 の検査の順で実装のときに決め、テストはその規則を確かめる。既知のスレッドの ID と確かめ済みの URL を変えても拒否しないこと（設計書 7.2 の「使い方の誤り」）。
 
 ### フェーズ 3: 利用ガイドと値の表のテスト
 
@@ -389,7 +390,7 @@ PR-4 の自動送信を `hold` にするのは、PR-3 のマージの後、PR-4 
 | リスク | 影響 | 対策 |
 |---|---|---|
 | 判定の順序の誤りで、メンションの確認や止まる条件を失う | 外部の人のメンションを確かめずに進むか、止まるべき結果で待ち続ける | 判定を単独の PR（PR-2）にする。ステップ 1-5 のテストを、判定の順を入れ替える壊し方で確かめる |
-| トークンの検査の抜け | 書き換えや写し間違いを受け付け、上限や待機の始まりの状態が狂う | ステップ 1-4 の文字の確かめ・`Strict()`・`strictjson` と `TestDecodeWaitStateRejects`、ステップ 2-3 の `TestWaitResumeBinding` |
+| トークンの検査の抜け | 書き換えや写し間違いを受け付け、上限や待機の始まりの状態が狂う | ステップ 1-4 の文字の確かめ・`Strict()`・`strictjson` と `TestDecodeWaitStateRejects`、ステップ 2-4 の `TestWaitResumeBinding` |
 | `gh` の失敗の印で既存のサブコマンドの診断が変わる | 既存の手順が読む標準エラーの文が変わる | ステップ 1-1 で `Error()` の文を変えない形にし、`TestIsGHCallFailure` で文を比べる |
 | 1 回の呼び出しが 9 分の時間の上限を越える | 呼び出しが失敗として扱われ、`/runpr` が止まる | 7 分 30 秒の期限と `TestWaitLimitConstants`・`TestWaitCallLimitMidRead`。7.3 で所要時間を記録する |
 | `wait` の間、Herdr がワーカーを `idle` か `done` と示す | staff が待機中の pane に次のコマンドを送りうる（設計書 6.4 の前提が崩れる） | 7.3 の実地の確かめ。崩れたときは PR-4 をマージせず、決定の変更として扱う |
