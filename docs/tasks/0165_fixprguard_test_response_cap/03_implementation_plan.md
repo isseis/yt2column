@@ -108,9 +108,9 @@
   - `maxResponseBytes` を参照するのが、その宣言と、2 つの構築関数の中だけであること。
   - フィールド `responseCap` に値を入れる箇所（代入の左辺、複合リテラルのキー、キーのない `GitHub` の複合リテラル、アドレスの取得、増減の文）が、2 つの構築関数の中だけであり、入れる値が `maxResponseBytes` であること。
   - 5 つの受け手のない関数を呼ぶ箇所が、引数 `responseCap` の位置に、`.responseCap` の選択子か、囲む関数の引数 `responseCap` だけを渡すこと。識別子 `responseCap` を渡す箇所では、囲む関数の中で `responseCap` を新たに宣言していない（引数を隠していない）こと、引数 `responseCap` に値を入れ直していない（代入・増減・アドレスの取得をしていない）ことも確かめる。
-  - `maxResponseBytes` の宣言が `const` の宣言であり（`var` にすると、`//go:build test` のファイルの `init` で値を変えられる）、パッケージのファイル（`_test.go` と `test_helpers` で始まるファイルを除く）の中で 1 つだけであり（名前が `maxResponseBytes` の宣言は、関数の中のローカルの宣言〔定数・変数・短い変数宣言・関数の引数〕も数え、許すのはパッケージの水準の `const` の宣言 1 つだけとする。構築関数の中で同じ名前を宣言して定数を隠すと、1 つ目と 2 つ目の確かめが名前の綴りで通ってしまうためである）、そのファイルがビルドの制約の行（`//go:build` と、古い形の `// +build`）を持たないこと（要件 AC-05 の、定義がビルドタグで変わらないこと）。今の解析のループはコメントを読まない形（`parser.ParseFile` の mode `0`、`construction_test.go:318`）なので、共有するループは `parser.ParseComments` で解析するか、読み込んだソースのバイト列からビルドの行を読む。
+  - `maxResponseBytes` の宣言が `const` の宣言であり（`var` にすると、`//go:build test` のファイルの `init` で値を変えられる）、パッケージのファイル（`_test.go` と `test_helpers` で始まるファイルを除く）の中で 1 つだけであり（名前が `maxResponseBytes` の宣言は、関数の中で名前を新たに束縛するすべての形〔定数・変数・短い変数宣言・関数の引数と結果・`range` 句・型スイッチの束縛・関数リテラルの引数など〕も数え、許すのはパッケージの水準の `const` の宣言 1 つだけとする。形を列挙して数えるのでなく、その名前の識別子が束縛される箇所をすべて数える。構築関数の中で同じ名前を宣言して定数を隠すと、1 つ目と 2 つ目の確かめが名前の綴りで通ってしまうためである）、そのファイルがビルドの制約の行（`//go:build` と、古い形の `// +build`）を持たないこと（要件 AC-05 の、定義がビルドタグで変わらないこと）。今の解析のループはコメントを読まない形（`parser.ParseFile` の mode `0`、`construction_test.go:318`）なので、共有するループは `parser.ParseComments` で解析するか、読み込んだソースのバイト列からビルドの行を読む。
 - [ ] 調べたファイルが 0 のとき、または 2 つの構築関数が見つからないときは、テストを失敗させる（何も調べずに通らないようにする）。
-- [ ] 4 つの確かめのそれぞれについて、本番のコードを一時的に壊すと失敗することを確かめ、コミットメッセージに書く。壊し方は、本番の関数に `maxResponseBytes` の参照を足す、構築関数の外で `responseCap` に代入する、`graphqlData` の呼び出しにリテラルを渡す、`//go:build` の行を持つファイルに `maxResponseBytes` の宣言を移す（`-tags test` のビルドが通るよう、`//go:build test` などにする）、`NewGitHubWithoutReviewer` の中で同じ名前の `maxResponseBytes` をローカルに宣言し、その値を `responseCap` に入れる、とする。
+- [ ] 4 つの確かめのそれぞれについて、本番のコードを一時的に壊すと失敗することを確かめ、コミットメッセージに書く。壊し方は、本番の関数に `maxResponseBytes` の参照を足す、構築関数の外で `responseCap` に代入する、`graphqlData` の呼び出しにリテラルを渡す、`//go:build` の行を持つファイルに `maxResponseBytes` の宣言を移す（`-tags test` のビルドが通るよう、`//go:build test` などにする）、`NewGitHubWithoutReviewer` の中で同じ名前の `maxResponseBytes` をローカルに宣言し、その値を `responseCap` に入れる（短い変数宣言の形と `range` 句の形のそれぞれ）、とする。
 
 **完了の条件:** `make test` と `make lint` が通る。
 
@@ -200,7 +200,7 @@
   - `setResponseCap` を呼ぶのが、ステップ 3-2 の小さい上限の `GitHub` を作る補助と `TestSetResponseCap` だけであること。
   - テストのファイルで `responseCap` に値を入れる箇所が、`setResponseCap` の中だけであること。
   - 設計 §3.6 の語（`maxResponseBytes`、`16 << 20` とその書き方の違い、`1 << 24`、`16777216`、`16 * 1024 * 1024`）の出現が、許す使い方に限られること。許す使い方は、上限を引数として渡す使い方（ステップ 1-2 の 2 か所と `TestSetResponseCap`）、`setResponseCap` の中の範囲の検査、`TestProductionResponseSizeCap` の入力、`TestResponseCapSources` が識別子の名前として書く文字列リテラル `"maxResponseBytes"` である。`//` で始まるコメントの行は調べない（コードの行の末尾のコメントは調べる対象に残る）。
-  - 設計 §3.6 の、上限の大きさを受け取る補助（`padded`・`paddedPullBody`）の呼び出しが、大きさを `testResponseCap` か `maxLimitsBodyBytes` から作ること（`TestProductionResponseSizeCap` の中を除く）。語の検索は、16 MiB を作るすべての式（たとえば `testResponseCap` を何倍かにした式）を見つけるものではない。ステップ 4-1 の `test-lines` は語を含む行を許し、AC-10 の計測にはしきい値がないので、残りを機械で見つける確かめはない。残りは PR のレビューで見る。
+  - 設計 §3.6 の、上限の大きさを受け取る補助（`padded`・`paddedPullBody`）の呼び出しが、大きさを `testResponseCap` か `maxLimitsBodyBytes` から作ること（`TestProductionResponseSizeCap` の中を除く）。語の検索は、16 MiB を作るすべての式（たとえば `testResponseCap` を何倍かにした式）を見つけるものではない。ステップ 4-1 の `test-lines` は語を含む行を許し、AC-10 の計測にはしきい値がないので、残りを機械で見つける確かめはない。残りは PR のレビューで見る。これは、承認済みの設計が AC-09 の確かめを語の検索（設計 §3.6・§7.4）と決めたことによる限界であり、本書で新たに決めたことではない。§7.1 の AC-09 の行にもこの限界を書く。
 - [ ] 許さない出現を見つけたときは、その箇所を表示して失敗する。
 
 #### ステップ 4-3：計測のスクリプト（AC-10）
@@ -211,7 +211,7 @@
   - 前のコミットを `git archive` で、出力のディレクトリの下に `mktemp -d` で作ったディレクトリに展開し、前と後の木のそれぞれで、`go test -c -tags test` により `-race` 付きと `-race` なしのテストのバイナリを作る。
   - 4 つのバイナリを、それを作った木の `internal/fixprguard` を作業ディレクトリにして、`/usr/bin/time -l` の下で走らせる。1 巡は「前の `-race` 付き、後の `-race` 付き、前の `-race` なし、後の `-race` なし」の順で、これを 3 巡する。テストのバイナリが `0` 以外で終わったときは止まる。
   - 回ごとの最大常駐サイズと実時間、前と後のコミット、ビルドと実行のコマンドの行、それぞれの木での `go version`、`PATH` で最初に見つかる `git` の場所、OS と機械を出力する。
-  - 出力のディレクトリは、存在を確かめたうえで `cd` と `pwd -P` により絶対の物理パスに直し、作業ツリーの中かの判定、`mktemp -d` の場所、消す処理のすべてでその絶対パスを使う。作業ツリーの根も `pwd -P` で直して比べる（相対パスやシンボリックリンクで与えても、判定と消す先が外れないようにする）。
+  - 出力のディレクトリは、存在を確かめたうえで、`CDPATH` を空にした `cd -P --` と `pwd -P` により絶対の物理パスに直し、作業ツリーの中かの判定、`mktemp -d` の場所、消す処理のすべてでその絶対パスを使う。作業ツリーの中かの判定は、文字列の前方一致でなく、出力のディレクトリから親を 1 つずつたどり、作業ツリーの根と同じディレクトリか（`test -ef`）で比べる（相対パス、シンボリックリンク、大文字と小文字の違い、`/System/Volumes/Data` のファームリンクで与えても、判定が外れないようにする）。
   - 出力のディレクトリが作業ツリーの中にあれば止まる。`mktemp -d` が失敗するか、出力のディレクトリの下の空でないパスを返さなければ止まる。消す処理は、`mktemp -d` が成功した後に初めて有効にする。
   - 終わったとき（途中で止まったときを含む）、スクリプトが `mktemp -d` で作ったディレクトリだけを消す（出力の記録は残す）。
 
@@ -303,7 +303,7 @@ M1 は M3 より先に入れる（設計 §8）。本番のコードの変更だ
 | AC-06 | diff | `_checks/diff_scope.sh` の `file-list`・`production-lines`（§7.2） | フェーズ 1 |
 | AC-07 | diff | `_checks/diff_scope.sh` の `file-list`・`test-names-kept`・`test-lines`（§7.2） | ステップ 3-2 |
 | AC-08 | test | `internal/fixprguard/threads_test.go::TestProductionResponseSizeCap` | ステップ 3-1 |
-| AC-09 | static | `_checks/test_scope.sh` の `size-words`（§7.2） | ステップ 3-2・4-2 |
+| AC-09 | static | `_checks/test_scope.sh` の `size-words`（§7.2）。語の検索が見つけない 16 MiB の式は PR のレビューで読む（ステップ 4-2） | ステップ 3-2・4-2 |
 | AC-10 | manual | `_checks/measure.sh` の出力を §7.3 に記録し、PR のレビューで読む | ステップ 4-3・4-4 |
 
 `diff_scope.sh` と `test_scope.sh` の出力は、実行の後、`/runplan` がここに両方のコミット ID とともに書く。
@@ -342,7 +342,7 @@ M1 は M3 より先に入れる（設計 §8）。本番のコードの変更だ
   - `clean-tree`: 作業ツリーに変更がない。
   - `test-exit`: どのテストのバイナリも `0` で終わった。
   - `record-format`: `/usr/bin/time -l` の出力から、最大常駐サイズと実時間を読めた。
-  - `out-dir`: 物理パスに直した出力のディレクトリが作業ツリーの外にある（相対パスとシンボリックリンクで与えたときを含む）。
+  - `out-dir`: 物理パスに直した出力のディレクトリが作業ツリーの外にある。作業ツリーの中のディレクトリを、相対パス、シンボリックリンク、大文字と小文字を変えた綴り、`/System/Volumes/Data` から始まるパス、`CDPATH` を設定したうえでの相対パスのそれぞれで与えて、止まることを確かめる。
   - `cleanup`: 終わった後（途中で止まったときを含む）に、`mktemp -d` で作ったディレクトリが残らず、それ以外のパスを消さない。
 - **予定の実行:** PR を作る前、`diff_scope.sh` と `test_scope.sh` の記録をコミットした後。人が空いた状態を確かめた後に、`/runplan` のエージェントが走らせる。
 - **壊しの記録:** （`/runplan` が書く）
