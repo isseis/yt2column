@@ -604,8 +604,9 @@ func (s WaitState) usable() bool { return s.stateBinding.usable() }
 
 // AddElapsed adds in-call time to the cumulative elapsed time, to every
 // running streak, and to the time since this call last read list. wait
-// calls it before each judgment and before Token. An unusable state and a
-// negative d are left as they are.
+// calls it before each judgment, before ListDue, and before Token, each
+// time with the in-call time since its previous call. An unusable state and
+// a negative d are left as they are.
 func (s *WaitState) AddElapsed(d time.Duration) {
 	if !s.usable() || d < 0 {
 		return
@@ -633,7 +634,9 @@ func (s *WaitState) streaks() []*waitStreak {
 // ListDue reports whether the next round of a ci wait reads list: the first
 // round of the call, or the first after two minutes of in-call time since
 // this call last read list. wait calls it once per round and reads list
-// when it reports true, so a true answer starts the two minutes again. An
+// when it reports true, so a true answer starts the two minutes again. It
+// counts only the time AddElapsed added, so wait adds the time up to the
+// round's start first; otherwise each read comes one wait interval late. An
 // unusable state reports false.
 func (s *WaitState) ListDue() bool {
 	if !s.usable() || (s.stateListRead && s.stateSinceList < waitListInterval) {
