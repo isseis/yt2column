@@ -83,7 +83,7 @@
     -   理由: 設計書 8 章の求めの目的は、利用者が入れ直すツールに、呼び出しの形と出力とトークンの検査がそろって入ることである。PR-1 と PR-2 の部品は利用者に届かないので、この目的を損なわない。トークンの形は、PR-3 のマージまでは変えてよい。
     -   ADR: なし。
 4.  **型の作り方は、既存のガードに足して守る（人に問わずに決めた）:** 新しい型をリーフパッケージに移さず、`construction_test.go` の表に足す。守り方は型ごとに、ステップ 1-2〜1-5 のとおりにする。
-    -   理由: 作れる関数を限る守り方は、`internal/fixprguard` の他の型（`BaseHead`・`RelayToken` など）とそろえる。フィールドまで限るのは、作った後に `JudgeWaitRound` が書き換える `WaitState` だけにする。ほかの新しい型は、作った後に書き換える関数がない。`WaitState` を変える `JudgeWaitRound` は、`ReviewProfile` などの同じパッケージの型を使うので、リーフパッケージに分けにくい。
+    -   理由: 作れる関数とフィールドを読み書きできる関数の両方を限る守り方は、`internal/fixprguard` の他の型（`BaseHead`・`RelayToken`・`Reviewers` など）とそろえる。これらの型は作った後に書き換える関数を持たないが、フィールドも限っている。フィールドを限ると、同じ名前のフィールドを持つ別の構造体を宣言できなくなり、同じ形の構造体からの変換で `New*`・`Parse*` を迂回することも防げる。そこで、フィールドを持つ新しい構造体（`RequestID`・`KnownThreads`・`ApprovedURLs`・`WaitItemValues`・`WaitBinding`・`WaitState`）はどれもフィールドを限る。`WaitState` を変える `JudgeWaitRound` は、`ReviewProfile` などの同じパッケージの型を使うので、リーフパッケージに分けにくい。
     -   ADR: なし。
 
 ---
@@ -109,7 +109,7 @@
 -   [ ] PR-1 で足す公開の名前は、PR-1 のテストが呼ぶものに限る。`make deadcode`（`runplan.md` が実行する）は、テストからも届かない公開の関数を報告するためである。
 -   [ ] `RequestID` と `ParseRequestID` を足す（設計書 3.1 の `--posted-request`）。
 -   [ ] `KnownThreads`・`ApprovedURLs` と、`ParseKnownThreads`・`ParseApprovedURLs`・`ParseWaitingRows`、`WaitLists` を足す（設計書 3.1 の一覧のフラグ）。
--   [ ] `construction_test.go` の `restrictedConstructors` に、`RequestID`・`KnownThreads`・`ApprovedURLs` の行を足し、作れる関数を `Parse*` に限る。`KnownThreads` と `ApprovedURLs` は、ゼロ値が空の一覧で意味が正しいので、`zeroLiteralAllowed` にも足す。`--posted-request` を渡さなかったことは、`NewWaitBinding` の `posted` が `nil` であることで表す（設計書 3.8）。そのため `RequestID` のゼロ値に意味はなく、`RequestID` は `usable()` を持ってゼロ値を拒む。ガードの自己テストの行（`reviewers_*` と同じ形）を、型ごとに 1 つ以上足す。
+-   [ ] `construction_test.go` の `restrictedConstructors` に、`RequestID`・`KnownThreads`・`ApprovedURLs` の行を足し、作れる関数を `Parse*` に限る。`KnownThreads` と `ApprovedURLs` は、ゼロ値が空の一覧で意味が正しいので、`zeroLiteralAllowed` にも足す。`--posted-request` を渡さなかったことは、`NewWaitBinding` の `posted` が `nil` であることで表す（設計書 3.8）。そのため `RequestID` のゼロ値に意味はなく、`RequestID` は `usable()` を持ってゼロ値を拒む。3 つの型のフィールドは `restrictedFields` にも足し（`restrictedFieldOwners` にも型を足す）、読み書きできる関数を `Parse*` とその型のメソッドに限る（1.4 の決定 4）。ガードの自己テストの行（`reviewers_*` と同じ形）を、型ごとに 1 つ以上足す。
 -   [ ] テストを足す。
     -   `TestWaitEnums`: 各列挙の値の一覧の関数が返すすべての値の名前と、ゼロ値の扱い（`WaitTarget` のゼロ値は名前を持たない、`WaitReturn` のゼロ値は `stop-result`）。
     -   `TestParseRequestID`: 受け付ける形と、先頭の `0`・符号・`int64` の範囲の外を拒否すること。境の値（`int64` の最大と、その次）を含める。
@@ -119,7 +119,8 @@
 
 -   **変更するファイル:** `internal/fixprguard/wait.go`、`internal/fixprguard/wait_test.go`、`internal/fixprguard/construction_test.go`
 -   [ ] `WaitItemValues`・`NewWaitItemValues`、`WaitBinding`・`NewWaitBinding`・`WaitBinding.Target` を足す。束ねた値の要約は、設計書 3.6 の「束ねた値の符号化」で求める。
--   [ ] `construction_test.go` の `restrictedConstructors` に、`WaitItemValues`・`WaitBinding` の行を足し、作れる関数を `New*` に限る。どちらも `usable()` を持つ。設計書 3.8 の `NewWaitBinding` と `NewWaitState` は誤りを返さないので、ゼロ値を渡されたときは、使えない値（`usable()` が偽）を返す。`DecodeWaitState` は使えない束ねた値に `ErrInvalidInput` を返し、使えない `WaitState` はステップ 1-4・1-5 のとおり誤りか `stop-result` になる。ガードの自己テストの行も足す。
+-   [ ] `construction_test.go` の `restrictedConstructors` に、`WaitItemValues`・`WaitBinding` の行を足し、作れる関数を `New*` に限る。どちらも `usable()` を持つ。設計書 3.8 の `NewWaitBinding` と `NewWaitState` は誤りを返さないので、ゼロ値を渡されたときは、使えない値（`usable()` が偽）を返す。`DecodeWaitState` は使えない束ねた値に、そのための非公開の番兵を `ErrInvalidInput` と一緒に包んで返し、使えない `WaitState` はステップ 1-4・1-5 のとおり誤りか `stop-result` になる。2 つの型のフィールドは `restrictedFields` にも足し（`restrictedFieldOwners` にも型を足す）、読み書きできる関数を `New*` とその型のメソッドに限る（1.4 の決定 4）。ガードの自己テストの行も足す。
+-   [ ] テスト `TestWaitZeroInputs` を足す。ゼロ値の `WaitItemValues` を渡した `NewWaitBinding` と、使えない束ねた値を渡した `NewWaitState` が、使えない値を返すこと（`NewWaitState` の値の `Token` が誤りを返すこと）、使えない束ねた値を渡した `DecodeWaitState` が上の番兵で拒否することを確かめる。
 -   [ ] テスト `TestWaitBindingDigest` を足す。値の境だけが違う 2 つの束ねた値の要約が違うことを、設計書 7.1 の「束ねた値の符号化」の組（フラグの間で境が動いたもの、同じフラグの中で境が動いたもの、`--posted-request` のあるなし）で確かめる。
 
 #### ステップ 1-4: 待機の状態とトークン
@@ -458,7 +459,7 @@ PR-4 の自動送信を `hold` にするのは、PR-3 のマージの後、PR-4 
 
 ### 7.2 一時的なスクリプト
 
-`requirements_process.md` の「Temporary scripts (`_checks/`)」と「`diff` verification」に従う。どちらのスクリプトもシェルで書き、テストはコミットしない。各確かめは、少なくとも 1 つの壊し方で失敗すること。出力と、merge-base と比べるコミットの ID は、下の「AC ごとの検証の記録」に書き、実行の記録はその記録を指す。
+`requirements_process.md` の「Temporary scripts (`_checks/`)」と「`diff` verification」に従う。どちらのスクリプトもシェルで書き、テストはコミットしない。各確かめは、少なくとも 1 つの壊し方で失敗すること。出力と 2 つのコミットの ID（merge-base と、それと比べるコミット）は、下の「AC ごとの検証の記録」に書き、実行の記録はその記録を指す。
 
 **一時的なスクリプトの記録（`ac26_diff.sh`）:**
 
@@ -479,15 +480,15 @@ PR-4 の自動送信を `hold` にするのは、PR-3 のマージの後、PR-4 
 -   **スクリプト:** `docs/tasks/0161_runpr_wait/_checks/ac30_32_diff.sh`。目的は、merge-base と比べるコミットの差分で、プロトコル番号と既存のテストの期待が変わっていないことを確かめることである。確かめる AC は AC-30 と AC-32 である。`types.go` もテストもコードなので、差分を読む形（文書の小さな変更のためのもの）ではなく、スクリプトにする。
 -   **確かめ:**
     -   `protocol-unchanged`: `internal/fixprguard/types.go` の差分に、`const Protocol` の行を消す行も足す行もない。
-    -   `tests-unchanged`: 要件書 AC-32 が守る既存のサブコマンドの期待を持つ `cmd/fixprguard/pr_state_test.go` と `cmd/fixprguard/main_test.go` の差分で、各 hunk の消した行が、同じ hunk の足した行と順に 1 対 1 で対応し、空白を除いて同じ中身である（行の揃え直しだけである）。そうでない消した行があれば、そのファイルと hunk の範囲を出力して失敗する。確かめのほかに、merge-base にあるテストの関数の中に行を足した hunk の範囲を出力する。この出力は、期待を弱める行（`t.Skip` など）がないかを PR のレビューで読む材料である。`wait` のテストが使う補助の関数をこの 2 つのファイルで書き換えず、広げる必要があれば新しい補助を `wait_test.go` か `test_helpers_wait.go` に足す。ほかのテストのファイル（`docs_test.go`・`construction_test.go`・`github_test.go` など）の差分は、PR のレビューで読む。
+    -   `tests-unchanged`: 要件書 AC-32 が守る既存のサブコマンドの期待を持つ `cmd/fixprguard/pr_state_test.go` と `cmd/fixprguard/main_test.go` の差分で、各 hunk の消した行が、同じ hunk の足した行と順に 1 対 1 で対応し、行頭と行末の空白を除いて同じ中身である（行の揃え直しだけである。行の中の空白の違いは中身の違いとする）。そうでない消した行があれば、そのファイルと hunk の範囲を出力して失敗する。確かめのほかに、merge-base にある関数（テストの関数に限らず、補助の関数も含む）の中に行を足した hunk の範囲と、新しい `TestMain` か `init` を足した hunk の範囲を出力する。この出力は、期待を弱める行（`t.Skip`、補助の関数の早い `return` など）がないかを PR のレビューで読む材料である。`wait` のテストが使う補助の関数をこの 2 つのファイルで書き換えず、広げる必要があれば新しい補助を `wait_test.go` か `test_helpers_wait.go` に足す。ほかのテストのファイル（`docs_test.go`・`construction_test.go`・`github_test.go` など）の差分は、PR のレビューで読む。
 -   **予定の実行:** PR-1・PR-2・PR-3 のそれぞれで、PR を作る前に（`/runplan` が実行する）。PR のレビューの修正でこれらのファイルが変わったときは、その修正をした `/fixpr` のラウンドが再び実行し、記録を別のコミットにする。
 -   **破壊の記録:** （`/runplan` が記入する）
 -   **実行の記録:** （実行した者が記入する。PR ごとの日付と、AC-30・AC-32 の検証の記録を指す）
 
 **AC ごとの検証の記録:**
 
--   AC-26（PR-4）: （実行した者が記入する。出力、merge-base と比べるコミットの ID、渡した行番号）
--   AC-30・AC-32（PR-1・PR-2・PR-3 のそれぞれ。PR の行の下に分ける）: （実行した者が記入する。出力、merge-base と比べるコミットの ID）
+-   AC-26（PR-4）: （実行した者が記入する。出力、merge-base のコミットの ID、それと比べるコミットの ID、渡した行番号）
+-   AC-30・AC-32（PR-1・PR-2・PR-3 のそれぞれ。PR の行の下に分ける）: （実行した者が記入する。出力、merge-base のコミットの ID、それと比べるコミットの ID）
 
 ### 7.3 実地の確かめ（PR-4 の `/runpr` で行う）
 
