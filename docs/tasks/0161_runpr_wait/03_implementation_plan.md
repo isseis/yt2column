@@ -489,11 +489,20 @@ PR-4 の自動送信を `hold` にするのは、PR-3 のマージの後、PR-4 
     -   確かめでない出力: `main_test.go` の `t.Helper()` の行の字下げだけを変えたときは、`tests-unchanged: PASS`（終了コード `0`）で、各 hunk を `added-in-function` として出力した。`sameJSON` の中に `t.Skip()` を足し、`main_test.go` に `TestMain` を足したときは、`added-in-function: cmd/fixprguard/pr_state_test.go -317,0 +318` と `added-TestMain-or-init: cmd/fixprguard/main_test.go -2387,0 +2388,2` を出力した。
     -   引数が 1 つのとき、`<upstream>` がコミットでないとき、2 つの引数を入れ替えて比べるコミットが merge-base になるときは、終了コード `2` だった。
 -   **実行の記録:** （実行した者が記入する。PR ごとの日付と、AC-30・AC-32 の検証の記録を指す）
+    -   PR-1: 2026-12-17 に、スクリプトの最後の変更（`6aedbfd7e96dec881a299d6295db425282101719`）の後のコミット `5a1445b0b71d5285fa6b033c1d177675a7102f81` を比べた。2 つの確かめとも `PASS` で、終了コードは `0` だった。出力は下の「AC ごとの検証の記録」の AC-30・AC-32 の PR-1 の行にある。
 
 **AC ごとの検証の記録:**
 
 -   AC-26（PR-4）: （実行した者が記入する。出力、merge-base のコミットの ID、それと比べるコミットの ID、渡した行番号）
 -   AC-30・AC-32（PR-1・PR-2・PR-3 のそれぞれ。PR の行の下に分ける）: （実行した者が記入する。出力、merge-base のコミットの ID、それと比べるコミットの ID）
+    -   PR-1: merge-base は `9fe955ed11a57cc8d36b5734c26be9036c2c100f`、比べたコミットは `5a1445b0b71d5285fa6b033c1d177675a7102f81` である。出力は次のとおりで、終了コードは `0` だった。
+
+        ```text
+        merge-base: 9fe955ed11a57cc8d36b5734c26be9036c2c100f
+        compared: 5a1445b0b71d5285fa6b033c1d177675a7102f81
+        protocol-unchanged: PASS
+        tests-unchanged: PASS
+        ```
 
 ### 7.3 実地の確かめ（PR-4 の `/runpr` で行う）
 
