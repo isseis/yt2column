@@ -17,7 +17,7 @@ func writeFile(t *testing.T, name, content string) {
 	if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(name, []byte(content), 0o600); err != nil {
+	if err := os.WriteFile(name, []byte(content), 0o600); err != nil { //nolint:gosec // test helper: the caller passes a path inside t.TempDir()
 		t.Fatal(err)
 	}
 }
