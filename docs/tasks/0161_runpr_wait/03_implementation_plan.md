@@ -118,10 +118,10 @@
 #### ステップ 1-3: 束ねた値
 
 -   **変更するファイル:** `internal/fixprguard/wait.go`、`internal/fixprguard/wait_test.go`、`internal/fixprguard/construction_test.go`
--   [ ] `WaitItemValues`・`NewWaitItemValues`、`WaitBinding`・`NewWaitBinding`・`WaitBinding.Target` を足す。束ねた値の要約は、設計書 3.6 の「束ねた値の符号化」で求める。
--   [ ] `construction_test.go` の `restrictedConstructors` に、`WaitItemValues`・`WaitBinding` の行を足し、作れる関数を `New*` に限る。どちらも `usable()` を持つ。設計書 3.8 の `NewWaitBinding` は誤りを返さないので、ゼロ値の `WaitItemValues` を渡されたときは、使えない値（`usable()` が偽）を返す。使えない束ねた値を渡された `NewWaitState` と `DecodeWaitState` の扱いは、それらを足すステップ 1-4 で決める。2 つの型のフィールドは `restrictedFields` にも足し（`restrictedFieldOwners` にも型を足す）、読み書きできる関数を `New*` とその型のメソッドに限る（1.4 の決定 4）。ガードの自己テストの行も足す。
--   [ ] テスト `TestWaitZeroInputs` を足す。ゼロ値の `WaitItemValues` を渡した `NewWaitBinding` が、使えない値を返すことを確かめる。`NewWaitState` と `DecodeWaitState` の確かめは、それらを足すステップ 1-4 でこのテストに足す。
--   [ ] テスト `TestWaitBindingDigest` を足す。値の境だけが違う 2 つの束ねた値の要約が違うことを、設計書 7.1 の「束ねた値の符号化」の組（フラグの間で境が動いたもの、同じフラグの中で境が動いたもの、`--posted-request` のあるなし）で確かめる。
+-   [x] `WaitItemValues`・`NewWaitItemValues`、`WaitBinding`・`NewWaitBinding`・`WaitBinding.Target` を足す。束ねた値の要約は、設計書 3.6 の「束ねた値の符号化」で求める。
+-   [x] `construction_test.go` の `restrictedConstructors` に、`WaitItemValues`・`WaitBinding` の行を足し、作れる関数を `New*` に限る。どちらも `usable()` を持つ。設計書 3.8 の `NewWaitBinding` は誤りを返さないので、ゼロ値の `WaitItemValues` を渡されたときは、使えない値（`usable()` が偽）を返す。使えない束ねた値を渡された `NewWaitState` と `DecodeWaitState` の扱いは、それらを足すステップ 1-4 で決める。2 つの型のフィールドは `restrictedFields` にも足し（`restrictedFieldOwners` にも型を足す）、読み書きできる関数を `New*` とその型のメソッドに限る（1.4 の決定 4）。ガードの自己テストの行も足す。
+-   [x] テスト `TestWaitZeroInputs` を足す。ゼロ値の `WaitItemValues` を渡した `NewWaitBinding` が、使えない値を返すことを確かめる。`NewWaitState` と `DecodeWaitState` の確かめは、それらを足すステップ 1-4 でこのテストに足す。
+-   [x] テスト `TestWaitBindingDigest` を足す。値の境だけが違う 2 つの束ねた値の要約が違うことを、設計書 7.1 の「束ねた値の符号化」の組（フラグの間で境が動いたもの、同じフラグの中で境が動いたもの、`--posted-request` のあるなし）で確かめる。
 
 #### ステップ 1-4: 待機の状態とトークン
 

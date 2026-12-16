@@ -1,8 +1,11 @@
 package fixprguard
 
 import (
+	"crypto/sha256"
+	"encoding/binary"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -323,3 +326,101 @@ func splitWaitList(flag, value string, maxCount int) ([]string, error) {
 	}
 	return elements, nil
 }
+
+// WaitItemValues are the checked item values in the order given on the
+// command line. Only the binding digest reads them. The zero value is not
+// usable; only NewWaitItemValues builds one.
+type WaitItemValues struct {
+	itemsBuilt bool
+	itemHead   string
+	// itemLists holds --reviewer, --observed-bot, --request, --review, and
+	// --review-request, in that order.
+	itemLists [5][]string
+}
+
+// NewWaitItemValues builds the item values from the values of --head,
+// --reviewer, --observed-bot, --request, --review, and --review-request,
+// each flag's values in the order given, after cmd/fixprguard checked them
+// as pr-state does. A flag the target does not take is empty.
+func NewWaitItemValues(head string, reviewer, observedBot, request, review, reviewRequest []string) WaitItemValues {
+	return WaitItemValues{
+		itemsBuilt: true,
+		itemHead:   head,
+		itemLists: [5][]string{
+			slices.Clone(reviewer), slices.Clone(observedBot), slices.Clone(request),
+			slices.Clone(review), slices.Clone(reviewRequest),
+		},
+	}
+}
+
+func (v WaitItemValues) usable() bool { return v.itemsBuilt }
+
+// appendEncoding appends the six flags in their fixed order. Each flag is
+// its value count, then each value prefixed with its byte length, both as
+// fixed-width integers, so no byte a value holds can move a boundary. An
+// empty --head is a flag with no value.
+//
+// Contract: two item values encode to the same bytes only when every flag
+// holds the same values in the same order.
+func (v WaitItemValues) appendEncoding(buf []byte) []byte {
+	var head []string
+	if v.itemHead != "" {
+		head = []string{v.itemHead}
+	}
+	buf = appendWaitStrings(buf, head)
+	for _, values := range v.itemLists {
+		buf = appendWaitStrings(buf, values)
+	}
+	return buf
+}
+
+func appendWaitStrings(buf []byte, values []string) []byte {
+	buf = binary.BigEndian.AppendUint64(buf, uint64(len(values)))
+	for _, s := range values {
+		buf = binary.BigEndian.AppendUint64(buf, uint64(len(s)))
+		buf = append(buf, s...)
+	}
+	return buf
+}
+
+// WaitBinding is what a wait is bound to: the target, the PR, the item
+// values, and the posted request ID, kept as the digest of their encoding.
+// A continuation whose binding differs from its token's is ErrInvalidInput.
+// The zero value is not usable; only NewWaitBinding builds one.
+type WaitBinding struct {
+	bindTarget WaitTarget
+	bindDigest [sha256.Size]byte
+}
+
+// NewWaitBinding builds a binding from checked values. posted is nil when
+// --posted-request is absent. An undeclared target, an unusable PR number,
+// item values, or posted request ID give an unusable binding.
+//
+// Contract: the digest covers the target, the PR number, every item value
+// with its flag and position, and whether and which request ID was posted,
+// in an encoding whose element boundaries no value can move.
+func NewWaitBinding(target WaitTarget, pr PRNumber, items WaitItemValues, posted *RequestID) WaitBinding {
+	name, err := target.MarshalText()
+	if err != nil || !pr.usable() || !items.usable() || (posted != nil && !posted.usable()) {
+		return WaitBinding{}
+	}
+	// The target and the PR number are one value each, and the posted
+	// request ID is a list of none or one, so its absence and an ID differ.
+	buf := appendWaitStrings(nil, []string{string(name)})
+	buf = appendWaitStrings(buf, []string{pr.String()})
+	buf = items.appendEncoding(buf)
+	var postedValue []string
+	if posted != nil {
+		postedValue = []string{strconv.FormatInt(posted.number(), 10)}
+	}
+	buf = appendWaitStrings(buf, postedValue)
+	return WaitBinding{bindTarget: target, bindDigest: sha256.Sum256(buf)}
+}
+
+func (b WaitBinding) usable() bool { return b.bindTarget != 0 }
+
+// Target returns the target the binding names; the zero value names none.
+func (b WaitBinding) Target() WaitTarget { return b.bindTarget }
+
+// digest is the SHA-256 of the binding's encoding.
+func (b WaitBinding) digest() [sha256.Size]byte { return b.bindDigest }

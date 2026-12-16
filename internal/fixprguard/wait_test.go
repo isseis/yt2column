@@ -5,6 +5,7 @@ package fixprguard
 import (
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -195,5 +196,106 @@ func TestParseWaitLists(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestWaitZeroInputs checks that a zero or unusable input gives an unusable
+// value rather than one bound to nothing.
+func TestWaitZeroInputs(t *testing.T) {
+	t.Parallel()
+	pr := mustPR(t)
+	items := NewWaitItemValues("", nil, nil, nil, nil, nil)
+	var zeroID RequestID
+	for _, tc := range []struct {
+		name string
+		b    WaitBinding
+	}{
+		{"zero_items", NewWaitBinding(WaitTargetCI, pr, WaitItemValues{}, nil)},
+		{"zero_target", NewWaitBinding(0, pr, items, nil)},
+		{"unknown_target", NewWaitBinding(WaitTargetChosenReview+1, pr, items, nil)},
+		{"zero_pr", NewWaitBinding(WaitTargetCI, PRNumber{}, items, nil)},
+		{"zero_posted", NewWaitBinding(WaitTargetChosenReview, pr, items, &zeroID)},
+	} {
+		if tc.b.usable() || tc.b.Target() != 0 {
+			t.Errorf("%s: binding usable = %v, target = %v; want unusable with no target", tc.name, tc.b.usable(), tc.b.Target())
+		}
+	}
+	if b := NewWaitBinding(WaitTargetReviews, pr, items, nil); !b.usable() || b.Target() != WaitTargetReviews {
+		t.Errorf("checked inputs: binding usable = %v, target = %v; want usable reviews", b.usable(), b.Target())
+	}
+}
+
+// TestWaitBindingDigest checks that two bindings whose values differ only
+// where one element ends and the next begins have different digests, and
+// that a binding built twice from the same values has the same one.
+func TestWaitBindingDigest(t *testing.T) {
+	t.Parallel()
+	pr := mustPR(t)
+	id := func(t *testing.T, s string) *RequestID {
+		t.Helper()
+		r, err := ParseRequestID(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &r
+	}
+	type flags struct{ reviewer, observedBot, request, review, reviewRequest []string }
+	bind := func(target WaitTarget, f flags, posted *RequestID) WaitBinding {
+		return NewWaitBinding(target, pr, NewWaitItemValues("", f.reviewer, f.observedBot, f.request, f.review, f.reviewRequest), posted)
+	}
+	reviews := func(f flags) WaitBinding { return bind(WaitTargetReviews, f, nil) }
+	pairs := []struct {
+		name string
+		a, b WaitBinding
+	}{
+		{
+			"boundary_between_flags",
+			reviews(flags{observedBot: []string{"A", "B"}, request: []string{"C"}}),
+			reviews(flags{observedBot: []string{"A"}, request: []string{"B", "C"}}),
+		},
+		{
+			"flag_moved",
+			reviews(flags{reviewer: []string{"a"}}),
+			reviews(flags{observedBot: []string{"a"}}),
+		},
+		{
+			"posted_absent_and_present",
+			bind(WaitTargetChosenReview, flags{}, nil),
+			bind(WaitTargetChosenReview, flags{}, id(t, "1")),
+		},
+		{
+			"posted_value",
+			bind(WaitTargetChosenReview, flags{}, id(t, "1")),
+			bind(WaitTargetChosenReview, flags{}, id(t, "2")),
+		},
+		{
+			"target",
+			bind(WaitTargetReviews, flags{}, nil),
+			bind(WaitTargetChosenReview, flags{}, nil),
+		},
+	}
+	// The same flag's values joined into one by a character a delimited
+	// encoding could read as a boundary.
+	for _, sep := range []string{",", "=", "\n", "\x00", ""} {
+		pairs = append(pairs, struct {
+			name string
+			a, b WaitBinding
+		}{
+			"boundary_within_flag_" + strconv.Quote(sep),
+			reviews(flags{request: []string{"a", "b"}}),
+			reviews(flags{request: []string{"a" + sep + "b"}}),
+		})
+	}
+	for _, p := range pairs {
+		if !p.a.usable() || !p.b.usable() {
+			t.Fatalf("%s: a binding is unusable", p.name)
+		}
+		if p.a.digest() == p.b.digest() {
+			t.Errorf("%s: digests are equal", p.name)
+		}
+	}
+	same := flags{reviewer: []string{"x"}, request: []string{"coderabbit=a"}}
+	if a, b := reviews(same), reviews(same); a.digest() != b.digest() {
+		t.Error("the same values give different digests")
 	}
 }

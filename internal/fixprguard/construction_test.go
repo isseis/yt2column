@@ -30,6 +30,9 @@ var restrictedConstructors = map[string]map[string]struct{}{
 	"RequestID":    {"ParseRequestID": {}},
 	"KnownThreads": {"ParseKnownThreads": {}},
 	"ApprovedURLs": {"ParseApprovedURLs": {}},
+	// The values a wait is bound to are built from checked values only.
+	"WaitItemValues": {"NewWaitItemValues": {}},
+	"WaitBinding":    {"NewWaitBinding": {}},
 }
 
 // zeroLiteralAllowed names the restricted types whose empty literal T{} may
@@ -39,6 +42,7 @@ var restrictedConstructors = map[string]map[string]struct{}{
 // means; so only a literal that sets fields could build another value.
 var zeroLiteralAllowed = map[string]struct{}{
 	"Baseline": {}, "RelayToken": {}, "BaseHead": {}, "KnownThreads": {}, "ApprovedURLs": {},
+	"WaitItemValues": {}, "WaitBinding": {},
 }
 
 // restrictedField describes a struct field whose references are restricted to
@@ -188,21 +192,65 @@ var restrictedFields = map[string]restrictedField{
 		typeName:  "ApprovedURLs",
 		accessors: map[string]struct{}{"ParseApprovedURLs": {}, "ApprovedURLs.has": {}},
 	},
+	// The values a wait is bound to: only their constructors fill them, and
+	// only the encoding and the binding's own methods read them, so no code
+	// can bind a wait to values it was not given.
+	"itemsBuilt": {
+		typeName: "WaitItemValues",
+		accessors: map[string]struct{}{
+			"NewWaitItemValues":             {},
+			"WaitItemValues.usable":         {},
+			"WaitItemValues.appendEncoding": {},
+		},
+	},
+	"itemHead": {
+		typeName: "WaitItemValues",
+		accessors: map[string]struct{}{
+			"NewWaitItemValues":             {},
+			"WaitItemValues.usable":         {},
+			"WaitItemValues.appendEncoding": {},
+		},
+	},
+	"itemLists": {
+		typeName: "WaitItemValues",
+		accessors: map[string]struct{}{
+			"NewWaitItemValues":             {},
+			"WaitItemValues.usable":         {},
+			"WaitItemValues.appendEncoding": {},
+		},
+	},
+	"bindTarget": {
+		typeName: "WaitBinding",
+		accessors: map[string]struct{}{
+			"NewWaitBinding":     {},
+			"WaitBinding.usable": {},
+			"WaitBinding.Target": {},
+		},
+	},
+	"bindDigest": {
+		typeName: "WaitBinding",
+		accessors: map[string]struct{}{
+			"NewWaitBinding":     {},
+			"WaitBinding.digest": {},
+		},
+	},
 }
 
 // restrictedFieldOwners names the types whose declarations own a field in
 // restrictedFields.
 var restrictedFieldOwners = map[string]struct{}{
-	"Baseline":      {},
-	"Reviewers":     {},
-	"WorktreeDir":   {},
-	"Worktree":      {},
-	"RelayPromptID": {},
-	"RelayToken":    {},
-	"BaseHead":      {},
-	"RequestID":     {},
-	"KnownThreads":  {},
-	"ApprovedURLs":  {},
+	"Baseline":       {},
+	"Reviewers":      {},
+	"WorktreeDir":    {},
+	"Worktree":       {},
+	"RelayPromptID":  {},
+	"RelayToken":     {},
+	"BaseHead":       {},
+	"RequestID":      {},
+	"KnownThreads":   {},
+	"ApprovedURLs":   {},
+	"WaitItemValues": {},
+	"WaitBinding":    {},
 }
 
 func constructorAllowed(typeName, owner string) bool {
@@ -471,6 +519,17 @@ func TestRestrictedTypesBuiltByConstructors(t *testing.T) {
 		{"approved_urls_literal_elsewhere", "func f(m map[string]struct{}) ApprovedURLs { return ApprovedURLs{approvedSet: m} }", 2},
 		{"approved_urls_field_in_other_method", "func (a ApprovedURLs) add(u string) { a.approvedSet[u] = struct{}{} }", 1},
 		{"approved_urls_same_name_other_struct", "type other struct{ approvedSet map[string]struct{} }", 1},
+		// The values a wait is bound to are built by their constructors only.
+		{"wait_item_values_new", "func NewWaitItemValues(h string) WaitItemValues { return WaitItemValues{itemsBuilt: true, itemHead: h} }", 0},
+		{"wait_item_values_zero_literal", "func f() WaitItemValues { return WaitItemValues{} }", 0},
+		{"wait_item_values_literal_elsewhere", "func f() WaitItemValues { return WaitItemValues{itemsBuilt: true} }", 2},
+		{"wait_item_values_field_write", "func f(v *WaitItemValues) { v.itemHead = \"x\" }", 1},
+		{"wait_item_values_encoding", "func (v WaitItemValues) appendEncoding(b []byte) []byte { return append(b, v.itemHead...) }", 0},
+		{"wait_binding_new", "func NewWaitBinding() WaitBinding { return WaitBinding{bindTarget: 1} }", 0},
+		{"wait_binding_target", "func (b WaitBinding) Target() WaitTarget { return b.bindTarget }", 0},
+		{"wait_binding_literal_elsewhere", "func f() WaitBinding { return WaitBinding{bindTarget: 1} }", 2},
+		{"wait_binding_field_in_other_method", "func (b *WaitBinding) set() { b.bindTarget = 1 }", 1},
+		{"wait_binding_digest_read", "func f(b WaitBinding) [32]byte { return b.bindDigest }", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
