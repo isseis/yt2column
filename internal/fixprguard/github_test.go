@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -619,4 +620,76 @@ func TestErrorsOmitCommandDetails(t *testing.T) {
 			t.Errorf("output carries the command's arguments or output: %s", out)
 		}
 	})
+}
+
+// TestIsGHCallFailure drives each path through a real call over the fake and
+// checks the gh call failure mark. For a marked error it also compares the
+// stop kind and the error's text with what they were before the mark existed:
+// the text is the diagnostic every subcommand prints, so it is the contract
+// the mark must not change.
+func TestIsGHCallFailure(t *testing.T) {
+	t.Parallel()
+	exitFailure := &cmdrunner.ExitError{Code: 1}
+	timedOut := fmt.Errorf("gh: %w", context.DeadlineExceeded)
+	overCap := fmt.Errorf("gh: %w", cmdrunner.ErrOutputTooLarge)
+	failing := func(step cmdrunnertestutil.Step, err error) cmdrunnertestutil.Step {
+		step.Err = err
+		return step
+	}
+	crossHead := `{"isCrossRepository":true,"headRepository":{"id":"R_2","name":"fork"},"headRepositoryOwner":{"id":"U_2","login":"other"}}`
+	noThreads := make([]string, maxListPages)
+	for i := range noThreads {
+		noThreads[i] = stageOneResponse(t, nil, true, "same-cursor")
+	}
+	for _, tc := range []struct {
+		name     string
+		steps    []cmdrunnertestutil.Step
+		want     bool
+		wantKind string
+		wantText string // checked when the error is marked
+	}{
+		{"pr_view_failed", []cmdrunnertestutil.Step{failing(headStep(""), exitFailure)}, true, StopResponseRejected, "GitHub response rejected: pr view failed"},
+		{"pr_view_timed_out", []cmdrunnertestutil.Step{failing(headStep(""), timedOut)}, true, StopResponseRejected, "GitHub response rejected: pr view timed out"},
+		{"repo_view_failed", []cmdrunnertestutil.Step{headStep(sameRepositoryHead), failing(repoStep(), exitFailure)}, true, StopResponseRejected, "GitHub response rejected: repo view failed"},
+		{"graphql_failed", []cmdrunnertestutil.Step{headStep(sameRepositoryHead), repoStep(), failing(graphqlStep(""), exitFailure)}, true, StopResponseRejected, "GitHub response rejected: graphql failed"},
+		{"output_over_cap", []cmdrunnertestutil.Step{failing(headStep(""), overCap)}, false, StopResponseRejected, ""},
+		{"response_rejected", []cmdrunnertestutil.Step{headStep("{")}, false, StopResponseRejected, ""},
+		{"cross_repository", []cmdrunnertestutil.Step{headStep(crossHead)}, false, StopCrossRepository, ""},
+		{"thread_cap", listSteps(noThreads), false, StopThreadCap, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			g, _ := newTestGitHub(t, tc.steps...)
+			_, err := g.List(t.Context(), mustPR(t))
+			checkGHCallFailure(t, err, tc.want, tc.wantKind, tc.wantText)
+		})
+	}
+	// ListWithin discards a list read past its deadline; the last page
+	// returns only once the deadline has passed.
+	t.Run("list_within_deadline", func(t *testing.T) {
+		t.Parallel()
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
+		t.Cleanup(cancel)
+		last := graphqlStep(stageOneResponse(t, nil, false, ""))
+		last.Effect = func() error { <-ctx.Done(); return nil }
+		g, _ := newTestGitHub(t, headStep(sameRepositoryHead), repoStep(), last)
+		_, err := g.ListWithin(ctx, mustPR(t))
+		checkGHCallFailure(t, err, true, StopResponseRejected, "GitHub response rejected: list timed out")
+	})
+}
+
+func checkGHCallFailure(t *testing.T, err error, want bool, wantKind, wantText string) {
+	t.Helper()
+	if err == nil {
+		t.Fatal("err = nil, want a stop")
+	}
+	if got := IsGHCallFailure(err); got != want {
+		t.Errorf("IsGHCallFailure(%v) = %v, want %v", err, got, want)
+	}
+	if got := StopKind(err); got != wantKind {
+		t.Errorf("StopKind = %q, want %q", got, wantKind)
+	}
+	if want && err.Error() != wantText {
+		t.Errorf("Error() = %q, want %q", err.Error(), wantText)
+	}
 }

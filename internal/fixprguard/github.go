@@ -78,12 +78,42 @@ func (g *GitHub) runGH(ctx context.Context, stdin []byte, args ...string) ([]byt
 // ghFailure maps a failed gh call to ErrResponseRejected. The command's error
 // is dropped: it carries the arguments and standard error, which must not reach
 // the tool's errors or output. Only whether the call timed out is kept.
+//
+// Contract: a failure other than an output over the runner's cap also carries
+// the gh call failure mark (IsGHCallFailure); the mark changes neither the
+// error's text nor what errors.Is reports for any exported sentinel, so the
+// stop kind and the diagnostic every subcommand prints stay as they were.
 func ghFailure(rule string, err error) error {
 	if errors.Is(err, context.DeadlineExceeded) {
-		return fmt.Errorf("%w: %s timed out", ErrResponseRejected, rule)
+		return markGHCall(fmt.Errorf("%w: %s timed out", ErrResponseRejected, rule))
 	}
-	return fmt.Errorf("%w: %s failed", ErrResponseRejected, rule)
+	failed := fmt.Errorf("%w: %s failed", ErrResponseRejected, rule)
+	if errors.Is(err, cmdrunner.ErrOutputTooLarge) {
+		return failed
+	}
+	return markGHCall(failed)
 }
+
+// errGHCall is the mark of a failed or timed-out gh call. It is never the
+// text of an error: ghCallError adds it beside the error it marks.
+var errGHCall = errors.New("gh call failed")
+
+// ghCallError marks err as a failed gh call without changing its text.
+type ghCallError struct{ err error }
+
+func (e *ghCallError) Error() string { return e.err.Error() }
+
+// Unwrap reports both the marked error and the mark, so errors.Is finds every
+// sentinel the marked error wraps as well as errGHCall.
+func (e *ghCallError) Unwrap() []error { return []error{e.err, errGHCall} }
+
+func markGHCall(err error) error { return &ghCallError{err: err} }
+
+// IsGHCallFailure reports whether err came from a gh call that failed or
+// timed out, in any subcommand, rather than from a rejected response, an
+// output over its size cap, or another stop. wait applies it to list errors
+// only.
+func IsGHCallFailure(err error) bool { return errors.Is(err, errGHCall) }
 
 // repository is the owner and name of the local repository, as gh resolves it.
 type repository struct {
@@ -104,9 +134,9 @@ func (g *GitHub) resolveRepository(ctx context.Context) (repository, error) {
 			switch repoErr.Reason {
 			case ghci.UnreadableCall:
 				if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-					return repository{}, fmt.Errorf("%w: repo view timed out", ErrResponseRejected)
+					return repository{}, markGHCall(fmt.Errorf("%w: repo view timed out", ErrResponseRejected))
 				}
-				return repository{}, fmt.Errorf("%w: repo view failed", ErrResponseRejected)
+				return repository{}, markGHCall(fmt.Errorf("%w: repo view failed", ErrResponseRejected))
 			case ghci.UnreadableLimit:
 				return repository{}, rejected("response size")
 			default:

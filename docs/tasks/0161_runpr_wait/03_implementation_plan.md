@@ -97,9 +97,9 @@
 #### ステップ 1-1: `gh` の失敗の印と `IsGHCallFailure`
 
 -   **変更するファイル:** `internal/fixprguard/github.go`、`internal/fixprguard/github_test.go`
--   [ ] `ghFailure` と、`resolveRepository` の `ghci.UnreadableCall` の経路が作るエラーに、非公開の番兵の印を付ける。出力の大きさの上限（`cmdrunner.ErrOutputTooLarge`）による失敗には付けない（設計書 3.4）。印を付けたエラーは、`errors.Is(err, ErrResponseRejected)` も `Error()` の文も今と同じにする。`fmt.Errorf` で番兵を `%w` に足す形や `errors.Join` は、`Error()` の文を変えるので使わない。
--   [ ] 公開の関数 `IsGHCallFailure` を足す（設計書 3.8 の宣言）。
--   [ ] テスト `TestIsGHCallFailure` を足す。`ghFailure` を直接呼ばず、実際の経路（`gh` の呼び出しの失敗と時間の上限、リポジトリの解決の呼び出しの失敗、`ListWithin` の期限）を fake で通したエラーで `true` になること、出力の大きさの上限、応答の拒否、`cross-repository`、`thread-cap` で `false` になることを確かめる。`true` の各場合で、`StopKind` の値と `Error()` の文が印を付ける前と同じであることも確かめる（設計書 7.1）。
+-   [x] `ghFailure` と、`resolveRepository` の `ghci.UnreadableCall` の経路が作るエラーに、非公開の番兵の印を付ける。出力の大きさの上限（`cmdrunner.ErrOutputTooLarge`）による失敗には付けない（設計書 3.4）。印を付けたエラーは、`errors.Is(err, ErrResponseRejected)` も `Error()` の文も今と同じにする。`fmt.Errorf` で番兵を `%w` に足す形や `errors.Join` は、`Error()` の文を変えるので使わない。
+-   [x] 公開の関数 `IsGHCallFailure` を足す（設計書 3.8 の宣言）。
+-   [x] テスト `TestIsGHCallFailure` を足す。`ghFailure` を直接呼ばず、実際の経路（`gh` の呼び出しの失敗と時間の上限、リポジトリの解決の呼び出しの失敗、`ListWithin` の期限）を fake で通したエラーで `true` になること、出力の大きさの上限、応答の拒否、`cross-repository`、`thread-cap` で `false` になることを確かめる。`true` の各場合で、`StopKind` の値と `Error()` の文が印を付ける前と同じであることも確かめる（設計書 7.1）。
 -   **完了の条件:** 既存の `TestStopKinds`（`cmd/fixprguard/main_test.go:1186`）と `TestStopOutputDetails`（`:1485`）が、期待を変えずに通る。
 
 #### ステップ 1-2: 列挙の型と、呼び出し側の値の解析
