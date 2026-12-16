@@ -33,6 +33,8 @@ var restrictedConstructors = map[string]map[string]struct{}{
 	// The values a wait is bound to are built from checked values only.
 	"WaitItemValues": {"NewWaitItemValues": {}},
 	"WaitBinding":    {"NewWaitBinding": {}},
+	// A wait's state is started or decoded from a checked token only.
+	"WaitState": {"NewWaitState": {}, "DecodeWaitState": {}},
 }
 
 // zeroLiteralAllowed names the restricted types whose empty literal T{} may
@@ -201,6 +203,7 @@ var restrictedFields = map[string]restrictedField{
 			"NewWaitItemValues":             {},
 			"WaitItemValues.usable":         {},
 			"WaitItemValues.appendEncoding": {},
+			"WaitItemValues.reviewProfiles": {},
 		},
 	},
 	"itemHead": {
@@ -209,6 +212,7 @@ var restrictedFields = map[string]restrictedField{
 			"NewWaitItemValues":             {},
 			"WaitItemValues.usable":         {},
 			"WaitItemValues.appendEncoding": {},
+			"WaitItemValues.reviewProfiles": {},
 		},
 	},
 	"itemLists": {
@@ -217,6 +221,7 @@ var restrictedFields = map[string]restrictedField{
 			"NewWaitItemValues":             {},
 			"WaitItemValues.usable":         {},
 			"WaitItemValues.appendEncoding": {},
+			"WaitItemValues.reviewProfiles": {},
 		},
 	},
 	"bindTarget": {
@@ -227,6 +232,21 @@ var restrictedFields = map[string]restrictedField{
 			"WaitBinding.Target": {},
 		},
 	},
+	// The fields of a wait's state: only its constructors and its own
+	// methods read or write them, so no code can widen a carried limit.
+	"stateBinding":   {typeName: "WaitState", accessors: waitStateAccessors},
+	"stateStartMs":   {typeName: "WaitState", accessors: waitStateAccessors},
+	"stateElapsed":   {typeName: "WaitState", accessors: waitStateAccessors},
+	"stateNoSuites":  {typeName: "WaitState", accessors: waitStateAccessors},
+	"stateCIChecks":  {typeName: "WaitState", accessors: waitStateAccessors},
+	"stateList":      {typeName: "WaitState", accessors: waitStateAccessors},
+	"stateMentions":  {typeName: "WaitState", accessors: waitStateAccessors},
+	"stateBaseHead":  {typeName: "WaitState", accessors: waitStateAccessors},
+	"stateRows":      {typeName: "WaitState", accessors: waitStateAccessors},
+	"stateWaiting":   {typeName: "WaitState", accessors: waitStateAccessors},
+	"statePosted":    {typeName: "WaitState", accessors: waitStateAccessors},
+	"stateListRead":  {typeName: "WaitState", accessors: waitStateAccessors},
+	"stateSinceList": {typeName: "WaitState", accessors: waitStateAccessors},
 	"bindDigest": {
 		typeName: "WaitBinding",
 		accessors: map[string]struct{}{
@@ -234,6 +254,29 @@ var restrictedFields = map[string]restrictedField{
 			"WaitBinding.digest": {},
 		},
 	},
+	"bindPosted": {
+		typeName:  "WaitBinding",
+		accessors: map[string]struct{}{"NewWaitBinding": {}, "WaitBinding.posted": {}},
+	},
+	"bindReviews": {
+		typeName:  "WaitBinding",
+		accessors: map[string]struct{}{"NewWaitBinding": {}, "WaitBinding.reviews": {}},
+	},
+}
+
+// waitStateAccessors are the functions that may read or write a field of
+// WaitState: its two constructors and its methods.
+var waitStateAccessors = map[string]struct{}{
+	"NewWaitState":              {},
+	"DecodeWaitState":           {},
+	"WaitState.usable":          {},
+	"WaitState.AddElapsed":      {},
+	"WaitState.streaks":         {},
+	"WaitState.ListDue":         {},
+	"WaitState.Token":           {},
+	"WaitState.readPayload":     {},
+	"WaitState.readStreaks":     {},
+	"WaitState.parseRowStreaks": {},
 }
 
 // restrictedFieldOwners names the types whose declarations own a field in
@@ -251,6 +294,7 @@ var restrictedFieldOwners = map[string]struct{}{
 	"ApprovedURLs":   {},
 	"WaitItemValues": {},
 	"WaitBinding":    {},
+	"WaitState":      {},
 }
 
 func constructorAllowed(typeName, owner string) bool {
@@ -530,6 +574,17 @@ func TestRestrictedTypesBuiltByConstructors(t *testing.T) {
 		{"wait_binding_literal_elsewhere", "func f() WaitBinding { return WaitBinding{bindTarget: 1} }", 2},
 		{"wait_binding_field_in_other_method", "func (b *WaitBinding) set() { b.bindTarget = 1 }", 1},
 		{"wait_binding_digest_read", "func f(b WaitBinding) [32]byte { return b.bindDigest }", 1},
+		// A wait's state is built by its two constructors only, and its
+		// fields are reached by those and its methods only.
+		{"wait_state_new", "func NewWaitState() WaitState { return WaitState{stateStartMs: 1} }", 0},
+		{"wait_state_decode", "func DecodeWaitState() WaitState { var s WaitState; return s }", 0},
+		{"wait_state_method", "func (s *WaitState) AddElapsed(d int) { s.stateElapsed += d }", 0},
+		{"wait_state_zero_literal", "func f() WaitState { return WaitState{} }", 1},
+		{"wait_state_literal_elsewhere", "func f() WaitState { return WaitState{stateElapsed: 1} }", 2},
+		{"wait_state_field_write", "func f(s *WaitState) { s.stateElapsed = 0 }", 1},
+		{"wait_state_streak_write", "func f(s *WaitState) { s.stateList.streakOn = false }", 1},
+		{"wait_state_field_in_other_method", "func (s *WaitState) reset() { s.statePosted = 0 }", 1},
+		{"wait_state_same_name_other_struct", "type other struct{ stateRows []int }", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

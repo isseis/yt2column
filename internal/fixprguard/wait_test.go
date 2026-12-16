@@ -3,11 +3,15 @@
 package fixprguard
 
 import (
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // enumNames names each value through MarshalText.
@@ -223,6 +227,37 @@ func TestWaitZeroInputs(t *testing.T) {
 	if b := NewWaitBinding(WaitTargetReviews, pr, items, nil); !b.usable() || b.Target() != WaitTargetReviews {
 		t.Errorf("checked inputs: binding usable = %v, target = %v; want usable reviews", b.usable(), b.Target())
 	}
+	for _, review := range [][]string{{"coderabbit"}, {testReviewCodeRabbit, "coderabbit=other"}} {
+		if b := NewWaitBinding(WaitTargetReviews, pr, NewWaitItemValues("", nil, nil, nil, review, nil), nil); b.usable() {
+			t.Errorf("--review %q: binding usable, want unusable", review)
+		}
+	}
+
+	// A state built from an unusable binding, or with waiting rows the
+	// binding does not take, is unusable.
+	ci := testWaitBinding(t, WaitTargetCI, "")
+	reviews := testWaitBinding(t, WaitTargetReviews, "")
+	for _, tc := range []struct {
+		name string
+		s    WaitState
+	}{
+		{"zero_binding", NewWaitState(WaitBinding{}, testWaitStart, nil)},
+		{"start_before_epoch", NewWaitState(ci, time.UnixMilli(-1), nil)},
+		{"rows_for_ci", NewWaitState(ci, testWaitStart, []ReviewProfile{ProfileSourcery})},
+		{"rows_repeated", NewWaitState(reviews, testWaitStart, []ReviewProfile{ProfileSourcery, ProfileSourcery})},
+		{"zero_state", WaitState{}},
+	} {
+		if _, err := tc.s.Token(); !errors.Is(err, errWaitStateUnusable) {
+			t.Errorf("%s: Token = %v, want errWaitStateUnusable", tc.name, err)
+		}
+		tc.s.AddElapsed(time.Minute)
+		if tc.s.ListDue() || tc.s.stateElapsed != 0 {
+			t.Errorf("%s: an unusable state reads list or counts time", tc.name)
+		}
+	}
+	if _, err := DecodeWaitState("a.b", WaitBinding{}, testWaitStart); !errors.Is(err, errWaitBindingUnusable) || !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("DecodeWaitState with a zero binding = %v, want errWaitBindingUnusable", err)
+	}
 }
 
 // TestWaitBindingDigest checks that two bindings whose values differ only
@@ -297,5 +332,411 @@ func TestWaitBindingDigest(t *testing.T) {
 	same := flags{reviewer: []string{"x"}, request: []string{"coderabbit=a"}}
 	if a, b := reviews(same), reviews(same); a.digest() != b.digest() {
 		t.Error("the same values give different digests")
+	}
+}
+
+// testWaitStart is the wall-clock start of the waits the token tests build.
+var testWaitStart = time.UnixMilli(1_765_000_000_000)
+
+const (
+	testReviewCodeRabbit = "coderabbit=coderabbitai"
+	testReviewSourcery   = "sourcery=sourcery-ai"
+)
+
+// testWaitBinding builds a usable binding of target with the flag values a
+// wait of that target takes; posted is "" for no --posted-request.
+func testWaitBinding(t *testing.T, target WaitTarget, posted string) WaitBinding {
+	t.Helper()
+	var items WaitItemValues
+	switch target {
+	case WaitTargetCI:
+		items = NewWaitItemValues(strings.Repeat("a", 40), []string{"reviewer"}, nil, nil, nil, nil)
+	case WaitTargetReviews:
+		items = NewWaitItemValues("", nil, []string{testReviewCodeRabbit, testReviewSourcery}, []string{"@coderabbitai review"},
+			[]string{testReviewCodeRabbit, testReviewSourcery}, []string{"coderabbit=a", "sourcery=b"})
+	default:
+		items = NewWaitItemValues("", nil, []string{testReviewSourcery}, []string{"r"}, []string{testReviewSourcery}, []string{"sourcery=b"})
+	}
+	var id *RequestID
+	if posted != "" {
+		r, err := ParseRequestID(posted)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id = &r
+	}
+	b := NewWaitBinding(target, mustPR(t), items, id)
+	if !b.usable() {
+		t.Fatal("test binding unusable")
+	}
+	return b
+}
+
+// fullWaitState is the largest state of target: every streak running at
+// its largest value the wall-clock check lets it hold, every profile
+// waiting, and a posted request state.
+func fullWaitState(t *testing.T, target WaitTarget) (WaitState, WaitBinding) {
+	t.Helper()
+	posted := ""
+	if target == WaitTargetChosenReview {
+		posted = "9223372036854775807"
+	}
+	b := testWaitBinding(t, target, posted)
+	var rows []ReviewProfile
+	if target == WaitTargetReviews {
+		rows = b.reviews()
+	}
+	s := NewWaitState(b, testWaitStart, rows)
+	s.stateElapsed = 123_456_789 * time.Millisecond
+	for _, w := range s.streaks() {
+		*w = waitStreak{streakOn: true, streakLen: s.stateElapsed}
+	}
+	if target == WaitTargetChosenReview {
+		s.statePosted = waitPostedReplaced
+	}
+	return s, b
+}
+
+func mustToken(t *testing.T, s WaitState) string {
+	t.Helper()
+	token, err := s.Token()
+	if err != nil {
+		t.Fatalf("Token = %v", err)
+	}
+	return token
+}
+
+// carriedState is the part of a state a token carries, for comparing a
+// state with its decoded token.
+func carriedState(s WaitState) WaitState {
+	s.stateListRead, s.stateSinceList = false, 0
+	return s
+}
+
+func TestWaitStateToken(t *testing.T) {
+	t.Parallel()
+	for _, target := range WaitTargets() {
+		name, _ := target.MarshalText()
+		t.Run(string(name), func(t *testing.T) {
+			t.Parallel()
+			full, b := fullWaitState(t, target)
+			// A state just started has no streak; the full one has them all.
+			for _, s := range []WaitState{NewWaitState(b, testWaitStart, nil), full} {
+				token := mustToken(t, s)
+				if len(token) > maxWaitTokenBytes {
+					t.Errorf("token is %d bytes, over %d", len(token), maxWaitTokenBytes)
+				}
+				for i := range len(token) {
+					if !validWaitTokenByte(token[i]) {
+						t.Fatalf("token byte %d is %q", i, token[i])
+					}
+				}
+				now := testWaitStart.Add(s.stateElapsed)
+				got, err := DecodeWaitState(token, b, now)
+				if err != nil {
+					t.Fatalf("DecodeWaitState = %v", err)
+				}
+				if !reflect.DeepEqual(got, carriedState(s)) {
+					t.Errorf("decoded state = %+v, want %+v", got, carriedState(s))
+				}
+			}
+		})
+	}
+	// Elapsed time and streaks are truncated to whole milliseconds.
+	b := testWaitBinding(t, WaitTargetCI, "")
+	s := NewWaitState(b, testWaitStart, nil)
+	s.AddElapsed(1500 * time.Microsecond)
+	got, err := DecodeWaitState(mustToken(t, s), b, testWaitStart.Add(time.Second))
+	if err != nil || got.stateElapsed != time.Millisecond {
+		t.Errorf("decoded elapsed = %v, %v; want 1ms", got.stateElapsed, err)
+	}
+	var zero WaitState
+	if _, err := zero.Token(); !errors.Is(err, errWaitStateUnusable) {
+		t.Errorf("zero state Token = %v, want errWaitStateUnusable", err)
+	}
+}
+
+// signWaitPayload makes a token of payload whose check part passes.
+func signWaitPayload(payload string) string {
+	sum := sha256.Sum256([]byte(payload))
+	return waitTokenEncoding.EncodeToString([]byte(payload)) + "." + waitTokenEncoding.EncodeToString(sum[:waitTokenCheckBytes])
+}
+
+// waitPayload decodes a token's payload into members, for a test to edit.
+func waitPayload(t *testing.T, token string) map[string]any {
+	t.Helper()
+	part, _, _ := strings.Cut(token, ".")
+	raw, err := waitTokenEncoding.DecodeString(part)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var members map[string]any
+	if err := json.Unmarshal(raw, &members); err != nil {
+		t.Fatal(err)
+	}
+	return members
+}
+
+func editWaitToken(t *testing.T, token string, edit func(map[string]any)) string {
+	t.Helper()
+	members := waitPayload(t, token)
+	edit(members)
+	payload, err := json.Marshal(members)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return signWaitPayload(string(payload))
+}
+
+func TestDecodeWaitStateRejects(t *testing.T) {
+	t.Parallel()
+	ci := testWaitBinding(t, WaitTargetCI, "")
+	reviews := testWaitBinding(t, WaitTargetReviews, "")
+	chosen := testWaitBinding(t, WaitTargetChosenReview, "")
+	chosenPosted := testWaitBinding(t, WaitTargetChosenReview, "7")
+	start := func(b WaitBinding) WaitState {
+		var rows []ReviewProfile
+		if b.Target() == WaitTargetReviews {
+			rows = []ReviewProfile{ProfileSourcery}
+		}
+		return NewWaitState(b, testWaitStart, rows)
+	}
+	elapsed := func(b WaitBinding, d time.Duration) string {
+		s := start(b)
+		s.AddElapsed(d)
+		return mustToken(t, s)
+	}
+	ciToken := elapsed(ci, time.Minute)
+	reviewsToken := elapsed(reviews, time.Minute)
+	chosenToken := elapsed(chosen, time.Minute)
+	now := testWaitStart.Add(time.Hour)
+	edit := func(token string, f func(map[string]any)) string { return editWaitToken(t, token, f) }
+	set := func(token, key string, v any) string {
+		return edit(token, func(m map[string]any) { m[key] = v })
+	}
+	setRow := func(token, row string, v any) string {
+		return edit(token, func(m map[string]any) { m["reviewState"].(map[string]any)[row] = v })
+	}
+	payloadPart, checkPart, _ := strings.Cut(ciToken, ".")
+	// lastBitFlipped sets the unused low bit of a base64url part's last
+	// character, which Strict decoding rejects; it returns "" when the
+	// part's length leaves no unused bits.
+	lastBitFlipped := func(part string) string {
+		if len(part)%4 == 0 {
+			return ""
+		}
+		const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+		i := strings.IndexByte(alphabet, part[len(part)-1])
+		return part[:len(part)-1] + string(alphabet[i|1])
+	}
+	payloadSum := func(part string) [sha256.Size]byte {
+		raw, err := waitTokenEncoding.DecodeString(part)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sha256.Sum256(raw)
+	}
+	shortSum := payloadSum(payloadPart)
+	// A reviews wait whose --review names Sourcery only.
+	sourceryOnly := NewWaitBinding(WaitTargetReviews, mustPR(t),
+		NewWaitItemValues("", nil, []string{testReviewSourcery}, []string{"r"}, []string{testReviewSourcery}, []string{"sourcery=b"}), nil)
+	oneChar := func(token string) string {
+		b := []byte(token)
+		if b[10] == 'A' {
+			b[10] = 'B'
+		} else {
+			b[10] = 'A'
+		}
+		return string(b)
+	}
+	for _, tc := range []struct {
+		name  string
+		token string
+		b     WaitBinding
+		now   time.Time
+		want  error
+	}{
+		{"length", ciToken + strings.Repeat("A", maxWaitTokenBytes+1-len(ciToken)), ci, now, errTokenLength},
+		{"newline", payloadPart + "\n." + checkPart, ci, now, errTokenAlphabet},
+		{"padding", payloadPart + "=." + checkPart, ci, now, errTokenAlphabet},
+		{"standard_alphabet", strings.ReplaceAll(ciToken, "_", "/") + "/", ci, now, errTokenAlphabet},
+		{"no_dot", payloadPart + checkPart, ci, now, errTokenParts},
+		{"three_parts", ciToken + ".AAAA", ci, now, errTokenParts},
+		{"empty_check", payloadPart + ".", ci, now, errTokenParts},
+		{"empty_payload", "." + checkPart, ci, now, errTokenParts},
+		{"payload_bad_length", payloadPart[:len(payloadPart)-(len(payloadPart)%4)] + "A." + checkPart, ci, now, errTokenEncoding},
+		{"one_char_changed", oneChar(ciToken), ci, now, errTokenCheck},
+		{"check_short", payloadPart + "." + waitTokenEncoding.EncodeToString(shortSum[:waitTokenCheckBytes-1]), ci, now, errTokenCheck},
+		{"not_json", signWaitPayload("{"), ci, now, errTokenPayload},
+		{"json_array", signWaitPayload("[]"), ci, now, errTokenPayload},
+		{"duplicate_member", signWaitPayload(`{"target":"ci","target":"ci"}`), ci, now, errTokenPayload},
+		{"unknown_target", set(ciToken, "target", "all"), ci, now, errTokenPayload},
+		{"extra_member", set(ciToken, "extra", 1), ci, now, errTokenPayload},
+		{"missing_member", edit(ciToken, func(m map[string]any) { delete(m, "list") }), ci, now, errTokenPayload},
+		{"other_target_member", set(ciToken, "mentions", nil), ci, now, errTokenPayload},
+		{"negative_start", set(ciToken, "start", -1), ci, now, errTokenPayload},
+		{"negative_elapsed", set(ciToken, "elapsed", -1), ci, now, errTokenPayload},
+		{"fractional_elapsed", set(ciToken, "elapsed", 1.5), ci, now, errTokenPayload},
+		{"elapsed_string", set(ciToken, "elapsed", "1"), ci, now, errTokenPayload},
+		{"elapsed_out_of_duration", set(ciToken, "elapsed", json.Number("9223372036855")), ci, now, errTokenPayload},
+		{"elapsed_out_of_int64", set(ciToken, "elapsed", json.Number("9223372036854775808")), ci, now, errTokenPayload},
+		{"streak_out_of_duration", set(ciToken, "list", json.Number("9223372036855")), ci, now, errTokenPayload},
+		{"negative_streak", set(ciToken, "list", -1), ci, now, errTokenPayload},
+		{"streak_bool", set(ciToken, "list", true), ci, now, errTokenPayload},
+		{"binding_upper_hex", edit(ciToken, func(m map[string]any) { m["binding"] = strings.ToUpper(m["binding"].(string)) }), ci, now, errTokenPayload},
+		{"binding_short", edit(ciToken, func(m map[string]any) { m["binding"] = m["binding"].(string)[2:] }), ci, now, errTokenPayload},
+		{"row_missing", edit(reviewsToken, func(m map[string]any) { delete(m["reviewState"].(map[string]any), "sourcery") }), reviews, now, errTokenPayload},
+		{"row_unknown", setRow(reviewsToken, "codex", nil), reviews, now, errTokenPayload},
+		{"row_negative", setRow(reviewsToken, "sourcery", -1), reviews, now, errTokenPayload},
+		{"waiting_rows_not_array", set(reviewsToken, "waitingRows", "sourcery"), reviews, now, errTokenPayload},
+		{"waiting_rows_unknown_profile", set(reviewsToken, "waitingRows", []string{"codex"}), reviews, now, errTokenPayload},
+		{"posted_unknown", set(chosenToken, "posted", "seen"), chosen, now, errTokenPayload},
+		{"future_start", mustToken(t, start(ci)), ci, testWaitStart.Add(-time.Millisecond), errTokenFuture},
+		{"elapsed_over_wall_clock", elapsed(ci, time.Hour+time.Second+time.Millisecond), ci, now, errTokenElapsed},
+		{"streak_over_elapsed", set(ciToken, "list", 60001), ci, now, errTokenStreak},
+		{"row_streak_over_elapsed", setRow(reviewsToken, "coderabbit", 60001), reviews, now, errTokenStreak},
+		{"waiting_rows_duplicate", set(reviewsToken, "waitingRows", []string{"sourcery", "sourcery"}), reviews, now, errTokenWaitingRows},
+		{"waiting_rows_not_reviewed", set(elapsed(sourceryOnly, 0), "waitingRows", []string{"coderabbit"}), sourceryOnly, now, errTokenWaitingRows},
+		{"posted_read_without_request", set(chosenToken, "posted", "read"), chosen, now, errTokenPosted},
+		{"posted_replaced_without_request", set(chosenToken, "posted", "replaced"), chosen, now, errTokenPosted},
+		{"target_differs", ciToken, reviews, now, errTokenTarget},
+		{"posted_request_added", chosenToken, chosenPosted, now, errTokenBinding},
+		{"posted_request_dropped", elapsed(chosenPosted, 0), chosen, now, errTokenBinding},
+		{"unusable_binding", ciToken, WaitBinding{}, now, errWaitBindingUnusable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s, err := DecodeWaitState(tc.token, tc.b, tc.now)
+			if !errors.Is(err, tc.want) || !errors.Is(err, ErrInvalidInput) {
+				t.Fatalf("DecodeWaitState = %v, want %v", err, tc.want)
+			}
+			if s.usable() {
+				t.Error("rejected token gave a usable state")
+			}
+		})
+	}
+	// Unused trailing bits are rejected in both parts. The payload is
+	// padded until its encoding has unused bits.
+	padded := ciToken
+	for pad := ""; len(strings.SplitN(padded, ".", 2)[0])%4 == 0; pad += "x" {
+		padded = set(ciToken, "pad", pad)
+	}
+	paddedPayload, paddedCheck, _ := strings.Cut(padded, ".")
+	for _, tc := range []struct{ name, payload, check string }{
+		{"payload_trailing_bits", lastBitFlipped(paddedPayload), paddedCheck},
+		{"check_trailing_bits", paddedPayload, lastBitFlipped(paddedCheck)},
+	} {
+		if _, err := DecodeWaitState(tc.payload+"."+tc.check, ci, now); !errors.Is(err, errTokenEncoding) {
+			t.Errorf("%s: DecodeWaitState = %v, want errTokenEncoding", tc.name, err)
+		}
+	}
+	// A token at the length cap is not rejected for its length.
+	atCap := ciToken + strings.Repeat("A", maxWaitTokenBytes-len(ciToken))
+	if _, err := DecodeWaitState(atCap, ci, now); errors.Is(err, errTokenLength) || !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("%d-byte token: DecodeWaitState = %v, want a rule other than the length", len(atCap), err)
+	}
+	// A continuation whose values differ from the start's in any element of
+	// the binding is rejected.
+	pr2, err := ParsePRNumber("2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reviewsItems := func(observed, request []string) WaitItemValues {
+		return NewWaitItemValues("", nil, observed, request,
+			[]string{testReviewCodeRabbit, testReviewSourcery}, []string{"coderabbit=a", "sourcery=b"})
+	}
+	observed := []string{testReviewCodeRabbit, testReviewSourcery}
+	for _, tc := range []struct {
+		name string
+		b    WaitBinding
+	}{
+		{"pr_number", NewWaitBinding(WaitTargetReviews, pr2, reviewsItems(observed, []string{"@coderabbitai review"}), nil)},
+		{"value_changed", NewWaitBinding(WaitTargetReviews, mustPR(t), reviewsItems(observed, []string{"@coderabbitai full review"}), nil)},
+		{"value_added", NewWaitBinding(WaitTargetReviews, mustPR(t), reviewsItems(observed, []string{"@coderabbitai review", "x"}), nil)},
+		{"values_reordered", NewWaitBinding(WaitTargetReviews, mustPR(t), reviewsItems([]string{testReviewSourcery, testReviewCodeRabbit}, []string{"@coderabbitai review"}), nil)},
+	} {
+		if !tc.b.usable() {
+			t.Fatalf("%s: binding unusable", tc.name)
+		}
+		if _, err := DecodeWaitState(reviewsToken, tc.b, now); !errors.Is(err, errTokenBinding) {
+			t.Errorf("%s: DecodeWaitState = %v, want errTokenBinding", tc.name, err)
+		}
+	}
+}
+
+// TestDecodeWaitStateClock checks the wall-clock rules at their bounds: a
+// start equal to now, and cumulative elapsed time exactly the tolerance
+// over the wall clock, are accepted.
+func TestDecodeWaitStateClock(t *testing.T) {
+	t.Parallel()
+	b := testWaitBinding(t, WaitTargetCI, "")
+	for _, tc := range []struct {
+		name    string
+		elapsed time.Duration
+		now     time.Time
+	}{
+		{"start_is_now", 0, testWaitStart},
+		{"start_is_now_with_tolerance", time.Second, testWaitStart},
+		{"elapsed_equals_wall_clock", time.Hour, testWaitStart.Add(time.Hour)},
+		{"elapsed_at_tolerance", time.Hour + time.Second, testWaitStart.Add(time.Hour)},
+	} {
+		s := NewWaitState(b, testWaitStart, nil)
+		s.AddElapsed(tc.elapsed)
+		if _, err := DecodeWaitState(mustToken(t, s), b, tc.now); err != nil {
+			t.Errorf("%s: DecodeWaitState = %v", tc.name, err)
+		}
+	}
+}
+
+func TestWaitStateListDue(t *testing.T) {
+	t.Parallel()
+	s := NewWaitState(testWaitBinding(t, WaitTargetCI, ""), testWaitStart, nil)
+	for i, step := range []struct {
+		add  time.Duration
+		want bool
+	}{
+		{0, true}, // the first round of the call
+		{0, false},
+		{waitListInterval - time.Millisecond, false},
+		{time.Millisecond, true}, // exactly two minutes since list was read
+		{waitListInterval - time.Nanosecond, false},
+		{time.Hour, true},
+		{time.Second, false},
+	} {
+		s.AddElapsed(step.add)
+		if got := s.ListDue(); got != step.want {
+			t.Errorf("round %d: ListDue = %v, want %v", i, got, step.want)
+		}
+	}
+	// A continuation's first round reads list whatever its token carried.
+	b := testWaitBinding(t, WaitTargetCI, "")
+	decoded, err := DecodeWaitState(mustToken(t, s), b, testWaitStart.Add(2*time.Hour))
+	if err != nil || !decoded.ListDue() {
+		t.Errorf("continuation: ListDue = false, err = %v; want true", err)
+	}
+}
+
+// TestWaitStateAddElapsed checks that in-call time is added to the
+// cumulative elapsed time and to the running streaks only.
+func TestWaitStateAddElapsed(t *testing.T) {
+	t.Parallel()
+	for _, target := range WaitTargets() {
+		s := NewWaitState(testWaitBinding(t, target, ""), testWaitStart, nil)
+		streaks := s.streaks()
+		running := streaks[len(streaks)-1] // a row streak for a review wait
+		*running = waitStreak{streakOn: true, streakLen: time.Second}
+		s.AddElapsed(time.Minute)
+		s.AddElapsed(-time.Hour) // a negative duration is ignored
+		if s.stateElapsed != time.Minute {
+			t.Errorf("target %d: elapsed = %v, want 1m", target, s.stateElapsed)
+		}
+		if *running != (waitStreak{streakOn: true, streakLen: time.Minute + time.Second}) {
+			t.Errorf("target %d: running streak = %+v, want 1m1s", target, *running)
+		}
+		for _, w := range streaks[:len(streaks)-1] {
+			if *w != (waitStreak{}) {
+				t.Errorf("target %d: a streak that is not running = %+v, want none", target, *w)
+			}
+		}
 	}
 }
