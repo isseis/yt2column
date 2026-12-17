@@ -74,13 +74,14 @@ func waitComment(id, login, kind, body string) string {
 var waitRequestComment = waitComment("1", "isseis", "User", testRequest)
 
 // waitReviewChecks is review-state's check-run read for prHead: no check run
-// while the review waits, and a finished CodeRabbit run whose title and
-// details URL carry testSecret when it is done.
-func waitReviewChecks(done bool) string {
+// while the review waits (title ""), and a completed CodeRabbit run with the
+// title otherwise, whose details URL carries testSecret. The title
+// "Finished" reads as a finished review; testSecret as an unrecognized one.
+func waitReviewChecks(title string) string {
 	runs := ""
-	if done {
+	if title != "" {
 		runs = `{"app":{"slug":"coderabbitai"},"checkRuns":{"pageInfo":{"hasNextPage":false},"nodes":[` +
-			`{"databaseId":11,"name":"CodeRabbit","status":"COMPLETED","conclusion":"SUCCESS","title":"Finished","startedAt":"2026-11-20T10:00:20Z",` +
+			`{"databaseId":11,"name":"CodeRabbit","status":"COMPLETED","conclusion":"SUCCESS","title":"` + title + `","startedAt":"2026-11-20T10:00:20Z",` +
 			`"completedAt":"2026-11-20T10:03:00Z","url":"https://github.com/isseis/yt2column/runs/11","detailsUrl":"https://example.com/` + testSecret + `"}]}}`
 	}
 	return `{"data":{"repository":{"pullRequest":{"headRefOid":"` + prHead + `","commits":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[` +
@@ -128,15 +129,19 @@ func waitChosenLine(rest ...string) []string {
 	return args(cmdWait, append(flags, testPR)...)
 }
 
-// resumeLine is line with --start replaced by --resume token.
+// resumeLine is line with --start replaced by --resume token and the
+// --waiting-rows flag, which only a start takes, dropped.
 func resumeLine(line []string, token string) []string {
 	out := make([]string, 0, len(line)+1)
-	for _, a := range line {
-		if a == "--start" {
+	for i := 0; i < len(line); i++ {
+		switch line[i] {
+		case "--start":
 			out = append(out, "--resume", token)
-			continue
+		case "--waiting-rows":
+			i++
+		default:
+			out = append(out, line[i])
 		}
-		out = append(out, a)
 	}
 	return out
 }
@@ -258,7 +263,7 @@ func TestWaitUsageErrors(t *testing.T) {
 		line []string
 		rule string
 	}{
-		{"for_missing", ci(slices.Concat([]string{"--start"}, ciFlags)...), "--for"},
+		{"for_missing", ci(slices.Concat([]string{"--start"}, ciFlags)...), "--for is required"},
 		{"for_unknown", ci(slices.Concat([]string{"--for", testSecret, "--start"}, ciFlags)...), "--for: unknown target"},
 		{"start_and_resume_missing", ci(slices.Concat([]string{"--for", "ci"}, ciFlags)...), "exactly one of --start and --resume"},
 		{"start_and_resume_both", ci(slices.Concat([]string{"--for", "ci", "--start", "--resume", "t"}, ciFlags)...), "exactly one of --start and --resume"},
@@ -326,7 +331,11 @@ func TestWaitInterval(t *testing.T) {
 	}
 	for i, base := range bases {
 		w.gh.on(baseOK(base)...)
-		w.gh.on(waitReviewSteps("["+waitRequestComment+"]", waitReviewChecks(i == len(bases)-1))...)
+		title := ""
+		if i == len(bases)-1 {
+			title = "Finished"
+		}
+		w.gh.on(waitReviewSteps("["+waitRequestComment+"]", waitReviewChecks(title))...)
 	}
 	r, code, out := w.run(waitReviewsLine())
 	if code != exitContinue || out.Returned != "finished" {
@@ -392,10 +401,12 @@ func TestWaitWholeLimit(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name      string
+		line      []string // the ci start line when nil
 		steps     func(t *testing.T) []cmdrunnertestutil.Step
 		callLimit time.Duration
 		limit     string
 		limitItem string
+		profile   string
 		bound     time.Duration
 		round     time.Duration
 	}{
@@ -422,12 +433,28 @@ func TestWaitWholeLimit(t *testing.T) {
 			},
 			callLimit: waitCallLimit, limit: "call-failed", limitItem: "list", bound: 15 * time.Minute, round: 3 * waitStep,
 		},
+		{
+			// The review row's head read fails as a gh call in every
+			// round; the limit names the row's profile.
+			name: "review_state_call_failed_over_calls",
+			line: waitReviewsLine(),
+			steps: func(*testing.T) []cmdrunnertestutil.Step {
+				steps := slices.Concat(baseOK(prHead), waitReviewSteps("["+waitRequestComment+"]", ""))
+				steps[len(steps)-1] = ghStep("", ghFailed(), "api", "--include", "repos/isseis/yt2column/pulls/"+testPR)
+				return steps
+			},
+			callLimit: 110 * time.Second, limit: "call-failed", limitItem: "review-state", profile: "coderabbit", bound: 15 * time.Minute, round: 10 * waitStep,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			w := newWaitTest(t, tc.callLimit)
 			w.gh.on(tc.steps(t)...)
-			line := waitCILine("")
+			start := tc.line
+			if start == nil {
+				start = waitCILine("")
+			}
+			line := start
 			var out waitJSON
 			calls := 0
 			for ; calls < 20; calls++ {
@@ -440,9 +467,9 @@ func TestWaitWholeLimit(t *testing.T) {
 				if out.Returned != "call-limit" {
 					break
 				}
-				line = resumeLine(waitCILine(""), out.Resume)
+				line = resumeLine(start, out.Resume)
 			}
-			if out.Returned != "wait-limit" || out.Limit != tc.limit || out.LimitItem != tc.limitItem || out.LimitProfile != "" {
+			if out.Returned != "wait-limit" || out.Limit != tc.limit || out.LimitItem != tc.limitItem || out.LimitProfile != tc.profile {
 				t.Fatalf("after %d calls: returned %q limit %q item %q profile %q, want wait-limit %q %q",
 					calls+1, out.Returned, out.Limit, out.LimitItem, out.LimitProfile, tc.limit, tc.limitItem)
 			}
@@ -589,7 +616,7 @@ func TestWaitMatchesPRState(t *testing.T) {
 	t.Parallel()
 	reviewSteps := func(base string) func(t *testing.T) []cmdrunnertestutil.Step {
 		return func(*testing.T) []cmdrunnertestutil.Step {
-			return prStateReviewSteps(base, "["+waitRequestComment+"]", waitReviewChecks(true))
+			return prStateReviewSteps(base, "["+waitRequestComment+"]", waitReviewChecks("Finished"))
 		}
 	}
 	ciStateLine := prStateLine([]string{"list", "ci-checks"}, "--reviewer", testReviewer, "--head", prHead)
@@ -755,7 +782,7 @@ func TestWaitExitCodes(t *testing.T) {
 			t.Fatal(err)
 		}
 		w := &waitRounds{e: r.env, g: g, req: waitRequest{read: prStateRequest{items: []prStateItem{itemCIChecks}}}, deadline: time.Now().Add(time.Minute), counted: time.Now()}
-		_, err = w.loop(t.Context(), fixprguard.WaitTargetReviews)
+		_, err = w.loop(t.Context())
 		if !errors.Is(err, fixprguard.ErrInvalidInput) {
 			t.Fatalf("loop: %v, want ErrInvalidInput", err)
 		}
@@ -806,10 +833,16 @@ func TestWaitOutputHasNoBody(t *testing.T) {
 			return slices.Concat(waitListFailedSteps(), waitCISteps(waitCIOut("no-suites"), nil))
 		}, waitCILine(""), waitCallLimit, "wait-limit"},
 		{"review_finished", func(*testing.T) []cmdrunnertestutil.Step {
-			return slices.Concat(baseOK(prHead), waitReviewSteps("["+waitRequestComment+"]", waitReviewChecks(true)))
+			return slices.Concat(baseOK(prHead), waitReviewSteps("["+waitRequestComment+"]", waitReviewChecks("Finished")))
 		}, waitReviewsLine(), waitCallLimit, "finished"},
+		{"review_title_unrecognized", func(*testing.T) []cmdrunnertestutil.Step {
+			return slices.Concat(baseOK(prHead), waitReviewSteps("["+waitRequestComment+"]", waitReviewChecks(testSecret)))
+		}, waitReviewsLine(), waitCallLimit, "stop-result"},
+		{"review_call_failed", func(*testing.T) []cmdrunnertestutil.Step {
+			return slices.Concat(baseSteps("", ghFailed()), waitReviewSteps("["+waitRequestComment+"]", waitReviewChecks("")))
+		}, waitReviewsLine(), 110 * time.Second, "call-limit"},
 		{"mention", func(*testing.T) []cmdrunnertestutil.Step {
-			return slices.Concat(baseOK(prHead), waitReviewSteps("["+waitRequestComment+","+mention+"]", waitReviewChecks(false)))
+			return slices.Concat(baseOK(prHead), waitReviewSteps("["+waitRequestComment+","+mention+"]", waitReviewChecks("")))
 		}, waitChosenLine(), waitCallLimit, "mention"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -865,7 +898,7 @@ func TestWaitNoWrites(t *testing.T) {
 			return slices.Concat(waitListSteps(t, reviewerThread("")), waitCISteps(waitCIOut("pending"), nil))
 		}, waitCILine(testThreadID)},
 		{"reviews", func(*testing.T) []cmdrunnertestutil.Step {
-			return slices.Concat(baseOK(prHead), waitReviewSteps("["+waitRequestComment+"]", waitReviewChecks(false)))
+			return slices.Concat(baseOK(prHead), waitReviewSteps("["+waitRequestComment+"]", waitReviewChecks("")))
 		}, waitReviewsLine()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

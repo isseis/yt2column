@@ -229,8 +229,9 @@ type waitLast struct {
 // added. A round asked to be read again after the interval starts
 // waitInterval after the last one ended, or returns call-limit at the
 // deadline. Exit 1 is a list stop that is not a failed gh call, with the
-// top-level stop and a one-line diagnostic naming only the stop kind; exit
-// 0 is every other return. An item read's ErrInvalidInput discards every
+// top-level stop and a one-line diagnostic naming only the stop kind, or the
+// failed stop when the token or the output cannot be encoded; exit 0 is
+// every other return. An item read's ErrInvalidInput discards every
 // result and exits 2. No text GitHub returned reaches the output, the token,
 // or standard error, and nothing is written to GitHub, git, or a file.
 func wait(ctx context.Context, inv invocation, e env) (any, int, error) {
@@ -261,7 +262,7 @@ func runWait(ctx context.Context, inv invocation, e env) (any, int, error) {
 	}
 	start := e.clock.now()
 	w := &waitRounds{e: e, g: g, req: req, deadline: start.Add(e.waitCallLimit), counted: start}
-	d, err := w.loop(ctx, target)
+	d, err := w.loop(ctx)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -294,7 +295,11 @@ func (w *waitRounds) count() {
 // loop runs rounds until the judgment returns, or until a round would start
 // at or after the deadline, which returns call-limit. The first round always
 // runs.
-func (w *waitRounds) loop(ctx context.Context, target fixprguard.WaitTarget) (fixprguard.WaitDecision, error) {
+//
+// A done ctx is reported as call-limit too, so the caller resumes the wait
+// with the token instead of losing it.
+func (w *waitRounds) loop(ctx context.Context) (fixprguard.WaitDecision, error) {
+	target := w.req.binding.Target()
 	for first := true; ; first = false {
 		if !first && (ctx.Err() != nil || !w.e.clock.now().Before(w.deadline)) {
 			return fixprguard.WaitDecision{Next: fixprguard.WaitNextReturn, Return: fixprguard.WaitReturnCallLimit}, nil
