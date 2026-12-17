@@ -500,12 +500,18 @@ func runReviewState(t *testing.T, in rsInput) PRReviewState {
 // ProfileCodeRabbit, for a test whose calls rsInput cannot script.
 func runReviewStateSteps(ctx context.Context, t *testing.T, steps []cmdrunnertestutil.Step) PRReviewState {
 	t.Helper()
-	return runReviewStateStepsFor(ctx, t, steps, ReviewStateRequest{
+	return runReviewStateStepsFor(ctx, t, steps, defaultReviewStateRequest(t))
+}
+
+// defaultReviewStateRequest is the request of the tests that script no rsInput.
+func defaultReviewStateRequest(t *testing.T) ReviewStateRequest {
+	t.Helper()
+	return ReviewStateRequest{
 		PR:       mustPR(t),
 		Profile:  ProfileCodeRabbit,
 		Reviewer: mustLogin(t, testReviewer),
 		Requests: []string{rsRequestText},
-	})
+	}
 }
 
 func runReviewStateStepsFor(ctx context.Context, t *testing.T, steps []cmdrunnertestutil.Step, req ReviewStateRequest) PRReviewState {
@@ -525,12 +531,7 @@ func runReviewStateStepsFor(ctx context.Context, t *testing.T, steps []cmdrunner
 // response cap is testResponseCap.
 func runReviewStateStepsSmallCapDefault(ctx context.Context, t *testing.T, steps []cmdrunnertestutil.Step) PRReviewState {
 	t.Helper()
-	return runReviewStateStepsSmallCap(ctx, t, steps, ReviewStateRequest{
-		PR:       mustPR(t),
-		Profile:  ProfileCodeRabbit,
-		Reviewer: mustLogin(t, testReviewer),
-		Requests: []string{rsRequestText},
-	})
+	return runReviewStateStepsSmallCap(ctx, t, steps, defaultReviewStateRequest(t))
 }
 
 // runReviewStateStepsSmallCap is runReviewStateStepsFor on a GitHub whose

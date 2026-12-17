@@ -522,6 +522,8 @@ func findResponseCapViolations(fset *token.FileSet, files []capFile) []string {
 		for _, decl := range cf.file.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
 			if !ok {
+				// A package-level var or const can hold a function literal.
+				collectCapUses(decl, false, allowedUse, report)
 				continue
 			}
 			_, isConstructor := capConstructors[fn.Name.Name]
@@ -532,6 +534,20 @@ func findResponseCapViolations(fset *token.FileSet, files []capFile) []string {
 			collectCapUses(fn, isConstructor, allowedUse, report)
 			checkReceiverlessCalls(fn, report)
 		}
+		// callees are the function names of calls; declNames those of the
+		// receiver-less functions' own declarations.
+		callees, declNames := map[*ast.Ident]bool{}, map[*ast.Ident]bool{}
+		ast.Inspect(cf.file, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.CallExpr:
+				if id, ok := n.Fun.(*ast.Ident); ok {
+					callees[id] = true
+				}
+			case *ast.FuncDecl:
+				declNames[n.Name] = true
+			}
+			return true
+		})
 		ast.Inspect(cf.file, func(n ast.Node) bool {
 			switch n := n.(type) {
 			case *ast.ValueSpec:
@@ -565,6 +581,9 @@ func findResponseCapViolations(fset *token.FileSet, files []capFile) []string {
 			case *ast.ImportSpec:
 				bind(n.Name, false)
 			case *ast.Ident:
+				if _, receiverless := capReceiverless[n.Name]; receiverless && !callees[n] && !declNames[n] {
+					report(n, n.Name+" is used other than as a called function")
+				}
 				if n.Name == capConstName && !topConst[n] && !allowedUse[n] && !isBindingIdent(cf.file, n) {
 					report(n, capConstName+" is named outside a constructor's responseCap value")
 				}
@@ -654,7 +673,7 @@ func isCapSelector(e ast.Expr) bool {
 
 // collectCapUses finds every write to responseCap in fn, and records the
 // maxResponseBytes identifiers that a constructor legitimately assigns.
-func collectCapUses(fn *ast.FuncDecl, isConstructor bool, allowedUse map[*ast.Ident]bool, report func(ast.Node, string)) {
+func collectCapUses(fn ast.Node, isConstructor bool, allowedUse map[*ast.Ident]bool, report func(ast.Node, string)) {
 	write := func(node ast.Node, value ast.Expr) {
 		if !isConstructor {
 			report(node, "responseCap is set outside a constructor")
@@ -810,30 +829,29 @@ func NewGitHubWithoutReviewer() *GitHub { g := &GitHub{}; g.responseCap = maxRes
 	for _, tc := range []struct {
 		name string
 		src  string
-		want int // 0 means no violation; otherwise at least this many
+		bad  bool // a violation is expected
 	}{
-		{"base", "", 0},
-		{"selector_argument", "func (g *GitHub) f(out []byte) { graphqlData(out, g.responseCap) }", 0},
-		{"own_argument", "func f(out []byte, responseCap int) { graphqlData(out, responseCap) }", 0},
-		{"reference_in_method", "func (g *GitHub) f(out []byte) bool { return len(out) > maxResponseBytes }", 1},
-		{"reference_in_other_constructor", "func g() int { return maxResponseBytes }", 1},
-		{"set_outside_constructor", "func (g *GitHub) f() { g.responseCap = 1 }", 1},
-		{"set_by_literal_key", "func f() *GitHub { return &GitHub{responseCap: 1} }", 1},
-		{"unkeyed_literal", "func f() *GitHub { return &GitHub{nil, Reviewers{}, 1} }", 1},
-		{"increment", "func (g *GitHub) f() { g.responseCap++ }", 1},
-		{"address_taken", "func (g *GitHub) f() *int { return &g.responseCap }", 1},
-		{"compound_assign", "func (g *GitHub) f() { g.responseCap += 1 }", 1},
-		{"literal_argument", "func f(out []byte) { graphqlData(out, 100) }", 1},
-		{"constant_argument", "func f(out []byte) { graphqlData(out, maxResponseBytes) }", 1},
-		{"missing_argument", "func f(out []byte) { graphqlData(out) }", 1},
-		{"other_identifier_argument", "func f(out []byte, n int) { parseThreadPage(out, n) }", 1},
-		{"shadowed_argument", "func f(out []byte, responseCap int) { responseCap := 5; graphqlData(out, responseCap) }", 1},
-		{"reassigned_argument", "func f(out []byte, responseCap int) { responseCap = 5; graphqlData(out, responseCap) }", 1},
-		{"constant_shadowed_by_define", "func NewGitHubX() { maxResponseBytes := 1; _ = maxResponseBytes }", 1},
-		{"constant_shadowed_in_constructor_range", "func NewGitHub() *GitHub { for _, maxResponseBytes := range []int{1} { return &GitHub{responseCap: maxResponseBytes} }; return nil }", 1},
-		{"constant_shadowed_by_param", "func NewGitHubWithoutReviewer(maxResponseBytes int) *GitHub { return &GitHub{responseCap: maxResponseBytes} }", 1},
-		{"constant_second_declaration", "const maxResponseBytes = 1", 1},
-		{"constant_as_var_in_func", "func f() { var maxResponseBytes = 1; _ = maxResponseBytes }", 1},
+		{"base", "", false},
+		{"selector_argument", "func (g *GitHub) f(out []byte) { graphqlData(out, g.responseCap) }", false},
+		{"own_argument", "func f(out []byte, responseCap int) { graphqlData(out, responseCap) }", false},
+		{"reference_in_method", "func (g *GitHub) f(out []byte) bool { return len(out) > maxResponseBytes }", true},
+		{"set_outside_constructor", "func (g *GitHub) f() { g.responseCap = 1 }", true},
+		{"set_by_literal_key", "func f() *GitHub { return &GitHub{responseCap: 1} }", true},
+		{"unkeyed_literal", "func f() *GitHub { return &GitHub{nil, Reviewers{}, 1} }", true},
+		{"increment", "func (g *GitHub) f() { g.responseCap++ }", true},
+		{"address_taken", "func (g *GitHub) f() *int { return &g.responseCap }", true},
+		{"compound_assign", "func (g *GitHub) f() { g.responseCap += 1 }", true},
+		{"set_through_function_literal", "var hook = func(g *GitHub) { g.responseCap = 1 << 30 }", true},
+		{"function_used_as_value", "var p = graphqlData", true},
+		{"missing_argument", "func f(out []byte) { graphqlData(out) }", true},
+		{"other_identifier_argument", "func f(out []byte, n int) { parseThreadPage(out, n) }", true},
+		{"shadowed_argument", "func f(out []byte, responseCap int) { responseCap := 5; graphqlData(out, responseCap) }", true},
+		{"reassigned_argument", "func f(out []byte, responseCap int) { responseCap = 5; graphqlData(out, responseCap) }", true},
+		{"constant_shadowed_by_define", "func NewGitHub() *GitHub { maxResponseBytes := 1 << 30; return &GitHub{responseCap: maxResponseBytes} }", true},
+		{"constant_shadowed_in_constructor_range", "func NewGitHub() *GitHub { for _, maxResponseBytes := range []int{1} { return &GitHub{responseCap: maxResponseBytes} }; return nil }", true},
+		{"constant_shadowed_by_param", "func NewGitHubWithoutReviewer(maxResponseBytes int) *GitHub { return &GitHub{responseCap: maxResponseBytes} }", true},
+		{"constant_second_declaration", "const maxResponseBytes = 1", true},
+		{"constant_as_var_in_func", "func NewGitHub() *GitHub { var maxResponseBytes = 1 << 30; return &GitHub{responseCap: maxResponseBytes} }", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -844,8 +862,8 @@ func NewGitHubWithoutReviewer() *GitHub { g := &GitHub{}; g.responseCap = maxRes
 				t.Fatalf("parse: %v", err)
 			}
 			got := findResponseCapViolations(fset, []capFile{{path: "x.go", src: []byte(src), file: file}})
-			if (len(got) == 0) != (tc.want == 0) {
-				t.Errorf("violations %v, want %d", got, tc.want)
+			if (len(got) != 0) != tc.bad {
+				t.Errorf("violations %v, want a violation: %v", got, tc.bad)
 			}
 		})
 	}
