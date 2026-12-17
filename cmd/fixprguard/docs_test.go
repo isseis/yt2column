@@ -399,19 +399,16 @@ func checkDocumentedPRState(inv invocation) error {
 // wait call gives each flag it passes exactly once, as its placeholder. The
 // lists are quoted, since an empty list is an empty argument; the token is
 // not, since it never holds a shell character.
-var waitPlaceholders = map[string]string{
-	flagReviewer:      reviewerPlaceholder,
-	flagObservedBot:   observedBotPlaceholder,
-	flagRequest:       acceptedRequestPlaceholder,
-	flagReview:        reviewPlaceholder,
-	flagReviewRequest: reviewRequestPlaceholder,
-	flagHead:          headPlaceholder,
-	flagResume:        "<resume>",
-	flagKnownThreads:  "\"<known-threads>\"",
-	flagWaitingRows:   "\"<waiting-rows>\"",
-	flagApprovedURLs:  "\"<approved-urls>\"",
-	flagPostedRequest: "<posted-id>",
-}
+var waitPlaceholders = func() map[string]string {
+	m := maps.Clone(prStatePlaceholders)
+	m[flagHead] = headPlaceholder
+	m[flagResume] = "<resume>"
+	m[flagKnownThreads] = "\"<known-threads>\""
+	m[flagWaitingRows] = "\"<waiting-rows>\""
+	m[flagApprovedURLs] = "\"<approved-urls>\""
+	m[flagPostedRequest] = "<posted-id>"
+	return m
+}()
 
 // checkDocumentedWait checks a documented wait call: its shape passes the
 // tool's own shape check, which reads no value, and each value flag it

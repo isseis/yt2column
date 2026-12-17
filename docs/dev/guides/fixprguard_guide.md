@@ -610,7 +610,7 @@ fixprguard wait --protocol 12 --for reviews --resume '<resume>' --observed-bot c
 | `reviews` | 手動の PR レビューの完了（`--review` のすべての行） | `--observed-bot`（1 回以上）、`--request`（1 回以上）、`--review`（1 回以上）、`--review-request`（`--review` のプロファイルごとに 1 回以上）、`--waiting-rows`（`--start` のときだけ。`--resume` には渡せない） | `--approved-urls` |
 | `chosen-review` | 選んだ 1 つの手動の PR レビューの完了 | `--observed-bot`、`--request`、`--review`（ちょうど 1 回）、`--review-request` | `--approved-urls`、`--posted-request` |
 
-- **始まりと続き:** `--start`（値をとらない）と `--resume TOKEN` のどちらか一方だけを渡す。待機を始める呼び出しは `--start`、`call-limit` などで戻った後に同じ待機を続ける呼び出しは、前の出力の `resume` の値をそのまま `--resume` に渡す。トークンの中身は公開しない。続きの呼び出しには、`--for`・項目の値の 6 つのフラグ・`--posted-request`・PR 番号に始まりと同じ値を渡し、`--waiting-rows` は渡さない。`--known-threads`・`--approved-urls` は変えてよい。
+- **始まりと続き:** `--start`（値をとらない）と `--resume TOKEN` のどちらか一方だけを渡す。待機を始める呼び出しは `--start`、`call-limit` などで戻った後に同じ待機を続ける呼び出しは、前の出力の `resume` の値をそのまま `--resume` に渡す。トークンの中身は公開しない。続きの呼び出しには、`--for`・項目の値の 6 つのフラグ・`--posted-request`・PR 番号に始まりと同じ値を同じ順に渡し、`--waiting-rows` は渡さない。`--known-threads`・`--approved-urls` は変えてよい。
 - **項目の値のフラグ:** `--head`・`--reviewer`・`--observed-bot`・`--request`・`--review`・`--review-request` は、`pr-state` と同じ文法で、同じ検査に通す。`ci` は `pr-state` の `--read list --read ci-checks --head` に、`reviews` は `--read mentions --read review-state` に、`chosen-review` はその 1 つの行に当たる。
 - **呼び出し側が渡す一覧:** `--known-threads`・`--waiting-rows`・`--approved-urls` は、要素をコンマ（`,`）で区切った 1 つの値である。空の文字列は空の一覧で、空の要素（`a,,b`、先頭か末尾のコンマ）と重複する要素は拒否する。値は修復せず、バイト列のまま比べる。
   - `--known-threads`: 既に知っている未解決のスレッドの ID。各要素は `list` が出力する `threadId` の形で、2000 個まで。
@@ -650,12 +650,12 @@ fixprguard wait --protocol 12 --for reviews --resume '<resume>' --observed-bot c
 - `list` が読み直さない止まる結果（`gh` の呼び出しの失敗でないもの）。
 - `review-state` のどれかの行が `indeterminate` か、`unreadable` の `rejected`。
 - `reviews` で、`--waiting-rows` に挙げた行が `unreadable` の `limit`、または `rate-limited`・`skipped`・`unrecognized`・`timed-out`。挙げていない行のこれらの結果では止まらない。
-- `chosen-review` で、選んだ行が `unreadable` の `limit`。選んだ行が `rate-limited`・`skipped`・`unrecognized`・`timed-out` で終わったときは `finished` を返す。
-- `headMatch` が `undecided` の `base-rejected` か `no-item-head`、または待つ対象の表にない組み合わせ。
+- `chosen-review` で、選んだ行が `unreadable` の `limit`。選んだ行が `rate-limited`・`skipped`・`unrecognized`・`timed-out` で終わったときは、`finished` の条件のとおりに `finished` を返す。
+- `headMatch` が `undecided` の `base-rejected` か `no-item-head`、またはこの節で挙げていない組み合わせ（`ci` が受け付けるのは `agreed` と `differed` の `ci-head-changed`、`reviews`・`chosen-review` が受け付けるのは `agreed`、`differed` の `review-state-head`、`undecided` の `base-call-failed`）。
 
 **1 回の呼び出しの上限。** 引数の検査を終えてから 7 分 30 秒を期限にする。期限の後はラウンドを始めず、30 秒の待ち合わせは期限で打ち切る。読み取りの途中で期限が来たときは、読みかけの項目が `pr-state` の全体の上限と同じ時間の上限の結果（`call-failed`・`base-call-failed`・`list` の読み直す失敗）になり、そのラウンドを判定して、戻る理由がなければ `call-limit` で戻る。期限の後に読みかけの `gh` を止める時間（最長 10 秒）を足しても、起動から 8 分より前に戻る。呼び出し側は 9 分の時間の上限を付けて呼ぶ。
 
-**待機全体の上限。** 経過は、始まりから続きの呼び出しまで、各呼び出しの中で経った時間の和で数える（呼び出しと呼び出しの間の時間は数えない）。読み直すと判定したラウンドの後に、次の順に確かめ、最初に当たったもので `wait-limit` を返す。上限はラウンドの後に確かめるので、条件を満たしたラウンドから戻るまでに、最長で 30 秒と 1 つのラウンドの時間がかかる。`ci-overall` は `ci-checks` が check suite のある `pending` を読んだラウンドでだけ当たるので、60 分の後に `ci-checks` の失敗が続けば、それより遅く戻る。
+**待機全体の上限。** 経過は、始まりから続きの呼び出しまで、各呼び出しの中で経った時間の和で数える（呼び出しと呼び出しの間の時間は数えない）。読み直すと判定したラウンドの後に、次の順に確かめ、最初に当たったもので `wait-limit` を返す。上限はラウンドの後に確かめるので、条件を満たしてから戻るまでに、最長で 30 秒と 1 つのラウンドの時間がかかる。`ci-overall` は `ci-checks` が check suite のある `pending` を読んだラウンドでだけ当たるので、60 分の後に `ci-checks` の失敗が続けば、それより遅く戻る。
 
 | `limit` | 条件 |
 |---|---|
