@@ -512,7 +512,8 @@ type bodyVersionInput struct {
 // correction block, checks each against the subject, and writes the body
 // files into the prepared work directory only when every version passes.
 // Contract, in this order: it reads the state file and checks the work
-// directory (a stop here reads, writes, and removes nothing); it then
+// directory (a stop here reads only the state file and writes and removes
+// nothing); it then
 // removes both body files, so no stop after this point leaves the previous
 // call's body to be used; it reads the subject and the parts and judges
 // their form and paths; it reads the range's correction lines from git once;

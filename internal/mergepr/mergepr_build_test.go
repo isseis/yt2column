@@ -479,7 +479,7 @@ func TestBuildBodyRemovesPreviousBodies(t *testing.T) {
 			f.in.SummaryPath = filepath.Join(f.dir, "missing-summary.txt")
 			return Drops{}
 		}, func(t *testing.T, err error) {
-			if err == nil || errors.Is(err, fs.ErrNotExist) && strings.Contains(err.Error(), "summary") {
+			if err == nil || !strings.Contains(err.Error(), "read state") {
 				t.Errorf("error = %v, want the state file's read error", err)
 			}
 		}},
@@ -491,10 +491,22 @@ func TestBuildBodyRemovesPreviousBodies(t *testing.T) {
 			writeTempFile(t, f.dir, "subject.txt", "")
 			return Drops{}
 		}, wantErrIs(errInvalidSubject)},
-		{"a part cannot be read", func(_ *testing.T, f *buildFixture, _ *fakeCorrectionSource) Drops {
+		{"the tail cannot be read", func(_ *testing.T, f *buildFixture, _ *fakeCorrectionSource) Drops {
 			f.in.TailPath = filepath.Join(f.dir, "missing-tail.txt")
 			return Drops{}
 		}, wantErrIs(fs.ErrNotExist)},
+		{"the summary cannot be read", func(_ *testing.T, f *buildFixture, _ *fakeCorrectionSource) Drops {
+			f.in.SummaryPath = filepath.Join(f.dir, "missing-summary.txt")
+			return Drops{}
+		}, wantErrIs(fs.ErrNotExist)},
+		{"the alternative summary cannot be read", func(_ *testing.T, f *buildFixture, _ *fakeCorrectionSource) Drops {
+			f.in.AltSummaryPath = filepath.Join(f.dir, "missing-alt.txt")
+			return Drops{}
+		}, wantErrIs(fs.ErrNotExist)},
+		{"the alternative summary is in a wrong form", func(t *testing.T, f *buildFixture, _ *fakeCorrectionSource) Drops {
+			f.in.AltSummaryPath = writeTempFile(t, f.dir, "summary-alt.txt", "no final line feed")
+			return Drops{}
+		}, wantTypeBodyPart},
 		{"a part is in a wrong form", func(t *testing.T, f *buildFixture, _ *fakeCorrectionSource) Drops {
 			writeTempFile(t, f.dir, "tail.txt", "no final line feed")
 			return Drops{}
@@ -660,6 +672,21 @@ func TestBuildBodyRefusesOutputPathParts(t *testing.T) {
 	}
 }
 
+// TestBuildBodyRefusesUnCleanOutputPath checks the spelling comparison alone:
+// no body file exists, so os.SameFile cannot see the match.
+func TestBuildBodyRefusesUnCleanOutputPath(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	f.in.TailPath = filepath.Join(f.dir, ".", "sub", "..", messageBodyFileName)
+	tool, runner, _ := newBuildTool(t)
+	_, err := tool.BuildBody(t.Context(), f.statePath, f.in, Drops{})
+	runner.done()
+	partErr, ok := errors.AsType[*BodyPartError](err)
+	if !ok || len(partErr.Parts) != 1 || partErr.Parts[0].Part != PartTail || !slices.Equal(partErr.Parts[0].Reasons, []BodyPartReason{ReasonOutputPath}) {
+		t.Fatalf("error = %v, want the tail's output-path reason", err)
+	}
+}
+
 func TestBuildBodyDoesNotFollowLinkPlacedAfterRemoval(t *testing.T) {
 	// Serial: it replaces the package's createBodyFile.
 	requireSerial(t)
@@ -745,7 +772,11 @@ func TestBuildBodyWriteFailure(t *testing.T) {
 		createBodyFile = func(path string) (*os.File, error) {
 			// A read-only handle on a file this call just created: opening
 			// succeeds and the write fails.
-			if _, err := orig(path); err != nil {
+			created, err := orig(path)
+			if err != nil {
+				return nil, err
+			}
+			if err := created.Close(); err != nil {
 				return nil, err
 			}
 			return os.Open(path) //nolint:gosec // the test's own path

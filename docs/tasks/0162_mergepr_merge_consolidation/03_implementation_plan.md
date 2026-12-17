@@ -171,7 +171,7 @@ CLI とプロトコル番号は変えない（1.2 の 1 つ目の決定）。文
 -   [x] テスト `TestReprepareKeepsPreviousOnStop` を足す。前の `state.json` がない、出どころの確かめに通らない（移した、接頭辞がない、目印がない）、消すのに失敗した（`removeAllDir` を差し替える）、のそれぞれで、`errPreviousNotDiscarded` になり、`gh` を呼ばず、新しい作業ディレクトリを作らないことを確かめる。前の `state.json` がないときの理由の語も確かめる（AC-10）。
 -   [x] テスト `TestReprepareReportsDiscardedPrevious` を足す。前の準備を消した後に止まる場合（PR が開いていない、CI が通らない、書き込みに失敗した）で `PreviousDiscardedError` が返り、`Dir` が消した作業ディレクトリであること、`Error` が包んだ誤りの文と等しいこと、包んだ誤りが今の `Prepare` の誤りと同じ型で見つかることを確かめる。新しい作業ディレクトリを消せない場合は、`removeAllDir` を新しい作業ディレクトリのときだけ失敗する包みに差し替え（前の準備の消去は通す）、`LeftDir` が入ることを確かめる（AC-11）。
 -   [x] パッケージの変数を差し替えるテストは、すべて `requireSerial` で直列にする。
--   [x] PR-1 の説明に、`CLAUDE.md` と `package_reference.md` が PR-2 まで、足したコードを挙げないこと（1.2 の 3 つ目の決定）を書く。
+-   [ ] PR-1 の説明に、`CLAUDE.md` と `package_reference.md` が PR-2 まで、足したコードを挙げないこと（1.2 の 3 つ目の決定）を書く。
 
 **完了の条件:** 今の `TestPrepare*` と `TestDiscard*` が、先に足した確かめのほかはテストのファイルを変えずに通り、足したテストが通る。主な確かめが、確かめる処理を外すと落ちることを確かめた（コミットメッセージに書く）。グリーンゲート（`make test && make lint`）と `make doc-guard` が通る。
 
@@ -363,17 +363,17 @@ PR-2 はプロトコル番号を上げる。利用者は、PR-2 の `/runpr` が
 
 | AC | 種別 | 検証 | ステップ |
 |---|---|---|---|
-| AC-01 | test | `im/corrections_test.go::TestAssembleBody`、`im/mergepr_test.go::TestBuildBody`、`cm/main_test.go::TestPrintBuiltBody`・`TestExecuteDispatch`・`TestBuildBodyInputs` | 1-2・1-3・2-1 |
-| AC-02 | test | `im/mergepr_test.go::TestBuildBodyVersions`・`TestBuildBodyRemovesPreviousBodies`、`cm/main_test.go::TestParseRequiresProtocol`（要約部の数の行） | 1-3・2-1 |
-| AC-03 | test | `im/mergepr_test.go::TestBuildBody`（要約部・末尾・件名の予約の行）、`im/corrections_test.go::TestCheckCorrections`（変えない） | 1-1・1-3 |
-| AC-04 | test | `im/mergepr_test.go::TestBuildBodyVersions`・`TestBuildBodyRemovesPreviousBodies`（git を読めない場合）、`cm/main_test.go::TestPrintErrorListsCorrectionMismatch` | 1-3・2-1 |
-| AC-05 | test | `im/mergepr_test.go::TestBuildBody`（宣言のない拒否した行）、`cm/main_test.go::TestParseRequiresProtocol`（形の違う落とす指定と、同じ行を 2 回指す指定）・`TestPrintErrorListsCorrectionMismatch` | 1-3・2-1 |
-| AC-06 | test | `im/corrections_test.go::TestBodyPartForm`、`im/mergepr_test.go::TestBuildBodyRefusesOutputPathParts`・`TestBuildBodyStopOrder`、`cm/main_test.go::TestPrintErrorBodyPart` | 1-2・1-3・2-1 |
-| AC-07 | test | `im/mergepr_test.go::TestBuildBody`（コマンドを走らせない）・`TestBuildBodyKeepsForgedWorkDirectory`・`TestBuildBodyWriteFailure`・`TestBuildBodyRemovesPreviousBodies` | 1-3 |
-| AC-08 | test | `im/mergepr_test.go::TestBuildBody`（誤りの文に部品の行がない）、`cm/main_test.go::TestPrintErrorBodyPart` | 1-3・2-1 |
-| AC-09 | test | `im/mergepr_test.go::TestReprepare`、`cm/main_test.go::TestExecuteDispatch` | 1-4・2-1 |
-| AC-10 | test | `im/mergepr_test.go::TestReprepareKeepsPreviousOnStop`、`cm/main_test.go::TestPrintErrorReprepare` | 1-4・2-1 |
-| AC-11 | test | `im/mergepr_test.go::TestReprepareReportsDiscardedPrevious`、`cm/main_test.go::TestPrintErrorReprepare` | 1-4・2-1 |
+| AC-01 | test | `im/corrections_test.go::TestAssembleBody`、`im/mergepr_build_test.go::TestBuildBody`、`cm/main_test.go::TestPrintBuiltBody`・`TestExecuteDispatch`・`TestBuildBodyInputs` | 1-2・1-3・2-1 |
+| AC-02 | test | `im/mergepr_build_test.go::TestBuildBodyVersions`・`TestBuildBodyRemovesPreviousBodies`、`cm/main_test.go::TestParseRequiresProtocol`（要約部の数の行） | 1-3・2-1 |
+| AC-03 | test | `im/mergepr_build_test.go::TestBuildBody`（要約部・末尾・件名の予約の行）、`im/corrections_test.go::TestCheckCorrections`（変えない） | 1-1・1-3 |
+| AC-04 | test | `im/mergepr_build_test.go::TestBuildBodyVersions`・`TestBuildBodyRemovesPreviousBodies`（git を読めない場合）、`cm/main_test.go::TestPrintErrorListsCorrectionMismatch` | 1-3・2-1 |
+| AC-05 | test | `im/mergepr_build_test.go::TestBuildBody`（宣言のない拒否した行）、`cm/main_test.go::TestParseRequiresProtocol`（形の違う落とす指定と、同じ行を 2 回指す指定）・`TestPrintErrorListsCorrectionMismatch` | 1-3・2-1 |
+| AC-06 | test | `im/corrections_test.go::TestBodyPartForm`、`im/mergepr_build_test.go::TestBuildBodyRefusesOutputPathParts`・`TestBuildBodyStopOrder`、`cm/main_test.go::TestPrintErrorBodyPart` | 1-2・1-3・2-1 |
+| AC-07 | test | `im/mergepr_build_test.go::TestBuildBody`（コマンドを走らせない）・`TestBuildBodyKeepsForgedWorkDirectory`・`TestBuildBodyWriteFailure`・`TestBuildBodyRemovesPreviousBodies` | 1-3 |
+| AC-08 | test | `im/mergepr_build_test.go::TestBuildBody`（誤りの文に部品の行がない）、`cm/main_test.go::TestPrintErrorBodyPart` | 1-3・2-1 |
+| AC-09 | test | `im/mergepr_reprepare_test.go::TestReprepare`、`cm/main_test.go::TestExecuteDispatch` | 1-4・2-1 |
+| AC-10 | test | `im/mergepr_reprepare_test.go::TestReprepareKeepsPreviousOnStop`、`cm/main_test.go::TestPrintErrorReprepare` | 1-4・2-1 |
+| AC-11 | test | `im/mergepr_reprepare_test.go::TestReprepareReportsDiscardedPrevious`、`cm/main_test.go::TestPrintErrorReprepare` | 1-4・2-1 |
 | AC-12 | test | `im/mergepr_test.go` の `TestPrepare*`（変えない）と `TestPrepareReportsFailedRemovalOfPartialWorkDir`（足す確かめ）、`cm/main_test.go::TestPrintErrorReprepare`（指定のない `prepare` の誤り） | 1-4・2-1 |
 | AC-13 | test | `cm/main_test.go::TestParseRequiresProtocol`（`paragraph`・`check-body` の行）・`TestUsageListsEveryShape` | 2-1・2-4 |
 | AC-14 | test | `im/mergepr_test.go` の `TestMerge*`・`TestCleanup*`・`TestDiscard*`、`im/mergemain_test.go`、`cm/main_test.go::TestMergemainArgValidation` ほか（使い方の誤りの文のほかは変えずに通る） | 1-4・2-1・2-4 |

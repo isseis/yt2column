@@ -828,6 +828,17 @@ func TestBodyPartForm(t *testing.T) {
 		}
 	})
 
+	t.Run("the alternative summary is judged with its own part name", func(t *testing.T) {
+		t.Parallel()
+		err := checkBodyPartForms([]byte("a\x00\n"), []byte("b\r\n"), true, nil)
+		bodyErr, ok := errors.AsType[*BodyPartError](err)
+		if !ok || len(bodyErr.Parts) != 2 ||
+			bodyErr.Parts[0].Part != PartSummary || !slices.Equal(bodyErr.Parts[0].Reasons, []BodyPartReason{ReasonNUL}) ||
+			bodyErr.Parts[1].Part != PartAltSummary || !slices.Equal(bodyErr.Parts[1].Reasons, []BodyPartReason{ReasonCR}) {
+			t.Errorf("error = %v (%+v), want summary/nul then alt-summary/cr", err, bodyErr)
+		}
+	})
+
 	t.Run("all parts pass", func(t *testing.T) {
 		t.Parallel()
 		if err := checkBodyPartForms([]byte("a\n"), []byte("b\n"), true, nil); err != nil {
