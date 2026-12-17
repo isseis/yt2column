@@ -1279,6 +1279,12 @@ func TestJudgeWaitRoundPostedRequest(t *testing.T) {
 func TestJudgeWaitRoundLimits(t *testing.T) {
 	t.Parallel()
 	const ms = time.Millisecond
+	// The design values of 02_architecture.md §3.6, not the implementation constants, so a changed constant fails the test.
+	const (
+		designCIOverall     = 60 * time.Minute
+		designCallFailed    = 15 * time.Minute
+		designRequestAbsent = 2 * time.Minute
+	)
 	ci, rv, ch := WaitTargetCI, WaitTargetReviews, WaitTargetChosenReview
 	ciOverall := decideLimit(WaitLimitCIOverall, WaitLimitItemNone, ProfileUnknown)
 	noSuites := decideLimit(WaitLimitNoSuites, WaitLimitItemNone, ProfileUnknown)
@@ -1297,7 +1303,7 @@ func TestJudgeWaitRoundLimits(t *testing.T) {
 		steps  []judgeStep
 	}{
 		{"ci_overall", ci, false, []judgeStep{
-			{add: waitCIOverallLimit - ms, round: ciPending(), want: decideAgain},
+			{add: designCIOverall - ms, round: ciPending(), want: decideAgain},
 			{add: ms, round: ciCallFails(), want: decideAgain}, // the last read is not a pending one with suites
 			{round: ciNoSuites(), want: decideAgain},
 			{round: ciPending(), want: ciOverall},
@@ -1323,7 +1329,7 @@ func TestJudgeWaitRoundLimits(t *testing.T) {
 		}},
 		{"ci_checks_call_failed", ci, false, []judgeStep{
 			{round: withList(ciCallFails(), nil), want: decideAgain},
-			{add: waitCallFailedLimit - ms, round: withList(ciCallFails(), nil), want: decideAgain},
+			{add: designCallFailed - ms, round: withList(ciCallFails(), nil), want: decideAgain},
 			{add: ms, round: ciCallFails(), want: callFailed(WaitLimitItemCIChecks, ProfileUnknown)},
 		}},
 		{"ci_streak_ends_on_a_read", ci, false, []judgeStep{
@@ -1334,7 +1340,7 @@ func TestJudgeWaitRoundLimits(t *testing.T) {
 		}},
 		{"mentions_call_failed", rv, false, []judgeStep{
 			{round: reviewRound(mentionsFail(UnreadableCall), waitingBoth.ReviewStates...), want: decideAgain},
-			{add: waitCallFailedLimit - ms, round: reviewRound(mentionsFail(UnreadableCall), waitingBoth.ReviewStates...), want: decideAgain},
+			{add: designCallFailed - ms, round: reviewRound(mentionsFail(UnreadableCall), waitingBoth.ReviewStates...), want: decideAgain},
 			{add: ms, round: reviewRound(mentionsFail(UnreadableCall), waitingBoth.ReviewStates...), want: callFailed(WaitLimitItemMentions, ProfileUnknown)},
 		}},
 		// A row's streak is counted even in the rounds a mention retry
@@ -1346,17 +1352,17 @@ func TestJudgeWaitRoundLimits(t *testing.T) {
 		}},
 		{"base_head_call_failed", rv, false, []judgeStep{
 			{round: baseFails, want: decideAgain},
-			{add: waitCallFailedLimit, round: baseFails, want: callFailed(WaitLimitItemBaseHead, ProfileUnknown)},
+			{add: designCallFailed, round: baseFails, want: callFailed(WaitLimitItemBaseHead, ProfileUnknown)},
 		}},
 		{"request_absent", ch, true, []judgeStep{
-			{add: waitRequestAbsentLimit - ms, round: chosenRound(judgeNoMention, RequestNone, 0), want: decideAgain},
+			{add: designRequestAbsent - ms, round: chosenRound(judgeNoMention, RequestNone, 0), want: decideAgain},
 			{add: ms, round: reviewRound(judgeNoMention, unreadableRow(ProfileSourcery, UnreadableCall)), want: decideAgain, posted: waitPostedUnread},
 			{round: chosenRound(judgeNoMention, RequestCompleted, judgeOtherID), want: absent},
 		}},
 		// A round that shows the posted request but does not read it, because
 		// a retry or an at-once read decides it, is not an absence.
 		{"request_shown_in_retry_rounds", ch, true, []judgeStep{
-			{add: waitRequestAbsentLimit, round: chosenRound(mentionsFail(UnreadableCall), RequestWaiting, judgePostedID), want: decideAgain, posted: waitPostedUnread},
+			{add: designRequestAbsent, round: chosenRound(mentionsFail(UnreadableCall), RequestWaiting, judgePostedID), want: decideAgain, posted: waitPostedUnread},
 			{round: withHead(chosenRound(judgeNoMention, RequestWaiting, judgePostedID), HeadMatchUndecided, HeadMatchReasonBaseCallFailed), want: decideAgain, posted: waitPostedUnread},
 			{round: withHead(chosenRound(judgeNoMention, RequestWaiting, judgePostedID), HeadMatchDiffered, HeadMatchReasonReviewStateHead), want: decideAtOnce, posted: waitPostedUnread},
 			{round: chosenRound(judgeNoMention, RequestWaiting, judgePostedID), want: decideAgain, posted: waitPostedRead},
@@ -1374,24 +1380,24 @@ func TestJudgeWaitRoundLimits(t *testing.T) {
 			{round: withHead(chosenRound(judgeNoMention, RequestNone, 0), HeadMatchDiffered, HeadMatchReasonReviewStateHead), want: decideAgain},
 			{round: chosenRound(judgeNoMention, RequestNone, 0), want: decideAgain},
 			{round: withHead(chosenRound(judgeNoMention, RequestNone, 0), HeadMatchDiffered, HeadMatchReasonReviewStateHead), want: decideAtOnce},
-			{add: waitRequestAbsentLimit, round: withHead(chosenRound(judgeNoMention, RequestNone, 0), HeadMatchDiffered, HeadMatchReasonReviewStateHead), want: absent},
+			{add: designRequestAbsent, round: withHead(chosenRound(judgeNoMention, RequestNone, 0), HeadMatchDiffered, HeadMatchReasonReviewStateHead), want: absent},
 		}},
 		// The order of the limits, and a limit only when no rule returns.
 		{"ci_overall_before_call_failed", ci, false, []judgeStep{
 			{round: withList(ciPending(), listGHFailure), want: decideAgain},
-			{add: waitCIOverallLimit, round: ciPending(), want: ciOverall},
+			{add: designCIOverall, round: ciPending(), want: ciOverall},
 		}},
 		{"no_suites_before_call_failed", ci, false, []judgeStep{
 			{round: withList(ciNoSuites(), listGHFailure), want: decideAgain},
-			{add: waitCallFailedLimit, round: ciNoSuites(), want: noSuites},
+			{add: designCallFailed, round: ciNoSuites(), want: noSuites},
 		}},
 		{"call_failed_before_request_absent", ch, true, []judgeStep{
 			{round: chosenRound(mentionsFail(UnreadableCall), RequestNone, 0), want: decideAgain},
-			{add: waitCallFailedLimit, round: chosenRound(mentionsFail(UnreadableCall), RequestNone, 0), want: callFailed(WaitLimitItemMentions, ProfileUnknown)},
+			{add: designCallFailed, round: chosenRound(mentionsFail(UnreadableCall), RequestNone, 0), want: callFailed(WaitLimitItemMentions, ProfileUnknown)},
 		}},
 		{"return_before_limit", ci, false, []judgeStep{
 			{round: ciNoSuites(), want: decideAgain},
-			{add: waitCIOverallLimit, round: withList(ciNoSuites(), nil, 0), want: decideReturn(WaitReturnNewThread)},
+			{add: designCIOverall, round: withList(ciNoSuites(), nil, 0), want: decideReturn(WaitReturnNewThread)},
 			{round: ciPassed(), want: decideReturn(WaitReturnFinished)},
 		}},
 	} {
