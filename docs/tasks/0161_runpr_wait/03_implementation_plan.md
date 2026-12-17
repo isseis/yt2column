@@ -490,6 +490,7 @@ PR-4 の自動送信を `hold` にするのは、PR-3 のマージの後、PR-4 
     -   引数が 1 つのとき、`<upstream>` がコミットでないとき、2 つの引数を入れ替えて比べるコミットが merge-base になるときは、終了コード `2` だった。
 -   **実行の記録:** （実行した者が記入する。PR ごとの日付と、AC-30・AC-32 の検証の記録を指す）
     -   PR-1: 2026-12-17 に、スクリプトの最後の変更（`6aedbfd7e96dec881a299d6295db425282101719`）の後のコミット `5a1445b0b71d5285fa6b033c1d177675a7102f81` を比べた。2 つの確かめとも `PASS` で、終了コードは `0` だった。出力は下の「AC ごとの検証の記録」の AC-30・AC-32 の PR-1 の行にある。
+    -   PR-2: 2026-12-17 に、スクリプトの最後の変更（`6aedbfd7e96dec881a299d6295db425282101719`）の後のコミット `5ec7b4976e70cbe54bd861b38dfb5923500d194a` を比べた。2 つの確かめとも `PASS` で、終了コードは `0` だった。出力は下の「AC ごとの検証の記録」の AC-30・AC-32 の PR-2 の行にある。
 
 **AC ごとの検証の記録:**
 
@@ -500,6 +501,14 @@ PR-4 の自動送信を `hold` にするのは、PR-3 のマージの後、PR-4 
         ```text
         merge-base: 9fe955ed11a57cc8d36b5734c26be9036c2c100f
         compared: 5a1445b0b71d5285fa6b033c1d177675a7102f81
+        protocol-unchanged: PASS
+        tests-unchanged: PASS
+        ```
+    -   PR-2: merge-base は `87542309ddb2444ecb908cfd4ecd1741cb4206c5`、比べたコミットは `5ec7b4976e70cbe54bd861b38dfb5923500d194a` である。出力は次のとおりで、終了コードは `0` だった。
+
+        ```text
+        merge-base: 87542309ddb2444ecb908cfd4ecd1741cb4206c5
+        compared: 5ec7b4976e70cbe54bd861b38dfb5923500d194a
         protocol-unchanged: PASS
         tests-unchanged: PASS
         ```
