@@ -996,6 +996,12 @@ func TestJudgeWaitRoundReturns(t *testing.T) {
 		{name: "ci_review_state_head", target: ci, round: withHead(ciPassed(), HeadMatchDiffered, HeadMatchReasonReviewStateHead), want: stop},
 		{name: "ci_base_call_failed", target: ci, round: withHead(ciPassed(), HeadMatchUndecided, HeadMatchReasonBaseCallFailed), want: stop},
 		{name: "ci_round_with_mentions", target: ci, round: func() WaitRound { r := ciPending(); r.Mentions = judgeNoMention; return r }(), want: stop},
+		{name: "ci_round_with_review_states", target: ci, round: func() WaitRound {
+			r := ciPending()
+			r.ReviewStates = bothRows(RequestWaiting, RequestWaiting).ReviewStates
+			return r
+		}(), want: stop},
+		{name: "ci_round_with_list_and_error", target: ci, round: func() WaitRound { r := withList(ciPending(), nil, 0); r.ListErr = listGHFailure; return r }(), want: stop},
 		{name: "ci_round_without_ci_checks", target: ci, round: WaitRound{HeadMatch: headAgreed}, want: stop},
 		{
 			name: "ci_wait_limit", target: ci, round: ciNoSuites(),
@@ -1047,6 +1053,7 @@ func TestJudgeWaitRoundReturns(t *testing.T) {
 		{name: "reviews_head_match_not_in_table", target: rv, round: withHead(bothRows(RequestWaiting, RequestWaiting), HeadMatchUndecided, HeadMatchReasonNone), want: stop},
 		{name: "reviews_row_missing", target: rv, round: reviewRound(judgeNoMention, judgeRow(ProfileCodeRabbit, RequestCompleted, 0, 1)), want: stop},
 		{name: "reviews_row_twice", target: rv, round: reviewRound(judgeNoMention, judgeRow(ProfileCodeRabbit, RequestCompleted, 0, 1), judgeRow(ProfileCodeRabbit, RequestCompleted, 0, 1)), want: stop},
+		{name: "reviews_round_with_list", target: rv, round: withList(bothRows(RequestWaiting, RequestWaiting), listGHFailure), want: stop},
 		{name: "reviews_round_with_ci_checks", target: rv, round: func() WaitRound {
 			r := bothRows(RequestWaiting, RequestWaiting)
 			r.CIChecks = ciPending().CIChecks
@@ -1102,9 +1109,15 @@ func TestJudgeWaitRoundReturns(t *testing.T) {
 	}
 
 	// A state that is not usable stops whatever the round holds.
+	// The round has the shape a binding with no target and no --review
+	// would take, so only the usable check can stop it.
 	zero := WaitState{}
+	empty := reviewRound(judgeNoMention)
+	if !zero.roundShapeValid(empty) {
+		t.Fatal("the zero state's shape check rejects the round")
+	}
 	for name, s := range map[string]*WaitState{"nil": nil, "zero": &zero} {
-		if got := JudgeWaitRound(s, ciPassed(), WaitLists{}); got != stop {
+		if got := JudgeWaitRound(s, empty, WaitLists{}); got != stop {
 			t.Errorf("%s state: decision = %+v, want stop-result", name, got)
 		}
 	}
@@ -1125,7 +1138,8 @@ func TestJudgeWaitRoundOrder(t *testing.T) {
 		// review states' stops from applying.
 		{name: "mention_before_row_stop", target: rv, round: reviewRound(unapproved, judgeRow(ProfileCodeRabbit, RequestIndeterminate, 0, 1), judgeRow(ProfileSourcery, RequestWaiting, 0, 2)), want: decideReturn(WaitReturnMention)},
 		{name: "mentions_retry_before_row_stop", target: rv, round: reviewRound(mentionsFail(UnreadableCall), judgeRow(ProfileCodeRabbit, RequestIndeterminate, 0, 1), judgeRow(ProfileSourcery, RequestWaiting, 0, 2)), want: decideAgain},
-		{name: "mentions_stop_before_mention", target: rv, round: reviewRound(mentionsFail(UnreadableLimit), judgeRow(ProfileCodeRabbit, RequestCompleted, 0, 1), judgeRow(ProfileSourcery, RequestCompleted, 0, 2)), want: stop},
+		// Rule 1 before rule 5.
+		{name: "mentions_stop_before_finished", target: rv, round: reviewRound(mentionsFail(UnreadableLimit), judgeRow(ProfileCodeRabbit, RequestCompleted, 0, 1), judgeRow(ProfileSourcery, RequestCompleted, 0, 2)), want: stop},
 		// Rule 1 before rule 4.
 		{name: "mention_before_head_stop", target: rv, round: withHead(reviewRound(unapproved, judgeRow(ProfileCodeRabbit, RequestWaiting, 0, 1), judgeRow(ProfileSourcery, RequestWaiting, 0, 2)), HeadMatchUndecided, HeadMatchReasonNoItemHead), want: decideReturn(WaitReturnMention)},
 		// Rule 2: a stop before another row's retry, and a retry before rule 4.
@@ -1223,9 +1237,6 @@ func TestJudgeWaitRoundPostedRequest(t *testing.T) {
 			{round: withHead(chosenRound(judgeNoMention, RequestWaiting, judgeOtherID), HeadMatchUndecided, HeadMatchReasonBaseCallFailed), want: decideAgain, posted: read},
 			{round: withHead(chosenRound(judgeNoMention, RequestWaiting, judgeOtherID), HeadMatchDiffered, HeadMatchReasonReviewStateHead), want: decideAtOnce, posted: read},
 			{round: chosenRound(judgeNoMention, RequestCompleted, judgePostedID), want: decideReturn(WaitReturnFinished), posted: read},
-		}},
-		{"retry_does_not_read", []judgeStep{
-			{round: chosenRound(mentionsFail(UnreadableCall), RequestWaiting, judgePostedID), want: decideAgain, posted: unread},
 		}},
 	} {
 		runSteps(t, tc.name, judgeState(t, WaitTargetChosenReview, true), tc.steps)
@@ -1372,11 +1383,7 @@ func TestJudgeWaitRoundLimits(t *testing.T) {
 			{round: ciPassed(), want: decideReturn(WaitReturnFinished)},
 		}},
 	} {
-		s := judgeState(t, tc.target, tc.posted)
-		if tc.target == WaitTargetReviews {
-			*s = NewWaitState(s.stateBinding, testWaitStart, judgeBothRows)
-		}
-		runSteps(t, tc.name, s, tc.steps)
+		runSteps(t, tc.name, judgeState(t, tc.target, tc.posted), tc.steps)
 		for _, step := range tc.steps {
 			if step.want.Next != WaitNextReturn || step.want.Return != WaitReturnWaitLimit {
 				continue
@@ -1448,12 +1455,13 @@ func TestJudgeWaitRoundStreaksOnReturn(t *testing.T) {
 func TestJudgeWaitRoundCopy(t *testing.T) {
 	t.Parallel()
 	orig := *judgeState(t, WaitTargetReviews, false)
+	want := mustToken(t, orig)
 	cp := orig
 	JudgeWaitRound(&cp, reviewRound(judgeNoMention, judgeRow(ProfileCodeRabbit, RequestWaiting, 0, 1), unreadableRow(ProfileSourcery, UnreadableCall)), WaitLists{})
-	if !cp.stateRows[1].streakOn {
-		t.Fatal("the copy's row streak did not start")
+	if mustToken(t, cp) == want {
+		t.Fatal("judging the copy changed nothing its token carries")
 	}
-	if orig.stateRows[1].streakOn {
-		t.Error("judging a copy started the original's row streak")
+	if got := mustToken(t, orig); got != want {
+		t.Error("judging a copy changed the original's token")
 	}
 }

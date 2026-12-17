@@ -375,6 +375,8 @@ GitHub を呼ばない純粋な関数（`JudgeWaitRound`）である。
     -   `differed` の `review-state-head` → すぐに読み直す。
     -   `differed` の `ci-head-changed` → `head-changed`。
     -   `undecided` の `base-call-failed` → 読み直す。
+
+    `ci` は比べのもとにする head を `--head` から得て GitHub を読まないので（3.2）、`review-state-head` と `base-call-failed` は `reviews`・`chosen-review` だけに、`ci-head-changed` は `ci` だけに当てる。それ以外の組は判定の表にない結果として `stop-result` を返す。
 5.  **完了:** `chosen-review` の `--posted-request` があるときは、先に投稿した依頼の状態（3.6）を見る。「置き換わった」である → `request-replaced`。`request-replaced` は `finished` より先である。次に、上の `finished` の条件 → `finished`。状態をいつ更新するかは 3.6 の「数え方」に書く。置き換わりを読んだラウンドが 1 で `mention` を返しても、状態は残り、続きの呼び出しの最初のラウンドで 0 が `request-replaced` を返す。
 
 **要件 AC-12 の優先順の読み方:** 要件 AC-12 の最後の段落は、戻る理由の優先を次の順と定める。
