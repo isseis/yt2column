@@ -94,6 +94,7 @@ chief は、送り先の表の OpenCode の行の Model のセルを、版の位
     -   読んだ表記が issue の表記（`DeepSeek V4.1 Flash 1214 OpenCode Go`）と違うとき。
     -   読んだ effort が `high` でないとき。
     -   OpenCode の pane が見つからないか、読む pane が 1 つに決まらず、人に尋ねても読む pane が決まらないとき。
+    -   読んだ画面で状態の行を見分けられないとき（`02_architecture.md` §3.3）。
 -   **AC-06**: "Harness model mapping" の表の `OpenCode` / `low` の行の Model のセルが `` `DeepSeek V4.1 Flash OpenCode Go` `` である。Launch は `` `none` ``、Verification pattern は `` `-` `` のままである。判定のツールは、これまでどおり表全体を正しい形と認める。
 -   **AC-07**: 型で書いた表で、`make test` が通る。chief のテストの共通の環境（`internal/chief/world_test.go`・`internal/chief/staff_world_test.go`）は、実物の `_context.md` をそのまま渡す。OpenCode の pane の画面は `1017` の版のサンプルのまま、テストの定数 `openCodeModel` も変えない。表のセルの文字に依存するテスト（§1 の背景の 10 個）は、行を行の名前で探し、出力のモデルを実物の表のセルと比べる形に直す。
 -   **AC-08**: `.claude/commands/_context.md` の差分は、AC-05 と AC-06 の 4 つの Model のセルと、"Command routing" の **Model** の説明（型の文法）に限られる。
@@ -129,7 +130,7 @@ chief は、送り先の表の OpenCode の行の Model のセルを、版の位
 
 -   chief の引数、出力の形、終了コードは変わらない。プロトコル番号は上げる（§1）。出力の値のうち、送り先のモデルは表のセルの文字なので、型の文字列（`DeepSeek V4.1 Flash {version} OpenCode Go`）になる。状況の表、`chief detail` の提案、送った記録、staff の割り当ての記録と `/staff` の出力、`model_mismatch` の説明がそれに当たる。
 -   `{` か `}` を `{version}` のほかの形で含む OpenCode のモデル名は、これまで受け入れていたが、本タスクの後は表を読めない値になる（AC-04）。今の表にそのような値はない。
--   新しい表は、マージの後に `origin/main` から読まれ、そのときから効く。ただし、型を読めるのは本タスクの後の chief だけである。マージの後、`main` の `/chief` と `/staff` の定義は新しい番号を渡すので、前の chief はすべての呼び出しを番号の違い（`protocol_mismatch`）で拒み、入れ直しを求める。人が `make install-chief` で chief を入れ直すまで、chief と staff は何も送らない（OpenCode に限らない）。
+-   新しい表は、マージの後に `origin/main` から読まれ、そのときから効く。ただし、型を読めるのは本タスクの後の chief だけである。マージの後、`main` の `/chief` と `/staff` の定義は新しい番号を渡すので、前の chief はその定義からの呼び出しを番号の違い（`protocol_mismatch`）で拒み、入れ直しを求める。人が `make install-chief` で chief を入れ直すまで、chief と staff は何も送らない（OpenCode に限らない）。ただし、マージの前に起動していた `/chief` と `/staff` のセッションは、読み込んだときの定義のまま古い番号を渡し続ける（`docs/dev/guides/chief_guide.md` 2 章）。そのセッションから呼ばれた前の chief は、番号の確かめを通り、`origin/main` の新しい表の型を文字どおりのモデル名として読む。そのため、OpenCode への送りはどれも `model_mismatch` で止まり（何も送らない側に倒れる）、型の文字列のモデルへ切り替えるよう人に誤って勧める。これを避けるため、マージの後、人は動いている `/chief` と `/staff` のセッションを終え、`main` を最新にして chief を入れ直し、セッションを起動し直す（chief_guide.md 2 章のとおり）。
 -   本タスクの実装がマージされるまで、`origin/main` の表は旧い版の値のままである。そのため、chief と staff は、本タスクの 2 つの PR（3 つの文書をまとめた PR と実装の PR）の `/runpr` を、新しい版の OpenCode の pane に送れない。`/runpr` の送り先は、常に OpenCode の `runpr` の行だからである。これらの `/runpr` は人が手で始める。
 -   旧い版（`1017`）で起動している OpenCode の pane にも、型は合う。
 
