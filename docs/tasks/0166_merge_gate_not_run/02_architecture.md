@@ -173,7 +173,8 @@ flowchart LR
 | `internal/decide/harness_mapping.go` | 変更 | 表の読み取りを `internal/harnessmapping` に移す。ほかの表の読み取りも使う補助とパターンの集め方は判定のツールに残す（3.7 節） | - |
 | `internal/decide/review_records.go`・`internal/decide/high_review.go` | 変更 | `internal/harnessmapping` を使う。判定の振る舞いは変えない | - |
 | `.claude/commands/_lib/decide-launcher.sh` | 変更 | `EXTRACT_PATHS` に `internal/harnessmapping` を足す。足さないと、`origin/main` で判定のツールのビルドがすべて失敗する | - |
-| `internal/devscripts/decide_launcher_test.go`・`internal/godepstest/godepstest_test.go` | 変更 | 判定のツールの依存の一覧に `internal/harnessmapping` を足す | - |
+| `internal/godepstest/godepstest_test.go` | 変更 | 判定のツールの依存の一覧に `internal/harnessmapping` を足す | - |
+| `internal/devscripts/decide_launcher_test.go` | 変更なし | `EXTRACT_PATHS` を読み、判定のツールの依存と一致することを確かめる。一覧を値で持たないので、`internal/harnessmapping` を足すための変更はない | - |
 | `docs/dev/conventions/package_reference.md` | 変更 | `internal/harnessmapping` の行を足す | - |
 | `CLAUDE.md` | 変更 | 「Declare, don't infer」の判定のツールの例外の範囲に `internal/harnessmapping` を足す。「Claude Commands」の、起動できないハーネスで `not run` を記録するという記述を改める | AC-17 |
 | `internal/chief/paneinput/paneinput.go` | 変更 | 送り先の行のキー `RouteRunprMergeGate` を `RouteRunpr` の次に足す。staff の `/runpr` を送り先の行つきで作れるようにする | AC-09・AC-13 |

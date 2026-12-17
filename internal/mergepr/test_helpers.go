@@ -5,6 +5,7 @@ package mergepr
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -401,4 +402,26 @@ func (f *fakeCorrectionSource) trailers(ctx context.Context, message []byte) ([]
 func newFakeSource(t testing.TB, lines ...correctionLine) *fakeCorrectionSource {
 	t.Helper()
 	return &fakeCorrectionSource{lines: lines, real: newGitCorrectionSource(t.TempDir())}
+}
+
+// IsPreviousNotDiscarded reports whether err says prepare --discard-state
+// could not remove the previous preparation.
+func IsPreviousNotDiscarded(err error) bool {
+	return errors.Is(err, errPreviousNotDiscarded)
+}
+
+// WriteStaleWorkDir writes, under parent, a work directory of the shape
+// Prepare makes (its marker file and a state file that records it) holding a
+// body file left by an earlier build-body call. It returns the state file's
+// path and the stale body file's path, so a test outside this package can
+// tell which operation ran by what is left in the directory.
+func WriteStaleWorkDir(t *testing.T, parent string) (statePath, staleBody string) {
+	t.Helper()
+	workDir := filepath.Join(parent, workDirPrefix+"stale")
+	if err := os.Mkdir(workDir, 0o700); err != nil {
+		t.Fatalf("make work directory: %v", err)
+	}
+	statePath = writeStateFileRecording(t, workDir, workDir)
+	staleBody = writeTempFile(t, workDir, messageBodyFileName, "stale body\n")
+	return statePath, staleBody
 }
