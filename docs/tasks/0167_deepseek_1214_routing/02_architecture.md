@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-17 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-17 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 設計の全体像 (Design Overview)
@@ -142,3 +142,7 @@ N/A。外部のコマンドもネットワークも使わない。マージの�
 -   次に DeepSeek V4.1 Flash の版が変わったときは、表もテストも直さずに送れる（要件書 §4.5）。
 -   版のほかの位置（例: `V4.1` の部分）を空ける必要が出たときは、記号を足して文法を広げる。そのときは ADR-0046 の決定と `CLAUDE.md` の例外を見直す。
 -   画面のサンプルを新しい版で採り直したときは、`openCodeModel` をサンプルのモデルに合わせる。表の値とは別に変えられる。
+
+## 変更履歴
+
+- 2026-12-17 承認（isseis、#1437）

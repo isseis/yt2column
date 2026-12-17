@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `simple` |
 | Created | 2026-12-17 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-17 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -150,3 +150,7 @@ chief は、送り先の表の OpenCode の行の Model のセルを、版の位
 -   **送り先の表:** `.claude/commands/_context.md` の "Command routing" の表。各コマンドを送るエージェント、モデル、effort を持つ。`docs/dev/chief_architecture.md` などの chief の文書の用語に合わせる。
 -   **状態の行:** OpenCode の pane の下に出る、`Build · <モデル> · <effort>` の形の行。chief は、この行のモデルと effort を送り先の表と比べる。
 -   **型（モデルの型）:** 送り先の表の OpenCode の行の Model に書く、版の位置を `{version}` とした値。版の位置のほかは完全一致で照合する。Go の型とも、staff の行のパターン（`Verification pattern`）とも別の概念である。
+
+## 変更履歴
+
+- 2026-12-17 承認（isseis、#1437）

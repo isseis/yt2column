@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-17 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-17 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 実装の概要 (Implementation Overview)
@@ -190,3 +190,7 @@ Diff record (AC-08):
 3. 実装の PR の `/runpr` も、人が手で始める（§5）。プロトコル番号を上げる PR なので、その前に人が実装の PR のブランチで `make install-chief` を実行して入れ直す（`docs/dev/guides/chief_guide.md` 2 章）。
 4. 実装の PR のマージの後、人が動いている `/chief` と `/staff` のセッションを終え、最新の `main` で `make install-chief` を実行して chief を入れ直し、セッションを起動し直す（要件書 §4.4、`docs/dev/guides/chief_guide.md` 2 章）。
 5. 人が `/staff 1429` を動かし、`runpr` のステップが `model_mismatch` で止まらずに送られることを確かめる（要件書 §2.3）。
+
+## 変更履歴
+
+- 2026-12-17 承認（isseis、#1437）
