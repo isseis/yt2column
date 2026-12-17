@@ -19,7 +19,7 @@
 -   Claude Code で走る `/runpr` のマージの前のクロスチェックは今のとおり走り、走らなかったときも今のとおり記録して進むこと。
 -   staff が、止まった `/runpr` の後に、Claude Code の pane へ `/runpr` を送ること。
 
-対応 issue: [#1427](https://github.com/isseis/yt2column/issues/1427)（関連: [#1104](https://github.com/isseis/yt2column/issues/1104)・[#1326](https://github.com/isseis/yt2column/issues/1326)・[#1288](https://github.com/isseis/yt2column/issues/1288)（タスク 0151）・[#1360](https://github.com/isseis/yt2column/issues/1360)）
+対応 issue: [#1427](https://github.com/isseis/yt2column/issues/1427)（関連: [#1104](https://github.com/isseis/yt2column/issues/1104)・[#1326](https://github.com/isseis/yt2column/issues/1326)・[#1288](https://github.com/isseis/yt2column/issues/1288)（タスク 0151）・[#1360](https://github.com/isseis/yt2column/issues/1360)・[#1433](https://github.com/isseis/yt2column/issues/1433)（直した後の測定））
 
 **背景:**
 
@@ -103,10 +103,10 @@ issue #1427 は、CodeRabbit が Web でレビューした 24 PR（#1322〜#1422
     -   理由: [0149 要件定義書](../0149_staff_workflow/01_requirements.md) の AC-18 の「送り先の pane を選べない」と同じ形にし、止まる理由の種類を増やさないためである。
     -   採らなかった案: pane が送れる状態になるまで待ち続ける案は、pane を作るのが人なので、待っても人が手を動かすまで状況が変わらない。
     -   ADR: ADR-0058 の更新に含める。
--   **直した後の測定（issue の「やること 3」）は、別の issue で扱う:** このタスクの最後の PR の後、マージされた数本の PR で、マージの前のクロスチェックが `not run` になった範囲の数を数えて比べる。
+-   **直した後の測定（issue の「やること 3」）は、別の issue（[#1433](https://github.com/isseis/yt2column/issues/1433)）で扱う:** このタスクの最後の PR の後、マージされた数本の PR で、マージの前のクロスチェックが `not run` になった範囲の数を数えて比べる。
     -   理由: 測定は実装が `main` に入った後の PR を待つので、このタスクを実装の完了で閉じられるようにするためである。
     -   ADR: なし。測定はプロセスの判断に影響せず、ほかのタスクを縛らないためである。
-    -   起こし方: このタスクの PR を開くときに、人に issue の起こし方を尋ねる（`/mkreq` はこの issue を起こす操作を承認しない）。
+    -   起こし方: 要件定義の PR を開いた後に、人の承認を得て起こした。
 
 ## 2. 目的とスコープ (Goals and Scope)
 
@@ -126,7 +126,7 @@ issue #1427 は、CodeRabbit が Web でレビューした 24 PR（#1322〜#1422
 
 -   **CodeRabbit（Web）のレビューの使い方と、幅を見るレビューの追加。** issue #1427 が別の issue で扱うとするためである。
 -   **文書の PR を開く前の Antigravity の引き継ぎ。** 今のとおり `/crosscheck` で埋める（issue #1427 の範囲外）。
--   **直した後の測定。** 別の issue で扱う（1 節の「要件定義の際に決めたこと」）。
+-   **直した後の測定。** 別の issue（[#1433](https://github.com/isseis/yt2column/issues/1433)）で扱う（1 節の「要件定義の際に決めたこと」）。
 -   **Claude Code の `unavailable` の走らせ直しを増やすこと。** 今の手順は、1 回の起動がエラーか利用上限で終わると、同じ 30 分の中でもう 1 回起動する（`.claude/commands/_lib/cross-check-review.md` の「Entry 2: collection」のステップ 3）。0〜8 秒の `unavailable` は OpenCode の誤った記録と推定できる（1 節の背景）。F-001 で、起動できない文脈の `/runpr` はマージの前のクロスチェックの記録を書かなくなる。PR を開く前の部分レビューの記録は変わらない。設計の確かめ（H-01）で Claude Code の記録と分かったときは、そのことを設計書に記録し、走らせ直しを増やすかは別の issue で扱う。
 -   **chief が人の選択で送る `/runpr`。** chief の PR の詳細で人が `/runpr` を送ると選んだとき、送り先は今のとおり `runpr` の行である。その `/runpr` が F-001 で止まったら、人は報告に従って Claude Code で `/runpr` を走らせる。chief が同じ PR に再び `runpr` の行への `/runpr` を提案し、人が選べば同じく止まる。この繰り返しを受け入れる（1 節の「要件定義の際に決めたこと」）。
 -   **送り先の表の `runpr` の行の値。** 変えない（1 節の「要件定義の際に決めたこと」）。
