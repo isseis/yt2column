@@ -42,7 +42,9 @@
 -   **プロセス: 簡易プロセス（除外の判断を人が上書きした）。** エージェントは、この変更が chief の送る前の守り（違うモデルの pane には送らない）を緩めるので、開発ツールの信頼の境界の変更に当たり、簡易プロセスから除かれると判断し、完全なプロセスを推奨した。人は、除外の判断を上書きして簡易プロセスを選んだ。人は上書きの理由を述べなかった。ADR: なし（プロセスの選択はこのタスクの中で閉じる）。
 -   **除外の判断: 開発ツールの信頼の境界の変更に当たる（人が上書きした）。** `docs/dev/security.md` の規則と前提は変えない。外部の依存（Go のモジュール、拡張の npm のパッケージ、外部の開発ツールやサービス）も、足したり替えたりしない。照合は緩むが、版の位置のほかは完全一致のままで、版の位置に合うのは数字だけの語なので、DeepSeek V4.1 Flash の別の版のほかのモデルには合わない。ADR: なし（同上）。
 -   **CLAUDE.md の「Declare, don't infer」に例外の項目を足す:** 新しい照合は、表のセルの `{version}` という語で型を選び、状態の行のモデルが版の位置で数字だけの語か語なしかを見る。どちらも文字列の中身で振る舞いを選ぶので、`CLAUDE.md` の例外の列挙に項目を足す。chief の画面の読み取りの例外が、ほかのファイルは画面の読み取りの返す型だけで振る舞いを選ぶと定める文も、新しい項目を除くように直す。staff の行の `*` を読む `internal/modelpattern` が例外に載っている前例に合わせる。例外に当たらないと記録する案は選ばなかった。人は推奨どおりに選んだ。ADR: なし（`CLAUDE.md` の規則の適用で、ADR ではない）。
--   **chief の案内に一文を足す:** `.claude/commands/chief.md` の `model_mismatch` の案内（人に、示したモデルへ手で切り替えるよう勧める箇所）に、次を足す。期待するモデルが `{version}` を含むときは、その位置に数字の版が入るどのモデルにも合う。画面のモデルがその形なのに合わないときは、入っている chief が本タスクより前のものなので、`make install-chief` で入れ直す。案内を変えない案は選ばなかった。人は推奨どおりに選んだ。ADR: なし（案内の文で、このタスクの中で閉じる）。
+-   **chief の案内に一文を足す:** `.claude/commands/chief.md` の `model_mismatch` の案内（人に、示したモデルへ手で切り替えるよう勧める箇所）に、次を足す。期待するモデルが `{version}` を含むときは、その位置に数字の版が入るどのモデルにも合う。案内を変えない案は選ばなかった。人は推奨どおりに選んだ。同じ一文を、同じ案内を持つ `.claude/commands/staff.md` の `model_or_effort` の案内と `docs/dev/guides/chief_guide.md` の「OpenCode のモデルは切り替えない」の項にも足す。`/staff` のセッションは `chief.md` を読まないためである（cross-check の指摘による）。人に尋ねたときの推奨には、入っている chief が古いときに `make install-chief` を勧める文も含めていた。この文は、プロトコル番号を上げる（下の項目）ので足さない。古い chief は、型を読む前に番号の違い（`protocol_mismatch`）で止まり、入れ直しを求める。ADR: なし（案内の文で、このタスクの中で閉じる）。
+-   **chief のプロトコル番号を上げる:** `internal/chief/records.go` の `Protocol` を `main` の値 + 1 にし、`.claude/commands/chief.md` と `.claude/commands/staff.md` のすべての `--protocol` と、`docs/dev/guides/chief_guide.md` の値の表を合わせる。`docs/dev/chief_architecture.md` §4.4 と ADR-0046 は、`paneinput` の検証と送るかを決める読み取りを変える PR は番号を上げると定めており、本タスクはその照合を変えるためである。これは既存の規則の当てはめで、人に別に尋ねていない（cross-check の指摘で、上げないとしていた初めの判断を改めた）。ADR: なし（ADR-0046 の既存の決定の当てはめ）。
+-   **送り先のモデルを人に示すほかのコマンドの定義は変えない:** `/runpr` の NEXT の行（`.claude/commands/runpr.md:1513-1516`）、`/fixpr` を直接走らせたときの推奨（`.claude/commands/fixpr.md:554-559`）、`/runplan` の始めの案内（`.claude/commands/runplan.md:70`）も、送り先の表の Model のセルをそのまま示すので、型の文字が出る。これらは表の値を写すだけで、型の文法は `_context.md` の **Model** の説明（AC-08）にあるので、変えない。エージェントの判断で、人には尋ねていない（cross-check の指摘による）。ADR: なし（このタスクの中で閉じる）。
 -   状態の行の表記は、実装のときにエージェントが OpenCode の pane の画面を読んで確かめる（AC-05）。エージェントは画面を読むだけで、pane には入力しない。人は推奨どおりに選んだ。ADR: なし（このタスクの進め方で、このタスクの中で閉じる）。
 -   マージの後に `/staff 1429` が `model_mismatch` で止まらずに `runpr` を送ることは、受け入れ基準にせず、マージの後に人が行う確認として記録する（§2.3）。PR の中では、`origin/main` の表が変わっていないので確かめられないためである。人は推奨どおりに選んだ。ADR: なし（同上）。
 
@@ -65,7 +67,6 @@
 -   **マージの後に `/staff 1429` が `runpr` を送ることの確認。** 理由: §1「要件定義の際に決めたこと」のとおり、PR の中では確かめられない。マージの後に人が `/staff 1429` を動かして確かめる。
 -   **effort の照合と、Claude Code の行のモデルの照合。** 理由: 版の番号を持つのは OpenCode の状態の行のモデルだけで、issue も OpenCode の行だけを求めている。
 -   **staff の行のパターン（`Verification pattern` の文法、`internal/modelpattern`）。** 理由: Claude Code のモデル ID のパターンで、OpenCode の状態の行とは別の文法である。
--   **プロトコル番号。** 理由: chief の引数、出力、終了コードは変わらない（§4.4）。
 
 ## 3. 機能要件 (Functional Requirements)
 
@@ -103,7 +104,8 @@ chief は、送り先の表の OpenCode の行の Model のセルを、版の位
 
 **Acceptance Criteria**:
 -   **AC-09**: `docs/dev/chief_architecture.md` の照合の説明（今の 253 行目）が、表の値が型のときは型と照合すると書く。
--   **AC-10**: `.claude/commands/chief.md` の `model_mismatch` の案内が、§1 の「chief の案内に一文を足す」の内容を持つ。
+-   **AC-10**: `.claude/commands/chief.md` の `model_mismatch` の案内、`.claude/commands/staff.md` の `model_or_effort` の案内、`docs/dev/guides/chief_guide.md` の「OpenCode のモデルは切り替えない」の項が、期待するモデルが `{version}` を含むときは、その位置に数字の版が入るどのモデルにも合うことを書く。
+-   **AC-12**: chief のプロトコル番号（`internal/chief/records.go` の `Protocol`）が `main` の値 + 1 であり、`.claude/commands/chief.md` と `.claude/commands/staff.md` のすべての `--protocol` と、`docs/dev/guides/chief_guide.md` の値の表がその値である。
 -   **AC-11**: `CLAUDE.md` の「Declare, don't infer」の例外に、`internal/chief/paneinput` の `ParseOpenCodeModel` の `{version}` の解析と `Matches` の照合の項目があり、範囲、理由、境界（書き誤りは拒む、合うのは数字だけの語 1 つか語なし、広げて読まない）を書く。chief の画面の読み取りの例外の「ほかのファイルは画面の読み取りの返す型だけで振る舞いを選ぶ」という文が、この項目を除く。
 
 ## 4. 非機能要件 (Non-Functional Requirements)
@@ -125,9 +127,9 @@ chief は、送り先の表の OpenCode の行の Model のセルを、版の位
 
 ### 4.4. 互換性 (Compatibility)
 
--   chief の引数、出力の形、終了コード、プロトコル番号は変わらない。出力の値のうち、送り先のモデルは表のセルの文字なので、型の文字列（`DeepSeek V4.1 Flash {version} OpenCode Go`）になる。状況の表、`chief detail` の提案、送った記録、staff の割り当ての記録と `/staff` の出力、`model_mismatch` の説明がそれに当たる。
+-   chief の引数、出力の形、終了コードは変わらない。プロトコル番号は上げる（§1）。出力の値のうち、送り先のモデルは表のセルの文字なので、型の文字列（`DeepSeek V4.1 Flash {version} OpenCode Go`）になる。状況の表、`chief detail` の提案、送った記録、staff の割り当ての記録と `/staff` の出力、`model_mismatch` の説明がそれに当たる。
 -   `{` か `}` を `{version}` のほかの形で含む OpenCode のモデル名は、これまで受け入れていたが、本タスクの後は表を読めない値になる（AC-04）。今の表にそのような値はない。
--   新しい表は、マージの後に `origin/main` から読まれ、そのときから効く。ただし、型を読めるのは本タスクの後の chief だけである。前の chief は `{version}` を文字どおりのモデル名として読み、どの pane とも合わないので、`model_mismatch` で送らない。マージの後、人が `make install-chief` で chief を入れ直すまで、chief と staff は OpenCode に送らない。`chief.md` の案内（AC-10）が、この場合の対処を人に示す。
+-   新しい表は、マージの後に `origin/main` から読まれ、そのときから効く。ただし、型を読めるのは本タスクの後の chief だけである。マージの後、`main` の `/chief` と `/staff` の定義は新しい番号を渡すので、前の chief はすべての呼び出しを番号の違い（`protocol_mismatch`）で拒み、入れ直しを求める。人が `make install-chief` で chief を入れ直すまで、chief と staff は何も送らない（OpenCode に限らない）。
 -   本タスクの実装がマージされるまで、`origin/main` の表は旧い版の値のままである。そのため、chief と staff は、本タスクの 2 つの PR（3 つの文書をまとめた PR と実装の PR）の `/runpr` を、新しい版の OpenCode の pane に送れない。`/runpr` の送り先は、常に OpenCode の `runpr` の行だからである。これらの `/runpr` は人が手で始める。
 -   旧い版（`1017`）で起動している OpenCode の pane にも、型は合う。
 
