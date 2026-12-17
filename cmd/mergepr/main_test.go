@@ -833,7 +833,8 @@ func TestExecuteDispatch(t *testing.T) {
 	newTool := func() *mergepr.Tool { return mergepr.New(cmdrunnertestutil.New(t), nil) }
 
 	t.Run("prepare with --discard-state", func(t *testing.T) {
-		inv, err := parse([]string{"prepare", "--protocol", p, "--discard-state", filepath.Join(t.TempDir(), "missing", "state.json")})
+		missing := filepath.Join(t.TempDir(), "missing", "state.json")
+		inv, err := parse([]string{"prepare", "--protocol", p, "--discard-state", missing, "42"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -841,6 +842,11 @@ func TestExecuteDispatch(t *testing.T) {
 		err = execute(context.Background(), &b, newTool(), nil, inv)
 		if !mergepr.IsPreviousNotDiscarded(err) {
 			t.Errorf("error = %v, want the previous preparation not discarded", err)
+		}
+		// The state path must reach the previous-state read, so a swap of
+		// the PR argument and the path names the PR argument instead.
+		if err == nil || !strings.Contains(err.Error(), missing) {
+			t.Errorf("error = %v, want it to name the --discard-state path %s", err, missing)
 		}
 	})
 

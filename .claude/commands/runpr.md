@@ -1999,17 +1999,19 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
         stopped by the harness, past its time limit, or moved to the
         background and then lost): do not call it again. Follow the harness's
         rules (`_lib/harness.md`) for finding out whether it finished; when
-        it did and its exit status and output were read, handle it as one of
-        the three cases above. When it cannot be shown to have finished, report that
+        it did and its exit status and output were read, continue with step 7
+        when it exited `0`, and otherwise handle it as one of the three cases
+        above. When it cannot be shown to have finished, report that
         it may still be running and may still create a new work directory,
         whether the previous preparation's directory (`test -d <dir>`) is
         still there, and which `mergepr-*` directories exist next to it: for
         each one but the previous preparation's, read its `state.json` and
         compare the PR number and the head with this PR and the head pushed in
-        step 5; report one that matches as the new preparation with the
+        step 5, and look for its `marker` file; report one that matches, and has the marker, as the new preparation with the
         `discard` command that removes it (the one above, with that preparation's own state file), and the others by path only, saying
         they are not shown to be this run's (one without a readable
-        `state.json` is removed by hand after checking it). A leftover directory
+        `state.json` or without the `marker` file is removed by hand after
+        checking it). A leftover directory
         stops the next run at step 3 in a linked worktree.
    7. Confirm that the new preparation's `head:` commit (the one `prepare`
       printed) equals `git rev-parse HEAD`, so no commit was pushed between
