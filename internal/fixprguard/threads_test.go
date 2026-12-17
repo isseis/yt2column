@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -173,6 +174,42 @@ func TestResponseSizeCap(t *testing.T) {
 			t.Errorf("List = %v, want ErrResponseRejected", err)
 		}
 	})
+}
+
+func TestSetResponseCap(t *testing.T) {
+	t.Parallel()
+	g, _ := newTestGitHub(t)
+	for _, n := range []int{1, maxResponseBytes} {
+		if err := g.setResponseCap(n); err != nil {
+			t.Errorf("setResponseCap(%d) = %v", n, err)
+		}
+	}
+	base := stageOneResponse(t, nil, false, "")
+	padded := func(size int) string { return base + strings.Repeat(" ", size-len(base)) }
+	// A rejected value leaves the cap where it was: after each rejection, a
+	// List still accepts a response of testResponseCap bytes and rejects one
+	// byte more.
+	for _, n := range []int{0, -1, maxResponseBytes + 1} {
+		t.Run("rejects_"+strconv.Itoa(n), func(t *testing.T) {
+			t.Parallel()
+			atCap, _ := newTestGitHub(t, listSteps([]string{padded(testResponseCap)})...)
+			overCap, _ := newTestGitHub(t, listSteps([]string{padded(testResponseCap + 1)})...)
+			for _, g := range []*GitHub{atCap, overCap} {
+				if err := g.setResponseCap(testResponseCap); err != nil {
+					t.Fatalf("setResponseCap(testResponseCap) = %v", err)
+				}
+				if err := g.setResponseCap(n); !errors.Is(err, ErrInvalidInput) {
+					t.Fatalf("setResponseCap(%d) = %v, want ErrInvalidInput", n, err)
+				}
+			}
+			if _, err := atCap.List(t.Context(), mustPR(t)); err != nil {
+				t.Errorf("List at the cap = %v", err)
+			}
+			if _, err := overCap.List(t.Context(), mustPR(t)); !errors.Is(err, ErrResponseRejected) {
+				t.Errorf("List over the cap = %v, want ErrResponseRejected", err)
+			}
+		})
+	}
 }
 
 func TestResponseRejected(t *testing.T) {
