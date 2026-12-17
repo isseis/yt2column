@@ -310,11 +310,11 @@ M1 は M3 より先に入れる（設計 §8）。本番のコードの変更だ
 
 #### 実行の出力
 
-`diff_scope.sh` の出力（マージの基点 `b60d8f9b9e45b41a720aa4306e116fd4bea1ec5b`、比べるコミット `94026d002d60a52b85240b7db6a5913e89af9332`）:
+`diff_scope.sh` の出力（マージの基点 `b60d8f9b9e45b41a720aa4306e116fd4bea1ec5b`、比べるコミット `20d2f902e81defe28c1e10ca03b1611d06fea265`）:
 
 ````text
 merge-base: b60d8f9b9e45b41a720aa4306e116fd4bea1ec5b
-compared:   94026d002d60a52b85240b7db6a5913e89af9332
+compared:   20d2f902e81defe28c1e10ca03b1611d06fea265
 file-list done
 production-lines done
 test-names-kept done
@@ -323,7 +323,7 @@ cap-sites done
 diff_scope: ALL PASS
 ````
 
-`test_scope.sh` の出力（コミット `94026d002d60a52b85240b7db6a5913e89af9332` の作業ツリー）:
+`test_scope.sh` の出力（コミット `20d2f902e81defe28c1e10ca03b1611d06fea265` の作業ツリー）:
 
 ````text
 setter-callers done
@@ -379,7 +379,7 @@ unbroken HEAD:       exit 0
 - **壊しの記録:** 次のブロック。
 
 ````text
-Commit checked: 94026d002d60a52b85240b7db6a5913e89af9332
+Commit checked: 20d2f902e81defe28c1e10ca03b1611d06fea265
 Each breakage appends one function to threads_test.go in the work tree, runs
 the script, and restores the file.
 setter-callers:      _ = g.setResponseCap(5) in TestBrkA
@@ -389,6 +389,9 @@ test-writes:         g.responseCap = 5 in TestBrkB
 size-words:          _ = 16 << 20 in TestBrkC; _ = maxResponseBytes in TestBrkD;
                      _ = padded(5) in TestBrkE
                      -> each exit 1, FAIL size-words: threads_test.go in the function
+function end:        a multi-line function ended, then `var _ = maxResponseBytes` at
+                     package level
+                     -> exit 1, FAIL size-words: threads_test.go in the package-level line
 unbroken tree:       exit 0
 ````
 
