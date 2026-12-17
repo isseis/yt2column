@@ -90,7 +90,7 @@ go version -m "$(command -v fixprguard)"
 | 終了コード | 意味 | 標準出力 |
 |---|---|---|
 | `0` | 続けてよい | サブコマンドの結果 |
-| `1` | 止める | `stop`（止まった種類）と、種類ごとの詳細（8 章）。`pr-state` は、`stop` に加えて、読んだ項目ごとの結果も書く（5 章） |
+| `1` | 止める | `stop`（止まった種類）と、種類ごとの詳細（8 章）。`pr-state` は、`stop` に加えて、読んだ項目ごとの結果も書く。`wait` は、`stop` に加えて、`returned`（`stop-result`）・`resume`・`last` を持つ出力を書く（5 章） |
 | `2` | 使い方の誤り（フラグ、値の文法、`--protocol` の不一致、`GH_REPO`・`GH_HOST`、空の位置引数）。ほかに、作業ツリーの最上位でない・detached HEAD・`.git` ファイルの形の誤り（`begin`・`review-begin`）、今の場所に `.git` がないこと（`review-check`・`review-push`）・別の種類の基準値（`review-check`・`review-push` に `begin` の基準値、ほかのサブコマンドに `review-begin` の基準値）（どれも git を起動する前に分かる）、基準値の commit より後の commit がないこと（`review-push`。比べた後、push する前に分かる）と、`--comment-id` がスレッドの最初のコメントでないこと（`reply`。GitHub を読んだ後に分かる）も `2` になる。`reply` の本文、`edit-pr` のタイトルか本文が拒否するメンション（`@codex`・`@coderabbitai`・`@sourcery-ai`・`@sourceryai`）のどれかを含むことも `2` になる（GitHub に書き込む前に分かる。5 章）。`finish` の本文のファイル（`--body-file`）が受け付ける内容に合わないこと（`make` も commit もしない）、`append-pr` のファイルが受け付ける内容に合わないこと、`append-pr` が足した後の本文が 64 KiB を超えることも `2` になる（GitHub に書き込む前に分かる。5 章。今の PR 本文が既にメンションを含むときは終了コード `1` の `current-body-mention` で止まる。5 章・8 章）。`relay-*` では、PR の引数・識別子・要約値・`F<n>`・件数の形の誤り、ほかのリポジトリの PR の URL、`relay-finish` の本文のファイル・`relay-section` の 2 つのファイルが規則に合わないこと、`relay-record` の件数の和や `--fixed` が合わないこと、`relay-finish` の判定した集合が空なことも `2` になる（5 章）。次の診断は、インストール済みのツールが古いことを示す。`make install-fixprguard` で再インストールすれば直る。(a) `flag given twice: --reviewer` を含むときは、`--reviewer` の繰り返しに対応する前のツールである。(b) `finish` の診断が `flag provided but not defined: -body-file` を含むときは、`finish --body-file` に対応する前のツールである。(c) `append-pr` を呼んで、診断が `fixprguard: usage (see docs/dev/guides/fixprguard_guide.md)` だけのときは、`append-pr` を持たない前のツールの可能性がある。`pr-state` より前のツールは、位置引数の数の誤りでも同じ診断を出すので、(c) は手がかりにとどまる。(d) `pr-state` を呼んで、診断が `fixprguard: usage (see docs/dev/guides/fixprguard_guide.md)` だけのときは、`pr-state` を持たない前のツールである。`pr-state` を持つツールは、この詳細のない診断を、引数がないときと知らないサブコマンドのときにしか出さない（位置引数の数の誤りには `usage: positional arguments` のように詳細を付ける）。(e) `wait` を呼んで、診断が `fixprguard: usage (see docs/dev/guides/fixprguard_guide.md)` だけのときは、`wait` を持たない前のツールである。`wait` を持つツールは、`wait` の使い方の誤りに、当たった規則を必ず付ける（5 章）。古いツールかどうかは、次の方法で決める。インストール済みのツールが作られたコミットは、`go version -m "$(command -v fixprguard)"` の `vcs.revision` で確かめられる（3 章）。診断が `--protocol does not match` を含むときは、インストール済みのツールと文書の番号が違う。直し方は 2 つある。(1) 番号が違うのがツールの側のとき（ツールが文書より古い場合、または番号を上げるブランチから入れたツールを、まだ古い番号を渡す別のブランチの文書で実行した場合）: その文書が渡す番号のツールを入れ直す。最新の `main` から `make install-fixprguard` を実行し、`main` がまだ古い番号のとき（番号を上げる変更がマージされていない移行期間）は、その変更のブランチの作業ツリーで実行する（3 章「番号を上げる変更での入れ直し」）。入れたら、止まったコマンドをやり直す。(2) 作業中のブランチが `main` より古いとき（新しいツールで古い文書を実行した場合）: 先にそのブランチに `main` を取り込み、同じコマンドをやり直す。`/fixpr` の最初の呼び出し（直接実行では Phase 0 の `pr-state`、`/runpr` の中では `begin`）と `/runpr` の最初の呼び出し（`head` と `interaction-limits` を読む `pr-state`）で止まるので、Phase 4 の push の前に分かる | なし |
 | `3` | 利用者に確かめる（`inspect` は範囲外の変更がある、`relay-prompt` はほかのプロンプトの記録が残っている、`relay-changes` は確かめる変更がある） | 各サブコマンドの結果（5 章） |
 
@@ -627,7 +627,7 @@ fixprguard wait --protocol 12 --for reviews --resume '<resume>' --observed-bot c
 | `reviews` | `mentions` と、`--review` のすべての行の `review-state` | ラウンドごとに読む（`pr-state` と同じ） |
 | `chosen-review` | `mentions` と、選んだ 1 つの行の `review-state` | 同上 |
 
-呼び出しは、起動してすぐに最初のラウンドを読む。読み直すときは、ラウンドが終わってから 30 秒待って次のラウンドを読む。`review-state` の `head` が比べのもとと違う（`headMatch` が `differed` の `review-state-head`）ときは、待たずに読み直す。ただし、待たずに読み直すのは続けて 3 回までで、4 回目からは 30 秒待つ。`mentions`・`review-state` の行・`ci-checks` の `unreadable` の `call-failed`、`headMatch` の `base-call-failed`、`list` の `gh` の呼び出しの失敗（時間の上限を含む）は、一時的な失敗として読み直す。`list` のほかの止まる結果（応答の拒否、`cross-repository`、`thread-cap`）では読み直さない。
+呼び出しは、起動してすぐに最初のラウンドを読む。読み直すときは、ラウンドが終わってから 30 秒待って次のラウンドを読む。`review-state` の `head` が比べのもとと違う（`headMatch` が `differed` の `review-state-head`）ときは、待たずに読み直す。ただし、待たずに読み直すのは続けて 3 回までで、4 回目からは 30 秒待つ。`mentions`・`review-state` の行・`ci-checks` の `unreadable` の `call-failed`、`headMatch` の `base-call-failed`、`list` の `gh` の呼び出しの失敗（時間の上限を含む。出力が大きさの上限を超えた失敗は除く）は、一時的な失敗として読み直す。`list` のほかの止まる結果（出力が大きさの上限を超えた失敗を含む応答の拒否、`cross-repository`、`thread-cap`）では読み直さない。
 
 **戻る理由。**
 
@@ -647,7 +647,7 @@ fixprguard wait --protocol 12 --for reviews --resume '<resume>' --observed-bot c
 **止まる結果。** 次のどれかを読んだラウンドは、上の順で先の段が答えていなければ `stop-result` を返す。
 
 - `mentions`・`ci-checks` が `unreadable` の `rejected` か `limit`。
-- `list` が読み直さない止まる結果（`gh` の呼び出しの失敗でないもの）。
+- `list` が読み直さない止まる結果（上の一時的な失敗でないもの）。
 - `review-state` のどれかの行が `indeterminate` か、`unreadable` の `rejected`。
 - `reviews` で、`--waiting-rows` に挙げた行が `unreadable` の `limit`、または `rate-limited`・`skipped`・`unrecognized`・`timed-out`。挙げていない行のこれらの結果では止まらない。
 - `chosen-review` で、選んだ行が `unreadable` の `limit`。選んだ行が `rate-limited`・`skipped`・`unrecognized`・`timed-out` で終わったときは、`finished` の条件のとおりに `finished` を返す。
