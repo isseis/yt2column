@@ -491,6 +491,7 @@ PR-4 の自動送信を `hold` にするのは、PR-3 のマージの後、PR-4 
 -   **実行の記録:** （実行した者が記入する。PR ごとの日付と、AC-30・AC-32 の検証の記録を指す）
     -   PR-1: 2026-12-17 に、スクリプトの最後の変更（`6aedbfd7e96dec881a299d6295db425282101719`）の後のコミット `5a1445b0b71d5285fa6b033c1d177675a7102f81` を比べた。2 つの確かめとも `PASS` で、終了コードは `0` だった。出力は下の「AC ごとの検証の記録」の AC-30・AC-32 の PR-1 の行にある。
     -   PR-2: 2026-12-17 に、スクリプトの最後の変更（`6aedbfd7e96dec881a299d6295db425282101719`）の後のコミット `5ec7b4976e70cbe54bd861b38dfb5923500d194a` を比べた。2 つの確かめとも `PASS` で、終了コードは `0` だった。出力は下の「AC ごとの検証の記録」の AC-30・AC-32 の PR-2 の行にある。
+    -   PR-3: 2026-12-17 に、スクリプトの最後の変更（`6aedbfd7e96dec881a299d6295db425282101719`）の後のコミット `a9f4584d72d8fa92f0a57db6d48b73af9787057d` を比べた。2 つの確かめとも `PASS` で、終了コードは `0` だった。出力は下の「AC ごとの検証の記録」の AC-30・AC-32 の PR-3 の行にある。
 
 **AC ごとの検証の記録:**
 
@@ -510,6 +511,15 @@ PR-4 の自動送信を `hold` にするのは、PR-3 のマージの後、PR-4 
         merge-base: 87542309ddb2444ecb908cfd4ecd1741cb4206c5
         compared: 5ec7b4976e70cbe54bd861b38dfb5923500d194a
         protocol-unchanged: PASS
+        tests-unchanged: PASS
+        ```
+    -   PR-3: merge-base は `45bdc9d497306cf629d1efe1c4e86f1ad9e1c1ca`、比べたコミットは `a9f4584d72d8fa92f0a57db6d48b73af9787057d` である。出力は次のとおりで、終了コードは `0` だった。`added-in-function` の hunk は、`TestGhTargetEnvRejected` の表に `wait` の行を 1 つ足したもので、期待を弱める行ではない。
+
+        ```text
+        merge-base: 45bdc9d497306cf629d1efe1c4e86f1ad9e1c1ca
+        compared: a9f4584d72d8fa92f0a57db6d48b73af9787057d
+        protocol-unchanged: PASS
+        added-in-function: cmd/fixprguard/main_test.go -302,0 +303
         tests-unchanged: PASS
         ```
 
