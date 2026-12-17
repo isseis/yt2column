@@ -202,16 +202,16 @@ CLI とプロトコル番号は変えない（1.2 の 1 つ目の決定）。文
 
 **変更するファイル:** `cmd/mergepr/main.go`、`cmd/mergepr/main_test.go`、`internal/mergepr/test_helpers.go`
 
--   [ ] 2 回目の指定を拒む文字列のフラグの値の型を足し、`--summary-file`・`--alt-summary-file`・`--tail-file`・`--discard-state` をその型で受ける。型は `cmd/yt2column-extjob/run.go:76-98` の `onceString` にならう。共有のパッケージに移すことはしない。15 行ほどの型のために新しいパッケージを作り、このタスクの範囲の外の `cmd/yt2column-extjob` を変えることになるためである。この 4 つのフラグに空の値を渡したときも、2 回目の指定と同じく値の型の `Set` で拒み、使い方の誤りにする（1.2 の 4 つ目の決定）。既存のフラグは `flags.StringVar` のままにする（設計 3.1）。
--   [ ] `shapes` に `build-body` を足し、`prepare` に `--discard-state` を任意として足す。`--discard-state` を `prepare` 以外に渡したときと、`--alt-summary-file` だけを渡したときは、使い方の誤りにする（設計 3.1・3.5）。
--   [ ] `execute` に `build-body` を足し、設計 3.1 の 3 種類の行を出す。`prepare` の分岐は、`--discard-state` があるときに `Reprepare` を呼ぶ。
--   [ ] `printError` に、設計 4.2 の表の 5 つの場面の行を足す。版の見出しの行の下の理由の行は、今の `CorrectionMismatchError` の行を出す部分（`cmd/mergepr/main.go:95-114`）を関数に切り出して、版ごとに呼ぶ。
--   [ ] `errUsage` の `prepare` の使い方を設計 3.6 の形に置き換え、`build-body` の使い方を足す。`paragraph` と `check-body` は、ステップ 2-4 まで残す。
--   [ ] テスト `TestUsageListsEveryShape` を足す。`errUsage` が挙げるサブコマンドの名前の集まりと、`shapes` のキーの集まりが等しいことを確かめる（AC-13 の「使い方の誤りの文が 2 つのサブコマンドを挙げない」ことを、ステップ 2-4 で `shapes` から外す変更と結び付けて確かめる）。
--   [ ] `TestParseRequiresProtocol` の表に、次の行を足す（AC-02・AC-05）。通る場合: `build-body`（要約部 1 つ・2 つ、受け付けた行と 2 つの拒否した行を落とす指定）、やり直しの `prepare`。誤りの場合: 4 つの新しいフラグごとの 2 回目の指定と空の値、`build-body` の必須のフラグ（`--state`・`--subject-file`・`--summary-file`・`--tail-file`）のそれぞれがない、`--alt-summary-file` だけ、`--discard-state` を `prepare` 以外に渡す、`build-body` の落とす指定の誤り（形の違う `--drop`、行番号のない `--drop-rejected`、同じ行を 2 回指す `--drop`）。この 3 つは、今 `paragraph` を基にして確かめている落とす指定の誤り（`cmd/mergepr/main_test.go:84-86`）を `build-body` で確かめるもので、ステップ 2-4 の 1 つ目のコミットが `paragraph` の行を消した後も、落とす指定の誤りの配線を確かめ続ける。
--   [ ] テスト `TestExecuteDispatch` を足す。`execute` が、`build-body` では `BuildBody` を、`--discard-state` のある `prepare` では `Reprepare` を呼ぶことを確かめる（AC-01・AC-09）。`mergepr.New` には、手順のない `cmdrunnertestutil.New(t)`（`internal/cmdrunner/testutil/mocks.go:53`。呼ばれるとテストを失敗させる）を渡し、作業ディレクトリの確かめで止まる state ファイルを渡す。止まった理由は、`internal/mergepr/test_helpers.go`（`//go:build test`）に足す、番兵の誤りかどうかを返す外から使える関数で見分ける（`errWorkDirMismatch` と `errPreviousNotDiscarded` は外から見えないため）。やり直しの `prepare` は前の準備を消せない誤りで止まることを確かめる。`build-body` は、作業ディレクトリの確かめで止まるだけでは `Paragraph`・`CheckBody`・`Discard` への誤った振り分けと見分けられない（どれも同じ state ファイルで同じ誤りになる）ので、作業ディレクトリの確かめに通る作業ディレクトリと state ファイルを使う。これを作る外から使える関数も `internal/mergepr/test_helpers.go` に足す。作業ディレクトリに前の回の `message-body.txt` を置き、件名と部品のファイルにはないパスを渡す。`build-body` が、前の回の本文のファイルを消し（設計 3.4 の 3）、部品のファイルを読めずに止まり（同 4。`fs.ErrNotExist` を包む）、作業ディレクトリを残すことを確かめる。`Paragraph`・`CheckBody` は前の回の本文のファイルを消さず、`Discard` は作業ディレクトリを消すので、どの誤った振り分けでもこの場合は落ちる。見分けはこのファイルの確かめだけで行い、偽の `Runner` には頼らない。`mergepr.New` の訂正の行の読み手は `cmdrunner.NewOS` で実際の git を走らせ（`internal/mergepr/mergepr.go:115`・`internal/mergepr/runner.go:27-28`）、偽の `Runner` を通らないためである。誤った振り分けが開発者のリポジトリを git で読まないように、このテストは `t.Chdir(t.TempDir())` で、リポジトリの外の空のディレクトリに移ってから走らせる。やり直しの `prepare` の誤りは元の理由（作業ディレクトリの食い違い）も包むので（設計 3.5）、作業ディレクトリの食い違いを見分ける関数の答えは確かめない。
--   [ ] `execute` の `build-body` の分岐が `BuildBody` に渡す値（`statePath`、`BuildInputs` の件名・要約部・別の要約部・残りの部品のパス、`Drops`）を、解析した引数から作る関数に切り出し、テスト `TestBuildBodyInputs` を足す（AC-01）。`TestExecuteDispatch` は振り分けだけを確かめ、部品のパスがすべてないファイルを指すので、渡す値の取り違えでは落ちないためである。各フラグにほかと違う値を渡し、各値が `BuildInputs` と `Drops` の対応する欄に入ることを、`--alt-summary-file` のある場合とない場合、`--drop` と `--drop-rejected` のある場合で確かめる。`--summary-file` と `--tail-file` の値を入れ替える変更で落ちることを確かめ、コミットメッセージに書く。
--   [ ] `TestPrintErrorListsCorrectionMismatch` に版の見出しの行の場合を足す。テスト `TestPrintErrorBodyPart` を足して設計 4.2 の部品の形の行を確かめる。テスト `TestPrintErrorReprepare` を足し、やり直しの `prepare` の行（消した後に止まる、新しい作業ディレクトリも残る、消せない）、`PreviousDiscardedError` が `*NumberIssuesError`・`*CorrectionMismatchError` を包むときも今の行が出ること、最後の行が `mergepr: ` と包んだ誤りの文であること、指定のない `prepare` の誤りには足した行が出ないこと（AC-12）を確かめる。テスト `TestPrintBuiltBody` を足し、`build-body` の成功の出力が設計 3.1 の行の形で、`alt-body:` は別の版があるときだけ出ることを確かめる。
+-   [x] 2 回目の指定を拒む文字列のフラグの値の型を足し、`--summary-file`・`--alt-summary-file`・`--tail-file`・`--discard-state` をその型で受ける。型は `cmd/yt2column-extjob/run.go:76-98` の `onceString` にならう。共有のパッケージに移すことはしない。15 行ほどの型のために新しいパッケージを作り、このタスクの範囲の外の `cmd/yt2column-extjob` を変えることになるためである。この 4 つのフラグに空の値を渡したときも、2 回目の指定と同じく値の型の `Set` で拒み、使い方の誤りにする（1.2 の 4 つ目の決定）。既存のフラグは `flags.StringVar` のままにする（設計 3.1）。
+-   [x] `shapes` に `build-body` を足し、`prepare` に `--discard-state` を任意として足す。`--discard-state` を `prepare` 以外に渡したときと、`--alt-summary-file` だけを渡したときは、使い方の誤りにする（設計 3.1・3.5）。
+-   [x] `execute` に `build-body` を足し、設計 3.1 の 3 種類の行を出す。`prepare` の分岐は、`--discard-state` があるときに `Reprepare` を呼ぶ。
+-   [x] `printError` に、設計 4.2 の表の 5 つの場面の行を足す。版の見出しの行の下の理由の行は、今の `CorrectionMismatchError` の行を出す部分（`cmd/mergepr/main.go:95-114`）を関数に切り出して、版ごとに呼ぶ。
+-   [x] `errUsage` の `prepare` の使い方を設計 3.6 の形に置き換え、`build-body` の使い方を足す。`paragraph` と `check-body` は、ステップ 2-4 まで残す。
+-   [x] テスト `TestUsageListsEveryShape` を足す。`errUsage` が挙げるサブコマンドの名前の集まりと、`shapes` のキーの集まりが等しいことを確かめる（AC-13 の「使い方の誤りの文が 2 つのサブコマンドを挙げない」ことを、ステップ 2-4 で `shapes` から外す変更と結び付けて確かめる）。
+-   [x] `TestParseRequiresProtocol` の表に、次の行を足す（AC-02・AC-05）。通る場合: `build-body`（要約部 1 つ・2 つ、受け付けた行と 2 つの拒否した行を落とす指定）、やり直しの `prepare`。誤りの場合: 4 つの新しいフラグごとの 2 回目の指定と空の値、`build-body` の必須のフラグ（`--state`・`--subject-file`・`--summary-file`・`--tail-file`）のそれぞれがない、`--alt-summary-file` だけ、`--discard-state` を `prepare` 以外に渡す、`build-body` の落とす指定の誤り（形の違う `--drop`、行番号のない `--drop-rejected`、同じ行を 2 回指す `--drop`）。この 3 つは、今 `paragraph` を基にして確かめている落とす指定の誤り（`cmd/mergepr/main_test.go:84-86`）を `build-body` で確かめるもので、ステップ 2-4 の 1 つ目のコミットが `paragraph` の行を消した後も、落とす指定の誤りの配線を確かめ続ける。
+-   [x] テスト `TestExecuteDispatch` を足す。`execute` が、`build-body` では `BuildBody` を、`--discard-state` のある `prepare` では `Reprepare` を呼ぶことを確かめる（AC-01・AC-09）。`mergepr.New` には、手順のない `cmdrunnertestutil.New(t)`（`internal/cmdrunner/testutil/mocks.go:53`。呼ばれるとテストを失敗させる）を渡し、作業ディレクトリの確かめで止まる state ファイルを渡す。止まった理由は、`internal/mergepr/test_helpers.go`（`//go:build test`）に足す、番兵の誤りかどうかを返す外から使える関数で見分ける（`errWorkDirMismatch` と `errPreviousNotDiscarded` は外から見えないため）。やり直しの `prepare` は前の準備を消せない誤りで止まることを確かめる。`build-body` は、作業ディレクトリの確かめで止まるだけでは `Paragraph`・`CheckBody`・`Discard` への誤った振り分けと見分けられない（どれも同じ state ファイルで同じ誤りになる）ので、作業ディレクトリの確かめに通る作業ディレクトリと state ファイルを使う。これを作る外から使える関数も `internal/mergepr/test_helpers.go` に足す。作業ディレクトリに前の回の `message-body.txt` を置き、件名と部品のファイルにはないパスを渡す。`build-body` が、前の回の本文のファイルを消し（設計 3.4 の 3）、部品のファイルを読めずに止まり（同 4。`fs.ErrNotExist` を包む）、作業ディレクトリを残すことを確かめる。`Paragraph`・`CheckBody` は前の回の本文のファイルを消さず、`Discard` は作業ディレクトリを消すので、どの誤った振り分けでもこの場合は落ちる。見分けはこのファイルの確かめだけで行い、偽の `Runner` には頼らない。`mergepr.New` の訂正の行の読み手は `cmdrunner.NewOS` で実際の git を走らせ（`internal/mergepr/mergepr.go:115`・`internal/mergepr/runner.go:27-28`）、偽の `Runner` を通らないためである。誤った振り分けが開発者のリポジトリを git で読まないように、このテストは `t.Chdir(t.TempDir())` で、リポジトリの外の空のディレクトリに移ってから走らせる。やり直しの `prepare` の誤りは元の理由（作業ディレクトリの食い違い）も包むので（設計 3.5）、作業ディレクトリの食い違いを見分ける関数の答えは確かめない。
+-   [x] `execute` の `build-body` の分岐が `BuildBody` に渡す値（`statePath`、`BuildInputs` の件名・要約部・別の要約部・残りの部品のパス、`Drops`）を、解析した引数から作る関数に切り出し、テスト `TestBuildBodyInputs` を足す（AC-01）。`TestExecuteDispatch` は振り分けだけを確かめ、部品のパスがすべてないファイルを指すので、渡す値の取り違えでは落ちないためである。各フラグにほかと違う値を渡し、各値が `BuildInputs` と `Drops` の対応する欄に入ることを、`--alt-summary-file` のある場合とない場合、`--drop` と `--drop-rejected` のある場合で確かめる。`--summary-file` と `--tail-file` の値を入れ替える変更で落ちることを確かめ、コミットメッセージに書く。
+-   [x] `TestPrintErrorListsCorrectionMismatch` に版の見出しの行の場合を足す。テスト `TestPrintErrorBodyPart` を足して設計 4.2 の部品の形の行を確かめる。テスト `TestPrintErrorReprepare` を足し、やり直しの `prepare` の行（消した後に止まる、新しい作業ディレクトリも残る、消せない）、`PreviousDiscardedError` が `*NumberIssuesError`・`*CorrectionMismatchError` を包むときも今の行が出ること、最後の行が `mergepr: ` と包んだ誤りの文であること、指定のない `prepare` の誤りには足した行が出ないこと（AC-12）を確かめる。テスト `TestPrintBuiltBody` を足し、`build-body` の成功の出力が設計 3.1 の行の形で、`alt-body:` は別の版があるときだけ出ることを確かめる。
 
 **完了の条件:** `cmd/mergepr` のテストが通る。足した各行が、対応する処理を外すと落ちることを確かめた（コミットメッセージに書く）。
 
@@ -219,12 +219,12 @@ CLI とプロトコル番号は変えない（1.2 の 1 つ目の決定）。文
 
 **変更するファイル:** `internal/mergepr/mergepr.go`、`.claude/commands/mergepr.md`、`.claude/commands/runpr.md`（`--protocol` の値だけ）、`.claude/commands/mergemain.md`、`docs/dev/guides/mergepr_guide.md`、`cmd/mergepr/docs_test.go`
 
--   [ ] `git fetch origin main` の後、`Protocol` を `origin/main` の値 + 1 にし、`mergepr` の `--protocol` を書くすべての文書の値を同じ値にする（AC-15）。
--   [ ] `mergepr_guide.md:50` の文の中の「現在の番号は `4`」も、同じ値に直す。この行は `--protocol` の形でないので、`cmd/mergepr/docs_test.go` の `TestDocumentedProtocolMatches` は見ない。
--   [ ] `mergepr.md` のステップ 1〜4 を、設計 3.8.1 のとおり切り替える。部品のファイルの名前、書き込みを先の応答で終えること、件名の確かめと `build-body` を並べて呼ぶこと、止まり方の区別（設計 4.3）、`merge` には最後に通った `build-body` の `body:` のパスを渡すこと、を書く。
--   [ ] `mergemain.md` は `--protocol` の値だけを直す（設計 3.8.3）。
--   [ ] `mergepr_guide.md` を設計 3.9 の箇所のとおり直す。`build-body` の節の例の出力と止まる理由の行は、ステップ 2-1 で足した出力の関数と `printError`、およびそのテスト（`TestPrintBuiltBody`・`TestPrintErrorBodyPart`・`TestPrintErrorReprepare`）の期待値と照らして書く（エージェントは `mergepr` をビルドも実行もしない）。新しい 4 つのフラグが 2 回目の指定と空の値を拒むことも書く。
--   [ ] `docs_test.go` の `definitionCalls` の `mergepr.md` の行を `prepare`・`build-body`・`merge`・`cleanup`・`discard` にし、`placeholderValues` に `<summary-file>`・`<alt-summary-file>`・`<tail-file>` を足す（設計 3.11）。
+-   [x] `git fetch origin main` の後、`Protocol` を `origin/main` の値 + 1 にし、`mergepr` の `--protocol` を書くすべての文書の値を同じ値にする（AC-15）。
+-   [x] `mergepr_guide.md:50` の文の中の「現在の番号は `4`」も、同じ値に直す。この行は `--protocol` の形でないので、`cmd/mergepr/docs_test.go` の `TestDocumentedProtocolMatches` は見ない。
+-   [x] `mergepr.md` のステップ 1〜4 を、設計 3.8.1 のとおり切り替える。部品のファイルの名前、書き込みを先の応答で終えること、件名の確かめと `build-body` を並べて呼ぶこと、止まり方の区別（設計 4.3）、`merge` には最後に通った `build-body` の `body:` のパスを渡すこと、を書く。
+-   [x] `mergemain.md` は `--protocol` の値だけを直す（設計 3.8.3）。
+-   [x] `mergepr_guide.md` を設計 3.9 の箇所のとおり直す。`build-body` の節の例の出力と止まる理由の行は、ステップ 2-1 で足した出力の関数と `printError`、およびそのテスト（`TestPrintBuiltBody`・`TestPrintErrorBodyPart`・`TestPrintErrorReprepare`）の期待値と照らして書く（エージェントは `mergepr` をビルドも実行もしない）。新しい 4 つのフラグが 2 回目の指定と空の値を拒むことも書く。
+-   [x] `docs_test.go` の `definitionCalls` の `mergepr.md` の行を `prepare`・`build-body`・`merge`・`cleanup`・`discard` にし、`placeholderValues` に `<summary-file>`・`<alt-summary-file>`・`<tail-file>` を足す（設計 3.11）。
 
 **完了の条件:** `make test` と `make doc-guard` が通る。`mergepr.md` と `mergepr_guide.md` は `paragraph` も `check-body` も呼ばない。
 
@@ -232,9 +232,9 @@ CLI とプロトコル番号は変えない（1.2 の 1 つ目の決定）。文
 
 **変更するファイル:** `.claude/commands/runpr.md`、`cmd/mergepr/docs_test.go`
 
--   [ ] ステップ 4 の項目 2、拒否した行の質問、止まったときの扱い、マージの質問の修正を、設計 3.8.2 のとおり切り替える（AC-20〜AC-22）。
--   [ ] ステップ 4 の項目 4 を、設計 3.8.2 の手順 1〜7 の順にする（AC-23・AC-25）。やり直しの `prepare` に進まずに出る経路の規則を 1 つの文で書き、今ある経路を例に挙げる（AC-24）。やり直しの `prepare` が止まったときと結果が分からないときの報告を、設計 3.8.2 と 4.3 の行の始まりで分けて書く（AC-26）。
--   [ ] `docs_test.go` の `definitionCalls` の `runpr.md` の行を `prepare`・`build-body`・`cleanup`・`discard` にする（設計 3.11）。
+-   [x] ステップ 4 の項目 2、拒否した行の質問、止まったときの扱い、マージの質問の修正を、設計 3.8.2 のとおり切り替える（AC-20〜AC-22）。
+-   [x] ステップ 4 の項目 4 を、設計 3.8.2 の手順 1〜7 の順にする（AC-23・AC-25）。やり直しの `prepare` に進まずに出る経路の規則を 1 つの文で書き、今ある経路を例に挙げる（AC-24）。やり直しの `prepare` が止まったときと結果が分からないときの報告を、設計 3.8.2 と 4.3 の行の始まりで分けて書く（AC-26）。
+-   [x] `docs_test.go` の `definitionCalls` の `runpr.md` の行を `prepare`・`build-body`・`cleanup`・`discard` にする（設計 3.11）。
 
 **完了の条件:** `make test` と `make doc-guard` が通る。`runpr.md` は `paragraph` も `check-body` も呼ばない。
 
@@ -244,11 +244,11 @@ CLI とプロトコル番号は変えない（1.2 の 1 つ目の決定）。文
 
 このステップは 2 つのコミットにする。テストの表の行を消す変更を、製品のコードを変えないコミットに分け、`make coverage-compare` で比べるためである（`CLAUDE.md` の「Deleting a test is a claim that must be checked」）。
 
--   [ ] 1 つ目のコミット（テストの削除だけ）: `TestParseRequiresProtocol` から、`paragraph`・`check-body` を基にしたものをすべて消す。`bases` の 4 つの行（`paragraph`・`paragraph dropped`・`check-body`・`check-body dropped`。`cmd/mergepr/main_test.go:33-39`。各行が、誤った `--protocol` の 8 つの場合と `--protocol` のない場合をループで動かす）と、`shapes` のうちそれらを基にした行（`:84-86`・`:92-96`・`:130`）である。行を足すことも、ほかの行に移すことも、このコミットではしない。落とす指定の誤りの配線は、ステップ 2-1 で足した `build-body` の行が確かめている。このコミットは製品のコードを変えない。コミットの後、`make coverage-compare BASE=<このコミットの親>` を、ステップ 2-5 と同じくコマンドの時間制限を 10 分以上にするか、バックグラウンドで実行し、通った出力を最後の行まで、このコミットのメッセージと PR の説明に書く。書くときはメッセージだけを直し、木の ID を変えない。
+-   [x] 1 つ目のコミット（テストの削除だけ）: `TestParseRequiresProtocol` から、`paragraph`・`check-body` を基にしたものをすべて消す。`bases` の 4 つの行（`paragraph`・`paragraph dropped`・`check-body`・`check-body dropped`。`cmd/mergepr/main_test.go:33-39`。各行が、誤った `--protocol` の 8 つの場合と `--protocol` のない場合をループで動かす）と、`shapes` のうちそれらを基にした行（`:84-86`・`:92-96`・`:130`）である。行を足すことも、ほかの行に移すことも、このコミットではしない。落とす指定の誤りの配線は、ステップ 2-1 で足した `build-body` の行が確かめている。このコミットは製品のコードを変えない。コミットの後、`make coverage-compare BASE=<このコミットの親>` を、ステップ 2-5 と同じくコマンドの時間制限を 10 分以上にするか、バックグラウンドで実行し、通った出力を最後の行まで、このコミットのメッセージと PR の説明に書く。書くときはメッセージだけを直し、木の ID を変えない。
     -   `coverage-compare: FAIL` のときは、下がった関数を見る。このコミットが触れない、時間に左右される関数（`internal/cmdrunner` の `signalGroup` など）だけなら、変更のない作業ツリーで実行し直し、すべての実行の結果をコミットメッセージと PR の説明に書く。消した行だけが通していた行なら、その行を通す `build-body` か `merge` を基にした行を、このコミットより前の別のコミットで足し、このコミットを比べ直す。
     -   `coverage-compare: STOP` のときは、止まった理由を読む。このコミットに削除でない変更が入っていれば、それを前の別のコミットに分け、比べ直す。
--   [ ] 2 つ目のコミット: `shapes` から `paragraph` と `check-body` を外し、`execute` の 2 つの分岐を消し、`errUsage` から 2 つの使い方を消す（AC-13）。`TestParseRequiresProtocol` の `shapes` に、`paragraph` と `check-body` を、このバイナリの `--protocol` と、今の `bases` の行と同じ引数で渡しても使い方の誤りで止まる行を足す。このコミットはテストの場合を消さない。`paragraph` を `shapes` に戻すと `paragraph` の行が落ち、`check-body` を戻すと `check-body` の行が落ちることを、それぞれ確かめ、コミットメッセージに書く。
--   [ ] `Tool.Paragraph`・`Tool.CheckBody` とそのテストは、まだ消さない。2 つ目のコミットの後も、`internal/mergepr` のテストは今のまま通る。
+-   [x] 2 つ目のコミット: `shapes` から `paragraph` と `check-body` を外し、`execute` の 2 つの分岐を消し、`errUsage` から 2 つの使い方を消す（AC-13）。`TestParseRequiresProtocol` の `shapes` に、`paragraph` と `check-body` を、このバイナリの `--protocol` と、今の `bases` の行と同じ引数で渡しても使い方の誤りで止まる行を足す。このコミットはテストの場合を消さない。`paragraph` を `shapes` に戻すと `paragraph` の行が落ち、`check-body` を戻すと `check-body` の行が落ちることを、それぞれ確かめ、コミットメッセージに書く。
+-   [x] `Tool.Paragraph`・`Tool.CheckBody` とそのテストは、まだ消さない。2 つ目のコミットの後も、`internal/mergepr` のテストは今のまま通る。
 
 **完了の条件:** 1 つ目のコミットの `coverage-compare: PASS` が記録され、`make test` が通る。
 
@@ -258,17 +258,17 @@ CLI とプロトコル番号は変えない（1.2 の 1 つ目の決定）。文
 
 このコミットには、関数とテストを丸ごと消す変更と、`paragraphFileName` の宣言の削除と、`TestCorrectionBlock` の `paragraphBytes` の確かめの削除だけを入れる。関数の中の行の書き換えや、コメントの書き換えは入れない（1.2）。
 
--   [ ] `Tool.Paragraph` を消す。
--   [ ] `Tool.CheckBody` を消す。
--   [ ] `paragraphBytes` を消す。
--   [ ] `paragraphFileName` を消す。
--   [ ] `TestParagraph` を消す。
--   [ ] `TestParagraphKeepsForgedWorkDirectory` を消す。
--   [ ] `TestCheckBody` を消す。
--   [ ] `TestCorrectionBlock` から `paragraphBytes` の返すバイト列の確かめと、そのための期待値の組み立てを消す。
--   [ ] コミットの後、`make coverage-compare BASE=<このコミットの親>` を、コマンドの時間制限を 10 分以上にするか、バックグラウンドで実行する。最後の行が `coverage-compare: PASS` であること、消えた関数として `Tool.Paragraph`・`Tool.CheckBody`・`paragraphBytes` だけが挙がることを確かめる。通った出力を最後の行まで、このコミットのメッセージに書く。書くときはメッセージだけを直し、木の ID を変えない。PR の説明にも書く。
+-   [x] `Tool.Paragraph` を消す。
+-   [x] `Tool.CheckBody` を消す。
+-   [x] `paragraphBytes` を消す。
+-   [x] `paragraphFileName` を消す。
+-   [x] `TestParagraph` を消す。
+-   [x] `TestParagraphKeepsForgedWorkDirectory` を消す。
+-   [x] `TestCheckBody` を消す。
+-   [x] `TestCorrectionBlock` から `paragraphBytes` の返すバイト列の確かめと、そのための期待値の組み立てを消す。
+-   [x] コミットの後、`make coverage-compare BASE=<このコミットの親>` を、コマンドの時間制限を 10 分以上にするか、バックグラウンドで実行する。最後の行が `coverage-compare: PASS` であること、消えた関数として `Tool.Paragraph`・`Tool.CheckBody`・`paragraphBytes` だけが挙がることを確かめる。通った出力を最後の行まで、このコミットのメッセージに書く。書くときはメッセージだけを直し、木の ID を変えない。PR の説明にも書く。
 
--   [ ] `coverage-compare: FAIL` のときは、下がった関数を見る。このコミットが触れない関数（`internal/cmdrunner` の `signalGroup` のように時間に左右されるもの）だけなら、変更のない作業ツリーで実行し直し、すべての実行の結果をコミットメッセージと PR の説明に書く。このコミットが消したテストだけが通していた行なら、足りない場合を `BuildBody` のテストに足すコミットを削除のコミットより前に置き直し、比べ直す。
+-   [x] `coverage-compare: FAIL` のときは、下がった関数を見る。このコミットが触れない関数（`internal/cmdrunner` の `signalGroup` のように時間に左右されるもの）だけなら、変更のない作業ツリーで実行し直し、すべての実行の結果をコミットメッセージと PR の説明に書く。このコミットが消したテストだけが通していた行なら、足りない場合を `BuildBody` のテストに足すコミットを削除のコミットより前に置き直し、比べ直す。
 
 **完了の条件:** `coverage-compare: PASS`。
 
@@ -276,19 +276,19 @@ CLI とプロトコル番号は変えない（1.2 の 1 つ目の決定）。文
 
 **変更するファイル:** `internal/mergepr/mergepr.go`、`internal/mergepr/corrections.go`、`cmd/mergepr/main.go`、`CLAUDE.md`、`docs/dev/conventions/package_reference.md`
 
--   [ ] 消した名前を挙げるコメントを直す。パッケージの説明（`internal/mergepr/mergepr.go:1-16`、`cmd/mergepr/main.go:1-26`）、`Drops` の説明（`internal/mergepr/corrections.go:400`）、`checkWorkDir` の説明（`internal/mergepr/mergepr.go:635-638`）、ステップ 1-1 で PR-1 の時点に合わせた `expectedBlock` と `correctionBlock` の説明である（設計 3.6）。
--   [ ] `CLAUDE.md` の `mergepr` の訂正の行の例外の段落だけを、設計 3.9 の 3 つの変更のとおり直す（AC-30）。
--   [ ] `package_reference.md` の `cmd/mergepr` と `internal/mergepr` の行を、設計 3.9 のとおり直す（AC-31）。
+-   [x] 消した名前を挙げるコメントを直す。パッケージの説明（`internal/mergepr/mergepr.go:1-16`、`cmd/mergepr/main.go:1-26`）、`Drops` の説明（`internal/mergepr/corrections.go:400`）、`checkWorkDir` の説明（`internal/mergepr/mergepr.go:635-638`）、ステップ 1-1 で PR-1 の時点に合わせた `expectedBlock` と `correctionBlock` の説明である（設計 3.6）。
+-   [x] `CLAUDE.md` の `mergepr` の訂正の行の例外の段落だけを、設計 3.9 の 3 つの変更のとおり直す（AC-30）。
+-   [x] `package_reference.md` の `cmd/mergepr` と `internal/mergepr` の行を、設計 3.9 のとおり直す（AC-31）。
 
 **完了の条件:** `make test`・`make lint`・`make doc-guard` が通る。
 
 #### ステップ 2-7: 確かめと記録
 
--   [ ] `grep -rn 'check-body\|paragraph' .claude/commands docs/dev/guides` を実行し、出力を読んで、消したサブコマンドの呼び出しと言及、本文の部品としての `paragraph.txt` が残っていないことを、PR の説明に記録する（AC-28・AC-29 の手動の確かめの補助。設計 7.4）。
--   [ ] AC-30 の差分を、7.2 の形で記録する。
--   [ ] `runpr.md` のステップ 4 を読み、拒否した行も修正の答えもなく最初の `build-body` が通る実行で、`mergepr` を呼ぶ回数を数える。質問の前は `prepare` と `build-body` の 2 回、PRE_MERGE があるときの質問の後は、やり直しの `prepare` と `merge` の 2 回であることを確かめ、PR の説明に書く（AC-27）。
--   [ ] `make deadcode` を実行し、何も出ないことを確かめる。
--   [ ] PR-2 の説明に、`/runpr` が最初に `mergepr` を呼ぶ前に利用者が PR-2 のブランチから入れ直すこと、マージの直後に `main` から入れ直すこと（3.2）を書く。
+-   [x] `grep -rn 'check-body\|paragraph' .claude/commands docs/dev/guides` を実行し、出力を読んで、消したサブコマンドの呼び出しと言及、本文の部品としての `paragraph.txt` が残っていないことを、PR の説明に記録する（AC-28・AC-29 の手動の確かめの補助。設計 7.4）。
+-   [x] AC-30 の差分を、7.2 の形で記録する。
+-   [x] `runpr.md` のステップ 4 を読み、拒否した行も修正の答えもなく最初の `build-body` が通る実行で、`mergepr` を呼ぶ回数を数える。質問の前は `prepare` と `build-body` の 2 回、PRE_MERGE があるときの質問の後は、やり直しの `prepare` と `merge` の 2 回であることを確かめ、PR の説明に書く（AC-27）。
+-   [x] `make deadcode` を実行し、何も出ないことを確かめる。
+-   [x] PR-2 の説明に、`/runpr` が最初に `mergepr` を呼ぶ前に利用者が PR-2 のブランチから入れ直すこと、マージの直後に `main` から入れ直すこと（3.2）を書く。
 
 **完了の条件:** グリーンゲートが通り、上の記録がそろう。
 
@@ -306,8 +306,8 @@ CLI とプロトコル番号は変えない（1.2 の 1 つ目の決定）。文
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1444
 - [ ] PR がマージされた
 - [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
@@ -402,6 +402,56 @@ AC-30 は、`CLAUDE.md` の差分が小さいので、記録した差分の読�
 Diff record (AC-30):
 
 - Compared paths: `CLAUDE.md`
+- Merge-base: `41df577a0989f170a4ac5392c3d1e5efee9a0428`
+- Compared commit: `2022a78fe8e51fce9bd6dd8a66ba077ca3dd2b3d`
+
+Path diff:
+
+````text
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 99097fd11b958ac088cdb9bb9509b48f9d2018e4..d0f443fac303e543020a0c4632bb269ccebed2b5 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -849,7 +849,7 @@ its security rules in `docs/dev/security.md` §8.
+   `TestADRRecords` checks in CI; and it reports an entry of another form that
+   the PR adds under `docs/tasks/` as a finding.
+   Exception: `mergepr` chooses behavior by inspecting the content of a PR's
+-  commit messages, of the subject and body files an agent writes for the
++  commit messages, of the subject, summary, and tail files an agent writes for the
+   squash merge, and of the merge commit's message
+   (`internal/mergepr/corrections.go`). Scope: where a commit object's
+   header ends and its message starts (its first empty line); whether a
+@@ -857,11 +857,15 @@ its security rules in `docs/dev/security.md` §8.
+   `Editorial correction: `, and the class of each character of such a line (general category Cc other than
+   tab, Cf, Zl, and Zp; bytes that are not UTF-8 and noncharacters; `@`; and
+   `<`), which sort the correction lines into accepted and rejected ones
+-  for `prepare`, `paragraph`, `check-body`, and `merge`; the lines of the subject and the body that
++  for `prepare`, `build-body`, and `merge`; the lines of the subject and the body that
+   start in their first column with `Editorial correction: ` or
+   `Dropped editorial corrections: `, and whether those of the body form one
+-  paragraph of their own, which `check-body` and `merge` compare with the
+-  block of lines the tool builds from the commits; the trailers
++  paragraph of their own, which `build-body` and `merge` compare with the
++  block of lines the tool builds from the commits; the form of the summary,
++  alternative summary, and tail files that `build-body` reads (the line
++  feed that ends each line, the empty lines at the start and the end, NUL,
++  CR, bytes that are not UTF-8, and a leading byte order mark), which it
++  compares with the accepted form; the trailers
+   `git interpret-trailers --parse` reads from the message with and without
+   that block; and the merge commit's lines with either prefix, which
+   `merge` and `cleanup` compare after the merge with those of the body the
+@@ -873,7 +877,9 @@ its security rules in `docs/dev/security.md` §8.
+   writes, external values the tool cannot express in a type. Boundary: a
+   line is compared as bytes and never repaired; a correction line that
+   holds a rejected character is never carried: it must be dropped by a
+-  declaration or rewritten on the branch; a subject or body whose
++  declaration or rewritten on the branch; a summary or tail file that is not
++  of the accepted form is rejected with the reason's name and never repaired;
++  a subject or body whose
+   reserved-prefix lines are not the block byte for byte and in order, are
+   not one paragraph of their own, or change the trailers git reads stops the
+   merge; and the rest of a correction line has no required form: only its
+````
 
 ## 8. 完了基準 (Success Criteria)
 

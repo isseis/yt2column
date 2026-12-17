@@ -10,7 +10,7 @@
 // ADR numbers the PR adds both after CI passed and right before the merge,
 // only when the subject and body carry the editorial correction lines of the
 // PR's commits exactly as the correction check reads them from the commit
-// objects both before the approval (check-body) and right before the merge,
+// objects both before the approval (build-body) and right before the merge,
 // and never to delete a local branch that holds commits outside the PR. After
 // the merge it compares the merge commit's correction lines with the body it
 // checked and sent, and reports a difference; it cannot undo the merge.
@@ -46,7 +46,6 @@ const (
 	markerFileName = "marker"
 
 	correctionsFileName = "corrections.txt"
-	paragraphFileName   = "paragraph.txt"
 
 	// The body files build-body writes. The names differ from bodyFileName,
 	// which holds the PR's description.
@@ -67,7 +66,7 @@ const (
 // Protocol is the version of the tool's command-line contract. The command
 // documents pass it back with --protocol, so an installed binary that predates
 // the documents stops instead of merging without the checks they expect.
-const Protocol = 4
+const Protocol = 5
 
 // mainRefspec fetches main into its remote-tracking ref whatever the
 // repository's remote.origin.fetch says, so the protocol-number check always
@@ -417,57 +416,6 @@ func linesBytes(lines [][]byte) []byte {
 		b = append(append(b, l...), '\n')
 	}
 	return b
-}
-
-// Paragraph writes paragraph.txt, the correction block with drops applied,
-// into the prepared work directory, and returns its path and the number of
-// lines of the block. Contract: it touches no network and reads the range
-// again from git, never from corrections.txt; it writes only into the
-// directory Prepare recorded and marked (the check Discard applies before a
-// removal), and a drop or a rejected line that does not match the range
-// stops it before it writes.
-func (t *Tool) Paragraph(ctx context.Context, statePath string, drops Drops) (string, int, error) {
-	state, err := loadState(statePath)
-	if err != nil {
-		return "", 0, err
-	}
-	dir, err := checkWorkDir(state, statePath)
-	if err != nil {
-		return "", 0, err
-	}
-	block, err := expectedBlock(ctx, t.corrections, state.BaseRefName, state.HeadRefOID, drops)
-	if err != nil {
-		return "", 0, err
-	}
-	path := filepath.Join(dir, paragraphFileName)
-	if err := writeFile(path, paragraphBytes(block), fileMode); err != nil {
-		return "", 0, fmt.Errorf("write %s: %w", paragraphFileName, err)
-	}
-	return path, len(block), nil
-}
-
-// CheckBody runs the correction check on a subject and body before the
-// approval question and returns the number of lines of the block. Contract:
-// it touches no network, reads the range again from git, and writes
-// nothing.
-func (t *Tool) CheckBody(ctx context.Context, statePath, subjectPath, bodyPath string, drops Drops) (int, error) {
-	state, err := loadState(statePath)
-	if err != nil {
-		return 0, err
-	}
-	subject, err := readSubject(subjectPath)
-	if err != nil {
-		return 0, err
-	}
-	body, err := os.ReadFile(bodyPath) //nolint:gosec // an operator-supplied path
-	if err != nil {
-		return 0, fmt.Errorf("read body file: %w", err)
-	}
-	block, err := checkCorrections(ctx, t.corrections, state.BaseRefName, state.HeadRefOID, drops, []byte(subject), body)
-	if err != nil {
-		return 0, err
-	}
-	return len(block), nil
 }
 
 // removeFile and createBodyFile are variables only so a test can force a
@@ -913,8 +861,9 @@ func discardWorkDir(state State, statePath string) (string, error) {
 // checkWorkDir returns the prepared work directory when the state file lives
 // in the directory it records, that directory has the shape Prepare
 // generates, and it holds the marker file Prepare wrote; otherwise it returns
-// errWorkDirMismatch. Removal and Paragraph's write both go through it, so a
-// forged state file can neither remove nor write into another directory.
+// errWorkDirMismatch. Removal, build-body's writes, and the re-prepare's removal all go
+// through it, so a forged state file can neither remove nor write into
+// another directory.
 func checkWorkDir(state State, statePath string) (string, error) {
 	if state.WorkDir == "" {
 		return "", errWorkDirMismatch
