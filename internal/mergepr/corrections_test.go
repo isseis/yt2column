@@ -761,3 +761,139 @@ func TestTrailerReadingRefusesUnlistableParent(t *testing.T) {
 		t.Errorf("left behind %v, want the directory removed", left)
 	}
 }
+
+func TestBodyPartForm(t *testing.T) {
+	t.Parallel()
+	const bom = "\xef\xbb\xbf"
+	tests := []struct {
+		name       string
+		content    string
+		allowEmpty bool
+		want       []BodyPartReason
+	}{
+		{"one line", "a\n", false, nil},
+		{"several lines with a paragraph break", "a\n\nb\nc\n", false, nil},
+		// A line of spaces is not an empty line: the form is judged on bytes.
+		{"a line of spaces in the middle", "a\n \nb\n", false, nil},
+		{"a line of spaces first", " \na\n", false, nil},
+		{"a line of spaces last", "a\n \n", false, nil},
+		{"multibyte text", "日本語\n", false, nil},
+		// A BOM is refused only at the start of the part.
+		{"a BOM after the first byte", "a" + bom + "\n", false, nil},
+		{"a BOM at the start", bom + "a\n", false, []BodyPartReason{ReasonBOM}},
+		{"empty summary", "", false, []BodyPartReason{ReasonEmpty}},
+		{"empty tail", "", true, nil},
+		{"NUL", "a\x00b\n", false, []BodyPartReason{ReasonNUL}},
+		{"CR", "a\r\n", false, []BodyPartReason{ReasonCR}},
+		{"invalid UTF-8", "a\xffb\n", false, []BodyPartReason{ReasonInvalidUTF8}},
+		{"no final LF", "a", false, []BodyPartReason{ReasonNoFinalLF}},
+		{"no final LF after a line", "a\nb", false, []BodyPartReason{ReasonNoFinalLF}},
+		{"leading empty line", "\na\n", false, []BodyPartReason{ReasonLeadingEmptyLine}},
+		{"trailing empty line", "a\n\n", false, []BodyPartReason{ReasonTrailingEmptyLine}},
+		{"only an LF", "\n", false, []BodyPartReason{ReasonLeadingEmptyLine, ReasonTrailingEmptyLine}},
+		{"empty first and last lines", "\na\n\n", true, []BodyPartReason{ReasonLeadingEmptyLine, ReasonTrailingEmptyLine}},
+		{"tail with the same rules", "a\r\n\n", true, []BodyPartReason{ReasonCR, ReasonTrailingEmptyLine}},
+		{"every reason together", bom + "\x00\r\xff", false, []BodyPartReason{ReasonNUL, ReasonCR, ReasonInvalidUTF8, ReasonBOM, ReasonNoFinalLF}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := checkBodyPartForm([]byte(tt.content), tt.allowEmpty)
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("checkBodyPartForm(%q, %v) = %v, want %v", tt.content, tt.allowEmpty, got, tt.want)
+			}
+		})
+	}
+
+	t.Run("every part is judged and listed in order", func(t *testing.T) {
+		t.Parallel()
+		// The tail fails with two reasons given out of order by the content,
+		// the summary with one, and the alternative summary passes.
+		err := checkBodyPartForms([]byte("a"), []byte("b\n"), true, []byte("\x00\n\n"))
+		bodyErr, ok := errors.AsType[*BodyPartError](err)
+		if !ok {
+			t.Fatalf("error = %v, want a *BodyPartError", err)
+		}
+		if !errors.Is(err, errInvalidBodyPart) {
+			t.Errorf("error does not wrap errInvalidBodyPart: %v", err)
+		}
+		want := []BodyPartProblem{
+			{Part: PartSummary, Reasons: []BodyPartReason{ReasonNoFinalLF}},
+			{Part: PartTail, Reasons: []BodyPartReason{ReasonNUL, ReasonTrailingEmptyLine}},
+		}
+		if !slices.EqualFunc(bodyErr.Parts, want, func(a, b BodyPartProblem) bool {
+			return a.Part == b.Part && slices.Equal(a.Reasons, b.Reasons)
+		}) {
+			t.Errorf("parts = %v, want %v", bodyErr.Parts, want)
+		}
+	})
+
+	t.Run("all parts pass", func(t *testing.T) {
+		t.Parallel()
+		if err := checkBodyPartForms([]byte("a\n"), []byte("b\n"), true, nil); err != nil {
+			t.Errorf("error = %v, want nil", err)
+		}
+	})
+
+	t.Run("the alternative summary is not judged when absent", func(t *testing.T) {
+		t.Parallel()
+		if err := checkBodyPartForms([]byte("a\n"), []byte("\x00"), false, []byte("t\n")); err != nil {
+			t.Errorf("error = %v, want nil", err)
+		}
+	})
+
+	t.Run("path reasons are listed by part and reason order", func(t *testing.T) {
+		t.Parallel()
+		var p bodyPartProblems
+		p.add(PartTail, ReasonOutputPath)
+		p.add(PartAltSummary, ReasonSameAsSummary)
+		p.add(PartAltSummary, ReasonOutputPath)
+		p.add(PartSubject, ReasonOutputPath)
+		bodyErr, ok := errors.AsType[*BodyPartError](p.err())
+		if !ok {
+			t.Fatalf("error = %v, want a *BodyPartError", p.err())
+		}
+		want := []BodyPartProblem{
+			{Part: PartSubject, Reasons: []BodyPartReason{ReasonOutputPath}},
+			{Part: PartAltSummary, Reasons: []BodyPartReason{ReasonOutputPath, ReasonSameAsSummary}},
+			{Part: PartTail, Reasons: []BodyPartReason{ReasonOutputPath}},
+		}
+		if !slices.EqualFunc(bodyErr.Parts, want, func(a, b BodyPartProblem) bool {
+			return a.Part == b.Part && slices.Equal(a.Reasons, b.Reasons)
+		}) {
+			t.Errorf("parts = %v, want %v", bodyErr.Parts, want)
+		}
+	})
+}
+
+func TestAssembleBody(t *testing.T) {
+	t.Parallel()
+	const (
+		summary = "S1\nS2\n"
+		tail    = "T1\nCloses #7\n"
+	)
+	block := [][]byte{[]byte("L1"), []byte("L2")}
+	tests := []struct {
+		name  string
+		block [][]byte
+		tail  string
+		want  string
+	}{
+		// The two rows with a tail equal the body the old procedure built
+		// by joining a summary that ends in an empty line, paragraph.txt
+		// (each block line and LF, one more LF), and the tail, so the
+		// bytes are written out as values.
+		{"block and tail", block, tail, "S1\nS2\n\nL1\nL2\n\nT1\nCloses #7\n"},
+		{"block, no tail", block, "", "S1\nS2\n\nL1\nL2\n"},
+		{"tail, no block", nil, tail, "S1\nS2\n\nT1\nCloses #7\n"},
+		{"summary only", nil, "", "S1\nS2\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := assembleBody([]byte(summary), tt.block, []byte(tt.tail)); string(got) != tt.want {
+				t.Errorf("assembleBody = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

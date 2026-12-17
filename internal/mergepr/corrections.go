@@ -647,6 +647,131 @@ func checkAgainstBlock(ctx context.Context, src correctionSource, block [][]byte
 	return nil
 }
 
+// bodyPartProblems collects the failed parts of one build-body call and
+// turns them into a *BodyPartError whose parts and reasons are in the fixed
+// order of BodyPart and BodyPartReason, whatever order they were added in.
+type bodyPartProblems struct {
+	found map[BodyPart]map[BodyPartReason]struct{}
+}
+
+// add records that part failed for reason.
+func (p *bodyPartProblems) add(part BodyPart, reason BodyPartReason) {
+	if p.found == nil {
+		p.found = make(map[BodyPart]map[BodyPartReason]struct{})
+	}
+	if p.found[part] == nil {
+		p.found[part] = make(map[BodyPartReason]struct{})
+	}
+	p.found[part][reason] = struct{}{}
+}
+
+// err returns nil when nothing was added, else the *BodyPartError.
+func (p *bodyPartProblems) err() error {
+	if len(p.found) == 0 {
+		return nil
+	}
+	var e BodyPartError
+	for _, part := range []BodyPart{PartSubject, PartSummary, PartAltSummary, PartTail} {
+		reasons, ok := p.found[part]
+		if !ok {
+			continue
+		}
+		problem := BodyPartProblem{Part: part}
+		for r := ReasonOutputPath; r <= ReasonTrailingEmptyLine; r++ {
+			if _, ok := reasons[r]; ok {
+				problem.Reasons = append(problem.Reasons, r)
+			}
+		}
+		e.Parts = append(e.Parts, problem)
+	}
+	return &e
+}
+
+// checkBodyPartForm returns the reasons content is not of the accepted form
+// of a summary, an alternative summary, or a tail, in the order of
+// BodyPartReason. Contract: the form is judged on the bytes alone and
+// nothing is repaired. A summary of no byte has the reason empty and no
+// other; a tail of no byte is accepted (allowEmpty). Any other content must
+// be one or more lines each ended by an LF, with a non-empty first and last
+// line, and hold no NUL, no CR, no invalid UTF-8, and no BOM at its start.
+// A line of spaces is not an empty line.
+func checkBodyPartForm(content []byte, allowEmpty bool) []BodyPartReason {
+	if len(content) == 0 {
+		if allowEmpty {
+			return nil
+		}
+		return []BodyPartReason{ReasonEmpty}
+	}
+	var reasons []BodyPartReason
+	if bytes.IndexByte(content, 0) >= 0 {
+		reasons = append(reasons, ReasonNUL)
+	}
+	if bytes.IndexByte(content, '\r') >= 0 {
+		reasons = append(reasons, ReasonCR)
+	}
+	if !utf8.Valid(content) {
+		reasons = append(reasons, ReasonInvalidUTF8)
+	}
+	if bytes.HasPrefix(content, []byte("\xef\xbb\xbf")) {
+		reasons = append(reasons, ReasonBOM)
+	}
+	last := len(content) - 1
+	if content[last] != '\n' {
+		reasons = append(reasons, ReasonNoFinalLF)
+	}
+	if content[0] == '\n' {
+		reasons = append(reasons, ReasonLeadingEmptyLine)
+	}
+	// The last line is empty when its LF follows another LF, or is the only
+	// byte. A last line with no LF is not empty: it has at least one byte.
+	if content[last] == '\n' && (last == 0 || content[last-1] == '\n') {
+		reasons = append(reasons, ReasonTrailingEmptyLine)
+	}
+	return reasons
+}
+
+// checkBodyPartForms judges the form of the summary, the alternative summary
+// (when hasAlt), and the tail, and returns a *BodyPartError naming every part
+// that fails with all its reasons, or nil. It never puts a part's content in
+// the error.
+func checkBodyPartForms(summary, alt []byte, hasAlt bool, tail []byte) error {
+	var problems bodyPartProblems
+	for _, r := range checkBodyPartForm(summary, false) {
+		problems.add(PartSummary, r)
+	}
+	if hasAlt {
+		for _, r := range checkBodyPartForm(alt, false) {
+			problems.add(PartAltSummary, r)
+		}
+	}
+	for _, r := range checkBodyPartForm(tail, true) {
+		problems.add(PartTail, r)
+	}
+	return problems.err()
+}
+
+// assembleBody joins the non-empty ones of summary, the correction block
+// (each line ended by an LF), and tail, in that order, with one empty line
+// between neighbors. Contract: summary and tail have passed
+// checkBodyPartForm, so each ends in an LF and has no empty first or last
+// line, which makes the separator exactly one empty line.
+func assembleBody(summary []byte, block [][]byte, tail []byte) []byte {
+	var b bytes.Buffer
+	b.Write(summary)
+	if len(block) > 0 {
+		b.WriteByte('\n')
+		for _, line := range block {
+			b.Write(line)
+			b.WriteByte('\n')
+		}
+	}
+	if len(tail) > 0 {
+		b.WriteByte('\n')
+		b.Write(tail)
+	}
+	return b.Bytes()
+}
+
 // lineSpan is one line of a body: text is where its LF starts (or the end
 // of the body), end where the next line starts.
 type lineSpan struct {

@@ -146,3 +146,119 @@ func (e *CorrectionsNotCarriedError) Error() string {
 
 // Unwrap returns errCorrectionsNotCarried.
 func (e *CorrectionsNotCarriedError) Unwrap() error { return errCorrectionsNotCarried }
+
+// errInvalidBodyPart reports a summary, alternative summary, or tail file
+// that is not of the accepted form. Its message starts with "body part: ".
+var errInvalidBodyPart = errors.New("body part: not of the accepted form")
+
+// BodyPart names a part build-body reads: the subject (only for the reason
+// output-path), the summary, the alternative summary, or the tail. The
+// values are in the order a BodyPartError lists them.
+type BodyPart int
+
+// unknownWord is what String returns for a value that names no part or
+// reason.
+const unknownWord = "unknown"
+
+// The parts, in the order a BodyPartError lists them. The zero value is no
+// part, so a missing assignment never reads as a real one.
+const (
+	_ BodyPart = iota
+	PartSubject
+	PartSummary
+	PartAltSummary
+	PartTail
+)
+
+// String returns the word the output shows for the part.
+func (p BodyPart) String() string {
+	switch p {
+	case PartSubject:
+		return "subject"
+	case PartSummary:
+		return "summary"
+	case PartAltSummary:
+		return "alt-summary"
+	case PartTail:
+		return "tail"
+	default:
+		return unknownWord
+	}
+}
+
+// BodyPartReason names why a part is not of the accepted form. The values are
+// in the order a BodyPartProblem lists them.
+type BodyPartReason int
+
+// The reasons, in the order a BodyPartProblem lists them. The zero value is
+// no reason.
+const (
+	_ BodyPartReason = iota
+	// ReasonOutputPath: the part's path is one of the two body files.
+	ReasonOutputPath
+	// ReasonSameAsSummary: the alternative summary's path is the summary's.
+	ReasonSameAsSummary
+	// ReasonEmpty: the summary has no byte.
+	ReasonEmpty
+	ReasonNUL
+	ReasonCR
+	ReasonInvalidUTF8
+	ReasonBOM
+	// ReasonNoFinalLF: the last line is not ended by an LF.
+	ReasonNoFinalLF
+	// ReasonLeadingEmptyLine: the first line is empty.
+	ReasonLeadingEmptyLine
+	// ReasonTrailingEmptyLine: the last line is empty.
+	ReasonTrailingEmptyLine
+)
+
+// String returns the word the output shows for the reason.
+func (r BodyPartReason) String() string {
+	switch r {
+	case ReasonOutputPath:
+		return "output-path"
+	case ReasonSameAsSummary:
+		return "same-as-summary"
+	case ReasonEmpty:
+		return "empty"
+	case ReasonNUL:
+		return "nul"
+	case ReasonCR:
+		return "cr"
+	case ReasonInvalidUTF8:
+		return "invalid-utf8"
+	case ReasonBOM:
+		return "bom"
+	case ReasonNoFinalLF:
+		return "no-final-lf"
+	case ReasonLeadingEmptyLine:
+		return "leading-empty-line"
+	case ReasonTrailingEmptyLine:
+		return "trailing-empty-line"
+	default:
+		return unknownWord
+	}
+}
+
+// BodyPartProblem is one failed part and its reasons, in the order of
+// BodyPartReason.
+type BodyPartProblem struct {
+	Part    BodyPart
+	Reasons []BodyPartReason
+}
+
+// BodyPartError lists, for each part that failed, why it failed, in the
+// order subject, summary, alt-summary, tail. It never holds a part's
+// content, so the error cannot carry a line a reviewer wrote. Unwrap returns
+// errInvalidBodyPart.
+type BodyPartError struct {
+	Parts []BodyPartProblem
+}
+
+// Error counts the failed parts; a caller prints each part and reason.
+func (e *BodyPartError) Error() string {
+	return fmt.Sprintf("%v: %d part(s)", errInvalidBodyPart, len(e.Parts))
+}
+
+// Unwrap returns errInvalidBodyPart.
+func (e *BodyPartError) Unwrap() error { return errInvalidBodyPart }
