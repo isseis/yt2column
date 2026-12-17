@@ -94,10 +94,10 @@
 
 -   **変更対象ファイル:** `docs/dev/chief_architecture.md`、`.claude/commands/chief.md`、`.claude/commands/staff.md`、`docs/dev/guides/chief_guide.md`、`CLAUDE.md`、`internal/chief/records.go`
 -   **作業内容:**
-    -   [ ] `docs/dev/chief_architecture.md` の 253 行目の「送り先の表の値の全体で比べる」を、表の値が型のときは型と照合する（版の位置に数字だけの語 1 つか語なし、ほかは完全一致）ことを含む説明に直す（AC-09）。
-    -   [ ] `.claude/commands/chief.md` の `model_mismatch` の行（669 行目）と `.claude/commands/staff.md` の `model_or_effort` の行（142 行目）に英語で、`docs/dev/guides/chief_guide.md` の「OpenCode のモデルは切り替えない」の項（277 行目）に日本語で、期待するモデルが `{version}` を含むときはその位置に数字の版が入るどのモデルにも合うことを足す（AC-10）。
-    -   [ ] chief のプロトコル番号を `main` の値 + 1 にする。`internal/chief/records.go` の `Protocol`、`.claude/commands/chief.md` と `.claude/commands/staff.md` のすべての `--protocol`、`docs/dev/guides/chief_guide.md` の値の表を合わせる（AC-12。`CLAUDE.md`「Protocol numbers」、`docs/dev/chief_architecture.md` §4.7）。番号は実装のときの `origin/main` の値から決める。
-    -   [ ] `CLAUDE.md` の「Declare, don't infer」の chief の例外の近くに、`internal/chief/paneinput` の `ParseOpenCodeModel` の `{version}` の解析と `Matches` の照合の項目を英語で足す。範囲、理由、境界は `02_architecture.md` §5 のとおりに書く。chief の画面の読み取りの例外の「Every other file of the tool ... chooses behavior only by the types the screen readers return」の文が、新しい項目を除くように直す（AC-11）。
+    -   [x] `docs/dev/chief_architecture.md` の 253 行目の「送り先の表の値の全体で比べる」を、表の値が型のときは型と照合する（版の位置に数字だけの語 1 つか語なし、ほかは完全一致）ことを含む説明に直す（AC-09）。
+    -   [x] `.claude/commands/chief.md` の `model_mismatch` の行（669 行目）と `.claude/commands/staff.md` の `model_or_effort` の行（142 行目）に英語で、`docs/dev/guides/chief_guide.md` の「OpenCode のモデルは切り替えない」の項（277 行目）に日本語で、期待するモデルが `{version}` を含むときはその位置に数字の版が入るどのモデルにも合うことを足す（AC-10）。
+    -   [x] chief のプロトコル番号を `main` の値 + 1 にする。`internal/chief/records.go` の `Protocol`、`.claude/commands/chief.md` と `.claude/commands/staff.md` のすべての `--protocol`、`docs/dev/guides/chief_guide.md` の値の表を合わせる（AC-12。`CLAUDE.md`「Protocol numbers」、`docs/dev/chief_architecture.md` §4.7）。番号は実装のときの `origin/main` の値から決める。
+    -   [x] `CLAUDE.md` の「Declare, don't infer」の chief の例外の近くに、`internal/chief/paneinput` の `ParseOpenCodeModel` の `{version}` の解析と `Matches` の照合の項目を英語で足す。範囲、理由、境界は `02_architecture.md` §5 のとおりに書く。chief の画面の読み取りの例外の「Every other file of the tool ... chooses behavior only by the types the screen readers return」の文が、新しい項目を除くように直す（AC-11）。
 -   **完了条件:** 書き換えた文書が `02_architecture.md` §3.2・§4・§5 と食い違わない。`go test -tags test ./cmd/chief/... ./internal/chief/...` が通る（`--protocol` と値の表は `cmd/chief` のガードテストが番号と比べる）。
 
 #### ステップ 1-5: 記録とグリーンゲート
@@ -147,7 +147,7 @@
 -   [x] ステップ 1-1: 状態の行の表記の確かめ
 -   [x] ステップ 1-2: 型の解析と照合
 -   [x] ステップ 1-3: 表の値とテスト
--   [ ] ステップ 1-4: 照合の規則の文書と人への案内
+-   [x] ステップ 1-4: 照合の規則の文書と人への案内
 -   [ ] ステップ 1-5: 記録とグリーンゲート
 -   [ ] PR を作成した
 -   [ ] PR がマージされた
