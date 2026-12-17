@@ -103,8 +103,11 @@ func TestBuildBody(t *testing.T) {
 			t.Errorf("range read on base %q, head %q, want main, %s from the state file", source.gotBase, source.gotHead, testHeadOID)
 		}
 		info, err := os.Stat(built.Path)
-		if err != nil || info.Mode().Perm() != fileMode {
-			t.Errorf("body file mode = %v, %v; want %v", info.Mode().Perm(), err, os.FileMode(fileMode))
+		if err != nil {
+			t.Fatalf("stat body file: %v", err)
+		}
+		if info.Mode().Perm() != fileMode {
+			t.Errorf("body file mode = %v, want %v", info.Mode().Perm(), os.FileMode(fileMode))
 		}
 	})
 
