@@ -232,9 +232,9 @@ CLI とプロトコル番号は変えない（1.2 の 1 つ目の決定）。文
 
 **変更するファイル:** `.claude/commands/runpr.md`、`cmd/mergepr/docs_test.go`
 
--   [ ] ステップ 4 の項目 2、拒否した行の質問、止まったときの扱い、マージの質問の修正を、設計 3.8.2 のとおり切り替える（AC-20〜AC-22）。
--   [ ] ステップ 4 の項目 4 を、設計 3.8.2 の手順 1〜7 の順にする（AC-23・AC-25）。やり直しの `prepare` に進まずに出る経路の規則を 1 つの文で書き、今ある経路を例に挙げる（AC-24）。やり直しの `prepare` が止まったときと結果が分からないときの報告を、設計 3.8.2 と 4.3 の行の始まりで分けて書く（AC-26）。
--   [ ] `docs_test.go` の `definitionCalls` の `runpr.md` の行を `prepare`・`build-body`・`cleanup`・`discard` にする（設計 3.11）。
+-   [x] ステップ 4 の項目 2、拒否した行の質問、止まったときの扱い、マージの質問の修正を、設計 3.8.2 のとおり切り替える（AC-20〜AC-22）。
+-   [x] ステップ 4 の項目 4 を、設計 3.8.2 の手順 1〜7 の順にする（AC-23・AC-25）。やり直しの `prepare` に進まずに出る経路の規則を 1 つの文で書き、今ある経路を例に挙げる（AC-24）。やり直しの `prepare` が止まったときと結果が分からないときの報告を、設計 3.8.2 と 4.3 の行の始まりで分けて書く（AC-26）。
+-   [x] `docs_test.go` の `definitionCalls` の `runpr.md` の行を `prepare`・`build-body`・`cleanup`・`discard` にする（設計 3.11）。
 
 **完了の条件:** `make test` と `make doc-guard` が通る。`runpr.md` は `paragraph` も `check-body` も呼ばない。
 

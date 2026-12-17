@@ -38,7 +38,7 @@ const settingsPath = ".claude/settings.json"
 // step 4, so it calls merge only through that definition.
 var definitionCalls = map[string][]string{
 	".claude/commands/mergepr.md": {"prepare", "build-body", "merge", "cleanup", "discard"},
-	".claude/commands/runpr.md":   {"prepare", "paragraph", "check-body", "cleanup", "discard"},
+	".claude/commands/runpr.md":   {"prepare", "build-body", "cleanup", "discard"},
 	mergemainDocPath:              {"mergemain-begin", "mergemain-merge", "mergemain-restore", "mergemain-push"},
 }
 
