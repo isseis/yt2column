@@ -87,8 +87,10 @@ Use `run_command`. Antigravity runs commands inside an OS sandbox by default
      status and is treated as the failure it is (`finish` stops, the build
      checks and `git commit` count as a failed fix). None of them has a rule
      that records a failure and goes on: the merge gate goes on with a
-     `not run` record only when its worker cannot run, never when a build
-     check or a commit fails.
+     `not run` record only when its worker, in a context that can launch it,
+     gives no usable result, never when a build check or a commit fails; when this context
+     cannot launch its worker, `/runpr` stops with no record (`runpr.md`
+     step 3, "Merge gate", the launch check).
 2. **Minimal single-command elevation:** elevate with `BypassSandbox: true`
    only for command kinds that actually fail in the standard sandbox —
    specifically external git worktree `.git` access, network commands (`gh`,
@@ -294,7 +296,10 @@ Look up `Model` and `Verification pattern` in `.claude/commands/_context.md`
   call no `swarm` action and launch nothing: return to the calling procedure
   before step 1 below, which decides from the row what follows (for the
   cross-check partial review, the handoff of `_lib/cross-check-review.md`,
-  "The handoff stop", or `not run agent-cannot-call`).
+  "The handoff stop", or `not run agent-cannot-call`). The merge gate is the
+  exception: `/runpr` stops before it with no record (`runpr.md` step 3,
+  "Merge gate", the launch check), and if it gets that far, "Entry 5: merge
+  gate" step 3 returns with no record.
 - **The heavy role is never launched here:** the `cross-check` role (the
   heavy role) has `Launch` `none` on Antigravity, because its model `fable`
   is not a `swarm` model, so this harness never launches it. The
@@ -317,8 +322,10 @@ Execute every `pinned-worker` invocation in this exact sequence:
 1. **Check `swarm` availability:** if `swarm` is not declared in this session
    (for example inside a nested `invoke_subagent`), fail safely per gate:
    high-model review → Fail-Closed stop; cross-check partial review or
-   post-merge check → `not run` with reason `agent-cannot-call`; PR-review
-   escalation → `ask`.
+   post-merge check → `not run` with reason `agent-cannot-call`, except the
+   merge gate, which `/runpr` stops before with no record (`runpr.md` step 3,
+   "Merge gate", the launch check; "Entry 5: merge gate" step 3 returns
+   with no record when it gets that far); PR-review escalation → `ask`.
 2. **Clean up own leftovers and snapshot members (once per execution unit,
    before launching the first worker):** call `swarm(action: "status")`. Kill
    ONLY unfinished workers that this session previously launched and recorded

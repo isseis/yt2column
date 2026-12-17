@@ -26,7 +26,7 @@ This file defines the procedure once. It has six entry points:
 | Checkpoint | `runplan.md` step 5a and step 8, before the green gate; `_lib/task-pr-handoff.md` Part B step 1.5, before CHECKS | Decides whether a valid record exists; on `MISSING` or `MERGE`, runs the remedy (the standalone path or the merge check), or stops for the handoff ("The handoff stop"), checks again, and on `VALID` leaves the checkpoint mark |
 | Launch alone | `runplan.md` step 7.7, when the branch already carries a local CLI review attempt | Decides whether a valid record exists; on `MISSING`, runs the standalone path and leaves its record lines to the caller's next commit ("Launch alone") |
 | Pre-push | `_lib/task-pr-handoff.md` Part B step 2.6, right before push | Two stages: the first decides whether a valid record exists (returning `D` on `VALID`, otherwise running the remedy or stopping for the handoff); the final stage, after the caller's re-checks, decides again and returns `D` on `VALID` or stops without pushing |
-| Merge gate | `runpr.md` step 3, before the merge, under the guard tool's `review-check` | Reviews what the decision tool's `merge-gate` mode lists, triages and fixes, and makes the record commit, pushing nothing ("Entry 5: merge gate") |
+| Merge gate | `runpr.md` step 3, before the merge, under the guard tool's `review-check` | Reviews what the decision tool's `merge-gate` mode lists, triages and fixes, and makes the record commit, pushing nothing; when this context cannot launch the worker, returns that without a record commit ("Entry 5: merge gate") |
 
 Only the last phase group of an implementation PR passes CROSS_CHECK to the
 local CLI review (`runplan.md` step 7.7, when the branch carries no local CLI
@@ -114,6 +114,10 @@ standalone path, and the merge gate return:
 | MODEL | The checked model ID, for `run` and for `not run no-target` |
 | SCOPE_LIST | The scope list ("Scope criteria") |
 | OUTPUT_FILE | The scratchpad file that holds the worker's whole output, for the user to look at; it never goes into a commit |
+
+In place of these, the merge gate returns that this context cannot launch
+the worker, with no STATUS and no record, when its step 3 finds that ("Entry
+5: merge gate").
 
 When the launch entry finds a valid record (`VALID`) or `MERGE` and
 launches nothing, the collection entry does nothing, and the local CLI
@@ -257,8 +261,13 @@ neither the merge-base nor a commit of `origin/main..HEAD`.
 
    | Case | Handling |
    |---|---|
-   | This harness has the PR kind's role row, and its `Launch` is `none` (the heavy role on Antigravity) | STATUS is `not run agent-cannot-call`, as in the next row. The checkpoint and pre-push entries never come here this way: they take the handoff before they run the standalone path ("The handoff stop"). It is reached by the merge gate and by the standalone path run as the fallback of "The merge check" step 1 (its git failure) |
+   | This harness has the PR kind's role row, and its `Launch` is `none` (the heavy role on Antigravity) | STATUS is `not run agent-cannot-call`, as in the next row. The checkpoint and pre-push entries never come here this way: they take the handoff before they run the standalone path ("The handoff stop"). It is reached by the standalone path run as the fallback of "The merge check" step 1 (its git failure) |
    | This harness has no row for that role, or the adapter cannot launch its worker in this context (`_lib/harness.md`, "OpenCode Fallback Rules", or an adapter's rule for a context without its worker launcher; for example `/runplan` running on OpenCode, or a nested `invoke_subagent`) | STATUS is `not run agent-cannot-call`, and the collection entry returns it with RANGE, no COST, and the scope list left out |
+
+   The merge gate never takes a STATUS from this table: when either row
+   holds, "Entry 5: merge gate" step 3 records nothing and returns to its
+   caller that this context cannot launch the worker, and `runpr.md`
+   normally stops at its launch check before the merge gate starts.
 3. When this session launched a cross-check worker or a timer in an earlier
    run that may still be running, stop them as the adapter's `pinned-worker`
    and `timer-wait` sections say.
@@ -706,7 +715,9 @@ cross-check partial review over the whole PR.
 `merge-gate` mode printed `REVIEW` or `WHOLE` and the guard tool's
 `review-begin` took its baseline. It reviews what no review is known to have
 seen, triages and fixes, and makes the record commit. It pushes nothing: the
-caller pushes with the guard tool's `review-push`.
+caller pushes with the guard tool's `review-push`. When this context cannot
+launch the worker (step 3), it makes no record commit and returns that to the
+caller, which stops.
 
 It takes:
 
@@ -786,9 +797,12 @@ It takes:
    from `git diff <RANGE>`; and add the `resolution` and `main-reference`
    places to it. When the adapter's `pinned-worker` exports the git inputs
    to the scratchpad (Antigravity), it exports what step 2 lists for the
-   worker to read, as its merge gate export says. When this harness cannot launch the worker of the
-   PR kind's role (either row of launch entry step 2), STATUS is
-   `not run agent-cannot-call`; go to step 5. When the collection entry stops
+   worker to read, as its merge gate export says. First, when this harness cannot launch the worker of the
+   PR kind's role (either row of launch entry step 2), launch no worker and
+   no timer, write no record and make no commit (step 5 does not run), and
+   return to the caller at once that this context cannot launch the worker,
+   with the row it met; the caller stops (`runpr.md` step 3, "Merge gate",
+   item 3). When the collection entry stops
    (a state difference), stop this entry and the calling command, with no
    commit.
 4. **Triage and fix.** When STATUS is `run`, triage FINDINGS alone by
@@ -811,8 +825,7 @@ It takes:
 5. **Record commit.** Write in one message, with a subject line of your own
    that starts with no record line prefix: the cross-check lines of "Record
    lines" with the range `<START12>..<HEAD_GATE12>` (START from RANGE: the
-   record's START the tool printed, to the HEAD the worker saw; the same for
-   `not run agent-cannot-call`); the `Merge gate fixes:` line from HEAD_GATE
+   record's START the tool printed, to the HEAD the worker saw); the `Merge gate fixes:` line from HEAD_GATE
    to the HEAD after the last fix, when something was fixed; and the
    merge-gate mark `Cross-check review: merge-gate`. Run the check of
    `_lib/local-cli-review.md` step 7, "Mention check", on the message file
@@ -832,7 +845,9 @@ It takes:
    `docs/dev/guides/fixprguard_guide.md`, chapter 8.
 7. **Return.** Push nothing. Return STATUS, RANGE (cut at HEAD_GATE), and the
    fix range or that there is none, to the caller, which pushes with
-   `review-push` (`runpr.md` step 3).
+   `review-push` (`runpr.md` step 3). When step 3 found that this context
+   cannot launch the worker, the entry has already returned that, with no
+   STATUS, no record commit, and nothing to push.
 
 ## Scope criteria
 
@@ -1116,7 +1131,10 @@ The values of the cross-check lines:
   passed), `wrong-model` (another model, or a model declaration of another
   form), `unreadable` (the rest of the output is of another form),
   `agent-cannot-call` (this harness cannot run the worker of the PR kind's
-  role: either row of launch entry step 2).
+  role: either row of launch entry step 2). The merge gate never writes it:
+  it returns without a record instead ("Entry 5: merge gate", step 3). A
+  merge gate record with this reason can still be on a branch, written by an
+  older `runpr.md`, and is read as before.
 - `<criterion>`: `trust-boundary`, `prior-docs`, `external-claim`,
   `undecided-choice`, `exclusion-error` (a place left out wrongly), or
   `unreadable`; in the merge gate also `resolution` and `main-reference`. A finding takes the criterion of the scope line whose place

@@ -267,6 +267,10 @@ following rules for the 11 operations:
      harness (the heavy role on Antigravity): that row means the handoff of
      `_lib/cross-check-review.md`, "The handoff stop", which the shared
      procedure decides from the row.
+     **The merge gate is the exception:** `/runpr` stops before it, with no
+     record (`runpr.md` step 3, "Merge gate", the launch check). Whatever the
+     table holds, never try to launch its worker on OpenCode, and write no
+     `not run` record for it, neither `agent-cannot-call` nor `unavailable`.
    - **Post-merge check**: Fail-Open `not run` with reason `agent-cannot-call`.
    - **PR-review escalation**: Fail-Safe `ask` (recommend requesting a manual
      PR review in the merge question).
