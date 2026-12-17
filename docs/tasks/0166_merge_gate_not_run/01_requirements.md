@@ -42,7 +42,7 @@ issue #1427 は、CodeRabbit が Web でレビューした 24 PR（#1322〜#1422
 次の事項は `02_architecture.md` で決める。
 
 -   起動できない文脈を `/runpr` がどう見分けるか（判定を `runpr.md` の手順に置くか、判定のツールに置くか）。
--   staff のツールが、Claude Code の runpr の手順の条件を git と GitHub の状態からどう決めるか。
+-   staff のツールが、Claude Code の runpr の手順の条件を、ワーカーの報告の文でなく、ツールが読める状態からどう決めるか。
 -   送り先の表に足す行の名前、chief と staff の表の読み取りの変え方。
 -   `/runpr` の報告と、staff の止まった理由の種類の名前と形。
 
@@ -89,7 +89,7 @@ issue #1427 は、CodeRabbit が Web でレビューした 24 PR（#1322〜#1422
     -   理由: 見ていないコミットがない `/runpr` は、OpenCode の費用で済むためである。
     -   採らなかった案: 一度 Claude Code へ送った PR の以後の `/runpr` をすべて Claude Code へ送る案は、費用が増える。
     -   ADR: ADR-0058 の更新に含める。
--   **`runpr` の行の `/runpr` がほかの理由でマージせずに終わったときも、Claude Code の runpr の手順に進みうることを受け入れる（F-003 の AC-10）:** CI の失敗、CI の待機の上限、判定のツールのビルドの失敗などで止まったときも、AC-10 の状態の条件が成り立てば、staff は Claude Code へ `/runpr` を送る。その `/runpr` も同じ理由で止まる。
+-   **`runpr` の行の `/runpr` がほかの理由でマージせずに終わったときも、Claude Code の runpr の手順に進みうることを受け入れる（F-003 の AC-10）:** CI の失敗、CI の待機の上限、判定のツールのビルドの失敗などで止まったときも、AC-10 の条件が成り立てば、staff は Claude Code へ `/runpr` を送る。その `/runpr` も同じ理由で止まる。
     -   理由: staff はワーカーの報告の文を読まないので、状態から見分けるには PR の head の CI などを読む必要があり、staff が読む GitHub の状態と `/staff` が承認する操作を広げることになる。続けて Claude Code へは送らない（AC-11）ので、無駄は Claude Code の `/runpr` の 1 回に限られ、ほかの理由で止まる場合はどのみち人の手当てが必要である。
     -   ADR: ADR-0058 の更新に含める（「結果」に書く）。
 -   **人がマージの質問で「マージしない」と答えた後の扱い（F-003 の AC-10）:** 設計の際に変えた。今の決定は、下の「設計の際の決定変更（2026-12-17）」のとおり、質問の待ちの記録があれば送らない。
@@ -108,13 +108,13 @@ issue #1427 は、CodeRabbit が Web でレビューした 24 PR（#1322〜#1422
 **設計の際の決定変更（2026-12-17）:**
 
 -   **staff は、判定のツールを呼ばず、runpr の手順の依頼の間に人への質問がなかったことで Claude Code の runpr の手順に進む（F-003 の AC-10）:** staff の依頼の送り先が起動できない文脈のエージェントかは、PR の種類の役割でなく、重い側と軽い側のどちらかの役割のワーカーを起動できないかで決める。
-    -   理由: F-001 で止まる `/runpr` は、人に質問をしない（AC-01）。一方、マージの質問に人が「マージしない」と答えた `/runpr` は、質問をしている。staff は、ワーカーが質問で止まるたびに、自分で待ちの記録を書く（[0149 要件定義書](../0149_staff_workflow/01_requirements.md) の F-006）。そのため、この記録から、送り漏らさずに、人が断ったマージを聞き直さない判定ができる。判定のツールを使う案には、次の問題がある。
+    -   理由: F-001 で止まる `/runpr` は、人に質問をしない（AC-01）。一方、マージの質問に人が「マージしない」と答えた `/runpr` は、質問をしている。staff は、ワーカーが質問で止まるたびに、自分で待ちの記録を書く（[0149 設計書](../0149_staff_workflow/02_architecture.md) の 3.6 節）。そのため、この記録から、止まった `/runpr` をふつうは送り漏らさず、人が断ったマージをふつうは聞き直さない判定ができる。例外は下の「余分に送るとき」と「送り漏れるとき」に挙げる。判定のツールを使う案には、次の問題がある。
         -   `runpr.md` と同じ元から引数を求めると、手動の PR レビューの状態（GitHub）、計画書の PR、PR の種類を Go で読み直すことになり、`runpr.md` の文と実装が二重になる。
         -   最も保守的な引数（`LAST_REVIEWED` は `none`、PLAN は空、SIDE は `heavy`）で呼ぶと、軽い側の PR と実装の PR では条件がほとんど常に成り立つ。人が断ったマージを、そのたびに Claude Code で聞き直すことになる。PLAN を空にすると、記録だけの commit の数え方が変わり、送るべきときに送らない場合も狭く残る。
         -   どちらの案でも、インストールされた staff のツールが判定のツールをビルドして走らせることになる。今の規則（`docs/dev/conventions/dev_tools.md` の「Main-built tools」）は、それを手順にしか認めていない。
     -   採らなかった案: 判定のツールの `merge-gate` のモードの出力で決める案（この変更の前の AC-10、`runpr.md` と同じ元の引数でも、最も保守的な引数でも）。
-    -   余分に送るとき: `runpr` の行の `/runpr` が、質問をせずにマージしないまま終わったとき（CI の失敗、マージの衝突などで止まったとき）。Claude Code の `/runpr` も同じ理由で止まり、続けては送らない（AC-11）。
-    -   送り漏れるとき: 同じ依頼の間に、F-001 で止まる前に別の質問があったとき。staff は今のとおり `runpr_no_merge` で止まり、人が Claude Code で `/runpr <PR>` を走らせる。
+    -   余分に送るとき: `runpr` の行の `/runpr` が、質問をせずにマージしないまま終わったとき（CI の失敗などで止まったとき）。Claude Code の `/runpr` も同じ理由で止まり、続けては送らない（AC-11）。staff が pane を読む間隔（5 秒）より早く人がマージの質問に答えたときと、OpenCode のセッションが質問を番号つきの選択肢の平文で尋ねて手番を終えたとき（`.claude/commands/_lib/harness.md` の「OpenCode Fallback Rules」の 1）も、待ちの記録が残らず送る。後者では、OpenCode の pane の質問が答えられないまま、Claude Code の `/runpr` が同じ PR で走る。
+    -   送り漏れるとき: 同じ依頼の間に、F-001 で止まる前に別の質問（ワークスペースのほかの pane の質問を含む）があったとき。staff は今のとおり `runpr_no_merge` で止まり、人が Claude Code で `/runpr <PR>` を走らせる。
     -   ADR: [ADR-0058](../../dev/adr/0058-staff-workflow.md) の決定 10 を更新する。
 
 ## 2. 目的とスコープ (Goals and Scope)
@@ -171,7 +171,7 @@ issue #1427 は、CodeRabbit が Web でレビューした 24 PR（#1322〜#1422
 - **AC-10**: staff の runpr の手順の依頼が終わったとき（終わったことの定義は [0149 要件定義書](../0149_staff_workflow/01_requirements.md) の AC-08a）、次のすべてに当たれば、staff の次の手順は、AC-09 の行の pane への staff の `/runpr` の依頼（以下、Claude Code の runpr の手順）になる。
     -   その依頼の記録の送り先のエージェント（`agent`）のハーネスが、`_context.md` の「Harness model mapping」で、重い側（`cross-check`）と軽い側（`cross-check-light`）のどちらかの役割のワーカーを起動できない（その役割の行がないか、`Launch` が `none`）。
     -   PR が開いていて、未解決のスレッドがない。
-    -   その依頼の間に、staff がワーカーの質問で止まったことの記録（[0149 要件定義書](../0149_staff_workflow/01_requirements.md) の F-006 の待ちの記録）がない（1 節の「設計の際の決定変更」）。記録を読めないときは、「読めない」でワークフローを止める（[0149 要件定義書](../0149_staff_workflow/01_requirements.md) の AC-28）。
+    -   その依頼の間に、staff がワーカーの質問で止まったことの記録（待ちの記録、[0149 設計書](../0149_staff_workflow/02_architecture.md) の 3.6 節）がない（1 節の「設計の際の決定変更」）。記録を読めないときは、「読めない」でワークフローを止める（[0149 要件定義書](../0149_staff_workflow/01_requirements.md) の AC-28）。
 
     staff のツールは、この判定を GitHub の状態、`origin/main` の `_context.md`、staff の記録から行い、ワーカーの報告の文では決めない。`runpr` の行の `/runpr` が F-001 と違う理由（CI の失敗など）で、質問をせずにマージしないまま終わったときも、条件が成り立てば Claude Code の runpr の手順になる（1 節の「設計の際の決定変更」）。当たらないときは、[0149 要件定義書](../0149_staff_workflow/01_requirements.md) の AC-09 のとおりに次の手順を決める。
 - **AC-11**: Claude Code の runpr の手順の依頼が終わったときの次の手順は、[0149 要件定義書](../0149_staff_workflow/01_requirements.md) の AC-09 のとおりに決まる。Claude Code の runpr の手順の直後に、もう一度 Claude Code の runpr の手順になることはない。
@@ -216,7 +216,7 @@ issue #1427 は、CodeRabbit が Web でレビューした 24 PR（#1322〜#1422
 
 -   **見分けの誤り:** 起動できない文脈を誤って「起動できる」と読むと、`/runpr` は `fixprguard review-begin` に進むが、ワーカーを起動する段で起動できないと分かり、AC-06 のとおり記録せずに止まる。誤って「起動できない」と読むと、`/runpr` が止まり、Claude Code での実行を求める。後者は人の手間を増やすが、見ていないコミットを残さない。`/runpr` は、ハーネスの判定（`.claude/commands/_lib/harness.md` の「Deterministic Harness Detection」）と「Harness model mapping」から決める。staff は、依頼の記録の送り先のエージェント（`agent`）と「Harness model mapping」から決める。どちらも推しはかって広げない。
 -   **残る穴:** `merge-gate` の判定が失敗したときと、作業ツリーの `HEAD` が PR の head と違うときは、起動できない文脈でもマージの前のクロスチェックを経ずにマージの質問へ進む。OpenCode では PR レビューを勧めるが、エスカレーションの判定が走る文脈では勧めないこともある。この危険を受け入れる（1 節の「要件定義の際に決めたこと」）。
--   **staff の無駄な実行:** `runpr` の行の `/runpr` が F-001 と違う理由で、質問をせずにマージしないまま終わったとき（CI の失敗など）も、Claude Code の runpr の手順に進む。無駄は 1 回の `/runpr` に限られる（AC-11）。人がマージの質問で「マージしない」と答えたときは、質問の待ちの記録があるので進まない。ただし、staff が pane を読む間隔（5 秒）より早く人が答えたときは記録が残らず、進む（1 節の「設計の際の決定変更」）。
+-   **staff の無駄な実行:** `runpr` の行の `/runpr` が F-001 と違う理由で、質問をせずにマージしないまま終わったとき（CI の失敗など）も、Claude Code の runpr の手順に進む。無駄は 1 回の `/runpr` に限られる（AC-11）。人がマージの質問で「マージしない」と答えたときは、質問の待ちの記録があるので進まない。ただし、staff が pane を読む間隔（5 秒）より早く人が答えたときと、OpenCode のセッションが質問を番号つきの選択肢の平文で尋ねて手番を終えたとき（`.claude/commands/_lib/harness.md` の「OpenCode Fallback Rules」の 1）は、記録が残らず進む。後者では、OpenCode の pane の質問が答えられないまま、Claude Code の `/runpr` が同じ PR で走る（1 節の「設計の際の決定変更」）。
 -   **staff の送り漏れ:** 同じ runpr の手順の依頼の間に、F-001 で止まる前に別の質問があったとき（ワークスペースのほかの pane の質問を含む）は、Claude Code の runpr の手順に進まず、`runpr_no_merge` で止まる。人が Claude Code で `/runpr <PR>` を走らせる（1 節の「設計の際の決定変更」）。
 
 ### 4.4. 互換性 (Compatibility)
@@ -233,7 +233,7 @@ issue #1427 は、CodeRabbit が Web でレビューした 24 PR（#1322〜#1422
 ## 5. 制約条件 (Constraints)
 
 -   `docs/dev/project_overview.md` の「決定済みの方針」「前提・制約」に従う。
--   staff の作り（[ADR-0058](../../dev/adr/0058-staff-workflow.md)）の、判定と送信はツールが行い、結果は git と GitHub の状態から決め、ワーカーの報告の文で決めない規則に従う。
+-   staff の作り（[ADR-0058](../../dev/adr/0058-staff-workflow.md)）の、判定と送信はツールが行い、結果はツールが読める状態（git、GitHub、staff 自身の記録）から決め、ワーカーの報告の文で決めない規則に従う。
 -   `runpr.md` の staff mode の差分を、staff の `/runpr` の振る舞いに限る規則（[0149 要件定義書](../0149_staff_workflow/01_requirements.md) の AC-22）は、F-001 には及ばない。F-001 は、staff の `/runpr` でない `/runpr` も変えるためである。
 
 ## 6. 用語集 (Glossary)
