@@ -1970,8 +1970,8 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
    5. Push. If the push is rejected (someone pushed meanwhile),
       `git pull --rebase` the bookkeeping commit onto the new head, run
       `mergepr discard --protocol 5 --state <state-file>`, and return to step 2: the new commits need review,
-      and step 4 asks again. Then wait until `gh pr view <number> --json headRefOid`
-      reports the pushed commit (`git rev-parse HEAD`), so the preparation
+      and step 4 asks again. When the push succeeded, wait until
+      `gh pr view <number> --json headRefOid` reports the pushed commit (`git rev-parse HEAD`), so the preparation
       below does not read the old head.
    6. Run, once, `mergepr prepare --protocol 5 --discard-state <state-file> <number>`
       with the previous preparation's state file: it removes the previous
@@ -2025,7 +2025,8 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
       merge: discard the new preparation and return to step 3, which handles it
       (`fixpr`, or the untrusted-thread question), then step 2, and ask step 4
       again.
-   9. Otherwise merge with the approved message files (the copies) and the
+   9. Otherwise merge, with the new preparation's state file, the approved
+      message files (the copies), and the
       drops of this run without asking again: the answer approved this message
       for exactly this head. The PRE_MERGE commit's message, which this
       command writes, holds no correction line, so the numbers of the

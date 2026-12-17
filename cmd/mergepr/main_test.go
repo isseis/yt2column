@@ -116,6 +116,7 @@ func TestParseRequiresProtocol(t *testing.T) {
 		extend("reprepare current", "--discard-state", "d2"),
 		flagged(bases["reprepare"], "--discard-state", "d2"),
 		flagged(bases["reprepare"], "--discard-state", ""),
+		{"prepare", "--protocol", p, "--discard-state", "", "42"},
 		extend("reprepare", "43"),
 		extend("merge", "--discard-state", "d"),
 		extend("cleanup", "--discard-state", "d"),
