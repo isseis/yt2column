@@ -89,9 +89,9 @@ workspace ごとに、低コストのモデルの Claude Code のセッション
 
 ### 10. マージの前のクロスチェックの前で止まった `/runpr` の後は、Claude Code の pane へ `/runpr` を送る（論点 13）
 
--   **選んだもの：** staff は、次の 4 つがすべて成り立つとき、送り先の表の新しい行（Claude Code、`opus`、effort `medium`）の pane へ staff の `/runpr` を送る（Claude Code の runpr の手順）。(1) runpr の手順の依頼が終わった。(2) その送り先が、マージの前のクロスチェックのワーカーを起動できないエージェントである。(3) PR が開いていて、未解決のスレッドがない。(4) PR の head に、見ていない commit がある。条件は git と GitHub の状態からツールが決め、ワーカーの報告の文では決めない。Claude Code の runpr の手順の後は今の規則で次の手順を決め、続けて Claude Code へは送らない。fixpr の手順の後の runpr の手順は、今のとおり `runpr` の行へ送る。送れる Claude Code の pane がなければ、ワークフローを止め、Claude Code で `/runpr` を走らせるよう示す。送る入力の範囲と送信の安全の規則（決定 7）は変えない。仕様は [0166 要件定義書](../../tasks/0166_merge_gate_not_run/01_requirements.md) の F-003 にある。
+-   **選んだもの：** staff は、次の 4 つがすべて成り立つとき、送り先の表の新しい行（Claude Code、`opus`、effort `medium`）の pane へ staff の `/runpr` を送る（Claude Code の runpr の手順）。(1) runpr の手順の依頼が終わった。(2) その送り先が、マージの前のクロスチェックの重い側と軽い側のどちらかの役割のワーカーを起動できないエージェントである。(3) PR が開いていて、未解決のスレッドがない。(4) PR の head で、判定のツールの `merge-gate` のモードが、最も保守的な引数（`LAST_REVIEWED` は `none`、PLAN は空、SIDE は `heavy`）で見ていない commit を挙げる。条件は git と GitHub の状態からツールが決め、ワーカーの報告の文では決めない。Claude Code の runpr の手順の後は今の規則で次の手順を決め、続けて Claude Code へは送らない。fixpr の手順の後の runpr の手順は、今のとおり `runpr` の行へ送る。送れる Claude Code の pane がなければ、ワークフローを止め、Claude Code で `/runpr` を走らせるよう示す。送る入力の範囲と送信の安全の規則（決定 7）は変えない。仕様は [0166 要件定義書](../../tasks/0166_merge_gate_not_run/01_requirements.md) の F-003 にある。
 -   **食い違い：** 今の staff のツール（`internal/chief`）、送り先の表（`.claude/commands/_context.md` の「Command routing」）、`.claude/commands/staff.md` と `docs/dev/chief_architecture.md` には、Claude Code の runpr の手順がない。決定に合わせるのは [#1427](https://github.com/isseis/yt2column/issues/1427) である。
--   **理由：** staff の `/runpr` は OpenCode の pane へ送られるので、見ていない commit がある PR のほとんどで止まる。そのたびにワークフローを止めて人に渡すと、人の往復を減らす staff の利点が失われる。送り先を `opus` にするのは、重い側の PR と `high` の PR では、このセッションが Fable か Opus のワーカーの指摘を判断して直すためである。[ADR-0042](0042-implementation-model-tiers.md) の決定 3 は、`high` と `standard+high-review` の PR の指摘を上位役割のモデルで直すと決めており、`/fixpr` の送り先の表でも、それらの PR と文書の PR は `opus` である。毎回まず `runpr` の行へ送るのは、見ていない commit がない `/runpr` を OpenCode の費用で済ませるためである（[0166 要件定義書](../../tasks/0166_merge_gate_not_run/01_requirements.md)「要件定義の際に決めたこと（2026-12-16）」）。
+-   **理由：** staff の `/runpr` は OpenCode の pane へ送られるので、見ていない commit がある PR のほとんどで止まる。そのたびにワークフローを止めて人に渡すと、人の往復を減らす staff の利点が失われる。送り先を `opus` にするのは、重い側の PR と `high` の PR では、このセッションが Fable か Opus のワーカーの指摘を判断して直すためである。[ADR-0042](0042-implementation-model-tiers.md) の決定 3 は、`high` と `standard+high-review` の PR の指摘を上位役割のモデルで直すと決めており、`/fixpr` の送り先の表でも、それらの PR と文書の PR は `opus` である。毎回まず `runpr` の行へ送るのは、見ていない commit がない `/runpr` を OpenCode の費用で済ませるためである（[0166 要件定義書](../../tasks/0166_merge_gate_not_run/01_requirements.md)「要件定義の際に決めたこと（2026-12-16）」）。最も保守的な引数で判定するのは、見ていないとされる commit が `/runpr` の判定の上位集合になり、`/runpr` が止まったのに送らないことが起きないためである。余分に送るのは、`runpr` の行の `/runpr` がマージせずに終わったときだけで、下の「結果」で受け入れた無駄と同じ範囲にとどまる。`runpr.md` と同じ元から引数を求めると、手動の PR レビューの状態と PR の種類をツールが読み直すことになり、`/staff` が承認する GitHub の読み取りも広がる（[0166 設計書](../../tasks/0166_merge_gate_not_run/02_architecture.md)「設計の際に決めたこと（2026-12-17）」）。
 
 ## 採らなかった案
 
@@ -158,6 +158,7 @@ workspace ごとに、低コストのモデルの Claude Code のセッション
 -   **人がマージの質問で「マージしない」と答えた後には送らないことを求める案。** staff は報告の文を読まないので、人の答えを状態から見分けられないおそれがある。見ていない commit が残るまま質問に届くのは移行の間と判定の失敗のときに限られ、送られた `/runpr` はマージの質問を出し直すので、人はそこでまた断れる。
 -   **一度 Claude Code へ送った PR の以後の `/runpr` をすべて Claude Code へ送る案。** 見ていない commit がない `/runpr` まで Claude の枠を使う。
 -   **送れる Claude Code の pane がないとき、pane が送れる状態になるまで待つ案。** pane を作るのは人なので、待っても人が手を動かすまで状況が変わらない。
+-   **`merge-gate` の引数を `runpr.md` と同じ元から求める案。** staff のツールが、手動の PR レビューの状態（GitHub）、計画書の PR、PR の種類を Go で読み直すことになる。`/staff` が承認する GitHub の読み取りも広がり、`runpr.md` の文と実装が二重になる。保守的な引数で増える送信は、受け入れた無駄の範囲にとどまる（[0166 設計書](../../tasks/0166_merge_gate_not_run/02_architecture.md)「設計の際に決めたこと（2026-12-17）」）。
 
 ## 結果
 
@@ -188,3 +189,4 @@ workspace ごとに、低コストのモデルの Claude Code のセッション
 - 2026-12-08 依頼の終わりを、入力を待つ状態に加えて、送り先が始めたバックグラウンドの実行が残っていないことで読み、終わりを待つ間に送り先のセッションが替われば止めることにした。長い実行をバックグラウンドで動かす間も、ワーカーが入力を待つ状態に戻るためである。
 - 2026-12-08 送る前にも、staff 以外のエージェントにバックグラウンドの実行が残っていないことを、依頼の終わりと同じ読み方で確かめることにした。解く操作には課さない（[0149 要件定義書](../../tasks/0149_staff_workflow/01_requirements.md)「実装の際に決めたこと（2026-12-08）」）。
 - 2026-12-16 マージの前のクロスチェックを起動できない OpenCode の pane の staff の `/runpr` が、見ていない commit があって止まったときは、staff が送り先の表の新しい行（Claude Code、`opus`、effort `medium`）の pane へ staff の `/runpr` を送ることにした。その後の runpr の手順は今のとおり `runpr` の行へ送り、送れる Claude Code の pane がなければワークフローを止める（[0166 要件定義書](../../tasks/0166_merge_gate_not_run/01_requirements.md)「要件定義の際に決めたこと（2026-12-16）」）
+- 2026-12-17 Claude Code の runpr の手順に進むかを、判定のツールの `merge-gate` のモードを最も保守的な引数（`LAST_REVIEWED` は `none`、PLAN は空、SIDE は `heavy`）で呼んで決め、送り先が起動できないかを重い側と軽い側のどちらかの役割で決めることにした（[0166 設計書](../../tasks/0166_merge_gate_not_run/02_architecture.md)「設計の際に決めたこと（2026-12-17）」）

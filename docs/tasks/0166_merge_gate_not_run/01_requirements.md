@@ -4,12 +4,12 @@
 
 | Item | Value |
 |---|---|
-| Status | `approved` |
+| Status | `draft` |
 | Process | `full` |
 | Created | 2026-12-16 |
-| Review date | 2026-12-17 |
-| Reviewer | isseis |
-| Comments | - |
+| Review date | - |
+| Reviewer | - |
+| Comments | 決定の変更で draft に戻した：staff が `merge-gate` に渡す引数を、`runpr.md` と同じ元からでなく最も保守的な値（`none`・空の PLAN・`heavy`）にし、起動できるかをどちらかの役割で決める（AC-10） |
 
 ## 1. 概要 (Overview)
 
@@ -108,6 +108,13 @@ issue #1427 は、CodeRabbit が Web でレビューした 24 PR（#1322〜#1422
     -   ADR: なし。測定はプロセスの判断に影響せず、ほかのタスクを縛らないためである。
     -   起こし方: 要件定義の PR を開いた後に、人の承認を得て起こした。
 
+**設計の際の決定変更（2026-12-17）:**
+
+-   **staff は、`merge-gate` のモードを最も保守的な引数で呼ぶ（F-003 の AC-10）:** `LAST_REVIEWED` は `none`、PLAN は空、SIDE は `heavy` とする。staff の依頼の送り先が起動できない文脈のエージェントかは、PR の種類の役割でなく、重い側と軽い側のどちらかの役割のワーカーを起動できないかで決める。
+    -   理由: これらの引数では、見ていないとされる commit は、`runpr.md` が同じ head で求める引数のときの上位集合になる（[02_architecture.md](02_architecture.md) の 3.4 節）。そのため、`runpr` の行の `/runpr` が F-001 で止まったのに staff が Claude Code へ送らない、ということは起きない。余分に送るのは、`runpr` の行の `/runpr` がマージせずに終わったときだけである。これは、1 節で受け入れた無駄（CI の失敗などで止まったとき、人が「マージしない」と答えたとき）と同じ範囲にとどまる。`runpr.md` と同じ元から求めると、staff のツールが GitHub の手動の PR レビューの状態、計画書の PR、PR の種類を Go で読み直すことになる。`/staff` が承認する GitHub の読み取りも広がり、`runpr.md` の文と Go の実装が二重になる。
+    -   採らなかった案: `runpr.md` と同じ元から引数を求める案（この変更の前の AC-10）。
+    -   ADR: [ADR-0058](../../dev/adr/0058-staff-workflow.md) の決定 10 を更新する。
+
 ## 2. 目的とスコープ (Goals and Scope)
 
 ### 2.1. 目的 (Goals)
@@ -160,9 +167,9 @@ issue #1427 は、CodeRabbit が Web でレビューした 24 PR（#1322〜#1422
 **Acceptance Criteria**:
 - **AC-09**: 送り先の表（`.claude/commands/_context.md` の「Command routing」）に、Claude Code の runpr の手順の行が 1 行足される。エージェントは Claude Code、モデルは `opus`、effort は `medium` である。足した後の表を、chief と staff のツールは読める。行が欠けているか 2 回現れる表は、今のほかの行と同じく読めないものとして扱い、chief と staff は何も送らない。
 - **AC-10**: staff の runpr の手順の依頼が終わったとき（終わったことの定義は [0149 要件定義書](../0149_staff_workflow/01_requirements.md) の AC-08a）、次のすべてに当たれば、staff の次の手順は、AC-09 の行の pane への staff の `/runpr` の依頼（以下、Claude Code の runpr の手順）になる。
-    -   その依頼の送り先の行（依頼の記録にある送り先の表の行）のエージェントのハーネスが、`_context.md` の「Harness model mapping」で、PR の種類の役割のワーカーを起動できない（その役割の行がないか、`Launch` が `none`）。
+    -   その依頼の送り先の行（依頼の記録にある送り先の表の行）のエージェントのハーネスが、`_context.md` の「Harness model mapping」で、重い側（`cross-check`）と軽い側（`cross-check-light`）のどちらかの役割のワーカーを起動できない（その役割の行がないか、`Launch` が `none`）。
     -   PR が開いていて、未解決のスレッドがない。
-    -   PR の head で、判定のツールの `merge-gate` のモードが `REVIEW` か `WHOLE` を出す。引数（`LAST_REVIEWED`、PR の head、PLAN、SIDE）は、`runpr.md` が求めるのと同じ元から求める。求められない引数があるか、出力がそのモードの契約の形に合わないときは、「読めない」でワークフローを止める（[0149 要件定義書](../0149_staff_workflow/01_requirements.md) の AC-28）。
+    -   PR の head で、判定のツールの `merge-gate` のモードが `REVIEW` か `WHOLE` を出す。引数は、`LAST_REVIEWED` を `none`、PR の head、PLAN を空、SIDE を `heavy` とする（1 節の「設計の際の決定変更」）。判定のツールが失敗したか、出力がそのモードの契約の形に合わないときは、「読めない」でワークフローを止める（[0149 要件定義書](../0149_staff_workflow/01_requirements.md) の AC-28）。
 
     staff のツールは、この判定を git と GitHub の状態から行い、ワーカーの報告の文では決めない。`runpr` の行の `/runpr` が F-001 と違う理由（CI の失敗など）でマージせずに終わったときも、条件が成り立てば Claude Code の runpr の手順になる（1 節の「要件定義の際に決めたこと」）。当たらないときは、[0149 要件定義書](../0149_staff_workflow/01_requirements.md) の AC-09 のとおりに次の手順を決める。
 - **AC-11**: Claude Code の runpr の手順の依頼が終わったときの次の手順は、[0149 要件定義書](../0149_staff_workflow/01_requirements.md) の AC-09 のとおりに決まる。Claude Code の runpr の手順の直後に、もう一度 Claude Code の runpr の手順になることはない。
@@ -236,3 +243,4 @@ issue #1427 は、CodeRabbit が Web でレビューした 24 PR（#1322〜#1422
 ## 変更履歴
 
 - 2026-12-17 承認（isseis、#1432）
+- 2026-12-17 draft への戻し：staff が `merge-gate` に渡す引数を最も保守的な値にし、起動できるかをどちらかの役割で決める（AC-10）（#未記入）
