@@ -788,12 +788,15 @@ its security rules in `docs/dev/security.md` §8.
   or the status line's content selects behavior, and the rest of the tool calls `Matches` as it
   did for a whole-text match. Reason: the status line is drawn by OpenCode,
   an external value the tool cannot express in a type, and the cell is
-  written by a human in `_context.md`; matching every version of one model
-  without editing the table at each release is the purpose of the pattern.
-  Boundary: a misspelled pattern is rejected and the table is unreadable,
-  never repaired; a pattern matches only its two forms, with no other word,
-  no non-ASCII or signed digit, and no other spacing in the place of
-  `{version}`; and a cell without `{version}` is still compared as a whole.
+  written by a human in `_context.md` (a staff assignment record holds a
+  copy of it, which the tool reads back from a file and checks again as it
+  checks the cell); matching every version of one model without editing
+  the table at each release is the purpose of the pattern.
+  Boundary: a misspelled pattern is rejected, never repaired: the table is
+  unreadable, or the record is a record fault; a pattern matches only its
+  two forms, with no other word, no non-ASCII or signed digit, and no
+  other spacing in the place of `{version}`; and a cell without
+  `{version}` is still compared as a whole.
   Exception: the chief tool's status table (`internal/chief/table.go` and
   `internal/chief/textwidth.go`) chooses behavior by inspecting the content
   of the values the table shows. Scope: it counts each character's display
