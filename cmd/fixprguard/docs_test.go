@@ -219,13 +219,42 @@ func TestGuideListsPRStateValues(t *testing.T) {
 // names wait.
 func TestGuideListsWaitValues(t *testing.T) {
 	t.Parallel()
-	checkGuideValueTables(t, cmdWait, "### `wait ", []guideValueListing{
+	sub := subsection(readRepoFile(t, guidePath), "### `wait ")
+	for _, l := range []guideValueListing{
 		{"**待つ対象。**", marshalEnumNames(t, fixprguard.WaitTargets())},
 		{"**戻る理由。**", marshalEnumNames(t, fixprguard.WaitReturns())},
 		{"**待機全体の上限。**", marshalEnumNames(t, fixprguard.WaitLimits())},
 		{"**上限の項目。**", marshalEnumNames(t, fixprguard.WaitLimitItems())},
-	})
+	} {
+		// Each value is a row of its own, in any order: another row's text
+		// naming the value does not stand in for it.
+		got := slices.Sorted(slices.Values(firstCells(guideTable(sub, l.marker))))
+		if want := slices.Sorted(slices.Values(l.names)); !slices.Equal(got, want) {
+			t.Errorf("%s: the wait table after %s has the rows %q, want %q", guidePath, l.marker, got, want)
+		}
+	}
 	checkChapter4NamesSubcommand(t, cmdWait)
+}
+
+// firstCells returns the code span of the first cell of each body row of
+// table, in order: the header row and the delimiter row are skipped, and a
+// first cell that is not one code span gives "".
+func firstCells(table string) []string {
+	var cells []string
+	for i, line := range slices.Collect(strings.Lines(table)) {
+		if i < 2 {
+			continue
+		}
+		cell, _, _ := strings.Cut(strings.TrimPrefix(line, "|"), "|")
+		cell = strings.TrimSpace(cell)
+		name, opened := strings.CutPrefix(cell, "`")
+		name, closed := strings.CutSuffix(name, "`")
+		if !opened || !closed || strings.Contains(name, "`") {
+			name = ""
+		}
+		cells = append(cells, name)
+	}
+	return cells
 }
 
 // checkChapter4NamesSubcommand fails unless the table of chapter 4 has a row
