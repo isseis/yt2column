@@ -176,6 +176,30 @@ func TestResponseSizeCap(t *testing.T) {
 	})
 }
 
+// TestProductionResponseSizeCap is the one test that builds responses of the
+// production cap's size. The length is written as a literal, not taken from
+// maxResponseBytes, so changing that constant fails the test.
+func TestProductionResponseSizeCap(t *testing.T) {
+	t.Parallel()
+	const productionCap = 16777216 // 16 MiB
+	base := stageOneResponse(t, nil, false, "")
+	padded := func(size int) string { return base + strings.Repeat(" ", size-len(base)) }
+	t.Run("at_cap", func(t *testing.T) {
+		t.Parallel()
+		g, _ := newTestGitHub(t, listSteps([]string{padded(productionCap)})...)
+		if _, err := g.List(t.Context(), mustPR(t)); err != nil {
+			t.Errorf("List = %v", err)
+		}
+	})
+	t.Run("over_cap", func(t *testing.T) {
+		t.Parallel()
+		g, _ := newTestGitHub(t, listSteps([]string{padded(productionCap + 1)})...)
+		if _, err := g.List(t.Context(), mustPR(t)); !errors.Is(err, ErrResponseRejected) {
+			t.Errorf("List = %v, want ErrResponseRejected", err)
+		}
+	})
+}
+
 func TestSetResponseCap(t *testing.T) {
 	t.Parallel()
 	g, _ := newTestGitHub(t)
