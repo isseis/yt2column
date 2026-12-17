@@ -479,8 +479,11 @@ func TestBuildBodyRemovesPreviousBodies(t *testing.T) {
 			f.in.SummaryPath = filepath.Join(f.dir, "missing-summary.txt")
 			return Drops{}
 		}, func(t *testing.T, err error) {
-			if err == nil || !strings.Contains(err.Error(), "read state") {
-				t.Errorf("error = %v, want the state file's read error", err)
+			// The state file is read before any part, so its path is the
+			// one the error names even though the summary is missing too.
+			pathErr, ok := errors.AsType[*fs.PathError](err)
+			if !errors.Is(err, fs.ErrNotExist) || !ok || filepath.Base(pathErr.Path) != "missing-state.json" {
+				t.Errorf("error = %v, want the state file's not-exist error", err)
 			}
 		}},
 		{"a path is a body file", func(_ *testing.T, f *buildFixture, _ *fakeCorrectionSource) Drops {
@@ -677,7 +680,10 @@ func TestBuildBodyRefusesOutputPathParts(t *testing.T) {
 func TestBuildBodyRefusesUnCleanOutputPath(t *testing.T) {
 	t.Parallel()
 	f := newBuildFixture(t)
-	f.in.TailPath = filepath.Join(f.dir, ".", "sub", "..", messageBodyFileName)
+	// Joined by hand: filepath.Join would clean the spelling away. The "sub"
+	// directory does not exist, so only the lexical comparison can match.
+	sep := string(os.PathSeparator)
+	f.in.TailPath = f.dir + sep + "." + sep + "sub" + sep + ".." + sep + messageBodyFileName
 	tool, runner, _ := newBuildTool(t)
 	_, err := tool.BuildBody(t.Context(), f.statePath, f.in, Drops{})
 	runner.done()
@@ -763,6 +769,57 @@ func TestBuildBodyWriteFailure(t *testing.T) {
 		runner.done()
 		if !errors.Is(err, removeInjected) || !strings.Contains(err.Error(), f.bodyPath()) {
 			t.Errorf("error = %v, want the removal failure naming %s", err, f.bodyPath())
+		}
+	})
+
+	t.Run("neither file can be removed after a write fails", func(t *testing.T) {
+		f := newBuildFixture(t).withAlt(t, "Alternative summary.\n")
+		origCreate, origRemove := createBodyFile, removeFile
+		created := false
+		createBodyFile = func(path string) (*os.File, error) {
+			file, err := origCreate(path)
+			if err != nil {
+				return nil, err
+			}
+			created = true
+			if filepath.Base(path) != messageAltBodyFileName {
+				return file, nil
+			}
+			// The alternative file is made, then written through a
+			// read-only handle, so its write fails.
+			if err := file.Close(); err != nil {
+				return nil, err
+			}
+			return os.Open(path) //nolint:gosec // the test's own path
+		}
+		removeInjected := errors.New("injected removal failure")
+		var tried []string
+		removeFile = func(path string) error {
+			if created {
+				tried = append(tried, path)
+				return removeInjected
+			}
+			return origRemove(path)
+		}
+		t.Cleanup(func() { createBodyFile, removeFile = origCreate, origRemove })
+		tool, runner, _ := newBuildTool(t)
+		_, err := tool.BuildBody(t.Context(), f.statePath, f.in, Drops{})
+		runner.done()
+		if !errors.Is(err, removeInjected) {
+			t.Fatalf("error = %v, want the removal failure", err)
+		}
+		// Cleanup goes on after the first failure: both files were tried,
+		// and each failure is reported (the error's text names each path).
+		slices.Sort(tried)
+		want := []string{f.altBodyPath(), f.bodyPath()}
+		slices.Sort(want)
+		if !slices.Equal(tried, want) {
+			t.Errorf("removals tried = %v, want %v", tried, want)
+		}
+		for _, path := range want {
+			if !strings.Contains(err.Error(), "remove body file "+path) {
+				t.Errorf("error = %v, want a removal failure naming %s", err, path)
+			}
 		}
 	})
 

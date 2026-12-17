@@ -777,7 +777,7 @@ func TestBodyPartForm(t *testing.T) {
 		{"a line of spaces in the middle", "a\n \nb\n", false, nil},
 		{"a line of spaces first", " \na\n", false, nil},
 		{"a line of spaces last", "a\n \n", false, nil},
-		{"multibyte text", "日本語\n", false, nil},
+		{"multibyte text", "caf\u00e9\n", false, nil},
 		// A BOM is refused only at the start of the part.
 		{"a BOM after the first byte", "a" + bom + "\n", false, nil},
 		{"a BOM at the start", bom + "a\n", false, []BodyPartReason{ReasonBOM}},

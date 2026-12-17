@@ -75,6 +75,16 @@ func TestReprepare(t *testing.T) {
 			t.Errorf("%s = %q, Prepare wrote %q", name, a, b)
 		}
 	}
+	// The state file sits in the new directory under its own name and holds
+	// the state the call returned, so a later call can find the directory.
+	saved, err := loadState(filepath.Join(got.Dir, stateFileName))
+	if err == nil && saved.WorkDir != got.Dir {
+		t.Errorf("saved WorkDir = %s, want %s", saved.WorkDir, got.Dir)
+	}
+	saved.WorkDir = ""
+	if err != nil || !reflect.DeepEqual(saved, got.State) {
+		t.Errorf("saved state = %+v, %v; want the returned %+v", saved, err, got.State)
+	}
 	entries, err := os.ReadDir(got.Dir)
 	if err != nil || len(entries) != 6 {
 		t.Errorf("new work directory holds %d entries, %v; want the 6 files Prepare writes", len(entries), err)
@@ -184,6 +194,25 @@ func TestReprepareReportsDiscardedPrevious(t *testing.T) {
 			requireGone(t, previous)
 		})
 	}
+
+	t.Run("CI fails", func(t *testing.T) {
+		previous, previousState, _, _ := mergeFiles(t)
+		tool, runner := newTool(t,
+			ghStep(testPRJSON, "pr", "view", "42", "--json", prViewFields),
+			gitStep("", "fetch", "origin"),
+			fetchMainStep())
+		tool.ci = newFakeCI(t, ciStops[0].replies...)
+		_, err := tool.Reprepare(t.Context(), "42", previousState)
+		runner.done()
+		discarded, ok := errors.AsType[*PreviousDiscardedError](err)
+		if !ok || discarded.Dir != previous || discarded.LeftDir != "" {
+			t.Fatalf("error = %v, want a *PreviousDiscardedError for %s", err, previous)
+		}
+		if !errors.Is(err, errChecksFailed) {
+			t.Errorf("error %v does not wrap errChecksFailed", err)
+		}
+		requireGone(t, previous)
+	})
 
 	writeFailure := func(t *testing.T, removeNew bool) (previous string, discarded *PreviousDiscardedError, gitDir string) {
 		previous, previousState, _, _ := mergeFiles(t)
