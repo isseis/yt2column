@@ -26,6 +26,18 @@ func repositoryRow(t *testing.T, rowName string) string {
 	return ""
 }
 
+// repositoryModel returns the Model cell of the repository's routing row
+// rowName without its backquotes, as written, so a test compares an output
+// model with the table rather than with a pinned model name.
+func repositoryModel(t *testing.T, rowName string) string {
+	t.Helper()
+	cells := strings.Split(repositoryRow(t, rowName), " | ")
+	if len(cells) != 5 || len(cells[3]) < 2 || cells[3][0] != '`' || cells[3][len(cells[3])-1] != '`' {
+		t.Fatalf("row %q has no Model cell in a code span", rowName)
+	}
+	return cells[3][1 : len(cells[3])-1]
+}
+
 // rowWithCell returns a routing row with cell i replaced, cells being numbered
 // from the Row cell at 0.
 func rowWithCell(t *testing.T, row string, i int, cell string) string {
@@ -190,6 +202,7 @@ func TestRoutingRejects(t *testing.T) {
 		"Claude model as name":                   {review, rowWithCell(t, rowWithCell(t, review, 2, "Claude Code"), 3, "`claude-sonnet-5-5`")},
 		"model not code":                         {review, rowWithCell(t, rowWithCell(t, review, 2, "Claude Code"), 3, "sonnet")},
 		"OpenCode model blank":                   {low, rowWithCell(t, rowWithCell(t, low, 2, "OpenCode"), 3, "`DeepSeek  V4.1`")},
+		"OpenCode model misspelled version":      {low, rowWithCell(t, rowWithCell(t, low, 2, "OpenCode"), 3, "`DeepSeek V4.1 Flash {Version} OpenCode Go`")},
 		"Claude effort dash":                     {review, rowWithCell(t, rowWithCell(t, review, 2, "Claude Code"), 4, "`-`")},
 		"Claude effort unknown":                  {review, rowWithCell(t, rowWithCell(t, review, 2, "Claude Code"), 4, "`ultra`")},
 		"effort not code":                        {review, rowWithCell(t, review, 4, "medium")},

@@ -81,13 +81,13 @@
 
 -   **変更対象ファイル:** `.claude/commands/_context.md`、`internal/chief/autosend_test.go`、`internal/chief/detail_test.go`、`internal/chief/staff_test.go`、`internal/chief/routing_test.go`
 -   **作業内容:**
-    -   [ ] "Command routing" の **Model** の説明の OpenCode の部分に、型の文法を足す。具体的なモデル名の例は書かない（`02_architecture.md` §3.4）。
-    -   [ ] "Command routing" の `runplan-low`・`runpr`・`fixpr-low` の行の Model のセルを `` `DeepSeek V4.1 Flash {version} OpenCode Go` `` にする。
-    -   [ ] "Harness model mapping" の `OpenCode` / `low` の行の Model のセルを `` `DeepSeek V4.1 Flash OpenCode Go` `` にする。ほかのセル・行・節は変えない。
-    -   [ ] `claudeRunprContext`（`autosend_test.go:208-216`）が、`runpr` の行を `repositoryRow(t, "runpr")` で探すようにする。
-    -   [ ] `detail_test.go:156` と `staff_test.go:371` が、出力のモデルを実物の表の `runpr` の行の Model のセルと比べるようにする。`openCodeModel` は変えない。
-    -   [ ] `routing_test.go` に、OpenCode の行の Model を書き誤った型（例: `{versoin}`）にした表を読めないことのテストを 1 つ足す（AC-04）。壊しての確かめとして、`ParseOpenCodeModel` の `{` と `}` の検査を外すとこのテストが失敗することを確かめ、コミットメッセージに書く。
-    -   [ ] `make fmt` を走らせる。
+    -   [x] "Command routing" の **Model** の説明の OpenCode の部分に、型の文法を足す。具体的なモデル名の例は書かない（`02_architecture.md` §3.4）。
+    -   [x] "Command routing" の `runplan-low`・`runpr`・`fixpr-low` の行の Model のセルを `` `DeepSeek V4.1 Flash {version} OpenCode Go` `` にする。
+    -   [x] "Harness model mapping" の `OpenCode` / `low` の行の Model のセルを `` `DeepSeek V4.1 Flash OpenCode Go` `` にする。ほかのセル・行・節は変えない。
+    -   [x] `claudeRunprContext`（`autosend_test.go:208-216`）が、`runpr` の行を `repositoryRow(t, "runpr")` で探すようにする。
+    -   [x] `detail_test.go:156` と `staff_test.go:371` が、出力のモデルを実物の表の `runpr` の行の Model のセルと比べるようにする。`openCodeModel` は変えない。
+    -   [x] `routing_test.go` に、OpenCode の行の Model を書き誤った型（例: `{versoin}`）にした表を読めないことのテストを 1 つ足す（AC-04）。壊しての確かめとして、`ParseOpenCodeModel` の `{` と `}` の検査を外すとこのテストが失敗することを確かめ、コミットメッセージに書く。
+    -   [x] `make fmt` を走らせる。
 -   **完了条件:** `go test -tags test ./internal/chief/...` が通る。`grep -n 'DeepSeek V4.1 Flash' .claude/commands/_context.md` の結果が、型の 3 行と対応表の 1 行の、ちょうど 4 行である。
 
 #### ステップ 1-4: 照合の規則の文書と人への案内
@@ -146,7 +146,7 @@
 
 -   [x] ステップ 1-1: 状態の行の表記の確かめ
 -   [x] ステップ 1-2: 型の解析と照合
--   [ ] ステップ 1-3: 表の値とテスト
+-   [x] ステップ 1-3: 表の値とテスト
 -   [ ] ステップ 1-4: 照合の規則の文書と人への案内
 -   [ ] ステップ 1-5: 記録とグリーンゲート
 -   [ ] PR を作成した
