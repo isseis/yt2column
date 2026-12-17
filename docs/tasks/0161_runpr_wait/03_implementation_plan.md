@@ -163,7 +163,7 @@
 -   [ ] 待つ対象ごとに返しうる戻る理由の一覧を返す関数 `WaitTarget.Returns` と、待つ対象ごとに `wait-limit` で返しうる上限の一覧を返す関数 `WaitTarget.Limits` を足す（設計書 3.3 の表の「返す待つ対象」と 3.6 の「上限」）。設計書 3.8 にない公開の名前で、下のテストとステップ 4-3 のガードのテストが使う。この 2 つの関数の返す値は、定数を同じ文字の並びと比べるテストにせず、下のテストで `JudgeWaitRound` の振る舞いと結び付ける。判定の順序（0 と 1〜5）、続いた経過の更新（設計書 3.6 の「数え方」）、投稿した依頼の状態の更新、読み直しを選んだラウンドの後の待機全体の上限（設計書 3.6 の「上限」の順）は、`JudgeWaitRound` が行う。`call-limit` は `cmd/fixprguard` が決めるので、この関数は返さない。
 -   [ ] 判定の表にない結果、ゼロ値の `WaitTarget`、使えない `WaitState` には `stop-result` を返す（設計書 3.3 の「判定の表にない結果」）。
 -   [ ] `construction_test.go` の `restrictedFields` の `WaitState` の行に、`JudgeWaitRound` とその補助の関数を読み書きできる関数として足す。
--   [ ] `package_reference.md` の `internal/fixprguard` の行に、PR-2 で足す公開の名前（`WaitTarget.Returns`・`WaitTarget.Limits` を含む）を足す。
+-   [ ] `package_reference.md` の `internal/fixprguard` の行に、PR-2 で足す公開の名前のうち主な型と関数（`JudgeWaitRound` と `WaitDecision`）を足す。メソッドと補助の関数は、規約（「What a row holds」）に従って足さない。
 -   [ ] テストを足す。表の行は実装のときに決める。
     -   `TestJudgeWaitRoundReturns`: `call-limit` 以外の戻る理由ごとに、それだけが成り立つ入力で、その理由を返すこと（要件書 AC-06〜AC-13）。どの行の戻る理由も、その待つ対象の `WaitTarget.Returns` にあり、`WaitTarget.Returns` のどの理由（`call-limit` を除く）も、いずれかの行で返ること。確かめ済みの URL が、`byUser` も `byBot` も偽のメンションを抑えないことを含める。判定の表にない値、ゼロ値の `WaitTarget` で `stop-result` を返すことも含める。
     -   `TestJudgeWaitRoundOrder`: 設計書 7.1 の「判定」のうち、要件書 AC-12 の 1〜5 の順に関わる組（`mentions` と `review-state` の止まる結果の組、`ci-checks` の読み直しと `list` の戻る理由の組、`headMatch` が 1〜3 の何も言わないときだけ当たること、`stop-result`・`head-changed`・`new-thread` の優先）。`reviews` で、待機の始まりに `waiting` でなかった行の `limit` では戻らないこと。
