@@ -219,6 +219,16 @@ func TestWaitZeroInputs(t *testing.T) {
 	if !NewWaitBinding(WaitTargetChosenReview, pr, oneReview, nil).usable() {
 		t.Fatal("chosen-review binding without --posted-request is unusable")
 	}
+	// A posted request ID belongs to a chosen-review wait only; ciItems and
+	// oneReview make a usable binding of the other targets without one.
+	postedID, err := ParseRequestID("42")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ciItems := NewWaitItemValues(strings.Repeat("a", 40), []string{"reviewer"}, nil, nil, nil, nil)
+	if !NewWaitBinding(WaitTargetCI, pr, ciItems, nil).usable() || !NewWaitBinding(WaitTargetReviews, pr, oneReview, nil).usable() {
+		t.Fatal("ci or reviews binding without --posted-request is unusable")
+	}
 	for _, tc := range []struct {
 		name string
 		b    WaitBinding
@@ -228,6 +238,8 @@ func TestWaitZeroInputs(t *testing.T) {
 		{"unknown_target", NewWaitBinding(WaitTargetChosenReview+1, pr, items, nil)},
 		{"zero_pr", NewWaitBinding(WaitTargetCI, PRNumber{}, items, nil)},
 		{"zero_posted", NewWaitBinding(WaitTargetChosenReview, pr, oneReview, &zeroID)},
+		{"posted_for_ci", NewWaitBinding(WaitTargetCI, pr, ciItems, &postedID)},
+		{"posted_for_reviews", NewWaitBinding(WaitTargetReviews, pr, oneReview, &postedID)},
 	} {
 		if tc.b.usable() || tc.b.Target() != 0 {
 			t.Errorf("%s: binding usable = %v, target = %v; want unusable with no target", tc.name, tc.b.usable(), tc.b.Target())

@@ -430,16 +430,17 @@ type WaitBinding struct {
 // NewWaitBinding builds a binding from checked values. posted is nil when
 // --posted-request is absent. An undeclared target, an unusable PR number,
 // item values, or posted request ID, --review values that do not name
-// distinct profiles in the PROFILE=LOGIN form pr-state takes, and a review
+// distinct profiles in the PROFILE=LOGIN form pr-state takes, a review
 // wait without the --review count its target takes (one or more for
-// reviews, exactly one for chosen-review) give an unusable binding.
+// reviews, exactly one for chosen-review), and a posted request ID for a
+// target other than chosen-review give an unusable binding.
 //
 // Contract: the digest covers the target, the PR number, every item value
 // with its flag and position, and whether and which request ID was posted,
 // in an encoding whose element boundaries no value can move.
 func NewWaitBinding(target WaitTarget, pr PRNumber, items WaitItemValues, posted *RequestID) WaitBinding {
 	name, err := target.MarshalText()
-	if err != nil || !pr.usable() || !items.usable() || (posted != nil && !posted.usable()) {
+	if err != nil || !pr.usable() || !items.usable() || (posted != nil && (!posted.usable() || target != WaitTargetChosenReview)) {
 		return WaitBinding{}
 	}
 	reviews, ok := items.reviewProfiles()
