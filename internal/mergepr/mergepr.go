@@ -10,7 +10,7 @@
 // ADR numbers the PR adds both after CI passed and right before the merge,
 // only when the subject and body carry the editorial correction lines of the
 // PR's commits exactly as the correction check reads them from the commit
-// objects both before the approval (check-body) and right before the merge,
+// objects both before the approval (build-body) and right before the merge,
 // and never to delete a local branch that holds commits outside the PR. After
 // the merge it compares the merge commit's correction lines with the body it
 // checked and sent, and reports a difference; it cannot undo the merge.
@@ -861,8 +861,9 @@ func discardWorkDir(state State, statePath string) (string, error) {
 // checkWorkDir returns the prepared work directory when the state file lives
 // in the directory it records, that directory has the shape Prepare
 // generates, and it holds the marker file Prepare wrote; otherwise it returns
-// errWorkDirMismatch. Removal and Paragraph's write both go through it, so a
-// forged state file can neither remove nor write into another directory.
+// errWorkDirMismatch. Removal, build-body's writes, and the re-prepare's removal all go
+// through it, so a forged state file can neither remove nor write into
+// another directory.
 func checkWorkDir(state State, statePath string) (string, error) {
 	if state.WorkDir == "" {
 		return "", errWorkDirMismatch

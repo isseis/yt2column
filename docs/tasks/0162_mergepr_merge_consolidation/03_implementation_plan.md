@@ -258,17 +258,17 @@ CLI とプロトコル番号は変えない（1.2 の 1 つ目の決定）。文
 
 このコミットには、関数とテストを丸ごと消す変更と、`paragraphFileName` の宣言の削除と、`TestCorrectionBlock` の `paragraphBytes` の確かめの削除だけを入れる。関数の中の行の書き換えや、コメントの書き換えは入れない（1.2）。
 
--   [ ] `Tool.Paragraph` を消す。
--   [ ] `Tool.CheckBody` を消す。
--   [ ] `paragraphBytes` を消す。
--   [ ] `paragraphFileName` を消す。
--   [ ] `TestParagraph` を消す。
--   [ ] `TestParagraphKeepsForgedWorkDirectory` を消す。
--   [ ] `TestCheckBody` を消す。
--   [ ] `TestCorrectionBlock` から `paragraphBytes` の返すバイト列の確かめと、そのための期待値の組み立てを消す。
--   [ ] コミットの後、`make coverage-compare BASE=<このコミットの親>` を、コマンドの時間制限を 10 分以上にするか、バックグラウンドで実行する。最後の行が `coverage-compare: PASS` であること、消えた関数として `Tool.Paragraph`・`Tool.CheckBody`・`paragraphBytes` だけが挙がることを確かめる。通った出力を最後の行まで、このコミットのメッセージに書く。書くときはメッセージだけを直し、木の ID を変えない。PR の説明にも書く。
+-   [x] `Tool.Paragraph` を消す。
+-   [x] `Tool.CheckBody` を消す。
+-   [x] `paragraphBytes` を消す。
+-   [x] `paragraphFileName` を消す。
+-   [x] `TestParagraph` を消す。
+-   [x] `TestParagraphKeepsForgedWorkDirectory` を消す。
+-   [x] `TestCheckBody` を消す。
+-   [x] `TestCorrectionBlock` から `paragraphBytes` の返すバイト列の確かめと、そのための期待値の組み立てを消す。
+-   [x] コミットの後、`make coverage-compare BASE=<このコミットの親>` を、コマンドの時間制限を 10 分以上にするか、バックグラウンドで実行する。最後の行が `coverage-compare: PASS` であること、消えた関数として `Tool.Paragraph`・`Tool.CheckBody`・`paragraphBytes` だけが挙がることを確かめる。通った出力を最後の行まで、このコミットのメッセージに書く。書くときはメッセージだけを直し、木の ID を変えない。PR の説明にも書く。
 
--   [ ] `coverage-compare: FAIL` のときは、下がった関数を見る。このコミットが触れない関数（`internal/cmdrunner` の `signalGroup` のように時間に左右されるもの）だけなら、変更のない作業ツリーで実行し直し、すべての実行の結果をコミットメッセージと PR の説明に書く。このコミットが消したテストだけが通していた行なら、足りない場合を `BuildBody` のテストに足すコミットを削除のコミットより前に置き直し、比べ直す。
+-   [x] `coverage-compare: FAIL` のときは、下がった関数を見る。このコミットが触れない関数（`internal/cmdrunner` の `signalGroup` のように時間に左右されるもの）だけなら、変更のない作業ツリーで実行し直し、すべての実行の結果をコミットメッセージと PR の説明に書く。このコミットが消したテストだけが通していた行なら、足りない場合を `BuildBody` のテストに足すコミットを削除のコミットより前に置き直し、比べ直す。
 
 **完了の条件:** `coverage-compare: PASS`。
 
@@ -276,9 +276,9 @@ CLI とプロトコル番号は変えない（1.2 の 1 つ目の決定）。文
 
 **変更するファイル:** `internal/mergepr/mergepr.go`、`internal/mergepr/corrections.go`、`cmd/mergepr/main.go`、`CLAUDE.md`、`docs/dev/conventions/package_reference.md`
 
--   [ ] 消した名前を挙げるコメントを直す。パッケージの説明（`internal/mergepr/mergepr.go:1-16`、`cmd/mergepr/main.go:1-26`）、`Drops` の説明（`internal/mergepr/corrections.go:400`）、`checkWorkDir` の説明（`internal/mergepr/mergepr.go:635-638`）、ステップ 1-1 で PR-1 の時点に合わせた `expectedBlock` と `correctionBlock` の説明である（設計 3.6）。
--   [ ] `CLAUDE.md` の `mergepr` の訂正の行の例外の段落だけを、設計 3.9 の 3 つの変更のとおり直す（AC-30）。
--   [ ] `package_reference.md` の `cmd/mergepr` と `internal/mergepr` の行を、設計 3.9 のとおり直す（AC-31）。
+-   [x] 消した名前を挙げるコメントを直す。パッケージの説明（`internal/mergepr/mergepr.go:1-16`、`cmd/mergepr/main.go:1-26`）、`Drops` の説明（`internal/mergepr/corrections.go:400`）、`checkWorkDir` の説明（`internal/mergepr/mergepr.go:635-638`）、ステップ 1-1 で PR-1 の時点に合わせた `expectedBlock` と `correctionBlock` の説明である（設計 3.6）。
+-   [x] `CLAUDE.md` の `mergepr` の訂正の行の例外の段落だけを、設計 3.9 の 3 つの変更のとおり直す（AC-30）。
+-   [x] `package_reference.md` の `cmd/mergepr` と `internal/mergepr` の行を、設計 3.9 のとおり直す（AC-31）。
 
 **完了の条件:** `make test`・`make lint`・`make doc-guard` が通る。
 

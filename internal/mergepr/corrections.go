@@ -397,8 +397,7 @@ type RejectedDrop struct {
 // String returns the --drop-rejected value.
 func (d RejectedDrop) String() string { return d.Commit + ":" + strconv.Itoa(d.Line) }
 
-// Drops is the whole declaration a caller passes to Paragraph, CheckBody,
-// and Merge. Its zero value drops nothing.
+// Drops is the whole declaration a caller passes to BuildBody and Merge. Its zero value drops nothing.
 type Drops struct {
 	Accepted []Drop
 	Rejected []RejectedDrop

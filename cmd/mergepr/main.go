@@ -9,14 +9,16 @@
 //
 // The squash body carries the editorial correction lines of the PR's
 // commits. prepare writes the accepted lines to corrections.txt and prints
-// each rejected line; paragraph writes the block the body must hold;
-// check-body checks a subject and body against it before the approval; merge
-// checks them again before the merge and compares the merge commit with the
-// body after it; cleanup --body-file runs that comparison too. paragraph,
-// check-body, and merge take the drops --drop N:disputed, --drop
-// N:reverted, and --drop-rejected COMMIT:LINE, each any number of times; a
-// value of another form, or a line named twice, stops the tool before it
-// reads anything.
+// each rejected line; prepare --discard-state FILE first removes a previous
+// preparation. build-body builds each version of the body from a subject
+// file, summary files, and a tail file, checks every version against the
+// correction lines before the approval, and writes the body files only when
+// all of them pass. merge checks the subject and body again before the merge
+// and compares the merge commit with the body after it; cleanup --body-file
+// runs that comparison too. build-body and merge take the drops --drop
+// N:disputed, --drop N:reverted, and --drop-rejected COMMIT:LINE, each any
+// number of times; a value of another form, or a line named twice, stops the
+// tool before it reads anything.
 //
 // The take-in subcommands mergemain-begin, mergemain-merge, mergemain-restore,
 // and mergemain-push print one field per line, key: value, starting with
