@@ -77,8 +77,8 @@
 
 **変えるファイル:** `internal/fixprguard/github.go`、`internal/fixprguard/threads.go`
 
-- [ ] `GitHub` に非公開のフィールド `responseCap int` を足し、`NewGitHub`・`NewGitHubWithoutReviewer` の構造体のリテラルで `maxResponseBytes` を入れる（設計 §3.1）。
-- [ ] `maxResponseBytes` の注記（`threads.go:25`）を、本番の応答の上限であり、テストが設定できる上限の最大値でもある、という意味に直す（設計 §3.1。英語で書く）。
+- [x] `GitHub` に非公開のフィールド `responseCap int` を足し、`NewGitHub`・`NewGitHubWithoutReviewer` の構造体のリテラルで `maxResponseBytes` を入れる（設計 §3.1）。
+- [x] `maxResponseBytes` の注記（`threads.go:25`）を、本番の応答の上限であり、テストが設定できる上限の最大値でもある、という意味に直す（設計 §3.1。英語で書く）。
 
 **完了の条件:** `make test` が通る。
 
@@ -86,9 +86,9 @@
 
 **変えるファイル:** `internal/fixprguard/github.go`、`pr_state.go`、`relay_pr.go`、`trust.go`、`review_state.go`、`limits.go`、`write.go`、`threads.go`、`test_helpers.go`、`limits_test.go`
 
-- [ ] `*GitHub` のメソッドの 6 か所を `g.responseCap` と、`*reviewReader` のメソッドの 3 か所を `r.g.responseCap` と比べるように変える（設計 §3.2）。
-- [ ] `graphqlData`・`parseThreadPage`・`parseCommitsPage`・`parseLimitsResponse`・`postedCommentID` に、設計 §3.2 の形の引数 `responseCap int` を足す。本番の呼び出し元（§1.4 の一覧）は、`g.responseCap`・`r.g.responseCap`・受け取った `responseCap` だけを渡す。
-- [ ] テストの側の直接の呼び出し 2 か所（`test_helpers.go:295`、`limits_test.go:331`）は、`maxResponseBytes` を渡す（設計 §2.2）。
+- [x] `*GitHub` のメソッドの 6 か所を `g.responseCap` と、`*reviewReader` のメソッドの 3 か所を `r.g.responseCap` と比べるように変える（設計 §3.2）。
+- [x] `graphqlData`・`parseThreadPage`・`parseCommitsPage`・`parseLimitsResponse`・`postedCommentID` に、設計 §3.2 の形の引数 `responseCap int` を足す。本番の呼び出し元（§1.4 の一覧）は、`g.responseCap`・`r.g.responseCap`・受け取った `responseCap` だけを渡す。
+- [x] テストの側の直接の呼び出し 2 か所（`test_helpers.go:295`、`limits_test.go:331`）は、`maxResponseBytes` を渡す（設計 §2.2）。
 
 **完了の条件:** `make test` と `make lint` が通る。この時点ではどのテストも上限を変えないので、16 MiB の入力を作る今のテストもそのまま通る。
 
@@ -96,7 +96,7 @@
 
 **変えるファイル:** `internal/fixprguard/github.go`、`pr_state.go`、`write.go`
 
-- [ ] `github.go:168`、`pr_state.go:52`、`write.go:442` の `maxResponseBytes` を、その `GitHub` の応答の上限と読めるように直す（設計 §3.2）。直す前と後の文の全体を、コミットメッセージに書く。
+- [x] `github.go:168`、`pr_state.go:52`、`write.go:442` の `maxResponseBytes` を、その `GitHub` の応答の上限と読めるように直す（設計 §3.2）。直す前と後の文の全体を、コミットメッセージに書く。
 
 **完了の条件:** `make test` と `make lint` が通る。
 
@@ -104,13 +104,13 @@
 
 **変えるファイル:** `internal/fixprguard/construction_test.go`
 
-- [ ] 本番のファイル（`TestRestrictedTypesBuiltByConstructors` と同じ範囲）を AST で調べるテスト `TestResponseCapSources` を足す。確かめることは次の 4 つである。
+- [x] 本番のファイル（`TestRestrictedTypesBuiltByConstructors` と同じ範囲）を AST で調べるテスト `TestResponseCapSources` を足す。確かめることは次の 4 つである。
   - `maxResponseBytes` を参照するのが、その宣言と、2 つの構築関数の中だけであること。
   - フィールド `responseCap` に値を入れる箇所（代入の左辺、複合リテラルのキー、キーのない `GitHub` の複合リテラル、アドレスの取得、増減の文）が、2 つの構築関数の中だけであり、入れる値が `maxResponseBytes` であること。
   - 5 つの受け手のない関数を呼ぶ箇所が、引数 `responseCap` の位置に、`.responseCap` の選択子か、囲む関数の引数 `responseCap` だけを渡すこと。識別子 `responseCap` を渡す箇所では、囲む関数の中で `responseCap` を新たに宣言していない（引数を隠していない）こと、引数 `responseCap` に値を入れ直していない（代入・増減・アドレスの取得をしていない）ことも確かめる。
   - `maxResponseBytes` の宣言が `const` の宣言であり（`var` にすると、`//go:build test` のファイルの `init` で値を変えられる）、パッケージのファイル（`_test.go` と `test_helpers` で始まるファイルを除く）の中で 1 つだけであり（名前が `maxResponseBytes` の宣言は、関数の中で名前を新たに束縛するすべての形〔定数・変数・短い変数宣言・関数の引数と結果・`range` 句・型スイッチの束縛・関数リテラルの引数など〕も数え、許すのはパッケージの水準の `const` の宣言 1 つだけとする。形を列挙して数えるのでなく、その名前の識別子が束縛される箇所をすべて数える。構築関数の中で同じ名前を宣言して定数を隠すと、1 つ目と 2 つ目の確かめが名前の綴りで通ってしまうためである）、そのファイルがビルドの制約の行（`//go:build` と、古い形の `// +build`）を持たないこと（要件 AC-05 の、定義がビルドタグで変わらないこと）。今の解析のループはコメントを読まない形（`parser.ParseFile` の mode `0`、`construction_test.go:318`）なので、共有するループは `parser.ParseComments` で解析するか、読み込んだソースのバイト列からビルドの行を読む。
-- [ ] 調べたファイルが 0 のとき、または 2 つの構築関数が見つからないときは、テストを失敗させる（何も調べずに通らないようにする）。
-- [ ] 4 つの確かめのそれぞれについて、本番のコードを一時的に壊すと失敗することを確かめ、コミットメッセージに書く。壊し方は、本番の関数に `maxResponseBytes` の参照を足す、構築関数の外で `responseCap` に代入する、`graphqlData` の呼び出しにリテラルを渡す、`//go:build` の行を持つファイルに `maxResponseBytes` の宣言を移す（`-tags test` のビルドが通るよう、`//go:build test` などにする）、`NewGitHubWithoutReviewer` の中で同じ名前の `maxResponseBytes` をローカルに宣言し、その値を `responseCap` に入れる（短い変数宣言の形と `range` 句の形のそれぞれ）、とする。
+- [x] 調べたファイルが 0 のとき、または 2 つの構築関数が見つからないときは、テストを失敗させる（何も調べずに通らないようにする）。
+- [x] 4 つの確かめのそれぞれについて、本番のコードを一時的に壊すと失敗することを確かめ、コミットメッセージに書く。壊し方は、本番の関数に `maxResponseBytes` の参照を足す、構築関数の外で `responseCap` に代入する、`graphqlData` の呼び出しにリテラルを渡す、`//go:build` の行を持つファイルに `maxResponseBytes` の宣言を移す（`-tags test` のビルドが通るよう、`//go:build test` などにする）、`NewGitHubWithoutReviewer` の中で同じ名前の `maxResponseBytes` をローカルに宣言し、その値を `responseCap` に入れる（短い変数宣言の形と `range` 句の形のそれぞれ）、とする。
 
 **完了の条件:** `make test` と `make lint` が通る。
 
@@ -120,8 +120,8 @@
 
 **変えるファイル:** `internal/fixprguard/test_helpers.go`
 
-- [ ] `*GitHub` の非公開のメソッド `setResponseCap` を置く。形・受け入れる値・エラーは設計 §3.3・§4.2 のとおりで、範囲の外の値には `ErrInvalidInput` を包んだエラーを返し、上限を変えない。
-- [ ] テストの定数 `testResponseCap = 256 << 10` を置く（設計 §3.4）。
+- [x] `*GitHub` の非公開のメソッド `setResponseCap` を置く。形・受け入れる値・エラーは設計 §3.3・§4.2 のとおりで、範囲の外の値には `ErrInvalidInput` を包んだエラーを返し、上限を変えない。
+- [x] テストの定数 `testResponseCap = 256 << 10` を置く（設計 §3.4）。
 
 **完了の条件:** ステップ 2-2 と合わせて、`make test` と `make lint` が通る（`setResponseCap` は、ステップ 2-2 のテストが使うまで `unused` の指摘を受けうるので、2 つを 1 つのコミットにしてよい）。
 
@@ -129,10 +129,10 @@
 
 **変えるファイル:** `internal/fixprguard/threads_test.go`
 
-- [ ] `TestSetResponseCap` を足す（設計 §7.1 の「上限を設定する補助」）。確かめることは次の 2 つである。
+- [x] `TestSetResponseCap` を足す（設計 §7.1 の「上限を設定する補助」）。確かめることは次の 2 つである。
   - 受け入れる値と拒否する値: 1 と `maxResponseBytes` は受け入れる。0・負の値・`maxResponseBytes + 1` は、`ErrInvalidInput` を包んだエラーを返す（`errors.Is` で確かめる）。
   - 拒否が上限を変えないこと: 16 MiB の入力を作らず、振る舞いで確かめる。`testResponseCap` を設定した `GitHub` に範囲の外の値を拒否させ、その後の `List` が、長さ `testResponseCap` の応答を受け入れ、長さ `testResponseCap + 1` の応答を `ErrResponseRejected` で拒否することを確かめる。これを、下限の側（0 と負の値のそれぞれ）の拒否の後と、上限の側（`maxResponseBytes + 1`）の拒否の後のそれぞれで行う。フィールドの値を直接読んで比べる形はとらない。
-- [ ] `setResponseCap` の範囲の検査を外す（下限と上限をそれぞれ）と、また、エラーを返す前にフィールドに値を入れるように変えると、このテストが失敗することを確かめ、コミットメッセージに書く。
+- [x] `setResponseCap` の範囲の検査を外す（下限と上限をそれぞれ）と、また、エラーを返す前にフィールドに値を入れるように変えると、このテストが失敗することを確かめ、コミットメッセージに書く。
 
 **完了の条件:** `make test` と `make lint` が通る。
 
@@ -142,8 +142,8 @@
 
 **変えるファイル:** `internal/fixprguard/threads_test.go`
 
-- [ ] `TestResponseSizeCap` とは別のテスト `TestProductionResponseSizeCap` を足す（設計 §7.1 の「本番の上限での境界」）。`newTestGitHub` に上限を渡さずに作った `GitHub` の `List` で、長さ 16777216 バイトの応答を受け入れ、16777217 バイトの応答を `ErrResponseRejected` で拒否することを確かめる。長さはリテラル `16777216` から作り、`maxResponseBytes` を使わない。
-- [ ] 構築関数が入れる値を変えると（例えば `maxResponseBytes - 1`）、このテストが失敗することを確かめ、コミットメッセージに書く。
+- [x] `TestResponseSizeCap` とは別のテスト `TestProductionResponseSizeCap` を足す（設計 §7.1 の「本番の上限での境界」）。`newTestGitHub` に上限を渡さずに作った `GitHub` の `List` で、長さ 16777216 バイトの応答を受け入れ、16777217 バイトの応答を `ErrResponseRejected` で拒否することを確かめる。長さはリテラル `16777216` から作り、`maxResponseBytes` を使わない。
+- [x] 構築関数が入れる値を変えると（例えば `maxResponseBytes - 1`）、このテストが失敗することを確かめ、コミットメッセージに書く。
 
 **完了の条件:** `make test` と `make lint` が通る。
 
@@ -151,8 +151,8 @@
 
 **変えるファイル:** `internal/fixprguard/test_helpers.go`、`test_helpers_review.go`、`threads_test.go`、`mentions_test.go`、`limits_test.go`、`trust_test.go`、`review_state_test.go`、`write_test.go`、`pr_state_test.go`
 
-- [ ] 小さい上限を設定して `GitHub` を作る補助を足す。今の `newTestGitHub`・`runReviewStateStepsFor`・`runMentionsOn` に当たる補助であり、構築関数で作った `GitHub` に `setResponseCap(testResponseCap)` を呼び、エラーならテストを失敗させてから、その `GitHub` を返すか読み取りに使う（設計 §3.3）。既存の補助は変えない。新しい補助は、それぞれが構築関数と `setResponseCap` を順に呼ぶ。上限を設定する処理をまとめた共通の関数は作らない（`runMentionsOn` に当たる補助にも、その数行を複製して書く）。
-- [ ] 下の表の境界の行とサブテストを、`testResponseCap` から作る入力と、小さい上限の `GitHub` に変える（設計 §3.4）。上限ちょうどの入力は長さ `testResponseCap`、上限を超えた入力は長さ `testResponseCap + 1` にする（外側を足して作る入力は、本文を `testResponseCap` に合わせる）。表のほかの行は変えない。
+- [x] 小さい上限を設定して `GitHub` を作る補助を足す。今の `newTestGitHub`・`runReviewStateStepsFor`・`runMentionsOn` に当たる補助であり、構築関数で作った `GitHub` に `setResponseCap(testResponseCap)` を呼び、エラーならテストを失敗させてから、その `GitHub` を返すか読み取りに使う（設計 §3.3）。既存の補助は変えない。新しい補助は、それぞれが構築関数と `setResponseCap` を順に呼ぶ。上限を設定する処理をまとめた共通の関数は作らない（`runMentionsOn` に当たる補助にも、その数行を複製して書く）。
+- [x] 下の表の境界の行とサブテストを、`testResponseCap` から作る入力と、小さい上限の `GitHub` に変える（設計 §3.4）。上限ちょうどの入力は長さ `testResponseCap`、上限を超えた入力は長さ `testResponseCap + 1` にする（外側を足して作る入力は、本文を `testResponseCap` に合わせる）。表のほかの行は変えない。
 
 | テスト関数 | 境界の行・サブテスト | 表の形 | 小さい上限の指定 | 壊しての確かめで戻す判定 |
 |---|---|---|---|---|
@@ -165,10 +165,10 @@
 | `TestAppendPRRejects` | `view/over_response` | map | 行の名前 | `github.go:176`（`prViewString`） |
 | `TestReadBaseHead` | `size_at_limit`・`rejects/over_size_limit` | 位置で書く行と map | 行の名前 | `pr_state.go:78`（`ReadBaseHead`） |
 
-- [ ] `TestPRMentionsErrors` は、行を 2 つの経路で走らせる。1 つは `runMentionsCtx` による並行の読み取り（`mentions_test.go:732`）、もう 1 つは期限切れの行だけが通る `runMentionsOn` による順の読み取り（`:742`）である。境界の行は期限切れの行でないので、変えるのは前者の経路だけとする。`runMentionsCtx` は `runMentionsOn` を経て本番の上限の `GitHub` を作る（`mentions_test.go:255-262`）ので、`msInput` の宣言のフィールドが立つ行では、`:732` の呼び出しが `runMentionsCtx` の代わりに、並行の読み取りの `Fake` で小さい上限の `GitHub` を作る補助を通るようにする。この行の境界のテストは、その並行の経路で走らせる。下の壊しての確かめで `review_state.go:650` を戻したときに失敗することで、その経路が小さい上限で判定していることを確かめる。
-- [ ] 表の「壊しての確かめで戻す判定」の 8 つの判定のそれぞれを、1 つずつ `maxResponseBytes` との比べに戻し、その行の小さい上限のテストが失敗することを確かめる（設計 §7.1）。上限を超えた入力が、前の段で拒否されたり、別の上限が同じ結果を返したりせず、その判定で拒否されていることを、読み取りごとに確かめるためである。結果はコミットメッセージに書く。
-- [ ] 上限ちょうどの行（`TestResponseSizeCap` の `at_cap`、`TestReadBaseHead` の `size_at_limit`）は、比べる式を `>` から `>=` に変えると失敗することを確かめ、コミットメッセージに書く。
-- [ ] `TestFakesCarryBuildTag` と `make lint`（`unparam`・`unused` を含む）が通ることを確かめる。
+- [x] `TestPRMentionsErrors` は、行を 2 つの経路で走らせる。1 つは `runMentionsCtx` による並行の読み取り（`mentions_test.go:732`）、もう 1 つは期限切れの行だけが通る `runMentionsOn` による順の読み取り（`:742`）である。境界の行は期限切れの行でないので、変えるのは前者の経路だけとする。`runMentionsCtx` は `runMentionsOn` を経て本番の上限の `GitHub` を作る（`mentions_test.go:255-262`）ので、`msInput` の宣言のフィールドが立つ行では、`:732` の呼び出しが `runMentionsCtx` の代わりに、並行の読み取りの `Fake` で小さい上限の `GitHub` を作る補助を通るようにする。この行の境界のテストは、その並行の経路で走らせる。下の壊しての確かめで `review_state.go:650` を戻したときに失敗することで、その経路が小さい上限で判定していることを確かめる。
+- [x] 表の「壊しての確かめで戻す判定」の 8 つの判定のそれぞれを、1 つずつ `maxResponseBytes` との比べに戻し、その行の小さい上限のテストが失敗することを確かめる（設計 §7.1）。上限を超えた入力が、前の段で拒否されたり、別の上限が同じ結果を返したりせず、その判定で拒否されていることを、読み取りごとに確かめるためである。結果はコミットメッセージに書く。
+- [x] 上限ちょうどの行（`TestResponseSizeCap` の `at_cap`、`TestReadBaseHead` の `size_at_limit`）は、比べる式を `>` から `>=` に変えると失敗することを確かめ、コミットメッセージに書く。
+- [x] `TestFakesCarryBuildTag` と `make lint`（`unparam`・`unused` を含む）が通ることを確かめる。
 
 **完了の条件:** `make test` と `make lint` が通る。9 つのテスト関数のテスト関数・サブテスト・表の行の名前と期待する結果は、変える前と同じである（ステップ 4-1 のスクリプトで確かめる）。
 
@@ -176,7 +176,7 @@
 
 **変えるファイル:** `internal/fixprguard/testmain_test.go`
 
-- [ ] `testGCPercent` の説明（`:19-24`）を、16 MiB の応答を作るのが本番の上限を確かめる 1 つのテストだけになった後の状態に合わせて直す。0156 の計測の記録への参照は残し、値と呼び出しは変えない（設計 §3.5）。直す前と後の文の全体を、コミットメッセージに書く。
+- [x] `testGCPercent` の説明（`:19-24`）を、16 MiB の応答を作るのが本番の上限を確かめる 1 つのテストだけになった後の状態に合わせて直す。0156 の計測の記録への参照は残し、値と呼び出しは変えない（設計 §3.5）。直す前と後の文の全体を、コミットメッセージに書く。
 
 **完了の条件:** `make test` と `make lint` が通る。
 
@@ -186,26 +186,26 @@
 
 #### ステップ 4-1：差分の範囲のスクリプト（AC-04・AC-05・AC-06・AC-07）
 
-- [ ] `_checks/diff_scope.sh` を書く。`git merge-base origin/main HEAD` と、比べるコミット（既定は `HEAD`）の差分を調べる。確かめは §7.2 に名前を挙げたものである。
+- [x] `_checks/diff_scope.sh` を書く。`git merge-base origin/main HEAD` と、比べるコミット（既定は `HEAD`）の差分を調べる。確かめは §7.2 に名前を挙げたものである。
   - 差分のファイルの一覧が、設計 §2.3 の表のファイル、`construction_test.go`、タスクのディレクトリに限られること。
   - 本番のファイルの差分の行が、設計 §3.1・§3.2 の変更の形（比べる相手、`responseCap` の引数と受け渡し、フィールドと構築関数、コメント）に限られること。
   - 9 つのテスト関数から、`t.Run` の呼び出し・表の行の名前・期待する結果が消えていないこと。
   - 要件 AC-07 の範囲（9 つのテスト関数、`limitsCases`、それらが使う `_test.go` の補助と表の型）の差分の行（消した行と足した行）が、次のどれかに限られること。つまり、表のほかの行と関数のほかの行は変えない。上限や大きさに関わる語（`maxResponseBytes`、`testResponseCap`、宣言のフィールドの名前、小さい上限の `GitHub` を作る補助の名前、行の名前で選ぶときのその名前）を含む行、コメントの行、波かっこや `else` だけの行、新しく足した関数や型の宣言の中の行である。範囲の外のテストのファイルの差分（常設のガード、`testmain_test.go` の説明、`test_helpers.go` の新しい補助）は、この確かめの対象としない。
   - 比べるコミットの本番のファイルで、要件 §1 の表の 12 の関数のそれぞれに、応答の長さを `g.responseCap`・`r.g.responseCap`・引数 `responseCap` のいずれかと比べる行があること（要件 AC-05 の、12 か所の判定がすべて上限と比べること。差分でなく、比べるコミットの状態を調べる）。
-- [ ] どの行をどの形として認めるかは、変更の小ささに見合う作りにし、Go の構文を完全に解析しない（設計 §7.4）。
+- [x] どの行をどの形として認めるかは、変更の小ささに見合う作りにし、Go の構文を完全に解析しない（設計 §7.4）。
 
 #### ステップ 4-2：テストの側の範囲のスクリプト（AC-03・AC-09）
 
-- [ ] `_checks/test_scope.sh` を書く。`internal/fixprguard` のテストのファイル（`_test.go`、`test_helpers*.go`、`fixprguardtest/`）を調べる。確かめは §7.2 に名前を挙げたものである。
+- [x] `_checks/test_scope.sh` を書く。`internal/fixprguard` のテストのファイル（`_test.go`、`test_helpers*.go`、`fixprguardtest/`）を調べる。確かめは §7.2 に名前を挙げたものである。
   - `setResponseCap` を呼ぶのが、ステップ 3-2 の小さい上限の `GitHub` を作る補助と `TestSetResponseCap` だけであること。
   - テストのファイルで `responseCap` に値を入れる箇所が、`setResponseCap` の中だけであること。
   - 設計 §3.6 の語（`maxResponseBytes`、`16 << 20` とその書き方の違い、`1 << 24`、`16777216`、`16 * 1024 * 1024`）の出現が、許す使い方に限られること。許す使い方は、上限を引数として渡す使い方（ステップ 1-2 の 2 か所と `TestSetResponseCap`）、`setResponseCap` の中の範囲の検査、`TestProductionResponseSizeCap` の入力、`TestResponseCapSources` が識別子の名前として書く文字列リテラル `"maxResponseBytes"` である。`//` で始まるコメントの行は調べない（コードの行の末尾のコメントは調べる対象に残る）。
   - 設計 §3.6 の、上限の大きさを受け取る補助（`padded`・`paddedPullBody`）の呼び出しが、大きさを `testResponseCap` か `maxLimitsBodyBytes` から作ること（`TestProductionResponseSizeCap` の中を除く）。語の検索は、16 MiB を作るすべての式（たとえば `testResponseCap` を何倍かにした式）を見つけるものではない。ステップ 4-1 の `test-lines` は語を含む行を許し、AC-10 の計測にはしきい値がないので、残りを機械で見つける確かめはない。残りは PR のレビューで見る。これは、承認済みの設計が AC-09 の確かめを語の検索（設計 §3.6・§7.4）と決めたことによる限界であり、本書で新たに決めたことではない。§7.1 の AC-09 の行にもこの限界を書く。
-- [ ] 許さない出現を見つけたときは、その箇所を表示して失敗する。
+- [x] 許さない出現を見つけたときは、その箇所を表示して失敗する。
 
 #### ステップ 4-3：計測のスクリプト（AC-10）
 
-- [ ] `_checks/measure.sh` を書く。設計 §7.5 の手順を実行する。引数は、前のコミットと、作業ツリーの外の出力のディレクトリである。
+- [x] `_checks/measure.sh` を書く。設計 §7.5 の手順を実行する。引数は、前のコミットと、作業ツリーの外の出力のディレクトリである。
   - ビルドと実行の両方で `GOGC`・`GOMEMLIMIT`・`GOMAXPROCS`・`GOFLAGS`・`GORACE` を外す（`env -u`）。最初に `env -u GOFLAGS go env GOFLAGS` の出力を記録し、空でなければ止まる。
   - 作業ツリーに変更があれば止まる（「後」の木が `HEAD` と同じであることを保つため）。追跡していないファイルも変更として数える。
   - 前のコミットを `git archive` で、出力のディレクトリの下に `mktemp -d` で作ったディレクトリに展開し、前と後の木のそれぞれで、`go test -c -tags test` により `-race` 付きと `-race` なしのテストのバイナリを作る。
@@ -217,8 +217,8 @@
 
 #### ステップ 4-4：壊しての確かめ、実行、計測
 
-- [ ] 3 つのスクリプトをコミットしてから、各確かめが少なくとも 1 つの壊し方で失敗することを確かめ、§7.2 の壊しの記録に書く。
-- [ ] `diff_scope.sh` と `test_scope.sh` を、PR を作る前の `HEAD` で走らせる。出力と両方のコミット ID を §7.1・§7.2 に記録し、コミットする（`measure.sh` は作業ツリーに変更があると止まるので、計測の前にコミットしておく）。
+- [x] 3 つのスクリプトをコミットしてから、各確かめが少なくとも 1 つの壊し方で失敗することを確かめ、§7.2 の壊しの記録に書く。
+- [x] `diff_scope.sh` と `test_scope.sh` を、PR を作る前の `HEAD` で走らせる。出力と両方のコミット ID を §7.1・§7.2 に記録し、コミットする（`measure.sh` は作業ツリーに変更があると止まるので、計測の前にコミットしておく）。
 - [ ] 計測の前に、ほかの worktree のテストが走っていない空いた状態かを、人に尋ねて確かめる（`select-question`）。空いた状態になってから `measure.sh` を走らせる。1 回に 10 分前後かかるので、`long-run` などの時間の制限で止まらない方法で走らせる。
 - [ ] 計測の結果を §7.3 に記録する。前と後の間にマージで取り込んだ `main` の変更が `internal/fixprguard` のテストに触れたときは、その旨を添える（設計 §7.5）。要件 §1 の見込みと比べた所見を添えてよい。
 
@@ -306,7 +306,31 @@ M1 は M3 より先に入れる（設計 §8）。本番のコードの変更だ
 | AC-09 | static | `_checks/test_scope.sh` の `size-words`（§7.2）。語の検索が見つけない 16 MiB の式は PR のレビューで読む（ステップ 4-2） | ステップ 3-2・4-2 |
 | AC-10 | manual | `_checks/measure.sh` の出力を §7.3 に記録し、PR のレビューで読む | ステップ 4-3・4-4 |
 
-`diff_scope.sh` と `test_scope.sh` の出力は、実行の後、`/runplan` がここに両方のコミット ID とともに書く。
+`diff_scope.sh` と `test_scope.sh` の出力は、実行の後、`/runplan` が下の「実行の出力」に両方のコミット ID とともに書く。
+
+#### 実行の出力
+
+`diff_scope.sh` の出力（マージの基点 `b60d8f9b9e45b41a720aa4306e116fd4bea1ec5b`、比べるコミット `94026d002d60a52b85240b7db6a5913e89af9332`）:
+
+````text
+merge-base: b60d8f9b9e45b41a720aa4306e116fd4bea1ec5b
+compared:   94026d002d60a52b85240b7db6a5913e89af9332
+file-list done
+production-lines done
+test-names-kept done
+test-lines done
+cap-sites done
+diff_scope: ALL PASS
+````
+
+`test_scope.sh` の出力（コミット `94026d002d60a52b85240b7db6a5913e89af9332` の作業ツリー）:
+
+````text
+setter-callers done
+test-writes done
+size-words done
+test_scope: ALL PASS
+````
 
 ### 7.2 一時スクリプトの記録
 
@@ -320,8 +344,29 @@ M1 は M3 より先に入れる（設計 §8）。本番のコードの変更だ
   - `test-lines`: 要件 AC-07 の範囲（9 つのテスト関数、`limitsCases`、それらが使う `_test.go` の補助と表の型）の差分の行が、上限や大きさに関わる語（行の名前で選ぶときの名前を含む）を含む行、コメントの行、波かっこや `else` だけの行、新しく足した宣言の中の行に限られる。範囲の外のテストのファイルは対象としない。
   - `cap-sites`: 比べるコミットで、12 の関数のそれぞれが応答の長さを上限と比べる。
 - **予定の実行:** PR を作る前、3 つのスクリプトをコミットした後。`/runplan` のエージェントが走らせる。PR を作った後に、確かめる範囲のファイルを変えたとき（`/fixpr` の変更を含む）は、変えた人がマージの前に走らせ直し、記録を置き換える。
-- **壊しの記録:** （`/runplan` が書く）
-- **実行の記録:** （`/runplan` が書く）
+- **壊しの記録:** 次のブロック。
+
+````text
+Commit checked: 94026d002d60a52b85240b7db6a5913e89af9332
+Each breakage is a throwaway commit made with `git commit-tree` on HEAD (one
+file changed, nothing checked out, no branch moved), passed to the script as
+the compared commit.
+file-list:           added cmd/fixprguard/extra.go
+                     -> exit 1, FAIL file-list: unexpected file cmd/fixprguard/extra.go
+production-lines:    added `var extra = 1` to limits.go
+                     -> exit 1, FAIL production-lines: limits.go: +var extra = 1
+test-names-kept:     renamed t.Run("at_cap") in TestResponseSizeCap
+                     -> exit 1, FAIL test-names-kept: TestResponseSizeCap: names changed
+                     changed an expected ErrResponseRejected to ErrInvalidInput there
+                     -> exit 1, FAIL test-names-kept: TestResponseSizeCap: expected-result words changed
+test-lines:          added `_ = 1` to threads_test.go outside any size word
+                     -> exit 1, FAIL test-lines: threads_test.go: +	_ = 1
+cap-sites:           changed `len(out) > g.responseCap` in queryPermission to `len(out) > 5`
+                     -> exit 1, FAIL cap-sites: trust.go:queryPermission does not compare len(out) with a cap
+unbroken HEAD:       exit 0
+````
+
+- **実行の記録:** PR を作る前の 1 回目。結果は合格。出力と両方のコミット ID は、§7.1 の「実行の出力」にある。
 
 #### `_checks/test_scope.sh`
 
@@ -331,8 +376,23 @@ M1 は M3 より先に入れる（設計 §8）。本番のコードの変更だ
   - `test-writes`: テストのファイルで `responseCap` に値を入れる箇所が、`setResponseCap` の中だけである。
   - `size-words`: 設計 §3.6 の語の出現が、許す使い方だけである。
 - **予定の実行:** PR を作る前、3 つのスクリプトをコミットした後。`/runplan` のエージェントが走らせる。PR を作った後に、テストのファイルを変えたとき（`/fixpr` の変更を含む）は、変えた人がマージの前に走らせ直し、記録を置き換える。
-- **壊しの記録:** （`/runplan` が書く）
-- **実行の記録:** （`/runplan` が書く）
+- **壊しの記録:** 次のブロック。
+
+````text
+Commit checked: 94026d002d60a52b85240b7db6a5913e89af9332
+Each breakage appends one function to threads_test.go in the work tree, runs
+the script, and restores the file.
+setter-callers:      _ = g.setResponseCap(5) in TestBrkA
+                     -> exit 1, FAIL setter-callers: threads_test.go in TestBrkA
+test-writes:         g.responseCap = 5 in TestBrkB
+                     -> exit 1, FAIL test-writes: threads_test.go in TestBrkB
+size-words:          _ = 16 << 20 in TestBrkC; _ = maxResponseBytes in TestBrkD;
+                     _ = padded(5) in TestBrkE
+                     -> each exit 1, FAIL size-words: threads_test.go in the function
+unbroken tree:       exit 0
+````
+
+- **実行の記録:** PR を作る前の 1 回目。結果は合格。出力と両方のコミット ID は、§7.1 の「実行の出力」にある。
 
 #### `_checks/measure.sh`
 
@@ -345,7 +405,34 @@ M1 は M3 より先に入れる（設計 §8）。本番のコードの変更だ
   - `out-dir`: 物理パスに直した出力のディレクトリが作業ツリーの外にある。作業ツリーの中のディレクトリを、相対パス、シンボリックリンク、大文字と小文字を変えた綴り、`/System/Volumes/Data` から始まるパス、`CDPATH` を設定したうえでの相対パスのそれぞれで与えて、止まることを確かめる。
   - `cleanup`: 終わった後（途中で止まったときを含む）に、`mktemp -d` で作ったディレクトリが残らず、それ以外のパスを消さない。
 - **予定の実行:** PR を作る前、`diff_scope.sh` と `test_scope.sh` の記録をコミットした後。人が空いた状態を確かめた後に、`/runplan` のエージェントが走らせる。
-- **壊しの記録:** （`/runplan` が書く）
+- **壊しの記録:** 次のブロック。
+
+````text
+Commit checked: 94026d002d60a52b85240b7db6a5913e89af9332
+Stops exit with 2. The checks before the builds run with the real go; the
+test-exit and cleanup breakages put a fake `go` first on PATH that writes a
+test binary exiting 1 (or, for the cleanup, fails the build).
+goflags-empty:       GOENV file holding GOFLAGS=-v
+                     -> exit 2, STOP goflags-empty
+clean-tree:          an untracked file in the work tree
+                     -> exit 2, STOP clean-tree
+out-dir:             `.`, `docs`, a symlink to docs, the work tree's path with
+                     another letter case, /System/Volumes/Data<path>/docs, and
+                     `docs/tasks` with CDPATH naming another directory that has
+                     docs/tasks
+                     -> each exit 2, STOP out-dir ... is inside the work tree
+test-exit:           fake test binary exiting 1
+                     -> exit 2, STOP test-exit: before-race exited 1 in round 1
+record-format:       a copy of the script with the resident-size pattern changed,
+                     fake test binaries exiting 0
+                     -> exit 2, STOP record-format: no resident size for before-race
+cleanup:             build failure (fake go) leaves only the pre-existing sibling
+                     file in the output directory; a copy of the script without
+                     its trap line leaves the measure.* directory behind
+healthy parse:       fake test binaries exiting 0 with the real script print the
+                     round=... lines (the parsed sizes are the fake's own)
+````
+
 - **実行の記録:** （`/runplan` が書く。出力は §7.3）
 
 ### 7.3 計測の記録
