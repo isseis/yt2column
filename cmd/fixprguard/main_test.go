@@ -300,6 +300,7 @@ func TestGhTargetEnvRejected(t *testing.T) {
 		cmdMentions:          args(cmdMentions, "--observed-bot", "coderabbit="+testReviewer, "--request", testRequest, testPR),
 		cmdCIChecks:          args(cmdCIChecks, testPR),
 		cmdPRState:           args(cmdPRState, "--read", "head", testPR),
+		cmdWait:              args(cmdWait, "--for", "ci", "--start", "--head", strings.Repeat("a", 40), "--reviewer", testReviewer, "--known-threads", "", testPR),
 
 		cmdRelayCheck:  args(cmdRelayCheck, testPR),
 		cmdRelayPrompt: args(cmdRelayPrompt, "--inputs", text, "--answers", text, "--material", text, testPR),

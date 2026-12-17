@@ -586,6 +586,8 @@ fixprguard pr-state --protocol 12 --read head --read interaction-limits --read m
 
 副作用: GitHub の読み取りだけ。書き込みも git も記録のファイルもない。
 
+### `wait --for TARGET (--start | --resume TOKEN) [--head SHA --reviewer LOGIN ... --known-threads LIST] [--observed-bot PROFILE=LOGIN ... --request TEXT ... --review PROFILE=LOGIN ... --review-request PROFILE=TEXT ... [--waiting-rows LIST] [--approved-urls LIST] [--posted-request ID]] PR`
+
 ### 受け渡しのレビューのサブコマンド（`relay-*`）
 
 `/relayreview` が使う 8 つのサブコマンドである。別のサービスのレビュアーとファイルで受け渡しをする。プロンプトのフェーズ（`relay-check`・`relay-prompt`）と、結果のフェーズ（`relay-take` 以降）に分かれる。4 章の共通の約束に従い、標準出力は 1 行の JSON で、PR 本文とコミットメッセージは出力しない。結果のファイルの中身のうち出力に出すのは、形を確かめた宣言の値と、指摘の番号・場所・重大度だけである。

@@ -81,6 +81,9 @@ const (
 	// cmdPRState reads the items its --read flags name in one run, each as
 	// the standalone subcommand of the same name does.
 	cmdPRState = "pr-state"
+	// cmdWait reads the items of one target every round, as pr-state does,
+	// until a round gives a reason to return or the call's limit passes.
+	cmdWait = "wait"
 
 	// The relay review's subcommands (/relayreview).
 	cmdRelayCheck   = "relay-check"
@@ -137,6 +140,16 @@ const (
 	flagCorrectionFile  = "correction-file"
 	flagExpectHead      = "expect-head"
 	flagCheck           = "check"
+
+	// wait's flags: the target, whether the call starts a wait or continues
+	// one with a token, and the caller's lists and posted request ID.
+	flagFor           = "for"
+	flagStart         = "start"
+	flagResume        = "resume"
+	flagKnownThreads  = "known-threads"
+	flagWaitingRows   = "waiting-rows"
+	flagApprovedURLs  = "approved-urls"
+	flagPostedRequest = "posted-request"
 )
 
 // positional says what positional argument a subcommand takes.
@@ -215,6 +228,18 @@ var specs = map[string]spec{
 		arg:      argRequiredPR,
 		usesGH:   true,
 	},
+	// wait reads the items of its --for target; which flags it requires and
+	// refuses depends on the target and on --start or --resume, which
+	// waitTargetOf checks after parse.
+	cmdWait: {
+		flags: []string{
+			flagFor, flagStart, flagResume, flagHead, flagReviewer, flagObservedBot, flagRequest, flagReview,
+			flagReviewRequest, flagKnownThreads, flagWaitingRows, flagApprovedURLs, flagPostedRequest,
+		},
+		required: []string{flagFor},
+		arg:      argRequiredPR,
+		usesGH:   true,
+	},
 	cmdRelayCheck: {arg: argRequiredPR, usesGH: true},
 	cmdRelayPrompt: {
 		flags:    []string{flagInputs, flagAnswers, flagMaterial, flagAcceptOpen},
@@ -279,6 +304,43 @@ type env struct {
 	// prStateLimit bounds one pr-state run. It is never read from the
 	// environment: osEnv sets the constant, and only tests a shorter one.
 	prStateLimit time.Duration
+	// waitCallLimit bounds one wait call, and clock is the time wait reads
+	// and waits on. Neither is read from the environment: osEnv sets the
+	// constant and the system clock, and only tests others.
+	waitCallLimit time.Duration
+	clock         waitClock
+}
+
+// waitClock is the time wait counts and waits on. now gives the wall-clock
+// time with its monotonic reading; sleep waits d, but returns at deadline
+// or when ctx is done if either comes first; readContext is ctx bounded by
+// the time left until deadline, which every read of a round runs under.
+type waitClock interface {
+	now() time.Time
+	sleep(ctx context.Context, d time.Duration, deadline time.Time)
+	readContext(ctx context.Context, deadline time.Time) (context.Context, context.CancelFunc)
+}
+
+// systemClock is the waitClock of a real run.
+type systemClock struct{}
+
+func (systemClock) now() time.Time { return time.Now() }
+
+func (c systemClock) sleep(ctx context.Context, d time.Duration, deadline time.Time) {
+	d = min(d, deadline.Sub(c.now()))
+	if d <= 0 {
+		return
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+	case <-timer.C:
+	}
+}
+
+func (c systemClock) readContext(ctx context.Context, deadline time.Time) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, deadline.Sub(c.now()))
 }
 
 func main() {
@@ -304,7 +366,9 @@ func osEnv() env {
 		rand:      rand.Reader,
 		lookupEnv: os.LookupEnv,
 
-		prStateLimit: prStateLimit,
+		prStateLimit:  prStateLimit,
+		waitCallLimit: waitCallLimit,
+		clock:         systemClock{},
 	}
 }
 
@@ -339,7 +403,7 @@ var multiFlags = map[string]struct{}{
 }
 
 // boolFlags are the flags that take no value: given, they hold "true".
-var boolFlags = map[string]struct{}{flagCheck: {}}
+var boolFlags = map[string]struct{}{flagCheck: {}, flagStart: {}}
 
 // flagValue stores one flag of an invocation. A multi flag (multiFlags)
 // collects every value; any other flag given twice is an error, so a later
@@ -601,6 +665,8 @@ func execute(ctx context.Context, inv invocation, e env) (any, int, error) {
 		return ciChecks(ctx, inv, e)
 	case cmdPRState:
 		return prState(ctx, inv, e)
+	case cmdWait:
+		return wait(ctx, inv, e)
 	default:
 		return nil, 0, errUsage
 	}

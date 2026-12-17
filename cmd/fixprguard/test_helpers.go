@@ -301,8 +301,11 @@ func newTestRunWithGH(t *testing.T, dir, home string, gh cmdrunner.InputRunner, 
 		stderr:    r.Stderr,
 		rand:      fixedRand(testRandByte),
 		lookupEnv: func(string) (string, bool) { return "", false },
-		// A test of the overall deadline sets a shorter one.
-		prStateLimit: prStateLimit,
+		// A test of the overall deadline sets a shorter one; a wait test
+		// sets a fake clock and a shorter call limit.
+		prStateLimit:  prStateLimit,
+		waitCallLimit: waitCallLimit,
+		clock:         systemClock{},
 	}
 	return r
 }
