@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/isseis/yt2column/internal/ghci"
 )
 
 // enumNames names each value through MarshalText.
@@ -442,7 +444,7 @@ func mustToken(t *testing.T, s WaitState) string {
 // carriedState is the part of a state a token carries, for comparing a
 // state with its decoded token.
 func carriedState(s WaitState) WaitState {
-	s.stateListRead, s.stateSinceList = false, 0
+	s.stateListRead, s.stateSinceList, s.stateAtOnce = false, 0, 0
 	return s
 }
 
@@ -804,5 +806,584 @@ func TestWaitStateAddElapsedCopy(t *testing.T) {
 	now := testWaitStart.Add(orig.stateElapsed)
 	if _, err := DecodeWaitState(mustToken(t, orig), b, now); err != nil {
 		t.Errorf("DecodeWaitState of the original's token = %v, want nil", err)
+	}
+}
+
+// The builders of the judgment tests. judgeHead is the PR head the rounds
+// agree on.
+var (
+	judgeHead      = strings.Repeat("a", 40)
+	headAgreed     = HeadMatch{Base: judgeHead, Result: HeadMatchAgreed}
+	decideAgain    = WaitDecision{Next: WaitNextAfterDelay}
+	decideAtOnce   = WaitDecision{Next: WaitNextAtOnce}
+	listGHFailure  = &ghCallError{err: ErrResponseRejected}
+	judgePostedID  = int64(42)
+	judgeOtherID   = int64(7)
+	judgeBotURL    = testCommentURL(1)
+	judgeOtherURL  = testCommentURL(2)
+	judgeBothRows  = []ReviewProfile{ProfileCodeRabbit, ProfileSourcery}
+	judgeNoMention = mentionsOK()
+)
+
+func decideReturn(r WaitReturn) WaitDecision {
+	return WaitDecision{Next: WaitNextReturn, Return: r}
+}
+
+func decideLimit(l WaitLimit, item WaitLimitItem, row ReviewProfile) WaitDecision {
+	return WaitDecision{Next: WaitNextReturn, Return: WaitReturnWaitLimit, Limit: l, LimitItem: item, LimitRow: row}
+}
+
+func judgeState(t *testing.T, target WaitTarget, posted bool, waiting ...ReviewProfile) *WaitState {
+	t.Helper()
+	id := ""
+	if posted {
+		id = strconv.FormatInt(judgePostedID, 10)
+	}
+	s := NewWaitState(testWaitBinding(t, target, id), testWaitStart, waiting)
+	return &s
+}
+
+func ciRound(state ghci.State, reason ghci.UnreadableReason, suites int) WaitRound {
+	return WaitRound{
+		CIChecks:  &CIChecksResult{Protocol: Protocol, State: state, Reason: reason, Head: judgeHead, Suites: suites, Failing: []ghci.FailingCheck{}},
+		HeadMatch: headAgreed,
+	}
+}
+
+var (
+	ciPending   = func() WaitRound { return ciRound(ghci.StatePending, ghci.UnreadableNone, 1) }
+	ciNoSuites  = func() WaitRound { return ciRound(ghci.StatePending, ghci.UnreadableNone, 0) }
+	ciPassed    = func() WaitRound { return ciRound(ghci.StatePassed, ghci.UnreadableNone, 1) }
+	ciCallFails = func() WaitRound { return ciRound(ghci.StateUnreadable, ghci.UnreadableCall, 0) }
+)
+
+// withList sets the list read of a ci round: thread IDs, or an error.
+func withList(r WaitRound, err error, threads ...int) WaitRound {
+	if err != nil {
+		r.ListErr = err
+		return r
+	}
+	list := &ThreadList{Protocol: Protocol, Threads: []ListedThread{}}
+	for _, n := range threads {
+		list.Threads = append(list.Threads, ListedThread{ThreadID: testThreadID(n)})
+	}
+	r.List = list
+	return r
+}
+
+func withHead(r WaitRound, result HeadMatchResult, reason HeadMatchReason) WaitRound {
+	r.HeadMatch = HeadMatch{Result: result, Reason: reason}
+	if result == HeadMatchDiffered {
+		r.HeadMatch.Base = judgeHead
+	}
+	return r
+}
+
+func mentionsOK(found ...MentionFinding) *MentionScanResult {
+	return &MentionScanResult{Protocol: Protocol, State: MentionScanOK, Mentions: append([]MentionFinding{}, found...)}
+}
+
+func mentionsFail(reason UnreadableReason) *MentionScanResult {
+	m := mentionsUnreadable(reason, MentionStageIssueComments)
+	return &m
+}
+
+func judgeMention(url string, byUser, byBot bool) MentionFinding {
+	return MentionFinding{Source: MentionSourceIssueComment, URL: url, ByUser: byUser, ByBot: byBot}
+}
+
+// row is a review state of p; requestID 0 is no request.
+func judgeRow(p ReviewProfile, state RequestState, reason UnreadableReason, requestID int64) PRReviewState {
+	st := newReviewState(p, state)
+	st.Reason = reason
+	if state != RequestUnreadable {
+		st.Head = judgeHead
+	}
+	if requestID != 0 {
+		st.Request = &ReviewRequest{ID: requestID}
+	}
+	return st
+}
+
+func reviewRound(m *MentionScanResult, rows ...PRReviewState) WaitRound {
+	return WaitRound{Mentions: m, ReviewStates: rows, HeadMatch: headAgreed}
+}
+
+// bothRows is a reviews round: coderabbit then sourcery, no mention.
+func bothRows(cr, sr RequestState) WaitRound {
+	return reviewRound(judgeNoMention, judgeRow(ProfileCodeRabbit, cr, UnreadableNone, 1), judgeRow(ProfileSourcery, sr, UnreadableNone, 2))
+}
+
+func unreadableRow(p ReviewProfile, reason UnreadableReason) PRReviewState {
+	return judgeRow(p, RequestUnreadable, reason, 0)
+}
+
+// chosenRound is a chosen-review round of the sourcery row.
+func chosenRound(m *MentionScanResult, state RequestState, requestID int64) WaitRound {
+	return reviewRound(m, judgeRow(ProfileSourcery, state, UnreadableNone, requestID))
+}
+
+// judgeCase is one round judged on a fresh state of target. prep, when set,
+// changes the state first.
+type judgeCase struct {
+	name    string
+	target  WaitTarget
+	posted  bool
+	waiting []ReviewProfile
+	lists   WaitLists
+	prep    func(*WaitState)
+	round   WaitRound
+	want    WaitDecision
+}
+
+func (tc judgeCase) run(t *testing.T) WaitDecision {
+	t.Helper()
+	s := judgeState(t, tc.target, tc.posted, tc.waiting...)
+	if tc.prep != nil {
+		tc.prep(s)
+	}
+	return JudgeWaitRound(s, tc.round, tc.lists)
+}
+
+func knownThreads(t *testing.T, ns ...int) WaitLists {
+	t.Helper()
+	ids := make([]string, len(ns))
+	for i, n := range ns {
+		ids[i] = testThreadID(n)
+	}
+	k, err := ParseKnownThreads(strings.Join(ids, ","))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return WaitLists{KnownThreads: k}
+}
+
+func approvedURLs(t *testing.T, urls ...string) WaitLists {
+	t.Helper()
+	a, err := ParseApprovedURLs(strings.Join(urls, ","))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return WaitLists{ApprovedURLs: a}
+}
+
+// startStreak runs w as a streak of length d.
+func startStreak(d time.Duration) waitStreak { return waitStreak{streakOn: true, streakLen: d} }
+
+// TestJudgeWaitRoundReturns checks each reason on an input where only it
+// holds, and that the reasons the rows return for a target are exactly its
+// Returns but call-limit.
+func TestJudgeWaitRoundReturns(t *testing.T) {
+	t.Parallel()
+	ci, rv, ch := WaitTargetCI, WaitTargetReviews, WaitTargetChosenReview
+	stop := decideReturn(WaitReturnStopResult)
+	cases := []judgeCase{
+		{name: "ci_passed", target: ci, round: ciPassed(), want: decideReturn(WaitReturnFinished)},
+		{name: "ci_failed", target: ci, round: ciRound(ghci.StateFailed, ghci.UnreadableNone, 1), want: decideReturn(WaitReturnFinished)},
+		{name: "ci_pending", target: ci, round: ciPending(), want: decideAgain},
+		{name: "ci_new_thread", target: ci, lists: knownThreads(t, 0), round: withList(ciPending(), nil, 0, 1), want: decideReturn(WaitReturnNewThread)},
+		{name: "ci_new_thread_none_known", target: ci, round: withList(ciPending(), nil, 0), want: decideReturn(WaitReturnNewThread)},
+		{name: "ci_known_threads", target: ci, lists: knownThreads(t, 0, 1), round: withList(ciPending(), nil, 1), want: decideAgain},
+		{name: "ci_head_changed", target: ci, round: ciRound(ghci.StateUnreadable, ghci.UnreadableHeadChanged, 0), want: decideReturn(WaitReturnHeadChanged)},
+		{name: "ci_head_match_head_changed", target: ci, round: withHead(ciPending(), HeadMatchDiffered, HeadMatchReasonCIHeadChanged), want: decideReturn(WaitReturnHeadChanged)},
+		{name: "ci_rejected", target: ci, round: ciRound(ghci.StateUnreadable, ghci.UnreadableRejected, 0), want: stop},
+		{name: "ci_limit", target: ci, round: ciRound(ghci.StateUnreadable, ghci.UnreadableLimit, 0), want: stop},
+		{name: "ci_call_failed", target: ci, round: ciCallFails(), want: decideAgain},
+		{name: "ci_list_stop", target: ci, round: withList(ciPending(), ErrResponseRejected), want: stop},
+		{name: "ci_list_gh_failure", target: ci, round: withList(ciPending(), listGHFailure), want: decideAgain},
+		{name: "ci_state_not_in_table", target: ci, round: ciRound(ghci.StateFailed+1, ghci.UnreadableNone, 1), want: stop},
+		{name: "ci_reason_not_in_table", target: ci, round: ciRound(ghci.StateUnreadable, ghci.UnreadableNone, 0), want: stop},
+		{name: "ci_round_with_mentions", target: ci, round: func() WaitRound { r := ciPending(); r.Mentions = judgeNoMention; return r }(), want: stop},
+		{name: "ci_round_without_ci_checks", target: ci, round: WaitRound{HeadMatch: headAgreed}, want: stop},
+		{
+			name: "ci_wait_limit", target: ci, round: ciNoSuites(),
+			prep: func(s *WaitState) { s.stateNoSuites = startStreak(waitNoSuitesLimit) },
+			want: decideLimit(WaitLimitNoSuites, WaitLimitItemNone, ProfileUnknown),
+		},
+
+		{name: "reviews_finished", target: rv, waiting: judgeBothRows, round: bothRows(RequestCompleted, RequestCompleted), want: decideReturn(WaitReturnFinished)},
+		{name: "reviews_one_waiting", target: rv, waiting: judgeBothRows, round: bothRows(RequestCompleted, RequestWaiting), want: decideAgain},
+		{
+			name: "reviews_mention_of_no_one_approved", target: rv, lists: approvedURLs(t, judgeBotURL),
+			round: reviewRound(mentionsOK(judgeMention(judgeBotURL, false, false)), judgeRow(ProfileCodeRabbit, RequestCompleted, 0, 1), judgeRow(ProfileSourcery, RequestCompleted, 0, 2)),
+			want:  decideReturn(WaitReturnMention),
+		},
+		{
+			name: "reviews_bot_mention_not_approved", target: rv, lists: approvedURLs(t, judgeOtherURL),
+			round: reviewRound(mentionsOK(judgeMention(judgeBotURL, false, true)), judgeRow(ProfileCodeRabbit, RequestCompleted, 0, 1), judgeRow(ProfileSourcery, RequestCompleted, 0, 2)),
+			want:  decideReturn(WaitReturnMention),
+		},
+		{
+			name: "reviews_bot_mention_approved", target: rv, lists: approvedURLs(t, judgeBotURL),
+			round: reviewRound(mentionsOK(judgeMention(judgeBotURL, false, true)), judgeRow(ProfileCodeRabbit, RequestCompleted, 0, 1), judgeRow(ProfileSourcery, RequestCompleted, 0, 2)),
+			want:  decideReturn(WaitReturnFinished),
+		},
+		{
+			name:   "reviews_user_mention",
+			round:  reviewRound(mentionsOK(judgeMention(judgeBotURL, true, false)), judgeRow(ProfileCodeRabbit, RequestCompleted, 0, 1), judgeRow(ProfileSourcery, RequestCompleted, 0, 2)),
+			target: rv, want: decideReturn(WaitReturnFinished),
+		},
+		{name: "reviews_mentions_rejected", target: rv, round: reviewRound(mentionsFail(UnreadableRejected), judgeRow(ProfileCodeRabbit, RequestWaiting, 0, 1), judgeRow(ProfileSourcery, RequestWaiting, 0, 2)), want: stop},
+		{name: "reviews_mentions_limit", target: rv, round: reviewRound(mentionsFail(UnreadableLimit), judgeRow(ProfileCodeRabbit, RequestWaiting, 0, 1), judgeRow(ProfileSourcery, RequestWaiting, 0, 2)), want: stop},
+		{name: "reviews_mentions_call_failed", target: rv, round: reviewRound(mentionsFail(UnreadableCall), judgeRow(ProfileCodeRabbit, RequestCompleted, 0, 1), judgeRow(ProfileSourcery, RequestCompleted, 0, 2)), want: decideAgain},
+		{name: "reviews_mentions_state_not_in_table", target: rv, round: reviewRound(&MentionScanResult{State: MentionScanOK + 1}, judgeRow(ProfileCodeRabbit, RequestWaiting, 0, 1), judgeRow(ProfileSourcery, RequestWaiting, 0, 2)), want: stop},
+		{name: "reviews_indeterminate", target: rv, round: bothRows(RequestIndeterminate, RequestWaiting), want: stop},
+		{name: "reviews_row_rejected", target: rv, round: reviewRound(judgeNoMention, unreadableRow(ProfileCodeRabbit, UnreadableRejected), judgeRow(ProfileSourcery, RequestWaiting, 0, 2)), want: stop},
+		{name: "reviews_waiting_row_limit", target: rv, waiting: judgeBothRows, round: reviewRound(judgeNoMention, unreadableRow(ProfileCodeRabbit, UnreadableLimit), judgeRow(ProfileSourcery, RequestWaiting, 0, 2)), want: stop},
+		{name: "reviews_waiting_row_rate_limited", target: rv, waiting: judgeBothRows, round: bothRows(RequestRateLimited, RequestWaiting), want: stop},
+		{name: "reviews_waiting_row_skipped", target: rv, waiting: judgeBothRows, round: bothRows(RequestSkipped, RequestWaiting), want: stop},
+		{name: "reviews_waiting_row_unrecognized", target: rv, waiting: judgeBothRows, round: bothRows(RequestUnrecognized, RequestWaiting), want: stop},
+		{name: "reviews_waiting_row_timed_out", target: rv, waiting: judgeBothRows, round: bothRows(RequestTimedOut, RequestWaiting), want: stop},
+		{name: "reviews_row_call_failed", target: rv, round: reviewRound(judgeNoMention, unreadableRow(ProfileCodeRabbit, UnreadableCall), judgeRow(ProfileSourcery, RequestCompleted, 0, 2)), want: decideAgain},
+		{name: "reviews_row_state_not_in_table", target: rv, round: bothRows(RequestTimedOut+1, RequestWaiting), want: stop},
+		{name: "reviews_row_reason_not_in_table", target: rv, round: reviewRound(judgeNoMention, unreadableRow(ProfileCodeRabbit, UnreadableNone), judgeRow(ProfileSourcery, RequestWaiting, 0, 2)), want: stop},
+		{name: "reviews_base_rejected", target: rv, round: withHead(bothRows(RequestWaiting, RequestWaiting), HeadMatchUndecided, HeadMatchReasonBaseRejected), want: stop},
+		{name: "reviews_no_item_head", target: rv, round: withHead(bothRows(RequestWaiting, RequestWaiting), HeadMatchUndecided, HeadMatchReasonNoItemHead), want: stop},
+		{name: "reviews_base_call_failed", target: rv, round: withHead(bothRows(RequestCompleted, RequestCompleted), HeadMatchUndecided, HeadMatchReasonBaseCallFailed), want: decideAgain},
+		{name: "reviews_review_state_head", target: rv, round: withHead(bothRows(RequestCompleted, RequestCompleted), HeadMatchDiffered, HeadMatchReasonReviewStateHead), want: decideAtOnce},
+		{name: "reviews_head_match_not_in_table", target: rv, round: withHead(bothRows(RequestWaiting, RequestWaiting), HeadMatchUndecided, HeadMatchReasonNone), want: stop},
+		{name: "reviews_row_missing", target: rv, round: reviewRound(judgeNoMention, judgeRow(ProfileCodeRabbit, RequestCompleted, 0, 1)), want: stop},
+		{name: "reviews_row_twice", target: rv, round: reviewRound(judgeNoMention, judgeRow(ProfileCodeRabbit, RequestCompleted, 0, 1), judgeRow(ProfileCodeRabbit, RequestCompleted, 0, 1)), want: stop},
+		{name: "reviews_round_with_ci_checks", target: rv, round: func() WaitRound {
+			r := bothRows(RequestWaiting, RequestWaiting)
+			r.CIChecks = ciPending().CIChecks
+			return r
+		}(), want: stop},
+		{
+			name: "reviews_wait_limit", target: rv, round: reviewRound(mentionsFail(UnreadableCall), judgeRow(ProfileCodeRabbit, RequestWaiting, 0, 1), judgeRow(ProfileSourcery, RequestWaiting, 0, 2)),
+			prep: func(s *WaitState) { s.stateMentions = startStreak(waitCallFailedLimit) },
+			want: decideLimit(WaitLimitCallFailed, WaitLimitItemMentions, ProfileUnknown),
+		},
+
+		{name: "chosen_completed", target: ch, round: chosenRound(judgeNoMention, RequestCompleted, 1), want: decideReturn(WaitReturnFinished)},
+		{name: "chosen_rate_limited", target: ch, round: chosenRound(judgeNoMention, RequestRateLimited, 1), want: decideReturn(WaitReturnFinished)},
+		{name: "chosen_waiting", target: ch, round: chosenRound(judgeNoMention, RequestWaiting, 1), want: decideAgain},
+		{name: "chosen_limit", target: ch, round: reviewRound(judgeNoMention, unreadableRow(ProfileSourcery, UnreadableLimit)), want: stop},
+		{name: "chosen_mention", target: ch, round: chosenRound(mentionsOK(judgeMention(judgeBotURL, false, true)), RequestWaiting, 1), want: decideReturn(WaitReturnMention)},
+		{name: "chosen_posted_finished", target: ch, posted: true, round: chosenRound(judgeNoMention, RequestCompleted, judgePostedID), want: decideReturn(WaitReturnFinished)},
+		{name: "chosen_posted_waiting", target: ch, posted: true, round: chosenRound(judgeNoMention, RequestWaiting, judgePostedID), want: decideAgain},
+		{
+			name: "chosen_request_replaced", target: ch, posted: true, round: chosenRound(judgeNoMention, RequestCompleted, judgeOtherID),
+			prep: func(s *WaitState) { s.statePosted = waitPostedRead },
+			want: decideReturn(WaitReturnRequestReplaced),
+		},
+		{
+			name: "chosen_wait_limit", target: ch, posted: true, round: chosenRound(judgeNoMention, RequestNone, 0),
+			prep: func(s *WaitState) { s.AddElapsed(waitRequestAbsentLimit) },
+			want: decideLimit(WaitLimitRequestAbsent, WaitLimitItemNone, ProfileUnknown),
+		},
+	}
+	returned := map[WaitTarget]map[WaitReturn]struct{}{}
+	for _, tc := range cases {
+		got := tc.run(t)
+		if got != tc.want {
+			t.Errorf("%s: decision = %+v, want %+v", tc.name, got, tc.want)
+		}
+		if got.Next != WaitNextReturn {
+			continue
+		}
+		if !slices.Contains(tc.target.Returns(), got.Return) {
+			t.Errorf("%s: returned %v, not among the target's Returns", tc.name, got.Return)
+		}
+		if returned[tc.target] == nil {
+			returned[tc.target] = map[WaitReturn]struct{}{}
+		}
+		returned[tc.target][got.Return] = struct{}{}
+	}
+	for _, target := range WaitTargets() {
+		for _, r := range target.Returns() {
+			if _, ok := returned[target][r]; !ok && r != WaitReturnCallLimit {
+				t.Errorf("target %d: no row returns %v", target, r)
+			}
+		}
+	}
+
+	// A state that is not usable stops whatever the round holds.
+	zero := WaitState{}
+	for name, s := range map[string]*WaitState{"nil": nil, "zero": &zero} {
+		if got := JudgeWaitRound(s, ciPassed(), WaitLists{}); got != stop {
+			t.Errorf("%s state: decision = %+v, want stop-result", name, got)
+		}
+	}
+	if WaitTarget(0).Returns() != nil || WaitTarget(0).Limits() != nil {
+		t.Error("the zero target has returns or limits")
+	}
+}
+
+// TestJudgeWaitRoundOrder checks the order of the rules when one round
+// meets more than one.
+func TestJudgeWaitRoundOrder(t *testing.T) {
+	t.Parallel()
+	ci, rv := WaitTargetCI, WaitTargetReviews
+	stop := decideReturn(WaitReturnStopResult)
+	unapproved := mentionsOK(judgeMention(judgeBotURL, false, true))
+	for _, tc := range []judgeCase{
+		// Rule 1 before rule 2: a mention, or a mentions retry, keeps the
+		// review states' stops from applying.
+		{name: "mention_before_row_stop", target: rv, round: reviewRound(unapproved, judgeRow(ProfileCodeRabbit, RequestIndeterminate, 0, 1), judgeRow(ProfileSourcery, RequestWaiting, 0, 2)), want: decideReturn(WaitReturnMention)},
+		{name: "mentions_retry_before_row_stop", target: rv, round: reviewRound(mentionsFail(UnreadableCall), judgeRow(ProfileCodeRabbit, RequestIndeterminate, 0, 1), judgeRow(ProfileSourcery, RequestWaiting, 0, 2)), want: decideAgain},
+		{name: "mentions_stop_before_mention", target: rv, round: reviewRound(mentionsFail(UnreadableLimit), judgeRow(ProfileCodeRabbit, RequestCompleted, 0, 1), judgeRow(ProfileSourcery, RequestCompleted, 0, 2)), want: stop},
+		// Rule 1 before rule 4.
+		{name: "mention_before_head_stop", target: rv, round: withHead(reviewRound(unapproved, judgeRow(ProfileCodeRabbit, RequestWaiting, 0, 1), judgeRow(ProfileSourcery, RequestWaiting, 0, 2)), HeadMatchUndecided, HeadMatchReasonNoItemHead), want: decideReturn(WaitReturnMention)},
+		// Rule 2: a stop before another row's retry, and a retry before rule 4.
+		{name: "row_stop_before_row_retry", target: rv, round: reviewRound(judgeNoMention, unreadableRow(ProfileCodeRabbit, UnreadableCall), judgeRow(ProfileSourcery, RequestIndeterminate, 0, 2)), want: stop},
+		{name: "row_retry_before_head_stop", target: rv, round: withHead(reviewRound(judgeNoMention, unreadableRow(ProfileCodeRabbit, UnreadableCall), judgeRow(ProfileSourcery, RequestWaiting, 0, 2)), HeadMatchUndecided, HeadMatchReasonNoItemHead), want: decideAgain},
+		// Rule 4 before rule 5.
+		{name: "head_stop_before_finished", target: rv, round: withHead(bothRows(RequestCompleted, RequestCompleted), HeadMatchUndecided, HeadMatchReasonBaseRejected), want: stop},
+		{name: "head_at_once_before_finished", target: rv, round: withHead(bothRows(RequestCompleted, RequestCompleted), HeadMatchDiffered, HeadMatchReasonReviewStateHead), want: decideAtOnce},
+		// A row that was not waiting at the start does not stop on limit or
+		// on an ending other than completed.
+		{name: "not_waiting_row_limit", target: rv, waiting: []ReviewProfile{ProfileSourcery}, round: reviewRound(judgeNoMention, unreadableRow(ProfileCodeRabbit, UnreadableLimit), judgeRow(ProfileSourcery, RequestWaiting, 0, 2)), want: decideAgain},
+		{name: "not_waiting_row_rate_limited", target: rv, waiting: []ReviewProfile{ProfileSourcery}, round: bothRows(RequestRateLimited, RequestWaiting), want: decideAgain},
+
+		// Rule 3: a return of one of ci-checks and list comes before a retry
+		// of the other, and of two returns stop-result, head-changed, and
+		// new-thread come first in that order.
+		{name: "ci_return_before_list_retry", target: ci, round: withList(ciRound(ghci.StateUnreadable, ghci.UnreadableHeadChanged, 0), listGHFailure), want: decideReturn(WaitReturnHeadChanged)},
+		{name: "list_return_before_ci_retry", target: ci, round: withList(ciCallFails(), nil, 0), want: decideReturn(WaitReturnNewThread)},
+		{name: "list_stop_before_ci_retry", target: ci, round: withList(ciCallFails(), ErrResponseRejected), want: stop},
+		{name: "ci_stop_before_new_thread", target: ci, round: withList(ciRound(ghci.StateUnreadable, ghci.UnreadableRejected, 0), nil, 0), want: stop},
+		{name: "list_stop_before_head_changed", target: ci, round: withList(ciRound(ghci.StateUnreadable, ghci.UnreadableHeadChanged, 0), ErrResponseRejected), want: stop},
+		{name: "head_changed_before_new_thread", target: ci, round: withList(ciRound(ghci.StateUnreadable, ghci.UnreadableHeadChanged, 0), nil, 0), want: decideReturn(WaitReturnHeadChanged)},
+		// Rule 4 only after rule 3 says nothing, and before rule 5.
+		{name: "ci_retry_before_head_stop", target: ci, round: withHead(ciCallFails(), HeadMatchUndecided, HeadMatchReasonNoItemHead), want: decideAgain},
+		{name: "ci_head_stop_before_finished", target: ci, round: withHead(ciPassed(), HeadMatchUndecided, HeadMatchReasonNoItemHead), want: stop},
+		// A finished CI waits while the list read is retried.
+		{name: "ci_finished_list_retry", target: ci, round: withList(ciPassed(), listGHFailure), want: decideAgain},
+		{name: "ci_new_thread_before_finished", target: ci, round: withList(ciPassed(), nil, 0), want: decideReturn(WaitReturnNewThread)},
+	} {
+		if got := tc.run(t); got != tc.want {
+			t.Errorf("%s: decision = %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// judgeStep is one round of a sequence: the in-call time added before it,
+// the round, the decision, and, for a chosen-review wait given
+// --posted-request, the posted request's state after it.
+type judgeStep struct {
+	add    time.Duration
+	round  WaitRound
+	lists  WaitLists
+	want   WaitDecision
+	posted waitPosted
+}
+
+func runSteps(t *testing.T, name string, s *WaitState, steps []judgeStep) {
+	t.Helper()
+	for i, step := range steps {
+		s.AddElapsed(step.add)
+		if got := JudgeWaitRound(s, step.round, step.lists); got != step.want {
+			t.Errorf("%s: round %d: decision = %+v, want %+v", name, i, got, step.want)
+		}
+		if s.stateBinding.posted() && s.statePosted != step.posted {
+			t.Errorf("%s: round %d: posted state = %s, want %s", name, i, waitPostedNames[s.statePosted], waitPostedNames[step.posted])
+		}
+	}
+}
+
+// TestJudgeWaitRoundPostedRequest checks a chosen-review wait given
+// --posted-request: the end rule of a wait without it does not apply, a
+// replacement read earlier comes before the end and before a new mention,
+// and the posted request's state changes only in the rounds that may change
+// it.
+func TestJudgeWaitRoundPostedRequest(t *testing.T) {
+	t.Parallel()
+	mentioned := mentionsOK(judgeMention(judgeBotURL, false, true))
+	read, unread, replaced := waitPostedRead, waitPostedUnread, waitPostedReplaced
+	for _, tc := range []struct {
+		name  string
+		steps []judgeStep
+	}{
+		{"before_the_request_appears", []judgeStep{
+			{round: chosenRound(judgeNoMention, RequestNone, 0), want: decideAgain, posted: unread},
+			{round: chosenRound(judgeNoMention, RequestCompleted, judgeOtherID), want: decideAgain, posted: unread},
+			{round: chosenRound(judgeNoMention, RequestWaiting, judgePostedID), want: decideAgain, posted: read},
+			{round: chosenRound(judgeNoMention, RequestCompleted, judgePostedID), want: decideReturn(WaitReturnFinished), posted: read},
+		}},
+		{"replaced", []judgeStep{
+			{round: chosenRound(judgeNoMention, RequestWaiting, judgePostedID), want: decideAgain, posted: read},
+			{round: chosenRound(judgeNoMention, RequestNone, 0), want: decideReturn(WaitReturnRequestReplaced), posted: replaced},
+		}},
+		{"replaced_in_a_mention_round", []judgeStep{
+			{round: chosenRound(judgeNoMention, RequestWaiting, judgePostedID), want: decideAgain, posted: read},
+			{round: chosenRound(mentioned, RequestCompleted, judgeOtherID), want: decideReturn(WaitReturnMention), posted: replaced},
+		}},
+		// None of these rounds may read the posted request, whatever request
+		// it holds, so the round after them ends the wait.
+		{"rounds_that_do_not_update", []judgeStep{
+			{round: chosenRound(judgeNoMention, RequestWaiting, judgePostedID), want: decideAgain, posted: read},
+			{round: reviewRound(judgeNoMention, unreadableRow(ProfileSourcery, UnreadableCall)), want: decideAgain, posted: read},
+			{round: reviewRound(judgeNoMention, unreadableRow(ProfileSourcery, UnreadableRejected)), want: decideReturn(WaitReturnStopResult), posted: read},
+			{round: reviewRound(judgeNoMention, unreadableRow(ProfileSourcery, UnreadableLimit)), want: decideReturn(WaitReturnStopResult), posted: read},
+			{round: chosenRound(mentionsFail(UnreadableCall), RequestNone, 0), want: decideAgain, posted: read},
+			{round: withHead(chosenRound(judgeNoMention, RequestWaiting, judgeOtherID), HeadMatchUndecided, HeadMatchReasonBaseCallFailed), want: decideAgain, posted: read},
+			{round: withHead(chosenRound(judgeNoMention, RequestWaiting, judgeOtherID), HeadMatchDiffered, HeadMatchReasonReviewStateHead), want: decideAtOnce, posted: read},
+			{round: chosenRound(judgeNoMention, RequestCompleted, judgePostedID), want: decideReturn(WaitReturnFinished), posted: read},
+		}},
+		{"retry_does_not_read", []judgeStep{
+			{round: chosenRound(mentionsFail(UnreadableCall), RequestWaiting, judgePostedID), want: decideAgain, posted: unread},
+		}},
+	} {
+		runSteps(t, tc.name, judgeState(t, WaitTargetChosenReview, true), tc.steps)
+	}
+
+	// A replacement read in a round that returned mention is carried by the
+	// token: the continuation's first round returns request-replaced even
+	// when the request is the posted one again, its row has completed, and a
+	// new mention appears.
+	s := judgeState(t, WaitTargetChosenReview, true)
+	runSteps(t, "carried", s, []judgeStep{
+		{round: chosenRound(judgeNoMention, RequestWaiting, judgePostedID), want: decideAgain, posted: read},
+		{round: chosenRound(mentioned, RequestNone, 0), want: decideReturn(WaitReturnMention), posted: replaced},
+	})
+	cont, err := DecodeWaitState(mustToken(t, *s), s.stateBinding, testWaitStart)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := mentionsOK(judgeMention(judgeOtherURL, false, true))
+	if got := JudgeWaitRound(&cont, chosenRound(other, RequestCompleted, judgePostedID), approvedURLs(t, judgeBotURL)); got != decideReturn(WaitReturnRequestReplaced) {
+		t.Errorf("continuation: decision = %+v, want request-replaced", got)
+	}
+}
+
+// TestJudgeWaitRoundLimits checks each whole-wait limit just before and at
+// its bound, the streaks that count toward it, its order, and that a limit
+// is a reason only for a round that meets no return rule.
+func TestJudgeWaitRoundLimits(t *testing.T) {
+	t.Parallel()
+	const ms = time.Millisecond
+	ci, rv, ch := WaitTargetCI, WaitTargetReviews, WaitTargetChosenReview
+	ciOverall := decideLimit(WaitLimitCIOverall, WaitLimitItemNone, ProfileUnknown)
+	noSuites := decideLimit(WaitLimitNoSuites, WaitLimitItemNone, ProfileUnknown)
+	absent := decideLimit(WaitLimitRequestAbsent, WaitLimitItemNone, ProfileUnknown)
+	callFailed := func(item WaitLimitItem, p ReviewProfile) WaitDecision {
+		return decideLimit(WaitLimitCallFailed, item, p)
+	}
+	waitingBoth := reviewRound(judgeNoMention, judgeRow(ProfileCodeRabbit, RequestWaiting, 0, 1), judgeRow(ProfileSourcery, RequestWaiting, 0, 2))
+	sourceryFails := reviewRound(judgeNoMention, judgeRow(ProfileCodeRabbit, RequestWaiting, 0, 1), unreadableRow(ProfileSourcery, UnreadableCall))
+	baseFails := withHead(waitingBoth, HeadMatchUndecided, HeadMatchReasonBaseCallFailed)
+	reached := map[WaitTarget]map[WaitLimit]struct{}{}
+	for _, tc := range []struct {
+		name   string
+		target WaitTarget
+		posted bool
+		steps  []judgeStep
+	}{
+		{"ci_overall", ci, false, []judgeStep{
+			{add: waitCIOverallLimit - ms, round: ciPending(), want: decideAgain},
+			{add: ms, round: ciCallFails(), want: decideAgain}, // the last read is not a pending one with suites
+			{round: ciNoSuites(), want: decideAgain},
+			{round: ciPending(), want: ciOverall},
+		}},
+		{"no_suites", ci, false, []judgeStep{
+			{round: ciNoSuites(), want: decideAgain},
+			{add: 3 * time.Minute, round: ciCallFails(), want: decideAgain}, // a retry keeps the streak
+			{add: 2*time.Minute - ms, round: ciNoSuites(), want: decideAgain},
+			{add: ms, round: ciNoSuites(), want: noSuites},
+		}},
+		{"no_suites_ends_on_suites", ci, false, []judgeStep{
+			{round: ciNoSuites(), want: decideAgain},
+			{add: 4 * time.Minute, round: ciPending(), want: decideAgain},
+			{add: 4 * time.Minute, round: ciNoSuites(), want: decideAgain},
+		}},
+		// The list streak runs through the rounds that do not read list, and
+		// each item counts its own streak.
+		{"list_call_failed", ci, false, []judgeStep{
+			{round: withList(ciCallFails(), listGHFailure), want: decideAgain},
+			{add: 10 * time.Minute, round: ciPending(), want: decideAgain},
+			{add: 5*time.Minute - ms, round: ciPending(), want: decideAgain},
+			{add: ms, round: ciPending(), want: callFailed(WaitLimitItemList, ProfileUnknown)},
+		}},
+		{"ci_checks_call_failed", ci, false, []judgeStep{
+			{round: withList(ciCallFails(), nil), want: decideAgain},
+			{add: waitCallFailedLimit - ms, round: withList(ciCallFails(), nil), want: decideAgain},
+			{add: ms, round: ciCallFails(), want: callFailed(WaitLimitItemCIChecks, ProfileUnknown)},
+		}},
+		{"ci_streak_ends_on_a_read", ci, false, []judgeStep{
+			{round: ciCallFails(), want: decideAgain},
+			{add: 10 * time.Minute, round: ciPending(), want: decideAgain},
+			{add: time.Minute, round: ciCallFails(), want: decideAgain},
+			{add: 10 * time.Minute, round: ciCallFails(), want: decideAgain},
+		}},
+		{"mentions_call_failed", rv, false, []judgeStep{
+			{round: reviewRound(mentionsFail(UnreadableCall), waitingBoth.ReviewStates...), want: decideAgain},
+			{add: waitCallFailedLimit - ms, round: reviewRound(mentionsFail(UnreadableCall), waitingBoth.ReviewStates...), want: decideAgain},
+			{add: ms, round: reviewRound(mentionsFail(UnreadableCall), waitingBoth.ReviewStates...), want: callFailed(WaitLimitItemMentions, ProfileUnknown)},
+		}},
+		// A row's streak is counted even in the rounds a mention retry
+		// decides, and the limit names its row.
+		{"row_call_failed", rv, false, []judgeStep{
+			{round: sourceryFails, want: decideAgain},
+			{add: 10 * time.Minute, round: reviewRound(mentionsFail(UnreadableCall), sourceryFails.ReviewStates...), want: decideAgain},
+			{add: 5 * time.Minute, round: sourceryFails, want: callFailed(WaitLimitItemReviewState, ProfileSourcery)},
+		}},
+		{"base_head_call_failed", rv, false, []judgeStep{
+			{round: baseFails, want: decideAgain},
+			{add: waitCallFailedLimit, round: baseFails, want: callFailed(WaitLimitItemBaseHead, ProfileUnknown)},
+		}},
+		{"request_absent", ch, true, []judgeStep{
+			{add: waitRequestAbsentLimit - ms, round: chosenRound(judgeNoMention, RequestNone, 0), want: decideAgain},
+			{add: ms, round: reviewRound(judgeNoMention, unreadableRow(ProfileSourcery, UnreadableCall)), want: decideAgain, posted: waitPostedUnread},
+			{round: chosenRound(judgeNoMention, RequestCompleted, judgeOtherID), want: absent},
+		}},
+		{"request_absent_not_after_read", ch, true, []judgeStep{
+			{round: chosenRound(judgeNoMention, RequestWaiting, judgePostedID), want: decideAgain, posted: waitPostedRead},
+			{add: time.Hour, round: chosenRound(judgeNoMention, RequestWaiting, judgePostedID), want: decideAgain, posted: waitPostedRead},
+		}},
+		// Rounds read again at once: three in a row, then after the
+		// interval; a limit reached in them returns.
+		{"at_once_rounds", ch, true, []judgeStep{
+			{round: withHead(chosenRound(judgeNoMention, RequestNone, 0), HeadMatchDiffered, HeadMatchReasonReviewStateHead), want: decideAtOnce},
+			{round: withHead(chosenRound(judgeNoMention, RequestNone, 0), HeadMatchDiffered, HeadMatchReasonReviewStateHead), want: decideAtOnce},
+			{round: withHead(chosenRound(judgeNoMention, RequestNone, 0), HeadMatchDiffered, HeadMatchReasonReviewStateHead), want: decideAtOnce},
+			{round: withHead(chosenRound(judgeNoMention, RequestNone, 0), HeadMatchDiffered, HeadMatchReasonReviewStateHead), want: decideAgain},
+			{round: chosenRound(judgeNoMention, RequestNone, 0), want: decideAgain},
+			{round: withHead(chosenRound(judgeNoMention, RequestNone, 0), HeadMatchDiffered, HeadMatchReasonReviewStateHead), want: decideAtOnce},
+			{add: waitRequestAbsentLimit, round: withHead(chosenRound(judgeNoMention, RequestNone, 0), HeadMatchDiffered, HeadMatchReasonReviewStateHead), want: absent},
+		}},
+		// The order of the limits, and a limit only when no rule returns.
+		{"ci_overall_before_call_failed", ci, false, []judgeStep{
+			{round: withList(ciPending(), listGHFailure), want: decideAgain},
+			{add: waitCIOverallLimit, round: ciPending(), want: ciOverall},
+		}},
+		{"no_suites_before_call_failed", ci, false, []judgeStep{
+			{round: withList(ciNoSuites(), listGHFailure), want: decideAgain},
+			{add: waitCallFailedLimit, round: ciNoSuites(), want: noSuites},
+		}},
+		{"call_failed_before_request_absent", ch, true, []judgeStep{
+			{round: chosenRound(mentionsFail(UnreadableCall), RequestNone, 0), want: decideAgain},
+			{add: waitCallFailedLimit, round: chosenRound(mentionsFail(UnreadableCall), RequestNone, 0), want: callFailed(WaitLimitItemMentions, ProfileUnknown)},
+		}},
+		{"return_before_limit", ci, false, []judgeStep{
+			{round: ciNoSuites(), want: decideAgain},
+			{add: waitCIOverallLimit, round: withList(ciNoSuites(), nil, 0), want: decideReturn(WaitReturnNewThread)},
+			{round: ciPassed(), want: decideReturn(WaitReturnFinished)},
+		}},
+	} {
+		s := judgeState(t, tc.target, tc.posted)
+		if tc.target == WaitTargetReviews {
+			*s = NewWaitState(s.stateBinding, testWaitStart, judgeBothRows)
+		}
+		runSteps(t, tc.name, s, tc.steps)
+		for _, step := range tc.steps {
+			if step.want.Next != WaitNextReturn || step.want.Return != WaitReturnWaitLimit {
+				continue
+			}
+			if !slices.Contains(tc.target.Limits(), step.want.Limit) {
+				t.Errorf("%s: limit %v not among the target's Limits", tc.name, step.want.Limit)
+			}
+			if reached[tc.target] == nil {
+				reached[tc.target] = map[WaitLimit]struct{}{}
+			}
+			reached[tc.target][step.want.Limit] = struct{}{}
+		}
+	}
+	for _, target := range WaitTargets() {
+		for _, l := range target.Limits() {
+			if _, ok := reached[target][l]; !ok {
+				t.Errorf("target %d: no sequence reaches %v", target, l)
+			}
+		}
 	}
 }

@@ -247,6 +247,7 @@ var restrictedFields = map[string]restrictedField{
 	"statePosted":    {typeName: "WaitState", accessors: waitStateAccessors},
 	"stateListRead":  {typeName: "WaitState", accessors: waitStateAccessors},
 	"stateSinceList": {typeName: "WaitState", accessors: waitStateAccessors},
+	"stateAtOnce":    {typeName: "WaitState", accessors: waitStateAccessors},
 	"bindDigest": {
 		typeName: "WaitBinding",
 		accessors: map[string]struct{}{
@@ -262,21 +263,35 @@ var restrictedFields = map[string]restrictedField{
 		typeName:  "WaitBinding",
 		accessors: map[string]struct{}{"NewWaitBinding": {}, "WaitBinding.reviews": {}},
 	},
+	"bindPostedID": {
+		typeName:  "WaitBinding",
+		accessors: map[string]struct{}{"NewWaitBinding": {}, "WaitBinding.postedID": {}},
+	},
 }
 
 // waitStateAccessors are the functions that may read or write a field of
-// WaitState: its two constructors and its methods.
+// WaitState: its two constructors, its methods, and JudgeWaitRound.
 var waitStateAccessors = map[string]struct{}{
-	"NewWaitState":              {},
-	"DecodeWaitState":           {},
-	"WaitState.usable":          {},
-	"WaitState.AddElapsed":      {},
-	"WaitState.streaks":         {},
-	"WaitState.ListDue":         {},
-	"WaitState.Token":           {},
-	"WaitState.readPayload":     {},
-	"WaitState.readStreaks":     {},
-	"WaitState.parseRowStreaks": {},
+	"NewWaitState":                {},
+	"DecodeWaitState":             {},
+	"WaitState.usable":            {},
+	"WaitState.AddElapsed":        {},
+	"WaitState.streaks":           {},
+	"WaitState.ListDue":           {},
+	"WaitState.Token":             {},
+	"WaitState.readPayload":       {},
+	"WaitState.readStreaks":       {},
+	"WaitState.parseRowStreaks":   {},
+	"JudgeWaitRound":              {},
+	"WaitState.roundShapeValid":   {},
+	"WaitState.rowIndex":          {},
+	"WaitState.updateStreaks":     {},
+	"WaitState.judgeRules":        {},
+	"WaitState.judgeRows":         {},
+	"WaitState.updatePosted":      {},
+	"WaitState.judgeReviewsDone":  {},
+	"WaitState.reachedLimit":      {},
+	"WaitState.callFailedStreaks": {},
 }
 
 // restrictedFieldOwners names the types whose declarations own a field in
