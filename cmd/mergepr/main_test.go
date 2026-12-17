@@ -33,17 +33,10 @@ func TestParseRequiresProtocol(t *testing.T) {
 	const commit = "0123456789abcdef0123456789abcdef01234567"
 	const other = "4444444444444444444444444444444444444444"
 	bases := map[string][]string{
-		"prepare":           {"prepare", "--protocol", p, "42"},
-		"prepare current":   {"prepare", "--protocol", p},
-		"paragraph":         {"paragraph", "--protocol", p, "--state", "s"},
-		"paragraph dropped": {"paragraph", "--protocol", p, "--state", "s", "--drop", "1:disputed", "--drop", "2:reverted", "--drop-rejected", commit + ":3"},
-		"check-body":        {"check-body", "--protocol", p, "--state", "s", "--subject-file", "j", "--body-file", "b"},
-		"check-body dropped": {
-			"check-body", "--protocol", p, "--state", "s", "--subject-file", "j", "--body-file", "b",
-			"--drop", "1:disputed", "--drop-rejected", commit + ":3", "--drop-rejected", commit + ":4",
-		},
-		"build-body":     {"build-body", "--protocol", p, "--state", "s", "--subject-file", "j", "--summary-file", "m", "--tail-file", "t"},
-		"build-body alt": {"build-body", "--protocol", p, "--state", "s", "--subject-file", "j", "--summary-file", "m", "--alt-summary-file", "a", "--tail-file", "t"},
+		"prepare":         {"prepare", "--protocol", p, "42"},
+		"prepare current": {"prepare", "--protocol", p},
+		"build-body":      {"build-body", "--protocol", p, "--state", "s", "--subject-file", "j", "--summary-file", "m", "--tail-file", "t"},
+		"build-body alt":  {"build-body", "--protocol", p, "--state", "s", "--subject-file", "j", "--summary-file", "m", "--alt-summary-file", "a", "--tail-file", "t"},
 		"build-body dropped": {
 			"build-body", "--protocol", p, "--state", "s", "--subject-file", "j", "--summary-file", "m", "--tail-file", "t",
 			"--drop", "1:disputed", "--drop-rejected", commit + ":3", "--drop-rejected", commit + ":4",
@@ -94,9 +87,6 @@ func TestParseRequiresProtocol(t *testing.T) {
 		// subcommand that takes none.
 		// The value forms are mergepr's own tests (TestParseDrop,
 		// TestParseRejectedDrop); one row per flag shows each is wired.
-		extend("paragraph", "--drop", "1:removed"),
-		extend("paragraph", "--drop-rejected", commit),
-		extend("paragraph", "--drop", "1:disputed", "--drop", "1:reverted"),
 		extend("prepare current", "--drop", "1:disputed"),
 		extend("cleanup", "--drop", "1:disputed"),
 		extend("cleanup", "--drop-rejected", commit+":3"),
@@ -135,11 +125,6 @@ func TestParseRequiresProtocol(t *testing.T) {
 		extend("merge", "--alt-summary-file", "a"),
 		extend("prepare current", "--summary-file", "m"),
 		// The other shapes.
-		extend("paragraph", "43"),
-		extend("paragraph", "--subject-file", "j"),
-		extend("paragraph", "--body-file", "b"),
-		extend("check-body", "43"),
-		slices.Clone(bases["check-body"][:len(bases["check-body"])-2]),
 		extend("prepare", "43"),
 		extend("merge", "43"),
 		extend("cleanup", "43"),
@@ -173,7 +158,6 @@ func TestParseRequiresProtocol(t *testing.T) {
 		flagged(bases["mergemain-push"], "--head-branch", "feature/foo"),
 		slices.Clone(bases["mergemain-push"][:len(bases["mergemain-push"])-1]),
 		slices.Clone(bases["merge"][:len(bases["merge"])-2]),
-		slices.Clone(bases["paragraph"][:3]),
 		slices.Clone(bases["cleanup"][:3]),
 		append([]string{"status"}, bases["cleanup"][1:]...),
 	}
