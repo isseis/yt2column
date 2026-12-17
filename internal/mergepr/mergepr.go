@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -46,6 +47,11 @@ const (
 
 	correctionsFileName = "corrections.txt"
 	paragraphFileName   = "paragraph.txt"
+
+	// The body files build-body writes. The names differ from bodyFileName,
+	// which holds the PR's description.
+	messageBodyFileName    = "message-body.txt"
+	messageAltBodyFileName = "message-body-alt.txt"
 
 	// markerContent is written to markerFileName so removal can tell a directory
 	// Prepare created from one that merely shares its name prefix.
@@ -247,14 +253,48 @@ var removeAllDir = os.RemoveAll
 // CI, and writes the state and drafting material into a fresh directory inside
 // the active worktree, so the material stays within the checkout rather than in
 // a shared temporary directory.
-func (t *Tool) Prepare(ctx context.Context, prArg string) (prepared Prepared, err error) {
+func (t *Tool) Prepare(ctx context.Context, prArg string) (Prepared, error) {
+	prepared, _, err := t.prepare(ctx, prArg)
+	return prepared, err
+}
+
+// Reprepare removes the preparation previousStatePath names, with the checks
+// Discard applies, before it reads the PR, then prepares as Prepare does.
+// Contract: a previous preparation that cannot be removed stops it before
+// gh is called and before a new work directory exists, with an error that
+// wraps errPreviousNotDiscarded; once the previous one is removed, a stop of
+// the preparation is returned as a *PreviousDiscardedError that names the
+// removed directory and, when the new directory could not be removed, that
+// one too.
+func (t *Tool) Reprepare(ctx context.Context, prArg, previousStatePath string) (Prepared, error) {
+	state, err := loadState(previousStatePath)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			err = fmt.Errorf("previous state file not found: %w", err)
+		}
+		return Prepared{}, fmt.Errorf("%w: %w", errPreviousNotDiscarded, err)
+	}
+	removed, err := discardWorkDir(state, previousStatePath)
+	if err != nil {
+		return Prepared{}, fmt.Errorf("%w: %w", errPreviousNotDiscarded, err)
+	}
+	prepared, left, err := t.prepare(ctx, prArg)
+	if err != nil {
+		return Prepared{}, &PreviousDiscardedError{Dir: removed, LeftDir: left, Err: err}
+	}
+	return prepared, nil
+}
+
+// prepare is Prepare's work. When it stops after creating the work directory
+// and cannot remove it, it also returns that directory as leftDir.
+func (t *Tool) prepare(ctx context.Context, prArg string) (prepared Prepared, leftDir string, err error) {
 	args := []string{"pr", "view"}
 	if prArg != "" {
 		args = append(args, prArg)
 	}
 	out, err := t.gh(ctx, append(args, "--json", prViewFields)...)
 	if err != nil {
-		return Prepared{}, fmt.Errorf("read PR: %w", err)
+		return Prepared{}, "", fmt.Errorf("read PR: %w", err)
 	}
 	var pr struct {
 		State
@@ -262,50 +302,50 @@ func (t *Tool) Prepare(ctx context.Context, prArg string) (prepared Prepared, er
 		Body    string `json:"body"`
 	}
 	if err := json.Unmarshal(out, &pr); err != nil {
-		return Prepared{}, fmt.Errorf("parse PR: %w", err)
+		return Prepared{}, "", fmt.Errorf("parse PR: %w", err)
 	}
 	if pr.PRState != openState {
-		return Prepared{}, fmt.Errorf("%w: state is %s", errPRNotOpen, pr.PRState)
+		return Prepared{}, "", fmt.Errorf("%w: state is %s", errPRNotOpen, pr.PRState)
 	}
 	state := pr.State
 	if _, err := t.git(ctx, "fetch", "origin"); err != nil {
-		return Prepared{}, fmt.Errorf("fetch origin: %w", err)
+		return Prepared{}, "", fmt.Errorf("fetch origin: %w", err)
 	}
 	// The protocol check runs before CI is awaited, so a number conflict shows
 	// at once, and before the work directory exists, so a stop leaves nothing.
 	summary, err := t.checkProtocol(ctx, state.HeadRefOID, state.BaseRefName)
 	if err != nil {
-		return Prepared{}, err
+		return Prepared{}, "", err
 	}
 	if err := t.waitChecks(ctx, state); err != nil {
-		return Prepared{}, err
+		return Prepared{}, "", err
 	}
 	// The number check runs after CI, which can take minutes, so it sees the
 	// newest origin it can before the merge question, and before the work
 	// directory exists, so a stop leaves nothing.
 	if err := t.checkNumbers(ctx, state); err != nil {
-		return Prepared{}, err
+		return Prepared{}, "", err
 	}
 	material, err := t.readMaterial(ctx, state)
 	if err != nil {
-		return Prepared{}, err
+		return Prepared{}, "", err
 	}
 	gitDir, err := t.git(ctx, "rev-parse", "--absolute-git-dir")
 	if err != nil {
-		return Prepared{}, fmt.Errorf("find the git directory: %w", err)
+		return Prepared{}, "", fmt.Errorf("find the git directory: %w", err)
 	}
 	workRoot, err := t.git(ctx, "rev-parse", "--show-toplevel")
 	if err != nil {
-		return Prepared{}, fmt.Errorf("find the worktree root: %w", err)
+		return Prepared{}, "", fmt.Errorf("find the worktree root: %w", err)
 	}
 	base := workDirBase(outputLine(workRoot), outputLine(gitDir))
 	// The dir: and state: output records are line-oriented, so a path holding a line break cannot be reported unambiguously.
 	if strings.ContainsAny(base, "\r\n") {
-		return Prepared{}, fmt.Errorf("%w: %q", errUnprintablePath, base)
+		return Prepared{}, "", fmt.Errorf("%w: %q", errUnprintablePath, base)
 	}
 	dir, err := os.MkdirTemp(base, workDirPrefix)
 	if err != nil {
-		return Prepared{}, fmt.Errorf("create work directory: %w", err)
+		return Prepared{}, "", fmt.Errorf("create work directory: %w", err)
 	}
 	// A failed write must not leave a persistent directory inside the checkout,
 	// and without a complete state.json the operator could not run discard on it.
@@ -315,13 +355,14 @@ func (t *Tool) Prepare(ctx context.Context, prArg string) (prepared Prepared, er
 				// Name the directory Prepare is returning an error with, so the
 				// operator can find and discard the partial preparation.
 				err = fmt.Errorf("%w; remove work directory %s: %w", err, dir, rmErr)
+				leftDir = dir
 			}
 		}
 	}()
 	state.WorkDir = dir
 	stateOut, err := json.MarshalIndent(state, "", "  ")
 	if err != nil {
-		return Prepared{}, fmt.Errorf("encode state: %w", err)
+		return Prepared{}, "", fmt.Errorf("encode state: %w", err)
 	}
 	files := map[string][]byte{
 		stateFileName:  append(stateOut, '\n'),
@@ -335,10 +376,10 @@ func (t *Tool) Prepare(ctx context.Context, prArg string) (prepared Prepared, er
 	}
 	for name, data := range files {
 		if err := writeFile(filepath.Join(dir, name), data, fileMode); err != nil {
-			return Prepared{}, fmt.Errorf("write %s: %w", name, err)
+			return Prepared{}, "", fmt.Errorf("write %s: %w", name, err)
 		}
 	}
-	return Prepared{State: state, Dir: dir, ProtocolCheck: summary.String(), Accepted: len(material.corrections.Accepted), Rejected: material.corrections.Rejected}, nil
+	return Prepared{State: state, Dir: dir, ProtocolCheck: summary.String(), Accepted: len(material.corrections.Accepted), Rejected: material.corrections.Rejected}, "", nil
 }
 
 // material is what Prepare reads for drafting: the commit log, the diff
@@ -394,7 +435,7 @@ func (t *Tool) Paragraph(ctx context.Context, statePath string, drops Drops) (st
 	if err != nil {
 		return "", 0, err
 	}
-	block, err := correctionParagraph(ctx, t.corrections, state.BaseRefName, state.HeadRefOID, drops)
+	block, err := expectedBlock(ctx, t.corrections, state.BaseRefName, state.HeadRefOID, drops)
 	if err != nil {
 		return "", 0, err
 	}
@@ -427,6 +468,232 @@ func (t *Tool) CheckBody(ctx context.Context, statePath, subjectPath, bodyPath s
 		return 0, err
 	}
 	return len(block), nil
+}
+
+// removeFile and createBodyFile are variables only so a test can force a
+// failure of the removal of a body file, or place a link before the exclusive
+// creation; production always uses os.Remove and an exclusive create with
+// fileMode. Contract of createBodyFile: it creates path only when nothing
+// (a symbolic link included) is there, and never follows a link.
+var (
+	removeFile     = os.Remove
+	createBodyFile = func(path string) (*os.File, error) {
+		return os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fileMode) //nolint:gosec // path is a fixed name inside the checked work directory
+	}
+)
+
+// BuildInputs names the files build-body reads. AltSummaryPath is empty when
+// only one version of the body is built.
+type BuildInputs struct {
+	SubjectPath    string
+	SummaryPath    string
+	AltSummaryPath string
+	TailPath       string
+}
+
+// BuiltBody is what BuildBody wrote: the absolute path of each version's body
+// file (AltPath empty when no alternative summary was given) and the number
+// of lines of the correction block.
+type BuiltBody struct {
+	Path    string
+	AltPath string
+	Lines   int
+}
+
+// bodyVersionInput is one version of the body: its summary and the file it
+// is written to.
+type bodyVersionInput struct {
+	version BodyVersion
+	summary []byte
+	path    string
+}
+
+// BuildBody builds each version of the squash body from its parts and the
+// correction block, checks each against the subject, and writes the body
+// files into the prepared work directory only when every version passes.
+// Contract, in this order: it reads the state file and checks the work
+// directory (a stop here reads only the state file and writes and removes
+// nothing); it then
+// removes both body files, so no stop after this point leaves the previous
+// call's body to be used; it reads the subject and the parts and judges
+// their form and paths; it reads the range's correction lines from git once;
+// it checks every version; and it creates the body files exclusively,
+// removing the ones it created if a later one fails. It runs no command but
+// git through the correction reading and touches no network.
+func (t *Tool) BuildBody(ctx context.Context, statePath string, in BuildInputs, drops Drops) (BuiltBody, error) {
+	state, err := loadState(statePath)
+	if err != nil {
+		return BuiltBody{}, err
+	}
+	dir, err := checkWorkDir(state, statePath)
+	if err != nil {
+		return BuiltBody{}, err
+	}
+	bodyPath := filepath.Join(dir, messageBodyFileName)
+	altBodyPath := filepath.Join(dir, messageAltBodyFileName)
+	// The links are found before the body files are removed: a part that is
+	// a hard link to one would otherwise still hold the previous call's body.
+	pathErr := outputPathProblems(in, bodyPath, altBodyPath)
+	if err := removeBodyFiles(bodyPath, altBodyPath); err != nil {
+		return BuiltBody{}, err
+	}
+	if pathErr != nil {
+		return BuiltBody{}, pathErr
+	}
+	subject, err := readSubject(in.SubjectPath)
+	if err != nil {
+		return BuiltBody{}, err
+	}
+	summary, err := readPart("summary", in.SummaryPath)
+	if err != nil {
+		return BuiltBody{}, err
+	}
+	var alt []byte
+	hasAlt := in.AltSummaryPath != ""
+	if hasAlt {
+		if alt, err = readPart("alt-summary", in.AltSummaryPath); err != nil {
+			return BuiltBody{}, err
+		}
+	}
+	tail, err := readPart("tail", in.TailPath)
+	if err != nil {
+		return BuiltBody{}, err
+	}
+	if err := checkBodyPartForms(summary, alt, hasAlt, tail); err != nil {
+		return BuiltBody{}, err
+	}
+	block, err := expectedBlock(ctx, t.corrections, state.BaseRefName, state.HeadRefOID, drops)
+	if err != nil {
+		return BuiltBody{}, err
+	}
+	versions := []bodyVersionInput{{VersionBody, summary, bodyPath}}
+	if hasAlt {
+		versions = append(versions, bodyVersionInput{VersionAltBody, alt, altBodyPath})
+	}
+	bodies := make([][]byte, len(versions))
+	var mismatched BodyMismatchError
+	for i, v := range versions {
+		bodies[i] = assembleBody(v.summary, block, tail)
+		err := checkAgainstBlock(ctx, t.corrections, block, []byte(subject), bodies[i])
+		if mismatch, ok := errors.AsType[*CorrectionMismatchError](err); ok {
+			mismatched.Versions = append(mismatched.Versions, VersionMismatch{Version: v.version, Mismatch: mismatch})
+			continue
+		}
+		if err != nil {
+			// git could not be read: the other versions are not checked.
+			return BuiltBody{}, err
+		}
+	}
+	if len(mismatched.Versions) > 0 {
+		return BuiltBody{}, &mismatched
+	}
+	if err := writeBodyFiles(versions, bodies); err != nil {
+		return BuiltBody{}, err
+	}
+	built := BuiltBody{Path: bodyPath, Lines: len(block)}
+	if hasAlt {
+		built.AltPath = altBodyPath
+	}
+	return built, nil
+}
+
+// readPart reads a part file; name says which part in the error.
+func readPart(name, path string) ([]byte, error) {
+	data, err := os.ReadFile(path) //nolint:gosec // an operator-supplied path
+	if err != nil {
+		return nil, fmt.Errorf("read %s file: %w", name, err)
+	}
+	return data, nil
+}
+
+// removeBodyFiles removes the two body files, skipping one that is not
+// there, and tries both even when the first fails. A failure names each file
+// it could not remove.
+func removeBodyFiles(paths ...string) error {
+	var errs []error
+	for _, path := range paths {
+		if err := removeFile(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, fmt.Errorf("remove previous body file %s: %w", path, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// writeBodyFiles creates each version's file exclusively and writes its body.
+// Contract: when a create or a write fails, it removes the files this call
+// created (by what it created, never by a name that failed to be created
+// because something was already there) and reports each file it could not
+// remove.
+func writeBodyFiles(versions []bodyVersionInput, bodies [][]byte) error {
+	var created []string
+	fail := func(err error) error {
+		errs := []error{err}
+		for _, path := range created {
+			if rmErr := removeFile(path); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
+				errs = append(errs, fmt.Errorf("remove body file %s: %w", path, rmErr))
+			}
+		}
+		return errors.Join(errs...)
+	}
+	for i, v := range versions {
+		f, err := createBodyFile(v.path)
+		if err != nil {
+			return fail(fmt.Errorf("create %s: %w", v.path, err))
+		}
+		created = append(created, v.path)
+		_, werr := f.Write(bodies[i])
+		cerr := f.Close()
+		if err := errors.Join(werr, cerr); err != nil {
+			return fail(fmt.Errorf("write %s: %w", v.path, err))
+		}
+	}
+	return nil
+}
+
+// outputPathProblems returns a *BodyPartError for each of the subject and the
+// parts whose path is one of the two body files, and for an alternative
+// summary whose path is the summary's, or nil. A path is the same by its
+// absolute, cleaned spelling or when os.SameFile says both name one file (a
+// symbolic or hard link, or another spelling on a case-insensitive file
+// system). A path that cannot be statted is not the same here: reading it
+// fails later with the OS's error.
+func outputPathProblems(in BuildInputs, bodyPath, altBodyPath string) error {
+	var problems bodyPartProblems
+	for _, part := range []struct {
+		part BodyPart
+		path string
+	}{{PartSubject, in.SubjectPath}, {PartSummary, in.SummaryPath}, {PartAltSummary, in.AltSummaryPath}, {PartTail, in.TailPath}} {
+		if part.path == "" {
+			continue
+		}
+		if samePath(part.path, bodyPath) || samePath(part.path, altBodyPath) {
+			problems.add(part.part, ReasonOutputPath)
+		}
+	}
+	if in.AltSummaryPath != "" && samePath(in.AltSummaryPath, in.SummaryPath) {
+		problems.add(PartAltSummary, ReasonSameAsSummary)
+	}
+	return problems.err()
+}
+
+// samePath reports whether a and b are the same path by spelling or name the
+// same existing file.
+func samePath(a, b string) bool {
+	if absClean(a) == absClean(b) {
+		return true
+	}
+	infoA, errA := os.Stat(a)
+	infoB, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(infoA, infoB)
+}
+
+// absClean returns the absolute, cleaned form of path, or the cleaned path
+// when the working directory cannot be read.
+func absClean(path string) string {
+	if abs, err := filepath.Abs(path); err == nil {
+		return abs
+	}
+	return filepath.Clean(path)
 }
 
 // workDirBase returns a directory inside the active worktree in which to create
@@ -624,11 +891,23 @@ func (t *Tool) Cleanup(ctx context.Context, statePath, bodyPath string) (Report,
 // Merge and Cleanup ignore a leftover directory after a cleanup that already
 // succeeded.
 func removeWorkDir(state State, statePath string) error {
+	_, err := discardWorkDir(state, statePath)
+	return err
+}
+
+// discardWorkDir is removeWorkDir that also returns the directory it
+// removed (empty when it removed nothing), for the callers that report it.
+// Contract: the directory is removed only after checkWorkDir accepted it, and
+// the removal goes through removeAllDir.
+func discardWorkDir(state State, statePath string) (string, error) {
 	dir, err := checkWorkDir(state, statePath)
 	if err != nil {
-		return err
+		return "", err
 	}
-	return os.RemoveAll(dir)
+	if err := removeAllDir(dir); err != nil {
+		return "", err
+	}
+	return dir, nil
 }
 
 // checkWorkDir returns the prepared work directory when the state file lives

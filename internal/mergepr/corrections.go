@@ -487,8 +487,8 @@ func droppedLine(disputed, reverted, rejected int) []byte {
 // line when at least one line is dropped. Contract: a drop that names no
 // line and a rejected line no drop declares stop with a
 // *CorrectionMismatchError, so the block never silently leaves out a line
-// or takes in a rejected one. drops has passed Validate: correctionParagraph,
-// its only caller, validates them before reading anything.
+// or takes in a rejected one. drops has passed Validate: expectedBlock, its
+// only caller, validates them before reading anything.
 func correctionBlock(set correctionSet, drops Drops) ([][]byte, error) {
 	mismatch := &CorrectionMismatchError{}
 	dropped := make(map[int]struct{})
@@ -565,13 +565,13 @@ func paragraphBytes(block [][]byte) []byte {
 	return b.Bytes()
 }
 
-// correctionParagraph runs checks 1 to 3 of the correction check: it reads
-// the range's correction lines again from git, applies drops, and returns
-// the expected block. paragraph uses it alone; checkCorrections starts with
-// it, so both go through the same code. Contract: drops are validated
+// expectedBlock runs checks 1 to 3 of the correction check: it reads the
+// range's correction lines again from git, applies drops, and returns the
+// expected block. checkCorrections starts with it, so every caller of the
+// correction check goes through the same code. Contract: drops are validated
 // before anything is read, and a read that fails stops with
 // errCorrectionUnreadable instead of returning a shorter block.
-func correctionParagraph(ctx context.Context, src correctionSource, baseRefName, headOID string, drops Drops) ([][]byte, error) {
+func expectedBlock(ctx context.Context, src correctionSource, baseRefName, headOID string, drops Drops) ([][]byte, error) {
 	if err := drops.Validate(); err != nil {
 		return nil, fmt.Errorf("%w: %w", errCorrectionMismatch, err)
 	}
@@ -584,17 +584,34 @@ func correctionParagraph(ctx context.Context, src correctionSource, baseRefName,
 
 // checkCorrections runs checks 1 to 7 of the correction check on the
 // subject and the body the merge passes to GitHub, and returns the expected
-// block. Contract: it passes only when the subject has no reserved-prefix
-// line, the body's reserved-prefix lines are the block byte for byte and in
-// order, they form one paragraph of their own, and putting them in the body
-// does not change the trailers git reads from the message; otherwise it
-// stops with a *CorrectionMismatchError, or with errCorrectionUnreadable
-// when git could not be read.
+// block. It is expectedBlock (checks 1 to 3) followed by checkAgainstBlock
+// (checks 4 to 7), so the merge and any other caller check a message by the
+// same code. Contract: it passes only when the subject has no
+// reserved-prefix line, the body's reserved-prefix lines are the block byte
+// for byte and in order, they form one paragraph of their own, and putting
+// them in the body does not change the trailers git reads from the message;
+// otherwise it stops with a *CorrectionMismatchError, or with
+// errCorrectionUnreadable when git could not be read.
 func checkCorrections(ctx context.Context, src correctionSource, baseRefName, headOID string, drops Drops, subject, body []byte) ([][]byte, error) {
-	block, err := correctionParagraph(ctx, src, baseRefName, headOID, drops)
+	block, err := expectedBlock(ctx, src, baseRefName, headOID, drops)
 	if err != nil {
 		return nil, err
 	}
+	if err := checkAgainstBlock(ctx, src, block, subject, body); err != nil {
+		return nil, err
+	}
+	return block, nil
+}
+
+// checkAgainstBlock runs checks 4 to 7 of the correction check: it compares
+// one subject and one body with an expected block. Contract: it passes only
+// when the subject has no reserved-prefix line, the body's reserved-prefix
+// lines are block byte for byte and in order, they form one paragraph of
+// their own, and putting them in the body does not change the trailers git
+// reads; otherwise it stops with a *CorrectionMismatchError, or with
+// errCorrectionUnreadable when git could not be read. It reads nothing but
+// the trailers, so it can be called once per version of a body.
+func checkAgainstBlock(ctx context.Context, src correctionSource, block [][]byte, subject, body []byte) error {
 	mismatch := &CorrectionMismatchError{}
 	// Check 4: the subject is part of the merge commit's message too.
 	mismatch.Extra = shownForms(reservedLines(messageLines(subject)))
@@ -614,20 +631,145 @@ func checkCorrections(ctx context.Context, src correctionSource, baseRefName, he
 	// Check 6: they form one paragraph of their own.
 	mismatch.NotParagraph = !oneParagraph(spans, at)
 	if len(mismatch.Missing) > 0 || len(mismatch.Extra) > 0 || mismatch.NotParagraph {
-		return nil, mismatch
+		return mismatch
 	}
 	if len(block) == 0 {
-		return block, nil
+		return nil
 	}
 	// Check 7: the block leaves the trailers git reads as they are.
 	changed, err := trailersChanged(ctx, src, subject, body, spans, at)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if changed {
-		return nil, &CorrectionMismatchError{TrailersChanged: true}
+		return &CorrectionMismatchError{TrailersChanged: true}
 	}
-	return block, nil
+	return nil
+}
+
+// bodyPartProblems collects the failed parts of one build-body call and
+// turns them into a *BodyPartError whose parts and reasons are in the fixed
+// order of BodyPart and BodyPartReason, whatever order they were added in.
+type bodyPartProblems struct {
+	found map[BodyPart]map[BodyPartReason]struct{}
+}
+
+// add records that part failed for reason.
+func (p *bodyPartProblems) add(part BodyPart, reason BodyPartReason) {
+	if p.found == nil {
+		p.found = make(map[BodyPart]map[BodyPartReason]struct{})
+	}
+	if p.found[part] == nil {
+		p.found[part] = make(map[BodyPartReason]struct{})
+	}
+	p.found[part][reason] = struct{}{}
+}
+
+// err returns nil when nothing was added, else the *BodyPartError.
+func (p *bodyPartProblems) err() error {
+	if len(p.found) == 0 {
+		return nil
+	}
+	var e BodyPartError
+	for _, part := range []BodyPart{PartSubject, PartSummary, PartAltSummary, PartTail} {
+		reasons, ok := p.found[part]
+		if !ok {
+			continue
+		}
+		problem := BodyPartProblem{Part: part}
+		for r := ReasonOutputPath; r <= ReasonTrailingEmptyLine; r++ {
+			if _, ok := reasons[r]; ok {
+				problem.Reasons = append(problem.Reasons, r)
+			}
+		}
+		e.Parts = append(e.Parts, problem)
+	}
+	return &e
+}
+
+// checkBodyPartForm returns the reasons content is not of the accepted form
+// of a summary, an alternative summary, or a tail, in the order of
+// BodyPartReason. Contract: the form is judged on the bytes alone and
+// nothing is repaired. A summary of no byte has the reason empty and no
+// other; a tail of no byte is accepted (allowEmpty). Any other content must
+// be one or more lines each ended by an LF, with a non-empty first and last
+// line, and hold no NUL, no CR, no invalid UTF-8, and no BOM at its start.
+// A line of spaces is not an empty line.
+func checkBodyPartForm(content []byte, allowEmpty bool) []BodyPartReason {
+	if len(content) == 0 {
+		if allowEmpty {
+			return nil
+		}
+		return []BodyPartReason{ReasonEmpty}
+	}
+	var reasons []BodyPartReason
+	if bytes.IndexByte(content, 0) >= 0 {
+		reasons = append(reasons, ReasonNUL)
+	}
+	if bytes.IndexByte(content, '\r') >= 0 {
+		reasons = append(reasons, ReasonCR)
+	}
+	if !utf8.Valid(content) {
+		reasons = append(reasons, ReasonInvalidUTF8)
+	}
+	if bytes.HasPrefix(content, []byte("\xef\xbb\xbf")) {
+		reasons = append(reasons, ReasonBOM)
+	}
+	last := len(content) - 1
+	if content[last] != '\n' {
+		reasons = append(reasons, ReasonNoFinalLF)
+	}
+	if content[0] == '\n' {
+		reasons = append(reasons, ReasonLeadingEmptyLine)
+	}
+	// The last line is empty when its LF follows another LF, or is the only
+	// byte. A last line with no LF is not empty: it has at least one byte.
+	if content[last] == '\n' && (last == 0 || content[last-1] == '\n') {
+		reasons = append(reasons, ReasonTrailingEmptyLine)
+	}
+	return reasons
+}
+
+// checkBodyPartForms judges the form of the summary, the alternative summary
+// (when hasAlt), and the tail, and returns a *BodyPartError naming every part
+// that fails with all its reasons, or nil. It never puts a part's content in
+// the error.
+func checkBodyPartForms(summary, alt []byte, hasAlt bool, tail []byte) error {
+	var problems bodyPartProblems
+	for _, r := range checkBodyPartForm(summary, false) {
+		problems.add(PartSummary, r)
+	}
+	if hasAlt {
+		for _, r := range checkBodyPartForm(alt, false) {
+			problems.add(PartAltSummary, r)
+		}
+	}
+	for _, r := range checkBodyPartForm(tail, true) {
+		problems.add(PartTail, r)
+	}
+	return problems.err()
+}
+
+// assembleBody joins the non-empty ones of summary, the correction block
+// (each line ended by an LF), and tail, in that order, with one empty line
+// between neighbors. Contract: summary and tail have passed
+// checkBodyPartForm, so each ends in an LF and has no empty first or last
+// line, which makes the separator exactly one empty line.
+func assembleBody(summary []byte, block [][]byte, tail []byte) []byte {
+	var b bytes.Buffer
+	b.Write(summary)
+	if len(block) > 0 {
+		b.WriteByte('\n')
+		for _, line := range block {
+			b.Write(line)
+			b.WriteByte('\n')
+		}
+	}
+	if len(tail) > 0 {
+		b.WriteByte('\n')
+		b.Write(tail)
+	}
+	return b.Bytes()
 }
 
 // lineSpan is one line of a body: text is where its LF starts (or the end
