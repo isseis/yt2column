@@ -4,11 +4,11 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-12-16 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-17 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 概要 (Overview)
@@ -232,3 +232,7 @@ issue #1427 は、CodeRabbit が Web でレビューした 24 PR（#1322〜#1422
 -   **起動できない文脈:** `/runpr` を走らせているハーネスとセッションが、PR の種類の役割のマージの前のクロスチェックのワーカーを起動できない文脈（3.1 節）。用語集に足す（AC-17）。
 -   **Claude Code の runpr の手順:** staff の runpr のワークフローで、起動できない文脈の `/runpr` が止まった後に、Claude Code の pane へ staff の `/runpr` を送る手順（F-003）。用語集に足す（AC-17）。
 -   「引き継ぎ」（handoff）は、用語集では Antigravity の重い側の部分レビューの流れ（`/crosscheck`）を指すので、本書の止まる振る舞いと Claude Code の runpr の手順には使わない。
+
+## 変更履歴
+
+- 2026-12-17 承認（isseis、#1432）
