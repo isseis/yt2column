@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-17 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-17 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 実装の概要 (Implementation Overview)
@@ -444,3 +444,7 @@ PR-2 はプロトコル番号を上げるが、`chief_guide.md` の 2 章の「�
 -   PR-2 のマージの後、利用者が `main` から chief のツールを入れ直す（3.2）。
 -   タスクの後、条件に当たる PR が最初に現れたときに、人が実地の確かめ（設計 7.4）を観察し、結果を #1433 に記録する（1.2 の 3 つ目）。
 -   タスクの最後の PR のマージの後、issue #1427 は開いたまま残るので、`/runpr` の案内に従って閉じる。
+
+## 変更履歴
+
+- 2026-12-17 承認（isseis、#1443）
