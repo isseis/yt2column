@@ -777,9 +777,11 @@ its security rules in `docs/dev/security.md` §8.
   `internal/chief/paneinput/paneinput.go`) chooses behavior by inspecting
   the content of a routing-table cell and of the model text an OpenCode
   status line shows. Scope: `ParseOpenCodeModel` reads a cell of an OpenCode
-  row's Model column as a pattern when one of its words is exactly
-  `{version}`, and rejects a cell with two such words, with that word alone,
-  or with a `{` or `}` in any other word; `Matches` compares the status
+  row's Model column, and the copy of such a cell a staff assignment record
+  holds (`internal/chief/staff_records.go`), as a pattern when one of its
+  words is exactly `{version}`, and rejects a cell with two such words, with
+  that word alone, or with a `{` or `}` in any other word (a record so
+  rejected is a record fault); `Matches` compares the status
   line's model text with a pattern's two forms, the words before and after
   `{version}` with one word of ASCII digits in its place or with no word
   there, each compared as a whole text; this is the only place the cell's
