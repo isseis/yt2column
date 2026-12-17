@@ -31,11 +31,15 @@
 11. **依頼した `/fixpr` が残したスレッドと、`/runpr` のガード：** `/fixpr` の依頼の後に残った未解決のスレッド（deferred・想定外の著者のスレッドなど）で staff を止めて人に渡すか、扱い済みのスレッドの ID を記録して続けるか。staff が送る `/runpr` に、PR の head の `runpr.md` が `origin/main` と同じことを課すか。
 12. **staff の道具の置き場所と守り：** staff の道具を chief の道具のサブコマンドにするか、別の道具にするか。起動の後の staff の道具の呼び出しをワーカーのセッションに使わせないことを、プロセスの祖先で照合して守るか、1 回の長い呼び出しにするか、合言葉で守るか。chief との送信の競合を、chief と同じ worktree の排他で閉じるか、残る危険にするか。chief が staff の pane を見分けることを、pane とプロセスの記録で行うか、Claude Code の transcript の人の入力で行うか。
 
+タスク 0166 では、さらに次の論点を決める必要があった。
+
+13. **マージの前のクロスチェックの前で止まった `/runpr`：** staff の `/runpr` を送る OpenCode の pane では、マージの前のクロスチェックのワーカーを起動できず、`/runpr` は見ていない commit があると止まる（[ADR-0050](0050-fable-partial-review.md) の決定 10）。staff はワークフローを止めて人に渡すか、Claude Code の pane へ `/runpr` を送るか。送るなら、送り先のモデル、その後の `/runpr` の送り先、Claude Code の pane がないときの扱いをどうするか。
+
 ## 決定
 
 workspace ごとに、低コストのモデルの Claude Code のセッションを staff として置く。staff は、道具の中に型で宣言したワークフローを、道具が git・GitHub・pane の状態から出す次の手順のとおりに進める。手順ごとに、送り先の表が定めるエージェントとモデルの pane へ、決まったコマンドだけを依頼として送る。最初のワークフローは runpr のワークフローとする。staff 稼働中の workspace には chief は何も送らず、staff が PR のマージか、PR が閉じられたことを確かめて終えた後は、chief が今のとおり振る舞う。
 
-仕様は [0149 要件定義書](../../tasks/0149_staff_workflow/01_requirements.md) の F-001〜F-010 にある。送り先のエージェントとモデルは `_context.md` の送り先の表（「Command routing」）が持ち、staff の起動による承認は `CLAUDE.md` の「Tool Execution Safety」が持つ。
+マージの前のクロスチェックを起動できない pane の `/runpr` がその前で止まったときは、Claude Code の pane へ `/runpr` を送る（決定 10）。仕様は [0149 要件定義書](../../tasks/0149_staff_workflow/01_requirements.md) の F-001〜F-010 と [0166 要件定義書](../../tasks/0166_merge_gate_not_run/01_requirements.md) の F-003 にある。送り先のエージェントとモデルは `_context.md` の送り先の表（「Command routing」）が持ち、staff の起動による承認は `CLAUDE.md` の「Tool Execution Safety」が持つ。
 
 ### 1. staff は低コストのモデルの Claude Code のセッションとし、判定・送信・待つことは道具が行う（論点 1・2・10）
 
@@ -49,7 +53,7 @@ workspace ごとに、低コストのモデルの Claude Code のセッション
 
 ### 3. 最初のワークフローは runpr のワークフローとし、pane への依頼だけを使う（論点 4）
 
--   **選んだもの：** 最初のワークフローは、runpr の手順と fixpr の手順からなる runpr のワークフローとする。fixpr の手順の送り先は、0143 の PR の振り分けの区分（[ADR-0046](0046-chief-of-staff.md) の決定 1）で決める。依頼は pane への依頼だけで、非対話の依頼（`agy -p` など）の形と成否の判定は、それを使うワークフローを足すときに決める。
+-   **選んだもの：** 最初のワークフローは、runpr の手順と fixpr の手順からなる runpr のワークフローとする（0166 で Claude Code の runpr の手順を足した。決定 10）。fixpr の手順の送り先は、0143 の PR の振り分けの区分（[ADR-0046](0046-chief-of-staff.md) の決定 1）で決める。依頼は pane への依頼だけで、非対話の依頼（`agy -p` など）の形と成否の判定は、それを使うワークフローを足すときに決める。
 -   **理由：** 範囲が小さく、0143 の区分の判定を使えるので、staff の骨格を小さく確かめられるためである（[0149 要件定義書](../../tasks/0149_staff_workflow/01_requirements.md)「要件定義の際に決めたこと（2026-12-02）」）。
 -   **staff の到達点：** 1 回のワークフローは 1 つの PR だけを扱い、マージか閉じられたことで終わる。これは最初のワークフローの範囲であり、staff の到達点は 1 つのタスクを通して進めること（マージの後に次のブランチで `/runplan` を依頼し、その PR をまた進めることなど）である。それを足すときは、決定 5（マージの後は chief が送る）、決定 7（送る入力）、決定 8（承認を PR に限ること）と、PR の番号での起動と依頼の記録の PR の番号を変える（[#1306](https://github.com/isseis/yt2column/issues/1306)）。
 
@@ -82,6 +86,12 @@ workspace ごとに、低コストのモデルの Claude Code のセッション
 
 -   **選んだもの：** staff の道具は、chief の道具のサブコマンド（起動・次の依頼・解除）とし、プロトコル番号を chief と共有する。次の依頼の呼び出しは、呼んだプロセスの祖先に、起動のときに記録した staff の pane のエージェントのプロセス（Herdr が返すその pane の前面のプロセスグループ）があるときだけ通す。解除の呼び出しは、記録の staff の pane が祖先にあるときに通し、その pane がもうないときは、エージェントのいない pane（人がシェルで打つ pane）からだけ通す。staff は、staff 稼働中の記録を作るとき、消すとき、依頼の入力を送るたびに、chief が送信の間に持つ worktree ごとの排他を取る。chief は、その排他の中で staff 稼働中を読み直す。staff の次の依頼の呼び出しは、呼び出しの間 worktree ごとの別の排他を持ち、同時に 2 つは動かない。staff の pane は、起動のときに確かめた pane とそのプロセスの記録で示し、chief は、その pane の今の前面のプロセスが記録と同じときだけ送り先の候補から外し、その pane に別のプロセスのエージェントがいればその workspace に送らない。この記録の使い方は、ADR-0046 の「記録」の例外である。どの守りも Herdr と OS が宣言する値だけで行い、Claude Code の transcript には頼らない。仕様は [0149 設計書](../../tasks/0149_staff_workflow/02_architecture.md) の 3.2〜3.6 にある。
 -   **理由：** chief の道具の画面の読み取りと送信の部品をそのまま使い、入れる手順と許可の規則を増やさないためである。プロセスの親子の関係は環境変数と違ってワーカーが偽れず、ワーカーが確認なしに次の依頼の呼び出しをしても依頼を送れない。排他を共有すれば、chief が「staff 稼働中でない」を読んでから送るまでの間に staff が稼働中になる隙が残らない。守りをハーネスに依存させないのは、staff をほかのハーネスで動かすときに作り直さずに済ませるためである（[0149 設計書](../../tasks/0149_staff_workflow/02_architecture.md)「設計の際に決めたこと（2026-12-04）」）。
+
+### 10. マージの前のクロスチェックの前で止まった `/runpr` の後は、Claude Code の pane へ `/runpr` を送る（論点 13）
+
+-   **選んだもの：** staff は、次の 4 つがすべて成り立つとき、送り先の表の新しい行（Claude Code、`opus`、effort `medium`）の pane へ staff の `/runpr` を送る（Claude Code の runpr の手順）。(1) runpr の手順の依頼が終わった。(2) その送り先が、マージの前のクロスチェックのワーカーを起動できないエージェントである。(3) PR が開いていて、未解決のスレッドがない。(4) PR の head に、見ていない commit がある。条件は git と GitHub の状態からツールが決め、ワーカーの報告の文では決めない。Claude Code の runpr の手順の後は今の規則で次の手順を決め、続けて Claude Code へは送らない。fixpr の手順の後の runpr の手順は、今のとおり `runpr` の行へ送る。送れる Claude Code の pane がなければ、ワークフローを止め、Claude Code で `/runpr` を走らせるよう示す。送る入力の範囲と送信の安全の規則（決定 7）は変えない。仕様は [0166 要件定義書](../../tasks/0166_merge_gate_not_run/01_requirements.md) の F-003 にある。
+-   **食い違い：** 今の staff のツール（`internal/chief`）、送り先の表（`.claude/commands/_context.md` の「Command routing」）、`.claude/commands/staff.md` と `docs/dev/chief_architecture.md` には、Claude Code の runpr の手順がない。決定に合わせるのは [#1427](https://github.com/isseis/yt2column/issues/1427) である。
+-   **理由：** staff の `/runpr` は OpenCode の pane へ送られるので、見ていない commit がある PR のほとんどで止まる。そのたびにワークフローを止めて人に渡すと、人の往復を減らす staff の利点が失われる。送り先を `opus` にするのは、重い側の PR と `high` の PR では、このセッションが Fable か Opus のワーカーの指摘を判断して直すためである。[ADR-0042](0042-implementation-model-tiers.md) の決定 3 は、`high` と `standard+high-review` の PR の指摘を上位役割のモデルで直すと決めており、`/fixpr` の送り先の表でも、それらの PR と文書の PR は `opus` である。毎回まず `runpr` の行へ送るのは、見ていない commit がない `/runpr` を OpenCode の費用で済ませるためである（[0166 要件定義書](../../tasks/0166_merge_gate_not_run/01_requirements.md)「要件定義の際に決めたこと（2026-12-16）」）。
 
 ## 採らなかった案
 
@@ -138,6 +148,17 @@ workspace ごとに、低コストのモデルの Claude Code のセッション
 -   **chief が送る直前に読み直すだけにし、競合の隙を残る危険にする案。** 同じ pane へ 2 つの送信が重なりうる（同上）。
 -   **transcript の人の入力で見分ける案。** Claude Code の transcript で、人が最後に入力したコマンドが staff のコマンドである pane を、staff の pane とする。偽りに強いが、Claude Code の transcript に依存し、staff をほかのハーネスに替えるときに作り直すことになる（同上）。
 
+### マージの前のクロスチェックの前で止まった `/runpr`（決定 10）
+
+以下の出典は、いずれも [0166 要件定義書](../../tasks/0166_merge_gate_not_run/01_requirements.md) の「要件定義の際に決めたこと（2026-12-16）」である。
+
+-   **ワークフローを止めて、Claude Code で `/runpr` を走らせるよう示す案。** staff の作りを変えずに済むが、見ていない commit がある PR のほとんどで人の手間が残る。
+-   **送り先を `sonnet` にする案。** 費用は少ないが、重い側の PR と `high` の PR で、上位役割でない標準役割のモデルが上位の役割のワーカーの指摘を判断して直すことになる。
+-   **PR の種類で行を分け、重い側と `high` の PR だけを `opus` にする案。** 送り先の表の行が 2 つになり、chief と staff の読み取りが増える。
+-   **人がマージの質問で「マージしない」と答えた後には送らないことを求める案。** staff は報告の文を読まないので、人の答えを状態から見分けられないおそれがある。見ていない commit が残るまま質問に届くのは移行の間と判定の失敗のときに限られ、送られた `/runpr` はマージの質問を出し直すので、人はそこでまた断れる。
+-   **一度 Claude Code へ送った PR の以後の `/runpr` をすべて Claude Code へ送る案。** 見ていない commit がない `/runpr` まで Claude の枠を使う。
+-   **送れる Claude Code の pane がないとき、pane が送れる状態になるまで待つ案。** pane を作るのは人なので、待っても人が手を動かすまで状況が変わらない。
+
 ## 結果
 
 -   **入力を送る者が 2 つになる:** chief と staff の 2 つが、ほかのエージェントへ入力を送る。どちらも道具を通し、決まった範囲の入力だけを送る。chief は staff 稼働中の workspace に送らない（読み直しは staff と同じ排他の中で行う。下の「送信の競合」）。staff 稼働中であることを読まない古い chief は送りうるので、staff を使う前に chief を入れ直す必要がある。
@@ -158,6 +179,7 @@ workspace ごとに、低コストのモデルの Claude Code のセッション
 -   **外の道具の形への依存:** staff の道具は、chief と同じく Herdr・Claude Code・OpenCode の出力の形に依る。形が変わると、サンプルを採り直すまで「読めない」で止まる。
 -   **記録と残る危険:** 依頼の記録と staff 稼働中の記録は、同じ利用者のプロセスが書ける。偽られた staff 稼働中の記録は、chief の送信を止めうる。また、ワーカーが自分の pane とプロセスを書いた staff 稼働中の記録を置くと、次の依頼の呼び出しの照合を起動の確認なしに通り、ほかの pane へ依頼を送りうる。送る入力は型で限られ、道具を通さずに pane へ入力を打つこと（上の「staff の pane への直接の入力」）と同じ範囲なので、これを残る危険として受け入れる。staff の pane を見分ける記録は、偽られると、chief がワーカーの pane を候補から外して staff の pane へ送りうる。記録の pane の今のプロセスが記録と違えば chief は送らないが、偽る者がワーカーの pane とそのプロセスを書けば防げない。記録はほかの記録と同じく同じ利用者のプロセスが書けるものとして、これを残る危険として受け入れる（決定 9）。記録を消すことで staff 稼働中を解くと chief の送信が戻るが、道具を通さずに記録を消せるのは利用者の権限のプロセスだけである。
 -   **データの送り先:** `low` の PR への `/fixpr` と `/runpr` は、今と同じく OpenCode を通して DeepSeek のサービスへ送られる（ADR-0046）。
+-   **Claude Code の runpr の手順の費用と表:** 見ていない commit がある PR では、OpenCode の `/runpr` の後に Claude Code の `/runpr` がもう 1 回走り、Claude の枠を使う。送り先の表に行を足すので、表の読み方が変わり、入れ直す前の chief と staff は何も送らない（決定 10）。`runpr` の行の `/runpr` が CI の失敗などほかの理由でマージせずに終わったときも、状態の条件が成り立てば Claude Code へ送り、その `/runpr` も同じ CI の失敗などで止まる。staff は報告の文を読まないので見分けない。無駄は `/runpr` 1 回分に限られるので、受け入れる。人がマージの質問で「マージしない」と答えた後も、状態の条件が成り立てば送る。その `/runpr` はマージの前のクロスチェックの直しを push してからマージの質問を出し直す。この振る舞いも受け入れる。
 
 ## 経緯
 
@@ -165,3 +187,4 @@ workspace ごとに、低コストのモデルの Claude Code のセッション
 - 2026-12-04 staff の道具を chief の道具のサブコマンドにし、起動の後の呼び出しをプロセスの祖先の照合で守り、chief と同じ worktree の排他で送信の競合を閉じ、staff の pane を pane とプロセスの記録で示すことにした。偽った staff の pane の記録は残る危険として受け入れた。また、staff の `/runpr` を `/runpr <PR> --staff` の形とし、送る前に比べる起動の定義に `.claude/settings.json` を加え、staff の次の依頼の呼び出しを worktree ごとの排他で 1 つに限り、staff の pane がなくなった後の解除をエージェントのいない pane からに限った。`/effort` の既定の書き換えは既知の制限とした。依頼の記録の置き場所と残す期間を決めた（[0149 設計書](../../tasks/0149_staff_workflow/02_architecture.md)「設計の際に決めたこと（2026-12-04）」）
 - 2026-12-08 依頼の終わりを、入力を待つ状態に加えて、送り先が始めたバックグラウンドの実行が残っていないことで読み、終わりを待つ間に送り先のセッションが替われば止めることにした。長い実行をバックグラウンドで動かす間も、ワーカーが入力を待つ状態に戻るためである。
 - 2026-12-08 送る前にも、staff 以外のエージェントにバックグラウンドの実行が残っていないことを、依頼の終わりと同じ読み方で確かめることにした。解く操作には課さない（[0149 要件定義書](../../tasks/0149_staff_workflow/01_requirements.md)「実装の際に決めたこと（2026-12-08）」）。
+- 2026-12-16 マージの前のクロスチェックを起動できない OpenCode の pane の staff の `/runpr` が、見ていない commit があって止まったときは、staff が送り先の表の新しい行（Claude Code、`opus`、effort `medium`）の pane へ staff の `/runpr` を送ることにした。その後の runpr の手順は今のとおり `runpr` の行へ送り、送れる Claude Code の pane がなければワークフローを止める（[0166 要件定義書](../../tasks/0166_merge_gate_not_run/01_requirements.md)「要件定義の際に決めたこと（2026-12-16）」）

@@ -16,10 +16,11 @@
 
 手順をハーネスごとに別々のファイルへ複製すると、手順を変えるたびに二重管理のずれが生じる。一方で、モデル名だけを機械的に置き換えても、ツールやサンドボックスの制約で手順が止まったり、出力の自己申告に頼るモデル検証を別モデルがすり抜けたりするおそれがある。
 
-**決めることと選択肢：** 0146 では、`/fixpr` の長いコマンドを呼び出し元の制限時間に止められない形で実行するので、論点 1 を決める必要があった。0149 では、`staff`（[ADR-0058](0058-staff-workflow.md)）のコマンドを足すので、論点 2 を決める必要があった。それより前の決定の論点は、この形では記録していない。
+**決めることと選択肢：** 0146 では、`/fixpr` の長いコマンドを呼び出し元の制限時間に止められない形で実行するので、論点 1 を決める必要があった。0149 では、`staff`（[ADR-0058](0058-staff-workflow.md)）のコマンドを足すので、論点 2 を決める必要があった。0166 では、OpenCode で走る `/runpr` のマージの前のクロスチェックがいつも `not run` になることを受けて、論点 3 を決める必要があった。それより前の決定の論点は、この形では記録していない。
 
 1.  **長いコマンドの実行の置き場所：** 呼び出し元の制限時間に止められない形で長いコマンドを実行し、終わるまで待つ操作を、既存のシェルの実行（`shell-run`）の説明を広げて含めるか、別の抽象操作 `long-run` として足すか（[0146 アーキテクチャ設計書](../../tasks/0146_fixpr_finish_background/02_architecture.md)）。
 2.  **`staff` の Antigravity の入口：** `chief` を除くすべての開発コマンドに置く `.agents/skills/` の入口を、`staff` にも置くか、`chief` と同じく置かないか（[0149 アーキテクチャ設計書](../../tasks/0149_staff_workflow/02_architecture.md)）。
+3.  **モデル固定ワーカーを呼べない文脈の `/runpr` のマージの前のクロスチェック：** 決定 1 の各手順の規則どおり `not run` を記録して進むか、その前で止まって Claude Code での実行を求めるか（[0166 要件定義書](../../tasks/0166_merge_gate_not_run/01_requirements.md)）。
 
 ## 決定
 
@@ -33,7 +34,8 @@
   - **理由:** コマンド手順の二重管理と仕様のずれを防ぐためである。
 - **アダプタの分離と決定的な判別:** ハーネス固有のツール呼び出し・モデル検証・一時領域・タイマー・サンドボックス規則は、Claude Code 用と Antigravity 用の 2 つのハーネスのアダプタ文書に切り出す。実行中のハーネスは、セッションで利用可能な組み込みツールの有無によって決定的に判別する。
   - **理由:** ハーネスごとの制約（Antigravity でモデル固定や `invoke_subagent` の 4 段階列挙にない中間モデル（`standard` 役割の `gemini-4-neon-medium` 等）の指定に `swarm` と終了時の `kill` が必要なこと、タイマーにシェルの `sleep` ではなく `schedule` を使うこと、通知ツールがないときは最終報告を使うこと）を本体に混ぜずに守らせるためである。
-- **OpenCode の範囲:** OpenCode 用の汎用サブエージェントアダプタは新設せず、現行の運用範囲（`/runpr` と実装モデル要件が `low`（[ADR-0042](0042-implementation-model-tiers.md)）の `/runplan`）を維持する。モデル固定ワーカーを呼べない箇所では、各手順の規則（エスカレーションは安全側の `ask`、上位モデルのレビューは停止、クロスチェックの部分レビューは `not run` の記録）に従う。
+- **OpenCode の範囲:** OpenCode 用の汎用サブエージェントアダプタは新設せず、現行の運用範囲（`/runpr` と実装モデル要件が `low`（[ADR-0042](0042-implementation-model-tiers.md)）の `/runplan`）を維持する。モデル固定ワーカーを呼べない箇所では、各手順の規則（エスカレーションは安全側の `ask`、上位モデルのレビューは停止、クロスチェックの部分レビューは `not run` の記録）に従う。ただし `/runpr` のマージの前のクロスチェックは、決定 6 に従う。
+  - **食い違い:** 今のコマンドの定義（`.claude/commands/runpr.md` のステップ 3 の「Merge gate」、`.claude/commands/_lib/cross-check-review.md` の「Entry 5: merge gate」）は、OpenCode でも `not run agent-cannot-call` を記録して進む。決定に合わせるのは [#1427](https://github.com/isseis/yt2column/issues/1427) である。
   - **理由:** 現在の運用で使っていない機能を足さないためである（[CLAUDE.md](../../../CLAUDE.md) の「Key Design Patterns」の YAGNI）。
 
 ### 2. Antigravity からの呼び出しの入口と `chief` の境界
@@ -62,6 +64,11 @@
 -   **選んだもの：** `staff` は `chief` と同じく Claude Code だけのコマンドとし、`.agents/skills/` に入口を置かない。決定 1 のハーネスによらない書き方の対象と、決定 2 の入口を置くコマンドから、`chief` に加えて `staff` を除く。`staff.md` は `chief.md` と同じく、Claude Code の道具（バックグラウンドの実行など）で書く。
 -   **理由：** `staff` の安全の規則（起動と解除の `ask` の規則、herdr の直接の呼び出しの拒否）は、Claude Code の `.claude/settings.json` に頼る。また、staff の道具は `chief` の道具のサブコマンドであり、Herdr の pane へ依頼を送る。`staff.md` は `staff-next` を Claude Code のバックグラウンドの実行で呼び、終わりの通知で動き出す（[0149 設計書](../../tasks/0149_staff_workflow/02_architecture.md) 3.8）。どちらも Antigravity からは使えないので、入口を置かない（[0149 実装計画書](../../tasks/0149_staff_workflow/03_implementation_plan.md)「計画の際に決めたこと（2026-12-04）」）。
 
+### 6. モデル固定ワーカーを呼べない文脈の `/runpr` は、マージの前のクロスチェックの前で止まる（論点 3）
+
+-   **選んだもの：** 決定 1 の「クロスチェックの部分レビューは `not run` の記録」の例外として、OpenCode のようにモデル固定ワーカーを呼べない文脈の `/runpr` は、マージの前のクロスチェックを走らせる場面に当たると、記録せずにその前で止まり、Claude Code での実行を求める。決定の中身と理由は [ADR-0050](0050-fable-partial-review.md) の決定 10 が持つ。PR を開く前の部分レビューの `not run` の記録は変えない。
+-   **理由：** OpenCode で走る `/runpr` では、PR を作成した後の修正のラウンドの範囲が必ず見られないまま残るためである（[0166 要件定義書](../../tasks/0166_merge_gate_not_run/01_requirements.md)「要件定義の際に決めたこと（2026-12-16）」）。
+
 ## 採らなかった案
 
 以下は、コマンド配置、対応ハーネスの範囲、`chief` との境界、権限強制の手段、および長いコマンドの実行の置き場所について比べて採らなかった案と理由である。
@@ -88,6 +95,10 @@
 
 -   **`staff` にもほかの開発コマンドと同じく入口を置く案。** Antigravity から `/staff` を呼べるが、Antigravity は `.claude/settings.json` を読まないので、起動と解除の `ask` の規則と herdr の直接の呼び出しの拒否が効かない。
 
+### モデル固定ワーカーを呼べない文脈の `/runpr`（決定 6）
+
+-   **今までどおり `not run` を記録して進む案。** 修正のラウンドの範囲が必ず見られないまま残る（[ADR-0050](0050-fable-partial-review.md) の「採らなかった案」）。
+
 ## 結果
 
 本決定により、開発コマンドの正本を 1 つに保ったまま複数ハーネスで実行できる一方、次の運用条件と残余の危険が生じる。
@@ -105,3 +116,4 @@
 - 2026-12-03 最初から昇格する行を決める基準を、Phase 1 の `begin` が拒まれたかから、`git rev-parse --git-common-dir` が示す場所が作業ツリーの根の下にあるかに変えた。`begin` は GitHub を読むのでどのセッションでも昇格され、`.git` の置き場所を見分けられないためである（[0146 アーキテクチャ設計書](../../tasks/0146_fixpr_finish_background/02_architecture.md)「実装の際に決めたこと（2026-12-03）」）
 - 2026-12-04 `/fixpr` の Phase 4.5 のローカルの CLI レビューをやめるのに合わせ、`.git` が作業ツリーの中にあるセッションで CodeRabbit CLI の `long-run` だけを最初から昇格する例外を消した（[0151 実装計画書](../../tasks/0151_local_cli_review_per_pr/03_implementation_plan.md)「計画の際に決めたこと（2026-12-04）」）
 - 2026-12-04 `staff`（[ADR-0058](0058-staff-workflow.md)）も、`chief` と同じく `.agents/skills/` の入口を置かないコマンドにした（[0149 実装計画書](../../tasks/0149_staff_workflow/03_implementation_plan.md)「計画の際に決めたこと（2026-12-04）」）
+- 2026-12-16 OpenCode のようにモデル固定ワーカーを呼べない文脈の `/runpr` は、マージの前のクロスチェックを走らせる場面に当たると、`not run` を記録せずに止まって Claude Code での実行を求めることにした（[ADR-0050](0050-fable-partial-review.md) の決定 10、[0166 要件定義書](../../tasks/0166_merge_gate_not_run/01_requirements.md)「要件定義の際に決めたこと（2026-12-16）」）
