@@ -124,6 +124,12 @@ func TestParseRequiresProtocol(t *testing.T) {
 		extend("merge", "--tail-file", "t"),
 		extend("merge", "--alt-summary-file", "a"),
 		extend("prepare current", "--summary-file", "m"),
+		// paragraph and check-body are gone: each is refused with the
+		// arguments its base row used to take.
+		{"paragraph", "--protocol", p, "--state", "s"},
+		{"paragraph", "--protocol", p, "--state", "s", "--drop", "1:disputed", "--drop", "2:reverted", "--drop-rejected", commit + ":3"},
+		{"check-body", "--protocol", p, "--state", "s", "--subject-file", "j", "--body-file", "b"},
+		{"check-body", "--protocol", p, "--state", "s", "--subject-file", "j", "--body-file", "b", "--drop", "1:disputed", "--drop-rejected", commit + ":3", "--drop-rejected", commit + ":4"},
 		// The other shapes.
 		extend("prepare", "43"),
 		extend("merge", "43"),

@@ -244,11 +244,11 @@ CLI とプロトコル番号は変えない（1.2 の 1 つ目の決定）。文
 
 このステップは 2 つのコミットにする。テストの表の行を消す変更を、製品のコードを変えないコミットに分け、`make coverage-compare` で比べるためである（`CLAUDE.md` の「Deleting a test is a claim that must be checked」）。
 
--   [ ] 1 つ目のコミット（テストの削除だけ）: `TestParseRequiresProtocol` から、`paragraph`・`check-body` を基にしたものをすべて消す。`bases` の 4 つの行（`paragraph`・`paragraph dropped`・`check-body`・`check-body dropped`。`cmd/mergepr/main_test.go:33-39`。各行が、誤った `--protocol` の 8 つの場合と `--protocol` のない場合をループで動かす）と、`shapes` のうちそれらを基にした行（`:84-86`・`:92-96`・`:130`）である。行を足すことも、ほかの行に移すことも、このコミットではしない。落とす指定の誤りの配線は、ステップ 2-1 で足した `build-body` の行が確かめている。このコミットは製品のコードを変えない。コミットの後、`make coverage-compare BASE=<このコミットの親>` を、ステップ 2-5 と同じくコマンドの時間制限を 10 分以上にするか、バックグラウンドで実行し、通った出力を最後の行まで、このコミットのメッセージと PR の説明に書く。書くときはメッセージだけを直し、木の ID を変えない。
+-   [x] 1 つ目のコミット（テストの削除だけ）: `TestParseRequiresProtocol` から、`paragraph`・`check-body` を基にしたものをすべて消す。`bases` の 4 つの行（`paragraph`・`paragraph dropped`・`check-body`・`check-body dropped`。`cmd/mergepr/main_test.go:33-39`。各行が、誤った `--protocol` の 8 つの場合と `--protocol` のない場合をループで動かす）と、`shapes` のうちそれらを基にした行（`:84-86`・`:92-96`・`:130`）である。行を足すことも、ほかの行に移すことも、このコミットではしない。落とす指定の誤りの配線は、ステップ 2-1 で足した `build-body` の行が確かめている。このコミットは製品のコードを変えない。コミットの後、`make coverage-compare BASE=<このコミットの親>` を、ステップ 2-5 と同じくコマンドの時間制限を 10 分以上にするか、バックグラウンドで実行し、通った出力を最後の行まで、このコミットのメッセージと PR の説明に書く。書くときはメッセージだけを直し、木の ID を変えない。
     -   `coverage-compare: FAIL` のときは、下がった関数を見る。このコミットが触れない、時間に左右される関数（`internal/cmdrunner` の `signalGroup` など）だけなら、変更のない作業ツリーで実行し直し、すべての実行の結果をコミットメッセージと PR の説明に書く。消した行だけが通していた行なら、その行を通す `build-body` か `merge` を基にした行を、このコミットより前の別のコミットで足し、このコミットを比べ直す。
     -   `coverage-compare: STOP` のときは、止まった理由を読む。このコミットに削除でない変更が入っていれば、それを前の別のコミットに分け、比べ直す。
--   [ ] 2 つ目のコミット: `shapes` から `paragraph` と `check-body` を外し、`execute` の 2 つの分岐を消し、`errUsage` から 2 つの使い方を消す（AC-13）。`TestParseRequiresProtocol` の `shapes` に、`paragraph` と `check-body` を、このバイナリの `--protocol` と、今の `bases` の行と同じ引数で渡しても使い方の誤りで止まる行を足す。このコミットはテストの場合を消さない。`paragraph` を `shapes` に戻すと `paragraph` の行が落ち、`check-body` を戻すと `check-body` の行が落ちることを、それぞれ確かめ、コミットメッセージに書く。
--   [ ] `Tool.Paragraph`・`Tool.CheckBody` とそのテストは、まだ消さない。2 つ目のコミットの後も、`internal/mergepr` のテストは今のまま通る。
+-   [x] 2 つ目のコミット: `shapes` から `paragraph` と `check-body` を外し、`execute` の 2 つの分岐を消し、`errUsage` から 2 つの使い方を消す（AC-13）。`TestParseRequiresProtocol` の `shapes` に、`paragraph` と `check-body` を、このバイナリの `--protocol` と、今の `bases` の行と同じ引数で渡しても使い方の誤りで止まる行を足す。このコミットはテストの場合を消さない。`paragraph` を `shapes` に戻すと `paragraph` の行が落ち、`check-body` を戻すと `check-body` の行が落ちることを、それぞれ確かめ、コミットメッセージに書く。
+-   [x] `Tool.Paragraph`・`Tool.CheckBody` とそのテストは、まだ消さない。2 つ目のコミットの後も、`internal/mergepr` のテストは今のまま通る。
 
 **完了の条件:** 1 つ目のコミットの `coverage-compare: PASS` が記録され、`make test` が通る。
 

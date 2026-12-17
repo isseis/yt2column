@@ -45,8 +45,6 @@ import (
 
 var errUsage = errors.New("usage: mergepr prepare --protocol N [--discard-state FILE] [PR] | " +
 	"mergepr build-body --protocol N --state FILE --subject-file FILE --summary-file FILE [--alt-summary-file FILE] --tail-file FILE [DROPS] | " +
-	"mergepr paragraph --protocol N --state FILE [DROPS] | " +
-	"mergepr check-body --protocol N --state FILE --subject-file FILE --body-file FILE [DROPS] | " +
 	"mergepr merge --protocol N --state FILE --subject-file FILE --body-file FILE [DROPS] | " +
 	"mergepr cleanup --protocol N --state FILE [--body-file FILE] | mergepr discard --protocol N --state FILE | " +
 	"mergepr mergemain-begin --protocol N PR | " +
@@ -318,8 +316,6 @@ type shape struct {
 var shapes = map[string]shape{
 	"prepare":           {maxArgs: 1, discardState: allowed},
 	"build-body":        {state: required, subject: required, summary: required, altSummary: allowed, tail: required, drops: allowed},
-	"paragraph":         {state: required, drops: allowed},
-	"check-body":        {state: required, subject: required, body: required, drops: allowed},
 	"merge":             {state: required, subject: required, body: required, drops: allowed},
 	"cleanup":           {state: required, body: allowed},
 	"discard":           {state: required},
@@ -386,20 +382,6 @@ func execute(ctx context.Context, w io.Writer, tool *mergepr.Tool, take takeIn, 
 			return err
 		}
 		printBuiltBody(w, built)
-		return nil
-	case "paragraph":
-		path, lines, err := tool.Paragraph(ctx, inv.statePath, inv.drops)
-		if err != nil {
-			return err
-		}
-		_, _ = fmt.Fprintf(w, "paragraph: %d line(s) in %s\n", lines, path)
-		return nil
-	case "check-body":
-		lines, err := tool.CheckBody(ctx, inv.statePath, inv.subjectPath, inv.bodyPath, inv.drops)
-		if err != nil {
-			return err
-		}
-		_, _ = fmt.Fprintf(w, "corrections: %d line(s) checked\n", lines)
 		return nil
 	case "merge":
 		report, err := tool.Merge(ctx, inv.statePath, inv.subjectPath, inv.bodyPath, inv.drops)
