@@ -16,7 +16,7 @@
 
 | 担当 | 内容 |
 |---|---|
-| `fixprguard` バイナリ（`cmd/fixprguard`、`internal/fixprguard`） | 判定、取得、比較、commit・push、GitHub への書き込み。これに加えて、3 つの守りの層の外の役目として、リポジトリの interaction limits の状態を読んで 6 つの状態に分類し（`/runpr` がステップ 1 で 1 回だけ使い、直接実行した `/fixpr` も Phase 0 で 1 回使う。5 章・10 章）、PR レビューの状態（`review-state`）・他のアカウントのメンション（`mentions`）・リポジトリの CI のチェック（`ci-checks`）を判定する（`/runpr` がステップ 3 で `mentions`・`review-state`・`ci-checks` を、ステップ 4 で `mentions`・`review-state` を使い、直接実行した `/fixpr` も Phase 0 で `mentions` を使う。5 章）。`/runpr` と `/fixpr` は、これらの状態を、確認 1 回につき 1 回の `pr-state` の呼び出しで、その項目として読む（5 章） |
+| `fixprguard` バイナリ（`cmd/fixprguard`、`internal/fixprguard`） | 判定、取得、比較、commit・push、GitHub への書き込み。これに加えて、3 つの守りの層の外の役目として、リポジトリの interaction limits の状態を読んで 6 つの状態に分類し（`/runpr` がステップ 1 で 1 回だけ使い、直接実行した `/fixpr` も Phase 0 で 1 回使う。5 章・10 章）、PR レビューの状態（`review-state`）・他のアカウントのメンション（`mentions`）・リポジトリの CI のチェック（`ci-checks`）を判定する（`/runpr` がステップ 3 で `mentions`・`review-state`・`ci-checks` を、ステップ 4 で `mentions`・`review-state` を使い、直接実行した `/fixpr` も Phase 0 で `mentions` を使う。5 章）。`/runpr` と `/fixpr` は、これらの状態を、確認 1 回につき 1 回の `pr-state` の呼び出しで、その項目として読む（5 章）。`/runpr` は、CI と手動の PR レビューを待つ間、同じ項目を `wait` の呼び出しの中で読み直させる（5 章） |
 | `/fixpr`・`/runpr` コマンド（`.claude/commands/`） | サブコマンドを呼ぶ順序、利用者への確認、エージェントの起動 |
 | 開発者 | 範囲外の変更や想定外の著者のスレッドについての判断、ツールが止まったときの対処 |
 
@@ -64,17 +64,24 @@ go version -m "$(command -v fixprguard)"
 | 項目 | 内容 |
 |---|---|
 | `--protocol N` | すべてのサブコマンドに必須。`N` がバイナリの番号と一致しなければ、終了コード `2` で止まる（古いバイナリが新しい文書の想定で判定するのを防ぐ）。現在の番号は `12` |
-| `--reviewer LOGIN` | `list`・`begin`・`inspect`・`reply` と、`--read list` を指定した `pr-state` に 1 回以上必須、`review-state` に 1 回だけ必須で、ほかのサブコマンドには渡せない。信頼する自動レビュアーの GraphQL の `author.login`（例: `coderabbitai`・`sourcery-ai`）を、名前ごとに 1 回ずつ繰り返して渡す（例: `--reviewer <login-1> --reviewer <login-2>`）。`/fixpr`・`/runpr` が渡す名前は、`.claude/commands/_context.md` の `Automated reviewer list` のすべての名前である。渡す順序は判定に関係しない。1 つもないとき、同じ名前を 2 回以上渡したとき、名前の文法に合わないときは、使い方の誤り（終了コード `2`）になる。既定値はない |
+| `--reviewer LOGIN` | `list`・`begin`・`inspect`・`reply` と、`--read list` を指定した `pr-state` と、`--for ci` を指定した `wait` に 1 回以上必須、`review-state` に 1 回だけ必須で、ほかのサブコマンドには渡せない。信頼する自動レビュアーの GraphQL の `author.login`（例: `coderabbitai`・`sourcery-ai`）を、名前ごとに 1 回ずつ繰り返して渡す（例: `--reviewer <login-1> --reviewer <login-2>`）。`/fixpr`・`/runpr` が渡す名前は、`.claude/commands/_context.md` の `Automated reviewer list` のすべての名前である。渡す順序は判定に関係しない。1 つもないとき、同じ名前を 2 回以上渡したとき、名前の文法に合わないときは、使い方の誤り（終了コード `2`）になる。既定値はない |
 | `--profile PROFILE` | `review-state` に 1 回だけ必須。プロファイル名（`coderabbit` または `sourcery`）を指定する |
-| `--observed-bot PROFILE=LOGIN` | `mentions` と、`--read mentions` を指定した `pr-state` に 1 回以上必須（プロファイルごとに繰り返せる）。観測済み定型コメント除外に使うプロファイルと GraphQL の `author.login` の組（例: `coderabbit=coderabbitai`、`sourcery=sourcery-ai`）。同じプロファイルまたは同じ login の重複は拒否する |
-| `--request TEXT` | `review-state` と `mentions` と、`--read mentions` を指定した `pr-state` に 1 回以上必須（依頼文面ごとに繰り返せる）。各値は空でなく前後空白なしで 1024 バイト以下、重複不可 |
+| `--observed-bot PROFILE=LOGIN` | `mentions` と、`--read mentions` を指定した `pr-state` と、`--for reviews`・`--for chosen-review` を指定した `wait` に 1 回以上必須（プロファイルごとに繰り返せる）。観測済み定型コメント除外に使うプロファイルと GraphQL の `author.login` の組（例: `coderabbit=coderabbitai`、`sourcery=sourcery-ai`）。同じプロファイルまたは同じ login の重複は拒否する |
+| `--request TEXT` | `review-state` と `mentions` と、`--read mentions` を指定した `pr-state` と、`--for reviews`・`--for chosen-review` を指定した `wait` に 1 回以上必須（依頼文面ごとに繰り返せる）。各値は空でなく前後空白なしで 1024 バイト以下、重複不可 |
 | `--read ITEM` | `pr-state` に 1 回以上必須（項目ごとに繰り返せる）。読む項目の名前（5 章の `pr-state` の節）。同じ項目を 2 回以上渡すと拒否する |
-| `--review PROFILE=LOGIN` | `--read review-state` を指定した `pr-state` に 1 回以上必須（プロファイルごとに 1 回）。`review-state` の 1 行を読むプロファイルと GraphQL の `author.login` の組で、文法は `--observed-bot` と同じ。同じプロファイルを 2 回以上渡すと拒否する |
-| `--review-request PROFILE=TEXT` | `--read review-state` を指定した `pr-state` で、`--review` で渡したプロファイルごとに 1 回以上必須（依頼文面ごとに繰り返せる）。`PROFILE` は `--review` のどれかのプロファイル、`TEXT` は `--request` と同じ規則の依頼文面 |
-| `--head SHA` | `ci-checks` と、`--read ci-checks` を指定した `pr-state` で任意。40 桁の小文字 16 進数の期待する head コミット。空文字列や不正な形式は終了コード `2` |
-| `[PR]` | 10 進数の PR 番号だけを受け付ける。URL やブランチ名は拒否する。省略すると、現在のブランチの PR を `gh pr view` で求める。GitHub を読まない `finish` と、`interaction-limits`・`review-state`・`mentions`・`ci-checks`・`pr-state`・`relay-*` は省略できない。`relay-check`・`relay-take` だけは、このリポジトリの PR の URL もとる（5 章の「受け渡しのレビューのサブコマンド」） |
+| `--review PROFILE=LOGIN` | `--read review-state` を指定した `pr-state` と、`--for reviews` を指定した `wait` に 1 回以上必須（プロファイルごとに 1 回）、`--for chosen-review` を指定した `wait` に 1 回だけ必須。`review-state` の 1 行を読むプロファイルと GraphQL の `author.login` の組で、文法は `--observed-bot` と同じ。同じプロファイルを 2 回以上渡すと拒否する |
+| `--review-request PROFILE=TEXT` | `--read review-state` を指定した `pr-state` と、`--for reviews`・`--for chosen-review` を指定した `wait` で、`--review` で渡したプロファイルごとに 1 回以上必須（依頼文面ごとに繰り返せる）。`PROFILE` は `--review` のどれかのプロファイル、`TEXT` は `--request` と同じ規則の依頼文面 |
+| `--head SHA` | `ci-checks` と、`--read ci-checks` を指定した `pr-state` で任意、`--for ci` を指定した `wait` に必須。40 桁の小文字 16 進数の期待する head コミット。空文字列や不正な形式は終了コード `2` |
+| `--for TARGET` | `wait` に必須。待つ対象（`ci`・`reviews`・`chosen-review`。5 章の `wait` の節） |
+| `--start` | `wait` で、`--resume` とどちらか一方だけ必須。値をとらず、待機を始める |
+| `--resume TOKEN` | `wait` で、`--start` とどちらか一方だけ必須。前の `wait` の出力の `resume` の値をそのまま渡し、同じ待機を続ける |
+| `--known-threads LIST` | `--for ci` を指定した `wait` に必須。既知のスレッドの ID をコンマで区切った一覧（空の文字列は空の一覧） |
+| `--waiting-rows LIST` | `--for reviews` と `--start` を指定した `wait` に必須で、`--resume` には渡せない。待機の始まりに `waiting` だった行のプロファイルをコンマで区切った一覧 |
+| `--approved-urls LIST` | `--for reviews`・`--for chosen-review` を指定した `wait` で任意。利用者が続けてよいと答えたメンションの `url` をコンマで区切った一覧 |
+| `--posted-request ID` | `--for chosen-review` を指定した `wait` で任意。待機の前に投稿した依頼のコメントの ID |
+| `[PR]` | 10 進数の PR 番号だけを受け付ける。URL やブランチ名は拒否する。省略すると、現在のブランチの PR を `gh pr view` で求める。GitHub を読まない `finish` と、`interaction-limits`・`review-state`・`mentions`・`ci-checks`・`pr-state`・`wait`・`relay-*` は省略できない。`relay-check`・`relay-take` だけは、このリポジトリの PR の URL もとる（5 章の「受け渡しのレビューのサブコマンド」） |
 | `relay-*` のフラグ | 5 章の各節のとおり。`--token` と `--result-digest` は、結果のフェーズのサブコマンド（`relay-take` を除く）に必須で、`relay-prompt` と `relay-take` の出力の値をそのまま渡す |
-| フラグの位置 | フラグは位置引数（`PR`・`FILE`）の前に書く。同じフラグを 2 回渡すと拒否する（`--accept`・`--thread`・`--reviewer`・`--request`・`--observed-bot`・`--read`・`--review`・`--review-request`・`--accept-open`・`--fix`・`--fixed` は複数回渡せる。値をとらない `--check` は 1 回だけ渡せる。ただし、`review-state` は `--reviewer` を 1 回しか受け付けず、ほかのサブコマンドでも `--reviewer` に同じ名前を 2 回以上渡すと拒否する） |
+| フラグの位置 | フラグは位置引数（`PR`・`FILE`）の前に書く。同じフラグを 2 回渡すと拒否する（`--accept`・`--thread`・`--reviewer`・`--request`・`--observed-bot`・`--read`・`--review`・`--review-request`・`--accept-open`・`--fix`・`--fixed` は複数回渡せる。`pr-state`・`wait` でも同じである。値をとらない `--check`・`--start` は 1 回だけ渡せる。ただし、`review-state` は `--reviewer` を 1 回しか受け付けず、ほかのサブコマンドでも `--reviewer` に同じ名前を 2 回以上渡すと拒否する） |
 | 標準出力 | 1 行の JSON（`fence` だけは区切りのブロックそのもの）。すべての JSON に `protocol` が入る |
 | 標準エラー | 1 行の診断。拒否した規則の名前だけを示し、GitHub から来た値や外部コマンドの引数・標準エラーは含めない |
 
@@ -84,7 +91,7 @@ go version -m "$(command -v fixprguard)"
 |---|---|---|
 | `0` | 続けてよい | サブコマンドの結果 |
 | `1` | 止める | `stop`（止まった種類）と、種類ごとの詳細（8 章）。`pr-state` は、`stop` に加えて、読んだ項目ごとの結果も書く（5 章） |
-| `2` | 使い方の誤り（フラグ、値の文法、`--protocol` の不一致、`GH_REPO`・`GH_HOST`、空の位置引数）。ほかに、作業ツリーの最上位でない・detached HEAD・`.git` ファイルの形の誤り（`begin`・`review-begin`）、今の場所に `.git` がないこと（`review-check`・`review-push`）・別の種類の基準値（`review-check`・`review-push` に `begin` の基準値、ほかのサブコマンドに `review-begin` の基準値）（どれも git を起動する前に分かる）、基準値の commit より後の commit がないこと（`review-push`。比べた後、push する前に分かる）と、`--comment-id` がスレッドの最初のコメントでないこと（`reply`。GitHub を読んだ後に分かる）も `2` になる。`reply` の本文、`edit-pr` のタイトルか本文が拒否するメンション（`@codex`・`@coderabbitai`・`@sourcery-ai`・`@sourceryai`）のどれかを含むことも `2` になる（GitHub に書き込む前に分かる。5 章）。`finish` の本文のファイル（`--body-file`）が受け付ける内容に合わないこと（`make` も commit もしない）、`append-pr` のファイルが受け付ける内容に合わないこと、`append-pr` が足した後の本文が 64 KiB を超えることも `2` になる（GitHub に書き込む前に分かる。5 章。今の PR 本文が既にメンションを含むときは終了コード `1` の `current-body-mention` で止まる。5 章・8 章）。`relay-*` では、PR の引数・識別子・要約値・`F<n>`・件数の形の誤り、ほかのリポジトリの PR の URL、`relay-finish` の本文のファイル・`relay-section` の 2 つのファイルが規則に合わないこと、`relay-record` の件数の和や `--fixed` が合わないこと、`relay-finish` の判定した集合が空なことも `2` になる（5 章）。次の診断は、インストール済みのツールが古いことを示す。`make install-fixprguard` で再インストールすれば直る。(a) `flag given twice: --reviewer` を含むときは、`--reviewer` の繰り返しに対応する前のツールである。(b) `finish` の診断が `flag provided but not defined: -body-file` を含むときは、`finish --body-file` に対応する前のツールである。(c) `append-pr` を呼んで、診断が `fixprguard: usage (see docs/dev/guides/fixprguard_guide.md)` だけのときは、`append-pr` を持たない前のツールの可能性がある。`pr-state` より前のツールは、位置引数の数の誤りでも同じ診断を出すので、(c) は手がかりにとどまる。(d) `pr-state` を呼んで、診断が `fixprguard: usage (see docs/dev/guides/fixprguard_guide.md)` だけのときは、`pr-state` を持たない前のツールである。`pr-state` を持つツールは、この詳細のない診断を、引数がないときと知らないサブコマンドのときにしか出さない（位置引数の数の誤りには `usage: positional arguments` のように詳細を付ける）。古いツールかどうかは、次の方法で決める。インストール済みのツールが作られたコミットは、`go version -m "$(command -v fixprguard)"` の `vcs.revision` で確かめられる（3 章）。診断が `--protocol does not match` を含むときは、インストール済みのツールと文書の番号が違う。直し方は 2 つある。(1) 番号が違うのがツールの側のとき（ツールが文書より古い場合、または番号を上げるブランチから入れたツールを、まだ古い番号を渡す別のブランチの文書で実行した場合）: その文書が渡す番号のツールを入れ直す。最新の `main` から `make install-fixprguard` を実行し、`main` がまだ古い番号のとき（番号を上げる変更がマージされていない移行期間）は、その変更のブランチの作業ツリーで実行する（3 章「番号を上げる変更での入れ直し」）。入れたら、止まったコマンドをやり直す。(2) 作業中のブランチが `main` より古いとき（新しいツールで古い文書を実行した場合）: 先にそのブランチに `main` を取り込み、同じコマンドをやり直す。`/fixpr` の最初の呼び出し（直接実行では Phase 0 の `pr-state`、`/runpr` の中では `begin`）と `/runpr` の最初の呼び出し（`head` と `interaction-limits` を読む `pr-state`）で止まるので、Phase 4 の push の前に分かる | なし |
+| `2` | 使い方の誤り（フラグ、値の文法、`--protocol` の不一致、`GH_REPO`・`GH_HOST`、空の位置引数）。ほかに、作業ツリーの最上位でない・detached HEAD・`.git` ファイルの形の誤り（`begin`・`review-begin`）、今の場所に `.git` がないこと（`review-check`・`review-push`）・別の種類の基準値（`review-check`・`review-push` に `begin` の基準値、ほかのサブコマンドに `review-begin` の基準値）（どれも git を起動する前に分かる）、基準値の commit より後の commit がないこと（`review-push`。比べた後、push する前に分かる）と、`--comment-id` がスレッドの最初のコメントでないこと（`reply`。GitHub を読んだ後に分かる）も `2` になる。`reply` の本文、`edit-pr` のタイトルか本文が拒否するメンション（`@codex`・`@coderabbitai`・`@sourcery-ai`・`@sourceryai`）のどれかを含むことも `2` になる（GitHub に書き込む前に分かる。5 章）。`finish` の本文のファイル（`--body-file`）が受け付ける内容に合わないこと（`make` も commit もしない）、`append-pr` のファイルが受け付ける内容に合わないこと、`append-pr` が足した後の本文が 64 KiB を超えることも `2` になる（GitHub に書き込む前に分かる。5 章。今の PR 本文が既にメンションを含むときは終了コード `1` の `current-body-mention` で止まる。5 章・8 章）。`relay-*` では、PR の引数・識別子・要約値・`F<n>`・件数の形の誤り、ほかのリポジトリの PR の URL、`relay-finish` の本文のファイル・`relay-section` の 2 つのファイルが規則に合わないこと、`relay-record` の件数の和や `--fixed` が合わないこと、`relay-finish` の判定した集合が空なことも `2` になる（5 章）。次の診断は、インストール済みのツールが古いことを示す。`make install-fixprguard` で再インストールすれば直る。(a) `flag given twice: --reviewer` を含むときは、`--reviewer` の繰り返しに対応する前のツールである。(b) `finish` の診断が `flag provided but not defined: -body-file` を含むときは、`finish --body-file` に対応する前のツールである。(c) `append-pr` を呼んで、診断が `fixprguard: usage (see docs/dev/guides/fixprguard_guide.md)` だけのときは、`append-pr` を持たない前のツールの可能性がある。`pr-state` より前のツールは、位置引数の数の誤りでも同じ診断を出すので、(c) は手がかりにとどまる。(d) `pr-state` を呼んで、診断が `fixprguard: usage (see docs/dev/guides/fixprguard_guide.md)` だけのときは、`pr-state` を持たない前のツールである。`pr-state` を持つツールは、この詳細のない診断を、引数がないときと知らないサブコマンドのときにしか出さない（位置引数の数の誤りには `usage: positional arguments` のように詳細を付ける）。(e) `wait` を呼んで、診断が `fixprguard: usage (see docs/dev/guides/fixprguard_guide.md)` だけのときは、`wait` を持たない前のツールである。`wait` を持つツールは、`wait` の使い方の誤りに、当たった規則を必ず付ける（5 章）。`main` から `make install-fixprguard` で入れ直す。古いツールかどうかは、次の方法で決める。インストール済みのツールが作られたコミットは、`go version -m "$(command -v fixprguard)"` の `vcs.revision` で確かめられる（3 章）。診断が `--protocol does not match` を含むときは、インストール済みのツールと文書の番号が違う。直し方は 2 つある。(1) 番号が違うのがツールの側のとき（ツールが文書より古い場合、または番号を上げるブランチから入れたツールを、まだ古い番号を渡す別のブランチの文書で実行した場合）: その文書が渡す番号のツールを入れ直す。最新の `main` から `make install-fixprguard` を実行し、`main` がまだ古い番号のとき（番号を上げる変更がマージされていない移行期間）は、その変更のブランチの作業ツリーで実行する（3 章「番号を上げる変更での入れ直し」）。入れたら、止まったコマンドをやり直す。(2) 作業中のブランチが `main` より古いとき（新しいツールで古い文書を実行した場合）: 先にそのブランチに `main` を取り込み、同じコマンドをやり直す。`/fixpr` の最初の呼び出し（直接実行では Phase 0 の `pr-state`、`/runpr` の中では `begin`）と `/runpr` の最初の呼び出し（`head` と `interaction-limits` を読む `pr-state`）で止まるので、Phase 4 の push の前に分かる | なし |
 | `3` | 利用者に確かめる（`inspect` は範囲外の変更がある、`relay-prompt` はほかのプロンプトの記録が残っている、`relay-changes` は確かめる変更がある） | 各サブコマンドの結果（5 章） |
 
 ## 5. サブコマンド
@@ -588,6 +595,104 @@ fixprguard pr-state --protocol 12 --read head --read interaction-limits --read m
 
 ### `wait --for TARGET (--start | --resume TOKEN) [--head SHA --reviewer LOGIN ... --known-threads LIST] [--observed-bot PROFILE=LOGIN ... --request TEXT ... --review PROFILE=LOGIN ... --review-request PROFILE=TEXT ... [--waiting-rows LIST] [--approved-urls LIST] [--posted-request ID]] PR`
 
+PR の状態を、待つ対象が終わるか、手順が次の手をとるべき結果を読むまで、ツールの中で読み直す。`/runpr` が、CI と手動の PR レビューを待つのに使う。1 回の呼び出しは 8 分より前に戻り、待機の状態をトークン（`resume`）で次の呼び出しに引き継ぐ。PR 番号は省略できない。
+
+```sh
+fixprguard wait --protocol 12 --for ci --start --head 0123456789abcdef0123456789abcdef01234567 --known-threads "" --reviewer coderabbitai --reviewer sourcery-ai 42
+fixprguard wait --protocol 12 --for reviews --resume <前の出力の resume> --observed-bot coderabbit=coderabbitai --request "@coderabbitai review" --review coderabbit=coderabbitai --review-request "coderabbit=@coderabbitai review" --approved-urls "" 42
+```
+
+**待つ対象。**
+
+| `--for` の値 | 待つもの | 必須のフラグ | 任意のフラグ |
+|---|---|---|---|
+| `ci` | CI の完了 | `--head`、`--reviewer`（1 回以上）、`--known-threads` | なし |
+| `reviews` | 手動の PR レビューの完了（`--review` のすべての行） | `--observed-bot`（1 回以上）、`--request`（1 回以上）、`--review`（1 回以上）、`--review-request`（`--review` のプロファイルごとに 1 回以上）、`--waiting-rows`（`--start` のときだけ。`--resume` には渡せない） | `--approved-urls` |
+| `chosen-review` | 選んだ 1 つの手動の PR レビューの完了 | `--observed-bot`、`--request`、`--review`（ちょうど 1 回）、`--review-request` | `--approved-urls`、`--posted-request` |
+
+- **始まりと続き:** `--start`（値をとらない）と `--resume TOKEN` のどちらか一方だけを渡す。待機を始める呼び出しは `--start`、`call-limit` などで戻った後に同じ待機を続ける呼び出しは、前の出力の `resume` の値をそのまま `--resume` に渡す。トークンの中身は公開しない。続きの呼び出しには、`--start` を除き、始まりと同じ値を渡す。
+- **項目の値のフラグ:** `--head`・`--reviewer`・`--observed-bot`・`--request`・`--review`・`--review-request` は、`pr-state` と同じ文法で、同じ検査に通す。`ci` は `pr-state` の `--read list --read ci-checks --head` に、`reviews` は `--read mentions --read review-state` に、`chosen-review` はその 1 つの行に当たる。
+- **呼び出し側が渡す一覧:** `--known-threads`・`--waiting-rows`・`--approved-urls` は、要素をコンマ（`,`）で区切った 1 つの値である。空の文字列は空の一覧で、空の要素（`a,,b`、先頭か末尾のコンマ）と重複する要素は拒否する。値は修復せず、バイト列のまま比べる。
+  - `--known-threads`: 既に知っている未解決のスレッドの ID。各要素は `list` が出力する `threadId` の形で、2000 個まで。
+  - `--waiting-rows`: 待機の始まりに `review-state` が `waiting` だった行のプロファイルの名前。各要素は同じ呼び出しの `--review` のどれかのプロファイルで、`--review` の数まで。
+  - `--approved-urls`: 利用者が続けてよいと答えた、`byBot` のメンションの `url`。各要素は `mentions` が出力する `url` の形で、9000 個まで。コンマを含む URL は 1 つの要素として渡せず、ツールはそれを検出できないので、呼び出し側が渡す前に文字を確かめる。
+- **`--posted-request ID`:** 待機の前に投稿した依頼のコメントの ID。正の 10 進の整数（`int64` の範囲）で、先頭の `0` と符号は拒否する。
+- **使い方の誤り:** 次のときは、GitHub を一度も呼ばずに終了コード `2` で止まり、標準出力に何も書かない。`--for` がないか知らない値である、`--start` と `--resume` の両方があるかどちらもない、待つ対象の必須のフラグがない、待つ対象の表にないフラグがある、`chosen-review` の `--review` が 1 回でない、値が `pr-state` なら拒否される形であるか上の一覧と ID の形に合わない、`--resume` のトークンが検査（下）に通らない、のどれかである。診断は、当たった規則を必ず示し（例: `wait: --waiting-rows: given with --resume`）、渡した値は示さない。
+
+**読む項目と間隔。** 1 回の読み取り（ラウンド）は、`pr-state` と同じ読み取りで、同じ順に項目を読む。
+
+| 待つ対象 | ラウンドで読む項目 | 比べのもとにする head |
+|---|---|---|
+| `ci` | `ci-checks` は毎回。`list` は、呼び出しの最初のラウンドと、その呼び出しで前に `list` を読んでから 2 分が経った後の最初のラウンド | `--head` の値（GitHub を読まない） |
+| `reviews` | `mentions` と、`--review` のすべての行の `review-state` | ラウンドごとに読む（`pr-state` と同じ） |
+| `chosen-review` | `mentions` と、選んだ 1 つの行の `review-state` | 同上 |
+
+呼び出しは、起動してすぐに最初のラウンドを読む。読み直すときは、ラウンドが終わってから 30 秒待って次のラウンドを読む。`review-state` の `head` が比べのもとと違う（`headMatch` が `differed` の `review-state-head`）ときは、待たずに読み直す。ただし、待たずに読み直すのは続けて 3 回までで、4 回目からは 30 秒待つ。`mentions`・`review-state` の行・`ci-checks` の `unreadable` の `call-failed`、`headMatch` の `base-call-failed`、`list` の `gh` の呼び出しの失敗（時間の上限を含む）は、一時的な失敗として読み直す。`list` のほかの止まる結果（応答の拒否、`cross-repository`、`thread-cap`）では読み直さない。
+
+**戻る理由。**
+
+| `returned` | 意味 | 返す待つ対象 |
+|---|---|---|
+| `finished` | 待つ対象が終わった。`ci`: `ci-checks` が `passed` か `failed`。`reviews`: どの行も `waiting` でない。`chosen-review`: 選んだ行が `waiting` でない（`--posted-request` があれば、その行の `request.id` が投稿した ID と等しいときだけ） | すべて |
+| `new-thread` | `list` に、`--known-threads` にないスレッドの ID がある | `ci` |
+| `head-changed` | `ci-checks` の `reason` が `head-changed` か、`headMatch` が `ci-head-changed` | `ci` |
+| `mention` | 続けられないメンション（`byUser` と `byBot` がどちらも `false`）か、`--approved-urls` にない `byBot` のメンションがある | `reviews`・`chosen-review` |
+| `stop-result` | 止まる結果を読んだ（`list` の読み直さない止まる結果、`unreadable` の `rejected`・`limit`、`indeterminate`、`headMatch` の `base-rejected`・`no-item-head` など） | すべて |
+| `request-replaced` | 投稿した依頼を一度読んだ後に、選んだ行の `request.id` が違う値か `null` になった | `chosen-review`（`--posted-request` があるとき） |
+| `call-limit` | 1 回の呼び出しの上限に達した。続きとして呼び直す | すべて |
+| `wait-limit` | 待機全体の上限（下）に達した | すべて |
+
+1 つのラウンドでは、`mentions`、`review-state` の止まる結果、`ci-checks` と `list`、`headMatch`、完了の順に当て、最初に当たったものを戻る理由にする。`ci` で `ci-checks` と `list` が両方戻るときは、`stop-result`、`head-changed`、`new-thread` の順に先のものにする。
+
+**1 回の呼び出しの上限。** 引数の検査を終えてから 7 分 30 秒を期限にする。期限の後はラウンドを始めず、30 秒の待ち合わせは期限で打ち切る。読み取りの途中で期限が来たときは、読みかけの項目が `pr-state` の全体の上限と同じ時間の上限の結果（`call-failed`・`base-call-failed`・`list` の読み直す失敗）になり、そのラウンドを判定して、戻る理由がなければ `call-limit` で戻る。期限の後に読みかけの `gh` を止める時間（最長 10 秒）を足しても、起動から 8 分より前に戻る。呼び出し側は 9 分の時間の上限を付けて呼ぶ。
+
+**待機全体の上限。** 経過は、始まりから続きの呼び出しまで、各呼び出しの中で経った時間の和で数える（呼び出しと呼び出しの間の時間は数えない）。読み直すと判定したラウンドの後に、次の順に確かめ、最初に当たったもので `wait-limit` を返す。上限はラウンドの後に確かめるので、上限以上で、上限と 30 秒と 1 つのラウンドの時間の和以下の経過で戻る。
+
+| `limit` | 条件 |
+|---|---|
+| `ci-overall` | `ci`: 経過が 60 分以上で、最後の `ci-checks` が check suite のある `pending` |
+| `no-suites` | `ci`: check suite のない `pending` が 5 分以上続いた（check suite のある `pending` を読むまで続く） |
+| `call-failed` | どれかの項目の一時的な失敗が、途切れずに 15 分以上続いた |
+| `request-absent` | `chosen-review` で `--posted-request` があり、投稿した依頼をまだ読んでおらず、経過が 2 分以上で、最後の読み取りが `call-failed` でなく投稿した ID を示さない |
+
+`reviews` と `chosen-review` で行が `waiting` のまま続くときの上限はない。
+
+**上限の項目。** `limit` が `call-failed` のときの `limitItem` は、失敗が続いた項目である。
+
+| `limitItem` | 項目 |
+|---|---|
+| `mentions` | `mentions` |
+| `review-state` | `review-state` の行。`limitProfile` が行のプロファイル |
+| `ci-checks` | `ci-checks` |
+| `list` | `list` |
+| `base-head` | 比べのもとにする head（`headMatch` の `base-call-failed`） |
+
+**トークンの検査。** `--resume` のトークンは、形、改ざんの検出の要約、未来の時刻、互いに食い違う値（経過が始まりからの壁時計の差を 1 秒より多く超えるなど）を確かめ、待つ対象と、PR 番号・項目の値の 6 つのフラグ・`--posted-request` を束ねた要約が今の呼び出しと等しいことを確かめる。どれかに当たれば使い方の誤り（終了コード `2`）で、診断は `--resume:` の後に規則を示す（例: `resume token binding`）。`--known-threads` と `--approved-urls` は束ねないので、続きの呼び出しで変えてよい。壁時計が 1 秒を超えて戻ると、正しいトークンも拒否される。
+
+**出力。** 1 行の JSON で、次のメンバーを持つ。
+
+| メンバー | 内容 |
+|---|---|
+| `protocol` | プロトコル番号 |
+| `stop` | 終了コード `1` のときだけ持つ。`list` の止まった種類 |
+| `returned` | 戻る理由（上） |
+| `limit` | `returned` が `wait-limit` のとき、達した上限。ほかは空の文字列 |
+| `limitItem`・`limitProfile` | `limit` が `call-failed` のとき、失敗が続いた項目と、`review-state` の行のプロファイル。ほかは空の文字列 |
+| `resume` | 続きの呼び出しに渡すトークン。どの戻る理由でも持つ |
+| `last` | `items`（読んだ項目ごとの最後の結果）と `headMatch`（最後のラウンドの head の一致）。値は、同じ項目を同じ応答に対して読んだ `pr-state` の `items` と `headMatch` と同じである。`list` は、その呼び出しで最後に読んだ結果で、最後のラウンドで読んでいないこともある。終了コード `0` で `last.items.list` が止まる結果の形（`stop` を持つ）なら、それは読み直した一時的な失敗である |
+
+**終了コード。**
+
+| 終了コード | 条件 | 標準出力 | 標準エラー |
+|---|---|---|---|
+| `0` | `1` と `2` のどちらでもない（上限で戻ったとき、最後の `list` が読み直した失敗のときを含む） | 上の JSON | なし |
+| `1` | 戻ったラウンドで、`list` が読み直さない止まる結果だった（`returned` は `stop-result`） | 上の JSON（最上位の `stop` を持つ） | `fixprguard: wait: list: <止まった種類>` の 1 行 |
+| `2` | 使い方の誤り（上）。項目の読み取りが、単独なら終了コード `2` になる誤りを返したときも、読んだ結果をすべて捨てて `2` になる（値を先にすべて検査するので、文書の呼び出しでは起きない） | なし | 1 行の診断 |
+
+出力かトークンを書けないときは、ほかのサブコマンドと同じく `{"protocol":12,"stop":"failed"}` で終了コード `1` になり、`returned` を持たない。標準出力にも標準エラーにもトークンにも、コメントとレビューとスレッドの本文、CheckRun の `title` と `details_url`、`gh` の標準エラーは出さない。
+
+副作用: GitHub の読み取りだけ。書き込みも git も記録のファイルもない。
+
 ### 受け渡しのレビューのサブコマンド（`relay-*`）
 
 `/relayreview` が使う 8 つのサブコマンドである。別のサービスのレビュアーとファイルで受け渡しをする。プロンプトのフェーズ（`relay-check`・`relay-prompt`）と、結果のフェーズ（`relay-take` 以降）に分かれる。4 章の共通の約束に従い、標準出力は 1 行の JSON で、PR 本文とコミットメッセージは出力しない。結果のファイルの中身のうち出力に出すのは、形を確かめた宣言の値と、指摘の番号・場所・重大度だけである。
@@ -858,7 +963,7 @@ fixprguard relay-section --protocol 12 --token '<token>' --result-digest '<resul
 - `/runpr` のマージの前のクロスチェックで、手順が定めない git の起動。`review-check` を呼ぶのは手順が定める時点だけで、セッションがそれ以外に git を起動すれば、その前には比べない。比較を呼ぶこと自体もコマンドの文書に依存する（7.2.2）。
 - 基準値の commit から 1 本につながる commit の出所。`review-check` は、マージの前のクロスチェックの commit を誰が作ったかを区別しない。修正や build checks が残したプロセスが、1 本につながる commit を足しても、`review-check` は通り、`review-push` はその commit も push する。
 - HEAD とブランチの 2 回の読み取り。HEAD の OID と、HEAD がいるブランチは、2 回の git の起動で読む。その間にブランチを切り替えられると、切り替え先の OID と、基準値のブランチの名前の組を読みうる。
-- 基準値を持たない `head`・`list`・`reply`・`edit-pr`・`append-pr`・`review-state`・`mentions`・`ci-checks` が `gh` を起動する前の比較。`/fixpr` はこのうち `reply`・`edit-pr`・`append-pr` を `finish`・`push` の後に呼ぶので、それまでの比較が書き換えを検出するが、最後の push の後の書き換えは検出しない。`/runpr` は `begin` を呼ばずに `pr-state`（項目の `head`・`list`・`review-state`・`mentions`・`ci-checks`）と `reply` を使い、3 文書の PR を通常の進め方へ戻すときは `edit-pr` も使うので、その前に基準値との比較はない。`interaction-limits` も基準値を持たず、`/runpr` がステップ 1 で `begin` より前に `pr-state` の項目として 1 回だけ読むので、それ以前の比較はない。`/fixpr` を直接実行したときは、Phase 0 で `interaction-limits` と `mentions` を `begin` より前に 1 回の `pr-state` で読むので、その前にも基準値との比較はない。`pr-state` も基準値を持たない。
+- 基準値を持たない `head`・`list`・`reply`・`edit-pr`・`append-pr`・`review-state`・`mentions`・`ci-checks` が `gh` を起動する前の比較。`/fixpr` はこのうち `reply`・`edit-pr`・`append-pr` を `finish`・`push` の後に呼ぶので、それまでの比較が書き換えを検出するが、最後の push の後の書き換えは検出しない。`/runpr` は `begin` を呼ばずに `pr-state`（項目の `head`・`list`・`review-state`・`mentions`・`ci-checks`）と `reply` を使い、3 文書の PR を通常の進め方へ戻すときは `edit-pr` も使うので、その前に基準値との比較はない。`interaction-limits` も基準値を持たず、`/runpr` がステップ 1 で `begin` より前に `pr-state` の項目として 1 回だけ読むので、それ以前の比較はない。`/fixpr` を直接実行したときは、Phase 0 で `interaction-limits` と `mentions` を `begin` より前に 1 回の `pr-state` で読むので、その前にも基準値との比較はない。`pr-state` と `wait` も基準値を持たない。
 - hooks のディレクトリの外にあり、hook が実行するファイル（pre-commit のフレームワークのキャッシュなど）。
 
 #### 7.2.5 git が無視するファイル
