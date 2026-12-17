@@ -171,7 +171,7 @@ CLI とプロトコル番号は変えない（1.2 の 1 つ目の決定）。文
 -   [x] テスト `TestReprepareKeepsPreviousOnStop` を足す。前の `state.json` がない、出どころの確かめに通らない（移した、接頭辞がない、目印がない）、消すのに失敗した（`removeAllDir` を差し替える）、のそれぞれで、`errPreviousNotDiscarded` になり、`gh` を呼ばず、新しい作業ディレクトリを作らないことを確かめる。前の `state.json` がないときの理由の語も確かめる（AC-10）。
 -   [x] テスト `TestReprepareReportsDiscardedPrevious` を足す。前の準備を消した後に止まる場合（PR が開いていない、CI が通らない、書き込みに失敗した）で `PreviousDiscardedError` が返り、`Dir` が消した作業ディレクトリであること、`Error` が包んだ誤りの文と等しいこと、包んだ誤りが今の `Prepare` の誤りと同じ型で見つかることを確かめる。新しい作業ディレクトリを消せない場合は、`removeAllDir` を新しい作業ディレクトリのときだけ失敗する包みに差し替え（前の準備の消去は通す）、`LeftDir` が入ることを確かめる（AC-11）。
 -   [x] パッケージの変数を差し替えるテストは、すべて `requireSerial` で直列にする。
--   [ ] PR-1 の説明に、`CLAUDE.md` と `package_reference.md` が PR-2 まで、足したコードを挙げないこと（1.2 の 3 つ目の決定）を書く。
+-   [x] PR-1 の説明に、`CLAUDE.md` と `package_reference.md` が PR-2 まで、足したコードを挙げないこと（1.2 の 3 つ目の決定）を書く。
 
 **完了の条件:** 今の `TestPrepare*` と `TestDiscard*` が、先に足した確かめのほかはテストのファイルを変えずに通り、足したテストが通る。主な確かめが、確かめる処理を外すと落ちることを確かめた（コミットメッセージに書く）。グリーンゲート（`make test && make lint`）と `make doc-guard` が通る。
 
@@ -190,7 +190,7 @@ CLI とプロトコル番号は変えない（1.2 の 1 つ目の決定）。文
 **自動送信**: auto
 
 - [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1438
 - [ ] PR がマージされた
 - [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
