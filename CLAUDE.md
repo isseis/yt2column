@@ -756,8 +756,9 @@ its security rules in `docs/dev/security.md` §8.
   is never the command that created the PR; a PR record is
   a value the transcript declares and is not in scope; the chief session's
   summary of the report of the command that created a PR is in scope too. Every other file of the tool, other than the two
-  status table files of the exception below, chooses behavior only by the
-  types the screen readers return. Reason: the screens are drawn by
+  status table files and `ParseOpenCodeModel` and `OpenCodeModel.Matches`
+  in `internal/chief/paneinput/paneinput.go` (the exceptions below),
+  chooses behavior only by the types the screen readers return. Reason: the screens are drawn by
   Claude Code and OpenCode and the transcript is written by Claude Code,
   external values the tool cannot express in a type, and OpenCode's question
   screen cannot be changed. Boundary: a screen that matches no shape read
@@ -771,6 +772,31 @@ its security rules in `docs/dev/security.md` §8.
   and the trigger of chief's automatic send is the
   state of GitHub and git, never a screen: a screen reading only stops a send
   or narrows its conditions.
+  Exception: the chief tool's OpenCode model match
+  (`ParseOpenCodeModel` and `OpenCodeModel.Matches` in
+  `internal/chief/paneinput/paneinput.go`) chooses behavior by inspecting
+  the content of a routing-table cell and of the model text an OpenCode
+  status line shows. Scope: `ParseOpenCodeModel` reads a cell of an OpenCode
+  row's Model column, and the copy of such a cell a staff assignment record
+  holds (`internal/chief/staff_records.go`), as a pattern when one of its
+  words is exactly `{version}`, and rejects a cell with two such words, with
+  that word alone, or with a `{` or `}` in any other word (a record so
+  rejected is a record fault); `Matches` compares the status
+  line's model text with a pattern's two forms, the words before and after
+  `{version}` with one word of ASCII digits in its place or with no word
+  there, each compared as a whole text; this is the only place the cell's
+  or the status line's content selects behavior, and the rest of the tool calls `Matches` as it
+  did for a whole-text match. Reason: the status line is drawn by OpenCode,
+  an external value the tool cannot express in a type, and the cell is
+  written by a human in `_context.md` (a staff assignment record holds a
+  copy of it, which the tool reads back from a file and checks again as it
+  checks the cell); matching every version of one model without editing
+  the table at each release is the purpose of the pattern.
+  Boundary: a misspelled pattern is rejected, never repaired: the table is
+  unreadable, or the record is a record fault; a pattern matches only its
+  two forms, with no other word, no non-ASCII or signed digit, and no
+  other spacing in the place of `{version}`; and a cell without
+  `{version}` is still compared as a whole.
   Exception: the chief tool's status table (`internal/chief/table.go` and
   `internal/chief/textwidth.go`) chooses behavior by inspecting the content
   of the values the table shows. Scope: it counts each character's display

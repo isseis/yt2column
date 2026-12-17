@@ -153,8 +153,8 @@ func TestDetailItems(t *testing.T) {
 	if len(d.Checks) != 7 {
 		t.Errorf("checks = %+v", d.Checks)
 	}
-	if d.Runpr == nil || d.Runpr.Command == nil || d.Runpr.Text != "/runpr 42" || d.Runpr.Agent != paneinput.AgentOpenCode || d.Runpr.Model != openCodeModel {
-		t.Errorf("runpr = %+v, want /runpr 42 to OpenCode %s", d.Runpr, openCodeModel)
+	if model := repositoryModel(t, "runpr"); d.Runpr == nil || d.Runpr.Command == nil || d.Runpr.Text != "/runpr 42" || d.Runpr.Agent != paneinput.AgentOpenCode || d.Runpr.Model != model {
+		t.Errorf("runpr = %+v, want /runpr 42 to OpenCode %s", d.Runpr, model)
 	}
 }
 
