@@ -104,10 +104,10 @@
 
 -   **変更対象ファイル:** `docs/tasks/0167_deepseek_1214_routing/03_implementation_plan.md`（記録だけ）
 -   **作業内容:**
-    -   [ ] ステップ 1-1 で読んだ pane、使った Herdr のコマンド、状態の行の表記を、§7 の「状態の行の記録（AC-05）」に書く。
-    -   [ ] `make test` と `make lint` を走らせ、どちらも通ることを確かめる（AC-06・AC-07）。
-    -   [ ] ステップ 1-3 のコミットの後、§7 の AC-08 の差分の記録を書く。記録は `docs/dev/conventions/requirements_process.md` §4「`diff` verification」で定められたコマンドと形式で書く。
-    -   [ ] 進捗の記録をコミットする。
+    -   [x] ステップ 1-1 で読んだ pane、使った Herdr のコマンド、状態の行の表記を、§7 の「状態の行の記録（AC-05）」に書く。
+    -   [x] `make test` と `make lint` を走らせ、どちらも通ることを確かめる（AC-06・AC-07）。
+    -   [x] ステップ 1-3 のコミットの後、§7 の AC-08 の差分の記録を書く。記録は `docs/dev/conventions/requirements_process.md` §4「`diff` verification」で定められたコマンドと形式で書く。
+    -   [x] 進捗の記録をコミットする。
 -   **完了条件:** グリーンゲートが通り、AC-05 の記録と AC-08 の差分の記録が本計画書にある。
 
 ## 3. 実装順序とマイルストーン (Implementation Order and Milestones)
@@ -148,7 +148,7 @@
 -   [x] ステップ 1-2: 型の解析と照合
 -   [x] ステップ 1-3: 表の値とテスト
 -   [x] ステップ 1-4: 照合の規則の文書と人への案内
--   [ ] ステップ 1-5: 記録とグリーンゲート
+-   [x] ステップ 1-5: 記録とグリーンゲート
 -   [ ] PR を作成した
 -   [ ] PR がマージされた
 
@@ -171,11 +171,67 @@
 
 状態の行の記録（AC-05）:
 
--   （ステップ 1-5 で、読んだ pane、Herdr のコマンド、状態の行の表記を書く）
+-   読んだ pane: `w48:p2`（`herdr agent list` が返した OpenCode の pane のうち、`cwd` が本作業ツリー `/Users/issei/.herdr/worktrees/yt2column/issue-1435` と一致するただ 1 つの pane。2026-12-17）
+-   使った Herdr のコマンド: `herdr agent list`、`herdr agent read w48:p2 --format text --source visible`
+-   状態の行（入力の枠の下の辺の直前の行）: `Build · DeepSeek V4.1 Flash 1214 OpenCode Go · high`
+-   比べた結果: 最初の ` · ` と最後の ` · ` の間の文字列 `DeepSeek V4.1 Flash 1214 OpenCode Go` は issue の表記とバイト単位で一致し、最後の ` · ` の後の文字列は `high` と一致した。
 
 Diff record (AC-08):
 
 - Compared paths: `.claude/commands/_context.md`
+- Merge-base: `55514f1fb0406607c975f5729742e18d1bc28f7c`
+- Compared commit: `bd70901d28f6b1541b572ad4f05d4179638f5ffa`
+
+Path diff:
+
+````text
+diff --git a/.claude/commands/_context.md b/.claude/commands/_context.md
+index 64695e8d126a5ad1b002b55b98c1f67d2177c843..8c655d2c0fd94e744412811d06d2be235c3236da 100644
+--- a/.claude/commands/_context.md
++++ b/.claude/commands/_context.md
+@@ -186,14 +186,14 @@ the decision tool reads as old values.
+ | `task-documents` | `/mkreq`, `/mkarch`, `/mkplan` | Claude Code | `opus` | `medium` |
+ | `runplan-high` | `/runplan` for the requirement `high` | Claude Code | `opus` | `medium` |
+ | `runplan-standard+high-review` | `/runplan` for the requirement `standard+high-review` | Claude Code | `sonnet` | `medium` |
+-| `runplan-low` | `/runplan` for the requirement `low` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` | `high` |
++| `runplan-low` | `/runplan` for the requirement `low` | OpenCode | `DeepSeek V4.1 Flash {version} OpenCode Go` | `high` |
+ | `runplan-takeover` | `/runplan` handed back to open the PR after an OpenCode run stopped before it | Claude Code | `sonnet` | `medium` |
+-| `runpr` | `/runpr` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` | `high` |
++| `runpr` | `/runpr` | OpenCode | `DeepSeek V4.1 Flash {version} OpenCode Go` | `high` |
+ | `mergemain` | `/mergemain` | Claude Code | `opus` | `medium` |
+ | `fixpr-documents` | `/fixpr` for a documents PR | Claude Code | `opus` | `medium` |
+ | `fixpr-high` | `/fixpr` for a plan PR of the requirement `high` | Claude Code | `opus` | `medium` |
+ | `fixpr-standard+high-review` | `/fixpr` for a plan PR of the requirement `standard+high-review` | Claude Code | `opus` | `medium` |
+-| `fixpr-low` | `/fixpr` for a plan PR of the requirement `low` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` | `high` |
++| `fixpr-low` | `/fixpr` for a plan PR of the requirement `low` | OpenCode | `DeepSeek V4.1 Flash {version} OpenCode Go` | `high` |
+ | `fixpr-other` | `/fixpr` for any other PR | Claude Code | `opus` | `medium` |
+ | `staff` | `/staff` | Claude Code | `claude-haiku-*` | `-` |
+
+@@ -216,7 +216,13 @@ the decision tool reads as old values.
+ - **Model** is, for Claude Code, the argument of `/model` (`opus` or
+   `sonnet`); for OpenCode, the whole text its status line shows between the
+   first and the last ` · ` (after the only ` · ` for a model with no
+-  reasoning effort), printable ASCII words separated by single spaces; for the
++  reasoning effort), printable ASCII words separated by single spaces, or a
++  pattern of such words in which one word is `{version}`, the place of the
++  model's version: the pattern matches the status line's text when its other
++  words match in order and in full, with one word of ASCII digits or no word
++  in place of `{version}`. A cell holds `{version}` at most once and holds
++  another word with it, and a `{` or `}` in any other form makes the table
++  unreadable; for the
+   `staff` row, a model ID pattern in the grammar of `Verification pattern` in
+   "Harness model mapping" below (a literal model ID or a trailing-`*` prefix,
+   never `-`).
+@@ -252,7 +258,7 @@ own section outside "PR marker conventions" and "Command routing", with
+ | `Antigravity` | `low` | `swarm` | `gemini-4-hydrogen-medium` | `gemini-4-hydrogen-medium` |
+ | `Antigravity` | `cross-check` | `none` | `fable` | `-` |
+ | `Antigravity` | `cross-check-light` | `swarm` | `claude-opus-5-5-high` | `claude-opus-5-5-high` |
+-| `OpenCode` | `low` | `none` | `DeepSeek V4.1 Flash 1017 OpenCode Go` | `-` |
++| `OpenCode` | `low` | `none` | `DeepSeek V4.1 Flash OpenCode Go` | `-` |
+
+ Strict grammar (validated fail-closed across the whole table by the decision tool):
+
+````
 
 ## 8. 完了基準 (Success Criteria)
 
