@@ -88,19 +88,25 @@ func waitReviewChecks(title string) string {
 		`{"commit":{"oid":"` + prHead + `","checkSuites":{"pageInfo":{"hasNextPage":false},"nodes":[` + runs + `]}}}]}}}}}`
 }
 
-// waitReviewSteps read mentions and one coderabbit review-state row over the
-// same conversation comments, as GitHub answers both. The row's head is
-// prHead; graphql is the check-run read, made only when comments hold the
-// request.
-func waitReviewSteps(comments, graphql string) []cmdrunnertestutil.Step {
-	steps := []cmdrunnertestutil.Step{
+// waitMentionSteps read mentions over comments; review-state reads the
+// repository, the user, and the same comments on the same command lines.
+func waitMentionSteps(comments string) []cmdrunnertestutil.Step {
+	return []cmdrunnertestutil.Step{
 		repoStep(),
 		ghStep(`{"login":"isseis"}`, nil, "api", "user"),
 		apiIncluded(comments, "issues/"+testPR+"/comments?per_page=100&page=1"),
 		apiIncluded(`[]`, "pulls/"+testPR+"/comments?per_page=100&page=1"),
 		apiIncluded(`[]`, "pulls/"+testPR+"/reviews?per_page=100&page=1"),
-		apiIncluded(`{"head":{"sha":"`+prHead+`"},"title":"`+testSecret+`"}`, "pulls/"+testPR),
 	}
+}
+
+// waitReviewSteps read mentions and one coderabbit review-state row over the
+// same conversation comments, as GitHub answers both. The row's head is
+// prHead; graphql is the check-run read, made only when comments hold the
+// request.
+func waitReviewSteps(comments, graphql string) []cmdrunnertestutil.Step {
+	steps := append(waitMentionSteps(comments),
+		apiIncluded(`{"head":{"sha":"`+prHead+`"},"title":"`+testSecret+`"}`, "pulls/"+testPR))
 	if graphql != "" {
 		steps = append(steps, graphqlStep(graphql))
 	}
@@ -270,20 +276,20 @@ func TestWaitUsageErrors(t *testing.T) {
 		{"ci_head_missing", ci("--for", "ci", "--start", "--reviewer", testReviewer, "--known-threads", ""), "--head is required with --for ci"},
 		{"ci_reviewer_missing", ci("--for", "ci", "--start", "--head", prHead, "--known-threads", ""), "--reviewer is required with --for ci"},
 		{"ci_known_threads_missing", ci("--for", "ci", "--start", "--head", prHead, "--reviewer", testReviewer), "--known-threads is required with --for ci"},
-		{"ci_review_refused", ci(slices.Concat([]string{"--for", "ci", "--start"}, ciFlags, []string{"--review", "coderabbit=" + testReviewer})...), "--review is not taken with --for ci"},
-		{"reviews_head_refused", reviews("--start", "--waiting-rows", "", "--head", prHead), "--head is not taken with --for reviews"},
+		{"ci_review_refused", ci(slices.Concat([]string{"--for", "ci", "--start"}, ciFlags, []string{"--review", "coderabbit=" + testSecret})...), "--review is not taken with --for ci"},
+		{"reviews_head_refused", reviews("--start", "--waiting-rows", "", "--head", testSecret), "--head is not taken with --for reviews"},
 		{"reviews_review_missing", args(cmdWait, "--for", "reviews", "--start", "--waiting-rows", "", "--observed-bot", "coderabbit="+testReviewer, "--request", testRequest, testPR), "--review is required with --for reviews"},
 		{"reviews_waiting_rows_missing", reviews("--start"), "--waiting-rows is required with --start"},
 		{"reviews_waiting_rows_with_resume", reviews("--resume", "t", "--waiting-rows", ""), "--waiting-rows: given with --resume"},
-		{"reviews_posted_request_refused", reviews("--start", "--waiting-rows", "", "--posted-request", "1"), "--posted-request is not taken with --for reviews"},
-		{"chosen_waiting_rows_refused", chosen("--waiting-rows", ""), "--waiting-rows is not taken with --for chosen-review"},
+		{"reviews_posted_request_refused", reviews("--start", "--waiting-rows", "", "--posted-request", testSecret), "--posted-request is not taken with --for reviews"},
+		{"chosen_waiting_rows_refused", chosen("--waiting-rows", testSecret), "--waiting-rows is not taken with --for chosen-review"},
 		{"chosen_two_reviews", chosen("--review", "sourcery=sourcery-ai", "--review-request", "sourcery=sourcery req"), "--review: exactly one with --for chosen-review"},
 		{"known_threads_value", ci(slices.Concat([]string{"--for", "ci", "--start", "--head", prHead, "--reviewer", testReviewer, "--known-threads", testSecret})...), "--known-threads:"},
 		{"approved_urls_value", reviews("--start", "--waiting-rows", "", "--approved-urls", testSecret), "--approved-urls:"},
 		{"posted_request_value", chosen("--posted-request", "0"+testSecret), "--posted-request:"},
 		{"waiting_rows_not_reviewed", reviews("--start", "--waiting-rows", "sourcery"), "--waiting-rows:"},
 		{"resume_token_value", resumeLine(waitCILine(""), testSecret), "--resume:"},
-		{"head_value", ci("--for", "ci", "--start", "--head", testSecret, "--reviewer", testReviewer, "--known-threads", ""), "--head"},
+		{"head_value", ci("--for", "ci", "--start", "--head", testSecret, "--reviewer", testReviewer, "--known-threads", ""), "--head:"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -439,9 +445,8 @@ func TestWaitWholeLimit(t *testing.T) {
 			name: "review_state_call_failed_over_calls",
 			line: waitReviewsLine(),
 			steps: func(*testing.T) []cmdrunnertestutil.Step {
-				steps := slices.Concat(baseOK(prHead), waitReviewSteps("["+waitRequestComment+"]", ""))
-				steps[len(steps)-1] = ghStep("", ghFailed(), "api", "--include", "repos/isseis/yt2column/pulls/"+testPR)
-				return steps
+				failed := ghStep("", ghFailed(), "api", "--include", "repos/isseis/yt2column/pulls/"+testPR)
+				return slices.Concat(baseOK(prHead), waitMentionSteps("["+waitRequestComment+"]"), []cmdrunnertestutil.Step{failed})
 			},
 			callLimit: 110 * time.Second, limit: "call-failed", limitItem: "review-state", profile: "coderabbit", bound: 15 * time.Minute, round: 10 * waitStep,
 		},
@@ -470,8 +475,8 @@ func TestWaitWholeLimit(t *testing.T) {
 				line = resumeLine(start, out.Resume)
 			}
 			if out.Returned != "wait-limit" || out.Limit != tc.limit || out.LimitItem != tc.limitItem || out.LimitProfile != tc.profile {
-				t.Fatalf("after %d calls: returned %q limit %q item %q profile %q, want wait-limit %q %q",
-					calls+1, out.Returned, out.Limit, out.LimitItem, out.LimitProfile, tc.limit, tc.limitItem)
+				t.Fatalf("after %d calls: returned %q limit %q item %q profile %q, want wait-limit %q %q %q",
+					calls+1, out.Returned, out.Limit, out.LimitItem, out.LimitProfile, tc.limit, tc.limitItem, tc.profile)
 			}
 			if tc.callLimit < tc.bound && calls == 0 {
 				t.Errorf("one call reached the limit; want it carried over calls")
@@ -523,11 +528,13 @@ func TestWaitCallLimitMidRead(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		line  []string
+		first cmdrunnertestutil.Step // the call that hangs until the deadline
 		check func(t *testing.T, out waitJSON)
 	}{
 		{
-			name: "ci_list",
-			line: waitCILine(""),
+			name:  "ci_list",
+			line:  waitCILine(""),
+			first: headStep(sameRepositoryHead),
 			check: func(t *testing.T, out waitJSON) {
 				var list struct {
 					Stop string `json:"stop"`
@@ -535,21 +542,24 @@ func TestWaitCallLimitMidRead(t *testing.T) {
 				var ci struct {
 					State, Reason string
 				}
-				_ = json.Unmarshal(out.Last.Items["list"], &list)
-				_ = json.Unmarshal(out.Last.Items["ci-checks"], &ci)
-				if list.Stop == "" || ci.State != "unreadable" || ci.Reason != "call-failed" {
+				if err := errors.Join(json.Unmarshal(out.Last.Items["list"], &list), json.Unmarshal(out.Last.Items["ci-checks"], &ci)); err != nil {
+					t.Fatal(err)
+				}
+				if list.Stop != fixprguard.StopResponseRejected || ci.State != "unreadable" || ci.Reason != "call-failed" {
 					t.Errorf("list %s, ci-checks %s; want a list stop and call-failed", out.Last.Items["list"], out.Last.Items["ci-checks"])
 				}
 			},
 		},
 		{
-			name: "reviews_base",
-			line: waitReviewsLine(),
+			name:  "reviews_base",
+			line:  waitReviewsLine(),
+			first: repoStep(),
 			check: func(t *testing.T, out waitJSON) {
 				var match struct{ Reason string }
 				var rows []struct{ State, Reason string }
-				_ = json.Unmarshal(out.Last.HeadMatch, &match)
-				_ = json.Unmarshal(out.Last.Items["review-state"], &rows)
+				if err := errors.Join(json.Unmarshal(out.Last.HeadMatch, &match), json.Unmarshal(out.Last.Items["review-state"], &rows)); err != nil {
+					t.Fatal(err)
+				}
 				if match.Reason != "base-call-failed" || len(rows) != 1 || rows[0].Reason != "call-failed" {
 					t.Errorf("headMatch %s, review-state %s; want base-call-failed and a call-failed row", out.Last.HeadMatch, out.Last.Items["review-state"])
 				}
@@ -561,11 +571,7 @@ func TestWaitCallLimitMidRead(t *testing.T) {
 			// The first call hangs until the deadline: list's head read, or
 			// the base read's repository lookup. Every later call finds the
 			// context done and starts no command.
-			first := headStep(sameRepositoryHead)
-			if tc.name == "reviews_base" {
-				first = repoStep()
-			}
-			gh := cmdrunnertestutil.NewDeadline(cmdrunnertestutil.New(t, first), 1)
+			gh := cmdrunnertestutil.NewDeadline(cmdrunnertestutil.New(t, tc.first), 1)
 			r := newTestRunWithGH(t, t.TempDir(), t.TempDir(), gh)
 			r.waitCallLimit = limit
 			start := time.Now()
@@ -693,9 +699,9 @@ func TestWaitMatchesPRState(t *testing.T) {
 	}
 }
 
-// TestWaitNewThread: a ci wait returns new-thread when list shows a thread
-// that is not known, in the same round that reads ci-checks, and does not
-// return while list shows only known threads or none.
+// TestWaitNewThread: a ci wait returns new-thread in the first round when
+// list shows a thread that is not known, and does not return while list
+// shows only known threads or none.
 func TestWaitNewThread(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -717,8 +723,11 @@ func TestWaitNewThread(t *testing.T) {
 			if code != exitContinue || out.Returned != tc.returned {
 				t.Fatalf("exit %d, returned %q, want %d %s (%s)", code, out.Returned, exitContinue, tc.returned, r.Stderr)
 			}
-			if _, ok := out.Last.Items["ci-checks"]; !ok {
-				t.Errorf("last has no ci-checks")
+			// A new thread returns in the first round, which read both items.
+			calls := w.gh.Calls()
+			if tc.returned == "new-thread" && (len(callsOf(calls, ciChecksCall)) != 1 || len(callsOf(calls, listHeadCall)) != 1) {
+				t.Errorf("ci-checks read %d times, list %d; want both once, in the first round",
+					len(callsOf(calls, ciChecksCall)), len(callsOf(calls, listHeadCall)))
 			}
 		})
 	}
@@ -824,7 +833,8 @@ func TestWaitOutputHasNoBody(t *testing.T) {
 			return slices.Concat(waitListSteps(t, reviewerThread(testSecret)), waitCISteps(waitCIOut("pending"), nil))
 		}, waitCILine(""), waitCallLimit, "new-thread"},
 		{"stop_result", func(*testing.T) []cmdrunnertestutil.Step {
-			return slices.Concat(listCrossSteps(), waitCISteps(waitCIOut("pending"), nil))
+			cross := headStep(`{"isCrossRepository":true,"headRepository":{"id":"R_2","name":"` + testSecret + `"}}`)
+			return slices.Concat([]cmdrunnertestutil.Step{cross}, waitCISteps(waitCIOut("pending"), nil))
 		}, waitCILine(""), waitCallLimit, "stop-result"},
 		{"call_limit", func(*testing.T) []cmdrunnertestutil.Step {
 			return slices.Concat(waitListFailedSteps(), waitCISteps("", ghFailed()))
@@ -884,6 +894,33 @@ func fileTree(t *testing.T, dir string) map[string]string {
 	return files
 }
 
+// readCall reports whether a gh call has a read's form: pr view or repo
+// view; or api with no method flag, where only a graphql call may carry
+// fields or an input (any other api call with one is a POST), and no
+// GraphQL query, given as a field or on standard input, is a mutation.
+func readCall(c ghCall) bool {
+	if len(c.args) >= 2 && (slices.Equal(c.args[:2], []string{"pr", "view"}) || slices.Equal(c.args[:2], []string{"repo", "view"})) {
+		return true
+	}
+	if len(c.args) == 0 || c.args[0] != "api" || strings.Contains(c.stdin, "mutation") {
+		return false
+	}
+	graphql := len(c.args) > 1 && c.args[1] == "graphql"
+	for _, a := range c.args {
+		switch {
+		case strings.HasPrefix(a, "-X"), strings.HasPrefix(a, "--method"):
+			return false
+		case a == "-f" || a == "-F" || strings.HasPrefix(a, "--field") || strings.HasPrefix(a, "--raw-field") || a == "--input":
+			if !graphql {
+				return false
+			}
+		case strings.HasPrefix(a, "query=") && strings.Contains(a, "mutation"):
+			return false
+		}
+	}
+	return true
+}
+
 // TestWaitNoWrites: a wait of each target runs no git, every gh call has a
 // read's form (no method flag, no GraphQL mutation), and the work tree and
 // home directory hold the same files before and after.
@@ -919,10 +956,8 @@ func TestWaitNoWrites(t *testing.T) {
 				t.Fatalf("exit %d (%s)", code, r.Stderr)
 			}
 			for _, c := range w.gh.Calls() {
-				fields := strings.Fields(c.line)
-				read := slices.Equal(fields[1:3], []string{"pr", "view"}) || slices.Equal(fields[1:3], []string{"repo", "view"}) || fields[1] == "api"
-				if !read || slices.Contains(fields, "-X") || slices.Contains(fields, "--method") || strings.Contains(c.stdin, "mutation") {
-					t.Errorf("gh call %q (stdin %q) is not a read", c.line, c.stdin)
+				if !readCall(c) {
+					t.Errorf("gh call %q (stdin %q) is not a read", c.args, c.stdin)
 				}
 			}
 			if !maps.Equal(fileTree(t, dir), beforeDir) || !maps.Equal(fileTree(t, home), beforeHome) {
@@ -998,7 +1033,7 @@ func TestWaitResumeBinding(t *testing.T) {
 		{"reviews_review_request_changed", reviewsStart, review("reviews", items(observed, requests, [2]string{coderabbit[0], "coderabbit=other text"})), binding},
 		{"reviews_review_request_added", reviewsStart, review("reviews", slices.Concat(reviewsItems, []string{"--review-request", "coderabbit=other text"})), binding},
 		{"reviews_approved_urls_changed", reviewsStart, review("reviews", reviewsItems, "--approved-urls", "https://github.com/isseis/yt2column/pull/42#issuecomment-9"), ""},
-		{"reviews_to_chosen_review", review("reviews", items(observed, requests, coderabbit), "--waiting-rows", ""), review("chosen-review", reviewsItems), "resume token target"},
+		{"reviews_to_chosen_review", reviewsStart, review("chosen-review", reviewsItems), "resume token target"},
 		{"chosen_posted_request_changed", chosenStart, review("chosen-review", reviewsItems, "--posted-request", "2"), binding},
 		{"chosen_posted_request_dropped", chosenStart, review("chosen-review", reviewsItems), binding},
 		{"chosen_posted_request_added", review("chosen-review", reviewsItems), review("chosen-review", reviewsItems, "--posted-request", "1"), binding},

@@ -77,10 +77,12 @@ func (c *fakeClock) Sleeps() []time.Duration {
 	return append([]time.Duration(nil), c.sleeps...)
 }
 
-// ghCall is one call a responder answered: its command line, its standard
-// input, and the fake time it came at.
+// ghCall is one call a responder answered: its command line, its
+// arguments as given (no query elided), its standard input, and the fake
+// time it came at.
 type ghCall struct {
 	line  string
+	args  []string
 	stdin string
 	at    time.Time
 }
@@ -141,7 +143,7 @@ func (r *responder) RunInput(ctx context.Context, stdin []byte, name string, arg
 	r.clock.advance(r.step)
 	line := commandLine(name, args)
 	r.mu.Lock()
-	r.calls = append(r.calls, ghCall{line: line, stdin: string(stdin), at: r.clock.now()})
+	r.calls = append(r.calls, ghCall{line: line, args: append([]string(nil), args...), stdin: string(stdin), at: r.clock.now()})
 	results := r.steps[line]
 	var step cmdrunnertestutil.Step
 	ok := len(results) > 0
