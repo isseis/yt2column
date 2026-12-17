@@ -66,7 +66,7 @@
 -   **文書の呼び出しのテスト（足す）:** `TestDocumentedInvocationsParse`（`docs_test.go:430`）は、`runpr.md` などのコードブロックの `fixprguard` の呼び出しを `parse` に通し、`checkDocumentedReviewer`（`:353`）でプレースホルダーを確かめる。`checkDocumentedReviewer` は、`pr-state` を先に `checkDocumentedPRState` に任せて戻り（`:354-356`）、それ以外の `--reviewer` を取るサブコマンドには `--reviewer` の数の規則を当てる（`:357-368`）。`wait` は `--reviewer` を取るが、`--for reviews` と `--for chosen-review` の呼び出しは `--reviewer` を渡さない。そのため、`wait` も先に専用の確かめに任せる（ステップ 3-2）。プレースホルダーは `strings.Fields` で分けるので、引用符ごと値になる（`acceptedRequestPlaceholder` と同じ）。
 -   **呼び出し箇所のガード（直す）:** `TestFixprguardCallSites`（`internal/devguard/fixpr_docs_test.go:288-383`）は、`runpr.md` のステップ 3 とステップ 4 の `pr-state` の呼び出しの `--read` の組を、場面ごとに固定する。ステップ 3 の「a poll while waiting」と「a later CI poll」、ステップ 4 の「a poll after the request」の 3 つが `wait` に変わる。`TestRunprDocContract`（`:158-197`）は、ステップ 1 の `pr-state` と、ステップ 3 の `gh api` の呼び出しを確かめる（ステップ 4-3）。
 -   **`runpr.md` の待機の場面（切り替える）:** 3 つの待機の場面は、場面 A（ステップ 3 の手動の PR レビューの待機）が `.claude/commands/runpr.md:627` の呼び出しと `:688-696`、場面 B（ステップ 3 の CI の待機）が `:823` と `:811-836`、場面 C（ステップ 4 の依頼の後の待機）が `:1680` と `:1675-1698` である（場面の名は設計書 6.2 のとおり）。`:627` と `:1680` の呼び出しは、残す `:1027`（質問の前の読み取り）と字面が同じである。到着時の読み取り（`:619`）は `ci-checks` を読むので、待機を切り替えた後も、`TestDocumentedInvocationsParse` が `runpr.md` に求める `pr-state` のすべての項目（`docs_test.go:439`）は残る。
--   **ほかの文書（足す）:** `_lib/harness.md:239-253`（OpenCode の規則 4 の時間の上限）、`_lib/pr-review-escalation.md:62-69`・`:94-96`（守りの部品の一覧）、`_context.md` の「Guard tool」の行、`package_reference.md` の `internal/fixprguard` の行（`:136`。公開の名前を足す PR-1・PR-2 で直す）。`docs/dev/guides/review_system.md` と `CLAUDE.md` は、待ち方に触れていないので変えない。
+-   **ほかの文書（足す）:** `_lib/harness.md:239-253`（OpenCode の規則 4 の時間の上限）、`_lib/pr-review-escalation.md:62-69`・`:94-96`（守りの部品の一覧）、`_context.md` の「Guard tool」の行、`package_reference.md` の `internal/fixprguard` の行（`:136`。主な公開の名前を足す PR-1・PR-2 で直す）。`docs/dev/guides/review_system.md` と `CLAUDE.md` は、待ち方に触れていないので変えない。
 -   **ADR-0015 の決定 5（変えない）:** 要件書の PR（#1413）で足してある（`docs/dev/adr/0015-untrusted-review-threads.md:86-89`）。本書は変えない。
 
 ### 1.4 計画の際に決めたこと（2026-12-16）
@@ -130,7 +130,7 @@
 -   [x] `DecodeWaitState` は、設計書 3.6 の「続きの呼び出しの検査」のすべてを行い、失敗を `ErrInvalidInput` にする。検査の規則ごとに非公開の番兵を持たせ、`ErrInvalidInput` と一緒に包む。テストは `errors.Is` で規則を見分ける。エラーの文は規則の名前を示し、トークンの値を含めない。
 -   [x] トークンを復号する前に、トークンの全体が設計書 3.6 の文字（ASCII の英数字と `-`・`_`・`.`）だけから成ることを確かめる。base64url は `base64.RawURLEncoding.Strict()` で復号する。`Strict()` でも改行は読み飛ばされるので、先の文字の確かめで拒む。中身は `internal/strictjson` で読む。
 -   [x] `construction_test.go` の `restrictedConstructors` に `WaitState` の行を足し、作れる関数を `NewWaitState` と `DecodeWaitState` に限る。`WaitState` のフィールドは `restrictedFields` にも足し（`restrictedFieldOwners` にも `WaitState` を足す）、読み書きできる関数を `NewWaitState`・`DecodeWaitState` と `WaitState` のメソッドに限る。`JudgeWaitRound` とその補助の関数は、ステップ 1-5 で足す。`restrictedFields` はフィールドの名前でパッケージ全体を見るので、`WaitState` のフィールドには、ほかの構造体（ステップ 1-5 の `WaitRound`・`WaitDecision` を含む）と重ならない名前を付ける。`WaitState` も `usable()` を持ち、ゼロ値を渡された `Token`・`AddElapsed`・`ListDue` は使えない値として扱う。設計書 3.8 の `NewWaitState` は誤りを返さないので、使えない束ねた値を渡されたときは、使えない `WaitState` を返す。使えない `WaitState` は、このステップとステップ 1-5 のとおり誤りか `stop-result` になる。`DecodeWaitState` は使えない束ねた値に、そのための非公開の番兵を `ErrInvalidInput` と一緒に包んで返す。ガードの自己テストの行（フィールドの書き込みを含む）も足す。
--   [x] `docs/dev/conventions/package_reference.md` の `internal/fixprguard` の行に、PR-1 で足す公開の名前と、設計書への参照を足す。
+-   [x] `docs/dev/conventions/package_reference.md` の `internal/fixprguard` の行に、PR-1 で足す公開の名前のうち主な型と関数と、設計書への参照を足す（規約の「What a row holds」）。
 -   [x] テストを足す。
     -   `TestWaitStateToken`: 作ったトークンを戻すと同じ状態になること。トークンが ASCII の英数字と `-`・`_`・`.` だけから成ること。最も大きくなる状態（すべての続いた経過が走っていて、すべてのプロファイルが `--waiting-rows` にあり、投稿した依頼の状態があるもの）のトークンが 4096 バイト以下であること。ゼロ値の `WaitState` の `Token` が誤りを返すこと。
     -   `TestDecodeWaitStateRejects`: 設計書 3.6 の各検査に 1 つずつ当たるように壊したトークンが、その規則の番兵で拒否されること。中身を変える行は、要約（`check`）を計算し直して、要約の検査を通るようにする。要約の検査そのものは、1 文字を変えたトークンで確かめる。未来の始まりの時刻、累計の経過と時刻の差の許容（ちょうど 1 秒の差を受け付け、それを 1 ミリ秒超えると拒否する）、始まりの時刻と今の時刻が等しい場合、4096 バイトと 4097 バイトのトークン、改行を含むトークン、使わない末尾のビットが 0 でないトークン（中身の部分と要約の部分のそれぞれ）を含める。束ねた値の各要素の違い（項目の値は、1 つ変えたもの、足したもの、同じフラグの中で順を入れ替えたもの）も拒否すること（設計書 7.1 の「トークン」）。
@@ -163,7 +163,7 @@
 -   [ ] 待つ対象ごとに返しうる戻る理由の一覧を返す関数 `WaitTarget.Returns` と、待つ対象ごとに `wait-limit` で返しうる上限の一覧を返す関数 `WaitTarget.Limits` を足す（設計書 3.3 の表の「返す待つ対象」と 3.6 の「上限」）。設計書 3.8 にない公開の名前で、下のテストとステップ 4-3 のガードのテストが使う。この 2 つの関数の返す値は、定数を同じ文字の並びと比べるテストにせず、下のテストで `JudgeWaitRound` の振る舞いと結び付ける。判定の順序（0 と 1〜5）、続いた経過の更新（設計書 3.6 の「数え方」）、投稿した依頼の状態の更新、読み直しを選んだラウンドの後の待機全体の上限（設計書 3.6 の「上限」の順）は、`JudgeWaitRound` が行う。`call-limit` は `cmd/fixprguard` が決めるので、この関数は返さない。
 -   [ ] 判定の表にない結果、ゼロ値の `WaitTarget`、使えない `WaitState` には `stop-result` を返す（設計書 3.3 の「判定の表にない結果」）。
 -   [ ] `construction_test.go` の `restrictedFields` の `WaitState` の行に、`JudgeWaitRound` とその補助の関数を読み書きできる関数として足す。
--   [ ] `package_reference.md` の `internal/fixprguard` の行に、PR-2 で足す公開の名前のうち主な型と関数（`JudgeWaitRound` と `WaitDecision`）を足す。メソッドと補助の関数は、規約（「What a row holds」）に従って足さない。
+-   [ ] `package_reference.md` の `internal/fixprguard` の行に、PR-2 で足す公開の名前のうち主な型と関数（`JudgeWaitRound` と `WaitDecision`）を足す。規約（「What a row holds」）が主な名前に限るので、ほかの名前は足さない。
 -   [ ] テストを足す。表の行は実装のときに決める。
     -   `TestJudgeWaitRoundReturns`: `call-limit` 以外の戻る理由ごとに、それだけが成り立つ入力で、その理由を返すこと（要件書 AC-06〜AC-13）。どの行の戻る理由も、その待つ対象の `WaitTarget.Returns` にあり、`WaitTarget.Returns` のどの理由（`call-limit` を除く）も、いずれかの行で返ること。確かめ済みの URL が、`byUser` も `byBot` も偽のメンションを抑えないことを含める。判定の表にない値、ゼロ値の `WaitTarget` で `stop-result` を返すことも含める。
     -   `TestJudgeWaitRoundOrder`: 設計書 7.1 の「判定」のうち、要件書 AC-12 の 1〜5 の順に関わる組（`mentions` と `review-state` の止まる結果の組、`ci-checks` の読み直しと `list` の戻る理由の組、`headMatch` が 1〜3 の何も言わないときだけ当たること、`stop-result`・`head-changed`・`new-thread` の優先）。`reviews` で、待機の始まりに `waiting` でなかった行の `limit` では戻らないこと。
@@ -223,7 +223,7 @@
 #### ステップ 2-4: ラウンドの繰り返し・出力・終了コード
 
 -   **変更するファイル:** `cmd/fixprguard/wait.go`、`cmd/fixprguard/wait_test.go`
--   [ ] ラウンドを繰り返す流れを足す（設計書 3.2・3.5）。期限は、検査を終えた時点から 1 回の呼び出しの上限だけ後とし、読み取りは期限までの文脈の下で行う。各ラウンドは `readPRState` の結果を `WaitRound` に詰め替え、`AddElapsed` の後に `JudgeWaitRound` を呼ぶ。`list` のエラーは `IsGHCallFailure` で読み直す対象かを見分ける。
+-   [ ] ラウンドを繰り返す流れを足す（設計書 3.2・3.5）。期限は、検査を終えた時点から 1 回の呼び出しの上限だけ後とし、読み取りは期限までの文脈の下で行う。各ラウンドは `readPRState` の結果を `WaitRound` に詰め替え、`AddElapsed` の後に `JudgeWaitRound` を呼ぶ。`--for ci` のラウンドでは、`ListDue` の前にも、そのラウンドの始まりまでの経過を `AddElapsed` で足す（足さないと、`list` を読むのが毎回 1 ラウンド遅れる）。`list` のエラーは `IsGHCallFailure` で読み直す対象かを見分ける。
 -   [ ] 出力（`waitOutput`・`waitLast`）と終了コードを足す（設計書 3.7・4.1）。戻るときは、トークンを作る前に、最後の判定から戻るまでの経過を足す。`list` の読み直す対象でない止まる結果では、最上位の `stop`、標準エラーの 1 行（`fixprguard: wait: list: <止まった種類>`）、終了コード `1` にする。項目の読み取りが `ErrInvalidInput` を返したときは、読んだ結果を捨てて終了コード `2` にする（設計書 4.1）。出力かトークンを書けないときは `{"protocol":12,"stop":"failed"}` で終了コード `1` にする。
 -   [ ] テストを足す（設計書 7.2・7.3）。`gh` の fake は、ラウンドが 1 つか 2 つのテストでは `stepRunner` を、ラウンドが多いテストではステップ 2-2 の応答器を使う。
     -   `TestWaitInterval`: 偽の時計の待ち合わせが受け取る時間がどれもちょうど 30 秒であること。`review-state-head` の後は続けて 3 回まで待ち合わせがなく、4 回目からは、すぐに読み直す判定が続くかぎり、読み直しのたびに 30 秒の待ち合わせがあること。すぐに読み直す以外の判定で、続けた回数が 0 に戻ること（設計書 3.2）。

@@ -641,7 +641,8 @@ func NewWaitState(b WaitBinding, start time.Time, waitingRows []ReviewProfile) W
 func DecodeWaitState(token string, b WaitBinding, now time.Time) (WaitState, error)
 
 // AddElapsed adds in-call time to the cumulative elapsed time and to every
-// running streak. wait calls it before each judgment and before Token.
+// running streak. wait calls it before each judgment, before ListDue, and
+// before Token.
 func (s *WaitState) AddElapsed(d time.Duration)
 
 // ListDue reports whether the next round of a ci wait reads list: the first
