@@ -149,7 +149,7 @@
 -   [x] ステップ 1-3: 表の値とテスト
 -   [x] ステップ 1-4: 照合の規則の文書と人への案内
 -   [x] ステップ 1-5: 記録とグリーンゲート
--   [ ] PR を作成した
+-   [x] PR を作成した: https://github.com/isseis/yt2column/pull/1440
 -   [ ] PR がマージされた
 
 ## 7. 受け入れ基準の検証 (Acceptance Criteria Verification)
