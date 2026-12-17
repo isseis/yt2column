@@ -993,6 +993,8 @@ func TestJudgeWaitRoundReturns(t *testing.T) {
 		{name: "ci_list_gh_failure", target: ci, round: withList(ciPending(), listGHFailure), want: decideAgain},
 		{name: "ci_state_not_in_table", target: ci, round: ciRound(ghci.StateFailed+1, ghci.UnreadableNone, 1), want: stop},
 		{name: "ci_reason_not_in_table", target: ci, round: ciRound(ghci.StateUnreadable, ghci.UnreadableNone, 0), want: stop},
+		{name: "ci_review_state_head", target: ci, round: withHead(ciPassed(), HeadMatchDiffered, HeadMatchReasonReviewStateHead), want: stop},
+		{name: "ci_base_call_failed", target: ci, round: withHead(ciPassed(), HeadMatchUndecided, HeadMatchReasonBaseCallFailed), want: stop},
 		{name: "ci_round_with_mentions", target: ci, round: func() WaitRound { r := ciPending(); r.Mentions = judgeNoMention; return r }(), want: stop},
 		{name: "ci_round_without_ci_checks", target: ci, round: WaitRound{HeadMatch: headAgreed}, want: stop},
 		{
@@ -1041,6 +1043,7 @@ func TestJudgeWaitRoundReturns(t *testing.T) {
 		{name: "reviews_no_item_head", target: rv, round: withHead(bothRows(RequestWaiting, RequestWaiting), HeadMatchUndecided, HeadMatchReasonNoItemHead), want: stop},
 		{name: "reviews_base_call_failed", target: rv, round: withHead(bothRows(RequestCompleted, RequestCompleted), HeadMatchUndecided, HeadMatchReasonBaseCallFailed), want: decideAgain},
 		{name: "reviews_review_state_head", target: rv, round: withHead(bothRows(RequestCompleted, RequestCompleted), HeadMatchDiffered, HeadMatchReasonReviewStateHead), want: decideAtOnce},
+		{name: "reviews_ci_head_changed", target: rv, round: withHead(bothRows(RequestCompleted, RequestCompleted), HeadMatchDiffered, HeadMatchReasonCIHeadChanged), want: stop},
 		{name: "reviews_head_match_not_in_table", target: rv, round: withHead(bothRows(RequestWaiting, RequestWaiting), HeadMatchUndecided, HeadMatchReasonNone), want: stop},
 		{name: "reviews_row_missing", target: rv, round: reviewRound(judgeNoMention, judgeRow(ProfileCodeRabbit, RequestCompleted, 0, 1)), want: stop},
 		{name: "reviews_row_twice", target: rv, round: reviewRound(judgeNoMention, judgeRow(ProfileCodeRabbit, RequestCompleted, 0, 1), judgeRow(ProfileCodeRabbit, RequestCompleted, 0, 1)), want: stop},
@@ -1327,6 +1330,14 @@ func TestJudgeWaitRoundLimits(t *testing.T) {
 			{add: ms, round: reviewRound(judgeNoMention, unreadableRow(ProfileSourcery, UnreadableCall)), want: decideAgain, posted: waitPostedUnread},
 			{round: chosenRound(judgeNoMention, RequestCompleted, judgeOtherID), want: absent},
 		}},
+		// A round that shows the posted request but does not read it, because
+		// a retry or an at-once read decides it, is not an absence.
+		{"request_shown_in_retry_rounds", ch, true, []judgeStep{
+			{add: waitRequestAbsentLimit, round: chosenRound(mentionsFail(UnreadableCall), RequestWaiting, judgePostedID), want: decideAgain, posted: waitPostedUnread},
+			{round: withHead(chosenRound(judgeNoMention, RequestWaiting, judgePostedID), HeadMatchUndecided, HeadMatchReasonBaseCallFailed), want: decideAgain, posted: waitPostedUnread},
+			{round: withHead(chosenRound(judgeNoMention, RequestWaiting, judgePostedID), HeadMatchDiffered, HeadMatchReasonReviewStateHead), want: decideAtOnce, posted: waitPostedUnread},
+			{round: chosenRound(judgeNoMention, RequestWaiting, judgePostedID), want: decideAgain, posted: waitPostedRead},
+		}},
 		{"request_absent_not_after_read", ch, true, []judgeStep{
 			{round: chosenRound(judgeNoMention, RequestWaiting, judgePostedID), want: decideAgain, posted: waitPostedRead},
 			{add: time.Hour, round: chosenRound(judgeNoMention, RequestWaiting, judgePostedID), want: decideAgain, posted: waitPostedRead},
@@ -1385,5 +1396,64 @@ func TestJudgeWaitRoundLimits(t *testing.T) {
 				t.Errorf("target %d: no sequence reaches %v", target, l)
 			}
 		}
+	}
+}
+
+// TestJudgeWaitRoundStreaksOnReturn checks that a round that returns still
+// starts the streak of an item it read as call-failed, that the token carries
+// it, and that the continuation reaches the limit on time.
+func TestJudgeWaitRoundStreaksOnReturn(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		target   WaitTarget
+		returns  WaitRound
+		want     WaitReturn
+		retry    WaitRound
+		limitHit WaitDecision
+	}{
+		{
+			"ci", WaitTargetCI, withList(ciCallFails(), nil, 0), WaitReturnNewThread,
+			ciCallFails(), decideLimit(WaitLimitCallFailed, WaitLimitItemCIChecks, ProfileUnknown),
+		},
+		{
+			"reviews", WaitTargetReviews,
+			reviewRound(mentionsOK(judgeMention(judgeBotURL, false, true)), judgeRow(ProfileCodeRabbit, RequestWaiting, 0, 1), unreadableRow(ProfileSourcery, UnreadableCall)),
+			WaitReturnMention,
+			reviewRound(judgeNoMention, judgeRow(ProfileCodeRabbit, RequestWaiting, 0, 1), unreadableRow(ProfileSourcery, UnreadableCall)),
+			decideLimit(WaitLimitCallFailed, WaitLimitItemReviewState, ProfileSourcery),
+		},
+	} {
+		s := judgeState(t, tc.target, false)
+		if got := JudgeWaitRound(s, tc.returns, WaitLists{}); got != decideReturn(tc.want) {
+			t.Fatalf("%s: first round = %+v, want %v", tc.name, got, tc.want)
+		}
+		s.AddElapsed(waitCallFailedLimit - time.Millisecond)
+		cont, err := DecodeWaitState(mustToken(t, *s), s.stateBinding, testWaitStart.Add(time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := JudgeWaitRound(&cont, tc.retry, WaitLists{}); got != decideAgain {
+			t.Errorf("%s: before the limit = %+v, want read again", tc.name, got)
+		}
+		cont.AddElapsed(time.Millisecond)
+		if got := JudgeWaitRound(&cont, tc.retry, WaitLists{}); got != tc.limitHit {
+			t.Errorf("%s: at the limit = %+v, want %+v", tc.name, got, tc.limitHit)
+		}
+	}
+}
+
+// TestJudgeWaitRoundCopy checks that judging a value copy of a review wait's
+// state leaves the original's row streaks as they were.
+func TestJudgeWaitRoundCopy(t *testing.T) {
+	t.Parallel()
+	orig := *judgeState(t, WaitTargetReviews, false)
+	cp := orig
+	JudgeWaitRound(&cp, reviewRound(judgeNoMention, judgeRow(ProfileCodeRabbit, RequestWaiting, 0, 1), unreadableRow(ProfileSourcery, UnreadableCall)), WaitLists{})
+	if !cp.stateRows[1].streakOn {
+		t.Fatal("the copy's row streak did not start")
+	}
+	if orig.stateRows[1].streakOn {
+		t.Error("judging a copy started the original's row streak")
 	}
 }

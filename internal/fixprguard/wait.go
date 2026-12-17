@@ -553,8 +553,8 @@ func (w *waitStreak) add(d time.Duration) {
 
 // WaitState is the state carried across the calls of one wait, and the
 // in-call state that is not carried (whether and how long ago this call read
-// list, and the count of reads made at once). The zero value is not usable; only NewWaitState and DecodeWaitState
-// build one.
+// list, and the count of reads made at once). The zero value is not usable;
+// only NewWaitState and DecodeWaitState build one.
 type WaitState struct {
 	stateBinding WaitBinding
 	// stateStartMs is the wall-clock start of the wait in UNIX milliseconds.
@@ -1258,7 +1258,7 @@ func (s *WaitState) judgeRules(r WaitRound, lists WaitLists) verdict {
 		if v := judgeCI(r, lists.KnownThreads); v.kind != verdictNone {
 			return v
 		}
-		if v := judgeHeadMatch(r.HeadMatch); v.kind != verdictNone {
+		if v := judgeHeadMatch(b.Target(), r.HeadMatch); v.kind != verdictNone {
 			return v
 		}
 		switch r.CIChecks.State {
@@ -1277,7 +1277,7 @@ func (s *WaitState) judgeRules(r WaitRound, lists WaitLists) verdict {
 	}
 	mentions := judgeMentions(r.Mentions, lists.ApprovedURLs)
 	rows := s.judgeRows(r)
-	head := judgeHeadMatch(r.HeadMatch)
+	head := judgeHeadMatch(b.Target(), r.HeadMatch)
 	if b.posted() && (mentions.kind == verdictNone || mentions == returnWith(WaitReturnMention)) &&
 		rows.kind == verdictNone && head.kind == verdictNone {
 		s.updatePosted(r)
@@ -1394,16 +1394,19 @@ func judgeCI(r WaitRound, known KnownThreads) verdict {
 }
 
 // judgeHeadMatch is rule 4, which the caller applies only when the rules
-// before it say nothing.
-func judgeHeadMatch(h HeadMatch) verdict {
+// before it say nothing. A ci wait compares with --head and reads no base
+// head, so only a review wait reads base-call-failed or review-state-head,
+// and only a ci wait reads ci-head-changed; any other result stops.
+func judgeHeadMatch(target WaitTarget, h HeadMatch) verdict {
+	ci := target == WaitTargetCI
 	switch {
 	case h.Result == HeadMatchAgreed && h.Reason == HeadMatchReasonNone:
 		return verdictSilent
-	case h.Result == HeadMatchDiffered && h.Reason == HeadMatchReasonReviewStateHead:
+	case !ci && h.Result == HeadMatchDiffered && h.Reason == HeadMatchReasonReviewStateHead:
 		return verdict{kind: verdictAtOnce}
-	case h.Result == HeadMatchDiffered && h.Reason == HeadMatchReasonCIHeadChanged:
+	case ci && h.Result == HeadMatchDiffered && h.Reason == HeadMatchReasonCIHeadChanged:
 		return returnWith(WaitReturnHeadChanged)
-	case h.Result == HeadMatchUndecided && h.Reason == HeadMatchReasonBaseCallFailed:
+	case !ci && h.Result == HeadMatchUndecided && h.Reason == HeadMatchReasonBaseCallFailed:
 		return verdictRereadIt
 	default:
 		return verdictStop
@@ -1477,10 +1480,14 @@ func (s *WaitState) reachedLimit(r WaitRound) (WaitDecision, bool) {
 			return limit(WaitLimitCallFailed, c.item, c.row)
 		}
 	}
+	// The posted request is absent only when this round's selected row was
+	// read and does not show it; a round that shows it, even one a retry
+	// decides without reading it, does not count as absent.
 	if b.Target() == WaitTargetChosenReview && b.posted() && s.statePosted == waitPostedUnread &&
 		s.stateElapsed >= waitRequestAbsentLimit {
 		row := r.ReviewStates[0]
-		if row.State != RequestUnreadable || row.Reason != UnreadableCall {
+		shown := row.Request != nil && row.Request.ID == b.postedID()
+		if !shown && (row.State != RequestUnreadable || row.Reason != UnreadableCall) {
 			return limit(WaitLimitRequestAbsent, WaitLimitItemNone, ProfileUnknown)
 		}
 	}

@@ -474,7 +474,7 @@ GitHub を呼ばない純粋な関数（`JudgeWaitRound`）である。
 | `ci-overall` | `ci`: 累計の経過が 60 分以上で、最後の `ci-checks` が `suites > 0` の `pending` | 空 |
 | `no-suites` | `ci`: `suites == 0` が続いた経過が 5 分以上 | 空 |
 | `call-failed` | どれかの項目の `call-failed` が続いた経過が 15 分以上 | `mentions`・`review-state`・`ci-checks`・`list`・`base-head` のどれか。`review-state` のときは、`limitProfile` が行のプロファイル |
-| `request-absent` | `chosen-review` で `--posted-request` があり、投稿した依頼の状態が「まだ読んでいない」で、累計の経過が 2 分以上で、選んだ行の最後の読み取りが `call-failed` でない | 空 |
+| `request-absent` | `chosen-review` で `--posted-request` があり、投稿した依頼の状態が「まだ読んでいない」で、累計の経過が 2 分以上で、選んだ行の最後の読み取りが `call-failed` でなく、その `request.id` がその ID と等しくない（要件 AC-19 の 4） | 空 |
 
 上限は、ラウンドの判定の後に確かめるので、上限ちょうどでは戻らないことがある。許す幅は、上限以上で、上限と 1 回の間隔（30 秒）と 1 つのラウンドの所要時間の和以下である（H-05）。
 
