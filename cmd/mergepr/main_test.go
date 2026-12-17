@@ -6,11 +6,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
+	cmdrunnertestutil "github.com/isseis/yt2column/internal/cmdrunner/testutil"
 	"github.com/isseis/yt2column/internal/mergepr"
 	"github.com/isseis/yt2column/internal/numreserve"
 	"github.com/isseis/yt2column/internal/tasknaming"
@@ -37,12 +42,20 @@ func TestParseRequiresProtocol(t *testing.T) {
 			"check-body", "--protocol", p, "--state", "s", "--subject-file", "j", "--body-file", "b",
 			"--drop", "1:disputed", "--drop-rejected", commit + ":3", "--drop-rejected", commit + ":4",
 		},
-		"merge":           {"merge", "--protocol", p, "--state", "s", "--subject-file", "j", "--body-file", "b"},
-		"merge dropped":   {"merge", "--protocol", p, "--state", "s", "--subject-file", "j", "--body-file", "b", "--drop", "1:reverted"},
-		"cleanup":         {"cleanup", "--protocol", p, "--state", "s"},
-		"cleanup body":    {"cleanup", "--protocol", p, "--state", "s", "--body-file", "b"},
-		"discard":         {"discard", "--protocol", p, "--state", "s"},
-		"mergemain-begin": {"mergemain-begin", "--protocol", p, "42"},
+		"build-body":     {"build-body", "--protocol", p, "--state", "s", "--subject-file", "j", "--summary-file", "m", "--tail-file", "t"},
+		"build-body alt": {"build-body", "--protocol", p, "--state", "s", "--subject-file", "j", "--summary-file", "m", "--alt-summary-file", "a", "--tail-file", "t"},
+		"build-body dropped": {
+			"build-body", "--protocol", p, "--state", "s", "--subject-file", "j", "--summary-file", "m", "--tail-file", "t",
+			"--drop", "1:disputed", "--drop-rejected", commit + ":3", "--drop-rejected", commit + ":4",
+		},
+		"reprepare":         {"prepare", "--protocol", p, "--discard-state", "d", "42"},
+		"reprepare current": {"prepare", "--protocol", p, "--discard-state", "d"},
+		"merge":             {"merge", "--protocol", p, "--state", "s", "--subject-file", "j", "--body-file", "b"},
+		"merge dropped":     {"merge", "--protocol", p, "--state", "s", "--subject-file", "j", "--body-file", "b", "--drop", "1:reverted"},
+		"cleanup":           {"cleanup", "--protocol", p, "--state", "s"},
+		"cleanup body":      {"cleanup", "--protocol", p, "--state", "s", "--body-file", "b"},
+		"discard":           {"discard", "--protocol", p, "--state", "s"},
+		"mergemain-begin":   {"mergemain-begin", "--protocol", p, "42"},
 		"mergemain-merge": {
 			"mergemain-merge", "--protocol", p, "--head-branch", "feature/foo", "--base-head", commit, "--main", other, "42",
 		},
@@ -88,6 +101,39 @@ func TestParseRequiresProtocol(t *testing.T) {
 		extend("cleanup", "--drop", "1:disputed"),
 		extend("cleanup", "--drop-rejected", commit+":3"),
 		extend("discard", "--drop", "1:disputed"),
+		// build-body: the same drop checks as above, wired through its own
+		// flags, and the shapes only it has.
+		extend("build-body", "--drop", "1:removed"),
+		extend("build-body", "--drop-rejected", commit),
+		extend("build-body", "--drop", "1:disputed", "--drop", "1:reverted"),
+		extend("build-body", "43"),
+		extend("build-body", "--body-file", "b"),
+		extend("build-body", "--summary-file", "m2"),
+		extend("build-body alt", "--alt-summary-file", "a2"),
+		extend("build-body", "--tail-file", "t2"),
+		extend("build-body", "--summary-file", ""),
+		extend("build-body", "--alt-summary-file", ""),
+		extend("build-body", "--tail-file", ""),
+		extend("build-body", "--discard-state", "d"),
+		slices.Delete(slices.Clone(bases["build-body"]), 3, 5),
+		slices.Delete(slices.Clone(bases["build-body"]), 5, 7),
+		slices.Delete(slices.Clone(bases["build-body"]), 7, 9),
+		slices.Delete(slices.Clone(bases["build-body"]), 9, 11),
+		// --alt-summary-file alone, without --summary-file.
+		{"build-body", "--protocol", p, "--state", "s", "--subject-file", "j", "--alt-summary-file", "a", "--tail-file", "t"},
+		// prepare with --discard-state: given twice or empty, and the flag on
+		// any other subcommand.
+		extend("reprepare current", "--discard-state", "d2"),
+		flagged(bases["reprepare"], "--discard-state", "d2"),
+		flagged(bases["reprepare"], "--discard-state", ""),
+		extend("reprepare", "43"),
+		extend("merge", "--discard-state", "d"),
+		extend("cleanup", "--discard-state", "d"),
+		extend("discard", "--discard-state", "d"),
+		extend("cleanup", "--summary-file", "m"),
+		extend("merge", "--tail-file", "t"),
+		extend("merge", "--alt-summary-file", "a"),
+		extend("prepare current", "--summary-file", "m"),
 		// The other shapes.
 		extend("paragraph", "43"),
 		extend("paragraph", "--subject-file", "j"),
@@ -275,6 +321,14 @@ func TestPrintErrorListsCorrectionMismatch(t *testing.T) {
 			"mergepr: " + testRejectedLine + "\n" +
 			"mergepr: correction check: names no line: --drop 9:disputed\n" +
 			"mergepr: " + stopped.Error() + "\n"},
+		{"versions", &mergepr.BodyMismatchError{Versions: []mergepr.VersionMismatch{
+			{Version: mergepr.VersionBody, Mismatch: &mergepr.CorrectionMismatchError{Missing: []string{`"Editorial correction: a"`}}},
+			{Version: mergepr.VersionAltBody, Mismatch: &mergepr.CorrectionMismatchError{Extra: []string{`"Editorial correction: b"`}}},
+		}}, "mergepr: build-body: body: does not pass the correction check\n" +
+			"mergepr: correction check: missing: \"Editorial correction: a\"\n" +
+			"mergepr: build-body: alt-body: does not pass the correction check\n" +
+			"mergepr: correction check: extra: \"Editorial correction: b\"\n" +
+			"mergepr: correction check: the message does not match the PR's correction lines: body: 1 reason(s); alt-body: 1 reason(s)\n"},
 		{"not carried", notCarried, "mergepr: post-merge check: missing: \"Editorial correction: c\"\n" +
 			"mergepr: post-merge check: extra: \"Editorial correction: d\"\n" +
 			"mergepr: " + notCarried.Error() + "\n"},
@@ -629,4 +683,194 @@ func TestExitStatus(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestPrintErrorBodyPart verifies that a part of a form build-body does not
+// accept prints one line per part and reason, naming no content, before the
+// error line.
+func TestPrintErrorBodyPart(t *testing.T) {
+	stopped := &mergepr.BodyPartError{Parts: []mergepr.BodyPartProblem{
+		{Part: mergepr.PartSubject, Reasons: []mergepr.BodyPartReason{mergepr.ReasonOutputPath}},
+		{Part: mergepr.PartSummary, Reasons: []mergepr.BodyPartReason{mergepr.ReasonNUL, mergepr.ReasonNoFinalLF}},
+		{Part: mergepr.PartTail, Reasons: []mergepr.BodyPartReason{mergepr.ReasonBOM}},
+	}}
+	var b strings.Builder
+	printError(&b, stopped)
+	want := "mergepr: body part: subject: output-path\n" +
+		"mergepr: body part: summary: nul\n" +
+		"mergepr: body part: summary: no-final-lf\n" +
+		"mergepr: body part: tail: bom\n" +
+		"mergepr: " + stopped.Error() + "\n"
+	if b.String() != want {
+		t.Errorf("printError wrote\n%s\nwant\n%s", b.String(), want)
+	}
+}
+
+// TestPrintErrorReprepare verifies the lines a stop of prepare --discard-state
+// prints after the previous preparation was removed, that the lines of the
+// wrapped error follow them, that the last line is the error, and that a stop
+// of prepare without the flag prints none of them.
+func TestPrintErrorReprepare(t *testing.T) {
+	numbers := &mergepr.NumberIssuesError{}
+	mismatch := &mergepr.CorrectionMismatchError{Missing: []string{`"Editorial correction: a"`}}
+	plain := errors.New("prepare failed")
+	tests := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{
+			"discarded", &mergepr.PreviousDiscardedError{Dir: "/r/.git/mergepr-1", Err: plain},
+			"mergepr: previous preparation discarded: /r/.git/mergepr-1\nmergepr: prepare failed\n",
+		},
+		{
+			"new directory left", &mergepr.PreviousDiscardedError{Dir: "/r/.git/mergepr-1", LeftDir: "/r/.git/mergepr-2", Err: plain},
+			"mergepr: previous preparation discarded: /r/.git/mergepr-1\nmergepr: work directory left: /r/.git/mergepr-2\nmergepr: prepare failed\n",
+		},
+		{
+			"wrapped number issues", &mergepr.PreviousDiscardedError{Dir: "d", Err: numbers},
+			"mergepr: previous preparation discarded: d\nmergepr: " + numbers.Error() + "\n",
+		},
+		{
+			"wrapped mismatch", &mergepr.PreviousDiscardedError{Dir: "d", Err: mismatch},
+			"mergepr: previous preparation discarded: d\n" +
+				"mergepr: correction check: missing: \"Editorial correction: a\"\n" +
+				"mergepr: " + mismatch.Error() + "\n",
+		},
+		{"plain prepare", plain, "mergepr: prepare failed\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var b strings.Builder
+			printError(&b, tt.err)
+			if b.String() != tt.want {
+				t.Errorf("printError wrote\n%s\nwant\n%s", b.String(), tt.want)
+			}
+		})
+	}
+}
+
+// TestPrintBuiltBody verifies the lines build-body prints: the body file, the
+// alternative body file only when one was built, and the lines checked.
+func TestPrintBuiltBody(t *testing.T) {
+	tests := []struct {
+		name  string
+		built mergepr.BuiltBody
+		want  string
+	}{
+		{
+			"one version",
+			mergepr.BuiltBody{Path: "/r/.git/mergepr-1/message-body.txt", Lines: 3},
+			"body: /r/.git/mergepr-1/message-body.txt\ncorrections: 3 line(s) checked\n",
+		},
+		{
+			"two versions",
+			mergepr.BuiltBody{Path: "/r/.git/mergepr-1/message-body.txt", AltPath: "/r/.git/mergepr-1/message-body-alt.txt"},
+			"body: /r/.git/mergepr-1/message-body.txt\nalt-body: /r/.git/mergepr-1/message-body-alt.txt\ncorrections: 0 line(s) checked\n",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var b strings.Builder
+			printBuiltBody(&b, tt.built)
+			if b.String() != tt.want {
+				t.Errorf("printBuiltBody wrote\n%s\nwant\n%s", b.String(), tt.want)
+			}
+		})
+	}
+}
+
+// usageSubcommand matches the subcommand each alternative of errUsage names.
+var usageSubcommand = regexp.MustCompile(`mergepr ([a-z-]+) --protocol`)
+
+// TestUsageListsEveryShape verifies that the subcommands the usage error
+// names are exactly the ones the argument check accepts.
+func TestUsageListsEveryShape(t *testing.T) {
+	var listed []string
+	for _, m := range usageSubcommand.FindAllStringSubmatch(errUsage.Error(), -1) {
+		listed = append(listed, m[1])
+	}
+	var known []string
+	for name := range shapes {
+		known = append(known, name)
+	}
+	slices.Sort(listed)
+	slices.Sort(known)
+	if !slices.Equal(listed, known) {
+		t.Errorf("errUsage names %v, shapes holds %v", listed, known)
+	}
+}
+
+// TestBuildBodyInputs verifies that every flag of build-body reaches its own
+// field of what BuildBody receives, with and without an alternative summary
+// and with drops.
+func TestBuildBodyInputs(t *testing.T) {
+	p := strconv.Itoa(mergepr.Protocol)
+	const commit = "0123456789abcdef0123456789abcdef01234567"
+	args := []string{"build-body", "--protocol", p, "--state", "state.json", "--subject-file", "subject.txt", "--summary-file", "summary.txt", "--tail-file", "tail.txt"}
+	inv, err := parse(args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in, drops := buildBodyInputs(inv)
+	want := mergepr.BuildInputs{SubjectPath: "subject.txt", SummaryPath: "summary.txt", TailPath: "tail.txt"}
+	if in != want || len(drops.Accepted) != 0 || len(drops.Rejected) != 0 {
+		t.Errorf("without alt or drops: in = %+v, drops = %+v, want %+v and none", in, drops, want)
+	}
+	args = append(args, "--alt-summary-file", "alt.txt", "--drop", "1:disputed", "--drop-rejected", commit+":3")
+	inv, err = parse(args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in, drops = buildBodyInputs(inv)
+	want.AltSummaryPath = "alt.txt"
+	if in != want {
+		t.Errorf("with alt: in = %+v, want %+v", in, want)
+	}
+	if len(drops.Accepted) != 1 || len(drops.Rejected) != 1 {
+		t.Errorf("drops = %+v, want one accepted and one rejected", drops)
+	}
+}
+
+// TestExecuteDispatch verifies that execute sends build-body to BuildBody and
+// prepare --discard-state to Reprepare, and nothing else, by what each
+// leaves behind. It runs in an empty directory outside any repository, so a
+// wrong dispatch cannot read the developer's repository through git, and
+// gives the tool a runner that fails the test when it is called.
+func TestExecuteDispatch(t *testing.T) {
+	p := strconv.Itoa(mergepr.Protocol)
+	t.Chdir(t.TempDir())
+	newTool := func() *mergepr.Tool { return mergepr.New(cmdrunnertestutil.New(t), nil) }
+
+	t.Run("prepare with --discard-state", func(t *testing.T) {
+		inv, err := parse([]string{"prepare", "--protocol", p, "--discard-state", filepath.Join(t.TempDir(), "missing", "state.json")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b strings.Builder
+		err = execute(context.Background(), &b, newTool(), nil, inv)
+		if !mergepr.IsPreviousNotDiscarded(err) {
+			t.Errorf("error = %v, want the previous preparation not discarded", err)
+		}
+	})
+
+	t.Run("build-body", func(t *testing.T) {
+		statePath, staleBody := mergepr.WriteStaleWorkDir(t, t.TempDir())
+		missing := filepath.Join(t.TempDir(), "missing.txt")
+		inv, err := parse([]string{"build-body", "--protocol", p, "--state", statePath, "--subject-file", missing, "--summary-file", missing, "--tail-file", missing})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b strings.Builder
+		err = execute(context.Background(), &b, newTool(), nil, inv)
+		if !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("error = %v, want the missing part file", err)
+		}
+		if _, statErr := os.Stat(staleBody); !errors.Is(statErr, fs.ErrNotExist) {
+			t.Errorf("stale body file: stat error = %v, want it removed by build-body", statErr)
+		}
+		if _, statErr := os.Stat(filepath.Dir(statePath)); statErr != nil {
+			t.Errorf("work directory: stat error = %v, want it kept", statErr)
+		}
+	})
 }

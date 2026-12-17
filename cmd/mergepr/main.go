@@ -43,7 +43,8 @@ import (
 	"github.com/isseis/yt2column/internal/numreserve"
 )
 
-var errUsage = errors.New("usage: mergepr prepare --protocol N [PR] | " +
+var errUsage = errors.New("usage: mergepr prepare --protocol N [--discard-state FILE] [PR] | " +
+	"mergepr build-body --protocol N --state FILE --subject-file FILE --summary-file FILE [--alt-summary-file FILE] --tail-file FILE [DROPS] | " +
 	"mergepr paragraph --protocol N --state FILE [DROPS] | " +
 	"mergepr check-body --protocol N --state FILE --subject-file FILE --body-file FILE [DROPS] | " +
 	"mergepr merge --protocol N --state FILE --subject-file FILE --body-file FILE [DROPS] | " +
@@ -87,29 +88,31 @@ func exitStatus(w io.Writer, err error) int {
 // on its own line, and one line per reason when the correction check or the
 // post-merge comparison stopped it.
 func printError(w io.Writer, err error) {
+	if prev, ok := errors.AsType[*mergepr.PreviousDiscardedError](err); ok {
+		_, _ = fmt.Fprintln(w, "mergepr: previous preparation discarded:", prev.Dir)
+		if prev.LeftDir != "" {
+			_, _ = fmt.Fprintln(w, "mergepr: work directory left:", prev.LeftDir)
+		}
+	}
 	if found, ok := errors.AsType[*mergepr.NumberIssuesError](err); ok {
 		for _, issue := range found.Issues {
 			_, _ = fmt.Fprintln(w, "mergepr: number check:", issue.Line())
 		}
 	}
 	if mismatch, ok := errors.AsType[*mergepr.CorrectionMismatchError](err); ok {
-		for _, line := range mismatch.Missing {
-			_, _ = fmt.Fprintln(w, "mergepr: correction check: missing:", line)
+		printMismatchReasons(w, mismatch)
+	}
+	if parts, ok := errors.AsType[*mergepr.BodyPartError](err); ok {
+		for _, p := range parts.Parts {
+			for _, r := range p.Reasons {
+				_, _ = fmt.Fprintf(w, "mergepr: body part: %s: %s\n", p.Part, r)
+			}
 		}
-		for _, line := range mismatch.Extra {
-			_, _ = fmt.Fprintln(w, "mergepr: correction check: extra:", line)
-		}
-		if mismatch.NotParagraph {
-			_, _ = fmt.Fprintln(w, "mergepr: correction check: the correction lines are not one paragraph of their own")
-		}
-		if mismatch.TrailersChanged {
-			_, _ = fmt.Fprintln(w, "mergepr: correction check: the correction lines change which trailers git reads from the body")
-		}
-		for _, r := range mismatch.Undeclared {
-			_, _ = fmt.Fprintln(w, "mergepr:", rejectedLine(r))
-		}
-		for _, drop := range mismatch.UnknownDrops {
-			_, _ = fmt.Fprintln(w, "mergepr: correction check: names no line:", drop)
+	}
+	if bodies, ok := errors.AsType[*mergepr.BodyMismatchError](err); ok {
+		for _, v := range bodies.Versions {
+			_, _ = fmt.Fprintf(w, "mergepr: build-body: %s: does not pass the correction check\n", v.Version)
+			printMismatchReasons(w, v.Mismatch)
 		}
 	}
 	if notCarried, ok := errors.AsType[*mergepr.CorrectionsNotCarriedError](err); ok {
@@ -121,6 +124,29 @@ func printError(w io.Writer, err error) {
 		}
 	}
 	_, _ = fmt.Fprintln(w, "mergepr:", err)
+}
+
+// printMismatchReasons writes one line per reason a message does not match
+// the PR's correction lines.
+func printMismatchReasons(w io.Writer, mismatch *mergepr.CorrectionMismatchError) {
+	for _, line := range mismatch.Missing {
+		_, _ = fmt.Fprintln(w, "mergepr: correction check: missing:", line)
+	}
+	for _, line := range mismatch.Extra {
+		_, _ = fmt.Fprintln(w, "mergepr: correction check: extra:", line)
+	}
+	if mismatch.NotParagraph {
+		_, _ = fmt.Fprintln(w, "mergepr: correction check: the correction lines are not one paragraph of their own")
+	}
+	if mismatch.TrailersChanged {
+		_, _ = fmt.Fprintln(w, "mergepr: correction check: the correction lines change which trailers git reads from the body")
+	}
+	for _, r := range mismatch.Undeclared {
+		_, _ = fmt.Fprintln(w, "mergepr:", rejectedLine(r))
+	}
+	for _, drop := range mismatch.UnknownDrops {
+		_, _ = fmt.Fprintln(w, "mergepr: correction check: names no line:", drop)
+	}
 }
 
 // rejectedLine is the line prepare prints for a rejected correction line,
@@ -140,10 +166,16 @@ type invocation struct {
 	statePath   string
 	subjectPath string
 	bodyPath    string
-	headBranch  string
-	baseHead    string
-	main        string
-	drops       mergepr.Drops
+	// summaryPath, altSummaryPath, tailPath, and discardState are given at
+	// most once, and never as an empty value (onceFlag).
+	summaryPath    string
+	altSummaryPath string
+	tailPath       string
+	discardState   string
+	headBranch     string
+	baseHead       string
+	main           string
+	drops          mergepr.Drops
 }
 
 // dropFlag collects the --drop values, each parsed by mergepr.ParseDrop.
@@ -175,6 +207,38 @@ func (f dropRejectedFlag) Set(value string) error {
 	return nil
 }
 
+// onceFlag is a string flag that rejects a second value and an empty one, so
+// a repeated or empty argument is a usage error rather than the last value
+// silently winning.
+type onceFlag struct {
+	value *string
+	set   bool
+}
+
+var (
+	errRepeatedFlag = errors.New("flag given more than once")
+	errEmptyFlag    = errors.New("flag given an empty value")
+)
+
+func (o *onceFlag) String() string {
+	if o == nil || o.value == nil {
+		return ""
+	}
+	return *o.value
+}
+
+func (o *onceFlag) Set(v string) error {
+	if o.set {
+		return errRepeatedFlag
+	}
+	o.set = true
+	if v == "" {
+		return errEmptyFlag
+	}
+	*o.value = v
+	return nil
+}
+
 // parse checks the command line's shape: a known subcommand, its required
 // flags and positional argument, drops of the right form that name no line
 // twice and only on a subcommand that takes them, and --protocol equal to
@@ -195,6 +259,10 @@ func parse(args []string) (invocation, error) {
 	flags.StringVar(&inv.headBranch, "head-branch", "", "the PR's head branch, from mergemain-begin")
 	flags.StringVar(&inv.baseHead, "base-head", "", "the PR head take-in started from, from mergemain-begin")
 	flags.StringVar(&inv.main, "main", "", "the main being taken in, from mergemain-begin")
+	flags.Var(&onceFlag{value: &inv.summaryPath}, "summary-file", "file holding the body's summary part")
+	flags.Var(&onceFlag{value: &inv.altSummaryPath}, "alt-summary-file", "file holding the alternative summary part")
+	flags.Var(&onceFlag{value: &inv.tailPath}, "tail-file", "file holding the body's tail part")
+	flags.Var(&onceFlag{value: &inv.discardState}, "discard-state", "state file of the preparation prepare removes first")
 	flags.Var(dropFlag{&inv.drops}, "drop", "N:disputed or N:reverted, an accepted correction line to drop")
 	flags.Var(dropRejectedFlag{&inv.drops}, "drop-rejected", "COMMIT:LINE, a rejected correction line to drop")
 	if err := flags.Parse(args[1:]); err != nil {
@@ -242,11 +310,14 @@ type shape struct {
 	maxArgs                     int
 	state, subject, body, drops presence
 	headBranch, baseHead, main  presence
+	summary, altSummary, tail   presence
+	discardState                presence
 }
 
 // shapes are the subcommands and what each takes.
 var shapes = map[string]shape{
-	"prepare":           {maxArgs: 1},
+	"prepare":           {maxArgs: 1, discardState: allowed},
+	"build-body":        {state: required, subject: required, summary: required, altSummary: allowed, tail: required, drops: allowed},
 	"paragraph":         {state: required, drops: allowed},
 	"check-body":        {state: required, subject: required, body: required, drops: allowed},
 	"merge":             {state: required, subject: required, body: required, drops: allowed},
@@ -267,7 +338,9 @@ func shapeFits(inv invocation, nargs int, hasDrops bool) bool {
 		s.state.fits(inv.statePath != "") && s.subject.fits(inv.subjectPath != "") &&
 		s.body.fits(inv.bodyPath != "") && s.drops.fits(hasDrops) &&
 		s.headBranch.fits(inv.headBranch != "") && s.baseHead.fits(inv.baseHead != "") &&
-		s.main.fits(inv.main != "")
+		s.main.fits(inv.main != "") && s.summary.fits(inv.summaryPath != "") &&
+		s.altSummary.fits(inv.altSummaryPath != "") && s.tail.fits(inv.tailPath != "") &&
+		s.discardState.fits(inv.discardState != "")
 }
 
 // takeIn is the part of the take-in tool the command drives. *mergepr.Mergemain
@@ -294,11 +367,25 @@ func run(args []string, numbers mergepr.NumberChecker) error {
 func execute(ctx context.Context, w io.Writer, tool *mergepr.Tool, take takeIn, inv invocation) error {
 	switch inv.subcommand {
 	case "prepare":
-		prepared, err := tool.Prepare(ctx, inv.pr)
+		var prepared mergepr.Prepared
+		var err error
+		if inv.discardState != "" {
+			prepared, err = tool.Reprepare(ctx, inv.pr, inv.discardState)
+		} else {
+			prepared, err = tool.Prepare(ctx, inv.pr)
+		}
 		if err != nil {
 			return err
 		}
 		printPrepared(w, prepared)
+		return nil
+	case "build-body":
+		in, drops := buildBodyInputs(inv)
+		built, err := tool.BuildBody(ctx, inv.statePath, in, drops)
+		if err != nil {
+			return err
+		}
+		printBuiltBody(w, built)
 		return nil
 	case "paragraph":
 		path, lines, err := tool.Paragraph(ctx, inv.statePath, inv.drops)
@@ -331,6 +418,27 @@ func execute(ctx context.Context, w io.Writer, tool *mergepr.Tool, take takeIn, 
 	default:
 		return executeTakeIn(ctx, w, take, inv)
 	}
+}
+
+// buildBodyInputs turns a parsed build-body invocation into the files
+// BuildBody reads and the drops it applies.
+func buildBodyInputs(inv invocation) (mergepr.BuildInputs, mergepr.Drops) {
+	return mergepr.BuildInputs{
+		SubjectPath:    inv.subjectPath,
+		SummaryPath:    inv.summaryPath,
+		AltSummaryPath: inv.altSummaryPath,
+		TailPath:       inv.tailPath,
+	}, inv.drops
+}
+
+// printBuiltBody writes what build-body wrote: the body file, the alternative
+// body file when one was built, and the number of correction lines checked.
+func printBuiltBody(w io.Writer, built mergepr.BuiltBody) {
+	_, _ = fmt.Fprintf(w, "body: %s\n", built.Path)
+	if built.AltPath != "" {
+		_, _ = fmt.Fprintf(w, "alt-body: %s\n", built.AltPath)
+	}
+	_, _ = fmt.Fprintf(w, "corrections: %d line(s) checked\n", built.Lines)
 }
 
 // executeTakeIn runs one take-in subcommand and writes its status block.
