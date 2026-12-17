@@ -284,11 +284,11 @@ CLI とプロトコル番号は変えない（1.2 の 1 つ目の決定）。文
 
 #### ステップ 2-7: 確かめと記録
 
--   [ ] `grep -rn 'check-body\|paragraph' .claude/commands docs/dev/guides` を実行し、出力を読んで、消したサブコマンドの呼び出しと言及、本文の部品としての `paragraph.txt` が残っていないことを、PR の説明に記録する（AC-28・AC-29 の手動の確かめの補助。設計 7.4）。
--   [ ] AC-30 の差分を、7.2 の形で記録する。
--   [ ] `runpr.md` のステップ 4 を読み、拒否した行も修正の答えもなく最初の `build-body` が通る実行で、`mergepr` を呼ぶ回数を数える。質問の前は `prepare` と `build-body` の 2 回、PRE_MERGE があるときの質問の後は、やり直しの `prepare` と `merge` の 2 回であることを確かめ、PR の説明に書く（AC-27）。
--   [ ] `make deadcode` を実行し、何も出ないことを確かめる。
--   [ ] PR-2 の説明に、`/runpr` が最初に `mergepr` を呼ぶ前に利用者が PR-2 のブランチから入れ直すこと、マージの直後に `main` から入れ直すこと（3.2）を書く。
+-   [x] `grep -rn 'check-body\|paragraph' .claude/commands docs/dev/guides` を実行し、出力を読んで、消したサブコマンドの呼び出しと言及、本文の部品としての `paragraph.txt` が残っていないことを、PR の説明に記録する（AC-28・AC-29 の手動の確かめの補助。設計 7.4）。
+-   [x] AC-30 の差分を、7.2 の形で記録する。
+-   [x] `runpr.md` のステップ 4 を読み、拒否した行も修正の答えもなく最初の `build-body` が通る実行で、`mergepr` を呼ぶ回数を数える。質問の前は `prepare` と `build-body` の 2 回、PRE_MERGE があるときの質問の後は、やり直しの `prepare` と `merge` の 2 回であることを確かめ、PR の説明に書く（AC-27）。
+-   [x] `make deadcode` を実行し、何も出ないことを確かめる。
+-   [x] PR-2 の説明に、`/runpr` が最初に `mergepr` を呼ぶ前に利用者が PR-2 のブランチから入れ直すこと、マージの直後に `main` から入れ直すこと（3.2）を書く。
 
 **完了の条件:** グリーンゲートが通り、上の記録がそろう。
 
@@ -402,6 +402,56 @@ AC-30 は、`CLAUDE.md` の差分が小さいので、記録した差分の読�
 Diff record (AC-30):
 
 - Compared paths: `CLAUDE.md`
+- Merge-base: `41df577a0989f170a4ac5392c3d1e5efee9a0428`
+- Compared commit: `2022a78fe8e51fce9bd6dd8a66ba077ca3dd2b3d`
+
+Path diff:
+
+````text
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 99097fd11b958ac088cdb9bb9509b48f9d2018e4..d0f443fac303e543020a0c4632bb269ccebed2b5 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -849,7 +849,7 @@ its security rules in `docs/dev/security.md` §8.
+   `TestADRRecords` checks in CI; and it reports an entry of another form that
+   the PR adds under `docs/tasks/` as a finding.
+   Exception: `mergepr` chooses behavior by inspecting the content of a PR's
+-  commit messages, of the subject and body files an agent writes for the
++  commit messages, of the subject, summary, and tail files an agent writes for the
+   squash merge, and of the merge commit's message
+   (`internal/mergepr/corrections.go`). Scope: where a commit object's
+   header ends and its message starts (its first empty line); whether a
+@@ -857,11 +857,15 @@ its security rules in `docs/dev/security.md` §8.
+   `Editorial correction: `, and the class of each character of such a line (general category Cc other than
+   tab, Cf, Zl, and Zp; bytes that are not UTF-8 and noncharacters; `@`; and
+   `<`), which sort the correction lines into accepted and rejected ones
+-  for `prepare`, `paragraph`, `check-body`, and `merge`; the lines of the subject and the body that
++  for `prepare`, `build-body`, and `merge`; the lines of the subject and the body that
+   start in their first column with `Editorial correction: ` or
+   `Dropped editorial corrections: `, and whether those of the body form one
+-  paragraph of their own, which `check-body` and `merge` compare with the
+-  block of lines the tool builds from the commits; the trailers
++  paragraph of their own, which `build-body` and `merge` compare with the
++  block of lines the tool builds from the commits; the form of the summary,
++  alternative summary, and tail files that `build-body` reads (the line
++  feed that ends each line, the empty lines at the start and the end, NUL,
++  CR, bytes that are not UTF-8, and a leading byte order mark), which it
++  compares with the accepted form; the trailers
+   `git interpret-trailers --parse` reads from the message with and without
+   that block; and the merge commit's lines with either prefix, which
+   `merge` and `cleanup` compare after the merge with those of the body the
+@@ -873,7 +877,9 @@ its security rules in `docs/dev/security.md` §8.
+   writes, external values the tool cannot express in a type. Boundary: a
+   line is compared as bytes and never repaired; a correction line that
+   holds a rejected character is never carried: it must be dropped by a
+-  declaration or rewritten on the branch; a subject or body whose
++  declaration or rewritten on the branch; a summary or tail file that is not
++  of the accepted form is rejected with the reason's name and never repaired;
++  a subject or body whose
+   reserved-prefix lines are not the block byte for byte and in order, are
+   not one paragraph of their own, or change the trailers git reads stops the
+   merge; and the rest of a correction line has no required form: only its
+````
 
 ## 8. 完了基準 (Success Criteria)
 
