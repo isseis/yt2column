@@ -457,7 +457,7 @@ Dropped editorial corrections: <a> disputed by a reviewer, <b> reverted on the b
 | `correction check: cannot read the correction lines of the PR's commits` | `prepare`、`build-body`、`merge` | 範囲のコミットやトレーラーを読めない（shallow なリポジトリ、ref を解決できない、git の失敗。続く理由を見る） | 下の「訂正の確かめで止まったとき」 |
 | `correction check: the message does not match the PR's correction lines` | `build-body`、`merge` | 件名と本文の訂正の行がブロックと合わない、1 つの段落でない、トレーラーの読まれ方が変わる、落とす指定が行を指さない、宣言のない拒否した行がある（その前の `mergepr: correction check:` と `mergepr: correction rejected:` の行を見る。`build-body` では、版ごとに `mergepr: build-body: <版>: does not pass the correction check` の見出しの行が付く） | 下の「訂正の確かめで止まったとき」 |
 | `body part: not of the accepted form` | `build-body` | 要約部・別の要約部・末尾のどれかが、`build-body` の節の部品の形でない（その前の `mergepr: body part: <部品>: <理由>` の行を見る） | 理由の語が示すとおりに部品のファイルを直し、3 つのファイルを書き直して `build-body` をやり直す |
-| `cannot discard the previous preparation; nothing was prepared` | `prepare --discard-state` | 前の `state.json` を読めない、または出どころの確かめに通らない、消せない（`previous state file not found` は渡したパスが違うだけのことがある） | 前の作業ディレクトリがあるかを確かめ、あれば表示された `discard` か、確かめたうえでの手での削除で片付ける |
+| `cannot discard the previous preparation; nothing was prepared` | `prepare --discard-state` | 前の `state.json` を読めない、または出どころの確かめに通らない、消せない（`previous state file not found` は渡したパスが違うだけのことがある） | 前の作業ディレクトリがあるかを確かめ、あれば、先の `prepare` が表示した `state:` の状態ファイルでの `discard` か、確かめたうえでの手での削除で片付ける |
 | `post-merge check: the merged commit does not carry the body's correction lines` | `merge`、`cleanup` | マージコミットの訂正の行が、渡した本文と違う、またはマージコミットを読めない | 下の「マージの後の照合で食い違ったとき」 |
 | `could not remove the body file`（`note:` の行） | `merge` | `merge` が作った一時ファイルを消せなかった。マージの成否には関わらない | 示されたファイルを自分で消す |
 | `invalid drop` | すべて | `--drop` か `--drop-rejected` の値の形が違う、同じ行を 2 回指している | 5.2 節の形で指定し直す |

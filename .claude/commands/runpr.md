@@ -1956,14 +1956,15 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
    2. Make the PRE_MERGE edit.
    3. Stage only the files PRE_MERGE changed, each named by its path with
       `git add -- <path>...`, and commit. Never stage with a command that
-      takes the whole work tree or a directory (`git add -A`, `git add .`,
-      `git commit -a`): the previous preparation is a directory of the work
-      tree, which a linked worktree does not ignore.
+      takes the whole work tree or a directory (`git add -A`, `git add .`):
+      the previous preparation is an untracked directory of the work tree,
+      which a linked worktree does not ignore, so those commands would stage it.
    4. Before the push, confirm that `git diff --name-only <noted headRefOid> HEAD`
-      lists only the files step 3 named. When it lists any other path, and above
-      all when a path starts with the previous preparation's directory (the
-      `dir:` that `prepare` printed, as a name relative to the work tree's
-      root), do not push: this is a way out, so run `mergepr discard --protocol 5 --state <state-file>`
+      lists only the files step 3 named, and that no listed path starts with
+      the previous preparation's directory (the `dir:` that `prepare` printed,
+      as a name relative to the work tree's root), whether or not step 3 named
+      it. When it lists any other path, or any path under that directory, do
+      not push: this is a way out, so run `mergepr discard --protocol 5 --state <state-file>`
       and stop. Report that the commit stays on the branch, not pushed, and
       that a rerun of this command stops at the start check of step 3 on that
       commit until the user has examined it and removed it.
@@ -2010,7 +2011,10 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
         they are not shown to be this run's (one without a readable
         `state.json` is removed by hand after checking it). A leftover directory
         stops the next run at step 3 in a linked worktree.
-   7. Confirm that `git diff --name-only <noted headRefOid> HEAD` lists only the
+   7. Confirm that the new preparation's `head:` commit (the one `prepare`
+      printed) equals `git rev-parse HEAD`, so no commit was pushed between
+      the wait of step 5 and the preparation, and that
+      `git diff --name-only <noted headRefOid> HEAD` lists only the
       files PRE_MERGE changes; otherwise run `mergepr discard --protocol 5 --state <state-file>` on the new
       preparation (its own state file), and stop.
    8. Do not request a PR review of the bookkeeping commit: the check above

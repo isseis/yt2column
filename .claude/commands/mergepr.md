@@ -242,8 +242,8 @@ around it with your own shell commands. Work in order; do not skip a step.
 3. **Ask for approval.** Show the user the PR URL, the base branch, the CI
    result, the full subject and body, and the record of which rule decided
    the subject's prefix (step 2), and ask whether to merge with this
-   message. Revise it as asked; after revising the subject, check it again as
-   step 2 does. Do not merge without an explicit yes. The correction lines
+   message. Revise it as asked; after any revision, check it again as
+   step 2 does (see "Checking again" below). Do not merge without an explicit yes. The correction lines
    cannot be changed at the approval, because they are the record of the
    commits as written, not a choice made at the merge:
    - **Accepted revision:** dropping accepted line `i` under case (1) or (2)
@@ -258,8 +258,8 @@ around it with your own shell commands. Work in order; do not skip a step.
      `Editorial correction: ` or `Dropped editorial corrections: `. Do not
      apply that part; tell the user that the correction lines cannot be
      changed and why, and apply the rest of the request.
-   - **Checking again:** after any revision of the body, a change to the
-     summary alone included, write the three files and make the two calls of
+   - **Checking again:** after any revision of the subject or the body, a
+     change to the summary alone included, write the part files and make the two calls of
      step 2 again before asking again. The block stays in the revised body.
 
    When this
