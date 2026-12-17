@@ -268,7 +268,10 @@ func TestPermissionCause(t *testing.T) {
 		name string
 		out  string
 		err  error
-		want permission
+		// smallCap runs the lookup on a GitHub whose response cap is
+		// testResponseCap.
+		smallCap bool
+		want     permission
 	}{
 		{name: "lf_headers", out: "HTTP/2.0 200 OK\nContent-Type: application/json\n\n{\"role_name\":\"admin\"}", want: permission{trusted: true}},
 		{name: "not_found", err: permissionFailure(404), want: permission{cause: CauseNotFound}},
@@ -286,12 +289,16 @@ func TestPermissionCause(t *testing.T) {
 		{name: "role_missing", out: ok + `{"permission":"admin"}`, want: permission{cause: CauseRejectedResponse}},
 		{name: "role_duplicate", out: ok + `{"role_name":"read","role_name":"admin"}`, want: permission{cause: CauseRejectedResponse}},
 		{name: "trailing_data", out: ok + `{"role_name":"admin"}{}`, want: permission{cause: CauseRejectedResponse}},
-		{name: "over_size_cap", out: ok + `{"role_name":"admin"}` + strings.Repeat(" ", maxResponseBytes), want: permission{cause: CauseRejectedResponse}},
+		{name: "over_size_cap", out: ok + `{"role_name":"admin"}` + strings.Repeat(" ", testResponseCap), smallCap: true, want: permission{cause: CauseRejectedResponse}},
 		{name: "unknown_members_ignored", out: ok + `{"role_name":"maintain","new_field":{"a":1}}`, want: permission{trusted: true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			g, _ := newTestGitHub(t, permissionStep("alice", tc.out, tc.err))
+			newGH := newTestGitHub
+			if tc.smallCap {
+				newGH = newTestGitHubSmallCap
+			}
+			g, _ := newGH(t, permissionStep("alice", tc.out, tc.err))
 			got := g.queryPermission(t.Context(), repository{owner: testOwner, name: testRepoName}, mustLogin(t, "alice"))
 			if got != tc.want {
 				t.Errorf("queryPermission = %+v, want %+v", got, tc.want)

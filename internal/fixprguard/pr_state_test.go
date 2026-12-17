@@ -99,7 +99,7 @@ func TestReadBaseHead(t *testing.T) {
 			return []cmdrunnertestutil.Step{repoStep(), pullStep(pullBody(rsHead), nil)}
 		}, newBaseHead(rsHead)},
 		{"size_at_limit", func(t *testing.T) []cmdrunnertestutil.Step {
-			return []cmdrunnertestutil.Step{repoStep(), pullStep(paddedPullBody(t, maxResponseBytes), nil)}
+			return []cmdrunnertestutil.Step{repoStep(), pullStep(paddedPullBody(t, testResponseCap), nil)}
 		}, newBaseHead(rsHead)},
 		{"call_failed", func(*testing.T) []cmdrunnertestutil.Step {
 			return []cmdrunnertestutil.Step{repoStep(), pullStep("", callErr)}
@@ -124,7 +124,7 @@ func TestReadBaseHead(t *testing.T) {
 			want  BaseHead
 		}{"rejects/" + name, func(t *testing.T) []cmdrunnertestutil.Step {
 			if name == "over_size_limit" {
-				body = paddedPullBody(t, maxResponseBytes+1)
+				body = paddedPullBody(t, testResponseCap+1)
 			}
 			return []cmdrunnertestutil.Step{repoStep(), pullStep(body, nil)}
 		}, failedBaseHead(BaseHeadRejected)})
@@ -132,7 +132,11 @@ func TestReadBaseHead(t *testing.T) {
 	for _, tc := range rows {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			g, _ := newTestGitHub(t, tc.steps(t)...)
+			newGH := newTestGitHub
+			if tc.name == "size_at_limit" || tc.name == "rejects/over_size_limit" {
+				newGH = newTestGitHubSmallCap
+			}
+			g, _ := newGH(t, tc.steps(t)...)
 			got := g.ReadBaseHead(t.Context(), mustPR(t))
 			if got != tc.want {
 				t.Errorf("ReadBaseHead = %+v, want %+v", got, tc.want)

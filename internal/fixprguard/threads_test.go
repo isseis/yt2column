@@ -151,14 +151,14 @@ func TestResponseSizeCap(t *testing.T) {
 	padded := func(size int) string { return base + strings.Repeat(" ", size-len(base)) }
 	t.Run("at_cap", func(t *testing.T) {
 		t.Parallel()
-		g, _ := newTestGitHub(t, listSteps([]string{padded(maxResponseBytes)})...)
+		g, _ := newTestGitHubSmallCap(t, listSteps([]string{padded(testResponseCap)})...)
 		if _, err := g.List(t.Context(), mustPR(t)); err != nil {
 			t.Errorf("List = %v", err)
 		}
 	})
 	t.Run("over_cap", func(t *testing.T) {
 		t.Parallel()
-		g, _ := newTestGitHub(t, listSteps([]string{padded(maxResponseBytes + 1)})...)
+		g, _ := newTestGitHubSmallCap(t, listSteps([]string{padded(testResponseCap + 1)})...)
 		if _, err := g.List(t.Context(), mustPR(t)); !errors.Is(err, ErrResponseRejected) {
 			t.Errorf("List = %v, want ErrResponseRejected", err)
 		}

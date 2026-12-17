@@ -247,6 +247,18 @@ func newTestGitHub(t *testing.T, steps ...cmdrunnertestutil.Step) (*GitHub, *cmd
 	return newTestGitHubWith(t, []string{testReviewer}, steps...)
 }
 
+// newTestGitHubSmallCap is newTestGitHub on a GitHub whose response cap is
+// testResponseCap, for a row that checks a response over the cap. The cap is
+// set right after the GitHub is made, before any read.
+func newTestGitHubSmallCap(t *testing.T, steps ...cmdrunnertestutil.Step) (*GitHub, *cmdrunnertestutil.Fake) {
+	t.Helper()
+	g, fake := newTestGitHub(t, steps...)
+	if err := g.setResponseCap(testResponseCap); err != nil {
+		t.Fatalf("setResponseCap: %v", err)
+	}
+	return g, fake
+}
+
 // newTestGitHubWith is newTestGitHub with the given reviewer names.
 func newTestGitHubWith(t *testing.T, reviewers []string, steps ...cmdrunnertestutil.Step) (*GitHub, *cmdrunnertestutil.Fake) {
 	t.Helper()

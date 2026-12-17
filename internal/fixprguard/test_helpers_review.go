@@ -250,6 +250,9 @@ type rsInput struct {
 	// stop ends the script after the named stage, for an input that is
 	// rejected there so no later call is made.
 	stop string
+	// smallCap runs the read on a GitHub whose response cap is
+	// testResponseCap, for a row that checks a response over the cap.
+	smallCap bool
 }
 
 func (in rsInput) resolvedProfile() ReviewProfile {
@@ -481,12 +484,16 @@ func rsUnreadableFor(profile ReviewProfile, reason UnreadableReason, head string
 // profile, reviewer, and request texts.
 func runReviewState(t *testing.T, in rsInput) PRReviewState {
 	t.Helper()
-	return runReviewStateStepsFor(t.Context(), t, in.steps(t), ReviewStateRequest{
+	req := ReviewStateRequest{
 		PR:       mustPR(t),
 		Profile:  in.resolvedProfile(),
 		Reviewer: mustLogin(t, in.resolvedReviewer()),
 		Requests: in.resolvedRequests(),
-	})
+	}
+	if in.smallCap {
+		return runReviewStateStepsSmallCap(t.Context(), t, in.steps(t), req)
+	}
+	return runReviewStateStepsFor(t.Context(), t, in.steps(t), req)
 }
 
 // runReviewStateSteps runs PRReviewState under ctx over steps for
@@ -506,6 +513,37 @@ func runReviewStateStepsFor(ctx context.Context, t *testing.T, steps []cmdrunner
 	g, err := NewGitHubWithoutReviewer(cmdrunnertestutil.New(t, steps...))
 	if err != nil {
 		t.Fatalf("NewGitHubWithoutReviewer: %v", err)
+	}
+	state, err := g.PRReviewState(ctx, req)
+	if err != nil {
+		t.Fatalf("PRReviewState: %v", err)
+	}
+	return state
+}
+
+// runReviewStateStepsSmallCapDefault is runReviewStateSteps on a GitHub whose
+// response cap is testResponseCap.
+func runReviewStateStepsSmallCapDefault(ctx context.Context, t *testing.T, steps []cmdrunnertestutil.Step) PRReviewState {
+	t.Helper()
+	return runReviewStateStepsSmallCap(ctx, t, steps, ReviewStateRequest{
+		PR:       mustPR(t),
+		Profile:  ProfileCodeRabbit,
+		Reviewer: mustLogin(t, testReviewer),
+		Requests: []string{rsRequestText},
+	})
+}
+
+// runReviewStateStepsSmallCap is runReviewStateStepsFor on a GitHub whose
+// response cap is testResponseCap. The cap is set right after the GitHub is
+// made, before any read.
+func runReviewStateStepsSmallCap(ctx context.Context, t *testing.T, steps []cmdrunnertestutil.Step, req ReviewStateRequest) PRReviewState {
+	t.Helper()
+	g, err := NewGitHubWithoutReviewer(cmdrunnertestutil.New(t, steps...))
+	if err != nil {
+		t.Fatalf("NewGitHubWithoutReviewer: %v", err)
+	}
+	if err := g.setResponseCap(testResponseCap); err != nil {
+		t.Fatalf("setResponseCap: %v", err)
 	}
 	state, err := g.PRReviewState(ctx, req)
 	if err != nil {

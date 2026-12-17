@@ -138,6 +138,9 @@ type msInput struct {
 	edit          map[MentionScanStage]func(string) string
 	fail          map[MentionScanStage]error
 	stop          MentionScanStage
+	// smallCap runs the read on a GitHub whose response cap is
+	// testResponseCap, for a row that checks a response over the cap.
+	smallCap bool
 }
 
 func (in msInput) restSteps(t testing.TB, stage MentionScanStage, path string, items []any) []cmdrunnertestutil.Step {
@@ -254,7 +257,11 @@ func runMentions(t *testing.T, req MentionScanRequest, in msInput) MentionScanRe
 
 func runMentionsCtx(ctx context.Context, t *testing.T, req MentionScanRequest, in msInput) MentionScanResult {
 	t.Helper()
-	return runMentionsOn(ctx, t, cmdrunnertestutil.NewConcurrentFake(t, in.routes(t)...), req)
+	runner := cmdrunnertestutil.NewConcurrentFake(t, in.routes(t)...)
+	if in.smallCap {
+		return runMentionsOnSmallCap(ctx, t, runner, req)
+	}
+	return runMentionsOn(ctx, t, runner, req)
 }
 
 func runMentionsOn(ctx context.Context, t testing.TB, runner cmdrunner.InputRunner, req MentionScanRequest) MentionScanResult {
@@ -262,6 +269,25 @@ func runMentionsOn(ctx context.Context, t testing.TB, runner cmdrunner.InputRunn
 	g, err := NewGitHubWithoutReviewer(runner)
 	if err != nil {
 		t.Fatalf("NewGitHubWithoutReviewer: %v", err)
+	}
+	got, err := g.PRMentions(ctx, req)
+	if err != nil {
+		t.Fatalf("PRMentions: %v", err)
+	}
+	return got
+}
+
+// runMentionsOnSmallCap is runMentionsOn on a GitHub whose response cap is
+// testResponseCap. The cap is set right after the GitHub is made, before the
+// read starts its concurrent requests.
+func runMentionsOnSmallCap(ctx context.Context, t testing.TB, runner cmdrunner.InputRunner, req MentionScanRequest) MentionScanResult {
+	t.Helper()
+	g, err := NewGitHubWithoutReviewer(runner)
+	if err != nil {
+		t.Fatalf("NewGitHubWithoutReviewer: %v", err)
+	}
+	if err := g.setResponseCap(testResponseCap); err != nil {
+		t.Fatalf("setResponseCap: %v", err)
 	}
 	got, err := g.PRMentions(ctx, req)
 	if err != nil {
@@ -639,9 +665,10 @@ func TestPRMentionsErrors(t *testing.T) {
 			name: "issue_comments_response_over_max_bytes",
 			in: msInput{
 				edit: map[MentionScanStage]func(string) string{
-					MentionStageIssueComments: func(string) string { return strings.Repeat(" ", maxResponseBytes+1) },
+					MentionStageIssueComments: func(string) string { return strings.Repeat(" ", testResponseCap+1) },
 				},
-				stop: MentionStageIssueComments,
+				stop:     MentionStageIssueComments,
+				smallCap: true,
 			},
 			want: wantUnreadable(UnreadableLimit, MentionStageIssueComments),
 		},
