@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-17 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-17 |
+| Reviewer | isseis |
 | Comments | - |
 
 対応する要件定義書: [01_requirements.md](01_requirements.md)。設計への申し送り: [design_handoff.md](design_handoff.md)。
@@ -709,3 +709,7 @@ flowchart TD
 | AC-16 | 3.5 節 |
 | AC-17 | 2.2 節、8 章 |
 | AC-18 | 3.2 節 |
+
+## 変更履歴
+
+- 2026-12-17 承認（isseis、#1441）

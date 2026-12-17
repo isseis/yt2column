@@ -4,12 +4,12 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Process | `full` |
 | Created | 2026-12-16 |
-| Review date | - |
-| Reviewer | - |
-| Comments | 決定の変更で draft に戻した：staff の Claude Code の runpr の手順に進む条件を、判定のツールの `merge-gate` でなく、runpr の手順の依頼の間に人への質問がなかったことで決め、起動できるかをどちらかの役割で決める（AC-10） |
+| Review date | 2026-12-17 |
+| Reviewer | isseis |
+| Comments | - |
 
 ## 1. 概要 (Overview)
 
@@ -246,4 +246,5 @@ issue #1427 は、CodeRabbit が Web でレビューした 24 PR（#1322〜#1422
 ## 変更履歴
 
 - 2026-12-17 承認（isseis、#1432）
-- 2026-12-17 draft への戻し：staff の Claude Code の runpr の手順に進む条件を、runpr の手順の依頼の間に人への質問がなかったことで決め、起動できるかをどちらかの役割で決める（AC-10）（#未記入）
+- 2026-12-17 draft への戻し：staff の Claude Code の runpr の手順に進む条件を、runpr の手順の依頼の間に人への質問がなかったことで決め、起動できるかをどちらかの役割で決める（AC-10）（#1441）
+- 2026-12-17 承認（isseis、#1441）
