@@ -547,24 +547,6 @@ func correctionBlock(set correctionSet, drops Drops) ([][]byte, error) {
 	return block, nil
 }
 
-// paragraphBytes returns the content of paragraph.txt for block: each line
-// ended by an LF and one more LF after the last, or no byte at all for an
-// empty block, so that joining a summary that ends in an empty line, these
-// bytes, and the rest of the body leaves exactly one empty line between
-// paragraphs either way.
-func paragraphBytes(block [][]byte) []byte {
-	if len(block) == 0 {
-		return nil
-	}
-	var b bytes.Buffer
-	for _, line := range block {
-		b.Write(line)
-		b.WriteByte('\n')
-	}
-	b.WriteByte('\n')
-	return b.Bytes()
-}
-
 // expectedBlock runs checks 1 to 3 of the correction check: it reads the
 // range's correction lines again from git, applies drops, and returns the
 // expected block. checkCorrections starts with it, so every caller of the

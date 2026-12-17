@@ -440,19 +440,11 @@ func TestCorrectionBlock(t *testing.T) {
 				t.Fatalf("correctionBlock error = %v", err)
 			}
 			var want [][]byte
-			var paragraph []byte
 			for _, l := range tt.want {
 				want = append(want, []byte(l))
-				paragraph = append(paragraph, l+"\n"...)
-			}
-			if want != nil {
-				paragraph = append(paragraph, '\n')
 			}
 			if !slices.EqualFunc(block, want, bytes.Equal) {
 				t.Errorf("block = %q, want %q", block, want)
-			}
-			if got := paragraphBytes(block); !bytes.Equal(got, paragraph) {
-				t.Errorf("paragraph = %q, want %q", got, paragraph)
 			}
 		})
 	}

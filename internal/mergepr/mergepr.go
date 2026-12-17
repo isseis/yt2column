@@ -46,7 +46,6 @@ const (
 	markerFileName = "marker"
 
 	correctionsFileName = "corrections.txt"
-	paragraphFileName   = "paragraph.txt"
 
 	// The body files build-body writes. The names differ from bodyFileName,
 	// which holds the PR's description.
@@ -417,57 +416,6 @@ func linesBytes(lines [][]byte) []byte {
 		b = append(append(b, l...), '\n')
 	}
 	return b
-}
-
-// Paragraph writes paragraph.txt, the correction block with drops applied,
-// into the prepared work directory, and returns its path and the number of
-// lines of the block. Contract: it touches no network and reads the range
-// again from git, never from corrections.txt; it writes only into the
-// directory Prepare recorded and marked (the check Discard applies before a
-// removal), and a drop or a rejected line that does not match the range
-// stops it before it writes.
-func (t *Tool) Paragraph(ctx context.Context, statePath string, drops Drops) (string, int, error) {
-	state, err := loadState(statePath)
-	if err != nil {
-		return "", 0, err
-	}
-	dir, err := checkWorkDir(state, statePath)
-	if err != nil {
-		return "", 0, err
-	}
-	block, err := expectedBlock(ctx, t.corrections, state.BaseRefName, state.HeadRefOID, drops)
-	if err != nil {
-		return "", 0, err
-	}
-	path := filepath.Join(dir, paragraphFileName)
-	if err := writeFile(path, paragraphBytes(block), fileMode); err != nil {
-		return "", 0, fmt.Errorf("write %s: %w", paragraphFileName, err)
-	}
-	return path, len(block), nil
-}
-
-// CheckBody runs the correction check on a subject and body before the
-// approval question and returns the number of lines of the block. Contract:
-// it touches no network, reads the range again from git, and writes
-// nothing.
-func (t *Tool) CheckBody(ctx context.Context, statePath, subjectPath, bodyPath string, drops Drops) (int, error) {
-	state, err := loadState(statePath)
-	if err != nil {
-		return 0, err
-	}
-	subject, err := readSubject(subjectPath)
-	if err != nil {
-		return 0, err
-	}
-	body, err := os.ReadFile(bodyPath) //nolint:gosec // an operator-supplied path
-	if err != nil {
-		return 0, fmt.Errorf("read body file: %w", err)
-	}
-	block, err := checkCorrections(ctx, t.corrections, state.BaseRefName, state.HeadRefOID, drops, []byte(subject), body)
-	if err != nil {
-		return 0, err
-	}
-	return len(block), nil
 }
 
 // removeFile and createBodyFile are variables only so a test can force a
