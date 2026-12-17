@@ -219,8 +219,8 @@
 
 - [x] 3 つのスクリプトをコミットしてから、各確かめが少なくとも 1 つの壊し方で失敗することを確かめ、§7.2 の壊しの記録に書く。
 - [x] `diff_scope.sh` と `test_scope.sh` を、PR を作る前の `HEAD` で走らせる。出力と両方のコミット ID を §7.1・§7.2 に記録し、コミットする（`measure.sh` は作業ツリーに変更があると止まるので、計測の前にコミットしておく）。
-- [ ] 計測の前に、ほかの worktree のテストが走っていない空いた状態かを、人に尋ねて確かめる（`select-question`）。空いた状態になってから `measure.sh` を走らせる。1 回に 10 分前後かかるので、`long-run` などの時間の制限で止まらない方法で走らせる。
-- [ ] 計測の結果を §7.3 に記録する。前と後の間にマージで取り込んだ `main` の変更が `internal/fixprguard` のテストに触れたときは、その旨を添える（設計 §7.5）。要件 §1 の見込みと比べた所見を添えてよい。
+- [x] 計測の前に、ほかの worktree のテストが走っていない空いた状態かを、人に尋ねて確かめる（`select-question`）。空いた状態になってから `measure.sh` を走らせる。1 回に 10 分前後かかるので、`long-run` などの時間の制限で止まらない方法で走らせる。
+- [x] 計測の結果を §7.3 に記録する。前と後の間にマージで取り込んだ `main` の変更が `internal/fixprguard` のテストに触れたときは、その旨を添える（設計 §7.5）。要件 §1 の見込みと比べた所見を添えてよい。
 
 **完了の条件:** §7 のすべての行に結果がある。`make test`・`make lint`・`make doc-guard` が通る。
 
@@ -433,11 +433,40 @@ healthy parse:       fake test binaries exiting 0 with the real script print the
                      round=... lines (the parsed sizes are the fake's own)
 ````
 
-- **実行の記録:** （`/runplan` が書く。出力は §7.3）
+- **実行の記録:** PR を作る前の 1 回、コミット `09cb4f92141b` で実行。出力は §7.3。
 
 ### 7.3 計測の記録
 
-（`/runplan` が、`measure.sh` の出力、前と後のコミット、環境、所見を書く）
+前のコミットは `b60d8f9b9e45`（`git merge-base origin/main f32603373`、最初の実装のコミットの直前の `main`）、後のコミットは `09cb4f92141b`（計測時の head）。`measure.sh` の出力（全文）:
+
+````text
+go env GOFLAGS (GOFLAGS unset): ''
+before: b60d8f9b9e45b41a720aa4306e116fd4bea1ec5b
+after:  09cb4f92141b1cc7af5a5137cc947572b55fd769
+before go version: go version go1.27.1 darwin/arm64
+after go version:  go version go1.27.1 darwin/arm64
+first git on PATH: /Library/Developer/CommandLineTools/usr/bin/git
+os: Darwin 27.2.0 arm64; machine: Apple M3 Pro
+build: env -u GOGC -u GOMEMLIMIT -u GOMAXPROCS -u GOFLAGS -u GORACE go test -c -tags test [-race] -o <bin> ./internal/fixprguard
+run:   env -u GOGC -u GOMEMLIMIT -u GOMAXPROCS -u GOFLAGS -u GORACE /usr/bin/time -l -o <file> <bin>  (cwd: internal/fixprguard of the tree)
+round=1 variant=before-race max_rss_bytes=1221132288 real_s=67.75
+round=1 variant=after-race max_rss_bytes=792707072 real_s=54.70
+round=1 variant=before-norace max_rss_bytes=315031552 real_s=27.70
+round=1 variant=after-norace max_rss_bytes=168542208 real_s=30.07
+round=2 variant=before-race max_rss_bytes=1094090752 real_s=56.47
+round=2 variant=after-race max_rss_bytes=817823744 real_s=56.96
+round=2 variant=before-norace max_rss_bytes=319684608 real_s=27.86
+round=2 variant=after-norace max_rss_bytes=184467456 real_s=30.36
+round=3 variant=before-race max_rss_bytes=1177632768 real_s=55.45
+round=3 variant=after-race max_rss_bytes=813039616 real_s=58.10
+round=3 variant=before-norace max_rss_bytes=313786368 real_s=29.11
+round=3 variant=after-norace max_rss_bytes=178192384 real_s=30.32
+measure: DONE
+exit=0
+````
+
+所見（閾値なし）: 最大常駐サイズの 3 回の範囲は、`-race` 付きで前 1.09〜1.22 GB、後 0.79〜0.82 GB、`-race` なしで前 0.31〜0.32 GB、後 0.17〜0.18 GB だった。要件の見込み（`-race` 付き約 0.49 GB、`-race` なし約 0.15 GB）より後の値は大きく、前との差（`-race` 付きで約 3 割減、`-race` なしで約 4 割減）は見込みより小さい。実時間は `-race` 付きで前 55〜68 秒、後 55〜58 秒、`-race` なしで前 28〜29 秒、後 30 秒で、ほぼ変わらない。前と後の間に `main` は進んでいない（マージの基点は同じ）。
+
 
 ## 8. 成功基準 (Success Criteria)
 
