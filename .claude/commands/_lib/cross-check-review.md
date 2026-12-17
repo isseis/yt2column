@@ -788,7 +788,15 @@ It takes:
    and return to the caller that the gate did not run because its input
    could not be built; the caller handles it as a failure of the
    `merge-gate` mode.
-3. **Launch and collect.** Launch and collect as the standalone path's
+3. **Launch and collect.** First, when this harness cannot launch the
+   worker of the PR kind's role (either row of launch entry step 2), build
+   no scope list, export nothing, launch no worker and no timer, write no
+   record and make no commit (step 5 does not run), and return to the
+   caller at once that this context cannot launch the worker, with its
+   case: `Launch が none` for the first row; for the second, `役割の行がない`
+   when this harness has no row for the role, and `アダプタの条件` when it
+   has one; the caller stops (`runpr.md` step 3, "Merge gate", item 3).
+   Otherwise launch and collect as the standalone path's
    step 1 does: launch entry steps 2, 3, and 5 to 8 with the PR kind's
    role, RANGE, and the prompt of "The prompt", then the collection entry,
    with the same 30-minute timer. In place of launch entry step 4, build
@@ -797,12 +805,7 @@ It takes:
    from `git diff <RANGE>`; and add the `resolution` and `main-reference`
    places to it. When the adapter's `pinned-worker` exports the git inputs
    to the scratchpad (Antigravity), it exports what step 2 lists for the
-   worker to read, as its merge gate export says. First, when this harness cannot launch the worker of the
-   PR kind's role (either row of launch entry step 2), launch no worker and
-   no timer, write no record and make no commit (step 5 does not run), and
-   return to the caller at once that this context cannot launch the worker,
-   with the row it met; the caller stops (`runpr.md` step 3, "Merge gate",
-   item 3). When the collection entry stops
+   worker to read, as its merge gate export says. When the collection entry stops
    (a state difference), stop this entry and the calling command, with no
    commit.
 4. **Triage and fix.** When STATUS is `run`, triage FINDINGS alone by

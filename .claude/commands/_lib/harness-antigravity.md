@@ -298,7 +298,8 @@ Look up `Model` and `Verification pattern` in `.claude/commands/_context.md`
   cross-check partial review, the handoff of `_lib/cross-check-review.md`,
   "The handoff stop", or `not run agent-cannot-call`). The merge gate is the
   exception: `/runpr` stops before it with no record (`runpr.md` step 3,
-  "Merge gate", the launch check), and if it gets that far, "Entry 5: merge
+  "Merge gate", the launch check) when the merge gate would run (its
+  conditions hold and `merge-gate` printed `REVIEW` or `WHOLE`), and if it gets that far, "Entry 5: merge
   gate" step 3 returns with no record.
 - **The heavy role is never launched here:** the `cross-check` role (the
   heavy role) has `Launch` `none` on Antigravity, because its model `fable`
@@ -323,8 +324,8 @@ Execute every `pinned-worker` invocation in this exact sequence:
    (for example inside a nested `invoke_subagent`), fail safely per gate:
    high-model review → Fail-Closed stop; cross-check partial review or
    post-merge check → `not run` with reason `agent-cannot-call`, except the
-   merge gate, which `/runpr` stops before with no record (`runpr.md` step 3,
-   "Merge gate", the launch check; "Entry 5: merge gate" step 3 returns
+   merge gate, which `/runpr` stops before with no record when it would run
+   (`runpr.md` step 3, "Merge gate", the launch check; "Entry 5: merge gate" step 3 returns
    with no record when it gets that far); PR-review escalation → `ask`.
 2. **Clean up own leftovers and snapshot members (once per execution unit,
    before launching the first worker):** call `swarm(action: "status")`. Kill

@@ -584,7 +584,9 @@ automatic PR review or shows one: it ignores the `autoReview` member of each
 The command that opened the PR reviewed it before it opened; what changed
 after that, the `fixpr` rounds included, is seen by the merge gate below, the
 cross-check partial review before the merge, when it has not run yet in this
-run, and otherwise by the merge gate of the next run. A manual PR review (CodeRabbit
+run, and otherwise by the merge gate of the next run (in a context that
+cannot launch its worker, this command stops before it instead: "Merge
+gate", the launch check). A manual PR review (CodeRabbit
 or Sourcery AI) is requested only when the user chooses "先に PR レビューを依頼"
 in step 4; this step never posts a PR review request on its own.
 
@@ -898,8 +900,9 @@ wait for CI, the merge gate, and Escalation; then step 4.
      whether this context can launch the merge gate's worker. When any
      condition does not hold (a `SKIP`, a failed decision, heads that
      differ, and the rest), skip this check and go on to Escalation as
-     above. A `/runpr` run with `--staff` takes this check too. Decide from
-     these three inputs only, never from the harness's name alone, from
+     above. A `/runpr` run with `--staff` takes this check too. Decide
+     from the inputs below and the adapter's launch conditions (the fourth
+     case of the table) only, never from the harness's name alone, from
      the conversation, or from what a worker said:
 
      1. HARNESS: the harness `_lib/harness.md`, "Deterministic Harness
@@ -917,7 +920,7 @@ wait for CI, the merge gate, and Escalation; then step 4.
 
      | Case | Result |
      |---|---|
-     | The section is missing, its table does not have the five-column header `\| Harness \| Role \| Launch \| Model \| Verification pattern \|`, or two rows match | Table unreadable: stop |
+     | The section is missing, its table's header row does not have exactly the five cells `Harness`, `Role`, `Launch`, `Model`, and `Verification pattern` in that order, or two rows match | Table unreadable: stop |
      | No row matches (today: OpenCode, for both roles) | Cannot launch (`役割の行がない`): stop |
      | The row's `Launch` cell is `` `none` `` (today: Antigravity, `cross-check`) | Cannot launch (`Launch が none`): stop |
      | The adapter cannot launch its worker in this context: on OpenCode, `_lib/harness.md`, "OpenCode Fallback Rules", rule 8; on Antigravity, a session without `swarm` (such as inside a nested `invoke_subagent`), `_lib/harness-antigravity.md`, section 8, step 1 | Cannot launch (`アダプタの条件`): stop |
@@ -930,7 +933,7 @@ wait for CI, the merge gate, and Escalation; then step 4.
      `review-begin` (here), ask no merge question, do not merge, write
      nothing to the PR's description, threads, or comments, leave
      MERGE_GATE_DONE unset, and end `/runpr` with this report, in
-     Japanese, with LIMITS_NOTE when there is one. Never write a line that
+     Japanese, with LIMITS_NOTE as its last line when there is one. Never write a line that
      starts with `NEXT` in it: a stopped run has no next command, and the
      `chief` tool reads such a line as one (step 5).
 
@@ -942,8 +945,7 @@ wait for CI, the merge gate, and Escalation; then step 4.
      ```
 
      `<case>` is the word in parentheses of the case's row (at item 3, the
-     row of the launch entry that the entry names: `Launch が none` for its
-     first row, and `役割の行がない` or `アダプタの条件` for its second).
+     case word the entry returns).
      For a table that cannot be read, which stops in every harness, write
      this report instead:
 
@@ -969,17 +971,20 @@ wait for CI, the merge gate, and Escalation; then step 4.
      fixprguard review-check --protocol 12 --baseline <baseline>
      ```
 
+     When the entry returns that this context cannot launch the worker (its
+     step 3, which then has made no record commit and launched no worker
+     or timer), this is not one of the entry's stops below: make the launch
+     stop of item 1, with the report of the launch check (not the recovery
+     of `fixprguard_guide.md`), push nothing, and ask no merge question.
+     The baseline file `review-begin` wrote stays; the next `review-begin`
+     replaces it.
+
      When the entry stops (its GUARD, a state difference, a `capped` or
      `interrupted` `long-run`, or another stop it names), stop `/runpr`,
      push nothing, do not merge, and report what it returned with the
      recovery in `docs/dev/guides/fixprguard_guide.md`, chapter 8. When it
      returns that its input could not be built, keep that the decision
-     failed, as in item 1, and go on to Escalation without a push. When it
-     returns that this context cannot launch the worker (its step 3, which
-     then has made no record commit and launched no worker or timer), make
-     the launch stop of item 1: push nothing, ask no merge question, and
-     report as the launch check says. The baseline file `review-begin`
-     wrote stays; the next `review-begin` replaces it.
+     failed, as in item 1, and go on to Escalation without a push.
   4. **Push.** Once its record commit exists (for `not run` too), run:
 
      ```
