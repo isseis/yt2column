@@ -141,7 +141,11 @@ ADR-0013・ADR-0042・ADR-0050・ADR-0055 の決定と「結果」は、要件�
     -   ADR: なし。
 -   **PR-2 は、その PR のブランチからの入れ直しをせず、マージの後に `main` から入れ直す:** `chief_guide.md:32` と `docs/dev/conventions/dev_tools.md` の Rule 5（`:134-136`）は、番号を上げる PR の `/runpr` の前に、その PR のブランチから入れ直すよう求める。PR-2 ではこれに従わない。この 2 つの規則そのものは変えない。PR-2 の説明にこのことを書く。
     -   理由: PR-2 のツールは送り先の表に `runpr-merge-gate` の行を求めるが、その行はマージまで `origin/main` の `_context.md` にない。PR-2 のブランチから入れ直すと、PR-2 のレビューの間ずっと、chief と staff は `origin/main` の表を読めず何も送らない。PR-2 の `/runpr` は chief のツールを呼ばないので、マージの後に入れ直せば、止まる期間はマージから入れ直しまでの間に縮む（要件 4.4 が受け入れた間）。
+    -   作成者の承認: 作成者は、2026-12-17 の #1443 のレビューで、この 1 回に限って Rule 5 と `chief_guide.md` から外れることを受け入れた。理由は、ブランチから入れ直すと、マージまで `origin/main` の `_context.md` に `runpr-merge-gate` の行がなく、chief と staff が何も送れないからである。これが起きるのは、その送り先の行を足す PR だけである。
     -   ADR: なし。このタスクの PR の進め方で、ほかのタスクを縛らないためである。
+-   **人が OpenCode の `/runpr` を途中で中止しても、staff は Claude Code の `/runpr` を送る:** 中止の後は待ちの記録が残らないので、PR が開いてスレッドがなければ、判定は `no_threads_unasked` になり、staff は Claude Code の runpr の手順へ進む。中止を判定の条件に足す案は採らなかった。作成者が 2026-12-17 の #1443 のレビューで決めた。
+    -   理由: マージはその `/runpr` のマージの質問への人の答えを待つので、送っても人の答えなしにマージは起きない。人はその答えか `staff-release` でワークフローを止める。staff は OpenCode の画面から中止を読まない。OpenCode には transcript がなく、設計は画面の読み取りを送信のきっかけにしないためである。
+    -   ADR: なし。設計 3.4 の判定を変えず、その契約を本書に明記するだけだからである。
 
 設計 1.2 の決定と、要件が決めた決定は、ADR の判断とその理由も含めて、そのまま引き継ぐ。ADR-0050・ADR-0013・ADR-0042・ADR-0055・ADR-0058 の決定は、要件と設計の PR ですでに更新されている。本書の PR で ADR の決定は変えない。`implementation_handoff.md` はこのタスクにない。[design_handoff.md](design_handoff.md) の H-01〜H-07 は、設計 10 章が対応を記録している。
 
@@ -290,6 +294,7 @@ ADR-0013・ADR-0042・ADR-0050・ADR-0055 の決定と「結果」は、要件�
     -   依頼の `agent` は `agentKindOf` で読み、`paneinput.AgentKind` から表の `Harness` の値への対応を型で持つ。対応にない値は読めないものとする。
     -   条件 2 は `harnessmapping.Table.Find` で、`cross-check` と `cross-check-light` のどちらかの行がないか、`Launch` が `none` かで決める。表は `Parse` が誤りなしに返した値だけを使う。
     -   条件 3 は、`StaffWaits(run)` のうち、`phase` が `assignment_end` で `assignment` が最後の依頼の番号と同じものがあるかで決める。
+    -   人が OpenCode の `/runpr` を中止して待ちの記録がないときも、条件 3 は成り立ち、Claude Code の `/runpr` を送る（1.2 の 7 つ目の決定）。中止を画面から読む条件は足さない。マージはその `/runpr` のマージの質問への人の答えを待ち、人はその答えか `staff-release` でワークフローを止める。
 -   [ ] `decide` と `result` の両方で、この関数を使って結果を求める。`decide` は今の fetch の後の `origin/main` を使い、送り先の表と同じ `_context.md` の内容から表を読む。`result` は fetch せず、手元の `refs/remotes/origin/main` を `fixprroute.ResolveOriginMain` で読む（設計 3.4）。表と待ちの記録を読めないときは、`decide` では詳細 `harness_mapping_unreadable` または `records_unreadable` を添えて `unreadable` で止め、`result` では詳細なしの `unreadable` にする（設計 4.2）。
 -   [ ] 手順が `runpr_merge_gate` のとき、`destination` で Claude Code の pane をちょうど 1 つ選べなければ、`no_pane` で止め、詳細を `merge_gate_pane_ambiguous` にする（`staff.go:1123-1124` と `checkedDestination` の `:1420-1423` の 2 か所、設計 3.6、AC-14）。フェーズ 9 の読み直し（`readyToSend`）がフェーズ 3 へ戻る振る舞いは変えない。
 -   [ ] `staff_test.go` に、`no_threads_unasked` の判定の単体のテストを足す（設計 7.1）。表は `harnessmapping.Parse` に通した作った表で与え、設計 3.4 の条件の各場合を 1 つずつ持たせる。
