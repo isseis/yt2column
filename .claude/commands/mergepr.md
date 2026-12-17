@@ -45,7 +45,7 @@ assumes:
 If the tool stops, report its error and the action it suggests; do not work
 around it with your own shell commands. Work in order; do not skip a step.
 
-1. **Prepare.** Run `mergepr prepare --protocol 4 $ARGUMENTS` (no argument uses the current
+1. **Prepare.** Run `mergepr prepare --protocol 5 $ARGUMENTS` (no argument uses the current
    branch's PR). It requires the PR to be open, fetches `origin`, fetches
    `main` into `origin/main` again and runs the protocol number check on the
    PR's head and base, waits for the GitHub Actions checks of the prepared
@@ -88,11 +88,11 @@ around it with your own shell commands. Work in order; do not skip a step.
    - **Drop them all:** each rejected line is dropped under case (3) of the
      drops (below), and the merge goes on. Pass one
      `--drop-rejected <commit>:<line>` per rejected line, with the commit and
-     line number `prepare` printed, to every `paragraph`, `check-body`, and
+     line number `prepare` printed, to every `build-body` and
      `merge` call of this run.
    - **Fix the branch:** the user rewrites the commit messages on the branch
      and runs `/mergepr` again. Run
-     `mergepr discard --protocol 4 --state <state-file>` and stop.
+     `mergepr discard --protocol 5 --state <state-file>` and stop.
 
    Do not go on to step 2 before the user chooses. The rejected lines are
    never copied into the body, in their form or in a changed one.
@@ -125,7 +125,7 @@ around it with your own shell commands. Work in order; do not skip a step.
         made on `headRefOid` (`git rev-parse HEAD` in that checkout equals it);
         otherwise judge again on `headRefOid`. For a plan PR, `<scope>` is its
         task ID. If the judgment stops, run
-        `mergepr discard --protocol 4 --state <state-file>`, report, and stop.
+        `mergepr discard --protocol 5 --state <state-file>`, report, and stop.
      2. **Title prefix.** Read the PR title from `title` in `state.json`, not
         from the first line `prepare` prints, where a control character can
         hide. When it starts with an accepted prefix (the prefix table of
@@ -178,53 +178,78 @@ around it with your own shell commands. Work in order; do not skip a step.
      builds. Never type a correction line, never rephrase or list one in the
      summary, and never put a line that starts with `Editorial correction: `
      or `Dropped editorial corrections: ` anywhere else in the subject or
-     the body. Run
-     `mergepr paragraph --protocol 4 --state <state-file>`, adding the drops
-     of this run (step 1, and step 3 below); it writes the block to
-     `paragraph.txt` in the prepared directory and prints its path and line
-     count (an empty block is an empty file).
+     the body. `build-body` (below) puts the block between the summary and
+     the tail.
    - End with the `Co-Authored-By:` trailer(s) that appear in the PR's commits,
      deduplicated.
-   Write the subject to a file in the prepared directory with the `file-io`
-   operation of `_lib/harness.md`;
-   never through `echo`, a heredoc, or an inline argument. Write the body in
-   two files there with `file-io`: the summary (the lead, the bullets,
-   and the records above), ending with an empty line, and the tail (a
-   `Closes #N` line when there is one, then the trailers). Then build the
-   body file by joining the three parts in this order with
-   `cat <summary-file> <paragraph-file> <tail-file> > <body-file>`, so the
-   block lies between the summary and the tail as a paragraph of its own with
-   one empty line on each side, or is absent when it is empty. Then
-   check the subject file as `_context.md`, "Checking a squash subject", says:
-   a person cannot tell look-alike characters apart in a terminal, so the
-   approval alone is not the check. If it fails, rewrite the subject and check
-   it again; never go on to step 3 with a subject that fails.
-   Then run
-   `mergepr check-body --protocol 4 --state <state-file> --subject-file <subject-file> --body-file <body-file>`,
-   with the same drops as `paragraph`. It checks that the subject holds no
-   correction line and that the body's correction lines are exactly the block,
-   in order and as a paragraph of their own that leaves the trailers git reads
-   as they are. When it stops with a mismatch, each `missing:`, `extra:`, or
-   other reason it printed shows what to fix: rebuild the body as above and
-   run `check-body` again. When it stops with `correction check: cannot read`,
-   do not rebuild: report the error and stop; the preparation still holds.
-   When `paragraph` stops, it wrote nothing: a drop that names no line
-   or a rejected line no `--drop-rejected` declares is a mistake in the drops
-   of this run; fix them from what `prepare` printed and run `paragraph`
-   again. When it cannot read the range, report the error and stop, as for
-   `check-body`. Never go on to
-   step 3 before `check-body` passes on the body you will show.
+
+   **Write the parts.** Write three files in the prepared directory with the
+   `file-io` operation of `_lib/harness.md`, never through `echo`, a heredoc,
+   or an inline argument, under these names: `subject.txt` (the subject),
+   `summary.txt` (the lead, the bullets, and the records above), and
+   `tail.txt` (a `Closes #N` line when there is one, then the trailers; an
+   empty file when there is neither). The summary and the tail are lines, each
+   ended by a line feed, the last one included; the summary neither starts
+   nor ends with an empty line, and the tail is empty or of the same form.
+   Neither holds a NUL or a carriage return, bytes that are not UTF-8, or a
+   byte order mark at its start. Write the three files again for every call
+   below, even a file that did not change: a file left from an earlier call
+   is never reused. Finish all the writes in a response of their own, before
+   the response that makes the two calls below: a call that reads a file
+   while it is being written fails on it or builds the body from the earlier
+   text.
+
+   **Check and build.** In the next response, make these two calls side by
+   side, as separate `shell-run` calls:
+   - the check of the subject file, as `_context.md`, "Checking a squash
+     subject", says: a person cannot tell look-alike characters apart in a
+     terminal, so the approval alone is not the check;
+   - `mergepr build-body --protocol 5 --state <state-file> --subject-file <subject-file> --summary-file <summary-file> --tail-file <tail-file>`,
+     with the drops of this run (step 1, and step 3 below).
+
+   `build-body` reads the three files, checks their form and the subject,
+   builds the body (the summary, the block of correction lines, and the tail,
+   each separated by an empty line, an empty part left out), checks it against
+   the PR's correction lines (the block must be exactly the correction lines
+   of the body, in order and as a paragraph of its own that leaves the
+   trailers git reads as they are, and the subject must hold none), and only
+   when all of it passes writes `message-body.txt` in the prepared directory.
+   It prints the path as `body:` and the number of lines checked as
+   `corrections:`. Use only the `body:` path of the last call that exited
+   `0`: each call removes the body file and writes it again, so the path of
+   an earlier or a failed call holds nothing you can use. Do not ask for
+   approval, and do not merge, until a call has passed on the files you will
+   show.
+
+   When `build-body` stops, read the lines it printed:
+   - A line that starts with `mergepr: build-body: ` (a version does not
+     match the correction lines; each `missing:`, `extra:`, or other reason
+     under it shows what is wrong), a line that starts with
+     `mergepr: body part: ` (a part is not of the accepted form; the line
+     names the part and the reason, never its content), or the error
+     `squash subject is not a non-empty single line`: fix the file, write the
+     three files again, and make both calls again. A subject that fails the
+     check of `_context.md` is fixed the same way.
+   - A `mergepr: correction check: names no line:` or
+     `mergepr: correction rejected:` line without a `build-body:` line before
+     it: a mistake in the drops of this run; fix them from what `prepare`
+     printed, write the three files again, and make both calls again.
+   - An error that starts with `correction check: cannot read`, or any other
+     stop (the work directory check, a file that cannot be read, a body file
+     that cannot be removed or written, a usage error): do not build again.
+     Report each line it printed and stop; the preparation still holds, and
+     the user decides.
 3. **Ask for approval.** Show the user the PR URL, the base branch, the CI
    result, the full subject and body, and the record of which rule decided
    the subject's prefix (step 2), and ask whether to merge with this
-   message. Revise it as asked; after revising the subject, check it again as
-   step 2 does. Do not merge without an explicit yes. The correction lines
+   message. Revise it as asked; after any revision, check it again as
+   step 2 does (see "Checking again" below). Do not merge without an explicit yes. The correction lines
    cannot be changed at the approval, because they are the record of the
    commits as written, not a choice made at the merge:
    - **Accepted revision:** dropping accepted line `i` under case (1) or (2)
      of step 1, when the user says which case holds. Add
      `--drop <i>:disputed` or `--drop <i>:reverted` to the drops of this run,
-     run `paragraph` again, and rebuild the body file as step 2 says. A drop
+     write the three files again, and make the two calls of step 2 again. A drop
      for a line already dropped replaces the earlier one (never pass two
      drops for one line: `mergepr` refuses that), and the user may also take
      a drop back; `i` is from 1 to the number of lines of `corrections.txt`.
@@ -233,9 +258,9 @@ around it with your own shell commands. Work in order; do not skip a step.
      `Editorial correction: ` or `Dropped editorial corrections: `. Do not
      apply that part; tell the user that the correction lines cannot be
      changed and why, and apply the rest of the request.
-   - **Checking again:** after any revision of the body, a change to the
-     summary alone included, run `check-body` again as step 2 says before
-     asking again. The block stays in the revised body.
+   - **Checking again:** after any revision of the subject or the body, a
+     change to the summary alone included, write the part files and make the two calls of
+     step 2 again before asking again. The block stays in the revised body.
 
    When this
    command runs inside `runpr.md`, its step 4 asks this question together with
@@ -244,24 +269,25 @@ around it with your own shell commands. Work in order; do not skip a step.
    tree; the question does not ask whether to run the next command. `runpr.md`
    also says how to re-prepare after the bookkeeping commit.
 4. **Merge.** Run
-   `mergepr merge --protocol 4 --state <state-file> --subject-file <subject-file> --body-file <body-file>`,
-   with the drops of the approved body (for example
-   `mergepr merge --protocol 4 --state <state-file> --subject-file <subject-file> --body-file <body-file> --drop <drop> --drop-rejected <rejected-drop>`).
+   `mergepr merge --protocol 5 --state <state-file> --subject-file <subject-file> --body-file <body-file>`,
+   where `<body-file>` is the `body:` path of the last `build-body` call that
+   passed, with the drops of the approved body (for example
+   `mergepr merge --protocol 5 --state <state-file> --subject-file <subject-file> --body-file <body-file> --drop <drop> --drop-rejected <rejected-drop>`).
    It requires the PR to be still open on the prepared base, fetches `main`
    into `origin/main` again and repeats the protocol number check on the
    prepared head (`origin/main` may have moved since step 1), then runs the
-   correction check of `check-body` again on the subject and body it reads
+   correction check of `build-body` again on the subject and body it reads
    once, and merges those checked bytes, passed to GitHub through a file of
    its own, with
    `--match-head-commit <headRefOid>`, so GitHub refuses the merge if the head
    moved after `prepare`. In that case the preparation can no longer be used:
-   discard it with `mergepr discard --protocol 4 --state <state-file>` so its material does
+   discard it with `mergepr discard --protocol 5 --state <state-file>` so its material does
    not linger inside the checkout, then re-run from step 1. When the repeated
    protocol number check stops it (its error starts with `protocol check: `),
    nothing is merged. When the error is `could not fetch origin/main`, the
    preparation still holds: run the same `merge` command once more, and when it
    fails again, discard the preparation with
-   `mergepr discard --protocol 4 --state <state-file>` and report the error.
+   `mergepr discard --protocol 5 --state <state-file>` and report the error.
    Otherwise discard the preparation with the `discard` command the error
    shows, and report as step 1 says. When the correction check stops it (its
    error starts with `correction check: `), nothing is merged. When the error
@@ -278,7 +304,7 @@ around it with your own shell commands. Work in order; do not skip a step.
    could not read origin (reason `network-or-github`), the preparation still
    holds: run the same `merge` command once more, and when it fails again,
    discard the preparation. Otherwise discard the preparation with
-   `mergepr discard --protocol 4 --state <state-file>`. Either way, report as
+   `mergepr discard --protocol 5 --state <state-file>`. Either way, report as
    step 1 says for the number check, and stop. Then it cleans up:
    it fast-forwards the local base branch from `origin/<baseRefName>` and deletes
    the local head branch only while it still points at `headRefOid` (and stops
@@ -287,7 +313,7 @@ around it with your own shell commands. Work in order; do not skip a step.
    branches alone and prints a note instead. A successful cleanup removes the
    prepared work directory. If the merge or cleanup stops after the PR was
    merged, fix the reported cause and run
-   `mergepr cleanup --protocol 4 --state <state-file> --body-file <body-file>`,
+   `mergepr cleanup --protocol 5 --state <state-file> --body-file <body-file>`,
    with the same state file and body file the merge was given, so the
    cleanup also checks the merge commit as below.
    After the cleanup, `mergepr` compares the correction lines of the merge

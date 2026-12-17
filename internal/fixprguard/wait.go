@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/isseis/yt2column/internal/ghci"
 	"github.com/isseis/yt2column/internal/strictjson"
 )
 
@@ -421,21 +422,25 @@ type WaitBinding struct {
 	// of --review, in the order given.
 	bindPosted  bool
 	bindReviews []ReviewProfile
+	// bindPostedID is the --posted-request ID, which a chosen-review wait
+	// compares with review-state's request.id; zero when bindPosted is false.
+	bindPostedID int64
 }
 
 // NewWaitBinding builds a binding from checked values. posted is nil when
 // --posted-request is absent. An undeclared target, an unusable PR number,
 // item values, or posted request ID, --review values that do not name
-// distinct profiles in the PROFILE=LOGIN form pr-state takes, and a review
+// distinct profiles in the PROFILE=LOGIN form pr-state takes, a review
 // wait without the --review count its target takes (one or more for
-// reviews, exactly one for chosen-review) give an unusable binding.
+// reviews, exactly one for chosen-review), and a posted request ID for a
+// target other than chosen-review give an unusable binding.
 //
 // Contract: the digest covers the target, the PR number, every item value
 // with its flag and position, and whether and which request ID was posted,
 // in an encoding whose element boundaries no value can move.
 func NewWaitBinding(target WaitTarget, pr PRNumber, items WaitItemValues, posted *RequestID) WaitBinding {
 	name, err := target.MarshalText()
-	if err != nil || !pr.usable() || !items.usable() || (posted != nil && !posted.usable()) {
+	if err != nil || !pr.usable() || !items.usable() || (posted != nil && (!posted.usable() || target != WaitTargetChosenReview)) {
 		return WaitBinding{}
 	}
 	reviews, ok := items.reviewProfiles()
@@ -448,15 +453,18 @@ func NewWaitBinding(target WaitTarget, pr PRNumber, items WaitItemValues, posted
 	buf = appendWaitStrings(buf, []string{pr.String()})
 	buf = items.appendEncoding(buf)
 	var postedValue []string
+	var postedID int64
 	if posted != nil {
-		postedValue = []string{strconv.FormatInt(posted.number(), 10)}
+		postedID = posted.number()
+		postedValue = []string{strconv.FormatInt(postedID, 10)}
 	}
 	buf = appendWaitStrings(buf, postedValue)
 	return WaitBinding{
-		bindTarget:  target,
-		bindDigest:  sha256.Sum256(buf),
-		bindPosted:  posted != nil,
-		bindReviews: reviews,
+		bindTarget:   target,
+		bindDigest:   sha256.Sum256(buf),
+		bindPosted:   posted != nil,
+		bindReviews:  reviews,
+		bindPostedID: postedID,
 	}
 }
 
@@ -470,6 +478,9 @@ func (b WaitBinding) digest() [sha256.Size]byte { return b.bindDigest }
 
 // posted reports whether the wait was given --posted-request.
 func (b WaitBinding) posted() bool { return b.bindPosted }
+
+// postedID returns the --posted-request ID, or zero when it was not given.
+func (b WaitBinding) postedID() int64 { return b.bindPostedID }
 
 // reviews returns the profiles of --review in the order given.
 func (b WaitBinding) reviews() []ReviewProfile { return b.bindReviews }
@@ -543,8 +554,8 @@ func (w *waitStreak) add(d time.Duration) {
 
 // WaitState is the state carried across the calls of one wait, and the
 // in-call state that is not carried (whether and how long ago this call read
-// list). The zero value is not usable; only NewWaitState and DecodeWaitState
-// build one.
+// list, and the count of reads made at once). The zero value is not usable;
+// only NewWaitState and DecodeWaitState build one.
 type WaitState struct {
 	stateBinding WaitBinding
 	// stateStartMs is the wall-clock start of the wait in UNIX milliseconds.
@@ -562,10 +573,12 @@ type WaitState struct {
 	// stateWaiting is the --waiting-rows list of a reviews wait.
 	stateWaiting []ReviewProfile
 	statePosted  waitPosted
-	// stateListRead and stateSinceList are in-call: whether this call has
-	// read list yet, and the in-call time since it last did.
+	// stateListRead, stateSinceList, and stateAtOnce are in-call: whether
+	// this call has read list yet, the in-call time since it last did, and how
+	// many rounds in a row asked to read again at once.
 	stateListRead  bool
 	stateSinceList time.Duration
+	stateAtOnce    int
 }
 
 // NewWaitState starts a wait at the wall-clock time start. waitingRows is
@@ -1005,4 +1018,503 @@ func parseWaitPosted(v strictjson.Value) (waitPosted, error) {
 		}
 	}
 	return 0, errTokenPayload
+}
+
+// Returns lists the reasons a wait of the target can return, in the order of
+// WaitReturns; a value that is not a target has none. JudgeWaitRound returns
+// each of them but call-limit, which cmd/fixprguard decides.
+func (t WaitTarget) Returns() []WaitReturn {
+	switch t {
+	case WaitTargetCI:
+		return []WaitReturn{
+			WaitReturnStopResult, WaitReturnFinished, WaitReturnNewThread, WaitReturnHeadChanged,
+			WaitReturnCallLimit, WaitReturnWaitLimit,
+		}
+	case WaitTargetReviews:
+		return []WaitReturn{
+			WaitReturnStopResult, WaitReturnFinished, WaitReturnMention, WaitReturnCallLimit, WaitReturnWaitLimit,
+		}
+	case WaitTargetChosenReview:
+		return []WaitReturn{
+			WaitReturnStopResult, WaitReturnFinished, WaitReturnMention, WaitReturnRequestReplaced,
+			WaitReturnCallLimit, WaitReturnWaitLimit,
+		}
+	default:
+		return nil
+	}
+}
+
+// Limits lists the whole-wait limits a wait-limit return of the target can
+// name, in the order JudgeWaitRound checks them; a value that is not a target
+// has none.
+func (t WaitTarget) Limits() []WaitLimit {
+	switch t {
+	case WaitTargetCI:
+		return []WaitLimit{WaitLimitCIOverall, WaitLimitNoSuites, WaitLimitCallFailed}
+	case WaitTargetReviews:
+		return []WaitLimit{WaitLimitCallFailed}
+	case WaitTargetChosenReview:
+		return []WaitLimit{WaitLimitCallFailed, WaitLimitRequestAbsent}
+	default:
+		return nil
+	}
+}
+
+const (
+	// waitCIOverallLimit is how long a ci wait waits for suites that run.
+	waitCIOverallLimit = 60 * time.Minute
+	// waitNoSuitesLimit is how long a ci wait waits for a suite to appear.
+	waitNoSuitesLimit = 5 * time.Minute
+	// waitCallFailedLimit is how long one item may keep failing to be read.
+	waitCallFailedLimit = 15 * time.Minute
+	// waitRequestAbsentLimit is how long a chosen-review wait waits for the
+	// request it posted to appear.
+	waitRequestAbsentLimit = 2 * time.Minute
+	// maxWaitAtOnce is how many rounds in a row may read again without the
+	// interval; the rounds after them wait it.
+	maxWaitAtOnce = 3
+)
+
+// WaitRound is what one round read: the results pr-state would print for the
+// same items, and the list read's error when it stopped. List and ListErr are
+// both nil when the round did not read list; exactly one is set when it did.
+// A review wait sets Mentions and one review state per --review; a ci wait
+// sets CIChecks.
+type WaitRound struct {
+	Mentions     *MentionScanResult
+	ReviewStates []PRReviewState
+	List         *ThreadList
+	ListErr      error
+	CIChecks     *CIChecksResult
+	HeadMatch    HeadMatch
+}
+
+// WaitNext is what the judgment says to do after a round. The zero value is
+// to return.
+type WaitNext int
+
+// What a wait does after a round.
+const (
+	WaitNextReturn     WaitNext = iota // return with WaitDecision.Return
+	WaitNextAfterDelay                 // read again after the interval
+	WaitNextAtOnce                     // read again without waiting
+)
+
+// WaitDecision is the result of JudgeWaitRound. Return, Limit, and LimitItem
+// are meaningful only when Next is WaitNextReturn, and LimitRow only when
+// LimitItem is WaitLimitItemReviewState.
+type WaitDecision struct {
+	Next      WaitNext
+	Return    WaitReturn
+	Limit     WaitLimit
+	LimitItem WaitLimitItem
+	LimitRow  ReviewProfile
+}
+
+// verdict is what one rule of the round says: nothing, read again, read
+// again at once, or return with a reason. The zero value says nothing.
+type verdict struct {
+	kind   verdictKind
+	reason WaitReturn
+}
+
+type verdictKind int
+
+const (
+	verdictNone verdictKind = iota
+	verdictReread
+	verdictAtOnce
+	verdictReturn
+)
+
+func returnWith(r WaitReturn) verdict { return verdict{kind: verdictReturn, reason: r} }
+
+var (
+	verdictSilent   = verdict{}
+	verdictRereadIt = verdict{kind: verdictReread}
+	verdictStop     = returnWith(WaitReturnStopResult)
+)
+
+// JudgeWaitRound applies the rules of one round in order, updates the
+// streaks, the posted request's state, and the count of reads made at once,
+// and, when the round asks to read again, checks the whole-wait limits. The
+// caller adds the elapsed time with AddElapsed first. It reads nothing.
+//
+// Contract: a nil or unusable state, and a round that holds a result the
+// rules do not name (a value outside an enum, an item the target does not
+// read, a missing item, review states that are not one per --review), return
+// stop-result, so no such round reads as a reason to keep waiting. A
+// whole-wait limit is a reason only for a round that meets no return rule.
+func JudgeWaitRound(s *WaitState, r WaitRound, lists WaitLists) WaitDecision {
+	stop := WaitDecision{Next: WaitNextReturn, Return: WaitReturnStopResult}
+	if s == nil || !s.usable() {
+		return stop
+	}
+	if !s.roundShapeValid(r) {
+		return stop
+	}
+	s.updateStreaks(r)
+	v := s.judgeRules(r, lists)
+	switch v.kind {
+	case verdictReturn:
+		s.stateAtOnce = 0
+		return WaitDecision{Next: WaitNextReturn, Return: v.reason}
+	case verdictAtOnce:
+		s.stateAtOnce++
+	default:
+		s.stateAtOnce = 0
+	}
+	if d, ok := s.reachedLimit(r); ok {
+		return d
+	}
+	if v.kind == verdictAtOnce && s.stateAtOnce <= maxWaitAtOnce {
+		return WaitDecision{Next: WaitNextAtOnce}
+	}
+	return WaitDecision{Next: WaitNextAfterDelay}
+}
+
+// roundShapeValid reports whether r holds exactly the items the state's
+// target reads: for ci, ci-checks and at most one of list and its error; for
+// a review wait, mentions and one review state per --review, in any order.
+func (s *WaitState) roundShapeValid(r WaitRound) bool {
+	b := s.stateBinding
+	if b.Target() == WaitTargetCI {
+		return r.CIChecks != nil && r.Mentions == nil && len(r.ReviewStates) == 0 &&
+			(r.List == nil || r.ListErr == nil)
+	}
+	if r.Mentions == nil || r.CIChecks != nil || r.List != nil || r.ListErr != nil ||
+		len(r.ReviewStates) != len(b.reviews()) {
+		return false
+	}
+	for _, p := range b.reviews() {
+		if s.rowIndex(r, p) < 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// rowIndex returns the index in r of the one review state of profile p, or
+// -1 when it has none or more than one.
+func (s *WaitState) rowIndex(r WaitRound, p ReviewProfile) int {
+	found := -1
+	for i, st := range r.ReviewStates {
+		if st.Profile != p {
+			continue
+		}
+		if found >= 0 {
+			return -1
+		}
+		found = i
+	}
+	return found
+}
+
+// updateStreaks updates the streak of every item the round read with that
+// item's own result, whichever rule decides the round: a call-failed result
+// starts a streak that is not running, and any other result ends it. The
+// no-suites streak starts on a pending result with no suite and ends only on
+// a pending result with one.
+func (s *WaitState) updateStreaks(r WaitRound) {
+	s.stateRows = slices.Clone(s.stateRows) // a value copy shares the rows; keep each state's own
+	if s.stateBinding.Target() == WaitTargetCI {
+		ci := r.CIChecks
+		setStreak(&s.stateCIChecks, ci.State == ghci.StateUnreadable && ci.Reason == ghci.UnreadableCall)
+		if ci.State == ghci.StatePending {
+			if ci.Suites == 0 {
+				setStreak(&s.stateNoSuites, true)
+			} else {
+				s.stateNoSuites = waitStreak{}
+			}
+		}
+		if r.List != nil || r.ListErr != nil {
+			setStreak(&s.stateList, r.ListErr != nil && IsGHCallFailure(r.ListErr))
+		}
+		return
+	}
+	setStreak(&s.stateMentions, r.Mentions.State == MentionScanUnreadable && r.Mentions.Reason == UnreadableCall)
+	for i, p := range s.stateBinding.reviews() {
+		st := r.ReviewStates[s.rowIndex(r, p)]
+		setStreak(&s.stateRows[i], st.State == RequestUnreadable && st.Reason == UnreadableCall)
+	}
+	setStreak(&s.stateBaseHead, r.HeadMatch.Result == HeadMatchUndecided && r.HeadMatch.Reason == HeadMatchReasonBaseCallFailed)
+}
+
+// setStreak starts w when failing and it is not running, and ends it when
+// not failing.
+func setStreak(w *waitStreak, failing bool) {
+	switch {
+	case !failing:
+		*w = waitStreak{}
+	case !w.streakOn:
+		*w = waitStreak{streakOn: true}
+	}
+}
+
+// judgeRules applies rule 0 and rules 1 to 5 of the design in order and
+// updates the posted request's state in the rounds that may change it.
+func (s *WaitState) judgeRules(r WaitRound, lists WaitLists) verdict {
+	b := s.stateBinding
+	if b.Target() == WaitTargetCI {
+		if v := judgeCI(r, lists.KnownThreads); v.kind != verdictNone {
+			return v
+		}
+		if v := judgeHeadMatch(b.Target(), r.HeadMatch); v.kind != verdictNone {
+			return v
+		}
+		switch r.CIChecks.State {
+		case ghci.StatePassed, ghci.StateFailed:
+			return returnWith(WaitReturnFinished)
+		case ghci.StatePending:
+			return verdictSilent
+		default:
+			return verdictStop
+		}
+	}
+	// Rule 0: a replacement read by an earlier round comes before this
+	// round's results.
+	if b.posted() && s.statePosted == waitPostedReplaced {
+		return returnWith(WaitReturnRequestReplaced)
+	}
+	mentions := judgeMentions(r.Mentions, lists.ApprovedURLs)
+	rows := s.judgeRows(r)
+	head := judgeHeadMatch(b.Target(), r.HeadMatch)
+	if b.posted() && (mentions.kind == verdictNone || mentions == returnWith(WaitReturnMention)) &&
+		rows.kind == verdictNone && head.kind == verdictNone {
+		s.updatePosted(r)
+	}
+	for _, v := range []verdict{mentions, rows, head} {
+		if v.kind != verdictNone {
+			return v
+		}
+	}
+	return s.judgeReviewsDone(r)
+}
+
+// judgeMentions is rule 1: a stop, a mention the caller cannot continue
+// past or has not approved, or a read to retry.
+func judgeMentions(m *MentionScanResult, approved ApprovedURLs) verdict {
+	switch m.State {
+	case MentionScanOK:
+		for _, f := range m.Mentions {
+			if (!f.ByUser && !f.ByBot) || (f.ByBot && !approved.has(f.URL)) {
+				return returnWith(WaitReturnMention)
+			}
+		}
+		return verdictSilent
+	case MentionScanUnreadable:
+		switch m.Reason {
+		case UnreadableCall:
+			return verdictRereadIt
+		default:
+			return verdictStop
+		}
+	default:
+		return verdictStop
+	}
+}
+
+// judgeRows is rule 2: the review states' stops first, whatever the other
+// rows hold, then a row's read to retry.
+func (s *WaitState) judgeRows(r WaitRound) verdict {
+	b := s.stateBinding
+	reread := false
+	for _, st := range r.ReviewStates {
+		waitingAtStart := b.Target() == WaitTargetChosenReview || slices.Contains(s.stateWaiting, st.Profile)
+		switch st.State {
+		case RequestIndeterminate:
+			return verdictStop
+		case RequestUnreadable:
+			switch st.Reason {
+			case UnreadableCall:
+				reread = true
+			case UnreadableLimit:
+				if waitingAtStart {
+					return verdictStop
+				}
+			default:
+				return verdictStop
+			}
+		case RequestRateLimited, RequestSkipped, RequestUnrecognized, RequestTimedOut:
+			if b.Target() == WaitTargetReviews && waitingAtStart {
+				return verdictStop
+			}
+		case RequestNone, RequestWaiting, RequestCompleted:
+		default:
+			return verdictStop
+		}
+	}
+	if reread {
+		return verdictRereadIt
+	}
+	return verdictSilent
+}
+
+// judgeCI is rule 3: ci-checks and, when the round read it, list. A return
+// of either comes before a retry of the other; of two returns, stop-result,
+// head-changed, and new-thread come first in that order.
+func judgeCI(r WaitRound, known KnownThreads) verdict {
+	ci := verdictSilent
+	switch c := r.CIChecks; c.State {
+	case ghci.StateUnreadable:
+		switch c.Reason {
+		case ghci.UnreadableHeadChanged:
+			ci = returnWith(WaitReturnHeadChanged)
+		case ghci.UnreadableCall:
+			ci = verdictRereadIt
+		default:
+			ci = verdictStop
+		}
+	case ghci.StatePending, ghci.StatePassed, ghci.StateFailed:
+	default:
+		ci = verdictStop
+	}
+	list := verdictSilent
+	switch {
+	case r.ListErr != nil && IsGHCallFailure(r.ListErr):
+		list = verdictRereadIt
+	case r.ListErr != nil:
+		list = verdictStop
+	case r.List != nil:
+		for _, th := range r.List.Threads {
+			if !known.has(th.ThreadID) {
+				list = returnWith(WaitReturnNewThread)
+				break
+			}
+		}
+	}
+	for _, reason := range []WaitReturn{WaitReturnStopResult, WaitReturnHeadChanged, WaitReturnNewThread} {
+		if ci == returnWith(reason) || list == returnWith(reason) {
+			return returnWith(reason)
+		}
+	}
+	if ci.kind != verdictNone {
+		return ci
+	}
+	return list
+}
+
+// judgeHeadMatch is rule 4, which the caller applies only when the rules
+// before it say nothing. A ci wait compares with --head and reads no base
+// head, so only a review wait reads base-call-failed or review-state-head,
+// and only a ci wait reads ci-head-changed; any other result stops.
+func judgeHeadMatch(target WaitTarget, h HeadMatch) verdict {
+	ci := target == WaitTargetCI
+	switch {
+	case h.Result == HeadMatchAgreed && h.Reason == HeadMatchReasonNone:
+		return verdictSilent
+	case !ci && h.Result == HeadMatchDiffered && h.Reason == HeadMatchReasonReviewStateHead:
+		return verdict{kind: verdictAtOnce}
+	case ci && h.Result == HeadMatchDiffered && h.Reason == HeadMatchReasonCIHeadChanged:
+		return returnWith(WaitReturnHeadChanged)
+	case !ci && h.Result == HeadMatchUndecided && h.Reason == HeadMatchReasonBaseCallFailed:
+		return verdictRereadIt
+	default:
+		return verdictStop
+	}
+}
+
+// updatePosted moves the posted request's state: unread or read becomes read
+// when the selected row's request is the posted one, and read becomes
+// replaced when it is another or none. The caller calls it only in a round
+// whose mentions and selected row were read without a stop and whose head
+// match neither stops nor reads again.
+func (s *WaitState) updatePosted(r WaitRound) {
+	if !s.stateBinding.posted() {
+		return
+	}
+	req := r.ReviewStates[0].Request
+	same := req != nil && req.ID == s.stateBinding.postedID()
+	switch {
+	case same && s.statePosted != waitPostedReplaced:
+		s.statePosted = waitPostedRead
+	case !same && s.statePosted == waitPostedRead:
+		s.statePosted = waitPostedReplaced
+	}
+}
+
+// judgeReviewsDone is rule 5 of a review wait: a replaced posted request
+// first, then the end of the wait.
+func (s *WaitState) judgeReviewsDone(r WaitRound) verdict {
+	b := s.stateBinding
+	if b.Target() == WaitTargetReviews {
+		for _, st := range r.ReviewStates {
+			if st.State == RequestWaiting {
+				return verdictSilent
+			}
+		}
+		return returnWith(WaitReturnFinished)
+	}
+	row := r.ReviewStates[0]
+	if b.posted() {
+		if s.statePosted == waitPostedReplaced {
+			return returnWith(WaitReturnRequestReplaced)
+		}
+		if row.Request == nil || row.Request.ID != s.stateBinding.postedID() {
+			return verdictSilent
+		}
+	}
+	if row.State == RequestWaiting {
+		return verdictSilent
+	}
+	return returnWith(WaitReturnFinished)
+}
+
+// reachedLimit checks the whole-wait limits of the state's target in the
+// order of Limits and returns the first reached.
+func (s *WaitState) reachedLimit(r WaitRound) (WaitDecision, bool) {
+	limit := func(l WaitLimit, item WaitLimitItem, row ReviewProfile) (WaitDecision, bool) {
+		return WaitDecision{Next: WaitNextReturn, Return: WaitReturnWaitLimit, Limit: l, LimitItem: item, LimitRow: row}, true
+	}
+	b := s.stateBinding
+	if b.Target() == WaitTargetCI {
+		ci := r.CIChecks
+		if s.stateElapsed >= waitCIOverallLimit && ci.State == ghci.StatePending && ci.Suites > 0 {
+			return limit(WaitLimitCIOverall, WaitLimitItemNone, ProfileUnknown)
+		}
+		if s.stateNoSuites.streakOn && s.stateNoSuites.streakLen >= waitNoSuitesLimit {
+			return limit(WaitLimitNoSuites, WaitLimitItemNone, ProfileUnknown)
+		}
+	}
+	for _, c := range s.callFailedStreaks() {
+		if c.streak.streakOn && c.streak.streakLen >= waitCallFailedLimit {
+			return limit(WaitLimitCallFailed, c.item, c.row)
+		}
+	}
+	// The posted request is absent only when this round's selected row was
+	// read and does not show it; a round that shows it, even one a retry
+	// decides without reading it, does not count as absent.
+	if b.Target() == WaitTargetChosenReview && b.posted() && s.statePosted == waitPostedUnread &&
+		s.stateElapsed >= waitRequestAbsentLimit {
+		row := r.ReviewStates[0]
+		shown := row.Request != nil && row.Request.ID == b.postedID()
+		if !shown && (row.State != RequestUnreadable || row.Reason != UnreadableCall) {
+			return limit(WaitLimitRequestAbsent, WaitLimitItemNone, ProfileUnknown)
+		}
+	}
+	return WaitDecision{}, false
+}
+
+// itemStreak is one item's call-failed streak and the item it is reported
+// as.
+type itemStreak struct {
+	item   WaitLimitItem
+	row    ReviewProfile
+	streak waitStreak
+}
+
+// callFailedStreaks lists the target's call-failed streaks in the order of
+// WaitLimitItems, the review rows in the order of --review.
+func (s *WaitState) callFailedStreaks() []itemStreak {
+	if s.stateBinding.Target() == WaitTargetCI {
+		return []itemStreak{
+			{item: WaitLimitItemCIChecks, streak: s.stateCIChecks},
+			{item: WaitLimitItemList, streak: s.stateList},
+		}
+	}
+	out := []itemStreak{{item: WaitLimitItemMentions, streak: s.stateMentions}}
+	for i, p := range s.stateBinding.reviews() {
+		out = append(out, itemStreak{item: WaitLimitItemReviewState, row: p, streak: s.stateRows[i]})
+	}
+	return append(out, itemStreak{item: WaitLimitItemBaseHead, streak: s.stateBaseHead})
 }

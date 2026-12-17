@@ -249,7 +249,7 @@ not apply and every step runs unchanged.
 - By the PR's `state`:
   - `OPEN`: use its number in the steps below.
   - `MERGED`: do not open another PR for the same commits. If `mergepr`
-    cleanup is pending, run `mergepr cleanup --protocol 4 --state <state-file>`
+    cleanup is pending, run `mergepr cleanup --protocol 5 --state <state-file>`
     (without `--body-file`: this run does not know the body the merge used,
     so the cleanup reports `corrections carried: not verified`). The head
     branch is gone, so read the bookkeeping from `origin/main`: report any step
@@ -1108,22 +1108,22 @@ and no merge).
 - When either `state` is `unreadable` with `reason` `call-failed`, retry about
   every thirty seconds; if it stays `call-failed` for about fifteen minutes,
   discard the preparation when it exists
-  (`mergepr discard --protocol 4 --state <state-file>`) and stop with "Manual
+  (`mergepr discard --protocol 5 --state <state-file>`) and stop with "Manual
   PR review stops" below.
 - When either reviewer is `indeterminate`, or `unreadable` with `reason`
   `rejected`: unconditionally discard any preparation when it exists
-  (`mergepr discard --protocol 4 --state <state-file>`) and stop with "Manual
+  (`mergepr discard --protocol 5 --state <state-file>`) and stop with "Manual
   PR review stops" below.
 - Then read `headMatch` by the table of "Reading `pr-state`": on
   `review-state-head`, discard the read and read again; on a result of that
   table that stops, discard any preparation when it exists
-  (`mergepr discard --protocol 4 --state <state-file>`) and stop with no
+  (`mergepr discard --protocol 5 --state <state-file>`) and stop with no
   question and no merge.
 - When either reviewer's `state`, `reason`, `request.id`, or `markers` changed
   from what step 3 saw, handle the change before comparing `head` (a change of
   `autoReview` alone is ignored and never returns to step 3):
   - `state == "waiting"` for either reviewer: discard any preparation when it
-    exists (`mergepr discard --protocol 4 --state <state-file>`) and return to
+    exists (`mergepr discard --protocol 5 --state <state-file>`) and return to
     step 3 to wait and handle threads.
   - `rate-limited`, `skipped`, `unrecognized`, `timed-out`, or `unreadable`
     with `reason` `limit` when `markers` is unchanged: update the state
@@ -1132,7 +1132,7 @@ and no merge).
     continue to the `head` check below.
   - `completed`, or any other case where `markers` changed: discard any
     preparation when it exists
-    (`mergepr discard --protocol 4 --state <state-file>`) and return to step 3
+    (`mergepr discard --protocol 5 --state <state-file>`) and return to step 3
     starting from "LAST_REVIEWED" (recompute `LAST_REVIEWED` across both
     reviewers, run step 3's thread listing and `fixpr` if any thread opened,
     re-run Escalation/COVERAGE, and check CI), then step 2, and back to step 4
@@ -1140,7 +1140,7 @@ and no merge).
 - With `headMatch` `agreed`, confirm that its `base`, the prepared
   `headRefOid` (when `prepare` has run), and `git rev-parse HEAD` are all
   equal. When any pair differs: discard the preparation when it exists
-  (`mergepr discard --protocol 4 --state <state-file>`); if `headMatch.base`
+  (`mergepr discard --protocol 5 --state <state-file>`); if `headMatch.base`
   differs from `git rev-parse HEAD`, bring the checked-out branch up to
   date with `git pull --ff-only`, and stop and report (do not loop) if
   `git pull --ff-only` fails or `git rev-parse HEAD` still does not equal
@@ -1179,7 +1179,7 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
   detail file cannot be written, or a file of that name exists, stop without
   asking, and report what failed and the path. For the rejected-line question
   and the merge question, run
-  `mergepr discard --protocol 4 --state <state-file>` before stopping. Never ask a
+  `mergepr discard --protocol 5 --state <state-file>` before stopping. Never ask a
   question of this step that has no detail file.
 - **Reports.** Every report of a stop in this run after the details directory
   was made (a stop in step 2 or step 3 after a fix or a return included), and
@@ -1323,17 +1323,22 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
    left that the merge question would no longer show.
 
 2. Run `.claude/commands/mergepr.md` steps 1–2 for `<number>` (prepare, draft
-   the squash commit message). When PRE_MERGE has approvals, draft the message
-   with a line naming them (e.g. "Approves 01_requirements.md"), and keep a
-   second version of the body without that line, written as a file in the
-   prepared directory next to the subject and body files, for the option that
-   merges without them. These files, and the copy item 4 makes of them, are the
+   the squash commit message). When PRE_MERGE has approvals, draft the
+   summary with a line naming them (e.g. "Approves 01_requirements.md"), and
+   write a second summary without that line (`summary-alt.txt`) next to the
+   other parts, for the option that merges without them. Both go to one
+   `build-body` call, the one with the approval line as `--summary-file` and
+   the one without it as `--alt-summary-file`; never call `build-body` once
+   per version. The subject file and the body files `build-body` printed
+   (`body:`, and `alt-body:` when there is one: the version with the approval
+   line and the one without it), and the copy item 4 makes of them, are the
    **approval message files**: the only source of the message the merge uses.
-   For the task's final plan PR, the body ends with `Closes #<issue>` for the
-   issue the requirements document names as its own (`対応 issue`); a task
-   without one gets no such line. The correction block (`paragraph.txt`) goes
-   before that line and the trailers, in both versions of the body, as
-   `mergepr.md` step 2 builds it.
+   Only the paths of the last `build-body` call that exited `0` count.
+   For the task's final plan PR, the tail file holds `Closes #<issue>` for
+   the issue the requirements document names as its own (`対応 issue`),
+   before the trailers; a task without one gets no such line. `build-body`
+   puts the correction block before the tail in both versions, as
+   `mergepr.md` step 2 says.
    When `prepare` stops (the protocol number check, whose error starts with
    `protocol check: `, a failed check, a correction-line reading that failed,
    or a refused `--protocol`), do not ask
@@ -1364,22 +1369,31 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
      | ブランチで直す | 準備を捨てて止まる。コミットのメッセージを直してから実行し直す |
 
      "すべて落としてマージへ進む" passes one `--drop-rejected <commit>:<line>`
-     per rejected line to every `paragraph`, `check-body`, and `merge` of
+     per rejected line to every `build-body` and `merge` of
      this run, and goes on to draft the message. "ブランチで直す" runs
-     `mergepr discard --protocol 4 --state <state-file>`, makes no PRE_MERGE
+     `mergepr discard --protocol 5 --state <state-file>`, makes no PRE_MERGE
      commit and no push, stops, and reports that the user rewrites the commit
      messages on the branch and runs this command again. An answer that is
      neither option changes nothing: ask this question again as a new round.
-   - **Checking every body.** After drafting, run `check-body` (`mergepr.md`
-     step 2) on each version of the body, the one with the approval line and,
-     when there is one, the one without it, each with the subject file and
-     the drops of this run, for example
-     `mergepr check-body --protocol 4 --state <state-file> --subject-file <subject-file> --body-file <body-file> --drop <drop>`.
-     When it stops with a mismatch, rebuild that body and check it again;
-     make no PRE_MERGE commit and no push before every version passes. When it
-     stops with `correction check: cannot read`, do not rebuild: run
-     `mergepr discard --protocol 4 --state <state-file>`, make no PRE_MERGE
-     commit and no push, stop, and report the error.
+   - **Checking every body.** After drafting, write the part files and make
+     the two calls of `mergepr.md` step 2 side by side: the subject check and
+     one `build-body` call that builds every version, for example
+     `mergepr build-body --protocol 5 --state <state-file> --subject-file <subject-file> --summary-file <summary-file> --alt-summary-file <alt-summary-file> --tail-file <tail-file> --drop <drop>`
+     (without `--alt-summary-file` when PRE_MERGE has no approvals). Make no
+     PRE_MERGE commit and no push before the subject check and `build-body`
+     both pass. When `build-body` stops with a line that starts with
+     `mergepr: build-body: ` (a version does not match), with a line that
+     starts with `mergepr: body part: ` (a part is not of the accepted form),
+     or with the error `squash subject is not a non-empty single line`, fix
+     the part, write the part files again, and make both calls again. A
+     subject that fails its check is fixed the same way. On any other stop
+     (`correction check: cannot read`, a mistake in the drops, the work
+     directory check, a file that cannot be read, a body file that cannot be
+     removed or written, a usage error), do not build again: run
+     `mergepr discard --protocol 5 --state <state-file>`, make no PRE_MERGE
+     commit and no push, stop, and report each line `build-body` printed.
+     When `discard` stops too, report the work directory's path and the
+     recovery of chapter 7 of `docs/dev/guides/mergepr_guide.md`.
    - **Drops of this run.** The drops (`mergepr.md` step 1, "Drops") are kept
      from the rejected-line question, or the first merge question, until this
      run returns to step 2: through each new round of the merge question and
@@ -1387,8 +1401,8 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
      step 2 forgets them, and the user states them again.
 3. **Merge question.** Use the approval message files item 2 wrote and
    checked (the subject file, the body file, and, when PRE_MERGE has approvals,
-   the body without the approval line); write them again, and check the subject
-   again as `mergepr.md` step 2 does, only on the revising path below. Write
+   the body without the approval line); write the part files again and make
+   the two calls of `mergepr.md` step 2 again, only on the revising path below. Write
    `merge-<round>.md` and ask one question, as follows.
    - **Detail file.** It holds what `mergepr.md` step 3 requires and what the
      summary only points to: the PR URL, the base branch, and the CI result;
@@ -1641,7 +1655,7 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
        Final report the detail file showed (`fixpr.md`, "Overriding an
        exclusion"): the user's answer is what overrides the judgment, so
        `fixpr` fixes it without judging it again and records the override.
-       Run `mergepr discard --protocol 4 --state <state-file>`, run `fixpr.md` for
+       Run `mergepr discard --protocol 5 --state <state-file>`, run `fixpr.md` for
        `<number>` with them, and return to step 2.
      - An answer made only of digits and separators that is not a number answer
        (a number out of range or repeated, or any number when there are no
@@ -1654,26 +1668,26 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
        the line is an editorial correction, and `reverted` that its correction
        was reverted later on the branch and is still reverted at the head
        (`mergepr.md` step 1, "Drops"). Add `--drop <n>:<case>` for each to the
-       drops of this run, run `paragraph` again with every drop of this run
-       (for example
-       `mergepr paragraph --protocol 4 --state <state-file> --drop <drop>`),
-       rebuild both versions of the body as `mergepr.md` step 2 does, run `check-body` on each, and ask this
+       drops of this run, write the part files again, make the two calls of
+       `mergepr.md` step 2 again (one `build-body` call, with every drop of
+       this run, builds every version), and ask this
        question again as a new round. A drop for a line already dropped
-       replaces the earlier one, so no line is passed two drops. When
-       `paragraph` stops, it wrote nothing: run
-       `mergepr discard --protocol 4 --state <state-file>`, stop, and report
-       what it printed.
+       replaces the earlier one, so no line is passed two drops. When the
+       calls stop, handle the stop as the bullet "Checking every body" above
+       says: fix the part and make both calls again, or run
+       `mergepr discard --protocol 5 --state <state-file>`, stop, and report
+       what `build-body` printed. No PRE_MERGE commit, no push, and no
+       question follows a stop.
      - Any other free text revises the message, including text that names a
        `C` number in another form (a request to remove a line, a drop mixed
-       with other changes, taking a drop back): rewrite the subject and body
-       files (and the version without the approval line), applying
+       with other changes, taking a drop back): rewrite the subject and the part
+       files (and the summary without the approval line), applying
        `mergepr.md` step 3 to any part that would change the correction
        block (a drop under case (1) or (2) whose case the text states, or
-       taking a drop back, is applied with `paragraph` as above; any other
+       taking a drop back, is applied with `build-body` as above; any other
        part is not applied, and the next round's detail file says why),
-       check the subject
-       again as `mergepr.md` step 2 does, run `check-body` on each version of
-       the body again, and ask this question again as a new
+       write the part files again, make the two calls of `mergepr.md` step 2
+       again (the stops are handled as above), and ask this question again as a new
        round, writing a new `merge-<round>.md` from the new files. The
        preparation stays, so item 1 and item 2 are not run again. Whatever the
        text, it only revises and asks again, never merges (not even "fix the
@@ -1691,7 +1705,7 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
    message files of the round that asked (the version without the approval
    line for the merge without the approvals), never with the detail file.
    When the answer otherwise does not merge, run
-   `mergepr discard --protocol 4 --state <state-file>`, stop, and report.
+   `mergepr discard --protocol 5 --state <state-file>`, stop, and report.
 
    When the answer requests a PR review first, do not merge:
    1. Ask the user which reviewer to request with one `select-question` call
@@ -1708,12 +1722,12 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
       | マージの質問に戻る | 依頼せずマージの質問に戻る |
 
       - If the user chooses `マージの質問に戻る`: post nothing, do not run
-        `mergepr discard --protocol 4 --state <state-file>`, and ask the merge
+        `mergepr discard --protocol 5 --state <state-file>`, and ask the merge
         question again as a new round.
       - Otherwise, select the chosen reviewer's row from `_context.md`'s
         `PR reviewers` table (`<pr-profile>`, `<pr-reviewer>`,
         `<post-request>`, `<accepted-request>`).
-   2. **Before running `mergepr discard --protocol 4 --state <state-file>`**,
+   2. **Before running `mergepr discard --protocol 5 --state <state-file>`**,
       re-read the chosen reviewer's state (`<review>` and
       `<review-request>` for the chosen row only):
 
@@ -1723,19 +1737,19 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
 
       - `indeterminate` or `unreadable` (for `call-failed`, retry about every
         thirty seconds for up to fifteen minutes first): run
-        `mergepr discard --protocol 4 --state <state-file>`, then stop and
+        `mergepr discard --protocol 5 --state <state-file>`, then stop and
         report as "Manual PR review stops" below says.
       - Otherwise read `headMatch` by the table of "Reading `pr-state`": on
         `review-state-head`, read again; on a result of that table that
-        stops, run `mergepr discard --protocol 4 --state <state-file>`, then
+        stops, run `mergepr discard --protocol 5 --state <state-file>`, then
         stop and report. Then, by `state`:
         - `state == "waiting"` (a manual request is already in progress): do
           not post a second request; run
-          `mergepr discard --protocol 4 --state <state-file>` and go to
+          `mergepr discard --protocol 5 --state <state-file>` and go to
           sub-step 3 below to wait on the existing request.
         - Otherwise (`none`, `completed`, `rate-limited`, `skipped`,
           `unrecognized`, `timed-out`): run
-          `mergepr discard --protocol 4 --state <state-file>`, then post one
+          `mergepr discard --protocol 5 --state <state-file>`, then post one
           request comment with `gh pr comment <number> --body "<post-request>"`.
           This is the sole posting command exempt from `<mention-check>`, and
           is allowed only here in step 4. Save the numeric ID after
@@ -1815,7 +1829,7 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
    return in progress"):
 
    1. **Ask first.** When entering from this item, first run
-      `mergepr discard --protocol 4 --state <state-file>`; when entering from item 1 there
+      `mergepr discard --protocol 5 --state <state-file>`; when entering from item 1 there
       is no preparation, so discard nothing. Before touching any file, settle
       everything the return needs. An answer that
       chooses the return together with anything else (threads to fix, a PR
@@ -1917,47 +1931,113 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
       full process.
 
 4. When the answer records PRE_MERGE (including the merge without the
-   approvals, when its PR number fill-in is not none):
-   - Note the prepared `headRefOid`, and copy (checking first that no file of
-     that name exists, and stopping, after `mergepr discard --protocol 4 --state <state-file>`, when the copy
-     fails or one exists) the approval message files of the round that decided (the subject file and the body file; for the merge
-     without the approvals, the subject file and the body file without the
-     approval line) to the details directory as `approved-<round>.subject` and
-     `approved-<round>.body` (`mergepr.md` keeps them in the prepared
-     directory, which `discard` deletes; the details directory is not the
-     scratchpad, which a session without one cannot write). Then run
-     `mergepr discard --protocol 4 --state <state-file>`.
-   - Make the PRE_MERGE commit and push it. If the push is rejected (someone
-     pushed meanwhile), `git pull --rebase` the bookkeeping commit onto the new
-     head and return to step 2: the new commits need review, and step 4 asks
-     again.
-   - Wait until `gh pr view <number> --json headRefOid` reports the pushed
-     commit (`git rev-parse HEAD`), so `prepare` does not read the old head.
-   - Run `mergepr prepare --protocol 4 <number>` again. If it fails (a check
-     fails on the new head, or the protocol number check stops it because
-     `origin/main` moved), report what `mergepr` showed and stop. The report
-     also says that the PRE_MERGE commit stays on the branch, pushed, and that
-     a rerun of this command after the fix finds PRE_MERGE already recorded.
-   - Confirm that `git diff --name-only <noted headRefOid> HEAD` lists only the
-     files PRE_MERGE changes; otherwise discard the preparation and stop.
-   - Do not request a PR review of the bookkeeping commit: the check above
-     confined it to the files PRE_MERGE changes, which carry nothing the review
-     rations are for. Fetch the unresolved threads again (step 3):
+   approvals, when its PR number fill-in is not none), follow these steps in
+   order. The preparation of item 2 (the **previous preparation**) stays in the
+   worktree until step 6 below removes it, and **a way out that does not
+   reach step 6**, whether it stops this command or goes back to step 2 or
+   step 3, first runs `mergepr discard --protocol 5 --state <state-file>`
+   on the previous preparation, and never leaves it behind. Today's ways out
+   are: the copy fails or a file of that name exists, a change-history-less
+   document stops PRE_MERGE, the PRE_MERGE commit fails, the check of step 4
+   below stops, a push is rejected and `git pull --rebase` returns to step 2,
+   a push or the `git pull --rebase` fails for another reason, and the wait
+   for the new head is given up. When `discard` also stops, report the work
+   directory's path and the recovery of chapter 7 of
+   `docs/dev/guides/mergepr_guide.md`.
+   1. Note the prepared `headRefOid`, and copy (checking first that no file of
+      that name exists) the approval message files of the round that decided
+      (the subject file and the `body:` file of the last passing `build-body`
+      call; for the merge without the approvals, the subject file and the
+      `alt-body:` file) to the details directory as
+      `approved-<round>.subject` and `approved-<round>.body` (the prepared
+      directory is deleted with the preparation; the details directory is not
+      the scratchpad, which a session without one cannot write). Do not run
+      `discard` here.
+   2. Make the PRE_MERGE edit.
+   3. Stage only the files PRE_MERGE changed, each named by its path with
+      `git add -- <path>...`, and commit. Never stage with a command that
+      takes the whole work tree or a directory (`git add -A`, `git add .`):
+      the previous preparation is an untracked directory of the work tree,
+      which a linked worktree does not ignore, so those commands would stage it.
+   4. Before the push, confirm that `git diff --name-only <noted headRefOid> HEAD`
+      lists only the files step 3 named, and that no listed path starts with
+      the previous preparation's directory (the `dir:` that `prepare` printed,
+      as a name relative to the work tree's root), whether or not step 3 named
+      it. When it lists any other path, or any path under that directory, do
+      not push: this is a way out, so run `mergepr discard --protocol 5 --state <state-file>`
+      and stop. Report that the commit stays on the branch, not pushed, and
+      that a rerun of this command stops at the start check of step 3 on that
+      commit until the user has examined it and removed it.
+   5. Push. If the push is rejected (someone pushed meanwhile),
+      `git pull --rebase` the bookkeeping commit onto the new head, run
+      `mergepr discard --protocol 5 --state <state-file>`, and return to step 2: the new commits need review,
+      and step 4 asks again. When the push succeeded, wait until
+      `gh pr view <number> --json headRefOid` reports the pushed commit (`git rev-parse HEAD`), so the preparation
+      below does not read the old head.
+   6. Run, once, `mergepr prepare --protocol 5 --discard-state <state-file> <number>`
+      with the previous preparation's state file: it removes the previous
+      preparation and prepares again in one call. Never run it a second time
+      for the same call, even when its result is unknown; the previous
+      preparation may already be gone. When it stops, stop this command and
+      report; the report also says that the PRE_MERGE commit stays on the
+      branch, pushed, and that a rerun of this command after the fix finds
+      PRE_MERGE already recorded. Tell the stops apart by the lines it printed:
+      - A `mergepr: previous preparation discarded:` line and no
+        `mergepr: work directory left:` line: report the tool's error. There is
+        nothing to clean up (a failed check on the new head, the protocol
+        number check because `origin/main` moved, and the like).
+      - Both lines: also report the path after `mergepr: work directory left:`
+        and the recovery of chapter 7 of `docs/dev/guides/mergepr_guide.md`.
+      - No `mergepr: previous preparation discarded:` line (the previous
+        preparation could not be removed, `mergepr: cannot discard the
+        previous preparation`, a refused `--protocol`, or a usage error):
+        report the previous work directory's path and that recovery, and
+        whether the directory is still there (`test -d <dir>`). A
+        `previous state file not found` reason does not mean there is nothing
+        to clean up: the path may only be wrong.
+      - The result is unknown (the call ended without an exit status:
+        stopped by the harness, past its time limit, or moved to the
+        background and then lost): do not call it again. Follow the harness's
+        rules (`_lib/harness.md`) for finding out whether it finished; when
+        it did and its exit status and output were read, continue with step 7
+        when it exited `0`, and otherwise handle it as one of the three cases
+        above. When it cannot be shown to have finished, report that
+        it may still be running and may still create a new work directory,
+        whether the previous preparation's directory (`test -d <dir>`) is
+        still there, and which `mergepr-*` directories exist next to it: for
+        each one but the previous preparation's, read its `state.json` and
+        compare the PR number and the head with this PR and the head pushed in
+        step 5, and look for its `marker` file; report one that matches, and has the marker, as the new preparation with the
+        `discard` command that removes it (the one above, with that preparation's own state file), and the others by path only, saying
+        they are not shown to be this run's (one without a readable
+        `state.json` or without the `marker` file is removed by hand after
+        checking it). A leftover directory
+        stops the next run at step 3 in a linked worktree.
+   7. Confirm that the new preparation's `head:` commit (the one `prepare`
+      printed) equals `git rev-parse HEAD`, so no commit was pushed between
+      the wait of step 5 and the preparation, and that
+      `git diff --name-only <noted headRefOid> HEAD` lists only the
+      files PRE_MERGE changes; otherwise run `mergepr discard --protocol 5 --state <state-file>` on the new
+      preparation (its own state file), and stop.
+   8. Do not request a PR review of the bookkeeping commit: the check above
+      confined it to the files PRE_MERGE changes, which carry nothing the review
+      rations are for. Fetch the unresolved threads again (step 3):
 
-     ```bash
-     fixprguard pr-state --protocol 12 --read list --reviewer <reviewer> <number>
-     ```
+      ```bash
+      fixprguard pr-state --protocol 12 --read list --reviewer <reviewer> <number>
+      ```
 
-     If a new thread appeared, an untrusted one included, do not
-     merge: discard the preparation and return to step 3, which handles it
-     (`fixpr`, or the untrusted-thread question), then step 2, and ask step 4
-     again.
-   - Otherwise merge with the approved message files (the copies) and the
-     drops of this run without asking again: the answer approved this message
-     for exactly this head. The PRE_MERGE commit's message, which this
-     command writes, holds no correction line, so the numbers of the
-     accepted lines are the same in the new preparation; when they are not,
-     the correction check of `merge` stops on it.
+      If a new thread appeared, an untrusted one included, do not
+      merge: discard the new preparation and return to step 3, which handles it
+      (`fixpr`, or the untrusted-thread question), then step 2, and ask step 4
+      again.
+   9. Otherwise merge, with the new preparation's state file, the approved
+      message files (the copies), and the
+      drops of this run without asking again: the answer approved this message
+      for exactly this head. The PRE_MERGE commit's message, which this
+      command writes, holds no correction line, so the numbers of the
+      accepted lines are the same in the new preparation; when they are not,
+      the correction check of `merge` stops on it.
 5. Merge with `mergepr.md` step 4, passing the drops of this run, and report
    as its step 5 says (its `corrections carried:` line included), adding the
    path of the details directory and of the detail file of the round that
@@ -1987,7 +2067,7 @@ Once `mergepr.md` reports the merge:
 
 - Confirm its cleanup finished. `mergepr.md` can stop after the merge with
   cleanup pending, in which case run
-  `mergepr cleanup --protocol 4 --state <state-file> --body-file <body-file>`,
+  `mergepr cleanup --protocol 5 --state <state-file> --body-file <body-file>`,
   with the body file the merge used (`approved-<round>.body`, or the body
   file of the approval message files when PRE_MERGE was none), and
   only then continue. When the merge's post-merge comparison already found
@@ -2091,7 +2171,7 @@ no `/clear` guidance. Instead it gives:
    switch did not happen, and that this is expected and needs no fix;
 4. how to resume. First remove the cause; for pending `mergepr` cleanup, give
    the action its error names, which for a cleanup that can be retried is
-   `mergepr cleanup --protocol 4 --state <state-file> --body-file <body-file>`
+   `mergepr cleanup --protocol 5 --state <state-file> --body-file <body-file>`
    with the actual paths of the state file and of the body file the merge
    used (in a linked worktree, the working directory it leaves in the work
    tree would stop NEXT at Part A step 1). Then, by the next branch's state,

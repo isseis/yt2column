@@ -397,8 +397,7 @@ type RejectedDrop struct {
 // String returns the --drop-rejected value.
 func (d RejectedDrop) String() string { return d.Commit + ":" + strconv.Itoa(d.Line) }
 
-// Drops is the whole declaration a caller passes to Paragraph, CheckBody,
-// and Merge. Its zero value drops nothing.
+// Drops is the whole declaration a caller passes to BuildBody and Merge. Its zero value drops nothing.
 type Drops struct {
 	Accepted []Drop
 	Rejected []RejectedDrop
@@ -545,24 +544,6 @@ func correctionBlock(set correctionSet, drops Drops) ([][]byte, error) {
 		block = append(block, droppedLine(disputed, reverted, matched))
 	}
 	return block, nil
-}
-
-// paragraphBytes returns the content of paragraph.txt for block: each line
-// ended by an LF and one more LF after the last, or no byte at all for an
-// empty block, so that joining a summary that ends in an empty line, these
-// bytes, and the rest of the body leaves exactly one empty line between
-// paragraphs either way.
-func paragraphBytes(block [][]byte) []byte {
-	if len(block) == 0 {
-		return nil
-	}
-	var b bytes.Buffer
-	for _, line := range block {
-		b.Write(line)
-		b.WriteByte('\n')
-	}
-	b.WriteByte('\n')
-	return b.Bytes()
 }
 
 // expectedBlock runs checks 1 to 3 of the correction check: it reads the
