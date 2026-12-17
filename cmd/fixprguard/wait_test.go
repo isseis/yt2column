@@ -910,7 +910,7 @@ func readCall(c ghCall) bool {
 		switch {
 		case strings.HasPrefix(a, "-X"), strings.HasPrefix(a, "--method"):
 			return false
-		case a == "-f" || a == "-F" || strings.HasPrefix(a, "--field") || strings.HasPrefix(a, "--raw-field") || a == "--input":
+		case strings.HasPrefix(a, "-f"), strings.HasPrefix(a, "-F"), strings.HasPrefix(a, "--field"), strings.HasPrefix(a, "--raw-field"), strings.HasPrefix(a, "--input"):
 			if !graphql {
 				return false
 			}
