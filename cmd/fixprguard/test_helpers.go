@@ -500,9 +500,17 @@ func mustJSON(t *testing.T, v any) string {
 // threadsPage is one stage-one page holding threads, without bodies.
 func threadsPage(t *testing.T, more bool, threads ...ghThread) string {
 	t.Helper()
+	return stageOnePage(t, more, false, threads...)
+}
+
+// stageOnePage is one stage-one page holding threads, with their comment
+// bodies when withBody is set: a response stage one's query does not ask
+// for, which a test uses to put a body where the parse must ignore it.
+func stageOnePage(t *testing.T, more, withBody bool, threads ...ghThread) string {
+	t.Helper()
 	nodes := make([]any, 0, len(threads))
 	for _, th := range threads {
-		nodes = append(nodes, th.json(false))
+		nodes = append(nodes, th.json(withBody))
 	}
 	pageInfo := map[string]any{"hasNextPage": more, "endCursor": nil}
 	if more {

@@ -347,13 +347,24 @@ func TestWaitInterval(t *testing.T) {
 	if code != exitContinue || out.Returned != "finished" {
 		t.Fatalf("exit %d, returned %q, want %d finished (%s)", code, out.Returned, exitContinue, r.Stderr)
 	}
-	if rounds := len(callsOf(w.gh.Calls(), baseCall)); rounds != len(bases) {
-		t.Fatalf("%d rounds, want %d", rounds, len(bases))
+	rounds := callsOf(w.gh.Calls(), baseCall)
+	if len(rounds) != len(bases) {
+		t.Fatalf("%d rounds, want %d", len(rounds), len(bases))
 	}
 	// Sleeps after rounds 4, 5 (at once past three), 6 (the reset), and 10.
 	want := []time.Duration{waitInterval, waitInterval, waitInterval, waitInterval}
 	if got := w.clock.Sleeps(); !slices.Equal(got, want) {
 		t.Errorf("sleeps %v, want %v", got, want)
+	}
+	// Each sleep falls between the round it follows and the next one: the
+	// time from one round's first read to the next round's is at least an
+	// interval exactly after those rounds, and a few gh steps otherwise.
+	sleptAfter := map[int]struct{}{4: {}, 5: {}, 6: {}, 10: {}}
+	for i := 1; i < len(rounds); i++ {
+		_, wantSleep := sleptAfter[i]
+		if slept := rounds[i].Sub(rounds[i-1]) >= waitInterval; slept != wantSleep {
+			t.Errorf("after round %d: slept %t, want %t (rounds %v apart)", i, slept, wantSleep, rounds[i].Sub(rounds[i-1]))
+		}
 	}
 }
 
@@ -813,12 +824,18 @@ func TestWaitExitCodes(t *testing.T) {
 	})
 }
 
-// TestWaitOutputHasNoBody: with testSecret in comment bodies, a PR title, a
+// TestWaitOutputHasNoBody: with testSecret in comment bodies (a thread's
+// body in list's response and a conversation comment's), a PR title, a
 // check run's details URL, and gh's standard error, no return reason puts
 // it in standard output, standard error, or the token's payload.
 func TestWaitOutputHasNoBody(t *testing.T) {
 	t.Parallel()
 	mention := waitComment("3", "mallory", "User", "@sourceryai "+testSecret)
+	// A list read whose stage-one response also carries the thread's body,
+	// which stage one does not ask for and must not pass on.
+	listWithBody := func(t *testing.T) []cmdrunnertestutil.Step {
+		return []cmdrunnertestutil.Step{headStep(sameRepositoryHead), repoStep(), graphqlStep(stageOnePage(t, false, true, reviewerThread(testSecret)))}
+	}
 	for _, tc := range []struct {
 		name     string
 		steps    func(t *testing.T) []cmdrunnertestutil.Step
@@ -827,10 +844,10 @@ func TestWaitOutputHasNoBody(t *testing.T) {
 		returned string
 	}{
 		{"finished", func(t *testing.T) []cmdrunnertestutil.Step {
-			return slices.Concat(waitListSteps(t, reviewerThread(testSecret)), waitCISteps(waitCIOut("passed"), nil))
+			return slices.Concat(listWithBody(t), waitCISteps(waitCIOut("passed"), nil))
 		}, waitCILine(testThreadID), waitCallLimit, "finished"},
 		{"new_thread", func(t *testing.T) []cmdrunnertestutil.Step {
-			return slices.Concat(waitListSteps(t, reviewerThread(testSecret)), waitCISteps(waitCIOut("pending"), nil))
+			return slices.Concat(listWithBody(t), waitCISteps(waitCIOut("pending"), nil))
 		}, waitCILine(""), waitCallLimit, "new-thread"},
 		{"stop_result", func(*testing.T) []cmdrunnertestutil.Step {
 			cross := headStep(`{"isCrossRepository":true,"headRepository":{"id":"R_2","name":"` + testSecret + `"}}`)
