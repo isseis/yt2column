@@ -33,9 +33,9 @@ issue が挙げるほかの文脈（`/runpr` を入れ子で走らせたか、st
 
 ## H-05: `/runpr` の報告の NEXT と、chief の読み取り
 
-**懸念:** AC-02 で止まった `/runpr` の報告の `NEXT` の行の形を決める。今の `NEXT` は、マージの後に勧める命令（`/mkarch`・`/mkplan`・`/runplan <task>`）か `なし` だけを示し（`.claude/commands/runpr.md` の NEXT の定義）、chief はそれ以外の形を読めない（`internal/chief/screen_report.go` の `nextCommand`）。chief は workspace のすべての pane の報告を読んで自動送信を照合し（`internal/chief/autosend.go` の `reportsAgree`）、読めない NEXT の行を一致しないものとして扱う。止まった OpenCode の pane に読めない NEXT が残ると、別の pane の Claude Code の `/runpr` がマージした後の自動送信が止まる。chief は `runpr.md` の NEXT の行の例を読むテスト（`internal/chief/runpr_next_doc_test.go`）も持つ。
+**懸念:** AC-02 で止まった `/runpr` の報告の `NEXT` の行の形を決める。今の `NEXT` は、マージの後に勧める命令（`/mkarch`・`/mkplan`・`/runplan <task>`）か `なし` だけを示し（`.claude/commands/runpr.md` の NEXT の定義）、chief はそれ以外の形を読めない（`internal/chief/screen_report.go` の `nextCommand`）。chief は workspace のすべての pane の報告を読んで自動送信を照合し（`internal/chief/autosend.go` の `reportsAgree`）、読めない NEXT の行と `なし` の NEXT の行を、どちらも一致しないものとして扱う（NEXT の行がない pane だけが照合を通る）。止まった OpenCode の pane に読めない NEXT か `なし` の NEXT が残ると、別の pane の Claude Code の `/runpr` がマージした後の自動送信が止まる。chief は `runpr.md` の NEXT の行の例を読むテスト（`internal/chief/runpr_next_doc_test.go`）も持つ。
 **理由:** NEXT の形を変えると、chief の読み取りとテストが通らなくなるか、chief が誤って自動送信の照合を通す。
-**案:** NEXT は `なし` とし、Claude Code で `/runpr <PR>` を走らせることは NEXT の行の外の報告の文に書く。`なし` の pane と、マージした pane の NEXT とを chief がどう照合するかを確かめ、自動送信が止まるなら照合の規則を変えるかを決める。
+**案:** NEXT は `なし` とし、Claude Code で `/runpr <PR>` を走らせることは NEXT の行の外の報告の文に書く。今の照合では `なし` の pane があると自動送信が止まるので、照合の規則を変えるか、止まった報告に NEXT の行を書かないかを決める。
 **関連:** AC-02・AC-04
 
 ## H-06: staff の止まった理由と依頼の記録の種類

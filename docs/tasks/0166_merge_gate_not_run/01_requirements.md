@@ -82,8 +82,8 @@ issue #1427 は、CodeRabbit が Web でレビューした 24 PR（#1322〜#1422
     -   採らなかった案: staff がワークフローを止めて、Claude Code で `/runpr` を走らせるよう示す案は、staff の作りを変えずに済むが、人の手間が残る。
     -   ADR: [ADR-0058](../../dev/adr/0058-staff-workflow.md) を更新する（論点 13、決定 10）。staff の runpr のワークフローの手順と送り先を変えるためである。
 -   **Claude Code の runpr の手順の送り先は、Claude Code の `opus`・effort `medium` とし、送り先の表に行を足す（F-003）:**
-    -   理由: このセッションは、待機、トリアージ、直し、マージの質問を行う。重い側の PR と `high` の PR では、Fable か Opus のワーカーの指摘を判断して直すことになる。軽量役割のモデルがそれを判断して直す形は、[ADR-0042](../../dev/adr/0042-implementation-model-tiers.md) の決定 3 が退けており、`/fixpr` の送り先の表でもそれらの PR は `opus` である。この手順は見ていないコミットがあるときだけ走るので、増える費用は限られる。初めは `sonnet` としたが、クロスチェックの部分レビューの指摘を受けて改めた。
-    -   採らなかった案: `sonnet` は費用が少ないが、上の形になる。PR の種類で行を分けて重い側と `high` の PR だけを `opus` にする案は、表の行が 2 つになり、chief と staff の読み取りが増える。
+    -   理由: このセッションは、待機、トリアージ、直し、マージの質問を行う。重い側の PR と `high` の PR では、Fable か Opus のワーカーの指摘を判断して直すことになる。[ADR-0042](../../dev/adr/0042-implementation-model-tiers.md) の決定 3 は、`high` と `standard+high-review` の PR の指摘を上位役割のモデルで直すと決めており、`/fixpr` の送り先の表でも、それらの PR と文書の PR は `opus` である。この手順は見ていないコミットがあるときだけ走るので、増える費用は限られる。初めは `sonnet` としたが、クロスチェックの部分レビューの指摘を受けて改めた。
+    -   採らなかった案: `sonnet` は費用が少ないが、上位役割でない標準役割のモデルがそれらの指摘を判断して直すことになる。PR の種類で行を分けて重い側と `high` の PR だけを `opus` にする案は、表の行が 2 つになり、chief と staff の読み取りが増える。
     -   ADR: ADR-0058 の更新に含める。行の値は `_context.md` が持つ。
 -   **Claude Code の runpr の手順の後に再び `/runpr` を送るときも、毎回まず `runpr` の行へ送る（F-003）:** Claude Code へ送るのは、`runpr` の行の pane の `/runpr` が F-001 のとおり止まったときだけである。
     -   理由: 見ていないコミットがない `/runpr` は、OpenCode の費用で済むためである。
