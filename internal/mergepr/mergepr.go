@@ -394,7 +394,7 @@ func (t *Tool) Paragraph(ctx context.Context, statePath string, drops Drops) (st
 	if err != nil {
 		return "", 0, err
 	}
-	block, err := correctionParagraph(ctx, t.corrections, state.BaseRefName, state.HeadRefOID, drops)
+	block, err := expectedBlock(ctx, t.corrections, state.BaseRefName, state.HeadRefOID, drops)
 	if err != nil {
 		return "", 0, err
 	}

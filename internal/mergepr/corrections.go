@@ -487,8 +487,8 @@ func droppedLine(disputed, reverted, rejected int) []byte {
 // line when at least one line is dropped. Contract: a drop that names no
 // line and a rejected line no drop declares stop with a
 // *CorrectionMismatchError, so the block never silently leaves out a line
-// or takes in a rejected one. drops has passed Validate: correctionParagraph,
-// its only caller, validates them before reading anything.
+// or takes in a rejected one. drops has passed Validate: expectedBlock, its
+// only caller, validates them before reading anything.
 func correctionBlock(set correctionSet, drops Drops) ([][]byte, error) {
 	mismatch := &CorrectionMismatchError{}
 	dropped := make(map[int]struct{})
@@ -565,13 +565,13 @@ func paragraphBytes(block [][]byte) []byte {
 	return b.Bytes()
 }
 
-// correctionParagraph runs checks 1 to 3 of the correction check: it reads
-// the range's correction lines again from git, applies drops, and returns
-// the expected block. paragraph uses it alone; checkCorrections starts with
-// it, so both go through the same code. Contract: drops are validated
+// expectedBlock runs checks 1 to 3 of the correction check: it reads the
+// range's correction lines again from git, applies drops, and returns the
+// expected block. checkCorrections starts with it, so every caller of the
+// correction check goes through the same code. Contract: drops are validated
 // before anything is read, and a read that fails stops with
 // errCorrectionUnreadable instead of returning a shorter block.
-func correctionParagraph(ctx context.Context, src correctionSource, baseRefName, headOID string, drops Drops) ([][]byte, error) {
+func expectedBlock(ctx context.Context, src correctionSource, baseRefName, headOID string, drops Drops) ([][]byte, error) {
 	if err := drops.Validate(); err != nil {
 		return nil, fmt.Errorf("%w: %w", errCorrectionMismatch, err)
 	}
@@ -584,17 +584,34 @@ func correctionParagraph(ctx context.Context, src correctionSource, baseRefName,
 
 // checkCorrections runs checks 1 to 7 of the correction check on the
 // subject and the body the merge passes to GitHub, and returns the expected
-// block. Contract: it passes only when the subject has no reserved-prefix
-// line, the body's reserved-prefix lines are the block byte for byte and in
-// order, they form one paragraph of their own, and putting them in the body
-// does not change the trailers git reads from the message; otherwise it
-// stops with a *CorrectionMismatchError, or with errCorrectionUnreadable
-// when git could not be read.
+// block. It is expectedBlock (checks 1 to 3) followed by checkAgainstBlock
+// (checks 4 to 7), so the merge and any other caller check a message by the
+// same code. Contract: it passes only when the subject has no
+// reserved-prefix line, the body's reserved-prefix lines are the block byte
+// for byte and in order, they form one paragraph of their own, and putting
+// them in the body does not change the trailers git reads from the message;
+// otherwise it stops with a *CorrectionMismatchError, or with
+// errCorrectionUnreadable when git could not be read.
 func checkCorrections(ctx context.Context, src correctionSource, baseRefName, headOID string, drops Drops, subject, body []byte) ([][]byte, error) {
-	block, err := correctionParagraph(ctx, src, baseRefName, headOID, drops)
+	block, err := expectedBlock(ctx, src, baseRefName, headOID, drops)
 	if err != nil {
 		return nil, err
 	}
+	if err := checkAgainstBlock(ctx, src, block, subject, body); err != nil {
+		return nil, err
+	}
+	return block, nil
+}
+
+// checkAgainstBlock runs checks 4 to 7 of the correction check: it compares
+// one subject and one body with an expected block. Contract: it passes only
+// when the subject has no reserved-prefix line, the body's reserved-prefix
+// lines are block byte for byte and in order, they form one paragraph of
+// their own, and putting them in the body does not change the trailers git
+// reads; otherwise it stops with a *CorrectionMismatchError, or with
+// errCorrectionUnreadable when git could not be read. It reads nothing but
+// the trailers, so it can be called once per version of a body.
+func checkAgainstBlock(ctx context.Context, src correctionSource, block [][]byte, subject, body []byte) error {
 	mismatch := &CorrectionMismatchError{}
 	// Check 4: the subject is part of the merge commit's message too.
 	mismatch.Extra = shownForms(reservedLines(messageLines(subject)))
@@ -614,20 +631,20 @@ func checkCorrections(ctx context.Context, src correctionSource, baseRefName, he
 	// Check 6: they form one paragraph of their own.
 	mismatch.NotParagraph = !oneParagraph(spans, at)
 	if len(mismatch.Missing) > 0 || len(mismatch.Extra) > 0 || mismatch.NotParagraph {
-		return nil, mismatch
+		return mismatch
 	}
 	if len(block) == 0 {
-		return block, nil
+		return nil
 	}
 	// Check 7: the block leaves the trailers git reads as they are.
 	changed, err := trailersChanged(ctx, src, subject, body, spans, at)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if changed {
-		return nil, &CorrectionMismatchError{TrailersChanged: true}
+		return &CorrectionMismatchError{TrailersChanged: true}
 	}
-	return block, nil
+	return nil
 }
 
 // lineSpan is one line of a body: text is where its LF starts (or the end
