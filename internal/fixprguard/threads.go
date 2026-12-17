@@ -22,7 +22,8 @@ const (
 	// the pages, so pages that keep reporting more without threads end too.
 	maxListThreads = 2000
 	maxListPages   = maxListThreads/maxThreadsPerPage + 1
-	// maxResponseBytes caps one GitHub response.
+	// maxResponseBytes is the response cap production uses for one GitHub
+	// response, and the largest cap a test may set on a GitHub value.
 	maxResponseBytes = 16 << 20
 
 	commentURLPrefix = "https://github.com/"
@@ -114,7 +115,7 @@ func (g *GitHub) fetchThreadPage(ctx context.Context, repo repository, pr PRNumb
 	if err != nil {
 		return threadPage{}, err
 	}
-	return parseThreadPage(out)
+	return parseThreadPage(out, g.responseCap)
 }
 
 // fetchAllThreads reads every page, refusing a PR with more than
@@ -148,7 +149,7 @@ func (g *GitHub) fetchBodies(ctx context.Context, ids []string) ([]thread, error
 	if err != nil {
 		return nil, err
 	}
-	data, err := graphqlData(out)
+	data, err := graphqlData(out, g.responseCap)
 	if err != nil {
 		return nil, err
 	}
@@ -189,8 +190,8 @@ func (g *GitHub) graphql(ctx context.Context, query string, variables map[string
 
 // graphqlData checks a whole GraphQL response and returns its data object. A
 // response that carries errors is a failure as a whole, even with data.
-func graphqlData(out []byte) (strictjson.Object, error) {
-	if len(out) > maxResponseBytes {
+func graphqlData(out []byte, responseCap int) (strictjson.Object, error) {
+	if len(out) > responseCap {
 		return strictjson.Object{}, rejected("response size")
 	}
 	root, err := strictjson.ParseObject(out)
@@ -203,8 +204,8 @@ func graphqlData(out []byte) (strictjson.Object, error) {
 	return memberObject(root, "data")
 }
 
-func parseThreadPage(out []byte) (threadPage, error) {
-	data, err := graphqlData(out)
+func parseThreadPage(out []byte, responseCap int) (threadPage, error) {
+	data, err := graphqlData(out, responseCap)
 	if err != nil {
 		return threadPage{}, err
 	}

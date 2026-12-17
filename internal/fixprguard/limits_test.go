@@ -328,7 +328,7 @@ func TestInteractionStateText(t *testing.T) {
 // InteractionLimits itself returns no error, so this checks the stage.
 func TestLimitsStageErrors(t *testing.T) {
 	t.Parallel()
-	_, failure := parseLimitsResponse([]byte(limitsOK(limitsNow, `null`)))
+	_, failure := parseLimitsResponse([]byte(limitsOK(limitsNow, `null`)), maxResponseBytes)
 	if failure == nil || !errors.Is(failure, ErrResponseRejected) {
 		t.Errorf("parseLimitsResponse = %v, want ErrResponseRejected", failure)
 	}

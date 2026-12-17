@@ -110,7 +110,7 @@ func (g *GitHub) relayPRConditions(ctx context.Context, arg RelayPRArg) (relayPR
 	if err != nil {
 		return relayPR{}, ghFailure("pr view", err)
 	}
-	if len(out) > maxResponseBytes {
+	if len(out) > g.responseCap {
 		return relayPR{}, rejected("response size")
 	}
 	obj, err := strictjson.ParseObject(out)

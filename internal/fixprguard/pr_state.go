@@ -49,7 +49,7 @@ func ExpectedBaseHead(sha string) (BaseHead, error) {
 
 // ReadBaseHead reads head.sha of the PR once.
 //
-// Contract: the response is untrusted. It must be within maxResponseBytes and
+// Contract: the response is untrusted. It must be within the response cap of g and
 // one strict JSON object whose head object has exactly one sha member of 40
 // lowercase hex characters; no other member is read, and nothing of a
 // rejected response reaches the result. A failed gh call (a timeout included)
@@ -75,7 +75,7 @@ func (g *GitHub) ReadBaseHead(ctx context.Context, pr PRNumber) BaseHead {
 		}
 		return failedBaseHead(BaseHeadCallFailed)
 	}
-	if len(out) > maxResponseBytes {
+	if len(out) > g.responseCap {
 		return failedBaseHead(BaseHeadRejected)
 	}
 	sha, ok := pullHeadSHA(out)

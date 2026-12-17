@@ -292,7 +292,7 @@ func mustPR(t testing.TB) PRNumber {
 // is shown and names the thread with.
 func testFingerprint(t testing.TB, th testThread) Fingerprint {
 	t.Helper()
-	parsed, err := parseThreadPage([]byte(stageOneResponse(t, []testThread{th}, false, "")))
+	parsed, err := parseThreadPage([]byte(stageOneResponse(t, []testThread{th}, false, "")), maxResponseBytes)
 	if err != nil || len(parsed.threads) != 1 {
 		t.Fatalf("parse test thread: %v", err)
 	}

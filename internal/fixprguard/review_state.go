@@ -612,7 +612,7 @@ func (r *reviewReader) readUser(ctx context.Context) (string, *reviewError) {
 	if err != nil {
 		return "", callFailure(err)
 	}
-	if len(out) > maxResponseBytes {
+	if len(out) > r.g.responseCap {
 		return "", failReview(UnreadableLimit)
 	}
 	obj, err := strictjson.ParseObject(out)
@@ -647,7 +647,7 @@ func (r *reviewReader) restGet(ctx context.Context, path string) ([]byte, *revie
 	if err != nil {
 		return nil, callFailure(err)
 	}
-	if len(out) > maxResponseBytes {
+	if len(out) > r.g.responseCap {
 		return nil, failReview(UnreadableLimit)
 	}
 	status, headers, body, ok := splitIncluded(out)
@@ -911,10 +911,10 @@ func (r *reviewReader) readRuns(ctx context.Context, profile ReviewProfile, revi
 		if err != nil {
 			return nil, nil, callFailure(err)
 		}
-		if len(out) > maxResponseBytes {
+		if len(out) > r.g.responseCap {
 			return nil, nil, failReview(UnreadableLimit)
 		}
-		page, err := parseCommitsPage(out, r.head, reviewer.String(), wantCheckName)
+		page, err := parseCommitsPage(out, r.g.responseCap, r.head, reviewer.String(), wantCheckName)
 		if err != nil {
 			return nil, nil, parseFailure(err)
 		}
@@ -939,8 +939,8 @@ func (r *reviewReader) readRuns(ctx context.Context, profile ReviewProfile, revi
 // parseCommitsPage checks one page of reviewCommitsQuery. A check suite of
 // another App is skipped without reading its runs. A page that holds more
 // suites or runs than the query's page size (hasNextPage) is over a limit.
-func parseCommitsPage(out []byte, wantHead, reviewer, wantCheckName string) (commitsPage, error) {
-	data, err := graphqlData(out)
+func parseCommitsPage(out []byte, responseCap int, wantHead, reviewer, wantCheckName string) (commitsPage, error) {
+	data, err := graphqlData(out, responseCap)
 	if err != nil {
 		return commitsPage{}, err
 	}

@@ -204,7 +204,7 @@ func (g *GitHub) readInteractionLimits(ctx context.Context, pr PRNumber) (time.T
 	if err != nil {
 		return time.Time{}, limitsResponse{}, limitsCallFailure(err)
 	}
-	resp, failure := parseLimitsResponse(out)
+	resp, failure := parseLimitsResponse(out, g.responseCap)
 	if failure != nil {
 		return time.Time{}, limitsResponse{}, failure
 	}
@@ -245,8 +245,8 @@ func limitsCallFailure(err error) *limitsError {
 
 // parseLimitsResponse checks the --include output of a successful call: the
 // shape, the status, the Date header, then the body.
-func parseLimitsResponse(out []byte) (limitsResponse, *limitsError) {
-	if len(out) > maxResponseBytes {
+func parseLimitsResponse(out []byte, responseCap int) (limitsResponse, *limitsError) {
+	if len(out) > responseCap {
 		return limitsResponse{}, failAt(UnverifiableOutputForm)
 	}
 	status, headers, body, ok := splitIncluded(out)
