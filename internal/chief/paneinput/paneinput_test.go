@@ -136,6 +136,8 @@ func TestOpenCodeModelPattern(t *testing.T) {
 			"{version} OpenCode Go",
 			"DeepSeek V4.1 Flash {version}",
 		} {
+			// String is the routing cell as written, {version} included: chief
+			// shows it as the expected model.
 			m, err := paneinput.ParseOpenCodeModel(s)
 			if err != nil || m.String() != s {
 				t.Errorf("ParseOpenCodeModel(%q) = %q, %v", s, m.String(), err)
@@ -170,6 +172,8 @@ func TestOpenCodeModelPattern(t *testing.T) {
 		{"missing last word", "DeepSeek V4.1 Flash {version} OpenCode Go", "DeepSeek V4.1 Flash 1214 OpenCode", false},
 		{"two spaces after version", "DeepSeek V4.1 Flash {version} OpenCode Go", "DeepSeek V4.1 Flash 1214  OpenCode Go", false},
 		{"empty version word", "DeepSeek V4.1 Flash {version} OpenCode Go", "DeepSeek V4.1 Flash  OpenCode Go", false},
+		{"changed word before", "DeepSeek V4.1 Flash {version} OpenCode Go", "DeepSeek V4.1 Fla5h 1214 OpenCode Go", false},
+		{"changed word after", "DeepSeek V4.1 Flash {version} OpenCode Go", "DeepSeek V4.1 Flash 1214 OpenCode Gx", false},
 		{"extra word before", "DeepSeek V4.1 Flash {version} OpenCode Go", "Big DeepSeek V4.1 Flash 1214 OpenCode Go", false},
 		{"extra word after", "DeepSeek V4.1 Flash {version} OpenCode Go", "DeepSeek V4.1 Flash 1214 OpenCode Go Go", false},
 		{"shorter than the words", "DeepSeek V4.1 Flash {version} OpenCode Go", "DeepSeek Go", false},
