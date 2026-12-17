@@ -127,6 +127,75 @@ func TestOpenCodeModelMatchesWhole(t *testing.T) {
 	}
 }
 
+// TestOpenCodeModelPattern pins the version placeholder: which cells parse as a
+// pattern, which are rejected, and the exact texts a pattern matches.
+func TestOpenCodeModelPattern(t *testing.T) {
+	t.Run("parse", func(t *testing.T) {
+		for _, s := range []string{
+			"DeepSeek V4.1 Flash {version} OpenCode Go",
+			"{version} OpenCode Go",
+			"DeepSeek V4.1 Flash {version}",
+		} {
+			m, err := paneinput.ParseOpenCodeModel(s)
+			if err != nil || m.String() != s {
+				t.Errorf("ParseOpenCodeModel(%q) = %q, %v", s, m.String(), err)
+			}
+		}
+		for _, s := range []string{
+			"DeepSeek {version} Flash {version}",
+			"{version}",
+			"DeepSeek V4.1 Flash {Version} OpenCode Go",
+			"DeepSeek V4.1 Flash {version}x OpenCode Go",
+			"DeepSeek V4.1 Flash x{version} OpenCode Go",
+		} {
+			if _, err := paneinput.ParseOpenCodeModel(s); !errors.Is(err, paneinput.ErrInvalid) {
+				t.Errorf("ParseOpenCodeModel(%q) error = %v, want ErrInvalid", s, err)
+			}
+		}
+	})
+	for _, tc := range []struct {
+		name    string
+		cell    string
+		shown   string
+		matches bool
+	}{
+		{"new version", "DeepSeek V4.1 Flash {version} OpenCode Go", "DeepSeek V4.1 Flash 1214 OpenCode Go", true},
+		{"old version", "DeepSeek V4.1 Flash {version} OpenCode Go", "DeepSeek V4.1 Flash 1017 OpenCode Go", true},
+		{"no version word", "DeepSeek V4.1 Flash {version} OpenCode Go", "DeepSeek V4.1 Flash OpenCode Go", true},
+		{"non-digit word", "DeepSeek V4.1 Flash {version} OpenCode Go", "DeepSeek V4.1 Flash beta OpenCode Go", false},
+		{"full-width digits", "DeepSeek V4.1 Flash {version} OpenCode Go", "DeepSeek V4.1 Flash \uff11\uff12\uff11\uff14 OpenCode Go", false},
+		{"signed digits", "DeepSeek V4.1 Flash {version} OpenCode Go", "DeepSeek V4.1 Flash +1214 OpenCode Go", false},
+		{"two words", "DeepSeek V4.1 Flash {version} OpenCode Go", "DeepSeek V4.1 Flash 1214 1 OpenCode Go", false},
+		{"other word before", "DeepSeek V4.1 Flash {version} OpenCode Go", "DeepSeek V4.1 Pro 1214 OpenCode Go", false},
+		{"missing last word", "DeepSeek V4.1 Flash {version} OpenCode Go", "DeepSeek V4.1 Flash 1214 OpenCode", false},
+		{"two spaces after version", "DeepSeek V4.1 Flash {version} OpenCode Go", "DeepSeek V4.1 Flash 1214  OpenCode Go", false},
+		{"empty version word", "DeepSeek V4.1 Flash {version} OpenCode Go", "DeepSeek V4.1 Flash  OpenCode Go", false},
+		{"extra word before", "DeepSeek V4.1 Flash {version} OpenCode Go", "Big DeepSeek V4.1 Flash 1214 OpenCode Go", false},
+		{"extra word after", "DeepSeek V4.1 Flash {version} OpenCode Go", "DeepSeek V4.1 Flash 1214 OpenCode Go Go", false},
+		{"shorter than the words", "DeepSeek V4.1 Flash {version} OpenCode Go", "DeepSeek Go", false},
+		{"overlap with version", "A B {version} B C", "A B 7 B C", true},
+		{"overlap without version", "A B {version} B C", "A B B C", true},
+		{"overlap shorter", "A B {version} B C", "A B C", false},
+		{"first with version", "{version} Go", "12 Go", true},
+		{"first without version", "{version} Go", "Go", true},
+		{"first leading space", "{version} Go", " Go", false},
+		{"last with version", "Go {version}", "Go 12", true},
+		{"last without version", "Go {version}", "Go", true},
+		{"last trailing space", "Go {version}", "Go ", false},
+		{"name is exact", "DeepSeek V4.1 Flash 1017 OpenCode Go", "DeepSeek V4.1 Flash 1214 OpenCode Go", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, err := paneinput.ParseOpenCodeModel(tc.cell)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := m.Matches(tc.shown); got != tc.matches {
+				t.Errorf("ParseOpenCodeModel(%q).Matches(%q) = %t, want %t", tc.cell, tc.shown, got, tc.matches)
+			}
+		})
+	}
+}
+
 // TestCommandText checks the line each constructor's command types.
 func TestCommandText(t *testing.T) {
 	task := task0088(t)
