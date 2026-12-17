@@ -189,7 +189,7 @@ issue #1427 は、CodeRabbit が Web でレビューした 24 PR（#1322〜#1422
     -   `docs/dev/guides/chief_guide.md` の staff の章。
     -   [ADR-0050](../../dev/adr/0050-fable-partial-review.md) の「結果」の「OpenCode」の項、[ADR-0013](../../dev/adr/0013-review-setup.md) の決定 3 と「結果」、[ADR-0055](../../dev/adr/0055-harness-independent-commands.md) の決定 1、[ADR-0042](../../dev/adr/0042-implementation-model-tiers.md) の、上位モデルのレビューの直しを見るレビューについての記述。
     -   `CLAUDE.md` の「Claude Commands」の、起動できないハーネスでマージの前のクロスチェックが `not run` を記録するという記述。
-    -   `.claude/commands/_lib/cross-check-review.md` の「Entry 5: merge gate」のステップ 3 の `agent-cannot-call` の扱い、`.claude/commands/_lib/harness.md` の「OpenCode Fallback Rules」の 8、`.claude/commands/_lib/harness-antigravity.md` の重い側の merge gate の扱い。
+    -   `.claude/commands/_lib/cross-check-review.md` の「Entry 5: merge gate」のステップ 3 の `agent-cannot-call` の扱い、`.claude/commands/_lib/harness.md` の「OpenCode Fallback Rules」の 8、`.claude/commands/_lib/harness-antigravity.md` の merge gate で起動できないときの扱い（重い側の `Launch` `none` と、`swarm` を宣言していないセッション）。
     -   `.claude/commands/_lib/cross-check-review.md` の起動の手順のステップ 2 の表（マージの前のクロスチェックがそこに来るという記述）と「Record lines」の `agent-cannot-call` の説明。
     -   staff の仕様と手順: `docs/dev/chief_architecture.md` の staff のワークフローの手順、`next` の値、止まる理由、staff が読む入力の記述と、`.claude/commands/staff.md` の止まる理由の表。
     -   送り先の表の行の数を述べる記述: `.claude/commands/_context.md` の「Command routing」の注記と、`docs/dev/guides/chief_guide.md` の同じ記述。
