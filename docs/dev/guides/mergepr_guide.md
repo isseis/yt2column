@@ -47,11 +47,11 @@ make install-mergepr
 
 `$(go env GOPATH)/bin` に `PATH` が通っていることを確認する。ツール自体を変更した PR がマージされたら、`main` を更新してから再インストールする。
 
-**プロトコル番号の照合.** `mergepr` は、すべてのサブコマンドで `--protocol` を必須とし、自分のプロトコル番号（`internal/mergepr` の `Protocol`。現在の番号は `4`）と文字列として照合する。`/mergepr`・`/runpr` の定義は、`mergepr` を呼ぶたびに `--protocol 4` を渡す。番号が違うか渡されないとき、`mergepr` は何も読まず、何も書かずに止まる（7 章）。
+**プロトコル番号の照合.** `mergepr` は、すべてのサブコマンドで `--protocol` を必須とし、自分のプロトコル番号（`internal/mergepr` の `Protocol`。現在の番号は `5`）と文字列として照合する。`/mergepr`・`/runpr` の定義は、`mergepr` を呼ぶたびに `--protocol 5` を渡す。番号が違うか渡されないとき、`mergepr` は何も読まず、何も書かずに止まる（7 章）。
 
 **番号を上げる PR での入れ直し.** `mergepr` の `Protocol` を上げる PR では、その PR の `/runpr` が最初に `mergepr` を呼ぶ前に、利用者がその PR のブランチで再インストールし、マージの直後に `main` から再インストールする。その間、`main` を取り込んでいないほかの worktree の `/mergepr`・`/runpr` は番号の不一致で止まる。途中でほかの PR をマージする必要が生じたら、`main` から再インストールすれば、ほかの worktree は元どおり進める。
 
-**入れ替える前の確かめ.** どの worktree にも準備したままの作業ディレクトリ（`mergepr-*`）と終わっていない `cleanup` がないことを確かめる。新しい `mergepr` は、古い定義が書いた `--protocol` のない `discard`・`cleanup` を拒むので、残っていたら新しい `mergepr` で `mergepr discard --protocol 4 --state <state-file>`（片付けなら `mergepr cleanup --protocol 4 --state <state-file>`）を手で実行する。
+**入れ替える前の確かめ.** どの worktree にも準備したままの作業ディレクトリ（`mergepr-*`）と終わっていない `cleanup` がないことを確かめる。新しい `mergepr` は、古い定義が書いた `--protocol` のない `discard`・`cleanup` を拒むので、残っていたら新しい `mergepr` で `mergepr discard --protocol 5 --state <state-file>`（片付けなら `mergepr cleanup --protocol 5 --state <state-file>`）を手で実行する。
 
 **導入する PR そのもの.** `mergepr` を導入する PR そのものは、まだ `main` にツールが無いため `/mergepr` ではマージできない。`gh pr merge --squash` など、別の手段でマージする。
 
@@ -67,12 +67,11 @@ flowchart TD
     Prepare --> Files[("作業ディレクトリ<br>state.json / log.txt<br>stat.txt / body.txt<br>corrections.txt")]
     Files --> Rejected{"拒否した行が<br>あるか"}
     Rejected -->|"ブランチで直す"| Discard["mergepr discard<br>（止まる）"]
-    Rejected -->|"ない、またはすべて落とす"| Paragraph["mergepr paragraph<br>paragraph.txt を書く"]
-    Paragraph --> Draft["メッセージの下書き<br>（Claude）"]
-    Draft --> Check["mergepr check-body<br>訂正の確かめ"]
-    Check -->|"食い違い"| Draft
-    Check -->|"通る"| Approve{"開発者が承認?"}
-    Approve -->|"修正依頼（(1)(2) で落とすなら paragraph から）"| Paragraph
+    Rejected -->|"ない、またはすべて落とす"| Draft["メッセージの下書き<br>（Claude が件名・要約部・末尾の<br>ファイルを書く）"]
+    Draft --> Build["mergepr build-body<br>部品の形と訂正の確かめ<br>通ったときだけ本文を書く"]
+    Build -->|"食い違い・部品の形の誤り"| Draft
+    Build -->|"通る"| Approve{"開発者が承認?"}
+    Approve -->|"修正依頼"| Draft
     Approve -->|"yes"| Merge["mergepr merge<br>OPEN と base を再確認<br>main を取得し番号を確かめ直す<br>訂正の確かめ<br>PR が加える番号を確かめ直す<br>gh pr merge --squash --body-file<br>--match-head-commit"]
     Merge --> Cleanup["cleanup<br>MERGED と head を確認<br>base を fast-forward<br>ローカル head ブランチを削除"]
     Cleanup --> After["マージの後の照合<br>squash コミットの訂正の行を<br>確かめた本文と比べる"]
@@ -80,7 +79,7 @@ flowchart TD
 
     class Files data
     class Draft,Approve,Rejected process
-    class Prepare,Merge,Cleanup,Paragraph,Check,After,Discard enhanced
+    class Prepare,Merge,Cleanup,Build,After,Discard enhanced
 
     subgraph Legend["Legend"]
         L1[("作業ディレクトリのファイル")]
@@ -95,7 +94,7 @@ flowchart TD
 | 段階 | 実行者 | ネットワーク操作 | 取り消し |
 |---|---|---|---|
 | `prepare` | ツール | `gh pr view`、`git fetch origin`、`main` の取得（`git fetch origin +refs/heads/main:refs/remotes/origin/main`）、`gh repo view`、`gh api graphql`（head の GitHub Actions のチェックの読み取り）、PR が加える番号の確かめ（`git ls-remote origin` と、SHA を指定した `git fetch --no-tags --no-write-fetch-head origin <SHA>...`） | 不要（読み取りのみ） |
-| `paragraph`・`check-body` | ツール | なし（`prepare` が取得した `origin/<base>` を読む） | 不要（`paragraph` は作業ディレクトリに書くだけ） |
+| `build-body` | ツール | なし（`prepare` が取得した `origin/<base>` を読む） | 不要（作業ディレクトリに書くだけ） |
 | 下書き・承認 | Claude と開発者 | なし | 何度でもやり直せる |
 | `merge` | ツール | `gh pr view`、`main` の取得（`prepare` と同じ）、PR が加える番号の確かめ（`prepare` と同じ）、`gh pr merge`、マージの後の照合のための base の取得（`git fetch origin +refs/heads/<base>:refs/remotes/origin/<base>`） | **不可** |
 | `cleanup` | ツール | `git fetch --prune`、`--body-file` のときは `merge` と同じ base の取得 | ローカル操作のみ |
@@ -120,28 +119,29 @@ PR のコミットに受け付けない文字を含む訂正の行（6.5 節）�
 
 ### 5.2 手動で使う
 
-各サブコマンドは単独でも実行できる。どのサブコマンドも `--protocol 4` を位置引数より前に必要とする（3 章）。`paragraph`、`check-body`、`merge`、`cleanup`、`discard` は `state.json` を入力に取るため、位置引数を渡すと usage エラーで止まる。
+各サブコマンドは単独でも実行できる。どのサブコマンドも `--protocol 5` を位置引数より前に必要とする（3 章）。`build-body`、`merge`、`cleanup`、`discard` は `state.json` を入力に取るため、位置引数を渡すと usage エラーで止まる。
 
 ```sh
-mergepr prepare --protocol 4 [PR]
-mergepr paragraph --protocol 4 --state FILE
-mergepr check-body --protocol 4 --state FILE --subject-file FILE --body-file FILE
-mergepr merge --protocol 4 --state FILE --subject-file FILE --body-file FILE
-mergepr cleanup --protocol 4 --state FILE
-mergepr discard --protocol 4 --state FILE
+mergepr prepare --protocol 5 [PR]
+mergepr prepare --protocol 5 --discard-state FILE [PR]
+mergepr build-body --protocol 5 --state FILE --subject-file FILE --summary-file FILE --tail-file FILE
+mergepr build-body --protocol 5 --state FILE --subject-file FILE --summary-file FILE --alt-summary-file FILE --tail-file FILE
+mergepr merge --protocol 5 --state FILE --subject-file FILE --body-file FILE
+mergepr cleanup --protocol 5 --state FILE
+mergepr discard --protocol 5 --state FILE
 ```
 
-`paragraph`、`check-body`、`merge` は、落とす指定（6.5 節）を受け取る。受け付けた行を落とす `--drop <番号>:disputed` と `--drop <番号>:reverted`、拒否した行を落とす `--drop-rejected <コミット ID>:<行番号>` を、それぞれ何度でも渡せる。たとえば次のとおりである。
+`build-body` と `merge` は、落とす指定（6.5 節）を受け取る。受け付けた行を落とす `--drop <番号>:disputed` と `--drop <番号>:reverted`、拒否した行を落とす `--drop-rejected <コミット ID>:<行番号>` を、それぞれ何度でも渡せる。たとえば次のとおりである。
 
 ```sh
-mergepr merge --protocol 4 --state FILE --subject-file FILE --body-file FILE --drop <drop> --drop-rejected <rejected-drop>
+mergepr merge --protocol 5 --state FILE --subject-file FILE --body-file FILE --drop <drop> --drop-rejected <rejected-drop>
 ```
 
 `<drop>` は `1:disputed` のような値、`<rejected-drop>` は 40 桁の小文字の 16 進数のコミット ID と行番号を `:` でつないだ値である。番号は 1 以上の 10 進数で、符号と先頭の `0` を付けない。形の違う値と、同じ行を 2 回指す指定（同じ番号を別の場合で指すものを含む）は、何も読まずに usage エラーで止まる。`prepare`、`cleanup`、`discard` は落とす指定を受け取らない。
 
-#### `prepare [PR]`
+#### `prepare [--discard-state FILE] [PR]`
 
-PR を引数なし（現在のブランチ）、番号、URL のいずれかで指定する。引数はそのまま `gh pr view` に渡す。処理内容は次のとおり。
+PR を引数なし（現在のブランチ）、番号、URL のいずれかで指定する。引数はそのまま `gh pr view` に渡す。`--discard-state FILE` は任意で、前の準備の `state.json` のパスを取る（次の「やり直しの `prepare`」）。処理内容は次のとおり。
 
 1. PR が OPEN であることを確認する。
 2. `git fetch origin` を実行する。
@@ -190,19 +190,58 @@ state: /repo/.git/mergepr-123456/state.json
 git diff origin/<base>...<headOID> -- <path>
 ```
 
-#### `paragraph --state FILE`
+**やり直しの `prepare`.** `--discard-state FILE` を渡すと、引数の解析の後、PR を読む（`gh pr view`）より前に、前の準備を `discard` と同じ確かめで消してから、上の処理を行う。`/runpr` が準備の後に PRE_MERGE のコミットを push したとき、head が動いて準備が使えなくなるので、`discard` と `prepare` を 1 回で行うために使う。
 
-範囲の訂正の行を git から読み直し、落とす指定を当てはめて、訂正のブロック（6.5 節）を作業ディレクトリの `paragraph.txt` に書く。`corrections.txt` は読まない。ネットワークに触れない。書く前に、`state.json` が自分の記録した作業ディレクトリの中にあり、そのディレクトリが `mergepr-` 接頭辞の名前と `prepare` の書いた目印のファイルを持つことを確かめる（`discard` と同じ確かめ）。落とす指定が範囲の外の番号や拒否した行でない行を指すとき、または宣言のない拒否した行があるときは、書かずに止まる（`correction check: `）。
+- 前の準備を消せないとき（`state.json` を読めない、出どころの確かめに通らない、消すのに失敗した）は、PR を読まず、新しい作業ディレクトリを作らずに止まる。誤りの行は `mergepr: cannot discard the previous preparation; nothing was prepared: <理由>` で、`state.json` がないときの理由は `previous state file not found` で始まる。
+- 前の準備を消した後に止まったとき（番号の確かめ、CI など）は、先頭に `mergepr: previous preparation discarded: <dir>` の行が出て、続けて今の `prepare` と同じ行が出る。新しい作業ディレクトリを作った後に止まり、それを消せなかったときは、`mergepr: work directory left: <dir>` の行も出る。
+- 成功のときの出力は今の `prepare` と同じで、前の準備を消したことは出さない。指定がないときは、これらの行は出ない。
+- 止められて結果が分からないときも、同じコマンドを打ち直さない。前の準備はもうないことがあり、打ち直すと前の `state.json` がないことで止まる。
+
+#### `build-body --state FILE --subject-file FILE --summary-file FILE [--alt-summary-file FILE] --tail-file FILE`
+
+承認の質問の前に、件名・要約部・末尾のファイルから本文を組み立て、訂正の確かめ（6.5 節）を通ったときだけ本文のファイルを作業ディレクトリに書く。`--state`・`--subject-file`・`--summary-file`・`--tail-file` は必須で、`--alt-summary-file` は任意である。落とす指定（6.5 節）も受け取る。位置引数は受け取らない。`--summary-file`・`--alt-summary-file`・`--tail-file` と `prepare` の `--discard-state` は、2 回目の指定と空の値を拒み、何も読まずに usage エラーで止まる。ほかのフラグは、今までどおり 2 回目の指定が後の値になる。
+
+**部品の形.** 部品のファイルは、バイト列として次の形だけを受け付ける。形の違うものは直さずに拒む。
+
+| 対象 | 受け付ける形 |
+|---|---|
+| 件名 | `merge` と同じ読み方。ファイルの末尾に続く LF をすべて除いた残りが、空でなく、CR と LF を含まない |
+| 要約部・別の要約部 | 1 行以上の行。各行は LF で終わる（最後の行も）。最初の行と最後の行は空でない。途中の空行（段落の区切り）は受け付ける |
+| 末尾 | 0 バイト、または要約部と同じ形 |
+
+部品はさらに、NUL と CR を含まず、UTF-8 として不正なバイト列を含まず、先頭が BOM でない。部品と件名のパスは、2 つの本文のファイルのどちらとも同じファイルを指してはならず、別の要約部のパスは要約部のパスと同じであってはならない（シンボリックリンクとハードリンクも同じ扱い）。
+
+**本文の組み立て.** 本文は、空でない部品を、要約部、訂正のブロック、末尾の順に、間に空行を 1 つずつ置いてつなげたものである。訂正のブロックが空のとき、末尾が 0 バイトのときは、その部品を置かない。別の要約部を渡したときは、別の要約部で同じ組み立てをもう 1 つの版として作る。
+
+**処理の順序.** 次の順に処理し、どこで止まっても、止まった段までに書いたものは次のとおりである。
+
+1. `state.json` を読み、作業ディレクトリを確かめる（`discard` と同じ確かめ）。ここまでで止まったときは、何も書かず、何も消さない。
+2. 作業ディレクトリの 2 つの本文のファイル（`message-body.txt` と `message-body-alt.txt`）を消す。前の呼び出しの本文は、これ以後のどこで止まっても残らない。消せなかったときは、そのファイルのパスを示して止まる。
+3. 件名と部品のファイルを読み、形を確かめる。
+4. 範囲の訂正の行を git から 1 回だけ読み、落とす指定を当てはめて、期待するブロックを作る。
+5. 版ごとに本文を組み立て、件名と合わせてブロックと照らす（6.5 節の確かめ 4〜7）。食い違った版があれば、残りの版も照らしてから止まる。
+6. 各版の本文のファイルを、すでに何かがある名前には作らない排他の作成で書く。書き込みに失敗したら、この呼び出しが書いたファイルを消して止まる。
+
+本文のファイルは目的の名前に直接書くので、書いている途中でプロセスが殺されると、途中までのファイルが残りうる。そのときは終了コード 0 で終わらないので、呼び出し側はそのパスを使わない。使ってよいのは、終了コード 0 で終わった最後の呼び出しの出力のパスだけである。
+
+出力（成功のとき）は次のとおりである。`alt-body:` の行は、`--alt-summary-file` を渡したときだけ出る。呼び出し側は本文のファイルの名前を組み立てず、`body:` と `alt-body:` のパスを使う。
 
 ```text
-paragraph: 3 line(s) in /repo/.git/mergepr-123456/paragraph.txt
+body: /repo/.git/mergepr-123456/message-body.txt
+alt-body: /repo/.git/mergepr-123456/message-body-alt.txt
+corrections: 3 line(s) checked
 ```
 
-本文は、要約（最後の行の後ろに空行を 1 つ置く）、`paragraph.txt`、`Closes #N` の行とトレーラーを、この順に `cat` で連結して作る。`paragraph.txt` は、空でなければ各行を LF で終えて最後にもう 1 つ LF を足し、空なら 0 バイトなので、どちらでも段落の間に空行がちょうど 1 つ入る。
+止まったときの出力は、止まり方ごとに次のとおりである（対処は 7 章）。誤りの行の前の行は、内容を含まない。
 
-#### `check-body --state FILE --subject-file FILE --body-file FILE`
-
-承認の質問の前に、件名と本文に訂正の確かめ（6.5 節）を行う。ネットワークに触れず、何も書かない。通れば `corrections: <n> line(s) checked` を出して終了コード 0 で終わる。止まれば、理由ごとに 1 行（7 章）を出して終了コード 1 で終わる。
+| 止まり方 | 出力 |
+|---|---|
+| 版の食い違い | 通らなかった版ごとに `mergepr: build-body: <body または alt-body>: does not pass the correction check`、続けて `mergepr: correction check: missing:`・`extra:` などの理由の行 |
+| 部品の形 | 誤りのある部品と理由ごとに `mergepr: body part: <subject・summary・alt-summary・tail>: <理由>`。理由は `output-path`・`same-as-summary`・`empty`・`nul`・`cr`・`invalid-utf8`・`bom`・`no-final-lf`・`leading-empty-line`・`trailing-empty-line` |
+| 件名の形 | 誤りの行が `mergepr: squash subject is not a non-empty single line` |
+| 落とす指定の誤り | `mergepr: correction check: names no line:` と、宣言のない拒否した行ごとの `mergepr: correction rejected:`。版の見出しの行は出ない |
+| 訂正の行を読めない | 誤りの行が `mergepr: correction check: cannot read` で始まる |
+| そのほか | 作業ディレクトリの確かめ、入力のファイルを読めない、本文のファイルを消せない・書けない、usage エラー |
 
 #### `merge --state FILE --subject-file FILE --body-file FILE`
 
@@ -267,10 +306,10 @@ note: main is checked out in another worktree; update it there and remove this w
 `/mergemain` は、PR のブランチに `origin/main` を merge で取り込む判定を、次の 4 つのサブコマンドで行う。PR の番号は位置引数で渡す。`--head-branch`・`--base-head`・`--main` は `mergemain-begin` の出力をそのまま渡し、道具は推し量らない。
 
 ```sh
-mergepr mergemain-begin --protocol 4 <PR>
-mergepr mergemain-merge --protocol 4 --head-branch <head-branch> --base-head <base-head> --main <main-head> <PR>
-mergepr mergemain-restore --protocol 4 --head-branch <head-branch> --base-head <base-head> --main <main-head> <PR>
-mergepr mergemain-push --protocol 4 --base-head <base-head> --main <main-head> <PR>
+mergepr mergemain-begin --protocol 5 <PR>
+mergepr mergemain-merge --protocol 5 --head-branch <head-branch> --base-head <base-head> --main <main-head> <PR>
+mergepr mergemain-restore --protocol 5 --head-branch <head-branch> --base-head <base-head> --main <main-head> <PR>
+mergepr mergemain-push --protocol 5 --base-head <base-head> --main <main-head> <PR>
 ```
 
 PR の番号は 10 進の数字だけ 9 桁までで、先頭に `0` を付けない。形の違う番号は、何も読まずに `premise` の停止として出力する。
@@ -321,7 +360,7 @@ PR の番号は 10 進の数字だけ 9 桁までで、先頭に `0` を付け�
 | プロトコル番号を変えた PR は、`origin/main` の値 + 1 でしかマージしない | `prepare` は CI を待つ前に、`merge` は `gh pr merge` の直前に、`main` を取得し直してから 6.3 節の確かめを行い、食い違うか読めなければ止まる |
 | 定義と版の合わない `mergepr` でマージしない | すべてのサブコマンドが `--protocol` を照合し、合わなければ何も読まず、何も書かずに止まる |
 | `main` に入れる PR が、重なるタスク番号と ADR 番号を持ち込まない | `prepare` は CI を待った後に、`merge` は `gh pr merge` の直前に 6.4 節の確かめを行い、見つけたものがあるか読めなければ止まる |
-| PR のコミットの訂正の行を、欠けも余分もなく、書かれたバイト列のまま squash の本文に入れる | `check-body` は承認の前に、`merge` はプロトコル番号の確かめの後に、6.5 節の訂正の確かめをコミットオブジェクトから求め直して行い、合わないか読めなければ止まる。`merge` は確かめたバイト列だけを GitHub に渡す |
+| PR のコミットの訂正の行を、欠けも余分もなく、書かれたバイト列のまま squash の本文に入れる | `build-body` は承認の前に、`merge` はプロトコル番号の確かめの後に、6.5 節の訂正の確かめをコミットオブジェクトから求め直して行い、合わないか読めなければ止まる。`merge` は確かめたバイト列だけを GitHub に渡す |
 | 受け付けない文字を含む訂正の行を、宣言なしに本文に入れない | 拒否した行は、`--drop-rejected` で落とすと宣言しない限り、訂正の確かめが止まる。拒否した行そのものが本文にあれば、余分な行として止まる |
 | マージされた訂正の行が渡した本文と違えば、それを報告する | マージの後に squash コミットを読み、確かめたバイト列と比べる（6.5 節）。マージは取り消さない |
 
@@ -392,7 +431,7 @@ squash の本文は、PR のコミットメッセージにある編集上の訂�
 Dropped editorial corrections: <a> disputed by a reviewer, <b> reverted on the branch, <c> with rejected characters
 ```
 
-- **訂正の確かめ.** `paragraph` は 1〜3 を、`check-body` と `merge` は 1〜7 を、同じコードで行う。どれも `corrections.txt` や `paragraph.txt` を読み返さず、コミットオブジェクトから求め直す。
+- **訂正の確かめ.** `build-body` と `merge` は 1〜7 を、同じコードで行う。どちらも `corrections.txt` を読み返さず、コミットオブジェクトから求め直す。
   1. 範囲の受け付けた行と拒否した行を求め直す。読めなければ止まる（`correction check: cannot read`）。
   2. 落とす指定を当てはめる。範囲の外の番号、拒否した行を指さない `--drop-rejected`、宣言のない拒否した行があれば止まる。
   3. 期待する訂正のブロックを作る。
@@ -415,18 +454,20 @@ Dropped editorial corrections: <a> disputed by a reviewer, <b> reverted on the b
 | `protocol check: cannot check protocol numbers` | `prepare`、`merge` | 確かめに要るものを読めない（表示された理由を見る） | 下の「番号を読めないとき」 |
 | `number check: N finding(s) on the numbers the PR adds` | `prepare`、`merge` | PR が加える番号に、記録がない・ほかのものが使っている・形が合わないものがある（その前の `mergepr: number check:` の行を見る） | 下の「番号の確かめで止まったとき」 |
 | `number check: cannot check the numbers the PR adds` | `prepare`、`merge` | 確かめに要るものを読めない（続く止める理由の語を見る） | numreserve_guide.md の 2 章の、その理由の語の対処をしてから実行し直す |
-| `correction check: cannot read the correction lines of the PR's commits` | `prepare`、`paragraph`、`check-body`、`merge` | 範囲のコミットやトレーラーを読めない（shallow なリポジトリ、ref を解決できない、git の失敗。続く理由を見る） | 下の「訂正の確かめで止まったとき」 |
-| `correction check: the message does not match the PR's correction lines` | `paragraph`、`check-body`、`merge` | 件名と本文の訂正の行がブロックと合わない、1 つの段落でない、トレーラーの読まれ方が変わる、落とす指定が行を指さない、宣言のない拒否した行がある（その前の `mergepr: correction check:` と `mergepr: correction rejected:` の行を見る） | 下の「訂正の確かめで止まったとき」 |
+| `correction check: cannot read the correction lines of the PR's commits` | `prepare`、`build-body`、`merge` | 範囲のコミットやトレーラーを読めない（shallow なリポジトリ、ref を解決できない、git の失敗。続く理由を見る） | 下の「訂正の確かめで止まったとき」 |
+| `correction check: the message does not match the PR's correction lines` | `build-body`、`merge` | 件名と本文の訂正の行がブロックと合わない、1 つの段落でない、トレーラーの読まれ方が変わる、落とす指定が行を指さない、宣言のない拒否した行がある（その前の `mergepr: correction check:` と `mergepr: correction rejected:` の行を見る。`build-body` では、版ごとに `mergepr: build-body: <版>: does not pass the correction check` の見出しの行が付く） | 下の「訂正の確かめで止まったとき」 |
+| `body part: not of the accepted form` | `build-body` | 要約部・別の要約部・末尾のどれかが、`build-body` の節の部品の形でない（その前の `mergepr: body part: <部品>: <理由>` の行を見る） | 理由の語が示すとおりに部品のファイルを直し、3 つのファイルを書き直して `build-body` をやり直す |
+| `cannot discard the previous preparation; nothing was prepared` | `prepare --discard-state` | 前の `state.json` を読めない、または出どころの確かめに通らない、消せない（`previous state file not found` は渡したパスが違うだけのことがある） | 前の作業ディレクトリがあるかを確かめ、あれば表示された `discard` か、確かめたうえでの手での削除で片付ける |
 | `post-merge check: the merged commit does not carry the body's correction lines` | `merge`、`cleanup` | マージコミットの訂正の行が、渡した本文と違う、またはマージコミットを読めない | 下の「マージの後の照合で食い違ったとき」 |
 | `could not remove the body file`（`note:` の行） | `merge` | `merge` が作った一時ファイルを消せなかった。マージの成否には関わらない | 示されたファイルを自分で消す |
 | `invalid drop` | すべて | `--drop` か `--drop-rejected` の値の形が違う、同じ行を 2 回指している | 5.2 節の形で指定し直す |
 | `PR is not open` | `prepare` | PR がクローズまたはマージ済み | 対象の PR を確認する |
 | `CI checks failed` | `prepare` | `github-actions` のチェックが失敗した、head が動いた（`head-changed`）、応答が読めない（`rejected`・`limit`）、リポジトリを読めない、チェックが現れない・60 分以内に終わらない（`deadline exceeded`）。失敗したジョブの名前と URL または理由コードが続く | 失敗したジョブなら、CI を直して push し、`prepare` からやり直す。`head-changed` なら、そのまま `prepare` からやり直す。`rejected`・`limit`・リポジトリを読めない場合は、`gh auth status` と `gh repo view` を確かめてからやり直す（CI を直しても解消しない）。チェックが現れない・期限超過なら、`ci.yml` が起動したか（base が `main` か、衝突していないか）を確かめる。`github-actions` 以外のチェックの失敗は、この停止の原因ではない |
 | `CI checks failed`（CodeRabbit・Sourcery AI など外部レビュアーのチェックの失敗が原因に見える） | `prepare` | 入れ直していない古い `mergepr` は、`gh pr checks` で外部レビュアーのチェックも待つ | 下の「古い `mergepr` を見分けるとき」 |
-| `squash subject is not a non-empty single line` | `merge` | 件名ファイルが空、または複数行 | 件名ファイルを直して `merge` を再実行する |
-| `PR is not open: state is MERGED` | `merge` | 前回の実行で既にマージされている | 表示された `mergepr cleanup --protocol 4 --state ...` を実行する |
-| `PR base changed after prepare` | `merge` | PR の base が変更された | 表示された `mergepr prepare --protocol 4 <PR>` で、`prepare` からやり直す |
-| `merge PR: ...` | `merge` | head が `prepare` 後に動いた、ブランチ保護に引っかかった、など | head が動いたなら、使えなくなった準備を `mergepr discard --protocol 4 --state ...` で破棄してから `prepare` からやり直す。PR がマージ済みなら表示された `cleanup` を実行する |
+| `squash subject is not a non-empty single line` | `build-body`、`merge` | 件名ファイルが空、または複数行 | 件名ファイルを直して `build-body`（`merge` の場合は `merge`）を再実行する |
+| `PR is not open: state is MERGED` | `merge` | 前回の実行で既にマージされている | 表示された `mergepr cleanup --protocol 5 --state ...` を実行する |
+| `PR base changed after prepare` | `merge` | PR の base が変更された | 表示された `mergepr prepare --protocol 5 <PR>` で、`prepare` からやり直す |
+| `merge PR: ...` | `merge` | head が `prepare` 後に動いた、ブランチ保護に引っかかった、など | head が動いたなら、使えなくなった準備を `mergepr discard --protocol 5 --state ...` で破棄してから `prepare` からやり直す。PR がマージ済みなら表示された `cleanup` を実行する |
 | `PR is not merged` | `cleanup` | まだマージされていない | マージを確認してから再実行する |
 | `switch to <base>: ...` | `cleanup` | 未コミット変更が衝突した、など | 作業ツリーを整理して `cleanup` を再実行する |
 | `fast-forward <base>: ...` | `cleanup` | ローカルの base に `origin` に無いコミットがある | base のコミットを整理して `cleanup` を再実行する |
@@ -445,11 +486,11 @@ git merge-base --is-ancestor <2 つ目に出たコミット> <1 つ目の vcs.re
 
 `up-to-date` が出ないとき、または 1 つ目が `vcs.modified=true` を示したとき（コミットしていない変更を含んだビルド）は、必ず入れ直す（古い場合のほか、ローカルの clone にそのコミットがない場合、PR のブランチから入れた場合も、同じ扱いにする）。つまり、`main` を最新にしてから `make install-mergepr` で入れ直す。1 つ目で `vcs.revision` が出ないとき（git の情報なしでビルドしたとき）も、入れ直す。この確かめは `Protocol` の照合とは別である。この変更は CLI の引数・出力・終了コードを変えないので `Protocol` は上げておらず、古い `mergepr` でも `--protocol` は通る。
 
-**訂正の確かめで止まったとき.** マージしていない。`cannot read` のときは、理由を取り除いてから実行し直す（shallow なリポジトリなら `git fetch --unshallow`）。`prepare` で止まったときは何も作っていないので、`prepare` をやり直す。`paragraph`・`check-body` で止まったときは準備がそのまま使えるので、原因を取り除いてから同じサブコマンドを実行し直す。`merge` で止まったときは、もう一度だけ同じ `merge` を実行し、また止まれば準備を捨てて報告する。食い違いのときは、`mergepr: correction check:` の各行が直す所を示す。`check-body` で止まったなら、本文を `paragraph.txt` から作り直して `check-body` をやり直す。`merge` で止まったなら、表示された `discard` で準備を捨て、本文か落とす指定を直して、承認を聞き直す。拒否した行の宣言がないときは、その行を `--drop-rejected` で落とすか、ブランチでコミットのメッセージを書き直して `prepare` からやり直す。`/runpr` の PRE_MERGE の commit と push の後に `merge` で止まったときは、その commit はブランチに残る。
+**訂正の確かめで止まったとき.** マージしていない。`cannot read` のときは、理由を取り除いてから実行し直す（shallow なリポジトリなら `git fetch --unshallow`）。`prepare` で止まったときは何も作っていないので、`prepare` をやり直す。`build-body` で止まったときは準備がそのまま使えるので、原因を取り除いてから、3 つのファイルを書き直して同じ呼び出しをやり直す。`merge` で止まったときは、もう一度だけ同じ `merge` を実行し、また止まれば準備を捨てて報告する。食い違いのときは、`mergepr: correction check:` の各行が直す所を示す。`build-body` の食い違いなら、要約部か末尾か件名を直して `build-body` をやり直す。`merge` で止まったなら、表示された `discard` で準備を捨て、本文か落とす指定を直して、承認を聞き直す。拒否した行の宣言がないときは、その行を `--drop-rejected` で落とすか、ブランチでコミットのメッセージを書き直して `prepare` からやり直す。`/runpr` の PRE_MERGE の commit と push の後に `merge` で止まったときは、その commit はブランチに残る。
 
 **マージの後の照合で食い違ったとき.** PR はマージ済みなので、準備を捨てず、マージをやり直さない。誤りの前の `mergepr: post-merge check:` の行が、渡した本文にあってマージコミットにない行（`missing:`）と、その逆（`extra:`）を示す。マージは取り消せないので、`git cat-file commit <マージコミット>` で実際の行を確かめ、`main` の履歴を書き換えない直し方（後の PR の本文に記録するなど）を選ぶ。マージコミットを読めなかったとき（`could not read the merged commit`）は、片付けが終わっていれば作業ディレクトリはもうないので、`cleanup` では照合をやり直せない。`origin` に届くようになってから、`git fetch origin <base>` の後に `git cat-file commit <マージコミット>` で、`Editorial correction: ` と `Dropped editorial corrections: ` で始まる行を、承認した本文の同じ行と手で比べる。片付けも止まっていて照合で食い違ったときは、片付けを `cleanup --body-file` でやり直すと照合も繰り返されて同じ誤りで終わる。表示された誤りが `post-merge check:` だけなら片付けは終わっていて、作業ディレクトリはもうないので、`cleanup` をさらにやり直さない。
 
-`merge` の確かめ直しで止まったときは、マージしていない。`origin/main` の取得に失敗したとき（`could not fetch origin/main`）は、準備はそのまま使えるので、`origin` に届くようになってから同じ `merge` を実行し直す。それ以外で止まったときは、表示された `mergepr discard --protocol 4 --state ...` で準備を捨ててから直す。
+`merge` の確かめ直しで止まったときは、マージしていない。`origin/main` の取得に失敗したとき（`could not fetch origin/main`）は、準備はそのまま使えるので、`origin` に届くようになってから同じ `merge` を実行し直す。それ以外で止まったときは、表示された `mergepr discard --protocol 5 --state ...` で準備を捨ててから直す。
 
 **番号が食い違ったとき.** 誤りの文は、食い違った道具ごとに、`origin/main` の値、head の値、期待する値と、番号を変えたコミットを示す。そのコミットがこの PR 自身のものか、ほかのブランチから来たものかを見て、直し方を選ぶ。
 
@@ -464,7 +505,7 @@ head の値が `origin/main` の値と同じ道具があるとき（上げた番
 
 **番号を読めないとき.** 表示された理由に応じて直す。shallow なリポジトリなら `git fetch --unshallow` を実行する。`main` の取得に失敗したなら、ネットワークと `origin` を確かめてから、止まったサブコマンド（`prepare` か `merge`）を同じ引数で実行し直す。読めない宣言の行なら、表示されたファイルの行を `const Protocol = <整数>` の形に直す。PR の base が `main` でないなら、番号を変えるコミットは `main` を base にした PR でマージする。
 
-**番号の確かめで止まったとき.** `merge` で止まったときは、マージしていない。確かめに要るものを読めず、止める理由が `network-or-github` のときは、準備はそのまま使えるので、`origin` に届くようになってから同じ `merge` を実行し直す。それ以外は、準備を `mergepr discard --protocol 4 --state ...` で捨ててから、見つけたものの種類ごとに直す。
+**番号の確かめで止まったとき.** `merge` で止まったときは、マージしていない。確かめに要るものを読めず、止める理由が `network-or-github` のときは、準備はそのまま使えるので、`origin` に届くようになってから同じ `merge` を実行し直す。それ以外は、準備を `mergepr discard --protocol 5 --state ...` で捨ててから、見つけたものの種類ごとに直す。
 
 - **ADR 番号（`unreserved`・`in-use-on-main`・`on-other-branch`）.** PR のブランチの作業ツリーで `numreserve adr` を実行して新しい番号を決め、[adr.md](../conventions/adr.md) の「Taking in `main`」の手順 2 と同じ形で付け替える。commit して push し、マージをやり直す。
 - **タスク番号（`unreserved`・`in-use-on-main`・`on-other-branch`）.** 番号はブランチ名にも入り、`chief` はブランチ名とディレクトリ名が一致することを求める。開いている PR の head ブランチの名前は変えられないので、`numreserve task` で新しい番号を決め、新しいブランチと PR で作り直す。止まった PR は閉じる。`/runpr` がマージの直前に積んだ記録の commit（文書の `approved` など）は、マージされない PR に残り、作り直した PR には引き継がれない。作り直した PR で `/runpr` を実行し、承認を記録し直す。

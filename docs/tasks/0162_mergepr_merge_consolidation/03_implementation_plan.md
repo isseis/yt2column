@@ -219,12 +219,12 @@ CLI とプロトコル番号は変えない（1.2 の 1 つ目の決定）。文
 
 **変更するファイル:** `internal/mergepr/mergepr.go`、`.claude/commands/mergepr.md`、`.claude/commands/runpr.md`（`--protocol` の値だけ）、`.claude/commands/mergemain.md`、`docs/dev/guides/mergepr_guide.md`、`cmd/mergepr/docs_test.go`
 
--   [ ] `git fetch origin main` の後、`Protocol` を `origin/main` の値 + 1 にし、`mergepr` の `--protocol` を書くすべての文書の値を同じ値にする（AC-15）。
--   [ ] `mergepr_guide.md:50` の文の中の「現在の番号は `4`」も、同じ値に直す。この行は `--protocol` の形でないので、`cmd/mergepr/docs_test.go` の `TestDocumentedProtocolMatches` は見ない。
--   [ ] `mergepr.md` のステップ 1〜4 を、設計 3.8.1 のとおり切り替える。部品のファイルの名前、書き込みを先の応答で終えること、件名の確かめと `build-body` を並べて呼ぶこと、止まり方の区別（設計 4.3）、`merge` には最後に通った `build-body` の `body:` のパスを渡すこと、を書く。
--   [ ] `mergemain.md` は `--protocol` の値だけを直す（設計 3.8.3）。
--   [ ] `mergepr_guide.md` を設計 3.9 の箇所のとおり直す。`build-body` の節の例の出力と止まる理由の行は、ステップ 2-1 で足した出力の関数と `printError`、およびそのテスト（`TestPrintBuiltBody`・`TestPrintErrorBodyPart`・`TestPrintErrorReprepare`）の期待値と照らして書く（エージェントは `mergepr` をビルドも実行もしない）。新しい 4 つのフラグが 2 回目の指定と空の値を拒むことも書く。
--   [ ] `docs_test.go` の `definitionCalls` の `mergepr.md` の行を `prepare`・`build-body`・`merge`・`cleanup`・`discard` にし、`placeholderValues` に `<summary-file>`・`<alt-summary-file>`・`<tail-file>` を足す（設計 3.11）。
+-   [x] `git fetch origin main` の後、`Protocol` を `origin/main` の値 + 1 にし、`mergepr` の `--protocol` を書くすべての文書の値を同じ値にする（AC-15）。
+-   [x] `mergepr_guide.md:50` の文の中の「現在の番号は `4`」も、同じ値に直す。この行は `--protocol` の形でないので、`cmd/mergepr/docs_test.go` の `TestDocumentedProtocolMatches` は見ない。
+-   [x] `mergepr.md` のステップ 1〜4 を、設計 3.8.1 のとおり切り替える。部品のファイルの名前、書き込みを先の応答で終えること、件名の確かめと `build-body` を並べて呼ぶこと、止まり方の区別（設計 4.3）、`merge` には最後に通った `build-body` の `body:` のパスを渡すこと、を書く。
+-   [x] `mergemain.md` は `--protocol` の値だけを直す（設計 3.8.3）。
+-   [x] `mergepr_guide.md` を設計 3.9 の箇所のとおり直す。`build-body` の節の例の出力と止まる理由の行は、ステップ 2-1 で足した出力の関数と `printError`、およびそのテスト（`TestPrintBuiltBody`・`TestPrintErrorBodyPart`・`TestPrintErrorReprepare`）の期待値と照らして書く（エージェントは `mergepr` をビルドも実行もしない）。新しい 4 つのフラグが 2 回目の指定と空の値を拒むことも書く。
+-   [x] `docs_test.go` の `definitionCalls` の `mergepr.md` の行を `prepare`・`build-body`・`merge`・`cleanup`・`discard` にし、`placeholderValues` に `<summary-file>`・`<alt-summary-file>`・`<tail-file>` を足す（設計 3.11）。
 
 **完了の条件:** `make test` と `make doc-guard` が通る。`mergepr.md` と `mergepr_guide.md` は `paragraph` も `check-body` も呼ばない。
 

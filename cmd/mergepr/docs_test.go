@@ -37,7 +37,7 @@ const settingsPath = ".claude/settings.json"
 // as agreeing because the calls left pass. runpr.md merges through mergepr.md
 // step 4, so it calls merge only through that definition.
 var definitionCalls = map[string][]string{
-	".claude/commands/mergepr.md": {"prepare", "paragraph", "check-body", "merge", "cleanup", "discard"},
+	".claude/commands/mergepr.md": {"prepare", "build-body", "merge", "cleanup", "discard"},
 	".claude/commands/runpr.md":   {"prepare", "paragraph", "check-body", "cleanup", "discard"},
 	mergemainDocPath:              {"mergemain-begin", "mergemain-merge", "mergemain-restore", "mergemain-push"},
 }
@@ -108,6 +108,11 @@ var placeholderValues = map[string]string{
 	"<state-file>":   "/repo/.git/mergepr-1/state.json",
 	"<subject-file>": "/repo/.git/mergepr-1/subject.txt",
 	"<body-file>":    "/repo/.git/mergepr-1/body.txt",
+	// build-body takes the three parts the definitions write; the alternative
+	// summary is its own value so a call never passes one file twice.
+	"<summary-file>":     "/repo/.git/mergepr-1/summary.txt",
+	"<alt-summary-file>": "/repo/.git/mergepr-1/summary-alt.txt",
+	"<tail-file>":        "/repo/.git/mergepr-1/tail.txt",
 	// <drop> and <rejected-drop> stand for one value each, so a call writes
 	// each at most once: the same value twice is a duplicate drop.
 	"<drop>":          "1:disputed",

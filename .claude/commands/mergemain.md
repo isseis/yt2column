@@ -136,7 +136,7 @@ applied to each, and a short summary of the resolution for step 10.
    Run as a standalone command:
 
    ```bash
-   mergepr mergemain-begin --protocol 4 <PR>
+   mergepr mergemain-begin --protocol 5 <PR>
    ```
 
    Inspect line 1 (`status:`):
@@ -159,7 +159,7 @@ applied to each, and a short summary of the resolution for step 10.
    Run as a standalone command, passing the exact values printed by step 2:
 
    ```bash
-   mergepr mergemain-merge --protocol 4 --head-branch <head-branch> --base-head <base-head> --main <main-head> <PR>
+   mergepr mergemain-merge --protocol 5 --head-branch <head-branch> --base-head <base-head> --main <main-head> <PR>
    ```
 
    Inspect line 1 (`status:`):
@@ -306,7 +306,7 @@ applied to each, and a short summary of the resolution for step 10.
    Run as a standalone command:
 
    ```bash
-   mergepr mergemain-push --protocol 4 --base-head <base-head> --main <main-head> <PR>
+   mergepr mergemain-push --protocol 5 --base-head <base-head> --main <main-head> <PR>
    ```
 
    Inspect line 1 (`status:`):
@@ -328,7 +328,7 @@ applied to each, and a short summary of the resolution for step 10.
    auto mode included):
 
    ```bash
-   mergepr mergemain-restore --protocol 4 --head-branch <head-branch> --base-head <base-head> --main <main-head> <PR>
+   mergepr mergemain-restore --protocol 5 --head-branch <head-branch> --base-head <base-head> --main <main-head> <PR>
    ```
 
    - If `status: ok` and `base_head` equals `<base-head>`: return to step 10
