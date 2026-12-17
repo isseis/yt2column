@@ -4,10 +4,10 @@
 
 | Item | Value |
 |---|---|
-| Status | `draft` |
+| Status | `approved` |
 | Created | 2026-12-16 |
-| Review date | - |
-| Reviewer | - |
+| Review date | 2026-12-17 |
+| Reviewer | isseis |
 | Comments | - |
 
 ## 1. 実装の概要 (Implementation Overview)
@@ -415,3 +415,7 @@ Diff record (AC-30):
 -   本書の承認の後、`/runplan 0162` で PR-1 を実装し、PR を開く。
 -   PR-2 の `/runpr` の前に、利用者が PR-2 のブランチから `mergepr` を入れ直し、マージの直後に `main` から入れ直す（3.2）。
 -   タスクの最後の PR のマージの後、issue #1383 は開いたまま残るので、`/runpr` の案内に従って閉じる。
+
+## 変更履歴
+
+- 2026-12-17 承認（isseis、#1430）
