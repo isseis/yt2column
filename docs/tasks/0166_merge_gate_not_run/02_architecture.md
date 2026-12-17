@@ -26,7 +26,7 @@
 
 ### 1.2. 設計の際に決めたこと（2026-12-17）
 
--   **H-01 の確かめの結果:** 0〜8 秒の `unavailable` は Antigravity の軽い側が書いた。手元に残る Antigravity の記録（`~/.gemini/antigravity-cli/brain/<会話>/.system_generated/logs/transcript.jsonl`）を、記録の commit と突き合わせた。
+-   **H-01 の確かめの結果:** 突き合わせた 0〜8 秒の `unavailable` の記録は、Antigravity の軽い側が書いた。手元に残る Antigravity の記録（`~/.gemini/antigravity-cli/brain/<会話>/.system_generated/logs/transcript.jsonl`）を、記録の commit と突き合わせた。
     -   #1351 の PR を開く前の記録（`unavailable; 0s`、commit `070b89731`）は、Antigravity の `/runplan 0149` のセッションが書いた。
     -   #1352 のマージの前のクロスチェックの記録（`unavailable; 2s`、commit `47b507f177` と `b05c5fb5bf`）は、Antigravity の `/runpr 1352` のセッションが書いた。そのセッションでは、軽い側の `swarm`（`claude-opus-5-5-high`）のワーカーの起動が 2 回とも `RESOURCE_EXHAUSTED (code 429): Third-party quota reached`（リセットまで約 81 時間）で失敗していた。
     -   `unavailable; 8s` の記録も、Antigravity の `/runpr 1352` と `/runplan 0141` のセッションの記録に現れた。
@@ -167,7 +167,7 @@ flowchart LR
 | `.claude/commands/runpr.md` | 変更 | 「Merge gate」に起動の確かめの項目を足し、止まるときの報告の形を決める。「Back」の記録して進む文と、マージの質問の要約の種類 17 の添え書き（3.2 節）を改める | F-001・F-002・AC-18 |
 | `.claude/commands/_lib/cross-check-review.md` | 変更 | Entry 5 のステップ 3 で起動できないと分かったときは、記録せずに呼び出し元へ返す。起動の手順のステップ 2 の表と「Record lines」の `agent-cannot-call` の説明を改める | AC-06・AC-17 |
 | `.claude/commands/_lib/harness.md` | 変更 | 「OpenCode Fallback Rules」の 8 に、マージの前のクロスチェックでは記録せずに止まることを書く | AC-17 |
-| `.claude/commands/_lib/harness-antigravity.md` | 変更 | マージの前のクロスチェックで起動できないときの扱いを、記録せずに止まる形に改める。重い側の `Launch` `none` の段落と、`swarm` を宣言していないセッションの規則（8 節の `pinned-worker` のステップ 1。軽い側にも当たる）の両方である。PR を作る前の部分レビューと merge の後の確認では、今のとおり `not run agent-cannot-call` を記録する | AC-06・AC-17 |
+| `.claude/commands/_lib/harness-antigravity.md` | 変更 | マージの前のクロスチェックで起動できないときの扱いを、記録せずに止まる形に改める。重い側の `Launch` `none` の段落と、`swarm` を宣言していないセッションの規則（8 節の `pinned-worker` のステップ 1。軽い側にも当たる）の両方である。それ以外は変えない。重い側の PR を作る前の部分レビューは今のとおり受け渡しで止まり（`harness-antigravity.md` の重い側の段落と `cross-check-review.md` の「The handoff stop」）、`not run agent-cannot-call` を記録するのは、軽い側の PR を作る前の部分レビュー、merge check の git の失敗の代わりに走る standalone path、merge の後の確認で今のとおりである | AC-06・AC-17 |
 | `.claude/commands/_context.md` | 変更 | 送り先の表に `runpr-merge-gate` の行を足し、注記の行の数を 14 にする。「Harness model mapping」の前文の読み手に staff のツールを足す | AC-09・AC-17 |
 | `internal/harnessmapping`（新規） | 新規 | 「Harness model mapping」の読み取りと検査。`internal/decide/harness_mapping.go` から移す | AC-10 |
 | `internal/decide/harness_mapping.go` | 変更 | 表の読み取りを `internal/harnessmapping` に移す。ほかの表の読み取りも使う補助とパターンの集め方は判定のツールに残す（3.7 節） | - |
@@ -185,7 +185,7 @@ flowchart LR
 | `docs/dev/chief_architecture.md` | 変更 | staff のワークフローの手順・結果・止まる理由・読む入力。依頼の始めの記録の `command`（6.4.1 節）を「手順のコマンドの名前」とし、6.4.3 節の表で `step`（`fixpr`・`runpr`・`runpr_merge_gate`）と `command`（`fixpr`・`runpr`）の値を分ける。runpr の手順の `command` は `runpr` である（`internal/chief/staff_records.go:760-762`）。表の行を読むテスト（`internal/chief/staff_doc_test.go`）も合わせる | AC-17 |
 | `docs/dev/guides/chief_guide.md` | 変更 | 2 章のプロトコル番号の表、staff の章、送り先の表の行の数、入れ直しの案内（3.6 節） | AC-17 |
 | `docs/dev/guides/review_system.md` | 変更 | 起動できない文脈でのマージの前のクロスチェックの扱い | AC-17 |
-| ADR-0013・ADR-0042・ADR-0050・ADR-0055 | 変更 | 要件定義書の AC-17 が挙げる記述。ADR-0050 の決定 10 の「食い違い」の項を、PR-1 で除く | AC-17 |
+| ADR-0013・ADR-0042・ADR-0050・ADR-0055 | 変更 | 要件定義書の AC-17 が挙げる記述。マージの前のクロスチェックの「食い違い」の項（ADR-0013・ADR-0042・ADR-0050 の決定 10・ADR-0055）を、PR-1 で除く | AC-17 |
 | ADR-0058 | 変更 | 決定 10（この PR）。決定 3 のワークフローの手順を述べる記述と、決定 10 の「食い違い」の項（PR-2） | AC-17 |
 | `docs/translation_glossary.md` | 変更 | 「起動できない文脈」「Claude Code の runpr の手順」を足し、「runpr のワークフロー」を改める | AC-17 |
 
@@ -230,7 +230,7 @@ sequenceDiagram
     2.  役割の行: 手順 2 の COMMAND から「The PR kind」で求めた役割（`cross-check` か `cross-check-light`）について、作業ツリーの `_context.md` の「Harness model mapping」のそのハーネスの行。
     3.  アダプタの起動の条件: セッションのアダプタ（`_lib/harness-<harness>.md`）と `_lib/harness.md` の「OpenCode Fallback Rules」が、この文脈ではワーカーを起動できないと定める条件。今は `harness-antigravity.md` の、入れ子の起動を禁じる規則と `swarm` を宣言していないセッションの規則、「OpenCode Fallback Rules」の 8（`pinned-worker` を使えない）である。
 -   **起動できない文脈:** 次のどれかに当たるとき。`_lib/cross-check-review.md` の起動の手順のステップ 2 の表の 2 行と同じ区分である。
-    -   その役割の行がない（今は OpenCode の両方の役割）。
+    -   表を読めたうえで、その役割の行がない（今は OpenCode の両方の役割）。表を読めないときは 4.1 節のとおり止まる。
     -   行の `Launch` が `none`（今は Antigravity の重い側）。
     -   アダプタの起動の条件に当たる。
 -   **止まるときにすること:** 記録の commit、push、`fixprguard review-begin` の呼び出し、マージの質問、PR の説明・スレッド・コメントへの書き込みを、どれも行わない（AC-01）。3.2 節の報告を出して `/runpr` を終える。
@@ -363,7 +363,7 @@ func NewStaffRunpr(pr fixprguard.PRNumber, route RouteKey) (Command, error)
 -   **送信の規則:** 0149 の送信の手順をそのまま当てる（AC-13）。pane を空にしてモデルと effort を確かめること、送る前の待ち受け、人の入力の確かめ、送れたかが分からない送信、送り先の pane の選び方である。起動の後に定義が変わっていないこと、worktree に変更がないことのガードも当てる。送る入力は `/clear`・`/model opus`・`/effort medium`・staff の `/runpr` で、0149 の AC-13 の範囲を超えない。
 -   **送り先の pane:** 送り先の行のエージェント（Claude Code）の pane を、今の `destination`（`internal/chief/staff.go:1143-1154`）で選ぶ。staff の pane は候補に入らない。ちょうど 1 つでないときは `no_pane` で止まり、詳細を `merge_gate_pane_ambiguous` とする。`staff.md` の止まった理由の表の `no_pane` の行には、「詳細が `merge_gate_pane_ambiguous` のときは、Claude Code で `/runpr <PR>` を走らせてもよい」という人への案内を、どの `no_pane` でも同じ文として足す（AC-14）。staff の定義は詳細の値で振る舞いを選ばない（`staff.md` の規則 2）。詳細は人に示す値のままで、`chief_architecture.md` の `定義の使い方` も `示す` のままとする。
 -   **時間切れ:** 240 分を超えると、今の時間切れと同じく `timeout` で止まり、staff 稼働中と終わりのない依頼の記録を残す（0149 の AC-04）。Claude Code の `/runpr` は見張られないまま続き、人が `staff-release` で解く。
--   **記録と表示:** 依頼の記録の `step` に `runpr_merge_gate`、終わりの記録の結果に `no_threads_unasked` を足す（AC-15）。staff の pane の表示は手順の名前を示すので、runpr の手順と見分けられる。`no_threads_unasked` の終わりの記録があれば、なぜ Claude Code へ送ったかは記録から説明できる。止まった OpenCode の `/runpr` 自身は git にも GitHub にも跡を残さない（AC-01）。#1433 の測定で止まった回数を数えるときは、この終わりの記録のうち、次の手順が `runpr_merge_gate` のものを数える。`fixpr` の手順の終わりの記録も `no_threads_unasked` になりうるので、それは数えない。数には、CI の失敗など、F-001 でない理由で質問をせずに止まった `/runpr` も入る（5.4 節）。
+-   **記録と表示:** 依頼の記録の `step` に `runpr_merge_gate`、終わりの記録の結果に `no_threads_unasked` を足す（AC-15）。staff の pane の表示は手順の名前を示すので、runpr の手順と見分けられる。`no_threads_unasked` の終わりの記録があれば、なぜ Claude Code へ送ったかは記録から説明できる。止まった OpenCode の `/runpr` 自身は git にも GitHub にも跡を残さない（AC-01）。#1433 の測定で止まった回数を数えるときは、この終わりの記録のうち、次の手順が `runpr_merge_gate` のものを数える。`fixpr` の手順の終わりの記録も `no_threads_unasked` になりうるので、それは数えない。数には、CI の失敗など、F-001 でない理由で質問をせずに止まった `/runpr` も入る（5.4 節）。一方で、同じ依頼の間に質問があった後に F-001 で止まった `/runpr`（`runpr_no_merge` で終わる）と、chief が送ったか人が打った `/runpr` は数に入らない。そのため、この数は止まった回数の上限でも下限でもない目安である。chief は起動の時に、走っている run のもの以外で 14 日より古い終わった記録を消す（`internal/chief/staff_records.go:1326-1344`）ので、数えるのはその前に行う。
 -   **プロトコル番号:** `staff-next` の出力に新しい手順の名前と詳細が加わるので、chief のプロトコル番号を `main` の値 + 1 にする（CLAUDE.md の「Protocol numbers」）。
 -   **入れ直しの間:** 送り先の表の行と chief の読み取りは同じ PR に入れる（8 章）。マージの後、利用者が chief のツールを入れ直すまで、chief と staff は表を読めずに何も送らない。0149 で staff の行を足したときと同じく、この間を受け入れる（要件定義書 4.4 節）。`chief_guide.md` の入れ直しの案内には、次の 2 つを書く。
     -   入れ直す前に、動いている staff のワークフローを終えるか解く。入れ直した後は、古い `staff.md` の `--protocol` では解けないからである。
@@ -442,10 +442,10 @@ var ErrMapping = errors.New("the Harness model mapping table cannot be read")
 |---|---|
 | 起動の確かめで起動できない文脈 | 記録・push・質問なしで止まる。3.2 節の報告 |
 | Entry 5 のステップ 3 で起動できないと分かった | 同上（3.1.1 節） |
-| 「Harness model mapping」の行を読めない（表が見つからないなど） | 起動の確かめは止めずに項目 2 へ進む。起動できなければ Entry 5 のステップ 3 で記録せずに止まる（3.1.1 節）。Claude Code の `/runpr` を表の読み誤りで止めないためである（AC-05） |
+| 「Harness model mapping」を読めない（表が見つからないなど） | どのハーネスでも、起動の確かめで記録・push・質問なしで止まる。報告は 3.2 節の項目 1 と項目 3 の代わりに、表を読めないことと、表を直してから `/runpr <PR>` を走らせ直すことを書く |
 | `merge-gate` が失敗した、head が違う | 今のとおり起動の確かめを通らず、エスカレーションへ進む（AC-03） |
 
-表を読めないときも見ていない commit は残らない。起動できない文脈なら、Entry 5 のステップ 3 で記録せずに止まるからである。
+表を読めないときは、起動の確かめで止めなくても、Entry 5 のステップ 3 で起動の手順のステップ 2 の表が役割の行を見つけられず、どのハーネスでも記録せずに止まる。そのため、表を読めない作業ツリーでは Claude Code の `/runpr` も進めない。AC-05 の起動できる文脈は、表を読める作業ツリーを前提とする。基準をとる前に止めれば `review-begin` を呼ばずに済み、報告で表を直すよう示せる。「役割の行がない」（起動できない文脈）とは、表を読めたうえで行がないことであり、表を読めないこととは分ける。
 
 ### 4.2. staff の止まる理由
 
@@ -635,7 +635,9 @@ flowchart TD
 
 -   `internal/chief` の送り先の表を読むテストは、`_context.md` の実物の表を読む。行を足すと、14 行を読めることをそのテストが確かめる。
 -   `runpr.md` の NEXT の行の例を読むテスト（`internal/chief/runpr_next_doc_test.go`）は、止まった報告に NEXT の行を足さないので変わらない。
--   `staff.md` の `--protocol` の値と止まった理由の表を読む今のテスト（`internal/chief/staff_doc_test.go`）は、プロトコル番号に合わせる。このテストは表の `stop` の列だけを読み、詳細の値は読まない。`no_pane` の行の案内は文なので、PR のレビューで読んで確かめる。
+-   `staff.md`・`chief.md` の `--protocol` の値と `chief_guide.md` の 2 章の表は、`cmd/chief/docs_test.go`（`TestDocumentedProtocolMatches` と `chief_guide.md` のプロトコル番号の確かめ）が `chief.Protocol` と比べる。テストは変えず、文書の値を合わせる。
+-   `staff.md` の止まった理由の表を読むテスト（`internal/chief/staff_doc_test.go` の `TestStaffDefinitionNamesToolValues`）は表の `stop` の列だけを読み、詳細の値は読まない。`no_pane` の行の案内は文なので、PR のレビューで読んで確かめる。
+-   `chief_architecture.md` の 6.4.3 節の表を読むテスト（`internal/chief/staff_doc_test.go` の `TestStaffRecordNamesDocumented`）は、`手順` の行を `step` と `command` に分けるので、`staffRecordNames` に新しい行のキーを足す（2 章の変更の表）。
 -   `internal/devscripts/decide_launcher_test.go` は、`EXTRACT_PATHS` が判定のツールの依存と一致することを確かめる。
 -   `runpr.md`・`_lib/cross-check-review.md` の文の変更（起動の確かめ、AC-06 の止まり方、AC-18）は、文の意味を確かめるテストを書かず、PR のレビューで読んで確かめる（`manual`）。
 
@@ -657,7 +659,7 @@ flowchart TD
     1.  `runpr.md` の起動の確かめの項目と報告の形、「Back」と種類 17 の添え書き。
     2.  `_lib/cross-check-review.md` の Entry 5 のステップ 3、起動の手順のステップ 2 の表、「Record lines」。
     3.  `_lib/harness.md`・`_lib/harness-antigravity.md`。
-    4.  `review_system.md`・`CLAUDE.md` の「Claude Commands」・ADR-0013・ADR-0042・ADR-0050（決定 10 の「食い違い」の項を除くことを含む）・ADR-0055・用語集のうち `/runpr` の部分。
+    4.  `review_system.md`・`CLAUDE.md` の「Claude Commands」・ADR-0013・ADR-0042・ADR-0050・ADR-0055（4 つの ADR のマージの前のクロスチェックの「食い違い」の項を除くことを含む）・用語集のうち `/runpr` の部分。
 2.  **PR-2: staff の Claude Code の runpr の手順（F-003、AC-17 のうち staff と送り先の表の文書）**
     1.  `internal/harnessmapping` への移動、判定のツールの切り替え、`decide-launcher.sh` の `EXTRACT_PATHS` と依存の一覧のテスト、`package_reference.md`、`CLAUDE.md` の「Declare, don't infer」。移動と `EXTRACT_PATHS` は同じ commit に入れる。
     2.  送り先の表の行と、chief の読み取り、`paneinput` のキー、「Harness model mapping」の前文。
@@ -677,7 +679,7 @@ flowchart TD
 
 | 項目 | 扱い |
 |---|---|
-| H-01 | 確かめた。0〜8 秒の `unavailable` は Antigravity の軽い側が Claude の利用上限で書いた。#1439 を起こした（1.2 節） |
+| H-01 | 確かめた。突き合わせた 0〜8 秒の `unavailable` の記録は、Antigravity の軽い側が書いた（#1352 の記録は Claude の利用上限による。#1353 の記録を書いたセッションは特定していない）。#1439 を起こした（1.2 節） |
 | H-02 | `runpr.md` の「Merge gate」の条件の直後に起動の確かめを置き、ハーネスの判定、役割の行、アダプタの起動の条件だけから決める。基準の後に分かったときも同じ止まり方にする（3.1 節） |
 | H-03 | 判定のツールを呼ばず、依頼の送り先と待ちの記録から決める。要件定義書の AC-10 を改めた。新しいネットワークの操作はない。chief のプロトコル番号を上げる（3.4 節・3.6 節） |
 | H-04 | 行の名前は `runpr-merge-gate`。行と chief の読み取りを同じ PR に入れ、マージの後の入れ直しを案内する（3.3 節・3.6 節） |
