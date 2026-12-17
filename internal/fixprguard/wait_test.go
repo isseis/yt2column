@@ -769,21 +769,40 @@ func TestWaitStateAddElapsed(t *testing.T) {
 	t.Parallel()
 	for _, target := range WaitTargets() {
 		s := NewWaitState(testWaitBinding(t, target, ""), testWaitStart, nil)
-		streaks := s.streaks()
-		running := streaks[len(streaks)-1] // a row streak for a review wait
-		*running = waitStreak{streakOn: true, streakLen: time.Second}
+		last := len(s.streaks()) - 1 // a row streak for a review wait
+		*s.streaks()[last] = waitStreak{streakOn: true, streakLen: time.Second}
 		s.AddElapsed(time.Minute)
 		s.AddElapsed(-time.Hour) // a negative duration is ignored
 		if s.stateElapsed != time.Minute {
 			t.Errorf("target %d: elapsed = %v, want 1m", target, s.stateElapsed)
 		}
-		if *running != (waitStreak{streakOn: true, streakLen: time.Minute + time.Second}) {
-			t.Errorf("target %d: running streak = %+v, want 1m1s", target, *running)
+		// AddElapsed may replace the row slice, so the streaks are read after it.
+		streaks := s.streaks()
+		if *streaks[last] != (waitStreak{streakOn: true, streakLen: time.Minute + time.Second}) {
+			t.Errorf("target %d: running streak = %+v, want 1m1s", target, *streaks[last])
 		}
-		for _, w := range streaks[:len(streaks)-1] {
+		for _, w := range streaks[:last] {
 			if *w != (waitStreak{}) {
 				t.Errorf("target %d: a streak that is not running = %+v, want none", target, *w)
 			}
 		}
+	}
+}
+
+// TestWaitStateAddElapsedCopy checks that AddElapsed on a value copy of a
+// review wait's state leaves the original's row streaks as they were, so the
+// original's token still decodes.
+func TestWaitStateAddElapsedCopy(t *testing.T) {
+	t.Parallel()
+	orig, b := fullWaitState(t, WaitTargetReviews)
+	want := slices.Clone(orig.stateRows)
+	cp := orig
+	cp.AddElapsed(time.Second)
+	if !slices.Equal(orig.stateRows, want) {
+		t.Errorf("original row streaks = %+v, want %+v", orig.stateRows, want)
+	}
+	now := testWaitStart.Add(orig.stateElapsed)
+	if _, err := DecodeWaitState(mustToken(t, orig), b, now); err != nil {
+		t.Errorf("DecodeWaitState of the original's token = %v, want nil", err)
 	}
 }

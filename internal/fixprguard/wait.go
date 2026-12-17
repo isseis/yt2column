@@ -611,6 +611,7 @@ func (s *WaitState) AddElapsed(d time.Duration) {
 	if !s.usable() || d < 0 {
 		return
 	}
+	s.stateRows = slices.Clone(s.stateRows) // a value copy shares the rows; keep each state's own
 	s.stateElapsed += d
 	s.stateSinceList += d
 	for _, w := range s.streaks() {
