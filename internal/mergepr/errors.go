@@ -100,8 +100,9 @@ type CorrectionMismatchError struct {
 	UnknownDrops    []string       // --drop or --drop-rejected values that name no line
 }
 
-// Error counts each reason; a caller prints the lines from the fields.
-func (e *CorrectionMismatchError) Error() string {
+// reasons returns one entry for each kind of reason the error holds, in the
+// order Error lists them.
+func (e *CorrectionMismatchError) reasons() []string {
 	var reasons []string
 	add := func(n int, what string) {
 		if n > 0 {
@@ -118,7 +119,12 @@ func (e *CorrectionMismatchError) Error() string {
 	}
 	add(len(e.Undeclared), "rejected line(s) without --drop-rejected")
 	add(len(e.UnknownDrops), "drop(s) naming no line")
-	return errCorrectionMismatch.Error() + ": " + strings.Join(reasons, "; ")
+	return reasons
+}
+
+// Error counts each reason; a caller prints the lines from the fields.
+func (e *CorrectionMismatchError) Error() string {
+	return errCorrectionMismatch.Error() + ": " + strings.Join(e.reasons(), "; ")
 }
 
 // Unwrap returns errCorrectionMismatch.
@@ -262,3 +268,56 @@ func (e *BodyPartError) Error() string {
 
 // Unwrap returns errInvalidBodyPart.
 func (e *BodyPartError) Unwrap() error { return errInvalidBodyPart }
+
+// BodyVersion names a version of the body build-body writes: the one built
+// from the summary, or the one built from the alternative summary.
+type BodyVersion int
+
+// The versions, in the order a BodyMismatchError lists them. The zero value
+// is no version.
+const (
+	_ BodyVersion = iota
+	VersionBody
+	VersionAltBody
+)
+
+// String returns the word the output shows for the version.
+func (v BodyVersion) String() string {
+	switch v {
+	case VersionBody:
+		return "body"
+	case VersionAltBody:
+		return "alt-body"
+	default:
+		return unknownWord
+	}
+}
+
+// VersionMismatch is one version that failed the correction check and why.
+type VersionMismatch struct {
+	Version  BodyVersion
+	Mismatch *CorrectionMismatchError
+}
+
+// BodyMismatchError lists the versions of the body that did not pass the
+// correction check, in the order body, alt-body. It is not a
+// *CorrectionMismatchError: a caller that reads the drops' own mismatch
+// (a drop that names no line, a rejected line no drop declares) finds that
+// type, and this one only when a built body does not match. Unwrap returns
+// errCorrectionMismatch.
+type BodyMismatchError struct {
+	Versions []VersionMismatch
+}
+
+// Error starts like a CorrectionMismatchError and counts the reasons of each
+// version.
+func (e *BodyMismatchError) Error() string {
+	parts := make([]string, 0, len(e.Versions))
+	for _, v := range e.Versions {
+		parts = append(parts, fmt.Sprintf("%s: %d reason(s)", v.Version, len(v.Mismatch.reasons())))
+	}
+	return errCorrectionMismatch.Error() + ": " + strings.Join(parts, "; ")
+}
+
+// Unwrap returns errCorrectionMismatch.
+func (e *BodyMismatchError) Unwrap() error { return errCorrectionMismatch }

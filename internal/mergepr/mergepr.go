@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -46,6 +47,11 @@ const (
 
 	correctionsFileName = "corrections.txt"
 	paragraphFileName   = "paragraph.txt"
+
+	// The body files build-body writes. The names differ from bodyFileName,
+	// which holds the PR's description.
+	messageBodyFileName    = "message-body.txt"
+	messageAltBodyFileName = "message-body-alt.txt"
 
 	// markerContent is written to markerFileName so removal can tell a directory
 	// Prepare created from one that merely shares its name prefix.
@@ -427,6 +433,231 @@ func (t *Tool) CheckBody(ctx context.Context, statePath, subjectPath, bodyPath s
 		return 0, err
 	}
 	return len(block), nil
+}
+
+// removeFile and createBodyFile are variables only so a test can force a
+// failure of the removal of a body file, or place a link before the exclusive
+// creation; production always uses os.Remove and an exclusive create with
+// fileMode. Contract of createBodyFile: it creates path only when nothing
+// (a symbolic link included) is there, and never follows a link.
+var (
+	removeFile     = os.Remove
+	createBodyFile = func(path string) (*os.File, error) {
+		return os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fileMode) //nolint:gosec // path is a fixed name inside the checked work directory
+	}
+)
+
+// BuildInputs names the files build-body reads. AltSummaryPath is empty when
+// only one version of the body is built.
+type BuildInputs struct {
+	SubjectPath    string
+	SummaryPath    string
+	AltSummaryPath string
+	TailPath       string
+}
+
+// BuiltBody is what BuildBody wrote: the absolute path of each version's body
+// file (AltPath empty when no alternative summary was given) and the number
+// of lines of the correction block.
+type BuiltBody struct {
+	Path    string
+	AltPath string
+	Lines   int
+}
+
+// bodyVersionInput is one version of the body: its summary and the file it
+// is written to.
+type bodyVersionInput struct {
+	version BodyVersion
+	summary []byte
+	path    string
+}
+
+// BuildBody builds each version of the squash body from its parts and the
+// correction block, checks each against the subject, and writes the body
+// files into the prepared work directory only when every version passes.
+// Contract, in this order: it reads the state file and checks the work
+// directory (a stop here reads, writes, and removes nothing); it then
+// removes both body files, so no stop after this point leaves the previous
+// call's body to be used; it reads the subject and the parts and judges
+// their form and paths; it reads the range's correction lines from git once;
+// it checks every version; and it creates the body files exclusively,
+// removing the ones it created if a later one fails. It runs no command but
+// git through the correction reading and touches no network.
+func (t *Tool) BuildBody(ctx context.Context, statePath string, in BuildInputs, drops Drops) (BuiltBody, error) {
+	state, err := loadState(statePath)
+	if err != nil {
+		return BuiltBody{}, err
+	}
+	dir, err := checkWorkDir(state, statePath)
+	if err != nil {
+		return BuiltBody{}, err
+	}
+	bodyPath := filepath.Join(dir, messageBodyFileName)
+	altBodyPath := filepath.Join(dir, messageAltBodyFileName)
+	// The links are found before the body files are removed: a part that is
+	// a hard link to one would otherwise still hold the previous call's body.
+	pathErr := outputPathProblems(in, bodyPath, altBodyPath)
+	if err := removeBodyFiles(bodyPath, altBodyPath); err != nil {
+		return BuiltBody{}, err
+	}
+	if pathErr != nil {
+		return BuiltBody{}, pathErr
+	}
+	subject, err := readSubject(in.SubjectPath)
+	if err != nil {
+		return BuiltBody{}, err
+	}
+	summary, err := readPart("summary", in.SummaryPath)
+	if err != nil {
+		return BuiltBody{}, err
+	}
+	var alt []byte
+	hasAlt := in.AltSummaryPath != ""
+	if hasAlt {
+		if alt, err = readPart("alt-summary", in.AltSummaryPath); err != nil {
+			return BuiltBody{}, err
+		}
+	}
+	tail, err := readPart("tail", in.TailPath)
+	if err != nil {
+		return BuiltBody{}, err
+	}
+	if err := checkBodyPartForms(summary, alt, hasAlt, tail); err != nil {
+		return BuiltBody{}, err
+	}
+	block, err := expectedBlock(ctx, t.corrections, state.BaseRefName, state.HeadRefOID, drops)
+	if err != nil {
+		return BuiltBody{}, err
+	}
+	versions := []bodyVersionInput{{VersionBody, summary, bodyPath}}
+	if hasAlt {
+		versions = append(versions, bodyVersionInput{VersionAltBody, alt, altBodyPath})
+	}
+	bodies := make([][]byte, len(versions))
+	var mismatched BodyMismatchError
+	for i, v := range versions {
+		bodies[i] = assembleBody(v.summary, block, tail)
+		err := checkAgainstBlock(ctx, t.corrections, block, []byte(subject), bodies[i])
+		if mismatch, ok := errors.AsType[*CorrectionMismatchError](err); ok {
+			mismatched.Versions = append(mismatched.Versions, VersionMismatch{Version: v.version, Mismatch: mismatch})
+			continue
+		}
+		if err != nil {
+			// git could not be read: the other versions are not checked.
+			return BuiltBody{}, err
+		}
+	}
+	if len(mismatched.Versions) > 0 {
+		return BuiltBody{}, &mismatched
+	}
+	if err := writeBodyFiles(versions, bodies); err != nil {
+		return BuiltBody{}, err
+	}
+	built := BuiltBody{Path: bodyPath, Lines: len(block)}
+	if hasAlt {
+		built.AltPath = altBodyPath
+	}
+	return built, nil
+}
+
+// readPart reads a part file; name says which part in the error.
+func readPart(name, path string) ([]byte, error) {
+	data, err := os.ReadFile(path) //nolint:gosec // an operator-supplied path
+	if err != nil {
+		return nil, fmt.Errorf("read %s file: %w", name, err)
+	}
+	return data, nil
+}
+
+// removeBodyFiles removes the two body files, skipping one that is not
+// there, and tries both even when the first fails. A failure names each file
+// it could not remove.
+func removeBodyFiles(paths ...string) error {
+	var errs []error
+	for _, path := range paths {
+		if err := removeFile(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, fmt.Errorf("remove previous body file %s: %w", path, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// writeBodyFiles creates each version's file exclusively and writes its body.
+// Contract: when a create or a write fails, it removes the files this call
+// created (by what it created, never by a name that failed to be created
+// because something was already there) and reports each file it could not
+// remove.
+func writeBodyFiles(versions []bodyVersionInput, bodies [][]byte) error {
+	var created []string
+	fail := func(err error) error {
+		errs := []error{err}
+		for _, path := range created {
+			if rmErr := removeFile(path); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
+				errs = append(errs, fmt.Errorf("remove body file %s: %w", path, rmErr))
+			}
+		}
+		return errors.Join(errs...)
+	}
+	for i, v := range versions {
+		f, err := createBodyFile(v.path)
+		if err != nil {
+			return fail(fmt.Errorf("create %s: %w", v.path, err))
+		}
+		created = append(created, v.path)
+		_, werr := f.Write(bodies[i])
+		cerr := f.Close()
+		if err := errors.Join(werr, cerr); err != nil {
+			return fail(fmt.Errorf("write %s: %w", v.path, err))
+		}
+	}
+	return nil
+}
+
+// outputPathProblems returns a *BodyPartError for each of the subject and the
+// parts whose path is one of the two body files, and for an alternative
+// summary whose path is the summary's, or nil. A path is the same by its
+// absolute, cleaned spelling or when os.SameFile says both name one file (a
+// symbolic or hard link, or another spelling on a case-insensitive file
+// system). A path that cannot be statted is not the same here: reading it
+// fails later with the OS's error.
+func outputPathProblems(in BuildInputs, bodyPath, altBodyPath string) error {
+	var problems bodyPartProblems
+	for _, part := range []struct {
+		part BodyPart
+		path string
+	}{{PartSubject, in.SubjectPath}, {PartSummary, in.SummaryPath}, {PartAltSummary, in.AltSummaryPath}, {PartTail, in.TailPath}} {
+		if part.path == "" {
+			continue
+		}
+		if samePath(part.path, bodyPath) || samePath(part.path, altBodyPath) {
+			problems.add(part.part, ReasonOutputPath)
+		}
+	}
+	if in.AltSummaryPath != "" && samePath(in.AltSummaryPath, in.SummaryPath) {
+		problems.add(PartAltSummary, ReasonSameAsSummary)
+	}
+	return problems.err()
+}
+
+// samePath reports whether a and b are the same path by spelling or name the
+// same existing file.
+func samePath(a, b string) bool {
+	if absClean(a) == absClean(b) {
+		return true
+	}
+	infoA, errA := os.Stat(a)
+	infoB, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(infoA, infoB)
+}
+
+// absClean returns the absolute, cleaned form of path, or the cleaned path
+// when the working directory cannot be read.
+func absClean(path string) string {
+	if abs, err := filepath.Abs(path); err == nil {
+		return abs
+	}
+	return filepath.Clean(path)
 }
 
 // workDirBase returns a directory inside the active worktree in which to create
