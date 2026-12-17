@@ -65,7 +65,7 @@ ADR-0013・ADR-0042・ADR-0050・ADR-0055 の決定と「結果」は、要件�
 |---|---|---|
 | `internal/decide/harness_mapping.go:64-231` | `parseHarnessMapping`・`parseMappingRow`・`validateMappingRow`・`validateMappingPattern`、型 `harnessRow`・`harnessMapping`、定数 `roleHigh`・`roleCrossCheck`・`roleCrossCheckLight`・`launchAgent`・`launchNone` | 表の読み取りと検査を `internal/harnessmapping` に移す（ステップ 2-1、設計 3.7） |
 | `internal/decide/harness_mapping.go:233-244` | `highAgentPatterns` | 判定のツールに残し、`Rows` を使う形にする（ステップ 2-1） |
-| `internal/decide/harness_mapping.go:12-47`・`:246-285` | 定数 `minCodeSpanLen`・`asciiPrintableMin`・`asciiPrintableMax`、`mappingTableState`・`tableBefore`・`tableInside`・`tableAfter`、`mappingRowPrefix`・`mappingRowSuffix`・`mappingCellSep`（`:12-47`）と、`isHeadingLine`・`isMappingHeading`・`isPipeLine`・`isValidModelName`（`:246-285`） | このうち `isMappingHeading`・`isValidModelName` は `harness_mapping.go` だけが使う（`:82`・`:198`）ので、`internal/harnessmapping` へ移す。ほかの定数と `isHeadingLine`・`isPipeLine` は `model_families.go:41-134`・`review_records.go:1616`・`:2562`・`high_review.go:580` も使うので、判定のツールの新しいファイル `internal/decide/markdown_table.go` に移して残す（ステップ 2-1、設計 3.7）。`internal/harnessmapping` は、表の読み取りに使う分を自分で持つ（1.2 の 4 つ目の決定） |
+| `internal/decide/harness_mapping.go:12-47`・`:246-285` | 定数 `mappingHeaderRowNum`・`mappingSeparatorRowNum`・`mappingMinRowWithData`・`minCodeSpanLen`・`asciiPrintableMin`・`asciiPrintableMax`、`mappingTableState`・`tableBefore`・`tableInside`・`tableAfter`、`mappingRowPrefix`・`mappingRowSuffix`・`mappingCellSep`（`:12-47`）と、`isHeadingLine`・`isMappingHeading`・`isPipeLine`・`isValidModelName`（`:246-285`） | このうち `isMappingHeading`・`isValidModelName` は `harness_mapping.go` だけが使う（`:82`・`:198`）ので、`internal/harnessmapping` へ移す。ほかの定数と `isHeadingLine`・`isPipeLine` は `model_families.go:41-134`・`review_records.go:1616`・`:2562`・`high_review.go:580` も使うので、判定のツールの新しいファイル `internal/decide/markdown_table.go` に移して残す（ステップ 2-1、設計 3.7）。`internal/harnessmapping` は、表の読み取りに使う分を自分で持つ（1.2 の 4 つ目の決定） |
 | `internal/decide/review_records.go:1891-1910` | `parseHarnessMapping` と `mapping.rows` から、役割ごとのパターンを集める | `harnessmapping.Parse` と `Rows` を使う（ステップ 2-1） |
 | `internal/decide/high_review.go:198-202` | `parseHarnessMapping` と `highAgentPatterns` | `harnessmapping.Parse` を使う（ステップ 2-1） |
 | `internal/decide/high_review.go:99-106` | `errMsg` は前置きを 1 つだけ除く | 表の読み取りの誤りを `errContextDoc` で包むとき、`ErrMapping` の前置きを除き、今と同じ標準エラーの文にする（ステップ 2-1、設計 3.7） |
@@ -189,7 +189,7 @@ ADR-0013・ADR-0042・ADR-0050・ADR-0055 の決定と「結果」は、要件�
 
 **変更するファイル:** `.claude/commands/_lib/harness.md`、`.claude/commands/_lib/harness-antigravity.md`
 
--   [ ] `harness.md` の「OpenCode Fallback Rules」の 8 の「Cross-check partial review」の項に、merge gate では記録せずに止まること（`runpr.md` の起動の確かめ）を足す（AC-17）。
+-   [ ] `harness.md` の「OpenCode Fallback Rules」の 8 の「Cross-check partial review」の項に、merge gate では記録せずに止まること（`runpr.md` の起動の確かめ）を足す（AC-17）。表の行の有無にかかわらず OpenCode ではワーカーを起動しようとせず、`unavailable` の記録も書かないことも書く（AC-06）。
 -   [ ] `harness-antigravity.md` の `:89-91` の「merge gate はワーカーを起動できないときだけ `not run` の記録で進む」を、記録せずに止まる形に改める。`Launch` `none` の行の段落と、`pinned-worker` のステップ 1（`swarm` を宣言していないセッション）に、merge gate では記録せずに止まることを足す。ほかの経路（重い側の PR を作る前の受け渡し、軽い側の PR を作る前の部分レビュー、merge check の git の失敗の代わりの standalone path、merge の後の確認）は変えない（設計 2.2）。
 
 **完了の条件:** `make doc-guard` が通る。
@@ -410,7 +410,7 @@ PR-2 はプロトコル番号を上げるが、`chief_guide.md` の 2 章の「�
 | AC-03 | manual | 起動の確かめの入る条件（`REVIEW`・`WHOLE` のときだけ）を PR のレビューで読む | 1-1 |
 | AC-04 | manual | staff mode が「Merge gate」に差分を持たず、起動の確かめを通ることを PR のレビューで読む | 1-1 |
 | AC-05 | manual | 起動できる文脈が項目 2 へ進むことを PR のレビューで読む | 1-1 |
-| AC-06 | manual | `runpr.md` の項目 3 と `_lib/cross-check-review.md` の Entry 5 のステップ 3・5・7 を設計 3.1.1 と照らして読む。ステップ 1-5 で PR の説明に挙げた、変えなかった箇所とその理由も読む | 1-1・1-2・1-5 |
+| AC-06 | manual | `runpr.md` の項目 3 と `_lib/cross-check-review.md` の Entry 5 のステップ 3・5・7 を設計 3.1.1 と照らして読む。ステップ 1-5 で PR の説明に挙げた、変えなかった箇所とその理由も読む。`harness.md` の「OpenCode Fallback Rules」の 8 が `unavailable` の記録を書かないとすることも読む | 1-1・1-2・1-3・1-5 |
 | AC-07 | manual | 止まる 2 箇所が記録の commit を作らないことを PR のレビューで読む。`merge-gate` のモードの範囲の決め方は変えないので、判定のツールの今のテスト（`internal/decide/review_records_test.go`）がそのまま通ることを補助とする | 1-1・1-2 |
 | AC-08 | manual | Entry 5 のステップ 4・5 の `not run` の扱いと「Back」が、起動できる文脈で今のとおりであることを PR のレビューで読む | 1-1・1-2 |
 | AC-09 | test | `ic/routing_test.go::TestRoutingReadsRepositoryContext`（実物の表の 14 行）・`TestRoutingRejects`（`runpr-merge-gate` の行の欠けと重複）・`TestRoutingRowsMapToTheirKeys`、`ic/paneinput/paneinput_test.go::TestRouteKeysAreTheThirteenRows`（`TestRouteKeysAreTheTwelveRows` を改名） | 2-2 |
