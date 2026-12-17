@@ -838,7 +838,15 @@ func TestPrepareReportsFailedRemovalOfPartialWorkDir(t *testing.T) {
 		writeFile = origWrite
 		removeAllDir = origRemove
 	})
-	writeFile = func(string, []byte, os.FileMode) error { return errDisk }
+	// The files are written in map order, so the one that fails first is
+	// the first path writeFile is given.
+	var firstWritten string
+	writeFile = func(path string, _ []byte, _ os.FileMode) error {
+		if firstWritten == "" {
+			firstWritten = path
+		}
+		return errDisk
+	}
 	removeAllDir = func(string) error { return errRemove }
 	tool, runner := newTool(t, append([]commandStep{
 		ghStep(testPRJSON, "pr", "view", "42", "--json", prViewFields),
@@ -859,8 +867,15 @@ func TestPrepareReportsFailedRemovalOfPartialWorkDir(t *testing.T) {
 	if len(entries) != 1 {
 		t.Fatalf("git dir holds %d entries, want the one partial work directory left behind", len(entries))
 	}
-	if dir := filepath.Join(gitDir, entries[0].Name()); !strings.Contains(prepareErr.Error(), dir) {
+	dir := filepath.Join(gitDir, entries[0].Name())
+	if !strings.Contains(prepareErr.Error(), dir) {
 		t.Errorf("Prepare error = %q, want it to name the left-behind directory %s", prepareErr, dir)
+	}
+	// The wording of this error is part of the tool's output, which callers
+	// read, so the whole message is compared.
+	want := "write " + filepath.Base(firstWritten) + ": disk full; remove work directory " + dir + ": permission denied"
+	if prepareErr.Error() != want {
+		t.Errorf("Prepare error = %q, want %q", prepareErr, want)
 	}
 }
 
