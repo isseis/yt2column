@@ -65,7 +65,7 @@ ADR-0013・ADR-0042・ADR-0050・ADR-0055 の決定と「結果」は、要件�
 |---|---|---|
 | `internal/decide/harness_mapping.go:64-231` | `parseHarnessMapping`・`parseMappingRow`・`validateMappingRow`・`validateMappingPattern`、型 `harnessRow`・`harnessMapping`、定数 `roleHigh`・`roleCrossCheck`・`roleCrossCheckLight`・`launchAgent`・`launchNone` | 表の読み取りと検査を `internal/harnessmapping` に移す（ステップ 2-1、設計 3.7） |
 | `internal/decide/harness_mapping.go:233-244` | `highAgentPatterns` | 判定のツールに残し、`Rows` を使う形にする（ステップ 2-1） |
-| `internal/decide/harness_mapping.go:12-47`・`:246-285` | 定数 `minCodeSpanLen`・`asciiPrintableMin`・`asciiPrintableMax`、`mappingTableState`・`tableBefore`・`tableInside`・`tableAfter`、`mappingRowPrefix`・`mappingRowSuffix`・`mappingCellSep`（`:12-47`）と、`isHeadingLine`・`isMappingHeading`・`isPipeLine`・`isValidModelName`（`:246-285`） | `model_families.go:41-134`・`review_records.go:1616`・`:2562`・`high_review.go:580` も使う。判定のツールの新しいファイル `internal/decide/markdown_table.go` に移して残す（ステップ 2-1、設計 3.7）。`internal/harnessmapping` は、表の読み取りに使う分を自分で持つ（1.2 の 4 つ目の決定） |
+| `internal/decide/harness_mapping.go:12-47`・`:246-285` | 定数 `minCodeSpanLen`・`asciiPrintableMin`・`asciiPrintableMax`、`mappingTableState`・`tableBefore`・`tableInside`・`tableAfter`、`mappingRowPrefix`・`mappingRowSuffix`・`mappingCellSep`（`:12-47`）と、`isHeadingLine`・`isMappingHeading`・`isPipeLine`・`isValidModelName`（`:246-285`） | このうち `isMappingHeading`・`isValidModelName` は `harness_mapping.go` だけが使う（`:82`・`:198`）ので、`internal/harnessmapping` へ移す。ほかの定数と `isHeadingLine`・`isPipeLine` は `model_families.go:41-134`・`review_records.go:1616`・`:2562`・`high_review.go:580` も使うので、判定のツールの新しいファイル `internal/decide/markdown_table.go` に移して残す（ステップ 2-1、設計 3.7）。`internal/harnessmapping` は、表の読み取りに使う分を自分で持つ（1.2 の 4 つ目の決定） |
 | `internal/decide/review_records.go:1891-1910` | `parseHarnessMapping` と `mapping.rows` から、役割ごとのパターンを集める | `harnessmapping.Parse` と `Rows` を使う（ステップ 2-1） |
 | `internal/decide/high_review.go:198-202` | `parseHarnessMapping` と `highAgentPatterns` | `harnessmapping.Parse` を使う（ステップ 2-1） |
 | `internal/decide/high_review.go:99-106` | `errMsg` は前置きを 1 つだけ除く | 表の読み取りの誤りを `errContextDoc` で包むとき、`ErrMapping` の前置きを除き、今と同じ標準エラーの文にする（ステップ 2-1、設計 3.7） |
@@ -134,12 +134,12 @@ ADR-0013・ADR-0042・ADR-0050・ADR-0055 の決定と「結果」は、要件�
 -   **実地の確かめ（設計 7.4）は、タスクの後に人が観察する:** 最後の PR のマージの後、条件に当たる PR が最初に現れたときに、OpenCode の `/runpr` が止まることと、staff が Claude Code の pane へ送ってマージの前のクロスチェックが走ることを観察する。結果は測定の issue [#1433](https://github.com/isseis/yt2column/issues/1433) に記録する。人が選んだ。
     -   理由: 起動の確かめで止まるのは見ていないコミットがあるときだけなので、PR-1 の `/runpr` でたまたま確かめられるとは限らない。わざと修正のラウンドを作って再現すると人の手間が増える。staff の側は、PR-2 のツールを入れるまで動かない。タスクの後に観察すれば、マージを止めずに済み、PR-2 の `自動送信` を `auto` のままにできる。
     -   ADR: なし。確かめの時期はこのタスクの中で閉じるためである。
--   **`internal/harnessmapping` は表の読み取りに使う小さな補助を自分で持つ:** 行の判定（`isHeadingLine`・`isMappingHeading`・`isPipeLine`・`isValidModelName`）、表の中の状態、行のセルの区切りの定数は、判定のツールのほかの表の読み取りも使う（1.1 の表）。これらを `internal/harnessmapping` から公開して判定のツールに使わせる案は採らなかった。
+-   **`internal/harnessmapping` は表の読み取りに使う小さな補助を自分で持つ:** 行の判定（`isHeadingLine`・`isPipeLine`）、表の中の状態、行のセルの区切りの定数は、判定のツールのほかの表の読み取りも使う（1.1 の表）。これらを `internal/harnessmapping` から公開して判定のツールに使わせる案は採らなかった。
     -   理由: 公開すると、「Harness model mapping」を読むパッケージが、ほかの表の読み取りのための一般の Markdown の行の判定まで約束することになり、責任が混ざる。写すのは数十行の小さな関数と定数で、それぞれの表の文法とともに検査される。
     -   ADR: なし。パッケージの中の関数の置き場所で、このタスクの中で閉じるためである。
 -   **PR-1 の `/runpr` の扱い:** PR-1 は `runpr.md` を変えるので、PR-1 の `/runpr` は PR-1 の head の `runpr.md` で走る（要件 4.4）。PR-1 の head で見ていないコミットがあり、OpenCode で走れば、新しい起動の確かめで止まる。止まったら、報告に従って Claude Code で `/runpr` を走らせる。これは本書で新しく決めることではなく、PR-1 の説明に書いて人に知らせる。
     -   ADR: なし。
--   **PR-2 は、その PR のブランチからの入れ直しをせず、マージの後に `main` から入れ直す:** `chief_guide.md:32` は、番号を上げる PR の `/runpr` の前に、その PR のブランチから入れ直すよう求める。PR-2 ではこれに従わない。PR-2 の説明にこのことを書く。
+-   **PR-2 は、その PR のブランチからの入れ直しをせず、マージの後に `main` から入れ直す:** `chief_guide.md:32` と `docs/dev/conventions/dev_tools.md` の Rule 5（`:134-136`）は、番号を上げる PR の `/runpr` の前に、その PR のブランチから入れ直すよう求める。PR-2 ではこれに従わない。この 2 つの規則そのものは変えない。PR-2 の説明にこのことを書く。
     -   理由: PR-2 のツールは送り先の表に `runpr-merge-gate` の行を求めるが、その行はマージまで `origin/main` の `_context.md` にない。PR-2 のブランチから入れ直すと、PR-2 のレビューの間ずっと、chief と staff は `origin/main` の表を読めず何も送らない。PR-2 の `/runpr` は chief のツールを呼ばないので、マージの後に入れ直せば、止まる期間はマージから入れ直しまでの間に縮む（要件 4.4 が受け入れた間）。
     -   ADR: なし。このタスクの PR の進め方で、ほかのタスクを縛らないためである。
 
@@ -221,9 +221,9 @@ ADR-0013・ADR-0042・ADR-0050・ADR-0055 の決定と「結果」は、要件�
 
 **レビュー観点**: 起動の確かめが `merge-gate` の `REVIEW`・`WHOLE` のときだけ入り、ハーネス・役割の行・アダプタの条件の 3 つだけから決まること / 止まる 2 箇所（起動の確かめと Entry 5 のステップ 3）が、記録・push・マージの質問のどれもしない同じ止まり方であること / 止まった報告に `NEXT` で始まる行がないこと / 起動できる文脈の `not run` が今のとおり記録して進むこと（F-002）
 
-**実装モデル要件**: standard+high-review
+**実装モデル要件**: high
 
-**判定理由**: ステップ 1-1・1-2 は、マージの前のクロスチェックという関門の制御の流れを変える高リスクの手順で、OpenCode の弱いモデルが読む固定の形の文を書く。軽いモデルでは、2 箇所の止まり方が食い違って記録の commit が残ったり、起動できる文脈でも止まる条件を書いたりするおそれがある。変更は起動できないレビューの前に止まる箇所を足すだけで、関門を弱めず、段階的な切り替えも必要ないので、`high` の引き金（関門や移行の手順）には当たらないと判断し、高モデルのレビューで補う
+**判定理由**: ステップ 1-1・1-2 は、ADR-0013 のレビューの関門であるマージの前のクロスチェックの制御の流れを変える手順で、mkplan の panel-mode の引き金（関門の手順）に当たる。OpenCode の弱いモデルが読む固定の形の文も書く。軽いモデルでは、2 箇所の止まり方が食い違って記録の commit が残ったり、起動できる文脈でも止まる条件を書いたりするおそれがある
 
 **自動送信**: auto
 
@@ -366,7 +366,7 @@ ADR-0013・ADR-0042・ADR-0050・ADR-0055 の決定と「結果」は、要件�
 
 | PR | 対象ステップ | 主な変更内容 | 実装モデル要件 | 自動送信 |
 |---|---|---|---|---|
-| PR-1 | 1-1 / 1-2 / 1-3 / 1-4 / 1-5 | `runpr.md` の起動の確かめと報告、`_lib/cross-check-review.md` の Entry 5、ハーネスの文書、概要の文書・`CLAUDE.md`・ADR・用語集。コードは変えない | standard+high-review | auto |
+| PR-1 | 1-1 / 1-2 / 1-3 / 1-4 / 1-5 | `runpr.md` の起動の確かめと報告、`_lib/cross-check-review.md` の Entry 5、ハーネスの文書、概要の文書・`CLAUDE.md`・ADR・用語集。コードは変えない | high | auto |
 | PR-2 | 2-1 / 2-2 / 2-3 / 2-4 / 2-5 / 2-6 | 表の読み取りの移動、送り先の表の行、staff の Claude Code の runpr の手順、プロトコル番号、文書 | high | auto |
 
 PR-2 はプロトコル番号を上げるが、`chief_guide.md` の 2 章の「その PR の `/runpr` の前にその PR のブランチで入れ直す」には従わず、マージの後に `main` から入れ直す（1.2 の 6 つ目）。PR-2 自身を `/staff` で動かすと番号の不一致で止まるので、PR-2 は人が `/runpr` で進める（ステップ 2-6）。マージの後、利用者は `main` から chief のツールを入れ直す（`docs/dev/guides/chief_guide.md` の 2 章、要件 4.4）。エージェントは入れ直さない。PR-1 はコードを変えないので、入れ直しは必要ない。
@@ -386,7 +386,7 @@ PR-2 はプロトコル番号を上げるが、`chief_guide.md` の 2 章の「�
 | リスク | 対策 |
 |---|---|
 | 起動の確かめの文を OpenCode の弱いモデルが読み落とし、`review-begin` に進む | 設計 3.1.1 のとおり、Entry 5 のステップ 3 でも記録せずに止まる（ステップ 1-2）。2 箇所の止まり方を同じにし、PR-1 のレビュー観点に挙げる |
-| 起動の確かめが起動できる文脈でも止まる条件を書いてしまい、Claude Code の `/runpr` も止まる | 決め方を表の行とアダプタの条件だけに限り、設計 3.1 と照らして読む。PR-1 を高モデルのレビューにかける |
+| 起動の確かめが起動できる文脈でも止まる条件を書いてしまい、Claude Code の `/runpr` も止まる | 決め方を表の行とアダプタの条件だけに限り、設計 3.1 と照らして読む。PR-1 を `high` の役割で実装する |
 | ステップ 2-1 の移動で、判定のツールの標準エラーの文が変わる | 移す前のコードに、標準エラーの文全体を比べる確かめを足してから移す（ステップ 2-1） |
 | `EXTRACT_PATHS` に足し忘れ、`origin/main` で判定のツールのビルドがすべて失敗する | 移動と同じコミットに入れる。`TestDecideLauncherOfflineAndStdlibOnly` が依存との一致を確かめる |
 | `decide` と `result` が別の結果を求め、送り漏れや余分な送信が起きる | 同じ関数から求め、模擬のテストで、`result` が書いた次の手順のとおりに `decide` が送ることを確かめる（ステップ 2-4）。`decide` が止まる場合は設計 3.4 のとおり `decide` に従う |
