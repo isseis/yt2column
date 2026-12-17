@@ -920,7 +920,7 @@ wait for CI, the merge gate, and Escalation; then step 4.
 
      | Case | Result |
      |---|---|
-     | The section is missing, its table's header row does not have exactly the five cells `Harness`, `Role`, `Launch`, `Model`, and `Verification pattern` in that order, or two rows match | Table unreadable: stop |
+     | The section is missing, its table's header row does not have exactly the five cells `Harness`, `Role`, `Launch`, `Model`, and `Verification pattern` in that order, two rows match, or the matching row's `Launch` cell is not `` `agent` ``, `` `swarm` ``, or `` `none` `` | Table unreadable: stop |
      | No row matches (today: OpenCode, for both roles) | Cannot launch (`役割の行がない`): stop |
      | The row's `Launch` cell is `` `none` `` (today: Antigravity, `cross-check`) | Cannot launch (`Launch が none`): stop |
      | The adapter cannot launch its worker in this context: on OpenCode, `_lib/harness.md`, "OpenCode Fallback Rules", rule 8; on Antigravity, a session without `swarm` (such as inside a nested `invoke_subagent`), `_lib/harness-antigravity.md`, section 8, step 1 | Cannot launch (`アダプタの条件`): stop |
