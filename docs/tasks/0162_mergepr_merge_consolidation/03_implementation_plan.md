@@ -117,9 +117,9 @@ CLI とプロトコル番号は変えない（1.2 の 1 つ目の決定）。文
 
 **変更するファイル:** `internal/mergepr/corrections.go`、`internal/mergepr/mergepr.go`（`Paragraph` からの呼び出しの名前だけ）
 
--   [ ] `correctionParagraph` を `expectedBlock` に改名する。その説明のコメント（`internal/mergepr/corrections.go:568-573`）と、名前を挙げる `correctionBlock` の説明のコメント（`:490`）も直す。PR-1 の間は `Tool.Paragraph` がまだ呼ぶので、コメントは PR-1 の時点で正しい書き方（たとえば `checkCorrections` が最初に呼ぶこと）にし、`Paragraph` への言及を消すのはステップ 2-6 に回す。
--   [ ] `checkCorrections` から、確かめ 4〜7（件名と 1 つの本文を、渡されたブロックと照らす部分）を独立した関数に切り出し、`checkCorrections` を `expectedBlock` とその関数を順に呼ぶ合成にする（設計 3.7）。
--   [ ] この切り出しを、ほかの変更と別のコミットにする。
+-   [x] `correctionParagraph` を `expectedBlock` に改名する。その説明のコメント（`internal/mergepr/corrections.go:568-573`）と、名前を挙げる `correctionBlock` の説明のコメント（`:490`）も直す。PR-1 の間は `Tool.Paragraph` がまだ呼ぶので、コメントは PR-1 の時点で正しい書き方（たとえば `checkCorrections` が最初に呼ぶこと）にし、`Paragraph` への言及を消すのはステップ 2-6 に回す。
+-   [x] `checkCorrections` から、確かめ 4〜7（件名と 1 つの本文を、渡されたブロックと照らす部分）を独立した関数に切り出し、`checkCorrections` を `expectedBlock` とその関数を順に呼ぶ合成にする（設計 3.7）。
+-   [x] この切り出しを、ほかの変更と別のコミットにする。
 
 **完了の条件:** `internal/mergepr` の今のテストが、テストのファイルを変えずに通る。
 
@@ -127,51 +127,51 @@ CLI とプロトコル番号は変えない（1.2 の 1 つ目の決定）。文
 
 **変更するファイル:** `internal/mergepr/corrections.go`、`internal/mergepr/errors.go`、`internal/mergepr/corrections_test.go`
 
--   [ ] `errInvalidBodyPart`、`BodyPart`・`BodyPartReason`（`String` を持つ列挙）、`BodyPartError`・`BodyPartProblem` を足す（設計 4.1）。
--   [ ] 部品の形（設計 3.2 の表と条件のうち、パスの比べを除くもの）を確かめる関数を `corrections.go` に足す。誤りは、誤りのあるすべての部品を設計 4.1 の部品の順に、各部品の理由を `BodyPartReason` の順に並べて返し、部品の中身を持たない。
--   [ ] 本文の版を組み立てる関数を `corrections.go` に足す（設計 3.3 の表の 4 つの場合）。この関数は `paragraphBytes` を呼ばない。`paragraphBytes` はステップ 2-5 で丸ごと消すので、残る関数が呼んでいると、削除のコミットが残る関数の中の書き換えになり、`make coverage-compare` が止まるためである。
--   [ ] テスト `TestBodyPartForm` を足す。パスの 2 つの理由（`output-path`・`same-as-summary`。ステップ 1-3 で確かめる）を除く各理由について、通る形と、その規則だけに反する形の組を確かめる。設計 3.2 が定める境目（空白だけの行は空行でない、途中の空行は受け付ける、0 バイトの末尾は通り 0 バイトの要約部は `empty`、1 行だけの要約部、BOM は先頭だけを拒む）を、表の場合として持たせる。誤りのある部品が 2 つあり、片方に理由が 2 つある行で、`Parts` と `Reasons` の並びの全体を確かめる。
--   [ ] テスト `TestAssembleBody` を足す。設計 3.3 の 4 つの場合を確かめる。ブロックが空でない場合は、2 行以上のブロックにする。末尾が空でない 2 つの場合は、このステップのコミットの `paragraphBytes` で作った期待するバイト列を、値として表に置く。その値が、今の手順の本文（空行で終わる要約部、`paragraphBytes` の返すバイト列、末尾をつなげたもの）とバイト単位で一致することを確かめる。`paragraphBytes` はステップ 2-5 で消えるので、表には関数の呼び出しではなく値を置く。
+-   [x] `errInvalidBodyPart`、`BodyPart`・`BodyPartReason`（`String` を持つ列挙）、`BodyPartError`・`BodyPartProblem` を足す（設計 4.1）。
+-   [x] 部品の形（設計 3.2 の表と条件のうち、パスの比べを除くもの）を確かめる関数を `corrections.go` に足す。誤りは、誤りのあるすべての部品を設計 4.1 の部品の順に、各部品の理由を `BodyPartReason` の順に並べて返し、部品の中身を持たない。
+-   [x] 本文の版を組み立てる関数を `corrections.go` に足す（設計 3.3 の表の 4 つの場合）。この関数は `paragraphBytes` を呼ばない。`paragraphBytes` はステップ 2-5 で丸ごと消すので、残る関数が呼んでいると、削除のコミットが残る関数の中の書き換えになり、`make coverage-compare` が止まるためである。
+-   [x] テスト `TestBodyPartForm` を足す。パスの 2 つの理由（`output-path`・`same-as-summary`。ステップ 1-3 で確かめる）を除く各理由について、通る形と、その規則だけに反する形の組を確かめる。設計 3.2 が定める境目（空白だけの行は空行でない、途中の空行は受け付ける、0 バイトの末尾は通り 0 バイトの要約部は `empty`、1 行だけの要約部、BOM は先頭だけを拒む）を、表の場合として持たせる。誤りのある部品が 2 つあり、片方に理由が 2 つある行で、`Parts` と `Reasons` の並びの全体を確かめる。
+-   [x] テスト `TestAssembleBody` を足す。設計 3.3 の 4 つの場合を確かめる。ブロックが空でない場合は、2 行以上のブロックにする。末尾が空でない 2 つの場合は、このステップのコミットの `paragraphBytes` で作った期待するバイト列を、値として表に置く。その値が、今の手順の本文（空行で終わる要約部、`paragraphBytes` の返すバイト列、末尾をつなげたもの）とバイト単位で一致することを確かめる。`paragraphBytes` はステップ 2-5 で消えるので、表には関数の呼び出しではなく値を置く。
 
 **完了の条件:** 足したテストが通り、各規則の行が、その規則の確かめを外すと落ちることを確かめた（コミットメッセージに書く）。
 
 #### ステップ 1-3: `Tool.BuildBody`
 
-**変更するファイル:** `internal/mergepr/mergepr.go`、`internal/mergepr/errors.go`、`internal/mergepr/mergepr_test.go`
+**変更するファイル:** `internal/mergepr/mergepr.go`、`internal/mergepr/errors.go`、`internal/mergepr/mergepr_build_test.go`（新しいテストのファイル）
 
--   [ ] `BuildInputs`・`BuiltBody`・`BodyVersion`・`BodyMismatchError`・`VersionMismatch` を足す（設計 3.7・4.1）。`BodyMismatchError` の文は設計 4.1 の形にする。
--   [ ] `Tool.BuildBody` を足す。処理は設計 3.4 の表の 1〜7 の順にする。
+-   [x] `BuildInputs`・`BuiltBody`・`BodyVersion`・`BodyMismatchError`・`VersionMismatch` を足す（設計 3.7・4.1）。`BodyMismatchError` の文は設計 4.1 の形にする。
+-   [x] `Tool.BuildBody` を足す。処理は設計 3.4 の表の 1〜7 の順にする。
     -   **パスの比べ:** 設計 3.2 の後半のとおり、件名と部品のパスを 2 つの本文のファイルのパスと比べ（`output-path`）、別の要約部のパスを要約部のパスと比べる（`same-as-summary`）。どちらも、文字列の比べと `os.SameFile` の比べの 2 つで行う。本文のファイルとの `os.SameFile` の比べは、表の 3 で前の回の本文を消す直前に行う。`os.Stat` に失敗したパスは「同じでない」とし、そのファイルが読めないことは 4 で入力のファイルを読めない誤り（設計 4.3 の「そのほか」）として止まる。パスの誤りは、件名と部品の形を確かめる前に、`BodyPartError` の部品と理由として返して止まる（設計 3.2 の「誤りの順」）。
     -   **消すものと書くもの:** 前の回の本文のファイルの消去（3）と、7 で失敗したときの後始末は、どちらも、テストが失敗を起こせる 1 つのファイルの消去の変数（本番は `os.Remove`）を通す。本文のファイルは、`O_CREATE`・`O_EXCL` と権限を決めた開き方だけを包む変数を通して書く。テストは、この変数を、元の関数を呼ぶ前にリンクを置く包みに差し替えられ、そのときも `O_EXCL` は元の関数の中に残る。
     -   **版の照らし方:** 食い違いでは、残りの版も照らし、通らなかった版をすべて、主の版・別の版の順に誤りに持たせる。git を読めないときは、残りの版を照らさずに止まる。範囲の読み取りは、版の数によらず 1 回にする（設計 3.4）。
--   [ ] テスト `TestBuildBody` を足す。どの場合も、手順のない `newTool(t)` で作り、最後に `runner.done()` を呼んで、コマンドを 1 つも走らせないことを確かめる（消すテストの不変条件。AC-07 のネットワークに触れないこと）。次の 2 つのテストの不変条件を、`BuildBody` の場合として持たせる。
+-   [x] テスト `TestBuildBody` を足す。どの場合も、手順のない `newTool(t)` で作り、最後に `runner.done()` を呼んで、コマンドを 1 つも走らせないことを確かめる（消すテストの不変条件。AC-07 のネットワークに触れないこと）。次の 2 つのテストの不変条件を、`BuildBody` の場合として持たせる。
     -   `TestParagraph`: 落とす指定（受け付けた行と拒否した行）を当てはめたブロックが本文に入ること。範囲を state ファイルの base と head で読むこと。宣言のない拒否した行で `errCorrectionMismatch` になり、本文のファイルを書かないこと。この誤りと、名前の指す行がない落とす指定の誤りは、`*CorrectionMismatchError` として見つかり、`*BodyMismatchError` としては見つからないこと（`BodyMismatchError` も `errCorrectionMismatch` に復するため、型で見分ける。AC-05）。
     -   `TestCheckBody`: ブロックを持つ本文が通り、訂正の行の数を返すこと。落とした行の本文が通ること。件名の訂正の行で `errCorrectionMismatch` になること。
     -   このほか、次の場合を持たせる。部品の要約部か末尾に予約の接頭辞の行があると通らないこと（AC-03）。誤りの文に、予約の接頭辞で始まらない件名と部品の行が含まれないこと（AC-08）。
--   [ ] テスト `TestBuildBodyVersions` を足す（AC-02・AC-04）。版が 2 つのとき、片方だけが通らない場合も、両方が違う理由で通らない場合（`Versions` に両方が主の版・別の版の順に入る）も、本文のファイルを書かないことを確かめる。両方の版が通る場合に、`BuiltBody.Path` が `message-body.txt`、`AltPath` が `message-body-alt.txt` を指し、それぞれが自分の要約部から組み立てた本文を持つこと、要約部が 1 つの場合に `AltPath` が空で `message-body-alt.txt` を作らないことも確かめる。あわせて、範囲の読み取りが 1 回であること、主の版のトレーラーの読み取りが失敗したときに別の版を照らさず `VersionMismatch` を返さないこと（偽の訂正の行の読み手が数える呼び出しで確かめる）を確かめる。
--   [ ] テスト `TestBuildBodyStopOrder` を足す。件名の形の誤りと要約部の形の誤りが同時にあると `errInvalidSubject` だけで止まり `BodyPartError` を返さないこと、パスの誤りと件名の形の誤りが同時にあるとパスの誤りが先に出ることを確かめる（AC-06）。
--   [ ] テスト `TestBuildBodyKeepsForgedWorkDirectory` を足す。`TestParagraphKeepsForgedWorkDirectory` の 3 つの場合（偽の親、目印がない、ほかのディレクトリを記録している）で `errWorkDirMismatch` になり、何も書かず、置いておいた前の回の本文のファイルも消さず、偽の訂正の行の読み手を呼ばないことを確かめる。
--   [ ] テスト `TestBuildBodyRemovesPreviousBodies` を足す。前の回の本文のファイルを置いてから、設計 3.4 の 1・3〜7 の各段で止まる場合を作り、止まった段に応じて前の本文が残るか消えるかを確かめる（2 の段は `TestBuildBodyKeepsForgedWorkDirectory` が確かめる）。1 で止まるときは、偽の訂正の行の読み手を呼ばず、部品のファイルを読まないこと（読めば別の誤りになるパスを渡す）も確かめる（AC-02）。3 の消去の失敗は、消去の変数を差し替えて起こす。
--   [ ] テスト `TestBuildBodyRefusesOutputPathParts` を足す。部品か件名が、どちらかの本文のファイル（別の版を作らないときの `message-body-alt.txt` を含む）と同じパス・シンボリックリンク・ハードリンクのとき、別の要約部が要約部と同じパス・リンクのときに止まり、前の回の本文のファイルを使って本文を作らず、本文のファイルも残さないことを確かめる。開き方の変数をリンクを置く包みに差し替え、3 の後で本文のファイルの名前にシンボリックリンクが置かれたときに、上書きせずに止まることを確かめる（設計 7.3）。この確かめが、`O_EXCL` を外すと落ちることを確かめ、コミットメッセージに書く。
--   [ ] テスト `TestBuildBodyWriteFailure` を足す。主の版を書いた後に別の版の書き込みを失敗させ、この呼び出しが書いた本文のファイルを消すこと、消去の変数も失敗させたときに残ったパスをすべて誤りが示すことを確かめる。開いた後の書き込みが失敗する場合（開き方の変数が書き込めないファイルを返す）に、作りかけのファイルも消すことを確かめる。排他の作成がすでにある名前で失敗した場合に、後始末がその名前を消さないこと（この呼び出しが作ったファイルだけを、名前ではなく作った記録で消すこと）を確かめる（設計 3.4 の表の 7）。
--   [ ] テスト `TestBuildBodyPassesMerge` を足す（設計 7.2）。`newGitRepo` のリポジトリの `CorrectionSource` を `tool.corrections` に入れ、git は `Runner` と `CorrectionSource` を通してだけ走らせる（`internal/mergepr/test_helpers_git.go:42-50` の約束）。`BuildBody` が書いた本文を `Merge` の確かめ直しが通すことを確かめる。`gh pr merge` などは今の偽の `Runner` で受ける。
--   [ ] パッケージの変数（`writeFile`・`removeAllDir`・本文のファイルの開き方と消去の変数）を差し替えるテストは、すべて `requireSerial` で直列にする。
+-   [x] テスト `TestBuildBodyVersions` を足す（AC-02・AC-04）。版が 2 つのとき、片方だけが通らない場合も、両方が違う理由で通らない場合（`Versions` に両方が主の版・別の版の順に入る）も、本文のファイルを書かないことを確かめる。両方の版が通る場合に、`BuiltBody.Path` が `message-body.txt`、`AltPath` が `message-body-alt.txt` を指し、それぞれが自分の要約部から組み立てた本文を持つこと、要約部が 1 つの場合に `AltPath` が空で `message-body-alt.txt` を作らないことも確かめる。あわせて、範囲の読み取りが 1 回であること、主の版のトレーラーの読み取りが失敗したときに別の版を照らさず `VersionMismatch` を返さないこと（偽の訂正の行の読み手が数える呼び出しで確かめる）を確かめる。
+-   [x] テスト `TestBuildBodyStopOrder` を足す。件名の形の誤りと要約部の形の誤りが同時にあると `errInvalidSubject` だけで止まり `BodyPartError` を返さないこと、パスの誤りと件名の形の誤りが同時にあるとパスの誤りが先に出ることを確かめる（AC-06）。
+-   [x] テスト `TestBuildBodyKeepsForgedWorkDirectory` を足す。`TestParagraphKeepsForgedWorkDirectory` の 3 つの場合（偽の親、目印がない、ほかのディレクトリを記録している）で `errWorkDirMismatch` になり、何も書かず、置いておいた前の回の本文のファイルも消さず、偽の訂正の行の読み手を呼ばないことを確かめる。
+-   [x] テスト `TestBuildBodyRemovesPreviousBodies` を足す。前の回の本文のファイルを置いてから、設計 3.4 の 1・3〜7 の各段で止まる場合を作り、止まった段に応じて前の本文が残るか消えるかを確かめる（2 の段は `TestBuildBodyKeepsForgedWorkDirectory` が確かめる）。1 で止まるときは、偽の訂正の行の読み手を呼ばず、部品のファイルを読まないこと（読めば別の誤りになるパスを渡す）も確かめる（AC-02）。3 の消去の失敗は、消去の変数を差し替えて起こす。
+-   [x] テスト `TestBuildBodyRefusesOutputPathParts` を足す。部品か件名が、どちらかの本文のファイル（別の版を作らないときの `message-body-alt.txt` を含む）と同じパス・シンボリックリンク・ハードリンクのとき、別の要約部が要約部と同じパス・リンクのときに止まり、前の回の本文のファイルを使って本文を作らず、本文のファイルも残さないことを確かめる。開き方の変数をリンクを置く包みに差し替え、3 の後で本文のファイルの名前にシンボリックリンクが置かれたときに、上書きせずに止まることを確かめる（設計 7.3）。この確かめが、`O_EXCL` を外すと落ちることを確かめ、コミットメッセージに書く。
+-   [x] テスト `TestBuildBodyWriteFailure` を足す。主の版を書いた後に別の版の書き込みを失敗させ、この呼び出しが書いた本文のファイルを消すこと、消去の変数も失敗させたときに残ったパスをすべて誤りが示すことを確かめる。開いた後の書き込みが失敗する場合（開き方の変数が書き込めないファイルを返す）に、作りかけのファイルも消すことを確かめる。排他の作成がすでにある名前で失敗した場合に、後始末がその名前を消さないこと（この呼び出しが作ったファイルだけを、名前ではなく作った記録で消すこと）を確かめる（設計 3.4 の表の 7）。
+-   [x] テスト `TestBuildBodyPassesMerge` を足す（設計 7.2）。`newGitRepo` のリポジトリの `CorrectionSource` を `tool.corrections` に入れ、git は `Runner` と `CorrectionSource` を通してだけ走らせる（`internal/mergepr/test_helpers_git.go:42-50` の約束）。`BuildBody` が書いた本文を `Merge` の確かめ直しが通すことを確かめる。`gh pr merge` などは今の偽の `Runner` で受ける。
+-   [x] パッケージの変数（`writeFile`・`removeAllDir`・本文のファイルの開き方と消去の変数）を差し替えるテストは、すべて `requireSerial` で直列にする。
 
 **完了の条件:** 足したテストが通り、各テストの主な確かめが、確かめる処理を外すと落ちることを確かめた（コミットメッセージに書く）。
 
 #### ステップ 1-4: 削除の関数の共有と `Tool.Reprepare`
 
-**変更するファイル:** `internal/mergepr/mergepr.go`、`internal/mergepr/errors.go`、`internal/mergepr/mergepr_test.go`
+**変更するファイル:** `internal/mergepr/mergepr.go`、`internal/mergepr/errors.go`、`internal/mergepr/mergepr_test.go`（`TestPrepareReportsFailedRemovalOfPartialWorkDir` の確かめだけ）、`internal/mergepr/mergepr_reprepare_test.go`（新しいテストのファイル）
 
--   [ ] 先に、`TestPrepareReportsFailedRemovalOfPartialWorkDir` に、誤りの文全体が今の形（`<書き込みの誤り>; remove work directory <dir>: <消去の誤り>`）と等しいことの確かめを、今のコードのまま足すコミットを作る（AC-12）。書き込みに失敗するファイルの名前は `files` の map の順で変わる（`internal/mergepr/mergepr.go:328-340`）ので、期待する文は、差し替えた `writeFile` が受け取ったパスから組み立てる。
--   [ ] `state.json` のパスを受けて、出どころを確かめてから作業ディレクトリを消し、消したディレクトリのパスを返す内部の関数を足す。消去は `removeAllDir` を通す（今の `removeWorkDir` は `os.RemoveAll` を直接呼ぶ。`:631`）。`removeWorkDir` と `Discard` をこの関数の上に置き直す。`Discard` の引数・返り値・誤りは変えない（AC-14、設計 3.7）。
--   [ ] `Prepare` の本体を、`Prepare` と `Reprepare` が共有する内部の準備の関数に移す。その関数は、新しい作業ディレクトリを消せなかったときに、そのパスを値としても返す。`Prepare` の誤りの文は今と同じにし、先に足した確かめが変えずに通ることで確かめる（AC-12、設計 4.1）。
--   [ ] `errPreviousNotDiscarded` と `PreviousDiscardedError` を足し、`Tool.Reprepare` を足す（設計 3.5・4.1）。`PreviousDiscardedError` の `Error` は包んだ誤りの文をそのまま返し、`printError` の最後の行が今の `prepare` と同じになるようにする（AC-11）。前の `state.json` がないときの理由の語は設計 4.2 の形にする。
--   [ ] テスト `TestReprepare` を足す。成功のとき、新しい作業ディレクトリに `Prepare` と同じファイルの集まりができ、返り値が `Prepare` と同じ形であることを確かめる。`gh pr view` の手順の `hook` で、その時点で前の作業ディレクトリがもうないことを確かめる（AC-09）。
--   [ ] テスト `TestReprepareKeepsPreviousOnStop` を足す。前の `state.json` がない、出どころの確かめに通らない（移した、接頭辞がない、目印がない）、消すのに失敗した（`removeAllDir` を差し替える）、のそれぞれで、`errPreviousNotDiscarded` になり、`gh` を呼ばず、新しい作業ディレクトリを作らないことを確かめる。前の `state.json` がないときの理由の語も確かめる（AC-10）。
--   [ ] テスト `TestReprepareReportsDiscardedPrevious` を足す。前の準備を消した後に止まる場合（PR が開いていない、CI が通らない、書き込みに失敗した）で `PreviousDiscardedError` が返り、`Dir` が消した作業ディレクトリであること、`Error` が包んだ誤りの文と等しいこと、包んだ誤りが今の `Prepare` の誤りと同じ型で見つかることを確かめる。新しい作業ディレクトリを消せない場合は、`removeAllDir` を新しい作業ディレクトリのときだけ失敗する包みに差し替え（前の準備の消去は通す）、`LeftDir` が入ることを確かめる（AC-11）。
--   [ ] パッケージの変数を差し替えるテストは、すべて `requireSerial` で直列にする。
--   [ ] PR-1 の説明に、`CLAUDE.md` と `package_reference.md` が PR-2 まで、足したコードを挙げないこと（1.2 の 3 つ目の決定）を書く。
+-   [x] 先に、`TestPrepareReportsFailedRemovalOfPartialWorkDir` に、誤りの文全体が今の形（`<書き込みの誤り>; remove work directory <dir>: <消去の誤り>`）と等しいことの確かめを、今のコードのまま足すコミットを作る（AC-12）。書き込みに失敗するファイルの名前は `files` の map の順で変わる（`internal/mergepr/mergepr.go:328-340`）ので、期待する文は、差し替えた `writeFile` が受け取ったパスから組み立てる。
+-   [x] `state.json` のパスを受けて、出どころを確かめてから作業ディレクトリを消し、消したディレクトリのパスを返す内部の関数を足す。消去は `removeAllDir` を通す（今の `removeWorkDir` は `os.RemoveAll` を直接呼ぶ。`:631`）。`removeWorkDir` と `Discard` をこの関数の上に置き直す。`Discard` の引数・返り値・誤りは変えない（AC-14、設計 3.7）。
+-   [x] `Prepare` の本体を、`Prepare` と `Reprepare` が共有する内部の準備の関数に移す。その関数は、新しい作業ディレクトリを消せなかったときに、そのパスを値としても返す。`Prepare` の誤りの文は今と同じにし、先に足した確かめが変えずに通ることで確かめる（AC-12、設計 4.1）。
+-   [x] `errPreviousNotDiscarded` と `PreviousDiscardedError` を足し、`Tool.Reprepare` を足す（設計 3.5・4.1）。`PreviousDiscardedError` の `Error` は包んだ誤りの文をそのまま返し、`printError` の最後の行が今の `prepare` と同じになるようにする（AC-11）。前の `state.json` がないときの理由の語は設計 4.2 の形にする。
+-   [x] テスト `TestReprepare` を足す。成功のとき、新しい作業ディレクトリに `Prepare` と同じファイルの集まりができ、返り値が `Prepare` と同じ形であることを確かめる。`gh pr view` の手順の `hook` で、その時点で前の作業ディレクトリがもうないことを確かめる（AC-09）。
+-   [x] テスト `TestReprepareKeepsPreviousOnStop` を足す。前の `state.json` がない、出どころの確かめに通らない（移した、接頭辞がない、目印がない）、消すのに失敗した（`removeAllDir` を差し替える）、のそれぞれで、`errPreviousNotDiscarded` になり、`gh` を呼ばず、新しい作業ディレクトリを作らないことを確かめる。前の `state.json` がないときの理由の語も確かめる（AC-10）。
+-   [x] テスト `TestReprepareReportsDiscardedPrevious` を足す。前の準備を消した後に止まる場合（PR が開いていない、CI が通らない、書き込みに失敗した）で `PreviousDiscardedError` が返り、`Dir` が消した作業ディレクトリであること、`Error` が包んだ誤りの文と等しいこと、包んだ誤りが今の `Prepare` の誤りと同じ型で見つかることを確かめる。新しい作業ディレクトリを消せない場合は、`removeAllDir` を新しい作業ディレクトリのときだけ失敗する包みに差し替え（前の準備の消去は通す）、`LeftDir` が入ることを確かめる（AC-11）。
+-   [x] パッケージの変数を差し替えるテストは、すべて `requireSerial` で直列にする。
+-   [x] PR-1 の説明に、`CLAUDE.md` と `package_reference.md` が PR-2 まで、足したコードを挙げないこと（1.2 の 3 つ目の決定）を書く。
 
 **完了の条件:** 今の `TestPrepare*` と `TestDiscard*` が、先に足した確かめのほかはテストのファイルを変えずに通り、足したテストが通る。主な確かめが、確かめる処理を外すと落ちることを確かめた（コミットメッセージに書く）。グリーンゲート（`make test && make lint`）と `make doc-guard` が通る。
 
