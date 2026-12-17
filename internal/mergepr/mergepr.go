@@ -253,14 +253,48 @@ var removeAllDir = os.RemoveAll
 // CI, and writes the state and drafting material into a fresh directory inside
 // the active worktree, so the material stays within the checkout rather than in
 // a shared temporary directory.
-func (t *Tool) Prepare(ctx context.Context, prArg string) (prepared Prepared, err error) {
+func (t *Tool) Prepare(ctx context.Context, prArg string) (Prepared, error) {
+	prepared, _, err := t.prepare(ctx, prArg)
+	return prepared, err
+}
+
+// Reprepare removes the preparation previousStatePath names, with the checks
+// Discard applies, before it reads the PR, then prepares as Prepare does.
+// Contract: a previous preparation that cannot be removed stops it before
+// gh is called and before a new work directory exists, with an error that
+// wraps errPreviousNotDiscarded; once the previous one is removed, a stop of
+// the preparation is returned as a *PreviousDiscardedError that names the
+// removed directory and, when the new directory could not be removed, that
+// one too.
+func (t *Tool) Reprepare(ctx context.Context, prArg, previousStatePath string) (Prepared, error) {
+	state, err := loadState(previousStatePath)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			err = fmt.Errorf("previous state file not found: %w", err)
+		}
+		return Prepared{}, fmt.Errorf("%w: %w", errPreviousNotDiscarded, err)
+	}
+	removed, err := discardWorkDir(state, previousStatePath)
+	if err != nil {
+		return Prepared{}, fmt.Errorf("%w: %w", errPreviousNotDiscarded, err)
+	}
+	prepared, left, err := t.prepare(ctx, prArg)
+	if err != nil {
+		return Prepared{}, &PreviousDiscardedError{Dir: removed, LeftDir: left, Err: err}
+	}
+	return prepared, nil
+}
+
+// prepare is Prepare's work. When it stops after creating the work directory
+// and cannot remove it, it also returns that directory as leftDir.
+func (t *Tool) prepare(ctx context.Context, prArg string) (prepared Prepared, leftDir string, err error) {
 	args := []string{"pr", "view"}
 	if prArg != "" {
 		args = append(args, prArg)
 	}
 	out, err := t.gh(ctx, append(args, "--json", prViewFields)...)
 	if err != nil {
-		return Prepared{}, fmt.Errorf("read PR: %w", err)
+		return Prepared{}, "", fmt.Errorf("read PR: %w", err)
 	}
 	var pr struct {
 		State
@@ -268,50 +302,50 @@ func (t *Tool) Prepare(ctx context.Context, prArg string) (prepared Prepared, er
 		Body    string `json:"body"`
 	}
 	if err := json.Unmarshal(out, &pr); err != nil {
-		return Prepared{}, fmt.Errorf("parse PR: %w", err)
+		return Prepared{}, "", fmt.Errorf("parse PR: %w", err)
 	}
 	if pr.PRState != openState {
-		return Prepared{}, fmt.Errorf("%w: state is %s", errPRNotOpen, pr.PRState)
+		return Prepared{}, "", fmt.Errorf("%w: state is %s", errPRNotOpen, pr.PRState)
 	}
 	state := pr.State
 	if _, err := t.git(ctx, "fetch", "origin"); err != nil {
-		return Prepared{}, fmt.Errorf("fetch origin: %w", err)
+		return Prepared{}, "", fmt.Errorf("fetch origin: %w", err)
 	}
 	// The protocol check runs before CI is awaited, so a number conflict shows
 	// at once, and before the work directory exists, so a stop leaves nothing.
 	summary, err := t.checkProtocol(ctx, state.HeadRefOID, state.BaseRefName)
 	if err != nil {
-		return Prepared{}, err
+		return Prepared{}, "", err
 	}
 	if err := t.waitChecks(ctx, state); err != nil {
-		return Prepared{}, err
+		return Prepared{}, "", err
 	}
 	// The number check runs after CI, which can take minutes, so it sees the
 	// newest origin it can before the merge question, and before the work
 	// directory exists, so a stop leaves nothing.
 	if err := t.checkNumbers(ctx, state); err != nil {
-		return Prepared{}, err
+		return Prepared{}, "", err
 	}
 	material, err := t.readMaterial(ctx, state)
 	if err != nil {
-		return Prepared{}, err
+		return Prepared{}, "", err
 	}
 	gitDir, err := t.git(ctx, "rev-parse", "--absolute-git-dir")
 	if err != nil {
-		return Prepared{}, fmt.Errorf("find the git directory: %w", err)
+		return Prepared{}, "", fmt.Errorf("find the git directory: %w", err)
 	}
 	workRoot, err := t.git(ctx, "rev-parse", "--show-toplevel")
 	if err != nil {
-		return Prepared{}, fmt.Errorf("find the worktree root: %w", err)
+		return Prepared{}, "", fmt.Errorf("find the worktree root: %w", err)
 	}
 	base := workDirBase(outputLine(workRoot), outputLine(gitDir))
 	// The dir: and state: output records are line-oriented, so a path holding a line break cannot be reported unambiguously.
 	if strings.ContainsAny(base, "\r\n") {
-		return Prepared{}, fmt.Errorf("%w: %q", errUnprintablePath, base)
+		return Prepared{}, "", fmt.Errorf("%w: %q", errUnprintablePath, base)
 	}
 	dir, err := os.MkdirTemp(base, workDirPrefix)
 	if err != nil {
-		return Prepared{}, fmt.Errorf("create work directory: %w", err)
+		return Prepared{}, "", fmt.Errorf("create work directory: %w", err)
 	}
 	// A failed write must not leave a persistent directory inside the checkout,
 	// and without a complete state.json the operator could not run discard on it.
@@ -321,13 +355,14 @@ func (t *Tool) Prepare(ctx context.Context, prArg string) (prepared Prepared, er
 				// Name the directory Prepare is returning an error with, so the
 				// operator can find and discard the partial preparation.
 				err = fmt.Errorf("%w; remove work directory %s: %w", err, dir, rmErr)
+				leftDir = dir
 			}
 		}
 	}()
 	state.WorkDir = dir
 	stateOut, err := json.MarshalIndent(state, "", "  ")
 	if err != nil {
-		return Prepared{}, fmt.Errorf("encode state: %w", err)
+		return Prepared{}, "", fmt.Errorf("encode state: %w", err)
 	}
 	files := map[string][]byte{
 		stateFileName:  append(stateOut, '\n'),
@@ -341,10 +376,10 @@ func (t *Tool) Prepare(ctx context.Context, prArg string) (prepared Prepared, er
 	}
 	for name, data := range files {
 		if err := writeFile(filepath.Join(dir, name), data, fileMode); err != nil {
-			return Prepared{}, fmt.Errorf("write %s: %w", name, err)
+			return Prepared{}, "", fmt.Errorf("write %s: %w", name, err)
 		}
 	}
-	return Prepared{State: state, Dir: dir, ProtocolCheck: summary.String(), Accepted: len(material.corrections.Accepted), Rejected: material.corrections.Rejected}, nil
+	return Prepared{State: state, Dir: dir, ProtocolCheck: summary.String(), Accepted: len(material.corrections.Accepted), Rejected: material.corrections.Rejected}, "", nil
 }
 
 // material is what Prepare reads for drafting: the commit log, the diff
@@ -855,11 +890,23 @@ func (t *Tool) Cleanup(ctx context.Context, statePath, bodyPath string) (Report,
 // Merge and Cleanup ignore a leftover directory after a cleanup that already
 // succeeded.
 func removeWorkDir(state State, statePath string) error {
+	_, err := discardWorkDir(state, statePath)
+	return err
+}
+
+// discardWorkDir is removeWorkDir that also returns the directory it
+// removed (empty when it removed nothing), for the callers that report it.
+// Contract: the directory is removed only after checkWorkDir accepted it, and
+// the removal goes through removeAllDir.
+func discardWorkDir(state State, statePath string) (string, error) {
 	dir, err := checkWorkDir(state, statePath)
 	if err != nil {
-		return err
+		return "", err
 	}
-	return os.RemoveAll(dir)
+	if err := removeAllDir(dir); err != nil {
+		return "", err
+	}
+	return dir, nil
 }
 
 // checkWorkDir returns the prepared work directory when the state file lives

@@ -321,3 +321,24 @@ func (e *BodyMismatchError) Error() string {
 
 // Unwrap returns errCorrectionMismatch.
 func (e *BodyMismatchError) Unwrap() error { return errCorrectionMismatch }
+
+// errPreviousNotDiscarded reports that prepare --discard-state could not
+// remove the previous preparation, so it read no PR and created nothing.
+var errPreviousNotDiscarded = errors.New("cannot discard the previous preparation; nothing was prepared")
+
+// PreviousDiscardedError wraps an error of Reprepare that happened after the
+// previous preparation was removed. Dir is the removed work directory;
+// LeftDir is the new work directory Reprepare created but could not remove,
+// or empty. Error is the wrapped error's text as it is, so a caller that
+// prints it prints what prepare prints. Unwrap returns Err.
+type PreviousDiscardedError struct {
+	Dir     string
+	LeftDir string
+	Err     error
+}
+
+// Error returns the wrapped error's text.
+func (e *PreviousDiscardedError) Error() string { return e.Err.Error() }
+
+// Unwrap returns the wrapped error.
+func (e *PreviousDiscardedError) Unwrap() error { return e.Err }
