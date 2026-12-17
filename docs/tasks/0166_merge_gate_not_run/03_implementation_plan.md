@@ -49,7 +49,7 @@
 | `.claude/commands/_lib/cross-check-review.md:496-505`・`:626-628`・`:1184` | 重い側の Antigravity の merge check の git の失敗、merge check の `high`、merge の後の確認の `agent-cannot-call` | 変えない。どれも merge gate ではない（設計 2.2 の `harness-antigravity.md` の行） |
 | `.claude/commands/_lib/harness.md:259-272` | 「OpenCode Fallback Rules」の 8。クロスチェックの部分レビューは `not run agent-cannot-call` | merge gate では記録せずに止まることを足す（ステップ 1-3、AC-17） |
 | `.claude/commands/_lib/harness-antigravity.md:89-91`・`:293-297`・`:317-321` | 失敗を記録して進む規則がないことの説明（「merge gate はワーカーを起動できないときだけ `not run` の記録で進む」）、`Launch` `none` の行の段落、`swarm` を宣言していないセッションの規則 | merge gate では記録せずに止まることを足す。ほかの経路は変えない（ステップ 1-3、AC-17） |
-| `docs/dev/guides/review_system.md:305-320`・`:347-352`・`:391`・`:400`・`:474`・`:539`・`:561`・`:562`・`:565` | 1.3 節の流れ図（`GQ`・`GATE` の後に止まる枝がなく、`:350` に「走れなければ not run を記録」の矢印がある。`:391` の `linkStyle` は矢印の番号を指す）、「止まる箇所」の項、「マージの前のクロスチェックは引き継がない」の項、レビューの表のマージの前のクロスチェックの行の利用枠の列、役割とハーネスの表の重い側と軽い側の行（「走らずに記録だけ残す」）、「モデルの版と ID」の項の OpenCode の `/runpr` の文 | F-001 の振る舞いに改める（ステップ 1-4、AC-17）。これらの行は `agent-cannot-call` という語を含まないので、文書を読んで挙げた |
+| `docs/dev/guides/review_system.md:305-320`・`:347-352`・`:391`・`:400`・`:474`・`:539`・`:561`・`:562`・`:565` | 1.3 節の流れ図（`GQ` の後に止まる枝がない。`:350` の「走れなければ not run を記録」の矢印は起動できる文脈の `not run` を表し、`:367` の `GATE --> STOP5` は `GATE` の後に止まる枝である。`:391` の `linkStyle` は矢印の番号を指す）、「止まる箇所」の項、「マージの前のクロスチェックは引き継がない」の項、レビューの表のマージの前のクロスチェックの行の利用枠の列、役割とハーネスの表の重い側と軽い側の行（「走らずに記録だけ残す」）、「モデルの版と ID」の項の OpenCode の `/runpr` の文 | F-001 の振る舞いに改める（ステップ 1-4、AC-17）。これらの行は `agent-cannot-call` という語を含まないので、文書を読んで挙げた |
 | `CLAUDE.md:327-329` | 「Claude Commands」の「the merge gate records `not run` and the escalation counts those commits as unseen」 | F-001 の振る舞いに改める（ステップ 1-4、AC-17） |
 | `docs/dev/adr/0013-review-setup.md:122`・`0042-implementation-model-tiers.md:70`・`0050-fable-partial-review.md:159`・`0055-harness-independent-commands.md:38` | `#1427` を指す食い違いの文 | PR-1 で消す（ステップ 1-4）。消すのは編集上の訂正である（`docs/dev/conventions/adr.md` の「Discrepancy statements」） |
 | `docs/dev/adr/0013-review-setup.md:85` | `#1255` を指す食い違いの文 | 変えない。このタスクのものではない |
@@ -91,7 +91,7 @@ ADR-0013・ADR-0042・ADR-0050・ADR-0055 の決定と「結果」は、要件�
 | `internal/chief/staff.go:926-1005` | `decide`。PR の状態とスレッドから結果を決めて `runprWorkflow().Decide` を呼ぶ | `no_threads_unasked` を求める関数を呼ぶ（ステップ 2-4、設計 3.4） |
 | `internal/chief/staff.go:1777-1862` | `result`。`origin/main` を fetch しない | 同じ関数で結果を求める。`origin/main` は fetch せず、手元の `refs/remotes/origin/main` から読む（ステップ 2-4、設計 3.4） |
 | `internal/chief/staff.go:1762-1770` | `agentKindOf` | 依頼の `agent` を読むのに使う（ステップ 2-4、設計 3.4） |
-| `internal/chief/staff.go:1123-1124`・`:1410-1422` | `destination` で pane を選べないと `no_pane`（`pane_ambiguous`） | 手順が `runpr_merge_gate` のときは詳細を `merge_gate_pane_ambiguous` にする（ステップ 2-4、設計 3.6） |
+| `internal/chief/staff.go:1123-1124`・`:1410-1412`・`:1420-1423` | フェーズ 8 の確かめ（`:1123-1124`）と `checkedDestination`（`:1420-1423`）は、`destination` で pane を選べないと `no_pane`（`pane_ambiguous`）で止まる。フェーズ 9 の読み直し（`readyToSend`、`:1410-1412`）は止めずにフェーズ 3 へ戻る。`checkedDestination` は `readyToSend` が確かめたのと同じ一覧を受ける（`:1355-1359`）ので、`StaffNext` からは止まる側に届かない | 手順が `runpr_merge_gate` のときは、止まる 2 か所の詳細を `merge_gate_pane_ambiguous` にする。`readyToSend` の戻り方は変えない（ステップ 2-4、設計 3.6） |
 | `internal/chief/staff.go:65-100` | 止まる理由の詳細の定数 | `harness_mapping_unreadable`・`merge_gate_pane_ambiguous` を足す（ステップ 2-4、設計 4.2） |
 | `internal/chief/staff_records.go:656-671`・`:1201` | `StaffWait` と `StaffWaits(run)`。`phase` が `assignment_end` の記録は `assignment` に依頼の番号を持つ | 読むだけで変えない（設計 2.2）。記録の手順と結果の名前は `parseWorkflowStep`・`parseAssignmentOutcome` を通して検査される（`checkStep`、`:752-761`） |
 | `internal/chief/records.go:29` | `const Protocol = 16` | `main` の値 + 1 にする（ステップ 2-5） |
@@ -109,7 +109,7 @@ ADR-0013・ADR-0042・ADR-0050・ADR-0055 の決定と「結果」は、要件�
 | `internal/chief/staff_test.go:674`（`TestStaffNextTimeouts`）・`:851-857` | 手順ごとの待ち受けの上限を、設計の値の定数 `designFixprWait`・`designRunprWait` で確かめる | 定数 `designMergeGateWait` を足し、Claude Code の runpr の手順の上限を確かめる（ステップ 2-4） |
 | `internal/chief/staff_test.go:316`（`TestStaffStartRefusesNonClaudeStaffRow`） | `w.commit("main", …)` で `origin/main` の `_context.md` を書き換える | 同じ形で、作業ツリーの表を変えても判定が変わらないことを確かめるのに使う（ステップ 2-4、設計 7.5） |
 | `internal/chief/staff_world_test.go`・`internal/chief/test_helpers.go` | staff の模擬の世界（`newStaffWorld`） | 新しいテストでも使う。新しい補助のファイルは作らない |
-| `internal/chief/staff_next_test.go:1063`（`TestStaffNextSecondPaneAtPhase9`） | 送る直前（フェーズ 9）に pane が 2 つになると止まることを確かめる | Claude Code の runpr の手順の同じ場合を足す（ステップ 2-4） |
+| `internal/chief/staff_next_test.go:1063`（`TestStaffNextSecondPaneAtPhase9`） | 送る直前（フェーズ 9）の読み直しでだけ pane が 2 つに見えても止まらず、フェーズ 3 へ戻って、pane が 1 つになってから送ることを確かめる | 変えない。Claude Code の runpr の手順で止まる場合は、フェーズ 8 の確かめで確かめる（ステップ 2-4） |
 | `internal/chief/staff_doc_test.go:80-118`（`staffRecordNames`）・`:121`（`TestStaffRecordNamesDocumented`）・`:158`（`TestStaffNextOutputNamesDocumented`）・`:217`（`TestStaffDefinitionNamesToolValues`） | 6.4.3 節の表の「手順」の行は、`step` と `command` の両方の名前を 1 行で持つ | `step` と `command` を別の行に分け、`staffRecordNames` に新しい行のキーを足す（ステップ 2-3、設計 2.2） |
 | `cmd/chief/docs_test.go:270`（`TestDocumentedProtocolMatches`）と `chief_guide.md` の値の確かめ | 文書の `--protocol` の値とガイドの表を `chief.Protocol` と比べる | 変えない。文書の値を合わせる（ステップ 2-5） |
 
@@ -198,7 +198,7 @@ ADR-0013・ADR-0042・ADR-0050・ADR-0055 の決定と「結果」は、要件�
 
 **変更するファイル:** `docs/dev/guides/review_system.md`、`CLAUDE.md`、`docs/dev/adr/0013-review-setup.md`、`docs/dev/adr/0042-implementation-model-tiers.md`、`docs/dev/adr/0050-fable-partial-review.md`、`docs/dev/adr/0055-harness-independent-commands.md`、`docs/translation_glossary.md`
 
--   [ ] `review_system.md` の 1.1 の表が挙げる箇所（1.3 節の流れ図、「止まる箇所」の項、「マージの前のクロスチェックは引き継がない」の項、レビューの表の利用枠の列、役割とハーネスの表の重い側と軽い側の行、「モデルの版と ID」の項）を、F-001 の振る舞いに改める（AC-17）。流れ図には、`GQ` の後の起動の確かめと止まる枝を足し、`:350` の矢印を消す。矢印の数が変わるので、`linkStyle` の番号を合わせる。概要の事実を変える PR なので、ガイドの冒頭が挙げる事実の一覧に当たるかも読む（`CLAUDE.md` の「Review System」）。
+-   [ ] `review_system.md` の 1.1 の表が挙げる箇所（1.3 節の流れ図、「止まる箇所」の項、「マージの前のクロスチェックは引き継がない」の項、レビューの表の利用枠の列、役割とハーネスの表の重い側と軽い側の行、「モデルの版と ID」の項）を、F-001 の振る舞いに改める（AC-17）。流れ図には、`GQ` と `GATE` の間に起動の確かめと止まる枝を足す。`:350` の矢印は、起動できる文脈で `not run` を記録して進むこと（F-002、設計 3.1.2）を表すので残す。矢印の数と並びが変わるので、`linkStyle` の番号を、今の `GATE --> STOP5` を含むすべての止まる矢印に合わせる。概要の事実を変える PR なので、ガイドの冒頭が挙げる事実の一覧に当たるかも読む（`CLAUDE.md` の「Review System」）。
 -   [ ] `CLAUDE.md` の「Claude Commands」の「on a harness that cannot launch the PR kind's cross-check role, the merge gate records `not run` …」の文を、F-001 の振る舞いに改める（AC-17）。
 -   [ ] ADR-0013（`:122`）・ADR-0042（`:70`）・ADR-0050（`:159`）・ADR-0055（`:38`）の、`#1427` を指す食い違いの文を消す。消す前に、`git grep -nE 'issues/1427([^0-9]|$)' origin/main -- docs/dev/adr/` の結果を読み、消すのはステップ 1-1〜1-3 が直した食い違いだけであることを確かめる（ADR-0058 の文は PR-2 で消す）。編集上の訂正として、コミットメッセージの訂正行と PR の説明に記録する（`docs/dev/conventions/adr.md` の「Discrepancy statements」）。
 -   [ ] AC-17 が挙げる ADR の記述（ADR-0050 の「結果」の「OpenCode」の項、ADR-0013 の決定 3 と「結果」、ADR-0055 の決定 1、ADR-0042 の直しを見るレビューの記述）を読み、F-001 と合うことを確かめる。合わない箇所があれば、決定を変えない範囲で直し、直したことを PR の説明に書く。
@@ -275,6 +275,7 @@ ADR-0013・ADR-0042・ADR-0050・ADR-0055 の決定と「結果」は、要件�
 -   [ ] `allAssignmentOutcomes` に新しい結果を足し、`TestRunprWorkflowTransitions` に設計 3.5 の表のすべての行と、run の始めの `no_threads_unasked` を足す（AC-10〜AC-12）。
 -   [ ] `TestRunprWorkflowRoutes` に新しい手順を足し、その送り先が `RouteRunprMergeGate` であること、`Command` が staff の `/runpr` でその行を持つこと、runpr の手順の送り先が `RouteRunpr` のままであることを確かめる（AC-12）。
 -   [ ] `TestRunprWorkflowFixprCap` に、Claude Code の runpr の手順の依頼が `/fixpr` の上限に数えられないことを足す（AC-16）。
+-   [ ] `TestRunprWorkflowFixprCap` に、Claude Code の runpr の手順の後の `threads` にも `/fixpr` の上限が当たること（`/fixpr` の依頼が 0 回と 2 回なら fixpr の手順へ進み、3 回と 4 回なら `fixpr_cap` で止まる）を足す（AC-11、設計 3.5）。
 -   [ ] `TestStaffWorkflowNamesReadBack` に新しい手順と結果の名前を足す（AC-15）。
 -   [ ] `awaitEnd` が宣言の上限を使うことは、今の `TestStaffNextTimeouts`（runpr と fixpr の手順）をテストのファイルを変えずに通すことで確かめる。Claude Code の runpr の手順まで進む流れの上限は、`no_threads_unasked` を求める処理ができるステップ 2-4 で確かめる。
 -   [ ] `staff_doc_test.go` の `staffRecordNames` は、手順と結果の名前をコードから集めて `chief_architecture.md` 6.4.3 節の表と比べる（`internal/chief/staff_doc_test.go:80-113`）。名前を足すこのステップで、6.4.3 節の表を改める。`step`（`fixpr`・`runpr`・`runpr_merge_gate`）と `command`（`fixpr`・`runpr`）を別の行に分け、依頼の結果の行に `no_threads_unasked`、次の行に `runpr_merge_gate` を足す。`staffRecordNames` もこの分け方に合わせ、`command` の行の名前は `runprWorkflow()` の各手順の宣言のコマンドの名前から読む。
@@ -290,7 +291,7 @@ ADR-0013・ADR-0042・ADR-0050・ADR-0055 の決定と「結果」は、要件�
     -   条件 2 は `harnessmapping.Table.Find` で、`cross-check` と `cross-check-light` のどちらかの行がないか、`Launch` が `none` かで決める。表は `Parse` が誤りなしに返した値だけを使う。
     -   条件 3 は、`StaffWaits(run)` のうち、`phase` が `assignment_end` で `assignment` が最後の依頼の番号と同じものがあるかで決める。
 -   [ ] `decide` と `result` の両方で、この関数を使って結果を求める。`decide` は今の fetch の後の `origin/main` を使い、送り先の表と同じ `_context.md` の内容から表を読む。`result` は fetch せず、手元の `refs/remotes/origin/main` を `fixprroute.ResolveOriginMain` で読む（設計 3.4）。表と待ちの記録を読めないときは、`decide` では詳細 `harness_mapping_unreadable` または `records_unreadable` を添えて `unreadable` で止め、`result` では詳細なしの `unreadable` にする（設計 4.2）。
--   [ ] 手順が `runpr_merge_gate` のとき、`destination` で Claude Code の pane をちょうど 1 つ選べなければ、`no_pane` で止め、詳細を `merge_gate_pane_ambiguous` にする（`staff.go:1123-1124`・`:1410-1422` の 2 か所、設計 3.6、AC-14）。
+-   [ ] 手順が `runpr_merge_gate` のとき、`destination` で Claude Code の pane をちょうど 1 つ選べなければ、`no_pane` で止め、詳細を `merge_gate_pane_ambiguous` にする（`staff.go:1123-1124` と `checkedDestination` の `:1420-1423` の 2 か所、設計 3.6、AC-14）。フェーズ 9 の読み直し（`readyToSend`）がフェーズ 3 へ戻る振る舞いは変えない。
 -   [ ] `staff_test.go` に、`no_threads_unasked` の判定の単体のテストを足す（設計 7.1）。表は `harnessmapping.Parse` に通した作った表で与え、設計 3.4 の条件の各場合を 1 つずつ持たせる。
     -   送り先が `claude_code` なら `no_threads`。
     -   条件 2 の各場合: 両方の行がない、片方の行だけがない、行があって `Launch` が `none`、片方だけが `none` でもう片方が `swarm`（Antigravity の形）、両方が起動できる（`agent` または `swarm`）。
@@ -302,7 +303,7 @@ ADR-0013・ADR-0042・ADR-0050・ADR-0055 の決定と「結果」は、要件�
     -   OpenCode の pane の runpr の手順が質問なしで終わり、PR が開いてスレッドがないとき、終わりの記録に `no_threads_unasked` と次の手順 `runpr_merge_gate` を書き、続く呼び出しが Claude Code の pane へ `/clear`・`/model`・`/effort`・staff の `/runpr` を送ること。打つ `/model`・`/effort` の値は、実物の表の `runpr-merge-gate` の行から読んで比べる。
     -   同じ流れで、依頼の間に質問で止まって待ちの記録を書いたときは、`runpr_no_merge` で止まること。
     -   `result` が `runpr_merge_gate` を書いた後に、`decide` が求め直すと `no_threads` になる場合（たとえば、その間に `origin/main` の表が変わった）は、`decide` に従って `runpr_no_merge` で止まること（設計 3.4）。
-    -   Claude Code の pane がないときと、送る直前（フェーズ 9）に pane が 2 つになったときは、それぞれ `no_pane`（`merge_gate_pane_ambiguous`）で止まること。後者は `TestStaffNextSecondPaneAtPhase9` と同じ作りにする。
+    -   フェーズ 8 の確かめで、Claude Code の pane がないときと、2 つあり続けるときは、それぞれ `no_pane`（`merge_gate_pane_ambiguous`）で止まること。`checkedDestination` の止まる側は `StaffNext` から届かないので、`checkedDestination` を直に呼ぶテストで詳細を確かめる。
 -   [ ] `staff_test.go` に `designMergeGateWait`（240 分）を足し、`TestStaffNextTimeouts` に、OpenCode の runpr の手順から Claude Code の runpr の手順へ進んだ後の上限の場合を足す。
 -   [ ] `TestStaffNextAssignmentOutcomeStops` の `runpr without a merge` を改める。今の形（質問なしで終わる）は Claude Code の runpr の手順へ進むので、待ちの記録を書く形にして `runpr_no_merge` を確かめる。
 -   [ ] 作業ツリーの `_context.md` の「Harness model mapping」を変えても判定が変わらず、`origin/main` の表を変えると変わることを確かめる（設計 7.5）。`TestStaffStartRefusesNonClaudeStaffRow` と同じく `w.commit("main", …)` を使う。
@@ -320,7 +321,7 @@ ADR-0013・ADR-0042・ADR-0050・ADR-0055 の決定と「結果」は、要件�
 -   [ ] `staff.md` の止まった理由の表の `no_pane` の行に、詳細が `merge_gate_pane_ambiguous` のときは Claude Code で `/runpr <PR>` を走らせてよいという案内を足す。案内は人に向けた文で、`no_pane` のどの詳細でも同じ文にする（設計 3.6、AC-14）。staff の定義は詳細の値で振る舞いを選ばない。
 -   [ ] `chief_architecture.md` の staff のワークフローの手順、`next` の値、止まる理由と詳細、staff が読む入力（`origin/main` の「Harness model mapping」と待ちの記録）を改める。6.4.1 節の `command` を「手順のコマンドの名前」とする（6.4.3 節の表はステップ 2-3 で改めた）（AC-17）。`定義の使い方` は `示す` のままにする（設計 3.6）。
 -   [ ] `chief_guide.md` の 3.5 節に Claude Code の runpr の手順を足す。2 章に、この版への入れ替えの段落を足す（送り先の表が 14 行になること、入れ直す前の chief と staff は表を読めず何も送らないこと、入れ直す前に動いている staff のワークフローを終えるか解くこと、開いている PR のブランチで `/staff` を使う前に `main` を取り込むこと。設計 3.6）。過去の版の段落（`:46`・`:48`）は変えない。
--   [ ] ADR-0058 の決定 3 のワークフローの手順を述べる記述を 3 つの手順に改め、`:93` の食い違いの文を消す。食い違いの文を消すことは編集上の訂正として記録する（ステップ 1-4 と同じ）。決定 3 の記述の変更は、決定 10 がすでに決めた手順を決定 3 の記述に写すもので、決定は変えない。
+-   [ ] ADR-0058 の決定 3 のワークフローの手順を述べる記述を 3 つの手順に改め、`:93` の食い違いの文を消す。決定 3 の記述の書き換えと食い違いの文を消すことは、どちらも編集上の訂正として記録する（ステップ 1-4 と同じ）。決定 3 の記述の変更は、決定 10 がすでに決めた手順を決定 3 の記述に写すもので、決定は変えない。
 -   [ ] 用語集に「Claude Code の runpr の手順」を足し、「runpr のワークフロー」を 3 つの手順に改める（AC-17）。
 
 **完了の条件:** `TestDocumentedProtocolMatches`、`TestGuideProtocolMatchesTool`、`TestStaffRecordNamesDocumented`、`TestStaffNextOutputNamesDocumented`、`TestStaffDefinitionNamesToolValues` が通る。`make doc-guard` が通る。
@@ -414,10 +415,10 @@ PR-2 はプロトコル番号を上げるが、`chief_guide.md` の 2 章の「�
 | AC-08 | manual | Entry 5 のステップ 4・5 の `not run` の扱いと「Back」が、起動できる文脈で今のとおりであることを PR のレビューで読む | 1-1・1-2 |
 | AC-09 | test | `ic/routing_test.go::TestRoutingReadsRepositoryContext`（実物の表の 14 行）・`TestRoutingRejects`（`runpr-merge-gate` の行の欠けと重複）・`TestRoutingRowsMapToTheirKeys`、`ic/paneinput/paneinput_test.go::TestRouteKeysAreTheThirteenRows`（`TestRouteKeysAreTheTwelveRows` を改名） | 2-2 |
 | AC-10 | test | `ic/staff_workflow_test.go::TestRunprWorkflowTransitions`（runpr と `no_threads_unasked`）、`ic/staff_test.go` に足す `no_threads_unasked` の判定のテスト、`ic/staff_next_test.go` に足す模擬のテスト | 2-3・2-4 |
-| AC-11 | test | `ic/staff_workflow_test.go::TestRunprWorkflowTransitions`（Claude Code の runpr の手順の後のすべての結果） | 2-3 |
+| AC-11 | test | `ic/staff_workflow_test.go::TestRunprWorkflowTransitions`（Claude Code の runpr の手順の後のすべての結果）、`ic/staff_workflow_test.go::TestRunprWorkflowFixprCap`（その後の `threads` に当たる `/fixpr` の上限） | 2-3 |
 | AC-12 | test | `ic/staff_workflow_test.go::TestRunprWorkflowTransitions`（fixpr の後の行き先の手順）・`TestRunprWorkflowRoutes`（各手順の送り先の行） | 2-3 |
 | AC-13 | test | `ic/staff_next_test.go` に足す模擬のテスト（送る入力と送り先、`decide` が求め直して止まる場合）。送信の規則と定義のガードは、今の `ic/staff_test.go::TestStaffNextStopReasons`・`TestStaffNextModelOrEffortStops` ほかが、手順によらない共通の経路として確かめる | 2-4 |
-| AC-14 | test + manual | `ic/staff_next_test.go` に足す模擬のテスト（`no_pane`・`merge_gate_pane_ambiguous` の 2 か所）。`staff.md` の `no_pane` の行の案内の文は PR のレビューで読む | 2-4・2-5 |
+| AC-14 | test + manual | `ic/staff_next_test.go` に足す模擬のテスト（フェーズ 8 の確かめの `no_pane`・`merge_gate_pane_ambiguous`、pane がないときと 2 つあり続けるとき）と、`checkedDestination` を直に呼ぶテスト。`staff.md` の `no_pane` の行の案内の文は PR のレビューで読む | 2-4・2-5 |
 | AC-15 | test | `ic/staff_workflow_test.go::TestStaffWorkflowNamesReadBack`、`ic/staff_records_test.go` に足す読み戻しの確かめ、`ic/staff_doc_test.go::TestStaffRecordNamesDocumented` | 2-3・2-4 |
 | AC-16 | test | `ic/staff_workflow_test.go::TestRunprWorkflowFixprCap`（Claude Code の runpr の手順を数えない） | 2-3 |
 | AC-17 | static + manual | 値と構造: `cmd/chief/docs_test.go::TestDocumentedProtocolMatches`・`TestGuideProtocolMatchesTool`（文書の値が `chief.Protocol` と同じ）、`mergepr prepare`・`mergepr merge` のプロトコル番号の確かめ（`origin/main` の値 + 1、マージの時点）、`ic/staff_doc_test.go::TestStaffRecordNamesDocumented`・`TestStaffNextOutputNamesDocumented`・`TestStaffDefinitionNamesToolValues`、`TestADRRecords`。文の中身（`review_system.md`、`chief_guide.md`、ADR、`CLAUDE.md`、`_lib/cross-check-review.md`、ハーネスの文書、`chief_architecture.md`、`staff.md`、`_context.md` の注記、用語集）は PR のレビューで読む | 1-2〜1-5・2-1〜2-5 |
