@@ -21,6 +21,7 @@ scan() {
   local re=$1; shift
   RE=$re awk '
     FNR == 1 { fn = "" }
+    /^}/ { fn = "" }
     /^func / { h = $0; sub(/^func (\([^)]*\) )?/, "", h); sub(/\(.*/, "", h); fn = h }
     $0 ~ ENVIRON["RE"] { t = $0; sub(/^[ \t]+/, "", t); if (t !~ /^\/\//) print FILENAME "\t" FNR "\t" fn "\t" $0 }
   ' "$@"

@@ -492,6 +492,7 @@ func findResponseCapViolations(fset *token.FileSet, files []capFile) []string {
 	}
 	constBindings := 0
 	constructorsSeen := map[string]bool{}
+	receiverlessSeen := map[string]bool{}
 	for _, cf := range files {
 		topConst := map[*ast.Ident]bool{}
 		for _, decl := range cf.file.Decls {
@@ -524,6 +525,7 @@ func findResponseCapViolations(fset *token.FileSet, files []capFile) []string {
 			if !ok {
 				// A package-level var or const can hold a function literal.
 				collectCapUses(decl, false, allowedUse, report)
+				checkReceiverlessCalls(decl, report)
 				continue
 			}
 			_, isConstructor := capConstructors[fn.Name.Name]
@@ -545,6 +547,9 @@ func findResponseCapViolations(fset *token.FileSet, files []capFile) []string {
 				}
 			case *ast.FuncDecl:
 				declNames[n.Name] = true
+				if _, ok := capReceiverless[n.Name.Name]; ok && n.Recv == nil {
+					receiverlessSeen[n.Name.Name] = true
+				}
 			}
 			return true
 		})
@@ -553,6 +558,20 @@ func findResponseCapViolations(fset *token.FileSet, files []capFile) []string {
 			case *ast.ValueSpec:
 				for _, id := range n.Names {
 					bind(id, true)
+					if id.Name != capConstName {
+						continue
+					}
+					// The value must be written out: a name here could be
+					// declared again, with another value, in a file the
+					// test build selects.
+					for _, v := range n.Values {
+						ast.Inspect(v, func(m ast.Node) bool {
+							if ident, ok := m.(*ast.Ident); ok {
+								report(ident, capConstName+" is defined by a value that names an identifier")
+							}
+							return true
+						})
+					}
 				}
 			case *ast.AssignStmt:
 				if n.Tok == token.DEFINE {
@@ -593,6 +612,11 @@ func findResponseCapViolations(fset *token.FileSet, files []capFile) []string {
 	}
 	if constBindings != 1 {
 		found = append(found, fmt.Sprintf("%s has %d package-level const bindings, want 1", capConstName, constBindings))
+	}
+	for name := range capReceiverless {
+		if !receiverlessSeen[name] {
+			found = append(found, "function "+name+" not found")
+		}
 	}
 	for name := range capConstructors {
 		if !constructorsSeen[name] {
@@ -726,10 +750,10 @@ func collectCapUses(fn ast.Node, isConstructor bool, allowedUse map[*ast.Ident]b
 }
 
 // checkReceiverlessCalls checks each call in fn of a receiver-less function.
-func checkReceiverlessCalls(fn *ast.FuncDecl, report func(ast.Node, string)) {
+func checkReceiverlessCalls(fn ast.Node, report func(ast.Node, string)) {
 	own := false // fn declares a parameter named responseCap
-	if fn.Type.Params != nil {
-		for _, field := range fn.Type.Params.List {
+	if decl, ok := fn.(*ast.FuncDecl); ok && decl.Type.Params != nil {
+		for _, field := range decl.Type.Params.List {
 			for _, name := range field.Names {
 				own = own || name.Name == capFieldName
 			}
@@ -825,6 +849,11 @@ func TestResponseCapSources(t *testing.T) {
 const maxResponseBytes = 16 << 20
 func NewGitHub() *GitHub { return &GitHub{responseCap: maxResponseBytes} }
 func NewGitHubWithoutReviewer() *GitHub { g := &GitHub{}; g.responseCap = maxResponseBytes; return g }
+func graphqlData(out []byte, responseCap int) {}
+func parseThreadPage(out []byte, responseCap int) {}
+func parseCommitsPage(out []byte, responseCap int) {}
+func parseLimitsResponse(out []byte, responseCap int) {}
+func postedCommentID(out []byte, responseCap int) {}
 `
 	for _, tc := range []struct {
 		name string
@@ -842,6 +871,7 @@ func NewGitHubWithoutReviewer() *GitHub { g := &GitHub{}; g.responseCap = maxRes
 		{"address_taken", "func (g *GitHub) f() *int { return &g.responseCap }", true},
 		{"compound_assign", "func (g *GitHub) f() { g.responseCap += 1 }", true},
 		{"set_through_function_literal", "var hook = func(g *GitHub) { g.responseCap = 1 << 30 }", true},
+		{"call_in_package_var", "var parse = func(out []byte) { graphqlData(out, 1<<40) }", true},
 		{"function_used_as_value", "var p = graphqlData", true},
 		{"missing_argument", "func f(out []byte) { graphqlData(out) }", true},
 		{"other_identifier_argument", "func f(out []byte, n int) { parseThreadPage(out, n) }", true},
@@ -867,6 +897,19 @@ func NewGitHubWithoutReviewer() *GitHub { g := &GitHub{}; g.responseCap = maxRes
 			}
 		})
 	}
+
+	t.Run("constant_defined_by_name", func(t *testing.T) {
+		t.Parallel()
+		fset := token.NewFileSet()
+		src := strings.Replace(base, "16 << 20", "buildCap", 1)
+		file, err := parser.ParseFile(fset, "x.go", src, parser.ParseComments)
+		if err != nil {
+			t.Fatalf("parse: %v", err)
+		}
+		if got := findResponseCapViolations(fset, []capFile{{path: "x.go", src: []byte(src), file: file}}); len(got) == 0 {
+			t.Error("a constant defined by a name was accepted")
+		}
+	})
 
 	t.Run("build_constraint", func(t *testing.T) {
 		t.Parallel()
