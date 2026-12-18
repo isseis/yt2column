@@ -379,7 +379,7 @@ test-names-kept:     renamed name: "issue_comments_response_over_max_bytes" in
 unbroken tree:       exit 0, diff_scope: ALL PASS
 ````
 
-- **マージ前の確かめ（ゲートの指摘の修正の後）:** 受け渡しのレビューの後に、`construction_test.go` と `diff_scope.sh` が変わったので、マージの前に繰り返した。`name:` の正規表現は、gofmt が揃える複数の空白（`name:    "..."`）の行にも合うようにした。スクリプトのブロブは `58bb04dad8d9`。比べるコミットは `38b7a4d655ed`、マージの基点は `b60d8f9b9e45` で、`diff_scope: ALL PASS`（終了コード 0）。壊しの確かめとして、`TestPRMentionsErrors` の揃えた行 `deadline_passed_at_repo` の名前を替えた使い捨てのコミットでは、`FAIL test-names-kept: TestPRMentionsErrors: names changed` で終了コード 1 になった。
+- **マージ前の確かめ（ゲートの指摘の修正の後）:** 受け渡しのレビューの後に、`construction_test.go` と `diff_scope.sh` が変わったので、マージの前に繰り返した。`name:` の正規表現は、gofmt が揃える複数の空白（`name:    "..."`）の行にも合うようにした。スクリプトのブロブは `58bb04dad8d9`。比べるコミットは `38b7a4d655ed`、マージの基点は `b60d8f9b9e45` で、`diff_scope: ALL PASS`（終了コード 0）。壊しの確かめとして、`TestPRMentionsErrors` の揃えた行 `deadline_passed_at_repo` の名前を替えた使い捨てのコミットでは、`FAIL test-names-kept: TestPRMentionsErrors: names changed` で終了コード 1 になった。 main を取り込んだ後のマージゲートが、行頭に置いた行の名前（`TestReviewStateUnreadable` の `suites_continue` と、`TestReadBaseHead` の map のキー `repo`）を正規表現が拾わないと指摘したので、行頭の引用名も拾うように直した。直した後のスクリプトのブロブは `bf53dd6000a8`。比べるコミットは `7e8fde0e51c3`、マージの基点は `4744c2b8c88a` で、`diff_scope: ALL PASS`（終了コード 0）。壊しの確かめとして、この 2 つの名前を替えた使い捨てのコミットは、どちらも `FAIL test-names-kept: <関数>: names changed` で終了コード 1 になった。
 
 #### `_checks/test_scope.sh`
 
@@ -426,7 +426,7 @@ size-words:          _ = 16 << 20 in TestBrkC
 unbroken tree:       exit 0, test_scope: ALL PASS
 ````
 
-- **マージ前の確かめ（ゲートの指摘の修正の後）:** スクリプト（ブロブ `6be56d79be5b`）を、コミット `38b7a4d655ed` の作業ツリーで繰り返し、`test_scope: ALL PASS`（終了コード 0）。
+- **マージ前の確かめ（ゲートの指摘の修正の後）:** スクリプト（ブロブ `6be56d79be5b`）を、コミット `38b7a4d655ed` の作業ツリーで繰り返し、`test_scope: ALL PASS`（終了コード 0）。 main を取り込んだ後は、スクリプトのブロブ `6be56d79be5b` を、比べるコミット `7e8fde0e51c3`、マージの基点 `4744c2b8c88a` で繰り返し、`test_scope: ALL PASS`（終了コード 0）。
 
 #### `_checks/measure.sh`
 
