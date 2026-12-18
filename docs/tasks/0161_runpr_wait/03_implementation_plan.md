@@ -473,12 +473,12 @@ PR-4 の自動送信を `hold` にするのは、PR-3 のマージの後、PR-4 
 -   **予定の実行:**
     -   PR-4 の PR を作る前（`/runplan` が実行する）。
     -   PR のレビューの修正で `runpr.md` が変わったときは、その修正をした `/fixpr` のラウンドが、修正をコミットした後に、コミットした内容で再び実行し、記録を別のコミットにする。
--   **破壊の記録:** 確かめた内容のコミットは `5981cb232595464e0cf778d5aec0aedd44653c27` である。各壊し方は作業ツリーの `runpr.md` で行い、`git stash create` で HEAD もスタッシュの一覧も動かさないコミットにして、それを `<commit>` に、行番号に `627 823 1763` を渡して実行し、作業ツリーを戻した。
+-   **破壊の記録:** 確かめた内容のコミットは `d7e3f14faddeec6a76a0cc7645f6a4e8b5d3c325` である。各壊し方は作業ツリーの `runpr.md` で行い、`git stash create` で HEAD もスタッシュの一覧も動かさないコミットにして、それを `<commit>` に、行番号に `627 823 1763` を渡して実行し、作業ツリーを戻した。
     -   `removed-calls`: ステップ 4 の質問の前の読み取り（merge-base の 1096 行。待機の呼び出しと字面が同じもの）を消した。`removed-call: -1096` と `removed-calls: FAIL` で、終了コードは `1` だった。
-    -   `added-calls`: ステップ 3 の CI の待機の呼び出しの前に、`fixprguard pr-state --protocol 12 --read list --reviewer <reviewer> --head <head> <number>` の行を足した。`added-call: -823 +990,3` と `added-calls: FAIL` で、終了コードは `1` だった。
-    -   名指した行が待機の `pr-state` の呼び出しの組でないとき（`627 823 760`）と、行番号が 2 つのときは、終了コード `2` だった。
+    -   `added-calls`: ステップ 3 の CI の待機の呼び出しの前に、`fixprguard pr-state --protocol 12 --read list --reviewer <reviewer> --head <head> <number>` の行を足した。`added-call: -823 +993,3` と `added-calls: FAIL` で、終了コードは `1` だった。
+    -   名指した行が待機の `pr-state` の呼び出しの組でないとき（`627 823 760`）、同じ行番号を 2 度渡したとき（`627 823 627`）、行番号が 2 つのときは、終了コード `2` だった。
 -   **実行の記録:** （実行した者が記入する。日付と、AC-26 の検証の記録を指す）
-    -   2026-12-18 に、スクリプトの最後の変更（`5981cb232595464e0cf778d5aec0aedd44653c27`）の後のコミット `5981cb232595464e0cf778d5aec0aedd44653c27` を比べた。2 つの確かめとも `PASS` で、終了コードは `0` だった。出力は下の「AC ごとの検証の記録」の AC-26 の行にある。
+    -   2026-12-18 に、スクリプトの最後の変更（`d7e3f14faddeec6a76a0cc7645f6a4e8b5d3c325`）のコミットそのものを比べた。2 つの確かめとも `PASS` で、終了コードは `0` だった。出力は下の「AC ごとの検証の記録」の AC-26 の行にある。それより前の、`5981cb232595464e0cf778d5aec0aedd44653c27` を比べた実行は、スクリプトの変更（同じ行番号を 2 度渡したときに止まる）と、その後の `runpr.md` の変更より前のものなので、数えない。
 
 **一時的なスクリプトの記録（`ac30_32_diff.sh`）:**
 
@@ -500,11 +500,11 @@ PR-4 の自動送信を `hold` にするのは、PR-3 のマージの後、PR-4 
 **AC ごとの検証の記録:**
 
 -   AC-26（PR-4）: （実行した者が記入する。出力、merge-base のコミットの ID、それと比べるコミットの ID、渡した行番号）
-    -   merge-base は `d7be7982d40533f99175c6b3b9722678a236f784`、比べたコミットは `5981cb232595464e0cf778d5aec0aedd44653c27` で、渡した行番号は `627 823 1763`（merge-base の `runpr.md` の場面 A・場面 B・場面 C の `pr-state` の呼び出し）である。出力は次のとおりで、終了コードは `0` だった。`other-hunk` は、要件書 AC-26 の一覧に当たるかを PR のレビューで読む箇所である。
+    -   merge-base は `d7be7982d40533f99175c6b3b9722678a236f784`、比べたコミットは `d7e3f14faddeec6a76a0cc7645f6a4e8b5d3c325` で、渡した行番号は `627 823 1763`（merge-base の `runpr.md` の場面 A・場面 B・場面 C の `pr-state` の呼び出し）である。出力は次のとおりで、終了コードは `0` だった。`other-hunk` は、要件書 AC-26 の一覧に当たるかを PR のレビューで読む箇所である。
 
         ```text
         merge-base: d7be7982d40533f99175c6b3b9722678a236f784
-        compared: 5981cb232595464e0cf778d5aec0aedd44653c27
+        compared: d7e3f14faddeec6a76a0cc7645f6a4e8b5d3c325
         lines: 627 823 1763
         other-hunk: -21,2 +21,5
         other-hunk: -33,2 +36,2
@@ -513,23 +513,24 @@ PR-4 の自動送信を `hold` にするのは、PR-3 のマージの後、PR-4 
         other-hunk: -66 +71,2
         other-hunk: -68 +74,2
         other-hunk: -77,0 +85,20
-        other-hunk: -127,0 +155,114
-        other-hunk: -166 +307,2
-        other-hunk: -582 +724
-        other-hunk: -623,2 +765,3
-        other-hunk: -630 +774
-        other-hunk: -636 +780,3
-        other-hunk: -638 +784,2
-        other-hunk: -640,2 +787,3
-        other-hunk: -666 +814
-        other-hunk: -683,12 +831,12
-        other-hunk: -696,0 +845,3
-        other-hunk: -723 +874,4
-        other-hunk: -819,2 +973,15
-        other-hunk: -826,12 +994,18
-        other-hunk: -869 +1043,4
-        other-hunk: -1758,3 +1935,7
-        other-hunk: -1766,16 +1948,8
+        other-hunk: -108,2 +135,3
+        other-hunk: -127,0 +156,116
+        other-hunk: -166 +310,2
+        other-hunk: -582 +727
+        other-hunk: -623,2 +768,3
+        other-hunk: -630 +777
+        other-hunk: -636 +783,3
+        other-hunk: -638 +787,2
+        other-hunk: -640,2 +790,3
+        other-hunk: -666 +817
+        other-hunk: -683,12 +834,12
+        other-hunk: -696,0 +848,3
+        other-hunk: -723 +877,4
+        other-hunk: -819,2 +976,15
+        other-hunk: -826,12 +997,18
+        other-hunk: -869 +1046,4
+        other-hunk: -1758,3 +1938,7
+        other-hunk: -1766,16 +1951,8
         removed-calls: PASS
         added-calls: PASS
         ```
