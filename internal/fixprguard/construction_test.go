@@ -911,6 +911,42 @@ func postedCommentID(out []byte, responseCap int) {}
 		}
 	})
 
+	// Each declaration the guard looks up by name, dropped alone from an
+	// otherwise valid source, must be reported on its own: the constant is
+	// still defined once, so only the seen-check can fail.
+	t.Run("declaration_missing", func(t *testing.T) {
+		t.Parallel()
+		for _, name := range []string{
+			"NewGitHub", "NewGitHubWithoutReviewer",
+			"graphqlData", "parseThreadPage", "parseCommitsPage", "parseLimitsResponse", "postedCommentID",
+		} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				var kept []string
+				dropped := 0
+				for line := range strings.SplitSeq(base, "\n") {
+					if strings.HasPrefix(line, "func "+name+"(") {
+						dropped++
+						continue
+					}
+					kept = append(kept, line)
+				}
+				if dropped != 1 {
+					t.Fatalf("base declares %s %d times, want 1", name, dropped)
+				}
+				src := strings.Join(kept, "\n")
+				fset := token.NewFileSet()
+				file, err := parser.ParseFile(fset, "x.go", src, parser.ParseComments)
+				if err != nil {
+					t.Fatalf("parse: %v", err)
+				}
+				if got := findResponseCapViolations(fset, []capFile{{path: "x.go", src: []byte(src), file: file}}); len(got) == 0 {
+					t.Errorf("a source without %s was accepted", name)
+				}
+			})
+		}
+	})
+
 	t.Run("build_constraint", func(t *testing.T) {
 		t.Parallel()
 		for _, header := range []string{"//go:build test\n\n", "// +build test\n\n"} {

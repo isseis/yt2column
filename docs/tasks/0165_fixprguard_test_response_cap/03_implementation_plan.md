@@ -367,6 +367,17 @@ unbroken HEAD:       exit 0
 ````
 
 - **実行の記録:** PR を作る前の 1 回目。結果は合格。出力と両方のコミット ID は、§7.1 の「実行の出力」にある。
+- **受け渡しのレビューの修正の後の確かめ:** `test-names-kept` の名前の正規表現が、`name:` を独立した行に書く表の行（`TestPRMentionsErrors` の 20 行、`limitsCases` の 9 行）に合わなかったので、`name: ` の前の `{` を求めない形に直した。修正の後のスクリプト（ブロブ `4ca1906406f7`）で、壊しの確かめを次のとおりに繰り返した。比べるコミットは、`git commit-tree` で作った使い捨てのコミットである。
+
+````text
+Script blob checked: 4ca1906406f72907661094d791ee4ce44e2e5a7c
+test-names-kept:     renamed name: "issue_comments_response_over_max_bytes" in
+                     TestPRMentionsErrors (a `name:` row on its own line)
+                     -> exit 1, FAIL test-names-kept: TestPRMentionsErrors: names changed
+                     renamed t.Run("at_cap") in TestResponseSizeCap
+                     -> exit 1, FAIL test-names-kept: TestResponseSizeCap: names changed
+unbroken tree:       exit 0, diff_scope: ALL PASS
+````
 
 #### `_checks/test_scope.sh`
 
@@ -396,6 +407,22 @@ unbroken tree:       exit 0
 ````
 
 - **実行の記録:** PR を作る前の 1 回目。結果は合格。出力と両方のコミット ID は、§7.1 の「実行の出力」にある。
+- **受け渡しのレビューの修正の後の確かめ:** パッケージ直下の一致の行で、関数名の欄が空になり、`read` が連続するタブを 1 つにまとめて、一致した行が `cat -v` を通らなかったので、関数名の欄に `<top>` を出し、`FAIL` の行全体を `cat -v` に通す形に直した。修正の後のスクリプト（ブロブ `6be56d79be5b`）で、壊しの確かめを繰り返した。
+
+````text
+Script blob checked: 6be56d79be5bab89aa1eb03bc7a619348f1f0825
+Each breakage appends to threads_test.go in the work tree, runs the script,
+and restores the file.
+package level:       `var _ = maxResponseBytes // <ESC>[31mred` after the last function
+                     -> exit 1, FAIL size-words: threads_test.go:346 in <top>: ... ^[[31mred
+setter-callers:      _ = (&GitHub{}).setResponseCap(5) in TestBrkA
+                     -> exit 1, FAIL setter-callers: threads_test.go in TestBrkA
+test-writes:         g.responseCap = 5 in TestBrkB
+                     -> exit 1, FAIL test-writes: threads_test.go in TestBrkB
+size-words:          _ = 16 << 20 in TestBrkC
+                     -> exit 1, FAIL size-words: threads_test.go in TestBrkC
+unbroken tree:       exit 0, test_scope: ALL PASS
+````
 
 #### `_checks/measure.sh`
 

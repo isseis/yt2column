@@ -23,14 +23,14 @@ scan() {
     FNR == 1 { fn = "" }
     /^}/ { fn = "" }
     /^func / { h = $0; sub(/^func (\([^)]*\) )?/, "", h); sub(/\(.*/, "", h); fn = h }
-    $0 ~ ENVIRON["RE"] { t = $0; sub(/^[ \t]+/, "", t); if (t !~ /^\/\//) print FILENAME "\t" FNR "\t" fn "\t" $0 }
+    $0 ~ ENVIRON["RE"] { t = $0; sub(/^[ \t]+/, "", t); if (t !~ /^\/\//) print FILENAME "\t" FNR "\t" (fn == "" ? "<top>" : fn) "\t" $0 }
   ' "$@"
 }
 # report CHECK ROWS: print each row the check does not allow and fail.
 report() {
   [ -n "$2" ] || return 0
   printf '%s\n' "$2" | while IFS=$'\t' read -r file line fn text; do
-    printf 'FAIL %s: %s:%s in %s: %s\n' "$1" "$file" "$line" "$fn" "$(printf '%s' "$text" | cat -v)"
+    printf 'FAIL %s: %s:%s in %s: %s\n' "$1" "$file" "$line" "$fn" "$text" | cat -v
   done
   fail=1
 }
