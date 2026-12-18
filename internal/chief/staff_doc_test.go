@@ -189,7 +189,7 @@ func TestRunprStaffArgumentDocumented(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd, err := paneinput.NewStaffRunpr(pr)
+	cmd, err := paneinput.NewStaffRunpr(pr, paneinput.RouteRunpr)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -243,7 +243,7 @@ func (s StepSpec) RouteKey(class fixprroute.Class) (paneinput.RouteKey, error) {
 func (s StepSpec) Command(pr fixprguard.PRNumber, route paneinput.RouteKey) (paneinput.Command, error) {
 	switch s.command {
 	case paneinput.CommandRunpr:
-		return paneinput.NewStaffRunpr(pr)
+		return paneinput.NewStaffRunpr(pr, paneinput.RouteRunpr)
 	case paneinput.CommandFixpr:
 		return paneinput.NewFixpr(pr, route)
 	default:

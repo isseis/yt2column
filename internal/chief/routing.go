@@ -35,6 +35,7 @@ var routingRows = map[string]paneinput.RouteKey{
 	"runplan-low":                          paneinput.RouteRunplanLow,
 	"runplan-takeover":                     paneinput.RouteRunplanTakeover,
 	"runpr":                                paneinput.RouteRunpr,
+	"runpr-merge-gate":                     paneinput.RouteRunprMergeGate,
 	"mergemain":                            paneinput.RouteMergemain,
 	fixprroute.ClassDocuments.RoutingRow(): paneinput.RouteFixprDocuments,
 	fixprroute.ClassHigh.RoutingRow():      paneinput.RouteFixprHigh,
