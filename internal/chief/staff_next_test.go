@@ -4,6 +4,7 @@ package chief
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -14,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/isseis/yt2column/internal/chief/paneinput"
 	"github.com/isseis/yt2column/internal/cmdrunner"
 )
 
@@ -1718,4 +1720,299 @@ func TestStaffNextRecheckUnderExclusionRefusesOnOneFailure(t *testing.T) {
 			t.Error("the refused call changed the records")
 		}
 	})
+}
+
+// The tests below run the runpr workflow through the runpr_merge_gate step: the
+// OpenCode /runpr ends with no question while the PR stays open with no
+// thread, so staff sends /runpr to the Claude Code pane by the
+// runpr-merge-gate row. Like the other staff tests, they run one at a time
+// (staff_test.go says why).
+
+// repositoryEffort returns the Effort cell of the repository's routing row
+// rowName without its backquotes.
+func repositoryEffort(t *testing.T, rowName string) string {
+	t.Helper()
+	cells := strings.Split(strings.TrimSuffix(repositoryRow(t, rowName), " |"), " | ")
+	if len(cells) != 5 || len(cells[4]) < 2 || cells[4][0] != '`' || cells[4][len(cells[4])-1] != '`' {
+		t.Fatalf("row %q has no Effort cell in a code span", rowName)
+	}
+	return cells[4][1 : len(cells[4])-1]
+}
+
+// editOriginContext commits an edit of _context.md on main and moves
+// origin/main to it; the worktree stays on feature.
+func (w *staffWorld) editOriginContext(old, replacement string) {
+	w.t.Helper()
+	w.commit("main", func() {
+		doc := string(repoContext(w.t))
+		if !strings.Contains(doc, old) {
+			w.t.Fatalf("_context.md has no %q", old)
+		}
+		writeRepoFile(w.t, w.tree, ".claude/commands/_context.md", strings.Replace(doc, old, replacement, 1))
+	})
+}
+
+// The real table's OpenCode row and the rows that make OpenCode launch the
+// merge gate's workers of both roles; a second Claude Code cross-check row
+// makes the table unreadable.
+const (
+	openCodeLowRow     = "| `OpenCode` | `low` | `none` | `DeepSeek V4.1 Flash OpenCode Go` | `-` |\n"
+	openCodeLaunchRows = openCodeLowRow +
+		"| `OpenCode` | `cross-check` | `agent` | `fable` | `claude-fable-*` |\n" +
+		"| `OpenCode` | `cross-check-light` | `agent` | `opus` | `claude-opus-*` |\n"
+	claudeCrossCheckRow = "| `Claude Code` | `cross-check` | `agent` | `fable` | `claude-fable-*` |\n"
+)
+
+// runOpenCodeRunpr starts the workflow on a PR with no thread and runs the
+// first call: /runpr to the OpenCode pane, which ends after two minutes
+// with the PR still open and no thread, so the call answers assigned and
+// returns the run.
+func runOpenCodeRunpr(t *testing.T, w *staffWorld, deps Deps) string {
+	t.Helper()
+	w.start(deps)
+	run := w.active(deps).Run
+	w.onSleep = w.finishAfter(w.opencode, 2*time.Minute, nil)
+	out := staffNextOK(t, deps)
+	if out.Kind != StaffNextAssigned || out.Step != WorkflowStepRunpr || out.Outcome != AssignmentOutcomeNoThreadsUnasked {
+		t.Fatalf("the OpenCode /runpr = %+v; want assigned with no_threads_unasked", out)
+	}
+	return run
+}
+
+// TestStaffNextMergeGateFlow checks the step's flow: the OpenCode /runpr's
+// end records no_threads_unasked with runpr_merge_gate next; the next call
+// sends /clear, /model, /effort, and the staff /runpr to the Claude Code
+// pane with the runpr-merge-gate row's model and effort; and a /runpr there
+// that ends with the PR open and no thread stops with runpr_no_merge.
+func TestStaffNextMergeGateFlow(t *testing.T) {
+	w := newStaffWorld(t)
+	deps := w.finish()
+	run := runOpenCodeRunpr(t, w, deps)
+	as := w.assignments(deps, run)
+	if len(as) != 1 || as[0].End == nil {
+		t.Fatalf("assignments = %+v", as)
+	}
+	if e := as[0].End; e.Outcome == nil || *e.Outcome != "no_threads_unasked" || e.Next == nil || *e.Next != "runpr_merge_gate" {
+		t.Errorf("the OpenCode /runpr's end = %+v", e)
+	}
+	model, effort := repositoryModel(t, "runpr-merge-gate"), repositoryEffort(t, "runpr-merge-gate")
+	w.onSleep = w.finishAfter(w.claude, 2*time.Minute, nil)
+	out := staffNextOK(t, deps)
+	requireStop(t, w, deps, run, out, StaffStopRunprNoMerge, true)
+	if out.Step != WorkflowStepRunprMergeGate || out.Pane != "w1:p1" || out.Agent != paneinput.AgentClaudeCode || out.Outcome != AssignmentOutcomeNoThreads {
+		t.Errorf("the Claude Code /runpr = %+v", out)
+	}
+	want := []string{"w1:p2 /new", "w1:p2 /runpr 42 --staff", "w1:p1 /clear", "w1:p1 /model " + model, "w1:p1 /effort " + effort, "w1:p1 /runpr 42 --staff"}
+	if got := w.rec.prompts(); !slices.Equal(got, want) {
+		t.Errorf("prompts = %q, want %q", got, want)
+	}
+	as = w.assignments(deps, run)
+	if len(as) != 2 || as[1].End == nil {
+		t.Fatalf("assignments = %+v", as)
+	}
+	if s := as[1].Start; s.Step != "runpr_merge_gate" || s.Command != "runpr" || s.Agent != "claude_code" || s.Model != model || s.Effort != effort {
+		t.Errorf("the Claude Code /runpr's start = %+v", s)
+	}
+	if e := as[1].End; e.Outcome == nil || *e.Outcome != "no_threads" || e.Next == nil || *e.Next != staffNextStop {
+		t.Errorf("the Claude Code /runpr's end = %+v", e)
+	}
+}
+
+// TestStaffNextMergeGateReadsOriginMain checks that the outcome reads the
+// "Harness model mapping" table of origin/main, never of the worktree: a
+// table on the PR's branch that makes OpenCode launch the merge gate's
+// workers changes neither result's outcome nor decide's, so the call sends
+// the step's /runpr; the same table on origin/main after the end was
+// written makes the next call decide no_threads again and stop with
+// runpr_no_merge, nothing sent.
+func TestStaffNextMergeGateReadsOriginMain(t *testing.T) {
+	launchRows := func(w *staffWorld) {
+		doc := strings.Replace(string(repoContext(w.t)), openCodeLowRow, openCodeLaunchRows, 1)
+		writeRepoFile(w.t, w.tree, ".claude/commands/_context.md", doc)
+	}
+	t.Run("the worktree", func(t *testing.T) {
+		w := newStaffWorld(t)
+		deps := w.finish()
+		w.commit("feature", func() { launchRows(w) })
+		run := runOpenCodeRunpr(t, w, deps)
+		w.onSleep = w.finishAfter(w.claude, 2*time.Minute, nil)
+		out := staffNextOK(t, deps)
+		requireStop(t, w, deps, run, out, StaffStopRunprNoMerge, true)
+		if out.Step != WorkflowStepRunprMergeGate || out.Pane != "w1:p1" {
+			t.Errorf("outcome = %+v; want the step's /runpr sent", out)
+		}
+	})
+	t.Run("origin/main", func(t *testing.T) {
+		w := newStaffWorld(t)
+		deps := w.finish()
+		run := runOpenCodeRunpr(t, w, deps)
+		w.editOriginContext(openCodeLowRow, openCodeLaunchRows)
+		sent := len(w.rec.prompts())
+		out := staffNextOK(t, deps)
+		requireStop(t, w, deps, run, out, StaffStopRunprNoMerge, true)
+		if out.Step != WorkflowStepNone {
+			t.Errorf("outcome = %+v; want a stop before a send", out)
+		}
+		if got := w.rec.prompts(); len(got) != sent {
+			t.Errorf("prompts = %q; the stop sent %q", got, got[sent:])
+		}
+	})
+}
+
+// TestStaffNextMergeGateUnreadable checks the stops when the outcome's
+// inputs cannot be read: in decide, with the detail of what could not be
+// read; in result, as unreadable with no detail.
+func TestStaffNextMergeGateUnreadable(t *testing.T) {
+	// The call reads the wait records before decide does (phase 2), so a
+	// broken one reaches decide only when it appears in between: gh's read
+	// of the PR, which decide makes before the outcome, writes it.
+	badWait := func(w *staffWorld, deps Deps, run string) {
+		path := filepath.Join(w.records(deps).dir, staffWaitFile(run, 1))
+		w.rec.replyFunc("gh pr view 42 --json "+staffPRFields, func() reply {
+			if err := os.WriteFile(path, []byte("{}"), 0o600); err != nil {
+				w.t.Error(err)
+			}
+			return reply{out: w.prView()}
+		})
+	}
+	badTable := func(w *staffWorld, _ Deps, _ string) {
+		w.editOriginContext(claudeCrossCheckRow, claudeCrossCheckRow+claudeCrossCheckRow)
+	}
+	for name, tc := range map[string]struct {
+		breakIt func(w *staffWorld, deps Deps, run string)
+		detail  string
+	}{
+		"decide: the table": {badTable, staffHarnessMapping},
+		"decide: the waits": {badWait, staffRecordsUnreadable},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newStaffWorld(t)
+			deps := w.finish()
+			run := runOpenCodeRunpr(t, w, deps)
+			tc.breakIt(w, deps, run)
+			out := staffNextOK(t, deps)
+			requireStop(t, w, deps, run, out, StaffStopUnreadable, true)
+			if out.Detail != tc.detail {
+				t.Errorf("detail = %q, want %q", out.Detail, tc.detail)
+			}
+		})
+	}
+	// The run's first decide reads no table (no assignment yet), so a table
+	// broken before it is first read by result.
+	t.Run("result: the table", func(t *testing.T) {
+		w := newStaffWorld(t)
+		deps := w.finish()
+		w.start(deps)
+		run := w.active(deps).Run
+		badTable(w, deps, run)
+		w.onSleep = w.finishAfter(w.opencode, 2*time.Minute, nil)
+		out := staffNextOK(t, deps)
+		requireStop(t, w, deps, run, out, StaffStopUnreadable, true)
+		if out.Detail != "" {
+			t.Errorf("detail = %q; result's stop has none", out.Detail)
+		}
+		if as := w.assignments(deps, run); len(as) != 1 || as[0].End == nil || as[0].End.Stop == nil || *as[0].End.Stop != "unreadable" {
+			t.Errorf("assignments = %+v", as)
+		}
+	})
+}
+
+// TestStaffNextMergeGateNoPane checks phase 8 for the runpr_merge_gate step:
+// with no Claude Code pane, and with two that stay, the call stops with
+// no_pane and the step's own detail, nothing sent.
+func TestStaffNextMergeGateNoPane(t *testing.T) {
+	for name, edit := range map[string]func(w *staffWorld){
+		"no pane": func(w *staffWorld) {
+			w.panes = slices.DeleteFunc(w.panes, func(p *simPane) bool { return p == w.claude })
+		},
+		"two panes": func(w *staffWorld) {
+			second := &simPane{fakeAgent: w.claude.fakeAgent, screen: w.claude.screen}
+			second.Pane, second.Seq, second.Session = "w1:p8", 99, "00000000-0000-4000-8000-0000000000ff"
+			w.panes = append(w.panes, second)
+			w.byPane[second.Pane] = second
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newStaffWorld(t)
+			deps := w.finish()
+			run := runOpenCodeRunpr(t, w, deps)
+			w.mu.Lock()
+			edit(w)
+			w.mu.Unlock()
+			sent := len(w.rec.prompts())
+			out := staffNextOK(t, deps)
+			requireStop(t, w, deps, run, out, StaffStopNoPane, true)
+			if out.Detail != staffMergeGatePaneAmbiguous {
+				t.Errorf("detail = %q, want %q", out.Detail, staffMergeGatePaneAmbiguous)
+			}
+			if got := w.rec.prompts(); len(got) != sent {
+				t.Errorf("the stop sent %q", got[sent:])
+			}
+		})
+	}
+}
+
+// TestCheckedDestinationDetail checks the detail of checkedDestination's
+// stop, which StaffNext does not reach (readyToSend checks the same list
+// first): the runpr_merge_gate step has its own, the others the shared one.
+func TestCheckedDestinationDetail(t *testing.T) {
+	t.Parallel()
+	routing, err := ParseRouting(repoContext(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := &staffNext{staffCall: &staffCall{}}
+	for step, want := range map[WorkflowStep]string{
+		WorkflowStepRunprMergeGate: staffMergeGatePaneAmbiguous,
+		WorkflowStepRunpr:          staffPaneAmbiguous,
+		WorkflowStepFixpr:          staffPaneAmbiguous,
+	} {
+		route, err := routing.Route(paneinput.RouteRunprMergeGate)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, reason, detail, ok := n.checkedDestination(context.Background(), nil, nil, staffPlan{step: step, route: route})
+		if ok || reason != StaffStopNoPane || detail != want {
+			t.Errorf("%s: %s, %q, %t; want no_pane, %q", step.Name(), reason.Name(), detail, ok, want)
+		}
+	}
+}
+
+// TestStaffNextMergeGateCarriesNoWorkerText runs the flow with the worker's
+// text on every screen, in the transcript, and in the PR's title and body,
+// and checks that no output and no record holds it.
+func TestStaffNextMergeGateCarriesNoWorkerText(t *testing.T) {
+	w := newStaffWorld(t)
+	w.extra = map[string]any{"title": leakToken + " title", "body": leakToken + " body"}
+	w.claude.screen = leakToken + "\n" + w.claude.screen
+	w.opencode.screen = leakToken + "\n" + w.opencode.screen
+	deps := w.finish()
+	w.appendTranscript(w.claude, answerLine("msg_leak", leakToken+" report"))
+	w.start(deps)
+	w.onSleep = w.finishAfter(w.opencode, 2*time.Minute, func() { w.opencode.screen = leakToken + "\n" + w.opencode.screen })
+	first := staffNextOK(t, deps)
+	w.onSleep = w.finishAfter(w.claude, 2*time.Minute, func() {
+		w.claude.screen = leakToken + "\n" + w.claude.screen
+		if err := w.writeTranscript(w.claude, w.claude.Session, answerLine("msg_leak2", leakToken+" no merge")); err != nil {
+			t.Error(err)
+		}
+	})
+	second := staffNextOK(t, deps)
+	if first.Step != WorkflowStepRunpr || second.Step != WorkflowStepRunprMergeGate || second.Stop != StaffStopRunprNoMerge {
+		t.Fatalf("outcomes = %+v, %+v; the test did not reach the step's stop", first, second)
+	}
+	for _, out := range []any{first.Output(), second.Output()} {
+		data, err := json.Marshal(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(data), leakToken) {
+			t.Errorf("an output holds the worker's text: %s", data)
+		}
+	}
+	for name, content := range w.stateFiles() {
+		if strings.Contains(content, leakToken) {
+			t.Errorf("record %s holds the worker's text", name)
+		}
+	}
 }

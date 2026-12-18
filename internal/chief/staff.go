@@ -16,6 +16,7 @@ import (
 	"github.com/isseis/yt2column/internal/cmdrunner"
 	"github.com/isseis/yt2column/internal/fixprguard"
 	"github.com/isseis/yt2column/internal/fixprroute"
+	"github.com/isseis/yt2column/internal/harnessmapping"
 	"github.com/isseis/yt2column/internal/privatefile"
 	"github.com/isseis/yt2column/internal/strictjson"
 )
@@ -61,41 +62,46 @@ const (
 // the details of a stop, for StaffNextOutcome. Each is a fixed name: an
 // output never carries a worker's text or a PR's.
 const (
-	staffNotClaude          = "staff_pane_not_claude"
-	staffFetchFailed        = "fetch_failed"
-	staffGitUnreadable      = "git_unreadable"
-	staffRoutingUnreadable  = "routing_unreadable"
-	staffRowNotClaude       = "staff_row_not_claude"
-	staffPRUnreadable       = "pr_unreadable"
-	staffPRNotOpen          = "pr_not_open"
-	staffBaseNotMain        = "base_not_main"
-	staffCrossRepository    = "cross_repository"
-	staffBranchUnreadable   = "branch_unreadable"
-	staffBranchMismatch     = "branch_mismatch"
-	staffHeadUnreadable     = "head_unreadable"
-	staffHeadMismatch       = "head_mismatch"
-	staffWorkTreeDirty      = fixprReasonWorkTreeDirty
-	staffActiveExists       = nameStaffActive
-	staffActiveUnreadable   = nameStaffUnreadable
-	staffUnfinished         = "unfinished_assignment"
-	staffRecordsUnreadable  = "records_unreadable"
-	staffChiefStopped       = nameStopped
-	staffChiefUnfinished    = "unfinished_send"
-	staffWorkspaceBusy      = "workspace_busy"
-	staffDefsUnreadable     = "definitions_unreadable"
-	staffDefsChanged        = "start_definitions_differ"
-	staffThreadsUnreadable  = fixprReasonThreadsUnreadable
-	staffHistory            = "history"
-	staffRunChanged         = "run_changed"
-	staffPaneAmbiguous      = "pane_ambiguous"
-	staffPaneGone           = "pane_gone"
-	staffSessionChanged     = "session_changed"
-	staffHerdrUnreadable    = "herdr_unreadable"
-	staffTranscript         = "transcript_unreadable"
-	staffAgentsNotWaiting   = "agents_not_waiting"
-	staffRecordsChanged     = "records_changed"
-	staffNothingToRelease   = "nothing_to_release"
-	staffCommandUnbuildable = "command_unbuildable"
+	staffNotClaude         = "staff_pane_not_claude"
+	staffFetchFailed       = "fetch_failed"
+	staffGitUnreadable     = "git_unreadable"
+	staffRoutingUnreadable = "routing_unreadable"
+	staffRowNotClaude      = "staff_row_not_claude"
+	staffPRUnreadable      = "pr_unreadable"
+	staffPRNotOpen         = "pr_not_open"
+	staffBaseNotMain       = "base_not_main"
+	staffCrossRepository   = "cross_repository"
+	staffBranchUnreadable  = "branch_unreadable"
+	staffBranchMismatch    = "branch_mismatch"
+	staffHeadUnreadable    = "head_unreadable"
+	staffHeadMismatch      = "head_mismatch"
+	staffWorkTreeDirty     = fixprReasonWorkTreeDirty
+	staffActiveExists      = nameStaffActive
+	staffActiveUnreadable  = nameStaffUnreadable
+	staffUnfinished        = "unfinished_assignment"
+	staffRecordsUnreadable = "records_unreadable"
+	staffChiefStopped      = nameStopped
+	staffChiefUnfinished   = "unfinished_send"
+	staffWorkspaceBusy     = "workspace_busy"
+	staffDefsUnreadable    = "definitions_unreadable"
+	staffDefsChanged       = "start_definitions_differ"
+	staffThreadsUnreadable = fixprReasonThreadsUnreadable
+	staffHistory           = "history"
+	staffRunChanged        = "run_changed"
+	staffPaneAmbiguous     = "pane_ambiguous"
+	// staffMergeGatePaneAmbiguous is staffPaneAmbiguous for the
+	// runpr_merge_gate step, so the human is told to run /runpr in Claude
+	// Code instead.
+	staffMergeGatePaneAmbiguous = "merge_gate_pane_ambiguous"
+	staffHarnessMapping         = "harness_mapping_unreadable"
+	staffPaneGone               = "pane_gone"
+	staffSessionChanged         = "session_changed"
+	staffHerdrUnreadable        = "herdr_unreadable"
+	staffTranscript             = "transcript_unreadable"
+	staffAgentsNotWaiting       = "agents_not_waiting"
+	staffRecordsChanged         = "records_changed"
+	staffNothingToRelease       = "nothing_to_release"
+	staffCommandUnbuildable     = "command_unbuildable"
 )
 
 // staffHerdrUnreadable is the reason staff-release gives when Herdr cannot
@@ -973,9 +979,17 @@ func (n *staffNext) decide(ctx context.Context) staffDecision {
 			return stop(reason, detail)
 		}
 		plan.branch = view.HeadRef
-		outcome = AssignmentOutcomeNoThreads
-		if threads > 0 {
-			outcome = AssignmentOutcomeThreads
+		outcome, err = openPROutcome(threads, assigns, outcomeSources{
+			mapping: func() (harnessmapping.Table, error) {
+				return ReadHarnessMappingAt(ctx, n.deps.Cmds, tree, mainID)
+			},
+			waits: func() ([]StaffWait, error) { return n.records.StaffWaits(n.active.Run) },
+		})
+		switch {
+		case errors.Is(err, errOutcomeMapping):
+			return stop(StaffStopUnreadable, staffHarnessMapping)
+		case err != nil:
+			return stop(StaffStopUnreadable, staffRecordsUnreadable)
 		}
 	}
 	step := WorkflowStepNone
@@ -1119,7 +1133,7 @@ func (n *staffNext) beforeSend(ctx context.Context) (StaffNextOutcome, error) {
 			return *out, nil
 		}
 		if _, ok := destination(agents, d.plan.route.Agent(), n.tree.String()); !ok {
-			d.stop, d.detail = StaffStopNoPane, staffPaneAmbiguous
+			d.stop, d.detail = StaffStopNoPane, paneAmbiguousDetail(d.plan.step)
 			return n.finishBeforeInput(ctx, d, StaffNextStopped)
 		}
 		res, retry, err := n.send(ctx, d.plan)
@@ -1134,6 +1148,16 @@ func (n *staffNext) beforeSend(ctx context.Context) (StaffNextOutcome, error) {
 			return StaffNextOutcome{}, err
 		}
 	}
+}
+
+// paneAmbiguousDetail is the detail of a no_pane stop for step: the
+// runpr_merge_gate step has its own, so the human knows the /runpr can be
+// run in Claude Code by hand.
+func paneAmbiguousDetail(step WorkflowStep) string {
+	if step == WorkflowStepRunprMergeGate {
+		return staffMergeGatePaneAmbiguous
+	}
+	return staffPaneAmbiguous
 }
 
 // destination returns the one agent of kind that works in the worktree's
@@ -1417,7 +1441,7 @@ func (n *staffNext) readyToSend(ctx context.Context, plan staffPlan) ([]Agent, b
 func (n *staffNext) checkedDestination(ctx context.Context, held *HeldWorkspace, agents []Agent, plan staffPlan) (Agent, StaffStopReason, string, bool) {
 	dest, ok := destination(agents, plan.route.Agent(), n.tree.String())
 	if !ok {
-		return Agent{}, StaffStopNoPane, staffPaneAmbiguous, false
+		return Agent{}, StaffStopNoPane, paneAmbiguousDetail(plan.step), false
 	}
 	reason, detail, ok := n.humanInputChecked(ctx, held.WorkspaceRecords, dest)
 	return dest, reason, detail, ok
@@ -1766,6 +1790,87 @@ func agentKindOf(label string) paneinput.AgentKind {
 	return paneinput.AgentUnknown
 }
 
+// harnessOfAgent is the Harness cell of the "Harness model mapping" table
+// for each agent staff sends to. staff never sends to Antigravity, so it has
+// no entry.
+var harnessOfAgent = map[paneinput.AgentKind]string{
+	paneinput.AgentClaudeCode: agentCellClaudeCode,
+	paneinput.AgentOpenCode:   agentCellOpenCode,
+}
+
+// The merge gate's roles, whose worker the agent of an assignment must be
+// able to launch for a /runpr there to run the merge gate.
+var mergeGateRoles = []harnessmapping.Role{harnessmapping.RoleCrossCheck, harnessmapping.RoleCrossCheckLight}
+
+// errOutcomeMapping and errOutcomeRecords report what openPROutcome could
+// not read: the Harness model mapping table, or the run's records (an
+// assignment's agent of no harness, or the wait records).
+var (
+	errOutcomeMapping = errors.New("the Harness model mapping table cannot be read")
+	errOutcomeRecords = errors.New("the staff records cannot be read for the outcome")
+)
+
+// outcomeSources reads what openPROutcome needs only for an open PR with no
+// thread after an assignment: origin/main's Harness model mapping table and
+// the run's wait records.
+type outcomeSources struct {
+	mapping func() (harnessmapping.Table, error)
+	waits   func() ([]StaffWait, error)
+}
+
+// openPROutcome decides the outcome of an open PR with threads unresolved
+// threads, after the run's assignments assigns. Contract: decide and result
+// both call it, so they decide alike from the same inputs.
+//   - threads > 0 is AssignmentOutcomeThreads;
+//   - no assignment (the start of a run), or a last assignment sent to an
+//     agent whose harness can launch the merge gate's worker of both roles
+//     (each role's row is in the table and its Launch is not none), is
+//     AssignmentOutcomeNoThreads;
+//   - otherwise, a wait record of the assignment_end phase for the last
+//     assignment's number (staff stopped on a question during it) is
+//     AssignmentOutcomeNoThreads, and none is
+//     AssignmentOutcomeNoThreadsUnasked.
+//
+// A table that cannot be read is errOutcomeMapping; an agent of no harness
+// and wait records that cannot be read are errOutcomeRecords. The worker's
+// report is never read.
+func openPROutcome(threads int, assigns []Assignment, src outcomeSources) (AssignmentOutcome, error) {
+	if threads > 0 {
+		return AssignmentOutcomeThreads, nil
+	}
+	if len(assigns) == 0 {
+		return AssignmentOutcomeNoThreads, nil
+	}
+	last := assigns[len(assigns)-1].Start
+	harness, ok := harnessOfAgent[agentKindOf(last.Agent)]
+	if !ok {
+		return AssignmentOutcomeUnreadable, fmt.Errorf("%w: the agent of assignment %d", errOutcomeRecords, last.Seq)
+	}
+	table, err := src.mapping()
+	if err != nil {
+		return AssignmentOutcomeUnreadable, fmt.Errorf("%w: %w", errOutcomeMapping, err)
+	}
+	launchesBoth := true
+	for _, role := range mergeGateRoles {
+		if row, ok := table.Find(harness, role); !ok || row.Launch == harnessmapping.LaunchNone {
+			launchesBoth = false
+		}
+	}
+	if launchesBoth {
+		return AssignmentOutcomeNoThreads, nil
+	}
+	waits, err := src.waits()
+	if err != nil {
+		return AssignmentOutcomeUnreadable, fmt.Errorf("%w: %w", errOutcomeRecords, err)
+	}
+	for _, w := range waits {
+		if w.Phase == staffWaitAssignmentEnd && w.Assignment != nil && *w.Assignment == last.Seq {
+			return AssignmentOutcomeNoThreads, nil
+		}
+	}
+	return AssignmentOutcomeNoThreadsUnasked, nil
+}
+
 // result runs phase 12: it reads the PR, decides the outcome and what the
 // workflow does next, writes the assignment's end, and ends or stops the
 // run when the workflow says so. Contract: an item it cannot read is kept
@@ -1780,6 +1885,10 @@ func (n *staffNext) result(ctx context.Context, step WorkflowStep, start Assignm
 	}
 	end := AssignmentEnd{Version: staffRecordVersion, Run: start.Run, Seq: start.Seq, Session: prog.session, Inputs: inputs}
 	outcome := AssignmentOutcomeUnreadable
+	// openThreads is the unresolved thread count of a PR read as open; the
+	// outcome of an open PR is decided under the exclusion, from the
+	// assignments read there.
+	var openThreads *int
 	if view, err := n.readPR(ctx, n.pr); err == nil {
 		state, head := prStateName(view.State), view.pr.Head.String()
 		end.State, end.Head = &state, &head
@@ -1792,10 +1901,7 @@ func (n *staffNext) result(ctx context.Context, step WorkflowStep, start Assignm
 		default:
 			if threads, err := n.git.ReadUnresolvedThreads(ctx, n.tree.String(), n.pr); err == nil {
 				end.Threads, out.Threads = &threads, &threads
-				outcome = AssignmentOutcomeNoThreads
-				if threads > 0 {
-					outcome = AssignmentOutcomeThreads
-				}
+				openThreads = &threads
 			}
 		}
 	}
@@ -1808,8 +1914,26 @@ func (n *staffNext) result(ctx context.Context, step WorkflowStep, start Assignm
 		return n.recheckFailed(err)
 	}
 	assigns, err := held.Assignments(n.active.Run)
-	if err != nil {
+	switch {
+	case err != nil:
 		outcome = AssignmentOutcomeUnreadable
+	case openThreads != nil:
+		// origin/main is not fetched here: the table is read from the
+		// commit refs/remotes/origin/main resolves to now, and decide reads
+		// it again after its fetch before anything is sent.
+		tree := n.tree.String()
+		if outcome, err = openPROutcome(*openThreads, assigns, outcomeSources{
+			mapping: func() (harnessmapping.Table, error) {
+				mainID, err := fixprroute.ResolveOriginMain(ctx, n.git.fixprGit(tree))
+				if err != nil {
+					return harnessmapping.Table{}, err
+				}
+				return ReadHarnessMappingAt(ctx, n.deps.Cmds, tree, mainID)
+			},
+			waits: func() ([]StaffWait, error) { return held.StaffWaits(n.active.Run) },
+		}); err != nil {
+			outcome = AssignmentOutcomeUnreadable
+		}
 	}
 	decision := runprWorkflow().Decide(step, outcome, assigns)
 	if outcome == AssignmentOutcomeUnreadable {
