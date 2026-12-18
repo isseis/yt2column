@@ -66,11 +66,13 @@ or merging.
    with `fixprguard wait`), every rule of its "Reading `pr-state`" (the time
    limit, the output's shape, where an item is read and when a held result
    is discarded, the order of the rules, and the `headMatch` table) and of
-   its "Reading `wait`" (the time limit, the output's shape, start and
-   continuation, the reading after `mention`, and the three tables of
-   `returned`), the values its `wait` calls pass and keep
-   (`<approved-urls>` with its character rule, `<waiting-rows>`,
-   `<known-threads>`, and CI_RESUME), and its
+   its "Reading `wait`" (the time limit, an installed tool without `wait`,
+   the output's shape, exit code `1`, where a result is read, `call-limit`,
+   start and continuation, the reading after `mention`, the stop on a
+   reason the table does not hold, and the three tables of `returned`), the
+   values its `wait` calls pass and keep (`<approved-urls>` with its
+   character rule, `<waiting-rows>`, `<known-threads>`, CI_RESUME, and
+   `<posted-id>` with when `--posted-request` is passed), and its
    comparison of `pr-state`'s `headMatch` base with the prepared `headRefOid`
    and the local head;
    the `### PR reviewers` table of `_context.md`, whose accepted request texts
