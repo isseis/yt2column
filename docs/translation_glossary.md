@@ -232,6 +232,7 @@
 | 上位モデルのレビュー | high-model review | ハーネスの `high` 役割のモデルで行う、正しさのレビューと弱いモデルの失敗のレビューの組（`_lib/high-review.md`）。旧称: Opus のレビュー |
 | クロスチェックの部分レビュー | cross-check partial review | 4 つの基準に当たる箇所に絞って行う部分レビュー（`_lib/cross-check-review.md`）。タスクの PR を開く前に行うものと、PR を作成した後に `/runpr` が行うマージの前のクロスチェックがある。PR の種類に応じて、重い側の役割か軽い側の役割のモデルで行う。旧称: Fable の部分レビュー |
 | マージの前のクロスチェック | merge gate | `/runpr` がマージの質問の前に、エスカレーションの判定の範囲のうち、記録から「見た」と分からないコミットを見る、クロスチェックの部分レビュー（`_lib/cross-check-review.md` の「Entry 5: merge gate」）。1 回の実行で最大 1 回走り、修正は `fixprguard review-push` で push する（タスク 0151） |
+| 起動できない文脈 | context that cannot launch the worker | `/runpr` を走らせているハーネスとセッションが、PR の種類の役割のマージの前のクロスチェックのワーカーを起動できない文脈。`_context.md` の「Harness model mapping」にその役割の行がないか `Launch` が `none` のとき、またはアダプタがその文脈でワーカーを起動できないとき（今は OpenCode の `/runpr` と、重い側の PR を Antigravity で走らせた `/runpr`）。見ていないコミットがあると、`/runpr` はマージの前のクロスチェックの前で、記録を残さずに止まる。「引き継ぎ」（handoff）とは別のものである（タスク 0166） |
 | 重い側の役割（重い側） | heavy role | 要件・設計・3 文書の PR（`/mkreq`・`/mkarch`）のクロスチェックの部分レビューに使う役割 `cross-check`。Claude Code・Antigravity とも `fable` を割り当て、Antigravity からは起動しない（タスク 0131） |
 | 軽い側の役割（軽い側） | light role | 計画書だけの PR と実装の PR（`/mkplan`・`/runplan`）と、タスクを持たない単独の変更の PR（`/runpr` のマージの前のクロスチェック）のクロスチェックの部分レビューに使う役割 `cross-check-light`。Claude Code では `opus`（effort `high`）、Antigravity では `claude-opus-5-5-high` を割り当てる（タスク 0131） |
 | 引き継ぎ | handoff | Antigravity のセッションが重い側の部分レビューに達して push の前に止まり、利用者が Claude Code で `/crosscheck` を走らせ、Antigravity で同じコマンドを再実行して続ける一連の流れ（`_lib/cross-check-review.md`「The handoff stop」、タスク 0131） |

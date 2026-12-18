@@ -163,16 +163,16 @@ ADR-0013・ADR-0042・ADR-0050・ADR-0055 の決定と「結果」は、要件�
 
 **変更するファイル:** `.claude/commands/runpr.md`
 
--   [ ] ステップ 3 の「Merge gate」の項目 1 と項目 2 の間に、起動の確かめの項目を足す（設計 3.1）。
+-   [x] ステップ 3 の「Merge gate」の項目 1 と項目 2 の間に、起動の確かめの項目を足す（設計 3.1）。
     -   入る条件: 項目 1 の条件がすべて成り立ち、`merge-gate` が `REVIEW` か `WHOLE` を出したときだけ。
     -   決め方: ハーネスの判定、作業ツリーの `_context.md` の「Harness model mapping」の、PR の種類の役割のそのハーネスの行、アダプタの起動の条件の 3 つだけから決める。表を引く手順は、短い固定の形で書く（H-02）。
     -   起動できない文脈の 3 つの場合（行がない、`Launch` が `none`、アダプタの起動の条件に当たる）を、`_lib/cross-check-review.md` の起動の手順のステップ 2 の表と同じ区分で書く。
     -   止まるときは、記録の commit、push、`review-begin`、マージの質問、PR の説明・スレッド・コメントへの書き込みのどれもしない（AC-01）。
     -   表を読めないときは、どのハーネスでも同じく止まり、報告の項目を設計 4.1 の表のとおりに置き換える。
--   [ ] 止まった `/runpr` の報告の形を書く（設計 3.2）。設計 3.2 の 3 つの項目を挙げ、`runpr.md` がすべての止まった報告に求める項目（`LIMITS_NOTE`、`runpr.md:400-404`）も持たせる。`NEXT` で始まる行は書かない（H-05）。
--   [ ] 項目 3 に、Entry 5 が「起動できない」を返したときの扱いを足す。push もマージの質問もせず、同じ報告で止まる（設計 3.1.1、AC-06）。
--   [ ] 項目 5（Back）の「On a harness that cannot launch …」の 2 文を、F-001 の振る舞いを指す文に置き換える（AC-18）。
--   [ ] 種類 17 の `呼べない` の添え書きを、ブランチに残る古い記録だけを指す文に改める（AC-18、設計 3.2）。種類 13 の `呼べない` は変えない。
+-   [x] 止まった `/runpr` の報告の形を書く（設計 3.2）。設計 3.2 の 3 つの項目を挙げ、`runpr.md` がすべての止まった報告に求める項目（`LIMITS_NOTE`、`runpr.md:400-404`）も持たせる。`NEXT` で始まる行は書かない（H-05）。
+-   [x] 項目 3 に、Entry 5 が「起動できない」を返したときの扱いを足す。push もマージの質問もせず、同じ報告で止まる（設計 3.1.1、AC-06）。
+-   [x] 項目 5（Back）の「On a harness that cannot launch …」の 2 文を、F-001 の振る舞いを指す文に置き換える（AC-18）。
+-   [x] 種類 17 の `呼べない` の添え書きを、ブランチに残る古い記録だけを指す文に改める（AC-18、設計 3.2）。種類 13 の `呼べない` は変えない。
 
 **完了の条件:** `make doc-guard` が通る。ステップ 3 の「Merge gate」を設計 3.1・3.1.1・3.2・4.1 と照らして読み、食い違いがない。
 
@@ -180,12 +180,12 @@ ADR-0013・ADR-0042・ADR-0050・ADR-0055 の決定と「結果」は、要件�
 
 **変更するファイル:** `.claude/commands/_lib/cross-check-review.md`
 
--   [ ] Entry 5 のステップ 3 を改める。起動の手順のステップ 2 の表のどちらかの行に当たったときは、記録の commit を作らず、ワーカーもタイマーも起動せずに、「起動できない」を呼び出し元へ返す（設計 3.1.1、AC-06）。ステップ 7 の返すものにも、この場合を足す。
--   [ ] Entry 5 のステップ 5 の「the same for `not run agent-cannot-call`」を外す。
--   [ ] 入口の一覧の表（`:29`）と Entry 5 の前置き（`:703-708`）の「記録の commit を作る」に、起動できないときは作らずに返すことを足す。
--   [ ] 起動の手順のステップ 2 の表の 1 行目から、merge gate が来るという記述を外す。merge gate では、この表に当たったときに記録せずに返すことを書く（AC-17）。
--   [ ] 「Record lines」の `agent-cannot-call` の説明に、merge gate では書かないこと、古い記録には残りうることを足す（AC-17）。
--   [ ] `agent-cannot-call` を述べるほかの箇所（Entry 2 の `:291`、「The handoff stop」の merge check の git の失敗、「The merge check」の `high`、merge の後の確認）を読み、merge gate がそこへ来ないか、merge gate を述べていないことを確かめる。変えない。
+-   [x] Entry 5 のステップ 3 を改める。起動の手順のステップ 2 の表のどちらかの行に当たったときは、記録の commit を作らず、ワーカーもタイマーも起動せずに、「起動できない」を呼び出し元へ返す（設計 3.1.1、AC-06）。ステップ 7 の返すものにも、この場合を足す。
+-   [x] Entry 5 のステップ 5 の「the same for `not run agent-cannot-call`」を外す。
+-   [x] 入口の一覧の表（`:29`）と Entry 5 の前置き（`:703-708`）の「記録の commit を作る」に、起動できないときは作らずに返すことを足す。
+-   [x] 起動の手順のステップ 2 の表の 1 行目から、merge gate が来るという記述を外す。merge gate では、この表に当たったときに記録せずに返すことを書く（AC-17）。
+-   [x] 「Record lines」の `agent-cannot-call` の説明に、merge gate では書かないこと、古い記録には残りうることを足す（AC-17）。
+-   [x] `agent-cannot-call` を述べるほかの箇所（Entry 2 の `:291`、「The handoff stop」の merge check の git の失敗、「The merge check」の `high`、merge の後の確認）を読み、merge gate がそこへ来ないか、merge gate を述べていないことを確かめる。変えない。
 
 **完了の条件:** `make doc-guard` が通る。Entry 5 のステップ 3・5・7 と `runpr.md` の項目 3 の扱いが合う。
 
@@ -193,8 +193,8 @@ ADR-0013・ADR-0042・ADR-0050・ADR-0055 の決定と「結果」は、要件�
 
 **変更するファイル:** `.claude/commands/_lib/harness.md`、`.claude/commands/_lib/harness-antigravity.md`
 
--   [ ] `harness.md` の「OpenCode Fallback Rules」の 8 の「Cross-check partial review」の項に、merge gate では記録せずに止まること（`runpr.md` の起動の確かめ）を足す（AC-17）。表の行の有無にかかわらず OpenCode ではワーカーを起動しようとせず、`unavailable` の記録も書かないことも書く（AC-06）。
--   [ ] `harness-antigravity.md` の `:89-91` の「merge gate はワーカーを起動できないときだけ `not run` の記録で進む」を、記録せずに止まる形に改める。`Launch` `none` の行の段落と、`pinned-worker` のステップ 1（`swarm` を宣言していないセッション）に、merge gate では記録せずに止まることを足す。ほかの経路（重い側の PR を作る前の受け渡し、軽い側の PR を作る前の部分レビュー、merge check の git の失敗の代わりの standalone path、merge の後の確認）は変えない（設計 2.2）。
+-   [x] `harness.md` の「OpenCode Fallback Rules」の 8 の「Cross-check partial review」の項に、merge gate では記録せずに止まること（`runpr.md` の起動の確かめ）を足す（AC-17）。表の行の有無にかかわらず OpenCode ではワーカーを起動しようとせず、`unavailable` の記録も書かないことも書く（AC-06）。
+-   [x] `harness-antigravity.md` の `:89-91` の「merge gate はワーカーを起動できないときだけ `not run` の記録で進む」を、記録せずに止まる形に改める。`Launch` `none` の行の段落と、`pinned-worker` のステップ 1（`swarm` を宣言していないセッション）に、merge gate では記録せずに止まることを足す。ほかの経路（重い側の PR を作る前の受け渡し、軽い側の PR を作る前の部分レビュー、merge check の git の失敗の代わりの standalone path、merge の後の確認）は変えない（設計 2.2）。
 
 **完了の条件:** `make doc-guard` が通る。
 
@@ -202,18 +202,18 @@ ADR-0013・ADR-0042・ADR-0050・ADR-0055 の決定と「結果」は、要件�
 
 **変更するファイル:** `docs/dev/guides/review_system.md`、`CLAUDE.md`、`docs/dev/adr/0013-review-setup.md`、`docs/dev/adr/0042-implementation-model-tiers.md`、`docs/dev/adr/0050-fable-partial-review.md`、`docs/dev/adr/0055-harness-independent-commands.md`、`docs/translation_glossary.md`
 
--   [ ] `review_system.md` の 1.1 の表が挙げる箇所（1.3 節の流れ図、「止まる箇所」の項、「マージの前のクロスチェックは引き継がない」の項、レビューの表の利用枠の列、役割とハーネスの表の重い側と軽い側の行、「モデルの版と ID」の項）を、F-001 の振る舞いに改める（AC-17）。流れ図には、`GQ` と `GATE` の間に起動の確かめと止まる枝を足す。`:350` の矢印は、起動できる文脈で `not run` を記録して進むこと（F-002、設計 3.1.2）を表すので残す。矢印の数と並びが変わるので、`linkStyle` の番号を、今の `GATE --> STOP5` を含むすべての止まる矢印に合わせる。概要の事実を変える PR なので、ガイドの冒頭が挙げる事実の一覧に当たるかも読む（`CLAUDE.md` の「Review System」）。
--   [ ] `CLAUDE.md` の「Claude Commands」の「on a harness that cannot launch the PR kind's cross-check role, the merge gate records `not run` …」の文を、F-001 の振る舞いに改める（AC-17）。
--   [ ] ADR-0013（`:122`）・ADR-0042（`:70`）・ADR-0050（`:159`）・ADR-0055（`:38`）の、`#1427` を指す食い違いの文を消す。消す前に、`git grep -nE 'issues/1427([^0-9]|$)' origin/main -- docs/dev/adr/` の結果を読み、消すのはステップ 1-1〜1-3 が直した食い違いだけであることを確かめる（ADR-0058 の文は PR-2 で消す）。編集上の訂正として、コミットメッセージの訂正行と PR の説明に記録する（`docs/dev/conventions/adr.md` の「Discrepancy statements」）。
--   [ ] AC-17 が挙げる ADR の記述（ADR-0050 の「結果」の「OpenCode」の項、ADR-0013 の決定 3 と「結果」、ADR-0055 の決定 1、ADR-0042 の直しを見るレビューの記述）を読み、F-001 と合うことを確かめる。合わない箇所があれば、決定を変えない範囲で直し、直したことを PR の説明に書く。
--   [ ] 用語集に「起動できない文脈」を足す（AC-17、要件 6 章）。
+-   [x] `review_system.md` の 1.1 の表が挙げる箇所（1.3 節の流れ図、「止まる箇所」の項、「マージの前のクロスチェックは引き継がない」の項、レビューの表の利用枠の列、役割とハーネスの表の重い側と軽い側の行、「モデルの版と ID」の項）を、F-001 の振る舞いに改める（AC-17）。流れ図には、`GQ` と `GATE` の間に起動の確かめと止まる枝を足す。`:350` の矢印は、起動できる文脈で `not run` を記録して進むこと（F-002、設計 3.1.2）を表すので残す。矢印の数と並びが変わるので、`linkStyle` の番号を、今の `GATE --> STOP5` を含むすべての止まる矢印に合わせる。概要の事実を変える PR なので、ガイドの冒頭が挙げる事実の一覧に当たるかも読む（`CLAUDE.md` の「Review System」）。
+-   [x] `CLAUDE.md` の「Claude Commands」の「on a harness that cannot launch the PR kind's cross-check role, the merge gate records `not run` …」の文を、F-001 の振る舞いに改める（AC-17）。
+-   [x] ADR-0013（`:122`）・ADR-0042（`:70`）・ADR-0050（`:159`）・ADR-0055（`:38`）の、`#1427` を指す食い違いの文を消す。消す前に、`git grep -nE 'issues/1427([^0-9]|$)' origin/main -- docs/dev/adr/` の結果を読み、消すのはステップ 1-1〜1-3 が直した食い違いだけであることを確かめる（ADR-0058 の文は PR-2 で消す）。編集上の訂正として、コミットメッセージの訂正行と PR の説明に記録する（`docs/dev/conventions/adr.md` の「Discrepancy statements」）。
+-   [x] AC-17 が挙げる ADR の記述（ADR-0050 の「結果」の「OpenCode」の項、ADR-0013 の決定 3 と「結果」、ADR-0055 の決定 1、ADR-0042 の直しを見るレビューの記述）を読み、F-001 と合うことを確かめる。合わない箇所があれば、決定を変えない範囲で直し、直したことを PR の説明に書く。
+-   [x] 用語集に「起動できない文脈」を足す（AC-17、要件 6 章）。
 
 **完了の条件:** `make doc-guard` が通る。`TestADRRecords` が通る（`make test` に含まれる）。
 
 #### ステップ 1-5: 確かめと記録
 
--   [ ] 1.1 の表の PR-1 の箇所を 1 つずつ読み、F-001 と食い違う記述が残っていないことを確かめる。変えなかった箇所とその理由を PR の説明に挙げ、レビューで読めるようにする（AC-06・AC-17）。
--   [ ] PR-1 の説明に、次の 2 つを書く。PR-1 の `/runpr` は PR-1 の head の `runpr.md` で走るので、OpenCode で見ていないコミットがあれば止まり、そのときは Claude Code で `/runpr` を走らせること（1.2 の 5 つ目）。PR-1 のマージから PR-2 のマージまでの間は、staff は止まった `/runpr` の後に `runpr_no_merge` で止まること（設計 8 章）。
+-   [x] 1.1 の表の PR-1 の箇所を 1 つずつ読み、F-001 と食い違う記述が残っていないことを確かめる。変えなかった箇所とその理由を PR の説明に挙げ、レビューで読めるようにする（AC-06・AC-17）。
+-   [x] PR-1 の説明に、次の 2 つを書く。PR-1 の `/runpr` は PR-1 の head の `runpr.md` で走るので、OpenCode で見ていないコミットがあれば止まり、そのときは Claude Code で `/runpr` を走らせること（1.2 の 5 つ目）。PR-1 のマージから PR-2 のマージまでの間は、staff は止まった `/runpr` の後に `runpr_no_merge` で止まること（設計 8 章）。
 
 **完了の条件:** グリーンゲート（`make test && make lint`）と `make doc-guard` が通る。
 
@@ -231,10 +231,10 @@ ADR-0013・ADR-0042・ADR-0050・ADR-0055 の決定と「結果」は、要件�
 
 **自動送信**: auto
 
-- [ ] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
-- [ ] PR を作成した
-- [ ] PR がマージされた
-- [ ] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
+- [x] グリーンゲート（`_context.md` の "Green gate" 参照）がパスしていることを確認した
+- [x] PR を作成した: https://github.com/isseis/yt2column/pull/1446
+- [x] PR がマージされた
+- [x] 次のブランチへ切り替えた（次ステップは新しいブランチで作業する）
 
 ### フェーズ 2: staff の Claude Code の runpr の手順（PR-2）
 
@@ -401,7 +401,7 @@ PR-2 はプロトコル番号を上げるが、`chief_guide.md` の 2 章の「�
 
 ## 6. 実装チェックリスト (Implementation Checklist)
 
-- [ ] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4 / 1-5）
+- [x] PR-1 マージ済み（対象ステップ: 1-1 / 1-2 / 1-3 / 1-4 / 1-5）
 - [ ] PR-2 マージ済み（対象ステップ: 2-1 / 2-2 / 2-3 / 2-4 / 2-5 / 2-6）
 
 ## 7. 受け入れ基準の検証 (Acceptance Criteria Verification)

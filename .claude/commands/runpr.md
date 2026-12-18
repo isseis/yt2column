@@ -584,7 +584,9 @@ automatic PR review or shows one: it ignores the `autoReview` member of each
 The command that opened the PR reviewed it before it opened; what changed
 after that, the `fixpr` rounds included, is seen by the merge gate below, the
 cross-check partial review before the merge, when it has not run yet in this
-run, and otherwise by the merge gate of the next run. A manual PR review (CodeRabbit
+run, and otherwise by the merge gate of the next run (in a context that
+cannot launch its worker, this command stops before it instead: "Merge
+gate", the launch check). A manual PR review (CodeRabbit
 or Sourcery AI) is requested only when the user chooses "先に PR レビューを依頼"
 in step 4; this step never posts a PR review request on its own.
 
@@ -892,6 +894,78 @@ wait for CI, the merge gate, and Escalation; then step 4.
        run, and COVERAGE is `PARTIAL`.
        When the third line exits `0` and prints `SKIP none` alone, also set
        COVERAGE_REUSE for this pass.
+
+     **Launch check.** Only when every condition above holds and
+     `merge-gate` printed `REVIEW` or `WHOLE`, decide, before item 2,
+     whether this context can launch the merge gate's worker. When any
+     condition does not hold (a `SKIP`, a failed decision, heads that
+     differ, and the rest), skip this check and go on to Escalation as
+     above. A `/runpr` run with `--staff` takes this check too. Decide
+     from the inputs below and the adapter's launch conditions (the fourth
+     case of the table) only, never from the harness's name alone, from
+     the conversation, or from what a worker said:
+
+     1. HARNESS: the harness `_lib/harness.md`, "Deterministic Harness
+        Detection", selected for this session (`Antigravity`,
+        `Claude Code`, or `OpenCode`).
+     2. ROLE: the Role of COMMAND's row (step 2) in
+        `_lib/cross-check-review.md`, "The PR kind" (`cross-check` or
+        `cross-check-light`).
+     3. The table: read the work tree's `.claude/commands/_context.md`,
+        section `### Harness model mapping`, and find the data rows whose
+        `Harness` cell is `` `<HARNESS>` `` and whose `Role` cell is
+        `` `<ROLE>` ``.
+
+     Then take the first case that holds:
+
+     | Case | Result |
+     |---|---|
+     | The section is missing, its table's header row does not have exactly the five cells `Harness`, `Role`, `Launch`, `Model`, and `Verification pattern` in that order, or two or more rows match | Table unreadable: stop |
+     | No row matches (today: OpenCode, for both roles) | Cannot launch (`役割の行がない`): stop |
+     | The one matching row's `Launch` cell is not `` `agent` ``, `` `swarm` ``, or `` `none` `` | Table unreadable: stop |
+     | The row's `Launch` cell is `` `none` `` (today: Antigravity, `cross-check`) | Cannot launch (`Launch が none`): stop |
+     | The adapter cannot launch its worker in this context: on OpenCode, `_lib/harness.md`, "OpenCode Fallback Rules", rule 8; on Antigravity, a session without `swarm` (such as inside a nested `invoke_subagent`), `_lib/harness-antigravity.md`, section 8, step 1 | Cannot launch (`アダプタの条件`): stop |
+     | Otherwise | Can launch: go on to item 2 |
+
+     These cases are the two rows of `_lib/cross-check-review.md`, launch
+     entry step 2, decided before the baseline. A stop here, and a stop
+     at item 3 when the entry returns that it cannot launch the worker, is
+     the **launch stop**: make no record commit, push nothing, run no
+     `review-begin` (here), ask no merge question, do not merge, write
+     nothing to the PR's description, threads, or comments, leave
+     MERGE_GATE_DONE unset, and end `/runpr` with this report, in
+     Japanese, with LIMITS_NOTE as its last line when there is one. Never write a line that
+     starts with `NEXT` in it: a stopped run has no next command, and the
+     `chief` tool reads such a line as one (step 5).
+
+     ```text
+     /runpr を止めた: この文脈ではマージの前のクロスチェックのワーカーを起動できない
+     - 起動できない: ハーネス <HARNESS>、役割 <ROLE>（<case>）
+     - 見ていないコミットがある: <the first line of the merge-gate output>
+     - 次にすること: Claude Code で /runpr <number> を走らせると、マージの前のクロスチェックが走る
+     ```
+
+     `<case>` is the word in parentheses of the case's row (at item 3, the
+     case word the entry returns). Write the `次にすること` line above only when
+     HARNESS is not `Claude Code` and the same table (input 3) has exactly
+     one data row whose `Harness` cell is `` `Claude Code` `` and whose
+     `Role` cell is `` `<ROLE>` ``, and its `Launch` cell is `` `agent` ``.
+     Otherwise (HARNESS is `Claude Code`, or that row is missing, repeated,
+     or does not launch), a rerun in Claude Code reads the same table and
+     stops again, so write this `次にすること` line in its place:
+
+     ```text
+     - 次にすること: 作業ツリーの _context.md の「Harness model mapping」を直してから /runpr <number> を走らせ直す
+     ```
+
+     For a table that cannot be read, which stops in every harness, write
+     this report instead:
+
+     ```text
+     /runpr を止めた: 作業ツリーの _context.md の「Harness model mapping」を読めない
+     - 見ていないコミットがある: <the first line of the merge-gate output>
+     - 次にすること: 表を直してから /runpr <number> を走らせ直す
+     ```
   2. **Baseline.** Run, from the worktree root, as a call of its own:
 
      ```
@@ -908,6 +982,14 @@ wait for CI, the merge gate, and Escalation; then step 4.
      ```
      fixprguard review-check --protocol 12 --baseline <baseline>
      ```
+
+     When the entry returns that this context cannot launch the worker (its
+     step 3, which then has made no record commit and launched no worker
+     or timer), this is not one of the entry's stops below: make the launch
+     stop of item 1, with the report of the launch check (not the recovery
+     of `fixprguard_guide.md`), push nothing, and ask no merge question.
+     The baseline file `review-begin` wrote stays; the next `review-begin`
+     replaces it.
 
      When the entry stops (its GUARD, a state difference, a `capped` or
      `interrupted` `long-run`, or another stop it names), stop `/runpr`,
@@ -926,10 +1008,11 @@ wait for CI, the merge gate, and Escalation; then step 4.
   5. **Back.** Set MERGE_GATE_DONE, keep in MERGE_GATE_RESULT the gate's
      STATUS (`run`, or `not run` with its reason) and range, and go back to
      the start of step 3: wait for the new head's CI and handle its threads
-     as before. On a harness that cannot launch the worker of the PR kind's
-     role, the entry records `not run agent-cannot-call` and the run goes
-     on; step 4's summary says that running `/runpr` in Claude Code runs the
-     review.
+     as before. A context that cannot launch the worker of the PR kind's
+     role never comes here: it makes the launch stop (item 1's launch
+     check, or item 3). A `not run` STATUS this item keeps comes from a
+     context that could launch the worker (`unavailable`, `timeout`,
+     `wrong-model`, `unreadable`, or `no-target`), and the run goes on.
 
 - **Escalation.** After the merge gate, when no manual PR review is
   `waiting` and no unseen thread is left, and `LAST_REVIEWED` is behind
@@ -1550,8 +1633,10 @@ character as 2) except the kinds the summary names as unlimited; the line shapes
        `SKIP none`, `自身の修正だけ` for `SKIP own-fixes`, `head の不一致` when
        the local HEAD was not the PR's head, `判定の失敗` when the decision
        (or the building of the gate's input) failed, and `条件を満たさない`
-       otherwise. For `呼べない`, append
-       `（Claude Code で /runpr を走らせると実行される）`. Write the same in
+       otherwise. The gate of this run never gives `呼べない`: a context
+       that cannot launch the worker makes the launch stop instead (step 3,
+       "Merge gate", item 1). The word is left in kind 13 only, for an older
+       `agent-cannot-call` record still on the branch. Write the same in
        the final report (step 5). A gate that ran or recorded `not run` left
        its record on the branch; the reason a gate did not run is only in the
        summary and the report.

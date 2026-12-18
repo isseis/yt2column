@@ -323,9 +323,14 @@ ignores the `autoReview` member that `fixprguard review-state` still prints
 for Sourcery AI. CodeRabbit's
 allowance is shared across the user's PR reviews. The commits made after the
 PR opens (the `/fixpr` rounds) are reviewed by the merge gate, not by the
-CodeRabbit CLI, whose allowance is separate from the PR review's; on a
-harness that cannot launch the PR kind's cross-check role, the merge gate
-records `not run` and the escalation counts those commits as unseen.
+CodeRabbit CLI, whose allowance is separate from the PR review's. In a
+context that cannot launch the merge gate's worker for the PR kind's
+cross-check role (OpenCode, or Antigravity on a heavy-side PR), `/runpr`
+stops before the merge gate when there are unseen commits, with no record,
+no push, and no merge question, and its report says to run `/runpr` in
+Claude Code; when a worker in a context that can launch it does not run
+(`unavailable`, `timeout`, and the like), the merge gate records `not run`
+and goes on, and the escalation counts those commits as unseen.
 `/runpr` never requests a PR review by itself: it turns the escalation's
 answer into a recommendation in the merge question (its "先に PR レビューを依頼"
 option) and, when the user chooses it, asks which reviewer to request
