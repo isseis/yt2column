@@ -155,7 +155,9 @@ func TestFixprDocContract(t *testing.T) {
 // TestRunprDocContract checks what runpr.md must hold for its trust boundary:
 // step 1 runs a fixprguard pr-state call reading head and interaction-limits
 // before gh pr checkout, the document never queries review threads itself, step 3 names
-// the stops fixpr reports, and step 3 runs no unchecked gh api call.
+// the stops fixpr reports, step 3 runs no unchecked gh api call, and each
+// wait's table in "Reading `wait`" lists exactly WaitTarget.Returns and, in
+// its wait-limit rows, WaitTarget.Limits.
 func TestRunprDocContract(t *testing.T) {
 	t.Parallel()
 	doc := doctestutil.ReadDoc(t, runprPath)
@@ -378,9 +380,10 @@ func runJQ(t *testing.T, jq, filter string, input any) string {
 
 // TestFixprguardCallSites checks that each fixprguard subcommand is called in
 // the part of the command documents that the design assigns it to. The state
-// of a PR is read only through pr-state: each part's pr-state calls must read
-// the item sets the design assigns to the scenes that part holds, one call per
-// scene, and no code block may call a subcommand pr-state reads as an item.
+// of a PR is read only through pr-state and wait: each part's pr-state calls
+// must read the item sets the design assigns to the scenes that part holds,
+// one call per scene, each wait is called in the part that holds it, and no
+// code block may call a subcommand pr-state reads as an item.
 func TestFixprguardCallSites(t *testing.T) {
 	t.Parallel()
 	fixpr := doctestutil.ReadDoc(t, fixprPath)
@@ -460,8 +463,8 @@ func TestFixprguardCallSites(t *testing.T) {
 		want    []string
 	}{
 		{runprStep3, []string{
-			"reviews+approved+start+waiting", "reviews+approved+resume", // the wait for a manual PR review
-			"ci+known+start", "ci+known+resume", // the wait for CI
+			"reviews+approved+start", "reviews+approved+resume", // the wait for a manual PR review
+			"ci+start", "ci+resume", // the wait for CI
 		}},
 		{runprStep4, []string{
 			"chosen-review+approved+posted+start", "chosen-review+approved+posted+resume", // the wait after a request
@@ -529,12 +532,12 @@ const headFlag = "--head"
 
 // waitCalls returns, sorted, one "<target>+<form>" entry for each
 // fixprguard wait call in the code of section: the value of --for, then, in
-// sorted order, "start" and "resume" for --start and --resume (both when
-// both are given, so a call of the wrong shape shows), and a word for each
-// list the procedure keeps and passes: "approved" (--approved-urls, without
-// which a continuation would return the mention the user already answered),
-// "known" (--known-threads), "waiting" (--waiting-rows), and "posted"
-// (--posted-request).
+// sorted order, "start" and "resume" for --start and --resume, and a word
+// for each optional flag the tool does not require but the procedure must
+// pass: "approved" (--approved-urls, without which a continuation would
+// return the mention the user already answered) and "posted"
+// (--posted-request). The tool's shape check (TestDocumentedInvocationsParse)
+// owns the flags the tool requires.
 func waitCalls(section string) []string {
 	lines, _ := doctestutil.CodeTexts(section)
 	var calls []string
@@ -559,10 +562,6 @@ func waitCalls(section string) []string {
 				forms = append(forms, "posted")
 			case "--approved-urls":
 				forms = append(forms, "approved")
-			case "--known-threads":
-				forms = append(forms, "known")
-			case "--waiting-rows":
-				forms = append(forms, "waiting")
 			}
 		}
 		slices.Sort(forms)
