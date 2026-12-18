@@ -306,7 +306,7 @@ PR-3 のマージの後、利用者が `main` から `make install-fixprguard` �
 #### ステップ 4-4: 要件書 AC-26 の差分の確かめ
 
 -   **変更するファイル:** `docs/tasks/0161_runpr_wait/_checks/ac26_diff.sh`（新規）、`docs/tasks/0161_runpr_wait/03_implementation_plan.md`（7.2 の記録）
--   [ ] 7.2 の `ac26_diff.sh` を書き、破壊の確かめと、PR 作成の前の実行をして、記録を書く。
+-   [x] 7.2 の `ac26_diff.sh` を書き、破壊の確かめと、PR 作成の前の実行をして、記録を書く。
 
 ### PR-4 作成ポイント: runpr procedure switch to wait
 
@@ -473,8 +473,12 @@ PR-4 の自動送信を `hold` にするのは、PR-3 のマージの後、PR-4 
 -   **予定の実行:**
     -   PR-4 の PR を作る前（`/runplan` が実行する）。
     -   PR のレビューの修正で `runpr.md` が変わったときは、その修正をした `/fixpr` のラウンドが、修正をコミットした後に、コミットした内容で再び実行し、記録を別のコミットにする。
--   **破壊の記録:** （`/runplan` が記入する）
+-   **破壊の記録:** 確かめた内容のコミットは `5981cb232595464e0cf778d5aec0aedd44653c27` である。各壊し方は作業ツリーの `runpr.md` で行い、`git stash create` で HEAD もスタッシュの一覧も動かさないコミットにして、それを `<commit>` に、行番号に `627 823 1763` を渡して実行し、作業ツリーを戻した。
+    -   `removed-calls`: ステップ 4 の質問の前の読み取り（merge-base の 1096 行。待機の呼び出しと字面が同じもの）を消した。`removed-call: -1096` と `removed-calls: FAIL` で、終了コードは `1` だった。
+    -   `added-calls`: ステップ 3 の CI の待機の呼び出しの前に、`fixprguard pr-state --protocol 12 --read list --reviewer <reviewer> --head <head> <number>` の行を足した。`added-call: -823 +990,3` と `added-calls: FAIL` で、終了コードは `1` だった。
+    -   名指した行が待機の `pr-state` の呼び出しの組でないとき（`627 823 760`）と、行番号が 2 つのときは、終了コード `2` だった。
 -   **実行の記録:** （実行した者が記入する。日付と、AC-26 の検証の記録を指す）
+    -   2026-12-18 に、スクリプトの最後の変更（`5981cb232595464e0cf778d5aec0aedd44653c27`）の後のコミット `5981cb232595464e0cf778d5aec0aedd44653c27` を比べた。2 つの確かめとも `PASS` で、終了コードは `0` だった。出力は下の「AC ごとの検証の記録」の AC-26 の行にある。
 
 **一時的なスクリプトの記録（`ac30_32_diff.sh`）:**
 
@@ -496,6 +500,39 @@ PR-4 の自動送信を `hold` にするのは、PR-3 のマージの後、PR-4 
 **AC ごとの検証の記録:**
 
 -   AC-26（PR-4）: （実行した者が記入する。出力、merge-base のコミットの ID、それと比べるコミットの ID、渡した行番号）
+    -   merge-base は `d7be7982d40533f99175c6b3b9722678a236f784`、比べたコミットは `5981cb232595464e0cf778d5aec0aedd44653c27` で、渡した行番号は `627 823 1763`（merge-base の `runpr.md` の場面 A・場面 B・場面 C の `pr-state` の呼び出し）である。出力は次のとおりで、終了コードは `0` だった。`other-hunk` は、要件書 AC-26 の一覧に当たるかを PR のレビューで読む箇所である。
+
+        ```text
+        merge-base: d7be7982d40533f99175c6b3b9722678a236f784
+        compared: 5981cb232595464e0cf778d5aec0aedd44653c27
+        lines: 627 823 1763
+        other-hunk: -21,2 +21,5
+        other-hunk: -33,2 +36,2
+        other-hunk: -36 +39,3
+        other-hunk: -45 +50
+        other-hunk: -66 +71,2
+        other-hunk: -68 +74,2
+        other-hunk: -77,0 +85,20
+        other-hunk: -127,0 +155,114
+        other-hunk: -166 +307,2
+        other-hunk: -582 +724
+        other-hunk: -623,2 +765,3
+        other-hunk: -630 +774
+        other-hunk: -636 +780,3
+        other-hunk: -638 +784,2
+        other-hunk: -640,2 +787,3
+        other-hunk: -666 +814
+        other-hunk: -683,12 +831,12
+        other-hunk: -696,0 +845,3
+        other-hunk: -723 +874,4
+        other-hunk: -819,2 +973,15
+        other-hunk: -826,12 +994,18
+        other-hunk: -869 +1043,4
+        other-hunk: -1758,3 +1935,7
+        other-hunk: -1766,16 +1948,8
+        removed-calls: PASS
+        added-calls: PASS
+        ```
 -   AC-30・AC-32（PR-1・PR-2・PR-3 のそれぞれ。PR の行の下に分ける）: （実行した者が記入する。出力、merge-base のコミットの ID、それと比べるコミットの ID）
     -   PR-1: merge-base は `9fe955ed11a57cc8d36b5734c26be9036c2c100f`、比べたコミットは `5a1445b0b71d5285fa6b033c1d177675a7102f81` である。出力は次のとおりで、終了コードは `0` だった。
 
