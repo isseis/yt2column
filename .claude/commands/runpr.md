@@ -946,7 +946,18 @@ wait for CI, the merge gate, and Escalation; then step 4.
      ```
 
      `<case>` is the word in parentheses of the case's row (at item 3, the
-     case word the entry returns).
+     case word the entry returns). Write the `次にすること` line above only when
+     HARNESS is not `Claude Code` and the same table (input 3) has exactly
+     one data row whose `Harness` cell is `` `Claude Code` `` and whose
+     `Role` cell is `` `<ROLE>` ``, and its `Launch` cell is `` `agent` ``.
+     Otherwise (HARNESS is `Claude Code`, or that row is missing, repeated,
+     or does not launch), a rerun in Claude Code reads the same table and
+     stops again, so write this `次にすること` line in its place:
+
+     ```text
+     - 次にすること: 作業ツリーの _context.md の「Harness model mapping」を直してから /runpr <number> を走らせ直す
+     ```
+
      For a table that cannot be read, which stops in every harness, write
      this report instead:
 
