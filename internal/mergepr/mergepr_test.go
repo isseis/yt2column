@@ -838,7 +838,15 @@ func TestPrepareReportsFailedRemovalOfPartialWorkDir(t *testing.T) {
 		writeFile = origWrite
 		removeAllDir = origRemove
 	})
-	writeFile = func(string, []byte, os.FileMode) error { return errDisk }
+	// The files are written in map order, so the one that fails first is
+	// the first path writeFile is given.
+	var firstWritten string
+	writeFile = func(path string, _ []byte, _ os.FileMode) error {
+		if firstWritten == "" {
+			firstWritten = path
+		}
+		return errDisk
+	}
 	removeAllDir = func(string) error { return errRemove }
 	tool, runner := newTool(t, append([]commandStep{
 		ghStep(testPRJSON, "pr", "view", "42", "--json", prViewFields),
@@ -859,8 +867,15 @@ func TestPrepareReportsFailedRemovalOfPartialWorkDir(t *testing.T) {
 	if len(entries) != 1 {
 		t.Fatalf("git dir holds %d entries, want the one partial work directory left behind", len(entries))
 	}
-	if dir := filepath.Join(gitDir, entries[0].Name()); !strings.Contains(prepareErr.Error(), dir) {
+	dir := filepath.Join(gitDir, entries[0].Name())
+	if !strings.Contains(prepareErr.Error(), dir) {
 		t.Errorf("Prepare error = %q, want it to name the left-behind directory %s", prepareErr, dir)
+	}
+	// The wording of this error is part of the tool's output, which callers
+	// read, so the whole message is compared.
+	want := "write " + filepath.Base(firstWritten) + ": disk full; remove work directory " + dir + ": permission denied"
+	if prepareErr.Error() != want {
+		t.Errorf("Prepare error = %q, want %q", prepareErr, want)
 	}
 }
 
@@ -1309,163 +1324,6 @@ func TestPrepareWritesCorrections(t *testing.T) {
 			t.Errorf("git dir holds %d entries after an unreadable range, want none", len(entries))
 		}
 	})
-}
-
-// TestParagraph verifies that Paragraph writes the block with the drops
-// applied into the work directory, without running any command, and that a
-// rejected line no drop declares stops it before it writes.
-func TestParagraph(t *testing.T) {
-	t.Parallel()
-	lines := []correctionLine{
-		{Commit: testCommitA, Line: 3, Text: []byte(testCorrection)},
-		{Commit: testCommitA, Line: 4, Text: []byte("Editorial correction: <tag>")},
-		{Commit: testCommitB, Line: 2, Text: []byte(testOtherCorrection)},
-	}
-	tests := []struct {
-		name      string
-		drops     Drops
-		want      string
-		wantLines int
-		wantErr   error
-	}{
-		{
-			name:      "drops applied",
-			drops:     Drops{Accepted: []Drop{{Index: 2, Case: DropReverted}}, Rejected: []RejectedDrop{{Commit: testCommitA, Line: 4}}},
-			want:      testCorrection + "\nDropped editorial corrections: 0 disputed by a reviewer, 1 reverted on the branch, 1 with rejected characters\n\n",
-			wantLines: 2,
-		},
-		{
-			name:    "undeclared rejected line",
-			drops:   Drops{},
-			wantErr: errCorrectionMismatch,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			dir, statePath, _, _ := mergeFiles(t)
-			tool, runner := newTool(t)
-			source := sourceOf(t, tool)
-			source.lines = lines
-			path, n, err := tool.Paragraph(t.Context(), statePath, tt.drops)
-			runner.done()
-			if source.gotBase != "main" || source.gotHead != testHeadOID {
-				t.Errorf("range read on base %q, head %q, want main, %s from the state file", source.gotBase, source.gotHead, testHeadOID)
-			}
-			if tt.wantErr != nil {
-				if !errors.Is(err, tt.wantErr) {
-					t.Fatalf("Paragraph error = %v, want %v", err, tt.wantErr)
-				}
-				if _, err := os.Stat(filepath.Join(dir, paragraphFileName)); !errors.Is(err, os.ErrNotExist) {
-					t.Errorf("paragraph.txt exists after a stop: %v", err)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("Paragraph returned error: %v", err)
-			}
-			if path != filepath.Join(dir, paragraphFileName) {
-				t.Errorf("path = %s, want paragraph.txt in %s", path, dir)
-			}
-			if n != tt.wantLines {
-				t.Errorf("lines = %d, want %d", n, tt.wantLines)
-			}
-			if got := readFile(t, path); got != tt.want {
-				t.Errorf("paragraph.txt = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
-// TestParagraphKeepsForgedWorkDirectory verifies that Paragraph writes only
-// into the directory Prepare made and marked: a state file in a directory
-// without the generated shape, without the marker, or that records another
-// directory gets errWorkDirMismatch, and no paragraph.txt appears.
-func TestParagraphKeepsForgedWorkDirectory(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name  string
-		setup func(t *testing.T) (dir, statePath string)
-	}{
-		{"forged parent", func(t *testing.T) (string, string) {
-			repo := filepath.Join(t.TempDir(), "repo")
-			if err := os.Mkdir(repo, 0o700); err != nil {
-				t.Fatal(err)
-			}
-			return repo, writeStateFileRecording(t, repo, repo)
-		}},
-		{"no marker", func(t *testing.T) (string, string) {
-			dir, err := os.MkdirTemp(t.TempDir(), workDirPrefix)
-			if err != nil {
-				t.Fatal(err)
-			}
-			statePath := writeStateFileRecording(t, dir, dir)
-			if err := os.Remove(filepath.Join(dir, markerFileName)); err != nil {
-				t.Fatal(err)
-			}
-			return dir, statePath
-		}},
-		{"unrelated directory", func(t *testing.T) (string, string) {
-			dir, err := os.MkdirTemp(t.TempDir(), workDirPrefix)
-			if err != nil {
-				t.Fatal(err)
-			}
-			return dir, writeStateFileRecording(t, dir, filepath.Join(t.TempDir(), workDirPrefix+"original"))
-		}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			dir, statePath := tt.setup(t)
-			tool, runner := newTool(t)
-			sourceOf(t, tool).lines = []correctionLine{{Commit: testCommitA, Line: 3, Text: []byte(testCorrection)}}
-			if _, _, err := tool.Paragraph(t.Context(), statePath, Drops{}); !errors.Is(err, errWorkDirMismatch) {
-				t.Fatalf("Paragraph error = %v, want errWorkDirMismatch", err)
-			}
-			runner.done()
-			if _, err := os.Stat(filepath.Join(dir, paragraphFileName)); !errors.Is(err, os.ErrNotExist) {
-				t.Errorf("paragraph.txt written into %s: %v", dir, err)
-			}
-		})
-	}
-}
-
-// TestCheckBody verifies that CheckBody passes a body that carries the
-// block, stops one that does not, and runs no command either way.
-func TestCheckBody(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name      string
-		subject   string
-		body      string
-		drops     Drops
-		wantLines int
-		wantErr   error
-	}{
-		{"block carried", "feat: subject (#42)\n", correctedBody, Drops{}, 1, nil},
-		{"line dropped", "feat: subject (#42)\n", "Summary line.\n\nDropped editorial corrections: 1 disputed by a reviewer, 0 reverted on the branch, 0 with rejected characters\n", Drops{Accepted: []Drop{{Index: 1, Case: DropDisputed}}}, 1, nil},
-		// Only the subject file's wiring can stop this row: the body is right.
-		{"correction line in the subject", testCorrection + "\n", correctedBody, Drops{}, 0, errCorrectionMismatch},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			dir, statePath, _, _ := mergeFiles(t)
-			subjectPath := writeTempFile(t, dir, "checked-subject.txt", tt.subject)
-			bodyPath := writeTempFile(t, dir, "checked.txt", tt.body)
-			tool, runner := newTool(t)
-			source := sourceOf(t, tool)
-			source.lines = []correctionLine{{Commit: testCommitA, Line: 3, Text: []byte(testCorrection)}}
-			n, err := tool.CheckBody(t.Context(), statePath, subjectPath, bodyPath, tt.drops)
-			runner.done()
-			if source.gotBase != "main" || source.gotHead != testHeadOID {
-				t.Errorf("range read on base %q, head %q, want main, %s from the state file", source.gotBase, source.gotHead, testHeadOID)
-			}
-			if !errors.Is(err, tt.wantErr) {
-				t.Fatalf("CheckBody error = %v, want %v", err, tt.wantErr)
-			}
-			if n != tt.wantLines {
-				t.Errorf("lines = %d, want %d", n, tt.wantLines)
-			}
-		})
-	}
 }
 
 // bodyFileSeen is what the gh pr merge hook saw of the file it was given.

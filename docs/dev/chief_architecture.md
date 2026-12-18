@@ -250,7 +250,7 @@ Herdr の `herdr agent read` は pane の高さの分の行しか返さないた
 - `StaffSessionInputKind`。`/clear` の後に確かめたセッションの人の入力が、staff が送ったコマンドだけか、ほかの人の入力があるか、読めないか。
 - 報告の本文と、PR の記録が名指す PR の番号。
 
-画面の生の文字列を、判定の条件には使わない。例外は 2 つある。中継の照合値は、人に示した質問と選択肢から作り、送る直前に読み直した画面から作った値と比べる。OpenCode の pane では、モデル（および effort の確認を求めるときは effort）を状態の行の `OpenCodeModel`・`OpenCodeEffort` と送り先の表の値の全体で比べる。
+画面の生の文字列を、判定の条件には使わない。例外は 2 つある。中継の照合値は、人に示した質問と選択肢から作り、送る直前に読み直した画面から作った値と比べる。OpenCode の pane では、モデル（および effort の確認を求めるときは effort）を状態の行の `OpenCodeModel`・`OpenCodeEffort` と送り先の表の値の全体で比べる。ただし、表のモデルの値が版の位置を `{version}` という語で書いた型のときは、状態の行のモデルを型と照合する。型の `{version}` の位置に ASCII の数字だけの語が 1 つあるか語がなく、ほかの語が型の語と順に完全に一致するときだけ合う（`internal/chief/paneinput` の `OpenCodeModel.Matches`）。型の書き誤り（`{version}` が 2 つ以上、`{version}` だけ、`{` か `}` をほかの形で含む）は、表を読めない値として拒む。
 
 ### 3.4. 読めない画面・transcript の扱いと標本
 

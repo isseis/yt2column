@@ -186,14 +186,14 @@ the decision tool reads as old values.
 | `task-documents` | `/mkreq`, `/mkarch`, `/mkplan` | Claude Code | `opus` | `medium` |
 | `runplan-high` | `/runplan` for the requirement `high` | Claude Code | `opus` | `medium` |
 | `runplan-standard+high-review` | `/runplan` for the requirement `standard+high-review` | Claude Code | `sonnet` | `medium` |
-| `runplan-low` | `/runplan` for the requirement `low` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` | `high` |
+| `runplan-low` | `/runplan` for the requirement `low` | OpenCode | `DeepSeek V4.1 Flash {version} OpenCode Go` | `high` |
 | `runplan-takeover` | `/runplan` handed back to open the PR after an OpenCode run stopped before it | Claude Code | `sonnet` | `medium` |
-| `runpr` | `/runpr` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` | `high` |
+| `runpr` | `/runpr` | OpenCode | `DeepSeek V4.1 Flash {version} OpenCode Go` | `high` |
 | `mergemain` | `/mergemain` | Claude Code | `opus` | `medium` |
 | `fixpr-documents` | `/fixpr` for a documents PR | Claude Code | `opus` | `medium` |
 | `fixpr-high` | `/fixpr` for a plan PR of the requirement `high` | Claude Code | `opus` | `medium` |
 | `fixpr-standard+high-review` | `/fixpr` for a plan PR of the requirement `standard+high-review` | Claude Code | `opus` | `medium` |
-| `fixpr-low` | `/fixpr` for a plan PR of the requirement `low` | OpenCode | `DeepSeek V4.1 Flash 1017 OpenCode Go` | `high` |
+| `fixpr-low` | `/fixpr` for a plan PR of the requirement `low` | OpenCode | `DeepSeek V4.1 Flash {version} OpenCode Go` | `high` |
 | `fixpr-other` | `/fixpr` for any other PR | Claude Code | `opus` | `medium` |
 | `staff` | `/staff` | Claude Code | `claude-haiku-*` | `-` |
 
@@ -216,7 +216,13 @@ the decision tool reads as old values.
 - **Model** is, for Claude Code, the argument of `/model` (`opus` or
   `sonnet`); for OpenCode, the whole text its status line shows between the
   first and the last ` · ` (after the only ` · ` for a model with no
-  reasoning effort), printable ASCII words separated by single spaces; for the
+  reasoning effort), printable ASCII words separated by single spaces, or a
+  pattern of such words in which one word is `{version}`, the place of the
+  model's version: the pattern matches the status line's text when its other
+  words match in order and in full, with one word of ASCII digits or no word
+  in place of `{version}`. A cell holds `{version}` at most once and holds
+  another word with it, and a `{` or `}` in any other form makes the table
+  unreadable; for the
   `staff` row, a model ID pattern in the grammar of `Verification pattern` in
   "Harness model mapping" below (a literal model ID or a trailing-`*` prefix,
   never `-`).
@@ -252,7 +258,7 @@ own section outside "PR marker conventions" and "Command routing", with
 | `Antigravity` | `low` | `swarm` | `gemini-4-hydrogen-medium` | `gemini-4-hydrogen-medium` |
 | `Antigravity` | `cross-check` | `none` | `fable` | `-` |
 | `Antigravity` | `cross-check-light` | `swarm` | `claude-opus-5-5-high` | `claude-opus-5-5-high` |
-| `OpenCode` | `low` | `none` | `DeepSeek V4.1 Flash 1017 OpenCode Go` | `-` |
+| `OpenCode` | `low` | `none` | `DeepSeek V4.1 Flash OpenCode Go` | `-` |
 
 Strict grammar (validated fail-closed across the whole table by the decision tool):
 

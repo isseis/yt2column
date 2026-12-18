@@ -724,9 +724,9 @@ flowchart TD
 
 1.  **`internal/mergepr`:** 確かめ 4〜7 の切り出しと `expectedBlock` への改名（振る舞いを変えない）。続けて、部品の形の確かめと本文の組み立て、`BuildBody`、`Reprepare` を足す。
 2.  **`cmd/mergepr`:** `build-body` と `--discard-state` の解析と出力、誤りの行。
-3.  **消すもの:** `paragraph`・`check-body`、`Tool.Paragraph`・`Tool.CheckBody`・`paragraphBytes`、そのテスト（削除のコミットを分けてカバレッジを比べる）。
-4.  **`Protocol` を上げる:** `main` の値 + 1。
-5.  **文書:** `mergepr.md`・`runpr.md`・`mergemain.md`・`mergepr_guide.md`・`CLAUDE.md`・`package_reference.md`。
+3.  **`Protocol` を上げ、手順の文書を切り替える:** `main` の値 + 1。`mergepr.md`・`runpr.md`・`mergemain.md`・`mergepr_guide.md`。
+4.  **消すもの:** `paragraph`・`check-body`、`Tool.Paragraph`・`Tool.CheckBody`・`paragraphBytes`、そのテスト（削除のコミットを分けてカバレッジを比べる）。3 より後に置くのは、カバレッジの比べが削除の前後どちらでもテストが通ることを求め、文書が消したサブコマンドを呼んでいると文書のガードが落ちるためである。
+5.  **残りの文書:** `CLAUDE.md`・`package_reference.md`。
 
 利用者は、この PR の `/runpr` が最初に `mergepr` を呼ぶ前に、この PR のブランチから `mergepr` を入れ直し、マージの直後に `main` から入れ直す（`mergepr_guide.md` の「番号を上げる PR での入れ直し」）。PR の分け方は実装計画で決める。
 

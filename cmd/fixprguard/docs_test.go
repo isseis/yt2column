@@ -210,22 +210,73 @@ func TestGuideListsPRStateValues(t *testing.T) {
 		{"**一致の結果。**", marshalEnumNames(t, fixprguard.HeadMatchResults())},
 		{"**一致の理由。**", marshalEnumNames(t, fixprguard.HeadMatchReasons())},
 	})
+	checkChapter4NamesSubcommand(t, cmdPRState)
+}
+
+// TestGuideListsWaitValues: the wait section of chapter 5 lists every
+// target, return reason, whole-wait limit, and limit item, each in its own
+// table, and the table of chapter 4 has a row for every flag wait takes that
+// names wait.
+func TestGuideListsWaitValues(t *testing.T) {
+	t.Parallel()
+	sub := subsection(readRepoFile(t, guidePath), "### `wait ")
+	for _, l := range []guideValueListing{
+		{"**待つ対象。**", marshalEnumNames(t, fixprguard.WaitTargets())},
+		{"**戻る理由。**", marshalEnumNames(t, fixprguard.WaitReturns())},
+		{"**待機全体の上限。**", marshalEnumNames(t, fixprguard.WaitLimits())},
+		{"**上限の項目。**", marshalEnumNames(t, fixprguard.WaitLimitItems())},
+	} {
+		// Each value is a row of its own, in any order: another row's text
+		// naming the value does not stand in for it.
+		got := slices.Sorted(slices.Values(firstCells(guideTable(sub, l.marker))))
+		if want := slices.Sorted(slices.Values(l.names)); !slices.Equal(got, want) {
+			t.Errorf("%s: the wait table after %s has the rows %q, want %q", guidePath, l.marker, got, want)
+		}
+	}
+	checkChapter4NamesSubcommand(t, cmdWait)
+}
+
+// firstCells returns the code span of the first cell of each body row of
+// table, in order: the header row and the delimiter row are skipped, and a
+// first cell that is not one code span gives "".
+func firstCells(table string) []string {
+	var cells []string
+	for i, line := range slices.Collect(strings.Lines(table)) {
+		if i < 2 {
+			continue
+		}
+		cell, _, _ := strings.Cut(strings.TrimPrefix(line, "|"), "|")
+		cell = strings.TrimSpace(cell)
+		name, opened := strings.CutPrefix(cell, "`")
+		name, closed := strings.CutSuffix(name, "`")
+		if !opened || !closed || strings.Contains(name, "`") {
+			name = ""
+		}
+		cells = append(cells, name)
+	}
+	return cells
+}
+
+// checkChapter4NamesSubcommand fails unless the table of chapter 4 has a row
+// for every flag the subcommand takes, and each such row names it.
+func checkChapter4NamesSubcommand(t *testing.T, name string) {
+	t.Helper()
 	rows := map[string]string{}
 	for line := range strings.Lines(section(readRepoFile(t, guidePath), "## 4. ")) {
 		if rest, ok := strings.CutPrefix(line, "| `--"); ok {
-			name, _, _ := strings.Cut(rest, " ")
-			name, _, _ = strings.Cut(name, "`")
-			rows[name] = line
+			flag, _, _ := strings.Cut(rest, " ")
+			flag, _, _ = strings.Cut(flag, "`")
+			rows[flag] = line
 		}
 	}
-	for _, flag := range specs[cmdPRState].flags {
+	for _, flag := range specs[name].flags {
 		row, ok := rows[flag]
 		if !ok {
 			t.Errorf("%s: chapter 4 has no row for --%s", guidePath, flag)
 			continue
 		}
-		if !strings.Contains(row, "`"+cmdPRState+"`") {
-			t.Errorf("%s: chapter 4's row for --%s does not name `%s`", guidePath, flag, cmdPRState)
+		if !strings.Contains(row, "`"+name+"`") {
+			t.Errorf("%s: chapter 4's row for --%s does not name `%s`", guidePath, flag, name)
 		}
 	}
 }
@@ -344,15 +395,59 @@ func checkDocumentedPRState(inv invocation) error {
 	return nil
 }
 
+// waitPlaceholders are the placeholders of wait's value flags; a documented
+// wait call gives each flag it passes exactly once, as its placeholder. The
+// lists are quoted, since an empty list is an empty argument; the token is
+// not, since it never holds a shell character.
+var waitPlaceholders = func() map[string]string {
+	m := maps.Clone(prStatePlaceholders)
+	m[flagHead] = headPlaceholder
+	m[flagResume] = "<resume>"
+	m[flagKnownThreads] = "\"<known-threads>\""
+	m[flagWaitingRows] = "\"<waiting-rows>\""
+	m[flagApprovedURLs] = "\"<approved-urls>\""
+	m[flagPostedRequest] = "<posted-id>"
+	return m
+}()
+
+// checkDocumentedWait checks a documented wait call: its shape passes the
+// tool's own shape check, which reads no value, and each value flag it
+// gives appears once, as its placeholder.
+func checkDocumentedWait(inv invocation) error {
+	if _, err := waitTargetOf(inv); err != nil {
+		return err
+	}
+	for flag, want := range waitPlaceholders {
+		values := inv.multi[flag]
+		if v, ok := inv.values[flag]; ok {
+			values = []string{v}
+		}
+		if len(values) == 0 {
+			continue
+		}
+		if len(values) != 1 {
+			return fmt.Errorf("%w: --%s: %d values", errPlaceholderCount, flag, len(values))
+		}
+		if values[0] != want {
+			return fmt.Errorf("%w: --%s: %q", errPlaceholderValue, flag, values[0])
+		}
+	}
+	return nil
+}
+
 // checkDocumentedReviewer checks a parsed documented call: subcommands taking
 // --reviewer must pass it once with their placeholder (<pr-reviewer> for
 // review-state, <reviewer> for the rest), review-state must also pass
 // --profile <pr-profile> and one --request "<accepted-request>", and mentions
 // must pass one --observed-bot <observed-bot> and one --request
-// "<accepted-request>". A pr-state call is checked by checkDocumentedPRState.
+// "<accepted-request>". A pr-state call is checked by checkDocumentedPRState,
+// and a wait call by checkDocumentedWait.
 func checkDocumentedReviewer(inv invocation) error {
-	if inv.name == cmdPRState {
+	switch inv.name {
+	case cmdPRState:
 		return checkDocumentedPRState(inv)
+	case cmdWait:
+		return checkDocumentedWait(inv)
 	}
 	if slices.Contains(specs[inv.name].flags, flagReviewer) {
 		values := inv.multi[flagReviewer]
@@ -515,6 +610,17 @@ func TestCheckDocumentedReviewer(t *testing.T) {
 		{"pr_state_wrong_review_request", args(cmdPRState, "--read", "review-state", "--review", reviewPlaceholder, "--review-request", acceptedRequestPlaceholder, testPR), errPlaceholderValue},
 		{"pr_state_head", args(cmdPRState, "--read", "ci-checks", "--head", headPlaceholder, testPR), nil},
 		{"pr_state_wrong_head", args(cmdPRState, "--read", "ci-checks", "--head", strings.Repeat("a", 40), testPR), errPlaceholderValue},
+		{"wait_ci_start", args(cmdWait, "--for", "ci", "--start", "--head", headPlaceholder, "--known-threads", "\"<known-threads>\"", "--reviewer", reviewerPlaceholder, testPR), nil},
+		{"wait_reviews_start", args(cmdWait, "--for", "reviews", "--start", "--observed-bot", observedBotPlaceholder, "--request", acceptedRequestPlaceholder,
+			"--review", reviewPlaceholder, "--review-request", reviewRequestPlaceholder, "--waiting-rows", "\"<waiting-rows>\"", "--approved-urls", "\"<approved-urls>\"", testPR), nil},
+		{"wait_chosen_resume", args(cmdWait, "--for", "chosen-review", "--resume", "<resume>", "--observed-bot", observedBotPlaceholder, "--request", acceptedRequestPlaceholder,
+			"--review", reviewPlaceholder, "--review-request", reviewRequestPlaceholder, "--approved-urls", "\"<approved-urls>\"", "--posted-request", "<posted-id>", testPR), nil},
+		{"wait_shape", args(cmdWait, "--for", "reviews", "--resume", "<resume>", "--observed-bot", observedBotPlaceholder, "--request", acceptedRequestPlaceholder,
+			"--review", reviewPlaceholder, "--review-request", reviewRequestPlaceholder, "--waiting-rows", "\"<waiting-rows>\"", testPR), errUsage},
+		{"wait_unquoted_list", args(cmdWait, "--for", "ci", "--start", "--head", headPlaceholder, "--known-threads", "<known-threads>", "--reviewer", reviewerPlaceholder, testPR), errPlaceholderValue},
+		{"wait_quoted_resume", args(cmdWait, "--for", "ci", "--resume", "\"<resume>\"", "--head", headPlaceholder, "--known-threads", "\"<known-threads>\"", "--reviewer", reviewerPlaceholder, testPR), errPlaceholderValue},
+		{"wait_literal_head", args(cmdWait, "--for", "ci", "--start", "--head", strings.Repeat("a", 40), "--known-threads", "\"<known-threads>\"", "--reviewer", reviewerPlaceholder, testPR), errPlaceholderValue},
+		{"wait_two_reviewers", args(cmdWait, "--for", "ci", "--start", "--head", headPlaceholder, "--known-threads", "\"<known-threads>\"", "--reviewer", reviewerPlaceholder, "--reviewer", reviewerPlaceholder, testPR), errPlaceholderCount},
 		{"two_placeholders", args(cmdBegin, "--reviewer", reviewerPlaceholder, "--reviewer", reviewerPlaceholder, testPR), errReviewerCount},
 		{"placeholder_and_name", args(cmdBegin, "--reviewer", reviewerPlaceholder, "--reviewer", testReviewer, testPR), errReviewerCount},
 		{"name_itself", args(cmdInspect, "--reviewer", testReviewer, "--baseline", "<b>", testPR), errReviewerValue},

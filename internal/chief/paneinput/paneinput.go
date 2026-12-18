@@ -274,21 +274,40 @@ func ParseClaudeModel(s string) (ClaudeModel, error) {
 	}
 }
 
-// OpenCodeModel is the whole text between the first and the last middle-dot
-// separator (" \u00b7 ") of an
-// OpenCode status line, such as "DeepSeek V4.1 Flash 1017 OpenCode Go". It is
-// compared with the screen as a whole, never word by word. The zero value is
-// no model.
+// OpenCodeModel is a routing-table cell that names the model an OpenCode
+// status line shows between its first and last middle-dot separators
+// (" \u00b7 "). The cell is either a model name, such as
+// "DeepSeek V4.1 Flash 1017 OpenCode Go", compared with the shown text as a
+// whole, or a pattern in which one word is the version placeholder
+// "{version}", such as "DeepSeek V4.1 Flash {version} OpenCode Go". A pattern
+// matches only two exact texts: the words before and after the placeholder
+// with one word of ASCII digits in its place, or with no word in its place.
+// The cell declares the pattern; the shown text never chooses it. The value
+// stays comparable with == and the zero value is no model: a parsed value
+// always has a non-empty name.
 type OpenCodeModel struct {
-	name string
+	name      string
+	versioned bool
+	// before and after are the words before and after the placeholder,
+	// joined by single spaces; each is empty when the placeholder is the
+	// first or the last word. Both are empty when versioned is false.
+	before string
+	after  string
 }
 
 // maxOpenCodeModelLength bounds a model name; a routing-table cell longer than
 // this is not a model name.
 const maxOpenCodeModelLength = 128
 
+// openCodeVersionWord is the word of a routing-table cell that marks where an
+// OpenCode status line shows the model's version.
+const openCodeVersionWord = "{version}"
+
 // ParseOpenCodeModel accepts words of printable ASCII other than the space,
-// separated by single spaces, with no space at either end.
+// separated by single spaces, with no space at either end. A word that is
+// exactly "{version}" makes the cell a pattern; it may appear once, and the
+// cell must hold another word. A brace in any other word is rejected, so a
+// misspelled placeholder never reads as a model name.
 func ParseOpenCodeModel(s string) (OpenCodeModel, error) {
 	if s == "" || len(s) > maxOpenCodeModelLength || s[0] == ' ' || s[len(s)-1] == ' ' {
 		return OpenCodeModel{}, fmt.Errorf("%w: OpenCode model %q", ErrInvalid, s)
@@ -299,17 +318,83 @@ func ParseOpenCodeModel(s string) (OpenCodeModel, error) {
 			return OpenCodeModel{}, fmt.Errorf("%w: OpenCode model %q", ErrInvalid, s)
 		}
 	}
-	return OpenCodeModel{name: s}, nil
+	words := strings.Split(s, " ")
+	at := -1
+	for i, w := range words {
+		switch {
+		case w == openCodeVersionWord:
+			if at >= 0 {
+				return OpenCodeModel{}, fmt.Errorf("%w: OpenCode model %q has more than one %s", ErrInvalid, s, openCodeVersionWord)
+			}
+			at = i
+		case strings.ContainsAny(w, "{}"):
+			return OpenCodeModel{}, fmt.Errorf("%w: OpenCode model %q has a brace outside %s", ErrInvalid, s, openCodeVersionWord)
+		}
+	}
+	if at < 0 {
+		return OpenCodeModel{name: s}, nil
+	}
+	if len(words) == 1 {
+		return OpenCodeModel{}, fmt.Errorf("%w: OpenCode model %q has no word other than %s", ErrInvalid, s, openCodeVersionWord)
+	}
+	return OpenCodeModel{
+		name:      s,
+		versioned: true,
+		before:    strings.Join(words[:at], " "),
+		after:     strings.Join(words[at+1:], " "),
+	}, nil
 }
 
-// String returns the model name, or "" for the zero value.
+// String returns the routing-table cell as written, "{version}" included, or
+// "" for the zero value.
 func (m OpenCodeModel) String() string { return m.name }
 
 // Matches reports whether the text an OpenCode status line shows between its
-// first and last middle-dot separators is exactly this model. The zero value
-// matches nothing.
+// first and last middle-dot separators is this model. A model name matches
+// only the same text. A pattern matches only the text of the words before and
+// after the placeholder joined by single spaces, either with no word in the
+// placeholder's place or with one word of ASCII digits there; the two forms
+// are compared separately, as whole texts. The zero value matches nothing.
 func (m OpenCodeModel) Matches(shown string) bool {
-	return m.name != "" && shown == m.name
+	if m.name == "" {
+		return false
+	}
+	if !m.versioned {
+		return shown == m.name
+	}
+	if shown == joinNonEmpty(m.before, m.after) {
+		return true
+	}
+	prefix, suffix := m.before, m.after
+	if prefix != "" {
+		prefix += " "
+	}
+	if suffix != "" {
+		suffix = " " + suffix
+	}
+	if len(shown) <= len(prefix)+len(suffix) || !strings.HasPrefix(shown, prefix) || !strings.HasSuffix(shown, suffix) {
+		return false
+	}
+	version := shown[len(prefix) : len(shown)-len(suffix)]
+	for i := range len(version) {
+		if version[i] < '0' || version[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// joinNonEmpty joins a and b with one space, leaving out an empty side and its
+// space.
+func joinNonEmpty(a, b string) string {
+	switch {
+	case a == "":
+		return b
+	case b == "":
+		return a
+	default:
+		return a + " " + b
+	}
 }
 
 // ClaudeEffort is the argument of Claude Code's /effort. Only the five values

@@ -323,9 +323,14 @@ ignores the `autoReview` member that `fixprguard review-state` still prints
 for Sourcery AI. CodeRabbit's
 allowance is shared across the user's PR reviews. The commits made after the
 PR opens (the `/fixpr` rounds) are reviewed by the merge gate, not by the
-CodeRabbit CLI, whose allowance is separate from the PR review's; on a
-harness that cannot launch the PR kind's cross-check role, the merge gate
-records `not run` and the escalation counts those commits as unseen.
+CodeRabbit CLI, whose allowance is separate from the PR review's. In a
+context that cannot launch the merge gate's worker for the PR kind's
+cross-check role (OpenCode, or Antigravity on a heavy-side PR), `/runpr`
+stops before the merge gate when there are unseen commits, with no record,
+no push, and no merge question, and its report says to run `/runpr` in
+Claude Code; when a worker in a context that can launch it does not run
+(`unavailable`, `timeout`, and the like), the merge gate records `not run`
+and goes on, and the escalation counts those commits as unseen.
 `/runpr` never requests a PR review by itself: it turns the escalation's
 answer into a recommendation in the merge question (its "先に PR レビューを依頼"
 option) and, when the user chooses it, asks which reviewer to request
@@ -756,8 +761,9 @@ its security rules in `docs/dev/security.md` §8.
   is never the command that created the PR; a PR record is
   a value the transcript declares and is not in scope; the chief session's
   summary of the report of the command that created a PR is in scope too. Every other file of the tool, other than the two
-  status table files of the exception below, chooses behavior only by the
-  types the screen readers return. Reason: the screens are drawn by
+  status table files and `ParseOpenCodeModel` and `OpenCodeModel.Matches`
+  in `internal/chief/paneinput/paneinput.go` (the exceptions below),
+  chooses behavior only by the types the screen readers return. Reason: the screens are drawn by
   Claude Code and OpenCode and the transcript is written by Claude Code,
   external values the tool cannot express in a type, and OpenCode's question
   screen cannot be changed. Boundary: a screen that matches no shape read
@@ -771,6 +777,31 @@ its security rules in `docs/dev/security.md` §8.
   and the trigger of chief's automatic send is the
   state of GitHub and git, never a screen: a screen reading only stops a send
   or narrows its conditions.
+  Exception: the chief tool's OpenCode model match
+  (`ParseOpenCodeModel` and `OpenCodeModel.Matches` in
+  `internal/chief/paneinput/paneinput.go`) chooses behavior by inspecting
+  the content of a routing-table cell and of the model text an OpenCode
+  status line shows. Scope: `ParseOpenCodeModel` reads a cell of an OpenCode
+  row's Model column, and the copy of such a cell a staff assignment record
+  holds (`internal/chief/staff_records.go`), as a pattern when one of its
+  words is exactly `{version}`, and rejects a cell with two such words, with
+  that word alone, or with a `{` or `}` in any other word (a record so
+  rejected is a record fault); `Matches` compares the status
+  line's model text with a pattern's two forms, the words before and after
+  `{version}` with one word of ASCII digits in its place or with no word
+  there, each compared as a whole text; this is the only place the cell's
+  or the status line's content selects behavior, and the rest of the tool calls `Matches` as it
+  did for a whole-text match. Reason: the status line is drawn by OpenCode,
+  an external value the tool cannot express in a type, and the cell is
+  written by a human in `_context.md` (a staff assignment record holds a
+  copy of it, which the tool reads back from a file and checks again as it
+  checks the cell); matching every version of one model without editing
+  the table at each release is the purpose of the pattern.
+  Boundary: a misspelled pattern is rejected, never repaired: the table is
+  unreadable, or the record is a record fault; a pattern matches only its
+  two forms, with no other word, no non-ASCII or signed digit, and no
+  other spacing in the place of `{version}`; and a cell without
+  `{version}` is still compared as a whole.
   Exception: the chief tool's status table (`internal/chief/table.go` and
   `internal/chief/textwidth.go`) chooses behavior by inspecting the content
   of the values the table shows. Scope: it counts each character's display
@@ -823,7 +854,7 @@ its security rules in `docs/dev/security.md` §8.
   `TestADRRecords` checks in CI; and it reports an entry of another form that
   the PR adds under `docs/tasks/` as a finding.
   Exception: `mergepr` chooses behavior by inspecting the content of a PR's
-  commit messages, of the subject and body files an agent writes for the
+  commit messages, of the subject, summary, and tail files an agent writes for the
   squash merge, and of the merge commit's message
   (`internal/mergepr/corrections.go`). Scope: where a commit object's
   header ends and its message starts (its first empty line); whether a
@@ -831,11 +862,15 @@ its security rules in `docs/dev/security.md` §8.
   `Editorial correction: `, and the class of each character of such a line (general category Cc other than
   tab, Cf, Zl, and Zp; bytes that are not UTF-8 and noncharacters; `@`; and
   `<`), which sort the correction lines into accepted and rejected ones
-  for `prepare`, `paragraph`, `check-body`, and `merge`; the lines of the subject and the body that
+  for `prepare`, `build-body`, and `merge`; the lines of the subject and the body that
   start in their first column with `Editorial correction: ` or
   `Dropped editorial corrections: `, and whether those of the body form one
-  paragraph of their own, which `check-body` and `merge` compare with the
-  block of lines the tool builds from the commits; the trailers
+  paragraph of their own, which `build-body` and `merge` compare with the
+  block of lines the tool builds from the commits; the form of the summary,
+  alternative summary, and tail files that `build-body` reads (the line
+  feed that ends each line, the empty lines at the start and the end, NUL,
+  CR, bytes that are not UTF-8, and a leading byte order mark), which it
+  compares with the accepted form; the trailers
   `git interpret-trailers --parse` reads from the message with and without
   that block; and the merge commit's lines with either prefix, which
   `merge` and `cleanup` compare after the merge with those of the body the
@@ -847,7 +882,9 @@ its security rules in `docs/dev/security.md` §8.
   writes, external values the tool cannot express in a type. Boundary: a
   line is compared as bytes and never repaired; a correction line that
   holds a rejected character is never carried: it must be dropped by a
-  declaration or rewritten on the branch; a subject or body whose
+  declaration or rewritten on the branch; a summary or tail file that is not
+  of the accepted form is rejected with the reason's name and never repaired;
+  a subject or body whose
   reserved-prefix lines are not the block byte for byte and in order, are
   not one paragraph of their own, or change the trailers git reads stops the
   merge; and the rest of a correction line has no required form: only its

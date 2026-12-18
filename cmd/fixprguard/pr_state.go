@@ -288,10 +288,13 @@ type prStateOutput struct {
 }
 
 // prStateStop names the item that stopped and its stop kind, for the exit
-// code 1 output and diagnostic.
+// code 1 output and diagnostic, and keeps the item's error as the item's
+// read returned it, before it became the stop output: wait tells a gh call
+// that failed from another list stop by it.
 type prStateStop struct {
 	item prStateItem
 	kind string
+	err  error
 }
 
 // prState reads the items a command line names and prints them as one JSON
@@ -337,20 +340,22 @@ func prState(ctx context.Context, inv invocation, e env) (any, int, error) {
 }
 
 // readPRState runs the reads in order and returns the output without
-// DeadlineExceeded, and the stop of a head or list item, if any.
+// DeadlineExceeded, and the stop of a head or list item, if any, with the
+// error the item's read returned. pr-state and wait share it, so a round of
+// wait reads each item as pr-state does.
 func readPRState(ctx context.Context, g *fixprguard.GitHub, req prStateRequest) (prStateOutput, *prStateStop, error) {
 	out := prStateOutput{Protocol: fixprguard.Protocol, NotRead: []prStateItem{}}
 	var stopped *prStateStop
 	if req.has(itemHead) {
-		info, err := g.Head(ctx, req.pr)
-		if err != nil {
-			report, err := itemStop(err)
+		info, headErr := g.Head(ctx, req.pr)
+		if headErr != nil {
+			report, err := itemStop(headErr)
 			if err != nil {
 				return prStateOutput{}, nil, err
 			}
 			out.Items.Head = &outcome[fixprguard.HeadInfo]{stop: &report}
 			out.NotRead = append(out.NotRead, req.items[1:]...)
-			return out, &prStateStop{item: itemHead, kind: report.Stop}, nil
+			return out, &prStateStop{item: itemHead, kind: report.Stop, err: headErr}, nil
 		}
 		out.Items.Head = &outcome[fixprguard.HeadInfo]{ok: &info}
 	}
@@ -384,14 +389,14 @@ func readPRState(ctx context.Context, g *fixprguard.GitHub, req prStateRequest) 
 		}
 	}
 	if req.has(itemList) {
-		list, err := g.ListWithin(ctx, req.pr)
-		if err != nil {
-			report, err := itemStop(err)
+		list, listErr := g.ListWithin(ctx, req.pr)
+		if listErr != nil {
+			report, err := itemStop(listErr)
 			if err != nil {
 				return prStateOutput{}, nil, err
 			}
 			out.Items.List = &outcome[fixprguard.ThreadList]{stop: &report}
-			stopped = &prStateStop{item: itemList, kind: report.Stop}
+			stopped = &prStateStop{item: itemList, kind: report.Stop, err: listErr}
 		} else {
 			out.Items.List = &outcome[fixprguard.ThreadList]{ok: &list}
 		}

@@ -50,12 +50,12 @@ Bash call (no `cd`, no pipe, no `&&`). Every call carries `--protocol` with
 the number the calls below give. The output is one JSON value on standard
 output.
 
-- `chief staff-start --protocol 15 --pr <pr>` and
-  `chief staff-release --protocol 15` run in the foreground. Claude Code asks
+- `chief staff-start --protocol 16 --pr <pr>` and
+  `chief staff-release --protocol 16` run in the foreground. Claude Code asks
   the human to permit each of them (the settings' ask rules), and the prompt is
   expected. When the human declines it, the tool did not run: say that nothing
   was started or released, and do not call it again.
-- `chief staff-next --protocol 15` runs in the background (the Bash tool's
+- `chief staff-next --protocol 16` runs in the background (the Bash tool's
   `run_in_background`), because it waits for the worker's assignment to end,
   which takes longer than the foreground limit. Start no other call, and call
   the tool no second time, until its completion notice arrives; then read its
@@ -78,7 +78,7 @@ different versions: say so, and that the human reinstalls the tool from `main`
 1. **Check the argument.** The argument must be a PR number: ASCII decimal
    digits only, no leading `0`, at most nine digits. When it is not, say that
    the argument is invalid and end, without calling the tool.
-2. **Start.** Run `chief staff-start --protocol 15 --pr <pr>` in the
+2. **Start.** Run `chief staff-start --protocol 16 --pr <pr>` in the
    foreground. On `outcome` `not_started`, show each of `failures` as its
    `condition` and `reason` and what the condition number means (below), and
    end. On `started`, go on.
@@ -88,7 +88,7 @@ different versions: say so, and that the human reinstalls the tool from `main`
    match, or when you do not know your own model ID, show the recommended
    pattern and say that you go on. When `staff_model_pattern` is empty, say
    that no recommendation could be read. Never stop for this.
-4. **Next.** Run `chief staff-next --protocol 15` in the background and wait
+4. **Next.** Run `chief staff-next --protocol 16` in the background and wait
    for its notice.
 5. **Branch on `kind`.**
    - `assigned`: show the `step`, the `pane`, `agent`, `model`, `effort`, and
@@ -139,7 +139,7 @@ definition's own; take only the `stop` value from the output.
 | `definition_changed` | The `/fixpr` or `/runpr` definition, or the settings, differ from the start or from `origin/main`, or the worktree holds uncommitted changes, untracked files, or index marks (`detail` says which). Check the change, then start again |
 | `no_pane` | The workspace does not hold exactly one worker pane of the agent kind the next step goes to (Claude Code or OpenCode, not counting this staff pane). Keep exactly one worker pane of each kind, then start again |
 | `routing_table` | The routing table of `_context.md` cannot be read. Fix it on `main` first |
-| `model_or_effort` | The worker's model or effort does not match the routing table, or the switch could not be confirmed. For an OpenCode pane, switch it in that pane. When `released` is false, release (below); then start again |
+| `model_or_effort` | The worker's model or effort does not match the routing table, or the switch could not be confirmed. For an OpenCode pane, switch it in that pane; when the expected model holds `{version}`, any model with a version of ASCII digits in that place (or no word there) matches it. When `released` is false, release (below); then start again |
 | `human_input` | A human typed into the worker's session after the last command. Check that conversation. When `released` is false, release (below); then start again |
 | `unknown_send` | It is not known whether an input arrived. Look at the worker pane, then release (below) |
 | `threads_left` | Review threads are left after `/fixpr`. Run `/runpr` yourself in the worker pane, because the threads need a human decision |
@@ -167,7 +167,7 @@ Show the human these steps; never run the call yourself:
    by looking.
 2. In a Claude Code session in the staff pane (or in a shell pane of the
    workspace, which the tool also accepts when the staff pane is gone), run
-   `chief staff-release --protocol 15`. Claude Code asks for permission each
+   `chief staff-release --protocol 16`. Claude Code asks for permission each
    time.
 3. Read its answer: `released` true means the records are cleared. Otherwise
    `reason` says why (`nothing_to_release`, `herdr_unreadable`,

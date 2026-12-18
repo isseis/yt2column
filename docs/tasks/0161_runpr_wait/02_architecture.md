@@ -375,6 +375,8 @@ GitHub を呼ばない純粋な関数（`JudgeWaitRound`）である。
     -   `differed` の `review-state-head` → すぐに読み直す。
     -   `differed` の `ci-head-changed` → `head-changed`。
     -   `undecided` の `base-call-failed` → 読み直す。
+
+    `ci` は比べのもとにする head を `--head` から得て GitHub を読まないので（3.2）、`review-state-head` と `base-call-failed` は `reviews`・`chosen-review` だけに、`ci-head-changed` は `ci` だけに当てる。それ以外の組は判定の表にない結果として `stop-result` を返す。
 5.  **完了:** `chosen-review` の `--posted-request` があるときは、先に投稿した依頼の状態（3.6）を見る。「置き換わった」である → `request-replaced`。`request-replaced` は `finished` より先である。次に、上の `finished` の条件 → `finished`。状態をいつ更新するかは 3.6 の「数え方」に書く。置き換わりを読んだラウンドが 1 で `mention` を返しても、状態は残り、続きの呼び出しの最初のラウンドで 0 が `request-replaced` を返す。
 
 **要件 AC-12 の優先順の読み方:** 要件 AC-12 の最後の段落は、戻る理由の優先を次の順と定める。
@@ -474,7 +476,7 @@ GitHub を呼ばない純粋な関数（`JudgeWaitRound`）である。
 | `ci-overall` | `ci`: 累計の経過が 60 分以上で、最後の `ci-checks` が `suites > 0` の `pending` | 空 |
 | `no-suites` | `ci`: `suites == 0` が続いた経過が 5 分以上 | 空 |
 | `call-failed` | どれかの項目の `call-failed` が続いた経過が 15 分以上 | `mentions`・`review-state`・`ci-checks`・`list`・`base-head` のどれか。`review-state` のときは、`limitProfile` が行のプロファイル |
-| `request-absent` | `chosen-review` で `--posted-request` があり、投稿した依頼の状態が「まだ読んでいない」で、累計の経過が 2 分以上で、選んだ行の最後の読み取りが `call-failed` でない | 空 |
+| `request-absent` | `chosen-review` で `--posted-request` があり、投稿した依頼の状態が「まだ読んでいない」で、累計の経過が 2 分以上で、選んだ行の最後の読み取りが `call-failed` でなく、その `request.id` がその ID と等しくない（要件 AC-19 の 4） | 空 |
 
 上限は、ラウンドの判定の後に確かめるので、上限ちょうどでは戻らないことがある。許す幅は、上限以上で、上限と 1 回の間隔（30 秒）と 1 つのラウンドの所要時間の和以下である（H-05）。
 
@@ -641,7 +643,8 @@ func NewWaitState(b WaitBinding, start time.Time, waitingRows []ReviewProfile) W
 func DecodeWaitState(token string, b WaitBinding, now time.Time) (WaitState, error)
 
 // AddElapsed adds in-call time to the cumulative elapsed time and to every
-// running streak. wait calls it before each judgment and before Token.
+// running streak. wait calls it before each judgment, before ListDue, and
+// before Token.
 func (s *WaitState) AddElapsed(d time.Duration)
 
 // ListDue reports whether the next round of a ci wait reads list: the first

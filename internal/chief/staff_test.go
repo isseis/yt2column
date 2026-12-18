@@ -368,7 +368,7 @@ func TestStaffNextAssignmentStartAndEnd(t *testing.T) {
 		!slices.Equal(e.Inputs, []string{"clear", "model", "effort", "command"}) || e.Session == nil || *e.Session != w.claude.Session || e.Threads == nil || *e.Threads != 0 {
 		t.Errorf("first end = %+v", e)
 	}
-	if s := second.Start; s.Step != "runpr" || s.Command != "runpr" || s.Agent != "opencode" || s.Model != openCodeModel || s.Effort != "high" || s.Class != nil || s.Threads != 0 {
+	if s := second.Start; s.Step != "runpr" || s.Command != "runpr" || s.Agent != "opencode" || s.Model != repositoryModel(t, "runpr") || s.Effort != "high" || s.Class != nil || s.Threads != 0 {
 		t.Errorf("second start = %+v", s)
 	}
 	if e := second.End; e.Outcome == nil || *e.Outcome != "merged" || e.Next == nil || *e.Next != staffNextEnd || !slices.Equal(e.Inputs, []string{"new", "command"}) || e.Session != nil {

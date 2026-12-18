@@ -27,13 +27,26 @@ var restrictedConstructors = map[string]map[string]struct{}{
 	// A base head is a validated commit ID or a failure; the two plain
 	// functions behind ExpectedBaseHead and GitHub.ReadBaseHead build it.
 	"BaseHead": {"newBaseHead": {}, "failedBaseHead": {}},
+	// The checked values of wait's flags are built by their parsers only.
+	"RequestID":    {"ParseRequestID": {}},
+	"KnownThreads": {"ParseKnownThreads": {}},
+	"ApprovedURLs": {"ParseApprovedURLs": {}},
+	// The values a wait is bound to are built from checked values only.
+	"WaitItemValues": {"NewWaitItemValues": {}},
+	"WaitBinding":    {"NewWaitBinding": {}},
+	// A wait's state is started or decoded from a checked token only.
+	"WaitState": {"NewWaitState": {}, "DecodeWaitState": {}},
 }
 
 // zeroLiteralAllowed names the restricted types whose empty literal T{} may
 // appear anywhere: its zero value fails usable(), which every method checks,
-// or, for BaseHead, is the rejected base, the value that assumes least; so
-// only a literal that sets fields could build a usable value.
-var zeroLiteralAllowed = map[string]struct{}{"Baseline": {}, "RelayToken": {}, "BaseHead": {}}
+// or, for BaseHead, is the rejected base, the value that assumes least, or,
+// for KnownThreads and ApprovedURLs, is the empty list an empty flag value
+// means; so only a literal that sets fields could build another value.
+var zeroLiteralAllowed = map[string]struct{}{
+	"Baseline": {}, "RelayToken": {}, "BaseHead": {}, "KnownThreads": {}, "ApprovedURLs": {},
+	"WaitItemValues": {}, "WaitBinding": {},
+}
 
 // restrictedField describes a struct field whose references are restricted to
 // a closed set of functions and methods (constructors and designated methods).
@@ -163,18 +176,141 @@ var restrictedFields = map[string]restrictedField{
 			"RelayToken.extra":  {},
 		},
 	},
+	// The checked values of wait's flags: only their parsers fill them and
+	// only their own methods read them, so no code can widen a list or name
+	// a request ID of another form.
+	"requestN": {
+		typeName: "RequestID",
+		accessors: map[string]struct{}{
+			"ParseRequestID":   {},
+			"RequestID.usable": {},
+			"RequestID.number": {},
+		},
+	},
+	"knownIDs": {
+		typeName:  "KnownThreads",
+		accessors: map[string]struct{}{"ParseKnownThreads": {}, "KnownThreads.has": {}},
+	},
+	"approvedSet": {
+		typeName:  "ApprovedURLs",
+		accessors: map[string]struct{}{"ParseApprovedURLs": {}, "ApprovedURLs.has": {}},
+	},
+	// The values a wait is bound to: only their constructors fill them, and
+	// only the encoding and the binding's own methods read them, so no code
+	// can bind a wait to values it was not given.
+	"itemsBuilt": {
+		typeName: "WaitItemValues",
+		accessors: map[string]struct{}{
+			"NewWaitItemValues":             {},
+			"WaitItemValues.usable":         {},
+			"WaitItemValues.appendEncoding": {},
+			"WaitItemValues.reviewProfiles": {},
+		},
+	},
+	"itemHead": {
+		typeName: "WaitItemValues",
+		accessors: map[string]struct{}{
+			"NewWaitItemValues":             {},
+			"WaitItemValues.usable":         {},
+			"WaitItemValues.appendEncoding": {},
+			"WaitItemValues.reviewProfiles": {},
+		},
+	},
+	"itemLists": {
+		typeName: "WaitItemValues",
+		accessors: map[string]struct{}{
+			"NewWaitItemValues":             {},
+			"WaitItemValues.usable":         {},
+			"WaitItemValues.appendEncoding": {},
+			"WaitItemValues.reviewProfiles": {},
+		},
+	},
+	"bindTarget": {
+		typeName: "WaitBinding",
+		accessors: map[string]struct{}{
+			"NewWaitBinding":     {},
+			"WaitBinding.usable": {},
+			"WaitBinding.Target": {},
+		},
+	},
+	// The fields of a wait's state: only its constructors and its own
+	// methods read or write them, so no code can widen a carried limit.
+	"stateBinding":   {typeName: "WaitState", accessors: waitStateAccessors},
+	"stateStartMs":   {typeName: "WaitState", accessors: waitStateAccessors},
+	"stateElapsed":   {typeName: "WaitState", accessors: waitStateAccessors},
+	"stateNoSuites":  {typeName: "WaitState", accessors: waitStateAccessors},
+	"stateCIChecks":  {typeName: "WaitState", accessors: waitStateAccessors},
+	"stateList":      {typeName: "WaitState", accessors: waitStateAccessors},
+	"stateMentions":  {typeName: "WaitState", accessors: waitStateAccessors},
+	"stateBaseHead":  {typeName: "WaitState", accessors: waitStateAccessors},
+	"stateRows":      {typeName: "WaitState", accessors: waitStateAccessors},
+	"stateWaiting":   {typeName: "WaitState", accessors: waitStateAccessors},
+	"statePosted":    {typeName: "WaitState", accessors: waitStateAccessors},
+	"stateListRead":  {typeName: "WaitState", accessors: waitStateAccessors},
+	"stateSinceList": {typeName: "WaitState", accessors: waitStateAccessors},
+	"stateAtOnce":    {typeName: "WaitState", accessors: waitStateAccessors},
+	"bindDigest": {
+		typeName: "WaitBinding",
+		accessors: map[string]struct{}{
+			"NewWaitBinding":     {},
+			"WaitBinding.digest": {},
+		},
+	},
+	"bindPosted": {
+		typeName:  "WaitBinding",
+		accessors: map[string]struct{}{"NewWaitBinding": {}, "WaitBinding.posted": {}},
+	},
+	"bindReviews": {
+		typeName:  "WaitBinding",
+		accessors: map[string]struct{}{"NewWaitBinding": {}, "WaitBinding.reviews": {}},
+	},
+	"bindPostedID": {
+		typeName:  "WaitBinding",
+		accessors: map[string]struct{}{"NewWaitBinding": {}, "WaitBinding.postedID": {}},
+	},
+}
+
+// waitStateAccessors are the functions that may read or write a field of
+// WaitState: its two constructors, its methods, and JudgeWaitRound.
+var waitStateAccessors = map[string]struct{}{
+	"NewWaitState":                {},
+	"DecodeWaitState":             {},
+	"WaitState.usable":            {},
+	"WaitState.AddElapsed":        {},
+	"WaitState.streaks":           {},
+	"WaitState.ListDue":           {},
+	"WaitState.Token":             {},
+	"WaitState.readPayload":       {},
+	"WaitState.readStreaks":       {},
+	"WaitState.parseRowStreaks":   {},
+	"JudgeWaitRound":              {},
+	"WaitState.roundShapeValid":   {},
+	"WaitState.rowIndex":          {},
+	"WaitState.updateStreaks":     {},
+	"WaitState.judgeRules":        {},
+	"WaitState.judgeRows":         {},
+	"WaitState.updatePosted":      {},
+	"WaitState.judgeReviewsDone":  {},
+	"WaitState.reachedLimit":      {},
+	"WaitState.callFailedStreaks": {},
 }
 
 // restrictedFieldOwners names the types whose declarations own a field in
 // restrictedFields.
 var restrictedFieldOwners = map[string]struct{}{
-	"Baseline":      {},
-	"Reviewers":     {},
-	"WorktreeDir":   {},
-	"Worktree":      {},
-	"RelayPromptID": {},
-	"RelayToken":    {},
-	"BaseHead":      {},
+	"Baseline":       {},
+	"Reviewers":      {},
+	"WorktreeDir":    {},
+	"Worktree":       {},
+	"RelayPromptID":  {},
+	"RelayToken":     {},
+	"BaseHead":       {},
+	"RequestID":      {},
+	"KnownThreads":   {},
+	"ApprovedURLs":   {},
+	"WaitItemValues": {},
+	"WaitBinding":    {},
+	"WaitState":      {},
 }
 
 func constructorAllowed(typeName, owner string) bool {
@@ -443,6 +579,45 @@ func TestRestrictedTypesBuiltByConstructors(t *testing.T) {
 		{"base_head_field_set", "func f(b *BaseHead) { b.baseSHA = \"x\" }", 1},
 		{"base_head_field_read", "func f(b BaseHead) BaseHeadFailure { return b.baseFailure }", 1},
 		{"base_head_same_name_other_struct", "type other struct{ baseSHA string }", 1},
+		// wait's checked flag values are built by their parsers only, and
+		// their fields are reached by their own methods only.
+		{"request_id_parse", "func ParseRequestID(s string) (RequestID, error) { return RequestID{requestN: 1}, nil }", 0},
+		{"request_id_number", "func (r RequestID) number() int64 { return r.requestN }", 0},
+		{"request_id_zero_literal", "func f() RequestID { return RequestID{} }", 1},
+		{"request_id_literal_elsewhere", "func f() RequestID { return RequestID{requestN: 1} }", 2},
+		{"request_id_field_read", "func f(r RequestID) int64 { return r.requestN }", 1},
+		{"known_threads_parse", "func ParseKnownThreads(v string) (KnownThreads, error) { return KnownThreads{knownIDs: nil}, nil }", 0},
+		{"known_threads_zero_literal", "func f() KnownThreads { return KnownThreads{} }", 0},
+		{"known_threads_has", "func (k KnownThreads) has(id string) bool { _, ok := k.knownIDs[id]; return ok }", 0},
+		{"known_threads_literal_elsewhere", "func f(m map[string]struct{}) KnownThreads { return KnownThreads{knownIDs: m} }", 2},
+		{"known_threads_field_write", "func f(k KnownThreads) { k.knownIDs[\"x\"] = struct{}{} }", 1},
+		{"known_threads_var", "func f() { var k KnownThreads; _ = k }", 1},
+		{"approved_urls_zero_literal", "func f() ApprovedURLs { return ApprovedURLs{} }", 0},
+		{"approved_urls_literal_elsewhere", "func f(m map[string]struct{}) ApprovedURLs { return ApprovedURLs{approvedSet: m} }", 2},
+		{"approved_urls_field_in_other_method", "func (a ApprovedURLs) add(u string) { a.approvedSet[u] = struct{}{} }", 1},
+		{"approved_urls_same_name_other_struct", "type other struct{ approvedSet map[string]struct{} }", 1},
+		// The values a wait is bound to are built by their constructors only.
+		{"wait_item_values_new", "func NewWaitItemValues(h string) WaitItemValues { return WaitItemValues{itemsBuilt: true, itemHead: h} }", 0},
+		{"wait_item_values_zero_literal", "func f() WaitItemValues { return WaitItemValues{} }", 0},
+		{"wait_item_values_literal_elsewhere", "func f() WaitItemValues { return WaitItemValues{itemsBuilt: true} }", 2},
+		{"wait_item_values_field_write", "func f(v *WaitItemValues) { v.itemHead = \"x\" }", 1},
+		{"wait_item_values_encoding", "func (v WaitItemValues) appendEncoding(b []byte) []byte { return append(b, v.itemHead...) }", 0},
+		{"wait_binding_new", "func NewWaitBinding() WaitBinding { return WaitBinding{bindTarget: 1} }", 0},
+		{"wait_binding_target", "func (b WaitBinding) Target() WaitTarget { return b.bindTarget }", 0},
+		{"wait_binding_literal_elsewhere", "func f() WaitBinding { return WaitBinding{bindTarget: 1} }", 2},
+		{"wait_binding_field_in_other_method", "func (b *WaitBinding) set() { b.bindTarget = 1 }", 1},
+		{"wait_binding_digest_read", "func f(b WaitBinding) [32]byte { return b.bindDigest }", 1},
+		// A wait's state is built by its two constructors only, and its
+		// fields are reached by those and its methods only.
+		{"wait_state_new", "func NewWaitState() WaitState { return WaitState{stateStartMs: 1} }", 0},
+		{"wait_state_decode", "func DecodeWaitState() WaitState { var s WaitState; return s }", 0},
+		{"wait_state_method", "func (s *WaitState) AddElapsed(d int) { s.stateElapsed += d }", 0},
+		{"wait_state_zero_literal", "func f() WaitState { return WaitState{} }", 1},
+		{"wait_state_literal_elsewhere", "func f() WaitState { return WaitState{stateElapsed: 1} }", 2},
+		{"wait_state_field_write", "func f(s *WaitState) { s.stateElapsed = 0 }", 1},
+		{"wait_state_streak_write", "func f(s *WaitState) { s.stateList.streakOn = false }", 1},
+		{"wait_state_field_in_other_method", "func (s *WaitState) reset() { s.statePosted = 0 }", 1},
+		{"wait_state_same_name_other_struct", "type other struct{ stateRows []int }", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
