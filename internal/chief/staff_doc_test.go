@@ -90,8 +90,11 @@ func staffRecordNames() map[string][]string {
 	// The command names are the commands the workflow's steps send, each
 	// once, in the order of the steps.
 	for _, name := range steps {
-		step, _ := parseWorkflowStep(name)
-		spec, _ := runprWorkflow().Step(step)
+		step, ok := parseWorkflowStep(name)
+		spec, declared := runprWorkflow().Step(step)
+		if !ok || !declared {
+			panic("staff workflow step " + name + " has no declaration")
+		}
 		if !slices.Contains(names["コマンド"], spec.command.Name()) {
 			names["コマンド"] = append(names["コマンド"], spec.command.Name())
 		}

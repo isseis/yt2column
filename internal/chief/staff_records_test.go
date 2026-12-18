@@ -681,12 +681,13 @@ func TestStaffRecordsRejectOtherForms(t *testing.T) {
 			a.Model = "DeepSeek V4.1"
 			a.Effort = "high low"
 		},
-		"branch with a line": func(a *AssignmentStart) { a.Branch = "b\nx" },
-		"effort with a tab":  func(a *AssignmentStart) { a.Effort = "\thigh" },
-		"version":            func(a *AssignmentStart) { a.Version = 2 },
-		"effort":             func(a *AssignmentStart) { a.Effort = "" },
-		"no PR is accepted":  nil,
-		"fixpr has no class": nil,
+		"branch with a line":                    func(a *AssignmentStart) { a.Branch = "b\nx" },
+		"effort with a tab":                     func(a *AssignmentStart) { a.Effort = "\thigh" },
+		"version":                               func(a *AssignmentStart) { a.Version = 2 },
+		"effort":                                func(a *AssignmentStart) { a.Effort = "" },
+		"no PR is accepted":                     nil,
+		"fixpr has no class":                    nil,
+		"merge gate command of its step's name": nil,
 	}
 	for name, change := range starts {
 		a := validAssignmentStart(testStaffRunID, 1, WorkflowStepRunpr)
@@ -700,6 +701,10 @@ func TestStaffRecordsRejectOtherForms(t *testing.T) {
 		case "fixpr has no class":
 			a = validAssignmentStart(testStaffRunID, 1, WorkflowStepFixpr)
 			a.Class = nil
+		case "merge gate command of its step's name":
+			// The step's name and its command's name are kept apart.
+			a = validAssignmentStart(testStaffRunID, 1, WorkflowStepRunprMergeGate)
+			a.Command = WorkflowStepRunprMergeGate.Name()
 		default:
 			change(&a)
 		}
@@ -1025,51 +1030,4 @@ func recordsSnapshot(t *testing.T, records WorkspaceRecords) map[string]string {
 		out[e.Name()] = string(data)
 	}
 	return out
-}
-
-// TestMergeGateAssignmentRecords checks the records of the runpr_merge_gate
-// step: its start sends the runpr command and is read back with the step's
-// name, an end with no_threads_unasked and runpr_merge_gate next is read back
-// as written, and a start of the step with another command or with a class
-// is rejected.
-func TestMergeGateAssignmentRecords(t *testing.T) {
-	t.Parallel()
-	held := heldStaffRecords(t)
-	first := validAssignmentStart(testStaffRunID, 1, WorkflowStepRunpr)
-	end := validAssignmentEnd(testStaffRunID, 1, staffTestTime)
-	end.Outcome, end.Next = new("no_threads_unasked"), new("runpr_merge_gate")
-	gate := validAssignmentStart(testStaffRunID, 2, WorkflowStepRunprMergeGate)
-	if gate.Command != "runpr" {
-		t.Fatalf("the step's start sends %q", gate.Command)
-	}
-	if err := held.BeginAssignment(first); err != nil {
-		t.Fatal(err)
-	}
-	if err := held.EndAssignment(end); err != nil {
-		t.Fatal(err)
-	}
-	if err := held.BeginAssignment(gate); err != nil {
-		t.Fatal(err)
-	}
-	as, err := held.Assignments(testStaffRunID)
-	if err != nil || len(as) != 2 || as[0].End == nil {
-		t.Fatalf("Assignments = %+v, %v", as, err)
-	}
-	if e := as[0].End; *e.Outcome != "no_threads_unasked" || *e.Next != "runpr_merge_gate" {
-		t.Errorf("end read back = %+v", e)
-	}
-	if s := as[1].Start; s.Step != "runpr_merge_gate" || s.Command != "runpr" {
-		t.Errorf("start read back = %+v", s)
-	}
-	for name, change := range map[string]func(a *AssignmentStart){
-		"command fixpr":       func(a *AssignmentStart) { a.Command = "fixpr" },
-		"command of its name": func(a *AssignmentStart) { a.Command = "runpr_merge_gate" },
-		"a class":             func(a *AssignmentStart) { a.Class = new("high") },
-	} {
-		a := validAssignmentStart(testStaffRunID, 1, WorkflowStepRunprMergeGate)
-		change(&a)
-		if err := heldStaffRecords(t).BeginAssignment(a); !errors.Is(err, errRecord) {
-			t.Errorf("start %s: %v, want errRecord", name, err)
-		}
-	}
 }

@@ -226,12 +226,7 @@ func TestRunprWorkflowRoutes(t *testing.T) {
 // reason name reads back as its value, and that the names are distinct.
 func TestStaffWorkflowNamesReadBack(t *testing.T) {
 	t.Parallel()
-	stepNames := map[string]struct{}{}
 	for _, s := range []WorkflowStep{WorkflowStepRunpr, WorkflowStepFixpr, WorkflowStepRunprMergeGate} {
-		if _, dup := stepNames[s.Name()]; dup {
-			t.Errorf("step name %q is used twice", s.Name())
-		}
-		stepNames[s.Name()] = struct{}{}
 		if got, ok := parseWorkflowStep(s.Name()); !ok || got != s {
 			t.Errorf("step %q reads back as %d, %v", s.Name(), got, ok)
 		}
@@ -239,12 +234,7 @@ func TestStaffWorkflowNamesReadBack(t *testing.T) {
 	if _, ok := parseWorkflowStep(""); ok {
 		t.Error("the empty step name read as a step")
 	}
-	outcomeNames := map[string]struct{}{}
 	for _, o := range allAssignmentOutcomes[1:] {
-		if _, dup := outcomeNames[o.Name()]; dup {
-			t.Errorf("outcome name %q is used twice", o.Name())
-		}
-		outcomeNames[o.Name()] = struct{}{}
 		if got, ok := parseAssignmentOutcome(o.Name()); !ok || got != o {
 			t.Errorf("outcome %q reads back as %d, %v", o.Name(), got, ok)
 		}
