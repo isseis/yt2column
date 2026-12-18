@@ -88,8 +88,9 @@ echo "test-names-kept done"
 # allowed when it holds a size word or a name this change introduces, is a
 # comment, a line of braces or else, an import or a bare row name, is a line
 # of a call this change replaces (CALLS: the old call and the new one), is a
-# line that only changes its alignment (the same text without spaces on the
-# opposite side of the same hunk), or belongs to a hunk that only adds a new
+# line that only changes its alignment (the same text on the opposite side of
+# the same hunk, each run of whitespace collapsed to one space and the ends
+# trimmed), or belongs to a hunk that only adds a new
 # function or type. The expected-result words are checked separately by
 # test-names-kept.
 WORDS='maxResponseBytes|testResponseCap|smallCap|SmallCap|small\(|small :=|newGH|user_response_over_max_bytes|size_at_limit|rejects/over_size_limit|over_response|run := |run = |run\(t\.Context'
@@ -110,7 +111,7 @@ for f in $TESTS7; do
     /^[-+]/ {
       n++; buf[n] = $0; body = substr($0, 2)
       if ($0 ~ /^-/) removed = 1
-      norm[n] = body; gsub(/[ \t]/, "", norm[n]); seen[substr($0, 1, 1) norm[n]] = 1
+      norm[n] = body; gsub(/[ \t]+/, " ", norm[n]); sub(/^ /, "", norm[n]); sub(/ $/, "", norm[n]); seen[substr($0, 1, 1) norm[n]] = 1
       ok[n] = (body ~ words) || (body ~ calls) || (body ~ /^[[:space:]]*\/\//) || (body ~ /^[[:space:]]*[})]?[[:space:]]*(else \{)?[[:space:]]*$/) || (body ~ /^[[:space:]]*"[a-z0-9\/]+"$/) || (body ~ /^[[:space:]]*return in$/)
       if ($0 ~ /^\+(func|type) /) decl = 1
       next
