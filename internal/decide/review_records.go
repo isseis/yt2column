@@ -564,6 +564,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/isseis/yt2column/internal/harnessmapping"
 	"github.com/isseis/yt2column/internal/modelpattern"
 	"github.com/isseis/yt2column/internal/planmarker"
 )
@@ -1894,19 +1895,19 @@ func (s *rrState) loadHarnessPatterns(ctx context.Context) (rrPatterns, error) {
 	}
 	var p rrPatterns
 	var heavyRaw, lightRaw []string
-	for _, r := range mapping.rows {
-		if r.pattern == "-" {
+	for _, r := range mapping.Rows() {
+		if r.Pattern == "-" {
 			continue
 		}
-		switch r.role {
-		case roleCrossCheck:
-			p.heavy = append(p.heavy, modelpattern.New(r.pattern))
-			heavyRaw = append(heavyRaw, r.pattern)
-		case roleCrossCheckLight:
-			p.light = append(p.light, modelpattern.New(r.pattern))
-			lightRaw = append(lightRaw, r.pattern)
-		case roleHigh:
-			p.high = append(p.high, modelpattern.New(r.pattern))
+		switch r.Role {
+		case harnessmapping.RoleCrossCheck:
+			p.heavy = append(p.heavy, modelpattern.New(r.Pattern))
+			heavyRaw = append(heavyRaw, r.Pattern)
+		case harnessmapping.RoleCrossCheckLight:
+			p.light = append(p.light, modelpattern.New(r.Pattern))
+			lightRaw = append(lightRaw, r.Pattern)
+		case harnessmapping.RoleHigh:
+			p.high = append(p.high, modelpattern.New(r.Pattern))
 		}
 	}
 	switch {
