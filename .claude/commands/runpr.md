@@ -208,7 +208,9 @@ reads the PR again at intervals while it waits. Read every call this way:
   Never pass a `resume` to a wait that starts.
 - **After `mention`.** Read `last.items.mentions` by "Mentions by other
   accounts" (step 3): stop, or ask the user. When the user answers to
-  continue, first apply to the same output's `last`, in this order, the
+  continue, first add the `url` values the user answered to
+  `<approved-urls>` (or stop, as `<approved-urls>` says), whichever step
+  follows. Then apply to the same output's `last`, in this order, the
   rules the tool would have applied after the mentions in that round:
   1. The `review-state` stop results the `stop-result` row of that wait
      names: on one, stop and report as that row says.
@@ -221,9 +223,8 @@ reads the PR again at intervals while it waits. Read every call this way:
   4. The `finished` condition the `mention` row of that wait names: when it
      holds, take the next step of the `finished` row; otherwise call again.
 
-  Calling again here adds the `url` values the user answered to
-  `<approved-urls>` (or stops, as `<approved-urls>` says) and passes
-  `--resume <resume>`. A posted request replaced in that round is not read
+  Calling again here passes `--resume <resume>`, with `<approved-urls>` as
+  updated above. A posted request replaced in that round is not read
   from `last`: the tool keeps it and the next call returns
   `request-replaced`.
 - **A reason the table does not hold.** Stop and report it, as for a tool
@@ -831,11 +832,17 @@ wait for CI, the merge gate, and Escalation; then step 4.
       was `waiting` when this step began): stop immediately and report as step
       4, "Manual PR review stops", says.
     - Either reviewer `state == "unreadable"` with `reason == "call-failed"`:
-      a retry, which `wait` makes (the waiting condition below): it reads
-      that reviewer again, regardless of whether the other reviewer is also
-      waiting, and returns `wait-limit` with `limit` `call-failed` once about
-      fifteen minutes of consecutive `call-failed` results have elapsed,
-      which stops and reports as step 4, "Manual PR review stops", says.
+      a retry. After the arrival read, `wait` makes it (the waiting
+      condition below): it reads that reviewer again, regardless of whether
+      the other reviewer is also waiting, and returns `wait-limit` with
+      `limit` `call-failed` once about fifteen minutes of consecutive
+      `call-failed` results have elapsed, which stops and reports as step 4,
+      "Manual PR review stops", says. A `pr-state` read that applies these
+      rules outside the waits (step 4's re-read of the other reviewer) makes
+      it itself: call the same `pr-state` again about every thirty seconds,
+      and once about fifteen minutes of consecutive `call-failed` results
+      have elapsed, stop and report as step 4, "Manual PR review stops",
+      says.
   - **Waiting condition.** If no immediate stop above fired, and any of these
     holds, wait for the manual PR review with `wait --for reviews` (the calls
     under "Reading the PR"), discarding the held `list` and `ci-checks`
