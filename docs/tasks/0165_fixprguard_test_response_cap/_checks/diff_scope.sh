@@ -71,8 +71,10 @@ for item in $NAMED; do
   b=$(slice "$f" "$base" "$fn"); c=$(slice "$f" "$commit" "$fn")
   if [ -z "$b" ] || [ -z "$c" ]; then bad test-names-kept "$fn missing"; continue; fi
   # Each quoted name of a t.Run call or a table row.
-  bn=$(printf '%s\n' "$b" | grep -Eo '(t\.Run\(|name: +|\{)"[A-Za-z0-9_/ -]+"' | tr -s ' ' | sort)
-  cn=$(printf '%s\n' "$c" | grep -Eo '(t\.Run\(|name: +|\{)"[A-Za-z0-9_/ -]+"' | tr -s ' ' | sort)
+  # A name after t.Run(, name:, or {, or a quoted name that starts its line
+  # (a row name on a line of its own, or a map key).
+  bn=$(printf '%s\n' "$b" | grep -Eo '(t\.Run\(|name: +|\{|^[[:space:]]*)"[A-Za-z0-9_/ -]+"' | sed -E 's/^[[:space:]]+//' | tr -s ' ' | sort)
+  cn=$(printf '%s\n' "$c" | grep -Eo '(t\.Run\(|name: +|\{|^[[:space:]]*)"[A-Za-z0-9_/ -]+"' | sed -E 's/^[[:space:]]+//' | tr -s ' ' | sort)
   [ "$bn" = "$cn" ] || bad test-names-kept "$fn: names changed"
   # The expected-result words, as a multiset.
   br=$(printf '%s\n' "$b" | grep -Eow "$RESULT_WORDS" | sort)
