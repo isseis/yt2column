@@ -365,3 +365,35 @@ func TestHighReviewIgnoresRelayReviewLines(t *testing.T) {
 		})
 	}
 }
+
+// TestHighReviewMappingErrorStderr pins the whole standard error line a table
+// the subcommands cannot read produces. The reading of the Harness model
+// mapping table lives in another package and its error is wrapped for the
+// subcommands, so this line, which is the subcommand's observable output, is
+// what shows that the wrapping keeps it unchanged. review-records writes the
+// same error through the same wrapping and errMsg, so one subcommand covers
+// both.
+func TestHighReviewMappingErrorStderr(t *testing.T) {
+	t.Parallel()
+
+	f := newRepoFixture(t)
+	dupRow := "| `Claude Code` | `high` | `agent` | `opus` | `claude-opus-*` |\n"
+	doc := strings.Replace(minimalValidContext, dupRow, dupRow+dupRow, 1)
+	if doc == minimalValidContext {
+		t.Fatal("minimalValidContext lacks the Claude Code high row")
+	}
+	f.write(contextDocRepoPath, []byte(doc))
+	f.write(testPlanPath, readTestdata(t, "markers_high.md"))
+	mb := f.commit("init")
+	f.git("update-ref", "refs/remotes/origin/main", mb)
+
+	inv, stdout, stderr := f.inv(mb, "high-review", testPlanPath, "1", mb)
+	code, err := runWithErr(context.Background(), inv)
+	if code != exitOK || stdout.String() != "RUN\n" || !errors.Is(err, errContextDoc) {
+		t.Fatalf("got code=%d stdout=%q err=%v, want exit 0 RUN with errContextDoc", code, stdout.String(), err)
+	}
+	const want = "high-review-decision: duplicate (Harness, Role) in Harness model mapping: Claude Code/high\n"
+	if stderr.String() != want {
+		t.Errorf("stderr = %q, want %q", stderr.String(), want)
+	}
+}
