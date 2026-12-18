@@ -20,10 +20,11 @@ var errRouting = errors.New("unreadable routing table")
 const contextPath = ".claude/commands/_context.md"
 
 // The Agent cells of the routing table, which are also the Harness cells of
-// the "Harness model mapping" table for the same agents.
+// the "Harness model mapping" table for the same agents, so they take their
+// values from harnessmapping.
 const (
-	agentCellClaudeCode = "Claude Code"
-	agentCellOpenCode   = "OpenCode"
+	agentCellClaudeCode = harnessmapping.HarnessClaudeCode
+	agentCellOpenCode   = harnessmapping.HarnessOpenCode
 )
 
 // The routing table's heading, its fixed header rows, and the staff row's name.

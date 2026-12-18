@@ -38,11 +38,12 @@ const (
 	LaunchNone  Launch = "none"
 )
 
-// The harnesses the table may name, as its Harness cells write them.
+// The harnesses the table may name, as its Harness cells write them. Find
+// takes one of them as its harness.
 const (
-	harnessClaudeCode  = "Claude Code"
-	harnessAntigravity = "Antigravity"
-	harnessOpenCode    = "OpenCode"
+	HarnessClaudeCode  = "Claude Code"
+	HarnessAntigravity = "Antigravity"
+	HarnessOpenCode    = "OpenCode"
 )
 
 // noPattern is the Verification pattern of a row whose Launch is none.
@@ -236,7 +237,7 @@ func parseRow(rowNum int, text []byte, seenPairs map[string]struct{}) (Row, bool
 
 func validateRow(row Row, seenPairs map[string]struct{}) error {
 	switch row.Harness {
-	case harnessClaudeCode, harnessAntigravity, harnessOpenCode:
+	case HarnessClaudeCode, HarnessAntigravity, HarnessOpenCode:
 	default:
 		return fmt.Errorf("%w: unknown Harness in Harness model mapping: %s", ErrMapping, row.Harness)
 	}
