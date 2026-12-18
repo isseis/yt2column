@@ -27,7 +27,7 @@ make install-chief
 
 | 項目 | 値 |
 |---|---|
-| プロトコル番号 | `16` |
+| プロトコル番号 | `17` |
 
 番号が合わないと、道具は何もせずに `protocol_mismatch` で拒む。引数の形が合わない呼び出しは、番号の照合より前に使い方の誤り（終了コード `2`）になる。番号を上げる PR では、その PR の `/runpr` の前に、利用者がその PR のブランチで入れ直す。組み合わせの誤りに当たったときの見分け方は [chief_architecture.md](../chief_architecture.md) の 4.8 にある。
 
@@ -48,6 +48,8 @@ make install-chief
 **送り先の表に Effort の列と `staff` の行を足した版（タスク 0149）への入れ替え。** この版から、`_context.md` の送り先の表（「Command routing」）に `Effort` の列と `staff` の行が足され、表は 5 列・13 行になる。プロトコル番号は `12` である。この版がマージされた後は、入れ直す前の古い chief は 5 列の新しい表を読めず、マージの後の自動送信を含めて何も送らなくなる。マージの後は、`/chief` を止め、`main` を更新して `make install-chief` で入れ直し、`/chief` を起動し直す。新しい chief を入れ直す前に staff を使わない。
 
 **staff のサブコマンドを足した版（タスク 0149）への入れ替え。** この版から、道具に staff のサブコマンド `staff-start`・`staff-next`・`staff-release` が足される。プロトコル番号は `13` である。chief の定義（`/chief`）の呼び出しの形は変わらないが、定義と道具は同じ番号でしか動かないので、マージの後は、`/chief` を止め、`main` を更新して `make install-chief` で入れ直し、`/chief` を起動し直す。
+
+**送り先の表に `runpr-merge-gate` の行を足した版（タスク 0166）への入れ替え。** この版から、`_context.md` の送り先の表（「Command routing」）に `runpr-merge-gate` の行が足され、表は 14 行になる。staff は、OpenCode の `/runpr` がマージゲートを走らせられずに終わったとき、この行で Claude Code の pane へ `/runpr` を送る（3.5）。この版がマージされた後は、入れ直す前の古い chief と staff は `origin/main` の 14 行の表を読めず、マージの後の自動送信も staff の依頼も含めて何も送らなくなる。入れ直す前に、動いている staff のワークフローを終えるか、3.5 の解く操作で解く。マージの後は、`/chief` と staff のセッションを止め、`main` を更新して `make install-chief` で入れ直し、`/chief` を起動し直す。開いている PR のブランチで`/staff` を使う前に、そのブランチへ `main` を取り込む。ブランチの古い `/staff` の定義の `--protocol` は、新しい道具に合わないためである。
 
 番号を上げるかどうかは [chief_architecture.md](../chief_architecture.md) の 4 章の基準で決める。道具を入れ直したら、動いている `/chief` のセッションを終えて、`/chief` を起動し直す。古いセッションは、読み込んだときの定義のまま動き続けるためである。
 
@@ -194,6 +196,8 @@ staff は、1 つの PR について `/fixpr` と `/runpr` を順にワーカー
 2.  staff の pane で `/staff <PR の番号>` を実行する。`staff-start` の許可の確認が出るので、許す。起動の条件（PR が開いている、base が `main`、同じリポジトリのブランチ、worktree が PR の head に一致して変更がない、ほかの staff の稼働中や終わりのない依頼がない、chief の送信が途中や停止中でない）が成り立たないと、成り立たない条件を示して終わる。
 3.  起動できると、staff は `staff-next` をバックグラウンドで呼び、依頼の終わりまで待つ。待つ間にモデルは呼ばれない。依頼が終わるたびに結果を示し、次を呼ぶ。PR がマージされるか閉じられると終わる。
 4.  staff 稼働中の間は、staff の pane を閉じない。ワーカーの質問には、人がワーカーの pane で答える（staff は答えず、中身を別のワーカーへ渡さない）。質問の間、`staff-next` は上限なしに待つ。
+
+**Claude Code の runpr の手順。** `/runpr` のマージゲートは、`cross-check` と `cross-check-light` の役割のワーカーを起動できるハーネスでしか走らない（「Harness model mapping」）。OpenCode の pane の `/runpr` は、そのワーカーを起動できないので、見ていないコミットがあればマージの質問の前に止まり、マージの質問を出さない。staff は、OpenCode の pane の `/runpr` が質問なしで終わり、PR が開いたまま未解決のスレッドがないとき、Claude Code の pane へ `/runpr` をもう一度送る（送り先の表の `runpr-merge-gate` の行）。その `/runpr` がマージゲートを走らせ、マージの質問を出す。マージは人がその質問に答えて決める。OpenCode の `/runpr` の間に質問で止まっていたとき（人がマージの質問を見たとき）は送らず、`runpr_no_merge` で止まる。Claude Code の pane がないか 2 つ以上あると `no_pane`（`merge_gate_pane_ambiguous`）で止まるので、そのときは人がClaude Code の pane で `/runpr <PR の番号>` を走らせてよい。この依頼の終わりを待つ上限は 240 分である。
 
 **staff の pane を作ったら、すぐ `/staff` を打つ。** `staff-start` を通すまで staff の pane の記録がないので、chief はその pane をワーカーと同じに数える。ワーカーが OpenCode だけのときは、Claude Code の pane が staff の pane の 1 つだけに見え、chief の送る条件に当たれば `/clear` を送って staff の会話を消しうる。
 
